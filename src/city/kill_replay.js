@@ -12,14 +12,15 @@
      statues. You are kept for the last three seconds, and so is whoever has just hurt you and the fastest cars close by: where every
      part of them was, twenty-five times a second. Nothing is drawn, nothing is asked twice; at a death it is played back. */
   const HZ=25,KEEP=72,AFTER=2.5,watched=new Map();
-  let clock=0,due=0,look=0,open=null;
+  let clock=0,due=0,look=0,open=null,impact=null,aboard=null;
+  const aircraft=()=>C.player._aircraft||C.cityCabinAircraft?.();
   const nodesOf=root=>{const L=[];root.traverse(o=>{if(o.isBone||o.isMesh&&!o.isInstancedMesh&&o.geometry)L.push(o);});return L;};
   // rigid: a car, a tank: where it is says where all of it is
   function watch(root,rigid,secs){
     if(!root?.traverse)return;
     let w=watched.get(root);
     if(!w){
-      if(watched.size>=7&&root!==C.playerChar?.group)return;
+      if(watched.size>=7&&root!==C.playerChar?.group&&root!==aboard)return;
       const nodes=rigid?[root]:nodesOf(root);if(!nodes.length)return;
       w={root,rigid:!!rigid,nodes,buf:new Float32Array(KEEP*16*nodes.length),at:new Float64Array(KEEP),n:0,until:0};
       watched.set(root,w);
@@ -32,7 +33,8 @@
       if(L.length!==w.nodes.length){w.nodes=L;w.buf=new Float32Array(KEEP*16*L.length);w.n=0;}
     }
     const i=w.n%KEEP,N=w.nodes.length;
-    w.root.updateWorldMatrix(true,true);
+    // A rigid vehicle needs only its world transform, even on a large bomber.
+    w.root.updateWorldMatrix(true,!w.rigid);
     for(let j=0;j<N;j++)w.buf.set(w.nodes[j].matrixWorld.elements,(i*N+j)*16);
     w.at[i]=clock;w.n++;
   }
@@ -61,17 +63,29 @@
     h.at[h.n++]=clock-h.t0;
   }
   function record(dt){
-    if(C.game.mode!=="city"||C.game.state!=="playing"||!C.playerChar?.group){if(watched.size)watched.clear();open=null;return;}
+    if(C.game.mode!=="city"||C.game.state!=="playing"||!C.playerChar?.group){if(watched.size)watched.clear();open=impact=aboard=null;return;}
+    // Only a crash in this simulation step owns the pre-breakup snapshot.
+    // A surviving belly slide still carries the pilot until the actual exit.
+    if(impact&&!(impact.craft.slide&&C.player._aircraft===impact.craft))impact=null;
     clock+=dt;
     if((due-=dt)>0)return;
     due=due<-1/HZ?0:due+1/HZ;
     if(open){
       if(clock-open.t0>AFTER)open=null;
-      else for(const g of open.cast)if(g.hist)more(g.hist);
+      else for(const g of open.cast)if(g.hist&&!g.hist.ended)more(g.hist);
     }
     const P=C.player;
-    if(P.dead){watched.clear();return;}              // (the next life starts from nothing)
-    watch(C.playerChar.group,false,1);
+    if(P.dead){watched.clear();aboard=null;return;}              // (the next life starts from nothing)
+    const plane=aircraft()?.group;
+    if(aboard!==plane){
+      if(aboard)watched.delete(aboard);
+      aboard=plane;
+    }
+    // The walking rig is hidden and upright inside the plane. The pilot is a
+    // separate, seated character below the airframe. Never film both bodies.
+    if(P._aircraft)watched.delete(C.playerChar.group);
+    else watch(C.playerChar.group,false,1);
+    if(plane)watch(plane,true,1);
     if(P.driving&&P._vehicle?.group)watch(P._vehicle.group,true,1);
     if((look-=1/HZ)<=0){                             // the three nearest that come fast
       look=.2;
@@ -86,7 +100,7 @@
         far=bd;watch(best.group,true,1);
       }
     }
-    for(const w of watched.values()){if(w.until<clock||!w.root.parent)watched.delete(w.root);else keep(w);}
+    for(const w of watched.values()){if(w.until<clock||!w.root.parent&&w.root!==aboard)watched.delete(w.root);else keep(w);}
   }
   // The real projectile owns this bounded path. Keep the launch and decimate
   // alternate samples when full. No recording of the rest of the city.
@@ -109,7 +123,7 @@
   }
   // Snapshot the worn meshes before the death code removes gear or a limb.
   // Sharing the existing buffers also avoids cloning cyclic actor userData.
-  function pose(root,at,yaw,skip){
+  function pose(root,at,yaw,skip,exterior){
     const group=new T.Group();
     root.updateWorldMatrix(true,true);
     const pivot=V().setFromMatrixPosition(root.matrixWorld);
@@ -117,7 +131,7 @@
     if(Number.isFinite(yaw))group.rotation.y=yaw-root.rotation.y;
     const offset=new T.Matrix4().makeTranslation(-pivot.x,-pivot.y,-pivot.z);
     function add(o){
-      if(!o.visible&&o!==root||skip&&skip.includes(o))return;      // (the root itself may be put away for a moment: far, or drawn with others)
+      if(!o.visible&&o!==root&&o!==exterior?.pilot&&o!==exterior?.cabinShell||skip?.includes(o))return;      // (the root itself may be put away for a moment: far, or drawn with others)
       if(o.isMesh&&!o.isInstancedMesh&&o.geometry&&o.material){
         let m;
         if(o.isSkinnedMesh&&o.skeleton){             // (an animal is one skin over bones: the same skin, over bones that are only places)
@@ -263,8 +277,8 @@
     return actor;
   }
   // somebody of the last seconds, as he can be played: a copy of him, and where every part of it was
-  function player(root,rigid,skip){
-    const g=pose(root,null,null,skip);
+  function player(root,rigid,skip,exterior){
+    const g=pose(root,null,null,skip,exterior);
     if(!g.children.length)return null;
     const h=g.hist=history(root,rigid),col=new Map(h.nodes.map((o,i)=>[o,i]));
     g.home=vec(g.position);g.mid=vec(g.position);g.rigid=rigid;g.cur=0;
@@ -275,6 +289,29 @@
       if(m._bones)for(const b of m._bones)b.col=col.has(b.of)?col.get(b.of):-1;
     }
     return g;
+  }
+  function airPose(craft,point,quiet){
+    if(!craft?.group||!C.playerChar||C.game.mode!=="city")return null;
+    const root=craft.group,jet=player(root,true,[C.playerChar.group],root.userData);
+    if(!jet)return null;
+    // The root may not have been drawn at its final physics position yet.
+    // Contact at a nose or wing is separate from the centre of the aircraft.
+    const d=craft.sourceRec?.aircraftDims||craft.aircraftDims||root.userData.aircraftDims;
+    const span=Math.max(d?.span||0,d?.length||0,craft.kind==="heli"?9:11);
+    const crash=!!point;
+    if(crash&&valid(craft.pos)&&craft===C.player._aircraft){
+      const B=jet.hist.buf,i=(jet.hist.n-1)*16;
+      B[i+12]=craft.pos.x;B[i+13]=craft.pos.y;B[i+14]=craft.pos.z;
+    }
+    jet.hist.ended=crash;
+    return {craft,jet,span,crash,quiet,point:point&&vec(point),pilot:craft===C.player._aircraft};
+  }
+  // The strike can detach every visible mesh before damage even runs.
+  // Never let an optional replay interrupt the crash simulation.
+  function airImpact(craft,point,quiet){
+    if(!craft||craft!==aircraft())return;
+    try{impact=airPose(craft,point,quiet);}
+    catch(e){impact=null;console.warn("[aircraft replay]",e);}
   }
   const M=new T.Matrix4();
   function put(g,t){                                  // him, t seconds after it (before it: less than nothing)
@@ -318,7 +355,10 @@
       if(path)for(let j=0;j<path.n;j+=3)push(V().fromArray(path.xyz,j));
       else push(vec(origin));
       const at=hit.point||hit.impact;
-      if(valid(at))push(vec(at));
+      if(valid(at)){
+        push(vec(at));
+        if(!path && hit.kind==="bullet")focus.copy(at);
+      }
       else if(!path)push(vec(focus).addScaledVector(up,head ? .5:0));
       else return null;
       if(!(total>.7&&total<50000))return null;
@@ -334,18 +374,26 @@
       if(!actor?.children.length)actor=null;
       if(shot&&!actor)return null;
     }
+    const air=impact||airPose(aircraft());
+    if(air?.crash&&air.craft.slide){
+      // A belly landing can slide on for several seconds before the fatal hit.
+      air.jet.hist=history(air.craft.group,true);
+      air.jet.hist.ended=true;
+      air.point.copy(air.craft.pos);
+    }
     const body=player(C.playerChar.group);
     if(!body)return null;
     const skip=[seated?null:who?.group,C.playerChar.group],car=ride&&player(ride.group,true,skip),own=mine&&player(mine.group,true,skip);
-    const cast=[actor,car,body,own].filter(Boolean),boom=!shot&&valid(hit?.boom)?vec(hit.boom):null;
+    const cast=[actor,car,body,own,air?.jet].filter(Boolean);
+    const boom=air?.crash?(air.quiet?null:air.point):!shot&&valid(hit?.boom)?vec(hit.boom):null;
     open={t0:clock,cast};
-    return {by:who,actor,body,car,cast,rides:[ride,mine].filter(Boolean),focus,points,lengths,total,shot,boom,path:!!path,
-      had:-body.hist.at[0],kind:path?.kind||hit?.shotKind||(shot?"Bullet":"Scene"),
+    return {by:who,actor,body,car,cast,air,rides:[ride,mine].filter(Boolean),focus,points,lengths,total,shot,boom,path:!!path,
+      had:-(air?.jet||body).hist.at[0],kind:path?.kind||hit?.shotKind||(shot?"Bullet":"Scene"),
       mun:path?.mun,vehicle:!!who?.vehicle,blast:hit?.kind==="blast",weapon:hit?.wkey||who?.weapon||who?.wid};
   }
   // A pooled missile, shell or grenade uses its in-game model. The bright
   // tip and short afterglow keep even a rifle round visible on a phone.
-  let ball,hot,glow;
+  let ball,hot,glow,tail,amber;
   function light(color,opacity){
     if(!ball)ball=new T.SphereGeometry(1,10,6);
     return new T.MeshBasicMaterial({color,opacity,transparent:true,depthWrite:false,toneMapped:false});
@@ -416,9 +464,19 @@
     const scene=C.scene,pre=scene.onBeforeRender,post=scene.onAfterRender;
     const all=[a.by?.group,C.playerChar.group,...a.rides.map(c=>c.group)].filter(Boolean);
     let was=null;
+    // The live wreck belongs to the running world. Hide only this flight's
+    // wreck, and only before contact. The airbreak system can add pieces later.
+    const hidden=[];
+    function maskPlane(){
+      if(!a.air?.jet.visible)return;
+      const root=a.air.craft.group,site=C.airBreak?.site?.(root);
+      function hideOne(o){if(o?.visible){hidden.push(o);o.visible=false;}}
+      hideOne(root);hideOne(site?.group);
+      if(site)for(const p of site.pieces)hideOne(p.g);
+    }
     for(const c of a.rides){C.carInstances?.release?.(c);c._proxyRetry=1e12;}
-    function away(){if(!was){was=all.map(o=>o.visible);for(const o of all)o.visible=false;}}
-    function show(){if(was){all.forEach((o,i)=>{o.visible=was[i];});was=null;}}
+    function away(){if(!was){was=all.map(o=>o.visible);for(const o of all)o.visible=false;maskPlane();}}
+    function show(){if(was){all.forEach((o,i)=>{o.visible=was[i];});for(const o of hidden)o.visible=true;hidden.length=0;was=null;}}
     function hide(...args){pre?.apply(this,args);if(args[2]===C.camera&&!a.off)away();}
     function after(...args){if(args[2]===C.camera)show();post?.apply(this,args);}
     scene.onBeforeRender=hide;scene.onAfterRender=after;
@@ -430,7 +488,7 @@
     if(!a||!C.scene||!C.player.dead)return false;
     stop();live=a;
     try{
-      if(!a.shot&&a.had<.5){stop();return false;}     // (nothing was kept of it, and there is no round to follow)
+      if(!a.shot&&a.had<(a.air?.crash ? .04 : .5)){stop();return false;}     // (nothing was kept of it, and there is no round to follow)
       a.text=text||{};
       a.root=new T.Group();a.root.name="Fatal shot replay";
       if(a.shot&&a.by._netRig){
@@ -447,12 +505,21 @@
         const shape=C.munitions?.shapeOf?.(a.mun)||({Missile:"atgm",Shell:"shell",Rocket:"pg7"})[a.kind];
         if(shape)a.model=C.munitions?.acquire?.(shape);
         if(a.model)a.round.add(a.model);
-        const sz=a.model ? .056:.026;
-        a.tip=new T.Mesh(ball,hot);a.tip.scale.set(sz,sz,sz*2.6);
-        a.wake=new T.Mesh(ball,glow);a.wake.scale.set(sz*.82,sz*.82,a.model ? .68:.3);a.wake.position.z=-a.wake.scale.z;
+        if(a.kind==="Bullet"){
+          // Short, depth-tested, tapered wake. No ribbon lingering behind
+          // the shooter, through cover or over the victim after contact.
+          tail ||= new T.ConeGeometry(.009,1,8).rotateX(-Math.PI/2).translate(0,0,-.5);
+          amber ||= light(0xffb95b,.48);
+          a.tip=new T.Mesh(ball,hot);a.tip.scale.set(.008,.008,.021);a.tip.position.z=-.021;
+          a.wake=new T.Mesh(tail,amber);
+        }else{
+          const sz=a.model ? .056:.026;
+          a.tip=new T.Mesh(ball,hot);a.tip.scale.set(sz,sz,sz*2.6);
+          a.wake=new T.Mesh(ball,glow);a.wake.scale.set(sz*.82,sz*.82,a.model ? .68:.3);a.wake.position.z=-a.wake.scale.z;
+          makeWay(a);
+        }
         a.round.add(a.tip,a.wake);
         a.rest=vec(a.actor.position);
-        makeWay(a);
         // his last second (at a good half of its speed), a breath, the round, slowly, and you
         a.lead=a.path?0:Math.min(1.3,a.had);
         a.launch=a.lead>.3?a.lead/.55+.4:1.6;
@@ -462,7 +529,7 @@
         a.lead=Math.min(2.6,a.had);
         a.launch=Math.max(0,a.lead-.6)/.75+Math.min(.6,a.lead)/.28;
         a.flight=0;
-        stage(a);
+        if(a.air)stageFlight(a);else stage(a);
       }
       C.scene.add(a.root);
       mask(a);
@@ -474,6 +541,7 @@
   }
   function rewind(a){
     a.t=0;a.left=a.total;a.fired=a.landed=a.held=a.off=false;a.wide=null;a.eye=null;
+    if(a.air){a.air.jet.visible=true;a.body.visible=!a.air.pilot;}
     a.root.visible=true;hud.panel.style.display="flex";
     a.low=(hud.panel.offsetTop||0)+(hud.panel.offsetHeight||0);      // (no name goes under it)
   }
@@ -552,6 +620,33 @@
     return between();
   }
   // where to stand for a car, a bear, a fall: beside it, where nothing is in the way
+  function stageFlight(a){
+    const j=a.air.jet;
+    put(j,0);a.at=vec(j.mid);
+    put(j,-a.lead);v.subVectors(j.mid,a.at);v.y=0;
+    if(v.lengthSq()<.1)v.set(-Math.sin(a.air.craft.heading||0),0,-Math.cos(a.air.craft.heading||0));
+    const angle=Math.atan2(v.x,v.z);
+    // A high rear quarter view leaves room for both wings and a vertical dive.
+    let best=-1;
+    a.spot=V();
+    for(const h of [.82,-.82,.32,-.32,1.45,-1.45,2.4,-2.4]){
+      e2.set(Math.sin(angle+h),.52,Math.cos(angle+h)).normalize();
+      const k=clear(a.at,f.copy(a.at).addScaledVector(e2,flightDistance(a)));
+      if(k>best){best=k;a.spot.copy(e2);if(k>.99)break;}
+    }
+  }
+  function flightDistance(a){
+    const cam=C.camera,half=Math.atan(Math.tan(cam.fov*Math.PI/360)*Math.min(1,cam.aspect));
+    return .61*a.air.span/Math.max(.1,Math.sin(half));
+  }
+  function flightLens(a,after){
+    const out=a.air.crash?ease(after/1.5):0;
+    target.copy(a.air.jet.mid);
+    if(out&&a.body.visible)target.lerp(a.body.mid,out);
+    const d=flightDistance(a);
+    eye.copy(target).addScaledVector(a.spot,d+(Math.min(d,7)-d)*out);
+    near(target,eye);
+  }
   function stage(a){
     const K=a.car||a.actor,b=V();
     put(a.body,0);b.copy(a.body.mid);
@@ -622,6 +717,12 @@
     else if(a.shot)t=Math.min(0,-a.lead+a.t*.55);
     else{const slow=Math.min(.6,a.lead)/.28,left=a.launch-a.t;t=left>slow?-(.6+(left-slow)*.75):-left*.28;}
     for(const g of a.cast)put(g,t);
+    if(a.air){
+      a.air.jet.visible=!a.air.crash||after===0;
+      // The first body sample is still the upright release marker. Wait for
+      // the physics frames after separation before showing the pilot.
+      a.body.visible=!a.air.pilot||a.air.crash&&t>=.12&&a.body.hist.n>1;
+    }
     let traveled=0;
     const pos=a.shot?a.round.position:null;
     if(a.shot){
@@ -635,6 +736,7 @@
       side.crossVectors(up,axis);
       if(side.lengthSq()<1e-5)side.set(1,0,0);else side.normalize();
       a.round.visible=since>=0&&u<1;
+      if(a.kind==="Bullet")a.wake.scale.z=Math.min(.55,traveled,a.left+.015);
       a.round.lookAt(v.copy(pos).add(axis));
       if(since>=0&&!a.fired){
         a.fired=true;
@@ -643,10 +745,12 @@
       }
       const recoil=ease(since/.065)*(1-ease((since-.065)/.32));
       a.actor.position.copy(a.rest).addScaledVector(axis,-recoil*(k ? .14:.07));
-      a.flash.visible=(since>=0&&since<.16)||(u===1&&after<.19);
+      const bullet=a.kind==="Bullet", flashTime=bullet ? .085:.16;
+      a.flash.visible=(since>=0&&since<flashTime)||(!bullet&&u===1&&after<.19);
       if(a.flash.visible){
         a.flash.position.copy(u===1?end:a.points[0]);
-        const r=u===1?(a.blast?1.6:.11)*(1-ease(after/.19)):(k ? .67:.17)*(1-ease(since/.16));
+        const r=u===1 ? (a.blast?1.6:.11)*(1-ease(after/.19))
+          : (bullet ? .074:k ? .67:.17)*(1-ease(since/flashTime));
         a.flash.scale.setScalar(Math.max(.001,r));
       }
     }else{
@@ -655,14 +759,14 @@
       if(a.flash.visible){a.flash.position.copy(a.boom);a.flash.scale.setScalar(.3+2.6*ease(since/.12)*(1-ease((since-.12)/.38)));}
     }
     if(u===1&&!a.landed&&since>=0){a.landed=true;if(a.blast||a.boom)C.sfx?.("explosion",{volume:.66,ghost:true});}
-    if(a.shot)shotLens(a,since,u,after,pos);else sceneLens(a,after);
+    if(a.shot)shotLens(a,since,u,after,pos);else if(a.air)flightLens(a,after);else sceneLens(a,after);
     const cam=C.camera;cam.position.copy(eye);cam.lookAt(target);cam.updateMatrixWorld();
-    if(a.shot)drawWay(a,traveled,pos);
+    if(a.lines)drawWay(a,traveled,pos);
     // who is who
     const K=a.actor||a.car;
     if(K){t2.copy(K.mid);t2.y+=a.vehicle||K.rigid?1.9:1.25;}
     tag(hud.him,t2,!!K&&!!a.text.name&&(since<.4||after>.6),a.held);
-    t2.copy(a.body.mid);t2.y+=.75;
+    t2.copy(a.air?.jet.visible?a.air.jet.mid:a.body.mid);t2.y+=.75;
     tag(hud.me,t2,a.shot?a.held||since>.4&&a.left>4:!!K&&since<0,false);
     a.away();
   }
@@ -680,7 +784,7 @@
     if(!live||live.held||live.off||!(e.code==="Space"||e.key===" "||e.key==="Enter"))return;
     e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)jump();
   },true);
-  C.killReplay={sample,pack,unpack,capture,begin,stop,again,skip:jump,show,watch,active:()=>!!live,
+  C.killReplay={sample,pack,unpack,capture,begin,stop,again,skip:jump,show,watch,airImpact,active:()=>!!live,
     running:()=>!!live&&!live.held&&!live.off,held:()=>!!live&&live.held,
-    state:()=>live&&({kind:live.kind,total:live.total,left:live.left,n:live.points.length,t:live.t,held:!!live.held,lead:live.lead,position:vec(live.shot?live.round.position:live.body.mid)})};
+    state:()=>live&&({kind:live.kind,total:live.total,left:live.left,n:live.points.length,t:live.t,held:!!live.held,lead:live.lead,position:vec(live.shot?live.round.position:live.air?.jet.visible?live.air.jet.mid:live.body.mid)})};
 })(window.CBZ,window.THREE);

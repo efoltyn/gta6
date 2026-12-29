@@ -66,6 +66,7 @@ CBZ.lab.kit("detain", {
 
     const flow = P.flow || "player";
     W.add("player", { name: "player", at: [0, 0], yaw: 0 });
+    if (flow !== "officer") (CBZ.game.cityInv ||= {}).Handcuffs = 1;
     const man = W.add("person", { name: "man", at: [0, 2.2], yaw: 180, role: "gang", brain: false, cityPed: true, weapon: "none" });
     const M = man.actor;
     M.kind = "civ"; M.job = "civilian"; M.npcWanted = 0;

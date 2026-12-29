@@ -43,7 +43,8 @@
   function presiding() {
     try { return !!CBZ.presidency?.seat?.(); } catch (e) { return false; }
   }
-  const ROUGH = () => presiding() ? "Security" : "Get rough";
+  // Never label a personal threat or robbery as a command to the detail.
+  const ROUGH = "Get rough";
   const SECURITY = { id: "security", word: "Security" };
   // one option of several that are never there together, or that come one after another: the first that is there
   const any = function () { return { any: [].slice.call(arguments) }; };
@@ -202,7 +203,7 @@
     const security = L.every(n => each(n, o => securityAction.test(norm(o.id)) || o.bad));
     const kids = [];
     for (const n of L) {
-      // Opening Security should expose the actions, not a second Security button.
+      // Flatten a previous grouping instead of repeating its heading.
       if (security && (n.k === "rough" || n.k === "ask") && n.kids) kids.push(...n.kids);
       else kids.push(n);
     }
@@ -245,20 +246,22 @@
     // Held, gunpoint and custody scenes have their own actions.
     const direct = [];
     if (P === STREET || P === BODY && ko || P === TIED) {
+      pick("order-shoot", have, direct);
       pick("order-detain", have, direct);
       if (!have.has("cu-execute")) pick("order-kill", have, direct);
     }
-    // A President acts personally with Grab or Threaten. Only opening
-    // Security exposes the orders for this target, even with one guard action.
-    const security = direct.length && presiding();
+    // Commanding a guard and directing the rest of the detail at that
+    // person are distinct. Keep Order available on the guard's own card.
+    const security = direct.length && (presiding() || CBZ.cityOrders2?.hasSecurity?.() || ids["order-shoot"]);
     const front = [];
     if (security && P === STREET) {
       for (const id of ["order-call-off", "order-escort", "order-tail"]) pick(id, have, direct);
       // A seller, live offer or surrender prompt must still own its card.
       const service = ls.includes("ped:vendor") || ids["cop-surrender"] || pass.some(o => o.offer || o.counter);
       if (!service) {
+        pick("order-security", have, front);
         pick("rs-hand-grab", have, front);
-        pick("threaten", have, front);
+        if (front.length < MAX - 1) pick("threaten", have, front);
       }
     }
     const have0 = have.get("rs-hand-grab") || null, quiet = [], hush = function (id) { const o = have.get(id); if (o) { have.delete(id); quiet.push(o); } };
@@ -322,9 +325,20 @@
     const thumb = P === TIED;                                                       // (whom one has tied stands by the thumb as whom one holds)
     if (n.o) return n.o.wheel || thumb && !n.o.thumb ? like(n.o, { wheel: false, thumb: thumb || n.o.thumb }) : n.o;
     const t = cand.t;
+    const security = n.g === SECURITY;
     return { id: "to-" + n.g.id, label: wordOf(n.g, t), head: true, bad: each(n, (o) => !!o.bad), anyone: leaves(n, (o) => !!o.anyone), thumb: thumb || leaves(n, (o) => !!o.thumb && o.thumb !== "seat"),
-      layer: "people", forceYes: true, campaignSafe: true, koOk: true, prio: 0, kids: n.kids, nextName: t && t.nameKnown && t.name || "", nextArmed: P === AIM || P === HAND,
-      next: () => packed(n.kids.filter((k) => leaves(k, api.alive)), api).map((k) => behind(k, t, api)) };
+      layer: "people", forceYes: true, campaignSafe: true, koOk: true, prio: 0, kids: n.kids, nextName: t && t.nameKnown && t.name || "", nextArmed: security || P === AIM || P === HAND,
+      next: () => {
+        const kids = n.kids.filter((k) => leaves(k, api.alive));
+        // Keep all three orders on one page. If the person has other
+        // business, the fourth key leads there without hiding Kill.
+        if (security && kids.length > MAX && kids[0].k === "order-shoot" && kids[2].k === "order-kill") {
+          const rest = kids.splice(MAX);
+          kids.push(rest.length === 1 ? rest[0] : { k: "next", g: { id: "next", word: "More" }, kids: rest });
+          return kids.map((k) => behind(k, t, api));
+        }
+        return packed(kids, api).map((k) => behind(k, t, api));
+      } };
   }
   function behind(n, t, api, only) {
     if (n.o) { const o = n.o; if (typeof o.label === "string") keep(o.label);

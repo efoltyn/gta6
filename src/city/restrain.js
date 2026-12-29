@@ -124,8 +124,14 @@
     return !!(CBZ.isProtectedActor && CBZ.isProtectedActor(p));
   }
   function isHostage(p) { return !!(p && (p === g.cityHostage || p.hostage)); }
-  function cuffablePed(p) {
-    return p && !p.dead && p.kind !== "cop" && !p.restraint && !isChildPed(p);
+  function cuffablePed(p, custody, held) {
+    return p && !p.dead && !p.isPlayer && !p.player && (p.kind !== "cop" || custody) &&
+      (!p.restraint || (held && st(p) === "grappled")) && !isChildPed(p);
+  }
+  // Street officers use patrol goals instead of a civilian walk target.
+  function stopWalk(p) {
+    p.target?.set?.(p.pos.x, 0, p.pos.z);
+    p.speed = 0;
   }
 
   // ============================================================
@@ -134,15 +140,14 @@
   function track(p) { if (restrained.indexOf(p) < 0) restrained.push(p); }
   function untrack(p) { const i = restrained.indexOf(p); if (i >= 0) restrained.splice(i, 1); }
 
-  // WHOSE HANDS TIED THEM. `by` defaulted to the literal "player" because for
-  // this file's whole life the player was the only thing in the game that could
-  // cuff anybody. A pirate crew tying up a steward four hundred metres offshore
-  // made that assumption expensive: the kidnapping charge below landed on the
-  // PLAYER, who was not there. Both existing callers pass no opts and are
-  // therefore byte-identical.
+  // Verify equipment here too. A thumb action can outlive its inventory
+  // snapshot, and ransom and other callers enter directly without a card.
   function cuff(ped, opts) {
-    if (!cuffablePed(ped)) return false;
-    ped.restraint = { state: "cuffed", by: (opts && opts.by) || "player", t: 0, vehicle: null };
+    const by = opts?.by || "player", own = by === "player", held = own && opts?.held;
+    if (!cuffablePed(ped, !own && opts?.custody, held)) return false;
+    if (own && !useBinding()) return false;
+    if (held && ped === handPed) handPed = null;
+    ped.restraint = { state: "cuffed", by, t: 0, vehicle: null };
     track(ped);
     // A PRESIDENT'S OWN HANDS: cuffing somebody is a political act
     // (city/politics.js prices it off who he is; the body stays in your hands)
@@ -159,9 +164,9 @@
     ped.armed = false; ped.weapon = null;
     if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(ped);
     if (ped.vendor || ped.staffPost) ped._keepFree = true;
-    ped.controlled = true; ped.rage = null; ped.state = "walk"; ped.speed = 0;
+    ped.controlled = true; ped.rage = null; ped.state = "walk";
     ped.pause = 0; ped.path = null; ped.finalGoal = null;
-    ped.target.set(ped.pos.x, 0, ped.pos.z);
+    stopWalk(ped);
     ped.surrender = false; ped.surrenderT = 0; ped.poseHandsUp = false;
     if (ped.char) { ped.char.handsUp = false; ped.char.surrender = false; }
     if (g.cityHostage === ped) { g.cityHostage = null; ped.hostage = false; }
@@ -205,7 +210,7 @@
     if (st(ped) !== "escorted") return false;
     letGo(ped, "set");
     ped.restraint.state = "cuffed"; ped.restraint.officer = null;
-    ped.target.set(ped.pos.x, 0, ped.pos.z); ped.speed = 0;
+    stopWalk(ped);
     I.refresh();
     return true;
   }
@@ -302,7 +307,7 @@
     }
     ped.inCar = false;
     if (ped.group) ped.group.visible = true;
-    ped.target.set(ped.pos.x, 0, ped.pos.z); ped.speed = 0;
+    stopWalk(ped);
   }
   function unseat(ped) {
     const s = st(ped);
@@ -429,7 +434,7 @@
     return true;
   };
   function robHeld(p) {
-    if (!p || p.dead) return;
+    if (!p || p.dead || CBZ.cityPocketsBlocked?.(p)) return;
     if (p._milli && !p._milliShaken && CBZ.cityMilliShakeDown) {
       CBZ.cityMilliShakeDown(p, { held: true });
     } else if (CBZ.cityMugPayout) {
@@ -468,12 +473,12 @@
   /* BY THE THUMB THE SAME WORDS AS ON THE KEYS: what is registered on "pedheld" below, in the order of city/peoplewords.js
      (it stood here a second time, five at once, with conditions of its own). Asked by whoever wants to know whom he holds,
      so it is read ten times a second and not each time. */
-  const heldWords = { t: null, verb: "", at: -1e9, set: null, busy: false };
+  const heldWords = { t: null, verb: "", item: null, at: -1e9, set: null, busy: false };
   function heldTouchSet(S) {
     const p = S && S.t, I = CBZ.interactions, W = heldWords; if (!p || W.busy || !I || !I.wordsOf) return null;
-    const now = performance.now(); if (W.t === p && W.verb === S.verb && now - W.at < 100) return W.set;
+    const now = performance.now(), item = binding(); if (W.t === p && W.verb === S.verb && W.item === item && now - W.at < 100) return W.set;
     W.busy = true; try { W.set = I.wordsOf(S.verb !== "carry" && S.verb !== "drag" && (st(p) === "cuffed" || st(p) === "escorted") ? { t: p, kind: "ped", layers: ["ped"], d: 0 } : { t: p, kind: "pedheld", layers: ["pedheld"], d: 0, held: true }).map((v) => ({ id: v.id, label: v.label, fn: () => { W.at = -1e9; v.fn(); } })); } finally { W.busy = false; }
-    W.t = p; W.verb = S.verb; W.at = now; return W.set;
+    W.t = p; W.verb = S.verb; W.item = item; W.at = now; return W.set;
   }
   if (CBZ.handVerbs && CBZ.handVerbs.games) {
     CBZ.handVerbs.games.city = {
@@ -921,7 +926,7 @@
         if (ped._cbzArc || ped._boardOwn) continue;
         // the arc ended: seated → riding, refused → still tied, standing there
         r.state = ped._cbzSeat ? "in_vehicle" : "cuffed";
-        if (r.state === "cuffed") { r.vehicle = null; ped.target.set(ped.pos.x, 0, ped.pos.z); }
+        if (r.state === "cuffed") { r.vehicle = null; stopWalk(ped); }
         I.refresh();
         continue;
       }
@@ -932,7 +937,7 @@
         if (P.dead || P.driving) letGo(ped, "drop");
         if (P.dead || P.driving || ped !== handPed || !held(ped)) { if (ped === handPed) handPed = null; letLoose(ped); continue; }
         // CBZ.verbs holds him (a collar grip, a shoulder, a drag)
-        ped.target.set(ped.pos.x, 0, ped.pos.z); ped.speed = 0;
+        stopWalk(ped);
         ped.attackCD = Math.max(ped.attackCD || 0, 0.5);   // no swings from inside the clinch
         ped.pause = Math.max(ped.pause || 0, 0.5);
         if (ped.char) ped.char.guardBroke = r.t >= WEAR_T ? 1 : 0;   // visibly wearing down
@@ -950,7 +955,7 @@
           : (P.dead || P.driving || Math.hypot(P.pos.x - ped.pos.x, P.pos.z - ped.pos.z) > TELEPORT_D || !held(ped));
         if (lost) {
           letGo(ped, "set");
-          r.state = "cuffed"; r.officer = null; ped.target.set(ped.pos.x, 0, ped.pos.z);
+          r.state = "cuffed"; r.officer = null; stopWalk(ped);
         } else ped.speed = 0;
       }
 
@@ -986,7 +991,7 @@
           // "in a car" with no seat under him is a state nothing can draw:
           // he is standing where he is, still tied
           r.state = "cuffed"; r.vehicle = null; dropCaptive(car, ped);
-          ped.target.set(ped.pos.x, 0, ped.pos.z);
+          stopWalk(ped);
         }
         continue;
       }
@@ -999,7 +1004,7 @@
       if (ped.state === "flee" || ped.state === "fight") ped.state = "walk";
       if (r.state === "cuffed") {
         // pinned in place every frame so nothing (panic, gunfire) walks them off
-        ped.speed = 0; ped.target.set(ped.pos.x, 0, ped.pos.z);
+        stopWalk(ped);
         if (CBZ.animChar && !held(ped) && Math.hypot(ped.pos.x - P.pos.x, ped.pos.z - P.pos.z) < 70) CBZ.animChar(ped.char, 0, dt);
       }
       // the ties went on: he says it once, to the man who did it (systems/voice.js)
@@ -1057,52 +1062,47 @@
   // words, NEVER the target's name (the card title already says it once).
   // "Zip Marcus's wrists" under a card titled Marcus was the canonical bug
   // (sighted on the airliner crew card, which rides these very options).
-  /* WHAT YOU TIE HIM WITH. Cuff was on every beaten man for anyone, with
-     nothing in your pockets to do it with (owner 2026-12-01: "there's a cuff
-     option when you don't even have handcuffs"). Now the verb is the thing
-     you carry: an officer of the department (or the President's detail)
-     has cuffs on the belt, anyone else needs Handcuffs, Zip Ties (hardware
-     store) or Duct Tape in his pockets. Ties and tape are used up; cuffs
-     are not. Nothing to tie him with: no verb. */
+  // Rank permits calling for transport. Police issue the actual cuffs
+  // on enlistment. A title alone gives nobody equipment.
   function policeMan() {
     const F = CBZ.factions;
     try { if (F && F.isMember && F.isMember("police")) return true; } catch (e) {}
     const Pz = CBZ.presidency;
     try { return !!(Pz && typeof Pz.seat === "function" && Pz.seat()); } catch (e) { return false; }
   }
-  function binding(ctx) {
-    const inv = (ctx && ctx.items) || g.cityInv || {};
-    if (policeMan() || (inv.Handcuffs | 0) > 0) return "Handcuffs";
+  function binding() {
+    const inv = g.cityInv;
+    if (!inv) return null;
+    if ((inv.Handcuffs | 0) > 0) return "Handcuffs";
     if ((inv["Zip Ties"] | 0) > 0) return "Zip Ties";
     if ((inv["Duct Tape"] | 0) > 0) return "Duct Tape";
     return null;
   }
   const BIND_WORD = { Handcuffs: "Cuff", "Zip Ties": "Zip-tie", "Duct Tape": "Tape up" };
-  function bindLabel(p, ctx) { return BIND_WORD[binding(ctx)] || "Cuff"; }
-  // the ties or the tape go round his wrists and stay there
+  function bindLabel() { return BIND_WORD[binding()] || ""; }
   function useBinding() {
-    const b = binding(null);
-    if (b === "Zip Ties" || b === "Duct Tape") {
-      const inv = g.cityInv || {};
-      inv[b] = Math.max(0, (inv[b] | 0) - 1);
-      if (!inv[b]) delete inv[b];
-    }
-    return !!b;
+    const b = binding();
+    if (!b || b === "Handcuffs") return !!b;
+    // A pair of cuffs is reusable. Tape and ties are spent once.
+    if (CBZ.cityEcon?.take) return CBZ.cityEcon.take(b);
+    if (--g.cityInv[b] <= 0) delete g.cityInv[b];
+    CBZ.cityHudDirty?.();
+    return true;
   }
   I.register("ped", {
     id: "rs-cuff-gp", slot: "e", prio: 80, needsGunDrawn: true, bad: true, anyone: true, campaignSafe: true, koOk: true,
-    canShow: (p, ctx) => !!binding(ctx) && cuffablePed(p) && subdued(p),
+    canShow: (p, ctx) => !!binding() && cuffablePed(p) && subdued(p),
     label: bindLabel,
-    onSelect: (p) => { if (useBinding()) cuff(p); },
+    onSelect: (p) => { if (subdued(p)) cuff(p); },
   });
   I.register("ped", {
     id: "rs-cuff", slot: "e", prio: 80, bad: true, anyone: true, campaignSafe: true, koOk: true,
     // a downed/broken man reads "Cuff" on E; the hands (hold E) are the
     // other record on the same key, no loose-boolean cross-gating (the
     // framework bug this file exists to avoid).
-    canShow: (p, ctx) => !ctx.gunDrawn && !!binding(ctx) && cuffablePed(p) && subdued(p),
+    canShow: (p, ctx) => !ctx.gunDrawn && !!binding() && cuffablePed(p) && subdued(p),
     label: bindLabel,
-    onSelect: (p) => { if (useBinding()) cuff(p); },
+    onSelect: (p) => { if (subdued(p)) cuff(p); },
   });
 
   // ---- THE HANDS ON THE STREET (the one grab: systems/handverbs.js) ----------
@@ -1178,18 +1178,14 @@
       else if (CBZ.grapple) CBZ.grapple.release(false);
     },
   });
+  function canTieHeld(p) {
+    return cuffablePed(p, false, true) && (isHostage(p) || (st(p) === "grappled" && p.restraint.t >= WEAR_T));
+  }
   I.register("pedheld", {
     id: "rs-hand-cuff", slot: "e", hold: true, prio: 90, bad: true,
-    // (whom he holds by the collar is "grappled", and cuffablePed is about people nobody has: the ties never showed)
-    canShow: (p, ctx) => !!binding(ctx) && !!p && !p.dead && p.kind !== "cop" && !isChildPed(p) &&
-      (isHostage(p) || (st(p) === "grappled" && p.restraint && p.restraint.t >= WEAR_T)),
+    canShow: (p) => !!binding() && canTieHeld(p),
     label: bindLabel,
-    // the hold lets go and the cuff turns him (CBZ.verbs.cuff)
-    onSelect: (p) => {
-      if (!useBinding()) return;
-      if (st(p) === "grappled") { p.restraint = null; untrack(p); if (p === handPed) handPed = null; }
-      cuff(p, { held: true });
-    },
+    onSelect: (p) => { if (canTieHeld(p)) cuff(p, { held: true }); },
   });
   I.register("pedheld", {
     id: "rs-hand-stow", slot: "f", ride: true, prio: 95,
@@ -1198,7 +1194,7 @@
     onSelect: (p, ctx) => { if (p && p.dead) { const put = deadIn(p); if (put) put(); return; } const car = nearStowCar(ctx.pos.x, ctx.pos.z); if (car) stowStart(car, { enter: false }); },
   });
   I.register("pedheld", {
-    id: "rs-hand-rob", slot: "i", prio: 88, bad: true,
+    id: "rs-hand-rob", needsPockets: true, slot: "i", prio: 88, bad: true,
     canShow: (p) => !p.dead && p.kind !== "cop" && (!p.robbed || (p._milli && !p._milliShaken)),
     label: (p) => (p._milli && !p._milliShaken && p._milliBag)
       ? ("Shake down $" + Math.round(p._milliBag).toLocaleString("en-US"))
@@ -1365,7 +1361,7 @@
 
   // ---- exports: the net layer calls these, same as the keys do --------------
   CBZ.cityRestrain = {
-    stateOf: st, isWanted, bountyFor,
+    stateOf: st, isWanted, bountyFor, canBind: () => !!binding(),
     cuff, escort, stand, release, seat, unseat, turnIn, handOff,
     releaseAll,
     // the man in your hands into this car's trunk (city/cartrunk.js's pin)

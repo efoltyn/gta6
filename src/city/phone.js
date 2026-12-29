@@ -2072,7 +2072,8 @@
      moment it is put away. Taps then reach the glass first (this file's
      capture listeners), and only off the glass the world. */
   // (and the lines of words: who shot whom, what you picked up, the way arrow, the cargo bar were drawn across the call)
-  const HUD_SEL = "#tbtns > *, #tveh > canvas, #tveh .tvbtn, #tstick, #interact, #survVerbs, #hotbar, .tpill, #cRadar, #minimap, #hudPauseBtn, #cTopRight, #cObj, #cityKillFeed, #pickupFeed, #waypointGuide, #cityGigBar, #cityLauncherHud, #citySwimPrompt, #cityFlightHud, #snowboard-hud, #cCluster, #liftPanel, .dz-btn, .hm-verb";
+  // Cover the whole bomb selector, including its status overlay. Its cells aren't .tvbtn controls.
+  const HUD_SEL = "#tbtns > *, #tveh > canvas, #tveh .tvbtn, #tvStores, #tstick, #interact, #survVerbs, #hotbar, .tpill, #cRadar, #minimap, #hudPauseBtn, #cTopRight, #cObj, #cityKillFeed, #pickupFeed, #waypointGuide, #cityGigBar, #cityLauncherHud, #citySwimPrompt, #cityFlightHud, #snowboard-hud, #cCluster, #liftPanel, .dz-btn, .hm-verb";
   let covered = [], coverT = 0, styled = false;
   function coverStyle() {
     if (styled || !document.head || !document.createElement) return;

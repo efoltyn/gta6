@@ -305,6 +305,7 @@ console.log("D. nobody else near: the President cuffs him himself");
   const W = world({ frozenAgents: true, noCars: true, noPost: true });
   const { CU, P } = W;
   // his hands are already up (a gunpoint surrender: no run is rolled)
+  W.CBZ.game.cityInv = { Handcuffs: 1 };
   const t = W.mkPed("Kit Shaw", 8, 2, { job: "cook", surrender: true, surrenderT: 3 });
   W.reg("order-detain").onSelect(t);
   W.secs(20);   // both agents unstuck then swapped out (2 x 2 x STALL_T), no unit to send
@@ -317,6 +318,38 @@ console.log("D. nobody else near: the President cuffs him himself");
   ok(j2 && j2.cuffed && j2.held, "cuffed by you: held");
   ok(!W.crimes.some((c) => c.type === "kidnapping"), "a detention the state ordered is not a kidnapping");
   ok(W.acts.filter((a) => a.verb === "detain").length <= 1, "priced at most once");
+}
+
+console.log("Carried restraints and stale cuff actions");
+{
+  const W = world({ noCars: true, noPost: true });
+  const C = W.CBZ, R = C.cityRestrain;
+  const street = W.reg("rs-cuff"), aimed = W.reg("rs-cuff-gp"), held = W.reg("rs-hand-cuff");
+  const t = W.mkPed("Ada", 1, 1, { surrender: true });
+  const h = W.mkPed("Lee", 0, 1, { restraint: { state: "grappled", t: 10 } });
+  C.factions = { isMember: id => id === "police" };
+  const stale = { gunDrawn: false, items: { Handcuffs: 1 } };
+  C.game.cityInv = {};
+  ok(!street.canShow(t, stale) && !aimed.canShow(t, stale) && !held.canShow(h, stale), "neither rank nor stale inventory grants a cuff action");
+  ok(!street.label(t, stale) && !R.cuff(t), "no fallback Cuff label or direct action");
+  street.onSelect(t); aimed.onSelect(t); held.onSelect(h);
+  ok(!t.restraint && W.st(h) === "grappled" && !W.crimes.length, "empty hands cannot apply cuffs or break the existing grip");
+  C.game.cityInv = { Handcuffs: 1, "Zip Ties": 1, "Duct Tape": 1 };
+  ok(street.canShow(t, stale) && aimed.canShow(t, stale) && held.canShow(h, stale) && street.label() === "Cuff", "carried cuffs enable all three actions");
+  street.onSelect(t);
+  ok(W.st(t) === "cuffed" && C.game.cityInv.Handcuffs === 1, "metal cuffs stay in inventory");
+  delete C.game.cityInv.Handcuffs;
+  ok(held.label() === "Zip-tie" && !R.cuff(t) && C.game.cityInv["Zip Ties"] === 1, "an invalid target never spends a tie");
+  held.onSelect(h);
+  ok(W.st(h) === "cuffed" && !C.game.cityInv["Zip Ties"] && aimed.label() === "Tape up", "transferring a hold spends one tie");
+  const next = W.mkPed("Kim", 1, 1, { surrender: true });
+  aimed.onSelect(next);
+  ok(W.st(next) === "cuffed" && !R.canBind(), "the last tape is used once");
+  const cop = W.mkPed("Officer Cruz", 2, 1, { kind: "cop", target: null });
+  ok(!R.cuff(cop) && R.cuff(cop, { by: "Police", custody: true, seize: true }), "state custody can restrain an officer without borrowing player gear");
+  W.step();
+  ok(W.st(cop) === "cuffed" && R.release(cop), "a patrol officer with no civilian walk target can be held and released");
+  ok(R.cuff(W.mkPed("Pat", 1, 1), { by: "pirates" }), "NPC restraints stay independent");
 }
 
 console.log((fails ? "FAIL" : "PASS") + " custody-check: " + passes + " ok, " + fails + " failed");

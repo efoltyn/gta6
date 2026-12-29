@@ -3005,6 +3005,23 @@
   CBZ.buildActorWeapon = buildActorWeapon;
   CBZ.syncActorWeapon = syncActorWeapon;
   CBZ.actorHolster = actorHolster;
+  // Use the visible rib cage for rounds fired at the local player. The
+  // shoulder and hip pivots move with stance, lean, stature and stairs.
+  const jointPoint = new THREE.Vector3(), chest = new THREE.Vector3();
+  CBZ.playerTorsoPoint = function (out) {
+    const P = CBZ.player, ch = CBZ.playerChar, b = ch?.parts;
+    if (!P?.pos || P.driving || !b?.la || !b.ra || !b.ll || !b.rl) return out;
+    b.la.getWorldPosition(chest);
+    chest.add(b.ra.getWorldPosition(jointPoint)).multiplyScalar(.36);
+    chest.addScaledVector(b.ll.getWorldPosition(jointPoint), .14);
+    chest.addScaledVector(b.rl.getWorldPosition(jointPoint), .14);
+    // A teleport can precede the rig update by one frame.
+    const dy = chest.y - P.pos.y;
+    if (dy > .08 && dy < 2.4 && (chest.x - P.pos.x) ** 2 + (chest.z - P.pos.z) ** 2 < 1.6) {
+      out.x = chest.x; out.y = chest.y; out.z = chest.z;
+    }
+    return out;
+  };
   CBZ.actorMuzzle = actorMuzzle;
   CBZ.actorAimAt = actorAimAt;
   CBZ.actorOnMark = actorOnMark;

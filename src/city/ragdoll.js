@@ -1122,7 +1122,9 @@
       if ((a || b) && d.ph < KNEEL && d.how !== LEG) { d.how = LEG; d.lame = b; overLame(s, d, 0, 0); stage(d, OVER, 1.4); }
     }
     const u = d.T > 0 ? d.t / d.T : 1, cx = (F[0] + F[6]) * 0.5, cz = (F[1] + F[7]) * 0.5, fx = Math.sin(d.yaw), fz = Math.cos(d.yaw), kneel = s.len[6] + 0.055 * k;
-    const wob = Math.sin(d.age * 5.1 + s.rs % 7) * 0.06, was = d.hy;
+    // Use the fixed body seed. Steps draw random numbers, which used to
+    // change the phase of the torso sway under the neck in a single frame.
+    const wob = Math.sin(d.age * 5.1 + s.rd % 7) * 0.06, was = d.hy;
     d.reach = Math.min(1, d.reach + dt / 0.3);
     let lx = 0, lz = 0;                                      // how far his chest is out over his hips
     if (d.ph === FLINCH) {
@@ -1278,9 +1280,12 @@
     }
   }
   // the joints nothing above speaks for
+  const NOD_TORQUE = 9;
   function tone(s, j, K, h2) {
     const d = s.dy, k = s.k, n = JS[j] > 0 ? 0 : 1;          // (arms: 0 on his +x)
-    if (K === NECK) { if (d.arms > 0.02) pull(s, j, d.nod, 0, 9 * d.arms * k, h2); }
+    // The initial impulse moves the head first. The chin drops as the
+    // shoulders fold, without yanking straight to the full nod at impact.
+    if (K === NECK) { if (d.arms > 0.02) pull(s, j, d.nod * quad(d.age / 0.18), 0, NOD_TORQUE * d.arms * k, h2); }
     else if (K === SHOULDER || K === ELBOW) {
       if (d.hand[n] && d.brk <= 0) { if (K === ELBOW) pull(s, j, EASE[K][0], 0, SLACK[K], h2); return; }
       const e = d.brk > 0 ? d.brk : 0; if (d.arms < 0.02) return;
@@ -1319,7 +1324,12 @@
     if (live && s.strike) CBZ.carStrike.letDown(s, dt);
     const high = live && s.airT > 0.12 && x[1] - s.supportY > 1.5 * sk, soon = high && x[1] - s.supportY - 0.8 * sk < -v[1] * 0.2;
     const kj = 1 - Math.exp(-(live || s.pin || (dy.on && dy.ph < OVER) ? 6 : s.airT > 0.05 ? 1.6 : s.lain ? 4 + 8 * s.calm : 2.2) * h);          // flesh: a joint's own turning dies away
-    const kn = 1 - Math.exp(-40 * h);                        // (hung from a shoulder a head on a loose neck went round and round, thirty degrees a frame, for as long as he was carried)
+    // The small head inertia makes the active neck spring ring at several
+    // cycles per second with limb damping. Estimate its critical rate from
+    // pull's stiffness (4 * torque) and inverse nod inertia. Keep the same
+    // passive damping as a carried body once the neck loses its tone.
+    const neckRate = dy.on ? Math.max(40, 2 * Math.sqrt(4 * NOD_TORQUE * dy.arms * sk * s.ii[HED * 3])) : 40;
+    const kn = s.pin || s.gf ? 1 - Math.exp(-neckRate * h) : kj;
     /* LYING, his hips turn on his chest: his legs go over to one side and his shoulders stay where they are. The trunk is one
        bone here, so the turn of the spine is given to the thighs. */
     s.twist = cl(s.twist + (s.onT && !s.live && !s.pin ? 2.5 : -1.2) * dt, 0, 0.12);
@@ -1435,7 +1445,7 @@
         if (l < 1e-6) continue;
         const ux = dx / l, uy = dy / l, uz = dz / l;
         invI(s, JP[j], ux, uy, uz); const px = O[0], py = O[1], pz = O[2], gp = O[0] * ux + O[1] * uy + O[2] * uz;
-        invI(s, JC[j], ux, uy, uz); const gc = O[0] * ux + O[1] * uy + O[2] * uz, J = l * (pin && JK[j] === NECK ? kn : kj) / (gp + gc);
+        invI(s, JC[j], ux, uy, uz); const gc = O[0] * ux + O[1] * uy + O[2] * uz, J = l * (JK[j] === NECK ? kn : kj) / (gp + gc);
         w[C] -= O[0] * J; w[C + 1] -= O[1] * J; w[C + 2] -= O[2] * J;
         w[P] += px * J; w[P + 1] += py * J; w[P + 2] += pz * J;
       }

@@ -952,13 +952,17 @@
 
   // ---- tap-to-interact target model ------------------------------------------
   function reachOf(kind) {
-    return kind === "cand" ? 0.5 : kind === "trunk" ? 2.35 : kind === "car" ? 5.2 : kind === "machine" ? 6.2 : kind === "animal" ? 4.5 :
+    return kind === "cand" ? 0.5 : kind === "car-door" || kind === "trunk" ? 2.35 : kind === "car" ? 5.2 : kind === "machine" ? 6.2 : kind === "animal" ? 4.5 :
       kind === "door" ? 3.2 : kind === "inmate" ? 2.6 : 3.0;
   }
   // How close the player is to actually USING a target. Vehicles/animals measure
   // to the VISIBLE box (a plane's origin can be dozens of metres from its hull);
   // peds measure centre-to-centre and sit inside interactions.js's own REACH.
   function reachDist(kind, rec) {
+    if (kind === "car-door") {
+      const p = CBZ.player.pos;
+      return Math.hypot(rec.pos.x - p.x, rec.pos.z - p.z);
+    }
     if (kind === "trunk") {
       const TR = CBZ.carTrunk, P = CBZ.player && CBZ.player.pos;
       if (!TR || !P) return Infinity;
@@ -1000,6 +1004,7 @@
   // Where to walk to reach it: the nearest point on a vehicle's footprint (so a
   // big hull is approached at its edge), or a ped's own position.
   function steerPoint(kind, rec) {
+    if (kind === "car-door") return rec.pos;
     if (kind === "trunk") {
       const st = CBZ.carTrunk && CBZ.carTrunk.standAt ? CBZ.carTrunk.standAt(rec) : null;
       if (st) return { x: st.x, z: st.z };
@@ -1026,6 +1031,7 @@
     CBZ.cam.yaw = Math.atan2(-dx, -dz);   // forward = (-sin yaw, -cos yaw)
   }
   function recAlive(kind, rec) {
+    if (kind === "car-door") return rec && rec.group === rec.veh.group && recAlive("car", rec.veh);
     if (!rec) return false;
     if (kind === "cand") return !(rec.t && rec.t.dead);
     if (rec.dead) return false;
@@ -1047,6 +1053,7 @@
   }
   function triggerTarget(kind, rec) {
     if (!recAlive(kind, rec)) return false;
+    if (kind === "car-door") return !!CBZ.boarding?.toggleDoor?.(rec);
     if (kind === "trunk") {
       const TR = CBZ.carTrunk;
       if (!TR) return false;
@@ -1058,7 +1065,7 @@
           CBZ.cityRestrain && CBZ.cityRestrain.stowTrunk) {
         return !!CBZ.cityRestrain.stowTrunk(rec, { enter: false });
       }
-      return !!(TR.use && TR.use(rec));
+      return !!(TR.use && TR.use(rec, true));
     }
     if (kind === "cand") {
       const live = (CBZ.interactions && CBZ.interactions.liveLike(rec)) || rec;
@@ -1118,19 +1125,26 @@
     }
     return I.touchOn(c);
   }
-  function tapWorld(x, y) {
+  function tapWorld(x, y, panelsOnly) {
     if (!tapRay || !CBZ.camera || !CBZ.player || !CBZ.player.pos || CBZ.game.state !== "playing") return false;
     if (CBZ.cityMenuOpen) return false;
-    if (CBZ.interactions && CBZ.interactions.choose) CBZ.interactions.choose(null);        // (a tap elsewhere: the one he had touched is not meant any more)
+    if (!panelsOnly && CBZ.interactions && CBZ.interactions.choose) CBZ.interactions.choose(null);        // (a tap elsewhere: the one he had touched is not meant any more)
     /* THE CAR YOU SIT IN IS A THING TOO. Behind the wheel a tap was nothing at
        all, so letting your people out, taking a fare, the radio, the anchor and
        the mate at the helm (the "vehicle:inside" verbs, on the keyboard's Q)
        could not be reached with a finger. Tapped, she shows them. */
-    if (CBZ.player.driving && !CBZ.player._aircraft && CBZ.player._vehicle && !(CBZ.cityArmorActive && CBZ.cityArmorActive())) return tapOwn(x, y);
+    if (CBZ.player.driving && !CBZ.player._aircraft && CBZ.player._vehicle && !(CBZ.cityArmorActive && CBZ.cityArmorActive())) {
+      if (CBZ.carFpActive?.() && CBZ.cityGloveBoxHit) {
+        tapNdc.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2);
+        tapRay.setFromCamera(tapNdc, CBZ.camera);
+        if (CBZ.cityGloveBoxHit(tapRay)) return true;
+      }
+      return !panelsOnly && tapOwn(x, y);
+    }
     if (CBZ.player.driving || CBZ.player._aircraft || (CBZ.cityArmorActive && CBZ.cityArmorActive())) return false;
     // a tap on a sheet of paper you are holding that has its own tap targets
     // (city/hitman_hands.js) is a tap on the paper, not on the world behind it
-    if (CBZ.hmHold && CBZ.hmHold.tapClaims && CBZ.hmHold.tapClaims(x, y)) return true;
+    if (!panelsOnly && CBZ.hmHold && CBZ.hmHold.tapClaims && CBZ.hmHold.tapClaims(x, y)) return true;
     const canvas = CBZ.renderer && CBZ.renderer.domElement;
     const rect = canvas ? canvas.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight };
     tapNdc.set(((x - rect.left) / Math.max(1, rect.width)) * 2 - 1, -((y - rect.top) / Math.max(1, rect.height)) * 2 + 1);
@@ -1154,6 +1168,10 @@
     const roots = new Map(), objects = [];
     function add(group, kind, rec) {
       if (!group || group.visible === false || roots.has(group)) return;
+      if (panelsOnly) {
+        const p = rec.pos, eye = CBZ.player.pos;
+        if (!p || (p.x - eye.x) ** 2 + (p.z - eye.z) ** 2 > 64) return;
+      }
       roots.set(group, { kind: kind, rec: rec, group: group });
       objects.push(group);
     }
@@ -1161,6 +1179,7 @@
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i]; if (c && !c.dead && !c.player) add(c.group, "car", c);
     }
+    if (panelsOnly && !objects.length) return false;
     const machines = CBZ.cityMilitaryVehicles || [];   // tanks, helis, planes, ground rigs
     for (let i = 0; i < machines.length; i++) {
       const m = machines[i]; if (m && !m.taken) add(m.group, "machine", m);
@@ -1217,8 +1236,21 @@
       }
     }
     const hits = objects.length ? tapRay.intersectObjects(objects, true) : [];
+    // Three.js also returns the hidden, batched panels behind an open
+    // door. Only the live leaves can receive the tap in that state.
+    while (hits.length && hits[0].object.userData?.doorsShut && !hits[0].object.visible) hits.shift();
     let target = hits.length ? rootFor(hits[0].object, roots) : null;
     let targetT = hits.length ? hits[0].distance : Infinity;
+    // Resolve the actual struck panel before a nearby pedestrian's thumb
+    // radius can turn it into a conversation, or the car into a seat.
+    if (target?.kind === "car" && CBZ.boarding?.doorHit) {
+      const door = CBZ.boarding.doorHit(target.rec, hits[0].point, hits[0].object);
+      if (door && !target.rec.locked && Math.abs(target.rec.v || 0) <= 1.2) {
+        const d = reachDist("car-door", door);
+        if (d <= reachOf("car-door")) return triggerTarget("car-door", door);
+        if (!panelsOnly && V2 && d <= WALK_MAX) { startWalk("car-door", door); return true; }
+      }
+    }
     // Tapping directly on a car's trunk lid / rear deck targets the trunk itself,
     // even when a pedestrian stands beside the car (prevents tapPick's 72px ped
     // radius from hijacking a trunk tap, and avoids boarding the driver's seat).
@@ -1227,6 +1259,8 @@
         CBZ.carTrunk.isRearHit(target.rec, hits[0].point, hits[0].object)) {
       target = { kind: "trunk", rec: target.rec, group: target.group };
     }
+    if (panelsOnly) return target?.kind === "trunk" && reachDist("trunk", target.rec) <= reachOf("trunk") &&
+      triggerTarget("trunk", target.rec);
     /* A PRISON MAN IS ALSO A CAPSULE. The rig meshes of the yard's people are
        not reliably ray-pickable (pooled / instanced bodies, skinned parts on
        their own layers), so the finger also tests each one as the body the
@@ -1397,6 +1431,19 @@
   // path directly (a synthesized touchstart/touchend pair is unreliable under
   // SwiftShader's long frames, which trip touch.js's 330 ms tap window).
   CBZ.cityTapWorld = tapWorld;
+
+  // The desktop world click otherwise throws a punch. Only consume it
+  // for an in-reach panel, and never steal the trigger from a weapon.
+  document.addEventListener("mousedown", function (e) {
+    if (e.button || e.defaultPrevented || CBZ.touchMode || CBZ.game.mode !== "city" ||
+        e.target !== CBZ.renderer?.domElement || !CBZ.player || CBZ.player.dead ||
+        CBZ.cityMenuOpen || CBZ.game.cityMeleeWeapon || CBZ.cityHasGun?.() ||
+        CBZ.grapple?.holding?.() || CBZ.cuffedPlayer?.on?.()) return;
+    const locked = !!document.pointerLockElement;
+    if (!tapWorld(locked ? innerWidth / 2 : e.clientX, locked ? innerHeight / 2 : e.clientY, true)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
 
   // ---- walk-to-then-trigger --------------------------------------------------
   function startWalk(kind, rec) { walk.on = true; walk.kind = kind; walk.rec = rec; walk.t = 0; }

@@ -5596,23 +5596,49 @@
     let wx = p.pos ? p.pos.x : c.pos.x, wy = p.pos ? p.pos.y : 0, wz = p.pos ? p.pos.z : c.pos.z;
     if (p._npcAttached && CBZ.cityUnseat) { try { CBZ.cityUnseat(p, { state: "dead", keepPose: true }); } catch (e) {} }
     if (p.group && p.group.getWorldPosition) { const w = p.group.getWorldPosition(new THREE.Vector3()); wx = w.x; wy = w.y; wz = w.z; }
+    if (c.npcDriver === p) { c.npcDriver = null; c._occOwnsDriver = false; }
     p.inCar = null; p.controlled = false; p._occCar = null; p._occSeat = null;
     st.ped = null; st.spawned = false; st.frozen = false; st.gone = true;
     if (st.blob) st.blob.visible = false;
     if (c.occ) c.occ.rigs = Math.max(0, c.occ.rigs - 1);
     if (c._occRigged && (!c.occ || c.occ.rigs <= 0)) { c._occRigged = false; occRigCars = Math.max(0, occRigCars - 1); }
-    // out through the door: from the seat toward where a person would step down
-    let dx = spot.x - wx, dz = spot.z - wz;
-    const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
-    const sx = wx + dx * 0.45, sz = wz + dz * 0.45, sy = Math.max(wy, (CBZ.floorAt ? +CBZ.floorAt(sx, sz) || 0 : 0) + 0.45);
-    if (p.pos && p.pos.set) p.pos.set(sx, sy, sz);
-    if (p.group) { p.group.position.set(sx, sy, sz); p.group.visible = true; }
-    let rag = false;
-    if (CBZ.cityRagdoll) { try { rag = !!CBZ.cityRagdoll(p, p.pos, { x: dx, y: 0.15, z: dz }, 5); } catch (e) {} }
-    if (!rag && p.pos) {                                   // no ragdoll in range: lay him on the road at the door
-      const gy = CBZ.floorAt ? +CBZ.floorAt(spot.x, spot.z) || 0 : 0;
-      p.pos.set(spot.x, gy, spot.z);
-      if (p.group) p.group.position.copy(p.pos);
+    const ex = spot.x, ez = spot.z, gy = doorGround(c, ex, ez);
+    const dl = Math.hypot(ex - wx, ez - wz) || 1, dx = (ex - wx) / dl, dz = (ez - wz) / dl;
+    function place(x, y, z) {
+      if (p.pos) p.pos.set(x, y, z);
+      if (p.group) { p.group.position.set(x, y, z); p.group.visible = true; }
+    }
+    function drop(power) {
+      if (CBZ.cityRagdoll) {
+        try { if (CBZ.cityRagdoll(p, p.pos, { x: dx, y: 0.15, z: dz }, power)) return; } catch (e) {}
+      }
+      place(ex, gy, ez);
+    }
+    const job = CBZ.pullOut?.busy?.(c);
+    if (job?.phase === "grab" && job.seat === st.slot) {
+      // Keep the same slumped body under the thief's hand. His step back
+      // lasts half a second. Give the body time to fall clear before entry.
+      job.victims.push(p);
+      const start = p.group?.quaternion?.clone();
+      const tip = start && new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(dz, 0, -dx), 0.36).multiply(start);
+      let released = false;
+      job.dragBody = function (t, cancelled) {
+        if (released || !p.dead || p._gone || p._ragActive) return released && t < 0.84;
+        if (!cancelled) {
+          const u = Math.min(1, t / 0.56), f = u * u * (3 - 2 * u);
+          const lift = 0.12 * 4 * f * (1 - f);
+          place(wx + (ex - wx) * f, wy + (gy - wy) * f * f + lift, wz + (ez - wz) * f);
+          if (tip) p.group.quaternion.slerpQuaternions(start, tip, f);
+          if (u < 1) return true;
+        }
+        released = true;
+        drop(1.3);
+        return true;
+      };
+    } else {
+      // A scripted instant takeover has no pull job to advance.
+      place(wx + dx * 0.45, Math.max(wy, gy + 0.45), wz + dz * 0.45);
+      drop(5);
     }
     return true;
   }
@@ -7421,6 +7447,8 @@
     slot = slot || "driver";
     const all = !!opts.all;
     let driverOut = false;
+    const seated = car.occ?.seats.find(st => st.slot === slot && st.ped?.dead);
+    if (seated && occDragCorpse(car, seated)) driverOut = slot === "driver";
     if (car.occ && occOn() && (occWanted(car) || car.npcDriver)) {
       occPromote(car, true);
       const seats = car.occ.seats;

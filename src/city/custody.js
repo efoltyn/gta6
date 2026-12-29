@@ -127,6 +127,7 @@
   // who is taking him: the agency (its uniform, its car, its words)
   const AGENCY = {
     police: { name: "police", job: "police officer", unit: "cruiser", shout: "Police! Get on the ground!" },
+    security: { name: "private security", job: "hired security", unit: "suv", shout: "Security! Hands up!" },
     ss: { name: "secret service", job: "secret service", unit: "suv", shout: "Secret Service! Hands where I can see them!" },
     fbi: { name: "federal agents", job: "federal agent", unit: "suv", shout: "Federal agents! Down on the ground!" },
     cia: { name: "agency officers", job: "federal agent", unit: "suv", shout: "Down! Hands behind your head!" },
@@ -136,6 +137,7 @@
   function agencyKey(by) {
     const s = String(by == null ? "police" : by).toLowerCase();
     if (/^gang/.test(s)) return "gang";
+    if (s === "security" || s === "private security") return "security";
     if (s === "ss" || /secret service/.test(s)) return "ss";
     if (s === "fbi" || /bureau|federal/.test(s)) return "fbi";
     if (s === "cia" || /intelligence/.test(s)) return "cia";
@@ -354,6 +356,8 @@
   function isOfficerOf(q, key, j) {
     const job = String(q.job || "").toLowerCase();
     if (key === "police") return q.kind === "cop" || /police|officer|sheriff|trooper/.test(job);
+    if (key === "security") return !!CBZ.cityOrders2?.privateGuard?.(q) &&
+      (!q._compoundCrew || (j && q._custodyJob === j.id) || CBZ.compoundCrew?.canDeploy?.(q));
     if (key === "ss") return /secret service/.test(job) || !!q._protUnit;
     if (key === "fbi" || key === "cia") return /federal|bureau|agent|intelligence/.test(job);
     if (key === "army") return q.organization === "military" || /soldier|trooper|marine/.test(job);
@@ -388,7 +392,7 @@
   }
   // nobody on scene: two of them come in on foot from where nobody sees them appear
   function spawnOfficers(key, t, n) {
-    if (!CBZ.cityPostNpc) return [];
+    if (key === "security" || !CBZ.cityPostNpc) return [];
     const A = AGENCY[key] || AGENCY.police;
     let at = null, fallback = null;
     for (let i = 0; i < 16 && !at; i++) {
@@ -514,7 +518,8 @@
   function prune(j) {
     for (let i = j.officers.length - 1; i >= 0; i--) {
       const o = j.officers[i];
-      if (o && !o.dead && !(o.ko > 0) && o._custodyJob === j.id && inWorld(o)) continue;
+      if (o && !o.dead && !(o.ko > 0) && o._custodyJob === j.id && inWorld(o) &&
+          (j.key !== "security" || isOfficerOf(o, j.key, j))) continue;
       if (o && o._custodyJob === j.id) releaseOfficer(j, o);
       j.officers.splice(i, 1);
     }
@@ -526,6 +531,7 @@
     return add.length;
   }
   function claim(j, o) {
+    if (o._compoundCrew && j.key === "security") CBZ.compoundCrew?.deploy?.(o);
     o._custodyJob = j.id; o._cuWalk = j.opts.walk || null;
     if (!o._order) { o._order = { kind: "custody", target: j.t, t: 0, custody: true }; o._custodyOwnsOrder = true; }
     o.rage = null; o.npcTarget = null; o.curTarget = null;
@@ -564,6 +570,7 @@
         return usableOfficer(q, t) || (q && q._order && q._order.force && !q.dead && !q.restraint && canWalk(q) && inWorld(q));
       });
       if (!off.length) off = findOfficers(key, t, 2, j);
+      if (!off.length && key === "security") return null;
       if (!off.length) {
         // NOBODY IS NEAR HIM: a team sets out from its own building, and it takes
         // as long as the road is (city/sentmen.js). He was "held" the same instant.
@@ -806,7 +813,9 @@
   // A UNIT WITH ITS CREW: the agency's car comes to the kerb beside him and two
   // get out (crewOut). No car in this world: two come on foot.
   function dispatch(j) {
-    if (j.dispatched) return false;
+    // A paid detail can only call up its own employees to help. No free
+    // cruiser or freshly spawned recruits if the hired guards go down.
+    if (j.dispatched || j.key === "security") return false;
     j.dispatched = true; STATS.dispatched++;
     const L = lead(j);
     if (L) say(L, "Need a unit here.", 1.6);
@@ -831,6 +840,8 @@
   // himself (restrain.js's Cuff shows on a man with his hands up)
   function playerHands(j) {
     if (j.playerHands || j.opts.handsOff) return j.playerHands;
+    // Leave it to the officers if the player has no restraints of their own.
+    if (j.t.kind === "cop" || !R()?.canBind?.()) return false;
     const P = CBZ.player, own = j.opts.owner === "president" || j.opts.owner === "player";
     if (!own || !P || !P.pos || P.dead || dist(P, j.t) > 25) return false;
     j.playerHands = true; j.playerAt = j.age;

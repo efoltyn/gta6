@@ -477,8 +477,8 @@
     const sh = CBZ.shieldNet && CBZ.shieldNet.said(); if (sh) m.sh = sh;      // (his riot shield, systems/shieldhand.js)
     if (net.cannotHear()) m.q = 1;      // (his sound is off: who talks near him writes it down for him, networds.js)
     if (CBZ.cardUp) m.ld = 1;           // (behind his loading card: where he will be, not yet there)
-    // holding a gun (host turns this into NPC gunpoint reactions near you)
-    if (m.w && CBZ.weaponById && !(CBZ.weaponById(m.w) || {}).melee && !P.dead && !P.driving) m.aim = 1;
+    // Weapons already replicate via w. Only an actual aim should hold someone up.
+    if (m.w && !P.dead && !P.driving && CBZ.isADS?.()) m.aim = 1;
     if (P.driving && P._vehicle) {
       const c = P._vehicle;
       m.cm = net.carModel(c.model); m.cp = net.carPaint(c);

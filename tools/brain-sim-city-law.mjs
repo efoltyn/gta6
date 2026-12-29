@@ -22,6 +22,7 @@ const player = { pos: { x: 0, y: 0, z: 0 }, speed: 0, dead: false, driving: fals
 const playerActor = { isPlayer: true, get pos() { return player.pos; }, get dead() { return player.dead; }, group: { rotation: { y: 0 } } };
 const CBZ = {
   game: { mode: "city", wanted: 1, busted: false, elapsed: 0 },
+  economyMode: () => CBZ.game.mode === "city",
   player, city: { playerActor, note() {} }, playerChar: { group: { rotation: { y: 0 } } },
   cityCops: [], now: 0,
 };
@@ -77,7 +78,7 @@ function fresh() {
   said.length = busts.length = tackles.length = reports.length = npcArrests.length = offenses.length = 0;
   player.pos.x = 0; player.pos.z = 0; player.speed = 0; player.dead = false; player.driving = false;
   g.busted = false; g.wanted = 1; g._copsFiredUponT = undefined; armedOut = false; g._citySurrender = false;
-  CBZ.isAimingWeapon = null; CBZ.aimedActor = null;
+  CBZ.isADS = null; CBZ.aimedActor = null;
   T = 0; g.elapsed = 0; B.clock(0);
 }
 function tick() {
@@ -163,7 +164,7 @@ scenario(3, "gun out + aimed at him -> lethal only under a lethal ROE, after his
   fresh();
   const c = cop(0, 8, 0, 0);
   armedOut = true;
-  CBZ.isAimingWeapon = () => true;
+  CBZ.isADS = () => true;
   CBZ.aimedActor = () => ({ actor: c });
   let tLethal = -1;
   const fnA = function (t) { };
@@ -176,21 +177,21 @@ scenario(3, "gun out + aimed at him -> lethal only under a lethal ROE, after his
   check(tLethal > 0, "an armed man pointing it at an officer under lethal ROE draws lethal force");
   check(tLethal >= L.react(c) - 1e-6, "not on the first frame: after his own reaction time (" + L.react(c).toFixed(2) + " s)");
   // he lowers the gun: the officer keeps his up for LETHAL_HOLD before stepping back down
-  CBZ.isAimingWeapon = () => false; armedOut = false;
+  CBZ.isADS = () => false; armedOut = false;
   let lethalFor = 0;
   for (let t = 0; t < 5; t += DT) { tick(); const d = lawFrame(c, "lethal"); if (d.lethal) lethalFor += DT; else break; }
   check(lethalFor >= 2.9, "lethal is latched (" + lethalFor.toFixed(2) + " s) instead of flickering with the muzzle");
   // the SAME threat under nonlethal ROE never becomes a bullet
   fresh();
   const c2 = cop(0, 8, 0, 0);
-  armedOut = true; CBZ.isAimingWeapon = () => true; CBZ.aimedActor = () => ({ actor: c2 });
+  armedOut = true; CBZ.isADS = () => true; CBZ.aimedActor = () => ({ actor: c2 });
   let everLethal = false;
   for (let t = 0; t < 4; t += DT) { tick(); if (lawFrame(c2, "nonlethal").lethal) everLethal = true; }
   check(!everLethal, "under nonlethal ROE an aimed gun is still met with the ladder, never a bullet");
   // (2026-12-22: no Chief alive used to mean "shoot" from two stars on, and a man who robbed a till and stood there
   // was shot without a word. Now it means the ladder with a bullet at its end; your gun on an officer means that at any star.)
   check(L.roe(c2, playerActor, true, 1, false, true) === "lethal", "at one star too, your gun on an officer may end in a bullet");
-  armedOut = false; CBZ.isAimingWeapon = () => false; CBZ.aimedActor = () => null; for (let t = 0; t < 8; t += DT) tick();
+  armedOut = false; CBZ.isADS = () => false; CBZ.aimedActor = () => null; for (let t = 0; t < 8; t += DT) tick();
   check(L.roe(c2, playerActor, true, 1, false, true) === "nonlethal" && L.roe(c2, playerActor, true, 3, false, true) === "lethal" &&
     L.roe(c2, playerActor, true, 4, false, true) === "shoot" && L.roe(c2, playerActor, true, 2, true, true) === "shoot" &&
     L.roe(c2, playerActor, true, 2, false, false) === "lethal", "ROE ladder: 1-2 stars nonlethal, 3 (or no Chief) lethal-if-threatened, 4+/fired-upon = shoot");
@@ -207,7 +208,7 @@ scenario(4, "one voice: the cover officers hold, then adopt the escalation on DI
   const dc = L.decide(c, playerActor, DT, L.playerState(c, false), { roe: "lethal", dist: 8, sees: true });
   check(pa && !db.primary && !dc.primary && db.mode === "cover" && dc.mode === "cover", "one primary runs the ladder; the others hold the cover ring");
   // the suspect draws on the primary
-  armedOut = true; CBZ.isAimingWeapon = () => true; CBZ.aimedActor = () => ({ actor: a });
+  armedOut = true; CBZ.isADS = () => true; CBZ.aimedActor = () => ({ actor: a });
   const firstLethal = new Map();
   for (let t = 0; t < 3; t += DT) {
     tick();

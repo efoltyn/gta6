@@ -10,7 +10,7 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
-const FILES = ["src/city/known.js", "src/city/hunted.js", "src/systems/brain.js", "src/systems/aitactics.js", "src/city/restrain.js", "src/city/custody.js", "src/city/orders.js", "src/city/manhunt.js"];
+const FILES = ["src/city/known.js", "src/city/hunted.js", "src/systems/brain.js", "src/systems/aitactics.js", "src/city/restrain.js", "src/city/custody.js", "src/systems/command.js", "src/city/orders.js", "src/city/manhunt.js"];
 const SRC = {};
 for (const f of FILES) { const p = path.join(ROOT, f); if (existsSync(p)) SRC[f] = readFileSync(p, "utf8"); }
 
@@ -87,7 +87,7 @@ export function world(o) {
   vm.createContext(sb);
   // (as in index.html: presidency.js is parsed long after all of these)
   const late = CBZ.presidency; CBZ.presidency = undefined;
-  for (const f of FILES) if (SRC[f] && !(f.endsWith("hunted.js") && !o.hunted) && !(f.endsWith("known.js") && !o.known)) vm.runInContext(SRC[f], sb, { filename: f });
+  for (const f of FILES) if (SRC[f] && !(f.endsWith("command.js") && !o.command) && !(f.endsWith("hunted.js") && !o.hunted) && !(f.endsWith("known.js") && !o.known)) vm.runInContext(SRC[f], sb, { filename: f });
   if (CBZ.brain && CBZ.brain.perception) CBZ.brain.perception.setOcclusion((ax, ay, az, bx, by, bz) => hit(ax, az, bx, bz), "city"), CBZ.brain.perception.setOcclusion((ax, ay, az, bx, by, bz) => hit(ax, az, bx, bz));
   CBZ.presidency = late;
   if (CBZ.brain && CBZ.brain.perception) CBZ.brain.perception.setLight(() => W.light);

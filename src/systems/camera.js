@@ -1718,9 +1718,9 @@
       } else {
         carCeilCap = 1e9; carRoofK = 0; _carCamAudit.roofK = 0; _carCamAudit.ceilY = null;
       }
-      // Damp the boom in the aircraft's translating frame. In world space
+      // Damp the boom in the vehicle’s translating frame. In world space
       // a missed present made the springs lose several metres of trail and
-      // then pull the plane back again. Carry the exact displacement first,
+      // then pull the vehicle back again. Carry the exact displacement first,
       // leaving the springs to handle turns, camera input and acceleration.
       const airSpd = craft ? (craft.speed || 0) : 0;
       const fastAir = craft && (!CBZ.CONFIG || CBZ.CONFIG.FLIGHT_SPEED_V2 !== false);
@@ -1728,22 +1728,25 @@
       const lookSf = fastAir ? Math.max(0.03, 0.10 - airSpd * 0.00028) : (armorRec ? 0.025 : 0.10);
       if (fightCam.on) { camera.position.copy(fightCam.chase); fightCam.on = false; }      // (the chase goes on from its own place, not from the fight's: below)
       let lag = 0;
-      if (fastAir) {
-        if (previousCraft === craft) {
-          const dx = px - chaseAnchor.x, dy = py - chaseAnchor.y, dz = pz - chaseAnchor.z;
+      // Carry roads horizontally only. Wheel travel and kerbs must still
+      // pass through the vertical spring. Boats and armor have their own rigs.
+      const carrier = fastAir ? craft : roadCar ? player._vehicle : null;
+      if (carrier) {
+        if (previousCraft === carrier) {
+          const dx = px - chaseAnchor.x, dy = fastAir ? py - chaseAnchor.y : 0, dz = pz - chaseAnchor.z;
           camera.position.x += dx; camera.position.y += dy; camera.position.z += dz;
           look.x += dx; look.y += dy; look.z += dz;
         } else {
           camV.x.v = camV.y.v = camV.z.v = lookV.x.v = lookV.y.v = lookV.z.v = 0;
         }
         chaseAnchor.set(px, py, pz);
-        chaseCraft = craft;
+        chaseCraft = carrier;
         // Keep the previous 60 Hz framing. The sampled spring's steady
         // trail is its time constant minus half a sample, times velocity.
-        const trail = posS - 1 / 120;
-        tx -= (craft.vx || 0) * trail;
-        ty -= (craft.vy || 0) * trail;
-        tz -= (craft.vz || 0) * trail;
+        const trail = !fastAir && _carCamAudit.clipped ? 0 : posS - 1 / 120;
+        tx -= (carrier.vx || 0) * trail;
+        if (fastAir) ty -= (craft.vy || 0) * trail;
+        tz -= (carrier.vz || 0) * trail;
         lag = lookSf - 1 / 120;
       }
       camera.position.x = smoothDamp(camera.position.x, tx, camV.x, posS, fdt);
@@ -1771,9 +1774,9 @@
       const wantLookX = armorRec ? armorLookX : (px + cfx * aheadEff + sideX);
       const wantLookY = armorRec ? armorLookY : (py + lookUp + airLookVert);
       const wantLookZ = armorRec ? armorLookZ : (pz + cfz * aheadEff + sideZ);
-      look.x = smoothDamp(look.x, wantLookX - lag * (craft?.vx || 0), lookV.x, lookSf, fdt);
+      look.x = smoothDamp(look.x, wantLookX - lag * (carrier?.vx || 0), lookV.x, lookSf, fdt);
       look.y = smoothDamp(look.y, wantLookY - lag * (craft?.vy || 0), lookV.y, lookSf, fdt);
-      look.z = smoothDamp(look.z, wantLookZ - lag * (craft?.vz || 0), lookV.z, lookSf, fdt);
+      look.z = smoothDamp(look.z, wantLookZ - lag * (carrier?.vz || 0), lookV.z, lookSf, fdt);
       camera.lookAt(look);
       if (shakeAmt > 0.001) {
         const s = shakeAmt;

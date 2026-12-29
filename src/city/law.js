@@ -429,7 +429,10 @@
     CBZ.cityGunshot(from.x, from.z, opts.shooter || null, 48);
   };
   const HEAR_KIND = { gunshot: 1, explosion: 1, scream: 1, fight: 1, alarm: 1, glass: 1 };
+  let playerShot = -Infinity;
+  L.recentPlayerFire = () => T - playerShot < 4;
   CBZ.cityGunshot = L.gunshot = function (x, z, shooter, loudness, kind) {
+    if (shooter && (shooter === CBZ.player || shooter === CBZ.city?.playerActor) && (!kind || kind === "gunshot")) playerShot = T;
     const b = B();
     if (!b || !b.perception || !b.perception.noise || !isFinite(x) || !isFinite(z)) return false;
     if (shooter) {
@@ -487,7 +490,9 @@
     PS.cuffed = !!(CBZ.playerChar && CBZ.playerChar.cuffed);
     const nowMs = CBZ.now || 0;
     PS.attacking = (P._fighting || 0) > 0 || (nowMs - (g._copsFiredUponT || -1e9)) < 2500;
-    PS.aimAny = PS.armed && !!(CBZ.isAimingWeapon && CBZ.isAimingWeapon());
+    // A drawn gun puts the camera over the shoulder even with aim released.
+    // Only a deliberate sight picture makes an officer the target.
+    PS.aimAny = PS.armed && !!CBZ.isADS?.();
     if (PS.aimAny) {
       PS.aimT -= dt;
       if (PS.aimT <= 0 && typeof CBZ.aimedActor === "function") {
@@ -498,19 +503,7 @@
     } else { PS.aimAt = null; PS.aimT = 0; }
   }
   const _SS = { speed: 0, handsUp: false, kneeling: false, prone: false, subdued: false, cuffed: false, behind: false, backup: 0, armed: false, aiming: false, attacking: false, fled: false, dist: 0, seen: true };
-  // is the player pointing the gun at THIS officer? (raycast target, or the body
-  // squared up on him inside ~20 degrees)
-  function aimingAt(c) {
-    if (!PS.aimAny) return false;
-    if (PS.aimAt === c) return true;
-    const P = CBZ.player, pc = CBZ.playerChar;
-    if (!P || !pc || !pc.group) return false;
-    const dx = c.pos.x - P.pos.x, dz = c.pos.z - P.pos.z;
-    const want = Math.atan2(dx, dz);
-    let d = want - pc.group.rotation.y;
-    while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-    return Math.abs(d) < 0.35;
-  }
+  function aimingAt(c) { return PS.aimAny && PS.aimAt === c; }
   L.playerState = function (c, fled) {
     _SS.speed = PS.speed; _SS.handsUp = PS.handsUp; _SS.kneeling = PS.kneeling; _SS.prone = PS.prone;
     _SS.armed = PS.armed; _SS.aiming = aimingAt(c); _SS.attacking = PS.attacking; _SS.fled = !!fled;
@@ -876,6 +869,7 @@
     if (g._citySurrender && (!CBZ.player || CBZ.player.dead || !g.busted && (g.wanted | 0) === 0)) g._citySurrender = false;
   };
   L.reset = function () {
+    playerShot = -Infinity; PS.aimAt = null; PS.aimAny = false; PS.aimT = 0;
     QUEUE.length = 0; PRIM.clear(); L.tackleCD = 0; PS.stillT = 0; g._citySurrender = false;
   };
   if (typeof CBZ.onUpdate === "function") {
