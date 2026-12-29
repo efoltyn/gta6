@@ -33,7 +33,7 @@
       const f=F.state?.form(i),r=F.realm.row(i);
       if(r.entry&&r.entryForm===f)return r.entry;
       if(F.realm.calm(i)<23)return "permit";
-      return ({junta:"permit",company:"fee",crown:"fee",commune:"open"})[f]||"standard";
+      return ({junta:"permit",order:"permit",company:"fee",crown:"fee",commune:"open"})[f]||"standard";
     }
     return id==="kesh"?(F?"permit":"fee"):"standard";
   }

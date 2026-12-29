@@ -44,8 +44,9 @@
   const nameOf = function (B) { const p = B && B.ped; if (!B) return ""; if (B.net != null || B.far || B.rules || B.gang) return B.name; if (p && CBZ.cityBadgeName) { const b = safe(function () { return CBZ.cityBadgeName(p); }, ""); if (b) return b; } return p && p.nameKnown ? p.name : p && p.job && !/none|unemployed/i.test(p.job) ? "the " + String(p.job).toLowerCase() : "them"; };
 
   // ================================================================ three sentences somebody in his place could say (a tap writes one, his to change)
+  let hints = null;                                                // (what whoever opened the line has in mind: city/takeover.js at the desk)
   function examples(A, B) {
-    const L = [], t = T(); if (!t) return L; const W = t.land;
+    if (open && hints) return hints.slice(0, 3); const L = [], t = T(); if (!t) return L; const W = t.land;
     if (!B) { if (A.country) L.push("20% tariff on Kotori", "Lower taxes by 2%", "Pardon everyone we hold"); return L; }
     const Me = CBZ.presidentMeet, own = B.visitor && Me && Me.words ? safe(function () { return Me.words(B.visitor, B.ped); }, null) : null; if (own && own.length) return own.slice(0, 3);
     if (A.country && B.country) { if (W.foe(A.country) === B.country) L.push("$20,000 from the treasury and we have peace", "Peace, and you pay us $2,000 a day for 10 days"); else L.push("I'll lend you 5 jets for 10 days", "Open trade between us", "A pact, and you get 40 rifles"); return L.slice(0, 3); }
@@ -89,8 +90,8 @@
     }
     deal.classList.toggle("on", on);
   }
-  function show(to) {
-    if (g.mode !== "city" || g.state !== "playing" || !CBZ.player || CBZ.player.dead) return false; const tel = to ? null : onPhone(); if (CBZ.cityMenuOpen && !to && !tel) return false; build(); who = to || tel || facing(); open = true; at = 0; nth = -1; seen = "?"; inp.value = ""; el.classList.remove("has"); el.classList.toggle("touch", !!CBZ.touchMode); el.classList.add("on"); document.body.classList.add("saying");
+  function show(to, some) {
+    if (g.mode !== "city" || g.state !== "playing" || !CBZ.player || CBZ.player.dead) return false; const tel = to || some ? null : onPhone(); if (CBZ.cityMenuOpen && !to && !tel) return false; build(); hints = some || null; who = some && !to ? null : to || tel || facing(); open = true; at = 0; nth = -1; seen = "?"; inp.value = ""; el.classList.remove("has"); el.classList.toggle("touch", !!CBZ.touchMode); el.classList.add("on"); document.body.classList.add("saying");
     const K = CBZ.keys; if (K) for (const k in K) K[k] = false; draw(); inp.focus({ preventScroll: true }); setTimeout(function () { if (open) inp.focus({ preventScroll: true }); }, 0); if (who && who.pos) hold(who, 9); return true;
   }
   function close(keep) { if (!open) return; open = false; el.classList.remove("on"); document.body.classList.remove("saying"); inp.blur(); }

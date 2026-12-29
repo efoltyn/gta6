@@ -19,7 +19,10 @@
      CBZ.takeover
        can(cid)               why nobody can sit down there now ("" = he can)
        claim(cid, who)        he has it. who: "player" or "net:<id>"   -> { ok, why }
-       regime(cid, form)      republic | crown | junta | commune | company
+       regime(cid, form)      republic | crown | junta | order | commune | company: it is so from now on
+       change(cid, form)      the ruler says it. In the hour he took the house nobody contradicts him; later there are soldiers, a council,
+                              a Congress                                  -> { ok, line }
+       formOf(cid), odds(cid, form)   what it is; how likely it goes well (0..1)
        coup(cid, {by, men})   somebody begins one: "player", "army", "kites", "bureau", "opp", "net:<id>"   -> { ok, line }
        held(i)                somebody has that house at this moment and has not sat down yet: nobody else is sworn in meanwhile
        words()                what stands on the desk before you, or null (frontier/seats.js asks)
@@ -50,7 +53,7 @@
   const wall = function (a, b, y) { return !!(CBZ.wallBetween && CBZ.wallBetween(a.x, a.z, b.x, b.z, (y || 0) + 1.4)); };
   const unseen = function (q) { return !CBZ.leave || !CBZ.leave.unseen || CBZ.leave.unseen({ x: q.x, y: (q.y || 0) + 1, z: q.z }); };
   const armed = function () { return !!(CBZ.cityHasGun && CBZ.cityHasGun()); };
-  const FORM = { republic: "Republic", crown: "Crown", junta: "Junta", commune: "Commune", company: "Company" }, GOV = { republic: "democracy", crown: "monarchy", junta: "dictatorship", commune: "communism" };
+  const FORM = { republic: "Republic", crown: "Crown", junta: "Junta", order: "One party", commune: "Commune", company: "Company" }, GOV = { order: "fascism", republic: "democracy", crown: "monarchy", junta: "dictatorship", commune: "communism" };
 
   // ------------------------------------------------------------------ which country
   function index(c) {
@@ -133,11 +136,24 @@
   // ------------------------------------------------------------------ what the country is now
   function regime(c, form) {
     const i = index(c); if (i < 0 || !FORM[form]) return { ok: false, why: "There is no such thing." };
-    if (i > 0) { const S = F().state, r = Q().row(i); if (S.form(i) === form) { save(); return { ok: true, line: "It stays what it was." }; } const w = S.FORMS[form].name(name(i)), g2 = r.gov && r.gov[1]; S.seize(i, form, form === "crown" ? name(i) + " has " + (g2 === "f" ? "a Queen" : "a King") + ". " + w + " is proclaimed." : form === "junta" ? "Soldiers' law in " + name(i) + ". Nobody votes until further notice." : w + " is proclaimed from the desk."); book(i).form = day(); save(); return { ok: true, line: w + "." }; }
+    if (i > 0) { const S = F().state, r = Q().row(i); if (S.form(i) === form) { save(); return { ok: true, line: "It stays what it was." }; } const w = S.FORMS[form].name(name(i)), g2 = r.gov && r.gov[1]; S.seize(i, form, form === "crown" ? name(i) + " has " + (g2 === "f" ? "a Queen" : "a King") + ". " + w + " is proclaimed." : form === "junta" ? "Soldiers' law in " + name(i) + ". Nobody votes until further notice." : form === "order" ? name(i) + " has one party from today. The others are forbidden." : w + " is proclaimed from the desk."); book(i).form = day(); save(); return { ok: true, line: w + "." }; }
     const r = rec(0); if (!r) return { ok: false, why: "Not today." }; if (form === "company") return { ok: false, why: "Nobody has the money to buy Juniper." };
     if (r.govType === GOV[form]) return { ok: true, line: "It stays what it was." };
     if (form === "crown") { if (CBZ.crown && CBZ.crown.selfCrown) safe(function () { CBZ.crown.selfCrown(r, day()); }); } else if (CBZ.regimes) safe(function () { CBZ.regimes.transition(r, GOV[form], day(), form === "republic" ? 6 : -6); });
     if (Q() && Q().flags) Q().flags(); save(); return { ok: r.govType === GOV[form], line: FORM[form] + "." };
+  }
+
+  const formOf = function (c) { const i = index(c); if (i > 0) return F().state.form(i); const t = (rec(0) || {}).govType; for (const k in GOV) if (GOV[k] === t) return k; return t === "junta" ? "junta" : "republic"; };
+  function odds(c, form) {
+    const i = index(c); if (LIVE.fresh === i || form === "republic") return 1; if (i > 0) { const S = F().state, W = S.FORMS[form]; return Q().row(i).over != null ? 1 : W && W.vote ? 0.5 : S.decree(i) && form !== "crown" ? 1 : S.odds(i); }
+    const r = rec(0) || {}, L = CBZ.presidentStaff && CBZ.presidentStaff.loyalty ? safe(function () { return +CBZ.presidentStaff.loyalty("general"); }, 50) : 50, a = isFinite(r.approval) ? +r.approval : 50; return Math.max(0.05, Math.min(0.95, 0.04 + a / 170 + (form === "commune" ? 0.2 : L / 170) + (formOf(c) === "republic" ? 0 : 0.2)));
+  }
+  function change(c, form) {
+    const i = index(c); if (i < 0 || !FORM[form]) return { ok: false, line: "There is no such thing." }; if (formOf(c) === form) return { ok: false, line: "It is one already." };
+    if (LIVE.fresh === i) { LIVE.fresh = null; const r = regime(c, form); return { ok: r.ok, line: r.line || r.why }; } if (i > 0) return F().state.change(i, form); if (form === "company") return { ok: false, line: "Nobody has the money to buy Juniper." };
+    const r = rec(0), ok = H(day(), form.length, 0x6e1) < odds(c, form); if (ok) { const q = regime(c, form); return { ok: q.ok, line: form === "republic" ? "They are dancing in the street. From today they may also say no." : form === "crown" ? "They are ringing the bells." : form === "commune" ? "Congress has voted itself away. It belongs to everybody now." : "The General says yes. Parliament is closed." }; }
+    if (r) r.approval = Math.max(0, (isFinite(r.approval) ? +r.approval : 50) - 18); const C = safe(function () { return CBZ.presidency.politicsStore().congress; }, null); if (C) C.impeach = Math.min(100, (C.impeach || 0) + 35); if (CBZ.phoneNotify) safe(function () { CBZ.phoneNotify({ app: "news", from: "City Desk", text: "The President wanted to end the republic. The General has said no, and Congress is in session." }); }); save();
+    return { ok: false, line: form === "commune" ? "Congress has laughed at it, and then stopped laughing." : "The General has said no. Everybody knows it now." };
   }
 
   /* ================================================================== THE ARMY DECIDES */
@@ -358,12 +374,12 @@
   const spot = function (i) { const h = house(i); return { id: "chair-" + i, x: h.desk.x, y: (h.desk.y || 0) + 0.9, z: h.desk.z, i: i }; };
   function sit(i) {
     const h = house(i), S = h.desk.seat || (CBZ.propSeats || []).reduce(function (b, s) { const d = near(s, h.desk); return d < 1.6 && (!b || d < near(b, h.desk)) ? s : b; }, null); if (S && !S.occupant && CBZ.propSit) { safe(function () { CBZ.propSit(P(), S); }); LIVE.look = { t: 0, s: S }; }
-    const r = claim(i, "player"); if (!r.ok) { if (CBZ.city && CBZ.city.note) CBZ.city.note(r.why, 3); return; } if (CBZ.sfx) safe(function () { CBZ.sfx("door"); }); const L = squad(60); if (L.length) { const X = LIVE.X; if (X && X.S) X.S.end(); say(L[0], "It's yours. What do we tell them out there?", 4); post(i, L); } ask(i, 0);
+    const r = claim(i, "player"); if (!r.ok) { if (CBZ.city && CBZ.city.note) CBZ.city.note(r.why, 3); return; } if (CBZ.sfx) safe(function () { CBZ.sfx("door"); }); const L = squad(60); if (L.length) { const X = LIVE.X; if (X && X.S) X.S.end(); say(L[0], "It's yours. What do we tell them out there?", 4); post(i, L); } ask(i);
   }
-  // what is it now? Three at a time
-  function ask(i, page) {
-    const set = page ? ["junta", "commune"].concat(i ? ["company"] : []) : ["republic", "crown"], L = set.map(function (f) { return { id: "form-" + f, label: FORM[f], fn: function () { const r = regime(i, f); if (CBZ.city && CBZ.city.note && r.line) CBZ.city.note(r.line, 3.4); } }; }); if (!page) L.push({ id: "form-more", label: "More", fn: function () { ask(i, 1); } });
-    CBZ.interactions.then(spot(i), L, { name: "What is " + name(i) + " now?", reach: 3.4, secs: 60, armed: true });
+  // what is it now? He says it (city/sayline.js), in the hour in which nobody contradicts him; or he leaves it as it was
+  function ask(i) {
+    LIVE.fresh = i; setTimeout(function () { if (LIVE.fresh === i) LIVE.fresh = null; }, 240000);
+    CBZ.interactions.then(spot(i), [{ id: "chair-say", label: "Speak", fn: function () { if (CBZ.sayLine) setTimeout(function () { CBZ.sayLine.open(null, ["This is a republic now", "This is a kingdom now", "We are communists from today"]); }, 60); } }, { id: "chair-keep", label: "Leave it as it is", fn: function () { LIVE.fresh = null; } }], { name: "What is " + name(i) + " now?", reach: 3.4, secs: 90, armed: true });
   }
   // your people hold the house from now on: the door, the gate, the hall
   function post(i, L) {
@@ -388,6 +404,6 @@
     if (!R || !R.rise) return { ok: false, line: "Nobody would come." }; if (R.now) return { ok: false, line: "Not two at once." }; const who = by === "player" || by === "opp" ? "opp:" + i : by; return R.rise(i, who, { men: o.men || 0, by: by }) ? { ok: true, line: "They are on their way." } : { ok: false, line: "Not now." };
   }
 
-  CBZ.takeover = { can: can, claim: claim, regime: regime, coup: coup, held: held, words: words, sweep: sweep, storm: storm, trip: trip, house: house, guards: guards, ruler: ruler, open: opens, openWhy: openWhy, index: index, mind: mind,
+  CBZ.takeover = { can: can, claim: claim, regime: regime, change: change, formOf: formOf, odds: odds, coup: coup, held: held, words: words, sweep: sweep, storm: storm, trip: trip, house: house, guards: guards, ruler: ruler, open: opens, openWhy: openWhy, index: index, mind: mind,
     state: function () { const X = LIVE.X, m = X && ruler(X.i); return { at: X ? X.i : -1, alarm: X ? X.alarm : 0, why: X ? X.why || "" : "", plan: X ? X.plan : "", up: !!(X && X.up), him: m && m.pos ? { name: m.name, x: Math.round(m.pos.x), y: Math.round((m.pos.y || 0) * 10) / 10, z: Math.round(m.pos.z), dead: !!m.dead, night: m._night || "" } : null, guards: X ? guards(X.i, X.h).length : 0, open: X ? openWhy(X.i) : "", can: X ? can(X.i) : "", squad: squad(80).length, sweep: X && X.S ? { left: X.S.left.length, men: X.S.men.length, over: !!X.S.over } : null, army: LIVE.army >= 0 ? book(LIVE.army).army : null, landed: CBZ.landing && CBZ.landing.state ? CBZ.landing.state() : null }; } };
 })();

@@ -8,6 +8,7 @@
      commune    votes      less money, few soldiers, and they love it
      crown      his word   a little more money. King or Queen, and nobody counts hands any more
      junta      his word   many soldiers, and everybody waits for the day
+     order      his word   one party and one man: the most soldiers of all, and whoever does not clap is written down
      company    his word   much money, and no love at all
 
    A COUNTRY THAT WAS TAKEN is one of three things:
@@ -34,13 +35,14 @@
     commune:{word:"Commune",vote:true,tax:.85,mood:1.2,arms:.7,head:["Speaker","Speaker"],name:t=>"The Commune of "+t,said:"Everything belongs to everybody. The roof still leaks."},
     crown:{word:"Crown",vote:false,tax:1.1,mood:-.3,arms:1.1,head:["King","Queen"],name:t=>"The Kingdom of "+t,said:"We have a crown now. A real one, somebody saw it."},
     junta:{word:"Junta",vote:false,tax:.95,mood:-1.3,arms:1.6,head:["General","General"],name:t=>t+" Command",said:"There is a soldier on every corner. Nobody asks them anything."},
+    order:{word:"One party",vote:false,tax:1.05,mood:-1.7,arms:1.9,head:["Leader","Leader"],name:t=>"The "+t+" State",said:"They march on Sundays. You clap, or somebody writes down that you did not."},
     company:{word:"Company",vote:false,tax:1.35,mood:-1.8,arms:.9,head:["Director","Director"],name:t=>"The "+t+" Company",said:"The town belongs to a company. So does the water."}};
   // what each was before anybody changed it
   const BORN=["republic","republic","commune","commune","republic","crown","junta","company","junta","commune","republic","junta","republic","commune","republic","republic","crown"];
   const row=Q.row,save=()=>safe(()=>C.cityWorldCommit&&C.cityWorldCommit()),rec=i=>C.polity&&C.polity.get?C.polity.get(Q.id(i)):null;
   const liked=i=>{const r=rec(i);return clamp(0,100,r&&isFinite(r.approval)?+r.approval:50);},move=(i,n)=>{const r=rec(i);if(r)r.approval=clamp(0,100,liked(i)+n);};
   // (the Republic's own is kept by the presidency, which has a Congress, emergencies and a crown of its own: city/presidency.js)
-  const HIGH={monarchy:"crown",dictatorship:"junta",junta:"junta",communism:"commune",fascism:"junta"};
+  const HIGH={monarchy:"crown",dictatorship:"junta",junta:"junta",communism:"commune",fascism:"order"};
   const form=i=>i?FORMS[row(i).form]?row(i).form:BORN[i]||"republic":HIGH[(rec(0)||{}).govType]||"republic",decree=i=>!FORMS[form(i)].vote,title=(i,g)=>FORMS[form(i)].head[g==="f"?1:0];
   const wire=t=>{if(C.phoneNotify)safe(()=>C.phoneNotify({app:"news",from:"City Desk",text:t}));},heard=(i,t)=>{const L=F.localNews;if(L){const d=day();L.push(["st"+i+":"+d+":"+t.length,i,()=>day()<=d+6,t]);}};
 
@@ -57,7 +59,7 @@
     heard(i,st==="annexed"?"We are a province now. They have painted over the name.":st==="puppet"?"Our own flag is up again. Look who holds the rope.":"Soldiers in the town hall. They sleep on the files.");Q.flags();save();return true;}
 
   // ---------------------------------------------------------------- another government
-  const FORCE={crown:1,junta:1,company:1};
+  const FORCE={crown:1,junta:1,order:1,company:1};
   const may=(i,f)=>!FORMS[f]||f===form(i)?"It is one already.":!i?"That is done in the White House.":"";
   // how likely it goes well when he takes what nobody gave him: the soldiers, and the people
   const odds=i=>clamp(.05,.95,.12+liked(i)/125+Q.size(i,"base")*.13+(decree(i)?.2:0));
@@ -69,9 +71,9 @@
     if(FORCE[f]&&!(decree(i)&&f!=="crown")){
       const you=Q.yours(i),won=H(i,day(),0x5c1)<odds(i);if(!won){move(i,-24);Q.worn(i,"base",.3);wire("An attempt to seize power in "+short(i)+" has failed.");heard(i,"There was shooting at the barracks. In the morning everything was as before.");save();
         if(you&&liked(i)<22&&F.chair&&F.chair.lose){safe(()=>F.chair.lose(i,"coup"));return{ok:false,line:"The soldiers stayed in their barracks, and the people came to the door. It is over."};}return{ok:false,line:"The soldiers stayed in their barracks. Everybody knows it now."};}
-      move(i,f==="crown"?-10:-20);const g=Q.ruler(i).gender;set(i,f,f==="crown"?short(i)+" has "+(g==="f"?"a Queen":"a King")+". "+to+" is proclaimed.":f==="junta"?"Soldiers hold "+short(i)+". Parliament is closed.":short(i)+" is sold: "+to+".");
+      move(i,f==="crown"?-10:-20);const g=Q.ruler(i).gender;set(i,f,f==="crown"?short(i)+" has "+(g==="f"?"a Queen":"a King")+". "+to+" is proclaimed.":f==="junta"?"Soldiers hold "+short(i)+". Parliament is closed.":f==="order"?short(i)+" has one party from today. The others are forbidden.":short(i)+" is sold: "+to+".");
       for(let k=0;k<N;k++)if(k!==i&&Q.head(k)===k)Q.sour(k,i,decree(k)?3:-7);
-      return{ok:true,line:f==="crown"?"Long live the "+title(i,g)+". They are ringing the bells.":f==="junta"?"The radio station is ours. It is done, General.":"The papers are signed. It is a company now, and it is yours."};}
+      return{ok:true,line:f==="crown"?"Long live the "+title(i,g)+". They are ringing the bells.":f==="junta"?"The radio station is ours. It is done, General.":f==="order"?"The other parties are closed. They are printing the flags already.":"The papers are signed. It is a company now, and it is yours."};}
     if(!decree(i)){const v=ask(i,"form:"+f,f==="commune"?.42:.5);if(!v.ok)return{ok:false,line:v.line};set(i,f,short(i)+" votes for another government: "+to+".");return{ok:true,line:v.line};}
     move(i,f==="republic"?24:16);set(i,f,short(i)+" gives the vote back to its people. "+to+" is proclaimed.");for(let k=0;k<N;k++)if(k!==i&&Q.head(k)===k&&!decree(k))Q.sour(k,i,6);
     return{ok:true,line:"They are dancing in the street. From today they may also say no."};}
@@ -90,13 +92,8 @@
   // ================================================================ what can be said at the desk
   const say=(line,name,set)=>({line,name,set}),mood=n=>n>70?"They like it.":n>45?"They live with it.":n>25?"They do not like it.":"They are at the end of it.";
   const mine=i=>Q.of(i).over==null;
-  function forms(i){
-    const now=form(i),L=["republic","commune","crown","junta","company"].filter(f=>f!==now),pick=f=>({id:"st-f-"+f,label:f==="crown"&&mine(i)?"Take the crown":FORMS[f].word,go(){
-      const r=()=>{const o=change(i,f);return say(o.line,short(i));};
-      if(mine(i)&&FORCE[f]&&!(decree(i)&&f!=="crown")){const p=odds(i);return say(p>.72?"The soldiers would stand by you.":p>.45?"It could go either way.":"The soldiers would not come out for you.",FORMS[f].name(short(i)),[{id:"st-no",label:"Leave it",go:()=>say("")},{id:"st-yes",label:"Do it",go:r}]);}
-      return r();}});
-    const first=mine(i)&&now!=="crown"?["crown",...L.filter(f=>f!=="crown")]:L;
-    return[pick(first[0]),pick(first[1]),{id:"st-more",label:"More",go:()=>say("",FORMS[now].name(short(i)),first.slice(2).map(pick))}];}
+  // what a country is, its ruler says in a sentence ("this is a kingdom now": city/terms.js regime), and hears first how it would go
+  function forms(i){return[{id:"st-speak",label:"Speak",go(){if(C.sayLine)setTimeout(()=>C.sayLine.open(null,i===safe(()=>F.moves.mine(),-1)?["This is a kingdom now","We are communists from today","This is a democracy again"]:[short(i)+" is a republic now",short(i)+" is a kingdom now",short(i)+" is ours"]),60);return say("");}},{id:"st-no",label:"Leave it",go:()=>say("")}];}
   function pageOptions(name,L,k=0){
     return L.length-k<=3?L.slice(k):[...L.slice(k,k+2),{id:"st-more-"+k,label:"More",go:()=>say("",name,pageOptions(name,L,k+2))}];
   }
@@ -200,6 +197,6 @@
       if(q.over==null&&!Q.yours(i)&&day()-(q.formDay||-30)>25&&H(i,day(),0x5c3)<.004+(liked(i)<30?.02:0)){const to=decree(i)?"republic":H(i,day(),0x5c4)<.7?"junta":"crown";set(i,to,to==="republic"?"The people of "+short(i)+" have thrown out their "+title(i,"m").toLowerCase()+".":to==="junta"?"Soldiers hold "+short(i)+". Parliament is closed.":short(i)+" crowns a king.");}}}
   F.state={FORMS,BORN,form,decree,title,may,change,odds,hold,setHold,ask,lobby,menu,liked,seize:set,day:daily,name:i=>{const q=row(i);return q.over!=null&&q.st==="annexed"?"The Province of "+short(i):FORMS[q.form]&&q.form!==BORN[i]?FORMS[q.form].name(short(i)):"";},
     // what flies there when it is not the old one: flags.js setRegime
-    regime:i=>{const f=row(i).form;return!FORMS[f]||f===BORN[i]?null:{crown:"monarchy",junta:"junta",commune:"communism",company:"dictatorship"}[f]||null;}};
+    regime:i=>{const f=row(i).form;return!FORMS[f]||f===BORN[i]?null:{crown:"monarchy",junta:"junta",commune:"communism",order:"fascism",company:"dictatorship"}[f]||null;}};
   if(Q.flags)safe(()=>Q.flags());
 })(window.CBZ);
