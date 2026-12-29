@@ -261,7 +261,7 @@
   function gunFor(m) { if (m.armed && m.weapon) return; m.armed = true; m.weapon = "Pistol"; m.ammo = 24; if (CBZ.syncActorWeapon) safe(function () { CBZ.syncActorWeapon(m); }); }
   function him(X, m, dt) {
     const h = X.h, p = me(); if (gone(m)) return; if (inHand(m)) { if (!X.said) { X.said = 1; opens(X.i, "held", "player"); } return; } if (m.ko > 0) return;
-    if (m.surrender || X.up) { if (X.up) { hands(m, true); m.surrenderT = Math.max(m.surrenderT || 0, 1.5); m.surrender = true; m.state = "surrender"; m.rage = null; X.up += dt; const seen = near(p, m.pos) < 16 || X.S && X.S.found && !gone(X.S.found) && near(X.S.found.pos, m.pos) < 10; X.lone = seen ? 0 : (X.lone || 0) + dt; if (X.lone > 25) { X.up = 0; X.asked = 0; X.lone = 0; hands(m, false); m.surrender = false; m.surrenderT = 0; m.state = "walk"; X.T = null; X.plan = "hide"; X.hide = null; } else if (!X.asked && near(p, m.pos) < 6 && !P().dead) offer(X, m); } return; }
+    if (m.surrender || X.up) { if (X.up) { hands(m, true); m.surrenderT = Math.max(m.surrenderT || 0, 1.5); m.surrender = true; m.state = "surrender"; m.rage = null; X.up += dt; const seen = near(p, m.pos) < 16 || X.S && X.S.found && !gone(X.S.found) && near(X.S.found.pos, m.pos) < 10; X.lone = seen ? 0 : (X.lone || 0) + dt; if (X.lone > 25) { X.up = 0; X.asked = 0; X.lone = 0; hands(m, false); m.surrender = false; m.surrenderT = 0; m.state = "walk"; X.T = null; X.plan = "hide"; X.hide = null; } else if (!X.asked && near(p, m.pos) < 6 && !P().dead) offer(X, m); else if (X.asked === 1 && (X.askT += dt) > 36) X.asked = 0; } return; }        // (nobody answered him: he says it again)
     if (X.leaves) { if (X.T) { const s = X.T.tick(dt); if (s || s === null) { X.T = null; m._takeover = false; m._part = false; E().free(m); if (CBZ.leave && CBZ.leave.go) safe(function () { CBZ.leave.go(m, { tag: "ruler" }); }); } } return; }
     // found: somebody with a gun stands before him, and nobody else does
     const F_ = found(X, m); if (F_ && X.raid) { caught(X, m, F_.by); return; } if (F_ && (X.plan !== "stand" || m.hp != null && m.hp < 45 || F_.n > 2)) { give(X, m, F_.by); return; }
@@ -279,9 +279,9 @@
     if (by && by !== "you") { say(by, "In here! I have " + (m.gender === "f" ? "her" : "him") + "!", 3); X.S.found = by; } else say(m, "Don't. Please. I have no gun.", 2.4);
   }
   function offer(X, m) {
-    X.asked = 1; const i = X.i, sig = i ? "I sign the country over. You let me walk out of that door." : "I resign. In writing, now. You let me walk out of that door."; say(m, sig, 5.5);
+    X.asked = 1; X.askT = 0; const i = X.i, sig = i ? "I sign the country over. You let me walk out of that door." : "I resign. In writing, now. You let me walk out of that door."; say(m, sig, 5.5);
     CBZ.interactions.then(m, [{ id: "ruler-yes", label: "Accept", fn: function () { opens(i, "gave", "player"); X.up = 0; X.leaves = 1; hands(m, false); m.surrender = false; m.surrenderT = 0; m.state = "walk"; m.rage = null; say(m, "It is on the desk. Good luck with it.", 3.4); X.T = X.h.door ? trip(m, X.h, { x: X.h.door.out.x - X.h.door.nx * 9, y: 0, z: X.h.door.out.z - X.h.door.nz * 9 }, 1.8) : null; wire(rulerName(i)[0] + " has given up the office in " + name(i) + "."); if (i === 0 && CBZ.presidency.oust) safe(function () { CBZ.presidency.oust({ how: "resigned", why: "men with guns in the house" }); }); } },
-      { id: "ruler-no", label: "Reject", bad: true, fn: function () { say(m, "Then what do you want? Say it!", 2.6); opens(i, "held", "player"); } }], { name: m.name, reach: 7, secs: 30, armed: true });
+      { id: "ruler-no", label: "Reject", bad: true, fn: function () { X.asked = 2; say(m, "Then what do you want? Say it!", 2.6); opens(i, "held", "player"); } }], { name: m.name, reach: 7, secs: 30, armed: true });
   }
   // his car stands at the kerb, and he knows where his barracks are
   function drive(X, m, dt) {
@@ -341,7 +341,7 @@
   }
   function caught(X, m, by) {
     const R = X.raid; if (R.ph !== "in") return; R.ph = "him"; R.t = 0; R.by = by && by.pos ? by : null; if (R.o.kill) { say(R.by, m.gender === "f" ? "Here she is!" : "Here he is!", 1.8); E().stand(m); hands(m, true); return; }
-    give(X, m, R.by || "you"); X.asked = 1; R.gave = 1;
+    give(X, m, R.by || "you"); X.asked = 2; R.gave = 1;
   }
   function raidStep(X, dt) {
     const R = X.raid, m = ruler(X.i), L = R.men.filter(fit); R.t += dt; if (!L.length) { X.raid = null; X.S.end(); R.o.done && R.o.done("beaten"); return; }
