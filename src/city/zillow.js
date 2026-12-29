@@ -226,6 +226,7 @@
       const half = (r.w || 14) / 2 + 3, length = (r.len || 100) / 2 + 3;
       add(r.x, r.z, r.vertical ? half : length, r.vertical ? length : half, r);
     }
+    for (const q of (CBZ.highwayBoards && CBZ.highwayBoards.list) || []) add(q.x, q.z, 8, 8, null);   // (no board stands on land that is for sale)
     let placed = 0;
     return function (cx, cz, w, d, skipRoad) {
       if (!Number.isFinite(cx) || !Number.isFinite(cz) || !Number.isFinite(w) || !Number.isFinite(d)) return false;

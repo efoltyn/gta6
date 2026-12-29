@@ -129,7 +129,8 @@
     const H = (CBZ.frontier && CBZ.frontier.highways ? CBZ.frontier.highways(city) : CBZ.cityHighways ? CBZ.cityHighways() : []).filter(function (h) { return h.stations && h.stations.length > 4 && !h.spec.isDirt; });
     const near = roadIndex(city, H);
     const ground = function (x, z) { let y = NaN; try { y = city.groundHeightAt ? +city.groundHeightAt(x, z) : NaN; } catch (e) {} if (!Number.isFinite(y)) y = CBZ.floorAt ? +CBZ.floorAt(x, z) || 0 : 0; return y; };
-    const lots = (city.lots || []).concat((city.annex && city.annex.lots) || []);
+    // (and the land that is for sale in Frontier: whoever builds there does not get somebody's poster in his yard)
+    const lots = (city.lots || []).concat((city.annex && city.annex.lots) || [], ((CBZ.frontier && CBZ.frontier.plots) || []).map(function (p) { return { cx: p.x, cz: p.z, w: 48, d: 48 }; }));
     const cols = CBZ.colliders || [], colGrid = new Map(), CC = 40;
     for (const c of cols) {
       if (!c || c.maxX - c.minX > 400 || c.maxZ - c.minZ > 400 || (c.y1 != null && c.y1 < 0.6)) continue;
