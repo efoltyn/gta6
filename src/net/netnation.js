@@ -107,8 +107,11 @@
     if (CBZ.cityWorldCommit) safe(CBZ.cityWorldCommit); push();
   }
 
+  // what a guest has agreed on is news for everybody: the host prints it (city/terms.js)
+  const TOLD = {}, say = function (t) { if (!guest()) return false; ask("say", { s: String(t).slice(0, 240) }); return true; };
   net.onEv("nation", function (m) {
     if (m.to != null && m.to !== net.id) return;
+    if (m.op === "say") { if (!net.isHost() || typeof m.s !== "string") return; const n = Date.now(); if (n - (TOLD[m.id] || 0) < 1500) return; TOLD[m.id] = n; wire(m.s.slice(0, 240)); return; }
     if (m.op === "is" || m.op === "now" || m.op === "wire") { if (m.id !== net.hostId || net.isHost()) return; if (m.op === "is" && typeof m.k === "string" && typeof m.j === "string" && m.n > 0 && m.n < 200) hear(m); else if (m.op === "wire") { if (CBZ.phoneNotify) CBZ.phoneNotify({ app: "news", from: m.from, text: String(m.s) }); } else if (dirty) visit(); return; }
     if (!net.isHost() || !net.players.has(m.id) || g.mode !== "city" || !CBZ.polity) return;
     if (m.op === "hello") push(true, m.id); else if (m.op === "seat") seat(m); else if (m.op === "do") done(m);
@@ -117,5 +120,5 @@
   net.on("join", function (m) { if (net.isHost() && g.mode === "city") setTimeout(function () { push(true, m.id); }, 1500); });
   net.on("welcome", function () { if (!V) clear(); }); net.on("host", function () { SENT.clear(); if (net.isHost()) push(true); }); net.on("_offline", home);
   if (CBZ.onAlways) CBZ.onAlways(48.9, function (dt) { if (!net.active) { if (V) home(); return; } if ((acc += dt) < 2) return; acc = 0; if (g.mode !== "city" || g.state !== "playing" && !net.isHost()) return; wrap(); news(); if (net.isHost()) push(); else { if (!IS.P) { ask("hello", {}); return; } if (dirty || g.cityWorld !== V) visit(); mine(); } });
-  CBZ.netNation = { visiting: function () { return !!V && g.cityWorld === V; }, countryOf: countryOf, tag: tag, idOf: idOf, push: push, isNet: function (h) { return NET.test(h || ""); }, size: function () { return { bytes: bytes, keys: SENT.size || Object.keys(IS).length }; } };
+  CBZ.netNation = { say: say, visiting: function () { return !!V && g.cityWorld === V; }, countryOf: countryOf, tag: tag, idOf: idOf, push: push, isNet: function (h) { return NET.test(h || ""); }, size: function () { return { bytes: bytes, keys: SENT.size || Object.keys(IS).length }; } };
 })();

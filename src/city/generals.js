@@ -28,7 +28,7 @@
   const book = function () { const w = CBZ.cityWorldEnsure ? safe(CBZ.cityWorldEnsure) : g.cityWorld; return w ? w.generals || (w.generals = { c: {} }) : { c: {} }; }, row = function (i) { const b = book(); return b.c[i] || (b.c[i] = { n: null, k: 0, m: 0, y: 0 }); };
   const cid = function (i) { if (Q()) return Q().id(i); const p = CBZ.polity && CBZ.polity.list ? (CBZ.polity.list("country") || []).find(function (r) { return r && r.office; }) : null; return p ? p.id : "republic"; }, name = function (i) { return Q() ? Q().short(i) : "the Republic"; };
   const yours = function (i) { if (i > 0) return !!(Q() && Q().yours(i) && Q().row(i).over == null); const c = CBZ.presidency && CBZ.presidency.current ? CBZ.presidency.current() : null; return !!(c && c.kind === "player"); };
-  const mil = function (i) { return CBZ.polwar && CBZ.polwar.militaryOf ? safe(function () { return CBZ.polwar.militaryOf(cid(i)); }, null) : null; }, wire = function (t) { if (CBZ.phoneNotify) safe(function () { CBZ.phoneNotify({ app: "news", from: "City Desk", text: t }); }); };
+  const mil = function (i) { return CBZ.polwar && CBZ.polwar.militaryOf ? safe(function () { return CBZ.polwar.militaryOf(cid(i)); }, null) : null; }, wire = function (t) { if (CBZ.worldIsMine && !CBZ.worldIsMine()) return; if (CBZ.phoneNotify) safe(function () { CBZ.phoneNotify({ app: "news", from: "City Desk", text: t }); }); };
   const guest = function () { return !!(CBZ.worldIsMine && !CBZ.worldIsMine()); };
   // who I am on the paper that everybody reads (net/netnation.js)
   const self = function () { const N = CBZ.net, K = CBZ.netNation; return N && N.active && N.guest && N.guest() && K ? "net:" + K.tag(N.id) : "player"; };

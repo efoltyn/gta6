@@ -48,7 +48,7 @@
   const nice = function (n) { const s = n < 1000 ? 50 : n < 10000 ? 500 : n < 1e5 ? 1000 : 5000; return max(50, Math.ceil(n / s) * s); };
   const cap = function (s) { return String(s || "").replace(/^./, function (c) { return c.toUpperCase(); }); };
   const save = function () { if (CBZ.cityWorldCommit) safe(CBZ.cityWorldCommit); };
-  const wire = function (t) { if (CBZ.phoneNotify) safe(function () { CBZ.phoneNotify({ app: "news", from: "City Desk", text: t }); }); };
+  const wire = function (t) { if (CBZ.netNation && CBZ.netNation.say && CBZ.netNation.say(t)) return; if (CBZ.phoneNotify) safe(function () { CBZ.phoneNotify({ app: "news", from: "City Desk", text: t }); }); };
 
   // ================================================================ the countries, whichever map it is
   const LAND = {

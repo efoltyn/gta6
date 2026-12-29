@@ -43,7 +43,7 @@
   const ledger = function () { return CBZ.cityWorldEnsure ? CBZ.cityWorldEnsure() : null; }, save = function () { if (CBZ.cityWorldCommit) safe(CBZ.cityWorldCommit); };
   const book = function (i) { const w = ledger(); if (!w) return null; const b = w.takeover || (w.takeover = { c: {} }); return b.c[i] || (b.c[i] = {}); };
   const rec = function (i) { return CBZ.polity && CBZ.polity.get ? CBZ.polity.get(i > 0 && F() ? F().townId(i) : cid(i)) : null; };
-  const wire = function (t) { if (CBZ.phoneNotify) safe(function () { CBZ.phoneNotify({ app: "news", from: "City Desk", text: t }); }); };
+  const wire = function (t) { if (CBZ.worldIsMine && !CBZ.worldIsMine()) return; /* (the host says it to everybody) */ if (CBZ.phoneNotify) safe(function () { CBZ.phoneNotify({ app: "news", from: "City Desk", text: t }); }); };
   const money = function (n) { return "$" + Math.round(n).toLocaleString("en-US"); };
   const say = function (p, t, s) { if (!p || p.dead || !t) return false; const f = F(); s = s || Math.max(2.4, 1.2 + t.length * 0.05); if (f && f.speak) return !!f.speak(p, t, s); return !!(CBZ.speech && CBZ.speech.say && safe(function () { return CBZ.speech.say(p, t, { secs: s, ear: 30, force: true }); })); };
   const gone = function (p) { return !p || p.dead || p._gone || p.collected || (CBZ.cityPeds && CBZ.cityPeds.indexOf(p) < 0 && !p._dormant && !(CBZ.cityCops && CBZ.cityCops.indexOf(p) >= 0)); };
@@ -114,7 +114,7 @@
     o = o || {}; const i = index(c); if (i < 0) return { ok: false, why: "There is no such country." }; const no = o.force ? "" : can(i); if (no) return { ok: false, why: no };
     const GN = CBZ.generals, loy = GN ? safe(function () { return GN.loyal(i); }, 55) : null, sid0 = ((i > 0 ? rec(i) : rec(0)) || { office: null }).office, was0 = sid0 && sid0.holder || null, b = book(i), old = b.open || { why: o.why || (o.force && !(ruler(i) || {}).dead ? "fled" : "dead"), old: rulerName(i).slice() }, was = b.was == null ? liked(i) : b.was, f = F(), q = Q(); who = who || "player"; const mine = who === "player";
     const him0 = ruler(i), f0 = i > 0 ? f && f.state && f.state.form(i) : (rec(0) || {}).govType; if (i > 0) {
-      const w = over(i); if (w != null) { q.free(i, "rose"); } const r = q.row(i); if (r.slain) r.slain.next = null; const sheet = CBZ.net && CBZ.net.nameOf ? safe(function () { return CBZ.net.nameOf(who); }, "") : "";
+      const w = over(i); if (w != null) { q.free(i, "rose"); } const r = q.row(i); if (r.slain) r.slain.next = null; const sheet = /^net:/.test(who) ? who.slice(4) : "";
       // (he is nobody's clerk from now on: he does not offer to keep your books)
       const T = f.towns.find(function (t) { return t.id === i; }), m = him0 && him0.name === old.old[0] ? him0 : null; if (m && T) { T.mayor = null; m._exRuler = i; m._part = false; }
       if (mine) { if (f.chair && f.chair.win) f.chair.win(i); if (!yours(i) && m && T) T.mayor = m; if (!yours(i)) return { ok: false, why: "The clerk will not write your name down." }; const n = CBZ.cityPlayerName ? safe(CBZ.cityPlayerName, "") : ""; r.gov = [n || "You", CBZ.player.gender || "m"]; if (f.mayors) f.mayors[i] = r.gov; }
@@ -128,7 +128,7 @@
     }
     const n = old.old[0], done = { dead: n + " is dead", held: n + " is held", fled: n + " has fled", gave: n + " has signed" }[old.why] || n + " is gone";
     b.open = null; b.took = { day: day(), who: who, why: old.why, old: old.old, was: was }; const R = CBZ.polity && CBZ.polity.get(cid(i)); if (R) R.approval = Math.max(8, Math.min(92, was < 42 ? 52 + (42 - was) * 0.4 : 50 - (was - 42) * 0.55));
-    const whoName = mine ? (CBZ.cityPlayerName ? safe(CBZ.cityPlayerName, "") : "") || "A stranger" : o.name || "A stranger"; wire(done + ". " + whoName + " sits at the desk in " + name(i) + ".");
+    const whoName = mine ? (CBZ.cityPlayerName ? safe(CBZ.cityPlayerName, "") : "") || "A stranger" : o.name || (/^net:/.test(who) ? who.slice(4) : "") || "A stranger"; wire(done + ". " + whoName + " sits at the desk in " + name(i) + ".");
     if (q) { for (let k = 0; k < q.N; k++) if (k !== i && q.head(k) === k) q.sour(k, i, old.why === "gave" ? -3 : -9); if (f.arms && f.arms.heard) f.arms.heard("coup", i, "They went in with guns, and in the evening there was light at the desk again. Another one sits there.", 9); if (q.flags) q.flags(); }
     b.loyal = loy; if (CBZ.exile && was0 !== who) { const pl = was0 === "player" || /^net:/.test(was0 || ""); safe(function () { return CBZ.exile.put(i, pl && old.why !== "dead" ? "fled" : old.why, { n: old.old, sid: pl ? null : was0, you: pl ? was0 : null, by: who, f: f0 || null, l: loy }); }); }
     if (mine || CBZ.netNation && CBZ.netNation.isNet(who)) army(i, old, was, who); save(); return { ok: true, i: i };
