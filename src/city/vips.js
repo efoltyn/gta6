@@ -311,6 +311,7 @@
       if (!q || q.dead || q.gang !== gangId || q.isBoss || q.rank === "boss" || q.rank === "lt") return;
       if (q.controlled || q.companion || q.ko > 0 || q.rage || q.surrender || (q.npcWanted | 0)) return;
       if (q.state === "fight" || q.state === "flee" || q._parked || q.inCar) return;
+      if (q._ride || q._post || CBZ.npcLife && CBZ.npcLife.placed && CBZ.npcLife.placed(q)) return;      // (he has somebody or something to stand by already: the boss's wife lost her man to a stranger, 160 m down the road)
       const tier = q.rank === "enforcer" ? 3 : q.rank === "soldier" ? 2 : 1;
       if (tier > bestTier) { bestTier = tier; best = q; }
     });
