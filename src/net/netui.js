@@ -26,6 +26,7 @@
     "#netJoin button:not(#netShut):hover{background:#3b76f0}",
     "#netJoinErr{color:#ff9b9b;font-size:12.5px;min-height:16px;margin-top:6px}",
     "#netChat{position:absolute;left:14px;bottom:118px;z-index:55;width:380px;max-width:44vw;font-family:Fredoka,sans-serif;pointer-events:none}",
+    "body:not(.touch) #netChat{bottom:158px}",                                   // (above the map: what was said ran straight across it)
     "#netChatLog{display:flex;flex-direction:column;gap:2px;max-height:200px;overflow:hidden;justify-content:flex-end}",
     "#netChatLog div{font-size:13.5px;line-height:1.3;color:#e8eefb;text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.6);opacity:.96;word-wrap:break-word}",
     "#netChatLog .k-me{color:#d6a6ff}#netChatLog .k-do{color:#ffce7a}#netChatLog .k-ooc{color:#9aa6bd}#netChatLog .k-sys{color:#ffe87a}#netChatLog .nm{color:#8fd0ff;font-weight:600}",

@@ -909,7 +909,9 @@
      the rows shrink to fit it. */
   const TALL = { top: 400, bottom: 800, hang: 900, hangR: 46 }, SIDE = { top: WT + 14, bottom: WB - 10, hang: SHIFT + 424, hangR: 46 };
   function drawCall(c) {
-    const Ap = A(), CALL = WIDE ? SIDE : TALL;
+    // SAY ANYTHING to him (city/sayline.js): the line to write on stands under what the phone offers; T, or a tap
+    const free = !!(c.state === "talk" && !c.dialing && CBZ.sayLine && CBZ.sayLine.phone && CBZ.sayLine.phone());
+    const Ap = A(), B0 = WIDE ? SIDE : TALL, CALL = free ? Object.assign({}, B0, { bottom: B0.bottom - 74 }) : B0;
     ctx.save(); if (WIDE) ctx.translate(0, -26);
     avatar(CW / 2, 149, 48, c.name, c.incoming ? C.green : "#2d6cdf");
     font(32, "800"); ctx.fillStyle = C.text; ctx.textAlign = "center"; ctx.textBaseline = "top";
@@ -941,6 +943,12 @@
         hit(48, yy, CW - 96, bh, function () { Ap.choose(o.id); ST.dirty = true; }, false, o.label);
         y += bh + GAP;
       });
+    });
+    if (free) right(function () {
+      const y = CALL.bottom + 14, h = 58; ctx.fillStyle = "#1d2533"; rr(48, y, CW - 96, h, h / 2); ctx.fill();
+      font(26, "500"); ctx.fillStyle = C.dim; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText("Say anything", 76, y + h / 2 + 1);
+      if (!CBZ.touchMode) { ctx.strokeStyle = C.dim; ctx.lineWidth = 2; rr(CW - 106, y + 13, 32, 32, 7); ctx.stroke(); font(20, "700"); ctx.textAlign = "center"; ctx.fillText("T", CW - 90, y + h / 2 + 1); }
+      hit(48, y, CW - 96, h, function () { CBZ.sayLine.open(); }, false, "Say anything");
     });
     // hang up, alone at the bottom
     ctx.fillStyle = C.red; ctx.beginPath(); ctx.arc(CW / 2, CALL.hang, CALL.hangR, 0, Math.PI * 2); ctx.fill();

@@ -533,6 +533,8 @@
   function claim(j, o) {
     if (o._compoundCrew && j.key === "security") CBZ.compoundCrew?.deploy?.(o);
     o._custodyJob = j.id; o._cuWalk = j.opts.walk || null;
+    // OFF HIS POST (as city/orders.js does): peds.js roots a posted body. The agent by the President's sofa had the arrest and never took a step
+    if (o._protIndoor || o.staffPost) { o._protIndoor = null; o.staffPost = null; }
     if (!o._order) { o._order = { kind: "custody", target: j.t, t: 0, custody: true }; o._custodyOwnsOrder = true; }
     o.rage = null; o.npcTarget = null; o.curTarget = null;
   }

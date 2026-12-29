@@ -108,8 +108,11 @@
     says(P, s, 3.2); if (n) n.chat(s); if (to && to.pos) hold(to, 7);
     for (const f of HEAR) if (safe(function () { return f(s, B); }, false)) return { heard: true };
     const t = T(); if (!t) return {}; const A = t.you();
+    if (B && B.phone && !t.read(s, A, B).c.length && onCall(s)) return { word: true };
     if (B && B.net != null) { if (CBZ.netTerms) CBZ.netTerms.offer(s, B, A); return { net: true }; }
     if (!B) { if (!A.country) return {}; const r = t.read(s, A, A); if (!r.c.length) return {}; const d = t.decree(r.c, A); if (CBZ.city && CBZ.city.note) CBZ.city.note(d.line, 3.5); return d; }
+    // said to his face it is an order and no deal: his guards, his police, his own hands take him, whichever stands on the card
+    if (B.ped && !B.phone && NOW.test(s) && word("detain them", to, B)) return { word: true };
     const r = t.read(s, A, B);
     if (!r.c.length) { if (word(s, to, B)) return { word: true }; if (r.threat && threat(B, r.threat)) return { threat: true }; small(s, B); return {}; }
     const o = t.put(r.c, A, B, r.threat); if (o.own) { if (CBZ.city && CBZ.city.note) CBZ.city.note(o.line, 3); return o; }
@@ -129,6 +132,7 @@
 
   // ================================================================ a word that stands on his card, said instead of pressed
   const STOP = /\b(?:the|a|an|to|me|my|you|your|him|her|them|please|now|and|of|on|at|in|it|i|we|us|with|for|come|here|hey)\b/g, bare = function (s) { return String(s).toLowerCase().replace(/[^a-z ]/g, " ").replace(STOP, " ").replace(/\s+/g, " ").trim(); };
+  const NOW = /\b(?:(?:you'?re|you are|he'?s|she'?s) under arrest|(?:guards?|officers?|men|boys)[,!.]? *(?:arrest|seize|take|cuff|grab|detain|hold)|(?:arrest|seize|cuff|detain) (?:him|her|them|this (?:man|woman|clown|traitor))|hands behind your back)\b/i;
   const SAME = [[/\b(?:follow me|come with me|with me|let'?s go)\b/i, /^(?:follow|come|join|recruit)/i], [/\b(?:wait here|stay here|hold here|don'?t move|stay)\b/i, /^(?:hold|wait|stay)/i], [/\b(?:hands up|get your hands up|this is a robbery|give me (?:all )?your money)\b/i, /^(?:mug|rob|hands up|threaten)/i], [/\b(?:cuff|arrest|detain|take) (?:him|her|them)\b/i, /^(?:detain|arrest|cuff)/i], [/\b(?:kill|shoot|whack) (?:him|her|them)\b/i, /^(?:kill|shoot)/i], [/\b(?:go home|you can go|dismissed|get lost|leave)\b/i, /^(?:dismiss|go home|send off|let go)/i], [/\b(?:work for me|join (?:me|us|my gang)|come work)\b/i, /^(?:recruit|hire|join)/i]];
   function options(p) { const J = I(); if (!J || !J.candidateOf && !J.approach) return []; const c = J.currentCand && J.currentCand(); if (!c || c.t !== p) return []; const L = safe(function () { return J.listOf(c); }, []), out = []; for (const r of L) { out.push({ c: c, o: r.opt, l: String(r.label || "") }); const nx = r.opt && r.opt.next ? safe(function () { return r.opt.next(p); }, []) : []; for (const q of nx || []) out.push({ c: c, o: q, l: typeof q.label === "function" ? safe(function () { return q.label(p); }, "") : String(q.label || ""), step: true }); } return out; }
   const option = function (p, re) { return options(p).find(function (x) { return re.test(x.l); }); };
@@ -136,6 +140,15 @@
   function word(s, to, B) {
     if (!to || !to.pos) return false; const L = options(to); if (!L.length) return false; for (const m of SAME) if (m[0].test(s)) { const x = L.find(function (q) { return m[1].test(q.l); }); if (x) return fire(to, x); }
     const w = bare(s); if (!w || w.split(" ").length > 5) return false; const x = L.find(function (q) { const l = bare(q.l); return l.length > 2 && (" " + w + " ").indexOf(" " + l + " ") >= 0; }); return x ? fire(to, x) : false;
+  }
+  // ... and on the telephone the same: what stands on the glass, said into it. "Come to my office" is Invite, "I'll come to you" is Visit
+  const CALL = [["visit", /\b(?:(?:i'?ll|i will|i can|can i|may i|let me|i want to|i'?d like to) (?:come|visit|stop by|drop by|see you)|come to (?:you|yours|your \w+)|meet at your|your (?:place|office|house|palace))\b/i], ["come", /\b(?:come (?:here|over|by|in|round|around|quick|now|alone|see me|and see me|to (?:me|my|mine|the))|come$|get (?:over )?here|get in here|let'?s (?:meet|talk in person|sit down)|meet (?:me|here|up|with me|in my|at my)|see me|see you in my|visit me|(?:in|to|at) my (?:office|house|place|palace))\b/i], ["yes", /^(?:yes|yeah|yep|ok|okay|sure|deal|fine|agreed|i accept|accept|accepted|done|you have a deal)\b/i], ["no", /^(?:no|nope|never|not a chance|forget it|reject|i refuse|no deal|no way)\b/i], ["threat", /\b(?:or else|i'?ll (?:kill|end|ruin|bury|destroy|hurt|get) you|you'?re dead|watch your back|you will regret|you'?ll regret)\b/i]];
+  const LOOKS = { yes: /^(?:accept|yes|agree|deal|take it)/i, no: /^(?:reject|no\b|refuse|decline)/i, come: /^(?:invite|come|let'?s meet|call .* in|bring)/i, visit: /visit|i'?ll come|host/i, threat: /threat/i };
+  function onCall(s) {
+    const Ap = CBZ.phoneApps, c = Ap && Ap.conv && Ap.conv(), L = c && c.choices || []; if (!L.length || !Ap.choose) return false;
+    const pick = function (o) { if (!o) return false; later(0.7, function () { safe(function () { Ap.choose(o.id); }); }); return true; };
+    for (const q of CALL) if (q[1].test(s)) { const o = L.find(function (x) { return x.id === q[0]; }) || L.find(function (x) { return LOOKS[q[0]].test(String(x.label || "")); }); if (o) return pick(o); }
+    const w = bare(s); if (!w || w.split(" ").length > 6) return false; return pick(L.find(function (x) { const l = bare(x.label); return l.length > 2 && (" " + w + " ").indexOf(" " + l + " ") >= 0; }));
   }
   // nothing to weigh in it: he says something back, as anybody would
   const TALK = [[/^(?:hi|hey|hello|yo|good (?:morning|evening|day))\b/i, ["Hey.", "Hello.", "Do I know you?", "Evening."]], [/how are you|what'?s up|how is it going/i, ["Can't complain.", "Long day.", "Same as yesterday."]], [/who are you|your name/i, null], [/where (?:is|are|can)/i, ["Ask somebody who lives here.", "Your phone has a map, no?"]], [/thank/i, ["Sure.", "Don't mention it."]], [/fuck|idiot|stupid|asshole|bitch/i, ["Say that again.", "Watch your mouth.", "Nice. Real nice."]], [/\?$/, ["I couldn't tell you.", "Why do you ask?", "Hard to say."]], [/./, ["If you say so.", "Uh huh.", "What do you want from me?", "Right."]]];

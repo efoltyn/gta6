@@ -17,7 +17,7 @@ const say=(p,s)=>p?M.read(visit(p),s):"(nobody)";
 const T={
   vp:[["Speak for me on television","f:speak"],["Get Congress behind us","f:hill"],["What do you really think?","f:truth"],["You can go","bye"],["thank you, good work","o:thanks"]],
   staff:[["can I count on you?","f:withme"],["tell me the truth","f:truth"],["You're fired","l:resign"],["You're under arrest","l:detain"]],
-  sen:[["I need your vote","f:vote"],["Will you back me?","f:back"],["resign or else","l:resign"],["You'll regret this","l:threat"],["$20,000 for you","o:money"],["$20,000 and you vote with me","f:vote"]],
+  sen:[["I need your vote","f:vote"],["Will you back me?","f:back"],["resign or else","l:resign"],["You'll regret this","l:threat"],["$20,000 for you","o:money"],["$20,000 and you vote with me","f:vote"],["Vote for my tax law and I give you $10,000","f:vote"],["vote for my law","f:vote"]],
   gov:[["Calm your streets","f:street"],["Stand with me","f:back"]],
   gang:[["Who planted the bomb?","f:name"],["Keep the streets quiet","f:quiet"],["$20,000 and you leave my people alone",null]],
   biz:[["I need money for this country","f:fund"],["$5,000 for you","o:money"],["Stand by me","f:back"]],

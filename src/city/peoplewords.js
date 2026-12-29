@@ -260,7 +260,7 @@
     if (security && P === STREET) {
       for (const id of ["order-call-off", "order-escort", "order-tail"]) pick(id, have, direct);
       // A seller, live offer or surrender prompt must still own its card.
-      const service = ls.includes("ped:vendor") || ids["cop-surrender"] || pass.some(o => o.offer || o.counter);
+      const service = ls.includes("ped:vendor") || ids["cop-surrender"] || pass.some(o => o.offer || o.counter || o._reply);      // (_reply: he asked, and waits for the answer: campaign_ui.js. A senator before the desk had Grab, Threaten, Security and no way to speak to him)
       if (!service) {
         pick("order-security", have, front);
         pick("rs-hand-grab", have, front);

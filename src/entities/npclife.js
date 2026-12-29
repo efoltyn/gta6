@@ -282,6 +282,15 @@
     return true;
   }
 
+  /* OUT OF THE SEAT, THE WAY HE FACED. Copied as it was, a turn past a quarter comes out as (-pi, y, -pi): whoever then only set
+     rotation.y stood with his back to the man he spoke to (a senator before the President's desk). Alive and near enough
+     upright he keeps his heading and nothing else; a body, or somebody thrown out of a car on its roof, lies as he lay. */
+  function stand(actor, q) {
+    const up = 1 - 2 * (q.x * q.x + q.z * q.z);
+    if (actor.dead || up < 0.5) { actor.group.quaternion.copy(q); return; }
+    actor.group.rotation.set(0, Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)), 0);
+  }
+
   function detach(actor, opts) {
     if (!actor || !actor.group || !actor._npcAttached) return false;
     opts = opts || {};
@@ -291,7 +300,7 @@
     if (parent) parent.add(actor.group);
     if (pose) {
       actor.group.position.copy(pose.p);
-      if (pose.q && actor.group.quaternion && actor.group.quaternion.copy) actor.group.quaternion.copy(pose.q);
+      if (pose.q && actor.group.quaternion && actor.group.quaternion.copy) stand(actor, pose.q);
       if (pose.s && actor.group.scale && actor.group.scale.copy) actor.group.scale.copy(pose.s);
     }
     // a seat fit is the SEAT's, not the person's: he stands up his own size

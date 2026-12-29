@@ -655,7 +655,7 @@
         if (N.length) { v.name = N[0].q.id; return kill ? "h:kill" : "h:detain"; } if (!/\b(?:you|yourself)\b/.test(t)) return "h:who"; }
     }
     if (/\b(?:resign|step down|quit|give up your (?:seat|office|job)|you'?re (?:fired|finished|out)|you are fired|clean out your desk)\b/.test(t) && (P.role || P.kind === "sen" || P.kind === "gov")) return "l:resign";
-    const D = CBZ.terms && CBZ.terms.read ? safe(function () { return CBZ.terms.read(s, CBZ.terms.you(), CBZ.terms.of(v.ped) || CBZ.terms.you()); }, null) : null, C = D && D.c || [];
+    const D = CBZ.terms && CBZ.terms.read ? safe(function () { return CBZ.terms.read(s, CBZ.terms.you(), CBZ.terms.of(v.ped) || CBZ.terms.you()); }, null) : null, race = CBZ.running && CBZ.running.now && CBZ.running.now(), C = (D && D.c || []).filter(function (q) { return race || q.k !== "support"; });      // (no race: "vote for my tax law" is about the law, and not a promise for an election. "$10,000 and you vote for my law" got no answer at all)
     // money: with something asked for it that is a price, with nothing asked it is a present
     const cash = C.length === 1 && C[0].k === "money" && C[0].by === "a" && !C[0].ask && !C[0].lend && !C[0].every ? C[0] : null; v.sum = cash;
     if (cash) { const q = favourIn(P, W, t.replace(/\bi(?:'ll| will)? (?:give|pay|lend)\b/g, " ")); return q && q !== "f:fund" ? q : "o:money"; }
