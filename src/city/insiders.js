@@ -123,7 +123,7 @@
       face(p, q); if (!X.n) { X.n = 1; if (CBZ.syncActorWeapon && !X.kill) p.poseAimBack = true; say(p, X.k === "court" && X.mine ? (CBZ.player.gender === "f" ? "Ma'am. " : "Sir. ") + WORD.court[0] : WORD[X.k][0], 3.6); }
       if (X.kill) { if (X.t > 1.6) p.poseAimBack = true; if (X.t > 2.4) { X.ph = "fire"; X.t = 0; X.n = 0; } if (X.mine && armed() && X.t > 1) fightYou(), X.ph = "fight", X.t = 0; return; }
       if (X.mine) {
-        if (X.n === 1 && X.t > 1.2) { X.n = 2; const S = X; S.ask = { name: S.k === "court" ? "Arrest" : "Give up", set: [{ id: "in-yes", label: "Accept", fn: function () { S.ans = 1; } }, { id: "in-no", label: "Reject", fn: function () { S.ans = 2; } }] }; CBZ.interactions.then(p, S.ask.set, { name: S.ask.name, reach: 8, secs: 14, armed: true }); }
+        if (X.n === 1 && X.t > 1.2) { X.n = 2; const S = X; S.ask = { name: S.k === "court" ? "Arrest" : "Give up", set: [{ id: "in-yes", label: "Accept", fn: function () { S.ans = 1; CBZ.interactions.then(null); } }, { id: "in-no", label: "Reject", fn: function () { S.ans = 2; CBZ.interactions.then(null); } }] }; CBZ.interactions.then(p, S.ask.set, { name: S.ask.name, reach: 8, secs: 14, armed: true }); }
         if (X.t > 7 && X.n === 2) { X.n = 3; say(X.L.filter(fit)[1] || p, WORD[X.k][1], 3); }
         if (X.ans === 1) { const P = CBZ.player, m = CBZ.moves; if ((P._propSeat || m && m.busy && m.busy(P)) && (X.up = (X.up || 0) + dt) < 4) { if (P._propSeat && !X.rise && CBZ.propStand) { X.rise = 1; safe(function () { CBZ.propStand(P); }); } return; }        // (out of the chair first: nobody is cuffed sitting down)
           // (and the cuffs want an arm's reach: round the desk to him, or the taking lapsed and he was left standing there)
@@ -144,7 +144,7 @@
   }
   // he lets them: hands, cuffs, down the steps
   function yield_(p, far) {
-    const k = X.k; gone_("held"); crowd(); const h = CBZ.cityArrestTake && !far ? safe(function () { return CBZ.cityArrestTake(p, { scripted: true, surrender: true }); }, false) : false; if (!h && CBZ.cityBust) safe(function () { CBZ.cityBust({ cop: p, peaceful: true }); });
+    const k = X.k; gone_("held"); crowd(); for (const m of X.L) m.poseAimBack = false; const h = CBZ.cityArrestTake && !far ? safe(function () { return CBZ.cityArrestTake(p, { scripted: true, surrender: true }); }, false) : false; if (!h && CBZ.cityBust) safe(function () { CBZ.cityBust({ cop: p, peaceful: true }); });
     if (F() && F().speak) say(X.L.filter(fit)[1], k === "court" ? "Mind the step." : "Out by the front. Let them see it.", 3); X.job = 1; const seen = X.seen; ends(true); if (seen) setTimeout(function () { for (const c of seen) if (!gone(c)) E().free(c); }, 45000);
   }
   function take(p) {
