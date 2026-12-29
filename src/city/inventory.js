@@ -1058,7 +1058,45 @@
     return bag.make ? makeOf(bag).scale || 1 : 1 + 0.14 * Math.min(1, Math.max(0, Math.log10(Math.max(1, bag.amount) / capOf(bag))));
   }
   const FILLS = [0, 0.12, 0.3, 0.52, 0.76, 1];          // the shapes there are; between two of them the nearer one is stretched
-  function fillOf(bag) { return Math.min(1, (bag.amount || 0) / capOf(bag)); }
+  function fillOf(bag) { return Math.min(1, (bag.amount || 0) / capOf(bag) + (bag.arms ? armStraps(bag) / makeOf(bag).straps : 0)); }
+  /* GUNS IN IT. A duffel off a gun shop's wall: bag.arms, a row a gun {n its name, a rounds with it}, each as much room as the
+     gun is long (a rifle is 52 straps of notes, a pistol 13). They lie in it, their barrels out of the open mouth, and go
+     wherever the bag goes: a shoulder, a trunk, the street, somebody else's hand. */
+  const GUN = {}, _gb = THREE ? new THREE.Box3() : null, _gs = THREE ? new THREE.Vector3() : null;
+  function gunIn(name) {
+    let G = GUN[name]; if (G) return G;
+    const e = econ(), it = e && e.ITEMS && e.ITEMS[name], id = it && it.gun || CBZ.cityGunIdOf && CBZ.cityGunIdOf(name) || name;
+    let m = null; try { m = CBZ.itemAssetPickup ? CBZ.itemAssetPickup(id, { gun: id }, { kind: "gun" }) : null; } catch (err) { m = null; }
+    let long = 0.6; if (m) { m.updateMatrixWorld(true); _gb.setFromObject(m).getSize(_gs); long = Math.max(_gs.x, _gs.y, _gs.z); m.traverse(function (o) { if (o.geometry) o.geometry._shared = true; if (o.material) o.material._shared = true; }); }
+    return (GUN[name] = { m: m, long: long, straps: Math.max(11, Math.round(58 * long)), ax: _gs.x >= _gs.z ? "x" : "z" });
+  }
+  const armStraps = function (bag) { let n = 0; for (const a of bag.arms || []) n += gunIn(a.n).straps; return n; };
+  const holdsAny = function (bag) { return !!bag && (bag.amount > 0 || !!(bag.arms && bag.arms.length)); };
+  function armRoom(bag, name) { return !!bag && !bag.dead && !bag.goods && bag.style === "duffel" && (1 - fillOf(bag)) * makeOf(bag).straps >= gunIn(name).straps * 0.6; }
+  function armPut(bag, name, rounds) { if (!bag || bag.dead || !name) return false; (bag.arms || (bag.arms = [])).push({ n: name, a: rounds | 0 }); refit(bag); return true; }
+  // the one asked for by name, or the best there is
+  function armTake(bag, name) {
+    const L = bag && bag.arms; if (!L || !L.length) return null; const e = econ(), worth = function (a) { return e && e.buyPrice ? e.buyPrice(a.n) || 0 : 0; };
+    let i = name ? L.findIndex(function (a) { return a.n === name; }) : 0; if (i < 0) return null; if (!name) for (let k = 1; k < L.length; k++) if (worth(L[k]) > worth(L[i])) i = k;
+    const a = L.splice(i, 1)[0]; if (!L.length) bag.arms = null; refit(bag); return a;
+  }
+  // the ones that show: the last five, thrown in along it, their muzzles over the end of the mouth
+  function layArms(bag) {
+    const m = bag.mesh; if (!m || !THREE) return; let G = m.userData._arms; const L = bag.open && !bag.worn && bag.arms ? bag.arms.slice(-5) : [], sig = L.map(function (a) { return a.n; }).join("|");
+    if (G && G.userData.sig !== sig) { m.remove(G); G = m.userData._arms = null; }
+    if (!L.length) return;
+    const k = m.userData._bagScale || 1, sh = CBZ.moneyBagShape ? CBZ.moneyBagShape(fillOf(bag), true, bag.make) : { mouthY: 0.24 };
+    if (!G) {
+      G = m.userData._arms = new THREE.Group(); G.name = "guns in it"; G.userData.sig = sig;
+      L.forEach(function (a, i) {
+        const g = gunIn(a.n); if (!g.m) return; const o = g.m.clone(true), T = new THREE.Group(), turn = new THREE.Group(), box = new THREE.Box3();
+        if (g.ax === "x") o.rotation.y += Math.PI / 2; turn.add(o); turn.updateMatrixWorld(true); box.setFromObject(turn); o.position.x -= (box.min.x + box.max.x) / 2; o.position.y -= (box.min.y + box.max.y) / 2; o.position.z -= (box.min.z + box.max.z) / 2;
+        turn.rotation.z = (i % 2 ? 1 : -1) * (0.9 + 0.12 * i); T.add(turn); T.rotation.set((i % 2 ? -1 : 1) * (g.long > 0.7 ? 0.17 : 0.06), (i - 2) * 0.05 + (i % 2 ? Math.PI : 0), 0, "YXZ"); T.position.set((i - (L.length - 1) / 2) * 0.042, (i % 3) * 0.012, (i % 2 ? -1 : 1) * Math.max(0, g.long - 0.6) * 0.3); G.add(T);
+      });
+      m.add(G);
+    }
+    G.position.y = sh.mouthY / stretch(bag) - 0.035; G.scale.set(1 / k, 1 / (k * stretch(bag)), 1 / k);
+  }
   function bagRow(bag) {
     if (bag.style === "sack") return { kind: "banksack", canvas: bag.tone != null ? bag.tone : 0xc6b48c, dyed: bag.dyed ? bag._soak || 1 : 0 };
     const f = fillOf(bag);
@@ -1077,7 +1115,7 @@
     return CBZ.moneyBagShape(fillOf(bag), bag.open).H / CBZ.moneyBagShape(FILLS[bag._fq || 0], bag.open).H;
   }
   // how large it is drawn: said on the mesh for whoever has it (entities/carry.js), and put on it where it stands
-  function sized(bag, m) { const k = m.userData._bagScale || 1; return (m.userData.size = [k, k * stretch(bag), k]); }
+  function sized(bag, m) { const k = m.userData._bagScale || 1; if (bag.mesh === m && (bag.arms || m.userData._arms)) layArms(bag); return (m.userData.size = [k, k * stretch(bag), k]); }
   function fit(bag) { if (bag && bag.mesh) bag.mesh.scale.fromArray(sized(bag, bag.mesh)); }
   // the mesh. `dyed`: the red a burst pack leaves in the canvas, as far as it has soaked (_soak).
   // `style === "sack"` uses the tied treasury canvas sack (bank cash room).
@@ -1142,6 +1180,7 @@
   }
   function disposeBagMesh(mesh) {
     if (!mesh) return;
+    if (mesh.userData._arms) { mesh.remove(mesh.userData._arms); mesh.userData._arms = null; }      // (the guns' shapes are everybody's)
     if (mesh.parent) mesh.parent.remove(mesh);
     if (mesh.isInstancedMesh) { mesh.dispose(); return; }                 // (its geometry is everybody's)
     mesh.traverse(function (o) {
@@ -1177,8 +1216,8 @@
     const g0 = bag.goods, back = ch && ch._carry && ch._carry.some((H) => H.kind === "sling" && H.obj !== bag.mesh);        // (one on his back already: this one by its handles)
     if (g0 && CBZ.loads.model && !bag.mesh.userData.forEyes) bag.mesh.userData.forEyes = function () { return CBZ.loads.model(bag.goods); };
     if (g0) return { how: "arms", keep: true, hold: Object.assign({ kg: 13, how: "arms", box: [CR_W - 0.04, CR_H - 0.01, CR_D - 0.04] }, CBZ.loads.look && CBZ.loads.look(g0), g0.hold || null) };
-    if (bag.make) return { how: bag.make === "backpack" && !(ch && ch._carry && ch._carry.some((H) => (H.kind === "sling" || H.kind === "back") && H.obj !== bag.mesh)) ? "back" : "hang", keep: true, hold: { kg: Math.min(26, 2 + bag.amount / unitOf(bag) * 0.1), pack: bag.make === "backpack", strapHex: 0x2b323b }, wear: bag.make === "backpack" ? (how) => dress(bag, how === "back" ? "back" : "") : null };
-    return { how: bag.style === "sack" ? "arms" : back || bag.worn === "hung" ? "hang" : "sling", keep: true, hold: { kg: Math.min(26, 2 + bag.amount / unitOf(bag) * 0.1) }, wear: bag.style === "duffel" && !bag.make ? (how) => dress(bag, how === "sling" ? "slung" : "hung") : null };
+    if (bag.make) return { how: bag.make === "backpack" && !(ch && ch._carry && ch._carry.some((H) => (H.kind === "sling" || H.kind === "back") && H.obj !== bag.mesh)) ? "back" : "hang", keep: true, hold: { kg: Math.min(26, 2 + bag.amount / unitOf(bag) * 0.1 + (bag.arms ? armStraps(bag) * 0.065 : 0)), pack: bag.make === "backpack", strapHex: 0x2b323b }, wear: bag.make === "backpack" ? (how) => dress(bag, how === "back" ? "back" : "") : null };
+    return { how: bag.style === "sack" ? "arms" : back || bag.worn === "hung" ? "hang" : "sling", keep: true, hold: { kg: Math.min(26, 2 + bag.amount / unitOf(bag) * 0.1 + (bag.arms ? armStraps(bag) * 0.065 : 0)) }, wear: bag.style === "duffel" && !bag.make ? (how) => dress(bag, how === "sling" ? "slung" : "hung") : null };
   }
   function dress(bag, worn) { if ((bag.worn || "") === worn) return; bag.worn = worn; shape(bag); sized(bag, bag.mesh); }
   function mountOn(bag, ch, now) {
@@ -1203,7 +1242,7 @@
     if (amount <= 0 && !opts.goods && !opts.empty) return null;     // (opts.empty: a duffel somebody brought to fill)
     if (!bagSpace(opts.goods)) return null;
     const bag = {
-      goods: opts.goods || null,
+      goods: opts.goods || null, arms: opts.arms && opts.arms.length ? opts.arms.map(function (a) { return { n: a.n, a: a.a | 0 }; }) : null,
       id: "bag" + (_bagId++), amount: amount, x: x, y: y, z: z,
       ay: y + 0.24, ar: 0.28,
       rot: opts.rot != null ? opts.rot : ((x * 7.13 + z * 3.71) % 6.2832),
@@ -1501,6 +1540,8 @@
   function bagTake(bag) {
     if (!bag) return 0;
     const amt = bag.amount | 0;
+    for (const a of bag.arms || []) armYours(a);              // (the money goes where it goes; the guns in it are not lost with it)
+    bag.arms = null;
     abortReach(bag); unhand(bag);
     bag.car = null; bag.where = null;
     offBody(bag); disposeBagMesh(bag.mesh);
@@ -1508,6 +1549,8 @@
     const i = BAGS.indexOf(bag); if (i >= 0) BAGS.splice(i, 1);
     return amt;
   }
+  // a gun out of a bag is yours, with what is in it
+  function armYours(a) { const e = econ(); if (e && e.add) e.add(a.n, 1); if (CBZ.cityGiveWeapon) CBZ.cityGiveWeapon(a.n); if (a.a > 0 && CBZ.cityAddAmmo) CBZ.cityAddAmmo(a.a); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); }
   // …and the ONE place a bag legitimately becomes wallet money: you handed it
   // over a counter. Nothing calls this by walking near it.
   function bagDeposit(bag) {
@@ -1934,8 +1977,8 @@
   function keep(dt) {
     const P = CBZ.player, W = g.cityWorld; if (!playing() || !W || !P || P.dead || CBZ.net && CBZ.net.guest && CBZ.net.guest() || !CBZ.playerChar || !CBZ.playerChar.group || !CBZ.playerChar.group.parent) return;
     if ((_keepT += dt) < 0.6) return; _keepT = 0;
-    if (!_kept) { _kept = true; for (const r of W.bagsOnYou || []) if (MAKES[r.make] && (r.amount > 0 || r.make !== "duffel")) wearNew(r.make, { amount: r.amount | 0, unit: r.unit, note: r.note, tone: r.tone, dyed: !!r.dyed }); }
-    const row = (b) => ({ make: b.make || "duffel", amount: b.amount | 0, unit: b.unit, note: b.note, tone: b.tone, dyed: b.dyed || undefined });
+    if (!_kept) { _kept = true; for (const r of W.bagsOnYou || []) if (MAKES[r.make] && (r.amount > 0 || r.arms || r.make !== "duffel")) wearNew(r.make, { arms: r.arms, amount: r.amount | 0, unit: r.unit, note: r.note, tone: r.tone, dyed: !!r.dyed }); }
+    const row = (b) => ({ make: b.make || "duffel", amount: b.amount | 0, unit: b.unit, note: b.note, tone: b.tone, dyed: b.dyed || undefined, arms: b.arms ? b.arms.map((a) => ({ n: a.n, a: a.a })) : undefined });
     W.bagsOnYou = [_worn, _carried].filter((b) => b && !b.goods && b.style === "duffel").map(row);
     const E = econ(); if (!E || !E.count || !E.take) return;
     for (const k in MAKES) if (E.count(MAKES[k].item) > 0 && !(k === "backpack" ? _worn : onMyHands()) && !(CBZ.verbs && CBZ.verbs.workOf && CBZ.verbs.workOf(P))) { E.take(MAKES[k].item, 1); wearNew(k); break; }
@@ -2074,6 +2117,8 @@
     onYou: function () { return _carried && !_carried.goods ? _carried : _worn; },
     // one he has with him that more goes into: he takes it off and fills that, before he shakes out another
     spare: function () { const b = _carried && !_carried.goods && roomOf(_carried) >= 1 && _carried.style === "duffel" ? _carried : _worn; return b && !b.dead && b.style === "duffel" && roomOf(b) >= 1 ? b : null; },
+    // guns in it (bag.arms): is there room for this one, put it in, take one out {n, a}, and it is the player's; whether there is anything in it at all
+    armRoom: armRoom, armPut: armPut, armTake: armTake, armYours: armYours, holds: holdsAny, gun: gunIn,
     room: roomOf, cap: capOf, makeOf: makeOf, MAKES: MAKES, has: function () { return !!(_worn || _carried && !_carried.goods); }, give: bagGive, wear: wearNew,
     full: function () { return !!_carried; },                    // both hands: a bag, or a crate
     drop: bagDown,

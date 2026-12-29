@@ -638,7 +638,7 @@
     // shell (o.town) whose stair core stands there tries the room flush to
     // either side wall instead (the door still inside it), and a full-width
     // room (the town outfitter) tries its own width (o.SWalt) the same way.
-    const res = (b.shaftRects || []).concat(b.keepRects || []);
+    const res = (b.shaftRects || []).concat((b.keepRects || []).filter(function (r) { return !r.way; }));
     const tries = [[Math.min(2 * Ti, o.SW || 10.4), null]];
     if (o.town) {
       const widths = [Math.min(2 * Ti, o.SW || 10.4)];
@@ -743,6 +743,8 @@
     if (b && b.townShop) o = Object.assign({}, o, { town: true }, kind === "clothing" ? { SW: 99, SWalt: o.SW } : null);
     const P = shopPlan(b, o);
     if (P) P.kind = kind;
+    // (it opens at the street door and has its counter where it has it: the way to a counter opposite the middle of the shell is nobody's here)
+    if (P && b.keepRects) for (let i = b.keepRects.length - 1; i >= 0; i--) if (b.keepRects[i].way) b.keepRects.splice(i, 1);
     return P;
   };
 
@@ -901,7 +903,26 @@
       self.n[kind] = start + cnt;
       slot.rng.push([kind, start, cnt]);
     });
-    slot.bank = this;
+    slot.bank = this; if (!only) slot.yaw = root.rotation.y;            // (which way it looks out from its wall)
+  };
+  /* One of them, off the wall: the very shape that hangs there, a thing of its own at the same place (its middle its own
+     middle, its x along the wall). For whoever takes it in his hands (CBZ.gunWall). */
+  Bank.prototype.piece = function (slot) {
+    if (!slot.rng || !slot.mid) return null;
+    const G = new THREE.Group(), c = slot.mid, M = new THREE.Matrix4().makeRotationY(-(slot.yaw || 0)).multiply(new THREE.Matrix4().makeTranslation(-c[0], -c[1], -c[2])), box = new THREE.Box3(), parts = [];
+    for (const kind in this.mesh) {
+      const A = this.mesh[kind].geometry.attributes, I = this.idx[kind], at = new Map(), ix = [];
+      for (const r of slot.rng) if (r[0] === kind) for (let i = r[1]; i < r[1] + r[2]; i++) { let v = at.get(I[i]); if (v === undefined) at.set(I[i], v = at.size); ix.push(v); }
+      if (!ix.length) continue;
+      const g = new THREE.BufferGeometry(); for (const n in A) { const a = A[n], k = a.itemSize, o = new a.array.constructor(at.size * k); at.forEach((v, w) => { for (let q = 0; q < k; q++) o[v * k + q] = a.array[w * k + q]; }); g.setAttribute(n, new THREE.BufferAttribute(o, k, a.normalized)); }
+      g.setIndex(ix); g.applyMatrix4(M); g.computeBoundingBox(); box.union(g.boundingBox); parts.push([g, this.mesh[kind].material]);
+    }
+    if (!parts.length) return null;
+    const mid = box.getCenter(new THREE.Vector3()), z = box.getSize(new THREE.Vector3());
+    for (const [g, mt] of parts) { g.translate(-mid.x, -mid.y, -mid.z); const m = new THREE.Mesh(g, mt); m.castShadow = true; G.add(m); }
+    G.rotation.y = slot.yaw || 0; G.position.copy(mid).applyAxisAngle(new THREE.Vector3(0, 1, 0), slot.yaw || 0).add(new THREE.Vector3(c[0], c[1], c[2]));
+    G.name = "a gun in hand"; G.userData.dynamic = G.userData.transient = true; G.userData.box = [z.x, z.y, z.z];
+    return G;
   };
   Bank.prototype.buildSteps = function* (group) {
     const kinds = Object.keys(this.k.parts).filter((kk) => this.k.parts[kk] && this.k.parts[kk].length);
@@ -3019,6 +3040,24 @@
     return buySlot(s) !== false;
   };
   CBZ.cityGunstoreLot = function () { return (cityStore && cityStore.lot) || null; };
+  /* THE WALL, FOR SOMEBODY ELSE'S HANDS (city/crewbags.js): one of yours clears it as you would, and there is nobody at the till
+     to sell to. free(lot): the pieces still on it; stand(s, pos): where he stands to reach it; way(lot, from, x, z): round the
+     counter's end, if that is between them; glass(s): the pane over it, still whole; take(s, by): off its hook, as a thing. */
+  const wallOf = function (lot) { return lot && (TOWN.get(lot) || cityStore && cityStore.lot === lot && cityStore) || null; };
+  CBZ.gunWall = {
+    free: function (lot) { const S = wallOf(lot); return S && !S.dead && S.dressed && !(S.till && S.till.open()) ? S.slots.filter(function (s) { return s.gun && s.mid && !s.sold && !s.held && !s._taking && !(s.back && !(S.gate && S.gate.open)); }) : []; },
+    worth: priceOf, glass: function (s) { return glassUp(s) ? s.cs.pane : null; },
+    there: function (s) { return !!(s.store && !s.store.dead && !s.sold && !s.held && !s._taking); },
+    stand: function (s, pos) { let x = Math.sin(s.yaw || 0), z = Math.cos(s.yaw || 0), c = s.mid; if (s.cs && (pos.x - c[0]) * x + (pos.z - c[2]) * z < 0) { x = -x; z = -z; } const d = s.cs ? 0.62 : 0.74; return { x: c[0] + x * d, y: c[1], z: c[2] + z * d, yaw: Math.atan2(-x, -z) }; },
+    way: function (lot, from, x, z) { const S = wallOf(lot), P = S && S.plan; if (!P || !P.plan || P.cu1 == null) return null; const a = P.plan(from.x, from.z), b = P.plan(x, z), e = P.CD / 2 + 0.1; if ((a.v < P.cv) === (b.v < P.cv) && Math.abs(a.v - P.cv) > e || a.v > P.SD || b.v > P.SD) return null; const u = (P.cu1 + P.ub) / 2, to = b.v < P.cv ? -1 : 1; return Math.abs(a.u - u) > 0.35 ? P.w(u, P.cv - to * (e + 0.35)) : P.w(u, P.cv + to * (e + 0.4)); },
+    take: function (s) {
+      const S = s.store, o = s.bank && s.bank.piece(s); if (!o) return null;
+      const first = !S._looted; S._looted = true; (CBZ.cashBags && CBZ.cashBags.root() || CBZ.scene).add(o); setSold(s, true);
+      if (S.till && S.till.report) S.till.report(first ? 400 : 60, !!(S.clerk && S.clerk.alive()));
+      return o;
+    },
+    rounds: function (s) { const it = econ() && econ().ITEMS[s.name]; return Math.max(1, ((it && it.ammo) | 0) || 12); },
+  };
   // every live gun store (Gang City's and the islands'), as numbers
   CBZ.gunStores = function () {
     return STORES.map(function (S) {

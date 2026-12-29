@@ -6458,7 +6458,7 @@
     // a door off the middle: the way in from it, along behind the front and up to the counter, which stands opposite the middle
     if (DOORT) for (const [t0, t1, v0, v1] of [[DOORT - 0.75, DOORT + 0.75, 0, 2.7], [Math.min(DOORT, 0) - 0.65, Math.max(DOORT, 0) + 0.65, 1.3, 2.7], [-1.3, 0.8, 1.3, 5.2]]) {
       const al = Math.abs(localDoor.nx) > 0.5, a = (al ? localDoor.x : localDoor.z) + v0 * (localDoor.nx + localDoor.nz), b2 = a + (v1 - v0) * (localDoor.nx + localDoor.nz), lo = Math.min(a, b2), hi = Math.max(a, b2);
-      keepRects.push(al ? { x0: lo, x1: hi, z0: t0, z1: t1, levels: [0] } : { x0: t0, x1: t1, z0: lo, z1: hi, levels: [0] });
+      keepRects.push(al ? { x0: lo, x1: hi, z0: t0, z1: t1, levels: [0], way: true } : { x0: t0, x1: t1, z0: lo, z1: hi, levels: [0], way: true });      // (way: to a counter opposite the middle; a shop on a plan of its own has another way in, gunstore.js shopPlan)
     }
     function clearFloorPoint(lx, lz, pad, level) {
       pad = pad == null ? 0.8 : pad;

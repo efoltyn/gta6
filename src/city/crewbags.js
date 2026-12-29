@@ -9,12 +9,19 @@
    same time; there is only nobody to be shown them. Shot, he falls and the bag
    falls off him, with what was in it in it.
 
+   A GUN SHOP the same way: the pane goes if there is one, the gun comes off its
+   hook into his hands and goes in the bag under him. The first that is better
+   than what he came with is his. And a bag with guns in it arms people: whoever
+   of yours stands near and has less walks over and takes one out of it.
+
      CBZ.crewBags.tick(ped, job, dt)   his order, every frame (city/boarding.js);
                                        false: there is nothing left to do
      CBZ.crewBags.take(ped, bag)       shut it and get it onto his shoulder
      CBZ.crewBags.drop(ped, hard)      set it down (hard: it falls off him) -> bag
      CBZ.crewBags.aboard(ped, veh)     he got in with it
      CBZ.crewBags.left(lot, who)       how many there is work for in this place
+     CBZ.crewBags.arm(bag, who)        the people near it (or these) take a gun
+                                       each out of it -> how many are on their way
 
    job (ped._cbzBag): {lot   where the money is, to  the car it goes to,
      goal {kind, ref, x, z, near}  what he is on his way to, at  what he is at,
@@ -41,6 +48,8 @@
     return !!(q === CBZ.player ? bag.open && hyp(bag.x, bag.z, q.pos.x, q.pos.z) < 2.6 : q._cbzBag && q._cbzBag.fill === bag);
   }
   const noRoom = function (b) { return (b._noRoomT || 0) > (CBZ.now || 0); };       // (nothing would take it a moment ago)
+  const W = function () { return CBZ.gunWall; };
+  const has = function (b) { return B().holds ? B().holds(b) : b.amount > 0; };        // (money, or guns)
   const lies = function (b) { return !(b.dead || b.carried || b.air || b._cbzBy || b.car || b.goods || b._heldBy); };
 
   // he could not get at it: not again for a while, and not for ever
@@ -75,15 +84,21 @@
       const S = CBZ.moneyWork.pile(b, p.pos), x = b.x - S.fx * (S.edge + 0.55), z = b.z - S.fz * (S.edge + 0.55), d = hyp(x, z, p.pos.x, p.pos.z);
       if (d < bd) { bd = d; best = { kind: "heap", ref: b, x: x, z: z, near: 0.9 }; }
     });
+    if (best) return best;                                 // (money first)
+    for (const s of wall(p, job)) {
+      const q = W().stand(s, p.pos), d = hyp(q.x, q.z, p.pos.x, p.pos.z) + (W().glass(s) ? 4 : 0) - Math.min(3, W().worth(s) / 1500);
+      if (d < bd) { bd = d; best = { kind: "gun", ref: s, x: q.x, z: q.z, near: 0.45 }; }
+    }
     return best;
   }
+  function wall(p, job) { return W() ? W().free(lotOf(p, job)).filter(function (s) { return !skipped(job, s) && !claimed(s, p); }) : []; }
   // the nearest bag that is ready to go
   function ready(p, job) {
     const P = CBZ.player.pos, L = B().list();
     let best = null, bd = RANGE;
     for (let i = 0; i < L.length; i++) {
       const b = L[i];
-      if (b.style === "loose" || !lies(b) || !(b.amount > 0) || noRoom(b) || skipped(job, b) || claimed(b, p) || filledBy(b, p)) continue;
+      if (b.style === "loose" || !lies(b) || !has(b) || noRoom(b) || skipped(job, b) || claimed(b, p) || filledBy(b, p)) continue;
       const d = Math.min(hyp(b.x, b.z, p.pos.x, p.pos.z), hyp(b.x, b.z, P.x, P.z) + 6);
       if (d < bd) { bd = d; best = b; }
     }
@@ -98,14 +113,15 @@
     if (job.out) return null;
     const s = store(p, job);
     // (his own bag goes along the floor to what is next to it, over his shoulder to what is not)
-    if (s && (!mine || hyp(s.x, s.z, mine.x, mine.z) < 3.2 && CBZ.moneyWork.slides(mine, s.x, s.z))) return s;
-    if (mine) return mine.amount > 0 ? bagGoal(mine) : s;
+    if (s && (!mine || (s.kind === "gun" ? hyp(s.x, s.z, mine.x, mine.z) < 4.5 && B().armRoom(mine, s.ref.name) : hyp(s.x, s.z, mine.x, mine.z) < 3.2 && CBZ.moneyWork.slides(mine, s.x, s.z)))) return s;
+    if (mine) return has(mine) ? bagGoal(mine) : s;
     return s;
   }
   function still(G, p) {                                   // is it still there to go for
     const r = G.ref;
     if (G.kind === "tray") return !!(r.v.stock && r.v.stock.cash[r.id] > 0 && !r.dry && r.v.trays[r.id] === r && !(r.by && r.by !== p && !r.by.dead));
-    return lies(r) && r.amount > 0 && (G.kind === "heap" || !filledBy(r, p));
+    if (G.kind === "gun") return W().there(r);
+    return lies(r) && has(r) && (G.kind === "heap" || !filledBy(r, p));
   }
   CB.left = function (lot, who) {
     const job = { lot: lot }, p = who || { pos: CBZ.player.pos };
@@ -113,7 +129,8 @@
     const v = room(lot);
     if (v) for (const t of v.trays) if (v.stock.cash[t.id] > 0 && !t.dry) n++;
     heaps(p, job, function () { n++; });
-    for (const b of B().list()) if (b.style !== "loose" && lies(b) && b.amount > 0 && !noRoom(b) && !filledBy(b, p) && hyp(b.x, b.z, p.pos.x, p.pos.z) < 20) n++;
+    n += Math.min(24, wall(p, job).length);
+    for (const b of B().list()) if (b.style !== "loose" && lies(b) && has(b) && !noRoom(b) && !filledBy(b, p) && hyp(b.x, b.z, p.pos.x, p.pos.z) < 20) n++;
     return n;
   };
 
@@ -127,9 +144,10 @@
   function going(p, job, x, z, near, dt) {
     const d = hyp(x, z, p.pos.x, p.pos.z);
     if (d < near) { job.lateT = 0; job.best = null; return 1; }
+    const by = W() && job.lot ? W().way(job.lot, p.pos, x, z) : null;        // (round the end of a counter)
     if (job.best == null || job.bx !== x || job.bz !== z || d < job.best - 0.15) { job.best = d; job.bx = x; job.bz = z; job.lateT = 0; }
-    else if ((job.lateT += dt) > 7) { job.lateT = 0; job.best = null; return d < near + 0.8 ? 1 : -1; }
-    walk(p, x, z, d > 5);
+    else if ((job.lateT += dt) > (by ? 14 : 7)) { job.lateT = 0; job.best = null; return d < near + 0.8 ? 1 : -1; }
+    walk(p, by ? by.x : x, by ? by.z : z, d > 5);
     return 0;
   }
 
@@ -140,6 +158,8 @@
     if (!B() || !CBZ.moneyWork) return false;
     if (workOf(p) || p._cbzTaking) { if (p.pause != null) p.pause = 0; return true; }        // his hands are in it
     if (p._cbzHeldBag) return carry(p, job, dt);
+    if (p._gunInHand) return bagGun(p, job, dt);
+    if (job.arm) return fetch(p, job, dt);
     let G = job.goal;
     if (!G || !still(G, p)) {
       G = job.goal = next(p, job);
@@ -153,6 +173,7 @@
     if (!w) return true;
     stand(p);
     job.goal = null; job.at = G.ref;
+    if (G.kind === "gun") { offWall(p, job, G.ref); return true; }
     if (G.kind === "bag") { if (!CB.take(p, G.ref)) skip(job, G.ref); else if (job.fill === G.ref) job.fill = null; return true; }
     const MW = CBZ.moneyWork, mine = job.fill && lies(job.fill) && hyp(job.fill.x, job.fill.z, p.pos.x, p.pos.z) < 3.6 ? job.fill : null;
     const then = function (b, cut) {
@@ -163,6 +184,80 @@
     if (!J) skip(job, G.ref);
     return true;
   };
+  /* ---- A GUN OFF THE WALL ---- */
+  const gunWorth = function (n) { const E = CBZ.cityEcon; return n && E && E.buyPrice ? E.buyPrice(n) || 0 : 0; };
+  // it is his: in his hands from now on, what he had before in the bag or on the floor
+  function armed(p, name, rounds, bag) {
+    const was = p.armed && p.weapon;
+    p.armed = true; p.weapon = name; p.ammo = Math.max(p.ammo | 0, rounds | 0); p._holstered = false;
+    if (CBZ.syncActorWeapon) try { CBZ.syncActorWeapon(p); } catch (e) {}
+    if (was && was !== name && gunWorth(was) > 0) { if (bag && B().armRoom(bag, was)) B().armPut(bag, was, 12); else if (CBZ.cityDropWeapon) CBZ.cityDropWeapon(p.pos.x, p.pos.z, was, 12, { y: p.pos.y }); }
+    if (CBZ.cityRelShift) { try { CBZ.cityRelShift(p, "gaveGun", 1); } catch (e) {} }
+  }
+  function offWall(p, job, s) {
+    const pane = W().glass(s), q = W().stand(s, p.pos), V = CBZ.verbs;
+    if (CBZ.cityPedFaceTo) CBZ.cityPedFaceTo(p, s.mid[0], s.mid[2], 1);
+    if (pane) {                                            // through the pane first, with the bottom of his fist
+      let hit = false; const x = s.mid[0], y = (pane.y1 || s.mid[1] + 0.12) + 0.02, z = s.mid[2], fx = Math.sin(q.yaw), fz = Math.cos(q.yaw);
+      const go = function () { if (!hit) { hit = true; CBZ.cityShatter(pane.x, pane.z, 0.35, {}); } };
+      const J = p.char && V && V.work ? V.work(p, { key: "smash", at: q, calm: true, tick: function (J) { const t = J.t, k = t < 0.42 ? 0.34 : t < 0.52 ? 0.34 - (t - 0.42) * 3.4 : 0.02; J.body.lean = t < 0.42 ? 0.05 : 0.32; J.r.to(x - fx * 0.12, y + k, z - fz * 0.12, 0, 1, 0, fx, -0.1, fz, "fist"); if (t > 0.52) go(); return t > 0.8; }, end: function (J, cut) { if (!cut) go(); else skip(job, s); } }) : null;
+      if (!J) go();
+      return;
+    }
+    const o = W().take(s); if (!o) { skip(job, s); return; }
+    const b = o.userData.box, take = { n: s.name, a: W().rounds(s), obj: o };
+    p._cbzTaking = o; p._gunInHand = take;
+    const fell = function () { p._gunInHand = null; if (p._cbzTaking === o) p._cbzTaking = null; if (o.parent) o.parent.remove(o); if (CBZ.cityDropWeapon) CBZ.cityDropWeapon(p.pos.x, p.pos.z, take.n, take.a, { y: p.pos.y }); return true; };
+    const done = function () { if (p._cbzTaking === o) p._cbzTaking = null; if (p.dead) return fell(); };
+    if (p.char && V && V.pickup) V.pickup(p, o, { carry: { how: "under", keep: true, hold: { kg: 3.4, box: b }, onDrop: fell }, onDone: done }); else done();
+  }
+  const gone = function (p) { const o = p._gunInHand && p._gunInHand.obj; p._gunInHand = null; if (!o) return; if (CBZ.carry && CBZ.carry.who(o)) CBZ.carry.drop(CBZ.carry.who(o), o, { leave: true }); if (o.parent) o.parent.remove(o); if (o.traverse) o.traverse(function (m) { if (m.geometry && !m.geometry._shared) m.geometry.dispose(); }); };
+  // under his arm: it is better than his, and he keeps it; or into the bag that lies open by him, or one he shakes out
+  function bagGun(p, job, dt) {
+    const T = p._gunInHand, C = B(); let bag = job.fill && lies(job.fill) && hyp(job.fill.x, job.fill.z, p.pos.x, p.pos.z) < 7 && C.armRoom(job.fill, T.n) ? job.fill : null;
+    if (!p._armedHere && gunWorth(T.n) > gunWorth(p.armed && p.weapon) * 1.4 && !/launcher|rocket|minigun|bazooka|sniper/i.test(T.n)) { p._armedHere = true; stand(p); gone(p); armed(p, T.n, T.a * 3, bag); return true; }
+    if (!bag) {
+      const y = p.group ? p.group.rotation.y : 0, at = C.spot(p.pos.x, p.pos.y || 0, p.pos.z, y);
+      bag = C.spawn(at.x, at.y, at.z, 0, { empty: true, open: true, rot: y + 1.45, srcName: "guns" }); if (!bag) { stand(p); gone(p); if (CBZ.cityDropWeapon) CBZ.cityDropWeapon(p.pos.x, p.pos.z, T.n, T.a, { y: p.pos.y }); return true; }
+      job.fill = bag; bag._filler = p;
+    }
+    if (!bag.open) C.open(bag, true);
+    const w = going(p, job, bag.x, bag.z, 0.85, dt); if (!w) return true;
+    stand(p); const o = T.obj, V = CBZ.verbs, sh = CBZ.moneyBagShape ? CBZ.moneyBagShape(C.fill(bag), true, bag.make) : { mouthY: 0.22 };
+    const put = function () { if (p._gunInHand !== T) return; gone(p); if (!bag.dead) C.armPut(bag, T.n, T.a); else if (CBZ.cityDropWeapon) CBZ.cityDropWeapon(p.pos.x, p.pos.z, T.n, T.a, { y: p.pos.y }); TALLY.guns = (TALLY.guns || 0) + 1; };
+    if (w < 0 || !p.char || !V || !V.putDown) { put(); return true; }
+    p._cbzTaking = o; const free = function () { if (p._cbzTaking === o) p._cbzTaking = null; };
+    V.putDown(p, o, { x: bag.x, y: bag.y + sh.mouthY - 0.04, z: bag.z, yaw: (bag.rot || 0) + Math.PI / 2 }, { carry: true, onPlaced: put, onDone: free });
+    return true;
+  }
+  /* ---- AND OUT OF THE BAG, TO WHOEVER HAS LESS ---- */
+  const arming = [];
+  const best = function (bag) { let m = 0; for (const a of bag.arms || []) m = Math.max(m, gunWorth(a.n)); return m; };
+  const takers = function (bag, who) {
+    const P = CBZ.player; if (!bag.arms) return [];
+    return (who || (CBZ.cityPeds || []).filter(function (p) { return p && !p.dead && p.pos && hyp(p.pos.x, p.pos.z, bag.x, bag.z) < 16 && (p.companion || p.playerGang || p.gang && P.gang && p.gang === P.gang || p._yours || CBZ.cityStandsWithYou && CBZ.cityStandsWithYou(p)); }))
+      .filter(function (p) { return !p.dead && !(p.ko > 0) && !p._cbzTaking && !p._cbzHeldBag && !p._gunInHand && !(p._cbzBag && p._cbzBag.arm) && gunWorth(p.armed && p.weapon) * 1.2 < best(bag); })
+      .sort(function (a, b) { return hyp(a.pos.x, a.pos.z, bag.x, bag.z) - hyp(b.pos.x, b.pos.z, bag.x, bag.z); }).slice(0, bag.arms.length);
+  };
+  CB.wants = function (bag) { return takers(bag).length; };
+  CB.arm = function (bag, who) {
+    if (!bag || bag.dead || !bag.arms || !bag.arms.length) return 0;
+    if (!bag.open) B().open(bag, true);
+    const L = takers(bag, who);
+    L.forEach(function (p) { p._cbzWait = null; p._cbzBag = { arm: bag, lateT: 0 }; if (arming.indexOf(p) < 0) arming.push(p); });
+    return L.length;
+  };
+  function fetch(p, job, dt) {
+    const bag = job.arm; if (!lies(bag) || !bag.arms || !bag.arms.length || job.got) { stand(p); return false; }
+    const n = arming.indexOf(p), a = n * 2.4, q = bag._armBy, wait = q && q !== p && !q.dead && q._cbzBag && q._cbzBag.arm === bag;       // (one at a time; the others stand round it)
+    const w = wait ? going(p, job, bag.x + Math.cos(a) * 1.7, bag.z + Math.sin(a) * 1.7, 0.5, dt) : (bag._armBy = p, going(p, job, bag.x, bag.z, 0.95, dt));
+    if (!w) return true;
+    if (wait) { stand(p); if (CBZ.cityPedFaceTo) CBZ.cityPedFaceTo(p, bag.x, bag.z, 0.3); return true; }
+    stand(p); const key = {}; p._cbzTaking = key;
+    const got = function () { const g = B().armTake(bag); if (g) armed(p, g.n, Math.max(24, g.a * 2), null); }, free = function () { if (p._cbzTaking === key) p._cbzTaking = null; job.got = true; if (bag._armBy === p) bag._armBy = null; };
+    if (p.char && CBZ.verbs && CBZ.verbs.pickup) CBZ.verbs.pickup(p, { x: bag.x, y: bag.y + 0.24, z: bag.z, kind: "gun" }, { pose: "grip", keep: true, key: key, onTaken: got, onDone: free }); else { got(); free(); }
+    return true;
+  }
   /* On his shoulder: to where there is more for it, if it is not full; then to
      the car. */
   function carry(p, job, dt) {
@@ -311,8 +406,12 @@
   };
   // he got into something with it: on the seat, in the box, or it is left at the door
   CB.aboard = function (p, veh) {
-    const bag = p && p._cbzHeldBag, C = B();
+    const C = B(); let bag = p && p._cbzHeldBag;
     if (p) p._cbzBag = null;
+    if (!bag && p && p._gunInHand) {                       // (a gun still under his arm: it rides in a bag of its own)
+      const T = p._gunInHand; gone(p); if (p._cbzTaking) p._cbzTaking = null;
+      bag = C.spawn(p.pos.x, p.pos.y || 0, p.pos.z, 0, { empty: true, arms: [{ n: T.n, a: T.a }], srcName: "guns" });
+    }
     if (!bag) return false;
     let_go(p);
     const hold = CBZ.vehicleHoldOf ? CBZ.vehicleHoldOf(veh) : null;
@@ -326,8 +425,13 @@
   };
 
   /* A man who goes down lets go of it, there and then. */
-  CBZ.onUpdate && CBZ.onUpdate(40.05, function () {
+  CBZ.onUpdate && CBZ.onUpdate(40.05, function (dt) {
     const C = B();
+    for (let i = arming.length - 1; i >= 0; i--) {         // (whoever they are: a follower's own orders do not run a man of a crowd)
+      const p = arming[i], j = p._cbzBag;
+      if (p.dead || !j || !j.arm) { arming.splice(i, 1); continue; }
+      if (!p.companion && !CB.tick(p, j, dt || 0.016)) { p._cbzBag = null; arming.splice(i, 1); }
+    }
     for (let i = on.length - 1; i >= 0; i--) {
       const p = on[i], bag = p._cbzHeldBag;
       if (!bag || bag.dead) { on.splice(i, 1); p._cbzHeldBag = null; continue; }
