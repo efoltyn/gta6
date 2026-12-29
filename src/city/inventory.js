@@ -2145,7 +2145,7 @@
     spare: function () { const b = _carried && !_carried.goods && roomOf(_carried) >= 1 && _carried.style === "duffel" ? _carried : _worn; return b && !b.dead && b.style === "duffel" && roomOf(b) >= 1 ? b : null; },
     // guns in it (bag.arms): is there room for this one, put it in, take one out {n, a}, and it is the player's; whether there is anything in it at all
     armRoom: armRoom, armPut: armPut, armTake: armTake, armYours: armYours, holds: holdsAny, gun: gunIn,
-    room: roomOf, cap: capOf, makeOf: makeOf, MAKES: MAKES, has: function () { return !!(_worn || _carried && !_carried.goods); }, give: bagGive, hold: bagHold, notes: notesOver, wear: wearNew,
+    room: roomOf, cap: capOf, makeOf: makeOf, MAKES: MAKES, has: function () { return !!(_worn || _carried && !_carried.goods); }, give: bagGive, bring: bagHold, notes: notesOver, wear: wearNew,
     full: function () { return !!_carried; },                    // both hands: a bag, or a crate
     drop: bagDown,
     // into a van's hold (city/vehicle_hold.js) from where he stands

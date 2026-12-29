@@ -64,7 +64,7 @@
     for (let n = 0; n < 40 && !q; n++) { const a = hash(n, clock() * 7, 0x9a2) * 6.283, d = 24 + hash(n, clock() * 11, 0x9a3) * 46, x = P.x + Math.cos(a) * d, z = P.z + Math.sin(a) * d, y = k.floor(x, z); if (Math.abs(y - (P.y || 0)) > 3 || CBZ.cityWaterAt && CBZ.cityWaterAt(x, z) || safe(function () { return CBZ.cityNav && CBZ.cityNav.indoorLotAt && CBZ.cityNav.indoorLotAt(x, z); })) continue; const s = { x: x, z: z, y: y }; if (k.unseen(s) && !k.wall(s, { x: x + 1, z: z + 1, y: y }, y)) q = s; }
     if (!q) return false; const p = k.person(q, { k: "patron", seed: "patron:" + r.id, name: r.n, gender: W.g || "m", age: 58, outfit: W.gang ? "suit" : "suit", aggr: 0.3, wealth: 0.95 }); if (!p) return false; p.nameKnown = true; p.outfitId = p.outfitId || "suit";
     const man = k.person({ x: q.x + 1.2, z: q.z + 0.8, y: q.y }, { k: "patron-man", seed: "patronman:" + r.id, gender: "m", age: 34, outfit: "suit", aggr: 0.85, wealth: 0.5, hp: 150 }); if (man) { man.armed = true; man.weapon = "Pistol"; man.ammo = 24; }
-    if (what === money && CBZ.cashBags && CBZ.cashBags.hold) safe(function () { CBZ.cashBags.hold(p, r.sum, "briefcase"); });
+    if (what === money && CBZ.cashBags && CBZ.cashBags.bring) safe(function () { CBZ.cashBags.bring(p, r.sum, "briefcase"); });
     BODY = { r: r, p: p, man: man, t: 0, what: what, ph: "walk" }; return true;
   }
   function away() { const b = BODY, k = K(); BODY = null; if (!b || !k) return; for (const p of [b.p, b.man]) if (p && !p.dead) safe(function () { k.off(p); }); }
