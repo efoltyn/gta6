@@ -325,7 +325,7 @@
     // on the lot's address post. (The name is from when they were a panel's rows.)
     addPanelSection: function (fn) { if (typeof fn === "function" && sections.indexOf(fn) < 0) sections.push(fn); },
     save: function () { persist(); },
-    markSold: markSold, isSold: isSold,
+    markSold: markSold, isSold: isSold, boardAt: signSpot,
     // a lot of yours with its sign up; put it up / take it down
     listed: function (lot) { return !!mySale(lot); },
     putUpForSale: function (plot) { return listForSale(plot); }, takeDown: function (plot) { return unlist(plot); },

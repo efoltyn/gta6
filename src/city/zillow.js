@@ -1105,6 +1105,7 @@
   function sell(id) {
     const r = reg(); if (!r) return;
     const rec = r.byId[id]; if (!rec || !isOwned(rec)) return;
+    rec.lot._worth = null;                                   // (what stands there this moment, not a second ago: city/homes.js)
     const gross = round500(mval(rec) * SELL_CUT);
     const m = mortgageOf(rec);
     const payoff = Math.round(mortgageBalanceOf(rec));
@@ -1333,7 +1334,8 @@
     if (!rec || !rec.lot) return false;
     const b = rec.lot.building;
     const door = (b && b.door && isFinite(b.door.x) && isFinite(b.door.z)) ? b.door : null;
-    const x = door ? door.x : rec.lot.cx, z = door ? door.z : rec.lot.cz;
+    // (land for sale: to its board at the road, not to the middle of the field)
+    const at = (rec.lot.isLandParcel && !isOwned(rec) && CBZ.cityPlots && CBZ.cityPlots.boardAt && CBZ.cityPlots.boardAt(rec.lot)) || door, x = at ? at.x : rec.lot.cx, z = at ? at.z : rec.lot.cz;
     const lbl = nameOf(rec);
     if (CBZ.fullMap && CBZ.fullMap.setWaypoint) { try { CBZ.fullMap.setWaypoint(x, z, lbl, { exact: true }); } catch (e) {} }
     else if (CBZ.fullMap && CBZ.fullMap.setPin) { try { CBZ.fullMap.setPin(x, z, lbl); } catch (e) {} }

@@ -27,10 +27,11 @@ async function stage(input){
   if(input.side==="after"&&!F)return {ok:false,err:"Frontier missing"};
   C.player.pos.set(s.target[0],C.city.arena.groundHeightAt(s.target[0],s.target[2])+.2,s.target[2]);
   if(F&&s.id==="built"){
-    const p=F.plots[0];C.game.cash=80000;
-    if(!p.building){
-      C.cityZillow.buyByLot(C.cityZillow.recById(p.id).lot);
-      if(!F.construct(p,2))return {ok:false,err:"Tower did not build"};
+    const p=F.plots[0],H=C.homes,lot=C.cityZillow.recById(p.id).lot;C.game.cash=5e6;
+    if(!H.standing().length){
+      C.cityZillow.buyByLot(lot);for(let k=0;k<90;k++)C.stepSim(1/60);
+      const plot=C.cityPlots.ofLot(lot);if(!plot||!H.order(plot,H.spec({k:"deco",st:24,s:H.streetSide(plot)})).ok)return {ok:false,err:"Tower did not build"};
+      for(let k=0;k<60&&H.standing()[0].q.p<1;k++){H.skip(60);C.stepSim(1/60);}
     }
   }
   for(let k=0;k<48;k++){C.player.hp=100;C.stepSim(1/60);}
@@ -41,7 +42,7 @@ async function stage(input){
   C.skySync?.();
   for(let i=0;i<3;i++)C.renderer.render(C.scene,camera);
   return {ok:true,metrics:{drawCalls:C.renderer.info.render.calls},eye:camera.position.toArray(),
-    tower:F?.plots[0]?.building?.storeys,lift:!!F?.plots[0]?.building?.lift};
+    tower:C.homes?.standing()[0]?.b?.storeys,lift:!!C.homes?.standing()[0]?.b?.lift};
 }
 export default {id:"frontier",title:"Frontier • A country to build",description:"Matched locations in deployed Gang City and the new Frontier map. A new character buys Juniper East and builds a tower there.",
   beforeLabel:"GANG CITY",afterLabel:"FRONTIER",viewport:{width:1050,height:630},readyExpression:"window.THREE && window.CBZ && CBZ.CONFIG && CBZ.game",

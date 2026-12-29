@@ -409,7 +409,7 @@
   H.order = function (plot, spec, free) {
     const q = H.spec(spec); if (!plot || !q) return { ok: false, msg: "Not your land." }; q.x = Math.round(q.x * 2) / 2; q.z = Math.round(q.z * 2) / 2;
     const k = H.check(plot, q); if (!k.ok) return { ok: false, msg: k.why + "." };
-    const cost = H.price(q); if (!free && !pay(cost)) return { ok: false, msg: "You need " + usd(cost) + "." };
+    const cost = H.price(q); if (!free && !pay(cost)) return { ok: false, msg: "You need " + usd(cost) + "." }; plot.lot._worth = null;
     q.id = (Date.now().toString(36) + ((Math.random() * 1296) | 0).toString(36)); q.p = 0; q.c = cost;
     rowsOf(plot.lot).push(q); P.save(); C.cityHudDirty && C.cityHudDirty(); stand(plot.lot, q, true); if (H.onOrder) H.onOrder(plot, q);
     return { ok: true, msg: "The builders are on their way. " + H.line(q) + ".", q };
@@ -417,7 +417,7 @@
   H.lotOf = (id) => lotOfId(id);
   // another player's crew, or a bomb he saw go off: his house comes down here too (net/netland.js). false: it is not standing here
   H.fall = function (id) { const e = E.get(id); if (!e) return false; if (e.ruin || e.lot.demolished) return true; if (e.rise || !e.b) return false; const S = C.structure; return !!safe(() => S.forceCollapse(e.lot, { by: "contractor", controlled: true })); };
-  function strike(lot, id) { const R = rowsOf(lot), i = R.findIndex((q) => q.id === id); if (i >= 0) R.splice(i, 1); P.save(); }
+  function strike(lot, id) { lot._worth = null; const R = rowsOf(lot), i = R.findIndex((q) => q.id === id); if (i >= 0) R.splice(i, 1); P.save(); }
   // the builders are called off, or it is taken down: with charges once it stands (city/plots.js has the crew)
   H.raze = function (plot, id) {
     const e = E.get(id); if (!e) return { ok: false, msg: "Nothing there." };

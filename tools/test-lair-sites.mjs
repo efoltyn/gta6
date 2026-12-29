@@ -43,16 +43,16 @@ for(const lot of lots){
   total.large+=+large;total.frontGrade+=+valid;
   C.player.pos.set(x,grade,z);
   tick();
-  const zone=frontier?F.lotZone:zones.get("plots-sale");
-  const sign=frontier?survey.sign:P.signs().find(s=>s.lot===lot);
+  const zone=zones.get("plots-sale");
+  const sign=P.signs().find(s=>s.lot===lot);
   gps=null;
   Z.setWaypoint(id);
   const tgt=sign&&zone?.find(sign.x,sign.z);
-  const buy=zone.options.find(o=>o.id===(frontier?"frontier-lot-buy":"plots-sale-buy"));
+  const buy=zone.options.find(o=>o.id==="plots-sale-buy");
   const found=tgt&&buy.canShow(tgt);
   assert.ok(found,id+" missing buy option at sign");
   total.sign++;
-  if (gps&&zone.find(gps.x,gps.z)===tgt)total.gps++;
+  if(process.env.V)G.print(gps,sign.x,sign.z,lot.cx,lot.cz);if(gps){const t=zone.find(gps.x,gps.z);if(t&&t.lot===lot)total.gps++;}
   C.player.pos.set(sign.x,grade,sign.z);
   buy.onSelect(tgt);
   tick();
@@ -60,10 +60,7 @@ for(const lot of lots){
   if(p)total.deeds++;
   assert.ok(p,id+" no deed after buying");
   let launch;
-  if(frontier) {
-    const build=zone.options.find(o=>o.id==="frontier-lot-build");
-    if(build.canShow(tgt))launch=build.next(tgt).find(o=>o.id==="frontier-lot-cellar")?.fn;
-  } else {
+  {
     const own=zones.get("plots-own");
     let target;
     for(let i=-24;!target&&i<=24;i+=2)for(let j=-24;!target&&j<=24;j+=2){
@@ -112,25 +109,18 @@ for(const lot of lots){
     const stash=walk();
     total.walk++;
     if(total.dug<=2){
-      const kind=total.dug===1?"tower":"mansion";
-      const plan=D.catalog.findIndex(k=>k.kind===kind);
-      const before=C.game.cash,box=p.data.cellar;
+      // a house over the cellar: built, and the way down still open
+      const kind=total.dug===1?"hacienda":"walkup",H=C.homes,q=H.spec({k:kind,s:H.streetSide(p)}),box=p.data.cellar;
       C.player.pos.set(sign.x,grade,sign.z);
-      assert.ok(D.build(p,plan),id+" "+kind+" construction");
-      const b=survey?.building||lot._raised;
-      assert.equal(C.game.cash,before-D.catalog[plan].cost);
-      assert.equal(b.storeys,kind==="tower"?16:2);
-      assert.ok(b.doors.length>0);
-      if(kind==="tower"){
-        assert.ok(b.stairPlan&&A.elevatorLots.some(l=>l.building===b));
-        assert.ok(b.lift?.stops?.length>=16,id+" missing elevator stops");
-      } else {
-        assert.ok(b.hasHouseStair&&b._house.floors.length===2);
-      }
+      let at=null;for(let r=0;!at&&r<24;r++)for(let a=0;!at&&a<16;a++){H.settle(p,q,x+r*Math.cos(a*Math.PI/8),z+r*Math.sin(a*Math.PI/8));if(H.check(p,q).ok)at=q;}
+      assert.ok(at,id+" "+kind+" has no room beside the ramp: "+H.check(p,q).why);
+      const before=C.game.cash,said=H.order(p,q);assert.ok(said.ok,said.msg);assert.equal(C.game.cash,before-H.price(q));
+      for(let n=0;n<4000&&H.standing().some(e=>!e.b||e.q.p<1);n++){H.skip(30);C.streamOwnPump&&C.streamOwnPump(50);for(const u of C.always)if(u.order>48&&u.order<49)u.fn(.5);tick();}
+      const b=H.standing().find(e=>e.land===lot)?.b;assert.ok(b&&b.doors.length>0&&b.storeys===q.st,id+" "+kind+" construction");
       assert.equal(p.data.cellar,box);
       assert.equal(walk(),stash,id+" changed locker");
       total.afterBuild++;
-      G.print(id,kind,b.storeys,"floors",b.lift?.stops?.length||0,"lift stops, stairs, second walk and locker passed");
+      G.print(id,kind,b.storeys,"floors, second walk and locker passed");
     }
   }
   const fmt=v=>Number(v.toFixed(3));

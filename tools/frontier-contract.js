@@ -9,12 +9,12 @@
   try{
     v.atlasGone=!document.getElementById("ft-open")&&!document.getElementById("ft-atlas");
     v.rename=F.rename(0,"North Test");
-    v.notOwned=!F.construct(p,0);
+    const H=C.homes,plot=()=>C.cityPlots.ofLot(lot),order=()=>!!plot()&&H.order(plot(),H.spec({k:"deco",st:24,s:H.streetSide(plot())})).ok;v.notOwned=!order();
     C.player.pos.set(p.x,0,p.z-22);
-    v.bought=Z.buyByLot(lot);v.remaining=C.game.cash;v.price=Z.lastMessage();
-    v.noCredit=!F.construct(p,2);C.game.cash=80000;
-    v.tower=F.construct(p,2);v.stories=p.building?.storeys;v.lift=!!p.building?.lift;
-    v.noDouble=!F.construct(p,2);v.after=C.game.cash;
+    v.bought=Z.buyByLot(lot);v.remaining=C.game.cash;v.price=Z.lastMessage();__speed.step(90);C.game.cash=1000;
+    v.noCredit=!order();C.game.cash=5e6;
+    v.tower=order();for(let i=0;i<40&&!(H.standing()[0]?.q.p>=1);i++){H.skip(60);__speed.step(10);}const tb=H.standing()[0]?.b;v.stories=tb?.storeys;v.lift=!!tb?.lift;
+    v.noDouble=!order();v.after=C.game.cash;
     __speed.step(60);
     v.saved=JSON.parse(localStorage.getItem("CBZ_FRONTIER_SURVEY_1"));v.legacy=localStorage.getItem("CBZ_CITY_WORLD_V2");
     v.registry=Z.isOwned(p.id);

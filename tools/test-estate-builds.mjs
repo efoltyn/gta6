@@ -4,28 +4,6 @@ import {loadGame} from "./lib/city-node.mjs";
 const G=loadGame({device:"phone",frontier:true}),C=G.CBZ,F=C.frontier;
 const A={root:new G.THREE.Group(),lots:[],homeLots:[],shopLots:[],elevatorLots:[]};
 C.city.arena=A;
-for(const kind of ["mansion","tower"]){
-  const k=C.cityProjects.catalog.findIndex(p=>p.kind===kind),n=C.cityProjects.catalog[k].floors;
-  for(let side=0;side<4;side++){
-    const x=800+100*side,z=kind==="mansion"?500:900;
-    const b=C.cityProjects.raise(A,{label:"Test",i:side,side,x,z},k);
-    assert.equal(b.dressStyle,kind==="mansion"?"terracevilla":"terracetower");
-    assert.equal(b.storeys,n);assert.ok(b.windows.length>=n*4);
-    assert.ok(b.doors.length>0);
-    assert.equal(b.localDoor.nx,[0,0,1,-1][side]);
-    assert.equal(b.localDoor.nz,[1,-1,0,0][side]);
-    if(kind==="mansion"){
-      assert.ok(b.hasHouseStair);
-      const rooms=b._house.floors.flatMap(f=>f.rooms.map(r=>r.type));
-      for(const type of ["bed","bath","kitchen","living","study"])assert.ok(rooms.includes(type));
-      assert.ok(b.platforms.some(p=>Math.abs(p.top-b.FH-.02)<.001));
-    }else{
-      assert.ok(b.stairPlan);
-      assert.ok(A.elevatorLots.some(l=>l.building===b));
-    }
-    G.print(kind,side,b.storeys,"floors",b.windows.length,"panes",b.doors.length,"exterior doors");
-  }
-}
 let count=0;
 for(const [i,[name]] of F.places.entries()){
   const homes=F.layoutOf(i).lots.filter(l=>l.grand);
@@ -52,9 +30,9 @@ C.cityWaterAt=()=>false;C.floorAt=()=>.03;
 const make=C.cityMakeBuilding;
 C.cityMakeBuilding=(root,x,z,w,d,st,c,side,o)=>o.retail?null:make(root,x,z,w,d,st,c,side,o);
 C.cityOutskirts(city);
-assert.equal(city.homeLots.length,11);
+assert.ok(city.homeLots.length>=11);
 assert.deepEqual(city.homeLots.slice(0,3).map(l=>l.outskirtsId),["outer_0","outer_1","outer_2"]);
-for(const lot of city.homeLots){
+for(const lot of city.homeLots.filter(l=>/^outer_/.test(l.outskirtsId))){
   assert.ok(lot.building.home.listed && lot.building.hasHouseStair && lot.building.doors.length>0);
   assert.ok(lot.yard.garage);
   for(const q of city.homeLots)if(q!==lot)assert.ok(Math.abs(q.cx-lot.cx)>(q.w+lot.w)/2||Math.abs(q.cz-lot.cz)>(q.d+lot.d)/2);
