@@ -52,14 +52,15 @@
   function tell(k, j, to) { const n = Math.ceil(j.length / PART) || 1; for (let i = 0; i < n; i++) { const m = { e: "nation", op: "is", k: k, j: j.slice(i * PART, (i + 1) * PART), i: i, n: n }; bytes += m.j.length; if (to != null) { if (net.sendTo(to, Object.assign({ t: "ev" }, m))) continue; m.to = to; } net.sendEv(m); } }
   function push(all, to) { if (!net.isHost() || !net.players.size || g.mode !== "city") return; const M = parts(); for (const [k, j] of M) if (all || SENT.get(k) !== j) { if (to == null) SENT.set(k, j); tell(k, j, to); } net.sendEv({ e: "nation", op: "now", to: to }); }
   // the paper of the world is read by everybody in it
-  function news() { const f = CBZ.phoneNotify; if (typeof f !== "function" || f._nation) return; const w = function (o) { if (o && o.app === "news" && o.text && net.isHost() && net.players.size && !/\b(?:you|your)\b/i.test(o.text)) net.sendEv({ e: "nation", op: "wire", s: String(o.text).slice(0, 240), from: String(o.from || "City Desk").slice(0, 40) }); return f.apply(this, arguments); }; w._nation = true; CBZ.phoneNotify = w; }
+  function news() { const f = CBZ.phoneNotify; if (typeof f !== "function" || f._nation) return; const w = function (o) { if (o && o.app === "news" && o.text && !o._nation && net.isHost() && net.players.size && !/\b(?:you|your)\b/i.test(o.text)) { o._nation = true; net.sendEv({ e: "nation", op: "wire", s: String(o.text).slice(0, 240), from: String(o.from || "City Desk").slice(0, 40) }); } return f.apply(this, arguments); }; w._nation = true; CBZ.phoneNotify = w; }
 
   // ================================================================ the guest
   const IS = {}, HALF = {}; let OWN = null, V = null, dirty = false, SEAT = {}, WAITS = {}, SAID = {};
   function hear(m) { let j = m.j; if (m.n > 1) { const h = HALF[m.k] && HALF[m.k].n === m.n ? HALF[m.k] : (HALF[m.k] = { n: m.n, p: [] }); h.p[m.i] = m.j; for (let i = 0; i < m.n; i++) if (h.p[i] == null) return; j = h.p.join(""); delete HALF[m.k]; } const v = safe(function () { return JSON.parse(j); }, undefined); if (v === undefined) return; IS[m.k] = v; dirty = true; }
   function put(w) {
     const P = Object.assign({}, IS.P, { rec: {} }), R = {}; for (const k in IS) if (k.slice(0, 2) === "P.") P.rec[k.slice(2)] = IS[k]; else if (k.slice(0, 6) === "realm.") R[k.slice(6)] = IS[k]; w.polity = seats(P, into); w.war = IS.W || undefined;
-    for (const k in OWNREALM) if (OWN && OWN.realm && OWN.realm[k]) R[k] = OWN.realm[k]; if (R.v) w.realm = R; for (const k of KEYS) if (k !== "realm" && k in IS) { if (IS[k] == null) delete w[k]; else w[k] = IS[k]; }
+    for (const k in OWNREALM) { const q = OWN && OWN.realm && OWN.realm[k] || w.realm && w.realm !== OWN.realm && w.realm[k]; if (q) R[k] = q; }      // (what has begun on the visit goes on: his Treasury wrote to him afresh after every word of the host's)
+    if (R.v) w.realm = R; for (const k of KEYS) if (k !== "realm" && k in IS) { if (IS[k] == null) delete w[k]; else w[k] = IS[k]; }
     // what he has said and the host has not heard yet stays as he left it
     const now = performance.now(); for (const id in WAITS) { const q = WAITS[id], r = w.polity.rec[id]; if (now > q.t || !r) { delete WAITS[id]; continue; } if (r.office && q.holder !== undefined) r.office.holder = q.holder; for (const f of FIELDS) if (q[f] !== undefined) r[f] = q[f]; }
     SEAT = {}; SAID = {}; for (const id in w.polity.rec) { const r = w.polity.rec[id]; SEAT[id] = !!(r.office && r.office.holder === "player"); SAID[id] = { taxRate: r.taxRate, govType: r.govType }; }
