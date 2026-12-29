@@ -36,24 +36,34 @@
   const pick = function (L, m, k) { return L[Math.floor(H01(str(m && m.name || "x"), (CBZ.now || 0) / 700 | 0, k || 3) * L.length) % L.length]; };
   const up = function (m) { return !!(m && !m.dead && !(m.ko > 0) && !m.restraint && !m.surrender); };
 
+  // he goes for him. (One who walks beside you fights whom he was pointed at, and nobody else: city/peds.js companionThreat)
+  const sic = function (q, m) { q._sicOn = q.companion ? m : null; q.rage = m; q.state = "fight"; q.alarmed = 6; }, off = function (q, m) { if (q._sicOn === m) q._sicOn = null; if (q.rage === m) q.rage = null; };
+
   // ================================================================ YOUR SHARE
   const cutOf = function (m) { const p = g.playerGang; return m._cut != null ? m._cut : p && p.cut != null ? p.cut : 60; };
   CBZ.cityGangCut = function (who, pct) { const v = Math.max(0, Math.min(100, Math.round(+pct))); if (!isFinite(v)) return null; if (who === "player" || who === (g.playerGang && g.playerGang.id)) { g.playerGang.cut = v; for (const m of crew()) { love(m, (60 - v) * 0.004); delete m._cut; } return v; } const m = who; if (!m || !mine(m)) return null; love(m, (cutOf(m) - v) * 0.006); m._cut = v; return v; };
 
   /* ================================================================ GETTING THERE
      A step of his way. On his own feet wherever he can be seen or is near you; else he is moved on, as fast as somebody gives him a lift. */
-  function* walk(J, x, z, run, near) {
+  function* walk(J, x, z, run, near, ok) {
     const m = J.m; let t = 0; for (;;) {
-      if (hyp(m.pos.x - x, m.pos.z - z) < (near || 1.3)) { E().stand(m); return true; } t += J.dt; const far = dist(m.pos, me().pos) > 110 && K.hidden(m);
+      if (outdoors(J, m, x, z, run)) { yield; continue; }
+      if (hyp(m.pos.x - x, m.pos.z - z) < (near || 1.3) || ok && ok()) { E().stand(m); return true; } t += J.dt; const far = dist(m.pos, me().pos) > 110 && K.hidden(m);
       if (far) { const d = hyp(x - m.pos.x, z - m.pos.z), s = Math.min(d, 9 * J.dt), nx = m.pos.x + (x - m.pos.x) / d * s, nz = m.pos.z + (z - m.pos.z) / d * s; if (hyp(nx - me().pos.x, nz - me().pos.z) > 90 || unseen(nx, nz) && hyp(nx - me().pos.x, nz - me().pos.z) > 60) { K.put(m, nx, nz, 0); m.controlled = true; yield; continue; } }
       E().go(m, x, z, !!run); if (t > 90 && K.hidden(m) && unseen(x, z)) { K.put(m, x, z, 0); m.controlled = true; } yield;
     }
   }
+  // he is in a house and it is not there that he is going: first out by its door. (the ways along the pavements begin outside)
+  function outdoors(J, m, x, z, run) {
+    const N = CBZ.cityNav; if (!N || !N.indoorLotAt) return false; if ((J.inT = (J.inT || 0) - J.dt) <= 0) { J.inT = 0.6; const l = N.indoorLotAt(m.pos.x, m.pos.z); J.inL = l && N.indoorLotAt(x, z) !== l ? l : null; if (!J.inL) J.inN = 0; }
+    const w = J.inL && E().wayIn(J.inL); if (!w) return false; J.inN = (J.inN || 0) + J.dt; if (J.inN > 10 && K.hidden(m) && unseen(w.out.x, w.out.z)) { K.put(m, w.out.x, w.out.z, 0); m.controlled = true; J.inL = null; J.inT = 0.6; return true; }
+    E().through(m, w.out, run ? 2.6 : 1.5, w); return true;
+  }
   function* wait(J, s) { while (s > 0) { s -= J.dt; yield; } }
   // out of your sight, somewhere on foot. -> where
   function* away(J, r) {
-    const m = J.m, P = me().pos; let a = Math.atan2(m.pos.x - P.x, m.pos.z - P.z), t = 0; for (let i = 0; i < 9; i++) { const q = { x: P.x + Math.sin(a) * r, z: P.z + Math.cos(a) * r }; if ((!CBZ.cityWaterAt || !CBZ.cityWaterAt(q.x, q.z)) && (!E().free || E().free(q.x, q.z, 0.5))) break; a += 0.7 * (i % 2 ? 1 : -1) * (i + 1); }
-    for (;;) { t += J.dt; const D = dist(m.pos, me().pos); if (D > 55 && K.hidden(m) || D > 150 || t > 80 && K.hidden(m)) return { x: m.pos.x, z: m.pos.z }; const s = Math.sin(a), c = Math.cos(a); E().go(m, P.x + s * (r + t), P.z + c * (r + t), true); if (m._navStuck || t % 12 < J.dt) a += 0.5; yield; }
+    const m = J.m, P = me().pos; let a = Math.atan2(m.pos.x - P.x, m.pos.z - P.z), t = 0; for (let i = 0; i < 9; i++) { const q = { x: P.x + Math.sin(a) * r, z: P.z + Math.cos(a) * r }; if ((!CBZ.cityWaterAt || !CBZ.cityWaterAt(q.x, q.z)) && K.clear(q.x, q.z, 0.5)) break; a += 0.7 * (i % 2 ? 1 : -1) * (i + 1); }
+    for (;;) { if (outdoors(J, m, P.x + Math.sin(a) * r, P.z + Math.cos(a) * r, true)) { yield; continue; } t += J.dt; const D = dist(m.pos, me().pos); if (D > 55 && K.hidden(m) || D > 150 || t > 80 && K.hidden(m)) return { x: m.pos.x, z: m.pos.z }; const s = Math.sin(a), c = Math.cos(a); E().go(m, P.x + s * (r + t), P.z + c * (r + t), true); if (m._navStuck || t % 12 < J.dt) a += 0.5; yield; }
   }
   // a car along the road, driven while it is near you or in view
   const place = function (lot) { const w = E().wayIn(lot); return { leg: "x", lot: lot, w: w, x: w ? w.out.x : lot.cx, z: w ? w.out.z : lot.cz }; };
@@ -70,7 +80,7 @@
       yield;
     }
   }
-  function move(c, o) { c.pos.x = o.x; c.pos.z = o.z; c.heading = o.h; if (c.group) { c.group.position.x = o.x; c.group.position.z = o.z; c.group.rotation.y = o.h; } }
+  function move(c, o) { for (const m of c._crewJob && c._crewJob.men || []) if (m.inCar === c && m.pos) { m.pos.x = o.x; m.pos.z = o.z; } c.pos.x = o.x; c.pos.z = o.z; c.heading = o.h; if (c.group) { c.group.position.x = o.x; c.group.position.z = o.z; c.group.rotation.y = o.h; } }
   function* getIn(J, m, c, seat) {
     let done = false; const put = function () { done = true; if (m.dead || c.dead) return; m.controlled = true; CBZ.carOccupancySeat(c, seat, m, { armed: !!m.armed, spawned: false }); if (seat === "driver") c.npcDriver = m; }; E().stand(m); let ok = false; if (!K.hidden(m)) try { ok = !!CBZ.boardingBoard(m, c, seat, put); } catch (e) { ok = false; } if (!ok) put();
     let t = 0; while (!done) { if ((t += J.dt) > 9) put(); yield; }
@@ -82,7 +92,7 @@
   const colour = function (h) { const r = h >> 16 & 255, a = h >> 8 & 255, b = h & 255; let o = "", d = 1e9; for (const t of TINT) { const v = (t[1] - r) ** 2 + (t[2] - a) ** 2 + (t[3] - b) ** 2; if (v < d) { d = v; o = t[0]; } } return o; };
   const named = function (c) { return String(c.name || c.model && c.model.name || "car").replace(/^(Bison|Adler|Falcone|[A-Z][a-z]+) (?=\S)/, function (s) { return s; }); };
   const from = function (p) { const z = CBZ.cityZoneAt ? CBZ.cityZoneAt(p.x, p.z) : null; let n = null, d = 90; for (const l of CBZ.city.arena.lots) { const b = l.building, v = b && b.name && !/abandon|derelict|vacant/i.test(b.name) ? hyp(l.cx - p.x, l.cz - p.z) : 1e9; if (v < d) { d = v; n = b.name; } } return n ? "outside " + n : z && z.name ? "in " + z.name : "up the road"; };
-  const theft = function (c) { return !!(c && c.pos && !c.dead && !c._scrapped && !c.player && !c.owned && !c.stolen && !c._gangRide && !c._crewJob && !c.npcDriver && !c.police && !c.isPolice && !c._military && !c._aircraft && !c.aircraft && !c.boat && c.group && Math.abs(c.v || 0) < 0.3 && !(CBZ.carOccupied && CBZ.carOccupied(c)) && (c._propParked || c.abandoned || !c.ai) && !/police|patrol|ambulance|fire|army|tank|bus|taxi|truck cab/i.test((c.name || "") + " " + (c.kind || ""))); };
+  const theft = function (c) { return !!(c && c.pos && !c.dead && !c._scrapped && !c.player && !c.owned && !c.stolen && !c._gangRide && !c._crewJob && !c._indoorCar && !c.npcDriver && !c.police && !c.isPolice && !c._bike && !/motorcycle|bicycle/.test(c.model && c.model.body || c.body || "") && !/bike|enduro|superbike|rally|moped/i.test(c.name || "") && !c._military && !c._aircraft && !c.aircraft && !c.boat && c.group && Math.abs(c.v || 0) < 0.3 && !(CBZ.carOccupied && CBZ.carOccupied(c)) && (c._propParked || c.abandoned || !c.ai) && !/police|patrol|ambulance|fire|army|tank|bus\b|taxi|\bcab\b/i.test((c.name || "") + " " + (c.kind || ""))); };
   const pays = function (c) { try { const s = CBZ.chopShop.sheet(c), w = CBZ.carWorth.look(s); return Math.max(150, w.whole); } catch (e) { return Math.max(150, Math.round((c.value || 6000) * 0.14)); } };
   const shopsOf = function (re) { const o = []; for (const l of CBZ.city.arena.lots.concat(CBZ.city.arena.annex && CBZ.city.arena.annex.lots || [])) { const b = l && l.building; if (b && b.door && !l.demolished && re.test(b.shop && b.shop.kind || l.kind || "")) o.push(l); } return o; };
   const nearest = function (L, p) { return L.sort(function (a, b) { return hyp(a.cx - p.x, a.cz - p.z) - hyp(b.cx - p.x, b.cz - p.z); })[0] || null; };
@@ -91,10 +101,11 @@
     if (!c) { // none stands about here: round the corner there is one
       const at = yield* away(J, 70); for (let i = 0; i < 10 && !c; i++) { const a = i * 0.63, k = K.kerb({ x: at.x + Math.sin(a) * 40, z: at.z + Math.cos(a) * 40 }); if (k && unseen(k.x, k.z) && hyp(k.x - P.x, k.z - P.z) > 70 && !(CBZ.cityCars || []).some(function (q) { return q.pos && hyp(q.pos.x - k.x, q.pos.z - k.z) < 6; })) c = CBZ.cityAddParkedCar(k.x, k.z, k.h, {}); }
       if (!c) { chat(m, "Nothing on the street worth taking. I'm coming back."); return yield* back(J, 0); } if (CBZ.cityMaterializeCar && c._deferred) CBZ.cityMaterializeCar(c); }
-    c._crewJob = J; c._persist = true; J.car = c; const at = from(c.pos), d = K.side(c, -2, 0.4); yield* walk(J, d.x, d.z, true, 1.6); if (!theft2(c)) { chat(m, "Somebody was quicker. I'm coming back."); J.car = null; return yield* back(J, 0); }
+    c._crewJob = J; c._persist = true; J.car = c; const at = from(c.pos), d = K.side(c, -2, 0.4); yield* walk(J, d.x, d.z, true, 1.6, function () { return dist(m.pos, c.pos) < 3.9; });       // (in a row of them the next one's door is in the way)
+    if (!theft2(c)) { chat(m, "Somebody was quicker. I'm coming back."); J.car = null; return yield* back(J, 0); }
     if (CBZ.sfxAt && dist(c.pos, me().pos) < 60) CBZ.sfxAt("hit", c.pos.x, c.pos.z, { volume: 0.4 }); yield* getIn(J, m, c, "driver"); if (CBZ.cityNpcOffense) CBZ.cityNpcOffense(m, 26, "gta");
     const pay = pays(c), shop = nearest(shopsOf(/^chop$/i), c.pos); J.value = pay; yield* wait(J, 2.5);
-    ask(J, "Got a " + colour(c.color != null ? c.color : 0x808080) + " " + named(c) + " " + at + "." + (shop ? " Shop pays " + money(pay) + "." : ""));
+    ask(J, "Got a" + (/^o/.test(colour(c.color != null ? c.color : 0x808080)) ? "n " : " ") + colour(c.color != null ? c.color : 0x808080) + " " + named(c) + " " + at + "." + (shop ? " Shop pays " + money(pay) + "." : ""));
     if (yield* trouble(J, "car")) return; let r = false; const want = function () { return J.answer === "bring"; };
     if (shop && !want()) { r = yield* drive(J, place(shop), want); if (r === true) { let t = J.left; while (t > 0 && !J.answer) { t -= J.dt; yield; } } }
     if (want()) { // to you, and out of it: it is yours, and it is hot
@@ -109,8 +120,9 @@
   const priceOf = function (n) { const I = CBZ.cityEcon && CBZ.cityEcon.ITEMS; return I && I[n] ? I[n].value || 0 : 200; };
   const called = function (l) { const b = l.building; return l.streetAddress || b && b.name && !/^house|home$/i.test(b.name) ? String(l.streetAddress || b.name).replace(/, [A-Z].*$/, "") : from({ x: l.cx, z: l.cz }); };
   const done = new Map();                                       // (lot -> day: nobody goes twice in a week)
+  const worth = function (l) { try { const h = CBZ.cityTill && CBZ.cityTill.holds(l, { point: "register" }); return h ? h.amount || 0 : 0; } catch (e) { return 0; } };       // (nobody robs a shop with an empty drawer)
   function target(m, kind) {
-    const A = CBZ.city.arena, D = K.today(), L = []; for (const l of A.lots.concat(A.homeLots || [], A.annex && A.annex.lots || [])) { const b = l && l.building; if (!b || !b.door || l.demolished || l._gang || b.gang || b.playerTurf || CBZ.cityOwnsLot && CBZ.cityOwnsLot(l) || D - (done.has(l) ? done.get(l) : -99) < 7) continue; const home = !!b.home && !b.shop || l.kind === "home"; if (kind === "houses" ? !home : !(b.shop && !/^(chop|bank|police|hospital|cityhall|gas_station_only)$/i.test(b.shop.kind || ""))) continue; const d = hyp(l.cx - m.pos.x, l.cz - m.pos.z); if (d < 900 && d > 12) L.push([d - 120 * H01(l.cx, l.cz, D), l]); }
+    const A = CBZ.city.arena, D = K.today(), L = []; for (const l of A.lots.concat(A.homeLots || [], A.annex && A.annex.lots || [])) { const b = l && l.building; if (!b || !b.door || l.demolished || l._gang || b.gang || b.playerTurf || CBZ.cityOwnsLot && CBZ.cityOwnsLot(l) || D - (done.has(l) ? done.get(l) : -99) < 7) continue; const home = !!b.home && !b.shop || l.kind === "home"; if (kind === "houses" ? !home : !(b.shop && !/^(chop|bank|police|hospital|cityhall|gas_station_only)$/i.test(b.shop.kind || ""))) continue; const d = hyp(l.cx - m.pos.x, l.cz - m.pos.z); if (d < 900 && d > 12 && (home || worth(l) > 40)) L.push([d - 120 * H01(l.cx, l.cz, D), l]); }
     L.sort(function (a, b) { return a[0] - b[0]; }); for (const q of L.slice(0, 8)) if (E().wayIn(q[1])) return q[1]; return null;
   }
   function* burgle(J) {
@@ -145,14 +157,16 @@
   /* ================================================================ BACK TO YOU, AND THE MONEY
      What he keeps for himself is who he is and how you treat him. He can also have had enough. */
   const greed = function (m) { return Math.max(0, Math.min(0.5, 0.4 * H01(str(m.name || ""), 7, 0x8c1) + (0.62 - stat(m).loyalty) * 0.9 + (cutOf(m) - 60) * 0.008 - 0.18)); };
-  function* near(J, r) { const m = J.m; let t = 0; for (;;) { const P = me(), D = dist(m.pos, P.pos); if (D < r && !P.dead) { E().stand(m); return true; } t += J.dt; if (D > 110 && K.hidden(m)) { const a = Math.atan2(m.pos.x - P.pos.x, m.pos.z - P.pos.z); let q = null; for (let i = 0; i < 12 && !q; i++) { const b = a + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.5, s = 62; const e = { x: P.pos.x + Math.sin(b) * s, z: P.pos.z + Math.cos(b) * s }; if (unseen(e.x, e.z) && (!E().free || E().free(e.x, e.z, 0.5)) && !(CBZ.cityWaterAt && CBZ.cityWaterAt(e.x, e.z))) q = e; } if (q) { yield* wait(J, Math.min(60, D / 12)); if (K.hidden(m) && unseen(q.x, q.z)) { K.put(m, q.x, q.z, 0); m.controlled = true; } } else yield* walk(J, P.pos.x, P.pos.z, true, 80); continue; } if (P._aircraft || P.dead) { E().stand(m); yield; continue; } const a = Math.atan2(m.pos.x - P.pos.x, m.pos.z - P.pos.z), k = Math.min(r * 0.6, 2); E().go(m, P.pos.x + Math.sin(a) * k, P.pos.z + Math.cos(a) * k, D > 9); yield; } }
+  function* near(J, r) { const m = J.m; let t = 0; for (;;) { const P = me(), D = dist(m.pos, P.pos); if (D < r && !P.dead) { E().stand(m); return true; } t += J.dt; if (D > 110 && K.hidden(m)) { const a = Math.atan2(m.pos.x - P.pos.x, m.pos.z - P.pos.z); let q = null; for (let i = 0; i < 12 && !q; i++) { const b = a + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.5, s = 62; const e = { x: P.pos.x + Math.sin(b) * s, z: P.pos.z + Math.cos(b) * s }; if (unseen(e.x, e.z) && K.clear(e.x, e.z, 0.5) && !(CBZ.cityWaterAt && CBZ.cityWaterAt(e.x, e.z))) q = e; } if (q) { yield* wait(J, Math.min(60, D / 12)); if (K.hidden(m) && unseen(q.x, q.z)) { K.put(m, q.x, q.z, 0); m.controlled = true; } } else yield* walk(J, P.pos.x, P.pos.z, true, 80); continue; } if (outdoors(J, m, P.pos.x, P.pos.z, false)) { yield; continue; } if (P._aircraft || P.dead) { E().stand(m); yield; continue; } const a = Math.atan2(m.pos.x - P.pos.x, m.pos.z - P.pos.z), k = Math.min(r * 0.6, 2); E().go(m, P.pos.x + Math.sin(a) * k, P.pos.z + Math.cos(a) * k, D > 9); yield; } }
+  // money out of his hand into yours: a fold of notes, or, when it is more than that, the bag it is in (city/inventory.js cashBags)
+  function hand(m, n) { const B = CBZ.cashBags; if (n >= 10000 && B && B.give) { drop(m); B.give(m, me(), n, n > 1e6 ? "duffel" : "briefcase", {}); return; } CBZ.city.addCash(n); if (CBZ.sfx) CBZ.sfx("coin"); }
   function* back(J, n) {
     const m = J.m, s = stat(m); if (!(n > 0) && !J.item) { yield* near(J, 5); return false; }
     // the ones who do not come back with it
     if (n > 1500 && s.loyalty < 0.22 && K.hidden(m) && dist(m.pos, me().pos) > 80 && H01(str(m.name || "") + K.today(), n, 0x8c2) < 0.5) { const o = crew().find(function (q) { return q !== m && up(q); }); drop(m); J.end = "gone"; if (o) setTimeout(function () { chat(o, "Nobody has seen " + short(m) + " since. " + he(m) + " had the money on " + him(m) + "."); }, 40000); return true; }
     if (turned(m)) { yield* near(J, 9); if (dist(m.pos, me().pos) < 12) { drop(m); betray(m); return true; } }
     const k = greed(m), keep = k < 0.06 ? 0 : k, says = Math.round(n * (1 - keep) / 10) * 10; yield* near(J, 2.6); face(m); s.jobs = (s.jobs || 0) + 1; J.did = true;
-    const you = Math.round(says * cutOf(m) / 100), his = n - you; m.cash = (m.cash || 0) + Math.max(0, his); s.earned = (s.earned || 0) + Math.max(0, says - you); s.contrib = (s.contrib || 0) + you; if (you > 0) { CBZ.city.addCash(you); if (CBZ.sfx) CBZ.sfx("coin"); m._pgPaidT = undefined; if (CBZ.cityMemberPaid) CBZ.cityMemberPaid(m); }
+    const you = Math.round(says * cutOf(m) / 100), his = n - you; m.cash = (m.cash || 0) + Math.max(0, his); s.earned = (s.earned || 0) + Math.max(0, says - you); s.contrib = (s.contrib || 0) + you; if (you > 0) { hand(m, you); m._pgPaidT = undefined; if (CBZ.cityMemberPaid) CBZ.cityMemberPaid(m); }
     if (keep) { m._skim = (m._skim || 0) + n - says; if (m._skim > 1200 && !m._skimWatch && CBZ.wristwatch && m.char) { m._skimWatch = true; try { CBZ.wristwatch.wear(m.char, "gold"); } catch (e) {} } }
     drop(m); if (J.item) { if (CBZ.cityEcon && CBZ.cityEcon.add) CBZ.cityEcon.add(J.item, 1); K.say(m, "The " + J.item.toLowerCase() + "'s yours." + (you ? " And " + money(you) + "." : ""), 3.2); }
     else K.say(m, (keep && J.value === n ? (J.where || "They") + " only gave me " + money(says) + ". " : says > 0 ? (J.where || "It") + (J.where ? " paid " : " was ") + money(says) + ". " : "") + money(you) + " for you.", 3.8); return true;
@@ -164,7 +178,7 @@
   const turned = function (m) { const s = stat(m); return s.loyalty < 0.2 && (m._refused || 0) + (m._skim > 0 ? 1 : 0) + ((m.aggr || 0) > 0.7 ? 1 : 0) >= 2 && !(s.fear > 0.6); };
   function betray(m) {
     const with_ = crew().filter(function (q) { return q !== m && up(q) && !q._job && stat(q).loyalty < 0.28 && dist(q.pos, m.pos) < 60; }), A = actor(); K.say(m, pick(["This is my crew now.", "You've had enough out of us.", "Nobody's going to miss you."], m), 3); for (const q of [m].concat(with_)) { out(q); if (!q.armed) { q.armed = true; q.weapon = "Pistol"; q.ammo = 40; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(q); } q.rage = A; q.state = "fight"; q.alarmed = 9; }
-    for (const q of crew()) if (up(q) && dist(q.pos, me().pos) < 60) { q.rage = m; q.state = "fight"; }
+    for (const q of crew()) if (up(q) && dist(q.pos, me().pos) < 60) sic(q, m);
   }
   // out of the gang, on the books and off your back (city/brain_city.js), without a word
   function out(m, line) { m._job = null; if (m._post) m._post = null; if (CBZ.cityDismiss) CBZ.cityDismiss(m, { line: line || "", quiet: !line }); m.controlled = false; }
@@ -191,16 +205,18 @@
     const sug = RANK[m.rank] || "Soldier", t = CBZ.cityTitle ? CBZ.cityTitle.ask(m, short(m), sug) : sug; if (t == null) return false; if (!t) { CBZ.cityTitle.set(m, sug); } const was = m.rank; if (CBZ.cityPlayerGangPromote) CBZ.cityPlayerGangPromote(m); if (m.rank === was) { love(m, 0.1); K.say(m, "I won't let you down.", 2.4); } if (CBZ.cityPlayerGangStyle) CBZ.cityPlayerGangStyle(m); m._refused = 0; if (CBZ.gangChat) CBZ.gangChat.post("me", short(m) + " is " + (t || sug) + " now."); return true;
   }
   const deserved = function (m) { return (m._skim || 0) > 0 || stat(m).loyalty < 0.25 || !!m._defied; };
-  function kick(m) { const d = deserved(m), L = crew().filter(function (q) { return q !== m; }); stop(m); out(m, stat(m).loyalty < 0.35 ? "You'll need me before I need you." : "After everything? Fine."); for (const q of L) love(q, d ? 0.01 : -0.05); if (CBZ.gangChat) CBZ.gangChat.post("me", short(m) + " is out."); return true; }
+  function kick(m, said) { const d = deserved(m), L = crew().filter(function (q) { return q !== m; }); stop(m); out(m, stat(m).loyalty < 0.35 ? "You'll need me before I need you." : "After everything? Fine."); for (const q of L) love(q, d ? 0.01 : -0.05); if (CBZ.gangChat && !said) CBZ.gangChat.post("me", short(m) + " is out."); return true; }
   /* EVERY OTHER MAN GOES FOR HIM: the near ones now, the rest have read it. He runs, or he does not. They remember whether he had it coming. */
-  function whack(m) {
-    const d = deserved(m), L = crew().filter(function (q) { return q !== m && up(q); }), near = L.filter(function (q) { return dist(q.pos, m.pos) < 90 && !q._cbzSeat; }), had = near.filter(function (q) { return stat(q).loyalty >= 0.3 || d; }); if (CBZ.gangChat) CBZ.gangChat.post("me", short(m) + " is done. Whoever sees " + him(m) + ", finish it."); stop(m); out(m); m._whacked = K.today(); m.gang = null; m.faction = null;
-    const f = had.sort(function (a, b) { return dist(a.pos, m.pos) - dist(b.pos, m.pos); })[0]; if (f) K.say(f, pick(["Sorry, " + short(m) + ".", "You know why.", "Nothing personal."], f), 2.4); for (const q of had) { q.rage = m; q.state = "fight"; q.alarmed = 6; }
+  function whack(m, said) {
+    const d = deserved(m), L = crew().filter(function (q) { return q !== m && up(q); }), near = L.filter(function (q) { return dist(q.pos, m.pos) < 90 && !q._cbzSeat; }), had = near.filter(function (q) { return stat(q).loyalty >= 0.3 || d; }); if (CBZ.gangChat && !said) CBZ.gangChat.post("me", short(m) + " is done. Whoever sees " + him(m) + ", finish it."); stop(m); out(m); m._whacked = K.today(); m.gang = null; m.faction = null;
+    const f = had.sort(function (a, b) { return dist(a.pos, m.pos) - dist(b.pos, m.pos); })[0]; if (f) K.say(f, pick(["Sorry, " + short(m) + ".", "You know why.", "Nothing personal."], f), 2.4); for (const q of had) sic(q, m);
     if ((m.armed && (m.aggr || 0) > 0.55 || !had.length) && !(had.length > 3)) { m.rage = f || actor(); m.state = "fight"; m.alarmed = 9; } else { K.say(m, "No. No! Wait!", 2); m.fear = 10; if (CBZ.cityFleeFrom) CBZ.cityFleeFrom(m, (f || me()).pos.x, (f || me()).pos.z); else m.state = "flee"; }
     HUNT.push({ m: m, t: 180 }); for (const q of L) { const s = stat(q); s.fear = Math.min(1, (s.fear || 0) + (d ? 0.25 : 0.5)); love(q, d ? 0.03 : -0.14); if (!d && s.loyalty < 0.3 && H01(str(q.name || ""), K.today(), 0x8d5) < 0.3) setTimeout(function () { K.say(q, "He never did anything to you.", 3); }, 6000); } return true;
   }
   const HUNT = [];
-  function hunt(dt) { for (let i = HUNT.length - 1; i >= 0; i--) { const o = HUNT[i]; o.t -= dt; if (o.m.dead || o.m.culled || o.t <= 0) { if (o.m.dead && !o.said) { const q = crew().find(function (k) { return up(k); }); if (q) chat(q, "It's done."); } for (const q of crew()) if (q.rage === o.m) q.rage = null; HUNT.splice(i, 1); continue; } for (const q of crew()) if (up(q) && !q.rage && !q._job && !q._cbzSeat && dist(q.pos, o.m.pos) < 45) { q.rage = o.m; q.state = "fight"; } } }
+  function hunt(dt) { for (let i = HUNT.length - 1; i >= 0; i--) { const o = HUNT[i]; o.t -= dt; if (o.m.dead || o.m.culled || o.t <= 0) { if (o.m.dead && !o.said) { const q = crew().find(function (k) { return up(k); }); if (q) chat(q, "It's done."); } for (const q of crew()) off(q, o.m); HUNT.splice(i, 1); continue; } let by = null; for (const q of crew()) if (up(q) && !q._job && !q._cbzSeat && dist(q.pos, o.m.pos) < 60) { if (q._sicOn !== o.m && (!q.rage || q.rage === o.m)) sic(q, o.m); if (!by || dist(q.pos, o.m.pos) < dist(by.pos, o.m.pos)) by = q; }
+    // (and he keeps running for as long as there is somebody behind him)
+    if (by && !o.m.rage && (o.f = (o.f || 0) - dt) <= 0) { o.f = 2; if (CBZ.cityFleeFrom) CBZ.cityFleeFrom(o.m, by.pos.x, by.pos.z); } } }
 
   // ================================================================ THEY COME TO YOU
   function come(L) {

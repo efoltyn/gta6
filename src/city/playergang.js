@@ -248,7 +248,7 @@
     if (!pg.founded) found();
     if (pg.members.indexOf(ped) < 0) pg.members.push(ped);
     ped.gang = pg.id; ped.faction = "player";
-    ped.recruited = true; ped.kind = "crew";
+    ped.recruited = true; ped.kind = "crew"; ped._regionLife = false;      // (somebody you met on the road was taken away behind your back when the country he came from was: city/regionlife.js)
     ped.rank = rank || ped.rank || "soldier";
     // HE STANDS HIS GROUND, AND THAT IS ALL THE NERVE HE IS GIVEN (the street's
     // "bold" band, config aggro): he fights whoever comes at him, at you or at
@@ -2091,7 +2091,8 @@
       if (m.rage && isMember(m.rage)) m.rage = null;
       if (!(m._pgLook > T)) { m._pgLook = T + 1; dress(m); }          // (nothing, unless what he should have on has changed)
       const p = m._post;
-      if (p && p.kind === "job") { if (!m._job) post(m, "follow"); continue; }          // (city/crewjobs.js moves him)
+      if (m._job) { if (!p || p.kind !== "job") m._post = { kind: "job" }; m.companion = false; continue; }          // (city/crewjobs.js moves him)
+      if (p && p.kind === "job") { post(m, "follow"); continue; }
       if (!p || p.kind === "follow") {
         if (!m.companion && !m._order && !m._cbzJob && !m._cbzWait && !(m.ko > 0) && !m.restraint) { m.companion = true; m.guard = null; }
         continue;

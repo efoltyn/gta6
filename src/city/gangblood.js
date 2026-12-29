@@ -60,7 +60,7 @@
   // in the shop: from one rail to the next, while somebody is there to see it
   function browse(p, L, b, dt) {
     if (p.at !== "shop" || !b || b.rage || b._chair || p.held > 0) return false; const w = p.pl && p.pl.w; if (!w || dist(b.pos, me().pos) > 60) return false; if ((p.look = (p.look || 0) - dt) > 0) return false; p.look = 7 + 6 * H01(p.t, b.pos.x, 0x7a5);
-    const a = 1 + 3.5 * H01(b.pos.x, p.look, 0x7a6), s = (H01(b.pos.z, p.look, 0x7a7) - 0.5) * 6, q = { x: w.inside.x + w.nx * a - w.nz * s, z: w.inside.z + w.nz * a + w.nx * s }; if (E().free ? E().free(q.x, q.z, 0.35) : true) E().go(b, q.x, q.z, false); return false;
+    const a = 1 + 3.5 * H01(b.pos.x, p.look, 0x7a6), s = (H01(b.pos.z, p.look, 0x7a7) - 0.5) * 6, q = { x: w.inside.x + w.nx * a - w.nz * s, z: w.inside.z + w.nz * a + w.nx * s }; if (K.clear(q.x, q.z, 0.35)) E().go(b, q.x, q.z, false); return false;
   }
   /* A HAND ON ONE OF THEM (city/peds.js: robbed, struck down, killed). They tell you whose they are; the ones with them do not talk. */
   function harmed(m, lethal) {

@@ -44,6 +44,8 @@
   const E = function () { return CBZ.cityErrand; }, arena = function () { return CBZ.city && CBZ.city.arena; }, me = function () { return CBZ.player; }, actor = function () { return CBZ.city && CBZ.city.playerActor; };
   const dist = function (a, b) { return hyp(a.x - b.x, a.z - b.z); }, up = function (m) { return !!(m && !m.dead && !(m.ko > 0) && !m.restraint && !m.culled); };
   const unseen = function (x, z, y) { return !CBZ.leave || CBZ.leave.unseen({ x: x, y: y || 0, z: z }); }, hidden = function (m) { return unseen(m.pos.x, m.pos.z, m.pos.y); };
+  // open ground somebody can stand on
+  const clear = function (x, z, r) { for (const c of CBZ.colliders || []) if (c && x > c.minX - r && x < c.maxX + r && z > c.minZ - r && z < c.maxZ + r && !(c.y0 > 1.8) && !(c.y1 < 0.3)) return false; return !(CBZ.cityWaterAt && CBZ.cityWaterAt(x, z)); };
   const plain = function (p, r) { if (!CBZ.leave || dist(p, me().pos) > r) return false; const s = CBZ.leave.seen(p); return !!(s && s.onScreen && !s.occluded); };
   const say = function (m, t, s) { if (!up(m)) return false; return CBZ.FRONTIER && CBZ.frontier && CBZ.frontier.speak ? CBZ.frontier.speak(m, t, s || 3) : CBZ.citySay && CBZ.citySay(m, t, null, { secs: s || 3, ear: 34 }); };
   const crews = function () { return (CBZ.cityGangs || []).filter(function (q) { return q && !q.isPlayer && !q.absorbed && q.kind !== "militia"; }); };
@@ -254,12 +256,21 @@
   const shut = function (si, sg) { if (sg && sg.line && sg.line.kind === "street") return false; return !!(CBZ.roadOpen && sg && sg.r && (sg.r.noTraffic ? sg.r.access : !CBZ.roadOpen(sg.r))); };       // (a house's own lane has no traffic, and is the way to it)
   function lanes(a, b) { const G = roads(); if (!G) return []; let R = null; try { R = RG.route(G, a, b, { avoid: shut }); if (!R || !R.ok) R = RG.route(G, a, b); } catch (e) { R = null; } if (!R) return []; const L = RG.lanes(G, R); return L.pts.map(function (q, i) { return { x: q.x, z: q.z, r: L.radii[i] || 0 }; }); }
   const kerbOf = function (pl) { return pl.leg === "home" ? pl.G ? pl.G.outer : { x: pl.x, z: pl.z, h: 0 } : kerb(pl); };
+  /* OUT OF A PLACE IN A CAR PARK. The nearest lane may lie behind a lamp post, a wall or somebody's bonnet: round them, and into the
+     lane some way along it. What has a clear line to the road takes it. */
+  function outOf(a, R) {
+    if (R.length < 2) return R; const L = RG.path(R, R.map(function (q) { return q.r || 0; }), null), s = Math.min(11, L.len / 2), o = RG.pathAt(L, s), b = { x: o.x, z: o.z, r: 7 }, D = hyp(a.x - b.x, a.z - b.z); if (D > 90) return R;
+    const m = 16, x0 = Math.min(a.x, b.x) - m, x1 = Math.max(a.x, b.x) + m, z0 = Math.min(a.z, b.z) - m, z1 = Math.max(a.z, b.z) + m, W = (CBZ.colliders || []).filter(function (c) { return c && c.maxX > x0 && c.minX < x1 && c.maxZ > z0 && c.minZ < z1 && !(c.y0 > 1.8) && !(c.y1 < 0.3) && !c._car && !c.car; }), K = (CBZ.cityCars || []).filter(function (c) { return c && c.pos && !c.dead && c.pos.x > x0 && c.pos.x < x1 && c.pos.z > z0 && c.pos.z < z1 && hyp(c.pos.x - a.x, c.pos.z - a.z) > 1.8 && Math.abs(c.v || 0) < 0.5; });
+    const shut = function (x, z, r) { for (const c of W) if (x > c.minX - r && x < c.maxX + r && z > c.minZ - r && z < c.maxZ + r) return true; for (const c of K) if (hyp(c.pos.x - x, c.pos.z - z) < r + 1.35) return true; return false; };
+    let far = R.findIndex(function (q) { return RG.projectS(L, q.x, q.z, 0, L.len) > s + 3; }); if (far < 0) far = R.length - 1; const rest = [b].concat(R.slice(far)); let clear = true; for (let d = 3; d < D && clear; d += 0.8) clear = !shut(a.x + (b.x - a.x) * d / D, a.z + (b.z - a.z) * d / D, 1.15); if (clear) return rest;
+    const T = RG.terrain(a, b, { groundAt: null, blockedAt: shut }, { cell: 1, margin: m - 2, r: 1.25, maxCells: 9000 }); return T.ok ? T.pts.slice(1, -1).map(function (q) { return { x: q.x, z: q.z, r: 4 }; }).concat(rest) : R;
+  }
   // from where they are to there: down the drive, by the road, up the drive or along the kerb
   function way(p, from, to, at, via) {
     const L = []; let a = at || (from ? kerbOf(from) : to);
     if (from && from.leg === "home" && from.G) { const D = from.G.drive.slice().reverse(); let k = 0; if (at) { let b = 1e9; D.forEach(function (q, i) { const d = hyp(q.x - at.x, q.z - at.z); if (d < b) { b = d; k = i; } }); L.push({ x: at.x, z: at.z, r: 0 }); if (k < D.length - 1 && b < 6) k++; } for (const q of D.slice(k)) L.push(q); a = from.G.outer; } else L.push({ x: a.x, z: a.z, r: 0 });
     const e = to.leg === "home" ? to.G ? to.G.outer : { x: to.x, z: to.z } : kerbOf(to), add = function (R) { for (const q of R) { const l = L[L.length - 1]; if (!l || hyp(l.x - q.x, l.z - q.z) > 3) L.push(q); } };
-    if (via) { add(lanes(a, via)); a = via; } add(lanes(a, e));
+    const first = !(from && from.leg === "home"); if (via) { add(first ? outOf(a, lanes(a, via)) : lanes(a, via)); a = via; add(lanes(a, e)); } else add(first ? outOf(a, lanes(a, e)) : lanes(a, e));
     if (to.leg === "home") { if (to.G) { while (L.length > 1 && hyp(L[L.length - 1].x - e.x, L[L.length - 1].z - e.z) < 4) L.pop(); for (const q of to.G.drive) L.push({ x: q.x, z: q.z, r: q.r }); } }
     else { const u = [Math.sin(e.h), Math.cos(e.h)]; while (L.length > 1 && hyp(L[L.length - 1].x - e.x, L[L.length - 1].z - e.z) < 30) L.pop(); add([{ x: e.x - u[0] * 24 + u[1] * 1.4, z: e.z - u[1] * 24 - u[0] * 1.4, r: 8 }, { x: e.x - u[0] * 10, z: e.z - u[1] * 10, r: 8 }, { x: e.x + u[0] * GAP, z: e.z + u[1] * GAP, r: 0 }]); }
     if (L.length < 2) L.push({ x: e.x, z: e.z, r: 0 }); return RG.path(L, L.map(function (q) { return q.r || 0; }), null);
@@ -561,8 +572,9 @@
     if (p.ph === "stay") { if (p.held > 0) p.held -= step; else { const t = K.want(p); if (t && t !== p.at && place(p.gang, t, p)) { p.to = t; go(p); } } }
     else if (p.ph === "ride") { if (K.chase && K.chase(p)) { p.goal = null; anew(p); } p.s += V * step; if (p.s >= p.P.len) { p.at = p.to; p.ph = "stay"; p.pl = null; p.P = null; if (p.kind === "boss") p.gang.out = p.at !== "hq"; if (K.far) K.far(p); } }
     const o = spotOf(p), P = me().pos, r = o ? hyp(o.x - P.x, o.z - P.z) : 1e9;
-    // (a boss who has a body, in a world where nobody is near him: it is where he is)
-    const b = p.kind === "boss" ? vip(p) : null; if (b && o && !b.inCar && !b.companion && !b.restraint && !b.hostage && !b.rage && hyp(b.pos.x - P.x, b.pos.z - P.z) > 120 && hidden(b)) { if (p.at === "hq" && p.ph === "stay") { if (!b._npcAttached || !b._occupyOf) settleBoss(p); } else { if (b._occupyOf) { desk(p.gang); b._occupyOf = null; b._occupyPinned = false; const oc = hqOf(p.gang) && hqOf(p.gang)._occupancy, i = oc ? oc.peds.indexOf(b) : -1; if (i >= 0) oc.peds.splice(i, 1); } if (p.ph === "ride") { if (hyp(b.pos.x - o.x, b.pos.z - o.z) > 40 && r > 200) put(b, o.x, o.z, 0); } else settleBoss(p); if (p.gang.out) sub(p.gang, true); } }
+    // (a boss who has a body, in a world where nobody is near him: it is where he is. And one who stands at his HQ with you before him
+    // is at his HQ, whatever his day says)
+    const b = p.kind === "boss" ? vip(p) : null, hq = b && hqOf(p.gang); if (hq && !b.inCar && (p.at !== "hq" || p.ph === "ride") && hyp(b.pos.x - hq.cx, b.pos.z - hq.cz) < 45 && (hyp(b.pos.x - P.x, b.pos.z - P.z) < 120 || !hidden(b))) { p.at = "hq"; p.to = null; p.ph = "stay"; p.P = null; p.pl = null; p.held = 50; p.gang.out = false; return; } if (b && o && !b.inCar && !b.companion && !b.restraint && !b.hostage && !b.rage && hyp(b.pos.x - P.x, b.pos.z - P.z) > 120 && hidden(b)) { if (p.at === "hq" && p.ph === "stay") { if (!b._npcAttached || !b._occupyOf) settleBoss(p); } else { if (b._occupyOf) { desk(p.gang); b._occupyOf = null; b._occupyPinned = false; const oc = hqOf(p.gang) && hqOf(p.gang)._occupancy, i = oc ? oc.peds.indexOf(b) : -1; if (i >= 0) oc.peds.splice(i, 1); } if (p.ph === "ride") { if (hyp(b.pos.x - o.x, b.pos.z - o.z) > 40 && r > 200) put(b, o.x, o.z, 0); } else settleBoss(p); if (p.gang.out) sub(p.gang, true); } }
     if (r < FAR && !(CBZ.aloft && CBZ.aloft(60)) && !me().dead) appear(p);
   }
   CBZ.onUpdate(41.94, function (dt) {
@@ -601,7 +613,7 @@
     crime: function (type, x, z, n) { if (!/burgl|theft|rob|steal/i.test(type || "")) return; for (const S of SITES.values()) if (x > S.G.land.minX && x < S.G.land.maxX && z > S.G.land.minZ && z < S.G.land.maxZ && !(g.cityMembership && g.cityMembership.gangId === S.gang.id)) { S.stole = (S.stole || 0) + (n || 1200); if (S.eyes) { wrong(S.gang, "stole", S.stole); S.stole = 0; } } },
     kind: function (name, def) { KIND[name] = def; return def; },
     // for city/gangblood.js: the same cars, the same doors, the same walk
-    kit: { party: party, place: place, houseOf: houseOf, hqOf: hqOf, gangOf: gangOf, crews: crews, spot: spot, own: own, carryIn: carryIn, enter: enter, bag: bag, empty: empty, sit: sit, out: out, at: at, stand: stand, side: side, park: park, carOk: carOk, seated: seated, up: up, hidden: hidden, unseen: unseen, plain: plain, say: say, dist: dist, str: str, first: first, inside: inside, indoors: indoors, indoorsOf: indoorsOf, chair: chair, free: free, put: put, clock: clock, hour: hour, today: today, LEFT: LEFT, disband: disband, go: go, menOf: menOf, wheels: wheels, kerb: kerb, alarm: alarm, send: send },
+    kit: { clear: clear,  party: party, place: place, houseOf: houseOf, hqOf: hqOf, gangOf: gangOf, crews: crews, spot: spot, own: own, carryIn: carryIn, enter: enter, bag: bag, empty: empty, sit: sit, out: out, at: at, stand: stand, side: side, park: park, carOk: carOk, seated: seated, up: up, hidden: hidden, unseen: unseen, plain: plain, say: say, dist: dist, str: str, first: first, inside: inside, indoors: indoors, indoorsOf: indoorsOf, chair: chair, free: free, put: put, clock: clock, hour: hour, today: today, LEFT: LEFT, disband: disband, go: go, menOf: menOf, wheels: wheels, kerb: kerb, alarm: alarm, send: send },
     ground: ground, parties: PARTIES, sites: SITES, way: way,
     audit: function () { return { parties: PARTIES.map(function (p) { return { gang: p.gang.id, kind: p.kind, at: p.at, to: p.to, ph: p.ph, live: p.live, s: Math.round(p.s), len: p.P ? Math.round(p.P.len) : 0, men: p.men.filter(up).length, cars: p.cars.filter(carOk).length, sus: +p.sus.toFixed(2) }; }), sites: Array.from(SITES.values()).map(function (S) { return { gang: S.gang.id, house: S.rec.id, posts: S.posts.length, men: menOf(S).length, hot: +S.hot.toFixed(1), warn: S.warn, high: S.G.high.length, drive: Math.round(S.G.len) }; }) }; },
   };

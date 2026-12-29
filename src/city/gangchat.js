@@ -69,14 +69,18 @@
   });
 
   // ================================================================ THE NAME
-  function rename(n) { n = clean(n, 24); if (!n || !pg() || n === pg().name) return false; pg().name = n; if (CBZ.cityPlayerGangSync) CBZ.cityPlayerGangSync(); if (CBZ.cityTurfTagsDirty) CBZ.cityTurfTagsDirty(); if (CBZ.cityRefreshTurfHud) CBZ.cityRefreshTurfHud(); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); post("", "The gang is " + n + " now."); share(); return true; }
+  function rename(n) { n = clean(n, 24).replace(/^./, function (c) { return c.toUpperCase(); }); if (!n || !pg() || n === pg().name) return false; pg().name = n; if (CBZ.cityPlayerGangSync) CBZ.cityPlayerGangSync(); if (CBZ.cityTurfTagsDirty) CBZ.cityTurfTagsDirty(); if (CBZ.cityRefreshTurfHud) CBZ.cityRefreshTurfHud(); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); post("", "The gang is " + n + " now."); share(); return true; }
   function ask() { if (!pg() || typeof window.prompt !== "function") return false; let s = null; try { s = window.prompt("The gang's name", pg().name || ""); } catch (e) { s = null; } return s ? rename(s) : false; }
 
   /* ================================================================ WHAT YOU WRITE
      Plain words, looked for one after another. What nobody understands is only something you said. */
   const LATER = [], later = function (s, fn) { LATER.push({ t: s, fn: fn }); }, answer = function (m, t, s) { later(s != null ? s : 1.2 + Math.random() * 2, function () { if (up(m) && !m.dead) post(m, t, null, { still: true }); }); };
   const some = function (n) { return men().filter(function (m) { return up(m) && !(m._job && m._job.jail); }).slice(0, n || 99); };
-  function named(t) { return men().filter(function (m) { const n = String(m.name || "").toLowerCase().split(" "); return n.some(function (w) { return w.length > 2 && new RegExp("(^|[^a-z])" + w.replace(/[^a-z]/g, ".") + "([^a-z]|$)").test(t); }); }); }
+  // whom it names. Two men called Sven: the one whose surname is there too, else the one who is nearer
+  function named(t) {
+    const L = men(), W = L.map(function (m) { return String(m.name || "").toLowerCase().split(" ").filter(function (w) { return w.length > 2 && new RegExp("(^|[^a-z])" + w.replace(/[^a-z]/g, ".") + "([^a-z]|$)").test(t); }); }), o = [];
+    L.map(function (m, i) { return i; }).filter(function (i) { return W[i].length; }).sort(function (a, b) { return W[b].length - W[a].length || far(L[a]) - far(L[b]); }).forEach(function (i) { if (W[i].some(function (w) { return !o.some(function (k) { return W[k].indexOf(w) >= 0; }); })) o.push(i); }); return o.map(function (i) { return L[i]; });
+  }
   function gangIn(t) { return (CBZ.cityGangs || []).find(function (q) { return q && !q.isPlayer && !q.absorbed && (t.indexOf(bare(q.name).toLowerCase()) >= 0 || bare(q.name).toLowerCase().split(" ").some(function (w) { return w.length > 3 && !/^(gang|crew|family|street|boys|north|south|east|west)$/.test(w) && t.indexOf(w.replace(/s$/, "")) >= 0; })); }) || null; }
   function somebody(t) { let o = null, d = 1e9; const P = CBZ.player.pos; for (const p of CBZ.cityPeds || []) { if (!p || p.dead || !p.pos || !p.name || men().indexOf(p) >= 0) continue; const w = p.name.toLowerCase().split(" "); if (t.indexOf(p.name.toLowerCase()) < 0 && !(p.nameKnown && w.some(function (s) { return s.length > 2 && new RegExp("\\b" + s.replace(/[^a-z]/g, ".") + "\\b").test(t); }))) continue; const q = hyp(p.pos.x - P.x, p.pos.z - P.z); if (q < d) { d = q; o = p; } } return o; }
   function hears(raw) {
@@ -86,7 +90,7 @@
     let m = null; const call = /^ ?(call us|call it|we are|we're|the gang is|our name is|name us) (.{2,24}?)( now| from now on)? $/.exec(t); if (call && /call|name/.test(call[1])) { const w = raw.replace(/[.!]+$/, "").replace(/^\s*\S+\s+(us|it|gang is|name is)\s+/i, "").replace(/\s+(now|from now on)$/i, ""); rename(w); return; }
     // somebody of ours: his place, or the door
     const pro = / promote | make (him|her|\w+) /.test(t) && N[0]; if (pro) { const to = /\b(?:to|my|our|a|an|the)\s+([a-z][a-z' ]{1,23})$/i.exec(raw.replace(/[.!]+$/, "")), T = to ? to[1].replace(/^(to|my|our|a|an|the)\s+/i, "").replace(/^./, function (c) { return c.toUpperCase(); }) : ""; if (T && CBZ.cityTitle) { if (CBZ.cityPlayerGangPromote) CBZ.cityPlayerGangPromote(N[0]); CBZ.cityTitle.set(N[0], T); if (CBZ.cityPlayerGangStyle) CBZ.cityPlayerGangStyle(N[0]); N[0]._refused = 0; answer(N[0], pick(["Thank you, boss.", "You won't regret it."])); } else J.promote(N[0]); return; }
-    if (N[0] && has(/ (kill|whack|shoot|finish|get rid of|take care of|clip) /)) { J.whack(N[0]); return; } if (N[0] && has(/ (is|you're|you are|get) out | kick | fired /)) { J.kick(N[0]); return; }
+    if (N[0] && has(/ (kill|whack|shoot|finish|get rid of|take care of|clip) /)) { J.whack(N[0], true); return; } if (N[0] && has(/ (is|you're|you are|get) out | kick | fired /)) { J.kick(N[0], true); return; }
     if (has(/ (peace|truce) /) && (m = gangIn(t))) { const l = some(1)[0]; if (l) answer(l, "That's for you to settle with " + (m.bossName || "their boss") + "."); return; }
     if (has(/ (hit|attack|raid|war|go after|kill|burn|smoke|take) /) && (m = gangIn(t))) { raid(m, N); return; }
     if (has(/ (kill|get|hit|shoot|beat|whack|take out|find) /) && (m = somebody(t))) { after(m, N.length ? N : null, has(/ beat /)); return; }
