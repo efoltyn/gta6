@@ -30,10 +30,10 @@
 <link rel="stylesheet" href="css/title_hub.css?v=real1227b+frboot+stories1226+career1226+freedom1226b+gallery1">
 <link rel="stylesheet" href="css/gunsmith.css?v=range1226">
 <meta name="description" content="An open city with gangs, cops, cars, planes and boats. Pick a story and take over.">
-<script>window.CBZ=Object.assign(window.CBZ||{},{"START_MODE":"city","DIAGNOSTIC_BUILD":71714545049});</script>
+<script>window.CBZ=Object.assign(window.CBZ||{},{"START_MODE":"city","DIAGNOSTIC_BUILD":970610840562});</script>
 </head>
 <body class="campaign-build">
-<script src="bundles/gang-city-02.js?v=675f9bffef6a" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-02.js?v=675f9bffef6a","bundles/gang-city-02.js")</script>
+<script src="bundles/gang-city-02.js?v=a6c792241bb7" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-02.js?v=a6c792241bb7","bundles/gang-city-02.js")</script>
 <script>
 /* FIRST PAINT IS THE RIGHT GAME. The #title markup below holds every game's
    card, and with no body.mode-* class the CSS shows the PRISON's (Cell Block
@@ -65,10 +65,13 @@ if(front){
   document.title="Frontier";
   if(!m)m="city";
 }
+/* A page that died comes back into its game, and is under that game's screen from here on (core/samespot.js). */
+var B=C.sameSpot;B=B&&B.mode&&asked!=="sharksim"&&!q.get("president")?m=B.mode:null;
 var K={city:["mode-city"],survival:["mode-survival"],gungame:["mode-gungame"],sharksim:["mode-survival","mode-sharksim"],archipelago:["mode-survival","mode-archipelago"],escape:[]},cls=K[m]||K.city,L=C.loadScreen;
 for(var i=0;i<cls.length;i++)document.body.classList.add(cls[i]);
 if(!L)return;
 if(q.get("president"))L.load("president",{cut:true,slot:"president.page",steps:[["page",6000],["rest",26000]]}).step("page");
+else if(B){var w=m!=="city"?m:front?"frontier":C.STICK_LOOK||q.get("stick")==="1"?"stick":"city";L.load(w,{cut:true,slot:w+".page",steps:[["page",9000],["rest",26000]]}).step("page");}
 else if(asked==="sharksim"){L.load("sharksim",{cut:true,slot:"sharksim.page",steps:[["page",6000],["boot:reset",2500],["boot:frames",4000]]}).step("page");
 document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 </script>
@@ -369,41 +372,42 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 </div>
 
 
-<script src="src/vendor/three.r187.js?v=perf1224t+bookb+cityoptics1+reentry2+recover1" onerror="__cbzLost=1"></script><script>__cbzGot("src/vendor/three.r187.js?v=perf1224t+bookb+cityoptics1+reentry2+recover1","")</script>
+<script src="src/vendor/three.r187.js?v=merge1231+bookb+cityoptics1+reentry2+recover1" onerror="__cbzLost=1"></script><script>__cbzGot("src/vendor/three.r187.js?v=merge1231+bookb+cityoptics1+reentry2+recover1","")</script>
 
 <script src="src/core/instcull.js?v=rush1228+career1226" onerror="__cbzLost=1"></script><script>__cbzGot("src/core/instcull.js?v=rush1228+career1226","")</script>
 
 <script src="src/vendor/noise.js" onerror="__cbzLost=1"></script><script>__cbzGot("src/vendor/noise.js","")</script>
 
-<script src="bundles/gang-city-04.js?v=043761bc3370" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-04.js?v=043761bc3370","bundles/gang-city-04.js")</script>
+<script src="bundles/gang-city-04.js?v=fe59d921f70e" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-04.js?v=fe59d921f70e","bundles/gang-city-04.js")</script>
 
-<script src="bundles/gang-city-05.js?v=763e1f02d191" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-05.js?v=763e1f02d191","bundles/gang-city-05.js")</script>
+<script src="bundles/gang-city-05.js?v=31c280896c2b" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-05.js?v=31c280896c2b","bundles/gang-city-05.js")</script>
 
-<script src="bundles/gang-city-06.js?v=5c53cf55e538" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-06.js?v=5c53cf55e538","bundles/gang-city-06.js")</script>
-<script src="bundles/gang-city-07.js?v=f233cacf622a" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-07.js?v=f233cacf622a","bundles/gang-city-07.js")</script>
-<script src="bundles/gang-city-08.js?v=b39f41e08ef7" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-08.js?v=b39f41e08ef7","bundles/gang-city-08.js")</script>
-
-
-<script src="bundles/gang-city-09.js?v=985a286517ce" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-09.js?v=985a286517ce","bundles/gang-city-09.js")</script>
-<script src="bundles/gang-city-10.js?v=3f1bf2dd798a" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-10.js?v=3f1bf2dd798a","bundles/gang-city-10.js")</script>
-<script src="bundles/gang-city-11.js?v=e2b8a3139538" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-11.js?v=e2b8a3139538","bundles/gang-city-11.js")</script>
-
-<script src="bundles/gang-city-12.js?v=cc5f979f3135" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-12.js?v=cc5f979f3135","bundles/gang-city-12.js")</script>
-
-<script src="bundles/gang-city-13.js?v=9ebe2102215e" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-13.js?v=9ebe2102215e","bundles/gang-city-13.js")</script>
-<script src="bundles/gang-city-14.js?v=96e822867f66" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-14.js?v=96e822867f66","bundles/gang-city-14.js")</script>
-
-<script src="bundles/gang-city-15.js?v=4c4112fe7c77" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-15.js?v=4c4112fe7c77","bundles/gang-city-15.js")</script>
-<script src="bundles/gang-city-16.js?v=58a04dc0b59e" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-16.js?v=58a04dc0b59e","bundles/gang-city-16.js")</script>
-<script src="bundles/gang-city-17.js?v=babb2d3b1475" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-17.js?v=babb2d3b1475","bundles/gang-city-17.js")</script>
-<script src="bundles/gang-city-18.js?v=524f400e3972" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-18.js?v=524f400e3972","bundles/gang-city-18.js")</script>
+<script src="bundles/gang-city-06.js?v=d9c32fb70be7" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-06.js?v=d9c32fb70be7","bundles/gang-city-06.js")</script>
+<script src="bundles/gang-city-07.js?v=52e64035228f" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-07.js?v=52e64035228f","bundles/gang-city-07.js")</script>
+<script src="bundles/gang-city-08.js?v=cceeb6e2ea41" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-08.js?v=cceeb6e2ea41","bundles/gang-city-08.js")</script>
 
 
-<script src="bundles/gang-city-19.js?v=53e778981566" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-19.js?v=53e778981566","bundles/gang-city-19.js")</script>
-<script src="bundles/gang-city-20.js?v=56032ff67ab3" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-20.js?v=56032ff67ab3","bundles/gang-city-20.js")</script>
+<script src="bundles/gang-city-09.js?v=dd41c9c51c44" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-09.js?v=dd41c9c51c44","bundles/gang-city-09.js")</script>
+<script src="bundles/gang-city-10.js?v=1798345d6716" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-10.js?v=1798345d6716","bundles/gang-city-10.js")</script>
+<script src="bundles/gang-city-11.js?v=30f92f71ab21" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-11.js?v=30f92f71ab21","bundles/gang-city-11.js")</script>
+
+<script src="bundles/gang-city-12.js?v=9860486234df" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-12.js?v=9860486234df","bundles/gang-city-12.js")</script>
+
+<script src="bundles/gang-city-13.js?v=a7bd07356c69" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-13.js?v=a7bd07356c69","bundles/gang-city-13.js")</script>
+<script src="bundles/gang-city-14.js?v=9c77cfefddb1" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-14.js?v=9c77cfefddb1","bundles/gang-city-14.js")</script>
+<script src="bundles/gang-city-15.js?v=dde1b0d507af" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-15.js?v=dde1b0d507af","bundles/gang-city-15.js")</script>
+
+<script src="bundles/gang-city-16.js?v=b952ee83d28e" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-16.js?v=b952ee83d28e","bundles/gang-city-16.js")</script>
+
+<script src="bundles/gang-city-17.js?v=01c90c19192a" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-17.js?v=01c90c19192a","bundles/gang-city-17.js")</script>
+<script src="bundles/gang-city-18.js?v=56a2f3a79a32" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-18.js?v=56a2f3a79a32","bundles/gang-city-18.js")</script>
+
+
+<script src="bundles/gang-city-19.js?v=f431e3a67368" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-19.js?v=f431e3a67368","bundles/gang-city-19.js")</script>
+<script src="bundles/gang-city-20.js?v=a85903eeb4c0" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-20.js?v=a85903eeb4c0","bundles/gang-city-20.js")</script>
 <script src="src/frontier/far_things.js?v=real1227" onerror="__cbzLost=1"></script><script>__cbzGot("src/frontier/far_things.js?v=real1227","")</script>
 <script src="bundles/gang-city-21.js?v=1db5ac7bf526" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-21.js?v=1db5ac7bf526","bundles/gang-city-21.js")</script>
-<script src="bundles/gang-city-22.js?v=63f91b2c952a" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-22.js?v=63f91b2c952a","bundles/gang-city-22.js")</script>
-<script src="bundles/gang-city-23.js?v=c621905328e2" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-23.js?v=c621905328e2","bundles/gang-city-23.js")</script>
+<script src="bundles/gang-city-22.js?v=ed7656001dcf" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-22.js?v=ed7656001dcf","bundles/gang-city-22.js")</script>
+<script src="bundles/gang-city-23.js?v=cd95654395a7" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-23.js?v=cd95654395a7","bundles/gang-city-23.js")</script>
 </body>
 </html>
