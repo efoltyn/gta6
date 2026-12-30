@@ -5392,10 +5392,8 @@
       const n = Math.max(1, Math.ceil((b2 - a) / seg)), st = (b2 - a) / n;
       for (let q = 0; q < n; q++) {
         const lap = opt.lap || 0, c0 = a + st * q - lap, c1 = a + st * (q + 1) + lap;
-        // (what laps its neighbours never lies in their plane: four depths, 0.3 mm apart, by row and by piece)
-        const off = face - (lap ? e.s * ((opt.row & 1) * 2 + (q & 1)) * 0.0003 : 0);
-        if (e.axis === "d") F.fbox(kind, off, (c0 + c1) / 2, y0 - lap, y1 + lap, proud, c1 - c0, col, mask);
-        else F.fbox(kind, (c0 + c1) / 2, off, y0 - lap, y1 + lap, c1 - c0, proud, col, mask);
+        if (e.axis === "d") F.fbox(kind, face, (c0 + c1) / 2, y0 - lap, y1 + lap, proud, c1 - c0, col, mask);
+        else F.fbox(kind, (c0 + c1) / 2, face, y0 - lap, y1 + lap, c1 - c0, proud, col, mask);
       }
     }
     return runs;
@@ -5411,11 +5409,10 @@
       if (c.yt > 0 && c.yt < F.CL) ys.push(c.yt);
     }
     ys.sort(function (p, q) { return p - q; });
-    let row = 0;      // (of those that are drawn: two doors of one height made a row of nothing, and the ones above and below it lay in one plane)
     for (let i = 0; i < ys.length - 1; i++) {
       const y0 = ys[i], y1 = ys[i + 1];
       if (y1 - y0 < 0.01) continue;
-      stateRun(F, e, y0, y1, 0.006, "plaster", col, { exact: true, lap: 0.003, row: row++, seg: 2.2, min: 0.02, mask: e.axis === "d" ? F.nbit(e.s, 0) : F.nbit(0, e.s) });      // (lap: edge on edge the wall showed a dotted crack at every door's height)
+      stateRun(F, e, y0, y1, 0.006, "plaster", col, { exact: true, lap: 0.001, seg: 2.2, min: 0.02, mask: e.axis === "d" ? F.nbit(e.s, 0) : F.nbit(0, e.s) });      // (lap: edge on edge the wall showed a dotted crack at every door's height)
     }
   }
   function stateTrim(F, room) {
