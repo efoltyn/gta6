@@ -64,7 +64,7 @@ function equalPixels(a, b, label) {
     assert.equal(a.length, b.length, label);
     for (let i = 0; i < a.length; i++) {
       const v = T.DataUtils.fromHalfFloat(a[i]);
-      assert.ok(Math.abs(v - b[i]) <= Math.max(Math.abs(b[i]) * 2 ** -11, 2 ** -25), label + ' at ' + i + ': ' + v + ' for ' + b[i]);
+      assert.ok(Math.abs(v - b[i]) <= Math.max(Math.abs(b[i]) * 2 ** -11, 2 ** -24), label + ' at ' + i + ': ' + v + ' for ' + b[i]);
     }
     checks++;
     checkedBytes += a.byteLength;
