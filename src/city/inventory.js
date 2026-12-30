@@ -1018,6 +1018,7 @@
     duffel: { straps: 500, name: "Money bag", item: "Duffel Bag" },
     backpack: { straps: 250, name: "Backpack", item: "Backpack", scale: 1.14 },
     briefcase: { straps: 100, name: "Briefcase", item: "Briefcase" },
+    football: { straps: 0, name: "Nuclear briefcase" },           // (city/football.js: a country's codes, and nothing else goes in)
   };
   const MIXED = 5000;                                    // a strap of nobody knows what
   const makeOf = (bag) => MAKES[bag && bag.make] || MAKES.duffel;
@@ -1058,7 +1059,7 @@
     return bag.make ? makeOf(bag).scale || 1 : 1 + 0.14 * Math.min(1, Math.max(0, Math.log10(Math.max(1, bag.amount) / capOf(bag))));
   }
   const FILLS = [0, 0.12, 0.3, 0.52, 0.76, 1];          // the shapes there are; between two of them the nearer one is stretched
-  function fillOf(bag) { return Math.min(1, (bag.amount || 0) / capOf(bag) + (bag.arms ? armStraps(bag) / makeOf(bag).straps : 0)); }
+  function fillOf(bag) { return bag.make === "football" ? 0 : Math.min(1, (bag.amount || 0) / capOf(bag) + (bag.arms ? armStraps(bag) / makeOf(bag).straps : 0)); }
   /* GUNS IN IT. A duffel off a gun shop's wall: bag.arms, a row a gun {n its name, a rounds with it}, each as much room as the
      gun is long (a rifle is 52 straps of notes, a pistol 13). They lie in it, their barrels out of the open mouth, and go
      wherever the bag goes: a shoulder, a trunk, the street, somebody else's hand. */
@@ -1127,6 +1128,7 @@
     }
     const sack = bag.style === "sack";
     const mk = CBZ.itemAssetBaked || (CBZ.itemAsset && function (k, n, r, o) { return CBZ.itemAsset(n, r, o); });
+    if (bag.make === "football" && CBZ.football) m = CBZ.football.mesh();
     if (bag.style === "loose" && CBZ.moneyWork && CBZ.moneyWork.looseMesh) m = CBZ.moneyWork.looseMesh(bag);          // the very bundles that fell
     if (!m && mk) { try { m = mk(null, null, null, bag.style === "loose" ? { kind: "cashpile", amount: bag.amount } : bagRow(bag)); } catch (e) { m = null; } }
     if (!m) {
@@ -1147,6 +1149,7 @@
   /* MORE OR LESS IN IT THAN A MOMENT AGO, OR THE ZIP RUN: the same object, the
      canvas of the nearest shape stretched to exactly this fill. */
   function shape(bag) {
+    if (bag.make === "football") return;
     const m = bag.mesh, row = bagRow(bag), now = bag._fq + (bag.worn || (bag.open ? "open" : "shut")) + (bag.dyed ? bag._soak || 1 : ""), b = m.userData._fit !== now && CBZ.itemAssetBaked && CBZ.itemAssetBaked(null, null, null, row);
     if (b) { m.geometry = b.geometry; m.material = b.material; m.userData.hold = b.userData.hold; m.userData._fit = now; }
   }
@@ -1373,6 +1376,7 @@
         try { bag.onPickup(bag); } catch (e) {}
       }
       if (back) note(bag.amount ? "On your back, " + fmtB(bag.amount) + ". Your hands are free." : "On your back, empty.", 2.0);
+      else if (bag.make === "football") note(bag.void ? "The codes were changed. It's only a case." : "You have the nuclear briefcase.", 2.4);
       else if (bag.make === "briefcase") note(bag.amount ? "In your hand, " + fmtB(bag.amount) + "." : "In your hand, empty.", 1.8);
       else if (!bag.goods && !bag._vaultCash) note("Hauling " + fmtB(bag.amount) + ". No sprinting, no gun. Load it in a car, keep it somewhere you own.", 2.6);
       if (CBZ.cityHudDirty) CBZ.cityHudDirty();

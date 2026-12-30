@@ -1107,7 +1107,7 @@
       onSelect: function (b) { CBZ.cashBags.pickup(b); },
     }, ...gunsOut("i", "j"), {
       // a pocketful out of it, to spend (inventory.js bagSkim) — on hold E + Q wheel
-      id: "cashbag-skim", slot: "e", hold: true, prio: 10,
+      id: "cashbag-skim", slot: "e", hold: true, prio: 10, canShow: function (b) { return b.amount > 0; },
       label: stackLabel,
       onSelect: function (b) { CBZ.cashBags.skim(b); },
     }],
@@ -1167,12 +1167,12 @@
     label: "Throw", onSelect: function () { CBZ.cashBags.throw(); },
   });
   I.register("cashbagheld", {
-    id: "cashbag-held-skim", slot: "e", hold: true, prio: 100,
+    id: "cashbag-held-skim", slot: "e", hold: true, prio: 100, canShow: function (b) { return b.amount > 0; },
     label: function (b) { return stackLabel(b); },
     onSelect: function (b) { CBZ.cashBags.skim(b); },
   });
   // WHAT IS IN IT, in words; and the guns in it: one into your own hands, or one each to your people round it
-  function inBag(b) { const n = b.arms ? b.arms.length : 0, L = []; if (b.amount > 0) L.push("$" + (b.amount | 0).toLocaleString()); if (n) L.push(n === 1 ? b.arms[0].n : n + " guns"); return L.join(" · ") || "Empty"; }
+  function inBag(b) { if (b.make === "football") return b.void ? "Codes changed" : ""; const n = b.arms ? b.arms.length : 0, L = []; if (b.amount > 0) L.push("$" + (b.amount | 0).toLocaleString()); if (n) L.push(n === 1 ? b.arms[0].n : n + " guns"); return L.join(" · ") || "Empty"; }
   function gunsOut(one, all) {
     return [{
       id: "cashbag-gun", slot: one, prio: 9, label: function (b) { return "Take " + b.arms[0].n; }, canShow: function (b) { return !!(b.arms && b.arms.length); },

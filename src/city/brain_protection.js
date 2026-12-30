@@ -505,7 +505,7 @@
     D.hasT = false;
   }
   function updatePhase(D, env, dt) {
-    const posture = env.posture || "normal";
+    const posture = env.fists && env.posture === "evac" ? "alert" : env.posture || "normal";      // (fists: nobody is thrown to the ground)
     const threat = env.threat && !env.threat.dead ? env.threat : null;
     const prev = D.phase;
     let want = prev;
@@ -514,7 +514,7 @@
     else if (prev === "cover" || prev === "evac" || prev === "alert") want = "hold";
     else if (prev === "hold" && D.phaseT >= TUNE.HOLD_T) want = "normal";
     // a live hostile inside 30 m while only "alert" is a COVER, whatever the posture says
-    if ((want === "alert" || want === "hold") && env.hostile && threat) {
+    if ((want === "alert" || want === "hold") && env.hostile && threat && !env.fists) {
       const tp = P(threat);
       if (tp && hyp(tp.x, tp.z, D.px, D.pz) < 30) want = prev === "evac" ? "evac" : "cover";
     }
@@ -723,7 +723,7 @@
     // (D.wasHot). An unarmed man through the gate arch is "Hands! Let me see
     // your hands!", tight formation, guns on the belt: the old rule drew the
     // whole detail on "armed-threat" for a protester 100 m off.
-    const gunInIt = hot || D.wasHot || threatArmed(D) || D.gunEnv;
+    const gunInIt = env.fists ? !!env.deadly : hot || D.wasHot || threatArmed(D) || D.gunEnv;
     if (gunInIt && (hot || D.phase === "alert" || D.phase === "hold") && !reacting && !q._carries && (m.postureT = (m.postureT || 0) - dt) <= 0) {
       q._detWhy = hot ? "ward" : "armed-threat";
       m.postureT = 0.5; A.posture(q, "aim");
@@ -746,10 +746,12 @@
   function handsOn(D, env) {
     const V = CBZ.verbs, q = D.cp, pr = env.principal;
     if (!V || !V.shield || !V.wardOf) return false;
-    const hot = D.phase === "cover" || D.phase === "evac";
+    const pl = isPlayer(pr), P0 = CBZ.player, pc = CBZ.playerChar;
+    // for fists an arm round him and on his feet; and not while he is hitting back, or the shift leader has somebody himself
+    const swing = pl && env.fists && !!(pc && ((pc.punchT || 0) > 0 || (pc.kickT || 0) > 0)); if (swing) D.swingT = D.t;
+    const hot = !q || q._ho ? false : D.phase === "cover" || D.phase === "evac" || (!!env.fists && D.t - (D.swingT || -9) > 2.5);
     if (D.ward && (D.ward !== q || !hot)) { V.unshield(D.ward); D.ward = null; }
     if (!hot || !alive(q) || !alive(pr)) return false;
-    const pl = isPlayer(pr), P0 = CBZ.player;
     const busy = pl ? !!(P0 && (P0.driving || P0._vehicle || P0.swimming || (CBZ.cityHasGun && CBZ.cityHasGun()))) : !!(pr.inCar || (pr.ko || 0) > 0);
     let W = V.wardOf(q);
     if (busy) { if (W) V.unshield(q); D.ward = null; return false; }
@@ -761,7 +763,7 @@
       D.ward = q;
       if (q.moveOrder && CBZ.protection && CBZ.protection.release) CBZ.protection.release(q);
     }
-    W.low = D.phase === "cover" && D.spd < 0.7;
+    W.low = D.phase === "cover" && D.spd < 0.7 && !env.fists;
     return true;
   }
 

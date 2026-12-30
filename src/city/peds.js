@@ -1088,6 +1088,7 @@
     this._protOff = this._la = this._subornT = this._order = this._recKeep = this.nerve = this._lvl = this._iqPosF = this._aimIntentT =
     this._markTill = this._markYaw = this._offMarkAt = this._offMarkLast = this._pivotAt = this._preAim = this._gunLowered = this._rallyT =
     this.lawTier = this._carHitUntil = this._sqHpLast = this._strafeT = this._strafeSide = this._vSaw = this._flankT = this._flankSide =
+    this._errand = this._fbRoll = this._drewFor = this._wlT = this._wl = this._wlX = this._wlZ = this._ho = this._hoKey = this._hoCd = this._hoGun = this._hoBy = this._hoN = this._hoD = this._mayShoot = this._wchT = this._wchY = this._wchN = this._wchO =
     this._burnRun = this._agRec = this._cbRec = undefined;
     if (!SAFARI) {
       this._rkMet = this._errandTo = this._clubLine = this._kidHeld = this._dejectedT = this.regular = this.reUpT = this.loyalty = this._approachT =
@@ -5312,7 +5313,7 @@
      who carries nothing, unless they were ordered to (city/orders.js), or he is
      inside the house, or they are being beaten to death: they have their hands
      for him. */
-  function handsForHim(att, tgt) { return !!(tgt._mob && !tgt.armed && !tgt._stormIn && !att._order && stateMan(att) && !(tgt._stormer && att.hp < (att.maxHp || 100) * 0.4)); }
+  function handsForHim(att, tgt) { return !!(tgt._mob && !tgt.armed && !tgt._stormIn && !att._order && att._mayShoot !== tgt && stateMan(att) && !(tgt._stormer && att.hp < (att.maxHp || 100) * 0.4)); }
   function mateInLane(att, tgt, d) {
     const st = stateMan(att);
     if (!(d > 1.4) || !(st || att.gang || att.faction)) return 0;
@@ -5329,7 +5330,7 @@
       off = w; worst = s >= 0 ? 1 : -1;
     };
     const L = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds || [];
-    const waits = st && !(tgt.isPlayer ? CBZ.cityHasGun && CBZ.cityHasGun() : tgt.armed && (tgt.rage || tgt.rampage || tgt.state === "fight"));
+    const waits = st && att._mayShoot !== tgt && !(tgt.isPlayer ? CBZ.cityHasGun && CBZ.cityHasGun() : tgt.armed && (tgt.rage || tgt.rampage || tgt.state === "fight"));
     for (let i = 0; i < L.length; i++) { const o = L[i]; if (o && o !== att && o !== tgt && !o.dead && !o.inCar && o.pos && !(o.ko > 0) && (sameSide(att, o) || (waits && !o.rampage && o.rage !== att))) look(o, o.pos, !sameSide(att, o)); }
     const K = CBZ.cityCops;
     if (st && K) for (let i = 0; i < K.length; i++) { const o = K[i]; if (o && o !== att && o !== tgt && !o.dead && !o.inCar && o.pos && !(o.ko > 0)) look(o, o.pos); }
@@ -5473,7 +5474,6 @@
     // brain (crew, rage, reprisal) routed here. The grappled state already
     // suppressed itself via attackCD; this covers cuffed/escorted/in_vehicle.
     if (att.attackCD > 0 || !tgt || tgt.dead || att.restraint) return;
-    if (att._order?.singleShot && (att._order.fired || att._order.target !== tgt || !att.armed || !(att.ammo > 0))) return;
     if (tgt.netKind === "player" && (tgt.loading || tgt.driving || CBZ.netRemoteActor?.(tgt.netId) !== tgt)) return;
     const own = !att._order && CBZ.ownHouse ? CBZ.ownHouse(att, tgt) : "";      // (city/ownhouse.js: nobody of one house shoots at his own)
     if (colleagues(att, tgt) || own === "house" || (own && att.armed)) { if (att.mem === tgt) att.mem = null; if (att.rage === tgt) { att.rage = null; if (att.state === "fight") att.state = "idle"; } att.attackCD = 0.5; return; }
@@ -5540,7 +5540,6 @@
       att.attackCD = shot ? shot.cd : (prof.cd + rng() * prof.cspr);
       att.ammo--;
       // Count the trigger pull, including a miss or a round stopped by glass.
-      if (att._order?.singleShot) att._order.fired = true;
       const to = { x: tgt.pos.x, y: ty, z: tgt.pos.z };
       // accuracy falls off with the TRUE 3D distance (a long, steep up-shot is hard;
       // a clean close line lands). LOS is already guaranteed above. The roll is

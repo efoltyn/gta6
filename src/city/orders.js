@@ -873,7 +873,7 @@
     // policeman's
     if (mode === "take") all = all.filter(function (q) { return q.kind !== "dog" && !stateMan(q); });
     if (!all.length && !already.length) return { ok: false, why: "" };
-    // the aide with the football (q._carries, city/warroom.js) stays with the
+    // the aide with the football (q._carries, city/football.js) stays with the
     // case while anybody else can go; only when he is all you have does he set
     // it down and take the order (the gun discipline releases it on "order")
     const free = all.filter(function (q) { return !q._carries; });
@@ -1356,13 +1356,13 @@
       canShow: function (p) { return canOrder(p) && !follows(p); }, label: "Follow",
       onSelect: function (a) { if (securityMan(a)) securityOrder(a, "come"); else tell(a, "come"); } });
     /* FIRED: a guard of yours, the Service's or one you pay. He hands in his gun and walks out of the house; the Service sends
-       another in its own time (city/protection.js). Whoever carries the case puts it into other hands first (city/warroom.js). */
+       another in its own time (city/protection.js). Whoever carries the case puts it down first (city/football.js). */
     I.register("ped", { id: "order-fire", prio: 60, harm: true, campaignSafe: true, forceYes: true, anyone: true, koOk: true,
       canShow: function (p) { return !!(p && !p.dead && p._protUnit && on(p) && CBZ.protection && CBZ.protection.relieve); }, label: "Fire",
       onSelect: function (a) {
         const L = instLoyalty(a) > 0.55 ? ["Yes, sir. It was an honor.", "Sir.", "Understood, sir."] : ["Good luck out there. You'll need it.", "Fine by me.", "I was looking anyway."];
         if (a._order) clear(a); say(a, L[Math.floor(hash01("fired:" + (a._sid || a.name || "")) * L.length) % L.length]);
-        if (CBZ.warroom && CBZ.warroom.footballLeaves) { try { CBZ.warroom.footballLeaves(a, "fired"); } catch (e) {} }
+        if (CBZ.football) { try { CBZ.football.leaves(a, "fired"); } catch (e) {} }
         if (CBZ.syncActorWeapon) { a.weapon = null; a.armed = false; try { CBZ.syncActorWeapon(a); } catch (e) {} }
         CBZ.protection.relieve(a, true);
       } });

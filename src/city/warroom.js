@@ -76,8 +76,7 @@
   const LAUNCH_Q = [];           // queued bomber orders waiting for lazy-loaded airframes
   const RAID = { t: null, n: 0, foe: null };
   let RET = null;                // {foe, us, at}
-  const FB = { ped: null, ch: null, mesh: null, down: null, op: null };   // the football: carrier, his rig, the case, a case set down, the order in hand (THE FOOTBALL below)
-  const PARK = Object.create(null);    // nation -> { built, jet:[recs], heavy:[recs], b2:[recs], meshes:[] }
+    const PARK = Object.create(null);    // nation -> { built, jet:[recs], heavy:[recs], b2:[recs], meshes:[] }
 
   // ---------------------------------------------------------------- helpers
   function A() { return CBZ.ARSENAL || null; }
@@ -1537,145 +1536,11 @@
     if (r.ok) sayNear("Jets. Get down.");
   }
 
-  // ================================================================ THE FOOTBALL
-  function sayNear(text) {
-    const p = FB.ped, P = CBZ.player;
-    if (p && !p.dead && p.pos && P && P.pos && Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z) < 14 && CBZ.citySay) {
-      try { if (CBZ.citySay(p, text, "#dfe7ff", 3)) return; } catch (e) {}
-    }
-    if (CBZ.speech && CBZ.speech.phone) { try { CBZ.speech.phone(text, { secs: 3 }); } catch (e) {} }
-  }
-  function aideSay(p, r) {
-    const t = r && r.ok ? (r.line || "Yes, sir.") : String((r && r.why) || "Not now.");
-    if (CBZ.citySay) { try { CBZ.citySay(p, t, "#dfe7ff", 3); } catch (e) {} }
-  }
-  /* THE CASE. The real one is a Zero Halliburton aluminium attache case in a
-     black leather jacket: ~46 x 34 x 13 cm, and a stub of antenna by the handle.
-     The hard case everybody else has (city/carryitems.js), with a lid that swings
-     (userData.lid); inside: the black book of options, the secure handset in its
-     cradle, the authenticator card. It lies on its back; the handle is on +X. */
-  const CASE = { shell: 0x17181b, W: 0.34, L: 0.46, HB: 0.086, HL: 0.040, kg: 9 };
-  function briefcase() {
-    const I = CBZ.carryItems, bake = CBZ.itemAssetBaked;
-    if (!THREE || !I || !bake) return null;
-    const box = (g, w, h, d, x, y, z, hex) => { const b = new THREE.Mesh(CBZ.boxGeom ? CBZ.boxGeom(w, h, d) : new THREE.BoxGeometry(w, h, d), mat(hex)); b.position.set(x, y, z); g.add(b); };
-    const inside = function (g, q) {
-      const y = q.y0;
-      box(g, q.x1 - q.x0, 0.003, q.z1 - q.z0, 0, y + 0.0015, 0, 0x3a3d44);
-      box(g, 0.24, 0.026, 0.17, 0.02, y + 0.016, -0.115, 0x0b0b0d); box(g, 0.232, 0.020, 0.004, 0.02, y + 0.016, -0.0285, 0xd9d4c3); box(g, 0.10, 0.0012, 0.05, 0.05, y + 0.0296, -0.115, 0x7a1c1c);
-      box(g, 0.075, 0.020, 0.185, 0.05, y + 0.013, 0.105, 0x24262b); box(g, 0.046, 0.022, 0.172, 0.05, y + 0.030, 0.105, 0x101113);
-      for (const s of [-1, 1]) box(g, 0.056, 0.014, 0.040, 0.05, y + 0.040, 0.105 + s * 0.066, 0x1a1b1e);
-      box(g, 0.085, 0.002, 0.055, -0.085, y + 0.004, 0.115, 0xe6e1d2); box(g, 0.085, 0.0006, 0.012, -0.085, y + 0.0054, 0.125, 0x7a1c1c);
-      box(g, 0.012, 0.050, 0.012, 0.155, y + 0.055, -0.19, 0x101113);
-    };
-    const base = bake("football:base", null, null, Object.assign({ kind: "stashcase", part: "base", inside }, CASE));
-    const lid = bake("football:lid", null, null, Object.assign({ kind: "stashcase", part: "lid" }, CASE));
-    if (!base || !lid) return null;
-    lid.position.set(-CASE.W / 2, 0.007 + CASE.HB, 0); base.add(lid);
-    base.name = "nuclear-football"; lid.name = "football-lid";
-    base.userData.lid = lid; base.userData.lidOpen = -1.75;
-    return base;
-  }
-  /* THE MAN WITH THE FOOTBALL IS NOT A SHOOTER.
-     OWNER: "they still hold a briefcase when they hold the gun. It's stupid."
-     The case rode the carrier's left hand socket and nothing told the gun
-     discipline he was carrying it: in a fight the brain made him a shield or
-     an engager like any agent, the discipline drew his gun, the two-hand
-     pose took both hands, and the case stayed welded in the left fist through
-     the grip. The real aide (a military officer, not a protective agent)
-     does not draw: he keeps the case and stays on the President.
-       · the carrier wears `_carries` (one field, read by
-         CBZ.gunDiscipline, systems/actorweapons.js, and by the detail brain,
-         city/brain_protection.js): he never draws, is never picked to engage,
-         and in cover/evac rides behind the President, away from the threat;
-       · the ONE way his hands come free is a real one: he is ordered to
-         attack, or he is somehow shooting ("order" / "fired" reach the
-         discipline). Then `_carries.release` SETS THE CASE DOWN at his feet
-         as a real object before his gun comes out, never both in one hand.
-         Killed, the case falls where he fell;
-       · a case on the ground is picked back up by the first living member of
-         the detail who walks within reach of it with his gun away (or, if
-         nobody does, the backup football comes up with the next aide after
-         FB_REISSUE seconds), so the case never teleports between hands;
-       · the carrier is STICKY: once a man has it he keeps it until he is
-         dead or out of the detail. It used to be re-picked every second from
-         the roster order, and a rig swap (near/far) dropped and rebuilt it.
-     HOW HE CARRIES IT is everybody's: CBZ.carry (entities/carry.js) hangs it
-     plumb from his left fist by the handle. */
-  const FB_REACH = 1.6;          // m: close enough to pick a set-down case up
-  const HOW = { how: "hang", side: "l", keep: true };
-  const FB_REISSUE = 30;         // s a case may lie unclaimed before the backup comes up
-  const inHand = (ch) => !!(ch && FB.mesh && CBZ.carry && CBZ.carry.has(ch, FB.mesh));
-  function detachCarrier() {
-    const p = FB.ped;
-    if (p && p._carries && p._carries.what === "football") p._carries = null;
-    if (FB.op) endOp();
-    if (inHand(FB.ch)) CBZ.carry.drop(FB.ch, FB.mesh, { leave: true });
-    FB.ped = null; FB.ch = null;
-  }
-  function dropFootball() {
-    if (FB.mesh && FB.mesh.parent) FB.mesh.parent.remove(FB.mesh);
-    if (FB.down && FB.down.mesh && FB.down.mesh.parent) FB.down.mesh.parent.remove(FB.down.mesh);
-    detachCarrier();
-    FB.mesh = null; FB.down = null;
-  }
-  // THE CASE GOES DOWN: off his hand onto the ground under it, lying on its
-  // broad side, a real thing in the world (never a case in a shooting hand)
-  function setDownFootball(why) {
-    const p = FB.ped, m = FB.mesh;
-    const w = new THREE.Vector3();
-    if (m && m.parent) { m.parent.updateWorldMatrix(true, false); m.getWorldPosition(w); }
-    else if (p && p.pos) w.set(p.pos.x, p.pos.y || 0, p.pos.z);
-    detachCarrier();
-    FB.mesh = null;
-    if (!m) return;
-    const root = (p && p.group && p.group.parent) || CBZ.scene;
-    if (m.parent) m.parent.remove(m);
-    let y = 0;
-    try { y = CBZ.groundAt ? CBZ.groundAt(w.x, w.z, w.y + 0.5) : (CBZ.floorAt ? CBZ.floorAt(w.x, w.z) : 0); } catch (e) { y = 0; }
-    if (!isFinite(y)) y = p && p.pos ? (p.pos.y || 0) : 0;
-    if (!root) return;
-    if (m.userData.lid) m.userData.lid.rotation.z = 0;
-    CBZ.carry.put(m, root, w.x, y, w.z, p && p.group ? p.group.rotation.y : 0);
-    FB.down = { mesh: m, x: w.x, z: w.z, t: CLOCK, why: why || "" };
-  }
-  function giveFootball(p) {
-    FB.ped = p;
-    p._carries = { what: "football", release: function (why) { if (FB.ped === p) setDownFootball(why); } };
-    wireFootball(p);
-    const lay = FB.down;                            // he picks up the one on the ground
-    if (lay) { FB.down = null; FB.mesh = lay.mesh; }
-    if (lay && FB.mesh && p.char && CBZ.verbs && CBZ.verbs.pickup) { FB.ch = p.char; CBZ.verbs.pickup(p, FB.mesh, { carry: HOW }); return; }
-    if (!FB.mesh) FB.mesh = briefcase();
-    holdFootball();
-  }
-  // the case into the carrier's CURRENT rig (a near/far rig swap moves it)
-  function holdFootball() {
-    const p = FB.ped, ch = p && p.char;
-    if (!p || !FB.mesh) return;
-    if (FB.ch && FB.ch !== ch && inHand(FB.ch)) CBZ.carry.drop(FB.ch, FB.mesh, { leave: true });
-    FB.ch = ch || null;
-    if (!ch) { if (FB.mesh.parent) FB.mesh.parent.remove(FB.mesh); return; }
-    if (!inHand(ch) && !(CBZ.verbs && CBZ.verbs.pickupOf && CBZ.verbs.pickupOf(p)) && CBZ.carry) CBZ.carry(ch, FB.mesh, HOW);
-  }
-
-  /* ---- THE ORDER THE CASE IS FOR -------------------------------------------
-     OWNER: "the whole point of the briefcase isn't an airstrike. Your Secret
-     Service doesn't do airstrikes. The briefcase could be a nuke. Right now
-     when you tell him to do it, it just does it at a random location. It
-     should ask you where. You should pick a spot."
-     The aide had three verbs (Airstrike on E, Nuke on hold, Bomb) and the
-     airstrike, with no mark on the map and no war, flew at aimPoint(): 140 m
-     down the camera's yaw, wherever that was. Now he has ONE verb, Nuke, and
-     it is the nuclear order: the aide raises the case and opens it
-     (CBZ.carry.as "out", .open), the map comes up as the target board
-     (CBZ.fullMap.pick: tap a spot, the blast rings are drawn on it, Launch
-     or close), and the order goes through the same button the Situation
-     Room's red phone presses (presidency.js press -> order("nuke") -> the
-     bomber off its pad, the warhead, the sirens, nukefx, the news and the
-     country's verdict). Airstrikes are the General's: the Situation Room's
-     map table, through the same board. */
-  const FB_OPEN_S = 1.1, FB_CLOSE_S = 0.8;
+  // ================================================================ THE TARGET BOARD
+  /* The map comes up, a spot is picked with the payload's rings drawn on it, Launch
+     or close. The nuclear briefcase (city/football.js), the Situation Room, a
+     general's strike: one board. `o.nation`: whose bomber, for whoever holds that
+     country's case; `o.holds()`: has he still got it. */
   function payloadRings(key) {
     if (key === "nuke") {
       const R = CBZ.nukeRings ? CBZ.nukeRings() : null;
@@ -1700,8 +1565,8 @@
     return [name, status, escalation, danger && "You’re inside the blast area"].filter(Boolean).join(" · ");
   }
   function pick(key, o = {}) {
-    const president = nation();
-    const us = president || CBZ.armyStrikeCountry?.(key);
+    const president = o.nation && o.nation !== nation() ? null : nation(), held = o.nation && !president ? o.nation : null;
+    const us = president || held || CBZ.armyStrikeCountry?.(key);
     if (!us || CBZ.player?.dead) return { ok:false, why:"No authority for that order." };
     // The review is passive. A confirmed order streams the actual aircraft.
     const ready = gate(key, { nation:us, load:false, preview:true, target:{ x:0, z:0 } });
@@ -1710,7 +1575,7 @@
     if (!FM?.pick) return { ok:false, why:"Map unavailable." };
     const nuclear = key === "nuke", bunker = key === "bunker";
     function validateAt(x,z,item) {
-      if (CBZ.player?.dead || nation() !== president || (!president && CBZ.armyStrikeCountry?.(key) !== us)) return "Command changed.";
+      if (CBZ.player?.dead || (held ? !(o.holds && o.holds()) : nation() !== president || (!president && CBZ.armyStrikeCountry?.(key) !== us))) return "Command changed.";
       if (bunker && !bunkerChoices(us).some(b => b.id === item?.id && b.owner === item.owner && b.x === x && b.z === z)) return "Site no longer available.";
       const g = gate(key, { nation:us, load:false, preview:true, target:{ x,z } });
       return g.ok ? "" : g.why;
@@ -1734,7 +1599,7 @@
         if (validateAt(x,z,item)) { o.onCancel?.(); return; }
         const tg = { x, z, label:label || labelAt(x,z), nation:nationAt(x,z), src:"pick" };
         if (bunker) { tg.bunkerId = item.id; tg.bunkerOwner = item.owner; }
-        if (president && o.onPick) return o.onPick(tg);
+        if ((president || held) && o.onPick) return o.onPick(tg);
         const result = president ? press(key, tg) : order(key, { nation:us, target:tg, general:true });
         o.onResult?.(result);
       },
@@ -1749,93 +1614,6 @@
     if (P && typeof P.press === "function") return P.press(key, { target:tg });
     return order(key, { target: tg });
   }
-  function endOp() {
-    const op = FB.op; FB.op = null;
-    if (op?.phase === "pick" && CBZ.fullMap?.picking?.()) CBZ.fullMap.close(false);
-    if (op && inHand(op.ch)) CBZ.carry.as(op.ch, FB.mesh, "hang", HOW);
-  }
-  function footballNuke(p) {
-    if (FB.op || FB.ped !== p || p.dead) return;
-    const ch = p.char;
-    const us = nation();
-    // the means, before the case comes up (the refusal is his, in one line)
-    const ready = gate("nuke", { load:false, target: { x: 0, z: 0, label: "", nation: null } });
-    if (!ready.ok) { aideSay(p, { ok: false, why: missingLine("nuke") || ready.why }); return; }
-    FB.op = { phase: "open", t: 0, ped: p, ch: ch, us: us };
-    if (inHand(ch)) { CBZ.carry.as(ch, FB.mesh, "out"); CBZ.carry.open(ch, FB.mesh, 1); }
-    aideSay(p, { ok: true, line: "Sir." });
-  }
-  function closeCase(op) { op.phase = "close"; op.t = 0; if (inHand(op.ch)) CBZ.carry.open(op.ch, FB.mesh, 0); }
-  function tickOp(dt) {
-    const op = FB.op;
-    if (!op) return;
-    if (op.ped !== FB.ped || !op.ped || op.ped.dead || op.ped.ko > 0 || CBZ.player?.dead || op.us !== nation()) {
-      if (inHand(op.ch)) CBZ.carry.open(op.ch, FB.mesh, 0);
-      endOp();
-      return;
-    }
-    op.t += dt;
-    if (op.phase === "open" && op.t >= FB_OPEN_S) {
-      op.phase = "pick";
-      const r = pick("nuke", {
-        onPick: function (tg) {
-          if (FB.op !== op) return;
-          if (FB.ped === op.ped && !op.ped.dead && !(op.ped.ko > 0) && op.us === nation()) aideSay(op.ped, press("nuke", tg));
-          closeCase(op);
-        },
-        onCancel: function () { if (FB.op === op) closeCase(op); },
-      });
-      if (!r.ok) { aideSay(op.ped, r); closeCase(op); }
-    } else if (op.phase === "close" && op.t >= FB_CLOSE_S) endOp();
-  }
-  function wireFootball(p) {
-    if (p._footballWired || !CBZ.interactions || !CBZ.interactions.registerFor) return;
-    p._footballWired = true;
-    CBZ.interactions.registerFor(p, {
-      id: "football-nuke", slot: "e", prio: 46, campaignSafe: true, bad: true, label: "Nuke",
-      canShow: function () { return FB.ped === p && !p.dead && !FB.op && !!nation(); },
-      onSelect: function () { footballNuke(p); },
-    });
-  }
-  // may this man take the case? hands free: alive, a rig, gun away, not fighting
-  function freeHands(q) {
-    if (!q || q.dead || !q.group || q.rage || q.state === "fight") return false;
-    if (CBZ.gunDiscipline && CBZ.gunDiscipline.drawn(q)) return false;
-    return !(q._carries && q._carries.what !== "football");
-  }
-  function tickFootball() {
-    const us = nation();
-    let refs = [];
-    if (us && CBZ.protection && CBZ.protection.get) {
-      let det = null;
-      try { det = CBZ.protection.get("off_" + us); } catch (e) { det = null; }
-      refs = (det && det.memberPedRefs) || [];
-    }
-    if (!us || !refs.length) { if (FB.ped || FB.mesh || FB.down) dropFootball(); return; }
-    const p = FB.ped;
-    // the carrier fell or left the detail: the case goes down where he was
-    if (p && (p.dead || refs.indexOf(p) < 0)) setDownFootball(p.dead ? "killed" : "left");
-    if (FB.ped) { holdFootball(); return; }
-    // nobody has it: a case on the ground goes to the first free hand in reach
-    if (FB.down) {
-      for (let i = 0; i < refs.length; i++) {
-        const q = refs[i];
-        if (!freeHands(q) || !q.pos) continue;
-        if (Math.hypot(q.pos.x - FB.down.x, q.pos.z - FB.down.z) > FB_REACH) continue;
-        giveFootball(q);
-        return;
-      }
-      if (CLOCK - FB.down.t < FB_REISSUE) return;
-      if (FB.down.mesh && FB.down.mesh.parent) FB.down.mesh.parent.remove(FB.down.mesh);
-      FB.down = null;                                // the backup football
-    }
-    // first issue: a member who is not the shift leader (he runs the detail)
-    let want = null;
-    for (let i = 0; i < refs.length && !want; i++) { const q = refs[i]; if (freeHands(q) && q._protRole !== "shift-leader") want = q; }
-    for (let i = 0; i < refs.length && !want; i++) { const q = refs[i]; if (freeHands(q)) want = q; }
-    if (want) giveFootball(want);
-  }
-
   // ================================================================ THE TICK
   // the bus: a war puts both leaders underground
   let _busWired = false;
@@ -1871,19 +1649,17 @@
         if (c && placeBuilt(c.id)) { try { syncFleet(c.id); } catch (e) {} }
       }
     }
-    try { tickFootball(); } catch (e) {}
     try { tickRaids(); } catch (e) {}
     try { tickRetaliation(); } catch (e) {}
   }
   CBZ.onUpdate && CBZ.onUpdate(46.4, function (dt) {
     if (g.mode !== "city") {
-      if (PEND.length || LAUNCH_Q.length || RET || FB.ped) { PEND.length = 0; LAUNCH_Q.length = 0; RET = null; RAID.t = null; dropFootball(); }
+      if (PEND.length || LAUNCH_Q.length || RET) { PEND.length = 0; LAUNCH_Q.length = 0; RET = null; RAID.t = null; }
       return;
     }
     if (g.state !== "playing") return;
     CLOCK += dt;
     if (LAUNCH_Q.length) { try { tickLaunchQueue(dt); } catch (e) {} }
-    if (FB.op) { try { tickOp(dt); } catch (e) { FB.op = null; } }
     _acc += dt;
     if (_acc < 1) return;
     _acc = 0;
@@ -1902,7 +1678,7 @@
       treasury: us && polGet(us) ? Math.round(polGet(us).treasury || 0) : 0,
       deliveries: W().deliveries.filter(function (d) { return d.nation === us; }).map(function (d) { return { key: d.key, due: d.due }; }),
       target: target(), raidIn: RAID.t, inFlight: PEND.length, retaliation: RET ? Math.max(0, RET.at - CLOCK) : null,
-      football: !!FB.ped, sheltered: us ? sheltered(us) : false,
+      football: !!(CBZ.football && us && CBZ.football.holder(us)), sheltered: us ? sheltered(us) : false,
       bunkerTarget: (function () { const b = bunkerTarget(); return b ? { id: b.id, owner: b.owner, name: b.name } : null; })(),
       station: us ? W().stations[us] || null : null,
     };
@@ -1922,8 +1698,9 @@
     // THE TARGET BOARD: pick(key, {onPick(target), onCancel}) checks the means,
     // then opens CBZ.fullMap.pick with the payload's blast rings
     pick: pick, rings: payloadRings, reviewStrike, bunkerChoices,
-    // the football: the case model (lab kits shoot it), and the aide's order
-    footballCase: briefcase, footballOrder: function () { if (FB.ped) footballNuke(FB.ped); return !!FB.op; },
+    // one warhead less: somebody else's machine sent it (city/football.js)
+    spent: function (us, key) { const T = A(), pl = T && T.payloads[key], d = pl && pl.store && T.stores[pl.store], m = milOf(us); if (d && m && m[d.field] > 0) m[d.field]--; },
+    press: press,
     // procurement
     canBuy: canBuy, buy: buy, buyables: function () {
       const T = A(); if (!T) return [];

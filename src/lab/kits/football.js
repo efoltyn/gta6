@@ -5,7 +5,7 @@
    looks dumb. He doesn't carry it correctly."
 
    One agent of the detail (the black suit, core/stage.js "agent") carries
-   the game's own case (city/warroom.js) in his left hand the way everybody
+   the game's own case (city/football.js) in his left hand the way everybody
    carries one (CBZ.carry, entities/carry.js): hung plumb from the fist by its
    handle, a damped pendulum on the grip; at `open` s he holds it out flat in
    front of him and the lid opens (the order's first beat).
@@ -23,7 +23,7 @@
 CBZ.lab.kit("football", {
   about: "the military aide carries the nuclear football: does it hang from his hand like a real case through walk/turn/run, and open",
   uses: ["person"],
-  files: ["src/city/warroom.js"],
+  files: ["src/city/warroom.js", "src/city/football.js"],
   params: { open: 17 },
   duration: 20,
   setup: function (W, P) {
@@ -87,10 +87,10 @@ CBZ.lab.kit("football", {
     });
     return [
       [0.05, function () {
-        mesh = CBZ.warroom && CBZ.warroom.footballCase ? CBZ.warroom.footballCase() : null;
+        mesh = CBZ.football ? CBZ.football.mesh() : null;
         if (mesh) { CBZ.carry(ch, mesh, { how: "hang", side: "l", now: true }); caseCorners(); }
         W.marks.mesh = mesh;
-        W.event("aide", mesh ? "takes the case" : "NO CASE: warroom.footballCase missing");
+        W.event("aide", mesh ? "takes the case" : "NO CASE: CBZ.football missing");
       }, "the aide takes the football in his left hand"],
       [2.0, function () { aide.walkTo(0, 9, 1.4); }, "walk"],
       [8.4, function () { aide.walkTo(4, 12.5, 1.4); }, "turn right"],

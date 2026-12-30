@@ -2549,9 +2549,52 @@
     m.alarm = Math.max(m.alarm, clamp(0.25 + r * 0.012, 0.25, 0.6));
     m.alarmX = x; m.alarmZ = z;
   }
+  // a crowd that shots do not turn round any more
+  function tooAngry(m) { return m.overrun || m.breached || m.stage === "breach" || m.stage === "inside" || (!m.bar && m.stage === "confront" && m.anger >= 0.62); }
+  /* AND STILL NOBODY STANDS BESIDE A GUN THAT IS GOING OFF. Such a crowd stays, but
+     the ones round the shots let go of whom they have and get away from there; for a
+     while nobody goes for him again. (They used to go on beating him under fire.) */
+  function flinch(m, x, z) {
+    if (m.t - (m.flinchT || -99) < 0.9) return; m.flinchT = m.t;
+    if (m.him) { m.him.hitT = Math.max(m.him.hitT || 0, m.t + 7); m.him.heat *= 0.6; }
+    for (let k = 0; k < RIGS.length; k++) {
+      const R = RIGS[k], q = R && R.ped; if (!q || R.cop || q.dead || q.restraint || amob[R.i] !== m.slot || h01(R.i, m.flinchT * 10 | 0, 161) > 0.88) continue;
+      if (Math.hypot(q.pos.x - x, q.pos.z - z) < 24) runFrom(R.i, q, x, z, 5 + h01(R.i, stepN, 162) * 5);
+    }
+    if (m.G) ST.panic(x, z, 20, { secs: 7, quick: true, only: m.G });
+  }
+  function runFrom(i, q, x, z, secs) {
+    q.rage = null; q.mem = null; if (q.state === "fight" || q.state === "confront") q.state = "idle";
+    if (lying(q)) return;
+    aact[i] = 0; ST.flee(i, x, z, secs); if (CBZ.cityBrain && CBZ.cityBrain.perform) { try { CBZ.cityBrain.perform(q, "flee", { x: x, z: z, armed: true }); } catch (e) {} }
+  }
+  // guns are up and somebody shouts it (city/handsoff.js): whoever only stands there looking gives ground
+  function cower(x, z, r) {
+    let n = 0;
+    for (let mi = 0; mi < MOBS.length; mi++) {
+      const m = MOBS[mi]; if (!m || m.gone || m.support || Math.hypot(m.centroid.x - x, m.centroid.z - z) > r + knot(m)) continue;
+      if (m.him) m.him.hitT = Math.max(m.him.hitT || 0, m.t + 1.2);
+      for (let k = 0; k < m.agents.length; k++) {
+        const i = m.agents[k]; if (amob[i] !== m.slot || aside[i] !== 0 || S.life[i] !== ST.ALIVE || aact[i] === ACT.flee) continue;
+        const d = Math.hypot(ax[i] - x, az[i] - z), q = d < r ? rigPed(i) : null; if (d >= r || (q && (q.rage || q.restraint || lying(q))) || h01(i, stepN, 163) > 0.75) continue;
+        ST.flee(i, x, z, 2 + h01(i, stepN, 164) * 3); n++;
+      }
+    }
+    return n;
+  }
+  // he has been put on his back by somebody who does it for a living: he goes home
+  function sendOff(q, x, z) {
+    for (let k = 0; k < RIGS.length; k++) {
+      const R = RIGS[k]; if (!R || R.ped !== q || !(amob[R.i] >= 0)) continue;
+      const m = MOBS[amob[R.i]]; if (!m) return false;
+      if (!agone[R.i] && arole[R.i] !== ROLE.leader) { agone[R.i] = 1; m.leavers = (m.leavers | 0) + 1; }
+      runFrom(R.i, q, x, z, 9); return true;
+    }
+    return false;
+  }
   function stampede(m, x, z) {
     if (m.gone || (m.stage === "disperse" && m.fleeFrom)) return;
-    if (m.overrun || m.breached || m.stage === "breach" || m.stage === "inside" || (!m.bar && m.stage === "confront" && m.anger >= 0.62)) return;
+    if (tooAngry(m)) { flinch(m, x, z); return; }
     if (m.t - m.stampT < 3) return;
     m.stampT = m.t;
     if (comesBack(m)) { scare(m, x, z); return; }
@@ -2583,7 +2626,6 @@
     _shotT = CLOCK;
     for (let mi = 0; mi < MOBS.length; mi++) {
       const m = MOBS[mi]; if (!m || m.gone) continue;
-      if (m.overrun || m.breached || m.stage === "breach" || m.stage === "inside" || (!m.bar && m.stage === "confront" && m.anger >= 0.62)) continue;
       const d = Math.hypot(m.centroid.x - x, m.centroid.z - z) - knot(m);
       if (d < (loud || 60)) stampede(m, x, z);
     }
@@ -2798,6 +2840,7 @@
         const d = Math.hypot(ax[i] - P.x, az[i] - P.z); if (d > SEE_R) continue;
         const q = rigPed(i);
         if (q && q.rage === PA) { atHim++; hands.push(q); continue; }
+        if (q && q.rage && q._hoBy) { atHim++; continue; }           // (one of his men has him: he is one of those who are at him all the same)
         if (q && (lying(q) || q.restraint || q.rage)) continue;
         L.push({ i: i, d: d }); if (d < 6) close++;
       }
@@ -3797,7 +3840,7 @@
     },
   });
   CBZ.mob = {
-    form: form, swell: swell, lull: lull,
+    form: form, swell: swell, lull: lull, cower: cower, sendOff: sendOff,
     boundary, holdAtBoundary, startEscape,
     // gas again and again: each time fewer of them run, and not for so long
     gassed: function (id) { const m = mobById(id); if (!m) return 0; const n = m.gassed++; lull(id, [270, 140, 60][Math.min(n, 2)], { back: [7, 5, 3][Math.min(n, 2)] }); return n + 1; },

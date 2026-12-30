@@ -1276,6 +1276,7 @@
   function broken(p) { return !!(p && p._stormer && (p.armed || p._stormIn)); }
   function handsOnly(q) {
     const t = q.rage;
+    if (q._ho) return;                                                // (somebody is beating the man he guards: city/handsoff.js)
     if (!t || !t._mob || t.armed || broken(t) || q._order || (t._stormer && q.hp < (q.maxHp || 100) * 0.4)) return;
     q.rage = null; if (q.mem === t) q.mem = null;
     if (q.state === "fight" || q.state === "confront") q.state = "walk";
@@ -1337,11 +1338,19 @@
     const w = ward.pos, at = hyp(w.x, w.z, x, z) < 6; if (at && hyp(q.pos.x, q.pos.z, w.x, w.z) < 1.4) return false;
     travel(q, at ? w.x : x, at ? w.z : z, w.y || 0, true, dt, null); return true;
   }
+  // SENT SOMEWHERE and on his way there at a run, by the doors and the stairs (null: that is over)
+  const _errTo = { pos: { x: 0, y: 0, z: 0 } };
+  function errand(q, x, y, z, dt) {
+    if (x == null) { stopTravel(q); release(q); return; }
+    if (q._protIndoor || q.staffPost) unpostIndoor(q); q._protInbound = null; q._protFar = false;
+    _errTo.pos.x = x; _errTo.pos.y = y || 0; _errTo.pos.z = z; if (q.state !== "walk") q.state = "walk";
+    if (!throughHouse(q, x, z, dt || 0.03, _errTo)) order(q, x, z, 5.2, null, false, 0, 0, 0.3);
+  }
   function pickLine(L, q) { return L[Math.floor(((q.pos.x * 7.3 + q.pos.z * 3.1) % 1 + 1) % 1 * L.length)]; }
   function engage(ped, t) {
     if (!t || t.dead || friendly(t) || t.restraint || t._custody) return;
     if (t._stormer && !broken(t) && !(ped && ped._order)) return;      // (hands: he meets the one who comes at him)
-    if (ped && ped._carries) return;  // the football aide does not fight (city/warroom.js THE FOOTBALL)
+    if (ped && ped._carries) return;  // the football aide does not fight (city/football.js)
     release(ped);                     // the fight brain (peds.js + combat_iq) moves him now
     ped.rage = t; ped.state = "fight"; ped.path = null; ped.pause = 0; ped._boardRun = false;
     ped.fear = 0; ped.alarmed = Math.max(ped.alarmed || 0, 8);
@@ -2415,7 +2424,7 @@
     "counter-sniper fire": 1, "long gun": 1, "armed at the gate": 1, "principal hit": 1, assassination: 1, lockdown: 1,
     attack: 1, "attack at the gate": 1 };
   function busyUnit(q) {
-    if (!q || q.dead) return true;
+    if (!q || q.dead || q._errand) return true;
     if (CBZ.boardingHolds && CBZ.boardingHolds(q)) return true;
     if (q.state === "fight" && q.rage && !q.rage.dead) return true;
     if (q.state === "confront" && q._powerOf) return true;          // power.js's drawn stage owns him
@@ -2440,11 +2449,16 @@
     // only then; an unarmed gate breach is a tight formation, not drawn guns)
     e.gun = !!(ps && ps.posture !== "normal" && GUN_REASONS[ps.reason]);
     e.threatAt.x = ps ? ps.at.x : 0; e.threatAt.z = ps ? ps.at.z : 0;
+    // HANDS, NOT GUNS: nobody ducks from a fist and nobody draws for one (city/handsoff.js says when it is more than that)
+    const H = CBZ.handsOff ? CBZ.handsOff.of(key) : null;
+    e.fists = !!H && !(ps && ps.posture !== "normal" && /^(gunfire|explosion|weapon aimed|counter-sniper fire|assassination)$/.test(ps.reason || ""));
+    e.deadly = !!H && H.level >= 2;
+    if (e.fists && !e.deadly && (ps.reason === "principal hit" || ps.reason === "attacker" || ps.reason === "gate breach")) e.gun = false;
     e.crowd = ps ? (ps._crowd | 0) : 0;
     e.door = !!(principal && principal.pos && nearDoor(principal.pos.x, principal.pos.z));
     e.peds = CBZ.cityPeds || null;
     e.also = own ? null : playerActor();          // they look at YOU too, when you are not the man
-    if (e.hostile && clock - (e.handsT || -9) > 0.25) { e.handsT = clock; seize(key, e.threat, principal); }
+    if (e.hostile && !H && clock - (e.handsT || -9) > 0.25) { e.handsT = clock; seize(key, e.threat, principal); }
     return e;
   }
   // an officeholder's detail (officials.js) gets its own posture record,
@@ -2478,6 +2492,7 @@
     try { guards = CBZ.powerGuardsOf(ped); } catch (e) { guards = null; }
     _ring.length = 0;
     if (guards) for (let i = 0; i < guards.length; i++) { const q = guards[i]; if (q && !q.dead && (q._post || !q._powerCop)) _ring.push(q); }
+    if (CBZ.handsOff) CBZ.handsOff.step("pres:npc", ped, _ring, dt, HANDS);
     B.escort("pres:npc", ped, _ring, dt, envFor(ps, ped, "pres:npc"));
   }
   // the SAME brain for any power.js principal's ring (a hitman target's
@@ -2573,12 +2588,7 @@
     let lm = null, ap = null;
     for (let i = 0; i < rooms.length; i++) if (rooms[i] && rooms[i].key === "ovaloffice") { lm = rooms[i].landmarks; ap = rooms[i].approach; break; }
     // inside the oval itself (not the study behind the wall beside the door)
-    const inOval = function (x, z) {
-      if (!ap || !ap.depth || !ap.span) return true;
-      const u = (x - ap.x) * ap.nx + (z - ap.z) * ap.nz, v = (x - ap.x) * ap.tx + (z - ap.z) * ap.tz;
-      const hd = ap.depth / 2, hs = ap.span / 2;
-      return ((u - hd) / hd) * ((u - hd) / hd) + (v / hs) * (v / hs) < 0.86;
-    };
+    const inside_ = function (x, z) { return inOval(ap, x, z, 0.86); };
     const line = [D.out2, D.door, D.inside];
     if (lm && lm.staffAisle0 && lm.staffAisle1) {
       const d0 = Math.hypot(lm.staffAisle0.x - D.inside.x, lm.staffAisle0.z - D.inside.z), d1 = Math.hypot(lm.staffAisle1.x - D.inside.x, lm.staffAisle1.z - D.inside.z);
@@ -2596,12 +2606,12 @@
     };
     // the side of the door: outward along (ox, oz) is the outer office
     const side = function (x, z) { return (x - D.door.x) * D.ox + (z - D.door.z) * D.oz; };
-    if (off(post.x, post.z) >= NEED && (inside ? side(post.x, post.z) < -0.3 && inOval(post.x, post.z) : side(post.x, post.z) > 0.3)) return post;
+    if (off(post.x, post.z) >= NEED && (inside ? side(post.x, post.z) < -0.3 && inside_(post.x, post.z) : side(post.x, post.z) > 0.3)) return post;
     let best = null, bd = 1e9;
     for (let dx = -3; dx <= 3.001; dx += 0.25) for (let dz = -3; dz <= 3.001; dz += 0.25) {
       const x = post.x + dx, z = post.z + dz, d = dx * dx + dz * dz;
       if (d >= bd) continue;
-      if (inside ? (side(x, z) > -0.6 || !inOval(x, z)) : side(x, z) < 0.6) continue;
+      if (inside ? (side(x, z) > -0.6 || !inside_(x, z)) : side(x, z) < 0.6) continue;
       if (off(x, z) < NEED || !standable(x, z, post.y)) continue;
       best = { x: x, z: z, y: post.y, face: post.face }; bd = d;
     }
@@ -2788,7 +2798,7 @@
     const ki = i - 1, bld = isPres ? indoorBuilding(P) : null;
     const s = bld ? station(P, bld, readOfficeRoom(), ki, i === 0) : null;
     if (s && offstage(s.x, s.z, s.y, true)) return s;
-    if (s && s.tag === "portal") {
+    if (s && (s.tag === "portal" || s.tag === "far")) {
       // his post by the desk is in plain view: he is the man coming in to take it
       const O = CBZ.presidentOffice, D = O && O.doorway ? O.doorway() : null;
       if (D && D.out2 && offstage(D.out2.x, D.out2.z, s.y, true)) return { x: D.out2.x, z: D.out2.z, y: s.y, face: s.face };
@@ -3181,20 +3191,132 @@
     if (q._protIndoor) { q._protIndoor = null; q.staffPost = null; }
   }
   /* WHERE HE STANDS WHEN THE PRESIDENT IS INDOORS (null: he walks with him).
-     In his office: one man inside it, one in the outer office, the shift
-     leader and the rest at the two front doors. Upstairs in the residence: one
-     on the landing of his floor, one at the foot of the stair. Anywhere on a
-     ground floor: at that building's door, ready to go. (The pair used to hold
-     the empty Oval Office while he slept in the other house.) */
+     Every man of the detail is on the way somebody would have to come to get to
+     him, and the nearest of them can see him:
+       in his office      two in the room with him (one by the staff door, one
+                          across from it), one in the outer office, one in the
+                          corridor, one at the head of the stair, one at the
+                          front door
+       upstairs at home   the landing, the head and the foot of the stair, the
+                          front door; nobody in his bedroom
+       anywhere else      two walk with him, wherever he goes; the stair and the
+                          front door are held
+     The old plan put four of six at front doors, one of them at the other house,
+     47 m from the man he guards: he sat at his desk with nobody to call. The
+     places along the way are read off the way itself (linePosts), so they are
+     right in every house he may have. */
   function station(P, bld, room, ki, leader) {
-    const y = P.pos.y || 0;
-    if (bld === "wing" && room && Math.abs(y - (room.floorY || 0)) < 1.5 && (ki === 0 || ki === 1)) {
-      const p = officeDoorPost(room, ki === 0); if (p) { p.tag = "portal"; return p; }
+    const y = P.pos.y || 0, me = leader ? 0 : ki + 1;                             // 0 the shift leader, 1 the aide with the case, 2.. the rest
+    if (bld === "wing" && room && Math.abs(y - (room.floorY || 0)) < 1.5) {
+      const here = inOval(room.approach, P.pos.x, P.pos.z, 1.1), out = officeDoorPost(room, false);
+      if (me < 2) return here ? (me ? tagged(officeFarPost(room), "far") : tagged(officeDoorPost(room, true), "portal")) : null;
+      if (me === 2 && out) return tagged(out, "outer");
+      const L = linePosts("office", out, "wing");
+      if (me === 3 && L.hall) return L.hall;
+      if (me === 4 && L.head) return L.head;
+      return doorPost("wing", me === 3 ? 1 : me === 4 ? 2 : me - 5);
     }
-    if (bld === "mansion" && y > 2.5 && ki === 0) { const s = houseSpot("stateresidence", "landing", y); if (s) return s; }
-    if (bld === "mansion" && y > 2.5 && ki === 1) { const s = houseSpot("statehall", "grandStair", null); if (s) return s; }
-    if (ki === 2) return doorPost(bld === "mansion" ? "wing" : "mansion", 0);
-    return doorPost(bld, leader ? 0 : ki === 0 ? 1 : ki === 1 ? 2 : ki);
+    if (bld === "mansion" && y > 2.5) {
+      const land = houseSpot("stateresidence", "landing", y), L = linePosts("home", land, "mansion");
+      const s = me === 0 ? tagged(land, "landing") : me === 1 ? L.head || L.hall : me === 2 ? L.foot || tagged(houseSpot("statehall", "grandStair", null), "stair") : null;
+      return s || doorPost("mansion", Math.max(0, me - 3));
+    }
+    if (me < 2) return null;
+    if (me === 2) { const s = bld === "mansion" ? tagged(houseSpot("statehall", "grandStair", null), "stair") : linePosts("office", officeDoorPost(room, false), "wing").foot; if (s) return s; }
+    return doorPost(bld, Math.max(0, me - 3));
+  }
+  function tagged(s, tag) { if (s) s.tag = tag; return s; }
+  // is (x, z) inside the oval of the office (k: 1 its wall, less: well inside)
+  function inOval(ap, x, z, k) {
+    if (!ap || !ap.depth || !ap.span) return true;
+    const u = (x - ap.x) * ap.nx + (z - ap.z) * ap.nz, v = (x - ap.x) * ap.tx + (z - ap.z) * ap.tz, hd = ap.depth / 2, hs = ap.span / 2;
+    return ((u - hd) / hd) * ((u - hd) / hd) + (v / hs) * (v / hs) < k;
+  }
+  // the second man in the room: across from the first, by the wall, off the aisle
+  // and out of the places the staff and the visitors stand and sit
+  let _far = null;
+  function officeFarPost(room) {
+    const a = officeDoorPost(room, true), ap = room && room.approach; if (!a || !ap || !ap.depth) return a;
+    const id = Math.round(a.x * 10) + ":" + Math.round(a.z * 10); if (_far && _far.id === id) return _far.s;
+    const O = CBZ.presidentOffice, D = O && O.doorway ? O.doorway() : null, lm = room.landmarks, y = room.floorY || 0; if (!D) return null;
+    const u0 = (a.x - ap.x) * ap.nx + (a.z - ap.z) * ap.nz, v0 = (a.x - ap.x) * ap.tx + (a.z - ap.z) * ap.tz, busy = [];
+    for (const k in lm) if (/^(chiefSpot|line\d|pressSpot|visitorSofa|staffAisle\d|staffDoor|arrivalPortal|presidentialDesk|tv)$/.test(k) && lm[k] && lm[k].x != null) busy.push(lm[k]);
+    let best = null, bd = 1e9;
+    for (let u = 0.6; u < ap.depth - 0.6; u += 0.3) for (let v = -ap.span / 2 + 0.5; v < ap.span / 2 - 0.4; v += 0.3) {
+      const d = Math.hypot(u - u0, v + v0); if (d >= bd) continue;
+      const x = ap.x + ap.nx * u + ap.tx * v, z = ap.z + ap.nz * u + ap.tz * v;
+      if (!inOval(ap, x, z, 0.86) || busy.some(function (b) { return hyp(b.x, b.z, x, z) < 1.05; }) || !standable(x, z, y)) continue;
+      best = { x: x, z: z }; bd = d;
+    }
+    const cx = ap.x + ap.nx * ap.depth / 2, cz = ap.z + ap.nz * ap.depth / 2;
+    const s = best ? { x: best.x, z: best.z, y: y, face: Math.atan2(cx - best.x, cz - best.z) } : null;
+    _far = { id: id, s: s }; return s;
+  }
+  /* THE POSTS ALONG THE WAY from his door down to the front door: in the
+     corridor, at the head of the stair, at its foot. Each stands to the side of
+     the line people walk, against the wall, facing who comes. */
+  const LINES = {};
+  function linePosts(key, from, name) {
+    const O = CBZ.presidentOffice, to = stepOf(name), M = LINES[key];
+    if (!from || !to || !O || !O.houseRoute) return {};
+    if (M && clock < M.until && hyp(M.x, M.z, from.x, from.z) < 0.5) return M.p;
+    let w = null; WAYS.forEach(function (o) { if (o.pts && sameSpot(o.a, from, 0.6) && sameSpot(o.b, to, 1.2)) w = o.pts; });
+    if (!w) w = onCut() ? planWay(O, from, to) : wayFor(O, from, to);
+    if (!w) return M && M.p || {};
+    // (the way in half metres: its corners alone are not where a man stands)
+    const fine = [{ x: from.x, y: from.y || 0, z: from.z }];
+    for (let i = 0; i < w.length; i++) {
+      const a = fine[fine.length - 1], q = w[i], l = hyp(a.x, a.z, q.x, q.z), n = Math.max(1, Math.ceil(l / 0.5));
+      for (let k = 1; k <= n; k++) fine.push({ x: a.x + (q.x - a.x) * k / n, y: a.y + ((q.y || 0) - a.y) * k / n, z: a.z + (q.z - a.z) * k / n, door: k === n && q.door });
+    }
+    w = fine;
+    const p = {}, y0 = from.y || 0; let dist = 0, door = -9, hall = -1, head = -1, foot = -1;
+    for (let i = 1; i < w.length; i++) {
+      const a = w[i - 1], q = w[i], y = q.y || 0; dist += hyp(a.x, a.z, q.x, q.z);
+      if (q.door) { door = dist; if (dist < 9) hall = -1; }
+      if (Math.abs(y - y0) < 0.4 && foot < 0) { if (Math.abs(y - y0) < 0.08) head = i; if (hall < 0 && dist > 3.5 && dist - door > 2) hall = i; }
+      else if (foot < 0 && y < (to.y || 0) + 0.6 && y0 - y > 1.5) foot = i;
+    }
+    if (foot < 0) head = -1;
+    if (hall >= 0) p.hall = tagged(aside(w, hall, y0, []), "hall");
+    if (head >= 0) p.head = tagged(aside(w, head, y0, p.hall ? [p.hall] : []), "head");
+    if (foot >= 0) p.foot = tagged(aside(w, foot, w[foot].y || 0, []), "foot");
+    LINES[key] = { x: from.x, z: from.z, p: p, until: clock + (p.hall || p.head ? 120 : 8) };
+    return p;
+  }
+  function aside(w, i, y, taken) {
+    const O = CBZ.presidentOffice, c = w[i], n = w[Math.min(i + 3, w.length - 1)], b = w[Math.max(0, i - 3)];
+    let dx = n.x - c.x, dz = n.z - c.z; if (Math.hypot(dx, dz) < 0.3) { dx = c.x - b.x; dz = c.z - b.z; } const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+    const L = O.colsNear ? O.colsNear(c.x - 4, c.x + 4, c.z - 4, c.z + 4) : null; let best = null, bs = 1e9;
+    for (let al = -2.4; al <= 2.41; al += 0.4) for (let sd = -2; sd <= 2.01; sd += 0.2) {
+      if (Math.abs(sd) < 0.7) continue;
+      const x = c.x + dx * al - dz * sd, z = c.z + dz * al + dx * sd, sc = Math.abs(al) * 0.6 + Math.abs(Math.abs(sd) - 0.9); if (sc >= bs) continue;
+      if (taken.some(function (t) { return hyp(t.x, t.z, x, z) < 2.2; })) continue;
+      let near = 1e9;
+      for (let k = 1; k < w.length; k++) {
+        const A = w[k - 1], B = w[k]; if (Math.abs((A.y || 0) - y) > 0.8 && Math.abs((B.y || 0) - y) > 0.8) continue;
+        const ux = B.x - A.x, uz = B.z - A.z, t = clamp(((x - A.x) * ux + (z - A.z) * uz) / (ux * ux + uz * uz || 1e-9), 0, 1); near = Math.min(near, hyp(A.x + ux * t, A.z + uz * t, x, z));
+      }
+      if (near < 0.68 || !standable(x, z, y, L)) continue;
+      let g0 = y; if (CBZ.groundAt) { try { g0 = CBZ.groundAt(x, z, y + 0.4); } catch (e) { g0 = -99; } }
+      if (Math.abs(g0 - y) > 0.25 || !straight({ x: c.x, y: y, z: c.z }, { x: x, z: z })) continue;
+      best = { x: x, z: z, y: g0, face: Math.atan2(dx + (c.x - x) * 0.6, dz + (c.z - z) * 0.6) }; bs = sc;
+    }
+    return best;
+  }
+  /* A MAN AT HIS POST IS AWAKE. He turns to who comes by, and when nobody does
+     his eyes go over his half of the room, a few seconds each way. */
+  function watch(q, face, dt) {
+    if ((q._wchT = (q._wchT || 0) - dt) <= 0) {
+      q._wchT = 0.5; q._wchY = null; let bd = 5.5; const L = CBZ.cityPeds || [], y = q.pos.y || 0, look = function (p) {
+        const d = hyp(p.pos.x, p.pos.z, q.pos.x, q.pos.z); if (d >= bd || d < 0.5 || Math.abs((p.pos.y || 0) - y) > 1.5) return;
+        const a = yawTo(q, p.pos.x, p.pos.z), o = Math.atan2(Math.sin(a - face), Math.cos(a - face)); if (Math.abs(o) > 1.7) return; bd = d; q._wchY = face + clamp(o, -1.2, 1.2);
+      };
+      for (let i = 0; i < L.length; i++) { const p = L[i]; if (p && p !== q && !p.dead && p.pos && p.speed > 0.4 && !p._protUnit) look(p); }
+      if (PSTATE.speed > 0.6 && CBZ.player && CBZ.player.pos) look(CBZ.player);
+      if (q._wchY == null) { if ((q._wchN = (q._wchN || 0) - 1) <= 0) { q._wchN = 7 + rng() * 9; q._wchO = [0, 0.55, -0.55, 0.25, -0.25][Math.floor(rng() * 5)]; } q._wchY = face + (q._wchO || 0); }
+    }
+    turnTo(q, q._wchY != null ? q._wchY : face, dt);
   }
   const HSPOT = {};
   function houseSpot(key, mark, atY) {
@@ -3323,6 +3445,8 @@
     return _via;
   }
   // take him toward (x, y, z); returns how far he still is
+  // (three metres off, in the next room: he ran on the spot against the wall)
+  function walled(q, x, z) { if ((q._wlT || 0) < clock || q._wlX !== x || q._wlZ !== z) { q._wlT = clock + 0.4; q._wlX = x; q._wlZ = z; q._wl = !!(CBZ.wallBetween && CBZ.wallBetween(q.pos.x, q.pos.z, x, z, (q.pos.y || 0) + 1)); } return q._wl; }
   function travel(q, x, z, y, run, dt, face) {
     y = y || 0;
     const qy = q.pos.y || 0, d = hyp(q.pos.x, q.pos.z, x, z) + Math.abs(qy - y) * 3, O = CBZ.presidentOffice;
@@ -3334,7 +3458,7 @@
       const here = houseAt(q.pos.x, q.pos.z), there = houseAt(x, z);
       let to = null;
       if (here && here !== there) to = stepOf(here);
-      else if (there && (here === there ? Math.abs(qy - y) > 1 || d > 5 : true)) {
+      else if (there && (here === there ? Math.abs(qy - y) > 1 || d > 5 || walled(q, x, z) : true)) {
         if (here === there) to = { x: x, y: y, z: z };
         else { const s = stepOf(there); if (hyp(s.x, s.z, q.pos.x, q.pos.z) > 2.6) { stopTravel(q); goTo(q, s.x, s.z, run, dt, null); return d; } to = { x: x, y: y, z: z }; }
       }
@@ -3413,6 +3537,24 @@
       reeling(q) || (q.state === "fight" && !q.rage?.dead && isPlayerBody(q.rage) && q._guardHitAt != null);
   }
   CBZ.cityGuardOffPost = offPost;
+  // what city/handsoff.js asks of this file
+  const HANDS = {
+    friendly: friendly, say: function (q, t) { say(q, t, "#ffe2c8"); },
+    free: function (q) { return !offPost(q) && !q._custodyJob && !(CBZ.boardingHolds && CBZ.boardingHolds(q)); },
+    let: function (q) { stopTravel(q); release(q); if (q._protIndoor || q.staffPost) unpostIndoor(q); q._protInbound = null; q._protFar = false; },
+    go: function (q, x, z, sp, face) { order(q, x, z, sp, face, false, 0, 0, sp > 0 ? 0.15 : 0.6); q.state = "fight"; },
+    over: afterHands,
+  };
+  // hands on the President in the open, and what his men did about it, is seen by everybody there
+  function afterHands(o) {
+    if (o.key !== "player:pres" && o.key !== "pres:npc") return;
+    const Pol = CBZ.politics, d = o.dead | 0; if (!d && o.lost < 0.25) return;
+    if (Pol && Pol.event) { try { Pol.event("crowd-fight", { all: d ? -Math.min(6, 1.2 + d * 0.6) : 0.8, scandal: d ? Math.min(20, d * 3) : 0 }); } catch (e) {} }
+    emitPres("act", { verb: d ? "kill" : "exposed", by: "ss", news: true, breaking: true, at: o.at,
+      target: { kind: "person", name: null, title: "", notable: 0.5 },
+      headline: d ? "Secret Service shoots " + (d === 1 ? "a man" : d + " people") + " in a crowd" : "The President was beaten in the street",
+      sub: d ? "They were beating the President" : "His guards got him out" });
+  }
   const _form = [];
   function driveDetailAroundPlayer(det, ps, dt, isPres) {
     const down = isPres && CBZ.presTunnel ? CBZ.presTunnel.standIn() : null;       // (he has gone down behind the cupboard: they stand before it; prestunnel.js)
@@ -3440,6 +3582,8 @@
         }
       }
     }
+    const key = isPres ? "player:pres" : det.principal.kind === "player" ? "player:hired" : "det:" + det.id;
+    if (CBZ.handsOff && !down) CBZ.handsOff.step(key, principal, peds, dt, HANDS);
     _form.length = 0;
     let k = 0;                                   // non-leader index, by roster order (stable)
     for (let i = 0; i < n; i++) {
@@ -3450,6 +3594,8 @@
       const leader = q._protRole === "shift-leader";
       const ki = leader ? -1 : k++;
       if (offPost(q)) continue;
+      if (q._errand) continue;                                      // the nuclear briefcase: he is after it (city/football.js)
+      if (q._ho) { stopTravel(q); _form.push(q); continue; }        // he has somebody by the collar (city/handsoff.js)
       // (you hit him, or he stands between you and whom you hit: city/ownblow.js)
       if (CBZ.ownBlow && CBZ.ownBlow.busy(q) && !hot && !inCar) { stopTravel(q); if (q._protIndoor || q.staffPost) unpostIndoor(q); if (CBZ.ownBlow.drives(q)) continue; }
       if (q._secCar && q._secCar.st === "in") continue;             // THE TEAM CAR has him
@@ -3481,7 +3627,7 @@
         const s = station(P, bld, room, ki, leader);
         if (s) {
           const dd = hyp(q.pos.x, q.pos.z, s.x, s.z), dy = Math.abs((q.pos.y || 0) - s.y);
-          if (s.tag && q._protIndoor === s.tag && dd < 1.2 && dy < 1) { turnTo(q, s.face, dt); continue; }
+          if (s.tag && q._protIndoor === s.tag && dd < 1.2 && dy < 1) { watch(q, s.face, dt); continue; }
           if (q._protIndoor) unpostIndoor(q);
           if (dd < 0.5 && dy < 1) {
             stopTravel(q); q._protInbound = null; q._protFar = false;
@@ -3509,7 +3655,6 @@
     }
     // ---- THE FORMATION, THE SCAN, THE SHIELD: the detail brain -----------
     const B = DB(); if (!B || !principal) return;
-    const key = isPres ? "player:pres" : det.principal.kind === "player" ? "player:hired" : "det:" + det.id;
     B.escort(key, principal, _form, dt, envFor(ps, principal, key));
   }
 
@@ -4008,7 +4153,9 @@
     longShot: longShot,
     setGateOverrun: setGateOverrun,
     gateDefenseCount: gateDefenseCount,
-    relieve: relieve, inHouse: houseAt, giveGround: giveGround, fallBack: fallBack, his: his,
+    relieve: relieve, inHouse: houseAt, errand: errand, friendly: friendly,
+    // the ring round a President who is not the player: his men, him, and whose President he is
+    npcRing: function () { const b = PRESBODY.b, S = presCurrent(); return !b || isPlayerBody(b) || !_ring.length ? null : { men: _ring, body: b, us: (S && S.seatId && CBZ.polity && CBZ.polity.countryOf ? CBZ.polity.countryOf(S.seatId) : null) || "republic" }; }, giveGround: giveGround, fallBack: fallBack, his: his,
     challenged: challenged,
     _presidential: presidentialProbe,
     serialize: function () {
