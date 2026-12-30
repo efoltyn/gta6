@@ -192,6 +192,9 @@
         "</div>" +
         "<div class='stg-note' id='stgDebugNote'></div>" +
       "</div>" +
+      (CBZ.playLog ? "<div class='stg-section'>" +
+        checkRow("stgPlayLog", "Help the developer") +
+        "<div class='stg-note' id='stgPlayStatus' aria-live='polite'></div></div>" : "") +
       "<button class='stg-close' id='stgCloseBtn'>Done</button>";
 
     document.body.appendChild(panel);
@@ -291,7 +294,15 @@
     function refreshSoundUI() { elSnd.checked = prefs.sound !== false; elWords.closest(".stg-row").style.display = W && W.possible() ? "" : "none"; elWords.checked = !!W && W.allowed() === "yes"; }
     elSnd.addEventListener("change", function () { prefs.sound = elSnd.checked; savePrefs(prefs); if (CBZ.setSound) CBZ.setSound(prefs.sound); });
     elWords.addEventListener("change", function () { W.allowed(elWords.checked); });
-    panel._refresh = function () { refreshSoundUI(); refreshSeatUI(); refreshQualityUI(); refreshDebugUI(); };
+    const help = panel.querySelector("#stgPlayLog");
+    function refreshLog(){
+      if (!help) return;
+      help.checked = CBZ.playLog.enabled();
+      panel.querySelector("#stgPlayStatus").textContent = help.checked ?
+        "Encrypted gameplay, crash and performance logs · " + CBZ.playLog.status() : "Off";
+    }
+    if (help) help.addEventListener("change",function(){CBZ.playLog.toggle(help.checked); refreshLog();});
+    panel._refresh = function () { refreshLog(); refreshSoundUI(); refreshSeatUI(); refreshQualityUI(); refreshDebugUI(); };
     return panel;
   }
 

@@ -1754,6 +1754,7 @@
     // character assembly for another tick, as with a driver impact.
     const eye = CBZ.player?.pos;
     if (CBZ.isMobileDevice && eye && (gp.x-eye.x)**2 + (gp.z-eye.z)**2 < 36) CBZ.cityImpactAt = CBZ.now;
+    CBZ.playLog?.log("glass",eye ? Math.hypot(gp.x-eye.x,gp.z-eye.z) : -1,shatteredPanes);
     gp.shattered = true; shatteredPanes++; shatteredList.push(gp);
     if (gp.mesh) gp.mesh.visible = false;
     else paneShow(gp, false);          // pooled pane: zero its instance matrix

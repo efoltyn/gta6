@@ -725,7 +725,7 @@
       document.body.appendChild(goCard);
       goCard.querySelector("#cityGameOverBtn").addEventListener("click", function () {
         wipeSavedRun();   // idempotent — belt and braces before the reload
-        try { location.reload(); } catch (e) {}
+        try { CBZ.playLog?.log("restart"); location.reload(); } catch (e) {}
       });
     }
     const sub = goCard.querySelector("#cityGameOverSub");

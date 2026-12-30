@@ -61,6 +61,7 @@ function modePage(game,{home}){
   // HARNESS TRAP: set the mode before ANY game module, not merely config.js.
   // game.cbz: extra page switches set before any module (Stick City: STICK_LOOK)
   const boot=Object.assign({START_MODE:game.mode},game.cbz||{});
+  if (game.mode==='city') boot.DIAGNOSTIC_BUILD=parseInt(execFileSync('git',['rev-parse','HEAD'],{cwd:source,encoding:'utf8'}).slice(0,10),16);
   html=html.replace('</head>',`<meta name="description" content="${game.desc.replace(/"/g,'&quot;')}">\n<script>window.CBZ=Object.assign(window.CBZ||{},${JSON.stringify(boot)});</script>\n</head>`);
   const begin=html.indexOf('<div class="origin-label mode-strip-label">');
   const end=html.indexOf('</button>\n    </div>',begin);

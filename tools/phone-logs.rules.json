@@ -1,0 +1,16 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "reports": {
+      ".indexOn": ["at"],
+      "$slot": {
+        ".write": "newData.exists() && (!data.exists() || data.child('at').val() < now - 72000000)",
+        ".validate": "newData.hasChildren(['at','packet']) && $slot === 's' + ((newData.child('at').val() - (newData.child('at').val() % 1000)) / 1000 % 86400)",
+        "at": { ".validate": "newData.isNumber() && newData.val() >= now - 120000 && newData.val() <= now + 120000" },
+        "packet": { ".validate": "newData.isString() && newData.val().length >= 384 && newData.val().length <= 4064 && newData.val().matches(/^[a-zA-Z0-9+\\/=]+$/)" },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

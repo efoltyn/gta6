@@ -106,6 +106,7 @@
     else if (CBZ.jailHost && CBZ.jailHost.on) CBZ.jailHost.leave();
     if (s === "paused" && g.state !== "paused") pausedAt = performance.now();
     g.state = s;
+    CBZ.playLog?.log("state",s);
     cardAhead();
     document.body.classList.toggle("state-playing", s === "playing");
     // the ARENA modes (survival + gungame) share one pair of result cards
