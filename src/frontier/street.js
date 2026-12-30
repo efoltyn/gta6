@@ -149,7 +149,10 @@
       if(tired()){yield;tired(true);}
       const nx=l.door.nx,nz=l.door.nz,tx=-nz,tz=nx,run=(nx?l.d:l.w)/2,deep=(nx?l.w:l.d)/2,h=H(l.cx,l.cz,0x61),X=l.cx-x0,Z=l.cz-z0,at=(a,b)=>[X+tx*a+nx*b,Z+tz*a+nz*b],trailer=/trailer/i.test(l.pick.name);
       if(l.grand){const g=at(0,deep-.4);F.lightAt(A,x0+g[0],3,z0+g[1],0);}                // (its wall and iron gate are the yard's own: city/house_yard.js)
-      if(!l.grand&&(!trailer||h>.6)){let s=h<.5?1:-1;const sh=F.shellOf?F.shellOf(A,l):null,wall=q=>sh?q*sh.at+(nx?sh.d:sh.w)/2+.5:run-.75;if(wall(s)>run-.45&&wall(-s)<wall(s))s=-s;const p=at(s*Math.max(run-.75,Math.min(wall(s),run-.3)),-deep*.45),T=thing(K,p[0],p[1],Math.atan2(tx*s,tz*s));T.model("woodstack",snow?{snow:1}:{});T.solid(1.25,.5,1.1);}
+      if(!l.grand&&(!trailer||h>.6)){
+        // (a house on land of its own is set back from the street, and there is a gate beside it: the wood lies by its middle, not through the gate's post)
+        const own=(A.lots||[]).find(q=>q.cx===l.cx&&q.cz===l.cz&&q.building&&q.building.ox!=null),B=own&&own.building,by=B&&C.houseLot?.plannedAt?.(B.ox,B.oz)?(B.ox-l.cx)*nx+(B.oz-l.cz)*nz:-deep*.45;
+        let s=h<.5?1:-1;const sh=F.shellOf?F.shellOf(A,l):null,wall=q=>sh?q*sh.at+(nx?sh.d:sh.w)/2+.5:run-.75;if(wall(s)>run-.45&&wall(-s)<wall(s))s=-s;const p=at(s*Math.max(run-.75,Math.min(wall(s),run-.3)),by),T=thing(K,p[0],p[1],Math.atan2(tx*s,tz*s));T.model("woodstack",snow?{snow:1}:{});T.solid(1.25,.5,1.1);}
       if(i%4===2&&!l.grand&&l.pick.storeys<3){const s=h<.5?-1:1,b=at(s*(run+1.5),-1);if(free(x0+b[0],z0+b[1],1.2)){mine.push({x:x0+b[0],z:z0+b[1],r:1.6});THINGS.kennel(thing(K,b[0],b[1],Math.atan2(nx,nz)),{x0,z0,n:i});}}
     }
     // ---- a shop's blank side: the roof's drain, the meter and its riser, what came off the last truck

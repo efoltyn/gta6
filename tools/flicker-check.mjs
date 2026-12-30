@@ -23,7 +23,7 @@
 
    It prints the kinds, worst first: how much of it can be seen, how far apart they are, from where it begins, where the biggest
    one is, the two colours, and which lines of the game made the two. Exit 1 when there is one that is not on the list below.
-   Bits smaller than a playing card that do not come to a sheet of paper in one place are counted, not listed (--small lists them).
+   Bits smaller than a playing card, or thinner than a pencil, that do not come to a sheet of paper in one place are counted, not listed (--small lists them).
 
    HOW TO MEND ONE: not with polygonOffset. Cut the lower surface away, or draw one surface with the pattern in it, or give it a
    real step. A kit that is put together of boxes gives its parts to CBZ.facadeOpenings.apart (city/facade_openings.js) before it
@@ -36,7 +36,7 @@ import { FaceSet, fightsFrom, seenTo, cutAway } from "./lib/depth-fights.mjs";
 /* LEFT AS THEY ARE, each with its reason: [what both labels together must match, why, the biggest single one there may be (m2)].
    Only what nobody would call a flicker when he sees it. Everything else is mended where it is built, not written in here. */
 const LEFT = [
-  [/^frontier-trees-near[^]*over\s+frontier-trees-near/, "two crowns that grew into each other: painted leaf cards that cross at a slant, a line that comes and goes among moving leaves (and only from a hundred metres off: nearer, the two are told apart)", 5],
+  [/^frontier-trees-near[^]*over\s+frontier-trees-near/, "two crowns that grew into each other: painted leaf cards that cross at a slant, a line that comes and goes among moving leaves (a hair's line from near by, wider only from far off)", 5],
   [/vegetation (wood|foliage)[^]*over[^]*vegetation (wood|foliage)/, "two plants, or a bough and the leaves of its own crown, grown through one another", 0.6],
   [/mansion-hedge[^]*over[^]*mansion-hedge|house-lot[^]*over[^]*house-lot|estate-grounds[^]*over[^]*estate-grounds/, "two leaves of one bush, or two blades of one tuft, that grew the same way", 0.035],
   [/continent[^]*over[^]*krummholz|krummholz[^]*over[^]*continent/, "a mat of dwarf pine that lies on the mountain's snow", 0.05],

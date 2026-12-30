@@ -434,7 +434,7 @@
       const gaps = hallGaps(info.units, W.axis, W.at).filter(g => g.c > W.a && g.c < W.b);
       for (const g of gaps) { g.w = 1.12; g.h = 2.15; }
       // (to the shell's own face and not into it: a wall that meets a window beside its jamb lay in the jamb's plane)
-      B.wall(W.axis, W.at, W.a - 0.036, W.b + 0.036, { t: 0.16, gaps, noCasing: true, noSkirt: true });
+      B.wall(W.axis, W.at, W.a - 0.004, W.b + 0.004, { t: 0.16, gaps, noCasing: true, noSkirt: true });
     }
     for (const U of info.units) {
       const W = U.wall, ax = U.alongX;
