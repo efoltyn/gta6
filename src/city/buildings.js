@@ -6583,6 +6583,17 @@
       }
       numWant.length = 0;
     }
+    // the partitions as they are drawn; and how much of a new one stands inside those at its two ends, as lbox's o.shrink
+    const innerWalls = [];
+    function runsInto(lx, ly, lz, bw, bh, bd) {
+      const q = [lx - bw / 2, lx + bw / 2, ly - bh / 2, ly + bh / 2, lz - bd / 2, lz + bd / 2], a = bw > bd ? 0 : 4, c = 4 - a, e = 0.002; let k = null;
+      for (const w of innerWalls) {
+        if (w[2] > q[2] + e || w[3] < q[3] - e || w[c] > q[c] + e || w[c + 1] < q[c + 1] - e) continue;      // (it does not stand over the whole of this one's end)
+        if (w[a] <= q[a] + e && w[a + 1] > q[a] + e && w[a + 1] < q[a + 1] - 0.05) { k = k || [0, 0, 0, 0, 0, 0]; k[a] += w[a + 1] - q[a]; q[a] = w[a + 1]; }
+        else if (w[a + 1] >= q[a + 1] - e && w[a] < q[a + 1] - e && w[a] > q[a] + 0.05) { k = k || [0, 0, 0, 0, 0, 0]; k[a + 1] += q[a + 1] - w[a]; q[a + 1] = w[a]; }
+      }
+      innerWalls.push(q); return k;
+    }
     function lbox(lx, ly, lz, bw, bh, bd, col, o) {
       o = o || {};
       if (shaftRects.length && !o.stair && !o.los && !o._clipped) {
@@ -6616,7 +6627,8 @@
       // from the solid one on each side (the collider keeps the full box). A
       // house of state's partition is drawn 3 cm inside its own faces, so the
       // fit-out's plaster skin over it never shares its depth (the flicker).
-      const k = o.shrink;
+      // (a partition that runs into another is drawn as far as its face: in the corner they shared two planes, each with its own shade, and they flickered)
+      const k = o.shrink || (o.inner && o.los ? runsInto(lx, ly, lz, bw, bh, bd) : null);
       if (k) {
         m.position.set(lx + (k[0] - k[1]) / 2, ly + (k[2] - k[3]) / 2, lz + (k[4] - k[5]) / 2);
         m.scale.set(Math.max(0.002, bw - k[0] - k[1]), Math.max(0.002, bh - k[2] - k[3]), Math.max(0.002, bd - k[4] - k[5]));
