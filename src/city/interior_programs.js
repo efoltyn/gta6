@@ -458,6 +458,8 @@
   // an imagined covering. OWNER: "your feet go underground" — the covering
   // used to top out 4 cm over the slab and the state rooms laid rugs and
   // marble 17-21 cm over it, so every body stood inside the floor.
+  // `fin`: how high the covering lies, for a plan that lays floors of its own
+  // over it (they are at FINISH, and two faces in one plane flicker).
   // `dark` drops the ceiling strip: an UNLIT storey in a lit tower, which is a
   // deliberate read from the street and the one variant that must be per-FLOOR.
   const FINISH = 0.012;
@@ -490,12 +492,12 @@
     }
     return Math.max(2.2, (y < 0.5 ? h.fh - y : h.fh) - 0.20);
   }
-  function shell(h, r, dark) {
+  function shell(h, r, dark, fin) {
     const w = Math.max(1, r.x1 - r.x0), d = Math.max(1, r.z1 - r.z0);
     // r.y is a slab top (interiorProgram lifts a ground room onto the poured
     // slab); a slabless host at grade keeps its covering over the lot's
     // 0.10 yard pad (there is no slab to be flush with)
-    const top = r.y < 0.1 ? r.y + 0.15 : r.y + FINISH;
+    const top = r.y < 0.1 ? r.y + 0.15 : r.y + (fin || FINISH);
     h.b.lbox(cx(r), top - 0.02, cz(r), w, 0.04, d, P.floor, { cast: false, mat: shellFloorMat(P.floor) });
     if (dark) return;
     // FLUSH with the slab's underside (fh - 0.20), 1 cm deep: from the street
@@ -8358,7 +8360,8 @@
     lamp: 0xffe2b0, day: 0xfff1d8, felt: 0x2f4a3a, leather: 0x4a2620,
   };
   function cvMat(hex) { return CBZ.cmat ? CBZ.cmat(hex) : new window.THREE.MeshLambertMaterial({ color: hex }); }
-  const CV_FIELD = 0.012, CV_INLAY = 0.016, CV_RIM = 0.018, CV_TOP = 0.020;
+  // (CV_UNDER: the shell's covering under a civic plan. It lay in the fields' own plane, and grey showed through the marble)
+  const CV_UNDER = 0.004, CV_FIELD = 0.012, CV_INLAY = 0.016, CV_RIM = 0.018, CV_TOP = 0.020;
   const CV_DOOR = 2.4, CV_WT = 0.2;
   const CIVIC = { rooms: 0, doors: 0, walls: 0, tiers: 0, seats: 0, galleries: 0, carved: 0 };
   /* THE FURNITURE AND TWO OF THE PLANS ARE city/gov_rooms.js. What these
@@ -9217,7 +9220,7 @@
       CIVIC.carved++;
     }
     yield;
-    shell(h, r);
+    shell(h, r, false, CV_UNDER);
     const anchors = [];
     const P = capitolPlan(r, h, 0);
     const F = P.F, dC = P.dC, lC = P.lC, RR = RO.r;
@@ -9322,7 +9325,7 @@
   function* progCapitolFloor(r, h, opts) {
     cvFitStart(r, h);
     const b = h.b, plan = b._civicPlan || {};
-    shell(h, r);
+    shell(h, r, false, CV_UNDER);
     const anchors = [];
     const nF = Array.isArray(b.floorTops) ? b.floorTops.length - 1 : (b.storeys | 0);
     const k = Math.max(1, Math.round((r.y - (b.floorTops ? b.floorTops[0] : 0.14)) / Math.max(1, h.fh)));
@@ -9391,7 +9394,7 @@
       b._civicVoid = q;
       CIVIC.carved++;
     }
-    shell(h, r);
+    shell(h, r, false, CV_UNDER);
     const anchors = [];
     const HT = CV_HOUSE[house] || CV_HOUSE.senate;
     const carpet = house === "senate" ? CV.red : CV.green;
@@ -9500,7 +9503,7 @@
     const b = h.b, plan = b._civicPlan || {};
     const house = plan.house || "senate";
     const HT = CV_HOUSE[house] || CV_HOUSE.senate;
-    shell(h, r);
+    shell(h, r, false, CV_UNDER);
     const anchors = [];
     const P = chamberPlan(r, h);
     const F = P.F;
@@ -9598,7 +9601,7 @@
      rows, the city's seal and flags behind the council. */
   function* progCouncilChamber(r, h, opts) {
     cvFitStart(r, h);
-    shell(h, r);
+    shell(h, r, false, CV_UNDER);
     const anchors = [];
     const P = hallPlan(r, h), F = P.F;
     const lC0 = -P.lMax * 0.64, lC1 = P.lMax * 0.64;          // the chamber's lateral extent
@@ -9693,7 +9696,7 @@
   // (a room a piece: the floor was 29 ms in one frame. interiorProgramSteps below)
   function* progCityHallGround(r, h, opts) {
     cvFitStart(r, h);
-    shell(h, r);
+    shell(h, r, false, CV_UNDER);
     const anchors = [];
     const P = hallPlan(r, h), F = P.F;
     const V = opts && opts.vault ? opts.vault : null;
@@ -9771,7 +9774,7 @@
      too), the conference room, the deputy mayor, the press office. */
   function* progMayorsOffice(r, h, opts) {
     cvFitStart(r, h);
-    shell(h, r);
+    shell(h, r, false, CV_UNDER);
     const anchors = [];
     const P = hallPlan(r, h), F = P.F, W = P.lMax, D0 = P.dF, D1 = P.dCor0;
     const dM = Math.round((D0 + (D1 - D0) * 0.56) * 10) / 10;         // window rooms | corridor rooms
@@ -9922,7 +9925,7 @@
   }
   function* progGovResidence(r, h, opts) {
     cvFitStart(r, h);
-    shell(h, r);
+    shell(h, r, false, CV_UNDER);
     const G = gov(), a = G ? yield* G.residence(civKit(), r, h, opts, false) : null;
     // HARNESS TRAP: a shell too small for the house plan (none today: the one
     // user is the Governor's 42 x 28 m house) gets its floor and nothing else
@@ -9930,7 +9933,7 @@
   }
   function* progGovPrivate(r, h, opts) {
     cvFitStart(r, h);
-    shell(h, r);
+    shell(h, r, false, CV_UNDER);
     const G = gov(), a = G ? yield* G.residence(civKit(), r, h, opts, true) : null;
     return cvOut(a || []);
   }
