@@ -30,7 +30,7 @@
     if(!BULB)BULB=new THREE.MeshBasicMaterial({color:0xffffff});
     // tubes, not dots: the rim in four colours that run round it, a lit star of spokes, a ring half way in
     const S=32,b=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),BULB,S*2+N*2+N*2+N),m=new THREE.Matrix4(),c=new THREE.Color();let k=0;
-    const q=new THREE.Quaternion(),Zx=new THREE.Vector3(0,0,1),v=new THREE.Vector3(),sc=new THREE.Vector3(),tube=(x0,y0,x1,y1,z,w,col)=>{q.setFromAxisAngle(Zx,Math.atan2(y1-y0,x1-x0));m.compose(v.set((x0+x1)/2,(y0+y1)/2,z),q,sc.set(Math.hypot(x1-x0,y1-y0),w,.12));b.setMatrixAt(k,m);b.setColorAt(k++,c.setHex(col));},ring=(rr,n,z,w,f)=>{for(let i=0;i<n;i++){const a=i/n*Math.PI*2,e=(i+1)/n*Math.PI*2;tube(Math.cos(a)*rr,Math.sin(a)*rr,Math.cos(e)*rr,Math.sin(e)*rr,z,w,f(i));}};
+    const q=new THREE.Quaternion(),Zx=new THREE.Vector3(0,0,1),v=new THREE.Vector3(),sc=new THREE.Vector3(),tube=(x0,y0,x1,y1,z,w,col)=>{q.setFromAxisAngle(Zx,Math.atan2(y1-y0,x1-x0));m.compose(v.set((x0+x1)/2,(y0+y1)/2,z),q,sc.set(Math.hypot(x1-x0,y1-y0),w,.12));b.setMatrixAt(k,m);b.setColorAt(k++,c.setHex(col));},ring=(rr,n,z,w,f)=>{for(let i=0;i<n;i++){const a=i/n*Math.PI*2,e=(i+1)/n*Math.PI*2;tube(Math.cos(a)*rr,Math.sin(a)*rr,Math.cos(e)*rr,Math.sin(e)*rr,z+(i>>1&1?Math.sign(z)*.01:0),w,f(i));}};      // (where one colour ends the next begins a centimetre further out: they lap)
     for(const s of [-1.56,1.56])ring(R+.1,S,s,.34,i=>RIM[(i>>1)%4]);
     for(const s of [-1.46,1.46])for(let i=0;i<N;i++){const a=i/N*Math.PI*2;tube(Math.cos(a)*R*.14,Math.sin(a)*R*.14,Math.cos(a)*R*.95,Math.sin(a)*R*.95,s,.17,i%2?0xffb84a:0xff5f9e);}
     for(const s of [-1.5,1.5])ring(R*.62,N,s,.2,()=>0x58d6ff);

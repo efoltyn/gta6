@@ -2889,6 +2889,7 @@
       const thinX = (w.hw || 0) < (w.hd || 0);                       // a pane on a ±x wall
       const lx = w.x - gp.x, lz = w.z - gp.z, ly = w.y - gp.y;
       const inx = thinX ? (lx > 0 ? -1 : 1) : 0, inz = thinX ? 0 : (lz > 0 ? -1 : 1);
+      if (k === 0 && b.ownBoards != null && b.ownBoards === (thinX ? (lx > 0 ? 3 : 2) : (lz > 0 ? 1 : 0))) continue;      // (that face is boarded up already: frontier/yards.js)
       const half = thinX ? w.hd : w.hw, hh = w.hh || 0.8;
       if (!(half > 0.15 && hh > 0.2)) continue;
       // weathered ply, grey-brown; sheet to sheet the tone wanders (dark on

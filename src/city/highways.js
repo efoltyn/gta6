@@ -1411,7 +1411,8 @@
         const top = yAt(p, edge);
         const jx = CBZ.hash01 ? CBZ.hash01(Math.round(p.x * 3), Math.round(p.z * 3), 71 + r) : 0.5;
         const jy = CBZ.hash01 ? CBZ.hash01(Math.round(p.z * 3), Math.round(p.x * 3), 13 + r) : 0.5;
-        const y = r === 0 ? top - 0.02 : Math.max(seaY - 2.8, top + rows[r][1] + (jy - 0.5) * 0.45);
+        // (under the shoulder's slope as far as that goes, 70 cm out and 10 down: a stone laid in it by chance shimmered through it)
+        const y = r === 0 ? top - 0.09 : r === 1 ? top - 0.17 - jy * 0.25 : Math.max(seaY - 2.8, top + rows[r][1] + (jy - 0.5) * 0.45);
         return [p.x + p.nx * (lat + side * (r ? (jx - 0.5) * 0.5 : 0)), y, p.z + p.nz * (lat + side * (r ? (jx - 0.5) * 0.5 : 0))];
       }
       for (let i = 0; i < fine.length - 1; i++) {

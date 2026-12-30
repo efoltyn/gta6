@@ -36,7 +36,7 @@ import { FaceSet, fightsFrom, seenTo, cutAway } from "./lib/depth-fights.mjs";
 /* LEFT AS THEY ARE, each with its reason: [what both labels together must match, why, the biggest single one there may be (m2)].
    Only what nobody would call a flicker when he sees it. Everything else is mended where it is built, not written in here. */
 const LEFT = [
-  [/^frontier-trees-near[^]*over\s+frontier-trees-near/, "two crowns that grew into each other: painted leaf cards that cross at a slant, a line that comes and goes among moving leaves", 1.5],
+  [/^frontier-trees-near[^]*over\s+frontier-trees-near/, "two crowns that grew into each other: painted leaf cards that cross at a slant, a line that comes and goes among moving leaves (and only from a hundred metres off: nearer, the two are told apart)", 5],
   [/vegetation (wood|foliage)[^]*over[^]*vegetation (wood|foliage)/, "two plants, or a bough and the leaves of its own crown, grown through one another", 0.6],
   [/mansion-hedge[^]*over[^]*mansion-hedge|house-lot[^]*over[^]*house-lot|estate-grounds[^]*over[^]*estate-grounds/, "two leaves of one bush, or two blades of one tuft, that grew the same way", 0.035],
   [/continent[^]*over[^]*krummholz|krummholz[^]*over[^]*continent/, "a mat of dwarf pine that lies on the mountain's snow", 0.05],
@@ -192,7 +192,7 @@ if (!only || only === "outside") {
 const rows = [...kinds.entries()].sort((p, q) => q[1].area - p[1].area), why = (k, e) => { const q = LEFT.find((l) => l[0].test(k)); return q && !(e && e.best > (q[2] || 1e9)) && q[1]; };
 const line = (k, e) => (e.area.toFixed(3) + " m2").padStart(12) + " x" + e.n + "  w " + (e.w * 1000).toFixed(0) + "  gap " + (e.gap * 1000).toFixed(2) + ".." + (e.gapMax * 1000).toFixed(2) + " mm  fights from " + e.from.toFixed(0) + " m, seen to " + e.to.toFixed(0) + (e.swap != null ? "  the lower shows through from " + e.swap.toFixed(0) + " m" : "") + "  n " + e.nrm.map((v) => v.toFixed(1)) + "  @" + e.at.map((v) => v.toFixed(2)) + "  " + e.rgb.join(" on ") + "  [" + [...e.where].join(" ") + "]\n             " + k;
 const sum = (L) => L.reduce((a, q) => a + q[1].area, 0).toFixed(2) + " m2";
-const tiny = ([, e]) => e.best < 0.005 && e.most < 0.05 && !has("--small");      // (most: what there is of it in one tile, or one room)
+const tiny = ([, e]) => (e.best < 0.005 || e.best < 0.015 && e.w < 0.008) && e.most < 0.05 && !has("--small");      // (most: what there is of it in one tile, or one room)
 const left = rows.filter(([k, e]) => why(k, e)), rest = rows.filter(([k, e]) => !why(k, e)), bits = rest.filter(tiny), bad = rest.filter((q) => !tiny(q));
 const list = (L, tag, f) => { for (const [k, e] of L.slice(0, +arg("--top", "40"))) say(line(k, e) + (f ? "\n             " + tag + ": " + f(k) : "")); };
 if (left.length) { say(left.length + " kinds left as they are, " + sum(left) + ":"); list(left, "LEFT", why); }

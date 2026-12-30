@@ -173,7 +173,9 @@
   // no face of one piece in the plane of another's (facade_openings.js apart): once, before the first bucket is merged
   Frame.prototype.apart = function* (mats, tired) {
     const keys = Object.keys(this.bk), FO = CBZ.facadeOpenings; if (this.parted || !FO) return; this.parted = true;
-    yield* FO.apartGeosSteps(keys.map((k) => this.bk[k]), false, tired, keys.map((k) => mats[k] || k));
+    // (this.beside: the boxes of another frame that stands in the same place already, as this.stood gave them)
+    yield* FO.apartGeosSteps(keys.map((k) => this.bk[k]), false, tired, keys.map((k) => mats[k] || k), this.beside);
+    if (this.tells) { const L = []; for (const k of keys) for (const g of this.bk[k]) if (g.attributes.position.array instanceof Float32Array) L.push(g.attributes.position.array, null, 0, g.attributes.position.count, 0); this.stood = FO.standing(L); }
   };
   // merge every bucket into one mesh each, placed by the frame
   Frame.prototype.finish = function (mats, shadow) { return this.finishSteps(mats, shadow).next().value; };

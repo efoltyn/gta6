@@ -9683,7 +9683,7 @@
         if (b.shopPlan && b.shopPlan.kind === "security") break;
         // THE CCTV BANK on the back wall behind the counter: six monitors in two
         // rows on a wall rail, wired to 6 distinct live multi-channel CCTV feeds!
-        backWallBox(0, 1.72, 3.1, 0.06, 0.04, 0x2a2d31);                                  // wall rail
+        backWallBox(0, 1.72, 3.1, 0.038, 0.04, 0x2a2d31);                                 // wall rail (between the two rows, not behind them in their plane)
         for (let r = 0; r < 2; r++) for (let i = -1; i <= 1; i++) {
           const y = 1.5 + r * 0.44;
           const lat = i * 0.92;

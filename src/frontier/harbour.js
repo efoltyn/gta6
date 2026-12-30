@@ -84,12 +84,14 @@
     const m=lay.lanes.find(l=>l.main),cut=[];
     for(const l of lay.lots.concat(lay.dead))if(l.street===m.name)cut.push([l.laneTarget.x,l.laneTarget.z,l.pick&&/gas|chop/.test(l.pick.shopKind||"")?6:l.pick&&l.pick.lotKind==="home"?2.2:1.4]);
     for(const s of lay.lanes)if(s!==m)for(const p of s.pts)cut.push([p[0],p[1],s.half+1.1]);
-    let n=0;for(const p of F.along(m.pts,1.6,.8)){n++;if(tired()){yield;tired(true);}for(const sg of [-1,1]){
-      const o=m.half+KERB/2-.02+(n&1)*.006,      // (no two stones quite in line: inside a bend their ends lie in each other)
-        x=p.x-p.uz*sg*o,z=p.z+p.ux*sg*o;
+    // (a stone is as long as its neighbours leave it: inside a bend they lay in each other by half their length, and flickered)
+    const L=F.along(m.pts,1.6,.8),at=(n,sg)=>{const p=L[n],o=m.half+KERB/2-.02+(n&1)*.006;return[p.x-p.uz*sg*o,p.z+p.ux*sg*o];},
+      free=(n,sg)=>{const a=at(n,sg);let d=1.6;for(const i of [n-1,n+1])if(L[i]){const b=at(i,sg);d=Math.min(d,Math.hypot(a[0]-b[0],a[1]-b[1]));}return Math.max(.3,d-.015);};
+    for(let n=0;n<L.length;n++){const p=L[n];if(tired()){yield;tired(true);}for(const sg of [-1,1]){
+      const [x,z]=at(n,sg);
       if(F.routes.some(([a,b,u,v])=>x>Math.min(a,u)-9&&x<Math.max(a,u)+9&&z>Math.min(b,v)-9&&z<Math.max(b,v)+9))continue;
       const low=cut.some(q=>Math.hypot(q[0]-x,q[1]-z)<q[2]),h=H(Math.round(x*3),Math.round(z*3),0xb7),top=low?.045:.135+(h-.5)*.016;
-      K.box(h<.42?"stone":h<.8?"kerbA":"kerbB",x-x0,top/2-.05,z-z0,1.585,top+.1,KERB,Math.atan2(-p.uz,p.ux));
+      K.box(h<.42?"stone":h<.8?"kerbA":"kerbB",x-x0,top/2-.05,z-z0,free(n,sg),top+.1,KERB,Math.atan2(-p.uz,p.ux));
     }}
   }
   // Share one plan between the planking, rail spans and collision. Include
@@ -184,8 +186,8 @@
       for(let i=0;i<n;i++){if(tired()){yield;tired(true);}const t=(i+.5)*.34,j=H(px+i,pz,0xb1);K.box(j<.7?"plank":"plankB",px+dx*t,top-.03,pz+dz*t,dx?.31:w,.055,dz?.31:w,(j-.5)*Math.min(.02,.06/w));}      // (no plank turned so far that its end lies on its neighbour)
       for(const s of [-1,1]){K.box("joist",px+dx*len/2+(dz?s*(w/2-.25):0),top-.17,pz+dz*len/2+(dx?s*(w/2-.25):0),dx?len:.2,.22,dz?len:.2);
         for(let t=1.2;t<len;t+=4.4){if(tired()){yield;tired(true);}const x=px+dx*t+(dz?s*(w/2-.12):0),z=pz+dz*t+(dx?s*(w/2-.12):0),up=H(x,z,0xb2)<.5&&clear(s,t);K.cyl("pile",x,(up?1.15:.36)/2-2.6,z,.15,.17,(up?1.15:.36)+5.2,9);if(up)K.cyl("rope",x,1.0,z,.19,.19,.14,9);
-          // what grows on it: weed to the tide's mark, mussels in lumps under it, a dark foot
-          K.cyl("tideweed",x,-.5,z,.165,.2,.5,9);for(let j=0;j<4;j++){const h=H(x*7+j,z*5,0xc1),a=h*19;K.cyl("mussel",x+Math.sin(a)*.07,-.85-j*.32-h*.2,z+Math.cos(a)*.07,.15+.05*h,.17+.04*h,.3,7);}K.solid(x-.17,x+.17,z-.17,z+.17,top,up?1.2:top+.02);}}
+          // what grows on it: weed to the tide's mark, mussels in lumps under it (wider at the foot than the pile is, or a side of the lump lies in a side of the pile), a dark foot
+          K.cyl("tideweed",x,-.5,z,.165,.2,.5,9);for(let j=0;j<4;j++){const h=H(x*7+j,z*5,0xc1),a=h*19;K.cyl("mussel",x+Math.sin(a)*.07,-.85-j*.32-h*.2,z+Math.cos(a)*.07,.15+.05*h,.19+.04*h,.3,7);}K.solid(x-.17,x+.17,z-.17,z+.17,top,up?1.2:top+.02);}}
       const xa=px+dx*-1,xb=px+dx*len,za=pz+dz*-1,zb=pz+dz*len;K.plat(Math.min(xa,xb)-(dx?0:w/2),Math.max(xa,xb)+(dx?0:w/2),Math.min(za,zb)-(dz?0:w/2),Math.max(za,zb)+(dz?0:w/2),top);
       K.box("joist",px+dx*-.7,.14,pz+dz*-.7,dx?1.1:w,.28,dz?1.1:w);
       for(const t of [len*.35,len*.8]){if(!clear(1,t))continue;const x=px+dx*t+(dz?w/2-.42:0),z=pz+dz*t+(dx?w/2-.42:0),k=t>len*.5;F.stand(K,k?"ropeCoil":"fishboxes",k?null:{n:i},x,top,z,dz?Math.PI/2:0);if(!k)K.solid(x-(dz?.3:1.3),x+(dz?.3:1.3),z-(dx?.3:1.3),z+(dx?.3:1.3),top,top+.6);}

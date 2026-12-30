@@ -173,7 +173,8 @@
     {const k=new O.Frame(new THREE.Group(),0,0,0,0),w=G.half*2;k.box("iron",0,.22,0,.09,.14,w);k.box("iron",0,2.9,0,.09,.14,w);k.box("iron",0,1.3,0,.07,.1,w);for(let i=0;i<=26;i++)k.box("iron",0,1.55,-G.half+.06+i*(w-.12)/26,.05,2.7,.05);k.box("steel",0,.75,0,.03,1.0,w-.1);const g=F.finishPaint(k,{iron:M.iron,steel:M.steel},{});g.position.set(X+W.x1,0,Z+G.z);g.name="Renner's gate";g.userData.dynamic=true;g.traverse(o=>{o.matrixAutoUpdate=true;});A.root.add(g);S.gate=g;S.gateCol={minX:X+W.x1-.12,maxX:X+W.x1+.12,minZ:Z+G.z-G.half,maxZ:Z+G.z+G.half,y0:0,y1:3,ref:null};if(C.colliderAdd)C.colliderAdd(S.gateCol);else C.colliders.push(S.gateCol);}
     // ---- the garage: five bays under one tile roof, open to the court, a lamp in every one
     {const q=P.garage,x0=q.x-q.w/2,z0=q.z-q.d/2,z1=q.z+q.d/2,n=5,w=(q.w-.6)/n,h=3.15;K.solid(x0,x0+q.w,z1-.3,z1,0,h);for(const s of [-1,1]){const x=q.x+s*(q.w/2-.15);K.solid(x-.15,x+.15,z0,z1,0,h);}
-      box("stone",q.x,.05,q.z,q.w-.4,.1,q.d);for(let i=0;i<=n;i++){const x=x0+.3+i*w;K.solid(x-.3,x+.3,z0,z0+.7,0,h);}for(let i=0;i<n;i++){const x=x0+.3+(i+.5)*w;box("lamp",x,h-.32,q.z+.6,1.2,.06,.18);F.lightAt?.(A,X+x,2.7,Z+q.z+1,0);}
+      box("stone",q.x,.05,q.z,q.w-.4,.1,q.d+.2);for(let i=0;i<=n;i++)      // (a hand before the piers and the walls all round, not in their plane)
+        {const x=x0+.3+i*w;K.solid(x-.3,x+.3,z0,z0+.7,0,h);}for(let i=0;i<n;i++){const x=x0+.3+(i+.5)*w;box("lamp",x,h-.32,q.z+.6,1.2,.06,.18);F.lightAt?.(A,X+x,2.7,Z+q.z+1,0);}
       kit(q.x,q.z,0,-1,(S,PR)=>{
         const a=q.w/2,c=q.d/2,y=h+.42,bays=Array.from({length:n},(_,i)=>{const m=-a+.3+(i+.5)*w;return{t0:m-w/2+.3,t1:m+w/2-.3,y0:-1,y1:h-.05,arch:.72};});
         S.wall(-a,a,0,y,bays,c,"stucco",WHITE,{rev:.7,revCol:WHITE});S.at2(-1,()=>S.wall(-a+.3,a-.3,0,y,bays.map(b=>({...b,noRev:true})),-c+.7,"stucco",WHITE));for(const b of bays)S.surround({...b,y0:0},c,.17,.05,DRESSED,{key:true});

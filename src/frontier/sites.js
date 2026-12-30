@@ -435,7 +435,9 @@
     *finish(name,tired){
       if(!this.m.glass)this.m.glass=this.L.glass();
       for(const k in this.K.bk)if(!this.m[k])console.error("[site] no paint for "+k+" at "+this.o.id);
-      yield* this.hide(name,tired);const grp=yield* F.finishPaintSteps(this.K,this.m,this.flat,tired);grp.name=name;this.boards(grp);if(C.clock&&C.clock.hang)for(const q of this.dials||[])C.clock.hang(Object.assign({group:grp},q));yield;this.lights(grp);grp.updateMatrixWorld(true);return grp;
+      yield* this.hide(name,tired);
+      const o=this.o,K=this.K;K.beside=o.stood;K.tells=!!o.rooms&&name==="place "+o.id;      // (the rooms come later and know what the shell stands: a shelf's top lay in a sill's)
+      const grp=yield* F.finishPaintSteps(K,this.m,this.flat,tired);o.stood=K.stood||null;grp.name=name;this.boards(grp);if(C.clock&&C.clock.hang)for(const q of this.dials||[])C.clock.hang(Object.assign({group:grp},q));yield;this.lights(grp);grp.updateMatrixWorld(true);return grp;
     }
   }
   const LIT=[];let MANY=null;
