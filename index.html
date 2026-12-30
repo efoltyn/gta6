@@ -38,7 +38,7 @@
 </head>
 <body class="campaign-build">
 <script src="src/core/loadscreen.js?v=20261230k+speed2+gallery1+location1+convoy1229"></script>
-<script src="src/core/comeback.js?v=back1231"></script>
+<script src="src/core/samespot.js?v=back1231"></script>
 <script>
 /* FIRST PAINT IS THE RIGHT GAME. The #title markup below holds every game's
    card, and with no body.mode-* class the CSS shows the PRISON's (Cell Block
@@ -70,7 +70,7 @@ if(front){
   document.title="Frontier";
   if(!m)m="city";
 }
-/* A page that died comes back into its game, and is under that game's screen from here on (core/comeback.js). */
+/* A page that died comes back into its game, and is under that game's screen from here on (core/samespot.js). */
 var B=C.comeback;B=B&&B.mode&&asked!=="sharksim"&&!q.get("president")?m=B.mode:null;
 var K={city:["mode-city"],survival:["mode-survival"],gungame:["mode-gungame"],sharksim:["mode-survival","mode-sharksim"],archipelago:["mode-survival","mode-archipelago"],escape:[]},cls=K[m]||K.city,L=C.loadScreen;
 for(var i=0;i<cls.length;i++)document.body.classList.add(cls[i]);

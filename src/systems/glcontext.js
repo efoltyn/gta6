@@ -185,12 +185,12 @@
     if (t >= GIVE_UP) { contextLost = false; reloadHere(); }
   }, 1000);
 
-  // it opens the page again, in the same game at the same spot (core/comeback.js: how often, and what is seen meanwhile)
+  // it opens the page again, in the same game at the same spot (core/samespot.js: how often, and what is seen meanwhile)
   function reloadHere() {
     if (gone) return; gone = true;
     say("Taking you back to where you were…");
     try { if (CBZ.game && CBZ.game.mode === "city" && CBZ.cityWorldCommit) CBZ.cityWorldCommit(); } catch (e) {}
-    if (CBZ.comeback) CBZ.comeback.leave("context"); else setTimeout(function () { try { location.reload(); } catch (e) {} }, 400);
+    if (CBZ.sameSpot) CBZ.sameSpot.leave("context"); else setTimeout(function () { try { location.reload(); } catch (e) {} }, 400);
   }
 
   /* ---- the foreground ----------------------------------------------------- */

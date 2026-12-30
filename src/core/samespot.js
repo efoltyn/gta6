@@ -1,5 +1,5 @@
 /* ============================================================
-   core/comeback.js: THE PAGE DIED. BACK TO WHERE HE WAS.
+   core/samespot.js: THE PAGE DIED. BACK TO WHERE HE WAS.
 
    A phone has two ways of ending a game nobody asked to end:
 
@@ -33,13 +33,13 @@
 (function () {
   "use strict";
   const CBZ = (window.CBZ = window.CBZ || {});
-  if (CBZ.comeback) return;
+  if (CBZ.sameSpot) return;
   const LIVE = "cbz.live", NOTE = "cbz.resume", DEATHS = "cbz.deaths", SAFE = "cbz.safeboot", BOX = "cbz.box", KEPT = "cbz.boxes";
   const AGAIN = 180000, STALE = 1800000;          // deaths this close together count as one trouble; a page put away longer ago than that is an old one
   const read = function (S, k) { try { const v = S().getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } };
   const write = function (S, k, v) { try { if (v == null) S().removeItem(k); else S().setItem(k, JSON.stringify(v)); } catch (e) {} };
   const tab = function () { return sessionStorage; }, disk = function () { return localStorage; };
-  const me = CBZ.comeback = { mode: null, why: "", deaths: 0, leave: leave, over: over };
+  const me = CBZ.sameSpot = { mode: null, why: "", deaths: 0, leave: leave, over: over };
 
   // ---- what became of the page before this one
   const note = read(tab, NOTE), live = read(tab, LIVE), t = Date.now();
@@ -98,7 +98,7 @@
   // ---- the black box
   const born = Date.now(); let frames = 0, slow = 0, t0 = 0;
   (function count(t) { frames++; if (t0 && t - t0 > slow) slow = t - t0; t0 = t; requestAnimationFrame(count); })(0);
-  const said = [];                                 // what happened, in a word: CBZ.comeback.say("crash 71 km/h")
+  const said = [];                                 // what happened, in a word: CBZ.sameSpot.say("crash 71 km/h")
   me.say = function (s) { said.push([Math.round((Date.now() - born) / 1000), String(s).slice(0, 60)]); if (said.length > 12) said.shift(); };
   const r = function (v) { return typeof v === "number" && isFinite(v) ? Math.round(v) : null; };
   function look() {
