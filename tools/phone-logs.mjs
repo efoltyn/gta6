@@ -10,12 +10,12 @@ import { fileURLToPath } from "node:url";
 const day = 86400000;
 const url = "https://efoltyn-game-diagnostics-default-rtdb.firebaseio.com/reports";
 const fields = new Set(
-  "t id n build game state role mode x z y speed hp wanted people crowd w h net fps stall work calls tris textures geos programs heap mb arrays card tier lost phase visible count a b c d line col bundle error code previous navigation discarded".split(
+  "t id n build game state role mode x z y speed hp wanted people crowd w h net fps stall work calls tris textures geos programs heap tier lost phase visible count a b c d line col bundle error code previous navigation discarded e f g portal online storage dropped elapsed sim always pieces draw jobs peak group index order over33 over66 shots impacts fallen head tasks taskMs packets packetGap rtt peers solving frozen pinned queue built parked jobMs yaw pitch mb tight arrays card things pictures packed packedTo cops ack pending failures status buffers waiting flying packing coming activity activityAge fault faultAge decoded opening sheets sheetTotal resizes texMB idleMB texOut".split(
     " ",
   ),
 );
 const events = new Set(
-  "boot sample state load loadFail graphics gap error reject resource render update first always piece visible hidden hide show freeze resume impact crash glass back fire vehicle retry newLife buildChange newLook restart exit".split(
+  "boot recovery contextRetry frame throw contact verb interaction intent network health wanted title dom ready portal focus blur observed caller sample state load loadFail graphics gap error reject resource render update first always piece visible hidden hide show freeze resume impact crash glass back fire vehicle retry newLife buildChange newLook restart exit".split(
     " ",
   ),
 );
@@ -104,7 +104,7 @@ async function collect(dir) {
 function save(dir, rows) {
   const file = join(dir, "recent.json"),
     tmp = file + "." + process.pid;
-  writeFileSync(tmp, JSON.stringify(rows.sort((a, b) => a.t - b.t || a.n - b.n).slice(-20000)), {
+  writeFileSync(tmp, JSON.stringify(rows.sort((a, b) => a.t - b.t || a.n - b.n).slice(-60000)), {
     mode: 0o600,
   });
   renameSync(tmp, file);

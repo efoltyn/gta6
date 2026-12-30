@@ -630,6 +630,7 @@
     leaving = 0;
     if (!up) return;
     up = failed = false;
+    CBZ.playLog?.title();
     card.style.display = "none";
     card.className = "";
     drop();
@@ -665,7 +666,7 @@
     make("p", "", el.say).textContent = o.text || nameOf(GAMES[id]) + " did not load.";
     const button = function (text, act) { const b = make("button", "", el.say); b.type = "button"; b.textContent = text; b.onclick = act; return b; };
     const again = button("Try again", o.retry || function () { CBZ.playLog?.log("retry"); location.reload(); });
-    button("Main menu", o.back || function () { location.href = ROOT + "index.html"; });
+    button("Main menu", o.back || function () { CBZ.playLog?.log("exit"); location.href = ROOT + "index.html"; });
     try { again.focus({ preventScroll: true }); } catch (e) {}
   }
 

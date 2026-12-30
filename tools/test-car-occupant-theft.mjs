@@ -19,6 +19,9 @@ const car = C.cityMakeCar(90, 0, 0, false, C.cityEcon.carByName("Bison Vista"), 
 C.cityMaterializeCar(car);
 car.locked = false;
 sync(dt); sync(dt);
+// Ambient promotion now spans several frames. Request the actual driver
+// through the same immediate path used when an occupant is targeted.
+C.carOccupantsReal(car, "driver");
 const driver = C.pullOut.occupantOf(car, "driver");
 assert(driver?.inCar === car && driver._occCar === car, "need actual promoted driver");
 const person = (p, gunpoint = false) => ({ t: p, kind: gunpoint ? "ped:gunpoint" : "ped", layers: ["ped:civ", "ped"], d: 1, gunpoint });
@@ -62,13 +65,24 @@ while (C.moves.carBeat(driver) && frames < 120) {
 }
 assert(frames > 1 && frames < 120);
 assert(!C.cityPocketsBlocked(driver));
-assert(buttons(driver).has("ped-pickpocket"));
-assert(buttons(driver).has("ped-mug"));
+// The interaction card offers one theft action per side of the target.
+function theftActions(p) {
+  const yaw = p.group.rotation.y, front = Math.atan2(P.pos.x - p.pos.x, P.pos.z - p.pos.z);
+  p.group.rotation.y = front;
+  const face = buttons(p);
+  p.group.rotation.y = front + Math.PI;
+  const back = buttons(p);
+  p.group.rotation.y = yaw;
+  assert(face.has("ped-mug") && !face.has("ped-pickpocket"));
+  assert(back.has("ped-pickpocket") && !back.has("ped-mug"));
+  return new Map([...face, ...back]);
+}
+theftActions(driver);
 
 const mark = { pos: new T.Vector3(90, 0, 0), name: "Vic", group: new T.Group(), hp: 100, cash: 278, valuables: ["Watch"] };
 for (const gang of [null, "rivals"]) {
   mark.gang = gang;
-  const before = buttons(mark);
+  const before = theftActions(mark);
   assert(before.has("ped-mug") && before.has("ped-pickpocket"));
   gun = true;
   assert(buttons(mark, true).has("gp-rob"));
@@ -89,10 +103,10 @@ for (const gang of [null, "rivals"]) {
 // Simulate stepping into the car between reaching and actually taking.
 let done;
 C.verbs.mug = (a, p, o) => { done = o.onOutcome; return {}; };
-C.verbs.takeFrom = (a, p, o) => { done = o.onTaken; return {}; };
+C.verbs.dip = (a, p, o) => { done = () => { o.onOutcome(); o.onEnd(); }; return {}; };
 for (const id of ["ped-pickpocket", "ped-mug"]) {
   done = null;
-  const opt = buttons(mark).get(id);
+  const opt = theftActions(mark).get(id);
   if (opt.fn) opt.fn(); else I.fireOn(person(mark), opt);
   assert.equal(typeof done, "function", id);
   mark.inCar = car;

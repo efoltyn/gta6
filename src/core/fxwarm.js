@@ -1269,6 +1269,15 @@
   }
   function setReady(s) {
     if (s.checkAt > frameNo) return false;
+    // A full mobile city can already be over the memory target before the
+    // first step. Avoid constructing unrelated scenes just to warm shaders.
+    // Real spawns and visible objects bypass this speculative queue entirely.
+    if (CBZ.isMobileDevice && CBZ.game?.mode === "city" && CBZ.memory?.tight) {
+      const p = CBZ.player;
+      if (!p?._aircraft && !p?.driving && /^(unit:|airbreak|airfire|flak-tracers|launcher-skins|fort-nets|armour-plate|coolant-film|airbag|fuel-spill|crash-parts|car-flame|engine-bay)/.test(s.id)) return false;
+      if (!p?._boat && !p?.swimming && /^(water-fx|sea-bottom)$/.test(s.id)) return false;
+      if (CBZ.memory.tight > 1 && /^(collapse|ruins|blizzard|snowpack|fitout)$/.test(s.id)) return false;
+    }
     const d = s.def;
     let ok = true;
     if (typeof d.ready === "function") { try { ok = !!d.ready(); } catch (e) { ok = false; } }
@@ -1671,6 +1680,7 @@
     if (pilot) { try { maskWarmStep(dt, true); } catch (e) {} }
     if (warmed !== (g.mode || "?") && !carsFirst()) { PUMP.startAt = -1; return; }       // the world's own programs first
     if (CBZ.cardUp) return;                                              // (the card waits for the world and its people, not for what may happen)
+    if (CBZ.isMobileDevice && CBZ.cityImpactAt != null && CBZ.now - CBZ.cityImpactAt >= 0 && CBZ.now - CBZ.cityImpactAt < 300) return;
     if (PUMP.startAt < 0) PUMP.startAt = frameNo + START_FRAMES;
     if (frameNo < PUMP.startAt) return;
     adoptSets();

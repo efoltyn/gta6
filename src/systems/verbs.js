@@ -2482,6 +2482,7 @@
   }
 
   function enterPhase(S, ph) {
+    if (S.A?.isPlayer || S.T?.isPlayer) CBZ.playLog?.verb(S.verb, ph, S.A?.isPlayer);
     S.phase = ph; S.pt = 0;
     S.dur = ph === "approach" || ph === "hold" ? Infinity : S.def.dur(S, ph);
     if (ph === "align" || (ph === "drive" && S.from)) {

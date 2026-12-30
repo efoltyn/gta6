@@ -148,7 +148,18 @@ function privateNames(p, read) {
   compacted.set(p,js);
   return js;
 }
+// Keep recovery independent of every network-loaded script, including the first
+// bundle. On the portal the logger only runs for a returning game tab.
+function recovery(html){
+  const build=parseInt(execFileSync('git',['rev-parse','HEAD'],{cwd:source,encoding:'utf8'}).slice(0,10),16);
+  const code=readFileSync(path.join(output,'src/core/playlog.js'),'utf8');
+  if (/<\/script/i.test(code)) throw Error('Unsafe inline play log');
+  return html.replace(/<meta charset="utf-8"\s*\/?>/i,'').replace(/<head>/i,()=>'<head><meta charset="UTF-8"><script>window.CBZ=window.CBZ||{};window.CBZ.DIAGNOSTIC_BUILD='+build+';'+code+'</script>');
+}
 function joined(game,html){
+  if (portal && ['frontier','gang-city'].includes(game.slug))
+    html=recovery(html.replace(/<script src="src\/core\/playlog\.js[^"]*"><\/script>/,''));
+
   if(bundling==='none'||(bundling!=='all'&&game.mode!==bundling))return html;
   const text=p=>{const f=path.join(output,p);return existsSync(f)?readFileSync(f,'utf8'):null;};
   if(!cuts){const order=[...new Set([...indexSrc.replace(/<!--[^]*?-->/g,'').matchAll(/<script\b[^>]*\bsrc="([^"?#]+)/g)].map(m=>m[1]))];cuts=cutsOf(order,p=>(text(p)||'').length);}
@@ -206,7 +217,7 @@ if(!portal){
     if(!files.includes(rel))throw new Error('Missing portal photograph: '+rel);
     thumbFor[game.slug]=rel;
   }
-  put('index.html',renderPortal(GAMES,thumbFor));
+  put('index.html',recovery(renderPortal(GAMES,thumbFor)));
   put('action-gallery.html',readFileSync(path.join(source,'action-gallery.html')));
 }
 put('.nojekyll','');

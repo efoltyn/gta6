@@ -3567,8 +3567,7 @@
     const rec = office();
     // (among people who have seen him he is not lifted out of their hands to his desk, however late the office came)
     if (Pp && !Pp.dead && CBZ.mob && CBZ.mob.knowsHim && CBZ.mob.knowsHim()) { SPAWN.pending = false; SPAWN.sessionChecked = true; return; }
-    // a loaded game where you already hold the seat, standing on your own
-    // grounds: the first time the office exists this session, you are at it.
+    // Opening without a saved position, once the office exists.
     if (!SPAWN.sessionChecked && rec && seated() && Pp && Pp.pos) {
       SPAWN.sessionChecked = true;
       const site = (P() && P().site) ? (function () { try { return P().site(); } catch (e) { return null; } })() : null;
@@ -3754,7 +3753,7 @@
       } catch (e) {}
     });
   }
-  let wasCity = false, runEl = 0, _poIdleAcc = 0;
+  let wasCity = false, _poIdleAcc = 0;
   if (CBZ.onUpdate) CBZ.onUpdate(38.785, function (dt) {
     if (!inCity()) {
       if (wasCity) {
@@ -3772,12 +3771,6 @@
     if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim() && !seated() && !WALKERS.length && !CARS.length && !ROOM.root) return;
     dt = Math.min(0.1, dt || 0);
     CLOCK += dt;
-    // A NEW RUN (mode.js zeroes the run clock): "you start at your desk" is
-    // asked again, not once per page. A President restarted in the same
-    // session used to wake wherever the save left him, out of his own office.
-    const el = g.elapsed || 0;
-    if (el < runEl) SPAWN.sessionChecked = false;
-    runEl = el;
     const _poActive = seated() || WALKERS.length || GONE.length || CARS.length ||
       GUEST.ped || GUEST.v || AIDE.ped || AIDE.out || M.ringing || M.onCall ||
       M.later.length || READ.f || SPAWN.pending || !SPAWN.sessionChecked;
@@ -3905,6 +3898,12 @@
     return out;
   }
   CBZ.presidentOffice = {
+    // The office can stream in long after Continue restored a position on
+    // the grounds. Only a fresh start or a new swearing-in gets desk placement.
+    beginRun: function (resumed) {
+      SPAWN.sessionChecked = resumed;
+      if (resumed) SPAWN.pending = false;
+    },
     offer: offer, receive: receive,
     deskVerbs: deskVerbs,
     news: news,

@@ -150,7 +150,9 @@
           udt = Math.min(0.15, dt + u._dtBank); u._dtBank = 0;
         }
       }
+      const probe = CBZ.playLog?.profile, at = probe ? performance.now() : 0;
       try { if (u.fn(udt) === CBZ.UNHOOK) { u._unhook = true; _unhookAny = true; } } catch (err) { CBZ.playLog?.error("update",err); console.error("[updater]", err); }
+      if (probe) CBZ.playLog.cost(1, ui, u.order, performance.now()-at);
     }
     if (_unhookAny) {
       let w = 0;
@@ -461,10 +463,13 @@
       if (ts !== lastTimer) { CBZ.el.timer.textContent = ts; lastTimer = ts; }
     }
 
+    const simEnd = performance.now();
     const alws = CBZ.always;
     let _alwUnhook = false;
     for (let ai = 0, an = alws.length; ai < an; ai++) {
+      const probe = CBZ.playLog?.profile, at = probe ? performance.now() : 0;
       try { if (alws[ai].fn(dt) === CBZ.UNHOOK) { alws[ai]._unhook = true; _alwUnhook = true; } } catch (err) { CBZ.playLog?.error("always",err); console.error("[always]", err); }
+      if (probe) CBZ.playLog.cost(2, ai, alws[ai].order, performance.now()-at);
     }
     if (_alwUnhook) {
       let w = 0;
@@ -475,6 +480,7 @@
     else weigh(performance.now() - step0, CBZ.wallDt);
     if (simOnly) return;
     wait();
+    const alwaysEnd = performance.now();
     if (g.state === "playing" && piecesQ.length) pieces(work0);
 
     /* ---- THE ONE DRAW, AND THE ONE WAY TO TURN IT OFF -------------------
@@ -499,7 +505,9 @@
        and should pay for them — or call CBZ.renderFrame() to draw exactly
        one, which is the supported way to take a picture from a page booted
        with drawing off. */
+    const drawAt = performance.now();
     draw();
+    CBZ.playLog?.timing(simEnd-step0, alwaysEnd-simEnd, drawAt-alwaysEnd, performance.now()-drawAt, piecesQ.length);
     if (CBZ.cardUp === 1 && g.state === "playing") CBZ.cardUp = 2;      // (a world on the fixed step: its first frame is whole)
     CBZ.frameWorkMs = performance.now() - work0;
     schedule();
