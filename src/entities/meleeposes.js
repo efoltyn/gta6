@@ -1735,7 +1735,7 @@
       (i ? WR : WL).lerp(_t, k); (i ? PR : PL).lerp(_t2.set(s * 0.9, -0.8, 0), k);
     }
   }
-  /* GOT OUT FROM UNDER FIRE (ch.ward, V.shield). The one over him is bent along his back,
+  /* GOT OUT FROM UNDER FIRE (ch.ward, V.guardOver). The one over him is bent along his back,
      head up to see where they are going; the man under him is folded at the waist, chin in,
      an arm over his head. low: neither of them is going anywhere, they are down on their
      haunches under it. up: nobody is shooting: he walks as himself, his hands his own, and the

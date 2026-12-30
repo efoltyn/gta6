@@ -1313,7 +1313,11 @@
       onSelect: function (t) { order({ by: by(), verb: "take", target: t }); } });
     // THREATEN: anyone awake (THREATEN below)
     I.register("ped", { id: "threaten", prio: 64, harm: true, campaignSafe: true, forceYes: true, anyone: true,
-      canShow: threatenable, label: "Threaten", onSelect: function (t) { CBZ.cityOrders2.threaten(t); } });
+      canShow: threatenable, label: "Threaten", onSelect: function (t) {
+        // (whoever is hard, or has his own gun out, does not lean away from a finger)
+        const hard = (t.aggr || 0) >= 0.55 || t.armed || t.kind === "cop" || t.rage, go = function () { CBZ.cityOrders2.threaten(t); };
+        if (CBZ.cityMenace) CBZ.cityMenace(t, !hard, go); else go();
+      } });
     // BACK OFF: whoever of yours is on him lets him be
     I.register("ped", { id: "order-call-off", prio: 67, campaignSafe: true, forceYes: true, anyone: true, koOk: true,
       canShow: onHim, label: "Back off",

@@ -431,8 +431,10 @@
     }
     return true;
   };
-  function robHeld(p) {
+  function robHeld(p, hands) {
     if (!p || p.dead || CBZ.cityPocketsBlocked?.(p)) return;
+    // (the hand that is not at his collar takes it from him: systems/verbs.js V.rob)
+    const v = VB(); if (!hands && v && v.rob && v.sessionOf(pa()) && v.sessionOf(pa()).t === p) { if (!v.rob(pa(), () => robHeld(p, true))) return; I.refresh(); return; }
     if (p._milli && !p._milliShaken && CBZ.cityMilliShakeDown) {
       CBZ.cityMilliShakeDown(p, { held: true });
     } else if (CBZ.cityMugPayout) {
@@ -1193,7 +1195,7 @@
   });
   I.register("pedheld", {
     id: "rs-hand-rob", needsPockets: true, slot: "i", prio: 88, bad: true,
-    canShow: (p) => !p.dead && p.kind !== "cop" && (heldTarget() || {}).kind !== "carry" && (!p.robbed || (p._milli && !p._milliShaken)),
+    canShow: (p) => !p.dead && p.kind !== "cop" && (heldTarget() || {}).kind !== "carry" && !(VB() && VB().deed && VB().deed(pa())) && (!p.robbed || (p._milli && !p._milliShaken)),
     label: (p) => (p._milli && !p._milliShaken && p._milliBag)
       ? ("Shake down $" + Math.round(p._milliBag).toLocaleString("en-US"))
       : "Rob",

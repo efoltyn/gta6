@@ -249,31 +249,35 @@
       if (shakeBraveEnough(p)) refuse += 0.35;
       answer = Math.random() < Math.min(0.92, refuse) ? (shakeBraveEnough(p) ? "fight" : "flee") : "comply";
     }
-    if (answer !== "comply") {
-      // they don't pay — and it costs YOU. Grudge/fear shift, heat, witnesses.
-      if (CBZ.cityRelShift) CBZ.cityRelShift(p, "threatened");
-      p.alarmed = Math.max(p.alarmed || 0, 8);
-      const pa = CBZ.city && CBZ.city.playerActor;
-      if (answer === "refuse") {
-        // he stands there and says no: show him the gun, or walk away
-        if (CBZ.citySayTopic) CBZ.citySayTopic(p, "refusePay", { force: true });
-        p.state = "idle"; p.speed = 0;
-      } else if (answer === "fight" && pa) {
-        // a hard mark squares up — now you've got a fight on your hands.
-        p.rage = pa; p.state = "fight"; p.fear = 0;
-        if (CBZ.citySayTopic) CBZ.citySayTopic(p, "refusePay", { force: true });
-      } else {
-        // the timid bolt; a snitch makes a beeline for the cops.
-        p.state = "flee"; p.target && p.target.set(p.pos.x, 0, p.pos.z);
-        if (CBZ.citySayTopic) CBZ.citySayTopic(p, "cower", { force: true });
-      }
-      CBZ.cityAlarm(p.pos.x, p.pos.z, 18, 1.1, pa);
-      CBZ.cityCrime && CBZ.cityCrime(45, { x: p.pos.x, z: p.pos.z, type: "extortion" });
-      if (CBZ.sfx) CBZ.sfx("punch");
-      p._shakeT = now; p._shakeCount = prior + 1;
-      return;
+    // he pays into the hand held out to him (or past the gun); whoever will not, hears it first and answers then
+    if (answer === "comply") handOver(p, gunOut ? "gun" : "ask", function () { shakePay(p, prior, sinceLast, now); }, function () {});
+    else menace(p, answer === "flee", function () { shakeNo(p, answer, prior, now); });
+  }
+  function shakeNo(p, answer, prior, now) {
+    // they don't pay — and it costs YOU. Grudge/fear shift, heat, witnesses.
+    if (CBZ.cityRelShift) CBZ.cityRelShift(p, "threatened");
+    p.alarmed = Math.max(p.alarmed || 0, 8);
+    const pa = CBZ.city && CBZ.city.playerActor;
+    if (answer === "refuse") {
+      // he stands there and says no: show him the gun, or walk away
+      if (CBZ.citySayTopic) CBZ.citySayTopic(p, "refusePay", { force: true });
+      p.state = "idle"; p.speed = 0;
+    } else if (answer === "fight" && pa) {
+      // a hard mark squares up — now you've got a fight on your hands.
+      p.rage = pa; p.state = "fight"; p.fear = 0;
+      if (CBZ.citySayTopic) CBZ.citySayTopic(p, "refusePay", { force: true });
+    } else {
+      // the timid bolt; a snitch makes a beeline for the cops.
+      p.state = "flee"; p.target && p.target.set(p.pos.x, 0, p.pos.z);
+      if (CBZ.citySayTopic) CBZ.citySayTopic(p, "cower", { force: true });
     }
-
+    CBZ.cityAlarm(p.pos.x, p.pos.z, 18, 1.1, pa);
+    CBZ.cityCrime && CBZ.cityCrime(45, { x: p.pos.x, z: p.pos.z, type: "extortion" });
+    if (CBZ.sfx) CBZ.sfx("punch");
+    p._shakeT = now; p._shakeCount = prior + 1;
+  }
+  function shakePay(p, prior, sinceLast, now) {
+    const wallet = Math.max(0, p.cash | 0);
     // THEY PAY — but only what they actually have on them, and only the cut a
     // first squeeze can extract. The cut SHRINKS every time you re-lean on the
     // same person within a stretch (they've handed over their cash already).
@@ -312,13 +316,60 @@
   // MUG / ROBBERY — takes their cash + the loot item (cityRobPed's payout) AND
   // transfers EVERY valuable they're carrying into your inventory to pawn. A
   // rich victim = a big haul (a Patek + a ring); a broke one = scraps.
-  // THE HANDS DO IT (CBZ.verbs.mug): a fist in his collar, the other hand in
-  // his front pocket, and the haul lands when the hand comes out with it.
+  // THE HANDS DO IT (systems/verbs.js ROB): he gives it up himself, one hand
+  // in the air, and the money is yours when his wallet is in your hand.
+  const VB = () => CBZ.verbs || null, meA = () => { const v = VB(); return v && v.playerActor ? v.playerActor() : null; };
+  const gunUp = () => !!(CBZ.cityHasGun && CBZ.cityHasGun());
+  // a gun in the hand is on him while the deed runs; whoever was not aiming is not aiming after it
+  function levelGun(p, secs) {
+    if (!gunUp()) return false;
+    if (CBZ.cityMarkGunpoint && !p.armed) CBZ.cityMarkGunpoint(p, secs || 2);
+    if (!CBZ.fpsSetAim || CBZ.fpsAimHeld && CBZ.fpsAimHeld()) return false;
+    CBZ.fpsSetAim(true); return true;
+  }
+  // a moment later (game time: a paused game waits with it)
+  const _soon = [];
+  function soon(s, f) { _soon.push({ t: s, f: f }); }
+  CBZ.onUpdate(38.1, function (dt) { for (let i = _soon.length - 1; i >= 0; i--) if ((_soon[i].t -= dt) <= 0) _soon.splice(i, 1)[0].f(); });
+  const lowerGun = (was) => { if (was && CBZ.fpsSetAim) CBZ.fpsSetAim(false); };
+  // how: "fist" | "gun" | "ask". took() on the frame the wallet changes hands, after(how it ended) once the hands are off him
+  function handOver(p, how, took, after, refuse) {
+    const v = VB(), me = meA(); if (!v || !v.mug || !me) { took(); if (after) after("took"); return true; }
+    if (v.sessionOf(me)) return false;
+    const was = how === "gun" && levelGun(p, 2.6);
+    const S = v.mug(me, p, { far: true, how: how, refuse: !!refuse, onOutcome: took, onEnd: function (S) { lowerGun(was); if (after) after(S.result && S.result.outcome); } });
+    if (!S) lowerGun(was);
+    return !!S;
+  }
+  // a step at him and a finger in his face, then what he makes of it
+  function menace(p, flinch, then) {
+    const v = VB(), me = meA(); if (!v || !v.menace || !me || v.sessionOf(me)) { then(); return; }
+    const was = levelGun(p, 1.4), at = !!(p.vendor || p._propSeat || p._npcAttached || p._deskAnchor || p._propBed || p._propLie || p.state === "sit");
+    const S = v.menace(me, p, { far: true, flinch: flinch && !at, loose: !flinch || at, onEnd: function (S) { lowerGun(was); if (!p.dead && S.result && S.result.outcome === "said") then(); } });
+    if (!S) { lowerGun(was); then(); }
+  }
+  CBZ.cityMenace = menace;
+  // he runs from whoever robbed him, at once
+  function getsAway(p) {
+    if (!p || p.dead || p.vendor || p.restraint || p.ko > 0 || p.rage) return;
+    p.surrender = false; p.surrenderT = 0; p.poseHandsUp = false;
+    if (CBZ.voice) CBZ.voice.react(p, "seeRun", { by: CBZ.city && CBZ.city.playerActor, how: "sprint", force: true });
+  }
+  // a hard man does not hand his wallet to a bare fist
+  function standsUp(p) { return !gunUp() && (p.armed && (p.aggr || 0) >= 0.45 || (p.aggr || 0) >= 0.7) && Math.random() < 0.8; }
   function mug(p) {
-    if (!p || p.dead || CBZ.cityPocketsBlocked?.(p)) return;
-    const V = CBZ.verbs;
-    const S = V && V.mug ? V.mug(V.playerActor(), p, { far: true, onOutcome: function () { mugPayout(p); } }) : null;
-    if (!S) mugPayout(p);
+    if (!p || p.dead || p.robbed || CBZ.cityPocketsBlocked?.(p)) return;
+    handOver(p, gunUp() ? "gun" : "fist", function () { mugPayout(p); }, function (how) {
+      if (how === "took") getsAway(p);
+      else if (how === "refused") {
+        const pa = CBZ.city && CBZ.city.playerActor, v = VB();
+        p.rage = pa; p.state = "fight"; p.fear = 0; p.alarmed = 8;
+        if (CBZ.cityRelShift) CBZ.cityRelShift(p, "threatened");
+        if (CBZ.citySayTopic) CBZ.citySayTopic(p, "refusePay", { force: true });
+        CBZ.cityCrime && CBZ.cityCrime(45, { x: p.pos.x, z: p.pos.z, type: "assault" });
+        if (v && v.shove && pa) v.shove(p, pa, { far: true });
+      }
+    }, standsUp(p));
   }
   function mugPayout(p) {
     if (!p || p.dead || CBZ.cityPocketsBlocked?.(p)) return;
@@ -361,37 +412,46 @@
   // PICKPOCKET — lift a SLICE of their cash (scaled to WHO they are: a billionaire's
   // pocket slice dwarfs a junkie's), and on a lucky dip palm ONE of their valuables
   // (a watch/ring) into your inventory to fence. A pickpocketed billionaire = jackpot.
-  // THE DIP IS A HAND (systems/verbs_pickup.js takeFrom): a low, quick reach
-  // into his pocket, never a collar grab; what it finds is decided when the
-  // fingers are in the pocket (the grab frame), and comes out in the hand.
-  // (This replaces the old CBZ.charReach "dip", a reach toward no point.)
+  // THE DIP (systems/verbs.js DEF.dip): beside him, in step with him, two
+  // fingers into the nearest pocket. Whether he feels it is settled before
+  // they are in it; a hand that is felt comes out empty.
   function pickpocket(p) {
-    if (!p || p.dead || p._dipping || CBZ.cityPocketsBlocked?.(p)) return;
-    const V = CBZ.verbs;
-    if (V && V.takeFrom && p.pos) {
-      p._dipping = true;
-      V.takeFrom(CBZ.player, p, { at: "pocketR", kind: "cash", pose: "card", dur: 0.5,
-        onTaken: function () { p._dipping = false; pickpocketNow(p); } });
-    } else pickpocketNow(p);
+    if (!p || p.dead || p.robbed || p._dipping || CBZ.cityPocketsBlocked?.(p)) return;
+    const v = VB(), me = meA(), caught = Math.random() > dipOdds(p);
+    if (!v || !v.dip || !me) { dipDone(p, caught); return; }
+    if (v.dip(me, p, { far: true, caught: caught, onOutcome: function () { dipDone(p, caught); }, onEnd: function () { p._dipping = false; } })) p._dipping = true;
   }
-  function pickpocketNow(p) {
+  // easiest from behind, on somebody who suspects nothing
+  function dipOdds(p) {
+    const P = CBZ.player.pos, y = p.group ? p.group.rotation.y : 0, dx = P.x - p.pos.x, dz = P.z - p.pos.z, d = Math.hypot(dx, dz) || 1, front = (dx * Math.sin(y) + dz * Math.cos(y)) / d;
+    return 0.80 - Math.max(0, front + 0.3) * 0.3 - (p.alarmed > 0 ? 0.2 : 0) - (p.armed ? 0.08 : 0);
+  }
+  function dipDone(p, caught) {
     if (!p || p.dead || CBZ.cityPocketsBlocked?.(p)) return;
+    p._dipT = CBZ.now || 0;
+    if (!caught) { dipHaul(p); return; }
+    // he has felt it: round he comes, and does what he is made for
+    const pa = CBZ.city && CBZ.city.playerActor, v = VB(), hard = (p.aggr || 0) >= 0.5 || p.armed && (p.aggr || 0) >= 0.35;
+    p.alarmed = 6; p._faceAt = CBZ.player.pos; p._faceT = 1.2;
+    CBZ.cityAlarm(p.pos.x, p.pos.z, 12, 0.6, pa);
+    CBZ.cityCrime && CBZ.cityCrime(30, { x: p.pos.x, z: p.pos.z, type: "theft" });
+    if (CBZ.citySayTopic) CBZ.citySayTopic(p, "caught", { force: true });
+    const c = { sx: CBZ.player.pos.x, sz: CBZ.player.pos.z, by: pa };
+    if (CBZ.voice && CBZ.voice.perform) CBZ.voice.perform(p, "squareUp", c);
+    soon(hard ? 0.45 : 0.85, function () {
+      if (p.dead || p.ko > 0 || p.restraint || v && v.heldBy && v.heldBy(p)) return;
+      if (hard && pa) { p.rage = pa; p.state = "fight"; p.fear = 0; if (v && v.shove && !v.sessionOf(pa)) v.shove(p, pa, { far: true }); } else getsAway(p);
+    });
+  }
+  function dipHaul(p) {
     /* THE KEY COMES OFF FIRST. A dip that finds a vault key and hands you $14
        instead is the whole feature going missing, so city/keys.js gets the
        pocket before the cash roll does — and a successful lift IS the dip
        (you don't also get the wallet on the same reach). */
     if (CBZ.cityKeys && CBZ.cityKeys.pedKeys && CBZ.cityKeys.pedKeys(p).length) {
-      if (Math.random() < 0.7) {
-        if (CBZ.cityKeys.lift(p, "pickpocket") > 0) { CBZ.city.addRespect(1); return; }
-      } else {
-        p.alarmed = 6; CBZ.cityAlarm(p.pos.x, p.pos.z, 12, 0.6, CBZ.city.playerActor);
-        CBZ.cityCrime && CBZ.cityCrime(30, { x: p.pos.x, z: p.pos.z, type: "theft" });
-        if (CBZ.citySayTopic) CBZ.citySayTopic(p, "caught", { force: true });
-        return;
-      }
+      if (CBZ.cityKeys.lift(p, "pickpocket") > 0) { CBZ.city.addRespect(1); return; }
     }
-    if (p.robbed) { if (CBZ.citySayTopic) CBZ.citySayTopic(p, "tapped", { force: true }); return; }
-    if (Math.random() < 0.7) {
+    {
       // a slice of what they're actually carrying (15-40%), with a small floor so
       // even a near-broke mark yields a few bucks; capped so you don't clean them out.
       const have = p.cash | 0;
@@ -418,7 +478,7 @@
       else if (take > 0) CBZ.city.note("…and $" + take + " in cash, clean.", 1.8);
       if (CBZ.sfx) CBZ.sfx("coin");
       CBZ.city.addRespect(1);
-    } else { p.alarmed = 6; CBZ.cityAlarm(p.pos.x, p.pos.z, 12, 0.6, CBZ.city.playerActor); CBZ.cityCrime && CBZ.cityCrime(30, { x: p.pos.x, z: p.pos.z, type: "theft" }); if (CBZ.citySayTopic) CBZ.citySayTopic(p, "caught", { force: true }); }
+    }
   }
   // ---- SEARCH A STREET PROP (bin / newsbox): a small, bounded chance the
   // player finds a few loose bucks or a scrap item inside. Modest by design —
@@ -1520,6 +1580,18 @@
   const isKo = (p) => !!(CBZ.cityIsKnockedOut
     ? CBZ.cityIsKnockedOut(p)
     : (p && !p.dead && ((p.ko || 0) > 0 || (CBZ.vitals && CBZ.vitals.cuffable && CBZ.vitals.cuffable(p)))));
+  // there is something to take, and he is neither running from it nor swinging at anybody
+  const full = (p) => !!p && !p.robbed && !p._dipping && p.state !== "flee" && !(p.rage && p.state === "fight");
+  /* PULLING AT WHAT HE WEARS: down beside him as for his pockets (systems/verbs_pickup.js takeFrom, opts.work), secs long,
+     and up with it in the hand. then(): what it was for; broken(): he was driven off before it was off. */
+  function atBody(p, kind, secs, then, broken) {
+    const v = VB(); if (!v || !v.takeFrom || !p || !p.char || CBZ.player.driving) { then(); return; }
+    let got = false;
+    const k = v.takeFrom(CBZ.player, p, { at: "chest", kind: kind, pose: "grip", dur: 0.9, work: secs, key: "strip", onTaken: function (P) { if (!P || P.t >= P.T.reach + secs - 0.12) { got = true; then(); } }, onDone: function () { if (!got && broken) broken(); } });
+    if (!k && !got) then();
+  }
+  // the change takes its 2.4 s (city/outfits.js): he spends them on his knee, and whoever gets up early has nothing
+  function strip(b) { if (CBZ.cityOutfitSwapWithCorpse && CBZ.cityOutfitSwapWithCorpse(b)) atBody(b, "none", 2.2, function () {}, function () { if (CBZ.cityOutfitSwapCancel) CBZ.cityOutfitSwapCancel(); }); }
   function lootBodyAction(p) {
     if (!p) return;
     const doLoot = function () {
@@ -1560,10 +1632,12 @@
     onSelect: function (p) {
       if (!p || p._armorTaken || !CBZ.cityLootArmorFromCorpse) return;
       if ((!p._armorLoot || !p._armorLoot.length) && p._armorKit && p._armorKit.length) p._armorLoot = p._armorKit.slice();
-      const took = CBZ.cityLootArmorFromCorpse(p);
-      p._armorTaken = true;
-      const label = corpseArmorKitName(p) || "their armor";
-      if (CBZ.city && CBZ.city.note) CBZ.city.note(took === false ? "Nothing to strip." : "Stripped " + label + " · armor equipped.", 1.8);
+      atBody(p, "vest", 1.0, function () {
+        if (p._armorTaken) return;
+        const label = corpseArmorKitName(p) || "their armor", took = CBZ.cityLootArmorFromCorpse(p);
+        p._armorTaken = true;
+        if (CBZ.city && CBZ.city.note) CBZ.city.note(took === false ? "Nothing to strip." : "Stripped " + label + " · armor equipped.", 1.8);
+      });
     },
   });
   I.register("ped", {
@@ -1571,11 +1645,11 @@
     canShow: (p) => isKo(p) && !isChildPed(p) && !p._clothesTaken && (g.cityOutfitChanging || 0) <= 0 &&
       !!(p.char && p.char.skinSlots) && !!CBZ.cityOutfitSwapWithCorpse,
     label: "Strip",
-    onSelect: (p) => CBZ.cityOutfitSwapWithCorpse && CBZ.cityOutfitSwapWithCorpse(p),
+    onSelect: (p) => strip(p),
   });
 
   // ---- GUNPOINT (needsGunDrawn): the HOSTAGE demands ----
-  I.register("ped:civ", { id: "gp-rob", anyone: true, campaignSafe: true, needsPockets: true, slot: "i", needsGunDrawn: true, bad: true, canShow: (p) => !isKo(p) && !isChildPed(p), label: "Rob", onSelect: (p) => mug(p) });
+  I.register("ped:civ", { id: "gp-rob", anyone: true, campaignSafe: true, needsPockets: true, slot: "i", needsGunDrawn: true, bad: true, canShow: (p) => !isKo(p) && !isChildPed(p) && full(p), label: "Rob", onSelect: (p) => mug(p) });
   I.register("ped:civ", { id: "gp-hostage", anyone: true, campaignSafe: true, slot: "j", needsGunDrawn: true, bad: true, canShow: (p) => !isKo(p) && !isChildPed(p) && !(CBZ.cityPlayerHostage && CBZ.cityPlayerHostage()), label: "Grab", onSelect: (p) => CBZ.cityTakeHostage && CBZ.cityTakeHostage(p) });
   I.register("ped:civ", { id: "gp-ransom", needsPockets: true, slot: "k", needsGunDrawn: true, bad: true, canShow: (p) => !isKo(p) && !isChildPed(p), label: "Ransom", onSelect: (p) => demandRansom(p) });
   // A VERB THE ATTACK BUTTON ALREADY DOES IS NEVER A KEY (owner 2026-10-22:
@@ -1597,7 +1671,7 @@
     label: "Promote",
     onSelect: (p) => CBZ.cityPlayerGangPromote(p),
   });
-  I.register("ped:civ", { id: "ped-mug", needsPockets: true, slot: "i", prio: 10, bad: true, canShow: (p) => !isKo(p), label: "Rob", onSelect: (p) => mug(p) });
+  I.register("ped:civ", { id: "ped-mug", needsPockets: true, slot: "i", prio: 10, bad: true, canShow: (p) => !isKo(p) && full(p), label: "Rob", onSelect: (p) => mug(p) });
 
   // ---- LIVING PED, slot J ----
   // (your gang member's Hold / Follow are city/orders.js's, one verb each)
@@ -1658,7 +1732,7 @@
   I.register("ped:civ", { id: "ped-put-in-hit", prio: 45, forceYes: true, canShow: (p) => !isKo(p) && initReady() && courtedBy(p),
     label: "Do a hit", onSelect: () => CBZ.cityGangInitiate("work") });
   // a feared ped hands over cash without a fight
-  I.register("ped:civ", { id: "ped-shakedown", needsPockets: true, slot: "k", prio: 42, bad: true, canShow: (p) => !isKo(p) && fearsYou(p), label: "Shake down", onSelect: (p) => demandRansom(p) });
+  I.register("ped:civ", { id: "ped-shakedown", needsPockets: true, slot: "k", prio: 42, bad: true, canShow: (p) => !isKo(p) && full(p) && fearsYou(p), label: "Shake down", onSelect: (p) => demandRansom(p) });
   // (Recruit is city/playergang.js's: the question, and what he says to it.)
   // (a dealer or a man with a crew, with whatever he has; and whoever has no trade and carries three of them. Asked in every scan of everybody: no price here)
   const toSell = function (ctx) { const d = drugIn(ctx); return d && (ctx.role === "dealer" || ctx.role === "gangster" || !ctx.role && ctx.items[d] >= 3) ? d : null; };
@@ -1679,7 +1753,7 @@
       else if (post && CBZ.factions.inOutfit(p)) CBZ.factions.leave(post);
       else if (crewmate(p)) CBZ.cityLeaveGang?.();
     } });
-  I.register("ped:civ", { id: "ped-pickpocket", needsPockets: true, slot: "l", prio: 10, bad: true, canShow: (p) => !isKo(p), label: "Pickpocket", onSelect: (p) => pickpocket(p) });
+  I.register("ped:civ", { id: "ped-pickpocket", needsPockets: true, slot: "l", prio: 10, bad: true, canShow: (p) => !isKo(p) && full(p) && !(p._dipT > (CBZ.now || 0) - 40000), label: "Pickpocket", onSelect: (p) => pickpocket(p) });
 
   // ---- COPS: the menu is built from the SITUATION, not a fixed list ----
   // surrender is also live whenever a cop is mid-CHALLENGE (police.js
@@ -1718,7 +1792,7 @@
     canShow: (b) => !!b && !b._clothesTaken && !isChildPed(b) && (g.cityOutfitChanging || 0) <= 0 &&
       !!(b.char && b.char.skinSlots) && !!CBZ.cityOutfitSwapWithCorpse,
     label: "Strip",   // bare verb (owner: never "take their clothes, <outfit>")
-    onSelect: function (b) { CBZ.cityOutfitSwapWithCorpse && CBZ.cityOutfitSwapWithCorpse(b); },
+    onSelect: (b) => strip(b),
   });
 
   // ---- CORPSE: strip their ARMOR (cop/SWAT plate carrier, riot helmet). Mirrors
@@ -1745,14 +1819,16 @@
     label: "Unstrap",
     onSelect: function (b) {
       if (!b || b._armorTaken || !CBZ.cityLootArmorFromCorpse) return;
-      const took = CBZ.cityLootArmorFromCorpse(b);   // equips it onto the player + returns what was taken
-      b._armorTaken = true;
-      const nm = corpseArmorKitName(b) || "their armor";
-      if (CBZ.city && CBZ.city.note) CBZ.city.note(took === false ? "Nothing to strip." : "Stripped " + nm + " · armor equipped.", 1.8);
+      atBody(b, "vest", 1.0, function () {
+        if (b._armorTaken) return;
+        const nm = corpseArmorKitName(b) || "their armor", took = CBZ.cityLootArmorFromCorpse(b);   // equips it onto the player + returns what was taken
+        b._armorTaken = true;
+        if (CBZ.city && CBZ.city.note) CBZ.city.note(took === false ? "Nothing to strip." : "Stripped " + nm + " · armor equipped.", 1.8);
+      });
     },
   });
 
-  // ---- CARS (the old F key, surfaced): tap E gets in, HOLD E jacks a driver ----
+  // Ownership affects theft consequences. The driver seat determines the action.
   // _cineLocked: an authored scene car (city/cinematics.js) — its seats are the
   // scene's own labeled choices, never a boost/get-in target.
   // The person at the wheel determines the verb. A passenger alone is
@@ -1765,11 +1841,11 @@
   const aboard = (car) => (CBZ.carOccupantCount ? CBZ.carOccupantCount(car) : (car.npcDriver ? 1 : 0));
   I.register("vehicle", {
     id: "car-get-in", slot: "e", ride: true, canShow: (car) => !occupied(car) && available(car) && (car.owned || car.stolen),
-    label: "Get in", onSelect: (car) => CBZ.cityEnterVehicle(car),
+    label: "Drive", onSelect: takeWheel,
   });
   I.register("vehicle", {
     id: "car-boost", slot: "e", ride: true, bad: true, canShow: (car) => !occupied(car) && available(car) && !car.owned && !car.stolen,
-    label: "Steal it", onSelect: takeWheel,
+    label: "Drive", onSelect: takeWheel,
   });
   // someone's behind the wheel: the pull-out verb (city/pullout.js) opens the
   // door, drags them out, and you get in

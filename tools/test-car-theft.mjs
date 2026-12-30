@@ -52,6 +52,19 @@ function make({ opposite = false, locked = false, empty = false } = {}) {
   const pick = () => C.interactions.listOf(cand).find(o => o.opt.id === id);
   const opt = pick()?.opt;
   assert(opt, "expected " + id);
+  assert.equal(pick().label, empty ? "Drive" : "Pull out");
+  const pin = C.prisonPrompt, visible = C.prisonPromptVisible;
+  let offered;
+  C.prisonPrompt = (key, action, label) => { if (key === "car-door") offered = label; };
+  C.prisonPromptVisible = key => key === "car-door";
+  update(33.3, "doorCar")(dt);
+  if (!opposite) {
+    assert.equal(offered, empty ? "Drive" : "Pull out");
+    assert(!C.interactions.cardOf(cand)?.set.some(v => v.id === id), "duplicate driver action");
+    C.prisonPromptVisible = () => false;
+    assert(C.interactions.cardOf(cand)?.set.some(v => v.id === id), "missing fallback");
+  }
+  C.prisonPrompt = pin; C.prisonPromptVisible = visible;
   return { car, driver, pick, start: () => C.interactions.fireOn(cand, opt) };
 }
 {
