@@ -1041,12 +1041,15 @@
         }
 
         // apply the combined body offset on top of animChar's fresh base
-        if (body && bodyOff) body.rotation.x += bodyOff;
+        // (ON a fresh base: whoever is out of the picture is not posed, and the lean went on top of the lean every step. Everybody who fled
+        // out of sight ran bent double, 57 degrees, and was so when you turned to look or a hand caught him)
+        const fresh = ch._animAt == null || ch._animAt === CBZ.now;
+        if (body && bodyOff && fresh) body.rotation.x += bodyOff;
         // Directional extras land the same way: roll rides animChar's
         // rotation.z assign; yaw + neck are damped channels, already backed
         // out at the top. Escape only populated these from the impact beat.
         if (isCity || isJail) {
-          if (body && bodyRoll) body.rotation.z += bodyRoll;
+          if (body && bodyRoll && fresh) body.rotation.z += bodyRoll;
           if (body && r.byOff) body.rotation.y += r.byOff;
           if (neck && r.nkOff) neck.rotation.x += r.nkOff;
           if (neck && r.hyOff) neck.rotation.y += r.hyOff;
