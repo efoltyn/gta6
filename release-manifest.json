@@ -1,10 +1,10 @@
 {
   "product": "Play",
   "mode": "portal",
-  "sourceCommit": "4ab18c01472d4dbaa4211c072e46804685d46378",
-  "createdAt": "2026-12-30T01:11:13.540Z",
+  "sourceCommit": "037b86f1c76db6367d7b457f3188e5a63be6d881",
+  "createdAt": "2026-12-30T01:14:59.571Z",
   "fileCount": 3631,
-  "totalBytes": 215443511,
+  "totalBytes": 215445703,
   "slices": {
     "the-isles": {
       "mode": "archipelago",
@@ -2716,8 +2716,8 @@
     },
     {
       "file": "src/city/mob.js",
-      "bytes": 147487,
-      "sha256": "104e5c208b5abea8e49cb8c315eb7acd6c0abf5fc90a8df817195cf7d861e728"
+      "bytes": 148578,
+      "sha256": "14a3d8e7a0171bdf1db615297ebf4201408e778b4f5233b52553448dad9c00cb"
     },
     {
       "file": "src/city/mode.js",
@@ -18106,8 +18106,8 @@
     },
     {
       "file": "bundles/gang-city-18.js",
-      "bytes": 2289176,
-      "sha256": "1c784c65616e6b694ba8d964755cd824c336bc28b33af29c6702e1ac55737264"
+      "bytes": 2290277,
+      "sha256": "5c1a2c7458482a902eaa325b6e8b25aff2e3fb6decfaba105062dc1ae0590c2e"
     },
     {
       "file": "bundles/gang-city-19.js",
@@ -18132,17 +18132,17 @@
     {
       "file": "gang-city.html",
       "bytes": 26762,
-      "sha256": "8ad71b7499f91ee6382c0aa3ce833d6d74484cbb1ef1ba34354e9f664bea027a"
+      "sha256": "a9841c60d10474b03d4b025320611a56dbc3ef4b76e848a83372d684780f6b24"
     },
     {
       "file": "frontier.html",
       "bytes": 26148,
-      "sha256": "5120d8bd1225fcfefcccb522b0ea144188c14d0f15a677def6dbbf6ae0433624"
+      "sha256": "a78da71f5d314e2ce5ad13a7b77b13cb166074f4de90833ecaaac6026fed54cf"
     },
     {
       "file": "stick-city.html",
       "bytes": 26844,
-      "sha256": "d4bd483229e7b130e71346a1a70cbb8826b3fe83da7e453effe267f601b4ed2d"
+      "sha256": "784abdfd6e62cebe2eb806d4192d5992ce907075221d06e7b51f7dd679791481"
     },
     {
       "file": "gun-game.html",
