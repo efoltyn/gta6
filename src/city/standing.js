@@ -227,9 +227,12 @@
   }
   /* The parts of one mesh within reach of the foot: corners in one place belong together. A part that goes on past the reach
      (the street itself, a house's wall) is none of it. -> parts { o, tris: [t..], b: box } */
+  // (its lists are its own and used again: a street has a hundred thousand corners, and they went to the bin at every blow)
+  const _cn = new Map(), _up = [], _open = [], _T = [], _by = new Map(), _pc = new Float64Array(9), root = (i) => { while (_up[i] !== i) i = _up[i] = _up[_up[i]]; return i; };
+  const cm = (v, n) => { const k = Math.round(v * 100); return (k < -n ? -n : k > n ? n : k) + n; };                      // (a corner is a place to the centimetre; those a kilometre off count for one, they are open anyway)
   function parts(o, J, L, P) {
-    const g = o.geometry, I = g.index, e = o.matrixWorld.elements, n = I ? I.count : P.count, q = J.reach, X = J.x, Z = J.z, ylo = J.y + 0.05, yhi = J.y + J.tall + 3;
-    const c = [0, 0, 0, 0, 0, 0, 0, 0, 0], at = new Map(), up = [], open = [], T = []; const root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+    const g = o.geometry, I = g.index, e = o.matrixWorld.elements, n = I ? I.count : P.count, q = J.reach, X = J.x, Z = J.z, Y = J.y, ylo = J.y + 0.05, yhi = J.y + J.tall + 3;
+    const c = _pc, at = _cn, up = _up, open = _open, T = _T; at.clear(); up.length = open.length = T.length = 0;
     const fast = !P.isInterleavedBufferAttribute && P.array instanceof Float32Array && P.itemSize === 3 ? P.array : null, ia = I && I.array;
     for (let t = 0; t < n; t += 3) {
       let far = 0, top = -1e9, low = 1e9;
@@ -239,13 +242,20 @@
         const wy = e[1] * x + e[5] * y + e[9] * z + e[13]; c[k * 3] = wx; c[k * 3 + 1] = wy; c[k * 3 + 2] = wz; if (wy > top) top = wy; if (wy < low) low = wy;
       }
       if (far === 3 || top < ylo || low > yhi || (far && top === -1e9)) continue;
-      const id = [0, 0, 0]; for (let k = 0; k < 3; k++) { const h = Math.round(c[k * 3] * 100) + "," + Math.round(c[k * 3 + 1] * 100) + "," + Math.round(c[k * 3 + 2] * 100); let a = at.get(h); if (a == null) { a = up.length; up.push(a); open.push(false); at.set(h, a); } id[k] = root(a); }
-      const a = id[0]; for (let k = 1; k < 3; k++) { const b = root(id[k]), r = root(a); if (b !== r) { up[b] = r; open[r] = open[r] || open[b]; } }
-      if (far) open[root(a)] = true; else T.push([t, a, Math.min(c[0], c[3], c[6]), Math.max(c[0], c[3], c[6]), low, top, Math.min(c[2], c[5], c[8]), Math.max(c[2], c[5], c[8])]);
+      let a = -1;
+      for (let k = 0; k < 3; k++) {
+        const h = (cm(c[k * 3] - X, 131071) * 131072 + cm(c[k * 3 + 1] - Y, 65535)) * 262144 + cm(c[k * 3 + 2] - Z, 131071); let i = at.get(h); if (i === undefined) { i = up.length; up.push(i); open.push(false); at.set(h, i); }
+        if (k === 0) { a = i; continue; } const b = root(i), r = root(a); if (b !== r) { up[b] = r; open[r] = open[r] || open[b]; }
+      }
+      if (far) open[root(a)] = true; else T.push(t, a, Math.min(c[0], c[3], c[6]), Math.max(c[0], c[3], c[6]), low, top, Math.min(c[2], c[5], c[8]), Math.max(c[2], c[5], c[8]));
     }
-    const by = new Map();
-    for (const t of T) { const r = root(t[1]); if (open[r]) continue; let p = by.get(r); if (!p) by.set(r, p = { o: o, i: -1, tris: [], b: [1e9, -1e9, 1e9, -1e9, 1e9, -1e9] }); p.tris.push(t[0]); const b = p.b; if (t[2] < b[0]) b[0] = t[2]; if (t[3] > b[1]) b[1] = t[3]; if (t[4] < b[2]) b[2] = t[4]; if (t[5] > b[3]) b[3] = t[5]; if (t[6] < b[4]) b[4] = t[6]; if (t[7] > b[5]) b[5] = t[7]; }
+    const by = _by;
+    for (let i = 0; i < T.length; i += 8) {
+      const r = root(T[i + 1]); if (open[r]) continue; let p = by.get(r); if (!p) by.set(r, p = { o: o, i: -1, tris: [], b: [1e9, -1e9, 1e9, -1e9, 1e9, -1e9] });
+      p.tris.push(T[i]); const b = p.b; for (let k = 0; k < 6; k += 2) { if (T[i + 2 + k] < b[k]) b[k] = T[i + 2 + k]; if (T[i + 3 + k] > b[k + 1]) b[k + 1] = T[i + 3 + k]; }
+    }
     for (const p of by.values()) L.push(p);
+    by.clear(); at.clear(); if (up.length > 2e4) up.length = open.length = T.length = 0;
   }
   function boxOf(o, i) {
     const g = o.geometry; if (!g.boundingBox) { if (!corners(g)) return null; g.computeBoundingBox(); }

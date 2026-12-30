@@ -237,8 +237,8 @@
      and all the rest is unseen, wherever it lies: unread for a while, it is packed. */
   /* (YOUNG ones are left alone. A builder that works in steps may hold the array in his own hand from one step to the next and
      go on writing into it; what was packed in between would come back as it was when he had half of it. Ten seconds is
-     longer than any of them takes over one shape.) */
-  const YOUNG = 10000, young = (a) => performance.now() - a._cbzBorn < YOUNG;
+     longer than any of them takes over one shape; behind the card, where they have the whole frame, two are.) */
+  const young = (a) => performance.now() - a._cbzBorn < (CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing" ? 2000 : 10000);
   const born = []; let bornAt = 0, bornB = 0, bornSum = 0;
   if (CBZ.isMobileDevice && typeof WeakRef === "function" && window.THREE) THREE.BufferAttribute.cbzBorn = function (a) { a._cbzBorn = performance.now(); born.push(new WeakRef(a)); };
   function others(n) {
@@ -252,8 +252,23 @@
       if (!plain(a) || a._cbzPkIndex && !a._cbzHeld || young(a)) continue;
       // (nobody has been seen to read it before its door was hung: ten seconds is long enough)
       if (v && !a._cbzGO && !a._cbzHeld && v.byteLength >= MIN && hang(a, "array")) a._cbzSeen = tick() - REST;
-      look(a, "array", a.itemSize, true, M.tight ? 60 : REST);
+      look(a, "array", a.itemSize, true, CBZ.cardUp ? 6 : M.tight ? 60 : REST);      // (behind the card a phone holds the most it ever does)
     }
+  }
+  /* ONCE ROUND THE WHOLE REGISTER, before the card lifts (systems/state.js). The town is dressed behind it, four hundred people and
+     what every shop has on its shelves, and in the thirty frames that takes the round above comes past a third of it: a phone
+     held 88 MB of coats and haircuts open that nobody read any more, in the very moment it holds the most. put(ms) goes on for
+     that long, here and now, without a copy for another thread; true when it has been round. */
+  /* (and a little at a time all through the build and behind the card, or the town is held open as it is made) */
+  let putAt = 0, putDone = 0;
+  setInterval(function () { if ((CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing") && performance.now() - putDone > 1500 && put(8)) putDone = performance.now(); }, 120);
+  function put(ms) {
+    if (!on()) return true; const until = performance.now() + ms;
+    for (let n = 1; putAt < born.length; n++) {
+      const a = born[putAt++].deref(); if (!a || a._cbzTurn >= turn - 1 || !plain(a) || a._cbzPkIndex && !a._cbzHeld || young(a) || (a._cbzGO || a._cbzHeld) && tick() - (a._cbzSeen || 0) < 6) { if (!(n & 255) && performance.now() > until) return false; continue; }
+      now(a, "array", a.itemSize); if (performance.now() > until) return false;
+    }
+    putAt = 0; return true;
   }
   // (a turn of the walk takes ten seconds: what is on the card is known all the while, and the sum is made again every second)
   const TEXT = document.scripts && document.scripts.length > 300 ? 0 : -87;
@@ -614,5 +629,14 @@
     const by = {}; for (const d of list) { if (!d.a) continue; const x = d.o || d.g; if (x && x._cbzMet >= turn - 1) continue; const k = x ? x.name || (d.o ? "pool" : "shape") + " " + (d.g && d.g.type || "") : "?"; const e = by[k] || (by[k] = [0, 0, k]); e[0] += d.size / 1048576; e[1]++; }
     return Object.values(by).sort(function (a, b) { return b[0] - a[0]; }).slice(0, 40);
   }
-  CBZ.held = { stats: S, open: open, after: after, rest: rest, want: want, coming: coming, asItWas: asItWas, frame: frame, all: all, card: function () { return { mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576, queued: queue.length / 2, flying: flying / 1048576, worker: !!hand, coming: behind.length + roots.length }; }, strays: strays };
+  CBZ.held = { stats: S, open: open, after: after, rest: rest, want: want, coming: coming, asItWas: asItWas, frame: frame, all: all, put: put, card: function () { return { mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576, queued: queue.length / 2, flying: flying / 1048576, worker: !!hand, coming: behind.length + roots.length }; }, strays: strays,
+    // every array of corners alive, by what keeps it open: MB and how many
+    census: function () {
+      const R = {}, put = function (k, b) { const e = R[k] || (R[k] = [0, 0]); e[0] += b / 1048576; e[1]++; };
+      for (const w of born) {
+        const a = w.deref(); if (!a) continue; const v = a._cbzGO || a._cbzHeld ? a._cbzArr : a._cbzPkIndex ? a._cbzPkArr : a.array, met = a._cbzTurn >= turn - 1 ? "scene, " : "shelf, "; if (a._cbzZ) { put("packed", a._cbzZ.z); continue; } if (!v) continue;
+        put(met + (a._cbzNoPack ? "does not pack" : !plain(a) ? "written to" : a._cbzPkIndex && !a._cbzHeld ? "index" : young(a) ? "young" : a._cbzFresh ? "just sent up" : a._cbzAsk ? "waits its turn" : !a._cbzOn && !a._cbzUploaded ? "not on the card" : "read lately"), v.byteLength);
+      }
+      return R;
+    } };
 })();

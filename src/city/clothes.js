@@ -3241,10 +3241,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
   // the ONE look that must not get lapels: a plate carrier has none, and a
   // shirt-notch on a SWAT yoke would read as a tie under body armour.
   const YOKE_NO_LAPEL = { swat: 1, swat_unmarked: 1 };
-  function yokeCanvas(bodyHex, neckHex, lapels, neck) {
-    if (typeof document === "undefined" || !document.createElement) return null;
-    const cv = document.createElement("canvas");
-    cv.width = YW; cv.height = YH;
+  function yokeCanvas(cv, bodyHex, neckHex, lapels, neck) {
     const ctx = cv.getContext("2d");
     if (!ctx) return null;
     function R(col, x, y, w, h, css) {
@@ -3908,9 +3905,9 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
       // sample would be the wrong layer (a vest's collar is the shirt under it,
       // a tank has no collar: the band is bare skin)
       const yokeHex = parts.yoke != null ? parts.yoke : bodyHex;
-      const cv2 = yokeCanvas(yokeHex, neckHex, !!parts.jacket && !YOKE_NO_LAPEL[kind], neck);
-      if (cv2) {
-        const yt = new THREE.CanvasTexture(cv2);
+      if (CBZ.lazyCanvasTexture && typeof document !== "undefined") {
+        // (painted when it is first drawn or copied, core/texfree.js: a phone held two hundred of them for nobody)
+        const yt = CBZ.lazyCanvasTexture(YW, YH, function (c, cv) { yokeCanvas(cv, yokeHex, neckHex, !!parts.jacket && !YOKE_NO_LAPEL[kind], neck); }, { keepSize: true, name: "yoke" });
         yt.magFilter = THREE.LinearFilter;
         // NO MIPS. The yoke is a 0.18-tall slab, so it is always deep in the mip
         // chain — and at 128x32 with four adjacent face columns, mipping blends

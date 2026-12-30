@@ -2150,7 +2150,7 @@
   function eyeMat(hex, raw) {
     const ek = raw ? hex + "|" + (raw === true ? "raw" : raw) : hex;
     if (_eyeMats[ek]) return _eyeMats[ek];
-    let map = null; try { if (typeof document !== "undefined") { map = new THREE.CanvasTexture(FC.eyeCanvas(hex, raw)); map.anisotropy = 4; map._shared = true; } } catch (e) { map = null; }
+    let map = null; try { if (typeof document !== "undefined") { map = CBZ.lazyCanvasTexture ? CBZ.lazyCanvasTexture(256, 256, (g, c) => { FC.eyeCanvas(hex, raw, c); }, { keepSize: true, name: "eye" }) : new THREE.CanvasTexture(FC.eyeCanvas(hex, raw)); map.anisotropy = 4; map._shared = true; } } catch (e) { map = null; }
     const m = (CBZ.eyeLook || lookMat)(new THREE.MeshLambertMaterial({ color: map ? 0xffffff : 0xcfc6bb, map: map })); m._shared = true;
     return (_eyeMats[ek] = m);
   }
