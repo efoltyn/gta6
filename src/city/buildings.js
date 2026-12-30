@@ -1535,7 +1535,7 @@
      and linked ahead (core/fxwarm.js, THE DECLARED WARM SETS). Built with no
      host: teethPoolList parents a pool that has none when it is first used. */
   (CBZ.warmSets || (CBZ.warmSets = [])).push({
-    id: "glass-teeth", order: 13,
+    id: "glass-teeth", order: 6, upload: false,
     ready: function () { return !!(CBZ.game && CBZ.game.mode === "city" && CBZ.scene); },
     make: function () { const p = teethPoolList(null) || []; return p.map(function (q) { return q.im; }); },
   });

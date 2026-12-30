@@ -437,12 +437,8 @@
   }
 
   function pageImage(C, PH, data) { return { data: data || new Uint8Array(C.PW * PH * 4), width: C.PW, height: PH }; }
-  function newPage(C) {
-    const gpu = gpuPagesOk();
+  function pageTexture(C, img, emptyGpu) {
     const s = C.proto;
-    const R = CBZ.renderer;
-    const emptyGpu = !!(gpu && R && R.capabilities && R.capabilities.isWebGL2);
-    const img = emptyGpu ? { data: null, width: C.PW, height: C.PH0 } : pageImage(C, C.PH0);
     const t = new THREE.DataTexture(img.data, img.width, img.height, THREE.RGBAFormat, THREE.UnsignedByteType);
     t._cbzStay = true;
     t.flipY = false; t.premultiplyAlpha = false; t.unpackAlignment = 4;
@@ -453,6 +449,14 @@
     t._shared = true;
     if (emptyGpu) t.source.dataReady = false;
     t.needsUpdate = true;
+    return t;
+  }
+  function newPage(C) {
+    const gpu = gpuPagesOk();
+    const R = CBZ.renderer;
+    const emptyGpu = !!(gpu && R && R.capabilities && R.capabilities.isWebGL2);
+    const img = emptyGpu ? { data: null, width: C.PW, height: C.PH0 } : pageImage(C, C.PH0);
+    const t = pageTexture(C, img, emptyGpu);
     const P = { id: ++pageSeq, cls: C, data: img.data, tex: t, PH: C.PH0, next: 0, cap: C.cols * Math.floor(C.PH0 / C.sh), slots: [] };
     /* ONE COPY OF A FULL PAGE: once a page is at its full height (it can no
        longer grow, so nothing will ever need its pixels back in JS) and on
@@ -491,94 +495,46 @@
     return [(s.x + C.g) / C.PW, 1 - (s.y + C.g + C.h) / P.PH, C.w / C.PW, C.h / P.PH];
   }
 
-  /* Double a full page's height. Rows are stored bottom-up (GL order), so the
-     old page is the TOP of the new one: every slot keeps its image position,
-     only the normalised v of each slot moves, so every live instance on the
-     page gets its pinUv rewritten here (a rare event: a handful per session).
-
-     ONE DOUBLING AT A TIME: 64 .. 512, 1024, 2048. A busy class (the 128x256
-     outfit atlases: ~40 at the city boot, 42 fit in 1024 rows) used to jump
-     from 512 straight to 2048 rows, a 21 MB texture (mips included) holding
-     39 slots of 98; at 1024 rows it is 10.7 MB. From GPU_ROWS up a page is
-     BORN ON THE GPU and has no CPU copy at all: the taller texture is
-     allocated empty (texImage2D with no pixels) and the old rows are copied
-     into its top, from the CPU rows while the page still has them, else read
-     back off the GPU (readOldRows: one readPixels of the old page, garbage
-     the moment it is copied, on a growth that happens a handful of times a
-     session). The doublings below GPU_ROWS are small (the page at 512 rows is
-     4 MB). */
+  // Rows run bottom-up in GL. Keep the old slots at the top and rewrite
+  // their normalized UVs when a page grows.
   function gpuPagesOk() {
     const R = CBZ.renderer;
     return !!(R && R.initTexture && R.copyTextureToTexture && R.properties && R.state && R.getContext &&
       !(CBZ.CONFIG && CBZ.CONFIG.TEX_FREE === false));
   }
-  /* GROW A GPU-ONLY PAGE ON THE GPU: the old rows go texture -> scratch
-     texture -> the re-allocated page (copyTexSubImage2D through a scratch
-     framebuffer; the scratch is a three DataTexture with the page's own
-     format, so both copies are format-identical, sRGB or not). Bindings go
-     through three's state cache and the framebuffer binding is put back, so
-     the renderer never sees a binding it did not make. false = not done (the
-     caller reads the rows back instead). */
+  // Allocate the destination once. The previous implementation copied the
+  // old atlas to a same-size scratch texture and back on every row growth.
+  // Keep the original alive until the copy completes so fallback can read it.
   function gpuGrow(R, P, PH) {
-    const gl = R.getContext(), C = P.cls, oldPH = P.PH, st = R.state;
-    const pr = R.properties.get(P.tex);
-    if (!gl || !pr || !pr.__webglTexture || !gl.copyTexSubImage2D) return false;
-    const npot = !!(R.capabilities && R.capabilities.isWebGL2);
-    // On WebGL2, source.dataReady = false allocates immutable texStorage2D directly
-    // with zero CPU allocation and zero texSubImage2D upload (core/drawpack.js:1132).
-    const tmp = new THREE.DataTexture(npot ? null : new Uint8Array(C.PW * oldPH * 4), C.PW, oldPH, THREE.RGBAFormat, THREE.UnsignedByteType);
-    tmp._cbzStay = true; if (npot) tmp.source.dataReady = false; tmp.needsUpdate = true;
-    tmp.flipY = false; tmp.generateMipmaps = false; tmp.minFilter = tmp.magFilter = THREE.NearestFilter;
-    tmp.colorSpace = P.tex.colorSpace;
-    const prevFb = (R.getRenderTarget && R.getRenderTarget() === null) ? null : gl.getParameter(gl.FRAMEBUFFER_BINDING);
-    // WebGL2 guarantees RGBA8 (RGBAFormat + UnsignedByteType) is color-renderable;
-    // skip the synchronous checkFramebufferStatus() pipeline flush.
-    if (npot) C.fbOk = true;
+    const gl = R.getContext(), C = P.cls, old = P.tex, st = R.state;
+    const pr = R.properties.get(old);
+    if (!gl || !pr?.__webglTexture || !gl.copyTexSubImage2D || !R.capabilities?.isWebGL2) return false;
+    const prevFb = R.getRenderTarget?.() === null ? null : gl.getParameter(gl.FRAMEBUFFER_BINDING);
     const fb = gl.createFramebuffer();
-    let ok = false;
+    if (!fb) return false;
+    const next = pageTexture(C, { data: null, width: C.PW, height: PH }, true);
+    let copied = false;
     try {
-      R.initTexture(tmp);
-      if (tmp.image) tmp.image.data = null;
-      const tp = R.properties.get(tmp);
-      if (!tp || !tp.__webglTexture) return false;
-      // 1. old rows -> scratch
+      R.initTexture(next);
+      const dest = R.properties.get(next);
+      if (!dest?.__webglTexture) return false;
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pr.__webglTexture, 0);
-      if (!C.fbOk && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) return false;      // (asked once for each kind of page: to ask waits for all the card has in hand)
       st.activeTexture(gl.TEXTURE0);
-      st.bindTexture(gl.TEXTURE_2D, tp.__webglTexture);
-      gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, C.PW, oldPH);
-      st.unbindTexture();
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, prevFb);
-      // 2. the page, taller and empty (disposed first: texStorage2D is immutable).
-      P.tex.dispose();
-      P.tex.image = { data: npot ? null : new Uint8Array(C.PW * PH * 4), width: C.PW, height: PH };
-      if (npot) P.tex.source.dataReady = false;
-      P.tex.needsUpdate = true;
-      R.initTexture(P.tex);
-      if (P.tex.image) P.tex.image.data = null;
-      const pp = R.properties.get(P.tex);
-      if (!pp || !pp.__webglInit) throw new Error("page not re-allocated");
-      // 3. scratch -> the top rows of the page, then defer mips to flushPageMipmaps()
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tp.__webglTexture, 0);
-      if (!C.fbOk && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error("scratch not readable");
-      C.fbOk = true;
-      st.activeTexture(gl.TEXTURE0);
-      st.bindTexture(gl.TEXTURE_2D, pp.__webglTexture);
-      gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, PH - oldPH, 0, 0, C.PW, oldPH);
-      if (P.tex.generateMipmaps) _mipDirtyPages.add(P);
-      st.unbindTexture();
-      ok = true;
+      st.bindTexture(gl.TEXTURE_2D, dest.__webglTexture);
+      try {
+        gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, PH - P.PH, 0, 0, C.PW, P.PH);
+        copied = true;
+      } finally { st.unbindTexture(); }
     } finally {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
       gl.bindFramebuffer(gl.FRAMEBUFFER, prevFb);
       gl.deleteFramebuffer(fb);
-      tmp.dispose();
+      if (!copied) next.dispose();
     }
-    return ok;
+    P.tex = next;
+    if (next.generateMipmaps) _mipDirtyPages.add(P);
+    old.dispose();
+    return true;
   }
   function readOldRows(R, P) {
     const gl = R.getContext && R.getContext();
@@ -680,7 +636,9 @@
   // every live instance on a grown page gets its pinUv rewritten
   function reUv(P) {
     pools.forEach(function (p) {
-      if (p.page !== P || !p.uv) return;
+      if (p.page !== P) return;
+      p.mat.map = P.tex;
+      if (!p.uv) return;
       for (let i = 0; i < p.recs.length; i++) {
         const rec = p.recs[i];
         if (rec.slot >= 0 && rec.ps) p.uv.array.set(rec.ps.uv, rec.slot * 4);
