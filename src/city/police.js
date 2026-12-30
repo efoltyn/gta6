@@ -891,7 +891,7 @@
     this._microT = this._named = this._nav = this._noGrabT = this._notedT = this._on = this._pedLand = this._prevSteerX = this._prevSteerZ =
     this._probeT = this._refugeT = this._revT = this._rigSeed = this._role = this._screamT = this._seenT = this._sfCD = this._shadowOn =
     this._snapAt = this._spawnHidden = this._stage = this._stormer = this._stuck = this._swap = this._thinkBank = this._thinkDue = this._tick =
-    this._traversal = this._traverseProbeT = this._traverseStyle = this._traverseSurface = this._vt = this._windup = this._windupT = this._work =
+    this._traversal = this._traverseProbeT = this._traverseStyle = this._traverseSurface = this._vt = this._windup = this._squareUp = this._squareUpT = this._work =
     this._wornOutfit = this.affluent = this.ageYears = this.aggr = this.alarmed = this.ammo = this.approach = this.archetype = this.attackCD =
     this.band = this.behavior = this.bodies = this.bounty = this.bountyTag = this.callT = this.cash = this.chatT = this.child = this.deadLoot =
     this.drugUser = this.enterT = this.erratic = this.faction = this.family = this.fear = this.finalGoal = this.gang = this.gender = this.guard =

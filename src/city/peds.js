@@ -1038,7 +1038,7 @@
     this._home = this._leanAt = this._leanNext = this._longHair = this._memT = this._microT = this._mv = this._named = this._nav = this._noGrabT =
     this._notedT = this._stepT = this._on = this._prevSteerX = this._prevSteerZ = this._probeT = this._revT = this._rigSeed = this._role = this._roleSeedX =
     this._roleSeedZ = this._screamT = this._seenT = this._sfCD = this._shadowOn = this._snapAt = this._spawnHidden = this._tailorJ = this._tailorT = this._rigReady = this._stage = this._stuck =
-    this._thinkBank = this._thinkDue = this._tick = this._brolly = this._busk = this._playedT = this._dry = this._traversal = this._traverseProbeT = this._windup = this._work = this._wornOutfit =
+    this._thinkBank = this._thinkDue = this._tick = this._brolly = this._busk = this._playedT = this._dry = this._traversal = this._traverseProbeT = this._squareUp = this._windup = this._work = this._wornOutfit =
     this.affluent = this.ageYears = this.aggr = this.alarmed = this.ammo = this.approach = this.archetype = this.armed = this.attackCD = this.band =
     this.baseSpeed = this.behavior = this.bounty = this.bountyTag = this.callT = this.cash = this.char = this.chatT = this.child = this.dead =
     this.deadLoot = this.deadT = this.drugUser = this.enterT = this.erratic = this.faction = this.family = this.fear = this.finalGoal = this.gang =
@@ -1094,7 +1094,7 @@
       this._rkMet = this._errandTo = this._clubLine = this._kidHeld = this._dejectedT = this.regular = this.reUpT = this.loyalty = this._approachT =
       this._deathPush = this._firedAt = this._firedT = this._in = this._inCorpseList = this._iqCov = this._iqCovT = this._iqCovering =
       this._iqFiredT = this._iqHpLast = this._iqLaneT = this._iqM = this._iqPosDry = this._iqSupp = this._pedLand = this._refugeT = this._stormer =
-      this._swap = this._vt = this._windupT = this.bodies = this._bcTight = this._bumpCount = this._fallSeen = this._mcond = this._pk = this.chin =
+      this._swap = this._vt = this._squareUpT = this.bodies = this._bcTight = this._bumpCount = this._fallSeen = this._mcond = this._pk = this.chin =
       this._iOnly = this._deskAnchor = this._cbzBag = this._keepFree = this._protRole = this._cbzWait = this._sicOn = this._cbzJob =
       this._keepThrough = this._propLie = this._protUnit = this._bilChecked = this._clubBouncer = this._govSite = this._seatT = this._scareUntil =
       this._scareChoice = this.searchT = this._customer = this._npcPopulation = this._npcPopulationSlot = this._marinaRole = this.affection =
@@ -3228,7 +3228,7 @@
     if (p._recKeep || (p._recHold && p._recHold > _recClock)) return true;
     const st = p.state;
     if (st === "fight" || st === "flee" || st === "confront" || st === "surrender" || st === "chase" || st === "stalk" || st === "charge" || st === "loot") return true;
-    if (p._occupyAwake || p.rampage || p._windup || p._mugFleeT > 0 || p.offenseT > 0 || p.poseCower > 0 || p._scareT > 0) return true;
+    if (p._occupyAwake || p.rampage || p._squareUp || p._mugFleeT > 0 || p.offenseT > 0 || p.poseCower > 0 || p._scareT > 0) return true;
     if (p.ko > 0 || p.ragdoll || (p._vt && (p._vt.live || p._vt.collapsed))) return true;
     if (p._boardOwn || p._climb || p._bumHunt || p._killer || p._fugitive || p._ladder || p._traversal || p.enterT > 0) return true;
     if (CBZ.custody && CBZ.custody.holds && CBZ.custody.holds(p)) return true;
@@ -6725,9 +6725,11 @@
   // state (+ ped.rage) once it elapses. A windup ped that takes damage or
   // loses its target along the way just falls through to the normal hurt/rage
   // handling next frame — nothing here can leave a ped stuck.
+  // (The field is `_squareUp`, not `_windup`: that one is the fist cocked back, a time, in combat.js and combat_iq.js. While the two
+  // had one name, whoever had once swung at you was left with -0.05 in it, "squaring up" for ever: he ran away with you as his goal.)
   function beginViolentWindup(ped, kind) {
-    ped._windup = kind;                          // "kill" | "beat"
-    ped._windupT = 0.3 + rng() * 0.3;             // 0.3-0.6s tell
+    ped._squareUp = kind;                          // "kill" | "beat"
+    ped._squareUpT = 0.3 + rng() * 0.3;             // 0.3-0.6s tell
     ped.state = "confront";
     ped.target.set(CBZ.player.pos.x, 0, CBZ.player.pos.z);
     ped.poseAimBack = ped.armed || kind === "kill";   // weapon-draw / squared-up posture
@@ -6737,12 +6739,12 @@
   // ticked from think() every frame a windup is live (cheap: a couple of field
   // writes; the actual commit only happens once when the timer crosses zero).
   function tickViolentWindup(ped, dt) {
-    if (!ped._windup) return false;
+    if (!ped._squareUp) return false;
     const P = CBZ.player;
-    if (P.dead || !ped.target || youAreTheVictim()) { ped._windup = null; ped.poseAimBack = false; return false; }
+    if (P.dead || !ped.target || youAreTheVictim()) { ped._squareUp = null; ped.poseAimBack = false; return false; }
     // you drew while he was squaring up to beat you: fists do not walk at a gun
-    if (ped._windup === "beat" && !(ped.armed || ped._holster) && CBZ.cityHasGun && CBZ.cityHasGun()) {
-      ped._windup = null; ped.poseAimBack = false; ped.reactCD = 8;
+    if (ped._squareUp === "beat" && !(ped.armed || ped._holster) && CBZ.cityHasGun && CBZ.cityHasGun()) {
+      ped._squareUp = null; ped.poseAimBack = false; ped.reactCD = 8;
       ped.state = "flee"; fleeFrom(ped, P.pos.x, P.pos.z);
       return true;
     }
@@ -6751,10 +6753,10 @@
     const d = Math.hypot(P.pos.x - ped.pos.x, P.pos.z - ped.pos.z);
     // a beat-down windup walks in close; a kill windup squares up where it stands
     // (it likely already has the range — armed peds don't need to close).
-    ped.speed = (ped._windup === "beat" && d > 2.2) ? ped.baseSpeed * 1.4 : 0;
-    ped._windupT -= dt;
-    if (ped._windupT <= 0 || d > 18) {            // timer's up, or they bolted — commit/abort
-      const kind = ped._windup; ped._windup = null; ped.poseAimBack = false;
+    ped.speed = (ped._squareUp === "beat" && d > 2.2) ? ped.baseSpeed * 1.4 : 0;
+    ped._squareUpT -= dt;
+    if (ped._squareUpT <= 0 || d > 18) {            // timer's up, or they bolted — commit/abort
+      const kind = ped._squareUp; ped._squareUp = null; ped.poseAimBack = false;
       if (d > 18) { ped.state = "walk"; return true; }   // lost them — stand down quietly
       ped.rage = CBZ.city.playerActor; ped.state = "fight";
       if (kind === "beat" && CBZ.cityNpcOffense) CBZ.cityNpcOffense(ped, 12, "assault");
@@ -6810,7 +6812,7 @@
     // and an agent of the Secret Service offered the President seventeen dollars for his torch.) A crew's sentry is hostile by his own rules (below).
     const own = ped._part || (!ped.gang && (ped._post || ped.guard && ped.kind === "security")) || ped._occupySrc || ped._occupyGarrison || ped._protUnit || ped._order || ped._presStaff || ped._presOfficer ||
       ped._hisOwn || ped.organization || ped.milRank || ped._venueStaff || ped.vendor || stateMan(ped);
-    if (ped._mob || ped._stormer || own || (CBZ.verbs && CBZ.verbs.playerHeld && CBZ.verbs.playerHeld())) { ped.approach = null; ped._windup = null; return false; }
+    if (ped._mob || ped._stormer || own || (CBZ.verbs && CBZ.verbs.playerHeld && CBZ.verbs.playerHeld())) { ped.approach = null; ped._squareUp = null; return false; }
     // a reaction "intent" already in flight: an approacher walking up to you.
     // (runs even on cooldown — the cooldown only gates picking a NEW intent.)
     if (ped.approach) {
@@ -7253,7 +7255,7 @@
     //      beginViolentWindup). Resolve/advance it here, ahead of rage/report, so it
     //      can't be skipped by time-slicing and reliably converts to a real fight
     //      (or stands down if the target's gone) exactly once.
-    if (ped._windup) { if (tickViolentWindup(ped, dt)) return; }
+    if (ped._squareUp) { if (tickViolentWindup(ped, dt)) return; }
 
     // ---- THE STREET BRAIN (city/brain_city.js → CBZ.brain): a bang this body
     //      heard, a crime it witnessed, a call it is making, a reaction it is
@@ -7275,7 +7277,7 @@
     //      start the legs either), and let the per-frame tell block hold the aim.
     //      Deliberately NOT a `return` — a bullet, a rage or a gunpoint below
     //      still outranks a gesture on the very next tick.
-    if (legible() && ped.posePoint > 0 && !ped.rage && !ped.reportState && !ped._windup) {
+    if (legible() && ped.posePoint > 0 && !ped.rage && !ped.reportState && !ped._squareUp) {
       ped.state = "idle"; ped.speed = 0; ped.path = null;
       ped.target.set(ped.pos.x, 0, ped.pos.z);
       ped.pause = Math.max(ped.pause, ped.posePoint);

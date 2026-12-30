@@ -70,7 +70,7 @@
       ped._occupyPost = ped._occupyPost || { x: e.post.x, z: e.post.z, face: e.post.face };
       ped.staffPost = null;
     }
-    ped.pause = 0; ped.path = null; ped.approach = null; ped._windup = null;
+    ped.pause = 0; ped.path = null; ped.approach = null; ped._squareUp = null;
     try { e.c = DM.begin(ped, pa, kind, opts); } catch (err) { e.c = null; }
     if (!e.c) { if (e.post) ped.staffPost = e.post; return null; }
     if (kind === "rob" && !e.take) e.take = Math.max(10, Math.min(g.cash | 0, 20 + ((Math.random() * 70) | 0)));

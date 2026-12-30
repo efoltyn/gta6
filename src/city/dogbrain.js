@@ -73,7 +73,7 @@
   }
   function squaringUp(p, w) {
     if (!p) return false;
-    if (p._windup && w.playerIsPrincipal) return true;          // peds.js: squaring up to beat YOU
+    if (p._squareUp && w.playerIsPrincipal) return true;          // peds.js: squaring up to beat YOU
     if (p.state === "confront" && (isPrincipal(p.rage, w) || isPrincipal(p.mem, w))) return true;
     return false;
   }

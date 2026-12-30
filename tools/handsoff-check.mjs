@@ -34,6 +34,7 @@ if (part === "crowd") {
   men.filter((q) => q._protRole !== "shift-leader").slice(0, 3).forEach((q) => { q.ko = 90; }); crowd(110); await sim(26, () => { for (const p of C.cityPeds) if (p._mob && p.rage) { p.ko = 0; p.hp = p.maxHp; const f = p.char && p.char.fall; if (f && f.on) f.on = false; } return watch() === false || (shots > 1 && H().foes === 0) ? false : undefined; });
   ok(shots > 0, "when hands are not enough they shoot", { shots, H: H(), said: said.slice(-6) }); ok(said.some((l) => /back|shoot|fire|down/i.test(l)), "and shout a warning first", said.slice(0, 8));
   ok(!P.dead, "he lives", P.hp); ok(!low, "he is never held down in a crouch", low); await sim(4, watch); ok(!(H().foes > 2), "the crowd breaks", H());
+  await sim(7, watch); const by = C.cityPeds.filter((p) => p._mob && !p.dead && !(p.ko > 0) && !p.rage && p.state === "flee" && Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z) < 4); ok(by.length < 3, "and who flees gets away from him", by.length);
 } else {
   const p = person(at.x + 1.2, at.z + 1.2, { job: "citizen" }); p.aggr = 1; p.hp = p.maxHp = 160; p.rage = C.city.playerActor; p.state = "fight";
   const got = await until(14, () => { watch(); if (!p.restraint && !p.dead && !(p.ko > 0) && !p.rage && !(C.custody.jobOf && C.custody.jobOf(p))) { p.rage = C.city.playerActor; p.state = "fight"; } return p.restraint || p.dead || p.ko > 0 || (C.custody.jobOf && C.custody.jobOf(p)); });
