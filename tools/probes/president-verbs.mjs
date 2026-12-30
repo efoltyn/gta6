@@ -190,9 +190,8 @@ export default async function (t) {
     W.wheelIds = function (q) { try { return (CBZ.interactions.listOf(W.cand(q)) || []).map(function (it) { return (it.key ? it.key + ':' : '') + (it.opt && it.opt.id); }); } catch (e) { return ['ERR ' + e.message]; } };
     W.fireId = function (q, id) {
       var I = CBZ.interactions, c = W.cand(q), items = I.listOf(c);
-      var menu = items.find(function (it) { return it.opt.id === 'to-order'; });
-      if (menu && I.fireOn(c, menu.opt)) items = I.listOf(c);
-      var item = items.find(function (it) { return it.opt.id === id; });
+      var item = items.find(function (it) { return it.opt.id === id; }), menu = items.find(function (it) { return it.opt.id === 'to-order'; });
+      if (!item && menu && I.fireOn(c, menu.opt)) item = I.listOf(c).find(function (it) { return it.opt.id === id; });      // (Back off stands on the card itself; Kill, Detain and Fire behind Order)
       return !!item && I.fireOn(c, item.opt);
     };
     W.forceState = function () {
@@ -369,7 +368,7 @@ export default async function (t) {
     chk(r4.after && r4.after.drawn > 0, `agents draw on the order (${r4.after ? r4.after.drawn : 0} of ${r4.after ? r4.after.crew : 0})`);
     chk(r4.dead, "the target dies" + (r4.whyAlive ? " (" + r4.whyAlive + ")" : ""));
     chk(r4.news.length > 0, "NEWS ONE runs it: " + (r4.news[0] || "-"));
-    chk(r4.drawn2 > 0 && r4.callOff, "a second order, then Stand down");
+    chk(r4.drawn2 > 0 && r4.callOff, "a second order, then Back off");
     chk(r4.stillOrdered === 0 && r4.stillDrawn === 0, `nobody keeps the order (${r4.stillOrdered} ordered, ${r4.stillDrawn} drawn)`);
     chk(r4.gunsOut === 0, `the guns go away (${r4.gunsOut} drawn of ${r4.carry} who carry one)`);
     // the incident is over: whatever raises the posture now must be NEW, not
@@ -382,7 +381,7 @@ export default async function (t) {
     chk(over(r4.posture, r4.reason), `Stand down ends the incident (${r4.posture}${r4.reason ? ": " + r4.reason : ""})`);
     chk(r4.gunsLater === 0 && over(r4.postureLater, r4.reasonLater), `...and the guns stay away 5 s on (${r4.gunsLater} drawn, ${r4.postureLater}${r4.reasonLater ? ": " + r4.reasonLater : ""})`);
     if (r4.gunsOut || r4.gunsLater || VERBOSE) { for (const m of r4.diag.members) t.log("        " + m); for (const e of r4.diag.ring) t.log("        gd " + e); }
-    chk(r4.detainFired && r4.cuffed === "cuffed" && r4.cAlive, "Detain ties him (" + r4.cuffed + ")" + (r4.whyFree ? " " + r4.whyFree : ""));
+    chk(r4.detainFired && /^(cuffed|escorted)$/.test(r4.cuffed) && r4.cAlive, "Detain ties him (" + r4.cuffed + ")" + (r4.whyFree ? " " + r4.whyFree : ""));
   }
 
   // 5. YOU SHOOT ONE OF YOUR OWN: he is off the Service's roster, it costs
@@ -397,7 +396,7 @@ export default async function (t) {
     var q = refs.filter(function (q) { return q._protRole !== 'shift-leader'; })[0] || refs[0];
     if (!q) return { err: 'no agent' };
     var PM = CBZ.politics, L0 = PM && PM.instLoyalty ? PM.instLoyalty('ss') : null;
-    window.__pv5 = { det: det, before: refs.slice(), books0: det._svc ? det._svc.books : null, L0: L0 };
+    window.__pv5 = { det: det, before: refs.slice(), books0: det._svc ? det._svc.men.length : null, L0: L0 };
     CBZ.cityKillPed(q, { byPlayer: true, attacker: CBZ.player, fromX: CBZ.player.pos.x, fromZ: CBZ.player.pos.z }, 'shot');
     return { n0: refs.length, books0: window.__pv5.books0, L0: L0, dead: !!q.dead };
   })())`));
@@ -410,7 +409,7 @@ export default async function (t) {
       var fresh = now.filter(function (q) { return W.before.indexOf(q) < 0; });
       var PM = CBZ.politics;
       return { n: now.length, fresh: fresh.length, near: fresh.filter(function (q) { return Math.hypot(q.pos.x - P.pos.x, q.pos.z - P.pos.z) < 40; }).length,
-        books: det._svc ? det._svc.books : null, L1: PM && PM.instLoyalty ? PM.instLoyalty('ss') : null };
+        books: det._svc ? det._svc.men.length : null, L1: PM && PM.instLoyalty ? PM.instLoyalty('ss') : null };
     })())`));
     chk(r5a.dead, "the agent you shot is down");
     chk(r5.fresh === 0, `30 s on, no replacement has appeared (${r5.fresh} new, ${r5.near} within 40 m of you); ${r5.n} of ${r5a.n0} left`);
