@@ -990,6 +990,8 @@
     };
     let ref = null;
     const builtMeshes = {};
+    if (CBZ.facadeOpenings) CBZ.facadeOpenings.apartGeos(Object.keys(acc).map(function (k) { return k === "decal" || k === "slab" ? null : acc[k]; }), false);      // (no box's face in the plane of another's)
+    if (late()) yield 0;
     for (const key of Object.keys(acc)) {
       if (late()) yield 0;
       const geo = BGU.mergeBufferGeometries(acc[key], false);

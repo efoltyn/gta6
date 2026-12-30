@@ -124,7 +124,7 @@
      is round enough. */
   const HAIR = 0.055;
   function Mesh3(lite) {
-    const P = [], N = [], C = [], X = [];
+    const P = [], N = [], C = [], X = [], R = [];                  // (R: the boxes, for apart)
     const grade = function (h) { return CBZ.cityGradeHex ? CBZ.cityGradeHex(h) : h; };
     const M = { count: function () { return X.length / 3; } };
     // pts: a convex polygon; n: roughly the way it faces; k: a shade a corner, or one, or none
@@ -180,15 +180,18 @@
         const e = X1 + Y1 + Z1 - Math.min(X1, Y1, Z1) - Math.max(X1, Y1, Z1) > 0.08 ? HAIR : 0.012;      // (a stick keeps its sides)
         if (Math.min(Y1, Z1) < e) skip += "x-x+"; if (Math.min(X1, Z1) < e) skip += "y-y+"; if (Math.min(X1, Y1) < e) skip += "z-z+";
       }
+      const v0 = P.length / 3;
       if (skip.indexOf("x-") < 0) M.poly([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0], col);
       if (skip.indexOf("x+") < 0) M.poly([[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], [1, 0, 0], col);
       if (skip.indexOf("y-") < 0) M.poly([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0], col);
       if (skip.indexOf("y+") < 0) M.poly([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], [0, 1, 0], col);
       if (skip.indexOf("z-") < 0) M.poly([[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], [0, 0, -1], col);
       if (skip.indexOf("z+") < 0) M.poly([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1], col);
+      R.push(P, N, v0, P.length / 3, col);
     };
     M.geometry = function () {
       const T = window.THREE, G = new T.BufferGeometry(), n = P.length / 3;
+      if (CBZ.facadeOpenings) CBZ.facadeOpenings.apart(R);                                         // (no box's face in the plane of another's)
       G.setAttribute("position", new T.BufferAttribute(new Float32Array(P), 3));
       G.setAttribute("normal", new T.BufferAttribute(new Float32Array(N), 3));
       G.setAttribute("color", new T.BufferAttribute(new Float32Array(C), 3));

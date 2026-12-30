@@ -749,7 +749,7 @@
     // one poured bay: the slab, and its surface
     const pour = function (t0, t1, a0, a1, yTop, col) {
       taken.push([t0, t1, a0, a1]);
-      bx(A.mason, t0, t1, y0 - 0.05, yTop, a0, a1, col, {});
+      bx(A.mason, t0, t1, y0 - 0.05, yTop, a0, a1, col, { skinned: true });      // (its surface lies 6 mm over it: it stays where it is)
       topSkin(t0, t1, a0, a1, yTop + 0.006, "concrete", hexOf(col), pal.wear);
     };
     // a walk of poured bays along or back from the street
@@ -1024,8 +1024,10 @@
     }
     const garageRawCols = K.out.colliders.slice(gc0);
     const gBuf = { p: [], n: [], c: [] };
+    if (K.apart) K.apart(A);
     for (const k in A) {
       const a = A[k], s = gSnap[k] || 0;
+      if (a.B) { let i = a.B.length; while (i && a.B[i - 2] * 3 > s) i -= 3; a.B.length = i; }
       if (a.p.length > s) {
         for (let vi = s; vi < a.p.length; vi++) {
           gBuf.p.push(a.p[vi]);
@@ -1494,6 +1496,7 @@
       for (const c of garageCols) if (c.dressing !== "fence") c.ref = garageMesh;
     }
 
+    if (K.apart) K.apart(A);
     let nv = 0;
     for (const k in A) nv += A[k].p.length;
     let mesh = null;

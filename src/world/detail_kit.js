@@ -309,6 +309,7 @@
     if (this.parts.length === 1) return this.parts[0];
     const U = THREE.BufferGeometryUtils;
     if (!U || !U.mergeBufferGeometries) return this.parts[0];
+    if (CBZ.facadeOpenings) CBZ.facadeOpenings.apartGeos([this.parts], false);      // (no part's face in the plane of another's)
     const merged = U.mergeBufferGeometries(this.parts, false);
     for (const p of this.parts) p.dispose();
     this.parts.length = 0;

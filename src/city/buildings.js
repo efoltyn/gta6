@@ -6360,6 +6360,7 @@
         arr.push(g);
       }
       beamList.length = loftList.length = putList.length = 0;
+      if (CBZ.facadeOpenings) CBZ.facadeOpenings.apartGeos([...byCol.values()], false, null, decoFixed);      // (no face of a beam in the plane of a board's)
       byCol.forEach(function (geos, key) {
         const matD = skinMat(Math.floor(key / 16), key % 16);
         const geo = (BGU && BGU.mergeBufferGeometries && geos.length > 1) ? BGU.mergeBufferGeometries(geos) : null;
@@ -12522,8 +12523,8 @@
         }
         // the steel: a wall rail, two drop arms from the wall up to the front
         // bar, and the front bar the canvas is laced to
-        place(steelG, new THREE.BoxGeometry(...fx(AW, 0.07, 0.07)), tc, railY + 0.02, 0.04);
-        place(steelG, new THREE.BoxGeometry(...fx(AW, 0.035, 0.035)), tc, railY - drop - 0.01, vOff - 0.032);      // (behind the valance, not in its face)
+        place(steelG, new THREE.BoxGeometry(...fx(AW - 0.03, 0.07, 0.07)), tc, railY + 0.02, 0.04);
+        place(steelG, new THREE.BoxGeometry(...fx(AW - 0.03, 0.035, 0.035)), tc, railY - drop - 0.01, vOff - 0.032);      // (behind the valance, not in its face)
         const mountY = railY - 0.16, rise = railY - drop - mountY;
         const armL = Math.hypot(vOff, rise), armA = Math.atan2(rise, vOff);
         for (const te of [t0 + 0.05, t1 - 0.05]) {
@@ -12563,7 +12564,7 @@
     }
     /* THE FASCIA, under the 3.20 m belt course and proud of every pilaster and door head: a board from pier to pier between a
        console at each end, a rail below and a small cornice above it that throws the rain clear. The sign is its face. */
-    const fasY0 = 2.44, fasY1 = 3.19, OUT = 0.42, PNL = OUT - 0.075, fasC = (fasY0 + 0.05 + fasY1 - 0.09) / 2, plH = fasY1 - fasY0 - 0.14;
+    const fasY0 = 2.446, fasY1 = 3.19, OUT = 0.42, PNL = OUT - 0.075, fasC = (fasY0 + 0.05 + fasY1 - 0.09) / 2, plH = fasY1 - fasY0 - 0.14;
     const tx = along ? 0 : 1, tz = along ? 1 : 0, wood = [], iron = [];
     const slab = function (list, wid, hh, dd, t, y, out) { const g = new THREE.BoxGeometry(...fx(wid, hh, dd)); g.translate(di.x + onx * out + tx * t, y, di.z + onz * out + tz * t); list.push(g); return g; };
     slab(wood, runW, fasY1 - fasY0, PNL, 0, (fasY0 + fasY1) / 2, PNL / 2);

@@ -1348,7 +1348,8 @@
      depth buffer cannot tell which is nearer, and they flicker through each other.
 
        FO.apart(parts, room)      parts: [positions, normals, first corner, end, look, ...] flat, five to a
-                                  piece, all in one frame; look: whatever is === for two of the same paint
+                                  piece, all in one frame (null for the positions: [x0, x1, y0, y1, z0, z1] of
+                                  a thing that stands there already and stays); look: whatever is === for two of the same paint
                                   room: true in a room (looked at from 25 m at most)
 
      Of two faces that share a plane (or stand nearer than the buffer can tell from
@@ -1368,9 +1369,22 @@
   const GAP_FLOOR = 0.002, GAP_ROOM = 0.0035, GAP_PANEL = 0.006, GAP_STREET = 0.005, GAP_WIDE = 0.0075, SAME = 0.0003, LAP = 0.003;
   FO.apart = function (parts, room) { return drain(FO.apartSteps(parts, room, NEVER)); };
   // the same for lists of geometries, all of a list in one paint (or each in the colour of its corners)
-  FO.apartGeos = function (lists, room, looks) { return drain(FO.apartGeosSteps(lists, room, NEVER, looks)); };
-  FO.apartGeosSteps = function* (lists, room, tired, looks) {
+  // fixed: boxes [x0, x1, y0, y1, z0, z1] of what stands there already, in the same frame
+  FO.apartGeos = function (lists, room, looks, fixed) { return drain(FO.apartGeosSteps(lists, room, NEVER, looks, fixed)); };
+  FO.apartGeosSteps = function* (lists, room, tired, looks, fixed) {
     const P = [];
+    if (fixed && fixed.length) {                                       // (only what comes near one of the pieces)
+      const at = new Map();                                            // (theirs by storey: a tower has twenty thousand boards)
+      for (const L of lists) if (L) for (const g of L) {
+        if (!g || !g.attributes) continue; g.computeBoundingBox(); const b = g.boundingBox; g.boundingBox = null;
+        for (let y = Math.floor((b.min.y - 0.02) / 4); y <= Math.floor((b.max.y + 0.02) / 4); y++) { let q = at.get(y); if (!q) at.set(y, q = []); q.push(b.min.x - 0.02, b.max.x + 0.02, b.min.y - 0.02, b.max.y + 0.02, b.min.z - 0.02, b.max.z + 0.02); }
+      }
+      for (const f of fixed) {
+        let hit = false;
+        for (let y = Math.floor(f[2] / 4); y <= Math.floor(f[3] / 4) && !hit; y++) { const B = at.get(y); if (B) for (let i = 0; i < B.length; i += 6) if (f[0] < B[i + 1] && f[1] > B[i] && f[2] < B[i + 3] && f[3] > B[i + 2] && f[4] < B[i + 5] && f[5] > B[i + 4]) { hit = true; break; } }
+        if (hit) P.push(null, f, 0, 0, -1);
+      }
+    }
     lists.forEach(function (L, i) {
       if (L) for (const g of L) {
         const a = g && g.attributes, p = a && a.position, n = a && a.normal, c = a && a.color, look = looks ? looks[i] : i;
@@ -1386,7 +1400,18 @@
     let F = new Float64Array(Math.max(16, N) * 60), key = new Float64Array(Math.max(16, N) * 6), M = 0, W = 0; const zero = [], b = new Float64Array(6), r = new Float64Array(24), SLOTS = 1048576;
     for (let i = 0; i < N; i++) {
       if (!(i & 63) && tired()) { yield 0; tired(true); }
-      const p = parts[i * 5], n = parts[i * 5 + 1], v0 = parts[i * 5 + 2], v1 = parts[i * 5 + 3]; if (v1 - v0 < 3) continue;
+      const p = parts[i * 5], n = parts[i * 5 + 1], v0 = parts[i * 5 + 2], v1 = parts[i * 5 + 3];
+      if (!p) {                                                                                          // (what stands there already, its bounds in place of its normals: it does not move)
+        let q = looks.get(parts[i * 5 + 4]); if (q === undefined) looks.set(parts[i * 5 + 4], q = looks.size);
+        for (let c = 0; c < 6; c++) b[c] = n[c];
+        for (let e = 0; e < 6; e++) {
+          const a = e >> 1, u = a === 0 ? 2 : 0, o = a === 2 ? 2 : 4, at = e & 1 ? b[e] : -b[e], f = M * 10; if (M === SLOTS || !(b[u + 1] - b[u] > LAP && b[o + 1] - b[o] > LAP)) continue;
+          F[f] = i; F[f + 1] = e; F[f + 2] = 0; F[f + 3] = at; F[f + 4] = b[u]; F[f + 5] = b[u + 1]; F[f + 6] = b[o]; F[f + 7] = b[o + 1]; F[f + 8] = -1; F[f + 9] = q;
+          const mid = zero[e] === undefined ? (zero[e] = at) : zero[e]; if (Math.abs(at - mid) <= 1000) key[W++] = e * 2097152 + Math.round((at - mid + 1024) * 1000) + M / SLOTS; M++;
+        }
+        continue;
+      }
+      if (v1 - v0 < 3) continue;
       const k = n instanceof Int8Array ? 1 / 127 : n instanceof Int16Array ? 1 / 32767 : 1, st = n.length > p.length * 1.2 ? 4 : 3;      // (st: a normal of three numbers or of four)
       // which way it is turned: from the first side that stands upright
       let c = 1, s = 0, turn = 0;
@@ -1433,7 +1458,9 @@
         live.length = m; live.push(f);
       }
       if (!near.size) return;
-      const thick = function (f) { return Math.round(Math.log2(Math.max(0.002, F[f * 10 + 8])) * 0.7); }, area = function (f) { f *= 10; return (F[f + 5] - F[f + 4]) * (F[f + 7] - F[f + 6]); };
+      const area = function (f) { f *= 10; return (F[f + 5] - F[f + 4]) * (F[f + 7] - F[f + 6]); };
+      // (a sheet with no thickness that is far larger than whatever laps it is the wall, not a label on one)
+      const thick = function (f) { const t = F[f * 10 + 8], a = area(f); return t < 0 ? 99 : t < 1e-4 && near.get(f).every(function (g) { return area(g) * 3 < a; }) ? 50 : Math.round(Math.log2(Math.max(0.002, t)) * 0.7); };
       const order = [...near.keys()].map(function (f) { return [f, thick(f), area(f)]; }).sort(function (x, y) { return y[1] - x[1] || y[2] - x[2] || x[0] - y[0]; }), to = new Map();
       for (const [f] of order) {
         const A = f * 10, p0 = F[A + 3]; let p = p0;
@@ -1443,7 +1470,7 @@
           if (p0 - F[B + 3] < -SAME - 4e-7 * Math.abs(p0)) { if (p > q - gap) p = q - gap; }                                   // (laid behind it: it stays behind)
           else if (p < q + gap) p = q + gap;
         }
-        if (Math.abs(p - p0) > MOST * 3.5 || (p < p0 && p0 - p > F[A + 8] * 0.6)) p = p0;
+        if (F[A + 8] < 0) p = p0; else if (Math.abs(p - p0) > MOST * 3.5 || (p < p0 && p0 - p > F[A + 8] * 0.6)) p = p0;
         to.set(f, p); if (p === p0) continue;
         // the corners on that side go with it
         const i = F[A] * 5, q = F[A + 1], a = q >> 1, P = parts[i], v1 = parts[i + 3] * 3, T = F[A + 2] ? TURN[F[A + 2] - 1] : null, c = T ? T[0] : 1, s = T ? T[1] : 0, d = q & 1 ? p - p0 : p0 - p, w0 = q & 1 ? p0 : -p0, e = 2e-5 + 2e-7 * Math.abs(p0);

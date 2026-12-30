@@ -560,7 +560,8 @@
   function hang(group, kind, x, y, z, nx, nz, o) {
     if (!PROTO[kind] || !Number.isFinite(x + y + z)) return;
     o = o || {}; idle = 0;
-    pending.push({ k: kind, x: x, y: y, z: z, ry: Math.atan2(nx, nz), sx: o.w || 1, sy: o.h || 1, sz: o.d || 1, tint: o.tint == null ? 0xffffff : o.tint, _grp: group || null, _own: CBZ.poolOwner ? CBZ.poolOwner() : null });
+    // (the walls are laid out in whole centimetres and so are these: a band as deep as a meter lay in the face of it. Six millimetres off, and three up)
+    pending.push({ k: kind, x: x + nx * 0.006, y: y + 0.0035, z: z + nz * 0.006, ry: Math.atan2(nx, nz), sx: o.w || 1, sy: o.h || 1, sz: o.d || 1, tint: o.tint == null ? 0xffffff : o.tint, _grp: group || null, _own: CBZ.poolOwner ? CBZ.poolOwner() : null });
   }
   const HEAD_FOOT = 0.41, FOOT_TOP = 0.4;
   function pipe(group, x, y0, z, nx, nz, o) {
