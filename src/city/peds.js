@@ -7938,7 +7938,7 @@
   CBZ.cityNbrs = function (a, withPlayer, skip) { return gatherNbrs(a, withPlayer, skip); };
   CBZ.cityNbrs.list = _nbrO;
   function gatherNbrs(ped, withPlayer, skip) {
-    let n = 0; const mates = ped.moveOrder && ped.moveOrder._street ? ped.cliqueId : null;
+    let n = 0; const mates = ped.moveOrder && ped.moveOrder._street ? ped.cliqueId : null; if (!skip) skip = ped._order && ped._order.kind !== "guard" && ped._order.target || null;
     { const mv = ped._mv, v = mv ? Math.hypot(mv.vx, mv.vz) : 0; if (v > 0.3) { _nbHX = mv.vx / v; _nbHZ = mv.vz / v; } else _nbHX = _nbHZ = 0; }
     if (_pedGrid) {
       const px = ped.pos.x, pz = ped.pos.z, ex = _nbHX * NBR_SEE, ez = _nbHZ * NBR_SEE;

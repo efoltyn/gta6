@@ -697,9 +697,10 @@
          agent behind anybody at all swung thirty degrees each way five times a second; behind his own prisoner, whom he
          has by the arm, for as long as he walked him. Here it is only the pace that is eased, and out of sight both.) */
       const P2 = (q.pos.x - P.pos.x) * (q.pos.x - P.pos.x) + (q.pos.z - P.pos.z) * (q.pos.z - P.pos.z), steers = o && P2 < 900;
+      const mark = q._order && q._order.kind !== "guard" && q._order.target;             // (whoever he has been sent for he runs down; he does not keep a step off his heels)
       for (let k = 0; k < NEARBY.length; k++) {
         const b = NEARBY[k];
-        if (b === q || b.dead || b === q.rage || (CBZ.moves && CBZ.moves.paired(q, b))) continue;
+        if (b === q || b.dead || b === q.rage || b === mark || (CBZ.moves && CBZ.moves.paired(q, b))) continue;
         const rx = b.pos.x - q.pos.x, rz = b.pos.z - q.pos.z;
         if (rx > reach || rx < -reach || rz > reach || rz < -reach) continue;
         const al = rx * dx + rz * dz;
