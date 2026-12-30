@@ -301,7 +301,7 @@
             const fade = out ? 0 : Math.abs(u) === 1 ? 0.55 : 1;
             if (CBZ.groundLinear) CBZ.groundLinear(c, c);
             // (it lies where one walks: 10 cm over that, everybody on a drive stood in it to the ankles)
-            pos.push(x, city.groundHeightAt(x, z) + 0.006, z); col.push(c.r, c.g, c.b, fade);
+            pos.push(x, city.groundHeightAt(x, z) + 0.008, z); col.push(c.r, c.g, c.b, fade);
             if (i < n && k + 1 < COLS.length) { const q = at0 + i * COLS.length + k, r = q + COLS.length; idx.push(q, q + 1, r, q + 1, r + 1, r); }
           }
         }

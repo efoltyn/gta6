@@ -1074,8 +1074,10 @@
   // where the wheels go: two bare lines 1.56 m apart, darker, the crown between them loose and pale; e: how far from the middle
   const ruts = (e) => { const d = Math.abs(Math.abs(e) - 0.78); return d < 0.42 ? 0.8 + 0.2 * (d / 0.42) * (d / 0.42) : Math.abs(e) < 0.36 ? 1.08 : 1; };
   const cuts = (a, b, s) => { const n = Math.max(1, Math.round((b - a) / s)), L = []; for (let i = 0; i <= n; i++) L.push(a + (b - a) * i / n); return L; };
+  // (what is laid on the ground, sheet by sheet: each goes over the ones it laps, FO.lay)
+  const sheet = (E, key, n0) => { const B = E.g.b[key]; if (B && B.n > n0) (E.sheets || (E.sheets = [])).push([B, n0, B.n]); }, now = (E, key) => (E.g.b[key] ? E.g.b[key].n : 0);
   P.ground = function (key, col, x0, x1, z0, z1, y) {
-    const Y = y != null ? y : GY[key] || 0.05, G = this.g, s = (CELL[key] || 99) * (PHONE ? 2 : 1);
+    const Y = y != null ? y : GY[key] || 0.05, G = this.g, n0 = now(this, key), s = (CELL[key] || 99) * (PHONE ? 2 : 1);
     if (LOOSE[key]) this.laid.push({ key: key, y: Y, x0: x0, x1: x1, z0: z0, z1: z1 }); else if (key === "pave") this.paved.push([x0, x1, z0, z1]);
     if (this.far) return G.face(key, col, [x0, Y, z0], [x1, Y, z0], [x1, Y, z1], [x0, Y, z1], 0, 1, 0);
     // a rectangle no wider than a drive is one
@@ -1083,20 +1085,22 @@
     const o = way ? { tint: d > w ? (x) => ruts(x - mx) : (x, z) => ruts(z - mz) } : undefined, at = [0.36, 0.78, 1.2], side = (a, b, m) => [a].concat(at.map((q) => m - q).reverse(), at.map((q) => m + q), [b]);
     const X = way && d > w ? side(x0, x1, mx) : cuts(x0, x1, s), Z = way && w >= d ? side(z0, z1, mz) : cuts(z0, z1, s);
     for (let i = 0; i + 1 < X.length; i++) for (let j = 0; j + 1 < Z.length; j++) { const a = [X[i], Y, Z[j]], b = [X[i + 1], Y, Z[j]], c = [X[i + 1], Y, Z[j + 1]], e = [X[i], Y, Z[j + 1]]; if (i + j & 1) { G.tri(key, col, a, e, c, o); G.tri(key, col, a, c, b, o); } else { G.tri(key, col, a, e, b, o); G.tri(key, col, b, e, c, o); } }
+    sheet(this, key, n0);
   };
   P.round = function (key, col, x, z, r, y, r0) {
     if (key === "lawn" && y > 0.07) key = "turf";
-    const Y = y != null ? y : GY[key] || 0.05, G = this.g;
+    const Y = y != null ? y : GY[key] || 0.05, G = this.g, n0 = now(this, key);
     if (LOOSE[key]) this.laid.push({ key: key, y: Y, x: x, z: z, r: r, r0: r0 || 0 }); else if (key === "turf") this.isles.push([x, z, r, y]);
     if (this.far || !CELL[key]) return G.disc(key, col, x, z, r, Y, this.far ? 14 : 36, r0);
     // (round and round: the way the cars take about the island)
     const R = cuts(r0 || 0, r, CELL[key] * (PHONE ? 2 : 1) * 0.8), n = PHONE ? 24 : 40, m = r - 2.7, o = LOOSE[key] && r > 6 ? { tint: (a, b) => ruts(Math.hypot(a - x, b - z) - m) } : undefined;
     if (o) { for (const q of [-1.2, -0.78, -0.36, 0.36, 0.78, 1.2]) R.push(m + q); R.sort((a, b) => a - b); }
     for (let j = 0; j + 1 < R.length; j++) { if (R[j + 1] - R[j] < 0.04) { R[j + 1] = R[j]; continue; } for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, b = (i + 1) / n * Math.PI * 2, p = (t, q) => [x + Math.cos(t) * q, Y, z + Math.sin(t) * q]; if (R[j] > 0.01) G.tri(key, col, p(a, R[j]), p(b, R[j]), p(b, R[j + 1]), o); G.tri(key, col, p(a, R[j]), p(b, R[j + 1]), p(a, R[j + 1]), o); } }
+    sheet(this, key, n0);
   };
   // a way along points, `half` wide each side, its corners eased. One that comes in from outside begins at the road
   P.strip = function (key, col, pts, half, y) {
-    const Y = y != null ? y : GY[key], S = [], G = this.g, D = this.rec.D;
+    const Y = y != null ? y : GY[key], S = [], G = this.g, n0 = now(this, key), D = this.rec.D;
     if (D && D.road && pts[0][1] < D.gate[1] - 4) pts = [[pts[0][0], D.gate[1] - D.road]].concat(pts.slice(1));
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i], a = pts[i - 1], b = pts[i + 1]; if (!a || !b) { S.push(p); continue; }
@@ -1115,6 +1119,7 @@
       if (o) o.tint = (x, z) => (x === a[0] && z === a[2] || x === d[0] && z === d[2] ? ka : kb);
       G.face(key, col, a, b, c, d, 0, 1, 0, o || undefined);
     }
+    sheet(this, key, n0);
   };
   /* THE EDGE OF A GRAVEL OR SETT WAY: a stone kerb, a hand wide and a thumb proud, wherever it meets grass or beds; none across
      the gate, through another piece of the drive, along a terrace or under a house. Laid last, when all of it is known. */
@@ -1502,6 +1507,7 @@
     g.name = "mansion-" + rec.id; g.userData.dynamic = true; g.position.set(E.X, 0, E.Z); g.rotation.y = E.ry; plantOwn(E); E.kerbs();
     // the foot of a wall the design gave none
     for (const id in E.blocks) { const B = E.blocks[id]; if (B.base) continue; const [, k, c] = B.stuff("F")[0], stone = /brick|ashlar|rubble|concrete|earth/.test(k); B.belt(stone ? k : "paint", stone ? shade(c, 0.78) : 0x8f8a80, 0, 0.3, CLAD + 0.05); }
+    if (C.facadeOpenings && E.sheets && !E.far) C.facadeOpenings.lay(E.sheets.map(([B, a, b]) => ({ P: B.p, a: a, b: b }))); E.sheets = null; yield;
     yield* E.g.apart(E.shells); E.shells = null;
     for (const key in E.g.b) { const m = new T.Mesh(E.g.geo(key), matOf(key)); m.name = "mansion-" + key; m.castShadow = !LAID[key] && key !== "glass" && key !== "lamp" && key !== "wire"; m.receiveShadow = key !== "lamp"; if (key === "glass") m.renderOrder = 2; if (LAID[key]) m.userData.terrain = true; E.g.b[key] = null; g.add(m); yield; }
     if (!C.FRONTIER) plantNear(E, g);

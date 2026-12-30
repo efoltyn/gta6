@@ -1371,6 +1371,39 @@
   // the same for lists of geometries, all of a list in one paint (or each in the colour of its corners)
   // fixed: boxes [x0, x1, y0, y1, z0, z1] of what stands there already, in the same frame
   FO.apartGeos = function (lists, room, looks, fixed) { return drain(FO.apartGeosSteps(lists, room, NEVER, looks, fixed)); };
+  /* SHEETS LAID ON THE GROUND, of any outline (a round, a way with its bends, a patch): each goes a step over the ones it laps that were
+     laid before it, or two of them lie in one plane. sheets: [{ P: positions, I: corner numbers or null (then every three are a
+     triangle), a, b: from where to where in them }]. One that is not level is left as it is. */
+  FO.lay = function (sheets, step) {
+    step = step || 0.005; const S = []; let moved = 0;
+    for (const q of sheets) {
+      const P = q.P, T = [], V = new Set(); let y = null, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, level = true;
+      for (let i = q.a; i < q.b && level; i++) { const v = q.I ? q.I[i] : i, X = P[v * 3], Y = P[v * 3 + 1], Z = P[v * 3 + 2]; if (y === null) y = Y; else if (Math.abs(Y - y) > 3e-4) level = false; T.push(X, Z); V.add(v); if (X < x0) x0 = X; if (X > x1) x1 = X; if (Z < z0) z0 = Z; if (Z > z1) z1 = Z; }
+      if (level && T.length > 5) S.push({ P: P, T: T, V: V, y: y, to: y, x0: x0, x1: x1, z0: z0, z1: z1 });
+    }
+    // by how much two triangles lap at the least, looked at along their six edges
+    const lap = function (A, i, B, j) {
+      for (let k = 0; k < 6; k++) {
+        const Q = k < 3 ? A : B, o = k < 3 ? i : j, n = k % 3, m = (n + 1) % 3; let ex = Q[o + m * 2 + 1] - Q[o + n * 2 + 1], ez = Q[o + n * 2] - Q[o + m * 2]; const l = Math.hypot(ex, ez); if (l < 1e-6) return false; ex /= l; ez /= l;
+        let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (let c = 0; c < 3; c++) { const a = A[i + c * 2] * ex + A[i + c * 2 + 1] * ez, b = B[j + c * 2] * ex + B[j + c * 2 + 1] * ez; if (a < a0) a0 = a; if (a > a1) a1 = a; if (b < b0) b0 = b; if (b > b1) b1 = b; }
+        if (a1 - b0 < 0.003 || b1 - a0 < 0.003) return false;
+      }
+      return true;
+    };
+    const over = function (a, b) {
+      const X0 = Math.max(a.x0, b.x0), X1 = Math.min(a.x1, b.x1), Z0 = Math.max(a.z0, b.z0), Z1 = Math.min(a.z1, b.z1), A = a.T, B = b.T, near = function (T, i) { return Math.min(T[i], T[i + 2], T[i + 4]) < X1 && Math.max(T[i], T[i + 2], T[i + 4]) > X0 && Math.min(T[i + 1], T[i + 3], T[i + 5]) < Z1 && Math.max(T[i + 1], T[i + 3], T[i + 5]) > Z0; };
+      const J = []; for (let j = 0; j < B.length; j += 6) if (near(B, j)) J.push(j);
+      for (let i = 0; i < A.length && J.length; i += 6) if (near(A, i)) for (const j of J) if (lap(A, i, B, j)) return true;
+      return false;
+    };
+    for (let i = 1; i < S.length; i++) {
+      const s = S[i], L = []; for (let j = 0; j < i; j++) { const q = S[j]; if (Math.abs(q.to - s.y) < 0.06 && Math.min(s.x1, q.x1) - Math.max(s.x0, q.x0) > 0.003 && Math.min(s.z1, q.z1) - Math.max(s.z0, q.z0) > 0.003) L.push(q); }
+      L.sort(function (p, q) { return p.to - q.to; });
+      for (const q of L) if (Math.abs(q.to - s.to) < step - 1e-5 && over(s, q)) s.to = q.to + step;
+      if (s.to !== s.y) { moved++; s.V.forEach(function (v) { s.P[v * 3 + 1] += s.to - s.y; }); }
+    }
+    return moved;
+  };
   /* what the pieces are as fixed boxes [x0, x1, y0, y1, z0, z1], for whoever builds against them next: the square ones (a slope has no
      face in a wall's plane). `lone`: so many of the list's own fixed boxes are this maker's too. */
   FO.standing = function (parts, lone) {
