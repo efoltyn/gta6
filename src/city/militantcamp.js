@@ -493,6 +493,7 @@
     const grp = new THREE.Group(); grp.name = "kites-camp:" + camp.id; grp.userData.dynamic = true;       // (merged already, and hidden by distance here: core/batch.js keeps out)
     function mesh(list, mat, name) {
       if (!merge || !list.length) return null;
+      if (CBZ.facadeOpenings) CBZ.facadeOpenings.apartGeos(list.map(function (q) { return [q]; }));      // (no side of one thing in the plane of another's)
       const g = merge(list, false); if (!g) return null;
       g.computeBoundingSphere();
       const m = new THREE.Mesh(g, mat); m.name = "kites-" + name; m.castShadow = true; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); grp.add(m);

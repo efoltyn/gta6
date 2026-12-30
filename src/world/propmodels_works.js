@@ -268,7 +268,8 @@
     b.box(w - 0.3, n * (t + gap) - 0.1, l - 0.5, 0x241b13, 0, y0 + n * (t + gap) / 2 - 0.04, 0, 0, 0, 0, CL);
     for (let j = 0; j < n; j++) { const y = y0 + j * (t + gap) + t / 2, top = j === n - 1; for (let i = 0; i < k; i++) { const e = (R(j * 9 + i, s + 2) - 0.5) * 0.12, x = (i + 0.5) * bw - w / 2, c = rough(C, j * 9 + i, s + 3); if (top || i === 0 || i === k - 1) b.box(bw - 0.018, t, l - 0.12, c, x, y, e, 0, 0, 0, WD); else for (const q of [-1, 1]) b.box(bw - 0.018, t, 0.3, c, x, y, q * (l / 2 - 0.21) + e, 0, 0, 0, WD); }
       if (!top) for (const z of [-l * 0.38, 0, l * 0.38]) for (const q of [-1, 1]) b.box(0.35, gap, 0.07, 0x8a7352, q * (w / 2 - 0.16), y + t / 2 + gap / 2, z, 0, 0, 0, CL); }
-    if (o.snow) b.cloth(6, 10, function (u, v) { const e = Math.min(1, 6 * Math.min(u, 1 - u), 12 * Math.min(v, 1 - v)); return [(u - 0.5) * (w - 0.04), y0 + n * (t + gap) - gap + 0.13 * Math.sqrt(e) * (0.85 + 0.15 * sin(u * 9 + v * 13)), (0.5 - v) * (l - 0.2)]; }, 0xdfe6ea, { clean: true, back: false });
+    // (the snow's edge ends in the boards, not on them: there it lay in their plane)
+    if (o.snow) b.cloth(6, 10, function (u, v) { const e = Math.min(1, 6 * Math.min(u, 1 - u), 12 * Math.min(v, 1 - v)); return [(u - 0.5) * (w - 0.04), y0 + n * (t + gap) - gap - 0.012 + 0.142 * Math.sqrt(e) * (0.85 + 0.15 * sin(u * 9 + v * 13)), (0.5 - v) * (l - 0.2)]; }, 0xdfe6ea, { clean: true, back: false });
   };
   /* THE BURNER: a cone of rusted sheets lapped in three tiers on a frame of ribs, a dome of mesh over its mouth so that no spark
      gets out, draught doors round the foot, the big door at -x. o: { r at the foot, h } */

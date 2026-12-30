@@ -587,6 +587,7 @@
   Batch.prototype.flush = function (parent, name, opts) {
     const THREE = T(), out = [];
     opts = opts || {};
+    if (opts.apart !== false && CBZ.facadeOpenings) CBZ.facadeOpenings.apartGeos([...this.sets.values()]);      // (no face of one piece in the plane of another's)
     this.sets.forEach(function (geos, mat) {
       let n = 0;
       geos.forEach(function (g) { n += g.attributes.position.count; });
@@ -1635,7 +1636,7 @@
       const p = o.parent; p.remove(o); o.geometry.dispose();
       if (p !== rootG && p.children.length === 0 && p.parent) p.parent.remove(p);
     });
-    return B.flush(rootG, "base-static").length;
+    return B.flush(rootG, "base-static", { apart: false }).length;      // (each structure held its own pieces apart)
   }
   CBZ.baseKit.mergeStatic = mergeStatic;
   CBZ.baseKit.raise = raise;

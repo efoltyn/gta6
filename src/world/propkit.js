@@ -214,7 +214,10 @@
   // no part's face in the plane of another's, where the two would flicker through one another (city/facade_openings.js)
   D.settle = function () {
     const R = this.R, L = []; for (let i = 0; i < R.length; i += 2) { const e = i + 2 < R.length ? R[i + 2] : this.P.length / 3; if (e > R[i]) L.push(this.P, this.N, R[i], e, R[i + 1]); }
-    this.R = []; if (CBZ.facadeOpenings && L.length > 5) CBZ.facadeOpenings.apart(L, true);
+    this.R = []; if (!CBZ.facadeOpenings || L.length < 6) return;
+    // (a big one stands out of doors and is seen from across a yard: the wider steps)
+    const P = this.P; let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (let i = 0; i < P.length; i += 3) { if (P[i] < a) a = P[i]; if (P[i] > b) b = P[i]; if (P[i + 2] < c) c = P[i + 2]; if (P[i + 2] > d) d = P[i + 2]; }
+    CBZ.facadeOpenings.apart(L, Math.max(b - a, d - c) < 2.6);
   };
   // (what is wider than four metres is looked at in cells too coarse to shade it by, unless it asks)
   D.shade = function (k) {
@@ -269,7 +272,8 @@
     for (const [g, at] of kinds) { if (at.length < 5) { for (const m of at) some.push([g, m]); continue; }
       const im = new THREE.InstancedMesh(g, mat, at.length); at.forEach(function (m, i) { im.setMatrixAt(i, m); }); im.name = name + " " + g.name; im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); root.add(im); CBZ.propFar(im); }
     if (!some.length) return; const n = some.reduce(function (t, q) { return t + q[0].attributes.position.array.length; }, 0), A3 = [new Float32Array(n), new Float32Array(n), new Float32Array(n)]; let k = 0;
-    for (const q of some) { const g = q[0].clone().applyMatrix4(q[1]); ["position", "normal", "color"].forEach(function (a, i) { A3[i].set(g.attributes[a].array, k); }); k += g.attributes.position.array.length; g.dispose(); }
+    const set = some.map(function (q) { return q[0].clone().applyMatrix4(q[1]); }); if (CBZ.facadeOpenings) CBZ.facadeOpenings.apartGeos(set.map(function (g) { return [g]; }));      // (no side of one thing in the plane of another's)
+    for (const g of set) { ["position", "normal", "color"].forEach(function (a, i) { A3[i].set(g.attributes[a].array, k); }); k += g.attributes.position.array.length; g.dispose(); }
     const G = new THREE.BufferGeometry(); ["position", "normal", "color"].forEach(function (a, i) { G.setAttribute(a, new THREE.BufferAttribute(A3[i], 3)); }); const m = new THREE.Mesh(G, mat); m.name = name; m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); root.add(m);
   };
   // a big thing seen from far off: the model near, the same with o.far from `away` metres (half that on a phone)

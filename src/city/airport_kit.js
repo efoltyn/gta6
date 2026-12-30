@@ -1408,8 +1408,10 @@
       conc.push(pl);
     }
     if (o.slot) {
-      if (!addKitGlass(g, o, 0, H / 2, -A * 0.97, 0.86, H - 8, 0.06, 0, true)) {
-        glassG.push(put(new THREE.BoxGeometry(0.86, H - 8, 0.06), 0, H / 2, -A * 0.97));
+      // (upright in a wall that leans in: its face midway between two of the wall's joints, where one of them lay in it)
+      const step = A * 0.06 * 3.5 / H, out0 = (R8 + 0.02) * Math.cos(Math.PI / 8), gz = 0.03 - (out0 - (Math.floor((out0 - A * 0.97 - 0.03) / step) + 0.5) * step);
+      if (!addKitGlass(g, o, 0, H / 2, gz, 0.86, H - 8, 0.06, 0, true)) {
+        glassG.push(put(new THREE.BoxGeometry(0.86, H - 8, 0.06), 0, H / 2, gz));
       }
     }
     if (o.base) {
@@ -2171,7 +2173,7 @@
       (i === 0 || i === profile.length - 2 ? clad : roof).push(q);
     }
     // gable walls: the back is solid cladding, the front is a header over the door. They end two centimetres under the roof sheet
-    const under = profile.map(function (p) { return [p[0], p[1] > eave + 0.001 ? p[1] - 0.02 : p[1]]; });
+    const under = profile.map(function (p) { return [p[0], p[1] > 0.001 ? p[1] - 0.02 : p[1]]; });
     const backShape = under.slice();
     const bw = prism(backShape, 0.3);
     bw.translate(0, 0, zB - 0.3);
