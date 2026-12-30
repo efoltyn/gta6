@@ -1333,7 +1333,7 @@
     wall(true, 1, !(alongX && s > 0)); wall(true, -1, !(alongX && s < 0));
     wall(false, 1, !(!alongX && s > 0)); wall(false, -1, !(!alongX && s < 0));
     B.box(olD, 0, ROOF, 0, 3.6, 0.3, 3.6);
-    B.add(new THREE.CylinderGeometry(0.3, 0.35, 0.5, 8), cm(C.warn), alongX ? -s * 1.45 : 0, DECK + PAR + 0.25, alongX ? 0 : -s * 1.45, 0, 0, Math.PI / 2);
+    B.add(new THREE.CylinderGeometry(0.3, 0.35, 0.5, 8), cm(C.warn), alongX ? -s * 1.47 : 0, DECK + PAR + 0.25, alongX ? 0 : -s * 1.47, 0, 0, Math.PI / 2);
     B.flush(g, "base-watchtower");
     K.root.add(g);
     const w = host.toWorld ? host.toWorld(b.x, b.z) : { x: b.x, z: b.z };

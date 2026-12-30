@@ -84,8 +84,9 @@
     const m=lay.lanes.find(l=>l.main),cut=[];
     for(const l of lay.lots.concat(lay.dead))if(l.street===m.name)cut.push([l.laneTarget.x,l.laneTarget.z,l.pick&&/gas|chop/.test(l.pick.shopKind||"")?6:l.pick&&l.pick.lotKind==="home"?2.2:1.4]);
     for(const s of lay.lanes)if(s!==m)for(const p of s.pts)cut.push([p[0],p[1],s.half+1.1]);
-    for(const p of F.along(m.pts,1.6,.8)){if(tired()){yield;tired(true);}for(const sg of [-1,1]){
-      const o=m.half+KERB/2-.02,x=p.x-p.uz*sg*o,z=p.z+p.ux*sg*o;
+    let n=0;for(const p of F.along(m.pts,1.6,.8)){n++;if(tired()){yield;tired(true);}for(const sg of [-1,1]){
+      const o=m.half+KERB/2-.02+(n&1)*.006,      // (no two stones quite in line: inside a bend their ends lie in each other)
+        x=p.x-p.uz*sg*o,z=p.z+p.ux*sg*o;
       if(F.routes.some(([a,b,u,v])=>x>Math.min(a,u)-9&&x<Math.max(a,u)+9&&z>Math.min(b,v)-9&&z<Math.max(b,v)+9))continue;
       const low=cut.some(q=>Math.hypot(q[0]-x,q[1]-z)<q[2]),h=H(Math.round(x*3),Math.round(z*3),0xb7),top=low?.045:.135+(h-.5)*.016;
       K.box(h<.42?"stone":h<.8?"kerbA":"kerbB",x-x0,top/2-.05,z-z0,1.585,top+.1,KERB,Math.atan2(-p.uz,p.ux));

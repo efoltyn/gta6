@@ -559,8 +559,8 @@
     for (const s of [-1, 1]) {
       const m = s * (IN + cs / 2), h = cs / 2;
       if (o.log) { const p = this.pt(f, m, 0, CLAD + h * 0.8); G.lathe("logs", col, p[0], p[2], [[h * 1.05, 0], [h * 0.98, hc]], 12, { turn: 1 }); continue; }
-      on(key, col, m - h, m + h, 0, hc, c0, CLAD + (o.order ? 0.1 : 0.07));
-      if (o.order) { on(key, col, m - h - 0.03, m + h + 0.03, 0, 0.3, c0, CLAD + 0.14); on(key, col, m - h - 0.02, m + h + 0.02, hc - 0.19, hc - 0.15, c0, CLAD + 0.13, { skip: "" }); on(key, col, m - h - 0.035, m + h + 0.035, hc - 0.08, hc, c0, CLAD + 0.15, { skip: "" }); if (cs > 0.2) for (const k of [-1, 0, 1]) on(key, shade(col, 0.86), m + k * cs * 0.27 - 0.016, m + k * cs * 0.27 + 0.016, 0.42, hc - 0.28, CLAD + 0.095, CLAD + 0.104, { skip: "" }); }
+      on(key, col, m - h, m + h, 0, hc, c0, CLAD + (o.order ? 0.1 : 0.07) + (arched && ent ? 0.01 : 0));      // (before the arch's own ring, which runs down behind it)
+      if (o.order) { on(key, col, m - h - 0.03, m + h + 0.03, 0, 0.3, c0, CLAD + 0.14); on(key, col, m - h - 0.02, m + h + 0.02, hc - 0.19, hc - 0.15, c0, CLAD + 0.13, { skip: "" }); on(key, col, m - h - 0.035, m + h + 0.035, hc - 0.08, hc, c0, CLAD + 0.15, { skip: "" }); if (cs > 0.2) for (const k of [-1, 0, 1]) on(key, shade(col, 0.86), m + k * cs * 0.27 - 0.016, m + k * cs * 0.27 + 0.016, 0.42, hc - 0.28, CLAD + 0.095, CLAD + 0.117, { skip: "" }); }
     }
     if (o.log) { const p = this.pt(f, -W - 0.35, hc + cs * 0.52, CLAD + cs * 0.4), q = this.pt(f, W + 0.35, hc + cs * 0.52, CLAD + cs * 0.4); G.bar("logs", col, p, q, cs * 0.95, cs * 1.15); yt = hc + cs; }
     else if (!arched && !ent) { on(key, col, -W, W, yt, yt + cs, c0, CLAD + 0.07, { skip: "" }); on(key, shade(col, 1.03), -W - 0.05, W + 0.05, yt + cs, yt + cs + 0.06, c0, CLAD + 0.12, { skip: "" }); yt += cs + 0.06; }
