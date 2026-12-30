@@ -180,7 +180,7 @@
       const [px,pz,dx,dz,len,wide]=q;
       const clear=(s,t)=>gaps[i][s>0?1:0].every(u=>Math.abs(u-t)>1.42);
       const w=wide||3.2,top=.4,n=Math.round(len/.34),y0=SEA();
-      for(let i=0;i<n;i++){if(tired()){yield;tired(true);}const t=(i+.5)*.34,j=H(px+i,pz,0xb1);K.box(j<.7?"plank":"plankB",px+dx*t,top-.03,pz+dz*t,dx?.31:w,.055,dz?.31:w,(j-.5)*.02);}
+      for(let i=0;i<n;i++){if(tired()){yield;tired(true);}const t=(i+.5)*.34,j=H(px+i,pz,0xb1);K.box(j<.7?"plank":"plankB",px+dx*t,top-.03,pz+dz*t,dx?.31:w,.055,dz?.31:w,(j-.5)*Math.min(.02,.06/w));}      // (no plank turned so far that its end lies on its neighbour)
       for(const s of [-1,1]){K.box("joist",px+dx*len/2+(dz?s*(w/2-.25):0),top-.17,pz+dz*len/2+(dx?s*(w/2-.25):0),dx?len:.2,.22,dz?len:.2);
         for(let t=1.2;t<len;t+=4.4){if(tired()){yield;tired(true);}const x=px+dx*t+(dz?s*(w/2-.12):0),z=pz+dz*t+(dx?s*(w/2-.12):0),up=H(x,z,0xb2)<.5&&clear(s,t);K.cyl("pile",x,(up?1.15:.36)/2-2.6,z,.15,.17,(up?1.15:.36)+5.2,9);if(up)K.cyl("rope",x,1.0,z,.19,.19,.14,9);
           // what grows on it: weed to the tide's mark, mussels in lumps under it, a dark foot

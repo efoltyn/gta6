@@ -162,7 +162,7 @@
         // the first place from `a` toward the back of that wall with no glass within `r` of it (a: from the middle, + to the rear)
         const spot=(a,r,y0,y1)=>{for(let k=0;k<14;k++,a+=.35){if(a>back-.55)return null;const px=wx-nx*a,pz=wz-nz*a;if(!B||!(B.windows||[]).some(p=>p.y+p.hh>y0&&p.y-p.hh<y1&&Math.abs(p.x-px)<p.hw+(ux?.4:r)&&Math.abs(p.z-pz)<p.hd+(ux?r:.4)))return[px,pz];}return null;};
         if(W&&!(B&&B.party&&B.party.includes(ux?(ux>0?3:2):uz>0?1:0))){const d=spot(back*.62,.45,0,top),m=spot(-back*.3,.7,1.1,3.4);
-          if(d)W.fit(K.root,"pipe",d[0],.02,d[1],ux,uz,{y1:top});if(m)W.fit(K.root,"meter",m[0],1.45,m[1],ux,uz);}
+          if(d)W.fit(K.root,"pipe",d[0],.02,d[1],ux,uz,{y1:top});if(m)W.fit(K.root,"meter",m[0],1.45,m[1],ux,uz,{d:1.07});}
         const cx=ex+ux*(run+1.1),cz=ez+uz*(run+1.1);if((h+s*.25)%1>.3&&free(cx,cz,.7)){mine.push({x:cx,z:cz,r:1});const T=thing(K,wx-x0,wz-z0,Math.atan2(ux,uz)),o=.9;T.model("crate",{w:.6,h:.56,d:.56},0,0,o,.06);T.model("crate",{w:.52,h:.46,d:.5,n:1},.72,0,o,-.09);T.model("crate",{w:.44,h:.40,d:.42,n:2},.1,.565,o,.2);T.model("drum",{rust:.7,n:i%2},-.85,0,o);T.solid(1.2,1.1,1);}
       }
     }

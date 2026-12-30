@@ -1329,7 +1329,7 @@
     S.add(new THREE.CylinderGeometry(0.05, 0.042, 0.13, 12), "porch", lx, 1.95, OZ + 0.1);
     S.add(new THREE.CylinderGeometry(0.056, 0.056, 0.025, 12), "black", lx, 2.03, OZ + 0.1);
     // the mat
-    S.box("rubber", 0.72, 0.012, 0.45, dcx, 0.006, OZ + 0.33);
+    S.box("rubber", 0.72, 0.018, 0.45, dcx, 0.009, OZ + 0.33);
     // the soffit light over the door
     S.add(new THREE.CylinderGeometry(0.09, 0.09, 0.02, 14), "lampOn", dcx, H - 0.011, OZ + 0.8);
     S.add(new THREE.CylinderGeometry(0.11, 0.11, 0.012, 14), "steel", dcx, H - 0.005, OZ + 0.8);
@@ -1815,7 +1815,7 @@
       const bush = new THREE.SphereGeometry(0.36, 10, 8); bush.scale(1, 1.5, 1);
       S.add(bush, "hedge", 3.35, 0.9, hz - 0.45);
       osolid(3.1, hz - 0.7, hx, hz - 0.2, 0, 1.3, { noStep: true });
-      S.box("rubber", 0.9, 0.012, 0.6, (DO.x0 + DO.x1) / 2, 0.006, hz - 0.4);
+      S.box("rubber", 0.9, 0.018, 0.6, (DO.x0 + DO.x1) / 2, 0.009, hz - 0.4);
       // two strip lights
       for (const lz of [-1.6, 1.3]) { S.box("steel", 1.3, 0.04, 0.2, 0, OH - 0.02, lz); S.rbox("lampOn", 1.22, 0.03, 0.14, 0.01, 0, OH - 0.05, lz); }
       S.pop();

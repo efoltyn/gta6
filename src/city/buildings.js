@@ -6850,6 +6850,7 @@
         },
         // a piece of a shape of its own, whole in one geometry (city/buildings_civic.js: a drum, a dome, a gable)
         part: function (geo, col, lx, ly, lz) { return addMesh(geo, col, lx, ly, lz); },
+        boards: function () { return decoList; },      // the boxes this front has drawn so far
         ball: function (lx, ly, lz, r, col) { addMesh(new THREE.SphereGeometry(r, 10, 7), col, lx, ly, lz); },
         // a flagpole and the nation's flag (city/flags.js), building-local
         flag: function (lx, ly, lz, h, o) {
@@ -12533,7 +12534,7 @@
           // from the header to the front edge
           if (along) ag.rotateZ(di.nx > 0 ? -armA : armA); else ag.rotateX(di.nz > 0 ? armA : -armA);
           place(steelG, ag, te, mountY + rise / 2, vOff / 2);
-          place(steelG, new THREE.BoxGeometry(...fx(0.075, 0.12, 0.02)), te, mountY, 0.01);   // wall plate, on the pier beside the glass
+          place(steelG, new THREE.BoxGeometry(...fx(0.075, 0.12, 0.028)), te, mountY, 0.014);   // wall plate, on the pier beside the glass
         }
       }
       addMerged(canvasG, striped ? awningMat(awnCol, along) : mat(awnCol));
@@ -12569,7 +12570,7 @@
     const tx = along ? 0 : 1, tz = along ? 1 : 0, wood = [], iron = [];
     const slab = function (list, wid, hh, dd, t, y, out) { const g = new THREE.BoxGeometry(...fx(wid, hh, dd)); g.translate(di.x + onx * out + tx * t, y, di.z + onz * out + tz * t); list.push(g); return g; };
     slab(wood, runW, fasY1 - fasY0, PNL, 0, (fasY0 + fasY1) / 2, PNL / 2);
-    slab(wood, runW, 0.05, 0.10, 0, fasY0 + 0.025, OUT - 0.04);                    // the rail
+    slab(wood, runW, 0.05, 0.107, 0, fasY0 + 0.025, OUT - 0.04);                    // the rail
     slab(wood, runW + 0.10, 0.04, OUT + 0.03, 0, fasY1 - 0.07, (OUT + 0.03) / 2);   // the cornice: a fillet, and the drip over it
     slab(wood, runW + 0.16, 0.05, OUT + 0.06, 0, fasY1 - 0.025, (OUT + 0.06) / 2);
     for (const sg of [-1, 1]) {                                                    // consoles

@@ -635,8 +635,7 @@
   function yardMat() {
     if (_mat) return _mat;
     _mat = new THREE.MeshLambertMaterial({
-      vertexColors: true,
-      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+      vertexColors: true,      // (no polygonOffset: its paving lies centimetres up, and what stood behind a board of the house came through it)
     });
     _mat._shared = true;
     _mat.name = "house-lot";
@@ -945,14 +944,15 @@
       const HP = CBZ.HOUSE_PARTS, F = CBZ.FACADE_F;
       let dressed = !!p.estate;      // (an estate's garage walls and roof are the house's: city/estates.js grounds)
       if (HP && F && !dressed) {
-        const C = W(G.t, (gFront + gBack) / 2), last = [], grade = CBZ.cityGradeHex || function (h) { return h; };
+        const C = W(G.t, (gFront + gBack) / 2), last = [], boards = [], grade = CBZ.cityGradeHex || function (h) { return h; };
         const side = alongX ? (nz > 0 ? 1 : 0) : (nx > 0 ? 3 : 2), sg = side === 1 || side === 2 ? 1 : -1;          // sg: which way a face's own t runs against the lot's
         const gctx = {
           lite: LITE,
           w: alongX ? G.w : G.d, d: alongX ? G.d : G.w, storeys: 1, FH: gh, rTop: gh, pp: 0, doorSide: side, noDoor: true, ox: C[0], oz: C[1], oy: y0,
           hash: function (s2) { return h01(p.cx, p.cz, s2 + 0x7d3); }, late: last, crown: { boxes: [] },
           fix: function (kind, x, y, z, fx, fz, o) { if (CBZ.wallFix) CBZ.wallFix.fit((p.lot && p.lot.building && p.lot.building.group) || null, kind, C[0] + x, y0 + y, C[1] + z, fx, fz, o); },
-          lbox: function (x, y, z, w, h, d, col) { K.box(A.paint, C[0] + x, y0 + y, C[1] + z, w, h, d, 0, lin(grade(col)), {}); },
+          boards: function () { return boards; },
+          lbox: function (x, y, z, w, h, d, col) { boards.push([x, y, z, w, h, d, col]); K.box(A.paint, C[0] + x, y0 + y, C[1] + z, w, h, d, 0, lin(grade(col)), {}); },
           part: function (geo) {
             const P = geo.attributes.position.array, N = geo.attributes.normal.array, V = geo.attributes.color.array, I = geo.index.array, a = A.paint;
             for (let q = 0; q < I.length; q++) { const v = I[q] * 3; a.p.push(P[v] + C[0], P[v + 1] + y0, P[v + 2] + C[1]); a.n.push(N[v], N[v + 1], N[v + 2]); a.c.push(V[v], V[v + 1], V[v + 2]); }
@@ -970,7 +970,7 @@
           if (!stone && wm !== "stucco") H.cornerBoards(0.22, gh - 0.14, 0.11, SK + 0.031, gp.trim);
           for (const h of holes) {
             // the opening is cased, with a drip cap; weatherstrip down its jambs
-            for (const e of [[h.t0 - 0.13, h.t0], [h.t1, h.t1 + 0.13]]) H.mb(df, e[0], e[1], 0, dh + 0.17, SK, SK + 0.035, gp.trim);
+            for (const e of [[h.t0 - 0.13, h.t0 + 0.003], [h.t1 - 0.003, h.t1 + 0.13]]) H.mb(df, e[0], e[1], 0, dh + 0.17, SK, SK + 0.035, gp.trim);
             H.mb(df, h.t0, h.t1, dh + 0.04, dh + 0.17, SK, SK + 0.035, gp.trim);
             H.mb(df, h.t0 - 0.16, h.t1 + 0.16, dh + 0.17, dh + 0.2, SK, SK + 0.07, gp.trim);
           }
