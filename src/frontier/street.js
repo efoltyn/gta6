@@ -156,20 +156,21 @@
       if(i%4===2&&!l.grand&&l.pick.storeys<3){const s=h<.5?-1:1,b=at(s*(run+1.5),-1);if(free(x0+b[0],z0+b[1],1.2)){mine.push({x:x0+b[0],z:z0+b[1],r:1.6});THINGS.kennel(thing(K,b[0],b[1],Math.atan2(nx,nz)),{x0,z0,n:i});}}
     }
     // ---- a shop's blank side: the roof's drain, the meter and its riser, what came off the last truck
-    const W=C.wallFix;
+    const W=C.wallFix,brow=[];
     for(const [i,l] of lay.lots.filter(l=>l.pick&&l.pick.shopKind&&l.pick.shopKind!=="gas").concat(lay.dead).entries()){
       if(tired()){yield;tired(true);}
       const nx=l.door.nx,nz=l.door.nz,tx=-nz,tz=nx,sh=l.pick&&F.shellOf?F.shellOf(A,l):null,deep=(nx?l.w:l.d)/2,h=H(l.cx,l.cz,0x62),lotB=(A.lots||[]).find(q=>q.cx===l.cx&&q.cz===l.cz),B=lotB&&lotB.building&&lotB.building.ox!=null&&lotB.building.w?lotB.building:null;
       const run=B?(nx?B.d:B.w)/2:sh?(nx?sh.d:sh.w)/2:(nx?l.d:l.w)/2-(l.pick?.75:l.hulk?.55:.5),ex=B?B.ox:l.cx,ez=B?B.oz:l.cz,back=B?(nx?B.w:B.d)/2:deep-.75,face=l.front?.12:.02,top=l.front?l.front.st*l.front.fh-.12:B&&B.h?B.h-.12:l.pick&&l.pick.storeys===2?6.6:3.4;
+      if(B&&B.brow)for(let k=0;k<B.brow.length;k+=6)brow.push(B.brow.subarray(k,k+6));
       for(const s of [-1,1]){const ux=tx*s,uz=tz*s,wx=ex+ux*(run+face),wz=ez+uz*(run+face);
         // the first place from `a` toward the back of that wall with no glass within `r` of it (a: from the middle, + to the rear)
         const spot=(a,r,y0,y1)=>{for(let k=0;k<14;k++,a+=.35){if(a>back-.55)return null;const px=wx-nx*a,pz=wz-nz*a;if(!B||!(B.windows||[]).some(p=>p.y+p.hh>y0&&p.y-p.hh<y1&&Math.abs(p.x-px)<p.hw+(ux?.4:r)&&Math.abs(p.z-pz)<p.hd+(ux?r:.4)))return[px,pz];}return null;};
-        if(W&&!(B&&B.party&&B.party.includes(ux?(ux>0?3:2):uz>0?1:0))){const d=spot(back*.62+.012,.45,0,top),m=spot(-back*.3,.7,1.1,3.4);
-          if(d)W.fit(K.root,"pipe",d[0]-ux*.008,.02,d[1]-uz*.008,ux,uz,{y1:top});      // (its head stands a little behind the face of a cornice, not in it)
-          if(m)W.fit(K.root,"meter",m[0],1.45,m[1],ux,uz,{d:1.07});}
+        if(W&&!(B&&B.party&&B.party.includes(ux?(ux>0?3:2):uz>0?1:0))){const d=spot(back*.62,.45,0,top),m=spot(-back*.3,.7,1.1,3.4);
+          if(d)W.fit(K.root,"pipe",d[0],.02,d[1],ux,uz,{y1:top});if(m)W.fit(K.root,"meter",m[0],1.45,m[1],ux,uz,{d:1.07});}
         const cx=ex+ux*(run+1.1),cz=ez+uz*(run+1.1);if((h+s*.25)%1>.3&&free(cx,cz,.7)){mine.push({x:cx,z:cz,r:1});const T=thing(K,wx-x0,wz-z0,Math.atan2(ux,uz)),o=.9;T.model("crate",{w:.6,h:.56,d:.56},0,0,o,.06);T.model("crate",{w:.52,h:.46,d:.5,n:1},.72,0,o,-.09);T.model("crate",{w:.44,h:.40,d:.42,n:2},.1,.565,o,.2);T.model("drum",{rust:.7,n:i%2},-.85,0,o);T.solid(1.2,1.1,1);}
       }
     }
+    if(W&&W.clearOf)W.clearOf(K.root,[brow],0,0);      // (no drain's head in the plane of the cornice it hangs under)
     // ---- a bar's blade sign, BAR down its edge in tube, both ways along the street
     lay.lots.filter(l=>l.pick&&l.pick.shopKind==="bar").forEach((l,i)=>{
       const sh=F.shellOf?F.shellOf(A,l):{w:l.w-1.5,d:l.d-1.5};

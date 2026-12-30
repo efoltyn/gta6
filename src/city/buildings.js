@@ -8397,6 +8397,8 @@
     { // a house with land round it: how it stands, for who lays that land (city/house_yard.js), as far up as a garage goes
       const land = CBZ.houseLot && CBZ.houseLot.plannedAt && CBZ.houseLot.plannedAt(ox, oz);
       if (land) { const L = []; for (const l of [structBoxes, veneerRecs, roundRecs, trimLocal, decoFixed, shellRecs]) for (const q of l) if (q[2] < 4 && q[3] > -0.5) L.push(q[0], q[1], q[2], q[3], q[4], q[5]); land.stands = new Float32Array(L); }
+      // (Frontier hangs a roof's drain on a shop's blank side when the street is dressed, frontier/street.js: the trim up there it must keep out of the plane of)
+      else if (CBZ.frontier) { const L = [], y = storeys * FH - 1.6; for (const l of [veneerRecs, roundRecs, trimLocal, decoFixed, shellRecs]) for (const q of l) if (q[3] > y && (q[0] < -w / 2 - 0.02 || q[1] > w / 2 + 0.02 || q[4] < -d / 2 - 0.02 || q[5] > d / 2 + 0.02)) L.push(q[0] + ox, q[1] + ox, q[2], q[3], q[4] + oz, q[5] + oz); built.brow = new Float32Array(L); }
     }
     structBoxes.length = 0; veneerRecs.length = 0; roundRecs.length = 0; trimLocal.length = 0; decoFixed.length = 0; fixRecs.length = 0; shellRecs.length = 0;
     return built;

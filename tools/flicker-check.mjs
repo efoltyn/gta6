@@ -39,6 +39,7 @@ const LEFT = [
   [/^frontier-trees-near[^]*over\s+frontier-trees-near/, "two crowns that grew into each other: painted leaf cards that cross at a slant, a line that comes and goes among moving leaves (a hair's line from near by, wider only from far off)", 5],
   [/vegetation (wood|foliage)[^]*over[^]*vegetation (wood|foliage)/, "two plants, or a bough and the leaves of its own crown, grown through one another", 0.6],
   [/mansion-hedge[^]*over[^]*mansion-hedge|house-lot[^]*over[^]*house-lot|estate-grounds[^]*over[^]*estate-grounds/, "two leaves of one bush, or two blades of one tuft, that grew the same way", 0.035],
+  [/\bestate \| house\b[^]*over[^]*\bestate \| house\b/, "two petals of the flowers by a great house's wall", 0.01],
   [/continent[^]*over[^]*krummholz|krummholz[^]*over[^]*continent/, "a mat of dwarf pine that lies on the mountain's snow", 0.05],
   [/range-land[^]*over[^]*continent|continent[^]*over[^]*range-land/, "the foot of the Mercy Range, which runs under the country's ground at a slant: its shader paints it there in the country's own colour and light (world/range_land.js, hem)", 11],
   [/saltlands[^]*over[^]*butte|butte[^]*over[^]*saltlands/i, "the foot of a butte in the desert's sand: it is painted as the very sand it meets", 3.5],
