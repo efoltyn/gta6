@@ -92,7 +92,7 @@ function pieceOf(it, tri, fl) {
 const partOf = (o, v) => { let w = ""; for (const q of o._who) if (q[0] <= v) w = q[1]; else break; return w; };
 
 /* THE CURE MUST NOT TEAR. What keeps faces apart (CBZ.facadeOpenings.apart) moves them by a few millimetres; two sheets of no thickness that
-   met in one plane, a wall in two lengths, and stand apart afterwards are a crack one sees daylight through. (Two that lap hide it from the front. TORN: how much of it shows from 70 degrees off.) */
+   met in one plane, a wall in two lengths, and stand apart afterwards are a crack one sees daylight through. (Two that lap hide it from the front. TORN: how much of it shows from 70 degrees off, a sixth of it from 80 degrees in a room: a floor is seen all along itself.) */
 const TORN = 0.0024, torn = new Map(); let ROOM = "";
 {
   const FO = C.facadeOpenings, step = FO.apartSteps;
@@ -106,7 +106,7 @@ const TORN = 0.0024, torn = new Map(); let ROOM = "";
       for (let x = 0; x < S.length; x++) for (let y = x + 1; y < S.length && S[y].b[a * 2] - S[x].b[a * 2] < 0.0011; y++) {
         if (S[x].to !== S[y].to) continue; const b = S[x].b, d = S[y].b, w = Math.min(b[u + 1], d[u + 1]) - Math.max(b[u], d[u]), h = Math.min(b[o + 1], d[o + 1]) - Math.max(b[o], d[o]); if (!(Math.min(w, h) > -0.001 && Math.min(w, h) < 0.012 && Math.max(w, h) > 0.05)) continue;
         const v = w < h ? u : o; if (Math.min(w, h) > 0.001 && Math.min(w, h) > 0.3 * Math.min(b[v + 1] - b[v], d[v + 1] - d[v])) continue;      // (a post's end on a board is no seam)
-        const b1 = box(S[x].i)[a * 2], d1 = box(S[y].i)[a * 2], wide = Math.abs(b1 - d1); if (wide * 0.94 - Math.max(0, Math.min(w, h)) * 0.34 < TORN) continue;
+        const b1 = box(S[x].i)[a * 2], d1 = box(S[y].i)[a * 2], wide = Math.abs(b1 - d1); lap = Math.max(0, Math.min(w, h)); if (ROOM ? wide * 0.985 - lap * 0.17 < TORN / 6 : wide * 0.94 - lap * 0.34 < TORN) continue;
         const e = torn.get(who) || { n: 0, wide: 0 }; e.n++; if (wide > e.wide) { e.wide = wide; e.long = Math.max(w, h); e.at = [0, 2, 4].map((k) => ((Math.max(b[k], d[k]) + Math.min(b[k + 1], d[k + 1])) / 2).toFixed(2)).join(","); e.pair = [[S[x], b1], [S[y], d1]].map(([q, to]) => String(parts[q.i * 5 + 4]).replace(/\n/g, " #").slice(0, 60) + " [" + q.b.map((v) => v.toFixed(3)).join(" ") + "] " + "xyz"[a] + (q.to > 0 ? "+" : "-") + " went to " + to.toFixed(4)); } torn.set(who, e);
       }
     }

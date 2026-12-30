@@ -1582,14 +1582,30 @@
       }
     }
     const run = [], went = []; let moved = 0, before = -1, side = -1, K = key.subarray(0, W).sort(), fresh = null;
-    /* two sheets that meet edge to edge in one plane, or lap by a finger and by little of either: one wall made of two (1). If they lap and are
-       of two paints, in one plane (by more than their corners), the smaller stands a hair before the other (2): so narrow a strip is seen from 6 m at most (HAIR; out of doors
-       it has to outlast core/batch.js, which rounds to 2 mm) */
-    const SEAM = 0.012, TOUCH = 0.001, HAIR = room ? 0.0005 : 0.0022, FLUSH = room ? 0.0012 : 0.003, seam = function (A, B) {
+    /* two sheets that meet edge to edge in one plane, or lap by a finger and by little of either: one wall made of two (1). If they lap in one
+       plane and are of two paints, one of them is cut back to where the other begins (2: trim), and where neither can be, the smaller stands a
+       hair before the other (HAIR: so narrow a strip is seen from 6 m at most; out of doors it has to outlast core/batch.js, which rounds to
+       2 mm). FINE: a lap no wider than a pixel */
+    const SEAM = 0.012, TOUCH = 0.001, HAIR = room ? 0.0005 : 0.0022, FLUSH = room ? 0.0012 : 0.003, FINE = 0.0025, seam = function (A, B) {
       const away = Math.abs(F[A + 3] - F[B + 3]); if (F[A + 8] < 0 || F[A + 8] > 1e-4 || F[B + 8] < 0 || F[B + 8] > 1e-4 || F[A + 2] !== F[B + 2] || away > FLUSH) return 0;
       const k = F[A + 2] && F[A + 1] >> 1 === 1 ? 10 : 4, u = Math.min(F[A + k + 1], F[B + k + 1]) - Math.max(F[A + k], F[B + k]), v = Math.min(F[A + k + 3], F[B + k + 3]) - Math.max(F[A + k + 2], F[B + k + 2]);
       const o = u < v ? k : k + 2, lap = Math.min(u, v); if (lap <= -TOUCH || lap >= SEAM || Math.max(u, v) <= LAP || lap > TOUCH && lap > 0.3 * Math.min(F[A + o + 1] - F[A + o], F[B + o + 1] - F[B + o])) return 0;
-      return lap <= TOUCH || Math.max(u, v) < 0.05 || F[A + 9] === F[B + 9] || PAINT[F[A]] >= 0 && PAINT[F[A]] === PAINT[F[B]] || away > HAIR * 0.8 ? 1 : 2;
+      return lap <= FINE || Math.max(u, v) < 0.05 || F[A + 9] === F[B + 9] || PAINT[F[A]] >= 0 && PAINT[F[A]] === PAINT[F[B]] || away > HAIR * 0.8 ? 1 : 2;
+    };
+    // f's edge back to where g begins, if nothing else it meets along that edge is laid bare
+    const AXES = [[1, 2], [0, 2], [0, 1]], trim = function (f, g, mates) {
+      const A = f * 14, B = g * 14; if (F[A + 2]) return false;
+      const o = Math.min(F[A + 5], F[B + 5]) - Math.max(F[A + 4], F[B + 4]) < Math.min(F[A + 7], F[B + 7]) - Math.max(F[A + 6], F[B + 6]) ? 4 : 6, p = 10 - o, up = F[A + o + 1] < F[B + o + 1] ? 1 : 0, was = F[A + o + up], to = up ? F[B + o] + TOUCH : F[B + o + 1] - TOUCH;
+      let along = 0; if (up !== (F[A + o] < F[B + o] ? 1 : 0)) return false;
+      for (const h of mates.get(f)) {
+        const C = h * 14, reach = Math.min(F[A + p + 1], F[C + p + 1]) - Math.max(F[A + p], F[C + p]); if (reach < SEAM || F[C + o + 1] < was - TOUCH || F[C + o] > was + TOUCH) continue;
+        if (up ? F[C + o] > to - TOUCH / 4 || F[C + o + 1] < was + TOUCH : F[C + o + 1] < to + TOUCH / 4 || F[C + o] > was - TOUCH) return false; along += reach;
+      }
+      if (along < F[A + p + 1] - F[A + p] - 2 * SEAM) return false;
+      const i = F[A], q = F[A + 1], x = AXES[q >> 1][o === 4 ? 0 : 1], P = parts[i * 5], e = 2e-5 + 2e-7 * Math.abs(was); let n = 0;
+      for (let v = parts[i * 5 + 2] * 3 + x; v < parts[i * 5 + 3] * 3; v += 3) if (Math.abs(P[v] - was) < e) { P[v] = to; n++; }
+      for (let h = Math.max(0, f - 5); h < M && h < f + 6; h++) if (F[h * 14] === i && F[h * 14 + 1] >> 1 === q >> 1) F[h * 14 + o + up] = to;      // (its back too)
+      if (n) moved++; return n > 0;
     };
     const settle = function () {
       if (run.length < 2 || (fresh && !run.some(function (f) { return fresh[f]; }))) return; const l0 = F[run[0] * 14 + 9]; let one = true; for (let j = 1; j < run.length && one; j++) one = F[run[j] * 14 + 9] === l0; if (one) return;
@@ -1611,6 +1627,7 @@
       const hair = new Map(), own = new Map(), gapOf = function (f, g) { const w = wide(f * 14, g * 14); return room ? (F[f * 14 + 1] === 3 ? GAP_FLOOR : w < 0.25 ? GAP_ROOM : GAP_PANEL) : w < 0.25 ? GAP_STREET : GAP_WIDE; }, at = function (f) { return F[f * 14 + 3] + (hair.get(first(f)) || 0) + (own.get(f) || 0); };
       for (const q of two) if (area(q[0]) > area(q[1])) q.reverse();
       two.sort(function (x, y) { return area(y[0]) - area(x[0]); });
+      { let n = 0; for (const q of two) if (!trim(q[0], q[1], mates) && !trim(q[1], q[0], mates)) two[n++] = q; else if (first(q[0]) !== first(q[1])) wall.set(first(q[0]), first(q[1])); two.length = n; }
       for (let n = 0; n < 3; n++) for (const q of two) {                 // (one more raised may come level with its neighbour)
         const f = first(q[0]), g = first(q[1]), h = hair.get(f) || 0; if (f === g) own.set(q[0], HAIR); else if (Math.abs(h - (hair.get(g) || 0)) < HAIR / 2 && h < HAIR * 2.5) hair.set(f, h + HAIR);
       }
