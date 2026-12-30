@@ -212,7 +212,7 @@
       // ---- the bents: a cap beam on round columns, down through the water into the bed
       for (let k = 1; k < nb; k++) {
         const s = sp.a0 + L * k / nb, c = W(s, 0);
-        A.box(c[0], seat - 0.45, c[1], nx, nz, half + 0.15, 0.45, 0.6, CONC_L);
+        A.box(c[0], seat - 0.46, c[1], nx, nz, half + 0.15, 0.44, 0.6, CONC_L);        // (the steel lies 2 cm clear of it, on its bearings: no two faces in one plane)
         const nc = rural ? 2 : 4;
         for (let j = 0; j < nc; j++) {
           const lat = nc === 2 ? (j ? 1 : -1) * (half - 1.5) : -(half - 1.8) + (2 * half - 3.6) * j / (nc - 1), q = W(s, lat);
@@ -226,8 +226,8 @@
       for (const e of [[sp.a0, -1], [sp.a1, 1]]) {
         const s0 = e[0], land = e[1];              // `land` = the way inland along the route
         // the seat wall the girders bear on, and the backwall that holds the fill off them
-        { const c = W(s0 + land * 0.7, 0); A.box(c[0], (seat - 3.0) / 2, c[1], tx, tz, 0.7, (seat + 3.0) / 2, half + EDGE + 0.3, CONC); }
-        { const c = W(s0 + land * 1.15, 0); A.box(c[0], (seat + Y - 0.03) / 2, c[1], tx, tz, 0.25, (Y - 0.03 - seat) / 2, half + EDGE + 0.3, CONC_L); }
+        { const c = W(s0 + land * 0.7, 0); A.box(c[0], (seat - 3.42) / 2, c[1], tx, tz, 0.7, (seat + 3.38) / 2, half + EDGE + 0.3, CONC); }      // (down into the bed)
+        { const c = W(s0 + land * 1.15, 0); A.box(c[0], (seat + Y - 0.105) / 2, c[1], tx, tz, 0.25, (Y + 0.015 - seat) / 2, half + EDGE + 0.3, CONC_L); }      // (from 6 cm inside the seat wall to 1.5 cm under the fill's top)
         flatTop(s0 + land * 1.15 - 0.25, s0 + land * 1.15 + 0.25, -(half + EDGE + 0.3), half + EDGE + 0.3, Y - 0.03, W);
         // bearings: a pad under each girder end
         {

@@ -814,8 +814,8 @@
         const la = innerLat(p), lo = outerLat(p);
         quadF(c, edgePt(p, la, -0.3), edgePt(p, lo, -0.3), [edgePt(p, lo)[0], -0.2, edgePt(p, lo)[2]], [edgePt(p, la)[0], -0.2, edgePt(p, la)[2]], CONC_S);
         // joint across the deck
-        c.paint.quad(edgePt(p, la, 0.014), edgePt(p, lo, 0.014), [edgePt(p, lo)[0] + p.whx * 0.3, p.y + 0.014, edgePt(p, lo)[2] + p.whz * 0.3],
-          [edgePt(p, la)[0] + p.whx * 0.3, p.y + 0.014, edgePt(p, la)[2] + p.whz * 0.3], JOINT, true);
+        c.paint.quad(edgePt(p, la, 0.022), edgePt(p, lo, 0.022), [edgePt(p, lo)[0] + p.whx * 0.3, p.y + 0.022, edgePt(p, lo)[2] + p.whz * 0.3],
+          [edgePt(p, la)[0] + p.whx * 0.3, p.y + 0.022, edgePt(p, la)[2] + p.whz * 0.3], JOINT, true);
       }
     }
     // piers: pile cap, column, hammerhead; expansion joint on the deck above
@@ -824,7 +824,7 @@
       const soffit = p.y - R0.slab - R0.girder;
       const hx = p.whx, hz = p.whz;
       c.furn.box(p.wx, 0.25, p.wz, hx, hz, 1.6, 0.35, 1.6, EARTH);                        // footing
-      c.furn.box(p.wx, soffit / 2, p.wz, hx, hz, 0.7, soffit / 2, 0.7, CONC);             // column
+      c.furn.box(p.wx, (soffit - 0.5) / 2, p.wz, hx, hz, 0.7, (soffit - 0.5) / 2, 0.7, CONC);   // column, up into its hammerhead
       const capW = (p.eIn + p.eOut) * 0.42;
       c.furn.box(p.wx, soffit - 0.55, p.wz, hx, hz, 0.75, 0.55, capW, CONC_D);             // hammerhead
       for (const s of [-1, 1]) {                                                            // bearings
@@ -833,9 +833,9 @@
       }
       oc(p.wx, p.wz, 0.72, 0.72, Math.atan2(hx, hz), -2, soffit);
       const la = innerLat(p), lo = outerLat(p);
-      c.paint.quad(edgePt(p, la, 0.016), edgePt(p, lo, 0.016),
-        [edgePt(p, lo)[0] + hx * 0.35, p.y + 0.016, edgePt(p, lo)[2] + hz * 0.35],
-        [edgePt(p, la)[0] + hx * 0.35, p.y + 0.016, edgePt(p, la)[2] + hz * 0.35], JOINT, true);
+      c.paint.quad(edgePt(p, la, 0.022), edgePt(p, lo, 0.022),
+        [edgePt(p, lo)[0] + hx * 0.35, p.y + 0.022, edgePt(p, lo)[2] + hz * 0.35],
+        [edgePt(p, la)[0] + hx * 0.35, p.y + 0.022, edgePt(p, la)[2] + hz * 0.35], JOINT, true);
     }
     // crash cushions + chevron signs at the two gore noses
     // crash cushion + object marker at the DIVERGE nose (the merge nose has
@@ -1059,13 +1059,13 @@
       for (const sOff of [-hw * 0.45, hw * 0.45]) {
         const px = p.wx + nx * sOff, pz = p.wz + nz * sOff;
         furn.box(px, 0.25, pz, hx, hz, 1.4, 0.35, 1.4, EARTH);
-        furn.box(px, soffit / 2, pz, hx, hz, 0.7, soffit / 2, 0.7, CONC);
+        furn.box(px, (soffit - 0.5) / 2, pz, hx, hz, 0.7, (soffit - 0.5) / 2, 0.7, CONC);      // (up into the hammerhead)
         oc(px, pz, 0.72, 0.72, Math.atan2(hx, hz), -2, soffit);
       }
       furn.box(p.wx, soffit - 0.55, p.wz, hx, hz, 0.85, 0.55, hw * 0.82, CONC_D);
-      paint.quad(pt(p, hw, 0.016), pt(p, -hw, 0.016),
-        [pt(p, -hw, 0.016)[0] + hx * 0.35, p.y + 0.016, pt(p, -hw, 0.016)[2] + hz * 0.35],
-        [pt(p, hw, 0.016)[0] + hx * 0.35, p.y + 0.016, pt(p, hw, 0.016)[2] + hz * 0.35], JOINT, true);
+      paint.quad(pt(p, hw, 0.022), pt(p, -hw, 0.022),
+        [pt(p, -hw, 0.022)[0] + hx * 0.35, p.y + 0.022, pt(p, -hw, 0.022)[2] + hz * 0.35],
+        [pt(p, hw, 0.022)[0] + hx * 0.35, p.y + 0.022, pt(p, hw, 0.022)[2] + hz * 0.35], JOINT, true);
     }
     const dm = deck.mesh(K.deckLayer ? K.deckLayer("ramp", 5) : (M.ramp || M.asphalt));
     if (dm) { dm.receiveShadow = true; dm.castShadow = true; group.add(dm); }

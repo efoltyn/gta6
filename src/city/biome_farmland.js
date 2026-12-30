@@ -699,12 +699,12 @@
       // grass crown of each track carry the same turf and grass as the
       // meadow round the county, and the crop bodies their soil between the
       // rows. (No sand on a farm; it is flat, so no rock either.)
-      const fmP = { vertexColors: false, color: 0xffffff, map: tex, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
+      const fmP = { vertexColors: false, color: 0xffffff, map: tex, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -1 };
       const fm = CBZ.groundSkin
         ? CBZ.groundSkin({ name: "farmland-ground", far: 420, sandY: [-9, -8], extra: fmP })
         : new THREE.MeshLambertMaterial(fmP);
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W, D), fm);
-      mesh.rotation.x = -Math.PI / 2; mesh.position.set(CX, 0.012, CZ);
+      mesh.rotation.x = -Math.PI / 2; mesh.position.set(CX, 0.003, CZ);      // (under a village's lanes and yards: towngen.js SHEET, from 6 mm and one step of pull)
       mesh.receiveShadow = true;
       mesh.userData.terrain = true; mesh.userData.worldSurface = true;
       // not a filled rectangle any more: continent.js must not carve the
