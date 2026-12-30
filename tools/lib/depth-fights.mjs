@@ -29,13 +29,13 @@
    NOT A FIGHT: the same look twice (one material, one colour within 4%); a pair
    where neither writes depth (they are painted in order); a pair the
    polygonOffset of the upper one holds apart; one that nobody can see (every
-   way out from it ends within 0.8 m, a thick wall, on something opaque that faces the eye);
+   way out from it comes out of something opaque: it lies inside a body or behind a skin);
    the same triangle drawn twice (its depth is the same number both times, and
    the later one wins every time). */
 import { DEPTH_K } from "./facade-geom.mjs";
 
 const LEVELS = 14, CELL0 = 0.25, HASH = 1 << 21, HMASK = HASH - 1;
-const EYE_ROOM = 0.8, SLIT = 0.1, UNDER = 0.4;      // metres of free way out that an eye needs; a gap it does not get into; as low as it goes
+const WAY = 3, SLIT = 0.1, UNDER = 0.4;              // metres a way out is followed; a gap no eye gets into; as low as one goes
 const F32 = Math.pow(2, -24), THIN = 0.004;                     // (an overlap narrower than 4 mm is a pixel at 4 m: a seam, not a stripe)
 
 export function lookOf(m) {
@@ -53,16 +53,17 @@ export function lookOf(m) {
 }
 
 /* HOW FAR FROM THE EYE THE PAIR STARTS TO FIGHT, metres, and how far off it is still a thing to be seen: it flickers when the
-   first is the smaller. A strip is seen until it is thinner than a pixel (62 degrees over 1,080 lines: 1 mrad); a room is
-   ROOM across; out of doors a wall is looked at from STREET, and the ground from a ROOF. */
-export const PIXEL = 0.001, ROOM = 25, STREET = 80, ROOF = 40;
+   first is the smaller. In a room a strip is seen until it is thinner than a pixel (62 degrees over 1,080 lines: 1 mrad), and
+   the room is ROOM across. Out of doors nothing under two pixels is looked at: a wall's parts from STREET, the ground from a
+   ROOF, and what is big (0.25 m and more) from as far as it is five pixels wide, FAR at most. */
+export const PIXEL = 0.001, ROOM = 25, STREET = 50, ROOF = 40, FAR = 70;
 const square = (g, near, steps) => Math.sqrt(g * near * steps / DEPTH_K);
 export function fightsFrom(f, o) {
   const steps = Math.pow(2, (o && o.bits) || 24), g = f.gap - f.err; if (g <= 0) return 0;
   let d = square(g, 0.1, steps); if (d > 30) d = Math.max(30, square(g, 0.2, steps));      // (the lens begins at 0.1 m by a wall, at 0.2 m and more in the open: city/mode.js lensNear)
   return f.inside && Math.abs(f.n[1]) > 0.7 ? Math.max(d, g * 0.1 * steps / (DEPTH_K * 1.6)) : d;
 }
-export function seenTo(f) { return Math.min(f.w / PIXEL, f.inside ? ROOM : f.n[1] > 0.7 ? ROOF : STREET); }
+export function seenTo(f) { return f.inside ? Math.min(f.w / PIXEL, ROOM) : Math.min(f.w / PIXEL / 2, f.n[1] > 0.7 ? ROOF : Math.max(STREET, Math.min(FAR, f.w / PIXEL / 5))); }
 export const flickers = (f) => (f.swap >= 0 ? Math.min(f.swap, fightsFrom(f)) : fightsFrom(f)) < seenTo(f);
 
 const grow = (a, n) => { const b = new a.constructor(Math.max(n, a.length * 2)); b.set(a); return b; };
@@ -150,36 +151,41 @@ export class FaceSet {
     this.stamp = new Int32Array(n).fill(-1); this.stampN = 0;
   }
 
-  /* does an opaque thing stand in the ray's way: one that faces back down it (an eye out there sees that and not the ray's
-     start), or the front of anything nearer than `slit`, where no eye fits */
+  /* no eye sees the ray's start along it: within `len` it comes out of some opaque mesh more often than it goes into it (it began
+     inside that body, or behind a skin that has only a front), or meets the front of one nearer than `slit`, where no eye fits */
   blocked(ox, oy, oz, dx, dy, dz, len, slit, skipA, skipB) {
-    const B = this.B, P = this.P, N = this.N, st = this.stamp2 || (this.stamp2 = new Int32Array(this.n).fill(-1)), id = this.rayN = (this.rayN | 0) + 1;
-    const ex = ox + dx * len, ey = oy + dy * len, ez = oz + dz * len, x0 = Math.min(ox, ex), x1 = Math.max(ox, ex), y0 = Math.min(oy, ey), y1 = Math.max(oy, ey), z0 = Math.min(oz, ez), z1 = Math.max(oz, ez);
+    const { B, P, N, head, next, who } = this, st = this.stamp2 || (this.stamp2 = new Int32Array(this.n).fill(-1)), id = this.rayN = (this.rayN | 0) + 1; let front = len; const IN = this._in || (this._in = []), HOW = this._how || (this._how = []); IN.length = HOW.length = 0;
+    const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1, ix = Math.abs(dx) < 1e-9 ? 1e9 : 1 / Math.abs(dx), iy = Math.abs(dy) < 1e-9 ? 1e9 : 1 / Math.abs(dy), iz = Math.abs(dz) < 1e-9 ? 1e9 : 1 / Math.abs(dz);
     for (const l of this.levels) {
-      const c = CELL0 * (1 << l), a0 = Math.floor(x0 / c), a1 = Math.floor(x1 / c), b0 = Math.floor(y0 / c), b1 = Math.floor(y1 / c), c0 = Math.floor(z0 / c), c1 = Math.floor(z1 / c);
-      for (let x = a0; x <= a1; x++) for (let y = b0; y <= b1; y++) for (let z = c0; z <= c1; z++) for (let k = this.head[key(l, x, y, z)]; k >= 0; k = this.next[k]) {
-        const t = this.who[k]; if (st[t] === id) continue; st[t] = id;
-        const b = t * 6; if (B[b] > x1 || B[b + 1] < x0 || B[b + 2] > y1 || B[b + 3] < y0 || B[b + 4] > z1 || B[b + 5] < z0) continue;
-        const nd = N[t * 3] * dx + N[t * 3 + 1] * dy + N[t * 3 + 2] * dz; if (Math.abs(nd) < 1e-4 || t === skipA || t === skipB) continue;
-        const L = this.items[this.own[t]].look; if (L.tr || L.shader || !L.dw || L.m.alphaTest > 0) continue;
-        const p = t * 9, d = ((P[p] - ox) * N[t * 3] + (P[p + 1] - oy) * N[t * 3 + 1] + (P[p + 2] - oz) * N[t * 3 + 2]) / nd; if (d < 1e-5 || d > (nd > 0 ? len : slit)) continue;
-        const hx = ox + dx * d, hy = oy + dy * d, hz = oz + dz * d; let in3 = true;
-        for (let i = 0, sg = 0; i < 3 && in3; i++) {
-          const j = (i + 1) % 3, ux = P[p + j * 3] - P[p + i * 3], uy = P[p + j * 3 + 1] - P[p + i * 3 + 1], uz = P[p + j * 3 + 2] - P[p + i * 3 + 2], wx = hx - P[p + i * 3], wy = hy - P[p + i * 3 + 1], wz = hz - P[p + i * 3 + 2];
-          const s = (uy * wz - uz * wy) * N[t * 3] + (uz * wx - ux * wz) * N[t * 3 + 1] + (ux * wy - uy * wx) * N[t * 3 + 2]; if (Math.abs(s) < 1e-9) continue; if (!sg) sg = s; else if (s * sg < 0) in3 = false;
+      const c = CELL0 * (1 << l); let x = Math.floor(ox / c), y = Math.floor(oy / c), z = Math.floor(oz / c), at = 0;
+      let tx = (sx > 0 ? (x + 1) * c - ox : ox - x * c) * ix, ty = (sy > 0 ? (y + 1) * c - oy : oy - y * c) * iy, tz = (sz > 0 ? (z + 1) * c - oz : oz - z * c) * iz;
+      while (at <= len) {
+        for (let k = head[key(l, x, y, z)]; k >= 0; k = next[k]) {
+          const t = who[k]; if (st[t] === id) continue; st[t] = id;
+          const m = t * 3, p = t * 9, nx = N[m], ny = N[m + 1], nz = N[m + 2], nd = nx * dx + ny * dy + nz * dz; if (nd < 1e-4 && nd > -1e-4 || t === skipA || t === skipB) continue;
+          const d = ((P[p] - ox) * nx + (P[p + 1] - oy) * ny + (P[p + 2] - oz) * nz) / nd; if (d < 1e-5 || d > len) continue;
+          const hx = ox + dx * d, hy = oy + dy * d, hz = oz + dz * d, b = t * 6, e = 1e-4; if (hx < B[b] - e || hx > B[b + 1] + e || hy < B[b + 2] - e || hy > B[b + 3] + e || hz < B[b + 4] - e || hz > B[b + 5] + e) continue;
+          const L = this.items[this.own[t]].look; if (L.tr || L.shader || !L.dw || L.m.alphaTest > 0) continue;
+          let in3 = true;
+          for (let i = 0, sg = 0; i < 3 && in3; i++) {
+            const q = p + i * 3, r = p + (i + 1) % 3 * 3, ux = P[r] - P[q], uy = P[r + 1] - P[q + 1], uz = P[r + 2] - P[q + 2], wx = hx - P[q], wy = hy - P[q + 1], wz = hz - P[q + 2];
+            const s = (uy * wz - uz * wy) * nx + (uz * wx - ux * wz) * ny + (ux * wy - uy * wx) * nz; if (s < 1e-9 && s > -1e-9) continue; if (!sg) sg = s; else if (s * sg < 0) in3 = false;
+          }
+          if (!in3) continue; if (nd < 0 && d < front) { front = d; if (d < slit) return true; }
+          if (L.side !== 2) { const o = this.own[t], q = IN.indexOf(o); if (q < 0) { IN.push(o); HOW.push(nd > 0 ? 1 : -1); } else HOW[q] += nd > 0 ? 1 : -1; }
         }
-        if (in3) return true;
+        if (tx <= ty && tx <= tz) { at = tx; tx += c * ix; x += sx; } else if (ty <= tz) { at = ty; ty += c * iy; y += sy; } else { at = tz; tz += c * iz; z += sz; }
       }
     }
-    return false;
+    for (let q = 0; q < HOW.length; q++) if (HOW[q] > 0) return true; return false;
   }
   /* can an eye be anywhere it sees this point from? nine ways out */
   seen(x, y, z, nx, ny, nz, a, b) {
     let ux = Math.abs(nx) < 0.8 ? 1 : 0, uy = ux ? 0 : 1, uz = 0; const d = ux * nx + uy * ny; ux -= d * nx; uy -= d * ny; uz -= d * nz; const l = Math.hypot(ux, uy, uz); ux /= l; uy /= l; uz /= l;
     const vx = ny * uz - nz * uy, vy = nz * ux - nx * uz, vz = nx * uy - ny * ux; x += nx * 2e-4; y += ny * 2e-4; z += nz * 2e-4;
-    if (ny < -0.7 && this.blocked(x, y, z, 0, -1, 0, UNDER, UNDER, a, b)) return false;      // (it looks at a floor from under the knee)
-    if (!this.blocked(x, y, z, nx, ny, nz, EYE_ROOM, SLIT, a, b)) return true;
-    for (let i = 0; i < 8; i++) { const w = i * Math.PI / 4 + 0.2, c = Math.cos(w) * 0.87, s = Math.sin(w) * 0.87; if (!this.blocked(x, y, z, nx * 0.5 + ux * c + vx * s, ny * 0.5 + uy * c + vy * s, nz * 0.5 + uz * c + vz * s, EYE_ROOM * 2, SLIT, a, b)) return true; }
+    if (ny < -0.7 && (y < UNDER || this.blocked(x, y, z, 0, -1, 0, UNDER, UNDER, a, b))) return false;      // (it looks at a floor from under the knee, or lies under the ground)
+    if (!this.blocked(x, y, z, nx, ny, nz, WAY, SLIT, a, b)) return true;
+    for (let i = 0; i < 8; i++) { const w = i * Math.PI / 4 + 0.2, c = Math.cos(w) * 0.87, s = Math.sin(w) * 0.87; if (!this.blocked(x, y, z, nx * 0.5 + ux * c + vx * s, ny * 0.5 + uy * c + vy * s, nz * 0.5 + uz * c + vz * s, WAY, SLIT, a, b)) return true; }
     return false;
   }
 
@@ -246,14 +252,14 @@ export class FaceSet {
     const gap = s0 * s1 <= 0 ? 0 : Math.min(Math.abs(s0), Math.abs(s1)), gapMax = Math.max(Math.abs(s0), Math.abs(s1));
     // what polygonOffset gives the upper one over the lower (a step of slope, steps of depth)
     const pull = Q.look.pf - H.look.pf, unit = Q.look.pu - H.look.pu;
-    if (pull >= 0 && unit >= 0 && (pull >= 1 || unit >= 2)) return null;
+    if (pull >= 0 && unit >= 0 && (pull >= 0.35 || unit >= 2)) return null;      // (a third of a pixel's slope is many times what rounding makes of one plane)
     // ... or, the other way, the lower one over the upper: from this many metres on it shows through (a pixel's slope a step)
-    const swap = pull <= -1 && unit <= 0 ? gap / -pull / PIXEL : -1; if (swap >= 0 && swap < 1) return null;      // (from the start: a stain in the paint)
+    const swap = pull <= -1 && unit <= 0 ? gap / -pull / PIXEL : -1; if (swap >= 0 && (swap < 1 || Q.look.tr && !Q.look.dw)) return null;      // (from the start: a stain in the paint; and a shadow laid over what lies on the ground)
     const f = { a: H, b: Q, gap, gapMax, area, w, n: [N[hi * 3], N[hi * 3 + 1], N[hi * 3 + 2]], swap, pull, unit, err: Math.max(H.err, Q.err), inside: this.inside };
     if (!this.all && !flickers(f)) { this.apart++; return null; }
     // somebody can see it: the middle, and a point toward each corner
     let vis = 0, tot = 0; const nx = N[hi * 3], ny = N[hi * 3 + 1], nz = N[hi * 3 + 2], pt = [0, 0, 0];
-    for (let q = -1; q < n && tot < 5; q++) {
+    for (let q = -1; q < n && tot < 3; q++) {
       const x = q < 0 ? mx : mx + (S[q * 2] - mx) * 0.7, y = q < 0 ? my : my + (S[q * 2 + 1] - my) * 0.7; pt[u] = x; pt[v] = y; pt[a] = up ? A0 + Ax * x + Ay * y : B0 + Bx * x + By * y; tot++;
       if (this.seen(pt[0], pt[1], pt[2], nx, ny, nz, i, j)) vis++;
     }
