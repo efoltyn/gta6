@@ -90,7 +90,7 @@
     queueMicrotask(() => {
       if (id !== generation || contextLost) return;
       record("rebuilding");
-      for (const hook of ["resetBatchReadbacks", "resetCardBuffers", "resetTextureShelf", "resetDrawPackets", "restorePedPages"]) {
+      for (const hook of ["resetWarmPrograms", "resetBatchReadbacks", "resetCardBuffers", "resetTextureShelf", "resetDrawPackets", "restorePedPages"]) {
         try { CBZ[hook]?.(); }
         catch (err) { A.failed++; console.error("[graphics recovery]", hook, err); }
       }

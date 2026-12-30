@@ -1124,7 +1124,7 @@
     if (n > FEW) { const p = OPEN[OPEN.length - 1]; if (p.cbzDone === false && p.program) { try { p.cbzDone = p.cbzAsk.call(p) === true; } catch (e) { p.cbzDone = true; } busy = !p.cbzDone; } }
     return busy;
   }
-  (function watchPrograms() {
+  function watchPrograms() {
     const r = CBZ.renderer, arr = r && r.info && r.info.programs;
     if (!arr || arr._cbzLedger) return;
     arr._cbzLedger = true;
@@ -1158,7 +1158,24 @@
       } catch (e) {}
       return push.apply(this, arguments);
     };
-  })();
+  }
+  watchPrograms();
+
+  // A restored renderer owns a new program list. Discard pending GPU queries
+  // before polling resumes, including tickets still held by streaming clients.
+  // Their objects are intact and can acquire a fresh program on the next draw.
+  CBZ.resetWarmPrograms = function () {
+    for (const e of LEDGER.list) e.p.program = undefined;
+    LEDGER.list.length = OPEN.length = PUMP.flight.length = PUMP.touch.length = 0;
+    for (const t of TICKETS.values()) { t.ok = true; t.p = null; }
+    TICKETS.clear();
+    SIGS.clear();
+    depthSeen.clear();
+    MASK_WARM.inFlight = null;
+    MASK_WARM.scene = null;
+    busy = false; busyAt = frameNo - 4;
+    watchPrograms();
+  };
   /* What a program's key says about the object that needed it (the two flag
      words three ends its key with): the short way to tell two programs of
      one material apart in the audit. Diagnostic only. */
@@ -1638,7 +1655,7 @@
     // the first: nobody sees what is missing, and the card stays until nothing is.
     // (CBZ.shaderDeferHold: a tool is about to photograph this frame)
     // (into a room, on a computer: behind the card a draw waits for its program. One look at everything in view costs less there than ten at what there is so far)
-    if (r) r.cbzDeferUnlinked = !(CBZ.cardUp && !CBZ.isMobileDevice && intoRoom()) && cfg.SHADER_DEFER !== false && cfg.RENDER_FRAMES !== false && (playFrames > 2 || !!CBZ.cardUp) && CBZ.shaderDeferHold !== true;
+    if (r) r.cbzDeferUnlinked = !CBZ.graphicsFirstFrame && !(CBZ.cardUp && !CBZ.isMobileDevice && intoRoom()) && cfg.SHADER_DEFER !== false && cfg.RENDER_FRAMES !== false && (playFrames > 2 || !!CBZ.cardUp) && CBZ.shaderDeferHold !== true;
     // While the card is up, the renderer still needs to draw each new
     // program once. Four per picture made a desktop redraw the whole city
     // forty times. Keep the first draw small and batch the linked ones
