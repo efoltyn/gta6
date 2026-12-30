@@ -930,7 +930,7 @@
        colliders), and until now every box of it was turned into corners in the same breath, then lit, all in one step: ten to
        forty milliseconds. What makes corners is put on this list instead and done after the plan, in its order, a few at a
        time (finish.steps): the same corners in the same places, in as many steps as it takes. */
-    const later = [], kits = [];
+    const later = [], kits = [], unmade = [];
     if (CBZ.FIT_TRACE) CBZ.FIT_TRACE(floor, later, buckets);      // (tools/flicker-check.mjs: which line of a plan drew what; never the game)
     // (B.whole(fn): what fn draws is one thing that stands or goes together, so no small part of it is ever let go for the room's
     //  weight: a rack kept its straps and lost the legs under them)
@@ -1733,7 +1733,12 @@
       fixture: function (x, z, o) { o = o || {}; fixture(x, z, o.kind || "panel", o, o.color == null ? 0xfff1d6 : o.color); },
       pieces: pieces,
       // a piece of the office kit (city/office_kit.js) in this floor's group; the caller's solid() stands for it
-      kit: function (name, x, y, z, yaw, o) { const n0 = FG.children.length, ok = !!(CBZ.officeKit && CBZ.officeKit.put(FG, name, x, y, z, yaw, SEEN ? Object.assign({ seen: true }, o || {}) : o)); for (let i = n0; i < FG.children.length; i++) if (FG.children[i].isMesh && !FG.children[i].isInstancedMesh) kits.push(FG.children[i]); return ok; },
+      // (on a floor made in steps, one that was never made yet comes after the rest, in steps of its own: finishSteps)
+      kit: function (name, x, y, z, yaw, o) {
+        const n0 = FG.children.length, K = CBZ.officeKit, q = SEEN ? Object.assign({ seen: true }, o || {}) : o; if (!K) return false;
+        const ok = B.inSteps ? K.want(FG, name, x, y, z, yaw, q) : K.put(FG, name, x, y, z, yaw, q); if (ok && ok.key) { unmade.push([ok, name, x, y, z, yaw, o]); return true; }
+        for (let i = n0; i < FG.children.length; i++) if (FG.children[i].isMesh && !FG.children[i].isInstancedMesh) kits.push(FG.children[i]); return ok;
+      },
       // SOMEBODY IN THE ROOM. spec {x, z (local), face, job, seat|bed (a propuse
       // record, e.g. B.furn("sofa").seats[0].rec), when: "day"|"night"|null,
       // opts}. Declared through citystaff.js (a real ped minted only while you
@@ -1994,6 +1999,11 @@
       g.userData.dynamic = true;                        // never folded by core/batch.js
       g.userData.fitout = true;
       g.visible = false;
+      while (unmade.length) {
+        const q = unmade.shift();
+        try { yield* paced(CBZ.officeKit.madeSteps(q[0]), ms); B.kit(q[1], q[2], q[3], q[4], q[5], q[6]); } catch (e) { STATS.errors++; STATS.lastError = String(e && e.stack || e); console.warn("[fitout] " + q[1] + " left out", e); }
+        if (long()) { yield; t0 = performance.now(); }
+      }
       if (kits.length) yield* joinKits(!!CBZ.isMobileDevice, ms);
       yield* lighten(ms); t0 = performance.now();
       const PIECES = [], BK = Object.keys(buckets).map(function (k) { return buckets[k]; }), at = BK.map(function (bk) { return bk.pos.length; });      // (PIECES: positions, normals, first corner, end, its paint and a name of its own: two of one paint are not of one look, the light is baked at each one's corners)
@@ -2390,7 +2400,7 @@
     // room, a checkpoint or a vault keeps exactly what its owner drew.
     const fn = f.rect && (PLANS[f.prog] || (f.prog === "base" ? basePlan : null));
     if (!fn) { s.live[k] = { empty: true }; return false; }
-    const t0 = performance.now(), B = makeBuilder(s, f);
+    const t0 = performance.now(), B = makeBuilder(s, f); B.inSteps = ms < 1e6;
     let done = false, worked = 0, from = t0;
     // (what the plan registers is the floor's: taken down between its pauses, in which another house may be at it)
     const beds = CBZ.propBeds ? [] : null, seats = [], took = function (b0, s0) { if (beds) for (const q of CBZ.propBeds.slice(b0)) beds.push(q); if (CBZ.propSeats) for (const q of CBZ.propSeats.slice(s0)) seats.push(q); };

@@ -2495,7 +2495,7 @@
     const card = behindCard(), t0 = performance.now(), D = function (r) { return eyeD(S.x[r], S.z[r]); };
     if (fitting) {
       const F = fitting, J = F.ent.ped && F.ent.ped._tailorJ, ok = still(F);
-      if (ok && J && !card && D(F.r) > 12) return;
+      if (ok && J && !card && D(F.r) > 4) { if (D(F.r) < 14 && J.first) J.first(8); return; }
       fitting = null; if (J) { if (ok) J.finish(); else { J.drop(); F.ent.ped._tailorJ = null; F.ent.on = null; } }
       if (ok) { assign(F.ent, F.r); if (!card) return; _bare.splice(_bare.indexOf(F.r), 1); if (!_bare.length) return; }
     }
@@ -2507,7 +2507,7 @@
         ent = POOL.length < BUD.most * 1.4 ? addBody(build) : null;
         if (!ent || !card) return;
       }
-      if (!card && D(r) > 14 && !dressedFor(ent, r) && fit(ent, r)) return;
+      if (!card && D(r) > 5 && !dressedFor(ent, r) && fit(ent, r)) return;
       assign(ent, r); _bare.splice(b, 1);
     } while (card && _bare.length && performance.now() - t0 < 12);
   }

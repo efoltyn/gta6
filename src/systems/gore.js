@@ -6880,8 +6880,15 @@
   const sst = (a, b, v) => { v = clamp01((v - a) / (b - a)); return v * v * (3 - 2 * v); };
   let T_FLESH = null, M_STUMP = null, M_SOAK = null;
   // four pictures of 128 dots: 0 a limb cut across, 1 a neck cut across (its front up the picture), 2 torn tissue, 3 plain
-  function fleshTex() {
-    if (T_FLESH) return T_FLESH;
+  // (sixty-five thousand dots, each of a dozen noises: 85 ms in the step the first limb came off. Painted some rows at a time before one does: fleshSoon)
+  let FLESH = null;
+  function fleshTex() { if (!T_FLESH) { if (FLESH) FLESH.finish(); if (!T_FLESH) for (const _ of fleshSteps()); } return T_FLESH; }
+  function fleshSoon() {
+    if (T_FLESH) return true;
+    if (!FLESH && CBZ.inPieces && !CBZ.cardUp) FLESH = CBZ.inPieces(fleshSteps(), { name: "the inside of a wound" });
+    return !FLESH;
+  }
+  function* fleshSteps() {
     const Q = 128, W = 256, px = new Uint8Array(W * W * 4), R = ldRand(4127);
     const put = function (q, x, y, r, g, b) { const i = (((q >> 1) * Q + y) * W + (q & 1) * Q + x) * 4; px[i] = 255 * clamp01(r); px[i + 1] = 255 * clamp01(g); px[i + 2] = 255 * clamp01(b); px[i + 3] = 255; };
     const ring = function (S, r0, n, ph) { for (let i = 0; i < n; i++) { const a = ph + (i + (R() - 0.5) * 0.5) / n * TAU, r = r0 * (0.88 + 0.24 * R()); S.push(Math.cos(a) * r, Math.sin(a) * r, R()); } };
@@ -6890,7 +6897,7 @@
     for (let k = 0; k < 2; k++) {
       const S = [];
       if (k) { ring(S, 0.44, 7, 0.4); ring(S, 0.78, 11, 0.1); } else { ring(S, 0.38, 4, 0.3); ring(S, 0.72, 8, 0.1); }
-      for (let y = 0; y < Q; y++) for (let x = 0; x < Q; x++) {
+      for (let y = 0; y < Q; y++) { if (y % 8 === 0) yield; for (let x = 0; x < Q; x++) {
         const u = ((x + 0.5) / Q * 2 - 1) * 1.06, v = ((y + 0.5) / Q * 2 - 1) * 1.06, r = Math.hypot(u, v);
         const n = ldFbm(u * 4 + 9, v * 4 + 9, 3, 3), f = ldNoise(u * 26 + 40, v * 26 + 40, 7), wx = u + (n - 0.5) * 0.16, wy = v + (ldFbm(u * 4 + 29, v * 4 + 9, 5, 3) - 0.5) * 0.16;
         let d1 = 9, d2 = 9, id = 0;
@@ -6908,19 +6915,18 @@
         }
         to(0.19, 0.008, 0.010, sst(0.44, 0.64, ldFbm(u * 2.4 + 20, v * 2.4 + 20, 11, 3)) * (k ? 0.62 : 0.8));     // blood lies over all of it
         put(k, x, y, cr, cg, cb);
-      }
+      } }
     }
-    for (let y = 0; y < Q; y++) for (let x = 0; x < Q; x++) {
+    for (let y = 0; y < Q; y++) { if (y % 8 === 0) yield; for (let x = 0; x < Q; x++) {
       const u = x / Q, v = y / Q, a = ldFbm(u * 5 + 3, v * 5 + 3, 21, 4), s = 1 - Math.abs(2 * ldFbm(u * 9 + 11, v * 5 + 7, 23, 3) - 1), w = ldFbm(u * 4 + 31, v * 4 + 17, 27, 3), f = ldNoise(u * 40, v * 40, 29);
       const m = 0.13 + 0.34 * a;
       cr = m; cg = m * 0.085; cb = m * 0.085;
       to(0.42, 0.12, 0.10, sst(0.80, 0.98, s) * 0.5); to(0.40, 0.20, 0.17, sst(0.62, 0.78, w) * 0.45); to(0.11, 0.004, 0.006, sst(0.5, 0.72, ldFbm(u * 3 + 51, v * 3 + 13, 33, 3)) * 0.85);
       put(2, x, y, cr * (0.8 + 0.4 * f), cg * (0.8 + 0.4 * f), cb * (0.8 + 0.4 * f));
       const p = 0.90 + 0.16 * (ldFbm(u * 14, v * 14, 37, 2) - 0.5); put(3, x, y, p, p, p);
-    }
+    } }
     T_FLESH = new THREE.DataTexture(px, W, W, THREE.RGBAFormat);
     T_FLESH.magFilter = THREE.LinearFilter; T_FLESH.minFilter = THREE.LinearMipmapLinearFilter; T_FLESH.generateMipmaps = true; T_FLESH.needsUpdate = true;
-    return T_FLESH;
   }
   function stumpMat() {
     if (!M_STUMP) { M_STUMP = new THREE.MeshPhongMaterial({ color: 0xffffff, map: fleshTex(), vertexColors: true, specular: 0x2c1512, shininess: 52, side: THREE.DoubleSide }); M_STUMP._shared = true; }
@@ -8052,7 +8058,7 @@
   let stumpL = null;
   (CBZ.warmSets || (CBZ.warmSets = [])).push({
     id: "stumps", order: 9, keep: true,
-    ready: function () { return !!CBZ.scene; },
+    ready: function () { return !!CBZ.scene && fleshSoon(); },
     make: function () {
       if (!stumpL) {
         const cap = capOn(new THREE.Group(), [], { G: new THREE.Vector3(), R: 0.1, s: 1 }, _UPY, 0.4), g = new THREE.BufferGeometry();

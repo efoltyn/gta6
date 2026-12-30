@@ -143,8 +143,8 @@ const it=build(i,L);if(C.inPieces)L.job=C.inPieces((function*(){for(const v of i
     // a truck with a gun on it, its nose to the gate
     if(!L.truck&&!phone&&d>95&&F.convoy&&d<260){L.truck=1;const q=s.at(-9,15);if(!C.leave||!C.leave.unseen||C.leave.unseen({x:q.x,y:1.4,z:q.z})){const r=safe(()=>V().rig(by(i),q,Math.atan2(-s.ux,-s.uz),{gun:1,men:2}),null);if(r)L.rigs.push(r);}}
     if(L.ready&&(!L.below.length||L.inn)&&!L.under(p)&&s.open<.05){const H_=L.inn||(L.inn=[{},{},{}]),inn=[[RL+1.2,-4.4,0],[RL+7,-3.4,0],[RL+7,3.6,0]].slice(0,phone?2:3);let due=false;for(const [k,[a,b]] of inn.entries()){if(H_[k].in)continue;const q=s.at(a,b);q.face=out;const m=safe(()=>F.soldier(by(i),q,{pieces:true,hp:150,allowVisibleSpawn:true},H_[k]),null);if(!m){due=due||!!H_[k].J;continue;}H_[k].in=1;sink(m,q);m.staffPost={x:q.x,z:q.z,face:out};L.below.push(m);}
-      if(due)return;L.inn=null;
-      const q=s.at(RL+4.5,4.3),k=safe(()=>C.cityPostNpc(q.x,q.z,{src:"goldhouse",kind:"civilian",archetype:"professional",job:"keeper",outfit:"suit",gender:H(i,4,0x931)<.5?"f":"m",aggr:0,hp:90,wealth:.3,behavior:"flee",allowVisibleSpawn:true}),null);if(k){sink(k,q);k.staffPost={x:q.x,z:q.z,face:Math.atan2(-s.vx,-s.vz)};k.controlled=true;L.keeper=k;}}}
+      if(due)return;
+      const q=s.at(RL+4.5,4.3),kH=L.kH||(L.kH={}),k=safe(()=>(C.cityPostSoon?C.cityPostSoon.bind(null,kH):C.cityPostNpc)(q.x,q.z,{src:"goldhouse",kind:"civilian",archetype:"professional",job:"keeper",outfit:"suit",gender:H(i,4,0x931)<.5?"f":"m",aggr:0,hp:90,wealth:.3,behavior:"flee",allowVisibleSpawn:true}),null);if(!k&&kH.J)return;L.inn=null;if(k){sink(k,q);k.staffPost={x:q.x,z:q.z,face:Math.atan2(-s.vx,-s.vz)};k.controlled=true;L.keeper=k;}}}
   function sink(m,q){m.pos.y=FY;if(m.group)m.group.position.y=FY;m._floorY=FY;if(C.groundMaskSpare&&m.char)C.groundMaskSpare(m.char.group);}
   function alarm(L,why){
     if(L.hot>0)return;L.hot=90;L.t0=0;L.sent=0;const p=me();sfx("alarm",.8);if(C.cityCrime)safe(()=>C.cityCrime(70,{x:p.x,z:p.z,type:"trespass"}));say(V().near(L.men.concat(L.below).filter(ok),p,80),why||"Contact! At the house!",2.4);}

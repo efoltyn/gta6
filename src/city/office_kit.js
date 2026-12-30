@@ -157,8 +157,10 @@
      which is also how the prop finds the group it stands in. */
   const MADE = Object.create(null);
   const SLIVER = function (w, h, d) { return [w / 2 - 0.002, w / 2 - 0.002, h / 2 - 0.002, h / 2 - 0.002, d / 2 - 0.002, d / 2 - 0.002]; };
+  let WANT = null;
   function baked(name, make, seen) {
     const key = seen ? name + "|seen" : name; if (MADE[key]) return MADE[key];
+    if (WANT) { WANT.f = WANT.f || { key: key, make: make, seen: seen }; return null; }
     const THREE = window.THREE, KIT = CBZ.storeFixtureKit;
     if (!THREE || !KIT) return null;
     const k = KIT.create({ seen: seen }).frame(0, 0, 0, 0), g = new THREE.Group();
@@ -182,6 +184,29 @@
       q.position.set(x, y, z); q.rotation.y = yaw || 0; q._piece = true; host.add(q);
     }
     return host;
+  }
+  /* MADE BEFORE IT STANDS. A pallet of televisions or a bench of glass is up to a hundred parts, and a gang's floor has a dozen such
+     pieces: whoever came near its house had them all drawn in one step, a second and a half on a phone. want() is put() for whoever
+     builds in steps: a piece that is not on the shelf yet is not stood but told, and madeSteps goes through its making a part at a time.
+     (make() draws into a list first, and what models it takes from elsewhere are asked for one by one: character.js charParts.) */
+  function want(parent, name, x, y, z, yaw, o) {
+    if (!CBZ.storeFixtureKit) return put(parent, name, x, y, z, yaw, o);
+    const n = parent.children.length, W = WANT = { f: null }; let ok = false;
+    try { ok = put(parent, name, x, y, z, yaw, o); } finally { WANT = null; }
+    if (!W.f) return ok;
+    while (parent.children.length > n) parent.remove(parent.children[parent.children.length - 1]);
+    return W.f;
+  }
+  function* madeSteps(f) {
+    const KIT = CBZ.storeFixtureKit; if (MADE[f.key] || !KIT) return;
+    const k = KIT.create({ seen: f.seen }).frame(0, 0, 0, 0), g = new window.THREE.Group(); let calls = [];
+    const list = new Proxy(k, { get: function (t, p) { return typeof t[p] !== "function" ? t[p] : p === "world" ? t[p].bind(t) : function () { if (p === "frame") t.frame.apply(t, arguments); calls.push([p, arguments]); return list; }; } });
+    const draw = function () { calls = []; k.frame(0, 0, 0, 0); f.make(list); };
+    if (CBZ.charParts) yield* CBZ.charParts(draw); else draw();
+    k.frame(0, 0, 0, 0);
+    for (const c of calls) { yield; k[c[0]].apply(k, c[1]); }
+    yield; yield* k.buildSteps(g);
+    if (!MADE[f.key]) MADE[f.key] = g.children.filter(function (m) { return m.isMesh; }).map(function (m) { m.geometry._shared = true; return m; });
   }
   // the pieces standing in a finished group: three or more alike become one instanced draw, and none of them moves again
   function gather(group) {
@@ -1030,7 +1055,7 @@
       for (let i = 0; i < (few() ? 7 : 14); i++) { const a = i * 2.4, r = 0.03 + (i % 4) * 0.012; k.tube([[-0.01, 0.275, (i % 5 - 2) * 0.02], [-0.01 + Math.cos(a) * r, 0.22, Math.sin(a) * r * 1.4], [-0.01 + Math.cos(a) * (r + 0.045), 0.212, Math.sin(a) * (r + 0.05)]], 0.008, i % 3 ? 0xd9d3c2 : 0xc4bda8, "solid", 5, 4); }
     }, x, y, z, face(fx, fz), [[0, 0, 0, 0.4, 0.45, 0.32]]);
   }
-  CBZ.officeKit = { put: put, gather: gather, board: board, watercooler: watercooler, mopbucket: mopbucket, frame: frame, stand: stand, lectern: lectern, scanner: scanner, arch: arch, gate: gate, console: console1,
+  CBZ.officeKit = { put: put, want: want, madeSteps: madeSteps, gather: gather, board: board, watercooler: watercooler, mopbucket: mopbucket, frame: frame, stand: stand, lectern: lectern, scanner: scanner, arch: arch, gate: gate, console: console1,
     extinguisher: extinguisher, snake: snake, filing: filing, lockers: lockers, deskwork: deskwork, carton: carton, rackbay: rackbay,
     toilet: toilet, vanity: vanity, stall: stall, pantry: pantry, chiller: chiller, switchgear: switchgear, airhandler: airhandler,
     fumehood: fumehood, microscope: microscope, glassware: glassware, crate: crate, settle: settle,
