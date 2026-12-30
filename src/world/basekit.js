@@ -1378,7 +1378,7 @@
       const x = sg * (W / 2 - 0.08);
       part(x, 0, 0.16, D, 0, 0.8);
       pane(x, 0, D - 0.32, Math.PI / 2);
-      for (const end of [-1, 1]) part(x, end * (D / 2 - 0.08), 0.16, 0.16, 0.8, 2.8, C.steelD);
+      part(x, 0.08 - D / 2, 0.16, 0.16, 0.8, 2.8, C.steelD);      // (the front corners are the front wall's own ends)
       part(sg * (W + 1.2) / 4, D / 2 - 0.08, (W - 1.2) / 2, 0.16, 0, 2.8);
     }
     part(0, D / 2 - 0.08, 1.2, 0.16, 2.2, 2.8);

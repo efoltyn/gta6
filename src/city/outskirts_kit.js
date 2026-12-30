@@ -1165,8 +1165,8 @@
         F.box("white", (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, sg * (HD + 0.18), len + 0.1, 0.22, 0.12, 0, 0, Math.atan2(b[1] - a[1], b[0] - a[0]));
       }
       // the door frame trim
-      F.box("white", 0, DH + 0.1, sg * (HD + 0.14), DW * 2 + 0.3, 0.2, 0.1);
-      for (const sx of [-1, 1]) F.box("white", sx * (DW + 0.08), DH / 2, sg * (HD + 0.14), 0.16, DH, 0.1);
+      F.box("white", 0, DH + 0.0975, sg * (HD + 0.14), DW * 2 + 0.3, 0.205, 0.1);      // (it and the posts stand 5 mm into the opening, over the ends of the boards)
+      for (const sx of [-1, 1]) F.box("white", sx * (DW + 0.0775), DH / 2, sg * (HD + 0.14), 0.165, DH, 0.1);
     }
     function profY(x) {                              // the gable outline's height at x
       const ax = Math.abs(x);

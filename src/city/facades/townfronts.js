@@ -285,7 +285,7 @@
       else TP.sign(H, { y0: H.FH - 0.74, y1: H.FH - 0.18, w: sw, at: 0.13, paint: paint, awn: false });
       // a chimney of the ground storey's stone
       const cs = H.sign(0x606), cf = H.faces.filter(function (f) { return f !== df && f.s !== (df.s ^ 1); })[cs < 0 ? 0 : 1], ct = -df.out * cf.span * 0.22;
-      H.clad(cf, ct - 0.45, ct + 0.45, along ? H.rTop : H.rTop - 0.2, Math.min(yk + 0.5, H.rTop + 3.4), -1.5, -0.7, "stone", shade(base, 0.9)); H.fb(cf, ct - 0.52, ct + 0.52, Math.min(yk + 0.5, H.rTop + 3.4), Math.min(yk + 0.5, H.rTop + 3.4) + 0.14, -1.57, -0.63, snow ? SNOW : shade(base, 0.8));
+      H.clad(cf, ct - 0.45, ct + 0.45, along ? H.rTop : H.rTop - 0.1, Math.min(yk + 0.5, H.rTop + 3.4), -1.5, -0.7, "stone", shade(base, 0.9)); H.fb(cf, ct - 0.52, ct + 0.52, Math.min(yk + 0.5, H.rTop + 3.4), Math.min(yk + 0.5, H.rTop + 3.4) + 0.14, -1.57, -0.63, snow ? SNOW : shade(base, 0.8));
       H.publish({ body: upper, trim: TRIM, roof: roof });
     },
   });

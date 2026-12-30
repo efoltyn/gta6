@@ -52,7 +52,7 @@
       // ---- one window boarded with ply (the crew's letters go on it), planks across the other
       const wx=half*.62;
       box("ply",-wx,1.72,.095,4.7,2.1,.03);box("plyB",-wx+1.7,1.2,.12,1.1,.9,.02,0,0,.05);      // (over the boards and battens the house has on its windows already, city/fitout_gang.js: they stand 7.5 cm out)
-      for(let j=0;j<5;j++)box(j%2?"plank":"plankB",wx+(r()-.5)*.3,.95+j*.42,.097,4.5,.21,.035,0,0,(r()-.5)*.09);
+      for(let j=0;j<5;j++)box(j%2?"plank":"plankB",wx+(r()-.5)*.3,.95+j*.42,.106,4.5,.21,.035,0,0,(r()-.5)*.09);
       // ---- a roof of iron over the door on two posts
       box("tin",0,2.92,1.05,3.6,.04,2.3,0,.1);for(const s of [-1,1]){box("timber",s*1.6,1.4,2.05,.11,2.8,.11);solid(s*1.6-.07,s*1.6+.07,1.98,2.12,2.8);}
       box("bulb",0,2.62,1.2,.09,.13,.09);box("dark",0,2.75,1.2,.07,.14,.07);
