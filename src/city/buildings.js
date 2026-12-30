@@ -12516,7 +12516,7 @@
           const g2 = new THREE.BufferGeometry(); g2.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); g2.computeVertexNormals(); g2.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(v.length / 3 * 2), 2)); valG.push(g2);
         }
         // the cheeks: a triangle of canvas at each end, wall to front edge
-        for (const te of [t0 + 0.012, t1 - 0.012]) {
+        for (const te of [t0 + 0.02, t1 - 0.02]) {
           const ch = new THREE.BufferGeometry();
           const P = [[0, railY], [vOff, railY - drop], [vOff, railY - drop - 0.16], [0, railY - drop - 0.16]];
           const v = [];
@@ -12577,7 +12577,7 @@
     slab(wood, runW, fasY1 - fasY0, PNL, 0, (fasY0 + fasY1) / 2, PNL / 2);
     slab(wood, runW, 0.05, 0.107, 0, fasY0 + 0.025, OUT - 0.04);                    // the rail
     slab(wood, runW + 0.10, 0.04, OUT + 0.03, 0, fasY1 - 0.07, (OUT + 0.03) / 2);   // the cornice: a fillet, and the drip over it
-    slab(wood, runW + 0.16, 0.05, OUT + 0.06, 0, fasY1 - 0.025, (OUT + 0.06) / 2);
+    slab(wood, runW + 0.16, 0.05, OUT + 0.067, 0, fasY1 - 0.025, (OUT + 0.067) / 2);
     for (const sg of [-1, 1]) {                                                    // consoles
       slab(wood, 0.20, fasY1 - fasY0 - 0.09, OUT + 0.012, sg * (runW / 2 - 0.10), (fasY0 + fasY1 - 0.09) / 2, (OUT + 0.012) / 2);
       slab(wood, 0.12, plH - 0.22, 0.03, sg * (runW / 2 - 0.10), fasC, OUT + 0.02);

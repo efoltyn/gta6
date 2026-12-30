@@ -9453,8 +9453,12 @@
     //    to the ceiling of the void, a coffered ceiling, the laylight
     const H2 = (b.floorTops && b.floorTops[2] != null ? b.floorTops[2] : 2 * h.fh) - r.y - 0.2;
     for (const s of [-1, 1]) {
-      F.box((P.dCh1 + P.dK) / 2, s * (P.lW - 0.12), 0, 1.1, 0.04, P.dK - P.dCh1 - 0.3, CV.panel);
-      F.box((P.dCh1 + P.dK) / 2, s * (P.lW - 0.14), 1.1, 0.06, 0.06, P.dK - P.dCh1 - 0.3, CV.gold);
+      // (up to each door's casing: it ran across the opening, a metre up)
+      let d0 = P.dCh1 + 0.15; const put = function (d1) {
+        if (d1 - d0 > 0.1) { F.box((d0 + d1) / 2, s * (P.lW - 0.12), 0, 1.1, 0.04, d1 - d0, CV.panel); F.box((d0 + d1) / 2, s * (P.lW - 0.14), 1.1, 0.06, 0.06, d1 - d0, CV.gold); }
+      };
+      for (const c of [P.dCh0 + 3.2, P.dRc - 8.0].sort(function (p, q) { return p - q; })) if (c + 1.02 > d0) { put(c - 1.02); d0 = c + 1.02; }
+      put(P.dK - 0.15);
     }
     F.box(P.dK - 0.03, 0, 0, H2, 2 * P.vl, 0.06, CV.cream);
     for (let l = -P.vl + 1.5; l <= P.vl - 1.4; l += (2 * P.vl - 3) / 6) if (Math.abs(l) > 4.4) F.box(P.dK - 0.13, l, 0, H2, 0.7, 0.14, CV.marble);

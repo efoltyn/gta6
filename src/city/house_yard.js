@@ -675,7 +675,7 @@
     const A = K.A, COL = K.COL;
     // the house as it was drawn, box by box (city/buildings.js): no bed, step or wall of the yard may share a face with it
     const at = HL.plannedAt(p.x, p.z), house = at && at.stands || null;
-    if (house) { at.stands = null; for (let i = 0; i < house.length; i += 6) { house[i] += p.x; house[i + 1] += p.x; house[i + 2] += y0; house[i + 3] += y0; house[i + 4] += p.z; house[i + 5] += p.z; } }
+    if (house) { at.stands = null; for (let i = 0; i < house.length; i += 6) { house[i] += p.x; house[i + 1] += p.x; house[i + 4] += p.z; house[i + 5] += p.z; } }
     // a phone: no edge under 5 cm, fewer sides to what is round, half the pickets and the wires
     const LITE = !!(CBZ.facadeLite && CBZ.facadeLite());
     if (LITE) {
@@ -900,7 +900,7 @@
       for (let i = 0; i < nD; i++) { const c = nD === 1 ? G.t : G.t + (i ? 1 : -1) * (dw / 2 + 0.15); ops.push([c - dw / 2, c + dw / 2]); }
       let cur = g0 + wl;
       for (const op of ops.concat([[g1 - wl, g1 - wl]])) {
-        if (op[0] - cur > 0.02) { bx(A.paint, cur, op[0], y0, y0 + gh - 0.1, gFront - wl, gFront, body, wallO); solid(cur, op[0], y0, y0 + gh, gFront - wl, gFront, "garage"); }
+        if (op[0] - cur > 0.02) { bx(A.paint, cur, op[0], y0, y0 + gh - 0.1, gFront - wl, gFront - 0.006, body, wallO); solid(cur, op[0], y0, y0 + gh, gFront - wl, gFront, "garage"); }
         cur = op[1];
       }
       garageDoors = [];

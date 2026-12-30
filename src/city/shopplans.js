@@ -994,7 +994,7 @@
     // the key cabinet on it: a steel box, its door open, rows of tagged keys
     const ku = -PW / 2 + 0.75;
     dbox(b, D, ku, vb - 0.09, 0.62, 0.1, y + 1.1, y + 1.74, 0x8a9096);
-    dbox(b, D, ku, vb - 0.13, 0.56, 0.02, y + 1.14, y + 1.7, 0x3a3e44);
+    dbox(b, D, ku, vb - 0.134, 0.56, 0.02, y + 1.14, y + 1.7, 0x3a3e44);
     for (let r = 0; r < 3; r++) for (let c = 0; c < 6; c++) {
       dbox(b, D, ku - 0.22 + c * 0.088, vb - 0.146, 0.012, 0.012, y + 1.6 - r * 0.17, y + 1.62 - r * 0.17, 0xc4c8cc);
       dbox(b, D, ku - 0.22 + c * 0.088, vb - 0.15, 0.03, 0.006, y + 1.52 - r * 0.17, y + 1.6 - r * 0.17, [0xf2f0ea, 0xe0b41a, 0xb3342e][(r + c) % 3]);

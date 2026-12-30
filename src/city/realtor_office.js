@@ -983,7 +983,7 @@
   // a framed listing on a wall panel whose face is at z
   function card(k, sh, name, x, y, z) {
     k.box(x, y, z + 0.016, 0.72, 0.52, 0.032, C.oak); k.box(x, y, z + 0.0335, 0.66, 0.476, 0.004, 0xf7f5ef);
-    sh.listing(k, name, x, y, z + 0.0362, 0.612, 0.442);
+    sh.listing(k, name, x, y, z + 0.041, 0.612, 0.442);
   }
   // a picture light: a bar on arms, lit underneath
   function picLight(k, y, w) {
@@ -1282,7 +1282,7 @@
         const top = side === g && c < 5;                      // the feature is the first thing beside the door
         if (top) featureBay(k, sh, fy, ceil); else { displayBay(k, sh, fy, ceil, cell); cell += 6; }
         track(k, 0, ceil, -0.42, 2.0, 3, 1);
-        box(side * c, vD, fy, 2.07, 0.05, 0.012, C.char, Object.assign({ y0: fy + (top ? 0.92 : 0.98), y1: fy + (top ? 2.08 : 1.96) }, SOLID));
+        box(side * c, vD, fy, 2.07, 0.04, 0.012, C.char, Object.assign({ y0: fy + (top ? 0.92 : 0.98), y1: fy + (top ? 2.08 : 1.96) }, SOLID));
       }
     }
     // ---- reception: the counter the plan handed city/buildings.js ----
