@@ -4,6 +4,7 @@
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
+import { postBeat } from "./lib/postbeat.mjs";
 
 function arrival(frontier, role) {
   const cid = frontier ? "frontier1" : "kesh", seat = {id:"republic", kind:"country"};
@@ -43,6 +44,7 @@ function arrival(frontier, role) {
     realm:{short:()=>"Harbor",LAND:[0,1],index:id=>id===cid?1:id===seat.id?0:-1,id:i=>i?cid:seat.id,
       head:i=>i,calm:()=>55,likes:()=>32,allied:()=>false}
   };
+  postBeat(C);
   const context = vm.createContext({CBZ:C, THREE:{Vector3:class {}}});
   context.window = context;
   function load(file) { vm.runInContext(readFileSync(new URL("../src/"+file+".js",import.meta.url),"utf8"),context,{filename:file}); }

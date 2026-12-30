@@ -35,6 +35,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { postBeat } from "./lib/postbeat.mjs";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 let fails = 0, passes = 0;
@@ -118,6 +119,7 @@ CBZ.presidency = {
 class V3 { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } copy(v) { return this.set(v.x, v.y, v.z); } }
 const THREE = { CanvasTexture: class {}, MeshBasicMaterial: class {}, PlaneGeometry: class {}, Mesh: class {}, Group: class {}, Vector3: V3, Vector2: class {}, Matrix4: class {}, Quaternion: class {}, Euler: class {} };
 const sb = { window: null, CBZ, THREE, console, performance, Math, Object, Array, Set, Map, JSON, isFinite, Number, String, Date, Infinity, parseInt, setTimeout: (f) => f(), clearTimeout() {} };
+postBeat(CBZ);
 sb.window = sb;
 vm.createContext(sb);
 for (const f of ["src/city/newsroom.js", "src/city/phone_apps.js", "src/city/folks.js", "src/city/talk.js", "src/city/holler.js", "src/city/holler_told.js", "src/city/politics.js", "src/city/president_staff.js", "src/city/dissent.js"]) {
