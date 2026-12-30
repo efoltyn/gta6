@@ -484,7 +484,7 @@
     let flyStemCut = Infinity;
     for (const p of S) if (p.s <= plan.noseD) flyStemCut = Math.min(flyStemCut, p.x);
     for (const q of [-1, 1]) {
-      const SLp = planSlip(q, SS.trav, TS.trav, sRec.half, tRec.half, tRec.deckY + 0.0015);
+      const SLp = planSlip(q, SS.trav, TS.trav, sRec.half, tRec.half, Math.max(tRec.deckY, sRec.deckY < tRec.deckY + 0.05 ? sRec.deckY : 0) + 0.0015);      // (over the higher of the two it joins)
       if (!SLp) continue;
       const T = SLp.S;
       if (q === sIn && SLp.xMax + 5 >= flyStemCut) continue;
@@ -807,6 +807,12 @@
         quadF(c, edgePt(a, ctrA - bA, -sd - gd), edgePt(b, ctrB - bB, -sd - gd), edgePt(b, ctrB + bB, -sd - gd), edgePt(a, ctrA + bA, -sd - gd), CONC_D);
       }
     }
+    // a joint across the deck from station p on, `len` along it: it climbs as the deck climbs, a centimetre over the lines it cuts
+    function joint(p, len) {
+      let i = 1; while (i < n - 1 && S[i].s < p.s + 0.01) i++;
+      const q = S[i], t = len / Math.max(len, q.s - p.s), C0 = C(p.s), on = function (w) { const a = edgePt(p, latSide(p, w), 0.022), b = edgePt(q, latSide(q, w), 0.022); return [a, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]]; };
+      const A = on(1), B = on(-1); C0.paint.quad(A[0], B[0], B[1], A[1], JOINT, true);
+    }
     // abutment end walls where the bridge meets the fill
     if (P.abut) {
       for (const i of P.abut) {
@@ -814,8 +820,7 @@
         const la = innerLat(p), lo = outerLat(p);
         quadF(c, edgePt(p, la, -0.3), edgePt(p, lo, -0.3), [edgePt(p, lo)[0], -0.2, edgePt(p, lo)[2]], [edgePt(p, la)[0], -0.2, edgePt(p, la)[2]], CONC_S);
         // joint across the deck
-        c.paint.quad(edgePt(p, la, 0.022), edgePt(p, lo, 0.022), [edgePt(p, lo)[0] + p.whx * 0.3, p.y + 0.022, edgePt(p, lo)[2] + p.whz * 0.3],
-          [edgePt(p, la)[0] + p.whx * 0.3, p.y + 0.022, edgePt(p, la)[2] + p.whz * 0.3], JOINT, true);
+        joint(p, 0.3);
       }
     }
     // piers: pile cap, column, hammerhead; expansion joint on the deck above
@@ -829,13 +834,10 @@
       c.furn.box(p.wx, soffit - 0.55, p.wz, hx, hz, 0.75, 0.55, capW, CONC_D);             // hammerhead
       for (const s of [-1, 1]) {                                                            // bearings
         const nl = lnorm(p);
-        c.furn.box(p.wx + nl.x * s * capW * 0.6, soffit + 0.06, p.wz + nl.z * s * capW * 0.6, hx, hz, 0.3, 0.06, 0.3, JOINT);
+        c.furn.box(p.wx + nl.x * s * capW * 0.6, soffit + 0.05, p.wz + nl.z * s * capW * 0.6, hx, hz, 0.3, 0.07, 0.3, JOINT);      // (let into the hammerhead: its foot was in the girder's own plane)
       }
       oc(p.wx, p.wz, 0.72, 0.72, Math.atan2(hx, hz), -2, soffit);
-      const la = innerLat(p), lo = outerLat(p);
-      c.paint.quad(edgePt(p, la, 0.022), edgePt(p, lo, 0.022),
-        [edgePt(p, lo)[0] + hx * 0.35, p.y + 0.022, edgePt(p, lo)[2] + hz * 0.35],
-        [edgePt(p, la)[0] + hx * 0.35, p.y + 0.022, edgePt(p, la)[2] + hz * 0.35], JOINT, true);
+      joint(p, 0.35);
     }
     // crash cushions + chevron signs at the two gore noses
     // crash cushion + object marker at the DIVERGE nose (the merge nose has

@@ -297,7 +297,7 @@
       const bi = sd * e0, bo = sd * e1;
       // the platform: slab and its outer edge beam; the yellow edge strip
       lbox(W, f, -hl, hl, bi, bo, FL - 0.32, FL, C.concrete, C.paving, false);
-      lbox(W, f, -hl, hl, bi, sd * (mv.width / 2), D, FL - 0.32, C.concreteDark, null, true);   // down onto the girder
+      lbox(W, f, -hl + 0.012, hl - 0.012, bi, sd * (mv.width / 2), D, FL - 0.32, C.concreteDark, null, true);   // down onto the girder
       lbox(W, f, -hl, hl, sd * (e1 - 0.35), sd * (e1 - 0.012), FL - 0.95, FL - 0.32, C.concreteDark);
       lbox(W, f, -hl, hl, bi, sd * (e0 + 0.5), FL, FL + 0.015, C.edge, C.edge, true);
       lplat(plats, f, -hl, hl, bi, bo, FL);

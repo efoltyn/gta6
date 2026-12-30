@@ -1102,8 +1102,8 @@
       for (const dp of decks) {
         const alongX = dp.w >= dp.d;
         for (const sg of [-1, 1]) {
-          if (alongX) rub.push(K.put(new THREE.BoxGeometry(dp.w, 0.16, 0.08), dp.x, PONTOON_TOP - 0.12, dp.z + sg * (dp.d / 2 + 0.03)));
-          else rub.push(K.put(new THREE.BoxGeometry(0.08, 0.16, dp.d), dp.x + sg * (dp.w / 2 + 0.03), PONTOON_TOP - 0.12, dp.z));
+          if (alongX) rub.push(K.put(new THREE.BoxGeometry(dp.w - 0.04, 0.16, 0.08), dp.x, PONTOON_TOP - 0.12, dp.z + sg * (dp.d / 2 + 0.03)));
+          else rub.push(K.put(new THREE.BoxGeometry(0.08, 0.16, dp.d - 0.04), dp.x + sg * (dp.w / 2 + 0.03), PONTOON_TOP - 0.12, dp.z));
         }
       }
     }
@@ -1460,7 +1460,7 @@
         // slab laid 5 mm behind the pane fighting it for the same pixels
         if (!HMK) pane.push(K.put(new THREE.BoxGeometry(0.05, 2.2, 1.1), hx + 4.06, Y + 1.1 + 0.35, hz));
         trim.push(K.put(new THREE.BoxGeometry(0.1, 0.1, 1.3), hx + 4.03, Y + 1.1 + 0.35 + 1.15, hz));
-        for (const sg of [-1, 1]) trim.push(K.put(new THREE.BoxGeometry(0.1, 2.3, 0.1), hx + 4.03, Y + 1.1 + 0.35 + 0.05, hz + sg * 0.6));
+        for (const sg of [-1, 1]) trim.push(K.put(new THREE.BoxGeometry(0.1, 2.3, 0.1), hx + 4.03, Y + 1.1 + 0.35 + 0.05, hz + sg * 0.592));      // (8 mm before the wall's own end)
         metal.push(K.put(new THREE.BoxGeometry(1.1, 0.08, 1.8), hx + 4.55, Y + 3.0, hz));
         // signal mast: tapered round spar, a yard, halyards, the ensign
         const mx = hx + 3.4, mz = hz - 2.4, m0 = Y + 6.2;
@@ -1554,7 +1554,7 @@
           const L = Math.hypot(r[2] - r[0], r[3] - r[1]), n = Math.max(1, Math.round(L / 1.5));
           for (let i = 0; i <= n; i++) {
             const px = r[0] + (r[2] - r[0]) * i / n, pz = r[1] + (r[3] - r[1]) * i / n;
-            rail.push(K.member(px, TT, pz, px, TT + 1.0, pz, 0.05));
+            rail.push(K.member(px, TT, pz, px, TT + 1.0, pz, 0.068));      // (the glass between them is 5 cm)
           }
           if (CBZ.addBreakableGlass) {
             const dx = Math.abs(r[2] - r[0]), dz = Math.abs(r[3] - r[1]);
@@ -1875,7 +1875,7 @@
         return;
       }
       const wht = [], drk = [];
-      wht.push(K.put(new THREE.CylinderGeometry(0.575, 0.6, 0.6, 12, 1, true), x, y + 1.9, z));
+      wht.push(K.put(new THREE.CylinderGeometry(0.586, 0.621, 0.6, 12, 1, true), x, y + 1.9, z));          // (1.5 cm outside the tower all the way up: it tapers as the tower does)
       wht.push(K.put(new THREE.CylinderGeometry(0.85, 0.85, 0.08, 14), x, y + 3.44, z));          // gallery
       for (let i = 0; i < 10; i++) {
         const a = i / 10 * Math.PI * 2;

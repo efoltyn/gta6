@@ -237,13 +237,13 @@
     let meshes = 0;
     const paved = [];
     for (const W of RW.walls) {
-      let A = CBZ.shoreAcc(), len = 0, chunk = 0, along = 0;
+      let A = CBZ.shoreAcc(), len = 0, chunk = 0, along = 0, lift = 0;
       const C = {};
       for (const k in COL) C[k] = A.col(COL[k]);
       const flush = function () {
         const m = A.build((id || "metro") + "-river-wall-" + (W.side > 0 ? "l" : "r") + "-" + (chunk++));
         if (m) { m.castShadow = false; m.receiveShadow = true; root.add(m); meshes++; }
-        A = CBZ.shoreAcc(); len = 0;
+        A = CBZ.shoreAcc(); len = 0; lift = chunk & 1 ? 0.005 : 0;      // (at a bend the last length of one mesh lies over the first of the next)
       };
       for (let i = 0; i + 1 < W.face.length; i++) {
         if (!W.keep[i]) continue;
@@ -258,7 +258,7 @@
         const at = function (t, d) { return [f0.x + (f1.x - f0.x) * t + nx * d, f0.z + (f1.z - f0.z) * t + nz * d]; };
         const strip = function (t0, t1, d, y, h, depth, col) {
           const p = at((t0 + t1) / 2, d);
-          A.box(p[0], y, p[1], (t1 - t0) * L + 0.05, h, depth, col, ry);
+          A.box(p[0], y + lift, p[1], (t1 - t0) * L + 0.05, h, depth, col, ry);
         };
         // THE WALL, the whole segment: its water face on the river's old edge
         // (d = 0), 0.9 m of stone behind it, down past the bed; the weed line

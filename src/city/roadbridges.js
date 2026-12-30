@@ -227,7 +227,7 @@
         const s0 = e[0], land = e[1];              // `land` = the way inland along the route
         // the seat wall the girders bear on, and the backwall that holds the fill off them
         { const c = W(s0 + land * 0.7, 0); A.box(c[0], (seat - 3.42) / 2, c[1], tx, tz, 0.7, (seat + 3.38) / 2, half + EDGE + 0.3, CONC); }      // (down into the bed)
-        { const c = W(s0 + land * 1.15, 0); A.box(c[0], (seat + Y - 0.105) / 2, c[1], tx, tz, 0.25, (Y + 0.015 - seat) / 2, half + EDGE + 0.3, CONC_L); }      // (from 6 cm inside the seat wall to 1.5 cm under the fill's top)
+        { const c = W(s0 + land * 1.15, 0); A.box(c[0], (seat + Y - 0.105) / 2, c[1], tx, tz, 0.24, (Y + 0.015 - seat) / 2, half + EDGE + 0.29, CONC_L); }      // (from 6 cm inside the seat wall to 1.5 cm under the fill's top)
         flatTop(s0 + land * 1.15 - 0.25, s0 + land * 1.15 + 0.25, -(half + EDGE + 0.3), half + EDGE + 0.3, Y - 0.03, W);
         // bearings: a pad under each girder end
         {
