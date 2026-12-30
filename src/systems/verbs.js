@@ -263,7 +263,7 @@
     // what the verbs below also put hands on
     "chestL", "chestR", "backCollar", "shoulderTopL", "shoulderTopR", "lowBackL", "lowBackR",
     "neckSideL", "neckSideR", "napeL", "napeR", "forearmL", "forearmR", "elbowL", "elbowR", "cuffGripL", "cuffGripR",
-    "pocketL", "pocketR", "thighL", "thighR", "thighBackL", "thighBackR",
+    "pocketL", "pocketR", "seatL", "seatR", "thighL", "thighR", "thighBackL", "thighBackR",
   ];
   const CPI = Object.create(null);
   for (let i = 0; i < CP.length; i++) CPI[CP[i]] = i;
@@ -331,6 +331,8 @@
     put("cuffGripR", F_LOWRA, 0, wristY + 0.12, 0);
     put("pocketL", F_BODY, pw + 0.01, hipY - 0.06, 0.03);
     put("pocketR", F_BODY, -(pw + 0.01), hipY - 0.06, 0.03);
+    put("seatL", F_BODY, pw * 0.52, hipY + 0.03, -pd - 0.012);             // the back pockets
+    put("seatR", F_BODY, -pw * 0.52, hipY + 0.03, -pd - 0.012);
     // anatomical left leg is parts.rl (+X), right is parts.ll (-X)
     put("thighL", F_LEGL, legW / 2 + 0.01, -legUp * 0.45, 0);
     put("thighR", F_LEGR, -(legW / 2 + 0.01), -legUp * 0.45, 0);
@@ -1054,7 +1056,7 @@
      ============================================================ */
   const PH = ["approach", "align", "contact", "drive", "outcome", "hold", "release"];
   // verbs done standing in one spot (an NPC grabber is held there, see enterPhase)
-  const STILL = { cuff: 1, uncuff: 1, frisk: 1, mug: 1, shove: 1, throw: 1, grab: 1, carry: 1 };
+  const STILL = { cuff: 1, uncuff: 1, frisk: 1, mug: 1, menace: 1, shove: 1, throw: 1, grab: 1, carry: 1 };
   // the verbs a man who gave up stands still for, from the first step (S.stand)
   const STAND = { cuff: 1, uncuff: 1, frisk: 1 };
   const sessions = [];
@@ -1143,22 +1145,169 @@
     },
   };
 
-  DEF.mug = { onExplicit: 2,
+  /* ---- THE ROBBERY: ONE HAND-OVER, HOWEVER HE IS HAD ----------------------
+     It was a second grab: chest to chest, a hand somewhere at his belt and the
+     money in the corner of the screen. Nothing ever came out of a pocket. Now
+     the man gives it up: one hand stays in the air, the other goes into his
+     own pocket, comes out with the wallet and holds it out; the robber's free
+     hand takes it there and puts it away. The money is his on that frame.
+       how   fist    a fist in his collar, the other one cocked; then a shove
+             gun     the gun stays on him from a pace off, the left hand takes
+             ask     nobody touches him, a hand held out (Shake down)
+             held    out of a collar grab that is already on (V.rob)
+             shield  a hostage reaches back and puts it in your pocket (V.rob)
+     Seconds on the hand-over's own clock (S.rob.t). */
+  const ROB = { dig: 0.30, in: 0.56, out: 0.92, reach: 0.78, take: 1.08, home: 1.44, end: 1.56 };
+  const _r0 = new THREE.Vector3(), _r1 = new THREE.Vector3(), _r2 = new THREE.Vector3();
+  function robOn(S, how, onTake, run) {
+    const gun = how === "gun", sh = how === "shield";
+    return S.rob = { how: how, t: 0, run: !!run, taken: false, prop: null, fp: false, onTake: onTake,
+      give: gun || sh ? 1 : 0, take: sh ? -1 : gun ? 0 : 1, cock: 0, reach: 0, dig: 0, hold: 0 };
+  }
+  function robStep(S, dt) {
+    const R = S.rob; if (R.run) R.t += dt;
+    const t = R.t, base = R.how === "held" || R.how === "shield";
+    // he will not: his arm knocks yours away, and what comes next is the caller's (opts.refuse)
+    if (S.opts.refuse && R.run && t >= 0.22) { S.result = { outcome: "refused" }; if (CBZ.sfx) CBZ.sfx("punch"); finish(S, false); return; }
+    // whom nobody holds, and who is left standing there, keeps his wallet
+    if (!R.taken && !base && R.how !== "fist" && Math.hypot(S.T.pos.x - S.A.pos.x, S.T.pos.z - S.A.pos.z) > S.work + 1.3) { finish(S, true); return; }
+    R.dig = smooth((t - ROB.dig) / (ROB.in - ROB.dig)) * (1 - smooth((t - ROB.in - 0.10) / 0.24));
+    R.hold = smooth((t - ROB.in) / (ROB.out - ROB.in)) * (1 - smooth((t - ROB.take) / 0.22));
+    R.reach = smooth((t - ROB.reach) / (ROB.take - ROB.reach)) * (1 - smooth((t - ROB.take) / 0.30));
+    R.cock = R.how === "fist" || R.how === "held" ? 1 - smooth((t - ROB.reach) / 0.2) : 0;
+    if (!R.prop && !R.taken && t >= ROB.in + 0.06 && V.inHand) R.prop = V.inHand(S.T.ch, R.give ? "r" : "l", "cash");
+    // through his own eyes: the hand that comes into the picture is the one that takes it
+    if (!R.fp && R.take >= 0 && t >= ROB.take - 0.22 && S.A.isPlayer && CBZ.fpsActive && CBZ.fpsActive() && V.pickup) {
+      R.fp = true;
+      V.pickup(CBZ.player, { x: S.qA[R.take].x, y: S.qA[R.take].y, z: S.qA[R.take].z, kind: "cash" }, { hand: R.take ? "r" : "l", keepGun: R.how === "gun", over: true, dur: 0.62 });
+    }
+    if (!R.taken && t >= ROB.take) {
+      R.taken = true;
+      if (R.prop && R.take >= 0) R.prop.to(S.A.ch, R.take ? "r" : "l");
+      if (R.onTake) { try { R.onTake(S); } catch (e) {} }
+      if (S.done) return;
+    }
+    if (R.prop && t >= ROB.home - 0.06) { R.prop.drop(); R.prop = null; }
+    if (base && t > ROB.end + 0.3) robOff(S);
+  }
+  function robOff(S) { const R = S.rob; if (R && R.prop) { R.prop.drop(); R.prop = null; } S.rob = null; }
+  // where the two hands are to be (after both bodies have been posed this frame)
+  function robAim(S) {
+    const R = S.rob, t = R.t, g = R.give, r = R.take;
+    contactPoint(S.T.ch, g ? "hipR" : "hipL", _r0, true); _r0.y += 0.07;
+    if (r < 0) { contactPoint(S.A.ch, "pocketR", _r1, true); _r1.y += 0.05; }
+    else {
+      contactPoint(S.T.ch, "chest", _r1, true);
+      const y = S.T.yaw(), f = Math.min(0.36, 0.40 * S.work), side = g ? -0.10 : 0.10;
+      _r1.x += Math.sin(y) * f + Math.cos(y) * side; _r1.z += Math.cos(y) * f - Math.sin(y) * side; _r1.y += R.how === "gun" ? 0.07 : -0.08;      // (over the sights one looks no lower)
+    }
+    S.qT[g].lerpVectors(_r0, _r1, smooth((t - ROB.in - 0.08) / (ROB.out - ROB.in - 0.08)));
+    S.wT[g] = smooth((t - ROB.dig) / (ROB.in - ROB.dig)) * (1 - smooth((t - ROB.take - 0.05) / 0.30));
+    if (t > ROB.dig + 0.1 && t < ROB.take) S.gT[g] = "card";
+    if (r < 0) return;
+    const base = R.how === "held";
+    contactPoint(S.A.ch, r ? "hipR" : "hipL", _r2, true); _r2.y += 0.07;
+    S.qA[r].lerpVectors(_r1, _r2, smooth((t - ROB.take) / (ROB.home - ROB.take)));
+    S.wA[r] = smooth((t - ROB.reach) / (ROB.take - ROB.reach - 0.03)) * (1 - smooth(base ? (t - ROB.home) / 0.36 : (t - ROB.home + 0.10) / (ROB.end - ROB.home + 0.08)));
+    S.gA[r] = t < ROB.take - 0.05 ? "open" : "card";
+  }
+  const stays = (S) => !!S.rob && (S.rob.how === "gun" || S.rob.how === "ask");
+  DEF.mug = { deed: true, onExplicit: 14,
     face: "face", hold: false, speed: 2.6, close: 1.0,
-    work: (S) => S.A.depth + S.T.depth + 0.34 * S.A.arm,
-    dur(S, ph) { return ph === "align" ? 0.14 : ph === "contact" ? 0.2 : ph === "drive" ? 0.9 : ph === "outcome" ? 0.05 : ph === "release" ? 0.3 : 0; },
-    poseA: (S) => (S.phase === "contact" || S.phase === "align" || S.phase === "approach") ? "a.reach" : "a.mug",
+    // (a fist is an arm's length off, not chest to chest; a gun a pace further)
+    work: (S) => { const h = S.opts && S.opts.how; return S.A.depth + S.T.depth + (h === "gun" || h === "ask" ? 1.05 : 0.56) * S.A.arm; },
+    dur(S, ph) { const f = S.rob && S.rob.how === "fist"; return ph === "align" ? 0.14 : ph === "contact" ? (f ? 0.18 : 0.12) : ph === "drive" ? ROB.end : ph === "outcome" ? 0.05 : ph === "release" ? (f ? 0.46 : 0.16) : 0; },
+    poseA: (S) => S.phase === "align" ? "a.reach" : "a.mug",
     poseT: () => "t.mugged",
-    hands(S) {
-      S.handsA[0] = "collarR"; S.kA[0] = kIn(S);
-      // the other hand goes into his front pocket and comes back out
-      S.handsA[1] = "hipL"; S.gA[1] = "card";
-      S.kA[1] = S.phase === "drive" ? smooth((S.k - 0.15) / 0.3) * (1 - smooth((S.k - 0.8) / 0.2)) : 0;
-      S.onA[1] = S.phase === "drive" && S.k > 0.45 && S.k < 0.8;
-      S.handsT[0] = null; S.handsT[1] = "wristL"; S.kT[1] = kGrip(S);
+    enter(S, ph) {
+      if (ph === "align") robOn(S, S.opts.how || "fist", function () { S.result = { outcome: "took" }; if (S.opts.onOutcome && !S._cbDone) { S._cbDone = true; S.opts.onOutcome(S, "took"); } });
+      else if (ph === "drive") S.rob.run = true;
+      else if (ph === "release" && S.rob.how === "fist" && CBZ.sfx) CBZ.sfx("whoosh");
     },
-    place(S, o) { o.lz = S.work - (S.phase === "drive" ? 0.04 * smooth(S.k / 0.3) : 0); o.lx = 0; o.relYaw = PI; },
-    outcome(S) { S.result = S.result || {}; S.result.outcome = "took"; },
+    hands(S) { if (S.rob.how === "fist") { S.handsA[0] = "collarR"; S.kA[0] = S.phase === "release" ? 1 - smooth((S.k - 0.12) / 0.2) : kIn(S); if (S.rob.cock > 0.4) S.fist = 1; } },
+    stays: stays,
+    // the yank when the fist closes, and the shove that sends him off
+    place(S, o) {
+      o.relYaw = PI; o.lx = 0;
+      o.lz = S.work - (S.phase === "drive" ? 0.06 * Math.sin(PI * clamp01(S.pt / 0.32)) : 0) + (S.phase === "release" ? 0.42 * smooth(S.k / 0.8) : 0);
+    },
+    outcome(S) { S.result = S.result || { outcome: "took" }; },
+  };
+  /* OUT OF THE HOLD THAT IS ALREADY ON. The other fist stays where it is. */
+  V.rob = function (a, onTake) {
+    const S = sessionOf(a);
+    if (!S || S.a !== norm(a) || S.done || S.phase === "release" || S.tFree || S.rob || S.T.dead()) return false;
+    if (S.verb !== "grab" && S.verb !== "shield") return false;
+    // (the word stands there while the hands are still closing, or in the middle of a blow: it waits for them)
+    if (S.phase !== "hold" || S.gripHit) { S.robNext = onTake || true; return true; }
+    robOn(S, S.verb === "grab" ? "held" : "shield", onTake, true); return true;
+  };
+
+  /* ---- THE DIP: PICKPOCKET ------------------------------------------------
+     Nobody has hold of anybody. The mark goes on with what he was doing; the
+     thief comes up beside or behind him, keeps his step, looks the other way
+     and two fingers go into the nearest pocket, wait, and come out with what
+     was in it. opts.caught: the fingers are felt, and nothing comes out. */
+  const DIP = { feel: 0.34, out: 0.34 };
+  DEF.dip = { deed: true, noOwn: true, onExplicit: 3,
+    face: "face", hold: false, speed: 2.0, close: 1.4,
+    work: (S) => S.A.depth + S.T.depth + 0.36 * S.A.arm,
+    dur(S, ph) { return ph === "align" ? 0.14 : ph === "contact" ? 0.36 : ph === "drive" ? (S.opts.caught ? DIP.feel : DIP.feel + DIP.out) : ph === "release" ? (S.opts.caught ? 0.24 : 0.44) : 0; },
+    poseA: () => "a.dip",
+    enter(S, ph) {
+      if (ph !== "align") return;
+      // the pocket nearest to the hand
+      S.T.ch.group.updateMatrixWorld(true); S.A.ch.group.updateMatrixWorld(true);
+      contactPoint(S.A.ch, "shoulderTopR", _r2, true); let bd = 1e9;
+      for (const n of ["seatL", "seatR", "pocketL", "pocketR"]) { contactPoint(S.T.ch, n, _r0, true); const d = _r0.distanceTo(_r2); if (d < bd) { bd = d; S.pocket = n; } }
+      S.off = { x: S.A.pos.x - S.T.pos.x, z: S.A.pos.z - S.T.pos.z };
+    },
+    hands() {},
+    // he keeps his place beside whoever strolls on, and his eyes off him
+    track(S, dt) {
+      const A = S.A, T = S.T, o = S.off, d = Math.hypot(o.x, o.z) || 1;
+      if (S.phase !== "release") {
+        const k = 1 - Math.exp(-9 * dt); o.x += (o.x / d * S.work - o.x) * k; o.z += (o.z / d * S.work - o.z) * k;
+        moveBody(A, T.pos.x + o.x, A.pos.y, T.pos.z + o.z, "stand");
+        // (his right shoulder to the pocket, not his nose)
+        A.face(Math.atan2(-o.x, -o.z) + 0.32, 1 - Math.exp(-10 * dt));
+        if (Math.hypot(A.pos.x - T.pos.x, A.pos.z - T.pos.z) > S.work + 0.7) { S.result = { outcome: "missed" }; finish(S, false); }
+      }
+    },
+    aim(S) {
+      contactPoint(S.T.ch, S.pocket, _r0, true);
+      const A = S.A, y = A.yaw(), ph = S.phase; contactPoint(A.ch, "hipR", _r2, true); _r2.y += 0.06;
+      _r1.copy(_r0); _r1.x -= Math.sin(y) * 0.17; _r1.z -= Math.cos(y) * 0.17; _r1.y += 0.12;
+      const q = S.qA[1]; let w = 1;
+      if (ph === "contact") { w = smooth(S.k); q.copy(_r0); q.y += 0.07 * (1 - smooth((S.k - 0.55) / 0.45)); }
+      else if (ph === "drive") q.copy(_r0).lerp(_r1, S.opts.caught ? 0 : smooth((S.pt - DIP.feel) / DIP.out));
+      else if (ph === "release") { q.copy(S.opts.caught ? _r0 : _r1).lerp(_r2, smooth(S.k / 0.72)); w = 1 - smooth((S.k - 0.62) / 0.38); }
+      else w = 0;
+      S.wA[1] = w; S.gA[1] = ph === "contact" && S.k < 0.7 ? "open" : "card";
+      // (or on the way home: at a low frame rate the drive is over between two frames)
+      if ((ph === "drive" && S.pt >= DIP.feel - 0.02 || ph === "release") && !S._cbDone) {
+        S._cbDone = true; S.result = { outcome: S.opts.caught ? "caught" : "took" };
+        if (!S.opts.caught && V.inHand) S.prop = V.inHand(A.ch, "r", "cash");
+        if (S.opts.onOutcome) { try { S.opts.onOutcome(S, S.result.outcome); } catch (e) {} }
+      }
+      if (S.prop && ph === "release" && S.k > 0.66) { S.prop.drop(); S.prop = null; }
+    },
+    place() {},
+  };
+
+  /* ---- A THREAT IS A STEP AND A FINGER IN HIS FACE ------------------------
+     (or the gun coming up). opts.flinch: he leans away from it, hands half up;
+     whoever is not afraid of you stands there and looks at it. */
+  DEF.menace = { deed: true, onExplicit: 15,
+    face: "face", hold: false, speed: 2.4, close: 2.6,
+    work: (S) => S.A.depth + S.T.depth + 0.80 * S.A.arm,
+    dur(S, ph) { return ph === "align" ? 0.10 : ph === "contact" ? 0.16 : ph === "drive" ? 0.62 : ph === "release" ? 0.26 : 0; },
+    poseA: () => "a.menace",
+    poseT: (S) => S.opts.flinch ? "t.menaced" : null,
+    hands(S) { if (S.phase === "drive" || S.phase === "contact") S.point = 1; },
+    stays: () => true,
+    place() {},
+    outcome(S) { S.result = { outcome: "said" }; },
   };
 
   DEF.shove = { onExplicit: 3, from: ["grab"], palm: true,
@@ -1993,7 +2142,7 @@
     return Math.max(0.45, Math.min(3.2, k * trade * (a.gripSkill || 1)));
   }
   function canStruggle(S) {
-    if (!STRUGGLE_VERBS[S.verb] || S.tFree || S.opts.noStruggle) return false;
+    if (!STRUGGLE_VERBS[S.verb] || S.tFree || S.opts.noStruggle || S.def.stays && S.def.stays(S)) return false;
     const AR = CBZ.arrest;
     if (!AR || !AR.contest) return false;
     // the cuffs hold, not the man: in cuffs you can only tear away from the
@@ -2277,6 +2426,9 @@
       t0: CBZ.now || 0, tSpeed: 0, _tx: 0, _tz: 0, _off: new THREE.Vector3(), _offOk: false,
       travel: 0, travelDone: 0, seed: Math.random(), _cbDone: false, _handover: false,
       handsA2: [null, null], mixA: [0, 0],
+      // a hand on its way to a spot that is no contact point (the robbery, the dip): how much of it, and where
+      wA: [0, 0], wT: [0, 0], qA: [new THREE.Vector3(), new THREE.Vector3()], qT: [new THREE.Vector3(), new THREE.Vector3()],
+      rob: null, prop: null, fist: 0, point: 0,
       ground: ground, first: 0, hc: null, roll: null, gs: null, _gn: null, gTyaw: null, _gMiss: false,
       cancel: null,
     };
@@ -2321,7 +2473,9 @@
     } else {
       enterPhase(S, "approach");
     }
-    a._verbS = S; t._verbS = S;
+    S.loose = !!(def.noOwn || opts.loose);      // (he knows nothing of it, or cares nothing, and stays his own man)
+    if (S.loose) S.tFree = true;
+    a._verbS = S; if (!S.loose) t._verbS = S;
     S.age0 = clockS;                 // presses from before the grab are not a struggle
     sessions.push(S);
     return S;
@@ -2345,11 +2499,11 @@
         S.x0.pitch = -Math.acos(Math.max(-1, Math.min(1, e[5])));
       }
       S.x0.set = true;
-      if (!S.ownT) S.ownT = own(S.t, S);
+      if (!S.ownT && !S.loose) S.ownT = own(S.t, S);
       if (S.wasDown && S.T.ch && !S.ground) endFall(S.T.ch);
       // a riot shield: torn off the arm of whoever is taken hold of; whoever takes hold has his on his back
-      const RS = CBZ.riotShield; if (RS && STRUGGLE_VERBS[S.verb]) { if (S.T.ch && RS.held(S.T.ch)) RS.drop(S.T.ch, { speed: 1.5 }); if (S.A.ch && RS.held(S.A.ch)) RS.sling(S.A.ch, true); }
-      if (S.T.ch) S.T.ch.verbHold = { verb: S.verb, role: "t", k: 0, phase: ph };
+      const RS = CBZ.riotShield; if (RS && STRUGGLE_VERBS[S.verb] && !(S.opts.how === "ask" || S.opts.how === "gun")) { if (S.T.ch && RS.held(S.T.ch)) RS.drop(S.T.ch, { speed: 1.5 }); if (S.A.ch && RS.held(S.A.ch)) RS.sling(S.A.ch, true); }
+      if (S.T.ch && !S.loose) S.T.ch.verbHold = { verb: S.verb, role: "t", k: 0, phase: ph };
       if (S.A.ch) S.A.ch.verbHold = { verb: S.verb, role: "a", k: 0, phase: ph };
     }
     if (S.def.enter) S.def.enter(S, ph);
@@ -2367,7 +2521,7 @@
       if (S.opts.onOutcome && !S._cbDone) { S._cbDone = true; try { S.opts.onOutcome(S, S.result && S.result.outcome); } catch (e) {} }
     }
     if (S.A.ch && S.A.ch.verbHold) S.A.ch.verbHold.phase = ph;
-    if (S.T.ch && S.T.ch.verbHold) S.T.ch.verbHold.phase = ph;
+    if (S.T.ch && S.T.ch.verbHold && !S.loose) S.T.ch.verbHold.phase = ph;
   }
   function nextPhase(S) {
     let i = PH.indexOf(S.phase) + 1;
@@ -2395,6 +2549,8 @@
     if (i >= 0) sessions.splice(i, 1);
     if (S.a._verbS === S) S.a._verbS = null;
     if (S.t._verbS === S) S.t._verbS = null;
+    if (S.rob) robOff(S);
+    if (S.prop) { S.prop.drop(); S.prop = null; }
     S.A._yawLock = null;
     handCuffsOff(S);
     // the pair half on him (one wrist closed) comes off with the officer's hands
@@ -2506,7 +2662,8 @@
     const A = body(S.a), T = body(S.t), def = S.def;
     if (!A.pos || !T.pos || !A.ch || !T.ch) { finish(S, true); return; }
     // a body that died or went down mid-verb (shot, blast) ends it
-    if (A.dead() || (!S.tFree && T.dead() && S.verb !== "drag" && S.verb !== "carry")) { finish(S, true); return; }
+    if (A.dead() || ((!S.tFree || S.loose) && T.dead() && S.verb !== "drag" && S.verb !== "carry")) { finish(S, true); return; }
+    if (S.loose && A.down()) { finish(S, true); return; }
     S.pt += dt; S.age += dt;
     // opts.holdFor / opts.then: hold him that long, then "throw" | "set" | "drop"
     if (S.phase === "hold" && S.opts.holdFor > 0 && S.pt >= S.opts.holdFor && !S.how) {
@@ -2567,6 +2724,9 @@
     if (S.done) return;
     if (S.butt) { stepButt(S, dt); if (S.done) return; }
     if (S.gripHit) windGrip(S, dt);
+    if (S.robNext && S.phase === "hold" && !S.gripHit) { const f = S.robNext; S.robNext = null; V.rob(S.a, f === true ? null : f); }
+    if (S.rob) { robStep(S, dt); if (S.done) return; }
+    if (def.track) { def.track(S, dt); if (S.done) return; }
 
     const vp = VP();
     if (S.aLock && S.phase !== "approach" && S.phase !== "align") {
@@ -2630,15 +2790,24 @@
     S.kA[0] = S.kA[1] = S.kT[0] = S.kT[1] = 0;
     S.gA[0] = S.gA[1] = "grip"; S.gT[0] = S.gT[1] = "support";
     S.handsA2[0] = S.handsA2[1] = null; S.mixA[0] = S.mixA[1] = 0;
+    S.wA[0] = S.wA[1] = S.wT[0] = S.wT[1] = 0; S.fist = S.point = 0;
     def.hands(S);
+    // (the bodies are posed: what is reached for lies where it lies now)
+    if (S.rob || def.aim) {
+      A.ch.group.updateMatrixWorld(true); T.ch.group.updateMatrixWorld(true);
+      if (S.rob) robAim(S); else def.aim(S);
+      if (S.done) return;
+    }
+    const hasT = !S.tFree || S.loose;
     // the fingers close on what they hold, and open again when they let go
     // (set every frame: an armed body's weapon sync rewrites the right hand)
     for (let h = 0; h < 2; h++) {
       const arm = h === 0 ? "l" : "r";
-      if (S.handsA[h] && S.kA[h] > 0.35 && !S.tFree) setHand(A.ch, arm, S.gA[h]);
+      if (hasT && (S.wA[h] > 0.35 || S.handsA[h] && S.kA[h] > 0.35)) setHand(A.ch, arm, S.gA[h]);
+      else if (h === 1 && (S.fist || S.point) && S.hpA[1] !== "pistol") setHand(A.ch, arm, S.fist ? "fist" : "point");
       else if (S.hpA[h] !== undefined) setHand(A.ch, arm, S.hpA[h] || "relaxed");
       if (!S.tFree) {
-        if (S.handsT[h] && S.kT[h] > 0.35) setHand(T.ch, arm, S.gT[h]);
+        if (S.wT[h] > 0.35 || S.handsT[h] && S.kT[h] > 0.35) setHand(T.ch, arm, S.gT[h]);
         else if (S.hpT[h] !== undefined) setHand(T.ch, arm, S.hpT[h] || "relaxed");
       }
     }
@@ -2652,9 +2821,15 @@
     A.ch.group.updateMatrixWorld(true);
     T.ch.group.updateMatrixWorld(true);
     for (let h = 0; h < 2; h++) {
-      const name = S.handsA[h];
+      const name = S.handsA[h], w = S.wA[h];
       S.resA[h] = -1;
-      if (!name || S.tFree || !(S.kA[h] > 0.001)) continue;
+      if (!hasT || !(name && S.kA[h] > 0.001 || w > 0.001)) continue;
+      if (w > 0.001) {
+        if (name && S.kA[h] > 0.5) { contactPoint(T.ch, name, S.pA[h], true); S.pA[h].lerp(S.qA[h], w); } else S.pA[h].copy(S.qA[h]);
+        S.onA[h] = false;
+        S.resA[h] = handTo(A.ch, h === 0 ? "l" : "r", S.pA[h], name && S.kA[h] > 0.5 ? S.kA[h] : w, null);
+        continue;
+      }
       contactPoint(T.ch, name, S.pA[h], true);
       // a grip sliding from one point to another (the ground cuff's left hand)
       if (S.mixA[h] > 0 && S.handsA2[h]) { contactPoint(T.ch, S.handsA2[h], _V, true); S.pA[h].lerp(_V, S.mixA[h]); }
@@ -2694,12 +2869,19 @@
         if (T.dead() || S.t.ko > 0 || S.t.char?.fall?.on) { finish(S, true); return; }
       }
     }
-    if (S.handsT[0] || S.handsT[1]) {
+    if (S.handsT[0] || S.handsT[1] || S.wT[0] > 0 || S.wT[1] > 0) {
       A.ch.group.updateMatrixWorld(true);
       for (let h = 0; h < 2; h++) {
-        const name = S.handsT[h];
+        const name = S.handsT[h], w = S.wT[h];
         S.resT[h] = -1;
-        if (!name || S.tFree || !(S.kT[h] > 0.001)) continue;
+        if (S.tFree || !(name && S.kT[h] > 0.001 || w > 0.001)) continue;
+        if (w > 0.001) {
+          const on = name && S.kT[h] > 0.5;
+          if (on) { contactPoint(A.ch, name, S.pT[h], true); S.pT[h].lerp(S.qT[h], w); } else S.pT[h].copy(S.qT[h]);
+          S.onT[h] = false;
+          S.resT[h] = handTo(T.ch, h === 0 ? "l" : "r", S.pT[h], on ? S.kT[h] : w, null);
+          continue;
+        }
         contactPoint(A.ch, name, S.pT[h], true);
         if (h === 0 && S.gripHit?.guard) {
           const yaw = T.yaw(), co = Math.cos(yaw), si = Math.sin(yaw);
@@ -2748,7 +2930,7 @@
     _pp.moving = B === S.A ? S.aSpeed > 0.4 : S.tSpeed > 0.4;
     _pp.knee = null;
     _pp.fold = B === S.T && S.carryFold != null ? S.carryFold : null;      // (how far a carried man's trunk hangs: placeTarget, from the two bodies)
-    _pp.gripHit = S.gripHit || null;
+    _pp.gripHit = S.gripHit || null; _pp.rob = S.rob;
     _pp.buttF = 0; _pp.buttS = 0;
     if (S.butt && B === S.T) { _pp.buttF = buttCock(S.butt); _pp.buttS = buttSnap(S.butt); }
     if (S.ground && B === S.A && S.gs) { _pp.knee = groundKnee(S); _pp.kneeSide = S.gs.side; _pp.twist = S.gs.twist; }
@@ -2810,7 +2992,7 @@
       const dx = T.pos.x - A.pos.x, dz = T.pos.z - A.pos.z, d = Math.hypot(dx, dz) || 1;
       if (def.pull) {
         // the hostage is walked back into you
-        if (d <= S.work + 0.03) return true;
+        if (d <= S.work + 0.34) return true;       // (two standing bodies push each other off sooner than that: the align brings him in)
         if (S.age > 4) return true;
         const w = S.work;
         S.tSpeed = stepTo(S, T, S.t, A.pos.x + dx / d * w, A.pos.z + dz / d * w, null, def.speed || 2.2, dt);
@@ -2828,12 +3010,15 @@
          walking off is run down, not strolled after. */
       // (and a tackle: at a man who does not stand still the four centimetres never came, and nobody was brought down)
       const dive = S.verb === "tackle";
-      if (dive || S.verb === "grab" || S.verb === "mug") {
-        if (d <= S.work + (dive ? 0.34 : 0.22) && Math.abs(angDiff(A.yaw(), face)) < 0.75) { S.aSpeed = 0; return true; }
+      // (a shove goes right up to him, and from where it is when his own body stops it there: it stood before him till the time was up)
+      if (dive || S.verb === "grab" || S.verb === "shove" && S.age > 0.4 || def.deed) {
+        // (whoever already stands nearer than he needs to does not step back for it. And a man who runs is caught at seventy
+        // centimetres: two bodies push each other off before they are any nearer, and the hands stayed out behind him till it was over)
+        if (d <= S.work + (dive || S.verb === "grab" ? 0.34 : S.verb === "dip" ? 0.12 : 0.22) && Math.abs(angDiff(A.yaw(), face)) < 0.75) { S.aSpeed = 0; return true; }
         const tv = S._apX != null && dt > 1e-4 ? Math.hypot(T.pos.x - S._apX, T.pos.z - S._apZ) / dt : 0;
         S._apX = T.pos.x; S._apZ = T.pos.z;
         S._apV = (S._apV || 0) + (Math.min(8, tv) - (S._apV || 0)) * (1 - Math.exp(-10 * dt));
-        chase = Math.min(dive ? 7.4 : 6.2, Math.max(def.speed || 2.5, S._apV + 2.6, d > S.work + 0.9 ? 4.4 : 0));
+        chase = S.verb === "dip" ? Math.min(4.8, S._apV + def.speed) : Math.min(dive ? 7.4 : 6.2, Math.max(def.speed || 2.5, S._apV + 2.6, d > S.work + 0.9 ? 4.4 : 0));
       }
     }
     const rem = Math.hypot(gx - A.pos.x, gz - A.pos.z);
@@ -2870,6 +3055,12 @@
       const mv = Math.hypot(T.pos.x - (S._tx || T.pos.x), T.pos.z - (S._tz || T.pos.z)) / Math.max(dt, 1e-4);
       S._tx = T.pos.x; S._tz = T.pos.z;
       S.tSpeed += (Math.min(8, mv) - S.tSpeed) * (1 - Math.exp(-10 * dt));
+      return;
+    }
+    if (S.def.stays && S.def.stays(S)) {
+      // nobody has his hands on him: he stands where he stood, and looks at whoever it is
+      T.face(Math.atan2(A.pos.x - T.pos.x, A.pos.z - T.pos.z), 1 - Math.exp(-9 * dt)); S.tSpeed = 0;
+      setPos(T, T.pos.x, groundY(T.pos.x, T.pos.z, T.pos.y + 0.45), T.pos.z);
       return;
     }
     const o = S.pl;
@@ -3649,8 +3840,12 @@
   }
   function holding(a) {
     const S = sessionOf(a);
-    return S && S.a === norm(a) && !S.tFree && S.phase !== "approach" ? S.t : null;
+    return S && S.a === norm(a) && !S.tFree && !S.def.deed && S.phase !== "approach" ? S.t : null;
   }
+  /* A DEED IS RUNNING: the robbery, the dip, the threat. It takes its two seconds and is over; nobody is "in his hands"
+     meanwhile (the thumb offered Throw, Carry and Drop in the middle of a robbery, and a robbery at gunpoint threw the view
+     out of his eyes and back). -> the session | null */
+  function deed(a) { const S = sessionOf(a); return S && S.a === norm(a) && (S.def.deed || S.rob) ? S : null; }
   // one question for "who has him": a verb's grabber, or an ape's fist
   // (systems/ape_combat.js keeps its own swing; the answer is shared)
   function heldBy(t) {
@@ -3793,6 +3988,7 @@
   V.sessionOf = sessionOf;
   V.punchHold = punchHold;
   V.holding = holding;
+  V.deed = deed;
   V.heldBy = heldBy;
   // a body its own game must leave alone right now: held by a verb, or in a
   // verb's flight / on-the-floor beat (entities/npc.js, guards.js ask this)
@@ -3835,6 +4031,6 @@
   V.handTo = handTo;
   V.handPoint = handPoint;
   V.DEFS = DEF;
-  ["grab", "carry", "throw", "shove", "tackle", "cuff", "uncuff", "frisk", "drag", "escort", "choke", "shield", "mug"]
+  ["grab", "carry", "throw", "shove", "tackle", "cuff", "uncuff", "frisk", "drag", "escort", "choke", "shield", "mug", "dip", "menace"]
     .forEach(function (verb) { V[verb] = function (a, t, opts) { return start(verb, a, t, opts); }; });
 })();

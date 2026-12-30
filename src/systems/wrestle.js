@@ -26,11 +26,11 @@
                                o.up: his own man, off the floor and onto his feet
      V.pin(a, b)               from behind: both his arms, held, while somebody else
                                hits him. He heaves, and in the end gets loose
-     V.shield(a, b, o)         a over b: a hand on the back of his neck, the other in his
+     V.guardOver(a, b, o)         a over b: a hand on the back of his neck, the other in his
                                belt, folded down under him and hurried along. b walks
                                himself (it is not a grip: his steering, or your input, is
                                his own); a keeps against his back. session.low: down on
-                               the spot. V.unshield(a) lets him up; V.wardOf(a)
+                               the spot. V.guardOff(a) lets him up; V.wardOf(a)
                                session.up: nobody is shooting: upright, a hand on his shoulder
                                and one on his back, his own hands free
      V.knife(a, b, o)          a short blade: the last two steps in one go, the free hand
@@ -254,7 +254,9 @@
   function wardOf(a) { for (let i = 0; i < wards.length; i++) if (wards[i].a === a) return wards[i]; return null; }
   V.wardOf = wardOf;
   const wardRec = (ch, over) => { const r = ch.ward || (ch.ward = { foe: null, k: 0, on: false, live: false, over: false, low: 0, up: 0, side: 1 }); r.over = over; r.on = true; return r; };
-  V.shield = function (a, b, o) {
+  // (it was called V.shield, which is verbs.js's hostage at gunpoint: loaded later it took that name away, and nobody was
+  // ever held as a hostage. He stayed at the end of two fists)
+  V.guardOver = function (a, b, o) {
     const had = wardOf(a);
     if (had) return had.b === b ? had : null;
     const A = bod(a), B = bod(b);
@@ -273,7 +275,7 @@
     AU.shields = (AU.shields || 0) + 1;
     return W;
   };
-  V.unshield = function (a) { const W = wardOf(a); if (W) W.over = true; return !!W; };
+  V.guardOff = function (a) { const W = wardOf(a); if (W) W.over = true; return !!W; };
   function stepWard(W, dt, i) {
     const A = W.A, B = W.B, hr = A.ch && A.ch.hitReact;
     const d = A.pos && B.pos ? Math.hypot(B.pos.x - A.pos.x, B.pos.z - A.pos.z) : 9;

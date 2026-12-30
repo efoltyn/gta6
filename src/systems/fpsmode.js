@@ -1758,7 +1758,24 @@
 
   let handS = null;                 // the left hand on a shield's bar (CBZ.riotShield.fp)
   let _handCh, _handK = 1;          // the body the hands were last sized for, and its hand size
-  function poseFpArms(dt) {
+  // one bare hand and its arm, from its wrist target (fistT)
+  function poseFist(i) {
+    const T = fistT[i], hand = i === 0 ? handR : handL, arm = i === 0 ? armR : armL, side = i === 0 ? 1 : -1;
+    hand.visible = T.vis; arm.visible = T.vis;
+    if (!T.vis) return;
+    FPH.setPose(hand, T.curl);
+    FPH.wearBody(hand);
+    _aW.set(T.x, T.y, T.z);
+    shoulderVm(i, _aS);
+    elbowFor(i, _aW, _aS, defaultPole(side, T.hook, _poleArr), FPH.bodyArmLens ? FPH.bodyArmLens(HAND_K, undefined, side) : ARM_FIST, _aE);
+    _aAlong.subVectors(_aW, _aE);
+    FPH.orientAlong(side, _aAlong, T.roll, T.bend, hand.quaternion);
+    if (T.plantW > 0 && T.plantQ) hand.quaternion.slerp(T.plantQ, T.plantW);   // flat on the ledge (fpPlants)
+    else if (T.handW > 0 && T.handQ) hand.quaternion.slerp(T.handQ, T.handW);   // a held thing's own frame (city/phone.js)
+    hand.position.copy(_aW);
+    FPH.poseArm(arm, _aW, _aE, _aS, hand.quaternion, HAND_K);
+  }
+  function poseFpArms(dt, beside) {
     if (!FPH) return;
     if (ddT >= 0) {
       // the death drop: the gun tumbles out of the grip — the off hand lets go
@@ -1785,23 +1802,7 @@
     armDt = dt || 0;
     if (showFists) {
       standTo(null, null, false, 0);
-      for (let i = 0; i < 2; i++) {
-        const T = fistT[i], hand = i === 0 ? handR : handL, arm = i === 0 ? armR : armL, side = i === 0 ? 1 : -1;
-        if (i && shd) { hand.visible = false; continue; }
-        hand.visible = T.vis; arm.visible = T.vis;
-        if (!T.vis) continue;
-        FPH.setPose(hand, T.curl);
-        FPH.wearBody(hand);
-        _aW.set(T.x, T.y, T.z);
-        shoulderVm(i, _aS);
-        elbowFor(i, _aW, _aS, defaultPole(side, T.hook, _poleArr), FPH.bodyArmLens ? FPH.bodyArmLens(HAND_K, undefined, side) : ARM_FIST, _aE);
-        _aAlong.subVectors(_aW, _aE);
-        FPH.orientAlong(side, _aAlong, T.roll, T.bend, hand.quaternion);
-        if (T.plantW > 0 && T.plantQ) hand.quaternion.slerp(T.plantQ, T.plantW);   // flat on the ledge (fpPlants)
-        else if (T.handW > 0 && T.handQ) hand.quaternion.slerp(T.handQ, T.handW);   // a held thing's own frame (city/phone.js)
-        hand.position.copy(_aW);
-        FPH.poseArm(arm, _aW, _aE, _aS, hand.quaternion, HAND_K);
-      }
+      for (let i = 0; i < 2; i++) { if (i && shd) { handL.visible = false; continue; } poseFist(i); }
       return;
     }
     // ARMED: the firing arm grows out of the gun's own hand; the off arm out
@@ -1817,7 +1818,7 @@
        hands only down the sights, one at the hip; the off hand comes up onto
        the gun with the sight blend and drops back out of the frame below
        it. A reload always brings it (it works the magazine). */
-    const k2 = fpSupportK(sup, dt);
+    const k2 = fpSupportK(sup, dt, beside);
     const w0 = WEAPONS[fps.weapon];
     // the hip carry where the body's arms hold this gun (fitHip), blended out down the sights
     const twoHip = !!(model && model.userData.fpSupport && CBZ.holds && w0 && CBZ.holds.hands(w0, { view: "fp", aimed: false }) >= 2);
@@ -1838,16 +1839,17 @@
       if (k2 < 1) sup.position.addScaledVector(FP_SUP_DROP, (1 - k2) * (1 - k2) / worldScaleInVm(sup.parent));
       gunArm(1, sup, armL);
     }
+    if (beside && !shd) { fists.visible = true; handR.visible = false; if (sup) sup.visible = false; poseFist(1); }
   }
   // his left arm is a riot shield's (entities/shieldarm.js)
   const shieldArm = () => !!(CBZ.riotShield && CBZ.riotShield.held && CBZ.riotShield.held(CBZ.playerChar));
   // the off hand's share of a one-hand-at-the-hip gun (eased: it travels)
   let fpSupEase = 1;
   const FP_SUP_DROP = new THREE.Vector3(-0.12, -0.64, 0.34);   // viewmodel units: down, back and out of the frame
-  function fpSupportK(sup, dt) {
-    let want = 1;
+  function fpSupportK(sup, dt, busy) {
+    let want = busy ? 0 : 1;
     const w = WEAPONS[fps.weapon];
-    if (sup && w && CBZ.holds && !(fps.reloading > 0 || rdyP >= 0)) {
+    if (sup && w && CBZ.holds && !busy && !(fps.reloading > 0 || rdyP >= 0)) {
       const hip = CBZ.holds.hands(w, { view: "fp", aimed: false }), aimed = CBZ.holds.hands(w, { view: "fp", aimed: true });
       want = hip >= 2 ? 1 : (aimed >= 2 ? (CBZ.fpsAdsK ? CBZ.fpsAdsK() : 0) : 0);
     }
@@ -6995,10 +6997,11 @@
     if (CBZ.smokeLungs) CBZ.smokeLungs.fpArm(fistT);              // a sleeve over the mouth
     // a vault / mantle puts the bare hands on the obstacle (after the fists' own pose)
     if (!pick && !armed()) fpPlants(); else { fistT[0].plantW = 0; fistT[1].plantW = 0; }
-    gun.visible = (armed() || fpStowingGun) && !(pick && pick.hands);
-    fists.visible = (!armed() && !fpStowingGun) || !!(pick && pick.hands);
+    const beside = !!(pick && pick.keepGun);            // (the off hand takes it and the gun stays on him: a robbery)
+    gun.visible = (armed() || fpStowingGun) && (beside || !(pick && pick.hands));
+    fists.visible = (!armed() && !fpStowingGun) || !beside && !!(pick && pick.hands);
     if (ddT < 0) gun.position.y = pick ? -0.9 * pick.gunDip : 0;
-    poseFpArms(dt);
+    poseFpArms(dt, beside);
     if (CBZ.fpTorchHold) CBZ.fpTorchHold(FP_TORCH_VIEW);
 
     // HELD-TRIGGER auto fire — AFTER this frame's camera + viewmodel +
