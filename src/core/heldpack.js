@@ -184,7 +184,7 @@
     }
     const a = h._cbzArr; if (!a || a.byteLength < MIN) return;
     if (h._cbzHv !== h.version) { h._cbzHv = h.version; h._cbzSeen = tick(); return; }           // (written since: it is somebody's work)
-    if (!unseen && !h._cbzOn && !h._cbzUploaded && !h._cbzPkIndex) return;                                                      // (in view and not drawn yet: its turn is next)
+    if (!unseen && !h._cbzOn && !h._cbzUploaded && !h._cbzPkIndex && tick() - (h._cbzSeen || 0) < 240) return;      // (in view and not drawn yet: its turn is next. One that has waited eight seconds for it stands behind something)
     // (whoever has been opened before is left open longer each time: with memory near its limit an array rests two seconds
     // only, and one a ray asks every three was opened and packed again all day)
     if (tick() - (h._cbzSeen || 0) < (unseen ? rest : rest * 2) << (M.tight > 1 ? 0 : Math.min(4, h._cbzN | 0))) return;
@@ -229,18 +229,46 @@
   }
 
   const stack = [];                    // [object, unseen] pairs still to walk
-  /* A SHAPE ON A SHELF HANGS IN NO SCENE: a kit's cut, a coat, a hat, a car's merged
-     trim, kept by its maker for the next one who wears it. Each maker hands its shelf in
-     (CBZ.heldShelves.push(cache), a Map or a plain object of shapes, or of records of
-     them). One that somebody wears is met there too, and read or not all the same. */
-  const shelves = [];
-  function shelf(L) {
-    const one = function (v) {
-      if (!v || typeof v !== "object") return;
-      if (v.attributes) { v._cbzMet = turn; for (const k in v.attributes) { const a = v.attributes[k]; if (a && !a.isInterleavedBufferAttribute) count(a); } if (v.index) count(v.index); lookGeo(v, true, REST); }
-      else for (const k in v) if (v[k] && v[k].isBufferGeometry) one(v[k]);
-    };
-    if (L instanceof Map) L.forEach(one); else for (const k in L) one(L[k]);
+  /* AND EVERY OTHER ONE. A shape on its maker's shelf hangs in no scene: a kit's cut, a coat, a hat, a bench nobody has
+     put up yet, a sleeper's things beside his bed. Makers handed their shelves in by name (nine of them did), and on
+     30 Dec 2026 the page held 325 MB of arrays of which this walk saw 154. So nobody hands in anything any more: three
+     says when an array of corners is made (tools/three/build.mjs), and it is on this register, weakly, until it is
+     gone. The register is gone round a little every frame; what the walk has met in the scene is left to the walk,
+     and all the rest is unseen, wherever it lies: unread for a while, it is packed. */
+  /* (YOUNG ones are left alone. A builder that works in steps may hold the array in his own hand from one step to the next and
+     go on writing into it; what was packed in between would come back as it was when he had half of it. Ten seconds is
+     longer than any of them takes over one shape; behind the card, where they have the whole frame, two are.) */
+  const young = (a) => performance.now() - a._cbzBorn < (CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing" ? 2000 : 10000);
+  const born = []; let bornAt = 0, bornB = 0, bornSum = 0;
+  if (CBZ.isMobileDevice && typeof WeakRef === "function" && window.THREE) THREE.BufferAttribute.cbzBorn = function (a) { a._cbzBorn = performance.now(); born.push(new WeakRef(a)); };
+  function others(n) {
+    for (; n > 0 && born.length; n--) {
+      if (bornAt >= born.length) { bornAt = 0; bornB = bornSum; bornSum = 0; return; }
+      const a = born[bornAt].deref();
+      if (!a) { born[bornAt] = born[born.length - 1]; born.pop(); continue; }
+      bornAt++;
+      if (a._cbzTurn >= turn - 1) continue;                                            // (it hangs in the scene)
+      const v = a._cbzGO || a._cbzHeld ? a._cbzArr : a._cbzPkIndex ? a._cbzPkArr : a.array; bornSum += v ? v.byteLength : a._cbzZ ? a._cbzZ.z : 0;
+      if (!plain(a) || a._cbzPkIndex && !a._cbzHeld || young(a)) continue;
+      // (nobody has been seen to read it before its door was hung: ten seconds is long enough)
+      if (v && !a._cbzGO && !a._cbzHeld && v.byteLength >= MIN && hang(a, "array")) a._cbzSeen = tick() - REST;
+      look(a, "array", a.itemSize, true, CBZ.cardUp ? 6 : M.tight ? 60 : REST);      // (behind the card a phone holds the most it ever does)
+    }
+  }
+  /* ONCE ROUND THE WHOLE REGISTER, before the card lifts (systems/state.js). The town is dressed behind it, four hundred people and
+     what every shop has on its shelves, and in the thirty frames that takes the round above comes past a third of it: a phone
+     held 88 MB of coats and haircuts open that nobody read any more, in the very moment it holds the most. put(ms) goes on for
+     that long, here and now, without a copy for another thread; true when it has been round. */
+  /* (and a little at a time all through the build and behind the card, or the town is held open as it is made) */
+  let putAt = 0, putDone = 0;
+  setInterval(function () { if ((CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing") && performance.now() - putDone > 1500 && put(8)) putDone = performance.now(); }, 120);
+  function put(ms) {
+    if (!on()) return true; const until = performance.now() + ms;
+    for (let n = 1; putAt < born.length; n++) {
+      const a = born[putAt++].deref(); if (!a || a._cbzTurn >= turn - 1 || !plain(a) || a._cbzPkIndex && !a._cbzHeld || young(a) || (a._cbzGO || a._cbzHeld) && tick() - (a._cbzSeen || 0) < 6) { if (!(n & 255) && performance.now() > until) return false; continue; }
+      now(a, "array", a.itemSize); if (performance.now() > until) return false;
+    }
+    putAt = 0; return true;
   }
   // (a turn of the walk takes ten seconds: what is on the card is known all the while, and the sum is made again every second)
   const TEXT = document.scripts && document.scripts.length > 300 ? 0 : -87;
@@ -252,21 +280,13 @@
   function newTurn() {
     if (sum) {
       const px = CBZ.renderer && CBZ.renderer.info ? CBZ.renderer.info.memory.textures : 0;
-      M.arrays = sum.js / 1048576; M.pictures = px * 0.3; M.things = sum.n; M.parked = sum.away; M.packed = sum.raw / 1048576; M.packedTo = sum.z / 1048576;
+      M.arrays = (sum.js + (bornB || bornSum)) / 1048576; M.pictures = px * 0.3; M.things = sum.n; M.parked = sum.away; M.packed = sum.raw / 1048576; M.packedTo = sum.z / 1048576;
       M.known = true; weigh();
     }
     turn++; sum = { js: 0, n: 0, away: 0, raw: 0, z: 0 };
     if (CBZ.scene) stack.push(CBZ.scene, false);
     const J = CBZ.streamJobs;
-    for (const L of (CBZ.heldShelves || []).concat(CBZ.wornShelves || [])) shelves.push(L);
     if (J) for (const j of J) if (j.state === "parked" && j.objs) for (const it of j.objs) if (it.o && !it.o.parent) stack.push(it.o, 2);
-    /* AND WHAT A SLEEPER HAS ON lies beside his bed (city/peds.js _rigRel: his body went, his hat, his coat and his own cuts stayed), in
-       no scene and on no shelf: opened once for the card and never packed again, four megabytes of them after three rounds. */
-    for (const R of [CBZ.cityDormantPeds, CBZ.cityPeds, CBZ.citySecurity, CBZ.cityCops]) if (R) for (const p of R) {
-      const D = p && p._rigRel; if (!D || D.fresh || D._cbzMet === turn) continue; D._cbzMet = turn;
-      if (D.nodes && D.nodes.length) shelves.push(D.nodes);
-      if (D.extras) for (let i = 1; i < D.extras.length; i += 2) { const e = D.extras[i]; if (e && e.isObject3D && !e.parent) stack.push(e, 2); }
-    }
   }
   // stands, and has not been in the picture yet, and is a good way off: opened when it is
   function farOff(o, g, cx, cz) {
@@ -281,10 +301,14 @@
     const e = o.matrixWorld.elements, p = s.center, x = e[0] * p.x + e[4] * p.y + e[8] * p.z + e[12] - c.position.x, z = e[2] * p.x + e[6] * p.y + e[10] * p.z + e[14] - c.position.z, k = Math.max(1, Math.abs(e[0]) + Math.abs(e[8]), Math.abs(e[2]) + Math.abs(e[10])), r = 120 + s.radius * k;
     return x * x + z * z > r * r;
   }
-  function walk(until) {
+  /* THE WALK GOES ON WHATEVER THE FRAME IS LIKE. It took what was left of a frame, a sixth of a millisecond of one in three
+     when anything was being built, and something is always being built: driven through a town (30 Dec 2026) it had not
+     been round once after 1,200 frames. CBZ.memory said nought all that while, nothing was let go for memory, nothing
+     was packed, and the page had passed eight hundred megabytes when it first said a number. So a frame's share is a
+     COUNT, whatever the clock says: least things of it, some thirty thousand in ten seconds of play. */
+  function walk(until, least) {
     let n = 0;
     while (n < 400) {
-      if (!stack.length && shelves.length) { shelf(shelves.pop()); if (performance.now() > until) return; continue; }
       if (!stack.length) { newTurn(); if (!stack.length) return; if (n) return; }
       // (a body's own parts stand on a layer no lens looks at: entities/pedinstance.js draws them from its own pages)
       const unseen0 = stack.pop(), o = stack.pop(), unseen = unseen0 || o.visible === false, dark = unseen || !(o.layers.mask & 1); n++; sum.n++; if (unseen0 === 2) sum.away++;
@@ -300,7 +324,7 @@
         if (o.isInstancedMesh) { const m = o.instanceMatrix, c = o.instanceColor; if (m) { count(m); if (plain(m) || m._cbzCalm) look(m, "array", 16, dark, rest); } if (c) { count(c); if (plain(c)) look(c, "array", c.itemSize, dark, rest); } }
       }
       const ch = o.children; for (let i = 0; i < ch.length; i++) stack.push(ch[i], unseen0 === 2 ? 2 : unseen);
-      if (!(n & 63) && performance.now() > until) return;
+      if (n >= least && !(n & 31) && performance.now() > until) return;
     }
   }
   /* ANOTHER THREAD PACKS (24 Dec 2026). On this one it had a millisecond of a frame and in a hard one a fifth of that: after
@@ -381,12 +405,13 @@
      else what stands within 120 m of the start is left, the first frames want it at once. */
   const all = CBZ.steps ? CBZ.steps(function* (root, ahead) {
     if (!on()) return 0;
-    const tired = CBZ.pacer(), st = [], C = CBZ.slice, J = CBZ.streamJobs, at = ahead || !C ? null : C;
+    const tired = CBZ.pacer(), st = [], worn = new WeakSet(), C = CBZ.slice, J = CBZ.streamJobs, at = ahead || !C ? null : C;
     for (const c of root.children) st.push(c, false);               // (the root itself is out of sight until the first frame: that says nothing)
     if (J) for (const j of J) if (j.state === "parked" && j.objs) for (const it of j.objs) if (it.o && !it.o.parent) st.push(it.o, true);
     while (st.length) {
       const away = st.pop(), o = st.pop(), g = o.geometry, dark = away || o.visible === false;
       if (o.isPiece === true && dark) CBZ.thinPiece(o, true);                     // (core/piece.js: the merge made all of them whole)
+      if (g && g.attributes) { for (const k in g.attributes) if (g.attributes[k]) worn.add(g.attributes[k]); if (g.index) worn.add(g.index); if (o.instanceMatrix) worn.add(o.instanceMatrix); if (o.instanceColor) worn.add(o.instanceColor); }
       if (g && g.attributes && !(o.isPiece !== true && o.userData && o.userData.dynamic) && (dark || !at || o.isInstancedMesh || farOff(o, g, at.x, at.z))) {
         const A = g.attributes;
         for (const k in A) { const a = A[k]; if (!plain(a)) continue; if (a._cbzQ) now(a._cbzQ, "q", 3); else now(a, "array", a.itemSize); if (tired()) { yield; tired(true); } }
@@ -396,6 +421,8 @@
       if (tired()) { yield; tired(true); }
       const ch = o.children; for (let i = 0; i < ch.length; i++) st.push(ch[i], dark);
     }
+    // (and what lies on the shelves)
+    for (let i = 0; i < born.length; i++) { const a = born[i].deref(); if (a && plain(a) && !worn.has(a) && !young(a)) now(a, "array", a.itemSize); if (tired()) { yield; tired(true); } }
     return true;
   }) : null;
   function work(until) {
@@ -519,10 +546,20 @@
      pools' shapes the list (core/drawpack.js soon), its pictures are painted and sent in pieces (core/fxwarm.js), and the rest goes
      up nearest first, opened by the other thread. Two megabytes and two milliseconds a step for all of it. */
   const roots = [];
+  // (one job for all of them, and it holds nobody: each street had its own, eighty stood in line behind a fast car, and each kept its street,
+  // its houses and their pictures in memory when he had long been out of it)
+  const comers = []; let comer = null;
+  function* pictures() {
+    while (comers.length) {
+      const L = []; for (const w of comers.splice(0, 12)) { const o = w.deref(); if (o && inWorld(o) && !(CBZ.streamFreed && CBZ.streamFreed(o))) L.push(o); }
+      if (L.length) yield* CBZ.uploadSteps(L, { bytes: 5e5, pics: true, large: LARGE, later: LATER });
+      yield;
+    }
+  }
   function coming(L) {
     if (!on() || !CARD || CBZ.cardUp || !L || !L.length) return; let any = false;
-    for (const o of L) if (o && o.isObject3D) { roots.push(o); any = true; }
-    if (any && CBZ.uploadSteps && CBZ.inPieces) CBZ.inPieces(CBZ.uploadSteps(L.filter(function (o) { return o && o.isObject3D; }), { bytes: 5e5, pics: true, large: LARGE, later: LATER }), { name: "a street's pictures" });
+    for (const o of L) if (o && o.isObject3D) { roots.push(o); comers.push(new WeakRef(o)); any = true; }
+    if (any && CBZ.uploadSteps && CBZ.inPieces && !(comer && !comer.done)) comer = CBZ.inPieces(pictures(), { name: "a street's pictures" });
   }
   /* A LARGE PICTURE WAITS UNTIL HE IS NEAR. The wall of the situation room (2048 x 512) and the war map lay on the card nine megabytes large
      before he had ever been in that town: they hang deep in a house that had been put up five hundred metres off. Whoever comes within
@@ -597,8 +634,11 @@
     const helped = !job && hire() !== null; if (helped) sendOff(CBZ.cardUp ? 4e6 : late ? 6e5 : 1.5e6);
     // (a piece of 32 KB is the least it can do, half a millisecond or more whatever time it is given: in a hard moment it
     // takes one step in three for all it has to do, unless half of what may wait is waiting; one in two when memory is short)
+    // (behind the card there is time: the first round is done before he sees anything, and the number is known from the start)
+    if (play) walk(performance.now() + (CBZ.cardUp ? 6 : late ? 0.15 : 0.5), CBZ.cardUp ? 400 : 128);
+    if (play) others(CBZ.cardUp ? 400 : 200);      // (thirty thousand of them: round in five seconds)
     if (late && play && (helped || freshB < BACKLOG / 2) && (++waited % (M.tight ? 2 : 3))) return;
-    if (play) { walk(performance.now() + (late ? 0.15 : 0.5)); if (!late || !(waited % 12)) sweep(); }
+    if (play && (!late || !(waited % 12))) sweep();
     if (!helped) work(t0 + (CBZ.cardUp ? 8 : late ? (M.tight ? 1 : 0.2) : M.tight ? 2.5 : fresh.length ? 1.6 : 1));
     S.packMs += performance.now() - t0;
   }
@@ -608,5 +648,14 @@
     const by = {}; for (const d of list) { if (!d.a) continue; const x = d.o || d.g; if (x && x._cbzMet >= turn - 1) continue; const k = x ? x.name || (d.o ? "pool" : "shape") + " " + (d.g && d.g.type || "") : "?"; const e = by[k] || (by[k] = [0, 0, k]); e[0] += d.size / 1048576; e[1]++; }
     return Object.values(by).sort(function (a, b) { return b[0] - a[0]; }).slice(0, 40);
   }
-  CBZ.held = { stats: S, open: open, after: after, rest: rest, want: want, coming: coming, asItWas: asItWas, frame: frame, all: all, card: function () { return { mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576, queued: queue.length / 2, flying: flying / 1048576, worker: !!hand, coming: behind.length + roots.length }; }, strays: strays };
+  CBZ.held = { stats: S, open: open, after: after, rest: rest, want: want, coming: coming, asItWas: asItWas, frame: frame, all: all, put: put, card: function () { return { mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576, queued: queue.length / 2, flying: flying / 1048576, worker: !!hand, coming: behind.length + roots.length }; }, strays: strays,
+    // every array of corners alive, by what keeps it open: MB and how many
+    census: function () {
+      const R = {}, put = function (k, b) { const e = R[k] || (R[k] = [0, 0]); e[0] += b / 1048576; e[1]++; };
+      for (const w of born) {
+        const a = w.deref(); if (!a) continue; const v = a._cbzGO || a._cbzHeld ? a._cbzArr : a._cbzPkIndex ? a._cbzPkArr : a.array, met = a._cbzTurn >= turn - 1 ? "scene, " : "shelf, "; if (a._cbzZ) { put("packed", a._cbzZ.z); continue; } if (!v) continue;
+        put(met + (a._cbzNoPack ? "does not pack" : !plain(a) ? "written to" : a._cbzPkIndex && !a._cbzHeld ? "index" : young(a) ? "young" : a._cbzFresh ? "just sent up" : a._cbzAsk ? "waits its turn" : !a._cbzOn && !a._cbzUploaded ? "not on the card" : "read lately"), v.byteLength);
+      }
+      return R;
+    } };
 })();

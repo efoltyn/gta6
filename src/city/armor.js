@@ -764,7 +764,10 @@
 
   // ---- BUILD SCULPTED CHEST ARMOUR GEOMETRY (cached per body + kit + jacket)
   const ARMOR_GEO = Object.create(null);
-  function buildCityArmorGeo(ch, kitId, opts) {
+  (CBZ.wornShelves || (CBZ.wornShelves = [])).push(ARMOR_GEO);        // (what nobody wears any more goes: character.js geoForget)
+  function buildCityArmorGeo(ch, kitId, opts) { return CBZ.cutWhole ? CBZ.cutWhole(() => armorSteps(ch, kitId, opts)) : null; }
+  // (the same with pauses: a vest is 40 to 100 ms in one)
+  function* armorSteps(ch, kitId, opts) {
     const S = ch && ch.torsoShape;
     if (!S || !S.at || !ch.torsoFrontZ || !ch.torsoBackZ || !CBZ.bodySection) return null;
     opts = opts || {};
@@ -774,6 +777,7 @@
     const baseHex = opts.color != null ? opts.color : k.color;
     const key = S.key + "|" + kitId + "|" + baseHex + "|" + (jPad > 0 ? 1 : 0) + "|" + m.toFixed(4);
     if (ARMOR_GEO[key]) return ARMOR_GEO[key];
+    yield;
 
     const B = new ArmorBuilder(5.2 / m);
     const isSoft = kitId === "softVest";
@@ -819,9 +823,9 @@
     const Tback  = Tfront * 0.90;
     const maxBr  = (isSoft ? 0.014 : 0.026) * m;
 
-    const sf = _panelSurface(ch, 1, wFront, yB, yT, yTopFront, clr + 0.003 * m, NX, NY, m, isSoft ? 2 : 5, maxBr);
-    const F0 = _panelBag(B, sf, Tfront, isSoft ? 0.045 : 0.075, NX - 1, NY - 1, mainC, trimC, innerC, isSoft ? 4 : 0);
-    const sb = _panelSurface(ch, -1, wBack, yB + 0.008 * m, yT + 0.015 * m, null, clr + 0.003 * m, NX, NY, m, isSoft ? 2 : 5, maxBr);
+    const sf = _panelSurface(ch, 1, wFront, yB, yT, yTopFront, clr + 0.003 * m, NX, NY, m, isSoft ? 2 : 5, maxBr); yield;
+    const F0 = _panelBag(B, sf, Tfront, isSoft ? 0.045 : 0.075, NX - 1, NY - 1, mainC, trimC, innerC, isSoft ? 4 : 0); yield;
+    const sb = _panelSurface(ch, -1, wBack, yB + 0.008 * m, yT + 0.015 * m, null, clr + 0.003 * m, NX, NY, m, isSoft ? 2 : 5, maxBr); yield;
     const B0 = _panelBag(B, sb, Tback, isSoft ? 0.045 : 0.075, NX - 1, NY - 1, mainC, trimC, innerC, isSoft ? 4 : 0);
 
     // ---- SHOULDER STRAPS OVER THE TRAPEZIUS (never a strapless tube top!) ----
@@ -830,6 +834,7 @@
     const xs = Math.max(hw * (isSoft ? 0.66 : 0.58), S.nRx + 0.018 * m + sw / 2);
     const sPaths = {};
     for (const s of [1, -1]) {
+      yield;
       const uF = Math.min(0.95, Math.max(0.05, 0.5 + 0.5 * s * xs / Math.max(0.05, wFront(0.96))));
       const uB = Math.min(0.95, Math.max(0.05, 0.5 - 0.5 * s * xs / Math.max(0.05, wBack(0.96))));
       const pf = F0.P(uF, 0.96), pb = B0.P(uB, 0.96);
@@ -859,6 +864,7 @@
     }
 
     // ---- CUMMERBUND / SIDE CLOSURE STRAPS AROUND THE REAL TORSO SECTION ----
+    yield;
     const cy0 = yB + 0.014 * m;
     const cy1 = Math.min(cy0 + (isSwat ? 0.145 : (isSoft ? 0.120 : 0.130)) * mp, yT - 0.08 * m);
     const NS = CBZ.bodySection.NS;
@@ -869,6 +875,7 @@
       const want = (ra + rc) / 2;
       if (want > rb) span[j] = [b[0] * want / rb, b[1] * want / rb];
     }
+    yield;
     const Tc = (isSoft ? 0.008 : (isSwat ? 0.018 : 0.013)) * m;
     const ringAt = (j, off) => { const p = span[j % NS], r = Math.hypot(p[0], p[1]) || 1; return [p[0] * (r + off) / r, p[1] * (r + off) / r]; };
     const outerRing = [];
@@ -938,8 +945,9 @@
         const yy = _lerp(cy0, cy1, f);
         buildBand(yy - 0.011 * m, yy + 0.011 * m, clr + Tc, 0.003 * m, webC, trimC, false);
       }
+      yield;
       // Contoured ballistic throat/collarbone yoke
-      _throatYoke(B, ch, S, F0, clr, _tone(mainC, 0.06), trimC, m);
+      _throatYoke(B, ch, S, F0, clr, _tone(mainC, 0.06), trimC, m); yield;
       // Crisp 3D MOLLE webbing rows on front & back plates
       _molle(B, F0, 5, 0.09, 0.62, 0.0115 * m, 0.0045 * m, webC, trimC, 8, m);
       _molle(B, B0, 5, 0.09, 0.74, 0.0115 * m, 0.0045 * m, webC, trimC, 8, m);
@@ -957,6 +965,7 @@
       // Left shoulder PTT radio mic + cable
       const fPtt = _bagFrame(F0, 0.86, 0.80);
       _softPouch(B, fPtt, 0, 0, 0, 0.038 * mp, 0.052 * mp, 0.022 * md, polyC, buckC, null);
+      yield;
       // Side utility/flashbang pouches positioned cleanly behind arm swing
       const fR = bandF(-144);
       _softPouch(B, fR, 0, 0, 0, 0.068 * mp, 0.115 * mp, 0.050 * md, _tone(mainC, 0.06), trimC, buckC);
@@ -980,6 +989,7 @@
       _box(B, fh, 0, 0.008 * m, 0.009 * m, 0.120 * mp, 0.028 * mp, 0.014 * m, trimC);
     }
 
+    yield;
     const geo = B.geometry();
     geo.userData.armorMeta = { yB: yB, yT: yT, cy0: cy0, cy1: cy1, hw: hw };
     return (ARMOR_GEO[key] = geo);
@@ -999,6 +1009,7 @@
     const col = hex != null ? hex : ARMOR_KITS.swatVest.color;
     const key = L.y0.toFixed(4) + "|" + L.sy.toFixed(4) + "|" + L.sx.toFixed(4) + "|" + L.sz.toFixed(4) + "|" + out + "|" + col;
     if (DELT_GEO.has(key)) return DELT_GEO.get(key);
+    if (CBZ.cutFirst) CBZ.cutFirst(() => buildDeltoidPadGeo(ch, arm, hex));
 
     const B = new ArmorBuilder(5.2 / m);
     const r0 = L.rows[0], domeH = Math.max(r0[1] * L.sx, r0[2] * L.sz);          // (the top of the arm is a ball: character.js LIMB_SHAPES.armUp)
@@ -1407,6 +1418,18 @@
       if (out.length) ped._armorMeshes = out;
     }
     return true;
+  };
+
+  // the shapes of what cityArmorDressPed would put on this body, cut with pauses (then it finds them)
+  CBZ.cityArmorSteps = function* (ch, kitIds) {
+    for (const id of kitIds) {
+      const k = kit(id); if (!k || !ch) continue;
+      if (k.slot === "head") { if (CBZ.headwear) yield* CBZ.headwear.steps(ch, "ballistic", { variant: "swat" }); continue; }
+      yield* CBZ.charParts(function () {
+        vestGeo(ch, armorFit(ch), k.id);
+        if (k.id === "swatVest" && redesignOn()) for (const a of (ch.skinSlots && ch.skinSlots.arms) || []) buildDeltoidPadGeo(ch, a, k.color);
+      });
+    }
   };
 
   // ---- read a ped's kit record ----

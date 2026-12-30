@@ -105,8 +105,9 @@
     if (s !== "title") menuFree();
     else if (CBZ.jailHost && CBZ.jailHost.on) CBZ.jailHost.leave();
     if (s === "paused" && g.state !== "paused") pausedAt = performance.now();
+    const priorState = g.state;
     g.state = s;
-    CBZ.playLog?.log("state",s);
+    CBZ.playLog?.log("state",s,priorState);
     cardAhead();
     document.body.classList.toggle("state-playing", s === "playing");
     // the ARENA modes (survival + gungame) share one pair of result cards
@@ -893,7 +894,7 @@
         prev = performance.now();
       }
     }
-    let settle = 0, sn = 0;
+    let settle = 0, sn = 0, put = false;
     (function tick() {
       const t = performance.now(), d = t - prev; prev = t;
       if (CBZ.cardUp === 1 && g.state === "playing" && t < first) { deadline = t + cap; since = t; lastSig = sig(); requestAnimationFrame(tick); return; }
@@ -928,6 +929,8 @@
           if (++sn < (CBZ.isMobileDevice ? 6 : 4) || !(cheap >= 3 && Math.max.apply(null, last8.slice(-3)) < 45 || sn >= 5 && calm) && t - settle < 2000) { requestAnimationFrame(tick); return; }
           settle = -1; requestAnimationFrame(tick); return;
         }
+        // (and what was made for all this and lies on a shelf now is packed: core/heldpack.js put)
+        if (!put && g.state === "playing" && CBZ.held && CBZ.held.put && !(put = CBZ.held.put(40))) { requestAnimationFrame(tick); return; }
         CBZ.cardUp = 0; CBZ.cardStill = false; if (CBZ.beforePlayDrop) CBZ.beforePlayDrop(); done(); return; }
       requestAnimationFrame(tick);
     })();

@@ -7677,7 +7677,10 @@
       wealth: spec.wealth, archetype: "official",
       src: "govcomplex:" + site.id,
     };
-    if (CBZ.cityPostNpc) { try { p = CBZ.cityPostNpc(seat.x, seat.z, opts); } catch (e) { p = null; } }
+    // (he is made a piece at a time: the tick asks again until he is there)
+    const H = site._postH || (site._postH = {});
+    if (CBZ.cityPostNpc) { try { p = CBZ.cityPostSoon ? CBZ.cityPostSoon(H, seat.x, seat.z, opts) : CBZ.cityPostNpc(seat.x, seat.z, opts); } catch (e) { p = null; } }
+    if (!p && H.J) return;
     if (!p && CBZ.cityMakePed && CBZ.cityPeds) {
       try {
         p = CBZ.cityMakePed(seat.x, seat.z, rng, opts);

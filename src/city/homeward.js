@@ -215,7 +215,9 @@
 
   function dress(p, k) {
     const q = RS.parse(k); if (!q || q.i >= 10 || !p.char || p._leased || !CBZ.paintPerson || !CBZ.streetLife || !CBZ.streetLife.lookOf) return; if (RS.met(k)) p.nameKnown = true;
-    const look = CBZ.streetLife.lookOf(k); if (look != null) try { CBZ.paintPerson(p, look, k); } catch (e) {}
+    const look = CBZ.streetLife.lookOf(k); if (look == null) return;
+    // (nobody has seen him yet: his clothes a piece at a time, and he shows himself in them: peds.js cityTailorLook, dressed)
+    const on = function () { CBZ.paintPerson(p, look, k); }; try { if (p._spawnHidden && CBZ.cityTailorLook) CBZ.cityTailorLook(p, on); else on(); } catch (e) {}
   }
   /* THE ROOMS OF A HOUSE in the world's metres: [{ type, label, k, x, y, z, w, d, r }], x and z its middle (city/takeover.js: where
      somebody hides, where his men stand) */

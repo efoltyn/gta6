@@ -138,7 +138,6 @@
   CBZ.isFighterUnit = function (id) {
     return id === "f35" || id === "harrier" || id === "f16" || id === "f15" || id === "rafale";
   };
-  const SHAPES = Object.create(null);
   function unitBuild(id, o) {
     o = o || {};
     // the launchers' ammunition truck is the cargo truck with a crane and rounds on it (city/ammotruck.js)
@@ -158,7 +157,6 @@
     if (!b || !b.group) return null;
     const g = b.group, rig = b.rig || g.userData.rig || null;
     // (the kind's shapes stay with its file when the last of them has gone: held packed, core/heldpack.js)
-    const shelf = truck ? "ammo_truck" : id; if (!SHAPES[shelf]) { const S = SHAPES[shelf] = {}; let n = 0; g.traverse(function (o) { if (o.geometry && o.geometry.attributes) S[n++] = o.geometry; }); (CBZ.heldShelves = CBZ.heldShelves || []).push(S); }
     if (rig && typeof rig.mark === "function") { try { rig.mark(nation, ground, sc); } catch (e) {} }
     if (rig && rig.settle) { try { rig.settle(); } catch (e) {} }
     g.rotation.order = "YXZ";

@@ -305,7 +305,7 @@
   function wheels(p, i, x, z, h) {
     const t = p.gang.type, sed = "Adler Kanzler", suv = "Bison Frontier", own = KIND[p.kind].model && KIND[p.kind].model(p, i), low = /^(bag|mug)$/.test(p.kind), name = own ? own[0] : low ? t === "syndicate" ? sed : t === "brawlers" ? "Bison Rampart" : "Bison Eldorado" : t === "syndicate" ? sed : t === "brawlers" ? "Bison Rampart" : i === 1 && p.kind === "boss" ? sed : suv;
     const dark = [0x0b0c0f, 0x14161a, 0x1b1517][str(p.gang.id) % 3], c = CBZ.cityAddParkedCar && CBZ.cityAddParkedCar(x, z, h, { modelName: name, color: own && own[1] != null ? own[1] : low && t !== "syndicate" ? mix(p.gang.color, 0.55) : dark, force: true }); if (!c || !c.pos) return null;
-    c._persist = true; c.npcDriver = null; c._gangRide = p.gang.id; if (c._deferred && CBZ.cityMaterializeCar) try { CBZ.cityMaterializeCar(c); } catch (e) {} if (CBZ.carOccupancyClear) CBZ.carOccupancyClear(c); return c;
+    c._persist = true; c.npcDriver = null; c._gangRide = p.gang.id; if (c._deferred) try { CBZ.cityDispatchCar(c); } catch (e) {} if (CBZ.carOccupancyClear) CBZ.carOccupancyClear(c); return c;
   }
   const side = function (c, r, f) { const h = c.heading || 0; return { x: c.pos.x - Math.cos(h) * r + Math.sin(h) * f, z: c.pos.z + Math.sin(h) * r + Math.cos(h) * f }; };
 

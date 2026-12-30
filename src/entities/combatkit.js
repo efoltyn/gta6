@@ -519,7 +519,7 @@
   /* ============================================================ THE CARRIER */
   const GEO = Object.create(null), KNEE = Object.create(null);
   (CBZ.wornShelves || (CBZ.wornShelves = [])).push(GEO, KNEE);       // (what nobody wears any more goes: character.js geoForget)
-  function geometry(ch, loadout, kitHex, lod) { const it = geometrySteps(ch, loadout, kitHex, lod); let r; do r = it.next(); while (!r.done); return r.value; }
+  function geometry(ch, loadout, kitHex, lod) { return CBZ.cutWhole(() => geometrySteps(ch, loadout, kitHex, lod)); }
   // (the same in pieces: twelve milliseconds for the first man of each build in each country's cloth)
   function* geometrySteps(ch, loadout, kitHex, lod) {
     const L = LOADOUTS[loadout], S = ch && ch.torsoShape;
@@ -528,6 +528,7 @@
     const m = 1 / scaleOf(ch);
     const key = S.key + "|" + loadout + "|" + kitHex + "|" + (far ? 2 : 1) + "|" + m.toFixed(4);
     if (GEO[key]) return GEO[key];
+    yield 0;
     const B = new Builder();
     const kit = kitHex, dk = tone(kit, -0.22), web = tone(kit, -0.12), edge = tone(kit, -0.3);
     const sz = Math.min(1, S.vs);
@@ -1025,7 +1026,14 @@
     ch._combatKit = null;
     if (K.eyewear) CBZ.eyewear?.sync?.(ch);
   }
-  function wear(ch, spec) { const it = wearSteps(ch, spec); let r; do r = it.next(); while (!r.done); return r.value; }
+  // (asked for by whoever dresses him in pieces: the cloth and the carrier are there before anything he wears comes off)
+  function ready(ch, spec) {
+    const L = spec && LOADOUTS[spec.loadout]; if (!L || !ch || !ch.body || !ch.torsoShape || ch.child || ch.ageYears != null && ch.ageYears < 16 || spec.loadout === "civilian") return;
+    const N = L.police ? SWAT : nation(spec.nation);
+    if (N.camo && !L.police && !CAMO_MAT.has(N.camo + "|")) CBZ.cutFirst(() => camoMaterial(N.camo), () => prepare(spec.nation));
+    geometry(ch, spec.loadout, N.kit, 1);
+  }
+  function wear(ch, spec) { if (CBZ.cutAsked()) ready(ch, spec); const it = wearSteps(ch, spec); let r; do r = it.next(); while (!r.done); return r.value; }
   /* THE SAME, A PIECE AT A TIME (core/loop.js CBZ.inPieces), for whoever is dressed where nobody can see him yet; and what a
      whole country's men share, made before the first of them is: prepare(nation). */
   function* prepare(id) {

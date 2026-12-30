@@ -1,6 +1,7 @@
 /* WebGL can lose the drawing context without losing the JS world. Keep the
    canvas and the session. Three rebuilds its renderer first, then the owners
-   below recreate their own GPU-only caches. Never navigate on graphics loss. */
+   below recreate their own GPU-only caches. If restoration stalls, keep listening while offering a
+   manual restart from the most recent checkpoint. */
 (function () {
   "use strict";
   const CBZ = window.CBZ;
@@ -16,6 +17,7 @@
 
   const A = { lost: 0, restored: 0, hiddenPauses: 0, audioResumes: 0,
     failed: 0, lastMs: 0, lastDrawMs: 0, phase: "ready" };
+  const GONE = 20;
   let contextLost = false, lostAt = 0, bound = null, generation = 0;
   // Distinguish an interrupted recovery from an ordinary navigation on next boot.
   const key = "cbz.graphics";
@@ -43,6 +45,7 @@
         "box-shadow:0 10px 30px rgba(0,0,0,.5); pointer-events:none;";
       document.body.appendChild(notice);
     }
+    notice.style.pointerEvents = "none";
     notice.textContent = msg;
     notice.style.display = "block";
   }
@@ -81,11 +84,34 @@
     setTimeout(() => {
       if (generation === id && CBZ.graphicsSuspended && document.body) say("Restoring graphics…");
     }, 600);
+    let waited = 0;
+    const watch = setInterval(() => {
+      if (generation !== id || !contextLost) { clearInterval(watch); return; }
+      if (document.hidden || ++waited < GONE) return;
+      clearInterval(watch);
+      record("waiting");
+      say("Still restoring graphics… ");
+      if (!CBZ.sameSpot?.leave) return;
+      const retry = document.createElement("button");
+      retry.textContent = "Restart from save";
+      retry.type = "button";
+      retry.style.cssText = "font:inherit;padding:10px 14px;border:0;border-radius:12px;margin:6px";
+      retry.onclick = () => {
+        if (generation !== id || !contextLost || retry.disabled) return;
+        retry.disabled = true;
+        CBZ.playLog?.log("contextRetry");
+        try { if (CBZ.game?.mode === "city") CBZ.cityWorldCommit?.(); } catch (_) {}
+        CBZ.sameSpot.leave("context");
+      };
+      notice.style.pointerEvents = "auto";
+      notice.appendChild(retry);
+    }, 1000);
   }
 
   function onRestored() {
     if (!contextLost) return;
     contextLost = false;
+    say("");
     A.restored++;
     const id = generation;
     queueMicrotask(() => {

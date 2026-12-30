@@ -880,7 +880,7 @@
     if (!CBZ.cityRedressPed) return;
     if (CBZ.npcTransitionSafe &&
         !CBZ.npcTransitionSafe(ped.pos.x, ped.pos.z, { minDistance: 18, maxDistance: 400 })) return;
-    try { CBZ.cityRedressPed(ped); } catch (e) {}
+    try { (CBZ.cityRedressSoon || CBZ.cityRedressPed)(ped); } catch (e) {}
   }
 
   // BECOME A BUM. This is aigoals.js's eviction recipe (tryEvict), which is
@@ -1149,20 +1149,39 @@
      put on him in the step he was minted all the same, the longest thing a clerk or a guest cost: 30 to 60 ms each (looks/shopprof).
      (On a desktop still, till 27 Dec: a shopkeeper there was 100 to 150.) Now he stands there in his plain colours, unseen, and is dressed a piece at a time (outfits.js cityDressSteps); he is not shown
      before that is done (the reveal at 95.5), three seconds at the most, and whoever dresses him otherwise meanwhile has the last word. */
-  function tailored(opts) { return !!(CBZ.inPieces && CBZ.cityDressSteps && !CBZ.cardUp && !opts.allowVisibleSpawn && g.state === "playing"); }
+  // (_street: a body of the street's pool, made far off for whoever walks up next. It stood there and was dressed whole, 80 to 265 ms)
+  function tailored(opts) { return !!(CBZ.inPieces && CBZ.cityDressSteps && !CBZ.cardUp && (!opts.allowVisibleSpawn || opts._street) && g.state === "playing"); }
   function tailor(p, fit) {
     const ch = p.char, n = ch._dressN | 0;
     p._tailorT = CBZ.now || performance.now();
-    p._tailorJ = CBZ.inPieces((function* () {
+    const J = CBZ.inPieces((function* () {
       try {
         const issue = p._navalMission && fit.kit === "rifleman" && CBZ.combatKit?.wearSteps ? {} : null;
         const it = CBZ.cityDressSteps(ch, fit.colors, fit, issue);
         while ((ch._dressN | 0) === (issue?.version ?? n) && !p.dead && p.char === ch) { if (it.next().done) break; yield; }
-      } finally { p._tailorJ = null; }
+      } finally { if (p._tailorJ === J) p._tailorJ = null; if (p.armed && CBZ.gunSoon) CBZ.gunSoon(p); }      // (not another's, who dresses him by now: cityTailorLook)
     })(), { name: "somebody's clothes", soon: true });      // (a few ms, and he is waited for)
+    p._tailorJ = J;
   }
+  CBZ.cityTailor = function (p, fit) { if (p._tailorJ) p._tailorJ.drop(); if (fit !== p._wornOutfit) p._castFit = fit.id; tailor(p, fit); };
+  /* THE SAME FOR WHOEVER IS GIVEN A PASSER-BY'S LOOK (streetlife.js, a driver seen through his window: vehicles.js occPromoteSeat).
+     paint(): paints him; the cut of his clothes, his hat and the hair under it were made in that step too, 40 to 190 ms, in the middle
+     of a crash as well. -> the job at it, or null: there was nothing to cut. He stays unseen till it is done. */
+  CBZ.cityTailorLook = function (p, paint) {
+    const cut = []; CBZ.lookShapeLater = cut; try { paint(); } finally { CBZ.lookShapeLater = null; }
+    const all = function* () { for (const it of cut) { yield* it; yield; } };
+    if (!cut.length) return null;
+    if (!CBZ.inPieces || CBZ.cardUp || g.state !== "playing") { for (const it of all()); return null; }
+    p._tailorT = CBZ.now || performance.now();
+    const J = CBZ.inPieces((function* () { try { yield* all(); } finally { if (p._tailorJ === J) p._tailorJ = null; } })(), { name: "a passer-by's clothes", soon: true, ms: function () { return 4; } });
+    return (p._tailorJ = J);
+  };
   // may he be seen? (dressed; or it has taken too long, then at once)
-  function dressed(p) { const J = p._tailorJ; if (!J || J.done) return true; if ((CBZ.now || performance.now()) - p._tailorT < 3000) return false; J.finish(); return true; }
+  // (after a second it goes before everything else, and only after five is the rest of it done in one step: 100 ms of one, whole)
+  function dressed(p) {
+    const J = p._tailorJ; if (!J || J.done) return true; const t = (CBZ.now || performance.now()) - p._tailorT;
+    if (t < 5000) { if (t > 1000 && J.first) J.first(t > 2500 ? 14 : 8); return false; } J.finish(); return true;
+  }
   function makePed(x, z, r, opts) {
     opts = opts || {};
     const ag = A0();
@@ -1318,7 +1337,9 @@
     const eye = mobEye || (CBZ.cardUp === 1 && g.mode === "city" && !opts.later && !opts.allowVisibleSpawn && CBZ.player?.pos);
     const lod = eye && (x-eye.x)**2 + (z-eye.z)**2 > (mobEye ? MOB_LOD_OUT2 : LOD_OUT2) ? 2 : 1;
     // (opts.later: whoever can wait has what is missing for this body cut first, takes nobody now and asks again with the same dice)
-    if (opts.later && _faceSeed != null && CBZ.characterTry) { const q = seededRig(_faceSeed, _look, true, lod); if (typeof q === "function") { opts.later(q); return null; } _made1 = q; }
+    const _kept = opts._postRig && opts._postRig.body;                  // (cut and put together before he was wanted: cityPedSoon)
+    if (_kept) { _made1 = _kept; opts._postRig.body = null; }
+    else if (opts.later && _faceSeed != null && CBZ.characterTry) { const q = seededRig(_faceSeed, _look, true, lod); if (typeof q === "function") { opts.later(q); return null; } _made1 = q; }
     const ch = _rigless ? null : _made1 || (_faceSeed != null ? seededRig(_faceSeed, _look, false, lod) : makeCharacter(_look, lod));
     const _grp = _rigless ? new THREE.Group() : ch.group;
     _grp.position.set(x, 0, z);
@@ -1386,6 +1407,7 @@
     // recolorRig paints it); gang peds get a solid shirt + a bandana MESH;
     // business/tycoon get a composed blazer/shirt/tie (or the apex tux). Flip
     // the flag false to bring the painted basics seams back for nobodies.
+    const _ahead = opts._postRig && opts._postRig.dry ? opts._postRig : null;       // (nobody is to be minted yet: his body and what he will wear, madeSteps)
     const _plain = !CBZ.CONFIG || CBZ.CONFIG.CITY_PLAIN_CIVVIES == null || !!CBZ.CONFIG.CITY_PLAIN_CIVVIES;
     let _castFit = null, _deferredFit = null, _tailorFit = null;
     // ONE PERSON, ONE WARDROBE: dealt off his colours and his name (off the colours
@@ -1396,8 +1418,10 @@
       // age/band ride along so the wardrobe can refuse to put a four-year-old
       // in a tailored suit or a hi-vis work vest. Absent = adult, as before.
       const cast = CBZ.cityOutfitFor({ archetype, affluent, job: opts.job, nation: opts.nation, rank: opts.milRank, gang: opts.gang, isBoss: opts.isBoss, crewRank: opts.crewRank, vendor: opts.vendor, rng: r, seed: fitSeed, sex: gender, age: ageYears, band: (ch && ch.band) || "adult", shirt: outfit }), fit = named && named.colors ? named : cast;
+      if (_ahead) { _ahead.lod = lod; _ahead.body = ch; _ahead.fit = fit && fit.colors ? fit : null; return null; }
       if (fit && fit.colors) {
-        if (ch && tailored(opts)) _tailorFit = fit;
+        if (ch && _kept && opts._postRig.dressed === fit.id) opts._postRig.dressed = null;      // (he has it on)
+        else if (ch && tailored(opts)) _tailorFit = fit;
         else if (ch) CBZ.cityRecolorRig(ch, fit.colors, fit);
         else _deferredFit = fit;
         _castFit = fit.id;                          // stamped on the ped below (redress revert read)
@@ -1408,6 +1432,7 @@
       // bare forearm survives.
       else if (ch && !opts.outfit && !_plain && CBZ.cityApplyClothes && !shortSleeve) CBZ.cityApplyClothes(ch, { id: "basics", colors: { torso: outfit } });
     }
+    if (_ahead) { _ahead.lod = lod; _ahead.body = ch; return null; }
     // cash: econ.rollCashFor(archetype, wealth, r) when present, else a who-aware
     // fallback (boss/tycoon fat, dealer big, ordinary modest). Guarded per contract.
     const econOpts = affluent ? { affluent: true } : null;
@@ -1624,10 +1649,10 @@
       }
     }
     ped._made = { look: _look, seed: _faceSeed };          // (what he was built from: net/networld.js builds him again on another player's machine)
-    if (_tailorFit) { if (ped._spawnHidden) tailor(ped, _tailorFit); else CBZ.cityRecolorRig(ch, _tailorFit.colors, _tailorFit); }
+    if (_tailorFit) { if (ped._spawnHidden || opts._street) tailor(ped, _tailorFit); else CBZ.cityRecolorRig(ch, _tailorFit.colors, _tailorFit); }
     // The mobile crowd scheduler owns this tier from creation. No
     // duplicate handoff through facial.js or a queued swap on first sight.
-    if (mobEye && ch && !_made1) { ped._handLod = lod; ch._lodExt = true; }
+    if (mobEye && ch) { ped._handLod = _kept ? opts._postRig.lod : lod; ch._lodExt = true; }
     if (_rigless) {
       ped._rigRel = { fresh: true, look: _look, fit: _deferredFit, shortSleeve: shortSleeve, plain: _plain, outfit: outfit, jobRecast: jobRecast, noOutfit: !opts.outfit };
     } else {
@@ -1637,30 +1662,56 @@
       // the part through the one chokepoint — the spawn paint above ran off
       // opts.job, which predates the recast. Only the jobs outfits.js actually
       // recognizes repaint; the rest keep their street basics (no double pass).
-      if (jobRecast && /security|guard|vendor/i.test(job) && CBZ.cityRedressPed) CBZ.cityRedressPed(ped);
+      if (jobRecast && /security|guard|vendor/i.test(job) && CBZ.cityRedressPed) {
+        const f = ped._spawnHidden && tailored(opts) && CBZ.cityFitNow ? CBZ.cityFitNow(ped) : null;
+        if (f && f.colors) CBZ.cityTailor(ped, f); else CBZ.cityRedressPed(ped);
+      }
+      if (ped.armed && !ped._tailorJ && CBZ.gunSoon) CBZ.gunSoon(ped);
     }
     return ped;
   }
   // Spread a cold actor across updates. A retry must see the same face, build,
   // clothes and RNG draws. Only the last attempt posts anyone to the world.
   // The owner can discard the iterator if the boat or mission disappears.
-  CBZ.cityPedSteps = function* (rng, spawn) {
-    const draws = [], budget = 5;
+  // (rig: { body, fit, dressed }. again(): spawn once more with the same dice and nobody minted, -> what was missing for him, or null)
+  function* madeSteps(rig, again) {
+    rig.dry = true;
+    for (let n = 0; n < 60; n++) {
+      const cut = again(); if (!cut) break; yield;
+      if (cut.steps) yield* cut.steps(); else cut(); yield;
+    }
+    const f = rig.fit, ch = rig.body; if (!ch || !f || !CBZ.cityDressSteps) return;
+    yield; yield* CBZ.cityDressSteps(ch, f.colors, f); rig.dressed = f.id;      // (his clothes too: whoever is posted in sight was dressed in the step he was minted, 100 to 450 ms)
+  }
+  CBZ.cityPedSteps = function* (rng, spawn, more) {          // (more(ch): a generator for whatever else he will put on)
+    const draws = [], budget = 5, rig = {};
     let cut, cursor;
     function roll() { if (cursor === draws.length) draws.push(rng()); return draws[cursor++]; }
-    const stage = { _postRig: {}, later(work) { cut = work; } };
+    const stage = { _postRig: rig, later(work) { cut = work; } };
     let until = performance.now() + budget;
-    for (let n = 0; ; n++) {
-      cursor = 0; cut = null;
-      if (n === 48) stage.later = null; // bounded fallback if a cache keeps evicting the part
-      const ped = spawn(roll, stage);
-      if (!cut) return ped;
-      if (performance.now() >= until) { yield; until = performance.now() + budget; }
-      if (cut.steps) {
-        for (const _ of cut.steps()) if (performance.now() >= until) { yield; until = performance.now() + budget; }
-      } else cut();
-      if (performance.now() >= until) { yield; until = performance.now() + budget; }
+    for (const _ of madeSteps(rig, () => { cursor = 0; cut = null; spawn(roll, stage); return cut; })) if (performance.now() >= until) { yield; until = performance.now() + budget; }
+    if (more && rig.body) for (const _ of more(rig.body)) if (performance.now() >= until) { yield; until = performance.now() + budget; }
+    rig.dry = false; cursor = 0;
+    return spawn(roll, { _postRig: rig });
+  };
+
+  /* THE SAME FOR WHOEVER ASKS ON A BEAT (a shop that wants its clerk, a gate its sentry): each made his man whole in the step he found the
+     place empty, 60 to 170 ms, and three of them in one step where three were missing. H is the asker's own note, an empty object he
+     keeps with the place. spawn(roll, stage) ends in makePed, with `stage` among the options and roll() for the dice, and nothing is
+     done with nobody. -> the man, or null: he is being made, ask again on the next beat (H.J: he is at it; else there is nobody to be
+     had). What is asked for the second time is the same man, and he is there already. */
+  CBZ.cityPedSoon = function (H, rng, spawn) {
+    if (H.J && !H.J.done) return null;
+    const draws = H.draws || (H.draws = []); let cursor = 0, cut = null;
+    const roll = function () { if (cursor === draws.length) draws.push(rng()); return draws[cursor++]; };
+    if (!H.J && CBZ.inPieces && CBZ.characterTry && !CBZ.cardUp && g.state === "playing") {
+      const rig = H.rig = {}, stage = { _postRig: rig, later: function (w) { cut = w; } };
+      H.J = CBZ.inPieces(madeSteps(rig, function () { cut = null; cursor = 0; spawn(roll, stage); return cut; }), { name: "somebody for a post", near: true });
+      return null;
     }
+    const rig = H.rig || {}; rig.dry = false;
+    H.J = H.rig = H.draws = null;
+    return spawn(roll, { _postRig: rig });
   };
 
   CBZ.cityMakePed = makePed;        // used by gangs.js / social.js
@@ -10029,7 +10080,7 @@
       if (p.poseCower > 0) p.poseCower -= dt;   // brief flinch/cringe at gunfire+blasts
       if (p._scareT > 0) p._scareT -= dt;       // hobo-jumpscare lunge marker (transient)
       if (p.tweakT > 0) p.tweakT -= dt;
-      if (p._tailorJ && !p._spawnHidden) p._tailorJ.finish();      // (somebody else has shown him)
+      if (p._tailorJ && !p._spawnHidden && !p._parked) p._tailorJ.finish();      // (somebody else has shown him)
       if (p.npcHeat > 0) { p.npcHeat = Math.max(0, p.npcHeat - dt * 4); }
       if (p.offenseT > 0) p.offenseT -= dt;
       if (p.ko > 0 && !p.dead) p.ko = Math.max(p.char?._searchTake ? 0.05 : 0, p.ko - dt);

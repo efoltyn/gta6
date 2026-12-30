@@ -43,8 +43,11 @@
 
   // ---------------------------------------------------------------- the road he is on: which, and which way
   function road(p,h){for(const [n,[a0,b0,u,v]] of (F.routes||[]).entries()){const along=a0!==u,W=F.way(n),t0=along?p.x:p.z;if(W.bends.some(q=>q[1]>t0-300&&q[0]<t0+300))continue;/* (they lie in wait where a man sees them too late, and the car across the road stands square to it: not in a curve) */const a=along?a0:a0+W.off(t0),b=along?b0+W.off(t0):b0,o=along?Math.abs(p.z-b):Math.abs(p.x-a),t=along?p.x:p.z,lo=Math.min(along?a0:b0,along?u:v),hi=Math.max(along?a0:b0,along?u:v);if(o>13||t<lo||t>hi)continue;const s=(along?Math.sin(h):Math.cos(h))<0?-1:1;return{along,s,c:along?b:a,t,lo,hi,at:(n,side)=>{const q=t+s*n;return along?{x:q,z:b+(side||0)*s,in:q>lo+20&&q<hi-20}:{x:a-(side||0)*s,z:q,in:q>lo+20&&q<hi-20};},h:along?s*Math.PI/2:s>0?0:Math.PI};}return null;}
-  function make(x,z,h,name,color){const c=C.cityAddParkedCar&&C.cityAddParkedCar(x,z,h,{modelName:name,color,force:true});if(!c||!c.pos)return null;c._persist=true;c.npcDriver=null;if(c._deferred&&C.cityMaterializeCar)try{C.cityMaterializeCar(c);}catch(e){}return c;}
-  function man(x,z,k){const W=["Shotgun","Pistol","Pistol"][k%3],m=C.cityPostNpc&&C.cityPostNpc(x,z,{src:"roadmen",kind:"civilian",archetype:"laborer",outfit:["hoodie","work","hoodie"][k%3],aggr:.75,armed:true,weapon:W,hp:105,wealth:.2,behavior:"defensive"});if(!m)return null;F.part(m);m.ammo=30;m.job="highwayman";m._roadman=1;if(C.actorHolster)C.actorHolster(m,true);walk(m,x,z);return m;}
+  function make(x,z,h,name,color){const c=C.cityAddParkedCar&&C.cityAddParkedCar(x,z,h,{modelName:name,color,force:true});if(!c||!c.pos)return null;c._persist=true;c.npcDriver=null;if(c._deferred)try{C.cityDispatchCar(c);}catch(e){}return c;}
+  // (the three who lie in wait are made a piece at a time before the car across the road is there: manReady, city/occupy.js cityPostAhead)
+  const AHEAD=[];
+  const manReady=p=>{if(!C.cityPostAhead)return true;if(!AHEAD.length)AHEAD.push({},{},{});return AHEAD.map((H_,k)=>man(p.x,p.z,k,H_)).every(Boolean);};
+  function man(x,z,k,ask){const W=["Shotgun","Pistol","Pistol"][k%3],H_=!ask&&AHEAD[k]&&AHEAD[k].J&&AHEAD[k].J.done?AHEAD[k]:null,post=ask?C.cityPostAhead.bind(null,ask):H_?C.cityPostSoon.bind(null,H_):C.cityPostNpc,m=C.cityPostNpc&&post(x,z,{src:"roadmen",kind:"civilian",archetype:"laborer",outfit:["hoodie","work","hoodie"][k%3],aggr:.75,armed:true,weapon:W,hp:105,wealth:.2,behavior:"defensive"});if(ask)return m!==false;if(H_)AHEAD[k]={};if(!m)return null;F.part(m);m.ammo=30;m.job="highwayman";m._roadman=1;if(C.actorHolster)C.actorHolster(m,true);walk(m,x,z);return m;}
   const gone=m=>{if(!m)return;fell(m);if(m.dead)return;if(C.cityPostRelease)try{C.cityPostRelease(m,"off");}catch(e){}if(C.cityUnpostNpc)C.cityUnpostNpc(m);};
   const roll=c=>{c._propParked=false;c._crewIn=true;c.ai=true;c.abandoned=false;c.road=null;};
   const drive=(c,to,v)=>{roll(c);if(C.cityRouteDrive)C.cityRouteDrive(c,Object.assign({topV:v||17,offRoadTopV:9,allowOffRoad:true,stopDist:6,dirty:true},to.target?{mode:"pursuit",target:to.target}:{mode:"goto",goalX:to.x,goalZ:to.z}));};
@@ -158,7 +161,8 @@
     for(const j of JOBS.slice())carry(j,t);if(S.mode){step(t);}
     const c=C.player.driving&&C.player._vehicle,v=c?Math.abs(c.v||0):0,R=c&&v>6?road(p,c.heading||0):null;lorry(t,p,R);if(S.mode)return;
     if(S.cool>0)S.cool-=t*(S.tip&&S.cool>25?6:1);if(S.tip>0)S.tip-=t;if(!R||peopled(p.x,p.z,40))return;S.m+=v*t;if(S.m<420||S.cool>0)return;
-    const w=worth(c),k=F.roadRoll({m:S.m,night:dark(),load:w,tip:S.tip>0,k:++S.n,d:day()});S.m=0;if(F.coach&&F.coach.car===c){if(k)trap(R,{side:4.8});}else if(k==="trap")trap(R)||follow(R);else if(k==="follow")follow(R);if(S.mode)S.tip=0;
+    if(S.due!=null){if(!manReady(p)&&(S.due-=t)>0)return;}
+    const w=worth(c),k=S.due!=null?"trap":F.roadRoll({m:S.m,night:dark(),load:w,tip:S.tip>0,k:++S.n,d:day()});if(k==="trap"&&S.due==null&&!manReady(p)){S.due=4;return;}S.due=null;S.m=0;if(F.coach&&F.coach.car===c){if(k)trap(R,{side:4.8});}else if(k==="trap")trap(R)||follow(R);else if(k==="follow")follow(R);if(S.mode)S.tip=0;
   });
   // somebody at the yard counts what you load (goods.js)
   F.roadTip=cost=>{if(cost>=380&&H(day()*3.1,++S.n,0xf04)<(dark()?.6:.28))S.tip=400;};

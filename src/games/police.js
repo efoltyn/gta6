@@ -252,7 +252,9 @@
   // the suspended ceiling the rooms are lit from, and an interior partition's thickness
   const CEIL = 3.8, PT = 0.2;
 
-  function build(ctx, venue) {
+  function build(ctx, venue) { const it = steps(ctx, venue); while (!it.next().done) {} }
+  // (a room at a time when you come by it in play: core/packages.js. Whole it was four tenths of a second on a phone)
+  function* steps(ctx, venue) {
     C = ctx;
     const g = venue.group;
     // Site venues do not claim a generated lot. Reserve the verified precinct
@@ -302,6 +304,7 @@
       meshGeos.push(geo);
     };
 
+    yield;
     // ---- shell: floor slab, perimeter walls (front door gap x[-2,2]), ceiling
     {
       const tile = ctx.canvasTex(256, 256, (cc, w, h) => {
@@ -347,6 +350,7 @@
       const nx = Math.round(Math.sin(ry || 0)), nz = Math.round(Math.cos(ry || 0));
       W(x - nx * 0.028, y, z - nz * 0.028, nz ? w + 0.08 : 0.04, h + 0.08, nz ? 0.04 : w + 0.08, o.frame || 0x1c1e22);
     };
+    yield;
     // the suspended ceiling: the rooms are 3.8 m high under it (they were 5 m,
     // a warehouse's height, with every sign and screen hung at half of it)
     W(0, CEIL + 0.03, -5, 31.4, 0.06, 29.4, 0xd6d8d0);
@@ -373,6 +377,7 @@
       }
     }
     B(0, WALL_H - 0.6, 10, 4.4, 1.4, T, PAL.wall);          // lintel over the door
+    yield;
     // the entrance: sidelights, a transom, two glazed leaves standing open inward
     /* THE LEAVES HANG ON THEIR HINGES (city/interior_programs.js cityUnitDoors: a hand on the push bar, systems/bodydoors.js) and
        fall shut behind whoever came through (streetDoors below). They stood swung in for good, drawn into the wall's own mesh. */
@@ -422,6 +427,7 @@
     W(0, 4.3, 10.45, 5.5, 0.74, 0.3, STONE_L);
     W(0, 4.72, 10.48, 5.8, 0.1, 0.4, STONE);
     plate(0, 4.3, 10.625, 5.0, 0.56, "#1b2a44", "#e8e4d4", ["POLICE    PRECINCT 13"], 0, { frame: 0xd8b84a });
+    yield;
     // plinth and parapet, all four sides
     for (const e of [-1, 1]) {
       W(e * 9.15, 0.25, 10.33, 14.3, 0.5, 0.08, STONE);
@@ -453,6 +459,7 @@
       // edge lights at the pad's corners
       if (k) for (const ex of [-5.2, 5.2]) for (const ez of [-10.2, 0.2]) { k.frame(ex, 0, ez, 0); k.cyl(0, WALL_H + 0.36, 0, 0.07, 0.09, 0.1, 0x2a2d31, "metal", 0, 0, 0, 8); k.cyl(0, WALL_H + 0.44, 0, 0.05, 0.05, 0.06, 0x7fe8a8, "glow", 0, 0, 0, 8); }
     }
+    yield;
     // rear wall (-Z): the fire door's opening is a door's width (it was a 4 m
     // gap with the door frame standing half inside the wall beside it)
     wallRun(-9, WALL_H / 2, -20, 14, WALL_H, T);
@@ -523,6 +530,7 @@
         col: col, runX: runX, w: w, h: h, hex: 0x4a525e, hinge: hinge, side: side, root: g, free: true, leaf: leaf || steelLeaf });
       if (d) { d.at = at || { x: x, z: z, runX: runX, w: w }; V_front.push(d); }
     };
+    yield;
     // PUBLIC / STAFF
     partition(-15.7, 3.4, -8.6, 3.4);                         // the lobby's wall west of the desk
     partition(-8.7, 1.2, -8.7, 3.4);                          // the desk's return
@@ -586,6 +594,7 @@
       troffer(13.9, -6); troffer(13.9, -9.5); troffer(11, -7);       // one in each cell, one in their corridor
     }
 
+    yield;
     // ---- METAL DETECTOR arch (the entry contract) at z=+8 -------------------
     if (k) {
       k.frame(0, 0, 8, 0);
@@ -601,6 +610,7 @@
     V.detLamp = ctx.box(g, 0, 2.36, 8, 0.32, 0.08, 0.12, new THREE.MeshBasicMaterial({ color: PAL.green }));
     ctx.solid(-1.55, 7.7, -1.05, 8.3); ctx.solid(1.05, 7.7, 1.55, 8.3);
 
+    yield;
     // ---- FRONT DESK — the corrupt sergeant's anchor (never leaves post) -----
     if (k) {
       k.frame(-6, 0, 3.4, 0);                                                        // public side = +z
@@ -654,6 +664,7 @@
     V.badgeMesh = badgeModel();
     V.badgeMesh.position.set(PODIUM[0] + 0.18, 1.245, PODIUM[1] + 0.05); V.badgeMesh.rotation.x = -Math.PI / 2 + 0.2; g.add(V.badgeMesh);
 
+    yield;
     // ---- WANTED BOARD (your own poster; Brisco studies it) ------------------
     // a framed cork board on the alcove's east wall: a header and the posters
     // pinned under it (the old header was a card facing INTO the wall)
@@ -678,6 +689,7 @@
       W(15.66, 2.0, 0, 0.06, 1.74, 2.76, 0x3a2e24);                                    // the frame
     }
 
+    yield;
     // ---- BULLPEN (west): coffee machine + break fridge + Reyes' case file ----
     if (k) {
       k.frame(-14.6, 0, -2, Math.PI / 2);                                             // faces +x
@@ -711,6 +723,7 @@
       k.box(0, 0.79, 0, 0.36, 0.04, 0.28, 0x2a2d33, "metal");                          // the tray
       for (let i = 0; i < 4; i++) k.box(0.01 * i, 0.815 + i * 0.012, 0.005 * i, 0.32, 0.01, 0.24, [0xd8b870, 0xe8d8a0, 0xd8b870, 0xc8a860][i], "solid", 0, 0.06 * i, 0);
     }
+    yield;
     // ---- DUTY ROSTER board (redraws per shift phase) on the west wall ------
     // A LIVE BOARD IS A SLAB, NOT PAINT: bezel 0.025 off the wall, the roster
     // face 0.025 proud of the bezel, so no two faces share a depth.
@@ -722,6 +735,7 @@
       m.castShadow = false; m.receiveShadow = false; g.add(m); }
     drawRoster(0);
 
+    yield;
     // ---- EVIDENCE CAGE (north-west): chain-link walls + gate + clerk + plate --
     cageWall(ctx, k, linkPanel, -11, -18, 8, 0.34);    // north
     cageWall(ctx, k, linkPanel, -11, -12, 8, 0.34);    // south
@@ -788,6 +802,7 @@
       V.flickTubes.push(tube.material);
     }
 
+    yield;
     // ---- INTERROGATION (north-east): viewing window + doc tray + the BOY -----
     if (k) {
       k.frame(11, 0, -15, 0);
@@ -815,6 +830,7 @@
     V.card = ctx.box(g, 6.02, 1.172, -12.4, 0.09, 0.002, 0.055, ctx.mat(0xf2eedc), 0.3);   // Ferro's card, once it is in the tray
     V.card.visible = false;
 
+    yield;
     // ---- HOLDING: two cells off their corridor, each a room with a barred
     //      front, a sliding door, a bench and a steel toilet. (It was one 4 m
     //      screen of bars with both ends open.) The boy starts in the first;
@@ -836,6 +852,7 @@
     plate(11, 2.5, -10.855, 1.2, 0.26, "#0c0f14", "#c8ccd4", ["INTERVIEW 1"]);
     plate(-1.455, 2.5, -3.0, 1.3, 0.28, "#0c0f14", "#c8ccd4", ["DETECTIVES"], Math.PI / 2);
 
+    yield;
     // ---- BOOKING (through the gate): prints, the mugshot wall, the property
     //      lockers, and the bench you wait on with one wrist on the rail.
     if (k) {
@@ -895,6 +912,7 @@
     ctx.solid(9.4, -3.52, 9.9, -0.48, 0, 0.5);
     plate(-1.455, 2.5, -9.5, 1.3, 0.3, "#0c1118", "#e8b23a", ["FINGERPRINTS"], Math.PI / 2);
 
+    yield;
     // ---- THE PUBLIC FLOOR: benches for whoever is waiting, the flags behind the desk
     if (k) {
       slatBench(k, 12.4, -3.6, 0, 2.4); slatBench(k, 10.4, -1.2, Math.PI / 2, 2.4); slatBench(k, -12.2, 3.8, 0, 2.4);
@@ -910,6 +928,7 @@
     }
     ctx.solid(11.2, -3.9, 13.6, -3.35, 0, 0.5); ctx.solid(10.1, -2.4, 10.66, 0, 0, 0.5); ctx.solid(-13.4, 3.5, -11, 4.06, 0, 0.5);
 
+    yield;
     // ---- REAR FIRE DOOR: a pair of steel leaves in a frame. The left one is
     //      propped open (the stash route out, past the dog); the right is shut.
     {
@@ -927,6 +946,7 @@
     V.fireDoorCol = ctx.solid(0, -20.15, 1.0, -19.85);
     ctx.solid(-1.03, -21.3, -0.92, -20.3);
 
+    yield;
     // ---- K-9 KENNEL (rear alley, past the fire door) — the toll booth -------
     penFence(ctx, k, linkPanel, 0, -25.5, 5.6, 0.34);   // outer
     penFence(ctx, k, linkPanel, -2.6, -23.6, 0.34, 4);
@@ -941,10 +961,12 @@
       k.cyl(0, 1.38, 0, 0.03, 0.03, 1.44, 0x2a2420, "solid", Math.PI / 2, 0, 0, 6);    // ridge
       k.cyl(-0.8, 0.05, -0.8, 0.14, 0.12, 0.08, 0x8a9098, "metal", 0, 0, 0, 14);       // the water bowl
     }
+    if (CBZ.dogModel && CBZ.dogModel.ahead) { yield* CBZ.dogModel.ahead("shepherd", 13, undefined, 0x1b1a19); yield; }
     buildRex(ctx, g, 0, -24);
     V.steak = ctx.box(g, 0.75, 0.04, -23.5, 0.2, 0.035, 0.14, ctx.mat(0x8a2f2a), 0.5);   // the steak, once it is in the pen
     V.steak.visible = false;
 
+    yield;
     // ---- BONDSMAN booth (outside the front, east) — both money paths start --
     if (k) {
       k.frame(18.5, 0, 6, Math.PI);                                                    // Lou sits +z, customers -z
@@ -1015,10 +1037,12 @@
       plate(20.88, 1.55, KZF + 0.085, 1.5, 0.9, "#f2eedc", "#7a1f24", ["BAIL BONDS", "24 HRS  CASH ONLY", "NO QUESTIONS"], 0, { frame: 0x3a2a1c });
     }
 
+    yield;
     // ---- EXTRACTION beater at the curb. Its own group and its own merged
     //      meshes, because the ending is this car LEAVING (see carLeaves).
     V.car = new THREE.Group(); V.car.userData.mover = true; V.car.position.set(CAR[0], 0, CAR[1]); g.add(V.car);
     { let car = null;                                                                      // the street's own muscle car, in brown
+      if (CBZ.cityCarTemplateSteps) { yield* CBZ.cityCarTemplateSteps("muscle"); yield; }
       try { car = CBZ.cityBuildPlayerCarVisual && CBZ.cityBuildPlayerCarVisual("muscle", PAL.beater); } catch (e) { car = null; }
       if (car) {
         const low = new THREE.Box3().setFromObject(car).min.y;
@@ -1026,14 +1050,17 @@
       } }
     V.extract = { x: CAR[0], z: CAR[1], r: 3.6 };
 
-    if (k) { furnish(ctx, venue, g, k, W, plate, partition, hang, print); k.build(g); }
-    print.build(g);
+    yield;
+    if (k) { furnish(ctx, venue, g, k, W, plate, partition, hang, print); yield; yield* k.buildSteps(g); }
+    yield;
+    print.build(g); yield;
     if (meshGeos.length && THREE.BufferGeometryUtils && THREE.BufferGeometryUtils.mergeBufferGeometries) {
       const merged = THREE.BufferGeometryUtils.mergeBufferGeometries(meshGeos, false);
       meshGeos.forEach((gg) => gg.dispose());
       const m = new THREE.Mesh(merged, chain); m.name = "chainlink"; g.add(m);
     } else meshGeos.forEach((gg) => g.add(new THREE.Mesh(gg, chain)));
 
+    yield;
     // ---- LIGHTS (budget ≤8): fluoro pools; the flickering cage tube last ----
     ctx.light(0, 3.3, 5.6, 0xdff0e2, 0.9, 20);    // lobby
     ctx.light(-9, 3.3, -5, 0xdff0e2, 0.8, 18);    // the detectives' room
@@ -1043,9 +1070,11 @@
     ctx.light(4, 3.3, -6, 0xdff0e2, 0.75, 16);    // booking
     ctx.light(6, 5.4, 12, 0xffb35c, 0.8, 22);     // street sodium over the beater
 
+    yield;
     // ---- CAST (deferred: real peds land after the site anchor is live) ------
     queueStaff();
 
+    yield;
     // ---- ZONES: every interaction is an [E] zone (WHY rule) -----------------
     buildZones(ctx);
   }
@@ -1127,9 +1156,9 @@
     k.cyl = function (x, y, z, a, b, h, col, kind, rx, ry, rz, seg) { return Math.max(a * 2, b * 2, h) < 0.17 ? this : cyl.call(this, x, y, z, a, b, h, col, kind, rx, ry, rz, Math.max(a, b) < 0.05 ? 4 : Math.min(6, seg || 6)); };
     k.torus = function (x, y, z, r) { return r < 0.06 ? this : torus.apply(this, arguments); };
     // nobody sees the underside of a desk, the top of a locker over his head or the four-millimetre edge of a notice
-    const build = k.build, A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
-    k.build = function (root) {
-      for (const n in this.parts) (this.parts[n] || []).forEach(function (g, at, list) {
+    const build = k.buildSteps, A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+    k.buildSteps = function* (root) {
+      for (const n in this.parts) { yield; (this.parts[n] || []).forEach(function (g, at, list) {
         const P = g.attributes.position, I = g.index, keep = [];
         for (let i = 0, N = I ? I.count : P.count; i < N; i += 3) {
           const a = I ? I.getX(i) : i, b = I ? I.getX(i + 1) : i + 1, c = I ? I.getX(i + 2) : i + 2;
@@ -1139,8 +1168,9 @@
           keep.push(a, b, c);
         }
         g.setIndex(keep); if (!I) { list[at] = g.toNonIndexed(); g.dispose(); }
-      });
-      return build.call(this, root);
+      }); }
+      yield;
+      return yield* build.call(this, root);
     };
     return k;
   }
@@ -1822,9 +1852,9 @@
   function arenaLive() { return !!(CBZ.city && CBZ.city.arena && CBZ.city.arena.root); }
   function who(tag) { return !V ? null : tag === "LOU" ? V.lou : tag === "DECKER" ? V.decker : tag === "TINO" ? V.wheel : V.staff[tag]; }
   // cast one of them (again: Tino and the boy leave in the car and are back next shift)
-  function spawn(tag) {
+  function spawn(tag, H) {
     const spec = V.specs[tag]; if (!spec || !C.npc) return null;
-    const h = C.npc(spec);
+    const h = C.npc(spec, H); if (!h) return null;
     if (tag === "DECKER") V.decker = h; else if (tag === "LOU") V.lou = h; else if (tag === "TINO") V.wheel = h; else V.staff[tag] = h;
     return h;
   }
@@ -1836,8 +1866,10 @@
   function drainCast() {
     if (!V || !V.pending) return;
     if (C.npc && !arenaLive() && !(V._venue && V._venue.group && V._venue.group.parent)) return;
-    const pend = V.pending; V.pending = null;   // null first → idempotent
-    for (const tag of pend) spawn(tag);
+    // (one after the other, each made a piece at a time: the whole station in one step was 120 ms and more)
+    const pend = V.pending, H = V.cast || (V.cast = {});
+    while (pend.length) { const tag = pend[0]; if (H.of !== tag) { H.of = tag; H.note = {}; } if (!spawn(tag, CBZ.cardUp ? null : H.note) && H.note.J) return; pend.shift(); H.of = null; if (!CBZ.cardUp) return; }
+    V.pending = null;
   }
   // PUT somebody somewhere (the next shift, not a walk): systems/bodymove.js
   // nets every body that crosses a collider between two frames unless the
@@ -2963,6 +2995,7 @@
       },
     },
     build(ctx, venue) { build(ctx, venue); },
+    steps(ctx, venue) { return steps(ctx, venue); },
     // never break the frame loop, but never eat the reason either (api.lastError)
     update(ctx, dt) { try { update(ctx, dt); } catch (e) { if (!lastErr && window.console) console.error("[precinct13]", e); lastErr = e; } },
 

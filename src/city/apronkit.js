@@ -307,8 +307,8 @@
     });
     beacon(rig, 0, y + 0.335, -0.18); rig.dims.height = y + 0.45; return rig;
   }
-  function crashTender() {
-    const rig = rigOf(2.5, 9.0, 3.1, 4.9), make = CBZ.carStyleBuilders && CBZ.carStyleBuilders.firetruck; if (!make) return rig; rig.grp = make(); rig.wheels = fold(rig.grp); return rig;
+  function crashTender(body) {          // (body: the fire engine, if it is made already)
+    const rig = rigOf(2.5, 9.0, 3.1, 4.9), make = CBZ.carStyleBuilders && CBZ.carStyleBuilders.firetruck; if (!make) return rig; rig.grp = body || make(); rig.wheels = fold(rig.grp); return rig;
   }
 
   // ---- A FARM'S ----------------------------------------------------------

@@ -5,8 +5,19 @@
   "use strict";
   const C = (window.CBZ = window.CBZ || {});
   const match = location.pathname.match(/\/(frontier|gang-city)\.html$/);
-  if (!match || C.playLog) return;
-  const game = match[1] === "frontier" ? 2 : 1;
+  if (C.playLog) return;
+  // Only follow a returning game tab to All games, never a fresh portal visitor.
+  const portal = !match;
+  let game = match?.[1] === "frontier" ? 2 : 1;
+  if (portal) {
+    if (!/\/gta6\/(index\.html)?$/.test(location.pathname)) return;
+    try {
+      game = Number(sessionStorage.getItem("cbz.playlog.1.tab"));
+    } catch (_) {
+      return;
+    }
+    if (game !== 1 && game !== 2) return;
+  }
   const target = {
     url: "https://efoltyn-game-diagnostics-default-rtdb.firebaseio.com/reports",
     pub: "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtH164ePh1zGuPmJsppsdTW37hhq6Qw49yurEi3Q5fULgZXYJs3PapNHjNHO2cOAWoBgvAwxETJkdYEJC1qEnVBmDdYKrjOmxt8NFM0KuuotYrkHJmbU2REahAcxeVVJuNSIMi1Dh4P7b7o0Gp+nvwieFd1SflSnbjxcXNPiokamretz4YEImV56nsxbB/lHNkGHB0IrSjIIReWFJcFrTf9qIMh9Y3ydXw5w3/j2ZIYQRXSGvCJ8DiPFx1BKmmnqJ7r0OI003JAiuSoymOvg0lh7HeDdVT/9BdXBNtpLHkmsw3iWgZjj8aqlnSBdrS96Co1JlWC6FopGaGcDb8xccvQIDAQAB",
@@ -19,7 +30,9 @@
       if (v === undefined) return localStorage.getItem(k);
       if (v === null) localStorage.removeItem(k);
       else localStorage.setItem(k, v);
-    } catch (_) {}
+    } catch (_) {
+      storageFailed = 1;
+    }
   };
   const read = (k, session) => {
     try {
@@ -33,6 +46,63 @@
       return [];
     }
   };
+  let lastActivity = 0,
+    activityAt = 0,
+    fault = 0,
+    faultAt = 0;
+  const activities = [
+    "intent",
+    "interaction",
+    "verb",
+    "vehicle",
+    "fire",
+    "glass",
+    "impact",
+    "crash",
+    "throw",
+    "contact",
+    "health",
+    "wanted",
+    "state",
+    "title",
+    "graphics",
+    "back",
+  ];
+  const faults = ["error", "reject", "resource", "render", "first", "update", "piece", "always", "loadFail"];
+  let storageFailed = 0,
+    dropped = 0,
+    lastStatus = 0,
+    lastAck = 0,
+    lastWrite = 0,
+    lastTitle = -1,
+    lastState = -2;
+  let until = 0,
+    lastSample = -Infinity,
+    lastDetail = -Infinity,
+    lastHealth,
+    lastWanted,
+    lastPacket = 0;
+  let sim = 0,
+    always = 0,
+    pieces = 0,
+    draw = 0,
+    jobs = 0,
+    peak = 0,
+    group = 0,
+    index = 0,
+    order = 0;
+  let over33 = 0,
+    over66 = 0,
+    packetGap = 0,
+    packets = 0,
+    rtt = -1,
+    shots = 0,
+    impacts = 0,
+    fallen = 0,
+    head = 0,
+    tasks = 0,
+    taskMs = 0;
+  const tab = "cbz.playlog.1.tab";
   let enabled = local(enabledKey) !== "0",
     id,
     n,
@@ -66,9 +136,37 @@
     "files",
     "boot:wait",
     "done",
+    "boot:frame",
+    "city:batch",
+    "city:beach",
+    "city:buildings",
+    "city:core",
+    "city:expansion",
+    "city:finish",
+    "city:pop",
+    "city:props",
+    "city:run",
+    "city:slice",
+    "city:traffic",
+    "lm",
+    "open",
   ];
-  const reasons = ["retry", "newLife", "buildChange", "newLook", "restart", "exit"];
+  const reasons = ["retry", "newLife", "buildChange", "newLook", "restart", "exit", "contextRetry"];
   const allowed = new Set([
+    "throw",
+    "contact",
+    "verb",
+    "interaction",
+    "intent",
+    "network",
+    "health",
+    "wanted",
+    "title",
+    "dom",
+    "ready",
+    "portal",
+    "focus",
+    "blur",
     "load",
     "loadFail",
     "state",
@@ -78,6 +176,8 @@
     "impact",
     "crash",
     "glass",
+    "back",
+    "recovery",
     ...reasons,
   ]);
   function retain() {
@@ -86,16 +186,45 @@
     dirty = false;
   }
   function marker() {
-    const v = JSON.stringify({ id, t: Date.now(), action, state: state(C.game?.state) });
+    const v = JSON.stringify({
+      id,
+      t: Date.now(),
+      action,
+      state: state(C.game?.state),
+      n,
+      lastAck,
+      lastTitle,
+      lastStatus,
+      dropped,
+      lastActivity,
+      activityAt,
+      fault,
+      faultAt,
+    });
     local(mark, v);
     try {
       sessionStorage.setItem(mark, v);
+      sessionStorage.setItem(tab, String(game));
     } catch (_) {}
   }
   function put(event, data, urgent = false) {
     const r = { t: Date.now(), id, n: ++n, game, event, ...data };
+    const code = activities.indexOf(event),
+      issue = faults.indexOf(event);
+    if (code >= 0) {
+      lastActivity = code + 1;
+      activityAt = r.t;
+    }
+    if (issue >= 0) {
+      fault = issue + 1;
+      faultAt = r.t;
+    }
     rows.push(r);
-    if (rows.length > 96) rows.shift();
+    if (rows.length > 192) {
+      // Preserve the original boot record during prolonged offline play.
+      rows.splice(rows[0].event === "boot" ? 1 : 0, 1);
+      dropped++;
+    }
     dirty = true;
     if (urgent) {
       retain();
@@ -110,7 +239,14 @@
     const random = new Uint32Array(2);
     if (window.crypto?.getRandomValues) crypto.getRandomValues(random);
     id = random[0] * 0x100000 + (random[1] >>> 12) || Date.now();
-    n = 0;
+    n = lastAck = dropped = lastStatus = lastWrite = until = 0;
+    lastTitle = -1;
+    lastState = -2;
+    lastHealth = lastWanted = undefined;
+    lastSample = lastDetail = -Infinity;
+    lastActivity = activityAt = fault = faultAt = lastPacket = 0;
+    resetStats();
+    for (const k of Object.keys(cooldown)) delete cooldown[k];
     rows = [];
     queue = prefix + "q." + id;
     action = 0;
@@ -123,7 +259,21 @@
       {
         build: C.DIAGNOSTIC_BUILD || 123001,
         navigation: ["navigate", "reload", "back_forward", "prerender"].indexOf(nav),
-        discarded: +!!document.wasDiscarded,
+        discarded: typeof document.wasDiscarded === "boolean" ? +document.wasDiscarded : -1,
+        e: num(previous?.n),
+        f: num(previous?.lastAck),
+        g: num(previous?.lastTitle),
+        h: num(previous?.lastStatus),
+        activity: num(previous?.lastActivity),
+        activityAge: previous?.activityAt ? num(Date.now() - previous.activityAt) : -1,
+        fault: num(previous?.fault),
+        faultAge: previous?.faultAt ? num(Date.now() - previous.faultAt) : -1,
+        dropped: num(previous?.dropped),
+        storage: storageFailed,
+        portal: +portal,
+        online: +(window.navigator?.onLine !== false),
+        phase: num(document.readyState === "loading" ? 0 : 1),
+        elapsed: num(performance.now()),
         previous: Number.isSafeInteger(previous?.id) ? previous.id : 0,
         a: num(previous?.action),
         b: +!!same,
@@ -140,7 +290,10 @@
     pending.forEach(([k, t], i) => {
       if (i >= 5 || t < Date.now() - 86400000) local(k, null);
     });
-    next = Date.now() + 1200;
+    next = 0;
+    if (portal) log("portal");
+    // Start uploading before any other script, even if boot never completes.
+    send();
   }
   async function encode(batch) {
     const data = new TextEncoder().encode(JSON.stringify(batch));
@@ -183,17 +336,23 @@
     active = run;
     let timeout;
     try {
-      const old = keys().find((k) => k !== queue && read(k)?.at?.(-1)?.t < Date.now() - 1500);
+      // First prove this document started. On subsequent writes prefer the
+      // interrupted tab, interleaving its backlog with fresh play.
+      const prior = previous && prefix + "q." + previous.id;
+      const old =
+        sent &&
+        (lastWrite !== 1 || !rows.length) &&
+        [prior, ...keys()].find((k) => k && k !== queue && read(k)?.at?.(-1)?.t < Date.now() - 1500);
       const k = old || queue;
       const pending = old ? read(k) : rows;
       if (!Array.isArray(pending) || !pending.length) {
         if (old) local(k, null);
         return;
       }
-      let batch = pending.slice(0, 96);
+      let batch = pending.slice(0, 64);
       let data = await encode(batch);
       // Bound the ciphertext and split unusually busy periods into smaller writes.
-      while (data.length > 2700 && batch.length > 1) {
+      while ((data.length > 2700 || JSON.stringify(batch).length > 60000) && batch.length > 1) {
         batch = batch.slice(0, Math.ceil(batch.length / 2));
         data = await encode(batch);
       }
@@ -214,12 +373,18 @@
         keepalive: true,
         signal: run.signal,
       });
+      if (active !== run || !enabled) return;
+      lastStatus = res.status;
       if (res.status !== 204) throw Error();
       if (!enabled || active !== run) return;
       // An interrupted request can be acknowledged twice. Only remove the
       // exact prefix that was acknowledged. Another tab may still be writing.
       const pendingNow = old ? read(k) : rows;
-      if (pendingNow?.[0]?.id === batch[0].id && pendingNow[0].n === batch[0].n) {
+      if (
+        pendingNow?.[0]?.id === batch[0].id &&
+        pendingNow[0].n === batch[0].n &&
+        pendingNow[batch.length - 1]?.n === batch.at(-1).n
+      ) {
         pendingNow.splice(0, batch.length);
         if (old) local(k, pendingNow.length ? JSON.stringify(pendingNow) : null);
         else {
@@ -228,10 +393,17 @@
         }
       }
       sent = Date.now();
+      lastWrite = old ? 1 : 2;
+      if (!old) {
+        lastAck = batch.at(-1).n;
+        marker();
+      }
       failures = 0;
-      next = sent + (old || rows.length >= 64 || keys().some((k) => k !== queue) ? 2000 : 12000);
+      next =
+        sent + (old || rows.length >= 24 || sent < until || keys().some((k) => k !== queue) ? 1050 : 3000);
     } catch (_) {
       if (!enabled || active !== run) return;
+      if (lastStatus === 204) lastStatus = 0;
       failures = Math.min(failures + 1, 6);
       next = Date.now() + Math.min(60000, 1500 * 2 ** failures);
     } finally {
@@ -239,23 +411,83 @@
       if (active === run) active = null;
     }
   }
-  function log(event, a, b) {
+  const hot = new Set([
+    "throw",
+    "contact",
+    "verb",
+    "interaction",
+    "graphics",
+    "fire",
+    "glass",
+    "impact",
+    "crash",
+    "health",
+    "wanted",
+    "vehicle",
+    "intent",
+    "state",
+    "title",
+    "loadFail",
+  ]);
+  function log(event, a, b, c, d) {
     if (!enabled) return;
     if (!allowed.has(event)) return;
     const now = Date.now();
+    if (event === "fire") shots++;
+    if (event === "impact" || event === "crash" || event === "glass") impacts++;
+    if (hot.has(event)) {
+      until = now + 3000;
+      if (!failures) next = Math.min(next, Math.max(sent + 1050, now + 50));
+    }
     const wait =
       event === "fire" ? 300 : event === "glass" || event === "impact" || event === "crash" ? 450 : 0;
     if (wait && now - (cooldown[event] || 0) < wait) return;
     cooldown[event] = now;
-    if (event === "state") a = state(a);
-    if (event === "load") a = loads.indexOf(a);
-    if (event === "graphics") a = ["lost", "rebuilding", "drawing"].indexOf(a);
+    if (event === "state") {
+      a = lastState = state(a);
+      b = state(b);
+      if (a === 0) {
+        // Store only numeric bundle locations for the caller of setState.
+        const stack = [
+          ...String(new Error().stack || "").matchAll(
+            /bundles\/gang-city-(\d+)\.js(?:\?[^\s:)]*)?:(\d+):(\d+)/g,
+          ),
+        ];
+        const at = stack[1] || stack[0];
+        if (at) put("caller", { bundle: num(+at[1]), line: num(+at[2]), col: num(+at[3]) });
+      }
+    }
+    if (event === "load") {
+      if (typeof a === "string" && a.startsWith("lm:")) {
+        b = C._landmassBuilders?.findIndex?.((v) => v.bootKey === a);
+        a = "lm";
+      }
+      a = loads.indexOf(a);
+    }
+    if (event === "graphics") a = ["lost", "rebuilding", "drawing", "waiting"].indexOf(a);
     const reason = reasons.indexOf(event);
     if (reason >= 0) action = 10 + reason;
-    const checkpoint = event === "fire" ? now - firstFire >= 1000 : event !== "load";
+    const checkpoint =
+      event === "fire"
+        ? now - firstFire >= 1000
+        : event === "load"
+          ? now - (cooldown.loadSave || 0) > 300
+          : true;
+    if (event === "load" && checkpoint) cooldown.loadSave = now;
     if (event === "fire" && checkpoint) firstFire = now;
-    put(event, { a: num(a), b: num(b) }, checkpoint);
-    if ((event === "graphics" && a === 0) || event === "loadFail" || reason >= 0) send();
+    put(
+      event,
+      {
+        a: num(a),
+        b: num(b),
+        ...(c !== undefined ? { c: num(c) } : {}),
+        ...(d !== undefined ? { d: num(d) } : {}),
+      },
+      checkpoint,
+    );
+    if ((event === "graphics" && a === 0) || event === "loadFail" || reason >= 0) {
+      if (now - sent > 1000) send();
+    }
     if (event === "impact" || event === "glass" || event === "crash") next = Math.min(next, now + 500);
   }
   function error(event, err, file, line, col) {
@@ -305,18 +537,121 @@
       next = Math.min(next, Date.now() + 500);
     } catch (_) {}
   }
+  function resetStats() {
+    sim = always = pieces = draw = jobs = peak = group = index = order = 0;
+    over33 = over66 = packetGap = packets = shots = impacts = fallen = head = tasks = taskMs = 0;
+    rtt = -1;
+  }
+  function title() {
+    if (!enabled || portal) return;
+    const el = document.getElementById?.("title");
+    if (!el) return;
+    const shown = +(!el.hidden && !el.classList.contains("hidden") && el.style.display !== "none");
+    const status = shown && C.loadScreen?.up?.() ? 2 : shown;
+    if (lastTitle !== status) {
+      lastTitle = status;
+      log("title", status, state(C.game?.state), +!!C.bootComplete, +!!C.cardUp);
+    }
+  }
   function sample() {
     if (!enabled || document.hidden) return;
     const now = performance.now(),
       p = C.player,
       g = C.game,
       info = C.renderer?.info;
+    if (portal) {
+      if (Date.now() >= next && (rows.length || keys().length)) send();
+      return;
+    }
+    title();
+    if (g && state(g.state) !== lastState) {
+      put("observed", { a: state(g.state), b: lastState }, true);
+      lastState = state(g.state);
+    }
+    if (Number.isFinite(p?.hp) && p.hp !== lastHealth) {
+      if (lastHealth !== undefined) log("health", p.hp, lastHealth);
+      lastHealth = p.hp;
+    }
+    if (Number.isFinite(g?.wanted) && g.wanted !== lastWanted) {
+      if (lastWanted !== undefined) log("wanted", g.wanted, lastWanted);
+      lastWanted = g.wanted;
+    }
     const mode = p?._aircraft ? 3 : p?._boat ? 2 : p?.driving ? 1 : p?.dead ? 4 : 0;
     if (mode !== lastMode && p) {
       lastMode = mode;
       log("vehicle", mode);
     }
-    if (g?.state === "playing" || !C.bootComplete || C.graphicsSuspended || Date.now() - lastFlush >= 10000) {
+    const hotNow = Date.now() < until;
+    if (
+      now - lastSample >= (hotNow ? 220 : 950) &&
+      (g?.state === "playing" ||
+        !C.bootComplete ||
+        C.graphicsSuspended ||
+        hotNow ||
+        Date.now() - lastFlush >= 10000)
+    ) {
+      lastSample = now;
+      const m = C.memory,
+        st = C.streamStats,
+        rag = C.ragdollAudit?.(),
+        pool = C.held?.card?.();
+      const detail = now - lastDetail >= 950;
+      if (detail) lastDetail = now;
+      put("frame", {
+        sim: num(sim),
+        always: num(always),
+        pieces: num(pieces),
+        draw: num(draw),
+        jobs: num(jobs),
+        peak: num(peak * 10),
+        group,
+        index,
+        order: num(order * 1000),
+        over33,
+        over66,
+        shots,
+        impacts,
+        fallen,
+        head: num(head * 100),
+        tasks,
+        taskMs: num(taskMs),
+        packets,
+        packetGap: num(packetGap),
+        rtt: num(rtt),
+        peers: num(C.net?.players?.size),
+        solving: num(rag?.solving),
+        frozen: num(rag?.frozen),
+        pinned: num(rag?.pinned),
+        queue: num(st?.queued),
+        built: num(st?.built),
+        parked: num(st?.parked),
+        jobMs: num(st?.lastJobMs),
+        yaw: num(C.cam?.yaw * 57.296),
+        pitch: num(C.cam?.pitch * 57.296),
+        elapsed: num(now - since),
+        ...(detail
+          ? {
+              tight: num(m?.tight),
+              things: num(m?.things),
+              pictures: num(m?.pictures),
+              buffers: num(pool?.buffers),
+              waiting: num(pool?.waits),
+              flying: num(pool?.flying),
+              packing: num(pool?.queued),
+              coming: num(pool?.coming),
+              packed: num(m?.packed),
+              packedTo: num(m?.packedTo),
+              cops: num(C.cityCops?.length),
+              storage: storageFailed,
+              ack: lastAck,
+              pending: rows.length,
+              dropped,
+              failures,
+              status: lastStatus,
+              online: +(window.navigator?.onLine !== false),
+            }
+          : {}),
+      });
       put("sample", {
         state: state(g?.state),
         role: +(g?.cityOrigin === "president"),
@@ -342,14 +677,19 @@
         geos: num(info?.memory?.geometries),
         programs: num(info?.programs?.length),
         heap: num(performance.memory?.usedJSHeapSize / 1048576),
+        // Estimates from game-owned resources, not measured process memory.
+        mb: num(C.memory?.mb),
+        arrays: num(C.memory?.arrays),
+        card: num(C.memory?.card),
         tier: num(C.getQualityLevel?.()),
         lost: +!!C.graphicsSuspended,
       });
       lastFlush = Date.now();
       marker();
+      resetStats();
+      worst = frames = 0;
+      since = now;
     }
-    worst = frames = 0;
-    since = now;
     retain();
     if (
       Date.now() >= next &&
@@ -365,12 +705,13 @@
     enabled = on;
     local(enabledKey, on ? "1" : "0");
     if (!enabled) {
+      C.playLog.profile = false;
       active?.abort();
       active = null;
       rows = [];
       sent = failures = 0;
       for (const k of keys()) local(k, null);
-      for (const k of [prefix + "last.1", prefix + "last.2"]) {
+      for (const k of [prefix + "last.1", prefix + "last.2", tab]) {
         local(k, null);
         try {
           sessionStorage.removeItem(k);
@@ -378,7 +719,118 @@
       }
     } else start();
   }
+  const verbs = [
+    "grab",
+    "throw",
+    "carry",
+    "punch",
+    "drag",
+    "cuff",
+    "stow",
+    "pullout",
+    "choke",
+    "tackle",
+    "release",
+    "shove",
+    "strike",
+    "take",
+    "lift",
+    "drop",
+    "kiss",
+    "kick",
+    "execute",
+    "slam",
+  ];
+  const phases = ["approach", "align", "contact", "hold", "drive", "release", "outcome", "recover", "done"];
+  const interactions = [
+    "rs-cuff-gp",
+    "rs-cuff",
+    "rs-hand-grab",
+    "rs-dead-carry",
+    "rs-dead-drag",
+    "src-hands",
+    "rs-hand-drop",
+    "rs-hand-cuff",
+    "rs-hand-stow",
+    "rs-hand-rob",
+    "grab",
+    "throw",
+    "rob",
+    "drive",
+    "steal",
+    "pullout",
+    "talk",
+    "invite",
+    "open",
+    "close",
+    "buy",
+    "enter",
+    "exit",
+    "threaten",
+    "security",
+    "detain",
+    "kill",
+    "pickpocket",
+    "rs-hand-throw",
+    "rs-hand-strike",
+    "rs-hand-put",
+  ];
+  const kinds = [
+    "ped",
+    "person",
+    "cop",
+    "car",
+    "vehicle",
+    "door",
+    "shop",
+    "item",
+    "player",
+    "boat",
+    "aircraft",
+    "building",
+  ];
   C.playLog = {
+    title,
+    profile: false,
+    interaction(id, kind, more) {
+      if (enabled) log("interaction", interactions.indexOf(id), kinds.indexOf(kind), +more);
+    },
+    verb(v, p, actor) {
+      if (enabled) log("verb", verbs.indexOf(v), phases.indexOf(p), +!!actor);
+    },
+    body(landed, spin) {
+      if (enabled) {
+        if (landed) fallen++;
+        head = Math.max(head, spin);
+      }
+    },
+    packet(ms) {
+      if (!enabled) return;
+      if (ms !== undefined) {
+        rtt = Math.max(rtt, ms);
+        return;
+      }
+      const at = performance.now();
+      if (lastPacket) packetGap = Math.max(packetGap, at - lastPacket);
+      lastPacket = at;
+      packets++;
+    },
+    cost(g, i, o, ms) {
+      if (ms > peak) {
+        peak = ms;
+        group = g;
+        index = i;
+        order = o;
+      }
+    },
+    timing(a, b, c, d, e) {
+      if (!enabled) return;
+      sim = Math.max(sim, a);
+      always = Math.max(always, b);
+      pieces = Math.max(pieces, c);
+      draw = Math.max(draw, d);
+      jobs = Math.max(jobs, e);
+    },
     log,
     error,
     enabled: () => enabled,
@@ -386,9 +838,13 @@
     status: () => (!enabled ? "Off" : failures ? "Retrying" : sent ? "Connected" : "Connecting"),
     frame(t) {
       if (!enabled || document.hidden) return;
+      this.profile = frames % 8 === 0;
       if (lastFrame) {
         const gap = t - lastFrame;
         worst = Math.max(worst, gap);
+        if (gap > 33.5) over33++;
+        if (gap > 66.7) over66++;
+        if (gap > 100) this.profile = true;
         if (gap > 250 && t - (cooldown.gap || -1501) > 1500) {
           cooldown.gap = t;
           put("gap", { a: num(gap), b: num(C.frameWorkMs) }, true);
@@ -414,9 +870,11 @@
   function lifecycle(name, flag) {
     if (!enabled) return;
     if (name === "visible" || name === "show" || name === "resume") action = 0;
-    else if (action < 10) action = name === "hide" ? 2 : 1;
-    lastFrame = 0;
-    put(name, { a: +!!flag }, true);
+    else if (action < 10) action = Math.max(action, name === "hide" ? 2 : 1);
+    lastFrame = lastPacket = 0;
+    since = performance.now();
+    frames = worst = 0;
+    put(name, { a: +!!flag, b: state(C.game?.state), c: lastTitle }, true);
     if (name === "hidden" || name === "hide" || name === "freeze") send();
   }
   document.addEventListener("visibilitychange", () => lifecycle(document.hidden ? "hidden" : "visible"));
@@ -426,9 +884,61 @@
   addEventListener("pageshow", (e) => {
     if (e.persisted) lifecycle("show", true);
   });
+  const buttons = [
+    "playBtn",
+    "newLifeBtn",
+    "resumeBtn",
+    "pauseMenuBtn",
+    "survAgainBtn",
+    "survMenuBtn",
+    "loseAgainBtn",
+    "loseMenuBtn",
+    "portalHome",
+    "escEndMenu",
+  ];
+  document.addEventListener(
+    "click",
+    (e) => {
+      if (!enabled) return;
+      const k = buttons.indexOf(e.target?.closest?.("button,a")?.id);
+      if (k >= 0) log("intent", k, +!!e.isTrusted, state(C.game?.state));
+    },
+    true,
+  );
+  document.addEventListener("DOMContentLoaded", () => {
+    if (enabled) log("dom", performance.now());
+    const el = document.getElementById?.("title");
+    if (el && window.MutationObserver)
+      new MutationObserver(title).observe(el, {
+        attributes: true,
+        attributeFilter: ["style", "hidden", "class"],
+      });
+    title();
+  });
+  addEventListener("load", () => log("ready", performance.now()));
+  addEventListener("online", () => {
+    if (enabled) {
+      log("network", 1);
+      next = 0;
+      send();
+    }
+  });
+  addEventListener("offline", () => log("network", 0));
+  addEventListener("focus", () => log("focus"));
+  addEventListener("blur", () => log("blur"));
+  try {
+    if (window.PerformanceObserver?.supportedEntryTypes?.includes("longtask"))
+      new PerformanceObserver((list) => {
+        if (!enabled) return;
+        for (const t of list.getEntries()) {
+          tasks++;
+          taskMs = Math.max(taskMs, t.duration);
+        }
+      }).observe({ type: "longtask" });
+  } catch (_) {}
   setInterval(() => {
     try {
       sample();
     } catch (_) {}
-  }, 1000);
+  }, 250);
 })();

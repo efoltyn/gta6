@@ -23,12 +23,20 @@
   const V={run:null,pass:null,raid:null,cool:0};F.convoy=V;
 
   // ---------------------------------------------------------------- a pickup, whoever's it is: driver, gun, two more
-  function man(w,x,z,k,role){
+  /* HIS MEN ARE MADE BEFORE THE TRUCK IS THERE. A pickup was set down with its four men in one step: four bodies, their clothes, their kit and
+     their guns, a tenth of a second each on a phone. ready(w, k, n, at): are the men k .. k + n - 1 of w made? It has them made a piece at a time
+     (city/occupy.js cityPostAhead) and says no meanwhile, for four seconds at the most; man() then takes them as they are. */
+  const POOL=new Map();
+  function ready(w,k,n,at){
+    if(!C.cityPostAhead)return true;const t=performance.now();let all=true;
+    for(let j=k;j<k+n;j++){const key=w+"|"+j;let e=POOL.get(key);if(!e||t-e.at>3e4){if(POOL.size>15)POOL.delete(POOL.keys().next().value);POOL.set(key,e={H:{},t});}if(t-e.at>4e3)e.t=t;e.at=t;if(t-e.t<4e3&&!man(w,at.x,at.z,j,"",e.H))all=false;}return all;}
+  function man(w,x,z,k,role,ask){
+    let H_=ask||null;if(!ask){const e=POOL.get(w+"|"+k);if(e){POOL.delete(w+"|"+k);if(e.H.J&&e.H.J.done)H_=e.H;}}const post=ask?C.cityPostAhead.bind(null,ask):H_?C.cityPostSoon.bind(null,H_):C.cityPostNpc;
     const gun=A.gunOf(w,k)||(typeof w==="number"?"Rifle":w==="kites"?"AK-47":k%3?"SMG":"AK-47"),K=C.militants;let p=null;
-    if(typeof w==="number")p=F.soldier(w,{x,z},{src:"arms",weapon:gun,allowVisibleSpawn:true});
-    else if(C.cityPostNpc){const G=w==="kites"?null:(C.cityGangs||[]).find(q=>"gang:"+q.id===w);p=safe(()=>C.cityPostNpc(x,z,Object.assign({src:"arms",gender:"m",aggr:.75,armed:true,weapon:gun,hp:130,wealth:.2,behavior:"defensive",allowVisibleSpawn:true},G?{kind:"gang",gang:G.id,faction:G.id,outfit:G.color,archetype:"gangster",job:"gang soldier"}:/^opp:/.test(w)?{kind:"civilian",archetype:"laborer",outfit:k%2?"hoodie":"work",job:""}:w==="bureau"||/^net:/.test(w)?{kind:"civilian",archetype:"office",outfit:k%2?"casual":"work",job:"contractor",hp:150}:{kind:"civilian",archetype:"militant",job:"militant"})),null);
-      if(p&&!G)p.organization=w==="kites"?K&&K.ORG||"cell":w;if(p&&C.syncActorWeapon)safe(()=>C.syncActorWeapon(p));}
-    if(p){p.ammo=max(p.ammo||0,240);p._arms=w;p._role=role;p._goalCD=1e9;p.baseSpeed=max(p.baseSpeed||0,2.9);}return p;}
+    if(typeof w==="number")p=F.soldier(w,{x,z},{src:"arms",weapon:gun,allowVisibleSpawn:true,pieces:true},H_,!!ask);
+    else if(C.cityPostNpc){const G=w==="kites"?null:(C.cityGangs||[]).find(q=>"gang:"+q.id===w);p=safe(()=>post(x,z,Object.assign({src:"arms",gender:"m",aggr:.75,armed:true,weapon:gun,hp:130,wealth:.2,behavior:"defensive",allowVisibleSpawn:true},G?{kind:"gang",gang:G.id,faction:G.id,outfit:G.color,archetype:"gangster",job:"gang soldier"}:/^opp:/.test(w)?{kind:"civilian",archetype:"laborer",outfit:k%2?"hoodie":"work",job:""}:w==="bureau"||/^net:/.test(w)?{kind:"civilian",archetype:"office",outfit:k%2?"casual":"work",job:"contractor",hp:150}:{kind:"civilian",archetype:"militant",job:"militant"})),null);
+      if(ask)return p!==false;if(p&&!G)p.organization=w==="kites"?K&&K.ORG||"cell":w;if(p&&C.syncActorWeapon)safe(()=>C.syncActorWeapon(p));}
+    if(ask)return p!==false;if(p){p.ammo=max(p.ammo||0,240);p._arms=w;p._role=role;p._goalCD=1e9;p.baseSpeed=max(p.baseSpeed||0,2.9);}return p;}
   const sits=p=>!!p&&(p._npcAttached||p._mount);
   function aboard(r,p,role){
     if(!p)return false;const c=r.car;if(r.crew.indexOf(p)<0)r.crew.push(p);if(p._post&&C.cityPostRelease)safe(()=>C.cityPostRelease(p,"aboard"));p._role=role;p.rage=null;p.controlled=true;p.inCar=c;p.state="idle";
@@ -66,7 +74,7 @@
     for(let k=0;k<14&&O.length<2;k++){const a=h+PI+(k%2?1:-1)*((k+1)>>1)*.42,d=far*.8+(k%3)*35,q={x:p.x+sin(a)*d,z:p.z+cos(a)*d};if(run.plane&&!run.plane(q))continue;if(fine(q)&&O.every(o=>D(o,q)>40))O.push({x:q.x,z:q.z,h:Math.atan2(p.x-q.x,p.z-q.z)});}
     return O.slice(0,phone&&run.rigs.length>1?1:2);}
   function raidNow(run,q){
-    if(V.raid||!run||!run.car||run.car.dead)return false;const O=spots(run);if(!O.length)return false;const X={run,who:q.who,kind:q.kind,rigs:[],st:"come",t:0,lone:0,tick:0};
+    if(V.raid||!run||!run.car||run.car.dead)return false;const O=spots(run);if(!O.length||!O.map((s,k)=>ready(q.who,k*4,phone?3:4,s)).every(Boolean))return false;const X={run,who:q.who,kind:q.kind,rigs:[],st:"come",t:0,lone:0,tick:0};
     O.forEach((s,k)=>{const r=rig(q.who,s,s.h,{gun:q.kind!=="gang",men:phone?3:4,k:k*4});if(!r)return;X.rigs.push(r);if(s.block){r.mode="block";halt(r.car);const d=live(r).filter(m=>/shotgun|rear/.test(m._role));d.forEach((m,i)=>{out(r,m,i?1:-1);S.walk(m,s.x+(i?4:-3),s.z+(i?-3:4));});}else r.mode="chase";});
     if(!X.rigs.length)return false;V.raid=run.X=X;X.word=0;return true;}
 
@@ -156,7 +164,7 @@
   // ---------------------------------------------------------------- somebody else's, on the road you are on
   function pass(){
     const p=me();for(const j of A.jobs()){if(j.st!=="road"||j.air||j.real)continue;const q=A.at(j),d=D(q,p);if(d<(phone?190:240)||d>(phone?330:460)||people(q.x,q.z)||!unseen(q.x,q.z)||C.npcMintSafe&&!C.npcMintSafe(q.x,q.z,70))continue;
-      const o={x:-cos(q.h)*2.8,z:sin(q.h)*2.8},at={x:q.x+o.x,z:q.z+o.z};if(!free(at.x,at.z))continue;const goal=A.gate(j.b),rigs=[];let c=null;
+      const o={x:-cos(q.h)*2.8,z:sin(q.h)*2.8},at={x:q.x+o.x,z:q.z+o.z};if(!free(at.x,at.z))continue;if(!(j.kind==="techs"?[0,1,2].slice(0,min(phone?2:3,j.load.techs||0)).map(k=>ready(j.a,k*3,2,at)).every(Boolean):[ready(j.a,1,2,at),!(Q.size(j.a,"base")>1)||ready(j.a,4,3,at)].every(Boolean)))return;const goal=A.gate(j.b),rigs=[];let c=null;
       if(j.kind==="techs"){for(let k=0;k<(phone?2:3)&&k<(j.load.techs||0);k++){const r=rig(j.a,{x:at.x-sin(q.h)*k*17,z:at.z-cos(q.h)*k*17},q.h,{gun:1,men:2,k:k*3});if(r)rigs.push(r);}c=rigs[0]&&rigs[0].car;}
       else{c=C.cityPlaceSemi&&C.cityPlaceSemi(at.x,at.z,q.h,"arms");if(c){c._military=true;const r=wrap(j.a,c);aboard(r,man(j.a,at.x,at.z,1,"driver"),"driver");aboard(r,man(j.a,at.x,at.z,2,"shotgun"),"shotgun");rigs.push(r);A.load(c,j);if(Q.size(j.a,"base")>1){const e=rig(j.a,{x:at.x-sin(q.h)*19,z:at.z-cos(q.h)*19},q.h,{gun:1,men:3,k:4});if(e)rigs.push(e);}}}
       if(!c)continue;const run=V.pass={j,car:c,rigs,goal,d0:max(200,D(c.pos,goal)),frac:0,t:0,cargo:j.kind==="techs"?rigs.map(r=>({k:"techs",rec:r.car})):null,hp:0};j.real=1;run.hp=sum(run);go(c,goal,15);return;}}
@@ -191,5 +199,5 @@
     if((acc+=dt)<.1)return;const t=acc;acc=0;if(V.cool>0)V.cool-=t;if(V.raid)safe(()=>step(V.raid,t));if(V.run)safe(()=>mineStep(V.run,t));if(V.pass)safe(()=>passStep(V.pass,t));
     if((look-=t)<=0){look=1.2;sweep(false);if(!V.pass&&!V.raid&&!(V.run&&phone)&&!P().dead&&!P()._aircraft)safe(pass);}
   });
-  Object.assign(V,{raidNow,rig,wrap,man,aboard,out,rage,live,driver,guards,all,left,held,halt,go,keep,leave,sweep,goneMan,goneCar,over,sits,near:near1,atWheel,on:null});
+  Object.assign(V,{raidNow,rig,wrap,man,ready,aboard,out,rage,live,driver,guards,all,left,held,halt,go,keep,leave,sweep,goneMan,goneCar,over,sits,near:near1,atWheel,on:null});
 })(window.CBZ);

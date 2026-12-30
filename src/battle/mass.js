@@ -84,6 +84,7 @@ MASS.reset = function () {
   if (CBZ.massDraw && CBZ.massDraw.reset) CBZ.massDraw.reset();
   for (let i = 0; i < NV.length; i++) if (NV[i].mesh) CBZ.scene.remove(NV[i].mesh);
   NV.length = 0; MASS.mute = MASS.quiet = false;
+  if (MASS.making) { const o = massMakeObj(MASS.making.r); if (o) massDropObj(o); }
   MASS.park.forEach(function (m) { massDropObj(m); }); MASS.park.clear(); MASS.deadUp.length = 0; MASS.lens = null;
   MASS.on = MASS.fresh = false; MASS.outNow = []; MASS.I = MASS.T = null; MASS.rows = 0; MASS.sq = null; MASS.pending.length = 0;
   MASS.ghosts.clear(); MASS.schedAt = -9; MASS.cnt.at = -1; MASS.acc = 0;
@@ -1638,7 +1639,7 @@ MASS.ahead = function (ms) {
   for (let q = 0; q < Q2.n; q++) for (let j = 0; j < Q2.cnt[q]; j++) {
     const r = Q2.mem[q * 10 + j], l = C.life[r];
     if (l !== 1 || STORE.ref[r] || MASS.park.has(r) || MASS.park.size >= MASS.caps.full) continue;
-    const m = massMakeObj(r);
+    const m = massMakeSome(r, lim); if (m === undefined) return;
     if (m) massPark(r, m);
     if (performance.now() > lim) return;
   }
@@ -1698,11 +1699,12 @@ function massRaiseDead() {
     }
     MASS.deadUp.sort(function (a, b) { return b[0] - a[0]; });
   }
-  const it = MASS.deadUp.pop();
+  const it = MASS.deadUp[MASS.deadUp.length - 1];
   if (!it) return;
   const r = it[1];
-  if (C.tier[r] === 0 || STORE.ref[r]) return;
-  const m = massMakeObj(r);
+  if (C.tier[r] === 0 || STORE.ref[r]) { MASS.deadUp.pop(); return; }
+  const m = massMakeSome(r, performance.now() + MASS.promoteMs); if (m === undefined) return;
+  MASS.deadUp.pop();
   if (!m) return;
   m.row = r; m.yaw = C.heading[r]; m.pos.set(C.x[r], HOST.groundAt(C.x[r], C.z[r]), C.z[r]); m.group.rotation.y = m.yaw;
   const back = D.fellBack && D.fellBack(r), s = back ? -1 : 1;
@@ -1722,7 +1724,7 @@ function massRaiseDead() {
 }
 function massBuild(ms, now) {
   const Q2 = MASS.sq, C = STORE.cols;
-  const lim = performance.now() + (ms || MASS.promoteMs);
+  const lim = performance.now() + (ms || (CBZ.isMobileDevice ? 9 : MASS.promoteMs));          // (somebody is wanted whole: a phone puts more into him than into those made ahead)
   let squads = 0;
   while (MASS.pending.length && (now || squads < MASS.caps.promote * 2)) {
     const q = MASS.pending[0];
@@ -1733,7 +1735,7 @@ function massBuild(ms, now) {
       const l = C.life[r];
       if ((l !== 1 && l !== 2) || STORE.ref[r]) continue;
       if (performance.now() > lim) { done = false; break; }
-      const m = massMakeObj(r);
+      const m = now ? massMakeObj(r) : massMakeSome(r, lim); if (m === undefined) { done = false; break; }
       if (m) { STORE.ref[r] = m; m.group.visible = false; m._massWait = true; }
     }
     if (!done) break;
@@ -1768,10 +1770,27 @@ function massSheet(r, v) {
   RS.hit(H, { s: (q - 0.5) * 0.44, y: (k - 0.5) * 0.7, round: v >= 3 ? "556" : "9mm", dmg: Math.max(0, S.hp - Math.max(1, STORE.cols.shd[r] / 2)), dir: _evV });
 }
 function massMakeObj(r) {
+  if (MASS.making && MASS.making.r === r) { const it = MASS.making.it; MASS.making = null; let q; do q = it.next(); while (!q.done); return q.value; }          // (begun already: the rest of him now)
+  const it = massMakeSteps(r, false); let q; do q = it.next(); while (!q.done); return q.value;
+}
+/* A PHONE'S SOLDIERS ARE MADE A PIECE AT A TIME (men.js manSteps), till `lim`: undefined, he is not whole yet, ask again for the same row.
+   One at a time: whoever was begun is finished first. A machine that makes one in a breath does. */
+function massMakeSome(r, lim) {
+  if (!CBZ.isMobileDevice || !CBZ.charParts) return massMakeObj(r);
+  let M = MASS.making;
+  while (M && M.r !== r) {
+    const q = M.it.next();
+    if (q.done) { MASS.making = null; if (q.value) { if (STORE.cols.life[M.r] === 1 && !STORE.ref[M.r] && !MASS.park.has(M.r)) massPark(M.r, q.value); else massDropObj(q.value); } M = null; }
+    if (performance.now() > lim) return undefined;
+  }
+  if (!M) M = MASS.making = { r: r, it: massMakeSteps(r, true) };
+  for (;;) { const q = M.it.next(); if (q.done) { MASS.making = null; return q.value; } if (performance.now() > lim) return undefined; }
+}
+function* massMakeSteps(r, soft) {
   const C = STORE.cols, team = C.side[r] ? "blue" : "red", i = C.spawnI[r];
   const kept = massUnpark(r);
   if (kept) { MASS.cost.parkedBack++; massArm(kept, r); return kept; }
-  const m = makeMan(team, i);
+  const m = yield* manSteps(team, i, soft);
   MASS.cost.built++;
   if (!m) return null;
   // the rig is a picture of the row: out of every brain the page runs

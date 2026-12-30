@@ -1618,7 +1618,7 @@
           else if (kind === "casino" && CBZ.dressCasinoLanded) CBZ.dressCasinoLanded(root, lotRec);
           // a bank shell that landed after the order-90 pass: its strongroom, teller line and staff (city/bank.js)
           yield;
-          if (late && kind === "bank" && CBZ.cityBankDress) CBZ.cityBankDress(lotRec);
+          if (late && kind === "bank" && CBZ.cityBankDress) yield* CBZ.cityBankDress.steps(lotRec);
         };
         plannedLots.push({ lt: lt, lotRec: lotRec, w: w, d: d, buildShell: buildShell });
         // T1 — expose to the REAL arena arrays so Zillow/shops/careers/vendor

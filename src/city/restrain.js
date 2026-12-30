@@ -394,6 +394,8 @@
   CBZ.cityThrowStart = function (p, kind) {
     if (!p || p.dead) return;
     const pos = CBZ.player.pos;
+    CBZ.playLog?.log("throw", ["open","wall","bed","water","window"].indexOf(kind), p.hp);
+    if (CBZ.isMobileDevice) CBZ.cityImpactAt = CBZ.now;
     throws.set(p, { kind, fx:pos.x, fz:pos.z, at:CBZ.now, root:p.group, paid:0 });
     p._pHitT = CBZ.now;
     seen(p, p.kind === "cop" ? 70 : 45, "assault");
@@ -409,6 +411,8 @@
     }
     // A rebound is the same fall. Charge only the difference if the floor
     // hits harder than the wall. A real drop still goes to the fall solver.
+    CBZ.playLog?.log("contact", speed * 100, +!!wall, age, p.hp);
+    if (CBZ.isMobileDevice) CBZ.cityImpactAt = CBZ.now;
     if (!wall) throws.delete(p);
     if (!wall && speed > 14) return false;
     const v = Math.max(0, speed - (wall ? 2.5 : 2));

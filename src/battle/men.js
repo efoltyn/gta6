@@ -120,14 +120,20 @@ function kitUp(man, teamId, trId, wid, i) {
   man.armour = kit ? kit.armour : null;
   man.kitSpeed = kit && kit.weight ? kit.weight : 1;
 }
-function makeMan(teamId, i) {
+function makeMan(teamId, i) { const it = manSteps(teamId, i, false); let r; do r = it.next(); while (!r.done); return r.value; }
+/* THE SAME WITH PAUSES (soft): whatever his body or his kit still lacks is cut a piece at a time first (character.js
+   charParts), and then he is put together out of it. A soldier whole was a tenth of a second on a phone, one after the other. */
+function* manSteps(teamId, i, soft) {
+  soft = soft && !!CBZ.charParts;
   const T = TEAMS[teamId];
   const tr = trainingOf(trainAt(teamId, i));
   const wid = pickGun(gunChoiceAt(teamId, i), i);
   // (a sword is fought with by the infantry core; where there is none, in the open sea, he has his hands)
   const steel = wid === "gladius" && MASS.on, fists = wid === "fists" || wid === "gladius" && !steel, gun = !fists && !steel;
   const w = gun ? (CBZ.weaponById(wid) || CBZ.weaponById("ak47")) : null;
-  const group = STUDIO.cast(tr.role, { uniform: uniformFor(teamId, tr.id, i), variant: i * 2 + (teamId === "red" ? 0 : 1) });
+  let group = null;
+  const cast = function () { group = STUDIO.cast(tr.role, { uniform: uniformFor(teamId, tr.id, i), variant: i * 2 + (teamId === "red" ? 0 : 1) }); };
+  if (soft) { yield* CBZ.charParts(cast); yield; } else cast();
   if (!group) return null;
   const at = HOST.spawnAt(teamId, i);
   group.position.set(at.x, HOST.groundAt(at.x, at.z), at.z);
@@ -170,7 +176,8 @@ function makeMan(teamId, i) {
     tier: tr.id, nerve: nerveFor(tr.id, i), supp: 0,
     routed: false, fled: false, routT: 0, routBest: 0, routStall: 0, rallyT: 0,
   };
-  kitUp(man, teamId, tr.id, wid, i);
+  const dress = function () { kitUp(man, teamId, tr.id, wid, i); };
+  if (soft) { group.visible = false; yield; yield* CBZ.charParts(dress); yield; group.visible = true; } else dress();
   man.target.set(at.x, 0, at.z);
   // where he formed up: the line a HOLD order keeps him on (ORDERS below)
   man.home = { x: at.x, z: at.z };

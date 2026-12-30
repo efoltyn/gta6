@@ -77,7 +77,16 @@
   }
 
   let crews = 0;                         // (which medic he is: who he is comes of it)
-  function buildRig() {
+  // the next of a crew, made a piece at a time while the van is on its way: null, not yet
+  let next = null, nextJ = null;
+  function crewSoon() {
+    if (next) { const ch = next; next = null; return ch; }
+    if (!CBZ.inPieces || !CBZ.characterTry || CBZ.cardUp) return buildRig();
+    if (!nextJ) nextJ = CBZ.inPieces((function* () { try { next = yield* rigSteps(true); } catch (e) { next = buildRig(); throw e; } finally { nextJ = null; } })(), { name: "a medic", soon: true });
+    return null;
+  }
+  function buildRig() { const it = rigSteps(false); let r; while (!(r = it.next()).done); return r.value; }
+  function* rigSteps(soft) {
     // PARAMEDIC BLUES: the medic WEARS outfits.js's `ems` record, painted by
     // clothes.js PAINT.ems (the duty jacket with its reflective bands, the
     // Star of Life on the sleeve) — the same garment an EMS crew in the
@@ -90,11 +99,15 @@
     const navy = ems ? ems.torso : 0x24304a;
     // (somebody else every time: entities/heritage.js. It was one man in every ambulance)
     const who = CBZ.somebody ? CBZ.somebody("medic|" + (CBZ.WORLD_SEED | 0) + "|" + crews++, { fem: 42, age: [22, 56], duty: true, named: true }) : { skin: 0xba8b6f, hair: 0x2a2018 };
-    const ch = CBZ.makeCharacter(Object.assign({
+    const form = Object.assign({
       legs: ems ? ems.legs : 0x24304a, torso: navy, collar: navy, arms: navy, shoes: ems ? ems.shoes : 0x101216,
-    }, who));
-    ch._who = who;
-    if (rec && CBZ.cityRecolorRig) CBZ.cityRecolorRig(ch, ems, rec);
+    }, who);
+    let ch = null;
+    for (let n = 0; n < 40 && soft && !ch; n++) { const q = CBZ.characterTry(form); if (typeof q !== "function") { ch = q; break; } yield; if (q.steps) yield* q.steps(); else q(); yield; }
+    if (!ch) ch = CBZ.makeCharacter(form);
+    ch._who = who; yield;
+    const suit = function () { if (rec && CBZ.cityRecolorRig) CBZ.cityRecolorRig(ch, ems, rec); };
+    if (soft && CBZ.charParts) yield* CBZ.charParts(suit); else suit();
     return ch;
   }
 
@@ -335,8 +348,9 @@
         const emgs = CBZ.cityEmergencyUnits ? CBZ.cityEmergencyUnits() : null;
         if (emgs) for (let i = 0; i < emgs.length && medics.length < MAX; i++) {
           const e = emgs[i];
-          if (!e || e.kind !== "ambulance" || e.state !== "work") continue;
-          if (!CBZ.morgueUnitReady(e)) continue;
+          if (!e || e.kind !== "ambulance") continue;
+          if (!next && !nextJ && CBZ.inPieces && !CBZ.cardUp) next = crewSoon();      // (on its way: he sits in it)
+          if (e.state !== "work" || !CBZ.morgueUnitReady(e)) continue;
           const have = medicsOn(e);
           if (have >= CREW) continue;
           const sc = CBZ.morgueUnitScene(e); if (!sc) continue;
@@ -344,12 +358,13 @@
           // so a second crewman only ever steps out when there is a second
           // person on the ground, and two paramedics can never converge on one
           // corpse (the claim is what morgueNextBody skips on).
-          const next = CBZ.morgueNextBody(sc, e.pos.x, e.pos.z);
-          if (!next) continue;
+          const body = CBZ.morgueNextBody(sc, e.pos.x, e.pos.z);
+          if (!body) continue;
+          const ch = crewSoon(); if (!ch) break;
           const s = stepOff(e, have);
-          const m = makeRecord(buildRig(), s.x, s.z);
+          const m = makeRecord(ch, s.x, s.z);
           m.unit = e; m.homeX = s.x; m.homeZ = s.z;
-          m.body = next; next._morgueClaimed = true;
+          m.body = body; body._morgueClaimed = true;
           m.state = "debus"; m.t = 0;
           m.group.rotation.y = (e.heading || 0) + Math.PI;   // facing out of the tailgate
           medics.push(m);

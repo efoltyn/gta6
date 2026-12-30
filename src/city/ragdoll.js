@@ -1328,8 +1328,13 @@
     // cycles per second with limb damping. Estimate its critical rate from
     // pull's stiffness (4 * torque) and inverse nod inertia. Keep the same
     // passive damping as a carried body once the neck loses its tone.
-    const neckRate = dy.on ? Math.max(40, 2 * Math.sqrt(4 * NOD_TORQUE * dy.arms * sk * s.ii[HED * 3])) : 40;
-    const kn = s.pin || s.gf ? 1 - Math.exp(-neckRate * h) : kj;
+    // A living throw uses HOLD even after wall contact. Damping it like
+    // an arm leaves the small head oscillating long after its first nod.
+    const neckTorque = live ? HOLD[NECK] * 0.45 : dy.on ? NOD_TORQUE * dy.arms : 0;
+    // At least one e-fold per 9.5 ms for an actively braced neck,
+    // including high refresh rates where floor contacts are more frequent.
+    const neckRate = Math.max(live ? 105 : 40, 2 * Math.sqrt(4 * neckTorque * sk * s.ii[HED * 3]));
+    const kn = live || s.pin || s.gf ? 1 - Math.exp(-neckRate * h) : kj;
     // Floor impulses feed relative spin back into the lightest joint.
     // Dissipate that spin through the joint while the upper body rests.
     const contactNeck = 1 - Math.exp(-120 * h);
@@ -1448,7 +1453,7 @@
         if (l < 1e-6) continue;
         const ux = dx / l, uy = dy / l, uz = dz / l;
         invI(s, JP[j], ux, uy, uz); const px = O[0], py = O[1], pz = O[2], gp = O[0] * ux + O[1] * uy + O[2] * uz;
-        invI(s, JC[j], ux, uy, uz); const gc = O[0] * ux + O[1] * uy + O[2] * uz, J = l * (JK[j] === NECK ? (!live && s.onT && !pin ? Math.max(kn, contactNeck) : kn) : kj) / (gp + gc);
+        invI(s, JC[j], ux, uy, uz); const gc = O[0] * ux + O[1] * uy + O[2] * uz, J = l * (JK[j] === NECK ? (s.onT && !pin ? Math.max(kn, contactNeck) : kn) : kj) / (gp + gc);
         w[C] -= O[0] * J; w[C + 1] -= O[1] * J; w[C + 2] -= O[2] * J;
         w[P] += px * J; w[P + 1] += py * J; w[P + 2] += pz * J;
       }
@@ -2516,7 +2521,14 @@
       waterProbe(s);
       if (s.fit) s.fit = Math.min(1, s.fit + dt * 0.9);
       const clothDt = !s.asleep || s.liftN > 0 || s.wet ? Math.min(0.05, dt + s.owed) : 0;
-      if (!s.asleep) { solve(s, dt + s.owed); s.owed = 0; stepped++; }
+      if (!s.asleep) {
+        const airborne = !s.onT;
+        solve(s, dt + s.owed); s.owed = 0; stepped++;
+        if (s.used && CBZ.playLog?.enabled()) {
+          const w = s.w;
+          CBZ.playLog.body(airborne && s.onT, Math.sqrt((w[3]-w[0])**2 + (w[4]-w[1])**2 + (w[5]-w[2])**2));
+        }
+      }
       else {
         if (s.wet) bobAsleep(s);
         if (s.liftN > 0) { s.liftN--; moveAll(s, 0, s.lift, 0); }

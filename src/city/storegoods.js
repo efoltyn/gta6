@@ -254,7 +254,6 @@
     return Array.isArray(m) ? m.map(lit) : lit(m);
   }
   const PROTO = Object.create(null);           // name -> { geo, w, h, d, tris } | null
-  (CBZ.heldShelves = CBZ.heldShelves || []).push(PROTO);        // (core/heldpack.js: what waits here unread is packed)
   const shoeId = function (name) { const e = econ(), it = e && e.ITEMS[name]; return (it && it.shoe) || null; };
   const glassesId = function (name) { const e = econ(), it = e && e.ITEMS[name]; return !!it && it.slot === "glasses"; };
   // form "one": a single shoe, seen from its side, as it stands on a ledge
@@ -1089,26 +1088,25 @@
     const b = lot && lot.building, e = econ(); if (!b || !e) return [];
     return (e.stockFor((b.shop && b.shop.kind) || lot.kind || "", lot) || []).filter(function (n) { return !!e.ITEMS[n] && !MADE[n] && PROTO[n] === undefined; });
   }
+  // (a job to a shop: the one he comes to may be put before the officers and clerks of the street, those after it wait their turn again)
   function* lateSteps() {
+    const lot = LATE[0];
     try {
-      while (LATE.length) {
-        const lot = LATE[0];
-        if (lot.building && lot.building.group && !lot.demolished) for (const n of stockOf(lot)) {
-          if (LATE[0] !== lot) break;
-          if (CBZ.itemAssetBakeSteps) { try { yield* CBZ.itemAssetBakeSteps(n, { lod: 0.5 }); } catch (err) { /* it has no model: protoOf says so */ } yield; }
-          protoOf(n); yield;
-        }
-        const i = LATE.indexOf(lot); if (i < 0) continue;                // (planned meanwhile: somebody asked)
-        LATE.splice(i, 1); planNow(lot); yield;
+      if (lot.building && lot.building.group && !lot.demolished) for (const n of stockOf(lot)) {
+        if (LATE[0] !== lot) return;                                   // (planned meanwhile, somebody asked; or another is wanted first)
+        if (CBZ.itemAssetBakeSteps) { try { yield* CBZ.itemAssetBakeSteps(n, { lod: 0.5 }); } catch (err) { /* it has no model: protoOf says so */ } yield; }
+        protoOf(n); yield;
       }
-    } finally { lateJ = null; }
+      if (LATE[0] === lot) { LATE.shift(); planNow(lot); }
+    } catch (err) { if (LATE[0] === lot) LATE.shift(); throw err; } finally { lateJ = null; lateOn(); }
   }
+  function lateOn() { if (!lateJ && LATE.length) lateJ = CBZ.inPieces(lateSteps(), { name: "a shop's goods" }); }
   // whoever must know a shop's floor now (its fit-out, a till) has it now
   function planOwed(lot) { const i = lot ? LATE.indexOf(lot) : -1; if (i >= 0) { LATE.splice(i, 1); planNow(lot); } }
   CBZ.storeGoodsPlan = function (lot) {
     if (!CBZ.inPieces || !CBZ.isMobileDevice) return planNow(lot);
     lot = shimOf(lot); if (!lot || lot.demolished || LATE.indexOf(lot) >= 0) return null;
-    LATE.push(lot); if (!lateJ) lateJ = CBZ.inPieces(lateSteps(), { name: "a shop's goods" });
+    LATE.push(lot); lateOn();
     return null;
   };
   function planNow(lot) {
@@ -1589,7 +1587,7 @@
     const econ = !!g && (CBZ.economyMode ? CBZ.economyMode(g.mode) : g.mode === "city");
     const cityOn = econ && (CBZ.cityArenaLive ? CBZ.cityArenaLive() : (g.mode === "city"));
     if (!econ) { if (S.live.length) teardownAll(); for (const p of PLANS) if (p.till) p.till.dropAll(); return; }
-    if (!PLANS.length) return;
+    if (!PLANS.length && !LATE.length) return;
     ledgersTick(dt);
     if (S.live.length) {
       const night = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
@@ -1607,6 +1605,11 @@
     const px = P.pos.x, pz = P.pos.z, E = CBZ.sight ? CBZ.sight() : null, w0 = S.was, moved = w0 && Math.hypot(px - w0.x, pz - w0.z) < 25, vx = moved ? (px - w0.x) / 0.4 : 0, vz = moved ? (pz - w0.z) / 0.4 : 0;
     S.was = { x: px, z: pz };
     const off = function (p, x, z) { const b = p.lot && p.lot.building || {}, a = p._island ? 0 : 1; return a && !b.frameYaw ? Math.hypot(Math.max(0, Math.abs(x - p.cx) - (b.w || 16) / 2), Math.max(0, Math.abs(z - p.cz) - (b.d || 16) / 2)) : Math.max(0, Math.hypot(x - p.cx, z - p.cz) - Math.min(b.w || 16, b.d || 16) / 2); };
+    if (lateJ) {                                                      // (and of those not planned yet, the one he comes to is next)
+      let i = -1, bd = 60;
+      for (let k = 0; k < LATE.length; k++) { const d = Math.hypot(LATE[k].cx - px, LATE[k].cz - pz); if (d < bd) { bd = d; i = k; } }
+      if (i >= 0) { if (i > 0) LATE.unshift(LATE.splice(i, 1)[0]); lateJ.first(0, bd < 24 ? -1 : 0); }
+    }
     const near = [], quick = Math.hypot(vx, vz) > 26 || P._aircraft && P.pos.y > 20;
     for (let i = 0; i < PLANS.length; i++) {
       const p = PLANS[i];
@@ -1621,6 +1624,7 @@
     if (near.length > MAX_LIVE) near.length = MAX_LIVE;
     const want = near.map(function (r) { return r[1]; });
     const day = today();
+    if (work && near.length && near[0][1].off < 26) work.J.first(0, near[0][1].off < 9 ? -1 : 0);      // (the store he comes to is before the street's officers and clerks; another in hand is got out of its way)
     if (work && (work.J.done || want.indexOf(work.plan) < 0)) { if (work.J.done) work = null; else dropWork(); }
     for (let i = 0; i < PLANS.length; i++) {
       const p = PLANS[i];

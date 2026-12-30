@@ -26,9 +26,14 @@
   function look(a, cam) {
     const K = C.dutyKit, ch = a.char, p = a.pos || a.group && a.group.position, kit = ch && ch._dutyKit, mine = kit && kit.userData.kind === "sidearm";
     const d = p ? (p.x - cam.x) ** 2 + (p.z - cam.z) ** 2 : 1e9, id = d < (mine ? FAR2 : NEAR2) ? wants(a) : null;
-    if (!kit) { if (!id) return ON.delete(a); K.wear(ch, { duty: "sidearm", gun: id }); }
-    else if (mine && !id) { K.strip(ch); return ON.delete(a); }
-    else if (id && K.arm) K.arm(ch, id);
+    if (!kit && !id) return ON.delete(a);
+    if (mine && !id) { K.strip(ch); return ON.delete(a); }
+    if (id && !a._hipJ) {
+      const rec = kit ? null : { duty: "sidearm", gun: id }, on = () => { if (rec) K.wear(ch, rec); else K.arm(ch, id); };
+      if (!C.inPieces || C.cardUp || C.game.state !== "playing" || rec === null && ((kit.userData.opts.gun || "sidearm") === id)) on();
+      // (his holster is cut to his hip: 60 ms on a phone for the first man of his build. With pauses, then)
+      else a._hipJ = C.inPieces((function* () { try { yield* K.steps(ch, rec, rec ? null : id); if (!a.dead && a.char === ch && !!ch._dutyKit === !rec) { on(); if (ch._dutyKit) ON.add(a); } } finally { a._hipJ = null; } })(), { name: "a holster", soon: true });
+    }
     if (ch._dutyKit) ON.add(a);
   }
   // after the guns of the frame are up or down (actorweapons.js), before the bodies are drawn

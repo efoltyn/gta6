@@ -3840,9 +3840,17 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
   CBZ.cityCarTemplateSteps = function* (style, model) { if (style === "motorcycle" && CBZ.motorbikes) style = CBZ.motorbikes.designOf(model); if (!procTemplates.has(style)) yield* templateSteps(style); };
   function* templateSteps(style) {
       let template = null;
-      _cabinStyle = style;                 // dressCabin: which seat model to upholster
-      const loft0 = CBZ.carBody && CBZ.carBody.last;
-      if (style === "van") template = yield* makeVan();
+      // (another body may be begun in any pause: each step has its own upholstery again, and its own loft is remembered)
+      let loft = null;
+      const own = function* (it) {
+        for (;;) {
+          const l = CBZ.carBody && CBZ.carBody.last; _cabinStyle = style;          // dressCabin: which seat model to upholster
+          const r = it.next(); if (CBZ.carBody && CBZ.carBody.last !== l) loft = CBZ.carBody.last;
+          if (r.done) return r.value; yield;
+        }
+      };
+      _cabinStyle = style;
+      if (style === "van") template = yield* own(makeVan());
       // SEMI_TRUCK_V1 off → no builder answers, so the fleet placer below finds
       // nothing to place and no semi exists. Deliberately NOT a fallback to a
       // road car: a truck spawn that quietly becomes a hatchback is worse than
@@ -3853,7 +3861,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
       // REGISTERED BODIES (city/emergencykit.js: ambulance, fire engine, SWAT
       // truck) build themselves from CBZ.cityCarKit — the same materials,
       // wheels, doors and cabin solver as every body in this file.
-      else if (CBZ.carStyleBuilders && CBZ.carStyleBuilders[style]) template = CBZ.carStyleBuilders[style]();
+      else if (CBZ.carStyleBuilders && CBZ.carStyleBuilders[style]) template = yield* own(CBZ.stepped(CBZ.carStyleBuilders[style], null, []));
       // (c) REGISTERED MARINE HULLS build themselves (world/water_hulls.js).
       // `buildable` is deliberately not `get`: the registry also carries a
       // record for "boat" — the physics spec + price for the runabout below —
@@ -3861,12 +3869,11 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
       // the one and only authority on the runabout's geometry.
       else if (CBZ.marineHulls && CBZ.marineHulls.buildable(style)) template = yield* CBZ.stepped(CBZ.marineHulls.build, null, [style]);
       else if (style === "boat") template = makeBoat();
-      else template = yield* roadCarSteps(style);
+      else template = yield* own(roadCarSteps(style));
       // where this body's hood is cut (carbody.js hoodCut), for city/enginebay.js.
       // Filed by style: on the template it would be copied for every car.
       if (procTemplates.has(style)) return procTemplates.get(style);         // (somebody could not wait for it)
-      const loft1 = CBZ.carBody && CBZ.carBody.last;
-      if (loft1 && loft1 !== loft0 && loft1.hood) CBZ.carBody.hoods.set(style, loft1.hood);
+      if (loft && loft.hood) CBZ.carBody.hoods.set(style, loft.hood);
       markGlassOrder(template);
       // THE FULL FACE CONTEXT STAYS WITH THE TEMPLATE. Object3D.clone deep-
       // copies userData through JSON, so a partCtx carrying the paint material

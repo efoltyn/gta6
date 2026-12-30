@@ -104,10 +104,12 @@
     const box=(k,s0,a0,d0,s1,a1,d1,t,own)=>{const L=s1-s0,h=a1-a0,w=d1-d0,n0=X[k].P.length/3;face(k,[s0,a1,d0],[L,0,0],[0,0,w],[0,1,0],t,null,big||3,own);face(k,[s0,a0,d0],[L,0,0],[0,0,w],[0,-1,0],t,null,big||3,own);face(k,[s0,a0,d0],[L,0,0],[0,h,0],[0,0,-1],t,null,big||3,own);face(k,[s0,a0,d1],[L,0,0],[0,h,0],[0,0,1],t,null,big||3,own);face(k,[s0,a0,d0],[0,0,w],[0,h,0],[-1,0,0],t,null,big||3,own);face(k,[s1,a0,d0],[0,0,w],[0,h,0],[1,0,0],t,null,big||3,own);if(X[k].B)X[k].B.push(n0,X[k].P.length/3);};
     const tube=(k,s0,s1,y,d,r,t,m)=>{for(let j=0;j<(m||8);j++){const a=j/(m||8)*PI*2,c=(j+1)/(m||8)*PI*2,n=(a+c)/2;face(k,[s0,y+sin(a)*r,d+cos(a)*r],[s1-s0,0,0],[0,(sin(c)-sin(a))*r,(cos(c)-cos(a))*r],[0,sin(n),cos(n)],t,null,4);}};
     return{face,box,tube};}
-  function build(i){
+  // (in pieces: a hundred and thirty thousandths of a second on the way past a base, most of it the pictures. Nothing of it is in the world before its last step)
+  function* build(i){
     const b=F.bases[i],[A,Bv]=SITE(b),M=mats(),q0=b.at(A,Bv),y0=F.height(q0.x,q0.z),at=(s,d)=>b.at(A+s,Bv+d),st=stock(i),root=C.city&&C.city.arena&&C.city.arena.root||C.scene,g=new THREE.Group(),X={wall:pile(),ceil:pile(),floor:pile(),plain:pile(),lamp:pile(),conc:pile(),earth:pile()},cols=[],nation=Q.id(i);
     g.name="bunker of "+Q.short(i);g.userData.dynamic=true;g.userData.keepFar=true;
     const V=(s,y,d)=>{const q=at(s,d);return[q.x,y0+y,q.z];},LAMPS=[];
+    yield;
     // ---- the light down there is worked out once, for every corner of every wall
     for(let s=5;s<RL;s+=6)LAMPS.push([s,deep(s)+RH-.35,-RW+.5,1],[s+3,deep(s+3)+RH-.35,RW-.5,1]);for(let s=RL+3.5;s<RL+CMD;s+=6)for(const d of [-9,0,9])LAMPS.push([s,-DROP+HH-.8,d,1.75]);for(const s of [CMD+3,CMD+8])for(const d of [-9,-3,3,9])LAMPS.push([RL+s,-DROP+3.35,d,.85]);
     const cmd=s=>s>RL+CMD,lit=(s,y,d,n)=>{let v=.17;const day_=s<14?max(0,1-s/14)*.75:0;v+=day_*(n[1]>.5||n[0]<-.5?1:.6);for(const l of LAMPS){const a=l[0]-s,e=l[1]-y,c=l[2]-d,r2=a*a+e*e+c*c;if(r2>330||cmd(l[0])!==cmd(s))continue;const r=Math.sqrt(r2)+.01,k=(a*n[0]+e*n[1]+c*n[2])/r;v+=l[3]*(max(0,k)*.86+.14)*3.4/(3.2+r2);}return min(1.25,v);};
@@ -115,32 +117,40 @@
     const put=(s0,s1,d0,d1,a0,a1,o)=>{const p=at(s0,d0),q=at(s1,d1),c=Object.assign({minX:min(p.x,q.x),maxX:max(p.x,q.x),minZ:min(p.z,q.z),maxZ:max(p.z,q.z),y0:y0+a0,y1:y0+a1,tag:"bunker:"+i},o||{});cols.push(c);return c;};
     const W1=[1,1,.97],DIM=[.8,.8,.8],YEL=[.86,.68,.16],DK=[.24,.25,.26],OLV=[.36,.38,.25];
 
+    yield;
     // ---- the ramp: floor, sides, the roof over it, a kerb, the lamps
     const seg=(f)=>{for(let s=0;s<RL;s+=4){const e=min(RL,s+4);f(s,e,deep(s),deep(e));}};
     seg((s,e,a,c)=>{face("floor",[s,a+G0,-RW],[e-s,c-a,0],[0,0,2*RW],[0,1,0],W1,[s/6,0,(e-s)/6,2*RW/6]);for(const d of [-1,1])face("wall",[s,a-.05,d*RW],[e-s,c-a,0],[0,RH+.1,0],[0,0,-d],W1,[s/6,0,(e-s)/6,1]);face("ceil",[s,a+RH,-RW],[e-s,c-a,0],[0,0,2*RW],[0,-1,0],DIM);
       for(const d of [-1,1]){face("plain",[s,a+.32,d*(RW-.35)],[e-s,c-a,0],[0,0,d*.35],[0,1,0],YEL);face("plain",[s,a,d*(RW-.35)],[e-s,c-a,0],[0,.32,0],[0,0,-d],YEL);}});
     for(let s=2;s<RL;s+=1.1)face("plain",[s,deep(s)+G0+.012,-RW+.5],[.12,-.12*SL,0],[0,0,2*RW-1],[0,1,0],[.34,.35,.35]);                       // (grooves, so that a tank does not slide)
+    yield;
     // ---- the hall
     const hs=RL,he=RL+HL,fy=-DROP,cy=-DROP+HH;
     face("floor",[hs,fy+G0,-HW],[CMD+.1,0,0],[0,0,2*HW],[0,1,0],W1,null,1.6);face("ceil",[hs,cy,-HW],[CMD,0,0],[0,0,2*HW],[0,-1,0],[.62,.62,.62],null,2.4);for(const d of [-1,1])face("wall",[hs,fy,d*HW],[HL,0,0],[0,HH,0],[0,0,-d],W1,[0,0,HL/7,1],1.75);
     face("wall",[he,fy,-HW],[0,0,2*HW],[0,HH,0],[-1,0,0],W1,[0,0,2*HW/7,1],1.75);for(const d of [-1,1])face("wall",[hs,fy,d*RW],[0,0,d*(HW-RW)],[0,HH,0],[1,0,0],W1,[0,0,(HW-RW)/7,1],1.75);face("ceil",[hs,fy+RH,-RW],[0,0,2*RW],[0,HH-RH,0],[1,0,0],W1,null,1.75);
+    yield;
     // ribs, beams, a duct, the cables, the lamps
     for(let s=hs+6.5;s<hs+CMD;s+=6.4){for(const d of [-1,1])box("ceil",s-.35,fy,d>0?HW-.55:-HW,s+.35,cy,d>0?HW:-HW+.55,[.9,.9,.87]);box("ceil",s-.3,cy-.62,-HW,s+.3,cy,HW,[.7,.7,.69]);}
     tube("plain",hs+.5,hs+CMD,cy-1.15,-4.6,.42,[.62,.65,.66],12);tube("plain",hs+.5,hs+CMD,cy-1.15,4.6,.42,[.62,.65,.66],12);for(let s=hs+3;s<hs+CMD;s+=3.2)for(const d of [-4.6,4.6])box("plain",s-.04,cy-1.62,d-.47,s+.04,cy-.68,d+.47,[.4,.42,.43]);for(const [d,c] of [[13.9,[.5,.16,.12]],[14.15,[.2,.3,.42]],[14.4,[.5,.44,.18]]])for(const e of [-1,1])tube("plain",hs+.2,hs+CMD,fy+4.9+d*.02,e*d,.07,c,6);
     for(const l of LAMPS){const [s,y,d]=l;if(s<RL)box("lamp",s-.6,y+.12,d-.09,s+.6,y+.22,d+.09,[1,.95,.82],1.15);else if(cmd(s))box("lamp",s-.7,y,d-.12,s+.7,y+.1,d+.12,[1,.97,.9],1.15);else{box("lamp",s-.12,y,d-1.1,s+.12,y+.08,d+1.1,[1,.96,.86],1.2);box("plain",s-.2,y+.08,d-1.2,s+.2,y+.2,d+1.2,[.3,.31,.32],.8);}}
+    yield;
     // ---- the bays: a line on either side of each, a number at its head, tyre blocks
     const BAY=6.2,bay=n=>[hs+3.9+BAY*(n>>1),n&1?1:-1];for(let k=0;k<=6;k++)for(const d of [-1,1])face("plain",[hs+.8+k*BAY-.06,fy+G0+.012,d*5.2],[.12,0,0],[0,0,d*9.2],[0,1,0],YEL,null,3);for(const d of [-1,1])face("plain",[hs+.4,fy+G0+.012,d*5.1],[CMD-1,0,0],[0,0,d*.14],[0,1,0],YEL,null,3);
+    yield;
     // ---- the room behind the glass
     const cs=hs+CMD;face("ceil",[cs+.2,fy+3.6,-HW],[HL-CMD-.2,0,0],[0,0,2*HW],[0,-1,0],[.85,.86,.86],null,2);for(const [d0,d1] of [[-HW,-1.1],[1.1,HW]]){box("wall",cs,fy,d0,cs+.2,fy+1.05,d1,W1);box("plain",cs,fy+2.75,d0,cs+.2,fy+3.6,d1,[.42,.46,.45]);for(let d=d0;d<=d1+.01;d+=(d1-d0)/5)box("plain",cs+.04,fy+1.05,d-.05,cs+.16,fy+2.75,d+.05,[.2,.22,.22]);put(cs-.05,cs+.25,d0,d1,fy-.5,fy+3.6);}
     box("plain",cs,fy+2.35,-1.1,cs+.2,fy+3.6,1.1,[.42,.46,.45]);box("ceil",cs,fy+3.6,-HW,cs+.2,cy,HW,W1);
     const gl=new THREE.BufferGeometry(),gp=[];for(const [d0,d1] of [[-HW,-1.1],[1.1,HW]]){const a=V(cs+.1,fy+1.05,d0),c=V(cs+.1,fy+1.05,d1),e=V(cs+.1,fy+2.75,d1),f=V(cs+.1,fy+2.75,d0);gp.push(...a,...c,...e,...a,...e,...f);}gl.setAttribute("position",new THREE.Float32BufferAttribute(gp,3));const gm=new THREE.Mesh(gl,M.glass);M.glass.side=THREE.DoubleSide;gm.renderOrder=3;g.add(gm);
+    yield;
     // (no tank was ever in here: linoleum, polished by boots; a carpet under the table)
     for(let k=0;k*1.5<HL-CMD-.1;k++)for(let e=0;e<20;e++){const s=cs+.1+k*1.5,l=min(1.5,he-s);face("plain",[s,fy+G0,-HW+e*1.5],[l,0,0],[0,0,1.5],[0,1,0],(k+e)%2?[.5,.52,.49]:[.42,.45,.43],null,1.5);}
     face("plain",[cs+1.7,fy+G0+.015,-4.4],[6.6,0,0],[0,0,8.8],[0,1,0],[.34,.12,.1],null,1.4);for(const [a0,a1,d0,d1] of [[1.85,8.15,-4.25,-4.1],[1.85,8.15,4.1,4.25],[1.85,2,-4.25,4.25],[8,8.15,-4.25,4.25]])face("plain",[cs+a0,fy+G0+.025,d0],[a1-a0,0,0],[0,0,d1-d0],[0,1,0],[.78,.62,.3],null,2);
+    yield;
     // filing cabinets, a safe, the flag, a clock (its dial and its hands: below)
     for(let k=0;k<9;k++){const d=5.2+k*.62,q=[.36,.4,.36].map(v=>v*(.92+.16*H(k,i,0x8c7)));if(k>4)continue;for(const e of [1]){box("plain",he-.62,fy,e*d-.28,he-.04,fy+1.36,e*d+.28,q);for(let j=0;j<4;j++){box("plain",he-.645,fy+.06+j*.33,e*d-.25,he-.62,fy+.36+j*.33,e*d+.25,q.map(v=>v*1.18));box("plain",he-.67,fy+.24+j*.33,e*d-.07,he-.645,fy+.27+j*.33,e*d+.07,[.7,.7,.66]);}}}put(he-.7,he,4.9,8,fy-.2,fy+1.4);
     box("plain",cs+.5,fy,13.4,cs+1.6,fy+1.5,14.7,[.2,.22,.22]);box("plain",cs+.62,fy+.12,13.36,cs+1.48,fy+1.4,13.4,[.28,.3,.3]);box("plain",cs+.95,fy+.72,13.28,cs+1.2,fy+.77,13.36,[.72,.7,.62]);put(cs+.4,cs+1.7,13.3,15,fy-.2,fy+1.6);
     tube("plain",cs+9.4,cs+9.44,fy+1.3,-5.2,.001,DK,3);box("plain",he-.7,fy,-5.03,he-.64,fy+2.5,-4.97,[.62,.5,.24]);
+    yield;
     // the table with the map under a lamp, chairs, desks with screens along the back, two bunks, the flag, a red telephone
     const T0=cs+5,wood=[.42,.30,.19],tm=(s,d,w,l)=>{box("plain",s-w/2,fy+.78,d-l/2,s+w/2,fy+.86,d+l/2,wood);for(const a of [-1,1])for(const c of [-1,1])box("plain",s+a*(w/2-.12)-.04,fy,d+c*(l/2-.12)-.04,s+a*(w/2-.12)+.04,fy+.78,d+c*(l/2-.12)+.04,[.22,.2,.18]);};tm(T0,0,2.1,4.4);put(T0-1.05,T0+1.05,-2.2,2.2,fy-.2,fy+.9);
     const chair=(s,d,f)=>{box("plain",s-.23,fy+.42,d-.23,s+.23,fy+.48,d+.23,DK);box("plain",f>0?s-.23:s+.18,fy+.48,d-.22,f>0?s-.18:s+.23,fy+.98,d+.22,DK);box("plain",s-.03,fy,d-.03,s+.03,fy+.42,d+.03,[.5,.5,.5]);};for(const d of [-1.5,0,1.5]){chair(T0-1.55,d,1);chair(T0+1.55,d,-1);}
@@ -150,22 +160,31 @@
     const pic=(w,h,f,s,y,d,sw,sh,n,own)=>{const t=canvas(w,h,f);t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;const m=new THREE.MeshBasicMaterial({map:t,name:"bunker picture",side:THREE.DoubleSide}),q=[],e=n==="up"?[[s-sw/2,y,d-sh/2],[s-sw/2,y,d+sh/2],[s+sw/2,y,d+sh/2],[s+sw/2,y,d-sh/2]]:[[s,y,d-sw/2],[s,y,d+sw/2],[s,y+sh,d+sw/2],[s,y+sh,d-sw/2]],p=e.map(v=>V(...v)),ge=new THREE.BufferGeometry(),mir=b.mirror?-1:1;for(const k of [0,1,2,0,2,3])q.push(...p[k]);ge.setAttribute("position",new THREE.Float32BufferAttribute(q,3));let uv=n==="up"?[[0,0],[1,0],[1,1],[0,1]]:[[0,0],[1,0],[1,1],[0,1]];if((mir<0)!==(n==="back"))uv=uv.map(([a,c])=>[1-a,c]);ge.setAttribute("uv",new THREE.Float32BufferAttribute([0,1,2,0,2,3].flatMap(k=>uv[k]),2));const o=new THREE.Mesh(ge,m);o.userData.own=true;m.color.setScalar(own||.8);g.add(o);return o;};
     // the map is the country as it is: whose land, where the towns are
     const G=F.lands&&F.lands.grid,land=(x,W,Hh)=>{x.fillStyle="#7f9aa6";x.fillRect(0,0,W,Hh);if(!G)return;const cw=W/G.W,ch=Hh/G.H,hue=[36,96,62,18,140,44,200,28,350,80,52,110,24,70,160,8,300,250];for(let r=0;r<G.H;r++)for(let c=0;c<G.W;c++){const k=r*G.W+c;if(!G.land[k])continue;const o=G.own[k];x.fillStyle="hsl("+(hue[o%18])+",44%,"+(o===i?40:58)+"%)";x.fillRect(c*cw,r*ch,cw+1,ch+1);}x.fillStyle="#20201e";F.places.forEach(([n,X0,Z0])=>{const u=(X0-G.X0)/G.CELL*cw,v=(Z0-G.Z0)/G.CELL*ch;x.fillRect(u-3,v-3,6,6);x.font="700 17px Arial";x.fillText(n,u+7,v+5);});};
+    yield;
     const asp=G?G.H/G.W:.6;pic(1024,round(1024*asp),x=>{land(x,1024,round(1024*asp));x.strokeStyle="rgba(150,20,14,.85)";x.lineWidth=5;const [,X0,Z0]=F.places[i];if(G){const u=(X0-G.X0)/G.CELL*1024/G.W,v=(Z0-G.Z0)/G.CELL*1024/G.W;x.beginPath();x.arc(u,v,46,0,PI*2);x.stroke();for(const w of (C.polwar&&C.polwar.allWars?C.polwar.allWars():[])){if(!w.sides.includes(nation))continue;const j=Q.index(w.sides[0]===nation?w.sides[1]:w.sides[0]);if(j<0||!F.places[j])continue;const [,X1,Z1]=F.places[j],e=(X1-G.X0)/G.CELL*1024/G.W,f=(Z1-G.Z0)/G.CELL*1024/G.W;x.beginPath();x.moveTo(u,v);x.lineTo(e,f);x.stroke();}}},T0,fy+.875,0,1.9,min(4.1,1.9/asp),"up",.95);
+    yield;
     pic(1024,round(1024*asp),x=>{x.fillStyle="#04120d";x.fillRect(0,0,1024,900);x.save();x.globalCompositeOperation="source-over";land(x,1024,round(1024*asp));x.globalCompositeOperation="multiply";x.fillStyle="#1f7a55";x.fillRect(0,0,1024,900);x.restore();x.strokeStyle="rgba(90,255,180,.5)";for(let k=1;k<8;k++){x.beginPath();x.moveTo(k*128,0);x.lineTo(k*128,900);x.moveTo(0,k*110);x.lineTo(1024,k*110);x.stroke();}},he-.06,fy+1.25,0,5.4*.62/asp>7?7:5.4*.62/asp,3.35*.62,"",1);
+    yield;
     for(const d of [-11,-8,8,11])for(const e of [-.4,.4])pic(128,96,x=>{x.fillStyle="#07130f";x.fillRect(0,0,128,96);x.fillStyle="#58e0a0";for(let k=0;k<9;k++)x.fillRect(8,8+k*9,20+H(k,d*3+e,0x8b1)*86,3);},he-1.056,fy+.9,d+e,.62,.52,"",1);
+    yield;
     {const d=6.4,y=fy+2.4;box("plain",he-.05,y-.21,d-.21,he-.005,y+.21,d+.21,DK);pic(128,128,x=>{x.fillStyle="#efece0";x.fillRect(0,0,128,128);x.fillStyle="#1b1d1c";x.translate(64,64);for(let k=0;k<60;k++){x.save();x.rotate(k*PI/30);x.fillRect(k%5?-.6:-1.8,-58,k%5?1.2:3.6,k%5?4:9);x.restore();}x.font="700 17px Arial";x.textAlign="center";x.textBaseline="middle";for(let k=1;k<13;k++)x.fillText(k,sin(k*PI/6)*40,-cos(k*PI/6)*40+1);},he-.053,y-.19,d,.38,.38,"",.9);
       const p=V(he-.053,y,d),q=V(he-1,y,d);if(C.clock)C.clock.hang({group:g,x:p[0],y:p[1],z:p[2],yaw:Math.atan2(q[0]-p[0],q[2]-p[2]),r:.17,d1:.006,d2:.011,th:.004,wh:.013,wm:.009});}
+    yield;
     if(C.flags&&C.flags.paint)pic(384,256,x=>safe(()=>C.flags.paint(x,C.flags.designFor(nation),384,256)),he-.75,fy+1.35,-4.15,1.65,1.1,"",.85);
+    yield;
     pic(1024,256,x=>{x.clearRect(0,0,1024,256);x.fillStyle="#46514d";x.fillRect(0,0,1024,256);x.fillStyle="#e7e2cf";x.font="800 118px 'Arial Narrow',Arial";x.textAlign="center";x.fillText(Q.name(i).toUpperCase(),512,120,980);x.font="600 64px 'Arial Narrow',Arial";x.fillText("WAR ROOM",512,214);},cs-.02,fy+3.85,0,8,2,"",.8);
 
+    yield;
     // ---- outside: the gate, its wings, the earth over it
     const day_=[.72,.71,.67];for(const d of [-1,1]){box("conc",-.6,-.6,d>0?RW:-6.4,1.1,6.3,d>0?6.4:-RW,day_,1);box("conc",-1.7,-.4,d>0?6.4:-7.2,.3,5.6,d>0?7.2:-6.4,day_,1);}box("conc",-1.3,RH,-6.4,1.1,6.7,6.4,day_,1);box("conc",-1.6,6.7,-6.9,1.2,7.05,6.9,[.62,.61,.58],1);face("conc",[-9,.05,-5.2],[9.2,0,0],[0,0,10.4],[0,1,0],[.6,.59,.56],null,4,1);
     const EV=(s,d)=>{const e=1-max(0,(s-9)/20),k=max(0,min(1,e)),r=abs(d),w=6+7.5*k;const u=max(0,min(1,(16.4-r)/10)),h=6.5*k*k*(3-2*k)*u*u*(3-2*u)*(.94+.1*H(round(s/5),round(d/5)+A,0x8c4));return h+(H(round(s*3.1)+A,round(d*2.7),0x8c1)-.5)*.34*(h>.3?1:0);},cell=(s,d)=>[s,d];
+    yield;
     // it is the ground itself, heaped up: the same stuff, painted the same, so that from the air it is a swelling in a field and no box on it
     let LAND=null;root.traverse(m=>{if(!LAND&&m.name==="Frontier land"&&!m.material.transparent)LAND=m.material;});const own=!!LAND&&!!F.colorAt,col=new THREE.Color();
     const NS=20,ND=30,R=[];for(let a=0;a<=NS;a++){const L=[];for(let c=0;c<=ND;c++){const s=.7+a/NS*31,d=-17+c/ND*34,h=EV(s,d),q=at(s,d),y=h<.05?F.height(q.x,q.z)-.12:y0+h;L.push([q.x,y,q.z,s,d,h]);}R.push(L);}
     const tone=v=>{const c=F.colorAt(v[0],v[2]),k=.97+.05*H(floor(v[3]*1.3),floor(v[4]*1.3)+A,0x8c2);col.setRGB(c.r*k,c.g*k,c.b*k);if(C.groundLinear)C.groundLinear(col,col);return[col.r,col.g,col.b];};
     for(let a=0;a<NS;a++)for(let c=0;c<ND;c++){const q=[R[a][c],R[a+1][c],R[a+1][c+1],R[a][c+1]];if(!q.some(v=>v[5]>.04))continue;for(const t of [[0,1,2],[0,2,3]]){const p=t.map(k=>q[k]),up=(p[1][2]-p[0][2])*(p[2][0]-p[0][0])-(p[1][0]-p[0][0])*(p[2][2]-p[0][2]);if(up<0)p.reverse();for(const v of p){X.earth.P.push(v[0],v[1],v[2]);X.earth.U.push(own?v[0]/12:v[3]/2.6,own?v[2]/12:v[4]/2.6+v[5]/2.6);X.earth.K.push(...(own?tone(v):[1,1,1]));X.earth.N.push(0,1,0);}}}
+    yield;
     // the lane that lorries and tanks have made, from its gate out to the road: that is what gives it away
     if(b.most>2){
       g.add(track([[210.6,32],[199,32],[187,27.5],[178,15],[173.5,-1],[172,-16],[171.5,-27]].map(q=>b.at(q[0],q[1]))));}
@@ -175,7 +194,8 @@
     // vents on its back
     for(const [s,d] of [[13,-3],[15,3.4]]){const h=EV(s,d);box("conc",s-.5,h-.4,d-.5,s+.5,h+1.1,d+.5,[.6,.6,.57],1);box("conc",s-.7,h+1.1,d-.7,s+.7,h+1.28,d+.7,[.45,.45,.43],1);}
 
-    for(const k in X){const T=X[k];if(!T.P.length)continue;const ge=heap(T);if(k==="earth"){ge.computeVertexNormals();smooth(ge);}const m=new THREE.Mesh(ge,k==="earth"&&own?LAND:M[k]);m.name="bunker "+k;if(k==="earth")m.userData.terrain=true;m.receiveShadow=k==="earth"||k==="conc";m.castShadow=m.receiveShadow;if(k==="earth"||k==="conc")m.userData.drawDist=1500;g.add(m);}
+    for(const k in X){yield;const T=X[k];if(!T.P.length)continue;const ge=heap(T);if(k==="earth"){ge.computeVertexNormals();smooth(ge);}const m=new THREE.Mesh(ge,k==="earth"&&own?LAND:M[k]);m.name="bunker "+k;if(k==="earth")m.userData.terrain=true;m.receiveShadow=k==="earth"||k==="conc";m.castShadow=m.receiveShadow;if(k==="earth"||k==="conc")m.userData.drawDist=1500;g.add(m);}
+    yield;
     // ---- the two leaves
     const leaf=[-1,1].map(e=>{const w=RW+.35,m=new THREE.Mesh(new THREE.BoxGeometry(...(abs(b.ux)>.5?[.45,RH+.1,w]:[w,RH+.1,.45])),M.steel);m.castShadow=m.receiveShadow=true;m.name="blast door";m.userData.dynamic=true;g.add(m);return{m,e,w};});
     const L={i,b,g,cols,leaf,open:0,at,y0,fy,recs:[],things:[],ped:[],ground:0,table:null,done:book()[i]?book()[i].d:1,sig:""};
@@ -246,8 +266,8 @@
   // ================================================================ who is in it
   function people(L){
     const p=C.player.pos,v=L.where(p);if(!F.soldier||hypot(v[0]-30,v[1])>150||L.cell.breached)return;const i=L.i,y=L.y0+L.fy,row=Q.row(i),by=row.over!=null?row.over:i,yours=Q.yours(i);
-    const man=(s,d,face,o)=>{const q=L.at(s,d);q.face=face;const m=safe(()=>F.soldier(by,q,Object.assign({pieces:true},o||{})),null);if(!m)return null;m.pos.y=y;if(m.group)m.group.position.y=y;m._floorY=y;m.staffPost={x:q.x,z:q.z,face};L.ped.push(m);if(C.groundMaskSpare&&m.char)C.groundMaskSpare(m.char.group);return m;},b=L.b,up=Math.atan2(-b.ux,-b.uz);
-    if(!L.guards){L.guards=1;man(RL+2.2,-4.2,up);man(RL+CMD-1.2,1.9,up);man(RL+CMD-14,-3.4,Math.atan2(b.vx,b.vz));}
+    const man=(s,d,face,o,H_)=>{const q=L.at(s,d);q.face=face;const m=safe(()=>F.soldier(by,q,Object.assign({pieces:true},o||{}),H_),null);if(!m)return null;m.pos.y=y;if(m.group)m.group.position.y=y;m._floorY=y;m.staffPost={x:q.x,z:q.z,face};L.ped.push(m);if(C.groundMaskSpare&&m.char)C.groundMaskSpare(m.char.group);return m;},b=L.b,up=Math.atan2(-b.ux,-b.uz);
+    if(!L.guards)L.guards=[[RL+2.2,-4.2,up],[RL+CMD-1.2,1.9,up],[RL+CMD-14,-3.4,Math.atan2(b.vx,b.vz)]].map(q=>({q,H:{}}));if(L.guards.length){const e=L.guards[0];if(man(e.q[0],e.q[1],e.q[2],null,e.H)||!e.H.J)L.guards.shift();}
     // the ruler, while there is war
     const in_=L.below(p)&&v[0]>RL-4,want=sheltered(i)&&!yours;if(!want&&L.ruler&&!in_&&!L.ruler.dead){for(const m of [L.ruler,L.body])if(m){const k=L.ped.indexOf(m);if(k>=0)L.ped.splice(k,1);if(!m.dead&&C.cityUnpostNpc)safe(()=>C.cityUnpostNpc(m));}L.ruler=L.body=null;}
     if(want&&!L.ruler&&!in_&&C.cityFirstKit){const r=Q.ruler(i),q=L.at(RL+CMD+7.1,0),m=safe(()=>C.cityFirstKit.person(Object.assign(q,{y}),{k:"ruler",seed:"ruler below:"+i+":"+r.name,name:r.name,gender:r.gender,outfit:"suit",aggr:.15,wealth:.9}),null);if(m){m.pos.y=y;if(m.group){m.group.position.y=y;m.group.rotation.y=up;}m.job=F.state?F.state.title(i,r.gender)+" of "+Q.short(i):"Ruler";m.nameKnown=true;m.staffPost={x:q.x,z:q.z,face:up};m._ruler=i;L.ruler=m;L.ped.push(m);L.body=man(RL+CMD+6.8,-3.2,up);}}}
@@ -261,15 +281,18 @@
   // ================================================================ on it goes
   if(C.groundMaskProvide)C.groundMaskProvide(()=>API.live&&!API.live.dead?API.live.holes:null);
   API.desk=()=>{const L=API.live;return L&&Q.yours(L.i)?{i:L.i,desk:L.table}:null;};
-  let acc=0,last=-1,ROOT=null;
+  let acc=0,last=-1,ROOT=null,DUE=null;
+  function begin(i){
+    const D=DUE={i},up=L=>{if(DUE===D)DUE=null;API.live=L;if(book()[i].open&&C.breachBunker){C.breachBunker(L.cell,L.cell.cx,L.cell.cz,5);L.told=true;openRoof(L);}},all=function*(){up(yield* build(i));};
+    if(C.inPieces)D.J=C.inPieces(all(),{name:"a bunker",soon:true});else for(const _ of all());}
   C.onUpdate&&C.onUpdate(41.997,dt=>{
     if(!C.FRONTIER)return;
     if(C.game&&(C.game.mode!=="city"||C.game.state&&C.game.state!=="playing"))return;const p=C.player&&C.player.pos;if(!p)return;const d=day();if(d!==last){if(last>=0)daily();last=d;}
     const L=API.live;if(L){const eye=C.quad&&C.quad.eye(),v=L.where(eye&&hypot(eye.x-L.at(0,0).x,eye.z-L.at(0,0).z)<40?eye:p),nearGate=v[0]>-16&&v[0]<14&&abs(v[1])<9,mine=Q.yours(L.i)||Q.likes(0,L.i)>-60&&!war(L.i),want=nearGate&&(mine||v[0]>.8)?1:0;if(L.open!==want){const k=want?min(1,L.open+dt/2.6):max(0,L.open-dt/2.6);if(L.open===0||L.open===1)if(C.sfx)safe(()=>C.sfx("clank",{volume:.7}));swing(L,k);}
       if(L.cell.breached&&!L.told){L.told=true;hit(L.i,"bomb");openRoof(L);for(const m of L.ped)if(m&&!m.dead&&m!==L.ruler&&C.cityKillPed&&hypot(m.pos.x-L.cell.breaches[0].x,m.pos.z-L.cell.breaches[0].z)<14)safe(()=>C.cityKillPed(m,{byPlayer:false,explosive:true},"bunker"));if(L.ruler&&!L.ruler.dead&&C.cityKillPed){L.shot=true;safe(()=>C.cityKillPed(L.ruler,{byPlayer:false,explosive:true},"bunker"));}}
       if(L.ruler&&L.ruler.dead&&!L.shot){L.shot=true;if(F.rulerDead)safe(()=>F.rulerDead.fall(L.i,"in the bunker",L.ruler));}}
-    if((acc+=dt||0)<1)return;acc=0;register();called();const A=C.city&&C.city.arena;if(!A)return;if(A!==ROOT){ROOT=A;if(API.live)drop(API.live);}
+    if((acc+=dt||0)<1)return;acc=0;register();called();const A=C.city&&C.city.arena;if(!A)return;if(A!==ROOT){ROOT=A;if(DUE&&DUE.J)DUE.J.drop();DUE=null;if(API.live)drop(API.live);}
     const eye=C.quad&&C.quad.eye();let best=-1,bd=330;for(let i=0;i<F.bases.length;i++){const b=F.bases[i],q=book()[i];if(!b||!b.size||!q||q.d<.35)continue;const s=SITE(b),e=b.at(s[0]+20,s[1]),k=min(hypot(e.x-p.x,e.z-p.z),eye?hypot(e.x-eye.x,e.z-eye.z)+110:1e9)-(API.live&&API.live.i===i?90:0);if(k<bd){bd=k;best=i;}}
-    if(API.live&&API.live.i!==best)drop(API.live);if(best>=0&&!API.live){API.live=build(best);if(book()[best].open&&C.breachBunker){C.breachBunker(API.live.cell,API.live.cell.cx,API.live.cell.cz,5);API.live.told=true;openRoof(API.live);}}if(API.live){const L=API.live;people(L);}
+    if(API.live&&API.live.i!==best)drop(API.live);if(DUE&&(DUE.i!==best||API.live)){DUE.J.drop();DUE=null;}if(best>=0&&!API.live){if(!DUE)begin(best);if(DUE&&bd<60)DUE.J.finish();}if(API.live){const L=API.live;people(L);}
   });
 })(window.CBZ);

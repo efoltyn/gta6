@@ -347,9 +347,9 @@
     return { axis: ax ? "x" : "z", at: ax ? cz : cx, c: ax ? cx : cz };
   }
 
-  CBZ.fitoutPlan("residential", function (B) {
+  CBZ.fitoutPlan("residential", function* (B) {
     const info = B.info || {}, P = info.plan;
-    if (!P || !P.halls) return prev ? prev(B) : undefined; B.home(3);
+    if (!P || !P.halls) { const r = prev && prev(B); if (r && r.next) yield* r; return; } B.home(3);
     const props = CBZ.fitoutProps || {};
     const fy = B.fy, ground = B.k === 0;
     const units = info.units || [], rooms = info.rooms || [];
@@ -380,6 +380,7 @@
         }
       }
     }
+    yield;
     // ---- every front door: a mat, a brass number --------------------------------
     for (let i = 0; i < doors.length; i++) {
       const U = doors[i], ax = U.alongX, w = U.wall, out = -(ax ? U.inZ : U.inX), mo = w.at + out * (PWH + 0.36); if (!U.id) continue;
@@ -389,9 +390,11 @@
     // ---- the flats -----------------------------------------------------------
     for (let i = 0; i < units.length; i++) {
       const U = units[i];
-      try { if (U.house) props.drawHomeUnit(B, U); else if (!U.home) props.drawUnit(B, U); }
+      yield;
+      try { if (U.house) props.drawHomeUnit(B, U); else if (!U.home) yield* props.unitSteps(B, U); }
       catch (e) { if (window.console) console.warn("[flat fit-out]", e); }
     }
+    yield;
     // ---- the building's own rooms --------------------------------------------
     const F = CBZ.resPlanFrame ? CBZ.resPlanFrame(B.b) : null;
     if (ground && P.lobby && F) { try { lobby(B, P, F, units.length); } catch (e) { if (window.console) console.warn("[lobby]", e); } }

@@ -2431,9 +2431,8 @@
     // drawn in a 1024 x 512 frame onto half that: the name is now on every
     // house's outside from the world's build, five of them, and a phone
     // keeps each one's mipmapped texture (0.7 MB here instead of 2.8)
-    const c = document.createElement("canvas");
-    c.width = 512; c.height = 256;
-    const x = c.getContext("2d");
+    // (painted when somebody first sees it)
+    const paint = function (x) {
     x.scale(0.5, 0.5);
     const hex = function (n) { return "#" + ("000000" + ((n >>> 0) & 0xffffff).toString(16)).slice(-6); };
     const col = hex(gang && gang.color != null ? gang.color : 0xb8322a);
@@ -2473,10 +2472,10 @@
     x.beginPath(); x.moveTo(130, 470); x.bezierCurveTo(360, 500, 640, 440, 900, 474); x.stroke();
     x.font = "italic 900 74px Impact, 'Arial Black', sans-serif"; x.fillStyle = "#0c0c0d"; x.textAlign = "left";
     x.fillText("187", 820, 78);
-    const t = new window.THREE.CanvasTexture(c);
+    };
+    const t = CBZ.lazyCanvasTexture(512, 256, paint, { name: id });
     t.colorSpace = window.THREE.SRGBColorSpace;
     t.generateMipmaps = true;
-    if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
     CBZ.fitoutDecalTex(id, t);
     return id;
   }

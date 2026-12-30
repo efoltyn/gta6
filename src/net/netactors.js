@@ -312,10 +312,12 @@
     if (!CBZ.player?._aircraft || !r?.fly || r.dead || r.loading || performance.now() - r.fly.up > 500) return;
     const rtt = r.clock.baseline() + m.d;
     if (!(rtt >= 0 && rtt < 1200)) return;
+    CBZ.playLog?.packet(rtt);
     r.fly.other = m.d; r.fly.sampled = performance.now();
   });
   // ---- incoming state ------------------------------------------------------
   net.on("state", function (m) {
+    CBZ.playLog?.packet();
     if (g.mode !== "city") return;
     const R = getR(m.id);
     if (R.loading && !m.ld) R.way.clear();                 // (he is in: from here on)

@@ -1002,7 +1002,6 @@
      and flagged _shared: crashdeform.js copies a _shared geometry before it
      dents it (copy-on-write) and every teardown path skips _shared buffers. */
   const _mergeCache = new Map();
-  (CBZ.heldShelves = CBZ.heldShelves || []).push(_mergeCache);        // (core/heldpack.js: what waits here unread is packed)
   function mergeKey(parts) {
     let k = "";
     for (let i = 0; i < parts.length; i++) {
@@ -2845,7 +2844,8 @@
     const hint = occVisualHint(c), L = (hint && OCC_SVC_PROFILES[hint]) || OCC_CIV_PROFILES, p = L[((seat.variant | 0) & 0x7fffffff) % L.length]; if (!p) return null;
     return { f: p.f === "f", build: p.f === "f" ? "f" : "m", skin: OCC_SKINS[p.sk % OCC_SKINS.length], hair: OCC_HAIRS[p.hr % OCC_HAIRS.length], hairStyle: p.hs, shirt: p.c1, pants: p.pn != null ? p.pn : 0x262a33 };
   }
-  function occPromoteSeat(c, seat) {
+  // (calm: nobody has touched the car. He is dressed in pieces and stays the painted one behind the glass until he is ready)
+  function occPromoteSeat(c, seat, calm) {
     if (seat.ped || !CBZ.npcLife) return false;
     // Never draft or spawn random civilian peds into SWAT vans, police cruisers,
     // emergency units, armored trucks, or crew-owned vehicles — and never
@@ -2870,9 +2870,10 @@
       if (seat.slot === "driver" && !c.npcDriver) { c.npcDriver = ped; c._occOwnsDriver = true; }
       occStat.claimed++;
     } else if (CBZ.npcLife.spawnCity) {
-      try { ped = CBZ.npcLife.spawnCity("carOccupant", { x: c.pos.x, z: c.pos.z, rng: rng, parent: place.parent, anchor: place.anchor }, look ? { gender: look.f ? "f" : "m" } : undefined); } catch (e) { ped = null; }
+      const H = seat.H || (calm ? seat.H = {} : null); if (H && !calm && H.J) H.J.finish();          // (begun already: the rest of him now)
+      try { ped = CBZ.npcLife.spawnCity("carOccupant", { x: c.pos.x, z: c.pos.z, rng: rng, parent: place.parent, anchor: place.anchor, soon: H }, look ? { gender: look.f ? "f" : "m" } : undefined); } catch (e) { ped = null; }
       if (!ped) return false;
-      spawned = true;
+      spawned = true; seat.H = null;
       seat.ped = ped; ped.inCar = c; ped.controlled = true;
       ped._occCar = c; ped._occSeat = seat; seat.spawned = true;
       c.occ.rigs++;
@@ -2880,7 +2881,13 @@
       occStat.spawned++;
     } else return false;
     if (seat.blob) seat.blob.visible = seat.slot === "driver" && !!ped._spawnHidden;
-    if (look && CBZ.paintPerson && CBZ.crowdGPU && CBZ.crowdGPU.look) { try { CBZ.paintPerson(ped, CBZ.crowdGPU.look(look)); } catch (e) {} }
+    if (look && CBZ.paintPerson && CBZ.crowdGPU && CBZ.crowdGPU.look) {
+      const paint = function () { CBZ.paintPerson(ped, CBZ.crowdGPU.look(look)); };
+      try {
+        if (!calm || !CBZ.cityTailorLook) paint();
+        else if (CBZ.cityTailorLook(ped, paint)) { ped._spawnHidden = true; ped._hidT = 0; ped.group.visible = false; if (seat.blob) seat.blob.visible = true; }
+      } catch (e) {}
+    }
     if (occArmed(c, seat) && !ped.armed) {
       ped.armed = true;
       ped.weapon = ped.weapon || (carHash(c.occ.hx, c.occ.hz, 690 + seat.row) < 0.7 ? "Pistol" : "SMG");
@@ -2892,6 +2899,20 @@
     }
     occStat.promoted++; sitDown(ped);
     if (seat.harm > 0) seatHurt(c, seat, null, null);                                      // he was in a crash before you came near enough to see him
+    return true;
+  }
+  /* WHO GETS OUT IN A MOMENT IS MADE IN THAT MOMENT. Whoever has had a knock and comes to speak to you, whoever has had enough of the
+     shooting and runs, was made, painted and dressed in the step his door opened, 60 to 200 ms. True once all who are to be in it (or
+     in `slot`) are there and dressed; false, he is still sitting there, ask again. A second and a half at the most. */
+  function occSoon(c, slot) {
+    if (!c.occ || !c.group || !occOn() || occServiceRole(c)) return true;
+    const t = performance.now(); if (!(t - c._soonAsk < 1000)) c._soon0 = t; c._soonAsk = t; if (t - c._soon0 > 3500) return true;
+    for (const st of c.occ.seats) {
+      if (st.gone || (slot && st.slot !== slot)) continue;
+      if (!st.ped) { if (st.slot === "driver" && c.npcDriver && !c._occOwnsDriver) continue; if (st.H && st.H.J && st.H.J.first) st.H.J.first(8); if (occPromoteSeat(c, st, true) && !c._occRigged) { c._occRigged = true; occRigCars++; } return false; }
+      const p = st.ped; if (p._tailorJ && !p._tailorJ.done) { p._tailorJ.first(8); return false; }
+      if (p._spawnHidden && !p.dead) { p._spawnHidden = false; p._hidT = 0; if (p.group) p.group.visible = true; }
+    }
     return true;
   }
   function occPromote(c, all) {
@@ -2913,7 +2934,7 @@
       // measured: a car jacked once quietly refilled itself, 29 promotions
       // against 10 jacks, and the rig budget went to 12 cars against a cap of 3.
       if (st.ped || st.gone) continue;
-      if (occPromoteSeat(c, st)) { n++; if (!all) break; }   // one seat per tick unless forced
+      if (occPromoteSeat(c, st, !all)) { n++; if (!all) break; }   // one seat per tick unless forced
     }
     if (!all && !n) c._occTryT = t + 420;
     if (n && !c._occRigged) { c._occRigged = true; occRigCars++; }
@@ -3424,6 +3445,7 @@
       if (q.how === "brake") {
         c._pullHoldT = 0.4; setBrake(c, true);
         if (!(Math.hypot(c.vx || 0, c.vz || 0) < 1.2 && q.t > 0.7) && q.t < 5) continue;
+        if (q.t < 7 && !occSoon(c)) continue;
         c._pullHoldT = 0;
         if (occBail(c, q.x, q.z)) { SHOCK.splice(i, 1); continue; }
         q.how = "go"; q.t = 0;
@@ -3639,6 +3661,16 @@
     if (!J && lookJobs.size >= 4) for (const [id, job] of lookJobs) if (job.done) lookJobs.delete(id);
     if (!J) { if (lookJobs.size >= 4) return false; lookJobs.set(key, J = CBZ.inPieces(lookSteps(model, style, key), { name: "car " + style })); }
     return false;
+  }
+  /* A CAR BESIDE YOU WHOSE LOOK IS NOT MADE (you were put down there, or it came round a corner). It was finished whole in that step, 100
+     to 210 ms on a phone. Now all hands go to it, a quarter of a second or two; only if it is still not there after a second is the
+     rest of it done at once. -> has it waited long enough? */
+  function overdue(c) {
+    const style = CBZ.cityInferCarStyle(c.model) || "tesla-3", key = lookKey(style, c.model), t = performance.now();
+    if (!(t - c._lookAsk < 4000)) c._lookAsk = c._lookT0 = t; else c._lookAsk = t;
+    let J = lookJobs.get(key); if (!J && !_bodyTpl.has(key) && CBZ.inPieces) lookJobs.set(key, J = CBZ.inPieces(lookSteps(c.model, style, key), { name: "car " + style, soon: true }));
+    if (J && !J.done && J.first) J.first(9);
+    return t - c._lookT0 > (t - c._lookT0 < 4000 && CBZ.sightCanSee && !CBZ.sightCanSee(c.pos.x, null, c.pos.z, 3) ? 4000 : 1000);      // (whom nobody sees has time)
   }
   /* THE FIRST OF A LOOK IS BUILT BEFORE IT IS NEEDED. Finishing a look the
      first time is the expensive part (the style's loft, cabin and doors in
@@ -4218,8 +4250,11 @@
           const cc = CBZ.cityCars[i];
           if (cc && !cc._deferred && !cc._shed && !cc.dead) built++;
         }
-        if (built >= 22) phoneFar = true;
+        // (or the look is not made yet: its body comes when it is, lookReady)
+        if (built >= 22 || !lookReady(model)) phoneFar = true;
       }
+      // (a parked one behind his back, or a wall: nobody sees the half second it takes. A motel's four were finished in the step he drove past, 200 ms each)
+      else if (bornParked && g.state === "playing" && !CBZ.cardUp && CBZ.sightCanSee && !lookReady(model) && !CBZ.sightCanSee(x, null, z, 3)) phoneFar = true;
     }
     if (outOfSlice || phoneFar || asNote) {
       const grp = new THREE.Group();
@@ -4592,7 +4627,8 @@
     return n;
   };
   CBZ.cityScrapCar = function (car) {
-    wakeCar(car);
+    // (one that has no body gets none now, only to lose it: a tenth of a second)
+    if (car && (car._deferred || car._shed)) { if (car._proxy && CBZ.carInstances) CBZ.carInstances.release(car); leaveSleep(car); } else wakeCar(car);
     if (!car || car._scrapped) return false;
     car._scrapped = true;
     // never scrap the car under the player — hand the seat back first
@@ -5912,10 +5948,11 @@
   /* THE DRIVER GETS OUT AND COMES BACK (city/roadsense.js): his seat is kept for him,
      his car stands where it is. carDriverOut -> the man, or null (nobody real can be
      made of him: a service car, no seats, the budget spent). */
+  CBZ.carDriverSoon = function (c) { return !c || c.dead || c._drvOut || occSoon(c, "driver"); };          // (ask till it is true, and he can be had at once)
   CBZ.carDriverOut = function (c) {
     if (!c || c.dead || c._drvOut || !c.occ || !occOn() || occServiceRole(c) || (c.npcDriver && !c._occOwnsDriver)) return null;
-    occPromote(c, true); let st = null; for (let i = 0; i < c.occ.seats.length; i++) if (c.occ.seats[i].slot === "driver") st = c.occ.seats[i];
-    const p = st && st.ped; if (!p || p.dead || p.hostage || st.frozen || p.child) return null;
+    let st = null; for (let i = 0; i < c.occ.seats.length; i++) if (c.occ.seats[i].slot === "driver") st = c.occ.seats[i];
+    const p = st && CBZ.carSeatTake(c, st); if (!p || p.dead || p.hostage || st.frozen || p.child) return null;
     const spawned = st.spawned; occStepOut(c, st, { state: "idle", stumble: false }); p._spawnHidden = false; if (p.group) p.group.visible = true;          // (he was at the wheel, in view: getting out does not make him a newcomer)
     p.controlled = true; c._drvOut = { p: p, st: st, spawned: spawned }; return p;
   };
@@ -9135,7 +9172,7 @@
   }
   function wardTick() {
     const w = ward.shift(), st = w.st; if (!w.car.group || !w.car.group.parent || st.gone) return;
-    if (!st.ped) { if (w.made) return; const h = st.harm; st.harm = 0; const ok = occPromoteSeat(w.car, st); st.harm = h; if (ok) { w.made = true; ward.unshift(w); } return; }
+    if (!st.ped) { if (w.made) return; const h = st.harm; st.harm = 0; const ok = occPromoteSeat(w.car, st, !w.out); st.harm = h; if (ok) { w.made = true; ward.unshift(w); } else if (!w.out && st.H && st.H.J) ward.push(w); return; }
     seatHurt(w.car, st, w.out, w);
   }
   // what has added up on this seat, on the person in it (also when a hurt stranger is first seen close: occPromoteSeat)
@@ -9228,6 +9265,7 @@
       c._outT = 1.1 + carHash(c.pos.x + leaving.length, c.pos.z + (c._outN = (c._outN || 0) + 1), 922) * 2.2; const over = CP.lying(c._crash ? c._crash.a : 0) !== 0, near = nearCam2(c.pos.x, c.pos.z, 45), seats = (c.occ && c.occ.seats) || []; let st = null;
       for (let k = 0; k < seats.length && !st; k++) { const q = seats[k]; if (q.gone || (q.ped && (q.ped.dead || q.ped.hostage)) || (!q.ped && (q.harm || 0) >= 100)) continue; if (!near && !q.ped) { q.gone = true; if (q.blob) q.blob.visible = false; continue; } st = q; }
       if (!st) { if (c.npcDriver && !c.npcDriver.dead) ejectNpcDriver(c); leaving.splice(i, 1); continue; }
+      if ((!st.ped || st.ped._tailorJ) && !occSoon(c, st.slot)) { c._outT = 0.03; c._outN--; continue; }
       if (!st.ped && !occPromoteSeat(c, st)) { st.gone = true; if (st.blob) st.blob.visible = false; continue; }
       const p = st.ped; if (!p || p.dead) continue;
       const hurt = p.hp < (p.maxHp || 100) * 0.6, via = over ? st.slot : wayOut(c, st); if (!via) { if ((c._outN || 0) < 9) continue; leaving.splice(i, 1); continue; }     // (wedged in: they stay where they are until somebody cuts them out)
@@ -11476,7 +11514,8 @@
   // vehicles keep their real position, damage and route. Follow the moving
   // record with the traffic streamer rather than waiting on the yard cell.
   CBZ.cityDispatchCar = function (c) {
-    const far = p => !p || (c.pos.x-p.x)**2 + (c.pos.z-p.z)**2 > 320*320;
+    // (one whose look is not made yet gets its body when it is, unless it stands beside you: a cruiser's first was a tenth of a second)
+    const near = c?._deferred && !lookReady(c.model, true) ? 40 : 320, far = p => !p || (c.pos.x-p.x)**2 + (c.pos.z-p.z)**2 > near*near;
     if (!c?._deferred || !far(CBZ.player?.pos) || !far(CBZ.camera?.position)) return wakeCar(c);
     if (c._proxy && CBZ.carInstances) CBZ.carInstances.release(c);
     leaveSleep(c);
@@ -11833,7 +11872,7 @@
       }
       if (nearest) {
         if (!nearest._deferred && !nearest._shed) wakeCar(nearest);
-        else if (lookReady(nearest.model) || dist < 16 * 16) {
+        else if (lookReady(nearest.model) || dist < 16 * 16 && overdue(nearest)) {
           const now = performance.now() / 1000;
           if (!phone || dt <= 0.035 || now - _trafSlowAt >= (dist < 24 * 24 ? 0.10 : TRAFFIC_SLOW_GAP)) {
             wakeCar(nearest);
@@ -11872,7 +11911,7 @@
       const ship = hullRing(c), ship2 = ship * ship, goes = lead && movingCar(c), ready = d2 < (goes ? ahead2 : Math.max(LOOK_AHEAD2, ship2 * 1.3)) && dy < DY ? lookReady(c.model) : false;
       if (goes) { _phoneDefCursor++; continue; }          // (the moving ones: below)
       // (Frontier: ten PARKED ones, whatever drives by. Its far form is good to sixty metres, not to twenty-four)
-      if (d2 < Math.max(PHONE_DEF_WAKE2, ship2) && dy < DY && (ready || d2 < 12 * 12) && (ship2 > 0 || (CBZ.FRONTIER ? active - moving : active) < PHONE_MAX_ACTIVE || (d2 < PHONE_DEF_NEAR2 && dy < 12))) {
+      if (d2 < Math.max(PHONE_DEF_WAKE2, ship2) && dy < DY && (ready || d2 < 12 * 12 && overdue(c)) && (ship2 > 0 || (CBZ.FRONTIER ? active - moving : active) < PHONE_MAX_ACTIVE || (d2 < PHONE_DEF_NEAR2 && dy < 12))) {
         // (a slow phone built none at all: a parked car beside you stayed a thing you ran into and could not see. One every TRAFFIC_SLOW_GAP, as the moving ones have it)
         if (slow && !builds && (CBZ.FRONTIER || d2 < PHONE_DEF_NEAR2) && performance.now() / 1000 - _trafSlowAt >= TRAFFIC_SLOW_GAP) _trafSlowAt = performance.now() / 1000;
         else if (builds >= maxBuilds) { _phoneDefCursor++; continue; }
@@ -11889,7 +11928,7 @@
     if (builds < maxBuilds || slow) for (let i = 0; i < _phoneDeferred.length; i++) {
       const c = _phoneDeferred[i]; if (!c || c.dead || !c._deferred || !c.group || !c.group.parent || !movingCar(c) || !lead) continue;
       const ax = c.pos.x - camx, az = c.pos.z - camz, bx = c.pos.x - px, bz = c.pos.z - pz, d2 = Math.min(ax * ax + az * az, bx * bx + bz * bz);
-      if (d2 >= bestD2 || d2 >= lead2 || Math.abs((c.pos.y || 0) - py) >= DY || d2 >= due2 && byForm(c) || !(d2 < 28 * 28 || lookReady(c.model))) continue;
+      if (d2 >= bestD2 || d2 >= lead2 || Math.abs((c.pos.y || 0) - py) >= DY || d2 >= due2 && byForm(c) || !(lookReady(c.model) || d2 < 28 * 28 && overdue(c))) continue;
       best = c; bestD2 = d2;
     }
     /* THE BODIES BELONG TO THE NEAREST. Fourteen had theirs until they were two hundred metres past the
@@ -11924,7 +11963,7 @@
     for (let k = Math.min(6, lookWait.length); k > 0 && builds < 1; k--) {      // (one a step, whichever has its look, or is close)
       const c = lookWait.shift(); if (!c || c.dead || !c._deferred || !c.group || !c.group.parent) continue;
       const dx = c.pos.x - camx, dz = c.pos.z - camz;
-      if (lookReady(c.model) || dx * dx + dz * dz < 28 * 28) { materializeCar(c); builds++; } else lookWait.push(c);
+      if (lookReady(c.model) || dx * dx + dz * dz < 28 * 28 && overdue(c)) { materializeCar(c); builds++; } else lookWait.push(c);
     }
     sleepRing();                        // the fog can change with the quality tier / weather
     // (a heavy frame puts a parked car off, never for good: on a machine whose every frame is heavy none came back)
@@ -11949,7 +11988,7 @@
       const near3 = dx * dx + dy * dy + dz * dz;            // (how far a body of his is drawn is asked last: it asks twelve things of him)
       if (c.dead || !sleepable(c) || (near3 < wakeAt2(c) && near3 < bodyD2(c) * 0.8 && !(highIndoorPhone && c._shed && Math.abs((c.pos.y || 0) - P.pos.y) > 25))) {
         if ((c._shed || c._deferred) && !c.dead && c !== (P && P._vehicle)) {
-          if (builds >= maxBuilds || (!lookReady(c.model) && dx * dx + dz * dz > 28 * 28)) { _wakeCursor++; continue; }
+          if (builds >= maxBuilds || (!lookReady(c.model) && !(dx * dx + dz * dz <= 28 * 28 && overdue(c)))) { _wakeCursor++; continue; }
           builds++; _wakeLast = nowS;
         }
         wakeCar(c);   // swap-remove: this index now holds another sleeper
@@ -12455,7 +12494,7 @@
           c._panicWait = c.v < 1.2 ? (c._panicWait || 0) + dt : 0;
           if (c._panicWait > 0.6 && d2 < 30 * 30 && !c._panicBailed) {
             const pdx = c.pos.x - CBZ.player.pos.x, pdz = c.pos.z - CBZ.player.pos.z;
-            if (pdx * pdx + pdz * pdz < 45 * 45) {
+            if (pdx * pdx + pdz * pdz < 45 * 45 && occSoon(c)) {
               c._panicBailed = true;                    // one decision per car, like a jack
               if (occBail(c, c._panicX, c._panicZ) && !c.ai) { seatCar(c, dt); continue; }
             }

@@ -1620,7 +1620,9 @@
       Object.assign(o, { kind: "security", archetype: "security", job: "secret service", armed: true, weapon: "SMG", aggr: 0.7, hp: 170 });
     }
     let q = null;
-    try { q = CBZ.cityPostNpc(sx, sz, o); } catch (e) { q = null; }
+    // (made and dressed a piece at a time first; u.H.J: he is being made, ask again. Whole he was up to 630 ms, one after the other as you came home)
+    if (!u.H) u.H = {};
+    try { q = CBZ.cityPostSoon ? CBZ.cityPostSoon(u.H, sx, sz, o) : CBZ.cityPostNpc(sx, sz, o); } catch (e) { q = null; }
     if (!q) return null;
     q.controlled = true; q.ammo = u.role === "counter-sniper" ? 40 : 120; q.maxHp = 170;
     ready(q); q._protUnit = "mansion"; q._protRole = u.role; q.organization = "state"; q.organizationLoyalty = 100;
@@ -1692,7 +1694,7 @@
       if (!nearMansion(site, P, postsNear())) return;
       MS.live = true;
     } else if (!nearMansion(site, P, postsFar())) { releasePosts(); return; }
-    let sent = false;
+    let sent = false, making = false;
     for (let i = 0; i < MS.units.length; i++) {
       const u = MS.units[i], roof = u.role === "counter-sniper";
       if (u.ped) {
@@ -1706,7 +1708,7 @@
         if (!onDuty(u)) dropUnit(u);
         continue;
       }
-      if (!onDuty(u) || CBZ.citySpawnDraining || MS.overrun) continue;
+      if (!onDuty(u) || CBZ.citySpawnDraining || MS.overrun || making) continue;
       if (u.lost) {
         if (clock < u.due || !(MS.reliefs > 0) || (PRES.posture !== "normal" && PRES.threat)) continue;
       }
@@ -1714,6 +1716,7 @@
       if (q) { /* he was on his way in */ }
       else if (offstage(u.x, u.z, u.y, roof)) q = spawnUnit(u, A, null);
       else if (!roof && !sent) { const s = roomSpot(); if (s) { q = spawnUnit(u, A, s); sent = true; } }
+      if (!q && u.H && u.H.J) { making = true; continue; }          // (one after the other)
       if (q) { u.ped = q; if (u.lost) { u.lost = false; MS.reliefs--; } }
     }
   }

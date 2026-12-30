@@ -2474,12 +2474,31 @@
   function behindCard() { return !(CBZ.game && CBZ.game.state === "playing") || !!CBZ.cardUp; }
   /* A BODY FOR EACH, the nearest first: one is made or dressed a frame, as many as twelve milliseconds hold behind the loading card. */
   const _bare = [];
+  /* HE IS DRESSED BEFORE HE IS SENT. A free body was painted, given its shirt, its hat and the hair pressed under it in the step it
+     took somebody's place: 20 to 190 ms. It hangs unseen in the wardrobe while that is made a piece at a time, he walks on as he was,
+     and then it is sent as one that is dressed already (assign, AS HE IS). One at a time; whoever is close to you does not wait. */
+  let fitting = null;
+  const lookedAs = function (r) { const g = mG[r]; return { who: mRes[r] || null, look: S.look[r], n: 0, site: g >= 0 ? gSite[g] : -1, h: HOUR, r: r, s: seedOf(r) }; };
+  function fit(ent, r) {
+    const ped = ent.ped, ch = ped && ped.char; if (!ch || !CBZ.cityTailorLook || !CBZ.inPieces) return false;
+    const on = lookedAs(r); ent.on = null;
+    if (!CBZ.cityTailorLook(ped, function () { paintRig(ped, S.look[r], mRes[r], r); })) { on.n = ch._dressN; ent.on = on; return false; }
+    on.n = ch._dressN; ent.on = on; fitting = { ent: ent, r: r, s: on.s };
+    return true;
+  }
+  const still = function (F) { return F.ent.ped && F.ent.row < 0 && S.life[F.r] === ST.ALIVE && mG[F.r] >= 0 && mRig[F.r] < 0 && seedOf(F.r) === F.s && F.ent.on && F.ent.on.look === S.look[F.r]; };
   function embody() {
     if (!GS || !streetMode() || !gCount || guestHere() || !EYES.length) return;
     const L = GS.rows; _bare.length = 0;
     for (let k = 0; k < L.length; k++) { const r = L[k]; if (mG[r] >= 0 && mRig[r] < 0 && S.life[r] === ST.ALIVE) _bare.push(r); }
     if (!_bare.length) return;
     const card = behindCard(), t0 = performance.now(), D = function (r) { return eyeD(S.x[r], S.z[r]); };
+    if (fitting) {
+      const F = fitting, J = F.ent.ped && F.ent.ped._tailorJ, ok = still(F);
+      if (ok && J && !card && D(F.r) > 4) { if (D(F.r) < 14 && J.first) J.first(8); return; }
+      fitting = null; if (J) { if (ok) J.finish(); else { J.drop(); F.ent.ped._tailorJ = null; F.ent.on = null; } }
+      if (ok) { assign(F.ent, F.r); if (!card) return; _bare.splice(_bare.indexOf(F.r), 1); if (!_bare.length) return; }
+    }
     do {
       let b = 0; for (let i = 1; i < _bare.length; i++) if (D(_bare[i]) < D(_bare[b])) b = i;
       const r = _bare[b], build = mKid[r] ? "kid" : bodyOf(r); let ent = freeEntry(build, r);
@@ -2488,6 +2507,7 @@
         ent = POOL.length < BUD.most * 1.4 ? addBody(build) : null;
         if (!ent || !card) return;
       }
+      if (!card && D(r) > 5 && !dressedFor(ent, r) && fit(ent, r)) return;
       assign(ent, r); _bare.splice(b, 1);
     } while (card && _bare.length && performance.now() - t0 < 12);
   }
@@ -2526,6 +2546,12 @@
     // and a name of his own people: a lent body kept the one it was born with, and the dark-haired man at the crossing was called Sven Keller
     if (!who && !ped.nameKnown && CBZ.cityMintName) ped.name = CBZ.cityMintName(CBZ.seedStream("passer:" + look + ":" + (nth | 0)), ped.gender, her, n);
   }
+  // (made up for this very one, fit(): or for anybody of this place and hour)
+  function dressedFor(ent, r) {
+    const O = ent.on, ped = ent.ped, g = mG[r]; if (!O || !ped.char || O.n !== ped.char._dressN || O.who !== (mRes[r] || null) || ped.hp < ped.maxHp) return false;
+    if (O.r === r && O.s === seedOf(r) && O.look === S.look[r]) return true;
+    return O.who ? O.look === S.look[r] : O.site === gSite[g] && Math.abs(O.h - HOUR) < 2;
+  }
   CBZ.paintPerson = paintRig;                      // (a real body made up as a painted one: a driver too, city/vehicles.js occPromoteSeat)
   function assign(ent, r) {
     const ped = ent.ped, g = mG[r];
@@ -2536,7 +2562,7 @@
        so the passer-by is him. (Driving, a body was undressed and made up again for every person who came into the street,
        several a second, behind the houses.) One of the town, whom you may know, is always dressed as himself: he gets the
        body he had the last time, if nobody has it (freeEntry), and that one is dressed too. */
-    const O = ent.on, asIs = !!O && O.who === (mRes[r] || null) && ped.char && O.n === ped.char._dressN && (O.who ? O.look === S.look[r] : O.site === gSite[g] && Math.abs(O.h - HOUR) < 2) && !(ped.hp < ped.maxHp);
+    const O = ent.on, asIs = dressedFor(ent, r);
     ped._parked = false; ped.dead = false; ped.deadT = 0; ped.ko = 0; ped.culled = false; ped.collected = false; ped.needsPickup = false;
     if (ped.char && ped.char._carry && CBZ.carry) CBZ.carry.clear(ped.char);
     if (ped.maxHp) ped.hp = ped.maxHp;

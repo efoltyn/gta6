@@ -662,12 +662,21 @@
   const KIN = new Map(), KIN_TOL = 0.0143;       // (rig units: a centimetre on the drawn body, two thirds of a phone's pixel at the size he goes light)
   // (corner i of g against the same corner of C stretched by s and o; what
   // counts is how far the skin moves in or out, a corner sliding along it is nothing)
+  // (the corners by the array, not one by one through getX: a coat held against forty others was 60 to 90 ms in one step. Written
+  // small, they are written out once for all that is compared in this step)
+  const CORN = new Map();
+  function corners(a) {
+    if (a.array instanceof Float32Array && a.itemSize === 3 && !a.isInterleavedBufferAttribute) return a.array;
+    let o = CORN.get(a); if (o) return o;
+    CORN.set(a, o = new Float32Array(a.count * 3)); for (let i = 0, k = 0; i < a.count; i++) { o[k++] = a.getX(i); o[k++] = a.getY(i); o[k++] = a.getZ(i); }
+    return o;
+  }
   function offBy(g, C, s, o, stop) {
-    const p = g.attributes.position, m = g.attributes.normal, q = C.attributes.position;
+    const P = corners(g.attributes.position), M = corners(g.attributes.normal), Q = corners(C.attributes.position);
     let worst = 0;
-    for (let i = 0, n = p.count; i < n && worst <= stop; i++) {
-      const x = q.getX(i) * s[0] + o[0] - p.getX(i), y = q.getY(i) * s[1] + o[1] - p.getY(i), z = q.getZ(i) * s[2] + o[2] - p.getZ(i);
-      worst = Math.max(worst, Math.abs(x * m.getX(i) + y * m.getY(i) + z * m.getZ(i)), Math.sqrt(x * x + y * y + z * z) / 3.5);
+    for (let i = 0, n = g.attributes.position.count * 3; i < n && worst <= stop; i += 3) {
+      const x = Q[i] * s[0] + o[0] - P[i], y = Q[i + 1] * s[1] + o[1] - P[i + 1], z = Q[i + 2] * s[2] + o[2] - P[i + 2];
+      worst = Math.max(worst, Math.abs(x * M[i] + y * M[i + 1] + z * M[i + 2]), Math.sqrt(x * x + y * y + z * z) / 3.5);
     }
     return worst;
   }
@@ -675,21 +684,21 @@
      the same columns round every one: each corner is held against the other
      one's column at that height. (Not the rim of the armhole: the arm is on it.) */
   function ringsOffBy(g, C, s, o, stop) {
-    const p = g.attributes.position, m = g.attributes.normal, q = C.attributes.position, a = g.userData.torso, b = C.userData.torso, V = a.nq * 4 + 4;
+    const P = corners(g.attributes.position), M = corners(g.attributes.normal), Q = corners(C.attributes.position), a = g.userData.torso, b = C.userData.torso, V = a.nq * 4 + 4;
     const y0 = g.boundingBox.min.y, h = g.boundingBox.max.y - y0, rim = a.part === "chest";
     let worst = 0;
     for (let c = 0; c < V && worst <= stop; c++) {
       const side = rim && ((c / (a.nq + 1)) | 0) % 2 === 1;
       for (let r = 0; r < a.rings; r++) {
-        const i = r * V + c, y = p.getY(i);
+        const i = (r * V + c) * 3, x0 = P[i], y = P[i + 1], z0 = P[i + 2], mx = M[i], mz = M[i + 2];
         if (side && y - y0 > 0.76 * h && y - y0 < 0.95 * h) continue;
         let best = -1;
         for (let k = 0; k < b.rings - 1; k++) {
-          const u = k * V + c, w = u + V, ya = q.getY(u) * s[1] + o[1], yb = q.getY(w) * s[1] + o[1];
+          const u = (k * V + c) * 3, w = u + V * 3, ya = Q[u + 1] * s[1] + o[1], yb = Q[w + 1] * s[1] + o[1];
           if ((y - ya) * (y - yb) > 1e-9) continue;
           const t = Math.abs(yb - ya) < 1e-6 ? 0 : (y - ya) / (yb - ya);
-          const x = (q.getX(u) + (q.getX(w) - q.getX(u)) * t) * s[0] + o[0] - p.getX(i), z = (q.getZ(u) + (q.getZ(w) - q.getZ(u)) * t) * s[2] + o[2] - p.getZ(i);
-          const e = Math.abs(x * m.getX(i) + z * m.getZ(i));
+          const x = (Q[u] + (Q[w] - Q[u]) * t) * s[0] + o[0] - x0, z = (Q[u + 2] + (Q[w + 2] - Q[u + 2]) * t) * s[2] + o[2] - z0;
+          const e = Math.abs(x * mx + z * mz);
           if (best < 0 || e < best) best = e;
         }
         if (best > worst) worst = best;
@@ -707,7 +716,7 @@
     const b = g.boundingBox;
     let best = null, bw = tol || KIN_TOL;
     for (const C of list) {
-      if (C === own) return g;
+      if (C === own) { CORN.clear(); return g; }
       if (!C.boundingBox) C.computeBoundingBox();
       const c = C.boundingBox;
       if (AX3.some((k) => !(c.max[k] - c.min[k] > 1e-6 && b.max[k] - b.min[k] > 1e-6))) continue;
@@ -721,6 +730,7 @@
       if (T && e <= bw) e = Math.max(e, ringsOffBy(C, g, _kb, _kc, bw) * Math.max(_ks[0], _ks[2]));
       if (e <= bw) { bw = e; best = { geo: C, L: new THREE.Matrix4().makeScale(_ks[0], _ks[1], _ks[2]).setPosition(_ko[0], _ko[1], _ko[2]) }; }
     }
+    CORN.clear();
     if (best) { g._cbzUnit = best; g._cbzPinL = undefined; } else list.push(own);
     return g;
   }
@@ -1814,8 +1824,18 @@
      begins again. Nothing of a body given up stays anywhere: it is counted and listed only when it is whole. */
   let ASK = null; const HEAVY = /^(head|hair|hairU|beard)\|/;
   function wantFirst(f) { ASK.f = f; throw ASK; }
-  // (the parts of a near face, his spectacles and what a strap does to a beard are asked for one at a time as well: faceSoon)
-  CBZ.cutFirst = function (f) { if (ASK && ASK.face) wantFirst(f); };
+  // (the parts of a near face, his spectacles, what a strap does to a beard, a hat and the hair pressed under it are asked for one at a
+  // time as well, by whoever asks for anything: a man given a cowboy hat had it cut and his hair laid under it in the one step he was dressed in, 40 to 140 ms.
+  // steps: a generator of the same, where it is long)
+  CBZ.cutFirst = function (f, steps) { if (!ASK) return; if (steps) f.steps = steps; wantFirst(f); };
+  CBZ.cutAsked = () => !!ASK;
+  // make(): a generator that gives back at once what is on its shelf, and else pauses before it cuts it. -> the thing, whole; whoever
+  // is dressing somebody in pieces is given the generator to go through between his steps instead (own: his alone, on no shelf)
+  CBZ.cutWhole = function (make, own) {
+    const it = make(); let r = it.next(); if (r.done) return r.value;
+    if (!own) CBZ.cutFirst(() => CBZ.cutWhole(make), make);
+    while (!r.done) r = it.next(); return r.value;
+  };
   function shared(key, build) {
     let g = SHAPE[key];
     if (!g && ASK && HEAVY.test(key)) wantFirst(function () { shared(key, build); });
@@ -2086,7 +2106,10 @@
   function nearFace(id) {
     let E = NEAR_FACES.get(id); if (E) return E;
     if (ASK && !ASK.face) wantFirst(function () { nearFace(id).skin(0); });
-    E = { id, K: FC.solve(id), seen: clockMs(), own: {}, get(k, make) { let g = E.own[k]; if (!g) { CBZ.cutFirst(function () { E.get(k, make); }); g = E.own[k] = make(); g._shared = true; g._cbzFace = E; } return g; },
+    E = { id, K: FC.solve(id), seen: clockMs(), own: {}, get(k, make) {
+        if (E.own[k]) return E.own[k];
+        const cut = function () { if (!E.own[k]) { const g = make(); g._shared = true; g._cbzFace = E; E.own[k] = g; } };
+        CBZ.cutFirst(cut, () => CBZ.charParts(cut)); cut(); return E.own[k]; },
       skin: (shade) => E.get("skin" + shade, () => FC.head(id, 0, shade, 0)), brow: () => E.get("brow", () => FC.brows(id)), lash: () => E.get("lash", () => FC.lashes(id)),
       beard: (style) => E.get("beard" + style, () => beardOn(style, E.K.form, 0, id, true)) };
     NEAR_FACES.set(id, E);
@@ -2150,7 +2173,7 @@
   function eyeMat(hex, raw) {
     const ek = raw ? hex + "|" + (raw === true ? "raw" : raw) : hex;
     if (_eyeMats[ek]) return _eyeMats[ek];
-    let map = null; try { if (typeof document !== "undefined") { map = new THREE.CanvasTexture(FC.eyeCanvas(hex, raw)); map.anisotropy = 4; map._shared = true; } } catch (e) { map = null; }
+    let map = null; try { if (typeof document !== "undefined") { map = CBZ.lazyCanvasTexture ? CBZ.lazyCanvasTexture(256, 256, (g, c) => { FC.eyeCanvas(hex, raw, c); }, { keepSize: true, name: "eye" }) : new THREE.CanvasTexture(FC.eyeCanvas(hex, raw)); map.anisotropy = 4; map._shared = true; } } catch (e) { map = null; }
     const m = (CBZ.eyeLook || lookMat)(new THREE.MeshLambertMaterial({ color: map ? 0xffffff : 0xcfc6bb, map: map })); m._shared = true;
     return (_eyeMats[ek] = m);
   }
@@ -2260,18 +2283,19 @@
   /* HIS OWN FACE, WHEN IT IS THERE. Skin, brows, lashes, beard, spectacles and the beard under a chin strap are cut for one person:
      10 to 60 ms the first time, and whoever turned round in a crowd paid for five of them in one picture. What he lacks is cut
      between the steps, a piece at a time, and he keeps the crowd's head until all of it is there. -> may he have it now? */
-  function faceSoon(rig, enqueue = CBZ.inPieces) {
+  // (near, mid: which of his heads. The way back to a lighter one lays his hair again too, 50 to 60 ms: he keeps his own till that is there)
+  function faceSoon(rig, enqueue = CBZ.inPieces, near = true, mid = false) {
     const R = rig.faceRest, id = R.id; if (rig._faceNext) return false;
     if (!R.v2 || !rig.face || !rig.faceNodes || !enqueue || !CBZ.game || CBZ.game.state !== "playing") return true;
     const miss = function () {
-      const A = ASK = { f: null, face: true }, near = R.near, mid = R.mid, n = rig._tierN;
-      try { R.near = true; R.mid = false; faceDress(rig); } catch (e) { if (e !== A) throw e; }
-      finally { ASK = null; R.near = near; R.mid = mid; faceDress(rig); rig._tierN = n; }
+      const A = ASK = { f: null, face: true }, near0 = R.near, mid0 = R.mid, n = rig._tierN;
+      try { R.near = near; R.mid = mid; faceDress(rig); } catch (e) { if (e !== A) throw e; }
+      finally { ASK = null; R.near = near0; R.mid = mid0; faceDress(rig); rig._tierN = n; }
       return A.f;
     };
     let f = miss(); if (!f) return true;
     rig._faceNext = true;
-    enqueue((function* () { try { for (let n = 0; f && n < 40 && R.id === id; n++) { yield; f(); yield; f = miss(); } } finally { rig._faceNext = false; } })(), { name: "a face", soon: true });
+    enqueue((function* () { try { for (let n = 0; f && n < 40 && R.id === id; n++) { yield; if (f.steps) yield* f.steps(); else f(); yield; f = miss(); } } finally { rig._faceNext = false; } })(), { name: "a face", soon: true });
     return false;
   }
   /* THE SAME MAN IN A CROWD'S HEAD: still the near tier. For a head too small to
@@ -4140,7 +4164,6 @@
   // down. A small child's shoulders do sit up by his neck: he keeps 0.119.)
   const SHOULDER_DROP = 0.128, SHOULDER_DROP_ADULT = 0.196;    // the arm pivot sits this far below the column top
   const TORSO_SPECS = Object.create(null), TORSO_GEO = Object.create(null);
-  (CBZ.heldShelves = CBZ.heldShelves || []).push(LIMB_GEO, SHAPE, TORSO_GEO);        // (core/heldpack.js: what waits here unread is packed)
   const SQH = Math.SQRT1_2;
   const TORSO_FACE = ["front", "side", "back", "side", "cap"];
   const gss = (x, s) => { x /= s; return x > 3.5 || x < -3.5 ? 0 : Math.exp(-x * x); };
@@ -7975,22 +7998,63 @@
      carrier shares one. Keyed on exactly that, LRU-capped. */
   const BODY_VOLS = new Map();
   let bodyVolIds = 0;                          // one id per distinct worn body (cache keys read it)
-  function bodyVolume(ch) {
-    if (!ch || !ch.body) return null;
-    const sig = bodyVolSig(ch);
-    const V0 = ch._bodyVol;
-    if (V0 && V0.sig === sig) return V0;
-    const body = ch.body;
-    const skip = new Set();
+  /* WHAT ONE PIECE FILLS, WORKED OUT ONCE. A body in a new jacket was gone over whole, every corner of his shirt, his belt and his hips
+     again, 40 ms on a phone in the step he first drew. The piece is measured, where it sits on him; the body is what his pieces fill
+     together. A cell has the furthest and nearest z, then x, then y, that anything reaches in it. */
+  const PIECE_VOLS = new Map(), PIECES_KEPT = 160;
+  function pieceVol(geo, M, key) {
+    let R = PIECE_VOLS.get(key); if (R) { PIECE_VOLS.delete(key); PIECE_VOLS.set(key, R); return R; }
+    const pos = geo.attributes.position, idx = geo.index ? geo.index.array : null, n = idx ? geo.index.count : pos.count, e = M.elements, nv = pos.count, W = new Float64Array(nv * 3), ix = new Int32Array(nv), iy = new Int32Array(nv);
+    for (let i = 0; i < nv; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), a = W[i * 3] = e[0] * x + e[4] * y + e[8] * z + e[12], b = W[i * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+      W[i * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]; ix[i] = Math.floor(a / BV_X); iy[i] = Math.floor(b / BV_Y);
+    }
+    let xa = Infinity, xb = -Infinity, ya = Infinity, yb = -Infinity, zf = -Infinity, zb = Infinity;
+    for (let t = 0; t < n; t++) {                       // every corner a triangle uses (one nothing uses is not drawn)
+      const v = idx ? idx[t] : t, x = ix[v], y = iy[v], z = W[v * 3 + 2];
+      if (x < xa) xa = x; if (x > xb) xb = x; if (y < ya) ya = y; if (y > yb) yb = y; if (z > zf) zf = z; if (z < zb) zb = z;
+    }
+    const any = xb >= xa, nx = any ? xb - xa + 1 : 0, ny = any ? yb - ya + 1 : 0, D = new Float32Array(nx * ny * 6).fill(NaN);
+    const put = function (x, y, z, xi, yi) {
+      xi = xi < 0 ? 0 : xi >= nx ? nx - 1 : xi; yi = yi < 0 ? 0 : yi >= ny ? ny - 1 : yi;
+      const o = (yi * nx + xi) * 6, f = D[o];
+      if (f !== f) { D[o] = D[o + 1] = z; D[o + 2] = D[o + 3] = x; D[o + 4] = D[o + 5] = y; return; }
+      if (z > f) D[o] = z; if (z < D[o + 1]) D[o + 1] = z; if (x < D[o + 2]) D[o + 2] = x; if (x > D[o + 3]) D[o + 3] = x; if (y < D[o + 4]) D[o + 4] = y; if (y > D[o + 5]) D[o + 5] = y;
+    };
+    for (let t = 0; t + 2 < n; t += 3) {
+      const va = idx ? idx[t] : t, vb = idx ? idx[t + 1] : t + 1, vc = idx ? idx[t + 2] : t + 2, a = va * 3, b = vb * 3, c = vc * 3;
+      const ax = W[a], ay = W[a + 1], az = W[a + 2], bx = W[b] - ax, by = W[b + 1] - ay, bz = W[b + 2] - az, cx = W[c] - ax, cy = W[c + 1] - ay, cz = W[c + 2] - az, ex = W[b] - W[c], ey = W[b + 1] - W[c + 1], ez = W[b + 2] - W[c + 2];
+      const L2 = Math.max(bx * bx + by * by + bz * bz, ex * ex + ey * ey + ez * ez, cx * cx + cy * cy + cz * cz);
+      if (L2 <= 0.0009) { put(ax, ay, az, ix[va] - xa, iy[va] - ya); put(W[b], W[b + 1], W[b + 2], ix[vb] - xa, iy[vb] - ya); put(W[c], W[c + 1], W[c + 2], ix[vc] - xa, iy[vc] - ya); continue; }      // (three centimetres: its corners say it)
+      const m = Math.min(20, Math.ceil(Math.sqrt(L2) / 0.03));
+      for (let i = 0; i <= m; i++) for (let k = 0; k <= m - i; k++) { const u = i / m, v = k / m, x = ax + bx * u + cx * v, y = ay + by * u + cy * v; put(x, y, az + bz * u + cz * v, Math.floor(x / BV_X) - xa, Math.floor(y / BV_Y) - ya); }
+    }
+    R = { D: D, x0: xa, y0: ya, nx: nx, ny: ny, zf: zf, zb: zb };      // (zf, zb: nothing of it is further forward or back)
+    PIECE_VOLS.set(key, R); if (PIECE_VOLS.size > PIECES_KEPT) PIECE_VOLS.delete(PIECE_VOLS.keys().next().value);
+    return R;
+  }
+  function volTogether(L) {
+    let xa = Infinity, xb = -Infinity, ya = Infinity, yb = -Infinity, zf = -Infinity, zb = Infinity;
+    for (const q of L) if (q.nx) { xa = Math.min(xa, q.x0); xb = Math.max(xb, q.x0 + q.nx - 1); ya = Math.min(ya, q.y0); yb = Math.max(yb, q.y0 + q.ny - 1); zf = Math.max(zf, q.zf); zb = Math.min(zb, q.zb); }
+    const any = xb >= xa, nx = any ? xb - xa + 1 : 0, ny = any ? yb - ya + 1 : 0, D = new Float32Array(Math.max(1, nx * ny * 6)).fill(NaN);
+    for (const q of L) for (let y = 0; y < q.ny; y++) for (let x = 0, a = y * q.nx * 6, o = ((y + q.y0 - ya) * nx + q.x0 - xa) * 6; x < q.nx; x++, a += 6, o += 6) {
+      const E = q.D; if (E[a] !== E[a]) continue;
+      if (D[o] !== D[o]) { for (let k = 0; k < 6; k++) D[o + k] = E[a + k]; continue; }
+      for (let k = 0; k < 6; k++) if (k === 0 || k === 3 || k === 5 ? E[a + k] > D[o + k] : E[a + k] < D[o + k]) D[o + k] = E[a + k];
+    }
+    return { D: D, x0: xa, y0: ya, nx: nx, ny: ny, zf: zf, zb: zb };
+  }
+  // what is drawn on him, and where: { meshes, mats, kitOf, keys }
+  function volPieces(ch) {
+    const body = ch.body, skip = new Set();
     if (ch.parts) { if (ch.parts.la) skip.add(ch.parts.la); if (ch.parts.ra) skip.add(ch.parts.ra); }
     if (ch.neck) skip.add(ch.neck);
     if (ch.head) skip.add(ch.head);
-    const meshes = [], mats = [], kitOf = [];
+    const L = [];
     // the body's own skin (chest, collar, pelvis) vs what is worn over it: the
     // shoulder end of the upper arm always sits in the torso's own shoulder,
     // but must still clear a vest's armhole
     const own = new Set([].concat((ch.skinSlots && ch.skinSlots.torso) || [], (ch.skinSlots && ch.skinSlots.collar) || [], (ch.skinSlots && ch.skinSlots.pelvis) || []));
-    let key = "";
     const stack = body.children.slice();
     while (stack.length) {
       const o = stack.pop();
@@ -8002,78 +8066,54 @@
       let q = o;
       for (; q && q !== body; q = q.parent) { q.updateMatrix(); M.premultiply(q.matrix); }
       if (q !== body) continue;
-      meshes.push(o); mats.push(M); kitOf.push(!own.has(o));
-      key += g.id + ":" + g.uuid.slice(0, 8);
+      let key = g.id + ":" + g.uuid.slice(0, 8);
       const e = M.elements;
       for (let i = 0; i < 16; i++) key += "," + Math.round(e[i] * 2000);
-      key += ";";
+      L.push({ geo: g, M: M, kit: !own.has(o), key: key });
     }
+    return L;
+  }
+  function bodyVolume(ch) {
+    if (!ch || !ch.body) return null;
+    const sig = bodyVolSig(ch);
+    const V0 = ch._bodyVol;
+    if (V0 && V0.sig === sig) return V0;
+    const L = volPieces(ch), key = L.map(function (q) { return q.key; }).join(";");
     let V = BODY_VOLS.get(key);
     if (V) { BODY_VOLS.delete(key); BODY_VOLS.set(key, V); }
     else {
-      /* THE GRID, FILLED DENSE. It went through a Map with an array a cell and a vector
-         call a corner: 3 to 5 ms for every body worn differently, in the step he first
-         drew a gun. The same samples into the same columns, by plain numbers. */
-      const place = [];
-      for (let k = 0; k < meshes.length; k++) {
-        const pos = meshes[k].geometry.attributes.position, e = mats[k].elements, n = pos.count, W = new Float64Array(n * 3);
-        for (let i = 0; i < n; i++) {
-          const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-          W[i * 3] = e[0] * x + e[4] * y + e[8] * z + e[12]; W[i * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; W[i * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
-        }
-        place.push(W);
-      }
-      const fill = function (kitOnly) {
-        let xa = Infinity, xb = -Infinity, ya = Infinity, yb = -Infinity, zf = -Infinity, zb = Infinity;
-        const each = function (fn) {                    // every corner a triangle uses (one nothing uses is not drawn)
-          for (let k = 0; k < meshes.length; k++) {
-            if (kitOnly && !kitOf[k]) continue;
-            const g = meshes[k].geometry, idx = g.index ? g.index.array : null, n = idx ? g.index.count : g.attributes.position.count, W = place[k];
-            for (let t = 0; t + 2 < n; t += 3) fn(W, (idx ? idx[t] : t) * 3, (idx ? idx[t + 1] : t + 1) * 3, (idx ? idx[t + 2] : t + 2) * 3);
-          }
-        };
-        const span = function (W, i) { const x = Math.floor(W[i] / BV_X), y = Math.floor(W[i + 1] / BV_Y), z = W[i + 2]; if (x < xa) xa = x; if (x > xb) xb = x; if (y < ya) ya = y; if (y > yb) yb = y; if (z > zf) zf = z; if (z < zb) zb = z; };
-        each(function (W, a, b, c) { span(W, a); span(W, b); span(W, c); });
-        const any = xb >= xa, nx = any ? xb - xa + 1 : 0, ny = any ? yb - ya + 1 : 0, D = new Float32Array(Math.max(1, nx * ny * 6)).fill(NaN);
-        each(function (W, a, b, c) {
-          const ax = W[a], ay = W[a + 1], az = W[a + 2], bx = W[b] - ax, by = W[b + 1] - ay, bz = W[b + 2] - az, cx = W[c] - ax, cy = W[c + 1] - ay, cz = W[c + 2] - az, ex = W[b] - W[c], ey = W[b + 1] - W[c + 1], ez = W[b + 2] - W[c + 2];
-          const L = Math.sqrt(Math.max(bx * bx + by * by + bz * bz, ex * ex + ey * ey + ez * ez, cx * cx + cy * cy + cz * cz)), m = Math.max(1, Math.min(20, Math.ceil(L / 0.03)));
-          for (let i = 0; i <= m; i++) {
-            const u = i / m;
-            for (let j = 0; j <= m - i; j++) {
-              const v = j / m, x = ax + bx * u + cx * v, y = ay + by * u + cy * v, z = az + bz * u + cz * v;
-              let xi = Math.floor(x / BV_X) - xa, yi = Math.floor(y / BV_Y) - ya; if (xi < 0) xi = 0; else if (xi >= nx) xi = nx - 1; if (yi < 0) yi = 0; else if (yi >= ny) yi = ny - 1;
-              const o = (yi * nx + xi) * 6, f = D[o];
-              if (f !== f) { D[o] = D[o + 1] = z; D[o + 2] = D[o + 3] = x; D[o + 4] = D[o + 5] = y; }
-              else { if (z > f) D[o] = z; if (z < D[o + 1]) D[o + 1] = z; if (x < D[o + 2]) D[o + 2] = x; if (x > D[o + 3]) D[o + 3] = x; if (y < D[o + 4]) D[o + 4] = y; if (y > D[o + 5]) D[o + 5] = y; }
-            }
-          }
-        });
-        return { D: D, x0: xa, y0: ya, nx: nx, ny: ny, zf: zf, zb: zb };      // (zf, zb: nothing of him is further forward or back)
-      };
-      const all = fill(false), worn = kitOf.indexOf(true) >= 0 ? fill(true) : null;
+      const kit = L.filter(function (q) { return q.kit; }), vol = function (q) { return pieceVol(q.geo, q.M, q.key); };
+      const all = volTogether(L.map(vol)), worn = kit.length ? volTogether(kit.map(vol)) : null;
       V = { D: all.D, x0: all.x0, y0: all.y0, nx: all.nx, ny: all.ny, zf: all.zf, zb: all.zb, id: ++bodyVolIds, kit: worn && worn.nx ? worn : null };
-
       BODY_VOLS.set(key, V);
       if (BODY_VOLS.size > 48) BODY_VOLS.delete(BODY_VOLS.keys().next().value);
     }
     ch._bodyVol = { sig: sig, D: V.D, x0: V.x0, y0: V.y0, nx: V.nx, ny: V.ny, zf: V.zf, zb: V.zb, id: V.id, kit: V.kit };
     return ch._bodyVol;
   }
-  function bodyPen(ch, p, r, Vin) {
+  // the same a piece at a time, beforehand (systems/actorweapons.js gunSoon)
+  function* bodyVolumeSteps(ch) {
+    if (!ch || !ch.body || ch._bodyVol && ch._bodyVol.sig === bodyVolSig(ch)) return;
+    for (const q of volPieces(ch)) if (!PIECE_VOLS.has(q.key)) { pieceVol(q.geo, q.M, q.key); yield; }
+    bodyVolume(ch);
+  }
+  // (at0: what somebody found already. Only what goes deeper counts, and most columns are passed over with one look: an officer's first
+  // grip asked this forty thousand times, 113 ms of one step)
+  function bodyPen(ch, p, r, Vin, at0) {
     const V = Vin || bodyVolume(ch);
-    if (!V || !V.nx) return 0;
+    if (!V || !V.nx) return at0 || 0;
     const x = p.x, y = p.y, z = p.z, D = V.D, nx = V.nx;
-    if (z - r >= V.zf || z + r <= V.zb) return 0;                  // in front of all of him, or behind
+    let pen = at0 || 0, near = r - pen;
+    if (z - near >= V.zf || z + near <= V.zb) return pen;          // in front of all of him, or behind
     const xi0 = Math.max(0, Math.floor((x - r) / BV_X) - 1 - V.x0), xi1 = Math.min(nx - 1, Math.floor((x + r) / BV_X) + 1 - V.x0);
     const yi0 = Math.max(0, Math.floor((y - r) / BV_Y) - 1 - V.y0), yi1 = Math.min(V.ny - 1, Math.floor((y + r) / BV_Y) + 1 - V.y0);
-    let pen = 0;
     for (let yi = yi0; yi <= yi1; yi++) {
       for (let xi = xi0; xi <= xi1; xi++) {
         const o = (yi * nx + xi) * 6;
         const f = D[o];
-        if (f !== f) continue;                                     // empty column
+        if (!(z - f < near)) continue;                             // too far in front of it (or an empty column)
         const b = D[o + 1];
+        if (b - z >= near) continue;
         const dx = x < D[o + 2] ? D[o + 2] - x : x > D[o + 3] ? x - D[o + 3] : 0;
         const dy = y < D[o + 4] ? D[o + 4] - y : y > D[o + 5] ? y - D[o + 5] : 0;
         let d;
@@ -8082,7 +8122,7 @@
         else if (dx > 0 || dy > 0) d = Math.sqrt(dx * dx + dy * dy);
         else d = -Math.min(f - z, z - b);
         const q = r - d;
-        if (q > pen) pen = q;
+        if (q > pen) { pen = q; near = r - pen; }
       }
     }
     return pen;
@@ -8123,9 +8163,9 @@
     let pen = 0;
     const V = bodyVolume(ch);
     // the shoulder half of the upper arm, against what is WORN only
-    if (V && V.kit) for (let i = 0; i < ARM_T_KIT.length; i++) { _apS.lerpVectors(S, E, ARM_T_KIT[i]); const q = bodyPen(ch, _apS, rU, V.kit); if (q > pen) pen = q; }
-    for (let i = 0; i < ARM_T_UP.length; i++) { _apS.lerpVectors(S, E, ARM_T_UP[i]); const q = bodyPen(ch, _apS, rU, V); if (q > pen) pen = q; }
-    for (let i = 0; i < ARM_T_LO.length; i++) { _apS.lerpVectors(E, W, ARM_T_LO[i]); const q = bodyPen(ch, _apS, rL, V); if (q > pen) pen = q; }
+    if (V && V.kit) for (let i = 0; i < ARM_T_KIT.length; i++) { _apS.lerpVectors(S, E, ARM_T_KIT[i]); pen = bodyPen(ch, _apS, rU, V.kit, pen); }
+    for (let i = 0; i < ARM_T_UP.length; i++) { _apS.lerpVectors(S, E, ARM_T_UP[i]); pen = bodyPen(ch, _apS, rU, V, pen); }
+    for (let i = 0; i < ARM_T_LO.length; i++) { _apS.lerpVectors(E, W, ARM_T_LO[i]); pen = bodyPen(ch, _apS, rL, V, pen); }
     return pen;
   }
   const _acE = new THREE.Vector3(), _acX = new THREE.Vector3();
@@ -8381,6 +8421,7 @@
   charArmTo.bodyPen = function (ch, p, r, V) { return bodyPen(ch, p, r, V); };
   charArmTo.bodyFront = function (ch, x, y) { return bodyFront(ch, x, y); };
   charArmTo.bodyVolume = bodyVolume;
+  charArmTo.bodyVolumeSteps = bodyVolumeSteps;
   // the wrist crease of this arm, world
   charArmTo.crease = function (ch, arm, out) {
     const part = ch && ch.parts && (arm === "l" ? ch.parts.la : ch.parts.ra);
@@ -13142,10 +13183,13 @@
       for (let n = 0; n < 40 && rig._hairNext === styleId; n++) {
         const A = ASK = { f: null };
         try { CBZ.charRestyleHair(rig, styleId); rig._hairNext = null; } catch (e) { if (e !== A) throw e; } finally { ASK = null; }
-        if (rig._hairNext) { yield; A.f(); yield; } else if (rig._hw && CBZ.headwear) CBZ.headwear.setHidden(rig, "groom", false);
+        if (rig._hairNext) { yield; if (A.f.steps) yield* A.f.steps(); else A.f(); yield; }
+        // (and the hair pressed under his hat: whole it was a tenth of a second on a phone)
+        else if (rig._hw && CBZ.headwear) { const back = () => CBZ.headwear.setHidden(rig, "groom", false); if (CBZ.inPieces && CBZ.game && CBZ.game.state === "playing" && !CBZ.cardUp) yield* CBZ.charParts(back); else back(); }
       }
     })();
     if (it.next().done) return;
+    if (Array.isArray(CBZ.lookShapeLater)) { CBZ.lookShapeLater.push(it); return; }          // (he is being dressed unseen: his hair with the rest of it, peds.js cityTailorLook)
     if (CBZ.inPieces && CBZ.game && CBZ.game.state === "playing") CBZ.inPieces(it, { name: "hair" }); else while (!it.next().done);
   };
 
@@ -13263,15 +13307,16 @@
   const GEO_TRIM_EVERY = 10, GEO_IDLE = 45000, GEO_TRIM_RIGS = 2;
   let _geoTrimT = 0, _geoWalk = null;
   function geoSee(ch, seen) { if (ch && ch.group) ch.group.traverse(function (o) { const g = o.geometry; if (g) { seen.add(g); if (g._cbzUnit) seen.add(g._cbzUnit.geo); } }); }       // (and whose shape he is drawn with: kin)
+  const shelves = CBZ.charShelves = function () { return [LIMB_GEO, SHAPE, TORSO_GEO].concat(CBZ.wornShelves || []); };
   function geoForget(seen) {
     const now = performance.now(), out = new Set();
     let n = 0;
-    [LIMB_GEO, SHAPE, TORSO_GEO].concat(CBZ.wornShelves || []).forEach(function (C) {
+    shelves().forEach(function (C) {
       for (const k in C) {
         const g = C[k];
         if (!g) continue;
         if (seen.has(g) || g._cbzWornAt == null) { g._cbzWornAt = now; continue; }
-        if (now - g._cbzWornAt > (CBZ.memory && CBZ.memory.tight ? GEO_IDLE / 4 : GEO_IDLE)) { delete C[k]; n++; out.add(g); }
+        if (now - g._cbzWornAt > (CBZ.CONFIG.PHONE_GEO_IDLE || (CBZ.memory && CBZ.memory.tight ? GEO_IDLE / 4 : GEO_IDLE))) { delete C[k]; n++; out.add(g); }
       }
     });
     if (n) KIN.forEach(function (list) { let w = 0; for (let i = 0; i < list.length; i++) if (!out.has(list[i])) list[w++] = list[i]; list.length = w; });

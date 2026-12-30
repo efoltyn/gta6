@@ -2048,23 +2048,20 @@
        tight 1 (from 550 MB)   little is kept past the keep circle for the way back,
                                and what nobody reads is packed at once: nobody can see
                                the difference, so it begins early;
-       tight 2 (from 740 MB)   the haze closes in by up to a quarter (core/sight.js),
-                               a little a second: what stands farthest goes first.
+       tight 2 (from 740 MB)   nothing past the keep circle waits for the way back, and
+                               what is behind you leaves the card sooner.
+     Neither is to be seen. (At 2 the haze used to close in by a quarter: the country came
+     out of the grey nearer to you than before. That is not a way to save memory: 30 Dec 2026.)
      Each lets go again a good way under where it began, so that it does not swing. */
   const LIMIT = 560, HARD = 740;
   const past = (d) => { const t = CBZ.memory && CBZ.memory.tight || 0; return t > 1 ? Math.min(d, d === HYST ? 8 : 14) : t ? Math.min(d, d === HYST ? 24 : 40) : d; };      // (at 1 still enough that a street is not parked and set up again by a man who walks to and fro)
-  CBZ.memoryView = 1;
   CBZ.memoryWatch = function (M) {
-    if (!CBZ.isMobileDevice || CFG.MEMORY_WATCH === false) { M.tight = 0; CBZ.memoryView = 1; return; }
+    if (!CBZ.isMobileDevice || CFG.MEMORY_WATCH === false) { M.tight = 0; return; }
     M.limit = LIMIT;
     const was = M.tight, up = M.mb > HARD ? 2 : M.mb > LIMIT - 10 ? 1 : 0, down = M.mb < LIMIT - 50 ? 0 : M.mb < HARD - 50 ? 1 : 2;
     M.tight = up > was ? up : Math.min(was, down);
     if (M.tight !== was) { const L = CBZ.streamStats.tight || (CBZ.streamStats.tight = []); L.push([Math.round(M.mb), was, M.tight]); if (L.length > 24) L.shift(); }
   };
-  function closeIn(dt) {
-    const to = CBZ.memory && CBZ.memory.tight > 1 ? 0.75 : 1, v = CBZ.memoryView;
-    if (v !== to) CBZ.memoryView = v < to ? Math.min(to, v + dt * 0.01) : Math.max(to, v - dt * 0.025);
-  }
   // (the old tick's own throughput, 6 / 16 ms ten times a second: content
   // arrives when it always did, only no longer in one frame of six. 200 ms/s
   // built ~25% more per second and drew ~29% more calls from the phone's
@@ -2405,7 +2402,6 @@
   // THE WORK (every frame): a share of the plan, by the frame's dt
   function workFrame(dt) {
     const s = CBZ.slice; if (!s || !s.stream) return;
-    closeIn(dt);
     const t0 = performance.now();
     if (holds.length) holdsTick(dt || 1 / 60);
     const P0 = CBZ.player;

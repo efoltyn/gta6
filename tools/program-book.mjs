@@ -24,10 +24,16 @@ for (const f of files) {
   for (const [n, first, v, fr, s = -1] of J.rows) { if (seen.has(n)) continue; seen.add(n); rows.push([n, first, turn(v), turn(fr), s]); }
 }
 rows.sort((a, b) => a[4] - b[4]);                     // (soonest needed first)
+// (what was first asked for after the book lets its unasked programs go, LET_MS there, would be linked and thrown away)
+const late = /_phone$/.test(world) ? 150 : 300; while (rows.length && rows[rows.length - 1][4] >= late) rows.pop();
+const used = new Set(); for (const r of rows) for (const a of [r[2], r[3]]) for (let i = 0; i < a.length; i += 2) for (let k = 0; k < a[i + 1]; k++) used.add(a[i] + k);
+for (let i = 0; i < lines.length; i++) if (!used.has(i)) lines[i] = "";
 const out = path.join(ROOT, "assets/programs", world + ".json"), text = JSON.stringify({ world, lines, rows });
 mkdirSync(path.dirname(out), { recursive: true }); writeFileSync(out, text);
 const src = path.join(ROOT, "src/core/programbook.js"), was = readFileSync(src, "utf8"), m = was.match(/const SHIPPED = \[(.*?)\/\*shipped\*\/\]/);
 if (!m) throw new Error("no SHIPPED list in src/core/programbook.js");
 const list = new Set((m[1].match(/"[\w-]+"/g) || []).map((s) => s.slice(1, -1))); list.add(world);
-writeFileSync(src, was.replace(m[0], () => "const SHIPPED = [" + [...list].map((w) => JSON.stringify(w) + ", ").join("") + "/*shipped*/]"));
+// (a new edition: a device that has put the last one aside, because the shaders had moved on, opens this one)
+const ed = was.match(/EDITION = "\w*"/); if (!ed) throw new Error("no EDITION in src/core/programbook.js");
+writeFileSync(src, was.replace(ed[0], 'EDITION = "' + new Date().toISOString().replace(/\D/g, "").slice(0, 12) + '"').replace(m[0], () => "const SHIPPED = [" + [...list].map((w) => JSON.stringify(w) + ", ").join("") + "/*shipped*/]"));
 console.log(world + ": " + rows.length + " programs, " + lines.length + " lines, " + (text.length / 1e6).toFixed(2) + " MB, " + Math.round(gzipSync(text).length / 1024) + " KB over the wire -> " + path.relative(ROOT, out));

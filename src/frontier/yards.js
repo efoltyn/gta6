@@ -28,6 +28,8 @@
     YARDS.push(Y);
     const dog=W(m*2.6,2.4);
     (C.cityDogSpawnRequests||(C.cityDogSpawnRequests=[])).push({x:dog.x,z:dog.z,breed:H(c.x,c.z,0x9a2)<.35?"mastiff":"pit",role:"guard",homeRadius:7,soft:false});
+    // (what is put down in it is made before it stands, a thing a step: a dozen models, their corners shaded, were a tenth of a second in one)
+    b.yardSteps=function*(){for(const q of STUFF){C.propModel?.(q[0],q[1]);yield;}};
     b.raiseYard=()=>{
       const K=C.outskirts;if(!K||!K.Frame||!K.mats)return;
       const L=K.mats(),R=new K.Frame(A.root,ox,0,oz,ry),X=x=>m*x,box=(k,x,y,z,w,h,d,a,b2,e)=>R.box(k,X(x),y,z,w,h,d,a?m*a:0,b2||0,e?m*e:0),cyl=(k,x,y,z,r,h,seg,rx,rz,r2)=>R.cyl(k,X(x),y,z,r2==null?r:r2,r,h,seg||12,rx||0,rz||0);
@@ -94,6 +96,8 @@
       for(const q of b.hang)if(q.sit&&C.propRegisterSeat)q.seat=C.propRegisterSeat(q.x,0,q.z,q.face,"sofa",null,{cushion:.5,floorBelow:0});
     };
   };
+  const CRATE=n=>["crate",{w:.52,h:.45,d:.44,n}],STUFF=[["firedrum",null],CRATE(2),CRATE(1),["drum",{hex:0xb9b4a4,rust:.8,n:4,open:1}],["empties",{n:1}],["empties",{n:3}],["empties",{n:5}],["empties",{n:8}],["oldSofa",{hex:0x5d5244}],
+    ["tyres",null],["fewTyres",null],["engineHoist",null],["drum",{hex:0x6a4a35,rust:.9,n:2}],["binBags",{n:1}],["binBags",{n:4}]];
   let slow=0,clock=0;
   C.onUpdate&&C.onUpdate(41.7,dt=>{
     if(!YARDS.length||C.game.mode!=="city")return;

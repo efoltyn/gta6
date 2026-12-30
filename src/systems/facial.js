@@ -529,6 +529,8 @@
     if (!nearAsk || nearAsk.ok) nearOk = true;
     return true;
   }
+  // the lighter head is there (hair and beard are laid for each: character.js faceSoon). Till then he keeps the one he has on
+  function can(H, rig, near, mid) { return !H.faceSoon || H.faceSoon(rig, undefined, near, mid); }
   function measure(cam, H, stamp) {
     const e = cam.matrixWorld.elements, k = HEAD_M * H * 0.5 * Math.abs(cam.projectionMatrix.elements[5]);
     const ortho = !!cam.isOrthographicCamera;
@@ -546,7 +548,8 @@
       if (d < 3 || (dx * fx + dy * fy + dz * fz) / d > cosEdge - 1.6 / d) px = ortho ? k : k / Math.max(0.3, d);
       if (rig._pxAt !== stamp) { rig._pxAt = stamp; rig._px = px; } else if (px > rig._px) rig._px = px;
       const R = rig.faceRest;
-      if (px >= NEAR_PX && !R.near) { if (!R.mid && HU().faceMid && !(nearHeadReady(rig) && HU().faceSoon(rig))) HU().faceMid(rig, true); HU().faceLod(rig, true); promoted = true; }
+      // (somebody coming up from far off: his crowd's head is laid while he is a dozen pixels tall, not in the picture he passes the line in)
+      if (px >= NEAR_PX && !R.near && !(px < NEAR_PX * 1.7 && HU().faceSoon && !HU().faceSoon(rig, undefined, true, true))) { if (!R.mid && HU().faceMid && !(nearHeadReady(rig) && HU().faceSoon(rig))) HU().faceMid(rig, true); HU().faceLod(rig, true); promoted = true; }
       if (R.mid && px * eyeK > (rig.inCrowd ? 44 : MID_OFF) && HU().faceMid && nearHeadReady(rig) && HU().faceSoon(rig)) { HU().faceMid(rig, false); promoted = true; }
       if (rig._hairMid && px * eyeK > HAIR_OFF) { HU().hairTier(rig, false); promoted = true; }
     }
@@ -617,7 +620,7 @@
       if (R.near && !R.mid && !rig.faceCamera && H.faceMid) {
         if (g.visible && rig._pxAt != null && rig._px > 0) rig._outAt = 0;
         else if (!rig._outAt) rig._outAt = frame;
-        else if (frame - rig._outAt > 150) { rig._outAt = 0; H.faceMid(rig, true); }
+        else if (frame - rig._outAt > 150 && can(H, rig, true, true)) { rig._outAt = 0; H.faceMid(rig, true); }
       }
       if (!g.visible) continue;
       // (what the last picture made of him; an unmeasured face waits for its first measure rather than running full-rate at px=99)
@@ -625,9 +628,9 @@
       if ((rig._tierAt == null || ((i + frame) & 7) === 0) && rig._autoLod && !rig._lodExt && rig._pxAt != null) rig._autoLod(true);
       if (!rig._hairMid && px > 0 && px * eyeK < HAIR_ON && H.hairTier && !rig.faceCamera) H.hairTier(rig, true);
       if (R.near) {
-        if (px > 0 && px < FAR_PX) { releaseNeck(rig); H.faceLod(rig, false); continue; }
+        if (px > 0 && px < FAR_PX) { if (can(H, rig, false, R.mid)) { releaseNeck(rig); H.faceLod(rig, false); } continue; }
         // (one of a crowd packed round you: the middle head from seven metres, city/mob.js)
-        if (!R.mid && px > 0 && px * eyeK < (rig.inCrowd ? 38 : MID_ON) && H.faceMid && !rig.faceCamera) H.faceMid(rig, true);
+        if (!R.mid && px > 0 && px * eyeK < (rig.inCrowd ? 38 : MID_ON) && H.faceMid && !rig.faceCamera && can(H, rig, true, true)) H.faceMid(rig, true);
       } else continue;                                      // a light head is promoted by the camera that sees it (measure)
       if (px <= 0 && !rig.faceCamera) continue;             // on nobody's screen: he keeps the face he had
       // (a blink is a tenth of a second and a few pixels: how often a face is worked out goes by its size too)

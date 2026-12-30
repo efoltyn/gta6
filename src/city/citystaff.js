@@ -379,9 +379,9 @@
     if (p.opts) for (const k in p.opts) o[k] = p.opts[k];
     if (p.came) o.allowVisibleSpawn = true;                    // (drawn from his first frame)
     if (o.seed) { if (CBZ.seedStream) o.rng = CBZ.seedStream(o.seed); delete o.seed; }          // somebody in particular: the same face each time (city/neighbours.js)
-    let ped = null;
-    try { ped = CBZ.cityPostNpc(p.x, p.z, o); } catch (e) { ped = null; }
-    if (!ped) { p.fails++; return false; }
+    let ped = null; const H = p.H || (p.H = {}), asked = !!H.J; if (p.came && H.J) { H.J.drop(); p.H = null; }                  // (made a piece at a time first, but where he is looked for at once: cityStaffNow)
+    try { ped = CBZ.cityPostSoon && !p.came ? CBZ.cityPostSoon(H, p.x, p.z, o) : CBZ.cityPostNpc(p.x, p.z, o); } catch (e) { ped = null; }
+    if (!ped) { if (H.J) return !asked; p.fails++; return false; }                // (begun: that counts as one of this beat's; at it: not)
     ped._venueStaff = p.venue; p.came = false;
     if (p.job) ped.job = p.job;               // TRUTHFUL job: the Lv.N pill reads it
     if (p.pose && CBZ.setCharPose && ped.char) { try { CBZ.setCharPose(ped.char, p.pose); } catch (e) {} }

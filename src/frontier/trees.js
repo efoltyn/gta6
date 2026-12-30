@@ -235,12 +235,18 @@ if(smoothstep(0.16,0.44,side)<fract(sin(dot(floor(vMapUv*vec2(46.0,110.0)),vec2(
      made of the very instances that stand there and kept till the woods are laid anew. */
   const BOLE={fir:.0165,firSnow:.0165,apple:.028,palm:.022,cypress:.014,lime:.018,oak:.026,oakGold:.026,juniper:.026,dead:.03},TILE=40,TILES=new Map();let laid=-1;
   const felled=(x,z)=>({fall:(dx,dz,v)=>strike({x,z,r:.4,low:-1e4,top:1e4,dx,dz,v,most:1})});
+  // (which of a drawing's trees stand on which tile, read once: each new tile went through every tree of the wood round it)
+  const CELLS=new WeakMap(),cellsOf=m=>{
+    let M=CELLS.get(m);if(M&&M.n===m.count)return M;M=new Map();M.n=m.count;const e=m.instanceMatrix.array;
+    for(let k=0;k<m.count;k++){const id=Math.floor(e[k*16+12]/TILE)*100003+Math.floor(e[k*16+14]/TILE);const L=M.get(id);if(L)L.push(k);else M.set(id,[k]);}
+    CELLS.set(m,M);return M;
+  };
   function tile(i,j){
     const L=[],x0=i*TILE,z0=j*TILE,seen=new Set(),cx=x0+TILE/2,cz=z0+TILE/2;
     for(const w of STAND){
       const m=w.deref();if(!m||!m.count||!m.instanceMatrix.array||m.instanceMatrix.array.length<m.count*16)continue;const s=m.boundingSphere;if(!s||Math.abs(s.center.x-cx)>s.radius+TILE||Math.abs(s.center.z-cz)>s.radius+TILE)continue;
-      const e=m.instanceMatrix.array,b=BOLE[m.userData.tree]||.02;
-      for(let k=0;k<m.count;k++){
+      const at=cellsOf(m).get(i*100003+j);if(!at)continue;const e=m.instanceMatrix.array,b=BOLE[m.userData.tree]||.02;
+      for(const k of at){
         const q=k*16,x=e[q+12],z=e[q+14];if(x<x0||x>=x0+TILE||z<z0||z>=z0+TILE)continue;const id=spot(x,z);if(seen.has(id)||DOWN.has(id))continue;seen.add(id);
         const h=Math.hypot(e[q+4],e[q+5],e[q+6]),r=b*h,y=e[q+13];if(!(h>1.5))continue;
         const c={minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r,y0:y-1,y1:y+h*.7,noCam:true,give:C.standing.trunk(r,h),how:null};c.how={fall:(dx,dz,v)=>{c.gone=true;strike({x,z,r:.4,low:-1e4,top:1e4,dx,dz,v,most:1});}};L.push(c);

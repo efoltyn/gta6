@@ -40,6 +40,16 @@
    at a time, in quiet frames, soonest needed first. What nobody asked for in five
    minutes is let go again. Without KHR_parallel_shader_compile there is no book.
 
+   A BOOK OF ANOTHER EDITION costs more than none. A line of cloth changed in the
+   shaders on 28 Dec 2026 and the shipped books were not played again: of 278 rows 41
+   were still asked for, and a phone linked the other 237 all the same, 106 KB of text
+   each and whatever its driver makes of it, and held them for five minutes beside the
+   270 it needed. So a book has to prove itself. What is linked ahead and not yet asked
+   for may be sixteen, and two more for every one that was; and when of what the world
+   asks for less than half stands in the book, the rest of it is dropped, what was
+   linked from it is let go there and then, and it is not opened again on this device
+   (its own shelf is written meanwhile, and that one is right).
+
    ONE TEXT, ONE PROGRAM. Two materials whose keys differ and whose text is the same
    (three keys on the words of a hook) used to be two programs; take() gives the second
    the first one's.
@@ -54,7 +64,7 @@
   if (typeof location !== "undefined" && /[?&]cfg_PROGRAM_BOOK=(0|false)\b/.test(location.search || "")) return;
   const SHIPPED = ["city_frontier_phone", "city_-_phone", "city_frontier_desktop", "city_-_desktop", /*shipped*/];                                    // (written by tools/program-book.mjs)
   let r = null, gl = null, KHR = null;
-  const DONE = 0x91B1, MOST = 480, STRIKES = 6, SOON = 60, PHONE = !!CBZ.isMobileDevice;
+  const DONE = 0x91B1, MOST = 480, STRIKES = 6, SOON = 60, PHONE = !!CBZ.isMobileDevice, EDITION = "202612302135", LET_MS = PHONE ? 150000 : 300000;
   const now = function () { return performance.now(); };
 
   /* ---- which world: what is played, not what the page is called ---- */
@@ -79,13 +89,13 @@
 
   /* ---- the programs that exist: number -> { program, vs, fs, users, ahead, uniforms, attributes } ---- */
   const HAVE = new Map();
-  const S = { world: WORLD, ahead: 0, atPlay: 0, taken: 0, inHand: 0, shared: 0, linked: 0, inPlay: 0, kept: 0, let: 0, book: 0, ready: false, from: "" };
+  const S = { world: WORLD, ahead: 0, atPlay: 0, taken: 0, inHand: 0, shared: 0, linked: 0, inPlay: 0, kept: 0, let: 0, book: 0, ready: false, from: "", hits: 0, asks: 0, stale: false };
   let begun = 0;                                                      // when play began (performance.now)
   const asked = new Map();                                            // number -> [its place in the order of asking, seconds of play (-1: before)]
   let last = "";
   function take(v, f, first) {
     const n = numberOf(v, f, first), q = HAVE.get(n);
-    if (!asked.has(n)) asked.set(n, [asked.size, begun ? Math.round((now() - begun) / 1000) : -1]);
+    if (!asked.has(n)) { asked.set(n, [asked.size, begun ? Math.round((now() - begun) / 1000) : -1]); if (written) judge(n); }
     if (!q) { last = n; return null; }
     if (q.users === 0) { S.taken++; if (OUT.some(function (o) { return o.p === q.program; })) S.inHand++; } else S.shared++;
     q.users++;
@@ -103,6 +113,19 @@
   }
   // true: nobody wears it any more, it may be deleted
   function drop(q) { if (--q.users > 0) return false; if (HAVE.get(q.n) === q) HAVE.delete(q.n); return true; }
+  /* ---- is it the book of these shaders? (see A BOOK OF ANOTHER EDITION) ---- */
+  let written = null;                                                 // the numbers of every row that was given
+  function judge(n) {
+    S.asks++; if (written.has(n)) S.hits++;
+    if (S.stale || S.asks < 12 || S.asks > 90 || S.hits * 2 >= S.asks) return;
+    S.stale = true; rows = []; at = 0; soon = 0; OUT.length = 0; letUnasked();
+    try { localStorage.setItem("cbz.book.stale." + WORLD, EDITION); } catch (e) {}
+    strike(true);
+  }
+  function idle() { return S.ahead - S.taken - S.let; }
+  function letUnasked() {
+    for (const [n, q] of HAVE) if (!q.users) { gl.deleteProgram(q.program); if (q.vs) gl.deleteShader(q.vs); if (q.fs) gl.deleteShader(q.fs); HAVE.delete(n); S.let++; }
+  }
   // core/renderer.js: here is the renderer
   function attach(q) {
     if (r || !q || !q.isWebGLRenderer) return;
@@ -179,7 +202,7 @@
     if (!PHONE && !CBZ.bootComplete && (WORLD === "city_-_desktop" || WORLD === "city_frontier_desktop")) return;
     const t0 = now(); let any = false;
     if (OUT.length >= flight()) poll();
-    while (at < rows.length && OUT.length < flight() && now() - t0 < ms) {
+    while (at < rows.length && OUT.length < flight() && idle() < 16 + 2 * S.hits && now() - t0 < ms) {
       const w = rows[at];
       if (!HAVE.has(w.n)) {                                          // (else the world was first)
         const t = w.text ? w.text() : w.t; if (!t) break;
@@ -196,21 +219,22 @@
 
   /* ---- the clock: a timer (the title and the build have no frames of ours) and, in play, the loop ---- */
   let quiet = 0;
-  function tick() { if (begun || !gl) return; feed(8); poll(); if (!S.ready || at < rows.length || OUT.length) setTimeout(tick, 4); }
+  function tick() { if (begun || !gl) return; feed(8); poll(); if (NEW.length && db && !saving && S.ready) save(); if ((NEW.length && db) || !S.ready || at < rows.length || OUT.length) setTimeout(tick, 4); }
   function inPlay(dt) {
     const g = CBZ.game, on = !!(g && g.state === "playing") && !CBZ.cardUp;
     if (on && !begun) { begun = now(); poll(); S.atPlay = S.ahead - OUT.length; }
     if (!begun) return;
     quiet = dt < 0.034 ? quiet + 1 : 0;
     if (quiet >= 12) { poll(); if (OUT.length < 2) { feed(2); quiet = 6; } }
-    if (!cleared && now() - begun > 300000) letGo();
-    if (NEW.length && db && !saving && quiet >= 5) save();
+    if (!cleared && now() - begun > LET_MS) letGo();
+    // (a phone that has no quiet frame kept the text of every one of them for good)
+    if (NEW.length && db && !saving && (quiet >= 5 || NEW.length > 12)) save();
   }
   let cleared = false;
   function letGo() {
     cleared = true; rows = [];
-    for (const [n, q] of HAVE) if (!q.users) { gl.deleteProgram(q.program); gl.deleteShader(q.vs); gl.deleteShader(q.fs); HAVE.delete(n); S.let++; }
-    strike();
+    letUnasked();
+    strike(S.stale);
   }
 
   /* ---- writing down ---- */
@@ -224,20 +248,21 @@
     } catch (e) { S.err = String(e && e.message || e); if (e && e.name === "QuotaExceededError") { NEW.length = 0; db = null; } }
     saving = false;
   }
-  // who was not asked for on this visit, a long one, has a stroke more; six and he is out
-  async function strike() {
+  // who was not asked for on this visit, a long one, has a stroke more; six and he is out (of a book that is not of these shaders: at once)
+  async function strike(all_) {
     if (!db) return;
     try {
       const st = shelf("readwrite"), all = await later(st.getAll(mine()));
-      for (const w of all) { if (asked.has(w.n)) { if (w.off) { w.off = 0; st.put(w); } } else if (++w.off >= STRIKES) st.delete(w.id); else st.put(w); }
+      for (const w of all) { if (asked.has(w.n)) { if (w.off) { w.off = 0; st.put(w); } } else if (++w.off >= STRIKES || all_) st.delete(w.id); else st.put(w); }
     } catch (e) { S.err = String(e && e.message || e); }
   }
 
   /* ---- a shipped book: { world, lines: [..], rows: [[number, first, runs of v, runs of f, seconds of play it was first asked at (-1: before)], ..] }; runs: first line, how many, first line, how many .. ---- */
-  async function shipped() {
+  async function shipped(forDump) {
     if (SHIPPED.indexOf(WORLD) < 0 || typeof fetch === "undefined") return [];
+    try { if (!forDump && localStorage.getItem("cbz.book.stale." + WORLD) === EDITION) return []; } catch (e) {}
     try {
-      const J = await (await fetch("assets/programs/" + WORLD + ".json?v=optics1")).json(), L = J.lines, join = function (a) { const o = []; for (let i = 0; i < a.length; i += 2) for (let k = 0; k < a[i + 1]; k++) o.push(L[a[i] + k]); return o.join("\n"); };
+      const J = await (await fetch("assets/programs/" + WORLD + ".json?v=" + EDITION)).json(), L = J.lines, join = function (a) { const o = []; for (let i = 0; i < a.length; i += 2) for (let k = 0; k < a[i + 1]; k++) o.push(L[a[i] + k]); return o.join("\n"); };
       return J.rows.map(function (w, i) { return { n: w[0], first: w[1], at: i, s: w[4] == null ? -1 : w[4], text: function () { return [join(w[2]), join(w[3])]; } }; });
     } catch (e) { S.err = String(e && e.message || e); return []; }
   }
@@ -255,6 +280,8 @@
     rows = given.concat(own.filter(function (w) { return !has.has(w.n); })).slice(0, MOST);
     rows.sort(function (a, b) { return (a.s == null ? -1 : a.s) - (b.s == null ? -1 : b.s); });
     soon = rows.filter(function (w) { return !(w.s > SOON); }).length;
+    written = new Set(rows.map(function (w) { return w.n; })); if (!rows.length) S.asks = 99;
+    for (const n of asked.keys()) judge(n);
     S.from = (given.length ? "shipped " + given.length + " " : "") + "own " + own.length; S.ready = true; S.readyMs = Math.round(now());
     feed(20);
   })();
@@ -269,7 +296,7 @@
       const put = function (t) { const o = []; for (const l of t.split("\n")) { let i = num.get(l); if (i == null) { num.set(l, i = lines.length); lines.push(l); } const e = o.length; if (e && o[e - 2] + o[e - 1] === i) o[e - 1]++; else o.push(i, 1); } return o; };
       const seen = new Set();
       // (a shipped book in use is part of it; in the order they were asked for on this visit)
-      const L = (await shipped()).concat(all).filter(function (w) { return asked.has(w.n); });
+      const L = (await shipped(true)).concat(all).filter(function (w) { return asked.has(w.n); });
       L.sort(function (a, b) { return asked.get(a.n)[0] - asked.get(b.n)[0]; });
       for (const w of L) { if (seen.has(w.n)) continue; seen.add(w.n); const t = w.text ? w.text() : await unpack(w.d); if (t) out.push([w.n, w.first, put(t[0]), put(t[1]), asked.get(w.n)[1]]); }
       return JSON.stringify({ world: WORLD, lines: lines, rows: out });

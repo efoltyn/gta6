@@ -102,7 +102,7 @@
 #bootload{position:fixed;inset:0;z-index:9000;display:none;overflow:hidden;contain:strict;background:var(--ls-ground);color:#fff;
   font:500 16px/1.4 system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;cursor:default}
 #bootload .ls-pic{position:absolute;inset:0;transform-origin:62% 40%;animation:lsDrift 28s ease-in-out infinite alternate}
-#bootload.action picture,#bootload.action img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#bootload.action picture,#bootload.action img,#bootload.action .ls-shot{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #bootload.action .ls-low{padding-top:16vh;background:linear-gradient(0deg,rgba(4,7,13,.94),rgba(4,7,13,.55) 45%,transparent)}
 #bootload.action .ls-run{right:0}
 #bootload canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -193,7 +193,7 @@
     card.insertBefore(el.view, card.firstChild);
     el.line.insertBefore(el.bar, el.line.lastChild);
   }
-  function unpaint() { clearTimeout(advance); if (el.view) { el.view.remove(); el.bar?.remove(); } el.view = el.pic = el.bar = el.poster = null; }
+  function unpaint() { clearTimeout(advance); if (el.view) { for (const c of el.view.querySelectorAll(".ls-shot")) c.width = c.height = 0; el.view.remove(); el.bar?.remove(); } el.view = el.pic = el.bar = el.poster = null; }
 
   // the menu's own name of this game, if it is on the page: the card's comes from where that one stands
   let from = null;
@@ -355,22 +355,38 @@
     // another shot. Never gate play, boot progress, or Continue on a decode.
     const pool = roles[selection[id]] || sets[id];
     let current = cover[id];
+    /* ONE PICTURE IN MEMORY, NOT EVERY ONE THAT WAS SHOWN. A picture taken off the page stays decoded in the browser for a
+       minute, five and a half megabytes each: at the end of a phone's load, when it holds the most, six of them were still
+       there. From the second on they are drawn from a bitmap that is let go of as they leave; the first is a plain one. */
+    let first = true;
+    const off = function (n) { n.remove(); if (n.width) n.width = n.height = 0; };
+    function over(n) {
+      if (el.view !== view || view.lastChild === n) return false;
+      const old = view.firstChild;
+      view.appendChild(n);
+      if (old && !calm() && n.animate) n.animate([{opacity:0},{opacity:1}], {duration:460}).onfinish = () => off(old);
+      else if (old) off(old);
+      if (!calm()) advance = setTimeout(next, 6200);
+      return true;
+    }
     function show(name) {
+      if (!first && window.createImageBitmap && window.fetch) {
+        fetch(url(name, matchMedia("(orientation: portrait)").matches ? "p" : "w")).then((r) => r.blob()).then((b) => createImageBitmap(b)).then(function (m) {
+          const c = make("canvas"), x = c.getContext("bitmaprenderer"); c.className = "ls-shot"; c.width = m.width; c.height = m.height;
+          if (!x) { m.close(); plain(name); return; }
+          x.transferFromImageBitmap(m); if (!over(c)) c.width = c.height = 0;
+        }).catch(function () { plain(name); });
+        return;
+      }
+      first = false; plain(name);
+    }
+    function plain(name) {
       const pic = make("picture"), src = make("source", "", pic);
       src.media = "(orientation: portrait)";
       src.srcset = url(name,"p");
       const img = make("img", "", pic);
       img.alt = ""; img.decoding = "async";
-      img.onload = function () {
-        if (el.view !== view) return;
-        if (view.lastChild === pic) return;
-        const old = view.firstChild;
-        view.appendChild(pic);
-        if (old && !calm() && pic.animate) {
-          pic.animate([{opacity:0},{opacity:1}], {duration:460}).onfinish = () => old.remove();
-        } else if (old) old.remove();
-        if (!calm()) advance = setTimeout(next, 6200);
-      };
+      img.onload = function () { over(pic); };
       img.onerror = function () {
         if (el.view !== view || view.firstChild) return;
         img.onerror = null;
@@ -614,6 +630,7 @@
     leaving = 0;
     if (!up) return;
     up = failed = false;
+    CBZ.playLog?.title();
     card.style.display = "none";
     card.className = "";
     drop();
@@ -649,7 +666,7 @@
     make("p", "", el.say).textContent = o.text || nameOf(GAMES[id]) + " did not load.";
     const button = function (text, act) { const b = make("button", "", el.say); b.type = "button"; b.textContent = text; b.onclick = act; return b; };
     const again = button("Try again", o.retry || function () { CBZ.playLog?.log("retry"); location.reload(); });
-    button("Main menu", o.back || function () { location.href = ROOT + "index.html"; });
+    button("Main menu", o.back || function () { CBZ.playLog?.log("exit"); location.href = ROOT + "index.html"; });
     try { again.focus({ preventScroll: true }); } catch (e) {}
   }
 

@@ -150,7 +150,9 @@
           udt = Math.min(0.15, dt + u._dtBank); u._dtBank = 0;
         }
       }
+      const probe = CBZ.playLog?.profile, at = probe ? performance.now() : 0;
       try { if (u.fn(udt) === CBZ.UNHOOK) { u._unhook = true; _unhookAny = true; } } catch (err) { CBZ.playLog?.error("update",err); console.error("[updater]", err); }
+      if (probe) CBZ.playLog.cost(1, ui, u.order, performance.now()-at);
     }
     if (_unhookAny) {
       let w = 0;
@@ -228,13 +230,15 @@
      A throw ends that job and no other. In the menu and on pause nothing is taken up. */
   const piecesQ = [];
   let pieceMax = 0, pieceWho = "";
+  function lineUp(J) { let at = piecesQ.length; while (at && piecesQ[at - 1].rank > J.rank) at--; piecesQ.splice(at, 0, J); }
   CBZ.inPieces = function (it, opts) {
-    const J = { it: it, rank: !opts ? 2 : opts.soon ? 0 : opts.near ? 1 : 2 + (opts.later | 0), name: (opts && opts.name) || "", ms: opts && opts.ms, done: false, value: undefined, busy: false,
+    const J = { it: it, rank: !opts ? 2 : opts.soon ? 0 : opts.near ? 1 : 2 + (opts.later | 0), name: (opts && opts.name) || "", ms: opts && opts.ms, t: performance.now(), done: false, value: undefined, busy: false,
       // (CBZ.hurry: somebody waits for it now; what is only better done beforehand is left out, core/fxwarm.js readySteps)
       finish: function () { const was = CBZ.hurry; CBZ.hurry = true; try { while (!J.done && !J.busy) onePiece(J); } finally { CBZ.hurry = was; } return J.value; },
-      drop: function () { J.done = true; } };
-    let at = piecesQ.length; while (at && piecesQ[at - 1].rank > J.rank) at--;
-    piecesQ.splice(at, 0, J);
+      drop: function () { J.done = true; },
+      // (it has become pressing: it goes to the head of the line, and is given `ms` of a step; rank -1: before all that is pressing, he is at the door)
+      first: function (ms, rank) { if (J.done) return; if (ms) J.ms = function () { return load > 1 ? Math.min(ms, 5) : ms; }; const r = rank || 0; if (J.rank > r) { const i = piecesQ.indexOf(J); J.rank = r; if (i > 0) { piecesQ.splice(i, 1); lineUp(J); } } } };
+    lineUp(J);
     return J;
   };
   function onePiece(J) {
@@ -254,7 +258,12 @@
       const J = piecesQ[0];
       if (J.done) { piecesQ.shift(); continue; }
       // (behind the card nobody waits for the step: what is round him is made there, not in his first second)
-      const ms = CBZ.cardUp ? 24 : J.ms ? J.ms() : load > 1 ? 1.5 : load ? 2.5 : 4;
+      let ms = CBZ.cardUp ? 24 : J.ms ? J.ms() : load > 1 ? 1.5 : load ? 2.5 : 4;
+      /* AND WHO HAS WAITED LONG IS GIVEN MORE. On a phone that is always behind, a millisecond and a half a step was less than
+         what comes in: at a bank corner a hundred bodies, guns and shelves stood in line, the police behind them, and nobody
+         came. From the first second to the fifth that the head of the line has stood there its share grows, to five more; what is only better done beforehand gets two more, from the tenth to the twentieth. */
+      const age = (t0 - J.t) / 1000;
+      ms += J.rank < 2 ? 5 * Math.max(0, Math.min(1, (age - 1) / 4)) : 2 * Math.max(0, Math.min(1, (age - 10) / 10));
       if (performance.now() - t0 >= ms) return;
       onePiece(J);
       if (busy && performance.now() - t0 >= 1) return;
@@ -447,10 +456,13 @@
       if (ts !== lastTimer) { CBZ.el.timer.textContent = ts; lastTimer = ts; }
     }
 
+    const simEnd = performance.now();
     const alws = CBZ.always;
     let _alwUnhook = false;
     for (let ai = 0, an = alws.length; ai < an; ai++) {
+      const probe = CBZ.playLog?.profile, at = probe ? performance.now() : 0;
       try { if (alws[ai].fn(dt) === CBZ.UNHOOK) { alws[ai]._unhook = true; _alwUnhook = true; } } catch (err) { CBZ.playLog?.error("always",err); console.error("[always]", err); }
+      if (probe) CBZ.playLog.cost(2, ai, alws[ai].order, performance.now()-at);
     }
     if (_alwUnhook) {
       let w = 0;
@@ -460,6 +472,7 @@
     if (g.state !== "playing" || fixed) load = stepAvg = heavyT = easyT = 0;
     else weigh(performance.now() - step0, CBZ.wallDt);
     if (simOnly) return;
+    const alwaysEnd = performance.now();
     if (g.state === "playing" && piecesQ.length) pieces(work0);
 
     /* ---- THE ONE DRAW, AND THE ONE WAY TO TURN IT OFF -------------------
@@ -484,7 +497,9 @@
        and should pay for them — or call CBZ.renderFrame() to draw exactly
        one, which is the supported way to take a picture from a page booted
        with drawing off. */
+    const drawAt = performance.now();
     draw();
+    CBZ.playLog?.timing(simEnd-step0, alwaysEnd-simEnd, drawAt-alwaysEnd, performance.now()-drawAt, piecesQ.length);
     if (CBZ.cardUp === 1 && g.state === "playing") CBZ.cardUp = 2;      // (a world on the fixed step: its first frame is whole)
     CBZ.frameWorkMs = performance.now() - work0;
     schedule();

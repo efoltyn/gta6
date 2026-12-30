@@ -628,7 +628,9 @@
     // folded down behind a wall: the butt under his arm against the ribs, the muzzle up beside his face
     const DUCK = { pitch: -1.2, yaw: 0.10, blade: 0.12, drop: 0.30, inb: 0.02 };
     const CARRY_MODES = { low: LOW, lowc: LOW_CROUCH, high: HIGH, duck: DUCK, patrol: PATROL };
-    function solveReady(ch, prop, spec, C, pitch, mode, force) {
+    // (soft: with a pause after every try, his arms and the gun put back meanwhile: { put(), ok() }. holdSteps, below)
+    function solveReady(ch, prop, spec, C, pitch, mode, force) { const it = solveSteps(ch, prop, spec, C, pitch, mode, force); let r; while (!(r = it.next()).done); return r.value; }
+    function* solveSteps(ch, prop, spec, C, pitch, mode, force, soft) {
       maySolve(ch); solves++;
       const low0 = !!CARRY_MODES[mode];
       const LW = CARRY_MODES[mode] || LOW;
@@ -646,9 +648,12 @@
       if (CBZ.charArmTo.rest) { CBZ.charArmTo.rest(ch, "r", 0); CBZ.charArmTo.rest(ch, "l", 0); }
       // the gun in the BODY frame: down-range once the body is bladed
       const yaw = blade + (low0 && !two ? LW.yaw : 0);
-      _rd.set(Math.sin(yaw) * Math.cos(elev), Math.sin(elev), Math.cos(yaw) * Math.cos(elev));
-      _rm.lookAt(_r0, _rd, _rUp);
-      _rbq.setFromRotationMatrix(_rm);
+      const aim = function () {
+        _rd.set(Math.sin(yaw) * Math.cos(elev), Math.sin(elev), Math.cos(yaw) * Math.cos(elev));
+        _rm.lookAt(_r0, _rd, _rUp);
+        _rbq.setFromRotationMatrix(_rm);
+      };
+      aim();
       const welded = !long || low0 ? 0 : prop.userData.shoulderZ != null ? 0.45 : 1, pocket = long && !low0 && welded === 1 ? pocketFor(ch, prop, blade, elev, 1).slice() : [POCKET_IN, POCKET_Y];
       let fireBend = 0;
       let standOut = 0;              // how far the last attempt's gun was stood off the body (rig units)
@@ -815,6 +820,7 @@
               const id = [c.fwd, c.inb, c.lift, c.prot].join();
               if (tried.has(id)) continue;
               tried.add(id);
+              if (soft) { soft.put(); yield; if (!soft.ok()) return null; aim(); }
               const g = attempt(c.inb, c.fwd, c.prot, c.lift);
               c.s = score(g, inBody(), c.fwd, c.inb, c.prot, c.lift);
               if (c.s < best.s - 1e-4) best = c;
@@ -822,6 +828,7 @@
             if (best.s <= GOOD) break;
           }
         }
+        if (soft) { soft.put(); yield; if (!soft.ok()) return null; aim(); }
         gap = attempt(best.inb, best.fwd, best.prot, best.lift);
         place.inb = best.inb; place.fwd = best.fwd; place.prot = best.prot; place.lift = best.lift;
       }
@@ -943,6 +950,15 @@
     // getReady, or somebody else's answer for now (standIn says which: do not keep that one)
     function holdFor(ch, prop, spec, hr, level, arms, mode, old) {
       standIn = false;
+      if (ch !== CBZ.playerChar && CBZ.inPieces && !CBZ.cardUp && CBZ.game && CBZ.game.state === "playing") {
+        // (the last man's hold for the moment, his own as soon as it is worked out: it is up to thirty tries)
+        const like = old || LIKE.get(idOf(prop) + "|" + level + "|" + (mode || "")), key = like && readyKey(ch, prop, hr) + "|" + level + (mode ? "|" + mode : ""), C = like && READY.get(key);
+        if (C) return C;
+        if (like) {
+          if (!asking.has(key) && asking.size < 6) { asking.add(key); CBZ.inPieces((function* () { try { yield* holdSteps(ch, prop, [[level, mode]]); } finally { asking.delete(key); } })(), { name: "how he holds it", near: true }); }
+          standIn = true; return like;
+        }
+      }
       if (maySolve(ch)) return getReady(ch, prop, spec, hr, level, arms, mode);
       const C = READY.get(readyKey(ch, prop, hr) + "|" + level + (mode ? "|" + mode : ""));
       if (C) return C;
@@ -952,7 +968,12 @@
       return near;
     }
     // the cached solve for this body + gun at one pitch level (0.05 rad steps)
-    const PITCH_STEP = 0.05;
+    const PITCH_STEP = 0.05, asking = new Set();
+    function keepReady(key, prop, level, mode, C) {
+      LIKE.set(idOf(prop) + "|" + level + "|" + (mode || ""), C); if (LIKE.size > 512) LIKE.clear();
+      if (READY.size > 1024) READY.clear();
+      READY.set(key, C);
+    }
     function getReady(ch, prop, spec, hr, level, arms, mode) {
       const key = readyKey(ch, prop, hr) + "|" + level + (mode ? "|" + mode : "");
       let C = READY.get(key);
@@ -961,13 +982,11 @@
       const keep = arms ? null : [ch.parts.ra.quaternion.clone(), ch.parts.ra.position.z, ch.parts.ra.userData.low.rotation.clone(),
         ch.parts.la.quaternion.clone(), ch.parts.la.position.z, ch.parts.la.userData.low.rotation.clone()];
       C = solveReady(ch, prop, spec, null, level * PITCH_STEP, mode);
-      LIKE.set(idOf(prop) + "|" + level + "|" + (mode || ""), C); if (LIKE.size > 512) LIKE.clear();
       if (keep) {
         ch.parts.ra.quaternion.copy(keep[0]); ch.parts.ra.position.z = keep[1]; ch.parts.ra.userData.low.rotation.copy(keep[2]);
         ch.parts.la.quaternion.copy(keep[3]); ch.parts.la.position.z = keep[4]; ch.parts.la.userData.low.rotation.copy(keep[5]);
       }
-      if (READY.size > 1024) READY.clear();
-      READY.set(key, C);
+      keepReady(key, prop, level, mode, C);
       return C;
     }
     /* A SHOT. The finger goes onto the trigger with it and stays until he has left it
@@ -1608,12 +1627,41 @@
       if (!dummy) { const ch = CBZ.makeCharacter && CBZ.makeCharacter({ build: "m", torso: 0x2c3440, collar: 0x2c3440, arms: 0x2c3440, legs: 0x23272e, shoes: 0x2b2b2b, skin: 0xc99b80, hair: 0x2a2018 }, 2); if (!ch || !ch.sockets) return false; dummy = { char: ch, group: ch.group }; }
       const at = socketOf(dummy), prop = at && buildActorWeapon(id); if (!prop) return false;
       at.add(prop); solves = 0;
-      let ok = false; try { ok = ready(dummy.char, prop, true); } finally { solves = 0; at.remove(prop); }
+      let ok = false; try { ok = ready(dummy.char, prop, true); solves = 0; lowReady(dummy.char, prop); } finally { solves = 0; at.remove(prop); }
       return ok;
+    }
+    /* THE HOLD ITSELF, AHEAD: what his hands close round, what stands out on him where he brings the gun, and how his arms go. In one
+       step it was 60 to 75 ms on a phone, the step a squad drew on you in. */
+    function* holdSteps(ch, prop, modes) {
+      if (!readyOk(ch, prop)) return;
+      yield* prepareGrips(ch, prop);
+      if (CBZ.charArmTo.bodyVolumeSteps) yield* CBZ.charArmTo.bodyVolumeSteps(ch);
+      yield;
+      if (!readyOk(ch, prop)) return;
+      // (worked out only: his arms, his hands and the gun lie as they lay whenever anybody can see them)
+      const hr = handOf(ch, 1), hands = [hr, handOf(ch, -1)].filter(Boolean), arms = [ch.parts.ra, ch.parts.la], worn = wornId(ch), at = prop.parent; let was = null, posed = false;
+      const seen = () => ({ n: solves, a: arms.map((a) => [a.quaternion.clone(), a.position.z, a.userData.low.rotation.clone(), a.userData._armRestZ]),
+        h: hands.map((h) => [h.quaternion.clone(), h.position.clone(), h.userData.handPose]), p: [prop.position.clone(), prop.quaternion.clone(), prop.scale.clone()] });
+      const soft = {
+        put: function () {
+          if (!posed) return; posed = false; solves = was.n;
+          arms.forEach((a, i) => { const k = was.a[i]; a.quaternion.copy(k[0]); a.position.z = k[1]; a.userData.low.rotation.copy(k[2]); a.userData._armRestZ = k[3]; });
+          hands.forEach((h, i) => { const k = was.h[i]; if (ch.setHandPose && k[2]) ch.setHandPose(i ? "l" : "r", k[2]); h.quaternion.copy(k[0]); h.position.copy(k[1]); });
+          prop.position.copy(was.p[0]); prop.quaternion.copy(was.p[1]); prop.scale.copy(was.p[2]);
+        },
+        ok: function () { if (!readyOk(ch, prop) || prop.parent !== at || wornId(ch) !== worn) return false; was = seen(); posed = true; solves = 0; return true; },
+      };
+      for (const [level, mode] of modes || [[0], [0, "low"]]) {
+        const key = readyKey(ch, prop, hr) + "|" + level + (mode ? "|" + mode : ""); if (READY.has(key)) continue;
+        if (!soft.ok()) return;
+        let C = null; try { C = yield* solveSteps(ch, prop, specOf(prop), null, level * PITCH_STEP, mode, null, soft); } finally { soft.put(); }
+        if (!C) return;
+        keepReady(key, prop, level, mode, C); yield;
+      }
     }
     return {
       shot, shotFrom, muzzleAsked,
-      prepare, prepareGrips, prepared: function () { dummy = null; },
+      prepare, prepareGrips, holdSteps, prepared: function () { dummy = null; },
       fire, ready, pitchNpc, lowReady, carry, free, hipHold, chest, gripAt, tuckAt, poled, paired, isLong, gunInBody, readyDecay, support, supportLand, supportOrient, supportPoint, moveHand, LANDED, specOf, sized, stockZ, last,
       BLADE, BLADE_NECK, HEAD_UP, weld,
     };
@@ -2400,6 +2448,27 @@
     actor._weaponProp.visible = !(governed && GD.rec(actor).hipT != null && GD.rec(actor).hipT < DRAW.reach);      // (his hand is not on it yet)
     return actor._weaponProp;
   }
+
+  /* THE GUN HE HAS NOT DRAWN YET is made, put where it hangs in his hand, unseen, and held once: for whoever is armed and has just come
+     to be (police.js, peds.js), a piece at a time while nothing happens. Drawing it is then a matter of showing it. */
+  CBZ.gunSoon = function (a) {
+    if (!a || !a.char || a.dead || a.isPlayer || a._gunJ || !CBZ.inPieces || CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing") return;
+    const name = a.weapon || a._beltGun || (a.swat ? "SMG" : "Pistol"), id = normalizeWeaponId(name), key = a.weaponLook ? id + "@" + a.weaponLook : id, ch = a.char;
+    a._gunJ = CBZ.inPieces((function* () {
+      try {
+        const fine = () => !a.dead && a.char === ch && (a.weapon || a._beltGun || name) === name;
+        if (!fine()) return;
+        if (!a._weaponProp || a._weaponPropId !== key) {
+          if (a._weaponProp && a._weaponProp.visible) return;
+          const prop = buildActorWeapon(id, a.weaponLook), at = socketOf(a); if (!prop || !at) return;
+          if (a._weaponProp) { if (a._weaponProp.parent) a._weaponProp.parent.remove(a._weaponProp); disposeGroup(a._weaponProp); }
+          prop.visible = false; a._weaponProp = prop; a._weaponPropId = key; at.add(prop); yield;
+        }
+        const prop = a._weaponProp; if (prop && !prop.visible) drilledHold(a, prop);
+        if (fine() && prop && !prop.visible && !prop.userData.weaponMelee && !prop.userData.fist) yield* GH.holdSteps(ch, prop);
+      } finally { a._gunJ = null; }
+    })(), { name: "a gun he may draw", near: true });
+  };
 
   function actorForward(actor, out) {
     const g = actor && actor.group;
