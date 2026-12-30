@@ -188,6 +188,7 @@
     attach: 1, after: 1, src: 1, floorY: 1, post: 1,
   };
 
+  function freeKey(key) { let n = 0; const taken = (k) => CBZ.cityPeds.some((p) => p && p._postKey === k && !p.dead && !p.collected); while (n < 24 && taken(key + (n ? "#" + n : ""))) n++; return key + (n ? "#" + n : ""); }
   CBZ.cityPostNpc = function (x, z, opts) {
     opts = opts || {};
     if (!CBZ.cityMakePed || !CBZ.cityPeds) return null;
@@ -195,7 +196,7 @@
     if (!parent) return null;
     // (the same post gives the same person each time; two at one spot at once are two people. The crew of a truck was one man four times)
     let key = "post:" + Math.round(x * 10) + ":" + Math.round(z * 10);
-    if (!opts.rng) { let n = 0; const has = function (k) { return CBZ.cityPeds.some(function (p) { return p && p._postKey === k && !p.dead && !p.collected; }); }; while (n < 24 && has(key + (n ? "#" + n : ""))) n++; if (n) key += "#" + n; }
+    if (!opts.rng) key = freeKey(key);
     const r = opts.rng || streamFor(key);
 
     // makePed opts = whatever the caller passed, minus this file's own keys.
@@ -259,6 +260,16 @@
   CBZ.cityPostNpc.steps = function (x, z, opts) {
     const rng = opts.rng || streamFor("post:" + Math.round(x * 10) + ":" + Math.round(z * 10));
     return CBZ.cityPedSteps(rng, (roll, stage) => CBZ.cityPostNpc(x, z, { ...opts, ...stage, rng: roll }));
+  };
+
+  // cityPostNpc for whoever asks on a beat: peds.js cityPedSoon (H: his note of this place). -> the ped, or null: ask again (H.J: he is being made)
+  CBZ.cityPostSoon = function (H, x, z, opts) {
+    if (!CBZ.cityPedSoon) return CBZ.cityPostNpc(x, z, opts);
+    if (!H.key) H.key = freeKey("post:" + Math.round(x * 10) + ":" + Math.round(z * 10));
+    const rng = H.rng || (H.rng = opts.rng || streamFor(H.key));
+    const ped = CBZ.cityPedSoon(H, rng, (roll, stage) => CBZ.cityPostNpc(x, z, { ...opts, ...stage, rng: roll }));
+    if (ped) { if (!opts.rng) ped._postKey = H.key; H.key = H.rng = null; }
+    return ped;
   };
 
   // the matching teardown (the other half every caller also hand-rolled)

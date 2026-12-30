@@ -495,6 +495,7 @@
   function spawnCopGuard(rec, slot) {
     if (!CBZ.citySpawnCop) return null;
     let c = null;
+    if (CBZ.citySpawnCop.ready && !CBZ.citySpawnCop.ready(rec.kit.tier >= 5)) return null;      // (he is being got ready: the next beat)
     try { c = CBZ.citySpawnCop(slot.x, slot.z, rec.kit.tier >= 5); } catch (e) { c = null; }
     if (!c) return null;
     // citySpawnCop jitters the spot (it was written for raids); a detail
@@ -543,7 +544,9 @@
     };
     if (rec.looks) Object.assign(opts, rec.looks);
     let q = null;
-    if (CBZ.cityPostNpc) { try { q = CBZ.cityPostNpc(slot.x, slot.z, opts); } catch (e) { q = null; } }
+    const H = rec._soon || (rec._soon = {});
+    if (CBZ.cityPostNpc) { try { q = CBZ.cityPostSoon ? CBZ.cityPostSoon(H, slot.x, slot.z, opts) : CBZ.cityPostNpc(slot.x, slot.z, opts); } catch (e) { q = null; } }
+    if (!q && H.J) return null;                       // (he is being made: the next beat)
     if (!q && CBZ.cityMakePed && CBZ.cityPeds) {
       // degrade-safe: occupy.js absent → the four lines it replaced
       try {
@@ -681,7 +684,7 @@
       const slot = slotFor(rec, rec.guards.length, Math.max(1, want));
       if (!CBZ.npcMintSafe || CBZ.npcMintSafe(slot.x, slot.z)) {
         const q = k.lawful ? spawnCopGuard(rec, slot) : spawnPedGuard(rec, slot);
-        if (q) { rec.guards.push(q); guardBudget++; }
+        if (q) { rec.guards.push(q); guardBudget++; } else rec.fillT = 0.3;
       } else rec.fillT = 0.5;
     }
     if (rec.guards.length > want) dropGuard(rec, rec.guards.pop(), false);

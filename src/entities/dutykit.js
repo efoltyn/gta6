@@ -271,7 +271,9 @@
     if (k > 0) { r += (255 - r) * k; g += (255 - g) * k; b += (255 - b) * k; } else { r *= 1 + k; g *= 1 + k; b *= 1 + k; }
     return ((r | 0) << 16) | ((g | 0) << 8) | (b | 0);
   }
-  function geometry(ch, kind, opts) {
+  function geometry(ch, kind, opts) { return CBZ.cutWhole(() => geometrySteps(ch, kind, opts), opts && opts.store === false); }
+  // (the same with pauses: a new man's belt was 60 ms in one)
+  function* geometrySteps(ch, kind, opts) {
     const K = KINDS[kind], S = ch && ch.torsoShape, P = ch && ch.profile;
     if (!K || !S || !P || !S.at || !S.pel || !CBZ.bodySection) return null;
     opts = opts || {};
@@ -287,6 +289,7 @@
     const plate = opts.over && opts.over.attributes ? opts.over : null, straps = K.straps && !plate && opts.straps !== false, store = opts.store !== false, concealed = !!opts.concealed;
     const key = S.key + "|" + kind + "|" + (gun || "-") + "|" + (torch ? 1 : 0) + "|" + (straps ? shirt : 0) + "|" + m.toFixed(4) + "|" + cw.toFixed(3) + (concealed ? "|c" : "") + (plate ? "|v" + plate.uuid : "");
     if (store && GEO[key]) return GEO[key];
+    yield;
     const B = new Builder();
     const clr = 0.003 * m;
     // ---- THE BELT: the trousers' waistband is the pelvis top, and the belt
@@ -313,7 +316,7 @@
          flares out), so no part of it stands off the body. Held to the widest
          section over its height, a heavy man's belt stood 3 cm proud of his
          waistband under the belly. */
-      const inB = ringAt(bot), inM = ringAt((bot + top) / 2), inT = ringAt(top);
+      const inB = ringAt(bot); yield; const inM = ringAt((bot + top) / 2); yield; const inT = ringAt(top); yield;
       const inAt = (j, y) => {
         const k = Math.min(1, Math.max(0, (y - bot) / (top - bot))), jj = j % NS;
         const A = k < 0.5 ? inB[jj] : inM[jj], C = k < 0.5 ? inM[jj] : inT[jj], w = k < 0.5 ? k * 2 : k * 2 - 1;
@@ -324,7 +327,7 @@
       // the belt's outer face at mid height, for everything hung on it; every
       // outline the hanging kit clears is the widest over the belt's height
       const outer = span(ch, bot, top).map((p, j) => { const r = Math.hypot(p[0], p[1]) || 1, t = bclr + tAt(j); return [p[0] * (r + t) / r, p[1] * (r + t) / r]; });
-      const stitch = tone(K.belt, 0.08), edge = tone(K.belt, 0.04);
+      const stitch = tone(K.belt, 0.08), edge = tone(K.belt, 0.04); yield;
       /* THE BELT RIDES UP OVER THE FRONT OF THE HIPS: its lower edge lifts from
          beside the buckle round to the side (the thigh crease), the way a belt sits
          on a pelvis, so a thigh flexed to sit swings up under it instead of
@@ -364,6 +367,7 @@
       };
       const ym = (bot + top) / 2;
       // buckle + keepers
+      yield;
       const bF = beltF(0);
       box(B, bF, 0, ym, 0.003 * m, (K.beltH > 0.04 ? 0.062 : 0.045) * m, bh * 0.82, 0.006 * m, K.buckle);
       for (const d of K.keepers) {
@@ -373,7 +377,7 @@
         box(B, F, -0.005 * m, ym - bh * 0.2, 0.0065 * m, 0.006 * m, 0.006 * m, 0.0018 * m, NICKEL);
       }
       // outlines the hanging kit must clear (body below the belt, and the belt)
-      const lowBody = span(ch, top - 0.30 * m, top, 6);
+      yield; const lowBody = span(ch, top - 0.30 * m, top, 6); yield;
       const hang = (deg, h, w) => hangFrame(rad(deg), top - h, top, w, [outer, lowBody], clr);
       // ---- THE GUN SIDE (-x, the wearer's right): holster, grip butt to the rear
       if (gun) {
@@ -397,6 +401,7 @@
           box(B, G, -0.016 * m, 0.035 * m, 0.02 * m, 0.03 * m, 0.085 * m, 0.028 * m, GRIP);
         }
       }
+      yield;
       // ---- magazine pouches (double, flapped) on the support side
       for (const d of (K.mags || [])) {
         const F = hang(d, 0.085 * m, 0.08 * m);
@@ -426,6 +431,7 @@
         cyl(B, F, -0.016 * m, 0.02 * m, top + 0.045 * m, top + 0.11 * m, 0.0055 * m, AERIAL, 6);
         cyl(B, F, 0.014 * m, 0.02 * m, top + 0.045 * m, top + 0.058 * m, 0.0075 * m, AERIAL, 6);
       }
+      yield;
       // ---- the cuff case: a closed black case, flap and snap (9.5 x 7.5 x 4 cm)
       if (K.cuffs != null) {
         const F = hang(K.cuffs, 0.1 * m, 0.08 * m);
@@ -458,6 +464,7 @@
       }
     }
     // ---- THE CHEST: badge over the left pocket, mic, epaulettes
+    yield;
     const colTop = S.base + P.torsoH;
     const f = (x, y) => ch.torsoFrontZ(x, y);
     const chestFrame = (x, y) => {
@@ -494,7 +501,8 @@
       box(B, F, 0, 0.012 * m, 0.0225 * m, 0.03 * m, 0.022 * m, 0.002 * m, tone(RADIO, 0.18));
       box(B, F, 0, 0.034 * m, 0.006 * m, 0.012 * m, 0.014 * m, 0.012 * m, RADIO);   // the clip over the strap
     }
-    if (straps) epaulettes(B, ch, m, cw, tone(shirt, -0.08), clr);
+    if (straps) { yield; epaulettes(B, ch, m, cw, tone(shirt, -0.08), clr); }
+    yield;
     const g = B.geometry();
     g.userData.dutyKit = { kind, gun: concealed ? null : gun || null, torch: torch && !concealed, belt: concealed ? null : { top, bot, ring: NS } };
     return store ? (GEO[key] = g) : g;

@@ -1149,18 +1149,21 @@
      put on him in the step he was minted all the same, the longest thing a clerk or a guest cost: 30 to 60 ms each (looks/shopprof).
      (On a desktop still, till 27 Dec: a shopkeeper there was 100 to 150.) Now he stands there in his plain colours, unseen, and is dressed a piece at a time (outfits.js cityDressSteps); he is not shown
      before that is done (the reveal at 95.5), three seconds at the most, and whoever dresses him otherwise meanwhile has the last word. */
-  function tailored(opts) { return !!(CBZ.inPieces && CBZ.cityDressSteps && !CBZ.cardUp && !opts.allowVisibleSpawn && g.state === "playing"); }
+  // (_street: a body of the street's pool, made far off for whoever walks up next. It stood there and was dressed whole, 80 to 265 ms)
+  function tailored(opts) { return !!(CBZ.inPieces && CBZ.cityDressSteps && !CBZ.cardUp && (!opts.allowVisibleSpawn || opts._street) && g.state === "playing"); }
   function tailor(p, fit) {
     const ch = p.char, n = ch._dressN | 0;
     p._tailorT = CBZ.now || performance.now();
-    p._tailorJ = CBZ.inPieces((function* () {
+    const J = CBZ.inPieces((function* () {
       try {
         const issue = p._navalMission && fit.kit === "rifleman" && CBZ.combatKit?.wearSteps ? {} : null;
         const it = CBZ.cityDressSteps(ch, fit.colors, fit, issue);
         while ((ch._dressN | 0) === (issue?.version ?? n) && !p.dead && p.char === ch) { if (it.next().done) break; yield; }
-      } finally { p._tailorJ = null; }
+      } finally { if (p._tailorJ === J) p._tailorJ = null; }      // (not another's, who dresses him by now: cityTailorLook)
     })(), { name: "somebody's clothes", soon: true });      // (a few ms, and he is waited for)
+    p._tailorJ = J;
   }
+  CBZ.cityTailor = function (p, fit) { if (p._tailorJ) p._tailorJ.drop(); if (fit !== p._wornOutfit) p._castFit = fit.id; tailor(p, fit); };
   /* THE SAME FOR WHOEVER IS GIVEN A PASSER-BY'S LOOK (streetlife.js, a driver seen through his window: vehicles.js occPromoteSeat).
      paint(): paints him; the cut of his clothes, his hat and the hair under it were made in that step too, 40 to 190 ms, in the middle
      of a crash as well. -> the job at it, or null: there was nothing to cut. He stays unseen till it is done. */
@@ -1321,7 +1324,10 @@
     // They never enter the scene or roster and have no rig to rebuild.
     const _rigless = !!opts._preResetRoll || !!(opts._spawnRigless && DORM_ON && !isChild && !opts.gang && !opts.vendor && !opts.cop && !opts.guard && !opts.faction && !opts.isBoss);
     // (opts.later: whoever can wait has what is missing for this body cut first, takes nobody now and asks again with the same dice)
-    if (opts.later && _faceSeed != null && CBZ.characterTry) { const q = seededRig(_faceSeed, _look, true); if (typeof q === "function") { opts.later(q); return null; } _made1 = q; }
+    const _kept = opts._postRig && opts._postRig.body;                  // (cut and put together before he was wanted: cityPedSoon)
+    if (_kept) { _made1 = _kept; opts._postRig.body = null; }
+    else if (opts.later && _faceSeed != null && CBZ.characterTry) { const q = seededRig(_faceSeed, _look, true); if (typeof q === "function") { opts.later(q); return null; } _made1 = q; }
+    if (_made1 && opts._postRig && opts._postRig.dry) { opts._postRig.body = _made1; return null; }
     // The card will drain the whole population before any of it draws.
     // Start distant bodies in the exact tier the first visible tick selects.
     // The regular distance check still owns promotion, including a camera
@@ -1636,7 +1642,7 @@
       }
     }
     ped._made = { look: _look, seed: _faceSeed };          // (what he was built from: net/networld.js builds him again on another player's machine)
-    if (_tailorFit) { if (ped._spawnHidden) tailor(ped, _tailorFit); else CBZ.cityRecolorRig(ch, _tailorFit.colors, _tailorFit); }
+    if (_tailorFit) { if (ped._spawnHidden || opts._street) tailor(ped, _tailorFit); else CBZ.cityRecolorRig(ch, _tailorFit.colors, _tailorFit); }
     // The mobile crowd scheduler owns this tier from creation. No
     // duplicate handoff through facial.js or a queued swap on first sight.
     if (mobEye && ch && !_made1) { ped._handLod = lod; ch._lodExt = true; }
@@ -1649,7 +1655,10 @@
       // the part through the one chokepoint — the spawn paint above ran off
       // opts.job, which predates the recast. Only the jobs outfits.js actually
       // recognizes repaint; the rest keep their street basics (no double pass).
-      if (jobRecast && /security|guard|vendor/i.test(job) && CBZ.cityRedressPed) CBZ.cityRedressPed(ped);
+      if (jobRecast && /security|guard|vendor/i.test(job) && CBZ.cityRedressPed) {
+        const f = ped._spawnHidden && tailored(opts) && CBZ.cityFitNow ? CBZ.cityFitNow(ped) : null;
+        if (f && f.colors) CBZ.cityTailor(ped, f); else CBZ.cityRedressPed(ped);
+      }
     }
     return ped;
   }
@@ -1673,6 +1682,30 @@
       } else cut();
       if (performance.now() >= until) { yield; until = performance.now() + budget; }
     }
+  };
+
+  /* THE SAME FOR WHOEVER ASKS ON A BEAT (a shop that wants its clerk, a gate its sentry): each made his man whole in the step he found the
+     place empty, 60 to 170 ms, and three of them in one step where three were missing. H is the asker's own note, an empty object he
+     keeps with the place. spawn(roll, stage) ends in makePed, with `stage` among the options and roll() for the dice, and nothing is
+     done with nobody. -> the man, or null: he is being made, ask again on the next beat (H.J: he is at it; else there is nobody to be
+     had). What is asked for the second time is the same man, and he is there already. */
+  CBZ.cityPedSoon = function (H, rng, spawn) {
+    if (H.J && !H.J.done) return null;
+    const draws = H.draws || (H.draws = []); let cursor = 0, cut = null;
+    const roll = function () { if (cursor === draws.length) draws.push(rng()); return draws[cursor++]; };
+    if (!H.J && CBZ.inPieces && CBZ.characterTry && !CBZ.cardUp && g.state === "playing") {
+      const rig = H.rig = { dry: true }, stage = { _postRig: rig, later: function (w) { cut = w; } };
+      H.J = CBZ.inPieces((function* () {
+        for (let n = 0; n < 60; n++) {
+          cut = null; cursor = 0; spawn(roll, stage); if (!cut) return; yield;
+          if (cut.steps) yield* cut.steps(); else cut(); yield;
+        }
+      })(), { name: "somebody for a post", near: true });
+      return null;
+    }
+    const rig = H.rig || {}; rig.dry = false;
+    H.J = H.rig = H.draws = null;
+    return spawn(roll, { _postRig: rig });
   };
 
   CBZ.cityMakePed = makePed;        // used by gangs.js / social.js

@@ -70,7 +70,7 @@
   const rank=i=>{const p=F.places[i]&&F.lawPlan(i),t=p&&C.cityLawOffice&&C.cityLawOffice({kind:"security",name:p.name});return t?t.rank:"Officer";};
   function uniform(i){if(UNI[i])return UNI[i];const K=C.cityOutfitCatalog&&C.cityOutfitCatalog(),b=K&&K.sheriff,f=FORCE[i];if(!b||!f)return null;const [s,d]=f;return UNI[i]=Object.assign({},b,{name:rank(i)+"'s uniform",capColor:d,colors:Object.assign({},b.colors,{torso:s,arms:s,collar:d,legs:d})});}
   // the uniform alone (the one behind the desk: city/peds.js)
-  F.lawDress=(c,i)=>{const u=uniform(i);if(!u)return false;c._wornOutfit=u;if(C.cityRedressPed){try{C.cityRedressPed(c);}catch(e){}}return true;};
+  F.lawDress=(c,i)=>{const u=uniform(i);if(!u)return false;c._wornOutfit=u;const f=C.cityRedressSoon||C.cityRedressPed;if(f){try{f(c);}catch(e){}}return true;};
   F.deputize=(c,st)=>{const i=(st.sheriff||st).town;c._office=i;c.job="sheriff's deputy";c._rankWord=rank(i);c.name=C.cityBadgeName?C.cityBadgeName(c):c._rankWord;F.lawDress(c,i);return c;};
   /* THE WAY OVER A TOWN'S STREETS from one place to another: its own lines and the
      highways through it, joined where one runs into the other; the shortest, kept to
@@ -129,6 +129,7 @@
     // at his post when nobody looks, or from round the side of the office when you do: he walks to it (a door you were
     // looking at stayed empty for as long as you looked)
     const q=p.posts[k],safe=(x,z,d)=>!C.npcMintSafe||C.npcMintSafe(x,z,d),e=safe(q.x,q.z,24)?q:p.exits.slice(1).map(e=>({x:e.x+e.nx*(1.4+k*1.1),z:e.z+e.nz*(1.4+k*1.1)})).find(e=>safe(e.x,e.z,10));if(!e)return null;
+    if(C.citySpawnCop.ready&&!C.citySpawnCop.ready(false))return null;
     const c=C.citySpawnCop(e.x,e.z,false);if(!c)return null;c.pos.set(e.x,A.groundHeightAt?A.groundHeightAt(e.x,e.z)||0:0,e.z);if(C.bodyTeleported)C.bodyTeleported(c);if(c.group)c.group.rotation.y=Math.atan2(q.fx,q.fz);F.deputize(c,p);
     c._post=C.cityPostStand?C.cityPostStand(c,{x:q.x,z:q.z,fx:q.fx,fz:q.fz,relaxed:true,kind:"watch",tag:"sheriff:"+p.town+":"+k,job:"sheriff's deputy"}):{x:q.x,z:q.z,fx:q.fx,fz:q.fz,mount:null,mountT:0,relaxed:true};return c;
   }

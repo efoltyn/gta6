@@ -918,17 +918,47 @@
   /* WHO SERVES (entities/heritage.js somebody). One skin and one hair were typed in here, and the whole force was one man. */
   let served = 0;
   const recruit = (swat) => CBZ.somebody ? CBZ.somebody("officer|" + (CBZ.WORLD_SEED | 0) + "|" + served++, { fem: swat ? 4 : 22, age: swat ? [24, 44] : [22, 57], duty: true }) : { skin: 0xba8b6f, hair: 0x2a2018 };
-  function makeCop(x, z, swat, ambient) {
-    // SWAT silhouette (city-swat-redesign): dark-OLIVE carrier over graphite
-    // fatigues — distinct from police navy at a glance, and consistent with
-    // clothes.js PAINT.swat + the outfits.js catalog (the redress sweep paints
-    // the same two-tone over these flat colors within a beat).
-    const who = recruit(swat), look = Object.assign(swat && swatRedesign() ? {
+  // SWAT silhouette (city-swat-redesign): dark-OLIVE carrier over graphite
+  // fatigues — distinct from police navy at a glance, and consistent with
+  // clothes.js PAINT.swat + the outfits.js catalog (the redress sweep paints
+  // the same two-tone over these flat colors within a beat).
+  function lookOf(swat, who) {
+    return Object.assign(swat && swatRedesign() ? {
       legs: 0x2e332b, torso: 0x3a4034, collar: 0x22261f, arms: 0x33382e, shoes: 0x101216,
     } : {
       legs: swat ? 0x23262c : 0x1b2a44, torso: swat ? 0x2b2f36 : 0x24407a,
       collar: swat ? 0x14161a : 0x16264a, arms: swat ? 0x2b2f36 : 0x24407a, shoes: 0x101216,
-    }, who), ch = makeCharacter(look);
+    }, who);
+  }
+  /* THE NEXT MAN IS READY BEFORE HE IS CALLED FOR. An officer was cast, cut, dressed and armoured in the one step he was sent for, 170
+     to 330 ms on a phone, and he is sent for when things go wrong. Now the next one, and once they look for you in earnest the next of
+     the tactical unit too, is made a piece at a time while nothing happens, whole and in uniform, and stands on the bench. Whoever can
+     wait for him (a post to be filled, a detail) asks ready(); whoever cannot takes who is there, or has one made whole as ever. */
+  const BENCH = [null, null], MUSTER = [null, null]; let musterBad = 0;
+  function* muster(swat) {
+    const who = recruit(swat), look = lookOf(swat, who); let ch = null;
+    for (let i = 0; i < 60 && !ch; i++) {
+      const q = CBZ.characterTry(look);
+      if (typeof q !== "function") { ch = q; break; }
+      yield; if (q.steps) yield* q.steps(); else q(); yield;
+    }
+    if (!ch) ch = makeCharacter(look);
+    yield;
+    const seed = Math.imul(served, 2654435761) | 0, man = { char: ch, group: ch.group, kind: "cop", swat: !!swat, gender: who.build || "m", _fitSeed: seed };
+    const fit = CBZ.cityFitNow ? CBZ.cityFitNow(man) : null;
+    if (fit && fit.colors && CBZ.cityDressSteps) { yield* CBZ.cityDressSteps(ch, fit.colors, fit); yield; }
+    if (CBZ.cityArmorSteps) yield* CBZ.cityArmorSteps(ch, swat ? ["swatVest", "helmet"] : ["softVest"]);
+    return { who, look, ch, seed, fit: fit && fit.id };
+  }
+  function ready(swat) {
+    const k = swat ? 1 : 0;
+    if (BENCH[k] || !CBZ.inPieces || !CBZ.characterTry || CBZ.cardUp || g.state !== "playing" || musterBad > 2) return true;
+    if (!MUSTER[k]) MUSTER[k] = CBZ.inPieces((function* () { musterBad++; try { BENCH[k] = yield* muster(swat); musterBad = 0; } finally { MUSTER[k] = null; } })(), { name: "the next officer", near: true });
+    return false;
+  }
+  function makeCop(x, z, swat, ambient) {
+    const next = BENCH[swat ? 1 : 0]; BENCH[swat ? 1 : 0] = null;
+    const who = next ? next.who : recruit(swat), look = next ? next.look : lookOf(swat, who), ch = next ? next.ch : makeCharacter(look);
     ch.group.position.set(x, 0, z);
     // Uniforms identify officers. The dossier carries exact identity/level;
     // there is never a world-space board hovering over a person's head.
@@ -948,6 +978,7 @@
     });
     cop._made = { look: look, seed: null };          // (the same officer on another player's machine: net/networld.js)
     cop.gender = who.build || "m"; cop.skin = who.skin;
+    if (next) { cop._fitSeed = next.seed; cop._castFit = next.fit; }
     // THE STRIPES. One line, off the roster slot — see §THE DEPARTMENT IS AN
     // ORG WITH RUNGS. A SWAT operator gets a rung too (a tactical team has
     // NCOs); his TITLE still reads "SWAT", because that is the louder read on
@@ -955,6 +986,7 @@
     // no squad-wide same-frame retarget: each officer's first look is his own
     cop.retarget = LAW.jitter(cop, 1) * 0.6;
     if (ranksOn()) { const rk = rosterRank(); if (rk) cop.copRank = rk; }
+    if (next && (!cop.copRank || cop.copRank === "officer")) cop._rankShown = (cop.copRank || "") + "|";      // (in his own uniform already: outfits.js fellOnHardTimes)
     if (CBZ.cityBadgeName) cop.name = CBZ.cityBadgeName(cop);      // "Officer Walsh", for whoever prints the bare name
     if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(cop);
     // BODY ARMOR (armor.js, feature-detected): SWAT wear a full plate carrier +
@@ -971,6 +1003,7 @@
     // cops ride blob shadows (city/blobshadows.js) — swept AFTER the weapon
     // sync so the holstered gun mesh leaves the sun shadow pass too.
     ch.group.traverse(function (o) { if (o.isMesh) o.castShadow = false; });
+    ready(swat);                                     // (and the next one takes his place)
     return cop;
   }
 
@@ -1068,6 +1101,7 @@
       // retried on the next beat; an empty patch of forecourt for a second is
       // the correct trade.
       if (CBZ.npcTransitionSafe && !CBZ.npcTransitionSafe(px, pz, { minDistance: 24, maxDistance: 1e6 })) continue;
+      if (!ready(false)) return;
       const c = makeCop(px, pz, false, false);
       if (!c) continue;
       c.copRank = spec.key;                            // the roster slot does not decide brass
@@ -1236,6 +1270,8 @@
     A.root.add(c.group); CBZ.cityCops.push(c);
     return c;
   };
+  // is there somebody to be had without cutting a man whole in this step? (no: he is being made ready, ask again in a while)
+  CBZ.citySpawnCop.ready = ready;
 
   CBZ.clearCityCops = function () {
     if (STOP.cop) STOP.cop = null;   // tear down any live gun stop first
@@ -3220,6 +3256,7 @@
     standWatch();               // the chain of command repairs itself, like the roster
     isleSweep();
     const stars = g.wanted | 0;
+    ready(false); if (stars >= 2) ready(true);
     // ESCAPED CONVICT all-points bulletin: the first maintain tick after you hit
     // the street as a jailbreaker, dispatch puts your description out — sells WHY
     // the streets are already crawling with cops hunting you. One-shot per run
@@ -3283,13 +3320,13 @@
       if (fillAmbient) {
         // Vacant beat positions are staffed at startup/calm time; they are not
         // part of the wanted response and remain ordinary random patrol origins.
-        if (!stars && !CBZ.netFugitives?.().length) spawnCop(false, true);
+        if (!stars && !CBZ.netFugitives?.().length && ready(false)) spawnCop(false, true);
       } else if (dispatchHoldT <= 0 && responseDeployT <= 0) {
         // COMMITTING THE TACTICAL UNIT IS A LIEUTENANT'S CALL. With no
         // lieutenant alive to make it, dispatch fills the slot with an ordinary
         // response officer — the force still comes, it just comes lighter.
         const newIsSwat = !fillAmbient && stars >= 2 && wantSwat < swatTarget && forceHas("swat");
-        if (spawnCop(newIsSwat, false)) {
+        if (ready(newIsSwat) && spawnCop(newIsSwat, false)) {
           // One real body leaves the precinct at a time.  Higher tiers dispatch
           // faster, but even 5★ cannot manufacture two officers every 1.1 sec.
           const cadence = [9, 8, 7, 6, 5, 4][Math.max(0, Math.min(5, stars))];

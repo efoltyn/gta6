@@ -1055,7 +1055,9 @@
     });
   }
 
-  function buildVenue(ctx, venue) {
+  function buildVenue(ctx, venue) { const it = venueSteps(ctx, venue); while (!it.next().done) {} }
+  // (a part of the floor at a time when you come by in play: core/packages.js)
+  function* venueSteps(ctx, venue) {
     const THREE = ctx.THREE, g = venue.group;
     const FX = CBZ.casinoFixtures, KIT = CBZ.storeFixtureKit;
     if (V && V._cageDoor && CBZ.cityUnitDoors && CBZ.cityUnitDoors.remove) CBZ.cityUnitDoors.remove(V._cageDoor);
@@ -1157,6 +1159,7 @@
       }
     };
 
+    yield;
     // --- THE PIT: blackjack and roulette in two rows across the middle ---
     const castBJ = [];
     [[-3.2, -4.2, true], [-3.2, 4.2, true], [-3.2, 0, false]].forEach((q, which) => {
@@ -1190,6 +1193,7 @@
       }
     });
 
+    yield;
     // roulette: the live wheel, and a second table dealt by a posted croupier
     {
       const p = L(3.0, -3.6);
@@ -1253,6 +1257,7 @@
       post("deal:rl1", "croupier", w2(T2, 0, -0.95), YAW_T, "deal", 0.42, 0x2a2620);
     }
 
+    yield;
     // --- THE REEL BANK: the four live reel machines against the bar-side
     //     wall, behind the bar; their reels are the ones that spin ---
     const stripTex = ctx.canvasTex(48 * 22, 96, (gg) => {
@@ -1296,6 +1301,7 @@
     }
     { const lp = L(reelDep + 1.0, wallLat(barSide) - barSide * 0.8); ctx.light(lp.x, ff + 2.4, lp.z, 0xff9adf, 0.5, 5); }
 
+    yield;
     // --- THE VIDEO SLOTS: a row along the other wall and a back-to-back
     //     island in front of it (stations like every town casino's) ---
     const os = -barSide;
@@ -1317,6 +1323,7 @@
     // (the island needs the room's width: on a narrow floor it would stand in the pit)
     if (HL >= 10.5) for (let d = -5.6; d <= 3.4; d += 0.7) { videoSlot(d, os * (HL - 3.9), -os); videoSlot(d, os * (HL - 4.66), os); }
 
+    yield;
     // --- THE BAR: the front half of the bar-side wall, a back bar of
     //     bottles against it, a panelled counter and a row of stools ---
     {
@@ -1344,6 +1351,7 @@
       post("bar", "bartender", L(bd, barSide * (HL - 0.78)), yawB, "table", 0.36, 0x5a3a22);
     }
 
+    yield;
     // --- THE CAGE AND THE COUNT ROOM, at the back ---
     const C0 = KIT && KIT.counterOf && lot ? KIT.counterOf(lot) : null;
     let cageP = L(HD - 2.4, 0), cashierP = L(HD - 1.2, 0.9);
@@ -1506,6 +1514,7 @@
       ctx.light(za.x, ff + 2.6, za.z, 0xffd48a, 0.8, 8);
     }
 
+    yield;
     // --- the shark's booth: a tufted oxblood banquette in the front corner
     //     by the windows, a marble pedestal table with his lamp, his drink and
     //     his ashtray ---
@@ -1562,8 +1571,9 @@
     }
     if (k) {
       const fix = new THREE.Group(); fix.name = "casino-fixtures";
-      k.build(fix); g.add(fix);
+      yield* k.buildSteps(fix); g.add(fix);
     }
+    yield;
     // --- ambient patrons: real peds milling the slots/roulette so the floor
     //     breathes. Facade-only (no dialogue, no dummy fallback) — before ctx.npc
     //     lands the floor reads exactly as today. Spawn spots sit in open aisle,
@@ -1590,6 +1600,7 @@
     id: "casino", title: "THE GOLDEN ACE",
     venue: { lotKind: "casino" },
     build(ctx, venue) { C = ctx; buildVenue(ctx, venue); buildShoe(); },
+    *steps(ctx, venue) { C = ctx; yield* venueSteps(ctx, venue); yield; buildShoe(); },
     // Drain the queued cast into REAL peds on the first live tick (the arena root
     // is published by now, so ctx.npc requisitions real peds instead of dummies).
     update(ctx) { if (V && ctx && ctx.venue === V._venue) tryDrainCast(ctx); },

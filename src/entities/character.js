@@ -1829,6 +1829,13 @@
   // steps: a generator of the same, where it is long)
   CBZ.cutFirst = function (f, steps) { if (!ASK) return; if (steps) f.steps = steps; wantFirst(f); };
   CBZ.cutAsked = () => !!ASK;
+  // make(): a generator that gives back at once what is on its shelf, and else pauses before it cuts it. -> the thing, whole; whoever
+  // is dressing somebody in pieces is given the generator to go through between his steps instead (own: his alone, on no shelf)
+  CBZ.cutWhole = function (make, own) {
+    const it = make(); let r = it.next(); if (r.done) return r.value;
+    if (!own) CBZ.cutFirst(() => CBZ.cutWhole(make), make);
+    while (!r.done) r = it.next(); return r.value;
+  };
   function shared(key, build) {
     let g = SHAPE[key];
     if (!g && ASK && HEAVY.test(key)) wantFirst(function () { shared(key, build); });
@@ -2273,13 +2280,14 @@
   /* HIS OWN FACE, WHEN IT IS THERE. Skin, brows, lashes, beard, spectacles and the beard under a chin strap are cut for one person:
      10 to 60 ms the first time, and whoever turned round in a crowd paid for five of them in one picture. What he lacks is cut
      between the steps, a piece at a time, and he keeps the crowd's head until all of it is there. -> may he have it now? */
-  function faceSoon(rig, enqueue = CBZ.inPieces) {
+  // (near, mid: which of his heads. The way back to a lighter one lays his hair again too, 50 to 60 ms: he keeps his own till that is there)
+  function faceSoon(rig, enqueue = CBZ.inPieces, near = true, mid = false) {
     const R = rig.faceRest, id = R.id; if (rig._faceNext) return false;
     if (!R.v2 || !rig.face || !rig.faceNodes || !enqueue || !CBZ.game || CBZ.game.state !== "playing") return true;
     const miss = function () {
-      const A = ASK = { f: null, face: true }, near = R.near, mid = R.mid, n = rig._tierN;
-      try { R.near = true; R.mid = false; faceDress(rig); } catch (e) { if (e !== A) throw e; }
-      finally { ASK = null; R.near = near; R.mid = mid; faceDress(rig); rig._tierN = n; }
+      const A = ASK = { f: null, face: true }, near0 = R.near, mid0 = R.mid, n = rig._tierN;
+      try { R.near = near; R.mid = mid; faceDress(rig); } catch (e) { if (e !== A) throw e; }
+      finally { ASK = null; R.near = near0; R.mid = mid0; faceDress(rig); rig._tierN = n; }
       return A.f;
     };
     let f = miss(); if (!f) return true;

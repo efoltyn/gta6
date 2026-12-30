@@ -3640,16 +3640,18 @@
     PROT.tries = (PROT.tries || 0) + 1;
     // the line between them and the gate
     const LW = policeLineWanted();
-    if (LW.want && !PROT.police.length) {
-      const pen = PROT.pen || penPlan(), o = pen.out, t = pen.along;
-      for (let i = 0; i < 4 && owned() < BUDGET; i++) {
+    if (LW.want && !PROT.lineUp) {
+      const pen = PROT.pen || penPlan(), o = pen.out, t = pen.along, Hs = PROT.lineH || (PROT.lineH = [{}, {}, {}, {}]);
+      for (let i = PROT.lineN | 0; i < 4 && owned() < BUDGET; i++) {
         const x = gp.x + t.x * (i - 1.5) * 2.6 + o.x * (pen.barricadeD - 1.2), z = gp.z + t.z * (i - 1.5) * 2.6 + o.z * (pen.barricadeD - 1.2);
-        const b = LW.soldiers ? postSoldier(x, z, Math.atan2(o.x, o.z), "prespublic:protestline") : postCop(x, z, o.x, o.z, "prespublic:protestline");
-        if (b) PROT.police.push(b);
+        const b = LW.soldiers ? postSoldier(x, z, Math.atan2(o.x, o.z), "prespublic:protestline", Hs[i]) : postCop(x, z, o.x, o.z, "prespublic:protestline");
+        if (b === undefined) return;                   // (one after the other, each made ready first)
+        PROT.lineN = i + 1; if (b) PROT.police.push(b);
       }
+      PROT.lineUp = PROT.police.length > 0; PROT.lineN = 0;
     } else if (!LW.want && PROT.police.length) {
       for (let i = 0; i < PROT.police.length; i++) dropBody(PROT.police[i]);
-      PROT.police.length = 0;
+      PROT.police.length = PROT.lineN = 0; PROT.lineUp = false;
     }
   }
   // now: the world is going (resetAll); else the President went far: they
@@ -3664,7 +3666,7 @@
     PROT.members.length = 0;
     if (PROT.slots) for (let i = 0; i < PROT.slots.length; i++) PROT.slots[i].ped = null;
     for (let i = 0; i < PROT.police.length; i++) dropBody(PROT.police[i], now);
-    PROT.police.length = 0;
+    PROT.police.length = PROT.lineN = 0; PROT.lineUp = false;
   }
   function endProtest(phase) {
     if (!PROT.active) return;
@@ -3683,7 +3685,7 @@
     PROT.pen = null; PROT.breached = false;
     PROT.members.length = 0;
     for (let i = 0; i < PROT.police.length; i++) dropBody(PROT.police[i]);
-    PROT.police.length = 0;
+    PROT.police.length = PROT.lineN = 0; PROT.lineUp = false;
     PROT.slots = null;
     PROT.cooldownUntil = now() + pace(0.8);
     emit("protest", { phase: phase || "end", size: PROT.size, at: PROT.at ? { x: PROT.at.x, z: PROT.at.z } : null });
@@ -4107,6 +4109,7 @@
       sx = stg.x; sz = stg.z;
     }
     let c = null;
+    if (CBZ.citySpawnCop.ready && !CBZ.citySpawnCop.ready(false)) return undefined;      // (one is being got ready: ask again)
     try { c = CBZ.citySpawnCop(sx, sz, false); } catch (e) { c = null; }
     if (!c) return null;
     if (c.pos && c.pos.set) c.pos.set(sx, CBZ.floorAt ? CBZ.floorAt(sx, sz) : 0, sz);
@@ -4117,7 +4120,7 @@
     c._presPublic = true; c._isCop = true; c._iOnly = true;
     return c;
   }
-  function postSoldier(x, z, face, tag) {
+  function postSoldier(x, z, face, tag, H) {      // (H: whoever asks again keeps it with the post: city/occupy.js cityPostSoon. undefined: he is being made)
     if (!CBZ.cityPostNpc || owned() >= BUDGET) return null;
     let sx = x, sz = z, walk = false;
     if (!spawnSafe(x, z, false)) {
@@ -4127,10 +4130,12 @@
     }
     let p = null;
     try {
-      p = CBZ.cityPostNpc(sx, sz, {
+      const o = {
         job: "soldier", archetype: "military", kind: "security", armed: true, weapon: "Rifle",
         aggr: 0.35, pin: !walk, face: face, src: tag, pose: walk ? null : "foldarms", allowVisibleSpawn: true,
-      });
+      };
+      p = H && CBZ.cityPostSoon ? CBZ.cityPostSoon(H, sx, sz, o) : CBZ.cityPostNpc(sx, sz, o);
+      if (!p && H && H.J) return undefined;
     } catch (e) { p = null; }
     if (p) {
       p.organization = "military"; p._presPublic = true; p._iOnly = true;
@@ -4214,8 +4219,9 @@
     if (CBZ.cityImpactAt != null && CBZ.cityImpactAt === CBZ.now) return;
     for (const it of CONS.items) {
       if (!it.arrivals || !it.arrivals.length) continue;
-      const make = it.arrivals.shift();
-      const body = make();
+      const make = it.arrivals[0], body = make(make.H || (make.H = {}));
+      if (body === undefined) return;                  // (he is being made)
+      it.arrivals.shift();
       if (body) it.bodies.push(body);
       return;
     }
@@ -4300,7 +4306,7 @@
     const face = Math.atan2(fx / L, fz / L);
     for (let i = 0; i < 2; i++) {
       const ox = Math.cos(face) * (i ? 0.7 : -0.7), oz = -Math.sin(face) * (i ? 0.7 : -0.7);
-      staffPost(it, () => soldiers ? postSoldier(pt.x + ox, pt.z + oz, face, "prespublic:" + tag) : postCop(pt.x + ox, pt.z + oz, fx / L, fz / L, "prespublic:" + tag));
+      staffPost(it, (H) => soldiers ? postSoldier(pt.x + ox, pt.z + oz, face, "prespublic:" + tag, H) : postCop(pt.x + ox, pt.z + oz, fx / L, fz / L, "prespublic:" + tag));
     }
     return it;
   }
@@ -4333,7 +4339,7 @@
     const car2 = makeCruiser(rb.pt.x - nx * 3, rb.pt.z - nz * 3, Math.atan2(nx, nz) - 0.5);
     if (car2) it.cars.push(car2);
     for (const sx of [-1, 1]) for (const k of [0, 1]) {
-      staffPost(it, () => postSoldier(gp.x + sx * (13.4 + k * 1.6), gp.z + 1.6, 0, "prespublic:lockdown-gate"));
+      staffPost(it, (H) => postSoldier(gp.x + sx * (13.4 + k * 1.6), gp.z + 1.6, 0, "prespublic:lockdown-gate", H));
     }
     return it;
   }

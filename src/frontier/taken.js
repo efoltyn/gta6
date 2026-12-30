@@ -29,8 +29,9 @@
   // ---------------------------------------------------------------- what their soldiers wear: each its own cloth, tape in the first colour of the flag on both arms
   const colour=i=>{const f=Q.LAND[i]&&Q.LAND[i].flag;return parseInt((f?f.colors.find(q=>q!=="#f4f1e8"&&q!=="#16181c")||f.colors[0]:"#b1202f").slice(1),16);};
   // (the cloth itself is each army's own: town_bases.js C.armyKits, which combatkit.js asks)
-  F.soldier=(by,q,o)=>{
-    const p=C.cityPostNpc?safe(()=>C.cityPostNpc(q.x,q.z,Object.assign({src:"realm",kind:"civilian",job:"soldier",archetype:"soldier",gender:"m",aggr:.8,wealth:.3,armed:true,weapon:F.arms&&F.arms.gunOf(by,Math.floor(H(q.x,q.z,0x502)*35))==="LMG"?"LMG":"Rifle",hp:130,behavior:"defensive"},o||{})),null):null;if(!p)return null;
+  // (H: the asker's note of this post, for whoever asks on a beat: he is made a piece at a time first, and there is nobody till then, H.J: city/occupy.js cityPostSoon)
+  F.soldier=(by,q,o,H_)=>{
+    const p=C.cityPostNpc?safe(()=>(H_&&C.cityPostSoon?C.cityPostSoon.bind(null,H_):C.cityPostNpc)(q.x,q.z,Object.assign({src:"realm",kind:"civilian",job:"soldier",archetype:"soldier",gender:"m",aggr:.8,wealth:.3,armed:true,weapon:F.arms&&F.arms.gunOf(by,Math.floor(H(q.x,q.z,0x502)*35))==="LMG"?"LMG":"Rifle",hp:130,behavior:"defensive"},o||{})),null):null;if(!p)return null;
     p.organization="army:"+Q.id(by);p._land=by;p.ammo=Math.max(p.ammo||0,90);
     // (o.pieces: far off or not out of the door yet, he is dressed a piece at a time: core/loop.js inPieces)
     const K=C.combatKit,look={loadout:"rifleman",nation:Q.id(by),mark:colour(by),seed:Math.floor(H(q.x,q.z,0x501)*1e6)},gun=()=>{if(C.syncActorWeapon)safe(()=>C.syncActorWeapon(p));};
@@ -151,7 +152,7 @@
   // ================================================================ afterwards: two at the gate, and somebody else at the desk
   function guards(){
     const G=T.guards;if(G){const s=S[G.i],r=row(G.i),d=far(s);G.men=G.men.filter(p=>!gone(p));if(!r||r.over==null||d>240){for(const p of G.men)if(d>240||unseen(p.pos))off(p);if(!G.men.length||d>240)T.guards=null;return;}if(!G.men.length){r.down=day();T.guards=null;}return;}
-    for(let i=1;i<Q.N;i++){const s=S[i],r=s&&row(i);if(!r||r.over==null||r.down===day()||far(s)>170||F.fell(i)&&!F.fell(i).seen&&day()<=F.fell(i).day+1)continue;const q=[3.6,-3.6].map(x=>Object.assign(at(i,x,21.5),{face:s.ry}));if(q.some(p=>!unseen(p)||far(p)<14))return;const men=q.map(p=>F.soldier(r.over,p)).filter(Boolean);men.forEach((p,k)=>post(p,q[k]));T.guards={i,men};return;}
+    for(let i=1;i<Q.N;i++){const s=S[i],r=s&&row(i);if(!r||r.over==null||r.down===day()||far(s)>170||F.fell(i)&&!F.fell(i).seen&&day()<=F.fell(i).day+1)continue;const q=[3.6,-3.6].map(x=>Object.assign(at(i,x,21.5),{face:s.ry}));if(q.some(p=>!unseen(p)||far(p)<14))return;if(!T.gate||T.gate.i!==i)T.gate={i,H:q.map(()=>({})),men:[]};const M=T.gate;q.forEach((p,k)=>{if(M.men[k])return;const m=F.soldier(r.over,p,{pieces:true},M.H[k]);if(m){M.men[k]=m;post(m,p);}else if(!M.H[k].J)M.men[k]=0;});if(q.some((p,k)=>M.men[k]==null))return;T.gate=null;T.guards={i,men:M.men.filter(Boolean)};return;}
   }
   function chairs(){                                                             // whoever sits there by the book also stands there
     for(const t of F.towns||[]){const i=t.id,r=i&&row(i),m=t.mayor,s=S[i];if(r&&m&&F.under&&F.under.sheltered(i)&&!Q.yours(i)){if(!gone(m)&&unseen(m.pos)&&far(m.pos)>30&&!(T.now&&T.now.i===i)){r.gov=r.gov||F.mayors&&F.mayors[i]&&F.mayors[i].slice();m._stale=true;if(C.cityUnpostNpc)C.cityUnpostNpc(m);}continue;}      // (he is under the ground: under.js)

@@ -474,6 +474,10 @@
     return J.hours[0] <= J.hours[1] ? h >= J.hours[0] && h < J.hours[1] : h >= J.hours[0] || h < J.hours[1];
   }
 
+  var coming = { biome: null, H: {}, opts: null };
+  function make(H, x, z, o) {
+    return CBZ.cityPedSoon ? CBZ.cityPedSoon(H, rng, function (roll, stage) { return CBZ.cityMakePed(x, z, roll, Object.assign({}, o, stage)); }) : CBZ.cityMakePed(x, z, rng, o);
+  }
   // ---- spawn one ambient NPC for a biome, near the player ------------------
   function spawnOne(reg, biome, px, pz) {
     if (!CBZ.cityMakePed || !CBZ.cityPeds) return false;
@@ -485,11 +489,13 @@
     if (!pt) pt = spawnPointNear(reg, px, pz);
     if (!pt) return false;
     var castFn = CAST[biome]; if (!castFn) return false;
-    var opts;
-    try { opts = castFn(rng) || {}; } catch (e) { opts = {}; }
-    var ped;
-    try { ped = CBZ.cityMakePed(pt.x, pt.z, rng, opts); } catch (e) { return false; }
+    // (who comes next is made a piece at a time before there is a place for him: peds.js cityPedSoon)
+    if (coming.biome !== biome) { if (coming.H.J) coming.H.J.drop(); coming = { biome: biome, H: {}, opts: null }; }
+    if (!coming.opts) { try { coming.opts = castFn(rng) || {}; } catch (e) { coming.opts = {}; } }
+    var ped, opts = coming.opts;
+    try { ped = make(coming.H, pt.x, pt.z, opts); } catch (e) { coming.opts = null; return false; }
     if (!ped || !ped.group) return false;
+    coming.opts = null;
     ped._regionLife = true;            // OUR tag — only we manage these
     ped._regionBiome = biome;
     ped._strollT = STROLL_RETARGET * (0.4 + Math.random() * 0.8);
@@ -510,14 +516,14 @@
     if (!anchor || !anchor.role || mine.length >= REGION_CAP() + 4 || !transitionSafe(x, z)) return null;
     return hire(anchor, x, z, way, -1);
   };
-  function hire(anchor, x, z, way, spot) {
+  function hire(anchor, x, z, way, spot, wait) {                    // (wait: he is made a piece at a time first, and it is asked again)
     var A = CBZ.city && CBZ.city.arena;
     if (!A || !A.root || !CBZ.cityMakePed || !CBZ.cityPeds) return null;
     var o = {}, cast = anchor.dress && CAST[anchor.biome];           // (dress: they work in what the village wears)
     if (cast) { try { o = { outfit: (cast(rng) || {}).outfit }; } catch (e) { o = {}; } }
     o.job = anchor.role; o.archetype = "resident"; o.kind = "civilian"; o.armed = false;
     var ped = null;
-    try { ped = CBZ.cityMakePed(x, z, rng, o); } catch (e) { return null; }
+    try { ped = wait ? make(anchor._H || (anchor._H = {}), x, z, o) : CBZ.cityMakePed(x, z, rng, o); } catch (e) { return null; }
     if (!ped || !ped.group) return null;
     ped._regionLife = true; ped._regionBiome = anchor.biome; ped._strollT = STROLL_RETARGET;
     A.root.add(ped.group); CBZ.cityPeds.push(ped); mine.push(ped);
@@ -579,7 +585,7 @@
     if (at && full) {                                    // one of the strollers nobody can see makes room
       for (i = 0; i < mine.length; i++) { p = mine[i]; if (!hasAnchorJob(p) && !busy(p) && leaveSafe(p.pos.x, p.pos.z)) { despawn(p); mine.splice(i, 1); full = false; break; } }
     }
-    if (at && !full) { hire(a, at.x, at.z, null, at.spot); return; }
+    if (at && !full) { hire(a, at.x, at.z, null, at.spot, cutT <= 0); return; }
     // one of the people about goes to work
     if (a.dress) {
       var who = null, wd = 120 * 120;
@@ -589,7 +595,7 @@
     if (full || !a.home) return;
     // somebody walks in: from the gate, or from up the road that comes to it
     var hx = a.home.x - a.x, hz = a.home.z - a.z, hl = Math.hypot(hx, hz) || 1;
-    for (k = 0; k <= 12; k++) { var x = a.home.x + hx / hl * k * 6, z = a.home.z + hz / hl * k * 6; if (transitionSafe(x, z) && standsClear(x, z)) { hire(a, x, z, k ? [{ x: a.home.x, z: a.home.z }] : null, -1); return; } }
+    for (k = 0; k <= 12; k++) { var x = a.home.x + hx / hl * k * 6, z = a.home.z + hz / hl * k * 6; if (transitionSafe(x, z) && standsClear(x, z)) { hire(a, x, z, k ? [{ x: a.home.x, z: a.home.z }] : null, -1, cutT <= 0); return; } }
   }
   function busy(p) { return !!(p.dead || p.rage || p.controlled || p.inCar || p.surrender || p.ko > 0 || p.alarmed > 0 || p.npcWanted > 0 || p._customer || p.state === "fight" || p.state === "flee" || p.state === "confront"); }
 

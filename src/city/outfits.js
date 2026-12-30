@@ -3452,12 +3452,17 @@
   function redressSoon(ped) {
     if (!ped || !ped.char || !CBZ.cityDressSteps) return redressPed(ped);
     if (atHim && atHim.ped === ped) atHim = null;                       // (somebody else by now: begin again)
+    // (made this moment and not shown yet: he is shown in this, and not in what he was made in)
+    if (ped._spawnHidden && ped._tailorJ && !ped._tailorJ.done && !ped._outfitPinned && CBZ.cityTailor) { const f = fitNow(ped); if (f && f.colors) { CBZ.cityTailor(ped, f); return; } }
     // Pooled replacements can already be visible when a detail is assigned.
     // Clear the previous occupant's dress before the next rendered frame.
     if (detailJob(ped.job)) return redressPed(ped);
     if (changing.indexOf(ped) < 0) changing.push(ped);
   }
   CBZ.cityRedressSoon = redressSoon;
+  const fitNow = (ped) => ped._wornOutfit && !detailJob(ped.job) ? ped._wornOutfit : fitOf(ped);
+  CBZ.cityFitNow = fitNow;
+  const inHand = (ped) => !!(atHim && atHim.ped === ped) || changing.indexOf(ped) >= 0;      // (he is being dressed: whoever looks round for the undressed leaves him to it)
   /* WHOEVER IS SOMEBODY ELSE NOW (made, crowned, let go) changes his clothes where you do not see it: asked once a second. */
   const later = []; let laterT = 0;
   CBZ.cityRedressUnseen = function (ped) { if (ped && later.indexOf(ped) < 0) later.push(ped); };
@@ -3466,8 +3471,8 @@
     for (let i = later.length - 1; i >= 0; i--) { const p = later[i]; if (p.dead || p.culled) later.splice(i, 1); else if (p.char && p.pos && (!CBZ.leave || !CBZ.leave.unseen || CBZ.leave.unseen(p.pos))) { later.splice(i, 1); redressSoon(p); } }
   });
   function* changeSteps(ped) {
-    if (!ped._outfitPinned && !ped._wornOutfit && ped.char.skinSlots) {
-      const fit = fitOf(ped); yield;
+    if (!ped._outfitPinned && ped.char.skinSlots) {
+      const fit = fitNow(ped); yield;
       if (fit && fit.colors) yield* CBZ.cityDressSteps(ped.char, fit.colors, fit);
       yield;
     }
@@ -3982,11 +3987,11 @@
      seconds, so it asks for them, once a life. */
   function fellOnHardTimes(p) {
     // (a cop is dressed when he is made and gets his rank, and his county, a line later)
-    if (p.kind === "cop" && !p.swat && !p._wornOutfit) { const now = (p.copRank || "") + "|" + (p.job || ""); if (now !== (p._rankShown || "|")) { p._rankShown = now; redressPed(p); return; } }
+    if (p.kind === "cop" && !p.swat && !p._wornOutfit) { const now = (p.copRank || "") + "|" + (p.job || ""); if (now !== (p._rankShown || "|")) { p._rankShown = now; redressSoon(p); return; } }
     if (p.archetype !== "vagrant") { if (p._roughAsked) p._roughAsked = false; return; }
     if (p._roughAsked || p._castFit === "homeless" || p._wornOutfit || p._outfitPinned) return;
     p._roughAsked = true;
-    redressPed(p);
+    redressSoon(p);
   }
   function integritySweep(dt) {
     if (!guaranteeOn() || !CBZ.cityClothesBare) return;
@@ -4210,7 +4215,7 @@
         const cops = CBZ.cityCops;
         if (cops) for (let i = 0; i < cops.length; i++) {
           const c = cops[i];
-          if (c && !c.dead && c.char && c.char.skinSlots && c.char._clothesKey === undefined) redressPed(c);
+          if (c && !c.dead && c.char && c.char.skinSlots && c.char._clothesKey === undefined && !inHand(c)) redressSoon(c);      // (whole, it was 65 to 170 ms a man)
         }
       }
     }

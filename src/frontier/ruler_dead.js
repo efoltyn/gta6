@@ -92,7 +92,7 @@
   // (four times a second: through the door, to the post)
   function walk(d){
     for(let k=G.out.length-1;k>=0;k--){const o=G.out[k];if(G.i<0){if(o.m)off(o.m);G.out.splice(k,1);continue;}if((o.t-=d)>0)continue;
-      if(!o.m){o.m=F.soldier(G.i,o.from);if(!o.m){G.out.splice(k,1);continue;}G.men.push(o.m);o.m._via={x:G.via.x,z:G.via.z,t:0};}
+      if(!o.m){const H_=o.H||(o.H={});o.m=F.soldier(G.i,o.from,{pieces:true},H_);if(!o.m){if(!H_.J)G.out.splice(k,1);continue;}G.men.push(o.m);o.m._via={x:G.via.x,z:G.via.z,t:0};}
       if(gone(o.m)||o.m.rage){G.out.splice(k,1);continue;}if(o.t<-40||!K().going(o.m,o.q,d)){stands(o.m,o.q);G.out.splice(k,1);}}
   }
 

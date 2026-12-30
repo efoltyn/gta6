@@ -329,7 +329,9 @@
       // seatRef is required for the anatomical seated solve: it must describe
       // the furniture actually drawn by the package. Returns a handle:
       //   { ped, pose(verb), say(line[,secs]), at(x,z[,face]), remove() }
-      npc(spec) {
+      //   H: the asker's note of this one, for whoever asks on a beat: null till he
+      //   is made, a piece at a time (city/peds.js cityPedSoon)
+      npc(spec, H) {
         spec = spec || {};
         const o = venue.origin;
         const atv = spec.at || [0, 0];
@@ -361,7 +363,9 @@
               specForOpts = Object.assign({}, spec, { outfit: null });   // paint below, don't job-hint it
             }
           }
-          const ped = CBZ.cityMakePed(wx, wz, rstream, npcOptsFor(role, specForOpts, pinned));
+          const po = npcOptsFor(role, specForOpts, pinned), soon = H && CBZ.cityPedSoon;
+          const ped = soon ? CBZ.cityPedSoon(H, H.rs || (H.rs = rstream), (roll, stage) => CBZ.cityMakePed(wx, wz, roll, Object.assign({}, po, stage))) : CBZ.cityMakePed(wx, wz, rstream, po);
+          if (!ped && soon && H.J) return null;
           // (nobody made: a guest in somebody's room, where the host's own man stands at this post)
           if (!ped) return { ped: null, pose() { return this; }, say() { return this; }, at() { return this; }, remove() {} };
           ped.group.rotation.y = face;
