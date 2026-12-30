@@ -166,9 +166,11 @@ export class FaceSet {
     });
     if (hit) return true; for (let q = 0; q < HOW.length; q++) if (HOW[q] > 0) return true; return false;
   }
-  /* ... and, further out, the first thing the ray comes to is the back of a wall that has only a front: a house with nothing in it */
+  /* ... and, further out, the first thing the ray comes to is the back of a wall that has only a front: a house with nothing in it; or the
+     back of the very thing the faces belong to, whatever its material draws: the hold of a closed wagon */
   hollow(ox, oy, oz, dx, dy, dz, skipA, skipB) {
-    let best = HALL, shut = false; this.ray(ox, oy, oz, dx, dy, dz, best, skipA, skipB, (t, d, back, L) => { if (d < best - 1e-4) { best = d; shut = back && L.side !== 2; } else if (d < best + 1e-4 && back && L.side !== 2) shut = true; return best + 1e-4; }); return shut;
+    const A = this.own[skipA], B = this.own[skipB], shell = (t, L) => L.side !== 2 || this.own[t] === A || this.own[t] === B;
+    let best = HALL, shut = false; this.ray(ox, oy, oz, dx, dy, dz, best, skipA, skipB, (t, d, back, L) => { if (d < best - 1e-4) { best = d; shut = back && shell(t, L); } else if (d < best + 1e-4 && back && shell(t, L)) shut = true; return best + 1e-4; }); return shut;
   }
   /* is there a place in the room for an eye as far from the point as it must be for the two to fight? A line of sight that meets them at a slant
      (cos c) crosses more of the gap between them, gap / c, and they hold for 1 / sqrt(c) times as far; what stands in its way ends it, and so does
