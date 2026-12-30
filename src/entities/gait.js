@@ -1296,7 +1296,7 @@
     q.multiply(foot.quaternion);
     const x = 2 * (q.x*q.y + q.w*q.z), z = 2 * (q.y*q.z - q.w*q.x);
     return y - g.ha * (1 - 2 * (q.x*q.x + q.z*q.z))
-      - Math.abs(x) * g.W * 0.46 + z * (z > 0 ? -0.29 : 0.68) * g.D;
+      - Math.abs(x) * g.W * 0.46 + z * (z > 0 ? -g.hb : g.tf);      // (the edges he rolls over, ankleFrom's: with a toe 3 cm longer than the shoe every runner was lifted 2 cm at each push-off and let fall)
   }
   function strideFloor(ch, borrowed) {
     const G = ch._gv;
@@ -1777,13 +1777,20 @@
           }
         } else F.over = dir > 0 && dn > allow + 0.012 * g.hipY;
       }
+      /* A RUNNER'S FOOT LEAVES. At push-off the straight leg is a centimetre or two short in its last picture on the ground, and
+         the hips, on their way up, were pulled down to it for that one picture: everybody who ran was jerked at every step. */
+      if (moving && dir > 0) dn *= 1 - M.wRun;
       if (dn > 0) need = Math.max(need, dn);
     }
     // (on the level no foot is worth a squat, walking or running: past that it comes away, on its toe. Level is as deep as he goes into sand or snow)
     const lay = grp.position.y - _sink, level = !G.stair && Math.abs(G.grad) < 0.12 && Math.abs(G.feet[0].y - lay) < 0.06 && Math.abs(G.feet[1].y - lay) < 0.06;
     need = Math.min(need, g.hipY * (level && moving ? 0.06 : 0.45));
     // (he is let down, never dropped: 0.8 m/s, as a man going down on a bent knee)
-    if (need > G.drop) G.drop = dt > 0 ? Math.min(need, G.drop + 0.8 * dt / g.s) : need; else G.drop = damp(G.drop, need, 16, dt);
+    // (and sets off and stops as a weight does: it went from nothing to 0.8 m/s in one picture)
+    if (dt > 0) {
+      const w = 40, x = G.drop - need, e = Math.exp(-w * dt), q = ((G.dropV || 0) + w * x) * dt, top = 0.8 / g.s;
+      G.dropV = clamp(((G.dropV || 0) - w * q) * e, -top, top); G.drop = Math.max(0, clamp(need + (x + q) * e, G.drop - top * dt, G.drop + top * dt));
+    } else { G.drop = need; G.dropV = 0; }
     const dropW = G.drop * W0;
     ch.body.position.y -= dropW; ch.body.position.x += shW;
     G.shy = -dropW - low0; G.shx = shW;

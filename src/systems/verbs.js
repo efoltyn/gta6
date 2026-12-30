@@ -2700,6 +2700,9 @@
     }
     if (S.done) return;
     S.k = S.dur > 0 && isFinite(S.dur) ? clamp01(S.pt / S.dur) : 1;
+    // how far the two of them are in it: once, as he is squared up; whoever comes out of another hold is in it already
+    if (S.inK == null) { const q = T.ch._vp; S.inK = S.from ? 1 : q && q.active ? Math.max(q.w[0], q.w[3]) : 0; }
+    if (S.phase === "align") S.inK = Math.max(S.inK, smooth(S.k)); else if (S.phase !== "approach") S.inK = Math.min(1, S.inK + dt / 0.35);
     /* THE HOLDER'S LEGS WALK. A man the verb moves (the walk up to you, V.walk:
        an escort, a march to the cell or the car) has been handed over by his
        own game (police.js skips an officer who is _arresting, guards.js a
@@ -2922,7 +2925,7 @@
   function poseSide(S, B, name, dt) {
     const vp = VP();
     if (!vp || !name) return;
-    _pp.k = S.k; _pp.t = S.age; _pp.phase = S.phase; _pp.seed = S.seed; _pp.verb = S.verb;
+    _pp.k = S.k; _pp.in = S.inK; _pp.t = S.age; _pp.phase = S.phase; _pp.seed = S.seed; _pp.verb = S.verb;
     _pp.sag = S.sag; _pp.crouch = S.crouch;
     // the fight inside the hold: his brace strains, the held man writhes
     _pp.strain = B === S.A ? S.strain : 0;
@@ -3307,6 +3310,16 @@
       else if (pl > 1e-5) { const k = Math.max(nl / pl, 1 - 0.12 * dt / pl); HV.x *= k; HV.y *= k; HV.z *= k; }
       x += HV.x; y += HV.y; z += HV.z;
     }
+    /* WHERE HE IS HELD MOVES LIKE A BODY. Every line above says where he belongs NOW, and he was there now: taken hold of, or
+       turned, he was 10 cm somewhere else in the next picture. What he follows is his place AS THE HOLDER SEES IT (so walking
+       and turning with him cost nothing), from where he was, setting off from rest. */
+    if (!o.ground && !o.drag && !o.anchor && S.verb !== "tackle" && S.verb !== "shove" && S.verb !== "throw") {
+      const q = S._at || (S._at = { x: (T.pos.x - A.pos.x) * rx + (T.pos.z - A.pos.z) * rz, z: (T.pos.x - A.pos.x) * fx + (T.pos.z - A.pos.z) * fz, vx: 0, vz: 0 });
+      const lx = (x - A.pos.x) * rx + (z - A.pos.z) * rz, lz = (x - A.pos.x) * fx + (z - A.pos.z) * fz, w = S.butt || S.gripHit ? 60 : 22, e = Math.exp(-w * dt);
+      const ax = q.x - lx, az = q.z - lz, mx = (q.vx + w * ax) * dt, mz = (q.vz + w * az) * dt;
+      q.vx = (q.vx - w * mx) * e; q.vz = (q.vz - w * mz) * e; q.x = lx + (ax + mx) * e; q.z = lz + (az + mz) * e;
+      x = A.pos.x + rx * q.x + fx * q.z; z = A.pos.z + rz * q.x + fz * q.z;
+    } else S._at = null;
     // bodies do not go through walls: THE ONE MOVER takes him from where he
     // is to where the hold puts him, swept (a wall or a shut door between
     // stops him on its near face, the rest slides along it), and the pair

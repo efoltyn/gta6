@@ -469,13 +469,23 @@
     if (CBZ.animChar && o.char) safe(function () { CBZ.animChar(o.char, sp, dt); });
     return d;
   }
+  // a body no brain walks (a cop at work for us) pulls up on his own legs: he stopped dead, from a walk to nothing in one picture
+  function coast(o, dt) {
+    const m = o._mv, M = CBZ.moves; if (!m || !M || !o.group || CBZ.cityPeds && CBZ.cityPeds.indexOf(o) >= 0 || Math.hypot(m.vx, m.vz) < 0.05 || (CBZ.now || 0) - m.at > 120) return;
+    const x = o.pos.x, z = o.pos.z; _walkO.speed = 0; _walkO.stop = 0.05; _walkO.leg = false; _walkO.nbrs = null; _walkO.nbrN = 0;
+    M.step(m, o.pos, o.group.rotation.y, x + m.vx * 0.2, z + m.vz * 0.2, _walkO, dt);
+    const sx = o.pos.x - x, sz = o.pos.z - z; if (CBZ.bodyMove && (sx || sz)) { o.pos.x = x; o.pos.z = z; CBZ.bodyMove(o.pos, sx, 0, sz, MARCH_O); }
+    if (o.group.position !== o.pos) o.group.position.set(o.pos.x, o.pos.y || 0, o.pos.z);
+    if (CBZ.animChar && o.char) safe(function () { CBZ.animChar(o.char, m.gs, dt); });
+  }
   function stand(o, faceAt, dt) {
     if (!o || o.dead) return;
+    if (!o._verbS || o._verbS.done || o._verbS.verb === "escort" && o._verbS.a === o && o._verbS.phase === "hold") coast(o, dt || 0.016);
     // (with the man at the end of his arm he stands as he is: there is no turning to somebody who turns with you)
     if (o._verbS && !o._verbS.done) { if (o._verbS.verb === "escort" && o._verbS.a === o) rest(o); return; }
     rest(o);
     if (faceAt && faceAt.pos) faceTo(o, faceAt.pos.x, faceAt.pos.z, dt || 0.016);
-    if (CBZ.animChar && o.char && !(CBZ.cityPeds && CBZ.cityPeds.indexOf(o) >= 0)) safe(function () { CBZ.animChar(o.char, 0, dt || 0.016); });
+    if (CBZ.animChar && o.char && o.char._animAt !== CBZ.now && !(CBZ.cityPeds && CBZ.cityPeds.indexOf(o) >= 0)) safe(function () { CBZ.animChar(o.char, 0, dt || 0.016); });
   }
   // his hands go up and he stays where he is told
   function holdStill(t) {
@@ -1314,7 +1324,7 @@
     const d = goTo(L, door.x, door.z, WALK, dt, 1.1);
     placeEscorted(j, L);
     for (let i = 0; i < j.officers.length; i++) { const o = j.officers[i]; if (o && o !== L && !o.dead) goTo(o, L.pos.x - Math.sin(L.group ? L.group.rotation.y : 0) * 1.4, L.pos.z - Math.cos(L.group ? L.group.rotation.y : 0) * 1.4, WALK + 0.3, dt, 0.4); }
-    if (d < 1.5 || dist(t, { pos: door }) < 1.3 || j.pt > 30) { j.phase = "board"; j.pt = 0; }
+    if ((d < 1.5 || dist(t, { pos: door }) < 1.3 || j.pt > 30) && (!j.boardTries || j.pt > 1)) { j.phase = "board"; j.pt = 0; }      // (refused, the door is tried again in a second, not in the next picture)
   }
   // with no verbs loaded nothing holds him in front of the officer: this does
   function placeEscorted(j, L) {
@@ -1328,6 +1338,7 @@
   }
   function stepBoard(j, dt) {
     const t = j.t, car = j.car, L = lead(j);
+    if (L) stand(L, null, dt);
     if (!car || car.dead) { j.phase = "escort"; j.pt = 0; j.car = null; j.unit = null; return; }
     if (!j.said.head && L) { j.said.head = true; say(L, "Watch your head.", 1.6); }
     const Rs = R();

@@ -299,7 +299,14 @@
     const calm = lod === 0 && speedMax < 2.1 && accel <= DEF.accel && !o.strafe && !o.vffX && !o.vffZ;
     if (calm) { accel = 2.4; decel = 1.8; }
     const radius = o.radius || DEF.radius;
-    m.radius = radius; m.at = CBZ.now || 0;
+    /* A WALK PUT DOWN AND TAKEN UP AGAIN starts from what the body is doing now. A motor nobody stepped for a while (he was held,
+       posed, stood where he was told) still had the speed it was put down with, and was at a full walk in his first picture. */
+    const now0 = CBZ.now || 0, gap = (now0 - (m.at || now0)) / 1000;
+    if (gap > dt * 2.5 + 0.06) {
+      const gx = m.lx != null ? pos.x - m.lx : 0, gz = m.lx != null ? pos.z - m.lz : 0, g = Math.hypot(gx, gz) / gap, k = g > 0.05 && g < 9 ? 1 / gap : 0;
+      m.vx = gx * k; m.vz = gz * k; m.speed = k ? g : 0; m.ex = null; m.wx = m.wz = 0; m.ldt = gap;
+    }
+    m.radius = radius; m.at = now0;
     if (m.yaw == null || yaw != null) m.yaw = yaw != null ? yaw : (m.yaw || 0);
 
     // ---- measured ground speed (what the body ACTUALLY did since last step)

@@ -71,6 +71,10 @@
   const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
   const smooth = (v) => { v = clamp01(v); return v * v * (3 - 2 * v); };
   const lerp = (a, b, t) => a + (b - a) * t;
+  /* HOW FAR HE IS IN THE HOLD, 0..1. This was the progress of the STAGE he was in, so with every stage of a verb (hands on, the
+     first cuff, the second, let go) the whole posture went back to nothing and was built up again: a man being cuffed stood
+     up and bent over four times, 5 cm of head in one picture each time. It grows once, and is kept (verbs.js S.inK). */
+  const held = (p) => p.in != null ? p.in : p.phase === "hold" ? 1 : smooth(p.k);
   const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 
   function scaleOf(ch) {
@@ -87,7 +91,9 @@
     s = ch._vp = {
       cur: new Float32Array(NCH),       // the damped pose
       tgt: new Float32Array(NCH),       // this frame's pose target
+      vel: new Float32Array(NCH),       // how fast it is going there
       w: new Float32Array(4),           // live group weights
+      wv: new Float32Array(4),
       wt: new Float32Array(4),          // target group weights
       rate: 10,
       drop: 0,                          // model translation this layer has applied (m)
@@ -310,7 +316,7 @@
     // COLLAR GRIP: bladed wide base, hips down, leaning back against the load
     "a.grip": function (ch, T, p) {
       const d = p.phase === "drive" ? Math.sin(Math.PI * clamp01(p.k)) : 0;
-      const hold = p.phase === "hold" ? 1 : smooth(p.k);
+      const hold = held(p);
       const breath = Math.sin(p.t * 2.1) * 0.012;
       stance(ch, T, 0.07 + 0.05 * hold + 0.04 * d, 0.24, 0.13, -0.22, 0.15);
       const load = p.gripHit?.load || 0, drive = p.gripHit?.drive || 0;
@@ -412,7 +418,7 @@
     },
     // CUFF / UNCUFF / ESCORT from behind: square, head down at the wrists
     "a.cuff": function (ch, T, p) {
-      const k = p.phase === "hold" ? 1 : smooth(p.k);
+      const k = held(p);
       const jerk = p.phase === "drive" ? Math.max(0, Math.sin(clamp01(p.k) * Math.PI * 3)) * 0.03 : 0;
       stance(ch, T, 0.06 + 0.03 * k, 0.14, 0.14, -0.14, 0.14);
       torso(T, 0.20 + 0.10 * k + jerk, 0, 0);
@@ -459,7 +465,7 @@
     },
     // DRAG: one hand in the collar behind him, leaning into the pull
     "a.drag": function (ch, T, p) {
-      const k = p.phase === "hold" ? 1 : smooth(p.k);
+      const k = held(p);
       stance(ch, T, 0.10 + 0.08 * k, 0.26, 0.14, -0.22, 0.14);
       torso(T, 0.10 + 0.05 * k, -0.6 * k, -0.06 * k);      // turned back toward the man he pulls
       head(T, -0.05, 0.25 * k);
@@ -469,7 +475,7 @@
     },
     // CHOKE: sink the hips, lean back, pull him onto you
     "a.choke": function (ch, T, p) {
-      const k = p.phase === "hold" ? 1 : smooth(p.k);
+      const k = held(p);
       const sag = clamp01(p.sag || 0);
       stance(ch, T, 0.08 + 0.08 * k + 0.20 * sag, 0.06, 0.18, -0.28, 0.18);
       torso(T, 0.06 - 0.24 * k + 0.30 * sag, 0.12 * k, 0);
@@ -521,7 +527,7 @@
     // ---------------- TARGET ----------------
     // COLLARED: up on the toes, leaning back from the fists, hands at the wrists
     "t.collared": function (ch, T, p) {
-      const k = p.phase === "hold" ? 1 : smooth(p.k);
+      const k = held(p);
       const tug = p.phase === "drive" ? Math.sin(Math.PI * clamp01(p.k)) : 0;
       const struggle = Math.sin(p.t * 5.3 + (p.seed || 0) * 6) * 0.05;
       stance(ch, T, -0.025 * k - 0.02 * tug, 0.02, 0.08, -0.06, 0.08);
@@ -601,7 +607,7 @@
     },
     // BEING CUFFED: bent at the waist, head down, feet apart
     "t.cuffed": function (ch, T, p) {
-      const k = p.phase === "hold" ? 1 : smooth(p.k);
+      const k = held(p);
       const escort = p.verb === "escort";
       const bend = escort ? 0.16 : 0.34;
       // THE REAR HEADBUTT (verbs.js V.headbuttHold): chin down and forward,
@@ -621,7 +627,7 @@
     },
     // FRISKED: hands up by the head, legs spread
     "t.frisked": function (ch, T, p) {
-      const k = p.phase === "hold" ? 1 : smooth(p.k);
+      const k = held(p);
       stance(ch, T, 0.02 * k, 0.03, 0.26 * k + 0.08, -0.03, 0.26 * k + 0.08);
       torso(T, 0.04 * k, 0, 0);
       head(T, 0.12 * k);
@@ -644,7 +650,7 @@
     },
     // CHOKED: pulled back onto the choker, on his toes; the legs go as it sinks
     "t.choked": function (ch, T, p) {
-      const k = p.phase === "hold" ? 1 : smooth(p.k);
+      const k = held(p);
       const sag = clamp01(p.sag || 0);
       const kick = (1 - sag) * Math.sin(p.t * 7.1 + (p.seed || 0) * 5) * 0.08;
       stance(ch, T, -0.03 * k * (1 - sag) + 0.30 * sag, 0.12 + kick, 0.1, 0.02 - kick, 0.1);
@@ -895,7 +901,7 @@
     s.name = name;
     s.stamp = frame;
     if (!s.active) {
-      s.active = true;
+      s.active = true; s.vel.fill(0); s.wv.fill(0);
       readRig(ch, s, s.cur);
       if (live.indexOf(ch) < 0) live.push(ch);
     }
@@ -904,17 +910,21 @@
   function write(ch, dt) {
     const s = ch && ch._vp;
     if (!s || !s.active) return;
-    const a = 1 - Math.exp(-s.rate * dt);
-    const aw = 1 - Math.exp(-9 * dt);
+    /* A BODY SETS OFF FROM REST. The follower closed a part of the gap every picture, so its fastest picture was its first: a new
+       pose was a jerk that died away. Critically damped it is as far behind a moving pose as before (1 / rate), and gathers speed. */
+    const o1 = 2 * s.rate, e1 = Math.exp(-o1 * dt), e2 = Math.exp(-18 * dt), vel = s.vel, wv = s.wv;
     const cur = s.cur, tgt = s.tgt;
     // a group with no weight keeps tracking the animated rig so it can take
     // over from exactly where animChar left it
     if (s.w[0] < 0.01 || s.w[1] < 0.01 || s.w[2] < 0.01 || s.w[3] < 0.01) readRig(ch, s, _base);
-    for (let g = 0; g < 4; g++) s.w[g] += (s.wt[g] - s.w[g]) * aw;
+    for (let g = 0; g < 4; g++) {
+      const x = s.w[g] - s.wt[g], m = (wv[g] + 18 * x) * dt; wv[g] = (wv[g] - 18 * m) * e2;
+      const n = s.wt[g] + (x + m) * e2; s.w[g] = clamp01(n); if (n !== s.w[g]) wv[g] = 0;
+    }
     for (let i = 0; i < NCH; i++) {
       const g = GROUP[i];
-      if (s.w[g] < 0.01 && s.wt[g] > 0) cur[i] = _base[i];
-      if (s.wt[g] > 0) cur[i] += (tgt[i] - cur[i]) * a;
+      if (s.w[g] < 0.01 && s.wt[g] > 0) { cur[i] = _base[i]; vel[i] = 0; }
+      if (s.wt[g] > 0) { const x = cur[i] - tgt[i], m = (vel[i] + o1 * x) * dt; vel[i] = (vel[i] - o1 * m) * e1; cur[i] = tgt[i] + (x + m) * e1; }
     }
     writeRig(ch, s);
     let any = false;
@@ -936,7 +946,7 @@
     const s = ch && ch._vp;
     if (!s) return;
     if (ch.model && s.drop) { ch.model.position.y += s.drop; s.drop = 0; }
-    s.w[0] = s.w[1] = s.w[2] = s.w[3] = 0;
+    s.w[0] = s.w[1] = s.w[2] = s.w[3] = 0; s.wv.fill(0); s.vel.fill(0);
     s.wt[0] = s.wt[1] = s.wt[2] = s.wt[3] = 0;
     s.active = false;
     const i = live.indexOf(ch); if (i >= 0) live.splice(i, 1);
