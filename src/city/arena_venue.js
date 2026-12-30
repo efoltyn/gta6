@@ -596,8 +596,8 @@ CBZ.arenaVenue = {
         solidBox(s.x, s.z, hx, hz, s.yaw, y0, y1);
         if (opts.mesh !== false) {
           put(opts.pool || "concrete", {
-            x: s.x, y: (y0 + y1) / 2, z: s.z,
-            sx: s.len + 0.05, sy: (y1 - y0), sz: thick, ry: s.yaw
+            x: s.x, y: (y0 + y1 - (opts.under || 0)) / 2, z: s.z,
+            sx: s.len + 0.05, sy: (y1 - y0 - (opts.under || 0)), sz: thick, ry: s.yaw
           });
         }
       });
@@ -699,7 +699,7 @@ CBZ.arenaVenue = {
     // 3-unit ringside barrier. FULL-height collider (no y0/y1) so nothing steps
     // over it; row 0's deck begins immediately behind its outer face.
     ringSolid(D0 - 0.35, 0.7, PY, PY + FRONT_H, {
-      pitch: 4.5, pool: "dark",
+      pitch: 4.5, pool: "dark", under: 0.012,      // (drawn a finger under row 0's deck, which it carries and which overlaps it on the corners)
       skip: function (s) { return gateGap(s, GATE_HW); }
     });
 
@@ -889,7 +889,7 @@ CBZ.arenaVenue = {
           });
           if (panTier) {
             put("seat", {
-              x: s.x, y: dy + SEAT_CUSH - 0.045, z: s.z,
+              x: s.x, y: dy + SEAT_CUSH - 0.035, z: s.z,      // (its top a centimetre over the rail it is bolted to: the two shared one plane, in every seat of the bowl)
               sx: SEAT_W, sy: 0.09, sz: SEAT_D, ry: s.yaw, c: col
             });
           }
@@ -1236,7 +1236,7 @@ CBZ.arenaVenue = {
         for (var sg = -1; sg <= 1; sg += 2) {
           put("dark", { x: midNotchX + tanX * sg * (VOM_HW + 0.27), y: CROSS_Y - 0.6,
                         z: midNotchZ + tanZ * sg * (VOM_HW + 0.27),
-                        sx: 0.54, sy: 2.4, sz: notchLen, ry: yaw });
+                        sx: 0.54, sy: 2.4, sz: notchLen + 0.024, ry: yaw });      // (its end a finger before the row it cuts)
         }
         // The COVERED run climbs with the ramp, so its roof and cheeks are
         // STEPPED (four level segments) rather than one slab — a flat roof at a
@@ -1254,7 +1254,7 @@ CBZ.arenaVenue = {
           for (var sg2 = -1; sg2 <= 1; sg2 += 2) {
             put("dark", { x: pM.x + tanX * sg2 * (VOM_HW + 0.27), y: (PY + roofY) / 2,
                           z: pM.z + tanZ * sg2 * (VOM_HW + 0.27),
-                          sx: 0.54, sy: roofY - PY, sz: segL + 0.1, ry: yaw });
+                          sx: 0.54, sy: roofY - PY, sz: segL + 0.08, ry: yaw });      // (its ends a centimetre inside the roof's)
           }
           if (side === "xp" || side === "xn") {
             var xA = straightPoint(side, dA, k).x, xB = straightPoint(side, dB, k).x;
@@ -1327,7 +1327,7 @@ CBZ.arenaVenue = {
     });
     // the drum's base and two bands of glass behind the fins: the concourse and the club level
     walkRing(D_FACE + 0.06, 5.0, function (s) {
-      var band = function (pool, y0, y1, t) { put(pool, { x: s.x, y: (y0 + y1) / 2, z: s.z, sx: s.len + 0.05, sy: y1 - y0, sz: t, ry: s.yaw }); };
+      var band = function (pool, y0, y1, t) { put(pool, { x: s.x, y: (y0 + y1) / 2, z: s.z, sx: s.len + 0.02, sy: y1 - y0, sz: t, ry: s.yaw }); };      // (a finger short of the wall's own chord, whose end it would share)
       if (!facadePortal(s)) { band("dark", PY, PY + 0.9, 0.24); band("lampbox", PY + 2.2, PY + 4.6, 0.1); band("steel", PY + 2.05, PY + 2.2, 0.3); }
       if (ROOF_Y - PY > 9.5) { band("lampbox", PY + 6.6, PY + 8.4, 0.1); band("steel", PY + 6.45, PY + 6.6, 0.3); }
     });
@@ -1536,7 +1536,7 @@ CBZ.arenaVenue = {
                   B("tile", RD - 0.2, RD, cv - 0.2, cv + 0.2, 0.55, 0.95, { c: 0xf2f2ee });     // cistern
                 }
               }
-              B("steel", RD - 1.57, RD - 1.53, far, far - dir * n * 0.95, 1.98, 2.03);           // head rail
+              B("steel", RD - 1.58, RD - 1.52, far, far - dir * n * 0.95, 1.98, 2.03);           // head rail
               S(RD - 1.6, RD, far, far - dir * n * 0.95, 0, 2.0);                               // the cubicle row is solid
               if (!women) {                                                                       // urinals
                 var u0 = far - dir * (n * 0.95 + 0.5);
@@ -1664,9 +1664,9 @@ CBZ.arenaVenue = {
             var op = open[i];
             if (op.y0 > 0) { B("steel", -1, 0, op.v0, op.v1, 0, op.y0, { solid: true }); B("panel", -1.04, -1, op.v0, op.v1, 0, op.y0); }
             if (op.y1 < OPEN_TOP) B("steel", -1, 0, op.v0, op.v1, op.y1, OPEN_TOP);
-            B("dark", -1.06, -1.0, op.v0 - 0.08, op.v0, op.y0, op.y1);                // reveals
-            B("dark", -1.06, -1.0, op.v1, op.v1 + 0.08, op.y0, op.y1);
-            B("dark", -1.06, -1.0, op.v0 - 0.08, op.v1 + 0.08, op.y1, op.y1 + 0.08);
+            B("dark", -1.06, -1.0, op.v0 - 0.08, op.v0 + 0.006, op.y0, op.y1);                // reveals (6 mm into the opening, before the wall's own end)
+            B("dark", -1.06, -1.0, op.v1 - 0.006, op.v1 + 0.08, op.y0, op.y1);
+            B("dark", -1.06, -1.0, op.v0 - 0.08, op.v1 + 0.08, op.y1 - 0.006, op.y1 + 0.08);
             at = op.v1;
           }
         }
@@ -1742,10 +1742,10 @@ CBZ.arenaVenue = {
       // braid and stepped swallowtail are instances in the same pools.
       walkRing(CANOPY_IN + 0.30, 11.0, function (s) {
         var ink = (s.x < CX ? 0x862439 : 0x203e6a);
-        function band(u,v,w,h,c) {
-          put("banner",{x:s.x+s.nz*u,y:ROOF_Y-v,z:s.z-s.nx*u,sx:w,sy:h,sz:0.12,ry:s.yaw,c:c});
+        function band(u,v,w,h,c,t) {
+          put("banner",{x:s.x+s.nz*u,y:ROOF_Y-v,z:s.z-s.nx*u,sx:w,sy:h,sz:t||0.12,ry:s.yaw,c:c});
         }
-        band(0,1.25,2.66,0.19,0x242831);
+        band(0,1.25,2.66,0.19,0x242831,0.15);      // (the batten round the cloth: every edge of it was in the cloth's plane)
         band(0,2.93,2.4,3.2,ink);
         band(0,4.61,2.4,0.16,0xe8bb6c);
         band(0,4.85,2.4,0.32,ink);
@@ -2102,8 +2102,8 @@ CBZ.arenaVenue = {
         }
         TB("panel", 1.65, 0.62, 0, 0.1, 0.84, 3.3);                    // front, below the glass
         TB("steel", 1.86, 1.07, 0, 0.42, 0.06, 3.4);                   // counter ledge
-        TB("rail", 2.07, 1.07, 0, 0.03, 0.07, 3.4);                    // its brass nosing
-        for (var mu = -1; mu <= 1; mu++) TB("steel", 1.66, 2.0, mu * 1.62, 0.07, 1.82, 0.07);
+        TB("rail", 2.07, 1.07, 0, 0.03, 0.07, 3.42);                    // its brass nosing
+        for (var mu = -1; mu <= 1; mu++) TB("steel", 1.66, 2.0, mu * 1.62, 0.09, 1.82, 0.07);
         TB("steel", 1.66, 2.95, 0, 0.08, 0.1, 3.3);
         for (e = -1; e <= 1; e += 2) {
           TB("dark", 1.86, 1.105, e * 0.8, 0.36, 0.02, 0.4);           // deal tray, sunk in the ledge
@@ -2119,7 +2119,7 @@ CBZ.arenaVenue = {
         tixQ.push({ x: bx - 2.33, y: PY + 3.07, z: bz, yaw: yawOf(-1, 0) });
         TB("dark", 2.28, 3.07, 0, 0.08, 0.44, 3.4);                    // the sign band behind it
         TB("dark", 0.3, 3.08, 0, 4.0, 0.14, 3.9);                      // canopy
-        TB("glass", 0.0, 3.02, 0, 3.2, 0.02, 3.2);                     // rooflight under the canopy
+        TB("glass", 0.0, 2.995, 0, 3.2, 0.02, 3.2);                    // rooflight, 2.5 cm under the canopy
         TB("panel", -1.65, 1.21, 0.09, 0.14, 2.04, 0.06);              // staff door: jamb
         TB("panel", -1.65, 1.21, 1.11, 0.14, 2.04, 0.06);              //   jamb
         TB("panel", -1.65, 2.24, 0.6, 0.14, 0.06, 1.08);               //   head
@@ -2204,12 +2204,12 @@ CBZ.arenaVenue = {
                 x: px + Math.cos(yaw) * leg * 0.18,
                 y: PY + legH * 0.5,
                 z: pz - Math.sin(yaw) * leg * 0.18,
-                sx: 0.08, sy: legH, sz: 0.10, ry: yaw
+                sx: 0.08, sy: legH, sz: 0.095, ry: yaw
               });
             }
             // Piping on the chair back and a tie bar between the two feet.
             put("banner", {x:px-Math.sin(yaw)*0.22, y:PY+SEAT_CUSH+0.425, z:pz-Math.cos(yaw)*0.22,
-              sx:0.52, sy:0.04, sz:0.082, ry:yaw, c:square ? (px<g0.x ? 0xb83641 : 0x356fb7) : 0xba984e});
+              sx:0.53, sy:0.04, sz:0.082, ry:yaw, c:square ? (px<g0.x ? 0xb83641 : 0x356fb7) : 0xba984e});
             put("chair", {x:px,y:PY+0.10,z:pz,sx:0.42,sy:0.036,sz:0.05,ry:yaw});
             floorSlots.push({ x: px, y: PY, z: pz, yaw: yaw, row: -1, tier: 0 });
           }
