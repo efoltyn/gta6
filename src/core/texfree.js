@@ -1,5 +1,5 @@
 /* ============================================================
-   core/texfree.js — A PAINTED CANVAS IS KEPT ONCE, ON THE GPU.
+   core/texfree.js — Keep recoverable pixels without retaining every canvas.
 
    Every sign, ground skin, poster and label in this game is drawn into a 2D
    canvas and handed to three as a CanvasTexture. three uploads the canvas
@@ -15,9 +15,8 @@
    version keeps moving) is never touched, nor is one on the page (the DOM
    minimap, HUD), nor a small one (under 512x512: those are often re-read as sources).
 
-   The cost is the same as for freed vertex arrays: a lost GL context cannot
-   re-upload them, so systems/glcontext.js reloads at the player's position
-   (CBZ.freedStaticArrays). A canvas that is painted on again after that has
+   Release only after capturing the pixels for later re-upload.
+   A canvas that is painted on again after that has
    its size back first (THE PAINTER'S CANVAS, below).
    ?cfg_TEX_FREE=0 turns it off.
 ============================================================ */
@@ -245,7 +244,7 @@
      opts.shared: a _shared one that can come back may go too (the streamer
      takes a far job's shared canvases off the GPU; they upload again). */
   function reuploadable(t) {
-    if (t._cbzLazy || t._cbzLive) return true;
+    if (t._cbzLazy || t._cbzLive || (t._cbzPack && t._cbzPack.v === t.version)) return true;
     const im = t.image;
     if (!im) return false;
     if (t.isCanvasTexture) return typeof im.getContext === "function" && im.width > 1 && !t._cbzFreed;
@@ -333,6 +332,21 @@
     });
   }
 
+  // Retain one lossless source per painted canvas. Self-painting textures
+  // already have a recipe. Reuse the geometry packing worker for the rest.
+  function snapshot(c, x, live) {
+    if (!x || !x.getImageData || !CBZ.held || !MOBILE) return false;
+    let pixels;
+    try { pixels = (c._cbzSleep?.bx || x).getImageData.call(x, 0, 0, c.width, c.height).data; }
+    catch (_) { return false; } // a cross-origin canvas has to stay intact
+    const h = { array: pixels, itemSize: 4, version: 0 };
+    if (!CBZ.held.after(h, true)) return false;
+    for (const t of live) {
+      drop(t);
+      t._cbzPack = { pixels: h, w: c.width, h: c.height, v: t.version };
+    }
+    return true;
+  }
   function freeCanvasIfReady(c, R, now, forceNow, justUploaded) {
     if (!c || typeof c.getContext !== "function" || c.isConnected || c._cbzBoard || c.width * c.height <= 1) return false;
     const refs = c._cbzTexRefs;
@@ -364,6 +378,7 @@
     }
 
     const w = c.width, h = c.height, S = c._cbzSleep, x = S ? S.x : ctx2d(c), turn = S ? S.turn : x && x.getTransform ? x.getTransform() : null, brush = x ? brushOf(x) : null;
+    if (!snapshot(c, x, live)) return false;
     const mb = w * h * 4 / 1048576, ow = S ? S.w : w, oh = S ? S.h : h;
     if (S) { c._cbzSleep = null; Object.setPrototypeOf(c, S.bc); if (S.x) Object.setPrototypeOf(S.x, S.bx); }
     c.width = 1; c.height = 1;
@@ -376,7 +391,7 @@
     A.freed++; A.freedMB += mb;
     const labelTex = justUploaded || live[0];
     if (A.names.length < 24) A.names.push(((labelTex && labelTex.name) || "canvas") + " " + mb.toFixed(1) + "MB");
-    CBZ.freedStaticArrays = true;                 // a lost context comes back by reload
+
     return true;
   }
 
@@ -586,13 +601,22 @@
     const K = t._cbzPack;
     if (K.v !== t.version) { drop(t); return null; }
     if (lastT === t) return lastK;
+    if (K.pixels) {
+      // These pixels are already in canvas order. Three applies flipY.
+      const pixels = K.pixels.array;
+      lastK = new ImageData(pixels, K.w, K.h);
+      lastT = t;
+      CBZ.held.asItWas(K.pixels);
+      SH.back++;
+      return lastK;
+    }
     const im = typeof ImageData === "function" ? new ImageData(K.w, K.h) : { width: K.w, height: K.h, data: new Uint8ClampedArray(K.w * K.h * 4) }, P = new Uint32Array(im.data.buffer);
     unpackTo(K, P);
     if (t.flipY) { const w = K.w, row = new Uint32Array(w); for (let a = 0, b = (K.h - 1) * w; a < b; a += w, b -= w) { row.set(P.subarray(a, a + w)); P.copyWithin(a, b, b + w); P.set(row, b); } }
     lastT = t; lastK = im; SH.back++;
     return im;
   }
-  function drop(t) { if (t._cbzPack) { SH.packed--; SH.packMB -= t._cbzPack.z.length * 4 / 1048576; t._cbzPack = null; } if (lastT === t) lastT = lastK = null; }
+  function drop(t) { if (t._cbzPack) { if (t._cbzPack.z) { SH.packed--; SH.packMB -= t._cbzPack.z.length * 4 / 1048576; } t._cbzPack = null; } if (lastT === t) lastT = lastK = null; }
   CBZ.texUnpacked = function (t) { return t && t._cbzPack ? unpacked(t) : null; };
   function dimsOf(t, p) {
     if (p.__cbzW > 0) return [p.__cbzW, p.__cbzH];                // (as three sent it)
@@ -603,6 +627,11 @@
   // does it bring its own picture back? (a self-painter too, but he takes his time: 2)
   function own(t) { if (t._cbzLive) return 1; if (t._cbzLazy) return 2; return reuploadable(t) ? 1 : 0; }
   let asking = null, fb = null, turnN = 0, wait = [];
+  CBZ.resetTextureShelf = function () {
+    asking = fb = lastT = lastK = null;
+    wait.length = WAY.length = 0;
+    lastF = 0;
+  };
   function leave(t, q) { THREE.Texture.prototype.dispose.call(t); SH.out++; SH.outMB += q; if (lastT === t) lastT = lastK = null; }
   const usedOf = (R, t) => { const p = R.properties.get(t); return p && p.__webglInit ? p : null; };
   // one is read off the card: asked for now, fetched when the card has it
@@ -759,18 +788,33 @@
     };
     return t;
   };
-  /* A DataTexture uploaded once: drop its CPU typed-array copy right after the
-     GL upload so it only lives in GPU memory. */
+  // A DataTexture must return its actual bytes if WebGL allocates it again.
+  // Pack only static pixels after upload. A later repaint replaces the holder.
+  const imageBytes = new WeakMap();
+  CBZ.packImage = function (t) {
+    const im = t && t.image;
+    if (!im || !MOBILE || !CBZ.held || CFG.TEX_FREE === false) return;
+    let h = imageBytes.get(im);
+    if (!h) {
+      const a = im.data;
+      if (!ArrayBuffer.isView(a) || a.byteLength < 2048) return;
+      h = { array: a, itemSize: 1, version: 0 };
+      if (!CBZ.held.after(h, true)) return;
+      Object.defineProperty(im, "data", {
+        configurable: true, enumerable: true,
+        get() { return h.array; },
+        set(value) { h.array = value; h.version++; h._cbzNoPack = false; }
+      });
+      imageBytes.set(im, h);
+    } else CBZ.held.after(h, true);
+  };
   CBZ.freeDataAfterUpload = function (t) {
     if (!t || CFG.TEX_FREE === false) return t;
     const prev = t.onUpdate;
     t.onUpdate = function (tex) {
       if (prev) prev.call(this, tex);
       const target = tex || this;
-      if (target && target.image && target.image.data) {
-        target.image.data = null;
-        CBZ.freedStaticArrays = true;
-      }
+      CBZ.packImage(target);
     };
     return t;
   };

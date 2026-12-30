@@ -814,6 +814,31 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
   ["examples/jsm/loaders/DRACOLoader.js",
     "const _taskCache = new WeakMap();",
     "const _taskCache = new WeakMap();\nfunction _cbzURL( a, b ) { return { toString() { try { return new URL( a, b ).toString(); } catch ( e ) { return a; } } }; }", 1, "DRACOLoader: URL helper"],
+  // A restored renderer shares the same JS canvas, but none of its previous
+  // GPU handles. Detach old managers from their long-lived dispose listeners
+  // without holding a list of every texture, mesh and geometry in the world.
+  ["build/three.module.js", "function WebGLGeometries( gl, attributes, info, bindingStates ) {",
+    `const _cbzDisposers = new WeakMap();
+function _cbzScopedDispose( gl, dispose ) {
+  let list = _cbzDisposers.get( gl );
+  if ( ! list ) _cbzDisposers.set( gl, list = [] );
+  function scoped( event ) {
+    if ( dispose ) dispose( event );
+    else event.target.removeEventListener( 'dispose', scoped );
+  }
+  list.push( () => { dispose = null; } );
+  return scoped;
+}
+function WebGLGeometries( gl, attributes, info, bindingStates ) {`, 1, "scope GL cleanup to one context generation"],
+  ["build/three.module.js", "function onContextRestore( /* event */ ) {",
+    `function onContextRestore( /* event */ ) {
+      const stale = _cbzDisposers.get( _gl );
+      if ( stale ) { for ( const detach of stale ) detach(); _cbzDisposers.delete( _gl ); }`, 1, "release invalid GL cleanup callbacks"],
+  ...["Geometry", "InstancedMesh", "Texture", "RenderTarget", "UniformsGroups"].map(kind => {
+    const name = "on" + kind + "Dispose", gl = /Texture|RenderTarget/.test(kind) ? "_gl" : "gl";
+    return ["build/three.module.js", "function " + name + "( event ) {",
+      "const " + name + " = _cbzScopedDispose( " + gl + ", _" + name + " );\n\tfunction _" + name + "( event ) {", 1, "scope " + name];
+  }),
 ];
 
 function applyPatches(file, text) {

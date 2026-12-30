@@ -207,7 +207,7 @@
   function texture(k,w,h,srgb,wrap){
     const t=new THREE.DataTexture(PIC[k],w,h,THREE.RGBAFormat,THREE.UnsignedByteType);t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=PHONE?2:4;t.name=host.name+" "+k;
     if(wrap)t.wrapS=t.wrapT=THREE.RepeatWrapping;if(srgb&&THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;
-    if(!C.keepTextures)t.onUpdate=()=>{t.image={data:null,width:w,height:h};t.onUpdate=null;PIC[k]=null;C.freedStaticArrays=true;};         // (the card has it)
+    if(!C.keepTextures)t.onUpdate=()=>{C.packImage?.(t);PIC[k]=null;};         // (the card has it)
     return t;
   }
 
@@ -351,7 +351,7 @@ void rockAt(vec3 p,float bed,float s,vec2 o,float wx,float up,float k,inout vec3
       for(let q=0;q<4;q++)if((q&1?i>=20:i<=20)&&(q&2?j>=20:j<=20)){lo[q]=min(lo[q],y);hi[q]=max(hi[q],y);}
     }
     const o={i0,j0,s,pos:new THREE.BufferAttribute(P,3),drop:D&&new THREE.BufferAttribute(D,2),lo,hi,part:[],used:0};
-    if(PHONE&&!C.keepTextures)for(const a of [o.pos,o.drop])if(a)a.onUpload(function(){this.array=null;C.freedStaticArrays=true;});
+    if(PHONE&&!C.keepTextures)for(const a of [o.pos,o.drop])if(a)a.onUpload(function(){C.held?.after(this);});
     return o;
   }
   // its mesh: all of it (q = 4, or those of its quarters that are there), or one quarter

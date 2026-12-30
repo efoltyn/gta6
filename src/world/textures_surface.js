@@ -1077,7 +1077,7 @@
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
       tex.needsUpdate = true;
       // the CPU copy goes once it is on the GPU (one phone-sized MB)
-      tex.onUpdate = function () { tex.image.data = null; tex.onUpdate = null; CBZ.freedStaticArrays = true; };
+      tex.onUpdate = function () { CBZ.packImage?.(tex); };
       const old = _roadU.uGndRoad.value;
       _roadU.uGndRoad.value = tex;
       _roadU.uGndRoadR.value.set(rect.minX, rect.minZ, 1 / W, 1 / D);

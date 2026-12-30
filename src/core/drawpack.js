@@ -1936,6 +1936,25 @@
     // (three's own list of what is on the card, tools/three/build.mjs: without it nobody could send, so no sheet)
     SH.gl = R.getContext(); SH.on = !!cardList() && CBZ.CONFIG.DRAW_PACK_SHEET !== false;
   }
+  CBZ.resetDrawPackets = function () {
+    // Sheet attributes use empty placeholders after upload. Release their
+    // memberships so real meshes render until new sheets can be assembled.
+    for (const P of PG.all) {
+      P.parts.forEach(q => leave(q, true));
+      P.mesh.removeFromParent();
+      P.g.dispose();
+    }
+    PG.all.length = PG.parts = 0;
+    PG.by.clear();
+    // The shape table is populated by sub-image writes. Discard the addresses,
+    // so shapeOf rebuilds visible rows under its normal time budget.
+    for (const s of LT.all) s.dead = true;
+    LT.all.length = LT.holes.length = LT.n = LT.rows = 0;
+    LT.by = new WeakMap();
+    LT.tex.value = null;
+    LT.sets.forEach(Z => { Z.sig = -1; if (Z.rows.value) Z.rows.value._cbzUp = false; });
+    between(CBZ.renderer);
+  };
   self.__cbzPack = ask;
   self.__cbzPackActive = false;
   globalThis.__cbzStandF = -1;
