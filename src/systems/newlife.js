@@ -87,7 +87,7 @@
     }
     Promise.resolve(dbClear).then(function () {
       btn.textContent = "STARTING";
-      window.location.reload();
+      CBZ.playLog?.log("newLife"); window.location.reload();
     }, fail);
   });
 })();

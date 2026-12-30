@@ -5441,6 +5441,7 @@
       kickView(pitchKick, yawKick);
       shotsInBurst++;
     }
+    CBZ.playLog?.log("fire");
     if (CBZ.gunHold && CBZ.gunHold.shot) CBZ.gunHold.shot(CBZ.playerChar, w.key);
     pumpT = w.pump ? 1 : pumpT; rdyT = rdyP = -1;
     if (w.fireMode === "bolt") boltT = 0;       // up, back, forward, down before the next round
