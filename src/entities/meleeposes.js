@@ -2232,13 +2232,14 @@
   MP.stepRoot = function (ch) {
     const fs = ch && ch.footStep;
     if (!fs) return 1;
+    if (fs.plank) return ch.fall && ch.fall.on ? ch.fall.trav : 1;      // (a stiff man goes over his heels: shocked())
     return stepRootOf(clamp01(fs.t / fs.dur));
   };
   MP.startStep = function (ch, x, z, dur, lead) {
     let fs = ch.footStep;
     if (!fs) fs = ch.footStep = { on: false, t: 0, dur: 0.4, x: 0, z: 0, lead: "L" };
     fs.on = true; fs.t = 0; fs.dur = dur || 0.4; fs.x = x; fs.z = z; fs.lead = lead || "L";
-    fs.world = false; fs.wx = 0; fs.wz = 0;
+    fs.world = false; fs.wx = 0; fs.wz = 0; fs.plank = false;
     return fs;
   };
 
@@ -2371,6 +2372,9 @@
     tipBack:  [["seat", 0.26], ["lieBack", 0.58]],                          // off one knee, over backward
     legBack:  [["legGive", 0.17], ["seat", 0.46], ["lieBack", 0.77]],
     legFace:  [["legGive", 0.17], ["knees", 0.38], ["lieFace", 0.65]],
+    // the taser: no keys on the way (shocked() below poses it), only how long it takes and what he comes to lie in
+    shockBack: [["lieBack", 1.18]],
+    shockFace: [["lieFaceBrace", 1.18]],
   };
   /* HOW he died picks how he goes down (systems/bodyfall.js chooses): `drop`
      the legs go at once (head), `fold` doubled over a heavy round in the
@@ -2387,6 +2391,7 @@
     spun: { back: "spunBack" },
     stiff: { back: "stiffBack" },
     tip: { back: "tipBack" },
+    tased: { back: "shockBack", face: "shockFace" },
   };
   function seqName(f, FR) {
     const st = f.style && STYLES[f.style];
@@ -2410,8 +2415,18 @@
   function fallRow(variant) { return FALLS[variant] || FALLS.back; }
   const CH = 20;   // resolved channel count
   // resolved key: [dl, mZ, bx, by, bz, nx, ny, nz, LLx, LLz, LLk, RLx, RLz, RLk, LAx, LAz, LAe, RAx, RAz, RAe]
+  /* A BODY LIES ON ITS OWN BACK. The lying keys had one hip height for everybody, off the old block bodies; a real one is not that
+     thick, and every man on the floor hung a hand's breadth over it. How thick he is there, measured on him (his back, or his
+     front, along the line he lies in); the leg from that hip lies flat too, and need not hang down from it. */
+  function lieH(ch, D, face) {
+    const k = face ? "lieF" : "lieB"; if (D[k]) return D[k];
+    const fn = face ? ch.torsoFrontZ : ch.torsoBackZ, T = ch.torsoShape; if (!fn || !T) return 0.27;
+    let h = 0; const tilt = Math.cos(1.5), P = ch.profile || {}, W = (P.torsoW || 0.48) / 2;
+    for (let i = 0; i <= 8; i++) { const y = T.base + (T.yN - T.base) * i / 8 * 0.94; for (const x of [0, 0.4, -0.4]) { const z = Math.abs(fn(x * W, y)); if (isFinite(z)) h = Math.max(h, z - (y - D.hipY) * tilt); } }
+    return D[k] = h > 0.06 ? Math.min(0.27, h + (face ? 0.014 : 0.022)) : 0.27;
+  }
   function legAngles(D, h, spec, out, o) {
-    const v = Math.max(0.05, h - D.footY - spec.lift), f = spec.f;
+    const v = Math.max(h < 0.262 ? -0.09 : 0.05, h - D.footY - spec.lift), f = spec.f;
     const d = clamp(Math.hypot(v, f), 0.16, (D.g1 + D.g2) * 0.999);
     const kn = Math.acos(clamp((d * d - D.g1 * D.g1 - D.g2 * D.g2) / (2 * D.g1 * D.g2), -1, 1));
     const a = Math.acos(clamp((D.g1 * D.g1 + d * d - D.g2 * D.g2) / (2 * D.g1 * d), -1, 1));
@@ -2424,10 +2439,10 @@
      A lying key's hip height (<= 0.35, the body's own thickness) does not. */
   const KEY_LEG = 0.93;
   function legKey(spec, k) { return k === 1 ? spec : { f: spec.f * k, lift: spec.lift, z: spec.z }; }
-  function resolveKey(D, key) {
+  function resolveKey(D, key, ch) {
     const r = new Float32Array(CH);
     const k = (D.g1 + D.g2) / KEY_LEG;
-    const h = key.h > 0.35 ? D.footY + (key.h - D.footY) * k : key.h;
+    const h = key.h > 0.35 ? D.footY + (key.h - D.footY) * k : key.h === 0.27 ? lieH(ch, D, key.bx > 0) : key.h;
     r[0] = D.hipY - h; r[1] = key.mZ; r[2] = key.bx; r[3] = key.by; r[4] = key.bz;
     r[5] = key.nx; r[6] = key.ny; r[7] = key.nz;
     legAngles(D, h, legKey(key.L, k), r, 8);
@@ -2440,7 +2455,7 @@
     const D = dims(ch);
     if (!D.keys) {
       D.keys = {};
-      for (const n in KEYS) D.keys[n] = resolveKey(D, KEYS[n]);
+      for (const n in KEYS) D.keys[n] = resolveKey(D, KEYS[n], ch);
     }
     return D.keys;
   }
@@ -2536,6 +2551,8 @@
     f.snap = false;                 // the first frame records where the fall starts from
     const bl = ch._blow;
     f.sore = bl && CBZ.now - bl.at < 500 ? bl.zone : null;      // (awake, that is what he holds)
+    f.age = 0; f.ease = 0; f.trav = 0;
+    f.ride = f.style === "tased" ? (o.ride > 0 ? o.ride : 3) : 0;      // s the current runs, from the darts landing
     if (f.aw) f.aw.t = f.aw.hand = f.aw.knee = 0;
     f.shown = null; f.from = null;
     const L = ch._limp;
@@ -2608,6 +2625,63 @@
       t0 = t1;
     }
     return 1;
+  }
+
+  /* ---- THE TASER: EVERY MUSCLE AT ONCE ------------------------------------
+     It was an ordinary knockdown: the knees folded and he sat down on the air.
+     A shocked man does the opposite. Nothing folds, because everything that
+     could fold him and everything that could hold him up are pulling as hard as
+     they can: the knees lock, the back arches, the fists come in to the ribs (or
+     go down rigid at his sides, the darts in his back), and what stands there is
+     a post. A post falls about its foot, slowly at first and then not slowly:
+     lean = A0 * cosh(K t), which is what a falling post does. He cannot put a hand
+     out. He lies as he stood, shaking nineteen times a second (the pulses of the
+     thing), until the current stops; then it all goes out of him together, he
+     breathes, a hand finds the darts, and he gets up when he can.
+     The feet stay where they were: the root goes back by what the lean takes
+     (MP.shockTravel metres, on f.trav), so nothing skates. */
+  const SHOCK = { LOCK: 0.22, A0: 0.13, K: 3.3, END: 1.5, SOFT: 0.75, TOE: 0.24 };
+  SHOCK.FALL = SHOCK.LOCK + Math.acosh(SHOCK.END / SHOCK.A0) / SHOCK.K;      // 1.18 s: SEQ.shockBack
+  const SK = new Float32Array(CH);
+  function shockLean(t) { return t <= SHOCK.LOCK ? SHOCK.A0 * sstep(0, SHOCK.LOCK, t) : Math.min(SHOCK.END, SHOCK.A0 * Math.cosh(SHOCK.K * (t - SHOCK.LOCK))); }
+  function plank(ch, th, face, out) {
+    const D = dims(ch), L = (D.g1 + D.g2) * 0.996, s = Math.sin(th), c = Math.cos(th);
+    // (backward he goes over his heels; forward over his toes, the ankle rising off the floor with the sole behind it)
+    const lift = face ? D.footY * (c - 1) + SHOCK.TOE * s : 0.10 * s;
+    const h = (D.footY + L) * c + (lieH(ch, D, face) - (D.footY + L) * Math.cos(SHOCK.END)) * s, v = Math.max(-0.09, h - D.footY - lift), f = Math.sqrt(Math.max(0, L * L - v * v)) * (face ? -1 : 1);
+    const q = s * s * s;
+    out[0] = D.hipY - h; out[1] = (face ? 0.10 : -0.16) * s;
+    out[2] = face ? th * (1.45 / SHOCK.END) - 0.05 * (1 - s) : -th;                      // (one line from the heels to the neck)
+    out[3] = 0; out[4] = 0.03;
+    out[5] = lerp(-0.34, face ? -0.42 : 0.30, q); out[6] = face ? 0.95 * q : 0.10; out[7] = 0.05;
+    legAngles(D, h, { f: f, lift: lift, z: 0.05 }, out, 8); legAngles(D, h, { f: f * 0.998, lift: lift, z: 0.03 }, out, 11);
+    if (face) { out[14] = 0.10 + 0.12 * q; out[15] = 0.13; out[16] = -0.34 + 0.16 * q; out[17] = 0.06 + 0.16 * q; out[18] = 0.16; out[19] = -0.24 + 0.08 * q; }      // rigid down his sides
+    else { out[14] = -0.34; out[15] = 0.03; out[16] = -2.24; out[17] = -0.22; out[18] = 0.07; out[19] = -2.02; }        // the fists in at the ribs
+    return f * dims(ch).scale;
+  }
+  // m his root goes over the ground while he goes down with his feet where they are
+  MP.shockTravel = function (ch, variant) { const face = variant === "face", f = plank(ch, SHOCK.END, face, SK); return Math.abs(f + SK[1] * dims(ch).scale); };
+  function shocked(ch, f, mdt, side, out) {
+    const face = f.variant === "face", down = f.phase === "down", s0 = f.seed || 0;
+    f.age += mdt;
+    if (f.style0 !== f.variant) { f.style0 = f.variant; f.shockD = MP.shockTravel(ch, f.variant) || 1; }
+    const lean = down ? SHOCK.END : shockLean(f.t), z = plank(ch, lean, face, SK);
+    f.trav = down ? 1 : clamp01(Math.abs(z + SK[1] * dims(ch).scale) / f.shockD);
+    // the current stops: it lets go of him over half a second
+    const t = f.age, on = clamp01(t / 0.05) * (1 - sstep(f.ride, f.ride + 0.28, t));
+    f.ease = f.dead ? 1 : sstep(f.ride, f.ride + SHOCK.SOFT, t);
+    if (side < 0) mirrorInto(SK, side, out); else for (let c = 0; c < CH; c++) out[c] = SK[c];
+    // nineteen pulses a second, and under them a slower heave that never repeats
+    const p = Math.sin(t * 119.4) * on, h = Math.sin(t * 8.3 + s0) * Math.sin(t * 3.7 + s0 * 2.1) * on, g = down ? 1 : 0.7;
+    out[2] += (0.014 * p + (face ? -0.05 : 0.05) * Math.max(0, h)) * g; out[3] += 0.035 * h * g; out[4] += 0.012 * p * g;
+    out[5] += (0.045 * p - 0.10 * Math.max(0, h)) * g; out[6] += 0.05 * h; out[7] += 0.03 * p;
+    out[8] += (0.016 * p - 0.05 * Math.max(0, h)) * g; out[11] += (-0.016 * p - 0.05 * Math.max(0, -h)) * g; out[9] += 0.012 * p; out[12] -= 0.012 * p;
+    out[14] += 0.05 * p + 0.09 * h; out[17] += -0.05 * p + 0.07 * h; out[16] += 0.09 * p - 0.10 * Math.abs(h); out[19] -= 0.09 * p + 0.10 * Math.abs(h);
+    // the lock takes him in a twentieth of a second out of whatever he was doing
+    const w = down ? 1 : sstep(0, 0.07, f.t);
+    if (w < 1) for (let c = 0; c < CH; c++) out[c] = lerp(f.cur0[c], out[c], w);
+    if (f.ease > 0) { const lie = mirrorInto(keysOf(ch)[lieName(f, fallRow(f.variant))], side, KB); for (let c = 0; c < CH; c++) out[c] = lerp(out[c], lie[c], f.ease); }
+    if (ch.setHandPose && !(ch._shockFist === f.ease < 0.4)) { ch._shockFist = f.ease < 0.4; ch.setHandPose("both", ch._shockFist ? "fist" : "relaxed"); }
   }
 
   /* ---- TAKING IT ON THE FLOOR (ch.gHit = { on, t, lx, amt }) -------------
@@ -2698,9 +2772,11 @@
   function awake(ch, f, mdt) {
     const st = STYLES[f.style], P = ch.parts, LO = ch.low || {}, b = ch.body;
     f.prs = false;
+    if (f.style === "tased" && f.phase !== "getup" && !(f.ease > 0.02)) { if (f.aw) f.aw.t = f.aw.hand = f.aw.knee = 0; return; }      // (nothing of him is his yet)
     if (f.ko || f.dead || ch.cuffed || !ch.group || (f.variant !== "back" && f.variant !== "face") || (st && st.lie)) return;
     const A = f.aw || (f.aw = { t: 0, hand: 0, knee: 0 }), sq = SEQ[seqName(f, fallRow(f.variant))], C = ch.curl, un = ch.under, g = ch.gHit;
     let k = f.phase === "fall" ? sstep(0.52, 0.96, f.t / sq[sq.length - 1][1]) : f.phase === "getup" ? 1 - clamp01((f.gt || 0) / 0.32) : 1;
+    if (f.style === "tased" && f.phase !== "getup") k = f.ease;
     k *= (1 - (C ? C.k : 0)) * (1 - (un ? un.k : 0)) * (ch._drag && ch._drag.on ? 0 : 1) * (g && g.on ? clamp01((g.t - 1.1) * 2) : 1);
     if (f.phase === "down") {
       A.t += mdt;
@@ -3199,11 +3275,13 @@
         const seq = SEQ[seqName(f, FR)];
         // the liver: a beat where nothing happens yet, then the fold
         const tt = Math.max(0, f.t - FR.delay);
-        w = seqSample(ch, seq, tt, side, f.cur0, OUT, f.ko);
+        if (f.style === "tased") shocked(ch, f, mdt, side, OUT);
+        else w = seqSample(ch, seq, tt, side, f.cur0, OUT, f.ko);
         if (tt >= seq[seq.length - 1][1]) { f.phase = "down"; f.t = 0; }
       } else if (f.phase === "down") {
         f.t += mdt;
         const key = keysOf(ch)[lieName(f, FR)];
+        if (f.style === "tased") shocked(ch, f, mdt, side, OUT); else
         mirrorInto(key, side, OUT);
         if (!f.dead) OUT[2] += (variant === "face" ? -1 : 1) * 0.025 * Math.sin(ch.breath * 2.4);   // he is still breathing
         if (!f.hold && f.t >= f.dur) MP.getUp(ch);
@@ -3264,22 +3342,22 @@
 
     if (!(f && f.on)) hurtPose(ch, mdt, moving);
 
-    // ---- TASER CONTACT: a short involuntary whole-body lock over whatever
-    // pose owns the actor. systems/taserfx.js raises only this timer. ----
+    // ---- THE CURRENT IN A MAN WHO IS NOT GOING DOWN (belted in a car, held up
+    // by somebody): the same lock where he is. On his way down it is shocked()'s. ----
     if (ch.taserT > 0) {
       const td = Math.max(0.18, ch.taserDur || 0.72);
       ch.taserT = Math.max(0, ch.taserT - dt);
-      const strength = Math.min(1, ch.taserT / Math.min(0.16, td));
-      const buzz = Math.sin((td - ch.taserT) * 92) * strength;
-      ch.body.rotation.x -= 0.14 * strength;
-      ch.body.rotation.z += buzz * 0.055;
-      if (ch.parts.la) { ch.parts.la.rotation.x -= 0.38 * strength; ch.parts.la.rotation.z += 0.42 * strength + buzz * 0.05; }
-      if (ch.parts.ra) { ch.parts.ra.rotation.x -= 0.42 * strength; ch.parts.ra.rotation.z -= 0.44 * strength + buzz * 0.05; }
-      if (J.la) J.la.rotation.x -= 0.50 * strength;
-      if (J.ra) J.ra.rotation.x -= 0.54 * strength;
-      if (ch.parts.ll) ch.parts.ll.rotation.x -= 0.18 * strength + buzz * 0.025;
-      if (ch.parts.rl) ch.parts.rl.rotation.x += 0.16 * strength - buzz * 0.025;
-      if (ch.neck) { ch.neck.rotation.x -= 0.16 * strength; ch.neck.rotation.z -= buzz * 0.065; }
+      if (!ch.taserT) ch.taserDur = 0;
+      if (!(f && f.on)) {
+        const k = Math.min(1, ch.taserT / Math.min(0.16, td), (td - ch.taserT) / 0.05), p = Math.sin((td - ch.taserT) * 119.4) * k, P = ch.parts, b = ch.body.rotation;
+        b.x -= 0.07 * k; b.z += 0.014 * p;
+        for (let i = 0; i < 2; i++) {
+          const A = i ? P.ra : P.la, E = i ? J.ra : J.la, q = i ? -1 : 1;
+          if (A) { A.rotation.x = lerp(A.rotation.x, -0.42, k) + 0.05 * p * q; A.rotation.z = lerp(A.rotation.z, 0.09 * q, k); }
+          if (E) E.rotation.x = lerp(E.rotation.x, -1.75, k) + 0.08 * p * q;
+        }
+        if (ch.neck) { ch.neck.rotation.x -= 0.26 * k; ch.neck.rotation.z += 0.05 * p; }
+      }
     }
   };
 

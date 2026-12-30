@@ -17,9 +17,14 @@
      • the DUTY BELT — a band that follows this body's real waist/pelvis
        section (entities/character.js torsoShape: the column and the pelvis
        rings, the belly and seat relief), stitched edges, buckle, keepers;
-     • the HOLSTER with the pistol grip on the strong (right, -x) hip, butt
-       to the rear (a taser holster, yellow grip, on a corrections officer —
-       a CO inside the walls carries no firearm); a detective's pancake;
+     • the HOLSTER on the strong (right, -x) hip, in the place and by the solve
+       the player's is (character.js charHipSeat), and in it the pistol he
+       really carries, the same model that comes out in his hand (opts.gun; it
+       was four boxes far round his back that nobody could see). A corrections
+       officer has a taser there: a CO inside the walls carries no firearm;
+     • a patrol officer's TASER on the other side, grip forward: his gun hand
+       comes across for it, so he can never mistake the one for the other;
+     • what is OUT of its holster is not in it (show(): the holster stays);
      • magazine pouch, RADIO with antenna, TORCH in its belt ring (hidden
        while a guard's torch is in his hand), the CUFF CASE (the case that
        used to be handcuffs.js's — it lives here now), a CO's key ring;
@@ -41,7 +46,7 @@
    API
      CBZ.dutyKit.wear(ch, rec)   dress/strip: rec.duty names the kit
                                  ("police" | "corrections" | "sheriff" |
-                                 "security" | "swat" | "detective"); anything
+                                 "security" | "swat" | "detective" | "sidearm"); anything
                                  else strips it. city/outfits.js recolorRig
                                  calls it for every dress, so a corpse swap or
                                  a re-dress takes the belt with the shirt.
@@ -68,7 +73,7 @@
   const KINDS = {
     police: {
       belt: 0x111316, beltH: 0.057, buckle: SILVER, badge: { shape: "shield", metal: SILVER, enamel: ENAMEL },
-      gun: "pistol", gunAt: -124, mags: [120], torch: 148, radio: 134, cuffs: 164, keepers: [180, -160, -145], straps: 1, mic: 1,
+      gun: "pistol", taser: 64, mags: [34], torch: 118, radio: 138, cuffs: 164, keepers: [180, -160, -140], straps: 1, mic: 1,
     },
     corrections: {
       belt: 0x111316, beltH: 0.057, buckle: SILVER, badge: { shape: "shield", metal: GOLD, enamel: 0x2a3b2c },
@@ -76,7 +81,7 @@
     },
     sheriff: {
       belt: 0x3a2617, beltH: 0.057, buckle: GOLD, badge: { shape: "star", metal: GOLD },
-      gun: "pistol", gunAt: -124, mags: [120], torch: 148, radio: 134, cuffs: 164, keepers: [180, -160, -145], straps: 1, mic: 1,
+      gun: "pistol", taser: 64, mags: [34], torch: 118, radio: 138, cuffs: 164, keepers: [180, -160, -140], straps: 1, mic: 1,
     },
     security: {
       belt: 0x121417, beltH: 0.05, buckle: SILVER, badge: { shape: "shield", metal: SILVER, enamel: 0x2a2d33 },
@@ -84,12 +89,14 @@
     },
     swat: {
       belt: 0x1b1e19, beltH: 0.06, buckle: GUNMETAL,
-      gun: "pistol", gunAt: -124, mags: [120, 138], cuffs: 160, keepers: [180, -160, -145],
+      gun: "pistol", mags: [120, 138], cuffs: 160, keepers: [180, -160, -145],
     },
     detective: {
       belt: 0x2a1c12, beltH: 0.034, buckle: SILVER, beltBadge: { shape: "shield", metal: GOLD, enamel: ENAMEL, at: 11 },
-      gun: "pancake", gunAt: -122, keepers: [],
+      gun: "pistol", keepers: [],
     },
+    // anybody else with a pistol on him (city/hipguns.js): the holster on his own belt, and nothing else
+    sidearm: { gun: "pistol", keepers: [], bare: 1 },
   };
 
   // Convert sRGB palette hexes to linear vertex colours (matching combatkit.js)
@@ -230,6 +237,64 @@
     prism(B, F, seal, c0 + 0.0028 * m, 0.0012 * m, spec.enamel != null ? spec.enamel : spec.metal);
   }
 
+  /* THE GUN IN ITS HOLSTER, as triangles: the weapon's own model and the holster cut
+     for it (systems/holsterprops.js holsteredPistolModel), its colours in the corners.
+     Once a gun. In the model's own space: muzzle -z, its left side to the body. */
+  const GUNS = new Map(), _gv = new THREE.Vector3(), _gm = new THREE.Matrix4(), _gn = new THREE.Matrix3(), _gc = new THREE.Color();
+  function gunIn(id) {
+    let G = GUNS.get(id);
+    if (G !== undefined) return G;
+    let model = null; G = null;
+    try { model = CBZ.holsteredPistolModel ? CBZ.holsteredPistolModel(id) : null; } catch (e) {}
+    if (!model) return null;                                 // (too early: ask again)
+    const hol = model.children.find((o) => o.name === "holster");
+    const part = (root, not) => {
+      const P = [], N = [], C = [];
+      (function walk(o, m) {
+        if (o === not || o.visible === false) return;
+        o.updateMatrix(); m = o === model ? new THREE.Matrix4() : new THREE.Matrix4().multiplyMatrices(m, o.matrix);
+        const g = o.isMesh && o.geometry, a = g && g.attributes.position;
+        if (a && (o !== model || root === model)) {
+          const nn = g.attributes.normal, vc = g.attributes.color, ix = g.index, mt = Array.isArray(o.material) ? o.material[0] : o.material;
+          _gm.copy(m); _gn.getNormalMatrix(_gm); _gc.set(mt && mt.color ? mt.color : 0x222222); const lh = lin(_gc.getHex()), r = (lh >> 16 & 255) / 255, gr = (lh >> 8 & 255) / 255, b = (lh & 255) / 255, use = vc && mt && mt.vertexColors;
+          for (let i = 0, n = ix ? ix.count : a.count; i < n; i++) {
+            const j = ix ? ix.getX(i) : i;
+            _gv.fromBufferAttribute(a, j).applyMatrix4(_gm); P.push(_gv.x, _gv.y, _gv.z);
+            if (nn) _gv.fromBufferAttribute(nn, j).applyMatrix3(_gn).normalize(); else _gv.set(0, 1, 0); N.push(_gv.x, _gv.y, _gv.z);
+            C.push(r * (use ? vc.getX(j) : 1), gr * (use ? vc.getY(j) : 1), b * (use ? vc.getZ(j) : 1));
+          }
+        }
+        for (const c of o.children) walk(c, m);
+      })(root, new THREE.Matrix4());
+      return { P, N, C };
+    };
+    const gun = part(model, hol), holster = hol ? part(hol) : { P: [], N: [], C: [] }, box = new THREE.Box3();
+    for (const S of [gun, holster]) for (let i = 0; i < S.P.length; i += 3) box.expandByPoint(_gv.set(S.P[i], S.P[i + 1], S.P[i + 2]));
+    G = { id, gun, holster, box, k: (CBZ.weaponHeldScale && CBZ.weaponHeldScale(id)) || model.scale.x };
+    GUNS.set(id, G);
+    return G;
+  }
+  // where that gun lies on this body, in his body's own units: { p, q, k }
+  function seatOf(ch, G, deg, off, cross) {
+    const S = CBZ.charHipSeat && CBZ.charHipSeat(ch, deg, off, cross);
+    if (!S || !G) return null;
+    const b = G.box, k = G.k;
+    // (grip to the front, the gun shows him its other side: the seat measures from the face that lies on him)
+    const p = new THREE.Vector3(S.seat.clr - b.min.x * k, -(b.min.y + b.max.y) / 2 * k, S.seat.rise - b.max.z * k).applyQuaternion(S.q).add(S.pos);
+    return { p, q: S.q, k };
+  }
+  const HAND_CLASS = /^(sidearm|deagle|revolver|uzi)$/;
+  const gunIdOf = (name) => { const id = CBZ.weaponIdFromName ? CBZ.weaponIdFromName(name) : name; return HAND_CLASS.test(id) ? id : null; };
+  function putPart(B, S, at, from) {
+    const v = new THREE.Vector3(), i0 = B.i.length;
+    for (let i = 0; i < S.P.length; i += 3) {
+      v.set(S.P[i], S.P[i + 1], S.P[i + 2]).multiplyScalar(at.k).applyQuaternion(at.q).add(at.p); B.p.push(v.x, v.y, v.z);
+      v.set(S.N[i], S.N[i + 1], S.N[i + 2]).applyQuaternion(at.q); B.n.push(v.x, v.y, v.z);
+      B.c.push(S.C[i], S.C[i + 1], S.C[i + 2]); B.i.push(B.p.length / 3 - 1);
+    }
+    return [i0, B.i.length];
+  }
+
   // ---- the body's real section: ONE owner, entities/character.js
   // (CBZ.bodySection). The player's stowed-pistol mount (charMounts) seats on
   // the same outline this belt is built round, so the two never disagree.
@@ -276,7 +341,9 @@
     if (!K || !S || !P || !S.at || !S.pel || !CBZ.bodySection) return null;
     opts = opts || {};
     const m = 1 / scaleOf(ch);                                // metres -> model units
-    const gun = opts.noGun ? null : K.gun, torch = K.torch != null && !opts.torchOut;
+    const want = opts.gun ? gunIdOf(opts.gun) : null;                     // (what he carries; a pistol if nobody said)
+    const gun = opts.noGun ? null : K.gun === "taser" ? "taser" : want || (K.gun === "pistol" ? "sidearm" : null), torch = K.torch != null && !opts.torchOut;
+    const gunOut = !!(gun && opts.gunOut), taser = K.taser != null && !opts.noTaser, taserOut = taser && !!opts.taserOut;
     const shirt = opts.shirt != null ? opts.shirt | 0 : 0x24407a;
     const collar = ch.skinSlots && ch.skinSlots.collar && ch.skinSlots.collar[0];
     const cw = collar && collar.geometry && collar.geometry.parameters ? collar.geometry.parameters.width / 2 : S.nRx + 0.05;
@@ -285,13 +352,14 @@
     // opts.concealed: a jacket over the belt (a detective in his suit): the
     // belt and all on it are under it, unseen, and the shield is on the breast
     const plate = opts.over && opts.over.attributes ? opts.over : null, straps = K.straps && !plate && opts.straps !== false, store = opts.store !== false, concealed = !!opts.concealed;
-    const key = S.key + "|" + kind + "|" + (gun || "-") + "|" + (torch ? 1 : 0) + "|" + (straps ? shirt : 0) + "|" + m.toFixed(4) + "|" + cw.toFixed(3) + (concealed ? "|c" : "") + (plate ? "|v" + plate.uuid : "");
+    const key = S.key + "|" + kind + "|" + (gun || "-") + (gunOut ? "o" : "") + (taser ? taserOut ? "to" : "t" : "") + "|" + (torch ? 1 : 0) + "|" + (straps ? shirt : 0) + "|" + m.toFixed(4) + "|" + cw.toFixed(3) + (concealed ? "|c" : "") + (plate ? "|v" + plate.uuid : "");
     if (store && GEO[key]) return GEO[key];
     const B = new Builder();
     const clr = 0.003 * m;
     // ---- THE BELT: the trousers' waistband is the pelvis top, and the belt
     // covers the shirt's tuck line there
-    const bh = K.beltH * m, top = S.pTop + 0.005 * m, bot = top - bh, tB = 0.0045 * m;
+    const parts = {}, seats = {};
+    const bh = (K.beltH || 0.04) * m, top = S.pTop + 0.005 * m, bot = top - bh, tB = 0.0045 * m;
     if (!concealed) {
       // the belt is cinched: ~1 mm off the shirt, so a seated thigh rising into
       // the crease meets it where it meets the body, not a centimetre proud
@@ -334,6 +402,7 @@
         const s = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
         return Math.min(bh * 0.4, 0.021 * m) * s(8, 24, a) * (1 - s(100, 122, a));
       };
+      if (!K.bare) {
       // rows: [height above bot, colour, lifts with the lower edge, how far out
       // (0 = on the body, 1 = full thickness), edge tilt]. The edges are ROUNDED
       // back to the body: a leather belt's edge is a rolled, burnished curve,
@@ -357,6 +426,7 @@
         }
         for (let j = 0; j < NS; j++) B.q(ring[j][0], ring[j + 1][0], ring[j + 1][1], ring[j][1]);
       }
+      }
       const rad = (d) => d * Math.PI / 180;
       const beltF = (deg) => {                                    // a frame ON the belt's outer face
         const th = rad(deg), p = samplesAt(outer, th);
@@ -365,7 +435,7 @@
       const ym = (bot + top) / 2;
       // buckle + keepers
       const bF = beltF(0);
-      box(B, bF, 0, ym, 0.003 * m, (K.beltH > 0.04 ? 0.062 : 0.045) * m, bh * 0.82, 0.006 * m, K.buckle);
+      if (!K.bare) box(B, bF, 0, ym, 0.003 * m, (K.beltH > 0.04 ? 0.062 : 0.045) * m, bh * 0.82, 0.006 * m, K.buckle);
       for (const d of K.keepers) {
         const F = beltF(d);
         box(B, F, 0, ym, 0.003 * m, 0.02 * m, bh, 0.006 * m, K.belt);
@@ -375,28 +445,15 @@
       // outlines the hanging kit must clear (body below the belt, and the belt)
       const lowBody = span(ch, top - 0.30 * m, top, 6);
       const hang = (deg, h, w) => hangFrame(rad(deg), top - h, top, w, [outer, lowBody], clr);
-      // ---- THE GUN SIDE (-x, the wearer's right): holster, grip butt to the rear
-      if (gun) {
-        const F = hang(K.gunAt, 0.24 * m, 0.10 * m);
-        const L = K.belt;
-        if (gun === "pistol") {
-          box(B, F, 0.004 * m, top + 0.012 * m - 0.045 * m, 0.025 * m, 0.092 * m, 0.09 * m, 0.05 * m, L);   // trigger-guard body
-          box(B, F, 0.02 * m, top - 0.078 * m - 0.06 * m, 0.021 * m, 0.048 * m, 0.12 * m, 0.042 * m, L);    // slide / barrel
-          box(B, F, 0.004 * m, top + 0.012 * m, 0.028 * m, 0.05 * m, 0.012 * m, 0.054 * m, tone(L, 0.12)); // welt at the mouth
-          const G = lean(F, 0.34, top + 0.006 * m);
-          box(B, G, -0.018 * m, 0.036 * m, 0.025 * m, 0.032 * m, 0.095 * m, 0.03 * m, GRIP);           // the pistol grip
-          box(B, G, -0.018 * m, 0.064 * m, 0.025 * m, 0.036 * m, 0.012 * m, 0.036 * m, L);              // retention strap
-        } else if (gun === "taser") {
-          box(B, F, 0.006 * m, top - 0.055 * m, 0.024 * m, 0.075 * m, 0.13 * m, 0.048 * m, L);
-          const G = lean(F, 0.3, top);
-          box(B, G, -0.014 * m, 0.03 * m, 0.024 * m, 0.03 * m, 0.07 * m, 0.03 * m, TASER);
-        } else {                                                 // a detective's pancake, high and tight
-          const Fp = hang(K.gunAt, 0.12 * m, 0.09 * m);
-          box(B, Fp, 0.006 * m, top - 0.045 * m, 0.018 * m, 0.088 * m, 0.11 * m, 0.036 * m, tone(L, 0.05));
-          const G = lean(Fp, 0.36, top);
-          box(B, G, -0.016 * m, 0.035 * m, 0.02 * m, 0.03 * m, 0.085 * m, 0.028 * m, GRIP);
-        }
-      }
+      // ---- THE GUN SIDE (-x, the wearer's right), and the taser across from it
+      const side = (name, id, deg, cross, out) => {
+        const G = gunIn(id), at = seatOf(ch, G, deg, K.bare ? 0.003 : 0.007, cross);
+        if (!at) return;
+        putPart(B, G.holster, at); seats[name] = Object.assign({ id }, at);
+        if (!out) parts[name] = putPart(B, G.gun, at);
+      };
+      if (gun) side("gun", gun, null, false, gunOut);
+      if (taser) side("taser", "taser", K.taser, true, taserOut);
       // ---- magazine pouches (double, flapped) on the support side
       for (const d of (K.mags || [])) {
         const F = hang(d, 0.085 * m, 0.08 * m);
@@ -496,7 +553,7 @@
     }
     if (straps) epaulettes(B, ch, m, cw, tone(shirt, -0.08), clr);
     const g = B.geometry();
-    g.userData.dutyKit = { kind, gun: concealed ? null : gun || null, torch: torch && !concealed, belt: concealed ? null : { top, bot, ring: NS } };
+    g.userData.dutyKit = { kind, parts, seats, gun: concealed ? null : gun || null, torch: torch && !concealed, belt: concealed ? null : { top, bot, ring: NS } };
     return store ? (GEO[key] = g) : g;
   }
   // the cuff case, real size (metres) — was entities/handcuffs.js buildPouch
@@ -574,9 +631,9 @@
     if (shirt == null) shirt = c.torso != null ? c.torso : 0x24407a;
     // the player's own pistol is systems/holsterprops.js's (it shows the gun he
     // actually owns); his uniform brings no second holster
-    const opts = { shirt: shirt, noGun: ch === CBZ.playerChar, torchOut: false };
-    const cur = ch._dutyKit;
-    if (cur && cur.userData.kind === kind && cur.userData.shirt === shirt && cur.parent === ch.body) return cur;
+    const cur = ch._dutyKit, gunId = (rec && rec.gun && gunIdOf(rec.gun)) || (cur && cur.userData.opts && cur.userData.opts.gun) || null;
+    const opts = { shirt: shirt, noGun: ch === CBZ.playerChar, noTaser: ch === CBZ.playerChar, torchOut: false, gun: gunId };
+    if (cur && cur.userData.kind === kind && cur.userData.shirt === shirt && cur.parent === ch.body && (cur.userData.opts.gun || null) === gunId) return cur;
     const g = geometry(ch, kind, opts);
     if (!g) { strip(ch); return null; }
     let mesh = cur;
@@ -593,6 +650,31 @@
     if (CBZ.humanArmGearFit) CBZ.humanArmGearFit(ch, "duty-kit", [mesh], 0.006);
     return mesh;
   }
+  /* WHAT IS IN HIS HAND IS NOT ON HIS HIP. out: { gun, taser }, true while it is
+     drawn. The next of the cached kits (a holster with nothing in it); the real
+     body blanks those triangles in its own copy (people.js refitKit). */
+  function show(ch, out) {
+    const k = ch && ch._dutyKit, o = k && k.userData.opts;
+    if (!o) return;
+    const g = !!out.gun, t = !!out.taser;
+    if (!!o.gunOut === g && !!o.taserOut === t) return;
+    const n = Object.assign({}, o, { gunOut: g, taserOut: t, torchOut: k.userData.torchOut }), geo = geometry(ch, k.userData.kind, n);
+    if (geo) { k.geometry = geo; k.userData.opts = n; }
+  }
+  // another gun in the same holster place (bought, given, taken off somebody)
+  function arm(ch, id) {
+    const k = ch && ch._dutyKit, o = k && k.userData.opts;
+    if (!o || o.noGun || (o.gun || "sidearm") === id || KINDS[k.userData.kind].gun === "taser") return;
+    const n = Object.assign({}, o, { gun: id, torchOut: k.userData.torchOut }), geo = geometry(ch, k.userData.kind, n);
+    if (geo) { k.geometry = geo; k.userData.opts = n; }
+  }
+  // which holster he has, and where in his body's frame its gun lies: { p, q, k, id } or null
+  function seat(ch, name) {
+    const k = ch && ch._dutyKit, u = k && k.geometry && k.geometry.userData.dutyKit;
+    if (!u || !u.gun && name === "gun") return null;
+    return (k.userData.seats && k.userData.seats[name]) || u.seats[name] || null;
+  }
+
   // a guard's torch lives in ONE place: in his hand while it is out, else on
   // his belt (entities/guards.js flashlightOn drives the hand torch)
   let sweepT = 0;
@@ -628,6 +710,7 @@
     geometry: geometry,
     wear: wear,
     strip: strip,
+    show: show, seat: seat, arm: arm, gunIdOf: gunIdOf,
     sweep: sweep,
   };
 })();

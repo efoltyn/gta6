@@ -2245,6 +2245,9 @@
     if (over < CBZ.CONFIG.ROAD_SPEED_HOLD || ticketCD > 0) return;
     over = 0;
     if (!copSees(p.x, p.z, 46)) return;                   // unseen is unpunished
+    // out in the towns it is a stop, not a manhunt: lights behind you, and a man at your window (frontier/beat.js)
+    const B = CBZ.frontier && CBZ.frontier.beat;
+    if (B && B.fast(mph, limit, car)) { ticketCD = 40; return; }
     ticketCD = 22;                                        // don't stack tickets
     ticketed++;
     if (CBZ.cityCrime) CBZ.cityCrime(18, { type: "speed", x: p.x, z: p.z });
