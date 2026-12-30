@@ -848,7 +848,7 @@
   // a waist-high card reader post
   function cardpost(box, x, y, z, fx, fz) {
     return !!stand(box, "cardpost", function (k) {
-      const S = 0xaab1b7, D = 0x101214; k.box(0, 0.006, 0, 0.24, 0.012, 0.24, S, "metal"); k.prof([[-0.06, 0.012], [0.06, 0.012], [0.06, 0.94], [-0.06, 1.04]], -0.07, 0.07, S, "metal", 0.004); k.box(0, 0.998, 0.004, 0.12, 0.006, 0.12, D, "gloss", 0.695); k.box(0, 1.0055, 0.007, 0.05, 0.002, 0.05, glowOf(0x3f9cff), "glow", 0.695); k.box(0, 0.78, 0.0615, 0.09, 0.14, 0.004, D, "gloss"); k.box(0, 0.82, 0.0645, 0.05, 0.02, 0.002, glowOf(0x46e07a), "glow"); for (let i = 0; i < 12; i++) k.box(-0.024 + (i % 3) * 0.024, 0.792 - ((i / 3) | 0) * 0.02, 0.0645, 0.016, 0.013, 0.003, 0x8d959c, "metal");
+      const S = 0xaab1b7, D = 0x101214; k.box(0, 0.01, 0, 0.24, 0.02, 0.24, S, "metal"); k.prof([[-0.06, 0.018], [0.06, 0.012], [0.06, 0.94], [-0.06, 1.04]], -0.07, 0.07, S, "metal", 0.004); k.box(0, 0.998, 0.004, 0.12, 0.006, 0.12, D, "gloss", 0.695); k.box(0, 1.0055, 0.007, 0.05, 0.002, 0.05, glowOf(0x3f9cff), "glow", 0.695); k.box(0, 0.78, 0.0615, 0.09, 0.14, 0.004, D, "gloss"); k.box(0, 0.82, 0.0645, 0.05, 0.02, 0.002, glowOf(0x46e07a), "glow"); for (let i = 0; i < 12; i++) k.box(-0.024 + (i % 3) * 0.024, 0.792 - ((i / 3) | 0) * 0.02, 0.0645, 0.016, 0.013, 0.003, 0x8d959c, "metal");
     }, x, y, z, face(fx, fz), [[0, 0, 0, 0.14, 1.03, 0.14]]);
   }
   // the parcel room's bench `len` along x: a ply top on a steel frame, parcels, scales, a tape gun, string

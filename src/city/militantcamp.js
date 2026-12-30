@@ -193,7 +193,7 @@
       for (const y of [0.05, 1.0, H]) { for (const z of [-D / 2, D / 2]) B.box(L, 0.04, 0.04, P, 0, y, z); for (const x of [-L / 2, L / 2]) B.box(0.04, 0.04, D, P, x, y, 0); }
       for (let i = 1; i < 11; i++) { const x = -L / 2 + i * L / 11; for (const z of [-D / 2, D / 2]) B.box(0.014, H, 0.014, 0x6d675e, x, H / 2, z); }
       for (let i = 1; i < 9; i++) { const z = -D / 2 + i * D / 9; for (const x of [-L / 2, L / 2]) B.box(0.014, H, 0.014, 0x6d675e, x, H / 2, z); }
-      for (let i = 0; i < 9; i++) B.box(0.32, 0.02, D + 0.3, i & 1 ? TIN : 0x776f64, -L / 2 + 0.14 + i * 0.3, H + 0.06, 0, 0.03, 0, 0);
+      for (let i = 0; i < 9; i++) B.box(0.32, 0.02, D + 0.3, i & 1 ? TIN : 0x776f64, -L / 2 + 0.14 + i * 0.3, H + 0.06 + (i & 1) * 0.015, 0, 0.03, 0, 0);      // (they lap: every other sheet lies on its neighbours)
       B.box(0.1, 0.12, 0.06, 0xa88d4a, L * 0.22, 1.0, D / 2 + 0.04); B.box(1.7, 0.05, 0.7, 0x6f6449, -0.2, 0.03, -0.5);
       return B.geo();
     });
@@ -493,6 +493,7 @@
     const grp = new THREE.Group(); grp.name = "kites-camp:" + camp.id; grp.userData.dynamic = true;       // (merged already, and hidden by distance here: core/batch.js keeps out)
     function mesh(list, mat, name) {
       if (!merge || !list.length) return null;
+      if (CBZ.facadeOpenings) CBZ.facadeOpenings.apartGeos(list.map(function (q) { return [q]; }));      // (no side of one thing in the plane of another's)
       const g = merge(list, false); if (!g) return null;
       g.computeBoundingSphere();
       const m = new THREE.Mesh(g, mat); m.name = "kites-" + name; m.castShadow = true; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); grp.add(m);

@@ -200,7 +200,8 @@
     const c = raw(CBZ.roadLook.paint[name]);
     return k == null ? c : [c[0] * k, c[1] * k, c[2] * k];
   }
-  function Acc(withSec) { this.p = []; this.n = []; this.c = []; this.sec = withSec ? [] : null; this.lane = withSec ? [] : null; }
+  function Acc(withSec) { this.R = []; this.p = []; this.n = []; this.c = [];      // (R: its boxes, for apart)
+    this.sec = withSec ? [] : null; this.lane = withSec ? [] : null; }
   const WHITE3 = [1, 1, 1];
   // (shadeB, shadeC: the colours at b and c where they are not a's)
   Acc.prototype.tri = function (a, b, c, color, up, sa, sb, sc, lane, shadeB, shadeC) {
@@ -223,20 +224,23 @@
   Acc.prototype.quad = function (a, b, c, d, color, up) { this.tri(a, b, c, color, up); this.tri(a, c, d, color, up); };
   // oriented box: centre, half extents along (ux,uz) / up / (vx,vz)
   Acc.prototype.box = function (cx, cy, cz, ux, uz, hl, hh, hw, color, noBottom) {
-    const vx = -uz, vz = ux;
+    const vx = -uz, vz = ux, v0 = this.p.length / 3;
     const P = [];
     for (let i = 0; i < 8; i++) {
       const sl = (i & 1) ? 1 : -1, sw = (i & 2) ? 1 : -1, sy = (i & 4) ? 1 : -1;
       P.push([cx + ux * hl * sl + vx * hw * sw, cy + hh * sy, cz + uz * hl * sl + vz * hw * sw]);
     }
-    const F = [[4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]];
+    const F = [[4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]];      // (each wound to face out)
     if (!noBottom) F.push([0, 1, 3, 2]);
     for (const f of F) this.quad(P[f[0]], P[f[1]], P[f[2]], P[f[3]], color);
+    this.R.push(v0, this.p.length / 3, color ? color.join() : "");
   };
   Acc.prototype.empty = function () { return !this.p.length; };
   Acc.prototype.mesh = function (mat) { const it = this.meshSteps(mat); let r = it.next(); while (!r.done) r = it.next(); return r.value; };
   Acc.prototype.meshSteps = function* (mat) {
     if (!this.p.length) return null;
+    // no face of one box in the plane of another's (city/facade_openings.js)
+    if (this.R.length > 3 && CBZ.facadeOpenings) { const L = []; for (let i = 0; i < this.R.length; i += 3) L.push(this.p, this.n, this.R[i], this.R[i + 1], this.R[i + 2]); yield* CBZ.facadeOpenings.apartSteps(L, false, function () { return true; }); }
     const pSrc = this.p, nSrc = this.n, cSrc = this.c;
     const secSrc = this.sec, laneSrc = this.lane;
     const hasSec = !!secSrc;
@@ -263,13 +267,13 @@
       const r = Math.max(0, Math.min(255, Math.round(cSrc[i3] * 255)));
       const gg = Math.max(0, Math.min(255, Math.round(cSrc[i3 + 1] * 255)));
       const b = Math.max(0, Math.min(255, Math.round(cSrc[i3 + 2] * 255)));
-      const qx = Math.round(x * 200), qy = Math.round(y * 200), qz = Math.round(z * 200);
+      const qx = Math.round(x * 1000), qy = Math.round(y * 1000), qz = Math.round(z * 1000);
       const h = Math.imul(qx, 73856093) ^ Math.imul(qy, 19349663) ^ Math.imul(qz, 83492791);
       const slot = (h ^ (h >>> 16)) & (head.length - 1);
       let id = -1;
       scan: for (let k = head[slot] - 1; k >= 0; k = next[k] - 1) {
         const i0 = source[k] * 3, j = k * 3;
-        if (Math.round(pSrc[i0] * 200) !== qx || Math.round(pSrc[i0 + 1] * 200) !== qy || Math.round(pSrc[i0 + 2] * 200) !== qz ||
+        if (Math.round(pSrc[i0] * 1000) !== qx || Math.round(pSrc[i0 + 1] * 1000) !== qy || Math.round(pSrc[i0 + 2] * 1000) !== qz ||
             uN[j] !== nx || uN[j + 1] !== ny || uN[j + 2] !== nz ||
             uC[j] !== r || uC[j + 1] !== gg || uC[j + 2] !== b) continue;
         if (hasSec) {
@@ -1407,7 +1411,8 @@
         const top = yAt(p, edge);
         const jx = CBZ.hash01 ? CBZ.hash01(Math.round(p.x * 3), Math.round(p.z * 3), 71 + r) : 0.5;
         const jy = CBZ.hash01 ? CBZ.hash01(Math.round(p.z * 3), Math.round(p.x * 3), 13 + r) : 0.5;
-        const y = r === 0 ? top - 0.02 : Math.max(seaY - 2.8, top + rows[r][1] + (jy - 0.5) * 0.45);
+        // (under the shoulder's slope as far as that goes, 70 cm out and 10 down: a stone laid in it by chance shimmered through it)
+        const y = r === 0 ? top - 0.09 : r === 1 ? top - 0.17 - jy * 0.25 : Math.max(seaY - 2.8, top + rows[r][1] + (jy - 0.5) * 0.45);
         return [p.x + p.nx * (lat + side * (r ? (jx - 0.5) * 0.5 : 0)), y, p.z + p.nz * (lat + side * (r ? (jx - 0.5) * 0.5 : 0))];
       }
       for (let i = 0; i < fine.length - 1; i++) {
@@ -2066,7 +2071,7 @@
     for (const s of [-1, 1]) {
       const px = o.x + rx * s * half, pz = o.z + rz * s * half;
       A.box(px, o.y0 + H / 2, pz, o.tx, o.tz, 0.22, H / 2 + 0.3, 0.22, STEELG);
-      A.box(px, o.y0 + 0.3, pz, o.tx, o.tz, 0.5, 0.3, 0.5, col(0x9a9890));                  // footing
+      A.box(px, o.y0 + 0.25, pz, o.tx, o.tz, 0.5, 0.35, 0.5, col(0x9a9890));                 // footing, a hand into the road
       if (CBZ.colliders) { const c = CBZ.orientedCollider ? CBZ.orientedCollider(px, pz, 0.35, 0.35, 0, o.y0 - 1, o.y0 + H + 1)
         : { minX: px - 0.35, maxX: px + 0.35, minZ: pz - 0.35, maxZ: pz + 0.35 }; legs.push(c); CBZ.colliders.push(c); }
     }
@@ -2143,7 +2148,7 @@
           const p = rec.at(s), x = p.x + p.nx * lat, z = p.z + p.nz * lat;
           const y0 = S.heightAt ? S.heightAt(x, z) : 0;
           const A = gantryAcc();
-          A.box(x, y0 + 1.05, z, p.tx, p.tz, 0.05, 1.05, 0.05, POST);
+          A.box(x, y0 + 1.05, z, p.tx, p.tz, 0.03, 1.05, 0.05, POST);      // (as deep as the board, not as its faces: it stood in their plane)
           A.box(x, y0 + 2.1, z, -p.tz, p.tx, 0.62, 0.3, 0.035, BACK);
           // +s traffic: the board faces back along the road; the road turns
           // toward the centre, on +n (its left) when sg > 0

@@ -55,14 +55,14 @@
         });
         const steps = "wide";
         if (grand) {
-          H.portico({ w: pw, n: nC, d: dep, y1: y1, ent: eh, order: order, r: r, col: white, ped: 0.40, back: 5, roof: ["seam", EK.shade(roof, 1.1)], oculus: 0.42, deck: 0.14, steps: steps, floor: ["slab", 0xd2cbb8] });
+          H.portico({ w: pw, n: nC, d: dep, y1: y1, ent: eh, order: order, r: r, col: white, ped: 0.40, back: 5, roof: ["seam", EK.shade(roof, 1.1)], oculus: 0.42, deck: 0.15, steps: steps, floor: ["slab", 0xd2cbb8] });
           const ry = H.hip(plate, [[-0.44, -0.02], [0, 0.2], [D * 0.27, D * 0.27 * 0.62]], "slate", roof, { hips: EK.shade(roof, 1.25), eave: false, flat: EK.shade(roof, 0.9) }), i = D * 0.27 + 0.18;
           S.balustrade([[-W / 2 + i, -i], [W / 2 - i, -i], [W / 2 - i, -D + i], [-W / 2 + i, -D + i]], ry + 0.02, 0.95, white, { closed: true, bay: 2.6 });
           if (spec.cupola !== false && W > 20) H.cupola(0, -D / 2, ry + 0.1, 2.6, { col: white, roofCol: spec.dome || 0x5f8f7c, h: 1.9, sink: 0.2 });
           for (const s of [-1, 1]) S.chimney(s * (W / 2 - i - 1.1), -D * 0.5, ry - 1.4, ry + 2.3, 1.25, 0.8, "brick", 0xa05a44, { cap: white, pots: 3 });
         } else {
           const base = 0.05, rs = (W / 2 + 0.4) * 0.42;
-          H.portico({ w: W + 0.12, n: nC, d: dep, y1: y1, ent: eh, order: order, r: r, col: white, deck: 0.14, steps: null, floor: ["boards", 0x8f8a80], antae: false });
+          H.portico({ w: W + 0.12, n: nC, d: dep, y1: y1, ent: eh, order: order, r: r, col: white, deck: 0.15, steps: null, floor: ["boards", 0x8f8a80], antae: false });
           S.gable(-W / 2 - SK, W / 2 + SK, -D - SK, dep - 0.42, plate - 0.02, rs, spec.roofLay || "slate", roof, { over: 0.44, verge: 0.5, vergeB: 0.44, trim: white, soffit: white, wallLay: "plain", wallCol: EK.shade(white, 0.97), wallC: 0.02, caps: EK.shade(roof, 1.2), board: 0.3 });
           for (let q = 0; q < 5; q++) { const e = (W / 2) * (q + 0.5) / 5; H.mass(-W / 2 + e, W / 2 - e, plate - 0.1, plate + rs * (q + 0.5) / 5, -D, 0); }
           if (rs > 1.25) { const oy = plate + rs * 0.36, R = Math.min(0.42, rs * 0.2); S.sash(-R, R, oy - R, oy + R, dep - 0.34, { arch: R, nx: 2, ny: 2, sill: false, frame: white, room: false, deep: 0.03 }); S.rake(EK.arc(0, oy, R, Math.PI, -Math.PI, 16).slice(0, -1), dep - 0.4, P.archi(0.12, 0.09), "plain", white, { closed: true }); }

@@ -500,11 +500,12 @@
     const top = r.y < 0.1 ? r.y + 0.15 : r.y + (fin || FINISH);
     h.b.lbox(cx(r), top - 0.02, cz(r), w, 0.04, d, P.floor, { cast: false, mat: shellFloorMat(P.floor) });
     if (dark) return;
-    // FLUSH with the slab's underside (fh - 0.20), 1 cm deep: from the street
+    // FLUSH with the slab's underside (fh - 0.20), 4 mm deep (a program's own
+    // strips are 1 cm deep, and one may cross it): from the street
     // it is the lit ceiling of the floor; walked into, the fit-out's finished
     // ceiling (at ceil - 0.012) covers it and its own fixtures take over. The
     // old strip hung 8 cm below that ceiling as a glowing slab in mid-air.
-    const m = h.b.lbox(cx(r), r.y + ceilOff(h, r.y), cz(r), Math.min(w * 0.6, 8.0), 0.01, 0.5, P.light,
+    const m = h.b.lbox(cx(r), r.y + ceilOff(h, r.y) + 0.003, cz(r), Math.min(w * 0.6, 8.0), 0.004, 0.5, P.light,
       { emissive: P.light, ei: 0.32, cast: false });
     ceilingStrip(m);
   }
@@ -3381,7 +3382,7 @@
       }
     }
 
-    shell(h, r);
+    shell(h, r, true);      // (the corridor hangs its own strip light, below)
     const anchors = [], beds = [];
     // a wall RUNNING along the corridor at a fixed cross coordinate
     const wallRun = function (crossAt, a, b2, gap, gapW) {
@@ -3694,7 +3695,7 @@
     // card reader beside the opening on the office side
     { const lf = A0.at(D0 + 0.5, 0.5 + 0.03);
       h.b.lbox(lf.x, y + 1.03, lf.z, A0.along ? 0.92 : 0.04, 2.04, A0.along ? 0.04 : 0.92, 0x4a5058, { cast: false });
-      const cr = A0.at(D0 - 0.07, 0.75);
+      const cr = A0.at(D0 - PWT / 2 - 0.006, 0.75);      // (on the wall: its face was the wall's)
       h.b.lbox(cr.x, y + 1.2, cr.z, A0.along ? 0.02 : 0.08, 0.12, A0.along ? 0.08 : 0.02, 0x14181e, { cast: false });
       h.b.lbox(cr.x - A0.nx * 0.012, y + 1.24, cr.z - A0.nz * 0.012, A0.along ? 0.004 : 0.03, 0.012, A0.along ? 0.03 : 0.004, 0x39d98a, { cast: false, emissive: 0x39d98a, ei: 0.8 }); }
     // THE CONTROL ROOM: the old program on its own rect, arriving through that door
@@ -5391,10 +5392,8 @@
       const n = Math.max(1, Math.ceil((b2 - a) / seg)), st = (b2 - a) / n;
       for (let q = 0; q < n; q++) {
         const lap = opt.lap || 0, c0 = a + st * q - lap, c1 = a + st * (q + 1) + lap;
-        // (what laps its neighbours never lies in their plane: four depths, 0.3 mm apart, by row and by piece)
-        const off = face - (lap ? e.s * ((opt.row & 1) * 2 + (q & 1)) * 0.0003 : 0);
-        if (e.axis === "d") F.fbox(kind, off, (c0 + c1) / 2, y0 - lap, y1 + lap, proud, c1 - c0, col, mask);
-        else F.fbox(kind, (c0 + c1) / 2, off, y0 - lap, y1 + lap, c1 - c0, proud, col, mask);
+        if (e.axis === "d") F.fbox(kind, face, (c0 + c1) / 2, y0 - lap, y1 + lap, proud, c1 - c0, col, mask);
+        else F.fbox(kind, (c0 + c1) / 2, face, y0 - lap, y1 + lap, c1 - c0, proud, col, mask);
       }
     }
     return runs;
@@ -5410,11 +5409,10 @@
       if (c.yt > 0 && c.yt < F.CL) ys.push(c.yt);
     }
     ys.sort(function (p, q) { return p - q; });
-    let row = 0;      // (of those that are drawn: two doors of one height made a row of nothing, and the ones above and below it lay in one plane)
     for (let i = 0; i < ys.length - 1; i++) {
       const y0 = ys[i], y1 = ys[i + 1];
       if (y1 - y0 < 0.01) continue;
-      stateRun(F, e, y0, y1, 0.006, "plaster", col, { exact: true, lap: 0.003, row: row++, seg: 2.2, min: 0.02, mask: e.axis === "d" ? F.nbit(e.s, 0) : F.nbit(0, e.s) });      // (lap: edge on edge the wall showed a dotted crack at every door's height)
+      stateRun(F, e, y0, y1, 0.006, "plaster", col, { exact: true, lap: 0.001, seg: 2.2, min: 0.02, mask: e.axis === "d" ? F.nbit(e.s, 0) : F.nbit(0, e.s) });      // (lap: edge on edge the wall showed a dotted crack at every door's height)
     }
   }
   function stateTrim(F, room) {
@@ -6273,7 +6271,6 @@
           }
         }
       };
-      B.still = true;      // (its plaster is all that stands before its walls: no pull by the slope, or the frames and casings of the next room come through as dotted lines, city/fitout.js stillMat)
       if (info.fin) lay(info.fin, null, null, true);
       const dec = info.decals || [];
       for (let i = 0; i < dec.length; i++) { const q = dec[i]; if (q.wall) { if (B.decalWall) B.decalWall(q.id, q.x, q.y, q.z, q.w, q.h, q.nx, q.nz, 0.6, q.uv); } else if (B.decal) B.decal(q.id, q.x, q.z, q.w, q.d, q.y, q.yaw); }
@@ -7791,9 +7788,9 @@
     // `alongLat` = the wall runs laterally.
     function doorway(D, l, gw, alongLat, into) {
       const hd = 2.25;
-      for (const s of [-1, 1]) {
-        if (alongLat) B(A.at(D, l + s * (gw / 2 + 0.04)), 0, 0.08, hd, PWT + 0.05, FED.steel);
-        else B(A.at(D + s * (gw / 2 + 0.04), l), 0, PWT + 0.05, hd, 0.08, FED.steel);
+      for (const s of [-1, 1]) {      // (each jamb stands 1 cm into the opening, before the wall's own end)
+        if (alongLat) B(A.at(D, l + s * (gw / 2 + 0.035)), 0, 0.09, hd, PWT + 0.05, FED.steel);
+        else B(A.at(D + s * (gw / 2 + 0.035), l), 0, PWT + 0.05, hd, 0.09, FED.steel);
       }
       // the head, then a REAL door in the opening (it used to be a leaf
       // painted standing open against the wall: a door you could not shut),
@@ -8671,7 +8668,8 @@
         const len = s[1] - s[0];
         if (len < 0.05) continue;
         wb((s[0] + s[1]) / 2, 0, 0, H, len, CV_WT, hex, { solid: true });
-        for (const sd of [-1, 1]) wb((s[0] + s[1]) / 2, sd * (CV_WT / 2 + 0.01), 0, 0.14, len, 0.02, skirt);
+        const b0 = s[0] + (s[0] > lo ? 0.11 : 0), b1 = s[1] - (s[1] < hi ? 0.11 : 0);      // (from casing to casing: 1 cm into each)
+        if (b1 - b0 > 0.02) for (const sd of [-1, 1]) wb((b0 + b1) / 2, sd * (CV_WT / 2 + 0.01), 0, 0.14, b1 - b0, 0.02, skirt);
         CIVIC.walls++;
       }
       for (const g of G) {
@@ -9113,7 +9111,7 @@
       for (let i = 1; i <= n; i++) {
         const top = base + i * rise - F.y, dc = dStart + (i - 0.5) * go, dFront = dStart + (i - 1) * go;
         F.box(dc, lc, 0, top, W, go + 0.004, MARBLE, { stair: true, cast: i === n });
-        F.box(dFront + 0.035, lc, top - 0.03, 0.03, W + 0.04, 0.07, NOSE, { stair: true });
+        F.box(dFront + 0.025, lc, top - 0.026, 0.03, W + 0.04, 0.07, NOSE, { stair: true });      // (8 mm before the riser, 4 mm over the tread)
         F.box(dc, lc, top, 0.012, 1.9, go - 0.02, CV.red, { stair: true });
         F.box(dFront + 0.07, lc, top + 0.012, 0.012, 1.98, 0.012, CV.gold, { stair: true });
         F.solidRect(dc - go / 2, dc + go / 2, lo, hi, -0.05, top);

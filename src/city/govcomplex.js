@@ -2939,7 +2939,7 @@
     }
     B(0, (CLR + H) / 2, nD + 0.01, faceLen - 0.04, H - CLR, T + 0.02, SK);
     C(0, nD, faceLen, T, CLR, H);
-    B(0, CLR + 0.1, nD + T / 2 + 0.04, faceLen - 0.2, 0.2, 0.1, SKD, { cast: false });   // the lintel course
+    B(0, CLR + 0.095, nD + T / 2 + 0.04, faceLen - 0.2, 0.21, 0.1, SKD, { cast: false });   // the lintel course (its foot a centimetre under the header's)
     const kitUp = new Kit();
     for (let i = 0; i < nb; i++) {
       const t = -faceLen / 2 + pier + bayW / 2 + i * (pier + bayW);
@@ -4499,9 +4499,9 @@
       const z = alongX ? c.maxX - f.cx : c.maxZ - f.cz;
       if (z - a < 0.5) continue;   // a return from another face
       // Bring the cap just up to the bottom rail on a low curtain wall.
-      const top = Math.max(0.60, c.y1), t = (a + z) / 2;
-      onFace(root, f, t, z - a, 0, top - 0.08, -0.04, 0.24, FEDM.granite, { cast: false });
-      onFace(root, f, t, z - a, top - 0.08, top, -0.04, 0.30, FEDM.precastD, { cast: false });
+      const top = Math.max(0.60, c.y1), t = (a + z) / 2, L = z - a - 0.012;      // (6 mm short of the door's jamb at each end: it reaches into the wall there)
+      onFace(root, f, t, L, 0, top - 0.08, -0.04, 0.24, FEDM.granite, { cast: false });
+      onFace(root, f, t, L, top - 0.08, top + 0.012, -0.04, 0.30, FEDM.precastD, { cast: false });      // (it laps over the wall's own top)
       c[field] = face + normal * 0.30;
       c.y1 = top;
     }
@@ -4514,7 +4514,7 @@
     o = o || {};
     const b = S.b, FH = b.FH, ST = b.storeys, rTop = ST * FH, pp = b.parapetH || 0.8;
     const gap = o.gap == null ? 12 : o.gap, pitch = o.pitch || 3.0;
-    const BELT0 = FH - 0.45, BELT1 = FH + 0.45;
+    const BELT0 = FH - 0.462, BELT1 = FH + 0.45;
     const TOP = rTop + pp + 0.2;
     const finX = [], finZ = [];
     for (const f of faces4(b)) {
@@ -4533,7 +4533,7 @@
       for (let i = 1; i < n; i++) {
         const t = -half + f.span * i / n;
         if (door && Math.abs(t - dt) < gap / 2) continue;
-        (f.ax === "x" ? finX : finZ).push(faceXZ(f, t, 0.27));
+        (f.ax === "x" ? finX : finZ).push(faceXZ(f, t, 0.29));      // (their backs 2 cm before those of the bands, seen through the glass)
       }
     }
     const fy = (BELT1 + rTop - 0.55) / 2, fh = rTop - 0.55 - BELT1;
@@ -4682,6 +4682,7 @@
         ob.updateMatrix(); im.setMatrixAt(i, ob.matrix); im.setColorAt(i, color.setHex(q.color));
       }
       im.name = "defence-ring"; im.receiveShadow = true; root.add(im);
+      if (CBZ.facadeOpenings) CBZ.facadeOpenings.apartMeshes(root, { only: [im] });      // (no side of one part in the plane of another's)
     }
     return { part, flush };
   }
@@ -5622,7 +5623,7 @@
             const hs = [{ t0: -4, t1: 4, y0: -1, y1: 5.1, arch: 1.9 }], bells = [-1.5, 0, 1.5].map(function (a, i) { return { t0: a - 0.48, t1: a + 0.48, y0: 6.5, y1: i === 1 ? 8.1 : 7.7, arch: 0.48 }; });
             for (const e of [0, 1]) S.turn(0, 0, e * Math.PI, function () {
               S.wall(-5.4, 5.4, -0.1, 6.0, hs, 0.45, "stucco", st, { rev: 0.45 }); S.wall(-2.4, 2.4, 6.0, 8.5, bells, 0.3, "stucco", st, { rev: 0.3 });
-              S.rake([[-4, 0]].concat(EK.arc(0, 3.2, 4, Math.PI, 0, 20, 1.9), [[4, 0]]), 0.45, P.archi(0.4, 0.08), "plain", 0xcdb894); for (const s of [-1, 1]) S.box(Math.min(s * 4, s * 5.45), Math.max(s * 4, s * 5.45), -0.1, 0.6, 0.45, 0.5, "stucco", 0xa9573a, "kb");
+              S.rake([[-4, 0]].concat(EK.arc(0, 3.2, 4, Math.PI, 0, 20, 1.9), [[4, 0]]), 0.45, P.archi(0.4, 0.08), "plain", 0xcdb894); for (const s of [-1, 1]) S.box(Math.min(s * 4, s * 5.45), Math.max(s * 4, s * 5.45), -0.1, 0.6, 0.45, 0.492, "stucco", 0xa9573a, "kb");
             });
             for (const s of [-1, 1]) { S.box(s < 0 ? -5.4 : 5.39, s < 0 ? -5.39 : 5.4, -0.1, 6.0, -0.45, 0.45, "stucco", st, "tbfk"); S.box(s < 0 ? -2.4 : 2.39, s < 0 ? -2.39 : 2.4, 6.0, 8.5, -0.3, 0.3, "stucco", st, "tbfk"); cap(s < 0 ? -5.6 : 2.4, s < 0 ? -2.4 : 5.6, 0.7, 6.0); }
             cap(-2.7, 2.7, 0.55, 8.5); S.box(-0.035, 0.035, 8.8, 9.7, -0.035, 0.035, "plain", 0x1e1f22, "b"); S.box(-0.24, 0.24, 9.32, 9.39, -0.03, 0.03, "plain", 0x1e1f22);
@@ -7311,12 +7312,12 @@
     for (const s of segs) {
       const len = s[1] - s[0];
       if (len < 0.2) continue;
-      b.lbox(v.x0, y + WH / 2, (s[0] + s[1]) / 2, WT, WH, len, SRM.wall, { solid: true, los: true, cast: false });
+      b.lbox(v.x0, y + WH / 2 - 0.03, (s[0] + s[1]) / 2, WT, WH - 0.06, len, SRM.wall, { solid: true, los: true, cast: false });
     }
     // the header over the opening, and the steel surround under it
-    b.lbox(v.x0, y + DH + (WH - DH) / 2, gz, WT, WH - DH, GAP, SRM.wall, { solid: true, cast: false });
+    b.lbox(v.x0, y + DH + (WH - DH) / 2 - 0.02, gz, WT, WH - DH - 0.08, GAP, SRM.wall, { solid: true, cast: false });
     b.lbox(v.x0, y + DH + 0.09, gz, WT + 0.12, 0.18, GAP + 0.24, SRM.steelD, { cast: false });
-    for (const s of [-1, 1]) b.lbox(v.x0, y + DH / 2, gz + s * (GAP / 2 + 0.06), WT + 0.12, DH, 0.12, SRM.steelD, { cast: false });
+    for (const s of [-1, 1]) b.lbox(v.x0, y + DH / 2, gz + s * (GAP / 2 + 0.06), WT + 0.12, DH, 0.14, SRM.steelD, { cast: false });      // (a finger into the opening, before the wall's end)
 
     /* ---- THE LEAF. A pivot at the hinge so the door SWINGS rather than
        teleports; the collider is a separate world-space record we splice out of

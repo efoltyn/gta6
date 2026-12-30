@@ -2378,8 +2378,9 @@
     const walls = [];
     for (const r of runs) {
       const q = P.rect2(r[0], r[1], r[2], r[3]);
-      const g = new THREE.BoxGeometry(Math.max(0.05, q.x1 - q.x0), r[5] - r[4], Math.max(0.05, q.z1 - q.z0));
-      g.translate((q.x0 + q.x1) / 2, (r[4] + r[5]) / 2, (q.z0 + q.z1) / 2);
+      const lo = r[4] < y0 + 0.004 ? r[4] - 0.012 : r[4];      // (a foot goes 12 mm into the roof: at the wall's edge its underside was the coping's)
+      const g = new THREE.BoxGeometry(Math.max(0.05, q.x1 - q.x0), r[5] - lo, Math.max(0.05, q.z1 - q.z0));
+      g.translate((q.x0 + q.x1) / 2, (lo + r[5]) / 2, (q.z0 + q.z1) / 2);
       if (tile) {
         // world-metre UVs: the coursing runs on across every run and the facade
         const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;

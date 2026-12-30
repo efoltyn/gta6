@@ -212,7 +212,7 @@
       const pad=[T(o.l),T(o.r)],za=z0+T(o.f),zb=z1-T(o.b);                          // (a side that is null is the next building's wall: the others run on to it)
       if(o.f!==null)q({x0,x1,z0,z1:z0,s:1,pad},o.f);if(o.b!==null)q({x0,x1,z0:z1,z1,s:-1,pad},o.b);if(o.l!==null)q({x0,x1:x0,z0:za,z1:zb,s:1,ends:0},o.l);if(o.r!==null)q({x0:x1,x1,z0:za,z1:zb,s:-1,ends:0},o.r);
       if(o.corner)for(const x of [x0,x1])for(const z of [z0,z1])this.b(o.corner,x-(x===x0?.03:.12),x+(x===x0?.12:.03),y0,y1,z-(z===z0?.03:.12),z+(z===z0?.12:.03));
-      if(o.skirt!==false&&o.in){const k=o.skirt||"trim",e=t+.018,run=(X,at,s,H)=>{const D=(H||[]).filter(h=>h.is==="door"||h.is==="pair"||h.is==="open"||h.is==="roll").sort((a,b)=>a.c-b.c);let u=(X?x0:z0)+e;const end=(X?x1:z1)-e;for(const h of [...D,null]){const v=h?h.c-h.w/2-.11:end;if(v-u>.05)X?this.b(k,u,v,y0,y0+.12,Math.min(at,at+s*.02),Math.max(at,at+s*.02)):this.b(k,Math.min(at,at+s*.02),Math.max(at,at+s*.02),y0,y0+.12,u,v);if(h)u=h.c+h.w/2+.11;}};
+      if(o.skirt!==false&&o.in){const k=o.skirt||"trim",e=t+.018,run=(X,at,s,H)=>{const D=(H||[]).filter(h=>h.is==="door"||h.is==="pair"||h.is==="open"||h.is==="roll").sort((a,b)=>a.c-b.c);let u=(X?x0:z0)+e;const end=(X?x1:z1)-e;for(const h of [...D,null]){const v=h?h.c-h.w/2-.11:end;if(v-u>.05)X?this.b(k,u,v,y0,y0+.128,Math.min(at,at+s*.02),Math.max(at,at+s*.02)):this.b(k,Math.min(at,at+s*.02),Math.max(at,at+s*.02),y0,y0+.128,u,v);if(h)u=h.c+h.w/2+.11;}};
         if(o.f!==null)run(1,z0+e,1,o.f);if(o.b!==null)run(1,z1-e,-1,o.b);if(o.l!==null)run(0,x0+e,1,o.l);if(o.r!==null)run(0,x1-e,-1,o.r);}
     }
     // (a floor in several pieces: they lap by two hairs, and so does the ceiling under them)
@@ -435,7 +435,9 @@
     *finish(name,tired){
       if(!this.m.glass)this.m.glass=this.L.glass();
       for(const k in this.K.bk)if(!this.m[k])console.error("[site] no paint for "+k+" at "+this.o.id);
-      yield* this.hide(name,tired);const grp=yield* F.finishPaintSteps(this.K,this.m,this.flat,tired);grp.name=name;this.boards(grp);if(C.clock&&C.clock.hang)for(const q of this.dials||[])C.clock.hang(Object.assign({group:grp},q));yield;this.lights(grp);grp.updateMatrixWorld(true);return grp;
+      yield* this.hide(name,tired);
+      const o=this.o,K=this.K;K.beside=o.stood;K.tells=!!o.rooms&&name==="place "+o.id;      // (the rooms come later and know what the shell stands: a shelf's top lay in a sill's)
+      const grp=yield* F.finishPaintSteps(K,this.m,this.flat,tired);o.stood=K.stood||null;grp.name=name;this.boards(grp);if(C.clock&&C.clock.hang)for(const q of this.dials||[])C.clock.hang(Object.assign({group:grp},q));yield;this.lights(grp);grp.updateMatrixWorld(true);return grp;
     }
   }
   const LIT=[];let MANY=null;

@@ -431,9 +431,12 @@
         avoid.push({ x: lp.x, z: lp.z, r: Math.max(s.eIn || 0, s.eOut || 0) });
       }
     }
+    // where a ramp comes down it lies over every one of the seven steps a deck may lie at (highways.js, 0.085 + step * 0.0008: a third road ran
+    // through where the two met), the slips under the flyover's own end
+    const AT_GRADE = Math.max(tRec.deckY, 0.0898);
     const plan = CBZ.highwayFlyoverPlan({
       Ht: tRec.half, Hs: sRec.half, travT: TS.trav, travS: SS.trav, medT: medT,
-      sIn: sIn, tDir: tDir, gy: tRec.deckY, avoid: avoid,
+      sIn: sIn, tDir: tDir, gy: AT_GRADE + 0.0035, avoid: avoid,
       clearTop: spec.clearTop, grade: spec.grade,
     });
     if (!plan) return null;
@@ -484,7 +487,7 @@
     let flyStemCut = Infinity;
     for (const p of S) if (p.s <= plan.noseD) flyStemCut = Math.min(flyStemCut, p.x);
     for (const q of [-1, 1]) {
-      const SLp = planSlip(q, SS.trav, TS.trav, sRec.half, tRec.half, tRec.deckY + 0.0015);
+      const SLp = planSlip(q, SS.trav, TS.trav, sRec.half, tRec.half, AT_GRADE + 0.0015);
       if (!SLp) continue;
       const T = SLp.S;
       if (q === sIn && SLp.xMax + 5 >= flyStemCut) continue;
@@ -524,7 +527,7 @@
     const bridgeHalf = spec.bridgeHalf || 24;      // flat bridge span over under-highway
     const clearTop = spec.clearTop || 7.2;         // deck top over under-highway (>= 5.55 m soffit clear)
     const deckHalf = spec.deckHalf || 10.2;        // 4-lane bridge deck (2+2 + shoulders + parapets)
-    const gy = spec.gy != null ? spec.gy : 0.085;
+    const gy = spec.gy != null ? spec.gy : 0.118;  // where it comes down it still lies over the road under it, its lines too
     const step = 2;
     const S = [];
     const n = Math.round((halfSpan * 2) / step);
@@ -807,6 +810,12 @@
         quadF(c, edgePt(a, ctrA - bA, -sd - gd), edgePt(b, ctrB - bB, -sd - gd), edgePt(b, ctrB + bB, -sd - gd), edgePt(a, ctrA + bA, -sd - gd), CONC_D);
       }
     }
+    // a joint across the deck from station p on, `len` along it: it climbs as the deck climbs, a centimetre over the lines it cuts
+    function joint(p, len) {
+      let i = 1; while (i < n - 1 && S[i].s < p.s + 0.01) i++;
+      const q = S[i], t = len / Math.max(len, q.s - p.s), C0 = C(p.s), on = function (w) { const a = edgePt(p, latSide(p, w), 0.022), b = edgePt(q, latSide(q, w), 0.022); return [a, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]]; };
+      const A = on(1), B = on(-1); C0.paint.quad(A[0], B[0], B[1], A[1], JOINT, true);
+    }
     // abutment end walls where the bridge meets the fill
     if (P.abut) {
       for (const i of P.abut) {
@@ -814,8 +823,7 @@
         const la = innerLat(p), lo = outerLat(p);
         quadF(c, edgePt(p, la, -0.3), edgePt(p, lo, -0.3), [edgePt(p, lo)[0], -0.2, edgePt(p, lo)[2]], [edgePt(p, la)[0], -0.2, edgePt(p, la)[2]], CONC_S);
         // joint across the deck
-        c.paint.quad(edgePt(p, la, 0.014), edgePt(p, lo, 0.014), [edgePt(p, lo)[0] + p.whx * 0.3, p.y + 0.014, edgePt(p, lo)[2] + p.whz * 0.3],
-          [edgePt(p, la)[0] + p.whx * 0.3, p.y + 0.014, edgePt(p, la)[2] + p.whz * 0.3], JOINT, true);
+        joint(p, 0.3);
       }
     }
     // piers: pile cap, column, hammerhead; expansion joint on the deck above
@@ -824,18 +832,15 @@
       const soffit = p.y - R0.slab - R0.girder;
       const hx = p.whx, hz = p.whz;
       c.furn.box(p.wx, 0.25, p.wz, hx, hz, 1.6, 0.35, 1.6, EARTH);                        // footing
-      c.furn.box(p.wx, soffit / 2, p.wz, hx, hz, 0.7, soffit / 2, 0.7, CONC);             // column
+      c.furn.box(p.wx, (soffit - 0.5) / 2, p.wz, hx, hz, 0.7, (soffit - 0.5) / 2, 0.7, CONC);   // column, up into its hammerhead
       const capW = (p.eIn + p.eOut) * 0.42;
       c.furn.box(p.wx, soffit - 0.55, p.wz, hx, hz, 0.75, 0.55, capW, CONC_D);             // hammerhead
       for (const s of [-1, 1]) {                                                            // bearings
         const nl = lnorm(p);
-        c.furn.box(p.wx + nl.x * s * capW * 0.6, soffit + 0.06, p.wz + nl.z * s * capW * 0.6, hx, hz, 0.3, 0.06, 0.3, JOINT);
+        c.furn.box(p.wx + nl.x * s * capW * 0.6, soffit + 0.05, p.wz + nl.z * s * capW * 0.6, hx, hz, 0.3, 0.07, 0.3, JOINT);      // (let into the hammerhead: its foot was in the girder's own plane)
       }
       oc(p.wx, p.wz, 0.72, 0.72, Math.atan2(hx, hz), -2, soffit);
-      const la = innerLat(p), lo = outerLat(p);
-      c.paint.quad(edgePt(p, la, 0.016), edgePt(p, lo, 0.016),
-        [edgePt(p, lo)[0] + hx * 0.35, p.y + 0.016, edgePt(p, lo)[2] + hz * 0.35],
-        [edgePt(p, la)[0] + hx * 0.35, p.y + 0.016, edgePt(p, la)[2] + hz * 0.35], JOINT, true);
+      joint(p, 0.35);
     }
     // crash cushions + chevron signs at the two gore noses
     // crash cushion + object marker at the DIVERGE nose (the merge nose has
@@ -1002,6 +1007,7 @@
     // two lanes of 3.9 m each way either side of a 0.4 m middle: as raise() tells the traffic
     const LANE = 3.9, MID = 0.2, EDGE = MID + 2 * LANE, laneAttr = [MID, LANE, 2, 0];
     const PAR_H = 1.07, SLAB = 0.35, GIR = 1.3;
+    const clear = function (p, q) { const t = Math.min(1, 0.31 / Math.max(0.31, Math.hypot(q.wx - p.wx, q.wz - p.wz))); return { wx: p.wx + (q.wx - p.wx) * t, y: p.y + (q.y - p.y) * t, wz: p.wz + (q.wz - p.wz) * t }; };
     for (let i = 0; i < n - 1; i++) {
       const a = S[i], b = S[i + 1];
       const aL = pt(a, hw), aR = pt(a, -hw), bL = pt(b, hw), bR = pt(b, -hw);
@@ -1010,7 +1016,8 @@
       deck.tri(aL, bR, bL, null, true, sa(hw, a.s), sa(-hw, b.s), sa(hw, b.s), laneAttr);
       // lane paint: double yellow center + white outer edge + dashed lane dividers
       const bar = function (lat, w, color, q) {
-        paint.quad(pt(a, lat - w / 2, 0.014), pt(a, lat + w / 2, 0.014), pt(q, lat + w / 2, 0.014), pt(q, lat - w / 2, 0.014), color, true);
+        const u = i ? a : clear(a, b), v = q === b && i === n - 2 ? clear(b, a) : q;      // (a line stops at the joint)
+        paint.quad(pt(u, lat - w / 2, 0.014), pt(u, lat + w / 2, 0.014), pt(v, lat + w / 2, 0.014), pt(v, lat - w / 2, 0.014), color, true);
       };
       const dy = (LK.gapDouble + LW) / 2;
       for (const sd of [-1, 1]) {
@@ -1052,6 +1059,12 @@
         furn.quad(pt(a, -hw * 0.42, -SLAB - GIR), pt(b, -hw * 0.42, -SLAB - GIR), pt(b, hw * 0.42, -SLAB - GIR), pt(a, hw * 0.42, -SLAB - GIR), CONC_D);
       }
     }
+    // where it comes down onto the road: the joint, and the edge under it
+    for (const p of [S[0], S[n - 1]]) {
+      const s = p === S[0] ? 0.3 : -0.3, a = pt(p, hw, 0.012), b = pt(p, -hw, 0.012), dn = function (q) { return [q[0], 0, q[2]]; }, on = function (q) { return [q[0] + p.whx * s, q[1], q[2] + p.whz * s]; };
+      paint.quad(a, b, on(b), on(a), JOINT, true);
+      if (s > 0) furn.quad(a, b, dn(b), dn(a), CONC_D); else furn.quad(b, a, dn(a), dn(b), CONC_D);
+    }
     // hammerhead piers outside under-highway travel lanes
     for (const p of G.piers) {
       const soffit = p.y - SLAB - GIR;
@@ -1059,13 +1072,13 @@
       for (const sOff of [-hw * 0.45, hw * 0.45]) {
         const px = p.wx + nx * sOff, pz = p.wz + nz * sOff;
         furn.box(px, 0.25, pz, hx, hz, 1.4, 0.35, 1.4, EARTH);
-        furn.box(px, soffit / 2, pz, hx, hz, 0.7, soffit / 2, 0.7, CONC);
+        furn.box(px, (soffit - 0.5) / 2, pz, hx, hz, 0.7, (soffit - 0.5) / 2, 0.7, CONC);      // (up into the hammerhead)
         oc(px, pz, 0.72, 0.72, Math.atan2(hx, hz), -2, soffit);
       }
       furn.box(p.wx, soffit - 0.55, p.wz, hx, hz, 0.85, 0.55, hw * 0.82, CONC_D);
-      paint.quad(pt(p, hw, 0.016), pt(p, -hw, 0.016),
-        [pt(p, -hw, 0.016)[0] + hx * 0.35, p.y + 0.016, pt(p, -hw, 0.016)[2] + hz * 0.35],
-        [pt(p, hw, 0.016)[0] + hx * 0.35, p.y + 0.016, pt(p, hw, 0.016)[2] + hz * 0.35], JOINT, true);
+      paint.quad(pt(p, hw, 0.022), pt(p, -hw, 0.022),
+        [pt(p, -hw, 0.022)[0] + hx * 0.35, p.y + 0.022, pt(p, -hw, 0.022)[2] + hz * 0.35],
+        [pt(p, hw, 0.022)[0] + hx * 0.35, p.y + 0.022, pt(p, hw, 0.022)[2] + hz * 0.35], JOINT, true);
     }
     const dm = deck.mesh(K.deckLayer ? K.deckLayer("ramp", 5) : (M.ramp || M.asphalt));
     if (dm) { dm.receiveShadow = true; dm.castShadow = true; group.add(dm); }

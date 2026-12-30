@@ -1149,7 +1149,7 @@
       for (let i = 1; i < nT; i++) {
         const top = (nT - i) * RISE, d1 = dS - (i - 1) * go + (i === 1 ? 0.3 : 0), d0 = dS - i * go;
         F.box((d0 + d1) / 2, 0, 0, top, 1.9, d1 - d0, shade(carpet, 0.94));
-        F.box(d0 + 0.035, 0, top - 0.05, 0.052, 1.9, 0.07, C.walnut);
+        F.box(d0 + 0.029, 0, top - 0.05, 0.052, 1.912, 0.07, C.walnut);      // (the nosing, 6 mm out over the riser and its sides)
         F.walkRect(d0, d1, -0.95, 0.95, top);
         // a solid stepped balustrade down each side, a brass rail on it
         for (const s of [-1, 1]) {

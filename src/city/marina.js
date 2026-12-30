@@ -1102,8 +1102,8 @@
       for (const dp of decks) {
         const alongX = dp.w >= dp.d;
         for (const sg of [-1, 1]) {
-          if (alongX) rub.push(K.put(new THREE.BoxGeometry(dp.w, 0.16, 0.08), dp.x, PONTOON_TOP - 0.12, dp.z + sg * (dp.d / 2 + 0.03)));
-          else rub.push(K.put(new THREE.BoxGeometry(0.08, 0.16, dp.d), dp.x + sg * (dp.w / 2 + 0.03), PONTOON_TOP - 0.12, dp.z));
+          if (alongX) rub.push(K.put(new THREE.BoxGeometry(dp.w - 0.04, 0.16, 0.08), dp.x, PONTOON_TOP - 0.12, dp.z + sg * (dp.d / 2 + 0.03)));
+          else rub.push(K.put(new THREE.BoxGeometry(0.08, 0.16, dp.d - 0.04), dp.x + sg * (dp.w / 2 + 0.03), PONTOON_TOP - 0.12, dp.z));
         }
       }
     }
@@ -1460,7 +1460,7 @@
         // slab laid 5 mm behind the pane fighting it for the same pixels
         if (!HMK) pane.push(K.put(new THREE.BoxGeometry(0.05, 2.2, 1.1), hx + 4.06, Y + 1.1 + 0.35, hz));
         trim.push(K.put(new THREE.BoxGeometry(0.1, 0.1, 1.3), hx + 4.03, Y + 1.1 + 0.35 + 1.15, hz));
-        for (const sg of [-1, 1]) trim.push(K.put(new THREE.BoxGeometry(0.1, 2.3, 0.1), hx + 4.03, Y + 1.1 + 0.35 + 0.05, hz + sg * 0.6));
+        for (const sg of [-1, 1]) trim.push(K.put(new THREE.BoxGeometry(0.1, 2.3, 0.1), hx + 4.03, Y + 1.1 + 0.35 + 0.05, hz + sg * 0.592));      // (8 mm before the wall's own end)
         metal.push(K.put(new THREE.BoxGeometry(1.1, 0.08, 1.8), hx + 4.55, Y + 3.0, hz));
         // signal mast: tapered round spar, a yard, halyards, the ensign
         const mx = hx + 3.4, mz = hz - 2.4, m0 = Y + 6.2;
@@ -1554,7 +1554,7 @@
           const L = Math.hypot(r[2] - r[0], r[3] - r[1]), n = Math.max(1, Math.round(L / 1.5));
           for (let i = 0; i <= n; i++) {
             const px = r[0] + (r[2] - r[0]) * i / n, pz = r[1] + (r[3] - r[1]) * i / n;
-            rail.push(K.member(px, TT, pz, px, TT + 1.0, pz, 0.05));
+            rail.push(K.member(px, TT, pz, px, TT + 1.0, pz, 0.068));      // (the glass between them is 5 cm)
           }
           if (CBZ.addBreakableGlass) {
             const dx = Math.abs(r[2] - r[0]), dz = Math.abs(r[3] - r[1]);
@@ -1875,7 +1875,7 @@
         return;
       }
       const wht = [], drk = [];
-      wht.push(K.put(new THREE.CylinderGeometry(0.575, 0.6, 0.6, 12, 1, true), x, y + 1.9, z));
+      wht.push(K.put(new THREE.CylinderGeometry(0.586, 0.621, 0.6, 12, 1, true), x, y + 1.9, z));          // (1.5 cm outside the tower all the way up: it tapers as the tower does)
       wht.push(K.put(new THREE.CylinderGeometry(0.85, 0.85, 0.08, 14), x, y + 3.44, z));          // gallery
       for (let i = 0; i < 10; i++) {
         const a = i / 10 * Math.PI * 2;
@@ -2100,12 +2100,13 @@
       // the ramp falls from where the apron ends (it used to start falling
       // 1.5 m under the apron, so the walk surface ran up to 19 cm below the
       // drawn concrete at the head)
-      const rz0 = zs - 1.5, rz1 = zs + 18, yAt = function (z) { return z <= rz0 ? Y : Y - (z - rz0) * SLOPE; };
+      // (and not before the water: the country's plate is drawn to 1.5 m beyond its edge, and grass lay over the ramp's first metres)
+      const rz0 = zs + 1, rz1 = zs + 18, yAt = function (z) { return z <= rz0 ? Y : Y - (z - rz0) * SLOPE; };
       const yToe = yAt(rz1), RW = 7;
       const conc = [], line = [], groove = [], timber = [], pile = [], post = [];
       const P = function (w, d, x, z, y) { return new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, y, z); };
       // the apron, from the street's kerb to the head of the ramp
-      conc.push(P(26, zs - 1.5 - e0, xr, (e0 + zs - 1.5) / 2, Y));
+      conc.push(P(26, zs - 1.5 - e0, xr, (e0 + zs - 1.5) / 2, Y), P(RW, rz0 - zs + 1.5, xr, (rz0 + zs - 1.5) / 2, Y));
       if (CBZ.registerDrawnGround) CBZ.registerDrawnGround([{ x0: xr - 13, x1: xr + 13, z0: e0, z1: zs - 1.5, y: Y }], { name: "slipway apron" });
       // the ramp: its sloping deck, the side walls following it down, and the faces under them
       {
@@ -2120,7 +2121,7 @@
           const w = new THREE.BoxGeometry(0.5, 0.45, rz1 - rz0);
           w.rotateX(Math.atan(SLOPE)); w.translate(x, (Y + yToe) / 2 + 0.2, (rz0 + rz1) / 2);
           conc.push(w);
-          if (rz0 > zs - 1.5) conc.push(new THREE.BoxGeometry(0.5, 0.45, rz0 - (zs - 1.5)).translate(x, Y + 0.2, (rz0 + zs - 1.5) / 2));
+          conc.push(new THREE.BoxGeometry(0.5, Y + 3.625, rz0 - (zs - 1.5)).translate(x, (Y + 0.425 - 3.2) / 2, (rz0 + zs - 1.5) / 2));       // (level at the head, and down to the bed)
           const f = new THREE.BufferGeometry();
           f.setAttribute("position", new THREE.Float32BufferAttribute([x + sx * 0.25, Y, rz0, x + sx * 0.25, yToe, rz1, x + sx * 0.25, -3.2, rz1, x + sx * 0.25, -3.2, rz0], 3));
           f.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
@@ -2191,13 +2192,14 @@
       // ...and the ramp's own deck: one true slope, exactly the drawn quad
       // (where the beach under it falls away faster than the ramp, the ramp
       // still holds you)
+      plats.push({ minX: xr - RW / 2, maxX: xr + RW / 2, minZ: zs - 1.5, maxZ: rz0, top: Y });
       plats.push({ minX: xr - RW / 2, maxX: xr + RW / 2, minZ: rz0, maxZ: rz1, top: Y, ramp: { z0: rz0, z1: rz1, y0: Y, y1: yToe } });
       // the side walls, solid as drawn: level at the head, then FALLING WITH
       // THE RAMP all the way to its toe (they used to stop 4 m into the water,
       // and a swimmer passed through the 14 m of wall under the surface)
       if (CBZ.colliders) for (const sx of [-1, 1]) {
         const wx0 = xr + sx * (RW / 2 + 0.25) - 0.25, wx1 = xr + sx * (RW / 2 + 0.25) + 0.25;
-        if (rz0 > zs - 1.5) CBZ.colliders.push({ minX: wx0, maxX: wx1, minZ: zs - 1.5, maxZ: rz0, y0: -3.2, y1: Y + 0.45, noCam: true });
+        CBZ.colliders.push({ minX: wx0, maxX: wx1, minZ: zs - 1.5, maxZ: rz0, y0: -3.2, y1: Y + 0.45, noCam: true });
         for (let z = rz0; z < rz1 - 1e-6; z += 1.5) {
           CBZ.colliders.push({ minX: wx0, maxX: wx1, minZ: z, maxZ: Math.min(rz1, z + 1.5), y0: -3.2, y1: yAt(z) + 0.45, noCam: true });
         }

@@ -843,8 +843,8 @@
 
   /* ---- OUT OF THE SHEET ------------------------------------------------------------------------- */
   SP.geometry = function () {
-    // (no face of one piece in the plane of another's: city/facade_openings.js apart)
-    if (C.facadeOpenings) { const L = [], R = this.R; for (let i = 0; i < R.length; i += 4) L.push(this.P, this.N, R[i], R[i + 1], R[i + 2] + R[i + 3]); C.facadeOpenings.apart(L); if (this.tell) this.tell(C.facadeOpenings.standing(L)); }
+    // (no face of one piece in the plane of another's: city/facade_openings.js apart. Of one stuff and paint or not: each is dirtied from its own foot up)
+    if (C.facadeOpenings) { const L = [], R = this.R; for (let i = 0; i < R.length; i += 4) L.push(this.P, this.N, R[i], R[i + 1], R[i + 2] + R[i + 3] + "\n" + i); C.facadeOpenings.apart(L); if (this.tell) this.tell(C.facadeOpenings.standing(L)); }
     const n = this.n, g = new THREE.BufferGeometry(), N = new Int8Array(n * 3), K = new Uint8Array(n * 3);
     for (let i = 0; i < n * 3; i++) { N[i] = Math.round(this.N[i] * 127); K[i] = this.K[i]; }
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(this.P), 3));

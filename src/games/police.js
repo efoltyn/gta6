@@ -310,7 +310,7 @@
         for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { cc.fillStyle = cols[(i * 3 + j * 5) % 4]; cc.fillRect(i * 64 + 1, j * 64 + 1, 62, 62); }
         cc.fillStyle = "rgba(60,62,58,.18)"; for (let i = 0; i < 4; i++) cc.fillRect(i * 64 + 20, ((i * 37) % 64) + 10, 18, 3);
       }, 16, 16);
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(32, 0.2, 32), new THREE.MeshLambertMaterial({ map: tile }));
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(31.96, 0.2, 31.96), new THREE.MeshLambertMaterial({ map: tile }));
       slab.position.set(0, 0.02, -5); slab.receiveShadow = true; g.add(slab);
     }
     B(0, WALL_H + 0.15, -5, 32, 0.3, 32, PAL.ceil);         // the roof slab
@@ -345,7 +345,7 @@
         lines.forEach((L, i) => cc.fillText(L, W2 / 2, y0 + i * lh));
       });
       const nx = Math.round(Math.sin(ry || 0)), nz = Math.round(Math.cos(ry || 0));
-      W(x - nx * 0.022, y, z - nz * 0.022, nz ? w + 0.08 : 0.04, h + 0.08, nz ? 0.04 : w + 0.08, o.frame || 0x1c1e22);
+      W(x - nx * 0.028, y, z - nz * 0.028, nz ? w + 0.08 : 0.04, h + 0.08, nz ? 0.04 : w + 0.08, o.frame || 0x1c1e22);
     };
     // the suspended ceiling: the rooms are 3.8 m high under it (they were 5 m,
     // a warehouse's height, with every sign and screen hung at half of it)
@@ -496,7 +496,7 @@
         put(s0, s1, 0, CEIL, c0, PT);
         put(s0, s1, 0.1, 1.2, PAL.wain, PT + 0.03);            // the wainscot, both faces
         put(s0, s1, 1.2, 1.24, PAL.trim, PT + 0.05);
-        put(s0, s1, 0, 0.1, 0x1c1e22, PT + 0.04);
+        put(s0, s1, 0, 0.22, 0x1c1e22, PT + 0.045);
         if (alongX) ctx.solid(s0, at - PT / 2, s1, at + PT / 2); else ctx.solid(at - PT / 2, s0, at + PT / 2, s1);
       };
       let cur = a0;
@@ -567,7 +567,7 @@
         k.frame(x, 0, z, yaw);
         k.box(0, 0.6, 0, len, 1.2, 0.02, PAL.wain, "gloss");
         k.box(0, 1.22, 0.005, len, 0.04, 0.03, PAL.trim, "solid");
-        k.box(0, 0.06, 0.01, len, 0.12, 0.02, 0x1c1e22);
+        k.box(0, 0.16, 0.01, len, 0.12, 0.02, 0x1c1e22);      // (it stands on the floor, FLOOR 0.12: it lay in it)
       };
       wain(-8.9, -19.69, 13.8, 0); wain(8.9, -19.69, 13.8, 0);
       wain(-15.69, -5, 29.4, Math.PI / 2); wain(15.69, -5, 29.4, -Math.PI / 2);
@@ -1278,7 +1278,7 @@
     const look = { wall: PAL.wall, wood: 0x6d5b41, top: 0x84765a, seat: 0x34465c }, STEEL = 0x8f959b, DARK = 0x1c1e22, PAPER = 0xf2eedc;
     const box = (x, y, z, w, h, d, col, o) => { o = o || {}; W(x, y, z, w, h, d, col, o.glow ? "glow" : "solid"); if (o.solid) ctx.solid(x - w / 2, z - d / 2, x + w / 2, z + d / 2, y - h / 2, y + h / 2); };
     // a paper, map or board on a wall: a frame, the sheet in it
-    const board = (x, y, z, w, h, ry, cw, ch, frame, draw) => { const nx = Math.round(Math.sin(ry)), nz = Math.round(Math.cos(ry)); W(x - nx * 0.014, y, z - nz * 0.014, nz ? w + 0.09 : 0.026, h + 0.09, nz ? 0.026 : w + 0.09, frame, "solid"); print.add(x, y, z, w, h, ry, cw, ch, false, draw); };
+    const board = (x, y, z, w, h, ry, cw, ch, frame, draw) => { const nx = Math.round(Math.sin(ry)), nz = Math.round(Math.cos(ry)); W(x - nx * 0.02, y, z - nz * 0.02, nz ? w + 0.09 : 0.026, h + 0.09, nz ? 0.026 : w + 0.09, frame, "solid"); print.add(x, y, z, w, h, ry, cw, ch, false, draw); };
     const bin = (x, z) => { k.frame(x, FLOOR, z, 0); k.cyl(0, 0.2, 0, 0.16, 0.13, 0.4, 0x4a4f56, "solid", 0, 0, 0, few ? 6 : 12); k.cyl(0, 0.41, 0, 0.165, 0.165, 0.02, DARK, "solid", 0, 0, 0, few ? 6 : 12); };
     const extinguisher = (x, z, fx, fz) => { if (LP) LP.extinguisher(at(x, z, fx, fz)); };
     const clock = (x, z, fx, fz, y) => { if (CR) CR.wallClock(at(x, z, fx, fz), 0, y); };
@@ -1382,7 +1382,7 @@
       // the lieutenant sees his room through glass
       glazed(-6.2, -1.95, -1.7, -1.95, { at: -5.5, w: 0.98 }); glazed(-6.2, -1.95, -6.2, 1.1);
       hang("lieutenant", "Lieutenant", -5.5, -1.95, true, 0.96, 2.1, -1, 1, glazedLeaf);
-      plate(-4.0, 2.25, -2.0, 1.2, 0.2, "#0c0f14", "#e8d8a0", ["LT. HALLORAN"], Math.PI);
+      plate(-4.0, 2.25, -2.012, 1.2, 0.2, "#0c0f14", "#e8d8a0", ["LT. HALLORAN"], Math.PI);
       deskCluster(ctx, k, -3.3, -0.4, Math.PI / 2); sideChair(k, -4.55, -0.75, Math.PI / 2); sideChair(k, -4.55, 0.0, Math.PI / 2);
       if (CR) { if (!few) CR.bookcase(at(-4.7, 1.09, 0, -1), 1.6, 5); CR.fileCab(at(-2.15, 1.09, 0, -1), 0); }
       ctx.solid(-2.4, 0.55, -1.9, 1.1, 0, 1.45); clock(-1.71, -0.6, -1, 0, 2.6);
@@ -1489,8 +1489,7 @@
     if (z1 - dB > 0.2) barRun(ctx, k, x, dB, x, z1);
     W(x, 3.5, doorZ, 0.12, 0.12, 1.04, PAL.bars, "metal");                          // head over the doorway
     W(x, (3.56 + CEIL) / 2, (z0 + z1) / 2, PT, CEIL - 3.56, z1 - z0, PAL.wall);     // the wall over the bars
-    W(x - 0.11, 3.34, (z0 + z1) / 2, 0.05, 0.07, z1 - z0 - 0.1, 0x3a424e, "metal"); // the track
-    W(x - 0.11, 0.02, (z0 + z1) / 2, 0.05, 0.03, z1 - z0 - 0.1, 0x3a424e, "metal"); // the floor guide
+    W(x - 0.11, 3.34, (z0 + z1) / 2, 0.062, 0.07, z1 - z0 - 0.1, 0x3a424e, "metal"); // the track
     for (const zz of [dA, dB]) W(x, 1.75, zz, 0.07, 3.44, 0.07, PAL.bars, "metal"); // the door posts
     const door = new THREE.Group();
     door.userData.mover = true;                                                      // it slides (core/staticfreeze.js)

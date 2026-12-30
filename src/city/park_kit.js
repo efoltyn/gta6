@@ -180,7 +180,7 @@
       cyl(EAVE - 0.03, EAVE - 0.03, 0.04, 8, C.ceil, pcx, Y0 + 0.03, pcz, 0, PI / 8, 0);                           // the boarded soffit, eave to eave
       for (let k = 0; k < 8; k++) {
         const a = cAng[k];
-        rod(pcx + Math.sin(a) * EAVE, Y0 + 0.1, pcz + Math.cos(a) * EAVE, pcx, Y0 + RISE + 0.08, pcz, 0.05, C.roofD, 6);
+        rod(pcx + Math.sin(a) * EAVE, Y0 + 0.115, pcz + Math.cos(a) * EAVE, pcx, Y0 + RISE + 0.095, pcz, 0.05, C.roofD, 6);
       }
       cyl(0.04, 0.2, 0.3, 8, C.ironD, pcx, Y0 + RISE + 0.2, pcz);
       B.sph(0.13, 10, 6, C.ironD, pcx, Y0 + RISE + 0.46, pcz, 1, 1, 1, { clean: true });

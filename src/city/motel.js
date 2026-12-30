@@ -1688,7 +1688,7 @@
       const swx = (SW.x0 + SW.x1) / 2, swy = (SW.y0 + SW.y1) / 2, sww = SW.x1 - SW.x0, swh = SW.y1 - SW.y0;
       S.box("steel", sww + 0.12, 0.06, 0.09, swx, SW.y1 + 0.03, ez - 0.02); S.box("steel", sww + 0.16, 0.06, 0.13, swx, SW.y0 - 0.03, ez);
       for (const fx of [SW.x0 - 0.03, SW.x0 + sww / 3, SW.x0 + 2 * sww / 3, SW.x1 + 0.03]) S.box("steel", 0.06, swh, 0.09, fx, swy, ez - 0.02);
-      glaze(toLot(SW.x0, ez - 0.05), toLot(SW.x1, ez - 0.05), SW.y0, SW.y1, 3);
+      glaze(toLot(SW.x0, ez - 0.03), toLot(SW.x1, ez - 0.03), SW.y0, SW.y1, 3);      // (a pane is 3 cm deep: between the faces of its bars, and before the sign behind it)
       if (!CBZ.addBreakableGlass) wz(S, "glass", SW.x0, SW.x1, SW.y0, SW.y1, ez - 0.05, 1);
       pane(osolid(-ex, hz, DO.x0, ez, -0.4, H + 0.3), SW.x0, hz, SW.x1, hz, SW.y0, SW.y1, toLot); osolid(DO.x1, hz, ex, ez, -0.4, H + 0.3); osolid(DO.x0, hz, DO.x1, ez, DO.h, H + 0.3);
       // the door: an aluminium frame, the glazed leaf standing open into the room

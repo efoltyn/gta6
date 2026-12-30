@@ -53,8 +53,10 @@
     const qx = dy * pz - dz * py, qy = dz * px - dx * pz, qz = dx * py - dy * px, h = t / 2;
     const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]], R = function (o) { return c.map(function (k) { return [o[0] + (px * k[0] + qx * k[1]) * h, o[1] + (py * k[0] + qy * k[1]) * h, o[2] + (pz * k[0] + qz * k[1]) * h]; }); };
     const A = R(a), B = R(b);
-    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; M.quad(A[j], A[i], B[i], B[j], col); }
-    M.face([A[0], A[1], A[2], A[3]], col); M.face([B[3], B[2], B[1], B[0]], col);
+    M.piece(function () {
+      for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; M.quad(A[j], A[i], B[i], B[j], col); }
+      M.face([A[0], A[1], A[2], A[3]], col); M.face([B[3], B[2], B[1], B[0]], col);
+    }, col);
   }
   function solidMat() { const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); if (CBZ.terrainFogScale) CBZ.terrainFogScale(m, 0.25); return m; }
 
@@ -65,9 +67,9 @@
     const M = new CBZ.railStock.Mesher(), G = lin(0x3f7566), GD = lin(0x2c5347), C = lin(0xd9d0b8), K = lin(0x2b2f33), W = lin(0x263742), X = lin(0x8f8b82), Y = lin(0xd2a02c);
     M.box(-2.4, 2.4, 0, 0.55, -2.4, 2.4, K); M.box(-2.0, 2.0, 0.55, 0.9, -6.2, 2.6, GD);           // the ring, the bed
     M.box(-2.2, 2.2, 0.9, 4.7, -7.0, 0.6, G, "b");                                                // the winch house and its roof
-    M.box(-2.45, 2.45, 4.7, 4.9, -7.25, 0.85, GD); M.box(-1.9, 1.9, 1.0, 4.0, -8.6, -7.0, X);       // the counterweight behind it
+    M.box(-2.45, 2.45, 4.7, 4.9, -7.25, 0.85, GD); M.box(-1.9, 1.9, 1.0, 4.0, -8.6, -6.95, X);       // the counterweight behind it
     for (const s of [-1, 1]) for (const z of [-5.6, -3.6, -1.6]) M.box(s * 2.2 - 0.03, s * 2.2 + 0.03, 2.5, 3.7, z - 0.55, z + 0.55, W);
-    M.box(-0.55, 0.55, 1.0, 3.1, -7.03, -7.0, C);
+    M.box(-0.55, 0.55, 1.0, 3.1, -7.03, -6.98, C);
     M.box(2.3, 4.0, 1.0, 1.9, -0.2, 2.6, C); M.box(2.34, 3.96, 1.9, 3.2, -0.16, 2.56, W); M.box(2.2, 4.1, 3.2, 3.4, -0.3, 2.75, GD);      // the driver's cab, glass all round
     const apex = [0, 16.5, -2.6];
     for (const s of [-1, 1]) {
@@ -117,8 +119,8 @@
     plate(z, zF, DK, deck, 3); plate(zF, tip(DK, 1), DK + 2.6, deck, 9); plate(tip(DK, -1), zP, DK + 2.6, deck, 12);
     for (const q of [zF, zP]) { const w = half(DK, q); M.quad([-w, DK, q], [w, DK, q], [w, DK + 2.6, q], [-w, DK + 2.6, q], white); for (const s of [-1, 1]) M.box(s * w * 0.5 - 0.45, s * w * 0.5 + 0.45, DK + 0.15, DK + 2.05, q - 0.05, q + 0.05, wood); }
     HATCH.forEach(function (h, i) {                                                                                              // the coaming; a tarpaulin over boards, or the hold
-      for (const s of [-1, 1]) { M.box(s * 3.6 - 0.1, s * 3.6 + 0.1, DK, DK + 1.1, h - 5.1, h + 5.1, rust); M.box(-3.6, 3.6, DK, DK + 1.1, h + s * 5 - 0.1, h + s * 5 + 0.1, rust); }
-      if (i !== OPEN && i !== 0) { M.box(-3.7, 3.7, DK + 1.1, DK + 1.28, h - 5.2, h + 5.2, tarp, "b"); for (const o of [-3, 0, 3]) M.box(-3.75, 3.75, DK + 1.28, DK + 1.33, h + o - 0.06, h + o + 0.06, wood); return; }
+      for (const s of [-1, 1]) { M.box(s * 3.6 - 0.1, s * 3.6 + 0.1, DK - 0.05, DK + 1.1, h - 5.1, h + 5.1, rust); M.box(-3.6, 3.6, DK - 0.05, DK + 1.09, h + s * 5 - 0.1, h + s * 5 + 0.1, rust); }
+      if (i !== OPEN && i !== 0) { M.box(-3.7, 3.7, DK + 1.1, DK + 1.28, h - 5.2, h + 5.2, tarp, "b"); for (const o of [-3, 0, 3]) M.box(-3.75, 3.75, DK + 1.25, DK + 1.33, h + o - 0.06, h + o + 0.06, wood); return; }
       for (const s of [-1, 1]) { M.quad([s * 3.6, DK, h - 5], [s * 3.6, DK, h + 5], [s * 3.6, -3, h + 5], [s * 3.6, -3, h - 5], hold); M.quad([-3.6, DK, h + s * 5], [3.6, DK, h + s * 5], [3.6, -3, h + s * 5], [-3.6, -3, h + s * 5], hold); }
       M.quad([-3.6, -3, h - 5], [-3.6, -3, h + 5], [3.6, -3, h + 5], [3.6, -3, h - 5], hold);
       for (let k = 0; k < 10; k++) { const x = -2.7 + (k % 4) * 1.75, zz = h - 3.6 + ((k * 7) % 5) * 1.75; M.box(x - 0.75, x + 0.75, -3, -1.6 + (k % 3) * 0.8, zz - 0.75, zz + 0.75, cargo, "b"); }
@@ -134,7 +136,7 @@
     { const R = function (y, r, o) { const p = []; for (let i = 0; i <= 12; i++) { const a = i * Math.PI / 6; p.push([Math.cos(a) * r, y, -2.6 - o + Math.sin(a) * r * 1.35]); } return p; }, y0 = DK + 7.2, rings = [[y0, red], [y0 + 5.2, red], [y0 + 5.2, white], [y0 + 6.3, white], [y0 + 6.3, K], [y0 + 8, K]]; for (let i = 0; i < 6; i += 2) M.band(R(rings[i][0], 1.7, (rings[i][0] - y0) * 0.12), R(rings[i + 1][0], 1.7, (rings[i + 1][0] - y0) * 0.12), function () { return rings[i][1]; }); M.face(R(y0 + 7.7, 1.65, 0.93).slice(0, 12), K); }
     for (const s of [-1, 1]) { M.box(s * 5.3 - 0.95, s * 5.3 + 0.95, DK + 8.1, DK + 9.0, -5.6, 0.6, white); M.box(s * 5.3 - 0.8, s * 5.3 + 0.8, DK + 9.0, DK + 9.25, -5.3, 0.3, tarp); for (const q of [-4.6, -0.4]) { strut(M, [s * 4.1, DK + 7.6, q], [s * 4.3, DK + 10.4, q], 0.16, white); strut(M, [s * 4.3, DK + 10.4, q], [s * 5.4, DK + 10.6, q], 0.16, white); } }     // the boats in their davits
     for (const m of [-22.5, 24]) {                                                                                               // a mast in each well, a derrick over every hatch it serves
-      strut(M, [0, DK, m], [0, DK + 17, m], 0.62, buff); strut(M, [0, DK + 17, m], [0, DK + 21, m], 0.28, buff); strut(M, [-3.6, DK + 13.5, m], [3.6, DK + 13.5, m], 0.32, buff); M.box(-1.9, 1.9, DK, DK + 2.3, m - 1.3, m + 1.3, white, "b");
+      strut(M, [0, DK - 0.3, m], [0, DK + 17, m], 0.62, buff); strut(M, [0, DK + 17, m], [0, DK + 21, m], 0.28, buff); strut(M, [-3.6, DK + 13.5, m], [3.6, DK + 13.5, m], 0.32, buff); M.box(-1.9, 1.9, DK, DK + 2.3, m - 1.3, m + 1.3, white, "b");
       for (const s of [-1, 1]) for (const e of [-1, 1]) { const tip2 = [s * 2.3, DK + 5.2, m + e * 13]; strut(M, [s * 1.1, DK + 2.6, m + e * 0.7], tip2, 0.26, buff); strut(M, tip2, [s * 3.3, DK + 13.4, m], 0.06, K); }
       for (const s of [-1, 1]) for (const e of [-3.4, 3.4]) strut(M, [s * (B / 2 - 0.3), DK + 0.6, m + e], [0, DK + 16.6, m], 0.05, K);
     }
@@ -142,7 +144,7 @@
     for (const s of [-1, 1]) for (const r of [[zP, H0, DK, 1.1], [H1, zF, DK, 1.1]]) for (let i = 0; i < 5; i++) { const a = r[0] + (r[1] - r[0]) * i / 5, b = r[0] + (r[1] - r[0]) * (i + 1) / 5; M.quad([s * half(DK, a), DK, a], [s * half(DK, b), DK, b], [s * half(DK, b), DK + r[3], b], [s * half(DK, a), DK + r[3], a], hull); }
     for (const s of [-1, 1]) for (const r of [[zF, tip(DK, 1) - 1], [tip(DK, -1) + 1, zP]]) for (let i = 0; i < 6; i++) { const a = r[0] + (r[1] - r[0]) * i / 6, b = r[0] + (r[1] - r[0]) * (i + 1) / 6; for (const y of [0.55, 1.05]) strut(M, [s * half(DK, a) * 0.97, DK + 2.6 + y, a], [s * half(DK, b) * 0.97, DK + 2.6 + y, b], 0.05, rail); strut(M, [s * half(DK, a) * 0.97, DK + 2.6, a], [s * half(DK, a) * 0.97, DK + 3.7, a], 0.06, rail); }
     for (const s of [-1, 1]) { const zz = L / 2 - 8; strut(M, [s * (half(2.6, zz) + 0.12), 3.4, zz], [s * (half(1, zz) + 0.16), 1.2, zz - 0.2], 0.34, K); strut(M, [s * (half(1.2, zz + 1) + 0.12), 1.4, zz + 1], [s * (half(1.2, zz - 1.2) + 0.12), 1.4, zz - 1.2], 0.3, K); }
-    strut(M, [0, DK + 2.6, L / 2 - 1.5], [0, DK + 5.4, L / 2 - 1.2], 0.09, rail); strut(M, [0, DK + 2.6, -L / 2 + 1.2], [0, DK + 5.6, -L / 2 + 0.6], 0.09, rail);
+    strut(M, [0, DK + 2.5, L / 2 - 1.5], [0, DK + 5.4, L / 2 - 1.2], 0.09, rail); strut(M, [0, DK + 2.5, -L / 2 + 1.2], [0, DK + 5.6, -L / 2 + 0.6], 0.09, rail);
     return M.geometry();
   }
 

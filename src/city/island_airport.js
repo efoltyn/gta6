@@ -2392,7 +2392,7 @@
         leaf.rotation.y = 0.5;
         // the door frame and a small steel canopy over it (the old head was
         // a glowing box standing in for a sign nobody wrote)
-        box(cxp, DH + 0.06, czp + base / 2 - 0.05, DW + 0.24, 0.12, 0.2, 0x2f3a46, { cast: true });
+        box(cxp, DH + 0.054, czp + base / 2 - 0.05, DW + 0.24, 0.132, 0.2, 0x2f3a46, { cast: true });      // (a finger under the wall it is set in)
         for (const sg of [-1, 1]) box(cxp + sg * (DW / 2 + 0.06), DH / 2, czp + base / 2 - 0.05, 0.12, DH, 0.2, 0x2f3a46, { cast: false });
         box(cxp, DH + 0.45, czp + base / 2 + 0.55, DW + 1.0, 0.08, 1.1, 0x5b636b, { cast: true });
         /* BEHIND THE DOOR: THE LIFT LOBBY. It was a black card stood in the

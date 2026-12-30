@@ -1350,6 +1350,7 @@
        FO.apart(parts, room)      parts: [positions, normals, first corner, end, look, ...] flat, five to a
                                   piece, all in one frame (null for the positions: [x0, x1, y0, y1, z0, z1] of
                                   a thing that stands there already and stays); look: whatever is === for two of the same paint
+                                  ("paint\nname": of that paint, and a look of its own)
                                   room: true in a room (looked at from 25 m at most)
 
      Of two faces that share a plane (or stand nearer than the buffer can tell from
@@ -1359,6 +1360,9 @@
      keep the order they were laid in. The piece grows (or draws in) on that side by
      a few millimetres and stays whole. A piece may be turned about the upright axis
      by any angle; what is tilted, and what is flat nowhere, is left alone.
+     A wall or a floor of several sheets, which have no thickness, stays one: where
+     two meet edge to edge or lap along a seam they are not moved out of each other's
+     plane (a step there is a crack one sees through), and what moves one moves all.
 
      HOW FAR: a 24 bit buffer that begins at `near` tells apart at z what is
      4 z^2 / (near 2^24) deep (tools/lib/depth-fights.mjs). A room at 0.1 needs
@@ -1399,7 +1403,8 @@
     for (let i = 1; i < S.length; i++) {
       const s = S[i], L = []; for (let j = 0; j < i; j++) { const q = S[j]; if (Math.abs(q.to - s.y) < 0.06 && Math.min(s.x1, q.x1) - Math.max(s.x0, q.x0) > 0.003 && Math.min(s.z1, q.z1) - Math.max(s.z0, q.z0) > 0.003) L.push(q); }
       L.sort(function (p, q) { return p.to - q.to; });
-      for (const q of L) if (Math.abs(q.to - s.to) < step - 1e-5 && over(s, q)) s.to = q.to + step;
+      // (one that was no higher than this one stays under it, however far it was lifted itself; one that was higher only keeps its distance)
+      for (const q of L) if ((q.y <= s.y + 1e-4 ? q.to > s.to - step + 1e-5 : Math.abs(q.to - s.to) < step - 1e-5) && over(s, q)) s.to = q.to + step;
       if (s.to !== s.y) { moved++; s.V.forEach(function (v) { s.P[v * 3 + 1] += s.to - s.y; }); }
     }
     return moved;
@@ -1438,9 +1443,76 @@
     });
     return P.length > 5 ? yield* FO.apartSteps(P, room, tired) : 0;
   };
+  /* THE SAME FOR MESHES THAT STAND ON THEIR OWN, one thing each, before they are merged: every drawn mesh under `root`, or those of a list
+     (o.only). A side that lies in another's plane goes out or in by its few millimetres, the mesh's place and size with it; its geometry,
+     which others share, is not touched, nor what is solid. What moves by itself (userData.dynamic) or carries others is left alone, and so
+     is one of more than MOSTV corners: that is a thing already merged, and its maker holds its parts apart.
+     o: { room, tired, fixed (boxes that stand there, in root's frame), only, skip(mesh) } */
+  const MOSTV = 400; let _mw, _mi, _me, _vt;
+  FO.apartMeshes = function (root, o) { return drain(FO.apartMeshesSteps(root, o)); };
+  FO.apartMeshesSteps = function* (root, o) {
+    const THREE = window.THREE; if (!_mw) { _mw = new THREE.Matrix4(); _mi = new THREE.Matrix4(); _me = new THREE.Matrix4(); _vt = new THREE.Vector3(); }
+    o = o || {}; const parts = [], own = [], tired = o.tired || NEVER, fixed = o.fixed || [];
+    for (const f of fixed) parts.push(null, f, 0, 0, -1);
+    root.updateWorldMatrix(true, false); _mi.copy(root.matrixWorld).invert();
+    const world = CBZ.worldOf || function (m) { return m.matrixWorld; };
+    const take = function (m, i) {
+      const g = m.geometry, p = g && g.attributes && g.attributes.position, n = g && g.attributes && g.attributes.normal, mat = m.material;
+      if (!p || !n || p.count > MOSTV || !mat || Array.isArray(mat) || mat.visible === false || mat.transparent && mat.opacity < 0.04) return;
+      const M = new THREE.Matrix4().multiplyMatrices(_mi, world(m, _mw)); if (i >= 0) { m.getMatrixAt(i, _me); M.multiply(_me); }
+      const e = M.elements, c = p.count, P = new Float32Array(c * 3), N = new Float32Array(c * 3), s = [0, 4, 8].map(function (k) { return Math.hypot(e[k], e[k + 1], e[k + 2]); });
+      if (!(s[0] > 1e-6 && s[1] > 1e-6 && s[2] > 1e-6)) return;
+      // (its own three directions; one that is skewed has none)
+      const D = [0, 1, 2].map(function (k) { return [e[k * 4] / s[k], e[k * 4 + 1] / s[k], e[k * 4 + 2] / s[k]]; });
+      for (let k = 0; k < 3; k++) { const a = D[k], b = D[(k + 1) % 3]; if (Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) > 1e-4) return; }
+      const B = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9];
+      for (let v = 0; v < c; v++) {
+        const q = [p.getX(v), p.getY(v), p.getZ(v)], x = n.getX(v) / s[0], y = n.getY(v) / s[1], z = n.getZ(v) / s[2];
+        for (let k = 0; k < 3; k++) {
+          P[v * 3 + k] = e[k] * q[0] + e[4 + k] * q[1] + e[8 + k] * q[2] + e[12 + k]; N[v * 3 + k] = D[0][k] * x + D[1][k] * y + D[2][k] * z;
+          if (q[k] < B[k * 2]) B[k * 2] = q[k]; if (q[k] > B[k * 2 + 1]) B[k * 2 + 1] = q[k];
+        }
+        const l = Math.hypot(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]) || 1; N[v * 3] /= l; N[v * 3 + 1] /= l; N[v * 3 + 2] /= l;
+      }
+      let look = mat.uuid; if (mat.vertexColors && g.attributes.color) { const h = g.attributes.color; look += "|" + h.getX(0) + "|" + h.getY(0) + "|" + h.getZ(0); } if (i >= 0 && m.instanceColor) look += "|" + [0, 1, 2].map(function (k) { return m.instanceColor.array[i * 3 + k]; }).join("|");
+      own.push({ m: m, i: i, P: P, was: P.slice(), D: D, s: s, B: B }); parts.push(P, N, 0, c, look);
+    };
+    // (a mesh just made stands at the origin until somebody asks where it is: so ask, and its parents before it)
+    const asked = new Set([root]), place = function (m) {
+      const up = m.parent; if (up && !asked.has(up)) { asked.add(up); place(up); }
+      if (m !== root && (m.isPiece !== true || m._f)) m.updateWorldMatrix(false, false);
+    };
+    const each = function (m) {
+      if (!m || !m.isMesh || m.isSkinnedMesh || m.visible === false || m.isPiece !== true && (m.children.length || m.userData.dynamic) || o.skip && o.skip(m)) return;
+      place(m); if (m.isInstancedMesh) { for (let i = 0; i < m.count; i++) take(m, i); } else take(m, -1);
+    };
+    if (o.only) for (const m of o.only) { each(m); if (tired()) { yield; tired(true); } }
+    else { const walk = [root]; while (walk.length) { const q = walk.pop(); if (q.visible === false || q !== root && q.userData && q.userData.dynamic && !q.isMesh) continue; each(q); const L = q.children; for (let i = L.length - 1; i >= 0; i--) walk.push(L[i]); if (tired()) { yield; tired(true); } } }
+    if (own.length < 1 || parts.length < 10) return 0;
+    const moved = yield* FO.apartSteps(parts, !!o.room, tired); if (!moved) return 0;
+    const seen = new Set();
+    for (const q of own) {
+      // how far each of its six sides went, along its own directions
+      const T = [0, 0, 0], K = [1, 1, 1]; let any = false;
+      for (let k = 0; k < 3; k++) {
+        const d = q.D[k]; let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
+        for (let v = 0; v < q.P.length; v += 3) { const a = q.was[v] * d[0] + q.was[v + 1] * d[1] + q.was[v + 2] * d[2], b = q.P[v] * d[0] + q.P[v + 1] * d[1] + q.P[v + 2] * d[2]; if (a < a0) a0 = a; if (a > a1) a1 = a; if (b < b0) b0 = b; if (b > b1) b1 = b; }
+        if (Math.abs(a0 - b0) < 1e-5 && Math.abs(a1 - b1) < 1e-5) continue; any = true;
+        if (a1 - a0 > 1e-5 && b1 - b0 > 1e-5) K[k] = (b1 - b0) / (a1 - a0);
+        T[k] = (b0 - a0) / q.s[k] + q.B[k * 2] * (1 - K[k]);                       // (in its geometry's own measure)
+      }
+      if (!any) continue;
+      const m = q.m;
+      if (q.i >= 0) { m.getMatrixAt(q.i, _me); _me.multiply(_mw.makeScale(K[0], K[1], K[2]).setPosition(T[0], T[1], T[2])); m.setMatrixAt(q.i, _me); m.instanceMatrix.needsUpdate = true; seen.add(m); continue; }
+      _vt.set(T[0] * m.scale.x, T[1] * m.scale.y, T[2] * m.scale.z).applyQuaternion(m.quaternion); m.position.add(_vt); m.scale.set(m.scale.x * K[0], m.scale.y * K[1], m.scale.z * K[2]);
+      m.updateMatrix(); if (m.parent) m.matrixWorld.multiplyMatrices(world(m.parent, _mw), m.matrix); else m.matrixWorld.copy(m.matrix);
+    }
+    seen.forEach(function (m) { m.boundingSphere = m.boundingBox = null; });
+    return moved;
+  };
   FO.apartSteps = function* (parts, room, tired) {
     tired = tired || NEVER;
-    const N = parts.length / 5, TURN = [], looks = new Map(), MOST = room ? GAP_PANEL : GAP_WIDE, REACH = MOST * 2;
+    const N = parts.length / 5, TURN = [], looks = new Map(), paints = new Map(), PAINT = new Int32Array(N).fill(-1), MOST = room ? GAP_PANEL : GAP_WIDE, REACH = MOST * 2, FAR = MOST * 2.1;
     // every flat side of every piece: part, side (axis * 2 + 1 for its far end), turn, place, the rectangle, how thick the piece is behind it
     let F = new Float64Array(Math.max(16, N) * 84), key = new Float64Array(Math.max(16, N) * 6), M = 0, W = 0; const UP = [1, 0], zero = [], b = new Float64Array(6), r = new Float64Array(24), SLOTS = 1048576;
     /* A level face of a piece that is turned lies in one plane with those of pieces turned another way: they are filed together,
@@ -1498,7 +1570,8 @@
         if (Math.abs(w - b[a * 2 + far]) > e) continue;
         const q = (a * 2 + far) * 4, u = a === 0 ? y : x, o = a === 2 ? y : z; if (u < r[q]) r[q] = u; if (u > r[q + 1]) r[q + 1] = u; if (o < r[q + 2]) r[q + 2] = o; if (o > r[q + 3]) r[q + 3] = o;
       }
-      let look = parts[i * 5 + 4]; { let q = looks.get(look); if (q === undefined) looks.set(look, q = looks.size); look = q; }
+      let look = parts[i * 5 + 4]; { const s = typeof look === "string" ? look.indexOf("\n") : -1; if (s > 0) { const k = look.slice(0, s); let q = paints.get(k); if (q === undefined) paints.set(k, q = paints.size); PAINT[i] = q; } }
+      { let q = looks.get(look); if (q === undefined) looks.set(look, q = looks.size); look = q; }
       for (let q = 0; q < 6; q++) {
         const du = r[q * 4 + 1] - r[q * 4], dv = r[q * 4 + 3] - r[q * 4 + 2]; if (!(du > LAP && dv > LAP)) continue;
         const a = q >> 1, at = q & 1 ? b[q] : -b[q];                                                     // (at: how far out it stands)
@@ -1509,33 +1582,97 @@
       }
     }
     const run = [], went = []; let moved = 0, before = -1, side = -1, K = key.subarray(0, W).sort(), fresh = null;
+    /* two sheets that meet edge to edge in one plane, or lap by a finger and by little of either: one wall made of two (1). If they lap in one
+       plane and are of two paints, one of them is cut back to where the other begins (2: trim), and where neither can be, the smaller stands a
+       hair before the other (HAIR: so narrow a strip is seen from 6 m at most; out of doors it has to outlast core/batch.js, which rounds to
+       2 mm). FINE: a lap no wider than a pixel */
+    const SEAM = 0.012, TOUCH = 0.001, HAIR = room ? 0.0005 : 0.0022, FLUSH = room ? 0.0012 : 0.003, FINE = 0.0025, seam = function (A, B) {
+      const away = Math.abs(F[A + 3] - F[B + 3]); if (F[A + 8] < 0 || F[A + 8] > 1e-4 || F[B + 8] < 0 || F[B + 8] > 1e-4 || F[A + 2] !== F[B + 2] || away > FLUSH) return 0;
+      const k = F[A + 2] && F[A + 1] >> 1 === 1 ? 10 : 4, u = Math.min(F[A + k + 1], F[B + k + 1]) - Math.max(F[A + k], F[B + k]), v = Math.min(F[A + k + 3], F[B + k + 3]) - Math.max(F[A + k + 2], F[B + k + 2]);
+      const o = u < v ? k : k + 2, lap = Math.min(u, v); if (lap <= -TOUCH || lap >= SEAM || Math.max(u, v) <= LAP || lap > TOUCH && lap > 0.3 * Math.min(F[A + o + 1] - F[A + o], F[B + o + 1] - F[B + o])) return 0;
+      return lap <= FINE || Math.max(u, v) < 0.05 || F[A + 9] === F[B + 9] || PAINT[F[A]] >= 0 && PAINT[F[A]] === PAINT[F[B]] || away > HAIR * 0.8 ? 1 : 2;
+    };
+    // f's edge back to where g begins, if nothing else it meets along that edge is laid bare
+    const AXES = [[1, 2], [0, 2], [0, 1]], trim = function (f, g, mates) {
+      const A = f * 14, B = g * 14; if (F[A + 2]) return false;
+      const o = Math.min(F[A + 5], F[B + 5]) - Math.max(F[A + 4], F[B + 4]) < Math.min(F[A + 7], F[B + 7]) - Math.max(F[A + 6], F[B + 6]) ? 4 : 6, p = 10 - o, up = F[A + o + 1] < F[B + o + 1] ? 1 : 0, was = F[A + o + up], to = up ? F[B + o] + TOUCH : F[B + o + 1] - TOUCH;
+      let along = 0; if (up !== (F[A + o] < F[B + o] ? 1 : 0)) return false;
+      for (const h of mates.get(f)) {
+        const C = h * 14, reach = Math.min(F[A + p + 1], F[C + p + 1]) - Math.max(F[A + p], F[C + p]); if (reach < SEAM || F[C + o + 1] < was - TOUCH || F[C + o] > was + TOUCH) continue;
+        if (up ? F[C + o] > to - TOUCH / 4 || F[C + o + 1] < was + TOUCH : F[C + o + 1] < to + TOUCH / 4 || F[C + o] > was - TOUCH) return false; along += reach;
+      }
+      if (along < F[A + p + 1] - F[A + p] - 2 * SEAM) return false;
+      const i = F[A], q = F[A + 1], x = AXES[q >> 1][o === 4 ? 0 : 1], P = parts[i * 5], e = 2e-5 + 2e-7 * Math.abs(was); let n = 0;
+      for (let v = parts[i * 5 + 2] * 3 + x; v < parts[i * 5 + 3] * 3; v += 3) if (Math.abs(P[v] - was) < e) { P[v] = to; n++; }
+      for (let h = Math.max(0, f - 5); h < M && h < f + 6; h++) if (F[h * 14] === i && F[h * 14 + 1] >> 1 === q >> 1) F[h * 14 + o + up] = to;      // (its back too)
+      if (n) moved++; return n > 0;
+    };
     const settle = function () {
       if (run.length < 2 || (fresh && !run.some(function (f) { return fresh[f]; }))) return; const l0 = F[run[0] * 14 + 9]; let one = true; for (let j = 1; j < run.length && one; j++) one = F[run[j] * 14 + 9] === l0; if (one) return;
       // who laps whom: by the first bound
-      const L = run.slice().sort(function (x, y) { return F[x * 14 + 4] - F[y * 14 + 4]; }), near = new Map(), live = [];
+      const L = run.slice().sort(function (x, y) { return F[x * 14 + 4] - F[y * 14 + 4]; }), near = new Map(), mates = new Map(), two = [], wall = new Map(), live = [];
+      const first = function (f) { let r = f; while (wall.has(r)) r = wall.get(r); return r; };        // (the sheets of one plane that touch: they take their hair together)
       for (const f of L) {
         const A = f * 14; let m = 0;
         for (let j = 0; j < live.length; j++) {
-          const g = live[j], B = g * 14; if (F[B + 5] <= F[A + 4] + LAP) continue; live[m++] = g;
-          if (F[B + 9] === F[A + 9] || Math.min(F[A + 5], F[B + 5]) - F[A + 4] <= LAP || Math.min(F[A + 7], F[B + 7]) - Math.max(F[A + 6], F[B + 6]) <= LAP || Math.abs(F[A + 3] - F[B + 3]) >= REACH || wide(A, B) <= LAP) continue;
+          const g = live[j], B = g * 14; if (F[B + 5] <= F[A + 4] - TOUCH) continue; live[m++] = g;
+          const one = seam(A, B); if (one) { if (one > 1) two.push([f, g]); else if (first(f) !== first(g)) wall.set(first(f), first(g)); if (!mates.has(f)) mates.set(f, []); if (!mates.has(g)) mates.set(g, []); mates.get(f).push(g); mates.get(g).push(f); continue; }
+          if (F[B + 9] === F[A + 9] || Math.min(F[A + 5], F[B + 5]) - Math.max(F[A + 4], F[B + 4]) <= LAP || Math.min(F[A + 7], F[B + 7]) - Math.max(F[A + 6], F[B + 6]) <= LAP || Math.abs(F[A + 3] - F[B + 3]) >= REACH || wide(A, B) <= LAP) continue;
           if (!near.has(f)) near.set(f, []); if (!near.has(g)) near.set(g, []); near.get(f).push(g); near.get(g).push(f);
         }
         live.length = m; live.push(f);
       }
-      if (!near.size) return;
+      if (!near.size && !two.length) return;
       const area = function (f) { f *= 14; if (F[f + 1] === 3 && F[f + 2] || F[f + 1] === 2 && F[f + 2]) f += 6; return (F[f + 5] - F[f + 4]) * (F[f + 7] - F[f + 6]); };
-      // (a sheet with no thickness that is far larger than whatever laps it is the wall, not a label on one)
-      const thick = function (f) { const t = F[f * 14 + 8], a = area(f); return t < 0 ? 99 : t < 1e-4 && near.get(f).every(function (g) { return area(g) * 3 < a; }) ? 50 : Math.round(Math.log2(Math.max(0.002, t)) * 0.7); };
-      const order = [...near.keys()].map(function (f) { return [f, thick(f), area(f)]; }).sort(function (x, y) { return y[1] - x[1] || y[2] - x[2] || x[0] - y[0]; }), to = new Map();
-      for (const [f] of order) {
-        const A = f * 14, p0 = F[A + 3]; let p = p0;
-        const by = near.get(f).filter(function (g) { return to.has(g); }).sort(function (x, y) { return to.get(x) - to.get(y); });
-        const gap = by.map(function (g) { const w = wide(A, g * 14); return room ? (F[A + 1] === 3 ? GAP_FLOOR : w < 0.25 ? GAP_ROOM : GAP_PANEL) : w < 0.25 ? GAP_STREET : GAP_WIDE; });
-        let top = Infinity;
-        for (let j = 0; j < by.length; j++) if (p0 - F[by[j] * 14 + 3] < -SAME - 4e-7 * Math.abs(p0)) top = Math.min(top, to.get(by[j]) - gap[j]); else p = Math.max(p, to.get(by[j]) + gap[j]);      // (laid behind it: it stays behind)
-        if (p > top + 1e-6) { p = top; for (let j = by.length - 1; j >= 0; j--) if (Math.abs(p - to.get(by[j])) < gap[j] - 1e-6) p = to.get(by[j]) - gap[j]; }                    // (no room before that one: behind the rest)
-        if (F[A + 8] < 0) p = p0; else if (Math.abs(p - p0) > MOST * 3.5 || (p < p0 && p0 - p > F[A + 8] * 0.6)) p = p0;
-        to.set(f, p); if (p === p0) continue;
+      const hair = new Map(), own = new Map(), gapOf = function (f, g) { const w = wide(f * 14, g * 14); return room ? (F[f * 14 + 1] === 3 ? GAP_FLOOR : w < 0.25 ? GAP_ROOM : GAP_PANEL) : w < 0.25 ? GAP_STREET : GAP_WIDE; }, at = function (f) { return F[f * 14 + 3] + (hair.get(first(f)) || 0) + (own.get(f) || 0); };
+      for (const q of two) if (area(q[0]) > area(q[1])) q.reverse();
+      two.sort(function (x, y) { return area(y[0]) - area(x[0]); });
+      { let n = 0; for (const q of two) if (!trim(q[0], q[1], mates) && !trim(q[1], q[0], mates)) two[n++] = q; else if (first(q[0]) !== first(q[1])) wall.set(first(q[0]), first(q[1])); two.length = n; }
+      for (let n = 0; n < 3; n++) for (const q of two) {                 // (one more raised may come level with its neighbour)
+        const f = first(q[0]), g = first(q[1]), h = hair.get(f) || 0; if (f === g) own.set(q[0], HAIR); else if (Math.abs(h - (hair.get(g) || 0)) < HAIR / 2 && h < HAIR * 2.5) hair.set(f, h + HAIR);
+      }
+      /* what moves together: a side by itself, or all the sheets that make up one wall. M: its sides, d: how far it goes,
+         C: whom it laps: [a side of its own, the other's, the gap they need, the other], loose: how far its sheets are laid apart */
+      const unit = new Map(), units = [];
+      for (const f of [...near.keys(), ...two.map(function (q) { return q[0]; })]) {
+        if (unit.has(f)) continue; const u = { M: [f], C: [], d: 0, set: false, fixed: false, loose: 0, rel: null }; unit.set(f, u); units.push(u);
+        for (let j = 0; j < u.M.length; j++) for (const g of mates.get(u.M[j]) || []) if (!unit.has(g)) { unit.set(g, u); u.M.push(g); }
+      }
+      for (const u of units) {
+        let a = 0, lo = Infinity, hi = -Infinity; for (const f of u.M) { a += area(f); lo = Math.min(lo, at(f)); hi = Math.max(hi, at(f)); if (F[f * 14 + 8] < 0) u.fixed = true; for (const g of near.get(f) || []) { const v = unit.get(g); if (v !== u) u.C.push([f, g, gapOf(f, g), v]); } }
+        // (a sheet with no thickness that is far larger than whatever laps it is the wall, not a label on one)
+        const t = F[u.M[0] * 14 + 8]; u.area = a; u.loose = hi - lo; u.thick = u.fixed ? 99 : t < 1e-4 && u.C.every(function (c) { return area(c[1]) * 3 < area(c[0]); }) ? 50 : Math.round(Math.log2(Math.max(0.002, t)) * 0.7);
+      }
+      // how far before the other it was laid (a wall of several sheets, a hair apart among themselves: on the whole)
+      const before = function (u, v) {
+        if (u.rel && u.rel.has(v)) return u.rel.get(v); let n = 0, sum = 0; for (const c of u.C) if (c[3] === v) { n++; sum += at(c[0]) - at(c[1]); }
+        if (!u.rel) u.rel = new Map(); u.rel.set(v, sum / n); return sum / n;
+      };
+      /* what lies before it goes further out to make room, and what lies before that: all of them or, if one may not, none */
+      const raise = function (u, d, was) {
+        if (u.d >= d - 1e-6) return true; if (u.fixed || d > FAR) return false;
+        if (!was.has(u)) was.set(u, u.d); const o = was.get(u); u.d = d;
+        for (const c of u.C) { const v = c[3]; if (!v.set || (was.has(v) ? was.get(v) : v.d) - o <= before(u, v)) continue; if (!raise(v, at(c[0]) + d + c[2] - at(c[1]), was)) return false; }
+        return true;
+      };
+      units.sort(function (x, y) { return y.thick - x.thick || y.area - x.area || x.M[0] - y.M[0]; });
+      for (const u of units) {
+        let d = 0, top = Infinity; const over = [], C = u.C.filter(function (c) { return c[3].set; }).map(function (c) { return [at(c[1]) + c[3].d - at(c[0]), c]; });      // (how far off it finds each of them)
+        for (const [r, c] of C) if (before(u, c[3]) < -SAME - 4e-7 * Math.abs(at(c[0])) - u.loose - c[3].loose) { top = Math.min(top, r - c[2]); over.push(c); } else d = Math.max(d, r + c[2]);      // (laid behind it: it stays behind)
+        if (u.fixed) d = 0;
+        else if (d > top + 1e-6) {                                        // (no room before that one)
+          const was = new Map(); let ok = d <= FAR;
+          for (let j = 0; j < over.length && ok; j++) ok = raise(over[j][3], at(over[j][0]) + d + over[j][2] - at(over[j][1]), was);
+          if (!ok) {
+            was.forEach(function (o, v) { v.d = o; });
+            d = top; C.sort(function (x, y) { return y[0] - x[0]; }); for (const [r, c] of C) if (Math.abs(d - r) < c[2] - 1e-6) d = r - c[2];      // (then behind the rest)
+          }
+        }
+        if (Math.abs(d) > FAR || (d < 0 && -d > F[u.M[0] * 14 + 8] * 0.6)) d = 0;
+        u.d = d; u.set = true;
+      }
+      for (const u of units) for (const f of u.M) {
+        const A = f * 14, p0 = F[A + 3], p = at(f) + u.d; if (p === p0) continue;
         // the corners on that side go with it
         const i = F[A] * 5, q = F[A + 1], a = q >> 1, P = parts[i], v1 = parts[i + 3] * 3, T = F[A + 2] ? TURN[F[A + 2] - 1] : null, c = T ? T[0] : 1, s = T ? T[1] : 0, d = q & 1 ? p - p0 : p0 - p, w0 = q & 1 ? p0 : -p0, e = 2e-5 + 2e-7 * Math.abs(p0);
         for (let v = parts[i + 2] * 3; v < v1; v += 3) {

@@ -173,7 +173,9 @@
   // no face of one piece in the plane of another's (facade_openings.js apart): once, before the first bucket is merged
   Frame.prototype.apart = function* (mats, tired) {
     const keys = Object.keys(this.bk), FO = CBZ.facadeOpenings; if (this.parted || !FO) return; this.parted = true;
-    yield* FO.apartGeosSteps(keys.map((k) => this.bk[k]), false, tired, keys.map((k) => mats[k] || k));
+    // (this.beside: the boxes of another frame that stands in the same place already, as this.stood gave them)
+    yield* FO.apartGeosSteps(keys.map((k) => this.bk[k]), false, tired, keys.map((k) => mats[k] || k), this.beside);
+    if (this.tells) { const L = []; for (const k of keys) for (const g of this.bk[k]) if (g.attributes.position.array instanceof Float32Array) L.push(g.attributes.position.array, null, 0, g.attributes.position.count, 0); this.stood = FO.standing(L); }
   };
   // merge every bucket into one mesh each, placed by the frame
   Frame.prototype.finish = function (mats, shadow) { return this.finishSteps(mats, shadow).next().value; };
@@ -1448,9 +1450,9 @@
         F.box("dark", dx - side * 0.6, 1.16, dz + 0.1, 0.12, 0.05, 0.12);
         F.cyl("brass", dx + side * 0.6, 1.17, dz - 0.15, 0.04, 0.06, 0.05, 10);     // the bell
         // the key board on the side wall behind the desk
-        const kx = -side * (HX + 0.02);
+        const kx = -side * (HX - 0.02);      // (on the wall: it was let into it, its face in the wall's)
         F.box("wood", kx, 1.7, dz + 1.0, 0.04, 0.8, 1.2);
-        for (let r = 0; r < 3; r++) for (let k = 0; k < 5; k++) F.box("brass", kx + side * 0.04, 1.95 - r * 0.24, dz + 0.55 + k * 0.22, 0.02, 0.1, 0.02);
+        for (let r = 0; r < 3; r++) for (let k = 0; k < 5; k++) F.box("brass", kx + side * 0.029, 1.95 - r * 0.24, dz + 0.55 + k * 0.22, 0.02, 0.1, 0.02);
         out.clerk = F.wp(dx, 0, dz + 0.9);
       }
     }
@@ -1487,8 +1489,8 @@
         F.box("wood", mx, 1.12, bz - 0.05, len + 0.1, 0.06, 0.75);
         F.box("brass", mx, 0.2, bz - 0.42, len, 0.04, 0.04);
         F.solid(x0, x1, bz - 0.35, bz + 0.35, 0, 1.15);
-        F.box("woodDk", mx, 1.6, HZ + 0.15, len, 0.04, 0.3);
-        for (let k = 0; k < Math.floor(len / 0.18); k++) F.cyl(k % 3 ? "bottleG" : "bottleA", x0 + 0.1 + k * 0.18, 1.74, HZ + 0.15, 0.035, 0.04, 0.26, 6);
+        F.box("woodDk", mx, 1.6, HZ - 0.15, len, 0.04, 0.3);      // (on the room's side of the wall: shelf and bottles were built into it)
+        for (let k = 0; k < Math.floor(len / 0.18); k++) F.cyl(k % 3 ? "bottleG" : "bottleA", x0 + 0.1 + k * 0.18, 1.75, HZ - 0.15, 0.035, 0.04, 0.26, 6);
         for (let k = 0; k < Math.floor(len / 0.75); k++) {
           const sx = x0 + 0.4 + k * 0.75;
           F.cyl("woodDk", sx, 0.36, bz - 0.85, 0.03, 0.03, 0.7, 6);

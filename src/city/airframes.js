@@ -957,7 +957,7 @@
       const dw = Math.min(0.6, W - 0.16), dh = Math.min(1.86, top - FL - 0.08), side = (W - dw) / 2;
       for (const q of [1, -1]) box("cover", side, top - FL, t, q * (dw / 2 + side / 2), (FL + top) / 2, t / 2);
       box("cover", dw, top - FL - dh, t, 0, (FL + dh + top) / 2, t / 2);
-      box("dark", dw + 0.04, 0.03, t + 0.01, 0, FL + dh + 0.015, t / 2);
+      box("dark", dw + 0.04, 0.036, t + 0.01, 0, FL + dh + 0.012, t / 2);
       box("dark", 0.12, 0.05, 0.01, 0, Math.min(top - 0.04, FL + dh + 0.09), -0.006);
       box("cover", 0.03, dh - 0.02, Math.min(dw, Dp - 0.1), W / 2 - t - 0.02, FL + dh / 2, t + Math.min(dw, Dp - 0.1) / 2);
       box("dark", 0.04, 0.03, 0.08, W / 2 - t - 0.05, FL + 0.95, t + Math.min(dw, Dp - 0.1) - 0.08);

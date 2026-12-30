@@ -822,6 +822,12 @@
       });
       M.regionRecs.push(reg);
     });
+    // the railway runs on past the city's own ground, and the country lies flat under it (a hill stood over the
+    // last 500 m of the line: its rails, its yard and the wagons on them were in the earth)
+    if (CBZ.terrainFlattenUnder) for (const r of P.rail || []) {
+      const x = r.axis === "x", lo = r.at - r.half, hi = r.at + r.half;
+      CBZ.terrainFlattenUnder({ name: M.name + " railway", pad: 4, minX: x ? r.a0 : lo, maxX: x ? r.a1 : hi, minZ: x ? lo : r.a0, maxZ: x ? hi : r.a1 });
+    }
     // ---- water: the river (one path body) + its lakes, then a bridge
     //      region over every crossing
     city.waterBodies = city.waterBodies || [];

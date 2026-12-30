@@ -209,6 +209,8 @@
     const mat = kind === "tbar" ? "ceiling" : kind === "tin" ? "tin" : kind === "bead" ? "bead" : kind === "open" ? "deck" : kind === "timber" ? "plank" : "plaster";
     B.plane(R.x0, R.z0, R.x1, R.z1, y - 0.012, mat, tint, { cell: 1.2, down: true });
     let under = 0;                                                     // how far the structure hangs: the lights clear it
+    const lamps = []; if (!lampOff) grid(R, L.lamp.module, skip, function (x, z) { lamps.push([x, z]); });
+    const lampBy = function (x, z) { return lamps.some(function (q) { return Math.abs(q[0] - x) < 0.63 && Math.abs(q[1] - z) < 0.63; }); };
     // a member across the short way at p along the long one, broken at a stair or a lift
     const across = function (p, half, fn) {
       const a = alongX ? R.z0 : R.x0, b = alongX ? R.z1 : R.x1; let segs = [[a, b]];
@@ -252,7 +254,8 @@
       // supply diffusers and a return grille on tiles of their own, a sprinkler head to each bay
       let n = 0; const vm = 4.8;
       grid(R, vm, skip, function (x, z, i, j) {
-        const gx = Math.round((x + 1.2) / 0.6) * 0.6, gz = Math.round((z + 0.6) / 0.6) * 0.6; if (gx > R.x1 - 0.4 || gz > R.z1 - 0.4 || skip(gx, gz)) return;
+        let gx = Math.round((x + 1.2) / 0.6) * 0.6; const gz = Math.round((z + 0.6) / 0.6) * 0.6; for (let k = 0; k < 2 && lampBy(gx, gz); k++) gx -= 0.6;      // (a tile with a lamp in it is taken)
+        if (gx > R.x1 - 0.4 || gz > R.z1 - 0.4 || lampBy(gx, gz) || skip(gx, gz)) return;
         const u = y - 0.012;
         if ((n++) % 4 === 3) { B.box(gx, u - 0.008, gz, 0.6, 0.014, 0.6, 0xe4e4e0); for (let k = -5; k <= 5; k++) B.box(gx + k * 0.048, u - 0.017, gz, 0.012, 0.006, 0.54, 0x55585a, { faces: 8 }); }
         else for (let k = 0; k < 4; k++) { const s = 0.6 - k * 0.14; B.box(gx, u - 0.008 - k * 0.006, gz, s, 0.014, s, k % 2 ? 0x9a9d9e : 0xecece8, { faces: 1 | 2 | 8 | 16 | 32 }); }
@@ -553,7 +556,7 @@
     P.box(0, 0, CD / 2, L - 0.04, 0.09, CD - 0.1, 0x1c1b1a); P.box(0, 0.09, CD / 2, L, hb - 0.09, CD, C.body, C.mat ? { mat: C.mat } : null);
     P.box(0, hb - 0.03, CD - 0.0, L + 0.01, 0.05, 0.03, C.trim); P.box(0, hb, CD / 2, L, 0.02, CD - 0.02, o.deck == null ? 0xe6e8e8 : o.deck);
     for (const e of [-1, 1]) { P.box(e * (L / 2 - 0.008), hb + 0.02, CD / 2, 0.012, H - hb - 0.06, CD - 0.02, 0xdfeaec, { glass: true }); P.box(e * (L / 2 - 0.012), hb, CD - 0.03, 0.024, H - hb - 0.02, 0.024, C.trim); }
-    P.box(0, hb + 0.02, CD - 0.02, L - 0.03, H - hb - 0.06, 0.01, 0xdfeaec, { glass: true });              // the front pane
+    P.box(0, hb + 0.02, CD - 0.03, L - 0.044, H - hb - 0.06, 0.01, 0xdfeaec, { glass: true });             // the front pane, between the posts
     P.box(0, H - 0.04, CD / 2, L + 0.02, 0.04, CD + 0.01, C.top, C.topMat ? { mat: C.topMat } : null);     // the top
     P.box(0, H - 0.052, CD - 0.07, L - 0.08, 0.012, 0.04, 0xfff2d8, { glow: true });                      // the strip light behind its lip
     P.box(0, hb + 0.02, 0.015, L - 0.02, H - hb - 0.06, 0.012, o.back == null ? 0xd8dcdc : o.back);          // sliding doors to the staff

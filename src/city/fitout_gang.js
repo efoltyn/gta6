@@ -2889,6 +2889,7 @@
       const thinX = (w.hw || 0) < (w.hd || 0);                       // a pane on a ±x wall
       const lx = w.x - gp.x, lz = w.z - gp.z, ly = w.y - gp.y;
       const inx = thinX ? (lx > 0 ? -1 : 1) : 0, inz = thinX ? 0 : (lz > 0 ? -1 : 1);
+      if (k === 0 && b.ownBoards != null && b.ownBoards === (thinX ? (lx > 0 ? 3 : 2) : (lz > 0 ? 1 : 0))) continue;      // (that face is boarded up already: frontier/yards.js)
       const half = thinX ? w.hd : w.hw, hh = w.hh || 0.8;
       if (!(half > 0.15 && hh > 0.2)) continue;
       // weathered ply, grey-brown; sheet to sheet the tone wanders (dark on
@@ -2901,7 +2902,7 @@
       // (where windows stand close a board laps the one beside it: it is nailed over that one, not through it)
       const on = { s: thinX ? (lx > 0 ? 3 : 2) : (lz > 0 ? 1 : 0), t: thinX ? lz : lx, y: ly, w: half * 2 + 0.06, h: hh * 2 + 0.06, k: k, up: 0 };
       for (const q of boards) if (q.s === on.s && Math.abs(q.t - on.t) < (q.w + on.w) / 2 && Math.abs(q.y - on.y) < (q.h + on.h) / 2) on.up = Math.max(on.up, q.up + 1);
-      const off = (thinX ? w.hw : w.hd) + 0.05 + on.up * 0.024;
+      const off = (thinX ? w.hw : w.hd) + 0.056 + on.up * 0.024;      // (6 mm over a fence nailed to the same wall)
       const bx = lx - inx * off, bz = lz - inz * off;
       // the sheet (two when the light is wider than a sheet), a hair's gap at the joint
       const ns = half * 2 > 1.5 ? 2 : 1, sw = (half * 2 + 0.06) / ns;

@@ -168,14 +168,14 @@
     if (P.wallB) wallRun(b, P, L, false, P.ub + T / 2, P.wt, P.vEnd, P.staffDoor ? [{ c: P.staffDoor.v, w: P.staffDoor.w, h: 2.1 }] : null, paint, dado);
     // the staff door's leaf, swung open flat against the hall side of its wall
     if (P.wallB && P.staffDoor) {
-      const sd = P.staffDoor, uu = P.ub + T + 0.03, vv = sd.v + sd.w;
+      const sd = P.staffDoor, uu = P.ub + T + 0.036, vv = sd.v + sd.w;      // (clear of the wall's own dado and casing: its face lay in one plane with theirs)
       ubox(b, P, uu, vv, 0.04, sd.w - 0.04, L.y0 + 0.01, L.y0 + 2.08, 0x6a6e73);
       ubox(b, P, uu + 0.035, vv - sd.w / 2 + 0.34, 0.03, 0.12, L.y0 + 0.98, L.y0 + 1.01, 0xb4b8bd);   // lever
       ubox(b, P, uu + 0.022, vv, 0.004, sd.w - 0.2, L.y0 + 1.45, L.y0 + 1.6, 0xb3342e);               // the STAFF plate
     }
     // (a town shop's second staff door, into the hall on the other side)
     if (P.wallA && P.staffDoorA) {
-      const sd = P.staffDoorA, uu = P.ua - T - 0.03, vv = sd.v + sd.w;
+      const sd = P.staffDoorA, uu = P.ua - T - 0.036, vv = sd.v + sd.w;
       ubox(b, P, uu, vv, 0.04, sd.w - 0.04, L.y0 + 0.01, L.y0 + 2.08, 0x6a6e73);
       ubox(b, P, uu - 0.035, vv - sd.w / 2 + 0.34, 0.03, 0.12, L.y0 + 0.98, L.y0 + 1.01, 0xb4b8bd);
       ubox(b, P, uu - 0.022, vv, 0.004, sd.w - 0.2, L.y0 + 1.45, L.y0 + 1.6, 0xb3342e);
@@ -559,7 +559,7 @@
     for (const c of [-1, 1]) ubox(b, P, u, v + c * (len / 2 - 0.012), dep, 0.024, top - 0.012, top, AL);
     // the glass: lid, front, ends, and the clerk's sliding doors on the wall side
     const G = { mat: caseGlass(), cast: false };
-    ubox(b, P, u, v, dep - 0.03, len - 0.03, top - 0.006, top, 0, G);
+    ubox(b, P, u, v, dep - 0.03, len - 0.03, top - 0.010, top - 0.004, 0, G);      // (let into its frame)
     for (const a of [-1, 1]) ubox(b, P, u + a * (dep / 2 - 0.012), v, 0.006, len - 0.03, top - 0.3, top - 0.012, 0, G);
     for (const c of [-1, 1]) ubox(b, P, u, v + c * (len / 2 - 0.012), dep - 0.03, 0.006, top - 0.3, top - 0.012, 0, G);
     ubox(b, P, u + s * 0.02, v - len / 2 + 0.12, 0.04, 0.03, top - 0.2, top - 0.17, 0xd8dade);   // the lock

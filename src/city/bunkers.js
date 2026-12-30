@@ -1170,7 +1170,7 @@
     // full-width slab here would visually wall off the doorway the colliders
     // leave passable). The door leaves park in the opening and slide INTO
     // the cheeks, elevator-pocket style.
-    for (const s of [-1, 1]) box(g, cx + s * (DOOR_W / 2 + 1.1), FY + 1.9, faceZ + 0.35, 2.2, 3.8, 0.9, crete);
+    for (const s of [-1, 1]) box(g, cx + s * (DOOR_W / 2 + 1.1), FY + 1.88, faceZ + 0.35, 2.2, 3.84, 0.9, crete);      // (4 cm into the ground, the corridor's skin 2: neither foot in the plane of the other's or of the leaves')
     box(g, cx, FY + DOOR_H + (3.8 - DOOR_H) / 2, faceZ + 0.35, DOOR_W + 4.4, 3.8 - DOOR_H, 0.9, crete); // lintel
     box(g, cx, FY + 3.95, faceZ + 0.5, DOOR_W + 5.4, 0.3, 1.4, M.concreteD);           // brow slab
     for (const s of [-1, 1]) box(g, cx + s * (DOOR_W / 2 + 2.45), FY + 1.9, faceZ + 0.82, 0.25, 3.8, 0.06, M.concreteD); // cheek arrises
@@ -1217,8 +1217,8 @@
     box(g, cx, CEIL + 0.2, cz, IW + WT * 2, 0.4, ID + WT * 2, 0x9c9d96, { cast: false }); // ceiling slab (whitewashed)
     // door corridor: short lit throat from the face to the hall
     const corrZ0 = iz1, corrZ1 = faceZ;
-    box(g, cx - DOOR_W / 2 - 0.3, FY + 1.55, (corrZ0 + corrZ1) / 2, 0.6, 3.1, corrZ1 - corrZ0 + WT, M.wall);
-    box(g, cx + DOOR_W / 2 + 0.3, FY + 1.55, (corrZ0 + corrZ1) / 2, 0.6, 3.1, corrZ1 - corrZ0 + WT, M.wall);
+    // (its skin 12 mm before the ends of the hall's wall and the portal's cheeks, which it runs past)
+    for (const s of [-1, 1]) box(g, cx + s * (DOOR_W / 2 + 0.294), FY + 1.54, (corrZ0 + corrZ1) / 2, 0.612, 3.12, corrZ1 - corrZ0 + WT - 0.02, M.wall);
     box(g, cx, CEIL + 0.1, (corrZ0 + corrZ1) / 2, DOOR_W + 1.4, 0.3, corrZ1 - corrZ0 + WT, M.ceil, { cast: false });
     k.frame(0, 0, 0, 0);
     strip(k, cx, CEIL - 0.06, (corrZ0 + corrZ1) / 2, 1.4, false);

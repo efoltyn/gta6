@@ -124,7 +124,7 @@
     for (const p of at) { Q.solid(p.a, p.b, 0.5, 0.5, 6.5); Q.prop("heap", { rx: 1.15, h: 0.16, hex: 0x5f4a30 }, p.a, p.b, 0, p.r); }
     // ladders up three of them, mats of fruit in the sun, crates under a thatch
     for (const k of [3, 8, 14]) { const p = at[k]; Q.prop("pickLadder", { h: 6.2 }, p.a - 1.85, p.b); }
-    for (let i = 0; i < 6; i++) Q.prop("dryingMat", { hex: i % 3 ? 0x5a2d14 : 0x9a641c, n: i }, 4.2 + (i % 2) * 3.4, -7.5 + (i >> 1) * 3.4 + (i > 3 ? 4.4 : 0), 0, (i % 3 - 1) * 0.06);
+    for (let i = 0; i < 6; i++) Q.prop("dryingMat", { hex: i % 3 ? 0x5a2d14 : 0x9a641c, n: i }, 4.2 + (i % 2) * 3.4, -7.5 + (i >> 1) * 3.4 + (i > 3 ? 4.4 : 0), 0.035, (i % 3 - 1) * 0.06);      // (on the trodden earth, not half in it)
     Q.shelter(0, 7, 14.5, 6, 6, 2.8); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) Q.prop("fruitBoxes", { hex: (i + j) % 3 ? 0x5a2d14 : 0x9a641c, rows: (i * 2 + j) % 4 + 1 }, 5.7 + i * 0.74, 13.4 + j * 0.62, 0, ((i * 5 + j * 3) % 5 - 2) * 0.03); Q.solid(6.8, 14.3, 2.9, 2.4, 1.2);
     Q.end("tende-dates", Q.words("TENDE DATES", 1.6, 8.2, 3.4, "#5a2e14"), [[9.4, -5.6], [15, 4], [23.6, -4], [6, 10.4], [24, 8]]);
   };

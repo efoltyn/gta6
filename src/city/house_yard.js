@@ -644,6 +644,7 @@
   const _col = new THREE.Color();
   function lin(hex) { _col.setHex(hex >>> 0); return [_col.r, _col.g, _col.b]; }
 
+  const PIERS = new WeakMap();      // a town's root -> the wall piers standing in it, [x, z, whose lot]: at a corner two lots share, one is enough
   HL.dress = function (root, p) {
     hookDown();
     if (!root || !p) return null;
@@ -674,7 +675,7 @@
     if (!K || !K.A) return null;
     const A = K.A, COL = K.COL;
     // the house as it was drawn, box by box (city/buildings.js): no bed, step or wall of the yard may share a face with it
-    const at = HL.plannedAt(p.x, p.z), house = at && at.stands || null;
+    const at = HL.plannedAt(p.x, p.z), house = at && at.stands || null, shed = [];      // (shed: the garage's own shell, the same way)
     if (house) { at.stands = null; for (let i = 0; i < house.length; i += 6) { house[i] += p.x; house[i + 1] += p.x; house[i + 4] += p.z; house[i + 5] += p.z; } }
     // a phone: no edge under 5 cm, fewer sides to what is round, half the pickets and the wires
     const LITE = !!(CBZ.facadeLite && CBZ.facadeLite());
@@ -751,7 +752,8 @@
     // one poured bay: the slab, and its surface
     const pour = function (t0, t1, a0, a1, yTop, col) {
       taken.push([t0, t1, a0, a1]);
-      bx(A.mason, t0, t1, y0 - 0.05, yTop - 0.003, a0, a1, col, { skinned: true });      // (its surface lies 6 mm over the height it was asked at; the bed 3 under it, or a step of the house that ends there lies in it from afar)
+      // (the bed ends 4 mm inside its surface: a step of the house is as wide as the walk that meets it, and their sides lay in one plane)
+      bx(A.mason, t0 + 0.004, t1 - 0.004, y0 - 0.05, yTop - 0.003, a0 + 0.004, a1 - 0.004, col, { skinned: true });      // (its surface lies 6 mm over the height it was asked at; the bed 3 under it, or a step of the house that ends there lies in it from afar)
       topSkin(t0, t1, a0, a1, yTop + 0.006, "concrete", hexOf(col), pal.wear);
     };
     // a walk of poured bays along or back from the street
@@ -841,7 +843,8 @@
       }
     };
     // a 1.8 m board fence (timber) or a rendered garden wall, back from the street or along it
-    const piers = [], tall = function (kind, t0, a0, t1, a1) {
+    const mine = p.cx + "," + p.cz, piers = (PIERS.get(root) || []).filter(function (q) { return q[2] !== mine; }); PIERS.set(root, piers);
+    const tall = function (kind, t0, a0, t1, a1) {
       const along = Math.abs(t1 - t0) >= Math.abs(a1 - a0);
       const lo = along ? Math.min(t0, t1) : Math.min(a0, a1), hi = along ? Math.max(t0, t1) : Math.max(a0, a1);
       if (hi - lo < 0.5) return;
@@ -850,7 +853,7 @@
       if (kind === "wall") {
         B2(A.mason, lo, hi, y0 - 0.2, y0 + 1.85, 0.11, tone, { ao: y0, aoK: 0.35, aoH: 0.5 });
         B2(A.mason, lo - 0.02, hi + 0.02, y0 + 1.85, y0 + 1.92, 0.16, COL.capstone, {});
-        for (let u = lo; u <= hi + 0.01; u += Math.max(2.4, (hi - lo) / Math.max(1, Math.round((hi - lo) / 3.2)))) { const t = along ? u : fix, a = along ? fix : u; if (piers.some(function (q) { return Math.abs(q[0] - t) < 0.3 && Math.abs(q[1] - a) < 0.3; })) continue; piers.push([t, a]); B2(A.mason, u - 0.19, u + 0.19, y0 - 0.2, y0 + 2.0, 0.19, tone, { ao: y0 }); }      // (one at a corner, not one of each wall's)
+        for (let u = lo; u <= hi + 0.01; u += Math.max(2.4, (hi - lo) / Math.max(1, Math.round((hi - lo) / 3.2)))) { const c = along ? W(u, fix) : W(fix, u); if (piers.some(function (q) { return Math.abs(q[0] - c[0]) < 0.3 && Math.abs(q[1] - c[1]) < 0.3; })) continue; piers.push([c[0], c[1], mine]); B2(A.mason, u - 0.19, u + 0.19, y0 - 0.2, y0 + 2.0, 0.19, tone, { ao: y0 }); }      // (one at a corner, not one of each wall's)
       } else {
         const col = K.vary(COL.timber, h01(p.cx, p.cz, 0x7dc), 0.2);
         // a bay between two posts: its boards drawn on one panel (a board is 14 cm), sagging a little out of line
@@ -955,6 +958,7 @@
           hash: function (s2) { return h01(p.cx, p.cz, s2 + 0x7d3); }, late: last, crown: { boxes: [] },
           fix: function (kind, x, y, z, fx, fz, o) { if (CBZ.wallFix) CBZ.wallFix.fit((p.lot && p.lot.building && p.lot.building.group) || null, kind, C[0] + x, y0 + y, C[1] + z, fx, fz, o); },
           boards: function () { return boards; },
+          stands: function (list) { for (const q of list) shed.push(q[0] + C[0], q[1] + C[0], q[2] + y0, q[3] + y0, q[4] + C[1], q[5] + C[1]); },
           lbox: function (x, y, z, w, h, d, col) { boards.push([x, y, z, w, h, d, col]); K.box(A.paint, C[0] + x, y0 + y, C[1] + z, w, h, d, 0, lin(grade(col)), {}); },
           part: function (geo) {
             const P = geo.attributes.position.array, N = geo.attributes.normal.array, V = geo.attributes.color.array, I = geo.index.array, a = A.paint;
@@ -1030,7 +1034,8 @@
     }
     const garageRawCols = K.out.colliders.slice(gc0);
     const gBuf = { p: [], n: [], c: [] };
-    if (K.apart) K.apart(A, house);
+    const stood = shed.length ? Float32Array.from([...(house || []), ...shed]) : house;
+    if (K.apart) K.apart(A, stood);
     for (const k in A) {
       const a = A[k], s = gSnap[k] || 0;
       if (a.B) { let i = a.B.length; while (i && a.B[i - 2] * 3 > s) i -= 3; a.B.length = i; }
@@ -1293,8 +1298,9 @@
       // Leave the full return open when a 1.2 m walk consumes it.
       const high = sideT-hiEdge, low = sideT+loEdge;
       const gateSide = dC > 0 ? (low >= 1.2 ? -1 : 1) : (high >= 1.2 ? 1 : -1);
-      const hi = hiEdge + (gateSide > 0 ? 1.2 : .05);
-      const lo = loEdge - (gateSide < 0 ? 1.2 : .05);
+      const off = backKind === "chain" ? .13 : .05;          // (a post stands before the house's plinth: at 5 cm its side lay in the plinth's face)
+      const hi = hiEdge + (gateSide > 0 ? 1.2 : off);
+      const lo = loEdge - (gateSide < 0 ? 1.2 : off);
       if (sideT-hi > .55) line(hi,hiA,sideT,hiA);
       if (lo+sideT > .55) line(-sideT,loA,lo,loA);
       line(sideT, backA, sideT, hiA);
@@ -1502,7 +1508,7 @@
       for (const c of garageCols) if (c.dressing !== "fence") c.ref = garageMesh;
     }
 
-    if (K.apart) K.apart(A, house);
+    if (K.apart) K.apart(A, stood);
     let nv = 0;
     for (const k in A) nv += A[k].p.length;
     let mesh = null;

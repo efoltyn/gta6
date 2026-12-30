@@ -439,7 +439,7 @@
       const wRw = Math.min(4.0, Math.max(3.0, bohD - 0.32));
       const wRd = Math.min(4.2, Math.max(2.65, Math.min(bW - 2.25, F.hTan * 0.52)));
       const vDoorLat = cSide * (F.hTan - wRd);
-      const vDoorDep = F.hDeep - wRw / 2 - 0.15;
+      const vDoorDep = F.hDeep - wRw / 2 - 0.18;
       const farEnd = cSide > 0 ? bL0 : bL1;
       const corrEdge = vDoorLat - cSide * 0.85;
       const minD = Math.min(farEnd, corrEdge) + DOOR_W / 2 + 0.18;
@@ -504,7 +504,7 @@
         wallBox(stInner - stSide * 0.20, stInner, bohDep - PT / 2, F.hDeep, F.slab, topY, BOH_WALL);
       }
       // Solid back-wall liner across BOH so street/alley windows never expose the count room
-      wallBox(bohL0, bohL1, F.hDeep - 0.20, F.hDeep, F.slab, topY, LINER);
+      wallBox(bohL0, bohL1, F.hDeep - 0.20, F.hDeep - 0.02, F.slab, topY, LINER);
       L.boh = { tx: F.tx, tz: F.tz, bohDep: bohDep, bohL0: bohL0, bohL1: bohL1, segs: bohSegs, staffDoorLat: staffDoorLat, doorW: DOOR_W, doorH: DOOR_H, pt: PT };
 
       // Hang the ONE staff-only door (locked to public; keyable or forceable for heists)
