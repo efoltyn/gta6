@@ -1582,34 +1582,38 @@
       }
     }
     const run = [], went = []; let moved = 0, before = -1, side = -1, K = key.subarray(0, W).sort(), fresh = null;
-    /* two sheets that meet edge to edge in one plane, or lap by less than a finger: one wall made of two. (Of two paints that lap, only if they
-       were laid a quarter of a millimetre apart: so narrow a strip is seen from 6 m at most, and there a tenth of one is enough) */
-    const SEAM = 0.012, TOUCH = 0.001, seam = function (A, B) {
-      if (F[A + 8] < 0 || F[A + 8] > 1e-4 || F[B + 8] < 0 || F[B + 8] > 1e-4 || F[A + 2] !== F[B + 2] || Math.abs(F[A + 3] - F[B + 3]) > 0.0012) return false;
+    /* two sheets that meet edge to edge in one plane, or lap by a finger and by little of either: one wall made of two (1). If they lap and are
+       of two paints, in one plane, the smaller stands a hair before the other (2): so narrow a strip is seen from 6 m at most (HAIR; out of doors
+       it has to outlast core/batch.js, which rounds to 2 mm) */
+    const SEAM = 0.012, TOUCH = 0.001, HAIR = room ? 0.0005 : 0.0022, FLUSH = room ? 0.0012 : 0.003, seam = function (A, B) {
+      const away = Math.abs(F[A + 3] - F[B + 3]); if (F[A + 8] < 0 || F[A + 8] > 1e-4 || F[B + 8] < 0 || F[B + 8] > 1e-4 || F[A + 2] !== F[B + 2] || away > FLUSH) return 0;
       const k = F[A + 2] && F[A + 1] >> 1 === 1 ? 10 : 4, u = Math.min(F[A + k + 1], F[B + k + 1]) - Math.max(F[A + k], F[B + k]), v = Math.min(F[A + k + 3], F[B + k + 3]) - Math.max(F[A + k + 2], F[B + k + 2]);
-      return Math.min(u, v) > -TOUCH && Math.min(u, v) < (PAINT[F[A]] >= 0 && PAINT[F[A]] === PAINT[F[B]] || Math.abs(F[A + 3] - F[B + 3]) > 0.00025 ? SEAM : TOUCH) && Math.max(u, v) > LAP;
+      const o = u < v ? k : k + 2, lap = Math.min(u, v); if (lap <= -TOUCH || lap >= SEAM || Math.max(u, v) <= LAP || lap > TOUCH && lap > 0.3 * Math.min(F[A + o + 1] - F[A + o], F[B + o + 1] - F[B + o])) return 0;
+      return lap <= TOUCH || F[A + 9] === F[B + 9] || PAINT[F[A]] >= 0 && PAINT[F[A]] === PAINT[F[B]] || away > HAIR * 0.8 ? 1 : 2;
     };
     const settle = function () {
       if (run.length < 2 || (fresh && !run.some(function (f) { return fresh[f]; }))) return; const l0 = F[run[0] * 14 + 9]; let one = true; for (let j = 1; j < run.length && one; j++) one = F[run[j] * 14 + 9] === l0; if (one) return;
       // who laps whom: by the first bound
-      const L = run.slice().sort(function (x, y) { return F[x * 14 + 4] - F[y * 14 + 4]; }), near = new Map(), mates = new Map(), live = [];
+      const L = run.slice().sort(function (x, y) { return F[x * 14 + 4] - F[y * 14 + 4]; }), near = new Map(), mates = new Map(), two = [], live = [];
       for (const f of L) {
         const A = f * 14; let m = 0;
         for (let j = 0; j < live.length; j++) {
           const g = live[j], B = g * 14; if (F[B + 5] <= F[A + 4] - TOUCH) continue; live[m++] = g;
-          if (seam(A, B)) { if (!mates.has(f)) mates.set(f, []); if (!mates.has(g)) mates.set(g, []); mates.get(f).push(g); mates.get(g).push(f); continue; }
+          const one = seam(A, B); if (one) { if (one > 1) two.push([f, g]); if (!mates.has(f)) mates.set(f, []); if (!mates.has(g)) mates.set(g, []); mates.get(f).push(g); mates.get(g).push(f); continue; }
           if (F[B + 9] === F[A + 9] || Math.min(F[A + 5], F[B + 5]) - Math.max(F[A + 4], F[B + 4]) <= LAP || Math.min(F[A + 7], F[B + 7]) - Math.max(F[A + 6], F[B + 6]) <= LAP || Math.abs(F[A + 3] - F[B + 3]) >= REACH || wide(A, B) <= LAP) continue;
           if (!near.has(f)) near.set(f, []); if (!near.has(g)) near.set(g, []); near.get(f).push(g); near.get(g).push(f);
         }
         live.length = m; live.push(f);
       }
-      if (!near.size) return;
+      if (!near.size && !two.length) return;
       const area = function (f) { f *= 14; if (F[f + 1] === 3 && F[f + 2] || F[f + 1] === 2 && F[f + 2]) f += 6; return (F[f + 5] - F[f + 4]) * (F[f + 7] - F[f + 6]); };
-      const gapOf = function (f, g) { const w = wide(f * 14, g * 14); return room ? (F[f * 14 + 1] === 3 ? GAP_FLOOR : w < 0.25 ? GAP_ROOM : GAP_PANEL) : w < 0.25 ? GAP_STREET : GAP_WIDE; }, at = function (f) { return F[f * 14 + 3]; };
+      const hair = new Map(), gapOf = function (f, g) { const w = wide(f * 14, g * 14); return room ? (F[f * 14 + 1] === 3 ? GAP_FLOOR : w < 0.25 ? GAP_ROOM : GAP_PANEL) : w < 0.25 ? GAP_STREET : GAP_WIDE; }, at = function (f) { return F[f * 14 + 3] + (hair.get(f) || 0); };
+      for (const q of two) if (area(q[0]) > area(q[1])) q.reverse();
+      two.sort(function (x, y) { return area(y[0]) - area(x[0]); }).forEach(function (q) { const h = (hair.get(q[1]) || 0) + HAIR; if (h < HAIR * 3.5 && h > (hair.get(q[0]) || 0)) hair.set(q[0], h); });
       /* what moves together: a side by itself, or all the sheets that make up one wall. M: its sides, d: how far it goes,
          C: whom it laps: [a side of its own, the other's, the gap they need, the other], loose: how far its sheets are laid apart */
       const unit = new Map(), units = [];
-      for (const f of near.keys()) {
+      for (const f of [...near.keys(), ...hair.keys()]) {
         if (unit.has(f)) continue; const u = { M: [f], C: [], d: 0, set: false, fixed: false, loose: 0, rel: null }; unit.set(f, u); units.push(u);
         for (let j = 0; j < u.M.length; j++) for (const g of mates.get(u.M[j]) || []) if (!unit.has(g)) { unit.set(g, u); u.M.push(g); }
       }
@@ -1646,8 +1650,8 @@
         if (Math.abs(d) > FAR || (d < 0 && -d > F[u.M[0] * 14 + 8] * 0.6)) d = 0;
         u.d = d; u.set = true;
       }
-      for (const u of units) if (u.d) for (const f of u.M) {
-        const A = f * 14, p0 = F[A + 3], p = p0 + u.d;
+      for (const u of units) for (const f of u.M) {
+        const A = f * 14, p0 = F[A + 3], p = at(f) + u.d; if (p === p0) continue;
         // the corners on that side go with it
         const i = F[A] * 5, q = F[A + 1], a = q >> 1, P = parts[i], v1 = parts[i + 3] * 3, T = F[A + 2] ? TURN[F[A + 2] - 1] : null, c = T ? T[0] : 1, s = T ? T[1] : 0, d = q & 1 ? p - p0 : p0 - p, w0 = q & 1 ? p0 : -p0, e = 2e-5 + 2e-7 * Math.abs(p0);
         for (let v = parts[i + 2] * 3; v < v1; v += 3) {

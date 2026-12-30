@@ -99,14 +99,15 @@ const TORN = 0.0025, torn = new Map(); let ROOM = "";
   FO.apartSteps = function* (parts) {
     const who = ROOM || from().filter((x) => !/^facade_openings/.test(x))[0] || "?", sheets = [[], [], []];
     const box = (i) => { const P = parts[i * 5], b = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9]; for (let v = parts[i * 5 + 2] * 3; v < parts[i * 5 + 3] * 3; v += 3) for (let k = 0; k < 3; k++) { if (P[v + k] < b[k * 2]) b[k * 2] = P[v + k]; if (P[v + k] > b[k * 2 + 1]) b[k * 2 + 1] = P[v + k]; } return b; };
-    for (let i = 0; i < parts.length / 5; i++) if (parts[i * 5]) { const b = box(i); for (let a = 0; a < 3; a++) if (b[a * 2 + 1] - b[a * 2] < 1e-4) sheets[a].push({ i, b }); }
+    for (let i = 0; i < parts.length / 5; i++) if (parts[i * 5]) { const b = box(i); for (let a = 0; a < 3; a++) if (b[a * 2 + 1] - b[a * 2] < 1e-4) sheets[a].push({ i, b, to: Math.sign(parts[i * 5 + 1][parts[i * 5 + 2] * (parts[i * 5 + 1].length > parts[i * 5].length * 1.2 ? 4 : 3) + a]) }); }
     const moved = yield* step.apply(this, arguments); if (!moved) return moved;
     for (let a = 0; a < 3; a++) {
       const S = sheets[a].sort((p, q) => p.b[a * 2] - q.b[a * 2]), u = a === 0 ? 2 : 0, o = a === 2 ? 2 : 4;
       for (let x = 0; x < S.length; x++) for (let y = x + 1; y < S.length && S[y].b[a * 2] - S[x].b[a * 2] < 0.0011; y++) {
-        const b = S[x].b, d = S[y].b, w = Math.min(b[u + 1], d[u + 1]) - Math.max(b[u], d[u]), h = Math.min(b[o + 1], d[o + 1]) - Math.max(b[o], d[o]); if (!(Math.min(w, h) > -0.001 && Math.min(w, h) < 0.012 && Math.max(w, h) > 0.05)) continue;
-        const wide = Math.abs(box(S[x].i)[a * 2] - box(S[y].i)[a * 2]); if (wide < TORN) continue;
-        const e = torn.get(who) || { n: 0, wide: 0 }; e.n++; if (wide > e.wide) { e.wide = wide; e.long = Math.max(w, h); e.at = [0, 2, 4].map((k) => ((Math.max(b[k], d[k]) + Math.min(b[k + 1], d[k + 1])) / 2).toFixed(2)).join(","); } torn.set(who, e);
+        if (S[x].to !== S[y].to) continue; const b = S[x].b, d = S[y].b, w = Math.min(b[u + 1], d[u + 1]) - Math.max(b[u], d[u]), h = Math.min(b[o + 1], d[o + 1]) - Math.max(b[o], d[o]); if (!(Math.min(w, h) > -0.001 && Math.min(w, h) < 0.012 && Math.max(w, h) > 0.05)) continue;
+        const v = w < h ? u : o; if (Math.min(w, h) > 0.001 && Math.min(w, h) > 0.3 * Math.min(b[v + 1] - b[v], d[v + 1] - d[v])) continue;      // (a post's end on a board is no seam)
+        const b1 = box(S[x].i)[a * 2], d1 = box(S[y].i)[a * 2], wide = Math.abs(b1 - d1); if (wide < TORN) continue;
+        const e = torn.get(who) || { n: 0, wide: 0 }; e.n++; if (wide > e.wide) { e.wide = wide; e.long = Math.max(w, h); e.at = [0, 2, 4].map((k) => ((Math.max(b[k], d[k]) + Math.min(b[k + 1], d[k + 1])) / 2).toFixed(2)).join(","); e.pair = [[S[x], b1], [S[y], d1]].map(([q, to]) => String(parts[q.i * 5 + 4]).replace(/\n/g, " #").slice(0, 60) + " [" + q.b.map((v) => v.toFixed(3)).join(" ") + "] " + "xyz"[a] + (q.to > 0 ? "+" : "-") + " went to " + to.toFixed(4)); } torn.set(who, e);
       }
     }
     return moved;
@@ -226,7 +227,7 @@ if (bad.length) { say(bad.length + " kinds that are not on the list, " + sum(bad
 if (arg("--json", null)) fs.writeFileSync(arg("--json"), JSON.stringify(rows.map(([k, e]) => [k, Object.assign({}, e, { where: [...e.where] })])));
 say("all: " + total + " places of " + rows.length + " kinds, " + sum(rows));
 say(bad.length ? "FAIL  " + bad.length + " kinds of surfaces that share a plane, " + sum(bad) : "PASS  no two surfaces of the " + world + " world flicker through each other");
-for (const [who, e] of [...torn].sort((p, q) => q[1].wide - p[1].wide).slice(0, 20)) say("TORN  " + who + ": " + e.n + " seams, the widest " + (e.wide * 1000).toFixed(1) + " mm, " + e.long.toFixed(2) + " m long, at " + e.at + " in its own frame");
+for (const [who, e] of [...torn].sort((p, q) => q[1].wide - p[1].wide).slice(0, 20)) say("TORN  " + who + ": " + e.n + " seams, the widest " + (e.wide * 1000).toFixed(1) + " mm, " + e.long.toFixed(2) + " m long, at " + e.at + " in its own frame" + (has("-v") ? "\n         " + e.pair.join("\n         ") : ""));
 if (torn.size) say("FAIL  walls or floors of " + torn.size + " makers were torn by what keeps faces apart (CBZ.facadeOpenings.apart)");
 if (threw.length) say("FAIL  " + threw.length + " things threw while the world was built (NOT BUILT, above): they were not looked at");
 process.exit(bad.length || threw.length || torn.size ? 1 : 0);
