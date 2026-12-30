@@ -226,7 +226,7 @@
        entablature's height), ped (a pediment's pitch) | balus (a balustrade over it), deck height, floor lay/col, steps "front" | "wide" | null,
        antae, pair (doubled columns), ceil, bare (it stands on a terrace of its host's), flutes */
     H.portico = function (q) {
-      const a = q.a || 0, w = q.w, d = q.d, r = q.r, col = q.col, dk = q.deck != null ? q.deck : 0.14, a0 = a - w / 2, a1 = a + w / 2, y1 = q.y1, eh = q.ent || 0.7, F = [[a0, 0], [a0, d], [a1, d], [a1, 0]], fl = q.floor || ["slab", 0xcfc6b2], cz = d - r * 1.5, lx = r * 1.5;
+      const a = q.a || 0, w = q.w, d = q.d, r = q.r, col = q.col, dk = q.deck != null ? q.deck : 0.15, a0 = a - w / 2, a1 = a + w / 2, y1 = q.y1, eh = q.ent || 0.7, F = [[a0, 0], [a0, d], [a1, d], [a1, 0]], fl = q.floor || ["slab", 0xcfc6b2], cz = d - r * 1.5, lx = r * 1.5;
       if (!q.bare) { S.box(a0, a1, -0.25, dk - 0.06, 0, d, q.baseLay || "ashlar", q.baseCol != null ? q.baseCol : sh(col, 0.9), "btk"); S.box(a0 - 0.05, a1 + 0.05, dk - 0.06, dk, 0, d + 0.05, fl[0], fl[1], "bk"); H.plat(a0 - 0.05, a1 + 0.05, 0, d + 0.05, dk); }
       if (dk > 0.2 && !q.bare) { H.solid(a0, a0 + 0.1, -0.2, dk - 0.02, 0, d); H.solid(a1 - 0.1, a1, -0.2, dk - 0.02, 0, d); }
       const at = q.at || Array.from({ length: q.n || 4 }, (_, i) => a0 + lx + (w - 2 * lx) * i / ((q.n || 4) - 1)), put = function (x, c) { S.column(x, c, dk, y1 - dk, r, col, { order: q.order, seg: q.seg, flutes: q.flutes }); H.solid(x - r, x + r, dk, y1, c - r, c + r); };

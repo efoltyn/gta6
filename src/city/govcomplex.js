@@ -4682,6 +4682,7 @@
         ob.updateMatrix(); im.setMatrixAt(i, ob.matrix); im.setColorAt(i, color.setHex(q.color));
       }
       im.name = "defence-ring"; im.receiveShadow = true; root.add(im);
+      if (CBZ.facadeOpenings) CBZ.facadeOpenings.apartMeshes(root, { only: [im] });      // (no side of one part in the plane of another's)
     }
     return { part, flush };
   }

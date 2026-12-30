@@ -70,7 +70,7 @@
     const zc = (Z0 + Z1) / 2, zl = Z0 - Z1; box(TX, 0.08, zc, 2 * TW, 0.02, zl, 0x6f7578); box(TX, 0.092, zc, 0.5, 0.02, zl, 0x3a3f43); for (let i = 0; i < 28; i++) box(TX, 0.104, Z1 + (i + 0.5) * zl / 28, 0.5, 0.01, 0.06, 0x8a9094); box(TX - 1.35, 0.13, zc, 0.12, 0.1, zl - 0.6, 0xd9b43a);
     for (const e of [-1, 1]) {
       const x = TX + e * (TW + 0.1); box(x, 0.65, zc, 0.2, 1.3, zl, WHITE); for (let i = 0; i < 14; i++) box(x - e * 0.105, 0.95, Z1 + (i + 0.5) * zl / 14, 0.02, 0.34, 0.42, tone(i)); box(x, 1.33, zc, 0.26, 0.08, zl, STEEL); box(x, 3.0, zc, 0.2, 1.0, zl, WHITE); b.block(x - 0.1, x + 0.1, Z1, Z0, 0, H);
-      const n = 6; for (let i = 0; i <= n; i++) box(x, 1.93, Z1 + i * zl / n + (i ? i === n ? -0.08 : 0 : 0.08), 0.2, 1.14, 0.16, WHITE); Gl.push([x, 1.93, zc, 0.03, 1.12, zl - 0.2, 0xcfe8ee]);
+      const n = 6; for (let i = 0; i <= n; i++) box(x, 1.93, Z1 + i * zl / n + (i ? i === n ? -0.08 : 0 : 0.08), 0.2, 1.14, 0.16, WHITE); Gl.push([x, 1.93, zc, 0.03, 1.15, zl - 0.2, 0xcfe8ee]);
     }
     box(TX, H + 0.12, zc, 2 * TW + 0.5, 0.24, zl + 0.2, WHITE); for (let i = 0; i < 5; i++) { const z = Z1 + (i + 0.5) * zl / 5; box(TX, H - 0.03, z, 0.18, 0.04, 1.6, 0xeafcff, true); box(TX - 1.4, H - 0.03, z, 0.1, 0.03, 1.6, i % 2 ? 0xff8ab4 : 0x7ff0ea, true); box(TX + 1.4, H - 0.03, z, 0.1, 0.03, 1.6, i % 2 ? 0x7ff0ea : 0xff8ab4, true); }
     // the fins: pairs of white blades that cross over the roof, taller toward the street

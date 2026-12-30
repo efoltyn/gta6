@@ -446,7 +446,7 @@
         if (h.f !== f || h.y0 < -0.3 && h.y1 < 0) continue;
         const y0 = Math.max(h.y0, 0.02);
         for (const s of [0, 1]) { const a = s ? h.a1 : h.a0; this.on(f, key, dark, a - (s ? 0 : 0.004), a + (s ? 0.004 : 0), y0, h.y1, -0.06, CLAD, { skip: "b" + out }); }
-        this.on(f, key, shade(col, 0.7), h.a0, h.a1, h.y1, h.y1 + 0.004, -0.06, CLAD, { skip: "t" + out });
+        this.on(f, key, shade(col, 0.7), h.a0, h.a1, h.y1 - 0.005, h.y1 + 0.004, -0.06, CLAD, { skip: "t" + out });
       }
     }
   };
@@ -1141,6 +1141,7 @@
     const free = (x, z, own) => {
       if (z < gz + 0.6 && z > gz - 0.9 || x < lx0 + 0.4 || x > lx1 - 0.4 || z > lz1 - 0.4) return false;      // (the gate's own line, and the foot of the wall)
       for (const q of this.laid) if (q !== own && inLaid(q, x, z)) return false;
+      const w = this.w(x, z); if (C.highwayDeckAt && C.highwayDeckAt(w[0], w[1])) return false;      // (nor out on the road itself, over its edge line)
       for (const r of shut) if (x > r[0] && x < r[1] && z > r[2] && z < r[3]) return false;
       for (const [L, h] of this.trails) if (segd(L, x, z) < h + 0.05) return false;
       return true;

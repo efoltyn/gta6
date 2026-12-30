@@ -1589,7 +1589,7 @@
       if (!H.free || H.noDoor || H.driveIn) return;
       const f = H.df, hw = H.doorW / 2, y = o.y != null ? o.y : H.DECK, sg = o.side || H.sign(0x3ed1), kept = H.wear < 2;
       const mat = H.pick(0x3ed2, [0x5a4a36, 0x3a3c3a, 0x6b3a30, 0x7a6a4c]);
-      H.mb(f, -0.38, 0.38, y, y + 0.018, (o.matO || 0.16), (o.matO || 0.16) + 0.46, mat, "y-");
+      H.mb(f, -0.38, 0.38, y, y + 0.026, (o.matO || 0.16), (o.matO || 0.16) + 0.46, mat, "y-");
       if (o.box !== false) {
         const t = sg * (hw + (o.clear || 0.3) + 0.16), c = H.pick(0x3ed3, [0x23262a, 0x7a2f28, 0xb8b4a6, 0x3a4a3e]);
         H.mb(f, t - 0.15, t + 0.15, 1.2, 1.5, sk, sk + 0.1, c); H.mb(f, t - 0.16, t + 0.16, 1.44, 1.53, sk, sk + 0.115, shade(c, 1.15));

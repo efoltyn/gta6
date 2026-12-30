@@ -6369,7 +6369,7 @@
         arr.push(g);
       }
       beamList.length = loftList.length = putList.length = 0;
-      if (CBZ.facadeOpenings) CBZ.facadeOpenings.apartGeos([...byCol.values()], false, null, decoFixed);      // (no face of a beam in the plane of a board's)
+      if (CBZ.facadeOpenings) CBZ.facadeOpenings.apartGeos([...byCol.values()], false, null, structBoxes.concat(veneerRecs, trimLocal, decoFixed));      // (no face of a beam in the plane of a board's, or of the wall's or the parapet's)
       byCol.forEach(function (geos, key) {
         const matD = skinMat(Math.floor(key / 16), key % 16);
         const geo = (BGU && BGU.mergeBufferGeometries && geos.length > 1) ? BGU.mergeBufferGeometries(geos) : null;
@@ -7011,7 +7011,10 @@
             const z0 = Math.max(-LZn, z - bd / 2), z1 = Math.min(LZp, z + bd / 2);
             if (x1 - x0 < 0.02 || z1 - z0 < 0.02) return;
             const a = Array.prototype.slice.call(arguments);
-            a[0] = (x0 + x1) / 2; a[2] = (z0 + z1) / 2; a[3] = x1 - x0; a[5] = z1 - z0;
+            // (what is cut stops short of the line, each colour by its own few millimetres: all of them on it, their ends shimmered through each other)
+            const in0 = x1 - x0 > 0.06 && z1 - z0 > 0.06 ? ((a[6] >>> 0) % 7 + 1) * 0.003 : 0;
+            const xa = x0 + (x - bw / 2 < -LXn - 1e-4 ? in0 : 0), xb = x1 - (x + bw / 2 > LXp + 1e-4 ? in0 : 0), za = z0 + (z - bd / 2 < -LZn - 1e-4 ? in0 : 0), zb = z1 - (z + bd / 2 > LZp + 1e-4 ? in0 : 0);
+            a[0] = (xa + xb) / 2; a[2] = (za + zb) / 2; a[3] = xb - xa; a[5] = zb - za;
             return fn.apply(this, a);
           };
         };
