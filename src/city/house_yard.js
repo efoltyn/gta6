@@ -751,7 +751,7 @@
     // one poured bay: the slab, and its surface
     const pour = function (t0, t1, a0, a1, yTop, col) {
       taken.push([t0, t1, a0, a1]);
-      bx(A.mason, t0, t1, y0 - 0.05, yTop, a0, a1, col, { skinned: true });      // (its surface lies 6 mm over it: it stays where it is)
+      bx(A.mason, t0, t1, y0 - 0.05, yTop - 0.004, a0, a1, col, { skinned: true });      // (its surface lies 6 mm over the height it was asked at; the bed 4 under it, or a step of the house that ends there lies in it from afar)
       topSkin(t0, t1, a0, a1, yTop + 0.006, "concrete", hexOf(col), pal.wear);
     };
     // a walk of poured bays along or back from the street

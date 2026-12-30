@@ -9501,7 +9501,7 @@
     // the CCTV bank): no floor gate, 3 cm proud of the inner back face.
     const Bwall = 2 * halfIn - (b.wt != null ? b.wt : WT);
     function backWallBox(lat, yC, wAcross, h, depth, col, o) {
-      const dIn = Bwall - 0.03 - depth / 2;
+      const dIn = Bwall - 0.03 - (o && o.off || 0) - depth / 2;      // (off: hung on the front of something that deep)
       const lx = inx * (-halfIn + dIn) + tx * lat, lz = inz * (-halfIn + dIn) + tz * lat;
       return b.lbox(lx, yC, lz, along ? depth : wAcross, h, along ? wAcross : depth, col, o || { cast: false });
     }
@@ -9661,7 +9661,7 @@
           const y = 1.5 + r * 0.44;
           const lat = i * 0.92;
           backWallBox(lat, y, 0.84, 0.4, 0.07, 0x16181b);
-          backWallBox(lat, y, 0.76, 0.34, 0.076, 0x7f949e, { emissive: 0x7f949e, ei: 0.38, cast: false });
+          backWallBox(lat, y, 0.76, 0.34, 0.016, 0x7f949e, { emissive: 0x7f949e, ei: 0.38, cast: false, off: 0.06 });
           if (CBZ.cctvAddScreen) {
             const dFront = Bwall - 0.03 - 0.076;
             const wx = (b.ox || 0) + inx * (-halfIn + dFront) + tx * lat;
