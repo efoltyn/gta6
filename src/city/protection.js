@@ -2788,6 +2788,12 @@
     // never brings him sooner, and a killing of yours pushes him back
     svc.dueAt = svc.dueAt == null ? at : (byYou ? Math.max(svc.dueAt, at) : svc.dueAt);
   }
+  // his opening shift is not at its posts yet (another machine's guests are guarded by the host: nothing to wait for there)
+  function mustering() {
+    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim() || CBZ.player && CBZ.player.dead) return false;
+    const cur = presCurrent(); if (!cur || cur.kind !== "player" || !cur.seatId) return false;
+    const det = get("off_" + cur.seatId); return !(det && det._svc && det._svc.mustered);
+  }
   function officeStillPlacing() {
     const PO = CBZ.presidentOffice;
     if (!PO || typeof PO.placing !== "function") return false;
@@ -4159,7 +4165,7 @@
   //  PUBLIC API
   // ============================================================
   CBZ.protection = {
-    create, dissolve, details, get,
+    create, dissolve, details, get, mustering,
     spawnMembers, despawnMembers: despawnOrRekit, dropMember, driveEscort: driveDetail, moveToward,
     dispatchGuard, isUnseenSpot,
     // may a guard come into the world, or leave it, here (the motorcade asks it too)

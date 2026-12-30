@@ -3942,10 +3942,13 @@
     // reached it): protection.js holds the detail's opening muster for this,
     // so the agents are posted where he actually starts
     placing: function () { return !!(SPAWN.pending && !SPAWN.sat && !(SPAWN.settle > 0)); },
-    // he is on his grounds and still to be at his desk: the start card stays up until he is (systems/state.js), so that
-    // nobody sees the lawn first and himself lifted off it
+    // he is on his grounds and still to be at his desk, or his guards are still to be at their posts round it: the start
+    // card stays up until they all are (systems/state.js). He was seen on the lawn and then lifted off it; and with a
+    // whole town still coming in he sat there for seconds with nobody near him
     starting: function () {
-      if (SPAWN.pending) return !SPAWN.sat && !(SPAWN.settle > 0);
+      if (SPAWN.pending && !SPAWN.sat && !(SPAWN.settle > 0)) return true;
+      if (seated() && CBZ.protection && CBZ.protection.mustering && CBZ.protection.mustering()) return true;
+      if (SPAWN.pending) return false;
       if (SPAWN.sessionChecked || !seated()) return false; const Pp = player(), site = Pp && Pp.pos && !Pp.dead && !Pp.driving && P() && P().site ? P().site() : null, R = site && site.rect;
       return !!R && Pp.pos.x > R.minX - 20 && Pp.pos.x < R.maxX + 20 && Pp.pos.z > R.minZ - 20 && Pp.pos.z < R.maxZ + 20;
     },
