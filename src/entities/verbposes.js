@@ -310,6 +310,13 @@
        moving true while the pair travels (legs go back to the gait)
        sag    0..1 choke depth, crouch 0..1 frisk depth, seed 0..1
      ============================================================ */
+  const _tkl = new Float32Array(NCH);
+  function tackleLow(ch, T, low) {
+    stance(ch, T, 0.12 + 0.20 * low, 0.36, 0.14, -0.42, 0.14);
+    torso(T, 0.35 + 0.65 * low, 0, 0);
+    head(T, -0.35 * low);
+    armsReady(T, 0.4);
+  }
   const POSES = {
     // ---------------- GRABBER ----------------
     // stepping in: a little lower, weight forward, lead (left) foot out
@@ -415,13 +422,17 @@
         torso(T, MOUNT.torso, 0, 0);
         head(T, -0.2);
         armsReady(T, 0.2);
+        // (he goes down with him out of the crouch he drove in: he straightened up between the two and came down again)
+        const w = p.phase === "outcome" && p.fall != null ? smooth(p.fall) : 1;
+        if (w < 1) {
+          for (let i = 0; i < NCH; i++) _tkl[i] = T[i];
+          tackleLow(ch, T, 1);
+          for (let i = 0; i < NCH; i++) T[i] = lerp(T[i], _tkl[i], w);
+        }
         return G_ALL;
       }
       const low = smooth(p.phase === "drive" ? 1 : k);
-      stance(ch, T, 0.12 + 0.20 * low, 0.36, 0.14, -0.42, 0.14);
-      torso(T, 0.35 + 0.65 * low, 0, 0);
-      head(T, -0.35 * low);
-      armsReady(T, 0.4);
+      tackleLow(ch, T, low);
       return G_ALL;
     },
     // CUFF / UNCUFF / ESCORT from behind: square, head down at the wrists
@@ -598,6 +609,17 @@
       const s = (p.seed || 0) > 0.5 ? 1 : -1, f = p.ground ? (p.fall == null ? 1 : p.fall) : 0;
       if (p.ground) {
         const mid = Math.sin(Math.PI * clamp01(f)), down = smooth((f - 0.72) / 0.28), late = p.fallen == null ? 1 : smooth(p.fallen);
+        if (p.behind) {
+          // ON HIS FACE: both hands go out in front of him, he lands on the forearms and the chest, the face turned away, and
+          // one arm slides up past his head
+          const out = smooth(f / 0.5);
+          legs(T, lerp(0.10, s > 0 ? 0.02 : 0.10, down), lerp(0.75, s > 0 ? 0.10 : 0.35, down), lerp(-0.25, s > 0 ? 0.10 : 0.02, down), lerp(0.55, s > 0 ? 0.35 : 0.10, down), 0.14 + 0.08 * down);
+          torso(T, lerp(0.30, -0.07, f), s * 0.12 * (1 - down), 0);
+          head(T, lerp(-0.10, -0.34, out) + 0.22 * down, s * lerp(0.15, 0.75, down));
+          arm(T, s, lerp(lerp(-0.95, -1.95, out), -2.75, down), lerp(0.35, 0.62, down), lerp(-0.70, -0.32, down));
+          arm(T, -s, lerp(lerp(-1.20, -1.95, out), -2.35, late), lerp(0.40, 0.95, late), lerp(-0.75, -0.85, late));
+          return G_ALL;
+        }
         legs(T, lerp(-0.75, s > 0 ? -0.62 : -0.18, down), lerp(0.95, s > 0 ? 0.95 : 0.25, down), lerp(-0.45, s > 0 ? -0.18 : -0.62, down), lerp(0.70, s > 0 ? 0.25 : 0.95, down), 0.16 + 0.06 * down);
         torso(T, lerp(0.42, -0.06, down), s * 0.30 * (1 - down), 0);
         head(T, lerp(0.55, -0.05, down) + 0.12 * mid * down, s * (0.35 - 0.10 * down));
@@ -607,6 +629,13 @@
       }
       const k = p.phase === "drive" ? clamp01(p.k) : 0, hit = p.phase === "drive" ? 1 : smooth(p.k), open = smooth((k - 0.30) / 0.60), step = Math.sin(Math.PI * clamp01(k / 0.7));
       stance(ch, T, 0.05 + 0.12 * hit, s > 0 ? 0.05 - 0.26 * step : 0.08, 0.12, s > 0 ? -0.10 : -0.10 - 0.26 * step, 0.12);
+      if (p.behind) {                          // (his legs are taken from behind: his back arches, the head goes back, then he pitches over his own feet)
+        torso(T, -0.26 * hit + 0.56 * open, s * 0.12 * open, 0);
+        head(T, -0.30 * hit + 0.20 * open, s * 0.15 * open);
+        arm(T, s, lerp(-0.45 * hit, -0.95, open), lerp(0.42, 0.35, open), lerp(-0.55, -0.70, open));
+        arm(T, -s, lerp(-0.30 * hit, -1.20, open), lerp(0.52, 0.40, open), lerp(-0.65, -0.75, open));
+        return G_ALL;
+      }
       torso(T, 0.62 * hit - 0.30 * open, s * 0.28 * open, 0);
       head(T, 0.30 * hit + 0.18 * open, s * 0.35 * open);
       arm(T, s, lerp(-0.95 * hit, 0.70, open), lerp(0.22, 0.48, open), lerp(-0.85, -0.25, open));

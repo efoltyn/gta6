@@ -2773,11 +2773,13 @@
     const st = STYLES[f.style], P = ch.parts, LO = ch.low || {}, b = ch.body;
     f.prs = false;
     if (f.style === "tased" && f.phase !== "getup" && !(f.ease > 0.02)) { if (f.aw) f.aw.t = f.aw.hand = f.aw.knee = 0; return; }      // (nothing of him is his yet)
-    if (f.ko || f.dead || ch.cuffed || !ch.group || (f.variant !== "back" && f.variant !== "face") || (st && st.lie)) return;
+    // (the cuffs close: he gives it up and sinks, in a third of a second. His chest dropped eight centimetres in one picture)
+    f.cu = !ch.cuffed ? 0 : f.cu == null ? 1 : Math.min(1, f.cu + mdt / 0.35);
+    if (f.ko || f.dead || f.cu >= 1 || !ch.group || (f.variant !== "back" && f.variant !== "face") || (st && st.lie)) return;
     const A = f.aw || (f.aw = { t: 0, hand: 0, knee: 0 }), sq = SEQ[seqName(f, fallRow(f.variant))], C = ch.curl, un = ch.under, g = ch.gHit;
     let k = f.phase === "fall" ? sstep(0.52, 0.96, f.t / sq[sq.length - 1][1]) : f.phase === "getup" ? 1 - clamp01((f.gt || 0) / 0.32) : 1;
     if (f.style === "tased" && f.phase !== "getup") k = f.ease;
-    k *= (1 - (C ? C.k : 0)) * (1 - (un ? un.k : 0)) * (ch._drag && ch._drag.on ? 0 : 1) * (g && g.on ? clamp01((g.t - 1.1) * 2) : 1);
+    k *= (1 - f.cu * f.cu * (3 - 2 * f.cu)) * (1 - (C ? C.k : 0)) * (1 - (un ? un.k : 0)) * (ch._drag && ch._drag.on ? 0 : 1) * (g && g.on ? clamp01((g.t - 1.1) * 2) : 1);
     if (f.phase === "down") {
       A.t += mdt;
       A.hand = Math.min(1, A.hand + (A.t > 0.22 ? mdt * 2.4 : 0)); A.knee = Math.min(1, A.knee + (A.t > 0.45 ? mdt * 1.5 : 0));

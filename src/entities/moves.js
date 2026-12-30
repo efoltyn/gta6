@@ -500,7 +500,7 @@
     const S = m.actor && m.actor._verbS, both = S && !S.done && S.a === m.actor && S.phase === "hold" && !S.tFree;
     const rate = Math.min(both ? 2.2 : 1e9, o.turnRate || turnRate(vNow) * (calm ? 0.72 : 1));
     if (lod >= 2 && !o.face) m.yaw = want > 0.05 ? turnToward(m.yaw, faceWant, rate * 2 * dt) : m.yaw;
-    else m.yaw = lod === 0 ? turnBody(m, faceWant, rate, dt, both ? 7 : 34) : turnToward(m.yaw, faceWant, rate * dt);
+    else m.yaw = lod < 2 ? turnBody(m, faceWant, rate, dt, both ? 7 : 34) : turnToward(m.yaw, faceWant, rate * dt);
 
     // ---- TURN IN PLACE: forward speed gated by how well we face the travel
     let wantG = m.want = want;

@@ -8810,6 +8810,9 @@
   let _dtPic = 1 / 60;                                 // the picture's own step (dt may be several, paid back at once)
   function move(ped, dt, animate, lod, d2) {
     if (lod == null) lod = animate ? 0 : 2;
+    // HE HAS HIS HANDS ON SOMEBODY: systems/verbs.js walks him up, squares him and stops him. His own errand turned him back
+    // to where he had been looking in the same step, and whoever he held swung on the end of it, 23 cm to and fro
+    if (CBZ.verbs && CBZ.verbs.owns && CBZ.verbs.owns(ped)) return;
     // WHO LIES IN A BED AND CANNOT GET UP (city/hospital.js) is the bed's: nobody turns
     // him, walks him or talks him out of it. entities/moves_posture.js holds the pose.
     if (ped._bedfast && ped._propLie && !ped.dead && !(ped.ko > 0)) {
@@ -10504,7 +10507,7 @@
          other: seen from eighty metres a man was stepped every third picture, and moved in every fourth of
          those. He went for four pictures and stood for eight, three times a second, all along the street. */
       const moveStride0 = staggerEvery && (vis || seen) ? 1 : (vis && !hiddenPose) ? _distVisStride : (vis ? (quiet ? (d2 > 20 * 20 ? 4 : 2) : (hard && d2 > 20 * 20 && !isPlayerish(p.rage)) ? 2 : 1) : (d2 > 48 * 48 ? 8 : 6));
-      const moveStride = seen ? Math.min(moveStride0, seen) : moveStride0;
+      const moveStride = p._verbS && !p._verbS.done || p._cbzArc ? 1 : seen ? Math.min(moveStride0, seen) : moveStride0;      // (two bodies on one clock)
       if (moveStride > 1 && vis && !hiddenPose) between(p, moveStride);
       const _movedThisFrame = (moveStride === 1 || (_tick + p.slice) % moveStride === 0);
       if (_movedThisFrame) {
