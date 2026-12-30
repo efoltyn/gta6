@@ -132,7 +132,7 @@
   const laid = y => y > 0.05 && y <= 0.095 ? 0.05 + (y - 0.05) * 0.25 : y;
   const LIT = { dark: 0, flood: 128, half: 64, room: 178, dim: 164, lamp: 216, low: 208, on: 246 };
   class Bag {
-    constructor(uv) { this.n = 0; this.cap = 2048; this.uv = !!uv; this.P = new Float32Array(6144); this.N = new Int8Array(8192); this.K = new Uint8Array(8192); if (uv) this.U = new Float32Array(4096); this.I = []; this.lit = LIT.flood; this.tx = 0; this.ty = 0; this.tz = 0; this.tc = 1; this.ts = 0; }
+    constructor(uv) { this.n = 0; this.cap = 2048; this.uv = !!uv; this.P = new Float32Array(6144); this.N = new Int8Array(8192); this.K = new Uint8Array(8192); if (uv) this.U = new Float32Array(4096); this.I = []; this.R = []; this.lit = LIT.flood; this.tx = 0; this.ty = 0; this.tz = 0; this.tc = 1; this.ts = 0; }
     grow() {
       this.cap *= 2; const up = (A, n) => { const B = new A.constructor(n); B.set(A); return B; };
       this.P = up(this.P, this.cap * 3); this.N = up(this.N, this.cap * 4); this.K = up(this.K, this.cap * 4); if (this.U) this.U = up(this.U, this.cap * 2);
@@ -171,9 +171,9 @@
     box(x, y, z, w, h, d, hex, ry, rx, rz, bare) {
       const a = w / 2, b = h / 2, e = d / 2, cy = Math.cos(ry || 0), sy = Math.sin(ry || 0), cx = Math.cos(rx || 0), sx = Math.sin(rx || 0), cz = Math.cos(rz || 0), sz = Math.sin(rz || 0);
       const p = (X, Y, Z) => { const x1 = X * cz - Y * sz, y1 = X * sz + Y * cz, y2 = y1 * cx - Z * sx, z2 = y1 * sx + Z * cx; return [x + x1 * cy + z2 * sy, y + y2, z - x1 * sy + z2 * cy]; };
-      const A = p(-a, -b, e), B = p(a, -b, e), C = p(a, b, e), D = p(-a, b, e), E = p(-a, -b, -e), F = p(a, -b, -e), G = p(a, b, -e), H = p(-a, b, -e);
-      this.quad(A, B, C, D, hex).quad(F, E, H, G, hex).quad(B, F, G, C, hex).quad(E, A, D, H, hex).quad(D, C, G, H, hex);
-      return bare ? this : this.quad(E, F, B, A, hex);
+      const A = p(-a, -b, e), B = p(a, -b, e), C = p(a, b, e), D = p(-a, b, e), E = p(-a, -b, -e), F = p(a, -b, -e), G = p(a, b, -e), H = p(-a, b, -e), n0 = this.n;
+      this.quad(A, B, C, D, hex).quad(F, E, H, G, hex).quad(B, F, G, C, hex).quad(E, A, D, H, hex).quad(D, C, G, H, hex); if (!bare) this.quad(E, F, B, A, hex);
+      this.R.push(n0, this.n, hex); return this;
     }
     // a flat piece on the ground
     flat(x0, x1, z0, z1, y, hex) { return this.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], hex); }
@@ -248,7 +248,7 @@
       g.setIndex(new A(n > 65535 ? new Uint32Array(this.I) : new Uint16Array(this.I), 1)); g.computeBoundingSphere(); g.computeBoundingBox();
       const m = new THREE.Mesh(g, mat); m.name = name || "course"; m.castShadow = !(o && o.cast === false); m.receiveShadow = !(o && o.receive === false);
       m.matrixAutoUpdate = false; m.userData.dynamic = true; if (o && o.far) { m.userData.drawDist = o.far; CBZ.softEdge?.(mat); }
-      this.P = this.N = this.K = this.U = this.I = null; return m;
+      this.P = this.N = this.K = this.U = this.I = this.R = null; return m;
     }
   }
 
@@ -517,6 +517,8 @@
     bags() { return { p: new Bag(), c: new Bag(true), s: new Bag(true), g: new Bag(), turf: new Bag(true), dirt: new Bag(true), f: this.pave, r: this.brick, d: this.marks }; }
     lay(group, b, name, o) {
       const M = this.M, S = Object.assign({}, o);
+      // no face of one box in the plane of another's (city/facade_openings.js apart): the paint and the signs on it stand in one frame
+      if (CBZ.facadeOpenings) { const L = []; for (const k of ["p", "s", "c", "g"]) { const B = b[k]; for (let i = 0; i < B.R.length; i += 3) L.push(B.P, B.N, B.R[i], B.R[i + 1], k === "p" ? B.R[i + 2] : k + B.R[i + 2]); } CBZ.facadeOpenings.apart(L); }
       const put = (bag, mat, more) => { const m = bag.mesh(mat, "course-" + this.id + "-" + name, Object.assign({}, S, more)); if (m) { group.add(m); m.updateMatrixWorld(true); } return m; };
       put(b.p, M.paint); put(b.c, M.cut, { cast: false }); put(b.s, M.sign, { cast: false }); const gl = put(b.g, M.glass, { cast: false, receive: false }); if (gl) gl.renderOrder = 3;
       for (const k of ["turf", "dirt"]) { const m = put(b[k], M[k], { cast: false }); if (m) { m.userData.terrain = true; if (k === "turf" && !CBZ.FRONTIER) m.userData.worldSurface = true; } }

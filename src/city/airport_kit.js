@@ -205,6 +205,9 @@
   function mergeGeos(geos, vc) { return drain(mergeSteps(geos, vc)); }
   P.mergeSteps = mergeSteps;
   function addMerged(parent, geos, material, opts) { return drain(merged(parent, geos, material, opts)); }
+  // the lists a thing is about to be merged from, a paint each: no face of one in the plane of another's (facade_openings.js apart)
+  function* apart(lists, room) { if (CBZ.facadeOpenings) yield* CBZ.facadeOpenings.apartGeosSteps(lists, room, TIRED); }
+  P.apartSteps = apart; P.apart = function (lists, room) { drain(apart(lists, room)); };
   function* merged(parent, geos, material, opts) {
     if (!geos || !geos.length) return null;
     opts = opts || {};
@@ -969,6 +972,7 @@
     // signs are internally lit: a face that glows faintly by day, bright at night
     const fm = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.15, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     P.glow(fm, 0.15, 0.85, root || parent);
+    yield* apart([faceGeos, frame, legs]);
     yield* merged(grp, faceGeos, fm, {});
     yield* merged(grp, frame, cmat(0x2a2c30), { cast: true });
     yield* merged(grp, legs, cmat(0xd9b43c), {});
@@ -1091,6 +1095,7 @@
         steel.push(put(new THREE.CylinderGeometry(0.05, 0.07, top - Math.max(y0, -0.3), 6), s.x + lx * e, (top + Math.max(y0, -0.3)) / 2, s.z + lz * e));
       }
     }
+    yield* apart([steel, dark]);
     yield* merged(grp, steel, cmat(0xd8dadc), { cast: true });
     yield* merged(grp, dark, cmat(0x2b2e32), { cast: true });
     if (lamps.length) {
@@ -1590,6 +1595,7 @@
     for (let k = 0; k < 3; k++) steel.push(put(new THREE.CylinderGeometry(0.02, 0.02, 1.6, 4), mx, yb + 2.2 + k * 1.2, mz, k * 0.7, 0, Math.PI / 2));
     white.push(put(new THREE.SphereGeometry(0.7, 12, 8), -CHF * 0.35, yb + 0.95, -CHF * 0.4));
     white.push(put(new THREE.CylinderGeometry(0.45, 0.5, 0.5, 10), -CHF * 0.35, yb + 0.24, -CHF * 0.4));      // (its foot on the roof: it hung half a metre over it)
+    yield* apart([conc, dark, steel, white, glassG]);
     yield* merged(g, conc, P.concreteMat(o.tint), { cast: true });
     yield* merged(g, dark, cmat(0x2c3238), { cast: true });
     yield* merged(g, steel, P.steelMat(0xc3c8cc), { cast: true });
@@ -1852,6 +1858,7 @@
       inner.push(sk);
     }
     const g = new THREE.Group(); g.name = "tower-stair";
+    yield* apart([tread, stl, core, inner, lit]);
     yield* merged(g, tread, P.steelMat(0x5a6066), { cast: false });
     yield* merged(g, stl, P.steelMat(0xd2b21e), { cast: false });
     yield* merged(g, core, P.concreteMat(0x8a8780), { cast: true });
@@ -2017,6 +2024,7 @@
       dark.push(put(new THREE.CylinderGeometry(0.22, 0.22, 0.4, 10), colx + lxv * sg * 1.15, 0.5, colz + lzv * sg * 1.15, tyaw, 0, Math.PI / 2));
     }
     dark.push(put(new THREE.BoxGeometry(2.9, 0.5, 0.8), colx, 0.85, colz, tyaw));
+    yield* apart([skin, dark, rubber, rail, lights, glassG, conc]);
     yield* merged(g, skin, P.steelMat(0xd5d9dd), { cast: true });
     yield* merged(g, dark, cmat(0x3a4046), { cast: true });
     yield* merged(g, rubber, cmat(0x1b1d20), { cast: true });
@@ -2386,6 +2394,7 @@
       pen.pop();
       const HM = { wall: P.plasterMat(0x848078), steel: P.steelMat(0x8c9298), frame: cmat(0x2b3037), glass: P.glassMat(0.4), wood: P.woodMat(0xa68461),
         door: cmat(0x34506b), shell: cmat(0x4b535b), red: cmat(0x8f1f18), yellow: cmat(0xe0b020), rubber: cmat(0x17191c), screen: mat(0x8fc4e8, { emissive: 0x8fc4e8, ei: 0.5 }), lit: mat(0xfff4dc, { emissive: 0xfff4dc, ei: 0.6 }) };
+      yield* apart(Object.values(B));
       for (const k of Object.keys(B)) yield* merged(g, B[k], HM[k] || cmat(0x808080), { cast: k !== "glass" });
     }
     // colliders: back wall, side walls, the door pockets
@@ -2396,6 +2405,7 @@
     }
     // double-sided: the hangar is seen from inside through its open doors
     // Linear reflectance tints (0xc7ccd1 / 0xaab1b8 blew out bright white in daylight)
+    yield* apart([clad, roof, dark, steel, glassG, floor, yellow]);
     yield* merged(g, clad, P.cladMat2(o.tint || 0x585e64), { cast: true });
     yield* merged(g, roof, P.cladMat2(o.roofTint || 0x464c52), { cast: true });
     yield* merged(g, dark, cmat(0x3b4148), { cast: true });
@@ -2491,6 +2501,7 @@
       for (let x = x0; x <= x1 + 0.01; x += (x1 - x0) / 3) dark.push(put(new THREE.BoxGeometry(0.2, 0.2, 4.6), x, ddH + 2.3, -D / 2 - 2.3));
     }
     const plats = P.shedInside ? (yield* P.shedInside.steps(g, o, { W: W, D: D, Hh: Hh, ridge: ridge, airDoors: airDoors, dockDoors: dockDoors, adW: adW, ddW: ddW, cols: cols })) : [];
+    yield* apart([clad, dado, roof, dark, shutter, yellow, glassG]);
     yield* merged(g, clad, P.cladMat(o.tint || 0xd2d5d8), { cast: true });
     yield* merged(g, dado, P.concreteMat(0xb5b1a8), {});
     yield* merged(g, roof, P.cladMat(0x9aa3aa), { cast: true });
@@ -2684,6 +2695,7 @@
       drum: cmat(0x2c4f7a), yellow: cmat(0xe0b020), rubber: cmat(0x17191c), roller: P.steelMat(0xb8bec4), net: cmat(0x2a2d30),
       uld: P.cladMat(0xb9bfc5), wall: P.plasterMat(0x9c9a92), glass: P.glassMat(0.4), wood: P.woodMat(0xa68461), dark: cmat(0x2b3037),
       door: cmat(0x34506b), lit: mat(0xfff4dc, { emissive: 0xfff4dc, ei: 0.6 }), screen: mat(0x8fe0a0, { emissive: 0x8fe0a0, ei: 0.6 }), pic: CBZ.screens ? CBZ.screens.mat() : null };
+    yield* apart(Object.values(B));
     for (const k of Object.keys(B)) yield* merged(g, B[k], HM[k] || cmat(0x808080), { cast: k !== "glass" && k !== "slab" && k !== "lit" });
     return plats;
   });
@@ -2926,6 +2938,7 @@
       cols.push([fx + 5, pz0 + 3.5, 1.1, 0.45, 0, 0, 1.65]);
       res_stands = [{ x: fx + 2.4, z: pz0 - 1.0, yaw: 0 }, { x: fx + 7.6, z: pz0 - 1.0, yaw: 0 }];
     }
+    yield* apart([white, steel, conc, dark, pipe, red]);
     yield* merged(g, white, P.steelMat(0xeef0f1), { cast: true });
     yield* merged(g, steel, P.steelMat(0xa9b0b6), { cast: true });
     yield* merged(g, conc, P.concreteMat(0xbdb9b0), { cast: true });
@@ -3111,6 +3124,7 @@
     const bm = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.28, 14), lamp(0xff2a1a, 0.2, 1.6, root));
     bm.position.set(hx0 + hallW / 2, H1 + 1.18, zF + 0.1);
     g.add(bm);
+    yield* apart([brick, conc, dark, shutter, shutterUp, glassG, red, leaf, lit]);
     yield* merged(g, brick, P.plasterMat(0xd9d2c5), { cast: true });
     yield* merged(g, conc, P.concreteMat(0xc4c0b6), { cast: true });
     yield* merged(g, dark, P.concreteMat(0x2d3238), { cast: true });
@@ -3344,6 +3358,7 @@
         }
       }
     }
+    yield* apart([conc, dark, steel, glassG, white, yellow, red, lit]);
     yield* merged(g, conc, P.concreteMat(0xc4c0b7), { cast: true });
     yield* merged(g, dark, cmat(0x3a3f45), { cast: true });
     yield* merged(g, steel, P.steelMat(0x8c9298), { cast: true });
@@ -3439,6 +3454,7 @@
       steel.push(at(new THREE.BoxGeometry(1.2, 0.7, 0.03), 0.4, 1.6, -HD / 2 + 0.115));
       for (let r = 0; r < 3; r++) for (let k = 0; k < 6; k++) dark.push(at(new THREE.BoxGeometry(0.03, 0.09, 0.012), -0.1 + k * 0.2, 1.42 + r * 0.2, -HD / 2 + 0.136));
       lit.push(at(new THREE.BoxGeometry(0.9, 0.03, 0.14), 0, HH + 0.1, 0));
+      yield* apart([wallG, woodG, doorG]);
       yield* merged(g, wallG, P.cladMat(0x8e969d), { cast: true });
       yield* merged(g, woodG, P.woodMat(0xa68461), {});
       yield* merged(g, doorG, cmat(0x4f6274), {});
@@ -3453,6 +3469,7 @@
         [hx + HW / 2 - 0.05, hz, 0.2, HD, 0, 0, HH]
       );
     }
+    yield* apart([steel, roof, dark, glassG, lit]);
     yield* merged(g, steel, P.steelMat(0x8e969d), { cast: true });
     yield* merged(g, roof, P.cladMat(0xdfe2e4), { cast: true });
     yield* merged(g, dark, cmat(0x2f353b), { cast: true });
@@ -3488,6 +3505,7 @@
     }
     white.push(put(boxM(4, 2.8, 3, 1), 4.5, 1.4, 0));
     dark.push(put(new THREE.CylinderGeometry(0.5, 0.6, 1.2, 12), 0, Ht + 0.7, 0));   // the pedestal / rotary joint
+    yield* apart([steel, dark, white]);
     yield* merged(g, steel, P.steelMat(0xc9cdd0), { cast: true });
     yield* merged(g, dark, cmat(0x3a3f45), { cast: true });
     yield* merged(g, white, P.plasterMat(0xe8e6e0), { cast: true });
@@ -3536,6 +3554,7 @@
     dome.push(put(ico, 0, Ht + 1.0 + R * 0.45, 0));
     for (let y = 3; y < Ht; y += 3) dark.push(put(new THREE.CylinderGeometry(2.62 + 0.4 * (1 - y / Ht), 2.62 + 0.4 * (1 - y / Ht), 0.06, 16, 1, true), 0, y, 0));
     dark.push(put(new THREE.BoxGeometry(0.9, 2.1, 0.1), 0, 1.05, 2.95));
+    yield* apart([conc, dark, dome]);
     yield* merged(g, conc, P.concreteMat(0xd0ccc3), { cast: true });
     yield* merged(g, dark, cmat(0x3a3f45), { cast: true });
     // faceted: the panels read because the icosahedron is flat-shaded
@@ -3572,6 +3591,7 @@
     // monitor antennas out front and the shelter
     for (const sg of [-1, 1]) steel.push(put(new THREE.CylinderGeometry(0.05, 0.05, 2.5, 6), sg * 4, 1.25, 60));
     white.push(put(boxM(3.2, 2.7, 2.4, 1), Wd / 2 + 9, 1.35, -3));
+    yield* apart([steel, dark, white]);
     yield* merged(g, steel, P.steelMat(0xc3c8cc), { cast: true });
     yield* merged(g, dark, P.concreteMat(0xb9b5ad), {});
     yield* merged(g, white, P.plasterMat(0xeae8e2), { cast: true });
@@ -3591,6 +3611,7 @@
     }
     for (const y of [4.5, 9.0, 13.5]) white.push(put(boxM(1.3, 0.9, 0.5, 1), 0, y, 0.9));
     white.push(put(boxM(3.2, 2.7, 2.4, 1), 4, 1.35, 0));
+    yield* apart([steel, white]);
     yield* merged(g, steel, P.steelMat(0xc3c8cc), { cast: true });
     yield* merged(g, white, P.plasterMat(0xeae8e2), { cast: true });
     const ob = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), lamp(0xff3a2a, 0.25, 1.6, g));
@@ -3618,6 +3639,7 @@
       steel.push(member(0, 5.3, 0, Math.cos(a) * 0.5, 5.3, Math.sin(a) * 0.5, 0.03));
       lit.push(put(new THREE.BoxGeometry(0.14, 0.1, 0.14), Math.cos(a) * 0.5, 5.36, Math.sin(a) * 0.5));
     }
+    yield* apart([steel, lit]);
     yield* merged(g, steel, cmat(0xdcdfe2), { cast: true });
     yield* merged(g, lit, lamp(0xfff1d2, 0.1, 1.6, root || parent), {});
     if (!_sockTex) {
@@ -4645,6 +4667,7 @@
       P.glow(m, 0.2, 0.9, root);
       yield* merged(G, [q], m, {});
     }
+    yield* apart([floorG, frame, glassG, clad, roofTop, soffit, dark, steel, white, lit]);
     yield* merged(G, floorG, P.terrazzoMat(), {});
     yield* merged(G, frame, cmat(0x3a414a), { cast: true });
     yield* merged(G, glassG, P.glassMat(0.36), { cast: false, receive: false });

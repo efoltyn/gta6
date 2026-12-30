@@ -281,7 +281,7 @@
 
   /* ---- THE SHEET ------------------------------------------------------------------ */
   function Sheet() {
-    this.P = []; this.N = []; this.U = []; this.K = []; this.I = []; this.n = 0;
+    this.P = []; this.N = []; this.U = []; this.K = []; this.I = []; this.n = 0; this.R = [];            // (R: the pieces, for apart)
     this.f = { x: 0, y: 0, z: 0, tx: 1, tz: 0, nx: 0, nz: 1, s: 1 };
     this.ground = null;            // y of the ground: walls darken into it
     this.low = SMALL;              // no hairlines: louvres, flutes, turned balusters, dentils
@@ -337,9 +337,10 @@
       this.K.push(Math.min(255, c[0] * k), Math.min(255, c[1] * k), Math.min(255, c[2] * k));
     }
     for (let i = 1; i + 1 < n; i++) this.I.push(b0, b0 + i, b0 + i + 1);
-    this.n += n;
+    this.n += n; this.R.push(b0, this.n, lay, col);
     return this;
   };
+
   // a flat piece of any outline [[a, b]] in the plane c, seen from +c (holes: more outlines)
   SP.panel = function (pts, c, lay, col, holes, o) { return this._tri(pts, holes, (p) => [p[0], p[1], c], lay, col, o); };
   // a level piece [[a, c]] at height b, seen from above (down: from below)
@@ -354,7 +355,9 @@
   SP._tri = function (pts, holes, map, lay, col, o) {
     const P = ccw(pts), H = (holes || []).map((h) => ccw(h).slice().reverse()), all = H.reduce((a, h) => a.concat(h), P.slice());
     const L = LAY[lay] || LAY.plain, fit = o && o.fit, at = (p) => [((p[0] - fit[0]) / fit[2] * 0.998 + 0.001) * L.w, ((p[1] - fit[1]) / fit[3] * 0.998 + 0.001) * L.h];
+    const r0 = this.R.length, n0 = this.n;
     for (const t of THREE.ShapeUtils.triangulateShape(P.map(V2), H.map((h) => h.map(V2)))) this.poly([map(all[t[0]]), map(all[t[1]]), map(all[t[2]])], lay, col, fit ? { uv: [at(all[t[0]]), at(all[t[1]]), at(all[t[2]])] } : o);
+    this.R.length = r0; if (this.n > n0) this.R.push(n0, this.n, lay, col);
     return this;
   };
   // glass with a room painted behind it, for a window the shell has no hole at: the outline pts in the plane c. lay "glaze" | "glassw"
@@ -365,13 +368,14 @@
   // skip: a string of the faces not to draw: b(ottom) t(op) l(eft -a) r(ight +a) f(ront +c) k (back -c)
   SP.box = function (a0, a1, b0, b1, c0, c1, lay, col, skip, o) {
     if (a1 - a0 < 0.002 || b1 - b0 < 0.002 || c1 - c0 < 0.002) return this;
-    const s = skip || "", q = (x, y, z, X, Y, Z, a, b, c, A, B, D) => this.poly([[x, y, z], [X, Y, Z], [a, b, c], [A, B, D]], lay, col, o);
+    const s = skip || "", r0 = this.R.length, n0 = this.n, q = (x, y, z, X, Y, Z, a, b, c, A, B, D) => this.poly([[x, y, z], [X, Y, Z], [a, b, c], [A, B, D]], lay, col, o);
     if (!s.includes("f")) q(a0, b0, c1, a1, b0, c1, a1, b1, c1, a0, b1, c1);
     if (!s.includes("k")) q(a1, b0, c0, a0, b0, c0, a0, b1, c0, a1, b1, c0);
     if (!s.includes("r")) q(a1, b0, c1, a1, b0, c0, a1, b1, c0, a1, b1, c1);
     if (!s.includes("l")) q(a0, b0, c0, a0, b0, c1, a0, b1, c1, a0, b1, c0);
     if (!s.includes("t")) q(a0, b1, c1, a1, b1, c1, a1, b1, c0, a0, b1, c0);
     if (!s.includes("b")) q(a0, b0, c0, a1, b0, c0, a1, b0, c1, a0, b0, c1);
+    this.R.length = r0; if (this.n > n0) this.R.push(n0, this.n, lay, col);
     return this;
   };
   // a square member from p to q (frame points), w wide (level), d deep
@@ -839,6 +843,8 @@
 
   /* ---- OUT OF THE SHEET ------------------------------------------------------------------------- */
   SP.geometry = function () {
+    // (no face of one piece in the plane of another's: city/facade_openings.js apart)
+    if (C.facadeOpenings) { const L = [], R = this.R; for (let i = 0; i < R.length; i += 4) L.push(this.P, this.N, R[i], R[i + 1], R[i + 2] + R[i + 3]); C.facadeOpenings.apart(L); }
     const n = this.n, g = new THREE.BufferGeometry(), N = new Int8Array(n * 3), K = new Uint8Array(n * 3);
     for (let i = 0; i < n * 3; i++) { N[i] = Math.round(this.N[i] * 127); K[i] = this.K[i]; }
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(this.P), 3));
@@ -847,7 +853,7 @@
     g.setAttribute("color", new THREE.BufferAttribute(K, 3, true));
     g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(this.I) : new Uint16Array(this.I), 1));
     g.computeBoundingSphere(); g.computeBoundingBox();
-    this.P = this.N = this.U = this.K = this.I = null;
+    this.P = this.N = this.U = this.K = this.I = this.R = null;
     return g;
   };
   SP.mesh = function (name) {

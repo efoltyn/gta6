@@ -149,7 +149,7 @@
       },
       flush: function (name) {
         const M = mats();
-        const G = new THREE.Group(); G.name = name || "base-fitout";
+        const G = new THREE.Group(); G.name = name || "base-fitout"; P.apart(Object.values(B), true);
         for (const k of Object.keys(B)) {
           if (!B[k].length || k === "sign" || k === "map" || k === "radio") continue;
           P.addMerged(G, B[k], own[k] || M[k] || cmat(0x808080), { cast: false, receive: k !== "glass" });

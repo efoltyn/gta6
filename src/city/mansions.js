@@ -196,7 +196,7 @@
   const TEX = new Set(Object.keys(KINDS).filter((k) => KINDS[k]));
   /* (paint over the mean of its canvas goes past white: what is written is a share of LOUD, and the material multiplies it back) */
   const LOUD = 3;
-  function Buf() { this.n = 0; this.room(900); }
+  function Buf() { this.n = 0; this.R = []; this.room(900); }
   Buf.prototype.room = function (cap) { const g = (a, K, k) => { const q = new K(cap * k); if (a) q.set(a); return q; }; this.cap = cap; this.p = g(this.p, Float32Array, 3); this.q = g(this.q, Int8Array, 3); this.u = g(this.u, Float32Array, 2); this.c = g(this.c, Uint16Array, 3); };
   function Bag(far) { this.far = !!far; this.b = Object.create(null); this.tris = 0; }
   Bag.prototype.bucket = function (key) {
@@ -246,12 +246,20 @@
     const sk = (o && o.skip) || (y0 < 0.03 ? "b" : ""), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, c = o && o.ry ? Math.cos(o.ry) : 1, s = o && o.ry ? Math.sin(o.ry) : 0;
     const q = (x, y, z) => { const a = x - cx, b = z - cz; return [cx + a * c + b * s, y, cz - a * s + b * c]; };
     const A = q(x0, y0, z0), B = q(x1, y0, z0), D = q(x1, y0, z1), E = q(x0, y0, z1), a = q(x0, y1, z0), b = q(x1, y1, z0), d = q(x1, y1, z1), e = q(x0, y1, z1);
+    const G = this.far ? null : this.bucket(key), n0 = G && G.n;
     if (sk.indexOf("z") < 0) this.quad(key, col, B, A, a, b, o);
     if (sk.indexOf("Z") < 0) this.quad(key, col, E, D, d, e, o);
     if (sk.indexOf("x") < 0) this.quad(key, col, A, E, e, a, o);
     if (sk.indexOf("X") < 0) this.quad(key, col, D, B, b, d, o);
     if (sk.indexOf("t") < 0) this.quad(key, col, e, d, b, a, o);
     if (sk.indexOf("b") < 0) this.quad(key, col, A, B, D, E, o);
+    if (G) G.R.push(n0, G.n, col);
+  };
+  // no face of one box in the plane of another's (city/facade_openings.js apart): once, when all of it is drawn
+  Bag.prototype.apart = function* () {
+    if (this.far || !C.facadeOpenings) return; const L = [];
+    for (const k in this.b) { const B = this.b[k]; for (let i = 0; i < B.R.length; i += 3) L.push(B.p, B.q, B.R[i], B.R[i + 1], k + B.R[i + 2]); B.R.length = 0; }
+    yield* C.facadeOpenings.apartSteps(L, false, C.pacer ? C.pacer(3) : null);
   };
   // a thing turned on a lathe: profile [[r, y], ...] from the foot up
   Bag.prototype.lathe = function (key, col, x, z, prof, seg, o) {
@@ -1490,6 +1498,7 @@
     g.name = "mansion-" + rec.id; g.userData.dynamic = true; g.position.set(E.X, 0, E.Z); g.rotation.y = E.ry; plantOwn(E); E.kerbs();
     // the foot of a wall the design gave none
     for (const id in E.blocks) { const B = E.blocks[id]; if (B.base) continue; const [, k, c] = B.stuff("F")[0], stone = /brick|ashlar|rubble|concrete|earth/.test(k); B.belt(stone ? k : "paint", stone ? shade(c, 0.78) : 0x8f8a80, 0, 0.3, CLAD + 0.05); }
+    yield* E.g.apart();
     for (const key in E.g.b) { const m = new T.Mesh(E.g.geo(key), matOf(key)); m.name = "mansion-" + key; m.castShadow = !LAID[key] && key !== "glass" && key !== "lamp" && key !== "wire"; m.receiveShadow = key !== "lamp"; if (key === "glass") m.renderOrder = 2; if (LAID[key]) m.userData.terrain = true; E.g.b[key] = null; g.add(m); yield; }
     if (!C.FRONTIER) plantNear(E, g);
     root.add(g); g.updateMatrixWorld(true); yield;

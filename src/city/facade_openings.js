@@ -1341,6 +1341,128 @@
     return resolved(recs, B, moved);
   };
 
+  /* ---- NO TWO SURFACES IN ONE PLANE, FOR WHAT IS PUT TOGETHER OF PARTS ----------
+     The same law for a kit's pieces, before they are merged: a desk's top and the
+     sides that hold it, a sign on its board, a stripe in a rug, each a box or a
+     round of its own, laid so that a face of one lies in a face of the other. The
+     depth buffer cannot tell which is nearer, and they flicker through each other.
+
+       FO.apart(parts, room)      parts: [positions, normals, first corner, end, look, ...] flat, five to a
+                                  piece, all in one frame; look: whatever is === for two of the same paint
+                                  room: true in a room (looked at from 25 m at most)
+
+     Of two faces that share a plane (or stand nearer than the buffer can tell from
+     where they are looked at) the thinner piece comes out in front of the thicker,
+     and of two as thick the one with the smaller face: the board over its legs, the
+     stripe over the field, the label over the crate. Two that were laid a hair apart
+     keep the order they were laid in. The piece grows (or draws in) on that side by
+     a few millimetres and stays whole. A piece may be turned about the upright axis
+     by any angle; what is tilted, and what is flat nowhere, is left alone.
+
+     HOW FAR: a 24 bit buffer that begins at `near` tells apart at z what is
+     4 z^2 / (near 2^24) deep (tools/lib/depth-fights.mjs). A room at 0.1 needs
+     1.5 mm, and a floor in it a tenth of that; seen through its window from the
+     street, at 0.2, 3 mm from 50 m and 6 mm for something wide from 70 m. Out of
+     doors there is a millimetre and a half to lose to core/batch.js, which rounds
+     what it merges. */
+  const GAP_FLOOR = 0.002, GAP_ROOM = 0.0035, GAP_PANEL = 0.006, GAP_STREET = 0.005, GAP_WIDE = 0.0075, SAME = 0.0003, LAP = 0.003;
+  FO.apart = function (parts, room) { return drain(FO.apartSteps(parts, room, NEVER)); };
+  // the same for lists of geometries, all of a list in one paint (or each in the colour of its corners)
+  FO.apartGeos = function (lists, room, looks) { return drain(FO.apartGeosSteps(lists, room, NEVER, looks)); };
+  FO.apartGeosSteps = function* (lists, room, tired, looks) {
+    const P = [];
+    lists.forEach(function (L, i) {
+      if (L) for (const g of L) {
+        const a = g && g.attributes, p = a && a.position, n = a && a.normal, c = a && a.color, look = looks ? looks[i] : i;
+        if (p && n && p.itemSize === 3 && n.itemSize === 3 && !p.isInterleavedBufferAttribute && !n.isInterleavedBufferAttribute && p.array instanceof Float32Array) P.push(p.array, n.array, 0, p.count, c ? i + "|" + c.getX(0) + "|" + c.getY(0) + "|" + c.getZ(0) : look);
+      }
+    });
+    return P.length > 5 ? yield* FO.apartSteps(P, room, tired) : 0;
+  };
+  FO.apartSteps = function* (parts, room, tired) {
+    tired = tired || NEVER;
+    const N = parts.length / 5, TURN = [], looks = new Map(), MOST = room ? GAP_PANEL : GAP_WIDE, REACH = MOST * 2;
+    // every flat side of every piece: part, side (axis * 2 + 1 for its far end), turn, place, the rectangle, how thick the piece is behind it
+    let F = new Float64Array(Math.max(16, N) * 60), key = new Float64Array(Math.max(16, N) * 6), M = 0, W = 0; const zero = [], b = new Float64Array(6), r = new Float64Array(24), SLOTS = 1048576;
+    for (let i = 0; i < N; i++) {
+      if (!(i & 63) && tired()) { yield 0; tired(true); }
+      const p = parts[i * 5], n = parts[i * 5 + 1], v0 = parts[i * 5 + 2], v1 = parts[i * 5 + 3]; if (v1 - v0 < 3) continue;
+      const k = n instanceof Int8Array ? 1 / 127 : n instanceof Int16Array ? 1 / 32767 : 1, st = n.length > p.length * 1.2 ? 4 : 3;      // (st: a normal of three numbers or of four)
+      // which way it is turned: from the first side that stands upright
+      let c = 1, s = 0, turn = 0;
+      for (let v = v0; v < v1; v++) {
+        const ny = n[v * st + 1] * k; if (ny > 0.01 || ny < -0.01) continue;
+        let x = n[v * st] * k, z = n[v * st + 2] * k; if (Math.abs(x) > 0.99999 || Math.abs(z) > 0.99999) break;
+        const l = Math.hypot(x, z); if (l < 0.99) continue; x /= l; z /= l;
+        while (!(x > 0 && z >= 0)) { const t = x; x = -z; z = t; }                                       // (a quarter turn is no turn)
+        for (turn = 0; turn < TURN.length; turn++) if (Math.abs(TURN[turn][0] - x) + Math.abs(TURN[turn][1] - z) < 2e-5) break;
+        if (turn === TURN.length) TURN.push([x, z]); c = TURN[turn][0]; s = TURN[turn][1]; turn++; break;
+      }
+      b[0] = b[2] = b[4] = 1e9; b[1] = b[3] = b[5] = -1e9;
+      for (let v = v0 * 3; v < v1 * 3; v += 3) { const x = p[v] * c + p[v + 2] * s, y = p[v + 1], z = p[v + 2] * c - p[v] * s; if (x < b[0]) b[0] = x; if (x > b[1]) b[1] = x; if (y < b[2]) b[2] = y; if (y > b[3]) b[3] = y; if (z < b[4]) b[4] = z; if (z > b[5]) b[5] = z; }
+      for (let q = 0; q < 24; q += 4) { r[q] = r[q + 2] = 1e9; r[q + 1] = r[q + 3] = -1e9; }
+      const e = 1e-5 + 2e-7 * Math.max(-b[0], b[1], -b[4], b[5]);
+      for (let v = v0 * 3, m = v0 * st; v < v1 * 3; v += 3, m += st) {
+        const nx = (n[m] * c + n[m + 2] * s) * k, ny = n[m + 1] * k, nz = (n[m + 2] * c - n[m] * s) * k, a = ny > 0.999 || ny < -0.999 ? 1 : nx > 0.999 || nx < -0.999 ? 0 : nz > 0.999 || nz < -0.999 ? 2 : -1; if (a < 0) continue;
+        const x = p[v] * c + p[v + 2] * s, y = p[v + 1], z = p[v + 2] * c - p[v] * s, far = (a === 0 ? nx : a === 1 ? ny : nz) > 0 ? 1 : 0, w = a === 0 ? x : a === 1 ? y : z;
+        if (Math.abs(w - b[a * 2 + far]) > e) continue;
+        const q = (a * 2 + far) * 4, u = a === 0 ? y : x, o = a === 2 ? y : z; if (u < r[q]) r[q] = u; if (u > r[q + 1]) r[q + 1] = u; if (o < r[q + 2]) r[q + 2] = o; if (o > r[q + 3]) r[q + 3] = o;
+      }
+      let look = parts[i * 5 + 4]; { let q = looks.get(look); if (q === undefined) looks.set(look, q = looks.size); look = q; }
+      for (let q = 0; q < 6; q++) {
+        const du = r[q * 4 + 1] - r[q * 4], dv = r[q * 4 + 3] - r[q * 4 + 2]; if (!(du > LAP && dv > LAP)) continue;
+        const a = q >> 1, at = q & 1 ? b[q] : -b[q];                                                     // (at: how far out it stands)
+        if (M === SLOTS || turn > 600) continue;                                                         // (a million sides, six hundred ways to stand: no kit has them)
+        const o = M * 10; F[o] = i; F[o + 1] = q; F[o + 2] = turn; F[o + 3] = at; F[o + 4] = r[q * 4]; F[o + 5] = r[q * 4 + 1]; F[o + 6] = r[q * 4 + 2]; F[o + 7] = r[q * 4 + 3]; F[o + 8] = b[a * 2 + 1] - b[a * 2]; F[o + 9] = look;
+        const kind = turn * 6 + q, mid = zero[kind] === undefined ? (zero[kind] = at) : zero[kind]; if (Math.abs(at - mid) > 1000) { M++; continue; }      // (a kilometre from the first of them)
+        key[W++] = kind * 2097152 + Math.round((at - mid + 1024) * 1000) + M / SLOTS; M++;
+      }
+    }
+    const K = key.subarray(0, W).sort(), run = []; let moved = 0, before = -1, side = -1;
+    const settle = function () {
+      if (run.length < 2) return; const l0 = F[run[0] * 10 + 9]; let one = true; for (let j = 1; j < run.length && one; j++) one = F[run[j] * 10 + 9] === l0; if (one) return;
+      // who laps whom: by the first bound
+      const L = run.slice().sort(function (x, y) { return F[x * 10 + 4] - F[y * 10 + 4]; }), near = new Map(), live = [];
+      for (const f of L) {
+        const A = f * 10; let m = 0;
+        for (let j = 0; j < live.length; j++) {
+          const g = live[j], B = g * 10; if (F[B + 5] <= F[A + 4] + LAP) continue; live[m++] = g;
+          if (F[B + 9] === F[A + 9] || Math.min(F[A + 5], F[B + 5]) - F[A + 4] <= LAP || Math.min(F[A + 7], F[B + 7]) - Math.max(F[A + 6], F[B + 6]) <= LAP || Math.abs(F[A + 3] - F[B + 3]) >= REACH) continue;
+          if (!near.has(f)) near.set(f, []); if (!near.has(g)) near.set(g, []); near.get(f).push(g); near.get(g).push(f);
+        }
+        live.length = m; live.push(f);
+      }
+      if (!near.size) return;
+      const thick = function (f) { return Math.round(Math.log2(Math.max(0.002, F[f * 10 + 8])) * 0.7); }, area = function (f) { f *= 10; return (F[f + 5] - F[f + 4]) * (F[f + 7] - F[f + 6]); };
+      const order = [...near.keys()].map(function (f) { return [f, thick(f), area(f)]; }).sort(function (x, y) { return y[1] - x[1] || y[2] - x[2] || x[0] - y[0]; }), to = new Map();
+      for (const [f] of order) {
+        const A = f * 10, p0 = F[A + 3]; let p = p0;
+        const by = near.get(f).filter(function (g) { return to.has(g); }).sort(function (x, y) { return to.get(x) - to.get(y); });
+        for (const g of by) {
+          const B = g * 10, w = Math.min(Math.min(F[A + 5], F[B + 5]) - Math.max(F[A + 4], F[B + 4]), Math.min(F[A + 7], F[B + 7]) - Math.max(F[A + 6], F[B + 6])), gap = room ? (F[A + 1] === 3 ? GAP_FLOOR : w < 0.25 ? GAP_ROOM : GAP_PANEL) : w < 0.25 ? GAP_STREET : GAP_WIDE, q = to.get(g);
+          if (p0 - F[B + 3] < -SAME - 4e-7 * Math.abs(p0)) { if (p > q - gap) p = q - gap; }                                   // (laid behind it: it stays behind)
+          else if (p < q + gap) p = q + gap;
+        }
+        if (Math.abs(p - p0) > MOST * 3.5 || (p < p0 && p0 - p > F[A + 8] * 0.6)) p = p0;
+        to.set(f, p); if (p === p0) continue;
+        // the corners on that side go with it
+        const i = F[A] * 5, q = F[A + 1], a = q >> 1, P = parts[i], v1 = parts[i + 3] * 3, T = F[A + 2] ? TURN[F[A + 2] - 1] : null, c = T ? T[0] : 1, s = T ? T[1] : 0, d = q & 1 ? p - p0 : p0 - p, w0 = q & 1 ? p0 : -p0, e = 2e-5 + 2e-7 * Math.abs(p0);
+        for (let v = parts[i + 2] * 3; v < v1; v += 3) {
+          const w = a === 0 ? P[v] * c + P[v + 2] * s : a === 1 ? P[v + 1] : P[v + 2] * c - P[v] * s; if (Math.abs(w - w0) > e) continue;
+          if (a === 1) P[v + 1] += d; else if (a === 0) { P[v] += d * c; P[v + 2] += d * s; } else { P[v] -= d * s; P[v + 2] += d * c; }
+        }
+        moved++;
+      }
+    };
+    for (let j = 0; j < W; j++) {
+      const f = Math.round((K[j] % 1) * SLOTS), q = F[f * 10 + 2] * 6 + F[f * 10 + 1], at = F[f * 10 + 3];
+      if (q !== side || at - before >= REACH) { settle(); run.length = 0; if (tired()) { yield 0; tired(true); } }
+      run.push(f); side = q; before = at;
+    }
+    settle();
+    return moved;
+  };
+
   /* ---- THE PATTERN, FOR THE DISTANCE -------------------------------------------
      What a far proxy needs to paint the same windows the near shell built: per
      face the opening rhythm (bays across the face, sill and head inside a

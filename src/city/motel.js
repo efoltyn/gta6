@@ -750,6 +750,7 @@
     const MM = mats();
     const MAX_V = 65535;
     const made = [];
+    if (CBZ.facadeOpenings) yield* CBZ.facadeOpenings.apartGeosSteps(Object.values(this.by), !(flags && flags.cast), tired);      // (no face of one part in the plane of another's)
     for (const key in this.by) {
       const list = this.by[key];
       const mat = (own && own.mat && own.mat[key]) || MM[key];

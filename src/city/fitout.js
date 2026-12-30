@@ -2011,8 +2011,18 @@
       g.visible = false;
       if (kits.length) yield* joinKits(!!CBZ.isMobileDevice, ms);
       yield* lighten(ms); t0 = performance.now();
-      for (let i = 0; i < later.length; i++) { if (later[i]) later[i](); if ((i & 7) === 7 && long()) { yield; t0 = performance.now(); } }
+      const PIECES = [], BK = Object.keys(buckets).map(function (k) { return buckets[k]; }), at = BK.map(function (bk) { return bk.pos.length; });      // (PIECES: positions, normals, first corner, end, paint)
+      for (let i = 0; i < later.length; i++) {
+        if (later[i]) {
+          later[i]();
+          for (let k = 0; k < BK.length; k++) { const bk = BK[k], n = bk.pos.length, a = at[k]; if (n === a) continue; at[k] = n; if (n - a < 90000) PIECES.push(bk.pos, bk.nor, a / 3, n / 3, bk.key + bk.col[a] + bk.col[a + 1] + bk.col[a + 2]); }
+        }
+        if ((i & 7) === 7 && long()) { yield; t0 = performance.now(); }
+      }
       later.length = 0;
+      // (no face of one piece in the plane of another's: a stripe in its rug, tiles in a carpet, a rail on its panel. city/facade_openings.js)
+      if (CBZ.facadeOpenings) yield* CBZ.facadeOpenings.apartSteps(PIECES, true, function (on) { if (!on) return long(); t0 = performance.now(); return true; });
+      PIECES.length = 0;
       // (what the shell's own dressers stood here: a counter, a case, a partition; its walls are the grid's edge)
       const wt = b.wt != null ? b.wt : 0.4, IN = { x0: -b.w / 2 + wt, x1: b.w / 2 - wt, z0: -b.d / 2 + wt, z1: b.d / 2 - wt };
       if (Array.isArray(b.colliders) && !b.frameYaw) for (const c of b.colliders) {
