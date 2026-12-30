@@ -176,10 +176,10 @@ export class FaceSet {
   farOff(x, y, z, nx, ny, nz, from, plain, to, a, b) {
     let ux = Math.abs(nx) < 0.8 ? 1 : 0, uy = ux ? 0 : 1, uz = 0; const d = ux * nx + uy * ny; ux -= d * nx; uy -= d * ny; uz -= d * nz; const l = Math.hypot(ux, uy, uz); ux /= l; uy /= l; uz /= l;
     const vx = ny * uz - nz * uy, vy = nz * ux - nx * uz, vz = nx * uy - ny * ux; x += nx * 2e-4; y += ny * 2e-4; z += nz * 2e-4;
-    for (const c of SLANTS) for (let i = 0; i < (c === 1 ? 1 : 12); i++) {
+    let ways = 0; for (const c of SLANTS) for (let i = 0; i < (c === 1 ? 1 : 12); i++) {      // (one slanting line that finds a window is no place to stand: two)
       const w = i * Math.PI / 6 + 0.13, q = Math.sqrt(1 - c * c), dx = nx * c + (ux * Math.cos(w) + vx * Math.sin(w)) * q, dy = ny * c + (uy * Math.cos(w) + vy * Math.sin(w)) * q, dz = nz * c + (uz * Math.cos(w) + vz * Math.sin(w)) * q, len = plain ? from : from / Math.sqrt(c); if (len > to) return false;
       if (y + dy * len < 0.3 && dy < 0) continue;              // (nobody looks up out of the ground)
-      let free = true; this.ray(x, y, z, dx, dy, dz, len, a, b, () => { free = false; return 0; }); if (free) return true;
+      let free = true; this.ray(x, y, z, dx, dy, dz, len, a, b, () => { free = false; return 0; }); if (free && (c === 1 || ++ways > 1)) return true;
     }
     return false;
   }
