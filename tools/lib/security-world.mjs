@@ -351,7 +351,8 @@ export function makeWorld(o) {
         if (tele && !(inCar !== g.car && moved < 4)) { g.carried = true; const n = pd(p.pos) < HEAR || Math.hypot(g.x - P.pos.x, g.z - P.pos.z) < HEAR; if (g.seen || seen || n) ev("jump", p, { m: +moved.toFixed(1), from: [+g.x.toFixed(1), +g.y.toFixed(1), +g.z.toFixed(1)], why: g.seen || seen ? "seen" : "within hearing" }); else { W.teleports++; W.unseenMoves.push({ t: +T.toFixed(1), who: p.name, m: Math.round(moved) }); } }
         if (seen && g.lastT != null && !g.seen && !inCar && !g.lastCar) { const dt = Math.max(0.05, T - g.lastT), far = Math.hypot(p.pos.x - g.sx, p.pos.z - g.sz); if (far > 3 && g.carried) ev("behind", p, { why: "seen again " + far.toFixed(0) + " m from where he was " + dt.toFixed(1) + " s ago" }); }
       }
-      if (seen) { g.carried = false; g.lastT = T; g.sx = p.pos.x; g.sz = p.pos.z; g.lastCar = inCar; }
+      if (!W.logging) { g.carried = false; g.lastT = null; }      // (a scene is being set: whom he saw before it, and where they were carried to with him, is not of this scene)
+      else if (seen) { g.carried = false; g.lastT = T; g.sx = p.pos.x; g.sz = p.pos.z; g.lastCar = inCar; }
       g.drawn = drawn; g.seen = seen; g.x = p.pos.x; g.y = p.pos.y; g.z = p.pos.z; g.car = inCar;
     }
   }

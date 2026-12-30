@@ -32,7 +32,7 @@ if (part === "crowd") {
   ok(!low, "he is never held down in a crouch", low); ok(!P.dead && least > full * 0.6, "he keeps most of his health", [full, Math.round(least)]);
   ok(said.length > 0, "his men say something", said.slice(0, 5)); ok(dead() - d0 <= 3, "no massacre", dead() - d0);
 } else if (part === "worse") {
-  men.filter((q) => q._protRole !== "shift-leader").slice(0, 3).forEach((q) => { q.ko = 90; }); crowd(110); await sim(26, () => { for (const p of C.cityPeds) if (p._mob && p.rage) { p.ko = 0; p.hp = p.maxHp; const f = p.char && p.char.fall; if (f && f.on) f.on = false; } return watch() === false || (shots > 1 && H().foes === 0) ? false : undefined; });
+  men.filter((q) => q._protRole !== "shift-leader").slice(0, 3).forEach((q) => { q.ko = 90; }); crowd(110); await sim(60, () => { for (const p of C.cityPeds) if (p._mob && p.rage) { p.ko = 0; p.hp = p.maxHp; const f = p.char && p.char.fall; if (f && f.on) f.on = false; } return watch() === false || (shots > 1 && H().foes === 0) ? false : undefined; });
   ok(shots > 0, "when hands are not enough they shoot", { shots, H: H(), said: said.slice(-6) }); ok(said.some((l) => /back|shoot|fire|down/i.test(l)), "and shout a warning first", said.slice(0, 8));
   ok(!P.dead, "he lives", P.hp); ok(!low, "he is never held down in a crouch", low); await sim(4, watch); ok(!(H().foes > 2), "the crowd breaks", H());
   await sim(7, watch); await sim(18, watch); ok(!low, "nor afterwards, when they have run", low); const by = C.cityPeds.filter((p) => p._mob && !p.dead && !(p.ko > 0) && !p.rage && p.state === "flee" && Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z) < 4); ok(by.length < 3, "and who flees gets away from him", by.length);

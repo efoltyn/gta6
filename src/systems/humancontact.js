@@ -947,6 +947,8 @@
 
   const _q = {}, _o = {};
   function speedOf(a) { return Math.hypot(a._bcVx || 0, a._bcVz || 0); }
+  // he is walking, and straight at whoever stands along (x, z)
+  function into(a, x, z) { const g = a.group; return !!g && (a.speed || 0) > 0.3 && Math.sin(g.rotation.y) * x + Math.cos(g.rotation.y) * z > 0.75; }
   function cooling(A, B) {
     return (A._bcWith === B && clock - A._bcAt < PAIR_CD) || (B._bcWith === A && clock - B._bcAt < PAIR_CD);
   }
@@ -1280,7 +1282,15 @@
     }
     // (sliding along each other is this projection itself: a push that is
     // not dead centre leaves its tangential part, so bodies slip past; the
-    // dead-centre case is the brush sidestep in impact())
+    // dead-centre case is the brush sidestep in impact(), and:)
+    /* TWO WHO WALK INTO EACH OTHER AND STAY THERE EACH KEEP TO THE RIGHT. The side-step in
+       impact() is given once, on the first touch; away from you nobody looks ahead for people
+       (peds.js, the near tier only), so two who met dead centre marched against each other,
+       nose to nose, for as long as either had somewhere to go. */
+    if (!pa && !pb && !remote && !inFight && !relax && touching && overlap > 0 && passDt > 0 && into(A, nx, nz) && into(B, -nx, -nz)) {
+      const k = 0.7 * Math.min(passDt, 0.1);
+      ap.x -= nz * k; ap.z += nx * k; bp.x += nz * k; bp.z -= nx * k;
+    }
     if (pa || pb) {
       const P = CBZ.player;
       if (P && (P.speed || 0) > 1.5 && !remote) P.speed = Math.min(P.speed, 1.5);
