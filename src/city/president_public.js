@@ -4199,6 +4199,27 @@
     if (r.vertical) return { x: r.x, z: clamp(pz, r.z - h, r.z + h) };
     return { x: clamp(px, r.x - h, r.x + h), z: r.z };
   }
+  // Keep arrivals on the deployment itself. Dropping the checkpoint or
+  // resetting the world cancels unfilled posts. postCop/postSoldier check
+  // visibility again at arrival and walk in from cover when necessary.
+  function staffPost(it, make) {
+    if (CBZ.isMobileDevice && !CBZ.cardUp) {
+      (it.arrivals || (it.arrivals = [])).push(make);
+    } else {
+      const body = make();
+      if (body) it.bodies.push(body);
+    }
+  }
+  function staffNext() {
+    if (CBZ.cityDriverImpactAt != null && CBZ.cityDriverImpactAt === CBZ.now) return;
+    for (const it of CONS.items) {
+      if (!it.arrivals || !it.arrivals.length) continue;
+      const make = it.arrivals.shift();
+      const body = make();
+      if (body) it.bodies.push(body);
+      return;
+    }
+  }
   // a checkpoint across a road near the player
   function buildCheckpoint(r, pt, tag) {
     const root = arenaRoot(); if (!root) return null;
@@ -4212,10 +4233,8 @@
     const it = { kind: tag, x: pt.x, z: pt.z, group: grp, bodies: [], cars: [] };
     const car = makeCruiser(pt.x + nx * (hw - 2.5) + ax * 3, pt.z + nz * (hw - 2.5) + az * 3, Math.atan2(nx, nz) + 0.5);
     if (car) it.cars.push(car);
-    const c1 = postCop(pt.x + nx * 1.5 - ax * 3.5, pt.z + nz * 1.5 - az * 3.5, -ax, -az, "prespublic:" + tag);
-    const c2 = postCop(pt.x - nx * 1.8 - ax * 3.0, pt.z - nz * 1.8 - az * 3.0, -ax, -az, "prespublic:" + tag);
-    if (c1) it.bodies.push(c1);
-    if (c2) it.bodies.push(c2);
+    staffPost(it, () => postCop(pt.x + nx * 1.5 - ax * 3.5, pt.z + nz * 1.5 - az * 3.5, -ax, -az, "prespublic:" + tag));
+    staffPost(it, () => postCop(pt.x - nx * 1.8 - ax * 3.0, pt.z - nz * 1.8 - az * 3.0, -ax, -az, "prespublic:" + tag));
     return it;
   }
   function dropItem(it, now) {
@@ -4281,8 +4300,7 @@
     const face = Math.atan2(fx / L, fz / L);
     for (let i = 0; i < 2; i++) {
       const ox = Math.cos(face) * (i ? 0.7 : -0.7), oz = -Math.sin(face) * (i ? 0.7 : -0.7);
-      const b = soldiers ? postSoldier(pt.x + ox, pt.z + oz, face, "prespublic:" + tag) : postCop(pt.x + ox, pt.z + oz, fx / L, fz / L, "prespublic:" + tag);
-      if (b) it.bodies.push(b);
+      staffPost(it, () => soldiers ? postSoldier(pt.x + ox, pt.z + oz, face, "prespublic:" + tag) : postCop(pt.x + ox, pt.z + oz, fx / L, fz / L, "prespublic:" + tag));
     }
     return it;
   }
@@ -4315,8 +4333,7 @@
     const car2 = makeCruiser(rb.pt.x - nx * 3, rb.pt.z - nz * 3, Math.atan2(nx, nz) - 0.5);
     if (car2) it.cars.push(car2);
     for (const sx of [-1, 1]) for (const k of [0, 1]) {
-      const b = postSoldier(gp.x + sx * (13.4 + k * 1.6), gp.z + 1.6, 0, "prespublic:lockdown-gate");
-      if (b) it.bodies.push(b);
+      staffPost(it, () => postSoldier(gp.x + sx * (13.4 + k * 1.6), gp.z + 1.6, 0, "prespublic:lockdown-gate"));
     }
     return it;
   }
@@ -4472,6 +4489,7 @@
       if (builtArena) { resetAll(); teardownBalcony(); }
       builtArena = CBZ.govComplexes;
     }
+    staffNext();
     T4 -= dt;
     tickCrowdPoses(dt);
     if (WALKING.length) tickWalkIn(dt);
@@ -4493,7 +4511,8 @@
     if (CBZ.presidentShow && playerPres()) CBZ.presidentShow.tick(step, PROT.active && PROT.mob && CBZ.mob ? CBZ.mob.get(PROT.mob) : null);
     tickDrift(CROWD.drifting, step);
     tickDrift(PROT.drifting, step);
-    tickConsequences(step);
+    if (CBZ.cityDriverImpactAt == null || CBZ.cityDriverImpactAt !== CBZ.now) tickConsequences(step);
+    else CONS.t -= step;
   });
 
   // ============================================================
