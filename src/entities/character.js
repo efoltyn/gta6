@@ -10354,7 +10354,10 @@
            written here exactly, because a damp toward the end pose is what
            made the old arc's hips arrive late and pop. Held seats (no blend)
            keep the damped approach, whose target is the same end pose. */
-        const blend = ch.seatBlend != null ? Math.max(0, Math.min(1, ch.seatBlend)) : null;
+        // An attached car passenger is already inside the cabin. A standing
+        // root here starts a head above the roof. Boarding and exit still
+        // publish their own continuous fold before/after attachment.
+        const blend = ch.seatBlend != null ? Math.max(0, Math.min(1, ch.seatBlend)) : ref.carSeat ? 1 : null;
         if (ch.postureSink != null) ch.model.position.y = ch.postureSink;
         else if (blend != null) ch.model.position.y = SL.sink * blend;
         else ch.model.position.y = damp(ch.model.position.y, SL.sink, sr, dt);

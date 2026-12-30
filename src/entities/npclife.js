@@ -236,6 +236,7 @@
       oldParked: actor._parked,
       oldVisible: group.visible,
       seatScale: seatScale,
+      carPose: !!anchor.carSeat,
     };
     if (seatScale && group.scale) group.scale.setScalar(seatScale);
     parent.add(group);
@@ -274,12 +275,23 @@
       const k = seatScale || 1;
       actor.char.seatRef = (anchor.cushionH != null || anchor.floorBelow != null)
         ? { cushion: (anchor.cushionH != null ? anchor.cushionH : 0.45) / k, floorBelow: (anchor.floorBelow || 0) / k,
-            kind: anchor.seatKind || null }
+            kind: anchor.seatKind || null, carSeat: !!anchor.carSeat }
         : null;
+    }
+    // The door beat has finished, or the car arrived already occupied.
+    // A distant rig can otherwise miss its first several animation ticks.
+    // Resolve the pose before its first matrix update, even if initially hidden.
+    if (actor._npcAttached.carPose && actor.char && !actor.dead) {
+      actor._seatHold = true;
+      actor._nlAnimBank = 0;
+      actor._poseHeld = false;
+      actor.char.seatBlend = actor.char.postureSink = null;
+      actor._npcAttached.carRef = actor.char.seatRef;
+      CBZ.animChar?.(actor.char, 0, 0);
     }
     actor._seatSlumped = false;   // fresh claim: the one-shot death slump re-arms
     if (attached.indexOf(actor) < 0) attached.push(actor);
-    syncAttached(actor, 0);
+    syncAttached(actor, 0, undefined, actor._npcAttached.carPose);
     return true;
   }
 
@@ -487,7 +499,7 @@
     }
   }
 
-  function syncAttached(actor, dt, idx) {
+  function syncAttached(actor, dt, idx, posed) {
     // asleep under the phone population budget (city/peds.js): the rig is off
     // its seat and actor.pos must stay the world point it was put down at
     if (actor && actor._dormant) return;
@@ -619,7 +631,11 @@
     actor.state = rec.anchor.state || "sit";
     if (actor.char) {
       actor.char.sitting = rec.anchor.pose !== "stand";
-      if (CBZ.animChar && vis) {
+      if (rec.carPose && actor._seatHold !== false && actor.char.seatRef !== rec.carRef) {
+        actor.char.seatRef = rec.carRef;
+        actor._poseHeld = false;
+      }
+      if (!posed && CBZ.animChar && vis) {
         if (farFromEye) {
           actor._nlAnimBank = (actor._nlAnimBank || 0) + (dt || 0);
           if (((_nlFrame + (idx || 0)) % 3) === 0) {

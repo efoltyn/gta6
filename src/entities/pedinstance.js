@@ -451,6 +451,13 @@
     t.needsUpdate = true;
     return t;
   }
+  let allocatedPixels = 0, resizedPages = 0;
+  // Count only the allocations this module owns, without a GPU query.
+  CBZ.clothingPages = function () {
+    let pixels = 0;
+    for (const C of pageClasses.values()) if (C) for (const p of C.pages) pixels += C.PW * p.PH;
+    return { live: pixels * 4 / 1048576, allocated: allocatedPixels * 4 / 1048576, grows: resizedPages };
+  };
   function newPage(C) {
     const gpu = gpuPagesOk();
     const R = CBZ.renderer;
@@ -484,6 +491,7 @@
         t.image.data = buf; t.source.dataReady = true; P.data = buf; t.needsUpdate = true;
       }
     }
+    allocatedPixels += C.PW * P.PH;
     C.pages.push(P);
     return P;
   }
@@ -567,7 +575,16 @@
     const npot = !!(R && R.capabilities && R.capabilities.isWebGL2);
     const mobile = !!CBZ.isMobileDevice || CBZ.deviceClass === "phone";
     if (!npot || !mobile) return Math.min(C.pageMax, P.PH * 2);
-    if (!C.mips || P.PH * 2 > GPU_ROWS) return Math.min(C.pageMax, (Math.floor(P.PH / C.sh) + 1) * C.sh);
+    if (!C.mips) {
+      // Immutable WebGL storage means a new texture and a full copy on
+      // every grow. During a crowd reveal the GPU can still be using all
+      // the old pages. Grow common phone sheets in 1, 3, 7 row steps,
+      // limiting speculative space to about 1.5 MiB on the last sheet.
+      const rows = Math.floor(P.PH / C.sh), limit = Math.floor(C.pageMax / C.sh);
+      const extra = C.near || !P.gpuOnly ? 0 : Math.floor(1.5 * 1048576 / (4 * C.PW * C.sh));
+      return C.sh * Math.min(limit, rows + 1 + Math.min(rows, extra));
+    }
+    if (P.PH * 2 > GPU_ROWS) return Math.min(C.pageMax, (Math.floor(P.PH / C.sh) + 1) * C.sh);
     return Math.min(C.pageMax, P.PH * 2);
   }
   function growPage(P) {
@@ -575,6 +592,7 @@
     if (P.PH >= C.pageMax) return false;
     const PH = nextRows(P);
     if (C.cols * Math.floor(PH / C.sh) <= P.cap) return false;     // no new slot row in it
+    allocatedPixels += C.PW * PH; resizedPages++;
     const R = CBZ.renderer;
     if ((PH >= GPU_ROWS || P.gpuOnly) && R && R.initTexture && R.copyTextureToTexture && R.properties && !(CBZ.CONFIG && CBZ.CONFIG.TEX_FREE === false)) {
       const oldPH = P.PH;

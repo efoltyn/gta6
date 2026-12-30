@@ -131,8 +131,9 @@
     const Z = h._cbzZ; if (!Z) return null;
     const t0 = performance.now(), had = Z.r.deref(); let a;
     if (had) a = new Z.T(had, Z.o, Z.n);
-    else if (Z.ready) { a = new Z.T(Z.ready); Z.ready = null; S.readied++; }      // (another thread has opened it: want, below)
+    else if (Z.ready) { a = new Z.T(Z.ready); S.readied++; }      // (another thread has opened it: want, below)
     else a = new Z.T(PACKER.whole(Z.p, Z.n * Z.T.BYTES_PER_ELEMENT, Z.T.BYTES_PER_ELEMENT, Z.st));
+    if (Z.ready) forgetReady(Z);
     h._cbzZ = null; h._cbzArr = a; h._cbzN = (h._cbzN | 0) + 1;
     if (h._cbzCuts) { CBZ.landCuts(h, a); S.opened++; S.openMs += performance.now() - t0; return a; }      // (houses have been taken out of it since it was packed, core/batch.js: it is not what it was)
     h._cbzWas = Z; Z.v = h.version; Z.at = tick(); was.push(h);
@@ -353,7 +354,25 @@
   /* AND OPENS. Everything that came into view was opened in the frame that first drew it, 90 ms of a frame at Juniper (24 Dec 2026).
      Whoever knows that he will want an array soon says so: want(h) is true when it is to be had at once (it is open, or lies
      ready), and else asks the other thread for it, six megabytes under way at most. What nobody fetches goes again in ten seconds. */
-  const asked = new Map(), toOpen = [], readies = []; let opening = 0; const OPEN = 6 * 1048576;
+  const asked = new Map(), toOpen = [], readies = new Set(); let opening = 0; const OPEN = 6 * 1048576;
+  // The in-flight limit applies only until the worker returns. Keep a
+  // separate bound for decoded buffers awaiting use. A consumed record
+  // must also release its compressed chunks immediately. Eviction drops
+  // only the speculative copy. The packed source remains on the attribute.
+  let readyBytes = 0;
+  function forgetReady(Z) {
+    if (!readies.delete(Z)) return;
+    readyBytes -= Z.ready.byteLength;
+    Z.ready = null;
+  }
+  function trimReady() {
+    const now = tick(), budget = M.tight > 1 ? OPEN : OPEN * 2;
+    for (const Z of readies) {
+      // Give a completed batch one full frame to reach its consumer.
+      if (now - Z.rAt < 2 || (now - Z.rAt <= (M.tight ? 120 : 600) && readyBytes <= budget)) break;
+      forgetReady(Z);
+    }
+  }
   function want(h) {
     const Z = h._cbzZ; if (!Z || Z.ready || Z.r.deref()) return true;
     if (Z.asked) return false;
@@ -377,7 +396,7 @@
   }
   function takeBack() {
     for (const m of back) {
-      if (m.got) { const L = asked.get(m.id); if (!L) continue; asked.delete(m.id); for (let i = 0; i < L.length; i++) { const Z = L[i]; Z.asked = false; Z.ready = m.got[i]; Z.rAt = tick(); opening -= m.got[i].byteLength; readies.push(Z); } continue; }
+      if (m.got) { const L = asked.get(m.id); if (!L) continue; asked.delete(m.id); for (let i = 0; i < L.length; i++) { const Z = L[i]; Z.asked = false; Z.ready = m.got[i]; Z.rAt = tick(); opening -= Z.ready.byteLength; readyBytes += Z.ready.byteLength; readies.add(Z); } continue; }
       const Js = out.get(m.id); if (!Js) continue; out.delete(m.id);
       for (let i = 0; i < Js.length; i++) { const J = Js[i]; flying -= J.src.byteLength; letBe(J); if (!moved(J)) { J.parts = m.res[i]; finish(J); } }
     }
@@ -490,8 +509,8 @@
   }
   // may it go: it stands nowhere any more (10 s), it is hidden or waits on a shelf (15 s), or, when memory is short, it is behind you (30 s)
   function past(x, idle) {
-    if (!(x._cbzMet >= turn - 1)) return idle > 600;
-    if (!(x._cbzMetV >= turn - 1)) return idle > 900;
+    if (!(x._cbzMet >= turn - 1)) return idle > (M.tight ? 300 : 600);
+    if (!(x._cbzMetV >= turn - 1)) return idle > (M.tight ? 420 : 900);
     // (what stands within 120 m, though it is behind him: it left the card with the rest, and when he turned round all of it was
     // sent again in one step, 104 ms of a fight; only when there is no other way. What is farther goes when it has not been in the
     // picture for fifteen seconds, and comes back as he turns towards it: ahead, below)
@@ -552,7 +571,7 @@
   function* pictures() {
     while (comers.length) {
       const L = []; for (const w of comers.splice(0, 12)) { const o = w.deref(); if (o && inWorld(o) && !(CBZ.streamFreed && CBZ.streamFreed(o))) L.push(o); }
-      if (L.length) yield* CBZ.uploadSteps(L, { bytes: 5e5, pics: true, large: LARGE, later: LATER });
+      if (L.length) yield* CBZ.uploadSteps(L, { bytes: 5e5, pics: true, large: LARGE, later: deferredPictures });
       yield;
     }
   }
@@ -565,12 +584,21 @@
      before he had ever been in that town: they hang deep in a house that had been put up five hundred metres off. Whoever comes within
      NEARBY of one has it sent then, a piece a frame, long before he can stand in front of it. */
   const LARGE = 4e5, NEARBY = 160, LATER = []; let laterN = 0;
+  // A deferred upload must not own an entire detached district.
+  const pendingPictures = new WeakSet();
+  const deferredPictures = { push(o) {
+    if (!pendingPictures.has(o)) { LATER.push(new WeakRef(o)); pendingPictures.add(o); }
+  } };
   function nearby() {
     if (!LATER.length || ++laterN % 20) return; const c = CBZ.camera, L = []; let w = 0; if (!c) return;
-    for (const o of LATER) {
-      if (CBZ.streamFreed && CBZ.streamFreed(o)) continue; const s = o.geometry && o.geometry.boundingSphere, e = o.matrixWorld.elements, q = s ? s.center : _0;
+    for (const ref of LATER) {
+      const o = ref.deref(); if (!o) continue;
+      if (CBZ.streamFreed && CBZ.streamFreed(o)) { pendingPictures.delete(o); continue; }
+      const s = o.geometry && o.geometry.boundingSphere, e = o.matrixWorld.elements, q = s ? s.center : _0;
       const d = Math.hypot(e[0] * q.x + e[4] * q.y + e[8] * q.z + e[12] - c.position.x, e[2] * q.x + e[6] * q.y + e[10] * q.z + e[14] - c.position.z) - (s ? s.radius : 0);
-      if (d > NEARBY || !inWorld(o)) { LATER[w++] = o; continue; } L.push(o);
+      const range = M.tight && !CBZ.player?.driving && !CBZ.player?._aircraft ? 70 : NEARBY;
+      if (d > range || !inWorld(o)) { LATER[w++] = ref; continue; }
+      pendingPictures.delete(o); L.push(o);
     }
     LATER.length = w; if (L.length && CBZ.uploadSteps && CBZ.inPieces) CBZ.inPieces(CBZ.uploadSteps(L, { bytes: 5e5, pics: true, all: true }), { name: "large pictures near by" });
   }
@@ -628,7 +656,7 @@
     for (let i = 0; i < was.length; i++) was[i]._cbzWas = null; was.length = 0;
     const play = !!CBZ.game && CBZ.game.state === "playing"; if (back.length) takeBack(); if (!play && !fresh.length && !job) return;
     const t0 = performance.now(), late = (dt > 0.045 || (CBZ.stepLoad && CBZ.stepLoad() > 0)) && M.tight < 2 && !CBZ.cardUp;      // (packing can wait for a quieter moment: core/loop.js stepLoad)
-    if (readies.length) { const now = tick(); while (readies.length && now - readies[0].rAt > 600) readies.shift().ready = null; }
+    if (readies.size) trimReady();
     if (CARD && play) { ahead(late); askOpen(); nearby(); }
     if (play) { played++; if (M.known && played % 60 === 0) weigh(); }
     const helped = !job && hire() !== null; if (helped) sendOff(CBZ.cardUp ? 4e6 : late ? 6e5 : 1.5e6);
@@ -648,7 +676,7 @@
     const by = {}; for (const d of list) { if (!d.a) continue; const x = d.o || d.g; if (x && x._cbzMet >= turn - 1) continue; const k = x ? x.name || (d.o ? "pool" : "shape") + " " + (d.g && d.g.type || "") : "?"; const e = by[k] || (by[k] = [0, 0, k]); e[0] += d.size / 1048576; e[1]++; }
     return Object.values(by).sort(function (a, b) { return b[0] - a[0]; }).slice(0, 40);
   }
-  CBZ.held = { stats: S, open: open, after: after, rest: rest, want: want, coming: coming, asItWas: asItWas, frame: frame, all: all, put: put, card: function () { return { mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576, queued: queue.length / 2, flying: flying / 1048576, worker: !!hand, coming: behind.length + roots.length }; }, strays: strays,
+  CBZ.held = { stats: S, open: open, after: after, rest: rest, want: want, coming: coming, asItWas: asItWas, frame: frame, all: all, put: put, card: function () { return { decoded: readyBytes / 1048576, opening: opening / 1048576, mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576, queued: queue.length / 2, flying: flying / 1048576, worker: !!hand, coming: behind.length + roots.length }; }, strays: strays,
     // every array of corners alive, by what keeps it open: MB and how many
     census: function () {
       const R = {}, put = function (k, b) { const e = R[k] || (R[k] = [0, 0]); e[0] += b / 1048576; e[1]++; };

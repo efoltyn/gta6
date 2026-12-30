@@ -1293,6 +1293,7 @@
       const introLive = !!(originResult && originResult.introActive);
       let airportPlaced = false;
       const resume = originResult?.resume;
+      CBZ.presidentOffice?.beginRun?.(!!resume);
       if (airportSpawn && !introLive && !placedAtGate && !resume) {
         airportPlaced = placePreferredCitySpawn(A, true);
       }
