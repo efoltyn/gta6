@@ -8364,6 +8364,7 @@
        holds its own copy when it was asked for. */
     if (numWant.length) hangNumbers();
     if (opts.watched && CBZ.cctvSeats) built.camSeats = CBZ.cctvSeats({ lists: [structBoxes, veneerRecs, roundRecs, trimLocal, decoFixed, fixRecs], w: w, d: d, top: storeys * FH + pp, shared: opts.party, door: doorSide, fascia: !!opts.nameOver && !kitSign });
+    if (CBZ.wallFix && CBZ.wallFix.clearOf) CBZ.wallFix.clearOf(bgroup, [structBoxes, veneerRecs, roundRecs, trimLocal, decoFixed], ox, oz);
     structBoxes.length = 0; veneerRecs.length = 0; roundRecs.length = 0; trimLocal.length = 0; decoFixed.length = 0; fixRecs.length = 0;
     return built;
   }
