@@ -524,7 +524,7 @@
     const bridgeHalf = spec.bridgeHalf || 24;      // flat bridge span over under-highway
     const clearTop = spec.clearTop || 7.2;         // deck top over under-highway (>= 5.55 m soffit clear)
     const deckHalf = spec.deckHalf || 10.2;        // 4-lane bridge deck (2+2 + shoulders + parapets)
-    const gy = spec.gy != null ? spec.gy : 0.085;
+    const gy = spec.gy != null ? spec.gy : 0.118;  // where it comes down it still lies over the road under it, its lines too
     const step = 2;
     const S = [];
     const n = Math.round((halfSpan * 2) / step);
@@ -1002,6 +1002,7 @@
     // two lanes of 3.9 m each way either side of a 0.4 m middle: as raise() tells the traffic
     const LANE = 3.9, MID = 0.2, EDGE = MID + 2 * LANE, laneAttr = [MID, LANE, 2, 0];
     const PAR_H = 1.07, SLAB = 0.35, GIR = 1.3;
+    const clear = function (p, q) { const t = Math.min(1, 0.31 / Math.max(0.31, Math.hypot(q.wx - p.wx, q.wz - p.wz))); return { wx: p.wx + (q.wx - p.wx) * t, y: p.y + (q.y - p.y) * t, wz: p.wz + (q.wz - p.wz) * t }; };
     for (let i = 0; i < n - 1; i++) {
       const a = S[i], b = S[i + 1];
       const aL = pt(a, hw), aR = pt(a, -hw), bL = pt(b, hw), bR = pt(b, -hw);
@@ -1010,7 +1011,8 @@
       deck.tri(aL, bR, bL, null, true, sa(hw, a.s), sa(-hw, b.s), sa(hw, b.s), laneAttr);
       // lane paint: double yellow center + white outer edge + dashed lane dividers
       const bar = function (lat, w, color, q) {
-        paint.quad(pt(a, lat - w / 2, 0.014), pt(a, lat + w / 2, 0.014), pt(q, lat + w / 2, 0.014), pt(q, lat - w / 2, 0.014), color, true);
+        const u = i ? a : clear(a, b), v = q === b && i === n - 2 ? clear(b, a) : q;      // (a line stops at the joint)
+        paint.quad(pt(u, lat - w / 2, 0.014), pt(u, lat + w / 2, 0.014), pt(v, lat + w / 2, 0.014), pt(v, lat - w / 2, 0.014), color, true);
       };
       const dy = (LK.gapDouble + LW) / 2;
       for (const sd of [-1, 1]) {
@@ -1051,6 +1053,12 @@
         }
         furn.quad(pt(a, -hw * 0.42, -SLAB - GIR), pt(b, -hw * 0.42, -SLAB - GIR), pt(b, hw * 0.42, -SLAB - GIR), pt(a, hw * 0.42, -SLAB - GIR), CONC_D);
       }
+    }
+    // where it comes down onto the road: the joint, and the edge under it
+    for (const p of [S[0], S[n - 1]]) {
+      const s = p === S[0] ? 0.3 : -0.3, a = pt(p, hw, 0.012), b = pt(p, -hw, 0.012), dn = function (q) { return [q[0], 0, q[2]]; }, on = function (q) { return [q[0] + p.whx * s, q[1], q[2] + p.whz * s]; };
+      paint.quad(a, b, on(b), on(a), JOINT, true);
+      if (s > 0) furn.quad(a, b, dn(b), dn(a), CONC_D); else furn.quad(b, a, dn(a), dn(b), CONC_D);
     }
     // hammerhead piers outside under-highway travel lanes
     for (const p of G.piers) {

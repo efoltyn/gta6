@@ -826,7 +826,8 @@
     };
     K.sheet(rows, function (v) {
       const kerb = drawn && st.foot > 0, W = [-1, 1].map(function (k) { return wide(v, k) - (kerb ? 0.02 : 0); }), flat = kerb || v < M.half, e = flat ? 3 : 0, b = breakUp(v), dn = W.map(function (w, i) { return flat ? 0 : -Math.min(0.09, y(v, i ? w : -w)); });
-      const C = [-1, -0.66, -0.33, 0, 0.33, 0.66, 1].map(function (k) { const w = W[k < 0 ? 0 : 1]; return [k * w, Math.min(b, w * (1 - Math.abs(k)) + e)]; });
+      // (its corners where the street's own crown has them, `street` above: a bar painted across lay under it in between)
+      const C = [-1, -0.95, -0.5, 0, 0.5, 0.95, 1].map(function (k) { const w = W[k < 0 ? 0 : 1], l = Math.abs(k) === 1 ? k * w : k * st.half; return [l, Math.min(b, w - Math.abs(l) + e)]; });
       const lip = W.map(function (w, i) { return [(i ? 1 : -1) * (w + (flat ? 0.02 : 0.02 + 0.58 * Math.min(1, v - M.half))), flat ? Math.min(b, e) : -0.8, dn[i]]; });
       return [lip[0]].concat(C, [lip[1]]);
     }, tone);
@@ -836,7 +837,7 @@
         // whoever comes out keeps right: the bar is on his half
         const side = j.ux * vz - j.uz * vx > 0 ? 1 : -1;
         const b = st.half - (st.line || 0.45), a = st.mid || 0.3, bar = Math.max(M.trav + 1.8, M.half - 0.6);
-        if (st.half > 2.9) K.stripe(bar, bar + 0.45, function () { return side * (a + b) / 2; }, b - a, T.white, 0.5);
+        if (st.half > 2.9) { const cut = [a, 0.5 * st.half, 0.95 * st.half, b].filter(function (l, i) { return !i || l > a && l <= b; }); for (let i = 1; i < cut.length; i++) K.stripe(bar, bar + 0.45, function () { return side * (cut[i - 1] + cut[i]) / 2; }, cut[i] - cut[i - 1], T.white, 0.5); }
         if (st.yellow) for (const q of [-1, 1]) K.stripe(bar + 0.45, E, function () { return q * st.yellow; }, T.w, T.yellow, 1.2);
       }
       // the edge line goes round the corner with the asphalt
