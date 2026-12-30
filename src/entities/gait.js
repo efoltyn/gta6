@@ -1263,6 +1263,21 @@
       // Otherwise keep the ankle over its mark and bend the knee.
       const pitch = Math.atan2(z, -y);
       const blend = clamp((Math.abs(pitch) - 0.75) / 0.55, 0, 1);
+      /* FACE DOWN the toes touch first, and the whole leg was swung up off the ground at the hip for them: he lay like a boat, his feet
+         twenty centimetres in the air. The foot points, then the knee gives the rest, and his thigh stays where it lies. */
+      if (z < 0 && blend > 0.5) {
+        const lf = 0.68 * g.D, f0 = foot.rotation.x, ph0 = th + k + f0, s0 = Math.sin(ph0);
+        let f1 = Math.PI - Math.asin(clamp(s0 - lift / lf, 0, 1)) - th - k; f1 = Math.max(f0, Math.min(0.9, f1));
+        let need = lift - lf * (s0 - Math.sin(th + k + f1)), k1 = k;
+        for (let n = 0; n < 3 && need > 0.002; n++) {
+          const q = th + k1, d = Math.max(0.15, g.S * Math.sin(q) - lf * Math.cos(q + f1)), k2 = Math.min(LEG_LIMITS.knee, k1 + need / d);
+          need -= g.S * (Math.cos(q) - Math.cos(th + k2)) + lf * (Math.sin(q + f1) - Math.sin(th + k2 + f1)); k1 = k2;
+        }
+        const fx = foot.userData.contact || (foot.userData.contact = { before: 0, after: 0 });
+        if (fx.after !== foot.rotation.x || !fx.active) fx.before = foot.rotation.x;
+        low.rotation.x = k1; foot.rotation.x = f1; fx.after = f1; fx.active = true;
+        continue;
+      }
       const swing = -Math.sign(z) * lift / Math.max(Math.abs(z), 0.3);
       legIK(a * Math.sin(ph), y + lift, z, g.T, g.S, _ik);
       const dx = clamp(wrap(_ik.th - th) * (1 - blend) + swing * blend, -0.85, 0.85);
