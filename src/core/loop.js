@@ -230,7 +230,7 @@
   let pieceMax = 0, pieceWho = "";
   function lineUp(J) { let at = piecesQ.length; while (at && piecesQ[at - 1].rank > J.rank) at--; piecesQ.splice(at, 0, J); }
   CBZ.inPieces = function (it, opts) {
-    const J = { it: it, rank: !opts ? 2 : opts.soon ? 0 : opts.near ? 1 : 2 + (opts.later | 0), name: (opts && opts.name) || "", ms: opts && opts.ms, done: false, value: undefined, busy: false,
+    const J = { it: it, rank: !opts ? 2 : opts.soon ? 0 : opts.near ? 1 : 2 + (opts.later | 0), name: (opts && opts.name) || "", ms: opts && opts.ms, t: performance.now(), done: false, value: undefined, busy: false,
       // (CBZ.hurry: somebody waits for it now; what is only better done beforehand is left out, core/fxwarm.js readySteps)
       finish: function () { const was = CBZ.hurry; CBZ.hurry = true; try { while (!J.done && !J.busy) onePiece(J); } finally { CBZ.hurry = was; } return J.value; },
       drop: function () { J.done = true; },
@@ -256,7 +256,11 @@
       const J = piecesQ[0];
       if (J.done) { piecesQ.shift(); continue; }
       // (behind the card nobody waits for the step: what is round him is made there, not in his first second)
-      const ms = CBZ.cardUp ? 24 : J.ms ? J.ms() : load > 1 ? 1.5 : load ? 2.5 : 4;
+      let ms = CBZ.cardUp ? 24 : J.ms ? J.ms() : load > 1 ? 1.5 : load ? 2.5 : 4;
+      /* AND WHO HAS WAITED LONG IS GIVEN MORE. On a phone that is always behind, a millisecond and a half a step was less than
+         what comes in: at a bank corner a hundred bodies, guns and shelves stood in line, the police behind them, and nobody
+         came. From the first second to the fifth that the head of the line has stood there its share grows, to five more. */
+      if (J.rank < 2) ms += 5 * Math.max(0, Math.min(1, (t0 - J.t - 1000) / 4000));
       if (performance.now() - t0 >= ms) return;
       onePiece(J);
       if (busy && performance.now() - t0 >= 1) return;
