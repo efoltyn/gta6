@@ -184,7 +184,7 @@
     }
     const a = h._cbzArr; if (!a || a.byteLength < MIN) return;
     if (h._cbzHv !== h.version) { h._cbzHv = h.version; h._cbzSeen = tick(); return; }           // (written since: it is somebody's work)
-    if (!unseen && !h._cbzOn && !h._cbzUploaded && !h._cbzPkIndex) return;                                                      // (in view and not drawn yet: its turn is next)
+    if (!unseen && !h._cbzOn && !h._cbzUploaded && !h._cbzPkIndex && tick() - (h._cbzSeen || 0) < 240) return;      // (in view and not drawn yet: its turn is next. One that has waited eight seconds for it stands behind something)
     // (whoever has been opened before is left open longer each time: with memory near its limit an array rests two seconds
     // only, and one a ray asks every three was opened and packed again all day)
     if (tick() - (h._cbzSeen || 0) < (unseen ? rest : rest * 2) << (M.tight > 1 ? 0 : Math.min(4, h._cbzN | 0))) return;
@@ -235,8 +235,12 @@
      says when an array of corners is made (tools/three/build.mjs), and it is on this register, weakly, until it is
      gone. The register is gone round a little every frame; what the walk has met in the scene is left to the walk,
      and all the rest is unseen, wherever it lies: unread for a while, it is packed. */
+  /* (YOUNG ones are left alone. A builder that works in steps may hold the array in his own hand from one step to the next and
+     go on writing into it; what was packed in between would come back as it was when he had half of it. Ten seconds is
+     longer than any of them takes over one shape.) */
+  const YOUNG = 10000, young = (a) => performance.now() - a._cbzBorn < YOUNG;
   const born = []; let bornAt = 0, bornB = 0, bornSum = 0;
-  if (CBZ.isMobileDevice && typeof WeakRef === "function" && window.THREE) THREE.BufferAttribute.cbzBorn = function (a) { born.push(new WeakRef(a)); };
+  if (CBZ.isMobileDevice && typeof WeakRef === "function" && window.THREE) THREE.BufferAttribute.cbzBorn = function (a) { a._cbzBorn = performance.now(); born.push(new WeakRef(a)); };
   function others(n) {
     for (; n > 0 && born.length; n--) {
       if (bornAt >= born.length) { bornAt = 0; bornB = bornSum; bornSum = 0; return; }
@@ -245,7 +249,10 @@
       bornAt++;
       if (a._cbzTurn >= turn - 1) continue;                                            // (it hangs in the scene)
       const v = a._cbzGO || a._cbzHeld ? a._cbzArr : a._cbzPkIndex ? a._cbzPkArr : a.array; bornSum += v ? v.byteLength : a._cbzZ ? a._cbzZ.z : 0;
-      if (plain(a) && !(a._cbzPkIndex && !a._cbzHeld)) look(a, "array", a.itemSize, true, M.tight ? 60 : REST);
+      if (!plain(a) || a._cbzPkIndex && !a._cbzHeld || young(a)) continue;
+      // (nobody has been seen to read it before its door was hung: ten seconds is long enough)
+      if (v && !a._cbzGO && !a._cbzHeld && v.byteLength >= MIN && hang(a, "array")) a._cbzSeen = tick() - REST;
+      look(a, "array", a.itemSize, true, M.tight ? 60 : REST);
     }
   }
   // (a turn of the walk takes ten seconds: what is on the card is known all the while, and the sum is made again every second)
@@ -400,7 +407,7 @@
       const ch = o.children; for (let i = 0; i < ch.length; i++) st.push(ch[i], dark);
     }
     // (and what lies on the shelves)
-    for (let i = 0; i < born.length; i++) { const a = born[i].deref(); if (a && plain(a) && !worn.has(a)) now(a, "array", a.itemSize); if (tired()) { yield; tired(true); } }
+    for (let i = 0; i < born.length; i++) { const a = born[i].deref(); if (a && plain(a) && !worn.has(a) && !young(a)) now(a, "array", a.itemSize); if (tired()) { yield; tired(true); } }
     return true;
   }) : null;
   function work(until) {
@@ -595,7 +602,7 @@
     // takes one step in three for all it has to do, unless half of what may wait is waiting; one in two when memory is short)
     // (behind the card there is time: the first round is done before he sees anything, and the number is known from the start)
     if (play) walk(performance.now() + (CBZ.cardUp ? 6 : late ? 0.15 : 0.5), CBZ.cardUp ? 400 : 128);
-    if (play) others(CBZ.cardUp ? 400 : 96);
+    if (play) others(CBZ.cardUp ? 400 : 200);      // (thirty thousand of them: round in five seconds)
     if (late && play && (helped || freshB < BACKLOG / 2) && (++waited % (M.tight ? 2 : 3))) return;
     if (play && (!late || !(waited % 12))) sweep();
     if (!helped) work(t0 + (CBZ.cardUp ? 8 : late ? (M.tight ? 1 : 0.2) : M.tight ? 2.5 : fresh.length ? 1.6 : 1));

@@ -170,7 +170,7 @@
          the page comes back into the same game at the same spot, instead of a
          dead screen. */
   const GIVE_UP = 9.0;
-  let asked = false;
+  let asked = false, gone = false;
   function nowS() { return (typeof performance !== "undefined" ? performance.now() : Date.now()) / 1000; }
   setInterval(function () {
     if (!bound) bind();
@@ -185,49 +185,13 @@
     if (t >= GIVE_UP) { contextLost = false; reloadHere(); }
   }, 1000);
 
-  let reloading = false;
+  // it opens the page again, in the same game at the same spot (core/comeback.js: how often, and what is seen meanwhile)
   function reloadHere() {
-    if (reloading) return; reloading = true;
-    say("The graphics stopped. Taking you back to where you were…");
+    if (gone) return; gone = true;
+    say("Taking you back to where you were…");
     try { if (CBZ.game && CBZ.game.mode === "city" && CBZ.cityWorldCommit) CBZ.cityWorldCommit(); } catch (e) {}
-    /* NO RELOAD LOOP. Owner 2026-10-14, iPhone: "once it gets to 100 the page
-       just reloads, every time". iOS dropped the context at the first frame
-       (memory), this reloaded and auto-pressed Play, the same boot hit the
-       same wall, forever. A reload because the GPU gave up comes back in SAFE
-       BOOT for this tab (no MSAA, pixel ratio 1: core/renderer.js, quality.js),
-       and a third loss inside two minutes stops auto-resuming: the title
-       waits for the player instead of looping. */
-    let n = 1;
-    try {
-      const prev = +sessionStorage.getItem("cbz.reloadAt") || 0;
-      n = Date.now() - prev < 120000 ? (+sessionStorage.getItem("cbz.reloadN") || 0) + 1 : 1;
-      sessionStorage.setItem("cbz.reloadAt", String(Date.now()));
-      sessionStorage.setItem("cbz.reloadN", String(n));
-      sessionStorage.setItem("cbz.safeboot", "1");
-    } catch (e) {}
-    if (n < 3) { try { sessionStorage.setItem("cbz.resume", (CBZ.game && CBZ.game.mode) || ""); } catch (e) {} }
-    setTimeout(function () { try { location.reload(); } catch (e) {} }, 400);
+    if (CBZ.comeback) CBZ.comeback.leave("context"); else setTimeout(function () { try { location.reload(); } catch (e) {} }, 400);
   }
-
-  /* ---- the resume after that reload: straight back into the game ---------- */
-  (function resume() {
-    let want = null;
-    try { want = sessionStorage.getItem("cbz.resume"); if (want) sessionStorage.removeItem("cbz.resume"); } catch (e) { want = null; }
-    if (!want) return;
-    const back = function () { if (document.body) say("Taking you back to where you were…"); };
-    if (document.body) back(); else document.addEventListener("DOMContentLoaded", back);
-    const t0 = Date.now();
-    const poll = setInterval(function () {
-      if (Date.now() - t0 > 60000) { clearInterval(poll); say(""); return; }
-      const g = CBZ.game, play = document.getElementById("playBtn");
-      if (!CBZ.bootComplete || !g || g.state !== "title" || !play) return;
-      clearInterval(poll);
-      if (g.mode !== want && CBZ.setMode) { try { CBZ.setMode(want); } catch (e) {} }
-      play.click();
-      // (the city is built now: the word stays until the loading card or the game itself is there)
-      const up = setInterval(function () { if (CBZ.cardUp || g.state === "playing" || Date.now() - t0 > 90000) { clearInterval(up); if (!contextLost) say(""); } }, 200);
-    }, 250);
-  })();
 
   /* ---- the foreground ----------------------------------------------------- */
   if (typeof document !== "undefined" && document.addEventListener) {
