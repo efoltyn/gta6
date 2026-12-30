@@ -15,7 +15,7 @@ assert.notEqual(withoutFinish, source, "fabric pass is connected");
 vm.runInContext(withoutFinish, baseline, { filename: "clothes-base.js" });
 let repaint;
 world.CBZ.lazyCanvasTexture = (w, h, paint) => {
-  repaint = paint;
+  if (w === 256 && h === 256) repaint = paint;             // (the atlas; a yoke is painted late too, and on its canvas)
   return new world.THREE.CanvasTexture(new FakeCanvas(w, h));
 };
 const pixels = cv => cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data;
