@@ -167,7 +167,7 @@
        shoe that throws it clear, over a concrete splash block. Its axis is 78 mm off the wall. */
     pipeHead: function () {
       const p = DKp(), Z = 0.125;
-      p.box(0.27, 0.19, 0.03, PAINT_D, 0, 0.15, 0.015); p.box(0.21, 0.13, 0.008, RUBBER, 0, 0.15, 0.031);      // the scupper through the wall
+      p.box(0.27, 0.19, 0.045, PAINT_D, 0, 0.15, 0.0225); p.box(0.21, 0.13, 0.012, RUBBER, 0, 0.15, 0.045);      // the scupper through the wall (before a frieze of 35 mm)
       p.box(0.19, 0.012, 0.12, PAINT, 0, 0.088, 0.07, 0.35, 0, 0);
       // the box: a square one with a rolled rim, drawn in to the outlet
       for (const s of [-1, 1]) { p.box(0.012, 0.17, 0.2, PAINT, s * 0.144, -0.02, Z); p.box(0.3, 0.17, 0.012, PAINT, 0, -0.02, Z + s * 0.097); p.cbox(0.02, 0.022, 0.236, 0.006, PAINT_D, s * 0.15, 0.066, Z); p.cbox(0.32, 0.022, 0.02, 0.006, PAINT_D, 0, 0.066, Z + s * 0.106); }

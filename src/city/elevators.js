@@ -2625,7 +2625,7 @@
     // are the building's own. With roof access all of it rises into the
     // bulkhead, which adds its own far/side walls over the parapet and a lid.
     const roofY = tops[nFloors];
-    const wallTop = roofAccess ? roofY + CORE_BULK_H : roofY;
+    const wallTop = roofAccess ? roofY + CORE_BULK_H : roofY - 0.012;      // (under the roof's own top, not level with it)
     // with roof access, every wall above the roof belongs to the STAIR HUT:
     // its collider is laid here, its masonry drawn as one building below
     const hutRuns = [];

@@ -2367,8 +2367,8 @@
     const lw = Math.min(1.5, Math.max(0.7, v.rw - 1.4));
     const lh = sizeAcross(lw, 0.20);
     const lt2 = sizeAcross(lw - 0.14, 0.10);
-    b.lbox(lp.x, floorY + WH - 0.09, lp.z, lh.w, 0.10, lh.d, 0x9aa3ae, { cast: false });
-    b.lbox(lp.x, floorY + WH - 0.17, lp.z, lt2.w, 0.05, lt2.d, 0xdfe9ff, { emissive: 0xbcd0ff, ei: 0.95, cast: false });
+    b.lbox(lp.x, floorY + WH - 0.115, lp.z, lh.w, 0.10, lh.d, 0x9aa3ae, { cast: false });
+    b.lbox(lp.x, floorY + WH - 0.19, lp.z, lt2.w, 0.05, lt2.d, 0xdfe9ff, { emissive: 0xbcd0ff, ei: 0.95, cast: false });
     v.roomTag = P(v.rd * 0.5, 0);
   }
 

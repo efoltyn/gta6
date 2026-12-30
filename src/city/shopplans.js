@@ -201,7 +201,7 @@
       const D = 0.11, vc = vf + 0.02 + D / 2, PL = 0x70767d, DK = 0x2c3036, BR = 0xb8963e;
       ubox(b, P, uc, vc, W + 0.06, D, y + 0.02, y + 2.1, PL);                            // the plate
       ubox(b, P, uc, vc + D / 2 + 0.006, W - 0.1, 0.012, y + 0.12, y + 2.0, 0x5d636a);     // the inner pan
-      for (const yy of [0.5, 1.6]) ubox(b, P, uh - 0.05, vc, 0.12, D + 0.05, y + yy - 0.12, y + yy + 0.12, DK);   // hinge blocks
+      for (const yy of [0.5, 1.6]) ubox(b, P, uh - 0.042, vc, 0.12, D + 0.05, y + yy - 0.12, y + yy + 0.12, DK);   // hinge blocks
       // boltwork: a hub, a three-spoke wheel as crossed bars, the bolts on the lock edge
       const wy = y + 1.1, wv = vc + D / 2 + 0.03;
       ubox(b, P, uc, wv, 0.5, 0.03, wy - 0.02, wy + 0.02, BR);

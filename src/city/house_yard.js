@@ -967,7 +967,7 @@
           const flat = gp.flat, kind = garageRoof(p), pitch = G.pitch || 0.55, top = flat ? gh + 0.34 : kind === "hip" ? gh - 0.02 : gh + 0.004;
           H.foundation(holes, { top: 0.22, proj: SK + 0.04, skin: SK, col: 0x9c998f, mat: "block", vents: false });
           H.skinAll(0.22, top, holes, gp.body, SK, { mat: wm, foot: true, eave: kind === "hip" && !flat });
-          if (!stone && wm !== "stucco") H.cornerBoards(0.22, gh - 0.14, 0.11, SK + 0.026, gp.trim);
+          if (!stone && wm !== "stucco") H.cornerBoards(0.22, gh - 0.14, 0.11, SK + 0.031, gp.trim);
           for (const h of holes) {
             // the opening is cased, with a drip cap; weatherstrip down its jambs
             for (const e of [[h.t0 - 0.13, h.t0], [h.t1, h.t1 + 0.13]]) H.mb(df, e[0], e[1], 0, dh + 0.17, SK, SK + 0.035, gp.trim);
@@ -1104,7 +1104,7 @@
       } else {
         // (outside the beds, and past the porch)
         const la = Math.max(hA1 + 1.75, stoopA + 0.6);
-        if (h01(p.cx, p.cz, 0x7d6) < 0.6 && Math.abs(doorT - dEdge) > 1.2 && la + 1.2 < halfA) walk(doorT + Math.sign(dEdge - doorT) * 0.62, la, dEdge, la, 1.0, COL.concrete);
+        if (h01(p.cx, p.cz, 0x7d6) < 0.6 && Math.abs(doorT - dEdge) > 1.2 && la + 1.2 < halfA) walk(doorT + Math.sign(dEdge - doorT) * (tier === "rich" ? 0.77 : 0.62), la, dEdge, la, 1.0, COL.concrete);
       }
       if (tier === "rich" && !p.estate) {
         // low lanterns either side of the walk
@@ -1149,7 +1149,7 @@
         const mid = (lo + hi) / 2, half = (hi - lo) / 2;
         if (hi - lo < 1.7 || f0 + 1.3 > halfA - 0.9 || taken.some(function (q) { return mid + half > q[0] + 0.02 && mid - half < q[1] - 0.02 && f0 + 1.2 > q[2] + 0.02 && f0 + 0.1 < q[3] - 0.02; })) continue;
         const soil = hexOf(COL.mulch, 3.6), top = y0 + 0.075;
-        bx(A.soil, lo, hi, y0 - 0.02, top - 0.007, f0 + 0.1, f0 + 1.12, COL.mulch, {});
+        bx(A.soil, lo, hi, y0 - 0.02, top - 0.022, f0 + 0.1, f0 + 1.12, COL.mulch, {});
         topSkin(lo, hi, f0 + 0.1, f0 + 1.12, top, "leaf", soil, 0);
         // a row against the wall, clipped where the house is kept, and something low in front of the gaps
         const dry = pal.mat === "adobe" || pal.flat && !kept, n = Math.max(3, Math.round((hi - lo) / (tier === "rich" ? 0.85 : 1.05))), step = (hi - lo) / n, bl = 1 + ((h01(p.cx, p.cz, 0x7d9) * 3) | 0), loose = h01(p.cx, p.cz, 0x7da + bi) < 0.5 || !kept;
