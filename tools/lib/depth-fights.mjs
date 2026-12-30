@@ -171,12 +171,13 @@ export class FaceSet {
     let best = HALL, shut = false; this.ray(ox, oy, oz, dx, dy, dz, best, skipA, skipB, (t, d, back, L) => { if (d < best - 1e-4) { best = d; shut = back && L.side !== 2; } else if (d < best + 1e-4 && back && L.side !== 2) shut = true; return best + 1e-4; }); return shut;
   }
   /* is there a place in the room for an eye as far from the point as it must be for the two to fight? A line of sight that meets them at a slant
-     (cos c) crosses more of the gap between them, gap / c, and they hold for 1 / sqrt(c) times as far; what stands in its way ends it */
-  farOff(x, y, z, nx, ny, nz, from, plain, a, b) {
+     (cos c) crosses more of the gap between them, gap / c, and they hold for 1 / sqrt(c) times as far; what stands in its way ends it, and so does
+     `to`, the distance from which nobody looks at so small a thing any more */
+  farOff(x, y, z, nx, ny, nz, from, plain, to, a, b) {
     let ux = Math.abs(nx) < 0.8 ? 1 : 0, uy = ux ? 0 : 1, uz = 0; const d = ux * nx + uy * ny; ux -= d * nx; uy -= d * ny; uz -= d * nz; const l = Math.hypot(ux, uy, uz); ux /= l; uy /= l; uz /= l;
     const vx = ny * uz - nz * uy, vy = nz * ux - nx * uz, vz = nx * uy - ny * ux; x += nx * 2e-4; y += ny * 2e-4; z += nz * 2e-4;
     for (const c of SLANTS) for (let i = 0; i < (c === 1 ? 1 : 12); i++) {
-      const w = i * Math.PI / 6 + 0.13, q = Math.sqrt(1 - c * c), dx = nx * c + (ux * Math.cos(w) + vx * Math.sin(w)) * q, dy = ny * c + (uy * Math.cos(w) + vy * Math.sin(w)) * q, dz = nz * c + (uz * Math.cos(w) + vz * Math.sin(w)) * q, len = plain ? from : from / Math.sqrt(c);
+      const w = i * Math.PI / 6 + 0.13, q = Math.sqrt(1 - c * c), dx = nx * c + (ux * Math.cos(w) + vx * Math.sin(w)) * q, dy = ny * c + (uy * Math.cos(w) + vy * Math.sin(w)) * q, dz = nz * c + (uz * Math.cos(w) + vz * Math.sin(w)) * q, len = plain ? from : from / Math.sqrt(c); if (len > to) return false;
       if (y + dy * len < 0.3 && dy < 0) continue;              // (nobody looks up out of the ground)
       let free = true; this.ray(x, y, z, dx, dy, dz, len, a, b, () => { free = false; return 0; }); if (free) return true;
     }
@@ -293,7 +294,7 @@ export class FaceSet {
       if (this.seen(pt[0], pt[1], pt[2], nx, ny, nz, i, j) && !vis++) at = [pt[0] + this.cx, pt[1], pt[2] + this.cz];
     }
     if (!vis) { this.unseen++; return null; }
-    const from = f.swap >= 0 ? Math.min(f.swap, fightsFrom(f)) : fightsFrom(f); if (from > 2 && !this.all && !this.farOff(at[0] - this.cx, at[1], at[2] - this.cz, nx, ny, nz, from, from === f.swap, i, j)) { this.apart++; return null; }
+    const from = f.swap >= 0 ? Math.min(f.swap, fightsFrom(f)) : fightsFrom(f); if (from > 2 && !this.all && !this.farOff(at[0] - this.cx, at[1], at[2] - this.cz, nx, ny, nz, from, from === f.swap, seenTo(f), i, j)) { this.apart++; return null; }
     f.area = area * vis / tot; f.at = at; f.triA = this.tri(hi); f.triB = this.tri(lo); f.va = this.V[hi]; f.vb = this.V[lo]; f.rgbA = this.rgb(hi); f.rgbB = this.rgb(lo);
     return f;
   }
