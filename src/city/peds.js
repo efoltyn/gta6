@@ -1088,7 +1088,7 @@
     this._protOff = this._la = this._subornT = this._order = this._recKeep = this.nerve = this._lvl = this._iqPosF = this._aimIntentT =
     this._markTill = this._markYaw = this._offMarkAt = this._offMarkLast = this._pivotAt = this._preAim = this._gunLowered = this._rallyT =
     this.lawTier = this._carHitUntil = this._sqHpLast = this._strafeT = this._strafeSide = this._vSaw = this._flankT = this._flankSide =
-    this._errand = this._fbRoll = this._drewFor = this._wlT = this._wl = this._wlX = this._wlZ = this._ho = this._hoKey = this._hoCd = this._hoGun = this._hoBy = this._hoN = this._hoD = this._mayShoot = this._wchT = this._wchY = this._wchN = this._wchO =
+    this._errand = this._errHome = this._fbRoll = this._drewFor = this._wlT = this._wl = this._wlX = this._wlZ = this._ho = this._hoKey = this._hoCd = this._hoGun = this._hoBy = this._hoN = this._hoD = this._mayShoot = this._wchT = this._wchY = this._wchN = this._wchO =
     this._burnRun = this._agRec = this._cbRec = undefined;
     if (!SAFARI) {
       this._rkMet = this._errandTo = this._clubLine = this._kidHeld = this._dejectedT = this.regular = this.reUpT = this.loyalty = this._approachT =
@@ -5367,6 +5367,7 @@
       if (along < 1.5 || along > len + 3) continue;          // behind shooter / well past target
       // cheap pre-cull by gross distance before the perp math (keeps the scan tight)
       if (Math.abs(rx) > 30 || Math.abs(rz) > 30) continue;
+      if (Math.abs((p.pos.y || 0) - (att.pos.y || 0) - ((tgt.pos.y || 0) - (att.pos.y || 0)) * along / len) > 1.4) continue;   // (on another floor)
       const perp = Math.abs(rx * dz - rz * dx);              // signed perp distance to the line
       // how wide of the line a round goes is an ANGLE: a flat 1.6 m let a man
       // at arm's length beside the muzzle be hit by it. (Three degrees from a
@@ -5377,7 +5378,7 @@
       // struck a bystander — they take a real round.
       hurtActor(att, p, 12 + rng() * 12, false);
       if (CBZ.tracer) {
-        const f = { x: ax, y: 1.4, z: az }, t2 = { x: p.pos.x, y: 1.3, z: p.pos.z };
+        const f = { x: ax, y: (att.pos.y || 0) + 1.4, z: az }, t2 = { x: p.pos.x, y: (p.pos.y || 0) + 1.3, z: p.pos.z };
         CBZ.tracer(f, t2, { muzzleScale: 0.0, hit: true, shooter: att, weapon: att.weapon, targetActor: p, brass: false });
       }
       // a stray hit on an innocent terrifies the block (panic → witnesses scatter +

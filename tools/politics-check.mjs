@@ -115,14 +115,15 @@ CBZ.approvalShock = (id, n) => { if (CBZ.politics && CBZ.politics.owns(id)) CBZ.
 CBZ.approvalSet = (rec, v) => { if (CBZ.politics && CBZ.politics.owns(rec.id)) CBZ.politics.setApproval(v); };
 class V3 { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } }
 const THREE = { CanvasTexture: class {}, MeshBasicMaterial: class {}, PlaneGeometry: class {}, Mesh: class {}, Group: class {}, Vector3: V3, Vector2: class {}, Matrix4: class {}, Quaternion: class {}, Euler: class {} };
-const sb = { window: null, CBZ, THREE, console, Math, Object, Array, Set, Map, JSON, isFinite, Number, String, Date, Infinity, parseInt, setTimeout: (f) => f(), clearTimeout() {} };
+const sb = { window: null, CBZ, THREE, console, performance, Math, Object, Array, Set, Map, JSON, isFinite, Number, String, Date, Infinity, parseInt, setTimeout: (f) => f(), clearTimeout() {} };
 sb.window = sb;
 vm.createContext(sb);
-for (const f of ["src/city/newsroom.js", "src/city/phone_apps.js", "src/city/custody.js", "src/city/politics.js", "src/city/president_staff.js", "src/city/dissent.js"]) {
+for (const f of ["src/city/newsroom.js", "src/city/phone_apps.js", "src/city/folks.js", "src/city/talk.js", "src/city/holler.js", "src/city/holler_told.js", "src/city/custody.js", "src/city/politics.js", "src/city/president_staff.js", "src/city/dissent.js"]) {
   vm.runInContext(readFileSync(path.join(ROOT, f), "utf8"), sb, { filename: f });
 }
 upd.sort((a, b) => a.o - b.o);
 const Po = CBZ.politics, PS = CBZ.presidentStaff, N = CBZ.news, D = CBZ.dissent, A = CBZ.phoneApps;
+const feed = () => (CBZ.holler.feed("all") || []).map((p) => ({ name: p.a && p.a.name, text: p.x, kind: "citizen" }));
 const tick = (secs, dt = 0.25) => { for (let t = 0; t < secs; t += dt) for (const u of upd) u.fn(dt); };
 const nextDay = () => { day++; for (const fn of newDay) fn(day); tick(1); };
 const headlines = () => N.stories().map((s) => s.h);
@@ -160,7 +161,7 @@ ok(["com", "soc", "dem", "rep", "ana"].every((k) => d[k] < 0) && d.fas > 0 && d.
 ok(country.approval < ap0, "approval drops: " + ap0.toFixed(1) + " -> " + country.approval.toFixed(1));
 tick(3);
 ok(headlines().includes("President appoints fascist " + fasName + " as Interior Minister"), "NEWS ONE: " + headlines().filter((h) => /appoints/.test(h)));
-ok(A.feed().some((p) => p.kind === "citizen" && /workers|ruling class|bosses|Order|strength/i.test(p.text)), "the groups react on Holler in their own voices: " + A.feed().slice(0, 3).map((p) => p.handle + ": " + p.text).join(" | "));
+ok(feed().some((p) => p.kind === "citizen" && /workers|ruling class|bosses|Order|strength/i.test(p.text)), "the groups react on Holler in their own voices: " + feed().slice(0, 3).map((p) => p.handle + ": " + p.text).join(" | "));
 
 // ---- 3. the Secret Service told to kill one of its own ------------------------------------
 const agent = ped({ name: "Sam Ashford", job: "secret service", kind: "security", _sid: "ag1" });
@@ -198,7 +199,7 @@ kill(mped, { byPlayer: true });
 tick(2);
 ok(headlines().includes("Treasury Secretary Oscar Whitlock killed"), "NEWS ONE: " + headlines().filter((h) => /Whitlock/.test(h)));
 ok(PS.vacant("treasury"), "the chair is empty");
-const pss = A.feed().filter((p) => p.kind === "citizen").length;
+const pss = feed().filter((p) => p.kind === "citizen").length;
 ok(pss > 2, "Holler reacts (" + pss + " citizen posts)");
 
 // ---- 6. low loyalty does its real thing -----------------------------------------------------
@@ -404,7 +405,7 @@ const presSrc = readFileSync(path.join(ROOT, "src/city/presidency.js"), "utf8");
 ok(/Pol\.act\(actKey/.test(presSrc) && /CBZ\.politics\.onDeath/.test(presSrc) && /Pol\.gate\(actKey\)/.test(presSrc), "every order and every death in presidency.js goes through politics (act, onDeath, Congress gate)");
 const wr = readFileSync(path.join(ROOT, "src/city/warroom.js"), "utf8");
 ok(/polAct\("war"/.test(wr) && /polAct\("strike-own"/.test(wr) && /Po\.gate\("war"\)/.test(wr), "the war room reports its acts and asks Congress");
-const allText = said.map((s) => s.line).concat(headlines(), A.feed().map((p) => p.text)).join("\n");
+const allText = said.map((s) => s.line).concat(headlines(), feed().map((p) => p.text)).join("\n");
 ok(!/[—–·•]/.test(allText) && !/undefined|NaN/.test(allText), "text law: no em dashes, no undefined in anything said, aired or posted");
 
 console.log((fails ? "POLITICS: FAIL " : "POLITICS: OK ") + passes + " passed, " + fails + " failed");

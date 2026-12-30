@@ -1274,7 +1274,8 @@
     },
   });
   I.describe("cashbagheld", function (b) {
-    return { label: "Money bag", note: "$" + (b.amount | 0).toLocaleString() + " · no sprint, no gun" };
+    const plain = !b.make && b.amount > 0;
+    return { label: plain ? b.style === "sack" ? "Bank sack" : "Money bag" : b.arms && !b.make && !(b.amount > 0) ? "Bag of guns" : CBZ.cashBags.makeOf(b).name, note: inBag(b) };
   });
 
   /* ==================================================================

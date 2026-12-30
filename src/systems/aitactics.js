@@ -142,7 +142,7 @@
       // sees through its own hole instead of standing there re-breaking nothing.
       if (!actor._losClear && (actor._breachedT || 0) > 0 && opts.breachReach &&
           dist < opts.breachReach && CBZ.clearLineOfFire) {
-        const ty = opts.targetY != null ? opts.targetY : 1.4;
+        const ty = opts.targetY != null ? opts.targetY : (actor.pos.y || 0) + 1.4;
         actor._losClear = CBZ.clearLineOfFire(ax, (actor.pos.y || 0) + 1.4, az, tx, ty, tz);
       }
     }

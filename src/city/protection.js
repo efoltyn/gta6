@@ -2492,8 +2492,25 @@
     try { guards = CBZ.powerGuardsOf(ped); } catch (e) { guards = null; }
     _ring.length = 0;
     if (guards) for (let i = 0; i < guards.length; i++) { const q = guards[i]; if (q && !q.dead && (q._post || !q._powerCop)) _ring.push(q); }
+    if (!_ring.length && houseAt(ped.pos.x, ped.pos.z)) { homeMen(ped, dt); if (CBZ.handsOff) CBZ.handsOff.step("pres:npc", ped, _ring, dt, HANDS); return; }
     if (CBZ.handsOff) CBZ.handsOff.step("pres:npc", ped, _ring, dt, HANDS);
     B.escort("pres:npc", ped, _ring, dt, envFor(ps, ped, "pres:npc"));
+  }
+  /* AT HOME his men are the ones posted on his floor (city/occupy.js): they are
+     the ring. Whoever had to leave his post, for the nuclear briefcase or for
+     somebody's hands on the President, walks back to it afterwards. */
+  const HOME = { t: 0, L: [] };
+  function homeMen(ped, dt) {
+    if (clock >= HOME.t) {
+      HOME.t = clock + 1; const C = CBZ.cityPeds || [], y = ped.pos.y || 0; HOME.L.length = 0;
+      for (let i = 0; i < C.length; i++) { const q = C[i]; if (q && !q.dead && q.pos && q.job === "secret service" && !q._protUnit && !q._motorcade && (q._errHome || Math.abs((q.pos.y || 0) - y) < 1.6) && hyp(q.pos.x, q.pos.z, ped.pos.x, ped.pos.z) < 45) HOME.L.push(q); }
+    }
+    for (let i = 0; i < HOME.L.length; i++) {
+      const q = HOME.L[i]; if (!q || q.dead) continue; _ring.push(q);
+      const h = q._errHome; if (!h || q._errand || q._ho || q.rage || q.ko > 0 || q._order || !h.staff) continue;
+      if (hyp(q.pos.x, q.pos.z, h.x, h.z) < 0.6 && Math.abs((q.pos.y || 0) - h.y) < 1.2) { stopTravel(q); q.staffPost = h.staff; q._errHome = null; q.controlled = h.ctl; }
+      else travel(q, h.x, h.z, h.y, false, dt, h.staff.face);
+    }
   }
   // the SAME brain for any power.js principal's ring (a hitman target's
   // bodyguards): agency.js calls CBZ.protection.guardRing(principal, dt, ps?)
@@ -3188,6 +3205,7 @@
     for (let i = 0; i < refs.length; i++) if (refs[i]) refs[i]._protRole = refs[i] === lead ? "shift-leader" : "agent";
   }
   function unpostIndoor(q) {
+    if (q.staffPost && !q._protUnit && !q._protIndoor) { q._errHome = { x: q.staffPost.x, y: q.pos.y || 0, z: q.staffPost.z, staff: q.staffPost, ctl: !!q.controlled }; q.staffPost = null; }
     if (q._protIndoor) { q._protIndoor = null; q.staffPost = null; }
   }
   /* WHERE HE STANDS WHEN THE PRESIDENT IS INDOORS (null: he walks with him).
@@ -4155,7 +4173,7 @@
     gateDefenseCount: gateDefenseCount,
     relieve: relieve, inHouse: houseAt, errand: errand, friendly: friendly,
     // the ring round a President who is not the player: his men, him, and whose President he is
-    npcRing: function () { const b = PRESBODY.b, S = presCurrent(); return !b || isPlayerBody(b) || !_ring.length ? null : { men: _ring, body: b, us: (S && S.seatId && CBZ.polity && CBZ.polity.countryOf ? CBZ.polity.countryOf(S.seatId) : null) || "republic" }; }, giveGround: giveGround, fallBack: fallBack, his: his,
+    npcRing: function () { const b = PRESBODY.b, S = presCurrent(); return !b || isPlayerBody(b) || !_ring.length ? null : { men: _ring, body: b, us: S && S.seatId || "republic" }; }, giveGround: giveGround, fallBack: fallBack, his: his,
     challenged: challenged,
     _presidential: presidentialProbe,
     serialize: function () {

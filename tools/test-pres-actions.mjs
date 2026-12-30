@@ -35,19 +35,20 @@ C.command.issue = (from, to, verb, t, opts) => {
   return issue(from, to, verb, t, { ...opts, delta: 2 });
 };
 const words = c => I.cardOf(c).set.map(o => o.label);
-const front = ["Grab", "Threaten", "Security"];
+const front = ["Threaten", "Order", "Grab"];
 function click(c, id) {
   const row = I.listOf(c).find(r => r.opt.id === id);
   assert(row, "Missing " + id + " in " + words(c));
   if (device === "phone") I.cardOf(c).set.find(o => o.id === id).fn();
   else assert(I.fireOn(c, row.opt));
 }
-function security(c) {
+function order(c) {
   const count = issued.length;
-  assert.deepEqual(words(c), front);
-  assert.deepEqual(I.listOf(c).map(r => r.label), front);
+  const own = l => l !== "Ask";                    // (whatever is his alone comes before)
+  assert.deepEqual(words(c).filter(own), front);
+  assert.deepEqual(I.listOf(c).map(r => r.label).filter(own), front);
   if (device === "phone") assert(I.touchOn(c));
-  click(c, "to-security");
+  click(c, "to-order");
   assert.equal(issued.length, count);
   assert(I.stepOf()?.t === c.t);
   assert.equal(I.cardOf(c).name, c.t.name);
@@ -59,56 +60,49 @@ function security(c) {
   }
 }
 
-assert.equal(I.listOf(target)[0].key, "hold e");
-assert.equal(words(agent)[0], "Order");
+assert.equal(I.listOf(target).find(r => r.label === "Grab").key, "hold e");
+// your own man: he comes with you, and what an order can be about him is one word further
+// (the only one there is: nobody else to send at him, so the one order left stands there itself)
+assert.deepEqual(words(agent), ["Follow", "Threaten", "Fire", "Grab"]);
 // A valid card can open beyond the 4.5 m default for generic follow-ups.
 target.t.pos.z = -I.REACH;
 target.d = I.REACH;
-security(target);
-assert.deepEqual(words(target).slice(0, 2), ["Detain", "Kill"]);
-// Civilian actions such as robbery still share the remaining slot with
-// escort. A staff-only target has no robbery options.
-if (!words(target).includes("Escort out")) click(target, I.cardOf(target).set[2].id);
-assert(words(target).includes("Escort out"));
+order(target);
+assert.deepEqual(words(target), ["Kill", "Detain", "Escort out"]);
 I.choose(null);
 target.t.pos.z = -1;
 target.d = 1;
 
 target.t._iOnly = true;
-security(target);
-assert.deepEqual(words(target), ["Detain", "Kill", "Escort out"]);
+order(target);
+assert.deepEqual(words(target), ["Kill", "Detain", "Escort out"]);
 delete target.t._iOnly;
 const oldKill = I.cardOf(target).set.find(o => o.id === "order-kill");
 I.touchOn(other);
 assert(!I.stepOf(), "switching people cancels the previous submenu");
 assert.deepEqual(words(target), front);
-security(other);
+order(other);
 oldKill.fn();
 assert.equal(issued.length, 0, "a button from an old person cannot issue an order");
 assert(I.stepOf()?.t === other.t);
-const extra = I.cardOf(other).set.find(o => !["order-detain", "order-kill"].includes(o.id));
-assert(extra, "preserve the extra action on the original More case");
-if (extra.id !== "ask-news") {
-  click(other, extra.id);
-  assert(words(other).length <= 3);
-}
+I.choose(null);
 click(other, "ask-news");
 assert(asked === other.t);
-security(target);
+order(target);
 I.choose(null);
 assert(!I.stepOf());
 assert.equal(issued.length, 0);
 
-security(target);
+order(target);
 const stale = I.cardOf(target).set.find(o => o.id === "order-detain");
 target.t.pos.x = 20;
-assert(!I.stepOf(), "walking out of reach closes Security");
+assert(!I.stepOf(), "walking out of reach closes the orders");
 stale.fn();
 assert.equal(issued.length, 0, "a stale button cannot order a detention");
 target.t.pos.x = 0;
 
 for (const [index, verb] of ["detain", "kill"].entries()) {
-  security(target);
+  order(target);
   click(target, "order-" + verb);
   assert.equal(issued.length, index + 1);
   assert(issued[index].t === target.t && issued[index].verb === verb);

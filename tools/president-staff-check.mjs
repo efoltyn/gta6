@@ -66,7 +66,7 @@ const sur = (n) => String(n).split(" ").pop();
 let mintN = 0;
 const CBZ = {
   game: { mode: "city", state: "playing" }, player: P, CONFIG: {},
-  onUpdate: (o, fn) => upd.push({ o, fn }), onAlways: (o, fn) => upd.push({ o, fn }),
+  onUpdate: (o, fn) => upd.push({ o, fn }), onThird: (o, fn) => upd.push({ o, fn }), onAlways: (o, fn) => upd.push({ o, fn }),
   onNewDay: (fn) => newDay.push(fn),
   worldDay: () => day,
   gov: { holds: () => (country.office.holder === "player" ? { kind: "country", id: "republic", rec: country } : null) },
@@ -117,14 +117,15 @@ CBZ.presidency = {
 };
 class V3 { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } copy(v) { return this.set(v.x, v.y, v.z); } }
 const THREE = { CanvasTexture: class {}, MeshBasicMaterial: class {}, PlaneGeometry: class {}, Mesh: class {}, Group: class {}, Vector3: V3, Vector2: class {}, Matrix4: class {}, Quaternion: class {}, Euler: class {} };
-const sb = { window: null, CBZ, THREE, console, Math, Object, Array, Set, Map, JSON, isFinite, Number, String, Date, Infinity, parseInt, setTimeout: (f) => f(), clearTimeout() {} };
+const sb = { window: null, CBZ, THREE, console, performance, Math, Object, Array, Set, Map, JSON, isFinite, Number, String, Date, Infinity, parseInt, setTimeout: (f) => f(), clearTimeout() {} };
 sb.window = sb;
 vm.createContext(sb);
-for (const f of ["src/city/newsroom.js", "src/city/phone_apps.js", "src/city/politics.js", "src/city/president_staff.js", "src/city/dissent.js"]) {
+for (const f of ["src/city/newsroom.js", "src/city/phone_apps.js", "src/city/folks.js", "src/city/talk.js", "src/city/holler.js", "src/city/holler_told.js", "src/city/politics.js", "src/city/president_staff.js", "src/city/dissent.js"]) {
   vm.runInContext(readFileSync(path.join(ROOT, f), "utf8"), sb, { filename: f });
 }
 upd.sort((a, b) => a.o - b.o);
 const PS = CBZ.presidentStaff, A = CBZ.phoneApps, N = CBZ.news, D = CBZ.dissent, Po = CBZ.politics;
+const feed = () => (CBZ.holler.feed("all") || []).map((p) => ({ name: p.a && p.a.name, text: p.x }));
 const tick = (secs, dt = 0.25) => { for (let t = 0; t < secs; t += dt) for (const u of upd) u.fn(dt); };
 const nextDay = () => { day++; for (const fn of newDay) fn(day); tick(2); };
 const live = () => peds.filter((p) => !p._gone);
@@ -175,7 +176,7 @@ ok(!/hasDriver/.test(readFileSync(path.join(ROOT, "src/city/motorcade.js"), "utf
 
 // ---- 2. dismiss the General face to face ---------------------------------------------
 let gen = postOfficer("general");
-ok(opt(gen, "pres-dismiss-general") && label(opt(gen, "pres-dismiss-general")) === "Dismiss", "the General's wheel has Dismiss");
+ok(opt(gen, "pres-dismiss-general") && label(opt(gen, "pres-dismiss-general")) === "Fire", "the General's card has Fire");
 const r0 = mil.readiness, ap0 = country.approval, sc0 = pol.scandal;
 said.length = 0;
 opt(gen, "pres-dismiss-general").onSelect(gen);
@@ -253,7 +254,7 @@ tick(1);
 const cs = A.contacts();
 ok(cs.some((c) => c.id === "treasury" && c.name === "Oscar Whitlock") && cs.some((c) => c.id === "press") && cs.some((c) => c.id === "bureau") && cs.some((c) => c.id === "police"), "every post is a Calls contact: " + cs.filter((c) => c.kind === "staff").map((c) => c.id).join(","));
 let conv = A.call("treasury");
-ok(conv && conv.choices.length === 1 && conv.choices[0].label === "Fire", "the Treasury Secretary takes the call: " + (conv && conv.line) + " / " + (conv && conv.choices.map((c) => c.label)));
+ok(conv && conv.choices.some((c) => c.label === "Fire"), "the Treasury Secretary takes the call: " + (conv && conv.line) + " / " + (conv && conv.choices.map((c) => c.label)));
 said.length = 0;
 let rr = A.choose("resign");
 ok(rr && rr.ok && rr.line && PS.vacant("treasury"), "by phone he is out, and says one line back: " + (rr && rr.line));
@@ -295,7 +296,7 @@ ok(headlines().some((h) => h === "Former Press Secretary " + sur(pressName) + " 
 
 // ---- the formers come back -------------------------------------------------------------
 for (let i = 0; i < 8; i++) nextDay();
-const posts = A.feed().filter((p) => PS.former().some((f) => f.name === p.name));
+const posts = feed().filter((p) => PS.former().some((f) => f.name === p.name));
 ok(posts.length >= 2, "the people you let go post on Holler: " + posts.slice(0, 3).map((p) => p.name + ": " + p.text).join(" | "));
 ok(headlines().some((h) => /^Former General .* seen with officers$/.test(h)), "the plotting General is seen with officers on NEWS ONE");
 
@@ -319,7 +320,7 @@ let rg = A.ringing();
 for (let i = 0; i < 6 && rg && rg.name !== "Vice President Brandt"; i++) { A.decline(); PS._ring(); tick(9); rg = A.ringing(); }
 ok(rg && rg.name === "Vice President Brandt", "the phone rings: " + JSON.stringify(rg));
 let cv = A.answer();
-ok(cv && /^Two names for Chief of Staff\./.test(cv.line) && cv.choices.length === 2, "the call: " + (cv && cv.line) + " [" + (cv && cv.choices.map((c) => c.label)) + "]");
+ok(cv && /^Two names for Chief of Staff\./.test(cv.line) && cv.choices.filter((c) => !/^(Meet|Threaten)$/.test(c.label)).length === 2, "the call: " + (cv && cv.line) + " [" + (cv && cv.choices.map((c) => c.label)) + "]");
 A.choose("a");
 ok(!PS.vacant("chief") && PS.chiefStyle() === "screen", "a loyal Chief screens your desk: " + PS.chiefStyle());
 PS.dismiss("chief", { via: "phone" });
@@ -379,7 +380,7 @@ ok(/function staffSays\(m\)/.test(off) && /PS\.chiefStyle/.test(off) && /presoff
 const src = readFileSync(path.join(ROOT, "src/city/president_staff.js"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 const strings = (src.match(/"[^"\n]*"/g) || []).join("\n");
 ok(!/Candidate|He doesn't work for us|"Next\."|"Hire"|Send away/.test(src), "no Candidate N, Hire, Send away or the old Chief lines in the source");
-const allText = said.map((s) => s.line).concat(headlines(), A.feed().map((p) => p.text)).join("\n");
+const allText = said.map((s) => s.line).concat(headlines(), feed().map((p) => p.text)).join("\n");
 ok(!/[—–·•]/.test(allText) && !/[—–]/.test(strings), "no em dashes or middle dots in anything said, run or posted");
 ok(said.every((s) => s.line.length <= 80), "every spoken line is short" + said.filter((s) => s.line.length > 80).map((s) => ": " + s.line).join(""));
 

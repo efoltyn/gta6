@@ -20,45 +20,37 @@ for (const name of ["city/interactions","city/peoplewords","systems/command","ci
 const I=CBZ.interactions, tick=()=>ticks.get(36.4)(0.1);
 const cand=t=>({t,kind:"ped",layers:["ped"],d:1});
 const labels=t=>Array.from(I.listOf(cand(t)),x=>x.label);
-function menu(index, third="Secure Area") {
-  const actions=I.cardOf(cand(guard)).set;
-  assert.equal(actions[0].label,"Order");
-  assert(!actions.some(v=>v.label==="Hold here" || v.label==="Come"));
-  actions[0].fn();
-  const next=I.cardOf(cand(guard)).set;
-  assert.deepEqual(Array.from(next,v=>v.label),["Hold Here","Follow Me",third]);
-  assert.deepEqual(labels(guard),["Hold Here","Follow Me",third]);
-  next[index].fn();
-}
-assert(!labels({...guard,_protUnit:"other"}).includes("Order"));
-assert(!labels({...guard,ko:2}).includes("Order"));
-menu(0);
+// (Follow and Hold are one word: the one of the two he is not doing)
+const press=(word)=>{ const o=I.cardOf(cand(guard)).set.find(v=>(typeof v.label==="function"?v.label():v.label)===word); assert(o,word+" not in "+labels(guard)); o.fn(); };
+assert.deepEqual(labels(guard),["Follow","Threaten"]);
+assert(!labels({...guard,_protUnit:"other"}).includes("Follow"));
+assert(!labels({...guard,ko:2}).includes("Follow"));
+press("Follow"); assert(labels(guard).includes("Hold")&&!labels(guard).includes("Follow"));
+player.pos.x=8; tick();
+assert.equal(guard.go.x,8);
+// a man who comes at you while he is with you
+const stranger={pos:{x:2,z:1}};
+CBZ.cityPeds.push(stranger); tick();
+assert.notEqual(guard.rage,stranger);
+player.pos.x=0; guard.pos.x=1; tick(); guard.group.rotation.y=1;
+press("Hold"); assert(labels(guard).includes("Follow"));
 guard.pos.x=4; tick();
 assert.equal(guard.go.x,1);
 guard.pos.x=1; tick();
 assert.equal(guard.group.rotation.y,1);
-menu(1);
-player.pos.x=8; tick();
-assert.equal(guard.go.x,8);
-player.pos.x=0;
-menu(2);
-const stranger={pos:{x:2,z:1}};
-CBZ.cityPeds.push(stranger); tick();
-assert.notEqual(guard.rage,stranger);
-stranger.rage=player; tick();
-assert.equal(guard.rage,stranger);
-stranger.pos.x=18; tick();
-assert(!guard.rage);
-CBZ.city.arena.lots.push({building:{door:{x:0,z:6,nx:0,nz:1}}});
-menu(2,"Guard Entrance"); tick();
-assert.equal(guard.go.z,5);
+// beside a door he holds the door
+press("Follow"); CBZ.now=(CBZ.now||0)+5000;
+CBZ.city.arena.lots.push({building:{door:{x:0,z:3,nx:0,nz:1}}}); guard._doorNear=null; tick();
+press("Guard door"); tick();
+assert.equal(guard.go.z,2);
 assert(Math.abs(guard.go.x)>0.9);
+// the gate of the house, for the House's own men
 CBZ.presidency={serves:p=>p._protUnit==="mansion"?"security":null,seat:()=>({id:"president"}),site:()=>({security:{gate:{x:1,z:4}}})};
-guard._protUnit="mansion";
-guard.staffPost={}; guard._protIndoor={};
-menu(2,"Guard Entrance"); tick();
+CBZ.city.arena.lots.length=0; guard._protUnit="mansion"; guard.staffPost={}; guard._protIndoor={}; guard.pos.z=-0.8;
+press("Follow"); assert(!guard.staffPost && !guard._protIndoor);
+CBZ.now+=5000; guard._doorNear=null; press("Guard door"); tick();
 assert.equal(guard.go.z,3);
-assert(!guard.staffPost && !guard._protIndoor);
+// not his any more
 CBZ.presidency.serves=()=>null; tick();
 assert(!guard._order);
-console.log("Guard Order, Hold Here, Follow Me, Guard Entrance, Secure Area and authority loss passed.");
+console.log("Guard Follow, Hold, Guard door and authority loss passed.");

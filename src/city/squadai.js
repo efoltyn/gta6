@@ -93,9 +93,9 @@
 
   // is anything solid between (ax,az) and (bx,bz)? reuse the shared LOS helper the
   // ground units already self-gate on; degrade to "clear" if it isn't loaded.
-  function losClear(ax, az, bx, bz) {
+  function losClear(ax, az, bx, bz, y) {
     if (!CBZ.clearLineOfFire) return true;
-    try { return CBZ.clearLineOfFire(ax, 1.4, az, bx, 1.4, bz); } catch (e) { return true; }
+    try { return CBZ.clearLineOfFire(ax, (y || 0) + 1.4, az, bx, (y || 0) + 1.4, bz); } catch (e) { return true; }
   }
 
   // write a destination the brain will walk to. ped.target is a THREE.Vector3
@@ -178,7 +178,7 @@
       const ddx = cxN - px, ddz = czN - pz, dd = ddx * ddx + ddz * ddz;
       if (dd >= bd) continue;
       // only counts if standing there actually breaks the foe's line of fire
-      if (!losClear(cxN, czN, fx, fz)) { bd = dd; bx = cxN; bz = czN; found = true; }
+      if (!losClear(cxN, czN, fx, fz, p.pos.y)) { bd = dd; bx = cxN; bz = czN; found = true; }
     }
     if (found) { out.has = true; out.x = bx; out.z = bz; }
     p._sqCov = { has: out.has, x: out.x, z: out.z };

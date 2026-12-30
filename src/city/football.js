@@ -89,9 +89,9 @@
   function lying(p) { const f = p.char && p.char.fall; return p.ko > 0 || !!(f && f.on && f.phase !== "getup") || !!(p._bf && p._bf.on); }
   const able = function (q) { return !!q && !q.dead && !!q.pos && !lying(q) && !q.restraint && !q.cuffed && !q.surrender && !q.inCar && !q._cbzSeat; };
   // may this man take it: on his feet, a hand free, nobody he is fighting
-  function freeHands(q) {
+  function freeHands(q, now) {
     if (!able(q) || !q.group || q.rage || q.state === "fight" || q._order || q._ho || q._custodyJob || (q._subornT || 0) > 0) return false;
-    if (CBZ.gunDiscipline && CBZ.gunDiscipline.drawn(q)) return false;
+    if (!now && CBZ.gunDiscipline && CBZ.gunDiscipline.drawn(q)) return false;
     return !(q._carries && q._carries.what !== "football");
   }
   function liveBag(c) { const b = c.bag; if (b && !b.dead && b.mesh && B() && CBZ.loads.all().indexOf(b) >= 0) return b; c.bag = null; return null; }
@@ -135,13 +135,14 @@
     else B().lay(b, at.x, safe(function () { return CBZ.groundAt(at.x, at.z, (at.y || 0) + 0.5); }, at.y || 0), at.z, yaw);
     onGround(c, why);
   }
-  function onGround(c, why) { c.downAt = clock; c.drop = ++nth; c.why = why || ""; c.fetch = c.runs = null; if (c.lostAt == null && c.own) lost(c, why); tell(c, "down"); }
+  function onGround(c, why) { standDown(c); if (c.fetch) release(c.fetch); c.downAt = clock; c.drop = ++nth; c.why = why || ""; c.fetch = c.runs = null; if (c.lostAt == null && c.own) lost(c, why); tell(c, "down"); }
   function lost(c, why) { c.lostAt = clock; c.codesAt = clock + CODES; c.told = false; if (why !== "left" && why !== "fired") c.saidLost = false; }
   function found(c) { c.lostAt = null; c.codesAt = 0; c.told = false; c.saidLost = true; c.fetch = c.runs = c.thief = null; c.outT = 0; standDown(c); }
 
   // ================================================================ his men
   function release(q) { if (!q) return; q._errand = null; if (PR() && PR().errand) PR().errand(q, null); }
-  function standDown(c) { for (const q of c.hunt || []) { q._mayShoot = null; if (q.rage && (q.rage === c.after)) { q.rage = null; if (q.state === "fight") q.state = "walk"; } release(q); } c.hunt = []; c.after = null; }
+  // guns away, back round him
+  function standDown(c) { for (const q of c.hunt || []) { q._mayShoot = null; if (q._drewFor) { q._drewFor = null; q._detWhy = null; if (CBZ.npcDrawReason) safe(function () { CBZ.npcDrawReason(q, null, null); }); } if (q.state === "flee") q.state = "walk"; if (q.rage && (q.rage === c.after)) { q.rage = null; if (q.state === "fight") q.state = "walk"; } release(q); } c.hunt = []; c.after = null; }
   function lead(R) { return R.men.find(function (q) { return able(q) && q._protRole === "shift-leader"; }) || R.men.find(able) || null; }
   // it lies there: the nearest one who can runs for it
   function fetch(c, R, dt) {
@@ -149,7 +150,7 @@
     if (clock - c.downAt < (back ? 6 : c.why === "killed" ? 1.1 : 0.7)) return;
     let q = c.fetch; if (q && (!able(q) || q._ho || R.men.indexOf(q) < 0 || q._order || q.rage)) { release(q); q = c.fetch = null; }
     if (!q) {
-      let bs = 90; for (const m of R.men) { if (!freeHands(m)) continue; const s = hyp(m.pos, b) + Math.abs((m.pos.y || 0) - b.y) * 4 + (m._protRole === "shift-leader" ? 9 : 0); if (s < bs) { bs = s; q = m; } }
+      let bs = 90; for (const m of R.men) { if (!freeHands(m, true)) continue; const s = hyp(m.pos, b) + Math.abs((m.pos.y || 0) - b.y) * 4 + (m._protRole === "shift-leader" ? 9 : 0); if (s < bs) { bs = s; q = m; } }
       if (!q) return; c.fetch = q; q._errand = b; if (hyp(q.pos, b) > 3 && !(c.calledT > clock)) { c.calledT = clock + 12; say(q, ["I've got the case!", "The case! I'm on it!", "Going for the case!"][nth % 3]); }
     }
     if (hyp(q.pos, b) < REACH && Math.abs((q.pos.y || 0) - b.y) < 1.2) { c.fetch = null; release(q); if (into(c, q, true)) { found(c); tell(c, "home"); } return; }
@@ -173,7 +174,7 @@
       if (p) { c.runs = p; p.rage = null; p.fear = 0; if (CBZ.mob && CBZ.mob.sendOff) safe(function () { CBZ.mob.sendOff(p, b.x, b.z); }); }
     }
     if (!p) return;
-    if (hyp(p.pos, b) < REACH) { c.runs = null; if (!into(c, p, true)) return; c.thief = p; c.outT = 0; c.runT = 0; standDown(c); tell(c, "ped", p); alarm(c, R, p); return; }
+    if (hyp(p.pos, b) < REACH) { c.runs = null; if (c.fetch) { release(c.fetch); c.fetch = null; } if (!into(c, p, true)) return; c.thief = p; c.outT = 0; c.runT = 0; standDown(c); tell(c, "ped", p); alarm(c, R, p); return; }
     p.state = "walk"; PR().order(p, b.x, b.z, 4.6, null, false, 0, 0, 0.3);
   }
   function alarm(c, R, who) {
@@ -258,7 +259,7 @@
       if (b) { if (b.carried || b.air) continue; fetch(c, here, dt); if (!c.by) thieves(c, here, dt); continue; }
       // first issue: one who is not the shift leader (he runs the detail)
       if ((c.issueT || 0) > clock) continue; c.issueT = clock + 1;
-      const want = here.men.find(function (q) { return freeHands(q) && q._protRole !== "shift-leader"; }) || (here.men.length === 1 && freeHands(here.men[0]) ? here.men[0] : null); if (want) { into(c, want, false); found(c); }
+      let want = null, wd = 1e9; for (const q of here.men) { if (!freeHands(q)) continue; const d = (here.yours ? 0 : hyp(q.pos, here.body.pos)) + (q._protRole === "shift-leader" ? 1e4 : 0); if (d < wd) { wd = d; want = q; } } if (want) { into(c, want, false); found(c); }
     }
     for (let i = OLD.length - 1; i >= 0; i--) { const b = OLD[i]; if (b.dead) { OLD.splice(i, 1); continue; } const q = b.old; if (q && (q.dead || lying(q) || (CBZ.cityPeds || []).indexOf(q) < 0)) { b.old = null; if (CBZ.carry && CBZ.carry.who(b.mesh)) B().fall(b, 0.3, 0.2, 0.2); else b.carried = false; } }
   }

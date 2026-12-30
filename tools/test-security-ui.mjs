@@ -41,9 +41,9 @@ const issue = C.command.issue;
 C.command.issue = (from, to, verb, target, opts) => issue(from, to, verb, target, { ...opts, delta: 2 });
 const labels = c => Array.from(I.cardOf(c)?.set || [], o => o.label);
 function open(c) {
-  const security = I.cardOf(c)?.set.find(o => o.id === "to-security");
-  assert(security, "Security missing from " + labels(c));
-  security.fn();
+  const order = I.cardOf(c)?.set.find(o => o.id === "to-order");
+  assert(order, "Order missing from " + labels(c));
+  order.fn();
   return labels(c);
 }
 for (const privateGuard of [false, true]) {
@@ -57,20 +57,20 @@ for (const privateGuard of [false, true]) {
   }
   assert(C.cityOrders2.hasSecurity());
   assert(I.touchOn(soldier), "battle units must be targetable");
-  assert.deepEqual(open(I.chosen()), ["Shoot", "Kill"]);
+  assert.deepEqual(open(I.chosen()), ["Kill"]);
   I.choose(null);
   for (const c of [cop, civilian, remote]) {
     const peer = c === remote;
     if (peer) assert(I.touchOn(remote));
     const target = peer ? I.chosen() : c;
-    assert.deepEqual(labels(target), peer ? ["Security"] : ["Grab", "Threaten", "Security"]);
+    assert.deepEqual(labels(target).filter(l => l !== "Recruit"), peer ? ["Order"] : ["Threaten", "Order", "Grab"]);
     const orders = open(target);
-    assert.deepEqual(orders.slice(0, 3), ["Shoot", "Detain", "Kill"]);
+    assert.deepEqual(orders.slice(0, 2), ["Kill", "Detain"]);
     assert.deepEqual(Array.from(I.listOf(target), o => o.key), ["i", "j", "k", "l"].slice(0, orders.length));
     if (!peer && c === cop) {
-      I.cardOf(target).set.find(o => o.id === "order-shoot").fn();
+      I.cardOf(target).set.find(o => o.id === "order-kill").fn();
       const active = C.cityOrders2.forceOrder();
-      assert(active && active.mode === "shoot" && active.target === cop.t && active.crew.includes(agent.t));
+      assert(active && active.mode === "kill" && active.target === cop.t && active.crew.includes(agent.t));
       C.cityOrders2.standDown(true);
     }
     if (peer) {
@@ -82,10 +82,8 @@ for (const privateGuard of [false, true]) {
   }
 }
 agent.t.armed = false;
-assert(!open(cop).includes("Shoot"), "unarmed guards cannot shoot");
-I.choose(null);
 C.protection.get = () => null;
 C.cityOrders2.claim(() => null);
 assert(!C.cityOrders2.hasSecurity());
-assert(!labels(cop).includes("Security"), "ordinary interactions must not be called Security");
+assert(!labels(cop).includes("Order"), "nobody to give an order to");
 print({ frontier, phone, targets: "officer, civilian, peer, soldier", details: "president, private, unarmed, none" });

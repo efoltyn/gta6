@@ -1214,10 +1214,10 @@
     if (!econ()) return true;
     if (!CBZ.clearLineOfFire) return true;
     _muzGate = true;   // suppress the muzzle wrap's own LOS test (we do it here)
-    const m = (CBZ.actorMuzzle ? CBZ.actorMuzzle(att, _mz) : null) || { x: att.pos.x, y: 1.42, z: att.pos.z };
+    const m = (CBZ.actorMuzzle ? CBZ.actorMuzzle(att, _mz) : null) || { x: att.pos.x, y: (att.pos.y || 0) + 1.42, z: att.pos.z };
     _muzGate = false;
-    const ty = tgt.isPlayer ? 1.55 : 1.3;
-    const clear = CBZ.clearLineOfFire(m.x, m.y != null ? m.y : 1.42, m.z, tgt.pos.x, ty, tgt.pos.z);
+    const ty = (tgt.pos.y || 0) + (tgt.isPlayer ? 1.55 : 1.3);
+    const clear = CBZ.clearLineOfFire(m.x, m.y != null ? m.y : (att.pos.y || 0) + 1.42, m.z, tgt.pos.x, ty, tgt.pos.z);
     if (clear) raiseGun(att); else lowerGun(att);
     return clear;
   };
@@ -1336,8 +1336,9 @@
       if (!_muzGate && econ() && isCityNpc(actor) && actor && actor._fireTgt && (actor._fireTgtT || 0) > 0) {
         const t = actor._fireTgt;
         if (t && t.pos && !t.dead && CBZ.clearLineOfFire && res) {
-          const ty = t.isPlayer ? 1.55 : 1.3;
-          if (CBZ.clearLineOfFire(res.x, res.y != null ? res.y : 1.42, res.z, t.pos.x, ty, t.pos.z)) raiseGun(actor);
+          // (from the floor he stands on: over the ground alone, everybody upstairs was behind his own floor)
+          const ty = (t.pos.y || 0) + (t.isPlayer ? 1.55 : 1.3);
+          if (CBZ.clearLineOfFire(res.x, res.y != null ? res.y : (actor.pos.y || 0) + 1.42, res.z, t.pos.x, ty, t.pos.z)) raiseGun(actor);
           else {
             lowerGun(actor);
             // no shot follows a blocked muzzle read (the caller's own LOS gate

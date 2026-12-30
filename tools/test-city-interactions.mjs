@@ -73,37 +73,37 @@ assert(C.cityGuardOffPost(guard));
 console.log("PASS interrupted guard motion");
 C.presidency.seat=()=>true;
 const api={alive:()=>true,label:o=>o.label,fire:o=>o.id};
-const opts=["order-detain","order-kill","rs-hand-grab","rs-hand-drag","guard-test","order-here","order-follow","order-stand"].map(id=>({id,label:id.split("-").pop(),bad:true}));
-const top=C.peopleWords.fold({t:npc(),layers:["ped"]},opts,api).filter(o=>!o.silent);
-const labels=[];
+const opts=["order-detain","order-kill","rs-hand-grab","order-here","order-follow","order-stand"].map(id=>({id,label:id.split("-").pop(),bad:true}));
+const whole=C.peopleWords.fold({t:npc(),layers:["ped"]},opts,api), top=whole.filter(o=>!o.silent);
+const labels=[],ids=whole.filter(o=>o.silent).map(o=>o.id);   // (hold E takes him whether the word stands there or not)
 function scan(rows,depth=0){
-  assert(depth<10&&rows.length<=3);
+  assert(depth<10&&rows.length<=5,rows.map(o=>o.id).join());
   for(const o of rows){
     const label=typeof o.label==="function"?o.label():o.label;
     assert(!label.includes("/"));
-    labels.push(label);
+    labels.push(label);ids.push(o.id);
     if(o.next)scan(o.next(),depth+1);
     else if(o.fn)assert.equal(o.fn(),o.id);
   }
 }
 scan(top);
-const security=top.find(o=>o.label==="Security");
-assert(security);
+const order=top.find(o=>o.label==="Order");
+assert(order);
 assert(!top.some(o=>o.id==="order-kill"||o.id==="order-detain"));
-assert.deepEqual(Array.from(security.next(),o=>o.id).slice(0,2),["order-detain","order-kill"]);
-for(const o of opts) assert(labels.includes(o.label),o.id);
-// With one eligible order it still takes an explicit Security choice.
+assert.deepEqual(Array.from(order.next(),o=>o.id).slice(0,2),["order-kill","order-detain"]);
+for(const o of opts) assert(ids.includes(o.id),o.id+" not in "+ids.join());
+// With one eligible order it still takes the word Order first.
 const publicActions = [{id:"rs-hand-grab",label:"Grab"},{id:"threaten",label:"Threaten"}];
 function menu(pass, layers = ["ped"]) {
   return C.peopleWords.fold({t:npc(),layers},pass,api).filter(o=>!o.silent);
 }
 for (const order of opts.slice(0,2)) {
   const single = menu([...publicActions,order]);
-  assert.deepEqual(single.map(o=>o.label), ["Grab","Threaten","Security"]);
-  assert.deepEqual(single[2].next().map(o=>o.id), [order.id]);
+  assert.deepEqual(single.map(o=>o.label), ["Threaten","Order","Grab"]);
+  assert.deepEqual(single[1].next().map(o=>o.id), [order.id]);
 }
 const service = menu([...publicActions,...opts.slice(0,2),{id:"sell",label:"Buy",counter:true}],["ped","ped:vendor"]);
 assert.equal(service[0].label,"Buy");
-assert.equal(service.at(-1).label,"Security");
-assert(!menu(publicActions).some(o=>o.label==="Security"));
+assert(service.some(o=>o.label==="Order"));
+assert(!menu(publicActions).some(o=>o.label==="Order"));
 process.stdout.write(JSON.stringify({frontier,hurt,labels,stories:N.stories().map(s=>s.h)})+"\n");
