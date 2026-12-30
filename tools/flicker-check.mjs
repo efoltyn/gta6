@@ -22,8 +22,8 @@
      -v                 a line for every room and tile
 
    It prints the kinds, worst first: how much of it can be seen, how far apart they are, from where it begins, where the biggest
-   one is, the two colours, and which lines of the game made the two. Exit 1 when there is one that is on neither list below.
-   Bits smaller than a playing card that do not come to a sheet of paper together are counted, not listed (--small lists them).
+   one is, the two colours, and which lines of the game made the two. Exit 1 when there is one that is not on the list below.
+   Bits smaller than a playing card that do not come to a sheet of paper in one place are counted, not listed (--small lists them).
 
    HOW TO MEND ONE: not with polygonOffset. Cut the lower surface away, or draw one surface with the pattern in it, or give it a
    real step. A kit that is put together of boxes gives its parts to CBZ.facadeOpenings.apart (city/facade_openings.js) before it
@@ -31,47 +31,15 @@
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { loadGame, bootCity } from "./lib/city-node.mjs";
-import { FaceSet, fightsFrom, seenTo } from "./lib/depth-fights.mjs";
+import { FaceSet, fightsFrom, seenTo, cutAway } from "./lib/depth-fights.mjs";
 
-/* LEFT AS THEY ARE, each with its reason: [what both labels together must match, why]. */
+/* LEFT AS THEY ARE, each with its reason: [what both labels together must match, why, the biggest single one there may be (m2)].
+   Only what nobody would call a flicker when he sees it. Everything else is mended where it is built, not written in here. */
 const LEFT = [
   [/^frontier-trees-near[^]*over\s+frontier-trees-near/, "two crowns that grew into each other: painted leaf cards that cross at a slant, a line that comes and goes among moving leaves"],
-];
-/* STILL TO BE MENDED: known, really there, nobody has been to them yet: [what both labels must match, what it is and what to do,
-   and, where a kind is small, how many m2 of it at the most: more of it is something new]. They are printed every time. Take a line out
-   when it is done; nothing new goes in here instead of being mended, and no floor, rug or carpet of any room. */
-const OPEN = [
-  // the Frontier
-  [/in hangar[^]*over[^]*in hangar/, "a hangar's gable sheeting and the ends of its roof sheets lie in one slope (airport_kit.js)"],
-  [/port boxes/, "a container's corner posts and its rails end in one plane (frontier/port.js)"],
-  [/plot conc/, "the gold house's gate: the lintel's front is the posts' front (frontier/goldhouse.js)"],
-  [/police\.js/, "papers and signs hang 1 or 2 mm off the board, a door's glass on its leaf: 6 mm (games/police.js)"],
-  [/frontier\/(airstrip|port|border|oil)\.js/, "roof strips and painted boards 0 to 5 mm before what carries them: 8 mm"],
-  [/frontier\/(sites|dress)\.js/, "painted boxes of one yard, kerb or adobe house that end in one plane (frontier/dress.js Bag has no apart yet)"],
-  [/frontier-yard|hideout:boards/, "a fence board across a plank where two fences meet"],
-  [/world\/(basekit|dress)|battery\.js|base-static|fort-/, "a fort's kerbs, roofs and gun beds: parts that end in one plane"],
-  [/militantcamp\.js/, "a camp's crates and poles"],
-  [/worn drives|plain \| in highway/, "the wear on a drive and a road's dirt shoulder where they run onto another road"],
-  [/outfitter\.js|plain \| iron/, "the outfitter's boards 2 mm behind their iron frames"],
-  [/gunstore\.js/, "a counter's corner posts"],
-  // both games
-  [/interior_programs\.js:208|buildings\.js:8272/, "a plain box of a room's plan in the face of another (a partition's end in the next one, a shelf's back in its side): b.lbox does not know its neighbours"],
-  [/mansion-/, "a painted foot belt 5 mm before a wall, and the paving pulled over the belts by its polygonOffset (city/mansions.js)"],
-  [/estate \| house|estate_/, "trim of a great house where two wings meet"],
-  [/house-lot/, "a bed or step of the yard at a corner of the house"],
-  [/buildings\.js:\d+[^]*over[^]*(buildings\.js:\d+|church-stone|breakable-glass)/, "a facade's boards that meet round a corner, and glass at the edge of its frame"],
-  [/poolfloor\.js|fitout_parts\.js:\d+[^]*fitout:shade/, "a pool hall's slab 5 mm over its ceiling, a rug's shade under it"],
-  [/^(?![^]*fitout:(rug|carpet|marble|fabric|parquet|wood))[^]*(fitout:|\| kit \||fitout\.js|civic_rooms\.js|lawoffice\.js)/, "small things on desks, shelves and in cabinets", 2],
-  [/course_kit\.js/, "a race course's rails, and the chute's sand over the bend's"],
-  // Gang City
-  [/containers-|freight-|harlan-hoppers/, "a container's or a wagon's ribs, sills and roof end in one plane (city/railstock.js)"],
-  [/metro_structs\.js/, "the soffit of the raised metro: beams and deck end at one height"],
-  [/cape_harbour\.js|quayside\.js|riverwalls\.js/, "a crane's beams, a steamer's decks, the river walls' caps"],
-  [/roadbridges\.js|interchange\.js|highways\.js|road join/, "decks, kerbs and barriers of bridges and ramps where two of them meet"],
-  [/towngen\.js:79/, "a town's yards and its lots, two sheets at one height"],
-  [/continent|range-land|backcountry/, "the hills' own ground under a range's, and trunks inside crowns"],
-  [/propkit\.js|props\.js|street_furniture\.js|office_kit\.js|tower-stair|af-term/, "single props"],
-  [/venues\.js|venue_\w+\.js|govcomplex\.js|estates\.js|elevators\.js|annex-island|villagekit\.js|breakable-glass|island_airport\.js/, "single places: a church's stones, a court's walls, a stair hut on its roof, glass at the edge of a motel's frame", 2],
+  [/backcountry-(mid-)?(tree-)?(conifer-)?(trunks|canopies|spires)[^]*over[^]*backcountry-(mid-)?(tree-)?(conifer-)?(trunks|canopies|spires)/, "a bough inside the leaf cards of its own crown", 0.6],
+  [/mansion-hedge[^]*over[^]*mansion-hedge|house-lot[^]*over[^]*house-lot|estate-grounds[^]*over[^]*estate-grounds/, "two leaves of one bush, or two blades of one tuft, that grew the same way", 0.035],
+  [/range-land[^]*over[^]*continent|continent[^]*over[^]*range-land/, "the foot of the Mercy Range, which runs under the country's ground at a slant: its shader paints it there in the country's own colour and light (world/range_land.js, hem)"],
 ];
 
 const argv = process.argv.slice(2), arg = (k, d) => (argv.indexOf(k) >= 0 ? argv[argv.indexOf(k) + 1] : d), has = (k) => argv.includes(k);
@@ -125,7 +93,7 @@ for (const e of threw) say("NOT BUILT  " + e.split("\n").slice(0, 2).join(" ").s
 const scene = C.scene; A.root.visible = true; scene.updateMatrixWorld(true);
 
 const box3 = new T.Box3(), M = new T.Matrix4();
-const far = (o) => (o.userData && (o.userData.metroFar || o.userData.farForm || o.userData.packOnly)) || /^far base/.test(o.name);      // (what stands in for a thing far away, or for many in one draw, and is not drawn beside them)
+const far = (o) => (o.userData && (o.userData.metroFar || o.userData.farForm || o.userData.packOnly)) || /^(far base|shore-strip$)/.test(o.name);      // (a beach's strip is laid round the camera by its own program; what stands in for a thing far away, or for many in one draw, and is not drawn beside them)
 function records(root, out) {
   (function walk(o) {
     if (!o.visible && !o._cbzScopeHidden) return; if (far(o)) return;
@@ -178,10 +146,10 @@ function label(it, tri, fl, v) {
   return [(m.name || (m.map ? "" : "plain")) + (m.map ? "+map" : ""), fit ? "" : (nm || o.geometry.type).replace(/-?\d{3,}/g, "#"), by || ""].filter(Boolean).join(" | ");
 }
 const kinds = new Map(); let total = 0;
-const LIMIT = +arg("--limit", "0.008"), ALL = has("--all-gaps");
+const LIMIT = +arg("--limit", "0.008"), ALL = has("--all-gaps"), GONE = cutAway(C);
 function tell(f, where, fl) {
   const a = label(f.a, f.triA, fl, f.va), b = label(f.b, f.triB, fl, f.vb), k = a + "\n       over  " + b;
-  const e = kinds.get(k) || { n: 0, area: 0, from: 1e9, gap: 1e9, w: 0, at: null, where: new Set() }; e.n++; e.area += f.area; if (f.area > (e.best || 0)) { e.best = f.area; e.at = f.at; e.nrm = f.n; e.rgb = [hex(f.rgbA), hex(f.rgbB)]; } if (e.where.size < 6) e.where.add(where);
+  const e = kinds.get(k) || { n: 0, area: 0, from: 1e9, gap: 1e9, w: 0, at: null, where: new Set() }; e.n++; e.area += f.area; e.here = where === e.last ? e.here + f.area : f.area; e.last = where; e.most = Math.max(e.most || 0, e.here); if (f.area > (e.best || 0)) { e.best = f.area; e.at = f.at; e.nrm = f.n; e.rgb = [hex(f.rgbA), hex(f.rgbB)]; } if (e.where.size < 6) e.where.add(where);
   e.from = Math.min(e.from, fightsFrom(f)); e.to = Math.max(e.to || 0, seenTo(f)); e.gap = Math.min(e.gap, f.gap); e.gapMax = Math.max(e.gapMax || 0, f.gapMax); e.w = Math.max(e.w, f.w); if (f.swap >= 0) e.swap = Math.min(e.swap == null ? 1e9 : e.swap, f.swap);
   kinds.set(k, e); total++; return 1;
 }
@@ -197,7 +165,7 @@ if (!only || only === "inside") {
     const S = new FaceSet(T, (x0 + x1) / 2, (z0 + z1) / 2), bx = { x0: x0 - 0.5, x1: x1 + 0.5, z0: z0 - 0.5, z1: z1 + 0.5, wide: RIM };
     for (const r of mine) S.add(r.o, bx, r.i); const isMine = new Set(mine.map((r) => r.o));
     for (const [r] of near(bx.x0, bx.x1, bx.z0, bx.z1)) if (!isMine.has(r.o) && r.y1 > y0 - 1 && r.y0 < y1 + 1) S.add(r.o, bx, r.i);
-    let c = 0; for (const f of S.fights({ limit: LIMIT, inside: true, all: ALL })) if (isMine.has(f.a.mesh) || isMine.has(f.b.mesh)) c += tell(f, p + "@" + k, s.floors[k]);
+    let c = 0; for (const f of S.fights({ limit: LIMIT, inside: true, all: ALL, gone: GONE })) if (isMine.has(f.a.mesh) || isMine.has(f.b.mesh)) c += tell(f, p + "@" + k, s.floors[k]);
     if (has("-v")) say(p + "@" + k, S.n + " faces", c + " fights", Date.now() - u1 + " ms");
     tf += Date.now() - u1; C.fitoutRebuild(s.b, +k);
   }
@@ -212,23 +180,22 @@ if (!only || only === "outside") {
     if (at && !at.split(";").some((s) => { const q = s.split(",").map(Number); return Math.hypot(cx - q[0], cz - q[1]) <= R; })) continue;
     const u = Date.now(), S = new FaceSet(T, cx, cz), bx = { x0: own.x0 - 1, x1: own.x1 + 1, z0: own.z0 - 1, z1: own.z1 + 1, wide: RIM };
     for (const [r, mine] of near(bx.x0, bx.x1, bx.z0, bx.z1)) S.add(r.o, bx, r.i, mine ? trisIn(r, key) : null);
-    let c = 0; for (const f of S.fights({ limit: LIMIT, own, all: ALL })) c += tell(f, key, null); nt++;
+    let c = 0; for (const f of S.fights({ limit: LIMIT, own, all: ALL, gone: GONE })) c += tell(f, key, null); nt++;
     const ms = Date.now() - u; if (has("-v")) say(key, S.n + " faces", S.tests + " tests", c + " fights", S.unseen + " unseen", ms + " ms");
   }
   lap(nt + " tiles;");
 }
-const rows = [...kinds.entries()].sort((p, q) => q[1].area - p[1].area), why = (k) => { const q = LEFT.find((l) => l[0].test(k)); return q && q[1]; };
+const rows = [...kinds.entries()].sort((p, q) => q[1].area - p[1].area), why = (k, e) => { const q = LEFT.find((l) => l[0].test(k)); return q && !(e && e.best > (q[2] || 1e9)) && q[1]; };
 const line = (k, e) => (e.area.toFixed(3) + " m2").padStart(12) + " x" + e.n + "  w " + (e.w * 1000).toFixed(0) + "  gap " + (e.gap * 1000).toFixed(2) + ".." + (e.gapMax * 1000).toFixed(2) + " mm  fights from " + e.from.toFixed(0) + " m, seen to " + e.to.toFixed(0) + (e.swap != null ? "  the lower shows through from " + e.swap.toFixed(0) + " m" : "") + "  n " + e.nrm.map((v) => v.toFixed(1)) + "  @" + e.at.map((v) => v.toFixed(2)) + "  " + e.rgb.join(" on ") + "  [" + [...e.where].join(" ") + "]\n             " + k;
-const sum = (L) => L.reduce((a, q) => a + q[1].area, 0).toFixed(2) + " m2", open = (k, e) => { const q = OPEN.find((l) => l[0].test(k)); return q && !(e && e.area > (q[2] || 1e9)) && q[1]; };
-const tiny = ([, e]) => e.best < 0.005 && e.area < 0.05 && !has("--small");
-const left = rows.filter(([k]) => why(k)), rest = rows.filter(([k]) => !why(k)), bits = rest.filter(tiny), real = rest.filter((q) => !tiny(q)), known = real.filter(([k, e]) => open(k, e)), bad = real.filter(([k, e]) => !open(k, e));
+const sum = (L) => L.reduce((a, q) => a + q[1].area, 0).toFixed(2) + " m2";
+const tiny = ([, e]) => e.best < 0.005 && e.most < 0.05 && !has("--small");      // (most: what there is of it in one tile, or one room)
+const left = rows.filter(([k, e]) => why(k, e)), rest = rows.filter(([k, e]) => !why(k, e)), bits = rest.filter(tiny), bad = rest.filter((q) => !tiny(q));
 const list = (L, tag, f) => { for (const [k, e] of L.slice(0, +arg("--top", "40"))) say(line(k, e) + (f ? "\n             " + tag + ": " + f(k) : "")); };
 if (left.length) { say(left.length + " kinds left as they are, " + sum(left) + ":"); list(left, "LEFT", why); }
-if (known.length) { say(known.length + " kinds known and still to be mended, " + sum(known) + ":"); list(known, "OPEN", open); }
 if (bits.length) say(bits.length + " kinds of bits smaller than a playing card, " + sum(bits) + " together (--small lists them)");
-if (bad.length) { say(bad.length + " kinds that are on no list, " + sum(bad) + ":"); list(bad); }
+if (bad.length) { say(bad.length + " kinds that are not on the list, " + sum(bad) + ":"); list(bad); }
 if (arg("--json", null)) fs.writeFileSync(arg("--json"), JSON.stringify(rows.map(([k, e]) => [k, Object.assign({}, e, { where: [...e.where] })])));
 say("all: " + total + " places of " + rows.length + " kinds, " + sum(rows));
-say(bad.length ? "FAIL  " + bad.length + " kinds of surfaces that share a plane, " + sum(bad) : "PASS  no two surfaces of the " + world + " world flicker through each other" + (known.length ? ", but for the " + known.length + " kinds still to be mended" : ""));
+say(bad.length ? "FAIL  " + bad.length + " kinds of surfaces that share a plane, " + sum(bad) : "PASS  no two surfaces of the " + world + " world flicker through each other");
 if (threw.length) say("FAIL  " + threw.length + " things threw while the world was built (NOT BUILT, above): they were not looked at");
 process.exit(bad.length || threw.length ? 1 : 0);

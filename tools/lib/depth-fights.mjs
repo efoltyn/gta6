@@ -74,7 +74,7 @@ export class FaceSet {
     this.T = THREE; this.cx = cx || 0; this.cz = cz || 0; this.n = 0;
     const c = 1 << 16;
     this.P = new Float32Array(c * 9); this.N = new Float32Array(c * 3); this.B = new Float32Array(c * 6); this.C = new Float32Array(c * 3);
-    this.own = new Int32Array(c); this.V = new Int32Array(c); this.cls = new Uint8Array(c); this.lev = new Uint8Array(c);
+    this.own = new Int32Array(c); this.V = new Int32Array(c); this.cls = new Uint8Array(c); this.lev = new Uint8Array(c); this.twin = new Uint8Array(c);
     this.items = [];                                          // { mesh, inst, mat }
   }
   /* every triangle of a mesh (of one instance, given `inst`) inside the box; list: only these (their first indices, of a mesh of one material) */
@@ -128,7 +128,7 @@ export class FaceSet {
           N[t * 3] = nx * sg; N[t * 3 + 1] = ny * sg; N[t * 3 + 2] = nz * sg; C[t * 3] = r; C[t * 3 + 1] = gg; C[t * 3 + 2] = b;
           B[t * 6] = x0; B[t * 6 + 1] = x1; B[t * 6 + 2] = Math.min(q[1], q[4], q[7]); B[t * 6 + 3] = Math.max(q[1], q[4], q[7]); B[t * 6 + 4] = z0; B[t * 6 + 5] = z1;
           const X = Math.abs(nx), Y = Math.abs(ny), Z = Math.abs(nz), a = Y >= X && Y >= Z ? 1 : X >= Z ? 0 : 2;
-          this.cls[t] = rim ? 255 : a * 2 + (N[t * 3 + a] > 0 ? 1 : 0); this.own[t] = item; this.V[t] = idx ? idx.getX(i) : i;
+          this.twin[t] = f === 2 ? 1 : 0; this.cls[t] = rim ? 255 : a * 2 + (N[t * 3 + a] > 0 ? 1 : 0); this.own[t] = item; this.V[t] = idx ? idx.getX(i) : i;
           const ext = Math.max(x1 - x0, B[t * 6 + 3] - B[t * 6 + 2], z1 - z0); let l = 0; while (l < LEVELS - 1 && CELL0 * (1 << l) < ext) l++; this.lev[t] = l;
           made++;
         }
@@ -136,7 +136,7 @@ export class FaceSet {
     }
     return made;
   }
-  _grow() { const n = this.own.length * 2; this.P = grow(this.P, n * 9); this.N = grow(this.N, n * 3); this.B = grow(this.B, n * 6); this.C = grow(this.C, n * 3); this.own = grow(this.own, n); this.V = grow(this.V, n); this.cls = grow(this.cls, n); this.lev = grow(this.lev, n); }
+  _grow() { const n = this.own.length * 2; this.P = grow(this.P, n * 9); this.N = grow(this.N, n * 3); this.B = grow(this.B, n * 6); this.C = grow(this.C, n * 3); this.own = grow(this.own, n); this.V = grow(this.V, n); this.cls = grow(this.cls, n); this.twin = grow(this.twin, n); this.lev = grow(this.lev, n); }
 
   /* a hashed grid for each size of triangle: a triangle is filed in the cells (of its own size) it touches */
   index() {
@@ -170,7 +170,11 @@ export class FaceSet {
      back of the very thing the faces belong to, whatever its material draws: the hold of a closed wagon */
   hollow(ox, oy, oz, dx, dy, dz, skipA, skipB) {
     const A = this.own[skipA], B = this.own[skipB], shell = (t, L) => L.side !== 2 || this.own[t] === A || this.own[t] === B;
-    let best = HALL, shut = false; this.ray(ox, oy, oz, dx, dy, dz, best, skipA, skipB, (t, d, back, L) => { if (d < best - 1e-4) { best = d; shut = back && shell(t, L); } else if (d < best + 1e-4 && back && shell(t, L)) shut = true; return best + 1e-4; }); return shut;
+    const first = (x, y, z, dx, dy, dz, got) => { let best = HALL; this.ray(x, y, z, dx, dy, dz, best, skipA, skipB, (t, d, back, L) => { got(t, d < best - 1e-4, d < best + 1e-4, back, L); best = Math.min(best, d); return best + 1e-4; }); return best; };
+    let shut = false, floor = false; const d = first(ox, oy, oz, dx, dy, dz, (t, nearer, same, back, L) => { const o = this.own[t]; if (nearer) { shut = back && shell(t, L); floor = !back && dy < 0 && this.N[t * 3 + 1] > 0.7 && o !== A && o !== B; } else if (same && back && shell(t, L)) shut = true; });
+    // (or it comes down on the ground inside a body that stands on it: straight up from there is that body's top, from within)
+    if (!shut && floor) first(ox + dx * d, oy + dy * d + 1e-3, oz + dz * d, 0, 1, 0, (t, nearer, same, back) => { const o = this.own[t]; if (nearer) shut = false; if ((nearer || same) && back && !this.twin[t] && (o === A || o === B)) shut = true; });
+    return shut;
   }
   /* is there a place in the room for an eye as far from the point as it must be for the two to fight? A line of sight that meets them at a slant
      (cos c) crosses more of the gap between them, gap / c, and they hold for 1 / sqrt(c) times as far; what stands in its way ends it, and so does
@@ -249,6 +253,7 @@ export class FaceSet {
           const nj = j * 3; if (N[ni] * N[nj] + N[ni + 1] * N[nj + 1] + N[ni + 2] * N[nj + 2] < 0.9995) continue;
           this.tests++;
           const f = this._pair(i, j, ci >> 1, lim, minArea, minW, PA, PB); if (!f) continue;
+          if (o.gone && (o.gone(f.a.mesh, f.at[0], f.at[2]) || o.gone(f.b.mesh, f.at[0], f.at[2]))) continue;
           if (o.own && (f.at[0] < o.own.x0 || f.at[0] >= o.own.x1 || f.at[2] < o.own.z0 || f.at[2] >= o.own.z1)) continue;
           out.push(f);
         }
@@ -318,4 +323,16 @@ function cut(S, n, D, f) {
 function sameTri(P, a, b) {
   for (let i = 0; i < 3; i++) { let hit = false; for (let j = 0; j < 3 && !hit; j++) hit = P[a + i * 3] === P[b + j * 3] && P[a + i * 3 + 1] === P[b + j * 3 + 1] && P[a + i * 3 + 2] === P[b + j * 3 + 2]; if (!hit) return false; }
   return true;
+}
+
+/* what a shader throws away: the country's plate runs on under the sea in cells tens of metres wide and is cut at the water's edge by the
+   pixel (world/water_shore.js shoreLand), by the field the sea itself is cut with. Is this mesh not drawn at x, z? */
+export function cutAway(CBZ) {
+  return (mesh, x, z) => {
+    if (!/^continent-coast/.test(mesh.name)) return false;
+    const t = CBZ.citySeaFieldTexture, B = CBZ.citySeaFieldBounds, I = t && t.image; if (!I || !I.data || !B) return false;
+    const W = I.width, H = I.height, n = I.data.length / (W * H), u = (x - B.x) / (B.z - B.x) * W - 0.5, v = (z - B.y) / (B.w - B.y) * H - 0.5; if (!(u > 0 && v > 0 && u < W - 1 && v < H - 1)) return false;
+    const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, r = (p, q) => I.data[(q * W + p) * n] / 255, land = (r(i, j) * (1 - a) + r(i + 1, j) * a) * (1 - b) + (r(i, j + 1) * (1 - a) + r(i + 1, j + 1) * a) * b;
+    return (0.5 - land) * (CBZ.citySeaRamp || 9) - 1.5 > 1.5;
+  };
 }
