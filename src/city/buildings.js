@@ -6173,6 +6173,9 @@
     // THE FACES THIS SHELL SHARES WITH A NEIGHBOUR (opts.party: face indices,
     // cityBuildings' party walls): no openings on them, no dressing past them
     const PARTY = Array.isArray(opts.party) && opts.party.length ? [0, 1, 2, 3].map(function (s) { return opts.party.indexOf(s) >= 0; }) : null;
+    // how far out of the middle the shell's trim may go on each side where a neighbour stands: to the wall they share,
+    // or half way over the slit between two shops of a row (opts.reachSide). Two copings through each other flicker.
+    const BESIDE = PARTY || opts.reachSide != null ? [0, 1, 2, 3].map(function (s) { return (s < 2 ? d : w) / 2 + (PARTY && PARTY[s] ? 0 : opts.reachSide != null && (s < 2) !== (doorSide < 2) ? opts.reachSide : 1e4); }) : null;
     const bgroup = new THREE.Group();
     bgroup.position.set(ox, 0, oz);
     root.add(bgroup);
@@ -6277,6 +6280,11 @@
     const shellRecs = [];                         // a house's own shell, piece by piece (facades/house_parts.js)
     function dbox(lx, ly, lz, bw, bh, bd, col) {
       if (!(bw > 0) || !(bh > 0) || !(bd > 0)) return;
+      if (BESIDE) {
+        const x0 = Math.max(lx - bw / 2, -BESIDE[2]), x1 = Math.min(lx + bw / 2, BESIDE[3]), z0 = Math.max(lz - bd / 2, -BESIDE[0]), z1 = Math.min(lz + bd / 2, BESIDE[1]);
+        if (x1 - x0 < 0.01 || z1 - z0 < 0.01) return;
+        if (x1 - x0 < bw - 1e-6) { lx = (x0 + x1) / 2; bw = x1 - x0; } if (z1 - z0 < bd - 1e-6) { lz = (z0 + z1) / 2; bd = z1 - z0; }
+      }
       decoList.push([lx, ly, lz, bw, bh, bd, col]);
     }
     /* A MEMBER AT AN ANGLE (facade kit F.beam): one box from p0 to p1,

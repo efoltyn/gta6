@@ -81,7 +81,7 @@
         if(kind==="modern"){
           if(big&&w>5){const a0=s<0?hi-Math.min(w-1.6,8.5):lo+.2,a1=s<0?hi-.2:lo+Math.min(w-1.6,8.5),z0=cm-.95,z1=cm+.95;S.box(a0-.3,a1+.3,-.05,.14,z0-.3,z0,"plain",0x2c2f31,"b");S.box(a0-.3,a1+.3,-.05,.14,z1,z1+.3,"plain",0x2c2f31,"b");S.box(a0-.3,a0,-.05,.14,z0,z1,"plain",0x2c2f31,"b");S.box(a1,a1+.3,-.05,.14,z0,z1,"plain",0x2c2f31,"b");S.poly([[a0,.09,z1],[a1,.09,z1],[a1,.09,z0],[a0,.09,z0]],"plain",0x35545c);for(let i=0;i<3;i++)S.box(a0+1+i*1.1,a0+1.8+i*1.1,.05,.17,z0-.1,z1+.1,"slab",0xbdb5a5,"b");}
           for(let i=0;i<(lite?2:4);i++){const a=lo+w*(.12+.76*rnd(i+n*5)),c=c1-.5-rnd(i*3+n)*.7,r=.28+.4*rnd(i*7+n);S.blob(a,r*.4,c,r,r*.62,0x8d897f,i+n*4,{rough:.3,lay:"gravel"});}
-          const g=Math.round(w/(lite?1.1:.55));for(let i=0;i<g;i++){const a=lo+w*(i+.5)/g,c=c1+.25+(rnd(i+n)-.5)*.3,h=.6+.4*rnd(i*3+n);for(let k=0;k<5;k++){const t=k*1.26+i;S.poly([[a-.05,0,c],[a+.05,0,c],[a+Math.cos(t)*.3,h,c+Math.sin(t)*.25]],"leaf",sh(FL[k%2],.9+.2*rnd(k+i)));S.poly([[a+.05,0,c],[a-.05,0,c],[a+Math.cos(t)*.3,h,c+Math.sin(t)*.25]],"leaf",sh(FL[k%2],.8));}}
+          const g=Math.round(w/(lite?1.1:.55));for(let i=0;i<g;i++){const a=lo+w*(i+.5)/g,c=c1+.25+(rnd(i+n)-.5)*.3,h=.6+.4*rnd(i*3+n);for(let k=0;k<5;k++){const t=k*1.26+i,p=Math.cos(t),q=Math.sin(t),u=[a+q*.05,0,c-p*.05],v=[a-q*.05,0,c+p*.05],e=[a+p*.3,h,c+q*.25];S.poly([u,v,e],"leaf",sh(FL[k%2],.9+.2*rnd(k+i)));S.poly([v,u,e],"leaf",sh(FL[k%2],.8));}}      // (each blade broad to its own side: with one foot for all, two of them lay in one plane)
           tree(big?(s<0?lo+1.6:hi-1.6):m,c0+.9,6.4);return;
         }
         if(kind==="cottage"){

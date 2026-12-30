@@ -3694,7 +3694,7 @@
     // card reader beside the opening on the office side
     { const lf = A0.at(D0 + 0.5, 0.5 + 0.03);
       h.b.lbox(lf.x, y + 1.03, lf.z, A0.along ? 0.92 : 0.04, 2.04, A0.along ? 0.04 : 0.92, 0x4a5058, { cast: false });
-      const cr = A0.at(D0 - 0.07, 0.75);
+      const cr = A0.at(D0 - PWT / 2 - 0.006, 0.75);      // (on the wall: its face was the wall's)
       h.b.lbox(cr.x, y + 1.2, cr.z, A0.along ? 0.02 : 0.08, 0.12, A0.along ? 0.08 : 0.02, 0x14181e, { cast: false });
       h.b.lbox(cr.x - A0.nx * 0.012, y + 1.24, cr.z - A0.nz * 0.012, A0.along ? 0.004 : 0.03, 0.012, A0.along ? 0.03 : 0.004, 0x39d98a, { cast: false, emissive: 0x39d98a, ei: 0.8 }); }
     // THE CONTROL ROOM: the old program on its own rect, arriving through that door
@@ -9113,7 +9113,7 @@
       for (let i = 1; i <= n; i++) {
         const top = base + i * rise - F.y, dc = dStart + (i - 0.5) * go, dFront = dStart + (i - 1) * go;
         F.box(dc, lc, 0, top, W, go + 0.004, MARBLE, { stair: true, cast: i === n });
-        F.box(dFront + 0.035, lc, top - 0.03, 0.03, W + 0.04, 0.07, NOSE, { stair: true });
+        F.box(dFront + 0.025, lc, top - 0.026, 0.03, W + 0.04, 0.07, NOSE, { stair: true });      // (8 mm before the riser, 4 mm over the tread)
         F.box(dc, lc, top, 0.012, 1.9, go - 0.02, CV.red, { stair: true });
         F.box(dFront + 0.07, lc, top + 0.012, 0.012, 1.98, 0.012, CV.gold, { stair: true });
         F.solidRect(dc - go / 2, dc + go / 2, lo, hi, -0.05, top);
