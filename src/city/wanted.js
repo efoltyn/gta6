@@ -594,6 +594,11 @@
     if (n > 0 && sittingPresident()) { g.heat = 0; g.wanted = 0; g.cityCopTarget = 0; if (CBZ.cityHudDirty) CBZ.cityHudDirty(); return; }
     g.heat = Math.max(0, (g.heat || 0) + n); g.wanted = starsFromHeat(g.heat); if (CBZ.cityHudDirty) CBZ.cityHudDirty();
   }
+  // what he says with the cuffs on: what it is for, and what comes of it ("It's a ticket, relax", to a man who had tried to buy him)
+  function arrestLine(sc) {
+    const l = String(g.cityCrimeLabel || "").trim(), what = l && !/^(arrested|charges pending)$/i.test(l) ? " " + l + "." : "";
+    return "You're under arrest." + what + (sc.petty ? " You pay, you walk." : " You're going to County.");
+  }
   function clearWanted() { g.heat = 0; g.wanted = 0; g.cityMurders = 0; g.cityCopKills = 0; g.cityCrimeLabel = null; if (CBZ.cityHudDirty) CBZ.cityHudDirty(); }
 
   // ---- DISGUISE: pull a mask up and witnesses can't ID you (no stars). [T] ----
@@ -1584,25 +1589,36 @@
      away and the prison is stood up with you in your cell. Then the black
      lifts on the cell. Wall-clock timers, so a frozen frame loop (a tab in
      the background, a probe) can never strand the black over a live game. */
-  let cutEl = null;
+  let cutEl = null, cutLine = null, cutWait = null;
   function cutCard() {
     if (cutEl) return cutEl;
     cutEl = document.createElement("div");
     cutEl.id = "arrestCut";
-    cutEl.style.cssText = "position:fixed;inset:0;z-index:60;background:#000;opacity:0;pointer-events:none;display:none;align-items:center;justify-content:center;transition:opacity .7s ease;font-family:Fredoka,system-ui,sans-serif;color:#d9dde6;font-size:clamp(16px,2.4vw,24px);letter-spacing:.5px;text-align:center;padding:0 24px";
+    cutEl.style.cssText = "position:fixed;inset:0;z-index:60;background:#000;opacity:0;pointer-events:none;display:none;flex-direction:column;align-items:center;justify-content:center;transition:opacity .7s ease;font-family:Fredoka,system-ui,sans-serif;color:#d9dde6;font-size:clamp(16px,2.4vw,24px);letter-spacing:.5px;text-align:center;padding:0 24px";
+    cutLine = cutEl.appendChild(document.createElement("div"));
+    /* A BLACK THAT LASTS BREATHES. On a slow phone the next place takes seconds to be ready, and a black with nothing
+       moving in it is a crash to whoever looks at it (owner: the gate of the mansion "turns screen black in crash").
+       Three dots, only once the cut has outstayed itself; opacity alone, so they go on while the page is busy. */
+    cutWait = cutEl.appendChild(document.createElement("div"));
+    cutWait.style.cssText = "display:flex;gap:9px;height:8px;margin-top:22px";
+    for (let i = 0; i < 3; i++) { const d = cutWait.appendChild(document.createElement("i")); d.style.cssText = "width:8px;height:8px;border-radius:50%;background:#d9dde6;opacity:0;will-change:opacity"; }
     document.body.appendChild(cutEl);
     return cutEl;
   }
   /* CBZ.blackCut(line, work, wait): black, the line on it, and behind it the work: a function, or one that gives
      its steps (function*: a turn of the page between them, and the game's own loop stands still till they are done). */
+  function cutBreath(on) {
+    for (const d of cutWait.children) { if (d._a) { d._a.cancel(); d._a = null; } }
+    if (on) for (let i = 0; i < 3; i++) { const d = cutWait.children[i]; if (d.animate) d._a = d.animate([{ opacity: 0 }, { opacity: 0.85, offset: 0.35 }, { opacity: 0 }], { duration: 1500, delay: on + i * 180, iterations: Infinity, easing: "ease-in-out" }); }
+  }
   function blackCut(line, work, wait) {
     const el = cutCard();
-    el.textContent = "";
+    cutLine.textContent = ""; cutBreath((wait || 2600) + 900);
     el.style.display = "flex";
     void el.offsetWidth;
     el.style.opacity = "1";
     if (document.exitPointerLock) { try { document.exitPointerLock(); } catch (e) {} }
-    setTimeout(function () { el.textContent = line || ""; }, 700);
+    setTimeout(function () { cutLine.textContent = line || ""; }, 700);
     setTimeout(function () {
       /* THE FIRST PICTURE IS MADE BEHIND THE BLACK, in turns, as behind the loading card (core/loop.js CBZ.cardUp),
          and the black stays until nothing in it is still with the driver: twelve seconds at the most. */
@@ -1616,7 +1632,7 @@
       };
       const lift = function () {
         setTimeout(function () {
-          el.textContent = "";
+          cutLine.textContent = ""; cutBreath(0);
           el.style.opacity = "0";
           setTimeout(function () { if (el.style.opacity === "0") el.style.display = "none"; }, 800);
         }, 900);
@@ -1879,8 +1895,7 @@
       if (!sc._told) {
         sc._told = true; sc._tied = true;
         g.cityHolstered = true;
-        const line = sc.petty ? "You're under arrest. It's a ticket, relax."
-          : "You're under arrest. You're going to County.";
+        const line = arrestLine(sc);
         if (cop && CBZ.citySay) CBZ.citySay(cop, line, "#9fc3ff", { secs: 3.0, force: true });
       }
       const found = P ? findCruiser(P, cop) : null;
@@ -1943,8 +1958,7 @@
         // no "CUFFED" card: the cuffs on your wrists say it
         if ((sc.opts || {}).bigLabel && CBZ.city && CBZ.city.big) CBZ.city.big(sc.opts.bigLabel);
         // the officer tells you where this ride ends, on screen, over him
-        const line = sc.petty ? "You're under arrest. It's a ticket, relax."
-          : "You're under arrest. You're going to County.";
+        const line = arrestLine(sc);
         if (cop && CBZ.citySay) CBZ.citySay(cop, line, "#9fc3ff", { secs: 3.0, force: true });
       }
       if (cop && !cop.dead && P) {

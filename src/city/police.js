@@ -2594,7 +2594,9 @@
   // an officer on his way to it, and at it. -> true: that is what he does this frame
   /* A CRASH (city/crashscene.js): the two of a car stay as long as the wreck does, one at the tail of his car waving the
      street past, one with the drivers, and get back in when the lane is clear. */
-  const _csH = { c: null, dt: 0, near: false, go: function (x, z, v) { const c = _csH.c; stepTo(c, x - c.pos.x, z - c.pos.z, v, _csH.dt, _csH.near); }, stand: function (y) { standIdle(_csH.c, y, _csH.dt, _csH.near); }, draw: function (why) { drawGun(_csH.c, why); }, holster: function (now) { holsterGun(_csH.c, now); } };
+  const _csH = { c: null, dt: 0, near: false, go: function (x, z, v) { const c = _csH.c; stepTo(c, x - c.pos.x, z - c.pos.z, v, _csH.dt, _csH.near); }, stand: function (y) { standIdle(_csH.c, y, _csH.dt, _csH.near); },
+    // a step back with his eyes on you: he walks one way and looks the other
+    back: function (x, z, v, y) { const c = _csH.c; _copStep.face = y; _copStep.strafe = true; try { rawStep(c, x - c.pos.x, z - c.pos.z, v, _csH.dt, _csH.near); } finally { _copStep.face = null; _copStep.strafe = false; } }, draw: function (why) { drawGun(_csH.c, why); }, holster: function (now) { holsterGun(_csH.c, now); } };
   CBZ.cityCopBoard = function (car, slot, cop) {
     if (!car || !cop || cop.dead) return false; cop._call = null; const i = CBZ.cityCops.indexOf(cop); if (i >= 0) CBZ.cityCops.splice(i, 1); if (cop._force) forcePool++; if (cop.group && cop.group.parent) cop.group.parent.remove(cop.group);
     // (the figure at the wheel again, as before they got out)

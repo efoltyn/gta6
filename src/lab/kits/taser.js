@@ -39,6 +39,8 @@ CBZ.lab.kit("taser", {
     "aim-hand": { q: "from=front&then=1&tase=0", t: [1.42, 2.2, 4.2], cam: "kit:hand", size: [420, 420], cols: 3 },
     "taser-to-pistol": { q: "from=front&then=1.4", t: [0.3, 0.5, 0.6, 0.8, 1.2, 1.9, 2.05, 2.2, 2.35, 2.5, 2.6, 2.7, 2.85, 3.3], cam: "kit:officer", size: [420, 480], cols: 7 },
     "stow": { q: "from=front&then=1&low=1&tase=0", t: [1.42, 1.5, 1.58, 1.66, 1.8, 2.2, 5.5, 5.65, 5.8, 5.9, 6.05, 6.2, 6.4, 7], cam: "kit:right", size: [420, 480], cols: 7 },
+    "draw-close": { q: "from=front&then=1&tase=0", t: [1.42, 1.46, 1.5, 1.54, 1.58, 1.62, 1.66, 1.7, 1.74, 1.78, 1.82, 1.86, 1.92, 2.0], cam: "kit:draw", size: [420, 420], cols: 7 },
+    "draw-low": { q: "from=front&then=1&low=1&tase=0", t: [1.46, 1.54, 1.58, 1.62, 1.66, 1.7, 1.74, 1.78, 1.82, 1.86, 1.9, 2.0, 5.55, 5.75], cam: "kit:draw", size: [420, 420], cols: 7 },
     "hip-front": { q: "from=front&then=0&tase=0", t: [0.3], cam: "kit:hip", size: [620, 620], cols: 1 },
     "hip-side": { q: "from=front&then=0&tase=0", t: [0.3], cam: "kit:hipside", size: [620, 620], cols: 1 },
     "hip-left": { q: "from=front&then=0&tase=0", t: [0.3], cam: "kit:left", size: [620, 620], cols: 1 },
@@ -55,6 +57,10 @@ CBZ.lab.kit("taser", {
     W.taser = { man: man ? man.actor : null, cop: c, ch: () => man ? man.actor.char : CBZ.playerChar, minKnee: 0 };
     if (CBZ.verbs && CBZ.verbs.playerActor && !CBZ.city) CBZ.city = {};
     W.every(function () {
+      // the draw, picture by picture: how far the off hand is from its place on the gun, how far the muzzle has swung off his front (deg)
+      const pr = c._weaponProp, gd = c._gd; if (pr && gd && gd.hipT != null && gd.hipT > 0.17 && pr.visible && CBZ.gunHold.paired(pr)) {
+        const m = new THREE.Vector3(0, 0, -1).applyQuaternion(pr.getWorldQuaternion(new THREE.Quaternion())), b = new THREE.Vector3(0, 0, 1).applyQuaternion(c.char.body.getWorldQuaternion(new THREE.Quaternion()));
+        (W.taser.draw = W.taser.draw || []).push([+(gd.hipT).toFixed(2), Math.round(CBZ.gunHold.last.supGap * 1000), Math.round((Math.atan2(m.x, m.z) - Math.atan2(b.x, b.z)) * 57.3)]); }
       const f = W.taser.ch() && W.taser.ch().fall, low = W.taser.ch().low;
       if (f && f.on && f.phase === "fall" && low) W.taser.minKnee = Math.max(W.taser.minKnee, low.ll.rotation.x, low.rl.rotation.x);
       if (W.taser.hold && P.low && CBZ.gunDiscipline) CBZ.gunDiscipline.trigger(c, "order", 2);
@@ -63,6 +69,7 @@ CBZ.lab.kit("taser", {
   },
   cams: {
     hip: function (W, cam) { const p = W.taser.cop.group.position; cam.fov = 26; cam.position.set(p.x + 1.7, p.y + 1.15, p.z - 1.3); cam.lookAt(p.x, p.y + 1.0, p.z); cam.updateProjectionMatrix(); },
+    draw: function (W, cam) { const p = W.taser.cop.group.position; cam.fov = 26; cam.position.set(p.x + 0.9, p.y + 1.5, p.z - 3.1); cam.lookAt(p.x, p.y + 1.18, p.z - 0.15); cam.updateProjectionMatrix(); },
     hipside: function (W, cam) { const p = W.taser.cop.group.position; cam.fov = 26; cam.position.set(p.x + 2.1, p.y + 1.15, p.z + 0.3); cam.lookAt(p.x, p.y + 1.0, p.z); cam.updateProjectionMatrix(); },
     left: function (W, cam) { const p = W.taser.cop.group.position; cam.fov = 26; cam.position.set(p.x - 1.7, p.y + 1.15, p.z - 1.3); cam.lookAt(p.x, p.y + 1.0, p.z); cam.updateProjectionMatrix(); },
     right: function (W, cam) { const p = W.taser.cop.group.position; cam.fov = 30; cam.position.set(p.x + 2.6, p.y + 1.45, p.z - 2.4); cam.lookAt(p.x, p.y + 1.02, p.z); cam.updateProjectionMatrix(); },
@@ -95,6 +102,6 @@ CBZ.lab.kit("taser", {
       const n = o.name || (o.parent && o.parent.name) || "mesh"; low[n] = Math.min(low[n] == null ? 9 : low[n], +m.toFixed(3));
     });
     const lowest = Math.min.apply(null, Object.values(low));
-    return { ok: T.minKnee < 0.9, summary: "knees folded to " + T.minKnee.toFixed(2) + " rad on the way down; the officer holds " + (p && p.visible ? p.userData.weaponId : "nothing") + "; lowest skin " + lowest.toFixed(3) + " m " + JSON.stringify(low).slice(0, 400), data: { knee: T.minKnee, low: lowest } };
+    return { ok: T.minKnee < 0.9, summary: (T.draw ? "draw [s, off hand mm, muzzle deg] " + JSON.stringify(T.draw.filter((q, i) => i % 2 === 0)) + "; " : "") + "knees folded to " + T.minKnee.toFixed(2) + " rad on the way down; the officer holds " + (p && p.visible ? p.userData.weaponId : "nothing") + "; lowest skin " + lowest.toFixed(3) + " m " + JSON.stringify(low).slice(0, 400), data: { knee: T.minKnee, low: lowest } };
   },
 });

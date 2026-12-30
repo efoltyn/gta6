@@ -1900,7 +1900,7 @@
     pickFrom: pickFrom,   // the pure targeting step (tools/interact-pick-check.mjs)
     useOwner: useOwner,
     rowsFor: function () { return currentRows.map((r) => ({ key: r.key, hold: !!r.hold, id: r.opt && r.opt.id, label: r.label })); },
-    refresh: function () { dirty = true; },
+    refresh: function () { dirty = true; _fzCacheGen = -99; },          // (and what stands around is asked again: a place that has just begun to offer something was up to half a second late in a parked car)
     hide: hidePanel,
   };
   // tiny standalone query for cross-module use (charpanel's [I] guard)

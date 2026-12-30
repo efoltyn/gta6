@@ -119,12 +119,19 @@
   const seat = () => !!P().driving, spot = () => { const p = P(), v = p.driving && p._vehicle; return v && v.pos ? v.pos : p.pos; };
   // where he stands to talk: a step from you, or at the driver's window
   function place() { const p = P(); if (p.driving && p._vehicle && C.carDoorSpot) { const s = safe(() => C.carDoorSpot(p._vehicle), null); if (s) { const h = p._vehicle.heading || 0; return { x: s.x - Math.sin(h) * 0.35, z: s.z - Math.cos(h) * 0.35, r: 0.45 }; } } return { x: p.pos.x, z: p.pos.z, r: 1.9 }; }
+  // (the window is on the far side of the car: round behind it, as he would. He walked into the passenger's door and stayed there)
+  function roundCar(c, s) {
+    const v = P().driving && P()._vehicle; if (!v || !v.pos) return s; const h = v.heading || 0, sn = Math.sin(h), cs = Math.cos(h), dm = safe(() => C.vehicleDims(v), null), L = (dm && dm.length || 5) / 2 + 0.2;
+    const of = (x, z) => ({ a: (x - v.pos.x) * cs - (z - v.pos.z) * sn, f: (x - v.pos.x) * sn + (z - v.pos.z) * cs }), at = (a, f) => ({ x: v.pos.x + a * cs + f * sn, z: v.pos.z - a * sn + f * cs, r: 0.6, by: true });
+    const m = of(c.pos.x, c.pos.z), w = of(s.x, s.z), side = Math.sign(w.a) || 1; if (m.a * side > 0.95 || m.f < -L - 7 || m.f > L + 7) return s;
+    return m.f > -L - 0.35 ? at(-side * 1.75, -L - 1.05) : at(side * 1.75, -L - 0.75); }
   function open(why, c, o) {
     if (K || !c) return null; const i = c._office; K = Object.assign({ c, i, why, ph: "come", on: now(), t: 0, nt: 0, rows: [], until: 0, none: null, body: "", sus: 0, away: 0, held: 0, still: 0, w: {}, said: "", rung: 0 }, o); c._beatMan = lead; c._atWindow = null; ROUND.delete(i); const M = page(i); M.seen = day(); keys(c); return K; }
   const LOUD = { hey: 1, ran: 1, hold: 1, gone: 1, gun: 1, gunagain: 1, gun2: 1, gun3: 1 };      // (called across a street, not said to your face)
   const tell = (k, v, s) => { const t = line(K.i, k, Object.assign({ n: money(K.n || 0), d: dueDay(day() + 3), home: homeName() }, v)); K.said = t; if (LOUD[k] && C.citySay) safe(() => C.citySay(K.c, t, null, { secs: s || 2.4, ear: 34 })); else say(K.c, t, s); };
   // a question: what you can say, how long he waits, and what silence is
-  function ask(rows, secs, none) { K.rows = rows; K.until = secs; K.none = none; K.nt = 0; }
+  const redraw = () => { const I = C.interactions; if (I && I.refresh) I.refresh(); };
+  function ask(rows, secs, none) { if (rows.length || K.rows.length) redraw(); K.rows = rows; K.until = secs; K.none = none; K.nt = 0; }
   const then = (secs, fn) => ask([], secs, fn), mode = (m) => { K.body = m; };
   const homeName = () => safe(() => { const id = C.passport.home(), i = F.lands.index(id); return i >= 0 ? F.lands.short(i) : "Juniper"; }, "Juniper");
   const answer = (label, fn) => [label, () => { say(me(), label + ".", 1.6); fn(); }];
@@ -180,7 +187,7 @@
   function bill() { mode(""); const M = page(K.i), n = K.n, b = Math.max(50, Math.ceil(n * 1.5 / 50) * 50); tell("fine");
     const later = (k) => { M.owe.push([day() + 3, n]); close(k); }, rows = []; if ((g.cash || 0) >= n) rows.push(["Pay " + money(n), () => { if (pay(n)) { M.paid++; handOver(K.c, "Cash"); then(1.3, () => close("paid")); } else later("broke"); }]);
     rows.push(answer(rows.length ? "Later" : "I haven't got it", () => later(rows.length > 1 ? "later" : "broke"))); if ((g.cash || 0) >= b) rows.push(["Slip him " + money(b), () => bribe(b)]); ask(rows, 10, () => later("later")); }
-  function bribe(b) { if (!pay(b)) return; handOver(K.c, "Cash"); if (H1(day() * 7 + b, K.i * 13 + (nth++), 0x5b) < BRIBE[tone(K.i)] + (b >= 200 ? 0.15 : 0)) { page(K.i).good++; then(1.3, () => close("bribeok")); } else { K.bad = 2; then(1.2, () => { tell("bribeno"); then(1.6, cuffs); }); } }
+  function bribe(b) { if (!pay(b)) return; handOver(K.c, "Cash"); if (H1(day() * 7 + b, K.i * 13 + (nth++), 0x5b) < BRIBE[tone(K.i)] + (b >= 200 ? 0.15 : 0)) { page(K.i).good++; then(1.3, () => close("bribeok")); } else { K.bad = 2; K.charge = "Bribery"; then(1.2, () => { tell("bribeno"); then(1.6, cuffs); }); } }
   function cuffs() { K.ph = "cuffs"; K.still = 0; K.bad = 2; mode("grip"); if (seat()) return TALK.stolen(); tell("cuffs"); ask([], 14, () => force("Resisting arrest", 1)); }
   const gone = () => { if (!armed()) TALK.gunok(); };
   // the other one comes over, and stands where he can see your hands
@@ -205,15 +212,16 @@
     else if (d < limit && !bolt) { K.away = 0; if (d < 4) K.called = 0; }
     if (K.away > 0 && (d > 24 || K.away > (spd > 3.4 ? 2.6 : 6))) { if (K.bad || tone(K.i) === 2 || K.unit) { force(K.unit ? "Drove off from a stop" : "Ran from an officer", K.bad > 1 ? 2 : 1); return false; } const M = page(K.i); M.ran++; M.rude++; tell("gone"); K.ph = "off"; then(1.6, release); return true; }
     if (K.ph === "come") {
-      const s = place(), v = d > 9 || spd > 1.4 ? 2.9 : 1.7; if (!K.called1 && d < 13) { K.called1 = 1; if (K.why !== "gun" && !K.unit) tell("hey"); else if (K.why === "gun") { K.ph = "talk"; TALK.gun(); return true; } }
+      const s = roundCar(c, place()), v = d > 9 || spd > 1.4 ? 2.9 : 1.7; if (!K.called1 && d < 13) { K.called1 = 1; if (K.why !== "gun" && !K.unit) tell("hey"); else if (K.why === "gun") { K.ph = "talk"; TALK.gun(); return true; } }
       if (K.t > 26 || !K.unit && d > 32) { K.ph = "off"; then(0, release); return true; }
-      if (!walk(c, K.w, s.x, s.z, v, s.r, dt, H)) { return true; } face(c, q, H); if (spd < 1.2) { K.ph = "talk"; K.t = 0; (TALK[K.why] || TALK.who)(); } return true;
+      if (!walk(c, K.w, s.x, s.z, v, s.r, dt, H) || s.by) return true; face(c, q, H); if (spd < 1.2) { K.ph = "talk"; K.t = 0; (TALK[K.why] || TALK.who)(); } return true;
     }
     if (K.ph === "pat" || K.ph === "cuffs") return handsOn(c, dt, H, q, d);
     if (K.ph === "out") { face(c, q, H); if (!seat()) { K.ph = "cuffs"; cuffs(); } return clock(dt); }
     // he keeps his step from you while you talk (with a gun on you he keeps more of it)
+    // (you walk: he comes along, as fast as you go)
     const s = place(), gap = K.rung ? 5.2 : K.watch ? 3.6 : s.r, sd = hyp(s.x - c.pos.x, s.z - c.pos.z);
-    if (sd > gap + (K.rung ? 4 : 0.9)) walk(c, K.w, s.x, s.z, spd > 3.4 ? 4.6 : spd > 1.2 ? 2.7 : 1.7, gap, dt, H);                  // (he comes along, as fast as you go) else if (!seat() && d < (K.rung ? 3.4 : K.watch ? 2.4 : 1.15)) H.go(c.pos.x * 2 - q.x, c.pos.z * 2 - q.z, 1.3); else face(c, q, H);
+    if (sd > gap + (K.rung ? 4 : 0.9)) walk(c, K.w, s.x, s.z, spd > 3.4 ? 4.6 : spd > 1.2 ? 2.7 : 1.7, gap, dt, H); else if (!seat() && d < (K.rung ? 3.4 : K.watch ? 2.4 : 1.15)) H.back(c.pos.x * 2 - q.x, c.pos.z * 2 - q.z, 1.1, Math.atan2(q.x - c.pos.x, q.z - c.pos.z)); else face(c, q, H);
     if (K && K.watch) K.watch(); if (K && K.unit && !seat() && !K.stayed && K.why === "fast") { K.stayed = 1; tell("stay"); } return K.away > 0 ? true : clock(dt);                                  // (no answer is not an answer while you walk off)
   } };
   function clock(dt) { if (!K) return true; K.nt += dt; if (K.none && K.nt >= K.until) { const f = K.none; K.none = null; K.rows = []; f(); } return true; }
@@ -224,7 +232,7 @@
     if (d > 1.7) walk(c, K.w, q.x, q.z, 1.8, 1.4, dt, H); else face(c, q, H); K.held += dt;
     if (K.ph === "pat" && K.held > 7 && K.still < 0.3) { K.held = 0; tell("still"); }
     if (seat() || K.still < 0.8 || d > 1.9) return clock(dt);
-    if (K.ph === "cuffs") { K.ph = "taking"; const k = K; act(c, null); mode(""); c._restW = 0; if (C.cityRaiseStars) safe(() => C.cityRaiseStars(1, k.why === "owe" ? "Unpaid fines" : k.why === "fast" ? "Stolen car" : "Arrested")); K = null; for (const o of [k.c, k.two]) if (o) { o._beatMan = null; if (o._post) { o._postWas = o._post; o._post = null; } } page(k.i).owe = k.why === "owe" ? [] : page(k.i).owe; keep(); if (k.run) k.run.phase = "out"; safe(() => C.cityArrestTake(c, { surrender: true })); return false; }
+    if (K.ph === "cuffs") { K.ph = "taking"; const k = K; act(c, null); mode(""); c._restW = 0; if (C.cityRaiseStars) safe(() => C.cityRaiseStars(1, k.charge || (k.why === "owe" ? "Unpaid fines" : k.why === "fast" ? "Stolen car" : k.why === "shop" ? "Robbing " + k.shop : "Resisting an officer"))); K = null; for (const o of [k.c, k.two]) if (o) { o._beatMan = null; if (o._post) { o._postWas = o._post; o._post = null; } } page(k.i).owe = k.why === "owe" ? [] : page(k.i).owe; keep(); if (k.run) k.run.phase = "out"; safe(() => C.cityArrestTake(c, { surrender: true })); return false; }
     const V = C.verbs, you = V && V.playerActor && V.playerActor(), k = K; if (!V || !V.frisk || !you) { TALK.found(); return true; } K.rows = []; c._restW = 0; H.holster(true); act(c, null);
     const S = safe(() => V.frisk(c, you, { far: true, onOutcome() { k.felt = true; }, onEnd() { if (K === k && k.pat) { if (k.felt) k.pat.done = true; else { k.pat = null; k.still = 0; k.tries = (k.tries || 0) + 1; if (k.tries > 3) TALK.found(); } } } }), null);
     if (S) { K.pat = { done: false }; K.patT = 0; } else if ((K.tries = (K.tries || 0) + 1) > 4) TALK.found(); else K.still = 0; return true;
@@ -240,7 +248,7 @@
 
   // ================================================================ what you say: on the keys, under the thumb, and through the window
   const live = () => K && K.rows.length && K.ph !== "come" && dist(K.c.pos, spot()) < (K.rung ? 14 : 6.5) ? K.rows : [];
-  const doRow = (n) => { const r = live()[n]; if (r) { K.rows = []; K.none = null; K.until = 1e9; r[1](); } };
+  const doRow = (n) => { const r = live()[n]; if (r) { K.rows = []; K.none = null; K.until = 1e9; redraw(); r[1](); } };
   function keys(c) { const I = C.interactions; if (!I || !I.registerFor || c._beatRows) return; c._beatRows = true; ["e", "i", "j"].forEach((slot, n) => I.registerFor(c, { id: "law-say-" + n, slot, prio: 96 - n, campaignSafe: true, say: true, label: () => { const r = live()[n]; return r ? r[0] : ""; }, canShow: () => !!(K && K.c === c && live()[n]), onSelect: () => doRow(n) }));
     // and when nothing is the matter: what you owe, and how things are done here
     const calm = () => !K && c._office != null && !(g.wanted > 0) && !(c.curTarget);
@@ -328,7 +336,7 @@
 
   // ================================================================ whom they look at, and what for
   let acc = 0, roundT = 8;
-  const mayBegin = () => !K && !ROLL && now() > quiet && !(g.wanted > 0) && !g.busted && !g.cityMenuOpen && !(C.isSittingPresident && C.isSittingPresident()) && !(C.cityOutfitCopTrust && C.cityOutfitCopTrust()) && !(C.cityPoliceGraceLeft && C.cityPoliceGraceLeft() > 0) && !(C.cityThief && C.cityThief.holding && C.cityThief.holding());
+  const mayBegin = (i) => !K && !ROLL && now() > quiet && !(g.wanted > 0) && !g.busted && !g.cityMenuOpen && (yours(i) || !(C.isSittingPresident && C.isSittingPresident())) && !(C.cityOutfitCopTrust && C.cityOutfitCopTrust()) && !(C.cityPoliceGraceLeft && C.cityPoliceGraceLeft() > 0) && !(C.cityThief && C.cityThief.holding && C.cityThief.holding());
   function notice(i) {
     const M = page(i), p = P(), L = men(i).filter((c) => !c._beatMan || c._beatMan === round).map((c) => ({ c, d: dist(c.pos, p.pos) })).filter((q) => q.d < 20).sort((a, b) => a.d - b.d); if (!L.length || p.driving || p._aircraft) return;
     const n = L.find((q) => sees(q.c, 20)); if (!n) return; const c = n.c, d = n.d, begin = (why, o) => { const r = ROUND.get(i); if (r && r.c === c) { r.chat = null; act(c, null); } open(why, c, o); };
@@ -351,7 +359,7 @@
     if (ROLL) alight(dt); if (K && (K.c.dead || K.c.ko > 0 || C.cityCops.indexOf(K.c) < 0)) { const k = K; K = null; if (k.two) k.two._beatMan = null; act(k.c, null); k.c._beatMan = null; }
     if ((acc += dt) < 0.35) return; const took = acc; acc = 0; const at = F.lawAt(p.pos.x, p.pos.z); if (!at || hyp(at.x - p.pos.x, at.z - p.pos.z) > 480) return;
     if ((roundT -= took) <= 0) { roundT = 34; if (!ROUND.has(at.town) && !(g.wanted > 0) && hyp(at.x - p.pos.x, at.z - p.pos.z) < 260) safe(() => setOut(at.town)); }
-    if (mayBegin()) notice(at.town);
+    if (mayBegin(at.town)) notice(at.town);
   });
 
   F.beat = { now: () => K ? { why: K.why, ph: K.ph, c: K.c, two: K.two || null, rows: K.rows.map((r) => r[0]), said: K.said, body: K.body } : null, page, fast, roll, answer: doRow, rolling: () => ROLL, rounds: ROUND, setOut,

@@ -5923,6 +5923,7 @@
     const o = c && c._drvOut; if (!o || o.p !== p) return false; const st = o.st; st.gone = false; if (SEATS()) SEATS().claim(c, st.slot, { kind: "npc", ref: p, ambient: st });
     if (occSeatPed(c, st, p, { spawned: o.spawned })) { if (!c._occRigged) { c._occRigged = true; occRigCars++; } return true; } p.controlled = false; st.gone = true; return false;
   };
+  CBZ.vehicleDims = vehicleDims;
   CBZ.carDoorSpot = function (c) { const s = occDoorSpot(c, 1, 0, null, "driver"); return { x: s.x, z: s.z }; };
   CBZ.carOccupancyHeld = function (c) {
     if (!c || !c.occ) return null;
