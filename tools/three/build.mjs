@@ -657,16 +657,52 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
   ["build/three.module.js", "\tconst program = gl.createProgram();\n", "\tlet program = null; // CBZ: (the book may have it)\n", 1, "WebGLProgram: program later"],
   ["build/three.module.js",
     "\tconst glVertexShader = WebGLShader( gl, gl.VERTEX_SHADER, vertexGlsl );\n\tconst glFragmentShader = WebGLShader( gl, gl.FRAGMENT_SHADER, fragmentGlsl );\n\n\tgl.attachShader( program, glVertexShader );\n\tgl.attachShader( program, glFragmentShader );\n",
-    "\tconst _cbzFirst = parameters.index0AttributeName !== undefined ? parameters.index0AttributeName : parameters.morphTargets === true ? 'position' : '';\n\tlet _cbzRec = renderer.cbzBook !== undefined ? renderer.cbzBook.take( vertexGlsl, fragmentGlsl, _cbzFirst ) : null; // CBZ: core/programbook.js\n\tconst _cbzHad = _cbzRec !== null;\n\n\tprogram = _cbzHad ? _cbzRec.program : gl.createProgram();\n\n\tconst glVertexShader = _cbzHad ? _cbzRec.vs : WebGLShader( gl, gl.VERTEX_SHADER, vertexGlsl );\n\tconst glFragmentShader = _cbzHad ? _cbzRec.fs : WebGLShader( gl, gl.FRAGMENT_SHADER, fragmentGlsl );\n\n\tif ( ! _cbzHad ) {\n\n\tgl.attachShader( program, glVertexShader );\n\tgl.attachShader( program, glFragmentShader );\n", 1, "WebGLProgram: from the book"],
+    "\tconst _cbzFirst = parameters.index0AttributeName !== undefined ? parameters.index0AttributeName : parameters.morphTargets === true ? 'position' : '';\n\tlet _cbzRec = renderer.cbzBook !== undefined ? renderer.cbzBook.take( vertexGlsl, fragmentGlsl, _cbzFirst ) : null; // CBZ: core/programbook.js\n\tconst _cbzHad = _cbzRec !== null;\n\n\tprogram = _cbzHad ? _cbzRec.program : gl.createProgram();\n\n\tlet glVertexShader = _cbzHad ? _cbzRec.vs : WebGLShader( gl, gl.VERTEX_SHADER, vertexGlsl );\n\tlet glFragmentShader = _cbzHad ? _cbzRec.fs : WebGLShader( gl, gl.FRAGMENT_SHADER, fragmentGlsl );\n\n\tif ( ! _cbzHad ) {\n\n\tgl.attachShader( program, glVertexShader );\n\tgl.attachShader( program, glFragmentShader );\n", 1, "WebGLProgram: from the book"],
   ["build/three.module.js",
     "\tgl.linkProgram( program );\n\n\tfunction onFirstUse( self ) {\n",
-    "\tgl.linkProgram( program );\n\n\t}\n\n\tif ( ! _cbzHad && renderer.cbzBook !== undefined ) _cbzRec = renderer.cbzBook.born( vertexGlsl, fragmentGlsl, _cbzFirst, program, glVertexShader, glFragmentShader );\n\n\tfunction onFirstUse( self ) {\n\n\t\tif ( _cbzRec !== null && _cbzRec.uniforms !== undefined ) { // CBZ: another wears it: one record of what it holds\n\n\t\t\tcachedUniforms = _cbzRec.uniforms;\n\t\t\tcachedAttributes = _cbzRec.attributes;\n\t\t\treturn;\n\n\t\t}\n", 1, "WebGLProgram: linked here, told"],
+    "\tgl.linkProgram( program );\n\n\t}\n\n\tif ( ! _cbzHad && renderer.cbzBook !== undefined ) _cbzRec = renderer.cbzBook.born( vertexGlsl, fragmentGlsl, _cbzFirst, program, glVertexShader, glFragmentShader );\n\n\tfunction onFirstUse( self ) {\n\n\t\tif ( _cbzRec !== null && _cbzRec.uniforms !== undefined ) { // CBZ: another wears it: one record of what it holds\n\n\t\t\tcachedUniforms = _cbzRec.uniforms;\n\t\t\tcachedAttributes = _cbzRec.attributes;\n\t\t\tglVertexShader = glFragmentShader = null;\n\t\t\treturn;\n\n\t\t}\n", 1, "WebGLProgram: linked here, told"],
   ["build/three.module.js",
     "\t\tcachedAttributes = fetchAttributeLocations( gl, program );\n",
     "\t\tcachedAttributes = fetchAttributeLocations( gl, program );\n\n\t\tif ( _cbzRec !== null ) { _cbzRec.uniforms = cachedUniforms; _cbzRec.attributes = cachedAttributes; }\n", 1, "WebGLProgram: what it holds"],
   ["build/three.module.js",
     "\t\tbindingStates.releaseStatesOfProgram( this );\n\n\t\tgl.deleteProgram( program );\n",
     "\t\tbindingStates.releaseStatesOfProgram( this );\n\n\t\tif ( _cbzRec === null || renderer.cbzBook.drop( _cbzRec ) ) gl.deleteProgram( program );\n", 1, "WebGLProgram: let go"],
+
+  // ---- NO NUMBERED GETTERS ON A PROTOTYPE (Safari: every array of the page pays for them) ----
+  // TSL lets you write node[ 0 ]: thirty-two getters named 0 to 31 on Node.prototype. JavaScriptCore cannot
+  // tell a prototype with a numbered getter from one that arrays inherit from, so from that line on it holds
+  // EVERY array of the page in its slowest form ("having a bad time": SlowPutArrayStorage), old ones and
+  // new ones, until the page is closed. Making two million small arrays took 24 ms before the line and 83
+  // after it, [ x, y, z ] took twice the room, and nothing of it could be optimised. It is Safari alone,
+  // so every measurement in Chrome looked well, and every iPhone ran the whole game like that for the sake
+  // of a renderer it does not use. The getters are put on when a WebGPURenderer is made (tools/three/entry.js).
+  ["build/three.tsl.js",
+    "for ( let i = 0; i < 32; i ++ ) {\n\n\tproto[ i ] = {\n",
+    "const _cbzNumbered = {};\n\nfor ( let i = 0; i < 32; i ++ ) {\n\n\t_cbzNumbered[ i ] = {\n", 1, "TSL: numbered getters apart"],
+  ["build/three.tsl.js",
+    "Object.defineProperties( Node.prototype, proto );\n",
+    "Object.defineProperties( Node.prototype, proto );\n\nexport function cbzNodeNumbers() {\n\n\tif ( ! ( 0 in Node.prototype ) ) Object.defineProperties( Node.prototype, _cbzNumbered );\n\n}\n", 1, "TSL: put on when a WebGPURenderer is made"],
+
+  // ---- WHAT A LINKED PROGRAM NEED NOT KEEP ----
+  // Upstream leaves both shaders on the program for its whole life (a crash of iOS 9 and 10, #18402). A
+  // shader is its text, here 106 KB of it, once in the page and again, translated, in the browser's
+  // graphics process: with 270 programs a phone held them all, and never read one again. Linked and asked
+  // for its errors, a program lets its shaders go (.cbzLet: whoever shares it finds them gone already).
+  ["build/three.module.js",
+    "\t\t// gl.detachShader( program, glVertexShader );\n\t\t// gl.detachShader( program, glFragmentShader );\n\n\t\tgl.deleteShader( glVertexShader );\n\t\tgl.deleteShader( glFragmentShader );\n",
+    "\t\tif ( program.cbzLet !== true ) { program.cbzLet = true; gl.detachShader( program, glVertexShader ); gl.detachShader( program, glFragmentShader ); gl.deleteShader( glVertexShader ); gl.deleteShader( glFragmentShader ); if ( _cbzRec !== null ) _cbzRec.vs = _cbzRec.fs = null; }\n\t\tglVertexShader = glFragmentShader = null; // (the handle alone keeps the text in Safari)\n", 1, "WebGLProgram: shaders let go when linked"],
+  ["build/three.module.js",
+    "\tthis.vertexShader = glVertexShader;\n\tthis.fragmentShader = glFragmentShader;\n",
+    "", 1, "WebGLProgram: no handle on the shaders"],
+
+  // ---- MORPH TARGETS: ONE UPLOAD BUFFER, HALF FLOATS (tools/three/morph-texture.js) ----
+  ["build/three.module.js", "function WebGLMorphtargets( gl, capabilities, textures ) {\n", readFileSync(path.join(ROOT, "tools/three/morph-texture.js"), "utf8") + "\nfunction WebGLMorphtargets( gl, capabilities, textures ) {\n\n\tconst _cbzMorphPool = {};\n", 1, "morph targets: the texture maker"],
+  ["build/three.module.js",
+    "\t\t\tconst buffer = new Float32Array( width * height * 4 * morphTargetsCount );\n\n\t\t\tconst texture = new DataArrayTexture( buffer, width, height, morphTargetsCount );\n",
+    "\t\t\tlet texture = cbzMorphTexture( _cbzMorphPool, geometry, width, height, morphTargetsCount );\n\n\t\t\tif ( ! texture ) {\n\n\t\t\tconst buffer = new Float32Array( width * height * 4 * morphTargetsCount );\n\n\t\t\ttexture = new DataArrayTexture( buffer, width, height, morphTargetsCount );\n", 1, "morph targets: made by it"],
+  ["build/three.module.js",
+    "\t\t\tentry = {\n\t\t\t\tcount: morphTargetsCount,\n",
+    "\t\t\t}\n\n\t\t\tentry = {\n\t\t\t\tcount: morphTargetsCount,\n", 1, "morph targets: (its end)"],
 
   // ---- ROUND 5: DRAW-SUBMISSION, UNIFORM, VAO & SHADOW PASS PATCHES ----
   // 1a) Skip environments.get() when both material.envMap and scene environment are null

@@ -29,5 +29,7 @@ mkdirSync(path.dirname(out), { recursive: true }); writeFileSync(out, text);
 const src = path.join(ROOT, "src/core/programbook.js"), was = readFileSync(src, "utf8"), m = was.match(/const SHIPPED = \[(.*?)\/\*shipped\*\/\]/);
 if (!m) throw new Error("no SHIPPED list in src/core/programbook.js");
 const list = new Set((m[1].match(/"[\w-]+"/g) || []).map((s) => s.slice(1, -1))); list.add(world);
-writeFileSync(src, was.replace(m[0], () => "const SHIPPED = [" + [...list].map((w) => JSON.stringify(w) + ", ").join("") + "/*shipped*/]"));
+// (a new edition: a device that has put the last one aside, because the shaders had moved on, opens this one)
+const ed = was.match(/EDITION = "\w*"/); if (!ed) throw new Error("no EDITION in src/core/programbook.js");
+writeFileSync(src, was.replace(ed[0], 'EDITION = "' + new Date().toISOString().replace(/\D/g, "").slice(0, 12) + '"').replace(m[0], () => "const SHIPPED = [" + [...list].map((w) => JSON.stringify(w) + ", ").join("") + "/*shipped*/]"));
 console.log(world + ": " + rows.length + " programs, " + lines.length + " lines, " + (text.length / 1e6).toFixed(2) + " MB, " + Math.round(gzipSync(text).length / 1024) + " KB over the wire -> " + path.relative(ROOT, out));

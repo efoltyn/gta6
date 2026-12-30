@@ -281,10 +281,15 @@
     const e = o.matrixWorld.elements, p = s.center, x = e[0] * p.x + e[4] * p.y + e[8] * p.z + e[12] - c.position.x, z = e[2] * p.x + e[6] * p.y + e[10] * p.z + e[14] - c.position.z, k = Math.max(1, Math.abs(e[0]) + Math.abs(e[8]), Math.abs(e[2]) + Math.abs(e[10])), r = 120 + s.radius * k;
     return x * x + z * z > r * r;
   }
-  function walk(until) {
+  /* THE WALK GOES ON WHATEVER THE FRAME IS LIKE. It took what was left of a frame, a sixth of a millisecond of one in three
+     when anything was being built, and something is always being built: driven through a town (30 Dec 2026) it had not
+     been round once after 1,200 frames. CBZ.memory said nought all that while, nothing was let go for memory, nothing
+     was packed, and the page had passed eight hundred megabytes when it first said a number. So a frame's share is a
+     COUNT, whatever the clock says: least things of it, some thirty thousand in ten seconds of play. */
+  function walk(until, least) {
     let n = 0;
     while (n < 400) {
-      if (!stack.length && shelves.length) { shelf(shelves.pop()); if (performance.now() > until) return; continue; }
+      if (!stack.length && shelves.length) { shelf(shelves.pop()); n += 24; if (n >= least && performance.now() > until) return; continue; }
       if (!stack.length) { newTurn(); if (!stack.length) return; if (n) return; }
       // (a body's own parts stand on a layer no lens looks at: entities/pedinstance.js draws them from its own pages)
       const unseen0 = stack.pop(), o = stack.pop(), unseen = unseen0 || o.visible === false, dark = unseen || !(o.layers.mask & 1); n++; sum.n++; if (unseen0 === 2) sum.away++;
@@ -300,7 +305,7 @@
         if (o.isInstancedMesh) { const m = o.instanceMatrix, c = o.instanceColor; if (m) { count(m); if (plain(m) || m._cbzCalm) look(m, "array", 16, dark, rest); } if (c) { count(c); if (plain(c)) look(c, "array", c.itemSize, dark, rest); } }
       }
       const ch = o.children; for (let i = 0; i < ch.length; i++) stack.push(ch[i], unseen0 === 2 ? 2 : unseen);
-      if (!(n & 63) && performance.now() > until) return;
+      if (n >= least && !(n & 31) && performance.now() > until) return;
     }
   }
   /* ANOTHER THREAD PACKS (24 Dec 2026). On this one it had a millisecond of a frame and in a hard one a fifth of that: after
@@ -588,8 +593,10 @@
     const helped = !job && hire() !== null; if (helped) sendOff(CBZ.cardUp ? 4e6 : late ? 6e5 : 1.5e6);
     // (a piece of 32 KB is the least it can do, half a millisecond or more whatever time it is given: in a hard moment it
     // takes one step in three for all it has to do, unless half of what may wait is waiting; one in two when memory is short)
+    // (behind the card there is time: the first round is done before he sees anything, and the number is known from the start)
+    if (play) walk(performance.now() + (CBZ.cardUp ? 6 : late ? 0.15 : 0.5), CBZ.cardUp ? 400 : 128);
     if (late && play && (helped || freshB < BACKLOG / 2) && (++waited % (M.tight ? 2 : 3))) return;
-    if (play) { walk(performance.now() + (late ? 0.15 : 0.5)); if (!late || !(waited % 12)) sweep(); }
+    if (play && (!late || !(waited % 12))) sweep();
     if (!helped) work(t0 + (CBZ.cardUp ? 8 : late ? (M.tight ? 1 : 0.2) : M.tight ? 2.5 : fresh.length ? 1.6 : 1));
     S.packMs += performance.now() - t0;
   }

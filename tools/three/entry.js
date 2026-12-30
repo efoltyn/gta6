@@ -234,6 +234,7 @@ THREE.createRenderer = function ( params ) {
 	params = params || {};
 	if ( THREE.gpuMode() === 'webgpu' ) {
 		const hasGPU = !! ( globalThis.navigator && navigator.gpu );
+		TSL.cbzNodeNumbers();		// (node[ 0 ]: only here, it costs Safari every array of the page. tools/three/build.mjs)
 		const r = new WEBGPU.WebGPURenderer( Object.assign( {}, params, { forceWebGL: ! hasGPU || params.forceWebGL === true } ) );
 		r.cbzBackend = hasGPU && params.forceWebGL !== true ? 'webgpu' : 'webgpu-gl';
 		// a WebGPURenderer THROWS on render() before init() has resolved; the
