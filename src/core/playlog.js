@@ -597,6 +597,7 @@
         pool = C.held?.card?.();
       const detail = now - lastDetail >= 950;
       if (detail) lastDetail = now;
+      const clothing = detail && C.clothingPages?.(), shelf = detail && C.cardShelf?.stats?.();
       put("frame", {
         sim: num(sim),
         always: num(always),
@@ -635,6 +636,14 @@
               things: num(m?.things),
               pictures: num(m?.pictures),
               buffers: num(pool?.buffers),
+              decoded: num(pool?.decoded),
+              opening: num(pool?.opening),
+              sheets: num(clothing?.live),
+              sheetTotal: num(clothing?.allocated),
+              resizes: num(clothing?.grows),
+              texMB: num(shelf?.mb),
+              idleMB: num(shelf?.idleMB),
+              texOut: num(shelf?.outMB),
               waiting: num(pool?.waits),
               flying: num(pool?.flying),
               packing: num(pool?.queued),
