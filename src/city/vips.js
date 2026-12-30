@@ -204,7 +204,7 @@
   function vipWardrobe() {
     const C = CBZ.CONFIG;
     return (!C || C.CITY_VIP_WARDROBE == null || !!C.CITY_VIP_WARDROBE) &&
-      typeof CBZ.cityRedressPed === "function";
+      typeof CBZ.cityRedressSoon === "function";
   }
   function restorePed(p) {
     const st = p._vipStash; if (!st) return;
@@ -228,7 +228,7 @@
     // a suited/uniformed civilian released wrong and a plain one could release
     // white. The canonical redress re-derives the look from the restored
     // identity fields through the exact path every spawn/recast/deal uses.
-    if (vipWardrobe()) { p._vipFit0 = null; CBZ.cityRedressPed(p); }
+    if (vipWardrobe()) { p._vipFit0 = null; CBZ.cityRedressSoon(p); }
     else restoreFit(p);
     if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(p);
   }
@@ -400,7 +400,7 @@
     // real thing: magnate → tux/varied suit, don → the set's colors + bandana,
     // senator/judge → the composed business suit (their jobFit rows),
     // star → gown or colored suit. Fallback: the old flat tint, unchanged.
-    if (vipWardrobe()) CBZ.cityRedressPed(p);
+    if (vipWardrobe()) CBZ.cityRedressSoon(p);
     else if (gang) paintFit(p, gang.color);
     else if (def.suit != null) paintFit(p, def.suit);
     if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(p);
@@ -422,7 +422,7 @@
     // canonical wardrobe: "close protection" is a jobFit row (CAT.detail,
     // the black suit + shades + earpiece) — a guard drafted out of a sundress actually
     // changes into the detail's blacks now instead of keeping the dress.
-    if (vipWardrobe()) CBZ.cityRedressPed(q);
+    if (vipWardrobe()) CBZ.cityRedressSoon(q);
     else paintFit(q, def.suit != null ? def.suit : 0x171a21);
     if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(q);
   }

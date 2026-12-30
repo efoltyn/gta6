@@ -537,10 +537,20 @@
      pools' shapes the list (core/drawpack.js soon), its pictures are painted and sent in pieces (core/fxwarm.js), and the rest goes
      up nearest first, opened by the other thread. Two megabytes and two milliseconds a step for all of it. */
   const roots = [];
+  // (one job for all of them, and it holds nobody: each street had its own, eighty stood in line behind a fast car, and each kept its street,
+  // its houses and their pictures in memory when he had long been out of it)
+  const comers = []; let comer = null;
+  function* pictures() {
+    while (comers.length) {
+      const L = []; for (const w of comers.splice(0, 12)) { const o = w.deref(); if (o && inWorld(o) && !(CBZ.streamFreed && CBZ.streamFreed(o))) L.push(o); }
+      if (L.length) yield* CBZ.uploadSteps(L, { bytes: 5e5, pics: true, large: LARGE, later: LATER });
+      yield;
+    }
+  }
   function coming(L) {
     if (!on() || !CARD || CBZ.cardUp || !L || !L.length) return; let any = false;
-    for (const o of L) if (o && o.isObject3D) { roots.push(o); any = true; }
-    if (any && CBZ.uploadSteps && CBZ.inPieces) CBZ.inPieces(CBZ.uploadSteps(L.filter(function (o) { return o && o.isObject3D; }), { bytes: 5e5, pics: true, large: LARGE, later: LATER }), { name: "a street's pictures" });
+    for (const o of L) if (o && o.isObject3D) { roots.push(o); comers.push(new WeakRef(o)); any = true; }
+    if (any && CBZ.uploadSteps && CBZ.inPieces && !(comer && !comer.done)) comer = CBZ.inPieces(pictures(), { name: "a street's pictures" });
   }
   /* A LARGE PICTURE WAITS UNTIL HE IS NEAR. The wall of the situation room (2048 x 512) and the war map lay on the card nine megabytes large
      before he had ever been in that town: they hang deep in a house that had been put up five hundred metres off. Whoever comes within

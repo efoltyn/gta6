@@ -880,7 +880,7 @@
     if (!CBZ.cityRedressPed) return;
     if (CBZ.npcTransitionSafe &&
         !CBZ.npcTransitionSafe(ped.pos.x, ped.pos.z, { minDistance: 18, maxDistance: 400 })) return;
-    try { CBZ.cityRedressPed(ped); } catch (e) {}
+    try { (CBZ.cityRedressSoon || CBZ.cityRedressPed)(ped); } catch (e) {}
   }
 
   // BECOME A BUM. This is aigoals.js's eviction recipe (tryEvict), which is
@@ -1177,7 +1177,11 @@
     return (p._tailorJ = J);
   };
   // may he be seen? (dressed; or it has taken too long, then at once)
-  function dressed(p) { const J = p._tailorJ; if (!J || J.done) return true; if ((CBZ.now || performance.now()) - p._tailorT < 3000) return false; J.finish(); return true; }
+  // (after a second it goes before everything else, and only after five is the rest of it done in one step: 100 ms of one, whole)
+  function dressed(p) {
+    const J = p._tailorJ; if (!J || J.done) return true; const t = (CBZ.now || performance.now()) - p._tailorT;
+    if (t < 5000) { if (t > 1000 && J.first) J.first(t > 2500 ? 14 : 8); return false; } J.finish(); return true;
+  }
   function makePed(x, z, r, opts) {
     opts = opts || {};
     const ag = A0();

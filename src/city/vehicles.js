@@ -2909,8 +2909,8 @@
     const t = performance.now(); if (!(t - c._soonAsk < 1000)) c._soon0 = t; c._soonAsk = t; if (t - c._soon0 > 1500) return true;
     for (const st of c.occ.seats) {
       if (st.gone || (slot && st.slot !== slot)) continue;
-      if (!st.ped) { if (st.slot === "driver" && c.npcDriver && !c._occOwnsDriver) continue; if (occPromoteSeat(c, st, true) && !c._occRigged) { c._occRigged = true; occRigCars++; } return false; }
-      const p = st.ped; if (p._tailorJ && !p._tailorJ.done) return false;
+      if (!st.ped) { if (st.slot === "driver" && c.npcDriver && !c._occOwnsDriver) continue; if (st.H && st.H.J && st.H.J.first) st.H.J.first(8); if (occPromoteSeat(c, st, true) && !c._occRigged) { c._occRigged = true; occRigCars++; } return false; }
+      const p = st.ped; if (p._tailorJ && !p._tailorJ.done) { p._tailorJ.first(8); return false; }
       if (p._spawnHidden && !p.dead) { p._spawnHidden = false; p._hidT = 0; if (p.group) p.group.visible = true; }
     }
     return true;

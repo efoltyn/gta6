@@ -947,7 +947,7 @@
     }
     yield;
     for (const s of this.slots) { let x = 0, y = 0, z = 0, m = 0; for (const r of s.rng) { const I = this.idx[r[0]], P = this.mesh[r[0]].geometry.attributes.position.array; for (let i = r[1]; i < r[1] + r[2]; i += 7) { const v = I[i] * 3; x += P[v]; y += P[v + 1]; z += P[v + 2]; m++; } } s.mid = m ? [x / m, y / m, z / m] : null; s.lv = 0; }
-    if (CBZ.inPieces && CBZ.deviceClass !== "desktop") this.job = CBZ.inPieces(this.coarse(src, group), { name: "guns from afar", later: true });
+    if (CBZ.inPieces && CBZ.deviceClass !== "desktop") this.job = CBZ.inPieces(this.coarse(src, group), { name: "guns from afar" });
   };
   Bank.prototype.coarse = function* (src, group) {
     const far = {};
