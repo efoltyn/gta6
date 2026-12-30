@@ -1536,6 +1536,15 @@
     if (r.ok) sayNear("Jets. Get down.");
   }
 
+  // said to him by whoever carries his nuclear case, when that man stands near (city/football.js); on the phone when not
+  function sayNear(text) {
+    const F = CBZ.football, p = F && F.holder && F.holder(home()), P = CBZ.player;
+    if (p && p !== P && !p.isPlayer && !p.dead && p.pos && P && P.pos && Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z) < 14 && CBZ.citySay) {
+      try { if (CBZ.citySay(p, text, "#dfe7ff", 3)) return; } catch (e) {}
+    }
+    if (CBZ.speech && CBZ.speech.phone) { try { CBZ.speech.phone(text, { secs: 3 }); } catch (e) {} }
+  }
+
   // ================================================================ THE TARGET BOARD
   /* The map comes up, a spot is picked with the payload's rings drawn on it, Launch
      or close. The nuclear briefcase (city/football.js), the Situation Room, a

@@ -486,7 +486,7 @@
     redraw(key, paint) { if (key === this.key) return false; this.key = key; const x = this.c.getContext("2d"); x.save(); x.clearRect(0, 0, this.w, this.h); paint(x, this.w, this.h); x.restore(); this.t.needsUpdate = true; return true; }
   }
 
-  CBZ.courseKit = { SITES, Site, Oval, Bag, LIT, CUT, Signs, Board, skins, lit, texture, keep, hand, flake, lerpHex, hash, clamp, mix, smooth, PHONE, HAND, GROUND: 0.05 };
+  CBZ.courseKit = { SITES, Site, Oval, Bag, LIT, CUT, Signs, Board, laid, skins, lit, texture, keep, hand, flake, lerpHex, hash, clamp, mix, smooth, PHONE, HAND, GROUND: 0.05 };
 })();
 
 /* ============================================================
@@ -500,7 +500,7 @@
   "use strict";
   const CBZ = window.CBZ, THREE = window.THREE, K = CBZ && CBZ.courseKit;
   if (!K || K.Course) return;
-  const { Site, Oval, Bag, skins, clamp, hash, PHONE, HAND } = K, g = CBZ.game;
+  const { Site, Oval, Bag, laid, skins, clamp, hash, PHONE, HAND } = K, g = CBZ.game;
   const NEAR_IN = PHONE ? 330 : 520, NEAR_OUT = PHONE ? 480 : 1e9, STEP_MS = HAND ? 3 : 5;
   const LIVE = CBZ.courses = CBZ.courses || {};
   const all = [];                                                     // the venues that stand in this world
