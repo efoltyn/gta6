@@ -286,14 +286,13 @@
   }
 
   // ============================================================
-  //  LOOKING AT SOMETHING. We run at 36.6, after peds.js's move() (34) and
-  //  after kinship.js (36.4), so this yaw write is the one that renders — no
-  //  lerp fight, no next-frame snap-back. `rate` is the whole character of the
+  //  LOOKING AT SOMETHING, for somebody who stands: whoever is on his way is
+  //  turned by his own legs (CBZ.moves.turns). `rate` is the whole character of the
   //  tell: a wary man keeps the threat loosely in front of him (slow), a man
   //  with a grudge turns and holds it on you (fast).
   // ============================================================
   function faceAt(p, x, z, rate) {
-    if (!p.group) return;
+    if (!p.group || (CBZ.moves && CBZ.moves.turns(p)) || (p._verbS && !p._verbS.done)) return;
     const dx = x - p.pos.x, dz = z - p.pos.z;
     if (dx * dx + dz * dz < 0.0004) return;
     const yaw = Math.atan2(dx, dz);

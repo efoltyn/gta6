@@ -692,9 +692,14 @@
       // (somebody who comes the other way at the same pace has to stop as well, and the gap closes twice as fast)
       const stop = 1.1 + run * run / (2 * BRAKE), reach = 1.1 + run * run / BRAKE;
       let cap = run, side = 0, near = reach;
+      /* (WHOEVER WALKS WITHIN SIGHT STEERS HIMSELF: entities/moves.js, which came after this and keeps to the side it has
+         chosen. The step aside given here was chosen again every frame, left or right by the sign of a millimetre, and an
+         agent behind anybody at all swung thirty degrees each way five times a second; behind his own prisoner, whom he
+         has by the arm, for as long as he walked him. Here it is only the pace that is eased, and out of sight both.) */
+      const P2 = (q.pos.x - P.pos.x) * (q.pos.x - P.pos.x) + (q.pos.z - P.pos.z) * (q.pos.z - P.pos.z), steers = o && P2 < 900;
       for (let k = 0; k < NEARBY.length; k++) {
         const b = NEARBY[k];
-        if (b === q || b.dead || b === q.rage) continue;
+        if (b === q || b.dead || b === q.rage || (CBZ.moves && CBZ.moves.paired(q, b))) continue;
         const rx = b.pos.x - q.pos.x, rz = b.pos.z - q.pos.z;
         if (rx > reach || rx < -reach || rz > reach || rz < -reach) continue;
         const al = rx * dx + rz * dz;
@@ -710,7 +715,7 @@
       }
       if (cap >= run) continue;
       if (!o) { q._boardRun = false; if (cap < q.baseSpeed) { m.b0 = q.baseSpeed; q.baseSpeed = m.b = cap; } continue; }
-      const w = 0.9 * (1 - near / reach);
+      const w = steers ? 0 : 0.9 * (1 - near / reach);
       m.o = o; m.s0 = o.speed; m.x0 = o.vffX || 0; m.z0 = o.vffZ || 0;
       o.speed = m.s = cap; o.vffX = m.x = m.x0 + dz * side * w; o.vffZ = m.z = m.z0 - dx * side * w;
     }

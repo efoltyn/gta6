@@ -118,10 +118,12 @@
       ax: 0, az: 0,                  // low-passed avoidance push
       avA: 0, avD: 0, avV: null, slip: 0, tailT: 0, slim: false,   // the way round people, held (avoid)
       wx: 0, wz: 0, ex: null, ez: 0,   // how hard a wall holds him off (m/s, away from it), and where he left himself
+      qx: 0, qz: 0, want: 0, blk: 0,   // the velocity he wished for, how fast that is, and how long yet he counts as held up by something
+      avT: 0,                          // how long he keeps to the way round he has chosen
       restT: 0, setT: 0,             // how long he has stood; how long he has been setting off
       kx: 0, kz: 0, at: -1e9,        // what somebody else has sent him off at (push); when he was last stepped
       offT: 0,                       // how long he stays where a push has put him before he goes back to his place
-      stuckT: 0, stuckN: 0, goodT: 0, detourT: 0, detourS: 1,
+      stuckT: 0, stuckN: 0, goodT: 0, detourT: 0, detourS: 1, detB: 0, detF: false,      // (detB: how long the detour itself has been shut; detF: turned round once)
       gx: null, gz: null,            // the goal the arrival latch belongs to
       ldt: 0,                        // how long the last step was
       id: (motor._seq = (motor._seq || 0) + 1),
@@ -134,7 +136,7 @@
   // forget motion (teleport, spawn, seat, death): the next step starts from rest
   function reset(m, pos) {
     if (!m) return;
-    m.vx = m.vz = 0; m.speed = 0; m.gs = 0; m.arrived = false; m.ax = m.az = 0; m.avA = m.avD = 0; m.avV = null; m.slip = m.tailT = 0; m.slim = false; m.wx = m.wz = 0; m.ex = null; m.setT = 0; m.kx = m.kz = m.offT = 0;
+    m.vx = m.vz = 0; m.speed = 0; m.gs = 0; m.arrived = false; m.ax = m.az = 0; m.avA = m.avD = 0; m.avV = null; m.slip = m.tailT = 0; m.slim = false; m.wx = m.wz = m.qx = m.qz = m.want = m.blk = m.avT = 0; m.ex = null; m.setT = 0; m.kx = m.kz = m.offT = 0;
     m.stuckT = 0; m.stuckN = 0; m.goodT = 0; m.detourT = 0; m.fhx = null; m.fhz = null;
     m.lx = pos ? pos.x : null; m.lz = pos ? pos.z : null; m.ldt = 0;
   }
@@ -162,6 +164,14 @@
   const SEE = 7, FAN = 6, FAN_A = [0, 0.10, 0.21, 0.36, 0.58, 0.88, 1.25], TAU_B = 0.55, NB = 12, SLIM = 0.85;
   const _av = { a: 0, v: Infinity, x: 0, z: 0, slip: 0 };
   const _nx = new Float64Array(NB), _nz = new Float64Array(NB), _nvx = new Float64Array(NB), _nvz = new Float64Array(NB), _nr = new Float64Array(NB);
+  /* WHOEVER IS IN HIS HANDS IS PART OF HIM. An agent with a man by the arm had that man for somebody in his way: round him
+     on the left, round him on the right, every frame, and pushed off him by the width of two shoulders besides. The holder
+     twitched eight degrees each way, the man at the end of his arm shook seven centimetres thirteen times a second, and
+     the two of them slid down the street (owner: "the person that they detain kind of glitches back and forth"). */
+  function paired(a, q) {
+    const S = a && a._verbS; if (!S || S.done || !q) return false;
+    return S.a === q || S.t === q || q._verbS === S || !!(q.isPlayer && (S.a && S.a.isPlayer || S.t && S.t.isPlayer));
+  }
   function avoid(m, pos, hx, hz, want, nbrs, nbrN, getPos, radius, dist, dt) {
     _av.a = 0; _av.v = Infinity; _av.x = 0; _av.z = 0; _av.slip = 0;
     if (!nbrs || !nbrN) return _av;
@@ -173,7 +183,7 @@
       const op = getPos ? getPos(o) : (o.pos || (o.group && o.group.position));
       if (!op || op === pos) continue;
       const om = o._mv;
-      if (om === m) continue;
+      if (om === m || paired(m.actor, o)) continue;
       const rx = op.x - pos.x, rz = op.z - pos.z, d2 = rx * rx + rz * rz;
       if (d2 > SEE * SEE || d2 < 1e-6) continue;
       const d = Math.sqrt(d2), ahead = rx * hx + rz * hz, R = radius + ((om && om.radius) || radius);
@@ -199,7 +209,7 @@
     // how far the way is clear along each heading; the nearest to the goal it leaves him
     const H = clamp(dist, 1.2, SEE), v = Math.max(want, 0.3), room = tight > 3 ? 0 : tight > 1 ? 0.07 : 0.15, was = m.avA || 0;
     const wall = Math.sqrt(m.wx * m.wx + m.wz * m.wz), nx = wall > 0.12 ? m.wx / wall : 0, nz = wall > 0.12 ? m.wz / wall : 0, SQUEEZE = m.slim ? 0.05 : 0.14;
-    let best = Infinity, bestA = 0, bestF = H, slim = false;
+    let best = Infinity, bestA = 0, bestF = H, slim = false, wasF = -1, wasS = false;
     for (let s = -FAN; s <= FAN; s++) {
       const a = s < 0 ? -FAN_A[-s] : FAN_A[s], c = Math.cos(a), q = Math.sin(a); let ux = (hx * c + rgx * q) * v, uz = (hz * c + rgz * q) * v;
       const into = ux * nx + uz * nz; if (into < 0) { ux -= into * nx; uz -= into * nz; }          // (along the wall is what is left of it)
@@ -220,8 +230,17 @@
         cf = slow + (tf * tf * u2 - 2 * H * tf * on) / (H * H); cg = slow + (tg * tg * u2 - 2 * H * tg * on) / (H * H);
       } else { cf = (H * H + f * f - 2 * H * f * c) / (H * H); cg = (H * H + g * g - 2 * H * g * c) / (H * H); }
       const own = (s < 0 ? 0.04 : 0) + 0.05 * Math.abs(a - was); cf += own; cg += own + SQUEEZE;
+      if (a === was) { wasS = cg < cf; wasF = wasS ? g : f; }
       if (cf < best) { best = cf; bestA = a; bestF = f; slim = false; }
       if (cg < best) { best = cg; bestA = a; bestF = g; slim = true; }
+    }
+    /* WHAT HE HAS CHOSEN HE KEEPS TO, for the length of a step. Two who meet each looked again every picture: both went
+       to the right, so for both the way ahead was free again, so both went straight, so.. a man in a crowd wagged ten
+       degrees five times a second. He looks again after a step, or at once when his way has closed. */
+    if (m.avT > 0) m.avT -= dt;
+    if (bestA !== was) {
+      if (m.avT > 0 && wasF > Math.min(1.1, bestF * 0.8)) { bestA = was; bestF = wasF; slim = wasS; }
+      else m.avT = 0.45;
     }
     m.slim = slim;
     if (bestF < H) _av.v = bestF / TAU_B;
@@ -297,9 +316,25 @@
     // wall resolver / a shove did to it after we wrote it
     m.lx = pos.x; m.lz = pos.z;
     // (what was done to him since he stepped, held a while: a wall he walks along is felt only when he leans on it)
-    if (m.ex != null && lod === 0) {
-      const px = (pos.x - m.ex) / dt, pz = (pos.z - m.ez) / dt, on = px * px + pz * pz > 0.01 && px * px + pz * pz < 36, k = 1 - Math.exp(-(on ? 12 : 1.6) * dt);
-      m.wx += ((on ? px : 0) - m.wx) * k; m.wz += ((on ? pz : 0) - m.wz) * k;
+    /* WHAT STOPS HIM STOPS HIS LEGS. Every collider in the game (a wall, a post, a car, a man) put a body back out of
+       itself and said nothing to the motor: it kept the whole of its speed, so the next step drove him in again just as
+       deep. A man running at a doorpost went in and out of it by sixteen centimetres, thirty times a second; two people
+       breast to breast shook. The part of his speed that goes into what holds him is gone the moment it holds him, as
+       in any mover (what is left runs along the wall); what he WANTS goes on being felt (m.wx: the way round, m.blk: stuck). */
+    if (m.blk > 0) m.blk -= dt;
+    if (m.ex != null) {
+      const qx = pos.x - m.ex, qz = pos.z - m.ez, q2 = qx * qx + qz * qz, on = q2 > 1e-6 && q2 < 0.49;
+      let hx = 0, hz = 0;
+      if (on) {
+        const q = Math.sqrt(q2), ux = qx / q, uz = qz / q, into = m.vx * ux + m.vz * uz, wish = -(m.qx * ux + m.qz * uz), hold = Math.max(q / dt, wish);
+        if (into < 0) { m.vx -= ux * into; m.vz -= uz * into; }
+        if (wish > 0.1) m.blk = 0.2;
+        if (hold > 0.1) { hx = ux * Math.min(6, hold); hz = uz * Math.min(6, hold); }
+      }
+      if (lod === 0) {
+        const k = 1 - Math.exp(-(hx || hz ? 12 : 1.6) * dt);
+        m.wx += (hx - m.wx) * k; m.wz += (hz - m.wz) * k;
+      }
     }
 
     const vffX = o.vffX || 0, vffZ = o.vffZ || 0;
@@ -366,6 +401,9 @@
       // STUCK DETOUR: a committed side-step for a moment, then straight again
       if (m.detourT > 0) {
         m.detourT -= dt;
+        // (shut that way too: the other way, now. He used to lean on it till the time was up, and once more, four times over)
+        if (m.blk > 0 && m.gs < want * 0.2) m.detB += dt; else m.detB = 0;
+        if (m.detB > 0.3 && !m.detF) { m.detF = true; m.detB = 0; m.detourS = -m.detourS; m.detourT = Math.max(m.detourT, 0.8 + 0.6 * m.stuckN); }
         const c = Math.cos(1.45), s = Math.sin(1.45) * m.detourS;
         const nx = hx * c - hz * s, nz = hx * s + hz * c;
         hx = nx; hz = nz;
@@ -436,12 +474,14 @@
     // his head is round before his feet are, and near somebody's shoulder his own gives way (character.js)
     const rig = lod === 0 && m.actor && m.actor.char;
     if (rig) { rig._turnTo = wrap(faceWant - m.yaw); rig._slip = m.arrived ? 0 : m.slip; }
-    const rate = (o.turnRate || turnRate(vNow) * (calm ? 0.72 : 1)) * dt;
+    // (with a man in his hands he turns the two of them: no faster than the other can be walked round him)
+    const S = m.actor && m.actor._verbS, both = S && !S.done && S.a === m.actor && S.phase === "hold" && !S.tFree;
+    const rate = Math.min(both ? 2.2 : 1e9, o.turnRate || turnRate(vNow) * (calm ? 0.72 : 1)) * dt;
     if (lod >= 2 && !o.face) m.yaw = want > 0.05 ? turnToward(m.yaw, faceWant, rate * 2) : m.yaw;
     else m.yaw = turnToward(m.yaw, faceWant, rate);
 
     // ---- TURN IN PLACE: forward speed gated by how well we face the travel
-    let wantG = want;
+    let wantG = m.want = want;
     if (!o.strafe && want > 0.05 && lod < 2) {
       const e = Math.abs(wrap(Math.atan2(wx, wz) - m.yaw));
       const g = clamp((Math.cos(e) - 0.15) / 0.75, 0, 1);
@@ -464,6 +504,7 @@
     } else if (vNow < 0.12) m.restT += dt; else m.restT = 0;
     if (m.setT > 0) { m.setT -= dt; const k = 0.19 / Math.max(0.19, wantG); wx *= k; wz *= k; }      // (over his toes, both feet still down: under what the legs call walking)
 
+    m.qx = wx; m.qz = wz;
     // ---- velocity with acceleration limits --------------------------------
     let ex = wx - m.vx, ez = wz - m.vz;
     const el = Math.hypot(ex, ez);
@@ -499,7 +540,11 @@
       const nN = o.nbrN != null ? o.nbrN : o.nbrs.length, HARD = radius * 2 * (m.slim ? 0.80 : 0.82);
       for (let i = 0; i < nN; i++) {
         const q = o.nbrs[i];
-        if (!q || q._mv === m) continue;
+        if (!q || q._mv === m || paired(m.actor, q)) continue;
+        /* (ONE RULE FOR TWO BODIES. Whoever the contact pass has, systems/humancontact.js, it keeps apart, by the way round they
+           stand; this circle was a second opinion at another distance, and the two of them handed people back and forth.
+           What is left here is who that pass never sees: the crowd that is drawn by the card.) */
+        if (m.actor && m.actor._contactIndex != null && (q._contactIndex != null || q === CBZ.player)) continue;
         const op = o.getPos ? o.getPos(q) : (q.pos || (q.group && q.group.position));
         if (!op || op === pos) continue;
         const rx = pos.x - op.x, rz = pos.z - op.z, d2 = rx * rx + rz * rz;
@@ -513,16 +558,21 @@
     m.speed = Math.hypot(m.vx, m.vz); m.ex = pos.x; m.ez = pos.z;
 
     // ---- stuck recovery ---------------------------------------------------
-    const trying = !m.arrived && wantG > 0.3 && dist > stop + 0.5 && m.speed > wantG * 0.5;
+    const trying = !m.arrived && wantG > 0.3 && dist > stop + 0.5 && (m.speed > wantG * 0.5 || m.blk > 0);
     if (trying) {
-      if (m.gs < wantG * 0.22) { m.stuckT += dt; m.goodT = 0; }
+      if (m.detourT > 0) m.stuckT = 0;
+      else if (m.gs < wantG * 0.22) { m.stuckT += dt; m.goodT = 0; }
       else { m.stuckT = Math.max(0, m.stuckT - dt * 2); m.goodT += dt; if (m.goodT > 2) m.stuckN = 0; }
       if (m.stuckT > 1.0 && m.detourT <= 0) {
         m.stuckT = 0;
         // one side per episode (committed, never see-sawing), each retry longer
-        if (m.stuckN === 0) m.detourS = (m.id & 1) ? 1 : -1;
+        // (the side that what holds him leaves open; square on to it, by who he is)
+        if (m.stuckN === 0) {
+          const sd = (dist > 1e-4 ? (m.wz * dx - m.wx * dz) / dist : 0), wl = Math.hypot(m.wx, m.wz);
+          m.detourS = Math.abs(sd) > 0.15 * wl && wl > 0.1 ? (sd > 0 ? 1 : -1) : (m.id & 1) ? 1 : -1;
+        }
         else if (m.stuckN === 4) m.detourS = -m.detourS;   // that side is a dead end: try the other
-        m.stuckN++;
+        m.stuckN++; m.detB = 0; m.detF = false;
         m.detourT = Math.min(3, 0.8 + 0.6 * m.stuckN);
       }
     } else { m.stuckT = 0; }
@@ -558,6 +608,11 @@
   /* Turn a standing body toward a yaw at the gait's own rate (the one
      place every "face the player / face the desk / face the threat" should
      go through — the old code wrote rotation.y directly, a snap). */
+  /* WHO TURNS HIM. A body whose legs are on their way somewhere (turning on the spot to set out counts) is turned by them.
+     Whatever would have him look at something, somebody he brushed, somebody he talks to, asks here first: it wrote its own
+     five degrees after the walk had written the other way, "so this write is the one that renders", and the walk wrote
+     them back. His head and his shoulders are free to look all the while. */
+  function turns(a) { const m = a && a._mv; return !!(m && (CBZ.now || 0) - m.at < 90 && !m.arrived && m.want > 0.05); }
   function face(m, yaw, want, dt, rate) {
     if (m.yaw == null || yaw != null) m.yaw = yaw != null ? yaw : (m.yaw || 0);
     m.yaw = turnToward(m.yaw, want, (rate || turnRate(m.gs || 0)) * dt);
@@ -810,7 +865,7 @@
   }
 
   CBZ.moves = Object.assign(CBZ.moves || {}, {
-    GAIT, gaitOf, turnRate, motor, reset, step, push, face, faceAt, look, lookRelax, lodFor,
+    GAIT, gaitOf, turnRate, motor, reset, step, push, face, turns, paired, faceAt, look, lookRelax, lodFor,
     phaseDelta, formation, wrap, turnToward, ground, feet, kneelLegs,
     // collide() band for an AI body: the player's own feet clearance, so a
     // stair's soffit under a climber and a riser box are stood on, not walls

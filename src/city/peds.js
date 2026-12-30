@@ -9340,7 +9340,7 @@
     // (a keeper walked to the vault at gunpoint squeezes past his colleagues
     // at their windows: city/keepers.js _keepThrough)
     if (lod === 0 && (d2 == null || d2 < 900) && !ped._keepThrough && (cmdSpd > 0 || o.vffX || o.vffZ)) {
-      const n = gatherNbrs(ped, order ? !!order._street : st === "walk" || st === "wander");
+      const n = gatherNbrs(ped, order ? !!order._street || !!ped._protRole : st === "walk" || st === "wander");
       if (n) { o.nbrs = _nbrO; o.nbrN = n; }
     }
     // A BODY AT REST LOOKS HEAD FIRST (CBZ.moves.look): a detail agent's
@@ -9417,9 +9417,10 @@
        detour (CBZ.moves) — the old random +/-1.5 rad sidestep re-rolled its
        side every time and see-sawed. A routed body is walking the long way,
        not stuck. A fighter whose picked spot proved unreachable drops it. */
-    if (!order && m.speed > 0.3 && !m.arrived && dist > 0.5) {
+    const trying = m.blk > 0 ? Math.max(m.speed, m.want) : m.speed;      // (what holds him up has his speed: entities/moves.js)
+    if (!order && trying > 0.3 && !m.arrived && dist > 0.5) {
       const moved = Math.hypot(ped.pos.x - _px0, ped.pos.z - _pz0);
-      if (moved < m.speed * dt * 0.4) {
+      if (moved < trying * dt * 0.4) {
         ped._stuck = (ped._stuck || 0) + dt;
         if (ped._stuck > (!along && CBZ.pedNav && CBZ.pedNav.owns(ped) ? 5 : 0.45)) {          // (the long way round is no reason to stand for two minutes)
           ped._stuck = 0; if (along) { ped._sideNav = true; } else {

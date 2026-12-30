@@ -1274,7 +1274,15 @@
        that: 43 cm apart, a trunk in a forearm.) */
     if (!pa && !pb && !remote && !inFight) {
       if (overlap <= SLOP) close = 0;
-      else close = (overlap - SLOP) * SOFT;
+      else {
+        close = (overlap - SLOP) * SOFT;
+        /* A MAN WHO WALKS INTO SOMEBODY STOPS THERE; HE DOES NOT BOUNCE. What the two of them closed by since the last pass is
+           taken back whole (that is the stop, and entities/moves.js takes the speed that did it), what they overlapped by
+           before that they ease out of, at a slow step. The whole of it in one picture threw a stroller three centimetres
+           back out of everybody he touched. */
+        const closed = stamped ? Math.max(0, (r0x - dx) * nx + (r0z - dz) * nz) : 0;
+        close = Math.min(close, closed + 0.5 * Math.min(passDt, 0.1));
+      }
     }
     if (close > 0) {
       ap.x -= nx * close * wA; ap.z -= nz * close * wA;
@@ -2292,11 +2300,14 @@
      A blow that lands is already on his surface (the strike holds it
      there), so it leaves nothing for this stage to act on.) */
   const _dr = { depth: 0, i: -1, j: -1, nx: 0, ny: 1, nz: 0, s: 0, qx: 0, qy: 0, qz: 0, rb: 0, rr: 0 };
-  function rootStage(A, B, PA, PB, chA, chB, all, dA, dB) {
+  /* ease: TWO WHO ONLY PASS EACH OTHER ARE EASED APART, not put apart. The whole of the overlap in the frame it is found is
+     for blows; between two people on a pavement it is a swinging thigh that is found, and each of them hopped up to eleven
+     centimetres sideways at every stride. A step aside goes at the pace of a step aside. */
+  function rootStage(A, B, PA, PB, chA, chB, all, dA, dB, ease) {
     let mA = all ? M_ALL : M_TRUNK, mB = all ? M_ALL : M_TRUNK;
     if (!all && chA.kickT > 0) mA &= ~(chA.kickLeg === "l" ? 1 << 7 : 1 << 9);
     if (!all && chB.kickT > 0) mB &= ~(chB.kickLeg === "l" ? 1 << 7 : 1 << 9);
-    for (let it = 0; it < 3; it++) {
+    for (let it = 0; it < (ease ? 1 : 3); it++) {
       if (!deepest(PA, mA, PB, mB, _d2, 0.006)) return;
       let nx = _d2.nx, nz = _d2.nz, nh = Math.hypot(nx, nz);
       const ap = posOf(A), bp = posOf(B);
@@ -2376,6 +2387,7 @@
       if (A._remote) wA = 0;
       if (B._remote) wB = 0;
       if (wA <= 0 && wB <= 0) return;
+      if (ease) push = Math.min(push, 1.8 * Math.min(passDt, 0.05));
       if (wA > 0) moveRoot(A, chA, PA, nx * push * wA, nz * push * wA);
       if (wB > 0) moveRoot(B, chB, PB, -nx * push * wB, -nz * push * wB);
       AU.rootPushes++;
@@ -2509,7 +2521,7 @@
         }
         }
         if (!grip && !over && !A._bcSkip && !B._bcSkip) {
-          rootStage(A, B, PA, PB, chA, chB, false, dA, dB);
+          rootStage(A, B, PA, PB, chA, chB, false, dA, dB, casualWalk && !isPlayer(A) && !isPlayer(B));
           if (!casualWalk && deepest(PA, mm, PB, mm, _d, 0) && _d.depth > 0.008) rootStage(A, B, PA, PB, chA, chB, true, dA, dB);
         }
         let left = 0;

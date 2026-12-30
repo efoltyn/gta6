@@ -413,7 +413,21 @@
   }
 
   // ---- bodies: walking somebody nobody else walks, and handing a walk to peds.js --
-  function faceTo(o, x, z) { if (o.group && o.group.rotation) o.group.rotation.y = Math.atan2(x - o.pos.x, z - o.pos.z); }
+  // (a man turns at a man's pace, by the one motor: entities/moves.js. With no dt it is a stage direction and is done at once)
+  function faceTo(o, x, z, dt) {
+    const r = o.group && o.group.rotation; if (!r) return;
+    const dx = x - o.pos.x, dz = z - o.pos.z, yaw = Math.atan2(dx, dz), M = CBZ.moves;
+    if (dx * dx + dz * dz < 0.04) return;                 // (on top of it there is no way to face)
+    r.y = dt > 0 && M && M.face ? M.face(M.motor(o), r.y, yaw, dt) : yaw;
+  }
+  // at rest where he is: no order, no errand
+  function rest(o) {
+    const PR = CBZ.protection;
+    if (PR && PR.release && CBZ.cityPeds && CBZ.cityPeds.indexOf(o) >= 0) safe(function () { PR.release(o); });
+    o.speed = 0; if (o.state !== "ko") o.state = "idle";
+    if (o.target && o.target.set) o.target.set(o.pos.x, 0, o.pos.z);
+  }
+  const _walkO = { speed: 0, stop: 0, accel: 3.6, radius: 0.32, lod: 0, nbrs: null, nbrN: 0 };
   function goTo(o, x, z, spd, dt, stop) {
     const dx = x - o.pos.x, dz = z - o.pos.z, d = Math.hypot(dx, dz);
     stop = stop == null ? 0.4 : stop;
@@ -430,21 +444,24 @@
     const wx = w ? w.x : x, wz = w ? w.z : z;
     const PR = CBZ.protection;
     if (PR && PR.moveToward && CBZ.cityPeds && CBZ.cityPeds.indexOf(o) >= 0) {
-      if (d <= stop) { if (PR.release) safe(function () { PR.release(o); }); o.state = "idle"; o.speed = 0; faceTo(o, x, z); return d; }
+      if (d <= stop) { rest(o); faceTo(o, x, z, dt); return d; }
       PR.moveToward(o, wx, wz, spd, dt);
       return d;
     }
-    // a body no brain walks while it works for us (a cop: police.js yields him)
+    /* A body no brain walks while it works for us (a cop: police.js yields him) walks by the same motor as everybody else.
+       He used to be slid at one speed, from standing to that and from that to standing in one picture, and turned to the
+       next corner of his way the same: whoever he had by the arm swung round him at every corner. The step goes through the
+       one mover (systems/bodymove.js): swept, so a walked prisoner or his officer never cuts a corner through a wall */
     let sp = 0;
-    if (d > stop) {
-      const ex = wx - o.pos.x, ez = wz - o.pos.z, ed = Math.hypot(ex, ez) || 1;
-      const s = Math.min(w ? ed : d - stop, spd * dt);
-      // the march goes through the one mover (systems/bodymove.js): swept,
-      // so a walked prisoner or his officer never cuts a corner through a wall
-      if (CBZ.bodyMove) CBZ.bodyMove(o.pos, ex / ed * s, 0, ez / ed * s, MARCH_O);
-      else { o.pos.x += ex / ed * s; o.pos.z += ez / ed * s; }
-      sp = dt > 0 ? s / dt : 0;
-      faceTo(o, wx, wz);
+    const M = CBZ.moves, m = M && o.group && o.group.rotation ? M.motor(o) : null;
+    if (m) {
+      const x0 = o.pos.x, z0 = o.pos.z, n = CBZ.cityNbrs ? safe(function () { return CBZ.cityNbrs(o, false, null); }) | 0 : 0;
+      _walkO.speed = spd; _walkO.stop = w ? 0.2 : stop * 0.8; _walkO.leg = !!w; _walkO.nbrs = n ? CBZ.cityNbrs.list : null; _walkO.nbrN = n;
+      M.step(m, o.pos, o.group.rotation.y, wx, wz, _walkO, dt);
+      _walkO.nbrs = null; o.group.rotation.y = m.yaw;
+      const sx = o.pos.x - x0, sz = o.pos.z - z0;
+      if (CBZ.bodyMove && (sx || sz)) { o.pos.x = x0; o.pos.z = z0; CBZ.bodyMove(o.pos, sx, 0, sz, MARCH_O); }
+      sp = m.gs;
     }
     o.speed = sp;
     if (o.target && o.target.set) o.target.set(o.pos.x, 0, o.pos.z);
@@ -454,12 +471,10 @@
   }
   function stand(o, faceAt, dt) {
     if (!o || o.dead) return;
-    if (o._verbS && !o._verbS.done) return;
-    const PR = CBZ.protection;
-    if (PR && PR.release && CBZ.cityPeds && CBZ.cityPeds.indexOf(o) >= 0) safe(function () { PR.release(o); });
-    o.speed = 0; o.state = o.state === "fight" ? "idle" : o.state;
-    if (o.target && o.target.set) o.target.set(o.pos.x, 0, o.pos.z);
-    if (faceAt && faceAt.pos) faceTo(o, faceAt.pos.x, faceAt.pos.z);
+    // (with the man at the end of his arm he stands as he is: there is no turning to somebody who turns with you)
+    if (o._verbS && !o._verbS.done) { if (o._verbS.verb === "escort" && o._verbS.a === o) rest(o); return; }
+    rest(o);
+    if (faceAt && faceAt.pos) faceTo(o, faceAt.pos.x, faceAt.pos.z, dt || 0.016);
     if (CBZ.animChar && o.char && !(CBZ.cityPeds && CBZ.cityPeds.indexOf(o) >= 0)) safe(function () { CBZ.animChar(o.char, 0, dt || 0.016); });
   }
   // his hands go up and he stays where he is told
@@ -943,13 +958,15 @@
     if (rstate(t) === "cuffed" && !(Rs && Rs.escort && VB())) { t.restraint.state = "escorted"; t.restraint.officer = L; }
     // you walked off (or drove off): the agent stands with him and keeps him
     if (!P || !P.pos || P.dead || P.driving || dist(P, t) > HOLD_FAR) { stand(L, t, dt); placeEscorted(j, L); return; }
-    // at your shoulder, on his side of you
+    /* AT YOUR SHOULDER, ON HIS SIDE OF YOU. He sets out when you have gone a step and a half further than that and stops when
+       he is there again, and he comes as fast as he is far: it was one line for both, 0.7 m, and one speed or another, so
+       at your pace he started and stopped at every stride. Nearer than that he stays as he stands: he was sent back
+       out to the ring, and turned his back on you to go there, prisoner and all. */
     let ax = L.pos.x - P.pos.x, az = L.pos.z - P.pos.z;
-    const n = Math.hypot(ax, az);
-    if (n < 0.01) { ax = 1; az = 0; } else { ax /= n; az /= n; }
-    const gx = P.pos.x + ax * HOLD_GAP, gz = P.pos.z + az * HOLD_GAP;
-    const dd = hyp(L.pos.x, L.pos.z, gx, gz);
-    goTo(L, gx, gz, dd > 6 ? 3.4 : dd > 2 ? 2.2 : WALK, dt, 0.7);
+    const n = Math.hypot(ax, az) || 1, far = n - HOLD_GAP;
+    ax /= n; az /= n;
+    j.along = far > (j.along ? 0.6 : 1.5);
+    if (j.along) goTo(L, P.pos.x + ax * HOLD_GAP, P.pos.z + az * HOLD_GAP, Math.min(3.4, WALK + Math.max(0, far - 0.8) * 0.6), dt, 0.15); else rest(L);
     placeEscorted(j, L);
   }
   // ---- the four choices --------------------------------------------------------------
@@ -1331,7 +1348,7 @@
   function stepLoad(j, dt) {
     const t = j.t, car = j.car, L = lead(j);
     const s = rstate(t), H = L && s === "boarding" && CBZ.boarding && CBZ.boarding.helpSpot ? CBZ.boarding.helpSpot(t) : null;
-    if (H) { if (goTo(L, H.x, H.z, WALK, dt, 0.12) < 0.35) faceTo(L, H.fx, H.fz); } else if (L) stand(L, car, dt);
+    if (H) { if (goTo(L, H.x, H.z, WALK, dt, 0.12) < 0.35) faceTo(L, H.fx, H.fz, dt); } else if (L) stand(L, car, dt);
     if (s === "in_vehicle") {
       if (!j.seated) {
         j.seated = true; STATS.seated++; j.pt = 0;
