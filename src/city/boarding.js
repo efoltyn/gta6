@@ -1874,7 +1874,10 @@
     if (ride) return row === 0 ? "Ride up front" : "Ride in back";
     return row === 0 ? "Front seat" : row === 1 ? "Back seat" : "Third row";
   }
-  let doorCar = null;
+  let doorCar = null, driverDoor = false;
+  CBZ.boarding.driverPromptFor = function (car) {
+    return doorCar === car && driverDoor && !!CBZ.prisonPromptVisible?.("car-door");
+  };
   CBZ.cityDoorEnter = function () {
     const car = doorCar;
     if (!car || car.dead || !CBZ.cityEnterVehicle) return false;
@@ -1913,7 +1916,7 @@
     }
     if (!car) return;
     const verb = pick.mode === "drive" ? (jackable(car) ? "Pull out" : "Drive") : seatLabel(pick.seat, pick.mode === "ride");
-    doorCar = car;
+    doorCar = car; driverDoor = pick.mode === "drive";
     CBZ.prisonPrompt("car-door", "@cityDoorEnter", verb, { at: _dw, d2: d2, key: "F", city: true });
   });
   function jackable(car) {

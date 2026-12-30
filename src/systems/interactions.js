@@ -428,6 +428,10 @@
 
   // The shown BOUND pin for a key, if any: { at, d2, id } (city/interactions.js
   // weighs it against the card's target to decide who owns the press).
+  CBZ.prisonPromptVisible = function (id) {
+    const p = pills.get(id);
+    return !!(p && p.shown && frameNo - p.frame <= 2);
+  };
   CBZ.prisonPromptShownFor = function (key) {
     key = String(key || "e").toLowerCase();
     let hit = null;
