@@ -259,8 +259,9 @@
       let ms = CBZ.cardUp ? 24 : J.ms ? J.ms() : load > 1 ? 1.5 : load ? 2.5 : 4;
       /* AND WHO HAS WAITED LONG IS GIVEN MORE. On a phone that is always behind, a millisecond and a half a step was less than
          what comes in: at a bank corner a hundred bodies, guns and shelves stood in line, the police behind them, and nobody
-         came. From the first second to the fifth that the head of the line has stood there its share grows, to five more. */
-      if (J.rank < 2) ms += 5 * Math.max(0, Math.min(1, (t0 - J.t - 1000) / 4000));
+         came. From the first second to the fifth that the head of the line has stood there its share grows, to five more; what is only better done beforehand gets two more, from the tenth to the twentieth. */
+      const age = (t0 - J.t) / 1000;
+      ms += J.rank < 2 ? 5 * Math.max(0, Math.min(1, (age - 1) / 4)) : 2 * Math.max(0, Math.min(1, (age - 10) / 10));
       if (performance.now() - t0 >= ms) return;
       onePiece(J);
       if (busy && performance.now() - t0 >= 1) return;
