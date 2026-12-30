@@ -223,10 +223,10 @@
      square fields of directions (+x for both sides, +z, -z, up, down). Smooth, closed under the jaw where the neck joins, without
      the ears. `level` is < 0 inside, 0 on the skin, and 1 at twice as far out. */
   const GN = 44, GP = 3, GW = GN + 1 + 2 * GP, CU = 0.30, CZ = -0.01, AXM = [[0, 1, 2, 1], [2, 0, 1, 1], [2, 0, 1, -1], [1, 0, 2, 1], [1, 0, 2, -1]];      // [major axis, u, v, sign]
-  function fields(F, L, U) {
+  function* fieldSteps(F, L, U) {
     const T = AXM.map(() => new Float32Array(GW * GW)), Q = new Float32Array(L.nf * 3), I = L.tri, S = GN / 2;
     for (let i = 0; i < L.nf; i++) { Q[i * 3] = F[i * 3] / U[0]; Q[i * 3 + 1] = F[i * 3 + 1] / U[1] - CU; Q[i * 3 + 2] = F[i * 3 + 2] / U[2] - CZ; }
-    for (let t = 0; t < I.length / 2; t += 3) {                            // (the right half alone: the fields are the same for both)
+    for (let t = 0; t < I.length / 2; t += 3) { if (t % 600 === 0) yield;   // (the right half alone: the fields are the same for both)
       const a = I[t], b = I[t + 1], c = I[t + 2], ka = KIND[L.half[a]], kb = KIND[L.half[b]], kc = KIND[L.half[c]]; if (ka === 1 || (ka === 3 && kb === 3 && kc === 3) || ka === 2 || kb === 2 || kc === 2) continue;
       for (let f = 0; f < 5; f++) {
         const [M, A, B, sg] = AXM[f], ma = Q[a * 3 + M] * sg, mb = Q[b * 3 + M] * sg, mc = Q[c * 3 + M] * sg; if (ma < 0.03 || mb < 0.03 || mc < 0.03) continue;
@@ -238,7 +238,7 @@
     }
     for (let f = 0; f < 5; f++) {
       const [M, A, B, sg] = AXM[f], G = T[f], d = [0, 0, 0], low = (m) => (d[1] * m + CU) * U[1] < under((d[2] * m + CZ) * U[2]);
-      heal(G);                                                             // (the ear's root, the eye; then the neck is cut off along the jaw)
+      yield; heal(G); yield;                                               // (the ear's root, the eye; then the neck is cut off along the jaw)
       for (let y = 0; y < GW; y++) for (let x = 0; x < GW; x++) { const o = y * GW + x, m = G[o] || 1; d[M] = sg; d[A] = (x - GP) / S - 1; d[B] = (y - GP) / S - 1; if (!low(m)) continue; let lo = 0, hi = m; for (let i = 0; i < 16; i++) { const q = (lo + hi) / 2; if (low(q)) hi = q; else lo = q; } G[o] = lo; }
     }
     return T;
@@ -250,10 +250,10 @@
   }
   // the same head without its features: what a fringe, a mask or a visor hangs over
   const BL = new Float64Array(225); for (let j = -7; j <= 7; j++) for (let i = -7; i <= 7; i++) BL[(j + 7) * 15 + i + 7] = Math.exp(-(i * i + j * j) / 18);
-  function plainOf(T) {
+  function* plainSteps(T) {
     const O = T.map((G) => G.slice()), G = T[1], H = O[1], S = GN / 2, W = new Float32Array(GW * GW), A = new Float32Array(GW * GW), R = 7;
     for (let y = 0; y < GW; y++) for (let x = 0; x < GW; x++) { const u = Math.abs((x - GP) / S - 1), v = (y - GP) / S - 1; A[y * GW + x] = u < 0.20 && v > -0.62 && v < 0.02 ? 0.03 : u < 0.62 && u > 0.1 && Math.abs(v - 0.02) < 0.14 ? 0.15 : 1; W[y * GW + x] = (1 - sm((u - 0.62) / 0.34)) * sm((v + 0.98) / 0.25) * (1 - sm((v - 0.20) / 0.30)); }
-    for (let y = 0; y < GW; y++) for (let x = 0; x < GW; x++) { const o = y * GW + x; if (!W[o]) continue; let s = 0, n = 0; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= GW || Y >= GW) continue; const w = A[Y * GW + X] * BL[(j + R) * 15 + i + R]; s += w * G[Y * GW + X]; n += w; } H[o] = lerp(G[o], Math.max(s / n, Math.min(G[o], s / n + 0.004)), W[o]); }
+    for (let y = 0; y < GW; y++, y % 4 || (yield)) for (let x = 0; x < GW; x++) { const o = y * GW + x; if (!W[o]) continue; let s = 0, n = 0; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= GW || Y >= GW) continue; const w = A[Y * GW + X] * BL[(j + R) * 15 + i + R]; s += w * G[Y * GW + X]; n += w; } H[o] = lerp(G[o], Math.max(s / n, Math.min(G[o], s / n + 0.004)), W[o]); }
     return O;
   }
   // (squares of two ends and a middle: the level and its slope are both unbroken)
@@ -287,10 +287,13 @@
   }
   const _solid = {};
   // {face, plain}: a form's own head (or one person's, by id), with its features and without; "+m", "+f", "+t", "+c" the widest of a form
-  function solid(k) {
-    const key = typeof k === "number" ? "k" + k : k; if (_solid[key]) return _solid[key];
-    if (k === "kid") { const c = solid("c"), t = solid("t"), mx = (A, B) => A.map((G, f) => G.map((v, i) => Math.max(v, B[f][i]))); return (_solid.kid = { face: mx(c.face, t.face), plain: mx(c.plain, t.plain) }); }     // (the head that holds both young ones)
-    const L = layout(0), K = typeof k === "number" ? solve(k) : null, wide = !K && k[0] === "+", f = K ? K.form : wide ? k[1] : FORM[k] ? k : "m", face = fields(whole(K ? K.P : wide ? widest(f) : FORM[f], L, null), L, D.unit[f]), o = { face, get plain() { const p = plainOf(face); Object.defineProperty(o, "plain", { value: p }); return p; } };
+  // (a twentieth of a second on a phone, for each face that first puts on something that has to fit it: cut with pauses for whoever is being made in pieces)
+  const inSteps = (make) => { if (CBZ.cutWhole) return CBZ.cutWhole(make); const it = make(); let r; do r = it.next(); while (!r.done); return r.value; };
+  function solid(k) { return _solid[typeof k === "number" ? "k" + k : k] || inSteps(() => solidSteps(k)); }
+  function* solidSteps(k) {
+    const key = typeof k === "number" ? "k" + k : k; if (_solid[key]) return _solid[key]; yield;
+    if (k === "kid") { const c = yield* solidSteps("c"), t = yield* solidSteps("t"), mx = (A, B) => A.map((G, f) => G.map((v, i) => Math.max(v, B[f][i]))); return (_solid.kid = { face: mx(c.face, t.face), plain: mx(c.plain, t.plain) }); }     // (the head that holds both young ones)
+    const L = layout(0), K = typeof k === "number" ? solve(k) : null, wide = !K && k[0] === "+", f = K ? K.form : wide ? k[1] : FORM[k] ? k : "m", face = yield* fieldSteps(whole(K ? K.P : wide ? widest(f) : FORM[f], L, null), L, D.unit[f]), o = { face, _plain: null, get plain() { return o._plain || inSteps(function* () { if (!o._plain) { yield; o._plain = yield* plainSteps(face); } return o._plain; }); } };
     if (K) { const old = Object.keys(_solid).filter((q) => q[0] === "k" && q !== "kid"); if (old.length > 60) delete _solid[old[0]]; }
     return (_solid[key] = o);
   }
@@ -673,13 +676,20 @@
     };
     return (_und[base] = { at });
   }
-  function carry(g, form, id, alive, loose) {
-    const own = form[form.length - 1], K = solve(id), U = D.unit[own], B = form === own ? FORM[own] : widest(own), T = TRI[0], p = g.attributes.position, n = p.count, bind = g.userData.on || (g.userData.on = (() => {
-      // (hang: [x, y, z, how much of it] what it hangs from, if not from where it is; loose: over how many mm off the skin it stops minding it)
-      const W = underOf(form), H = g.userData.hang, o = new Float32Array(n * 6); for (let i = 0; i < n; i++) {
+  function* bindSteps(g, form, loose) {
+    const U = D.unit[form[form.length - 1]], T = TRI[0], p = g.attributes.position, n = p.count;
+    // (hang: [x, y, z, how much of it] what it hangs from, if not from where it is; loose: over how many mm off the skin it stops minding it)
+    if (!_und[form]) { underOf(form); yield; }
+    const W = underOf(form), H = g.userData.hang, o = new Float32Array(n * 6); for (let i = 0; i < n; i++) { if ((i & 63) === 63) yield;
         const far = H && H[i * 4 + 3] >= 0 ? H[i * 4 + 3] : -1, x = Math.abs(far < 0 ? p.getX(i) : H[i * 4]) * U[0], y = (far < 0 ? p.getY(i) : H[i * 4 + 1]) * U[1] - 90, z = (far < 0 ? p.getZ(i) : H[i * 4 + 2]) * U[2] - 8, w = W.at(x, y, z), h = far >= 0 ? far : loose ? 1 - sm((Math.hypot(x, y, z) - w[4] - 8) / loose) : 1;
         for (let k = 0; k < 3; k++) { o[i * 6 + k] = T[w[0] + k]; o[i * 6 + 3 + k] = w[1 + k] * h; }
-      } return o; })());
+      }
+    g.userData.on = o;
+  }
+  function carry(g, form, id, alive, loose) {
+    // (which skin each corner lies on is looked for once a shape: a head of long hair under a hat took a tenth of a second)
+    if (!g.userData.on) { const steps = () => bindSteps(g, form, loose), whole = () => { const it = steps(); while (!it.next().done); }; if (CBZ.cutFirst) CBZ.cutFirst(whole, steps); whole(); }
+    const own = form[form.length - 1], K = solve(id), U = D.unit[own], B = form === own ? FORM[own] : widest(own), T = TRI[0], p = g.attributes.position, n = p.count, bind = g.userData.on;
     const E = whole(K.P, layout(0), K.off), F = whole(B, layout(0), null), L = layout(0).left, P = new Float32Array(n * 3), go = (D1, scale) => { const A = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const right = p.getX(i) >= 0; for (let k = 0; k < 3; k++) { const v = bind[i * 6 + k], w = bind[i * 6 + 3 + k], o = (right ? v : L[v]) * 3; A[i * 3] += w * D1[o] / scale[0]; A[i * 3 + 1] += w * D1[o + 1] / scale[1]; A[i * 3 + 2] += w * D1[o + 2] / scale[2]; } } return A; };
     const D0 = new Float32Array(E.length); for (let i = 0; i < D0.length; i++) D0[i] = E[i] - F[i]; const A = go(D0, K.U); for (let i = 0; i < n; i++) { P[i * 3] = p.getX(i) + A[i * 3]; P[i * 3 + 1] = p.getY(i) + A[i * 3 + 1]; P[i * 3 + 2] = p.getZ(i) + A[i * 3 + 2]; }
     const G = new THREE.BufferGeometry(); for (const k in g.attributes) if (k !== "position") G.setAttribute(k, g.attributes[k]); G.setAttribute("position", attr(P, 3)); G.setIndex(g.index); G.userData = Object.assign({}, g.userData);

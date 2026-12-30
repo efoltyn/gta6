@@ -344,7 +344,7 @@
     Kit.prototype.buildSteps = function* (parent) {
       const BGU = THREE.BufferGeometryUtils, out = [];
       const mob = !!CBZ.isMobileDevice;
-      if (CBZ.facadeOpenings) { CBZ.facadeOpenings.apartGeos(Object.values(this.parts), true); yield; }      // (no face of one part in the plane of another's)
+      if (CBZ.facadeOpenings) { const F = CBZ.facadeOpenings, tired = CBZ.pacer && CBZ.pacer(); if (tired && F.apartGeosSteps) yield* F.apartGeosSteps(Object.values(this.parts), true, tired); else F.apartGeos(Object.values(this.parts), true); yield; }      // (no face of one part in the plane of another's)
       for (const k in this.parts) {
         const list = this.parts[k];
         if (!list || !list.length) continue;

@@ -2405,27 +2405,34 @@
     // room, a checkpoint or a vault keeps exactly what its owner drew.
     const fn = f.rect && (PLANS[f.prog] || (f.prog === "base" ? basePlan : null));
     if (!fn) { s.live[k] = { empty: true }; return false; }
-    const t0 = performance.now(), B = makeBuilder(s, f), bedStart = (CBZ.propBeds || []).length;
-    const seatStart = (CBZ.propSeats || []).length;
+    const t0 = performance.now(), B = makeBuilder(s, f);
     let done = false, worked = 0, from = t0;
+    // (what the plan registers is the floor's: taken down between its pauses, in which another house may be at it)
+    const beds = CBZ.propBeds ? [] : null, seats = [], took = function (b0, s0) { if (beds) for (const q of CBZ.propBeds.slice(b0)) beds.push(q); if (CBZ.propSeats) for (const q of CBZ.propSeats.slice(s0)) seats.push(q); };
+    s.half = { k: k, rec: function () { return Object.assign(B.drop(), { beds: beds, seats: seats.length ? seats : null }); } };
     try {
       try {
-        fn(B, f);
-        drawPlacements(B, s, k);
+        let plan = null;
+        for (;;) {
+          const b0 = (CBZ.propBeds || []).length, s0 = (CBZ.propSeats || []).length;
+          let more = false;
+          try { if (!plan) { plan = fn(B, f); more = !!(plan && plan.next); } else more = !plan.next().done; } finally { took(b0, s0); }
+          if (!more) break;
+          if (ms < 1e6 && performance.now() - from > ms) { worked += performance.now() - from; yield; from = performance.now(); }
+        }
+        const b0 = (CBZ.propBeds || []).length, s0 = (CBZ.propSeats || []).length;
+        drawPlacements(B, s, k); took(b0, s0);
       } catch (e) {
         STATS.errors++; STATS.lastError = String(e && e.stack || e);
         if (window.console) console.warn("[fitout] plan " + f.prog + " failed", e);
       }
-      const beds = CBZ.propBeds ? CBZ.propBeds.slice(bedStart) : null;
       // Fixed waiting rows have no pushable owner. Release their
       // interaction anchors with the floor, including aborted builds.
-      const seats = CBZ.propSeats && CBZ.propSeats.length > seatStart ? CBZ.propSeats.slice(seatStart) : null;
-      s.half = { k: k, rec: function () { return Object.assign(B.drop(), { beds: beds, seats: seats }); } };
-      if (ms < 1e6) { worked += performance.now() - from; yield; from = performance.now(); }          // (the plan is one breath: one to six thousandths of a second)
+      if (ms < 1e6) { worked += performance.now() - from; yield; from = performance.now(); }
       const it = B.finishSteps(s.b.group || (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene, ms); let r;
       while (!(r = it.next()).done) { worked += performance.now() - from; yield; from = performance.now(); }
       s.half = null;
-      s.live[k] = r.value; if (beds) r.value.beds = beds; if (seats) r.value.seats = seats;
+      s.live[k] = r.value; if (beds) r.value.beds = beds; if (seats.length) r.value.seats = seats;
       r.value.at = performance.now(); r.value.group.visible = true;
       done = true;
     } finally { if (!done && s.half) letGoHalf(s); }          // (nobody wants it any more, or it broke)

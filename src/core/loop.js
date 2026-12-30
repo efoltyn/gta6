@@ -228,13 +228,15 @@
      A throw ends that job and no other. In the menu and on pause nothing is taken up. */
   const piecesQ = [];
   let pieceMax = 0, pieceWho = "";
+  function lineUp(J) { let at = piecesQ.length; while (at && piecesQ[at - 1].rank > J.rank) at--; piecesQ.splice(at, 0, J); }
   CBZ.inPieces = function (it, opts) {
     const J = { it: it, rank: !opts ? 2 : opts.soon ? 0 : opts.near ? 1 : 2 + (opts.later | 0), name: (opts && opts.name) || "", ms: opts && opts.ms, done: false, value: undefined, busy: false,
       // (CBZ.hurry: somebody waits for it now; what is only better done beforehand is left out, core/fxwarm.js readySteps)
       finish: function () { const was = CBZ.hurry; CBZ.hurry = true; try { while (!J.done && !J.busy) onePiece(J); } finally { CBZ.hurry = was; } return J.value; },
-      drop: function () { J.done = true; } };
-    let at = piecesQ.length; while (at && piecesQ[at - 1].rank > J.rank) at--;
-    piecesQ.splice(at, 0, J);
+      drop: function () { J.done = true; },
+      // (it has become pressing: it goes to the head of the line, and is given `ms` of a step)
+      first: function (ms) { if (J.done) return; if (ms) J.ms = function () { return load > 1 ? Math.min(ms, 5) : ms; }; if (J.rank > 0) { const i = piecesQ.indexOf(J); if (i > 0) { piecesQ.splice(i, 1); J.rank = 0; lineUp(J); } else J.rank = 0; } } };
+    lineUp(J);
     return J;
   };
   function onePiece(J) {

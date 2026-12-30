@@ -392,7 +392,9 @@
   }
 
   // ---- STAND ONE UP ------------------------------------------------------------
-  function build(site, parent) {
+  function build(site, parent) { const it = steps(site, parent); for (;;) { const r = it.next(); if (r.done) return r.value; } }
+  // (a wreck, a tent, a net at a time when you come up the road to it: core/citystream.js. Whole it was a third of a second on a phone)
+  function* steps(site, parent) {
     if (!CBZ.kerbBake) return null;
     mats();
     const rng = lcg(Math.round(site.x * 13.7 + site.z * 7.9) ^ 0x4b17e5);
@@ -424,6 +426,7 @@
     // has another on top, one lies on its side, one stands on its nose's rims
     const N = 15, A0 = 0.112, SP = 0.776, RW = 21.3;
     for (let i = 0; i < N; i++) {
+      yield;
       const a = (A0 + SP * (i + 0.5) / N) * 2 * PI, R = RW + (rng() - 0.5) * 0.9, lx = Math.sin(a) * R, lz = Math.cos(a) * R, k = i % 5, g = a + SP * PI / N;
       if (k === 4) { put(solid, tin(), lx, lz, a - 0.05, { box: [1.1, 0.12, 1.9], tag: "tin" }); const q = turn(lx, lz, a, 2.1, 0); put(solid, tyres(), q[0], q[1], rng() * 6, { box: [0.76, 0.89, 0.8], tag: "tyres" }); const w = turn(lx, lz, a, -2.2, 0.3); put(solid, bags(), w[0], w[1], a, { box: [1.25, 0.24, 1.0], tag: "bags" }); }
       else {
@@ -433,16 +436,18 @@
         if (!side && i % 3 === 1) put(solid, hulk((i + 1) & 1), lx, lz, y + 0.24 * (i & 2 ? 1 : -1), { y: 1.08, tilt: 0.05, roll: 0.04 });
         spots.push([camp.w(lx, lz).x, camp.w(lx, lz).z, 2.6, 0x3a3027, 0.4]);
       }
+      yield;
       const slew = (rng() - 0.5) * 0.12; if (i === 8) continue;            // (the hole behind the cage: a man wide, and no bags before it)
       put(solid, bags(), Math.sin(g) * (RW - 1.3), Math.cos(g) * (RW - 1.3), g + slew, { box: [1.25, 0.24, 1.0], tag: "bags" });
       camp.posts.cover.push(Object.assign(camp.w(Math.sin(g) * (RW - 2.5), Math.cos(g) * (RW - 2.5)), { face: face + g }));      // (kneeling behind them, looking out)
     }
+    yield;
     // THE GATE: bags each side, drums, and the bird where a driver meets it
     for (const s of [-1, 1]) { put(solid, bags(), s * 5.2, 20.6, s * 0.35, { box: [1.25, 0.24, 1.0], tag: "bags" }); put(solid, bags(), s * 7.6, 19.4, s * 0.6, { box: [1.25, 0.24, 1.0], tag: "bags" }); camp.posts.gate.push(Object.assign(camp.w(s * 5.3, 19.0), { face: face })); put(solid, drum(s < 0 ? 0x4c5a52 : 0x7a3a2b), s * 3.5, 21.3, 0, { box: [0.3, 0.3, 0.9], tag: "drum" }); }
     put(solid, board(), 4.6, 22.6, 0.25, { box: [0.3, 0.3, 0.9], tag: "drum" });
 
     // THE TENTS, mouths to the fire
-    [[-1.32, 14.0, CANVAS], [-1.92, 14.4, 0x7f7a5c], [-2.5, 14.6, 0x95835c], [1.34, 14.2, 0x7f7a5c], [1.9, 14.5, CANVAS], [PI, 14.9, 0x6f6a4e]].forEach(function (t, i) {
+    { const T = [[-1.32, 14.0, CANVAS], [-1.92, 14.4, 0x7f7a5c], [-2.5, 14.6, 0x95835c], [1.34, 14.2, 0x7f7a5c], [1.9, 14.5, CANVAS], [PI, 14.9, 0x6f6a4e]]; for (let i = 0; i < T.length; i++) { const t = T[i]; yield;
       const lx = Math.sin(t[0]) * t[1], lz = Math.cos(t[0]) * t[1], yaw = t[0] + PI, head = i === 5, k = head ? 1.16 : 1, hl = TENT.L / 2 * k, hd = TENT.D / 2 * k;
       both(tent(t[2]), lx, lz, yaw, { s: k });
       let q = turn(lx, lz, yaw, 0, -hd); block(q[0], q[1], hl, 0.06, yaw, TENT.EH * k, "tent");
@@ -451,13 +456,15 @@
       q = turn(lx, lz, yaw, -0.35 * k, -hd + 0.62 * k); const b = camp.w(q[0], q[1]), hx = Math.cos(face + yaw), hz = -Math.sin(face + yaw);
       const bed = CBZ.propRegisterBed ? CBZ.propRegisterBed(b.x, y0, b.z, hx, hz, 1.95 * k, y0 + 0.47 * k, "cot", null) : null;
       q = turn(lx, lz, yaw, 0, hd + 1.1); camp.beds.push(bed); camp.posts.sleep.push(Object.assign(b, { face: face + yaw, bed: bed, out: camp.w(q[0], q[1]) }));        // (out: before the mouth, the only way in)
-    });
+    } }
+    yield;
     // THE HEADMAN'S CORNER: the radio by his tent under a sheet, the mast behind, the flag
     both(cover(3.0, 2.4, 2.35, false), 4.3, -12.2, 0.2); put(solid, radioDesk(), 4.3, -12.5, PI + 0.2, { box: [0.78, 0.38, 0.8], tag: "radio" });
     camp.posts.radio = Object.assign(camp.w(4.2, -11.7), { face: face + PI + 0.2 });
     camp.posts.head = Object.assign(camp.w(-1.5, -11.4), { face: face });
     { const m = camp.w(6.9, -16.2); block(6.9, -16.2, 0.32, 0.32, 0.4, 13, "mast"); camp.mast = { x: m.x, y: y0, z: m.z, h: 13, up: true, face: face + 0.4 }; }         // (its own mesh: it can come down)
     both(flag(), -3.6, -11.8, 0.9, { box: [0.3, 0.3, 5.4], tag: "flag" });
+    yield;
     // THE FIRE, and what they sit on
     { const f = put(solid, firePit(), 0, 0.6, 0, { box: [0.6, 0.6, 0.35], tag: "fire" }); camp.fire = { x: f.x, y: y0 + 0.35, z: f.z, lit: true }; spots.push([f.x, f.z, 3.4, 0x4a3a2a, 0.7]);
       for (let i = 0; i < 6; i++) {
@@ -468,26 +475,32 @@
       put(solid, litter(3), 1.6, -2.6, 0); put(solid, litter(5), -3.4, 2.4, 1.2); }
     camp.posts.cook = Object.assign(camp.w(-0.28, 2.05), { face: face + PI + 0.19 });      // over the pot, between two of the seats
     camp.posts.talk.push(Object.assign(camp.w(2.6, 9.2), { face: face + HP }), Object.assign(camp.w(3.6, 9.35), { face: face - HP }));
+    yield;
     // THE GUN BENCH, THE WATER
     put(solid, bench(), -7.3, 6.6, 0.5, { box: [1.05, 0.42, 0.82], tag: "bench" }); camp.posts.bench = Object.assign(camp.w(-7.65, 5.85), { face: face + 0.5 });
     put(solid, water(), -15.0, 8.9, 1.2, { box: [0.62, 0.42, 1.75], tag: "water" }); { const w = camp.w(-14.5, 9.2); spots.push([w.x, w.z, 1.5, 0x5a452b, 0.55]); }
+    yield;
     // THE FUEL: off by itself, in the open
     { for (let i = 0; i < 9; i++) put(solid, drum([0x7a3a2b, 0x4c5a52, 0x8a7a3a][(i * 2 + (i >> 1)) % 3]), 11.6 + (i % 3) * 0.64, 9.9 + Math.floor(i / 3) * 0.64, i); put(solid, drum(0x7a3a2b), 10.4, 9.1, 0, { y: 0.29, roll: HP });
       for (let i = 0; i < 7; i++) put(solid, jerry(), 10.2 + (i % 2) * 0.4, 10.6 + (i >> 1) * 0.28, 0.15 * i);
       const c = camp.w(12.2, 10.5); camp.fuel = { x: c.x, y: y0, z: c.z, litres: 1800, full: true }; spots.push([c.x, c.z, 2.4, 0x2f2922, 0.5]); block(12.24, 10.54, 0.98, 0.98, 0, 0.9, "fuel"); }
+    yield;
     // THE ARMS, under their sheet
     { const a = 2.45 + PI, ax = 9.0, az = -10.6; both(cover(4.4, 3.2, 2.15, false), ax, az, a);
       [[0, 0, 0], [1.3, 0.1, 0], [0.1, 0.62, 0], [0.6, 0.3, 0.38], [-1.2, 0.3, 0], [0.2, 0.3, 0.76]].forEach(function (c, i) { const q = turn(ax, az, a, c[0], c[1]); put(solid, crate(i & 1 ? 0x5e5a3c : 0x6a5c3b), q[0], q[1], a + (i - 2) * 0.05, { y: c[2] }); });
       const m = turn(ax, az, a, 0.15, 0.3), f = turn(ax, az, a, -0.5, 1.45); block(m[0], m[1], 1.85, 0.62, a, 0.8, "arms");
       camp.posts.stash = Object.assign(camp.w(f[0], f[1]), { face: face + a + PI }); const c = camp.w(m[0], m[1]); camp.stash = { x: c.x, y: y0, z: c.z, rifles: 12, ammo: 40, taken: false }; }
+    yield;
     // THE CAGE, where the headman can see it
     { const a = 0.45, lx = -7.4, lz = -14.8, c = put(solid, cage(), lx, lz, a); camp.cage = { x: c.x, y: y0, z: c.z, face: face + a, who: null };
       for (const q of [[0, -1.1, 1.3, 0.05], [-1.3, 0, 0.05, 1.1], [1.3, 0, 0.05, 1.1], [-0.55, 1.1, 0.75, 0.05]]) { const w = turn(lx, lz, a, q[0], q[1]); block(w[0], w[1], q[2], q[3], a, 2.1, "cage"); } }
+    yield;
     // THE BAYS, each pointing at the gate's middle so a truck is out in one go, under nets; the lookouts on the lip of the hollow
     [[-5.4, 12.6, 0.53], [-9.2, 10.9, 0.70], [6.0, 12.7, -0.58]].forEach(function (b) { const p = camp.w(b[0], b[1]); camp.bays.push({ x: p.x, z: p.z, face: face + b[2], car: null }); spots.push([p.x, p.z, 1.9, 0x2f2922, 0.45]); });
     both(cover(8.6, 7.0, 3.1, true), -7.4, 11.6, 0.3); both(cover(5.0, 6.6, 3.1, true), 6.2, 12.5, -0.3);
     [[2.35, 44], [-2.1, 46]].forEach(function (q) { const p = camp.w(Math.sin(q[0]) * q[1], Math.cos(q[0]) * q[1]); camp.posts.look.push({ x: p.x, z: p.z, face: face + q[0] }); });
 
+    yield;
     // ONE MESH, ONE OF CANVAS, ONE ON THE GROUND
     const BU = THREE.BufferGeometryUtils, merge = BU && (BU.mergeGeometries || BU.mergeBufferGeometries), root = parent || (CBZ.city && CBZ.city.root) || CBZ.scene;
     const grp = new THREE.Group(); grp.name = "kites-camp:" + camp.id; grp.userData.dynamic = true;       // (merged already, and hidden by distance here: core/batch.js keeps out)
@@ -498,12 +511,12 @@
       const m = new THREE.Mesh(g, mat); m.name = "kites-" + name; m.castShadow = true; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); grp.add(m);
       return m;
     }
-    camp.mesh = mesh(solid, matS, "gear"); camp.canvas = mesh(cloth, matC, "canvas");
+    yield; camp.mesh = mesh(solid, matS, "gear"); yield; camp.canvas = mesh(cloth, matC, "canvas");
     { const m = new THREE.Mesh(mast(), matS); m.name = "kites-mast"; m.position.set(camp.mast.x, y0, camp.mast.z); m.rotation.y = camp.mast.face; m.castShadow = true; grp.add(m); camp.mast.mesh = m; }
-    camp.path = track(site);
+    yield; camp.path = track(site); yield;
     if (camp.road) camp.sign = roadSign(camp, grp, spots);
-    grp.add(camp.soil = soil(camp, camp.path, spots));
-    sightBlock(camp, grp);
+    yield; grp.add(camp.soil = soil(camp, camp.path, spots));
+    yield; sightBlock(camp, grp);
     root.add(grp); camp.group = grp;
     camp.tris = [camp.mesh, camp.canvas].reduce(function (n, m) { return n + (m ? m.geometry.attributes.position.count / 3 : 0); }, 0);
     camps.push(camp);
@@ -627,6 +640,6 @@
   }
   if (CBZ.onAlways) CBZ.onAlways(61.3, tick);
 
-  CBZ.militantCamp = { sites: sites, build: build, camps: camps, lights: lights, ground: ground, hulk: hulk, bags: bags, tyres: tyres, drum: drum, tent: tent, TENT: TENT, track: track, frameOf: frameOf, findPath: findPath, oldTrack: oldTrack, drawn: drawn, dressTruck: dressTruck, mats: function () { mats(); return { solid: matS, canvas: matC, rut: matR }; }, NAME: "the Kites",
+  CBZ.militantCamp = { sites: sites, build: build, steps: steps, camps: camps, lights: lights, ground: ground, hulk: hulk, bags: bags, tyres: tyres, drum: drum, tent: tent, TENT: TENT, track: track, frameOf: frameOf, findPath: findPath, oldTrack: oldTrack, drawn: drawn, dressTruck: dressTruck, mats: function () { mats(); return { solid: matS, canvas: matC, rut: matR }; }, NAME: "the Kites",
     reset: function () { camps.length = 0; } };
 })();

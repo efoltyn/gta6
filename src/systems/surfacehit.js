@@ -320,6 +320,7 @@
     const t0 = performance.now();
     while (gridQueue && gridQi < gridQueue.length) {
       const g = gridQueue[gridQi];
+      if (g.attributes && g.attributes.position && folded(g)) { if (!(g._gridWait > 90)) { g._gridWait = (g._gridWait | 0) + 1; return; } }
       if (!g.attributes || !g.attributes.position || !bindGeo(g)) { gridQi++; continue; }
       const J = jobOf(g);
       while (!J.ready) { stepJob(J, CBZ.isMobileDevice ? 3000 : 20000); if (performance.now() - t0 > ms) return; }
@@ -339,6 +340,10 @@
   let LOX = 0, LOY = 0, LOZ = 0, LDX = 0, LDY = 0, LDZ = 0;
   let WOX = 0, WOY = 0, WOZ = 0, WDX = 0, WDY = 0, WDZ = 0;
   let _maxLocalT = 0;
+  // (its corners lie packed small, core/heldpack.js: asked for from the other thread, open within a few pictures. Opened here at once
+  // the wall of a street was 44 ms for a stray round)
+  const lies = function (a) { const h = a && (a.isInterleavedBufferAttribute ? a.data : a); return !!(h && h._cbzZ && CBZ.held && !CBZ.held.want(h)); };
+  const folded = function (g) { const a = lies(g.attributes.position), b = lies(g.index); return a || b; };
   function bindGeo(g) {
     const pos = g.attributes.position;
     if (!pos || onCard(pos) || onCard(g.index)) return false;
@@ -416,6 +421,7 @@
     const o = ent.o;
     const g = o.geometry;
     if (!g || !g.attributes || !g.attributes.position) return;
+    if (soft && folded(g)) { wantGrid(g); CBZ.surfaceHit.passed = true; return; }
     if (ent.inst >= 0) { if (ent.inst >= o.count) return; o.getMatrixAt(ent.inst, _mw); _mw.premultiply(o.matrixWorld); }
     else _mw.copy(o.matrixWorld);
     if (!bindGeo(g)) return;

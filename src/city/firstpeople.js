@@ -65,10 +65,14 @@
   const outside = function () { const p = P(); return !indoors(p.pos.x, p.pos.z) && Math.abs((p.pos.y || 0) - floor(p.pos.x, p.pos.z)) < 1.6; };
 
   /* ---- a body of ours */
+  const SOON = {};
   function person(q, o) {
     if (!CBZ.cityPostNpc || !E()) return null; const rng = CBZ.seedStream ? CBZ.seedStream("first:" + o.seed) : Math.random;
     const nm = o.name || (CBZ.cityMintName ? safe(function () { return CBZ.cityMintName(rng, "m"); }, "") : "") || "Vic Moretti";
-    const p = safe(function () { return CBZ.cityPostNpc(q.x, q.z, { src: "first:" + o.k, job: "resident", archetype: "resident", kind: "civilian", gender: o.gender || "m", age: o.age, name: nm, outfit: o.outfit, aggr: o.aggr == null ? 0.3 : o.aggr, wealth: o.wealth || 0.4, hp: o.hp, floorY: o.floorY, rng: rng }); }, null);
+    const opts = { src: "first:" + o.k, job: "resident", archetype: "resident", kind: "civilian", gender: o.gender || "m", age: o.age, name: nm, outfit: o.outfit, aggr: o.aggr == null ? 0.3 : o.aggr, wealth: o.wealth || 0.4, hp: o.hp, floorY: o.floorY, rng: rng }, H = !o.now && CBZ.cityPostAhead && (SOON[o.seed] || (SOON[o.seed] = {}));
+    // (made a piece at a time: whoever asked asks again in a moment, null till then)
+    if (H && !safe(function () { return CBZ.cityPostAhead(H, q.x, q.z, opts); }, true)) return null; delete SOON[o.seed];
+    const p = safe(function () { return H && H.J ? CBZ.cityPostSoon(H, q.x, q.z, opts) : CBZ.cityPostNpc(q.x, q.z, opts); }, null);
     if (p) { p._first = o.k; p._stands = true; E().hold(p); } return p;      // (_stands: he is seen from far off as well, city/far_people.js)
   }
   const gone = function (p) { return !p || p.dead || p.collected || (CBZ.cityPeds && CBZ.cityPeds.indexOf(p) < 0); };
@@ -371,7 +375,7 @@
   function byCoach(Q, me) {
     const F = CBZ.frontier, B = F && F.coach; if (!B || !B.brings || H.wait || !F.places) return; let i = -1, bd = 900; F.places.forEach(function (q, k) { const d = Math.hypot(q[1] - me.pos.x, q[2] - me.pos.z); if (d < bd) { bd = d; i = k; } }); if (i < 0) return;
     const tok = H.tok, mine = function () { const b = book(); return tok === H.tok && b && b.price; };
-    H.wait = !!safe(function () { return B.brings(i, function () { return mine() ? person({ x: me.pos.x + 60, y: 0, z: me.pos.z + 60 }, { k: "hunter", seed: "hunter:" + day() + ":" + Q.k, outfit: "leather", aggr: 0.9, hp: 130 }) : null; },
+    H.wait = !!safe(function () { return B.brings(i, function () { return mine() ? person({ x: me.pos.x + 60, y: 0, z: me.pos.z + 60 }, { k: "hunter", now: true, seed: "hunter:" + day() + ":" + Q.k, outfit: "leather", aggr: 0.9, hp: 130 }) : null; },
       function (p) { if (tok === H.tok) H.wait = false; if (!p) return; if (!mine() || H.list.length >= 3) { off(p); return; } E().hold(p); H.list.push({ p: p, ph: "come", t: 0 }); }); }, false);
   }
   // (late: it is off, and this one has not heard: city/payback.js)

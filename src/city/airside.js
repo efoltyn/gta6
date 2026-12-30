@@ -644,8 +644,13 @@
     if (!CBZ.game || CBZ.game.mode !== "city") return;
     if (!CBZ.city || !CBZ.city.arena || !CBZ.cityAddParkedCar) return;
     for (const f of FIELDS) {
-      if (f.kerbDone && f.fireDone) continue;
+      const kerb = !f.kerbDone && CBZ.CONFIG.AIRSIDE_KERB !== false && f.routes.kerb, fire = !f.fireDone && f.ap.fire && f.ap.fire.bays;
+      if (!kerb && !fire) continue;
       const G = f.ap.group; if (G && !G.parent) continue;                  // (it is still being raised, or put away)
+      // (the two fire engines are built a piece at a time first: together a quarter of a second on a phone)
+      const steps = fire && CBZ.inPieces && !CBZ.cardUp && CBZ.carStyleBuilders && CBZ.carStyleBuilders.firetruck && CBZ.carStyleBuilders.firetruck.steps;
+      if (steps && !f.engines) f.engines = CBZ.inPieces((function* () { const a = yield* steps(); yield; return [a, yield* steps()]; })(), { name: "crash tenders" });
+      if (!kerb && f.engines && !f.engines.done) continue;
       // THEY ARE THE FIELD'S, though they come later: nobody owned them, and two fire engines of 309 pieces and four cars
       // more stood at an airport after every visit (24 Dec 2026)
       if (G && CBZ.streamInto) CBZ.streamInto(G, function () { late(f); }, true); else late(f);
@@ -678,19 +683,22 @@
           }
         }
       }
-      if (!f.fireDone && f.ap.fire && f.ap.fire.bays && CBZ.cityRegisterVehicle) {
-        f.fireDone = true;
+      if (!f.fireDone && f.ap.fire && f.ap.fire.bays && CBZ.cityRegisterVehicle && !(f.engines && !f.engines.done)) {
         const root = CBZ.city.arena.root;
         let n = 0;
         for (const b of f.ap.fire.bays) {
           if (!b.open || n >= 2) continue;
-          const rig = BODY.crashTender();
+          if (b._tender) { n++; continue; }
+          b._tender = true; n++;
+          const rig = BODY.crashTender(f.engines ? f.engines.value && f.engines.value.shift() : null);
           rig.grp.position.set(b.x, 0, b.z);
           rig.grp.rotation.y = b.heading;
           root.add(rig.grp);
           const u = register(f, rig, { kind: "tender", name: "Crash Tender", color: 0xc0241c, value: 42000, heading: b.heading, parked: true, startX: b.x, startZ: b.z });
-          if (u) { u.released = false; n++; }
+          if (u) u.released = false;
+          if (f.engines) return;               // (one a picture)
         }
+        f.fireDone = true; f.engines = null;
       }
   }
 

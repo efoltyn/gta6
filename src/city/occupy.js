@@ -257,9 +257,9 @@
     return ped;
   };
 
-  CBZ.cityPostNpc.steps = function (x, z, opts) {
+  CBZ.cityPostNpc.steps = function (x, z, opts, more) {
     const rng = opts.rng || streamFor("post:" + Math.round(x * 10) + ":" + Math.round(z * 10));
-    return CBZ.cityPedSteps(rng, (roll, stage) => CBZ.cityPostNpc(x, z, { ...opts, ...stage, rng: roll }));
+    return CBZ.cityPedSteps(rng, (roll, stage) => CBZ.cityPostNpc(x, z, { ...opts, ...stage, rng: roll }), more);
   };
 
   // cityPostNpc for whoever asks on a beat: peds.js cityPedSoon (H: his note of this place). -> the ped, or null: ask again (H.J: he is being made)
@@ -270,6 +270,13 @@
     const ped = CBZ.cityPedSoon(H, rng, (roll, stage) => CBZ.cityPostNpc(x, z, { ...opts, ...stage, rng: roll }));
     if (ped) { if (!opts.rng) ped._postKey = H.key; H.key = H.rng = null; }
     return ped;
+  };
+
+  // the same, only said when he can be had: for whoever needs a car, its crew and its gun in one step. True: the next cityPostSoon(H) is him
+  CBZ.cityPostAhead = function (H, x, z, opts) {
+    if (!CBZ.cityPedSoon || !CBZ.inPieces || !CBZ.characterTry || CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing") return true;
+    if (!H.J) CBZ.cityPostSoon(H, x, z, opts);
+    return !H.J || H.J.done;
   };
 
   // the matching teardown (the other half every caller also hand-rolled)

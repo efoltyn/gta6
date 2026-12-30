@@ -2028,7 +2028,7 @@
      the swing, the heat glow and the heist read (leaf, wheel, lugs, pivot,
      doorMat) are the same. A narrow door keeps the slab. */
   function roundDoorR(v) { return v.dw >= 2.0 ? Math.min(v.dw, v.dh) / 2 - 0.1 : 0; }
-  function buildRoundDoor(v) {
+  function* buildRoundDoor(v) {
     const M2 = vmats(), KIT = CBZ.storeFixtureKit;
     const DW = v.dw, R = roundDoorR(v), CY = R + 0.08, S2 = v.hingeSign;
     const pivot = new THREE.Group();
@@ -2086,7 +2086,7 @@
     v.leaf = leaf; v.pivot = pivot; v.doorMat = doorMat;
     CBZ.boltwork.fit(v, leaf, k, { cx: 0, cy: CY, face: 0.38, wheel: { z: 0.62, r: wr }, lugs: lugs, rods: rods,
       dial: { x: S2 * R * 0.42, y: CY + R * 0.5, z: 0.41, r: 0.085 }, bar: { x: S2 * R * 0.70, y: CY - 0.03, z: 0.50, h: 0.50 } });
-    k.build(leaf);
+    yield* k.buildSteps(leaf);
     // THE WHEEL: a rim, six spokes with grips, a hub. It turns as the door opens.
     const wheel = new THREE.Group();
     wheel.position.set(0, CY, 0.62);
@@ -2096,7 +2096,7 @@
     for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + Math.PI / 2; kw.cyl(Math.cos(a) * (wr + 0.07), Math.sin(a) * (wr + 0.07), 0, 0.026, 0.02, 0.1, BRASS, "metal", 0, 0, a - Math.PI / 2, 8); }
     kw.cyl(0, 0, 0, 0.075, 0.085, 0.07, BRASS, "metal", Math.PI / 2, 0, 0, 14);
     kw.cyl(0, 0, 0.045, 0.04, 0.04, 0.03, LITE, "metal", Math.PI / 2, 0, 0, 10);
-    kw.build(wheel);
+    yield* kw.buildSteps(wheel);
     leaf.add(wheel);
     // THE CRANE HINGE: the barrel column on the jamb, two arms to the leaf
     const kh = KIT.create().frame(0, 0, 0, 0);
@@ -2108,7 +2108,7 @@
       kh.box(S2 * (len - 0.07), CY + sy * R * 0.34, 0.42, 0.2, 0.24, 0.13, LITE, "metal");
       for (const q of [-1, 1]) kh.cyl(S2 * (len - 0.07), CY + sy * R * 0.34 + q * 0.07, 0.49, 0.022, 0.022, 0.02, DRK, "metal", Math.PI / 2, 0, 0, 8);
     }
-    kh.build(pivot);
+    yield* kh.buildSteps(pivot);
     v.wheel = wheel;
     return pivot;
   }
@@ -2375,7 +2375,7 @@
   /* THE ROOM'S FIXTURES (city/bank_fitout.js's kit), drawn in the doorway
      group's own frame: +X across the opening, -Z into the room, y up from
      the room's floor. One merged set per finish. */
-  function fitRoom(v, grp) {
+  function* fitRoom(v, grp) {
     const BK = CBZ.bankKit, KIT = CBZ.storeFixtureKit;
     if (!BK || !KIT || !v.cart) return;
     const k = KIT.create();
@@ -2414,8 +2414,9 @@
     }
     const g2 = new THREE.Group();
     g2.name = "vault-fit";
-    k.build(g2);
+    yield* k.buildSteps(g2);
     if (CBZ.mergeStaticSubtree) CBZ.mergeStaticSubtree(g2, "vault-fit-merged");
+    yield;
     grp.add(g2);
   }
 
@@ -2841,7 +2842,10 @@
     return true;
   };
 
-  CBZ.cityVaultRoom = function (lot, spec) {
+  // (vaultSteps: the same with pauses, for a town bank that is dressed while one plays: an eighth of a second in one step)
+  const wholly = (it) => { let r; while (!(r = it.next()).done); return r.value; };
+  CBZ.cityVaultRoom = function (lot, spec) { return wholly(vaultSteps(lot, spec)); };
+  function* vaultSteps(lot, spec) {
     if (CBZ.CONFIG.BANK_VAULT_V1 === false) return null;
     spec = spec || {};
     const b = lot && lot.building;
@@ -2990,7 +2994,8 @@
     const hingeLeft = (CBZ.hash01 ? CBZ.hash01(lot.cx, lot.cz, "vhinge") : 0.5) < 0.5;
     v.hingeSign = hingeLeft ? 1 : -1;
     const round = roundDoorR(v) > 0 && !!CBZ.storeFixtureKit;
-    const pivot = round ? buildRoundDoor(v) : buildDoor(v);
+    yield;
+    const pivot = round ? yield* buildRoundDoor(v) : buildDoor(v);
     pivot.position.set(-v.hingeSign * dw / 2, 0, 0.02);
     grp.add(pivot);
     buildFrame(v, grp);
@@ -2998,7 +3003,8 @@
     v.round = round;
     // the room's fixtures that are things, not boxes (the cash cart, the
     // deposit boxes): one merged set under the doorway's own group
-    try { fitRoom(v, grp); } catch (e) { /* the room still has its racks */ }
+    yield;
+    try { yield* fitRoom(v, grp); } catch (e) { /* the room still has its racks */ }
     const root = F ? b.group : ((CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene);
     if (root) root.add(grp);
     v.group = grp;
@@ -3084,7 +3090,7 @@
       });
     }
     return v;
-  };
+  }
 
   // the people who can work a door: Gang City's peds, which on the islands
   // are the island's people too (world/island_people.js)
@@ -4276,7 +4282,7 @@
         if (!lot || lot.kind !== "bank" || !lot.building || lot.demolished) continue;
         const key = Math.round(lot.cx) + "," + Math.round(lot.cz);
         if (seen.has(key)) continue; seen.add(key);
-        stations += dressBankLot(lot);
+        stations += wholly(dressBankLot(lot));
       }
     };
     scan(A.shopLots); scan(A.lots);
@@ -4575,7 +4581,7 @@
      (city/towngen.js) runs it when its shell stands (CBZ.cityBankDress).
      Returns the stations it posted. */
   let PRIMARY_LOT = null;        // the branch the lobby machinery stands its fixtures in
-  function dressBankLot(lot) {
+  function* dressBankLot(lot) {
     const TL = CBZ.cityTill;
     const bL = lot.building;
     let stations = 0;
@@ -4591,7 +4597,7 @@
       // OFF the centreline, so the way to it does not run through the middle
       // of the teller line.)
       const side = (CBZ.hash01 ? CBZ.hash01(lot.cx, lot.cz, "vside") : 0.5) < 0.5 ? -1 : 1;
-      v = CBZ.cityVaultRoom(lot, { tier: tier, kind: "bank",
+      v = yield* vaultSteps(lot, { tier: tier, kind: "bank",
                                    name: bL.name || "Meridian Trust",
                                    lat: plan ? plan.vLat : side * 2.2,
                                    rd: plan ? plan.rd : 0, rw: plan ? plan.rw : 0, dw: plan ? plan.dw : 0,
@@ -4601,7 +4607,7 @@
     const fits = !!(plan && typeof bL.lbox === "function"
       && Math.abs(v.rd - plan.rd) < 0.02 && Math.abs(v.lat - plan.vLat) < 0.02 && Math.abs(v.dw - plan.dw) < 0.02);
     const full = fits && !!plan.full, mid = fits && !!plan.mid, planned = full || mid;
-    lot._bankPlan = null;
+    lot._bankPlan = null; yield;
     if (planned) {
       const ox0 = bL.ox != null ? bL.ox : lot.cx, oz0 = bL.oz != null ? bL.oz : lot.cz;
       const draw = function () { buildBranch(lot, v, plan); return 1; };
@@ -4810,7 +4816,9 @@
     return stations;
   }
   // a town bank's shell that stood after the order-90 pass (city/towngen.js)
-  CBZ.cityBankDress = function (lot) {
+  CBZ.cityBankDress = function (lot) { return wholly(bankDressSteps(lot)); };
+  CBZ.cityBankDress.steps = bankDressSteps;
+  function* bankDressSteps(lot) {
     if (CBZ.CONFIG.BANK_VAULT_V1 === false || !lot || lot.kind !== "bank" || !lot.building) return 0;
     // a strongroom whose doorway left the scene with a streamed-out shell is
     // not this shell's: let go of it and build the room again
@@ -4818,13 +4826,13 @@
     // happen (leave a town until its bank is freed, come back).
     const old = lot._vaultRoom;
     if (old && old.group && !attached(old.group)) { try { CBZ.cityVaultDrop(old); } catch (e) {} }
-    if (lot._vaultRoom) return 0;
-    let n = 0;
-    try { n = dressBankLot(lot); } catch (e) { console.error("[bank late]", e); }
+    if (lot._vaultRoom || performance.now() - lot._dressing < 2e4) return 0;          // (begun and not done yet; a street that was dropped half made begins again)
+    let n = 0; lot._dressing = performance.now();
+    try { n = yield* dressBankLot(lot); } catch (e) { console.error("[bank late]", e); } finally { lot._dressing = 0; }
     if (n && CBZ.cityStaffStations) CBZ.cityStaffStations("bank", (BANK_STATIONS += n));
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     return n;
-  };
+  }
 
   /* ---- the vault tick: the swing, the heat glow, and nothing else ------------
      It early-outs on an empty registry, and the visibility gate keeps a city's

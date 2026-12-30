@@ -346,7 +346,9 @@
   /* ========================================================================
      THE FLAT, BUILT
      ======================================================================== */
-  function drawUnit(B, U) {
+  function drawUnit(B, U) { const it = unitSteps(B, U); while (!it.next().done); }
+  // (a room at a time: the first flat of a kind draws its rugs and turns its chair legs, a tenth of a second on a phone)
+  function* unitSteps(B, U) {
     const plan = U.plan || CBZ.fitoutUnitPlan(U, 0);
     if (!plan) return;
     const F = plan.F || frame(U);
@@ -365,6 +367,7 @@
     });
     const light = function (d, t, o) { const p = F.P(d, t); B.light(p.x, p.z, o); };
 
+    yield;
     // ---- THE ROOMS: the hall beside the bath, the big room, the bedroom ------------
     const MAIN = { d0: bt ? bt.d1 + 0.06 : 0, d1: br ? br.d - 0.06 : D, t0: tLo, t1: tHi }, BED = br ? { d0: br.d + 0.06, d1: D, t0: tLo, t1: tHi } : null, tH = bt ? bt.tWall - sB * 0.06 : 0;
     const HALL = bt ? { d0: 0, d1: MAIN.d0, t0: Math.min(tH, plan.edgeK), t1: Math.max(tH, plan.edgeK) } : null, bathSide = sB < 0 ? "lo" : "hi", kitSide = sB < 0 ? "hi" : "lo", doorTop = y0 + 2.05;
@@ -397,6 +400,7 @@
       light((br.d + D) / 2, tM, { kind: "dome", r: 4.2, i: 0.55, rect: L.lit(BED) });
     }
 
+    yield;
     // ---- FLOORS: the flat's own right through, ceramic in the bath and at the kitchen
     const kt = plan.kitchen, wetK = kt && (L.floor[0] !== "vinyl" || L.kitchen[0] !== "vinyl"), kr = wetK ? { d0: 0, d1: Math.min(kt.d1 + 0.2, D), t0: 0, t1: 0 } : null, holes = B.holes().slice(), up = B.holes("ceil").slice();
     if (kr) { const e = kt.tFront - (kt.behindBath ? sB : sK) * 0.7, q = bt && !kt.behindBath && Math.abs(tH - e) < 0.5 ? tH : e; kr.t0 = Math.min(kt.tEdge, q); kr.t1 = Math.max(kt.tEdge, q); if (kt.behindBath) kr.d0 = MAIN.d0; }
@@ -411,6 +415,7 @@
     FP.slab(B, whole, ceil - 0.01, "plaster", L.ceil, { down: true, holes: up });
     if (bt) { const p = F.P(bt.doorD, bt.tWall), w = bt.doorW || 0.96; B.box(p.x, fy + 0.007, p.z, F.wx(w, 0.13), 0.014, F.wz(w, 0.13), L.cls ? 0xe4ded2 : 0xb9a878, L.cls ? { mat: "stone" } : null); }
 
+    yield;
     // ---- THE KITCHEN, or a guest room's entry -------------------------------------
     if (kt) { FP.kitchen(B, U, F, plan, salt); if (!kt.behindBath && kt.d1 > 2.4) FP.wallClock(L.pen(0, 0, 1, 0), sK * Math.min(0.95, Math.abs(plan.edgeK) - 0.2), Math.min(2.3, top - 0.25), 0.26, L.cls ? 0x3f6076 : 0x2a2a2c); }
     else if (U.hotel && bt) {
@@ -449,6 +454,7 @@
       }
     }
 
+    yield;
     // ---- BEDROOM ----------------------------------------------------------------
     const bed = plan.bed, tidy = L.id !== "messy" && L.id !== "student";
     if (bed && !cleared) {
@@ -494,6 +500,7 @@
       }
     }
 
+    yield;
     // ---- BEHIND THE SOFA, in a flat with an alcove: the table at the window, a wardrobe and the books on the party wall ------
     if (nk && !cleared) {
       const end = br ? MAIN.d1 : D, tN = (nk.t0 + nk.t1) / 2, face = F.yaw(0, -sB), panes = [glass["nook" + bathSide], glass["main" + bathSide]];
@@ -515,6 +522,7 @@
       L.rugAt((MAIN.d0 + (table ? dT - 0.6 : end)) / 2, tN - sB * 0.1, Math.max(0.9, Math.min(2.2, (table ? dT - 0.6 : end) - MAIN.d0 - 0.5)), Math.min(1.5, nk.w - 0.7));
     }
 
+    yield;
     // ---- LIVING -------------------------------------------------------------------
     const V = plan.living, roomy = V && V.d1 - V.d0 > 1.13;
     if (roomy && !cleared) {
@@ -582,6 +590,7 @@
     if (bt) light(0.9, 0, { kind: "dome", r: 3, i: 0.34, rect: L.lit(HALL) });
     if (br) FP.vent(L.pen(MAIN.d1, 0, -1, 0), sB * Math.min(0.6, Math.abs(plan.edgeB) - 0.4), top - 0.3, 0.5, 0.16, L.trim);
 
+    yield;
     // ---- THE ENTRY: shoes, hooks with coats on them, a mat -----------------------
     {
       L.mat(0.36, 0, 0.45, 0.75, L.pick([0x8a6a42, 0x6b6f5c, 0x5a4a3c], 13));
@@ -605,6 +614,7 @@
       }
     }
 
+    yield;
     // ---- WHAT HANGS AT THE WINDOWS -----------------------------------------------
     for (const key in glass) {
       const G = glass[key], R = G.R, end = G.side === "back"; if (!end) { L.blinds(R, G.side, G.W); continue; }
@@ -818,7 +828,7 @@
   /* ========================================================================
      "residential" — the corridor and every flat off it
      ======================================================================== */
-  CBZ.fitoutPlan("residential", function (B) {
+  CBZ.fitoutPlan("residential", function* (B) {
     B.home(3);
     const info = B.info || {}, units = info.units || [], C = info.corridor, fy = B.fy, ground = B.k === 0;
     if (C) {
@@ -828,15 +838,16 @@
       const n = Math.max(1, Math.round((r1 - r0) / 4.2)), cc = (c0 + c1) / 2;
       for (let i = 0; i < n; i++) { const rr = r0 + (i + 0.5) * (r1 - r0) / n; B.light(along ? rr : cc, along ? cc : rr, { kind: "dome", r: 4.6, i: 0.5, rect: R }); }
       // each flat's front. Only where there IS a corridor wall (a built flat).
-      units.forEach(function (U, i) {
+      for (let i = 0; i < units.length; i++) {
+        const U = units[i];
         const ax = U.alongX, side = -(ax ? U.inZ : U.inX), at = (ax ? U.door.z : U.door.x) + side * 0.16, dc = ax ? U.door.x : U.door.z;      // the corridor is behind the door
         FP.hallWall(B, ax ? "x" : "z", at, Math.max((ax ? U.x0 : U.z0) - 0.08, r0), Math.min((ax ? U.x1 : U.z1) + 0.08, r1), side, Object.assign({ doors: [dc] }, S));
         const m = at + side * 0.36; if (B.h(dc, i, 0x4A12) < 0.7) FP.mat(B, ax ? dc : m, ax ? m : dc, ax ? 0.75 : 0.45, ax ? 0.45 : 0.75, [0x8a6a42, 0x5a6a7a, 0x7a4238][i % 3]);
-        if (U.house) drawHomeUnit(B, U); else drawUnit(B, U);
-      });
+        if (U.house) drawHomeUnit(B, U); else yield* unitSteps(B, U); yield;
+      }
       FP.open(B, L ? [R, L] : [R]);
       if (L) foyer(B, L, S, { along: along, c0: c0, c1: c1, mail: info.lobbyMail, eager: info.foyerEager });
-    } else units.forEach(function (U) { if (U.house) drawHomeUnit(B, U); else drawUnit(B, U); });
+    } else for (const U of units) { if (U.house) drawHomeUnit(B, U); else yield* unitSteps(B, U); yield; }
   });
   /* The foyer on the street: terrazzo, lights let into the ceiling, its side
      walls painted where flats bound them (never across the way to the
@@ -911,7 +922,7 @@
     }
     const q = P.kitchen || P.wide && P.F.P(0.5, P.wide.s * (P.wide.d0 + P.wide.d1) / 2); if (q) B.loot(q.x, q.z, "kitchen");
   };
-  CBZ.fitoutPlan("flat", function (B) {
+  CBZ.fitoutPlan("flat", function* (B) {
     B.home(3);
     const I = CBZ.interiorShellRect(B.b), info = B.info || {}, fy = B.fy; if (!I || !B.rect) return;
     const Q = smallStorey(B.b, B.k, B.y0), H3 = FP.HALLS[(H(B.b.ox || 0, B.b.oz || 0, 0x4A11) * 3) | 0], PLAIN = { cls: 0, trim: H3.trim, paint: H3.paint };
@@ -929,16 +940,16 @@
     lands.forEach(function (R, i) { const q = plate(R); FP.shell(B, F, R, Object.assign({}, PLAIN, { floor: null, ceil: null, lit: false, walls: i ? glass(F, R, ["front", R.side]) : ends })); B.light((q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2, { kind: "dome", r: 4.6, i: 0.5, rect: q }); });
     FP.shell(B, F, h, Object.assign({}, PLAIN, { floor: null, ceil: null, skirt: null, lit: false, walls: glass(F, h, ["front"].concat(h.t0 - Q.I.t0 < 0.3 ? ["lo"] : [], Q.I.t1 - h.t1 < 0.3 ? ["hi"] : [])) }));
     FP.open(B, lands.concat([h]).map(Q.box));
-    Q.units.forEach(function (U) {
+    for (const U of Q.units) {
       const R = U.R, s = U.n === 1 ? 1 : -1, d = (s > 0 ? R.d0 : R.d1) - s * 0.08, face = d - s * 0.08, c = ax ? U.door.x : U.door.z, a = F.P(d, R.t0), e = F.P(d, R.t1), at = F.P(face, 0), W = { t: 0.15, noCasing: true, noSkirt: true, tint: H3.paint };
       B.wall(ax ? "x" : "z", ax ? a.z : a.x, ax ? a.x : a.z, ax ? e.x : e.z, Object.assign({ gaps: [{ c: c, w: 1.14, h: 2.16 }] }, W));
       const lo = Math.min(ax ? a.x : a.z, ax ? e.x : e.z), hi = Math.max(ax ? a.x : a.z, ax ? e.x : e.z), side = ax ? -U.inZ : -U.inX;
       FP.hallWall(B, ax ? "x" : "z", ax ? at.z : at.x, lo, hi, side, Object.assign({ doors: [c] }, H3));
       if (U.n > 1) { const t = U.n === 2 ? R.t1 + 0.08 : R.t0 - 0.08, p = F.P(R.d0, t), q = F.P(R.d1 + 0.16, t); B.wall(ax ? "z" : "x", ax ? p.x : p.z, ax ? p.z : p.x, ax ? q.z : q.x, W); }
       const g = F.P(s > 0 ? R.d0 : R.d1, 0); FP.lining(FP.pen(B, ax ? c : g.x, ax ? g.z : c, Math.atan2(U.inX, U.inZ)).at(0, -0.08), -0.57, 0.57, B.y0 + 2.16 - fy, 0.16, H3.trim);
-      U.plan = CBZ.fitoutUnitPlan(U, 0); if (!U.plan) return;
-      CBZ.fitoutUnitBeds(B, U); drawUnit(B, U);
-    });
+      U.plan = CBZ.fitoutUnitPlan(U, 0); if (!U.plan) continue;
+      CBZ.fitoutUnitBeds(B, U); yield* unitSteps(B, U); yield;
+    }
   });
 
   /* ========================================================================
@@ -957,7 +968,7 @@
      WC, vanity, bedside table and lamp a flat is made of). frame(U) is the
      (d, t) frame every one of them is authored in. */
   CBZ.fitoutProps = Object.assign(FP, {
-    plant: plant, frame: frame, fbox: fbox, drawUnit: drawUnit, drawHomeUnit: drawHomeUnit, tenantIn: tenantIn, folk: folkOf, highChair: highChair,
+    plant: plant, frame: frame, fbox: fbox, drawUnit: drawUnit, unitSteps: unitSteps, drawHomeUnit: drawHomeUnit, tenantIn: tenantIn, folk: folkOf, highChair: highChair,
     PAINT: PAINT, ACCENT: ACCENT, SOFA: SOFA, LINEN: LINEN, RUG: RUG, WOOD: WOOD, ART: ART, COATS: COATS,
   });
 })();

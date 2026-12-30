@@ -3197,7 +3197,7 @@
   /* CUT BEFORE HE PUTS IT ON (character.js lodReady, which asks here): the hat of the other distance, and the hair pressed under
      it, `ms` of them a call. It was one step, 35 ms and more, the first time a kind of hat came near on a kind of head.
      -> true when all of it lies ready */
-  const COMING = new Map(), FITTED = new WeakMap();
+  const COMING = new Map(), FITTED = new WeakMap(); let pressing = null, pressN = 0;
   function lodReady(rig, lod, ms) {
     const st = rig && rig._hw; lod = lod >= 2 ? 1 : 0;
     if (!st || st.lod === lod) return true;
@@ -3209,9 +3209,12 @@
       for (;;) { if (it.next().done) { COMING.delete(key); break; } if (performance.now() - t >= ms) return false; }
     }
     if (FITTED.get(rig) === lod || !st.active || !rig.skinSlots) return true;
-    if (performance.now() - t >= ms) return false;
-    fitHair(rig, lod); FITTED.set(rig, lod);          // (pressed and kept: putting it on finds it)
-    return performance.now() - t < ms;
+    // (pressed and kept: putting it on finds it. What is missing for it is cut a pause at a time, whoever's head the next call is for)
+    for (;;) {
+      if (performance.now() - t >= ms) return false;
+      if (!pressing) { const f = CBZ.charTry(() => fitHair(rig, lod)); if (!f || ++pressN > 60) { pressN = 0; if (f) fitHair(rig, lod); FITTED.set(rig, lod); return performance.now() - t < ms; } pressing = f.steps ? f.steps() : (function* () { f(); })(); continue; }
+      if (pressing.next().done) pressing = null;
+    }
   }
   function setLod(rig, lod) {
     const st = rig && rig._hw;

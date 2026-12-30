@@ -168,7 +168,8 @@
   const TEAL = 0x1f6f78, YELLOW = 0xe3b021;
   /* THE BODY of either: the walls with their windows let in, the arches, the
      roof, the lamps, the wheels, the mirrors. What differs is in the table. */
-  function build(S) {
+  function build(S) { const it = buildSteps(S); let r; do r = it.next(); while (!r.done); return r.value; }
+  function* buildSteps(S) {
     const K = CBZ.cityCarKit, root = new THREE.Group(), room = roomMat(), D = Pen(S.floor), F = skin(S), P = F.P, T = F.T, M = S.mats(K);
     const dark = K.roleMat("body-trim", "plastic", 0x14171c), glass = K.glassMat(), head = K.lightFrontMat(), tail = K.lightTailMat(), amber = K.sharedMat("semi-marker", 0xffb347, { emissive: 0xffa028, ei: 0.7 }), alu = K.sharedMat("emg-alu", 0x949ba2);
     const sides = (f) => { f(1); f(-1); }, two = (a, b) => (a < b ? [a, b] : [b, a]), axles = [S.zF].concat(S.zR);
@@ -217,6 +218,7 @@
       if (!phone) ring(o.rim || M.bright, r * 1.18, r, 0.004, 0.020); ring(dark, r * (phone ? 1.15 : 1), r * 0.86, phone ? 0.008 : 0.020, 0.010); ring(m, r * 0.88, 0.0001, 0.010, 0.022);
     }
 
+    yield;
     // ---- the flanks: the wall to the belt, cut round the wheels and the doors; the windows over it
     sides(function (s) {
       const W = S.windows[s > 0 ? "L" : "R"].map((w) => two(T(w[0], s), T(w[1], s))).sort((a, b) => a[0] - b[0]);
@@ -234,16 +236,19 @@
         D.surf(dark, A, [0, 1], (u, v) => at(u, Ra, S.hw + 0.012 - 0.55 * v), { flip: !fl }); D.surf(dark, A, [0, 1], (u, v) => at(u, Ra * (1 - 0.98 * v), S.hw - 0.54), { flip: !fl, dv: 0.02 });
       }
     });
+    yield;
     // ---- the nose: the panel under the screen, the corner posts, the screen, what is over it
     const wt = S.screen.half, w0 = S.screen.y0, w1 = S.screen.y1;
     wall(-wt, wt, w0); sides((s) => { const q = two(s * wt, s * F.flank); wall(q[0], q[1], S.belt); if (S.cornerPane) windowAt(q[0], q[1], S.belt, S.head, { curved: true }); else { panel(M.post, q[0], q[1], S.belt, S.head); } panel(room, q[0], q[1], S.floor, S.cornerPane ? S.belt : S.head, { off: -0.05, flip: true, c: S.lining, ny: 1 }); });
     if (S.screen.split) sides((s) => { const q = two(0, s * wt); windowAt(q[0], q[1], w0, w1, { curved: true, g: 0.045, r: 0.10 }); }); else windowAt(-wt, wt, w0, w1, { curved: true, g: 0.055, r: 0.13 });
     panel(room, -wt, wt, S.floor, w0, { off: -0.05, flip: true, c: S.lining, ny: 1 });
     if (w1 < S.head) panel(M.post, -wt, wt, w1, S.head);
+    yield;
     // ---- the tail
     const rq = two(F.back, 2 * F.round - F.back), rw = S.back;
     wall(rq[0], rq[1], S.belt); panel(room, rq[0], rq[1], S.floor, S.belt, { off: -0.05, flip: true, c: S.lining, ny: 1 });
     { const c = F.round, m = M.high; panel(m, rq[0], c - rw.half, S.belt, S.head); panel(m, c + rw.half, rq[1], S.belt, S.head); panel(m, c - rw.half, c + rw.half, S.belt, rw.y0); if (rw.y1 < S.head) panel(m, c - rw.half, c + rw.half, rw.y1, S.head); windowAt(c - rw.half, c + rw.half, rw.y0, rw.y1, { m: m, curved: true }); for (const e of [[rq[0], c - rw.half], [c + rw.half, rq[1]]]) panel(room, e[0], e[1], S.belt, S.head, { off: -0.05, flip: true, c: S.lining, ny: 1 }); }
+    yield;
     // ---- from the windows' heads up and over: one sheet, and the crown
     { const U = F.cuts(-F.round, F.round), rr = S.top - S.yr, n = phone ? 3 : 7, V = [-1]; for (let i = 0; i <= n; i++) V.push(i / n);
       const roll = (t, v) => (v < 0 ? P(t, lerp(S.yr, S.head, -v), 0) : P(t, S.yr + rr * sin(v * H), -rr * (1 - cos(v * H)))), cap = (t, v) => { const p = roll(t, 1); return [p[0] * (1 - v), S.top + (S.crown || 0.05) * (1 - (1 - v) * (1 - v)), p[2]]; };
@@ -251,10 +256,12 @@
     D.box(room, -S.hw + 0.07, S.hw - 0.07, S.ceil, S.ceil + 0.01, F.zA, F.zB, S.lining, "xXzZY");
     for (const s of S.strips) D.box(room, s[0], s[1], S.ceil - 0.022, S.ceil, s[2], s[3], 0xffffff | LAMP, "Y");
 
+    yield;
     // ---- under it, and the wheels
     D.box(dark, -S.hw + 0.06, S.hw - 0.06, S.y0 + 0.02, S.y0 + 0.05, S.zF + Ra, S.L / 2 - 0.35, 0, "xXY"); D.box(dark, -S.hw + 0.06, S.hw - 0.06, S.y0 + 0.02, S.y0 + 0.05, S.zR[0] + Ra, S.zF - Ra, 0, "xXY"); D.box(dark, -S.hw + 0.06, S.hw - 0.06, S.y0 + 0.02, S.y0 + 0.05, -S.L / 2 + 0.2, S.zR[S.zR.length - 1] - Ra, 0, "xXY");
     sides(function (s) { axles.forEach(function (z, i) { for (const x of i ? [S.hw - 0.19, S.hw - 0.48] : [S.hw - 0.19]) { if (phone && x < S.hw - 0.3) continue; const w = K.makeWheel(S.R, 0.27, "steel", 0.56); w.rotation.z = -s * H; w.position.set(s * x, S.R, z); root.add(w); } }); });
 
+    yield;
     // ---- mirrors on their arms
     sides(function (s) {
       const m = S.mirror, a = P(s * (F.flank - 0.12), m.y, 0), x = s * (S.hw + 0.20), z = a[2] + 0.32; D.rod(dark, [a, [s * (S.hw + 0.02), m.y + 0.06, a[2] + 0.18], [x, m.y + 0.02, z], [x, m.y - 0.10, z]], 0.018);
@@ -398,7 +405,7 @@
   CBZ.carStyleBuilders = CBZ.carStyleBuilders || {};
   const styleOf = (line) => (line === "cityhall" ? "citybus" : "citybus-" + line), models = {};
   for (const line in LINES) {
-    const st = styleOf(line); CBZ.carStyleBuilders[st] = function () { return build(Object.assign({}, CITY, { line: line })); };
+    const st = styleOf(line); CBZ.carStyleBuilders[st] = function () { return build(Object.assign({}, CITY, { line: line })); }; CBZ.carStyleBuilders[st].steps = function () { return buildSteps(Object.assign({}, CITY, { line: line })); };
     models[line] = { name: "City Transit bus", value: 62000, rarity: 0, color: 0xeceeec, s: 1, body: "truck", detailStyle: st, designStyle: "citybus", bus: line, seatFill: 0.3 };
   }
 

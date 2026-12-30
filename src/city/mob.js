@@ -286,7 +286,7 @@
     if (agentsN >= BUD.agents || !m.G) return -1;
     const i = m.G.add(x, floorAt(x, z), z, face || 0, -1, "idle", 0, 0, { aff: a || 0 });
     if (i < 0) return -1;
-    if (preparingGuard && preparingGuard.i === i) preparingGuard = null;
+    if (PREP && PREP.i === i) PREP = null;
     agentsN++;
     S.hide[i] = m.far ? 1 : 0;        // (1: a body stands for him, mine or, in a crowd of another machine's, the one it sends)
     yieldUntil[i] = 0; aph[i] = 0; asp[i] = 0; aact[i] = 0; atim[i] = 0; aclimb[i] = 0; acd[i] = 0; arig[i] = -1; agone[i] = 0; acb[i] = -1; aord[i] = -1; abod[i] = null;
@@ -2225,12 +2225,35 @@
   const JOBS = ["electrician", "teacher", "retiree", "student", "nurse", "truck driver", "office worker", "farmer", "mechanic", "shop assistant", "veteran", "pastor"];
   // Only background recruitment can yield. Contact, orders and gunfire
   // still call makeRig directly and take ownership immediately.
-  let preparingGuard = null;
+  let PREP = null;
   function guardOptions(i) {
     return { job: "soldier", archetype: "military", kind: "security", armed: true, weapon: "Rifle", aggr: 0.3, face: ahd[i], src: "mob:guard", allowVisibleSpawn: true };
   }
-  function makeRig(i, guard) {
-    if (preparingGuard && preparingGuard.i === i) preparingGuard = null;
+  function personOptions(i) {
+    const m = MOBS[amob[i]], k = m.agents.indexOf(i), small = !!CBZ.isMobileDevice;
+    // THE SAME PERSON: built with the crowd member's body, skin, shirt and
+    // hair style, then painted with the rest of the look (crowdgpu rigOpts
+    // + dressRig), so the one who walks up is the one you were watching
+    const G = CBZ.crowdGPU, lo = G && alook[i] >= 0 ? G.rigOpts(alook[i]) : {};
+    return Object.assign({
+      job: JOBS[(h01(k, m.seed, 31) * JOBS.length) | 0], kind: "civilian", archetype: "resident", face: ahd[i],
+      armed: false, aggr: arole[i] === ROLE.fighter ? 0.6 : 0.15 + m.violent * 0.2, wealth: 0.35 + h01(k, m.seed, 32) * 0.3,
+      gender: abody[i] ? "f" : "m", skin: askin[i], outfit: ashirt[i], src: "mob:" + m.id,
+      // (he is made further off than one can see, or out of sight; hidden till the lens looks
+      // away, he was an invisible wall in front of a crowd)
+      allowVisibleSpawn: true, _mobLod: small,
+      beard: null, stature: S.scale[i], physique: S.girth[i] < 0.975 ? "slim" : S.girth[i] < 1.03 ? "average" : S.girth[i] < 1.07 ? "athletic" : "stocky",
+    }, lo);
+  }
+  const hatOf = (i) => ahat[i] ? [null, "ballcap", "beanie"][ahat[i]] : null;
+  const soldierly = (i) => { const L = aside[i] === 1 && lineOf(i); return !!L && (L.kind === "guard" || L.kind === "army"); };
+  // what he will put on over it: a soldier's helmet, somebody's cap (made with him, a piece at a time)
+  function* extras(i, ch) {
+    if (aside[i] === 1) { if (CBZ.cityArmorSteps) yield* CBZ.cityArmorSteps(ch, ["helmet"]); }
+    else if (hatOf(i) && CBZ.headwear) yield* CBZ.headwear.steps(ch, hatOf(i), { color: ahatc[i] });
+  }
+  function makeRig(i, made) {
+    if (PREP && PREP.i === i) PREP = null;
     const m = MOBS[amob[i]]; if (!m || m.far) return false;
     let ped = null, cop = aside[i] === 1;
     const x = ax[i], z = az[i], small = !!CBZ.isMobileDevice;      // (the light limbs from six metres, the middle head from seven: forty whole people stood round the microphone)
@@ -2238,13 +2261,7 @@
       if (cop) {
         const L = lineOf(i);
         if (L && (L.kind === "guard" || L.kind === "army") && CBZ.cityPostNpc) {
-          ped = guard || CBZ.cityPostNpc(x, z, guardOptions(i));
-          if (guard) {
-            // The line kept walking while the uniform was being prepared.
-            ped.pos.set(x, floorAt(x, z), z);
-            ped.group.position.copy(ped.pos);
-            ped.group.rotation.y = ahd[i];
-          }
+          ped = made || CBZ.cityPostNpc(x, z, guardOptions(i));
           if (ped) ped.organization = "military";
         } else if (CBZ.citySpawnCop) {
           ped = CBZ.citySpawnCop(x, z, false);
@@ -2254,30 +2271,21 @@
         if (ped) giveShield(ped);
         if (ped && small) { ped._mobLod = true; if (ped.char) ped.char.inCrowd = true; }
       } else if (CBZ.cityPostNpc) {
-        const k = m.agents.indexOf(i);
-        // THE SAME PERSON: built with the crowd member's body, skin, shirt and
-        // hair style, then painted with the rest of the look (crowdgpu rigOpts
-        // + dressRig), so the one who walks up is the one you were watching
-        const G = CBZ.crowdGPU, lo = G && alook[i] >= 0 ? G.rigOpts(alook[i]) : {};
-        ped = CBZ.cityPostNpc(x, z, Object.assign({
-          job: JOBS[(h01(k, m.seed, 31) * JOBS.length) | 0], kind: "civilian", archetype: "resident", face: ahd[i],
-          armed: false, aggr: arole[i] === ROLE.fighter ? 0.6 : 0.15 + m.violent * 0.2, wealth: 0.35 + h01(k, m.seed, 32) * 0.3,
-          gender: abody[i] ? "f" : "m", skin: askin[i], outfit: ashirt[i], src: "mob:" + m.id,
-          // (he is made further off than one can see, or out of sight; hidden till the lens looks
-          // away, he was an invisible wall in front of a crowd)
-          allowVisibleSpawn: true, _mobLod: small,
-          beard: null, stature: S.scale[i], physique: S.girth[i] < 0.975 ? "slim" : S.girth[i] < 1.03 ? "average" : S.girth[i] < 1.07 ? "athletic" : "stocky",
-        }, lo));
+        const G = CBZ.crowdGPU;
+        ped = made || CBZ.cityPostNpc(x, z, personOptions(i));
         if (ped && small) { ped._mobLod = true; if (ped.char) ped.char.inCrowd = true; }
         if (ped && ped.char && G && alook[i] >= 0) {
           G.dressRig(ped.char, alook[i]);
           // (on his head what was on it: whole bodies wore hats by the dice and those behind them none, and that alone drew the line)
-          if (CBZ.headwear) CBZ.headwear.wear(ped.char, ahat[i] ? [null, "ballcap", "beanie"][ahat[i]] : null, { owner: "outfit", color: ahatc[i] });
+          if (CBZ.headwear) CBZ.headwear.wear(ped.char, hatOf(i), { owner: "outfit", color: ahatc[i] });
           // and in step: the stride carries on from the crowd's gait phase
           const wc = G.clip("walk");
           if (wc) ped.char.phase = wc.phase0 + aph[i];
           if (CBZ.walkStyle && !cop) { ped.char._wsWho = ped; CBZ.walkStyle.know(ped.char, { style: walkOf(i).like, seed: i }); }
         }
+      }
+      if (made) {                       // (they all kept walking while he was made)
+        made.pos.set(x, floorAt(x, z), z); made.group.position.copy(made.pos); made.group.rotation.y = ahd[i];
       }
     } catch (e) {
       // Once posted, this person is in cityPeds. Keep ownership even
@@ -3032,32 +3040,30 @@
   // the nearest first, a picture at a time: one at least (six in one picture was a hitch), all of them behind the loading card
   const msNow = typeof performance !== "undefined" && performance.now ? function () { return performance.now(); } : function () { return 0; };
   function buildRigs() {
-    if (!player() || !inCity()) { preparingGuard = null; return; }
+    if (!player() || !inCity()) { PREP = null; return; }
     if (CBZ.citySpawnDraining) return;
-    const job = preparingGuard;
-    if (job) {
-      const i = job.i;
-      preparingGuard = null;
-      if (arig[i] < 0 && amob[i] >= 0 && MOBS[amob[i]] === job.mob && !job.mob.far &&
-          lineOf(i) === job.line && (job.line.kind === "guard" || job.line.kind === "army") && aside[i] === 1 && S.life[i] === ST.ALIVE && near2(ax[i], az[i]) < bodyR() ** 2) {
-        let step;
-        try { step = job.it.next(); } catch (e) { makeRig(i); return; }
-        if (!step.done) preparingGuard = job;
-        else if (step.value) makeRig(i, step.value);
+    if (PREP) {
+      const J = PREP, i = J.i; PREP = null;
+      if (arig[i] < 0 && amob[i] >= 0 && MOBS[amob[i]] === J.mob && !J.mob.far && aside[i] === J.side && soldierly(i) === J.army && S.life[i] === ST.ALIVE && near2(ax[i], az[i]) < bodyR() ** 2) {
+        let step, n = near2(ax[i], az[i]) < 18 * 18 ? 3 : 1;          // (at your elbow: three times as fast)
+        try { do step = J.it.next(); while (!step.done && --n > 0); } catch (e) { makeRig(i); return; }
+        if (!step.done) PREP = J; else if (step.value) makeRig(i, step.value);
         return;
       }
+      if (J.it.return) J.it.return();
     }
     if (BK >= CN) return;
     const t0 = msNow(), ms = CBZ.cardUp ? 30 : 3;
     while (BK < CN) {
       const i = CAND[BK++] % ROWBITS;
       if (arig[i] >= 0 || amob[i] < 0 || S.life[i] !== ST.ALIVE) continue;
-      const line = aside[i] === 1 && lineOf(i);
-      if (line && (line.kind === "guard" || line.kind === "army") && CBZ.isMobileDevice &&
-          !CBZ.cardUp && CBZ.cityPostNpc?.steps && near2(ax[i], az[i]) > 18 * 18) {
+      // (whole, a body and his clothes are 30 to 300 ms on a phone: made a piece at a time)
+      if (CBZ.isMobileDevice && !CBZ.cardUp && CBZ.cityPostNpc?.steps) {
+        const army = soldierly(i), cop = aside[i] === 1;
+        if (cop && !army) { const R = CBZ.citySpawnCop && CBZ.citySpawnCop.ready; if (R && !R(false)) { BK--; return; } makeRig(i); return; }
         // Prime shared shield geometry separately from the first soldier.
-        try { if (CBZ.riotShield?.lib) CBZ.riotShield.lib("clear"); } catch (e) { /* optional shield */ }
-        preparingGuard = { i, line, mob: MOBS[amob[i]], it: CBZ.cityPostNpc.steps(ax[i], az[i], guardOptions(i)) };
+        if (cop) try { if (CBZ.riotShield?.lib) CBZ.riotShield.lib("clear"); } catch (e) { /* optional shield */ }
+        PREP = { i, army, side: aside[i], mob: MOBS[amob[i]], it: CBZ.cityPostNpc.steps(ax[i], az[i], army ? guardOptions(i) : personOptions(i), (ch) => extras(i, ch)) };
         return;
       }
       makeRig(i);

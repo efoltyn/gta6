@@ -866,7 +866,7 @@
   ============================================================ */
   const AMB = { L: 6.9, W: 2.02, FO: 0.95, WB: 4.01, R: 0.375, WW: 0.225, gap: 0.07, yB: 0.33,
     MW: 2.44, mFront: 0.80, mBack: -3.47, mBot: 0.62, mFloor: 0.98, mTop: 2.68 };
-  function buildAmbulance() {
+  function* ambulanceSteps() {
     const K = kit(), A = AMB;
     const root = new THREE.Group();
     const paint = K.paintMat("ambulance", 0xf2f4f6, { metalness: 0.3, roughness: 0.42, envMapIntensity: 0.8 });
@@ -925,16 +925,19 @@
       BX(root, M.well(), s * (hw - 0.30), s * (hw - 0.01), wTop - 0.02, wTop, wb, wf);          // well ceiling liner
       boxArch(root, paint, M.alu(), s, hw, { r: A.R, R: 0.545, half: 0.645, y0: A.mBot, y1: A.mFloor - 0.018 }, zR);
     });
+    yield;
     // floor slab, side walls, roof, front wall
     BX(root, M.vinyl(), -hw + t, hw - t, A.mFloor - 0.04, A.mFloor, mb + t, mf - t);
     sides(function (s) { RB(root, paint, s * (hw - t), s * hw, A.mFloor - 0.02, A.mTop - 0.04, mb, mf, 0.012); });
     RB(root, paint, -hw, hw, A.mTop - t, A.mTop, mb, mf, 0.02);
     RB(root, paint, -hw, hw, A.mFloor - 0.02, A.mTop - 0.02, mf - t, mf, 0.012);
+    yield;
     // the rear frame round the door opening (posts, header, sill)
     const dX = 0.82, dY0 = 1.02, dY1 = 2.40;
     sides(function (s) { RB(root, paint, s * dX, s * hw, A.mBot, A.mTop, mb, mb + t, 0.012); });
     RB(root, paint, -dX, dX, dY1, A.mTop, mb, mb + t, 0.012);
     RB(root, paint, -dX, dX, A.mFloor - 0.02, dY0, mb, mb + t, 0.012);
+    yield;
     // radiused corner extrusions: four posts and the roof-edge rails
     sides(function (s) {
       // (each edge a quarter round 9 cm across, in the box's own white, a groove where the panel meets it)
@@ -945,6 +948,7 @@
       [[mb + 0.05, wb], [wf, mf - 0.05]].forEach(function (q) { RB(root, M.alu(), s * hw, s * (hw + 0.026), 0.935, 1.005, q[0], q[1], 0.006); BX(root, M.dark(), s * (hw + 0.02), s * (hw + 0.034), 0.952, 0.988, q[0] + 0.02, q[1] - 0.02); });
     });
     [[mf, 1], [mb, -1]].forEach(function (q) { const z = q[0] - q[1] * 0.06; RB(root, paint, -hw + 0.02, hw - 0.02, A.mTop - 0.125, A.mTop + 0.026, z - 0.085, z + 0.085, 0.075); });
+    yield;
     // the interior: ceiling lights, cabinets (street side), the squad bench
     // (curb side), the cot, oxygen
     [-0.6, -1.8, -2.8].forEach(function (z) { BX(root, M.ceil(), -0.32, 0.32, A.mTop - t - 0.012, A.mTop - t, z - 0.25, z + 0.25); });
@@ -955,6 +959,7 @@
     RB(root, M.cushion(), -hw + t, -hw + t + 0.48, 1.36, 1.48, -2.9, -0.7, 0.04);
     RB(root, M.cushion(), -hw + t, -hw + t + 0.10, 1.48, 2.02, -2.9, -0.7, 0.04);
     RB(root, M.cab(), -hw + t, -hw + t + 0.48, A.mFloor, 1.36, -2.9, -0.7, 0.02);
+    yield;
     // the cot: a yellow frame, a white mattress, a rail
     // (a group of its own: modes/surv_medics.js takes it out and pushes it)
     const cotX = 0.12, cot = new THREE.Group(); cot.name = "emg_cot"; root.add(cot);
@@ -972,9 +977,11 @@
     hingedPanel(root, 1, pX, -2.26, -3.34, 1.06, 2.46, paint, -3.22);
     hingedPanel(root, -1, pX, wf - 0.06, wb + 0.06, 1.12, 1.98, paint);
     hingedPanel(root, -1, pX, -2.26, -3.34, 1.06, 2.46, paint, -3.22);
+    yield;
     // curb-side entry door: a panel with a window, grab rails, a step
     hingedPanel(root, -1, pX, 0.70, -0.18, A.mFloor + 0.02, 2.46, paint, -0.08);
     BX(root, M.tint(), -pX - 0.012, -pX - 0.004, 1.80, 2.28, 0.02, 0.52); sideFrame(root, -1, pX + 0.004, 1.80, 2.28, 0.02, 0.52, M.alu(), 0.018, 0.022);
+    yield;
     // aluminium angle round every door, lapped over the panel: three hinges on its front edge
     [[1, 0.70, 0.04, 1.06, 2.46], [1, wf - 0.06, wb + 0.06, 1.12, 1.98], [1, -2.26, -3.34, 1.06, 2.46], [-1, wf - 0.06, wb + 0.06, 1.12, 1.98], [-1, -2.26, -3.34, 1.06, 2.46], [-1, 0.70, -0.18, 1.0, 2.46]].forEach(function (d) {
       sideFrame(root, d[0], pX, d[3] - 0.020, d[4] + 0.020, d[2] - 0.020, d[1] + 0.020, M.alu(), 0.009, 0.013);
@@ -982,8 +989,10 @@
     });
     [0.76, -0.24].forEach(function (z) { CYL(root, M.chrome(), 0.016, 0.9, -pX - 0.045, 1.70, z, "y", 8); });
     RB(root, M.plate(), -pX - 0.22, -pX + 0.02, 0.44, 0.50, -0.20, 0.70, 0.01); tread(root, -pX - 0.21, -pX, 0.50, -0.18, 0.68, 0.06); BX(root, M.alu(), -pX - 0.232, -pX - 0.215, 0.43, 0.508, -0.20, 0.70);
+    yield;
     // rear step bumper (diamond plate) and the plate skirt
     RB(root, M.plate(), -hw + 0.04, hw - 0.04, 0.48, 0.60, mb - 0.16, mb + 0.02, 0.015); tread(root, -hw + 0.06, hw - 0.06, 0.60, mb - 0.145, mb - 0.005, 0.06); RB(root, M.rubber(), -hw + 0.03, hw - 0.03, 0.50, 0.58, mb - 0.180, mb - 0.15, 0.012);
+    yield;
     // ---- the rear doors (opening groups, medics.js swings them) ----
     const doorMat = paint;
     sides(function (s) {
@@ -1006,6 +1015,7 @@
       [1.25, 2.15].forEach(function (y) { put(g, rbGeo(0.05, 0.12, 0.03, 0.01), M.alu(), -s * 0.02, y, -0.012); });   // hinges
       root.add(g);
     });
+    yield;
     // chevrons on the rear posts, beside the doors
     sides(function (s) { flatDecal(root, s > 0 ? D.chevL() : D.chevR(), hw - dX - 0.08, 0.80, s * (dX + hw) / 2, 1.96, mb - 0.003, "-z"); });
 
@@ -1030,6 +1040,7 @@
     });
     flatDecal(root, D.wide("AMBULANCE", "#c8102e", null, true), 1.44, 0.225, 0, 2.325, mf + 0.003, "+z");
     flatDecal(root, D.unit("7", "#111215"), 0.8, 0.4, 0, A.mTop + 0.002, -1.4, "+y");
+    yield;
     // the hood: AMBULANCE mirrored, to read in the mirror of the car ahead
     const bodyM = zoneMesh(root, "body");
     if (bodyM) addSkinDecal(root, bodyM.geometry, D.wide("AMBULANCE", "#c8102e", null, true), { axis: "y", sign: 1, u0: -0.62, u1: 0.62, v0: zN - 0.18, v1: zCowl + 0.32 });
@@ -1061,6 +1072,7 @@
     wheelsAt(root, A.R, A.WW, S.trackHalf, zR, rim, 0.56, A.WW + 0.02);
 
     root.userData.vehicleDims = { width: A.MW, length: zN - (mb - 0.16), height: A.mTop, wheelbase: A.WB };
+    yield;
     // the face: the van's front on the loft nose; its tail lamps, plate and
     // tips laid FLAT on the module's rear posts (no rear grid: the loft's
     // tail is buried inside the box)
@@ -1090,7 +1102,7 @@
   const FE = { L: 9.0, W: 2.5, R: 0.53, WW: 0.31, zF: 3.40, WB: 4.90,
     cabF: 4.06, cabB: 1.55, cabBot: 0.60, belt: 1.80, wsTop: 2.60, roofY: 2.86,
     bodyF: 1.52, bodyB: -4.18, bodyBot: 0.55, bodyTop: 2.35 };
-  function buildFireEngine() {
+  function* fireEngineSteps() {
     const K = kit(), F = FE;
     const root = new THREE.Group();
     const paint = K.paintMat("firetruck", 0xb3121a, { metalness: 0.42, roughness: 0.32, envMapIntensity: 1.0 });
@@ -1124,10 +1136,12 @@
       RB(root, paint, s * (hw - t), s * hw, F.wsTop + 0.10, F.roofY, F.cabB, fD.z1 + 0.01, 0.01);      // header over the doors
     });
     RB(root, paint, -hw + 0.02, hw - 0.02, F.cabBot, F.roofY, F.cabB, F.cabB + 0.06, 0.01);
+    yield;
     // the roof: white, one crowned panel that rolls over all its edges, a drip rail round it
     { const zr = zf(F.roofY), ring = (d, y) => { const L = [[hw - d, F.cabB - 0.02 + Math.max(0, d)]].concat(turn(hw, zr, rC, d, F.cabB + 0.2 + Math.max(0, d))), o = across(L); return at(o.concat([o[0]]), y); };
       skin(root, white, [[-0.014, F.roofY - 0.02], [-0.014, F.roofY + 0.03], [0.012, F.roofY + 0.062], [0.06, F.roofY + 0.082], [0.2, F.roofY + 0.095], [0.7, F.roofY + 0.105], [1.2, F.roofY + 0.108]].map((q) => ring(q[0], q[1])), [1, 0, 0]);
       RB(root, dark, -hw + 0.10, hw - 0.10, F.roofY - 0.05, F.roofY - 0.03, F.cabB + 0.04, zr - 0.10, 0.008); }
+    yield;
     // the windscreen: two panes on a black gasket with a post between them, wipers parked under it
     { const y0 = F.belt + 0.02, y1 = F.wsTop - 0.02, ang = Math.atan(0.12), ln = (y1 - y0) / Math.cos(ang), bar = K.shape.bar, P = (x, y, o) => [x, y, zf(y) + (o || 0)];
       sides(function (s) {
@@ -1137,6 +1151,7 @@
       });
       for (const y of [y0 - 0.012, y1 + 0.012]) RB(root, dark, -gx - 0.015, gx + 0.015, y - 0.022, y + 0.022, zf(y) - 0.024, zf(y) + 0.010, 0.012);
       bar(root, dark, P(0, y0 - 0.02, -0.006), P(0, y1 + 0.02, -0.006), 0.05, 0.036, 0.012); }
+    yield;
     // ---- the four doors ----
     const doorOpts = { x: hw, belt: F.belt, y1: F.wsTop + 0.08, t: t, paint: paint, glass: glass, wy1: F.wsTop };
     const stripeY0 = 1.24, stripeY1 = 1.40;
@@ -1173,6 +1188,7 @@
       doorSpans: [[cD.z0, cD.z1], [fD.z0, fD.z1]],
       doors: doors.map(function (g) { const d = g.userData.carDoor; return { id: d.id, side: d.side, row: d.row, z0: d.z0, z1: d.z1 }; }),
     }, { style: "firetruck" });
+    yield;
     // ---- the face: chrome grille, quad lamps, the bumper, the Q, horns ----
     const fz = F.cabF;
     BX(root, dark, -0.55, 0.55, 1.03, 1.62, fz - 0.01, fz + 0.006); bezel(root, chrome, -0.55, 0.55, 1.03, 1.62, fz, 1, 0.075, 0.032);
@@ -1186,6 +1202,7 @@
       bezel(root, chrome, xm - 0.17, xm + 0.17, 1.205, 1.285, fz, 1, 0.045, 0.010); RB(root, M.amber(), xm - 0.155, xm + 0.155, 1.218, 1.272, fz + 0.008, fz + 0.026, 0.01);
     });
     flatDecal(root, D.word("ENGINE 7", "#d8b441", "#2a1a05"), 1.3, 0.2, 0, F.wsTop + 0.13, zf(F.wsTop + 0.13) + 0.006, "+z").rotation.x = -Math.atan(0.12);
+    yield;
     /* THE BUMPER: one length of rolled stainless that goes round both corners, tread plate on it, and let into it
        what a pumper carries there: a tray of hose under straps, the siren behind its grille, two air horns. */
     { const yb = 0.60, yt = 0.92, W = hw + 0.05, prof = [[yb, 0.045], [yb + 0.02, 0.008], [yb + 0.10, 0], [yt - 0.10, 0], [yt - 0.02, 0.008], [yt, 0.045]];
@@ -1197,18 +1214,21 @@
       const sx = 0.76, sy = 0.755; put(root, torusGeo(0.125, 0.020, Math.PI * 2), chrome, sx, sy, zN + 0.004); CYL(root, dark, 0.120, 0.012, sx, sy, zN + 0.001, "z", 20); for (let i = 0; i < 4; i++) put(root, boxGeo(0.013, 0.235, 0.012), chrome, sx, sy, zN + 0.012, 0, 0, i * Math.PI / 4); CYL(root, chrome, 0.030, 0.045, sx, sy, zN + 0.028, "z", 14, 0.052);
       // the horns' mouths
       for (const x of [-0.68, -0.86]) { put(root, torusGeo(0.066, 0.013, Math.PI * 2), chrome, x, sy, zN + 0.003); CYL(root, dark, 0.062, 0.010, x, sy, zN + 0.001, "z", 16); CYL(root, chrome, 0.012, 0.03, x, sy, zN + 0.010, "z", 8, 0.026); } }
+    yield;
     // west-coast mirrors out on the A pillars
     sides(function (s) {
       BX(root, chrome, s * hw, s * (hw + 0.22), 2.08, 2.11, F.cabF - 0.30, F.cabF - 0.26);
       RB(root, dark, s * (hw + 0.17), s * (hw + 0.24), 1.86, 2.40, F.cabF - 0.40, F.cabF - 0.18, 0.03);
       BX(root, chrome, s * (hw + 0.165), s * (hw + 0.172), 1.90, 2.36, F.cabF - 0.38, F.cabF - 0.20);
     });
+    yield;
     // frame rails under it all
     sides(function (s) { BX(root, M.steel(), s * 0.40, s * 0.52, 0.48, 0.72, zT + 0.4, F.cabF); });
 
     /* ---- THE BODY ---- */
     const wf = zR + 0.66, wb = zR - 0.66, wTop = 1.24;
     RB(root, paint, -hw, hw, F.bodyBot, wTop, wf, F.bodyF, 0.03);
+    yield;
     /* THE ENGINE IS IN THE TAIL (a rear-engined pumper: the cab stays quiet and the crew
        can talk). Behind the roll-up there used to be a painted block. Now the last metre
        and a half is a room between two walls of compartments, a straight six stands in it,
@@ -1262,6 +1282,7 @@
       rollupDoor(root, s, hw, wb - 0.06, -3.12, 0.66, F.bodyTop - 0.08);
       rollupDoor(root, s, hw, -3.20, F.bodyB + 0.08, 0.66, F.bodyTop - 0.08);
     });
+    yield;
     // crosslays over the pump house, the main bed behind (hose folds), dividers
     [[1.30, coat("hoseY", 0xe3bd22, 0.0, 0.8)], [1.02, coat("hoseR", 0xb8202a, 0.0, 0.8)]].forEach(function (c2) {
       RB(root, c2[1], -hw + 0.06, hw - 0.06, F.bodyTop, F.bodyTop + 0.13, c2[0] - 0.12, c2[0] + 0.12, 0.05);
@@ -1270,6 +1291,7 @@
       hoses(root, ln[2], ln[0], ln[1], F.bodyTop - 0.01, F.bodyTop + 0.16, F.bodyB + 0.05, 0.70, 8);
     });
     [-0.37, 0.37].forEach(function (x) { BX(root, alu, x - 0.012, x + 0.012, F.bodyTop, F.bodyTop + 0.20, F.bodyB + 0.04, 0.76); });
+    yield;
     // LADDERS on the officer's side (-x): a 24 ft extension and a roof ladder
     [[-hw - 0.045, 2.30, 2.62, -0.40, -4.00], [-hw - 0.09, 2.34, 2.58, -0.90, -3.50]].forEach(function (Ld, li) {
       const lx = Ld[0], y0 = Ld[1], y1 = Ld[2];
@@ -1278,12 +1300,14 @@
       // each hangs in three hooks on a rail bolted to the wall of the bed, with a clamp over it
       if (li === 0) [-0.8, -2.2, -3.6].forEach(function (z) { const x = -hw - 0.125; RB(root, chrome, -hw - 0.022, -hw + 0.004, 2.18, 2.56, z - 0.045, z + 0.045, 0.006); for (const y of [2.232, 2.44]) RB(root, chrome, x, -hw, y - 0.018, y + 0.018, z - 0.030, z + 0.030, 0.006); RB(root, chrome, x - 0.014, x + 0.010, 2.215, 2.47, z - 0.030, z + 0.030, 0.006); CYL(root, dark, 0.022, 0.03, x - 0.02, 2.44, z, "x", 8); });
     });
+    yield;
     // HARD SUCTION on the driver's side (+x), above the compartments
     [2.43, 2.27].forEach(function (y) {
       CYL(root, coat("suction", 0x1a1c1f, 0.1, 0.7), 0.065, 3.1, hw + 0.08, y, -2.15, "z", 12);
       [-0.62, -3.68].forEach(function (z) { CYL(root, chrome, 0.075, 0.08, hw + 0.08, y, z, "z", 12); });
     });
     [-1.0, -3.3].forEach(function (z) { BX(root, dark, hw, hw + 0.15, 2.18, 2.52, z - 0.03, z + 0.03); });
+    yield;
     // THE REAR: the engine's hatch in the middle (above), chevron panels, round stacked tails, the tailboard
     const rz = F.bodyB;
     sides(function (s) {
@@ -1293,10 +1317,12 @@
         [[0.838, M.tail()], [1.06, M.amber()], [1.282, M.rev()]].forEach(function (lp) { bezel(root, chrome, x - h, x + h, lp[0] - h, lp[0] + h, rz - 0.022, -1, 0.040, 0.012); RB(root, lp[1], x - h + 0.012, x + h - 0.012, lp[0] - h + 0.012, lp[0] + h - 0.012, rz - 0.046, rz - 0.028, 0.02); }); }
       CYL(root, chrome, 0.018, 1.2, s * (hw - 0.04), 1.55, rz - 0.06, "y", 8);           // grab rails
     });
+    yield;
     // the tailboard: tread plate in a frame of angle, a rubber edge, two struts up to the body
     RB(root, M.plate(), -hw + 0.02, hw - 0.02, 0.55, 0.60, zT + 0.02, rz, 0.01); tread(root, -hw + 0.06, hw - 0.06, 0.60, zT + 0.05, rz - 0.03, 0.062);
     RB(root, chrome, -hw, hw, 0.49, 0.603, zT - 0.004, zT + 0.028, 0.01); RB(root, M.rubber(), -hw + 0.04, hw - 0.04, 0.515, 0.575, zT - 0.018, zT, 0.008);
     sides(function (s) { RB(root, chrome, s * (hw - 0.03), s * hw, 0.49, 0.603, zT, rz, 0.01); K.shape.bar(root, dark, [s * 0.9, 0.55, zT + 0.05], [s * 0.9, 0.44, rz + 0.12], 0.05, 0.03); });
+    yield;
     // ---- the warning lights ----
     const R = new Rig(true);
     R.bar(0, F.roofY + 0.092, F.cabF - 0.46, 2.0, function (i, n, dx) {
@@ -1335,7 +1361,7 @@
   ============================================================ */
   const BC = { L: 6.6, W: 2.44, R: 0.47, WW: 0.33, zF: 2.10, WB: 4.19,
     hoodB: 1.50, hoodF: 3.05, cabB: 0.10, bot: 0.80, top: 2.80 };
-  function buildBearcat() {
+  function* bearcatSteps() {
     const K = kit(), A = BC;
     const root = new THREE.Group();
     const paint = K.paintMat("bearcat", 0x15181b, { metalness: 0.3, roughness: 0.55, envMapIntensity: 0.6 });
@@ -1365,6 +1391,7 @@
     bolts(root, steel, [].concat(along(zh + 0.12, 2.98, 0.24).flatMap((z) => [1, -1].map((s) => [s * hhw, 1.18, z, s, 0, 0])), along(-0.8, 0.8, 0.2).map((x) => [x, ht(1.56), 1.56, 0, 1, 0])));
     put(root, rbGeo(0.9, 0.035, 0.6, 0.015), steel, 0, ht(2.12) + 0.006, 2.12, 0.127, 0, 0);   // hood vent, on the hood's fall
     for (let i = 0; i < 5; i++) { const z = 1.92 + i * 0.10; put(root, rbGeo(0.80, 0.02, 0.055, 0.006), steel, 0, ht(z) + 0.028, z, 0.45, 0, 0); }
+    yield;
     // ---- the grille, lamps, the ram ----
     const fz = A.hoodF;
     BX(root, dark, -0.60, 0.60, 1.07, 1.35, fz - 0.02, fz + 0.005); bezel(root, steel, -0.60, 0.60, 1.07, 1.35, fz, 1, 0.055, 0.026);
@@ -1373,10 +1400,12 @@
       const x = s * 0.80; RB(root, dark, x - 0.14, x + 0.14, 0.99, 1.34, fz - 0.02, fz + 0.008, 0.006); bezel(root, steel, x - 0.135, x + 0.135, 1.075, 1.335, fz, 1, 0.075, 0.016);
       roundLamp(root, M.head(), x, 1.205, fz + 0.004, 1, 0.090); RB(root, M.amber(), x - 0.12, x + 0.12, 1.005, 1.050, fz, fz + 0.024, 0.01);
     });
+    yield;
     // the bumper: a channel of plate, its corners cut back, and the hooks
     { const b = 1.10, x = 0.86, z0 = fz + 0.01, z1 = fz + 0.19, z2 = fz + 0.07, y0 = 0.60, y1 = 0.96, L = []; L.push([[[-x, y0 + 0.06, z1], [x, y0 + 0.06, z1], [x, y1, z1], [-x, y1, z1]], [0, 0, 1]], [[[-x, y1, z1], [x, y1, z1], [b, y1, z2], [b, y1, z0], [-b, y1, z0], [-b, y1, z2]], [0, 1, 0]], [[[-x, y0 + 0.06, z1], [x, y0 + 0.06, z1], [x, y0, z1 - 0.10], [-x, y0, z1 - 0.10]], [0, -1, 1]]);
       sides((s) => L.push([[[s * x, y0 + 0.06, z1], [s * b, y0 + 0.06, z2], [s * b, y1, z2], [s * x, y1, z1]], [s, 0, 1]], [[[s * b, y0 + 0.06, z2], [s * b, y0 + 0.06, z0], [s * b, y1, z0], [s * b, y1, z2]], [s, 0, 0]])); plates(root, steel, L);
       bolts(root, chrome, along(-0.74, 0.74, 0.185).filter((v) => Math.abs(Math.abs(v) - 0.44) > 0.08).map((v) => [v, 0.91, z1, 0, 0, 1]), 0.014); }
+    yield;
     // the guard: tube, bent back over the lamps, on two feet of plate, its pad on the push bar
     { const tube = (a, c, r) => K.shape.rod(root, steel, a, c, r || 0.034, r || 0.034, 10), zg = zN - 0.06;
       sides(function (s) {
@@ -1396,12 +1425,14 @@
       // the cowl wing between the hood and the box side
       RB(root, paint, s * hhw, s * hw, A.bot, wsB, A.hoodB - 0.06, A.hoodB + 0.02, 0.02);
     });
+    yield;
     // the front post follows the screen up; the roof is plate, leaning in at the sides, over the screen and at the tail
     flanks(root, paint, hw, [[dz1, A.bot], [A.hoodB, A.bot], [A.hoodB, wsB], [zWsB, wsB], [zWsT, wsT], [zE, yE], [dz1, yE]], true);
     { const zB = zT + 0.05, zBr = zB + 0.10, L = [[[[-xR, yR, zBr], [xR, yR, zBr], [xR, yR, zR2], [-xR, yR, zR2]], [0, 1, 0]], [[[-hw, wsT - 0.01, zWsT], [hw, wsT - 0.01, zWsT], [hw, yE, zE], [xR, yR, zR2], [-xR, yR, zR2], [-hw, yE, zE]], [0, 0.4, 1]], [[[-hw, yE, zB], [hw, yE, zB], [xR, yR, zBr], [-xR, yR, zBr]], [0, 0.4, -1]]];
       sides((s) => L.push([[[s * hw, yE, zB], [s * hw, yE, zE], [s * xR, yR, zR2], [s * xR, yR, zBr]], [s, 1, 0]])); plates(root, paint, L, true);
       // a doubler along the fold, bolted through
       sides((s) => { RB(root, steel, s * (hw - 0.006), s * (hw + 0.012), yE - 0.055, yE + 0.004, zB, zE - 0.01, 0.004); bolts(root, steel, along(zB + 0.10, zE - 0.14, 0.26).map((z) => [s * (hw + 0.012), yE - 0.026, z, s, 0, 0]), 0.012); }); }
+    yield;
     // the screen: two thick panes in a heavy frame, raked
     const rake = Math.atan2(zWsB - zWsT, wsT - wsB);
     const wsLen = (wsT - wsB) / Math.cos(rake), paneW = hw - t - 0.05;
@@ -1443,6 +1474,7 @@
       doorSpans: [[dz0, dz1]],
       doors: doors.map(function (g) { const d = g.userData.carDoor; return { id: d.id, side: d.side, row: d.row, z0: d.z0, z1: d.z1 }; }),
     }, { style: "bearcat" });
+    yield;
     // ---- THE BOX behind the cab ----
     const wf = zR + Ra, wb = zR - Ra, wTop = 1.06;
     RB(root, paint, -hw, hw, wTop, yE, zT + 0.05, A.cabB, 0.004);
@@ -1460,6 +1492,7 @@
       BX(root, steel, s * (xR - 0.09), s * (xR - 0.05), A.top + 0.10, A.top + 0.14, zT + 0.3, A.cabB - 0.1);
       [-0.2, -1.4, -2.6].forEach(function (z) { BX(root, steel, s * (xR - 0.09), s * (xR - 0.05), A.top, A.top + 0.12, z - 0.02, z + 0.02); });
     });
+    yield;
     // the roof hatch: a ring and a lid
     // (the ring turns: a race with its bolts, a low shield of three plates before it, the lid in two leaves, periscopes)
     { const z = -0.95, y = A.top; CYL(root, steel, 0.56, 0.05, 0, y + 0.025, z, "y", 26); CYL(root, steel, 0.47, 0.10, 0, y + 0.10, z, "y", 26, 0.50); CYL(root, dark, 0.405, 0.012, 0, y + 0.151, z, "y", 24);
@@ -1469,6 +1502,7 @@
       bolts(root, chrome, [-0.2, 0, 0.2].map((x) => [x, y + 0.09, b + 0.085, 0, 0, 1]), 0.012);
       sides((s) => { RB(root, dark, s * 0.36 - 0.07, s * 0.36 + 0.07, y + 0.05, y + 0.17, z - 0.72, z - 0.60, 0.02); BX(root, M.tint(), s * 0.36 - 0.05, s * 0.36 + 0.05, y + 0.09, y + 0.15, z - 0.725, z - 0.718); }); }
     flatDecal(root, D.unit("S1", "#f2f4f6"), 0.8, 0.4, 0, A.top + 0.002, -2.4, "+y");
+    yield;
     // the rear: two doors with windows and ports, a step, tails
     const rz = zT + 0.05;
     BX(root, dark, -0.012, 0.012, 1.02, 2.52, rz - 0.020, rz);
@@ -1500,11 +1534,13 @@
       R.lamp("w", null, s * (hw + 0.018), 2.20, -2.68, 0.28, 0.09, s * Math.PI / 2);                     // scene light
     });
     root.add(R.group("bearcat"));
+    yield;
     // spotlights at the brow corners, antennas
     sides(function (s) {
       CYL(root, dark, 0.085, 0.13, s * 0.86, A.top + 0.13, zR2 - 0.10, "z", 16, 0.055); CYL(root, M.head(), 0.070, 0.02, s * 0.86, A.top + 0.13, zR2 - 0.038, "z", 16); RB(root, dark, s * 0.86 - 0.02, s * 0.86 + 0.02, A.top - 0.01, A.top + 0.08, zR2 - 0.13, zR2 - 0.07, 0.008);
       CYL(root, dark, 0.006, 0.5, s * (hw - 0.4), A.top + 0.25, -2.9, "y", 5, 0.01);
     });
+    yield;
     // ---- wheels ----
     const rim = parts() ? parts().rimStyleFor("bearcat") : "steel";
     wheelsAt(root, A.R, A.WW, 0.98, zF, rim, 0.55, 0);
@@ -1524,7 +1560,7 @@
   const TOW = { L: 8.8, W: 2.02, FO: 0.95, WB: 4.72, R: 0.375, WW: 0.225, gap: 0.07, yB: 0.33, bedW: 2.36, bedL: 6.05, bedY: 0.98, pivotZ: -3.52 };
   // everything of a loft behind z is pressed flat onto it: the cab ends there, and the frame begins
   function endAt(geo, z) { const P = geo && geo.attributes.position; if (!P) return geo; for (let i = 0; i < P.count; i++) if (P.getZ(i) < z) P.setZ(i, z); P.needsUpdate = true; geo.boundingBox = null; geo.computeBoundingSphere(); return geo; }
-  function buildTowTruck() {
+  function* towTruckSteps() {
     const K = kit(), A = TOW, root = new THREE.Group();
     const paint = K.paintMat("towtruck", 0xe6b21e, { metalness: 0.2, roughness: 0.45, envMapIntensity: 0.8 }), glass = K.glassMat(), trim = M.dark(), steel = M.steel();
     const zN = A.L / 2, zT = -A.L / 2, zF = zN - A.FO, zR = zF - A.WB, Ra = A.R + A.gap, zCowl = zF - 0.22, zRoofF = zCowl - 0.72, yRoof = 2.08, roofC = 0.03, cabBack = zN - 2.55, zc = cabBack - 0.10;
@@ -1541,13 +1577,16 @@
     K.dressCabin(root, { cabW: mid.xG0 * 2, zR: cabBack + 0.02, zF: zCowl - 0.02, zTR: cabBack + 0.04, zTF: zRoofF, roofW: (mid.xG0 * S.tumble - 0.05) * 2, beltY: mid.yEdge, roofY: yRoof - roofC - 0.03, floorY: S.floorY, rows: 1, seatLayout: "cab2",
       hull: K.hullOf(S, B.section, S.doors.filter((d) => d.side > 0).map((d) => [d.z0, d.z1]), cabBack), doorSpans: S.doors.filter((d) => d.side > 0).map((d) => [d.z0, d.z1]), doors: S.doors.map((d) => ({ id: d.id, side: d.side, row: d.row, z0: d.z0, z1: d.z1 })) }, { style: "towtruck" });
     K.addMirrors(root, B.section, lead - 0.1, trim, trim, 1.45);
+    yield;
     // the cab's back wall, its window, the headboard that keeps a load out of it
     RB(root, paint, -0.95, 0.95, 0.66, 2.02, zc - 0.03, zc + 0.02, 0.04); RB(root, M.tint(), -0.55, 0.55, 1.45, 1.86, zc - 0.038, zc - 0.03, 0.02);
     bezel(root, trim, -0.55, 0.55, 1.45, 1.86, zc - 0.030, -1, 0.018, 0.020);
     sides(function (s) { CYL(root, steel, 0.034, 1.20, s * 0.98, 1.50, zc - 0.14, "y", 10); K.shape.rod(root, steel, [s * 0.98, 1.80, zc - 0.14], [s * 0.92, 1.30, zc + 0.0], 0.022, 0.022, 8); });
     [1.12, 2.08].forEach(function (y) { CYL(root, steel, 0.034, 1.96, 0, y, zc - 0.14, "x", 10); }); for (const x of along(-0.84, 0.84, 0.14)) CYL(root, steel, 0.010, 0.96, x, 1.60, zc - 0.14, "y", 5); for (const y of [1.36, 1.60, 1.84]) CYL(root, steel, 0.010, 1.96, 0, y, zc - 0.155, "x", 5);
+    yield;
     // two work lamps on it that look down the bed
     sides(function (s) { RB(root, trim, s * 0.80 - 0.07, s * 0.80 + 0.07, 1.90, 2.02, zc - 0.225, zc - 0.165, 0.015); BX(root, M.rev(), s * 0.80 - 0.055, s * 0.80 + 0.055, 1.915, 2.005, zc - 0.232, zc - 0.222); });
+    yield;
     // ---- the frame, tank, boxes, the winch's hoses
     sides(function (s) {
       BX(root, steel, s * 0.36, s * 0.45, 0.60, 0.80, zT + 0.72, zc + 0.3);
@@ -1560,10 +1599,12 @@
     });
     CYL(root, M.alu(), 0.27, 1.1, 0.80, 0.56, zc - 0.9, "z", 16); CYL(root, steel, 0.055, 1.5, 0, 0.72, A.pivotZ + 1.2, "z", 10); BX(root, steel, -0.5, 0.5, 0.80, 0.88, A.pivotZ - 0.06, A.pivotZ + 0.06);
     RB(root, trim, -1.0, 1.0, 0.44, 0.58, zT + 0.64, zT + 0.72, 0.02);
+    yield;
     /* THE BOOM, folded under the tail: an arm out of the frame, a knuckle, the crossbar with its two
        claws. It stays below the crash bar, so the bed slides out and tips over it as before. */
     { const zb = zT + 0.60, rod = K.shape.rod, bar = K.shape.bar; bar(root, steel, [0, 0.56, zb + 1.15], [0, 0.40, zb + 0.10], 0.13, 0.11, 0.012); RB(root, paint, -0.10, 0.10, 0.31, 0.45, zb - 0.02, zb + 0.16, 0.015); rod(root, M.chrome(), [0.0, 0.60, zb + 0.75], [0.0, 0.46, zb + 0.20], 0.024, 0.024, 8);
       RB(root, paint, -0.78, 0.78, 0.32, 0.41, zb - 0.06, zb + 0.03, 0.012); sides(function (s) { RB(root, steel, s * 0.62, s * 0.74, 0.30, 0.43, zb - 0.075, zb + 0.045, 0.01); bar(root, steel, [s * 0.68, 0.345, zb + 0.03], [s * 0.68, 0.345, zb + 0.42], 0.055, 0.045, 0.008); bar(root, steel, [s * 0.68, 0.345, zb + 0.40], [s * 0.50, 0.345, zb + 0.40], 0.045, 0.05, 0.008); }); }
+    yield;
     // ---- the bed
     const bed = new THREE.Group(); bed.name = "tow_bed"; const bw = A.bedW / 2, bl = A.bedL, plate = M.plate();
     RB(bed, plate, -bw, bw, -0.05, 0.0, 0.42, bl, 0.008);
@@ -1571,11 +1612,13 @@
     sides(function (s) { RB(bed, paint, s * (bw - 0.05), s * (bw + 0.02), -0.11, 0.07, 0.36, bl, 0.012); BX(bed, steel, s * 0.40, s * 0.50, -0.17, -0.05, 0.5, bl - 0.05); for (let i = 0; i < 6; i++) BX(bed, trim, s * (bw - 0.02), s * (bw + 0.024), -0.05, 0.0, 0.9 + i * 0.88, 1.06 + i * 0.88); });
     for (let i = 0; i < 7; i++) BX(bed, steel, -bw + 0.05, bw - 0.05, -0.12, -0.05, 0.7 + i * 0.82, 0.76 + i * 0.82);
     sides(function (s) { BX(bed, M.tail(), s * (bw - 0.24), s * (bw - 0.04), -0.10, -0.055, 0.34, 0.36); });
+    yield;
     // the deck is tread plate between its rails; keyhole slots for the chains; a strap reel hangs at each side
     tread(bed, -bw + 0.07, bw - 0.07, 0.0, 0.46, bl - 0.48, 0.115); for (const z of [1.0, 2.2, 3.4, 4.6]) sides(function (s) { BX(bed, trim, s * 0.86 - 0.02, s * 0.86 + 0.02, 0.0005, 0.0035, z - 0.09, z + 0.09); BX(bed, trim, s * 0.86 - 0.045, s * 0.86 + 0.045, 0.0005, 0.0035, z + 0.05, z + 0.12); });
     sides(function (s) { RB(bed, M.alu(), s * (bw - 0.052), s * (bw + 0.022), 0.066, 0.084, 0.36, bl, 0.006); for (const z of [1.35, 3.10]) CYL(bed, steel, 0.055, 0.09, s * (bw + 0.004), -0.13, z, "z", 10); });
     CYL(bed, trim, 0.13, 0.42, 0, 0.17, bl - 0.24, "x", 14); CYL(bed, steel, 0.17, 0.03, 0.22, 0.17, bl - 0.24, "x", 14); CYL(bed, steel, 0.17, 0.03, -0.22, 0.17, bl - 0.24, "x", 14); BX(bed, steel, -0.32, 0.32, 0.0, 0.08, bl - 0.44, bl - 0.06); RB(bed, paint, 0.26, 0.52, 0.04, 0.32, bl - 0.36, bl - 0.12, 0.02);
     root.add(bed); towPose(bed, 0, 0);
+    yield;
     // ---- the beacons, on the headboard: amber, on the names everybody flashes
     const bar = new THREE.Group(); bar.name = "police_lightbar"; RB(bar, trim, -0.62, 0.62, 2.10, 2.13, zc - 0.24, zc - 0.04, 0.01);
     [["lb_red", 1], ["lb_blue", -1]].forEach(function (q) { const g = new THREE.Group(); g.name = q[0]; g.visible = false; RB(g, basic("litA", 0xffa21a), q[1] > 0 ? 0.08 : -0.60, q[1] > 0 ? 0.60 : -0.08, 2.135, 2.215, zc - 0.22, zc - 0.06, 0.02); bar.add(g); });
@@ -1591,10 +1634,11 @@
   const towTip = (s) => Math.asin(Math.min(0.5, (TOW.bedY - 0.045) / (TOW.bedL - (TOW.L / 2 - 2.75 - TOW.pivotZ) + s)));
 
   CBZ.carStyleBuilders = CBZ.carStyleBuilders || {};
-  CBZ.carStyleBuilders.towtruck = buildTowTruck;
-  CBZ.carStyleBuilders.ambulance = buildAmbulance;
-  CBZ.carStyleBuilders.firetruck = buildFireEngine;
-  CBZ.carStyleBuilders.bearcat = buildBearcat;
+  // (.steps: the same with pauses. The fire engine whole was 130 ms on a phone, the ambulance 70)
+  for (const [k, steps] of [["towtruck", towTruckSteps], ["ambulance", ambulanceSteps], ["firetruck", fireEngineSteps], ["bearcat", bearcatSteps]]) {
+    CBZ.carStyleBuilders[k] = function () { const it = steps(); let r; do r = it.next(); while (!r.done); return r.value; };
+    CBZ.carStyleBuilders[k].steps = steps;
+  }
 
   /* ============================================================
      THE FLEET'S MODELS — the one place each emergency vehicle's catalogue

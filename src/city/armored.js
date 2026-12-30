@@ -459,14 +459,15 @@
     installCrew(c);
   }
   function installCrew(c) {
-    if (c.armoredGuardsOut || c.armoredGuards.length || c.player || c.stolen || !c._occFrame) return;
-    clearCab(c);
-    for (const slot of cab) {
-      const weapon = c.fullRoute && slot === "shotgun" ? "SMG" : "Pistol";
-      const p = CBZ.cityPostNpc(c.pos.x, c.pos.z, {
+    if (c.armoredGuardsOut || c._crewIn || c.player || c.stolen || !c._occFrame) return;
+    if (!c.armoredGuards.length) clearCab(c);
+    for (let i = c.armoredGuards.length; i < cab.length; i++) {
+      const slot = cab[i], H = c._crewH || (c._crewH = {}), weapon = c.fullRoute && slot === "shotgun" ? "SMG" : "Pistol";
+      const p = CBZ.cityPostSoon(H, c.pos.x, c.pos.z, {
         job: "security guard", archetype: "security", kind: "security", src: "armored:" + slot,
         controlled: true, armed: true, weapon, allowVisibleSpawn: true,
       });
+      if (!p && H.J) { c._crewRetry = (g.elapsed || 0) + 0.02; return; }          // (he is being made: a tenth of a second for the two, whole)
       if (p) {
         p.armoredGuard = true; p.kind = "security";
         p.armed = true; p.weapon = weapon; p.ammo = weapon === "SMG" ? 30 : 15;
@@ -475,6 +476,7 @@
       }
       if (!p || !CBZ.carOccupancySeat(c, slot, p, { armed: true, spawned: true })) {
         if (p) CBZ.cityUnpostNpc(p);
+        for (const q of c.armoredGuards) CBZ.cityUnpostNpc(q);
         clearCab(c); c.armoredGuards.length = 0;
         c._crewRetry = (g.elapsed || 0) + 1;
         return;

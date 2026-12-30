@@ -660,7 +660,10 @@
       const playing = !!(CBZ.game && CBZ.game.state === "playing");
       const gen = typeof def.steps === "function" ? function* () {
         if (entry._built) return;
+        // (its group stands in the world already: it is shown when the place is whole, not a room at a time)
+        const g = venue.group, was = g.visible; g.visible = false;
         try { yield* def.steps(ctx, venue); } catch (err) { console.error("[gamepkg:" + def.id + "] build failed", err); }
+        g.visible = was;
         entry._built = true;
         if (venue._dirtyColliders && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
       } : null;

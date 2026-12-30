@@ -1004,6 +1004,7 @@
     // sync so the holstered gun mesh leaves the sun shadow pass too.
     ch.group.traverse(function (o) { if (o.isMesh) o.castShadow = false; });
     ready(swat);                                     // (and the next one takes his place)
+    if (CBZ.gunSoon) CBZ.gunSoon(cop);
     return cop;
   }
 

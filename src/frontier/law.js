@@ -185,7 +185,7 @@
   function drive(c,p,to,top,stop){c._crewIn=true;c.police=true;return F.streetDrive(c,p.town,to,top,stop);}
   // (whoever drives here drives by it: a van too, town_work.js. `to.via`: a point to come past first, so that it pulls in the right way round)
   F.streetDrive=(c,town,to,top,stop)=>{
-    if(C.cityWakeCar){try{C.cityWakeCar(c);}catch(e){}}c._propParked=false;c._parkX=c._parkZ=c._parkH=null;c.ai=true;c.abandoned=false;c.road=null;c.baseV=top;
+    {const w=C.cityDispatchCar||C.cityWakeCar;if(w){try{w(c);}catch(e){}}}c._propParked=false;c._parkX=c._parkZ=c._parkH=null;c.ai=true;c.abandoned=false;c.road=null;c.baseV=top;
     const x=to.x,z=to.z,v=to.via,W=F.streetWay(town,c.pos.x,c.pos.z,v?v.x:x,v?v.z:z),G=C.roadGraph,o={mode:"goto",goalX:x,goalZ:z,topV:top,offRoadTopV:top,stopDist:stop,allowOffRoad:true};
     if(W&&stop<5){while(W.length>2&&Math.hypot(W[W.length-1].x-x,W[W.length-1].z-z)<9)W.pop();if(v&&Math.hypot(W[W.length-1].x-v.x,W[W.length-1].z-v.z)>4)W.push({x:v.x,z:v.z});W.push({x,z});}          // (right up to its own place at the kerb)
     if(W&&G&&G.path&&W.length>1){const e=W[W.length-1];o.goalX=e.x;o.goalZ=e.z;try{const P=G.path(W,bends(W),null);o.route={P,capC:P.caps(top,6.2,6,1),kind:"road",tx:e.x,tz:e.z,at:C.now||0,ver:0};o.s=G.projectS(P,c.pos.x,c.pos.z,0,Math.min(P.len,40));o.dirty=false;}catch(err){o.route=null;}}

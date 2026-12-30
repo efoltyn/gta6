@@ -961,6 +961,7 @@
       k.cyl(0, 1.38, 0, 0.03, 0.03, 1.44, 0x2a2420, "solid", Math.PI / 2, 0, 0, 6);    // ridge
       k.cyl(-0.8, 0.05, -0.8, 0.14, 0.12, 0.08, 0x8a9098, "metal", 0, 0, 0, 14);       // the water bowl
     }
+    if (CBZ.dogModel && CBZ.dogModel.ahead) { yield* CBZ.dogModel.ahead("shepherd", 13, undefined, 0x1b1a19); yield; }
     buildRex(ctx, g, 0, -24);
     V.steak = ctx.box(g, 0.75, 0.04, -23.5, 0.2, 0.035, 0.14, ctx.mat(0x8a2f2a), 0.5);   // the steak, once it is in the pen
     V.steak.visible = false;
@@ -1041,6 +1042,7 @@
     //      meshes, because the ending is this car LEAVING (see carLeaves).
     V.car = new THREE.Group(); V.car.userData.mover = true; V.car.position.set(CAR[0], 0, CAR[1]); g.add(V.car);
     { let car = null;                                                                      // the street's own muscle car, in brown
+      if (CBZ.cityCarTemplateSteps) { yield* CBZ.cityCarTemplateSteps("muscle"); yield; }
       try { car = CBZ.cityBuildPlayerCarVisual && CBZ.cityBuildPlayerCarVisual("muscle", PAL.beater); } catch (e) { car = null; }
       if (car) {
         const low = new THREE.Box3().setFromObject(car).min.y;
