@@ -135,10 +135,10 @@
      interleaved with the geometry calls stay exactly as they were) but adds
      no vertices: build() wraps the arrays this same code produced last
      visit. */
-  function Acc(baked) { this.p = []; this.n = []; this.c = []; this.i = []; this.baked = baked || null; }
+  function Acc(baked) { this.p = []; this.n = []; this.c = []; this.i = []; this.at = []; this.baked = baked || null; }      // (at: where in p each piece begins)
   Acc.prototype.geo = function (gm, m4, col) {
     if (this.baked) return;
-    const P = gm.attributes.position, N = gm.attributes.normal, base = this.p.length / 3;
+    const P = gm.attributes.position, N = gm.attributes.normal, base = this.p.length / 3; this.at.push(base);
     _n3.getNormalMatrix(m4);
     for (let k = 0; k < P.count; k++) {
       _v.set(P.getX(k), P.getY(k), P.getZ(k)).applyMatrix4(m4);
@@ -178,7 +178,7 @@
   // a limb of weathered wood through P = [[x, y, z, r]...]: fluted, the flutes winding round it; col(groove 0..1, up -1..1) -> rgb
   Acc.prototype.limb = function (P, seg, wind, col) {
     if (this.baked) return;
-    const n = P.length, base = this.p.length / 3, t = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), v = new THREE.Vector3();
+    const n = P.length, base = this.p.length / 3; this.at.push(base); const t = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), v = new THREE.Vector3();
     const put = (x, y, z, nv, c) => { this.p.push(x, y, z); this.n.push(nv.x, nv.y, nv.z); this.c.push(c[0], c[1], c[2]); };
     for (let i = 0; i < n; i++) {
       const p0 = P[Math.max(0, i - 1)], p1 = P[Math.min(n - 1, i + 1)], q = P[i];
@@ -206,7 +206,7 @@
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const L = Math.hypot(nx, ny, nz) || 1; nx /= L; ny /= L; nz /= L;
     const add = (pts, n, cc) => {
-      const base = this.p.length / 3;
+      const base = this.p.length / 3; this.at.push(base);
       for (const q of pts) { this.p.push(q[0], q[1], q[2]); this.n.push(n[0], n[1], n[2]); this.c.push(cc[0], cc[1], cc[2]); }
       this.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
     };
@@ -233,6 +233,12 @@
       gm.boundingSphere = new THREE.Sphere(new THREE.Vector3(B.s[0], B.s[1], B.s[2]), B.s[3]);
     } else {
       const nv = (this.p.length / 3) | 0;
+      // no side of one board, post or sign in the plane of another's (city/facade_openings.js)
+      if (CBZ.facadeOpenings) {
+        const L = []; this.p = new Float32Array(this.p);
+        for (let k = 0; k < this.at.length; k++) { const a = this.at[k], b = k + 1 < this.at.length ? this.at[k + 1] : nv, h = a * 3; L.push(this.p, this.n, a, b, this.c[h] + "|" + this.c[h + 1] + "|" + this.c[h + 2]); }
+        CBZ.facadeOpenings.apart(L, false);
+      }
       const nrm = new Int8Array(nv * 3);
       const col = new Uint8Array(nv * 3);
       for (let k = 0; k < nv * 3; k++) {
@@ -248,7 +254,7 @@
       gm.computeBoundingSphere();
     }
     // Release temporary JS build arrays immediately after copying into typed arrays
-    this.p = []; this.n = []; this.c = []; this.i = []; this.baked = null;
+    this.p = []; this.n = []; this.c = []; this.i = []; this.at = []; this.baked = null;
     if (!(opts && opts.deferGpuOnly) && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(gm, ["normal", "color"]);
     const m = new THREE.Mesh(gm, mat);
     m.name = name;
@@ -321,7 +327,7 @@
        bakeSig), so a later visit takes last visit's arrays. Everything with a
        side effect (colliders, seats, platforms, the rng stream) still runs. */
     const BSIG = (CBZ.bakeSig && CBZ.bakeGet && CBZ._plateSig && shoreAt)
-      ? CBZ.bakeSig("beach_glazed7|" + CBZ._plateSig + "|" + CBZ.bakeHash({ AX0: AX0, AX1: AX1, X0: X0, X1: X1, minX: minX, minZ: minZ, ES: ES, cx: cx, cz: cz, SEA: SEA, WSTEP: WSTEP, WN: WN, B: B }))
+      ? CBZ.bakeSig("beach_glazed8|" + CBZ._plateSig + "|" + CBZ.bakeHash({ AX0: AX0, AX1: AX1, X0: X0, X1: X1, minX: minX, minZ: minZ, ES: ES, cx: cx, cz: cz, SEA: SEA, WSTEP: WSTEP, WN: WN, B: B }))
       : null;
     let BAKE = null;
     try { BAKE = BSIG ? CBZ.bakeGet("city-beach", BSIG) : null; } catch (e) { BAKE = null; }
@@ -567,7 +573,7 @@
       A.quad([xa, top - 0.06, zOf(da)], [xb, top - 0.06, zOf(da)], [xb, top - 0.06, zOf(db)], [xa, top - 0.06, zOf(db)], C.deckDark);
     }
     function fascia(xa, xb, d, top, depth) {
-      A.box((xa + xb) / 2, top - depth / 2, zOf(d), xb - xa, depth, 0.05, C.woodDk);
+      A.box((xa + xb) / 2, top - 0.012 - depth / 2, zOf(d), xb - xa, depth, 0.05, C.woodDk);      // (its top a finger under the boards that end on it: in one plane with them the whole edge shimmered)
     }
     (function boardwalk() {
       const T = BWK.top;
@@ -579,8 +585,8 @@
       // ---- the plaza: the deck widens for the concession and its stalls
       deckPlanks(PLAZA.x0, PLAZA.x1, PLAZA.d0, PLAZA.d1, T);
       fascia(PLAZA.x0, PLAZA.x1, PLAZA.d1, T, 0.28);
-      A.box(PLAZA.x0, T - 0.14, zOf((PLAZA.d0 + PLAZA.d1) / 2), 0.05, 0.28, PLAZA.d1 - PLAZA.d0, C.woodDk);
-      A.box(PLAZA.x1, T - 0.14, zOf((PLAZA.d0 + PLAZA.d1) / 2), 0.05, 0.28, PLAZA.d1 - PLAZA.d0, C.woodDk);
+      A.box(PLAZA.x0, T - 0.152, zOf((PLAZA.d0 + PLAZA.d1) / 2), 0.05, 0.28, PLAZA.d1 - PLAZA.d0, C.woodDk);
+      A.box(PLAZA.x1, T - 0.152, zOf((PLAZA.d0 + PLAZA.d1) / 2), 0.05, 0.28, PLAZA.d1 - PLAZA.d0, C.woodDk);
       platform(PLAZA.x0, PLAZA.x1, zOf(PLAZA.d0), zOf(PLAZA.d1), T);
       // a broad timber step down off the plaza's seaward edge onto the sand
       const xm = (PLAZA.x0 + PLAZA.x1) / 2;
@@ -615,7 +621,7 @@
       A.box((X0 + X1) / 2, 0.08, zOf(0.15), BW, 0.22, 0.3, C.concrete);
       // ---- the low returns where the sand meets the quay at each span end
       for (const ex of [X0 - 0.2, X1 + 0.2]) {
-        A.box(ex, 0.26, zOf(WALL_D / 2), 0.4, 0.72, WALL_D, C.concreteDk);
+        A.box(ex, 0.26, zOf(WALL_D / 2), 0.44, 0.72, WALL_D, C.concreteDk);      // (2 cm before the quay's own end, which is where the span ends)
         solid(ex - 0.2, ex + 0.2, zOf(0), zOf(WALL_D), REF, null, 0.62);
       }
     })();
@@ -1054,7 +1060,7 @@
     function towel(x, d, yaw, hex) {
       const ys = sandYd(x, d), z = zOf(d), c = lin(hex), c2 = h01(x, d, 0x70e) > 0.5 ? C.white : mul(c, 0.55);
       const L = 1.75, Wd = 0.9, ca = Math.cos(yaw), sa = Math.sin(yaw);
-      const P = function (u, v, dy) { return [x + ca * u - sa * v, ys + 0.020 + (dy || 0), z - sa * u - ca * v]; };
+      const P = function (u, v) { const X = x + ca * u - sa * v, Z = z - sa * u - ca * v; return [X, sandYd(X, minZ - Z) + 0.024, Z]; };      // (it lies as the sand does: level, its lower half sank into it and shimmered)
       // three bands across the long axis, the ends in the stripe colour
       const bands = [[-L / 2, -L / 2 + 0.22, c2], [-L / 2 + 0.22, L / 2 - 0.22, c], [L / 2 - 0.22, L / 2, c2]];
       for (const b of bands) A.quad(P(b[0], -Wd / 2), P(b[1], -Wd / 2), P(b[1], Wd / 2), P(b[0], Wd / 2), b[2]);

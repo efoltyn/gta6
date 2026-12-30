@@ -448,6 +448,8 @@
   const _mv = new THREE.Vector3(), _mn = new THREE.Matrix3(), AT_ONCE = 1500;      // corners between two pauses
   const mergeByMaterial = CBZ.steps(function* (grp) {
     CBZ.boatParts.flush(grp);
+    // (no side of one plate, lining or capping in the plane of another's, or the two shimmer through each other: city/facade_openings.js)
+    if (CBZ.facadeOpenings && grp.children.length && grp.updateWorldMatrix) yield* CBZ.facadeOpenings.apartMeshesSteps(grp, { only: grp.children.slice(), skip: function (m) { return !!m.userData.noMerge; } });
     const isMesh = (o) => !!(o && o.geometry && o.material && !Array.isArray(o.material));
     const buckets = new Map();
     for (const m of grp.children) {
