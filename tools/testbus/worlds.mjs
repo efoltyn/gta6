@@ -40,7 +40,7 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { sleep } from "./lib.mjs";
 
-const PRES_READY = "CBZ.game.state==='playing' && CBZ.game.mode==='city' && (CBZ.govComplexes||[]).some(function(s){return s&&s.id==='execmansion'&&s.rect}) && !!CBZ.presidency && !!(CBZ.interactions&&CBZ.interactions.wheelOf)";
+const PRES_READY = "CBZ.game.state==='playing' && CBZ.game.mode==='city' && (CBZ.govComplexes||[]).some(function(s){return s&&s.id==='execmansion'&&s.rect}) && !!CBZ.presidency && !!(CBZ.interactions&&CBZ.interactions.listOf)";
 export const WORLDS = {
   city: {
     page: "index.html", seed: 90210, query: "",

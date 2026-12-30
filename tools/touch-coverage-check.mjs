@@ -317,7 +317,7 @@ function coverage(label, Pg, thing, at, tapOpts) {
   const cand = I.currentCand();
   ok(cand && cand.t === thing, label + ": the keys target it when you look at it");
   if (!cand || cand.t !== thing) return;
-  const keys = new Set(I.wheelOf(cand).map((it) => word(Pg, it.label)));
+  const keys = new Set(I.listOf(cand).map((it) => word(Pg, it.label)));
   kbVerbs += keys.size;
   // TOUCH: the camera turned half away (the thumb, not the look, chooses)
   CBZ.touchMode = true;

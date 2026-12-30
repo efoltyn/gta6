@@ -9,7 +9,7 @@
      node tools/fight-ring-check.mjs [/other/tree]      V=1 prints who stands where */
 import { createRequire } from "node:module"; import path from "node:path"; import { fileURLToPath } from "node:url";
 const root = path.resolve(process.argv[2] || path.dirname(path.dirname(fileURLToPath(import.meta.url)))), require = createRequire(import.meta.url), UPD = [];
-globalThis.window = { CBZ: { game: { mode: "city", elapsed: 0, state: "playing" }, onUpdate: (o, f) => UPD.push(f), onAlways() {}, onReset() {}, CITY: { aggro: { flee: 0.3, bold: 0.5, crook: 0.72, violent: 0.88 } } }, addEventListener() {} }; globalThis.CBZ = window.CBZ; const C = window.CBZ; C.economyMode = () => true;
+globalThis.window = { CBZ: { game: { mode: "city", elapsed: 0, state: "playing" }, onUpdate: (o, f) => UPD.push(f), onThird: (o, f) => UPD.push(f), onThirdDriving: (o, f) => UPD.push(f), onAlways() {}, onReset() {}, CITY: { aggro: { flee: 0.3, bold: 0.5, crook: 0.72, violent: 0.88 } } }, addEventListener() {} }; globalThis.CBZ = window.CBZ; const C = window.CBZ; C.economyMode = () => true;
 for (const f of ["systems/brain", "systems/casttraits", "city/brain_city", "systems/voice"]) require(path.join(root, "src", f + ".js"));
 const B = C.brain, CB = C.cityBrain; let bad = 0; const ok = (v, name, more) => { if (!v) bad++; console.log((v ? "ok   " : "FAIL ") + name + (more != null ? "  (" + more + ")" : "")); };
 const V = (x, z) => ({ x, y: 0, z, set(a, b, c) { this.x = a; this.y = b; this.z = c; } }), wrap = (a) => ((a + Math.PI) % 6.2832 + 6.2832) % 6.2832 - Math.PI;
