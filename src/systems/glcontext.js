@@ -101,6 +101,11 @@
       CBZ.graphicsSuspended = false;
       CBZ.graphicsFirstFrame = function () {
         if (id !== generation || contextLost || R?.getContext?.()?.isContextLost?.()) return;
+        // That first draw waited for every visible shader. Keep those programs
+        // eligible on frame two even as background compilation resumes.
+        for (const p of R?.info?.programs || []) {
+          if (p.cbzDrawn) p.cbzLinked = p.cbzDone = true;
+        }
         CBZ.graphicsFirstFrame = null;
         A.lastDrawMs = performance.now() - lostAt;
         record("drawing");

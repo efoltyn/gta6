@@ -72,6 +72,8 @@ try {
   console.log('Before', await rig.evl('CBZ.glContextAudit()'), rig.errors.slice(0, 2));
   rig.clearErrors();
   await rig.evl('window.originalWorld = [CBZ.game, CBZ.player, CBZ.city.arena, CBZ.renderer, CBZ.renderer.domElement, CBZ.player._vehicle]; void 0');
+  const baseline = await rig.evl('CBZ.renderer.info.render.triangles');
+  console.log('Triangles before loss', baseline);
   const results = [];
   for (let i = 1; i <= 2; i++) {
     await rig.evl('window.testExt = CBZ.renderer.getContext().getExtension("WEBGL_lose_context"); testExt.loseContext()');
@@ -85,6 +87,7 @@ try {
       const C=CBZ,r=C.renderer,g=r.getContext();
       return {audit:C.glContextAudit(),same:[C.game,C.player,C.city.arena,r,r.domElement,C.player._vehicle].every((a,i)=>a===originalWorld[i]),
         driving:!!C.player.driving, president:!!C.presidency.seat(), state:C.game.state, calls:r.info.render.calls, triangles:r.info.render.triangles,
+        unlinkedDraws:r.info.programs.filter(p=>p.cbzDrawn&&!p.cbzLinked).length,
         frame:r.info.render.frame,gl:g.getError(), missing:Object.keys(C.lostArrays||{}).length};
     })()`);
     await sleep(750);
@@ -95,6 +98,8 @@ try {
     assert(resumed && stats.same && stats.advanced && stats.state==='playing');
     assert(stats.calls>0 && stats.triangles>0 && !stats.gl && !stats.audit.failed && !stats.missing);
     assert(stats.president);
+    // This stationary test scene should still be there after the shader queue restarts.
+    if (has('drive')) assert(stats.triangles > baseline * 0.65, 'Most of the scene disappeared');
     if (has('drive')) assert(stats.driving);
     assert.equal(stats.audit.restoredCount,i);
     assert.equal(rig.errors.length,0);
