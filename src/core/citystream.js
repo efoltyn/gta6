@@ -1607,12 +1607,10 @@
      mesh costs its bytes twice (heap + GPU). For the world's static surfaces
      (terrain, ground skins: userData.terrain / worldSurface), nothing reads
      the NON-POSITION arrays again after the build: raycasts touch position
-     and index only. So once an attribute is
-     on the GPU its normal / colour / uv / material arrays are dropped. A lost
-     GL context cannot re-upload them: systems/glcontext.js reloads the page
-     at the player's position instead (CBZ.freedStaticArrays says so). */
+     and index only. After upload, pack the remaining arrays so the
+     renderer can reconstruct them in place after a graphics interruption. */
   // (a phone packs it instead: core/heldpack.js after)
-  function dropArray() { if (CBZ.held && CBZ.held.after(this)) return; this.array = null; CBZ.freedStaticArrays = true; }
+  function dropArray() { CBZ.held?.after(this); }
   // (_cbzUploaded says it was sent once; a dispose by hand does not take that back. Only what is there now may go here)
   const onCard = (a) => !CBZ.onCard || CBZ.onCard(a);
   const KEEP = { position: 1 };

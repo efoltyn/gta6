@@ -462,11 +462,10 @@
        longer grow, so nothing will ever need its pixels back in JS) and on
        the GPU, its CPU array goes; every later slot is written straight into
        the texture (copyTextureToTexture). 16 MB per full page, measured 18 MB
-       live on the phone. A lost context reloads (CBZ.freedStaticArrays). */
+       live on the phone. On context restore, replay the slot sources. */
     t.onUpdate = function () {
       if (P.PH < GPU_ROWS || !P.data || CBZ.CONFIG && CBZ.CONFIG.TEX_FREE === false) return;
       P.data = null; t.image.data = null; P.gpuOnly = true;
-      CBZ.freedStaticArrays = true;
     };
     /* EVERY PAGE IS BORN ON THE GPU when there is a renderer to hold it: on
        WebGL2, source.dataReady = false allocates immutable texStorage2D directly
@@ -479,7 +478,7 @@
         const pr = R.properties.get(t);
         born = !!(pr && pr.__webglInit);
       } catch (e) { born = false; }
-      if (born) { P.data = null; if (t.image) t.image.data = null; P.gpuOnly = true; CBZ.freedStaticArrays = true; }
+      if (born) { P.data = null; if (t.image) t.image.data = null; P.gpuOnly = true; }
       else if (emptyGpu) {
         const buf = new Uint8Array(C.PW * C.PH0 * 4);
         t.image.data = buf; t.source.dataReady = true; P.data = buf; t.needsUpdate = true;
@@ -584,7 +583,6 @@
         let done = false;
         try { done = gpuGrow(R, P, PH); } catch (e) { console.error("[pedinstance] page grow on the GPU", e); }
         if (done) {
-          CBZ.freedStaticArrays = true;
           P.PH = PH;
           P.cap = C.cols * Math.floor(PH / C.sh);
           pageFullUploads++;
@@ -605,7 +603,7 @@
         const pr = R.properties.get(P.tex);
         if (!pr || !pr.__webglInit) throw new Error("page not on the GPU");
         R.copyTextureToTexture({ isDataTexture: true, image: { data: old, width: C.PW, height: oldPH } }, P.tex, null, new THREE.Vector2(0, PH - oldPH));
-        P.gpuOnly = true; CBZ.freedStaticArrays = true;
+        P.gpuOnly = true;
         P.PH = PH;
         P.cap = C.cols * Math.floor(PH / C.sh);
         pageFullUploads++;
@@ -674,7 +672,16 @@
     return out;
   }
   function sourcePixels(t, C) {
-    const im = t && t.image;
+    let im = t && t.image;
+    if (t?._cbzFreed && t._cbzPack && CBZ.texUnpacked) {
+      const data = CBZ.texUnpacked(t);
+      if (data) {
+        if (!C.scaled && data.width === C.w && data.height === C.h) return data.data;
+        im = document.createElement("canvas");
+        im.width = data.width; im.height = data.height;
+        im.getContext("2d").putImageData(data, 0, 0);
+      }
+    }
     if (!im || im.width !== C.srcW || im.height !== C.srcH) return null;
     let d = null;
     try {
@@ -758,12 +765,13 @@
     if (!P.fb) {
       const fb = gl.createFramebuffer();
       if (!fb) return false;
-      P.fb = { fb, tex: null, ok: false };
-      T.addEventListener("dispose", function releaseAttachment() {
+      P.fb = { fb, tex: null, ok: false, releaseAttachment };
+      T.addEventListener("dispose", releaseAttachment);
+      function releaseAttachment() {
         T.removeEventListener("dispose", releaseAttachment);
         gl.deleteFramebuffer(fb);
         P.fb = null;
-      });
+      }
     }
     const F = P.fb, limit = R.capabilities.maxTextureSize;
     const standard = R.capabilities.isWebGL2 && T.isDataTexture &&
@@ -901,6 +909,29 @@
     pageFullUploads++;
     return true;
   }
+
+  // The live slots already identify every face and outfit. Repaint into
+  // the same UVs, without replacing actors, pools or their animation state.
+  CBZ.restorePedPages = function () {
+    _mipDirtyPages.clear();
+    pageClasses.forEach(C => {
+      if (!C) return;
+      C.scr = null;
+      for (const P of C.pages) {
+        if (P.fb) P.tex.removeEventListener("dispose", P.fb.releaseAttachment);
+        P.fb = null;
+        if (!P.gpuOnly) continue;
+        P.tex.source.dataReady = false;
+        P.tex.needsUpdate = true;
+        CBZ.renderer.initTexture(P.tex);
+        for (const slot of P.slots) if (slot.tex) {
+          slot.ver = -1;
+          if (!paintSlot(slot)) slot.ver = -1;
+        }
+      }
+    });
+    flushPageMipmaps();
+  };
 
   function freeSlotOf(t) {
     const s = slotOf.get(t.uuid);

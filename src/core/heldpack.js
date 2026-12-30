@@ -117,9 +117,9 @@
   function finish(J) {
     const h = J.h, src = J.src; let z = 0; for (const p of J.parts) z += p.length;
     if (z > src.byteLength * 0.8) {
-      // (nothing in it repeats. One the card has goes as it always did: core/batch.js, core/citystream.js)
+      // A poorly compressible buffer still needs one recoverable copy.
       h._cbzNoPack = true;
-      if (J.f && h._cbzDrop && h._cbzOn && h._cbzOn.version === h.version) { h._cbzArr = null; h._cbzGone = !!h._cbzGO; CBZ.freedStaticArrays = true; }
+
       return;
     }
     h._cbzZ = { p: J.parts, T: src.constructor, n: src.length, st: src.BYTES_PER_ELEMENT > 1 ? J.st : 0, z: z, at: tick(), r: new WeakRef(src.buffer), o: src.byteOffset };
@@ -149,7 +149,7 @@
     S.packed++; h._cbzN = Math.max(0, (h._cbzN | 0) - 1);          // (nobody read it)
   }
   /* The card has it (core/batch.js goDrop, core/citystream.js dropArray): packed, soon.
-     True when that is seen to; false, and the caller throws it away as before. */
+     If packing is unavailable, callers retain the array for the next upload. */
   // (only: it is offered for packing, nobody said it could go. What leaves the card for a while and does not pack
   // stays here whole; drawn again before its turn came it used to be thrown away as if it had been asked for.)
   function after(h, only) {
@@ -158,7 +158,7 @@
     if (h._cbzZ) return true;
     if (!h._cbzGO && !h._cbzHeld && !hang(h, "array")) return false;
     const a = h._cbzArr; if (!a || h._cbzNoPack || h._cbzPkIndex) return false;
-    if (a.byteLength >= MIN && !h._cbzFresh) { h._cbzFresh = true; fresh.push(h); freshB += a.byteLength; }
+    if (a.byteLength >= MIN && !h._cbzFresh) { h._cbzFresh = true; h._cbzQueuedBytes = a.byteLength; fresh.push(h); freshB += a.byteLength; }
     return true;
   }
   function hang(h, key) {
@@ -366,7 +366,7 @@
     out.set(++ship, Js); hand.postMessage({ id: ship, list: list, st: st }, give);
   }
   const BACKLOG = 8 * 1048576;          // what waits here for its turn after an upload is never much more than this
-  function settled(h) { h._cbzFresh = false; freshB = Math.max(0, freshB - (h._cbzOn ? h._cbzOn.size : 0)); if (!fresh.length) freshB = 0; }
+  function settled(h) { h._cbzFresh = false; freshB = Math.max(0, freshB - h._cbzQueuedBytes); if (!fresh.length) freshB = 0; }
   // one array, whole, now
   function now(h, key, st) {
     if (h._cbzZ || h._cbzNoPack || h._cbzFresh || h._cbzAsk || (h._cbzPkIndex && !h._cbzHeld)) return;
@@ -439,6 +439,15 @@
   CBZ.onCard = function (a) {
     const r = CBZ.renderer, gl = r && r.getContext && r.getContext(), K = gl && self.__cbzGLAttr && self.__cbzGLAttr.get(gl); if (!K) return !!a._cbzUploaded;
     const b = K.get(a); return !!b && !!b.buffer && b.version === a.version;
+  };
+  CBZ.resetCardBuffers = function () {
+    // The replacement WebGLAttributes cache will repopulate this ledger.
+    for (const d of list) if (d?.a) {
+      if (d.a._cbzOn === d) d.a._cbzOn = null;
+      d.a._cbzUploaded = false;
+      d.a = d.g = d.o = null;
+    }
+    list.length = cardB = at = 0;
   };
   const LOST = CBZ.lostArrays = {};
   if (CARD) CARD.lost = function (o, g, a, what) {
