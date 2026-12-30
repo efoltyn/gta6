@@ -500,11 +500,12 @@
     const top = r.y < 0.1 ? r.y + 0.15 : r.y + (fin || FINISH);
     h.b.lbox(cx(r), top - 0.02, cz(r), w, 0.04, d, P.floor, { cast: false, mat: shellFloorMat(P.floor) });
     if (dark) return;
-    // FLUSH with the slab's underside (fh - 0.20), 1 cm deep: from the street
+    // FLUSH with the slab's underside (fh - 0.20), 4 mm deep (a program's own
+    // strips are 1 cm deep, and one may cross it): from the street
     // it is the lit ceiling of the floor; walked into, the fit-out's finished
     // ceiling (at ceil - 0.012) covers it and its own fixtures take over. The
     // old strip hung 8 cm below that ceiling as a glowing slab in mid-air.
-    const m = h.b.lbox(cx(r), r.y + ceilOff(h, r.y), cz(r), Math.min(w * 0.6, 8.0), 0.01, 0.5, P.light,
+    const m = h.b.lbox(cx(r), r.y + ceilOff(h, r.y) + 0.003, cz(r), Math.min(w * 0.6, 8.0), 0.004, 0.5, P.light,
       { emissive: P.light, ei: 0.32, cast: false });
     ceilingStrip(m);
   }
@@ -3381,7 +3382,7 @@
       }
     }
 
-    shell(h, r);
+    shell(h, r, true);      // (the corridor hangs its own strip light, below)
     const anchors = [], beds = [];
     // a wall RUNNING along the corridor at a fixed cross coordinate
     const wallRun = function (crossAt, a, b2, gap, gapW) {

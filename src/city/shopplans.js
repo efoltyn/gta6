@@ -559,7 +559,7 @@
     for (const c of [-1, 1]) ubox(b, P, u, v + c * (len / 2 - 0.012), dep, 0.024, top - 0.012, top, AL);
     // the glass: lid, front, ends, and the clerk's sliding doors on the wall side
     const G = { mat: caseGlass(), cast: false };
-    ubox(b, P, u, v, dep - 0.03, len - 0.03, top - 0.006, top, 0, G);
+    ubox(b, P, u, v, dep - 0.03, len - 0.03, top - 0.010, top - 0.004, 0, G);      // (let into its frame)
     for (const a of [-1, 1]) ubox(b, P, u + a * (dep / 2 - 0.012), v, 0.006, len - 0.03, top - 0.3, top - 0.012, 0, G);
     for (const c of [-1, 1]) ubox(b, P, u, v + c * (len / 2 - 0.012), dep - 0.03, 0.006, top - 0.3, top - 0.012, 0, G);
     ubox(b, P, u + s * 0.02, v - len / 2 + 0.12, 0.04, 0.03, top - 0.2, top - 0.17, 0xd8dade);   // the lock

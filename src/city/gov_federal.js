@@ -194,7 +194,7 @@
       const w = op.w, q = at(op.c);
       // over the head, the casing, and the leaf if it has one
       F.B(q, DOOR_H + 0.08, lat ? w + 0.02 : T, PF.ceil - DOOR_H - 0.08, lat ? T : w + 0.02, P.wall, { solid: true, edge: -0.4 });
-      for (const e of [-1, 1]) F.B(at(op.c + e * (w / 2 + 0.035)), 0, lat ? 0.09 : T + 0.05, DOOR_H, lat ? T + 0.05 : 0.09, K.FED.steel, { edge: -0.4 });      // (1 cm into the opening, before the wall's own end)
+      for (const e of [-1, 1]) F.B(at(op.c + e * (w / 2 + 0.031)), 0, lat ? 0.098 : T + 0.05, DOOR_H, lat ? T + 0.05 : 0.098, K.FED.steel, { edge: -0.4 });      // (18 mm into the opening: before the wall's own end, and before a cross wall's side, which comes 1 cm in)
       F.B(q, DOOR_H, lat ? w + 0.16 : T + 0.05, 0.08, lat ? T + 0.05 : w + 0.16, K.FED.steel, { edge: -0.4 });
       const runX = lat ? Math.abs(A.tx) > 0.5 : Math.abs(A.nx) > 0.5;
       if (op.leaf && K.freeDoor) {

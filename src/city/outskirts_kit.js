@@ -1487,8 +1487,8 @@
         F.box("wood", mx, 1.12, bz - 0.05, len + 0.1, 0.06, 0.75);
         F.box("brass", mx, 0.2, bz - 0.42, len, 0.04, 0.04);
         F.solid(x0, x1, bz - 0.35, bz + 0.35, 0, 1.15);
-        F.box("woodDk", mx, 1.6, HZ + 0.15, len, 0.04, 0.3);
-        for (let k = 0; k < Math.floor(len / 0.18); k++) F.cyl(k % 3 ? "bottleG" : "bottleA", x0 + 0.1 + k * 0.18, 1.74, HZ + 0.15, 0.035, 0.04, 0.26, 6);
+        F.box("woodDk", mx, 1.6, HZ - 0.15, len, 0.04, 0.3);      // (on the room's side of the wall: shelf and bottles were built into it)
+        for (let k = 0; k < Math.floor(len / 0.18); k++) F.cyl(k % 3 ? "bottleG" : "bottleA", x0 + 0.1 + k * 0.18, 1.75, HZ - 0.15, 0.035, 0.04, 0.26, 6);
         for (let k = 0; k < Math.floor(len / 0.75); k++) {
           const sx = x0 + 0.4 + k * 0.75;
           F.cyl("woodDk", sx, 0.36, bz - 0.85, 0.03, 0.03, 0.7, 6);

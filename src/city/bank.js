@@ -2878,8 +2878,8 @@
       dw = Math.min(2.2, rw - 0.85, spec.dw > 0.9 ? spec.dw : 9);
       const wantSide = (spec.side === -1 || spec.side === 1) ? spec.side : ((spec.lat || 0) < 0 ? -1 : 1);
       const depC = spec.depCenter != null
-        ? Math.max(-hDeep + rw / 2 + 0.2, Math.min(hDeep - rw / 2 - 0.15, spec.depCenter))
-        : (hDeep - rw / 2 - 0.15);
+        ? Math.max(-hDeep + rw / 2 + 0.2, Math.min(hDeep - rw / 2 - 0.18, spec.depCenter))
+        : (hDeep - rw / 2 - 0.18);      // (its outer face 3 cm in from the building's wall, behind the casino's liner)
       let chosen = 0;
       for (const sd of [wantSide, -wantSide]) {
         const vx = sd * bTx, vz = sd * bTz;

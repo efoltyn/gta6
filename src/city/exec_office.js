@@ -769,7 +769,7 @@
     K.rbox(M.satin, 0, 0.16, -0.085, 0.05, 0.3, 0.018, 0.006, C.gunmetal, 0.08);
     K.rbox(M.satin, 0, cy, -0.048, sw + 0.02, sh + 0.025, 0.028, 0.006, C.black);
     K.rbox(M.satin, 0, cy - 0.02, -0.072, sw * 0.5, sh * 0.5, 0.03, 0.01, C.black);
-    K.screen(slot, 0, cy + 0.004, -0.0335, sw, sh);
+    K.screen(slot, 0, cy + 0.004, -0.031, sw, sh);
   }
   // SNAKE PLANT in a square fibreglass planter (deterministic by salt).
   function snakePlanter(K, salt, pw, ph, potHex) {
@@ -1277,7 +1277,7 @@
               ox: ox, oz: oz, solid: false, view: true,
             });
           } else {
-            K.box(M.glass, lx, DH / 2, lz, 0.012, DH - 0.03, lw, 0xffffff);
+            K.box(M.glass, lx, DH / 2, lz, 0.012, DH - 0.03, lw - 0.012, 0xffffff);
           }
           K.box(M.satin, lx, 0.03, lz, 0.03, 0.05, lw, C.mull);
           K.cyl(M.chrome, lx + sd * 0.04, 1.05, hz + e * (lw - 0.06), 0.013, 0.013, 1.1, 10, C.chrome);
@@ -1329,8 +1329,8 @@
     const IN = CORE - 2 * CW;                                  // cab interior span
     const icz = (fz + CW + core.z + CH - CW) / 2, icd = (core.z + CH - CW) - (fz + CW);
     K.box(M.steel, core.x, 0.1 + DH / 2, core.z + CH - CW - 0.006, IN, DH + 0.2, 0.012, C.steel);
-    K.box(M.steel, core.x - CH + CW + 0.006, 0.1 + DH / 2, icz, 0.012, DH + 0.2, icd, C.steel);
-    K.box(M.steel, core.x + CH - CW - 0.006, 0.1 + DH / 2, icz, 0.012, DH + 0.2, icd, C.steel);
+    K.box(M.steel, core.x - CH + CW + 0.006, 0.1 + DH / 2, icz, 0.012, DH + 0.2, icd - 0.016, C.steel);
+    K.box(M.steel, core.x + CH - CW - 0.006, 0.1 + DH / 2, icz, 0.012, DH + 0.2, icd - 0.016, C.steel);
     for (const e of [-1, 1]) K.box(M.steel, core.x + e * (DW / 2 + cheek / 2), 0.1 + DH / 2, fz + CW + 0.006, cheek, DH + 0.2, 0.012, C.steelDark);
     K.box(M.satin, core.x, DH + 0.1, fz + CW / 2, DW, 0.2, CW - 0.03, C.steelDark);        // the head's soffit
     K.box(M.satin, core.x, 0.016, icz, IN, 0.008, icd, 0x2a2622);
@@ -1554,7 +1554,7 @@
       // one wall screen on the back wall over a low credenza
       K.at(mcx, mr.z1 - PWT / 2 - 0.02, Math.PI);
       K.rbox(M.satin, 0, 1.55, 0.02, 1.72, 0.99, 0.035, 0.006, C.black);
-      K.screen(4, 0, 1.55, 0.0385, 1.66, 0.93);
+      K.screen(4, 0, 1.55, 0.0435, 1.66, 0.93);
       K.at(mcx, mr.z1 - PWT / 2 - 0.25, Math.PI);
       credenza(K, 1.9, 0.56, 0.46, 4);
       solid(mcx, 0.28, mr.z1 - PWT / 2 - 0.25, 1.9, 0.56, 0.46);

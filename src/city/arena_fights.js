@@ -356,6 +356,7 @@ CBZ.addLandmass(function(city){
   // Batch a list of {x,y,z,sx,sy,sz,rx,ry,rz} boxes into ONE InstancedMesh.
   // `geo` (optional): any unit-sized shape instead of the box (the shrubs in
   // the forecourt planters are unit icosahedra).
+  var instMade=[];
   function instBoxes(items,material,geo){
     if(!items.length)return null;
     var m=new THREE.InstancedMesh(geo||unitBox,material,items.length);
@@ -369,7 +370,7 @@ CBZ.addLandmass(function(city){
       p.set(it.x,it.y,it.z); s.set(it.sx,it.sy,it.sz);
       M.compose(p,q,s); m.setMatrixAt(i,M);
     }
-    m.instanceMatrix.needsUpdate=true;
+    m.instanceMatrix.needsUpdate=true; if(instMade)instMade.push(m);
     root.add(m); return m;
   }
   // --- collision helpers (the venue used to register NOTHING) --------------
@@ -1635,6 +1636,14 @@ CBZ.addLandmass(function(city){
   yield;
   instBoxes(glassD,mat(0x2c3a44,{emissive:0x9fc4d8,ei:0.25}));
   yield;
+  // No face of one box in the plane of another's, whichever of the two files laid them (facade_openings.js apartMeshes).
+  // Not the 38,000 boxes of the seats: arena_venue.js keeps those clear of their rails itself.
+  if(CBZ.facadeOpenings){
+    if(venue&&venue.root)venue.root.traverse(function(o){if(o.isInstancedMesh&&/^arena-(?!seat|glass)/.test(o.name))instMade.push(o);});
+    let t0=performance.now();
+    yield* CBZ.facadeOpenings.apartMeshesSteps(root,{only:instMade,tired:function(again){if(again)t0=performance.now();return performance.now()-t0>3;}});
+  }
+  instMade=null;
   if(typeof CBZ.markCollidersDirty==="function")CBZ.markCollidersDirty();
 
   // ---- live spectators in REAL seats --------------------------------------
