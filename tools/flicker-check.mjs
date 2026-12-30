@@ -90,7 +90,7 @@ lap("the whole " + world + " world stands;");
 const scene = C.scene; A.root.visible = true; scene.updateMatrixWorld(true);
 
 const box3 = new T.Box3(), M = new T.Matrix4();
-const far = (o) => (o.userData && (o.userData.metroFar || o.userData.farForm)) || /^far base/.test(o.name);      // (what stands in for a thing far away, and is not drawn beside it)
+const far = (o) => (o.userData && (o.userData.metroFar || o.userData.farForm || o.userData.packOnly)) || /^far base/.test(o.name);      // (what stands in for a thing far away, or for many in one draw, and is not drawn beside them)
 function records(root, out) {
   (function walk(o) {
     if (!o.visible && !o._cbzScopeHidden) return; if (far(o)) return;
@@ -99,7 +99,8 @@ function records(root, out) {
       if (o.isInstancedMesh) for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M); M.premultiply(o.matrixWorld); box3.copy(g.boundingBox).applyMatrix4(M); if (isFinite(box3.min.x)) out.push({ o, i, x0: box3.min.x, x1: box3.max.x, y0: box3.min.y, y1: box3.max.y, z0: box3.min.z, z1: box3.max.z }); }
       else { box3.copy(g.boundingBox).applyMatrix4(o.matrixWorld); if (isFinite(box3.min.x)) out.push({ o, i: null, x0: box3.min.x, x1: box3.max.x, y0: box3.min.y, y1: box3.max.y, z0: box3.min.z, z1: box3.max.z }); }
     }
-    for (const c of o.children) walk(c);
+    const other = o.isLOD ? o.levels.slice(1).map((l) => l.object) : null;      // (of a thing in three qualities one is drawn: the best)
+    for (const c of o.children) if (!other || !other.includes(c)) walk(c);
   })(root);
   return out;
 }
