@@ -23,24 +23,53 @@ runInThisContext(current, { filename: file });
 const T = globalThis.THREE;
 assert.equal(T.REVISION, '187');
 
+// The upload code is found by what it says: the bundle's short names are others after every build.
 function extract(source, helper) {
-  const start = source.indexOf(helper ? 'function cbzMorphTexture(' : 'function A9(');
-  const end = source.indexOf('function w9(', start);
-  assert.ok(start >= 0 && end > start, 'expected Three morph upload code');
-  const stub = helper ? '' : 'function cbzMorphTexture(){return null}\n';
-  return new Function('so', 'Me', 'ut', 'Vt', stub + source.slice(start, end) + '\nreturn A9;')(
-    T.DataArrayTexture,
-    T.Vector2,
-    T.Vector4,
-    T.FloatType,
-  );
+  const said = source.indexOf('"morphTargetsTexture"');
+  const start = source.lastIndexOf('={base:null,shift:null,view:null,bits:null};', said);
+  const tail = /return\{update:\w+\}\}/g;
+  tail.lastIndex = said;
+  const last = tail.exec(source);
+  assert.ok(said > 0 && start > 0 && last, 'expected Three morph upload code');
+  const code = 'var tables' + source.slice(start, last.index + last[0].length);
+  const table = source.slice(0, start).match(/(\w+)$/)[1];
+  const one = (re) => {
+    const m = code.match(re);
+    assert.ok(m, 'expected ' + re);
+    return m[1];
+  };
+  const maker = one(/function (\w+)\(\w+,\w+,\w+,\w+,\w+\)\{let \w+=\w+\.morphAttributes/),
+    pass = one(/function (\w+)\(\w+,\w+,\w+\)\{let \w+=\{\},\w+=new WeakMap/),
+    names = [
+      one(/new (\w+)\(null,\w+,\w+,\w+\)/),
+      one(/size:new (\w+)\(/),
+      one(/=new WeakMap,\w+=new (\w+);/),
+      one(/new Float32Array[^;]*;\w+=new \w+\([^)]*\),\w+\.type=(\w+),/),
+      one(/\.type=(\w+),\w+\.needsUpdate=!0,\w+\}function/),
+    ];
+  return new Function(
+    ...names,
+    code.replace(/^var tables/, 'var ' + table) + (helper ? '' : `\n${maker}=function(){return null};`) + `\nreturn ${pass};`,
+  )(T.DataArrayTexture, T.Vector2, T.Vector4, T.FloatType, T.HalfFloatType);
 }
 const baseline = extract(original, false),
   optimized = extract(current, true);
 const bytes = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
 let checks = 0,
   checkedBytes = 0;
+const POISON = 0x7e01;
+// what is uploaded as half floats is the number nearest to the one it was made of
 function equalPixels(a, b, label) {
+  if (a instanceof Uint16Array && b instanceof Float32Array) {
+    assert.equal(a.length, b.length, label);
+    for (let i = 0; i < a.length; i++) {
+      const v = T.DataUtils.fromHalfFloat(a[i]);
+      assert.ok(Math.abs(v - b[i]) <= Math.max(Math.abs(b[i]) * 2 ** -11, 2 ** -25), label + ' at ' + i + ': ' + v + ' for ' + b[i]);
+    }
+    checks++;
+    checkedBytes += a.byteLength;
+    return;
+  }
   assert.ok(a instanceof Float32Array && b instanceof Float32Array);
   assert.ok(bytes(a).equals(bytes(b)), label);
   checks++;
@@ -84,7 +113,8 @@ function capture(pass, geom, instanced = false) {
     { getUniforms: () => uniforms },
   );
   const { morphTargetsTexture: tex, morphTargetsTextureSize: size, ...rest } = values;
-  assert.ok(tex instanceof T.DataArrayTexture && tex.type === T.FloatType);
+  assert.ok(tex instanceof T.DataArrayTexture);
+  assert.ok(tex.type === T.HalfFloatType || tex.type === T.FloatType);
   assert.equal(tex.image.width, size.x);
   assert.equal(tex.image.height, size.y);
   assert.equal(tex.image.depth, weights.length);
@@ -115,6 +145,7 @@ for (const opts of cases) {
   const actual = capture(pass, geom, opts.instanced);
   const tex = actual.tex,
     data = tex.image.data;
+  assert.equal(tex.type, data instanceof Uint16Array ? T.HalfFloatType : T.FloatType);
   assert.deepEqual(actual.uniforms, ref.uniforms);
   assert.equal(capture(pass, geom, opts.instanced).tex, tex);
   assert.equal(tex.image.data, data);
@@ -125,7 +156,7 @@ for (const opts of cases) {
   } else {
     assert.equal(typeof tex.onUpdate, 'function');
     tex.onUpdate(tex);
-    data.fill(-777); // poison the returned buffer, including last-row padding
+    data.fill(POISON); // poison the returned buffer, including last-row padding
     const regenerated = tex.image.data;
     assert.equal(regenerated.buffer, data.buffer);
     equalPixels(regenerated, ref.tex.image.data, label + ' regeneration');
@@ -162,7 +193,7 @@ const first = a.tex.image.data,
 assert.notEqual(first.buffer, second.buffer);
 a.tex.onUpdate(a.tex);
 a.tex.onUpdate(a.tex);
-first.fill(NaN);
+first.fill(POISON);
 const third = c.tex.image.data;
 assert.equal(third.buffer, first.buffer);
 assert.ok(third.byteLength < first.byteLength);
@@ -239,7 +270,7 @@ for (const identity of identities) {
     equalPixels(upload, expected.image.data, 'sparse head upload ' + id);
     actual.onUpdate(actual);
     stillSparse();
-    upload.fill(NaN);
+    upload.fill(POISON);
   }
   // A CPU consumer may edit just one target. Regenerating the upload must
   // combine its mutated array with the other, still compressed, targets.
