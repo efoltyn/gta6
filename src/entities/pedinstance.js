@@ -2845,7 +2845,7 @@
      carried page. A check hook, never called by the game. */
   CBZ.pedPageGrowCheck = function () {
     let P = null;
-    pageClasses.forEach(function (C) { if (C) for (const p of C.pages) if (p.PH < C.pageMax && p.slots.length && (!P || p.PH > P.PH)) P = p; });
+    pageClasses.forEach(function (C) { if (C) for (const p of C.pages) if (p.slots.length && C.cols * Math.floor(nextRows(p) / C.sh) > p.cap && (!P || p.PH > P.PH)) P = p; });
     const R = CBZ.renderer;
     if (!P || !R) return { ok: false, why: "no page to grow" };
     const before = P.data ? P.data.slice() : readOldRows(R, P), ph0 = P.PH, gpu0 = !!P.gpuOnly;
@@ -2856,8 +2856,10 @@
     // the old rows are the TOP of the new page (GL order: the last rows)
     const off = (P.PH - ph0) * P.cls.PW * 4;
     let diff = 0;
-    for (let i = 0; i < before.length; i += 997) if (before[i] !== after[off + i]) diff++;
-    return { ok: diff === 0, rows: ph0 + "->" + P.PH, wasGpuOnly: gpu0, gpuOnly: !!P.gpuOnly, sampledDiffs: diff };
+    for (let i = 0; i < before.length; i++) if (before[i] !== after[off + i]) diff++;
+    let stale = 0;
+    pools.forEach(p => { if (p.page === P && p.mat.map !== P.tex) stale++; });
+    return { ok: diff === 0 && !stale, stale, checked: before.length, rows: ph0 + "->" + P.PH, wasGpuOnly: gpu0, gpuOnly: !!P.gpuOnly, sampledDiffs: diff };
   };
   /* CBZ.pedPageCopyCheck(tex): pages a pageable canvas texture whose canvas
      draws on the GPU (gpuCopy, no readback), reads its slot back off the

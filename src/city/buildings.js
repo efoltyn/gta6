@@ -1589,6 +1589,19 @@
     return teethPools;
   }
 
+  // One dirty span per attribute, even across multiple breaks while a
+  // pool is offscreen. Include earlier edits until Three clears the range.
+  function dirtyTooth(a, index) {
+    if (!a.addUpdateRange) return;
+    const start = index * a.itemSize, r = a.updateRanges[0];
+    if (!r) a.addUpdateRange(start, a.itemSize);
+    else {
+      const end = Math.max(r.start + r.count, start + a.itemSize);
+      r.start = Math.min(r.start, start);
+      r.count = end - r.start;
+    }
+  }
+
   function pushTooth(pools, kind, pos, xV, yV, zV, col, ids) {
     const P = pools[kind];
     // Guarantee right-handed basis (det > 0) so cut-edge bevel normals never invert on mirrored corners
@@ -1601,6 +1614,9 @@
     else { idx = P.next; P.next = (P.next + 1) % P.cap; }
     P.im.setMatrixAt(idx, _tM);
     P.im.setColorAt(idx, col);
+    dirtyTooth(P.im.instanceMatrix, idx);
+    dirtyTooth(P.im.instanceColor, idx);
+    P.dirty = true;
     ids.push([kind, idx]);
   }
 
@@ -1680,6 +1696,8 @@
     }
     gp.teeth = ids.length;
     for (let k = 0; k < pools.length; k++) {
+      if (!pools[k].dirty) continue;
+      pools[k].dirty = false;
       pools[k].im.instanceMatrix.needsUpdate = true;
       if (pools[k].im.instanceColor) pools[k].im.instanceColor.needsUpdate = true;
     }
@@ -1691,7 +1709,7 @@
       const dirty = [false, false, false];
       for (const pair of gp.teethIds) {
         const k = pair[0], idx = pair[1];
-        if (teethPools[k]) { teethPools[k].im.setMatrixAt(idx, _zeroM); dirty[k] = true; }
+        if (teethPools[k]) { teethPools[k].im.setMatrixAt(idx, _zeroM); dirtyTooth(teethPools[k].im.instanceMatrix, idx); dirty[k] = true; }
       }
       for (let k = 0; k < teethPools.length; k++) if (dirty[k]) teethPools[k].im.instanceMatrix.needsUpdate = true;
     }
@@ -1732,6 +1750,10 @@
   // which way the blow travelled, so the shards radiate from the strike.
   function burstPane(gp, hit) {
     if (gp.shattered) return;
+    // The collision and shards are immediate. Leave optional background
+    // character assembly for another tick, as with a driver impact.
+    const eye = CBZ.player?.pos;
+    if (CBZ.isMobileDevice && eye && (gp.x-eye.x)**2 + (gp.z-eye.z)**2 < 36) CBZ.cityImpactAt = CBZ.now;
     gp.shattered = true; shatteredPanes++; shatteredList.push(gp);
     if (gp.mesh) gp.mesh.visible = false;
     else paneShow(gp, false);          // pooled pane: zero its instance matrix

@@ -2484,7 +2484,7 @@
       let b = 0; for (let i = 1; i < _bare.length; i++) if (D(_bare[i]) < D(_bare[b])) b = i;
       const r = _bare[b], build = mKid[r] ? "kid" : bodyOf(r); let ent = freeEntry(build, r);
       if (!ent) {
-        if (!card && CBZ.cityDriverImpactAt != null && CBZ.cityDriverImpactAt === CBZ.now) return;
+        if (!card && CBZ.cityImpactAt != null && CBZ.cityImpactAt === CBZ.now) return;
         ent = POOL.length < BUD.most * 1.4 ? addBody(build) : null;
         if (!ent || !card) return;
       }

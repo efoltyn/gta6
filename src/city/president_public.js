@@ -4211,7 +4211,7 @@
     }
   }
   function staffNext() {
-    if (CBZ.cityDriverImpactAt != null && CBZ.cityDriverImpactAt === CBZ.now) return;
+    if (CBZ.cityImpactAt != null && CBZ.cityImpactAt === CBZ.now) return;
     for (const it of CONS.items) {
       if (!it.arrivals || !it.arrivals.length) continue;
       const make = it.arrivals.shift();
@@ -4511,7 +4511,7 @@
     if (CBZ.presidentShow && playerPres()) CBZ.presidentShow.tick(step, PROT.active && PROT.mob && CBZ.mob ? CBZ.mob.get(PROT.mob) : null);
     tickDrift(CROWD.drifting, step);
     tickDrift(PROT.drifting, step);
-    if (CBZ.cityDriverImpactAt == null || CBZ.cityDriverImpactAt !== CBZ.now) tickConsequences(step);
+    if (CBZ.cityImpactAt == null || CBZ.cityImpactAt !== CBZ.now) tickConsequences(step);
     else CONS.t -= step;
   });
 

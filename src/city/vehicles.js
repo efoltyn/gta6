@@ -9025,7 +9025,7 @@
     if (b.ebs > 1.2) {
       // Reserve this tick for contact, witnesses and occupants. Background
       // pool growth can resume next tick, even on a slow device.
-      if (car.player && CBZ.isMobileDevice) CBZ.cityDriverImpactAt = CBZ.now;
+      if (car.player && CBZ.isMobileDevice) CBZ.cityImpactAt = CBZ.now;
       crumpleCar(car, Math.min(0.9, (b.ebs - 1) * 0.028), { x: nx, z: nz });
       if (CBZ.cityCarImpact) {
         const o = { depth: b.depth, fold: fold, vel: b.rel };
