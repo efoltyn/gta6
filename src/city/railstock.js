@@ -522,7 +522,7 @@
       qn([-hw, H, -hl], [hw, H, -hl], [hw, H, hl], [-hw, H, hl], P, [0, 1, 0]);
       qn([-hw, 0, -hl], [hw, 0, -hl], [hw, 0, hl], [-hw, 0, hl], R, [0, -1, 0]);
     } else {
-      const dep = 0.036, post = 0.15;
+      const dep = 0.036, post = 0.15, lo = 0.01;            // (lo: a box stands on its castings and carries the next one on them; its rails keep a finger back)
       // THE SIDE WALLS: trapezoid corrugation between the corner posts
       const n = Math.max(6, Math.round((L - 2 * post) / (o.lean ? 0.9 : 0.56)));
       const za0 = -hl + post, za1 = hl - post, pz = (za1 - za0) / n;
@@ -536,8 +536,8 @@
           qn([xi, yb, z3], [xo, yb, z4], [xo, yt, z4], [xi, yt, z3], F, N);          // the slope out
         }
         // the side rails, a hair proud of the wall
-        bx(Math.min(s * hw, s * (hw + 0.012)), Math.max(s * hw, s * (hw + 0.012)), 0, yb, -hl, hl, G);
-        bx(Math.min(s * hw, s * (hw + 0.01)), Math.max(s * hw, s * (hw + 0.01)), yt, H, -hl, hl, G);
+        bx(Math.min(s * hw, s * (hw + 0.012)), Math.max(s * hw, s * (hw + 0.012)), lo, yb, -hl, hl, G);
+        bx(Math.min(s * hw, s * (hw + 0.01)), Math.max(s * hw, s * (hw + 0.01)), yt, H - lo, -hl, hl, G);
       }
       // THE FRONT END (-z): corrugated across between the posts
       {
@@ -549,15 +549,15 @@
           qn([x2, yb, zi], [x3, yb, zi], [x3, yt, zi], [x2, yt, zi], S, [0, 0, -1]);
           qn([x3, yb, zi], [x4, yb, zo], [x4, yt, zo], [x3, yt, zo], F, [0, 0, -1]);
         }
-        bx(-hw, hw, 0, yb, -hl - 0.01, -hl + 0.12, G, "t");                         // bottom end rail
-        bx(-hw, hw, yt, H, -hl - 0.01, -hl + 0.12, G, "b");                         // top end rail
+        bx(-hw, hw, lo, yb, -hl - 0.01, -hl + 0.12, G, "t");                        // bottom end rail
+        bx(-hw, hw, yt, H - lo, -hl - 0.01, -hl + 0.12, G, "b");                        // top end rail
       }
       // THE DOOR END (+z): two leaves in the door frame, each with two lock
       // rods (cam keepers top and bottom), a handle, and hinges on its edge
       {
         const z = hl - 0.06, lw = (W - 2 * post) / 2;
-        bx(-hw, hw, 0, 0.2, hl - 0.14, hl + 0.005, G);                              // the door sill
-        bx(-hw, hw, H - 0.22, H, hl - 0.14, hl + 0.005, G);                         // the header
+        bx(-hw, hw, lo, 0.2, hl - 0.14, hl + 0.005, G);                             // the door sill
+        bx(-hw, hw, H - 0.22, H - lo, hl - 0.14, hl + 0.005, G);                        // the header
         for (const s of [-1, 1]) {
           const xa = s > 0 ? 0.004 : -hw + post, xb = s > 0 ? hw - post : -0.004;
           qn([xa, 0.2, z], [xb, 0.2, z], [xb, H - 0.22, z], [xa, H - 0.22, z], F, [0, 0, 1]);

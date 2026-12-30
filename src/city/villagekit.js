@@ -319,7 +319,7 @@
       parts.push({ geo: put(rg), color: i % 7 === 3 ? shadeC(col, 0.86) : col });   // a lapped seam every few
     }
     // rust bloom along the low edge where the water runs off
-    const ru = new THREE.BoxGeometry(W, 0.014, 0.35); ru.translate(0, 0.004, -D / 2 + 0.175);
+    const ru = new THREE.BoxGeometry(W + 0.01, 0.014, 0.35); ru.translate(0, 0.004, -D / 2 + 0.17);
     parts.push({ geo: put(ru), color: mixC(col, 0x6a3a22, 0.5) });
     return parts;
   }

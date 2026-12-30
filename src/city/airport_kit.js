@@ -1782,7 +1782,7 @@
     }
     // ---- the steel and the concrete ----
     const tread = [], stl = [], core = [], lit = [];
-    core.push(put(boxM(2 * PL.N, H - 0.42, 2 * PL.N, 1), 0, H / 2 - 0.21, 0));                              // (up into the cab's floor, which is 0.45 thick: P.tower)
+    core.push(put(boxM(2 * PL.N, H - 0.432, 2 * PL.N, 1), 0, H / 2 - 0.216, 0));                              // (up to the hole in the cab's floor, whose edge is in its faces: P.tower)
     { const oct = []; for (let k = 0; k < 8; k++) { const a = (k + 0.5) * Math.PI / 4, r = Ai / Math.cos(Math.PI / 8); oct.push([Math.sin(a) * r, Math.cos(a) * r]); }
       core.push(cap(oct.reverse(), FT)); }                                  // (the plans' own winding, so it faces up)
     for (const F of PL.flights) { yield* rest();

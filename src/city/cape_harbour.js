@@ -67,9 +67,9 @@
     const M = new CBZ.railStock.Mesher(), G = lin(0x3f7566), GD = lin(0x2c5347), C = lin(0xd9d0b8), K = lin(0x2b2f33), W = lin(0x263742), X = lin(0x8f8b82), Y = lin(0xd2a02c);
     M.box(-2.4, 2.4, 0, 0.55, -2.4, 2.4, K); M.box(-2.0, 2.0, 0.55, 0.9, -6.2, 2.6, GD);           // the ring, the bed
     M.box(-2.2, 2.2, 0.9, 4.7, -7.0, 0.6, G, "b");                                                // the winch house and its roof
-    M.box(-2.45, 2.45, 4.7, 4.9, -7.25, 0.85, GD); M.box(-1.9, 1.9, 1.0, 4.0, -8.6, -7.0, X);       // the counterweight behind it
+    M.box(-2.45, 2.45, 4.7, 4.9, -7.25, 0.85, GD); M.box(-1.9, 1.9, 1.0, 4.0, -8.6, -6.95, X);       // the counterweight behind it
     for (const s of [-1, 1]) for (const z of [-5.6, -3.6, -1.6]) M.box(s * 2.2 - 0.03, s * 2.2 + 0.03, 2.5, 3.7, z - 0.55, z + 0.55, W);
-    M.box(-0.55, 0.55, 1.0, 3.1, -7.03, -7.0, C);
+    M.box(-0.55, 0.55, 1.0, 3.1, -7.03, -6.98, C);
     M.box(2.3, 4.0, 1.0, 1.9, -0.2, 2.6, C); M.box(2.34, 3.96, 1.9, 3.2, -0.16, 2.56, W); M.box(2.2, 4.1, 3.2, 3.4, -0.3, 2.75, GD);      // the driver's cab, glass all round
     const apex = [0, 16.5, -2.6];
     for (const s of [-1, 1]) {
@@ -119,8 +119,8 @@
     plate(z, zF, DK, deck, 3); plate(zF, tip(DK, 1), DK + 2.6, deck, 9); plate(tip(DK, -1), zP, DK + 2.6, deck, 12);
     for (const q of [zF, zP]) { const w = half(DK, q); M.quad([-w, DK, q], [w, DK, q], [w, DK + 2.6, q], [-w, DK + 2.6, q], white); for (const s of [-1, 1]) M.box(s * w * 0.5 - 0.45, s * w * 0.5 + 0.45, DK + 0.15, DK + 2.05, q - 0.05, q + 0.05, wood); }
     HATCH.forEach(function (h, i) {                                                                                              // the coaming; a tarpaulin over boards, or the hold
-      for (const s of [-1, 1]) { M.box(s * 3.6 - 0.1, s * 3.6 + 0.1, DK, DK + 1.1, h - 5.1, h + 5.1, rust); M.box(-3.6, 3.6, DK, DK + 1.1, h + s * 5 - 0.1, h + s * 5 + 0.1, rust); }
-      if (i !== OPEN && i !== 0) { M.box(-3.7, 3.7, DK + 1.1, DK + 1.28, h - 5.2, h + 5.2, tarp, "b"); for (const o of [-3, 0, 3]) M.box(-3.75, 3.75, DK + 1.28, DK + 1.33, h + o - 0.06, h + o + 0.06, wood); return; }
+      for (const s of [-1, 1]) { M.box(s * 3.6 - 0.1, s * 3.6 + 0.1, DK - 0.05, DK + 1.1, h - 5.1, h + 5.1, rust); M.box(-3.6, 3.6, DK - 0.05, DK + 1.09, h + s * 5 - 0.1, h + s * 5 + 0.1, rust); }
+      if (i !== OPEN && i !== 0) { M.box(-3.7, 3.7, DK + 1.1, DK + 1.28, h - 5.2, h + 5.2, tarp, "b"); for (const o of [-3, 0, 3]) M.box(-3.75, 3.75, DK + 1.25, DK + 1.33, h + o - 0.06, h + o + 0.06, wood); return; }
       for (const s of [-1, 1]) { M.quad([s * 3.6, DK, h - 5], [s * 3.6, DK, h + 5], [s * 3.6, -3, h + 5], [s * 3.6, -3, h - 5], hold); M.quad([-3.6, DK, h + s * 5], [3.6, DK, h + s * 5], [3.6, -3, h + s * 5], [-3.6, -3, h + s * 5], hold); }
       M.quad([-3.6, -3, h - 5], [-3.6, -3, h + 5], [3.6, -3, h + 5], [3.6, -3, h - 5], hold);
       for (let k = 0; k < 10; k++) { const x = -2.7 + (k % 4) * 1.75, zz = h - 3.6 + ((k * 7) % 5) * 1.75; M.box(x - 0.75, x + 0.75, -3, -1.6 + (k % 3) * 0.8, zz - 0.75, zz + 0.75, cargo, "b"); }
