@@ -1330,6 +1330,9 @@
     // passive damping as a carried body once the neck loses its tone.
     const neckRate = dy.on ? Math.max(40, 2 * Math.sqrt(4 * NOD_TORQUE * dy.arms * sk * s.ii[HED * 3])) : 40;
     const kn = s.pin || s.gf ? 1 - Math.exp(-neckRate * h) : kj;
+    // Floor impulses feed relative spin back into the lightest joint.
+    // Dissipate that spin through the joint while the upper body rests.
+    const contactNeck = 1 - Math.exp(-120 * h);
     /* LYING, his hips turn on his chest: his legs go over to one side and his shoulders stay where they are. The trunk is one
        bone here, so the turn of the spine is given to the thighs. */
     s.twist = cl(s.twist + (s.onT && !s.live && !s.pin ? 2.5 : -1.2) * dt, 0, 0.12);
@@ -1445,7 +1448,7 @@
         if (l < 1e-6) continue;
         const ux = dx / l, uy = dy / l, uz = dz / l;
         invI(s, JP[j], ux, uy, uz); const px = O[0], py = O[1], pz = O[2], gp = O[0] * ux + O[1] * uy + O[2] * uz;
-        invI(s, JC[j], ux, uy, uz); const gc = O[0] * ux + O[1] * uy + O[2] * uz, J = l * (JK[j] === NECK ? kn : kj) / (gp + gc);
+        invI(s, JC[j], ux, uy, uz); const gc = O[0] * ux + O[1] * uy + O[2] * uz, J = l * (JK[j] === NECK ? (!live && s.onT && !pin ? Math.max(kn, contactNeck) : kn) : kj) / (gp + gc);
         w[C] -= O[0] * J; w[C + 1] -= O[1] * J; w[C + 2] -= O[2] * J;
         w[P] += px * J; w[P + 1] += py * J; w[P + 2] += pz * J;
       }
