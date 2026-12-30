@@ -11,7 +11,7 @@ const T = ctx.THREE;
 const src = process.argv[2] ? readFileSync(process.argv[2],"utf8") : read("city/fitout");
 const factory = src.slice(src.indexOf("  function texMat("),src.indexOf("  /* WARM BEFORE THE FIRST ROOM"));
 const mat = vm.runInNewContext(factory+"\ntexMat",{
-  THREE:T,CBZ:{},MATS:{},DECALS:{},TEX_SIZE:{},PAINT:{plaster(){}},
+  THREE:T,CBZ:{screens:{mat:()=>new T.MeshBasicMaterial()}},MATS:{},DECALS:{},TEX_SIZE:{},PAINT:{plaster(){}},
   canvas:()=>({getContext(){}}),fitShader(){},glowShader(){}
 });
 const levels = 2**24-1;
@@ -48,16 +48,42 @@ for (const [base,top,gap] of [
   assert(total>100);
   failed += hidden;
 }
-assert(!mat("glass").polygonOffset && !mat("set").polygonOffset);
 if (!process.argv[2]) assert.equal(failed,0);
 
+// What lies before what is a matter of place alone: every surface of a room is
+// pulled before the bare shell by the same steps, and none by its slope. (With
+// some pulled and some not, a set's case covered its picture seen aslant, and
+// every television hung in a room was a dark board.)
+const pull = key=>{const m=mat(key);return m.polygonOffset ? [m.polygonOffsetFactor,m.polygonOffsetUnits] : [0,0];};
+for (const key of ["glass","set","screen","flat","parquet","carpet","marble","rug","decal:ovalrug"])
+  assert.deepEqual(pull(key),pull("wood"),key+" is pulled otherwise than wood");
+assert.equal(pull("wood")[0],0); assert(pull("wood")[1]<0);
+
+// ... so the picture, 3 mm before the front of its set (television.js parts,
+// fitout.js B.tv), stands before it from any side
+const tv = read("city/fitout"), before = +/screens\.push\(\{ x: x \+ fx \* ([\d.]+)/.exec(tv)[1];
+const body = read("city/television"), panel = /add\(0, 0, (-[\d.]+), sw \+ 2 \* B, sh \+ 2 \* B, ([\d.]+),/.exec(body), front = +panel[1] + panel[2]/2;
+let covered = 0, looks = 0;
+for (const h of [390,720,1440]) for (const dist of [1.5,3,6,12]) for (const aslant of [0,30,60,75,80]) {
+  const a = aslant*Math.PI/180;
+  cam.position.set(Math.sin(a)*dist,0,Math.cos(a)*dist); cam.rotation.set(0,a,0,"YXZ"); cam.updateMatrixWorld();
+  const at = (z,u)=>{const p=new T.Vector3(u,0,0).unproject(cam),t=(z-cam.position.z)/(p.z-cam.position.z);return (cam.position.clone().lerp(p,t).project(cam).z+1)/2;};
+  const of = (key,z)=>{const [f,n]=pull(key),d=at(z,0);return Math.round((d+Math.abs(at(z,2/(h*cam.aspect))-d)*f)*levels+n);};
+  looks++; if (of("screen",before)>=of("set",front)) covered++;
+}
+console.log({picture:before,front,looks,covered});
+assert(before>front); assert.equal(covered,0);
+
 // Execute the actual house rug helper with the concentric pattern of a
-// Frontier chairroom, then an independent rug in the room next door.
-const house = read("city/fitout_house"), heights = [];
-const rug = vm.runInNewContext(house.slice(house.indexOf("    let lastRug ="),house.indexOf("    const art = function (r, w, a,"))+"\nrug",{
-  fy:0, hb(d,y,t,sd,h){heights.push(y+h/2);}
+// Frontier chairroom, then an independent rug in the room next door: one laid
+// on another lies over it, the one next door on the floor.
+const house = read("city/fitout_house"), lifts = [];
+const rug = vm.runInNewContext(house.slice(house.indexOf("    const laid = [], RUGS"),house.indexOf("    // a door mat\n"))+"\nrug",{
+  B:{},look:{rug:0,rugKind:"persian"},roomAt:()=>null,F:{alongX:true,P:(d,t)=>({x:d,z:t})},
+  FP:{rug(B,x,z,w,d,sort,col,lift){lifts.push(lift);}}
 });
 rug(3,1,5,5.4,0x1f2f4a);
 rug(3,1,4.6,5,0x7d2f34);
 rug(9,1,2.6,3,0x5a3a30);
-assert.deepEqual(heights.map(v=>Math.round(v*1000)),[12,15,12]);
+assert.deepEqual(lifts.map(v=>Math.round(v*1000)),[0,12,0]);
+console.log("PASS  a room's finishes, a television's picture and rugs on rugs keep their order in the depth buffer");
