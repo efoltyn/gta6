@@ -8,7 +8,7 @@
    (merged and quantised batches, instances, vertex colours).
 
      const S = new FaceSet(THREE, cx, cz);      // positions are kept relative to (cx, cz), so millimetres survive Float32
-     S.add(mesh, { x0, x1, z0, z1 });           // its triangles in that box (an InstancedMesh: every instance)
+     S.add(mesh, { x0, x1, z0, z1, wide });     // its triangles in that box (an InstancedMesh: every instance), and the walls wide metres round it
      for (const f of S.fights({ limit: 0.012 })) ...
 
    A FIGHT is { a, b, gap, gapMax, area, w, at: [x, y, z], n: [x, y, z], swap }:
@@ -35,7 +35,8 @@
 import { DEPTH_K } from "./facade-geom.mjs";
 
 const LEVELS = 14, CELL0 = 0.25, HASH = 1 << 21, HMASK = HASH - 1;
-const WAY = 3, SLIT = 0.1, UNDER = 0.4;              // metres a way out is followed; a gap no eye gets into; as low as one goes
+const WAY = 3, HALL = 40, SLIT = 0.1, SHEET = 0.4, UNDER = 0.4;              // metres a way out is followed; a gap no eye gets into; as low as one goes
+const SLANTS = [1, 0.87, 0.6, 0.3, 0.07];                       // cosines: from square on to the floor of a corridor from its other end
 const F32 = Math.pow(2, -24), THIN = 0.004;                     // (an overlap narrower than 4 mm is a pixel at 4 m: a seam, not a stripe)
 
 export function lookOf(m) {
@@ -108,7 +109,10 @@ export class FaceSet {
           q[k * 3] = e[0] * x + e[4] * y + e[8] * z + e[12] - cx; q[k * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; q[k * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14] - cz;
         }
         const x0 = Math.min(q[0], q[3], q[6]), x1 = Math.max(q[0], q[3], q[6]), z0 = Math.min(q[2], q[5], q[8]), z1 = Math.max(q[2], q[5], q[8]);
-        if (box && (x1 < box.x0 - cx || x0 > box.x1 - cx || z1 < box.z0 - cz || z0 > box.z1 - cz)) continue;
+        let rim = 0;                                           // (outside the box: only what can stand in the way of a look, box.wide metres round it)
+        if (box && (x1 < box.x0 - cx || x0 > box.x1 - cx || z1 < box.z0 - cz || z0 > box.z1 - cz)) {
+          rim = box.wide || 0; if (!rim || L.tr || L.shader || x1 < box.x0 - cx - rim || x0 > box.x1 - cx + rim || z1 < box.z0 - cz - rim || z0 > box.z1 - cz + rim || Math.max(x1 - x0, z1 - z0) < 1) continue;
+        }
         const ax = q[3] - q[0], ay = q[4] - q[1], az = q[5] - q[2], bx = q[6] - q[0], by = q[7] - q[1], bz = q[8] - q[2];
         let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const nl = Math.sqrt(nx * nx + ny * ny + nz * nz);
         if (!(nl > 4e-5)) continue;                            // (under 0.2 cm2)
@@ -124,7 +128,7 @@ export class FaceSet {
           N[t * 3] = nx * sg; N[t * 3 + 1] = ny * sg; N[t * 3 + 2] = nz * sg; C[t * 3] = r; C[t * 3 + 1] = gg; C[t * 3 + 2] = b;
           B[t * 6] = x0; B[t * 6 + 1] = x1; B[t * 6 + 2] = Math.min(q[1], q[4], q[7]); B[t * 6 + 3] = Math.max(q[1], q[4], q[7]); B[t * 6 + 4] = z0; B[t * 6 + 5] = z1;
           const X = Math.abs(nx), Y = Math.abs(ny), Z = Math.abs(nz), a = Y >= X && Y >= Z ? 1 : X >= Z ? 0 : 2;
-          this.cls[t] = a * 2 + (N[t * 3 + a] > 0 ? 1 : 0); this.own[t] = item; this.V[t] = idx ? idx.getX(i) : i;
+          this.cls[t] = rim ? 255 : a * 2 + (N[t * 3 + a] > 0 ? 1 : 0); this.own[t] = item; this.V[t] = idx ? idx.getX(i) : i;
           const ext = Math.max(x1 - x0, B[t * 6 + 3] - B[t * 6 + 2], z1 - z0); let l = 0; while (l < LEVELS - 1 && CELL0 * (1 << l) < ext) l++; this.lev[t] = l;
           made++;
         }
@@ -154,7 +158,33 @@ export class FaceSet {
   /* no eye sees the ray's start along it: within `len` it comes out of some opaque mesh more often than it goes into it (it began
      inside that body, or behind a skin that has only a front), or meets the front of one nearer than `slit`, where no eye fits */
   blocked(ox, oy, oz, dx, dy, dz, len, slit, skipA, skipB) {
-    const { B, P, N, head, next, who } = this, st = this.stamp2 || (this.stamp2 = new Int32Array(this.n).fill(-1)), id = this.rayN = (this.rayN | 0) + 1; let front = len; const IN = this._in || (this._in = []), HOW = this._how || (this._how = []); IN.length = HOW.length = 0;
+    const IN = this._in || (this._in = []), HOW = this._how || (this._how = []); IN.length = HOW.length = 0; let hit = false;
+    this.ray(ox, oy, oz, dx, dy, dz, len, skipA, skipB, (t, d, back, L) => {
+      if (!back && d < (L.side === 2 ? SHEET : slit)) { hit = true; return 0; }
+      if (L.side !== 2) { const o = this.own[t], q = IN.indexOf(o); if (q < 0) { IN.push(o); HOW.push(back ? 1 : -1); } else HOW[q] += back ? 1 : -1; }
+      return len;
+    });
+    if (hit) return true; for (let q = 0; q < HOW.length; q++) if (HOW[q] > 0) return true; return false;
+  }
+  /* ... and, further out, the first thing the ray comes to is the back of a wall that has only a front: a house with nothing in it */
+  hollow(ox, oy, oz, dx, dy, dz, skipA, skipB) {
+    let best = HALL, shut = false; this.ray(ox, oy, oz, dx, dy, dz, best, skipA, skipB, (t, d, back, L) => { if (d < best - 1e-4) { best = d; shut = back && L.side !== 2; } else if (d < best + 1e-4 && back && L.side !== 2) shut = true; return best + 1e-4; }); return shut;
+  }
+  /* is there a place in the room for an eye as far from the point as it must be for the two to fight? A line of sight that meets them at a slant
+     (cos c) crosses more of the gap between them, gap / c, and they hold for 1 / sqrt(c) times as far; what stands in its way ends it */
+  farOff(x, y, z, nx, ny, nz, from, plain, a, b) {
+    let ux = Math.abs(nx) < 0.8 ? 1 : 0, uy = ux ? 0 : 1, uz = 0; const d = ux * nx + uy * ny; ux -= d * nx; uy -= d * ny; uz -= d * nz; const l = Math.hypot(ux, uy, uz); ux /= l; uy /= l; uz /= l;
+    const vx = ny * uz - nz * uy, vy = nz * ux - nx * uz, vz = nx * uy - ny * ux; x += nx * 2e-4; y += ny * 2e-4; z += nz * 2e-4;
+    for (const c of SLANTS) for (let i = 0; i < (c === 1 ? 1 : 12); i++) {
+      const w = i * Math.PI / 6 + 0.13, q = Math.sqrt(1 - c * c), dx = nx * c + (ux * Math.cos(w) + vx * Math.sin(w)) * q, dy = ny * c + (uy * Math.cos(w) + vy * Math.sin(w)) * q, dz = nz * c + (uz * Math.cos(w) + vz * Math.sin(w)) * q, len = plain ? from : from / Math.sqrt(c);
+      if (y + dy * len < 0.3 && dy < 0) continue;              // (nobody looks up out of the ground)
+      let free = true; this.ray(x, y, z, dx, dy, dz, len, a, b, () => { free = false; return 0; }); if (free) return true;
+    }
+    return false;
+  }
+  // every opaque face on the ray, as the grid gives them: got(face, how far, from behind?, its look) says how far to go on
+  ray(ox, oy, oz, dx, dy, dz, len, skipA, skipB, got) {
+    const { B, P, N, head, next, who } = this, st = this.stamp2 || (this.stamp2 = new Int32Array(this.n).fill(-1)), id = this.rayN = (this.rayN | 0) + 1;
     const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1, ix = Math.abs(dx) < 1e-9 ? 1e9 : 1 / Math.abs(dx), iy = Math.abs(dy) < 1e-9 ? 1e9 : 1 / Math.abs(dy), iz = Math.abs(dz) < 1e-9 ? 1e9 : 1 / Math.abs(dz);
     for (const l of this.levels) {
       const c = CELL0 * (1 << l); let x = Math.floor(ox / c), y = Math.floor(oy / c), z = Math.floor(oz / c), at = 0;
@@ -171,21 +201,19 @@ export class FaceSet {
             const q = p + i * 3, r = p + (i + 1) % 3 * 3, ux = P[r] - P[q], uy = P[r + 1] - P[q + 1], uz = P[r + 2] - P[q + 2], wx = hx - P[q], wy = hy - P[q + 1], wz = hz - P[q + 2];
             const s = (uy * wz - uz * wy) * nx + (uz * wx - ux * wz) * ny + (ux * wy - uy * wx) * nz; if (s < 1e-9 && s > -1e-9) continue; if (!sg) sg = s; else if (s * sg < 0) in3 = false;
           }
-          if (!in3) continue; if (nd < 0 && d < front) { front = d; if (d < slit) return true; }
-          if (L.side !== 2) { const o = this.own[t], q = IN.indexOf(o); if (q < 0) { IN.push(o); HOW.push(nd > 0 ? 1 : -1); } else HOW[q] += nd > 0 ? 1 : -1; }
+          if (in3) { len = got(t, d, nd > 0, L); if (!len) return; }
         }
         if (tx <= ty && tx <= tz) { at = tx; tx += c * ix; x += sx; } else if (ty <= tz) { at = ty; ty += c * iy; y += sy; } else { at = tz; tz += c * iz; z += sz; }
       }
     }
-    for (let q = 0; q < HOW.length; q++) if (HOW[q] > 0) return true; return false;
   }
-  /* can an eye be anywhere it sees this point from? nine ways out */
+  /* can an eye be anywhere it sees this point from? nine ways out, and two of them have to be free (one only: down the inside of a pipe) */
   seen(x, y, z, nx, ny, nz, a, b) {
     let ux = Math.abs(nx) < 0.8 ? 1 : 0, uy = ux ? 0 : 1, uz = 0; const d = ux * nx + uy * ny; ux -= d * nx; uy -= d * ny; uz -= d * nz; const l = Math.hypot(ux, uy, uz); ux /= l; uy /= l; uz /= l;
     const vx = ny * uz - nz * uy, vy = nz * ux - nx * uz, vz = nx * uy - ny * ux; x += nx * 2e-4; y += ny * 2e-4; z += nz * 2e-4;
     if (ny < -0.7 && (y < UNDER || this.blocked(x, y, z, 0, -1, 0, UNDER, UNDER, a, b))) return false;      // (it looks at a floor from under the knee, or lies under the ground)
-    if (!this.blocked(x, y, z, nx, ny, nz, WAY, SLIT, a, b)) return true;
-    for (let i = 0; i < 8; i++) { const w = i * Math.PI / 4 + 0.2, c = Math.cos(w) * 0.87, s = Math.sin(w) * 0.87; if (!this.blocked(x, y, z, nx * 0.5 + ux * c + vx * s, ny * 0.5 + uy * c + vy * s, nz * 0.5 + uz * c + vz * s, WAY, SLIT, a, b)) return true; }
+    const out = (dx, dy, dz) => !this.blocked(x, y, z, dx, dy, dz, WAY, SLIT, a, b) && !this.hollow(x, y, z, dx, dy, dz, a, b); let ways = out(nx, ny, nz) ? 1 : 0;
+    for (let i = 0; i < 8; i++) { const w = i * Math.PI / 4 + 0.2, c = Math.cos(w) * 0.87, s = Math.sin(w) * 0.87; if (out(nx * 0.5 + ux * c + vx * s, ny * 0.5 + uy * c + vy * s, nz * 0.5 + uz * c + vz * s) && ++ways > 1) return true; }
     return false;
   }
 
@@ -206,6 +234,7 @@ export class FaceSet {
     const PA = new Float64Array(64), PB = new Float64Array(64);
     this.tests = 0; this.unseen = 0; this.apart = 0;
     for (let i = 0; i < n; i++) {
+      if (cls[i] === 255) continue;
       const bi = i * 6, X0 = B[bi] - lim, X1 = B[bi + 1] + lim, Y0 = B[bi + 2] - lim, Y1 = B[bi + 3] + lim, Z0 = B[bi + 4] - lim, Z1 = B[bi + 5] + lim, li = lev[i], ci = cls[i], ni = i * 3;
       for (const l of levels) {
         if (l < li) continue;
@@ -258,14 +287,14 @@ export class FaceSet {
     const f = { a: H, b: Q, gap, gapMax, area, w, n: [N[hi * 3], N[hi * 3 + 1], N[hi * 3 + 2]], swap, pull, unit, err: Math.max(H.err, Q.err), inside: this.inside };
     if (!this.all && !flickers(f)) { this.apart++; return null; }
     // somebody can see it: the middle, and a point toward each corner
-    let vis = 0, tot = 0; const nx = N[hi * 3], ny = N[hi * 3 + 1], nz = N[hi * 3 + 2], pt = [0, 0, 0];
+    let vis = 0, tot = 0, at = null; const nx = N[hi * 3], ny = N[hi * 3 + 1], nz = N[hi * 3 + 2], pt = [0, 0, 0];
     for (let q = -1; q < n && tot < 3; q++) {
       const x = q < 0 ? mx : mx + (S[q * 2] - mx) * 0.7, y = q < 0 ? my : my + (S[q * 2 + 1] - my) * 0.7; pt[u] = x; pt[v] = y; pt[a] = up ? A0 + Ax * x + Ay * y : B0 + Bx * x + By * y; tot++;
-      if (this.seen(pt[0], pt[1], pt[2], nx, ny, nz, i, j)) vis++;
+      if (this.seen(pt[0], pt[1], pt[2], nx, ny, nz, i, j) && !vis++) at = [pt[0] + this.cx, pt[1], pt[2] + this.cz];
     }
     if (!vis) { this.unseen++; return null; }
-    pt[u] = mx; pt[v] = my; pt[a] = A0 + Ax * mx + Ay * my;
-    f.area = area * vis / tot; f.at = [pt[0] + this.cx, pt[1], pt[2] + this.cz]; f.triA = this.tri(hi); f.triB = this.tri(lo); f.va = this.V[hi]; f.vb = this.V[lo]; f.rgbA = this.rgb(hi); f.rgbB = this.rgb(lo);
+    const from = f.swap >= 0 ? Math.min(f.swap, fightsFrom(f)) : fightsFrom(f); if (from > 2 && !this.all && !this.farOff(at[0] - this.cx, at[1], at[2] - this.cz, nx, ny, nz, from, from === f.swap, i, j)) { this.apart++; return null; }
+    f.area = area * vis / tot; f.at = at; f.triA = this.tri(hi); f.triB = this.tri(lo); f.va = this.V[hi]; f.vb = this.V[lo]; f.rgbA = this.rgb(hi); f.rgbB = this.rgb(lo);
     return f;
   }
   tri(t) { const q = []; for (let i = 0; i < 9; i++) q.push(this.P[t * 9 + i] + (i % 3 === 0 ? this.cx : i % 3 === 2 ? this.cz : 0)); return q; }
