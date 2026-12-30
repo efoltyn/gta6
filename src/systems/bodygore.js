@@ -1,4 +1,4 @@
-"use strict";(function(){const CBZ=window.CBZ,THREE=window.THREE;if(!CBZ||!THREE)return;const N=10,NEAR2=60*60,BODIES=40,KIND={bite:0,claw:1,hole:2,blunt:3,stain:4,slash:5},T={value:0},BODY=[],AUD={strikes:0,marks:0,merged:0,far:0,missed:0,ms:0,msMax:0,warmed:0},clamp=(v,a,b)=>v<a?a:v>b?b:v,DECL=`
+"use strict";(function(){const CBZ=window.CBZ,THREE=window.THREE;if(!CBZ||!THREE)return;const N=10,NEAR2=3600,BODIES=40,KIND={bite:0,claw:1,hole:2,blunt:3,stain:4,slash:5},T={value:0},BODY=[],AUD={strikes:0,marks:0,merged:0,far:0,missed:0,ms:0,msMax:0,warmed:0},clamp=(v,a,b)=>v<a?a:v>b?b:v,DECL=`
 #define BG_N ${N}
 uniform int uBgN; uniform float uBgT; uniform float uBgS;
 uniform vec4 uBgA[BG_N]; uniform vec4 uBgB[BG_N]; uniform vec4 uBgC[BG_N]; uniform vec4 uBgD[BG_N]; uniform vec4 uBgE[BG_N];
