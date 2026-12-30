@@ -74,6 +74,7 @@ export function makeWorld(o) {
   quiet(() => {
     const mine = { onUpdate: CBZ.onUpdate, onAlways: CBZ.onAlways, cmat: CBZ.cmat };
     load("src/config.js"); Object.assign(CBZ, mine);          // (its flags and its appear/vanish contract; the clock here is this file's)
+    CBZ.aloft ||= () => false; CBZ.houseSkin ||= { garden() {}, flush() {}, clear() {}, pending: () => false }; CBZ.vegetationKit ||= { shrubs() {}, trees() {} }; CBZ.railStock ||= { CONT: { L: 12.2, W: 2.44, H: 2.59 }, container: () => new THREE.BoxGeometry(1, 1, 1), containerPaint: () => [0.4, 0.4, 0.4] };
     for (const rel of ["src/city/flags.js", "src/systems/solidground.js", "src/systems/physics.js", "src/systems/stairs.js", "src/systems/bodydoors.js", "src/city/buildings_civic.js", "src/city/facade_openings.js", "src/city/buildings.js", "src/city/interior_programs.js", "src/city/elevators.js", "src/city/furniture.js", "src/world/roombuild.js", "src/city/govcomplex.js"]) load(rel);
     // the real player step is not this check's: the script moves him
     for (let i = upd.length - 1; i >= 0; i--) if (upd[i].o === 10) upd.splice(i, 1);

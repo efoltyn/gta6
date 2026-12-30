@@ -101,11 +101,11 @@
     const free = mine.filter(function (q) { return q !== lead && !q._carries; });
     const bad = ph < 0.35 || arms;
     if (S.level === 1 && n && (bad || S.lost > 0.3 || ph < 0.6 && S.lost > 0.1 || (n > free.length * 2 + 1 && S.lost > 0.12) || (down > 0 && S.lost > 0.08))) {
-      S.level = 2; S.warnT = S.t; const q = free[0] || lead; T.say(q, pick(SAY.warn, S.t));
+      S.level = 2; S.warnT = S.t; const q = free[0] || lead; T.say(q, pick(SAY.warn, S.t), true);
       for (let i = 0; i < _foes.length; i++) if (!weapon(_foes[i]) && h01(i * 3.7 + S.t) < 0.4) quit(_foes[i], q, 0.15 + h01(i + S.t) * 0.9);
       if (CBZ.mob && CBZ.mob.cower) { try { CBZ.mob.cower(body.pos.x, body.pos.z, 7); } catch (e) {} }
     }
-    if (S.level === 2 && n && (bad || S.t - S.warnT > WARN)) { S.level = 3; S.shotAt = S.t; T.say(free[1] || free[0] || lead, pick(SAY.shoot, S.t + 1)); }
+    if (S.level === 2 && n && (bad || S.t - S.warnT > WARN)) { S.level = 3; S.shotAt = S.t; T.say(free[1] || free[0] || lead, pick(SAY.shoot, S.t + 1), true); }
     // (it has let up: the guns stay up, nobody is shot who has let go)
     if (S.level === 3 && !n && S.t - S.last > 1.5) S.level = 2;
     // ---- each to his man

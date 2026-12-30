@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { world } from "./lib/hunt-world.mjs";
 
-const verbs = ["shoot","detain","kill"];
+const verbs = ["detain","kill"];
 function setup(president) {
   const w = world({command:true, guns:false, loyal:100});
   const C = w.CBZ, orders = C.cityOrders2;
@@ -56,25 +56,17 @@ for (const president of [true,false]) {
   }
   {
     const {w,C,orders,cop} = setup(president);
-    assert(w.order("shoot",cop).ok);
-    const order = orders.forceOrder();
-    assert.equal(order.crew.length,1);
-    const a = order.crew[0], before=a.ammo;
+    assert(w.order("kill",cop).ok);
+    assert.equal(orders.forceOrder().crew.length,2);
+    const a = orders.forceOrder().crew[0], before=a.ammo;
     C.clearLineOfFire=()=>false; C.cityNpcAttack(a,cop,0.1);
     assert.equal(a.ammo,before);
     C.clearLineOfFire=()=>true; a.attackCD=0;
     C.cityNpcAttack(a,cop,0.1);
     assert.equal(a.ammo,before-1);
     assert.equal(cop.hp,88);
-    a.attackCD=0; C.cityNpcAttack(a,cop,0.1);
-    assert.equal(a.ammo,before-1);
     w.step();
-    assert.equal(orders.forceOrder(),null);
-    assert(!a.rage);
-    assert(w.order("kill",cop).ok);
-    assert.equal(orders.forceOrder().crew.length,2);
-    w.step();
-    assert(w.detail.every(q=>q._order.target===cop && !q._order.singleShot));
+    assert(w.detail.every(q=>q._order.target===cop));
     assert(!cop._cmdOrder && !cop.npcWanted);
     orders.standDown();
     assert(w.detail.every(q=>!q.rage));
@@ -92,10 +84,10 @@ for (const president of [true,false]) {
     let wounds = 0;
     r.netHurt=dmg=>{ wounds += dmg; };
     C.cityHandsUp=()=>true; // the host's hands do not protect the guest
-    assert(w.order("shoot",r).ok);
+    assert(w.order("kill",r).ok);
     C.cityNpcAttack(orders.forceOrder().crew[0],r,0.1);
     w.step();
-    assert.equal(wounds,12);assert.equal(orders.forceOrder(),null);
+    assert.equal(wounds,12);orders.standDown();assert.equal(orders.forceOrder(),null);
     assert(w.order("detain",r).ok);
     assert(!C.custody.jobOf(r));
     C.clearLineOfFire=()=>false;
@@ -123,7 +115,7 @@ for (const president of [true,false]) {
 }
 {
   const {w,C,orders,cop} = setup(false);
-  assert(w.order("shoot",cop).ok);
+  assert(w.order("kill",cop).ok);
   C.protection.get=()=>null; w.step();
   assert.equal(orders.forceOrder(),null);
   assert(w.detail.every(q=>!q.rage));

@@ -3942,6 +3942,13 @@
     // reached it): protection.js holds the detail's opening muster for this,
     // so the agents are posted where he actually starts
     placing: function () { return !!(SPAWN.pending && !SPAWN.sat && !(SPAWN.settle > 0)); },
+    // he is on his grounds and still to be at his desk: the start card stays up until he is (systems/state.js), so that
+    // nobody sees the lawn first and himself lifted off it
+    starting: function () {
+      if (SPAWN.pending) return !SPAWN.sat && !(SPAWN.settle > 0);
+      if (SPAWN.sessionChecked || !seated()) return false; const Pp = player(), site = Pp && Pp.pos && !Pp.dead && !Pp.driving && P() && P().site ? P().site() : null, R = site && site.rect;
+      return !!R && Pp.pos.x > R.minX - 20 && Pp.pos.x < R.maxX + 20 && Pp.pos.z > R.minZ - 20 && Pp.pos.z < R.maxZ + 20;
+    },
     // the desk's own frame (origin on the worktop centre, x the reader's right,
     // z toward the chair): city/president_book.js lays the briefing book on it
     deskFrame: function () { return ROOM.desk || null; },

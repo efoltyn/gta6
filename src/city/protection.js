@@ -2451,7 +2451,11 @@
     e.threatAt.x = ps ? ps.at.x : 0; e.threatAt.z = ps ? ps.at.z : 0;
     // HANDS, NOT GUNS: nobody ducks from a fist and nobody draws for one (city/handsoff.js says when it is more than that)
     const H = CBZ.handsOff ? CBZ.handsOff.of(key) : null;
-    e.fists = !!H && !(ps && ps.posture !== "normal" && /^(gunfire|explosion|weapon aimed|counter-sniper fire|assassination)$/.test(ps.reason || ""));
+    // (one man with nothing in his hands is the same; and it stays a matter of fists until it is over)
+    const shot = !!ps && ps.posture !== "normal" && /^(gunfire|explosion|weapon aimed|counter-sniper fire|assassination)$/.test(ps.reason || "");
+    const bare = !!t && !t.armed && !t.inCar && !(isPlayerBody(t) && CBZ.cityHasGun && CBZ.cityHasGun()) && !t.armyUnit;
+    if (ps) ps._bare = !shot && ps.posture !== "normal" && (!!H || bare || !!ps._bare && !t);
+    e.fists = !shot && (!!H || !!(ps && ps._bare));
     e.deadly = !!H && H.level >= 2;
     if (e.fists && !e.deadly && (ps.reason === "principal hit" || ps.reason === "attacker" || ps.reason === "gate breach")) e.gun = false;
     e.crowd = ps ? (ps._crowd | 0) : 0;
@@ -3557,7 +3561,7 @@
   CBZ.cityGuardOffPost = offPost;
   // what city/handsoff.js asks of this file
   const HANDS = {
-    friendly: friendly, say: function (q, t) { say(q, t, "#ffe2c8"); },
+    friendly: friendly, say: function (q, t, loud) { if (loud && q && CBZ.citySay) { try { CBZ.citySay(q, t, "#ffe2c8", { secs: 2.6, important: true, force: true }); } catch (e) {} } else say(q, t, "#ffe2c8"); },
     free: function (q) { return !offPost(q) && !q._custodyJob && !(CBZ.boardingHolds && CBZ.boardingHolds(q)); },
     let: function (q) { stopTravel(q); release(q); if (q._protIndoor || q.staffPost) unpostIndoor(q); q._protInbound = null; q._protFar = false; },
     go: function (q, x, z, sp, face) { order(q, x, z, sp, face, false, 0, 0, sp > 0 ? 0.15 : 0.6); q.state = "fight"; },

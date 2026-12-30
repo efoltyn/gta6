@@ -145,12 +145,14 @@
   function standDown(c) { for (const q of c.hunt || []) { q._mayShoot = null; if (q._drewFor) { q._drewFor = null; q._detWhy = null; if (CBZ.npcDrawReason) safe(function () { CBZ.npcDrawReason(q, null, null); }); } if (q.state === "flee") q.state = "walk"; if (q.rage && (q.rage === c.after)) { q.rage = null; if (q.state === "fight") q.state = "walk"; } release(q); } c.hunt = []; c.after = null; }
   function lead(R) { return R.men.find(function (q) { return able(q) && q._protRole === "shift-leader"; }) || R.men.find(able) || null; }
   // it lies there: the nearest one who can runs for it
+  // (hands on the President: he comes before the case, and only who has it at his feet picks it up)
+  const inFight = function (R) { return !!(CBZ.handsOff && CBZ.handsOff.of(R.yours ? "player:pres" : "pres:npc")); };
   function fetch(c, R, dt) {
     const b = c.bag, back = c.lastYou && R.yours && hyp(P0().pos, b) < 3.2;                       // (you put it down yourself and stand over it)
     if (clock - c.downAt < (back ? 6 : c.why === "killed" ? 1.1 : 0.7)) return;
     let q = c.fetch; if (q && (!able(q) || q._ho || R.men.indexOf(q) < 0 || q._order || q.rage)) { release(q); q = c.fetch = null; }
     if (!q) {
-      let bs = 90; for (const m of R.men) { if (!freeHands(m, true)) continue; const s = hyp(m.pos, b) + Math.abs((m.pos.y || 0) - b.y) * 4 + (m._protRole === "shift-leader" ? 9 : 0); if (s < bs) { bs = s; q = m; } }
+      let bs = inFight(R) ? 3 : 90; for (const m of R.men) { if (!freeHands(m, true)) continue; const s = hyp(m.pos, b) + Math.abs((m.pos.y || 0) - b.y) * 4 + (m._protRole === "shift-leader" ? 9 : 0); if (s < bs) { bs = s; q = m; } }
       if (!q) return; c.fetch = q; q._errand = b; if (hyp(q.pos, b) > 3 && !(c.calledT > clock)) { c.calledT = clock + 12; say(q, ["I've got the case!", "The case! I'm on it!", "Going for the case!"][nth % 3]); }
     }
     if (hyp(q.pos, b) < REACH && Math.abs((q.pos.y || 0) - b.y) < 1.2) { c.fetch = null; release(q); if (into(c, q, true)) { found(c); tell(c, "home"); } return; }
@@ -187,7 +189,8 @@
   function chase(c, R, body, dt) {
     if (c.after !== body) { standDown(c); c.after = body; }
     if ((c.huntT || 0) < clock) {
-      c.huntT = clock + 0.35; const L = c.hunt = (c.hunt || []).filter(function (q) { return able(q) && R.men.indexOf(q) >= 0 && !q._ho; }), most = Math.max(1, Math.min(4, R.men.length - 2));
+      c.huntT = clock + 0.35; const L = c.hunt = (c.hunt || []).filter(function (q) { return able(q) && R.men.indexOf(q) >= 0 && !q._ho; }), up = R.men.filter(able).length, most = inFight(R) ? 0 : Math.max(1, Math.min(4, up - 2));
+      while (L.length > most) { const q = L.pop(); q._mayShoot = null; if (q.rage === body) { q.rage = null; q.state = "walk"; } release(q); }
       if (L.length < most) { const F = R.men.filter(function (q) { return able(q) && !q._ho && !q._order && L.indexOf(q) < 0 && q._protRole !== "shift-leader" && hyp(q.pos, body.pos) < 80; }).sort(function (a, b) { return hyp(a.pos, body.pos) - hyp(b.pos, body.pos); }); while (L.length < most && F.length) L.push(F.shift()); }
       for (const q of L) {
         q._errand = c.bag; q._mayShoot = body; q.fear = 0;

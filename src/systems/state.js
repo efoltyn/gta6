@@ -910,6 +910,8 @@
       if (left && spent < 3000) { do left = CBZ.beforePlayStep(); while (left && performance.now() - t < 60); prev = performance.now(); spent += prev - t; if (left && t < deadline) { requestAnimationFrame(tick); return; } }
       // (the people of the town are still coming in: city/peds.js)
       if (t < deadline && CBZ.citySpawnBusy && CBZ.citySpawnBusy()) { cheap = still = last8.length = 0; requestAnimationFrame(tick); return; }
+      // (the President not yet at his desk: he was seen on his lawn, and then lifted off it. A little longer than the rest, at the most)
+      const PO = CBZ.presidentOffice; if (PO && PO.starting && t < deadline + 30000 && PO.starting()) { cheap = still = last8.length = 0; requestAnimationFrame(tick); return; }
       // Once the first few city pictures are up, link pending programs
       // without another complete simulation between batches. Run real frames
       // again before exposing controls, including on slower desktops.
