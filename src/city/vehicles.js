@@ -9719,7 +9719,7 @@
       }
     }
   }
-  const _rcAct = [];
+  const _rcAct = [], _rcCars = [];
   /* A CORNER CAUGHT. Two cars that meet head-on with a hand's breadth of overlap are, half a metre into
      each other a frame later, closer to being side by side: the box test pushed them apart sideways and
      they passed at sixty without a mark. What had not touched yet a frame ago along the way they are
@@ -9752,8 +9752,10 @@
   // (who drives over a bridge neither runs into nor waits for whoever drives under it)
   function level(a, b) { return Math.abs((a.group ? a.group.position.y : a.pos.y || 0) - (b.group ? b.group.position.y : b.pos.y || 0)) < 3.2; }
   function resolveCars(dt) {
-    const cars = activeCars(), n = cars.length;
+    // (as they are now: a crash may take a car off the street before the round is over, and the numbers below are places in it)
+    const all = activeCars(), n = all.length, cars = _rcCars;
     if (!n) return;
+    cars.length = n; for (let i = 0; i < n; i++) cars[i] = all[i];
     _cgClear();
     if (_cgNext.length < n) {
       let sz = _cgNext.length; while (sz < n) sz <<= 1;
@@ -9814,7 +9816,7 @@
     }
   }
   function pair(a, b, dt) {
-    if (!solidCar(b)) return;
+    if (!solidCar(b) || !a.group || !a.group.parent || !b.group || !b.group.parent) return;
     const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d2 = dx * dx + dz * dz;
     const broadHit = collisionBound(a) + collisionBound(b);
     if (d2 > broadHit * broadHit || !level(a, b)) return;

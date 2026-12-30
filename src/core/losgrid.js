@@ -825,6 +825,35 @@
     return out;
   };
 
+  /* THE BOX A MESH FILLS IN THE WORLD, six numbers pushed on `out` (min, then max). Whoever asks thirty meshes a hundred
+     times a step (systems/gore.js: the drops of one step against the panels of one car) leaves out by it all but the two or
+     three a short ray can reach. It is never smaller than the shape as it stands now: a dent gives it new corners, and the
+     version says so. A mesh nobody can answer for (its own raycast, its corners gone) is everywhere: it is asked. */
+  const _bv = new THREE.Vector3();
+  function boxIn(g) {
+    if (vertsGone(g)) return null;
+    const C = packsOf(g, true); if (C) return C.W;
+    const ix = g.index, p = g.attributes.position, nC = ix ? ix.count : p.count, iv = ix ? ix.version : 0, pv = p.isInterleavedBufferAttribute ? p.data.version : p.version;
+    let L = g._losBox; if (L && L.ix === ix && L.p === p && L.iv === iv && L.pv === pv) return L.W;
+    const W = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < nC; i++) { _bv.fromBufferAttribute(p, ix ? ix.getX(i) : i); for (let q = 0; q < 3; q++) { const v = _bv.getComponent(q); if (v < W[q]) W[q] = v; if (v > W[q + 3]) W[q + 3] = v; } }
+    for (let q = 0; q < 3; q++) { const e = 1e-3 + 1e-6 * Math.max(Math.abs(W[q]), Math.abs(W[q + 3])); W[q] -= e; W[q + 3] += e; }
+    L = { ix: ix, p: p, iv: iv, pv: pv, W: W }; Object.defineProperty(g, "_losBox", { value: L, configurable: true, writable: true, enumerable: false });
+    return W;
+  }
+  CBZ.rayBox = function (m, out) {
+    const g = m.geometry, C = g && g.attributes && plainMesh(m) ? packsOf(g, false) : null, W = C ? C.W : g && g.attributes && plainMesh(m) ? boxIn(g) : null;
+    if (!W) { out.push(-Infinity, -Infinity, -Infinity, Infinity, Infinity, Infinity); return; }
+    const e = m.matrixWorld.elements;
+    for (let q = 0; q < 3; q++) {
+      let c = e[12 + q], h = 0;
+      for (let k = 0; k < 3; k++) { const v = e[k * 4 + q]; c += v * (W[k] + W[k + 3]) / 2; h += Math.abs(v) * (W[k + 3] - W[k]) / 2; }
+      _bv.setComponent(q, h); _ld.setComponent(q, c);
+    }
+    // (nothing in it: min is over max, and no ray meets it)
+    out.push(_ld.x - _bv.x, _ld.y - _bv.y, _ld.z - _bv.z, _ld.x + _bv.x, _ld.y + _bv.y, _ld.z + _bv.z);
+  };
+
   CBZ.losGridDirty = function () { dirty = true; hurry = n; };
   /* LET GO. The grid keeps its own references to every blocker (objs, exact)
      until the next cast rebuilds it, and out at sea between the isles nothing

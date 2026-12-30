@@ -3102,7 +3102,7 @@
     if (!_ccRoots.length) return false;
     gatherMeshes(_ccRoots, dbFrame);
     const hit = vehicleRay(ox, oy, oz, ux, uy, uz, len);
-    _vMeshes.length = 0; _vRoots.length = 0; _ccRoots.length = 0;
+    _vCars.length = 0; _ccRoots.length = 0;
     if (!hit) return false;
     AIR_AUDIT.carDrops++;
     if (AMARK[i] && carMarksFrame < 2 && vehRecs.length < vdCap()) {
@@ -5936,40 +5936,50 @@
   // ---- the ray --------------------------------------------------------------
   const _vRay = new THREE.Raycaster();
   const _vFace = { distance: 0, point: new THREE.Vector3(), face: { normal: new THREE.Vector3() } };
-  const _vHits = [], _vMeshes = [], _vRoots = [], _vTmp = [];
+  const _vHits = [], _vCars = [];
   const _vO = new THREE.Vector3(), _vD = new THREE.Vector3(), _vN3 = new THREE.Matrix3();
   const VH = { root: null, mesh: null, p: new THREE.Vector3(), n: new THREE.Vector3(), d: 0, glass: false };
-  // the drawn meshes of these roots, world matrices fresh: once per event,
-  // not once per chord of the arc
+  // the drawn meshes of these roots, world matrices fresh, and the box each
+  // fills in the world: once per event, not once per chord of the arc
   // (`now`: for the drops of one step, which meet the same cars where they stand: gathered once a step)
   const _vStep = new Map();
   function gatherMeshes(roots, now) {
-    _vMeshes.length = 0; _vRoots.length = 0;
+    _vCars.length = 0;
     for (let r = 0; r < roots.length; r++) {
-      const had = now != null ? _vStep.get(roots[r]) : null;
-      if (had) { for (let i = 0; i < had.length; i++) { _vMeshes.push(had[i]); _vRoots.push(roots[r]); } continue; }
-      roots[r].updateWorldMatrix(true, true);
-      vehMeshes(roots[r], _vTmp, true);
-      if (now != null) _vStep.set(roots[r], _vTmp.slice());
-      for (let i = 0; i < _vTmp.length; i++) { _vMeshes.push(_vTmp[i]); _vRoots.push(roots[r]); }
+      let R = now != null ? _vStep.get(roots[r]) : null;
+      if (!R) {
+        R = { root: roots[r], M: [], B: [] };
+        roots[r].updateWorldMatrix(true, true);
+        vehMeshes(roots[r], R.M, true);
+        for (let i = 0; i < R.M.length; i++) if (CBZ.rayBox) CBZ.rayBox(R.M[i], R.B); else R.B.push(-Infinity, -Infinity, -Infinity, Infinity, Infinity, Infinity);      // (disaster.html has no core/losgrid.js)
+        if (now != null) _vStep.set(roots[r], R);
+      }
+      _vCars.push(R);
     }
-    _vTmp.length = 0;
   }
   // nearest drawn vehicle surface on (o, dir) within len, over the gathered
   // meshes. dir unit. -> VH | null
+  // (a drop goes a hand's breadth a step and a car is thirty meshes: only
+  // those whose box it can reach are asked)
   function vehicleRay(ox, oy, oz, dx, dy, dz, len) {
     let best = null, bestD = len;
     _vO.set(ox, oy, oz); _vD.set(dx, dy, dz);
     _vRay.set(_vO, _vD); _vRay.near = 0; _vRay.far = len;
     if (CBZ.camera) _vRay.camera = CBZ.camera;
-    for (let i = 0; i < _vMeshes.length; i++) {
-      const m = _vMeshes[i];
-      _vHits.length = 0;
-      try { if (CBZ.rayMesh) CBZ.rayMesh(m, _vRay, _vHits, _vFace); else m.raycast(_vRay, _vHits); } catch (e) { continue; }
-      for (let k = 0; k < _vHits.length; k++) {
-        const h = _vHits[k];
-        if (h.distance >= bestD || !h.face) continue;
-        bestD = h.distance; _vRay.far = bestD; best = h; VH.root = _vRoots[i]; VH.mesh = m;
+    const ex = ox + dx * len, ey = oy + dy * len, ez = oz + dz * len;
+    const x0 = Math.min(ox, ex) - 1e-3, x1 = Math.max(ox, ex) + 1e-3, y0 = Math.min(oy, ey) - 1e-3, y1 = Math.max(oy, ey) + 1e-3, z0 = Math.min(oz, ez) - 1e-3, z1 = Math.max(oz, ez) + 1e-3;
+    for (let c = 0; c < _vCars.length; c++) {
+      const M = _vCars[c].M, B = _vCars[c].B;
+      for (let i = 0, q = 0; i < M.length; i++, q += 6) {
+        if (B[q] > x1 || B[q + 3] < x0 || B[q + 1] > y1 || B[q + 4] < y0 || B[q + 2] > z1 || B[q + 5] < z0) continue;
+        const m = M[i];
+        _vHits.length = 0;
+        try { if (CBZ.rayMesh) CBZ.rayMesh(m, _vRay, _vHits, _vFace); else m.raycast(_vRay, _vHits); } catch (e) { continue; }
+        for (let k = 0; k < _vHits.length; k++) {
+          const h = _vHits[k];
+          if (h.distance >= bestD || !h.face) continue;
+          bestD = h.distance; _vRay.far = bestD; best = h; VH.root = _vCars[c].root; VH.mesh = m;
+        }
       }
     }
     _vHits.length = 0;
@@ -5992,12 +6002,12 @@
       const nx = px + vx * DT, ny = py + vy * DT - 0.5 * AIR_G * DT * DT, nz = pz + vz * DT;
       const sx = nx - px, sy = ny - py, sz = nz - pz, sl = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1e-6;
       const h = vehicleRay(px, py, pz, sx / sl, sy / sl, sz / sl, sl);
-      if (h) { h.t = t + DT * (h.d / sl); h.run = run + Math.hypot(sx, sz) * (h.d / sl); _vMeshes.length = 0; _vRoots.length = 0; return h; }
+      if (h) { h.t = t + DT * (h.d / sl); h.run = run + Math.hypot(sx, sz) * (h.d / sl); _vCars.length = 0; return h; }
       run += Math.hypot(sx, sz); t += DT;
       vy -= AIR_G * DT; px = nx; py = ny; pz = nz;
       if (py < -0.5) break;
     }
-    _vMeshes.length = 0; _vRoots.length = 0;   // never pin a car that later leaves the world
+    _vCars.length = 0;   // never pin a car that later leaves the world
     return null;
   }
   function vehGlass(m) {
@@ -6339,7 +6349,7 @@
       h = vehicleRay(ox + fx * 0.4, base + 2.4, oz + fz * 0.4, -fx / dl, -0.75 / dl, -fz / dl, half + 4);
       if (h) vehicleStamp(h, 0.5 + amt * 0.25, 0.85 + amt * 0.3, CELL_SPLAT[0], { tx: -fx, ty: 0, tz: -fz, growT: 0.08, grow0: 0.6, dryT: 26 });
     }
-    _vMeshes.length = 0; _vRoots.length = 0;
+    _vCars.length = 0;
   }
   /* WHERE HE ACTUALLY HIT IT (city/carstrike.js). The strike knows the
      contact: the point on the panel and the direction INTO the car. A short
@@ -6362,7 +6372,7 @@
       vehicleStamp(h, S, S * (dy < -0.5 ? 1.25 : 1), CELL_SPLAT[a > 0.8 ? 0 : 1], { tx: dx, ty: 0, tz: dz, growT: 0.08, grow0: 0.55, dryT: 26 });
       ok = true;
     }
-    _vMeshes.length = 0; _vRoots.length = 0;
+    _vCars.length = 0;
     return ok;
   };
   // washed (city/venue_grounds.js): every mark on this car goes; how many there were
