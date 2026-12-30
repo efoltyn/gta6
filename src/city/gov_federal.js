@@ -182,8 +182,8 @@
         F.B(at(m), 0, lat ? len : T, PF.ceil, lat ? T : len, P.wall, { solid: true, edge: -0.4 });
         for (const sd of [-1, 1]) {
           if (!sk || !sk[sd < 0 ? 0 : 1] || len < 0.6) continue;        // a skirting only on a corridor's (or a hall's) side
-          const o = sd * (T / 2 + 0.012), p = lat ? PF.at(c + o, m) : PF.at(m, c + o);
-          F.B(p, 0, lat ? len : 0.024, 0.1, lat ? 0.024 : len, P.bezel, { edge: -0.4 });      // skirting
+          const o = sd * (T / 2 + 0.009), p = lat ? PF.at(c + o, m) : PF.at(m, c + o);
+          F.B(p, 0, lat ? len : 0.018, 0.1, lat ? 0.018 : len, P.bezel, { edge: -0.4 });      // skirting (7 mm behind the casings' faces)
         }
         AUD.walls++;
       }
@@ -194,7 +194,7 @@
       const w = op.w, q = at(op.c);
       // over the head, the casing, and the leaf if it has one
       F.B(q, DOOR_H + 0.08, lat ? w + 0.02 : T, PF.ceil - DOOR_H - 0.08, lat ? T : w + 0.02, P.wall, { solid: true, edge: -0.4 });
-      for (const e of [-1, 1]) F.B(at(op.c + e * (w / 2 + 0.04)), 0, lat ? 0.08 : T + 0.05, DOOR_H, lat ? T + 0.05 : 0.08, K.FED.steel, { edge: -0.4 });
+      for (const e of [-1, 1]) F.B(at(op.c + e * (w / 2 + 0.035)), 0, lat ? 0.09 : T + 0.05, DOOR_H, lat ? T + 0.05 : 0.09, K.FED.steel, { edge: -0.4 });      // (1 cm into the opening, before the wall's own end)
       F.B(q, DOOR_H, lat ? w + 0.16 : T + 0.05, 0.08, lat ? T + 0.05 : w + 0.16, K.FED.steel, { edge: -0.4 });
       const runX = lat ? Math.abs(A.tx) > 0.5 : Math.abs(A.nx) > 0.5;
       if (op.leaf && K.freeDoor) {

@@ -849,7 +849,7 @@ CBZ.arenaVenue = {
         //     plus a bright NOSING on the first row of every tier: that stripe
         //     is what makes 20 tiers countable from across the bowl.
         if (r > 0) {
-          walkRing(df + 0.07, cut ? 1.8 : 6.0, function (s) {
+          walkRing(df + 0.07, vp * (df + 0.07) / (df + dd / 2), function (s) {      // (in as many chords round a corner as the slab: with others the two cut through each other all along it)
             if (cut && isStraight(s.side) && vomGap(s)) return;
             // (it carries the slab, it does not stand in it: with the same front and the
             // same top the two greys of every row fought from one end of the bowl to the other)
@@ -1394,7 +1394,7 @@ CBZ.arenaVenue = {
     yield;
     // ---------------------------------------- rear concourse: roof + columns
     walkRing(D_OUT - CONC / 2, 7.0, function (s) {
-      put("concrete", { x: s.x, y: CONC_CEIL, z: s.z, sx: s.len + 0.1, sy: 0.35, sz: CONC + 1.0, ry: s.yaw });
+      put("concrete", { x: s.x, y: CONC_CEIL, z: s.z, sx: s.len + 0.1, sy: 0.35, sz: CONC + 0.9, ry: s.yaw });      // (its edges inside the walls, not in their faces)
     });
     walkRing(D_OUT - 1.7, 9.0, function (s) {
       // never drop a column into a tunnel mouth
@@ -1676,7 +1676,7 @@ CBZ.arenaVenue = {
         B("panel", 0, RD, vi0 - 0.2, vi0, 0, RH, { solid: true });
         B("panel", 0, RD, vi1, vi1 + 0.2, 0, RH, { solid: true });
         B("panel", RD, RD + 0.2, vi0 - 0.2, vi1 + 0.2, 0, RH, { solid: true });
-        B("concrete", -1, RD + 0.2, vi0 - 0.2, vi1 + 0.2, RH, RH + 0.15);
+        B("concrete", -0.9, RD + 0.2, vi0 - 0.2, vi1 + 0.2, RH, RH + 0.15);
         B("tile", 0, RD, vi0, vi1, 0, 0.02, { c: R.kind === "food" ? 0x8a3a2a : (R.kind === "wc" ? 0xb8c0c6 : 0x5a6068) });
         for (var lu = 1.2; lu < RD - 0.5; lu += 2.6)
           for (var lv = vi0 + 1.2; lv < vi1 - 0.5; lv += 2.8) B("lamp", lu - 0.3, lu + 0.3, lv - 0.6, lv + 0.6, RH - 0.04, RH);

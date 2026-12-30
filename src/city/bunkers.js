@@ -1217,8 +1217,8 @@
     box(g, cx, CEIL + 0.2, cz, IW + WT * 2, 0.4, ID + WT * 2, 0x9c9d96, { cast: false }); // ceiling slab (whitewashed)
     // door corridor: short lit throat from the face to the hall
     const corrZ0 = iz1, corrZ1 = faceZ;
-    box(g, cx - DOOR_W / 2 - 0.3, FY + 1.55, (corrZ0 + corrZ1) / 2, 0.6, 3.1, corrZ1 - corrZ0 + WT, M.wall);
-    box(g, cx + DOOR_W / 2 + 0.3, FY + 1.55, (corrZ0 + corrZ1) / 2, 0.6, 3.1, corrZ1 - corrZ0 + WT, M.wall);
+    // (its skin 12 mm before the ends of the hall's wall and the portal's cheeks, which it runs past)
+    for (const s of [-1, 1]) box(g, cx + s * (DOOR_W / 2 + 0.294), FY + 1.55, (corrZ0 + corrZ1) / 2, 0.612, 3.1, corrZ1 - corrZ0 + WT - 0.02, M.wall);
     box(g, cx, CEIL + 0.1, (corrZ0 + corrZ1) / 2, DOOR_W + 1.4, 0.3, corrZ1 - corrZ0 + WT, M.ceil, { cast: false });
     k.frame(0, 0, 0, 0);
     strip(k, cx, CEIL - 0.06, (corrZ0 + corrZ1) / 2, 1.4, false);
