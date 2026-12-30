@@ -1594,12 +1594,13 @@
     const settle = function () {
       if (run.length < 2 || (fresh && !run.some(function (f) { return fresh[f]; }))) return; const l0 = F[run[0] * 14 + 9]; let one = true; for (let j = 1; j < run.length && one; j++) one = F[run[j] * 14 + 9] === l0; if (one) return;
       // who laps whom: by the first bound
-      const L = run.slice().sort(function (x, y) { return F[x * 14 + 4] - F[y * 14 + 4]; }), near = new Map(), mates = new Map(), two = [], live = [];
+      const L = run.slice().sort(function (x, y) { return F[x * 14 + 4] - F[y * 14 + 4]; }), near = new Map(), mates = new Map(), two = [], wall = new Map(), live = [];
+      const first = function (f) { let r = f; while (wall.has(r)) r = wall.get(r); return r; };        // (the sheets of one plane that touch: they take their hair together)
       for (const f of L) {
         const A = f * 14; let m = 0;
         for (let j = 0; j < live.length; j++) {
           const g = live[j], B = g * 14; if (F[B + 5] <= F[A + 4] - TOUCH) continue; live[m++] = g;
-          const one = seam(A, B); if (one) { if (one > 1) two.push([f, g]); if (!mates.has(f)) mates.set(f, []); if (!mates.has(g)) mates.set(g, []); mates.get(f).push(g); mates.get(g).push(f); continue; }
+          const one = seam(A, B); if (one) { if (one > 1) two.push([f, g]); else if (first(f) !== first(g)) wall.set(first(f), first(g)); if (!mates.has(f)) mates.set(f, []); if (!mates.has(g)) mates.set(g, []); mates.get(f).push(g); mates.get(g).push(f); continue; }
           if (F[B + 9] === F[A + 9] || Math.min(F[A + 5], F[B + 5]) - Math.max(F[A + 4], F[B + 4]) <= LAP || Math.min(F[A + 7], F[B + 7]) - Math.max(F[A + 6], F[B + 6]) <= LAP || Math.abs(F[A + 3] - F[B + 3]) >= REACH || wide(A, B) <= LAP) continue;
           if (!near.has(f)) near.set(f, []); if (!near.has(g)) near.set(g, []); near.get(f).push(g); near.get(g).push(f);
         }
@@ -1607,13 +1608,16 @@
       }
       if (!near.size && !two.length) return;
       const area = function (f) { f *= 14; if (F[f + 1] === 3 && F[f + 2] || F[f + 1] === 2 && F[f + 2]) f += 6; return (F[f + 5] - F[f + 4]) * (F[f + 7] - F[f + 6]); };
-      const hair = new Map(), gapOf = function (f, g) { const w = wide(f * 14, g * 14); return room ? (F[f * 14 + 1] === 3 ? GAP_FLOOR : w < 0.25 ? GAP_ROOM : GAP_PANEL) : w < 0.25 ? GAP_STREET : GAP_WIDE; }, at = function (f) { return F[f * 14 + 3] + (hair.get(f) || 0); };
+      const hair = new Map(), own = new Map(), gapOf = function (f, g) { const w = wide(f * 14, g * 14); return room ? (F[f * 14 + 1] === 3 ? GAP_FLOOR : w < 0.25 ? GAP_ROOM : GAP_PANEL) : w < 0.25 ? GAP_STREET : GAP_WIDE; }, at = function (f) { return F[f * 14 + 3] + (hair.get(first(f)) || 0) + (own.get(f) || 0); };
       for (const q of two) if (area(q[0]) > area(q[1])) q.reverse();
-      two.sort(function (x, y) { return area(y[0]) - area(x[0]); }).forEach(function (q) { const h = (hair.get(q[1]) || 0) + HAIR; if (h < HAIR * 3.5 && h > (hair.get(q[0]) || 0)) hair.set(q[0], h); });
+      two.sort(function (x, y) { return area(y[0]) - area(x[0]); });
+      for (let n = 0; n < 3; n++) for (const q of two) {                 // (one more raised may come level with its neighbour)
+        const f = first(q[0]), g = first(q[1]), h = hair.get(f) || 0; if (f === g) own.set(q[0], HAIR); else if (Math.abs(h - (hair.get(g) || 0)) < HAIR / 2 && h < HAIR * 2.5) hair.set(f, h + HAIR);
+      }
       /* what moves together: a side by itself, or all the sheets that make up one wall. M: its sides, d: how far it goes,
          C: whom it laps: [a side of its own, the other's, the gap they need, the other], loose: how far its sheets are laid apart */
       const unit = new Map(), units = [];
-      for (const f of [...near.keys(), ...hair.keys()]) {
+      for (const f of [...near.keys(), ...two.map(function (q) { return q[0]; })]) {
         if (unit.has(f)) continue; const u = { M: [f], C: [], d: 0, set: false, fixed: false, loose: 0, rel: null }; unit.set(f, u); units.push(u);
         for (let j = 0; j < u.M.length; j++) for (const g of mates.get(u.M[j]) || []) if (!unit.has(g)) { unit.set(g, u); u.M.push(g); }
       }
