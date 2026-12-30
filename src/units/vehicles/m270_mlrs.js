@@ -109,7 +109,7 @@
   };
 
   /* ================================================================ BODY */
-  function body() {
+  function* bodySteps() {
     const HK = CBZ.hullKit, G = HK.geo();
     // ------------------------------------------------------------ frame + running gear
     G.m("paint").c(0.6);
@@ -274,9 +274,10 @@
       G.m("dark").c(1);
       G.box(s * 0.60, 0.92, DECK.z1 - 0.12, 0.06, 0.14, 0.08);
     });
-    const geos = G.build({ uv: 2.6, mud: 1.0 });
+    const geos = (yield* G.buildSteps({ uv: 2.6, mud: 1.0 }));
 
     // ============================================================ THE LAUNCHER BASE (turntable space)
+    yield 0;
     const B = HK.geo();
     B.m("dark").c(1);
     B.cyl(0, 0.05, 0, 0.92, 0.95, 0.10, "y", 28);                                  // turntable bearing
@@ -305,9 +306,10 @@
     B.box(-0.975, 0.36, 0.40, 0.01, 0.30, 0.90).box(0.975, 0.36, 0.65, 0.01, 0.26, 0.70);
     B.m("dark").c(1);
     B.tube([0.84, 0.40, 0.20], [0.30, 0.32, 0.30], 0.02, 0.02); B.tube([0.84, 0.36, 0.20], [0.30, 0.28, 0.40], 0.02, 0.02);   // hydraulic lines
-    const baseGeos = HK.grime(B.build({ uv: 2.6, mud: 0 }), function (x, y, z, ny) { return (ny > 0.8 ? 0.8 : 1) * (1 - 0.3 * clamp(0.35 - y, 0, 0.35) / 0.35); });
+    const baseGeos = HK.grime((yield* B.buildSteps({ uv: 2.6, mud: 0 })), function (x, y, z, ny) { return (ny > 0.8 ? 0.8 : 1) * (1 - 0.3 * clamp(0.35 - y, 0, 0.35) / 0.35); });
 
     // ============================================================ THE CAGE (elevation space: hinge at 0, pod along -Z)
+    yield 0;
     const C = HK.geo();
     C.m("paint").c(0.82);
     const len = POD.len;
@@ -327,18 +329,21 @@
     C.m("paint").c(0.82).box(0, POD.h + 0.02, -4.06, 1.30, 0.08, 0.08);                // mouth-end top beam
     // (its mouth end stands in the fire of every rocket)
     const soot = function (x, y, z) { const k = clamp((-z - (POD.len - 1.1)) / 1.1, 0, 1); return 1 - 0.62 * k * k * (0.8 + 0.2 * Math.sin(x * 17 + y * 23)); };
-    const cageGeos = HK.grime(C.build({ uv: 2.6, mud: 0 }), soot);
+    const cageGeos = HK.grime((yield* C.buildSteps({ uv: 2.6, mud: 0 })), soot);
 
     // the jack: barrel and rod, both along +Z from the clevis
+    yield 0;
     const J = HK.geo();
     J.m("paint").c(0.8).cyl(0, 0, 0.22, 0.085, 0.085, 0.44, "z", 12);
     J.m("dark").c(1).cyl(0, 0, 0.0, 0.10, 0.10, 0.08, "z", 12);
-    const jackGeos = J.build({ uv: 2.6, mud: 0 });
+    const jackGeos = (yield* J.buildSteps({ uv: 2.6, mud: 0 }));
+    yield 0;
     const Jr = HK.geo();
     Jr.m("metal").c(1.0).cyl(0, 0, 0.5, 0.05, 0.05, 1.0, "z", 10);
-    const rodGeos = Jr.build({ uv: 2.6, mud: 0 });
+    const rodGeos = (yield* Jr.buildSteps({ uv: 2.6, mud: 0 }));
 
     // the reload booms (hoist space: pivot at the cage's mouth end, lying toward the hinge)
+    yield 0;
     const Hh = HK.geo();
     Hh.m("paint").c(0.8);
     [-1, 1].forEach(function (s) {
@@ -347,9 +352,10 @@
     });
     Hh.box(0, 0.08, 1.16, 1.30, 0.09, 0.09);
     Hh.m("dark").c(1).box(0, -0.02, 1.16, 0.14, 0.12, 0.10);
-    const hoistGeos = Hh.build({ uv: 2.6, mud: 0 });
+    const hoistGeos = (yield* Hh.buildSteps({ uv: 2.6, mud: 0 }));
 
     // ============================================================ THE POD (pod space = elevation space, lifts on reload)
+    yield 0;
     const P = HK.geo();
     P.m("paint").c(0.97);
     const pz = -len / 2, ph = POD.h;
@@ -383,22 +389,25 @@
     [-1, 1].forEach(function (s) { P.box(s * (POD.hw + 0.026), 0.58, -2.6, 0.005, 0.10, 0.90); });
     P.m("black").c(1);
     [-1, 1].forEach(function (s) { P.box(s * (POD.hw + 0.026), 0.32, -1.2, 0.005, 0.18, 0.60); });
-    const podGeos = HK.grime(P.build({ uv: 2.6, mud: 0 }), function (x, y, z, ny) { return soot(x, y, z) * (ny > 0.8 ? 0.86 : 1); });
+    const podGeos = HK.grime((yield* P.buildSteps({ uv: 2.6, mud: 0 })), function (x, y, z, ny) { return soot(x, y, z) * (ny > 0.8 ? 0.86 : 1); });
 
     // the rocket in its tube (instanced six times): the nose looks out of the
     // mouth, its band and shoulder, black round it; an empty tube is a black hole
+    yield 0;
     const Cp = HK.geo();
     Cp.m("gear").c(0.62).cyl(0, 0, -0.01, 0.148, 0.148, 0.02, "z", 18);
     Cp.m("gear").c(0.95).cyl(0, 0, -0.045, 0.108, 0.113, 0.07, "z", 16);
     Cp.c(1.9).cyl(0, 0, -0.09, 0.103, 0.108, 0.02, "z", 16);
     Cp.c(0.95).cyl(0, 0, -0.15, 0.078, 0.103, 0.10, "z", 16).cyl(0, 0, -0.24, 0.040, 0.078, 0.08, "z", 14).cyl(0, 0, -0.305, 0.004, 0.040, 0.05, "z", 12);
-    const capGeo = Cp.build({ uv: 1, mud: 0 }).gear;
+    const capGeo = (yield* Cp.buildSteps({ uv: 1, mud: 0 })).gear;
 
     // ============================================================ wheels
+    yield 0;
     const Wg = HK.geo();
     HK.tyre(Wg, R, TW, RIM, { lug: "ndt", lugs: 24, dep: 0.03 });
-    const tyreGeo = Wg.build({ uv: 1, mud: 0 }).rubber;
+    const tyreGeo = (yield* Wg.buildSteps({ uv: 1, mud: 0 })).rubber;
     // the two-piece rim: disc, hub reduction, ten nuts, the CTIS hose
+    yield 0;
     const Dg = HK.geo();
     Dg.m("paint").c(0.82);
     Dg.cyl(TW * 0.30, 0, 0, RIM, RIM, 0.05, "x", 22);
@@ -412,16 +421,18 @@
     Dg.tube([TW * 0.48, 0, 0], [TW * 0.46, RIM * 0.55, RIM * 0.25], 0.012, 0.012);   // CTIS hose to the valve
     Dg.tube([TW * 0.46, RIM * 0.55, RIM * 0.25], [TW * 0.36, RIM * 0.85, RIM * 0.15], 0.012, 0.012);
     Dg.m("paint").c(0.7).cyl(-TW * 0.36, 0, 0, RIM, RIM, 0.04, "x", 16);
-    const rimGeos = Dg.build({ uv: 1, mud: 0 });
+    const rimGeos = (yield* Dg.buildSteps({ uv: 1, mud: 0 }));
 
+    yield 0;
     const Ld = HK.geo();
     Ld.m("paint").c(0.92).cyl(0, 0.03, 0.34, 0.35, 0.35, 0.06, "y", 18);
     Ld.m("dark").c(1).box(0, 0.08, 0.34, 0.20, 0.03, 0.04);
-    const lidGeos = Ld.build({ uv: 2.6, mud: 0 });
+    const lidGeos = (yield* Ld.buildSteps({ uv: 2.6, mud: 0 }));
 
     return { geos: geos, lidGeos: lidGeos, baseGeos: baseGeos, cageGeos: cageGeos, jackGeos: jackGeos, rodGeos: rodGeos, hoistGeos: hoistGeos,
       podGeos: podGeos, capGeo: capGeo, tyreGeo: tyreGeo, rimGeos: rimGeos, decals: {} };
   }
+  const body = CBZ.unitKit.sliced(bodySteps);
 
   /* ================================================================ THE RIG
      The hull kit's WheeledRig (wheels, springs, body, exhaust, dust, crew,
@@ -665,14 +676,11 @@
   function gauss(rnd) { let s = 0; for (let i = 0; i < 6; i++) s += rnd(); return (s - 3) / 0.7071; }
 
   /* ================================================================ BUILD */
-  let BODY = null, BODY_HK = null;
   function build(ctx) {
     const THREE = W.THREE, HK = CBZ.hullKit;
     if (!THREE || !HK) return null;
     rigProto();
-    // the body is built once per load of THIS file and of the kit (a hot swap of either rebuilds it)
-    if (BODY_HK !== HK || !BODY) { BODY = body(); BODY_HK = HK; }
-    const B = BODY;
+    const B = HK.cache("m270_mlrs", body);
     if (CBZ.munitions) CBZ.munitions.geometry("mlrs");              // the round's own shape: made with the truck, not at the shot
     const side = ctx.side || ctx.team || null, ground = ctx.ground || ctx.arena;
     const sc = HK.scheme(ctx.nation, ground, side);
@@ -751,12 +759,12 @@
   // a full pod by itself, as the ammunition truck carries it (city/ammotruck.js)
   function spare(M) {
     const HK = CBZ.hullKit, g = new W.THREE.Group(); g.name = "pod";
-    if (BODY_HK !== HK || !BODY) { BODY = body(); BODY_HK = HK; }
-    fillPod(g, BODY, M);
+    fillPod(g, HK.cache("m270_mlrs", body), M);
     return { group: g, len: POD.len, h: POD.h };
   }
 
   CBZ.unitKit.register("m270_mlrs", {
+    prepare: function (ctx) { return CBZ.hullKit.prepare("m270_mlrs", body, ctx, [["driver", 0], ["bench", 1], ["bench", 2], ["seated", 3]]); },
     spare: spare,
     kind: "vehicle",
     domain: "ground",

@@ -93,7 +93,8 @@
   function toward(cur, want, step) { return cur + clamp(want - cur, -step, step); }
 
   /* ================================================================ THE BODY */
-  function tractorBody(HK) {
+  function* tractorBody(HK) {
+    yield 0;
     const G = HK.geo();
     // ------------------------------------------------ frame and running gear
     G.m("paint").c(0.6);
@@ -247,7 +248,7 @@
       G.save().m("amber").c(1).box(s * 0.78, 1.00, -0.35, 0.08, 0.06, 0.02).restore();
     });
     G.m("dark").c(1).box(0, 0.90, -0.36, 0.20, 0.14, 0.14).cyl(0, 0.90, -0.46, 0.07, 0.07, 0.04, "y", 10);
-    return G.build({ uv: 2.6, mud: 1.15 });
+    return (yield* G.buildSteps({ uv: 2.6, mud: 1.15 }));
   }
 
   // the spare wheel on the catwalk (tyre + disc), in tractor space
@@ -258,7 +259,8 @@
     G.restore();
   }
 
-  function trailerBody(HK) {
+  function* trailerBody(HK) {
+    yield 0;
     const G = HK.geo();
     // ------------------------------------------------ the gooseneck, upper deck
     G.m("paint").c(1);
@@ -340,11 +342,12 @@
     JACKS.forEach(function (j) {
       G.m("paint").c(0.85).box(j[0] * 1.10, DECK - 0.30, j[1], 0.26, 0.24, 0.40);   // outrigger hinge boxes
     });
-    return G.build({ uv: 2.6, mud: 1.0 });
+    return (yield* G.buildSteps({ uv: 2.6, mud: 1.0 }));
   }
 
   // the turntable and the launcher's base frame (launcher space: hinge at 0)
-  function mountBody(HK) {
+  function* mountBody(HK) {
+    yield 0;
     const G = HK.geo(), dy = DECK - HY;
     G.m("metal").c(0.8);
     G.cyl(0, dy + 0.08, -0.6, 0.95, 1.0, 0.16, "y", 24);
@@ -366,11 +369,12 @@
     G.m("black").c(1);
     G.tube([0.35, dy + 0.18, 0.05], [0.35, 0.05, 0.25], 0.05, 0.05);
     G.tube([0.35, 0.05, 0.25], [0.35, 0.25, 0.10], 0.05, 0.05);
-    return G.build({ uv: 2.6, mud: 0.6 });
+    return (yield* G.buildSteps({ uv: 2.6, mud: 0.6 }));
   }
 
   // the launcher frame and its twelve canisters (cradle space: hinge at 0, tail -Z)
-  function launcherBody(HK) {
+  function* launcherBody(HK) {
+    yield 0;
     const G = HK.geo(), z0 = -0.25, z1 = -5.85, zc = (z0 + z1) / 2, zl = z0 - z1;
     // the canisters: banded aluminium boxes
     G.m("gear").c(1);
@@ -411,35 +415,40 @@
       G.cyl(s * 1.00, 0, 0, 0.10, 0.10, 0.20, "x", 12);
       G.box(s * 0.70, 0.08, -2.60, 0.18, 0.14, 0.24);                          // ram lugs
     });
-    return HK.grime(G.build({ uv: 2.6, mud: 0.3 }), function (x, y, z, ny) { const k = Math.max(0, Math.min(1, (-z - 5.0) / 0.9)); return (1 - 0.5 * k * k * (0.75 + 0.25 * Math.sin(x * 9 + y * 14))) * (ny > 0.8 ? 0.85 : 1); });
+    return HK.grime((yield* G.buildSteps({ uv: 2.6, mud: 0.3 })), function (x, y, z, ny) { const k = Math.max(0, Math.min(1, (-z - 5.0) / 0.9)); return (1 - 0.5 * k * k * (0.75 + 0.25 * Math.sin(x * 9 + y * 14))) * (ny > 0.8 ? 0.85 : 1); });
   }
 
   // a ram: barrel along +Z from its anchor, the rod slides out of it
-  function ramBody(HK) {
+  function* ramBody(HK) {
+    yield 0;
     const B = HK.geo();
     B.m("paint").c(0.85).cyl(0, 0, 0.50, 0.075, 0.085, 1.0, "z", 10);
     B.m("dark").c(1).cyl(0, 0, 0.0, 0.09, 0.09, 0.12, "x", 10);
+    yield 0;
     const Rd = HK.geo();
     Rd.m("metal").c(1.0).cyl(0, 0, 0.55, 0.042, 0.042, 1.1, "z", 8);
     Rd.m("dark").c(1).cyl(0, 0, 1.1, 0.07, 0.07, 0.12, "x", 10);
-    return { barrel: B.build({ uv: 1, mud: 0 }), rod: Rd.build({ uv: 1, mud: 0 }) };
+    return { barrel: (yield* B.buildSteps({ uv: 1, mud: 0 })), rod: (yield* Rd.buildSteps({ uv: 1, mud: 0 })) };
   }
 
   // an outrigger: the arm along +Z from its hinge, the screw jack at its tip
-  function jackBody(HK) {
+  function* jackBody(HK) {
+    yield 0;
     const A = HK.geo();
     A.m("paint").c(0.9).box(0, 0, 0.55, 0.16, 0.16, 1.10);
     A.m("dark").c(1).cyl(0, 0, 0, 0.09, 0.09, 0.26, "y", 10);
     A.m("paint").c(0.9).cyl(0, -0.15, 1.12, 0.09, 0.09, 0.46, "y", 10);        // the jack housing
     A.m("dark").c(1).cyl(0, 0.14, 1.12, 0.03, 0.03, 0.14, "y", 6);             // the crank head
+    yield 0;
     const Lg = HK.geo();
     Lg.m("metal").c(1).cyl(0, -0.3, 0, 0.06, 0.06, 0.6, "y", 8);               // inner leg, top at 0
     Lg.m("dark").c(1).cyl(0, -0.6, 0, 0.24, 0.26, 0.05, "y", 14);              // the pad
-    return { arm: A.build({ uv: 1.6, mud: 0.2 }), leg: Lg.build({ uv: 1, mud: 0 }) };
+    return { arm: (yield* A.buildSteps({ uv: 1.6, mud: 0.2 })), leg: (yield* Lg.buildSteps({ uv: 1, mud: 0 })) };
   }
 
   // the data link mast: folds up from the gooseneck (pivot at its foot, +Y up)
-  function mastBody(HK) {
+  function* mastBody(HK) {
+    yield 0;
     const G = HK.geo();
     G.m("paint").c(0.85).cyl(0, 0.60, 0, 0.05, 0.06, 1.2, "y", 8);
     G.c(0.8).cyl(0, 1.75, 0, 0.035, 0.04, 1.1, "y", 8);
@@ -447,14 +456,16 @@
     G.box(0, 2.36, 0, 0.04, 0.04, 0.30);
     G.m("black").c(1).cyl(0, 2.95, 0, 0.006, 0.012, 1.2, "y", 4);
     G.m("dark").c(1).cyl(0, 0, 0, 0.07, 0.07, 0.16, "x", 10);
-    return G.build({ uv: 1, mud: 0 });
+    return (yield* G.buildSteps({ uv: 1, mud: 0 }));
   }
 
-  function wheelBody(HK) {
+  function* wheelBody(HK) {
+    yield 0;
     const Wg = HK.geo();
     HK.tyre(Wg, R, TW, RIM, { lug: "ndt", lugs: 20, dep: 0.03 });
-    const tyreGeo = Wg.build({ uv: 1, mud: 0 }).rubber;
+    const tyreGeo = (yield* Wg.buildSteps({ uv: 1, mud: 0 })).rubber;
     // the HEMTT's big steel disc wheel: dished disc, the CTIS hub, the nuts
+    yield 0;
     const Dg = HK.geo();
     Dg.m("paint").c(0.85);
     Dg.cyl(TW * 0.30, 0, 0, RIM, RIM, 0.06, "x", 22);
@@ -466,36 +477,34 @@
     for (let i = 0; i < 10; i++) { const a = i * PI / 5; Dg.cyl(TW * 0.40, Math.cos(a) * 0.155, Math.sin(a) * 0.155, 0.015, 0.015, 0.04, "x", 6); }
     Dg.tube([TW * 0.48, 0, 0], [TW * 0.48, 0.20, 0.06], 0.012, 0.012);         // the CTIS line
     Dg.m("paint").c(0.7).cyl(-TW * 0.36, 0, 0, RIM, RIM, 0.04, "x", 18);
-    return { tyreGeo: tyreGeo, rimGeos: Dg.build({ uv: 1, mud: 0 }) };
+    return { tyreGeo: tyreGeo, rimGeos: (yield* Dg.buildSteps({ uv: 1, mud: 0 })) };
   }
 
-  function body() {
+  function* bodySteps() {
     const HK = CBZ.hullKit;
-    const tr = tractorBody(HK);
+    const tr = (yield* tractorBody(HK));
+    yield 0;
     const Sp = HK.geo(); spareInto(HK, Sp);
+    yield 0;
     const C = HK.geo();
     C.m("gear").c(0.86).box(0, 0, 0, CW - 0.03, CH - 0.03, 0.025);
     C.c(0.74).cyl(0, 0, -0.016, 0.20, 0.20, 0.012, "z", 18);
     C.c(0.95).cyl(0, 0, -0.024, 0.12, 0.14, 0.03, "z", 16);
     C.m("black").c(1).box(0, 0.21, -0.017, 0.30, 0.035, 0.005);
-    const w = wheelBody(HK), ram = ramBody(HK), jack = jackBody(HK);
+    const w = (yield* wheelBody(HK)), ram = (yield* ramBody(HK)), jack = (yield* jackBody(HK));
     // the M2 on the ring: the carriage that runs on the ring, the pintle, the gun
+    yield 0;
     const Rg = HK.geo();
     Rg.m("dark").c(1).box(0, 0.02, RING.r, 0.22, 0.08, 0.16).cyl(0, 0.13, RING.r, 0.035, 0.04, 0.20, "y", 8);
+    yield 0;
     const Gg = HK.geo(); HK.m2(Gg);
     return {
-      tractor: tr, spare: Sp.build({ uv: 1, mud: 0.3 }), trailer: trailerBody(HK), mount: mountBody(HK), launcher: launcherBody(HK),
-      cover: C.build({ uv: 1, mud: 0 }), ram: ram, jack: jack, mast: mastBody(HK),
-      tyreGeo: w.tyreGeo, rimGeos: w.rimGeos, ring: Rg.build({ uv: 2.6, mud: 0 }), m2: Gg.build({ uv: 2.6, mud: 0 }), decals: {},
+      tractor: tr, spare: (yield* Sp.buildSteps({ uv: 1, mud: 0.3 })), trailer: (yield* trailerBody(HK)), mount: (yield* mountBody(HK)), launcher: (yield* launcherBody(HK)),
+      cover: (yield* C.buildSteps({ uv: 1, mud: 0 })), ram: ram, jack: jack, mast: (yield* mastBody(HK)),
+      tyreGeo: w.tyreGeo, rimGeos: w.rimGeos, ring: (yield* Rg.buildSteps({ uv: 2.6, mud: 0 })), m2: (yield* Gg.buildSteps({ uv: 2.6, mud: 0 })), decals: {},
     };
   }
-  // the body is cached against the kit that built it: a hot-swapped kit
-  // (or a hot-swapped copy of this file) rebuilds it
-  let BODY = null, BODYHK = null;
-  function bodyFor(HK) {
-    if (!BODY || BODYHK !== HK.WheeledRig) { BODY = body(); BODYHK = HK.WheeledRig; }
-    return BODY;
-  }
+  const body = CBZ.unitKit.sliced(bodySteps);
 
   /* ================================================================ THE RIG */
   // shared non-scheme materials, made once per THREE
@@ -816,7 +825,7 @@
     const THREE = window.THREE, HK = CBZ.hullKit;
     if (!THREE || !HK) return null;
     extraMats(THREE);
-    const B = bodyFor(HK);
+    const B = HK.cache("patriot_launcher", body);
     if (CBZ.munitions) CBZ.munitions.geometry("pac3");              // the round's own shape: made with the truck, not at the shot
     const side = ctx.side || ctx.team || null, ground = ctx.ground || ctx.arena;
     const sc = HK.scheme(ctx.nation, ground, side);
@@ -1006,6 +1015,7 @@
   }
 
   CBZ.unitKit.register("patriot_launcher", {
+    prepare: function (ctx) { return CBZ.hullKit.prepare("patriot_launcher", body, ctx, [["driver", 0], ["bench", 1], ["gunner", 2]]); },
     spare: spare,
     kind: "vehicle",
     domain: "ground",

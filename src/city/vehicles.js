@@ -4253,8 +4253,8 @@
         // (or the look is not made yet: its body comes when it is, lookReady)
         if (built >= 22 || !lookReady(model)) phoneFar = true;
       }
-      // (a parked one behind his back, or a wall: nobody sees the half second it takes. A motel's four were finished in the step he drove past, 200 ms each)
-      else if (bornParked && g.state === "playing" && !CBZ.cardUp && CBZ.sightCanSee && !lookReady(model) && !CBZ.sightCanSee(x, null, z, 3)) phoneFar = true;
+      // (a parked one: it comes half a second later, without the picture standing for it. A motel's four were finished in the step he drove past, 200 ms each)
+      else if (bornParked && g.state === "playing" && !CBZ.cardUp && !lookReady(model)) phoneFar = true;
     }
     if (outOfSlice || phoneFar || asNote) {
       const grp = new THREE.Group();

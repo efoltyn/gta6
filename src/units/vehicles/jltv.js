@@ -70,7 +70,7 @@
   }
 
   /* ---- THE BODY: built once into shared geometry (one per material) -------- */
-  function body() {
+  function* bodySteps() {
     const HK = CBZ.hullKit, G = HK.geo();
     // --- running gear: frame, TAK-4i double A-arms + coil-overs, half-shafts
     G.m("metal").c(0xb8b8b0);
@@ -226,10 +226,11 @@
     G.save().m("paint").c(0.62);
     [-0.80, -0.55].forEach(function (x) { G.box(x, BED.y + 0.28, -2.85, 0.18, 0.48, 0.34); G.box(x, BED.y + 0.54, -2.78, 0.05, 0.04, 0.10); });
     G.restore();
-    const geos = G.build({ uv: 2.6, mud: 0.95 });
+    const geos = (yield* G.buildSteps({ uv: 2.6, mud: 0.95 }));
 
     /* ---- THE RIGHT REAR DOOR, in door space: hinge line at its front edge
        (z 0), the door back to -z, outer face toward -x */
+    yield 0;
     const Dg = HK.geo();
     const dl = RDOOR.z0 - RDOOR.z1;
     Dg.m("paint").c(1);
@@ -245,10 +246,11 @@
     Dg.m("dark").c(1);
     [1.15, 1.70].forEach(function (y) { Dg.box(-0.03, y, -0.02, 0.05, 0.12, 0.08); });
     Dg.box(-0.035, 1.32, -dl + 0.18, 0.03, 0.05, 0.18);
-    const dGeos = Dg.build({ uv: 2.6, mud: 0.95 });
+    const dGeos = (yield* Dg.buildSteps({ uv: 2.6, mud: 0.95 }));
 
     /* ---- THE CROWS (turret space: origin on the roof at the pedestal's
        foot), then the elevating cradle (gun space: the trunnion) */
+    yield 0;
     const Tg = HK.geo();
     Tg.m("paint").c(0.9);
     Tg.cyl(0, 0.05, 0, 0.34, 0.36, 0.10, "y", 20);                                              // the base ring
@@ -256,8 +258,9 @@
     Tg.m("dark").c(1);
     [-1, 1].forEach(function (s) { Tg.box(s * 0.30, 0.42, 0.04, 0.06, 0.34, 0.20); });         // the yoke arms
     Tg.box(0, 0.30, -0.26, 0.30, 0.10, 0.06);
-    const tGeos = Tg.build({ uv: 2.6, mud: 0 });
+    const tGeos = (yield* Tg.buildSteps({ uv: 2.6, mud: 0 }));
     // the cradle: the gun on the left, its ready box, the sight head on the right
+    yield 0;
     const Cg = HK.geo();
     Cg.m("paint").c(0.85);
     Cg.box(0, 0, 0.04, 0.54, 0.08, 0.30);                                                       // cross beam
@@ -273,15 +276,18 @@
     Cg.m("black").c(1);
     Cg.cyl(-0.22, -0.02, 0.30, 0.03, 0.03, 0.02, "z", 10);                                       // laser range finder
     Cg.box(-0.22, 0.06, 0.30, 0.26, 0.02, 0.03);
-    const cGeos = Cg.build({ uv: 2.6, mud: 0 });
+    const cGeos = (yield* Cg.buildSteps({ uv: 2.6, mud: 0 }));
+    yield 0;
     const Gg = HK.geo();
     HK.m2(Gg);
-    const gGeos = Gg.build({ uv: 2.6, mud: 0 });
+    const gGeos = (yield* Gg.buildSteps({ uv: 2.6, mud: 0 }));
 
     // wheels: the 37-inch tyre and the beadlock rim (the bolted outer ring)
+    yield 0;
     const Wg = HK.geo();
     HK.tyre(Wg, R, TW, RIM, { lug: "ndt", lugs: 22, dep: 0.028 });
-    const tyreGeo = Wg.build({ uv: 1, mud: 0 }).rubber;
+    const tyreGeo = (yield* Wg.buildSteps({ uv: 1, mud: 0 })).rubber;
+    yield 0;
     const Rg = HK.geo();
     Rg.m("paint").c(0.82);
     Rg.cyl(TW * 0.34, 0, 0, RIM, RIM, 0.05, "x", 22);
@@ -292,9 +298,10 @@
     for (let i = 0; i < 8; i++) { const a = i * PI / 4; Rg.cyl(TW * 0.42, Math.cos(a) * RIM * 0.42, Math.sin(a) * RIM * 0.42, 0.014, 0.014, 0.03, "x", 6); }
     Rg.cyl(TW * 0.44, 0, 0, 0.07, 0.08, 0.06, "x", 12);                                          // CTIS hub
     Rg.m("paint").c(0.7).cyl(-TW * 0.34, 0, 0, RIM, RIM, 0.04, "x", 16);
-    const rimGeos = Rg.build({ uv: 1, mud: 0 });
+    const rimGeos = (yield* Rg.buildSteps({ uv: 1, mud: 0 }));
     return { geos: geos, dGeos: dGeos, tGeos: tGeos, cGeos: cGeos, gGeos: gGeos, tyreGeo: tyreGeo, rimGeos: rimGeos, decals: {} };
   }
+  const body = CBZ.unitKit.sliced(bodySteps);
 
   function build(ctx) {
     const THREE = window.THREE, HK = CBZ.hullKit;
@@ -348,6 +355,7 @@
   }
 
   CBZ.unitKit.register("jltv", {
+    prepare: function (ctx) { return CBZ.hullKit.prepare("jltv", body, ctx, [["seated", 0], ["seated", 1], ["seated", 2], ["seated", 3]]); },
     kind: "vehicle",
     domain: "ground",
     drive: "wheeled",

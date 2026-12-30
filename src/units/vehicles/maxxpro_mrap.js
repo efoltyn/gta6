@@ -80,7 +80,7 @@
   }
 
   /* ---- THE BODY: built once into shared geometry (one per material) -------- */
-  function body() {
+  function* bodySteps() {
     const HK = CBZ.hullKit, G = HK.geo();
     // --- the truck under it: frame rails, beam axles on leaf springs, diffs
     G.m("metal").c(0xb4b4ac);
@@ -254,10 +254,11 @@
       G.box(s * 1.58, 2.24, CAP.zw - 0.06, 0.06, 0.36, 0.24);
     });
     G.restore();
-    const geos = G.build({ uv: 2.6, mud: 1.10 });
+    const geos = (yield* G.buildSteps({ uv: 2.6, mud: 1.10 }));
 
     /* ---- THE REAR DOOR, in door space: hinge line at x 0 (the vehicle's
        right), the door out to +x, its outer face toward -z */
+    yield 0;
     const Dg = HK.geo();
     Dg.m("paint").c(0.96);
     Dg.box(DOOR.w / 2, (DOOR.y0 + DOOR.y1) / 2, -0.05, DOOR.w, DOOR.y1 - DOOR.y0, 0.09);
@@ -268,20 +269,24 @@
     Dg.box(DOOR.w - 0.12, 1.92, -0.12, 0.05, 0.22, 0.04);                                       // handle
     Dg.box(DOOR.w - 0.12, 1.80, -0.11, 0.10, 0.04, 0.04);
     Dg.cyl(DOOR.w / 2, 1.70, -0.11, 0.07, 0.07, 0.03, "z", 12);                                 // gun port
-    const dGeos = Dg.build({ uv: 2.6, mud: 1.10 });
+    const dGeos = (yield* Dg.buildSteps({ uv: 2.6, mud: 1.10 }));
 
     /* ---- THE TURRET (the kit's O-GPK) + THE M2 */
+    yield 0;
     const Tg = HK.geo();
     HK.ogpk(Tg, 0.92);
-    const tGeos = Tg.build({ uv: 2.6, mud: 0 });
+    const tGeos = (yield* Tg.buildSteps({ uv: 2.6, mud: 0 }));
+    yield 0;
     const Gg = HK.geo();
     HK.m2(Gg);
-    const gGeos = Gg.build({ uv: 2.6, mud: 0 });
+    const gGeos = (yield* Gg.buildSteps({ uv: 2.6, mud: 0 }));
 
     // wheels: the 395/85R20 and its steel run-flat rim, eight-stud hub
+    yield 0;
     const Wg = HK.geo();
     HK.tyre(Wg, R, TW, RIM, { lug: "xtr", lugs: 22, dep: 0.03 });
-    const tyreGeo = Wg.build({ uv: 1, mud: 0 }).rubber;
+    const tyreGeo = (yield* Wg.buildSteps({ uv: 1, mud: 0 })).rubber;
+    yield 0;
     const Rg = HK.geo();
     Rg.m("paint").c(0.85);
     Rg.cyl(TW * 0.30, 0, 0, RIM, RIM, 0.05, "x", 22);
@@ -291,9 +296,10 @@
     for (let i = 0; i < 8; i++) { const a = i * PI / 4; Rg.cyl(TW * 0.40, Math.cos(a) * RIM * 0.42, Math.sin(a) * RIM * 0.42, 0.016, 0.016, 0.04, "x", 6); }
     Rg.cyl(TW * 0.42, 0, 0, 0.09, 0.10, 0.07, "x", 12);
     Rg.m("paint").c(0.7).cyl(-TW * 0.30, 0, 0, RIM, RIM, 0.04, "x", 16);
-    const rimGeos = Rg.build({ uv: 1, mud: 0 });
+    const rimGeos = (yield* Rg.buildSteps({ uv: 1, mud: 0 }));
     return { geos: geos, dGeos: dGeos, tGeos: tGeos, gGeos: gGeos, tyreGeo: tyreGeo, rimGeos: rimGeos, decals: {} };
   }
+  const body = CBZ.unitKit.sliced(bodySteps);
 
   function build(ctx) {
     const THREE = window.THREE, HK = CBZ.hullKit;
@@ -359,6 +365,7 @@
   }
 
   CBZ.unitKit.register("maxxpro_mrap", {
+    prepare: function (ctx) { return CBZ.hullKit.prepare("maxxpro_mrap", body, ctx, [["seated", 0], ["seated", 1], ["gunner", 2], ["bench", 0]]); },
     kind: "vehicle",
     domain: "ground",
     drive: "wheeled",

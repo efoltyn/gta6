@@ -59,7 +59,7 @@
     SLOTS.push([0, RACK.y0 + Math.sin(RACK.pitch) * along + Math.cos(RACK.pitch) * up, RACK.z0 - Math.cos(RACK.pitch) * along + Math.sin(RACK.pitch) * up]);
   }
 
-  function body() {
+  function* bodySteps() {
     const HK = CBZ.hullKit, G = HK.geo();
     // ---------------------------------------------------------- frame + running gear
     G.m("paint").c(0.55);
@@ -178,12 +178,14 @@
     }
     // the top cross members
     [0.05, RACK.len - 0.05].forEach(function (a) { G.tube(P(a, top, -RACK.w * 0.5), P(a, top, RACK.w * 0.5), 0.04, 0.04, 6); });
-    const geos = G.build({ uv: 2.6, mud: 1.1 });
+    const geos = (yield* G.buildSteps({ uv: 2.6, mud: 1.1 }));
 
     // ---------------------------------------------------------- wheels
+    yield 0;
     const Wg = HK.geo();
     HK.tyre(Wg, R, TW, RIM, { lug: "xtr", lugs: 20, dep: 0.034 });
-    const tyreGeo = Wg.build({ uv: 1, mud: 0 }).rubber;
+    const tyreGeo = (yield* Wg.buildSteps({ uv: 1, mud: 0 })).rubber;
+    yield 0;
     const Dg = HK.geo();
     Dg.m("paint").c(0.85);
     Dg.cyl(TW * 0.30, 0, 0, RIM, RIM, 0.06, "x", 22);
@@ -192,9 +194,10 @@
     Dg.m("dark").c(1);
     for (let i = 0; i < 10; i++) { const a = i * PI / 5; Dg.cyl(TW * 0.42, Math.cos(a) * 0.16, Math.sin(a) * 0.16, 0.016, 0.016, 0.05, "x", 6); }
     Dg.cyl(TW * 0.50, 0, 0, 0.05, 0.065, 0.08, "x", 12);                               // the CTIS seal
-    const rimGeos = Dg.build({ uv: 1, mud: 0 });
+    const rimGeos = (yield* Dg.buildSteps({ uv: 1, mud: 0 }));
     return { geos: geos, tyreGeo: tyreGeo, rimGeos: rimGeos, decals: {} };
   }
+  const body = CBZ.unitKit.sliced(bodySteps);
 
   function build(ctx) {
     const THREE = window.THREE, HK = CBZ.hullKit;
@@ -237,6 +240,7 @@
   }
 
   CBZ.unitKit.register("shahed_launcher", {
+    prepare: function (ctx) { return CBZ.hullKit.prepare("shahed_launcher", body, ctx, [["seated", 0], ["seated", 1]]); },
     kind: "vehicle",
     domain: "ground",
     drive: "wheeled",
