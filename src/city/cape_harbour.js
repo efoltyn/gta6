@@ -136,7 +136,7 @@
     { const R = function (y, r, o) { const p = []; for (let i = 0; i <= 12; i++) { const a = i * Math.PI / 6; p.push([Math.cos(a) * r, y, -2.6 - o + Math.sin(a) * r * 1.35]); } return p; }, y0 = DK + 7.2, rings = [[y0, red], [y0 + 5.2, red], [y0 + 5.2, white], [y0 + 6.3, white], [y0 + 6.3, K], [y0 + 8, K]]; for (let i = 0; i < 6; i += 2) M.band(R(rings[i][0], 1.7, (rings[i][0] - y0) * 0.12), R(rings[i + 1][0], 1.7, (rings[i + 1][0] - y0) * 0.12), function () { return rings[i][1]; }); M.face(R(y0 + 7.7, 1.65, 0.93).slice(0, 12), K); }
     for (const s of [-1, 1]) { M.box(s * 5.3 - 0.95, s * 5.3 + 0.95, DK + 8.1, DK + 9.0, -5.6, 0.6, white); M.box(s * 5.3 - 0.8, s * 5.3 + 0.8, DK + 9.0, DK + 9.25, -5.3, 0.3, tarp); for (const q of [-4.6, -0.4]) { strut(M, [s * 4.1, DK + 7.6, q], [s * 4.3, DK + 10.4, q], 0.16, white); strut(M, [s * 4.3, DK + 10.4, q], [s * 5.4, DK + 10.6, q], 0.16, white); } }     // the boats in their davits
     for (const m of [-22.5, 24]) {                                                                                               // a mast in each well, a derrick over every hatch it serves
-      strut(M, [0, DK, m], [0, DK + 17, m], 0.62, buff); strut(M, [0, DK + 17, m], [0, DK + 21, m], 0.28, buff); strut(M, [-3.6, DK + 13.5, m], [3.6, DK + 13.5, m], 0.32, buff); M.box(-1.9, 1.9, DK, DK + 2.3, m - 1.3, m + 1.3, white, "b");
+      strut(M, [0, DK - 0.3, m], [0, DK + 17, m], 0.62, buff); strut(M, [0, DK + 17, m], [0, DK + 21, m], 0.28, buff); strut(M, [-3.6, DK + 13.5, m], [3.6, DK + 13.5, m], 0.32, buff); M.box(-1.9, 1.9, DK, DK + 2.3, m - 1.3, m + 1.3, white, "b");
       for (const s of [-1, 1]) for (const e of [-1, 1]) { const tip2 = [s * 2.3, DK + 5.2, m + e * 13]; strut(M, [s * 1.1, DK + 2.6, m + e * 0.7], tip2, 0.26, buff); strut(M, tip2, [s * 3.3, DK + 13.4, m], 0.06, K); }
       for (const s of [-1, 1]) for (const e of [-3.4, 3.4]) strut(M, [s * (B / 2 - 0.3), DK + 0.6, m + e], [0, DK + 16.6, m], 0.05, K);
     }
@@ -144,7 +144,7 @@
     for (const s of [-1, 1]) for (const r of [[zP, H0, DK, 1.1], [H1, zF, DK, 1.1]]) for (let i = 0; i < 5; i++) { const a = r[0] + (r[1] - r[0]) * i / 5, b = r[0] + (r[1] - r[0]) * (i + 1) / 5; M.quad([s * half(DK, a), DK, a], [s * half(DK, b), DK, b], [s * half(DK, b), DK + r[3], b], [s * half(DK, a), DK + r[3], a], hull); }
     for (const s of [-1, 1]) for (const r of [[zF, tip(DK, 1) - 1], [tip(DK, -1) + 1, zP]]) for (let i = 0; i < 6; i++) { const a = r[0] + (r[1] - r[0]) * i / 6, b = r[0] + (r[1] - r[0]) * (i + 1) / 6; for (const y of [0.55, 1.05]) strut(M, [s * half(DK, a) * 0.97, DK + 2.6 + y, a], [s * half(DK, b) * 0.97, DK + 2.6 + y, b], 0.05, rail); strut(M, [s * half(DK, a) * 0.97, DK + 2.6, a], [s * half(DK, a) * 0.97, DK + 3.7, a], 0.06, rail); }
     for (const s of [-1, 1]) { const zz = L / 2 - 8; strut(M, [s * (half(2.6, zz) + 0.12), 3.4, zz], [s * (half(1, zz) + 0.16), 1.2, zz - 0.2], 0.34, K); strut(M, [s * (half(1.2, zz + 1) + 0.12), 1.4, zz + 1], [s * (half(1.2, zz - 1.2) + 0.12), 1.4, zz - 1.2], 0.3, K); }
-    strut(M, [0, DK + 2.6, L / 2 - 1.5], [0, DK + 5.4, L / 2 - 1.2], 0.09, rail); strut(M, [0, DK + 2.6, -L / 2 + 1.2], [0, DK + 5.6, -L / 2 + 0.6], 0.09, rail);
+    strut(M, [0, DK + 2.5, L / 2 - 1.5], [0, DK + 5.4, L / 2 - 1.2], 0.09, rail); strut(M, [0, DK + 2.5, -L / 2 + 1.2], [0, DK + 5.6, -L / 2 + 0.6], 0.09, rail);
     return M.geometry();
   }
 

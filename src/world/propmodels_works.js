@@ -480,7 +480,8 @@
   X.mudBank = function (b, o) {
     const w = o.w || 9.4, d = o.d || 14, h = o.h || 0.9; b.box(w + 0.36, 0.20, d + 0.36, MUDDK, 0, 0.10, 0, 0, 0, 0, { b: 0.05 }); b.cloth(10, 14, function (u, v) { const x = (u - 0.5) * w, z = (0.5 - v) * d, e = Math.min(1, 14 * Math.min(u, 1 - u), 20 * Math.min(v, 1 - v)); return [x, h - 0.05 * (1 - e) - 0.012 * R(Math.round(u * 10), Math.round(v * 14)), z]; }, function (u, v) { return dim(MUD, 0.90 + 0.14 * R(Math.floor(u * 8), Math.floor(v * 11))); }, { clean: true, back: false });
     for (let k = 0; k < 4; k++) { const L = k & 1 ? d : w, off = k & 1 ? w / 2 : d / 2, n = Math.round(L / 1.1); b.at(0, 0, 0, 0, k * HP, 0); b.at(0, 0, off); b.cloth(n, 4, function (u, v) { const e = v === 1 ? -0.05 : 0; return [(u - 0.5) * L * (v === 1 ? 1 - 0.1 / L : 1), 0.18 + (h - 0.05 - 0.18) * v, 0.05 * (1 - v) + e + 0.015 * sin(u * 37 + v * 9)]; }, function (u, v) { return dim(MUD, 0.78 + 0.16 * v + 0.10 * R(Math.floor(u * n), Math.floor(v * 4) + k)); }, { clean: true, back: false });
-      for (let i = 0; i < 4; i++) { const x = (R(i, k + 5) - 0.5) * (L - 1.4), r = 0.5 + 0.5 * R(i, k + 9); b.at(x, 0.26, 0.055); bricks(b, r * 1.3, 0.10 * Math.round(2 + r * 3), 0.30, 0.10, 0x7a5030, i + k * 5, { out: 0.012 }); b.back(); } b.back(); b.back(); }
+      const N = Math.max(1, Math.min(4, Math.floor(L / 1.4))); for (let i = 0; i < N; i++) { const r = 0.5 + 0.5 * R(i, k + 9), x = ((i + 0.5) / N - 0.5) * L + (R(i, k + 5) - 0.5) * (L / N - r * 1.3);      // (each patch in its own stretch: two over each other shimmered)
+        b.at(x, 0.26, 0.055); bricks(b, r * 1.3, 0.10 * Math.round(2 + r * 3), 0.30, 0.10, 0x7a5030, i + k * 5, { out: 0.012 }); b.back(); } b.back(); b.back(); }
   };
   /* A DYER'S VAT sunk in its bank, y 0 the bank's top: a mouth of beaten clay, the dye in it with a scum round the edge, what has slopped
      over dried down its side. o: { r, hex, pole: a stirring pole left in it } */
@@ -601,7 +602,7 @@
   };
   // a cube of fired bricks, w by h by d, its top course unfinished. o: { w, h, d, hex, pallet }
   X.brickStack = function (b, o) {
-    const w = o.w || 1.9, h = o.h || 1.2, d = o.d || 1.9, C = o.hex || 0x7a3a22, y0 = o.pallet ? 0.15 : 0; if (y0) { for (const x of [-1, 0, 1]) b.box(0.10, 0.09, d, 0x7a6548, x * (w / 2 - 0.05), 0.045, 0, 0, 0, 0, WD); for (let i = 0; i < 6; i++) b.box(w, 0.022, d / 7, rough(0x86704f, i, 2), 0, 0.10, (i - 2.5) * d / 6, 0, 0, 0, WD); } b.at(0, y0 ? 0.112 : 0, 0); b.box(w - 0.03, h, d - 0.03, 0x33190f, 0, h / 2, 0, 0, 0, 0, CL);
+    const w = o.w || 1.9, h = o.h || 1.2, d = o.d || 1.9, C = o.hex || 0x7a3a22, y0 = o.pallet ? 0.15 : 0; if (y0) { for (const x of [-1, 0, 1]) b.box(0.10, 0.09, d, 0x7a6548, x * (w / 2 - 0.05), 0.045, 0, 0, 0, 0, WD); for (let i = 0; i < 6; i++) b.box(w, 0.022, d / 7, rough(0x86704f, i, 2), 0, 0.10, (i - 2.5) * d / 6, 0, 0, 0, WD); } b.at(0, y0 ? 0.112 : 0, 0); b.box(w - 0.03, h - 0.015, d - 0.03, 0x33190f, 0, (h - 0.015) / 2, 0, 0, 0, 0, CL);
     for (let k = 0; k < 4; k++) { const L = k & 1 ? d : w, off = k & 1 ? w / 2 : d / 2; b.at(0, 0, 0, 0, k * HP, 0); b.at(0, 0, off - 0.012); bricks(b, L, h, k & 1 ? 0.235 : 0.125, 0.108, C, k + (o.n || 0), { out: 0.007 }); b.back(); b.back(); } b.at(0, h, d / 2, -HP, 0, 0); bricks(b, w, d, 0.235, 0.12, C, 9, { out: 0.006 }); b.back(); for (let i = 0; i < 7; i++) b.box(0.225, 0.09, 0.105, rough(C, i, 12), (R(i, 7) - 0.5) * (w - 0.5), h + 0.06, (R(i, 8) - 0.5) * (d - 0.4), 0, R(i, 9) * 3, 0, CL); b.back();
     if (o.pallet) for (const x of [-0.3, 0.3]) for (const z of [-1, 1]) b.box(0.03, h, 0.004, 0x1f2224, x * w, 0.112 + h / 2, z * (d / 2 + 0.01), 0, 0, 0, CL);
   };

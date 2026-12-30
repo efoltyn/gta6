@@ -3366,9 +3366,7 @@
     yield* merged(g, dark, cmat(0x3a3f45), { cast: true });
     yield* merged(g, steel, P.steelMat(0x8c9298), { cast: true });
     yield* merged(g, glassG, P.glassMat(0.4), { cast: false, receive: false });
-    const cpLineMat = cmat(0xe6e9ec).clone();
-    cpLineMat.polygonOffset = true; cpLineMat.polygonOffsetFactor = -1; cpLineMat.polygonOffsetUnits = -4;
-    yield* merged(g, white, cpLineMat, { cast: false });
+    yield* merged(g, white, cmat(0xe6e9ec), { cast: false });      // (2 cm over the deck: with an offset of its own it came through the red of the barrier's arm)
     yield* merged(g, yellow, cmat(0xe0b020), {});
     yield* merged(g, red, cmat(0xb02a20), {});
     yield* merged(g, lit, lamp(0xfff0d8, 0.15, 1.3, root), {});
