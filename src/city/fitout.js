@@ -1491,9 +1491,10 @@
       }
       return true;
     }
-    // the same finish on a partition's face: r = one of B.runs, side +1/-1 (a skin's thickness past each end: round a corner it meets the other face's)
+    // the same finish on a partition's face: r = one of B.runs, side +1/-1 (a skin's thickness past an end where the partition ends: round a corner it meets the other face's. Where another goes on in its line, or it takes another finish, edge to edge)
     lining.run = function (r, side, from, to, o) {
-      const X = r.axis === "x"; let segs = [[Math.min(from, to) - 0.017, Math.max(from, to) + 0.017]];
+      const X = r.axis === "x", past = function (v, s) { return Math.abs(v - (s < 0 ? r.lo : r.hi)) < 0.002 && !runs.some(function (q) { return q !== r && q.axis === r.axis && Math.abs(q.at - r.at) < 0.002 && Math.abs(q.t - r.t) < 0.002 && Math.abs((s < 0 ? q.hi : q.lo) - v) < 0.002; }) ? v + s * 0.017 : v; };
+      let segs = [[past(Math.min(from, to), -1), past(Math.max(from, to), 1)]];
       for (const R of SHAFTS.concat(MOUTHS)) {                               // where wall() stopped the partition at the core, its finish stops
         const c0 = X ? R.z0 : R.x0, c1 = X ? R.z1 : R.x1, r0 = X ? R.x0 : R.z0, r1 = X ? R.x1 : R.z1; if (r.at + r.t / 2 <= c0 || r.at - r.t / 2 >= c1) continue;
         const nx = []; for (const g of segs) { if (g[1] <= r0 || g[0] >= r1) nx.push(g); else { if (r0 - g[0] > 0.05) nx.push([g[0], r0]); if (g[1] - r1 > 0.05) nx.push([r1, g[1]]); } } segs = nx;
@@ -1995,11 +1996,11 @@
       g.visible = false;
       if (kits.length) yield* joinKits(!!CBZ.isMobileDevice, ms);
       yield* lighten(ms); t0 = performance.now();
-      const PIECES = [], BK = Object.keys(buckets).map(function (k) { return buckets[k]; }), at = BK.map(function (bk) { return bk.pos.length; });      // (PIECES: positions, normals, first corner, end, and a name of its own: two of one paint are not of one look, the light is baked at each one's corners)
+      const PIECES = [], BK = Object.keys(buckets).map(function (k) { return buckets[k]; }), at = BK.map(function (bk) { return bk.pos.length; });      // (PIECES: positions, normals, first corner, end, its paint and a name of its own: two of one paint are not of one look, the light is baked at each one's corners)
       for (let i = 0; i < later.length; i++) {
         if (later[i]) {
           later[i]();
-          for (let k = 0; k < BK.length; k++) { const bk = BK[k], n = bk.pos.length, a = at[k]; if (n === a) continue; at[k] = n; if (n - a < 90000) PIECES.push(bk.pos, bk.nor, a / 3, n / 3, PIECES.length); }
+          for (let k = 0; k < BK.length; k++) { const bk = BK[k], n = bk.pos.length, a = at[k]; if (n === a) continue; at[k] = n; if (n - a < 90000) PIECES.push(bk.pos, bk.nor, a / 3, n / 3, bk.key + bk.col[a] + "," + bk.col[a + 1] + "," + bk.col[a + 2] + "\n" + PIECES.length); }
         }
         if ((i & 7) === 7 && long()) { yield; t0 = performance.now(); }
       }

@@ -1350,6 +1350,7 @@
        FO.apart(parts, room)      parts: [positions, normals, first corner, end, look, ...] flat, five to a
                                   piece, all in one frame (null for the positions: [x0, x1, y0, y1, z0, z1] of
                                   a thing that stands there already and stays); look: whatever is === for two of the same paint
+                                  ("paint\nname": of that paint, and a look of its own)
                                   room: true in a room (looked at from 25 m at most)
 
      Of two faces that share a plane (or stand nearer than the buffer can tell from
@@ -1359,6 +1360,9 @@
      keep the order they were laid in. The piece grows (or draws in) on that side by
      a few millimetres and stays whole. A piece may be turned about the upright axis
      by any angle; what is tilted, and what is flat nowhere, is left alone.
+     A wall or a floor of several sheets, which have no thickness, stays one: where
+     two meet edge to edge or lap along a seam they are not moved out of each other's
+     plane (a step there is a crack one sees through), and what moves one moves all.
 
      HOW FAR: a 24 bit buffer that begins at `near` tells apart at z what is
      4 z^2 / (near 2^24) deep (tools/lib/depth-fights.mjs). A room at 0.1 needs
@@ -1508,7 +1512,7 @@
   };
   FO.apartSteps = function* (parts, room, tired) {
     tired = tired || NEVER;
-    const N = parts.length / 5, TURN = [], looks = new Map(), MOST = room ? GAP_PANEL : GAP_WIDE, REACH = MOST * 2;
+    const N = parts.length / 5, TURN = [], looks = new Map(), paints = new Map(), PAINT = new Int32Array(N).fill(-1), MOST = room ? GAP_PANEL : GAP_WIDE, REACH = MOST * 2, FAR = MOST * 2.1;
     // every flat side of every piece: part, side (axis * 2 + 1 for its far end), turn, place, the rectangle, how thick the piece is behind it
     let F = new Float64Array(Math.max(16, N) * 84), key = new Float64Array(Math.max(16, N) * 6), M = 0, W = 0; const UP = [1, 0], zero = [], b = new Float64Array(6), r = new Float64Array(24), SLOTS = 1048576;
     /* A level face of a piece that is turned lies in one plane with those of pieces turned another way: they are filed together,
@@ -1566,7 +1570,8 @@
         if (Math.abs(w - b[a * 2 + far]) > e) continue;
         const q = (a * 2 + far) * 4, u = a === 0 ? y : x, o = a === 2 ? y : z; if (u < r[q]) r[q] = u; if (u > r[q + 1]) r[q + 1] = u; if (o < r[q + 2]) r[q + 2] = o; if (o > r[q + 3]) r[q + 3] = o;
       }
-      let look = parts[i * 5 + 4]; { let q = looks.get(look); if (q === undefined) looks.set(look, q = looks.size); look = q; }
+      let look = parts[i * 5 + 4]; { const s = typeof look === "string" ? look.indexOf("\n") : -1; if (s > 0) { const k = look.slice(0, s); let q = paints.get(k); if (q === undefined) paints.set(k, q = paints.size); PAINT[i] = q; } }
+      { let q = looks.get(look); if (q === undefined) looks.set(look, q = looks.size); look = q; }
       for (let q = 0; q < 6; q++) {
         const du = r[q * 4 + 1] - r[q * 4], dv = r[q * 4 + 3] - r[q * 4 + 2]; if (!(du > LAP && dv > LAP)) continue;
         const a = q >> 1, at = q & 1 ? b[q] : -b[q];                                                     // (at: how far out it stands)
@@ -1577,52 +1582,72 @@
       }
     }
     const run = [], went = []; let moved = 0, before = -1, side = -1, K = key.subarray(0, W).sort(), fresh = null;
+    /* two sheets that meet edge to edge in one plane, or lap by less than a finger: one wall made of two. (Of two paints that lap, only if they
+       were laid a quarter of a millimetre apart: so narrow a strip is seen from 6 m at most, and there a tenth of one is enough) */
+    const SEAM = 0.012, TOUCH = 0.001, seam = function (A, B) {
+      if (F[A + 8] < 0 || F[A + 8] > 1e-4 || F[B + 8] < 0 || F[B + 8] > 1e-4 || F[A + 2] !== F[B + 2] || Math.abs(F[A + 3] - F[B + 3]) > 0.0012) return false;
+      const k = F[A + 2] && F[A + 1] >> 1 === 1 ? 10 : 4, u = Math.min(F[A + k + 1], F[B + k + 1]) - Math.max(F[A + k], F[B + k]), v = Math.min(F[A + k + 3], F[B + k + 3]) - Math.max(F[A + k + 2], F[B + k + 2]);
+      return Math.min(u, v) > -TOUCH && Math.min(u, v) < (PAINT[F[A]] >= 0 && PAINT[F[A]] === PAINT[F[B]] || Math.abs(F[A + 3] - F[B + 3]) > 0.00025 ? SEAM : TOUCH) && Math.max(u, v) > LAP;
+    };
     const settle = function () {
       if (run.length < 2 || (fresh && !run.some(function (f) { return fresh[f]; }))) return; const l0 = F[run[0] * 14 + 9]; let one = true; for (let j = 1; j < run.length && one; j++) one = F[run[j] * 14 + 9] === l0; if (one) return;
       // who laps whom: by the first bound
-      const L = run.slice().sort(function (x, y) { return F[x * 14 + 4] - F[y * 14 + 4]; }), near = new Map(), live = [];
+      const L = run.slice().sort(function (x, y) { return F[x * 14 + 4] - F[y * 14 + 4]; }), near = new Map(), mates = new Map(), live = [];
       for (const f of L) {
         const A = f * 14; let m = 0;
         for (let j = 0; j < live.length; j++) {
-          const g = live[j], B = g * 14; if (F[B + 5] <= F[A + 4] + LAP) continue; live[m++] = g;
-          if (F[B + 9] === F[A + 9] || Math.min(F[A + 5], F[B + 5]) - F[A + 4] <= LAP || Math.min(F[A + 7], F[B + 7]) - Math.max(F[A + 6], F[B + 6]) <= LAP || Math.abs(F[A + 3] - F[B + 3]) >= REACH || wide(A, B) <= LAP) continue;
+          const g = live[j], B = g * 14; if (F[B + 5] <= F[A + 4] - TOUCH) continue; live[m++] = g;
+          if (seam(A, B)) { if (!mates.has(f)) mates.set(f, []); if (!mates.has(g)) mates.set(g, []); mates.get(f).push(g); mates.get(g).push(f); continue; }
+          if (F[B + 9] === F[A + 9] || Math.min(F[A + 5], F[B + 5]) - Math.max(F[A + 4], F[B + 4]) <= LAP || Math.min(F[A + 7], F[B + 7]) - Math.max(F[A + 6], F[B + 6]) <= LAP || Math.abs(F[A + 3] - F[B + 3]) >= REACH || wide(A, B) <= LAP) continue;
           if (!near.has(f)) near.set(f, []); if (!near.has(g)) near.set(g, []); near.get(f).push(g); near.get(g).push(f);
         }
         live.length = m; live.push(f);
       }
       if (!near.size) return;
       const area = function (f) { f *= 14; if (F[f + 1] === 3 && F[f + 2] || F[f + 1] === 2 && F[f + 2]) f += 6; return (F[f + 5] - F[f + 4]) * (F[f + 7] - F[f + 6]); };
-      // (a sheet with no thickness that is far larger than whatever laps it is the wall, not a label on one)
-      const thick = function (f) { const t = F[f * 14 + 8], a = area(f); return t < 0 ? 99 : t < 1e-4 && near.get(f).every(function (g) { return area(g) * 3 < a; }) ? 50 : Math.round(Math.log2(Math.max(0.002, t)) * 0.7); };
-      const order = [...near.keys()].map(function (f) { return [f, thick(f), area(f)]; }).sort(function (x, y) { return y[1] - x[1] || y[2] - x[2] || x[0] - y[0]; }), to = new Map();
-      const gapOf = function (f, g) { const w = wide(f * 14, g * 14); return room ? (F[f * 14 + 1] === 3 ? GAP_FLOOR : w < 0.25 ? GAP_ROOM : GAP_PANEL) : w < 0.25 ? GAP_STREET : GAP_WIDE; };
+      const gapOf = function (f, g) { const w = wide(f * 14, g * 14); return room ? (F[f * 14 + 1] === 3 ? GAP_FLOOR : w < 0.25 ? GAP_ROOM : GAP_PANEL) : w < 0.25 ? GAP_STREET : GAP_WIDE; }, at = function (f) { return F[f * 14 + 3]; };
+      /* what moves together: a side by itself, or all the sheets that make up one wall. M: its sides, d: how far it goes,
+         C: whom it laps: [a side of its own, the other's, the gap they need, the other], loose: how far its sheets are laid apart */
+      const unit = new Map(), units = [];
+      for (const f of near.keys()) {
+        if (unit.has(f)) continue; const u = { M: [f], C: [], d: 0, set: false, fixed: false, loose: 0, rel: null }; unit.set(f, u); units.push(u);
+        for (let j = 0; j < u.M.length; j++) for (const g of mates.get(u.M[j]) || []) if (!unit.has(g)) { unit.set(g, u); u.M.push(g); }
+      }
+      for (const u of units) {
+        let a = 0, lo = Infinity, hi = -Infinity; for (const f of u.M) { a += area(f); lo = Math.min(lo, at(f)); hi = Math.max(hi, at(f)); if (F[f * 14 + 8] < 0) u.fixed = true; for (const g of near.get(f) || []) { const v = unit.get(g); if (v !== u) u.C.push([f, g, gapOf(f, g), v]); } }
+        // (a sheet with no thickness that is far larger than whatever laps it is the wall, not a label on one)
+        const t = F[u.M[0] * 14 + 8]; u.area = a; u.loose = hi - lo; u.thick = u.fixed ? 99 : t < 1e-4 && u.C.every(function (c) { return area(c[1]) * 3 < area(c[0]); }) ? 50 : Math.round(Math.log2(Math.max(0.002, t)) * 0.7);
+      }
+      // how far before the other it was laid (a wall of several sheets, a hair apart among themselves: on the whole)
+      const before = function (u, v) {
+        if (u.rel && u.rel.has(v)) return u.rel.get(v); let n = 0, sum = 0; for (const c of u.C) if (c[3] === v) { n++; sum += at(c[0]) - at(c[1]); }
+        if (!u.rel) u.rel = new Map(); u.rel.set(v, sum / n); return sum / n;
+      };
       /* what lies before it goes further out to make room, and what lies before that: all of them or, if one may not, none */
-      const raise = function (f, p, was) {
-        if (to.get(f) >= p - 1e-6) return true; if (F[f * 14 + 8] < 0 || p - F[f * 14 + 3] > MOST * 3.5) return false;
-        if (!was.has(f)) was.set(f, to.get(f)); const o = was.get(f); to.set(f, p);
-        for (const g of near.get(f)) { if (!to.has(g) || (was.has(g) ? was.get(g) : to.get(g)) <= o) continue; if (!raise(g, p + gapOf(f, g), was)) return false; }
+      const raise = function (u, d, was) {
+        if (u.d >= d - 1e-6) return true; if (u.fixed || d > FAR) return false;
+        if (!was.has(u)) was.set(u, u.d); const o = was.get(u); u.d = d;
+        for (const c of u.C) { const v = c[3]; if (!v.set || (was.has(v) ? was.get(v) : v.d) - o <= before(u, v)) continue; if (!raise(v, at(c[0]) + d + c[2] - at(c[1]), was)) return false; }
         return true;
       };
-      for (const [f] of order) {
-        const A = f * 14, p0 = F[A + 3]; let p = p0;
-        const by = near.get(f).filter(function (g) { return to.has(g); }).sort(function (x, y) { return to.get(x) - to.get(y); });
-        const gap = by.map(function (g) { return gapOf(f, g); }), over = [];
-        let top = Infinity;
-        for (let j = 0; j < by.length; j++) if (p0 - F[by[j] * 14 + 3] < -SAME - 4e-7 * Math.abs(p0)) { top = Math.min(top, to.get(by[j]) - gap[j]); over.push(j); } else p = Math.max(p, to.get(by[j]) + gap[j]);      // (laid behind it: it stays behind)
-        if (F[A + 8] < 0) p = p0;
-        else if (p > top + 1e-6) {                                        // (no room before that one)
-          const was = new Map(); let ok = p - p0 <= MOST * 3.5;
-          for (let j = 0; j < over.length && ok; j++) ok = raise(by[over[j]], p + gap[over[j]], was);
+      units.sort(function (x, y) { return y.thick - x.thick || y.area - x.area || x.M[0] - y.M[0]; });
+      for (const u of units) {
+        let d = 0, top = Infinity; const over = [], C = u.C.filter(function (c) { return c[3].set; }).map(function (c) { return [at(c[1]) + c[3].d - at(c[0]), c]; });      // (how far off it finds each of them)
+        for (const [r, c] of C) if (before(u, c[3]) < -SAME - 4e-7 * Math.abs(at(c[0])) - u.loose - c[3].loose) { top = Math.min(top, r - c[2]); over.push(c); } else d = Math.max(d, r + c[2]);      // (laid behind it: it stays behind)
+        if (u.fixed) d = 0;
+        else if (d > top + 1e-6) {                                        // (no room before that one)
+          const was = new Map(); let ok = d <= FAR;
+          for (let j = 0; j < over.length && ok; j++) ok = raise(over[j][3], at(over[j][0]) + d + over[j][2] - at(over[j][1]), was);
           if (!ok) {
-            was.forEach(function (o, g) { to.set(g, o); });
-            p = top; for (let j = by.length - 1; j >= 0; j--) if (Math.abs(p - to.get(by[j])) < gap[j] - 1e-6) p = to.get(by[j]) - gap[j];      // (then behind the rest)
+            was.forEach(function (o, v) { v.d = o; });
+            d = top; C.sort(function (x, y) { return y[0] - x[0]; }); for (const [r, c] of C) if (Math.abs(d - r) < c[2] - 1e-6) d = r - c[2];      // (then behind the rest)
           }
         }
-        if (Math.abs(p - p0) > MOST * 3.5 || (p < p0 && p0 - p > F[A + 8] * 0.6)) p = p0;
-        to.set(f, p);
+        if (Math.abs(d) > FAR || (d < 0 && -d > F[u.M[0] * 14 + 8] * 0.6)) d = 0;
+        u.d = d; u.set = true;
       }
-      for (const [f] of order) {
-        const A = f * 14, p0 = F[A + 3], p = to.get(f); if (p === p0) continue;
+      for (const u of units) if (u.d) for (const f of u.M) {
+        const A = f * 14, p0 = F[A + 3], p = p0 + u.d;
         // the corners on that side go with it
         const i = F[A] * 5, q = F[A + 1], a = q >> 1, P = parts[i], v1 = parts[i + 3] * 3, T = F[A + 2] ? TURN[F[A + 2] - 1] : null, c = T ? T[0] : 1, s = T ? T[1] : 0, d = q & 1 ? p - p0 : p0 - p, w0 = q & 1 ? p0 : -p0, e = 2e-5 + 2e-7 * Math.abs(p0);
         for (let v = parts[i + 2] * 3; v < v1; v += 3) {

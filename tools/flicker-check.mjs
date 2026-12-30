@@ -21,6 +21,8 @@
      --top n  --json f  how many kinds are printed (40), and all of them in a file
      -v                 a line for every room and tile
 
+   It fails as well when a wall made of sheets was torn at a seam by the few millimetres that keep faces apart (TORN).
+
    It prints the kinds, worst first: how much of it can be seen, how far apart they are, from where it begins, where the biggest
    one is, the two colours, and which lines of the game made the two. Exit 1 when there is one that is not on the list below.
    Bits smaller than a playing card, or thinner than a pencil, that do not come to a sheet of paper in one place are counted, not listed (--small lists them).
@@ -88,6 +90,28 @@ function pieceOf(it, tri, fl) {
   SP.mesh = function () { const m = mesh.apply(this, arguments); if (m) m._who = this._who; return m; };
 }
 const partOf = (o, v) => { let w = ""; for (const q of o._who) if (q[0] <= v) w = q[1]; else break; return w; };
+
+/* THE CURE MUST NOT TEAR. What keeps faces apart (CBZ.facadeOpenings.apart) moves them by a few millimetres; two sheets of no thickness that
+   met in one plane, a wall in two lengths, and stand apart afterwards are a crack one sees daylight through. */
+const TORN = 0.0025, torn = new Map(); let ROOM = "";
+{
+  const FO = C.facadeOpenings, step = FO.apartSteps;
+  FO.apartSteps = function* (parts) {
+    const who = ROOM || from().filter((x) => !/^facade_openings/.test(x))[0] || "?", sheets = [[], [], []];
+    const box = (i) => { const P = parts[i * 5], b = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9]; for (let v = parts[i * 5 + 2] * 3; v < parts[i * 5 + 3] * 3; v += 3) for (let k = 0; k < 3; k++) { if (P[v + k] < b[k * 2]) b[k * 2] = P[v + k]; if (P[v + k] > b[k * 2 + 1]) b[k * 2 + 1] = P[v + k]; } return b; };
+    for (let i = 0; i < parts.length / 5; i++) if (parts[i * 5]) { const b = box(i); for (let a = 0; a < 3; a++) if (b[a * 2 + 1] - b[a * 2] < 1e-4) sheets[a].push({ i, b }); }
+    const moved = yield* step.apply(this, arguments); if (!moved) return moved;
+    for (let a = 0; a < 3; a++) {
+      const S = sheets[a].sort((p, q) => p.b[a * 2] - q.b[a * 2]), u = a === 0 ? 2 : 0, o = a === 2 ? 2 : 4;
+      for (let x = 0; x < S.length; x++) for (let y = x + 1; y < S.length && S[y].b[a * 2] - S[x].b[a * 2] < 0.0011; y++) {
+        const b = S[x].b, d = S[y].b, w = Math.min(b[u + 1], d[u + 1]) - Math.max(b[u], d[u]), h = Math.min(b[o + 1], d[o + 1]) - Math.max(b[o], d[o]); if (!(Math.min(w, h) > -0.001 && Math.min(w, h) < 0.012 && Math.max(w, h) > 0.05)) continue;
+        const wide = Math.abs(box(S[x].i)[a * 2] - box(S[y].i)[a * 2]); if (wide < TORN) continue;
+        const e = torn.get(who) || { n: 0, wide: 0 }; e.n++; if (wide > e.wide) { e.wide = wide; e.long = Math.max(w, h); e.at = [0, 2, 4].map((k) => ((Math.max(b[k], d[k]) + Math.min(b[k + 1], d[k + 1])) / 2).toFixed(2)).join(","); } torn.set(who, e);
+      }
+    }
+    return moved;
+  };
+}
 
 let t0 = Date.now(); const lap = (m) => { say("      " + m + " " + ((Date.now() - t0) / 1000).toFixed(1) + " s, " + (process.memoryUsage().rss / 1e6 | 0) + " MB"); t0 = Date.now(); };
 const A = bootCity(G, { passes: !raw });
@@ -164,7 +188,7 @@ if (!only || only === "inside") {
   // (so many floors of each kind of room, spread evenly over the map)
   for (const [p, L] of by) for (let q = 0, m = Math.min(per, L.length); q < m; q++) {
     const [s, k] = L[Math.floor(q * L.length / m)]; n++;
-    const u0 = Date.now(); let rec = null; try { rec = C.fitoutBuildNow(s.b, +k); } catch (e) { say("FAIL build", p, e.message); } tb += Date.now() - u0; if (!rec || !rec.group) continue;
+    const u0 = Date.now(); let rec = null; ROOM = p + "@" + k; try { rec = C.fitoutBuildNow(s.b, +k); } catch (e) { say("FAIL build", p, e.message); } tb += Date.now() - u0; if (!rec || !rec.group) continue;
     const u1 = Date.now(); rec.group.updateMatrixWorld(true);
     const mine = records(rec.group, []); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9; for (const r of mine) { x0 = Math.min(x0, r.x0); x1 = Math.max(x1, r.x1); z0 = Math.min(z0, r.z0); z1 = Math.max(z1, r.z1); y0 = Math.min(y0, r.y0); y1 = Math.max(y1, r.y1); }
     const S = new FaceSet(T, (x0 + x1) / 2, (z0 + z1) / 2), bx = { x0: x0 - 0.5, x1: x1 + 0.5, z0: z0 - 0.5, z1: z1 + 0.5, wide: RIM };
@@ -172,7 +196,7 @@ if (!only || only === "inside") {
     for (const [r] of near(bx.x0, bx.x1, bx.z0, bx.z1)) if (!isMine.has(r.o) && r.y1 > y0 - 1 && r.y0 < y1 + 1) S.add(r.o, bx, r.i);
     let c = 0; for (const f of S.fights({ limit: LIMIT, inside: true, all: ALL, gone: GONE })) if (isMine.has(f.a.mesh) || isMine.has(f.b.mesh)) c += tell(f, p + "@" + k, s.floors[k]);
     if (has("-v")) say(p + "@" + k, S.n + " faces", c + " fights", Date.now() - u1 + " ms");
-    tf += Date.now() - u1; C.fitoutRebuild(s.b, +k);
+    tf += Date.now() - u1; C.fitoutRebuild(s.b, +k); ROOM = "";
   }
   lap(n + " floors fitted out (" + (tb / 1000).toFixed(0) + " s) and looked over (" + (tf / 1000).toFixed(0) + " s);");
 }
@@ -202,5 +226,7 @@ if (bad.length) { say(bad.length + " kinds that are not on the list, " + sum(bad
 if (arg("--json", null)) fs.writeFileSync(arg("--json"), JSON.stringify(rows.map(([k, e]) => [k, Object.assign({}, e, { where: [...e.where] })])));
 say("all: " + total + " places of " + rows.length + " kinds, " + sum(rows));
 say(bad.length ? "FAIL  " + bad.length + " kinds of surfaces that share a plane, " + sum(bad) : "PASS  no two surfaces of the " + world + " world flicker through each other");
+for (const [who, e] of [...torn].sort((p, q) => q[1].wide - p[1].wide).slice(0, 20)) say("TORN  " + who + ": " + e.n + " seams, the widest " + (e.wide * 1000).toFixed(1) + " mm, " + e.long.toFixed(2) + " m long, at " + e.at + " in its own frame");
+if (torn.size) say("FAIL  walls or floors of " + torn.size + " makers were torn by what keeps faces apart (CBZ.facadeOpenings.apart)");
 if (threw.length) say("FAIL  " + threw.length + " things threw while the world was built (NOT BUILT, above): they were not looked at");
-process.exit(bad.length || threw.length ? 1 : 0);
+process.exit(bad.length || threw.length || torn.size ? 1 : 0);
