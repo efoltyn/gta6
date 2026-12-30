@@ -5056,7 +5056,7 @@
         const gm = P.glassMat(0.3);
         for (const s of [-1, 1]) {
           const leaf = new THREE.Group();
-          const pane = new THREE.Mesh(new THREE.BoxGeometry(lw, 2.6, 0.04), gm);
+          const pane = new THREE.Mesh(new THREE.BoxGeometry(lw - 0.03, 2.6, 0.04), gm);      // (its edge in the frame)
           pane.position.y = 1.32;
           const fr = new THREE.Mesh(mergeGeos([
             put(new THREE.BoxGeometry(lw, 0.08, 0.07), 0, 2.6, 0), put(new THREE.BoxGeometry(lw, 0.1, 0.07), 0, 0.05, 0),
