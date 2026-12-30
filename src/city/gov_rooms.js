@@ -539,7 +539,7 @@
       // the lid: a board sloped down toward the sitter, a gallery along its far edge
       P.box(C.mahogL, 0, 0.705, f0 + 0.01, 1.04, 0.025, 0.5, 0, -0.1);
       P.box(C.mahog, 0, 0.7, f0 + 0.2, 1.04, 0.07, 0.07);
-      P.box(0x2f4a3a, 0, 0.722, f0 - 0.02, 0.6, 0.004, 0.34, 0, -0.1);    // a leather writing surface
+      P.box(0x2f4a3a, 0, 0.726, f0 - 0.02, 0.6, 0.006, 0.34, 0, -0.1);    // a leather writing surface
       P.box(C.brass, 0.3, 0.77, f0 + 0.2, 0.2, 0.035, 0.012);             // nameplate
       P.bar(C.dark, -0.34, 0.77, f0 + 0.2, -0.34, 0.98, f0 + 0.1, 0.012, 0.012);
       P.box(C.dark, -0.34, 0.97, f0 + 0.085, 0.028, 0.028, 0.04);

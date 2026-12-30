@@ -624,7 +624,7 @@
   function framed(k, sh, cell, x, y, w, h, frameCol, kind) {
     k.box(x, y, 0.016, w + 0.07, h + 0.07, 0.032, frameCol == null ? C.dark : frameCol, kind || "solid");
     k.box(x, y, 0.0335, w + 0.012, h + 0.012, 0.004, 0xf7f5ef);
-    sh.quad(k, cell, x, y, 0.0362, w, h);
+    sh.quad(k, cell, x, y, 0.041, w, h);      // (the kit may move a card's face by 3.5 mm to clear another: a print a hair before it sank into it)
   }
   // A RUG, four quarters of one print. Frame: its centre on the floor
   function rug(k, sh, fy, w, d) {
@@ -692,8 +692,8 @@
     k.box(0, fy + 0.06, 0, 0.13, 0.07, 0.13, 0x3a3e44, "metal");              // the shoe the post stands in
     B.draw(k, fy, "yard", { ground: false });
     for (const q of B.faces("yard")) {
-      if (q.part === "panel") sh.listing(k, q.part, q.x, fy + q.y, q.z + 0.0008, q.w, q.h, 0, 0, 0, false, "top"); else sh.quad(k, q.part, q.x, fy + q.y, q.z + 0.0008, q.w, q.h);
-      if (q.back != null) sh.quad(k, q.part, q.x, fy + q.y, q.back - 0.0008, q.w, q.h, 0, Math.PI, 0);
+      if (q.part === "panel") sh.listing(k, q.part, q.x, fy + q.y, q.z + 0.0055, q.w, q.h, 0, 0, 0, false, "top"); else sh.quad(k, q.part, q.x, fy + q.y, q.z + 0.0055, q.w, q.h);
+      if (q.back != null) sh.quad(k, q.part, q.x, fy + q.y, q.back - 0.0055, q.w, q.h, 0, Math.PI, 0);
     }
   }
 
@@ -1246,8 +1246,8 @@
     const casing = function (alongU, atW, c, w, h, col) {
       if (!k) return;
       if (alongU) at(c, atW, 0, -1); else at(atW, c, 1, 0);
-      for (const sx of [-1, 1]) k.box(sx * (w / 2 + 0.03), slab + h / 2, 0, 0.06, h, T + 0.05, col);
-      k.box(0, slab + h + 0.03, 0, w + 0.12, 0.06, T + 0.05, col);
+      for (const sx of [-1, 1]) k.box(sx * (w / 2 + 0.0285), slab + h / 2, 0, 0.063, h, T + 0.05, col);      // (3 mm over the wall's end, not in its plane)
+      k.box(0, slab + h + 0.0285, 0, w + 0.12, 0.063, T + 0.05, col);
     };
     const DOORS = CBZ.cityUnitDoors;
     // a hinged door anybody may open (city/interior_programs.js), in a gap `run` left.

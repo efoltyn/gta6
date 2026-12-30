@@ -1653,7 +1653,7 @@
       S.box("black", 0.8, 0.05, 0.7, sx, 0.025, sz);
       S.add(panelGeo(0.8, 1.42, 0, 0, 192 / 512, 1), "machines", sx - 0.03, 1.06, sz + 0.412);
       S.box("black", 0.5, 0.16, 0.03, sx - 0.05, 0.22, sz + 0.4);
-      S.box("steel", 0.09, 0.3, 0.02, sx + 0.38, 1.1, sz + 0.405);
+      S.box("steel", 0.078, 0.3, 0.02, sx + 0.414, 1.1, sz + 0.408);      // (beside the lit front, not half over it)
       wsolid(sx - 0.46, sz - 0.4, sx + 0.46, sz + 0.42, 0, 1.85, { noStep: true });
       // a bin, the drain in the floor, the light overhead
       S.add(new THREE.CylinderGeometry(0.2, 0.17, 0.62, 12), "galv", ax0 + 0.3, 0.31, OZ - 0.35);

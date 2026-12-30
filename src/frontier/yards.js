@@ -22,7 +22,7 @@
     const at=(x,z,fx,fz,sit)=>{const p=W(m*x,z),q=W(m*fx,fz);return{x:p.x,z:p.z,face:Math.atan2(q.x-p.x,q.z-p.z),sit:!!sit,seat:null,who:null};};
     const barrel=[-6.4,5.2],b=lot.building;
     b.hang=[at(-7.5,5.7,...barrel),at(-5.0,.78,-5.0,6,1),at(-5.6,6.3,...barrel),at(3.6,8.3,3.6,20),at(-4.1,.78,-4.1,6,1),at(4.3,3.6,0,3)];
-    b.tagSpot=Object.assign(W(-m*4.3,.085),{y:1.75,w:1.9,h:1.2,ox:c.nx,oz:c.nz});
+    b.tagSpot=Object.assign(W(-m*4.3,.145),{y:1.75,w:1.9,h:1.2,ox:c.nx,oz:c.nz});
     const Y={x:W(0,4).x,z:W(0,4).z,lot,A,cars:[at(6.4,5.4,6.1,20),at(9.6,1.2,9.6,20)],fire:null,glow:null,t:0};
     YARDS.push(Y);
     const dog=W(m*2.6,2.4);
@@ -41,7 +41,7 @@
           if(q<.07)continue;                                                        // (a gap you can get a dog through)
           if(q<.68)box(q<.4?"tin":"tinB",u,h/2,v,len/k-.01,h,.035,a,lean,0);                      // (they lean each their own way: lapped, they ran through one another)
           else for(let j=0;j<5;j++)box(j%2?"plank":"plankB",u+(dx?(j-2)*.225:0),(h-.15*r())/2,v+(dz?(j-2)*.225:0),.2,h-.15*r(),.03,a,lean,(r()-.5)*.05);
-          if(i%2===0)box("timber",u-dx/2,1,v-dz/2+(dx?-.06:0),.1,2.1,.1);
+          if(i%2===0)box("timber",u-dx/2-(dx?0:Math.sign(x0)*.11),1,v-dz/2-(dx?.11:0),.1,2.1,.1);      // (behind the leaning sheets, not half through them)
         }
         solid(Math.min(x0,x1)-.06,Math.max(x0,x1)+.06,Math.min(z0,z1)-.06,Math.max(z0,z1)+.06,1.8);
       };
@@ -51,8 +51,8 @@
       box("tin",5.0,.95,D-.75,2.5,1.9,.04,.72);                                       // the gate, off its hinges against the fence
       // ---- one window boarded with ply (the crew's letters go on it), planks across the other
       const wx=half*.62;
-      box("ply",-wx,1.72,.035,4.7,2.1,.03);box("plyB",-wx+1.7,1.2,.06,1.1,.9,.02,0,0,.05);
-      for(let j=0;j<5;j++)box(j%2?"plank":"plankB",wx+(r()-.5)*.3,.95+j*.42,.06,4.5,.21,.035,0,0,(r()-.5)*.09);
+      box("ply",-wx,1.72,.095,4.7,2.1,.03);box("plyB",-wx+1.7,1.2,.12,1.1,.9,.02,0,0,.05);      // (over the boards and battens the house has on its windows already, city/fitout_gang.js: they stand 7.5 cm out)
+      for(let j=0;j<5;j++)box(j%2?"plank":"plankB",wx+(r()-.5)*.3,.95+j*.42,.097,4.5,.21,.035,0,0,(r()-.5)*.09);
       // ---- a roof of iron over the door on two posts
       box("tin",0,2.92,1.05,3.6,.04,2.3,0,.1);for(const s of [-1,1]){box("timber",s*1.6,1.4,2.05,.11,2.8,.11);solid(s*1.6-.07,s*1.6+.07,1.98,2.12,2.8);}
       box("bulb",0,2.62,1.2,.09,.13,.09);box("dark",0,2.75,1.2,.07,.14,.07);
