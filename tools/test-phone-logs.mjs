@@ -34,7 +34,9 @@ function store(data) {
   );
 }
 function page(game, reloaded = false, firstSession = session) {
-  const events = {};
+  const events = {},
+    title = { hidden: true, classList: { contains: () => false }, style: {} };
+
   let tick = null;
   const env = {
     window: null,
@@ -60,6 +62,7 @@ function page(game, reloaded = false, firstSession = session) {
       events[k] = fn;
     },
     document: {
+      getElementById: (key) => (key === "title" ? title : null),
       addEventListener: (k, fn) => {
         events[k] = fn;
       },
@@ -83,7 +86,7 @@ function page(game, reloaded = false, firstSession = session) {
   };
   env.window = env;
   vm.runInNewContext(source, env);
-  return { log: env.CBZ.playLog, tick, events };
+  return { log: env.CBZ.playLog, tick, events, title, C: env.CBZ };
 }
 const settle = () => new Promise((r) => setTimeout(r, 70));
 for (const game of ["frontier", "gang-city"]) {
@@ -93,6 +96,15 @@ for (const game of ["frontier", "gang-city"]) {
   p.log.log("impact", 13, 5);
   p.log.log("glass", 3, 5);
   p.log.log("fire");
+  p.log.verb("grab", "hold", true);
+  p.log.interaction("NEVER_SEND", "NEVER_SEND", false);
+  p.log.log("throw", 1, 100);
+  p.log.log("contact", 1025, 1, 140, 100);
+  p.log.body(true, 4.6);
+  p.log.packet(33);
+  p.log.packet();
+  p.log.timing(25, 3, 2, 5, 6);
+  p.log.cost(1, 7, 10.5, 8.7);
   p.log.frame(40);
   p.log.frame(490);
   p.log.error("render", {
@@ -115,15 +127,50 @@ for (const game of ["frontier", "gang-city"]) {
   await settle();
   assert.equal(p.log.status(), "Connected");
   const logs = delivered.filter((r) => r.game === (game === "frontier" ? 2 : 1));
-  const boots = logs.filter((r) => r.event === "boot").sort((a,b)=>a.t-b.t);
+  const boots = logs.filter((r) => r.event === "boot").sort((a, b) => a.t - b.t);
   assert.equal(boots.length, 2);
   assert.equal(boots[1].previous, boots[0].id);
   assert.equal(boots[1].navigation, 1);
   assert.equal(boots[1].b, +(game === "frontier"));
   assert.equal(boots[1].a, 0);
-  for (const type of ["sample", "render", "glass", "impact", "fire", "gap"])
+  assert.equal(boots[1].d, 1);
+  assert.equal(boots[1].fault, 4);
+  assert.equal(boots[1].discarded, -1);
+  assert(boots[1].e >= 10);
+  const frame = logs.find((r) => r.event === "frame" && r.id === boots[0].id);
+  assert.deepEqual(
+    [frame.sim, frame.peak, frame.order, frame.shots, frame.fallen, frame.head, frame.rtt],
+    [25, 87, 10500, 1, 1, 460, 33],
+  );
+  for (const type of [
+    "verb",
+    "interaction",
+    "throw",
+    "contact",
+    "sample",
+    "render",
+    "glass",
+    "impact",
+    "fire",
+    "gap",
+  ])
     assert(logs.some((r) => r.id === boots[0].id && r.event === type));
   assert.equal(logs.find((r) => r.event === "render").col, 12);
+  p.events.click({ target: { closest: () => ({ id: "pauseMenuBtn" }) }, isTrusted: true });
+  p.C.game.state = "title";
+  p.log.log("state", "title", "paused");
+  p.title.hidden = false;
+  p.log.title();
+  now += 4000;
+  p.tick();
+  await settle();
+  const current = delivered.filter((r) => r.id === boots[1].id);
+  assert(current.some((r) => r.event === "intent" && r.a === 3 && r.b === 1));
+  assert(current.some((r) => r.event === "state" && r.a === 0 && r.b === 2));
+  assert(current.some((r) => r.event === "title" && r.a === 1));
+  p.events.pagehide({ persisted: false });
+  p.events.visibilitychange.call(null);
+  await settle();
   const start = delivered.length;
   p.log.toggle(false);
   p.log.log("graphics", "lost");

@@ -5,8 +5,8 @@
 
      CONTEXT  the graphics process gives up. The page is alive and
               puts its picture back in place (systems/glcontext.js);
-              when it never gets one, it leaves through leave().
-     KILLED   the phone ends the whole page for its memory. No event,
+              a manual restart uses leave() if restoration stalls.
+     KILLED   the previous page vanished without a clean exit. No event,
               no last word; the browser opens the page again by itself
               and there stood the MAIN MENU, as if he had quit.
 
@@ -45,6 +45,7 @@
     write(tab, DEATHS, { t: t, n: n });
     try { if (n > 1) sessionStorage.setItem(SAFE, "1"); else sessionStorage.removeItem(SAFE); } catch (e) {}
     me.deaths = n; me.why = last.why;
+    CBZ.playLog?.log("recovery", n, note ? 1 : 0, +(n < 3), t-last.t);
     if (n < 3) me.mode = last.mode || null;
   } else try { sessionStorage.removeItem(SAFE); } catch (e) {}      // (he came by himself: whatever it was is over)
 
@@ -64,7 +65,7 @@
   addEventListener("pagehide", function () { gone = true; if (on) write(tab, LIVE, null); on = false; });
   addEventListener("pageshow", function () { gone = false; });
 
-  // the page is alive and cannot go on: it opens itself again
+  // Explicit restart from the graphics recovery button.
   let leaving = false;
   function leave(why) {
     if (leaving) return; leaving = gone = true;

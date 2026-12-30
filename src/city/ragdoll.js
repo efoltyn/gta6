@@ -1331,7 +1331,9 @@
     // A living throw uses HOLD even after wall contact. Damping it like
     // an arm leaves the small head oscillating long after its first nod.
     const neckTorque = live ? HOLD[NECK] * 0.45 : dy.on ? NOD_TORQUE * dy.arms : 0;
-    const neckRate = Math.max(40, 2 * Math.sqrt(4 * neckTorque * sk * s.ii[HED * 3]));
+    // At least one e-fold per 9.5 ms for an actively braced neck,
+    // including high refresh rates where floor contacts are more frequent.
+    const neckRate = Math.max(live ? 105 : 40, 2 * Math.sqrt(4 * neckTorque * sk * s.ii[HED * 3]));
     const kn = live || s.pin || s.gf ? 1 - Math.exp(-neckRate * h) : kj;
     // Floor impulses feed relative spin back into the lightest joint.
     // Dissipate that spin through the joint while the upper body rests.

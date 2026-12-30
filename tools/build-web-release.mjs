@@ -154,7 +154,7 @@ function recovery(html){
   const build=parseInt(execFileSync('git',['rev-parse','HEAD'],{cwd:source,encoding:'utf8'}).slice(0,10),16);
   const code=readFileSync(path.join(output,'src/core/playlog.js'),'utf8');
   if (/<\/script/i.test(code)) throw Error('Unsafe inline play log');
-  return html.replace(/<head>/i,()=>'<head><script>window.CBZ=window.CBZ||{};window.CBZ.DIAGNOSTIC_BUILD='+build+';'+code+'</script>');
+  return html.replace(/<meta charset="utf-8"\s*\/?>/i,'').replace(/<head>/i,()=>'<head><meta charset="UTF-8"><script>window.CBZ=window.CBZ||{};window.CBZ.DIAGNOSTIC_BUILD='+build+';'+code+'</script>');
 }
 function joined(game,html){
   if (portal && ['frontier','gang-city'].includes(game.slug))

@@ -1,10 +1,7 @@
 /* WebGL can lose the drawing context without losing the JS world. Keep the
    canvas and the session. Three rebuilds its renderer first, then the owners
-   below recreate their own GPU-only caches. A picture that comes back never costs
-   him the page. One that does not (a phone short of memory may keep it for good:
-   it stood frozen under a notice until he closed it) opens the page again, in the
-   same game at the same spot, after GONE seconds of his looking at it
-   (core/samespot.js). */
+   below recreate their own GPU-only caches. If restoration stalls, keep listening while offering a
+   manual restart from the most recent checkpoint. */
 (function () {
   "use strict";
   const CBZ = window.CBZ;
@@ -48,6 +45,7 @@
         "box-shadow:0 10px 30px rgba(0,0,0,.5); pointer-events:none;";
       document.body.appendChild(notice);
     }
+    notice.style.pointerEvents = "none";
     notice.textContent = msg;
     notice.style.display = "block";
   }
@@ -91,15 +89,29 @@
       if (generation !== id || !contextLost) { clearInterval(watch); return; }
       if (document.hidden || ++waited < GONE) return;
       clearInterval(watch);
-      say("Taking you back to where you were…");
-      try { if (CBZ.game?.mode === "city") CBZ.cityWorldCommit?.(); } catch (_) {}
-      CBZ.sameSpot?.leave("context");
+      record("waiting");
+      say("Still restoring graphics… ");
+      if (!CBZ.sameSpot?.leave) return;
+      const retry = document.createElement("button");
+      retry.textContent = "Restart from save";
+      retry.type = "button";
+      retry.style.cssText = "font:inherit;padding:10px 14px;border:0;border-radius:12px;margin:6px";
+      retry.onclick = () => {
+        if (generation !== id || !contextLost || retry.disabled) return;
+        retry.disabled = true;
+        CBZ.playLog?.log("contextRetry");
+        try { if (CBZ.game?.mode === "city") CBZ.cityWorldCommit?.(); } catch (_) {}
+        CBZ.sameSpot.leave("context");
+      };
+      notice.style.pointerEvents = "auto";
+      notice.appendChild(retry);
     }, 1000);
   }
 
   function onRestored() {
     if (!contextLost) return;
     contextLost = false;
+    say("");
     A.restored++;
     const id = generation;
     queueMicrotask(() => {
