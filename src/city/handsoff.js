@@ -39,7 +39,7 @@
   const h01 = function (n) { const s = Math.sin(n * 91.7 + 47.3) * 24634.6345; return s - Math.floor(s); };
   const hyp = function (a, b) { return Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z); };
   const P0 = function () { return CBZ.player; };
-  function isYou(a) { return !!a && (a === P0() || a.isPlayer || (CBZ.city && a === CBZ.city.playerActor)); }
+  function isYou(a) { return !!a && (a === P0() || (a.isPlayer && a.netId == null) || (CBZ.city && a === CBZ.city.playerActor)); }
   function hpOf(b) { const p = isYou(b) && P0() ? P0() : b; return Math.max(0, (p.hp == null ? 100 : p.hp) / (p.maxHp || 100)); }
   function lying(p) {
     if (p.ko > 0 || p.restraint) return true;

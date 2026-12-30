@@ -49,7 +49,7 @@
   const W = function () { return CBZ.warroom; }, B = function () { return CBZ.cashBags; }, PR = function () { return CBZ.protection; };
   const mat = function (hex) { return CBZ.cmat ? CBZ.cmat(hex) : new THREE.MeshLambertMaterial({ color: hex }); };
   const you = function () { return CBZ.city && CBZ.city.playerActor || P0(); };
-  const isYou = function (p) { return !!p && (p === P0() || p === you() || p.isPlayer); };
+  const isYou = function (p) { return !!p && (p === P0() || p === you() || (p.isPlayer && p.netId == null)); };      // (another player is a player too, but not you)
   function say(p, t) { if (p && !p.dead && CBZ.citySay) safe(function () { CBZ.citySay(p, t, "#dfe7ff", 3); }); }
   function news(h, o) { if (CBZ.news && CBZ.news.push) safe(function () { CBZ.news.push(h, Object.assign({ kind: "breaking", cat: "STATE", phone: true }, o)); }); }
 
@@ -183,6 +183,8 @@
     if (c.saidLost && c.after) return; c.saidLost = true; const q = R && lead(R); if (!q) return;
     say(q, R.yours ? "They've got the case, sir! Codes change in five minutes!" : ["He's got the case! Stop him!", "The case! Stop that man!"][nth % 2]);
     const seen = isYou(who) && !R.yours; if (seen && CBZ.cityRaiseStars) safe(function () { CBZ.cityRaiseStars(5, "Nuclear briefcase stolen"); });
+    // (another player's hands: he is told on his own machine, where his stars and his news are)
+    const n = net(); if (n && who && who.netId != null && !isYou(who)) n.sendEv({ e: "nukecase", c: c.us, s: "hunt", to: who.netId, x: 0, y: 0, z: 0 });
     if (seen || (c.bag && hyp(P0().pos, c.bag) < 200)) news("Nuclear briefcase stolen", { sub: seen ? "The Secret Service is after the thief" : "Taken from the President's own guard", at: { x: c.bag.x, z: c.bag.z }, key: "case:" + c.drop });
   }
   // he has it in his hand: they stop him, whoever he is
@@ -309,6 +311,10 @@
   function heard(m) {
     const n = net(); if (!n || typeof m.c !== "string" || !Number.isFinite(m.x + m.y + m.z)) return; let c = CASES.get(m.c); const act = CBZ.netRemoteActor && CBZ.netRemoteActor(m.id);
     if (m.s === "fired") { if (n.isHost() && W().spent) W().spent(m.c, "nuke"); return; }
+    if (m.s === "hunt") {
+      if (m.to !== n.id || safe(function () { return W().nation(); }, null) === m.c) return; if (CBZ.cityRaiseStars) safe(function () { CBZ.cityRaiseStars(5, "Nuclear briefcase stolen"); });
+      news("Nuclear briefcase stolen", { sub: "The Secret Service is after the thief", key: "case:hunt" }); return;
+    }
     if (!c) { if (m.s === "home" || m.s === "away" || m.s === "void") return; c = caseOf(m.c, false); }
     c.hush = true;
     const clear = function () { if (c.by === "you") { const b = liveBag(c); if (b) B().free(b); } off(c); };

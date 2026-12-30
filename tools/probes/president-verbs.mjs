@@ -22,7 +22,7 @@
       The decisions the old reply strip and the "Brief" wall carried must
       each have come from somebody speaking: an aide's matter, a desk-phone
       call, a speech beat, the driver's "Where to?".
-   4. TAKE HIM DOWN: open Security on a named citizen beside the President.
+   4. TAKE HIM DOWN: open Order on a named citizen beside the President.
       Choose Kill and the agents draw (ped._drawWhy "order"), he dies, NEWS ONE runs
       it. A second: ordered, then Stand down: nobody keeps the order, the
       guns go away (CBZ.gunDiscipline: none drawn) and the detail's incident
@@ -190,7 +190,7 @@ export default async function (t) {
     W.wheelIds = function (q) { try { return (CBZ.interactions.listOf(W.cand(q)) || []).map(function (it) { return (it.key ? it.key + ':' : '') + (it.opt && it.opt.id); }); } catch (e) { return ['ERR ' + e.message]; } };
     W.fireId = function (q, id) {
       var I = CBZ.interactions, c = W.cand(q), items = I.listOf(c);
-      var menu = items.find(function (it) { return it.opt.id === 'to-security'; });
+      var menu = items.find(function (it) { return it.opt.id === 'to-order'; });
       if (menu && I.fireOn(c, menu.opt)) items = I.listOf(c);
       var item = items.find(function (it) { return it.opt.id === id; });
       return !!item && I.fireOn(c, item.opt);
@@ -364,7 +364,7 @@ export default async function (t) {
   const chk = (c, m) => { if (!c) bad++; t.log((c ? "  ok  " : "FAIL  ") + m); };
   if (r4.err) chk(false, r4.err);
   else {
-    chk(r4.fired && r4.wheel.some(k => k.endsWith(":to-security")) && !r4.wheel.some(k => /:order-(kill|detain)$/.test(k)), `Security opens the target orders (${r4.wheel.join(", ")})`);
+    chk(r4.fired && r4.wheel.some(k => k.endsWith(":to-order")) && !r4.wheel.some(k => /:order-(kill|detain)$/.test(k)), `Order opens what can be ordered (${r4.wheel.join(", ")})`);
     chk(r4.force > 0, `${r4.force} men take the order`);
     chk(r4.after && r4.after.drawn > 0, `agents draw on the order (${r4.after ? r4.after.drawn : 0} of ${r4.after ? r4.after.crew : 0})`);
     chk(r4.dead, "the target dies" + (r4.whyAlive ? " (" + r4.whyAlive + ")" : ""));
