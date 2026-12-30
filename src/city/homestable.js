@@ -179,7 +179,8 @@
   function theirs(H) { const L = [], s0 = Math.round(H.cx * 3 + H.cz * 7); for (let i = 0; i < Math.min(H.n - 1, 1 + H.k); i++) { const r = S.roll({ breed: ["thoroughbred", "arabian", "quarter", "paint", "pony"][(Math.abs(s0) + i * 2) % 5], seed: S.dice(s0 + i * 13)() * 1e9 | 0, lift: .5 }); r.not = 1; L.push(r); } return L; }
   function people(H) { return own(H.lot) ? S.at(H.key) : H.their || (H.their = theirs(H)); }
   function fill(H) {
-    const L = people(H).slice(0, H.n), sig = L.map((h) => h.id + h.name + h.seed + JSON.stringify(h.tack)).join() + "|" + (own(H.lot) ? JSON.stringify(S.room()) : ""); if (sig === H.sig) return; H.sig = sig;
+    const L = people(H).slice(0, H.n), sig = L.map((h) => h.id + h.name + h.seed + JSON.stringify(h.tack)).join() + "|" + (own(H.lot) ? JSON.stringify(S.room()) : ""); if (sig === H.sig) return;
+    if (CBZ.animalMesh && CBZ.animalMesh.ready && L.some((h) => !CBZ.animalMesh.ready("horse", S.bodySpec(h).breed))) return; H.sig = sig;          // (their bodies first, a piece at a time)
     empty(H); const X = H.B.x; H.stalls.forEach((st, i) => { const h = L[i], r = st.r; st.h = h || null; X.fillStyle = H.k === 3 ? "#a8863f" : "#efe8d6"; X.fillRect(r[0], r[1], r[2], r[3]); if (h) K.letter(X, h.name, r[0] + 128, r[1] + 42, 236, 44, "#24170f"); if (h) { const b = CBZ.horses.make(Object.assign(S.bodySpec(h), { tack: {} })); if (b) { b.group.userData.dynamic = true; H.root.add(b.group); H.horses.push({ b, st, h, t: hash(h.seed, 1) * 9, back: 0, to: 0, k: hash(h.seed, 5) }); } } }); H.board.material.map.needsUpdate = true;
     if (H.tack && own(H.lot) && CBZ.tackShop) hangTack(H);
   }
