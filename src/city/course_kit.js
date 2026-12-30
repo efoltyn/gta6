@@ -533,9 +533,10 @@
       this.pave = new Bag(); this.brick = new Bag(); this.marks = new Bag();                  // what lies flat on the ground, a mesh each for the whole venue: paving, pavers, and what is on top of those (lines, stains, patches)
       yield* S.far(this, this.far); this.site.settle(); yield;
       // what is laid over something else on the ground lies over it by a step, not in it (F: the flats and sheets of a bag, in the order they came)
+      for (const b of [this.pave, this.brick, this.marks]) for (let i = 1; i < b.n * 3; i += 3) b.P[i] = laid(b.P[i]);
       if (CBZ.facadeOpenings) { const L = []; for (const b of [this.pave, this.brick, this.marks]) for (let i = 0; i < b.F.length; i += 2) L.push({ P: b.P, I: b.I, a: b.F[i], b: b.F[i + 1] }); CBZ.facadeOpenings.lay(L); }
       if (S.glow) { for (const b of [this.pave, this.brick, this.marks]) b.glow(S.glow); }
-      for (const [k, mat] of [["pave", "pave"], ["brick", "brick"], ["marks", "marks"]]) { const m = this[k].mesh(this.M[mat], "course-" + this.id + "-" + k, { cast: false, laid: true }); if (m) { m.userData.terrain = true; this.far.add(m); m.updateMatrixWorld(true); } this[k] = new Bag(); } yield;
+      for (const [k, mat] of [["pave", "pave"], ["brick", "brick"], ["marks", "marks"]]) { const m = this[k].mesh(this.M[mat], "course-" + this.id + "-" + k, { cast: false }); if (m) { m.userData.terrain = true; this.far.add(m); m.updateMatrixWorld(true); } this[k] = new Bag(); } yield;
       yield* this.plant(); this.lampsUp(); this.farOn = true;
     }
     // trees in two draws: stems and crowns

@@ -5410,10 +5410,11 @@
       if (c.yt > 0 && c.yt < F.CL) ys.push(c.yt);
     }
     ys.sort(function (p, q) { return p - q; });
+    let row = 0;      // (of those that are drawn: two doors of one height made a row of nothing, and the ones above and below it lay in one plane)
     for (let i = 0; i < ys.length - 1; i++) {
       const y0 = ys[i], y1 = ys[i + 1];
       if (y1 - y0 < 0.01) continue;
-      stateRun(F, e, y0, y1, 0.006, "plaster", col, { exact: true, lap: 0.003, row: i, seg: 2.2, min: 0.02, mask: e.axis === "d" ? F.nbit(e.s, 0) : F.nbit(0, e.s) });      // (lap: edge on edge the wall showed a dotted crack at every door's height)
+      stateRun(F, e, y0, y1, 0.006, "plaster", col, { exact: true, lap: 0.003, row: row++, seg: 2.2, min: 0.02, mask: e.axis === "d" ? F.nbit(e.s, 0) : F.nbit(0, e.s) });      // (lap: edge on edge the wall showed a dotted crack at every door's height)
     }
   }
   function stateTrim(F, room) {

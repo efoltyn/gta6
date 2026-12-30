@@ -50,7 +50,7 @@
   // ================================================================== sand, mud, grass that nobody cuts
   function* ground(C, F) {
     const O = C.oval, b = C.bags(), q = {}, S = C.site, [X0, X1, Z0, Z1] = RECT, NS = 130, ND = 5;
-    b.dirt.sheet(NS, ND, (i, j, o) => { const s = i / NS * O.lap, d = (1 - j / ND) * (W + 0.7) - 0.35; O.local(i === NS ? 0 : s, d, q); o.x = q.x; o.z = q.z; o.y = G + Math.max(0, O.slope(s) * d); o.u = s / 8; o.v = d / 4; const v = (d < 1.6 ? 0.8 : d > 5.5 ? 0.9 : 0.97) + 0.05 * Math.sin(s * 0.21) + (hash(i, j) - 0.5) * 0.05, k = clamp(v, 0, 1) * 250; o.hex = k << 16 | k * 0.97 << 8 | k * 0.9; });
+    b.dirt.sheet(NS, ND, (i, j, o) => { const s = i / NS * O.lap, d = (1 - j / ND) * (W + 0.7) - 0.35; O.local(i === NS ? 0 : s, d, q); o.x = q.x; o.z = q.z; o.y = G + 0.005 + Math.max(0, O.slope(s) * d); /* (it laps the grass by a hand on either side: over it, not in it) */ o.u = s / 8; o.v = d / 4; const v = (d < 1.6 ? 0.8 : d > 5.5 ? 0.9 : 0.97) + 0.05 * Math.sin(s * 0.21) + (hash(i, j) - 0.5) * 0.05, k = clamp(v, 0, 1) * 250; o.hex = k << 16 | k * 0.97 << 8 | k * 0.9; });
     yield;
     // the infield runs in to its middle in rings; outside, the ground runs out to the fence
     const worn = (x, z) => { const n = Math.sin(x * 0.21 + 1.3) * Math.sin(z * 0.27) + 0.6 * Math.sin(x * 0.53 + z * 0.41), k = clamp(n * 0.62 + 0.42 + (hash(Math.round(x), Math.round(z)) - 0.5) * 0.3, 0, 1); return lerpHex(0xf5f3ee, 0xe9dcc9, k); };
@@ -69,7 +69,7 @@
     C.lay(F, b, "ground"); yield;
     // ---- puddles, wet mud round them
     const W2 = []; C.puddles = [[-6, 41, 3.1, 1.7], [ROAD + 0.6, 49, 2.2, 3.1], [-31, 48, 2.6, 1.5], [10.2, 27.4, 1.3, 1], [-16, 12.4, 1.9, 0.6], [19, 12.6, 2.2, 0.8], [27.5, 38, 2.4, 1.4], [-47, 36.5, 1.8, 1.2], [-88, 13.6, 1.6, 0.8], [-40, -47, 4.2, 1.8]];
-    for (const [i, [x, z, rx, rz]] of C.puddles.entries()) { patch(x, z, rx * 1.34, rz * 1.42, G + 0.024, 0x4d4334, 26, i + 40); const e = k => { const a = k / 20 * 2 * PI, m = 0.86 + 0.1 * Math.sin(a * 3 + i) + 0.08 * Math.sin(a * 5 + i * 2); return [x + Math.cos(a) * rx * m, z + Math.sin(a) * rz * m]; }; for (let k = 0; k < 20; k++) { const a = e(k + 1), c = e(k); W2.push(x, G + 0.045, z, a[0], G + 0.045, a[1], c[0], G + 0.045, c[1]); } }
+    for (const [i, [x, z, rx, rz]] of C.puddles.entries()) { patch(x, z, rx * 1.34, rz * 1.42, G + 0.024, 0x4d4334, 26, i + 40); const e = k => { const a = k / 20 * 2 * PI, m = 0.86 + 0.1 * Math.sin(a * 3 + i) + 0.08 * Math.sin(a * 5 + i * 2); return [x + Math.cos(a) * rx * m, z + Math.sin(a) * rz * m]; }; for (let k = 0; k < 20; k++) { const a = e(k + 1), c = e(k); W2.push(x, G + 0.035, z, a[0], G + 0.035, a[1], c[0], G + 0.035, c[1]); } }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(W2, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, puddle(C)); m.name = "course-dog-puddles"; m.userData.dynamic = true; m.receiveShadow = false; m.renderOrder = 2; F.add(m); m.updateMatrixWorld(true); yield;
   }
   // still water: the sky the flatter one looks at it, and at night the lamps and the neon, drawn out toward you
