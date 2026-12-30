@@ -16,7 +16,7 @@
   const SHOTS = 4;
   const WIRE_POINTS = 9;
   const ARC_POINTS = 7;
-  const ARC_COUNT = 5;
+  const ARC_COUNT = 3;
   const DEFAULT_LIFE = 0.72;
   const UP = new THREE.Vector3(0, 1, 0);
   const tmpA = new THREE.Vector3();
@@ -62,13 +62,6 @@
     d.add(new THREE.Mesh(dartBarbGeo, barbMat));
     return d;
   }
-  const arcPairs = [
-    [[-0.36, 1.72, 0.10], [0.40, 1.22, 0.12]],
-    [[0.38, 1.65, 0.06], [-0.32, 0.96, 0.16]],
-    [[-0.26, 1.34, 0.20], [0.28, 0.72, 0.10]],
-    [[-0.44, 1.18, 0.04], [0.35, 1.48, 0.18]],
-    [[-0.22, 0.82, 0.12], [0.22, 0.48, 0.08]],
-  ];
 
   function line(points, color, opacity, additive) {
     const geo = new THREE.BufferGeometry();
@@ -106,7 +99,7 @@
     return {
       wires, darts, arcs, glows, light,
       source: new THREE.Vector3(), worldA: new THREE.Vector3(), worldB: new THREE.Vector3(),
-      localA: new THREE.Vector3(), localB: new THREE.Vector3(), targetGroup: null,
+      localA: new THREE.Vector3(), localB: new THREE.Vector3(), targetGroup: null, body: null, actor: null,
       life: 0, max: DEFAULT_LIFE, age: 0, phase: 0,
     };
   }
@@ -138,10 +131,12 @@
     if (target && !target.isObject3D) target.taserT = Math.max(target.taserT || 0, duration || DEFAULT_LIFE);
   }
 
+  // (the darts are in his chest, not in the air where his chest was: they go down with him)
   function pointOnTarget(rec, local, out) {
     if (!rec.targetGroup) return out.copy(local);
-    rec.targetGroup.updateWorldMatrix(true, false);
-    return rec.targetGroup.localToWorld(out.copy(local));
+    const on = rec.body || rec.targetGroup;
+    on.updateWorldMatrix(true, false);
+    return on.localToWorld(out.copy(local));
   }
 
   function writeWire(rec, wireIndex, end) {
@@ -163,26 +158,22 @@
     attr.needsUpdate = true;
   }
 
+  /* THE SPARK. What there is to see is small: it jumps between the two darts,
+     and off each of them a hand's breadth over his shirt. (It was five bolts as
+     tall as he is, standing in the air where he had been.) */
   function writeArc(rec, arc, index) {
-    const pair = arcPairs[index];
-    tmpA.set(pair[0][0], pair[0][1], pair[0][2]);
-    tmpB.set(pair[1][0], pair[1][1], pair[1][2]);
-    pointOnTarget(rec, tmpA, tmpC);
-    pointOnTarget(rec, tmpB, tmpD);
-    const attr = arc.geometry.attributes.position;
+    const seed = Math.floor(rec.age * 34) * 7.13 + index * 13.7 + rec.phase, r = (k) => Math.sin(seed * k);
+    tmpC.copy(index === 1 ? rec.worldB : rec.worldA);
+    if (index === 0) tmpD.copy(rec.worldB);
+    else tmpD.copy(tmpC).add(tmpB.set(r(1.7) * 0.10, r(2.9) * 0.13, r(4.1) * 0.10));
+    const attr = arc.geometry.attributes.position, amp = tmpC.distanceTo(tmpD) * 0.16;
     for (let i = 0; i < ARC_POINTS; i++) {
-      const t = i / (ARC_POINTS - 1);
+      const t = i / (ARC_POINTS - 1), e = Math.sin(Math.PI * t) * amp;
       tmpA.copy(tmpC).lerp(tmpD, t);
-      if (i > 0 && i < ARC_POINTS - 1) {
-        const wave = rec.phase + rec.age * 92 + index * 13.7 + i * 7.1;
-        const envelope = Math.sin(Math.PI * t);
-        tmpA.x += Math.sin(wave * 1.11) * 0.105 * envelope;
-        tmpA.y += Math.sin(wave * 1.73 + 1.2) * 0.075 * envelope;
-        tmpA.z += Math.cos(wave * 1.37 - 0.7) * 0.105 * envelope;
-      }
-      attr.setXYZ(i, tmpA.x, tmpA.y, tmpA.z);
+      attr.setXYZ(i, tmpA.x + Math.sin(seed * 3.1 + i * 7.1) * e, tmpA.y + Math.sin(seed * 1.73 + i * 5.3) * e, tmpA.z + Math.cos(seed * 2.3 + i * 6.7) * e);
     }
     attr.needsUpdate = true;
+    return r(5.9) > (index ? 0.1 : -0.35);
   }
 
   function updateRecord(rec, dt) {
@@ -190,6 +181,9 @@
     rec.age += dt;
     rec.life = Math.max(0, rec.life - dt);
     const fade = Math.min(1, rec.life / Math.min(0.20, rec.max));
+    // the wires come out of the thing in his hand, wherever he holds it now
+    const gun = rec.actor && rec.actor._weaponProp;
+    if (gun && gun.visible && gun.userData.weaponId === "taser" && gun.userData.muzzle) { gun.updateWorldMatrix(true, false); gun.localToWorld(rec.source.copy(gun.userData.muzzle)); }
     pointOnTarget(rec, rec.localA, rec.worldA);
     pointOnTarget(rec, rec.localB, rec.worldB);
     // THE PROBES FLY: the darts travel out along the wire before they land;
@@ -224,25 +218,25 @@
       const glow = rec.glows[i];
       glow.visible = rec.life > 0 && landed && !!rec.targetGroup;
       glow.position.copy(i ? rec.worldB : rec.worldA);
-      glow.scale.setScalar(0.18 + pulse * 0.13);
-      glow.material.opacity = fade * (0.42 + pulse * 0.34);
+      const spark = Math.sin(Math.floor(rec.age * 34) * (i ? 9.1 : 7.7) + rec.phase) > -0.2 ? 1 : 0.25;
+      glow.scale.setScalar(0.07 + pulse * 0.05);
+      glow.material.opacity = fade * spark * (0.42 + pulse * 0.34);
     }
     rec.light.visible = rec.life > 0 && landed && !!rec.targetGroup;
     rec.light.position.copy(tmpA);
-    rec.light.intensity = fade * (0.45 + pulse * 0.75);
+    rec.light.intensity = fade * (0.10 + pulse * 0.32);
 
     for (let i = 0; i < rec.arcs.length; i++) {
       const arc = rec.arcs[i];
-      arc.visible = !!rec.targetGroup && rec.life > 0 && landed;
+      arc.visible = !!rec.targetGroup && rec.life > 0 && landed && writeArc(rec, arc, i);
       if (!arc.visible) continue;
-      writeArc(rec, arc, i);
       arc.material.opacity = fade * (0.58 + 0.42 * Math.abs(Math.sin(rec.age * 76 + rec.phase + i * 1.9)));
     }
 
     if (rec.life <= 0) {
       for (const o of [...rec.wires, ...rec.darts, ...rec.arcs]) o.visible = false;
       for (const glow of rec.glows) glow.visible = false;
-      rec.light.visible = false; rec.targetGroup = null; rec.pending = null;
+      rec.light.visible = false; rec.targetGroup = rec.body = rec.actor = null; rec.pending = null;
     }
   }
 
@@ -259,12 +253,19 @@
     rec.pending = null;
     if (rec.fly > 0) rec.life = rec.max = rec.max + rec.fly;
     rec.targetGroup = targetGroup(opts.target);
+    rec.actor = opts.actor || null;
     if (rec.targetGroup) {
-      rec.targetGroup.updateWorldMatrix(true, false);
-      rec.localA.copy(to); rec.targetGroup.worldToLocal(rec.localA);
-      rec.localB.copy(rec.localA);
-      rec.localA.x -= 0.115; rec.localA.y += 0.055; rec.localA.z += 0.025;
-      rec.localB.x += 0.115; rec.localB.y -= 0.045; rec.localB.z += 0.025;
+      const ch = targetChar(opts.target), on = rec.body = ch && ch.body || null;
+      const G = on || rec.targetGroup;
+      G.updateWorldMatrix(true, false);
+      // the top one goes where he aimed, the other falls off eight degrees: a hand lower down
+      dir.copy(to).sub(from).normalize(); side.crossVectors(dir, UP); if (side.lengthSq() < 1e-4) side.set(1, 0, 0); else side.normalize();
+      rec.localA.copy(to).addScaledVector(side, -0.045); rec.localA.y += 0.09;
+      rec.localB.copy(to).addScaledVector(side, 0.06); rec.localB.y -= 0.12;
+      G.worldToLocal(rec.localA); G.worldToLocal(rec.localB);
+      if (ch && ch.torsoShape && CBZ.charArmTo && CBZ.charArmTo.bodyVolume) {      // (on his shirt, whichever side of him it came from)
+        const V = CBZ.charArmTo.bodyVolume(ch); if (V) for (const q of [rec.localA, rec.localB]) q.z = q.z < 0 ? Math.min(q.z, V.zb * 0.92) : Math.max(q.z, V.zf * 0.86);
+      }
     } else {
       dir.copy(to).sub(from).normalize();
       side.crossVectors(dir, UP);
@@ -298,37 +299,49 @@
   function presentTaser(actor, dt, aimPos) {
     try { if (CBZ.actorAimAt) CBZ.actorAimAt(actor, { pos: aimPos || actor._taseAim || CBZ.player.pos }, dt); } catch (_) {}
     try { if (CBZ.actorReadyPose) CBZ.actorReadyPose(actor); } catch (_) {}
+    const d = drawn.find((q) => q.actor === actor); if (d && actor._gd) d.asks = actor._gd.asks;
   }
-  function drawOn(actor) {
-    let draw = drawn.find((d) => d.actor === actor);
+  /* THE TASER COMES OFF ITS OWN HOLSTER AND GOES BACK INTO IT (actorweapons.js
+     gunDraw), and only then is a pistol anybody's business. It used to be in his
+     fist one frame and a pistol the next. Returns the seconds until it is up. */
+  function drawOn(actor, secs) {
+    secs = Math.max(0.95, secs || 0);
+    const GD = CBZ.gunDiscipline, D = CBZ.gunDraw;
+    let draw = drawn.find((d) => d.actor === actor), wait = 0;
     if (!draw) {
       draw = {
-        actor, t: 0.95,
+        actor, t: secs, at: 0, back: null, shot: null, need: null,
         prev: {
           weapon: actor.weapon, armed: actor.armed, holstered: actor._holstered,
-          lowered: actor._gunLowered, hidden: actor._gunHidden,
+          lowered: actor._gunLowered, hidden: actor._gunHidden, out: !!(GD && GD.drawn(actor)),
         },
       };
       drawn.push(draw);
-    } else draw.t = Math.max(draw.t, 0.95);
-    actor.weapon = "Taser";
-    actor.armed = true;
-    actor._holstered = false;
-    actor._gunLowered = false;
-    actor._gunHidden = false;
+      actor.weapon = "Taser"; actor.armed = true; actor._holstered = false; actor._gunLowered = false; actor._gunHidden = false; actor._taserHand = true;
+      if (GD && CBZ.game && CBZ.game.mode === "city") GD.trigger(actor, "fired", 3);
+      const prop = CBZ.syncActorWeapon ? CBZ.syncActorWeapon(actor) : null;
+      if (prop && D && D.keepHang && !draw.prev.out) D.keepHang(actor, prop);
+      if (prop && D && D.has(actor, prop)) wait = D.S.reach + D.S.up;
+      if (wait) prop.visible = false; else draw.at = 9;
+    } else { draw.t = Math.max(draw.t, secs); draw.back = null; wait = Math.max(0, draw.at < 9 && D ? D.S.reach + D.S.up - draw.at : 0); }
+    draw.t = Math.max(draw.t, secs + wait);
+    return wait;
   }
   /* opts.hit (default true): the probes land in the body and it locks.
      false: they fly past him (wide of the shoulder, into the floor behind)
      and nothing on him moves. opts.fly: seconds the darts are in the air. */
   function shoot(actor, ch, tpos, opts) {
     opts = opts || {};
-    drawOn(actor);
+    const hitIt = opts.hit !== false, ride = hitIt ? opts.ride || 0.82 : 0.82;
+    const wait = opts.now ? 0 : drawOn(actor, ride + (opts.fly || 0));
     actor._taseAim = tpos;
+    if (wait > 0) { const d = drawn.find((q) => q.actor === actor); d.shot = () => shoot(actor, ch, tpos, Object.assign({}, opts, { now: true })); return wait; }
     presentTaser(actor, 1, tpos);
     const from = CBZ.actorMuzzle ? CBZ.actorMuzzle(actor, tmpA) : tmpA.set(actor.group.position.x, actor.group.position.y + 1.35, actor.group.position.z);
     ch.group.updateWorldMatrix(true, false);
-    const to = ch.group.localToWorld(tmpB.set(0, 1.18, 0.08));
-    const hitIt = opts.hit !== false;
+    // the side of him the shot comes from: his chest, or his back
+    const to = ch.group.localToWorld(tmpB.set(0, 1.18, 0));
+    dir.copy(from).sub(to).setY(0).normalize(); to.addScaledVector(dir, 0.12);
     if (!hitIt) {
       // past him: over the shoulder on a random side, and on into the floor
       dir.copy(to).sub(from); const dl = dir.length() || 1; dir.multiplyScalar(1 / dl);
@@ -336,8 +349,9 @@
       to.addScaledVector(side, (Math.random() < 0.5 ? -1 : 1) * (0.45 + Math.random() * 0.3)).addScaledVector(dir, 1.2);
       to.y = Math.max((ch.group.position.y || 0) + 0.05, to.y - 0.9);
     }
-    fire(from, to, { target: hitIt ? ch : null, duration: 0.82, fly: opts.fly || 0 });
-    return true;
+    fire(from, to, { target: hitIt ? ch : null, duration: ride, fly: opts.fly || 0, actor: actor });
+    if (opts.fired) opts.fired();
+    return 0;
   }
   function actorTasePlayer(actor, opts) {
     if (!actor || !CBZ.player || !CBZ.playerChar || !CBZ.playerChar.group) return false;
@@ -351,20 +365,43 @@
   }
 
   function updateDrawn(dt) {
+    const D = CBZ.gunDraw;
     for (let i = drawn.length - 1; i >= 0; i--) {
-      const d = drawn[i]; d.t -= dt;
-      if (d.t > 0 && d.actor && !d.actor.dead) {
-        presentTaser(d.actor, dt);
-        continue;
+      const d = drawn[i], a = d.actor; d.t -= dt; d.at += dt;
+      // (his hands are needed: he is kneeling down to cuff him, or off his feet himself)
+      const oc = a && a.char, can = a && !a.dead && !(a.ko > 0) && !(oc && oc.fall && oc.fall.on), prop = a && a._weaponProp;
+      const aim = () => { if (CBZ.actorReadyPose) CBZ.actorReadyPose(a); };
+      // A GUN IS CALLED FOR while the taser is out (the man has pulled one, somebody fires): it goes back at once, and
+      // the pistol comes off the other hip. One hand, one gun: he does not grow a pistol where the taser was
+      // (what the taser itself has asked of the gun hand is not one: presentTaser)
+      const r = a && a._gd;
+      if (r && !d.need && d.asks != null && r.asks > d.asks) { d.need = { why: r.trigWhy, lv: Math.max(2, r.trigLv) }; d.t = Math.min(d.t, d.shot ? 0.5 : 0); }
+      if (can && prop && prop.userData.weaponId === "taser") {
+        if (d.back == null && d.t > 0 && !a._arresting) {
+          if (d.at < 9 && D) {
+            presentTaser(a, dt);
+            if (D.fromHip(a, prop, d.at, aim)) continue;
+            d.at = 9;
+          }
+          prop.visible = true; presentTaser(a, dt);
+          if (d.shot) { const f = d.shot; d.shot = null; f(); }
+          continue;
+        }
+        // back where it came from
+        if (D && !d.shot) { d.back = (d.back || 0) + dt; if (D.toHip(a, prop, d.back, aim)) continue; }
       }
-      const a = d.actor, p = d.prev;
+      const p = d.prev;
       if (a) {
         restoreField(a, "weapon", p.weapon);
         restoreField(a, "armed", p.armed);
         restoreField(a, "_holstered", p.holstered);
         restoreField(a, "_gunLowered", p.lowered);
         restoreField(a, "_gunHidden", p.hidden);
-        try { if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(a); } catch (_) {}
+        a._taserHand = false; if (D && D.giveHang) D.giveHang(a, true);
+        // empty hands: a pistol comes out for a reason of its own, off the other hip (it was simply there)
+        const GD = CBZ.gunDiscipline;
+        if (GD && CBZ.game && CBZ.game.mode === "city") { GD.stand(a); if (prop) prop.visible = false; if (d.need && can) { a.armed = true; a._holstered = false; GD.trigger(a, d.need.why, d.need.lv); } else if (p.out && p.armed) GD.trigger(a, "order", 2); }
+        else try { if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(a); } catch (_) {}
         a._taseAim = null;
       }
       drawn.splice(i, 1);

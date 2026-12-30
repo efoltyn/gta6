@@ -84,7 +84,9 @@ export default async function (t) {
         if (d && d.classList.contains('show') && d.querySelector('[data-choice]')) W.buttons++;
         // who asked, and what the answers rode on
         if (k % 15 === 0) {
-          var UI = CBZ.campaignUI, r = UI && UI.replies ? UI.replies() : null;
+          var UI = CBZ.campaignUI, D = UI && UI.state ? UI.state().dialogue : null;
+          // (a matter of state is the timed question on the picture, not answers pinned on him: campaign_ui.js openCine)
+          var r = UI && UI.replies && UI.replies() || (D && D.cinematic && D.choices && D.choices.length ? { actor: D.actor, at: null, labels: D.choices.map(function (c) { return c.label; }) } : null);
           if (r) {
             var by = r.actor ? (W.role(r.actor) || ('person ' + (r.actor.job || '?'))) : W.thing(r.at);
             var rec = W.asked[by] || (W.asked[by] = { n: 0, labels: {} });
@@ -315,8 +317,8 @@ export default async function (t) {
     var b = __pv.citizen('Ruth Vale', -2.5);
     __pv.step(10);
     __pv.fireId(b, 'order-kill');
-    __pv.step(20);
-    out.drawn2 = __pv.forceState().drawn;
+    // (called off the moment they draw: a third of a second later he may be shot already)
+    for (var w = 0; w < 10 && !(out.drawn2 > 0); w++) { __pv.step(2); out.drawn2 = __pv.forceState().drawn; }
     out.callOff = __pv.fireId(b, 'order-call-off');
     __pv.step(30);
     var f = __pv.allForce();

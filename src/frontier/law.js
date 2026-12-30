@@ -199,6 +199,9 @@
   // a shop has rung (city/police.js cityPoliceCall): their car goes, if the office is further off than a man runs. The
   // men get out there and the call is theirs. -> true: it is on its way
   F.lawSend=call=>{const A=C.city&&C.city.arena,p=F.lawAt(call.x,call.z),S=p&&POSTS.get(p.town);if(!S||!S.car||S.A!==A||RUNS.some(r=>r.p===p)||Math.hypot(p.x-call.x,p.z-call.z)<FAR)return false;const n=RUNS.length;send(p,S,A,call);if(RUNS.length===n)return false;RUNS[n].call=call;return true;};
+  // after a car that was too fast, lights on (beat.js drives it): the run, or null. And home with it
+  F.lawFollow=(p,at)=>{const A=C.city&&C.city.arena,S=POSTS.get(p.town);if(!S||!S.car||S.A!==A||RUNS.some(r=>r.p===p))return null;const n=RUNS.length;send(p,S,A,at);if(RUNS.length===n)return null;RUNS[n].phase="stop";RUNS[n].stars=0;return RUNS[n];};
+  F.lawBack=r=>{const S=POSTS.get(r.town);if(S)S.coming=r.c;r.phase="home";r.at=r.p.car;r.t=r.ask=r.still=0;r.c.reckless=false;C.emergencyKit?.dark?.(r.c._rbBar);drive(r.c,r.p,r.at,12,2);};
   F.lawRuns=()=>RUNS;
   // why the last ones ended (for whoever looks at it: tools/frontier-law-page.js)
   const LOG=F.lawLog=[];
@@ -218,6 +221,7 @@
       if(r.A!==A||c.dead||c._exploded||C.cityCars.indexOf(c)<0){over(i,r.A!==A?"another world":c.dead||c._exploded?"the car is wrecked":"the car is gone");continue;}
       const crew=c._unitResp&&c._unitResp.crew;if(crew)for(const o of crew)if(o&&o._office==null)F.deputize(o,r.p);
       if(c.player){over(i,"you have their car");continue;}
+      if(r.phase==="stop"){if(F.beat)F.beat.roll(r,dt);else F.lawBack(r);continue;}
       if(r.phase==="go"&&!r.call&&C.jurisdiction?.mayPursue({_office:r.town})===false&&r.p.car){
         const S=POSTS.get(r.town);
         if(S)S.coming=c;

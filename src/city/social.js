@@ -410,7 +410,7 @@
     if (P && ped !== P) {
       if (P._aircraft || P.dead) return false;
       if (CBZ.cityChuteState && CBZ.cityChuteState()) return false;
-      if (P.driving && ped._vehicle !== P._vehicle) return false;
+      if (P.driving && ped._vehicle !== P._vehicle && !(ped._atWindow && ped._atWindow === P._vehicle)) return false;      // (or who stands at its window)
     }
     const opts = (secs && typeof secs === "object") ? secs : { secs: secs || undefined };
     if (opts.ear == null) {

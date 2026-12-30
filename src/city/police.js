@@ -516,8 +516,8 @@
     if (!now && CBZ.gunDiscipline && !CBZ.gunDiscipline.mayHolster(c)) return;
     c._beltGun = c.weapon || (c.swat ? "SMG" : "Pistol");   // remember what rides the belt
     c.armed = false;
-    if (c._weaponProp) c._weaponProp.visible = false;
-    c._weaponPropId = null;
+    // (the hand puts it there: actorweapons.js toHip. At once if he needs the hand)
+    if (c._weaponProp && (now || !(c._gd && (c._gd.wasOut || c._gd.stowT != null)))) { c._weaponProp.visible = false; c._weaponPropId = null; }
   }
   // why: the discipline's reason (order = the call is in, post = a roadblock
   // wall, target = a seen suspect). police.js's .armed stays its "drawn" flag;
@@ -528,7 +528,6 @@
     if (c.armed) return;
     c.armed = true; c.weapon = c.weapon || c._beltGun || (c.swat ? "SMG" : "Pistol");
     if (c._weaponProp && c._weaponProp.userData && c._weaponProp.userData.weaponId) {
-      c._weaponProp.visible = true;
       c._weaponPropId = c._weaponProp.userData.weaponId;    // same gun → no rebuild
     } else if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(c);
     c._calmT = 0;
@@ -844,6 +843,7 @@
     let best = null, bd = 13;
     for (const c of CBZ.cityCops) {
       if (c.dead || c.gunstop || c.swat || c.giveUp || c.npcTarget) continue;
+      if (c._office != null && CBZ.frontier && CBZ.frontier.beat) continue;      // (a town's own men: frontier/beat.js)
       if (c._radioT > 0 || c._duty) continue;   // mid-call / working a scene — not free for a stop
       if (c.curTarget && c.curTarget !== CBZ.city.playerActor) continue;
       if (CBZ.body && CBZ.body.busy && CBZ.body.busy(c)) continue;
@@ -2594,7 +2594,7 @@
   // an officer on his way to it, and at it. -> true: that is what he does this frame
   /* A CRASH (city/crashscene.js): the two of a car stay as long as the wreck does, one at the tail of his car waving the
      street past, one with the drivers, and get back in when the lane is clear. */
-  const _csH = { c: null, dt: 0, near: false, go: function (x, z, v) { const c = _csH.c; stepTo(c, x - c.pos.x, z - c.pos.z, v, _csH.dt, _csH.near); }, stand: function (y) { standIdle(_csH.c, y, _csH.dt, _csH.near); } };
+  const _csH = { c: null, dt: 0, near: false, go: function (x, z, v) { const c = _csH.c; stepTo(c, x - c.pos.x, z - c.pos.z, v, _csH.dt, _csH.near); }, stand: function (y) { standIdle(_csH.c, y, _csH.dt, _csH.near); }, draw: function (why) { drawGun(_csH.c, why); }, holster: function (now) { holsterGun(_csH.c, now); } };
   CBZ.cityCopBoard = function (car, slot, cop) {
     if (!car || !cop || cop.dead) return false; cop._call = null; const i = CBZ.cityCops.indexOf(cop); if (i >= 0) CBZ.cityCops.splice(i, 1); if (cop._force) forcePool++; if (cop.group && cop.group.parent) cop.group.parent.remove(cop.group);
     // (the figure at the wheel again, as before they got out)
@@ -3729,7 +3729,7 @@
       r.exiting = Math.max(0, (r.exiting || 0) - 1);
       cop._exitingCar = false;
       if (cop.dead) return;
-      drawGun(cop, "unit");
+      if (!(r.call && r.call.beat)) drawGun(cop, "unit");            // (a speeder is not a shoot-out: frontier/beat.js)
       cop.shootCD = Math.max(cop.shootCD || 0, 0.28 + rng() * 0.26);
       if (r.call?.suspectId != null) {
         cop._fugitiveId = r.call.suspectId; cop._fugitive = r.call.actor;
@@ -4573,6 +4573,9 @@
       if (c._vt && CBZ.vitals && CBZ.vitals.busy(c)) { c.speed = 0; c.sees = false; if (_near) animChar(c.char, 0, dt); continue; }
       if (CBZ.body && CBZ.body.busy && CBZ.body.busy(c)) { c.sees = false; continue; }
       if (c._aidTo && helpMate(c, dt, _near)) continue;      // a partner on the ground (§OFFICER DOWN)
+      // OUT IN THE TOWNS (src/frontier/beat.js): the round, the stop, the word at a car window. He walks and stands by the same
+      // legs as every officer here; what for is that file's
+      if (c._beatMan) { _csH.c = c; _csH.dt = dt; _csH.near = _near; c.sees = false; if (c._beatMan.step(c, dt, _csH)) continue; }
       // a cop running a GUN STOP is driven by updateGunStop() — keep him out of the
       // normal hunt/arrest logic so he just stands you down over the weapon.
       if (c.gunstop) { c.sees = false; continue; }

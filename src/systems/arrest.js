@@ -568,17 +568,21 @@
      input gone and the fall started together, and the wires and the lock
      landed on you even when the roll said MISS (you jolted and kept running).
      Now:
-       0          the probes leave the gun (systems/taserfx.js flies them)
+       DRAW       the taser off his belt and up (systems/taserfx.js; 0.4 s,
+                  nothing if it is in his hand already)
+       0          the probes leave the gun (taserfx.js flies them)
        FLY        they land (d / PROBE_SPEED): the lock, the input gone, the
                   arcs on you. A miss flies past you and nothing locks.
-       FLY+RIGID  the legs go: the real fall along the line of the shot,
-                  started ONCE (a body already on the floor is kept there,
-                  never stood up to fall again)
-       STUN       the cycle ends, the rig's get-up plays, and the stick comes
+                  and he goes over in one piece (meleeposes.js shocked():
+                  the way he was running, else along the shot), started ONCE
+                  (a body already on the floor is kept there, never stood up
+                  to fall again)
+       RIDE       the current stops: he goes loose where he lies
+       STUN       he can move again, the rig's get-up plays, and the stick comes
                   back when the body is on its feet (physics.js holds the
                   stick while the rig is off its feet).
      A second tase while one is riding is refused (busy): one cycle at a time. */
-  const TASE = { RANGE: 6.5, STUN: 4.2, DOWN: 3.6, RELOAD: 2.6, PROBE_SPEED: 45, RIGID: 0.3 };
+  const TASE = { RANGE: 6.5, STUN: 4.6, DOWN: 3.4, RIDE: 3.3, RELOAD: 2.6, PROBE_SPEED: 45 };
   A.TASE = TASE;
   A.taseChance = function (d, targetSpeed, tierHit) {
     if (!(d <= TASE.RANGE)) return 0;
@@ -606,11 +610,11 @@
     const hit = r < p;
     const fly = Math.min(0.2, Math.max(0.05, d / TASE.PROBE_SPEED));
     // the probes fly either way: the wire is the feedback (a miss goes past him)
-    if (CBZ.taserFx && CBZ.taserFx.actorTasePlayer) { try { CBZ.taserFx.actorTasePlayer(officer, { hit: hit, fly: fly }); } catch (e) {} }
-    if (CBZ.sfx) { try { CBZ.sfx("tase"); } catch (e) {} }
+    let wait = 0; const snd = function () { if (CBZ.sfx) { try { CBZ.sfx("tase"); } catch (e) {} } };
+    if (CBZ.taserFx && CBZ.taserFx.actorTasePlayer) { try { wait = +CBZ.taserFx.actorTasePlayer(officer, { hit: hit, fly: fly, ride: TASE.RIDE, fired: snd }) || 0; } catch (e) {} } else snd();
     if (!hit) return { hit: false, d: d };
     const dx = P.pos.x - op.x, dz = P.pos.z - op.z, l = Math.hypot(dx, dz) || 1;
-    pendingTase = { t: 0, fly: fly, dx: dx / l, dz: dz / l, locked: false };
+    pendingTase = { t: 0, fly: wait + fly, by: officer, dx: dx / l, dz: dz / l, locked: false };
     return { hit: true, d: d };
   };
   function stepTase(dt) {
@@ -620,12 +624,14 @@
     if (!P || P.dead) { pendingTase = null; return; }
     T.t += dt;
     if (!T.locked && T.t >= T.fly) {
+      // (he drew it on you and you were gone before it was up)
+      const op = posOf(T.by); if (op && Math.hypot(P.pos.x - op.x, P.pos.z - op.z) > TASE.RANGE + 1.5) { pendingTase = null; return; }
       // contact: every muscle locks, the stick is gone for the cycle
       T.locked = true;
       A.subdue(TASE.STUN, "tased");
       if (CBZ.shake) { try { CBZ.shake(0.35); } catch (e) {} }
     }
-    if (!T.locked || T.t < T.fly + TASE.RIGID) return;
+    if (!T.locked) return;
     pendingTase = null;
     const pc = CBZ.playerChar, f = pc && pc.fall;
     if (f && f.on && f.phase !== "getup") {
@@ -635,7 +641,8 @@
     }
     const Vb = V();
     if (Vb && Vb.knockdown && Vb.playerActor) {
-      try { Vb.knockdown(Vb.playerActor(), { dir: { x: T.dx, z: T.dz }, dur: TASE.DOWN, ko: false }); } catch (e) {}
+      const pv = Vb._pv, sp = pv ? Math.hypot(pv.x, pv.z) : 0, run = sp > 2;      // (a man shot at a run goes on the way he was going, on his face)
+      try { Vb.knockdown(Vb.playerActor(), { dir: run ? { x: pv.x / sp, z: pv.z / sp } : { x: T.dx, z: T.dz }, speed: sp, dur: TASE.DOWN, tased: TASE.RIDE }); } catch (e) {}
     }
   }
   A.tasePending = function () { return !!pendingTase; };
@@ -1052,11 +1059,11 @@
     const p = opts.chance != null ? opts.chance : A.taseChance(d, sp, A.tier(officer).taseHit);
     const hit = (opts.rng ? opts.rng() : Math.random()) < p;
     const fly = Math.min(0.2, Math.max(0.05, d / TASE.PROBE_SPEED));
-    if (CBZ.taserFx && CBZ.taserFx.actorTaseActor) { try { CBZ.taserFx.actorTaseActor(officer, t, { hit: hit, fly: fly }); } catch (e) {} }
-    if (CBZ.worldSfx) { try { CBZ.worldSfx("tase", tp.x, tp.z, {}); } catch (e) {} }
+    let wait = 0; const snd = function () { if (CBZ.worldSfx) { try { CBZ.worldSfx("tase", tp.x, tp.z, {}); } catch (e) {} } };
+    if (CBZ.taserFx && CBZ.taserFx.actorTaseActor) { try { wait = +CBZ.taserFx.actorTaseActor(officer, t, { hit: hit, fly: fly, ride: TASE.RIDE, fired: snd }) || 0; } catch (e) {} } else snd();
     if (!hit) return { hit: false, d: d };
     const l = d || 1;
-    otherTases.push({ t: t, by: officer, at: 0, fly: fly, dx: (tp.x - op.x) / l, dz: (tp.z - op.z) / l });
+    otherTases.push({ t: t, by: officer, at: 0, fly: wait + fly, dx: (tp.x - op.x) / l, dz: (tp.z - op.z) / l });
     return { hit: true, d: d };
   }
   function stepOtherTases(dt) {
