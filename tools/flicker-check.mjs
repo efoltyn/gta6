@@ -36,10 +36,14 @@ import { FaceSet, fightsFrom, seenTo, cutAway } from "./lib/depth-fights.mjs";
 /* LEFT AS THEY ARE, each with its reason: [what both labels together must match, why, the biggest single one there may be (m2)].
    Only what nobody would call a flicker when he sees it. Everything else is mended where it is built, not written in here. */
 const LEFT = [
-  [/^frontier-trees-near[^]*over\s+frontier-trees-near/, "two crowns that grew into each other: painted leaf cards that cross at a slant, a line that comes and goes among moving leaves"],
-  [/backcountry-(mid-)?(tree-)?(conifer-)?(trunks|canopies|spires)[^]*over[^]*backcountry-(mid-)?(tree-)?(conifer-)?(trunks|canopies|spires)/, "a bough inside the leaf cards of its own crown", 0.6],
+  [/^frontier-trees-near[^]*over\s+frontier-trees-near/, "two crowns that grew into each other: painted leaf cards that cross at a slant, a line that comes and goes among moving leaves", 1.5],
+  [/vegetation (wood|foliage)[^]*over[^]*vegetation (wood|foliage)/, "two plants, or a bough and the leaves of its own crown, grown through one another", 0.6],
   [/mansion-hedge[^]*over[^]*mansion-hedge|house-lot[^]*over[^]*house-lot|estate-grounds[^]*over[^]*estate-grounds/, "two leaves of one bush, or two blades of one tuft, that grew the same way", 0.035],
-  [/range-land[^]*over[^]*continent|continent[^]*over[^]*range-land/, "the foot of the Mercy Range, which runs under the country's ground at a slant: its shader paints it there in the country's own colour and light (world/range_land.js, hem)"],
+  [/continent[^]*over[^]*krummholz|krummholz[^]*over[^]*continent/, "a mat of dwarf pine that lies on the mountain's snow", 0.05],
+  [/range-land[^]*over[^]*continent|continent[^]*over[^]*range-land/, "the foot of the Mercy Range, which runs under the country's ground at a slant: its shader paints it there in the country's own colour and light (world/range_land.js, hem)", 11],
+  [/saltlands[^]*over[^]*butte|butte[^]*over[^]*saltlands/i, "the foot of a butte in the desert's sand: it is painted as the very sand it meets", 3.5],
+  [/over[^]*road-asphalt[^]*road joins|road-asphalt[^]*road joins[^]*over/, "the lip of one road going down under the paint of the next: the crossing is less than a hand wide", 0.025],
+  [/road-paint[^]*over[^]*road-paint/, "two painted lines that cross, a square the width of a line", 0.012],
 ];
 
 const argv = process.argv.slice(2), arg = (k, d) => (argv.indexOf(k) >= 0 ? argv[argv.indexOf(k) + 1] : d), has = (k) => argv.includes(k);
@@ -93,7 +97,7 @@ for (const e of threw) say("NOT BUILT  " + e.split("\n").slice(0, 2).join(" ").s
 const scene = C.scene; A.root.visible = true; scene.updateMatrixWorld(true);
 
 const box3 = new T.Box3(), M = new T.Matrix4();
-const far = (o) => (o.userData && (o.userData.metroFar || o.userData.farForm || o.userData.packOnly)) || /^(far base|shore-strip$)/.test(o.name);      // (a beach's strip is laid round the camera by its own program; what stands in for a thing far away, or for many in one draw, and is not drawn beside them)
+const far = (o) => (o.geometry && o.geometry._cbzFar && o.geometry._cbzFar.lite && o.parent && o.parent.children.some((q) => q !== o && q.geometry && q.geometry._cbzFar && !q.geometry._cbzFar.lite)) || (o.userData && (o.userData.metroFar || o.userData.farForm || o.userData.packOnly)) || /^(far base|shore-strip$)/.test(o.name);      // (a beach's strip is laid round the camera by its own program; what stands in for a thing far away, or for many in one draw, and is not drawn beside them) (a car's cabin in two finenesses: one of them is drawn, by the distance: city/playercars.js)
 function records(root, out) {
   (function walk(o) {
     if (!o.visible && !o._cbzScopeHidden) return; if (far(o)) return;
