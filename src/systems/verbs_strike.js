@@ -1667,6 +1667,25 @@
     return true;
   };
 
+  /* THE TASER TAKES HIM DOWN IN ONE PIECE (meleeposes.js shocked()): over his own
+     heels or his own toes, whichever way the shot or his run was going, the feet
+     where they stood. `o.tased` is how long the current runs, `o.speed` how fast
+     he was going when it stopped him. */
+  function shockDown(t, o, B, ch, MP, variant, dur) {
+    const yaw = B.yaw(), face = variant === "face" ? 1 : -1, dx = Math.sin(yaw) * face, dz = Math.cos(yaw) * face, run = Math.min(1.6, Math.max(0, (o.speed || 0) - 0.8) * 0.3);
+    MP.startFall(ch, { variant, side: o.side || (Math.random() < 0.5 ? 1 : -1), ko: false, dur, style: "tased", ride: o.tased });
+    dropReel(t);
+    const times = MP.fallTimes(variant, "tased");
+    if (!B.isPlayer && !o.noKo) t.ko = Math.max(t.ko || 0, times.fall + dur + times.getup);
+    for (let i = falls.length - 1; i >= 0; i--) if (falls[i].a === t) falls.splice(i, 1);
+    falls.push({ a: t, B, gt: times.getup, noKo: !!o.noKo });
+    if (B.pos && MP.shockTravel) {
+      const fs = MP.startStep(ch, 0, 0, times.fall + 0.1, "L");
+      fs.gen = (fs.gen || 0) + 1; fs.plank = true;
+      pushMove(t, B, ch, MP.shockTravel(ch, variant) + run, dx, dz, fs.gen);
+    }
+    return true;
+  }
   V.knockdown = function (t, o) {
     o = o || EMPTY;
     const B = bod(t), ch = B && B.ch, MP = MPf();
@@ -1675,10 +1694,10 @@
     if (his) finish(his, true);
     if (!ch || !MP) { if (!B.isPlayer) t.ko = Math.max(t.ko || 0, o.dur || 2.5); return true; }
     if (B.isPlayer) {
-      if (!o.force && CBZ.player && (CBZ.player._kdGrace || 0) > 0) return false;
+      if (!o.force && !o.tased && CBZ.player && (CBZ.player._kdGrace || 0) > 0) return false;
       if (ch && ch.fall && ch.fall.on && ch.fall.phase !== "getup") return true;
     }
-    const dur = B.isPlayer && !o.force ? Math.min(o.dur != null ? o.dur : 1.4, 2.2) : (o.dur != null ? o.dur : 2.0);
+    const dur = B.isPlayer && !o.force && !o.tased ? Math.min(o.dur != null ? o.dur : 1.4, 2.2) : (o.dur != null ? o.dur : 2.0);
     const grp = t.group || (ch && ch.group);
     const wasLying = !!(t._propLie || ch.lying || (grp && (CBZ.bodyTipped ? CBZ.bodyTipped(grp) : Math.abs(grp.rotation.z || 0) > 0.9)));
     if (wasLying && !B.isPlayer) {
@@ -1707,6 +1726,7 @@
     const lx = dx * c - dz * s, lz = dx * s + dz * c;
     // pushed back → on his back; hit from behind → on his face
     const variant = o.variant || (lz > 0.35 ? "face" : "back");
+    if (o.tased) return shockDown(t, o, B, ch, MP, variant, dur);
     const bl = variant === "back" && !o.variant && MP.blowFall ? MP.blowFall(ch) : null;
     const side = o.side || (bl ? bl.side : lx >= 0 ? 1 : -1);
     const knee = ch.fall && ch.fall.on && (ch.fall.phase === "getup" || ch.fall.variant === "kneel" || ch.fall.variant === "liver");

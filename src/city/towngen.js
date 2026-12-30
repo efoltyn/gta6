@@ -1215,11 +1215,12 @@
         // them clear), so only a shell filling its parcel is fenced (a row
         // shop: by its front and back)
         const lotReach = HLOT ? -1 : FRONT ? FRONT.reach : ROW ? (lt.door.nz ? lt.d - d : lt.w - w) / 2 : Math.min(lt.w - w, lt.d - d) / 2;
+        const sideReach = ROW ? { reachSide: (lt.door.nz ? lt.w - w : lt.d - d) / 2 - 0.006 } : null;      // (nothing on the one shop's side stands in what is on the next one's)
         // (a boarding house's stair is its plan's, beside its corridor, as a
         //  house's is: no service core, whose slab hole the plan would not use)
         const lodgingPick = isShop && (pick.shopKind || inferShopKind(pick.name)) === "lodging";
-        const shellOpts = (isHouse || lodgingPick) ? Object.assign({}, baseOpts, { stairs: false }, hStyle ? { dress: LAY && LAY.def && LAY.def.dying && hStyle === "trailer" ? { style: hStyle, worn: true } : estateStyle === hStyle ? baseOpts.dress : { style: hStyle } } : null, !isHouse && lotReach > 0.05 ? { reach: lotReach } : null)
-          : (lotReach > 0.05 ? Object.assign({}, baseOpts, { reach: lotReach }) : baseOpts);
+        const shellOpts = (isHouse || lodgingPick) ? Object.assign({}, baseOpts, { stairs: false }, hStyle ? { dress: LAY && LAY.def && LAY.def.dying && hStyle === "trailer" ? { style: hStyle, worn: true } : estateStyle === hStyle ? baseOpts.dress : { style: hStyle } } : null, !isHouse && lotReach > 0.05 ? { reach: lotReach } : null, sideReach)
+          : (lotReach > 0.05 ? Object.assign({}, baseOpts, { reach: lotReach }, sideReach) : sideReach ? Object.assign({}, baseOpts, sideReach) : baseOpts);
         // a house of two storeys has a way out the back (city/house_plan.js says into which room)
         if (isHouse && HLOT && HK.backDoor && shellOpts.backDoor === undefined) {
           const bdr = HK.backDoor(w, d, storeys, typeof sideArg === "number" ? sideArg : lt.doorSide, bx, bz, shellOpts.fh, { cx: lt.cx, cz: lt.cz, town: cfg.name, wealth: hWealth, building: { name: pick.name } });
@@ -2233,10 +2234,10 @@
         const n = dr.lt.door, tx = -n.nz, tz = n.nx;
         const reach = dr.lt.onRoad ? (TP.VERGE + 1.4) : (TP.VERGE + 1.0), len = reach + dr.front + (dr.garage ? 0.5 : 2.5);
         const mx = n.x + tx * dr.at + n.nx * (reach - len / 2), mz = n.z + tz * dr.at + n.nz * (reach - len / 2);
-        driveG.push(drape(planeGeo(mx, mz, n.nx ? len : dr.half * 2, n.nx ? dr.half * 2 : len, SHEET[0])));
+        driveG.push(drape(planeGeo(mx, mz, n.nx ? len : dr.half * 2, n.nx ? dr.half * 2 : len, (SHEET[0] + SHEET[1]) / 2)));
       }
-      // (a drive is gravel laid on the earth: a shade lighter than the lane)
-      if (driveG.length) mergeAdd(root, driveG, layerMat(DESERT ? 0x3d3528 : 0x322e28, 1), { receive: true });
+      // (a drive is gravel laid on the earth: a shade lighter than the lane. It ends on the lane's verge, over that and under the lane)
+      if (driveG.length) mergeAdd(root, driveG, layerMat(DESERT ? 0x3d3528 : 0x322e28, 1.5), { receive: true });
       for (const si of FR.sites) {
         const alongX = !!si.nz;                             // its front faces north or south: its width runs along x
         const o = { root: root, x: si.x, z: si.z, y: 0.03, nx: si.nx, nz: si.nz, w: alongX ? si.w : si.d, d: alongX ? si.d : si.w, name: cfg.name };

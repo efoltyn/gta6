@@ -63,6 +63,7 @@
       if(F.woodAt&&y>46&&z<=-1180)continue;                                                                                   // (the range has a wood of its own: trees.js F.highWood)
       woods[kind].push({x,y,z,h,tint:.76+.46*H(x,z,0x95)});
     }
+    F.spaceGroves?.(woods);
     F.groves=()=>{const o={};for(const k in woods)o[k]=woods[k].length;return o;};
     for(const k in woods)F.grow?.(A.root,k,woods[k]);              // (trees.js)
     F.farLand?.(A.root);

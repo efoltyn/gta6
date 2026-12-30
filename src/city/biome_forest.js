@@ -1436,7 +1436,7 @@
     const campX = lakeX + lakeR + 32, campZ = lakeZ - 24;
     function tent(x, z, col) {
       const g = new THREE.Group(), body = new THREE.Mesh(CBZ.propModel("campTent", { hex: col }), CBZ.propMaterial()); body.castShadow = body.receiveShadow = true; g.add(body);
-      g.position.set(x, 0, z); g.rotation.y = rng() * 6.28; root.add(g);
+      g.position.set(x, 0.022, z); g.rotation.y = rng() * 6.28; root.add(g);      // (on the wood's floor, which lies 2 cm up: its groundsheet was in that plane)
       if (CBZ.solidFromMesh) CBZ.solidFromMesh(body, { noCam: true, ref: null, tag: "forest-tent" });
     }
     tent(campX - 5, campZ - 3, 0xb5532e);

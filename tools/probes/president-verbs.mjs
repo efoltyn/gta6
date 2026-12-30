@@ -84,7 +84,9 @@ export default async function (t) {
         if (d && d.classList.contains('show') && d.querySelector('[data-choice]')) W.buttons++;
         // who asked, and what the answers rode on
         if (k % 15 === 0) {
-          var UI = CBZ.campaignUI, r = UI && UI.replies ? UI.replies() : null;
+          var UI = CBZ.campaignUI, D = UI && UI.state ? UI.state().dialogue : null;
+          // (a matter of state is the timed question on the picture, not answers pinned on him: campaign_ui.js openCine)
+          var r = UI && UI.replies && UI.replies() || (D && D.cinematic && D.choices && D.choices.length ? { actor: D.actor, at: null, labels: D.choices.map(function (c) { return c.label; }) } : null);
           if (r) {
             var by = r.actor ? (W.role(r.actor) || ('person ' + (r.actor.job || '?'))) : W.thing(r.at);
             var rec = W.asked[by] || (W.asked[by] = { n: 0, labels: {} });
@@ -159,6 +161,7 @@ export default async function (t) {
     // fire every person-verb (pv-*) on one person of each role; the orders
     // about a man are section 4's
     var ORDERS = /^pv-(take-down|detain|escort-out|call-off|clear-room)$/;
+    W.questions = function () { return Object.keys(W.asked).reduce(function (n, k) { return n + W.asked[k].n; }, 0); };
     W.fire = function () {
       var out = [], I = CBZ.interactions;
       Object.keys(W.seen).forEach(function (role) {
@@ -169,11 +172,11 @@ export default async function (t) {
         items.forEach(function (it) {
           var id = String(it.opt && it.opt.id || '');
           if (!/^pv-/.test(id) || ORDERS.test(id)) return;
-          var before = W.said.length, err = null;
+          var before = W.said.length, err = null, q0 = W.questions();
           var P = CBZ.player; if (P && P.pos && p.pos) { P.pos.set(p.pos.x + 1.2, p.pos.y != null ? p.pos.y : P.pos.y, p.pos.z); }
           try { I.fireOn(W.cand(p), it.opt); } catch (e) { err = String(e && e.message || e); }
           W.step(40);
-          out.push({ role: role, id: id, said: W.said.slice(before, before + 2).join(' / '), err: err });
+          out.push({ role: role, id: id, said: W.said.slice(before, before + 2).join(' / ') || (W.questions() > q0 ? '(a question, with its answers)' : ''), err: err });
           try { if (CBZ.campaignUI && CBZ.campaignUI.clearDialogue) CBZ.campaignUI.clearDialogue(); } catch (e) {}
         });
       });
@@ -215,10 +218,14 @@ export default async function (t) {
   await step(240);
   await stop("Oval Office desk", null, 10);
   await stop("an aide walks in", "(function(){try{var O=CBZ.presidentOffice; if(O&&O.offer) O.offer({who:{name:'Tom Reyes',role:'aide'}, topic:'security', line:'Sir, a word.', yes:{label:'Go on.'}, no:{label:'Later.'}, via:'aide', urgent:true});}catch(e){} return true;})()", 14);
+  // (he walks over from wherever he is in the house: his word is waited for, not a number of seconds)
+  const askedBy = (k) => t.evl(`!!__pv.asked[${JSON.stringify(k)}]`);
+  for (let i = 0; i < 45 && !(await askedBy("Aide")); i++) await step(120);
   // the desk phone: a call goes out, the caller talks, the answers are on the handset
   // (the aide's question is let go first: a man who is still waiting on you keeps the line)
   await t.evl("(function(){ try { CBZ.campaignUI.clearDialogue(); } catch (e) {} return __pv.step(60); })()");
   await stop("a call on the desk phone", "(function(){try{var O=CBZ.presidentOffice; O._M.lastCallEnd=-1e9; O._M.holdUntil=0; O.offer({who:{name:'Ian Cole',role:'whip'}, topic:'address', via:'phone', line:'Mr. President, the party wants you on air.', yes:{label:'Book it.'}, no:{label:'Not yet.'}}); if(O._call) O._call();}catch(e){} return true;})()", 8);
+  for (let i = 0; i < 30 && !(await askedBy("desk phone")); i++) await step(120);        // (whoever came in finishes first, then it rings)
   await t.evl("(function(){ try { CBZ.campaignUI.clearDialogue(); } catch (e) {} return true; })()");
   const rooms = await t.evl("(CBZ.presidentInteriorRooms?CBZ.presidentInteriorRooms():[]).map(function(r){return {key:r.key,x:r.x,z:r.z,y:r.floorY,podium:r.landmarks&&r.landmarks.podium||null};})");
   for (const k of ["outeroffice", "wwhall", "cabinetroom", "pressroom", "statehall", "stateresidence"]) {
@@ -306,15 +313,12 @@ export default async function (t) {
       out.whyAlive = 'hp=' + (a.hp != null ? (+a.hp).toFixed(0) : '?') + ' state=' + a.state + ' restraint=' + (a.restraint ? a.restraint.state : '-') +
         ' crew=' + __pv.allForce().map(function (q) { return Math.hypot(q.pos.x - a.pos.x, q.pos.z - a.pos.z).toFixed(0) + 'm/' + q.state + (q.rage === a ? '*' : '') + (q._order ? 'o' : ''); }).join(',');
     }
-    __pv.step(30);
-    var st = __pv.stories();
-    out.news = st.filter(function (s) { return /guards kill|Secret Service kills/.test(s); }).slice(0, 2);
     // ordered, then called off
     var b = __pv.citizen('Ruth Vale', -2.5);
     __pv.step(10);
     __pv.fireId(b, 'order-kill');
-    __pv.step(20);
-    out.drawn2 = __pv.forceState().drawn;
+    // (called off the moment they draw: a third of a second later he may be shot already)
+    for (var w = 0; w < 10 && !(out.drawn2 > 0); w++) { __pv.step(2); out.drawn2 = __pv.forceState().drawn; }
     out.callOff = __pv.fireId(b, 'order-call-off');
     __pv.step(30);
     var f = __pv.allForce();
@@ -358,6 +362,11 @@ export default async function (t) {
       out.whyFree = 'fired=' + out.detainFired + ' dead=' + !!c.dead + ' job=' + (jb ? jb.phase + '/' + (jb.officers || []).map(function (q) { return Math.hypot(q.pos.x - c.pos.x, q.pos.z - c.pos.z).toFixed(1) + 'm/' + q.state + (q._order ? ':' + q._order.kind : ''); }).join(',') : 'none') +
         ' order=' + JSON.stringify(__pv.forceState());
     }
+    // THE NEWS HAS IT FROM WHOEVER SAW IT, when he is at a telephone (city/known.js; the rest of that: tools/known-check.mjs)
+    var rec = CBZ.known && CBZ.known.book ? CBZ.known.book().filter(function (r) { return r.how === 'killed' && r.name === 'Walter Pike'; })[0] : null;
+    for (var n = 0; n < 60 && rec && !rec.known && !rec.silenced; n++) __pv.step(60);
+    out.saw = rec ? rec.seen : null; out.known = rec ? rec.known : null; out.silenced = !!(rec && rec.silenced);
+    out.news = __pv.stories().filter(function (s) { return /Walter Pike/.test(s); }).slice(0, 2);
     return out;
   })())`));
   const chk = (c, m) => { if (!c) bad++; t.log((c ? "  ok  " : "FAIL  ") + m); };
@@ -367,7 +376,7 @@ export default async function (t) {
     chk(r4.force > 0, `${r4.force} men take the order`);
     chk(r4.after && r4.after.drawn > 0, `agents draw on the order (${r4.after ? r4.after.drawn : 0} of ${r4.after ? r4.after.crew : 0})`);
     chk(r4.dead, "the target dies" + (r4.whyAlive ? " (" + r4.whyAlive + ")" : ""));
-    chk(r4.news.length > 0, "NEWS ONE runs it: " + (r4.news[0] || "-"));
+    chk(r4.saw != null && (r4.saw > 0 && !r4.silenced) === (r4.known === "seen") && !!r4.known === (r4.news.length > 0), `the news has it if somebody saw it (${r4.saw} saw it, ${r4.known}): ` + (r4.news[0] || "-"));
     chk(r4.drawn2 > 0 && r4.callOff, "a second order, then Back off");
     chk(r4.stillOrdered === 0 && r4.stillDrawn === 0, `nobody keeps the order (${r4.stillOrdered} ordered, ${r4.stillDrawn} drawn)`);
     chk(r4.gunsOut === 0, `the guns go away (${r4.gunsOut} drawn of ${r4.carry} who carry one)`);

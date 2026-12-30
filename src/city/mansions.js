@@ -143,7 +143,7 @@
     }
   }
   // the grass of an island in a drive, and the kerb: another's texture, laid over what they lie on
-  const LAYER = { lawn: 0, snow: 0, court: 2, gravel: 3, setts: 3, pave: 4, turf: 6, kerb: 7 }, SAME = { turf: "lawn", kerb: "court" };
+  const SAME = { turf: "lawn", kerb: "court" };
   for (const k in SAME) KINDS[k] = KINDS[SAME[k]];
   const MATS = Object.create(null), MEAN = Object.create(null), TEXS = Object.create(null);
   function texOf(kind) {
@@ -179,9 +179,6 @@
       m = new T.MeshLambertMaterial({ vertexColors: true, map: t }); m.color.setScalar(LOUD);
       if (t && K.rel && !PHONE) { m.bumpMap = t; m.bumpScale = K.rel; }
       m.name = "mansion-" + key;
-      // (laid over one another on the ground, a finger apart)
-      const lay = LAYER[key];
-      if (lay != null) { m.polygonOffset = true; m.polygonOffsetFactor = -lay; m.polygonOffsetUnits = -lay * 4; }
     }
     m._shared = true;
     return (MATS[key] = m);
@@ -253,8 +250,10 @@
     if (sk.indexOf("X") < 0) this.quad(key, col, D, B, b, d, o);
     if (sk.indexOf("t") < 0) this.quad(key, col, e, d, b, a, o);
     if (sk.indexOf("b") < 0) this.quad(key, col, A, B, D, E, o);
-    if (G) G.R.push(n0, G.n, col);
+    if (G) G.R.push(n0, G.n, lookOf(col, o));
   };
+  // (what makes one box look other than the next in the same stuff: its colour, its shade, its bond turned, a wash over it)
+  const lookOf = (col, o) => col + (o ? "|" + (o.k || 1) + (o.turn ? "t" : "") + (o.tint ? "w" + TINT++ : "") : ""); let TINT = 0;
   // no face of one box in the plane of another's (city/facade_openings.js apart): once, when all of it is drawn
   // (fixed: what the shells inside it are made of, by city/buildings.js, boxes in the plan's frame)
   Bag.prototype.apart = function* (fixed) {
@@ -289,9 +288,10 @@
     let sx = -dz, sz = dx; const sl = Math.hypot(sx, sz); if (sl < 1e-4) { sx = 1; sz = 0; } else { sx /= sl; sz /= sl; }
     const tx = (sz * dy) / L, ty = (sx * dz - sz * dx) / L, tz = (-sx * dy) / L, u = ty < 0 ? -1 : 1;
     const P = (q, s, t) => [q[0] + sx * s * w / 2 + tx * t * u * h / 2, q[1] + ty * t * u * h / 2, q[2] + sz * s * w / 2 + tz * t * u * h / 2];
-    const A = [P(a, -1, -1), P(a, 1, -1), P(a, 1, 1), P(a, -1, 1)], B = [P(b, -1, -1), P(b, 1, -1), P(b, 1, 1), P(b, -1, 1)];
+    const A = [P(a, -1, -1), P(a, 1, -1), P(a, 1, 1), P(a, -1, 1)], B = [P(b, -1, -1), P(b, 1, -1), P(b, 1, 1), P(b, -1, 1)], G = this.far ? null : this.bucket(key), n0 = G && G.n;
     for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; if (u < 0) this.quad(key, col, A[i], B[i], B[j], A[j], o); else this.quad(key, col, A[j], B[j], B[i], A[i], o); }
     if (u < 0) { this.quad(key, col, A[0], A[1], A[2], A[3], o); this.quad(key, col, B[3], B[2], B[1], B[0], o); } else { this.quad(key, col, A[3], A[2], A[1], A[0], o); this.quad(key, col, B[0], B[1], B[2], B[3], o); }
+    if (G) G.R.push(n0, G.n, lookOf(col, o));
   };
   // a round (or, `flat`, a ribbon) section swept along a line of points: rad(t) its half width, t 0..1 on the way
   Bag.prototype.tube = function (key, col, pts, rad, seg, o) {
@@ -427,20 +427,26 @@
     return out;
   };
   Q.clad = function () {
+    this.clads = true;
     for (const f of ["F", "B", "L", "R"]) {
-      const H = this.half(f) + CLAD, holes = this.cut(f); let y = -0.2;
+      const H = this.half(f) + CLAD, holes = this.cut(f), front = this.pt(f, 0, 0, CLAD), k = f === "F" || f === "B" ? 2 : 0; let y = -0.2;
+      // (two blocks side by side with one front: each goes round its own corner, and the second as far as the first's)
+      for (const id in this.E.blocks) {
+        const b = this.E.blocks[id]; if (b === this || !b.clads || Math.abs(b.pt(f, 0, 0, CLAD)[k] - front[k]) > 0.004) continue;
+        const m = b.mid(f) - this.mid(f), h = b.half(f) + CLAD, a0 = Math.max(-H, m - h), a1 = Math.min(H, m + h); if (a1 > a0 && a1 - a0 < 0.4) holes.push({ a0: a0, a1: a1, y0: -1, y1: b.top });
+      }
       for (const [y1, key, col] of this.stuff(f)) {
         const yt = Math.min(y1, this.top); if (yt <= y) continue;
         for (const r of rects(-H, H, y, yt, holes)) this.sheet(f, key, col, r[0], r[1], r[2], r[3], CLAD, this.o.turn ? { turn: 1 } : null);
         y = yt;
       }
       if (this.E.far) continue;
-      const [, key, col] = this.stuff(f)[0], dark = shade(col, 0.86);
+      const [, key, col] = this.stuff(f)[0], dark = shade(col, 0.86), out = { F: "z", B: "Z", L: "x", R: "X" }[f];      // (the lining of an opening has no front: the wall's own sheet lies there)
       for (const h of this.holes) {
         if (h.f !== f || h.y0 < -0.3 && h.y1 < 0) continue;
         const y0 = Math.max(h.y0, 0.02);
-        for (const s of [0, 1]) { const a = s ? h.a1 : h.a0; this.on(f, key, dark, a - (s ? 0 : 0.004), a + (s ? 0.004 : 0), y0, h.y1, -0.06, CLAD); }
-        this.on(f, key, shade(col, 0.7), h.a0, h.a1, h.y1, h.y1 + 0.004, -0.06, CLAD, { skip: "t" });
+        for (const s of [0, 1]) { const a = s ? h.a1 : h.a0; this.on(f, key, dark, a - (s ? 0 : 0.004), a + (s ? 0.004 : 0), y0, h.y1, -0.06, CLAD, { skip: "b" + out }); }
+        this.on(f, key, shade(col, 0.7), h.a0, h.a1, h.y1 - 0.005, h.y1 + 0.004, -0.06, CLAD, { skip: "t" + out });
       }
     }
   };
@@ -553,8 +559,8 @@
     for (const s of [-1, 1]) {
       const m = s * (IN + cs / 2), h = cs / 2;
       if (o.log) { const p = this.pt(f, m, 0, CLAD + h * 0.8); G.lathe("logs", col, p[0], p[2], [[h * 1.05, 0], [h * 0.98, hc]], 12, { turn: 1 }); continue; }
-      on(key, col, m - h, m + h, 0, hc, c0, CLAD + (o.order ? 0.1 : 0.07));
-      if (o.order) { on(key, col, m - h - 0.03, m + h + 0.03, 0, 0.3, c0, CLAD + 0.14); on(key, col, m - h - 0.02, m + h + 0.02, hc - 0.19, hc - 0.15, c0, CLAD + 0.13, { skip: "" }); on(key, col, m - h - 0.035, m + h + 0.035, hc - 0.08, hc, c0, CLAD + 0.15, { skip: "" }); if (cs > 0.2) for (const k of [-1, 0, 1]) on(key, shade(col, 0.86), m + k * cs * 0.27 - 0.016, m + k * cs * 0.27 + 0.016, 0.42, hc - 0.28, CLAD + 0.095, CLAD + 0.104, { skip: "" }); }
+      on(key, col, m - h, m + h, 0, hc, c0, CLAD + (o.order ? 0.1 : 0.07) + (arched && ent ? 0.01 : 0));      // (before the arch's own ring, which runs down behind it)
+      if (o.order) { on(key, col, m - h - 0.03, m + h + 0.03, 0, 0.3, c0, CLAD + 0.14); on(key, col, m - h - 0.02, m + h + 0.02, hc - 0.19, hc - 0.15, c0, CLAD + 0.13, { skip: "" }); on(key, col, m - h - 0.035, m + h + 0.035, hc - 0.08, hc, c0, CLAD + 0.15, { skip: "" }); if (cs > 0.2) for (const k of [-1, 0, 1]) on(key, shade(col, 0.86), m + k * cs * 0.27 - 0.016, m + k * cs * 0.27 + 0.016, 0.42, hc - 0.28, CLAD + 0.095, CLAD + 0.117, { skip: "" }); }
     }
     if (o.log) { const p = this.pt(f, -W - 0.35, hc + cs * 0.52, CLAD + cs * 0.4), q = this.pt(f, W + 0.35, hc + cs * 0.52, CLAD + cs * 0.4); G.bar("logs", col, p, q, cs * 0.95, cs * 1.15); yt = hc + cs; }
     else if (!arched && !ent) { on(key, col, -W, W, yt, yt + cs, c0, CLAD + 0.07, { skip: "" }); on(key, shade(col, 1.03), -W - 0.05, W + 0.05, yt + cs, yt + cs + 0.06, c0, CLAD + 0.12, { skip: "" }); yt += cs + 0.06; }
@@ -580,6 +586,7 @@
   // a course round the block, broken where it is open: y0..y1, p out from the wall
   Q.belt = function (key, col, y0, y1, p, o) {
     if (y0 < 0.02) this.base = true;
+    p = Math.max(p, CLAD + 0.015);                                   // (clear of the wall's own stuff: at 5 mm a painted foot flickered through it from the gate)
     for (const f of (o && o.faces) || ["F", "B", "L", "R"]) {
       const H = this.half(f) + p, cuts = this.cut(f, (o && o.gap) || 0).concat(this.front && f === (this.o.door || "F") ? [this.front] : []).filter((c) => c.y1 > y0 + 0.01 && c.y0 < y1 - 0.01).map((c) => ({ a0: c.a0, a1: c.a1, y0: y0 - 1, y1: y1 + 1 }));
       const ext = f === "F" || f === "B" ? H : this.half(f);
@@ -1134,13 +1141,14 @@
     const free = (x, z, own) => {
       if (z < gz + 0.6 && z > gz - 0.9 || x < lx0 + 0.4 || x > lx1 - 0.4 || z > lz1 - 0.4) return false;      // (the gate's own line, and the foot of the wall)
       for (const q of this.laid) if (q !== own && inLaid(q, x, z)) return false;
+      const w = this.w(x, z); if (C.highwayDeckAt && C.highwayDeckAt(w[0], w[1])) return false;      // (nor out on the road itself, over its edge line)
       for (const r of shut) if (x > r[0] && x < r[1] && z > r[2] && z < r[3]) return false;
       for (const [L, h] of this.trails) if (segd(L, x, z) < h + 0.05) return false;
       return true;
     };
     const edge = (q, P0, P1, nx, nz) => { // a run from P0 to P1, its outside along n
       const l = Math.hypot(P1[0] - P0[0], P1[1] - P0[1]), n = Math.max(1, Math.round(l / 0.6)); let a = null;
-      const put = (s, t) => { const p = (k, e, y) => [P0[0] + (P1[0] - P0[0]) * k / n + nx * e, y, P0[1] + (P1[1] - P0[1]) * k / n + nz * e], y1 = q.y + 0.05, c = shade(col, 0.92 + 0.14 * h01(P0[0] + s, P0[1], 71)); G.face("kerb", c, p(s, 0, y1), p(t, 0, y1), p(t, W, y1), p(s, W, y1), 0, 1, 0); G.face("kerb", c, p(s, 0, 0), p(t, 0, 0), p(t, 0, y1), p(s, 0, y1), -nx, 0, -nz); G.face("kerb", c, p(s, W, 0), p(t, W, 0), p(t, W, y1), p(s, W, y1), nx, 0, nz); };
+      const put = (s, t) => { const p = (k, e, y) => [P0[0] + (P1[0] - P0[0]) * k / n + nx * e, y, P0[1] + (P1[1] - P0[1]) * k / n + nz * e], y1 = q.y + 0.05, c = shade(col, 0.92 + 0.14 * h01(P0[0] + s, P0[1], 71)), B = G.far ? null : G.bucket("kerb"), n0 = B && B.n; G.face("kerb", c, p(s, 0, y1), p(t, 0, y1), p(t, W, y1), p(s, W, y1), 0, 1, 0); G.face("kerb", c, p(s, 0, 0), p(t, 0, 0), p(t, 0, y1), p(s, 0, y1), -nx, 0, -nz); G.face("kerb", c, p(s, W, 0), p(t, W, 0), p(t, W, y1), p(s, W, y1), nx, 0, nz); if (B) B.R.push(n0, B.n, lookOf(c)); };      // (a piece: where two ways meet, two of them lie across one another)
       for (let i = 0; i < n; i++) { const k = (i + 0.5) / n, x = P0[0] + (P1[0] - P0[0]) * k + nx * 0.07, z = P0[1] + (P1[1] - P0[1]) * k + nz * 0.07, ok = free(x, z, q); if (ok && a == null) a = i; if (!ok && a != null) { put(a, i); a = null; } if (ok && i - a >= 3) { put(a, i + 1); a = null; } }
       if (a != null) put(a, n);
     };

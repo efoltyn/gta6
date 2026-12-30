@@ -67,8 +67,8 @@
     tub: [0.42, (g) => { g.model("halfTub", { fl: g.pick(25, 4), n: 1 + g.pick(26, 3), lite: g.lite }, 0, 0, 0.42); g.solid(0.33, 0.1, 0.74, 0.5); }],
     planter: [1.05, (g) => { g.model("planter", { n: g.pick(27, 3), lite: g.lite }, 0, 0, 0.42); g.solid(1.05, 0.12, 0.72, 0.55); }],
     slab: [0.95, (g) => { g.model("slabBench", null, 0, 0, 0.42); g.solid(0.95, 0.18, 0.66, 0.47); }],
-    banco: [1.0, (g) => { g.model("banco", null, 0, 0, 0.24); g.solid(1.0, 0, 0.5, 0.46); }],
-    bench: [0.85, (g) => { g.model("plankbench", null, 0, 0, 0.4); g.solid(0.85, 0.08, 0.62, 0.47); }],
+    banco: [1.0, (g) => { g.model("banco", null, 0, 0, 0.215); g.solid(1.0, 0, 0.5, 0.46); }],
+    bench: [0.85, (g) => { g.model("plankbench", null, 0, 0, 0.43); g.solid(0.85, 0.08, 0.62, 0.47); }],
     logbench: [0.9, (g) => { g.model("logbench", { n: 1 + g.pick(28, 3) }, 0, 0, 0.42); g.solid(0.9, 0.2, 0.64, 0.47); }],
     ironbench: [0.9, (g) => { g.model("bench", { wood: [0x33493c, 0x2c4436, 0x384f41] }, 0, 0, 0.42); g.solid(0.9, 0.1, 0.7, 0.47); }],
     logs: [0.95, (g) => { g.model("woodstack", { l: 1.8, h: 0.9 }, 0, 0, 0.32); g.solid(0.95, 0.06, 0.6, 0.95); }],
@@ -200,13 +200,13 @@
   // behind: three sides of fence as far as the ground is free, a gap a cart goes through, and what has been put out there
   function yard(q) {
     const { l, h, S, nx, nz, tx, tz, lotHalf, lotDeep, deep, out, open } = q; if (h(61) >= 0.75) return;
-    const free = (d) => { for (let t = -lotHalf + 0.4; t <= lotHalf - 0.3; t += 1.5) for (const n of [1.2, d / 2 + 0.6, d + 0.4]) { const x = l.cx + tx * t - nx * (lotDeep + n), z = l.cz + tz * t - nz * (lotDeep + n); if (!q.clear(x, z, 0.7) || !q.open(x, z, 1)) return false; } return true; };
+    const free = (d) => { for (let t = -lotHalf + 0.4; t <= lotHalf - 0.3; t += 1.5) for (const n of [1.2, d / 2 + 0.6, d + 0.4]) { const x = l.cx + tx * t - nx * (lotDeep + n), z = l.cz + tz * t - nz * (lotDeep + n); if (!q.clear(x, z, 0.7) || !q.open(x, z, 1) || q.house(x, z, 0.5)) return false; } return true; };
     const yd = [5.4, 4.4, 3.4].find(free); if (!yd) return;
-    const B = lotDeep + yd, L = lotHalf - 0.15, s = h(63) < 0.5 ? 1 : -1, run = (a, b, sunk) => fence(q.K, S.yard, a[0], a[1], b[0], b[1], q.high, q.lite, l.cx * 1.3 + a[0], sunk), keep = (t, n, r) => out.push({ x: l.cx + tx * t - nx * n, z: l.cz + tz * t - nz * n, r });
+    const B = lotDeep + yd, L = lotHalf - (/adobe|brick|stone|block/.test(S.yard) ? 0.28 : 0.15), s = h(63) < 0.5 ? 1 : -1, run = (a, b, sunk) => fence(q.K, S.yard, a[0], a[1], b[0], b[1], q.high, q.lite, l.cx * 1.3 + a[0], sunk), keep = (t, n, r) => out.push({ x: l.cx + tx * t - nx * n, z: l.cz + tz * t - nz * n, r });
     const stand = (t, n) => { const p = q.at(t, n); post(q.K, S.yard, p[0], p[1], q.high, q.lite); };
     // from the house's back corner out to the side line (across no path), and from there back; on the one side a cart's width is left between two posts
     for (const e of [-1, 1]) {
-      const gate = e === s, n = deep - 0.2, mid = q.at(e * (q.half + L) / 2, n), shut = L - q.half > 0.34 && open(mid[0] + q.x0, mid[1] + q.z0, 0.6), from = gate ? deep + 3 : shut ? n : deep;
+      const gate = e === s, n = deep - 0.2, mid = q.at(e * (q.half + L) / 2, n), shut = L - q.half > 0.34 && open(mid[0] + q.x0, mid[1] + q.z0, 0.6), from = gate ? deep + 3 : shut ? n : deep + 0.22;      // (past the foot of the back wall: its first board lay in the plinth's side)
       if (shut) { run(q.at(e * (q.half - 0.06), n), q.at(e * L, n), 0.08); stand(e * L, n); }
       run(q.at(e * L, from), q.at(e * L, B)); if (gate) stand(e * L, from); stand(e * L, B);
     }
@@ -233,6 +233,8 @@
     const W = F.walks && F.walks(town.id), ways = (W ? W.edges : []).map(([a, b]) => { const p = W.nodes[a], q = W.nodes[b], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [p[0], p[1], (q[0] - p[0]) / l, (q[1] - p[1]) / l, l]; }), cars = (F.parked || []).filter((c) => c.A === A);
     // off every path, and every parked car
     const open = (x, z, r) => ways.every((e) => { const t = Math.max(0, Math.min(e[4], (x - e[0]) * e[2] + (z - e[1]) * e[3])); return Math.hypot(x - e[0] - e[2] * t, z - e[1] - e[3] * t) > r; }) && !cars.some((c) => Math.hypot(c.x - x, c.z - z) < r + 2.9);
+    // the houses as they stand, not the lots they were promised: one on a lot of its own land is set back from the street, and a shop's yard behind it ran in at its window
+    const built = (A.lots || []).filter((q) => q.building && q.building.ox != null && q.building.w);
     const high = S.yard === "rails" || S.yard === "picket" ? 1.7 : 1.9, lite = C.deviceClass === "phone";
     for (const l of lay.lots.concat(lay.dead)) {
       const flats = l.hulk ? l.hulk === "tenement" || l.hulk === "block" : l.pick && l.pick.lotKind === "home" && l.pick.storeys > 2;
@@ -242,6 +244,7 @@
       const nx = l.door.nx, nz = l.door.nz, tx = -nz, tz = nx, cx = l.cx - town.x, cz = l.cz - town.z;
       const q = { K, S, l, f, out, clear, open, lite, high, nx, nz, tx, tz, cx, cz, dt: (l.door.x - l.cx) * tx + (l.door.z - l.cz) * tz, x0: town.x, z0: town.z, lane: lay.lanes.find((s) => s.name === l.street),
         half: (nx ? f.d : f.w) / 2, deep: (nx ? f.w : f.d) / 2, lotHalf: (nx ? l.d : l.w) / 2, lotDeep: (nx ? l.w : l.d) / 2,
+        house: (x, z, r) => built.some((b) => (b.cx !== l.cx || b.cz !== l.cz) && Math.abs(x - b.building.ox) < b.building.w / 2 + r && Math.abs(z - b.building.oz) < b.building.d / 2 + r),
         h: (k) => H(l.cx + k * 0.77, l.cz - k * 1.9, 0x6b), at: (t, n) => [cx + tx * t - nx * n, cz + tz * t - nz * n] };
       if (flats) { court(q); continue; }
       byWall(q); atKerb(q); sideStubs(q); yard(q);

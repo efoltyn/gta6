@@ -906,12 +906,12 @@ const hi = function (fwd, w, up) { return [fwd, w, up - lh, { x: (up + lh) / 2 -
     p.put(0, 0.24, 0, W, 0.04, L, frame);                                          // rails
     // The deck carries the collider, floor to deck: a step you walk up onto.
     const top = p.put(0, 0.28, 0, W - 0.06, 0.06, L - 0.08, canvas, { solid: true, band: seatBand(0.34), round: det() ? 0.02 : null });  // deck → 0.34
-    // SLAT SEAMS: three cross battens laid on the deck at the same 0.34, so a
+    // SLAT SEAMS: three cross battens standing 5 mm out of the deck, so a
     // sun lounger reads as a slatted frame instead of one canvas plank. Derived
     // from the length, never a magic spacing, so a long or short lounger both
     // come out evenly slatted.
     if (det()) for (let i = -1; i <= 1; i++)
-      p.put(0, 0.32, i * (L * 0.24), W - 0.10, 0.02, 0.05, frame);
+      p.put(0, 0.32, i * (L * 0.24), W - 0.10, 0.025, 0.05, frame);
     p.put(0, 0.34, L / 2 - 0.26, W - 0.20, 0.10, 0.34, P.pillow, det() ? { round: 0.045 } : null);                   // head bolster
     p.bed(L - 0.08, y + 0.34, "lounger", top);
     return p.done(W, L, 0.44, top);

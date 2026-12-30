@@ -63,7 +63,7 @@
       for(const s of [-1,1]){mass(Math.min(s*a,s*5.2),Math.max(s*a,s*5.2),0,7,-7,7);mass(Math.min(s*b,s*a),Math.max(s*b,s*a),0,3.4,rm,f);}mass(-a,a,3.4,7,-7,7);mass(-a,a,0,3.4,-7,rm);mass(-b,b,2.4,3.4,rm,f);
       K.box("concB",x,7.1,P.d,10.8,.24,14.4);
       // the porch: iron on its corners, a kerb painted for whoever backs a van up to it, the lamp in its ceiling, a camera, the bell
-      for(const s of [-1,1]){at("steel",s*(a-.02),1.7,6.98,.1,3.4,.1);for(let k=0;k<4;k++)at(k%2?"dark":"yellow",s*(a-.03),.2+k*.4,7.02,.14,.38,.1);at("steel",s*.81,1.2,f+.05,.12,2.4,.1);}
+      for(const s of [-1,1]){at("steel",s*(a-.02),1.7,6.98,.1,3.4,.1);for(let k=0;k<4;k++)at(k%2?"dark":"yellow",s*(a-.03),.2+k*.4,7.02,.14,.38,.1);at("steel",s*.795,1.2,f+.05,.13,2.4,.1);}
       at("steel",0,3.37,6.98,a*2,.1,.1);at("steel",0,2.46,f+.05,1.74,.12,.1);at("dark",0,.02,f+.5,a*2,.04,1);at("steel",0,.045,f+.02,1.5,.03,.2);
       at("steel",0,3.33,f+.55,1.5,.08,.24);at("lamp",0,3.28,f+.55,1.36,.05,.16);
       at("steel",1.25,1.3,f+.03,.2,.34,.07);at("dark",1.25,1.36,f+.075,.12,.12,.03);at("yellow",1.25,1.22,f+.075,.05,.05,.03);

@@ -43,7 +43,9 @@
 
   // ---------------------------------------------------------------- mesher
   // flat-shaded quads and triangles into growable arrays (one normal per face)
-  function Mesher() { this.p = []; this.n = []; this.c = []; this.i = []; this.v = 0; }
+  function Mesher() { this.p = []; this.n = []; this.c = []; this.i = []; this.v = 0; this.R = []; this.of = -1; }
+  // the pieces, for apart: a box or a drum is one, and any face laid by itself ([first corner, one past the last, its colour])
+  Mesher.prototype.piece = function (draw, col) { const v0 = this.of < 0 ? this.of = this.v : -1; draw.call(this); if (v0 >= 0) { this.of = -1; this.R.push(v0, this.v, col.join()); } };
   Mesher.prototype.face = function (pts, col) {
     // a convex polygon (3+ points), fanned from its first point
     const a = pts[0], b = pts[1], c = pts[pts.length - 1];
@@ -62,17 +64,20 @@
     for (const q of pts) { this.p.push(q[0], q[1], q[2]); this.n.push(nx, ny, nz); this.c.push(col[0], col[1], col[2]); }
     for (let k = 1; k < pts.length - 1; k++) this.i.push(o, o + k, o + k + 1);
     this.v += pts.length;
+    if (this.of < 0) this.R.push(o, this.v, col.join());
   };
   Mesher.prototype.quad = function (a, b, c, d, col) { this.face([a, b, c, d], col); };
   // an axis-aligned box (x0..x1, y0..y1, z0..z1); `skip` names faces left out
   Mesher.prototype.box = function (x0, x1, y0, y1, z0, z1, col, skip) {
     const s = skip || "";
+    this.piece(function () {
     if (s.indexOf("b") < 0) this.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], col);
     if (s.indexOf("t") < 0) this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], col);
     this.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], col);
     this.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], col);
     this.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], col);
     this.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], col);
+    }, col);
   };
   // a cylinder whose axis runs along x (a wheel, an axle) or z (a hand-brake wheel)
   Mesher.prototype.cyl = function (axis, cx, cy, cz, r, half, n, col, capCol) {
@@ -81,12 +86,14 @@
       const t = (k + 0.5) / n * Math.PI * 2, a = Math.cos(t) * r, b = Math.sin(t) * r;
       ring.push(axis === "x" ? [[cx - half, cy + a, cz + b], [cx + half, cy + a, cz + b]] : [[cx + a, cy + b, cz - half], [cx + a, cy + b, cz + half]]);
     }
+    this.piece(function () {
     for (let k = 0; k < n; k++) {
       const p = ring[k], q = ring[(k + 1) % n];
       this.quad(p[0], q[0], q[1], p[1], col);
     }
     this.face(ring.map(function (e) { return e[1]; }), capCol || col);
     this.face(ring.map(function (e) { return e[0]; }).reverse(), capCol || col);
+    }, col);
   };
   // the band between two rings of points (same count), one quad per gap
   Mesher.prototype.band = function (ra, rb, colOf) {
@@ -96,6 +103,8 @@
     }
   };
   Mesher.prototype.geometry = function () {
+    // no face of one piece in the plane of another's (city/facade_openings.js)
+    if (CBZ.facadeOpenings) { const L = []; for (let i = 0; i < this.R.length; i += 3) L.push(this.p, this.n, this.R[i], this.R[i + 1], this.R[i + 2]); CBZ.facadeOpenings.apart(L); }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute("normal", new THREE.Float32BufferAttribute(this.n, 3));
@@ -282,15 +291,15 @@
     const YB = 1.3, YS = 3.0, YT = 3.95, YR = 4.32;
     // ---- the side sheets: a long hexagon each side, the end slopes cut off its bottom corners
     for (const s of [-1, 1]) {
-      const x = s * XW;
+      const x = s * XW, xi = x - s * 0.01;      // (what stands on a sheet begins inside it)
       M.face([[x, YT, -ZT], [x, YS, -ZT], [x, YB, -ZB], [x, YB, ZB], [x, YS, ZT], [x, YT, ZT]], C.body);
       // the external posts, a top chord and a bottom side sill
       for (let k = -5; k <= 5; k++) {
         const z = k * 1.04;
-        M.box(Math.min(x, x + s * 0.06), Math.max(x, x + s * 0.06), YB, YT - 0.05, z - 0.05, z + 0.05, C.post, "tb");
+        M.box(Math.min(xi, x + s * 0.06), Math.max(xi, x + s * 0.06), YB, YT - 0.05, z - 0.05, z + 0.05, C.post, "tb");
       }
-      M.box(Math.min(x, x + s * 0.08), Math.max(x, x + s * 0.08), YT - 0.14, YT + 0.02, -ZT, ZT, C.post);
-      M.box(Math.min(x, x + s * 0.07), Math.max(x, x + s * 0.07), YB - 0.06, YB + 0.1, -ZB, ZB, C.post);
+      M.box(Math.min(xi, x + s * 0.08), Math.max(xi, x + s * 0.08), YT - 0.14, YT + 0.02, -ZT, ZT, C.post);
+      M.box(Math.min(xi, x + s * 0.07), Math.max(xi, x + s * 0.07), YB - 0.06, YB + 0.1, -ZB, ZB, C.post);
       // the reporting marks: a light panel low on the side, toward one end
       M.quad([x + s * 0.012, 1.75, 2.0 * s], [x + s * 0.012, 1.75, 4.2 * s], [x + s * 0.012, 2.3, 4.2 * s], [x + s * 0.012, 2.3, 2.0 * s], C.stencil);
     }
@@ -380,18 +389,18 @@
     M.quad([-XW, YB, -ZT], [XW, YB, -ZT], [XW, YB, ZT], [-XW, YB, ZT], C.dark);
     // the posts (not where the door runs), the side sill, the roof's panel seams
     for (const s of [-1, 1]) {
-      const x = s * XW, xo = x + s * 0.06;
+      const x = s * XW, xi = x - s * 0.01, xo = x + s * 0.06;      // (what stands on a sheet begins inside it)
       for (let k = -7; k <= 7; k++) {
         const z = k * 0.98;
         if (z > -2.3 && z < 2.3) continue;
-        M.box(Math.min(x, xo), Math.max(x, xo), YB + 0.1, YT - 0.06, z - 0.05, z + 0.05, C.post, "tb");
+        M.box(Math.min(xi, xo), Math.max(xi, xo), YB + 0.1, YT - 0.06, z - 0.05, z + 0.05, C.post, "tb");
       }
-      M.box(Math.min(x, x + s * 0.08), Math.max(x, x + s * 0.08), YB - 0.06, YB + 0.12, -ZT, ZT, C.post);
+      M.box(Math.min(xi, x + s * 0.08), Math.max(xi, x + s * 0.08), YB - 0.06, YB + 0.12, -ZT, ZT, C.post);
       // the sliding door (shut, a hair proud), its top track and bottom guide, two lock bars
       const xd = x + s * 0.09;
-      M.box(Math.min(x, xd), Math.max(x, xd), YB + 0.15, YT - 0.2, -1.55, 1.55, mix(C.body, [0, 0, 0], 0.08));
-      M.box(Math.min(x, x + s * 0.13), Math.max(x, x + s * 0.13), YT - 0.22, YT - 0.12, -3.3, 1.7, C.post);
-      M.box(Math.min(x, x + s * 0.12), Math.max(x, x + s * 0.12), YB + 0.08, YB + 0.18, -3.3, 1.7, C.post);
+      M.box(Math.min(xi, xd), Math.max(xi, xd), YB + 0.15, YT - 0.2, -1.55, 1.55, mix(C.body, [0, 0, 0], 0.08));
+      M.box(Math.min(xi, x + s * 0.13), Math.max(xi, x + s * 0.13), YT - 0.22, YT - 0.12, -3.3, 1.7, C.post);
+      M.box(Math.min(xi, x + s * 0.12), Math.max(xi, x + s * 0.12), YB + 0.08, YB + 0.18, -3.3, 1.7, C.post);
       for (const lz of [-0.7, 0.7]) M.box(Math.min(xd, xd + s * 0.04), Math.max(xd, xd + s * 0.04), YB + 0.3, YT - 0.35, lz - 0.03, lz + 0.03, C.steel);
       M.quad([x + s * 0.012, 2.4, 3.0 * s], [x + s * 0.012, 2.4, 6.0 * s], [x + s * 0.012, 2.9, 6.0 * s], [x + s * 0.012, 2.9, 3.0 * s], C.stencil);
     }
@@ -513,7 +522,7 @@
       qn([-hw, H, -hl], [hw, H, -hl], [hw, H, hl], [-hw, H, hl], P, [0, 1, 0]);
       qn([-hw, 0, -hl], [hw, 0, -hl], [hw, 0, hl], [-hw, 0, hl], R, [0, -1, 0]);
     } else {
-      const dep = 0.036, post = 0.15;
+      const dep = 0.036, post = 0.15, lo = 0.01;            // (lo: a box stands on its castings and carries the next one on them; its rails keep a finger back)
       // THE SIDE WALLS: trapezoid corrugation between the corner posts
       const n = Math.max(6, Math.round((L - 2 * post) / (o.lean ? 0.9 : 0.56)));
       const za0 = -hl + post, za1 = hl - post, pz = (za1 - za0) / n;
@@ -527,8 +536,8 @@
           qn([xi, yb, z3], [xo, yb, z4], [xo, yt, z4], [xi, yt, z3], F, N);          // the slope out
         }
         // the side rails, a hair proud of the wall
-        bx(Math.min(s * hw, s * (hw + 0.012)), Math.max(s * hw, s * (hw + 0.012)), 0, yb, -hl, hl, G);
-        bx(Math.min(s * hw, s * (hw + 0.01)), Math.max(s * hw, s * (hw + 0.01)), yt, H, -hl, hl, G);
+        bx(Math.min(s * hw, s * (hw + 0.012)), Math.max(s * hw, s * (hw + 0.012)), lo, yb, -hl, hl, G);
+        bx(Math.min(s * hw, s * (hw + 0.01)), Math.max(s * hw, s * (hw + 0.01)), yt, H - lo, -hl, hl, G);
       }
       // THE FRONT END (-z): corrugated across between the posts
       {
@@ -540,21 +549,21 @@
           qn([x2, yb, zi], [x3, yb, zi], [x3, yt, zi], [x2, yt, zi], S, [0, 0, -1]);
           qn([x3, yb, zi], [x4, yb, zo], [x4, yt, zo], [x3, yt, zo], F, [0, 0, -1]);
         }
-        bx(-hw, hw, 0, yb, -hl - 0.01, -hl + 0.12, G, "t");                         // bottom end rail
-        bx(-hw, hw, yt, H, -hl - 0.01, -hl + 0.12, G, "b");                         // top end rail
+        bx(-hw, hw, lo, yb, -hl - 0.01, -hl + 0.12, G, "t");                        // bottom end rail
+        bx(-hw, hw, yt, H - lo, -hl - 0.01, -hl + 0.12, G, "b");                        // top end rail
       }
       // THE DOOR END (+z): two leaves in the door frame, each with two lock
       // rods (cam keepers top and bottom), a handle, and hinges on its edge
       {
         const z = hl - 0.06, lw = (W - 2 * post) / 2;
-        bx(-hw, hw, 0, 0.2, hl - 0.14, hl + 0.005, G);                              // the door sill
-        bx(-hw, hw, H - 0.22, H, hl - 0.14, hl + 0.005, G);                         // the header
+        bx(-hw, hw, lo, 0.2, hl - 0.14, hl + 0.005, G);                             // the door sill
+        bx(-hw, hw, H - 0.22, H - lo, hl - 0.14, hl + 0.005, G);                        // the header
         for (const s of [-1, 1]) {
           const xa = s > 0 ? 0.004 : -hw + post, xb = s > 0 ? hw - post : -0.004;
           qn([xa, 0.2, z], [xb, 0.2, z], [xb, H - 0.22, z], [xa, H - 0.22, z], F, [0, 0, 1]);
           for (let r = 1; r <= 3; r++) {                                              // the leaf's pressed ribs
             const y = 0.2 + r * (H - 0.42) / 4;
-            bx(xa + 0.06, xb - 0.06, y - 0.045, y + 0.045, z, z + 0.022, P, "b");
+            bx(xa + 0.06, xb - 0.06, y - 0.045, y + 0.045, z - 0.01, z + 0.022, P);
           }
           for (const f of [0.28, 0.72]) {
             const rx = xa + (xb - xa) * f;
@@ -562,7 +571,7 @@
             bx(rx - 0.03, rx + 0.03, 1.06, 1.14, z + 0.075, z + 0.13, D, "b");        // the handle
           }
           const ex = s * (hw - post - 0.015);
-          for (const y of [0.45, 1.3, 2.15]) bx(ex - 0.03, ex + 0.03, y - 0.06, y + 0.06, z, z + 0.05, D, "b");   // hinges
+          for (const y of [0.45, 1.3, 2.15]) bx(ex - 0.03, ex + 0.03, y - 0.06, y + 0.06, z - 0.01, z + 0.05, D);   // hinges
         }
         qn([-0.006, 0.2, z + 0.002], [0.006, 0.2, z + 0.002], [0.006, H - 0.22, z + 0.002], [-0.006, H - 0.22, z + 0.002], R, [0, 0, 1]);
       }

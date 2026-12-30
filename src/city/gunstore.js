@@ -564,7 +564,7 @@
     function* coarse(mesh, cell, least) {
       const g = mesh.geometry, A = g.attributes, I = g.index && g.index.array, P = A.position && A.position.array; if (!I || !P || !A.normal || !A.color || I.length < (least || 1000) * 3) return null;
       const N = A.normal.array, C = A.color.array, nv = P.length / 3, nk = N instanceof Int8Array ? 1 : 127, ck = C instanceof Uint8Array ? 1 : 255, id = new Int32Array(nv), cells = placesOf(nv), corners = placesOf(nv);
-      const mid = new Float64Array(nv * 4), of = new Int32Array(nv), nor = new Int8Array(nv * 3), col = new Uint8Array(nv * 3); let nc = 0, n = 0;
+      const mid = new Float64Array(nv * 4), of = new Int32Array(nv), nor = new Float32Array(nv * 3), col = new Uint8Array(nv * 3), own = new Float64Array(nv).fill(-1e9); let nc = 0, n = 0;
       for (let v = 0; v < nv; v++) {
         if (v % 3000 === 2999) yield;
         const q = v * 3, x = P[q], y = P[q + 1], z = P[q + 2], key = (Math.round(x / cell) + 4194304) % 16384 * 268435456 + (Math.round(y / cell) + 8192) % 16384 * 16384 + (Math.round(z / cell) + 4194304) % 16384;
@@ -573,9 +573,12 @@
         const n0 = Math.round(N[q] * nk), n1 = Math.round(N[q + 1] * nk), n2 = Math.round(N[q + 2] * nk), c0 = Math.round(C[q] * ck), c1 = Math.round(C[q + 1] * ck), c2 = Math.round(C[q + 2] * ck);
         const a = Math.round(N[q] * nk / 64) + 2, b = Math.round(N[q + 1] * nk / 64) + 2, d = Math.round(N[q + 2] * nk / 64) + 2;
         const k2 = c * 1048576 + (a * 25 + b * 5 + d) * 4096 + (c0 >> 4 << 8 | c1 >> 4 << 4 | c2 >> 4);
-        let w = corners(k2, n); if (w < 0) { w = n++; of[w] = c; nor[w * 3] = n0; nor[w * 3 + 1] = n1; nor[w * 3 + 2] = n2; col[w * 3] = c0; col[w * 3 + 1] = c1; col[w * 3 + 2] = c2; }
-        id[v] = w;
+        let w = corners(k2, n); if (w < 0) { w = n++; of[w] = c; col[w * 3] = c0; col[w * 3 + 1] = c1; col[w * 3 + 2] = c2; }
+        id[v] = w; nor[w * 3] += n0; nor[w * 3 + 1] += n1; nor[w * 3 + 2] += n2;
       }
+      for (let v = 0; v < n; v++) { const q = v * 3, l = 127 / (Math.hypot(nor[q], nor[q + 1], nor[q + 2]) || 1); for (let i = 0; i < 3; i++) nor[q + i] = Math.round(nor[q + i] * l); }
+      yield;
+      for (let v = 0; v < nv; v++) { const q = v * 3, w = id[v]; own[w] = Math.max(own[w], P[q] * nor[w * 3] + P[q + 1] * nor[w * 3 + 1] + P[q + 2] * nor[w * 3 + 2]); }
       const X = new Uint32Array(I.length), seen = placesOf(I.length / 3); let nx = 0;
       for (let i = 0; i < I.length; i += 3) {
         if (i % 9000 === 8997) yield;
@@ -584,8 +587,12 @@
         X[nx++] = a; X[nx++] = b; X[nx++] = d;
       }
       if (nx > I.length * 0.6) return null;
-      const O = new Float32Array(n * 3); for (let v = 0; v < n; v++) { const m = of[v] * 4, w = mid[m + 3]; O[v * 3] = mid[m] / w; O[v * 3 + 1] = mid[m + 1] / w; O[v * 3 + 2] = mid[m + 2] / w; }
-      const out = new THREE.BufferGeometry(); out.setAttribute("position", new THREE.BufferAttribute(O, 3)); out.setAttribute("normal", new THREE.BufferAttribute(nor.slice(0, n * 3), 3, true)); out.setAttribute("color", new THREE.BufferAttribute(col.slice(0, n * 3), 3, true));
+      const O = new Float32Array(n * 3); for (let v = 0; v < n; v++) {
+        // (a corner goes to the middle of its cell, but its face stays as far out as it was: the tape on a carton, 4 mm proud of it, fell into the carton's side and the two flickered)
+        const m = of[v] * 4, w = mid[m + 3], x = mid[m] / w, y = mid[m + 1] / w, z = mid[m + 2] / w, a = nor[v * 3], b = nor[v * 3 + 1], d = nor[v * 3 + 2], l = a * a + b * b + d * d || 1;
+        const s = (own[v] - x * a - y * b - z * d) / l; O[v * 3] = x + a * s; O[v * 3 + 1] = y + b * s; O[v * 3 + 2] = z + d * s;
+      }
+      const out = new THREE.BufferGeometry(); out.setAttribute("position", new THREE.BufferAttribute(O, 3)); out.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(nor.subarray(0, n * 3)), 3, true)); out.setAttribute("color", new THREE.BufferAttribute(col.slice(0, n * 3), 3, true));
       out.setIndex(new THREE.BufferAttribute(n > 65535 ? X.slice(0, nx) : new Uint16Array(X.subarray(0, nx)), 1)); out.computeBoundingSphere(); out.computeBoundingBox();
       if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(out, ["normal", "color"]);
       const m2 = new THREE.Mesh(out, mesh.material); m2.name = "from afar"; m2.castShadow = false; m2.receiveShadow = mesh.receiveShadow; m2.renderOrder = mesh.renderOrder; m2.matrixAutoUpdate = false; m2.updateMatrix();

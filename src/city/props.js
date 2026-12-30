@@ -4269,7 +4269,7 @@
     const GY = 0.09;                      // pavement top (sidewalk 0.08 / lot pad 0.10)
     // PROPS_PURPOSE: sized so a ~1.8u character actually FITS lying on it —
     // these register as "bedroll" beds (vagrants sleep here; so can you).
-    const cardG = geo("campCard", () => new THREE.BoxGeometry(0.95, 0.025, 1.9));
+    const cardG = geo("campCard", () => new THREE.BoxGeometry(0.95, 0.06, 1.9));
     const emberG = geo("campEmber", () => new THREE.CircleGeometry(0.27, 8));
     const poolGeo = geo("campPool", () => new THREE.CircleGeometry(2.0, 12));
     const TARP_HEX = [0x0f2a5c, 0x26361e, 0x35383e];  // blue tarp, army surplus, grey sheet (dark: this light model lifts them a lot)
@@ -4426,7 +4426,7 @@
         const cyaw = rng() * 6.28;
         // on the drawn ground, 2 cm proud: the fixed 0.12 left the card's top
         // 7 mm over the lot pad (fighting it) or buried in the footway
-        const cardY = city.groundDecalY ? (+city.groundDecalY(p.x, p.z) || 0) + 0.0325 : 0.12;
+        const cardY = city.groundDecalY ? (+city.groundDecalY(p.x, p.z) || 0) + 0.035 : 0.12;      // (three sheets thick: its top clear of a yard's asphalt, which that does not know)
         card.position.set(p.x, cardY, p.z); card.rotation.y = cyaw; root.add(card);
         // head toward the card's local +z end (world (sin cyaw, cos cyaw))
         if (CBZ.propRegisterBed) CBZ.propRegisterBed(p.x, 0, p.z, Math.sin(cyaw), Math.cos(cyaw), 1.9, 0.14, "bedroll", null);

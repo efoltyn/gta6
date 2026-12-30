@@ -587,6 +587,7 @@
   Batch.prototype.flush = function (parent, name, opts) {
     const THREE = T(), out = [];
     opts = opts || {};
+    if (opts.apart !== false && CBZ.facadeOpenings) CBZ.facadeOpenings.apartGeos([...this.sets.values()]);      // (no face of one piece in the plane of another's)
     this.sets.forEach(function (geos, mat) {
       let n = 0;
       geos.forEach(function (g) { n += g.attributes.position.count; });
@@ -1332,7 +1333,7 @@
     wall(true, 1, !(alongX && s > 0)); wall(true, -1, !(alongX && s < 0));
     wall(false, 1, !(!alongX && s > 0)); wall(false, -1, !(!alongX && s < 0));
     B.box(olD, 0, ROOF, 0, 3.6, 0.3, 3.6);
-    B.add(new THREE.CylinderGeometry(0.3, 0.35, 0.5, 8), cm(C.warn), alongX ? -s * 1.45 : 0, DECK + PAR + 0.25, alongX ? 0 : -s * 1.45, 0, 0, Math.PI / 2);
+    B.add(new THREE.CylinderGeometry(0.3, 0.35, 0.5, 8), cm(C.warn), alongX ? -s * 1.47 : 0, DECK + PAR + 0.25, alongX ? 0 : -s * 1.47, 0, 0, Math.PI / 2);
     B.flush(g, "base-watchtower");
     K.root.add(g);
     const w = host.toWorld ? host.toWorld(b.x, b.z) : { x: b.x, z: b.z };
@@ -1635,7 +1636,7 @@
       const p = o.parent; p.remove(o); o.geometry.dispose();
       if (p !== rootG && p.children.length === 0 && p.parent) p.parent.remove(p);
     });
-    return B.flush(rootG, "base-static").length;
+    return B.flush(rootG, "base-static", { apart: false }).length;      // (each structure held its own pieces apart)
   }
   CBZ.baseKit.mergeStatic = mergeStatic;
   CBZ.baseKit.raise = raise;

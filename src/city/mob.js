@@ -3013,10 +3013,20 @@
   }
   // who is to be made, as one number each: how far (high), his row (low; CAP < 65536), so they sort with no garbage
   const CAND = new Float64Array(CAP), ROWBITS = 65536; let CN = 0, BK = 0;
+  let buildRest = 0;
   function manageRigs(dt) {
     rigAcc += dt;
     if (rigAcc >= 0.2) { rigAcc = 0; whoIsNear(); }
-    if (CBZ.cityImpactAt == null || CBZ.cityImpactAt !== CBZ.now) buildRigs();
+    if (CBZ.cityImpactAt != null && CBZ.cityImpactAt === CBZ.now) return;
+    // During gunfire the motor and exit searches need the frame. Charge
+    // distant rig work to a rolling budget instead of starting another
+    // expensive character immediately. The crowd simulation keeps running.
+    const surge = CBZ.isMobileDevice && !CBZ.cardUp && CLOCK - _shotT < 2;
+    buildRest = surge ? Math.max(0, buildRest - dt) : 0;
+    if (buildRest > 0 && !PREP && BK < CN && CAND[BK] >= 24 * 24 * 4 * ROWBITS) return;
+    const started = surge ? msNow() : 0;
+    buildRigs();
+    if (surge) buildRest = Math.min(0.09, buildRest + (msNow() - started) * 0.008);
   }
   function whoIsNear() {
     const far = bodyR(), out = (far + STAY) * (far + STAY), city = inCity() && !!CBZ.cityPostNpc && !!player(), tgt = orderTarget();
@@ -3084,11 +3094,19 @@
     R.escape = null;
     escapeCount++;
     plan(R.ped, R.threatX, R.threatZ);
+    R.plannedAt = CBZ.now;
+    R.exitX = R.ped.target.x; R.exitZ = R.ped.target.z;
     escapeCost += msNow() - t;
   }
   function startEscape(p, x, z, plan) {
     const i = p._mobAgent, R = RIGS[arig[i]], m = MOBS[amob[i]];
     if (!R || R.ped !== p || !m || R.cop || p._stormer || !p.target) return false;
+    // Repeated bangs at the same location shouldn't erase a live route
+    // and send the runner back to the provisional heading every few ticks.
+    if (CBZ.now - R.plannedAt < 650 && !p.moveOrder && !R.escape &&
+        (x - R.threatX) ** 2 + (z - R.threatZ) ** 2 < 4 &&
+        p.target.x === R.exitX && p.target.z === R.exitZ &&
+        (p.pos.x - R.exitX) ** 2 + (p.pos.z - R.exitZ) ** 2 > 2.25) return true;
     R.escape = plan; R.threatX = x; R.threatZ = z;
     p.moveOrder = null;
     if (escapeRoom()) { routeEscape(R); return true; }

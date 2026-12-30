@@ -64,7 +64,9 @@
   // ---------------------------------------------------------------------
   //  THE WRITER: flat-shaded quads into growable arrays
   // ---------------------------------------------------------------------
-  function Writer() { this.p = []; this.n = []; this.c = []; this.i = []; this.v = 0; }
+  function Writer() { this.p = []; this.n = []; this.c = []; this.i = []; this.v = 0; this.R = []; }
+  // (R: the pieces, [first corner, one past the last, what it looks like], for apart)
+  Writer.prototype.piece = function (v0, look) { this.R.push(v0, this.v, look); };
   Writer.prototype.quad = function (a, b, c, d, col) {
     // a b c d counter-clockwise seen from outside; the normal from the winding
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
@@ -76,19 +78,21 @@
   // an oriented box: centre (x, z), half extents along (hw) and across (hd)
   // its yaw (along = (sin yaw, cos yaw)), from y0 to y1
   Writer.prototype.box = function (x, z, hw, hd, yaw, y0, y1, col, colTop, noBottom) {
-    const s = Math.sin(yaw), c = Math.cos(yaw);
+    const s = Math.sin(yaw), c = Math.cos(yaw), v0 = this.v;
     const P = function (a, b) { return [x + a * s + b * c, 0, z + a * c - b * s]; };
     const A = [P(-hw, -hd), P(hw, -hd), P(hw, hd), P(-hw, hd)];
     const at = function (k, y) { return [A[k][0], y, A[k][2]]; };
     for (let k = 0; k < 4; k++) {
       const j = (k + 1) % 4;
-      this.quad(at(j, y0), at(k, y0), at(k, y1), at(j, y1), col);
+      this.quad(at(k, y0), at(j, y0), at(j, y1), at(k, y1), col);
     }
     this.quad(at(0, y1), at(1, y1), at(2, y1), at(3, y1), colTop || col);
     if (!noBottom) this.quad(at(3, y0), at(2, y0), at(1, y0), at(0, y0), col);
+    this.piece(v0, col.join());
   };
   // a beam of w x h section between two points (4 sides, no ends)
   Writer.prototype.beam = function (a, b, w, h, col) {
+    const v0 = this.v;
     let dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
     const L = Math.hypot(dx, dy, dz) || 1; dx /= L; dy /= L; dz /= L;
     let sx = -dz, sz = dx, sl = Math.hypot(sx, sz);
@@ -101,8 +105,11 @@
       const p = cs[k], q = cs[(k + 1) % 4];
       this.quad(P(a, p[0], p[1]), P(a, q[0], q[1]), P(b, q[0], q[1]), P(b, p[0], p[1]), col);
     }
+    this.piece(v0, col.join());
   };
   Writer.prototype.geometry = function () {
+    // no face of one piece in the plane of another's (city/facade_openings.js)
+    if (CBZ.facadeOpenings) { const L = []; for (let i = 0; i < this.R.length; i += 3) L.push(this.p, this.n, this.R[i], this.R[i + 1], this.R[i + 2]); CBZ.facadeOpenings.apart(L); }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute("normal", new THREE.Float32BufferAttribute(this.n, 3));
@@ -186,7 +193,7 @@
   }
   function ribbon(W, O, closed, u0, u1, y0, y1, col, colTop, colBottom) {
     // the band between lateral offsets u0 < u1, from y0 to y1: top, bottom, both sides
-    const n = O.length, segs = closed ? n : n - 1;
+    const n = O.length, segs = closed ? n : n - 1, v0 = W.v;
     const at = function (o, u, y) { return [o.x + o.nx * u, y, o.z + o.nz * u]; };
     for (let i = 0; i < segs; i++) {
       const a = O[i], b = O[(i + 1) % n];
@@ -195,6 +202,7 @@
       W.quad(at(a, u1, y0), at(b, u1, y0), at(b, u1, y1), at(a, u1, y1), col);                    // left face
       W.quad(at(b, u0, y0), at(a, u0, y0), at(a, u0, y1), at(b, u0, y1), col);                    // right face
     }
+    W.piece(v0, [col, colTop || col, colBottom || col].join("|"));      // (all of it one: a step from bay to bay would show)
   }
   function nearestYaw(pts, x, z) {
     let best = 1e9, yaw = 0;
@@ -289,8 +297,8 @@
       const bi = sd * e0, bo = sd * e1;
       // the platform: slab and its outer edge beam; the yellow edge strip
       lbox(W, f, -hl, hl, bi, bo, FL - 0.32, FL, C.concrete, C.paving, false);
-      lbox(W, f, -hl, hl, bi, sd * (mv.width / 2), D, FL - 0.32, C.concreteDark, null, true);   // down onto the girder
-      lbox(W, f, -hl, hl, sd * (e1 - 0.35), bo, FL - 0.95, FL - 0.32, C.concreteDark);
+      lbox(W, f, -hl + 0.012, hl - 0.012, sd * (e0 + 0.012), sd * (mv.width / 2), D, FL - 0.32, C.concreteDark, null, true);   // down onto the girder
+      lbox(W, f, -hl, hl, sd * (e1 - 0.35), sd * (e1 - 0.012), FL - 0.95, FL - 0.32, C.concreteDark);
       lbox(W, f, -hl, hl, bi, sd * (e0 + 0.5), FL, FL + 0.015, C.edge, C.edge, true);
       lplat(plats, f, -hl, hl, bi, bo, FL);
       // the platform screen doors: posts, the header with its display, glass,
@@ -366,7 +374,7 @@
     lbox(W, f, -hl - 0.9, hl + 0.9, e1 + 0.6, e1 + 0.72, RT - 0.25, RT + 0.5, C.fascia);
     lbox(W, f, -hl - 1.02, -hl - 0.9, -e1 - 0.72, e1 + 0.72, RT - 0.25, RT + 0.5, C.fascia);
     lbox(W, f, hl + 0.9, hl + 1.02, -e1 - 0.72, e1 + 0.72, RT - 0.25, RT + 0.5, C.fascia);
-    lbox(G, f, -hl + 2, hl - 2, -1.7, 1.7, RT + 0.3, RT + 0.85, C.glass, null, true);
+    lbox(G, f, -hl + 2.02, hl - 2.02, -1.7, 1.7, RT + 0.3, RT + 0.85, C.glass, null, true);
     for (const b of [-1.7, 1.7]) lbox(W, f, -hl + 2, hl - 2, b - 0.06, b + 0.06, RT + 0.3, RT + 0.9, C.steel, null, true);
   }
 

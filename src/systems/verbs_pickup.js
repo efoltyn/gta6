@@ -202,11 +202,26 @@
   // nothing of the game's own to copy: the item registry's model of the kind (city/itemassets.js), a small parcel for one it does not know
   const STAND = { card: "keycard", cash: "wallet", bag: "handbag", box: "parcel" };
   function standIn(kind) {
+    if (kind === "none") return new THREE.Group();      // (a pull at his sleeve: nothing comes with it)
     const g = new THREE.Group(), k = STAND[kind] || kind, make = function (q) { try { return q === "gun" ? CBZ.itemAsset(null, null, { kind: q }) : CBZ.itemAssetBaked(null, null, null, { kind: q }); } catch (e) { return null; } };
     const o = CBZ.itemAssetBaked && (make(k) || make("parcel")); if (!o) return g;
     if (o.geometry) { o.geometry.computeBoundingSphere(); o.scale.setScalar(Math.min(1, (k === "parcel" ? 0.1 : 0.2) / o.geometry.boundingSphere.radius)); }   // no more than a hand can lift
     o.castShadow = false; g.add(o); return g;
   }
+  /* A SMALL THING THAT GOES FROM HAND TO HAND (the wallet of a robbery: systems/verbs.js): held in the pinch of
+     this hand; .to(another body, hand); .drop() when it is out of sight. */
+  V.inHand = function (ch, arm, kind) {
+    const o = standIn(kind || "cash"), H = {
+      obj: o,
+      to: function (c, k) {
+        const hand = handMesh(c, k) || (c.sockets && (k === "l" ? c.sockets.leftHand : c.sockets.rightHand)); if (!hand) return H;
+        hand.updateWorldMatrix(true, false); const s = hand.matrixWorld.getMaxScaleOnAxis() || 1;
+        hand.add(o); o.scale.setScalar(1 / s); gripLocal("card", hand.userData && hand.userData.side < 0 ? -1 : 1, o.position); o.position.z -= 0.035 / s; o.rotation.set(0, 0, 0); return H;
+      },
+      drop: function () { if (o.parent) o.parent.remove(o); },
+    };
+    return H.to(ch, arm);
+  };
   function disposeCopy(P) {
     const c = P.proxy;
     if (!c) return;
@@ -349,7 +364,7 @@
     const player = !!(B && B.isPlayer);
     const lens = player && !fpActive() && lensWanted(opts) && !!CBZ.fpHands;
     const fp = player && (fpActive() || lens);
-    if (!B || opts.instant || actorDead(actor, B) || (player && playerBusy()) || (!fp && !(B.ch && B.ch.parts && B.ch.body))) {
+    if (!B || opts.instant || actorDead(actor, B) || (player && playerBusy() && !opts.over) || (!fp && !(B.ch && B.ch.parts && B.ch.body))) {
       return doneNow(B);
     }
     // one take per actor: a new one finishes the old one first (its onTaken fires)
@@ -372,10 +387,11 @@
     if (P.C) carryTimes(P);
     else if (P.fp) {
       const dur = opts.dur > 0 ? +opts.dur : (put ? 0.42 : 0.36);
-      P.T.lower = P.armed ? ARM_DIP : 0;
+      P.keep = !!(opts.keepGun && P.armed && !lens);              // (his gun stays where it points: the other hand takes it)
+      P.T.lower = P.armed && !P.keep ? ARM_DIP : 0;
       P.T.reach = dur * FP_SPLIT[0]; P.T.close = dur * FP_SPLIT[1]; P.T.lift = dur * FP_SPLIT[2];
       if (put) { P.T.reach = dur * 0.5; P.T.close = dur * 0.12; P.T.lift = dur * 0.38; }
-      P.T.raise = P.armed ? ARM_RAISE : 0;
+      P.T.raise = P.armed && !P.keep ? ARM_RAISE : 0;
     } else {
       planBody(P);
       const base = P.heightKind === "floor" ? 1.05 : P.heightKind === "table" ? 0.7 : 0.6;
@@ -383,6 +399,8 @@
       P.T.reach = dur * TP_SPLIT[0]; P.T.close = dur * TP_SPLIT[1]; P.T.lift = dur * TP_SPLIT[2];
     }
     if (put && !P.C) beginPut(P);
+    // (opts.work: it does not come off at once. He stays down that long, pulling at it, and has it at the end of that)
+    if (opts.work > 0 && !P.C && !put) { P.T.close = +opts.work; P.tug = P.point.clone(); P.tx = B.pos ? B.pos.x - P.point.x : 0; P.tz = B.pos ? B.pos.z - P.point.z : 0; const l = Math.hypot(P.tx, P.tz) || 1; P.tx /= l; P.tz /= l; }
     P.total = P.T.lower + P.T.reach + P.T.close + P.T.lift + P.T.raise;
     P.phase = P.T.lower > 0 ? "lower" : "reach";
     if (P.ch && P.ch.parts) {
@@ -936,7 +954,7 @@
   const _W = new THREE.Vector3(), _show = new THREE.Vector3(), _pocket = new THREE.Vector3();
   const _vmInv = new THREE.Matrix4(), _Hf = new THREE.Matrix4(), _M0 = new THREE.Matrix4(), _one = new THREE.Vector3(1, 1, 1);
   const _eye = new THREE.Vector3(), _hq = new THREE.Quaternion(), _pos = new THREE.Vector3(), _scl = new THREE.Vector3();
-  const FP_OUT = { hands: false, gunDip: 0, phase: "", side: "r", carry: false };
+  const FP_OUT = { hands: false, gunDip: 0, phase: "", side: "r", carry: false, keepGun: false };
   // what he is to walk off with: his hands to it, then the thing and they together (entities/carry.js fp)
   function fpCarry(P, vmObj, fistT, handR, handL) {
     const C = CBZ.carry, K = P.C, T = P.T, t = P.t, tc = T.lower + T.reach, tl = tc + T.close, te = tl + T.lift, on = K.on || (K.on = { H: null, W: P.itemMat, G: K.G, k: 0, on: null });
@@ -974,10 +992,10 @@
     if (!cam) return null;
     const T = P.T, t = P.t;
     const tr = T.lower, tc = tr + T.reach, tl = tc + T.close, te = tl + T.lift, tf = te + T.raise;
-    FP_OUT.phase = P.phase; FP_OUT.side = P.C && P.C.two ? "both" : P.hand; FP_OUT.carry = !!P.C;
+    FP_OUT.keepGun = !!P.keep; FP_OUT.phase = P.phase; FP_OUT.side = P.C && P.C.two ? "both" : P.hand; FP_OUT.carry = !!P.C;
     // the gun: down before, up after
-    FP_OUT.gunDip = !P.armed ? 0 : (t < tr ? smooth(t / T.lower) : t < te ? 1 : 1 - smooth((t - te) / T.raise));
-    FP_OUT.hands = !P.armed || (t >= tr && t < te);
+    FP_OUT.gunDip = !P.armed || P.keep ? 0 : (t < tr ? smooth(t / T.lower) : t < te ? 1 : 1 - smooth((t - te) / T.raise));
+    FP_OUT.hands = !P.armed || P.keep || (t >= tr && t < te);
     if (!FP_OUT.hands) return FP_OUT;
     if (P.C) { fpCarry(P, vmObj, fistT, handR, handL); return FP_OUT; }
 
@@ -1187,7 +1205,7 @@
     for (let i = active.length - 1; i >= 0; i--) {
       const P = active[i];
       if (!P || P.done) continue;
-      if (actorDead(P.actor, P.B) || (P.B.isPlayer && playerBusy())) { finish(P, true); continue; }
+      if (actorDead(P.actor, P.B) || (P.B.isPlayer && playerBusy() && !P.opts.over)) { finish(P, true); continue; }
       P.t += dt;
       const was = P.phase;
       P.phase = phaseOf(P);
@@ -1204,7 +1222,11 @@
         if (P.phase === "done" || was === "done") finish(P, false);
         continue;
       }
-      if (!P.grabbed && P.t >= P.T.lower + P.T.reach) grab(P);
+      if (P.tug && P.phase === "close") {
+        const u = P.t - P.T.lower - P.T.reach, h = Math.max(0, Math.sin(u * 7.5)), s = Math.sin(u * 2.1) * 0.10 * Math.min(1, u * 3);
+        P.point.set(P.tug.x + P.tx * 0.13 * h - P.tz * s, P.tug.y + 0.02 + 0.10 * h, P.tug.z + P.tz * 0.13 * h + P.tx * s);
+      }
+      if (!P.grabbed && P.t >= P.T.lower + P.T.reach + (P.tug ? P.T.close : 0)) grab(P);
       if (!P.fp) seatTP(P);
       // the copy goes into the pocket out of sight (TP: when the hand is there)
       if (!P.fp && P.proxy && P.phase === "lift" && !P.opts.keep &&

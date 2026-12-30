@@ -409,7 +409,9 @@
     let x, y; const over = function (q) { x = Math.min(W - 12, Math.round(q.x + q.w)); y = Math.round(q.y - 10); };
     if (o.deck && o.deck.length) {
       let t = null, l = null; for (const r of o.deck) if (r.x + r.w / 2 > W / 2) { if (!t || r.y < t.y) t = r; if (!l || r.x < l.x) l = r; }
-      if (up && o.exit) over(o.exit); else if (up) { x = W - 12; y = t ? Math.round(t.y - 10) : H - 214; } else { x = Math.round(l ? l.x - 12 : W - 153); y = Math.round(o.bar ? o.bar.y - 10 : H - 34); }
+      // (lying, too: the column over the way out, at the edge. It stood in the middle of the road, on whoever was talking at the window and on what he said)
+      const room = !up && o.exit && o.exit.x + o.exit.w > W * 0.7 && o.exit.y - 10 - 3 * wh - 2 * wg - 22 >= 44;
+      if ((up || room) && o.exit) over(o.exit); else if (up) { x = W - 12; y = t ? Math.round(t.y - 10) : H - 214; } else { x = Math.round(l ? l.x - 12 : W - 153); y = Math.round(o.bar ? o.bar.y - 10 : H - 34); }
     } else {
       if (!f) { x = W - (up ? 16 : 28 + (small ? 70 : 84) + gap + inner); y = H - (up ? small ? 230 : 254 : 85); }
       else if (up) { x = Math.round(f.x + f.w); y = Math.round(f.y + f.h - 3 * inner - 2 * gap - 12); }          // (over the taller of the two columns: aim, reload, swap)

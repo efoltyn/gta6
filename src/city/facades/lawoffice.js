@@ -258,7 +258,7 @@
         H.downpipes(SK, { y: pt - 0.55, col: ZINC });
       } else {
         // the portal: round posts, corbels, a beam, the vigas over them
-        const t0 = -wide / 2, t1 = wide / 2, bb = beamB, viga = function (f, t, y, o1, r) { if (H.free) H.tubeF(f, [t, y, 0], [t, y, o1], r, trim, 7, 1.35); else H.fb(f, t - r, t + r, y - r, y + r, 0, o1, trim); };
+        const t0 = -wide / 2, t1 = wide / 2, bb = beamB, viga = function (f, t, y, o1, r) { if (H.free) H.tubeF(f, [t, y, 0.03], [t, y, o1], r, trim, 7, 1.35); else H.fb(f, t - r, t + r, y - r, y + r, 0, o1, trim); };
         H.fb(df, t0, t1, -0.3, H.DECK, 0, dep, 0xa0785a); H.platF(df, t0, t1, 0, dep, H.DECK); H.porches.push({ f: df, t0: t0, t1: t1, dep: dep });
         const n = Math.max(3, Math.round(wide / 2.0));
         for (let i = 0; i <= n; i++) { const t = t0 + 0.2 + (wide - 0.4) * i / n; if (Math.abs(t) < H.doorW / 2 + 0.35) continue; lay.posts.push(t); H.columnF(df, t, dep - 0.22, H.DECK, 0.13, bb - H.DECK - 0.18, trim, 10); H.fb(df, t - 0.42, t + 0.42, bb - 0.18, bb, dep - 0.32, dep - 0.12, trim); H.solidF(df, t - 0.13, t + 0.13, H.DECK, bb, dep - 0.35, dep - 0.09); }

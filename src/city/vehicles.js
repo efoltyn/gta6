@@ -3656,6 +3656,9 @@
     if (_bodyTpl.has(key)) { lookJobs.delete(key); return true; }
     let J = lookJobs.get(key);
     if (J && J.done) { lookJobs.delete(key); if (J.value !== true) return true; J = null; }        // (it threw: the old way finds out. Made and let go of since: again)
+    // A template can finish after its car has left the queue. Release
+    // that slot even when nobody asks for that model again.
+    if (!J && lookJobs.size >= 4) for (const [id, job] of lookJobs) if (job.done) lookJobs.delete(id);
     if (!J) { if (lookJobs.size >= 4) return false; lookJobs.set(key, J = CBZ.inPieces(lookSteps(model, style, key), { name: "car " + style })); }
     return false;
   }
@@ -5955,6 +5958,7 @@
     const o = c && c._drvOut; if (!o || o.p !== p) return false; const st = o.st; st.gone = false; if (SEATS()) SEATS().claim(c, st.slot, { kind: "npc", ref: p, ambient: st });
     if (occSeatPed(c, st, p, { spawned: o.spawned })) { if (!c._occRigged) { c._occRigged = true; occRigCars++; } return true; } p.controlled = false; st.gone = true; return false;
   };
+  CBZ.vehicleDims = vehicleDims;
   CBZ.carDoorSpot = function (c) { const s = occDoorSpot(c, 1, 0, null, "driver"); return { x: s.x, z: s.z }; };
   CBZ.carOccupancyHeld = function (c) {
     if (!c || !c.occ) return null;
@@ -11851,6 +11855,29 @@
       const out = leadR + TRAFFIC_SHED_PAD;
       shedFarTraffic(camx, camz, px, pz, out * out);
     }
+    // The rotating parked, traffic, stream and sleeper queues share one
+    // build slot. Give the closest real body first refusal across all four.
+    if (CBZ.FRONTIER) {
+      let nearest = null, dist = 42 * 42;
+      const eyeY = CBZ.camera?.position?.y ?? py;
+      for (const c of CBZ.cityCars || []) {
+        if (!c || (!c._deferred && !c._sleep) || c.dead || c._clearing || !c.group?.parent || (c._world || "city") !== g.mode) continue;
+        const q = c.pos, y = q.y || 0;
+        const d = Math.min((q.x-px)**2 + (q.z-pz)**2 + (y-py)**2, (q.x-camx)**2 + (q.z-camz)**2 + (y-eyeY)**2);
+        if (d < dist) { nearest = c; dist = d; }
+      }
+      if (nearest) {
+        if (!nearest._deferred && !nearest._shed) wakeCar(nearest);
+        else if (lookReady(nearest.model) || dist < 16 * 16) {
+          const now = performance.now() / 1000;
+          if (!phone || dt <= 0.035 || now - _trafSlowAt >= (dist < 24 * 24 ? 0.10 : TRAFFIC_SLOW_GAP)) {
+            wakeCar(nearest);
+            _trafSlowAt = now;
+            return 1;
+          }
+        }
+      }
+    }
     if (!_phoneDeferred.length) return 0;
     let active = 0, moving = 0;
     const all = CBZ.cityCars || [];
@@ -12180,7 +12207,7 @@
      signals, the downtown grid) is the city's, and a car outside the city
      never has a lane. So the pass runs in every vehicle world over that
      world's own records, and the lane half is reached only in the city. */
-  let _guestFastCache = false, _guestCarsN = -1, _guestWakeX = NaN, _guestWakeZ = NaN, _guestWakeBank = 0, _hostWakeBank = 0;
+  let _guestFastCache = false, _guestCarsN = -1, _guestWakeX = NaN, _guestWakeZ = NaN;
   CBZ.onUpdate(37, function (dt) {
     if (!CBZ.vehicleModeOn(g.mode)) return;
     const cityWorld = g.mode === "city";
@@ -12225,11 +12252,11 @@
       bodyGrids();        // the ped index for the lane-brake scan and runOver (wildGrid builds on demand)
     }
     if (noSim) {
-      _guestWakeBank += dt;
+      // dt is the frame cost signal for the streaming budget. Skipped scans cost nothing.
       const _moved = isNaN(_guestWakeX) || (camx - _guestWakeX) * (camx - _guestWakeX) + (camz - _guestWakeZ) * (camz - _guestWakeZ) > 1;
       if (_moved || (_vframe & 3) === 0) {
-        wakeSlice(camx, camz, _guestWakeBank);
-        _guestWakeX = camx; _guestWakeZ = camz; _guestWakeBank = 0;
+        wakeSlice(camx, camz, dt);
+        _guestWakeX = camx; _guestWakeZ = camz;
       }
     } else {
       const _P = CBZ.player;
@@ -12239,16 +12266,7 @@
             : ((_P.vx || 0) * (_P.vx || 0) + (_P.vz || 0) * (_P.vz || 0)))
         : 0;
       const _inCombat = !!(_P && ((_P._fighting || 0) > 0 || (_P._combatT || 0) > 0));
-      if (_pSpeed2 < 64 && !_inCombat) {
-        _hostWakeBank += dt;
-        if ((_vframe & 1) === 0) {
-          wakeSlice(camx, camz, _hostWakeBank);
-          _hostWakeBank = 0;
-        }
-      } else {
-        wakeSlice(camx, camz, dt + _hostWakeBank);
-        _hostWakeBank = 0;
-      }
+      if (_pSpeed2 >= 64 || _inCombat || (_vframe & 1) === 0) wakeSlice(camx, camz, dt);
     }
     // THE DOWNTOWN GRID BOX (one road width of margin). Inside it the (N+1)^2
     // intersection grid — its signals, its stop lines, its turning — is the

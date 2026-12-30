@@ -1408,8 +1408,10 @@
       conc.push(pl);
     }
     if (o.slot) {
-      if (!addKitGlass(g, o, 0, H / 2, -A * 0.97, 0.86, H - 8, 0.06, 0, true)) {
-        glassG.push(put(new THREE.BoxGeometry(0.86, H - 8, 0.06), 0, H / 2, -A * 0.97));
+      // (upright in a wall that leans in: its face midway between two of the wall's joints, where one of them lay in it)
+      const step = A * 0.06 * 3.5 / H, out0 = (R8 + 0.02) * Math.cos(Math.PI / 8), gz = 0.03 - (out0 - (Math.floor((out0 - A * 0.97 - 0.03) / step) + 0.5) * step);
+      if (!addKitGlass(g, o, 0, H / 2, gz, 0.86, H - 8, 0.06, 0, true)) {
+        glassG.push(put(new THREE.BoxGeometry(0.86, H - 8, 0.06), 0, H / 2, gz));
       }
     }
     if (o.base) {
@@ -1780,7 +1782,7 @@
     }
     // ---- the steel and the concrete ----
     const tread = [], stl = [], core = [], lit = [];
-    core.push(put(boxM(2 * PL.N, H - 0.42, 2 * PL.N, 1), 0, H / 2 - 0.21, 0));                              // (up into the cab's floor, which is 0.45 thick: P.tower)
+    core.push(put(boxM(2 * PL.N, H - 0.432, 2 * PL.N, 1), 0, H / 2 - 0.216, 0));                              // (up to the hole in the cab's floor, whose edge is in its faces: P.tower)
     { const oct = []; for (let k = 0; k < 8; k++) { const a = (k + 0.5) * Math.PI / 4, r = Ai / Math.cos(Math.PI / 8); oct.push([Math.sin(a) * r, Math.cos(a) * r]); }
       core.push(cap(oct.reverse(), FT)); }                                  // (the plans' own winding, so it faces up)
     for (const F of PL.flights) { yield* rest();
@@ -2171,7 +2173,7 @@
       (i === 0 || i === profile.length - 2 ? clad : roof).push(q);
     }
     // gable walls: the back is solid cladding, the front is a header over the door. They end two centimetres under the roof sheet
-    const under = profile.map(function (p) { return [p[0], p[1] > eave + 0.001 ? p[1] - 0.02 : p[1]]; });
+    const under = profile.map(function (p) { return [p[0], p[1] > 0.001 ? p[1] - 0.02 : p[1]]; });
     const backShape = under.slice();
     const bw = prism(backShape, 0.3);
     bw.translate(0, 0, zB - 0.3);
@@ -3364,9 +3366,7 @@
     yield* merged(g, dark, cmat(0x3a3f45), { cast: true });
     yield* merged(g, steel, P.steelMat(0x8c9298), { cast: true });
     yield* merged(g, glassG, P.glassMat(0.4), { cast: false, receive: false });
-    const cpLineMat = cmat(0xe6e9ec).clone();
-    cpLineMat.polygonOffset = true; cpLineMat.polygonOffsetFactor = -1; cpLineMat.polygonOffsetUnits = -4;
-    yield* merged(g, white, cpLineMat, { cast: false });
+    yield* merged(g, white, cmat(0xe6e9ec), { cast: false });      // (2 cm over the deck: with an offset of its own it came through the red of the barrier's arm)
     yield* merged(g, yellow, cmat(0xe0b020), {});
     yield* merged(g, red, cmat(0xb02a20), {});
     yield* merged(g, lit, lamp(0xfff0d8, 0.15, 1.3, root), {});
@@ -5054,7 +5054,7 @@
         const gm = P.glassMat(0.3);
         for (const s of [-1, 1]) {
           const leaf = new THREE.Group();
-          const pane = new THREE.Mesh(new THREE.BoxGeometry(lw, 2.6, 0.04), gm);
+          const pane = new THREE.Mesh(new THREE.BoxGeometry(lw - 0.03, 2.6, 0.04), gm);      // (its edge in the frame)
           pane.position.y = 1.32;
           const fr = new THREE.Mesh(mergeGeos([
             put(new THREE.BoxGeometry(lw, 0.08, 0.07), 0, 2.6, 0), put(new THREE.BoxGeometry(lw, 0.1, 0.07), 0, 0.05, 0),

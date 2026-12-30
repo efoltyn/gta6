@@ -56,7 +56,7 @@
       spec = spec || {};
       const id = T[spec.design] ? spec.design : "mansion", q = Object.assign({}, T[id], spec), P = EK.prof, white = q.trim, stone = q.wall, brick = q.lay === "brick";
       const H = EK.house(ctx, { wall: stone, roof: q.roof, win: "sash", frame: 0xf2efe6, own: { lay: q.lay, trim: white, rl: "slate" } }), W = H.W, D = H.D, FH = H.FH, st = H.st, top = H.top, SK = H.SK;
-      const eh = q.ent, y1 = top + 0.06 - eh, plate = top + 0.06, foot = spec.deck != null ? spec.deck : 0.14, wide = q.front === "wide";
+      const eh = q.ent, y1 = top + 0.06 - eh, plate = top + 0.06, foot = spec.deck != null ? spec.deck : 0.15, wide = q.front === "wide";
       const fx = axes(W, wide ? "door" : null), bx = axes(W, q.bow ? "bow" : null), sx = axes(D), col1 = fx.cell * (wide ? 0.75 : 0.5), colT = wide ? [-fx.cell * 2, -col1, col1, fx.cell * 2] : q.six ? [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5].map((i) => i * fx.cell) : [];
       const pd = spec.depth || 7.8, r = Math.min(0.64, (y1 - foot) / 17.6);
       H.set({ reach: { f: q.porch ? 2.4 : pd + 0.5, r: 0.8, l: 0.8, b: q.bow ? q.bow + 1.6 : 0.8 }, rise: 4 });

@@ -167,7 +167,7 @@
        shoe that throws it clear, over a concrete splash block. Its axis is 78 mm off the wall. */
     pipeHead: function () {
       const p = DKp(), Z = 0.125;
-      p.box(0.27, 0.19, 0.045, PAINT_D, 0, 0.15, 0.0225); p.box(0.21, 0.13, 0.012, RUBBER, 0, 0.15, 0.045);      // the scupper through the wall (before a frieze of 35 mm)
+      p.box(0.27, 0.19, 0.056, PAINT_D, 0, 0.15, 0.028); p.box(0.21, 0.13, 0.012, RUBBER, 0, 0.15, 0.057);      // the scupper through the wall (before a frieze of 35 mm and a corner strip of 50)
       p.box(0.19, 0.012, 0.12, PAINT, 0, 0.088, 0.07, 0.35, 0, 0);
       // the box: a square one with a rolled rim, drawn in to the outlet
       for (const s of [-1, 1]) { p.box(0.012, 0.17, 0.2, PAINT, s * 0.144, -0.02, Z); p.box(0.3, 0.17, 0.012, PAINT, 0, -0.02, Z + s * 0.097); p.cbox(0.02, 0.022, 0.236, 0.006, PAINT_D, s * 0.15, 0.066, Z); p.cbox(0.32, 0.022, 0.02, 0.006, PAINT_D, 0, 0.066, Z + s * 0.106); }
@@ -562,30 +562,37 @@
     o = o || {}; idle = 0;
     pending.push({ k: kind, x: x, y: y, z: z, ry: Math.atan2(nx, nz), sx: o.w || 1, sy: o.h || 1, sz: o.d || 1, tint: o.tint == null ? 0xffffff : o.tint, _grp: group || null, _own: CBZ.poolOwner ? CBZ.poolOwner() : null });
   }
-  /* NO FITTING'S FACE IN THE PLANE OF THE HOUSE'S TRIM: a leader box as deep as the frieze it hangs on flickered through it. lists:
-     what the house's walls are made of, boxes [x0, x1, y0, y1, z0, z1] in its own frame. What hangs on it goes in or out by a few
-     millimetres until none of its flat fronts is level with any of them. */
-  const FLAT = {}, AWAY = [0, 0.006, -0.006, 0.012, -0.012, 0.018, 0.024];
-  function fronts(kind) {                                          // [how far out, x0, x1, y0, y1] ... of every plate that looks straight off the wall
-    if (FLAT[kind]) return FLAT[kind];
-    const g = baked(kind), p = g.attributes.position.array, n = g.attributes.normal.array, I = g.index && g.index.array, N = I ? I.length : p.length / 3, by = new Map();
+  /* NO FITTING'S FACE IN THE PLANE OF THE HOUSE'S TRIM: a leader box as deep as the frieze it hangs on flickered through it, and one
+     whose side stood level with a bracket's. lists: what the house's walls are made of, boxes [x0, x1, y0, y1, z0, z1] in its own
+     frame. What hangs on it goes in or out, and then along the wall, by a few millimetres until none of its flat faces is level with
+     any of them. */
+  const FLAT = {}, AWAY = [0, 0.006, -0.006, 0.012, -0.012, 0.018, 0.024], away = function (L) { return L.length ? AWAY.find(function (a) { return L.every(function (q) { return Math.abs(q - a) > 0.0045; }); }) || 0 : 0; };
+  // every flat plate of it: [where it lies, x or z from, to, y from, to, which way it looks], the ones that look straight off the wall (off) or along it
+  function plates(kind, off) {
+    const id = kind + (off ? "" : " along"); if (FLAT[id]) return FLAT[id];
+    const g = baked(kind), p = g.attributes.position.array, n = g.attributes.normal.array, I = g.index && g.index.array, N = I ? I.length : p.length / 3, by = new Map(), at = off ? 2 : 0, to = off ? 0 : 2;
     for (let i = 0; i < N; i += 3) {
-      const a = (I ? I[i] : i) * 3; if (n[a + 2] < 0.999) continue; const k = Math.round(p[a + 2] * 5000); let b = by.get(k); if (!b) by.set(k, b = [p[a + 2], 9, -9, 9, -9]);
-      for (let q = 0; q < 3; q++) { const v = (I ? I[i + q] : i + q) * 3; b[1] = Math.min(b[1], p[v]); b[2] = Math.max(b[2], p[v]); b[3] = Math.min(b[3], p[v + 1]); b[4] = Math.max(b[4], p[v + 1]); }
+      const a = (I ? I[i] : i) * 3, w = n[a + at]; if (off ? w < 0.999 : Math.abs(w) < 0.999) continue; const k = Math.round(p[a + at] * 5000) * Math.sign(w); let b = by.get(k); if (!b) by.set(k, b = [p[a + at], 9, -9, 9, -9, Math.sign(w)]);
+      for (let q = 0; q < 3; q++) { const v = (I ? I[i + q] : i + q) * 3; b[1] = Math.min(b[1], p[v + to]); b[2] = Math.max(b[2], p[v + to]); b[3] = Math.min(b[3], p[v + 1]); b[4] = Math.max(b[4], p[v + 1]); }
     }
-    return (FLAT[kind] = [...by.values()].filter(function (b) { return b[2] - b[1] > 0.03 && b[4] - b[3] > 0.03; }));
+    return (FLAT[id] = [...by.values()].filter(function (b) { return b[2] - b[1] > 0.03 && b[4] - b[3] > 0.03; }));
   }
   function clearOf(group, lists, ox, oz) {
     for (const r of pending) {
       if (r._grp !== group) continue; const s = Math.sin(r.ry), c = Math.cos(r.ry), X = Math.abs(s) > 0.999; if (!X && Math.abs(c) < 0.999) continue;
-      const F = fronts(r.k), d = X ? Math.sign(s) : Math.sign(c), at = (X ? r.x - ox : r.z - oz) * d, t = X ? r.z - oz : r.x - ox, e = (X ? -d : d) * r.sx, L = [];
-      if (!F.length) continue; const face = X ? (d > 0 ? 1 : 0) : (d > 0 ? 5 : 4), u = X ? 4 : 0;
+      const F = plates(r.k, true), G = plates(r.k, false); if (!F.length && !G.length) continue;
+      const d = X ? Math.sign(s) : Math.sign(c), at = (X ? r.x - ox : r.z - oz) * d, t = X ? r.z - oz : r.x - ox, e = (X ? -d : d) * r.sx, o = X ? 0 : 4, u = X ? 4 : 0, face = o + (d > 0 ? 1 : 0), near = [], L = [], M = [];
+      const over = function (a0, a1, b0, b1) { return Math.min(a1, b1) - Math.max(a0, b0) > 0.005; };
       for (const l of lists) for (const b of l) {
         const p = b[face] * d - at; if (p < -0.04 || p > 0.5 || b[u + 1] < t - 0.6 || b[u] > t + 0.6 || b[3] < r.y - 1.2 || b[2] > r.y + 1.2 * r.sy) continue;
-        for (const f of F) if (Math.abs(p - f[0] * r.sz) < 0.03 && Math.min(b[u + 1], t + Math.max(f[1] * e, f[2] * e)) - Math.max(b[u], t + Math.min(f[1] * e, f[2] * e)) > 0.005 && Math.min(b[3], r.y + f[4] * r.sy) - Math.max(b[2], r.y + f[3] * r.sy) > 0.005) L.push(p - f[0] * r.sz);
+        near.push(b); for (const f of F) if (Math.abs(p - f[0] * r.sz) < 0.03 && over(b[u], b[u + 1], t + Math.min(f[1] * e, f[2] * e), t + Math.max(f[1] * e, f[2] * e)) && over(b[2], b[3], r.y + f[3] * r.sy, r.y + f[4] * r.sy)) L.push(p - f[0] * r.sz);
       }
-      const by = L.length ? AWAY.find(function (a) { return L.every(function (q) { return Math.abs(q - a) > 0.0045; }); }) || 0 : 0;
-      if (by) { r.x += X ? d * by : 0; r.z += X ? 0 : d * by; }
+      const by = away(L); if (by) { r.x += X ? d * by : 0; r.z += X ? 0 : d * by; }
+      for (const b of near) for (const f of G) {
+        const q = b[u + (f[5] * e > 0 ? 1 : 0)] - t - f[0] * e; if (Math.abs(q) > 0.03) continue;
+        const b0 = Math.min(b[o] * d, b[o + 1] * d) - at - by, b1 = Math.max(b[o] * d, b[o + 1] * d) - at - by; if (over(b0, b1, f[1] * r.sz, f[2] * r.sz) && over(b[2], b[3], r.y + f[3] * r.sy, r.y + f[4] * r.sy)) M.push(q);
+      }
+      const go = away(M); if (go) { r.x += X ? 0 : go; r.z += X ? go : 0; }
     }
   }
   const HEAD_FOOT = 0.41, FOOT_TOP = 0.4;

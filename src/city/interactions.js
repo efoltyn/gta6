@@ -728,9 +728,19 @@
      replies on him). */
   let approachT = null;
   function nowS() { return (typeof performance !== "undefined" && performance.now ? performance.now() : Date.now()) / 1000; }
+  // your own hands are at it (a robbery, a dip, a threat: systems/verbs.js deed; on their way to his collar; on his clothes:
+  // interact.js atBody): no words until they are done
+  const atIt = () => {
+    const v = CBZ.verbs, me = CBZ.city && CBZ.city.playerActor; if (!v || !me) return false;
+    const S = v.sessionOf && v.sessionOf(me), K = v.pickupOf && v.pickupOf(CBZ.player);
+    return !!(v.deed && v.deed(me) || S && !S.tFree && (S.phase === "approach" || S.phase === "align") || K && K.opts.key === "strip");
+  };
+  // one stands at his back, and he does not know it
+  const atBack = (t) => !!(t && t.group && !t.vendor && CBZ.peopleWords && CBZ.peopleWords.behindHim && CBZ.peopleWords.behindHim(t));
   function approach(cand, rows) {
     const t = cand && cand.t;
     if (!t || cand.gunpoint) { approachT = null; return false; }
+    if (rows && rows._speak && atBack(t)) return false;
     if (t === approachT) return false;           // same approach: he has had his say
     approachT = t;
     const o = rows && rows._speak;
@@ -1012,6 +1022,7 @@
     // rows) down with it. See pilotingAircraft() above.
     if (pilotingAircraft()) { if (current) hidePanel(); holdKey = ""; holdPinTap = false; return; }
     if (dismissT > 0) { dismissT -= dt; if (dismissT <= 0) dismissedTarget = null; }
+    if (atIt()) { if (current) hidePanel(); cands.length = 0; scanGen++; holdKey = ""; holdPinTap = false; return; }
     pumpHold(dt);
     const detInterval = (CBZ.net && CBZ.net.active) ? (CBZ.player.driving ? 1 / 6 : 1 / 8) : 1 / 12;
     detAcc += dt; if (detAcc < detInterval) return; const took = detAcc; detAcc = 0;   // ~12 Hz SP (8 Hz / 6 Hz driving MP)
@@ -1120,7 +1131,7 @@
 
     // whoever the panel is offering interactions on turns to LOOK at you
     const t = pick.t;
-    if (t && t.group && !t.dead && (t.kind || t.vendor) && !(CBZ.cityIsKnockedOut && CBZ.cityIsKnockedOut(t))) t._faceT = 0.45;
+    if (t && t.group && !t.dead && (t.kind || t.vendor) && !(CBZ.cityIsKnockedOut && CBZ.cityIsKnockedOut(t)) && !atBack(t)) t._faceT = 0.45;
     under(pick, ctx);
 
     // A held person's status is separate from their office. Other ped descriptors
@@ -1410,6 +1421,12 @@
     // (with his fists up he has his hands' words for the one before him)
     if (P && ((P._fighting || 0) > 0 || P._blocking) && isPedCand(cand) && !t.dead && !gunUp() && H && H.near && !H.held()) { const r = H.near(); if (r && r.t === t && r.kind === "free") { named = { t: t, name: cardName(cand) }; return { cand: cand, t: t, name: named.name, off: r.off, set: r.set.filter((v) => v.id !== "punch") }; } }
     let L = []; try { L = listOf(cand); } catch (e) { console.error("[card]", e); } if (!L.length) return null;
+    // The door already offers this seat. Keep trunk actions, passenger
+    // choices and the fallback when another prompt has displaced the door.
+    if (cand.kind === "vehicle" && CBZ.boarding?.driverPromptFor?.(t)) {
+      L = L.filter(x => !["car-get-in", "car-boost", "car-jack"].includes(x.opt.id));
+      if (!L.length) return null;
+    }
     named = { t: t, name: cardName(cand) };
     const p = t.pos, off = p && isPedCand(cand) && !cand.held && P && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) > REACH + 0.3 ? {} : null; if (off) for (const x of L) off[x.opt.id] = true;       // (some steps too far: they stand there pale)
     return { cand: cand, t: t, name: named.name, faint: off, set: L.map((x) => ({ id: x.opt.id, label: sayHTML(wordFor(x.opt, x.label, cand)), fn: function () { fireOn(cand, x.opt); } })) };
@@ -1755,6 +1772,7 @@
     if (!econ() || !CBZ.touchMode) { handsDockOff(); return; }
     const P = CBZ.player;
     const hk = H.game ? H.game() : null;
+    if (atIt()) { handsDockOff(); return; }
     // at the booking desk his hands are tied, and he can still say how it is paid
     if (g.state === "playing" && P && !P.dead && CBZ.cityBailWords) { let W = null; try { W = CBZ.cityBailWords(); } catch (e) { W = null; } if (W) { H.dock.show(W.set, { name: W.name }); handDock = true; return; } }
     // (what follows from the word he has just said comes before everything else)
@@ -1809,7 +1827,10 @@
     if (thing && inHands) { const S = r.set || [], n = Math.max(1, 4 - thing.set.length); H.dock.show(thing.set.concat(S.length <= n ? S : S.slice(0, n - 1).concat(S[S.length - 1])), { name: thing.name, off: r.off }); handDock = true; return; }
     if (thing && !thing.last && !(asks && (asks.own || asks.s <= thing.s)) && !(body.set.length && body.d < thing.d)) { H.dock.show(thing.set, { name: thing.name }); handDock = true; return; }
     if (asks && asks.desk && !fists) { H.dock.show(asks.set, { name: asks.name, t: asks.t, off: asks.off }); handDock = true; return; }
-    if (!r && !(CBZ.cityHasGun && CBZ.cityHasGun())) {
+    // (with a gun in his hand and nobody in its sights he has the same words for whoever he stands before. He had none: to rob a
+    // man with a pistol one had to find out that one aims at him first)
+    const sights = gunUp && !!(CBZ.isADS && CBZ.isADS() || CBZ.fpsFiring && CBZ.fpsFiring());
+    if (!r && !sights && !(gunUp && (P._fighting || 0) > 0)) {
       r = H.near();
       // ONE WORD FOR THE HANDS, "Grab", at arm's length; to strike is the red button's anyway. All of them once he fights.
       // (four pills lay across everybody he came near, from five metres off: owner, 2026-12-23)
@@ -1879,7 +1900,7 @@
     pickFrom: pickFrom,   // the pure targeting step (tools/interact-pick-check.mjs)
     useOwner: useOwner,
     rowsFor: function () { return currentRows.map((r) => ({ key: r.key, hold: !!r.hold, id: r.opt && r.opt.id, label: r.label })); },
-    refresh: function () { dirty = true; },
+    refresh: function () { dirty = true; _fzCacheGen = -99; },          // (and what stands around is asked again: a place that has just begun to offer something was up to half a second late in a parked car)
     hide: hidePanel,
   };
   // tiny standalone query for cross-module use (charpanel's [I] guard)

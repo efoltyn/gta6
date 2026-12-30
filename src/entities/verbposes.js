@@ -320,14 +320,51 @@
       if (p.moving) return G_BODY | G_ARML | G_ARMR;
       return G_ALL;
     },
-    // MUG: the collar hand pulls, the other goes to the pocket
+    /* THE ROBBERY (systems/verbs.js ROB; p.rob says how far the hand-over is). A fist in his collar and the other one
+       cocked by the ear; or a gun, whose arm belongs to whoever aims it; or an open hand held out. The free hand goes
+       out for the wallet and the shoulder goes with it; then he is shoved off. */
     "a.mug": function (ch, T, p) {
-      const k = smooth(p.k);
-      stance(ch, T, 0.08 + 0.04 * k, 0.26, 0.12, -0.18, 0.15);
-      torso(T, 0.10 + 0.14 * k, -0.18 * k, 0.04 * k);
-      head(T, 0.22 * k, -0.1);
-      armsReady(T, 0);
-      return G_ALL;
+      const R = p.rob, how = R ? R.how : "fist", on = p.phase === "contact" ? smooth(p.k) : 1, off = p.phase === "release" ? smooth(p.k / 0.5) * (1 - smooth((p.k - 0.55) / 0.45)) : 0;
+      const c = R ? R.cock * on : 0, r = R ? R.reach : 0;
+      if (how === "gun") {
+        stance(ch, T, 0.05 * on, 0.20 * on, 0.13, -0.20 * on, 0.15);
+        arm(T, 1, -0.45 - 0.5 * r, 0.14, -1.0 + 0.3 * r);
+        return p.moving ? G_ARML : G_ARML | G_LEGS;
+      }
+      if (how === "ask") {
+        stance(ch, T, 0.04 * on, 0.16 * on, 0.12, -0.16 * on, 0.14);
+        torso(T, 0.05 + 0.08 * r, 0.12 * on + 0.10 * r, 0); head(T, 0.02, -0.10 * on);
+        const out = on * (R ? 1 - smooth((R.t - 1.30) / 0.24) : 1);         // (it comes down with what was put in it)
+        arm(T, 1, 0.10, 0.10, -0.35); arm(T, -1, -1.10 * out, 0.06, -0.50 * out - 0.10, 0, 0);
+        return p.moving ? G_BODY | G_ARML | G_ARMR : G_ALL;
+      }
+      stance(ch, T, 0.06 * on - 0.02 * off, 0.24 * on + 0.10 * off, 0.14, -0.24 * on - 0.08 * off, 0.16);
+      torso(T, 0.05 + 0.08 * r + 0.20 * off, -0.34 * c + 0.20 * r - 0.22 * off, 0);
+      head(T, 0.03, 0.30 * c - 0.18 * r + 0.18 * off);
+      arm(T, 1, -1.35 - 0.12 * off, 0.10, -0.42 + 0.36 * off);
+      arm(T, -1, lerp(-0.55, 0.42, c), lerp(0.14, 0.72, c), lerp(-0.85, -2.30, c));
+      return p.moving ? G_BODY | G_ARML | G_ARMR : G_ALL;
+    },
+    /* THE DIP: he stands as anybody stands who waits for something, looks the other way, and lets one shoulder down. */
+    "a.dip": function (ch, T, p) {
+      const k = p.phase === "align" ? 0.35 * smooth(p.k) : p.phase === "contact" ? 0.35 + 0.65 * smooth(p.k) : p.phase === "release" ? 1 - smooth(p.k / 0.8) : 1;
+      stance(ch, T, 0.055 * k, 0.05, 0.10, -0.10 * k, 0.11);
+      torso(T, 0.20 * k, 0.26 * k, -0.07 * k);
+      head(T, -0.10 * k, 0.62 * k);
+      arm(T, 1, 0.02, 0.08, -0.22);
+      arm(T, -1, -0.35 * k, 0.12, -0.55 * k);
+      return p.moving ? G_BODY | G_ARMR : G_ALL;
+    },
+    // THE THREAT: a step in and a finger at his chest, twice
+    "a.menace": function (ch, T, p) {
+      const k = p.phase === "align" ? 0 : p.phase === "contact" ? smooth(p.k) : p.phase === "release" ? 1 - smooth(p.k) : 1;
+      const jab = p.phase === "drive" ? Math.max(0, Math.sin(p.k * Math.PI * 4)) : 0;
+      stance(ch, T, 0.04 * k, 0.24 * k, 0.12, -0.14 * k, 0.13);
+      torso(T, 0.12 * k + 0.05 * jab, 0.24 * k + 0.10 * jab, 0);
+      head(T, 0.10 * k, -0.20 * k);
+      arm(T, 1, 0.18 * k, 0.16, -0.30);
+      arm(T, -1, -1.42 * k + 0.10 * (1 - jab) * k, 0.02, -0.62 + 0.46 * jab * k);
+      return p.moving ? G_BODY | G_ARMR : G_ALL;
     },
     // SHOVE: load (sink, arms fold, lean in) -> explode (rear leg drives,
     // hips come through, arms punch out)
@@ -494,13 +531,28 @@
       armsReady(T, 0.3 * k);
       return p.moving ? (G_BODY | G_ARML | G_ARMR) : G_ALL;
     },
+    /* ROBBED: both hands go up beside his face; one of them comes down for the wallet and his eyes with it, and goes up
+       again; then he is let go, or shoved off his line. */
     "t.mugged": function (ch, T, p) {
-      const k = smooth(p.k);
-      stance(ch, T, -0.02 * k, 0.02, 0.08, -0.08, 0.08);
-      torso(T, -0.14 * k, 0.1 * k, 0);
-      head(T, -0.18 * k, 0.2 * k);
-      armsReady(T, 0.2);
-      arm(T, -1, -1.25 * k - 0.1, 0.55 * k, -1.7 * k);   // the flinch hand, up by the face
+      // (under a gun they are up already)
+      const R = p.rob, k = R && R.how === "gun" ? 1 : p.phase === "contact" ? smooth(p.k) : p.phase === "align" ? 0 : 1, fist = R && R.how === "fist", g = R && R.give ? -1 : 1;
+      const off = p.phase === "release" && fist ? smooth(p.k / 0.35) * (1 - 0.7 * smooth((p.k - 0.5) / 0.5)) : 0;
+      const tr = Math.sin(p.t * 21) * 0.012, dig = R ? R.dig : 0, up = k * (1 - 0.5 * off);
+      stance(ch, T, 0.01 * k + 0.03 * off, 0.02 - 0.10 * off, 0.10, -0.10 * k - 0.24 * off, 0.11);
+      torso(T, -0.10 * k * (fist ? 1.4 : 1) + 0.10 * dig + tr - 0.22 * off, 0.10 * dig * g, 0);
+      head(T, -0.10 * k + 0.42 * dig, 0.20 * dig * g + tr);
+      arm(T, 1, -0.90 * up - 0.10, 0.10 + 0.50 * up, -2.05 * up - 0.10);
+      arm(T, -1, -0.90 * up - 0.10, 0.10 + 0.50 * up, -2.05 * up - 0.10);
+      return G_ALL;
+    },
+    // THREATENED: he leans away from the finger, a hand comes up between them
+    "t.menaced": function (ch, T, p) {
+      const k = p.phase === "contact" ? smooth(p.k) : p.phase === "align" ? 0 : p.phase === "release" ? 1 - 0.5 * smooth(p.k) : 1, tr = Math.sin(p.t * 19) * 0.01;
+      stance(ch, T, 0.02 * k, 0.02, 0.10, -0.20 * k, 0.11);
+      torso(T, -0.16 * k + tr, -0.12 * k, 0);
+      head(T, -0.10 * k, 0.10 * k);
+      arm(T, 1, -0.75 * k, 0.10 + 0.22 * k, -1.75 * k);
+      arm(T, -1, -0.55 * k, 0.10 + 0.30 * k, -1.60 * k);
       return G_ALL;
     },
     // SHOVED: the chest takes it, the arms fly forward, a foot steps back

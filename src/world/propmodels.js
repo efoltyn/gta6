@@ -142,7 +142,7 @@
   /* A TREE'S GRATE, 1.24 m square: two castings round an opening, slots in two rows between a rim and two rings, bark mulch under it. */
   X.grate = function (b) {
     const IRON = 0x37332f, RUST = 0x4d3a2b, MULCH = 0x2b2119, Q = 1.24; b.role("keep", "metal");
-    b.box(Q - 0.04, 0.004, Q - 0.04, MULCH, 0, 0.003, 0, 0, 0, 0, CL);
+    b.box(Q - 0.04, 0.011, Q - 0.04, MULCH, 0, 0.0065, 0, 0, 0, 0, CL);      // (a finger over the paving: where it meets a red kerb it was in the paint)
     for (const s of [-1, 1]) { b.box(Q, 0.022, 0.045, IRON, 0, 0.011, s * (Q / 2 - 0.0225), 0, 0, 0, CL); b.box(0.045, 0.022, Q - 0.09, IRON, s * (Q / 2 - 0.0225), 0.011, 0, 0, 0, 0, CL); b.box(0.016, 0.0225, 0.36, 0x211e1b, 0, 0.0115, s * 0.42, 0, 0, 0, CL); }
     const hoop = function (r0, r1, hex) { b.lathe([[r0, 0.004], [r0, 0.021], [r1, 0.021], [r1, 0.004]], 24, hex, 0, 0, 0, 0, 0, 0, CL); }; hoop(0.235, 0.27, RUST); hoop(0.40, 0.425, IRON);
     ring(16, 0.336, function (x, z, a) { b.box(0.034, 0.016, 0.135, IRON, x, 0.0115, z, 0, a, 0, CL); });
@@ -287,7 +287,7 @@
       b.tube([[x, H + 0.0, 0], [e * (L / 2 + 0.35), H * 0.47, 0.01], [e * (L / 2 + 0.72), 0.07, 0]], 0.0045, 4, RO, CL); PEG(b, e * (L / 2 + 0.72), 0, e * HP); for (const s of [-1, 1]) PEG(b, e * (L / 2 - 0.02), s * (W + 0.14), s > 0 ? 0 : PI);
     }
     b.rod(-L / 2, H - 0.012, 0, L / 2, H - 0.012, 0, 0.005, 5, RO, CL);
-    b.cloth(8, 6, function (u, v) { return [-L / 2 + 0.06 + u * (L + 0.34), 0.014 + 0.010 * Math.abs(sin(u * 13 + v * 5)), (v - 0.5) * (2 * W - 0.14)]; }, 0x3a4336, CL);
+    b.cloth(8, 6, function (u, v) { return [-L / 2 + 0.06 + u * (L - 0.02), 0.014 + 0.010 * Math.abs(sin(u * 13 + v * 5)), (v - 0.5) * (2 * W - 0.14)]; }, 0x3a4336, CL);
     // what is in it: a sleeping bag somebody got out of, a rucksack, a bag of clothes in the mouth
     b.blob(14, 9, function (x, y, z) { return [x * 0.86, Math.max(-0.4, y) * (0.115 + 0.035 * sin(x * 9)) + 0.065, z * (0.23 + 0.025 * sin(x * 7))]; }, 0x6b2f2a, -0.14, 0.035, -0.21, 0, 0.04, 0, CL); b.blob(9, 7, function (x, y, z) { return [x * 0.14, Math.max(-0.6, y) * 0.07 + 0.045, z * 0.18]; }, 0xb9b3a4, -0.86, 0.04, -0.20, 0, 0, 0, CL);
     b.blob(10, 8, function (x, y, z) { return [x * 0.24, y * 0.15, z * 0.13]; }, 0x2b2b2e, -0.55, 0.16, 0.22, 0, 0, 0, CL); b.box(0.20, 0.07, 0.17, 0x232327, -0.52, 0.29, 0.21, 0, 0, 0, { b: 0.02, clean: true }); b.blob(11, 8, function (x, y, z) { const r = 1 + 0.09 * sin(x * 8) * cos(z * 7); return [x * 0.20 * r, Math.max(-0.75, y) * 0.12 * r + 0.05, z * 0.16 * r]; }, 0x4d5a6e, 0.72, 0.07, 0.22, 0, 0, 0, CL);

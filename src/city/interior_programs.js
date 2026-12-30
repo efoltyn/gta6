@@ -500,11 +500,12 @@
     const top = r.y < 0.1 ? r.y + 0.15 : r.y + (fin || FINISH);
     h.b.lbox(cx(r), top - 0.02, cz(r), w, 0.04, d, P.floor, { cast: false, mat: shellFloorMat(P.floor) });
     if (dark) return;
-    // FLUSH with the slab's underside (fh - 0.20), 1 cm deep: from the street
+    // FLUSH with the slab's underside (fh - 0.20), 4 mm deep (a program's own
+    // strips are 1 cm deep, and one may cross it): from the street
     // it is the lit ceiling of the floor; walked into, the fit-out's finished
     // ceiling (at ceil - 0.012) covers it and its own fixtures take over. The
     // old strip hung 8 cm below that ceiling as a glowing slab in mid-air.
-    const m = h.b.lbox(cx(r), r.y + ceilOff(h, r.y), cz(r), Math.min(w * 0.6, 8.0), 0.01, 0.5, P.light,
+    const m = h.b.lbox(cx(r), r.y + ceilOff(h, r.y) + 0.003, cz(r), Math.min(w * 0.6, 8.0), 0.004, 0.5, P.light,
       { emissive: P.light, ei: 0.32, cast: false });
     ceilingStrip(m);
   }
@@ -3381,7 +3382,7 @@
       }
     }
 
-    shell(h, r);
+    shell(h, r, true);      // (the corridor hangs its own strip light, below)
     const anchors = [], beds = [];
     // a wall RUNNING along the corridor at a fixed cross coordinate
     const wallRun = function (crossAt, a, b2, gap, gapW) {
@@ -3694,7 +3695,7 @@
     // card reader beside the opening on the office side
     { const lf = A0.at(D0 + 0.5, 0.5 + 0.03);
       h.b.lbox(lf.x, y + 1.03, lf.z, A0.along ? 0.92 : 0.04, 2.04, A0.along ? 0.04 : 0.92, 0x4a5058, { cast: false });
-      const cr = A0.at(D0 - 0.07, 0.75);
+      const cr = A0.at(D0 - PWT / 2 - 0.006, 0.75);      // (on the wall: its face was the wall's)
       h.b.lbox(cr.x, y + 1.2, cr.z, A0.along ? 0.02 : 0.08, 0.12, A0.along ? 0.08 : 0.02, 0x14181e, { cast: false });
       h.b.lbox(cr.x - A0.nx * 0.012, y + 1.24, cr.z - A0.nz * 0.012, A0.along ? 0.004 : 0.03, 0.012, A0.along ? 0.03 : 0.004, 0x39d98a, { cast: false, emissive: 0x39d98a, ei: 0.8 }); }
     // THE CONTROL ROOM: the old program on its own rect, arriving through that door
@@ -5391,10 +5392,8 @@
       const n = Math.max(1, Math.ceil((b2 - a) / seg)), st = (b2 - a) / n;
       for (let q = 0; q < n; q++) {
         const lap = opt.lap || 0, c0 = a + st * q - lap, c1 = a + st * (q + 1) + lap;
-        // (what laps its neighbours never lies in their plane: four depths, 0.3 mm apart, by row and by piece)
-        const off = face - (lap ? e.s * ((opt.row & 1) * 2 + (q & 1)) * 0.0003 : 0);
-        if (e.axis === "d") F.fbox(kind, off, (c0 + c1) / 2, y0 - lap, y1 + lap, proud, c1 - c0, col, mask);
-        else F.fbox(kind, (c0 + c1) / 2, off, y0 - lap, y1 + lap, c1 - c0, proud, col, mask);
+        if (e.axis === "d") F.fbox(kind, face, (c0 + c1) / 2, y0 - lap, y1 + lap, proud, c1 - c0, col, mask);
+        else F.fbox(kind, (c0 + c1) / 2, face, y0 - lap, y1 + lap, c1 - c0, proud, col, mask);
       }
     }
     return runs;
@@ -5410,11 +5409,10 @@
       if (c.yt > 0 && c.yt < F.CL) ys.push(c.yt);
     }
     ys.sort(function (p, q) { return p - q; });
-    let row = 0;      // (of those that are drawn: two doors of one height made a row of nothing, and the ones above and below it lay in one plane)
     for (let i = 0; i < ys.length - 1; i++) {
       const y0 = ys[i], y1 = ys[i + 1];
       if (y1 - y0 < 0.01) continue;
-      stateRun(F, e, y0, y1, 0.006, "plaster", col, { exact: true, lap: 0.003, row: row++, seg: 2.2, min: 0.02, mask: e.axis === "d" ? F.nbit(e.s, 0) : F.nbit(0, e.s) });      // (lap: edge on edge the wall showed a dotted crack at every door's height)
+      stateRun(F, e, y0, y1, 0.006, "plaster", col, { exact: true, lap: 0.001, seg: 2.2, min: 0.02, mask: e.axis === "d" ? F.nbit(e.s, 0) : F.nbit(0, e.s) });      // (lap: edge on edge the wall showed a dotted crack at every door's height)
     }
   }
   function stateTrim(F, room) {
@@ -6050,8 +6048,12 @@
       // the box's +z face looks along (sin yaw, cos yaw)
       const front = Math.sin(yaw) * nx + Math.cos(yaw) * nz > 0 ? 16 : 32;
       const mask = face ? front : 63 & ~(front === 16 ? 32 : 16);
-      finOBox(F, kind, mx, y0, y1, mz, L + 0.004, dep, yaw, colr, mask);
+      // (a sheet of plaster laps the next one's joint by a finger, behind it: end to end they let the light through in specks)
+      finOBox(F, kind, mx, y0, y1, mz, L + (kind === "plaster" ? 0.024 : 0.004), dep, yaw, colr, mask);
     };
+    // OVER A PASSAGE THE CURVE RUNS ON from its head to the ceiling, plaster and cornice and all. (A straight block over
+    // each passage stood there: where the curve slants, its corner hung a metre out into the room)
+    const HEAD = DOOR_H + 0.3;
     let facets = 0;
     const trimSegs = [];
     for (let i = 0; i < N; i++) {
@@ -6060,13 +6062,28 @@
       // the facet's drawn box: from WALL_INSET behind the chord (the plaster
       // skin is the face you see, 6 mm in front of the chord) to T behind it
       const wallOff = -(T + WALL_INSET) / 2, wallDep = T - WALL_INSET;
-      for (const [u, v, win] of splitWindows(A0, C0, pieces(A0, C0))) {
+      const whole = pieces(A0, C0);
+      for (let k = 0, at = 0; k <= whole.length; k++) {
+        const to = k < whole.length ? whole[k][0] : 1;
+        if (to - at > 1e-4) {
+          const a = lerp(A0, C0, at), c = lerp(A0, C0, to), m = lerp(A0, C0, (at + to) / 2);
+          const B = bands.find(function (q) { const x = q.along ? m.l : m.d; return onSide(q.g, m) && x > q.b0 && x < q.b1; });
+          if (B) {
+            seg(a, c, HEAD, H, wallOff, wallDep, paint, OVAL_WALL);
+            fseg("plaster", a, c, HEAD, H, 0.003, 0.006, paint, true);
+            (B.arc || (B.arc = [a])).push(c);
+            trimSegs.push({ a: a, c: c, win: true });
+          }
+        }
+        if (k < whole.length) at = whole[k][1];
+      }
+      for (const [u, v, win] of splitWindows(A0, C0, whole)) {
         const a = lerp(A0, C0, u), c = lerp(A0, C0, v);
         // The sash is in the outside wall. Run the room floor right up
         // to its sill. A second waist-high wall here left an unsupported
         // pocket between the curve and the window up to two metres deep.
         const bottom = win ? win.yt : 0;
-        const fm = seg(a, c, bottom, H, wallOff, wallDep, col, OVAL_WALL);
+        const fm = seg(a, c, bottom, H, wallOff, wallDep, paint, OVAL_WALL);
         fseg("plaster", a, c, bottom, H, 0.003, 0.006, paint, true);
         if (win) {
           if (!win.arc.length) win.arc.push(a);
@@ -6134,12 +6151,27 @@
         for (const i of [a, b, c]) verts.push(ring[i].x, F.Y + w.yt - 0.004, ring[i].y);      // (4 mm under the wall's own underside over the light, not in its plane)
       }
     }
-    if (verts.length) {
+    const overhead = function (list, tone) {
+      if (!list.length) return;
       const geo = new Three.BufferGeometry();
-      geo.setAttribute("position", new Three.Float32BufferAttribute(verts, 3));
+      geo.setAttribute("position", new Three.Float32BufferAttribute(list, 3));
       geo.computeVertexNormals();
-      b.group.add(new Three.Mesh(geo, CBZ.cmat(PAINT_WOOD)));
+      b.group.add(new Three.Mesh(geo, CBZ.cmat(tone)));
+    };
+    overhead(verts, PAINT_WOOD);
+    // the passages' own ceilings, from the curve back to the room's wall
+    const heads = [];
+    for (const B of bands) {
+      if (!B.arc) continue;
+      const first = B.arc[0], last = B.arc[B.arc.length - 1];
+      const ring = B.arc.concat(B.along ? [{ d: B.g.to, l: last.l }, { d: B.g.to, l: first.l }] : [{ d: last.d, l: B.g.to }, { d: first.d, l: B.g.to }]).map(function (p) { const q = F.P(p.d, p.l); return new Three.Vector2(q.x, q.z); });
+      for (const t of Three.ShapeUtils.triangulateShape(ring, [])) {
+        const [i, j, k] = t.map(function (n) { return ring[n]; });
+        const down = (j.x - i.x) * (k.y - i.y) - (j.y - i.y) * (k.x - i.x) > 0;                        // (its face looks down, whichever way the room is turned)
+        for (const q of down ? [i, j, k] : [i, k, j]) heads.push(q.x, F.Y + HEAD - 0.004, q.y);
+      }
     }
+    overhead(heads, paint);
     F.late.push(function () {
       for (let i = 0; i < trimSegs.length; i++) {
         const t = trimSegs[i], a = t.a, c = t.c;
@@ -6172,30 +6204,23 @@
       const g = ov.doors[i];
       for (const e of [-1, 1]) {
         const c = g.c + e * (g.w / 2 + 0.16 + T / 2);
-        const p = hit(g.dir, c);
+        // (from where BOTH its faces are behind the curve: from its middle, one edge stood out into the room, a dark slit beside the door)
+        const p = [hit(g.dir, c - T / 2), hit(g.dir, c + T / 2)].filter(Boolean).sort(function (x, y) { return Math.abs(g.dir[0] === "d" ? y.d - dc : y.l - lc) - Math.abs(g.dir[0] === "d" ? x.d - dc : x.l - lc); })[0];
         if (!p) continue;
         if (g.dir === "d+" || g.dir === "d-") {
           const a = Math.min(p.d, g.to), z2 = Math.max(p.d, g.to);
-          if (z2 - a > 0.05) { F.box((a + z2) / 2, c, 0, H, z2 - a, T, col, { cast: true, solid: true, los: true, inner: true, shrink: frameShrink(F, { l0: WALL_INSET, l1: WALL_INSET, d0: WALL_INSET, d1: WALL_INSET }) }); F.fbox("plaster", (a + z2) / 2, c, 0, H, z2 - a, T + 0.012, paint); }
+          if (z2 - a > 0.05) { F.box((a + z2) / 2, c, 0, HEAD, z2 - a, T, paint, { cast: true, solid: true, los: true, inner: true, shrink: frameShrink(F, { l0: WALL_INSET, l1: WALL_INSET, d0: WALL_INSET, d1: WALL_INSET }) }); F.fbox("plaster", (a + z2) / 2, c, 0, HEAD, z2 - a, T + 0.012, paint, 63 & ~4); }
         } else {
           const a = Math.min(p.l, g.to), z2 = Math.max(p.l, g.to);
-          if (z2 - a > 0.05) { F.box(c, (a + z2) / 2, 0, H, T, z2 - a, col, { cast: true, solid: true, los: true, inner: true, shrink: frameShrink(F, { d0: WALL_INSET, d1: WALL_INSET, l0: WALL_INSET, l1: WALL_INSET }) }); F.fbox("plaster", c, (a + z2) / 2, 0, H, T + 0.012, z2 - a, paint); }
+          if (z2 - a > 0.05) { F.box(c, (a + z2) / 2, 0, HEAD, T, z2 - a, paint, { cast: true, solid: true, los: true, inner: true, shrink: frameShrink(F, { d0: WALL_INSET, d1: WALL_INSET, l0: WALL_INSET, l1: WALL_INSET }) }); F.fbox("plaster", c, (a + z2) / 2, 0, HEAD, T + 0.012, z2 - a, paint, 63 & ~4); }
         }
       }
-      // an arch head over the gap in the curve
       const q = hit(g.dir, g.c);
       if (q) {
         const alongD = g.dir === "d+" || g.dir === "d-";
         const from = alongD ? q.d : q.l, mid = (from + g.to) / 2;
         stateOpening(F, alongD ? F.P(mid, g.c) : F.P(g.c, mid), alongD ? Math.abs(F.tx) > 0.5 : Math.abs(F.nx) > 0.5,
           g.w, DOOR_H, Math.abs(g.to - from) + 0.4, "passage", "the Oval's passage", false);
-        if (alongD) {
-          F.box((q.d + g.to) / 2, g.c, DOOR_H + 0.3, H, Math.abs(g.to - q.d), g.w + 0.3, col, { cast: true, shrink: frameShrink(F, { l0: WALL_INSET, l1: WALL_INSET, d0: WALL_INSET, d1: WALL_INSET, y0: WALL_INSET }) });
-          F.fbox("plaster", (q.d + g.to) / 2, g.c, DOOR_H + 0.3, H, Math.abs(g.to - q.d), g.w + 0.308, paint, 63 & ~F.nbit(0, 1) & ~F.nbit(0, -1));
-        } else {
-          F.box(g.c, (q.l + g.to) / 2, DOOR_H + 0.3, H, g.w + 0.3, Math.abs(g.to - q.l), col, { cast: true, shrink: frameShrink(F, { d0: WALL_INSET, d1: WALL_INSET, l0: WALL_INSET, l1: WALL_INSET, y0: WALL_INSET }) });
-          F.fbox("plaster", g.c, (q.l + g.to) / 2, DOOR_H + 0.3, H, g.w + 0.308, Math.abs(g.to - q.l), paint, 63 & ~F.nbit(1, 0) & ~F.nbit(-1, 0));
-        }
       }
     }
     return { facets: facets, surf: surf, bays };
@@ -6273,7 +6298,6 @@
           }
         }
       };
-      B.still = true;      // (its plaster is all that stands before its walls: no pull by the slope, or the frames and casings of the next room come through as dotted lines, city/fitout.js stillMat)
       if (info.fin) lay(info.fin, null, null, true);
       const dec = info.decals || [];
       for (let i = 0; i < dec.length; i++) { const q = dec[i]; if (q.wall) { if (B.decalWall) B.decalWall(q.id, q.x, q.y, q.z, q.w, q.h, q.nx, q.nz, 0.6, q.uv); } else if (B.decal) B.decal(q.id, q.x, q.z, q.w, q.d, q.y, q.yaw); }
@@ -7791,9 +7815,9 @@
     // `alongLat` = the wall runs laterally.
     function doorway(D, l, gw, alongLat, into) {
       const hd = 2.25;
-      for (const s of [-1, 1]) {
-        if (alongLat) B(A.at(D, l + s * (gw / 2 + 0.04)), 0, 0.08, hd, PWT + 0.05, FED.steel);
-        else B(A.at(D + s * (gw / 2 + 0.04), l), 0, PWT + 0.05, hd, 0.08, FED.steel);
+      for (const s of [-1, 1]) {      // (each jamb stands 1 cm into the opening, before the wall's own end)
+        if (alongLat) B(A.at(D, l + s * (gw / 2 + 0.035)), 0, 0.09, hd, PWT + 0.05, FED.steel);
+        else B(A.at(D + s * (gw / 2 + 0.035), l), 0, PWT + 0.05, hd, 0.09, FED.steel);
       }
       // the head, then a REAL door in the opening (it used to be a leaf
       // painted standing open against the wall: a door you could not shut),
@@ -8671,7 +8695,8 @@
         const len = s[1] - s[0];
         if (len < 0.05) continue;
         wb((s[0] + s[1]) / 2, 0, 0, H, len, CV_WT, hex, { solid: true });
-        for (const sd of [-1, 1]) wb((s[0] + s[1]) / 2, sd * (CV_WT / 2 + 0.01), 0, 0.14, len, 0.02, skirt);
+        const b0 = s[0] + (s[0] > lo ? 0.11 : 0), b1 = s[1] - (s[1] < hi ? 0.11 : 0);      // (from casing to casing: 1 cm into each)
+        if (b1 - b0 > 0.02) for (const sd of [-1, 1]) wb((b0 + b1) / 2, sd * (CV_WT / 2 + 0.01), 0, 0.14, b1 - b0, 0.02, skirt);
         CIVIC.walls++;
       }
       for (const g of G) {
@@ -9113,7 +9138,7 @@
       for (let i = 1; i <= n; i++) {
         const top = base + i * rise - F.y, dc = dStart + (i - 0.5) * go, dFront = dStart + (i - 1) * go;
         F.box(dc, lc, 0, top, W, go + 0.004, MARBLE, { stair: true, cast: i === n });
-        F.box(dFront + 0.035, lc, top - 0.03, 0.03, W + 0.04, 0.07, NOSE, { stair: true });
+        F.box(dFront + 0.025, lc, top - 0.026, 0.03, W + 0.04, 0.07, NOSE, { stair: true });      // (8 mm before the riser, 4 mm over the tread)
         F.box(dc, lc, top, 0.012, 1.9, go - 0.02, CV.red, { stair: true });
         F.box(dFront + 0.07, lc, top + 0.012, 0.012, 1.98, 0.012, CV.gold, { stair: true });
         F.solidRect(dc - go / 2, dc + go / 2, lo, hi, -0.05, top);

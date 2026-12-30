@@ -300,7 +300,7 @@
     }
     let ok = false;
     if (V && V.knockdown) {
-      try { ok = !!V.knockdown(a, { dir, ko: !conscious, dur: secs, power: o.power != null ? o.power : 0.7, noKo: !koMode() }); } catch (e) { ok = false; }
+      try { ok = !!V.knockdown(a, { dir, tased: o.tased || 0, speed: o.speed || 0, ko: !conscious, dur: secs, power: o.power != null ? o.power : 0.7, noKo: !koMode() }); } catch (e) { ok = false; }
     }
     if (!ok && koMode()) a.ko = Math.max(a.ko || 0, secs);
   }
@@ -498,7 +498,16 @@
     R.lastHitT = clock;
     if (R.band) cancel(R);
     wake(R);
-    if (!isPlayer(a) && !(o && o.fall === false)) fallDown(a, secs, o || _bo, true);
+    if (!isPlayer(a) && !(o && o.fall === false)) {
+      o = o || {};
+      // which way he goes over: his own run if he was running, else the shot's; nobody said where it came from: from whoever fired it
+      const p = posOf(a), q = posOf(o.by || null), vx = a._vx || 0, vz = a._vz || 0, sp = Math.hypot(vx, vz);
+      let dx = o.dirX, dz = o.dirZ;
+      if (dx == null && dz == null && p && q) { dx = p.x - q.x; dz = p.z - q.z; }
+      if (sp > 2) { dx = vx; dz = vz; }
+      // (the current stops a while before he can get up)
+      fallDown(a, secs, { by: o.by || null, cause: o.cause || "taser", dirX: dx, dirZ: dz, speed: sp, power: o.power, tased: Math.max(1.6, Math.min(5, secs - 1.1)) }, true);
+    }
     return true;
   };
 

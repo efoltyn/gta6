@@ -1000,7 +1000,7 @@
       const sp = m && m.userData.torsoPart;
       if (!sp || sp.skin == null) continue;
       sp.skin = skin;
-      if (!m.userData.limbPaint && m.geometry && m.geometry.userData && m.geometry.userData.torso) m.geometry = partGeometry(m);
+      if (!m.userData.limbPaint && m.geometry && m.geometry.userData && m.geometry.userData.torso) wearPart(m);
     }
   }
   CBZ.humanDressed = dressed;
@@ -6098,6 +6098,15 @@
     g.morphTargetsRelative = true;
     g.userData.pelvisFollow = true;
   }
+  /* A CUT IS PUT ON WITH ITS WEIGHTS. A body built far off has hips without the four shapes; dressed again up close it was
+     handed the ones that have them, and a mesh whose geometry has shapes and which has no weights throws in the renderer:
+     one such man in sight and the whole frame was not drawn. */
+  function wearPart(m) {
+    const g = m.geometry = partGeometry(m), MA = g && g.morphAttributes && g.morphAttributes.position;
+    if (!MA || !MA.length) { if (m.morphTargetInfluences) m.morphTargetInfluences = undefined; return; }
+    if (!m.morphTargetInfluences || m.morphTargetInfluences.length !== MA.length) m.updateMorphTargets();
+    if (g.userData.pelvisFollow && m._cbzPelvRig) m.onBeforeRender = pelvisFollowRender;
+  }
   function pelvisFollowSync(mesh) {
     const g = mesh && mesh.geometry;
     const has = !!(g && g.morphAttributes && g.morphAttributes.position && g.morphAttributes.position.length >= 4);
@@ -6478,7 +6487,7 @@
     const n = partSpec(sp.S, sp.part, sp.box, sp.origin, Object.assign({ skin: sp.skin, skinny: sp.skinny, hem: sp.hem, brief: sp.brief, bare: sp.bare, close: sp.close, open: sp.open, crew: sp.crew, crop: sp.crop }, how)); n.lod = sp.lod;
     m.userData.torsoPart = n;
     const flat = m.userData._cbzFlat; if (flat && flat.g && flat.g.userData && flat.g.userData.torso) flat.g = torsoBake(n, n.lod, null);
-    if (m.geometry && m.geometry.userData && m.geometry.userData.torso) m.geometry = partGeometry(m);
+    if (m.geometry && m.geometry.userData && m.geometry.userData.torso) wearPart(m);
   }
   function partMesh(spec, material, lod) {
     spec.lod = lod;
@@ -6719,7 +6728,7 @@
       const flat = m.userData._cbzFlat;
       if (flat && flat.g && flat.g.userData && flat.g.userData.torso)
         flat.g = rig.inCrowd && m.userData.limbPaint ? null : torsoBake(spec, lod, null);
-      if (m.geometry && m.geometry.userData && m.geometry.userData.torso) m.geometry = partGeometry(m);
+      if (m.geometry && m.geometry.userData && m.geometry.userData.torso) wearPart(m);
     }
     if (rig._sleeveHeads && CBZ.citySleeveHeads) { const c = rig._sleeveHeads[0]; if (c && c.visible) CBZ.citySleeveHeads(rig, c.material); }
   }
@@ -9589,7 +9598,7 @@
     }
     jm.userData._jacketAlt = sp;
     jm.userData.torsoPart = next;
-    if (jm.geometry && jm.geometry.userData && jm.geometry.userData.torso) jm.geometry = partGeometry(jm);
+    if (jm.geometry && jm.geometry.userData && jm.geometry.userData.torso) wearPart(jm);
   }
   // (a coat's skirts, an apron: entities/wornkit.js lays them over the lap)
   function coatPosture(ch) {
@@ -9793,9 +9802,7 @@
     if (!pr || !pr.parent || !pr.visible) return;
     const kind = ch._pubPropKind || (ch.pose === "pubPlacard" ? "sign" : (ch.pose === "pubFlag" || ch.pose === "pubFlagCarry") ? "flag" : null);
     if (!kind) return;
-    if (ch.group) ch.group.updateMatrixWorld(true);
-    else if (ch.body) ch.body.updateWorldMatrix(true, true);
-    if (pr.parent !== ch.group) pr.parent.updateWorldMatrix(true, false);
+    // getWorldQuaternion and localToWorld update their own ancestor chains.
     const ref = ch.body || ch.group;
     if (!ref || !CBZ.charGripAt) return;
     pr.parent.getWorldQuaternion(_spPQ).invert();
@@ -9820,7 +9827,17 @@
       handR.getWorldQuaternion(_spQ);
       _spU.set(-side, 0, 0).applyQuaternion(_spQ).applyQuaternion(_spPQ);
       if (_spU.lengthSq() < 1e-8) return;
+      // Keep the pole above the fist through gait and IK transitions. A
+      // horizontal pole parallel to forward makes the cloth basis flip.
+      _spU.y = Math.max(_spU.y, 1.25 * Math.hypot(_spU.x, _spU.z));
       _spU.normalize();
+      const now = CBZ.now || 0, elapsed = now - pr._waveAt;
+      if (!pr._waveUp) pr._waveUp = _spU.clone();
+      if (elapsed >= 0 && elapsed < 250 && now) {
+        pr._waveUp.lerp(_spU, 1 - Math.exp(-0.019 * elapsed)).normalize();
+        _spU.copy(pr._waveUp);
+      } else pr._waveUp.copy(_spU);
+      pr._waveAt = now;
     } else {
       return;
     }
@@ -12431,14 +12448,15 @@
     rise: 0.045,     // m the grip end stands above the belt line
     cant: 0.21,      // forward muzzle cant (tan): ~12°, grip to the rear
   };
-  function hipSeatPose(rig, s) {
+  // deg: another place round the waist; off: m further out (over a duty belt); cross: the grip to the front (a cross draw)
+  function hipSeatPose(rig, s, deg, off, cross) {
     const S = rig.torsoShape, P = rig.profile;
     const hs = (rig.group && rig.group.userData && rig.group.userData.humanScale) || 0.7;
     if (!S || !P || !S.pel || !S.at || !(S.pTop > 0)) return null;
     const m = 1 / hs;                                       // metres -> model units
     const top = S.pTop + 0.005 * m;                         // the belt line (the duty belt's top)
     const low = bodySection.span(rig, top - HIP_SEAT.hang * m, top, 8);
-    const th = HIP_SEAT.deg * Math.PI / 180;
+    const th = (deg == null ? HIP_SEAT.deg : deg) * Math.PI / 180;
     const p = bodySection.at(low, th), n = bodySection.normal(low, th);
     const tx = -n[2], tz = n[0];                            // horizontal tangent (u x n, u = +Y)
     // push out until every outline point under the gun's back face is behind it
@@ -12449,10 +12467,11 @@
       const dn = dx * n[0] + dz * n[2];
       if (dn > push) push = dn;
     }
+    push += (off || 0) * m;
     const pos = new THREE.Vector3(p[0] + n[0] * push, top, p[1] + n[2] * push);
     // front tangent: the horizontal perpendicular to n that faces +Z
     const f = new THREE.Vector3(-n[2], 0, n[0]);
-    if (f.z < 0) f.negate();
+    if ((f.z < 0) !== !!cross) f.negate();
     const X = new THREE.Vector3(n[0], 0, n[2]).normalize();
     const Z = new THREE.Vector3(0, 1, 0).addScaledVector(f, -HIP_SEAT.cant);   // up, butt back = muzzle forward
     Z.addScaledVector(X, -Z.dot(X)).normalize();
@@ -13568,6 +13587,7 @@
   CBZ.deathPose = deathPose;
   CBZ.charSeatSlump = seatSlumpPose;
   CBZ.charMounts = charMounts;
+  CBZ.charHipSeat = (rig, deg, off, cross) => hipSeatPose(rig, 1, deg, off, cross);
   CBZ.lerpAngle = lerpAngle;
   CBZ.damp = damp;
 

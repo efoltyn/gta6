@@ -884,7 +884,7 @@
         if (DK.onRoad(ox, oz, 1.0)) continue;
         cands.push(fc);
       }
-      if (!cands.length || bi.b && bi.b.mansion) return;            // (a great house has its bins in the yard)
+      if (!cands.length || bi.b && (bi.b.mansion || bi.b._yard) || CBZ.houseLot && CBZ.houseLot.plannedAt && CBZ.houseLot.plannedAt(bi.x, bi.z)) return;            // (a house with a yard has its bins in the yard: a skip stood through a garden wall)
       const hf = DK.h01(bi.x, bi.z, 0x4441);
       const face = cands[(hf * cands.length) | 0];
       const tx = -face.nz, tz = face.nx;                // along the wall

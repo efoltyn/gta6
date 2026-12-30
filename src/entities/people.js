@@ -2104,14 +2104,28 @@
     refitKit(P);
     P.kit.ms = performance.now() - t0;                         // what it cost (the LOD budget)
   }
+  // the gun (or the taser) is out of its holster: its triangles are nothing, in this body's own copy
+  function blankKit(K, o) {
+    const g = K.mesh && K.mesh.geometry, D = g && g.userData.dutyKit, ix = g && g.index;
+    if (!D || !K.ix) return;
+    for (const n of ["gun", "taser"]) {
+      const r = D.parts[n], out = !!(o && o[n + "Out"]);
+      if (!r || K.out[n] === out) continue;
+      K.out[n] = out;
+      if (out) ix.array.fill(0, r[0], r[1]); else ix.array.set(K.ix.subarray(r[0], r[1]), r[0]);
+      ix.needsUpdate = true;
+    }
+  }
   function refitKit(P) {
     const ch = P.ch, kit = ch._dutyKit, K = P.kit;
     K.proc = kit; K.src = kit ? kit.geometry : null;
-    const u = kit && kit.userData;
+    const u = kit && kit.userData, was = K.opts, o = u && u.opts;
+    // (only what is out of its holster has changed: nothing is built again)
+    if (K.mesh && was && o && K.kind === u.kind && was.gun === o.gun && was.over === o.over && was.shirt === o.shirt && was.torch === !!u.torchOut) { blankKit(K, o); return; }
     // under a jacket (a detective in his suit) the belt is under it, the
     // shield on the breast
     const concealed = !!(P.plan && P.plan.some(function (l) { return l.conceal; }));
-    const g = u && u.kind ? CBZ.dutyKit.geometry(K.body, u.kind, Object.assign({}, u.opts, { torchOut: !!u.torchOut, straps: false, store: false, concealed: concealed })) : null;
+    const g = u && u.kind ? CBZ.dutyKit.geometry(K.body, u.kind, Object.assign({}, u.opts, { torchOut: !!u.torchOut, gunOut: false, taserOut: false, straps: false, store: false, concealed: concealed })) : null;
     if (!g) { if (K.mesh) K.mesh.visible = false; return; }
     // the proc kit leaves with the rest of the proc body
     if (kit.layers.mask !== (1 << HIDE)) { P.hidden.push([kit, kit.layers.mask]); kit.layers.set(HIDE); }
@@ -2138,7 +2152,13 @@
     if (K.mesh) { K.mesh.geometry.dispose(); K.mesh.geometry = g; }
     else { K.mesh = addMesh(P, g, K.mat, "dutykit", { cast: false }); K.mesh.receiveShadow = false; }
     K.mesh.visible = true;
+    K.kind = u.kind; K.opts = { gun: o && o.gun, over: o && o.over, shirt: o && o.shirt, torch: !!u.torchOut }; K.out = { gun: false, taser: false };
+    K.ix = g.index.array.slice(); blankKit(K, o);
+    // where the hand finds them: this body's hip, said in the frame of the body his arms hang on
+    const D = g.userData.dutyKit, inv = _kM.copy(P.rest.body.L).invert(), seats = u.seats = {};
+    for (const n in D.seats) { const a = D.seats[n]; seats[n] = Object.assign({}, a, { p: new THREE.Vector3(K.ax + K.s * a.p.x, K.yOf(a.p.y), K.az + K.s * a.p.z).applyMatrix4(inv) }); }
   }
+  const _kM = new THREE.Matrix4();
   function driveKit(P) {
     const kit = P.ch._dutyKit, K = P.kit;
     // a kit put on after this body was built

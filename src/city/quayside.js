@@ -44,7 +44,7 @@
     const k = rt + "," + rb + "," + seg;
     return cylCache[k] || (cylCache[k] = new THREE.CylinderGeometry(rt, rb, 1, seg, 1, false));
   }
-  function Acc() { this.p = []; this.n = []; this.c = []; this.i = []; }
+  function Acc() { this.p = []; this.n = []; this.c = []; this.i = []; this.R = []; }      // (R: the pieces, for apart)
   Acc.prototype.col = function (hex) { return lin(hex); };
   Acc.prototype.geo = function (gm, m4, col) {
     const P = gm.attributes.position, N = gm.attributes.normal, base = this.p.length / 3;
@@ -58,6 +58,7 @@
     }
     if (gm.index) { const I = gm.index.array; for (let k = 0; k < I.length; k++) this.i.push(base + I[k]); }
     else for (let k = 0; k < P.count; k++) this.i.push(base + k);
+    this.R.push(base, base + P.count, col.join());
   };
   // a box centred at (x,y,z), size (w,h,d), rotated (ry, rx, rz) in YXZ order
   Acc.prototype.box = function (x, y, z, w, h, d, col, ry, rx, rz) {
@@ -74,6 +75,8 @@
   };
   Acc.prototype.build = function (name) {
     if (!this.i.length) return null;
+    // no face of one piece in the plane of another's (city/facade_openings.js)
+    if (CBZ.facadeOpenings) { const L = []; for (let i = 0; i < this.R.length; i += 3) L.push(this.p, this.n, this.R[i], this.R[i + 1], this.R[i + 2]); CBZ.facadeOpenings.apart(L); }
     const gm = new THREE.BufferGeometry();
     gm.setAttribute("position", new THREE.Float32BufferAttribute(this.p, 3));
     gm.setAttribute("normal", new THREE.Float32BufferAttribute(this.n, 3));
@@ -81,7 +84,7 @@
     const nv = this.p.length / 3;
     gm.setIndex(nv > 65535 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1));
     gm.computeBoundingSphere();
-    this.p = []; this.n = []; this.c = []; this.i = [];
+    this.p = []; this.n = []; this.c = []; this.i = []; this.R = [];
     const m = new THREE.Mesh(gm, new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }));
     m.name = name;
     m.matrixAutoUpdate = false; m.updateMatrix();
@@ -202,7 +205,7 @@
           A.box(r[0], 0.3, r[1], 0.05, 0.55, 0.05, PAL.galv);
           A.box(p[0], 0.25, p[1], 0.05, 0.6, 0.05, PAL.galv);
         }
-        for (let y = -1.9; y <= 0.0; y += 0.3) {
+        for (let y = -1.84; y <= 0.0; y += 0.3) {
           const p = at(s, ac);
           A.box(p[0], y, p[1], horiz ? 0.44 : 0.04, 0.04, horiz ? 0.04 : 0.44, PAL.galv);
         }

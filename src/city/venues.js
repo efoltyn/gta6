@@ -88,14 +88,16 @@
     if (!D) return null;
     const side = r.side || 0, w = r.w || (side > 1 ? D.d : D.w), d = r.d || (side > 1 ? D.w : D.d), st = r.storeys || r.s || D.storeys || 1;
     const R = Object.assign({}, r, { w: w, d: d, side: side, storeys: st });
-    if (D.raise) return yield* D.raise(env, R, D);
+    if (D.raise) { const o = yield* D.raise(env, R, D); if (o && o.b) STOOD.delete(o.b.group); return o; }
     const shop = shopOf(r.kind);
-    const opts = Object.assign({ facade: "office", district: "commercial" }, D.shell ? D.shell(R) : null, r.opts || null);
+    const opts = Object.assign({ facade: "office", district: "commercial" }, D.shell ? D.shell(R) : null, r.opts || null, { keepPlanes: true });
     if (r.reach != null) opts.reach = r.reach;
+    if (r.party) opts.party = r.party;                           // the sides it shares with a neighbour (downtown's paired parcels): no windows into the next house, no string course through its wall
     if (D.back != null) opts.backDoor = { lat: D.back };         // a real leaf in the back wall, D.back metres across from the street door
     if (r.houseNumber != null) opts.houseNumber = r.houseNumber;
     const make = CBZ.cityMakeBuilding;
     const b = make.steps ? yield* make.steps(env.root, r.x, r.z, w, d, st, D.color, side, opts) : make(env.root, r.x, r.z, w, d, st, D.color, side, opts);
+    if (b.group && b.fixedPlanes) STOOD.set(b.group, b.fixedPlanes); b.fixedPlanes = null;
     const lot = r.lot || { cx: r.x, cz: r.z, w: w, d: d, district: env.district || "island" };
     const door = doorPoint(r.x, r.z, w, d, side);
     lot.kind = shop.kind;
@@ -124,7 +126,7 @@
       }
     }
     if (D.after) { try { D.after(lot, b, R, env); } catch (e) { console.error("[venue after]", r.kind, e); } }
-    file(env, r, lot);
+    file(env, r, lot); STOOD.delete(b.group);
     return { b: b, lot: lot };
   }
   /* THE BACK DOOR IN A GRAMMAR'S WALL: the holes to lay a face's cladding
@@ -242,10 +244,12 @@
   }
   function boardOn(b, side, px, t, y, n, w, h) { const F = faceOf(b, side); return Object.assign(F.at(t, y, n), { px: px, w: w, h: h, yaw: F.yaw }); }
 
+  // what stands at a venue while it is built, as boxes in its group's space: the shell's own, and every list laid since
+  const STOOD = new WeakMap();
   // merged boxes of one's own beside or on a shell: [x, y, z, w, h, d, color, yaw?]
   function boxes(parent, list, o) {
     if (!list.length) return null;
-    const pos = [], nor = [], col = [], idx = [], c3 = new THREE.Color();
+    const pos = [], nor = [], col = [], idx = [], set = [], c3 = new THREE.Color();
     for (const q of list) {
       const g = q.geo || new THREE.BoxGeometry(q[3], q[4], q[5]);
       const yaw = q.geo ? q.yaw || 0 : q[7] || 0, cx = q.geo ? q.x : q[0], cy = q.geo ? q.y : q[1], cz = q.geo ? q.z : q[2];
@@ -256,7 +260,14 @@
         pos.push(cx + x * c + z * s, cy + P.getY(i), cz - x * s + z * c); nor.push(nx * c + nz * s, N.getY(i), -nx * s + nz * c); col.push(c3.r, c3.g, c3.b);
       }
       if (I) for (let i = 0; i < I.count; i++) idx.push(n0 + I.getX(i)); else for (let i = 0; i < P.count; i++) idx.push(n0 + i);
-      g.dispose();
+      set.push(pos, nor, n0, pos.length / 3, raw); g.dispose();
+    }
+    if (CBZ.facadeOpenings) {      // (no face of one in the plane of another's, or of the shell's, or of an earlier list's: they flickered)
+      let S = parent && STOOD.get(parent); if (parent && !S) STOOD.set(parent, S = []);
+      const B = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9]; for (let i = 0; i < pos.length; i++) { const a = i % 3 * 2; if (pos[i] < B[a]) B[a] = pos[i]; if (pos[i] > B[a + 1]) B[a + 1] = pos[i]; }
+      const all = []; for (const q of S || []) if (q[1] > B[0] - 0.02 && q[0] < B[1] + 0.02 && q[3] > B[2] - 0.02 && q[2] < B[3] + 0.02 && q[5] > B[4] - 0.02 && q[4] < B[5] + 0.02) all.push(null, q, 0, 0, -1);
+      for (const q of set) all.push(q);
+      CBZ.facadeOpenings.apart(all, !parent); if (S) for (const q of CBZ.facadeOpenings.standing(set, 0)) S.push(q);
     }
     const G = new THREE.BufferGeometry();
     G.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));

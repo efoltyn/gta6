@@ -193,7 +193,7 @@
     if (!best) return cross ? { side: cross } : null;
     if (best.r.standIn) return comingTown(E, best.r, hz);
     const r = best.r, half = (r.w || 12) / 2, lanes = r.lanesPerDir || 1;
-    return { x: hz ? E.x : r.x, z: hz ? r.z : E.z, dx: E.dx, dz: E.dz, half: half, lanes: lanes, laneW: Math.min(r.laneW || 3.6, half / lanes), track: !!r.track,
+    return { x: hz ? E.x : r.x, z: hz ? r.z : E.z, dx: E.dx, dz: E.dz, half: half, lanes: lanes, laneW: Math.min(r.laneW || 3.6, half / lanes), track: !!r.track, yard: r.access === "service",      // (yard: a compound's own drive, on the forecourt that is paved up to the gate)
       foot: cross ? 0 : (r.footway || 0), cross: !!cross, yellow: r.track ? 0 : 0.1, kit: !!r.kit && !r.track, y: r.kit && !r.track ? 0.05 : 0.006, skirt: r.kit ? 1.7 : 0.6 };      // (a track is a skin over the land: the asphalt goes under it)
   }
 
@@ -699,7 +699,7 @@
     const hw = j.hw, S = j.rec.spec, T = look(), own = j.own, bend = j.kind === "bend", B2 = bend ? specOf(j.b.rec) : null;
     const st = bend ? { half: B2.half, edge: B2.trav + 0.05, lanes: B2.lanes, laneW: B2.laneW, mid: B2.mid, foot: 0, yellow: B2.median ? B2.mid - T.w / 2 : 0.1, skirt: 0, y: 0, deck: true } : j.st;
     const curve = bend ? bendLine(j) : null, L = bend ? curve.L : j.L;
-    const plan = endPlan({ L: L, over: bend ? 0 : st.track ? 1.5 : 3 + st.skirt, under: own ? 0 : hw.half, hw: hw,
+    const plan = endPlan({ L: L, over: bend || st.yard ? 0 : st.track ? 1.5 : 3 + st.skirt, under: own ? 0 : hw.half, hw: hw,
       st: { half: st.half, edge: st.edge, lanes: st.lanes, laneW: st.laneW, mid: st.mid || 0, foot: st.foot, cross: st.cross } });
     // the middle: from the deck's line onto the street's, wherever that starts
     const back = [j.x - j.dx * L, j.z - j.dz * L], off = bend ? 0 : (st.x - j.x) * -j.dz + (st.z - j.z) * j.dx, hx = st.dx, hz = st.dz, S1 = [j.x - j.dz * off, j.z + j.dx * off];
@@ -775,10 +775,11 @@
         const p = noseY * plan.kerb(s), w = plan.walkAt(Math.min(s, L));
         if (s <= L - 3) return p;
         // down (or up) onto the street's own pavement
-        const q = at(end, w[0] + 0.8), top = st.painted ? y(s, 0) + low : Math.max(groundAt(q[0], q[1]), 0.18);
+        const q = at(end, w[0] + 0.8), top = st.painted ? y(s, 0) + low : Math.max(groundAt(q[0], q[1]), 0.18) + 0.008;      // (over it and before it: never in its planes)
         return mix(p, top - y(s, w[0]), smooth((s - L + 3) / (3 + past)));
       };
-      for (const side of [-1, 1]) K.pavement(kerbRows, side, function (s) { return plan.walkAt(Math.min(s, L)); }, h);
+      const walk = function (s) { const w = plan.walkAt(Math.min(s, L)), o = st.painted ? 0 : 0.008 * smooth(s - L + 1); return w && o ? [w[0] - o, w[1]] : w; };
+      for (const side of [-1, 1]) K.pavement(kerbRows, side, walk, h);
     }
     j.plan = plan; j.at = at;
   }
@@ -797,18 +798,20 @@
     const sides = (j.rounds || [j.R, j.R]).map(function (R) { return R === j.R ? plan : teePlan({ h: st.half, R: R, from: from, line: plan.line, to: plan.to }); });
     const wide = function (v, k) { return sides[k < 0 ? 0 : 1].width(v); };
     const E = plan.to, own = function (v, lat) { const p = at(v, lat); return groundAt(p[0], p[1]); };
-    const y0 = Math.max(own(M.open ? from : M.half - 0.1, 0), 0.03), yE = [0, 0.5, 0.95].map(function (k) { return Math.max(own(E, k * st.half), st.y || 0) + 0.006; });
+    const y0 = Math.max(own(M.open ? from : M.half - 0.1, 0), 0.03), yE = [0, 0.5, 0.95].map(function (k) { return Math.max(own(E, k * st.half), st.y || 0) + (st.deck ? LIFT : 0.006); });      // (a deck has its paint 12 mm up: over that as well)
     const street = function (lat) { const k = Math.min(1, Math.abs(lat) / st.half); return k < 0.5 ? mix(yE[0], yE[1], k * 2) : mix(yE[1], yE[2], (k - 0.5) * 2); };
     const yS = Math.max(own(from - 0.2, 0), M.kit ? 0.05 : 0) + 0.004;
     // on the deck it is the deck's own height, a coat of tar up
+    // (it comes down onto the street behind a slip road that runs there beside the deck: halfway down it lay under that road's edge line)
+    const DOWN = M.half + (st.paved && !st.deck && !drawn ? Math.min(3.4, (E - M.half) / 2) : 0.2);
     const y = function (v, lat) {
       // (a deck that ends out in a street stands a hand over it: up onto it, not a step)
       if (M.street) return mix(yS, street(lat), smooth((v - from) / Math.max(0.5, M.ends - 0.1 - from)));
       const base = (M.open || v > M.half - 0.05 ? y0 : own(v, lat) || y0) + mix(0.002, LIFT, clamp((v - from) / 0.4, 0, 1));      // (over the deck's paint, 12 mm: at 4 the edge line lay on the joint near by and under it from eight metres on)
-      return mix(base, street(lat), smooth((v - M.half - 0.2) / (E - M.half - 0.2)));
+      return mix(base, street(lat), smooth((v - DOWN) / (E - DOWN))) - (st.deck ? (LIFT - 0.002) * clamp((v - E) / 0.4 + 1, 0, 1) : 0);
     };
     const breakUp = function (v) { return st.paved ? FAR - 1 : mix(3.4, -0.7, clamp((v - M.half) / (E - M.half), 0, 1)); };
-    const rows = stations(from, E, 0.8, [from + 0.4, M.half - 0.05, M.half, M.half + 0.4, plan.line, plan.end]);
+    const rows = stations(from, E, 0.8, [from + 0.4, M.half - 0.05, M.half, M.half + 0.4, plan.line, plan.end, E - 0.4]);
     if (drawn && !st.paved) {                                               // a track: its gravel lies there already, this is what one stands on
       for (let i = 0; i + 1 < rows.length; i++) {
         const a = rows[i], b = rows[i + 1], P = function (v, k) { const l = k * plan.width(v), p = at(v, l); return [p[0], y(v, l), p[1]]; };
@@ -825,7 +828,8 @@
     };
     K.sheet(rows, function (v) {
       const kerb = drawn && st.foot > 0, W = [-1, 1].map(function (k) { return wide(v, k) - (kerb ? 0.02 : 0); }), flat = kerb || v < M.half, e = flat ? 3 : 0, b = breakUp(v), dn = W.map(function (w, i) { return flat ? 0 : -Math.min(0.09, y(v, i ? w : -w)); });
-      const C = [-1, -0.66, -0.33, 0, 0.33, 0.66, 1].map(function (k) { const w = W[k < 0 ? 0 : 1]; return [k * w, Math.min(b, w * (1 - Math.abs(k)) + e)]; });
+      // (its corners where the street's own crown has them, `street` above: a bar painted across lay under it in between)
+      const C = [-1, -0.95, -0.5, 0, 0.5, 0.95, 1].map(function (k) { const w = W[k < 0 ? 0 : 1], l = Math.abs(k) === 1 ? k * w : k * st.half; return [l, Math.min(b, w - Math.abs(l) + e)]; });
       const lip = W.map(function (w, i) { return [(i ? 1 : -1) * (w + (flat ? 0.02 : 0.02 + 0.58 * Math.min(1, v - M.half))), flat ? Math.min(b, e) : -0.8, dn[i]]; });
       return [lip[0]].concat(C, [lip[1]]);
     }, tone);
@@ -835,7 +839,7 @@
         // whoever comes out keeps right: the bar is on his half
         const side = j.ux * vz - j.uz * vx > 0 ? 1 : -1;
         const b = st.half - (st.line || 0.45), a = st.mid || 0.3, bar = Math.max(M.trav + 1.8, M.half - 0.6);
-        if (st.half > 2.9) K.stripe(bar, bar + 0.45, function () { return side * (a + b) / 2; }, b - a, T.white, 0.5);
+        if (st.half > 2.9) { const cut = [a, 0.5 * st.half, 0.95 * st.half, b].filter(function (l, i) { return !i || l > a && l <= b; }); for (let i = 1; i < cut.length; i++) K.stripe(bar, bar + 0.45, function () { return side * (cut[i - 1] + cut[i]) / 2; }, cut[i] - cut[i - 1], T.white, 0.5); }
         if (st.yellow) for (const q of [-1, 1]) K.stripe(bar + 0.45, E, function () { return q * st.yellow; }, T.w, T.yellow, 1.2);
       }
       // the edge line goes round the corner with the asphalt

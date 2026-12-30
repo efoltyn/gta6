@@ -459,7 +459,7 @@
           // the ramp on land: fill held by two retaining walls
           const h = ym + 0.6;
           for (const s2 of [-1, 1]) SA.box(xm, h / 2 - 0.6 + 0.12, cz + s2 * (W / 2 - 0.3), L + 0.02, h + 0.2, 0.6, conc);
-          SA.box(xm, ym / 2 - 0.3, cz, L + 0.02, ym + 0.6 - 0.04, W - 1.2, concDk);
+          { const t = Math.min(ya, yb) - 0.02; SA.box(xm, (t - 0.58) / 2, cz, L + 0.02, t + 0.58, W - 1.2, concDk); }      // (its level top under the lower end of the deck's slope)
         }
         // the parapet upstand under the railing
         for (const s2 of [-1, 1]) SA.box(xm, ym + 0.32, cz + s2 * SIDE, len, 0.5, 0.42, conc, 0, 0, pitch);

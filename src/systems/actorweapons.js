@@ -37,9 +37,13 @@
      ONE ANSWER for every held thing, by CLASS, not by weapon id or by stance
      special case scattered through the solvers:
        handgun  pistols, revolvers, the Desert Eagle, machine pistols (Uzi),
-                the taser: ONE hand in third person, always (carry, walk, hip,
+                the taser: ONE hand in third person (carry, walk, hip,
                 aimed with the arm out, the off hand free for a torch, a door,
-                a radio, cuffs). First person: two hands only when aimed
+                a radio, cuffs). Except a PISTOL in the hands of somebody who
+                was taught to shoot (drilledHold: police, guards, soldiers,
+                agents): both hands on it, out at the eye when it is aimed,
+                down in front of the belt when it is not. A street gunman
+                sticks it out in one hand. First person: two hands only when aimed
                 (down the sights, like every shooter), one at the hip.
        long     anything with a stock in the shoulder or a tube on it (rifles,
                 the shotgun, the sniper, the LMG, the stocked MP5, launchers):
@@ -105,6 +109,7 @@
     o = o || {};
     const C = HOLD_CLASS[holdClassOf(x)] || HOLD_CLASS.small;
     let n = o.view === "fp" ? (o.aimed ? C.fpAimed : C.fpHip) : C.tp;
+    if (o.view !== "fp" && x && x.isObject3D && x.userData.drilled) n = 2;      // (a pistol in the hands of somebody who was taught: drilledHold)
     if (n === 2 && o.offBusy) n = 1;
     return n;
   }
@@ -214,7 +219,8 @@
       const M = new THREE.Matrix4();
       for (let o = owner; o && o !== prop; o = o.parent) { o.updateMatrix(); M.premultiply(o.matrix); sc *= o.scale.x || 1; }
       const h = owner && owner.userData.fireGrip, R = (h && h.rake) || 0, hold = ud.grips && ud.grips.hold;
-      const spec = h ? { sup: hold && CBZ.holds.hands(prop, { view: "tp" }) >= 2 ? { kind: hold.kind } : null } : null;
+      const two = CBZ.holds.hands(prop, { view: "tp" }) >= 2;
+      const spec = h ? { sup: !two ? null : hold ? { kind: hold.kind } : ud.drilled ? { kind: "cup" } : null } : null;
       // (not enumerable: Object3D.copy JSON-clones userData, a prop must not drag itself into its own clone)
       if (spec) Object.defineProperty(spec, "_g", { value: { prop: prop, owner: owner, h: h, M: M, sc: sc, hold: spec.sup ? hold : null,
         top: V(0, h.at[0], h.at[1]).applyMatrix4(M), axis: V(0, Math.cos(R), -Math.sin(R)).transformDirection(M) }, enumerable: false, configurable: true });
@@ -229,7 +235,7 @@
       const k = hand.userData.fit.s / (prop.scale.x || 1);
       graspOf(spec, k, "f");
       yield;
-      if (spec._g.hold) { graspOf(spec, k, "s"); yield; }
+      if (spec.sup) { graspOf(spec, k, "s"); yield; }
     }
     /* Both hands on that gun for one hand size (k = model units per hand metre):
        fc, sc   the middle of each grip (prop space)
@@ -242,16 +248,16 @@
       if (spec._k === k) return spec._z;
       const g = spec._g, s = g.hold, z = spec._z || { fc: V(0, 0, 0), sc: V(0, 0, 0), fH: V(0, 0, 0), sH: V(0, 0, 0) };
       z.fc.copy(g.top).addScaledVector(g.axis, -WEB * k);
-      const F = graspOf(spec, k, "f"), S = s ? graspOf(spec, k, "s") : null;
+      const F = graspOf(spec, k, "f"), S = spec.sup ? graspOf(spec, k, "s") : null;
       z.fQ = F.q; z.fPose = F.pose; z.fShot = F.shot; F.toH(z.fc, z.fH);
       if (s) {
         if (s.kind === "vgrip") z.sc.set(0, Math.cos(s.rake || 0), -Math.sin(s.rake || 0)).multiplyScalar(-(WEB + 0.010) * k).add(V(0, s.y, s.z));
         else z.sc.set(0, s.y, s.z + (s.slide == null ? 0.03 : s.slide));
         z.sQ = S.q; z.sPose = S.pose; S.toH(z.sc, z.sH);
-      }
+      } else if (S) { z.sc.copy(S.at); z.sQ = S.q; z.sPose = S.pose; S.toH(z.sc, z.sH); }      // (the cup: round the firing hand)
       // (where the grip's middle is in each hand: fphands gripCentre, contactOf)
       const P = CBZ.fpHands.POSES, mid = function (pose, h, sx) { if (P[pose]) P[pose].centre = [h.x * sx, h.y, h.z]; };
-      mid(z.fPose, z.fH, 1); if (z.fShot) mid(z.fShot, z.fH, 1); if (s) mid(z.sPose, z.sH, -1);
+      mid(z.fPose, z.fH, 1); if (z.fShot) mid(z.fShot, z.fH, 1); if (S) mid(z.sPose, z.sH, -1);
       spec._k = k; spec._z = z;
       return z;
     }
@@ -259,13 +265,14 @@
        gun at that size: the solve runs once, not once per man. */
     const GRASPS = new Map(), SIZE_STEP = 40;                  // hand sizes in steps of 2.5%
     function graspOf(spec, k, which) {
-      const H = CBZ.fpHands, g = spec._g, f = which === "f", M = f ? g.M : null, kq = Math.round(Math.log(k) * SIZE_STEP), kk = Math.exp(kq / SIZE_STEP);
-      const key = which + "|" + (g.prop.userData.weaponId || "") + "|" + JSON.stringify(f ? g.h : g.hold) + "|" + (M ? M.elements.map(function (e) { return e.toFixed(4); }).join(",") : "") + "|" + kq;
+      const cup = which === "s" && !spec._g.hold;               // (it closes on the other hand: solved where that one was, in the grip's own space)
+      const H = CBZ.fpHands, g = spec._g, f = which === "f", M = f || cup ? g.M : null, kq = Math.round(Math.log(k) * SIZE_STEP), kk = Math.exp(kq / SIZE_STEP);
+      const key = which + "|" + (g.prop.userData.weaponId || "") + "|" + JSON.stringify(f || cup ? g.h : g.hold) + "|" + (M ? M.elements.map(function (e) { return e.toFixed(4); }).join(",") : "") + "|" + kq;
       let R = GRASPS.get(key);
       if (R) return R;
       // (the fire grip is solved in its owner's own space: the taser builds it in a 0.82 group)
-      const solids = H.solidsOf(g.prop, f ? g.owner : g.prop);
-      const gs = f ? H.fireGraspSpec(g.h, kk / g.sc, solids) : H.supportGraspSpec(g.hold, kk);
+      const solids = H.solidsOf(g.prop, f || cup ? g.owner : g.prop);
+      const gs = f ? H.fireGraspSpec(g.h, kk / g.sc, solids) : cup ? H.supportGraspSpec(null, kk / g.sc, graspOf(spec, k, "f").raw) : H.supportGraspSpec(g.hold, kk);
       gs.solids = solids;
       const G = H.grasp(gs), q = G.q.clone(), p = G.p.clone();
       let ks = G.k;
@@ -276,7 +283,7 @@
       }
       const qi = q.clone().invert();
       // toH: a point of the gun (prop space) in the hand's own frame (hand metres)
-      R = { q: q, pose: H.registerPose(G.pose), shot: G.shot ? H.registerPose(G.shot) : null, toH: function (v, out) { return out.copy(v).sub(p).applyQuaternion(qi).multiplyScalar(1 / ks); } };
+      R = { raw: f ? G : null, at: cup ? gs.at.clone().applyMatrix4(M) : null, q: q, pose: H.registerPose(G.pose), shot: G.shot ? H.registerPose(G.shot) : null, toH: function (v, out) { return out.copy(v).sub(p).applyQuaternion(qi).multiplyScalar(1 / ks); } };
       GRASPS.set(key, R);
       return R;
     }
@@ -516,6 +523,7 @@
       _pocket[0] = q; _pocket[1] = up;
       return _pocket;
     }
+    const TWO_REACH = 0.96, TWO_LOW = { reach: 0.80, drop: 0.10, out: 0.62, down: 0.52, pitch: 0.92 };      // shares of the arm; rig units; radians down
     const ONE_HAND_REACH = 0.93;      // share of the arm (shoulder to crease) a one-hand aim holds out
     const _rd = new THREE.Vector3(), _ro = new THREE.Vector3(), _rc = new THREE.Vector3();
     const _rbq = new THREE.Quaternion(), _rwq = new THREE.Quaternion(), _rm = new THREE.Matrix4();
@@ -626,7 +634,8 @@
       maySolve(ch); solves++;
       const low0 = !!CARRY_MODES[mode];
       const LW = CARRY_MODES[mode] || LOW;
-      const elev = -(low0 ? LW.pitch : (pitch || 0));          // combat's convention: negative pitch = barrel up
+      const two = !!spec.sup && stockZ(prop) * (prop.scale.x || 1) <= 0.26;      // a pistol in both hands
+      const elev = -(low0 ? (two ? TWO_LOW.pitch : LW.pitch) : (pitch || 0));          // combat's convention: negative pitch = barrel up
       const body = ch.body, ra = ch.parts.ra, la = ch.parts.la;
       const hr = handOf(ch, 1), fit = hr.userData.fit;
       const z = sized(spec, fit.s / (prop.scale.x || 1));
@@ -638,7 +647,7 @@
       ra.position.z = 0; la.position.z = 0;
       if (CBZ.charArmTo.rest) { CBZ.charArmTo.rest(ch, "r", 0); CBZ.charArmTo.rest(ch, "l", 0); }
       // the gun in the BODY frame: down-range once the body is bladed
-      const yaw = blade + (low0 ? LW.yaw : 0);
+      const yaw = blade + (low0 && !two ? LW.yaw : 0);
       const aim = function () {
         _rd.set(Math.sin(yaw) * Math.cos(elev), Math.sin(elev), Math.cos(yaw) * Math.cos(elev));
         _rm.lookAt(_r0, _rd, _rUp);
@@ -670,6 +679,23 @@
           // cm in front of the shoulder, and a dropped stock 5 cm low.)
           _rpa.copy(buttPlate(prop)).multiplyScalar(prop.scale.x || 1).applyQuaternion(_rbq);
           _ro.sub(_rpa).addScaledVector(_rd, fwd || 0);
+        }
+        else if (spec.sup) {
+          /* BOTH HANDS (drilledHold). The gun is in front of the middle of him,
+             the arms out to it from both shoulders. Aimed, its sights are on the
+             line from his eye down the range, the elbows just off straight.
+             Not aimed, it has come in and down over the buckle with the muzzle
+             at the ground in front of his feet, the elbows at his ribs. */
+          _rpa.copy(z.fH);
+          const hx = (la.position.x - ra.position.x) / 2, arm = -ra.userData.low.position.y - fit.wristY;
+          const out = Math.sqrt(Math.max(0.01, (arm * (low0 ? TWO_LOW.reach : TWO_REACH)) ** 2 - hx * hx)) + _rpa.length() * fit.s + (fwd || 0);
+          if (low0) { _ro.y -= TWO_LOW.drop; _ro.z += out * TWO_LOW.out; _ro.y -= out * TWO_LOW.down; }
+          else {
+            const nk = ch.neck, up = nk ? nk.position.y + EYE_AT.y * nk.scale.y * 0.86 - ra.position.y - sightY(prop) * (prop.scale.x || 1) : 0.2;
+            _ro.y += Math.max(0.05, Math.min(0.42, up)) * Math.cos(elev);
+            _ro.addScaledVector(_rd, Math.sqrt(Math.max(0.01, out * out - up * up * 0.6)));
+          }
+          _ro.y += lift || 0;
         }
         else {
           /* ONE HAND (CBZ.holds: a handgun in a body's hands). The arm goes
@@ -741,7 +767,7 @@
          rolled forward (prot), and the attempt that leaves the least arm
          inside the body and the support hand on the gun wins. Solved once per body + gun +
          pitch level, so the search costs nothing per frame. */
-      const inb0 = long ? (low0 && LW.inb != null ? LW.inb : pocket[0]) : CBZ.riotShield && CBZ.riotShield.held(ch) ? -0.11 : 0.10;
+      const inb0 = two ? 0.5 : long ? (low0 && LW.inb != null ? LW.inb : pocket[0]) : CBZ.riotShield && CBZ.riotShield.held(ch) ? -0.11 : 0.10;
       const inBody = function () {
         // (a one-handed gun's off arm is not this solve's: it goes back after)
         const ar = CBZ.charArmTo.armPen ? Math.max(spec.sup ? CBZ.charArmTo.armPen(ch, "l") : 0, CBZ.charArmTo.armPen(ch, "r")) : 0;
@@ -780,8 +806,8 @@
           ["inb", inb0 < POCKET_IN ? [inb0, (inb0 + POCKET_IN) / 2, POCKET_IN, POCKET_IN + 0.08, POCKET_IN + 0.16, POCKET_IN + 0.24]
             : [inb0, inb0 - 0.07, POCKET_IN, 0.07, 0, -0.07, inb0 + 0.08, inb0 + 0.16, inb0 + 0.24]],
         ] : [
-          ["fwd", [0, -0.03, -0.06, 0.02]],
-          ["inb", inb0 < 0 ? [inb0, inb0 - 0.05, inb0 + 0.05] : [0.10, 0.04, 0.16, 0.22, 0]],
+          ["fwd", two ? [0, 0.04, 0.08, -0.05, -0.10] : [0, -0.03, -0.06, 0.02]],
+          ["inb", two ? [0.5, 0.42, 0.58, 0.34] : inb0 < 0 ? [inb0, inb0 - 0.05, inb0 + 0.05] : [0.10, 0.04, 0.16, 0.22, 0]],
           ["lift", [0, 0.04, 0.08, -0.04]],
         ];
         AX.push(["prot", [0, 0.05, 0.10]]);
@@ -897,10 +923,11 @@
     // the body as he wears it; with a riot shield on his other arm a pistol goes out past its edge
     const wornId = (ch) => ((CBZ.charArmTo && CBZ.charArmTo.bodyVolume && CBZ.charArmTo.bodyVolume(ch)) || { id: 0 }).id + (CBZ.riotShield && CBZ.riotShield.held(ch) ? 0.5 : 0);
     const r4 = (v) => Math.round(v * 1e4);
+    const idOf = (prop) => prop.userData.weaponId + (prop.userData.drilled ? "+2" : "");      // one gun, two ways to hold it
     function readyKey(ch, prop, hr) {
       const ra = ch.parts.ra, la = ch.parts.la, fit = hr.userData.fit, P = ch.profile || {};
       const sk = ch.sockets || {}, rh = sk.rightHand, tw = sk.thirdPersonWeapon;
-      return [prop.userData.weaponId, r4(prop.scale.x), r4(fit.s), r4(fit.wristY), r4(ra.userData.low.position.y),
+      return [idOf(prop), r4(prop.scale.x), r4(fit.s), r4(fit.wristY), r4(ra.userData.low.position.y),
         r4(la.userData.low.position.y), r4(ra.position.x), r4(ra.position.y), r4(la.position.x), r4(la.position.y),
         r4(P.torsoD || 0), r4(P.torsoW || 0), r4(P.waistD || 0),
         rh ? r4(rh.position.y) + ":" + r4(rh.position.z) : "", tw ? r4(tw.position.x) + ":" + r4(tw.position.y) + ":" + r4(tw.position.z) : "",
@@ -925,7 +952,7 @@
       standIn = false;
       if (ch !== CBZ.playerChar && CBZ.inPieces && !CBZ.cardUp && CBZ.game && CBZ.game.state === "playing") {
         // (the last man's hold for the moment, his own as soon as it is worked out: it is up to thirty tries)
-        const like = old || LIKE.get(prop.userData.weaponId + "|" + level + "|" + (mode || "")), key = like && readyKey(ch, prop, hr) + "|" + level + (mode ? "|" + mode : ""), C = like && READY.get(key);
+        const like = old || LIKE.get(idOf(prop) + "|" + level + "|" + (mode || "")), key = like && readyKey(ch, prop, hr) + "|" + level + (mode ? "|" + mode : ""), C = like && READY.get(key);
         if (C) return C;
         if (like) {
           if (!asking.has(key) && asking.size < 6) { asking.add(key); CBZ.inPieces((function* () { try { yield* holdSteps(ch, prop, [[level, mode]]); } finally { asking.delete(key); } })(), { name: "how he holds it", near: true }); }
@@ -935,7 +962,7 @@
       if (maySolve(ch)) return getReady(ch, prop, spec, hr, level, arms, mode);
       const C = READY.get(readyKey(ch, prop, hr) + "|" + level + (mode ? "|" + mode : ""));
       if (C) return C;
-      const id = prop.userData.weaponId + "|", near = old || LIKE.get(id + level + "|" + (mode || "")) || LIKE.get(id + "0|" + (mode || ""));
+      const id = idOf(prop) + "|", near = old || LIKE.get(id + level + "|" + (mode || "")) || LIKE.get(id + "0|" + (mode || ""));
       if (!near) return getReady(ch, prop, spec, hr, level, arms, mode);
       standIn = true;
       return near;
@@ -943,7 +970,7 @@
     // the cached solve for this body + gun at one pitch level (0.05 rad steps)
     const PITCH_STEP = 0.05, asking = new Set();
     function keepReady(key, prop, level, mode, C) {
-      LIKE.set(prop.userData.weaponId + "|" + level + "|" + (mode || ""), C); if (LIKE.size > 512) LIKE.clear();
+      LIKE.set(idOf(prop) + "|" + level + "|" + (mode || ""), C); if (LIKE.size > 512) LIKE.clear();
       if (READY.size > 1024) READY.clear();
       READY.set(key, C);
     }
@@ -1301,6 +1328,94 @@
       fire(ch, prop, true, 0);
       return supportLand(ch, prop, 1, 0.04, 3, null);
     }
+    /* hipHold: his hand on the gun as it lies in the holster (dutykit.js seat():
+       where, in his body's own frame). The off arm is not touched. */
+    const _hhQ = new THREE.Quaternion();
+    function hipHold(ch, prop, seat) {
+      if (!readyOk(ch, prop)) return false;
+      const spec = specOf(prop), hr = handOf(ch, 1), fit = hr.userData.fit, ra = ch.parts.ra, z = sized(spec, fit.s / (prop.scale.x || 1));
+      if (CBZ.charArmTo.rest) CBZ.charArmTo.rest(ch, "r", 0);
+      ra.quaternion.identity(); ra.userData.low.rotation.set(-0.9, 0, 0);
+      ch.body.updateWorldMatrix(true, false); prop.parent.updateWorldMatrix(true, false);
+      _hhQ.copy(ch.body.getWorldQuaternion(_rwq)).multiply(seat.q);
+      ch.body.localToWorld(_frO.copy(seat.p));
+      _s.setFromMatrixScale(prop.parent.matrixWorld);
+      _frC.copy(z.fc).multiplyScalar((prop.scale.x || 1) * _s.x).applyQuaternion(_hhQ).add(_frO);
+      if (ch.setHandPose) ch.setHandPose("r", z.fPose);
+      _gq.copy(_hhQ); _hq.copy(_gq).multiply(z.fQ);
+      armUnder(ch, hr, "r", _frC, z.fH, 3, 1);
+      seatProp(prop, _frO, _hhQ);
+      fire(ch, prop, true, 0);
+      return true;
+    }
+    /* chest: the off hand flat on his breastbone, fingers across it. It is where a taught hand waits while the other
+       one goes to the hip: out of the muzzle's way, and next to where the gun is coming. */
+    const _chF = new THREE.Vector3(), _chB = new THREE.Vector3(), _chX = new THREE.Vector3(), _chM = new THREE.Matrix4(), _chH = new THREE.Vector3();
+    function frontAt(ch, x, y) { const z = ch.torsoFrontZ ? ch.torsoFrontZ(x, y) : 0.2; return Number.isFinite(z) ? z : 0.2; }
+    function chest(ch) {
+      const hl = handOf(ch, -1), la = ch.parts && ch.parts.la; if (!hl || !la || !CBZ.charArmTo || !CBZ.charArmTo.wrist) return false;
+      const y = la.position.y - 0.30, x = 0.15;
+      if (CBZ.charArmTo.rest) CBZ.charArmTo.rest(ch, "l", 0);
+      la.quaternion.identity(); la.userData.low.rotation.set(-1.7, 0, 0);
+      ch.body.updateWorldMatrix(true, false); ch.body.getWorldQuaternion(_rwq);
+      _chF.set(-0.90, 0.42, -0.10).normalize().negate(); _chB.set(0.05, 0, 1); _chB.addScaledVector(_chF, -_chB.dot(_chF)).normalize(); _chX.crossVectors(_chB, _chF);
+      _hq.setFromRotationMatrix(_chM.makeBasis(_chX, _chB, _chF)).premultiply(_rwq);
+      if (ch.setHandPose) ch.setHandPose("l", "press");
+      ch.body.localToWorld(_cw.set(x, y, frontAt(ch, x, y) + 0.085));
+      armUnder(ch, hl, "l", _cw, _chH, 3, 1);
+      wear(ch, hl, "l");
+      return true;
+    }
+    // where the gun is in the fist (world), and how it lies
+    function gripAt(ch, prop, P, Q) {
+      const z = sized(specOf(prop), handOf(ch, 1).userData.fit.s / (prop.scale.x || 1));
+      prop.updateWorldMatrix(true, false); prop.getWorldQuaternion(Q); return prop.localToWorld(P.copy(z.fc));
+    }
+    /* tuck: the place in front of the breastbone a drawn pistol passes, between the holster and the eye; there the hands
+       meet. (one that only comes out low passes lower) */
+    const _tkL = new THREE.Vector3(), _tkR = new THREE.Quaternion();
+    function tuckAt(ch, end, P, Q) {
+      const sh = ch.parts.la.position.y; ch.body.updateWorldMatrix(true, false);
+      const y = Math.max(sh - 0.44, Math.min(sh - 0.27, ch.body.worldToLocal(_tkL.copy(end)).y));
+      const dip = 0.12 + (sh - 0.27 - y) * 2.2; ch.body.getWorldQuaternion(Q).multiply(_tkR.set(0, Math.cos(dip / 2), Math.sin(dip / 2), 0));         // (half round: a gun looks down its own -z. And the muzzle hangs)
+      return ch.body.localToWorld(P.set(-0.05, y, frontAt(ch, 0, y) + 0.34));
+    }
+    /* poled: both hands on the gun at gripW, lying gunQ, and the ELBOWS where he has them: ER, EL, points in the shoulders'
+       own frame the elbows are drawn to. (free() lets the hand find the elbow; on a gun this close to the chest it
+       found it on the wrong side of the body.) */
+    const _peS = new THREE.Vector3(), _peW = new THREE.Vector3(), _peD = new THREE.Vector3(), _peE = new THREE.Vector3(), _peX = new THREE.Vector3(), _peY = new THREE.Vector3(), _peZ = new THREE.Vector3(), _peM = new THREE.Matrix4(), _peC = new THREE.Vector3(), _peQ = new THREE.Quaternion();
+    function poledArm(ch, hand, arm, cw, h, E) {
+      const low = hand.parent, part = arm === "l" ? ch.parts.la : ch.parts.ra, l1 = -low.position.y, l2 = -hand.userData.fit.wristY;
+      part.parent.updateWorldMatrix(true, false); _s.setFromMatrixScale(part.parent.matrixWorld); _peS.copy(part.position); _peQ.copy(_hq);
+      for (let i = 0; i < 3; i++) {
+        _peW.copy(h).multiplyScalar(hand.userData.fit.s * _s.x).applyQuaternion(_hq); _peW.subVectors(cw, _peW); part.parent.worldToLocal(_peW);
+        _peD.subVectors(_peW, _peS); const d0 = _peD.length() || 1e-4, d = Math.max(Math.abs(l1 - l2) + 0.04, Math.min((l1 + l2) * 0.995, d0)); _peD.multiplyScalar(1 / d0); _peW.copy(_peS).addScaledVector(_peD, d);
+        const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), b = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+        _peE.subVectors(E, _peS); _peE.addScaledVector(_peD, -_peE.dot(_peD)); if (_peE.lengthSq() < 1e-6) _peE.set(0, -1, 0).addScaledVector(_peD, _peD.y); _peE.normalize();
+        _peC.copy(_peS).addScaledVector(_peD, a).addScaledVector(_peE, b);                                      // the elbow
+        _peY.subVectors(_peS, _peC).normalize(); _peZ.subVectors(_peW, _peC); const l = _peZ.length() || 1, c = -_peZ.dot(_peY) / l; _peZ.addScaledVector(_peY, -_peZ.dot(_peY)); if (_peZ.lengthSq() < 1e-8) _peZ.set(0, 0, 1); _peZ.normalize();
+        part.quaternion.setFromRotationMatrix(_peM.makeBasis(_peX.crossVectors(_peY, _peZ), _peY, _peZ)); low.rotation.set(-Math.acos(Math.max(-1, Math.min(1, c))), 0, 0);
+        low.updateWorldMatrix(true, false); _hq.copy(_peQ); inRange(low);
+      }
+      wear(ch, hand, arm); hand.updateMatrixWorld(true);
+    }
+    function poled(ch, prop, gripW, gunQ, ER, EL) {
+      if (!readyOk(ch, prop)) return false;
+      const spec = specOf(prop), hr = handOf(ch, 1), hl = handOf(ch, -1), z = sized(spec, hr.userData.fit.s / (prop.scale.x || 1));
+      if (!hl || !spec.sup) return false;
+      if (ch.setHandPose) ch.setHandPose("r", trig(ch, z));
+      _hq.copy(gunQ).multiply(z.fQ); poledArm(ch, hr, "r", gripW, z.fH, ER);
+      prop.parent.updateWorldMatrix(true, false); _gq.copy(_hq).multiply(_jq.copy(z.fQ).invert());               // (as far as the wrist goes)
+      _s.setFromMatrixScale(prop.parent.matrixWorld); hr.localToWorld(_frC.copy(z.fH));
+      _frO.copy(z.fc).multiplyScalar((prop.scale.x || 1) * _s.x).applyQuaternion(_gq); _frO.subVectors(_frC, _frO); seatProp(prop, _frO, _gq);
+      const y = sized(spec, hl.userData.fit.s / (prop.scale.x || 1)); if (ch.setHandPose) ch.setHandPose("l", y.sPose);
+      prop.updateWorldMatrix(true, false); prop.getWorldQuaternion(_gq); supportTarget(spec, y, prop, 0, _cw);
+      _hq.copy(_gq).multiply(y.sQ); poledArm(ch, hl, "l", _cw, y.sH, EL);
+      last.supGap = hl.localToWorld(_gcw.copy(y.sH)).distanceTo(_cw);
+      return true;
+    }
+    // both hands on a handgun, as he was taught to
+    const paired = (prop) => { const sp = prop && prop.userData.drilled && specOf(prop); return !!(sp && sp.sup) && !isLong(prop); };
     // is this a long gun (a stock to shoulder), in the body's own units
     function isLong(prop) { return stockZ(prop) * (prop.scale.x || 1) > 0.26; }
     // rawBlend: blend the two neighbouring levels as they are (the player's
@@ -1547,7 +1662,7 @@
     return {
       shot, shotFrom, muzzleAsked,
       prepare, prepareGrips, holdSteps, prepared: function () { dummy = null; },
-      fire, ready, pitchNpc, lowReady, carry, free, isLong, gunInBody, readyDecay, support, supportLand, supportOrient, supportPoint, moveHand, LANDED, specOf, sized, stockZ, last,
+      fire, ready, pitchNpc, lowReady, carry, free, hipHold, chest, gripAt, tuckAt, poled, paired, isLong, gunInBody, readyDecay, support, supportLand, supportOrient, supportPoint, moveHand, LANDED, specOf, sized, stockZ, last,
       BLADE, BLADE_NECK, HEAD_UP, weld,
     };
   })();
@@ -2274,12 +2389,30 @@
     ch.setHandPose("r", !prop || !prop.visible ? "relaxed"
       : (prop.userData && prop.userData.weaponMelee ? "grip" : "pistol"));
   }
+  /* WHO WAS TAUGHT. Police, soldiers, guards, agents hold a pistol in both hands;
+     a man who bought his off a man in a car park does not. (Not in the prison: its
+     guards have a torch in the other one. Not behind a riot shield.) */
+  const TAUGHT = /guard|security|soldier|agent|marshal|deputy|police|officer|detective|bodyguard|swat|sergeant|ranger|sheriff/i;
+  function drilledHold(a, prop) {
+    const ud = prop.userData, off = ud.weaponId === "taser" || a.isPlayer || holdClassOf(prop) !== "handgun" ||
+      !!(CBZ.game && CBZ.game.mode === "escape") || !!(CBZ.riotShield && CBZ.riotShield.held(a.char)) || a._offHandBusy > (CBZ.now || 0);
+    let two = false;
+    if (!off) {
+      two = a._taught;
+      if (two == null) two = a._taught = !!(a.kind === "cop" || a.swat || a._protUnit || a._vipGuard || a.organization === "military" || a.organization === "state" ||
+        /^army/.test(a.organization || "") || (TAUGHT.test(a.job || "") && !/gang|lifeguard|estate|ramp|gate|travel/i.test(a.job || "")));
+    }
+    if (!!ud.drilled === !!two) return;
+    ud.drilled = two || undefined;                           // the other way to hold it is another answer
+    ud._holdSpec = undefined; ud._ready = ud._low = ud._carry = null; if (ud._readyLv) ud._readyLv.clear();
+  }
   function syncActorWeapon(actor) {
     const prop = syncActorWeaponProp(actor);
+    if (prop) drilledHold(actor, prop);
     gripHand(actor, prop);
     return prop;
   }
-  function syncActorWeaponProp(actor) {
+  function syncActorWeaponProp(actor, build) {                 // (build: make it though it is in the leather; whoever asks hides it)
     if (!actor || !actor.char) return null;
     // HOLSTER GATE: armed=false (police.js holsterGun ships exactly this) and
     // the canonical _holstered flag both mean "gun's in the leather" — hide the
@@ -2296,7 +2429,7 @@
     // record left on a jail / battle body by a stray GD.trigger (actorAimAt's)
     // would sit at lv 0 forever and hide his gun for good.
     const governed = !actor.isPlayer && !!CBZ.game && CBZ.game.mode === "city";
-    const shouldShow = !!(actor.armed && !actor.dead && !actor._holstered && (!governed || GD.rec(actor).lv >= 2));
+    const shouldShow = !!build || !!(actor.armed && !actor.dead && !actor._holstered && (!governed || GD.rec(actor).lv >= 2));
     const id = shouldShow ? normalizeWeaponId(actor.weapon || (actor.swat ? "SMG" : "Pistol")) : null;
     if (!shouldShow) {
       if (actor._weaponProp) actor._weaponProp.visible = false;
@@ -2312,7 +2445,7 @@
       actor._weaponPropId = key;
     }
     if (actor._weaponProp.parent !== socket) socket.add(actor._weaponProp);
-    actor._weaponProp.visible = true;
+    actor._weaponProp.visible = !(governed && GD.rec(actor).hipT != null && GD.rec(actor).hipT < DRAW.reach);      // (his hand is not on it yet)
     return actor._weaponProp;
   }
 
@@ -2331,7 +2464,7 @@
           if (a._weaponProp) { if (a._weaponProp.parent) a._weaponProp.parent.remove(a._weaponProp); disposeGroup(a._weaponProp); }
           prop.visible = false; a._weaponProp = prop; a._weaponPropId = key; at.add(prop); yield;
         }
-        const prop = a._weaponProp;
+        const prop = a._weaponProp; if (prop && !prop.visible) drilledHold(a, prop);
         if (fine() && prop && !prop.visible && !prop.userData.weaponMelee && !prop.userData.fist) yield* GH.holdSteps(ch, prop);
       } finally { a._gunJ = null; }
     })(), { name: "a gun he may draw", near: true });
@@ -2631,6 +2764,7 @@
       // only a gun actually in play (fired / shot at / aimed at) brings it
       // back; a lingering grudge or a hunt does not overrule the order.
       if (T - r.downT < 4 && lv < 3 && why !== "order") return;
+      r.asks = (r.asks || 0) + 1;
       if (r.trigT !== T || lv > r.trigLv) { r.trigLv = lv; r.trigWhy = why; }
       r.trigT = T;
       if (lv >= 3) r.aimT = T;
@@ -2743,6 +2877,8 @@
       if (!r || r.aimW == null || !(T - (r.poseT || -1e9) < 0.25)) return null;
       return r.aimW;
     }
+    // the taser is back and nothing else asked for a gun: his hands are empty (taserfx.js)
+    function stand(a) { const r = a && a._gd; if (!r) return; r.lv = 0; r.holdUntil = 0; r.trigT = -1e9; r.aimT = -1e9; r.watchT = 0; r.why = ""; r.wasOut = false; r.stowT = r.hipT = null; }
     // police.js puts a gun on the belt only once the discipline has stood down
     function mayHolster(a) { const r = a && a._gd; return !r || r.lv < 2; }
     function clock(dt) { T += dt; }
@@ -2756,7 +2892,7 @@
       }
       return out;
     }
-    return { trigger, reason, sense, tick, drawn, aiming, raised, mayHolster, clock, audit, rec, exempt, sameSide,
+    return { trigger, reason, sense, tick, drawn, aiming, raised, mayHolster, stand, clock, audit, rec, exempt, sameSide,
       log: function () { return ring.slice(); }, LV: LV, now: function () { return T; } };
   })();
   CBZ.gunDiscipline = GD;
@@ -2794,7 +2930,9 @@
     const phone = !!CBZ.isMobileDevice && CBZ.CONFIG.PHONE_AW_STRIDE !== false, cam = CBZ.camera && CBZ.camera.position;
     for (let i = 0; i < list.length; i++) {
       const a = list[i];
-      if (!a || a.dead || a._parked || (a.ko > 0) || !a.armed) continue;
+      if (!a || a.dead || a._parked || (a.ko > 0) || a._taserHand) continue;      // (taserfx.js has his hands)
+      if ((a._restW > 0 || a._gripOn) && !a.culled) { if (a.armed) a._gripOn = false; else if (rest(a, a._restW || 0)) continue; }
+      if (!a.armed && !(a._gd && a._gd.stowT != null)) continue;
       // A culled ped's group is out of the scene (city/peds.js removes it);
       // posing arms nobody can see is a walk over ~700 actors for nothing.
       if (a.culled) continue;
@@ -2843,7 +2981,14 @@
       const r = GD.tick(a, dt);
       const ch = a.char;
       if (r.lv < 2) {
-        r.aimW = 0;
+        r.aimW = 0; r.hipT = null;
+        // it goes back into the holster, by hand
+        if (r.wasOut) { r.wasOut = false; r.stowT = a._weaponProp && a._weaponProp.visible && (a._outN || 0) <= 8 && hipSeat(a, a._weaponProp) ? 0 : null; if (r.stowT == null) giveHang(a, true); }
+        if (r.stowT != null) {
+          r.stowT += dt;
+          if (toHip(a, a._weaponProp, r.stowT, function () { setLowReady(a, a._weaponProp); })) continue;
+          r.stowT = null; giveHang(a, true); if (!a.armed) { a._weaponProp.visible = false; gripHand(a, null); continue; }
+        }
         // back on the belt: he takes up the stance he was posted in again
         if (r.heldPose) { if (ch && !ch.pose) ch.pose = r.heldPose; r.heldPose = null; }
         if (a._weaponProp && a._weaponProp.visible) a._weaponProp.visible = false;
@@ -2863,8 +3008,18 @@
       // ATTACH + show the drawn gun right here if it isn't already (self-heal):
       // syncActorWeapon early-returns when the prop is already attached with
       // the right id, only rebuilding when the weapon changed.
-      const prop = syncActorWeapon(a);
+      const fresh = !r.wasOut;
+      if (fresh) { r.wasOut = true; r.hipT = 0; }
+      const prop = syncActorWeaponProp(a);
       if (!prop) continue;
+      if (fresh && ch && ch.parts && ch.parts.ra && ch.parts.la) { if (r.stowT == null) keepHang(a, prop); r.stowT = null; }      // (before the hold has touched them)
+      drilledHold(a, prop); if (r.hipT == null) gripHand(a, prop);
+      if (r.hipT != null) {
+        r.hipT += dt; r.aimW = 0; r.lv0 = r.outAt; r.poseT = GD.now();
+        const up = GD.aiming(a);
+        if ((a._outN || 0) <= 8 && fromHip(a, prop, r.hipT, function () { if (up) aimEnd(a, prop); else setLowReady(a, prop); })) continue;
+        r.aimW = up ? 1 : 0; r.hipT = null; prop.visible = true;
+      }
       // (a blow and the fighting stance have his arms: entities/meleeposes.js)
       raiseOrLower(a, r, prop, GD.aiming(a) && !(prop.userData.weaponMelee && (ch._mK > 0.05 || ch.punchT > 0)), dt);
       bipodFromPosture(a, prop, dt);
@@ -2892,6 +3047,120 @@
       pQ: new THREE.Quaternion(), pP: new THREE.Vector3(), bodyY: 0, t: -1,
     };
   }
+  /* OUT OF THE HOLSTER, AND BACK INTO IT. A drawn pistol was in his hand the frame
+     somebody decided it should be, and gone again the same way. Now the hand goes to
+     the grip where it stands on his belt (the gun he takes hold of is the one that is
+     seen there), clears it, and only then does it come up; put away, he looks for the
+     holster with the muzzle down, and the hand leaves it there. */
+  const DRAW = { reach: 0.17, up: 0.25, stow: 0.42, back: 0.26, up2: 0.36 };          // (up2: with both hands, past the breastbone)
+  const _snW = newSnap(), _snH = newSnap(), _snM = newSnap(), ease = (w) => { w = Math.max(0, Math.min(1, w)); return w * w * (3 - 2 * w); };
+  function hipSeat(a, prop) {
+    const K = CBZ.dutyKit, id = prop && prop.userData.weaponId, ch = a && a.char;
+    if (!K || !K.seat || !ch || !id || prop.userData.weaponMelee || ch.sitting || ch.pronePose) return null;
+    const g = K.seat(ch, "gun"), t = K.seat(ch, "taser");
+    return g && g.id === id ? g : t && t.id === id ? t : null;
+  }
+  /* HIS ARMS AS THEY HUNG. The walk eases an arm by its swing alone: the turn a hold puts
+     in the shoulder, the wrist and the forearm it leaves where it finds it, so a man who
+     put his gun away stood about with his elbows out and a palm to the front. They are
+     kept as they were before the gun, and given back. */
+  function keepHang(a, prop) {
+    const S = a._hang || (a._hang = newSnap()), P = a.char.parts;
+    snapArms(a.char, prop, S);
+    for (const q of [[P.ra, S.raQ], [P.la, S.laQ]]) { const e = q[0].rotation; _hangE.set(e.x * 0.25, 0, e.z); q[1].setFromEuler(_hangE); }
+    S.lowR = P.ra.userData.low ? P.ra.userData.low.rotation.clone() : null; S.lowL = P.la.userData.low ? P.la.userData.low.rotation.clone() : null;
+  }
+  const _hangE = new THREE.Euler();
+  function giveHang(a, right) {
+    const S = a._hang, ch = a.char, P = ch && ch.parts; if (!S || !P) return;
+    const hr = capOf(P.ra), hl = capOf(P.la);
+    P.la.quaternion.copy(S.laQ); P.la.position.copy(S.laP); if (S.lowL) P.la.userData.low.rotation.copy(S.lowL);
+    if (hl) { hl.quaternion.copy(S.hlQ); hl.position.copy(S.hlP); }
+    if (ch.setHandPose) ch.setHandPose("l", "relaxed");
+    if (!right) return;
+    P.ra.quaternion.copy(S.raQ); P.ra.position.copy(S.raP); if (S.lowR) P.ra.userData.low.rotation.copy(S.lowR);
+    if (hr) { hr.quaternion.copy(S.hrQ); hr.position.copy(S.hrP); }
+    if (ch.setHandPose) ch.setHandPose("r", "relaxed");
+  }
+  /* TWO HANDS, ONE PATH. A pistol was drawn by turning every joint from where it hung to where it aims: the forearms
+     crossed, the gun tumbled over his arm and the off hand came down on top of the slide. It is the GUN that has a way
+     to go (out of the holster, to the breastbone, out to the eye) and the arms go with it, both solved to it every frame.
+     u 0: in the holster, the off hand on his chest; 1: as to() holds it. Backwards it is the way home.
+     (Called with the arms at the holster, and _snH that pose.) */
+  const _dpA = new THREE.Vector3(), _dpB = new THREE.Vector3(), _dpC = new THREE.Vector3(), _dpP = new THREE.Vector3(), _dqA = new THREE.Quaternion(), _dqB = new THREE.Quaternion(), _dqC = new THREE.Quaternion(), _snF = newSnap();
+  const _e0R = new THREE.Vector3(), _e0L = new THREE.Vector3(), _e2R = new THREE.Vector3(), _e2L = new THREE.Vector3(), _e1 = new THREE.Vector3(), _eR = new THREE.Vector3(), _eL = new THREE.Vector3(), _dn = new THREE.Vector3();
+  const elbow = (part, out) => out.copy(part.userData.low.position).applyQuaternion(part.quaternion).add(part.position);
+  const curve = (o, a, b, c, u) => { const v = 1 - u, uv = u * v; return o.set(0, 0, 0).addScaledVector(a, v * v - uv).addScaledVector(b, 4 * uv).addScaledVector(c, u * u - uv); };
+  function drawPath(ch, prop, u, to) {
+    const ra = ch.parts.ra, la = ch.parts.la; GH.gripAt(ch, prop, _dpA, _dqA); elbow(ra, _e0R); elbow(la, _e0L);
+    to(); snapArms(ch, prop, _snM); elbow(ra, _e2R); elbow(la, _e2L); GH.gripAt(ch, prop, _dpC, _dqC);
+    const y0 = _snH.bodyY, y1 = _snM.bodyY; if (ch.body) ch.body.rotation.y = y0 + (y1 - y0) * u;
+    GH.tuckAt(ch, _dpC, _dpB, _dqB);
+    // (through all three: the middle one is where the curve is half way)
+    curve(_dpP, _dpA, _dpB, _dpC, u);
+    ra.position.lerpVectors(_snH.raP, _snM.raP, u); la.position.lerpVectors(_snH.laP, _snM.laP, u);
+    curve(_eR, _e0R, _e1.copy(ra.position).add(_dn.set(-0.05, -0.36, -0.10)), _e2R, u); curve(_eL, _e0L, _e1.copy(la.position).add(_dn.set(0.10, -0.36, -0.06)), _e2L, u);
+    if (u < 0.5) _dqA.slerp(_dqB, ease(u * 2)); else _dqA.copy(_dqB).slerp(_dqC, ease(u * 2 - 1));
+    if (!GH.poled(ch, prop, _dpP, _dqA, _eR, _eL)) return false;
+    if (u < 0.5) mixArms(ch, prop, 1, _snH, ease(u / 0.48));                                              // the off hand leaves his chest for the gun
+    if (u < 0.2) mixArms(ch, prop, ease(u / 0.2), _snH, 1);
+    if (u > 0.7) { snapArms(ch, prop, _snF); mixArms(ch, prop, 0, _snM); mixArms(ch, prop, ease((u - 0.7) / 0.3), _snF); }          // and into the hold itself
+    return true;
+  }
+  // t s into the draw; to(): poses the arms where the gun is going. False when it is over (or he has no holster for it)
+  function fromHip(a, prop, t, to) {
+    const ch = a.char, both = GH.paired(prop), up = both ? DRAW.up2 : DRAW.up, s = t < DRAW.reach + up ? hipSeat(a, prop) : null;
+    if (!s) return false;
+    const out = t >= DRAW.reach;
+    prop.visible = out;
+    snapArms(ch, prop, _snW);
+    if (!GH.hipHold(ch, prop, s)) { prop.visible = true; return false; }
+    if (both) GH.chest(ch);
+    if (!out) { mixArms(ch, prop, ease(t / DRAW.reach), _snW); if (t < DRAW.reach * 0.7 && ch.setHandPose) ch.setHandPose("r", "relaxed"); return true; }
+    const w = (t - DRAW.reach) / up;
+    snapArms(ch, prop, _snH);
+    if (both && drawPath(ch, prop, ease(w), to)) return true;
+    to(); mixArms(ch, prop, ease(w), _snH);
+    return true;
+  }
+  // t s into putting it away; from(): the arms as they held it
+  function toHip(a, prop, t, from) {
+    const ch = a.char, s = t < DRAW.stow + DRAW.back ? hipSeat(a, prop) : null;
+    if (!s) return false;
+    const inHand = t < DRAW.stow;
+    const both = GH.paired(prop), off = () => { if (!both || !GH.chest(ch)) giveHang(a, false); };          // (the off hand waits on his chest)
+    prop.visible = inHand;
+    if (inHand) {
+      if (both) { const by = ch.body ? ch.body.rotation.y : 0; GH.hipHold(ch, prop, s); off(); snapArms(ch, prop, _snH); _snH.bodyY = by; if (drawPath(ch, prop, 1 - ease(t / DRAW.stow), from)) return true; }
+      from(); snapArms(ch, prop, _snH);
+      off(); GH.hipHold(ch, prop, s); mixArms(ch, prop, ease(t / DRAW.stow), _snH);
+    } else {
+      GH.hipHold(ch, prop, s); off(); snapArms(ch, prop, _snH);
+      giveHang(a, true); mixArms(ch, prop, ease((t - DRAW.stow) / DRAW.back), _snH);
+    }
+    return true;
+  }
+  /* His hand on the gun where it hangs, and nothing drawn (w 0..1): the first thing an officer says without a word.
+     a._restW is how far it is there (whoever has his body sets it); poseList lays it on, after his legs. At 0 his arm is his own. */
+  function rest(a, w) {
+    const ch = a && a.char; if (!ch || !ch.parts) return false;
+    if (!(w > 0)) { if (a._gripOn) { a._gripOn = false; giveHang(a, true); if (ch.setHandPose) ch.setHandPose("r", "relaxed"); } return false; }
+    let prop = a._weaponProp;
+    if (!prop || prop.userData.weaponId === "taser") {
+      const wp = a.weapon; if (!wp || wp === "Taser") a.weapon = a._beltGun || "Pistol";
+      prop = syncActorWeaponProp(a, true); a.weapon = wp || a.weapon;
+    }
+    const s = prop && hipSeat(a, prop); if (!s) return false;
+    if (!a._gripOn) { a._gripOn = true; keepHang(a, prop); }
+    const H = a._hang, ra = ch.parts.ra, hr = capOf(ra);                 // (his other arm goes on with the walk)
+    ra.quaternion.copy(H.raQ); ra.position.copy(H.raP); if (H.lowR) ra.userData.low.rotation.copy(H.lowR);
+    if (hr) { hr.quaternion.copy(H.hrQ); hr.position.copy(H.hrP); }
+    snapArms(ch, prop, _snW);
+    if (GH.hipHold(ch, prop, s)) mixArms(ch, prop, ease(w), _snW);
+    prop.visible = false;
+    return true;
+  }
+  CBZ.gunDraw = { S: DRAW, fromHip, toHip, has: hipSeat, keepHang, giveHang };
   const _sn = newSnap();
   const _snT = new THREE.Quaternion();
   function capOf(part) { const c = part && part.userData && part.userData.cap; return c && c.userData && c.userData.fit ? c : null; }
@@ -2906,15 +3175,16 @@
     S.bodyY = ch.body ? ch.body.rotation.y : 0;
   }
   function mixQ(q, from, w) { _snT.copy(q); q.copy(from).slerp(_snT, w); }
-  function mixArms(ch, prop, w, S) {
-    S = S || _sn;
+  // (wl: the left arm's own share, when it is not the right one's)
+  function mixArms(ch, prop, w, S, wl) {
+    S = S || _sn; if (wl == null) wl = w;
     const P = ch.parts, hr = capOf(P.ra), hl = capOf(P.la);
     mixQ(P.ra.quaternion, S.raQ, w); P.ra.position.lerpVectors(S.raP, P.ra.position, w);
     if (P.ra.userData.low) mixQ(P.ra.userData.low.quaternion, S.raLQ, w);
-    mixQ(P.la.quaternion, S.laQ, w); P.la.position.lerpVectors(S.laP, P.la.position, w);
-    if (P.la.userData.low) mixQ(P.la.userData.low.quaternion, S.laLQ, w);
+    mixQ(P.la.quaternion, S.laQ, wl); P.la.position.lerpVectors(S.laP, P.la.position, wl);
+    if (P.la.userData.low) mixQ(P.la.userData.low.quaternion, S.laLQ, wl);
     if (hr) { mixQ(hr.quaternion, S.hrQ, w); hr.position.lerpVectors(S.hrP, hr.position, w); }
-    if (hl) { mixQ(hl.quaternion, S.hlQ, w); hl.position.lerpVectors(S.hlP, hl.position, w); }
+    if (hl) { mixQ(hl.quaternion, S.hlQ, wl); hl.position.lerpVectors(S.hlP, hl.position, wl); }
     mixQ(prop.quaternion, S.pQ, w); prop.position.lerpVectors(S.pP, prop.position, w);
     if (ch.body) ch.body.rotation.y = S.bodyY + (ch.body.rotation.y - S.bodyY) * w;
   }

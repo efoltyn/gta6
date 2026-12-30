@@ -1360,7 +1360,7 @@
     // ---- THE SCORECARD BOARD (a live board: painted only when the cards change) ----
     V.card = ctx.canvasTexLive(768, 384);
     const board = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.3), new THREE.MeshBasicMaterial({ map: V.card.tex }));
-    board.position.set(0, BY, BZ - 0.01);         // faces the ring (+z)
+    board.position.set(0, BY, BZ + 0.004);        // faces the ring (+z), 2 cm before its frame
     g.add(board);
     drawCards();
 

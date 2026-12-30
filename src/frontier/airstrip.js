@@ -52,7 +52,7 @@
     P.hangars.forEach(([x,z,w,d],i)=>{
       const R=w/2,H=8.2,n=14,arc=[];for(let k=0;k<=n;k++){const a=Math.PI*k/n;arc.push([Math.cos(a)*R,Math.sin(a)*H]);}
       for(let k=0;k<n;k++){const a=arc[k],b=arc[k+1],l=Math.hypot(b[0]-a[0],b[1]-a[1]),r=Math.atan2(b[1]-a[1],b[0]-a[0]);
-        for(let q=0;q<Math.round(l/.5);q++){const t=(q+.5)/Math.round(l/.5);K.put(q%2?"tin":"tinB",new THREE.BoxGeometry(d,.09,l/Math.round(l/.5)+.01).rotateX(r).translate(x,a[1]+(b[1]-a[1])*t,z-(a[0]+(b[0]-a[0])*t)));}}
+        for(let q=0;q<Math.round(l/.5);q++){const t=(q+.5)/Math.round(l/.5);K.put(q%2?"tin":"tinB",new THREE.BoxGeometry(d,.09,l/Math.round(l/.5)+(q%2?0:.02)).translate(0,q%2?.012:0,0).rotateX(r).translate(x,a[1]+(b[1]-a[1])*t,z-(a[0]+(b[0]-a[0])*t)));}}
       for(let k=0;k<5;k++)for(let q=0;q<n;q++){const a=arc[q],b=arc[q+1];K.bar("rust",x-d/2+.6+k*(d-1.2)/4,a[1]*.98,z-a[0]*.98,x-d/2+.6+k*(d-1.2)/4,b[1]*.98,z-b[0]*.98,.12,.12);}
       // the back wall, and the front: leaves run out to the sides, or shut
       const wall=(X,gap)=>{for(let q=0;q<w/.3;q++){const zz=-R+.15+q*.3,e=Math.min(R,Math.abs(zz)+.15),h=H*Math.sqrt(Math.max(.002,1-(e/R)*(e/R)))+.04;if(Math.abs(zz)<gap){if(h>6)K.box("tinB",x+X,(h+5.9)/2,z+zz,.07,h-5.9,.3);continue;}K.box((q>>1)%2?"tin":"tinB",x+X,h/2,z+zz,.07,h,.3);}};

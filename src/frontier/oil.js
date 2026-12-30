@@ -50,7 +50,7 @@
     { const [x,z]=P.derrick,H=33;K.prop("derrick",{h:H},x,0,z);K.solid(x-5.5,x+5.5,z-5.5,z+5.5,0,1.38);K.box("beacon",x,H+1.35,z,.3,.34,.3);K.solid(x-8.5,x-5.2,z-4.5,z+6.5,0,.7);F.lightAt?.(A,X+x,5,Z+z+6,0);F.lightAt?.(A,X+x-6,5,Z+z-6,0); }
     // ---- the fence, its gate in the north
     { const R=P.r-4,n=(x0,z0,x1,z1)=>F.wireFence(K,"steel",x0,z0,x1,z1,2.2);
-      n(-R,-R,-9,-R);n(3,-R,R,-R);n(-R,R,R,R);n(-R,-R,-R,R);n(R,-R,R,R);K.box("yellow",-3,2.5,-R,12.4,.16,.16);for(const x of [-9,3]){K.box("yellow",x,1.3,-R,.3,2.6,.3);K.solid(x-.16,x+.16,-R-.16,-R+.16,0,2.6);}K.box("white",-13,1.45,-R-.1,3.5,.9,.05);F.board?.(A,"DANGER  NO NAKED FLAMES",3.4,.8,X-13,1.45,Z-R-.13,Math.PI,"#c9c4b4","#8f2417"); }
+      n(-R,-R,-9,-R);n(3,-R,R,-R);n(-R,R,R,R);n(-R,-R,-R,R);n(R,-R,R,R);K.box("yellow",-3,2.5,-R,12.4,.16,.16);for(const x of [-9,3]){K.box("yellow",x,1.3,-R,.3,2.6,.3);K.solid(x-.16,x+.16,-R-.16,-R+.16,0,2.6);}K.box("white",-13,1.45,-R-.1,3.5,.9,.05);F.board?.(A,"DANGER  NO NAKED FLAMES",3.4,.8,X-13,1.45,Z-R-.14,Math.PI,"#c9c4b4","#8f2417"); }
     F.finishPaint(K,M,{lamp:false,beacon:false,chain:false});
     // ---- the pumps: a frame that stands, a beam that nods, weights that turn
     const J=P.jacks.map(([x,z,r])=>[X+x,Z+z,r]).concat((jacks||[]).map(([x,z,r])=>[town.x+x,town.z+z,r])),N=J.length;

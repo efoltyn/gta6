@@ -3761,7 +3761,9 @@
   // ...and is one of the org you are dressed as looking? A blow thrown in front
   // of your own "colleagues" is no police work (city/wanted.js crime()).
   CBZ.cityDisguiseOrgWitness = function () { const c = disguise(); return c ? strippingWitness(_nobody, c) : null; };
+  CBZ.cityOutfitSwapCancel = cancelSwap;
   function cancelSwap() {
+    if (_pendingSwap && _pendingSwap.body) _pendingSwap.body._clothesTaken = false;      // (he still has them on)
     _pendingSwap = null;
     g.cityOutfitChanging = 0;
     if (_heldMenu) { CBZ.cityMenuOpen = false; _heldMenu = false; }
