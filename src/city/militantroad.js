@@ -124,9 +124,17 @@
 
   // ---- REAL: a car, a crew, a gun -------------------------------------------------------
   const SEAT = ["driver", "gun", "shotgun", "rearR"];
+  // (its men, and the look of the car, are made ahead a piece at a time: whole, a pickup with its crew was a tenth of a second and more)
+  function ahead(g, t) {
+    const E = CBZ.cityEcon, base = E && E.carByName && E.carByName("Bison Rampart"), q = slot(g, t.i); if (!base || !arena() || !CBZ.cityPostAhead) return true;
+    if (CBZ.cityCarLookReady && !CBZ.cityCarLookReady(Object.assign({}, base, { color: t.paint }))) return false; if (g.state === "home") return true;
+    const M = t.H || (t.H = {}); for (let i = 0; i < Math.min(t.men, SEAT.length); i++) if (!CBZ.cityPostAhead(M[SEAT[i]] || (M[SEAT[i]] = {}), q.x, q.z, who(g, t, SEAT[i]))) return false; return true;
+  }
+  const who = (g, t, role) => ({ src: "kites:road", parent: arena().root, rng: rng, kind: "civilian", archetype: "militant", job: role === "driver" ? "militant driver" : role === "gun" ? "militant gunner" : "militant", gender: "m", aggr: 0.68, armed: true, weapon: role === "driver" ? "Pistol" : CBZ.frontier && CBZ.frontier.arms && CBZ.frontier.arms.gunOf("kites", role.length + t.i) === "LMG" ? "LMG" : "AK-47", controlled: true, hp: 130, wealth: 0.2, allowVisibleSpawn: true });
   function person(g, t, role, x, z) {
-    const A = arena(); if (!CBZ.cityPostNpc || !A) return null;
-    const p = CBZ.cityPostNpc(x, z, { src: "kites:road", parent: A.root, rng: rng, kind: "civilian", archetype: "militant", job: role === "driver" ? "militant driver" : role === "gun" ? "militant gunner" : "militant", gender: "m", aggr: 0.68, armed: true, weapon: role === "driver" ? "Pistol" : CBZ.frontier && CBZ.frontier.arms && CBZ.frontier.arms.gunOf("kites", role.length + t.i) === "LMG" ? "LMG" : "AK-47", controlled: true, hp: 130, wealth: 0.2, allowVisibleSpawn: true });
+    if (!CBZ.cityPostNpc || !arena()) return null;
+    const H = t.H && t.H[role]; if (H) delete t.H[role]; if (H && H.J) H.J.finish();
+    const p = H && H.J ? CBZ.cityPostSoon(H, x, z, who(g, t, role)) : CBZ.cityPostNpc(x, z, who(g, t, role));
     if (!p) return null;
     p.organization = K.ORG; p._cellRank = "runner"; p._kite = g.id; p.ammo = 240; p._role = role; p._hp = p.hp; p._goalCD = 1e9; p._reach = 85;
     return p;
@@ -209,6 +217,7 @@
     const have = GR.filter(function (o) { return o.real && o.state !== "home"; }).length; if (have >= 2 && g.state !== "home") return;
     // one truck and its men a thought (a fifth of a second): two car bodies and six people in one frame are a phone's stumble
     let ok = false; g.due = g.trucks.filter(function (t) { return t.alive && t.men > 0 && !t.car; });
+    if (g.due.length && !ahead(g, g.due[0])) return;
     while (g.due.length && !ok) ok = mint(g, g.due.shift());
     if (!ok) return;
     g.real = true;
@@ -493,7 +502,7 @@
     if (!g.real && d < NEAR() && !(g.state === "home" && !c.place)) { if (d > NEAR() * SHY || unseen(g.x, g.z)) realise(g); }
     else if (g.real && d > FAR() && g.trucks.every(function (t) { return !t.car || dist(P, t.car.pos) > FAR() - 40 && unseen(t.car.pos.x, t.car.pos.z); })) { fold(g); return; }
     if (!g.real) return;
-    if (g.due && g.due.length) { const t = g.due.shift(); if (t.alive && t.men > 0 && !t.car && mint(g, t) && g.set && (g.state === "block" || g.state === "cut")) setBlock(g, true); }
+    if (g.due && g.due.length && (!g.due[0].alive || g.due[0].car || ahead(g, g.due[0]))) { const t = g.due.shift(); if (t.alive && t.men > 0 && !t.car && mint(g, t) && g.set && (g.state === "block" || g.state === "cut")) setBlock(g, true); }
     // on foot they are seen from as far as they see you (a phone draws nobody past fifty metres who is not marked: peds.js)
     for (const t of g.trucks) for (const p of t.crew) if (!p.dead && !p._npcAttached && p.pos) p._farDraw = dist(P, p.pos) < SEEN;
 

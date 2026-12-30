@@ -899,7 +899,7 @@
       applyRankGear(m, toGang); tagWithRank(m, toGang.color);
       // CHANGE COLOURS. m.gang moved but the body kept the OLD crew's shirt
       // and bandana until some unrelated re-dress happened to reach him.
-      if (CBZ.cityRedressPed) { try { CBZ.cityRedressPed(m); } catch (e) {} }
+      if (CBZ.cityRedressSoon) { try { CBZ.cityRedressSoon(m); } catch (e) {} }
     }
     const s = memStats(m); s.loyalty = 0.5; s.joined = "defect"; s.bodies = 0; s.contrib = 0;
     if (!toGang.isPlayer && CBZ.citySay && nearPlayer(m.pos.x, m.pos.z, 14)) CBZ.citySay(m, "I'm done with the " + bare(fromGang) + ".", "#ffffff", 2.6);

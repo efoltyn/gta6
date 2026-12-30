@@ -200,7 +200,8 @@
     const root = arenaRoot();
     if (root) {
       const s = club.queue[club.queue.length - 1];
-      return post(s.x, s.z, { src: "club:line", parent: root, rng: lineRng });
+      const o = { src: "club:line", parent: root, rng: lineRng };
+      return CBZ.cityPostSoon ? CBZ.cityPostSoon(S.lineH || (S.lineH = {}), s.x, s.z, o) : post(s.x, s.z, o);          // (made a piece at a time: there the next time somebody is missing)
     }
     return null;
   }

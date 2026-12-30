@@ -243,7 +243,7 @@ return mix(1.,.84+.32*bn(vec2(u*34.,v*2.2))*.7+.32*bn(vec2(u*2.2,v*34.))*.3,fd(m
   function man(b){
     if(b.cloth&&!b.cloth.done)return;
     if(!b.men){if(b.day===today()||!((mil(b.i)||{}).soldiers>0))return;b.men=[];b.due=watchList(b);if(C.comeOut)C.comeOut.base("town:"+b.i,{minX:b.x-b.plot.hx,maxX:b.x+b.plot.hx,minZ:b.z-b.plot.hz,maxZ:b.z+b.plot.hz,covers:cover(b),who:p=>p._townBase===b.i});}
-    if(b.due&&F.soldier){const q=b.due.shift();if(!b.due.length)b.due=null;if(!q)return;const a=b.at(q.x,q.z),f=b.at(q.fx,q.fz),face=Math.atan2(f.x-a.x,f.z-a.z),p=F.soldier(over(b.i),{x:a.x,z:a.z,face},{src:"town-base",pieces:true});if(p){p._townBase=b.i;p._stands=true;q.p=p;if(C.cityPostStand)safe(()=>C.cityPostStand(p,{x:a.x,z:a.z,face,kind:"sentry",relaxed:true,job:"soldier",tag:"townbase:"+b.i,radius:.7,leash:70,minStars:9}));b.men.push(q);}}
+    if(b.due&&F.soldier){const q=b.due[0],past=()=>{b.due.shift();if(!b.due.length)b.due=null;};if(!q)return past();const a=b.at(q.x,q.z),f=b.at(q.fx,q.fz),face=Math.atan2(f.x-a.x,f.z-a.z),p=F.soldier(over(b.i),{x:a.x,z:a.z,face},{src:"town-base",pieces:true},q.H||(q.H={}));if(!p&&q.H.J)return;past();if(p){p._townBase=b.i;p._stands=true;q.p=p;if(C.cityPostStand)safe(()=>C.cityPostStand(p,{x:a.x,z:a.z,face,kind:"sentry",relaxed:true,job:"soldier",tag:"townbase:"+b.i,radius:.7,leash:70,minStars:9}));b.men.push(q);}}
     // (whose gun it is: city/flak.js)
     if(b.fl&&C.flak&&C.flak.crew)b.fl.forEach((g,i)=>C.flak.crew("town:"+b.i,i,b.men.filter(q=>q.j===g.j&&q.p).map(q=>q.p)));
   }

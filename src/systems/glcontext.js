@@ -1,6 +1,10 @@
 /* WebGL can lose the drawing context without losing the JS world. Keep the
    canvas and the session. Three rebuilds its renderer first, then the owners
-   below recreate their own GPU-only caches. Never navigate on graphics loss. */
+   below recreate their own GPU-only caches. A picture that comes back never costs
+   him the page. One that does not (a phone short of memory may keep it for good:
+   it stood frozen under a notice until he closed it) opens the page again, in the
+   same game at the same spot, after GONE seconds of his looking at it
+   (core/samespot.js). */
 (function () {
   "use strict";
   const CBZ = window.CBZ;
@@ -16,6 +20,7 @@
 
   const A = { lost: 0, restored: 0, hiddenPauses: 0, audioResumes: 0,
     failed: 0, lastMs: 0, lastDrawMs: 0, phase: "ready" };
+  const GONE = 20;
   let contextLost = false, lostAt = 0, bound = null, generation = 0;
   // Distinguish an interrupted recovery from an ordinary navigation on next boot.
   const key = "cbz.graphics";
@@ -81,6 +86,15 @@
     setTimeout(() => {
       if (generation === id && CBZ.graphicsSuspended && document.body) say("Restoring graphics…");
     }, 600);
+    let waited = 0;
+    const watch = setInterval(() => {
+      if (generation !== id || !contextLost) { clearInterval(watch); return; }
+      if (document.hidden || ++waited < GONE) return;
+      clearInterval(watch);
+      say("Taking you back to where you were…");
+      try { if (CBZ.game?.mode === "city") CBZ.cityWorldCommit?.(); } catch (_) {}
+      CBZ.sameSpot?.leave("context");
+    }, 1000);
   }
 
   function onRestored() {

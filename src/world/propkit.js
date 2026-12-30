@@ -250,6 +250,7 @@
   const plainOf = function (name, o) { const p = MAKE[name].plain; return typeof p === "function" ? p(o || {}) : p; };
   CBZ.propModel = function (name, o) {
     const k = name + (o ? JSON.stringify(o) : ""); let g = MADE.get(k); if (g) return g;
+    if (CBZ.cutFirst && MAKE[name]) CBZ.cutFirst(function () { CBZ.propModel(name, o); });          // (whoever draws in pieces has it made between two of them: entities/character.js charParts)
     const b = bake(name, o); if (!b) return null; g = geoOf(b.P, b.N, b.C); g._shared = true; g.name = name; const p = plainOf(name, o); if (p) g.userData.plain = p; MADE.set(k, g); return g;
   };
   CBZ.propKind = function (name, o) {

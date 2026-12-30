@@ -212,6 +212,10 @@
     if ((!A.position.array || (g.index && !g.index.array)) && !(CBZ.batchReadbackGeo && CBZ.batchReadbackGeo(g))) return null;
     return A.position.array ? A.position : null;
   }
+  // (packed small: another thread is asked to open it, core/heldpack.js want, and the work goes on in the next picture. The pole
+  // that a car had just torn out opened the whole street's shape in one step, 50 to 85 ms in the middle of the crash)
+  const lies = (a) => { const h = a && (a.isInterleavedBufferAttribute ? a.data : a._cbzQ || a); return !!(h && h._cbzZ && CBZ.held && CBZ.held.want && !CBZ.held.want(h)); };
+  const folded = (g) => { const a = lies(g.attributes.position), b = lies(g.index); return a || b; };
   /* Every mesh with something in the job's box: found(mesh) for each. A generator: a street is five thousand things. */
   function* round(J, found) {
     const skip = actors(), st = [CBZ.scene], q = J.reach; let n = 0;
@@ -227,11 +231,15 @@
   }
   /* The parts of one mesh within reach of the foot: corners in one place belong together. A part that goes on past the reach
      (the street itself, a house's wall) is none of it. -> parts { o, tris: [t..], b: box } */
-  function parts(o, J, L, P) {
-    const g = o.geometry, I = g.index, e = o.matrixWorld.elements, n = I ? I.count : P.count, q = J.reach, X = J.x, Z = J.z, ylo = J.y + 0.05, yhi = J.y + J.tall + 3;
-    const c = [0, 0, 0, 0, 0, 0, 0, 0, 0], at = new Map(), up = [], open = [], T = []; const root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  // (its lists are its own and used again: a street has a hundred thousand corners, and they went to the bin at every blow)
+  const _cn = new Map(), _up = [], _open = [], _T = [], _by = new Map(), _pc = new Float64Array(9), root = (i) => { while (_up[i] !== i) i = _up[i] = _up[_up[i]]; return i; };
+  const cm = (v, n) => { const k = Math.round(v * 100); return (k < -n ? -n : k > n ? n : k) + n; };                      // (a corner is a place to the centimetre; those a kilometre off count for one, they are open anyway)
+  function* parts(o, J, L, P) {
+    const g = o.geometry, I = g.index, e = o.matrixWorld.elements, n = I ? I.count : P.count, q = J.reach, X = J.x, Z = J.z, Y = J.y, ylo = J.y + 0.05, yhi = J.y + J.tall + 3;
+    const c = _pc, at = _cn, up = _up, open = _open, T = _T; at.clear(); up.length = open.length = T.length = 0;
     const fast = !P.isInterleavedBufferAttribute && P.array instanceof Float32Array && P.itemSize === 3 ? P.array : null, ia = I && I.array;
     for (let t = 0; t < n; t += 3) {
+      if (t && t % 12288 === 0) yield;
       let far = 0, top = -1e9, low = 1e9;
       for (let k = 0; k < 3; k++) {
         const i = I ? ia[t + k] : t + k; let x, y, z; if (fast) { x = fast[i * 3]; y = fast[i * 3 + 1]; z = fast[i * 3 + 2]; } else { x = P.getX(i); y = P.getY(i); z = P.getZ(i); }
@@ -239,13 +247,20 @@
         const wy = e[1] * x + e[5] * y + e[9] * z + e[13]; c[k * 3] = wx; c[k * 3 + 1] = wy; c[k * 3 + 2] = wz; if (wy > top) top = wy; if (wy < low) low = wy;
       }
       if (far === 3 || top < ylo || low > yhi || (far && top === -1e9)) continue;
-      const id = [0, 0, 0]; for (let k = 0; k < 3; k++) { const h = Math.round(c[k * 3] * 100) + "," + Math.round(c[k * 3 + 1] * 100) + "," + Math.round(c[k * 3 + 2] * 100); let a = at.get(h); if (a == null) { a = up.length; up.push(a); open.push(false); at.set(h, a); } id[k] = root(a); }
-      const a = id[0]; for (let k = 1; k < 3; k++) { const b = root(id[k]), r = root(a); if (b !== r) { up[b] = r; open[r] = open[r] || open[b]; } }
-      if (far) open[root(a)] = true; else T.push([t, a, Math.min(c[0], c[3], c[6]), Math.max(c[0], c[3], c[6]), low, top, Math.min(c[2], c[5], c[8]), Math.max(c[2], c[5], c[8])]);
+      let a = -1;
+      for (let k = 0; k < 3; k++) {
+        const h = (cm(c[k * 3] - X, 131071) * 131072 + cm(c[k * 3 + 1] - Y, 65535)) * 262144 + cm(c[k * 3 + 2] - Z, 131071); let i = at.get(h); if (i === undefined) { i = up.length; up.push(i); open.push(false); at.set(h, i); }
+        if (k === 0) { a = i; continue; } const b = root(i), r = root(a); if (b !== r) { up[b] = r; open[r] = open[r] || open[b]; }
+      }
+      if (far) open[root(a)] = true; else T.push(t, a, Math.min(c[0], c[3], c[6]), Math.max(c[0], c[3], c[6]), low, top, Math.min(c[2], c[5], c[8]), Math.max(c[2], c[5], c[8]));
     }
-    const by = new Map();
-    for (const t of T) { const r = root(t[1]); if (open[r]) continue; let p = by.get(r); if (!p) by.set(r, p = { o: o, i: -1, tris: [], b: [1e9, -1e9, 1e9, -1e9, 1e9, -1e9] }); p.tris.push(t[0]); const b = p.b; if (t[2] < b[0]) b[0] = t[2]; if (t[3] > b[1]) b[1] = t[3]; if (t[4] < b[2]) b[2] = t[4]; if (t[5] > b[3]) b[3] = t[5]; if (t[6] < b[4]) b[4] = t[6]; if (t[7] > b[5]) b[5] = t[7]; }
+    const by = _by;
+    for (let i = 0; i < T.length; i += 8) {
+      const r = root(T[i + 1]); if (open[r]) continue; let p = by.get(r); if (!p) by.set(r, p = { o: o, i: -1, tris: [], b: [1e9, -1e9, 1e9, -1e9, 1e9, -1e9] });
+      p.tris.push(T[i]); const b = p.b; for (let k = 0; k < 6; k += 2) { if (T[i + 2 + k] < b[k]) b[k] = T[i + 2 + k]; if (T[i + 3 + k] > b[k + 1]) b[k + 1] = T[i + 3 + k]; }
+    }
     for (const p of by.values()) L.push(p);
+    by.clear(); at.clear(); if (up.length > 2e4) up.length = open.length = T.length = 0;
   }
   function boxOf(o, i) {
     const g = o.geometry; if (!g.boundingBox) { if (!corners(g)) return null; g.computeBoundingBox(); }
@@ -261,7 +276,7 @@
           o.getMatrixAt(i, _m); _m.premultiply(o.matrixWorld); const b = boxOf(o, i); if (!b) continue; if (b[1] - b[0] > 2 * q + 2 || b[5] - b[4] > 2 * q + 2) continue;
           L.push({ o: o, i: i, tris: null, b: b, foot: J.feet.some((f) => Math.hypot(f[0] - X, f[1] - Z) < 0.32) && Math.abs(w[1] * x + w[5] * y + w[9] * z + w[13] - J.y) < 1.2 });
         }
-      } else { const P = corners(o.geometry); if (P) { parts(o, J, L, P); yield; } }
+      } else { for (let w = 0; w < 40 && folded(o.geometry); w++) yield "wait"; const P = corners(o.geometry); if (P) { yield* parts(o, J, L, P); yield; } }
     }
     return L;
   }
@@ -323,6 +338,7 @@
     const dx = J.to[0] - J.x, dz = J.to[1] - J.z, L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, seen = near(J.x, J.z, 320), F = [], B = new THREE.Group(), M = Object.assign({}, J, { x: J.x + dx / 2, z: J.z + dz / 2, reach: L / 2 }); if (!(L > 3)) return;
     yield* round(M, (o) => { if (!o.isInstancedMesh) F.push(o); }); const c = [0, 0, 0, 0, 0, 0, 0, 0, 0];
     for (const o of F) {
+      for (let w = 0; w < 40 && folded(o.geometry); w++) yield "wait";
       const g = o.geometry, P = corners(g); if (!P) continue; const I = g.index, N = I ? I.count : P.count, e = o.matrixWorld.elements, hid = [], idx = [];
       for (let t = 0; t < N; t += 3) {
         let ok = true;
@@ -358,6 +374,7 @@
       if (inst >= 0) hideInst(o, inst); else hideTris(o, hid);
     };
     for (const o of F) {
+      for (let w = 0; w < 40 && folded(o.geometry); w++) yield "wait";
       if (!o.isInstancedMesh) { work(o, -1); yield; continue; }
       const a = o.instanceMatrix.array, w = o.matrixWorld.elements, N = o.count; if (!a) continue;
       for (let i = 0; i < N; i++) { if ((++n & 8191) === 0) yield; const k = i * 16, x = a[k + 12], y = a[k + 13], z = a[k + 14], X = w[0] * x + w[4] * y + w[8] * z + w[12] - J.x, Z = w[2] * x + w[6] * y + w[10] * z + w[14] - J.z, u = X * J.tx + Z * J.tz; if (Math.abs(X * nx + Z * nz) > J.t + 0.3 || Math.abs(u) > J.a + 9 || !(a[k] || a[k + 1] || a[k + 2])) continue;
@@ -444,7 +461,7 @@
     for (;;) {
       if (!run) { const J = jobs.shift(); if (!J) return; run = J.wire ? wires(J) : J.cut ? slice(J) : uproot(J); }
       let d; try { d = run.next(); } catch (e) { run = null; if (CBZ.CONFIG && CBZ.CONFIG.DEBUG_STANDING) console.warn("[standing]", e); ST.err = String(e && e.stack || e).slice(0, 400); continue; }
-      if (d.done) run = null; if (!all && clock() - t0 > MS) return;
+      if (d.done) run = null; if (!all && (d.value === "wait" || clock() - t0 > MS)) return;
     }
   }
   ST.busy = () => jobs.length + (run ? 1 : 0); ST.work = step;

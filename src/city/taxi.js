@@ -153,7 +153,7 @@
     const rd = C.cityRouteDrive(c, { mode: "goto", goalX: path.x[e], goalZ: path.z[e], topV: top, offRoadTopV: top, heed: true, pull: GO, brakeA: 7, stopDist: 0, allowOffRoad: true, dirty: false, s: 0, route: { P: path, capC: ease(path, top, f), kind: "road", calm: true, cab: true, tx: path.x[e], tz: path.z[e], at: C.now || 0, ver: 0 } });
     if (rd) { rd.s = RG.projectS(path, c.pos.x, c.pos.z, 0, Math.min(path.len, 30)); rd.dirty = false; } return rd;
   }
-  function awake(c) { if (C.cityWakeCar) safe(function () { C.cityWakeCar(c); }); c.ai = true; c.abandoned = false; c._propParked = false; c.pullover = 0; c._parkX = c._parkZ = c._parkH = null; if (C.carSetBrake) C.carSetBrake(c, false); }
+  function awake(c) { if (C.cityDispatchCar) safe(function () { C.cityDispatchCar(c); }); c.ai = true; c.abandoned = false; c._propParked = false; c.pullover = 0; c._parkX = c._parkZ = c._parkH = null; if (C.carSetBrake) C.carSetBrake(c, false); }
   // -> true when there is a way
   function send(s, spot) {
     const c = s.car, f = F(); if (!spot || !C.cityRouteDrive || !C.roadGraph) return false; awake(c); s.spot = spot; s.kerbed = false; s.still = 0; s.slant = s.turned = false;

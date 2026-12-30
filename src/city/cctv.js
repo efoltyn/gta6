@@ -656,7 +656,7 @@
     }
     if (!camRoot) { camRoot = new THREE.Group(); camRoot.name = "cctv-cams"; CBZ.scene.add(camRoot); }
     for (let i = camRoot.children.length - 1; i >= 0; i--) {
-      const m = camRoot.children[i]; camRoot.remove(m); m.dispose(); if (m.geometry) m.geometry.dispose();
+      const m = camRoot.children[i]; camRoot.remove(m); m.dispose();
     }
     let mat = buildCamMeshes.mat;
     if (!mat) {
@@ -668,20 +668,20 @@
     const o = new THREE.Object3D(), tint = new THREE.Color();
     o.rotation.order = "YXZ";
     for (const key in lists) {
-      const P = PIECES[key], list = lists[key], geo = packed(P.geo()), byCell = new Map();
-      geo._shared = true; geo.computeBoundingSphere();
+      // (its shape is cut once and kept, one geometry a cell: every shape of them was cut anew whenever one camera came or went, 47 ms)
+      const P = PIECES[key], list = lists[key], cells = P.cells || (P.cells = [packed(P.geo())]), geo = cells[0], byCell = new Map();
+      if (!geo._shared) { geo._shared = true; geo.computeBoundingSphere(); }
       const own = geo.boundingSphere;
       for (const r of list) {
         const k = Math.floor(r.x / CCTV_CELL) + "," + Math.floor(r.z / CCTV_CELL);
         let a = byCell.get(k); if (!a) byCell.set(k, a = []);
         a.push(r);
       }
-      let first = true;
+      let n = 0;
       byCell.forEach(function (sub) {
-        let g = geo;
-        if (!first) { g = new THREE.BufferGeometry(); for (const ak in geo.attributes) g.setAttribute(ak, geo.attributes[ak]); g._shared = true; }
-        first = false;
-        g.boundingSphere = own;
+        let g = cells[n];
+        if (!g) { g = cells[n] = new THREE.BufferGeometry(); for (const ak in geo.attributes) g.setAttribute(ak, geo.attributes[ak]); g._shared = true; g.boundingSphere = own; }
+        n++;
         const m = new THREE.InstancedMesh(g, mat, sub.length);
         m.name = P.name;
         m.frustumCulled = true; m.castShadow = false; m.receiveShadow = false;

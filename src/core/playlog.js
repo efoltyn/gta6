@@ -91,6 +91,7 @@
     "impact",
     "crash",
     "glass",
+    "back",
     ...reasons,
   ]);
   function retain() {
@@ -433,6 +434,10 @@
         geos: num(info?.memory?.geometries),
         programs: num(info?.programs?.length),
         heap: num(performance.memory?.usedJSHeapSize / 1048576),
+        // Safari says nothing about memory, and it is what a phone ends the page for.
+        mb: num(C.memory?.mb),
+        arrays: num(C.memory?.arrays),
+        card: num(C.memory?.card),
         tier: num(C.getQualityLevel?.()),
         lost: +!!C.graphicsSuspended,
       });

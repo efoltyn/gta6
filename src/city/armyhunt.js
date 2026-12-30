@@ -567,7 +567,7 @@
   const MADE = {}; let makeT = 0;
   function ahead() {
     const M = CBZ.milModels; if (!M || !M.build || !M.has || CLOCK < makeT) return;
-    for (let i = 0; i < COLS.length; i++) { const c = COLS[i]; if (c.F || c.state === "home") continue; for (const k in c.units) if (c.units[k] > 0 && !MADE[k] && M.has(k)) { MADE[k] = 1; makeT = CLOCK + 1.1; safe(function () { M.build(k, { seed: 3 }); }); return; } }
+    for (let i = 0; i < COLS.length; i++) { const c = COLS[i]; if (c.F || c.state === "home") continue; for (const k in c.units) if (c.units[k] > 0 && !MADE[k] && M.has(k)) { MADE[k] = 1; makeT = CLOCK + 1.1; if (M.prepare && CBZ.inPieces) CBZ.inPieces(M.prepare(k, { seed: 3 }), { name: "the army's " + k }); else safe(function () { M.build(k, { seed: 3 }); }); return; } }
   }
   function list(units) { return Object.keys(units).filter(function (k) { return units[k] > 0; }).map(function (k) { return k + "*" + units[k]; }); }
   function setPath(c, to, Y) { const b = Y && bases().filter(function (q) { return q.id === c.base; })[0], p = b ? gated(b, to, Y) : path({ x: c.x, z: c.z }, to); if (!p) return false; c.path = p; c.s = 0; c.goal = { x: to.x, z: to.z }; return true; }

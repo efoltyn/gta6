@@ -1653,7 +1653,9 @@
     }
   }
 
-  function build(ctx, venue) {
+  function build(ctx, venue) { const it = steps(ctx, venue); while (!it.next().done) {} }
+  // (a part of the chamber at a time when you come by in play: core/packages.js)
+  function* steps(ctx, venue) {
     C = ctx;
     const g = venue.group;
     L = siteRoom(venue);
@@ -1669,6 +1671,7 @@
       pad.rotation.x = -Math.PI / 2; pad.position.set(0, 0.02, 2); R.add(pad);
     }
 
+    yield;
     // ---- seats + the seeded puzzle (deterministic: ctx.rand only) ----
     const mid = (COUNCIL_N - 1) / 2;
     for (let i = 0; i < COUNCIL_N; i++) {
@@ -1686,6 +1689,7 @@
     for (let i = 0; i < COUNCIL_N; i++) V.seatMeta[i].baseStance = base[i] || "against";
     const against = []; for (let i = 0; i < COUNCIL_N; i++) if (V.seatMeta[i].baseStance !== "for") against.push(i);
 
+    yield;
     // ---- the bench; each chair a REGISTERED SEAT on the dais (CBZ.propSit
     //      puts the real chair solve in charge of the body: cushion
     //      COUNCIL_SEAT_H above the dais, kind "throne" for a high-backed
@@ -1700,6 +1704,7 @@
       V.seatRecs.push(rec);
     }
 
+    yield;
     // ---- THE BOARD on its wall behind the bench: a slab with air behind it,
     //      one fresh material carrying the map AND the emissiveMap (never
     //      ctx.mat/ctx.emat: those are shared world-wide by colour) ----
@@ -1719,6 +1724,7 @@
     V.screens = [bmesh];
     solid(-2.75, L.zFrame - 0.14, 2.75, L.zFrame + 0.08);
 
+    yield;
     // ---- THE SESSION CLOCK beside it: a dial whose one hand goes once round
     //      in an evening and is at the top when the gavel falls ----
     {
@@ -1751,11 +1757,13 @@
       V.hand = hand;
     }
 
+    yield;
     // ---- THE LECTERN, where the Speaker stands and the session is run ----
     solid(-0.5, L.zLect - 0.36, 0.5, L.zLect + 0.36, 1.15);
     zone({ id: "session", name: "Speaker's lectern", pos: [0, L.zLect + 1.15], at: [0, L.zLect], y: 1.25, r: 1.7,
       verbs: spotVerbs(SPEAKER_ASKS, function () { return V.speaker; }) });
 
+    yield;
     // ---- a member, across the bench from his seat ----
     for (let i = 0; i < COUNCIL_N; i++) {
       (function (i) {
@@ -1767,6 +1775,7 @@
       })(i);
     }
 
+    yield;
     // ---- the records side: partition, the gift register's desk, the shelves ----
     solid(L.partX - 0.15, L.partZ0, L.partX + 0.15, L.partZ1);
     solid(L.reg.x - 0.26, L.reg.z - 0.44, L.reg.x + 0.26, L.reg.z + 0.44, 1.1);
@@ -1805,6 +1814,7 @@
       })(i, z);
     }
 
+    yield;
     // ---- the cabinets, and on each the thing a member wants ----
     if (!deferMob) buildItems(R);
     for (const id in L.sup) {
@@ -1818,6 +1828,7 @@
       })(id, L.sup[id]);
     }
 
+    yield;
     // ---- THE CLERK'S WINDOW, in the lobby beside the building's own desk ----
     solid(L.clerk.x - 1.0, L.clerk.z - 0.33, L.clerk.x + 1.0, L.clerk.z + 0.33, 2.1);      // (its glass)
     {
@@ -1836,14 +1847,17 @@
       pos: [L.clerk.x, L.clerk.z + 1.0], at: [L.clerk.x, L.clerk.z], y: 1.4, r: 1.4,
       verbs: spotVerbs(clerkAsks(), function () { return V.clerk; }) });
 
+    yield;
     // ---- the press table and the reporter ----
     solid(L.press.x - 0.28, L.press.z - 0.85, L.press.x + 0.28, L.press.z + 0.85, 0.78);
     zone({ id: "reporter", name: "Press table", pos: [L.reporter.x - S * 1.0, L.reporter.z], at: [L.press.x, L.press.z], y: 1.1, r: 1.3,
       verbs: spotVerbs(PRESS_ASKS, function () { return V.reporter; }) });
 
+    yield;
     // ---- the security desk (the guard answers a jam) ----
     solid(L.guardDesk.x - 0.28, L.guardDesk.z - 1.05, L.guardDesk.x + 0.28, L.guardDesk.z + 1.05, 1.1);
 
+    yield;
     // ---- THE SHREDDER: what you tore out of the register goes in here ----
     solid(L.shred.x - 0.33, L.shred.z - 0.3, L.shred.x + 0.33, L.shred.z + 0.3, 0.94);
     {
@@ -1861,6 +1875,7 @@
         canShow: function () { return G.torn.length > 0; },
         onSelect: function () { const w = worldPt(L.shred.x, 0.95, L.shred.z + 0.05); setDown({ x: w.x, y: w.y, z: w.z, kind: "card" }, shredPage); } }] });
 
+    yield;
     // ---- the auditor's round: the records desk, the floor of the chamber,
     //      and back (out and home by the same way, so she never cuts the bench) ----
     const wa = { x: L.reg.x + S * 1.05, z: L.reg.z, desk: true }, wb = { x: S * 2.8, z: L.zLect + 2.9 };
@@ -1878,6 +1893,7 @@
       V.fixturesBuilt = false;
     }
 
+    yield;
     // ---- lights (budget ≤ 8) ----
     const ly = L.clear - 0.25;
     light(0, ly, L.zBench + 1.6, 0xfff0d0, 0.95, 16);
@@ -1897,6 +1913,7 @@
     title: "CITY HALL AFTER DARK",
     venue: { lotKind: "cityhall" },
     build: build,
+    steps: steps,
     update: function (ctx, dt) {
       if (!V || ctx.venue !== V._venue) return;
       if (!V.fixturesBuilt) {

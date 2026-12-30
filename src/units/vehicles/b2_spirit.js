@@ -706,16 +706,23 @@
   }
 
   // ---- the skin paint, one canvas per page, drawn from the same planform ----------------
-  function* skinTexture() {
+  // (painted in 2048ths; a phone has it at half that: 10.7 MB of its card were this one skin. Painted when one is first in the
+  // picture, core/texfree.js, and its canvas goes when the card has it: every phone kept two megabytes of it for a machine
+  // that stands in one fort)
+  const SKIN_W = 2048, SKIN_H = 1024;
+  function skinTexture() {
     const THREE = window.THREE;
     if (typeof document === "undefined" || !document.createElement) return null;
-    // (painted in 2048ths; a phone has it at half that: 10.7 MB of its card were this one skin)
-    const W = 2048, H = 1024, cv = document.createElement("canvas"), F = window.CBZ && window.CBZ.deviceClass === "phone" ? 0.5 : 1;
-    cv.width = W * F; cv.height = H * F;
-    cv._cbzKeepSize = true;
-    const c = cv.getContext && cv.getContext("2d");
-    if (!c) return null;
-    if (F !== 1) c.scale(F, F);
+    const F = CBZ.deviceClass === "phone" ? 0.5 : 1, paint = function* (c) { if (F !== 1) c.scale(F, F); yield* paintSkin(c); };
+    let tex;
+    if (CBZ.lazyCanvasTexture) tex = CBZ.lazyCanvasTexture(SKIN_W * F, SKIN_H * F, paint, { keepSize: true, name: "b2 skin" });
+    else { const cv = document.createElement("canvas"); cv.width = SKIN_W * F; cv.height = SKIN_H * F; cv._cbzKeepSize = true; const c = cv.getContext && cv.getContext("2d"); if (!c) return null; for (const it = paint(c); !it.next().done;); tex = new THREE.CanvasTexture(cv); }
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    return tex;
+  }
+  function* paintSkin(c) {
+    const W = SKIN_W, H = SKIN_H;
     function hex(h) { return "#" + h.toString(16).padStart(6, "0"); }
     function P(x, d, belly) { const uv = uvOf(x, APEX - d, belly); return [uv[0] * W, (1 - uv[1]) * H]; }
     function path(pts, belly) { c.beginPath(); for (let i = 0; i < pts.length; i++) { const p = P(pts[i][0], pts[i][1], belly); if (i) c.lineTo(p[0], p[1]); else c.moveTo(p[0], p[1]); } }
@@ -828,11 +835,6 @@
       }
       c.restore();
     }
-    const tex = new THREE.CanvasTexture(cv);
-    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 8;
-    tex.needsUpdate = true;
-    return tex;
   }
 
   // ---- a seated crewman in a flight suit and an HGU-55 helmet (at x, his feet on the floor y,
@@ -1040,9 +1042,7 @@
 
     // ---- materials ----
     yield;
-    const tex = yield* skinTexture();
-    yield;
-    if (tex && CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(tex);
+    const tex = skinTexture();
     const M = {};
     M.skin = new THREE.MeshPhongMaterial({ color: tex ? 0xffffff : colour(C.skin), map: tex || null, shininess: 14, specular: 0x23272c });
     M.skin2 = M.skin.clone(); M.skin2.side = THREE.DoubleSide;

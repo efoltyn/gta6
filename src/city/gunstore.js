@@ -344,7 +344,7 @@
     Kit.prototype.buildSteps = function* (parent) {
       const BGU = THREE.BufferGeometryUtils, out = [];
       const mob = !!CBZ.isMobileDevice;
-      if (CBZ.facadeOpenings) { CBZ.facadeOpenings.apartGeos(Object.values(this.parts), true); yield; }      // (no face of one part in the plane of another's)
+      if (CBZ.facadeOpenings) { const F = CBZ.facadeOpenings, tired = CBZ.pacer && CBZ.pacer(); if (tired && F.apartGeosSteps) yield* F.apartGeosSteps(Object.values(this.parts), true, tired); else F.apartGeos(Object.values(this.parts), true); yield; }      // (no face of one part in the plane of another's)
       for (const k in this.parts) {
         const list = this.parts[k];
         if (!list || !list.length) continue;
@@ -954,7 +954,7 @@
     }
     yield;
     for (const s of this.slots) { let x = 0, y = 0, z = 0, m = 0; for (const r of s.rng) { const I = this.idx[r[0]], P = this.mesh[r[0]].geometry.attributes.position.array; for (let i = r[1]; i < r[1] + r[2]; i += 7) { const v = I[i] * 3; x += P[v]; y += P[v + 1]; z += P[v + 2]; m++; } } s.mid = m ? [x / m, y / m, z / m] : null; s.lv = 0; }
-    if (CBZ.inPieces && CBZ.deviceClass !== "desktop") this.job = CBZ.inPieces(this.coarse(src, group), { name: "guns from afar", later: true });
+    if (CBZ.inPieces && CBZ.deviceClass !== "desktop") this.job = CBZ.inPieces(this.coarse(src, group), { name: "guns from afar" });
   };
   Bank.prototype.coarse = function* (src, group) {
     const far = {};
@@ -2110,10 +2110,13 @@
     if (!CBZ.makeCharacter || !CBZ.cityArmorDressPed) return null;
     let rig = null;
     try {
-      rig = CBZ.makeCharacter({
+      const form = {
         legs: FORM_SKIN, torso: FORM_SKIN, collar: FORM_SKIN, arms: FORM_SKIN,
         skin: FORM_SKIN, hair: FORM_SKIN, shoes: FORM_DARK,
-      });
+      };
+      // (a body and what it wears, a piece at a time: whole he was 80 ms on a phone, and there are three of them)
+      for (let n = 0; n < 40 && !rig && CBZ.characterTry; n++) { const r = CBZ.characterTry(form); if (typeof r === "function") { yield; if (r.steps) yield* r.steps(); else r(); yield; } else rig = r; }
+      if (!rig) rig = CBZ.makeCharacter(form);
     } catch (e) { rig = null; }
     if (!rig || !rig.group) return null;
     rig.group.position.set(x, y, z);
@@ -2125,6 +2128,7 @@
     yield;
     // (a helmet is fitted to the head it is put on, a tenth of a second the first time: made with pauses, found by who puts it on)
     if (((armorKit(kitId) || {}).slot === "head" || kitId === "helmet") && CBZ.headwear && CBZ.headwear.steps) { try { yield* CBZ.headwear.steps(rig, "ballistic", { variant: "swat" }); } catch (e) { /* he makes it himself */ } }
+    if (CBZ.cityArmorSteps) { try { yield* CBZ.cityArmorSteps(rig, [kitId]); } catch (e) { /* made whole, below */ } yield; }
     try { CBZ.cityArmorDressPed({ char: rig }, [kitId]); } catch (e) { /* undressed form still stands */ }
     /* A FORM IS NOT A MAN. He is thirty plain parts in one colour, because a man has to move them; three forms were fifty-six draws
        behind a shop window (looks/r98). What is plain on him goes into the bank with the guns, as fine as one sees it (the same finish,

@@ -125,7 +125,8 @@
     const x = placement.x == null ? 0 : placement.x;
     const z = placement.z == null ? 0 : placement.z;
     let actor = null;
-    try { actor = CBZ.cityMakePed(x, z, rng, p.actor); }
+    // (placement.soon, an empty object the asker keeps: he is made a piece at a time, null till he is there; peds.js cityPedSoon)
+    try { actor = placement.soon && CBZ.cityPedSoon ? CBZ.cityPedSoon(placement.soon, rng, function (roll, stage) { return CBZ.cityMakePed(x, z, roll, Object.assign({}, p.actor, stage)); }) : CBZ.cityMakePed(x, z, rng, p.actor); }
     catch (_) { return null; }
     if (!actor) return null;
     if (placement._preResetRoll) return actor;

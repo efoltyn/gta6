@@ -132,7 +132,7 @@
     if(TOW.men.length>=(phone?2:5)||!W._live)return;
     for(const [id,e] of W._live){const key=id.split(":")[0],by=+key.split(">")[0],to=+key.split(">")[1],h=Q.head(by);if(level(h,to)==="wave"&&men(h)<2)continue;
       for(const s of e.S){if(s.n%27!==13||s.n>=e.up||e.hit.has(s.n)||men(h)<2&&s.n%54!==13)continue;const mx=(s.x+s.u)/2,mz=(s.z+s.v)/2,d=hypot(mx-p.x,mz-p.z);if(d>R||d<45||TOW.men.some(m=>m.key===key&&m.n===s.n))continue;if((TOW.dead||{})[key+s.n]>=day())continue;
-        const q=towerAt(e,e.k,s,by);if(!unseen(q.x,q.z)&&d<150)continue;const deck={minX:q.x-DECK/2,maxX:q.x+DECK/2,minZ:q.z-DECK/2,maxZ:q.z+DECK/2,top:q.y};const m=F.soldier(h,{x:q.x,z:q.z,face:q.face},{src:"watch",allowVisibleSpawn:true});if(!m)return;
+        const q=towerAt(e,e.k,s,by);if(!unseen(q.x,q.z)&&d<150)continue;const deck={minX:q.x-DECK/2,maxX:q.x+DECK/2,minZ:q.z-DECK/2,maxZ:q.z+DECK/2,top:q.y};const m=F.soldier(h,{x:q.x,z:q.z,face:q.face},{src:"watch",allowVisibleSpawn:true,pieces:true},TOW.H&&TOW.H.of===key+s.n?TOW.H:(TOW.H={of:key+s.n}));if(!m)return;TOW.H=null;
         if(C.platforms)C.platforms.push(deck);m.pos.y=q.y;if(m.group)m.group.position.set(q.x,q.y,q.z);if(C.bodyTeleported)safe(()=>C.bodyTeleported(m));m.controlled=false;const T_={p:m,x:q.x,y:q.y,z:q.z,key,n:s.n,by:h,to,deck};
         if(C.cityPostStand)safe(()=>C.cityPostStand(m,{x:q.x,z:q.z,y:q.y,face:q.face,kind:"watch",leash:2,radius:.8,relaxed:false,minStars:9,tag:"tower",threat:()=>{const I=LIVE.find(I=>I.i===h&&I.st==="fire"),b=I&&bodyOf(I);return b&&b.pos&&D(b.pos,T_)<120?b:null;}}));TOW.men.push(T_);return;}}}
 

@@ -197,6 +197,8 @@ const PATCHES = [
   ["build/three.core.js", { of: "class Object3D {", text: "\t\tsuper();\n" }, "", 1, "Object3D: no parent to call"],
   ["build/three.core.js", { of: "class BufferGeometry {", text: "\t\tsuper();\n" }, "", 1, "BufferGeometry: no parent to call"],
   ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tsuper();\n" }, "", 1, "BufferAttribute: no parent to call"],
+  // (core/heldpack.js: every array of corners is known to it from its birth, wherever it hangs)
+  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.count = array !== undefined ? array.length / itemSize : 0;\n" }, "\t\tthis.count = array !== undefined ? array.length / itemSize : 0;\n\t\tif ( BufferAttribute.cbzBorn !== undefined && array !== undefined && array.byteLength > 2047 ) BufferAttribute.cbzBorn( this );\n", 1, "BufferAttribute: a register of the large ones"],
   ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.updateRanges = [];\n" }, "", 1, "BufferAttribute: the list of ranges is made with the first"],
   ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.updateRanges.push( { start, count } );\n" }, "\t\tif ( Object.isFrozen( this.updateRanges ) ) this.updateRanges = [];\n\t\tthis.updateRanges.push( { start, count } );\n", 1, "BufferAttribute: the list of ranges is made with the first"],
   ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.updateRanges.length = 0;\n" }, "\t\tif ( this.updateRanges.length > 0 ) this.updateRanges.length = 0;\n", 1, "BufferAttribute: the list of ranges is made with the first"],
@@ -657,16 +659,52 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
   ["build/three.module.js", "\tconst program = gl.createProgram();\n", "\tlet program = null; // CBZ: (the book may have it)\n", 1, "WebGLProgram: program later"],
   ["build/three.module.js",
     "\tconst glVertexShader = WebGLShader( gl, gl.VERTEX_SHADER, vertexGlsl );\n\tconst glFragmentShader = WebGLShader( gl, gl.FRAGMENT_SHADER, fragmentGlsl );\n\n\tgl.attachShader( program, glVertexShader );\n\tgl.attachShader( program, glFragmentShader );\n",
-    "\tconst _cbzFirst = parameters.index0AttributeName !== undefined ? parameters.index0AttributeName : parameters.morphTargets === true ? 'position' : '';\n\tlet _cbzRec = renderer.cbzBook !== undefined ? renderer.cbzBook.take( vertexGlsl, fragmentGlsl, _cbzFirst ) : null; // CBZ: core/programbook.js\n\tconst _cbzHad = _cbzRec !== null;\n\n\tprogram = _cbzHad ? _cbzRec.program : gl.createProgram();\n\n\tconst glVertexShader = _cbzHad ? _cbzRec.vs : WebGLShader( gl, gl.VERTEX_SHADER, vertexGlsl );\n\tconst glFragmentShader = _cbzHad ? _cbzRec.fs : WebGLShader( gl, gl.FRAGMENT_SHADER, fragmentGlsl );\n\n\tif ( ! _cbzHad ) {\n\n\tgl.attachShader( program, glVertexShader );\n\tgl.attachShader( program, glFragmentShader );\n", 1, "WebGLProgram: from the book"],
+    "\tconst _cbzFirst = parameters.index0AttributeName !== undefined ? parameters.index0AttributeName : parameters.morphTargets === true ? 'position' : '';\n\tlet _cbzRec = renderer.cbzBook !== undefined ? renderer.cbzBook.take( vertexGlsl, fragmentGlsl, _cbzFirst ) : null; // CBZ: core/programbook.js\n\tconst _cbzHad = _cbzRec !== null;\n\n\tprogram = _cbzHad ? _cbzRec.program : gl.createProgram();\n\n\tlet glVertexShader = _cbzHad ? _cbzRec.vs : WebGLShader( gl, gl.VERTEX_SHADER, vertexGlsl );\n\tlet glFragmentShader = _cbzHad ? _cbzRec.fs : WebGLShader( gl, gl.FRAGMENT_SHADER, fragmentGlsl );\n\n\tif ( ! _cbzHad ) {\n\n\tgl.attachShader( program, glVertexShader );\n\tgl.attachShader( program, glFragmentShader );\n", 1, "WebGLProgram: from the book"],
   ["build/three.module.js",
     "\tgl.linkProgram( program );\n\n\tfunction onFirstUse( self ) {\n",
-    "\tgl.linkProgram( program );\n\n\t}\n\n\tif ( ! _cbzHad && renderer.cbzBook !== undefined ) _cbzRec = renderer.cbzBook.born( vertexGlsl, fragmentGlsl, _cbzFirst, program, glVertexShader, glFragmentShader );\n\n\tfunction onFirstUse( self ) {\n\n\t\tif ( _cbzRec !== null && _cbzRec.uniforms !== undefined ) { // CBZ: another wears it: one record of what it holds\n\n\t\t\tcachedUniforms = _cbzRec.uniforms;\n\t\t\tcachedAttributes = _cbzRec.attributes;\n\t\t\treturn;\n\n\t\t}\n", 1, "WebGLProgram: linked here, told"],
+    "\tgl.linkProgram( program );\n\n\t}\n\n\tif ( ! _cbzHad && renderer.cbzBook !== undefined ) _cbzRec = renderer.cbzBook.born( vertexGlsl, fragmentGlsl, _cbzFirst, program, glVertexShader, glFragmentShader );\n\n\tfunction onFirstUse( self ) {\n\n\t\tif ( _cbzRec !== null && _cbzRec.uniforms !== undefined ) { // CBZ: another wears it: one record of what it holds\n\n\t\t\tcachedUniforms = _cbzRec.uniforms;\n\t\t\tcachedAttributes = _cbzRec.attributes;\n\t\t\tglVertexShader = glFragmentShader = null;\n\t\t\treturn;\n\n\t\t}\n", 1, "WebGLProgram: linked here, told"],
   ["build/three.module.js",
     "\t\tcachedAttributes = fetchAttributeLocations( gl, program );\n",
     "\t\tcachedAttributes = fetchAttributeLocations( gl, program );\n\n\t\tif ( _cbzRec !== null ) { _cbzRec.uniforms = cachedUniforms; _cbzRec.attributes = cachedAttributes; }\n", 1, "WebGLProgram: what it holds"],
   ["build/three.module.js",
     "\t\tbindingStates.releaseStatesOfProgram( this );\n\n\t\tgl.deleteProgram( program );\n",
     "\t\tbindingStates.releaseStatesOfProgram( this );\n\n\t\tif ( _cbzRec === null || renderer.cbzBook.drop( _cbzRec ) ) gl.deleteProgram( program );\n", 1, "WebGLProgram: let go"],
+
+  // ---- NO NUMBERED GETTERS ON A PROTOTYPE (Safari: every array of the page pays for them) ----
+  // TSL lets you write node[ 0 ]: thirty-two getters named 0 to 31 on Node.prototype. JavaScriptCore cannot
+  // tell a prototype with a numbered getter from one that arrays inherit from, so from that line on it holds
+  // EVERY array of the page in its slowest form ("having a bad time": SlowPutArrayStorage), old ones and
+  // new ones, until the page is closed. Making two million small arrays took 24 ms before the line and 83
+  // after it, [ x, y, z ] took twice the room, and nothing of it could be optimised. It is Safari alone,
+  // so every measurement in Chrome looked well, and every iPhone ran the whole game like that for the sake
+  // of a renderer it does not use. The getters are put on when a WebGPURenderer is made (tools/three/entry.js).
+  ["build/three.tsl.js",
+    "for ( let i = 0; i < 32; i ++ ) {\n\n\tproto[ i ] = {\n",
+    "const _cbzNumbered = {};\n\nfor ( let i = 0; i < 32; i ++ ) {\n\n\t_cbzNumbered[ i ] = {\n", 1, "TSL: numbered getters apart"],
+  ["build/three.tsl.js",
+    "Object.defineProperties( Node.prototype, proto );\n",
+    "Object.defineProperties( Node.prototype, proto );\n\nexport function cbzNodeNumbers() {\n\n\tif ( ! ( 0 in Node.prototype ) ) Object.defineProperties( Node.prototype, _cbzNumbered );\n\n}\n", 1, "TSL: put on when a WebGPURenderer is made"],
+
+  // ---- WHAT A LINKED PROGRAM NEED NOT KEEP ----
+  // Upstream leaves both shaders on the program for its whole life (a crash of iOS 9 and 10, #18402). A
+  // shader is its text, here 106 KB of it, once in the page and again, translated, in the browser's
+  // graphics process: with 270 programs a phone held them all, and never read one again. Linked and asked
+  // for its errors, a program lets its shaders go (.cbzLet: whoever shares it finds them gone already).
+  ["build/three.module.js",
+    "\t\t// gl.detachShader( program, glVertexShader );\n\t\t// gl.detachShader( program, glFragmentShader );\n\n\t\tgl.deleteShader( glVertexShader );\n\t\tgl.deleteShader( glFragmentShader );\n",
+    "\t\tif ( program.cbzLet !== true ) { program.cbzLet = true; gl.detachShader( program, glVertexShader ); gl.detachShader( program, glFragmentShader ); gl.deleteShader( glVertexShader ); gl.deleteShader( glFragmentShader ); if ( _cbzRec !== null ) _cbzRec.vs = _cbzRec.fs = null; }\n\t\tglVertexShader = glFragmentShader = null; // (the handle alone keeps the text in Safari)\n", 1, "WebGLProgram: shaders let go when linked"],
+  ["build/three.module.js",
+    "\tthis.vertexShader = glVertexShader;\n\tthis.fragmentShader = glFragmentShader;\n",
+    "", 1, "WebGLProgram: no handle on the shaders"],
+
+  // ---- MORPH TARGETS: ONE UPLOAD BUFFER, HALF FLOATS (tools/three/morph-texture.js) ----
+  ["build/three.module.js", "function WebGLMorphtargets( gl, capabilities, textures ) {\n", readFileSync(path.join(ROOT, "tools/three/morph-texture.js"), "utf8") + "\nfunction WebGLMorphtargets( gl, capabilities, textures ) {\n\n\tconst _cbzMorphPool = {};\n", 1, "morph targets: the texture maker"],
+  ["build/three.module.js",
+    "\t\t\tconst buffer = new Float32Array( width * height * 4 * morphTargetsCount );\n\n\t\t\tconst texture = new DataArrayTexture( buffer, width, height, morphTargetsCount );\n",
+    "\t\t\tlet texture = cbzMorphTexture( _cbzMorphPool, geometry, width, height, morphTargetsCount );\n\n\t\t\tif ( ! texture ) {\n\n\t\t\tconst buffer = new Float32Array( width * height * 4 * morphTargetsCount );\n\n\t\t\ttexture = new DataArrayTexture( buffer, width, height, morphTargetsCount );\n", 1, "morph targets: made by it"],
+  ["build/three.module.js",
+    "\t\t\tentry = {\n\t\t\t\tcount: morphTargetsCount,\n",
+    "\t\t\t}\n\n\t\t\tentry = {\n\t\t\t\tcount: morphTargetsCount,\n", 1, "morph targets: (its end)"],
 
   // ---- ROUND 5: DRAW-SUBMISSION, UNIFORM, VAO & SHADOW PASS PATCHES ----
   // 1a) Skip environments.get() when both material.envMap and scene environment are null
@@ -762,13 +800,24 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
     "\tfunction getBindingState( object, geometry, program, material ) {\n\n\t\tconst wireframe = ( material.wireframe === true );\n\t\tconst objectId = ( object.isInstancedMesh === true ) ? object.id : 0;\n\n\t\tif ( geometry === _lg && objectId === _lo && program === _lp && wireframe === _lw ) return _ls;\n\n\t\tif ( objectId === 0 && wireframe === false && geometry._cbzVaoGen === _cbzVaoGen && geometry._cbzVaoP === program ) {\n\n\t\t\t_lg = geometry; _lo = 0; _lp = program; _lw = false; _ls = geometry._cbzVaoS;\n\t\t\treturn _ls;\n\n\t\t}\n\n\t\tlet objectMap = bindingStates[ geometry.id ];\n\n\t\tif ( objectMap === undefined ) {\n\n\t\t\tobjectMap = {};\n\t\t\tbindingStates[ geometry.id ] = objectMap;\n\n\t\t}\n\n\t\t// Each InstancedMesh requires unique binding states because it contains instanced attributes.\n\t\tlet programMap = objectMap[ objectId ];\n\n\t\tif ( programMap === undefined ) {\n\n\t\t\tprogramMap = {};\n\t\t\tobjectMap[ objectId ] = programMap;\n\n\t\t}\n\n\t\tlet stateMap = programMap[ program.id ];\n\n\t\tif ( stateMap === undefined ) {\n\n\t\t\tstateMap = {};\n\t\t\tprogramMap[ program.id ] = stateMap;\n\n\t\t}\n\n\t\tlet state = stateMap[ wireframe ];\n\n\t\tif ( state === undefined ) {\n\n\t\t\tstate = createBindingState( createVertexArrayObject() );\n\t\t\tstateMap[ wireframe ] = state;\n\n\t\t}\n\n\t\tif ( objectId === 0 && wireframe === false && ( geometry._cbzVaoGen === undefined || geometry._cbzVaoGen !== _cbzVaoGen || geometry._cbzVaoP !== program ) ) {\n\n\t\t\tgeometry._cbzVaoP = program;\n\t\t\tgeometry._cbzVaoS = state;\n\t\t\tgeometry._cbzVaoGen = _cbzVaoGen;\n\n\t\t}\n\n\t\t_lg = geometry; _lo = objectId; _lp = program; _lw = wireframe; _ls = state;\n\t\treturn state;\n\n\t}\n", 1, "WebGLBindingStates.getBindingState: direct geometry slot + tuple cache"],
   ["build/three.module.js",
     "\tfunction releaseStatesOfGeometry( geometry ) {\n\n\t\tif ( bindingStates[ geometry.id ] === undefined ) return;\n",
-    "\tfunction releaseStatesOfGeometry( geometry ) {\n\n\t\tgeometry._cbzVaoP = undefined; geometry._cbzVaoS = undefined; geometry._cbzVaoGen = undefined;\n\t\tif ( _lg === geometry ) _lg = null;\n\n\t\tif ( bindingStates[ geometry.id ] === undefined ) return;\n", 1, "WebGLBindingStates.releaseStatesOfGeometry: clear geometry VAO slot"],
+    "\tfunction releaseStatesOfGeometry( geometry ) {\n\n\t\tgeometry._cbzVaoP = undefined; geometry._cbzVaoS = undefined; geometry._cbzVaoGen = undefined;\n\t\tif ( _lg === geometry ) _lg = null;\n\n\t\tif ( bindingStates[ geometry.id ] === undefined ) return;\n\t\tif ( _cbzDrawnWith.size > 0 ) for ( const _k in bindingStates[ geometry.id ] ) { const _on = _cbzDrawnWith.get( + _k ); if ( _on !== undefined ) _on.delete( geometry.id ); }\n", 1, "WebGLBindingStates.releaseStatesOfGeometry: clear geometry VAO slot"],
   ["build/three.module.js",
     "\tfunction releaseStatesOfProgram( program ) {\n",
     "\tfunction releaseStatesOfProgram( program ) {\n\n\t\t_cbzVaoGen = {}; _lg = null;\n", 1, "WebGLBindingStates.releaseStatesOfProgram: bump _cbzVaoGen"],
   ["build/three.module.js",
     "\tfunction releaseStatesOfObject( object ) {\n",
     "\tfunction releaseStatesOfObject( object ) {\n\n\t\tconst _roId = ( object.isInstancedMesh === true ) ? object.id : 0;\n\t\tif ( _roId === 0 ) _cbzVaoGen = {};\n\t\tif ( _lo === _roId ) _lg = null;\n", 1, "WebGLBindingStates.releaseStatesOfObject: invalidate VAO cache"],
+  /* AN INSTANCED MESH KNOWS WHICH SHAPES IT WAS DRAWN WITH. Letting one go looked through every shape on the card for states of
+     its own (r187 upstream): up to 160 ms in one picture for a handful of people's pools, in the middle of a crash. */
+  ["build/three.module.js",
+    "\t\tif ( programMap === undefined ) {\n\n\t\t\tprogramMap = {};\n\t\t\tobjectMap[ objectId ] = programMap;\n\n\t\t}\n",
+    "\t\tif ( programMap === undefined ) {\n\n\t\t\tprogramMap = {};\n\t\t\tobjectMap[ objectId ] = programMap;\n\t\t\tif ( objectId !== 0 ) { let _on = _cbzDrawnWith.get( objectId ); if ( _on === undefined ) _cbzDrawnWith.set( objectId, _on = new Set() ); _on.add( geometry.id ); }\n\n\t\t}\n", 1, "WebGLBindingStates.getBindingState: note an instanced mesh's shapes"],
+  ["build/three.module.js",
+    "\tlet _lg = null, _lo = -1, _lp = null, _lw = false, _ls = null; // CBZ: direct VAO lookup cache\n",
+    "\tlet _lg = null, _lo = -1, _lp = null, _lw = false, _ls = null; // CBZ: direct VAO lookup cache\n\tconst _cbzDrawnWith = new Map(); // CBZ: instanced mesh id -> ids of the shapes it has states with\n", 1, "WebGLBindingStates: instanced mesh -> shapes"],
+  ["build/three.module.js",
+    "\t\tif ( _lo === _roId ) _lg = null;\n\n\t\tfor ( const geometryId in bindingStates ) {\n\n\t\t\tconst objectMap = bindingStates[ geometryId ];\n",
+    "\t\tif ( _lo === _roId ) _lg = null;\n\t\tconst _on = _roId === 0 ? Object.keys( bindingStates ) : _cbzDrawnWith.get( _roId );\n\t\tif ( _on === undefined ) return;\n\t\t_cbzDrawnWith.delete( _roId );\n\n\t\tfor ( const geometryId of _on ) {\n\n\t\t\tconst objectMap = bindingStates[ geometryId ];\n\t\t\tif ( objectMap === undefined ) continue;\n", 1, "WebGLBindingStates.releaseStatesOfObject: only its own shapes"],
   ["build/three.module.js",
     "\tfunction reset() {\n\n\t\tresetDefaultState();\n\t\tforceUpdate = true;\n",
     "\tfunction reset() {\n\n\t\t_cbzVaoGen = {}; _lg = null;\n\t\tresetDefaultState();\n\t\tforceUpdate = true;\n", 1, "WebGLBindingStates.reset: bump _cbzVaoGen"],

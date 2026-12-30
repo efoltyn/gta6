@@ -15,7 +15,7 @@ const fields = new Set(
   ),
 );
 const events = new Set(
-  "boot frame throw contact verb interaction intent network health wanted title dom ready portal focus blur observed caller sample state load loadFail graphics gap error reject resource render update first always piece visible hidden hide show freeze resume impact crash glass fire vehicle retry newLife buildChange newLook restart exit".split(
+  "boot frame throw contact verb interaction intent network health wanted title dom ready portal focus blur observed caller sample state load loadFail graphics gap error reject resource render update first always piece visible hidden hide show freeze resume impact crash glass back fire vehicle retry newLife buildChange newLook restart exit".split(
     " ",
   ),
 );

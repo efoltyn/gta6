@@ -803,6 +803,7 @@
     const p = S.deskPost, y = S.b.floorTop != null ? S.b.floorTop : S.b.gy;
     if (seen(p.x, y, p.z) && CBZ.camera && Math.hypot(CBZ.camera.position.x - p.x, CBZ.camera.position.z - p.z) < 60) return;
     let s = null;
+    if (CBZ.citySpawnCop.ready && !CBZ.citySpawnCop.ready(false)) return;
     try { s = CBZ.citySpawnCop(p.x, p.z, false); } catch (e) { s = null; }
     if (!s) return;
     s.pos.x = p.x; s.pos.z = p.z; s.pos.y = y;

@@ -444,7 +444,7 @@
   };
   setInterval(function () {
     if (typeof document !== "undefined" && document.hidden) return;
-    sweep(false); sweepPainted(performance.now() / 1000);
+    sweep(false); sweepPainted(performance.now() / 1000); restPhoto(performance.now() / 1000);
   }, SWEEP_S * 1000);
 
   /* ---- PAINTED WHEN FIRST DRAWN, GIVEN BACK ONCE UPLOADED ------------------
@@ -491,9 +491,12 @@
        the processor, and every picture of his from then on is painted there from the start. (opts.cpu: the caller says so himself) */
     let cpu = !!opts.cpu || w * h <= 32768, reads = false;
     const begin = function () {
-      const c = document.createElement("canvas"); c.width = w; c.height = h;
+      /* (opts.drawn: the painter only draws, lines and letters and gradients; it copies no pixels. Such a one is painted at the size
+         it is kept at, whole and sharp. The sheet of all the screens was painted 1536 x 3216 over fifty frames and made smaller at the
+         end: twenty megabytes of canvas on a phone that keeps a quarter of it.) */
+      const small = isCapped && opts.drawn, c = document.createElement("canvas"); c.width = small ? dw : w; c.height = small ? dh : h;
       let r = null; if (!cpu && READERS.size) cpu = READERS.has(String(paint));
-      try { const x = c.getContext("2d", cpu ? { willReadFrequently: true } : undefined); if (!cpu && x) x.getImageData = function () { reads = true; throw new Error("this picture is read: it is painted again on the processor"); }; r = paint(x, c); } catch (e) { console.error("[lazy canvas]", t.name || "", e); }
+      try { const x = c.getContext("2d", cpu ? { willReadFrequently: true } : undefined); if (small && x) x.scale(dw / w, dh / h); if (!cpu && x) x.getImageData = function () { reads = true; throw new Error("this picture is read: it is painted again on the processor"); }; r = paint(x, c); } catch (e) { console.error("[lazy canvas]", t.name || "", e); }
       job = { c: c, it: r && typeof r.next === "function" ? r : null };
     };
     const end = function () {
@@ -578,7 +581,29 @@
   const ELSEWHERE = 150, WAY = []; let lastF = 0;
   function whereAt(f) { let q = WAY[0]; for (let i = 0; i < WAY.length; i++) if (WAY[i][0] <= f) q = WAY[i]; return q; }      // (WAY: the eye every ten pictures of the last five seconds)
   const SH = { out: 0, outMB: 0, back: 0, packed: 0, packMB: 0, tooRich: 0 };
-  self.__cbzTexIn = function (t) { if (okWR && !t.isRenderTargetTexture && !t._cbzShelf) { t._cbzShelf = true; shelf.add(new WeakRef(t)); } };
+  self.__cbzTexIn = function (t) { if (okWR && !t.isRenderTargetTexture && !t._cbzShelf) { t._cbzShelf = true; shelf.add(new WeakRef(t)); } const im = PHONE && t.source && t.source.data; if (im && im._cbzRest) { im._cbzRest = false; im._cbzUp = 0; } };
+  /* A PHOTOGRAPH THE CARD HAS IS NOT KEPT OPEN HERE TOO. The browser decodes a picture to send it up and keeps it decoded
+     for as long as anybody holds the image: shoes, watches, billboards, a horse's coat, 22 MB of a phone for pictures the
+     card has. Four seconds after its upload the image is exchanged for one nobody has looked at yet, made of the same file:
+     what is held is the file. If the card ever wants it again it is decoded again, in the frame that asks, as the first time. */
+  let resting = false;
+  function restPhoto(now) {
+    if (!PHONE || resting || !window.fetch || !window.URL || !URL.createObjectURL) return;
+    const R = CBZ.renderer; if (!R || !R.properties) return;
+    for (const w of shelf) {
+      const t = w.deref(), s = t && t.source, im = s && s.data;
+      if (!(im instanceof HTMLImageElement) || im._cbzRest || im.isConnected || !im.complete || im.naturalWidth * im.naturalHeight < 65536) continue;
+      const p = usedOf(R, t); if (!p || p.__version !== t.version) continue;
+      if (!im._cbzUp) { im._cbzUp = now; continue; } if (now - im._cbzUp < 4) continue;
+      const src = im.currentSrc || im.src, end = function () { resting = false; }; resting = im._cbzRest = true;
+      window.fetch(src, { cache: "force-cache" }).then(function (r) { return r.blob(); }).then(function (b) {
+        const n = new Image(), u = URL.createObjectURL(b), no = function () { URL.revokeObjectURL(u); end(); };
+        n.onload = function () { if (s.data !== im || !im._cbzRest) return no(); n._cbzRest = true; s.data = n; if (/^blob:/.test(src)) URL.revokeObjectURL(src); A.photos = (A.photos || 0) + 1; end(); };
+        n.onerror = no; n.src = u;
+      }).catch(end);
+      return;
+    }
+  }
   // three asks for a picture to upload
   self.__cbzTexAsk = function (t) { return t._cbzPack && unpacked(t) || t.image; };
   /* rows as they lie on the card (the lowest first where the picture was turned over on its way up): words of a run or of

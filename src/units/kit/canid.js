@@ -1288,7 +1288,7 @@
   //  THE SHELL
   // ==========================================================================
   const FUR_DOWN = 0.35;
-  function buildShape(D, lod) {
+  function* buildShape(D, lod) {
     const LK = CBZ.loftKit, R = D.row, K = D.K, Wt = D.withers;
     const near = lod === 0;
     const G = LK.geo().extras({ fur: near, ctx: true });
@@ -1354,7 +1354,7 @@
     // (on the chest's front the hair falls straight down; elsewhere it lies along the body)
     const furBody = furOf(1, 0.45, 1), furChest = furOf(1, 1, 0.15);
     lay("torso", () => LK.sweep(G, T, { S: S_T, step: stepT, prof: profTorso, part: "torso", hkBone: BN.hackle, tufts: tuftTorso, capLen: 0.55,
-      fur: function (Rr, ca, sa, t) { return t > 0.93 ? furChest : furBody; } }));
+      fur: function (Rr, ca, sa, t) { return t > 0.93 ? furChest : furBody; } })); yield;
 
     // ---- NECK: from inside the withers up to the back of the skull. The
     //      ruff thickens the crest and the throat (wolves, shepherds); a
@@ -1376,18 +1376,18 @@
       if (q < 0.42 * dens) return { len: flen * (4.5 + 3 * (ruff - 1) * 5) , w: flen * 1.8, down: 0.25 + 0.5 * Math.max(0, -ca) };
       return null;
     } : null;
-    lay("neck", () => LK.sweep(G, NK, { S: S_N, step: near ? 0.032 * K : 0.1 * K, part: "neck", hkBone: BN.hackle, fur: furOf(1, 0.2, -1), tufts: tuftNeck, capLen: 0.6 }));
+    lay("neck", () => LK.sweep(G, NK, { S: S_N, step: near ? 0.032 * K : 0.1 * K, part: "neck", hkBone: BN.hackle, fur: furOf(1, 0.2, -1), tufts: tuftNeck, capLen: 0.6 })); yield;
 
     // ---- HEAD: occiput -> cranium -> zygoma -> orbit/brow -> stop -> muzzle
     //      -> nose leather. Keys in head space (u along the axis, v up).
-    lay("head", () => headShape(G, D, near, furOf));
+    lay("head", () => headShape(G, D, near, furOf)); yield;
     noseShape(G, D, near);
-    jawShape(G, D, near);
+    jawShape(G, D, near); yield;
     if (near) eyes(G, D, near);
     ears(G, D, near, furOf);
-    lay("tail", () => tailShape(G, D, near, furOf, tuftK));
-    for (let L = 0; L < 4; L++) { paw(G, D, L, (L % 2 ? 1 : -1) * (L < 2 ? D.zF : D.zH), L % 2 ? 1 : -1, near); lay("leg" + L, () => legShape(G, D, L, near, furOf, tuftK, S_L, stepL)); }
-    sew(G, SK, K);
+    lay("tail", () => tailShape(G, D, near, furOf, tuftK)); yield;
+    for (let L = 0; L < 4; L++) { paw(G, D, L, (L % 2 ? 1 : -1) * (L < 2 ? D.zF : D.zH), L % 2 ? 1 : -1, near); lay("leg" + L, () => legShape(G, D, L, near, furOf, tuftK, S_L, stepL)); yield; }
+    yield* sew(G, SK, K); yield;
     if (near) collarShape(G, D, near);
     if (tuftK > 0) G.sewn.locks = LK.tufts(G, { seed: (R.id.length * 131 + 7) | 0, lift: 0.24, long: 1.5, thin: 0.8 });
     const radius = Wt * 1.6 + D.tailL * 0.6;
@@ -1492,7 +1492,7 @@
      its normal and each other's bones (city/wildlife/beast_kit.js weld): the
      neck grows out of the withers, the shoulder lies under the skin of the
      ribs, the haunch runs into the loin. What lies inside is not drawn. */
-  function sew(G, SK, K) {
+  function* sew(G, SK, K) {
     const BK = CBZ.beastKit, L = {};
     for (const k in SK) {
       const q = SK[k]; if (!q || !q.sw) continue;
@@ -1502,16 +1502,16 @@
       for (let i = q.ix0; i < q.ix1; i++) I.push(G.ix[i] - q.i0);
       L[k] = { R: R, V: V, I: I, q: q, part: k.slice(0, 3) === "leg" ? (k[3] < 2 ? "legF" : "legH") : k };
     }
-    for (const k in L) BK.normals(L[k]);
-    const w = function (a, b, k, share) { if (L[a] && L[b]) BK.weld(L[a], L[b], k * K, share == null ? 1 : share); };
-    w("torso", "neck", 0.085); w("neck", "head", 0.05, 0.6); w("torso", "tail", 0.035);
-    w("torso", "leg0", 0.085, 0.55); w("torso", "leg1", 0.085, 0.55); w("torso", "leg2", 0.09, 0.8); w("torso", "leg3", 0.09, 0.8);
+    yield; for (const k in L) BK.normals(L[k]);
+    yield; const w = function (a, b, k, share) { if (L[a] && L[b]) BK.weld(L[a], L[b], k * K, share == null ? 1 : share); };
+    w("torso", "neck", 0.085); w("neck", "head", 0.05, 0.6); w("torso", "tail", 0.035); yield;
+    w("torso", "leg0", 0.085, 0.55); w("torso", "leg1", 0.085, 0.55); w("torso", "leg2", 0.09, 0.8); w("torso", "leg3", 0.09, 0.8); yield;
     const gone = new Set(), both = G.sewn = new Map(), skin = both.skin = [], at = new Map(); both.r = 0.045 * K;
     for (const k in L) {
       BK.normals(L[k]);
       for (const v of L[k].V) if (v.h) { const h = v.h, nx = lerp(v.nx, v.wn[0], h), ny = lerp(v.ny, v.wn[1], h), nz = lerp(v.nz, v.wn[2], h), l = hypot(nx, ny, nz) || 1; v.nx = nx / l; v.ny = ny / l; v.nz = nz / l; }
     }
-    BK.settle(Object.keys(L).map(function (k) { return L[k].V; }));
+    yield; BK.settle(Object.keys(L).map(function (k) { return L[k].V; })); yield;
     for (const k in L) {
       const A = L[k], i0 = A.q.i0;
       for (let i = 0; i < A.V.length; i++) {
@@ -1528,7 +1528,7 @@
         if (v.in) gone.add(n);
       }
     }
-    const ix = []; for (let i = 0; i < G.ix.length; i += 3) if (!(gone.has(G.ix[i]) && gone.has(G.ix[i + 1]) && gone.has(G.ix[i + 2]))) ix.push(G.ix[i], G.ix[i + 1], G.ix[i + 2]);
+    yield; const ix = []; for (let i = 0; i < G.ix.length; i += 3) if (!(gone.has(G.ix[i]) && gone.has(G.ix[i + 1]) && gone.has(G.ix[i + 2]))) ix.push(G.ix[i], G.ix[i + 1], G.ix[i + 2]);
     G.ix = ix;
     if (G.tuftRoots) G.tuftRoots = G.tuftRoots.filter(function (r) { if (gone.has(r.i)) return false; const v = at.get(r.i); if (v) { r.x = v.x; r.y = v.y; r.z = v.z; r.rx = v.nx; r.ry = v.ny; r.rz = v.nz; } return true; });
   }
@@ -1885,7 +1885,7 @@
     const key = shapeKey(D, lod);
     let s = _shapes.get(key);
     if (!s) {
-      const out = buildShape(D, lod); yield;
+      const out = yield* buildShape(D, lod); yield;
       const b = CBZ.loftKit.build(out.G, { colour: function () { return 0x808080; }, boundingSphere: out.bs }); yield;
       packCanidBaseGeo(b.geo);
       if (b.shape && b.shape.base && b.shape.base !== b.geo) packCanidBaseGeo(b.shape.base);

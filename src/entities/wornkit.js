@@ -1200,18 +1200,21 @@ jabot: { tint: true, build(M, B) { const m = B.m, C = clothOf(B); if (!C.ok) ret
     W.g.attributes.position.needsUpdate = true;
   }
   const SEWN = /gilet|fringe|hood|pin|straps|collar|neck|front|tie|bow\b|robe|longcoat|furcoat|chain|pass|steth|loupe|camera|tape|whistle|labcoat/;
-  function geometry(ch, kind, seated) {
+  function geometry(ch, kind, seated) { return CBZ.cutWhole(() => geometrySteps(ch, kind, seated)); }
+  function* geometrySteps(ch, kind, seated) {
     const K = KINDS[kind], B = K && bodyOf(ch);
     if (!B) return null;
     const sewn = SEWN.test(kind), jm = sewn && ch._jacketMesh && ch._jacketMesh.visible ? ch._jacketMesh.userData.torsoPart : null;
     const key = B.S.key + "|" + kind + "|" + B.m.toFixed(3) + (jm ? "|j" + jm.key : "") + ((B.sk = /belt/.test(kind) && ch._skirtMesh && ch._skirtMesh.visible ? 0.027 : 0) ? "|sk" : "") + (seated ? "|sat" : "");
     if (GEO[key]) return GEO[key];
+    yield;
     const M = new Mesh(); B.seated = !!seated;                  // (a bag on the hip is on the lap then)
     K.build(M, B);
     /* A COAT HANGS PLUMB. Whoever wears this kind is bent over by `bent` rad
        (city/outfits.js gives him the coat and the back together), and the coat
        is on his trunk: under the hips it is sheared forward by the same angle,
        so it falls straight to the ground over legs that stand straight. */
+    yield;
     if (seated) overTheLap(M, B);
     else if (K.bent) { const k = Math.tan(K.bent), y0 = B.S.pTop; for (let i = 0; i < M.p.length; i += 3) if (M.p[i + 1] < y0) M.p[i + 2] += k * (y0 - M.p[i + 1]); }
     // whatever that did, cloth lies on a seat and not in it
@@ -1220,10 +1223,12 @@ jabot: { tint: true, build(M, B) { const m = B.m, C = clothOf(B); if (!C.ok) ret
       const x = M.p[i], z = M.p[i + 2], r = Math.hypot(x, z) || 1, need = B.reach(y, Math.atan2(x, z)) + 0.034;
       if (r < need) { M.p[i] = x * need / r; M.p[i + 2] = z * need / r; }
     }
-    const g = M.geometry();
+    yield;
+    const g = M.geometry(); yield;
     g.userData.wornKit = kind; g.userData.round = !!M.round;
     if (!seated) { const low = []; for (let v = 0; v < M.s.length; v++) if (M.s[v] && M.p[v * 3 + 1] < B.S.hipY + (M.s[v] === 2 ? 0.09 : -0.03)) low.push(v); if (low.length) g.userData.low = low; }      // (what the legs can push: follow, below)
     // (loose cloth: a neighbour's size is his size to within a couple of centimetres)
+    yield;
     if (CBZ.bodyKin) CBZ.bodyKin(g, "worn " + kind + (jm ? " j" : "") + (seated ? " sat" : ""), sewn ? 0.007 : 0.05);      // (but a collar on a neighbour's neck is a hoop: that one is his own to within half a centimetre)
     return (GEO[key] = g);
   }

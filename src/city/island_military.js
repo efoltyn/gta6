@@ -836,7 +836,7 @@
       aggr: 0.45, hp: 140,
     }, opts);
     const p = CBZ.npcLife
-      ? CBZ.npcLife.spawnCity(spec.profile || "militarySoldier", { x: spec.x, z: spec.z, parent: root, rng: rng }, actorOpts)
+      ? CBZ.npcLife.spawnCity(spec.profile || "militarySoldier", { x: spec.x, z: spec.z, parent: root, rng: rng, soon: GAR.H || (GAR.H = {}) }, actorOpts)
       : CBZ.cityMakePed(spec.x, spec.z, rng, actorOpts);
     if (p && !CBZ.npcLife) { root.add(p.group); CBZ.cityPeds.push(p); }
     if (p) {
@@ -851,7 +851,7 @@
   // the next `budget` men of the roster take their places
   function garrisonSpawn(budget) {
     let n = 0;
-    while (GAR.next >= 0 && GAR.next < GAR.specs.length && n < budget) { spawnTrooper(GAR.specs[GAR.next++]); n++; }
+    while (GAR.next >= 0 && GAR.next < GAR.specs.length && n < budget) { if (!spawnTrooper(GAR.specs[GAR.next]) && GAR.H && GAR.H.J) return n; GAR.next++; n++; }          // (he is being made: peds.js cityPedSoon)
     if (GAR.next >= GAR.specs.length) GAR.next = -1;
     return n;
   }
@@ -866,7 +866,7 @@
     }
     if (CBZ.comeOut) CBZ.comeOut.drop("fort-brandt");
     stoodGone(); garrisonWork.left += T.length;
-    T.length = 0; GAR.specs = []; GAR.next = -1; GAR.token = null; GAR.base = null;
+    T.length = 0; GAR.specs = []; GAR.next = -1; GAR.H = null; GAR.token = null; GAR.base = null;
     fortRooms();
     FORT_INTERIORS.length = 0;
   }

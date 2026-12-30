@@ -79,7 +79,7 @@
   const DIRS=[0,.7,-.7,1.25,-1.25];
   function come(S){                                            // out of the side streets, two at a time, where he does not look
     const i=S.i,p=eye(i);
-    if(WHEELS[S.kind]){if(S.q>=trucks(S)||S.t<S.q*3.5)return;for(const a of DIRS){const s=seat(i),h=s.ry+a,q={x:s.x+sin(h)*(170+S.q*20),z:s.z+cos(h)*(170+S.q*20)};if(D(q,p)<70||!unseen(q)||C.npcMintSafe&&!C.npcMintSafe(q.x,q.z,50)||C.cityWaterAt&&C.cityWaterAt(q.x,q.z))continue;const r=V.rig(S.kind==="army"?i:S.kind==="back"?from(S.who):S.who,q,h+Math.PI,{gun:S.kind==="kites"||(S.kind==="army"||S.kind==="back")&&S.q===0?1:0,men:4,k:S.q*4,color:S.kind==="bureau"?[0x1b1d20,0x2a2c30,0x23303c][S.q%3]:null});if(!r)continue;const to=spot(i,(S.q-1)*8,30);V.go(r.car,to,16);r.to=to;S.rigs.push(r);S.q++;return;}S.miss=(S.miss||0)+1;if(S.miss>90)S.q=9;return;}
+    if(WHEELS[S.kind]){if(S.q>=trucks(S)||S.t<S.q*3.5)return;for(const a of DIRS){const s=seat(i),h=s.ry+a,q={x:s.x+sin(h)*(170+S.q*20),z:s.z+cos(h)*(170+S.q*20)};if(D(q,p)<70||!unseen(q)||C.npcMintSafe&&!C.npcMintSafe(q.x,q.z,50)||C.cityWaterAt&&C.cityWaterAt(q.x,q.z))continue;if(!V.ready(S.kind==="army"?i:S.kind==="back"?from(S.who):S.who,S.q*4,4,q))return;const r=V.rig(S.kind==="army"?i:S.kind==="back"?from(S.who):S.who,q,h+Math.PI,{gun:S.kind==="kites"||(S.kind==="army"||S.kind==="back")&&S.q===0?1:0,men:4,k:S.q*4,color:S.kind==="bureau"?[0x1b1d20,0x2a2c30,0x23303c][S.q%3]:null});if(!r)continue;const to=spot(i,(S.q-1)*8,30);V.go(r.car,to,16);r.to=to;S.rigs.push(r);S.q++;return;}S.miss=(S.miss||0)+1;if(S.miss>90)S.q=9;return;}
     if(S.men.length>=S.n||S.q>900||S.men.filter(ok).length>=S.cap)return;S.q++;                       // (so many at a time; where one falls the next one comes up the street)
     for(const a of DIRS){const k=S.men.length,s=seat(i),h=s.ry+a+H(k,S.q,0xf36)*.4,l=52+H(S.q,k,0xf37)*36,q={x:s.x+sin(h)*l,z:s.z+cos(h)*l};if(D(q,p)<22||!unseen(q)||C.npcMintSafe&&!C.npcMintSafe(q.x,q.z,20)||C.collide&&stuck(q))continue;const m=one(i,q,k,k<S.armed?A.gunOf(S.who,k)||"Rifle":null);if(!m)continue;const w=spot(i,(k%7-3)*2.1+(k/7|0)*.8,26+(k/7|0)*2.3);m._to=w;F.roadmen.walk(m,w.x,w.z);S.men.push(m);return;}}
   const V3=window.THREE?new window.THREE.Vector3():null,stuck=q=>{if(!V3)return false;V3.set(q.x,max(0,F.height(q.x,q.z)),q.z);const x=V3.x,z=V3.z;safe(()=>C.collide(V3,.45));return hypot(V3.x-x,V3.z-z)>.1;};
@@ -158,7 +158,7 @@
     if(A.guns("kites")>=200&&d-b.k>12&&H(d,7,0xf44)<.34){let w=-1,v=1e9;for(let i=1;i<Q.N;i++){if(i===16||Q.head(i)!==i||Q.row(i).kites!=null&&d-Q.row(i).kites<30)continue;const s=troops(i)*(1+Q.size(i,"base"))+H(i,d,0xf45)*25;if(s<v){v=s;w=i;}}if(w>0){b.k=d;b.kat=[w,d];}}}
   function clock(){
     const b=B(),d=day(),h=hour();if(b.day<0||b.day>d)b.day=d;if(b.day<d&&h>=6){b.day=d;morning();save();}
-    for(let i=0;i<Q.N;i++){const r=b.d[i];if(!r)continue;if(r.night!=null&&(h>=22.5||h<4||d>r.night)){r.night=null;breakIn(i);return;}
+    for(let i=0;i<Q.N;i++){const r=b.d[i];if(!r)continue;if(r.night!=null&&(h>=22.5||h<4||d>r.night)){const b=F.bases&&F.bases[i];if(b&&b.size&&!R.theft&&D(b.gate,me())<380&&![V.ready(opp(i),0,4,b.gate),V.ready(opp(i),4,2,b.gate)].every(Boolean))return;r.night=null;breakIn(i);return;}
       if(r.on&&(h>=17||d>r.on)){r.on=0;r.r=d;if(!i){const p=C.presidentPublic;if(p&&p.protest)safe(()=>p.protest(18,"the rifles you never counted","armed",.6));return;}rise(i,opp(i));return;}}
     if(b.kat&&(h>=5.5||d>b.kat[1])){const w=b.kat[0];b.kat=null;rise(w,"kites");}}
 

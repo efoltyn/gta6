@@ -177,7 +177,8 @@
     if (!inFit(ped)) ped._pgOwnFit = ped._wornOutfit || null;
     ped._wornOutfit = rec; ped.outfit = rec.colors.torso;
     try {
-      if (CBZ.cityRedressPed) CBZ.cityRedressPed(ped);
+      if (CBZ.cityRedressSoon && (!now || ped._spawnHidden)) CBZ.cityRedressSoon(ped);
+      else if (CBZ.cityRedressPed) CBZ.cityRedressPed(ped);
       else if (CBZ.cityRecolorRig) CBZ.cityRecolorRig(ped.char, rec.colors, rec);
     } catch (e) {}
   }

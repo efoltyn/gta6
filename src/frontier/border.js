@@ -156,6 +156,7 @@
     for(let k=0;k<2;k++){
       const c=P.men[k];if(c&&!c.dead&&!c.culled&&C.cityCops.indexOf(c)>=0)continue;if(c){P.men[k]=null;P.wait[k]=c.dead?240:3;}if((P.wait[k]-=.3)>0)continue;P.wait[k]=1;
       const s=k?1:-1,u=s*5,v=s*11.6,x=P.X+u*P.dx-v*P.dz,z=P.Z+u*P.dz+v*P.dx,land=k?P.b:P.a;if(C.npcMintSafe&&!C.npcMintSafe(x,z,24))continue;
+      if(C.citySpawnCop.ready&&!C.citySpawnCop.ready(false)){P.wait[k]=0;continue;}
       const n=C.citySpawnCop(x,z,false);if(!n)continue;n.pos.set(x,A.groundHeightAt?A.groundHeightAt(x,z)||0:0,z);if(C.bodyTeleported)C.bodyTeleported(n);if(F.deputize)F.deputize(n,{town:land});
       const f={x,z,fx:s*P.dx,fz:s*P.dz,relaxed:true};if(n.group)n.group.rotation.y=Math.atan2(f.fx,f.fz);n._post=C.cityPostStand?C.cityPostStand(n,Object.assign(f,{kind:"watch",tag:"border:"+P.a+"-"+P.b+":"+k,job:n.job})):Object.assign(f,{mount:null,mountT:0});P.men[k]=n;
     }

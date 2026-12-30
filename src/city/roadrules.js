@@ -1113,11 +1113,17 @@
       if (r.elevated) continue;                 // a flyover is not a junction
       (r.vertical ? V : H).push(r);
     }
-    const out = [];
+    // (the crossing roads by their z, so each looks only at those in its reach: every road of the country against every
+    // other was a tenth of a second on a phone, each time a street came in)
+    const out = [], order = H.map(function (b, j) { return j; }).sort(function (p, q) { return H[p].z - H[q].z; }), hits = [];
     for (let i = 0; i < V.length; i++) {
       const a = V[i], ha = halfW(a), la = a.len / 2;
-      for (let j = 0; j < H.length; j++) {
-        const b = H[j], hb = halfW(b), lb = b.len / 2;
+      let lo = 0, hi = order.length; while (lo < hi) { const m = (lo + hi) >> 1; if (H[order[m]].z < a.z - la - ha) lo = m + 1; else hi = m; }
+      hits.length = 0;
+      for (; lo < order.length && H[order[lo]].z <= a.z + la + ha; lo++) { const b = H[order[lo]]; if (Math.abs(a.x - b.x) <= b.len / 2 + halfW(b)) hits.push(order[lo]); }
+      hits.sort(function (p, q) { return p - q; });
+      for (let h = 0; h < hits.length; h++) {
+        const b = H[hits[h]], hb = halfW(b), lb = b.len / 2;
         // OVERLAP, not "near": the vertical road's x must lie within the
         // horizontal road's span and vice versa. This is the containment test
         // roadCross was missing, applied to the other question.

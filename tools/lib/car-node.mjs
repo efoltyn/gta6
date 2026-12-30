@@ -33,6 +33,7 @@ export function carWorld(o = {}) {
   const ups = [];
   ctx.CBZ = { CONFIG: {}, game: { mode: "city", state: "playing" }, player: { pos: { x: 0, y: 0, z: 6 } }, onAlways() {}, onThirdDriving(ord, fn) { this.onUpdate(ord, fn); }, onUpdate(ord, fn) { ups.push([ord, fn]); }, on() {}, flags: {}, cityCars: [],
     isMobileDevice: !!o.phone, deviceClass: o.phone ? "phone" : "desktop" };
+  ctx.CBZ.stepped = function* (fn, self, args) { return fn.steps ? yield* fn.steps.apply(self, args || []) : fn.apply(self, args || []); };      // (config.js)
   ctx.addEventListener = () => {}; ctx.removeEventListener = () => {}; ctx.requestAnimationFrame = () => 0;
   const CBZ = ctx.CBZ, load = (f) => { if (existsSync(ROOT + f)) vm.runInContext(read(f), ctx, { filename: f }); };
   load("src/vendor/three.r187.js");

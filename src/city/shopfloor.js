@@ -664,6 +664,7 @@
     })();
     S.making = {
       finish: function () { if (J) J.finish(); },
+      first: function (rank) { if (J) J.first(0, rank); },
       drop: function () { if (J) J.drop(); try { it.return(); } catch (e) {} S.making = null; if (S.cols) S.cols.length = 0; },
     };
     if (!now && CBZ.inPieces) J = CBZ.inPieces(it, { name: "shop", near: true, ms: function () { const l = CBZ.stepLoad ? CBZ.stepLoad() : 0; return S.off < 7 ? 6 : l > 1 ? 1.2 : l ? 2 : 3.5; } });
@@ -679,6 +680,9 @@
     const b = S.lot && S.lot.building, P = CBZ.player, fly = !!(CBZ.aloft && CBZ.aloft(25));
     const shell = !S.island && S.kind !== "island" && b && b.w > 0 && b.ox != null;
     S.off = CBZ.houseOff ? CBZ.houseOff(shell ? b : null, shell ? b.ox : S.cx, shell ? b.oz : S.cz) : 0;
+    /* (it is in the line of pieces with every officer, clerk and rifle of the street, and he walked into bare shelves: the shop
+       he comes to goes before those, and the one at whose door he is before everything) */
+    if (S.making && S.off < 26) S.making.first(S.off < 9 ? -1 : 0);
     return S.off < FAR + 2 ? 2 : S.off < FAR + 8 + (CBZ.roomLead ? CBZ.roomLead() : 0) && !fly ? 1 : 0;
   }
   // (city/fitout.js asks whoever has a part in a room before it clears the glass, and has it done at once when he is set

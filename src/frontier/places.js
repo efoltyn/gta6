@@ -207,7 +207,7 @@
         C.fitoutDeclareBuilding?.(b,"hideout",{door:b.localDoor});
         bd.raiseYard?.();
       };
-      if(C.sliceAt)C.sliceAt({minX:c.x-18,maxX:c.x+18,minZ:c.z-18,maxZ:c.z+18},raise,{name:"crew house "+c.name});else raise();
+      if(C.sliceAt)C.sliceAt({minX:c.x-18,maxX:c.x+18,minZ:c.z-18,maxZ:c.z+18},raise,{name:"crew house "+c.name,gen:function*(){if(bd.yardSteps)yield* bd.yardSteps();raise();}});else raise();
     }
   };
   // each in the manner of its country: the design (city/facades), what grows in front of it (seats.js F.greenery). On level ground: tools/buried-check.mjs says when one is not

@@ -2126,11 +2126,14 @@
     let n = 0;
     if (billFrame !== frameNo) { billFrame = frameNo; billSpent = 0; }     // (what this spends, a blast later in the frame does not spend again)
     _drainBudget.n = Math.max(0, CAR_FUSE_CAP - carsCooking());
+    let look = billLate.length - billLi;
     for (;;) {
       if (n && (performance.now() - t0 >= BILL_MS || (sharedDeadline && drainNow() >= sharedDeadline))) break;
       const q = billQi < billQ.length ? billQ[billQi++] : (billLi < billLate.length ? billLate[billLi++] : null);
       if (!q) break;
       const cv = q.cv;
+      // (nobody has seen it yet, and its body's look is not made: the wave gets to it when it is. Whole in this step it was 110 ms)
+      if (cv._deferred && !cv.dead && look > 0 && CBZ.cityCarLookReady && !CBZ.cityCarLookReady(cv.model, true) && t0 - (q.t || (q.t = t0)) < 4000) { billLate.push(q); if (--look <= 0) break; continue; }
       cv._billWait = null;
       // gone since the blast (burnt out, scrapped, streamed away): nothing to bill
       if (cv.dead || cv._exploded || cv._husk || !cv.pos || !cv.group || !cv.group.parent) { billStat.dropped++; continue; }
