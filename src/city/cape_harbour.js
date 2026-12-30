@@ -53,8 +53,10 @@
     const qx = dy * pz - dz * py, qy = dz * px - dx * pz, qz = dx * py - dy * px, h = t / 2;
     const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]], R = function (o) { return c.map(function (k) { return [o[0] + (px * k[0] + qx * k[1]) * h, o[1] + (py * k[0] + qy * k[1]) * h, o[2] + (pz * k[0] + qz * k[1]) * h]; }); };
     const A = R(a), B = R(b);
-    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; M.quad(A[j], A[i], B[i], B[j], col); }
-    M.face([A[0], A[1], A[2], A[3]], col); M.face([B[3], B[2], B[1], B[0]], col);
+    M.piece(function () {
+      for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; M.quad(A[j], A[i], B[i], B[j], col); }
+      M.face([A[0], A[1], A[2], A[3]], col); M.face([B[3], B[2], B[1], B[0]], col);
+    }, col);
   }
   function solidMat() { const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); if (CBZ.terrainFogScale) CBZ.terrainFogScale(m, 0.25); return m; }
 

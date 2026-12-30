@@ -111,6 +111,7 @@
       },
       solid: function (x0, z0, x1, z1, y1, y0) { if (cols) cols.push({ minX: Math.min(x0, x1), maxX: Math.max(x0, x1), minZ: Math.min(z0, z1), maxZ: Math.max(z0, z1), y0: y0 || 0, y1: y1 }); },
       flush: function (name) {
+        if (CBZ.facadeOpenings) CBZ.facadeOpenings.apartGeos(Object.values(geo));      // (no face of one piece in the plane of another's)
         for (const col in geo) {
           const list = geo[col];
           const merge = BGU && (BGU.mergeGeometries || BGU.mergeBufferGeometries);
