@@ -89,11 +89,13 @@
   const T=F.taken={now:null,guards:null};
   T.start=i=>{const f=F.fell(i),s=S[i];if(!f||!s||T.now)return false;
     const t=F.towns&&F.towns[i];let m=t&&t.mayor;const spot=at(i,0,3.4),men=[[1.2,3],[-1.2,3],[3.6,21.5],[-3.6,21.5]].map(q=>at(i,q[0],q[1]));if([spot,...men].some(q=>!unseen(q)||far(q)<26))return false;
+    // (the four who hold the porch are made first, a piece at a time)
+    const pre=T.pre&&T.pre.i===i?T.pre:T.pre={i,H:men.map(()=>({})),t:performance.now()},w_={pieces:true};if(performance.now()-pre.t<4e3&&!men.map((q,k)=>F.soldier(f.by,q,w_,pre.H[k],true)).every(Boolean))return false;T.pre=null;
     // the one who ruled is on the porch: the body that stood there all the time, if it is still there
     if(m&&m.dead&&m.name===f.old[0]){f.seen=true;save();return false;}                                 // (he was dead before they came)
     if(m&&!gone(m)&&m.name===f.old[0]){m=F.rulerHome(i,spot,1.2);if(!m)return false;}else m=C.cityFirstKit?C.cityFirstKit.person(spot,{k:"ruler",seed:"ruler:"+i,name:f.old[0],gender:f.old[1],outfit:"suit",aggr:.1,wealth:.8}):null;if(!m)return false;
     if(m.pos&&m.pos.set)m.pos.set(spot.x,spot.y,spot.z);if(C.bodyTeleported)safe(()=>C.bodyTeleported(m));E().stand(m);hands(m,true);m._scene="taken";if(f.how==="ask")verbs(m);
-    const X=T.now={i,f,m,ph:"wait",at:spot,t:0,see:0,men:men.map(q=>F.soldier(f.by,Object.assign(q,{face:s.ry}))).filter(Boolean),car:null,crowd:[],n:0};for(const p of X.men){p._scene="taken";E().stand(p);}
+    const X=T.now={i,f,m,ph:"wait",at:spot,t:0,see:0,men:men.map((q,k)=>F.soldier(f.by,Object.assign(q,{face:s.ry}),w_,pre.H[k].J&&pre.H[k].J.done?pre.H[k]:null)).filter(Boolean),car:null,crowd:[],n:0};for(const p of X.men){p._scene="taken";E().stand(p);}
     const c=at(i,9,33.2),h=s.ry+Math.PI/2;if(F.roadmen&&F.roadmen.make&&unseen(c))X.car=F.roadmen.make(c.x,c.z,h,"Bison Rampart",0x4a5238);return true;};
   const alive=X=>X.men.filter(up);
   function gather(X){for(const p of (C.cityPeds||[]).filter(p=>p!==X.m&&!X.men.includes(p)&&E().fit(p)&&hyp(p.pos.x-S[X.i].x,p.pos.z-S[X.i].z)<110).slice(0,C.isMobileDevice?3:5)){const k=X.crowd.length,q=at(X.i,(k%2?-1:1)*(4.4+k*1.1),28.6+(k%3)*.8);E().hold(p);E().go(p,q.x,q.z);X.crowd.push({p,q});}}
