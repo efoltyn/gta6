@@ -152,7 +152,7 @@
     TEXS[kind] = null; const K = KINDS[kind], n = PHONE ? 256 : 512;
     if (typeof document === "undefined") return null;
     const cv = document.createElement("canvas"); cv.width = cv.height = n;
-    const g = cv.getContext && cv.getContext("2d"); if (!g || !g.fillRect) return null;
+    const g = cv.getContext && cv.getContext("2d", { willReadFrequently: true }); if (!g || !g.fillRect) return null;        // (its mean is read back below)
     let seed = 7; for (const c of kind) seed = seed * 31 + c.charCodeAt(0) | 0;
     g.scale(n / 512, n / 512); K.draw(g, 512, 512, seeded(seed >>> 0)); g.setTransform && g.setTransform(1, 0, 0, 1, 0, 0);
     let mean = 0.6;
@@ -1619,6 +1619,8 @@
       Object.defineProperty(bd, "portrait", { enumerable: false, value: () => { const o = drain(farSteps(rec)), g = new T.Group(); for (const k in o) { const m = new T.Mesh(o[k], k === "glow" ? FAR_LIT() : FAR_WALL()); m.position.set(E0.X, 0, E0.Z); m.rotation.y = E0.ry; g.add(m); } return g; } });
       A.lots.push(lot); A.homeLots.push(lot); if (C.FRONTIER && C.frontier && C.frontier.homes) C.frontier.homes.push(lot);
       const stand = function* () {
+        // what it is made of, one canvas a step: the first wall of a house drew three of them at once
+        const says = String(D.build) + JSON.stringify(D.main || null); for (const k of TEX) if (!MATS[k] && says.includes('"' + k + '"')) { matOf(k); yield; }
         const E = new Estate(rec, false);
         yield* D.build(E);
         const S = yield* finish(E), m = E.blocks.main, b1 = m && m.b; if (!b1) return;
