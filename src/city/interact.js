@@ -1828,7 +1828,7 @@
     },
   });
 
-  // ---- CARS (the old F key, surfaced): tap E gets in, HOLD E jacks a driver ----
+  // Ownership affects theft consequences. The driver seat determines the action.
   // _cineLocked: an authored scene car (city/cinematics.js) — its seats are the
   // scene's own labeled choices, never a boost/get-in target.
   // The person at the wheel determines the verb. A passenger alone is
@@ -1841,11 +1841,11 @@
   const aboard = (car) => (CBZ.carOccupantCount ? CBZ.carOccupantCount(car) : (car.npcDriver ? 1 : 0));
   I.register("vehicle", {
     id: "car-get-in", slot: "e", ride: true, canShow: (car) => !occupied(car) && available(car) && (car.owned || car.stolen),
-    label: "Get in", onSelect: (car) => CBZ.cityEnterVehicle(car),
+    label: "Drive", onSelect: takeWheel,
   });
   I.register("vehicle", {
     id: "car-boost", slot: "e", ride: true, bad: true, canShow: (car) => !occupied(car) && available(car) && !car.owned && !car.stolen,
-    label: "Steal it", onSelect: takeWheel,
+    label: "Drive", onSelect: takeWheel,
   });
   // someone's behind the wheel: the pull-out verb (city/pullout.js) opens the
   // door, drags them out, and you get in

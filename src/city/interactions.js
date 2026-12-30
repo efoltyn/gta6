@@ -1421,6 +1421,12 @@
     // (with his fists up he has his hands' words for the one before him)
     if (P && ((P._fighting || 0) > 0 || P._blocking) && isPedCand(cand) && !t.dead && !gunUp() && H && H.near && !H.held()) { const r = H.near(); if (r && r.t === t && r.kind === "free") { named = { t: t, name: cardName(cand) }; return { cand: cand, t: t, name: named.name, off: r.off, set: r.set.filter((v) => v.id !== "punch") }; } }
     let L = []; try { L = listOf(cand); } catch (e) { console.error("[card]", e); } if (!L.length) return null;
+    // The door already offers this seat. Keep trunk actions, passenger
+    // choices and the fallback when another prompt has displaced the door.
+    if (cand.kind === "vehicle" && CBZ.boarding?.driverPromptFor?.(t)) {
+      L = L.filter(x => !["car-get-in", "car-boost", "car-jack"].includes(x.opt.id));
+      if (!L.length) return null;
+    }
     named = { t: t, name: cardName(cand) };
     const p = t.pos, off = p && isPedCand(cand) && !cand.held && P && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) > REACH + 0.3 ? {} : null; if (off) for (const x of L) off[x.opt.id] = true;       // (some steps too far: they stand there pale)
     return { cand: cand, t: t, name: named.name, faint: off, set: L.map((x) => ({ id: x.opt.id, label: sayHTML(wordFor(x.opt, x.label, cand)), fn: function () { fireOn(cand, x.opt); } })) };

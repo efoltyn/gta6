@@ -707,7 +707,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
   <script src="src/entities/footwear.js?v=cuffs1229+speed2"></script>
   <script src="src/entities/facedata.js?v=faces1227"></script>
   <script src="src/entities/faces.js?v=faces1227+reentry2"></script>
-  <script src="src/entities/character.js?v=doors1229+sea1224f+career1226+motion1226+speed2+reentry1+convoy1229"></script>
+  <script src="src/entities/character.js?v=doors1229+sea1224f+career1226+motion1226+speed2+reentry1+convoy1229+rally1230"></script>
   <!-- a back that bends: hips and chest apart, the trunk's cloth laid along the curve between them; after character.js -->
   <script src="src/entities/spine.js?v=1"></script>
   <script src="src/entities/salute.js?v=phone1222a"></script>
@@ -746,7 +746,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      door registry), is refused if not, and it shuts behind them. Asked by
      CBZ.moves.step and by systems/navgrid.js. -->
 <script src="src/systems/bodydoors.js?v=doors1229+push1210"></script>
-<script src="src/entities/poses.js?v=real1227b+arms1208"></script>
+<script src="src/entities/poses.js?v=real1227b+arms1208+rally1230"></script>
 <!-- HOW A PERSON HOLDS A THING: one way for everything carried that is not a gun (after poses.js, whose measures it reads) -->
 <script src="src/entities/carry.js?v=doors1229"></script>
 <!-- THE RIOT SHIELD: the thing itself, and it on an arm (held, what it stops, how it breaks and falls) -->
@@ -1163,7 +1163,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      interactions.js: its capture-phase keys must run ahead of the pinned
      prompts' bound keys while you stand in a car. -->
 <script src="src/systems/liftpanel.js?v=big1225+aptflow1209+bagbody1210"></script>
-<script src="src/systems/interactions.js?v=real1227b+trunkped1214+fix1214"></script>
+<script src="src/systems/interactions.js?v=real1227b+trunkped1214+fix1214+door1230c"></script>
 <!-- A door opened off the clock is noticed (systems/prisondoorwatch.js); after interactions.js (the door registry). -->
 <script src="src/systems/prisondoorwatch.js?v=real1227b+jail4"></script>
 <!-- playing the officer: the shift he works, the men on it -->
@@ -1458,7 +1458,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- ONE FLAG SYSTEM (city/flags.js): every nation's design, the cloth shader, poles, staffs, banners, the President's flag designer. Before every file that hangs a flag. -->
 <script src="src/city/flags.js?v=case1230+career1226"></script>
 <script src="src/city/country_setup.js?v=country1226+career1226+speed2"></script>
-<script src="src/city/interior_programs.js?v=flick1230+career1226+harbor1226"></script>
+<script src="src/city/interior_programs.js?v=oval1230b+career1226+harbor1226"></script>
 <!-- office equipment built from its parts (server racks, the drinks machine, ...): interior_programs.js asks for them at build time -->
 <script src="src/city/office_kit.js?v=flick1230+cash1210"></script>
 <script src="src/city/rec_kit.js?v=1"></script>
@@ -1896,7 +1896,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/ownhouse.js?v=ob1227"></script>
 <!-- you hit one of your own (city/ownblow.js) -->
 <script src="src/city/ownblow.js?v=ob1227"></script>
-<script src="src/city/peds.js?v=case1230+ride3+acoustic1225+career1226+dispatch1226+shops1226+raids1226+freedom1226+motion1226+speed2+reentry1+gallery1+encounters1229+convoy1229+coup1229"></script>
+<script src="src/city/peds.js?v=case1230+ride3+acoustic1225+career1226+dispatch1226+shops1226+raids1226+freedom1226+motion1226+speed2+reentry1+gallery1+encounters1229+convoy1229+coup1229+rally1230"></script>
 <!-- THE STREET AS A CONFIGURATION OF CBZ.brain: bystanders become witnesses
      (social.crime), react on their own delay through threat.respond, gangs
      retaliate proportionally and rout on brain morale, gang standing is
@@ -2031,7 +2031,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=r55b"></script>
-<script src="src/city/vehicles.js?v=flick1230+jail4+tsn5-cab1+crash4+career1226+dispatch1226+raids1226+freedom1226+street1226+motion1226+marks1227+speed2+gallery1+encounters1229+convoy1229+pole1229+pane1230"></script>
+<script src="src/city/vehicles.js?v=flick1230+jail4+tsn5-cab1+crash4+career1226+dispatch1226+raids1226+freedom1226+street1226+motion1226+marks1227+speed2+gallery1+encounters1229+convoy1229+pole1229+pane1230+rally1230"></script>
 <script src="src/city/carinstances.js?v=now1227d+nat3+front1221"></script>
 <script src="src/city/carparks.js?v=real1227+aptflow1209+bagbody1210"></script>
 <script src="src/city/playerair.js?v=fixes63+fx1029+aviation1226+motion1226+command1226"></script>
@@ -2117,7 +2117,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      Reverts: ?cfg_COMPANION_BOARDING_V1=0 (the arcs) ·
      ?cfg_FOLLOWER_ORDERS_V1=0 (the verbs) · ?cfg_CAR_DOOR_ARC=0 (just the
      player's own car door beat, leaving companions boarding). -->
-<script src="src/city/boarding.js?v=visit1229+harbor1226+encounters1229+convoy1229+coup1229"></script>
+<script src="src/city/boarding.js?v=visit1229+harbor1226+encounters1229+convoy1229+coup1229+door1230c"></script>
 <!-- city/pullout.js: THE ONE PULL-OUT VERB. Any human drags whoever sits in
      a stopped car seat out through the real door (CBZ.moves.board beats,
      boarding.js carSpec): the player carjacking, a cop pulling the player or
@@ -2262,7 +2262,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- The word on every button is a verb (city/verbword.js CBZ.cityVerbWord);
      before interactions.js, whose row renderer prints through it. -->
 <script src="src/city/verbword.js?v=r49c"></script>
-<script src="src/city/interactions.js?v=case1230+ride2+career1226+encounters1229"></script>
+<script src="src/city/interactions.js?v=case1230+ride2+career1226+encounters1229+door1230c"></script>
 <script src="src/city/peoplewords.js?v=case1230+career1226+motion1226+speed2+encounters1229"></script>
 <!-- FUEL. The world has been generating "Pump & Go Fuel" lots since long
      before this file — they just had nothing to sell, because no vehicle had
@@ -2326,7 +2326,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      with real per-segment limits it wins automatically with no edit here.
      After fuel.js (reads CBZ.vehicleFuel). Revert with ?cfg_CAR_CLUSTER=0. -->
 <script src="src/city/carcluster.js?v=gauges1227"></script>
-<script src="src/city/interact.js?v=case1230+regbag1208+copcar1209+vbag1209+aptflow1209+bagbody1210+trunkped1214+fix1214+front1220-nb10+freedom1226+motion1226+encounters1229+convoy1229"></script>
+<script src="src/city/interact.js?v=case1230+regbag1208+copcar1209+vbag1209+aptflow1209+bagbody1210+trunkped1214+fix1214+front1220-nb10+freedom1226+motion1226+encounters1229+convoy1229+door1230c"></script>
 <script src="src/city/street_course.js?v=street1226"></script>
 <script src="src/city/street_race.js?v=rh1226"></script>
 <!-- ORDERS ABOUT SOMEONE ELSE (the principal seat): Attack / Guard / Tail /
@@ -2370,7 +2370,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/kill_replay.js?v=replay1228+dispatch1226+encounters1229"></script>
 <script src="src/city/death.js?v=doors1229+r26a+fall1208+corpse1213+blood1225a&frontier1220+sl1+career1226+dispatch1226+shops1226+raids1226"></script>
 <script src="src/city/camera.js?v=deathcam1009"></script>
-<script src="src/city/ragdoll.js?v=real1228+corpse1213+mem1220e+career1226+motion1226+encounters1229"></script>
+<script src="src/city/ragdoll.js?v=real1228+corpse1213+mem1220e+career1226+motion1226+encounters1229+rally1230"></script>
 <script src="src/city/carstrike.js?v=land1230+chop1222+reentry1"></script>
 <script src="src/city/zillow.js?v=land1230+civ3+aptflow1209+bagbody1210+city1213&frontier1220+front1221+career1226+speed2"></script>
 <!-- why-chain storefronts (walk-in, contextual prompts; loaded after their econ/clothes/zillow deps, before core/loop.js + main.js) -->
@@ -3420,7 +3420,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      breaches. The one mass crowd for every political crowd (the gate protest,
      a rally the President calls, the Capitol march): everybody in it is a whole
      person, so many as the device carries. -->
-<script src="src/city/mob.js?v=flick1230+acoustic1225+turn1226+career1226+shops1226+speed2+reentry1+pole1229+guard1229+pane1230"></script>
+<script src="src/city/mob.js?v=flick1230+acoustic1225+turn1226+career1226+shops1226+speed2+reentry1+pole1229+guard1229+pane1230+rally1230b"></script>
 <script src="src/net/netcrowd.js?v=real1227"></script>
 <!-- one set of countries for everybody in the room, and what two players agree on -->
 <script src="src/net/netnation.js?v=siege1229"></script>
@@ -3657,7 +3657,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/far_things.js?v=real1227"></script>
 <script src="src/frontier/far_roofs.js?v=real1227+career1226"></script>
 <script src="src/city/far_roofs.js?v=real1227"></script>
-<script src="src/frontier/far_forms.js?v=visit1229+career1226+convoy1229"></script>
+<script src="src/frontier/far_forms.js?v=visit1229+career1226+convoy1229+rally1230"></script>
 <!-- a boat is there from as far as the air is clear (written by tools/far-boats.mjs; drawn by far_boats.js) -->
 <script src="src/city/far_boat_shapes.js?v=real1227+boats1224+raids1226"></script>
 <script src="src/city/far_boats.js?v=real1227e"></script>

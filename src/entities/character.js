@@ -9752,9 +9752,7 @@
     if (!pr || !pr.parent || !pr.visible) return;
     const kind = ch._pubPropKind || (ch.pose === "pubPlacard" ? "sign" : (ch.pose === "pubFlag" || ch.pose === "pubFlagCarry") ? "flag" : null);
     if (!kind) return;
-    if (ch.group) ch.group.updateMatrixWorld(true);
-    else if (ch.body) ch.body.updateWorldMatrix(true, true);
-    if (pr.parent !== ch.group) pr.parent.updateWorldMatrix(true, false);
+    // getWorldQuaternion and localToWorld update their own ancestor chains.
     const ref = ch.body || ch.group;
     if (!ref || !CBZ.charGripAt) return;
     pr.parent.getWorldQuaternion(_spPQ).invert();
@@ -9779,7 +9777,17 @@
       handR.getWorldQuaternion(_spQ);
       _spU.set(-side, 0, 0).applyQuaternion(_spQ).applyQuaternion(_spPQ);
       if (_spU.lengthSq() < 1e-8) return;
+      // Keep the pole above the fist through gait and IK transitions. A
+      // horizontal pole parallel to forward makes the cloth basis flip.
+      _spU.y = Math.max(_spU.y, 1.25 * Math.hypot(_spU.x, _spU.z));
       _spU.normalize();
+      const now = CBZ.now || 0, elapsed = now - pr._waveAt;
+      if (!pr._waveUp) pr._waveUp = _spU.clone();
+      if (elapsed >= 0 && elapsed < 250 && now) {
+        pr._waveUp.lerp(_spU, 1 - Math.exp(-0.019 * elapsed)).normalize();
+        _spU.copy(pr._waveUp);
+      } else pr._waveUp.copy(_spU);
+      pr._waveAt = now;
     } else {
       return;
     }
