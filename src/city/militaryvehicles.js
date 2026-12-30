@@ -2026,9 +2026,15 @@
     if (M.load) {
       M.load([unitId]).then(function () {
         if (!M.has || !M.has(unitId)) return;
-        let made = null;
-        try { made = M.build(unitId, { seed: Math.abs(Math.round(x * 7 + z * 13)) || 1, nation: opts.nation }); } catch (e) { made = null; }
-        makeUnitRec(made, x, z, heading, opts);
+        const o = { seed: Math.abs(Math.round(x * 7 + z * 13)) || 1, nation: opts.nation };
+        const put = function () {
+          let made = null;
+          try { made = M.build(unitId, o); } catch (e) { made = null; }
+          makeUnitRec(made, x, z, heading, opts);
+        };
+        // (its shapes and paint in pieces first: a rocket truck was 100 ms in one step)
+        if (!CBZ.inPieces || !M.prepare || CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing") { put(); return; }
+        CBZ.inPieces((function* () { try { yield* M.prepare(unitId, o); } finally { put(); } })(), { name: "unit " + unitId, near: true });
       }).catch(function () {});
     }
     return null;

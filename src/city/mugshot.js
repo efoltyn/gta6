@@ -318,7 +318,8 @@
   function* sitting(O) {
     const B = booth(); if (!B) return null; yield;
     if (O.beast) return yield* beastSits(B, O);
-    const L = O.L, rig = bodyOf(L); if (!rig) return null; yield;
+    const L = O.L; let rig = null;                                        // (each part that is new cut by itself: a whole man was 60 ms)
+    if (CBZ.charParts) yield* CBZ.charParts(function () { rig = bodyOf(L); }); else rig = bodyOf(L); if (!rig) return null; yield;
     // (shoes, hat, cloth and hair cut one after the other; then he puts them on)
     if (L.rec && L.rec.colors && CBZ.cityDressSteps) { yield* CBZ.cityDressSteps(rig, L.rec.colors, L.rec); yield; }
     wear(rig, L); yield;
