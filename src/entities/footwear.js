@@ -685,7 +685,6 @@
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(C), 3)); g.setAttribute("bodyFx", new THREE.BufferAttribute(f, 4, true)); g.setIndex(I); g.computeVertexNormals(); g.computeBoundingSphere(); g.name = "shoe-art~" + st.id; g._shared = true; g.userData._shared = true; return g;
   }
   const GEO = Object.create(null);
-  (CBZ.heldShelves = CBZ.heldShelves || []).push(GEO);        // (core/heldpack.js: what waits here unread is packed)
   function geometry(style, lod, side) {
     const st = STYLES[style] || STYLES.sneaker;
     lod = lod >= 2 ? 2 : 1;

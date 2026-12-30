@@ -476,9 +476,12 @@
        the processor, and every picture of his from then on is painted there from the start. (opts.cpu: the caller says so himself) */
     let cpu = !!opts.cpu || w * h <= 32768, reads = false;
     const begin = function () {
-      const c = document.createElement("canvas"); c.width = w; c.height = h;
+      /* (opts.drawn: the painter only draws, lines and letters and gradients; it copies no pixels. Such a one is painted at the size
+         it is kept at, whole and sharp. The sheet of all the screens was painted 1536 x 3216 over fifty frames and made smaller at the
+         end: twenty megabytes of canvas on a phone that keeps a quarter of it.) */
+      const small = isCapped && opts.drawn, c = document.createElement("canvas"); c.width = small ? dw : w; c.height = small ? dh : h;
       let r = null; if (!cpu && READERS.size) cpu = READERS.has(String(paint));
-      try { const x = c.getContext("2d", cpu ? { willReadFrequently: true } : undefined); if (!cpu && x) x.getImageData = function () { reads = true; throw new Error("this picture is read: it is painted again on the processor"); }; r = paint(x, c); } catch (e) { console.error("[lazy canvas]", t.name || "", e); }
+      try { const x = c.getContext("2d", cpu ? { willReadFrequently: true } : undefined); if (small && x) x.scale(dw / w, dh / h); if (!cpu && x) x.getImageData = function () { reads = true; throw new Error("this picture is read: it is painted again on the processor"); }; r = paint(x, c); } catch (e) { console.error("[lazy canvas]", t.name || "", e); }
       job = { c: c, it: r && typeof r.next === "function" ? r : null };
     };
     const end = function () {

@@ -94,6 +94,32 @@
     }
     return m;
   }
+  /* WHAT CHANGED SINCE THE BUILDER BEFORE, not all of it again. Every one of the forty-seven builders
+     kept its own whole list of every name on CBZ, its settings and the game: 12.5 MB, on a page that
+     may never build a jail (Safari's heap, 30 Dec 2026). Now a book holds the first list and then only
+     what each builder found different: [name, value or NONE, ...]. at(n) is the n-th list, whole again;
+     asked in order, as the replay asks, each is the one before it and a few names more. */
+  const NONE = {};
+  function book(take, eq) {
+    const pages = []; let last = null, map = null, n = -1;      // (last: the newest list, while the scripts are still coming in; map, n: the one asked for)
+    const fold = function (m, page) { for (let i = 0; i < page.length; i += 2) if (page[i + 1] === NONE) m.delete(page[i]); else m.set(page[i], page[i + 1]); };
+    const at = function (k) { if (!map || n > k) { map = new Map(); n = -1; } while (n < k) fold(map, pages[++n]); return map; };
+    return {
+      add: function (o) {
+        if (!last) last = pages.length ? new Map(at(pages.length - 1)) : new Map();
+        const now = take(o), page = [];
+        now.forEach(function (v, k) { if (!last.has(k) || !eq(last.get(k), v)) page.push(k, v); });
+        last.forEach(function (_, k) { if (!now.has(k)) page.push(k, NONE); });
+        last = now; pages.push(page); return pages.length - 1;
+      },
+      at: at,
+      rest: function () { last = map = null; n = -1; },
+    };
+  }
+  const BOOKS = [book(snapMap, same), book(snapMap, same), book(snapMap, same), book(arrayLens, function (a, b) { return a[0] === b[0] && a[1] === b[1]; })];
+  const shut = function () { for (const b of BOOKS) b.rest(); };
+  addEventListener("load", shut, { once: true });
+
   function appendAll(dst, src) {
     for (let i = 0; i < src.length; i += 8192) Array.prototype.push.apply(dst, src.slice(i, i + 8192));
   }
@@ -153,8 +179,7 @@
     queue.push({
       name: String(name), fn: fn,
       seq: CBZ.frameSeqMark ? CBZ.frameSeqMark() : 0,
-      keys: [snapMap(CBZ), snapMap(CBZ.CONFIG), snapMap(CBZ.game)],
-      arrays: arrayLens(CBZ),
+      page: BOOKS[0].add(CBZ), config: BOOKS[1].add(CBZ.CONFIG), game: BOOKS[2].add(CBZ.game), lens: BOOKS[3].add(CBZ),      // (which list of each book: as things stood here)
       rootKids: CBZ.prisonRoot ? CBZ.prisonRoot.children.length : 0,
       sceneKids: CBZ.scene ? CBZ.scene.children.length : 0,
       gained: null,
@@ -199,7 +224,8 @@
     const objs = [CBZ, CBZ.CONFIG, CBZ.game];
     // ---- 1. keys as they were at the builder's parse point ----
     const undo = [];
-    for (let j = 0; j < 3; j++) travel(objs[j], q.keys[j], undo);
+    const as = [q.page, q.config, q.game], lens = BOOKS[3].at(q.lens);
+    for (let j = 0; j < 3; j++) travel(objs[j], BOOKS[j].at(as[j]), undo);
     // ---- 2. buses: lift off everything added after that point ----
     const buses = [], bases = [];
     const addBus = function (arr, base) { if (buses.indexOf(arr) < 0) { buses.push(arr); bases.push(base); } };
@@ -209,7 +235,7 @@
       if (NOT_BUSES[k]) continue;
       const arr = readOwn(CBZ, k);
       if (!Array.isArray(arr) || !Object.isExtensible(arr)) continue;   // a frozen list is nobody's bus
-      const def = q.arrays.get(k);
+      const def = lens.get(k);
       addBus(arr, def && def[0] === arr ? def[1] : 0);
     }
     if (CBZ.prisonRoot) addBus(CBZ.prisonRoot.children, q.rootKids);
@@ -408,7 +434,7 @@
       };
       const texWas = CBZ._texOwner; if (UP) { CBZ._texOwner = JAIL; UP.ran.set(todo[i], todo[i].fn); }
       try { runOne(todo[i]); } finally { window.addEventListener = winAdd; CBZ._texOwner = texWas; }
-      todo[i].fn = null; if (!UP) todo[i].keys = null;         // the snapshots are done with
+      todo[i].fn = null;
       // New frame work leaves the lists now (a frame may be iterating them)
       // and is slotted in by core/loop.js at the top of the next frame.
       appendAll(newU, CBZ.updaters.splice(u0)); appendAll(newA, CBZ.always.splice(a0));
@@ -422,7 +448,7 @@
     }
     if (CBZ.frameListsAdd) CBZ.frameListsAdd(newU, newA);
     else { appendAll(CBZ.updaters, newU); appendAll(CBZ.always, newA); }
-    built = true; building = false; wanted = false;
+    built = true; building = false; wanted = false; shut();
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
     if (CBZ.losGridDirty) CBZ.losGridDirty();

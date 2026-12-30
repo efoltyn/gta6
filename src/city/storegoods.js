@@ -254,7 +254,6 @@
     return Array.isArray(m) ? m.map(lit) : lit(m);
   }
   const PROTO = Object.create(null);           // name -> { geo, w, h, d, tris } | null
-  (CBZ.heldShelves = CBZ.heldShelves || []).push(PROTO);        // (core/heldpack.js: what waits here unread is packed)
   const shoeId = function (name) { const e = econ(), it = e && e.ITEMS[name]; return (it && it.shoe) || null; };
   const glassesId = function (name) { const e = econ(), it = e && e.ITEMS[name]; return !!it && it.slot === "glasses"; };
   // form "one": a single shoe, seen from its side, as it stands on a ledge

@@ -3671,7 +3671,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
   }
   function askedOnce(known, name, ask) { if (known && known[name] !== undefined) return known[name]; const h = ask(); if (known) known[name] = h; return h; }
   function coverUnderShell(ctx, known) {
-    if (known && known.shirt && putRuns(ctx, known.shirt, ROWS.torso[2], ROWS.torso[0], W0 / 2, ROWS.torso[1] - ROWS.torso[0])) return;
+    if (known && known.shirt && putRuns(ctx, known.shirt.array, ROWS.torso[2], ROWS.torso[0], W0 / 2, ROWS.torso[1] - ROWS.torso[0])) return;
     if (!ctx || typeof ctx.getImageData !== "function" || typeof ctx.putImageData !== "function") return;
     // a hi-res repaint (CBZ.cityClothesHiRes) draws through ctx.scale(k, k);
     // this pass works in device pixels, so it scales its own layout by k
@@ -3705,7 +3705,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
       }
     }
     ctx.putImageData(T, ROWS.torso[2] * k, tr[0]);
-    if (known && k === 1) known.shirt = packRuns(td);
+    if (known && k === 1) known.shirt = new THREE.BufferAttribute(packRuns(td), 2);      // (for as long as the look is known, and read when he is dressed again: core/heldpack.js packs it meanwhile)
   }
 
   let _deadCanvases = 0;

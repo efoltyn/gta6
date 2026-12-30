@@ -197,6 +197,8 @@ const PATCHES = [
   ["build/three.core.js", { of: "class Object3D {", text: "\t\tsuper();\n" }, "", 1, "Object3D: no parent to call"],
   ["build/three.core.js", { of: "class BufferGeometry {", text: "\t\tsuper();\n" }, "", 1, "BufferGeometry: no parent to call"],
   ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tsuper();\n" }, "", 1, "BufferAttribute: no parent to call"],
+  // (core/heldpack.js: every array of corners is known to it from its birth, wherever it hangs)
+  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.count = array !== undefined ? array.length / itemSize : 0;\n" }, "\t\tthis.count = array !== undefined ? array.length / itemSize : 0;\n\t\tif ( BufferAttribute.cbzBorn !== undefined && array !== undefined && array.byteLength > 2047 ) BufferAttribute.cbzBorn( this );\n", 1, "BufferAttribute: a register of the large ones"],
   ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.updateRanges = [];\n" }, "", 1, "BufferAttribute: the list of ranges is made with the first"],
   ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.updateRanges.push( { start, count } );\n" }, "\t\tif ( Object.isFrozen( this.updateRanges ) ) this.updateRanges = [];\n\t\tthis.updateRanges.push( { start, count } );\n", 1, "BufferAttribute: the list of ranges is made with the first"],
   ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.updateRanges.length = 0;\n" }, "\t\tif ( this.updateRanges.length > 0 ) this.updateRanges.length = 0;\n", 1, "BufferAttribute: the list of ranges is made with the first"],

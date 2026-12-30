@@ -2272,7 +2272,6 @@
 
   // every geometry, cached: kind|form|variant|lod -> { geos: {role: geo}, cover }
   const CACHE = Object.create(null);
-  (CBZ.heldShelves = CBZ.heldShelves || []).push(CACHE);        // (core/heldpack.js: what waits here unread is packed)
   // the kinds whose chinstrap runs under the jaw: built per beard, so the cup sits on it
   const STRAPPED = { ballistic: 1, pasgt: 1, b6b47: 1, riot: 1, jockey: 1 };
   /* WHAT LIES ON A FACE and not on a scalp: these parts are cut on the form's mean head, and carried onto the face of whoever
@@ -2337,7 +2336,8 @@
     if (!lod) out.cover.sky = () => skyRound(c);
     out.cover.shell = function (tails) {
       tails = !!(tails && geos.tail);
-      return tails ? (c.shellT || (c.shellT = shellMap(geos, true))) : (c.shell || (c.shell = shellMap(geos, false)));
+      // (124 KB a hat, asked when somebody is given one: kept as an array of corners is, which lies packed while nobody asks, core/heldpack.js)
+      const k = tails ? "shellT" : "shell"; return (c[k] || (c[k] = new THREE.BufferAttribute(shellMap(geos, tails), 1))).array;
     };
     return c;
   }

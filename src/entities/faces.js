@@ -92,6 +92,8 @@
     // no face is the same on both sides: the nose and the chin off the middle, one eye, one brow, one corner of the mouth higher
     const q = all ? 0 : 1, off = [n() * 1.0 * q, n() * 1.3 * q, n() * 0.6 * q, n() * 0.9 * q, n() * 1.0 * q];
     K = { id, P, eye, off, form: f, fem, kid, U: D.unit[f], seed: p.seed, years: p.years, weight: p.weight, paint: p.paint, her: HID[p.her] };
+    // (sixteen kilobytes a face and some two hundred of them known: read when a head is cut, and packed in between, core/heldpack.js)
+    const kept = new THREE.BufferAttribute(P, 3); Object.defineProperty(K, "P", { get: () => kept.array });
     if (_who.size > 400) _who.clear(); _who.set(id, K); return K;
   }
   /* THE YEARS, where the measured old faces are too kind (theirs are of sixty, rested; hers least of all show it): the cheek comes

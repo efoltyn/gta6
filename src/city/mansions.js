@@ -1510,6 +1510,7 @@
     if (C.facadeOpenings && E.sheets && !E.far) C.facadeOpenings.lay(E.sheets.map(([B, a, b]) => ({ P: B.p, a: a, b: b }))); E.sheets = null; yield;
     yield* E.g.apart(E.shells); E.shells = null;
     for (const key in E.g.b) { const m = new T.Mesh(E.g.geo(key), matOf(key)); m.name = "mansion-" + key; m.castShadow = !LAID[key] && key !== "glass" && key !== "lamp" && key !== "wire"; m.receiveShadow = key !== "lamp"; if (key === "glass") m.renderOrder = 2; if (LAID[key]) m.userData.terrain = true; E.g.b[key] = null; g.add(m); yield; }
+    E.g = null;
     if (!C.FRONTIER) plantNear(E, g);
     root.add(g); g.updateMatrixWorld(true); yield;
     if (C.cityPools) for (const [x, y, z, w, d, deep, round, kind] of E.pools) C.cityPools.add(g, kind, x, y, z, w, d, deep, round);
@@ -1557,7 +1558,7 @@
   function* farSteps(rec) {
     if (rec.farGeo) return rec.farGeo;
     const E = new Estate(rec, true); yield* rec.D.build(E); plantOwn(E); const o = {};
-    for (const k in E.g.b) { o[k] = E.g.geo(k); o[k]._shared = true; } rec.farTrees = E.trees; rec.farE = E; yield; return (rec.farGeo = o);
+    for (const k in E.g.b) { o[k] = E.g.geo(k); o[k]._shared = true; } E.g = null; rec.farTrees = E.trees; rec.farE = E; yield; return (rec.farGeo = o);      // (the lists it was written in are as big again as what stands)
   }
   // a window from afar: by day the grey of a room behind glass, as the house itself shows it; by night lit (k)
   const paneTone = (m, k) => m.color.setRGB(0.1 + k, 0.1 + 0.68 * k, 0.106 + 0.34 * k).multiplyScalar(LOUD);

@@ -78,8 +78,7 @@
   const THREE = window.THREE;
 
   // ground fog the quality tier pays for (core/quality.js publishes it)
-  // (a phone near its limit closes it in a little: core/citystream.js memoryWatch)
-  function groundFar() { const f = +CBZ.cityFogFar; return (f > 0 ? f : 1000) * (CBZ.memoryView || 1); }
+  function groundFar() { const f = +CBZ.cityFogFar; return (f > 0 ? f : 1000); }
 
   // the fog for an eye at height eyeY (see the derivation that used to live
   // in city/mode.js: Koschmieder haze carries the kilometres, THREE.Fog only
@@ -171,7 +170,7 @@
      of times a step, 0.3 ms of it at Rivergate), it is worked out once: as long as it is the
      same step, the same eye in the same place with the same lens and the same settings,
      the answer stands. */
-  let _st = -1, _fov = 0, _asp = 0, _fog = 0, _cull = 0, _view = 0, _lx = NaN, _ly = NaN, _lz = NaN, _py = NaN, _lm = 0;
+  let _st = -1, _fov = 0, _asp = 0, _fog = 0, _cull = 0, _lx = NaN, _ly = NaN, _lz = NaN, _py = NaN, _lm = 0;
   /* IS HE UP IN THE AIR, over `y` metres: in an aircraft, falling out of one, or under a canopy. Whatever is not
      worth building for somebody up there asks THIS, not "is he in an aircraft": he was no longer in one the moment
      he jumped, at 900 m, and fifteen things at once took him for a man standing in the street (rooms, shop fittings,
@@ -187,8 +186,8 @@
     const ez = cam ? cam.position.z : (pos ? pos.z : 0);
     const st = CBZ._matrixOwnStamp || 0, fov = cam ? cam.fov : 0, asp = cam ? cam.aspect : 0, lm = (+CBZ.cityDistantLandmarkFar || 0) + (+CBZ.metroViewFar || 0) * 1e6;
     if (st === _st && st > 0 && ex === _lx && ey === _ly && ez === _lz && pos && pos.x === S.px && pos.z === S.pz && pos.y === _py && fov === _fov && asp === _asp &&
-        CBZ.cityFogFar === _fog && CBZ.cityCullRadius === _cull && CBZ.memoryView === _view && lm === _lm) return S;
-    _st = st; _lx = ex; _ly = ey; _lz = ez; _py = pos ? pos.y : NaN; _fov = fov; _asp = asp; _fog = CBZ.cityFogFar; _cull = CBZ.cityCullRadius; _view = CBZ.memoryView; _lm = lm;
+        CBZ.cityFogFar === _fog && CBZ.cityCullRadius === _cull && lm === _lm) return S;
+    _st = st; _lx = ex; _ly = ey; _lz = ez; _py = pos ? pos.y : NaN; _fov = fov; _asp = asp; _fog = CBZ.cityFogFar; _cull = CBZ.cityCullRadius; _lm = lm;
     S.x = ex; S.y = ey; S.z = ez;
     S.px = pos ? pos.x : ex; S.pz = pos ? pos.z : ez;
     S.eyeOff = Math.hypot(ex - S.px, ez - S.pz);
@@ -244,7 +243,7 @@
     // Start scene fog at 54% of fogFar so mid-distance architecture and avenues
     // stay crisp with deep clarity while still saturating cleanly onto fog.color at fogFar.
     S.near = Math.max(140, Math.round(S.horizon * 0.54));
-    const cull = (+CBZ.cityCullRadius || 0) * (CBZ.memoryView || 1);
+    const cull = (+CBZ.cityCullRadius || 0);
     S.detail = (cull > 0 ? Math.min(g, cull) : g) + 36;
     // `reach` is the range of the fog's end through the lens's corner (k,
     // above): the farthest a pixel still short of full fog can stand.

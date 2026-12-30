@@ -974,6 +974,8 @@
       };
     };
     GPU.geos = B.bodies.map(function (bd) { return bd.lod.map(onCard); });
+    // (from here on the arrays are the attributes', which may pack them: core/heldpack.js. The bodies keep their own names for them)
+    B.bodies.forEach(function (bd, b) { bd.lod.forEach(function (L, l) { const G = GPU.geos[b][l]; for (const [k, n] of [["position", "position"], ["normal", "normal"], ["color", "color"], ["part", "aPart"], ["index", "index"]]) Object.defineProperty(L, k, { configurable: true, enumerable: true, get: function () { return G[n].array; } }); }); });
     // (the last two with what is carried: made for the first layer that asks)
     GPU.kitted = function (b, l) { const K = GPU.kits || (GPU.kits = {}), key = b * NL + l; return K[key] || (K[key] = onCard(withKit(B.bodies[b].lod[l], B.bodies[b].kit))); };
     // (the spot, and the shadow: the same square twice, each with its half of the picture; its far side is up in it)
