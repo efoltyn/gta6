@@ -245,7 +245,7 @@
   // merged boxes of one's own beside or on a shell: [x, y, z, w, h, d, color, yaw?]
   function boxes(parent, list, o) {
     if (!list.length) return null;
-    const pos = [], nor = [], col = [], idx = [], c3 = new THREE.Color();
+    const pos = [], nor = [], col = [], idx = [], set = [], c3 = new THREE.Color();
     for (const q of list) {
       const g = q.geo || new THREE.BoxGeometry(q[3], q[4], q[5]);
       const yaw = q.geo ? q.yaw || 0 : q[7] || 0, cx = q.geo ? q.x : q[0], cy = q.geo ? q.y : q[1], cz = q.geo ? q.z : q[2];
@@ -256,8 +256,9 @@
         pos.push(cx + x * c + z * s, cy + P.getY(i), cz - x * s + z * c); nor.push(nx * c + nz * s, N.getY(i), -nx * s + nz * c); col.push(c3.r, c3.g, c3.b);
       }
       if (I) for (let i = 0; i < I.count; i++) idx.push(n0 + I.getX(i)); else for (let i = 0; i < P.count; i++) idx.push(n0 + i);
-      g.dispose();
+      set.push(pos, nor, n0, pos.length / 3, raw); g.dispose();
     }
+    if (CBZ.facadeOpenings) CBZ.facadeOpenings.apart(set, !parent);      // (no face of one in the plane of another's: they flickered)
     const G = new THREE.BufferGeometry();
     G.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     G.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));

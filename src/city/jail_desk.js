@@ -50,7 +50,7 @@
     const stone=0x979b94,light=0xd3d4ca,dark=0x333e4a,blue=0x24466b,steel=0x69737d,brass=0xeabb56;
     const cols=[],mat=new T.MeshLambertMaterial({vertexColors:true}),color=new T.Color();
     const cube=new T.BoxGeometry(1,1,1).toNonIndexed().attributes.position;
-    let P=[],K=[];
+    let P=[],K=[],R=[];      // (R: where each box begins, and its tint)
     function block(x,y,z,w,h,d){
       const c={minX:X+x-w/2,maxX:X+x+w/2,minZ:Z+z-d/2,maxZ:Z+z+d/2,y0:y-h/2,y1:y+h/2,
         noStep:true,noBreach:true,_city:true,_precinct:true,ref:null};
@@ -58,7 +58,7 @@
     }
     function box(x,y,z,w,h,d,tint,solid=false,turn=0){
       color.setHex(tint);
-      const a=Math.cos(turn),b=Math.sin(turn);
+      const a=Math.cos(turn),b=Math.sin(turn);R.push(P.length/3,tint);
       for(let i=0;i<cube.count;i++){
         const dx=cube.getX(i)*w,dz=cube.getZ(i)*d;
         P.push(x+dx*a+dz*b,y+cube.getY(i)*h,z+dz*a-dx*b);
@@ -70,7 +70,10 @@
       const geo=new T.BufferGeometry();
       geo.setAttribute("position",new T.Float32BufferAttribute(P,3));
       geo.setAttribute("color",new T.Float32BufferAttribute(K,3));
-      geo.computeVertexNormals(); P=[];K=[];
+      geo.computeVertexNormals();
+      // (no box's face in the plane of another's: city/facade_openings.js)
+      const L=[];for(let i=0;i<R.length;i+=2)L.push(geo.attributes.position.array,geo.attributes.normal.array,R[i],i+2<R.length?R[i+2]:P.length/3,R[i+1]);
+      C.facadeOpenings?.apart(L,true);P=[];K=[];R=[];
       const m=new T.Mesh(geo,mat);m.name=name;m.receiveShadow=true;m.userData.dynamic=true;root.add(m);
       return m;
     }

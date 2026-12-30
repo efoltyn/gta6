@@ -122,7 +122,7 @@
   // the pole it stands on, and the board under it
   function polesign(F, B, x, z, r) {
     for (const s of [-.85, .85]) { F.cyl("iron", x, 3.1, z + s * 0, .001, .001, .01, 4); F.box("iron", x + s, 2.9, z, .16, 5.8, .16); F.solid(x + s - .1, x + s + .1, z - .1, z + .1, 0, 5.8); }
-    F.box("iron", x, 5.75, z, 2.1, .12, .2); F.box("iron", x, 3.7, z, 2.1, .1, .2); F.box("signDk", x, 4.35, z, 2.9, 1.1, .14); for (const s of [-1, 1]) B.quad(x, 4.35, z + s * .078, 2.78, .98, s > 0 ? 0 : PI, r); bootSign(F, x - .35, 5.86, z, 1.55);
+    F.box("iron", x, 5.75, z, 2.1, .12, .2); F.box("iron", x, 3.7, z, 2.1, .1, .2); F.box("signDk", x, 4.35, z, 2.9, 1.1, .2); for (const s of [-1, 1]) B.quad(x, 4.35, z + s * .108, 2.78, .98, s > 0 ? 0 : PI, r); bootSign(F, x - .35, 5.86, z, 1.55);
   }
   function trailer(F, x, z, hex) {                       // a stock trailer, its tongue toward -z
     const W = 1.95, L = 4.4, H = 1.95, y0 = .62; F.box("trailer", x, y0 - .06, z, W, .12, L); F.box("trailer", x, y0 + .45, z - L / 2, W, .95, .05); for (const s of [-1, 1]) { F.box("trailer", x + s * W / 2, y0 + .42, z, .05, .86, L); for (const h of [1.05, 1.35, 1.65, 1.93]) F.box("trailer", x + s * W / 2, y0 + h - .05, z, .05, .13, L); for (let i = 0; i <= 5; i++) F.box("trailerDk", x + s * (W / 2 + .03), y0 + H / 2, z - L / 2 + L * i / 5, .05, H, .06); F.box("trailerDk", x + s * (W / 2 + .13), .82, z + .35, .26, .06, 1.7); for (const q of [-.42, .42]) { F.cyl("tyre", x + s * (W / 2 + .14), .36, z + .35 + q, .36, .36, .22, 18, 0, PI / 2); F.cyl("galv", x + s * (W / 2 + .255), .36, z + .35 + q, .17, .17, .02, 12, 0, PI / 2); } }

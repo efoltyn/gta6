@@ -5184,8 +5184,8 @@
           const trim = [], lip = 0.038;
           // A return on the glazing bead reads from both the street and the room.
           for (const s of [-1, 1]) {
-            part(trim, s * (vw + lip) / 2, gy, 0, lip, vh, slabT + 0.034);
-            part(trim, 0, gy + s * (vh + lip) / 2, 0, vw + 2 * lip, lip, slabT + 0.034);
+            part(trim, s * (vw + lip) / 2, gy, 0, lip + 0.008, vh, slabT + 0.034);      // (4 mm into the light, over the leaf's own reveal)
+            part(trim, 0, gy + s * (vh + lip) / 2, 0, vw + 2 * lip, lip + 0.008, slabT + 0.034);
           }
           part(trim, 0, -dh * 0.36, 0, lw - 0.11, dh * 0.16, slabT + 0.016);
           L.rails = new THREE.Mesh(mergedBoxGeometry(trim, trim.length / 6), doorRailMat());
@@ -6378,6 +6378,8 @@
     }
     function* flushDeco(fixed) {
       const BGU = THREE.BufferGeometryUtils;
+      // (a foot that ends level with the ground ends a centimetre under it)
+      for (const r of decoList) if (r[4] > 0.05 && Math.abs(r[1] + r[4] / 2) < 0.004) { r[4] -= 0.01; r[1] -= 0.005; }
       if (CBZ.facadeOpenings && decoList.length) { yield* paced(CBZ.facadeOpenings.resolveCoplanarSteps(decoList, fixed || null, undefined, late, opts.facadeBake), pace); if (late()) { yield; pace(true); } }
       const decoGeos = new Map();
       for (const r of decoList) {
@@ -6594,7 +6596,16 @@
         if (w[a] <= q[a] + e && w[a + 1] > q[a] + e && w[a + 1] < q[a + 1] - 0.05) { k = k || [0, 0, 0, 0, 0, 0]; k[a] += w[a + 1] - q[a]; q[a] = w[a + 1]; }
         else if (w[a + 1] >= q[a + 1] - e && w[a] < q[a + 1] - e && w[a] > q[a] + 0.05) { k = k || [0, 0, 0, 0, 0, 0]; k[a + 1] += q[a + 1] - w[a]; q[a + 1] = w[a]; }
       }
-      innerWalls.push(q); return k;
+      // (and the ends of those drawn before it that stand in it: they go no further than its face either)
+      for (const w of innerWalls) {
+        if (w.a !== c || !w.m || q[2] > w[2] + e || q[3] < w[3] - e || q[a] > w[a] + e || q[a + 1] < w[a + 1] - e) continue;
+        let s0 = 0, s1 = 0;
+        if (q[c] <= w[c] + e && q[c + 1] > w[c] + e && q[c + 1] < w[c + 1] - 0.05) s0 = q[c + 1] - w[c];
+        else if (q[c + 1] >= w[c + 1] - e && q[c] < w[c + 1] - e && q[c] > w[c] + 0.05) s1 = w[c + 1] - q[c];
+        if (!s0 && !s1) continue;
+        w[c] += s0; w[c + 1] -= s1; const x = c === 0 ? "x" : "z"; w.m.position[x] += (s0 - s1) / 2; w.m.scale[x] -= s0 + s1; if (!w.m.matrixAutoUpdate) w.m.updateMatrix();
+      }
+      q.a = a; innerWalls.push(q); return k;
     }
     function lbox(lx, ly, lz, bw, bh, bd, col, o) {
       o = o || {};
@@ -6635,6 +6646,7 @@
         m.position.set(lx + (k[0] - k[1]) / 2, ly + (k[2] - k[3]) / 2, lz + (k[4] - k[5]) / 2);
         m.scale.set(Math.max(0.002, bw - k[0] - k[1]), Math.max(0.002, bh - k[2] - k[3]), Math.max(0.002, bd - k[4] - k[5]));
       }
+      if (!o.shrink && (o.inner || o.within) && o.los) innerWalls[innerWalls.length - 1].m = m;
       m.castShadow = o.cast !== false; m.receiveShadow = true;
       bgroup.add(m);
       if (o.solid) {
@@ -6979,10 +6991,11 @@
          ball, dome) outside it is dropped, a walk platform is clamped. */
       // (a PARTY face's fence is its own wall plane: nothing a grammar lays
       // stands past it into the neighbour, the cornice stops at the party line)
-      if ((opts.reach != null && opts.reach >= 0) || PARTY) {
-        const RR = opts.reach != null && opts.reach >= 0 ? opts.reach : 1e4;
-        const LXn = w / 2 + (PARTY && PARTY[2] ? 0 : RR), LXp = w / 2 + (PARTY && PARTY[3] ? 0 : RR);
-        const LZn = d / 2 + (PARTY && PARTY[0] ? 0 : RR), LZp = d / 2 + (PARTY && PARTY[1] ? 0 : RR);
+      // (opts.reachSide: the same for the two faces beside the door's, where the next shop of a row stands a hand away)
+      if ((opts.reach != null && opts.reach >= 0) || opts.reachSide != null || PARTY) {
+        const RR = opts.reach != null && opts.reach >= 0 ? opts.reach : 1e4, RS = opts.reachSide != null ? Math.min(RR, opts.reachSide) : RR;
+        const outOf = function (s) { return PARTY && PARTY[s] ? 0 : (s < 2) === (doorSide < 2) ? RR : RS; };
+        const LXn = w / 2 + outOf(2), LXp = w / 2 + outOf(3), LZn = d / 2 + outOf(0), LZp = d / 2 + outOf(1);
         const clipBox = function (fn) {
           return function (x, y, z, bw, bh, bd) {
             const x0 = Math.max(-LXn, x - bw / 2), x1 = Math.min(LXp, x + bw / 2);
@@ -7004,7 +7017,7 @@
           return loft(a.map(back), b.map(back), col, what);
         };
         // how far a dressing may stand out from face s before the fence cuts it
-        ctxC.room = function (s) { return PARTY && PARTY[s] ? 0 : RR; };
+        ctxC.room = outOf;
         const ad0 = ctxC.wallAd;
         ctxC.wallAd = function (f, t, y, w, h, n) { if (ctxC.room(f.s) >= n) return ad0.apply(this, arguments); };
         ctxC.dbox = clipBox(ctxC.dbox);

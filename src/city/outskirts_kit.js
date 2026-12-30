@@ -1448,9 +1448,9 @@
         F.box("dark", dx - side * 0.6, 1.16, dz + 0.1, 0.12, 0.05, 0.12);
         F.cyl("brass", dx + side * 0.6, 1.17, dz - 0.15, 0.04, 0.06, 0.05, 10);     // the bell
         // the key board on the side wall behind the desk
-        const kx = -side * (HX + 0.02);
+        const kx = -side * (HX - 0.02);      // (on the wall: it was let into it, its face in the wall's)
         F.box("wood", kx, 1.7, dz + 1.0, 0.04, 0.8, 1.2);
-        for (let r = 0; r < 3; r++) for (let k = 0; k < 5; k++) F.box("brass", kx + side * 0.04, 1.95 - r * 0.24, dz + 0.55 + k * 0.22, 0.02, 0.1, 0.02);
+        for (let r = 0; r < 3; r++) for (let k = 0; k < 5; k++) F.box("brass", kx + side * 0.029, 1.95 - r * 0.24, dz + 0.55 + k * 0.22, 0.02, 0.1, 0.02);
         out.clerk = F.wp(dx, 0, dz + 0.9);
       }
     }

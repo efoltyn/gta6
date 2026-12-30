@@ -7790,9 +7790,9 @@
     // `alongLat` = the wall runs laterally.
     function doorway(D, l, gw, alongLat, into) {
       const hd = 2.25;
-      for (const s of [-1, 1]) {
-        if (alongLat) B(A.at(D, l + s * (gw / 2 + 0.04)), 0, 0.08, hd, PWT + 0.05, FED.steel);
-        else B(A.at(D + s * (gw / 2 + 0.04), l), 0, PWT + 0.05, hd, 0.08, FED.steel);
+      for (const s of [-1, 1]) {      // (each jamb stands 1 cm into the opening, before the wall's own end)
+        if (alongLat) B(A.at(D, l + s * (gw / 2 + 0.035)), 0, 0.09, hd, PWT + 0.05, FED.steel);
+        else B(A.at(D + s * (gw / 2 + 0.035), l), 0, PWT + 0.05, hd, 0.09, FED.steel);
       }
       // the head, then a REAL door in the opening (it used to be a leaf
       // painted standing open against the wall: a door you could not shut),
@@ -8670,7 +8670,8 @@
         const len = s[1] - s[0];
         if (len < 0.05) continue;
         wb((s[0] + s[1]) / 2, 0, 0, H, len, CV_WT, hex, { solid: true });
-        for (const sd of [-1, 1]) wb((s[0] + s[1]) / 2, sd * (CV_WT / 2 + 0.01), 0, 0.14, len, 0.02, skirt);
+        const b0 = s[0] + (s[0] > lo ? 0.11 : 0), b1 = s[1] - (s[1] < hi ? 0.11 : 0);      // (from casing to casing: 1 cm into each)
+        if (b1 - b0 > 0.02) for (const sd of [-1, 1]) wb((b0 + b1) / 2, sd * (CV_WT / 2 + 0.01), 0, 0.14, b1 - b0, 0.02, skirt);
         CIVIC.walls++;
       }
       for (const g of G) {

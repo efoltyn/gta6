@@ -674,7 +674,7 @@
     if (!K || !K.A) return null;
     const A = K.A, COL = K.COL;
     // the house as it was drawn, box by box (city/buildings.js): no bed, step or wall of the yard may share a face with it
-    const at = HL.plannedAt(p.x, p.z), house = at && at.stands || null;
+    const at = HL.plannedAt(p.x, p.z), house = at && at.stands || null, shed = [];      // (shed: the garage's own shell, the same way)
     if (house) { at.stands = null; for (let i = 0; i < house.length; i += 6) { house[i] += p.x; house[i + 1] += p.x; house[i + 4] += p.z; house[i + 5] += p.z; } }
     // a phone: no edge under 5 cm, fewer sides to what is round, half the pickets and the wires
     const LITE = !!(CBZ.facadeLite && CBZ.facadeLite());
@@ -751,7 +751,8 @@
     // one poured bay: the slab, and its surface
     const pour = function (t0, t1, a0, a1, yTop, col) {
       taken.push([t0, t1, a0, a1]);
-      bx(A.mason, t0, t1, y0 - 0.05, yTop - 0.003, a0, a1, col, { skinned: true });      // (its surface lies 6 mm over the height it was asked at; the bed 3 under it, or a step of the house that ends there lies in it from afar)
+      // (the bed ends 4 mm inside its surface: a step of the house is as wide as the walk that meets it, and their sides lay in one plane)
+      bx(A.mason, t0 + 0.004, t1 - 0.004, y0 - 0.05, yTop - 0.003, a0 + 0.004, a1 - 0.004, col, { skinned: true });      // (its surface lies 6 mm over the height it was asked at; the bed 3 under it, or a step of the house that ends there lies in it from afar)
       topSkin(t0, t1, a0, a1, yTop + 0.006, "concrete", hexOf(col), pal.wear);
     };
     // a walk of poured bays along or back from the street
@@ -955,6 +956,7 @@
           hash: function (s2) { return h01(p.cx, p.cz, s2 + 0x7d3); }, late: last, crown: { boxes: [] },
           fix: function (kind, x, y, z, fx, fz, o) { if (CBZ.wallFix) CBZ.wallFix.fit((p.lot && p.lot.building && p.lot.building.group) || null, kind, C[0] + x, y0 + y, C[1] + z, fx, fz, o); },
           boards: function () { return boards; },
+          stands: function (list) { for (const q of list) shed.push(q[0] + C[0], q[1] + C[0], q[2] + y0, q[3] + y0, q[4] + C[1], q[5] + C[1]); },
           lbox: function (x, y, z, w, h, d, col) { boards.push([x, y, z, w, h, d, col]); K.box(A.paint, C[0] + x, y0 + y, C[1] + z, w, h, d, 0, lin(grade(col)), {}); },
           part: function (geo) {
             const P = geo.attributes.position.array, N = geo.attributes.normal.array, V = geo.attributes.color.array, I = geo.index.array, a = A.paint;
@@ -1030,7 +1032,8 @@
     }
     const garageRawCols = K.out.colliders.slice(gc0);
     const gBuf = { p: [], n: [], c: [] };
-    if (K.apart) K.apart(A, house);
+    const stood = shed.length ? Float32Array.from([...(house || []), ...shed]) : house;
+    if (K.apart) K.apart(A, stood);
     for (const k in A) {
       const a = A[k], s = gSnap[k] || 0;
       if (a.B) { let i = a.B.length; while (i && a.B[i - 2] * 3 > s) i -= 3; a.B.length = i; }
@@ -1502,7 +1505,7 @@
       for (const c of garageCols) if (c.dressing !== "fence") c.ref = garageMesh;
     }
 
-    if (K.apart) K.apart(A, house);
+    if (K.apart) K.apart(A, stood);
     let nv = 0;
     for (const k in A) nv += A[k].p.length;
     let mesh = null;
