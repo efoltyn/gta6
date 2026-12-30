@@ -97,27 +97,32 @@
   const FALL = Math.sqrt(2 * ALT / 9.81);             // 43 s
   const DIM = { length: 48.5, span: 56.4, height: 12.4, bodyW: 3.02 };
   // the wing planform (port side, x outboard): chord line height in the jig (1 g) shape
-  const WY = 5.0, X0 = 1.2;
-  function LE(x) { return 6.6 - (x - X0) * 0.745; }
-  function CH(x) { return 10.6 - (x - X0) * (7.0 / 27.0); }
+  /* MEASURED (tools/match.mjs --set), off Minot AFB's B-52H drawing and NASA's three-view, only where the two agree. The
+     wing's leading edge leaves the body 11 m behind the nose (it was drawn 17.6 m back: the whole wing sat under the
+     middle of the fuselage), and its chords make the published 371.6 m2 (they made 409). */
+  const WY = 4.8, X0 = 1.2;
+  function LE(x) { return 13.3 - (x - X0) * 0.745; }
+  function CH(x) { return 9.25 - (x - X0) * (5.6 / 27.0); }
   function TC(x) { return 0.13 - 0.05 * clamp((x - X0) / 27, 0, 1); }
   function WYx(x) { return WY + 0.02 * (x - X0); }
   function wLow(x, f) { return WYx(x) - naca(f) * TC(x) * CH(x); }
   function wUp(x, f) { return WYx(x) + naca(f) * TC(x) * CH(x); }
   function zEA(x) { return LE(x) - 0.4 * CH(x); }
   // the wing bones: stations, droop at rest (rad, + = down) and bend per extra g (rad)
-  const KN = [1.5, 9.6, 18.4, 22.6];
+  const KN = [1.5, 10.4, 18.4, 22.6];
   const DROOP = [0.050, 0.085, 0.100, -0.18];
   const BEND = [-0.025, -0.035, -0.030, 0];
-  const PODS = [9.6, 18.4];
+  const PODS = [10.4, 18.4];
   function podY(px) { return wLow(px, 0.3) - 0.45 - 0.74; }
-  function podZ(px) { return LE(px) + 4.0; }               // the intake face
+  function podZ(px) { return LE(px) + 4.5; }               // the intake face
   const TANK_X = 25.4, OUT_X = 22.6, HSAB_X = 6.0;
   // the bomb bay and the gear
-  const BAY = { x: 0.95, z0: 3.8, z1: -4.2, top: 3.45 };
+  const BAY = { x: 0.95, z0: 7.6, z1: -0.4, top: 3.45 };
   const BELLY = 1.55;
-  const TRUCKS = [[1, 8.4], [-1, 8.4], [1, -6.9], [-1, -6.9]];
+  const TRUCKS = [[1, 11.25], [-1, 11.25], [1, -4.05], [-1, -4.05]];      // 15.3 m of wheelbase, the bay between them
   const TYRE = { r: 0.71, w: 0.41 };
+  // the fin: both its edges lean aft (its back edge leant forward, over a root 11 m long)
+  const FIN = { y0: 5.3, h: 7.1, le0: -12.6, sw: 0.853, c0: 7.6, c1: 3.0, tc0: 0.10, tc1: 0.08 };
 
   // ---- the stores -------------------------------------------------------------
   // the bay: 3 across x 3 along x 3 high on clips, released bottom layer first,
@@ -125,7 +130,7 @@
   const BAYSLOT = (function () {
     const out = [];
     [1.95, 2.35, 2.75].forEach(function (y) {
-      [-2.9, -0.2, 2.5].forEach(function (z) {
+      [0.9, 3.6, 6.3].forEach(function (z) {
         [0.42, -0.42, 0].forEach(function (x) { out.push([x, y, z]); });
       });
     });
@@ -162,24 +167,26 @@
 
   // the hull: [z, half width, top y, bottom y, top exponent, bottom exponent]
   const FUS = [
-    [24.25, 0.05, 3.41, 3.31, 2.0, 2.0],
-    [23.95, 0.45, 3.75, 2.95, 2.1, 2.1],
-    [23.40, 0.84, 4.11, 2.51, 2.2, 2.3],
-    [22.60, 1.16, 4.41, 2.13, 2.4, 2.6],
-    [21.60, 1.36, 4.69, 1.85, 2.6, 3.0],
-    [20.60, 1.46, 5.13, 1.69, 2.7, 3.4],
-    [19.60, 1.50, 5.45, 1.61, 2.8, 3.6],
-    [18.40, 1.51, 5.53, 1.57, 2.9, 3.8],
-    [16.80, 1.51, 5.45, 1.55, 3.0, 3.8],
-    [14.00, 1.51, 5.39, 1.55, 3.0, 3.8],
-    [-6.00, 1.51, 5.39, 1.55, 3.0, 3.8],
-    [-10.0, 1.48, 5.39, 1.71, 3.0, 3.5],
-    [-14.0, 1.36, 5.37, 2.25, 2.9, 3.0],
-    [-17.5, 1.14, 5.33, 2.95, 2.7, 2.6],
-    [-20.5, 0.86, 5.25, 3.63, 2.5, 2.4],
-    [-22.6, 0.58, 5.15, 4.11, 2.3, 2.2],
-    [-23.8, 0.32, 4.95, 4.41, 2.1, 2.1],
-    [-24.25, 0.05, 4.73, 4.63, 2.0, 2.0],
+    [24.25, 0.05, 3.63, 3.53, 2.0, 2.0],
+    [23.91, 0.36, 3.79, 3.05, 2.1, 2.1],
+    [23.46, 0.60, 3.97, 2.70, 2.1, 2.2],
+    [22.85, 0.86, 4.21, 2.40, 2.2, 2.4],
+    [22.41, 1.00, 4.40, 2.22, 2.3, 2.6],      // the foot of the windscreen
+    [22.11, 1.10, 4.70, 2.11, 2.4, 2.7],
+    [21.58, 1.25, 5.20, 2.02, 2.6, 3.0],
+    [20.98, 1.36, 5.33, 1.94, 2.7, 3.2],
+    [20.31, 1.45, 5.37, 1.87, 2.8, 3.4],
+    [18.40, 1.51, 5.40, 1.78, 2.9, 3.8],
+    [13.70, 1.51, 5.41, 1.64, 3.0, 3.8],
+    [8.60, 1.51, 5.42, 1.55, 3.0, 3.8],
+    [-6.00, 1.51, 5.42, 1.55, 3.0, 3.8],
+    [-10.0, 1.44, 5.42, 1.90, 3.0, 3.5],
+    [-14.0, 1.22, 5.42, 2.30, 2.9, 3.1],
+    [-17.5, 0.98, 5.42, 2.65, 2.7, 2.8],
+    [-20.5, 0.78, 5.42, 2.95, 2.6, 2.6],
+    [-22.6, 0.65, 5.41, 3.16, 2.6, 2.6],
+    [-24.0, 0.50, 5.30, 3.38, 2.6, 2.6],      // it ends blunt, 2 m deep
+    [-24.25, 0.05, 4.50, 4.20, 2.2, 2.2],
   ];
   const SZ = FUS.map(function (r) { return -r[0]; });
   const SLOPE = (function () {
@@ -225,26 +232,26 @@
      or null for an opening (the bomb bay). */
   function zoneOf(x, y, z) {
     const ax = Math.abs(x);
-    const S = station(z), yc = (S.yt + S.yb) / 2, v = (y - yc) / Math.max(0.01, (S.yt - yc));
+    const S = station(z), yc = (S.yt + S.yb) / 2, v = (y - yc) / Math.max(0.01, (S.yt - yc)), u = ax / S.w;      // (u, v: the hull's own lines, so an edge runs along its quads and not in steps across them)
     // the bomb bay opening (the doors are their own nodes)
     if (z < BAY.z0 && z > BAY.z1 && ax < BAY.x && y < BELLY + 0.25) return null;
     if (z < BAY.z0 + 0.08 && z > BAY.z1 - 0.08 && ax < BAY.x + 0.08 && y < BELLY + 0.3) return "seam";
     // the radome
     if (z > 22.75) return z > 22.69 && z < 22.82 ? "seam" : "radome";
     // THE FLIGHT DECK GLAZING
-    if (z > 20.02 && z < 21.32 && v > 0.42) {
+    if (z > 21.12 && z < 22.27 && v > 0.56) {
       // windscreen posts: centre, and the two corner posts
-      if (ax < 0.045 || Math.abs(ax - 0.66) < 0.05 || Math.abs(ax - 1.18) < 0.05) return "seam";
+      if (ax < 0.045 || Math.abs(u - 0.52) < 0.036 || Math.abs(u - 0.86) < 0.028) return "seam";
       return "glass";
     }
-    if (z > 19.36 && z < 19.98 && v > 0.76 && ax > 0.24 && ax < 1.02) return Math.abs(ax - 0.63) < 0.04 ? "seam" : "glass";   // eyebrows
-    if (z > 18.15 && z < 19.98 && v > 0.36 && v < 0.70 && ax > 1.2) return Math.abs(z - 19.05) < 0.05 ? "seam" : "glass";     // side windows
-    if (z > 17.55 && z < 18.05 && y > 2.75 && y < 3.08 && ax > 1.38) return "glass";                                            // lower deck
+    if (z > 20.46 && z < 21.03 && v > 0.90 && u > 0.17 && u < 0.72) return Math.abs(u - 0.45) < 0.036 ? "seam" : "glass";   // eyebrows
+    if (z > 19.25 && z < 21.03 && v > 0.42 && v < 0.74) return Math.abs(z - 20.15) < 0.05 ? "seam" : "glass";      // side windows
+    if (z > 18.65 && z < 19.15 && v > -0.42 && v < -0.27) return "glass";                                            // lower deck
     // frames round the glazing
-    if (z > 19.95 && z < 21.40 && v > 0.36) return "seam";
-    if (z > 19.30 && z < 20.05 && v > 0.72 && ax > 0.2 && ax < 1.08) return "seam";
-    if (z > 18.08 && z < 20.05 && v > 0.32 && v < 0.74 && ax > 1.16) return "seam";
-    if (z > 17.48 && z < 18.12 && y > 2.69 && y < 3.14 && ax > 1.36) return "seam";
+    if (z > 21.03 && z < 22.36 && v > 0.50) return "seam";
+    if (z > 20.38 && z < 21.12 && v > 0.87 && u > 0.12 && u < 0.77) return "seam";
+    if (z > 19.17 && z < 21.12 && v > 0.36 && v < 0.80) return "seam";
+    if (z > 18.57 && z < 19.23 && v > -0.48 && v < -0.21) return "seam";
     return "paint";
   }
 
@@ -467,7 +474,7 @@
       let z = 24.25;
       while (z > -24.25) {
         out.push(z);
-        z -= z > 16.8 ? 0.09 : (z > 4.2 || z < -4.6 ? 0.32 : 0.2);
+        z -= z > 17.9 ? 0.09 : z < -23.7 ? 0.05 : (z > 8 || z < -0.8 ? 0.32 : 0.2);
       }
       out.push(-24.25);
       // land a ring on the bay's edges
@@ -540,7 +547,7 @@
     });
     yield;
     // the flight deck liner behind the glass (dark), only where there is skin
-    (yield* hullLoft(ZS.filter(function (z) { return z < 21.5 && z > 16.9; }), -0.05, function (x, y, z) {
+    (yield* hullLoft(ZS.filter(function (z) { return z < 22.45 && z > 18.0; }), -0.05, function (x, y, z) {
       // Match the outer window openings. The old complete inner shell
       // left the pilots facing an opaque wall even at the design eye.
       return y > 2.3 && zoneOf(x, y, z) !== "glass" ? "vc" : null;
@@ -554,19 +561,18 @@
     yield;
     // ---- the wing-root fairing over the fuselage, the dorsal spine ---------------
     skin(loft([
-      { z: 8.6, y: hullTop(8.6) - 0.06, w: 0.9, t: 0.04, b: 0.04, p: 3 },
-      { z: 6.6, y: hullTop(6.6) - 0.06, w: 1.38, t: 0.42, b: 0.04, p: 3.2 },
-      { z: 2.0, y: hullTop(2.0) - 0.06, w: 1.42, t: 0.48, b: 0.04, p: 3.4 },
-      { z: -2.5, y: hullTop(-2.5) - 0.06, w: 1.40, t: 0.40, b: 0.04, p: 3.2 },
-      { z: -5.5, y: hullTop(-5.5) - 0.06, w: 1.0, t: 0.12, b: 0.04, p: 3 },
-      { z: -7.0, y: hullTop(-7.0) - 0.06, w: 0.6, t: 0.03, b: 0.03, p: 2.5 },
+      { z: 14.2, y: hullTop(14.2) - 0.06, w: 0.9, t: 0.04, b: 0.04, p: 3 },
+      { z: 12.4, y: hullTop(12.4) - 0.06, w: 1.34, t: 0.10, b: 0.04, p: 3.2 },
+      { z: 9.0, y: hullTop(9.0) - 0.06, w: 1.42, t: 0.13, b: 0.04, p: 3.4 },
+      { z: 5.4, y: hullTop(5.4) - 0.06, w: 1.38, t: 0.10, b: 0.04, p: 3.2 },
+      { z: 3.2, y: hullTop(3.2) - 0.06, w: 0.8, t: 0.04, b: 0.03, p: 2.6 },
     ], { n: 28 }), "paint", 0);
 
     // =================================================================
     yield;
     //  THE WING (skinned by span), spoilers, nav lights
     // =================================================================
-    const WXS = [X0, 2.4, 4.0, 6.0, 8.0, 9.6, 11.2, 13.4, 15.8, 18.4, 20.5, 22.6, 24.4, 26.2, 27.4, 28.2];
+    const WXS = [X0, 2.4, 4.0, 6.0, 8.0, 10.4, 11.8, 13.4, 15.8, 18.4, 20.5, 22.6, 24.4, 26.2, 27.4, 28.2];
     function wingStations(x0, x1, cut, back) {
       return WXS.filter(function (x) { return x >= x0 - 1e-6 && x <= x1 + 1e-6; }).map(function (x) {
         const c = CH(x), le = LE(x) - (back || 0) * c;
@@ -703,7 +709,6 @@
     yield;
     //  THE TAIL: fin + rudder, stabiliser + elevators, the stinger
     // =================================================================
-    const FIN = { y0: 5.25, h: 7.15, le0: -11.6, sw: 0.95, c0: 11.2, c1: 3.6, tc0: 0.10, tc1: 0.08 };
     function finSt(h, cut) {
       const t = h / FIN.h, c = FIN.c0 + (FIN.c1 - FIN.c0) * t;
       return { x: h, le: FIN.le0 - h * FIN.sw, c: c * (cut || 1), tc: (FIN.tc0 + (FIN.tc1 - FIN.tc0) * t) / (cut || 1) * (cut ? 0.9 : 1) };
@@ -722,7 +727,7 @@
       put(rud, at(wingG([rs(0.25), rs(3.5), rs(FIN.h - 0.05)], { K: 4 }), 0, FIN.y0, 0, 0, 0, PI / 2), { paint: 0.95 });
     }
     // the stabiliser (the fixed part) and its elevators
-    const ST = { y: 4.62, x0: 0.6, x1: 7.7, le0: -16.6, sw: 0.72, c0: 6.2, c1: 2.1, ev: 0.28 };
+    const ST = { y: 4.4, x0: 0.6, x1: 7.9, le0: -13.5, sw: 0.815, c0: 7.2, c1: 2.95, ev: 0.16 };      // 83.6 m2, 15.85 m across
     yield;
     function stSt(x, cut, off) {
       const t = (x - ST.x0) / (ST.x1 - ST.x0), c = ST.c0 + (ST.c1 - ST.c0) * t;
@@ -741,10 +746,10 @@
       });
     }
     // the stinger: tail-warning radar fairing and ECM antennas where the gun was
-    skin([at(loft([rnd(-23.0, 0.30, 5.05), rnd(-23.9, 0.34, 5.08), rnd(-24.6, 0.22, 5.04), rnd(-24.85, 0.04, 5.0)], { n: 14 }), 0, 0, 0)], C.radome, 0);
-    skin([at(box(0.5, 0.36, 0.4), 0, 4.62, -24.15), at(sph(0.16, 10, 6), 0.0, 4.35, -24.2)], C.radome, 0);
+    skin([at(loft([rnd(-23.2, 0.20, 4.95), rnd(-23.9, 0.36, 4.9), rnd(-24.3, 0.28, 4.88), rnd(-24.45, 0.04, 4.86)], { n: 14 }), 0, 0, 0)], C.radome, 0);
+    skin([at(box(0.5, 0.36, 0.4), 0, 4.2, -24.1), at(sph(0.16, 10, 6), 0.0, 3.85, -24.15)], C.radome, 0);
     // the drag-chute door seam on top behind the fin
-    skin(at(box(0.9, 0.02, 1.6), 0, hullTop(-22.4) + 0.005, -22.4), C.seam, 0);
+    skin(at(box(0.7, 0.02, 1.6), 0, hullTop(-22.4) + 0.005, -22.4), C.seam, 0);
 
     // =================================================================
     yield;
@@ -765,7 +770,7 @@
     skin([at(box(0.62, 0.03, 1.5), 0, hullTop(16.6) + 0.004, 16.6), at(box(0.22, 0.04, 0.4), 0, hullTop(16.1) + 0.01, 16.1)], C.black, 0);
     skin([rod([0.32, hullTop(17.3) + 0.01, 17.3], [0.24, hullTop(15.9) + 0.01, 15.9], 0.015, 3), rod([-0.32, hullTop(17.3) + 0.01, 17.3], [-0.24, hullTop(15.9) + 0.01, 15.9], 0.015, 3)], 0xd8d0b0, 0);
     // blade antennas top and bottom
-    [[12.6, 1], [3.2, 1], [-9.8, 1], [-15.6, 1], [13.8, -1], [-11.5, -1]].forEach(function (a) {
+    [[12.6, 1], [3.2, 1], [-9.8, 1], [13.8, -1], [-11.5, -1]].forEach(function (a) {
       const y = a[1] > 0 ? hullTop(a[0]) : hullBot(a[0]);
       skin(at(box(0.04, 0.42, 0.55), 0, y + a[1] * 0.2, a[0], a[1] * -0.25), C.rack, 0);
     });
@@ -774,27 +779,27 @@
     put(beaconT, at(sph(0.11, 10, 6), 0, hullTop(-1.2) + 0.08, -1.2), 0xff2a20, "lamp");
     const beaconB = node("beaconB", rootBone, 0, BELLY - 0.08, 11.6);
     put(beaconB, at(sph(0.11, 10, 6), 0, BELLY - 0.08, 11.6), 0xff2a20, "lamp");
-    put(root, at(sph(0.08, 8, 6), 0, 4.75, -24.9), 0xf2f4ff, "lamp");
+    put(root, at(sph(0.08, 8, 6), 0, 4.6, -24.5), 0xf2f4ff, "lamp");
 
     yield;
     // ---- the flight deck: panel, seats, the two pilots -------------------------------
-    skin([at(box(2.3, 0.5, 0.14), 0, 4.48, 20.55, -0.35), at(box(2.4, 0.08, 0.5), 0, 4.78, 20.62)], C.panel, 0);
-    skin([at(box(0.5, 0.26, 0.02), -0.45, 4.52, 20.448, -0.35), at(box(0.5, 0.26, 0.02), 0.45, 4.52, 20.448, -0.35)], C.screen, 0);
-    skin(at(box(2.8, 0.06, 4.4), 0, 3.82, 18.9), C.interior, 0);
+    skin([at(box(1.5, 0.42, 0.14), 0, 4.28, 21.65, -0.35), at(box(1.45, 0.08, 0.4), 0, 4.53, 21.72)], C.panel, 0);
+    skin([at(box(0.5, 0.26, 0.02), -0.4, 4.32, 21.548, -0.35), at(box(0.5, 0.26, 0.02), 0.4, 4.32, 21.548, -0.35)], C.screen, 0);
+    skin(at(box(2.4, 0.06, 2.9), 0, 3.82, 20.), C.interior, 0);
     const pilots = node("pilots", rootBone, 0, 0, 0);
     [-0.62, 0.62].forEach(function (x) {
-      skin([at(box(0.58, 0.12, 0.56), x, 4.1, 19.25), at(box(0.6, 0.95, 0.14), x, 4.6, 18.92, 0.1)], C.interior, 0);
+      skin([at(box(0.58, 0.12, 0.56), x, 4.1, 20.35), at(box(0.6, 0.95, 0.14), x, 4.6, 20.02, 0.1)], C.interior, 0);
       // the pilot: torso, head in a helmet, arms to the yoke
-      put(pilots, [at(box(0.42, 0.55, 0.26), x, 4.52, 19.18, -0.1), at(cylY(0.11, 0.11, 0.1, 8), x, 4.85, 19.2)], C.suit);
-      put(pilots, at(sph(0.15, 12, 8), x, 5.0, 19.24), C.helmet);
-      put(pilots, at(box(0.2, 0.07, 0.04), x, 5.0, 19.38), C.visor);
-      put(pilots, [rod([x - 0.2, 4.68, 19.2], [x - 0.08, 4.42, 19.62], 0.04, 6), rod([x + 0.2, 4.68, 19.2], [x + 0.08, 4.42, 19.62], 0.04, 6)], C.suit);
-      skin(rod([x - .14, 4.42, 19.66], [x + .14, 4.42, 19.66], .023, 6), C.black, 0);
+      put(pilots, [at(box(0.42, 0.55, 0.26), x, 4.52, 20.28, -0.1), at(cylY(0.11, 0.11, 0.1, 8), x, 4.85, 20.3)], C.suit);
+      put(pilots, at(sph(0.15, 12, 8), x, 5.0, 20.34), C.helmet);
+      put(pilots, at(box(0.2, 0.07, 0.04), x, 5.0, 20.48), C.visor);
+      put(pilots, [rod([x - 0.2, 4.68, 20.3], [x - 0.08, 4.42, 20.72], 0.04, 6), rod([x + 0.2, 4.68, 20.3], [x + 0.08, 4.42, 20.72], 0.04, 6)], C.suit);
+      skin(rod([x - .14, 4.42, 20.76], [x + .14, 4.42, 20.76], .023, 6), C.black, 0);
       for (const dir of [-1, 1]) {
         const dx = x + dir * .14;
-        skin(rod([dx, 4.42, 19.66], [dx, 4.54, 19.61], .025, 6), C.black, 0);
+        skin(rod([dx, 4.42, 20.76], [dx, 4.54, 20.71], .025, 6), C.black, 0);
       }
-      skin(rod([x, 4.1, 19.8], [x, 4.42, 19.66], 0.03, 6), C.black, 0);
+      skin(rod([x, 4.1, 20.9], [x, 4.42, 20.76], 0.03, 6), C.black, 0);
     });
 
     // =================================================================
@@ -809,7 +814,7 @@
       li.computeVertexNormals();
       skin(li, C.bay, 0);
       // the clip racks (three vertical beams across the bay)
-      [2.5, -0.2, -2.9].forEach(function (z) {
+      [6.3, 3.6, 0.9].forEach(function (z) {
         [0.21, -0.21].forEach(function (x) { skin(at(box(0.05, 1.5, 0.12), x, 2.45, z), C.rack, 0); });
       });
       skin(at(box(1.8, 0.08, L - 0.2), 0, BAY.top - 0.05, zc), C.rack, 0);
@@ -1095,8 +1100,8 @@
     // ---- flags on the fin and the forward fuselage; the fin band --------------------
     const flags = [];
     const fs = (function () {
-      const h = 3.4, t = h / 7.15, c = 11.2 + (3.6 - 11.2) * t;
-      return { y: 5.25 + h, z: -11.6 - h * 0.95 - 0.42 * c * 0.84, half: 0.5 * (0.10 + (0.08 - 0.10) * t) * c * 0.84 + 0.035 };
+      const h = 3.4, t = h / FIN.h, c = FIN.c0 + (FIN.c1 - FIN.c0) * t;
+      return { y: FIN.y0 + h, z: FIN.le0 - h * FIN.sw - 0.42 * c * 0.84, half: 0.5 * (0.10 + (0.08 - 0.10) * t) * c * 0.84 + 0.035 };
     })();
     [1, -1].forEach(function (s) {
       const f = new THREE.Mesh(G.flag, M.vc);
@@ -1148,13 +1153,13 @@
     root.userData.aircraftDims = { family: "B-52H", length: DIM.length, span: DIM.span, height: DIM.height, bodyW: DIM.bodyW, bodyL: DIM.length };
     root.userData.cockpitClass = "bomber";
     root.userData.flightDeck = true;
-    root.userData.cockpit = { eye: { x: .46, y: 5.04, z: 19.46 } };
+    root.userData.cockpit = { eye: { x: .46, y: 5.0, z: 20.56 } };
     root.userData.pilot = N.pilots;
     N.pilots.userData.crewFigure = true;
     root.userData.crewSeats = [
-      { job: "Pilot", x: 0.62, y: 4.15, z: 19.25, yaw: 0 }, { job: "Copilot", x: -0.62, y: 4.15, z: 19.25, yaw: 0 },
-      { job: "Electronic Warfare Officer", x: 0.5, y: 4.15, z: 17.4, yaw: PI },
-      { job: "Radar Navigator", x: 0.5, y: 2.2, z: 18.7, yaw: 0 }, { job: "Navigator", x: -0.5, y: 2.2, z: 18.7, yaw: 0 },
+      { job: "Pilot", x: 0.62, y: 4.15, z: 20.35, yaw: 0 }, { job: "Copilot", x: -0.62, y: 4.15, z: 20.35, yaw: 0 },
+      { job: "Electronic Warfare Officer", x: 0.5, y: 4.15, z: 18.50, yaw: PI },
+      { job: "Radar Navigator", x: 0.5, y: 2.2, z: 19.80, yaw: 0 }, { job: "Navigator", x: -0.5, y: 2.2, z: 19.80, yaw: 0 },
     ];
     if (ctx && (ctx.nation || ctx.flag)) rig.setNation(ctx.nation || ctx.flagId, ctx.flag);
     tick(R, true, 0, null);
@@ -1436,9 +1441,9 @@
     // five crew on two decks: pilots and the EWO up top (the EWO facing aft),
     // the radar navigator (the bombardier) and the navigator below
     crew: [
-      { seat: "pilot", pos: [0.62, 4.6, 19.25] }, { seat: "copilot", pos: [-0.62, 4.6, 19.25] },
-      { seat: "radar", pos: [0.5, 2.6, 18.7] }, { seat: "navigator", pos: [-0.5, 2.6, 18.7] },
-      { seat: "ewo", pos: [0.5, 4.6, 17.4] },
+      { seat: "pilot", pos: [0.62, 4.6, 20.35] }, { seat: "copilot", pos: [-0.62, 4.6, 20.35] },
+      { seat: "radar", pos: [0.5, 2.6, 19.80] }, { seat: "navigator", pos: [-0.5, 2.6, 19.80] },
+      { seat: "ewo", pos: [0.5, 4.6, 18.50] },
     ],
     passengers: 0,
     weapons: WEAPONS,
