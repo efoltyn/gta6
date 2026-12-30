@@ -116,7 +116,8 @@
     const A = CBZ.charArmTo;
     if (!A || !A.plant || !ch.body) return false;
     // (one of a crowd on a phone: solved one step in four and held between, in his own body's frame; a stick sways two centimetres a second)
-    const part = ch.inCrowd && ch.parts ? ch.parts[arm === "l" ? "la" : "ra"] : null, low = part && part.userData.low, cap = part && part.userData.cap, K = low && cap ? part.userData.grip || (part.userData.grip = { n: 0, pose: "", a: new THREE.Quaternion(), b: new THREE.Quaternion(), c: new THREE.Quaternion(), p: new THREE.Vector3() }) : null;
+    // A long flag amplifies even a small wrist step. Sample its wave on every pose.
+    const part = ch.inCrowd && ch.pose !== "pubFlag" && ch.pose !== "pubFlagCarry" && ch.parts ? ch.parts[arm === "l" ? "la" : "ra"] : null, low = part && part.userData.low, cap = part && part.userData.cap, K = low && cap ? part.userData.grip || (part.userData.grip = { n: 0, pose: "", a: new THREE.Quaternion(), b: new THREE.Quaternion(), c: new THREE.Quaternion(), p: new THREE.Vector3() }) : null;
     if (K && K.pose === ch.pose && (++K.n & 3)) { part.quaternion.copy(K.a); low.quaternion.copy(K.b); cap.quaternion.copy(K.c); cap.position.copy(K.p); return true; }
     ch.body.updateWorldMatrix(true, false);
     const s = sideOf(ch, arm);
@@ -290,10 +291,12 @@
         gripPole(ch, "r", s * 0.34, m.sh - 0.02 + 0.02 * Math.sin((ch.phase || 0) * 2), 0.52, 12, dt,
           0.95 * s, 0.08, 0.28, -0.26 * s, 0.14, 0.95);
       } else {
-        const w = Math.sin(t * (hype ? 7.0 : 2.2) + ph) * (hype ? 0.22 : 0.08);
+        const energy = ch._waveEnergy = damp(ch._waveEnergy || 0, hype ? 1 : 0, 7, dt);
+        const phase = ch._waveAngle = (ch._waveAngle ?? t * 2.2 + ph) + dt * (2.2 + energy * 3.6);
+        const w = Math.sin(phase) * (0.08 + energy * 0.14);
         // (before his shoulder, the elbow down at his ribs, the pole a little back over him)
         const gx = s * (0.33 - w * 0.12);
-        const gy = m.sh - 0.16 + (hype ? 0.10 * Math.abs(Math.sin(t * 7.0 + ph)) : 0);
+        const gy = m.sh - 0.16 + 0.10 * energy * Math.sin(phase) ** 2;
         gripPole(ch, "r", gx, gy, 0.44, 12, dt,
           0.95 * s * Math.cos(w) - 0.08 * Math.sin(w),
           0.08 * Math.cos(w) + 0.95 * s * Math.sin(w),

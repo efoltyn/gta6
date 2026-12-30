@@ -1308,8 +1308,6 @@
     // npclife pre-reset rolls keep the authored venue's exact RNG stream.
     // They never enter the scene or roster and have no rig to rebuild.
     const _rigless = !!opts._preResetRoll || !!(opts._spawnRigless && DORM_ON && !isChild && !opts.gang && !opts.vendor && !opts.cop && !opts.guard && !opts.faction && !opts.isBoss);
-    // (opts.later: whoever can wait has what is missing for this body cut first, takes nobody now and asks again with the same dice)
-    if (opts.later && _faceSeed != null && CBZ.characterTry) { const q = seededRig(_faceSeed, _look, true); if (typeof q === "function") { opts.later(q); return null; } _made1 = q; }
     // The card will drain the whole population before any of it draws.
     // Start distant bodies in the exact tier the first visible tick selects.
     // The regular distance check still owns promotion, including a camera
@@ -1319,6 +1317,8 @@
     const mobEye = opts._mobLod && CBZ.camera?.position;
     const eye = mobEye || (CBZ.cardUp === 1 && g.mode === "city" && !opts.later && !opts.allowVisibleSpawn && CBZ.player?.pos);
     const lod = eye && (x-eye.x)**2 + (z-eye.z)**2 > (mobEye ? MOB_LOD_OUT2 : LOD_OUT2) ? 2 : 1;
+    // (opts.later: whoever can wait has what is missing for this body cut first, takes nobody now and asks again with the same dice)
+    if (opts.later && _faceSeed != null && CBZ.characterTry) { const q = seededRig(_faceSeed, _look, true, lod); if (typeof q === "function") { opts.later(q); return null; } _made1 = q; }
     const ch = _rigless ? null : _made1 || (_faceSeed != null ? seededRig(_faceSeed, _look, false, lod) : makeCharacter(_look, lod));
     const _grp = _rigless ? new THREE.Group() : ch.group;
     _grp.position.set(x, 0, z);
@@ -10202,6 +10202,7 @@
       if (CBZ.CONFIG.PED_BRAIN_STAGGER && !inGlass && ((strFar || mobIn || d2 > stagMinD2 && (quiet || farHot)) || phoneAlarmStag || muted) && mayStride(p)) {
         const farD2 = (CBZ.deviceClass === "phone" && _plS && _plS.driving) ? 80 * 80 : FAR_STAGGER_D2;
         let every = muted ? 3 : mobIn && d2 < 55 * 55 ? (mobStill ? (back || d2 > 20 * 20 ? turns(0.2, 8) : d2 > 8 * 8 ? turns(0.13, 5) : 2) : back || d2 > 20 * 20 ? turns(0.16, 5) : d2 > 8 * 8 ? turns(0.1, 4) : 2) : phoneAlarmStag ? (d2 > 55 * 55 ? 6 : 3) : (farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? (p.group.visible !== false ? 5 : 8) : strFar && p._outN > 8 ? turns(0.25, 5) : back ? turns(0.2, 4) : strFar && d2 < 55 * 55 ? turns(0.08, 2) : turns(0.13, 3))); if (seen) every = Math.min(every, seen);
+        if (p._mob && !back && d2 < 24 * 24 && p._pubProp && p.char?._pubPropKind === "flag") every = 1;
         // (whoever is drawn is drawn between his steps: he was set down where he stood for three to six
         // frames and then put a stride further, and at a distance everybody walked in jerks)
         if (p.group.visible !== false) between(p, every);

@@ -191,3 +191,13 @@ for (const p of people)
 assert.equal(redirected.target.x, -55);
 assert.equal(fighter.state, 'fight');
 assert.deepEqual(errors, []);
+// A burst from one position keeps the same exit. A second threat on the
+// other side requires a new route immediately.
+const runner = people.find((p) => p.path?.length && p.state === 'flee' && !p.moveOrder);
+assert(runner);
+const start = planned;
+C.now += 70;
+for (let k = 0; k < 10; k++) C.cityFleeFrom(runner, 30, 30);
+assert.equal(planned, start);
+C.cityFleeFrom(runner, -20, 30);
+assert.equal(planned, start + 1);

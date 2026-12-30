@@ -172,6 +172,9 @@
         const d3=d2+(p.y-cy)*(p.y-cy),limit=c._rush?Q2:R2;
         const past=d3>limit||d3>parked&&C.cityCarSleepable?.(c);
         to=past&&can(c)?1:0;
+        // Never overlay the distant shell onto a close, complete body,
+        // even after a camera cut or a delayed stream job.
+        if(!to&&d3<24*24){c._farK=0;continue;}
         if(!to&&!(c._farK>0))continue;
       }
       if(d2>far2||!c._deferred&&!body&&d2<2500){c._farK=0;continue;}      // (one that has its body and is hidden close by, is hidden)
