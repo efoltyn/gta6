@@ -636,7 +636,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- the pictures on every monitor, till, slot machine and framed print: before anything that draws one -->
 <script src="src/city/screens.js?v=gauges1227"></script>
 <script src="src/city/forms.js?v=forms1"></script>
-<script src="src/city/furniture.js?v=real1227"></script>
+<script src="src/city/furniture.js?v=flick1230"></script>
 <!-- NEWS ONE (city/newsroom.js): what happened, the one store of news every
      screen, phone and paper reads. aerial.js: a true place drawn from the air.
      newsstudio.js: the anchor at a real desk, the reporter, the wall behind them.
@@ -1116,7 +1116,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      its world lazily, so the prison game above is untouched. Must load
      BEFORE loop.js so its frame-work is included in the sort. -->
 <script src="src/systems/fx.js?v=real1227b"></script>
-<script src="src/systems/debris.js?v=case1230+impact1220b+mem1220c+mem1220e+real785e1d+pole1229"></script>
+<script src="src/systems/debris.js?v=flick1230+impact1220b+mem1220c+mem1220e+real785e1d+pole1229+pane1230"></script>
 <!-- REAL LIGHTNING. Registers a `lightning` row + FX composer on the impact
      bus, so a cloud-to-ground strike draws a forked channel with return
      strokes, ground flashover, steam and a burn scar instead of falling
@@ -1330,7 +1330,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      the-hole rects, the facade scan + cut, the no-shared-plane pass and the
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
-<script src="src/city/facade_openings.js?v=case1230+house1122+shops1226+speed2"></script>
+<script src="src/city/facade_openings.js?v=flick1230+house1122+shops1226+speed2"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
      register ONE style and must load after it. The generalisation of what
@@ -1348,7 +1348,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/facades/adobe.js?v=real1227"></script>
 <script src="src/city/facades/victorian.js?v=real1227+roof1206"></script>
 <script src="src/city/facades/house_skin.js?v=land1230"></script>
-<script src="src/city/facades/house_parts.js?v=case1230"></script>
+<script src="src/city/facades/house_parts.js?v=flick1230"></script>
 <!-- TOWER GRAMMARS. Same contract, written for the 40-storey end of the range
      (buildings.js's own makeMegaTower is 52 storeys / ~166m). These declare
      minStoreys so FACADE_KIT_CITY only ever hands them to real towers. -->
@@ -1369,7 +1369,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      and courses that FRAME the host glass, which is the thing the owner asked
      for. They declare maxStoreys so FACADE_KIT_CITY never hands a mansion
      grammar to a tower. -->
-<script src="src/city/facades/greekrev.js?v=real1227"></script>
+<script src="src/city/facades/greekrev.js?v=flick1230"></script>
 <script src="src/city/facades/romanvilla.js?v=real1227"></script>
 <script src="src/city/facades/spanish.js?v=real1227"></script>
 <script src="src/city/facades/manor.js?v=real1227"></script>
@@ -1392,7 +1392,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      garage wing on the driveway, walk, hedge / fence, back fence, mailbox). towngen.js and
      buildings.js call it at build time. -->
 <script src="src/city/pools.js?v=real1227"></script>
-<script src="src/city/estates.js?v=real1227+career1226+harbor1226"></script>
+<script src="src/city/estates.js?v=flick1230+career1226+harbor1226"></script>
 <script src="src/city/house_plan.js?v=doors1229+career1226"></script>
 <!-- the floor plan of a block of flats (halls, lift, stair door, flats): read
      by interior_programs.js, elevators.js and fitout_block.js -->
@@ -1416,7 +1416,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      continent plate reads its relief-corridor gate). -->
 <!-- THE INTERCHANGE: the R5/R1 flyover (planned by highwaynet at order 91,
      built in highways.js's late pass at 97.5). -->
-<script src="src/city/interchange.js?v=land1230+l3d3rd+roads1227"></script>
+<script src="src/city/interchange.js?v=flick1230+l3d3rd+roads1227"></script>
 <!-- 4d-3. SIMS-STYLE WORLD FOUNDATION: asset catalog + occupancy/anti-overlap
      placement + per-biome town generator (loaded before biome/island builders). -->
 <!-- 4d-3b. F4 — the player-building ENABLING ENGINE (additive, zero call
@@ -1486,7 +1486,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      their gear/surface/door/light animation and a distance LOD. Before every
      module that parks, flies or boards one. -->
 <script src="src/city/airframe_kit.js?v=air1224+pieces1+aviation1226"></script>
-<script src="src/city/airframes.js?v=case1230+sites3+wall6+brk1224+pieces1+aviation1226"></script>
+<script src="src/city/airframes.js?v=flick1230+sites3+wall6+brk1224+pieces1+aviation1226"></script>
 <!-- THE AIRFIELD KIT: CBZ.buildAirfield draws EVERY airfield from one spec
      (runway + ICAO paint, lights, approach lights, PAPI, taxiways, nose-in
      stands with docking jet bridges, the walkable terminal, tower, hangars,
@@ -1516,7 +1516,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- One fire for every drum, burner and flare (city/drumfire.js) -->
 <script src="src/city/drumfire.js?v=base1224"></script>
 <!-- THE BATTERY BEHIND FORT BRANDT'S EARTH WALLS (city/battery.js): tents, mess, nets, ammunition, its eight men's day. island_military raises it, baseday walks its men. -->
-<script src="src/city/battery.js?v=land1230"></script>
+<script src="src/city/battery.js?v=flick1230"></script>
 <!-- Flak guns at a base: the drum of sky over it, the bursts, the guns one can take (city/flak.js) -->
 <script src="src/city/flak.js?v=towns1224+freedom1226"></script>
 <!-- WHAT FORT BRANDT HAS AND IS WITHOUT (city/basestores.js): three bunkers, the fuel tanks, the load on the lorry -->
@@ -1554,8 +1554,8 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/hoof_dirt.js?v=sand1227b+marks1227"></script>
 <!-- the two racing venues (CBZ.courses): what both are made of, the horse course, the dog track -->
 <script src="src/city/course_kit.js?v=case1230"></script>
-<script src="src/city/course_horse.js?v=case1230"></script>
-<script src="src/city/course_dog.js?v=case1230"></script>
+<script src="src/city/course_horse.js?v=flick1230"></script>
+<script src="src/city/course_dog.js?v=flick1230"></script>
 <script src="src/city/wade.js?v=horse1226"></script>
 <script src="src/city/riding.js?v=horse1226"></script>
 <script src="src/city/race_sim.js?v=horse1226"></script>
@@ -1600,11 +1600,11 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      pools. Pure builders, no placement; props.js (next) places them. -->
 <script src="src/city/street_hardware.js?v=case1230+career1226"></script>
 <!-- WHAT STANDS OUTDOORS: one builder for every street, yard, farm and quay thing (propkit.js), and the things themselves by name. Pure builders, before whoever places them. -->
-<script src="src/world/propkit.js?v=case1230"></script>
-<script src="src/world/propmodels.js?v=prop1227"></script>
-<script src="src/world/propmodels_country.js?v=case1230"></script>
+<script src="src/world/propkit.js?v=flick1230"></script>
+<script src="src/world/propmodels.js?v=flick1230"></script>
+<script src="src/world/propmodels_country.js?v=flick1230"></script>
 <script src="src/world/propmodels_yard.js?v=prop1227"></script>
-<script src="src/world/propmodels_works.js?v=prop1227"></script>
+<script src="src/world/propmodels_works.js?v=flick1230"></script>
 <!-- what a crash does: who goes where, how deep the metal folds, what falls over. Pure, read by vehicles.js,
      and by what stands in the way of a car: does it hold, and how does it come down (standing.js; before props.js, which marks what it plants);
      by a tank that meets a car: over it (overrun.js). -->
@@ -1647,7 +1647,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      demand ladder: a mugger, a doorman, a corner crew, a guard asking first).
      peds.js think() yields to it; nothing runs at parse. -->
 <script src="src/city/ladder.js?v=case1230+ten1209-nb7"></script>
-<script src="src/entities/pedinstance.js?v=rush1228c+phone3+pop1209+mem1220e+mem1220j+ride1+ride2+liftoff1+reentry1+pageblit1"></script>
+<script src="src/entities/pedinstance.js?v=flick1230+phone3+pop1209+mem1220e+mem1220j+ride1+ride2+liftoff1+reentry1+pageblit1+pane1230"></script>
 <!-- THE BLENDER PEOPLE: the nearest peds wear real skinned bodies (MakeHuman CC0 pack, assets/people) driven by their own procedural rig; after pedinstance.js (it hands rigs back) and character.js (facePose) -->
 <script src="src/entities/people.js?v=real1228+corpse1213"></script>
 <!-- Occupied structures: floors, a role per floor, access control, boss/VIP
@@ -1750,7 +1750,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=r55b"></script>
-<script src="src/city/vehicles.js?v=case1230+jail4+tsn5-cab1+crash4+career1226+dispatch1226+raids1226+freedom1226+street1226+motion1226+marks1227+speed2+gallery1+encounters1229+convoy1229+pole1229"></script>
+<script src="src/city/vehicles.js?v=flick1230+jail4+tsn5-cab1+crash4+career1226+dispatch1226+raids1226+freedom1226+street1226+motion1226+marks1227+speed2+gallery1+encounters1229+convoy1229+pole1229+pane1230"></script>
 <script src="src/city/carinstances.js?v=now1227d+nat3+front1221"></script>
 <script src="src/city/playeraircraft.js?v=gauges1227+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e+jail5+low1+wall6+brk1224+brk2+q1+q2+chase1226+aviation1226+wing1226+dawn1226+marks1227+liftoff1+encounters1229"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
@@ -2066,7 +2066,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/westernwear.js?v=horse1226"></script>
 <!-- THE WESTERN STORE: horses for sale and for adoption (horsetrade.js), the building, its pens and the county yard (outfitter.js), what is on its shelves (outfitter_goods.js). -->
 <script src="src/city/horsetrade.js?v=rush1228"></script>
-<script src="src/city/outfitter.js?v=roads-99"></script>
+<script src="src/city/outfitter.js?v=flick1230"></script>
 <script src="src/city/outfitter_goods.js?v=real1227c"></script>
 <!-- A STABLE AT YOUR HOUSE (homestable.js): ordered at the address post, stood where the lot has room; your horses look out of it. -->
 <script src="src/city/homestable.js?v=rush1228"></script>
@@ -2119,20 +2119,20 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      dresser shape), furniture.js (CBZ.furnish) and interior_programs.js
      (which declares every floor to it). -->
 <script src="src/city/roomshade.js?v=shade1"></script>
-<script src="src/city/fitout.js?v=case1230+book1224+career1226+harbor1226"></script>
+<script src="src/city/fitout.js?v=flick1230+book1224+career1226+harbor1226"></script>
 <script src="src/city/fitout_parts.js?v=doors1229"></script>
 <script src="src/city/fitout_plans.js?v=doors1229+harbor1226"></script>
-<script src="src/city/fitout_block.js?v=doors1229+harbor1226"></script>
+<script src="src/city/fitout_block.js?v=flick1230+harbor1226"></script>
 <!-- IS ANYBODY UP IN THAT HOUSE: one answer for its windows (interiorlight.js),
      for who the fit-out puts on the sofa or in the bed, and for the lamps. -->
 <script src="src/city/fitout_house.js?v=doors1229+career1226+harbor1226"></script>
 <script src="src/city/fitout_work.js?v=real1228+safe1203+civ3+shops1226+harbor1226"></script>
-<script src="src/city/civic_rooms.js?v=real1227+harbor1226"></script>
+<script src="src/city/civic_rooms.js?v=flick1230+harbor1226"></script>
 <!-- a small town's law office: one plan, its rooms, its cells, its rear door -->
 <script src="src/city/civic_upper.js?v=real1227"></script>
 <script src="src/city/downtown_rooms.js?v=real1228+civ3+regbag1208+harbor1226"></script>
 <script src="src/city/firehouse.js?v=civic1206"></script>
-<script src="src/city/park_kit.js?v=real1227"></script>
+<script src="src/city/park_kit.js?v=flick1230"></script>
 <!-- the seats of power, inside: gov_rooms.js is the civic rooms' furniture built from its parts (members' desks, the
      rostrum, chandeliers, hall benches, the screening line) and the plans of the chambers and the Governor's house;
      gov_federal.js plans the Bureau's and the Defence HQ's floors (corridors, offices, the core) round the one room
@@ -2140,8 +2140,8 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/fitout_trades.js?v=real1227+fc1222+harbor1226"></script>
 <!-- WHAT KIND OF PLACE A SHOP IS (city/fitout_rooms.js): "food" is a chowder house, a corner store and a gelato counter alike. The trade off the
      lot, and that trade's floor, ceiling, walls, lamps, counter and set pieces, for fitout_work.js planShop. -->
-<script src="src/city/fitout_rooms.js?v=real1228"></script>
-<script src="src/city/fitout_gang.js?v=case1230+hd3b+mem1220b"></script>
+<script src="src/city/fitout_rooms.js?v=flick1230"></script>
+<script src="src/city/fitout_gang.js?v=flick1230+hd3b+mem1220b"></script>
 <script src="src/city/swim.js?v=real1228+gnd1209+city1213+sea1224f+deck1224+freedom1226"></script>
 <!-- TSUNAMI. The whole event is one number — the sea-level surge in
      world/water_spec.js — because everything that cares about water in this
@@ -2163,7 +2163,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- the cluster and the fire bomb: rows of the ordnance table with a picture of their own (needs the bus, volfx, fuel_hazards) -->
 <script src="src/city/firebombs.js?v=crowds3"></script>
 <!-- sims-overhaul wave 2: living economy + universal housing + place/scene spawning + mini-cities + racing + destruction (additive, feature-detected, self-flagged) -->
-<script src="src/city/railstock.js?v=l3d2veh+sites3"></script>
+<script src="src/city/railstock.js?v=flick1230+sites3"></script>
 <!-- REAL CITIES AT REAL SCALE (owner: "realistically large ... not just one mass of tall buildings"):
      metroplan.js is the pure urban planner (land value -> zoning -> arterials -> blocks -> parcels),
      metro_fabric.js draws its buildings, metro_ground.js its streets and ground, metro.js places the
@@ -2176,34 +2176,34 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      junction, planned from the zoning field; metro.js streams it through the fabric tiles. -->
 <script src="src/city/countryside.js?v=wm2a+bld1122f+bld1122g+l3d3rd"></script>
 <!-- THE PRECINCT'S LOT (city/precinct_site.js): the world plan's police station site paved, its yard fenced, claimed after the boroughs plan (order 44). -->
-<script src="src/city/jail_desk.js?v=career1226"></script>
+<script src="src/city/jail_desk.js?v=flick1230"></script>
 <script src="src/city/jail_visits.js?v=real1228"></script>
 <script src="src/city/doorwork.js?v=real1228"></script>
 <script src="src/city/door_attempt.js?v=doors1229"></script>
 <script src="src/city/door_contact.js?v=doors1229"></script>
 <script src="src/city/precinct_site.js?v=real1227+grass1206+gnd1209+career1226"></script>
 <!-- KINGSPORT'S DOCKS (city/kingsport_docks.js): the container terminal on Kings Harbour east of the river mouth, its dock road off the south arterial (order 44). -->
-<script src="src/city/kingsport_docks.js?v=real1227+bld1122g+bld1123a+sites3+gnd1209"></script>
+<script src="src/city/kingsport_docks.js?v=flick1230+bld1122g+bld1123a+sites3+gnd1209"></script>
 <!-- A SHIP AT THE TERMINAL (city/shipping.js): a container ship moored under the docks' cranes (order 45). -->
 <script src="src/city/shipping.js?v=l3d2veh+sites3"></script>
 <!-- CAPE HARBOR'S HARBOUR (city/cape_harbour.js): the avenue at the head of its main street run on to a quay with two portal cranes, a steamer and two sheds (order 45.6; built from kingsport_docks.js's harbour kit). -->
-<script src="src/city/cape_harbour.js?v=fw1700"></script>
+<script src="src/city/cape_harbour.js?v=flick1230"></script>
 <!-- THE IRONWORKS OF FOUNDRY FLATS (city/foundry_works.js): at the west end of its main street, gate, casting hall, smoking chimney, three shifts (order 45.8). -->
 <script src="src/city/foundry_works.js?v=real1227"></script>
 <!-- THE BORDER POST AT KESH JUNCTION, THE STOCKYARD AT COYLE SIDING (city/farm_town_works.js): each the last part of its town's own build (minicities.js townExtra). -->
 <script src="src/city/farm_town_works.js?v=real1227"></script>
 <!-- WHAT EACH VILLAGE LIVES ON (city/village_works.js): the dye yard, the well, the coffee, the dates, the bricks; each the last part of its village's own build (countries.js). -->
-<script src="src/city/village_works.js?v=real1227"></script>
+<script src="src/city/village_works.js?v=flick1230"></script>
 <!-- WHAT GANG CITY WEST IS FOR (city/market_square.js): the market beside City Hall, a block of the borough's own plan (metro.js) with twelve stalls that are businesses. -->
 <script src="src/city/market_square.js?v=mk2205"></script>
 <!-- PEOPLE ON THE STREETS OF THE COUNTRY'S TOWNS (city/town_pavements.js): each built town hands its footways, crossings and doors to the street crowd (streetlife.js), as the Frontier's towns do. -->
 <script src="src/city/town_pavements.js?v=real1228"></script>
 <script src="src/city/metro_fabric.js?v=board-101c+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
 <script src="src/city/metro_ground.js?v=real1228+grass1206+gnd1209"></script>
-<script src="src/city/metro.js?v=visit1229+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
+<script src="src/city/metro.js?v=flick1230+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
-<script src="src/city/riverwalls.js?v=roads-look3"></script>
-<script src="src/city/metro_structs.js?v=real1227+l3d2veh+l3d3m"></script>
+<script src="src/city/riverwalls.js?v=flick1230"></script>
+<script src="src/city/metro_structs.js?v=flick1230+l3d2veh+l3d3m"></script>
 <!-- city/nightstreet.js: the street after dark: packs that wait in the dark and follow, the homeless man, corners, the thin night watch, and what sleeping in the wrong place costs (hunger.js keeps the hours awake, propuse.js asks it before a night in a bed) -->
 <!-- city/roomsafe.js: the safe in the motel room you rented, on the house safe's own ledger (after motel, lodging, realestate, itemassets) -->
 <!-- WHO A PERSON IS AND WHAT YOU CAN DO TO HIM: the role -> verbs table the
@@ -2347,7 +2347,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/hitman_paper.js?v=gauges1227"></script>
 <script src="src/city/hitman_hands.js?v=word1223"></script>
 <!-- the city's motel and the kit its rooms are built from; the hitman's room is one of them (load before it) -->
-<script src="src/city/motel.js?v=case1230+sl1+career1226"></script>
+<script src="src/city/motel.js?v=flick1230+sl1+career1226"></script>
 <script src="src/city/hitman_room.js?v=gauges1227+career1226"></script>
 <script src="src/city/dossier.js?v=inworld1"></script>
 <script src="src/city/hitman_fallout.js?v=roofscene1122"></script>
@@ -2744,7 +2744,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      src/frontier/places.js); militants.js is the people, their day, what they see
      and what they do about it. AFTER citystaff, garrison and propuse, whose posts,
      seats and cots they use. -->
-<script src="src/city/militantcamp.js?v=land1230"></script>
+<script src="src/city/militantcamp.js?v=flick1230"></script>
 <script src="src/city/militants.js?v=real1228+sand1227+freedom1226"></script>
 <!-- ...and on the road: the one gun mount (technical.js's DShK on any bed or roof:
      COMBINE's GUN MOUNT, the chop shop and the army use the same), then their
@@ -2840,7 +2840,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      checkpoint, counter-snipers, the panic protocol) lives in protection.js. -->
 <script src="src/city/desk_handset.js?v=1"></script>
 <script src="src/city/president_office.js?v=case1230+odoor1222b+citysound1+career1226+motion1226+liftoff1+speed2"></script>
-<script src="src/city/motorcade.js?v=case1230+gov3+career1226+pole1229"></script>
+<script src="src/city/motorcade.js?v=flick1230+gov3+career1226+pole1229+pane1230"></script>
 <!-- THE PRESIDENT'S PEOPLE: the office comes staffed; Dismiss is on the
      person (or "I need your resignation" by phone) and costs news, approval,
      readiness, the Bureau's thread, a former who comes back; the Chief of
@@ -2901,7 +2901,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- a street lamp lights the wall behind it: one mesh for all of them (city/lampwall.js) -->
 <script src="src/city/lampwall.js?v=real1227"></script>
 <script src="src/city/perimeter.js?v=crowds2+speed2"></script>
-<script src="src/city/president_public.js?v=case1230+speed2+coup1229+pole1229"></script>
+<script src="src/city/president_public.js?v=flick1230+speed2+coup1229+pole1229+pane1230"></script>
 <script src="src/city/president_show.js?v=r49c"></script>
 <!-- THE COUNTRY TURNS ON ITS PRESIDENT, AND YOU SEE IT COMING (city/dissent.js):
      unrest, an organised movement with a leader, generals meeting, troops
@@ -2914,7 +2914,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      breaches. The one mass crowd for every political crowd (the gate protest,
      a rally the President calls, the Capitol march): everybody in it is a whole
      person, so many as the device carries. -->
-<script src="src/city/mob.js?v=case1230+acoustic1225+turn1226+career1226+shops1226+speed2+reentry1+pole1229+guard1229"></script>
+<script src="src/city/mob.js?v=flick1230+acoustic1225+turn1226+career1226+shops1226+speed2+reentry1+pole1229+guard1229+pane1230"></script>
 <script src="src/net/netcrowd.js?v=real1227"></script>
 <!-- one set of countries for everybody in the room, and what two players agree on -->
 <script src="src/net/netnation.js?v=siege1229"></script>
@@ -3020,10 +3020,10 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      call it at build() time. -->
 <script src="src/world/hull_loft.js?v=real1227"></script>
 <!-- WHAT IS BOLTED TO A BOAT: motors, seats, consoles, screens, drawn with city/machinekit.js. Before water_hulls.js. -->
-<script src="src/world/boatparts.js?v=gauges1227"></script>
+<script src="src/world/boatparts.js?v=flick1230"></script>
 <!-- WHAT FURNISHES A SHIP'S CABIN, for city/yachts.js and water_hulls.js. -->
 <script src="src/world/cabinkit.js?v=1"></script>
-<script src="src/world/water_hulls.js?v=gauges1227+slice1224+harbor1226+raids1226+freedom1226"></script>
+<script src="src/world/water_hulls.js?v=flick1230+slice1224+harbor1226+raids1226+freedom1226"></script>
 <script src="src/city/naval.js?v=doors1229+gallery1+coup1229"></script>
 <script src="src/city/marine_police.js?v=raids1226+dawn1226+gallery1"></script>
 <script src="src/city/yacht_raid.js?v=raids1226+freedom1226+gallery1"></script>
@@ -3090,7 +3090,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
          atlas texture the house-number plates reuse. -->
 <script src="src/world/detail_kit.js?v=case1230+grass1206+career1226"></script>
 <!-- what is bolted to a wall (lanterns, wall packs, hoods, downpipes, meters, shutter boxes): one model of each, drawn as instances -->
-<script src="src/world/wallfix.js?v=case1230"></script>
+<script src="src/world/wallfix.js?v=flick1230"></script>
 <script src="src/core/farcull.js?v=rush1228+bld1122f+nat3+airhz1220+mem1220c+mem1220e+mem1220f+shell1222+jail4"></script>
 <!-- whole-building frustum hide before every draw (exact: view frustum + sun shadow frustum); also owns CBZ.subtreeSphere, which city/cctv.js's feed scope reuses -->
 <script src="src/core/viewscope.js?v=perf1224x+regbag1208+mem1220l+career1226+dawn1226"></script>
@@ -3099,7 +3099,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- Settings -> Debug: red text over people saying which code branch and which updater is moving each body part -->
 <script src="src/systems/debugview.js?v=real1228"></script>
 <script src="src/core/wallskin.js?v=skin1+cityoptics1"></script>
-<script src="src/core/batch.js?v=land1230+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222+jail4+pieces1+latency1226c"></script>
+<script src="src/core/batch.js?v=flick1230+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222+jail4+pieces1+latency1226c"></script>
 <!-- Render-realism layer: light-writer arbiter, world PBR promotion, env reach,
      exposure, contact AO. MUST load after core/quality.js (reads
      CBZ.onQualityChange) AND after core/batch.js — it wraps CBZ.batchStaticUnder
@@ -3112,7 +3112,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/frontier/far_roads.js?v=blast1227"></script>
 <script src="src/frontier/land.js?v=case1230+sea1224d+jail4+ends1224+sl1+career1226+sand1227+speed2"></script>
 <script src="src/frontier/flora.js?v=real1228+marks1227"></script>
-<script src="src/frontier/trees.js?v=case1230+brk2+jun1224+career1226+marks1227+convoy1229"></script>
+<script src="src/frontier/trees.js?v=flick1230+brk2+jun1224+career1226+marks1227+convoy1229"></script>
 <script src="src/frontier/brush.js?v=real1228+sand1227"></script>
 <script src="src/frontier/towns.js?v=land1230+dawn1224+dawn1+jun1224+ends1224+career1226+harbor1226+speed2+gallery1+convoy1229"></script>
 <script src="src/frontier/far_walls.js?v=real1227+dawn1224+jun1224+ends1224+career1226"></script>
@@ -3128,7 +3128,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/frontier/first_hour.js?v=real1227+career1226"></script>
 <script src="src/frontier/capital.js?v=sp1224e+career1226"></script>
 <script src="src/frontier/estate_rooms.js?v=real1227"></script>
-<script src="src/frontier/estate_south.js?v=land1230+win1226+career1226+harbor1226"></script>
+<script src="src/frontier/estate_south.js?v=flick1230+win1226+career1226+harbor1226"></script>
 <script src="src/frontier/renner.js?v=r45a"></script>
 <script src="src/frontier/renner_in.js?v=real1227"></script>
 <script src="src/frontier/renner_take.js?v=real1228"></script>
@@ -3155,28 +3155,28 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/frontier/lands.js?v=war1226a+dawn1224+sl1+career1226"></script>
 <script src="src/frontier/mesas.js?v=sand1227b+sand1227"></script>
 <script src="src/frontier/nation.js?v=juniper1224+dawn1224+jun1224"></script>
-<script src="src/frontier/street.js?v=case1230+sl1+win1226+career1226"></script>
+<script src="src/frontier/street.js?v=flick1230+sl1+win1226+career1226"></script>
 <script src="src/frontier/street_hats.js?v=hats1+speed2"></script>
-<script src="src/frontier/harbour.js?v=case1230+dawn1224+sea1224e+sl1+harbor1226+gallery1"></script>
+<script src="src/frontier/harbour.js?v=flick1230+dawn1224+sea1224e+sl1+harbor1226+gallery1"></script>
 <script src="src/frontier/marina.js?v=+sea1224e+sl1+win1226+career1226+harbor1226"></script>
 <script src="src/frontier/hulks.js?v=real1227+win1226+career1226"></script>
 <script src="src/frontier/border.js?v=case1230+dawn1224+dawn1+win1226+career1226"></script>
-<script src="src/frontier/resort.js?v=case1230+win1226+career1226"></script>
+<script src="src/frontier/resort.js?v=flick1230+win1226+career1226"></script>
 <script src="src/frontier/carlots.js?v=real1227+win1226+career1226"></script>
-<script src="src/frontier/oil.js?v=real1227+win1226+career1226"></script>
-<script src="src/frontier/airstrip.js?v=sp1224e+win1226+career1226"></script>
+<script src="src/frontier/oil.js?v=flick1230+win1226+career1226"></script>
+<script src="src/frontier/airstrip.js?v=flick1230+win1226+career1226"></script>
 <script src="src/frontier/ski.js?v=real1228"></script>
-<script src="src/frontier/sawmill.js?v=real1227"></script>
-<script src="src/frontier/prison.js?v=real1227+jail4+wall6+visit2+win1226+career1226"></script>
+<script src="src/frontier/sawmill.js?v=flick1230"></script>
+<script src="src/frontier/prison.js?v=flick1230+jail4+wall6+visit2+win1226+career1226"></script>
 <!-- the jail of the jail game in Red Bluff: who is sentenced goes there and comes out into the same country -->
 <script src="src/frontier/jail.js?v=real1227d+jail4+wall6+own1+visit2+career1226"></script>
 <!-- a pilot who can be rung from the yard, and what the prison does about it -->
 <script src="src/frontier/jail_heli.js?v=fly1224+jail5+low1+acoustic1225"></script>
 <!-- into the prison from outside: a visit, a colleague, a charge on the door; and whoever is held there -->
 <script src="src/frontier/jail_visit.js?v=real1227+jail4+wall6+visit2+career1226"></script>
-<script src="src/frontier/port.js?v=real1227+win1226+career1226"></script>
+<script src="src/frontier/port.js?v=flick1230+win1226+career1226"></script>
 <script src="src/frontier/dress.js?v=case1230+sl1+motion1226+speed2"></script>
-<script src="src/frontier/yards.js?v=case1230"></script>
+<script src="src/frontier/yards.js?v=flick1230"></script>
 <script src="src/frontier/thrift.js?v=perf1224r"></script>
 <script src="src/frontier/law.js?v=real1227+mn3-nb4+dawn1224+career1226"></script>
 <script src="src/frontier/town_work.js?v=shelf1228"></script>
@@ -3214,14 +3214,14 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- a ladder over a border wall, a tunnel under it (src/frontier/breach.js) -->
 <script src="src/frontier/breach.js?v=war1225f"></script>
 <!-- what a country keeps under the ground: tanks, missiles, the room the war is led from (src/frontier/under.js) -->
-<script src="src/frontier/under.js?v=gauges1227"></script>
+<script src="src/frontier/under.js?v=flick1230"></script>
 <!-- a quadcopter one flies by its own camera (src/systems/quadcopter.js); what it finds, who sends them, and what they hit (src/frontier/recon.js) -->
 <script src="src/systems/quadcopter.js?v=blast1227"></script>
 <script src="src/frontier/recon.js?v=war1225f"></script>
 <script src="src/frontier/town_wars.js?v=doors1229+war1223+coup1229"></script>
 <!-- what countries do to each other: trade, a pact, a threat, war, peace; from his desk, by telephone, and by themselves -->
 <script src="src/frontier/town_arms.js?v=doors1229"></script>
-<script src="src/frontier/life.js?v=land1230+dawn1224+air24+dawn1+stories1226+career1226+crs1226+sand1227"></script>
+<script src="src/frontier/life.js?v=flick1230+dawn1224+air24+dawn1+stories1226+career1226+crs1226+sand1227"></script>
 <script src="src/frontier/far_bases.js?v=feet-2+air24+dawn1"></script>
 <!-- a mayor's chair, a governor's, the President's (src/frontier/chair.js): after life.js, whose mayors it asks -->
 <script src="src/frontier/chair.js?v=land1230+career1226"></script>
@@ -3246,7 +3246,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/frontier/goldhouse.js?v=arms1227"></script>
 <!-- Rosa, Lucia, Sal, Ines, Krall: people with a name in Juniper, Cape Harbor and Lantern Key (src/frontier/faces.js) -->
 <script src="src/frontier/faces.js?v=chr1222"></script>
-<script src="src/city/road_joins.js?v=case1230"></script>
+<script src="src/city/road_joins.js?v=flick1230"></script>
 <script src="src/main.js?v=real1227b"></script>
 </body>
 </html>
