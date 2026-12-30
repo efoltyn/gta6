@@ -234,8 +234,8 @@
       // (CBZ.hurry: somebody waits for it now; what is only better done beforehand is left out, core/fxwarm.js readySteps)
       finish: function () { const was = CBZ.hurry; CBZ.hurry = true; try { while (!J.done && !J.busy) onePiece(J); } finally { CBZ.hurry = was; } return J.value; },
       drop: function () { J.done = true; },
-      // (it has become pressing: it goes to the head of the line, and is given `ms` of a step)
-      first: function (ms) { if (J.done) return; if (ms) J.ms = function () { return load > 1 ? Math.min(ms, 5) : ms; }; if (J.rank > 0) { const i = piecesQ.indexOf(J); if (i > 0) { piecesQ.splice(i, 1); J.rank = 0; lineUp(J); } else J.rank = 0; } } };
+      // (it has become pressing: it goes to the head of the line, and is given `ms` of a step; rank -1: before all that is pressing, he is at the door)
+      first: function (ms, rank) { if (J.done) return; if (ms) J.ms = function () { return load > 1 ? Math.min(ms, 5) : ms; }; const r = rank || 0; if (J.rank > r) { const i = piecesQ.indexOf(J); J.rank = r; if (i > 0) { piecesQ.splice(i, 1); lineUp(J); } } } };
     lineUp(J);
     return J;
   };
