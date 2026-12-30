@@ -981,9 +981,9 @@
     return m;
   }
   (CBZ.warmSets || (CBZ.warmSets = [])).push({
-    id: "engine-bay", order: 43,
+    id: "engine-bay", order: 5, upload: false,
     ready: function () { return !!(CBZ.game && CBZ.game.mode === "city" && CBZ.warmStandIn); },
-    make: function () { return [CBZ.warmStandIn(matD(), "nc"), CBZ.warmStandIn(matM(), "nc")]; },
+    make: function () { return [CBZ.warmStandIn(matD(), "nc"), CBZ.warmStandIn(matM(), "nc"), CBZ.warmStandIn(matT(null), "nc")]; },
   });
 
   /* ---- 6. CUTTING THE LID OUT ---------------------------------------------

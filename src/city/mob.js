@@ -2951,7 +2951,7 @@
   function manageRigs(dt) {
     rigAcc += dt;
     if (rigAcc >= 0.2) { rigAcc = 0; whoIsNear(); }
-    buildRigs();
+    if (CBZ.cityDriverImpactAt == null || CBZ.cityDriverImpactAt !== CBZ.now) buildRigs();
   }
   function whoIsNear() {
     const far = bodyR(), out = (far + STAY) * (far + STAY), city = inCity() && !!CBZ.cityPostNpc && !!player(), tgt = orderTarget();

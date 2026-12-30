@@ -9023,6 +9023,9 @@
       if (!wet && car._parts.cool && CBZ.crashBurst && (car.engineHp == null || car.engineHp > 0) && nearCam2(car.pos.x, car.pos.z, 90)) CBZ.crashBurst.steam(car, b.ebs > 5);
     }
     if (b.ebs > 1.2) {
+      // Reserve this tick for contact, witnesses and occupants. Background
+      // pool growth can resume next tick, even on a slow device.
+      if (car.player && CBZ.isMobileDevice) CBZ.cityDriverImpactAt = CBZ.now;
       crumpleCar(car, Math.min(0.9, (b.ebs - 1) * 0.028), { x: nx, z: nz });
       if (CBZ.cityCarImpact) {
         const o = { depth: b.depth, fold: fold, vel: b.rel };

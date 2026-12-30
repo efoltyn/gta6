@@ -1251,7 +1251,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      its world lazily, so the prison game above is untouched. Must load
      BEFORE loop.js so its frame-work is included in the sort. -->
 <script src="src/systems/fx.js?v=real1227b"></script>
-<script src="src/systems/debris.js?v=land1230+impact1220b+mem1220c+mem1220e+real785e1d"></script>
+<script src="src/systems/debris.js?v=land1230+impact1220b+mem1220c+mem1220e+real785e1d+pole1229"></script>
 <!-- REAL LIGHTNING. Registers a `lightning` row + FX composer on the impact
      bus, so a cloud-to-ground strike draws a forked channel with return
      strokes, ground flashover, steam and a burn scar instead of falling
@@ -1850,7 +1850,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/crashphys.js?v=land1230+chop1222+crash3"></script>
 <script src="src/city/standing.js?v=stand1229"></script>
 <script src="src/city/overrun.js?v=over1229"></script>
-<script src="src/city/props.js?v=land1230+brk2+tsn6+sign1226+career1226"></script>
+<script src="src/city/props.js?v=land1230+brk2+tsn6+sign1226+career1226+pole1229"></script>
 <script src="src/city/streetprops_kit.js?v=real1227+l3d3h+sign1226+career1226"></script>
 <!-- props-with-purpose: seat/bed anchor registry + sit/sleep poses + the
      wanted-poster interact hook. Revert: CBZ.CONFIG.PROPS_PURPOSE = false. -->
@@ -1935,7 +1935,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      the crowd store (entities/crowdstore.js) drawn by crowdgpu; the nearest
      few promoted to real peds. Replaced city/crowd.js (48 lone rigs). After
      peds.js (cityPanic / clearCityPeds / cityMakePed it wraps and uses). -->
-<script src="src/city/streetlife.js?v=real1228+career1226"></script>
+<script src="src/city/streetlife.js?v=real1228+career1226+pole1229"></script>
 <!-- WHO FELL WHERE NOBODY SAW HIM (city/far_people.js): the dead of a bomb who never had a body, one draw for all. Needs crowdgpu.js above. -->
 <script src="src/city/far_people.js?v=real1228"></script>
 <!-- A LONG GUN THAT IS NOT IN THE HANDS IS ON THE BACK (city/slung.js, Frontier): out to where he is drawn. -->
@@ -2010,8 +2010,8 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/crashfx.js?v=land1230+blasts1214+fix1214+impact1220b+mem1220j+mem1220k+mem1220n+real785e1d+warm1222+blood1224d+brk1224+blast1224+crash1+career1226"></script>
 <!-- city/enginebay.js: the hood cut out of the body and the engine bay under it.
      Before crashdeform.js, whose crashes open it. -->
-<script src="src/city/enginebay.js?v=real1227+warm1222+crash4"></script>
-<script src="src/city/crashdeform.js?v=land1230+mem1220b+mem1220j+front1220+engine1222222+blast1224+crash3"></script>
+<script src="src/city/enginebay.js?v=real1227+warm1222+crash4+pole1229"></script>
+<script src="src/city/crashdeform.js?v=land1230+mem1220b+mem1220j+front1220+engine1222222+blast1224+crash3+pole1229"></script>
 <!-- the lamps, mirrors, bumpers, doors and wheels a crash takes off, as you see them. After crashdeform.js. -->
 <script src="src/city/crashburst.js?v=real1228"></script>
 <script src="src/city/crashcabin.js?v=2"></script>
@@ -2031,7 +2031,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=r55b"></script>
-<script src="src/city/vehicles.js?v=land1230+jail4+tsn5-cab1+crash4+career1226+dispatch1226+raids1226+freedom1226+street1226+motion1226+marks1227+speed2+gallery1+encounters1229+convoy1229"></script>
+<script src="src/city/vehicles.js?v=land1230+jail4+tsn5-cab1+crash4+career1226+dispatch1226+raids1226+freedom1226+street1226+motion1226+marks1227+speed2+gallery1+encounters1229+convoy1229+pole1229"></script>
 <script src="src/city/carinstances.js?v=now1227d+nat3+front1221"></script>
 <script src="src/city/carparks.js?v=real1227+aptflow1209+bagbody1210"></script>
 <script src="src/city/playerair.js?v=fixes63+fx1029+aviation1226+motion1226+command1226"></script>
@@ -3342,7 +3342,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      checkpoint, counter-snipers, the panic protocol) lives in protection.js. -->
 <script src="src/city/desk_handset.js?v=1"></script>
 <script src="src/city/president_office.js?v=siege1229+odoor1222b+citysound1+career1226+motion1226+liftoff1+speed2"></script>
-<script src="src/city/motorcade.js?v=land1230+gov3+career1226"></script>
+<script src="src/city/motorcade.js?v=land1230+gov3+career1226+pole1229"></script>
 <!-- THE PRESIDENT'S PEOPLE: the office comes staffed; Dismiss is on the
      person (or "I need your resignation" by phone) and costs news, approval,
      readiness, the Bureau's thread, a former who comes back; the Chief of
@@ -3414,7 +3414,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      breaches. The one mass crowd for every political crowd (the gate protest,
      a rally the President calls, the Capitol march): everybody in it is a whole
      person, so many as the device carries. -->
-<script src="src/city/mob.js?v=real1228+acoustic1225+turn1226+career1226+shops1226+speed2+reentry1"></script>
+<script src="src/city/mob.js?v=real1228+acoustic1225+turn1226+career1226+shops1226+speed2+reentry1+pole1229"></script>
 <script src="src/net/netcrowd.js?v=real1227"></script>
 <!-- one set of countries for everybody in the room, and what two players agree on -->
 <script src="src/net/netnation.js?v=siege1229"></script>
@@ -3633,7 +3633,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/core/gfx.js?v=real1227"></script>
 <script src="src/city/localinst.js?v=build1+nat3+lazyint1220+rule1220b+latency1226c"></script>
 <script src="src/core/profile.js?v=real1227d"></script>
-<script src="src/core/fxwarm.js?v=blast1227+mem1220d+mem1220e+mem1220j+book1224b+slice1224+net1224+pilot1226+climb4+cityoptics1+liftoff1+speed2+convoy1229"></script>
+<script src="src/core/fxwarm.js?v=blast1227+mem1220d+mem1220e+mem1220j+book1224b+slice1224+net1224+pilot1226+climb4+cityoptics1+liftoff1+speed2+convoy1229+pole1229"></script>
 <script src="src/city/cctv.js?v=real1229+mem1220l"></script>
 <script src="src/core/city_optics.js?v=cityoptics1"></script>
 <script src="src/core/loop.js?v=now1227d+hd1220+mem1220i+mem1220j+net1224+latency1226c+motion1226+cityoptics1+liftoff1"></script>

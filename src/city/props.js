@@ -1151,30 +1151,46 @@
   // per mesh, so the iron comes off its bolts in one piece.
   function wholeSource(T) {
     T.updateWorldMatrix(true, true);
-    const P = [], N = [], K = [], U = [], mats = [], spans = [];
-    let v = 0, tint = false, pic = false;
+    // Keep the triangle order and material spans without cloning or expanding
+    // every source mesh into temporary JS arrays on the collision frame.
+    const parts = [], mats = [];
+    let count = 0, tint = false, pic = false;
     T.traverse(function (m) {
       if (!m.isMesh || !m.geometry || !m.geometry.attributes.position) return;
-      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
-      // (numbers kept small, as sixteenths of a unit box, are made metres again before they are turned)
-      for (const k of ["position", "normal"]) { const a = g.attributes[k]; if (a && !(a.array instanceof Float32Array)) { const f = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { f[i * 3] = a.getX(i); f[i * 3 + 1] = a.getY(i); f[i * 3 + 2] = a.getZ(i); } g.setAttribute(k, new THREE.BufferAttribute(f, 3)); } }
-      g.applyMatrix4(m.matrixWorld);
-      const pa = g.attributes.position.array, na = g.attributes.normal ? g.attributes.normal.array : null;
-      const n = g.attributes.position.count, ca = g.attributes.color, ua = g.attributes.uv;
-      // (street hardware is a white material: its grey is in the vertices. A post that fell without them fell white)
-      if (ca) tint = true; if (ua) pic = true; for (let i = 0; i < n; i++) { K.push(ca ? ca.getX(i) : 1, ca ? ca.getY(i) : 1, ca ? ca.getZ(i) : 1); U.push(ua ? ua.getX(i) : 0, ua ? ua.getY(i) : 0); }
-      for (let i = 0; i < n * 3; i++) { P.push(pa[i]); N.push(na ? na[i] : (i % 3 === 1 ? 1 : 0)); }
-      spans.push([v, n, mats.length]);
-      mats.push(Array.isArray(m.material) ? m.material[0] : m.material);
-      v += n;
-      g.dispose();
+      const g = m.geometry, a = g.attributes;
+      parts.push(m);
+      count += (g.index || a.position).count;
+      if (a.color) tint = true;
+      if (a.uv) pic = true;
     });
-    if (!v) return null;
+    if (!count) return null;
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
-    geo.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
-    if (tint) geo.setAttribute("color", new THREE.Float32BufferAttribute(K, 3)); if (pic) geo.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2));
-    for (const sp of spans) geo.addGroup(sp[0], sp[1], sp[2]);
+    function channel(name, size) {
+      const data = new Float32Array(count * size);
+      geo.setAttribute(name, new THREE.BufferAttribute(data, size));
+      return data;
+    }
+    const P = channel("position", 3), N = channel("normal", 3);
+    const K = tint && channel("color", 3), U = pic && channel("uv", 2);
+    const vec = new THREE.Vector3(), normal = new THREE.Matrix3();
+    let v = 0;
+    for (const m of parts) {
+      const g = m.geometry, a = g.attributes, n = (g.index || a.position).count;
+      geo.addGroup(v, n, mats.length);
+      mats.push(Array.isArray(m.material) ? m.material[0] : m.material);
+      if (a.normal) normal.getNormalMatrix(m.matrixWorld);
+      for (let i = 0; i < n; i++, v++) {
+        const j = g.index ? g.index.getX(i) : i;
+        vec.fromBufferAttribute(a.position, j).applyMatrix4(m.matrixWorld).toArray(P, 3 * v);
+        if (a.normal) vec.fromBufferAttribute(a.normal, j).applyNormalMatrix(normal).toArray(N, 3 * v);
+        else N[3 * v + 1] = 1;
+        if (K) {
+          if (a.color) vec.fromBufferAttribute(a.color, j).toArray(K, 3 * v);
+          else K[3 * v] = K[3 * v + 1] = K[3 * v + 2] = 1;
+        }
+        if (U && a.uv) { U[2 * v] = a.uv.getX(j); U[2 * v + 1] = a.uv.getY(j); }
+      }
+    }
     return { geometry: geo, matrixWorld: new THREE.Matrix4(), material: mats };
   }
   /* A BROKEN PROP'S BOXES LEAVE THE GRID IN PLACE (systems/physics.js

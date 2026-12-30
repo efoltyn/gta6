@@ -4753,6 +4753,16 @@
      what cutMesh writes). */
   let warmGen = 0;
   (CBZ.warmSets || (CBZ.warmSets = [])).push({
+    // Just the automobile glass programs. Leave the full family pools
+    // and their GPU buffers to the ordinary debris pass.
+    id: "road-glass", order: 6, upload: false,
+    ready: function () { return !!(CBZ.scene && CBZ.game?.mode === "city" && CBZ.warmStandIn); },
+    make: function () {
+      const stand = CBZ.warmStandIn;
+      return [ensureGlints().pts, stand(glassFaceMat(null), "nuc"), stand(glassEdgeMat(null), "nuc"), stand(ensureGrit().mats.glass, "nuc", "I")];
+    },
+  });
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({
     id: "debris", order: 10,
     ready: function () { return !!CBZ.scene; },
     live: function () { return warmGen; },

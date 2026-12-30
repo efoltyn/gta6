@@ -1258,7 +1258,21 @@
     if (!ok) s.checkAt = frameNo + 30;      // asked again half a second on, not every frame
     return ok;
   }
+  // A 30 Hz phone never meets the 28 ms trial-draw threshold. Keep trial
+  // draws budgeted, but let the driver link the other driving programs
+  // first. Resume the exact sample cursor without rebuilding the set.
+  function drivingLinks() {
+    if (!KHR || CBZ.game?.mode !== "city") return null;
+    for (const s of PUMP.sets) {
+      if (s.order > 6) break;
+      if (s.state === "wait" && !s.runs && s.def.upload === false && setReady(s)) return s;
+    }
+    return null;
+  }
   function nextSet() {
+    const link = drivingLinks();
+    if (link) return link;
+    for (const s of PUMP.sets) if (s.state === "draw") return s;
     for (let i = 0; i < PUMP.sets.length; i++) {
       const s = PUMP.sets[i];
       if (s.state === "wait" && s.runs === 0 && setReady(s)) return s;
@@ -1371,10 +1385,12 @@
     // a long frame is somebody else's: stay out of it (but never for ever)
     if (dt > 0.035 && ++PUMP.slowRun % 4) return;
     let s = PUMP.cur;
+    if (s && s.state === "draw" && s.order <= 6 && drivingLinks()) s = PUMP.cur = null;
     if (!s) {
       s = nextSet();
       if (!s) return;
       PUMP.cur = s;
+      if (s.state === "draw") return;
       makeSet(s);
       if (PUMP.peak.make < 1) PUMP.peak.make = 1;
       if (s.state !== "compile") PUMP.cur = null;

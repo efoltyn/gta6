@@ -2419,6 +2419,9 @@
   const PARK = -4000;
   const mSeat = [];         // the bench's seat he is to sit on
   const POOL = [];          // {ped, build: "m"|"f"|"kid", row, g, gs, hp0, ko0, dead0}
+  // At most one unfinished pool entry per build. Only completed people
+  // join the roster. Assignment still goes to the nearest eligible row.
+  const cutting = new Map();
   function makePooled(build) {
     // the pool rides the scene on the islands: it outlives the island it was
     // made on (an island's root goes with the island)
@@ -2426,17 +2429,30 @@
     if (!root || !CBZ.cityMakePed || !CBZ.cityPeds) return null;
     let ped = null;
     try {
-      const opts = { kind: "civilian", allowVisibleSpawn: true, _street: true, gender: build === "f" ? "f" : build === "kid" ? (rnd() < 0.5 ? "f" : "m") : "m" };
-      if (build === "kid") opts.age = 6 + ((rnd() * 4) | 0);
-      /* THE ONE WHO WALKS UP IS THE ONE YOU SAW. A row is drawn as the baked man or woman
-         (an ordinary build); the body for it had a haircut, a height and a girth of its own
-         by the dice, so sixteen metres off people changed before your eyes: bald, a head
-         taller, twice as wide. He gets the row's own cut (paintRig), builds that look the
-         same from there, and the row its own height, for which the nearest body is taken. */
-      opts.hairStyle = opts.gender === "f" ? "long" : "short";
-      if (build !== "kid") { opts.physique = pick(["average", "average", "slim", "athletic", "stocky"]); opts.stature = 0.95 + rnd() * 0.1; }
-      ped = CBZ.cityMakePed(PARK, PARK, rnd, opts);
-    } catch (e) { ped = null; }
+      let job = cutting.get(build);
+      if (!job || job.root !== root) {
+        cutting.delete(build);
+        const opts = { kind: "civilian", allowVisibleSpawn: true, _street: true, gender: build === "f" ? "f" : build === "kid" ? (rnd() < 0.5 ? "f" : "m") : "m" };
+        if (build === "kid") opts.age = 6 + ((rnd() * 4) | 0);
+        /* THE ONE WHO WALKS UP IS THE ONE YOU SAW. A row is drawn as the baked man or woman
+           (an ordinary build); the body for it had a haircut, a height and a girth of its own
+           by the dice, so sixteen metres off people changed before your eyes: bald, a head
+           taller, twice as wide. He gets the row's own cut (paintRig), builds that look the
+           same from there, and the row its own height, for which the nearest body is taken. */
+        opts.hairStyle = opts.gender === "f" ? "long" : "short";
+        if (build !== "kid") { opts.physique = pick(["average", "average", "slim", "athletic", "stocky"]); opts.stature = 0.95 + rnd() * 0.1; }
+        if (CBZ.isMobileDevice && !behindCard() && CBZ.cityPedSteps) {
+          job = { root, it: CBZ.cityPedSteps(rnd, (roll, stage) => CBZ.cityMakePed(PARK, PARK, roll, { ...opts, ...stage })) };
+          cutting.set(build, job);
+        } else ped = CBZ.cityMakePed(PARK, PARK, rnd, opts);
+      }
+      if (job && job.root === root) {
+        const step = job.it.next();
+        if (!step.done) return null;
+        cutting.delete(build);
+        ped = step.value;
+      }
+    } catch (e) { cutting.delete(build); ped = null; }
     if (!ped) return null;
     ped._crowd = true; ped._parked = true; ped._street = true; ped.group.visible = false;
     { const m = ped.group.userData && ped.group.userData.characterMetric; ped._streetK = m && m.height > 0 ? m.height / (1.82 * (isWoman(ped) ? 0.946 : 1)) : 1; }      // (his height as the scale of the baked body)
@@ -2467,7 +2483,11 @@
     do {
       let b = 0; for (let i = 1; i < _bare.length; i++) if (D(_bare[i]) < D(_bare[b])) b = i;
       const r = _bare[b], build = mKid[r] ? "kid" : bodyOf(r); let ent = freeEntry(build, r);
-      if (!ent) { ent = POOL.length < BUD.most * 1.4 ? addBody(build) : null; if (!ent || !card) return; }
+      if (!ent) {
+        if (!card && CBZ.cityDriverImpactAt != null && CBZ.cityDriverImpactAt === CBZ.now) return;
+        ent = POOL.length < BUD.most * 1.4 ? addBody(build) : null;
+        if (!ent || !card) return;
+      }
       assign(ent, r); _bare.splice(b, 1);
     } while (card && _bare.length && performance.now() - t0 < 12);
   }
@@ -3049,6 +3069,7 @@
     const orig = CBZ.clearCityPeds;
     const w = function () {
       for (let r = 0; r < CAP; r++) mRig[r] = -1;
+      cutting.clear();
       POOL.length = 0;
       return orig.apply(this, arguments);
     };
@@ -3058,6 +3079,7 @@
   wrapClear();
 
   function reset() {
+    cutting.clear();
     _pendingRevealGroups.length = 0;
     wrapClear();
     clearAll();

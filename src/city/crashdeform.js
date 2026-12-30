@@ -1751,9 +1751,9 @@
      stand-ins with the attributes the cut panes carry. */
   const _cgWarmSrc = {};
   (CBZ.warmSets || (CBZ.warmSets = [])).push({
-    id: "car-glass", order: 42,
+    id: "car-glass", order: 4, upload: false,
     ready: function () { return !!(CBZ.game && CBZ.game.mode === "city" && CBZ.warmStandIn); },
-    make: function () { return [CBZ.warmStandIn(laminatedCrazeMat(_cgWarmSrc), "nu"), CBZ.warmStandIn(carTeethMat(), "nc")]; },
+    make: function () { return [CBZ.warmStandIn(laminatedCrazeMat(_cgWarmSrc), "nu"), CBZ.warmStandIn(tornMat(), "nu"), CBZ.warmStandIn(carTeethMat(), "nc")]; },
   });
 
   function cgUnitBox() {
