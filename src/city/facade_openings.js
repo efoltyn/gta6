@@ -1443,9 +1443,9 @@
         key[W++] = kind * 2097152 + Math.round((at - mid + 1024) * 1000) + M / SLOTS; M++;
       }
     }
-    const K = key.subarray(0, W).sort(), run = []; let moved = 0, before = -1, side = -1;
+    const run = [], went = []; let moved = 0, before = -1, side = -1, K = key.subarray(0, W).sort(), fresh = null;
     const settle = function () {
-      if (run.length < 2) return; const l0 = F[run[0] * 10 + 9]; let one = true; for (let j = 1; j < run.length && one; j++) one = F[run[j] * 10 + 9] === l0; if (one) return;
+      if (run.length < 2 || (fresh && !run.some(function (f) { return fresh[f]; }))) return; const l0 = F[run[0] * 10 + 9]; let one = true; for (let j = 1; j < run.length && one; j++) one = F[run[j] * 10 + 9] === l0; if (one) return;
       // who laps whom: by the first bound
       const L = run.slice().sort(function (x, y) { return F[x * 10 + 4] - F[y * 10 + 4]; }), near = new Map(), live = [];
       for (const f of L) {
@@ -1465,11 +1465,10 @@
       for (const [f] of order) {
         const A = f * 10, p0 = F[A + 3]; let p = p0;
         const by = near.get(f).filter(function (g) { return to.has(g); }).sort(function (x, y) { return to.get(x) - to.get(y); });
-        for (const g of by) {
-          const B = g * 10, w = Math.min(Math.min(F[A + 5], F[B + 5]) - Math.max(F[A + 4], F[B + 4]), Math.min(F[A + 7], F[B + 7]) - Math.max(F[A + 6], F[B + 6])), gap = room ? (F[A + 1] === 3 ? GAP_FLOOR : w < 0.25 ? GAP_ROOM : GAP_PANEL) : w < 0.25 ? GAP_STREET : GAP_WIDE, q = to.get(g);
-          if (p0 - F[B + 3] < -SAME - 4e-7 * Math.abs(p0)) { if (p > q - gap) p = q - gap; }                                   // (laid behind it: it stays behind)
-          else if (p < q + gap) p = q + gap;
-        }
+        const gap = by.map(function (g) { const B = g * 10, w = Math.min(Math.min(F[A + 5], F[B + 5]) - Math.max(F[A + 4], F[B + 4]), Math.min(F[A + 7], F[B + 7]) - Math.max(F[A + 6], F[B + 6])); return room ? (F[A + 1] === 3 ? GAP_FLOOR : w < 0.25 ? GAP_ROOM : GAP_PANEL) : w < 0.25 ? GAP_STREET : GAP_WIDE; });
+        let top = Infinity;
+        for (let j = 0; j < by.length; j++) if (p0 - F[by[j] * 10 + 3] < -SAME - 4e-7 * Math.abs(p0)) top = Math.min(top, to.get(by[j]) - gap[j]); else p = Math.max(p, to.get(by[j]) + gap[j]);      // (laid behind it: it stays behind)
+        if (p > top + 1e-6) { p = top; for (let j = by.length - 1; j >= 0; j--) if (Math.abs(p - to.get(by[j])) < gap[j] - 1e-6) p = to.get(by[j]) - gap[j]; }                    // (no room before that one: behind the rest)
         if (F[A + 8] < 0) p = p0; else if (Math.abs(p - p0) > MOST * 3.5 || (p < p0 && p0 - p > F[A + 8] * 0.6)) p = p0;
         to.set(f, p); if (p === p0) continue;
         // the corners on that side go with it
@@ -1478,15 +1477,32 @@
           const w = a === 0 ? P[v] * c + P[v + 2] * s : a === 1 ? P[v + 1] : P[v + 2] * c - P[v] * s; if (Math.abs(w - w0) > e) continue;
           if (a === 1) P[v + 1] += d; else if (a === 0) { P[v] += d * c; P[v + 2] += d * s; } else { P[v] -= d * s; P[v + 2] += d * c; }
         }
-        moved++;
+        moved++; went.push(f, p0, p);
       }
     };
-    for (let j = 0; j < W; j++) {
+    const sweep = function* () { for (let j = 0; j < W; j++) {
       const f = Math.round((K[j] % 1) * SLOTS), q = F[f * 10 + 2] * 6 + F[f * 10 + 1], at = F[f * 10 + 3];
       if (q !== side || at - before >= REACH) { settle(); run.length = 0; if (tired()) { yield 0; tired(true); } }
       run.push(f); side = q; before = at;
+    } settle(); run.length = 0; side = -1; };
+    yield* sweep();
+    /* A piece that grew by a side is wider by that much on every other: where two of them only met before, one now laps the other by a
+       few millimetres. So once more over what grew, until nothing does (twice does it). */
+    for (let turn = 0; turn < 3 && went.length; turn++) {
+      fresh = new Uint8Array(M);
+      for (let j = 0; j < went.length; j += 3) {
+        const f = went[j], A = f * 10, q = F[A + 1], a = q >> 1, w0 = q & 1 ? went[j + 1] : -went[j + 1], w1 = q & 1 ? went[j + 2] : -went[j + 2], e = 2e-5 + 2e-7 * Math.abs(w0);
+        F[A + 3] = went[j + 2]; fresh[f] = 1;
+        for (let g = Math.max(0, f - 5); g < Math.min(M, f + 6); g++) {
+          const B = g * 10, c = F[B + 1] >> 1; if (F[B] !== F[A] || c === a) continue;
+          const at = (c === 0 ? 1 : 0) === a ? 4 : 6; for (let k = B + at; k < B + at + 2; k++) if (Math.abs(F[k] - w0) < e) { F[k] = w1; fresh[g] = 1; }
+        }
+      }
+      went.length = 0; W = 0;
+      for (let f = 0; f < M; f++) { const A = f * 10, kind = F[A + 2] * 6 + F[A + 1], mid = zero[kind], at = F[A + 3]; if (Math.abs(at - mid) <= 1000) key[W++] = kind * 2097152 + Math.round((at - mid + 1024) * 1000) + f / SLOTS; }
+      if (tired()) { yield 0; tired(true); }
+      K = key.subarray(0, W).sort(); yield* sweep();
     }
-    settle();
     return moved;
   };
 
