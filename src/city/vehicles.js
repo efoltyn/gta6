@@ -2844,7 +2844,8 @@
     const hint = occVisualHint(c), L = (hint && OCC_SVC_PROFILES[hint]) || OCC_CIV_PROFILES, p = L[((seat.variant | 0) & 0x7fffffff) % L.length]; if (!p) return null;
     return { f: p.f === "f", build: p.f === "f" ? "f" : "m", skin: OCC_SKINS[p.sk % OCC_SKINS.length], hair: OCC_HAIRS[p.hr % OCC_HAIRS.length], hairStyle: p.hs, shirt: p.c1, pants: p.pn != null ? p.pn : 0x262a33 };
   }
-  function occPromoteSeat(c, seat) {
+  // (calm: nobody has touched the car. He is dressed in pieces and stays the painted one behind the glass until he is ready)
+  function occPromoteSeat(c, seat, calm) {
     if (seat.ped || !CBZ.npcLife) return false;
     // Never draft or spawn random civilian peds into SWAT vans, police cruisers,
     // emergency units, armored trucks, or crew-owned vehicles — and never
@@ -2879,7 +2880,13 @@
       occStat.spawned++;
     } else return false;
     if (seat.blob) seat.blob.visible = seat.slot === "driver" && !!ped._spawnHidden;
-    if (look && CBZ.paintPerson && CBZ.crowdGPU && CBZ.crowdGPU.look) { try { CBZ.paintPerson(ped, CBZ.crowdGPU.look(look)); } catch (e) {} }
+    if (look && CBZ.paintPerson && CBZ.crowdGPU && CBZ.crowdGPU.look) {
+      const paint = function () { CBZ.paintPerson(ped, CBZ.crowdGPU.look(look)); };
+      try {
+        if (!calm || !CBZ.cityTailorLook) paint();
+        else if (CBZ.cityTailorLook(ped, paint)) { ped._spawnHidden = true; ped._hidT = 0; ped.group.visible = false; if (seat.blob) seat.blob.visible = true; }
+      } catch (e) {}
+    }
     if (occArmed(c, seat) && !ped.armed) {
       ped.armed = true;
       ped.weapon = ped.weapon || (carHash(c.occ.hx, c.occ.hz, 690 + seat.row) < 0.7 ? "Pistol" : "SMG");
@@ -2912,7 +2919,7 @@
       // measured: a car jacked once quietly refilled itself, 29 promotions
       // against 10 jacks, and the rig budget went to 12 cars against a cap of 3.
       if (st.ped || st.gone) continue;
-      if (occPromoteSeat(c, st)) { n++; if (!all) break; }   // one seat per tick unless forced
+      if (occPromoteSeat(c, st, !all)) { n++; if (!all) break; }   // one seat per tick unless forced
     }
     if (!all && !n) c._occTryT = t + 420;
     if (n && !c._occRigged) { c._occRigged = true; occRigCars++; }
@@ -9129,7 +9136,7 @@
   }
   function wardTick() {
     const w = ward.shift(), st = w.st; if (!w.car.group || !w.car.group.parent || st.gone) return;
-    if (!st.ped) { if (w.made) return; const h = st.harm; st.harm = 0; const ok = occPromoteSeat(w.car, st); st.harm = h; if (ok) { w.made = true; ward.unshift(w); } return; }
+    if (!st.ped) { if (w.made) return; const h = st.harm; st.harm = 0; const ok = occPromoteSeat(w.car, st, !w.out); st.harm = h; if (ok) { w.made = true; ward.unshift(w); } return; }
     seatHurt(w.car, st, w.out, w);
   }
   // what has added up on this seat, on the person in it (also when a hurt stranger is first seen close: occPromoteSeat)

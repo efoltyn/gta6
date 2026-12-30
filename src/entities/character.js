@@ -662,12 +662,21 @@
   const KIN = new Map(), KIN_TOL = 0.0143;       // (rig units: a centimetre on the drawn body, two thirds of a phone's pixel at the size he goes light)
   // (corner i of g against the same corner of C stretched by s and o; what
   // counts is how far the skin moves in or out, a corner sliding along it is nothing)
+  // (the corners by the array, not one by one through getX: a coat held against forty others was 60 to 90 ms in one step. Written
+  // small, they are written out once for all that is compared in this step)
+  const CORN = new Map();
+  function corners(a) {
+    if (a.array instanceof Float32Array && a.itemSize === 3 && !a.isInterleavedBufferAttribute) return a.array;
+    let o = CORN.get(a); if (o) return o;
+    CORN.set(a, o = new Float32Array(a.count * 3)); for (let i = 0, k = 0; i < a.count; i++) { o[k++] = a.getX(i); o[k++] = a.getY(i); o[k++] = a.getZ(i); }
+    return o;
+  }
   function offBy(g, C, s, o, stop) {
-    const p = g.attributes.position, m = g.attributes.normal, q = C.attributes.position;
+    const P = corners(g.attributes.position), M = corners(g.attributes.normal), Q = corners(C.attributes.position);
     let worst = 0;
-    for (let i = 0, n = p.count; i < n && worst <= stop; i++) {
-      const x = q.getX(i) * s[0] + o[0] - p.getX(i), y = q.getY(i) * s[1] + o[1] - p.getY(i), z = q.getZ(i) * s[2] + o[2] - p.getZ(i);
-      worst = Math.max(worst, Math.abs(x * m.getX(i) + y * m.getY(i) + z * m.getZ(i)), Math.sqrt(x * x + y * y + z * z) / 3.5);
+    for (let i = 0, n = g.attributes.position.count * 3; i < n && worst <= stop; i += 3) {
+      const x = Q[i] * s[0] + o[0] - P[i], y = Q[i + 1] * s[1] + o[1] - P[i + 1], z = Q[i + 2] * s[2] + o[2] - P[i + 2];
+      worst = Math.max(worst, Math.abs(x * M[i] + y * M[i + 1] + z * M[i + 2]), Math.sqrt(x * x + y * y + z * z) / 3.5);
     }
     return worst;
   }
@@ -675,21 +684,21 @@
      the same columns round every one: each corner is held against the other
      one's column at that height. (Not the rim of the armhole: the arm is on it.) */
   function ringsOffBy(g, C, s, o, stop) {
-    const p = g.attributes.position, m = g.attributes.normal, q = C.attributes.position, a = g.userData.torso, b = C.userData.torso, V = a.nq * 4 + 4;
+    const P = corners(g.attributes.position), M = corners(g.attributes.normal), Q = corners(C.attributes.position), a = g.userData.torso, b = C.userData.torso, V = a.nq * 4 + 4;
     const y0 = g.boundingBox.min.y, h = g.boundingBox.max.y - y0, rim = a.part === "chest";
     let worst = 0;
     for (let c = 0; c < V && worst <= stop; c++) {
       const side = rim && ((c / (a.nq + 1)) | 0) % 2 === 1;
       for (let r = 0; r < a.rings; r++) {
-        const i = r * V + c, y = p.getY(i);
+        const i = (r * V + c) * 3, x0 = P[i], y = P[i + 1], z0 = P[i + 2], mx = M[i], mz = M[i + 2];
         if (side && y - y0 > 0.76 * h && y - y0 < 0.95 * h) continue;
         let best = -1;
         for (let k = 0; k < b.rings - 1; k++) {
-          const u = k * V + c, w = u + V, ya = q.getY(u) * s[1] + o[1], yb = q.getY(w) * s[1] + o[1];
+          const u = (k * V + c) * 3, w = u + V * 3, ya = Q[u + 1] * s[1] + o[1], yb = Q[w + 1] * s[1] + o[1];
           if ((y - ya) * (y - yb) > 1e-9) continue;
           const t = Math.abs(yb - ya) < 1e-6 ? 0 : (y - ya) / (yb - ya);
-          const x = (q.getX(u) + (q.getX(w) - q.getX(u)) * t) * s[0] + o[0] - p.getX(i), z = (q.getZ(u) + (q.getZ(w) - q.getZ(u)) * t) * s[2] + o[2] - p.getZ(i);
-          const e = Math.abs(x * m.getX(i) + z * m.getZ(i));
+          const x = (Q[u] + (Q[w] - Q[u]) * t) * s[0] + o[0] - x0, z = (Q[u + 2] + (Q[w + 2] - Q[u + 2]) * t) * s[2] + o[2] - z0;
+          const e = Math.abs(x * mx + z * mz);
           if (best < 0 || e < best) best = e;
         }
         if (best > worst) worst = best;
@@ -707,7 +716,7 @@
     const b = g.boundingBox;
     let best = null, bw = tol || KIN_TOL;
     for (const C of list) {
-      if (C === own) return g;
+      if (C === own) { CORN.clear(); return g; }
       if (!C.boundingBox) C.computeBoundingBox();
       const c = C.boundingBox;
       if (AX3.some((k) => !(c.max[k] - c.min[k] > 1e-6 && b.max[k] - b.min[k] > 1e-6))) continue;
@@ -721,6 +730,7 @@
       if (T && e <= bw) e = Math.max(e, ringsOffBy(C, g, _kb, _kc, bw) * Math.max(_ks[0], _ks[2]));
       if (e <= bw) { bw = e; best = { geo: C, L: new THREE.Matrix4().makeScale(_ks[0], _ks[1], _ks[2]).setPosition(_ko[0], _ko[1], _ko[2]) }; }
     }
+    CORN.clear();
     if (best) { g._cbzUnit = best; g._cbzPinL = undefined; } else list.push(own);
     return g;
   }
@@ -1814,8 +1824,11 @@
      begins again. Nothing of a body given up stays anywhere: it is counted and listed only when it is whole. */
   let ASK = null; const HEAVY = /^(head|hair|hairU|beard)\|/;
   function wantFirst(f) { ASK.f = f; throw ASK; }
-  // (the parts of a near face, his spectacles and what a strap does to a beard are asked for one at a time as well: faceSoon)
-  CBZ.cutFirst = function (f) { if (ASK && ASK.face) wantFirst(f); };
+  // (the parts of a near face, his spectacles, what a strap does to a beard, a hat and the hair pressed under it are asked for one at a
+  // time as well, by whoever asks for anything: a man given a cowboy hat had it cut and his hair laid under it in the one step he was dressed in, 40 to 140 ms.
+  // steps: a generator of the same, where it is long)
+  CBZ.cutFirst = function (f, steps) { if (!ASK) return; if (steps) f.steps = steps; wantFirst(f); };
+  CBZ.cutAsked = () => !!ASK;
   function shared(key, build) {
     let g = SHAPE[key];
     if (!g && ASK && HEAVY.test(key)) wantFirst(function () { shared(key, build); });
@@ -2271,7 +2284,7 @@
     };
     let f = miss(); if (!f) return true;
     rig._faceNext = true;
-    enqueue((function* () { try { for (let n = 0; f && n < 40 && R.id === id; n++) { yield; f(); yield; f = miss(); } } finally { rig._faceNext = false; } })(), { name: "a face", soon: true });
+    enqueue((function* () { try { for (let n = 0; f && n < 40 && R.id === id; n++) { yield; if (f.steps) yield* f.steps(); else f(); yield; f = miss(); } } finally { rig._faceNext = false; } })(), { name: "a face", soon: true });
     return false;
   }
   /* THE SAME MAN IN A CROWD'S HEAD: still the near tier. For a head too small to
@@ -13243,15 +13256,16 @@
   const GEO_TRIM_EVERY = 10, GEO_IDLE = 45000, GEO_TRIM_RIGS = 2;
   let _geoTrimT = 0, _geoWalk = null;
   function geoSee(ch, seen) { if (ch && ch.group) ch.group.traverse(function (o) { const g = o.geometry; if (g) { seen.add(g); if (g._cbzUnit) seen.add(g._cbzUnit.geo); } }); }       // (and whose shape he is drawn with: kin)
+  const shelves = CBZ.charShelves = function () { return [LIMB_GEO, SHAPE, TORSO_GEO].concat(CBZ.wornShelves || []); };
   function geoForget(seen) {
     const now = performance.now(), out = new Set();
     let n = 0;
-    [LIMB_GEO, SHAPE, TORSO_GEO].concat(CBZ.wornShelves || []).forEach(function (C) {
+    shelves().forEach(function (C) {
       for (const k in C) {
         const g = C[k];
         if (!g) continue;
         if (seen.has(g) || g._cbzWornAt == null) { g._cbzWornAt = now; continue; }
-        if (now - g._cbzWornAt > (CBZ.memory && CBZ.memory.tight ? GEO_IDLE / 4 : GEO_IDLE)) { delete C[k]; n++; out.add(g); }
+        if (now - g._cbzWornAt > (CBZ.CONFIG.PHONE_GEO_IDLE || (CBZ.memory && CBZ.memory.tight ? GEO_IDLE / 4 : GEO_IDLE))) { delete C[k]; n++; out.add(g); }
       }
     });
     if (n) KIN.forEach(function (list) { let w = 0; for (let i = 0; i < list.length; i++) if (!out.has(list[i])) list[w++] = list[i]; list.length = w; });

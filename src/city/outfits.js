@@ -3274,7 +3274,7 @@
     if (F) shirtHem(ch, F);
     if (F && K) { K.wear(ch, F.worn, F.hex); yield; K.cuffs(ch, F.cuffs); K.legs(ch, rec.leg, false, F.as, F.foot); yield; }
     if (CBZ.footwear) { CBZ.footwear.restyle(ch, rec, rec.colors); yield; }
-    roleHat(ch, rec); if (ch._groomed && CBZ.charGroom) CBZ.charGroom(ch, null);
+    yield* CBZ.charParts(function () { roleHat(ch, rec); }); if (ch._groomed && CBZ.charGroom) CBZ.charGroom(ch, null);
   }
   /* ..AND THE GARMENT ITSELF, in pieces once he is out: the print on it, the zip, the seams of the jeans, the shirt in an
      open jacket. He had the collar and the cuffs alone, on a body painted in one colour: of a blazer that was two lapels
@@ -3286,7 +3286,7 @@
     if (CBZ.cityClothesTex) { CBZ.cityClothesTex(rec, ch); yield; }
     while (ch._lookOn === L && ch._dressN === n) { if (on.next().done) { ch._wears = rec; ch._wearsIn = rec.colors; return; } yield; }      // (not over what somebody else has put on him since)
   }
-  // (CBZ.lookShapeLater: a list. Whoever sets it takes the pieces out of it himself: entities/crowdstore.js)
+  // (CBZ.lookShapeLater: a list. Whoever sets it takes the pieces out of it himself: entities/crowdstore.js, peds.js cityTailorLook)
   CBZ.cityLookShape = function (ch, L) {
     if (!ch || !L || !on("CITY_CLOTH_SHAPE") || !on("CITY_CIV_WARDROBE")) return; ch._lookOn = L;
     if (ch._lookJ) { ch._lookJ.drop(); ch._lookJ = null; }

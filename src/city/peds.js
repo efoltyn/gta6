@@ -1161,6 +1161,18 @@
       } finally { p._tailorJ = null; }
     })(), { name: "somebody's clothes", soon: true });      // (a few ms, and he is waited for)
   }
+  /* THE SAME FOR WHOEVER IS GIVEN A PASSER-BY'S LOOK (streetlife.js, a driver seen through his window: vehicles.js occPromoteSeat).
+     paint(): paints him; the cut of his clothes, his hat and the hair under it were made in that step too, 40 to 190 ms, in the middle
+     of a crash as well. -> the job at it, or null: there was nothing to cut. He stays unseen till it is done. */
+  CBZ.cityTailorLook = function (p, paint) {
+    const cut = []; CBZ.lookShapeLater = cut; try { paint(); } finally { CBZ.lookShapeLater = null; }
+    const all = function* () { for (const it of cut) { yield* it; yield; } };
+    if (!cut.length) return null;
+    if (!CBZ.inPieces || CBZ.cardUp || g.state !== "playing") { for (const it of all()); return null; }
+    p._tailorT = CBZ.now || performance.now();
+    const J = CBZ.inPieces((function* () { try { yield* all(); } finally { if (p._tailorJ === J) p._tailorJ = null; } })(), { name: "a passer-by's clothes", soon: true, ms: function () { return 4; } });
+    return (p._tailorJ = J);
+  };
   // may he be seen? (dressed; or it has taken too long, then at once)
   function dressed(p) { const J = p._tailorJ; if (!J || J.done) return true; if ((CBZ.now || performance.now()) - p._tailorT < 3000) return false; J.finish(); return true; }
   function makePed(x, z, r, opts) {
@@ -10028,7 +10040,7 @@
       if (p.poseCower > 0) p.poseCower -= dt;   // brief flinch/cringe at gunfire+blasts
       if (p._scareT > 0) p._scareT -= dt;       // hobo-jumpscare lunge marker (transient)
       if (p.tweakT > 0) p.tweakT -= dt;
-      if (p._tailorJ && !p._spawnHidden) p._tailorJ.finish();      // (somebody else has shown him)
+      if (p._tailorJ && !p._spawnHidden && !p._parked) p._tailorJ.finish();      // (somebody else has shown him)
       if (p.npcHeat > 0) { p.npcHeat = Math.max(0, p.npcHeat - dt * 4); }
       if (p.offenseT > 0) p.offenseT -= dt;
       if (p.ko > 0 && !p.dead) p.ko = Math.max(p.char?._searchTake ? 0.05 : 0, p.ko - dt);

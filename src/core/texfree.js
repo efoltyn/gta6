@@ -581,7 +581,7 @@
       const p = usedOf(R, t); if (!p || p.__version !== t.version) continue;
       if (!im._cbzUp) { im._cbzUp = now; continue; } if (now - im._cbzUp < 4) continue;
       const src = im.currentSrc || im.src, end = function () { resting = false; }; resting = im._cbzRest = true;
-      fetch(src, { cache: "force-cache" }).then(function (r) { return r.blob(); }).then(function (b) {
+      window.fetch(src, { cache: "force-cache" }).then(function (r) { return r.blob(); }).then(function (b) {
         const n = new Image(), u = URL.createObjectURL(b), no = function () { URL.revokeObjectURL(u); end(); };
         n.onload = function () { if (s.data !== im || !im._cbzRest) return no(); n._cbzRest = true; s.data = n; if (/^blob:/.test(src)) URL.revokeObjectURL(src); A.photos = (A.photos || 0) + 1; end(); };
         n.onerror = no; n.src = u;
