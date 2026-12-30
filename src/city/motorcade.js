@@ -2058,7 +2058,7 @@
       }
     }
     tickDoorAgent();
-    if (CBZ.cityDriverImpactAt == null || CBZ.cityDriverImpactAt !== CBZ.now) manCars();
+    if (CBZ.cityImpactAt == null || CBZ.cityImpactAt !== CBZ.now) manCars();
   }
 
   function fast(dt) {

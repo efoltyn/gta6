@@ -3457,7 +3457,14 @@
   const laterQ = []; let stepN = 0;          // (stepN: this module's steps so far; what was asked for in this one waits for the next)
   function later(fn) { laterQ.push({ n: stepN, fn: fn }); }
   function runLater() {
-    while (laterQ.length && laterQ[0].n < stepN - 1) { const q = laterQ.shift(); try { q.fn(); } catch (e) { if (CBZ.debris && CBZ.debris._debug) console.warn("[debris] later", e); } }
+    // Teeth and secondary spray can arrive in bursts. Bound just these
+    // callbacks, never the opening, collision removal or primary shards.
+    const stop = PHONE ? performance.now() + 1.5 : Infinity;
+    while (laterQ.length && laterQ[0].n < stepN - 1) {
+      const q = laterQ.shift();
+      try { q.fn(); } catch (e) { if (CBZ.debris && CBZ.debris._debug) console.warn("[debris] later", e); }
+      if (PHONE && performance.now() >= stop && (!laterQ.length || stepN - laterQ[0].n < 5)) break;
+    }
   }
   /* THE FIRST PANE, BROKEN BEHIND THE LOADING CARD (config.js CBZ.beforePlay): three
      panes nobody sees, cut and built and thrown away, so the first shot does not pay for
