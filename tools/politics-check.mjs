@@ -62,7 +62,7 @@ let mintN = 0;
 const gang = { id: "g1", name: "Los Reyes", bossName: "Tomas Reyes", members: [], turf: [], warIntensity: 0, boss: null };
 const CBZ = {
   game: { mode: "city", state: "playing", cash: 100000 }, player: P, CONFIG: {}, seed: 7,
-  onUpdate: (o, fn) => upd.push({ o, fn }), onAlways: (o, fn) => upd.push({ o, fn }),
+  onUpdate: (o, fn) => upd.push({ o, fn }), onAlways: (o, fn) => upd.push({ o, fn }), onThird: (o, fn) => upd.push({ o, fn }),
   onNewDay: (fn) => newDay.push(fn),
   economyMode: () => true, worldDay: () => day,
   gov: { holds: () => (country.office.holder === "player" ? { kind: "country", id: "republic", rec: country, title: "President" } : null), curfewUntil: () => 0 },

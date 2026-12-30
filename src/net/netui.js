@@ -185,7 +185,12 @@
     if (m.kind === "me") addLine("k-me", "* <span class='nm'>" + nm + "</span> " + esc(m.text));
     else if (m.kind === "do") addLine("k-do", "** " + esc(m.text) + " <span class='nm'>(" + nm + ")</span>");
     else if (m.kind === "ooc") addLine("k-ooc", "(( <span class='nm'>" + nm + ":</span> " + esc(m.text) + " ))");
-    else addLine("", "<span class='nm'>" + nm + ":</span> " + esc(m.text));
+    else {
+      addLine("", "<span class='nm'>" + nm + ":</span> " + esc(m.text));
+      // and over his head, where he stands (his own machine shows him his: city/sayline.js)
+      const a = m.id != null && m.id !== net.id && CBZ.netRemoteActor ? CBZ.netRemoteActor(m.id) : null;
+      if (a && a.pos && !a.dead && CBZ.speech) { try { CBZ.speech.say(a, m.text, { force: true, aloud: true, ear: 24, secs: Math.min(5, 2 + String(m.text).length * 0.045) }); } catch (e) {} }
+    }
   });
   net.on("sys", function (m) { addLine("k-sys", esc(m.text)); });
   net.on("join", function (m) {

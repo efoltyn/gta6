@@ -609,6 +609,9 @@
       // nobody blames him (the groups feel nothing he did)
       r.dG = {}; r.dI = {}; r.scandal = 0;
     }
+    // WORDS NOBODY HEARD: the country cannot be angry at what it does not know. His own
+    // institution feels it (he tells his people); the rest waits for city/known.js
+    if (verb === "threaten" && opts.witnesses === 0) { for (const k in r.dG) r.dG[k] = 0; r.scandal = 0; }
     apply_(r.dG, r.dI);
     if (r.scandal && !(verb && VERBS[verb].secret)) addScandal(r.scandal);
     // THE CONSEQUENCES THAT ARE STATE, not loyalty
@@ -857,6 +860,8 @@
     const T = describe(ped);
     const notableDeath = T.notable >= 0.6 || T.role || T.member;
     if (!by && !notableDeath) return null;
+    // by his own hand: who saw it, and who tells it (city/known.js)
+    if (by === "self" && CBZ.known && CBZ.known.mine) return CBZ.known.mine("kill", ped, { by: "self" });
     return act("kill", { target: ped, by: by || "unknown", blame: !!by });
   }
 

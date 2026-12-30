@@ -22,6 +22,11 @@
      missing   nobody saw anything, but a senator does not come home: a day later
                it is asked where he is
      null      nobody knows
+   WHAT THE PRESIDENT DOES HIMSELF is the same kind of record (mine()): a threat,
+   a pair of cuffs, a shot of his own. A word between him and his press secretary
+   behind a closed door is heard by nobody and stays there; said before the press
+   corps it is in the news half a minute later.
+
    The price (city/politics.js act) is paid when it happens, by how many saw it;
    what comes out later costs again (event).
 
@@ -29,7 +34,7 @@
    One and the phone (the "act" event), the crowds (the "order-known" event), and
    what brings gunmen to your gate (presidency.js, by the same "act").
 
-   PUBLIC: CBZ.known = { seers, deed, book, note, list, of, weight, claim, unclaim, audit }
+   PUBLIC: CBZ.known = { seers, hearers, deed, mine, book, note, list, of, weight, claim, unclaim, audit }
    Check: node tools/known-check.mjs
 ============================================================ */
 (function () {
@@ -71,6 +76,18 @@
     }
     return out;
   }
+  /* WHO HEARD IT: a threat is words, so whoever stood within earshot with no wall
+     between. The ones who serve him heard it too, and keep it to themselves. */
+  const HEAR_R = 11;
+  function hearers(t) {
+    const out = [], L = CBZ.cityPeds || []; if (!t || !t.pos) return out;
+    for (let i = 0; i < L.length && out.length < 12; i++) {
+      const q = L[i]; if (!q || q === t || q.dead || q._dormant || q.asleep || (q.ko || 0) > 0 || !q.pos || q.isPlayer || state(q) || q._presStaff || q._presOfficer) continue;
+      if (hyp(q.pos.x, q.pos.z, t.pos.x, t.pos.z) > HEAR_R || Math.abs((q.pos.y || 0) - (t.pos.y || 0)) > 2) continue;
+      if (!CBZ.clearLineOfFire || safe(function () { return CBZ.clearLineOfFire(q.pos.x, (q.pos.y || 0) + 1.5, q.pos.z, t.pos.x, (t.pos.y || 0) + 1.5, t.pos.z); }, true)) out.push(q);
+    }
+    return out;
+  }
   // he can still tell it: alive, free, in this world (or he told it before he left)
   function canTell(w) {
     if (!w) return false;
@@ -82,7 +99,7 @@
 
   // ---- A DEED ------------------------------------------------------------------------------------
   /* deed({ verb, how, ped | P, by, inst, rec, act, tellers, loud }) -> the record
-       how      killed | detained | refused | lost
+       how      killed | detained | threatened | refused | lost
        tellers  who else could tell it (men who refused, the one who got away)
      The price is paid here, once, by how many saw it. */
   function deed(o) {
@@ -93,12 +110,12 @@
     const T = Pol() && Pol().describe ? safe(function () { return Pol().describe(t || o.desc || { kind: "person", _desc: 1, name: r.name, title: P.title || "", notable: P.notable }); }) : null;
     if (r.notable == null) r.notable = P.notable != null ? P.notable : T ? T.notable : 0.1;
     r.title = r.title || P.title || (T && T.title) || ""; r.kind = r.kind || P.kind || (T && (T.member ? "sen" : T.gang != null ? "gang" : T.role ? "staff" : null)) || null;
-    const S = o.how === "killed" || o.how === "detained" ? (t ? seers(t, { loud: o.how === "killed" || o.loud }) : []) : [];
+    const S = o.how === "killed" || o.how === "detained" ? (t ? seers(t, { loud: o.how === "killed" || o.loud }) : []) : o.how === "threatened" && t ? hearers(t) : [];
     const n = S.length + (o.unseenTown ? Math.floor(h01("town:" + r.id + r.day) * 3.2) : 0);      // (where you were not: up to three people in the street)
     r.seen = n;
     if (o.act && Pol() && Pol().act) {
       unclaim(t);
-      safe(function () { Pol().act(o.how === "killed" ? "kill" : o.verb === "arrest" ? "arrest" : "detain", Object.assign({}, o.actOpts || {}, { target: t || o.desc, by: r.by, witnesses: n, quiet: true, keepBody: true, blame: true })); });
+      safe(function () { Pol().act(o.how === "killed" ? "kill" : o.how === "threatened" ? "threaten" : o.verb === "arrest" ? "arrest" : "detain", Object.assign({}, o.actOpts || {}, { target: t || o.desc, by: r.by, witnesses: n, quiet: true, keepBody: true, blame: true })); });
     }
     const tell = S.map(function (q) { return { ped: q }; }).concat(o.tellers || []); if (o.unseenTown && n) tell.push({ anyone: true });
     if (tell.length) pend(r, tell, o.how === "refused" ? 45 : 18, o.how === "refused" ? 80 : 35, S.length || o.unseenTown && n ? "seen" : "told");
@@ -106,16 +123,25 @@
     emit("order-done", { id: r.id, name: r.name, verb: r.verb, how: r.how, seen: n });
     return r;
   }
+  // WHAT HE DOES HIMSELF to somebody who stands before him (threaten | detain | kill)
+  function mine(verb, ped, more) {
+    if (!Pol() || !Pol().owns || !CBZ.gov || !CBZ.gov.holds) return null;
+    const h = safe(function () { return CBZ.gov.holds(); }); if (!h || h.kind !== "country" || !Pol().owns(h.id)) return null;
+    return deed(Object.assign({ verb: verb, how: verb === "kill" ? "killed" : verb === "threaten" ? "threatened" : "detained", ped: ped, by: "self", inst: "self", act: true }, more || {}));
+  }
   function pend(r, tell, a, b, known) { r.wait = known; PEND.push({ r: r, due: CLOCK + a + h01("due:" + r.id + ":" + r.day + r.how) * b, tell: tell, known: known }); }
 
   // ---- IT COMES OUT ------------------------------------------------------------------------------
-  const BY = { ss: "the President's guards", police: "police", fbi: "federal agents", cia: "men nobody can name", army: "soldiers" };
+  const BY = { self: "the President", ss: "the President's guards", police: "police", fbi: "federal agents", cia: "men nobody can name", army: "soldiers" };
   function who(r) { return r.name && (r.notable >= 0.25 || r.how !== "killed" || r.id) ? (/^(Senator|Governor)$/.test(r.title) ? r.title + " " : "") + r.name : r.gender === "f" ? "a woman" : "a man"; }
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
   function headline(r, known) {
     const n = r.seen | 0, by = BY[r.inst] || BY.ss, W = who(r), ppl = n <= 1 ? "One person saw it" : n + " people saw it";
     if (known === "missing") return [W + " has not been seen since yesterday", (r.gender === "f" ? "Her" : "His") + " office has no answer"];
-    if (r.how === "killed") return [cap(by) + " kill " + W, known === "told" ? "Somebody who was there says so" : ppl];
+    const one = r.inst === "self";                                     // (the President alone: "kills", his men: "kill")
+    if (r.how === "threatened") return [cap(by) + (one ? " threatens " : " threaten ") + W, known === "told" ? "It comes from the one who was threatened" : n <= 1 ? "One person heard it" : n + " people heard it"];
+    if (one && r.how === "detained") return [cap(by) + " handcuffs " + W, ppl];
+    if (r.how === "killed") return [cap(by) + (one ? " kills " : " kill ") + W, known === "told" ? "Somebody who was there says so" : ppl];
     if (r.how === "detained") return [W + " taken away by " + by, known === "told" ? "Somebody who was there says so" : ppl];
     if (r.how === "refused") return [r.role ? cap(roleName(r.role)) + " refuses to have " + W + (r.verb === "kill" ? " killed" : " arrested") : cap(BY[r.inst] === BY.ss || r.inst === "cia" ? "agents" : BY[r.inst] || "agents") + " refuse to " + (r.verb === "kill" ? "kill " : "arrest ") + W, "The order came from the President"];
     return [W + " says the President's men came to " + (r.verb === "kill" ? "kill " : "take ") + (r.gender === "f" ? "her" : "him"), (r.gender === "f" ? "She" : "He") + " got away"];
@@ -124,10 +150,10 @@
   function roleName(k) { return ROLE[k] || "an official"; }
   function publish(r, known) {
     r.wait = null; r.known = known; r.knownDay = day();
-    const h = headline(r, known), hard = r.how === "killed" ? 1 : r.how === "detained" ? 0.45 : r.verb === "kill" ? 0.8 : 0.3, w = hard * (0.35 + r.notable) * (known === "missing" ? 0.5 : 1);
+    const h = headline(r, known), hard = r.how === "killed" ? 1 : r.how === "detained" ? 0.45 : r.how === "threatened" ? 0.2 : r.verb === "kill" ? 0.8 : 0.3, w = hard * (0.35 + r.notable) * (known === "missing" ? 0.5 : 1);
     // what was paid when it happened was paid by who saw it; the rest is paid now
     if (known !== "seen" && Pol() && Pol().event) safe(function () { Pol().event("order-known", { all: -2.2 * w, scandal: 6 * w }); });
-    emit("act", { verb: r.how === "killed" ? "kill" : r.how === "detained" ? "detain" : "exposed", by: r.by, target: { kind: "person", name: r.name, title: r.title || "", notable: r.notable }, headline: h[0], sub: h[1], news: true, breaking: r.notable >= 0.8 && known !== "missing", reactions: [] });
+    emit("act", { verb: r.how === "killed" ? "kill" : r.how === "detained" ? "detain" : r.how === "threatened" ? "threaten" : "exposed", by: r.by, target: { kind: "person", name: r.name, title: r.title || "", notable: r.notable }, headline: h[0], sub: h[1], news: true, breaking: r.notable >= 0.8 && known !== "missing", reactions: [] });
     emit("order-known", { id: r.id, name: r.name, title: r.title || "", kind: r.kind || null, notable: r.notable, verb: r.verb, how: r.how, known: known, seen: r.seen | 0, weight: +w.toFixed(2) });
   }
   function tick() {
@@ -162,14 +188,14 @@
     for (let i = 0; i < L.length; i++) {
       const r = L[i]; if (!r.known || d - r.knownDay > (back || 12)) continue;
       if (P && (r.id === P.id || (P.sid && r.id === P.sid))) continue;
-      let v = (r.how === "killed" ? 1 : r.how === "detained" ? 0.45 : r.verb === "kill" ? 0.45 : 0.15) * (0.4 + r.notable) * (r.known === "missing" ? 0.6 : 1) * (1 - (d - r.knownDay) / 16);
+      let v = (r.how === "killed" ? 1 : r.how === "detained" ? 0.45 : r.how === "threatened" ? 0.12 : r.verb === "kill" ? 0.45 : 0.15) * (0.4 + r.notable) * (r.known === "missing" ? 0.6 : 1) * (1 - (d - r.knownDay) / 16);
       if (P && r.kind && r.kind === P.kind) v *= 1.6;                                   // one like him
       w += v; if (v > tw) { tw = v; top = r; }
     }
     return { w: w, top: top };
   }
   CBZ.known = {
-    seers: seers, deed: deed, book: book, note: note, claim: claim, unclaim: unclaim, weight: weight,
+    seers: seers, hearers: hearers, deed: deed, mine: mine, book: book, note: note, claim: claim, unclaim: unclaim, weight: weight,
     list: function (back) { const d = day(); return book().filter(function (r) { return r.known && d - r.knownDay <= (back || 12); }); },
     of: function (id) { const L = book(); for (let i = L.length - 1; i >= 0; i--) if (L[i].id === id) return L[i]; return null; },
     pending: function () { return PEND.map(function (p) { return { name: p.r.name, how: p.r.how, inSecs: Math.round(p.due - CLOCK), canTell: p.tell.filter(canTell).length }; }); },

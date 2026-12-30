@@ -16,7 +16,7 @@
        the cabinet presidency.js minted.
      • DISMISS IS ON THE PERSON. Q on the General / Director / Commissioner
        at the Situation Room table, on the press secretary, on the Chief of
-       Staff: "Dismiss". Two lines over heads ("You're done, Brandt." /
+       Staff: Order, "Fire". Two lines over heads ("You're done, Brandt." /
        "You'll regret this, sir.") and he walks. Anyone not in the room
        (the Treasury Secretary has no body): the phone's Calls contact, from
        the pocket or from the desk phone's Dial, "I need your resignation".
@@ -335,7 +335,7 @@
   function wire(p, role) {
     if (!p || !CBZ.interactions || !CBZ.interactions.registerFor) return;
     CBZ.interactions.registerFor(p, { id: "pres-dismiss-" + role, prio: 6, wheel: true, campaignSafe: true, forceYes: true,
-      label: role === "vp" ? "Ask to resign" : "Dismiss", canShow: function () { return !!seat() && !p.dead && !vacant(role); },
+      label: role === "vp" ? "Ask to resign" : "Fire", harm: true, canShow: function () { return !!seat() && !p.dead && !vacant(role); },
       onSelect: function () { dismissFace(role, p); } });
   }
 

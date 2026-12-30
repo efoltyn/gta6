@@ -753,13 +753,13 @@
     if (c.indexOf("o:") === 0) return after(offer(c.slice(2), P, W, v, m, ped));
     if (c === "l:threat") {
       const T = ped || { kind: "person", _desc: 1, name: P.name, title: P.title, notable: P.notable };
-      safe(function () { Pol().act("threaten", { target: T, by: "self", quiet: P.notable < 0.6 }); });
+      const out = threatened(P, ped, T);
       wrong(v.id, "threat", 18, 22);
       if (P.kind === "crowd") { told(v, "threat"); return after("There's a lot more of us than there are of you. I'll tell them that."); }
       if (P.role && PS() && PS().nudge) PS().nudge(P.role, -14);
       const F = fear(whoIs(v), W);
       if (F >= 45) { m.owes = clamp(m.owes + 1, 0, 3); return after("I hear you. What do you want?"); }
-      return after(P.kind === "gang" ? "You just threatened me in your own house." : "You'll be reading about this.", {});
+      return after(P.kind === "gang" ? "You just threatened me in your own house." : out ? "You'll be reading about this." : P.role ? "I work for you, " + sir() + ". You don't have to talk to me like that." : "I'll remember you said that.", {});
     }
     if (c === "l:resign") return resign(P, W, v, m);
     if (c === "l:detain") return detain(P, W, v, m, ped);
@@ -768,6 +768,14 @@
   function tells(P, W, v, n) { return n >= 2000 && !/^(?:gang|met|biz|envoy|state|crowd)$/.test(P.kind) && like(whoIs(v), W) < 30 && h01("clean:" + v.id) < 0.6; }
   function tellsAll(P, v) { wrong(v.id, "scene", 10, 0); feel({ scandal: 8, all: -1.5 }); news("exposed", P.name + " says the President offered money", ""); return "Did you just try to buy me?"; }
   function whoIs(v) { return who(v.id) || faceOf(v); }
+  /* A THREAT IS BETWEEN THE TWO OF YOU until one of you tells it (city/known.js): whoever writes for a living or leads a crowd
+     tells it, his own people keep it to themselves, and of the others whoever is not afraid of him, half the time. -> he tells it */
+  function threatened(P, ped, desc) {
+    const tell = P.kind === "press" || P.kind === "crowd" || !P.role && P.kind !== "gang" && P.notable >= 0.25 && fear(P, world()) < 45 && h01("tellthreat:" + P.id + world().day) < 0.5;
+    if (CBZ.known && CBZ.known.mine) safe(function () { CBZ.known.mine("threaten", ped || null, { P: { id: P.id, name: P.name, title: P.title, notable: P.notable, kind: P.kind, role: P.role }, desc: desc, tellers: tell ? [ped ? { ped: ped } : { anyone: true }] : [] }); });
+    else safe(function () { Pol().act("threaten", { target: desc, by: "self", quiet: true, witnesses: tell ? 1 : 0 }); });
+    return tell;
+  }
   function counter(P, W) {
     const p = price(P, W);
     if (!p || p.id === "cameras" || p.id === "peace" || p.id === "word") {
@@ -1003,13 +1011,13 @@
       wrong(P.id, "threat", 18, 22);
       if (P.role && PS() && PS().nudge) PS().nudge(P.role, -14);
       const target = { kind: "person", _desc: 1, name: P.name, title: P.title, notable: P.notable };
-      safe(function () { Pol().act("threaten", { target: target, by: "self", quiet: P.notable < 0.6 }); });
+      const out = threatened(P, null, target);
       if (P.kind === "press") return "That was on the record, President.";
       if (P.kind === "crowd") return "I'm putting you on speaker. Let them all hear it.";
       if (friendly) return "I stood up for you. I won't make that mistake again.";
       if (fear(P, world()) >= 45) return "All right. Just leave my family out of this.";
-      if (P.role) return "I'm making a record of this call, sir.";
-      return "My lawyer will be in touch.";
+      if (P.role) return "I work for you, sir. You don't have to talk to me like that.";
+      return out ? "I hope you like the front page." : "My lawyer will be in touch.";
     },
     memory: function (id) { return id ? Object.assign({}, mem(id)) : M(); },
     trapped: trapped,

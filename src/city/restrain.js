@@ -151,10 +151,8 @@
     track(ped);
     // A PRESIDENT'S OWN HANDS: cuffing somebody is a political act
     // (city/politics.js prices it off who he is; the body stays in your hands)
-    const Pol = CBZ.politics;
-    if (ped.restraint.by === "player" && Pol && Pol.act && Pol.owns && CBZ.gov && CBZ.gov.holds) {
-      try { const h = CBZ.gov.holds(); if (h && h.kind === "country" && Pol.owns(h.id)) Pol.act("detain", { target: ped, by: "self", keepBody: true }); } catch (e) {}
-    }
+    // who saw it decides what is known of it (city/known.js)
+    if (ped.restraint.by === "player" && CBZ.known && CBZ.known.mine) { try { CBZ.known.mine("detain", ped); } catch (e) {} }
     // hands are tied: whatever they were holding hits the pavement, unless the
     // officer bags it (city/custody.js: `seize` keeps it as evidence)
     if (ped.armed && ped.weapon && CBZ.cityDropWeapon && !(opts && opts.seize)) {
@@ -1195,7 +1193,7 @@
   });
   I.register("pedheld", {
     id: "rs-hand-rob", needsPockets: true, slot: "i", prio: 88, bad: true,
-    canShow: (p) => !p.dead && p.kind !== "cop" && (!p.robbed || (p._milli && !p._milliShaken)),
+    canShow: (p) => !p.dead && p.kind !== "cop" && (heldTarget() || {}).kind !== "carry" && (!p.robbed || (p._milli && !p._milliShaken)),
     label: (p) => (p._milli && !p._milliShaken && p._milliBag)
       ? ("Shake down $" + Math.round(p._milliBag).toLocaleString("en-US"))
       : "Rob",
@@ -1250,19 +1248,19 @@
   // your own collar keeps every verb, theirs offers none of them
   function stateHas(p) { const j = CBZ.custody && CBZ.custody.jobOf ? CBZ.custody.jobOf(p) : null; return !!(j && !j.opts.handsOff); }
   I.register("ped", {
-    id: "rs-march", slot: "e", prio: 85, koOk: true,
+    id: "rs-march", slot: "e", prio: 85, koOk: true, anyone: true, campaignSafe: true,
     canShow: (p, ctx) => st(p) === "cuffed" && !ctx.driving && !stateHas(p),
     label: "March",
     onSelect: (p) => escort(p),
   });
   I.register("ped", {
-    id: "rs-stand", slot: "e", prio: 85, koOk: true,
+    id: "rs-stand", slot: "e", prio: 85, koOk: true, anyone: true, campaignSafe: true,
     canShow: (p) => st(p) === "escorted" && !stateHas(p),
     label: "Halt",
     onSelect: (p) => stand(p),
   });
   I.register("ped", {
-    id: "rs-stuff", slot: "i", prio: 85, bad: true, koOk: true,
+    id: "rs-stuff", slot: "i", prio: 85, bad: true, koOk: true, anyone: true, campaignSafe: true,
     canShow: (p, ctx) => (st(p) === "escorted" || st(p) === "cuffed") && !ctx.driving && !stateHas(p) && !!nearOwnCar(ctx.pos.x, ctx.pos.z),
     label: "Stuff in",
     onSelect: (p, ctx) => { const car = nearOwnCar(ctx.pos.x, ctx.pos.z); if (car) seat(p, car); },
@@ -1270,7 +1268,7 @@
   // CALL IT IN: a unit drives up for the man you have cuffed; you put him in
   // the back (Stuff in) and it takes him away (city/custody.js)
   I.register("ped", {
-    id: "rs-call-unit", slot: "j", prio: 84, koOk: true,
+    id: "rs-call-unit", slot: "j", prio: 84, koOk: true, anyone: true, campaignSafe: true,
     // (only a man with a radio and a department behind it: an officer, or the
     // President's detail. A gangster with a man in tape has nobody to call.)
     canShow: (p, ctx) => (st(p) === "cuffed" || st(p) === "escorted") && p.restraint.by === "player" && !ctx.driving &&
@@ -1283,7 +1281,7 @@
     },
   });
   I.register("ped", {
-    id: "rs-cut-loose", slot: "l", prio: 85, koOk: true,
+    id: "rs-cut-loose", slot: "l", prio: 85, koOk: true, anyone: true, campaignSafe: true,
     canShow: (p) => (st(p) === "cuffed" || st(p) === "escorted") && !stateHas(p),
     label: "Cut loose",
     onSelect: (p) => release(p),

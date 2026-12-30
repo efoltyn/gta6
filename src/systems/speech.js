@@ -373,6 +373,7 @@
     } else {
       if (!headOf(s.spk, s.opts, HEAD)) { s.el.style.visibility = "hidden"; return; }
       V.set(HEAD.x, HEAD.y, HEAD.z).project(cam);
+      if (isPlayer(s.spk) && firstPerson()) { V.x = 0; V.y = 0.62; V.z = 0; }          // (through his own eyes he has no head: his words stand over what he looks at)
       const behind = V.z > 1;
       let nx = V.x, ny = V.y;
       if (behind) { nx = -nx; ny = -ny; }

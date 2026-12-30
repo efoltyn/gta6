@@ -341,7 +341,7 @@
     return function (p) {
       const I = CBZ.interactions; if (!I || !I.registerFor) return; const ok = function () { return A.p === p && !p.dead && !A.leaving && !A.busy && CC.seated() && CC.quiet(); };
       I.registerFor(p, { id: "wing-talk-" + A.j.key, slot: "e", prio: 14, campaignSafe: true, forceYes: true, label: "Talk", canShow: ok, onSelect: function () { talk(A); } });
-      I.registerFor(p, { id: "wing-dismiss-" + A.j.key, prio: 5, wheel: true, campaignSafe: true, forceYes: true, label: "Dismiss", canShow: ok, onSelect: function () { dismiss(A); } });
+      I.registerFor(p, { id: "wing-dismiss-" + A.j.key, prio: 5, wheel: true, campaignSafe: true, forceYes: true, harm: true, label: "Fire", canShow: ok, onSelect: function () { dismiss(A); } });
     };
   }
   // he says what he thinks, as far as he dares; the ear of the house hears who is on the way out

@@ -11,6 +11,7 @@
      E. a man who said no to you may tell it, by what he thinks of you
      F. somebody who got away tells it himself
      G. a load in the middle
+     H. what the President does himself: a threat behind a closed door is no news
    Exit 0 = ok.
 ============================================================ */
 import { world } from "./lib/hunt-world.mjs";
@@ -52,6 +53,15 @@ console.log("F. he got away");
 console.log("G. a load");
 {
   const W = W_(), t = W.mkPed("Dale Morrow", 14, 0, { job: "plumber", dead: true }), a = W.mkPed("Ann", 18, 3, { job: "clerk" }); a.group.rotation.y = -Math.PI / 2; W.CBZ.known.deed({ verb: "kill", how: "killed", ped: t, by: "president", inst: "ss" }); const Y = W_({ memory: JSON.parse(JSON.stringify(W.memory)) }); Y.secs(30); ok(news(Y).length === 1, "saved before it was told, loaded: it still comes out: " + (news(Y)[0] || {}).h);
+}
+console.log("H. he does it himself");
+{
+  const seat = (o) => { const W = W_(o); W.CBZ.gov = { holds: () => ({ kind: "country", id: "republic" }) }; W.CBZ.politics.owns = () => true; return W; };
+  const room = [[8, -6, 30, -6], [8, 6, 30, 6], [30, -6, 30, 6], [8, -6, 8, 6]], sec = (W) => W.mkPed("Imani Sato", 14, 0, { job: "press secretary", _presStaff: "press", _iOnly: true });
+  { const W = seat({ walls: room }), t = sec(W); for (let i = 0; i < 6; i++) W.mkPed("Reporter " + i, 10 + i * 2, 9, { job: "reporter" }); W.CBZ.known.mine("threaten", t); W.secs(200); const A = W.acts.filter((a) => a.verb === "threaten"); ok(!news(W).length && A.length === 1 && A[0].witnesses === 0 && A[0].quiet === true, "the press secretary threatened behind a closed door, six reporters outside it: no news, nobody the wiser"); }
+  { const W = seat({ walls: room }), t = sec(W); for (const j of ["chief", "aide"]) W.mkPed("Staff " + j, 17, 2, { job: "aide", _presStaff: j }); W.CBZ.known.mine("threaten", t); W.secs(200); ok(!news(W).length, "his own staff hear it and keep it to themselves"); }
+  { const W = seat(), t = sec(W); for (let i = 0; i < 3; i++) W.mkPed("Reporter " + i, 12 + i * 2, 4, { job: "reporter" }); W.CBZ.known.mine("threaten", t); W.secs(10); const at = news(W).length; W.secs(60); const N = news(W)[0]; ok(!at && N && /President threatens/.test(N.h) && /3 people heard/.test(N.s), "before three reporters: not at once, then " + (N && N.h) + ". " + (N && N.s)); }
+  { const W = seat({ walls: room }), t = W.mkPed("Dale Morrow", 14, 0, { job: "plumber", dead: true }); W.CBZ.known.mine("kill", t); W.secs(200); ok(!news(W).length, "shot by his own hand where nobody sees or hears it: nobody knows"); }
 }
 const long = []; { const W = W_(), K = W.CBZ.known; for (const how of ["killed", "detained", "refused", "lost"]) for (const inst of ["ss", "police", "fbi", "cia", "army"]) { K.deed({ verb: how === "detained" ? "detain" : "kill", how, P: { id: "x" + how + inst, name: "Persephone Lindqvist", title: "Senator", notable: 0.7, gender: "f" }, by: "president", inst, tellers: [{ anyone: true }] }); } W.secs(140); for (const n of news(W)) if (n.h.length > 78 || /[—–·•]/.test(n.h + n.s) || n.h[0] !== n.h[0].toUpperCase()) long.push(n.h); ok(!long.length && news(W).length === 20, "twenty headlines, short and plain: " + (long[0] || news(W)[3].h)); }
 console.log((fails ? "KNOWN: " + fails + " FAILED, " : "KNOWN: OK ") + passes + " passed");

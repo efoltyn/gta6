@@ -196,9 +196,8 @@
 #survVerbs.wc{ right: var(--wc-right); bottom: var(--wc-bottom); gap: 8px; align-items: stretch; }
 #survVerbs.wc .svbtn{ min-width: 132px; max-width: 210px; background: rgba(9,15,24,.82); border-color: rgba(127,231,255,.42); }
 #survVerbs.wc .svbtn:first-child{ border-color: #7fe7ff; background: rgba(14,40,58,.88); }
-#survVerbs.wc .svbtn.more{ min-height: 0; height: 40px; border-color: rgba(255,255,255,.3); font-size: 14px; }
 #survVerbs.wc .sv-who{ max-width: 210px; margin-bottom: 0; }
-@media (max-height: 480px){ #survVerbs.wc{ gap: 6px; } #survVerbs.wc .svbtn.more{ height: 40px; } }
+@media (max-height: 480px){ #survVerbs.wc{ gap: 6px; } }
 
 /* 3. THE PRISON'S PEOPLE: on touch a tapped man's verbs sit in the dock left
    of the thumb cluster (css/hud.css .wprompt.wdock; the spot is derived from

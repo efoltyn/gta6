@@ -399,7 +399,7 @@
        a screen with a mouse   right of the crosshair, downward from it, the likeliest on top
      o.W, o.H  the glass     o.fire  FIRE's rect     o.bar, o.exit  the hotbar's and the way out's rects or null
      o.deck    [rect] the controls of a vehicle, null on foot
-     -> { x, y, rows }  touch: x the RIGHT edge, y the BOTTOM edge, rows how many words stand there (3 at most)
+     -> { x, y, rows }  touch: x the RIGHT edge, y the BOTTOM edge, rows how many words there is room for (6 at most)
         mouse: x the LEFT edge, y the TOP edge */
   const WORD_H = function (W, H) { return H <= 480 ? 42 : W >= 700 && H >= 550 ? 58 : 48; };
   function wordPlace(o) {
@@ -416,7 +416,7 @@
       else { x = Math.round(f.x - gap - inner - 12); y = Math.round(o.bar ? o.bar.y - 10 : f.y + f.h); }
     }
     if (o.exit && !(up && o.deck) && o.exit.x < x && o.exit.x + o.exit.w > x - 190 && o.exit.y < y && o.exit.y + o.exit.h > y - 3 * wh - 2 * wg) over(o.exit);
-    const fit = Math.max(1, Math.floor((y - (up ? 60 : 44) - 22 + wg) / (wh + wg))); return { x: x, y: y, rows: Math.min(3, fit) };
+    const fit = Math.max(1, Math.floor((y - (up ? 60 : 44) - 22 + wg) / (wh + wg))); return { x: x, y: y, rows: Math.min(6, fit) };
   }
   const api = { wordPlace: wordPlace, lampsFit: lampsFit, boostFit: boostFit, exitSlot: exitSlot, deck: deck, flightDeck: flightDeck, STORE_CELL: STORE_CELL, overlaps: overlaps, inside: inside };
   if (typeof module === "object" && module && module.exports) module.exports = api;

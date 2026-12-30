@@ -585,7 +585,7 @@
      column, on the keys, on a tap.
        an option with   next: (t, ctx) => set        (instead of onSelect, or after it)
        from anywhere    CBZ.interactions.then(t, set, o)
-         set   [{ id, label, fn, bad, say, next }], three at the most
+         set   [{ id, label, fn, bad, say, next }], four at the most
          o     { name, reach: metres (4.5), secs: how long it stands unanswered (20), armed: with a gun in the hand too, seat: in a car }
      They go when one of them is said (whose own `next`, or a `then` in its fn, hangs the following), when he walks off, when
      the one they hang on is dead or down, and when the time is up. */
@@ -593,7 +593,7 @@
   const posOf = (t) => t && (t.pos || (t.x != null ? t : null));
   function then(t, set, o) {
     o = o || {}; const L = (typeof set === "function" ? set(t) : set || []).filter(Boolean); if (!t || !L.length) { STEP = null; dirty = true; return false; }
-    if (L.length > (o.security ? 4 : 3)) console.warn("[one word leads to the next] " + L.length + " words at once: " + L.map((v) => typeof v.label === "function" ? "?" : v.label).join(", "));
+    if (L.length > 4) console.warn("[one word leads to the next] " + L.length + " words at once: " + L.map((v) => typeof v.label === "function" ? "?" : v.label).join(", "));
     const S = STEP = { t: t, o: o, until: nowS() + (o.secs || 20), was: !!t.dead, opts: null };
     S.opts = L.map((v, i) => ({ fromStep: true, id: v.id || "next-" + i, label: v.label, bad: !!v.bad, harm: !!v.harm, say: v.say, slot: "ef"[i] || "", thumb: true, forceYes: true, campaignSafe: true, prio: 900 - i, canShow: v.canShow, next: v.next, head: !!v.head, nextName: v.nextName || o.name, nextArmed: v.nextArmed || o.armed,
       onSelect: function (q, ctx) { if (STEP === S) STEP = null; if (v.fn) v.fn(q, ctx); } }));
@@ -615,7 +615,7 @@
   }
   function stepWords(seat) {
     const S = stepLives(); if (!S || !!S.o.seat !== !!seat) return null; const L = stepFor(S.t); if (!L) return null; const ctx = buildCtx();
-    return { name: stepHeading(S), security: S.o.security, set: L.map((o) => ({ id: o.id, label: sayHTML(String(labelOf(o, S.t, ctx) || "")), fn: function () { fireOn({ t: S.t, layers: [], d: 0 }, o); } })) };
+    return { name: stepHeading(S), set: L.map((o) => ({ id: o.id, label: sayHTML(String(labelOf(o, S.t, ctx) || "")), fn: function () { fireOn({ t: S.t, layers: [], d: 0 }, o); } })) };
   }
   function gatedPool(cand, ctx) {
     const t = cand.t, gp = !!cand.gunpoint;
@@ -625,7 +625,8 @@
     // the detail) offers only his own verbs, never the street's. An option
     // flagged `anyone` still reaches him: the President's orders about a man
     // (city/orders.js Attack / Detain) work on literally anyone.
-    const only = !!(t && t._iOnly);
+    // (WHOEVER IS IN YOUR HANDS IS IN YOUR HANDS, whatever he does for a living: a press secretary by the collar had one word, "Dismiss")
+    const inHands = cand.layers.indexOf("pedheld") >= 0, only = !!(t && t._iOnly) && !inHands;
     // `_iBout`: a man you are in a sanctioned bout with (games/boxing.js).
     // Mid-fight he is your opponent and nothing else: not even the `anyone`
     // verbs (Threaten, Kill) reach him, only what the bout hangs on him.
@@ -644,7 +645,7 @@
       // Remote players and battle units have their own authority and
       // equipment. Share only the four orders that act on these bodies.
       if (ln === "ped:security") {
-        for (const o of layers.ped || []) if (/^order-(shoot|detain|kill|call-off)$/.test(o.id) && (!ko || o.koOk)) pool.push(o);
+        for (const o of layers.ped || []) if (/^order-(detain|kill|call-off)$/.test(o.id) && (!ko || o.koOk)) pool.push(o);
         continue;
       }
       const a = layers[ln];
@@ -654,7 +655,7 @@
       else if (R) { for (let i = 0; i < a.length; i++) if (R.allows(role, a[i]) && (!ko || a[i].koOk)) pool.push(a[i]); }
       else { for (let i = 0; i < a.length; i++) if (!ko || a[i].koOk) pool.push(a[i]); }
     }
-    if (t && t._iopts) {
+    if (t && t._iopts && !inHands) {
       for (let i = 0; i < t._iopts.length; i++) if (!ko || t._iopts[i].koOk) pool.push(t._iopts[i]);
     }
     if (cand.zone && cand.zone.options) pool = pool.concat(cand.zone.options);
@@ -851,7 +852,7 @@
     if (!opt.head) rememberChoice(t, verb, true);              // (a word that only leads to another is no deed)
     const person = !!opt.next && (isPedCand(cand) || !!(STEP && STEP.t === t && STEP.o.person));
     if (opt.onSelect) opt.onSelect(t, ctx);
-    if (opt.next) then(t, opt.next(t, ctx), { person, security: opt.id === "to-security", name: named && named.t === t && named.name || opt.nextName || (cand.kind ? cardName(cand) : ""), armed: opt.nextArmed });
+    if (opt.next) then(t, opt.next(t, ctx), { person, name: named && named.t === t && named.name || opt.nextName || (cand.kind ? cardName(cand) : ""), armed: opt.nextArmed });
     dirty = true;              // verbs change state → re-resolve next pass
     return true;
   }
@@ -1365,8 +1366,8 @@
      and its three words, whoever asks: the keys' card, the column by the thumb, a tap. Whether it stands there of itself (he
      walks up) or because he was tapped changes nothing on it.
      listOf(cand) -> [{ opt, label, bad, key }]      cardOf(cand) -> { cand, t, name, set: [{ id, label, fn }] } or null */
-  // Only a full Security page can use the fourth option key.
-  function rowLimit(cand) { return STEP && STEP.o.security && STEP.t === cand.t ? 4 : 3; }
+  // (three words and the hands: city/peoplewords.js. With somebody in one's hands all there is to do with him)
+  function rowLimit(cand) { return cand.layers && cand.layers.indexOf("pedheld") >= 0 ? 7 : 5; }
   function listOf(cand) {
     if (!cand) return []; const ctx = buildCtx(), r0 = resolveRows(cand, ctx), rows = r0 ? finishRows(cand, r0, ctx) : null; if (!rows) return [];
     return rows.filter((r) => r.opt && !r.alias && !r.opt.silent).slice(0, rowLimit(cand)).map((r) => ({ opt: r.opt, label: r.proposal || r.label, bad: !!r.bad, key: r.hold ? "hold " + r.key : r.key }));
@@ -1667,7 +1668,7 @@
       if (!own.length && !deals && !desk && !bound || !c.layers || c.layers.indexOf("ped") < 0 || c.gunpoint || c.d > REACH + 0.3 || c.d >= bd || isDownCand(c)) continue;
       ctx = ctx || buildCtx();
       let pool = null; try { pool = gatedPool(c, ctx); } catch (e) { pool = null; }
-      const L = (pool || []).filter((o) => !o.silent && (o.thumb && (deals && c.d <= first + 0.5 || bound) || o.offer && own.indexOf(o) >= 0)).slice(0, 3);      // (in their order: city/peoplewords.js, what is his own first)
+      const L = (pool || []).filter((o) => !o.silent && (o.thumb && (deals && c.d <= first + 0.5 || bound) || o.offer && own.indexOf(o) >= 0)).slice(0, 4);      // (in their order: city/peoplewords.js, what is his own first)
       const q = lies(c.t.pos ? c.t.pos.x : null, c.t.pos ? c.t.pos.z : null);
       const S = desk && q.f > 0.45 && (pool || []).some((o) => serves(o, c)), rank = c.d + (L.length ? 0 : 10); if (!L.length && !S || rank >= bd) continue;            // (who asks him something before who only sells)
       const W = cardOf(c); if (!W) continue; bd = rank; askDock.v = { cand: c, t: c.t, own: L.some((o) => own.indexOf(o) >= 0), desk: S, s: nigh(q), name: W.name, set: W.set, off: W.off };
@@ -1757,7 +1758,7 @@
     // at the booking desk his hands are tied, and he can still say how it is paid
     if (g.state === "playing" && P && !P.dead && CBZ.cityBailWords) { let W = null; try { W = CBZ.cityBailWords(); } catch (e) { W = null; } if (W) { H.dock.show(W.set, { name: W.name }); handDock = true; return; } }
     // (what follows from the word he has just said comes before everything else)
-    if (STEP && g.state === "playing" && P && !P.dead && !CBZ.cityMenuOpen) { const W = stepWords(!!P.driving); if (W) { H.dock.show(W.set, { name: W.name, seat: !!P.driving, security: W.security }); handDock = true; return; } }
+    if (STEP && g.state === "playing" && P && !P.dead && !CBZ.cityMenuOpen) { const W = stepWords(!!P.driving); if (W) { H.dock.show(W.set, { name: W.name, seat: !!P.driving }); handDock = true; return; } }
     if (g.state === "playing" && P && !P.dead && P.driving) { const C = chosen(), W = C && cardOf(C); if (W) { H.dock.show(W.set, { name: W.name, seat: true }); handDock = true; return; } }
     // IN A SEAT the hands have nothing to offer, but whoever rides may still be asked something, or have something to say to
     // whoever drives: a function that says so itself (fn.seated) has its words over the way out
@@ -1805,7 +1806,7 @@
     // when he is nearer to where he looks. A small thing waits till nobody is left)
     const fists = (P._fighting || 0) > 0, thing = !P.driving && !fists ? thingNear() : null, body = thing ? bodyVerbsFor(null) : null;
     // (at the desk with somebody in his hands: what the desk is for, and to let him go; what else he can do with him is there again a step away)
-    if (thing && inHands) { const S = r.set || [], n = Math.max(1, 3 - thing.set.length); H.dock.show(thing.set.concat(S.length <= n ? S : S.slice(0, n - 1).concat(S[S.length - 1])), { name: thing.name, off: r.off }); handDock = true; return; }
+    if (thing && inHands) { const S = r.set || [], n = Math.max(1, 4 - thing.set.length); H.dock.show(thing.set.concat(S.length <= n ? S : S.slice(0, n - 1).concat(S[S.length - 1])), { name: thing.name, off: r.off }); handDock = true; return; }
     if (thing && !thing.last && !(asks && (asks.own || asks.s <= thing.s)) && !(body.set.length && body.d < thing.d)) { H.dock.show(thing.set, { name: thing.name }); handDock = true; return; }
     if (asks && asks.desk && !fists) { H.dock.show(asks.set, { name: asks.name, t: asks.t, off: asks.off }); handDock = true; return; }
     if (!r && !(CBZ.cityHasGun && CBZ.cityHasGun())) {
@@ -1845,7 +1846,7 @@
     if (!t || ((!set || !set.length) && !ask)) { const W = gunUp && !inHands ? aimNear() || thing : thing; if (W && (W.last || W !== thing)) { H.dock.show(W.set, { name: W.name }); handDock = true; } else handsDockOff(); return; }
     const nm = card ? card.name : cardName({ t: t, kind: inHands ? "pedheld" : "ped", layers: ["ped"] });
     if (ask) { H.dock.show(ask.set, { name: ask.name, t: ask.t, off: ask.off }); handDock = true; return; }
-    H.dock.show(set, { name: typeof nm === "string" ? nm : "", t: t, off: r ? r.off : undefined, low: !inHands && !!r && r.kind === "free" });
+    H.dock.show(set, { name: typeof nm === "string" ? nm : "", t: t, held: inHands, off: r ? r.off : undefined, low: !inHands && !!r && r.kind === "free" });
     handDock = true;
   });
   CBZ.onAlways(96.1, function () { if (handDock && (!econ() || g.state !== "playing")) handsDockOff(); });
@@ -1861,6 +1862,9 @@
     wheelCand: function () { return current || insideCand; },
     hasSlot: hasSlot,
     _raw: function (c) { return gatedPool(c, buildCtx()).filter((o) => !o.speak).map((o) => o.id); },      // (a read, for tools)
+    // everything that is possible with him now, on the card or not (city/sayline.js: what one says is done all the same)
+    allOf: function (c) { const L = c ? gatedPool(c, buildCtx()) : null; return L && L._raw || L || []; },
+    _zones: function () { return zones; },
     listOf: listOf, cardOf: cardOf, touchOn: touchOn, choose: choose, chosen: chosen, fireOn: fireOn,
     // The wheel shares the person card. Things keep their full label here.
     titleOf: function (cand) {

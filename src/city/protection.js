@@ -4008,7 +4008,7 @@
     longShot: longShot,
     setGateOverrun: setGateOverrun,
     gateDefenseCount: gateDefenseCount,
-    relieve: relieve, giveGround: giveGround, fallBack: fallBack, his: his,
+    relieve: relieve, inHouse: houseAt, giveGround: giveGround, fallBack: fallBack, his: his,
     challenged: challenged,
     _presidential: presidentialProbe,
     serialize: function () {

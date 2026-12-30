@@ -203,7 +203,7 @@
     return D.el;
   }
   /* IN GANG CITY AND ON THE FRONTIER IT IS THE COLUMN OF THE WORDS (css: #survVerbs.wc; its one place: touch_layout.js
-     wordPlace). Three at the most, the likeliest lowest. There is no word for "the rest" (owner, 2026-12-23): what
+     wordPlace). Four at the most, the likeliest lowest, and all of them for whom one has in one's hands. There is no word for "the rest" (owner, 2026-12-23): what
      follows from a word comes after it, city/interactions.js `next`. A word that cannot be used where he stands is not
      there (it stood there pale). What hangs on a thing in the world, a car's door, a lift's button, a boot (systems/
      interactions.js pins), stands in the same column and not on the thing: over what a person or a counter has to say,
@@ -212,9 +212,6 @@
   const col = () => !!(CBZ.game && CBZ.game.mode === "city");
   const over = {};      // (who had more words than there is room for: the likeliest stood there. tools read it: handVerbs.over())
   function columnOf(M, pins, rows) {
-    // Match the fourth key on a full Security page. A smaller final
-    // button keeps the three commands in their usual positions.
-    if (M.o.security && M.set.length === 4) rows = 4;
     const off = M.o.off || OFF_NONE, all = M.set.filter((v) => !off[v.id]), mine = {}, P = ((all.forEach((v) => { mine[String(v.label).replace(/<[^>]+>/g, "")] = 1; }), pins) || []).filter((v) => !mine[String(v.label).replace(/<[^>]+>/g, "")]).slice(0, all.length ? Math.min(1, Math.max(0, rows - all.length)) : rows);
     if (all.length > rows) over[(M.o.name || "") + ": " + all.map((v) => String(v.label).replace(/<[^>]+>/g, "")).join(" | ")] = 1;
     const L = all.slice(0, rows - P.length);
@@ -230,7 +227,7 @@
     if (wc && document.body.classList && document.body.classList.contains("cine-prompt-open")) { away(); return; }
     const o = M.o, now = wall(), el = dockEl(), B = CBZ.byThumb, up = el.classList.contains("show"), swim = !!o.swim, at = wc && CBZ.wordPlace ? CBZ.wordPlace() : null;
     // (an offer stands alone, Accept and Reject: a car door beside it had pushed Reject away)
-    const offer = M.set.some((v) => v.label === "Reject"), set = wc ? columnOf(M, D.main && !offer ? D.pins : null, at ? at.rows : 3) : M.set, off = wc ? o.faint || OFF_NONE : o.off || OFF_NONE, nm = o.name || "";
+    const offer = M.set.some((v) => v.label === "Reject"), set = wc ? columnOf(M, D.main && !offer ? D.pins : null, Math.min(at ? at.rows : 3, o.held ? 6 : 4)) : M.set, off = wc ? o.faint || OFF_NONE : o.off || OFF_NONE, nm = o.name || "";
     if (!set.length) { away(); return; }
     let key = (swim ? "swim:" : wc ? "wc:" : "") + nm + "#";
     for (let i = 0; i < set.length; i++) key += set[i].label + (off[set[i].id] ? "~" : "") + "|";
@@ -242,7 +239,7 @@
       // column-reverse: the last child sits on top, so the name rides above
       // the buttons (none in the water: the swim verb has no person)
       el.innerHTML = set.map((v, i) =>
-        '<button class="svbtn' + (o.security && i === 3 ? " more" : "") + (off[v.id] ? " off" : "") + '" type="button" data-i="' + i + '">' + v.label + "</button>").join("") +
+        '<button class="svbtn' + (off[v.id] ? " off" : "") + '" type="button" data-i="' + i + '">' + v.label + "</button>").join("") +
         (nm ? '<div class="sv-who"></div>' : "");
       if (nm) el.querySelector(".sv-who").textContent = nm;
       el.classList.toggle("swim", swim); el.classList.toggle("wc", wc);

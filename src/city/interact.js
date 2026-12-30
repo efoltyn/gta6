@@ -1574,8 +1574,8 @@
   });
 
   // ---- GUNPOINT (needsGunDrawn): the HOSTAGE demands ----
-  I.register("ped:civ", { id: "gp-rob", needsPockets: true, slot: "i", needsGunDrawn: true, bad: true, canShow: (p) => !isKo(p) && !isChildPed(p), label: "Rob", onSelect: (p) => mug(p) });
-  I.register("ped:civ", { id: "gp-hostage", slot: "j", needsGunDrawn: true, bad: true, canShow: (p) => !isKo(p) && !isChildPed(p) && !(CBZ.cityPlayerHostage && CBZ.cityPlayerHostage()), label: "Grab", onSelect: (p) => CBZ.cityTakeHostage && CBZ.cityTakeHostage(p) });
+  I.register("ped:civ", { id: "gp-rob", anyone: true, campaignSafe: true, needsPockets: true, slot: "i", needsGunDrawn: true, bad: true, canShow: (p) => !isKo(p) && !isChildPed(p), label: "Rob", onSelect: (p) => mug(p) });
+  I.register("ped:civ", { id: "gp-hostage", anyone: true, campaignSafe: true, slot: "j", needsGunDrawn: true, bad: true, canShow: (p) => !isKo(p) && !isChildPed(p) && !(CBZ.cityPlayerHostage && CBZ.cityPlayerHostage()), label: "Grab", onSelect: (p) => CBZ.cityTakeHostage && CBZ.cityTakeHostage(p) });
   I.register("ped:civ", { id: "gp-ransom", needsPockets: true, slot: "k", needsGunDrawn: true, bad: true, canShow: (p) => !isKo(p) && !isChildPed(p), label: "Ransom", onSelect: (p) => demandRansom(p) });
   // A VERB THE ATTACK BUTTON ALREADY DOES IS NEVER A KEY (owner 2026-10-22:
   // "Punch as one of IJKL is dumb because pressing the attack button is
@@ -1596,7 +1596,7 @@
     label: "Promote",
     onSelect: (p) => CBZ.cityPlayerGangPromote(p),
   });
-  I.register("ped:civ", { id: "ped-mug", needsPockets: true, slot: "i", prio: 10, bad: true, canShow: (p) => !isKo(p), label: "Mug", onSelect: (p) => mug(p) });
+  I.register("ped:civ", { id: "ped-mug", needsPockets: true, slot: "i", prio: 10, bad: true, canShow: (p) => !isKo(p), label: "Rob", onSelect: (p) => mug(p) });
 
   // ---- LIVING PED, slot J ----
   // (your gang member's Hold / Follow are city/orders.js's, one verb each)
