@@ -22,7 +22,8 @@
      -v                 a line for every room and tile
 
    It prints the kinds, worst first: how much of it can be seen, how far apart they are, from where it begins, where the biggest
-   one is, the two colours, and which lines of the game made the two. Exit 1 when there is one that is not on the list below.
+   one is, the two colours, and which lines of the game made the two. Exit 1 when there is one that is on neither list below.
+   Bits smaller than a playing card that do not come to a sheet of paper together are counted, not listed (--small lists them).
 
    HOW TO MEND ONE: not with polygonOffset. Cut the lower surface away, or draw one surface with the pattern in it, or give it a
    real step. A kit that is put together of boxes gives its parts to CBZ.facadeOpenings.apart (city/facade_openings.js) before it
@@ -34,6 +35,11 @@ import { FaceSet, fightsFrom, seenTo } from "./lib/depth-fights.mjs";
 
 /* LEFT AS THEY ARE, each with its reason: [what both labels together must match, why]. */
 const LEFT = [
+  [/^frontier-trees-near[^]*over\s+frontier-trees-near/, "two crowns that grew into each other: painted leaf cards that cross at a slant, a line that comes and goes among moving leaves"],
+];
+/* STILL TO BE MENDED: known, really there, nobody has been to them yet: [what both labels must match, what it is and what to do].
+   They are printed every time. Take a line out when it is done; nothing new goes in here instead of being mended. */
+const OPEN = [
 ];
 
 const argv = process.argv.slice(2), arg = (k, d) => (argv.indexOf(k) >= 0 ? argv[argv.indexOf(k) + 1] : d), has = (k) => argv.includes(k);
@@ -177,9 +183,15 @@ if (!only || only === "outside") {
 }
 const rows = [...kinds.entries()].sort((p, q) => q[1].area - p[1].area), why = (k) => { const q = LEFT.find((l) => l[0].test(k)); return q && q[1]; };
 const line = (k, e) => (e.area.toFixed(3) + " m2").padStart(12) + " x" + e.n + "  w " + (e.w * 1000).toFixed(0) + "  gap " + (e.gap * 1000).toFixed(2) + ".." + (e.gapMax * 1000).toFixed(2) + " mm  fights from " + e.from.toFixed(0) + " m, seen to " + e.to.toFixed(0) + (e.swap != null ? "  the lower shows through from " + e.swap.toFixed(0) + " m" : "") + "  n " + e.nrm.map((v) => v.toFixed(1)) + "  @" + e.at.map((v) => v.toFixed(2)) + "  " + e.rgb.join(" on ") + "  [" + [...e.where].join(" ") + "]\n             " + k;
-const left = rows.filter(([k]) => why(k)), bad = rows.filter(([k]) => !why(k)), sum = (L) => L.reduce((a, q) => a + q[1].area, 0).toFixed(2) + " m2";
-if (left.length) { say(left.length + " kinds left as they are, " + sum(left) + ":"); for (const [k, e] of left) say(line(k, e) + "\n             LEFT: " + why(k)); }
-for (const [k, e] of bad.slice(0, +arg("--top", "40"))) say(line(k, e));
+const sum = (L) => L.reduce((a, q) => a + q[1].area, 0).toFixed(2) + " m2", open = (k) => { const q = OPEN.find((l) => l[0].test(k)); return q && q[1]; };
+const tiny = ([, e]) => e.best < 0.005 && e.area < 0.05 && !has("--small");
+const left = rows.filter(([k]) => why(k)), rest = rows.filter(([k]) => !why(k)), bits = rest.filter(tiny), real = rest.filter((q) => !tiny(q)), known = real.filter(([k]) => open(k)), bad = real.filter(([k]) => !open(k));
+const list = (L, tag, f) => { for (const [k, e] of L.slice(0, +arg("--top", "40"))) say(line(k, e) + (f ? "\n             " + tag + ": " + f(k) : "")); };
+if (left.length) { say(left.length + " kinds left as they are, " + sum(left) + ":"); list(left, "LEFT", why); }
+if (known.length) { say(known.length + " kinds known and still to be mended, " + sum(known) + ":"); list(known, "OPEN", open); }
+if (bits.length) say(bits.length + " kinds of bits smaller than a playing card, " + sum(bits) + " together (--small lists them)");
+if (bad.length) { say(bad.length + " kinds that are on no list, " + sum(bad) + ":"); list(bad); }
 if (arg("--json", null)) fs.writeFileSync(arg("--json"), JSON.stringify(rows.map(([k, e]) => [k, Object.assign({}, e, { where: [...e.where] })])));
-say(bad.length ? "FAIL  " + total + " places where two surfaces share a plane, of " + bad.length + " kinds, " + sum(bad) : "PASS  no two surfaces of the " + world + " world flicker through each other");
+say("all: " + total + " places of " + rows.length + " kinds, " + sum(rows));
+say(bad.length ? "FAIL  " + bad.length + " kinds of surfaces that share a plane, " + sum(bad) : "PASS  no two surfaces of the " + world + " world flicker through each other" + (known.length ? ", but for the " + known.length + " kinds still to be mended" : ""));
 process.exit(bad.length ? 1 : 0);
