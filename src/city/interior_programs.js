@@ -5240,26 +5240,26 @@
       F.fplane(ff.kind, c.d0 + B, c.d1 - B, c.l1 - B, c.l1, FIN_FLOOR, ff.border);
     }
   }
-  // A RUG: a woven field and its border, laid on the finished floor, topping
-  // out at RUG_T (2 cm, the floor law's ceiling). `bw` border width.
+  // A RUG: rings of weave laid inside one another on the finished floor, topping
+  // out at RUG_T (2 cm, the floor law's ceiling): the border `bw` wide, a line of
+  // the field, the pale guard stripe a woven rug has, the field. ONE FACE at every
+  // point: the stripe used to lie ON the field with its top in the field's own
+  // plane, and red and cream took turns pixel by pixel as you walked
+  // (tools/flicker-check.mjs).
   function stateRug(F, d, l, dd, ll, col, border, bw) {
-    bw = bw == null ? 0.22 : bw;
-    const y0 = FIN_FLOOR - 0.0005, top = RUG_T;
-    const field = finLift(col, 0.12), edge = border != null ? finLift(border, 0.1) : null;
-    if (edge == null) { F.fbox("rug", d, l, y0, top, dd, ll, field); return; }
-    F.fbox("rug", d, l, y0, top, dd - 2 * bw, ll - 2 * bw, field);
-    F.fbox("rug", d - dd / 2 + bw / 2, l, y0, top, bw, ll, edge);
-    F.fbox("rug", d + dd / 2 - bw / 2, l, y0, top, bw, ll, edge);
-    F.fbox("rug", d, l - ll / 2 + bw / 2, y0, top, dd - 2 * bw, bw, edge);
-    F.fbox("rug", d, l + ll / 2 - bw / 2, y0, top, dd - 2 * bw, bw, edge);
-    // a guard stripe inside the border, as a woven rug has
-    const g = 0.035, gi = bw + 0.03, gc = finLift(border, 0.45);
-    if (dd - 2 * gi > 0.4 && ll - 2 * gi > 0.4) {
-      F.fbox("rug", d - dd / 2 + gi, l, top - 0.001, top, g, ll - 2 * gi, gc);
-      F.fbox("rug", d + dd / 2 - gi, l, top - 0.001, top, g, ll - 2 * gi, gc);
-      F.fbox("rug", d, l - ll / 2 + gi, top - 0.001, top, dd - 2 * gi, g, gc);
-      F.fbox("rug", d, l + ll / 2 - gi, top - 0.001, top, dd - 2 * gi, g, gc);
-    }
+    const y0 = FIN_FLOOR - 0.0005, field = finLift(col, 0.12), TOP = 4;
+    if (border == null) { F.fbox("rug", d, l, y0, RUG_T, dd, ll, field); return; }
+    const ring = function (w, tint, rim) {
+      const e = rim ? F.nbit(0, 1) | F.nbit(0, -1) : 0;
+      F.fbox("rug", d - dd / 2 + w / 2, l, y0, RUG_T, w, ll, tint, TOP | (rim ? e | F.nbit(-1, 0) : 0));
+      F.fbox("rug", d + dd / 2 - w / 2, l, y0, RUG_T, w, ll, tint, TOP | (rim ? e | F.nbit(1, 0) : 0));
+      F.fbox("rug", d, l - ll / 2 + w / 2, y0, RUG_T, dd - 2 * w, w, tint, TOP | (rim ? F.nbit(0, -1) : 0));
+      F.fbox("rug", d, l + ll / 2 - w / 2, y0, RUG_T, dd - 2 * w, w, tint, TOP | (rim ? F.nbit(0, 1) : 0));
+      dd -= 2 * w; ll -= 2 * w;
+    };
+    ring(bw == null ? 0.22 : bw, finLift(border, 0.1), true);
+    if (dd > 0.46 && ll > 0.46) { ring(0.0125, field); ring(0.035, finLift(border, 0.45)); }
+    F.fbox("rug", d, l, y0, RUG_T, dd, ll, field, TOP);
   }
 
   /* ---- THE WALLS' FINISH: skin, skirting, panelling, rails, crown ----------
@@ -5378,7 +5378,7 @@
     const seg = opt.seg || 99;
     const back = e.axis === "d" ? F.nbit(-e.s, 0) : F.nbit(0, -e.s);
     const mask = opt.mask != null ? opt.mask : (63 & ~back);
-    const off = e.face + e.s * ((opt.inset || 0) + proud / 2);
+    const face = e.face + e.s * ((opt.inset || 0) + proud / 2);
     // AT A CORNER the two walls' trims butt: a run along d (axis "l") stops
     // at the face of the same trim on the wall across its end (they lapped
     // over each other in the corner, two faces of one moulding a hair apart)
@@ -5389,6 +5389,8 @@
       const n = Math.max(1, Math.ceil((b2 - a) / seg)), st = (b2 - a) / n;
       for (let q = 0; q < n; q++) {
         const lap = opt.lap || 0, c0 = a + st * q - lap, c1 = a + st * (q + 1) + lap;
+        // (what laps its neighbours never lies in their plane: four depths, 0.3 mm apart, by row and by piece)
+        const off = face - (lap ? e.s * ((opt.row & 1) * 2 + (q & 1)) * 0.0003 : 0);
         if (e.axis === "d") F.fbox(kind, off, (c0 + c1) / 2, y0 - lap, y1 + lap, proud, c1 - c0, col, mask);
         else F.fbox(kind, (c0 + c1) / 2, off, y0 - lap, y1 + lap, c1 - c0, proud, col, mask);
       }
@@ -5409,7 +5411,7 @@
     for (let i = 0; i < ys.length - 1; i++) {
       const y0 = ys[i], y1 = ys[i + 1];
       if (y1 - y0 < 0.01) continue;
-      stateRun(F, e, y0, y1, 0.006, "plaster", col, { exact: true, lap: 0.003, seg: 2.2, min: 0.02, mask: e.axis === "d" ? F.nbit(e.s, 0) : F.nbit(0, e.s) });      // (lap: edge on edge the wall showed a dotted crack at every door's height)
+      stateRun(F, e, y0, y1, 0.006, "plaster", col, { exact: true, lap: 0.003, row: i, seg: 2.2, min: 0.02, mask: e.axis === "d" ? F.nbit(e.s, 0) : F.nbit(0, e.s) });      // (lap: edge on edge the wall showed a dotted crack at every door's height)
     }
   }
   function stateTrim(F, room) {
@@ -6126,7 +6128,7 @@
         return new Three.Vector2(q.x, q.z);
       });
       for (const [a, b, c] of Three.ShapeUtils.triangulateShape(ring, [])) {
-        for (const i of [a, b, c]) verts.push(ring[i].x, F.Y + w.yt, ring[i].y);
+        for (const i of [a, b, c]) verts.push(ring[i].x, F.Y + w.yt - 0.004, ring[i].y);      // (4 mm under the wall's own underside over the light, not in its plane)
       }
     }
     if (verts.length) {
@@ -6253,6 +6255,7 @@
       const lay = function (fin, y0, y1, clip) {
         for (let i = 0; i + 9 < fin.length; i += 10) {
           if (y0 != null && (fin[i + 1] < y0 || fin[i + 1] >= y1)) continue;
+          if (CBZ.FIT_TRACE) CBZ.FIT_SRC = clip && info.trace ? info.trace[i / 10] : "";
           const o = OPT[fin[i + 7]] || OPT[9];
           const yaw = fin[i + 8], mask = fin[i + 9];
           // bits 64 / 128 / 256 of the mask name a round primitive (FIN_CYL)
@@ -8335,8 +8338,9 @@
                         a guest room, the family sitting room.
 
      THE FLOOR LAW, kept by construction: every finish these programs lay has
-     its top at r.y + 0.012 (a field: marble, oak, carpet), + 0.016 (an inlay,
-     a rug's border) or + 0.020 (a rug's field) — never more than 2 cm over
+     its top at r.y + 0.012 (a field: marble, oak, carpet), + 0.016 (an inlay),
+     + 0.018 (a rug's border, which may lie over an inlay: in one plane the two
+     fought for depth) or + 0.020 (a rug's field), never more than 2 cm over
      the slab the body stands on. Anything higher that you can walk on (a
      committee dais, the rostrum, the chamber's tiers) is a REGISTERED walk
      surface whose top is the drawn top.
@@ -8354,7 +8358,7 @@
     lamp: 0xffe2b0, day: 0xfff1d8, felt: 0x2f4a3a, leather: 0x4a2620,
   };
   function cvMat(hex) { return CBZ.cmat ? CBZ.cmat(hex) : new window.THREE.MeshLambertMaterial({ color: hex }); }
-  const CV_FIELD = 0.012, CV_INLAY = 0.016, CV_TOP = 0.020;
+  const CV_FIELD = 0.012, CV_INLAY = 0.016, CV_RIM = 0.018, CV_TOP = 0.020;
   const CV_DOOR = 2.4, CV_WT = 0.2;
   const CIVIC = { rooms: 0, doors: 0, walls: 0, tiers: 0, seats: 0, galleries: 0, carved: 0 };
   /* THE FURNITURE AND TWO OF THE PLANS ARE city/gov_rooms.js. What these
@@ -8574,7 +8578,7 @@
     };
     F.rug = function (d0, d1, l0, l1, field, border, bw) {
       bw = bw == null ? 0.3 : bw;
-      F.box((d0 + d1) / 2, (l0 + l1) / 2, 0.006, CV_INLAY - 0.006, Math.abs(l1 - l0), Math.abs(d1 - d0), border);
+      F.box((d0 + d1) / 2, (l0 + l1) / 2, 0.006, CV_RIM - 0.006, Math.abs(l1 - l0), Math.abs(d1 - d0), border);
       F.box((d0 + d1) / 2, (l0 + l1) / 2, 0.010, CV_TOP - 0.010, Math.abs(l1 - l0) - 2 * bw, Math.abs(d1 - d0) - 2 * bw, field);
     };
     // an emissive fixture on the day ramp

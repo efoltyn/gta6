@@ -947,6 +947,7 @@
        forty milliseconds. What makes corners is put on this list instead and done after the plan, in its order, a few at a
        time (finish.steps): the same corners in the same places, in as many steps as it takes. */
     const later = [], kits = [];
+    if (CBZ.FIT_TRACE) CBZ.FIT_TRACE(floor, later, buckets);      // (tools/flicker-check.mjs: which line of a plan drew what; never the game)
     // (B.whole(fn): what fn draws is one thing that stands or goes together, so no small part of it is ever let go for the room's
     //  weight: a rack kept its straps and lost the legs under them)
     let whole = false;
