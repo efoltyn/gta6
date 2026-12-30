@@ -233,7 +233,7 @@
                       //   cabochon 45 cm squares of pale stone, a small dark one set where four corners meet
                       cabochon: 1.35 };
   const TEX_SIZE = { ceiling: 512, plank: 512, wood: 1024, brick: 512, concrete: 512, carpet: 512, gaming: 512, terrazzo: 512, marble: 512, stone: 512, parquet: 512, rug: 512, lozenge: 512, cabochon: 512 };
-  const MATS = {}, STILL = new Map();
+  const MATS = {};
   function rnd(seed) { let s = seed >>> 0; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
   function canvas(n) { const c = document.createElement("canvas"); c.width = c.height = n; return c; }
   function rgb(r, g, b) { return "rgb(" + Math.max(0, Math.min(255, r | 0)) + "," + Math.max(0, Math.min(255, g | 0)) + "," + Math.max(0, Math.min(255, b | 0)) + ")"; }
@@ -814,8 +814,7 @@
     } else if (key === "flat" || key === "set") m = new THREE.MeshLambertMaterial({ vertexColors: true });
     else if (key === "glow") m = new THREE.MeshBasicMaterial({ vertexColors: true });
     else if (key === "screen") {
-      // (pulled forward as the bezel round it is: the glass lies 7 mm before its case, and unpulled the case covered it seen aslant)
-      m = CBZ.screens.mat().clone(); m._shared = true; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -3; return (MATS[key] = m);
+      m = CBZ.screens.mat().clone(); m._shared = true; m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = -3; return (MATS[key] = m);
     }
     else if (key === "glass") m = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.28, depthWrite: false });
     else {
@@ -840,18 +839,12 @@
     // one shared uniform the tick raises with CBZ.nightAmount. Same program
     // for every fit-out material, so it compiles once.
     m.onBeforeCompile = key !== "glow" ? fitShader : glowShader;
-    // ("set", a television's box, is not pulled: seen aslant the pull is centimetres, more than
-    // a pane lies before its case, so the case covered the picture and the box behind it showed
-    // its sides through both. Every set hung in a room was a dark board: page, r94)
-    if (key !== "glass" && key !== "set") {
-      m.polygonOffset = true;
-      // One slope bias for every finish, including flat trim and decals.
-      // A one-pixel lead on parquet can bury the oval rug 8 mm above it
-      // at a shallow angle. Keep the extra step over the shell (-1,-2)
-      // in constant depth units only, independent of angle and resolution.
-      m.polygonOffsetFactor = -1;
-      m.polygonOffsetUnits = -3;
-    }
+    /* EVERY SURFACE OF A ROOM STANDS THREE STEPS OF DEPTH BEFORE THE BARE SHELL, AND NONE BY ITS SLOPE. A share of the slope is
+       a pixel's worth of depth: centimetres, metres, on a face seen aslant. With it on some of them (not on glass, a set's box,
+       a loose chair) whatever stood less than that before a finish was covered by it as you walked: the picture by its set's
+       case, the beer by nothing though it was in a glass, a brass threshold by the carpet, a counter's edge by the dado, and
+       the next room's walls came through a partition as a dotted line. What lies before what is a matter of place alone. */
+    m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = -3;
     m.name = "fitout:" + key;
     m._shared = true;
     MATS[key] = m;
@@ -862,15 +855,6 @@
      the first fitted room does not stall on its compiles. The textured one
      uses the plaster skin (256 px), the cheapest; every textured key is the
      same program. */
-  /* The slope's share of that pull is a pixel's worth of depth: metres, on a face seen edge on, so the next room's walls came
-     through a partition as a dotted line. A floor whose own finish is all that stands before the bare wall behind it, 12 mm
-     off (B.still: homes), has only the constant step. The same picture and the same program. */
-  function stillMat(key) {
-    const m = texMat(key); if (!m.polygonOffset) return m;
-    let s = STILL.get(m); if (s) return s;
-    s = m.clone(); s.onBeforeCompile = m.onBeforeCompile; s.customProgramCacheKey = m.customProgramCacheKey; s.polygonOffsetFactor = m.polygonOffsetFactor + 1; s._shared = true;
-    STILL.set(m, s); return s;
-  }
   // the fit-out's surface (the mottle, the night self-light) on somebody
   // else's material: a door leaf hung in a fitted room lights like the room
   CBZ.fitoutShade = function (m) { if (m) m.onBeforeCompile = fitShader; return m; };
@@ -1474,8 +1458,8 @@
         const a = Math.max(lo, h[0]), c = Math.min(hi, h[1]), y1 = Math.min(h[3], top - 0.02), low = h[2] < fy + 0.12, ya = low ? fy : h[2], w2 = 0.07;
         if (c - a < 0.3 || y1 - ya < 0.3 || h.bare) continue;
         const flat = function (u0, u1, v0, v1, z0, z1) {                     // z0..z1 off the wall face into the room (negative: into the reveal)
-          const mz = at + side * (z0 + z1) / 2, dz = Math.abs(z1 - z0);
-          if (X) box((u0 + u1) / 2, (v0 + v1) / 2, mz, u1 - u0, v1 - v0, dz, o.casing); else box(mz, (v0 + v1) / 2, (u0 + u1) / 2, dz, v1 - v0, u1 - u0, o.casing);
+          const mz = at + side * (z0 + z1) / 2, dz = Math.abs(z1 - z0), sees = { faces: 63 - (X ? (side > 0 ? 32 : 16) : (side > 0 ? 2 : 1)) };      // (never its back: in a window that lies a hair behind the pane, and drew a line down it from the street)
+          if (X) box((u0 + u1) / 2, (v0 + v1) / 2, mz, u1 - u0, v1 - v0, dz, o.casing, sees); else box(mz, (v0 + v1) / 2, (u0 + u1) / 2, dz, v1 - v0, u1 - u0, o.casing, sees);
         };
         if (h[0] > lo - 0.01) { flat(a - w2, a, ya, y1 + w2, 0, 0.03); flat(a, a + 0.012, ya, y1, -0.09, 0.02); }
         if (h[1] < hi + 0.01) { flat(c, c + w2, ya, y1 + w2, 0, 0.03); flat(c - 0.012, c, ya, y1, -0.09, 0.02); }
@@ -1857,7 +1841,7 @@
       const mount = o.mount || "stand";
       const w = o.w || 1.0, sh = w * 9 / 16;
       const cy = o.y != null ? o.y : (mount === "stand" ? (o.base != null ? o.base : fy) + 0.1 + sh / 2 : fy + 1.5);
-      const T = N.parts({ w: w, mount: mount, base: o.base != null ? cy - o.base : null, reach: mount === "ceiling" ? ceil - cy : null });
+      const T = N.parts({ w: w, mount: mount, base: o.base != null ? cy - o.base : null, reach: mount === "ceiling" ? ceil - 0.02 - cy : null });      // (its plate hangs under the finished ceiling, which lies 12 mm below the slab, and not in it)
       if (o.atWall) { x += fx * T.depth; z += fz * T.depth; }
       const lx = fz, lz = -fx, alongX = fx === 0;       // u runs along (lx, lz)
       for (let i = 0; i < T.parts.length; i++) {
@@ -2000,9 +1984,9 @@
       }
       kits.length = 0;
     }
-    /* A home's floor says so: its finish needs no slope (stillMat), and it may weigh as much as a home of its class does, in
+    /* A home's floor says so: it may weigh as much as a home of its class does, in
        triangles before the unseen faces go (seenOnly takes a tenth to a third): 0 poor, 1 middling, 2 a mansion, 3 a floor of flats, 4 a whole mansion on one floor. */
-    B.home = function (cls) { B.still = true; B.most = (LIGHT ? [24000, 36000, 66000, 36000, 72000] : CBZ.isMobileDevice ? [39000, 48000, 86000, 48000, 105000] : [58500, 62000, 118000, 80000, 150000])[cls]; };
+    B.home = function (cls) { B.most = (LIGHT ? [24000, 36000, 66000, 36000, 72000] : CBZ.isMobileDevice ? [39000, 48000, 86000, 48000, 105000] : [58500, 62000, 118000, 80000, 150000])[cls]; };
     B.finishSteps = function* (parent, ms) {
       const g = FG; let t0 = performance.now(); const long = function () { return performance.now() - t0 > ms; };
       g.name = "fitout:" + site.key + ":" + floor.k;
@@ -2011,11 +1995,11 @@
       g.visible = false;
       if (kits.length) yield* joinKits(!!CBZ.isMobileDevice, ms);
       yield* lighten(ms); t0 = performance.now();
-      const PIECES = [], BK = Object.keys(buckets).map(function (k) { return buckets[k]; }), at = BK.map(function (bk) { return bk.pos.length; });      // (PIECES: positions, normals, first corner, end, paint)
+      const PIECES = [], BK = Object.keys(buckets).map(function (k) { return buckets[k]; }), at = BK.map(function (bk) { return bk.pos.length; });      // (PIECES: positions, normals, first corner, end, and a name of its own: two of one paint are not of one look, the light is baked at each one's corners)
       for (let i = 0; i < later.length; i++) {
         if (later[i]) {
           later[i]();
-          for (let k = 0; k < BK.length; k++) { const bk = BK[k], n = bk.pos.length, a = at[k]; if (n === a) continue; at[k] = n; if (n - a < 90000) PIECES.push(bk.pos, bk.nor, a / 3, n / 3, bk.key + bk.col[a] + bk.col[a + 1] + bk.col[a + 2]); }
+          for (let k = 0; k < BK.length; k++) { const bk = BK[k], n = bk.pos.length, a = at[k]; if (n === a) continue; at[k] = n; if (n - a < 90000) PIECES.push(bk.pos, bk.nor, a / 3, n / 3, PIECES.length); }
         }
         if ((i & 7) === 7 && long()) { yield; t0 = performance.now(); }
       }
@@ -2065,7 +2049,7 @@
         geo.setIndex(new THREE.BufferAttribute(idx, 1));
         geo.computeBoundingSphere();
         if (small && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["position", "normal", "color", "uv", "fitL", "index"]);
-        const m = new THREE.Mesh(geo, B.still ? stillMat(key) : texMat(key));
+        const m = new THREE.Mesh(geo, texMat(key));
         m.castShadow = false; m.receiveShadow = key !== "glow" && key !== "screen" && key !== "glass" && key !== "shade";
         m.matrixAutoUpdate = false;
         if (small) m.raycast = _noopRaycast;

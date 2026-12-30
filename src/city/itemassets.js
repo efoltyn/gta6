@@ -1357,12 +1357,12 @@
       }
       // THE KILO BRICK, 12 x 4.8 x 19 cm: pressed, wound in tan packing tape in overlapping turns, the crew's stamp pressed into the face.
       const tape = S(0xb99a62), tapeD = S(0xa4854f), tapeL = S(0xcdb483), stamp = S(0x7c2420);
-      put(g, gPuck(0.118, 0.188, 0.046, 0.007, 0.0050), tape, 0, 0.001, 0);
-      const turn = function (m, d, k, z, ry) { put(g, gPuck(0.1186 + k * 0.0012, d, 0.0466 + k * 0.0012, 0.0015, 0.0046), m, 0, 0.0007 - k * 0.0006, z, 0, ry, 0); };
+      put(g, gPuck(0.118, 0.188, 0.0415, 0.007, 0.0050), tape, 0, 0.0045, 0);      // (each turn lies 1.5 mm over the one under it: at half a millimetre they flickered through each other across a room)
+      const turn = function (m, d, k, z, ry) { put(g, gPuck(0.118 + k * 0.003, d, 0.0415 + k * 0.003, 0.0015, 0.0046), m, 0, 0.0045 - k * 0.0015, z, 0, ry, 0); };
       turn(tapeD, 0.050, 1, -0.058, 0.05); turn(tapeL, 0.048, 2, -0.018, -0.07); turn(tapeD, 0.048, 1, 0.024, 0.04); turn(tapeL, 0.046, 2, 0.062, -0.05);
-      put(g, gPuck(0.046, 0.1902, 0.0490, 0.0015, 0.0046), tape, 0.026, 0.0001, 0, 0, 0.03, 0);
-      const ring = cy(g, stamp, 0.019, 0.019, 0.0012, -0.024, 0.0494, -0.004, 0, 0, 0, 24); ring.rotation.y = 0.3; cy(g, tapeL, 0.0150, 0.0150, 0.0016, -0.024, 0.0494, -0.004, 0, 0, 0, 20);
-      put(g, gFlat("kiloStar", star(5, 0.0128, 0.0055), 0.0008), stamp, -0.024, 0.0500, -0.004, 0, 0.3, 0);
+      put(g, gPuck(0.046, 0.1915, 0.0505, 0.0015, 0.0046), tape, 0.026, 0, 0, 0, 0.03, 0);
+      const ring = cy(g, stamp, 0.019, 0.019, 0.0045, -0.024, 0.0483, -0.004, 0, 0, 0, 24); ring.rotation.y = 0.3; cy(g, tapeL, 0.0150, 0.0150, 0.0050, -0.024, 0.0495, -0.004, 0, 0, 0, 20);
+      put(g, gFlat("kiloStar", star(5, 0.0128, 0.0055), 0.0008), stamp, -0.024, 0.0523, -0.004, 0, 0.3, 0);
     },
     // A PILL BOTTLE: the amber pharmacy vial, the white push-and-turn cap
     // with its grip ribs, the printed label, two tablets spilled beside it.

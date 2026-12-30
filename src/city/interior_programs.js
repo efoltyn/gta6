@@ -6273,7 +6273,6 @@
           }
         }
       };
-      B.still = true;      // (its plaster is all that stands before its walls: no pull by the slope, or the frames and casings of the next room come through as dotted lines, city/fitout.js stillMat)
       if (info.fin) lay(info.fin, null, null, true);
       const dec = info.decals || [];
       for (let i = 0; i < dec.length; i++) { const q = dec[i]; if (q.wall) { if (B.decalWall) B.decalWall(q.id, q.x, q.y, q.z, q.w, q.h, q.nx, q.nz, 0.6, q.uv); } else if (B.decal) B.decal(q.id, q.x, q.z, q.w, q.d, q.y, q.yaw); }

@@ -83,7 +83,7 @@ const say = G.print, C = G.CBZ, T = G.THREE;
 /* WHO MADE IT: the first lines of the game that put a mesh into the world */
 Error.stackTraceLimit = 14;
 const add = T.Object3D.prototype.add;
-const from = () => String(new Error().stack).split("\n").slice(3).map((l) => /\/src\/([\w/.-]+\.js):(\d+)/.exec(l)).filter((m) => m && !/vendor|core\/(batch|staticfreeze)|^config/.test(m[1])).map((m) => m[1].replace(/^city\//, "") + ":" + m[2]);
+const from = () => String(new Error().stack).split("\n").slice(3).filter((l) => !/\blbox\b/.test(l)).map((l) => /\/src\/([\w/.-]+\.js):(\d+)/.exec(l)).filter((m) => m && !/vendor|core\/(batch|staticfreeze)|^config/.test(m[1])).map((m) => m[1].replace(/^city\//, "") + ":" + m[2]);
 if (!has("--no-trace")) T.Object3D.prototype.add = function (c) { if (c && c.isMesh && !c._by) { const f = from(); c._by = f.slice(0, 3).join(" < "); } return add.apply(this, arguments); };
 
 /* ... and which line of a floor's plan drew what: the box round every piece put on its list (CBZ.FIT_TRACE), found again by where a face lies */

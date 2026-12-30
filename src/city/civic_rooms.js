@@ -559,7 +559,7 @@
     o = o || {};
     L.box(0, 0.3, 0.1, len, 0.8, 0.56, o.col || 0xdfe4e6); L.box(0, 0.31, 0, len - 0.04, 0.1, 0.5, 0x2a2d31);
     L.box(0, 0.31, 0.9, len + 0.02, 0.035, 0.62, C.steel);                         // worktop
-    L.box(0, 0.015, 0.935, len, 0.1, 0.02, C.steel);                               // upstand
+    L.box(0, 0.03, 0.935, len, 0.1, 0.05, C.steel);                                // upstand (well over the wall's own rail behind it, or the rail came through it)
     const n = max(1, Math.round(len / 0.5));
     for (let i = 0; i < n; i++) {
       const r = -len / 2 + (i + 0.5) * len / n;
@@ -585,7 +585,7 @@
   function shelving(L, len, kind, seed) {
     L = backed(L);
     const D = 0.45, Hh = 2.0, n = 5;
-    for (const sr of [-1, 1]) for (const sf of [0.02, D - 0.02]) L.box(sr * (len / 2 - 0.02), sf, 0, 0.04, Hh, 0.04, 0x6a6e76);
+    for (const sr of [-1, 1]) for (const sf of [0.035, D - 0.02]) L.box(sr * (len / 2 - 0.02), sf, 0, 0.04, Hh, 0.04, 0x6a6e76);
     for (let i = 0; i < n; i++) L.box(0, D / 2, 0.12 + i * 0.45, len, 0.03, D, 0x9aa0a6);
     let sd = ((seed | 0) * 2654435761 >>> 0) || 7;
     const rnd = function () { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
@@ -1216,14 +1216,15 @@
     let q = LEAVES.get(key);
     if (!q) {
       const merge = function (list) {
-        const pos = [], nor = [], col = [], idx = [], c = new THREE.Color();
+        const pos = [], nor = [], col = [], idx = [], R = [], c = new THREE.Color();
         for (const b of list) {
           const g = new THREE.BoxGeometry(b[0], b[1], b[2]), n = pos.length / 3, P = g.attributes.position.array, N = g.attributes.normal.array;
           c.setHex(b[6] == null ? 0xffffff : b[6]);
           for (let i = 0; i < P.length; i += 3) { pos.push(P[i] + b[3], P[i + 1] + b[4], P[i + 2] + b[5]); nor.push(N[i], N[i + 1], N[i + 2]); col.push(c.r, c.g, c.b); }
           for (const k of g.index.array) idx.push(k + n);
-          g.dispose();
+          R.push(pos, nor, n, n + P.length / 3, R.length); g.dispose();
         }
+        if (CBZ.facadeOpenings) CBZ.facadeOpenings.apart(R, true);      // (no rail's face in the plane of a stile's)
         const g = new THREE.BufferGeometry();
         g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
         return g;

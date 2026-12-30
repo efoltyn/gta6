@@ -2518,6 +2518,13 @@
       if (!lazyStands(g)) { rec.done = false; lazyQueue.push(rec); return false; }
     }
     rec.had = rec.it = null;
+    // (a furnisher's boxes do not know one another: a leaf's plate in the leaf's own face, a partition's end in the next one's.
+    //  No two of them in one plane: before they are merged, city/facade_openings.js)
+    if (minted.size > 1 && CBZ.facadeOpenings) {
+      let t0 = performance.now(); const long = function (again) { if (again) t0 = performance.now(); return performance.now() - t0 > 3; };
+      try { yield* CBZ.facadeOpenings.apartMeshesSteps(g, { only: minted, room: true, tired: long }); } catch (e) { console.error("[lazy interior] apart", e); }
+      if (rec.gone) return false;
+    }
     LZ.furnished++; LZ.minted += minted.size;
     LZ.furnishMs += ms; if (ms > LZ.furnishMaxMs) LZ.furnishMaxMs = ms;
     if (minted.size) lazyLoose.push(rec); else rec.minted = null;

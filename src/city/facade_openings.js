@@ -1439,6 +1439,68 @@
     });
     return P.length > 5 ? yield* FO.apartSteps(P, room, tired) : 0;
   };
+  /* THE SAME FOR MESHES THAT STAND ON THEIR OWN, one thing each, before they are merged: every drawn mesh under `root`, or those of a list
+     (o.only). A side that lies in another's plane goes out or in by its few millimetres, the mesh's place and size with it; its geometry,
+     which others share, is not touched, nor what is solid. What moves by itself (userData.dynamic) or carries others is left alone, and so
+     is one of more than MOSTV corners: that is a thing already merged, and its maker holds its parts apart.
+     o: { room, tired, fixed (boxes that stand there, in root's frame), only, skip(mesh) } */
+  const MOSTV = 400; let _mw, _mi, _me, _vt;
+  FO.apartMeshes = function (root, o) { return drain(FO.apartMeshesSteps(root, o)); };
+  FO.apartMeshesSteps = function* (root, o) {
+    const THREE = window.THREE; if (!_mw) { _mw = new THREE.Matrix4(); _mi = new THREE.Matrix4(); _me = new THREE.Matrix4(); _vt = new THREE.Vector3(); }
+    o = o || {}; const parts = [], own = [], tired = o.tired || NEVER, fixed = o.fixed || [];
+    for (const f of fixed) parts.push(null, f, 0, 0, -1);
+    root.updateWorldMatrix(true, false); _mi.copy(root.matrixWorld).invert();
+    const world = CBZ.worldOf || function (m) { return m.matrixWorld; };
+    const take = function (m, i) {
+      const g = m.geometry, p = g && g.attributes && g.attributes.position, n = g && g.attributes && g.attributes.normal, mat = m.material;
+      if (!p || !n || p.count > MOSTV || !mat || Array.isArray(mat) || mat.visible === false || mat.transparent && mat.opacity < 0.04) return;
+      const M = new THREE.Matrix4().multiplyMatrices(_mi, world(m, _mw)); if (i >= 0) { m.getMatrixAt(i, _me); M.multiply(_me); }
+      const e = M.elements, c = p.count, P = new Float32Array(c * 3), N = new Float32Array(c * 3), s = [0, 4, 8].map(function (k) { return Math.hypot(e[k], e[k + 1], e[k + 2]); });
+      if (!(s[0] > 1e-6 && s[1] > 1e-6 && s[2] > 1e-6)) return;
+      // (its own three directions; one that is skewed has none)
+      const D = [0, 1, 2].map(function (k) { return [e[k * 4] / s[k], e[k * 4 + 1] / s[k], e[k * 4 + 2] / s[k]]; });
+      for (let k = 0; k < 3; k++) { const a = D[k], b = D[(k + 1) % 3]; if (Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) > 1e-4) return; }
+      const B = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9];
+      for (let v = 0; v < c; v++) {
+        const q = [p.getX(v), p.getY(v), p.getZ(v)], x = n.getX(v) / s[0], y = n.getY(v) / s[1], z = n.getZ(v) / s[2];
+        for (let k = 0; k < 3; k++) {
+          P[v * 3 + k] = e[k] * q[0] + e[4 + k] * q[1] + e[8 + k] * q[2] + e[12 + k]; N[v * 3 + k] = D[0][k] * x + D[1][k] * y + D[2][k] * z;
+          if (q[k] < B[k * 2]) B[k * 2] = q[k]; if (q[k] > B[k * 2 + 1]) B[k * 2 + 1] = q[k];
+        }
+        const l = Math.hypot(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]) || 1; N[v * 3] /= l; N[v * 3 + 1] /= l; N[v * 3 + 2] /= l;
+      }
+      let look = mat.uuid; if (mat.vertexColors && g.attributes.color) { const h = g.attributes.color; look += "|" + h.getX(0) + "|" + h.getY(0) + "|" + h.getZ(0); } if (i >= 0 && m.instanceColor) look += "|" + [0, 1, 2].map(function (k) { return m.instanceColor.array[i * 3 + k]; }).join("|");
+      own.push({ m: m, i: i, P: P, was: P.slice(), D: D, s: s, B: B }); parts.push(P, N, 0, c, look);
+    };
+    const each = function (m) {
+      if (!m || !m.isMesh || m.isSkinnedMesh || m.visible === false || m.isPiece !== true && (m.children.length || m.userData.dynamic) || o.skip && o.skip(m)) return;
+      if (m.isInstancedMesh) { for (let i = 0; i < m.count; i++) take(m, i); } else take(m, -1);
+    };
+    if (o.only) for (const m of o.only) { each(m); if (tired()) { yield; tired(true); } }
+    else { const walk = [root]; while (walk.length) { const q = walk.pop(); if (q.visible === false || q !== root && q.userData && q.userData.dynamic && !q.isMesh) continue; each(q); const L = q.children; for (let i = L.length - 1; i >= 0; i--) walk.push(L[i]); if (tired()) { yield; tired(true); } } }
+    if (own.length < 1 || parts.length < 10) return 0;
+    const moved = yield* FO.apartSteps(parts, !!o.room, tired); if (!moved) return 0;
+    const seen = new Set();
+    for (const q of own) {
+      // how far each of its six sides went, along its own directions
+      const T = [0, 0, 0], K = [1, 1, 1]; let any = false;
+      for (let k = 0; k < 3; k++) {
+        const d = q.D[k]; let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
+        for (let v = 0; v < q.P.length; v += 3) { const a = q.was[v] * d[0] + q.was[v + 1] * d[1] + q.was[v + 2] * d[2], b = q.P[v] * d[0] + q.P[v + 1] * d[1] + q.P[v + 2] * d[2]; if (a < a0) a0 = a; if (a > a1) a1 = a; if (b < b0) b0 = b; if (b > b1) b1 = b; }
+        if (Math.abs(a0 - b0) < 1e-5 && Math.abs(a1 - b1) < 1e-5) continue; any = true;
+        if (a1 - a0 > 1e-5 && b1 - b0 > 1e-5) K[k] = (b1 - b0) / (a1 - a0);
+        T[k] = (b0 - a0) / q.s[k] + q.B[k * 2] * (1 - K[k]);                       // (in its geometry's own measure)
+      }
+      if (!any) continue;
+      const m = q.m;
+      if (q.i >= 0) { m.getMatrixAt(q.i, _me); _me.multiply(_mw.makeScale(K[0], K[1], K[2]).setPosition(T[0], T[1], T[2])); m.setMatrixAt(q.i, _me); m.instanceMatrix.needsUpdate = true; seen.add(m); continue; }
+      _vt.set(T[0] * m.scale.x, T[1] * m.scale.y, T[2] * m.scale.z).applyQuaternion(m.quaternion); m.position.add(_vt); m.scale.set(m.scale.x * K[0], m.scale.y * K[1], m.scale.z * K[2]);
+      m.updateMatrix(); if (m.parent) m.matrixWorld.multiplyMatrices(world(m.parent, _mw), m.matrix); else m.matrixWorld.copy(m.matrix);
+    }
+    seen.forEach(function (m) { m.boundingSphere = m.boundingBox = null; });
+    return moved;
+  };
   FO.apartSteps = function* (parts, room, tired) {
     tired = tired || NEVER;
     const N = parts.length / 5, TURN = [], looks = new Map(), MOST = room ? GAP_PANEL : GAP_WIDE, REACH = MOST * 2;
@@ -1528,15 +1590,34 @@
       // (a sheet with no thickness that is far larger than whatever laps it is the wall, not a label on one)
       const thick = function (f) { const t = F[f * 14 + 8], a = area(f); return t < 0 ? 99 : t < 1e-4 && near.get(f).every(function (g) { return area(g) * 3 < a; }) ? 50 : Math.round(Math.log2(Math.max(0.002, t)) * 0.7); };
       const order = [...near.keys()].map(function (f) { return [f, thick(f), area(f)]; }).sort(function (x, y) { return y[1] - x[1] || y[2] - x[2] || x[0] - y[0]; }), to = new Map();
+      const gapOf = function (f, g) { const w = wide(f * 14, g * 14); return room ? (F[f * 14 + 1] === 3 ? GAP_FLOOR : w < 0.25 ? GAP_ROOM : GAP_PANEL) : w < 0.25 ? GAP_STREET : GAP_WIDE; };
+      /* what lies before it goes further out to make room, and what lies before that: all of them or, if one may not, none */
+      const raise = function (f, p, was) {
+        if (to.get(f) >= p - 1e-6) return true; if (F[f * 14 + 8] < 0 || p - F[f * 14 + 3] > MOST * 3.5) return false;
+        if (!was.has(f)) was.set(f, to.get(f)); const o = was.get(f); to.set(f, p);
+        for (const g of near.get(f)) { if (!to.has(g) || (was.has(g) ? was.get(g) : to.get(g)) <= o) continue; if (!raise(g, p + gapOf(f, g), was)) return false; }
+        return true;
+      };
       for (const [f] of order) {
         const A = f * 14, p0 = F[A + 3]; let p = p0;
         const by = near.get(f).filter(function (g) { return to.has(g); }).sort(function (x, y) { return to.get(x) - to.get(y); });
-        const gap = by.map(function (g) { const w = wide(A, g * 14); return room ? (F[A + 1] === 3 ? GAP_FLOOR : w < 0.25 ? GAP_ROOM : GAP_PANEL) : w < 0.25 ? GAP_STREET : GAP_WIDE; });
+        const gap = by.map(function (g) { return gapOf(f, g); }), over = [];
         let top = Infinity;
-        for (let j = 0; j < by.length; j++) if (p0 - F[by[j] * 14 + 3] < -SAME - 4e-7 * Math.abs(p0)) top = Math.min(top, to.get(by[j]) - gap[j]); else p = Math.max(p, to.get(by[j]) + gap[j]);      // (laid behind it: it stays behind)
-        if (p > top + 1e-6) { p = top; for (let j = by.length - 1; j >= 0; j--) if (Math.abs(p - to.get(by[j])) < gap[j] - 1e-6) p = to.get(by[j]) - gap[j]; }                    // (no room before that one: behind the rest)
-        if (F[A + 8] < 0) p = p0; else if (Math.abs(p - p0) > MOST * 3.5 || (p < p0 && p0 - p > F[A + 8] * 0.6)) p = p0;
-        to.set(f, p); if (p === p0) continue;
+        for (let j = 0; j < by.length; j++) if (p0 - F[by[j] * 14 + 3] < -SAME - 4e-7 * Math.abs(p0)) { top = Math.min(top, to.get(by[j]) - gap[j]); over.push(j); } else p = Math.max(p, to.get(by[j]) + gap[j]);      // (laid behind it: it stays behind)
+        if (F[A + 8] < 0) p = p0;
+        else if (p > top + 1e-6) {                                        // (no room before that one)
+          const was = new Map(); let ok = p - p0 <= MOST * 3.5;
+          for (let j = 0; j < over.length && ok; j++) ok = raise(by[over[j]], p + gap[over[j]], was);
+          if (!ok) {
+            was.forEach(function (o, g) { to.set(g, o); });
+            p = top; for (let j = by.length - 1; j >= 0; j--) if (Math.abs(p - to.get(by[j])) < gap[j] - 1e-6) p = to.get(by[j]) - gap[j];      // (then behind the rest)
+          }
+        }
+        if (Math.abs(p - p0) > MOST * 3.5 || (p < p0 && p0 - p > F[A + 8] * 0.6)) p = p0;
+        to.set(f, p);
+      }
+      for (const [f] of order) {
+        const A = f * 14, p0 = F[A + 3], p = to.get(f); if (p === p0) continue;
         // the corners on that side go with it
         const i = F[A] * 5, q = F[A + 1], a = q >> 1, P = parts[i], v1 = parts[i + 3] * 3, T = F[A + 2] ? TURN[F[A + 2] - 1] : null, c = T ? T[0] : 1, s = T ? T[1] : 0, d = q & 1 ? p - p0 : p0 - p, w0 = q & 1 ? p0 : -p0, e = 2e-5 + 2e-7 * Math.abs(p0);
         for (let v = parts[i + 2] * 3; v < v1; v += 3) {
