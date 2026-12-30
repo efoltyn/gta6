@@ -694,7 +694,7 @@
         quad("pumpsSign", fx + sd * 0.016, IY + 1.62, dz - 0.16, 0.40, 0.28, face, [1, 1, 1], uvRect(R.lcd));
         quad("pumpsSign", fx + sd * 0.016, IY + 1.3, dz - 0.16, 0.42, 0.13, face, [1, 1, 1], uvRect(R.buttons));
         bx("pumps", fx + sd * 0.005, IY + 1.45, dz + 0.24, 0.03, 0.36, 0.24, C.bezel);              // card reader
-        quad("pumpsSign", fx + sd * 0.016, IY + 1.84, dz + 0.24, 0.16, 0.16, face, [1, 1, 1],
+        quad("pumpsSign", fx + sd * 0.016, IY + 1.79, dz + 0.24, 0.16, 0.16, face, [1, 1, 1],
           uvRect(R.num, [((k * 2 + si) % 4) / 4, 0, 0.25, 1]));
         // two nozzles in their boots, tucked onto the outer cabinet cheeks (±0.56) clear of screens/buttons/numbers
         for (let ni = 0; ni < 2; ni++) {

@@ -2150,7 +2150,7 @@
     // surround photographed as scaffolding round the door.
     for (const s of [-1, 1]) {
       vbox(f, 0.40, DH + 0.42, 0.58, M2.steel, s * (DW / 2 + 0.20), (DH + 0.42) / 2, 0);
-      vbox(f, 0.16, DH + 0.42, 0.16, M2.steelL, s * (DW / 2 + 0.20), (DH + 0.42) / 2, 0.266);
+      vbox(f, 0.16, DH + 0.414, 0.16, M2.steelL, s * (DW / 2 + 0.20), (DH + 0.414) / 2, 0.266);
       vbox(f, 0.44, 0.10, 0.62, M2.steelD, s * (DW / 2 + 0.20), DH + 0.36, 0);   // pier cap
     }
     vbox(f, DW + 0.99, 0.34, 0.572, M2.steel, 0, DH + 0.25, 0);           // (each lies back of what it passes behind: no two in one plane)

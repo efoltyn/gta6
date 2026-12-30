@@ -125,8 +125,8 @@
         } else {
           // a flush steel sill, nothing else: the glass is the ornament
           H.fb(f, op.t0 - 0.03, op.t1 + 0.03, op.y0 - 0.06, op.y0 - 0.015, SK - 0.01, SK + 0.05, metal);
-          for (const e of [[op.t0 - 0.022, op.t0], [op.t1, op.t1 + 0.022]]) H.mb(f, e[0], e[1], op.y0 - 0.015, op.y1 + 0.022, SK - 0.02, SK + 0.016, metal);
-          H.mb(f, op.t0, op.t1, op.y1, op.y1 + 0.022, SK - 0.02, SK + 0.016, metal);
+          for (const e of [[op.t0 - 0.022, op.t0 + 0.003], [op.t1 - 0.003, op.t1 + 0.022]]) H.mb(f, e[0], e[1], op.y0 - 0.015, op.y1 + 0.022, SK - 0.02, SK + 0.016, metal);
+          H.mb(f, op.t0, op.t1, op.y1 - 0.003, op.y1 + 0.022, SK - 0.02, SK + 0.016, metal);
         }
       }
 

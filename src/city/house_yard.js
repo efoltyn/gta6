@@ -839,7 +839,7 @@
       }
     };
     // a 1.8 m board fence (timber) or a rendered garden wall, back from the street or along it
-    const tall = function (kind, t0, a0, t1, a1) {
+    const piers = [], tall = function (kind, t0, a0, t1, a1) {
       const along = Math.abs(t1 - t0) >= Math.abs(a1 - a0);
       const lo = along ? Math.min(t0, t1) : Math.min(a0, a1), hi = along ? Math.max(t0, t1) : Math.max(a0, a1);
       if (hi - lo < 0.5) return;
@@ -848,7 +848,7 @@
       if (kind === "wall") {
         B2(A.mason, lo, hi, y0 - 0.2, y0 + 1.85, 0.11, tone, { ao: y0, aoK: 0.35, aoH: 0.5 });
         B2(A.mason, lo - 0.02, hi + 0.02, y0 + 1.85, y0 + 1.92, 0.16, COL.capstone, {});
-        for (let u = lo; u <= hi + 0.01; u += Math.max(2.4, (hi - lo) / Math.max(1, Math.round((hi - lo) / 3.2)))) B2(A.mason, u - 0.19, u + 0.19, y0 - 0.2, y0 + 2.0, 0.19, tone, { ao: y0 });
+        for (let u = lo; u <= hi + 0.01; u += Math.max(2.4, (hi - lo) / Math.max(1, Math.round((hi - lo) / 3.2)))) { const t = along ? u : fix, a = along ? fix : u; if (piers.some(function (q) { return Math.abs(q[0] - t) < 0.3 && Math.abs(q[1] - a) < 0.3; })) continue; piers.push([t, a]); B2(A.mason, u - 0.19, u + 0.19, y0 - 0.2, y0 + 2.0, 0.19, tone, { ao: y0 }); }      // (one at a corner, not one of each wall's)
       } else {
         const col = K.vary(COL.timber, h01(p.cx, p.cz, 0x7dc), 0.2);
         // a bay between two posts: its boards drawn on one panel (a board is 14 cm), sagging a little out of line

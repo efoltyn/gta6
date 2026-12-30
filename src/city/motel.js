@@ -619,7 +619,8 @@
     for (const k of ["machines", "signMotel", "signVacancy", "signBoard", "signOffice", "signIce"]) M[k].emissiveMap = M[k].map;
     // paint lies on the ground: pulled forward so it never fights the asphalt from a distance
     M.paintLine.polygonOffset = true; M.paintLine.polygonOffsetFactor = -2; M.paintLine.polygonOffsetUnits = -4;
-    for (const k of ["carpet", "bathFloor", "vinyl", "plaques", "machines", "signMotel", "signVacancy", "signBoard", "signOffice", "signIce", "tvOff", "dresserFace", "print", "foamCut"]) {
+    // (floors lie a centimetre up and are not pulled: pulled, a carpet came through the door sill that lies on it)
+    for (const k of ["plaques", "machines", "signMotel", "signVacancy", "signBoard", "signOffice", "signIce", "tvOff", "dresserFace", "print", "foamCut"]) {
       if (M[k]) { M[k].polygonOffset = true; M[k].polygonOffsetFactor = -1; M[k].polygonOffsetUnits = -2; }
     }
     // One material per fitting. The shared world-space light mask can turn
