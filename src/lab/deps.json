@@ -1685,7 +1685,7 @@
 {"f":"src/units/vehicles/a400m.js","k":"384caa66e020","d":[],"s":[],"m":{},"h":{},"l":[],"o":101684,"x":1},
 {"f":"src/units/vehicles/ah64_apache.js","k":"19a3d3e48cc9","d":[],"s":[],"m":{},"h":{},"l":[],"o":101685,"x":1,"n":["src/city/mil_air.js"]},
 {"f":"src/units/vehicles/b2_spirit.js","k":"6ed4cdd78bdb","d":[],"s":[],"m":{},"h":{},"l":[],"o":101686,"x":1},
-{"f":"src/units/vehicles/b52.js","k":"96bd7a689f24","d":[],"s":[],"m":{},"h":{},"l":[],"o":101687,"x":1,"n":["src/city/mil_air.js"]},
+{"f":"src/units/vehicles/b52.js","k":"c53ec5e18366","d":[],"s":[],"m":{},"h":{},"l":[],"o":101687,"x":1,"n":["src/city/mil_air.js"]},
 {"f":"src/units/vehicles/bradley_ifv.js","k":"ad4dd92c95e4","d":["bradley"],"s":[],"m":{"bradley":["Belt","dims","gear","template","turret"]},"h":{},"l":[],"o":101688,"x":1},
 {"f":"src/units/vehicles/f35.js","k":"7c1470fdc25d","d":[],"s":[],"m":{},"h":{"milAir":["kit"]},"l":[],"o":101689,"x":1,"n":["src/city/mil_air.js"]},
 {"f":"src/units/vehicles/fighters.js","k":"c382bd0009f4","d":[],"s":[],"m":{},"h":{},"l":[],"o":101690,"x":1},
