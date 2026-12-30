@@ -330,7 +330,7 @@
   let deckJob = null;
   function buildDeck(thick) {
     if (deckTex) return deckTex;
-    if (!deckJob && CBZ.inPieces) deckJob = CBZ.inPieces(deckSteps(), { name: "the cloud deck", soon: true });
+    if (!deckJob && CBZ.inPieces) deckJob = CBZ.inPieces(deckSteps(), { name: "the cloud deck", later: true });
     if (!deckJob) { for (const _ of deckSteps()); } else if (thick && !deckJob.done) deckJob.finish();
     if (deckTex) deckJob = null;
     return deckTex;
@@ -1045,7 +1045,8 @@
     // ---- the dome's shader ------------------------------------------
     if (deckGpu) {
       const wl = clamp01(fin(CBZ.worldLook, 0));
-      if (frame.stormK > 0.0005 && deckU.dkTex.value === _noDeck) deckU.dkTex.value = buildDeck(frame.stormK > 0.02) || _noDeck;
+      // (made while the sky is still clear: weather can turn within three steps)
+      if (deckU.dkTex.value === _noDeck && (frame.stormK > 0.002 || CBZ.game && CBZ.game.state === "playing" && !CBZ.cardUp)) deckU.dkTex.value = buildDeck(frame.stormK > 0.02) || _noDeck;
       deckU.dkA.value.set(frame.stormK, frontAt(frame.stormK), frame.upX, frame.upZ);
       deckU.dkB.value.set(frame.stormU, frame.stormV, 0, Math.min(2.2, fl));
       deckU.dkC.value.w = wl;

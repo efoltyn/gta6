@@ -34,6 +34,7 @@
         if(hi-lo>.12)K.solid(px+u-X/m,px+u+X/m,pz+lo,pz+hi,base,h);
       }
     };
+    const lay=(name,q,a,y,b,r)=>{const S=C.streetFurnitureProtos&&C.streetFurnitureProtos[name],m=S?S():C.propModel(name,q);if(!m)return;const g=S?m:m.clone();g.userData.tint=g.attributes.color.array;if(r)g.rotateY(r);if(a||y||b)g.translate(a||0,y||0,b||0);set("vc",g);};
     const T={root:K.root,
       box(k,a,y,b,w,h,d,yaw,rx,rz){const g=P.box(w,h,d);if(rz)g.rotateZ(rz);if(rx)g.rotateX(rx);if(yaw)g.rotateY(yaw);g.translate(a,y,b);set(k,g);},
       cyl(k,a,y,b,r,h,seg,rx,rz,r2){const g=P.round(r2==null?r:r2,r,h,seg);if(rz)g.rotateZ(rz);if(rx)g.rotateX(rx);g.translate(a,y,b);set(k,g);},
@@ -42,7 +43,8 @@
       ball(k,a,y,b,r){set(k,P.ball(r,7,5).translate(a,y,b));},
       heap(k,a,b,R,h,q){set(k,F.lumps(R,h,R*(q||.8)).translate(a,-.04,b));},
       // a finished thing in its own colours (world/propkit.js), turned r about its own middle at (a, y, b)
-      model(name,q,a,y,b,r){const S=C.streetFurnitureProtos&&C.streetFurnitureProtos[name],m=S?S():C.propModel(name,q);if(!m)return;const g=S?m:m.clone();g.userData.tint=g.attributes.color.array;if(r)g.rotateY(r);if(a||y||b)g.translate(a||0,y||0,b||0);set("vc",g);},
+      // (K.due: whoever dresses a street makes them a piece at a time and sets them down after: streetLife)
+      model(...m){if(K.due)K.due.push([lay,m]);else lay(...m);},
       w(a,b){return{x:x+a*Math.cos(ry)+b*Math.sin(ry),z:z-a*Math.sin(ry)+b*Math.cos(ry)};},
       wall(p,hw,hd,h){slabs(p.x,p.z,hw,hd,h);},
       solid(hw,hd,h,base){slabs(x,z,hw,hd,h,base);},
@@ -113,6 +115,8 @@
     scarecrow:plain("scarecrow",null,[.2,.2,1.8]),
   };
   F.streetLife=function*(K,A,town,lay,clear,tired){
+    // (its models are made some corners at a time, then set down: a stall or a tractor was 50 to 130 ms in one step)
+    const due=K.due=[],down=function*(){while(due.length){const [lay,m]=due.shift();if(!(C.streetFurnitureProtos&&C.streetFurnitureProtos[m[0]]))yield* C.propModelSteps(m[0],m[1]);lay(...m);if(tired()){yield;tired(true);}}};
     const D=lay.def,x0=town.x,z0=town.z,snow=D.woods&&D.woods.kind==="firSnow",mine=[],spots={};
     const free=(x,z,r)=>clear(x,z,r)&&mine.every(q=>Math.hypot(q.x-x,q.z-z)>q.r+r);
     const lineOf=name=>{const l=lay.lanes.find(s=>s.name===name);if(l)return{pts:l.pts,half:l.half};const o=lay.roadLine;return o||{pts:lay.lanes[0].pts,half:lay.lanes[0].half};};
@@ -139,14 +143,14 @@
       for(const [what,r,far,want] of [["shanty",1.9,7.0,2],["junk",1.5,6.7,1],["tyres",1.3,6.5,1]])for(let k=0,put=0;k<48&&put<want;k++){const a=(k*.31+H(X,Z,0x81+r*10)*TAU)%TAU,x=X+Math.cos(a)*far,z=Z+Math.sin(a)*far;if(!free(x,z,r))continue;mine.push({x,z,r});THINGS[what](thing(K,x-x0,z-z0,Math.atan2(X-x,Z-z)),{A,x0,z0,n:n++,ry:0,snow});put++;}
     }
     for(const q of (D.life||[]).concat(F.tradeLife?F.tradeLife(town.id,lay):[])){
-      if(tired()){yield;tired(true);}
+      yield* down();if(tired()){yield;tired(true);}
       const [what,street,at,side,turn,tag,away]=q,r=SIZE[what]||2,p=street.startsWith("by:")?beside(street.slice(3),at,r):find(street,at,side||1,r,away||(what==="bench"||what==="board"?.3:.6));
       if(!p)continue;const ry=p.ry+(turn||0),o={A,x0,z0,n:n++,ry,snow,town:town.id};mine.push({x:p.x,z:p.z,r,what});
       THINGS[what](thing(K,p.x-x0,p.z-z0,ry),o);if(tag)spots[tag]={x:p.x,z:p.z,ry,seats:o.seats};
     }
     // ---- round every house: wood by the wall, a dog (its fence comes with it: city/house_yard.js)
     for(const [i,l] of lay.lots.filter(l=>l.pick&&l.pick.lotKind==="home").entries()){
-      if(tired()){yield;tired(true);}
+      yield* down();if(tired()){yield;tired(true);}
       const nx=l.door.nx,nz=l.door.nz,tx=-nz,tz=nx,run=(nx?l.d:l.w)/2,deep=(nx?l.w:l.d)/2,h=H(l.cx,l.cz,0x61),X=l.cx-x0,Z=l.cz-z0,at=(a,b)=>[X+tx*a+nx*b,Z+tz*a+nz*b],trailer=/trailer/i.test(l.pick.name);
       if(l.grand){const g=at(0,deep-.4);F.lightAt(A,x0+g[0],3,z0+g[1],0);}                // (its wall and iron gate are the yard's own: city/house_yard.js)
       if(!l.grand&&(!trailer||h>.6)){
@@ -158,7 +162,7 @@
     // ---- a shop's blank side: the roof's drain, the meter and its riser, what came off the last truck
     const W=C.wallFix,brow=[];
     for(const [i,l] of lay.lots.filter(l=>l.pick&&l.pick.shopKind&&l.pick.shopKind!=="gas").concat(lay.dead).entries()){
-      if(tired()){yield;tired(true);}
+      yield* down();if(tired()){yield;tired(true);}
       const nx=l.door.nx,nz=l.door.nz,tx=-nz,tz=nx,sh=l.pick&&F.shellOf?F.shellOf(A,l):null,deep=(nx?l.w:l.d)/2,h=H(l.cx,l.cz,0x62),lotB=(A.lots||[]).find(q=>q.cx===l.cx&&q.cz===l.cz),B=lotB&&lotB.building&&lotB.building.ox!=null&&lotB.building.w?lotB.building:null;
       const run=B?(nx?B.d:B.w)/2:sh?(nx?sh.d:sh.w)/2:(nx?l.d:l.w)/2-(l.pick?.75:l.hulk?.55:.5),ex=B?B.ox:l.cx,ez=B?B.oz:l.cz,back=B?(nx?B.w:B.d)/2:deep-.75,face=l.front?.12:.02,top=l.front?l.front.st*l.front.fh-.12:B&&B.h?B.h-.12:l.pick&&l.pick.storeys===2?6.6:3.4;
       if(B&&B.brow)for(let k=0;k<B.brow.length;k+=6)brow.push(B.brow.subarray(k,k+6));
@@ -170,6 +174,7 @@
         const cx=ex+ux*(run+1.1),cz=ez+uz*(run+1.1);if((h+s*.25)%1>.3&&free(cx,cz,.7)){mine.push({x:cx,z:cz,r:1});const T=thing(K,wx-x0,wz-z0,Math.atan2(ux,uz)),o=.9;T.model("crate",{w:.6,h:.56,d:.56},0,0,o,.06);T.model("crate",{w:.52,h:.46,d:.5,n:1},.72,0,o,-.09);T.model("crate",{w:.44,h:.40,d:.42,n:2},.1,.565,o,.2);T.model("drum",{rust:.7,n:i%2},-.85,0,o);T.solid(1.2,1.1,1);}
       }
     }
+    yield* down();K.due=null;
     if(W&&W.clearOf)W.clearOf(K.root,[brow],0,0);      // (no drain's head in the plane of the cornice it hangs under)
     // ---- a bar's blade sign, BAR down its edge in tube, both ways along the street
     lay.lots.filter(l=>l.pick&&l.pick.shopKind==="bar").forEach((l,i)=>{

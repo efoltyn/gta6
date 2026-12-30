@@ -190,16 +190,18 @@
   /* WHERE A THING SHADES ITSELF. Its surface is marked in a grid of cells; each corner looks out a few cells in nine
      directions round its normal, and is as dark as what it meets. Under a bench, behind a slat, in a corner. */
   const LOOK = (function () { const L = [], g = PI * (3 - Math.sqrt(5)); for (let i = 0; i < 26; i++) { const y = 1 - (i + 0.5) / 13, r = Math.sqrt(1 - y * y); L.push([Math.cos(g * i) * r, y, Math.sin(g * i) * r]); } return L; })();
-  function shade(P, N, C, k) {
+  // (a generator, some of its surface or some of its corners a piece: a newsstand or a tractor was 50 to 130 ms in one step, on the way into a town)
+  function* shade(P, N, C, k) {
     const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < P.length; i++) { const a = i % 3; if (P[i] < lo[a]) lo[a] = P[i]; if (P[i] > hi[a]) hi[a] = P[i]; }
     const L = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]); if (!(L > 0)) return; const c = Math.max(L / 44, 0.012), n = [0, 1, 2].map(function (a) { return Math.floor((hi[a] - lo[a]) / c) + 3; }), Z = new Uint8Array(n[0] * n[1] * n[2]);
     const id = function (x, y, z) { const i = Math.floor((x - lo[0]) / c) + 1, j = Math.floor((y - lo[1]) / c) + 1, q = Math.floor((z - lo[2]) / c) + 1; return i < 0 || j < 0 || q < 0 || i >= n[0] || j >= n[1] || q >= n[2] ? -1 : i + n[0] * (j + n[1] * q); };
-    for (let t = 0; t < P.length; t += 9) {
+    const mark = function (t) {
       const e = Math.max(Math.hypot(P[t + 3] - P[t], P[t + 4] - P[t + 1], P[t + 5] - P[t + 2]), Math.hypot(P[t + 6] - P[t], P[t + 7] - P[t + 1], P[t + 8] - P[t + 2]), Math.hypot(P[t + 6] - P[t + 3], P[t + 7] - P[t + 4], P[t + 8] - P[t + 5])), m = Math.min(60, Math.ceil(e / c * 1.2) || 1);
       for (let i = 0; i <= m; i++) for (let j = 0; j + i <= m; j++) { const u = i / m, v = j / m, w = 1 - u - v, q = id(P[t] * w + P[t + 3] * u + P[t + 6] * v, P[t + 1] * w + P[t + 4] * u + P[t + 7] * v, P[t + 2] * w + P[t + 5] * u + P[t + 8] * v); if (q >= 0) Z[q] = 1; }
-    }
+    };
+    const tired = CBZ.pacer(4); for (let t = 0; t < P.length; t += 9) { mark(t); if (tired()) { yield; tired(true); } }
     const memo = new Map();
-    for (let i = 0; i < P.length; i += 3) {
+    const corner = function (i) {
       // (corners in one place with one normal have one answer)
       const key = Math.round(P[i] * 400) + "," + Math.round(P[i + 1] * 400) + "," + Math.round(P[i + 2] * 400) + "," + Math.round(N[i] * 8) + "," + Math.round(N[i + 1] * 8) + "," + Math.round(N[i + 2] * 8); let f = memo.get(key);
       if (f === undefined) {
@@ -208,23 +210,27 @@
         f = 1 - k * Math.min(1, all ? hit / all : 0); memo.set(key, f);
       }
       C[i] *= f; C[i + 1] *= f; C[i + 2] *= f;
-    }
+    };
+    for (let i = 0; i < P.length; i += 3) { corner(i); if (i % 192 === 0 && tired()) { yield; tired(true); } }
   }
+  const whole = function (it) { let q = it.next(); while (!q.done) q = it.next(); return q.value; };
   D.role = function (role, kind) { this.roles.push({ at: this.P.length, role: role, kind: kind || null }); return this; };
   // no part's face in the plane of another's, where the two would flicker through one another (city/facade_openings.js)
-  D.settle = function () {
+  D.settle = function () { return whole(this.settleSteps()); };
+  D.settleSteps = function* () {
     const R = this.R, L = []; for (let i = 0; i < R.length; i += 2) { const e = i + 2 < R.length ? R[i + 2] : this.P.length / 3; if (e > R[i]) L.push(this.P, this.N, R[i], e, R[i + 1]); }
     this.R = []; if (!CBZ.facadeOpenings || L.length < 6) return;
     // (a big one stands out of doors and is seen from across a yard: the wider steps)
     const P = this.P; let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (let i = 0; i < P.length; i += 3) { if (P[i] < a) a = P[i]; if (P[i] > b) b = P[i]; if (P[i + 2] < c) c = P[i + 2]; if (P[i + 2] > d) d = P[i + 2]; }
-    CBZ.facadeOpenings.apart(L, Math.max(b - a, d - c) < 2.6);
+    yield* CBZ.facadeOpenings.apartSteps(L, Math.max(b - a, d - c) < 2.6, CBZ.pacer(4));
   };
   // (what is wider than four metres is looked at in cells too coarse to shade it by, unless it asks)
-  D.shade = function (k) {
-    this.settle();
+  D.shade = function (k) { return whole(this.shadeSteps(k)); };
+  D.shadeSteps = function* (k) {
+    yield* this.settleSteps(); yield;
     if (this.shaded || k === 0) return this; this.shaded = true;
     if (!k) { let a = 1e9, c = 1e9, d = -1e9, e = -1e9, h = 0; for (let i = 0; i < this.P.length; i += 3) { a = Math.min(a, this.P[i]); d = Math.max(d, this.P[i]); c = Math.min(c, this.P[i + 2]); e = Math.max(e, this.P[i + 2]); h = Math.max(h, this.P[i + 1]); } if (Math.max(d - a, e - c, h) > 4) return this; }
-    shade(this.P, this.N, this.C, k || 0.62); return this;
+    yield* shade(this.P, this.N, this.C, k || 0.62); return this;
   };
   const geoOf = function (P, N, C) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.computeBoundingSphere(); return g; };
   D.geo = function (o) { this.shade(o && o.ao); return geoOf(this.P, this.N, this.C); };
@@ -246,12 +252,18 @@
 
   // ---------------------------------------------------------------- finished things
   const MAKE = CBZ.PROP_MODELS = Object.create(null), MADE = new Map(), KINDS = new Map();
-  const bake = function (name, o) { const f = MAKE[name]; if (!f) { console.error("[props] no such thing:", name); return null; } const b = new Bake(); f(b, o || {}); return b.shade(f.ao); };
+  const bakeSteps = function* (name, o) { const f = MAKE[name]; if (!f) { console.error("[props] no such thing:", name); return null; } const b = new Bake(); f(b, o || {}); yield; return yield* b.shadeSteps(f.ao); };
+  const bake = function (name, o) { return whole(bakeSteps(name, o)); };
   const plainOf = function (name, o) { const p = MAKE[name].plain; return typeof p === "function" ? p(o || {}) : p; };
   CBZ.propModel = function (name, o) {
+    const g = MADE.get(name + (o ? JSON.stringify(o) : "")); if (g) return g;
+    if (CBZ.cutFirst && MAKE[name]) CBZ.cutFirst(function () { CBZ.propModel(name, o); }, function () { return CBZ.propModelSteps(name, o); });          // (whoever draws in pieces has it made between two of them: entities/character.js charParts)
+    return whole(CBZ.propModelSteps(name, o));
+  };
+  CBZ.propModelSteps = function* (name, o) {
     const k = name + (o ? JSON.stringify(o) : ""); let g = MADE.get(k); if (g) return g;
-    if (CBZ.cutFirst && MAKE[name]) CBZ.cutFirst(function () { CBZ.propModel(name, o); });          // (whoever draws in pieces has it made between two of them: entities/character.js charParts)
-    const b = bake(name, o); if (!b) return null; g = geoOf(b.P, b.N, b.C); g._shared = true; g.name = name; const p = plainOf(name, o); if (p) g.userData.plain = p; MADE.set(k, g); return g;
+    const b = yield* bakeSteps(name, o); if (!b) return null; g = MADE.get(k); if (g) return g;      // (somebody could not wait)
+    g = geoOf(b.P, b.N, b.C); g._shared = true; g.name = name; const p = plainOf(name, o); if (p) g.userData.plain = p; MADE.set(k, g); return g;
   };
   CBZ.propKind = function (name, o) {
     const k = name + (o ? JSON.stringify(o) : ""); let q = KINDS.get(k); if (q) return q;
