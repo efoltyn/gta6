@@ -294,6 +294,8 @@ export class FaceSet {
       if (this.seen(pt[0], pt[1], pt[2], nx, ny, nz, i, j) && !vis++) at = [pt[0] + this.cx, pt[1], pt[2] + this.cz];
     }
     if (!vis) { this.unseen++; return null; }
+    // (a floor with a ceiling over it is looked at in a room, by somebody who stands on it, however far down the hall)
+    if (!f.inside && !this.all && ny > 0.7 && this.blocked(at[0] - this.cx, at[1] + 2e-4, at[2] - this.cz, 0, 1, 0, 120, 120, i, j)) { f.inside = true; if (!flickers(f)) { this.apart++; return null; } }
     const from = f.swap >= 0 ? Math.min(f.swap, fightsFrom(f)) : fightsFrom(f); if (from > 2 && !this.all && !this.farOff(at[0] - this.cx, at[1], at[2] - this.cz, nx, ny, nz, from, from === f.swap, seenTo(f), i, j)) { this.apart++; return null; }
     f.area = area * vis / tot; f.at = at; f.triA = this.tri(hi); f.triB = this.tri(lo); f.va = this.V[hi]; f.vb = this.V[lo]; f.rgbA = this.rgb(hi); f.rgbB = this.rgb(lo);
     return f;
