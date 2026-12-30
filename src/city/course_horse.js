@@ -374,7 +374,7 @@
   function bed(b, cx, cz, rx, rz, hexes, y) {
     y = y || G; const rows = Math.max(3, Math.round(rz * 2 / 0.42)); 
     for (let i = 0; i < 26; i++) { const a = i / 26 * 2 * PI, c = (i + 1) / 26 * 2 * PI; b.p.bar(cx + Math.cos(a) * rx, y + 0.06, cz + Math.sin(a) * rz, cx + Math.cos(c) * rx, y + 0.06, cz + Math.sin(c) * rz, 0.16, STONE); b.f.tri([cx, y + 0.1, cz], [cx + Math.cos(c) * rx, y + 0.08, cz + Math.sin(c) * rz], [cx + Math.cos(a) * rx, y + 0.08, cz + Math.sin(a) * rz], SOIL); }
-    for (let i = 0; i < rows; i++) { const v = (i + 0.5) / rows * 2 - 1, w = Math.sqrt(1 - v * v) * rx * 0.96, n = Math.max(1, Math.round(w / 1.2)); for (let j = 0; j < n; j++) { const x0 = cx - w + 2 * w * j / n, x1 = cx - w + 2 * w * (j + 1) / n, z = cz + v * rz; b.c.cut("bloom", [x0, y + 0.07, z + (hash(i, j) - 0.5) * 0.3], [x1, y + 0.07, z + (hash(j, i) - 0.5) * 0.3], hexes[(i * hexes.length / rows | 0) % hexes.length], 0.36 + hash(i, j + 4) * 0.12, [0, 1, (hash(i + j, 3) - 0.5) * 0.7]); } }
+    for (let i = 0; i < rows; i++) { const v = (i + 0.5) / rows * 2 - 1, w = Math.sqrt(1 - v * v) * (rx - 0.4), n = Math.max(1, Math.round(w / 1.2)); for (let j = 0; j < n; j++) { const x0 = cx - w + 2 * w * j / n, x1 = cx - w + 2 * w * (j + 1) / n, z = cz + v * (rz - 0.3); b.c.cut("bloom", [x0, y + 0.07, z + (hash(i, j) - 0.5) * 0.3], [x1, y + 0.07, z + (hash(j, i) - 0.5) * 0.3], hexes[(i * hexes.length / rows | 0) % hexes.length], 0.36 + hash(i, j + 4) * 0.12, [0, 1, (hash(i + j, 3) - 0.5) * 0.7]); } }
   }
   function* infield(C, F) {
     const b = C.bags(), P = b.p, X = b.c, S = C.site, q = {}, O = C.oval;

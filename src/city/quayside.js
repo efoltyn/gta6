@@ -205,7 +205,7 @@
           A.box(r[0], 0.3, r[1], 0.05, 0.55, 0.05, PAL.galv);
           A.box(p[0], 0.25, p[1], 0.05, 0.6, 0.05, PAL.galv);
         }
-        for (let y = -1.9; y <= 0.0; y += 0.3) {
+        for (let y = -1.84; y <= 0.0; y += 0.3) {
           const p = at(s, ac);
           A.box(p[0], y, p[1], horiz ? 0.44 : 0.04, 0.04, horiz ? 0.04 : 0.44, PAL.galv);
         }

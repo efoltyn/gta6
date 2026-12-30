@@ -2070,7 +2070,7 @@
     for (const s of [-1, 1]) {
       const px = o.x + rx * s * half, pz = o.z + rz * s * half;
       A.box(px, o.y0 + H / 2, pz, o.tx, o.tz, 0.22, H / 2 + 0.3, 0.22, STEELG);
-      A.box(px, o.y0 + 0.3, pz, o.tx, o.tz, 0.5, 0.3, 0.5, col(0x9a9890));                  // footing
+      A.box(px, o.y0 + 0.25, pz, o.tx, o.tz, 0.5, 0.35, 0.5, col(0x9a9890));                 // footing, a hand into the road
       if (CBZ.colliders) { const c = CBZ.orientedCollider ? CBZ.orientedCollider(px, pz, 0.35, 0.35, 0, o.y0 - 1, o.y0 + H + 1)
         : { minX: px - 0.35, maxX: px + 0.35, minZ: pz - 0.35, maxZ: pz + 0.35 }; legs.push(c); CBZ.colliders.push(c); }
     }

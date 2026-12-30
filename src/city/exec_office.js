@@ -1333,8 +1333,8 @@
     K.box(M.steel, core.x + CH - CW - 0.006, 0.1 + DH / 2, icz, 0.012, DH + 0.2, icd - 0.016, C.steel);
     for (const e of [-1, 1]) K.box(M.steel, core.x + e * (DW / 2 + cheek / 2), 0.1 + DH / 2, fz + CW + 0.006, cheek, DH + 0.2, 0.012, C.steelDark);
     K.box(M.satin, core.x, DH + 0.1, fz + CW / 2, DW, 0.2, CW - 0.03, C.steelDark);        // the head's soffit
-    K.box(M.satin, core.x, 0.016, icz, IN, 0.008, icd, 0x2a2622);
-    K.box(M.satin, core.x, DH + 0.3, icz, IN, 0.04, icd, 0x1a1715);
+    K.box(M.satin, core.x, 0.016, icz, IN - 0.016, 0.008, icd - 0.016, 0x2a2622);
+    K.box(M.satin, core.x, DH + 0.3, icz, IN - 0.016, 0.04, icd - 0.016, 0x1a1715);
     K.box(M.emit, core.x, DH + 0.277, icz, 0.9, 0.006, 0.9, C.lampWarm);
     K.box(M.chrome, core.x, 0.92, core.z + CH - CW - 0.06, IN - 0.3, 0.035, 0.035, C.chrome);
     // the car's floor panel, inside by the door (the floor buttons sit here)
@@ -1348,7 +1348,7 @@
     K.box(M.steel, core.x, 0.002, fz - 0.07, DW + 0.1, 0.004, 0.14, 0xe2e4e6);
     K.box(M.steel, core.x, 0.004, fz + CW / 2, DW, 0.008, CW, 0xe2e4e6);                    // the sill track
     K.box(M.satin, core.x, DH + 0.26, fz - 0.025, 0.36, 0.13, 0.012, C.black);
-    K.at(core.x, fz - 0.032, Math.PI);
+    K.at(core.x, fz - 0.036, Math.PI);
     K.screen(5, 0, DH + 0.26, 0, 0.176, 0.11);
     K.world();
     K.rbox(M.steel, cpx, 1.12, fz - 0.028, 0.1, 0.26, 0.012, 0.004, 0xe2e4e6);
@@ -1464,8 +1464,8 @@
       K.box(M.satin, -0.126 + k * 0.021, 0.0192, -0.074 + r * 0.021, 0.017, 0.0012, 0.017, 0x232427);
     K.box(M.satin, 0, 0.0186, 0.068, 0.11, 0.0008, 0.066, 0x9aa0a6);         // trackpad
     K.rbox(M.satin, 0, lidY, lidZ, LW, LH, 0.007, 0.004, 0xa9aeb4, TILT);    // lid
-    K.box(M.satin, 0, lidY + nY * 0.0037, lidZ + nZ * 0.0037, LW - 0.008, LH - 0.008, 0.0008, 0x0a0b0c, TILT);   // bezel
-    K.screen(3, 0, lidY + nY * 0.0043 + 0.004, lidZ + nZ * 0.0043, 0.288, 0.18, TILT);
+    K.box(M.satin, 0, lidY + nY * 0.0055, lidZ + nZ * 0.0055, LW - 0.008, LH - 0.008, 0.004, 0x0a0b0c, TILT);   // bezel
+    K.screen(3, 0, lidY + nY * 0.0104 + 0.004, lidZ + nZ * 0.0104, 0.288, 0.18, TILT);
     // task lamp: weighted disc, stem, a raked arm and a head lit underneath
     K.at(dsk.x - 0.3, dsk.z + 1.1, Math.PI / 2 + 0.5, 0.75);
     K.cyl(M.satin, 0, 0.01, 0, 0.085, 0.09, 0.02, 24, C.black);

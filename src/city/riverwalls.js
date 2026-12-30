@@ -243,7 +243,7 @@
       const flush = function () {
         const m = A.build((id || "metro") + "-river-wall-" + (W.side > 0 ? "l" : "r") + "-" + (chunk++));
         if (m) { m.castShadow = false; m.receiveShadow = true; root.add(m); meshes++; }
-        A = CBZ.shoreAcc(); len = 0; lift = chunk & 1 ? 0.005 : 0;      // (at a bend the last length of one mesh lies over the first of the next)
+        A = CBZ.shoreAcc(); len = 0; lift = chunk & 1 ? 0.012 : 0;      // (at a bend the last length of one mesh lies over the first of the next)
       };
       for (let i = 0; i + 1 < W.face.length; i++) {
         if (!W.keep[i]) continue;
@@ -287,8 +287,8 @@
             const m = Math.max(1, Math.round((tb - a) * L / PIECE));
             for (let q = 0; q < m; q++) {
               const s0 = a + (tb - a) * q / m, s1 = a + (tb - a) * (q + 1) / m;
-              strip(s0, s1 - 0.03 / L, 0.4, DECK_Y + 0.01, 0.14, 1.0, (q & 1) ? C.cope2 : C.cope);
-              if (!lite) strip(s0, s1 - 0.03 / L, 0.4, DECK_Y + 0.68, 0.1, 0.52, (q & 1) ? C.paraCap : C.cope);
+              strip(s0, s1 - 0.03 / L, 0.4, DECK_Y + 0.01, 0.14, (q & 1) ? 0.984 : 1.0, (q & 1) ? C.cope2 : C.cope);      // (each tone its own depth: at a bend two stones lap, a hair out of line)
+              if (!lite) strip(s0, s1 - 0.03 / L, 0.4, DECK_Y + 0.68, 0.1, (q & 1) ? 0.504 : 0.52, (q & 1) ? C.paraCap : C.cope);
             }
             a = -1;
           }

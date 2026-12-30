@@ -1237,7 +1237,7 @@ CBZ.addLandmass(function(city){
     yield;
     // ---- 6. banner masts on the forecourt (the venue's colours, standing up)
     for(var bm=0;bm<6;bm++){
-      var bz=CZ-27+bm*10.8, bx=CX-94;
+      var bz=bm===4?CZ+20.5:CZ-27+bm*10.8, bx=CX-94;      // (the fifth stood in the middle of the merchandise stall, up through its roof and its name)
       if(Math.abs(bz-CZ)<9){continue;}                     // keep the entry axis clear
       steel.push({x:bx,y:PY+4.6,z:bz,sx:0.16,sy:9.2,sz:0.16});
       gold.push({x:bx,y:PY+9.3,z:bz,sx:0.34,sy:0.34,sz:0.34});
