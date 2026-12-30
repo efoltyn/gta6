@@ -741,11 +741,11 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      avoidance, stuck recovery, foot-matched stride, formations). Pure math;
      every AI mover in every game steps through it. Before poses.js so the
      rig's gait phase (character.js animChar) can read CBZ.moves.phaseDelta. -->
-<script src="src/entities/moves.js?v=siege1229"></script>
+<script src="src/entities/moves.js?v=shake1232"></script>
 <!-- THE FEET PLANT (entities/gait.js): cadence, stride and the planted-foot
      leg solve every human walks with; animChar calls it (after moves.js). -->
-<script src="src/entities/gait.js?v=real1228+floors1209+motion1226+marks1227+speed2"></script>
-<script src="src/entities/jostle.js?v=war1226a+floors1209+motion1226"></script>
+<script src="src/entities/gait.js?v=shake1232+floors1209+motion1226+marks1227+speed2"></script>
+<script src="src/entities/jostle.js?v=shake1232+floors1209+motion1226"></script>
 <!-- CBZ.bodyDoors: PEOPLE OPEN DOORS, every game. A body walking a route
      through a shut door opens it if cleared (the city door kit, the prison
      door registry), is refused if not, and it shuts behind them. Asked by
@@ -790,7 +790,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      size), the cuffs the cuff verb closes on a wrist, the open pair in an
      officer's hand and the case on a cop's / prison officer's duty belt. -->
 <script src="src/entities/handcuffs.js?v=real1227d"></script>
-<script src="src/systems/verbs.js?v=robhand+fix1214+career1226+motion1226+speed2+trace2"></script>
+<script src="src/systems/verbs.js?v=shake1232+fix1214+career1226+motion1226+speed2+trace2"></script>
 <!-- CBZ.arrest: getting arrested is a contest, not a cutscene. The one rule
      (compliant / subdued / outnumbered-from-behind), the struggle's odds, the
      committed tackle lunge, the taser, and the one physical take of the
@@ -800,7 +800,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      phase, speed/stamina/get-up numbers, the grey bar) and how the room treats him; reads
      CBZ.arrest.playerCuffed. Before input.js and every game module. -->
 <script src="src/systems/cuffedplayer.js?v=real1227b"></script>
-<script src="src/entities/verbposes.js?v=robhand+motion1226"></script>
+<script src="src/entities/verbposes.js?v=shake1232+motion1226"></script>
 <script src="src/entities/custodyposes.js?v=real1228"></script>
 <!-- a hurt man's own hands (ribs, a sling, on his knees), and hands on a litter -->
 <script src="src/entities/hurtposes.js?v=real1227"></script>
@@ -1808,7 +1808,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/animalcare.js?v=horse1227+horse1226"></script>
 <script src="src/city/wildlife_tame.js?v=real1227d+fa1221+shops1226+horse1226"></script>
 <!-- an animal is a solid body measured off its mesh, and it can jump -->
-<script src="src/city/animal_body.js?v=roads-look3"></script>
+<script src="src/city/animal_body.js?v=shake1232"></script>
 <!-- TWO ANIMALS MEET (CBZ.animalFight): what a bear does about a dog and the dog about the bear. wildlife.js and dogs.js ask its step() first. -->
 <script src="src/city/animal_fight.js?v=steal-102+jaw1225"></script>
 <!-- THE ONE DOG: city/dogmodel.js is the dog API (CBZ.dogModel) over the dog
@@ -1901,7 +1901,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/ownhouse.js?v=ob1227"></script>
 <!-- you hit one of your own (city/ownblow.js) -->
 <script src="src/city/ownblow.js?v=ob1227"></script>
-<script src="src/city/peds.js?v=20261230k+ride3+acoustic1225+career1226+dispatch1226+shops1226+raids1226+freedom1226+motion1226+speed2+reentry1+gallery1+encounters1229+convoy1229+coup1229+rally1230"></script>
+<script src="src/city/peds.js?v=shake1232+ride3+acoustic1225+career1226+dispatch1226+shops1226+raids1226+freedom1226+motion1226+speed2+reentry1+gallery1+encounters1229+convoy1229+coup1229+rally1230"></script>
 <!-- THE STREET AS A CONFIGURATION OF CBZ.brain: bystanders become witnesses
      (social.crime), react on their own delay through threat.respond, gangs
      retaliate proportionally and rout on brain morale, gang standing is
@@ -2355,7 +2355,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- the trunk: a lid that opens, a body that rides in it (restrain.js's stow puts him there) -->
 <script src="src/city/cartrunk.js?v=real1228+encounters1229"></script>
 <script src="src/city/carthings.js?v=r27a+encounters1229"></script>
-<script src="src/city/custody.js?v=room1229+gangvans1208+jail4+career1226+encounters1229"></script>
+<script src="src/city/custody.js?v=shake1232+gangvans1208+jail4+career1226+encounters1229"></script>
 <script src="src/city/combat.js?v=case1230+floors1209+glass1213+fix1214+acoustic1225+career1226+range1226+motion1226+speed2"></script>
 <!-- B7 — RESOURCES: harvest nodes (needs CBZ.assets/placement/CBZ.CITY
      already loaded, and CBZ.cityEcon's Wood/Stone/Scrap/Hatchet/Pickaxe
@@ -2820,7 +2820,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/campaign_ui.js?v=perf1224h"></script>
 <script src="src/city/campaign.js?v=r49c&frontier1220+aviation1226+liftoff1"></script>
 <script src="src/city/cinematics.js?v=real1227d+acoustic1225"></script>
-<script src="src/systems/humancontact.js?v=case1230+fall1208+arms1208+corpse1213-forget-nb20+career1226+speed2"></script>
+<script src="src/systems/humancontact.js?v=shake1232+fall1208+arms1208+corpse1213-forget-nb20+career1226+speed2"></script>
 <!-- THE ONE ROAD ROUTER (systems/roadgraph.js): the motorcade, the map arrows
      (navigation.js) and every military column (systems/convoy.js, CBZ.convoy:
      the army's "route" order) route on it. Pure maths, loads first. -->
@@ -2966,7 +2966,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      grudge, bond, wealth, aggr) onto CBZ.charPoses rows so internal state is
      legible as posture. Loads after kinship (reuses kinWave; yields to kin
      beats); only hard dep is entities/poses.js far above. -->
-<script src="src/city/tells.js?v=real1228"></script>
+<script src="src/city/tells.js?v=shake1232"></script>
 
 <!-- B8: single-player persistence bridge for player building's piece
      geometry (localStorage ledger, arena-gated deferred apply) — see that
@@ -3070,7 +3070,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- city/handsoff.js: CBZ.handsOff, somebody has his hands on the man they
      guard: hands first, a warning, then guns (protection.js asks it every frame). -->
 <script src="src/city/handsoff.js?v=hands1230"></script>
-<script src="src/city/protection.js?v=20261230k+acoustic1225+motion1226+encounters1229+coup1229"></script>
+<script src="src/city/protection.js?v=shake1232+acoustic1225+motion1226+encounters1229+coup1229"></script>
 <script src="src/city/officials.js?v=doors1229+pop1209+motion1226"></script>
 <script src="src/city/approval.js?v=boot1013"></script>
 <script src="src/city/elections.js?v=doors1229"></script>
