@@ -1738,22 +1738,25 @@
   /* GOT OUT FROM UNDER FIRE (ch.ward, V.shield). The one over him is bent along his back,
      head up to see where they are going; the man under him is folded at the waist, chin in,
      an arm over his head. low: neither of them is going anywhere, they are down on their
-     haunches under it. */
+     haunches under it. up: nobody is shooting: he walks as himself, his hands his own, and the
+     other is close behind his shoulder with a hand on it and one on his back. */
   function wardPose(N) {
-    const k = N.k, q = N.low, s = N.side;
+    const k = N.k, q = N.low, s = N.side, u = N.up || 0;
     if (N.over) {
-      S.bx = lerp(S.bx, 0.56 + 0.20 * q, k); S.by = lerp(S.by, -0.26 * s, k); S.hy = lerp(S.hy, -0.10 * s, k); S.bz = lerp(S.bz, -0.10 * s, k);
-      S.nx = lerp(S.nx, -0.16 + 0.16 * q, k); S.ny = lerp(S.ny, 0, k); S.dl = lerp(S.dl, 0.12 + 0.34 * q, k); S.mZ = lerp(S.mZ, 0.04, k);
+      S.bx = lerp(S.bx, lerp(0.56 + 0.20 * q, 0.13, u), k); S.by = lerp(S.by, -0.26 * s, k); S.hy = lerp(S.hy, -0.10 * s, k); S.bz = lerp(S.bz, -0.10 * s * (1 - u), k);
+      S.nx = lerp(S.nx, lerp(-0.16 + 0.16 * q, 0, u), k); S.ny = lerp(S.ny, 0.35 * s * u, k); S.dl = lerp(S.dl, lerp(0.12 + 0.34 * q, 0.04, u), k); S.mZ = lerp(S.mZ, 0.04, k);
     } else {
-      S.bx = lerp(S.bx, 0.96 + 0.10 * q, k); S.by = lerp(S.by, 0.10 * s, k); S.hy = lerp(S.hy, 0, k); S.bz = lerp(S.bz, 0, k);
-      S.nx = lerp(S.nx, 0.86, k); S.ny = lerp(S.ny, 0, k); S.dl = lerp(S.dl, 0.14 + 0.40 * q, k); S.mZ = lerp(S.mZ, -0.06, k);
+      const f = k * (1 - u);
+      S.bx = lerp(S.bx, 0.96 + 0.10 * q, f); S.by = lerp(S.by, 0.10 * s, f); S.hy = lerp(S.hy, 0, f); S.bz = lerp(S.bz, 0, f);
+      S.nx = lerp(S.nx, 0.86, f); S.ny = lerp(S.ny, 0, f); S.dl = lerp(S.dl, 0.14 + 0.40 * q, f); S.mZ = lerp(S.mZ, -0.06, f);
+      S.hL *= 1 - f; S.hR *= 1 - f; S.armK = Math.max(S.armK, f); return;
     }
     S.hL *= 1 - k; S.hR *= 1 - k;
     S.armK = Math.max(S.armK, k);
   }
   function wardArms(ch, D, N) {
-    const k = N.k, q = N.low, s = N.side;
-    if (!N.over) {
+    const u = N.up || 0, k = N.over ? N.k : N.k * (1 - u), q = N.low, s = N.side;
+    if (!N.over) { if (k < 0.01) return;
       // the arm away from him over the crown, the other reaching for the ground ahead (both over his head once he is down)
       _t.set(s * 0.07, D.headY + 0.02, D.faceZ + 0.02); _tw.set(-s * 0.24, D.shY - 0.44, 0.40);
       _t2.set(-s * 0.07, D.headY - 0.02, D.faceZ - 0.02); _tw.lerp(_t2, q);
@@ -1765,8 +1768,8 @@
     if (!foe || !foe.body) return;
     const E = dims(foe);
     foe.body.updateWorldMatrix(true, false);
-    _t.set(s * 0.02, E.shY + 0.13, -0.13); foe.body.localToWorld(_t); ch.body.worldToLocal(_t);                                   // the nape
-    _tw.set(-s * 0.13, E.hipY + 0.06, -E.torsoD * 0.5 - 0.04); foe.body.localToWorld(_tw); ch.body.worldToLocal(_tw);             // the belt
+    _t.set(lerp(s * 0.02, s * E.shX * 0.8, u), E.shY + lerp(0.13, 0.05, u), lerp(-0.13, -0.10, u)); foe.body.localToWorld(_t); ch.body.worldToLocal(_t);      // the nape; the near shoulder
+    _tw.set(-s * lerp(0.13, 0.05, u), lerp(E.hipY + 0.06, E.shY - 0.24, u), -E.torsoD * 0.5 - 0.04); foe.body.localToWorld(_tw); ch.body.worldToLocal(_tw);             // the belt
     (s > 0 ? WL : WR).lerp(_t, k); (s > 0 ? WR : WL).lerp(_tw, k);
     PL.lerp(_t2.set(0.9, -0.5, -0.1), k); PR.lerp(_t2.set(-0.9, -0.5, -0.1), k);
   }

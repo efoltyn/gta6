@@ -758,12 +758,12 @@
     if (!W) {
       const m = memberOf(D, q), p = P(q);
       if ((m.epoch === D.epoch && D.phaseT < m.react) || hyp(p.x, p.z, D.px, D.pz) > 1.35) return false;
-      W = V.shield(q, pr);
+      W = V.shield(q, pr, { up: !!env.fists || env.hot === false });
       if (!W) return false;
       D.ward = q;
       if (q.moveOrder && CBZ.protection && CBZ.protection.release) CBZ.protection.release(q);
     }
-    W.low = D.phase === "cover" && D.spd < 0.7 && !env.fists;
+    W.low = D.phase === "cover" && D.spd < 0.7 && !env.fists && env.hot !== false; W.up = !!env.fists || env.hot === false;
     return true;
   }
 

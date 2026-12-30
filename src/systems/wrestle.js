@@ -31,6 +31,8 @@
                                himself (it is not a grip: his steering, or your input, is
                                his own); a keeps against his back. session.low: down on
                                the spot. V.unshield(a) lets him up; V.wardOf(a)
+                               session.up: nobody is shooting: upright, a hand on his shoulder
+                               and one on his back, his own hands free
      V.knife(a, b, o)          a short blade: the last two steps in one go, the free hand
                                on his collar, and it goes in and out beside a's hip until
                                he tears loose, gets hold of the wrist, or goes down
@@ -251,7 +253,7 @@
   const wards = [];
   function wardOf(a) { for (let i = 0; i < wards.length; i++) if (wards[i].a === a) return wards[i]; return null; }
   V.wardOf = wardOf;
-  const wardRec = (ch, over) => { const r = ch.ward || (ch.ward = { foe: null, k: 0, on: false, live: false, over: false, low: 0, side: 1 }); r.over = over; r.on = true; return r; };
+  const wardRec = (ch, over) => { const r = ch.ward || (ch.ward = { foe: null, k: 0, on: false, live: false, over: false, low: 0, up: 0, side: 1 }); r.over = over; r.on = true; return r; };
   V.shield = function (a, b, o) {
     const had = wardOf(a);
     if (had) return had.b === b ? had : null;
@@ -265,7 +267,8 @@
     // on whichever side of him he came up (his right: -x of his own frame)
     const side = (o && o.side) || (-dx * Math.cos(yaw) + dz * Math.sin(yaw) > 0 ? -1 : 1);
     ra.foe = B.ch; rb.foe = A.ch; ra.side = rb.side = side;
-    const W = { a, b, A, B, ra, rb, k: 0, low: !!(o && o.low), over: false };
+    const W = { a, b, A, B, ra, rb, k: 0, low: !!(o && o.low), up: !!(o && o.up), over: false };
+    ra.up = rb.up = W.up ? 1 : 0;
     wards.push(W);
     AU.shields = (AU.shields || 0) + 1;
     return W;
@@ -278,8 +281,9 @@
     W.k = Math.min(1, W.k + dt * 3.6);
     W.ra.k = W.rb.k = Math.max(W.ra.k, W.k * W.k * (3 - 2 * W.k));
     const q = W.ra.low = W.rb.low = W.ra.low + ((W.low ? 1 : 0) - W.ra.low) * (1 - Math.exp(-7 * dt));
+    const u = W.ra.up = W.rb.up = W.ra.up + ((W.up ? 1 : 0) - W.ra.up) * (1 - Math.exp(-5 * dt));
     const yaw = B.yaw(), fx = Math.sin(yaw), fz = Math.cos(yaw), s = (scaleOf(A.ch) + scaleOf(B.ch)) / 1.4, sd = W.ra.side;
-    const back = (0.44 - 0.16 * q) * s, out = 0.17 * s * sd;
+    const back = (0.44 - 0.16 * q + 0.04 * u) * s, out = 0.17 * s * sd;
     put(A, B.pos.x - fx * back - fz * out, B.pos.z - fz * back + fx * out, 6.2 * dt);
     A.face(yaw + sd * 0.12, 1 - Math.exp(-12 * dt));
   }

@@ -6,13 +6,14 @@
    Part "worse": three of his men are down and nobody in the crowd stays down: a warning
    is shouted, then the others shoot, and the crowd breaks.
    Part "one": one man with his fists: he is taken, not shot.
-     node tools/handsoff-check.mjs [crowd|worse|one]     (all: three processes, two at a time) */
+   Part "gun": one man with a gun: the President is pushed down, the man is shot, and he is up again soon after.
+     node tools/handsoff-check.mjs [crowd|worse|one|gun]     (all: four processes, two at a time) */
 import { spawn } from "node:child_process"; import { fileURLToPath } from "node:url";
 import { presWorld } from "./lib/pres-world.mjs";
 const part = process.argv[2];
 if (!part) {
   const run = (p) => new Promise((r) => { const c = spawn(process.execPath, ["--max-old-space-size=5000", fileURLToPath(import.meta.url), p], { stdio: ["ignore", "pipe", "inherit"] }); let o = ""; c.stdout.on("data", (d) => (o += d)); c.on("exit", (e) => { process.stdout.write("== " + p + "\n" + o); r(e || 0); }); });
-  const r = await Promise.all([run("crowd").then(async (a) => a + await run("one")), run("worse")]); process.exit(r.some(Boolean) ? 1 : 0);
+  const r = await Promise.all([run("crowd").then(async (a) => a + await run("one")), run("worse").then(async (a) => a + await run("gun"))]); process.exit(r.some(Boolean) ? 1 : 0);
 }
 const { C, sim, until, ok, end, street, person } = await presWorld("president");
 const P = C.player, men = await street(), at = P.pos.clone(), full = P.hp;
@@ -34,7 +35,12 @@ if (part === "crowd") {
   men.filter((q) => q._protRole !== "shift-leader").slice(0, 3).forEach((q) => { q.ko = 90; }); crowd(110); await sim(26, () => { for (const p of C.cityPeds) if (p._mob && p.rage) { p.ko = 0; p.hp = p.maxHp; const f = p.char && p.char.fall; if (f && f.on) f.on = false; } return watch() === false || (shots > 1 && H().foes === 0) ? false : undefined; });
   ok(shots > 0, "when hands are not enough they shoot", { shots, H: H(), said: said.slice(-6) }); ok(said.some((l) => /back|shoot|fire|down/i.test(l)), "and shout a warning first", said.slice(0, 8));
   ok(!P.dead, "he lives", P.hp); ok(!low, "he is never held down in a crouch", low); await sim(4, watch); ok(!(H().foes > 2), "the crowd breaks", H());
-  await sim(7, watch); const by = C.cityPeds.filter((p) => p._mob && !p.dead && !(p.ko > 0) && !p.rage && p.state === "flee" && Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z) < 4); ok(by.length < 3, "and who flees gets away from him", by.length);
+  await sim(7, watch); await sim(18, watch); ok(!low, "nor afterwards, when they have run", low); const by = C.cityPeds.filter((p) => p._mob && !p.dead && !(p.ko > 0) && !p.rage && p.state === "flee" && Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z) < 4); ok(by.length < 3, "and who flees gets away from him", by.length);
+} else if (part === "gun") {
+  const p = person(at.x + 6, at.z + 16, { job: "citizen", weapon: "Pistol" }); p.armed = true; p.weapon = "Pistol"; p.ammo = 30; p.aggr = 1; p.hp = p.maxHp = 260; p.rage = C.city.playerActor; p.state = "fight";
+  const over = () => p.dead || p.restraint || p.ko > 0; await until(16, () => { watch(); return over() || P.dead; }); const down = low;
+  ok(over(), "the gunman is stopped", { hp: p.hp, st: p.state }); ok(shots > 0, "with guns", shots); ok(down > 0, "a gun: the President is pushed down", down); ok(!P.dead, "he lives", P.hp);
+  await sim(9, watch); const l0 = low; await sim(12, watch); ok(low === l0, "and is on his feet again when it is over", low - l0);
 } else {
   const p = person(at.x + 1.2, at.z + 1.2, { job: "citizen" }); p.aggr = 1; p.hp = p.maxHp = 160; p.rage = C.city.playerActor; p.state = "fight";
   const got = await until(14, () => { watch(); if (!p.restraint && !p.dead && !(p.ko > 0) && !p.rage && !(C.custody.jobOf && C.custody.jobOf(p))) { p.rage = C.city.playerActor; p.state = "fight"; } return p.restraint || p.dead || p.ko > 0 || (C.custody.jobOf && C.custody.jobOf(p)); });

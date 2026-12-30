@@ -1310,7 +1310,7 @@
   function seize(key, t, ward) {
     const K = CBZ.custody; if (!K || !K.take || !t || t.dead || t.isPlayer || !t.pos || !ward || !ward.pos || t.animal || t.inCar) return false;
     if (t.restraint || K.jobOf(t)) return true;
-    const d = hyp(t.pos.x, t.pos.z, ward.pos.x, ward.pos.z), melee = !t.armed || !!(CBZ.weaponById && t.weapon && (CBZ.weaponById(t.weapon) || {}).melee);
+    const d = hyp(t.pos.x, t.pos.z, ward.pos.x, ward.pos.z), melee = !firearm(t);
     if (t._mob || t._stormer || d > (melee ? 22 : 5) || Math.abs((t.pos.y || 0) - (ward.pos.y || 0)) > 2.5) return false;
     const L = [], peds = CBZ.cityPeds || []; let busy = 0;
     for (let i = 0; i < peds.length; i++) {
@@ -1415,7 +1415,14 @@
   }
   const PRES = newPosture("president");
   const HIRED = newPosture("player");
+  // (a gun in his hand: a club or a knife is not one)
+  function firearm(t) { return isPlayerBody(t) ? !!(CBZ.cityHasGun && CBZ.cityHasGun()) : !!t.armed && !(CBZ.weaponById && t.weapon && (CBZ.weaponById(t.weapon) || {}).melee); }
+  // A GUN, FIRED OR HELD AT HIM, JUST NOW: only that puts a man on the ground (envFor). A posture outlasts its reason by half a
+  // minute, and he was held down in an empty road long after the last man with his fists had run.
+  const HOT = /^(gunfire|weapon aimed|armed attacker|assassination)$|shot|explos|bomb|sniper|fired/i, HOT_T = 6;
+  const hot = function (ps) { return !!ps && clock - (ps.hotT || -99) < HOT_T; };
   function raise(ps, level, reason, x, z, threat, hostile) {
+    if (HOT.test(reason || "") && !(reason === "armed attacker" && threat && !firearm(threat))) ps.hotT = clock;
     if (level > ps.pend) { ps.pend = level; ps.pendReason = reason; ps.pendAt.x = x; ps.pendAt.z = z; }
     if (threat && !threat.dead && (!ps.pendThreat || hostile)) ps.pendThreat = threat;
     if (hostile) ps.pendHostile = true;
@@ -2452,9 +2459,9 @@
     // HANDS, NOT GUNS: nobody ducks from a fist and nobody draws for one (city/handsoff.js says when it is more than that)
     const H = CBZ.handsOff ? CBZ.handsOff.of(key) : null;
     // (one man with nothing in his hands is the same; and it stays a matter of fists until it is over)
-    const shot = !!ps && ps.posture !== "normal" && /^(gunfire|explosion|weapon aimed|counter-sniper fire|assassination)$/.test(ps.reason || "");
+    const shot = e.hot = hot(ps);
     const bare = !!t && !t.armed && !t.inCar && !(isPlayerBody(t) && CBZ.cityHasGun && CBZ.cityHasGun()) && !t.armyUnit;
-    if (ps) ps._bare = !shot && ps.posture !== "normal" && (!!H || bare || !!ps._bare && !t);
+    if (ps) ps._bare = !shot && ps.posture !== "normal" && (!!H || bare || !!ps._bare);
     e.fists = !shot && (!!H || !!(ps && ps._bare));
     e.deadly = !!H && H.level >= 2;
     if (e.fists && !e.deadly && (ps.reason === "principal hit" || ps.reason === "attacker" || ps.reason === "gate breach")) e.gun = false;
