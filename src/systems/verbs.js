@@ -3066,6 +3066,11 @@
       setPos(T, T.pos.x, groundY(T.pos.x, T.pos.z, T.pos.y + 0.45), T.pos.z);
       return;
     }
+    /* YOU TURN AS FAST AS A THUMB; the man at the end of your arm comes round a tenth of a second behind, not bolted to it */
+    if (A.isPlayer && (S.verb === "escort" || S.verb === "grab") && !S.butt && !S.gripHit) {
+      const q = S._yw || (S._yw = { y: yawA, v: 0 }), x = angDiff(yawA, q.y), m = (q.v + 26 * x) * dt, e = Math.exp(-26 * dt);
+      q.v = (q.v - 26 * m) * e; q.y = yawA + (x + m) * e; yawA = q.y;
+    } else S._yw = null;
     const o = S.pl;
     o.lx = 0; o.lz = S.work; o.dy = 0; o.relYaw = 0; o.pitch = 0; o.pitchA = 0;
     o.anchor = null; o.anchorK = 0; o.anchorPitch = 0; o.anchorBack = null; o.liftUp = 0; o.ground = false; o.drag = false;
@@ -3317,7 +3322,9 @@
       const q = S._at || (S._at = { x: (T.pos.x - A.pos.x) * rx + (T.pos.z - A.pos.z) * rz, z: (T.pos.x - A.pos.x) * fx + (T.pos.z - A.pos.z) * fz, vx: 0, vz: 0 });
       const lx = (x - A.pos.x) * rx + (z - A.pos.z) * rz, lz = (x - A.pos.x) * fx + (z - A.pos.z) * fz, w = S.butt || S.gripHit ? 60 : 22, e = Math.exp(-w * dt);
       const ax = q.x - lx, az = q.z - lz, mx = (q.vx + w * ax) * dt, mz = (q.vz + w * az) * dt;
-      q.vx = (q.vx - w * mx) * e; q.vz = (q.vz - w * mz) * e; q.x = lx + (ax + mx) * e; q.z = lz + (az + mz) * e;
+      let ux = (q.vx - w * mx) * e - q.vx, uz = (q.vz - w * mz) * e - q.vz; const u = Math.hypot(ux, uz), top = 28 * dt;
+      if (u > top && w < 30) { ux *= top / u; uz *= top / u; q.vx += ux; q.vz += uz; q.x += q.vx * dt; q.z += q.vz * dt; }      // (pulled as hard as an arm pulls: 28 m/s2)
+      else { q.vx += ux; q.vz += uz; q.x = lx + (ax + mx) * e; q.z = lz + (az + mz) * e; }
       x = A.pos.x + rx * q.x + fx * q.z; z = A.pos.z + rz * q.x + fz * q.z;
     } else S._at = null;
     // bodies do not go through walls: THE ONE MOVER takes him from where he

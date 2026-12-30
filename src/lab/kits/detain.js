@@ -108,7 +108,7 @@ CBZ.lab.kit("detain", {
     look();
 
     // ---- what the probe reads, every frame ----
-    const rec = W.detain = { t0: {}, drawnLast: true, vanish: [], gone: null, minVisibleDist: null, maxDist: 0, inCarT: 0, samples: [] };
+    const rec = W.detain = { t0: {}, drawnLast: true, vanish: [], gone: null, minVisibleDist: null, maxDist: 0, inCarT: 0, samples: [], jerks: [] };
     function attached(o) { let p = o; while (p) { if (p === W.scene) return true; p = p.parent; } return false; }
     function drawn() { return !M._gone && !!M.group && M.group.visible !== false && attached(M.group); }
     function where() { const v = new THREE.Vector3(); M.group.getWorldPosition(v); return v; }
@@ -152,6 +152,15 @@ CBZ.lab.kit("detain", {
       }
       if (/in car/.test(s)) rec.inCarT += L_dt();
       rec.drawnLast = dr;
+      // A JERK: his head's step changes by more than 2.5 cm from one sixtieth of a second to the next. Bodies do not; a hold that
+      // starts over, a place that is written instead of walked to, two systems at one body do (it was 48 of them, up to 71 cm)
+      const hd = M.char && M.char.parts && (M.char.parts.head || M.char.head);
+      if (hd && M._verbS && dr) {
+        hd.updateWorldMatrix(true, false); const e = hd.matrixWorld.elements, q = rec.hd || (rec.hd = []);
+        const a = q.length > 2 ? Math.hypot(e[12] - 2 * q[0] + q[3], e[13] - 2 * q[1] + q[4], e[14] - 2 * q[2] + q[5]) : 0;
+        if (q.length > 5 && a > 0.025) { rec.jerks.push({ t: +t.toFixed(2), mm: Math.round(a * 1000), at: M._verbS.verb + "." + M._verbS.phase }); W.event("man", "JERKED " + Math.round(a * 1000) + " mm"); }
+        rec.hd = [e[12], e[13], e[14]].concat(q.slice(0, 3));
+      } else rec.hd = null;
       lastView = dr && inView();
     });
     function L_dt() { return (window.__lab && window.__lab.dt) || 1 / 60; }
@@ -194,13 +203,14 @@ CBZ.lab.kit("detain", {
     if (flow === "desk") reached = /walked in/.test(order.join("|"));
     else if (P.car === "0" || P.car === 0) reached = /walked off/.test(order.join("|"));
     else reached = r.t0["in car"] != null;
-    const ok = cuffed && reached && badVanish.length === 0;
+    const jk = r.jerks, ok = cuffed && reached && badVanish.length === 0 && jk.length === 0;
     const end = r.gone ? "left the world at " + r.gone.t + " s, " + r.gone.dist + " m away, " + (r.gone.inView ? "IN VIEW" : "out of view") : "still in the world at the end (" + r.stateNow() + ")";
     return {
       ok: ok,
       summary: "flow " + flow + ": " + line + "; in car " + r.inCarT.toFixed(1) + " s; " + end +
-        (badVanish.length ? "; VANISHED IN VIEW x" + badVanish.length : "; never vanished in view"),
-      data: { timeline: r.t0, vanish: r.vanish, maxDist: +r.maxDist.toFixed(1), inCarSeconds: +r.inCarT.toFixed(1),
+        (badVanish.length ? "; VANISHED IN VIEW x" + badVanish.length : "; never vanished in view") +
+        (jk.length ? "; JERKED x" + jk.length + ", worst " + Math.max.apply(null, jk.map(function (j) { return j.mm; })) + " mm" : "; never jerked"),
+      data: { timeline: r.t0, vanish: r.vanish, jerks: jk, maxDist: +r.maxDist.toFixed(1), inCarSeconds: +r.inCarT.toFixed(1),
         custody: CBZ.custody && CBZ.custody.audit ? CBZ.custody.audit() : null,
         boarding: CBZ.boarding && CBZ.boarding.audit ? CBZ.boarding.audit() : null,
         restraint: M.restraint ? M.restraint.state : null },
