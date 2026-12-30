@@ -1298,8 +1298,9 @@
       // Leave the full return open when a 1.2 m walk consumes it.
       const high = sideT-hiEdge, low = sideT+loEdge;
       const gateSide = dC > 0 ? (low >= 1.2 ? -1 : 1) : (high >= 1.2 ? 1 : -1);
-      const hi = hiEdge + (gateSide > 0 ? 1.2 : .05);
-      const lo = loEdge - (gateSide < 0 ? 1.2 : .05);
+      const off = backKind === "chain" ? .13 : .05;          // (a post stands before the house's plinth: at 5 cm its side lay in the plinth's face)
+      const hi = hiEdge + (gateSide > 0 ? 1.2 : off);
+      const lo = loEdge - (gateSide < 0 ? 1.2 : off);
       if (sideT-hi > .55) line(hi,hiA,sideT,hiA);
       if (lo+sideT > .55) line(-sideT,loA,lo,loA);
       line(sideT, backA, sideT, hiA);

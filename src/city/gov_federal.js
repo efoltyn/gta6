@@ -194,8 +194,9 @@
       const w = op.w, q = at(op.c);
       // over the head, the casing, and the leaf if it has one
       F.B(q, DOOR_H + 0.08, lat ? w + 0.02 : T, PF.ceil - DOOR_H - 0.08, lat ? T : w + 0.02, P.wall, { solid: true, edge: -0.4 });
-      for (const e of [-1, 1]) F.B(at(op.c + e * (w / 2 + 0.031)), 0, lat ? 0.098 : T + 0.05, DOOR_H, lat ? T + 0.05 : 0.098, K.FED.steel, { edge: -0.4 });      // (18 mm into the opening: before the wall's own end, and before a cross wall's side, which comes 1 cm in)
-      F.B(q, DOOR_H, lat ? w + 0.16 : T + 0.05, 0.08, lat ? T + 0.05 : w + 0.16, K.FED.steel, { edge: -0.4 });
+      // (the casing runs from 25 mm inside the opening to 72 outside it: at 80 its ends lay in the side of a cross wall that starts there)
+      for (const e of [-1, 1]) F.B(at(op.c + e * (w / 2 + 0.0235)), 0, lat ? 0.097 : T + 0.05, DOOR_H, lat ? T + 0.05 : 0.097, K.FED.steel, { edge: -0.4 });
+      F.B(q, DOOR_H, lat ? w + 0.144 : T + 0.05, 0.08, lat ? T + 0.05 : w + 0.144, K.FED.steel, { edge: -0.4 });
       const runX = lat ? Math.abs(A.tx) > 0.5 : Math.abs(A.nx) > 0.5;
       if (op.leaf && K.freeDoor) {
         // the side the leaf swings to: `into` is +1 toward +d (or +t)

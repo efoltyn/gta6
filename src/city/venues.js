@@ -92,6 +92,7 @@
     const shop = shopOf(r.kind);
     const opts = Object.assign({ facade: "office", district: "commercial" }, D.shell ? D.shell(R) : null, r.opts || null, { keepPlanes: true });
     if (r.reach != null) opts.reach = r.reach;
+    if (r.party) opts.party = r.party;                           // the sides it shares with a neighbour (downtown's paired parcels): no windows into the next house, no string course through its wall
     if (D.back != null) opts.backDoor = { lat: D.back };         // a real leaf in the back wall, D.back metres across from the street door
     if (r.houseNumber != null) opts.houseNumber = r.houseNumber;
     const make = CBZ.cityMakeBuilding;

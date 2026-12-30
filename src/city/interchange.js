@@ -431,9 +431,12 @@
         avoid.push({ x: lp.x, z: lp.z, r: Math.max(s.eIn || 0, s.eOut || 0) });
       }
     }
+    // where a ramp comes down it lies over every one of the seven steps a deck may lie at (highways.js, 0.085 + step * 0.0008: a third road ran
+    // through where the two met), the slips under the flyover's own end
+    const AT_GRADE = Math.max(tRec.deckY, 0.0898);
     const plan = CBZ.highwayFlyoverPlan({
       Ht: tRec.half, Hs: sRec.half, travT: TS.trav, travS: SS.trav, medT: medT,
-      sIn: sIn, tDir: tDir, gy: tRec.deckY, avoid: avoid,
+      sIn: sIn, tDir: tDir, gy: AT_GRADE + 0.0035, avoid: avoid,
       clearTop: spec.clearTop, grade: spec.grade,
     });
     if (!plan) return null;
@@ -484,7 +487,7 @@
     let flyStemCut = Infinity;
     for (const p of S) if (p.s <= plan.noseD) flyStemCut = Math.min(flyStemCut, p.x);
     for (const q of [-1, 1]) {
-      const SLp = planSlip(q, SS.trav, TS.trav, sRec.half, tRec.half, Math.max(tRec.deckY, sRec.deckY < tRec.deckY + 0.05 ? sRec.deckY : 0) + 0.0015);      // (over the higher of the two it joins)
+      const SLp = planSlip(q, SS.trav, TS.trav, sRec.half, tRec.half, AT_GRADE + 0.0015);
       if (!SLp) continue;
       const T = SLp.S;
       if (q === sIn && SLp.xMax + 5 >= flyStemCut) continue;

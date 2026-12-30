@@ -6175,7 +6175,7 @@
     const PARTY = Array.isArray(opts.party) && opts.party.length ? [0, 1, 2, 3].map(function (s) { return opts.party.indexOf(s) >= 0; }) : null;
     // how far out of the middle the shell's trim may go on each side where a neighbour stands: to the wall they share,
     // or half way over the slit between two shops of a row (opts.reachSide). Two copings through each other flicker.
-    const BESIDE = PARTY || opts.reachSide != null ? [0, 1, 2, 3].map(function (s) { return (s < 2 ? d : w) / 2 + (PARTY && PARTY[s] ? 0 : opts.reachSide != null && (s < 2) !== (doorSide < 2) ? opts.reachSide : 1e4); }) : null;
+    const BESIDE = PARTY || opts.reachSide != null ? [0, 1, 2, 3].map(function (s) { return (s < 2 ? d : w) / 2 + (PARTY && PARTY[s] ? -0.022 : opts.reachSide != null && (s < 2) !== (doorSide < 2) ? opts.reachSide : 1e4); }) : null;      // (-0.022: a side may still go out by one 2 cm step to be clear of another)
     const bgroup = new THREE.Group();
     bgroup.position.set(ox, 0, oz);
     root.add(bgroup);
@@ -7005,15 +7005,17 @@
         const outOf = function (s) { return PARTY && PARTY[s] ? 0 : (s < 2) === (doorSide < 2) ? RR : RS; };
         ctxC.beside = BESIDE;                             // (a house's one mesh is cut at the neighbour's side by itself: facades/house_parts.js)
         const LXn = w / 2 + outOf(2), LXp = w / 2 + outOf(3), LZn = d / 2 + outOf(0), LZp = d / 2 + outOf(1);
+        // (two shells that share a wall lap by 4 cm: what is laid on each stops short of the line, or the bands of one shimmer through the other's)
+        const lap = function (s) { return PARTY && PARTY[s] ? 0.023 : 0; }, BXn = -LXn + lap(2), BXp = LXp - lap(3), BZn = -LZn + lap(0), BZp = LZp - lap(1);
         const clipBox = function (fn) {
           return function (x, y, z, bw, bh, bd) {
-            const x0 = Math.max(-LXn, x - bw / 2), x1 = Math.min(LXp, x + bw / 2);
-            const z0 = Math.max(-LZn, z - bd / 2), z1 = Math.min(LZp, z + bd / 2);
+            const x0 = Math.max(BXn, x - bw / 2), x1 = Math.min(BXp, x + bw / 2);
+            const z0 = Math.max(BZn, z - bd / 2), z1 = Math.min(BZp, z + bd / 2);
             if (x1 - x0 < 0.02 || z1 - z0 < 0.02) return;
             const a = Array.prototype.slice.call(arguments);
             // (what is cut stops short of the line, each colour by its own few millimetres: all of them on it, their ends shimmered through each other)
-            const in0 = x1 - x0 > 0.06 && z1 - z0 > 0.06 ? ((a[6] >>> 0) % 7 + 1) * 0.003 : 0;
-            const xa = x0 + (x - bw / 2 < -LXn - 1e-4 ? in0 : 0), xb = x1 - (x + bw / 2 > LXp + 1e-4 ? in0 : 0), za = z0 + (z - bd / 2 < -LZn - 1e-4 ? in0 : 0), zb = z1 - (z + bd / 2 > LZp + 1e-4 ? in0 : 0);
+            const in0 = x1 - x0 > 0.06 && z1 - z0 > 0.06 ? ((a[6] >>> 0) % 7 + 1) * 0.002 : 0;
+            const xa = x0 + (x - bw / 2 < BXn - 1e-4 ? in0 : 0), xb = x1 - (x + bw / 2 > BXp + 1e-4 ? in0 : 0), za = z0 + (z - bd / 2 < BZn - 1e-4 ? in0 : 0), zb = z1 - (z + bd / 2 > BZp + 1e-4 ? in0 : 0);
             a[0] = (xa + xb) / 2; a[2] = (za + zb) / 2; a[3] = xb - xa; a[5] = zb - za;
             return fn.apply(this, a);
           };
@@ -11644,7 +11646,7 @@
         const dk = districtKind(lot);
         if (shop.venue) {                                  // (city/venues.js; it holds a residence's parcel: one draw, as that made)
           rng();
-          yield* CBZ.cityVenues.raise({ root: root, city: city, lots: null, district: lot.district }, { kind: shop.venue, lot: lot, x: lot.cx, z: lot.cz, w: w, d: d, side: side, storeys: P && P.storeys > 0 ? P.storeys : 0, reach: setback, houseNumber: addrNum });
+          yield* CBZ.cityVenues.raise({ root: root, city: city, lots: null, district: lot.district }, { kind: shop.venue, lot: lot, x: lot.cx, z: lot.cz, w: w, d: d, side: side, storeys: P && P.storeys > 0 ? P.storeys : 0, reach: setback, houseNumber: addrNum, party: party });
           placed.push(lot);
           continue;
         }

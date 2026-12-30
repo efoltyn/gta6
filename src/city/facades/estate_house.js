@@ -29,7 +29,8 @@
     const S = EK.sheet({ ground: 0 }), faces = {};
     S.low = S.low || !!o.low;
     // its colours and stuffs, for the garage and the garden built after it (city/facades/house_parts.js palAt)
-    if (o.own && C.HOUSE_PARTS && C.FACADE_F) try { C.HOUSE_PARTS.begin(ctx, C.FACADE_F).publish({ body: o.wall, trim: o.own.trim, roof: o.roof, flat: !!o.own.flat, own: o.own }); } catch (e) { /* a host with no faces to give */ }
+    let floors = null;                       // (and what of it lies on the ground before a wall: the garden's walk, its beds and its carport keep off it)
+    if (o.own && C.HOUSE_PARTS && C.FACADE_F) try { const B = C.HOUSE_PARTS.begin(ctx, C.FACADE_F); floors = B.floors; B.publish({ body: o.wall, trim: o.own.trim, roof: o.roof, flat: !!o.own.flat, own: o.own }); } catch (e) { /* a host with no faces to give */ }
     const H = { ctx: ctx, S: S, W: W, D: D, FH: FH, st: st, top: top, SK: SK, faces: faces, ops: [], live: !!fine, hash: ctx.hash, crown: [], col: o.wall };
     // ---- the four walls
     (function () {
@@ -120,7 +121,11 @@
     // ---- WHAT IS SOLID, in the frame of the moment
     const span = function (a0, a1, c0, c1) { const p = S.world(a0, 0, c0), q = S.world(a1, 0, c1); return [Math.min(p[0], q[0]), Math.max(p[0], q[0]), Math.min(p[2], q[2]), Math.max(p[2], q[2])]; };
     H.solid = function (a0, a1, b0, b1, c0, c1, so) { if (!ctx.solid) return null; const r = span(a0, a1, c0, c1), y = S.f.y; return ctx.solid((r[0] + r[1]) / 2, y + (b0 + b1) / 2, (r[2] + r[3]) / 2, r[1] - r[0], b1 - b0, r[3] - r[2], so); };
-    H.plat = function (a0, a1, c0, c1, t) { if (!ctx.plat) return; const r = span(a0, a1, c0, c1); ctx.plat(r[0], r[1], r[2], r[3], S.f.y + t); };
+    H.plat = function (a0, a1, c0, c1, t) {
+      if (!ctx.plat) return; const r = span(a0, a1, c0, c1), top = S.f.y + t; ctx.plat(r[0], r[1], r[2], r[3], top);
+      if (!floors || !(top > 0.1 && top < 0.6)) return;
+      for (const k of KEYS) { const F = faces[k], o1 = F.nx ? Math.max(r[0] * F.nx, r[1] * F.nx) - F.half : Math.max(r[2] * F.nz, r[3] * F.nz) - F.half, o0 = F.nx ? Math.min(r[0] * F.nx, r[1] * F.nx) - F.half : Math.min(r[2] * F.nz, r[3] * F.nz) - F.half; if (o1 > 0.3 && o0 > -0.6) floors.push({ s: F.s, t0: F.nx ? r[2] : r[0], t1: F.nx ? r[3] : r[1], o: o1 }); }
+    };
     // a rail or a balustrade along a plan path (each leg along a or c): solid from y0 to y1, w thick
     H.fence = function (path, y0, y1, w) { const e = (w || 0.1) / 2; for (let i = 0; i + 1 < path.length; i++) { const p = path[i], q = path[i + 1]; H.solid(Math.min(p[0], q[0]) - e, Math.max(p[0], q[0]) + e, y0, y1, Math.min(p[1], q[1]) - e, Math.max(p[1], q[1]) + e); } };
     // mass on the roof: the host makes it solid and keeps its plant off it

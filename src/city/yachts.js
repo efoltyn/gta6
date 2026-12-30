@@ -1565,7 +1565,7 @@
     K.addBox(b, Math.max(2.2, hbAt(-6.2) * 1.55), 0.14, 0.9, 0, 0.28, -6.6, teak);   // swim platform
     K.addStairs(b, 1.15, 0.7, -6.15, 1, 0.35, SHEER + 0.06, 4, teak);
     const tz = out ? out.deckZ0 + 0.06 : -6.2;
-    K.addSlab(b, W * 0.80, 0.12, -1.5 - tz, 0, SHEER, (tz - 1.5) / 2, teak,
+    K.addSlab(b, W * 0.80, 0.12, -1.52 - tz, 0, SHEER, (tz - 1.52) / 2, teak,
       { x0: 0.78, x1: 1.52, z0: -6.15, z1: -5.07 });
     // FIGHTING CHAIR, facing the wake: its gimbal between the knees, a footrest to brace on
     K.addSeat(b, 0, SHEER + 0.06, -3.4, Math.PI, pad, chrome);
@@ -1578,7 +1578,7 @@
       for (const z of [-5.2, -4.0, -2.8]) K.addCyl(b, 0.035, 0.20, side * (hbAt(z) - 0.10), sheerAt(z) + 0.66, z, chrome, 8).rotation.x = -0.35;
     }
     { const e = hbAt(tz) - 0.10, y = sheerAt(tz) + 0.27; K.addBox(b, e + 0.74, 0.60, 0.14, (0.74 - e) / 2, y, tz + 0.08, hull); K.addBox(b, e - 1.56, 0.60, 0.14, (e + 1.56) / 2, y, tz + 0.08, hull); }
-    K.addBox(b, 0.96, 0.46, 0.46, -0.80, SHEER + 0.29, tz + 0.38, liner); K.addBox(b, 1.00, 0.05, 0.50, -0.80, SHEER + 0.54, tz + 0.38, hull); K.addBox(b, 0.18, 0.02, 0.05, -0.80, SHEER + 0.575, tz + 0.58, chrome);
+    K.addBox(b, 0.96, 0.48, 0.48, -0.80, SHEER + 0.28, tz + 0.37, liner); K.addBox(b, 1.00, 0.05, 0.50, -0.80, SHEER + 0.54, tz + 0.38, hull); K.addBox(b, 0.18, 0.02, 0.05, -0.80, SHEER + 0.575, tz + 0.58, chrome);
     // saloon + raised helm
     K.addCabinShell(b, { width: W * 0.66, z0: -1.60, z1: 2.60, y0: SHEER, y1: SHEER + 2.13,
       doorW: 1.02, body: hull, liner: liner, glass: glass });
@@ -1589,7 +1589,7 @@
       if (out && K.sheet) {
         const inner = [], outer = [];
         for (let i = 0; i <= 12; i++) {
-          const z = -1.3 + (7.2 * i) / 12, y = sheerAt(z) + 0.05;
+          const z = -1.3 + (7.2 * i) / 12, y = sheerAt(z) + 0.062;      // (a finger over the crown of the deck under it)
           outer.push([side * Math.max(0.08, hbAt(z) - 0.06), y, z]);
           inner.push([side * Math.max(0.05, Math.min(1.45, hbAt(z) - 0.68)), y, z]);
         }

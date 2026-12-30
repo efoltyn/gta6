@@ -312,7 +312,7 @@
     const SC = typeof what === "string" ? CBZ.screens : null, pitch = SC ? 0 : +what || 0;
     const m = SC ? new THREE.Mesh(SC.box(what), SC.plain()) : addBox(root, w, h, 0.035, 0, 0, 0, material); if (SC) { m.scale.set(w, h, 0.035); root.add(m); }
     m.position.set(x, y, z); m.rotation.set(pitch, yaw || 0, 0, "YXZ"); m.castShadow = false;
-    const b = addBox(root, w + 0.05, h + 0.05, 0.055, 0, 0, 0.025, M.dark()); b.position.applyEuler(m.rotation).add(m.position); b.rotation.copy(m.rotation);
+    const b = addBox(root, w + 0.05, h + 0.05, 0.055, 0, 0, 0.0285, M.dark()); b.position.applyEuler(m.rotation).add(m.position); b.rotation.copy(m.rotation);
     if (!SC) (root.userData.helmGlass || (root.userData.helmGlass = [])).push({ x: x, y: y, z: z, w: w, h: h, yaw: yaw || 0, pitch: pitch });
     return markFixture(root, m, "display");
   }
@@ -353,7 +353,7 @@
       // The sliders stack OUTSIDE the passage. Fixed sidelights replace the
       // opaque backing behind the parked glass. Include jambs and grab pulls.
       const sideW = (w - doorW) * 0.5, sx = side * (doorW + sideW) * 0.5;
-      addBox(root, sideW, h - headH, 0.05, sx, y0 + (h - headH) * 0.5, z0, glass);
+      addBox(root, sideW - 0.03, h - headH, 0.05, sx + side * 0.015, y0 + (h - headH) * 0.5, z0, glass);      // (its edge inside the jamb)
       addBox(root, sideW, 0.16, 0.14, sx, y0 + 0.08, z0, body);
       addBox(root, 0.09, h - headH, 0.14, side * (doorW * 0.5 + 0.045), y0 + (h - headH) * 0.5, z0, seal);
       addBox(root, 0.06, 0.42, 0.06, side * (doorW * 0.5 + 0.16), y0 + 1.05, z0 - 0.055, M.chrome());

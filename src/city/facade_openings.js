@@ -1473,9 +1473,14 @@
       let look = mat.uuid; if (mat.vertexColors && g.attributes.color) { const h = g.attributes.color; look += "|" + h.getX(0) + "|" + h.getY(0) + "|" + h.getZ(0); } if (i >= 0 && m.instanceColor) look += "|" + [0, 1, 2].map(function (k) { return m.instanceColor.array[i * 3 + k]; }).join("|");
       own.push({ m: m, i: i, P: P, was: P.slice(), D: D, s: s, B: B }); parts.push(P, N, 0, c, look);
     };
+    // (a mesh just made stands at the origin until somebody asks where it is: so ask, and its parents before it)
+    const asked = new Set([root]), place = function (m) {
+      const up = m.parent; if (up && !asked.has(up)) { asked.add(up); place(up); }
+      if (m !== root && (m.isPiece !== true || m._f)) m.updateWorldMatrix(false, false);
+    };
     const each = function (m) {
       if (!m || !m.isMesh || m.isSkinnedMesh || m.visible === false || m.isPiece !== true && (m.children.length || m.userData.dynamic) || o.skip && o.skip(m)) return;
-      if (m.isInstancedMesh) { for (let i = 0; i < m.count; i++) take(m, i); } else take(m, -1);
+      place(m); if (m.isInstancedMesh) { for (let i = 0; i < m.count; i++) take(m, i); } else take(m, -1);
     };
     if (o.only) for (const m of o.only) { each(m); if (tired()) { yield; tired(true); } }
     else { const walk = [root]; while (walk.length) { const q = walk.pop(); if (q.visible === false || q !== root && q.userData && q.userData.dynamic && !q.isMesh) continue; each(q); const L = q.children; for (let i = L.length - 1; i >= 0; i--) walk.push(L[i]); if (tired()) { yield; tired(true); } } }
