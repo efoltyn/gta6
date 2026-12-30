@@ -34,7 +34,7 @@
 CBZ.lab.kit("detain", {
   about: "a man is cuffed and taken in (player collar + radio, an officer's arrest, or the precinct desk); the probe fails if the body ever vanishes in the player's view",
   uses: ["person", "player", "car"],
-  files: ["src/city/interactions.js", "src/systems/verbs.js", "src/city/restrain.js", "src/city/custody.js",
+  files: ["src/city/interactions.js", "src/entities/verbposes.js", "src/systems/humancontact.js", "src/systems/bodymove.js", "src/entities/handcuffs.js", "src/systems/verbs.js", "src/city/restrain.js", "src/city/custody.js",
     "src/entities/npclife.js", "src/city/carseats.js", "src/city/boarding.js", "src/systems/spatialgrid.js"],
   mode: "city",
   depth: 0,

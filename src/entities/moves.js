@@ -79,6 +79,21 @@
     return cur + (d > 0 ? maxStep : -maxStep);
   }
 
+  /* A BODY HAS TO BE SET TURNING AND BROUGHT TO REST. It went from facing you to its full rate of turn in one picture and from
+     that to nothing in another, and whoever it had by the arm was slung off with it (2 cm in his first picture). It winds up,
+     and brakes so as to end where it means to look. acc: rad/s2; two men holding on to each other are slow to get round. */
+  function turnBody(m, want, rate, dt, acc) {
+    const d = wrap(want - m.yaw), now = CBZ.now || 0;
+    if (!(dt > 0)) return m.yaw;
+    if (now - (m.yvAt || 0) > 120) m.yv = 0;
+    m.yvAt = now;
+    const v = Math.sign(d) * Math.min(rate, Math.sqrt(2 * acc * Math.abs(d)) * 0.9), a = acc * 1.6 * dt;
+    m.yv += Math.max(-a, Math.min(a, v - m.yv));
+    const st = m.yv * dt;
+    if (st * d > 0 && Math.abs(st) >= Math.abs(d)) { m.yv = d / dt * 0.5; return m.yaw + d; }
+    return m.yaw + st;
+  }
+
   /* ---- GAITS ------------------------------------------------------------
      Speeds are the preferred speeds of the gait (m/s, world units = metres).
      `turn` is the yaw rate a body can hold at that gait (rad/s): ~0.55 s for
@@ -128,7 +143,7 @@
       ldt: 0,                        // how long the last step was
       id: (motor._seq = (motor._seq || 0) + 1),
       actor: a || null,              // who this body is (systems/bodydoors.js asks his clearance)
-      doorT: 0, doorBlockT: 0, doorSlow: 0,
+      yv: 0, yvAt: 0, doorT: 0, doorBlockT: 0, doorSlow: 0,
     };
     if (a) a._mv = m;
     return m;
@@ -483,9 +498,9 @@
     if (rig) { rig._turnTo = wrap(faceWant - m.yaw); rig._slip = m.arrived ? 0 : m.slip; }
     // (with a man in his hands he turns the two of them: no faster than the other can be walked round him)
     const S = m.actor && m.actor._verbS, both = S && !S.done && S.a === m.actor && S.phase === "hold" && !S.tFree;
-    const rate = Math.min(both ? 2.2 : 1e9, o.turnRate || turnRate(vNow) * (calm ? 0.72 : 1)) * dt;
-    if (lod >= 2 && !o.face) m.yaw = want > 0.05 ? turnToward(m.yaw, faceWant, rate * 2) : m.yaw;
-    else m.yaw = turnToward(m.yaw, faceWant, rate);
+    const rate = Math.min(both ? 2.2 : 1e9, o.turnRate || turnRate(vNow) * (calm ? 0.72 : 1));
+    if (lod >= 2 && !o.face) m.yaw = want > 0.05 ? turnToward(m.yaw, faceWant, rate * 2 * dt) : m.yaw;
+    else m.yaw = lod === 0 ? turnBody(m, faceWant, rate, dt, both ? 7 : 34) : turnToward(m.yaw, faceWant, rate * dt);
 
     // ---- TURN IN PLACE: forward speed gated by how well we face the travel
     let wantG = m.want = want;
@@ -622,7 +637,7 @@
   function turns(a) { const m = a && a._mv; return !!(m && (CBZ.now || 0) - m.at < 90 && !m.arrived && m.want > 0.05); }
   function face(m, yaw, want, dt, rate) {
     if (m.yaw == null || yaw != null) m.yaw = yaw != null ? yaw : (m.yaw || 0);
-    m.yaw = turnToward(m.yaw, want, (rate || turnRate(m.gs || 0)) * dt);
+    m.yaw = turnBody(m, want, rate || turnRate(m.gs || 0), dt, 34);
     return m.yaw;
   }
   /* LOOK: HEAD FIRST, THEN THE BODY. A standing person told to look at
@@ -649,7 +664,7 @@
       if (Math.abs(err) > 0.12) m.lookT = (m.lookT || 0) + dt; else m.lookT = 0;
       if (m.lookT > LOOK_DWELL || Math.abs(wrap(want - m.yaw)) > NECK_MAX) { m.lookOn = true; m.lookT = 0; }
     }
-    if (m.lookOn) m.yaw = turnToward(m.yaw, aim, LOOK_BODY * dt);
+    if (m.lookOn) m.yaw = turnBody(m, aim, LOOK_BODY, dt, 34);
     m.neck = turnToward(m.neck || 0, clamp(wrap(want - m.yaw), -NECK_MAX, NECK_MAX), NECK_RATE * dt);
     return m.yaw;
   }

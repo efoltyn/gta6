@@ -92,6 +92,7 @@
       cur: new Float32Array(NCH),       // the damped pose
       tgt: new Float32Array(NCH),       // this frame's pose target
       vel: new Float32Array(NCH),       // how fast it is going there
+      base: new Float32Array(NCH), out: new Float32Array(NCH), had: false,      // the body under the pose, and what was drawn of the two
       w: new Float32Array(4),           // live group weights
       wv: new Float32Array(4),
       wt: new Float32Array(4),          // target group weights
@@ -126,14 +127,21 @@
     foot.rotation.x += (-shin - foot.rotation.x) * k; foot.rotation.z += (-leg.rotation.z - foot.rotation.z) * k;
   }
   const _base = new Float32Array(NCH);
+  /* THE BODY UNDER THE POSE. Read off the rig, it is his own only if somebody has animated him since: in a picture where nobody
+     had, it was this layer's own last mixture, mixed again, and he leapt most of the way into the pose for one picture. */
+  function readBase(ch, s) {
+    readRig(ch, s, _base);
+    if (s.had) for (let i = DROP + 1; i < NCH; i++) if (Math.abs(_base[i] - s.out[i]) < 1e-4) _base[i] = s.base[i];
+  }
   // out = base + (cur - base) * w[group]
   function writeRig(ch, s) {
-    readRig(ch, s, _base);
+    readBase(ch, s); s.base.set(_base);
     const c = s.cur, w = s.w, o = _base;
     for (let i = 0; i < NCH; i++) {
       const wi = w[GROUP[i]];
       if (wi > 0.0005) o[i] = o[i] + (c[i] - o[i]) * wi;
     }
+    s.out.set(o); s.had = true;
     const b = ch.body, n = ch.neck, P = ch.parts || {}, L = ch.low || {};
     if (w[0] > 0.0005 && b) {
       b.rotation.x = o[B_RX]; b.rotation.y = o[B_RY]; b.rotation.z = o[B_RZ];
@@ -836,21 +844,29 @@
   }
   // put the WRIST landmark of `side` on world point `tgt` (iterating the
   // socket); y: solve another point of the forearm there instead (the cuff line)
+  const _qu = new THREE.Quaternion(), _ql = new THREE.Quaternion(), _qs = new THREE.Quaternion();
   function wristTo(ch, side, tgt, k, y) {
     const arm = side > 0 ? "l" : "r";
     const sock = ch.sockets && (side > 0 ? ch.sockets.leftHand : ch.sockets.rightHand);
     if (!CBZ.charArmTo || !sock) return null;
     _st.copy(tgt);
     let res = null;
-    // a partial blend is one step (repeating it would compound the weight)
-    const n = k >= 0.999 ? 4 : 1;
-    for (let i = 0; i < n; i++) {
-      CBZ.charArmTo(ch, _st, arm, k);
+    /* PART OF THE WAY IS PART OF THE WAY THERE. Below 1 this aimed his PALM at the spot and at 1 his wrist: on the last picture
+       of every reach the elbow snapped 45 degrees and the wrist 18 cm. The arm is solved to where it ends, always, and stands
+       as far along from where it was as k says. */
+    const up = side > 0 ? ch.parts.la : ch.parts.ra, lo = side > 0 ? ch.low.la : ch.low.ra, part = k < 0.999;
+    if (part) { _qu.copy(up.quaternion); _ql.copy(lo.quaternion); }
+    for (let i = 0; i < 4; i++) {
+      CBZ.charArmTo(ch, _st, arm, 1);
       if (!wristWorld(ch, side, _wp, y)) return null;
       _wp.sub(tgt);                                  // wrist error
       res = _wp.length();
       if (res < 0.003) break;
       _st.sub(_wp);                                  // move the socket target by the error
+    }
+    if (part) {
+      _qs.copy(up.quaternion); up.quaternion.copy(_qu).slerp(_qs, k);
+      _qs.copy(lo.quaternion); lo.quaternion.copy(_ql).slerp(_qs, k);
     }
     return res;
   }
@@ -901,7 +917,7 @@
     s.name = name;
     s.stamp = frame;
     if (!s.active) {
-      s.active = true; s.vel.fill(0); s.wv.fill(0);
+      s.active = true; s.had = false; s.vel.fill(0); s.wv.fill(0);
       readRig(ch, s, s.cur);
       if (live.indexOf(ch) < 0) live.push(ch);
     }
@@ -916,7 +932,7 @@
     const cur = s.cur, tgt = s.tgt;
     // a group with no weight keeps tracking the animated rig so it can take
     // over from exactly where animChar left it
-    if (s.w[0] < 0.01 || s.w[1] < 0.01 || s.w[2] < 0.01 || s.w[3] < 0.01) readRig(ch, s, _base);
+    if (s.w[0] < 0.01 || s.w[1] < 0.01 || s.w[2] < 0.01 || s.w[3] < 0.01) readBase(ch, s);
     for (let g = 0; g < 4; g++) {
       const x = s.w[g] - s.wt[g], m = (wv[g] + 18 * x) * dt; wv[g] = (wv[g] - 18 * m) * e2;
       const n = s.wt[g] + (x + m) * e2; s.w[g] = clamp01(n); if (n !== s.w[g]) wv[g] = 0;
@@ -972,6 +988,8 @@
       if ((ch.fall && ch.fall.on) || (ch.parts && ch.parts.la && ch.parts.la._solved)) { kill(ch); continue; }
       clear(ch); write(ch, dt);
     }
+    // (what the hands were given after that is this layer's doing too, not his own: readBase)
+    for (let i = 0; i < live.length; i++) { const s = live[i]._vp; if (s && s.had) readRig(live[i], s, s.out); }
   }
   function weight(ch) {
     const s = ch && ch._vp;
