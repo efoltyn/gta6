@@ -6209,10 +6209,10 @@
         if (!p) continue;
         if (g.dir === "d+" || g.dir === "d-") {
           const a = Math.min(p.d, g.to), z2 = Math.max(p.d, g.to);
-          if (z2 - a > 0.05) { F.box((a + z2) / 2, c, 0, HEAD, z2 - a, T, paint, { cast: true, solid: true, los: true, inner: true, shrink: frameShrink(F, { l0: WALL_INSET, l1: WALL_INSET, d0: WALL_INSET, d1: WALL_INSET }) }); F.fbox("plaster", (a + z2) / 2, c, 0, HEAD, z2 - a, T + 0.012, paint); }
+          if (z2 - a > 0.05) { F.box((a + z2) / 2, c, 0, HEAD, z2 - a, T, paint, { cast: true, solid: true, los: true, inner: true, shrink: frameShrink(F, { l0: WALL_INSET, l1: WALL_INSET, d0: WALL_INSET, d1: WALL_INSET }) }); F.fbox("plaster", (a + z2) / 2, c, 0, HEAD, z2 - a, T + 0.012, paint, 63 & ~4); }
         } else {
           const a = Math.min(p.l, g.to), z2 = Math.max(p.l, g.to);
-          if (z2 - a > 0.05) { F.box(c, (a + z2) / 2, 0, HEAD, T, z2 - a, paint, { cast: true, solid: true, los: true, inner: true, shrink: frameShrink(F, { d0: WALL_INSET, d1: WALL_INSET, l0: WALL_INSET, l1: WALL_INSET }) }); F.fbox("plaster", c, (a + z2) / 2, 0, HEAD, T + 0.012, z2 - a, paint); }
+          if (z2 - a > 0.05) { F.box(c, (a + z2) / 2, 0, HEAD, T, z2 - a, paint, { cast: true, solid: true, los: true, inner: true, shrink: frameShrink(F, { d0: WALL_INSET, d1: WALL_INSET, l0: WALL_INSET, l1: WALL_INSET }) }); F.fbox("plaster", c, (a + z2) / 2, 0, HEAD, T + 0.012, z2 - a, paint, 63 & ~4); }
         }
       }
       const q = hit(g.dir, g.c);
