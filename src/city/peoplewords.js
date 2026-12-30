@@ -14,7 +14,8 @@
      1. what he is FOR: his trade, his offer, his answer, what you two have open. A trade with many goods leads on by its
         own name (Buy, Sell, Pay). A word that only means "the rest" does not exist: no More, no Security, no Get rough.
      2. what lies between you: Recruit, Truce, Bribe, Hold / Follow.
-     3. what is done to him: Rob (behind his back it is Pickpocket: one of the two, never both), Threaten.
+     3. what is done to him: Rob (behind his back it is Pickpocket: one of the two, never both), Threaten. Gone once he has
+        nothing left, and while it is being done.
      4. ORDER: what your people do with him. Kill, Detain, Fire (he works for you) or Escort out (he does not).
      5. your hands: hold E, Grab. Then he is in your hands, and everything one does with a man in one's hands is there:
         Throw, Rob, Carry, Cuff, Hostage, Let go. For everybody, one's own people too.
@@ -39,10 +40,11 @@
   function keep(s) { const V = CBZ.cityVerbWord; if (V && V.keep && s && !/\d/.test(s)) V.keep(s); return s; }
   function presiding() { try { return !!CBZ.presidency?.seat?.(); } catch (e) { return false; } }
   function gunOut() { try { return !!CBZ.cityHasGun?.(); } catch (e) { return false; } }
-  // one stands behind his back: his pockets are there and his eyes are not
+  // one stands behind his back: his pockets are there and his eyes are not. (Well behind him before it counts, and well round
+  // again before it stops: at his side the word flickered between Rob and Pickpocket under the thumb)
   function behindHim(t) {
     const P = CBZ.player && CBZ.player.pos, y = t && t.group && t.group.rotation ? t.group.rotation.y : null; if (!P || y == null || !t.pos) return false;
-    const dx = P.x - t.pos.x, dz = P.z - t.pos.z, d = Math.hypot(dx, dz) || 1; return (dx * Math.sin(y) + dz * Math.cos(y)) / d < -0.25;
+    const dx = P.x - t.pos.x, dz = P.z - t.pos.z, d = Math.hypot(dx, dz) || 1; return t._atBack = (dx * Math.sin(y) + dz * Math.cos(y)) / d < (t._atBack ? -0.05 : -0.35);
   }
 
   /* WHERE A WORD WENT that is no longer on anybody's card. */
@@ -135,7 +137,7 @@
     };
     // to take what he has: from behind his pockets, to his face all of it
     const rob = function () {
-      const back = behindHim(t), a = take("ped-pickpocket"), b = take("ped-shakedown") || take("ped-mug"); take("ped-mug"); const c = take("guard-card"); return c && back ? c : back ? a || b : b || a || c;
+      const back = behindHim(t), a = take("ped-pickpocket"), b = take("ped-shakedown") || take("ped-mug"); take("ped-mug"); const c = take("guard-card"); return c && back ? c : back && a ? a : b || a || c;
     };
 
     if (held) {
@@ -163,6 +165,10 @@
     if (body || ko || tied || cand.gunpoint) L = L.filter((n) => n.own).concat(L.filter((n) => !n.own));
     const own = L.filter((n) => n.own).sort((a, b) => pass.indexOf(a.o) - pass.indexOf(b.o)); { let i = 0; L = L.map((n) => n.own ? own[i++] : n); }
 
+    // (whoever is only just coming round still lies there: nobody asks that one for work)
+    if (!held && !body && !ko && !tied && t && t.state === "ko") L = [];
+    // to his back one says nothing, and nothing to somebody who is running for it, or swinging at one: there it is his pocket, and your hands
+    if (!held && !tied && !ko && !body && !crewman && t && (t.state === "flee" || t.state === "fight" && t.rage || L.some((n) => n.k === "ped-pickpocket"))) L = L.filter((n) => !BESIDE.toHisFace[n.k]);
     // ---- three words, and the hands. Which goes: the one that has another way
     const shop = ls.indexOf("ped:vendor") >= 0 || own.some((n) => n.o.counter);
     const pres = presiding(), full = () => L.length > room;
@@ -177,10 +183,12 @@
     return out;
   }
   /* WHAT GOES FIRST WHEN THERE IS NO ROOM, because it has another way: the hands and the gun (rob), the gun and the voice
-     (threaten), the telephone and the voice (the rest: city/sayline.js finds them by name). */
+     (threaten), the telephone and the voice (the rest: city/sayline.js finds them by name). To take what he has goes LAST:
+     it went first, and whoever had a job to give, or could be recruited, could not be robbed at all. */
   const BESIDE = {
     robbing: { "ped-mug": 1, "ped-pickpocket": 1, "ped-shakedown": 1 },
-    order: ["ped-pickpocket", "ped-mug", "ped-shakedown", "cash", "pg-favour", "threaten", "bags", "guard-card", "ped-leave-crew", "ped-recruit", "loyal-prisoner-join", "gun", "bribe", "ride", "join", "post", "pv-clear-room", "cu-execute"],
+    toHisFace: { "threaten": 1, "ped-recruit": 1, "pg-favour": 1, "bribe": 1, "join": 1, "ped-leave-crew": 1, "guard-bribe": 1 },
+    order: ["cash", "pg-favour", "threaten", "bags", "guard-card", "ped-leave-crew", "ped-recruit", "loyal-prisoner-join", "gun", "bribe", "ride", "join", "post", "pv-clear-room", "cu-execute", "ped-shakedown", "ped-pickpocket", "ped-mug"],
   };
   /* A THING, A CAR, AN ANIMAL: what is honest first, as it was registered, then what is a crime. A long list of goods stands
      behind the verb they share. */
@@ -208,5 +216,5 @@
     return { id: "to-" + n.k, label: keep(n.word), bad: each(n, (o) => !!o.bad), head: true, canShow: () => leaves(n, api.alive), next: () => n.kids.filter((k) => leaves(k, api.alive)).map((k) => behind(k, api)) };
   }
 
-  CBZ.peopleWords = { fold: fold, things: things, DROPPED: DROPPED, over: () => Object.keys(over), MAX: MAX, LETTERS: LETTERS, ORDERS: ORDERS, SLOTS: SLOTS };
+  CBZ.peopleWords = { behindHim: behindHim, fold: fold, things: things, DROPPED: DROPPED, over: () => Object.keys(over), MAX: MAX, LETTERS: LETTERS, ORDERS: ORDERS, SLOTS: SLOTS };
 })();
