@@ -1583,13 +1583,13 @@
     }
     const run = [], went = []; let moved = 0, before = -1, side = -1, K = key.subarray(0, W).sort(), fresh = null;
     /* two sheets that meet edge to edge in one plane, or lap by a finger and by little of either: one wall made of two (1). If they lap and are
-       of two paints, in one plane, the smaller stands a hair before the other (2): so narrow a strip is seen from 6 m at most (HAIR; out of doors
+       of two paints, in one plane (by more than their corners), the smaller stands a hair before the other (2): so narrow a strip is seen from 6 m at most (HAIR; out of doors
        it has to outlast core/batch.js, which rounds to 2 mm) */
     const SEAM = 0.012, TOUCH = 0.001, HAIR = room ? 0.0005 : 0.0022, FLUSH = room ? 0.0012 : 0.003, seam = function (A, B) {
       const away = Math.abs(F[A + 3] - F[B + 3]); if (F[A + 8] < 0 || F[A + 8] > 1e-4 || F[B + 8] < 0 || F[B + 8] > 1e-4 || F[A + 2] !== F[B + 2] || away > FLUSH) return 0;
       const k = F[A + 2] && F[A + 1] >> 1 === 1 ? 10 : 4, u = Math.min(F[A + k + 1], F[B + k + 1]) - Math.max(F[A + k], F[B + k]), v = Math.min(F[A + k + 3], F[B + k + 3]) - Math.max(F[A + k + 2], F[B + k + 2]);
       const o = u < v ? k : k + 2, lap = Math.min(u, v); if (lap <= -TOUCH || lap >= SEAM || Math.max(u, v) <= LAP || lap > TOUCH && lap > 0.3 * Math.min(F[A + o + 1] - F[A + o], F[B + o + 1] - F[B + o])) return 0;
-      return lap <= TOUCH || F[A + 9] === F[B + 9] || PAINT[F[A]] >= 0 && PAINT[F[A]] === PAINT[F[B]] || away > HAIR * 0.8 ? 1 : 2;
+      return lap <= TOUCH || Math.max(u, v) < 0.05 || F[A + 9] === F[B + 9] || PAINT[F[A]] >= 0 && PAINT[F[A]] === PAINT[F[B]] || away > HAIR * 0.8 ? 1 : 2;
     };
     const settle = function () {
       if (run.length < 2 || (fresh && !run.some(function (f) { return fresh[f]; }))) return; const l0 = F[run[0] * 14 + 9]; let one = true; for (let j = 1; j < run.length && one; j++) one = F[run[j] * 14 + 9] === l0; if (one) return;
