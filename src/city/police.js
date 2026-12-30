@@ -3135,13 +3135,11 @@
     swatVan = van; swatVanCD = 42 + rng() * 26;
     van._swatTeam = [];
     if (reserve) {
-      // One officer boards at a time. Creating four fully rigged officers
-      // alongside the cruiser and the van caused a hitch at the fourth star.
-      van._swatPhase="boarding";van._nextSeat=.18;
-      van.ai=false;van.road=null;van._fugitive=guest?.actor;
-    } else {
-      while(van._swatTeam.length<4 && forcePool>0) addSwatOfficer(van,A);
+      van.road=null;van._fugitive=guest?.actor;
     }
+    // One officer boards at a time, and none before the next one is ready
+    // (muster above): four made in the van's step were half a second.
+    van._swatPhase="boarding";van._nextSeat=.18;van.ai=false;
   }
   function addSwatOfficer(v,A) {
     const cop=makeCop(v.pos.x,v.pos.z,true,false);
@@ -3167,14 +3165,15 @@
     }
     if (v._swatPhase === "boarding") {
       if ((v._nextSeat-=dt)>0) return;
-      v._nextSeat=.28;
       const A=arenaW();
       if(!A)return;
+      if (forcePool>0 && v._swatTeam.length<4 && !ready(true)) return;
+      v._nextSeat=.28;
       if (forcePool>0 && v._swatTeam.length<4) addSwatOfficer(v,A);
       if (v._swatTeam.length<4 && forcePool>0) return;
       if (!v.npcDriver || v.npcDriver.dead) {deploySwatTeam(v,true);swatVan=null;return;}
       v.ai=true;v._swatPhase="enroute";
-      CBZ.responseFleet.route(v,v.destX,v.destZ);
+      if (v._fleetId) CBZ.responseFleet.route(v,v.destX,v.destZ);
       return;
     }
     if (v._swatPhase === "enroute") {

@@ -276,8 +276,8 @@
      plain gradient ceiling paintDeck lays into the canvas. */
   const DECK_N = 256;
   let deckTex = null;
-  function buildDeck() {
-    if (deckTex) return deckTex;
+  // (a generator, a piece an octave: its noise was 94 ms in one step, the step the weather turned in)
+  function* deckSteps() {
     // R: broad masses  G: billows (round lobes with creases between them)  B: fine wisps  A: a second
     // broad field, for warping the other three. Every octave's period divides
     // the tile, so it wraps in both axes.
@@ -290,11 +290,11 @@
       }
       return a;
     };
-    const field = function (oct, seed, fold) {
+    const field = function* (oct, seed, fold) {
       const f = new Float32Array(DECK_N * DECK_N);
       let norm = 0, lo = 9, hi = -9;
-      oct.forEach(function (O, o) {
-        const P = O[0], amp = O[1], L = lat(P, seed + o * 13), cell = DECK_N / P; norm += amp;
+      for (let o = 0; o < oct.length; o++) {
+        const O = oct[o], P = O[0], amp = O[1], L = lat(P, seed + o * 13), cell = DECK_N / P; norm += amp;
         for (let y = 0; y < DECK_N; y++) {
           const fy = y / cell, iy = Math.floor(fy), ty = fy - iy, sy = ty * ty * ty * (ty * (ty * 6 - 15) + 10);
           const y0 = (iy % P) * P, y1 = ((iy + 1) % P) * P;
@@ -306,23 +306,33 @@
             f[y * DECK_N + x] += amp * (fold ? Math.sqrt(Math.abs(v * 2 - 1)) : v);
           }
         }
-      });
+        yield;
+      }
       for (let i = 0; i < f.length; i++) { f[i] /= norm; if (f[i] < lo) lo = f[i]; if (f[i] > hi) hi = f[i]; }
       for (let i = 0; i < f.length; i++) f[i] = (f[i] - lo) / (hi - lo);
       return f;
     };
-    const R = field([[4, 0.5], [8, 0.27], [16, 0.14], [32, 0.07]], 1, false);
-    const G = field([[8, 0.5], [16, 0.28], [32, 0.15], [64, 0.07]], 101, true);
-    const B = field([[16, 0.45], [32, 0.28], [64, 0.17], [128, 0.1]], 201, false);
-    const A = field([[4, 0.6], [8, 0.4]], 301, false);
+    const R = yield* field([[4, 0.5], [8, 0.27], [16, 0.14], [32, 0.07]], 1, false);
+    const G = yield* field([[8, 0.5], [16, 0.28], [32, 0.15], [64, 0.07]], 101, true);
+    const B = yield* field([[16, 0.45], [32, 0.28], [64, 0.17], [128, 0.1]], 201, false);
+    const A = yield* field([[4, 0.6], [8, 0.4]], 301, false);
     const px = new Uint8Array(DECK_N * DECK_N * 4);
     for (let i = 0; i < DECK_N * DECK_N; i++) { px[i * 4] = R[i] * 255; px[i * 4 + 1] = G[i] * 255; px[i * 4 + 2] = B[i] * 255; px[i * 4 + 3] = A[i] * 255; }
+    yield;
     deckTex = new THREE.DataTexture(px, DECK_N, DECK_N, THREE.RGBAFormat);
     deckTex.wrapS = deckTex.wrapT = THREE.RepeatWrapping;
     deckTex.magFilter = THREE.LinearFilter; deckTex.minFilter = THREE.LinearMipmapLinearFilter;
     deckTex.generateMipmaps = true; deckTex.anisotropy = 4;
     deckTex.needsUpdate = true;
     if (CBZ.texKeep) CBZ.texKeep(deckTex);
+  }
+  // -> the deck's noise, or null: it is being made, and the storm is still too thin to show it (thick: the rest of it now)
+  let deckJob = null;
+  function buildDeck(thick) {
+    if (deckTex) return deckTex;
+    if (!deckJob && CBZ.inPieces) deckJob = CBZ.inPieces(deckSteps(), { name: "the cloud deck", soon: true });
+    if (!deckJob) { for (const _ of deckSteps()); } else if (thick && !deckJob.done) deckJob.finish();
+    if (deckTex) deckJob = null;
     return deckTex;
   }
   const _noDeck = new THREE.DataTexture(new Uint8Array([128, 128, 128, 128]), 1, 1, THREE.RGBAFormat);
@@ -1035,7 +1045,7 @@
     // ---- the dome's shader ------------------------------------------
     if (deckGpu) {
       const wl = clamp01(fin(CBZ.worldLook, 0));
-      if (frame.stormK > 0.002 && deckU.dkTex.value === _noDeck) deckU.dkTex.value = buildDeck();
+      if (frame.stormK > 0.0005 && deckU.dkTex.value === _noDeck) deckU.dkTex.value = buildDeck(frame.stormK > 0.02) || _noDeck;
       deckU.dkA.value.set(frame.stormK, frontAt(frame.stormK), frame.upX, frame.upZ);
       deckU.dkB.value.set(frame.stormU, frame.stormV, 0, Math.min(2.2, fl));
       deckU.dkC.value.w = wl;
