@@ -1337,7 +1337,7 @@
     tex.needsUpdate = true;
     // painted once: its pixels live on the GPU, not twice (49 MB of JS
     // retained after a drive, memscope). A lost context reloads the page.
-    tex.onUpdate = function () { tex.image.data = null; tex.onUpdate = null; CBZ.freedStaticArrays = true; };
+    tex.onUpdate = function () { CBZ.packImage?.(tex); };
     order.forEach(function (m, i) {
       if (!i) U.uGndCityR.value[0].cbzOnce = U.uGndCityA.value[0].cbzOnce = true;      // (sent to each program once a picture: tools/three/build.mjs)
       U.uGndCityR.value[i].set(m.x0, m.z0, 1 / (m.w * m.cell), 1 / (m.h * m.cell));

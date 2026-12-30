@@ -464,15 +464,13 @@
      downtown's 1024 splat, 2 MB a town) are dropped. A repaint (a
      demolition, a rebuilt parcel) brings fresh arrays back: every texel the
      splat ever holds is written by a parcel, so a fresh array repainted
-     whole is the same splat. A lost GL context reloads
-     (CBZ.freedStaticArrays). */
+     whole is the same splat. Preserve the last uploaded pixels until repaint. */
   function compactSplat(st) {
     if (st.freed || !st.painted || !st.upS || !st.upM || queue.indexOf(st) >= 0) return;
     if (CBZ.CONFIG && CBZ.CONFIG.TEX_FREE === false) return;
     if (!st.S.image.data || !st.M.image.data) return;
     st.freed = true;
-    st.S.image.data = null; st.M.image.data = null;
-    CBZ.freedStaticArrays = true;
+    CBZ.packImage?.(st.S); CBZ.packImage?.(st.M);
   }
   function expandSplat(st) {
     if (!st.freed) return;

@@ -71,7 +71,7 @@ if(front){
   if(!m)m="city";
 }
 /* A page that died comes back into its game, and is under that game's screen from here on (core/samespot.js). */
-var B=C.comeback;B=B&&B.mode&&asked!=="sharksim"&&!q.get("president")?m=B.mode:null;
+var B=C.sameSpot;B=B&&B.mode&&asked!=="sharksim"&&!q.get("president")?m=B.mode:null;
 var K={city:["mode-city"],survival:["mode-survival"],gungame:["mode-gungame"],sharksim:["mode-survival","mode-sharksim"],archipelago:["mode-survival","mode-archipelago"],escape:[]},cls=K[m]||K.city,L=C.loadScreen;
 for(var i=0;i<cls.length;i++)document.body.classList.add(cls[i]);
 if(!L)return;
@@ -453,7 +453,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      the GLTF/DRACO/RGBE/3MF loaders, BufferGeometryUtils, the meshlet
      pipeline). Built by tools/three/build.mjs from tools/three/entry.js; the
      r128 build and its separate loader scripts are gone. -->
-<script src="src/vendor/three.r187.js?v=20261230k+bookb+cityoptics1+reentry2"></script>
+<script src="src/vendor/three.r187.js?v=merge1231+bookb+cityoptics1+reentry2+recover1"></script>
 <!-- real frustum culling for InstancedMesh pools (every camera, shadow pass included); must precede every InstancedMesh -->
 <script src="src/core/instcull.js?v=rush1228+career1226"></script>
 <!-- procedural backdrop terrain: noise (public-domain simplex/perlin) then
@@ -485,8 +485,8 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/world/snow_look.js?v=real1228"></script>
 <!-- mountains carved by water, ice and rockfall, their skin and their drawing: Frontier's Frostback Range and Gang City's Mercy Range -->
 <script src="src/world/mountain_carve.js?v=mtn1227"></script>
-<script src="src/world/land_skin.js?v=mtn1227"></script>
-<script src="src/world/range_land.js?v=mtn1227+speed2"></script>
+<script src="src/world/land_skin.js?v=mtn1227+recover1"></script>
+<script src="src/world/range_land.js?v=mtn1227+speed2+recover1"></script>
 <!-- Gang City's own: Mount Mercy and the high range behind it (city/biome_snow.js builds the resort on them) -->
 <script src="src/city/snow_range.js?v=land1230"></script>
 
@@ -502,7 +502,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/core/programbook.js?v=20261230k+liftoff1+speed2"></script>
 <!-- CITY SLICES (?slice=name|x,z,r): one piece of Gang City booted as its own world.
      Parses the URL only; with no slice every helper answers "keep". -->
-<script src="src/core/texfree.js?v=20261230k+mem1220c+mem1220f+shell1222+keep1222"></script>
+<script src="src/core/texfree.js?v=merge1231+mem1220c+mem1220f+shell1222+keep1222+recover1"></script>
 <script src="src/core/drawcheck.js?v=land1230"></script>
 <script src="src/core/bakecache.js?v=real1228+airhz1220+sand1227+liftoff1"></script>
 <script src="src/core/rectgrid.js?v=phonefit1"></script>
@@ -513,7 +513,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=smoke1224c+book1224+slice1224"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=20261230k+jail4+latency1226c+climb4"></script>
+<script src="src/core/citystream.js?v=merge1231+jail4+latency1226c+climb4+recover1"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -575,11 +575,11 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 
 <!-- 1. core engine -->
 <script src="src/core/scene.js?v=big1224"></script>
-<script src="src/core/prisonlazy.js?v=20261230k+wall6"></script>
-<script src="src/core/renderer.js?v=crowds5+blood1224+fogv+book1224b+cityoptics1"></script>
+<script src="src/core/prisonlazy.js?v=merge1231+wall6"></script>
+<script src="src/core/renderer.js?v=crowds5+blood1224+fogv+book1224b+cityoptics1+recover1"></script>
 <!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
-<script src="src/core/drawpack.js?v=doors1229+climb4+liftoff1+convoy1229"></script>
-<script src="src/core/heldpack.js?v=20261230k"></script>
+<script src="src/core/drawpack.js?v=doors1229+climb4+liftoff1+convoy1229+recover1"></script>
+<script src="src/core/heldpack.js?v=merge1231+recover1"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
      installed before it is erased in silence. groundmask.js asserts CBZ.renderer
@@ -626,7 +626,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      (asphalt, concrete, plaster, metal, dirt, grass, sand, wood, glass grime).
      Needs core/seed.js for CBZ.hashN; bakes lazily on first request, so it only
      has to precede its first consumer — world/materials.js. -->
-<script src="src/world/textures_surface.js?v=real1228+grass1206+mem1220c+sand1227"></script>
+<script src="src/world/textures_surface.js?v=real1228+grass1206+mem1220c+sand1227+recover1"></script>
 <script src="src/world/materials.js?v=cuffs1229+jail4+cityoptics1"></script>
 <script src="src/world/fuel_station.js?v=case1230+bld1122b+bld1122e+safe1203+regbag1208+gnd1209+real7873eb"></script>
 <script src="src/world/prisonkit.js?v=real1227e+jail4"></script>
@@ -1213,7 +1213,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      for the context back if it has not returned. AFTER state.js (it pauses
      through CBZ.setState, so there is exactly one kind of paused).
      ?cfg_GL_CONTEXT_GUARD=0 reverts. -->
-<script src="src/systems/glcontext.js?v=20261230k"></script>
+<script src="src/systems/glcontext.js?v=merge1231+recover1"></script>
 <!-- THE SIM ADVANCES IN WHOLE TICKS (survival only, by default). core/loop.js
      measures TIME, which is right for one player and is the reason two machines
      can never run the same match — a phone at 47 fps and a laptop at 60 take
@@ -1911,7 +1911,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      demand ladder: a mugger, a doorman, a corner crew, a guard asking first).
      peds.js think() yields to it; nothing runs at parse. -->
 <script src="src/city/ladder.js?v=case1230+ten1209-nb7"></script>
-<script src="src/entities/pedinstance.js?v=flick1230+phone3+pop1209+mem1220e+mem1220j+ride1+ride2+liftoff1+reentry1+pageblit1+pane1230"></script>
+<script src="src/entities/pedinstance.js?v=flick1230+phone3+pop1209+mem1220e+mem1220j+ride1+ride2+liftoff1+reentry1+pageblit1+pane1230+recover1"></script>
 <!-- THE BLENDER PEOPLE: the nearest peds wear real skinned bodies (MakeHuman CC0 pack, assets/people) driven by their own procedural rig; after pedinstance.js (it hands rigs back) and character.js (facePose) -->
 <script src="src/entities/people.js?v=law1230+corpse1213"></script>
 <!-- Occupied structures: floors, a role per floor, access control, boss/VIP
@@ -2173,7 +2173,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      skin on buildings that are still standing. Reverts: ?cfg_COLLAPSE_V2=0
      (callers fall back to their snap) · ?cfg_COLLAPSE_FRAGMENTS=0 (chunks
      turn to dust instead of pieces) · ?cfg_COLLAPSE_SKIN=0 (no wound dressing). -->
-<script src="src/city/collapse.js?v=land1230+rubblecol1214+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i+mem1220j+mem1220n+real78656d"></script>
+<script src="src/city/collapse.js?v=land1230+rubblecol1214+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i+mem1220j+mem1220n+real78656d+recover1"></script>
 <script src="src/systems/strike.js?v=strike1013m"></script>
 <script src="src/city/roomfire.js?v=haze1224b"></script>
 <script src="src/city/structural.js?v=land1230"></script>
@@ -2599,7 +2599,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/town_pavements.js?v=real1228"></script>
 <script src="src/city/metro_fabric.js?v=board-101c+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
 <script src="src/city/metro_ground.js?v=real1228+grass1206+gnd1209"></script>
-<script src="src/city/metro.js?v=flick1230+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
+<script src="src/city/metro.js?v=flick1230+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221+recover1"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
 <script src="src/city/riverwalls.js?v=flick1230"></script>
 <script src="src/city/metro_structs.js?v=flick1230+l3d2veh+l3d3m"></script>
@@ -2672,7 +2672,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      pad + the footway breakup (city/cityground.js). Runtime-only: world.js
      and streetkit.js call it inside buildCity; it registers its paint pass
      at landmass order 68, so it loads after worldmap.js and approach.js. -->
-<script src="src/city/cityground.js?v=r187a+bld1122f+bld1122g+plan1205+grass1206+mem1220b+mem1220f"></script>
+<script src="src/city/cityground.js?v=r187a+bld1122f+bld1122g+plan1205+grass1206+mem1220b+mem1220f+recover1"></script>
 <!-- what stands behind downtown's buildings: car parks, the fenced yards, the ball court, the squares' trees (city/downtown_plan.js says where) -->
 <script src="src/city/downtown_blocks.js?v=real1227+gnd1209"></script>
 <!-- FISHING (owner: the world had a "Fisherman" title and nobody wearing it;
@@ -3635,7 +3635,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- Settings -> Debug: red text over people saying which code branch and which updater is moving each body part -->
 <script src="src/systems/debugview.js?v=real1228"></script>
 <script src="src/core/wallskin.js?v=skin1+cityoptics1"></script>
-<script src="src/core/batch.js?v=flick1230+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222+jail4+pieces1+latency1226c"></script>
+<script src="src/core/batch.js?v=flick1230+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222+jail4+pieces1+latency1226c+recover1"></script>
 <!-- Render-realism layer: light-writer arbiter, world PBR promotion, env reach,
      exposure, contact AO. MUST load after core/quality.js (reads
      CBZ.onQualityChange) AND after core/batch.js — it wraps CBZ.batchStaticUnder
@@ -3644,12 +3644,12 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/core/gfx.js?v=real1227"></script>
 <script src="src/city/localinst.js?v=build1+nat3+lazyint1220+rule1220b+latency1226c"></script>
 <script src="src/core/profile.js?v=real1227d"></script>
-<script src="src/core/fxwarm.js?v=case1230+mem1220d+mem1220e+mem1220j+book1224b+slice1224+net1224+pilot1226+climb4+cityoptics1+liftoff1+speed2+convoy1229+pole1229"></script>
-<script src="src/city/cctv.js?v=spike31+mem1220l"></script>
+<script src="src/core/fxwarm.js?v=case1230+mem1220d+mem1220e+mem1220j+book1224b+slice1224+net1224+pilot1226+climb4+cityoptics1+liftoff1+speed2+convoy1229+pole1229+recover1"></script>
+<script src="src/city/cctv.js?v=merge1231+mem1220l"></script>
 <script src="src/core/city_optics.js?v=cityoptics1"></script>
-<script src="src/core/loop.js?v=20261230k+hd1220+mem1220i+mem1220j+net1224+latency1226c+motion1226+cityoptics1+liftoff1"></script>
+<script src="src/core/loop.js?v=merge1231+hd1220+mem1220i+mem1220j+net1224+latency1226c+motion1226+cityoptics1+liftoff1+recover1"></script>
 <script src="src/frontier/world.js?v=doors1229+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224+career1226+freedom1226+sand1227+liftoff1+speed2"></script>
-<script src="src/frontier/far_roads.js?v=blast1227"></script>
+<script src="src/frontier/far_roads.js?v=blast1227+recover1"></script>
 <script src="src/frontier/land.js?v=case1230+sea1224d+jail4+ends1224+sl1+career1226+sand1227+speed2"></script>
 <script src="src/frontier/flora.js?v=real1228+marks1227"></script>
 <script src="src/frontier/trees.js?v=20261230k+brk2+jun1224+career1226+marks1227+convoy1229"></script>

@@ -250,8 +250,7 @@
      WROTE it and flagged needsUpdate keeps it until that upload is done).
      Only normals and colours are offered: raycasts read position, index and
      uv on every test (r128 Mesh.raycast), so those stay in JS. WebGL1 has
-     no readback: there nothing is dropped. A lost context reloads the page
-     (CBZ.freedStaticArrays, systems/glcontext.js), as for the city's. */
+     no readback. Keep a recoverable copy even on WebGL2. */
   const GO = { live: new Set(), tick: 0, dropped: 0, droppedMB: 0, reads: 0, readMB: 0, readMs: 0 };
   const READ_TTL = CBZ.isMobileDevice ? 120 : 480;
   CBZ.gpuOnlyStats = GO;
@@ -295,10 +294,8 @@
     const gl = goGL(), K = gl && self.__cbzGLAttr.get(gl), b = K && K.get(a);
     if (!b || !b.buffer || b.version !== a.version || !a._cbzArr) return false;   // not on the GPU as it stands
     if (CBZ.held && CBZ.held.after(a)) { GO.live.delete(a); return true; }                       // (packed instead: nobody has to fetch it back)
-    GO.droppedMB += a._cbzArr.byteLength / 1048576; GO.dropped++;
-    a._cbzArr = null; a._cbzGone = true;
+    // The GPU is not a durable store. Keep uncompressible attributes.
     GO.live.delete(a);
-    CBZ.freedStaticArrays = true;
     return true;
   }
   // (r128 calls the upload hook from inside createBuffer, before it files
@@ -351,6 +348,11 @@
   const CHUNK = 256 * 1024;
   const FALLBACK_CHUNK = 64 * 1024;
   let cur = null;
+  CBZ.resetBatchReadbacks = function () {
+    fence = null; fenceFlushed = false; fenceAge = busyAge = 0;
+    if (cur) { const item = cur.it; cur = null; skip(item); }
+    for (const it of evictQ.splice(0)) skip(it);
+  };
   function skip(it) { RB.skipped++; if (it && it.fail) { try { it.fail(it.g); } catch (e) {} } }
   /* WHAT CAME BACK IS LOOKED AT before the card gives its copy up. A buffer that was deleted while
      it was being fetched, a card that has been lost: getBufferSubData throws nothing, it leaves the
@@ -2052,7 +2054,7 @@
     return { geometry: out, counts, xform: null };
   }
   // (a phone packs it instead: core/heldpack.js after)
-  function dropUploaded() { if (CBZ.held && CBZ.held.after(this)) return; this.array = null; CBZ.freedStaticArrays = true; }
+  function dropUploaded() { CBZ.held?.after(this); }
   function finishRoomBuild(m, r) {
     const R = m._cbzRoom, g = m.geometry;
     if (!R || R.built) { m._cbzPacked = false; return; }

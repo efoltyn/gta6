@@ -759,7 +759,7 @@
   }
   // (fetched to be read, and given up again: if the card has it still. A block that left the card in the meantime,
   // now that its arrays were here, had this for its only copy)
-  function letGo(L) { for (const a of L) if (!CBZ.onCard || CBZ.onCard(a)) a.array = null; }
+  function letGo(L) { for (const a of L) if (!CBZ.onCard || CBZ.onCard(a)) CBZ.held?.after(a); }
   function doneReadback(S, g) {
     const r = S.readback && S.readback.get(g);
     if (!r || --r.n > 0) return;

@@ -781,8 +781,7 @@
     THREE.ShaderChunk.fog_fragment = body.join("\n");
   })();
 
-  // SAFE BOOT (systems/glcontext.js): this tab already lost its GPU context
-  // once; come back without MSAA so the same boot does not hit the same wall
+  // Honor legacy safe-boot tabs. Graphics recovery never creates one.
   let SAFE_BOOT = false;
   try { SAFE_BOOT = sessionStorage.getItem("cbz.safeboot") === "1"; } catch (e) {}
   CBZ.safeBoot = SAFE_BOOT;
@@ -1154,7 +1153,7 @@
   // land inside one of those wrote a map missing those buildings' shadows,
   // and the main view then used it until the next refresh. needsUpdate stays
   // set, so the next on-screen render does the refresh instead.
-  if (WEBGL) (function onScreenShadowPassOnly() {
+  function onScreenShadowPassOnly() {
     const sm = renderer.shadowMap, pass = sm.render;
     sm.render = function (lights, scene, camera) {
       // The player's main colour pass can also target a screen buffer
@@ -1163,7 +1162,12 @@
       if (!sm.autoUpdate && rt && !rt.cityOpticsMain) return;
       return pass.call(this, lights, scene, camera);
     };
-  })();
+  }
+  if (WEBGL) {
+    onScreenShadowPassOnly();
+    // Three replaces shadowMap when the context returns.
+    renderer.domElement.addEventListener("webglcontextrestored", onScreenShadowPassOnly);
+  }
 
   /* A PHONE THAT IS TURNED SAYS ITS WIDTH TWICE. Safari sends "resize" while innerWidth is still the glass without the two
      strips at the notch (750 of 874), and says nothing when it becomes the whole of it: the picture stayed that narrow, with

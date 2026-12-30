@@ -296,6 +296,13 @@
     else setTimeout(function () { loop(performance.now()); }, 0);
   }
   function loop(t, simOnly) {
+    // Keep input, network connections and game objects intact. No catch-up
+    // simulation or GPU work on an invalid context, including timer ticks.
+    if (CBZ.graphicsSuspended) {
+      last = t; cardFence = null; bridged = 0;
+      if (!simOnly) schedule();
+      return;
+    }
     let displayGap = 0;
     if (!simOnly && bridged) {
       bridged = 0;
@@ -516,7 +523,7 @@
     // inside render froze the game for good. Logged once per message.
     cardFree = false;
     if (drawing && !CBZ.drawHeld) {
-      try { drawWorld(); CBZ.captureNewsFrame?.(); }
+      try { drawWorld(); CBZ.graphicsFirstFrame?.(); CBZ.captureNewsFrame?.(); }
       catch (err) {
         const m = String(err && err.message || err);
         if (!renderErrSeen[m]) { renderErrSeen[m] = true; console.error("[render] " + m + "\n" + (err && err.stack || "")); }
@@ -550,6 +557,7 @@
   const BRIDGE_MS = 75;
   let bridgeTimer = null, bridgeDue = 0, bridged = 0, beforeGap = 0;
   function canBridge() {
+    if (CBZ.graphicsSuspended) return false;
     const n = CBZ.net;
     return n && n.active && n.players && n.players.size && g.mode === "city" && g.state === "playing" &&
       !CBZ.loopHold && !CBZ.drawHeld && !CBZ.cardUp && !document.hidden &&
@@ -585,6 +593,7 @@
   // Draw exactly one frame, whatever RENDER_FRAMES says. The seam a probe or
   // a screenshot tool uses on a page that is otherwise not drawing.
   CBZ.renderFrame = function () {
+    if (CBZ.graphicsSuspended) return;
     // A PHOTOGRAPH IS COMPLETE: the game's own frames leave out an object
     // whose program the driver is still linking (core/fxwarm.js, NEVER WAIT
     // FOR A LINK); a picture waits for it, as every frame used to.

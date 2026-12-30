@@ -114,7 +114,7 @@
     const u=F.farRoadsU();colours();KINDS.forEach((k,i)=>u.uRoadC.value[i].set(COL[i*3],COL[i*3+1],COL[i*3+2]));
     D=yield*paint(A);
     const t=new THREE.DataTexture(D,W,H,THREE.RGBAFormat,THREE.UnsignedByteType);t.magFilter=t.minFilter=THREE.LinearFilter;t.generateMipmaps=false;t.needsUpdate=true;t.name="frontier roads";
-    if(!C.keepTextures)t.onUpdate=()=>{t.image={data:null,width:W,height:H};t.onUpdate=null;D=null;C.freedStaticArrays=true;};      // (the card has it)
+    if(!C.keepTextures)t.onUpdate=()=>{C.packImage?.(t);D=null;};      // (the card has it)
     const was=u.uRoadM.value;u.uRoadM.value=t;was.dispose();yield;
     banks(A);decks();
   };
