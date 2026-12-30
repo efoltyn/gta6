@@ -903,7 +903,7 @@ jabot: { tint: true, build(M, B) { const m = B.m, C = clothOf(B); if (!C.ok) ret
     // an overcoat's: deeper, thicker, a back one could sleep under
     coatfront: { tint: true, build(M, B) { rollCollar(M, B, { hex: 0xffffff, w: 0.100, back: 0.066, wc: 0.016, wc2: 0.070, up: 0.030, to: 0.33, x1: 0.050, hi: 0.008 }); } },
     // a work jacket's: a cord collar laid flat (its pockets are sewn on: city/clothes.js pocket)
-    workfront: { tint: true, build(M, B) { collar(M, B, { hex: 0xb9b9b9, up: 0.026, down: 0.052, pt: 0.022, gap: 0.24, slant: 0.34 }); } },
+    workfront: { tint: true, build(M, B) { return collarSteps(M, B, { hex: 0xb9b9b9, up: 0.026, down: 0.052, pt: 0.022, gap: 0.24, slant: 0.34 }); } },
     // leather through the loops, a buckle in front
     belt: { build(M, B) { const m = B.m, S = B.S; beltOf(M, B, 0x33241a, 0.019); const z = waistR(B, S.pTop - 0.012 * m, 0) + 0.016, y = S.pTop - 0.012 * m, w = 0.024 * m, h = 0.021 * m; for (const [a, b] of [[[-w, y + h, z], [w, y + h, z]], [[-w, y - h, z], [w, y - h, z]], [[-w, y - h, z], [-w, y + h, z]], [[w, y - h, z], [w, y + h, z]], [[-w, y, z + 0.003], [w * 0.7, y, z + 0.003]]]) bar(M, a, b, 0.007 * m, 0.007 * m, 0xb9a878); } },
     // ---- the crews (tint: made in white, worn in the crew's colour) ----
@@ -939,7 +939,7 @@ jabot: { tint: true, build(M, B) { const m = B.m, C = clothOf(B); if (!C.ok) ret
     // a plate of a belt buckle
     /* ---- A WESTERN STORE'S ---- */
     // the collar of a jacket that has a shirt's inside it
-    jacketcollar: { tint: true, build(M, B) { collar(M, B, { hex: 0xffffff, up: 0.032, down: 0.052, pt: 0.034, gap: 0.42, slant: 0.20 }); } },
+    jacketcollar: { tint: true, build(M, B) { return collarSteps(M, B, { hex: 0xffffff, up: 0.032, down: 0.052, pt: 0.034, gap: 0.42, slant: 0.20 }); } },
     // a belt stamped all over, stitched at its edges; the buckle is a kind of its own
     westbelt: { tint: true, build(M, B) { const m = B.m, y0 = B.S.pTop - 0.012 * m, N = 60, rows = []; for (const [y, o, k] of [[0.021, 0.001, 0.5], [0.019, 0.0125, 0.72], [0.0145, 0.0132, 1.25], [0.013, 0.0132, 0], [-0.013, 0.0132, 0], [-0.0145, 0.0132, 1.25], [-0.019, 0.0125, 0.72], [-0.021, 0.001, 0.5]]) { const row = []; for (let i = 0; i < N; i++) { const th = i / N * TAU, Y = y0 + y * m + 0.007 * m * (1 - Math.cos(th)), r = waistR(B, Y, th) + o; row.push([Math.sin(th) * r, Y, Math.cos(th) * r, dim(0xffffff, k || ((i & 1) === (y > 0 ? 1 : 0) ? 0.72 : 1.0)), 0, 0]); } rows.push(row); } M.sheet(rows, true); } },
     // what is won, or bought to look won: a plate as wide as a hand, a rope round it, a star

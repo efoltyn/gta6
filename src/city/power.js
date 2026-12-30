@@ -1123,9 +1123,10 @@
       }).filter(function (f) { return f.count !== 0; });
     }
 
-    let occ = null;
-    try {
-      occ = CBZ.cityOccupyBuilding(lot, {
+    // (a person, a floor, a dozen pieces of furniture at a time: he walks up to the house, and it was all made in the one step
+    // in which he came near)
+    const J = CBZ.inPieces((function* () {
+      const occ = yield* CBZ.cityOccupySteps(lot, {
         id: "power:" + rec.id,
         preset: floors ? null : presetName,
         floors: floors || undefined,
@@ -1140,8 +1141,13 @@
           if (info && info.family) ped._occupyNoFight = true;
         },
       });
-    } catch (e) { occ = null; }
-    if (!occ) return;
+      if (!occ) return;
+      if (rec.live && rec.actor && !rec.actor.dead) seatedIn(rec, occ, askFloor, top, first); else CBZ.cityUnoccupyBuilding(lot);
+    })(), { name: "his house", near: true });
+    if (!CBZ.onUpdate) J.finish();
+  }
+  function seatedIn(rec, occ, askFloor, top, first) {
+    const lot = occ.lot; rec.seat.firstFloor = first; rec.seat.topFloor = askFloor;
 
     // ---- put the declared principal in the chair -------------------------
     // occupy.js's program authored a `boss` anchor on that floor and, because
