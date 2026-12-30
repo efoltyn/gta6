@@ -76,7 +76,7 @@
     if(G.i>=0){
       const s=F.seats[G.i],r=row(G.i),d=far(s);
       if(r&&r.bid&&r.bid.knows&&d<60&&!C.player.dead){const P=C.player.pos,q=G.men.filter(p=>!gone(p)&&!p.rage&&hyp(p.pos.x-P.x,p.pos.z-P.z)<24&&!(C.wallBetween&&C.wallBetween(p.pos.x,p.pos.z,P.x,P.z,(p.pos.y||0)+1.4)))[0];if(q){if(F.speak)F.speak(q,"That's him. That's the one!",2.4);const me=C.city&&C.city.playerActor;for(const p of G.men)onto(p,me);}}G.men=G.men.filter(p=>!gone(p));if(!r||r.over!=null||d>300){for(const p of G.men)if(d>300||unseen(p.pos))off(p);if(d>300||!G.men.length){G.i=-1;G.men=[];G.him=null;}return;}
-      if(!G.men.length){r.bare=day();G.i=-1;G.him=null;return;}
+      if(!G.men.length){if(G.out.length)return;r.bare=day();G.i=-1;G.him=null;return;}
       // blood is drawn from him: they know by whom
       const t=F.towns&&F.towns[G.i],m=t&&t.mayor;if(!m)return;if(G.him!==m){G.him=m;G.hp=m.hp==null?100:m.hp;}const hp=m.dead?-1:m.hp==null?100:m.hp;if(hp<G.hp-.5&&hyp(m.pos.x-s.x,m.pos.z-s.z)<90){const by=m._pHitT!=null&&(C.now||0)-m._pHitT<9000||m._byYou?C.city&&C.city.playerActor:m.rage&&m.rage.pos?m.rage:null;if(by)for(const p of G.men)onto(p,by);}G.hp=hp;return;
     }
@@ -85,14 +85,16 @@
       if(q.some(p=>!offstage(p)||far(p)<14)){
         // he looks at the gate: then they come out of the house, one after the other
         const w=s.lot&&s.built&&K()?safe(()=>K().doorway(s.lot),null):null;if(!w||(G.wait+=1)<3||far(w.inside)<9)return;from={x:w.inside.x,z:w.inside.z,y:K().floor(w.inside.x,w.inside.z)};if(!unseen(from))return;G.via=w.out;}
-      G.wait=0;G.men=[];G.out=[];q.forEach((p,k)=>{if(from){G.out.push({q:p,t:k*2.2,from});return;}const m=F.soldier(i,p);if(m){stands(m,p);G.men.push(m);}});G.i=i;G.him=null;return;
+      G.wait=0;G.men=[];G.out=[];q.forEach((p,k)=>{G.out.push({q:p,t:from?k*2.2:0,from});});G.i=i;G.him=null;return;
     }
   }
   const stands=(m,p)=>{m.controlled=false;if(C.cityPostStand)safe(()=>C.cityPostStand(m,{x:p.x,z:p.z,face:p.face,kind:"watch",relaxed:true,minStars:9,leash:60,radius:.5,tag:"ruler"}));};
   // (four times a second: through the door, to the post)
   function walk(d){
     for(let k=G.out.length-1;k>=0;k--){const o=G.out[k];if(G.i<0){if(o.m)off(o.m);G.out.splice(k,1);continue;}if((o.t-=d)>0)continue;
-      if(!o.m){const H_=o.H||(o.H={});o.m=F.soldier(G.i,o.from,{pieces:true},H_);if(!o.m){if(!H_.J)G.out.splice(k,1);continue;}G.men.push(o.m);o.m._via={x:G.via.x,z:G.via.z,t:0};}
+      // (nobody looks at the gate: he stands there as soon as he is made. If somebody looks by then, they come out of the house after all)
+      if(!o.from&&(!offstage(o.q)||far(o.q)<14)){if(!G.men.length){G.i=-1;G.out=[];return;}continue;}
+      if(!o.m){const H_=o.H||(o.H={});o.m=F.soldier(G.i,o.from||o.q,{pieces:true},H_);if(!o.m){if(!H_.J)G.out.splice(k,1);continue;}G.men.push(o.m);if(!o.from){stands(o.m,o.q);G.out.splice(k,1);continue;}o.m._via={x:G.via.x,z:G.via.z,t:0};}
       if(gone(o.m)||o.m.rage){G.out.splice(k,1);continue;}if(o.t<-40||!K().going(o.m,o.q,d)){stands(o.m,o.q);G.out.splice(k,1);}}
   }
 

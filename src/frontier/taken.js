@@ -30,8 +30,9 @@
   const colour=i=>{const f=Q.LAND[i]&&Q.LAND[i].flag;return parseInt((f?f.colors.find(q=>q!=="#f4f1e8"&&q!=="#16181c")||f.colors[0]:"#b1202f").slice(1),16);};
   // (the cloth itself is each army's own: town_bases.js C.armyKits, which combatkit.js asks)
   // (H: the asker's note of this post, for whoever asks on a beat: he is made a piece at a time first, and there is nobody till then, H.J: city/occupy.js cityPostSoon)
-  F.soldier=(by,q,o,H_)=>{
-    const p=C.cityPostNpc?safe(()=>(H_&&C.cityPostSoon?C.cityPostSoon.bind(null,H_):C.cityPostNpc)(q.x,q.z,Object.assign({src:"realm",kind:"civilian",job:"soldier",archetype:"soldier",gender:"m",aggr:.8,wealth:.3,armed:true,weapon:F.arms&&F.arms.gunOf(by,Math.floor(H(q.x,q.z,0x502)*35))==="LMG"?"LMG":"Rifle",hp:130,behavior:"defensive"},o||{})),null):null;if(!p)return null;
+  // (ask: is he ready, only that; the next F.soldier with the same H is him: city/occupy.js cityPostAhead)
+  F.soldier=(by,q,o,H_,ask)=>{
+    if(ask&&!C.cityPostAhead)return true;const p=C.cityPostNpc?safe(()=>(ask?C.cityPostAhead.bind(null,H_):H_&&C.cityPostSoon?C.cityPostSoon.bind(null,H_):C.cityPostNpc)(q.x,q.z,Object.assign({src:"realm",kind:"civilian",job:"soldier",archetype:"soldier",gender:"m",aggr:.8,wealth:.3,armed:true,weapon:F.arms&&F.arms.gunOf(by,Math.floor(H(q.x,q.z,0x502)*35))==="LMG"?"LMG":"Rifle",hp:130,behavior:"defensive"},o||{})),null):null;if(ask)return p!==false;if(!p)return null;
     p.organization="army:"+Q.id(by);p._land=by;p.ammo=Math.max(p.ammo||0,90);
     // (o.pieces: far off or not out of the door yet, he is dressed a piece at a time: core/loop.js inPieces)
     const K=C.combatKit,look={loadout:"rifleman",nation:Q.id(by),mark:colour(by),seed:Math.floor(H(q.x,q.z,0x501)*1e6)},gun=()=>{if(C.syncActorWeapon)safe(()=>C.syncActorWeapon(p));};

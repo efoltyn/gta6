@@ -2906,7 +2906,7 @@
      in `slot`) are there and dressed; false, he is still sitting there, ask again. A second and a half at the most. */
   function occSoon(c, slot) {
     if (!c.occ || !c.group || !occOn() || occServiceRole(c)) return true;
-    const t = performance.now(); if (!(t - c._soonAsk < 1000)) c._soon0 = t; c._soonAsk = t; if (t - c._soon0 > 1500) return true;
+    const t = performance.now(); if (!(t - c._soonAsk < 1000)) c._soon0 = t; c._soonAsk = t; if (t - c._soon0 > 3500) return true;
     for (const st of c.occ.seats) {
       if (st.gone || (slot && st.slot !== slot)) continue;
       if (!st.ped) { if (st.slot === "driver" && c.npcDriver && !c._occOwnsDriver) continue; if (st.H && st.H.J && st.H.J.first) st.H.J.first(8); if (occPromoteSeat(c, st, true) && !c._occRigged) { c._occRigged = true; occRigCars++; } return false; }
@@ -3670,7 +3670,7 @@
     if (!(t - c._lookAsk < 4000)) c._lookAsk = c._lookT0 = t; else c._lookAsk = t;
     let J = lookJobs.get(key); if (!J && !_bodyTpl.has(key) && CBZ.inPieces) lookJobs.set(key, J = CBZ.inPieces(lookSteps(c.model, style, key), { name: "car " + style, soon: true }));
     if (J && !J.done && J.first) J.first(9);
-    return t - c._lookT0 > 1000;
+    return t - c._lookT0 > (t - c._lookT0 < 4000 && CBZ.sightCanSee && !CBZ.sightCanSee(c.pos.x, null, c.pos.z, 3) ? 4000 : 1000);      // (whom nobody sees has time)
   }
   /* THE FIRST OF A LOOK IS BUILT BEFORE IT IS NEEDED. Finishing a look the
      first time is the expensive part (the style's loft, cabin and doors in
@@ -4253,6 +4253,8 @@
         // (or the look is not made yet: its body comes when it is, lookReady)
         if (built >= 22 || !lookReady(model)) phoneFar = true;
       }
+      // (a parked one behind his back, or a wall: nobody sees the half second it takes. A motel's four were finished in the step he drove past, 200 ms each)
+      else if (bornParked && g.state === "playing" && !CBZ.cardUp && CBZ.sightCanSee && !lookReady(model) && !CBZ.sightCanSee(x, null, z, 3)) phoneFar = true;
     }
     if (outOfSlice || phoneFar || asNote) {
       const grp = new THREE.Group();
@@ -11868,7 +11870,7 @@
       }
       if (nearest) {
         if (!nearest._deferred && !nearest._shed) wakeCar(nearest);
-        else if (lookReady(nearest.model) || dist < 16 * 16) {
+        else if (lookReady(nearest.model) || dist < 16 * 16 && overdue(nearest)) {
           const now = performance.now() / 1000;
           if (!phone || dt <= 0.035 || now - _trafSlowAt >= (dist < 24 * 24 ? 0.10 : TRAFFIC_SLOW_GAP)) {
             wakeCar(nearest);

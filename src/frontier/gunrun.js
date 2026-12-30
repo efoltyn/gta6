@@ -49,15 +49,18 @@
   function berth(i){const b=F.bases[i],h=Math.atan2(b.ux,b.uz);for(const [x,z] of [[50,-25],[4,-25],[64,-25],[28,-36],[50,-36],[-8,-25]]){const q=b.at(x,z);if(!C.citySemiFits||C.citySemiFits(q.x,q.z,h))return{x:q.x,z:q.z,h};}const q=b.at(50,-25);return{x:q.x,z:q.z,h};}
   function local(i,x,z){const a=FIELD(i).ap,p=a.toWorld(x,z),q=a.toWorld(x+10,z);return{x:p.x,z:p.z,h:Math.atan2(q.x-p.x,q.z-p.z)};}
   const berthAir=i=>local(i,-300,56),drop=i=>i===16?local(i,-250,30):local(i,-280,56),onField=(i,q)=>{const r=FIELD(i)&&FIELD(i).rect;return!!r&&q.x>r.minX&&q.x<r.maxX&&q.z>r.minZ&&q.z<r.maxZ;};
-  function posts(by,q,n,spread){const L_=[];for(let k=0;k<n;k++){const x=q.x+(k-(n-1)/2)*(spread||2.4),z=q.z+(k%2)*1.6,m=F.soldier(by,{x,z,face:Math.atan2(q.fx-x||0,q.fz-z||1)},{src:"gunrun"});if(m){F.roadmen.walk(m,x,z);m._gunrun=1;L_.push(m);}}return L_;}
+  // (made a piece at a time before they are wanted: posted(by, n, at) says when. frontier/convoy.js ready does the same for a truck's men)
+  const AHEAD=[];
+  function posted(by,n,q){for(let k=0;k<n;k++)if(!AHEAD[k]||AHEAD[k].by!==by)AHEAD[k]={by,H:{},t:performance.now()};let all=true;for(let k=0;k<n;k++){const e=AHEAD[k];if(performance.now()-e.t<4e3&&!F.soldier(by,{x:q.x,z:q.z},{src:"gunrun",pieces:true},e.H,true))all=false;}return all;}
+  function posts(by,q,n,spread){const L_=[];for(let k=0;k<n;k++){const x=q.x+(k-(n-1)/2)*(spread||2.4),z=q.z+(k%2)*1.6,e=AHEAD[k],H_=e&&e.by===by&&e.H.J&&e.H.J.done?e.H:null,m=F.soldier(by,{x,z,face:Math.atan2(q.fx-x||0,q.fz-z||1)},{src:"gunrun",pieces:true},H_);AHEAD[k]=null;if(m){F.roadmen.walk(m,x,z);m._gunrun=1;L_.push(m);}}return L_;}
   function tidy(){for(const m of S.men)if(m&&!m.dead)V.leave({crew:[m]},null);S.men=[];if(S.car&&!S.car.player&&!V.run)V.leave({crew:[],car:S.car},null);S.car=null;if(S.rigs)for(const r of S.rigs)V.leave(r,null);S.rigs=null;S.cargo=null;}
   function putRoad(j){
-    const q=berth(j.a),p=me(),d=D(q,p);if(d>300||d<30||!unseen(q.x,q.z)||C.npcMintSafe&&d<60)return false;let c=null;S.rigs=[];
+    const q=berth(j.a),p=me(),d=D(q,p);if(d>300||d<30||!unseen(q.x,q.z)||C.npcMintSafe&&d<60||![posted(j.a,2,q),j.kind!=="techs"||[2,3,4,6,7].map(k=>V.ready(j.a,k,1,q)).every(Boolean)].every(Boolean))return false;let c=null;S.rigs=[];
     if(j.kind==="techs"){for(let k=0;k<3;k++){const w={x:q.x-sin(q.h)*(k*8.5-8),z:q.z-cos(q.h)*(k*8.5-8)},r=V.rig(j.a,w,q.h,{gun:1,men:k?2:0,k:k*3});if(!r)break;F.roadmen.stop(r.car);if(!k){c=r.car;const m=V.man(j.a,w.x,w.z,2,"gun");if(m)V.aboard(r,m,"gun");c.owned=true;c._lent=1;}S.rigs.push(r);}S.cargo=S.rigs.map(r=>({k:"techs",rec:r.car}));}
     else{c=C.cityPlaceSemi&&C.cityPlaceSemi(q.x,q.z,q.h,"arms");if(c){A.load(c,j);c.owned=true;c._lent=1;if(B().mark)for(const b of L.inCar(c))b.goods.tone=0xd98d78;}S.cargo=null;}
     if(!c)return false;S.car=c;const s={x:q.x+cos(q.h)*3.6+sin(q.h)*5,z:q.z-sin(q.h)*3.6+cos(q.h)*5,fx:q.x,fz:q.z};S.men=posts(j.a,s,2);S.stand="road";return true;}
   function putAir(j){
-    const q=berthAir(j.a),d=D(q,me());if(d>620||d<70||!unseen(q.x,q.z))return false;S.stand="air";S.rigs=null;S.cargo=[];
+    const q=berthAir(j.a),d=D(q,me());if(d>620||d<70||!unseen(q.x,q.z)||!posted(j.a,2,q))return false;S.stand="air";S.rigs=null;S.cargo=[];
     const got=rec=>{if(S.car===rec||B().job!==j.id)return;S.car=rec;rec.owned=true;rec.hot=false;S.fill=j;};const r=safe(()=>C.citySpawnMilitaryUnit("a400m",q.x,q.z,q.h,{hot:false,nation:Q.id(j.a),name:"Atlas",onReady:got}),null);if(r&&r.pos)got(r);const s={x:q.x+cos(q.h)*9,z:q.z-sin(q.h)*9,fx:q.x,fz:q.z};S.men=posts(j.a,s,2);return true;}
   // chained down, one behind the other
   function fill(){
@@ -72,7 +75,7 @@
 
   // ---------------------------------------------------------------- at the other end
   const total=l=>A.worth(l)||1;
-  function reception(run){if(S.men.length||D(run.car.pos,run.goal)>(run.air?900:330))return;const q=run.goal,o=run.air?{x:q.x+16,z:q.z+12}:q;if(!unseen(o.x,o.z)||C.npcMintSafe&&!C.npcMintSafe(o.x,o.z,60))return;S.men=posts(run.j.b,{x:o.x,z:o.z,fx:run.car.pos.x,fz:run.car.pos.z},3);}
+  function reception(run){if(S.men.length||D(run.car.pos,run.goal)>(run.air?900:330))return;const q=run.goal,o=run.air?{x:q.x+16,z:q.z+12}:q;if(!unseen(o.x,o.z)||C.npcMintSafe&&!C.npcMintSafe(o.x,o.z,60)||!posted(run.j.b,3,o))return;S.men=posts(run.j.b,{x:o.x,z:o.z,fx:run.car.pos.x,fz:run.car.pos.z},3);}
   function ready(){const run=V.run,j=job();if(!run||!j||run.j!==j||V.raid&&V.raid.run===run)return false;const c=run.car,v=Math.abs(c.v||0);if(run.air)return!!run.down&&S.t>14;return D(c.pos,run.goal)<44&&v<1.2;}
   function handOver(){
     const run=V.run,j=job();if(!ready())return null;const b=B(),l=V.left(run),k=min(1,total(l)/total(j.load)),m=S.men.find(p=>p&&!p.dead);
