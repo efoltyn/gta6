@@ -1199,7 +1199,7 @@
     else {
       contactPoint(S.T.ch, "chest", _r1, true);
       const y = S.T.yaw(), f = Math.min(0.36, 0.40 * S.work), side = g ? -0.10 : 0.10;
-      _r1.x += Math.sin(y) * f + Math.cos(y) * side; _r1.z += Math.cos(y) * f - Math.sin(y) * side; _r1.y -= 0.08;
+      _r1.x += Math.sin(y) * f + Math.cos(y) * side; _r1.z += Math.cos(y) * f - Math.sin(y) * side; _r1.y += R.how === "gun" ? 0.07 : -0.08;      // (over the sights one looks no lower)
     }
     S.qT[g].lerpVectors(_r0, _r1, smooth((t - ROB.in - 0.08) / (ROB.out - ROB.in - 0.08)));
     S.wT[g] = smooth((t - ROB.dig) / (ROB.in - ROB.dig)) * (1 - smooth((t - ROB.take - 0.05) / 0.30));
