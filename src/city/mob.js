@@ -286,6 +286,7 @@
     if (agentsN >= BUD.agents || !m.G) return -1;
     const i = m.G.add(x, floorAt(x, z), z, face || 0, -1, "idle", 0, 0, { aff: a || 0 });
     if (i < 0) return -1;
+    if (preparingGuard && preparingGuard.i === i) preparingGuard = null;
     agentsN++;
     S.hide[i] = m.far ? 1 : 0;        // (1: a body stands for him, mine or, in a crowd of another machine's, the one it sends)
     yieldUntil[i] = 0; aph[i] = 0; asp[i] = 0; aact[i] = 0; atim[i] = 0; aclimb[i] = 0; acd[i] = 0; arig[i] = -1; agone[i] = 0; acb[i] = -1; aord[i] = -1; abod[i] = null;
@@ -2222,7 +2223,14 @@
   }
   function rigCount(cop) { let n = 0; for (let k = 0; k < RIGS.length; k++) if (RIGS[k] && !!RIGS[k].cop === !!cop) n++; return n; }
   const JOBS = ["electrician", "teacher", "retiree", "student", "nurse", "truck driver", "office worker", "farmer", "mechanic", "shop assistant", "veteran", "pastor"];
-  function makeRig(i) {
+  // Only background recruitment can yield. Contact, orders and gunfire
+  // still call makeRig directly and take ownership immediately.
+  let preparingGuard = null;
+  function guardOptions(i) {
+    return { job: "soldier", archetype: "military", kind: "security", armed: true, weapon: "Rifle", aggr: 0.3, face: ahd[i], src: "mob:guard", allowVisibleSpawn: true };
+  }
+  function makeRig(i, guard) {
+    if (preparingGuard && preparingGuard.i === i) preparingGuard = null;
     const m = MOBS[amob[i]]; if (!m || m.far) return false;
     let ped = null, cop = aside[i] === 1;
     const x = ax[i], z = az[i], small = !!CBZ.isMobileDevice;      // (the light limbs from six metres, the middle head from seven: forty whole people stood round the microphone)
@@ -2230,7 +2238,13 @@
       if (cop) {
         const L = lineOf(i);
         if (L && (L.kind === "guard" || L.kind === "army") && CBZ.cityPostNpc) {
-          ped = CBZ.cityPostNpc(x, z, { job: "soldier", archetype: "military", kind: "security", armed: true, weapon: "Rifle", aggr: 0.3, face: ahd[i], src: "mob:guard", allowVisibleSpawn: true });
+          ped = guard || CBZ.cityPostNpc(x, z, guardOptions(i));
+          if (guard) {
+            // The line kept walking while the uniform was being prepared.
+            ped.pos.set(x, floorAt(x, z), z);
+            ped.group.position.copy(ped.pos);
+            ped.group.rotation.y = ahd[i];
+          }
           if (ped) ped.organization = "military";
         } else if (CBZ.citySpawnCop) {
           ped = CBZ.citySpawnCop(x, z, false);
@@ -2975,11 +2989,34 @@
   // the nearest first, a picture at a time: one at least (six in one picture was a hitch), all of them behind the loading card
   const msNow = typeof performance !== "undefined" && performance.now ? function () { return performance.now(); } : function () { return 0; };
   function buildRigs() {
-    if (BK >= CN || !player() || !inCity() || CBZ.citySpawnDraining) return;
+    if (!player() || !inCity()) { preparingGuard = null; return; }
+    if (CBZ.citySpawnDraining) return;
+    const job = preparingGuard;
+    if (job) {
+      const i = job.i;
+      preparingGuard = null;
+      if (arig[i] < 0 && amob[i] >= 0 && MOBS[amob[i]] === job.mob && !job.mob.far &&
+          lineOf(i) === job.line && (job.line.kind === "guard" || job.line.kind === "army") && aside[i] === 1 && S.life[i] === ST.ALIVE && near2(ax[i], az[i]) < bodyR() ** 2) {
+        let step;
+        try { step = job.it.next(); } catch (e) { makeRig(i); return; }
+        if (!step.done) preparingGuard = job;
+        else if (step.value) makeRig(i, step.value);
+        return;
+      }
+    }
+    if (BK >= CN) return;
     const t0 = msNow(), ms = CBZ.cardUp ? 30 : 3;
     while (BK < CN) {
       const i = CAND[BK++] % ROWBITS;
       if (arig[i] >= 0 || amob[i] < 0 || S.life[i] !== ST.ALIVE) continue;
+      const line = aside[i] === 1 && lineOf(i);
+      if (line && (line.kind === "guard" || line.kind === "army") && CBZ.isMobileDevice &&
+          !CBZ.cardUp && CBZ.cityPostNpc?.steps && near2(ax[i], az[i]) > 18 * 18) {
+        // Prime shared shield geometry separately from the first soldier.
+        try { if (CBZ.riotShield?.lib) CBZ.riotShield.lib("clear"); } catch (e) { /* optional shield */ }
+        preparingGuard = { i, line, mob: MOBS[amob[i]], it: CBZ.cityPostNpc.steps(ax[i], az[i], guardOptions(i)) };
+        return;
+      }
       makeRig(i);
       if (msNow() - t0 > ms) return;
     }
