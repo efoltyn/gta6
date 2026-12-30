@@ -1237,7 +1237,8 @@
     }
     let ped = null;
     try {
-      ped = CBZ.cityPostNpc(at.x, at.z, {
+      const post = force === true ? CBZ.cityPostNpc : function (x, z, o) { return CBZ.cityPostBeat("prespublic:" + role + idx, x, z, o); };      // (true: they are to stand there now)
+      ped = post(at.x, at.z, {
         job: role === "pro" ? PRO_JOBS[idx % PRO_JOBS.length] : SUP_JOBS[idx % SUP_JOBS.length],
         kind: "civilian", archetype: "resident", pin: !walk, face: face, armed: false, aggr: 0.08,
         wealth: role === "pro" ? 0.3 : 0.5, src: "prespublic:" + role,
@@ -1934,14 +1935,16 @@
     const st = CROWD.stage; if (!st) return;
     const P = playerPos();
     if (!force && distXZ(P, st.x, st.z) > 150) return;
-    const late = force || ++CROWD.tries > 24;
-    let made = 0;
+    let made = 0, coming = 0;                       // (coming: those being made. A beat that only waits for them is none of the twenty-four)
+    for (let i = 0; i < CROWD.slots.length; i++) if (!CROWD.slots[i].ped && CBZ.cityPostBeat.making("prespublic:" + CROWD.slots[i].role + i)) coming++;
+    const late = force || (coming ? CROWD.tries : ++CROWD.tries) > 24 && "late";
+    coming = 0;
     for (let i = 0; i < CROWD.slots.length; i++) {
       const s = CROWD.slots[i];
       if (s.ped) continue;
       if (!force && made >= 4) break;
       const ped = postMember(s.x, s.z, s.face, s.role, i, late, !!st.invited);
-      if (!ped) { if (owned() >= BUDGET) break; continue; }
+      if (!ped) { if (owned() >= BUDGET || CBZ.cityPostBeat.making("prespublic:" + s.role + i) && ++coming >= 4) break; continue; }
       s.ped = ped; made++;
       CROWD.members.push({ ped: ped, role: s.role, slot: s });
       if (st.invited) {
@@ -3626,18 +3629,18 @@
     const near = force || distXZ(P, gp.x, gp.z) < 170;
     if (!near) { releaseProtestBodies(); return; }
     const slots = protestSlots();
-    let made = 0;
+    let made = 0, coming = 0;
     for (let i = 0; i < slots.length; i++) {
       const s = slots[i];
       if (s.ped) continue;
       if (!force && made >= 3) break;
-      const ped = postMember(s.x, s.z, s.face, "pro", i, force || PROT.tries > 20, false);
-      if (!ped) { if (owned() >= BUDGET) break; continue; }
+      const ped = postMember(s.x, s.z, s.face, "pro", i, force || PROT.tries > 20 && "late", false);
+      if (!ped) { if (owned() >= BUDGET || CBZ.cityPostBeat.making("prespublic:pro" + i) && ++coming >= 3) break; continue; }
       s.ped = ped; made++;
       PROT.members.push({ ped: ped, slot: s });
       giveSign(ped, PROT.slogans[i % PROT.slogans.length], false);
     }
-    PROT.tries = (PROT.tries || 0) + 1;
+    if (!coming) PROT.tries = (PROT.tries || 0) + 1;
     // the line between them and the gate
     const LW = policeLineWanted();
     if (LW.want && !PROT.lineUp) {

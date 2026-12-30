@@ -315,15 +315,20 @@
     const face = site.road ? Math.atan2(site.road.x - site.x, site.road.z - site.z) : (site.face || 0), cs = Math.cos(face), sn = Math.sin(face);
     return { x: site.x, z: site.z, road: site.road || null, face: face, w: function (lx, lz) { return { x: site.x + lx * cs + lz * sn, z: site.z - lx * sn + lz * cs }; } };
   }
-  function track(site) { const k = site.id + ":" + Math.round(site.x); return tracks[k] || (tracks[k] = trackPath(frameOf(site))); }
-  function trackPath(camp) {
+  const whole = function (it) { let q; do q = it.next(); while (!q.done); return q.value; };
+  function track(site) { return whole(trackSteps(site)); }
+  // (the search is 30 to 50 ms: whoever can wait has it a piece at a time)
+  function* trackSteps(site) { const k = site.id + ":" + Math.round(site.x); return tracks[k] || (tracks[k] = yield* trackPath(frameOf(site))); }
+  function* trackPath(camp) {
     const g = camp.w(0, 15), g1 = camp.w(0, 40), r = camp.road; if (!r) return [g, g1];
-    return findPath(g1, r, { lead: g, bar: [{ x: camp.x, z: camp.z, r: 33 }] });            // (round the camp, not through its wall)
+    return yield* wayAcross(g1, r, { lead: g, bar: [{ x: camp.x, z: camp.z, r: 33 }] });            // (round the camp, not through its wall)
   }
   /* THE CHEAPEST WAY A TRUCK CAN DRIVE from a to b over the sand. o.bar: circles
      it may not enter; o.cost(x, z): what a metre there costs besides (1 is a
      metre more); o.cell, o.pad: the lattice and how far round the two it looks. */
-  function findPath(a0, b0, o) {
+  function findPath(a0, b0, o) { return whole(wayAcross(a0, b0, o)); }
+  function* wayAcross(a0, b0, o) {
+    let asked = 0;
     const C = o.cell || 7, pad = o.pad || 84, bar = o.bar || [], x0 = Math.min(a0.x, b0.x) - pad, z0 = Math.min(a0.z, b0.z) - pad, nx = Math.ceil((Math.max(a0.x, b0.x) + pad - x0) / C), nz = Math.ceil((Math.max(a0.z, b0.z) + pad - z0) / C), N = nx * nz;
     const H = new Float32Array(N).fill(NaN), h = function (i, k) { const q = k * nx + i; if (H[q] !== H[q]) H[q] = ground(x0 + i * C, z0 + k * C); return H[q]; };
     const X = new Float32Array(N).fill(NaN), extra = function (q, x, z) { if (!o.cost) return 0; if (X[q] !== X[q]) X[q] = o.cost(x, z); return X[q]; };
@@ -334,6 +339,7 @@
     D[s] = 0; push(s, 0);
     while (heap.length) {
       const q = pop()[1]; if (done[q]) continue; done[q] = 1; if (q === e) break;
+      if (++asked % 60 === 0) yield;
       const i = q % nx, k = (q / nx) | 0;
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
         const ii = i + a, kk = k + b; if ((!a && !b) || ii < 1 || kk < 1 || ii >= nx - 1 || kk >= nz - 1) continue;
@@ -514,7 +520,7 @@
     }
     yield; camp.mesh = mesh(solid, matS, "gear"); yield; camp.canvas = mesh(cloth, matC, "canvas");
     { const m = new THREE.Mesh(mast(), matS); m.name = "kites-mast"; m.position.set(camp.mast.x, y0, camp.mast.z); m.rotation.y = camp.mast.face; m.castShadow = true; grp.add(m); camp.mast.mesh = m; }
-    yield; camp.path = track(site); yield;
+    yield; camp.path = yield* trackSteps(site); yield;
     if (camp.road) camp.sign = roadSign(camp, grp, spots);
     yield; grp.add(camp.soil = soil(camp, camp.path, spots));
     yield; sightBlock(camp, grp);
@@ -641,6 +647,6 @@
   }
   if (CBZ.onAlways) CBZ.onAlways(61.3, tick);
 
-  CBZ.militantCamp = { sites: sites, build: build, steps: steps, camps: camps, lights: lights, ground: ground, hulk: hulk, bags: bags, tyres: tyres, drum: drum, tent: tent, TENT: TENT, track: track, frameOf: frameOf, findPath: findPath, oldTrack: oldTrack, drawn: drawn, dressTruck: dressTruck, mats: function () { mats(); return { solid: matS, canvas: matC, rut: matR }; }, NAME: "the Kites",
+  CBZ.militantCamp = { sites: sites, build: build, steps: steps, camps: camps, lights: lights, ground: ground, hulk: hulk, bags: bags, tyres: tyres, drum: drum, tent: tent, TENT: TENT, track: track, trackSteps: trackSteps, frameOf: frameOf, findPath: findPath, oldTrack: oldTrack, drawn: drawn, dressTruck: dressTruck, mats: function () { mats(); return { solid: matS, canvas: matC, rut: matR }; }, NAME: "the Kites",
     reset: function () { camps.length = 0; } };
 })();

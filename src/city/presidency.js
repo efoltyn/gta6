@@ -2423,7 +2423,7 @@
     const R = CABINET_ROLES.filter(function (r) { return r.key === role; })[0];
     let p = null;
     try {
-      p = CBZ.cityPostNpc(at.x, at.z, {
+      p = CBZ.cityPostBeat("presidency:officer " + role, at.x, at.z, {
         job: R.job, archetype: R.archetype, gender: c.gender, pin: true, face: at.face,
         // NOBODY AT THE TABLE IS ARMED. OWNER: "the president game starts with
         // one of your ministers pointing a gun at you." The General was posted

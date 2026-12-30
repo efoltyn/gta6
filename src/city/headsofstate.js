@@ -116,7 +116,7 @@
     const D = delegate(cid, role); if (!D) return null;
     const p = stand(D, D.seed, at, face, { job: D.title.toLowerCase(), name: D.name, age: D.age,
       rigSeed: D.seed, outfit: D.outfit, wealth: role === "envoy" ? 0.99 : 0.79, src: "diplomat" });
-    if (!p) return null;
+    if (!p || ask) return p || null;
     p.nation = cid; p._delegateOf = cid; p._delegateRole = role;
     if (p.char && CBZ.wristwatch && CBZ.wristwatch.wear) safe(function () { CBZ.wristwatch.wear(p.char, D.watch); });
     return p;
@@ -130,12 +130,15 @@
   function feel(cid, d, what) { const m = mem(cid); m.like = clamp((m.like || 0) + (d || 0), -60, 60); if (what) m.said[what] = day(); return m.like; }
 
   // ---- his body, and hers --------------------------------------------------------------------------------------------
+  // (asked for on a beat: null while he is being made, city/occupy.js; ask: only whether he is, for whoever needs him and his car in one step)
+  let ask = false;
   function stand(who, seed, at, face, o) {
-    if (!CBZ.cityPostNpc) return null; const p = safe(function () { return CBZ.cityPostNpc(at.x, at.z, Object.assign({ archetype: "professional", armed: false, aggr: 0.05, wealth: 0.95, gender: who.gender, face: face || 0, floorY: at.y > 0.3 ? at.y : undefined, rng: lcg(seed), allowVisibleSpawn: true, src: "headofstate" }, o)); }, null); if (!p) return null;
+    if (!CBZ.cityPostNpc) return null; const p = safe(function () { return (ask ? CBZ.cityPostBeat.ahead : CBZ.cityPostBeat)("head of state " + seed, at.x, at.z, Object.assign({ archetype: "professional", armed: false, aggr: 0.05, wealth: 0.95, gender: who.gender, face: face || 0, floorY: at.y > 0.3 ? at.y : undefined, rng: lcg(seed), allowVisibleSpawn: true, src: "headofstate" }, o)); }, null); if (!p || ask) return p || null;
     p.name = who.name; p.nameKnown = true; if (who.sid) p._sid = who.sid; p.controlled = true; p._navOk = true; p._iOnly = true; p.maxHp = Math.max(p.maxHp || 0, 120); return p;
   }
-  function body(cid, at, face) { const H = of(cid); if (!H) return null; const p = stand(H, H.seed, at, face, { nation: cid, job: H.uniform ? "chief of the general staff" : "visiting official" }); if (p) { p.nation = cid; p._headOf = cid; } return p; }
-  function partnerBody(cid, at, face) { const H = of(cid), Q = H && H.partner; if (!Q) return null; const p = stand(Q, H.seed ^ 0x9e3779b9, at, face, { job: Q.kind === "spouse" ? "visiting official" : "staff assistant", hp: 100 }); if (p) { p.nation = cid; p._headPartner = cid; } return p; }
+  function body(cid, at, face) { const H = of(cid); if (!H) return null; const p = stand(H, H.seed, at, face, { nation: cid, job: H.uniform ? "chief of the general staff" : "visiting official" }); if (p && !ask) { p.nation = cid; p._headOf = cid; } return p; }
+  function partnerBody(cid, at, face) { const H = of(cid), Q = H && H.partner; if (!Q) return null; const p = stand(Q, H.seed ^ 0x9e3779b9, at, face, { job: Q.kind === "spouse" ? "visiting official" : "staff assistant", hp: 100 }); if (p && !ask) { p.nation = cid; p._headPartner = cid; } return p; }
+  function ahead(cid, role, at) { ask = true; try { const one = role ? delegateBody(cid, role, at, 0) : body(cid, at, 0), H = of(cid); return (role || !H || !H.partner || partnerBody(cid, at, 0)) && !!one; } finally { ask = false; } }
 
-  CBZ.headsOfState = { of: of, delegate: delegate, delegateBody: delegateBody, list: list, say: say, mem: mem, feel: feel, body: body, partnerBody: partnerBody, MANNERS: MANNERS, _hash: hash };
+  CBZ.headsOfState = { ahead: ahead, of: of, delegate: delegate, delegateBody: delegateBody, list: list, say: say, mem: mem, feel: feel, body: body, partnerBody: partnerBody, MANNERS: MANNERS, _hash: hash };
 })();

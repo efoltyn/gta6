@@ -57,7 +57,7 @@
     } else if (s.noCar && s.noCar < 4 && (s.ask -= 1) <= 0) { s.ask = 20; const k = s.noCar; s.noCar = 0; think1(s, k); }
     // ---- the truck
     if (s.wrecks.length && t > s.towAt && !truck) {
-      if (d < 260 && s.tries < 3) { if (!sendTruck(s)) { s.towAt = t + 25; s.tries++; } }
+      if (d < 260 && s.tries < 3) { if (towReady(s) && !sendTruck(s)) { s.towAt = t + 25; s.tries++; } }
       else if (d > 150 || s.tries >= 3) { for (const c of s.wrecks.slice()) if (unseen(c.pos) && far(c.pos) > 60) { c._towed = true; scrap(c); } }
     }
     if (!s.wrecks.length && !(truck && truck.s === s) || age > 660) { if (!s.clearAt) s.clearAt = t + 4; if (t > s.clearAt) s.over = true; } else s.clearAt = 0;
@@ -124,13 +124,16 @@
       for (const g of [1, -1]) { let bad = 0; for (const o of CBZ.cityCars) { if (o === w || !o.pos || o.player && far(o.pos) > 60) continue; const dx = o.pos.x - w.pos.x, dz = o.pos.z - w.pos.z, a = (dx * L.fx + dz * L.fz) * g, u = Math.abs(dx * L.mx + dz * L.mz); if (a > 0 && a < 17 + hl && u < 2.6 && Math.abs(o.v || 0) < 1) bad += o.abandoned || o._unitResp ? 10 : 2; } if (!best || bad < best.bad) best = { w: w, L: L, g: g, bad: bad, hl: hl }; } }
     return best;
   }
+  // (the truck and its man are made beforehand, a piece at a time: in one step it was the longest of the whole crash)
+  const TOWMAN = { job: "mechanic", src: "crashscene:tow" };
+  function towReady(s) { const K = EK(), w = s.wrecks[0].pos, c = CBZ.cityCarAhead(K && K.models && K.models.towtruck); return CBZ.cityPostBeat.ahead("crashscene:tow", w.x, w.z, TOWMAN) && c || (s.towAsk = (s.towAsk || 0) + 1) > 40; }
   function sendTruck(s) {
     const P = plan(s), K = EK(); if (!P || P.bad >= 10 && s.tries < 1 || !K || !K.tow || !CBZ.roadPick || !CBZ.cityMakeCar || !CBZ.cityRouteDrive) return false;
     const w = P.w, fx = P.L.fx * P.g, fz = P.L.fz * P.g, side = Math.max(3.4, P.L.off > 1.2 ? 3.6 : 3.4), gx = w.pos.x - fx * 27 + P.L.mx * (P.g > 0 ? 0 : side), gz = w.pos.z - fz * 27 + P.L.mz * (P.g > 0 ? 0 : side);
     let sp = null; for (const D of [[130, 260], [90, 330]]) { sp = safe(() => CBZ.roadPick({ near: { x: w.pos.x, z: w.pos.z }, minDist: D[0], maxDist: D[1], cls: "emergency", tries: 40, spacing: 9, filter: (r) => !r.elevated }), null); if (sp && !(CBZ.roadInView && CBZ.roadInView(sp.x, sp.z) && far(sp) < 150)) break; sp = null; } if (!sp) return false;
     const c = safe(() => CBZ.cityMakeCar(sp.x, sp.z, sp.heading, !!sp.vertical, K.models.towtruck, 0), null); if (!c) return false; if (CBZ.cityWakeCar) CBZ.cityWakeCar(c);
     c._towTruck = true; c._persist = true; c.heading = sp.heading; c.ai = true; c.road = null; c.abandoned = false; let man = null; if (CBZ.carOccupancyClear) safe(() => CBZ.carOccupancyClear(c));
-    if (CBZ.cityPostNpc && CBZ.carOccupancySeat) { man = safe(() => CBZ.cityPostNpc(sp.x, sp.z, { job: "mechanic", src: "crashscene:tow" }), null); if (man && !safe(() => CBZ.carOccupancySeat(c, "driver", man), false)) { safe(() => CBZ.cityUnpostNpc(man)); man = null; } }
+    if (CBZ.cityPostNpc && CBZ.carOccupancySeat) { man = safe(() => CBZ.cityPostBeat("crashscene:tow", sp.x, sp.z, TOWMAN), null); if (man && !safe(() => CBZ.carOccupancySeat(c, "driver", man), false)) { safe(() => CBZ.cityUnpostNpc(man)); man = null; } }
     CBZ.cityRouteDrive(c, { mode: "goto", goalX: gx, goalZ: gz, topV: 12.5, offRoadTopV: 5, stopDist: 3, allowOffRoad: false, dirty: true });
     c._towBar = K.barOf(c.group); w._towed = true; truck = { s: s, car: c, man: man, w: w, P: P, fx: fx, fz: fz, side: side, gx: gx, gz: gz, ph: "come", t: 0, T: 0, bed: 0, u: 0, v: 0 }; return true;
   }

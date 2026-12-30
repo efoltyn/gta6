@@ -82,9 +82,20 @@
   // out of the gate, along the road and back again
   function routeOf(g) {
     if (g.route) return g.route;
-    const c = g.c, T = MC.track(c.site), out = T.slice(), R = [];
+    if (g.routeJ) { const J = g.routeJ; g.routeJ = null; J.finish(); if (g.route) return g.route; }
+    const it = routeSteps(g); let q; do q = it.next(); while (!q.done); return q.value;
+  }
+  // there, or being found meanwhile (it takes the whole of a step: they stay where they are for that second)
+  function routeSoon(g) {
+    if (g.route || !CBZ.inPieces || CBZ.cardUp || CBZ.game.state !== "playing" || g.routeJ && g.routeJ.done) return true;
+    if (!g.routeJ) g.routeJ = CBZ.inPieces(routeSteps(g), { name: "a patrol's way", later: 1 });
+    return false;
+  }
+  function* routeSteps(g) {
+    const c = g.c, T = yield* MC.trackSteps(c.site), out = T.slice(), R = [];
     let far = null, fd = 0;
     T0.camps.forEach(function (o) { if (o === c || !o.road) return; const p = K.roadPath(c.road || c, o.road); if (p) { const L = lengthOf(p); if (L > fd) { fd = L; far = p; } } });
+    yield;
     const road = far || (CBZ.desertGas && K.roadPath(c.road || c, CBZ.desertGas)) || [];
     const n = Math.min(1500, lengthOf(road) - 20); for (let s = 0; s < n; s += 24) R.push(along(road, s, 0));
     g.roadA = lengthOf(T); const all = out.concat(R); g.turn = lengthOf(all);
@@ -485,6 +496,7 @@
     const c = g.c; if (c.dead && !g.foe) g.state = "patrol";                       // (no home left: they live on the road)
     if (!g.foe && g.state !== "cut" && g.state !== "back" && g.state !== "raid") {
       let w = plan(g); if (w === "home" && c.dead) w = "patrol";
+      if (w === "patrol" && w !== g.state && !routeSoon(g)) w = g.state;
       if (w !== g.state) {
         // out there and near you: everybody back into the trucks first, then on to the next thing
         if (g.real && g.state !== "home") { g.state = "back"; g.next = w; g.set = false; g.toll = null; }

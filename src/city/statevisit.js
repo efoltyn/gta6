@@ -209,7 +209,7 @@
   function postGuard() {
     if (!CBZ.cityPostNpc) return; const L = places(), O = CBZ.presidentOffice, hall = V.t > 15 ? inside() : null; let out = false; for (let i = 0; i < L.length; i++) {
       const q = L[i]; if (V.guard[i]) continue; const y = floorY(q.x, q.z), face = q.s > 0 ? -Math.PI / 2 : Math.PI / 2, here = unseen(q.x, q.z, y), door = !here && !out && hall && O && O.walkHouse && unseen(hall.x, hall.z, 0.14); if (!here && !door) continue; const a = here ? q : hall;
-      const p = safe(function () { return CBZ.cityPostNpc(a.x, a.z, { archetype: "military", kind: "security", job: "honour guard", armed: false, aggr: 0.2, hp: 140, face: here ? face : 0, floorY: here ? (y > 0.2 ? y : undefined) : 0.14, allowVisibleSpawn: true, src: "statevisit:guard" }); }, null); if (!p) continue;
+      const p = safe(function () { return CBZ.cityPostBeat("honour guard " + i, a.x, a.z, { archetype: "military", kind: "security", job: "honour guard", armed: false, aggr: 0.2, hp: 140, face: here ? face : 0, floorY: here ? (y > 0.2 ? y : undefined) : 0.14, allowVisibleSpawn: true, src: "statevisit:guard" }); }, null); if (!p) continue;
       p.controlled = true; p._iOnly = true; p._stateStaff = true; p.organization = "state"; V.guard[i] = p; const take = function () { p.staffPost = { x: q.x, z: q.z, face: face }; if (p.group) p.group.rotation.y = face; p._gh = true; };
       if (here) take(); else { out = true; O.walkHouse(p, { x: q.x, y: y, z: q.z }, { tag: "statevisit", done: take }); }
     }
@@ -242,13 +242,24 @@
     const pts = r.pts.slice(), rad = r.radii.slice(); ar.pts.forEach(function (p) { pts.push(p); rad.push(8); }); de.pts.slice(7).forEach(function (p) { pts.push(p); rad.push(8); }); for (let i = 1; i < out.pts.length; i++) { pts.push(out.pts[i]); rad.push(out.radii[i] || 6); } rad[0] = 0; rad[rad.length - 1] = 0;
     const P = k.path(pts, rad), d = k.door(), g0 = k.projectS(P, G.x, G.z, 0, P.len * 0.75), sD = k.projectS(P, d.x, d.z, g0 + 20); return { P: P, gate: g0, stop: sD, end: P.len - 30, from: from };
   }
-  function seatMan(k, c, slot, o) { const p = safe(function () { return CBZ.cityPostNpc(c.pos.x + 2, c.pos.z + 2, Object.assign({ archetype: "security", job: "close protection", armed: true, weapon: "Pistol", aggr: 0.4, hp: 130, allowVisibleSpawn: true, src: "statevisit:crew" }, o)); }, null); if (!p) return null; p._iOnly = true; p.controlled = true; p._stateStaff = true;      // (expected tonight: an armed man beside a state car was "Gun! Show me your hands!" to your own detail, all the way up the drive)
+  const crewOpts = function (o) { return Object.assign({ archetype: "security", job: "close protection", armed: true, weapon: "Pistol", aggr: 0.4, hp: 130, allowVisibleSpawn: true, src: "statevisit:crew" }, o); };
+  const wheelOpts = function (f) { return crewOpts(f.role === "police" ? { job: "police officer" } : { job: "chauffeur", armed: false }); };
+  function seatMan(k, c, slot, o, key) { const p = safe(function () { return CBZ.cityPostBeat.now(key, c.pos.x + 2, c.pos.z + 2, o); }, null); if (!p) return null; p._iOnly = true; p.controlled = true; p._stateStaff = true;      // (expected tonight: an armed man beside a state car was "Gun! Show me your hands!" to your own detail, all the way up the drive)
     if (!k.seatIn(p, c, slot)) { unpost(p); return null; } if (slot === "driver") c.npcDriver = p; return p; }
+  const convoyOf = function (role) { return role === "minister" ? FORM.slice(2) : role === "envoy" ? FORM.slice(2,3) : FORM; };
+  /* HIS CARS, THEIR DRIVERS, HE AND SHE came to be in one step, half a second of a phone's. Made in the last minute before the hour, a piece
+     at a time; true when all of them are there to be put on the road. */
+  function made(k) {
+    const role = V.head.role, L = convoyOf(role), G = k.gateOut && k.gateOut(4); if (!G) return true; let all = true; V.looks = V.looks || [];
+    for (let i = 0; i < L.length; i++) { all = CBZ.cityPostBeat.ahead("statevisit:wheel " + i, G.x, G.z, wheelOpts(L[i])) && all; all = CBZ.cityCarAhead(V.looks[i] || (V.looks[i] = k.modelOf(L[i].role === "state" ? (role || "guest") : L[i].role))) && all; }
+    if (role || !(CBZ.frontier && CBZ.frontier.visitGuest)) all = HS().ahead(V.cid, role, G) && all;
+    return all;
+  }
   function bring(k) {
     const W = makeWay(k), H = HS(); if (!W) return false; V.P = W.P; V.from = W.from; V.shutT = 0; V.crowd = null; V.gate = W.gate; V.stop = W.stop; V.end = W.end; V.s = 14; V.v = 8; V.clear = 99; V.cars = []; V.crew = [];
     const role = V.head.role;
-    const convoy = role === "minister" ? FORM.slice(2) : role === "envoy" ? FORM.slice(2,3) : FORM;
-    for (let i = 0; i < convoy.length; i++) { const f = convoy[i], q = k.pathAt(V.P, V.s + f.off), c = k.spawnCar(f.role === "state" ? (role || "guest") : f.role, q.x, q.z, q.h); if (!c) continue; c.parked = false; V.cars.push({ c: c, role: f.role, off: f.off }); k.poseCar(c, q, V.v); const d = seatMan(k, c, "driver", f.role === "police" ? { job: "police officer" } : { job: "chauffeur", armed: false }); if (d) V.crew.push(d); }
+    const convoy = convoyOf(role);
+    for (let i = 0; i < convoy.length; i++) { const f = convoy[i], q = k.pathAt(V.P, V.s + f.off), c = k.spawnCar(f.role === "state" ? (role || "guest") : f.role, q.x, q.z, q.h, V.looks && V.looks[i]); if (!c) continue; c.parked = false; V.cars.push({ c: c, role: f.role, off: f.off }); k.poseCar(c, q, V.v); const d = seatMan(k, c, "driver", wheelOpts(f), "statevisit:wheel " + i); if (d) V.crew.push(d); }
     const S = stateCar(); if (!S) { gone(true); return false; }
     // his flags, not yours; and nothing goes through the glass
     if (role !== "envoy" && CBZ.flags && CBZ.flags.car) safe(function () { const D = S.dims || (S.group.userData && S.group.userData.vehicleDims) || {}, w = D.width || 2, l = D.length || 4.9, h = D.height || 1.45; for (let s = role ? 1 : -1; s <= 1; s += 2) CBZ.flags.car(S.group, { id: V.cid, x: s * w * 0.4, y: h * 0.55, z: l * 0.41 }); });
@@ -497,8 +508,10 @@
     if (V.phase === "ready") {
       if (!h || !p || !seat() || atWar(V.cid) || HS().of(V.cid)?.sid !== p.sid) { dropGuard(true); end("off"); return; } const left = secs(p.t - now()), free = CBZ.motorcade.yieldCourt(true); postGuard();
       if (!V.told.soon) { V.told.soon = 1; tell(h.display + " of " + h.country + " is on the way from the airport, sir. You are expected at the foot of the steps."); }
+      const there = left > 45 || made(k);
       if (left > 0) return; if (shut() || !free) { V.hold += s; if (V.hold > 150) { news(h.country + ": the visit is called off", "The President's house was shut"); H.feel(V.cid, -8, "shut"); dropGuard(true); end("shut"); } return; }
-      V.hold = 0; if (bring(k)) { V.phase = "coming"; V.t = 0; } else if (++V.tries > 60) { tell(h.display + " has turned back at the airport, sir. There was no way through to us."); const G = V.guard; dropGuard(); end("road"); V.guard = G.filter(Boolean); } return;
+      if (!there && (V.madeT = (V.madeT || 0) + s) < 20) return;
+      V.hold = 0; V.madeT = 0; if (bring(k)) { V.phase = "coming"; V.t = 0; } else if (++V.tries > 60) { tell(h.display + " has turned back at the airport, sir. There was no way through to us."); const G = V.guard; dropGuard(); end("road"); V.guard = G.filter(Boolean); } return;
     }
     if (V.ped && V.ped.dead && V.phase !== "off") { V.phase = "off"; V.t = 0; V.how = "killed"; if (CBZ.stateTalk) CBZ.stateTalk.died(V.cid, V.head); return; }
     if (V.phase === "coming" && !V.told.gate && V.s > V.gate - 60) { V.told.gate = 1; tell(h.display + " is at the gate, sir."); }

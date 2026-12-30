@@ -239,6 +239,7 @@
     lineUp(J);
     return J;
   };
+  function wait() { const t = performance.now(); waitedMs += Math.min(33, Math.max(0, t - waitedAt)); waitedAt = t; }
   function onePiece(J) {
     const t = performance.now();
     J.busy = true;
@@ -247,6 +248,12 @@
     J.busy = false;
     const d = performance.now() - t; if (d > pieceMax) { pieceMax = d; pieceWho = J.name; }
   }
+  /* HOW LONG SOMEBODY HAS WAITED FOR HIS PIECES. "Not there after a second: the rest of it now, whole" was asked of the clock on
+     the wall. A second is sixty steps on a good machine and eight on one in trouble, so the slower the phone, the more was left
+     to do and the sooner it was done in one step: a car round the corner 100 ms, whoever gets out of one 80. CBZ.waited(): ms
+     as well, but a step counts for 33 of them at the most: who has waited a second has been worked at for thirty steps. */
+  let waitedMs = 0, waitedAt = 0;
+  CBZ.waited = function () { return waitedMs; };
   function pieces(frameStart) {
     const t0 = performance.now();
     // Leave time for the draw after a busy multiplayer update. Let one
@@ -339,7 +346,7 @@
        drawn again as it is, until nothing in it is left out. */
     if (CBZ.cardUp === 2 && CBZ.cardStill) { last = t; const due = CBZ.programsTick ? CBZ.programsTick() : true;
       // (nor does he: but what is still to be MADE round him is, the rooms and the far country, before he sees it)
-      if (piecesQ.length) pieces(); if (CBZ.farStand) CBZ.farStand.tick(0);
+      wait(); if (piecesQ.length) pieces(); if (CBZ.farStand) CBZ.farStand.tick(0);
       if (due) draw();
       schedule(); return; }
     // how long this frame keeps the main thread (CBZ.frameWorkMs, set at the
@@ -467,6 +474,7 @@
     if (g.state !== "playing" || fixed) load = stepAvg = heavyT = easyT = 0;
     else weigh(performance.now() - step0, CBZ.wallDt);
     if (simOnly) return;
+    wait();
     if (g.state === "playing" && piecesQ.length) pieces(work0);
 
     /* ---- THE ONE DRAW, AND THE ONE WAY TO TURN IT OFF -------------------
@@ -638,6 +646,7 @@
       try { a.fn(sdt); } catch (err) { CBZ.playLog?.error("always",err); console.error("[always]", err); }
     }
     if (g.state === "playing" && !(CBZ.fixedStep && CBZ.fixedStep.on())) weigh(performance.now() - step0, dt);      // (who measures the game step by step measures it as it is played)
+    wait();
     if (g.state === "playing" && piecesQ.length) pieces();
   };
 })();

@@ -420,17 +420,27 @@
       const g = jm.geometry, q = g.attributes.position, ix = g.index, dx = chest.position.x + jm.position.x, dy = chest.position.y + jm.position.y, dz = chest.position.z + jm.position.z, y0 = S.pBot - 0.05;
       for (let t = 0; t < ix.count; t += 3) { const a = ix.getX(t), b = ix.getX(t + 1), c = ix.getX(t + 2); if (q.getY(a) + dy < y0) continue; J.push(q.getX(a) + dx, q.getY(a) + dy, q.getZ(a) + dz, q.getX(b) + dx, q.getY(b) + dy, q.getZ(b) + dz, q.getX(c) + dx, q.getY(c) + dy, q.getZ(c) + dz); }
     }
-    // (on shelves by height, or one ray asked four thousand triangles: 30 ms for a coat)
-    const SH = 0.03, shelf = new Map(); for (let i = 0; i < J.length; i += 9) { const a = Math.floor(Math.min(J[i + 1], J[i + 4], J[i + 7]) / SH), b = Math.floor(Math.max(J[i + 1], J[i + 4], J[i + 7]) / SH); for (let k = a; k <= b; k++) { const q = shelf.get(k); if (q) q.push(i); else shelf.set(k, [i]); } }
+    /* (in boxes of three centimetres, and the ray asks only those it goes through. On shelves by height each of a collar's two hundred
+       rays still asked the jacket all the way round: 58 ms, in one piece) */
+    const SH = 0.03, box = new Map(), at3 = (x, y, z) => ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512), EPS = 0.002;
+    for (let i = 0; i < J.length; i += 9) {
+      const lo = [0, 0, 0], hi = [0, 0, 0]; for (let e = 0; e < 3; e++) { lo[e] = Math.floor((Math.min(J[i + e], J[i + e + 3], J[i + e + 6]) - EPS) / SH); hi[e] = Math.floor((Math.max(J[i + e], J[i + e + 3], J[i + e + 6]) + EPS) / SH); }
+      for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) { const k = at3(x, y, z), q = box.get(k); if (q) q.push(i); else box.set(k, [i]); }
+    }
     // how far the jacket is from o along d (the last skin of it the ray leaves by), or -1
     const out = (ox, oy, oz, x, y, z, max) => {
-      let best = -1; const e = oy + y * max, k1 = Math.floor(Math.max(oy, e) / SH + 0.05);
-      for (let k = Math.floor(Math.min(oy, e) / SH - 0.05); k <= k1; k++) for (const i of shelf.get(k) || []) {
-        const e1x = J[i + 3] - J[i], e1y = J[i + 4] - J[i + 1], e1z = J[i + 5] - J[i + 2], e2x = J[i + 6] - J[i], e2y = J[i + 7] - J[i + 1], e2z = J[i + 8] - J[i + 2];
-        const px = y * e2z - z * e2y, py = z * e2x - x * e2z, pz = x * e2y - y * e2x, det = e1x * px + e1y * py + e1z * pz; if (det > -1e-9 && det < 1e-9) continue;
-        const tx = ox - J[i], ty = oy - J[i + 1], tz = oz - J[i + 2], u = (tx * px + ty * py + tz * pz) / det; if (u < -0.002 || u > 1.002) continue;
-        const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x, v = (x * qx + y * qy + z * qz) / det; if (v < -0.002 || u + v > 1.002) continue;
-        const t = (e2x * qx + e2y * qy + e2z * qz) / det; if (t > -0.02 && t < max && t > best) best = t;
+      let best = -1, T = -0.02; const ax = ox + x * T, ay = oy + y * T, az = oz + z * T; let cx = Math.floor(ax / SH), cy = Math.floor(ay / SH), cz = Math.floor(az / SH);
+      const next = (o, c, d) => (d > 0 ? ((c + 1) * SH - o) / d : d < 0 ? (c * SH - o) / d : Infinity) + T, sx = x > 0 ? 1 : -1, sy = y > 0 ? 1 : -1, sz = z > 0 ? 1 : -1, ux = x ? SH / Math.abs(x) : Infinity, uy = y ? SH / Math.abs(y) : Infinity, uz = z ? SH / Math.abs(z) : Infinity;
+      let nx = next(ax, cx, x), ny = next(ay, cy, y), nz = next(az, cz, z);
+      while (T < max) {
+        for (const i of box.get(at3(cx, cy, cz)) || []) {
+          const e1x = J[i + 3] - J[i], e1y = J[i + 4] - J[i + 1], e1z = J[i + 5] - J[i + 2], e2x = J[i + 6] - J[i], e2y = J[i + 7] - J[i + 1], e2z = J[i + 8] - J[i + 2];
+          const px = y * e2z - z * e2y, py = z * e2x - x * e2z, pz = x * e2y - y * e2x, det = e1x * px + e1y * py + e1z * pz; if (det > -1e-9 && det < 1e-9) continue;
+          const tx = ox - J[i], ty = oy - J[i + 1], tz = oz - J[i + 2], u = (tx * px + ty * py + tz * pz) / det; if (u < -0.002 || u > 1.002) continue;
+          const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x, v = (x * qx + y * qy + z * qz) / det; if (v < -0.002 || u + v > 1.002) continue;
+          const t = (e2x * qx + e2y * qy + e2z * qz) / det; if (t > -0.02 && t < max && t > best) best = t;
+        }
+        if (nx <= ny && nx <= nz) { T = nx; cx += sx; nx += ux; } else if (ny <= nz) { T = ny; cy += sy; ny += uy; } else { T = nz; cz += sz; nz += uz; }
       }
       return best;
     };
@@ -471,7 +481,9 @@
   /* up: how high it stands, down: how wide the leaf is behind, pt: how much wider at its two
      points in front, gap: rad each side open there, slant: how far apart the points lie;
      lift: turned up against the weather; over: it is a jacket's, and lies on the jacket */
-  function collar(M, B, o) {
+  const whole = (it) => { let q; do q = it.next(); while (!q.done); return q.value; };
+  function collar(M, B, o) { whole(collarSteps(M, B, o)); }
+  function* collarSteps(M, B, o) {
     const m = B.m, C = clothOf(B), N = o.cols || 34, g = o.gap != null ? o.gap : 0.30, was = M.cloth, rows = o.lift ? [[], [], [], [], [], []] : [[], [], [], [], [], [], [], [], []]; if (!C.ok) return; M.cloth = false;
     const up = o.up * m, over = o.over !== false && C.over, inn = (o.off || 0) * m + (over ? 0.010 : 0);
     /* A SHIRT'S TWO POINTS hang down the chest (tip: how far out and down from the throat, m): from the
@@ -482,7 +494,9 @@
       const x = (1 - k) * (1 - k) * tip[0] + 2 * k * (1 - k) * bx + k * k * side[0], y = (1 - k) * (1 - k) * tip[1] + 2 * k * (1 - k) * by + k * k * side[1];
       return C.lie(lerp(p[0], s * x, q), lerp(p[1], y, q), off);
     };
+    yield;
     for (let i = 0; i <= N; i++) {
+      if (i % 7 === 6) yield;
       const v = i / N * 2 - 1, u = Math.sign(v) * (1 - Math.pow(1 - Math.abs(v), 1.5)), th = Math.PI + u * (Math.PI - g), f = o.tip ? 0 : sm01((Math.abs(u) - (o.flat ? 0.74 : 0.58)) / (o.flat ? 0.26 : 0.42)), k = 0.95 + 0.05 * hash(i, 11), rag = o.torn ? (hash(i, 31) - 0.5) * 0.022 * m * o.torn : 0;
       const t2 = th - Math.sign(u) * (o.slant != null ? o.slant : 0.22) * f, w = (o.down != null ? o.down : 0.05) * m + (o.pt || 0) * m * f + rag, put = (r, p, q) => rows[r].push([p[0], p[1], p[2], dim(o.hex, q * k), 0.12, 0]);
       const h = up * (1 - 0.18 * f), inn2 = inn + 0.0075 * f, top = C.neck(th, h, inn2 + 0.006);
@@ -574,7 +588,7 @@
   // it stands close round the neck, h high, and closes there
   function standCollar(M, B, hex, h, gap, over, wide) { const m = B.m, C = clothOf(B), N = 22, was = M.cloth, R = [[], [], [], []]; if (!C.ok) return; M.cloth = false; for (let i = 0; i <= N; i++) { const th = lerp(gap, TAU - gap, i / N), o = over && C.over ? 0.012 : 0, put = (r, p, k) => R[r].push([p[0], p[1], p[2], dim(hex, k), 0, 0]); put(0, C.neck(th, 0, o), 0.6); put(1, C.neck(th, h * m, o + 0.002), 0.85); put(2, C.neck(th, h * m, o + 0.008), 1.05); put(3, C.at(th, (wide || 0.006) * m, wide ? 0.030 : 0.004, over), 0.92); } M.sheet(R, false); M.cloth = was; }
   // a shirt's: a band round the neck, and two leaves turned down over it to their points
-  function shirtCollar(M, B, hex) { collar(M, B, { hex, up: 0.026, down: 0.036, tip: [0.044, 0.050], gap: 0.03, band: 1 }); }
+  function shirtCollar(M, B, hex) { return collarSteps(M, B, { hex, up: 0.026, down: 0.036, tip: [0.044, 0.050], gap: 0.03, band: 1 }); }
   function jacketFront(M, B, hex, o) {
     const m = B.m, S = B.S, r = rollCollar(M, B, Object.assign({ hex }, o)); if (!r) return;
     const z = r.front(0.004 * m, r.yB - 0.018 * m, r.over) + 0.004, c = [], e = []; for (let k = 0; k < 8; k++) { const g = k / 8 * TAU; e.push([0.004 * m + Math.sin(g) * 0.0105 * m, r.yB - 0.018 * m + Math.cos(g) * 0.0105 * m, z - 0.003, 0x1c1c1e, 0, 0]); c.push([0.004 * m, r.yB - 0.018 * m, z + 0.004, 0x3a3a3c, 0, 0]); } M.sheet([c, e], true);
@@ -833,13 +847,13 @@
       scarf(M, B, { hex: 0x4a4d3c, len: 0.18, on: 1 });
     } },
     // ---- what every shirt, jumper and jacket has of its own ----
-    shirtcollar: { tint: true, build(M, B) { shirtCollar(M, B, 0xffffff); } },
+    shirtcollar: { tint: true, build(M, B) { return shirtCollar(M, B, 0xffffff); } },
     // a round neck, knitted double
     crewneck: { tint: true, build(M, B) { const m = B.m, C = clothOf(B), R = [[], [], [], [], []], was = M.cloth; if (!C.ok) return; M.cloth = false; for (let i = 0; i < 26; i++) { const th = i / 26 * TAU, k = i & 1 ? 0.95 : 1, put = (r, p, q) => R[r].push([p[0], p[1], p[2], dim(0xffffff, q * k), 0, 0]); put(0, C.neck(th, -0.010 * m, 0.001), 0.55); put(1, C.neck(th, 0.001 * m, 0.003), 0.85); put(2, C.at(th, 0.003 * m, 0.0045), 0.98); put(3, C.at(th, 0.019 * m, 0.0040), 0.94); put(4, C.at(th, 0.021 * m, -0.001), 0.70); } M.sheet(R, true); M.cloth = was; } },
     // it stands, and closes, close to the neck: a tunic's, a porter's
     standcollar: { tint: true, build(M, B) { standCollar(M, B, 0xffffff, 0.030, 0.06, true); } },
     // a shirt's inside a jacket: a finger of white, and its two points
-    dresscollar: { tint: true, build(M, B) { collar(M, B, { hex: 0xffffff, up: 0.036, down: 0.014, tip: [0.036, 0.052], gap: 0.03, over: false, flat: 1, band: 1 }); } },
+    dresscollar: { tint: true, build(M, B) { return collarSteps(M, B, { hex: 0xffffff, up: 0.036, down: 0.014, tip: [0.036, 0.052], gap: 0.03, over: false, flat: 1, band: 1 }); } },
     tie: { tint: true, build(M, B) { const C = clothOf(B), S = B.S, L = C.spec && C.spec.lapel, b = C.spec && C.spec.box; tie(M, B, 0xffffff, L ? b.y + b.h / 2 - (L.yb - 0.02) * b.h : S.pTop + 0.055 * B.m, L ? 0.030 : 0.036); } },
     // on the left lapel: the flag, or a small disc
     // the two straps of a summer dress, or a vest's: from its front edge over the shoulder to its back
@@ -1138,8 +1152,8 @@ jabot: { tint: true, build(M, B) { const m = B.m, C = clothOf(B); if (!C.ok) ret
     if (typeof kind !== "string" || kind.indexOf("+") < 0 && kind.indexOf("@") < 0) return kind;
     // ("shirtcollar@e4e1d8": that one in a colour of its own. All of them in one colour: made in white, and every colour of it is one set)
     const L = kind.split("+").map((k) => k.split("@")).filter((k) => KINDS[k[0]]), one = L.every((k) => KINDS[k[0]].tint && k[1] == null), key = kind + (one ? "" : "#" + (hex != null ? (hex | 0).toString(16) : "")); if (!L.length) return null;
-    if (!KINDS[key]) KINDS[key] = { load: (L.map((k) => KINDS[k[0]].load).find((q) => q)) || null, tint: one, plastic: L.some((k) => KINDS[k[0]].plastic), bent: L.reduce((a, k) => Math.max(a, KINDS[k[0]].bent || 0), 0), build(M, B) {
-      for (const [k, own] of L) { const n = M.c.length, h = own != null ? parseInt(own, 16) : hex; KINDS[k].build(M, B); if (!one && KINDS[k].tint && h != null) for (let i = n; i < M.c.length; i++) M.c[i] *= (h >> (16 - 8 * (i % 3)) & 255) / 255; }
+    if (!KINDS[key]) KINDS[key] = { load: (L.map((k) => KINDS[k[0]].load).find((q) => q)) || null, tint: one, plastic: L.some((k) => KINDS[k[0]].plastic), bent: L.reduce((a, k) => Math.max(a, KINDS[k[0]].bent || 0), 0), *build(M, B) {
+      for (const [k, own] of L) { const n = M.c.length, h = own != null ? parseInt(own, 16) : hex, it = KINDS[k].build(M, B); if (it && it.next) yield* it; yield; if (!one && KINDS[k].tint && h != null) for (let i = n; i < M.c.length; i++) M.c[i] *= (h >> (16 - 8 * (i % 3)) & 255) / 255; }
     } };
     return key;
   }
@@ -1209,7 +1223,7 @@ jabot: { tint: true, build(M, B) { const m = B.m, C = clothOf(B); if (!C.ok) ret
     if (GEO[key]) return GEO[key];
     yield;
     const M = new Mesh(); B.seated = !!seated;                  // (a bag on the hip is on the lap then)
-    K.build(M, B);
+    { const it = K.build(M, B); if (it && it.next) yield* it; }
     /* A COAT HANGS PLUMB. Whoever wears this kind is bent over by `bent` rad
        (city/outfits.js gives him the coat and the back together), and the coat
        is on his trunk: under the hips it is sheared forward by the same angle,

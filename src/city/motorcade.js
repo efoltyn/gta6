@@ -389,12 +389,17 @@
     c.group.userData._mcFlags = true;
   }
 
-  function spawnCar(role, x, z, h) {
+  // what a car of that part of the column is (asked beforehand too: its look is made before it is on the road)
+  function modelOf(role) {
+    if (role === "police") return CBZ.cityCruiserModel ? CBZ.cityCruiserModel() : null;
+    return role === "minister" ? "Voltra Ion" : role === "state" || role === "guest" || role === "envoy" ? STATE_MODEL : SUV_MODEL;
+  }
+  function spawnCar(role, x, z, h, model) {
     const A = arena(); if (!A || !A.root) return null;
     let c = null;
     if (role === "police") {
-      let m = null;
-      if (CBZ.cityCruiserModel) { try { m = CBZ.cityCruiserModel(); } catch (e) { m = null; } }
+      let m = model || null;
+      if (!m && CBZ.cityCruiserModel) { try { m = CBZ.cityCruiserModel(); } catch (e) { m = null; } }
       if (CBZ.cityMakeCar) { try { c = CBZ.cityMakeCar(x, z, h, false, m, 0.2); } catch (e) { c = null; } }
       if (c) {
         if (CBZ.cityMarkCruiser) { try { CBZ.cityMarkCruiser(c); } catch (e) {} }
@@ -403,7 +408,7 @@
     } else {
       const state = role === "state" || role === "guest";      // (guest: another country's head of state, city/statevisit.js; he brings his own flags)
       // Ministry fleet blue, or a privately commissioned deep green saloon.
-      const name = role === "minister" ? "Voltra Ion" : state || role === "envoy" ? STATE_MODEL : SUV_MODEL;
+      const name = modelOf(role);
       const paint = role === "minister" ? 0x172942 : role === "envoy" ? 0x12392f : state ? STATE_PAINT : SUV_PAINT;
       if (CBZ.cityAddParkedCar) { try { c = CBZ.cityAddParkedCar(x, z, h, { modelName: name, color: paint, force: true }); } catch (e) { c = null; } }
       if (!c && CBZ.cityMakeCar) {
@@ -440,16 +445,19 @@
     c._motorcade = null;
   }
 
-  function postPed(x, z, kind, opts) {
-    if (!CBZ.cityPostNpc) return null;
-    const o = {
+  const pedOpts = function (kind, opts) {
+    return Object.assign({
       src: "motorcade", archetype: "security", job: kind === "cop" ? "police officer" : "secret service",
       armed: true, weapon: "Pistol", aggr: 0.55, wealth: 0.4, hp: 140,
       allowVisibleSpawn: true,      // drawn from his first frame: the place has been asked about (unseen)
-    };
-    if (opts) for (const k in opts) o[k] = opts[k];
+    }, opts);
+  };
+  // (key: whoever asks again on the next beat; null then: he is being made, city/occupy.js cityPostBeat)
+  function postPed(x, z, kind, opts, key, now) {
+    if (!CBZ.cityPostNpc) return null;
+    const o = pedOpts(kind, opts);
     let p = null;
-    try { p = CBZ.cityPostNpc(x, z, o); } catch (e) { p = null; }
+    try { p = key ? (now ? CBZ.cityPostBeat.now : CBZ.cityPostBeat)(key, x, z, o) : CBZ.cityPostNpc(x, z, o); } catch (e) { p = null; }
     if (!p) return null;
     p._motorcade = true; p.maxHp = Math.max(p.maxHp || 0, 140);
     p._iOnly = true;              // on duty: the President's orders about a man (city/orders.js), never the street's verbs
@@ -671,21 +679,21 @@
     for (let i = 0; i < L.length; i++) {
       const f = L[i], c = f.car;
       if ((f.driver && !f.driver.dead) || c.player || !unseen(c.pos.x, c.pos.z)) continue;
-      if (seatDriver(f, f.role === "police" ? "cop" : "agent")) return;
+      if (seatDriver(f, f.role === "police" ? "cop" : "agent", "motorcade:driver " + i) || CBZ.cityPostBeat.making("motorcade:driver " + i)) return;
     }
     const f = fc("follow");
-    if (f && f.car && carLive(f.car) && !f.crew.length && unseen(f.car.pos.x, f.car.pos.z)) seatFollow(f);
+    if (f && f.car && carLive(f.car) && !f.crew.length && unseen(f.car.pos.x, f.car.pos.z)) seatFollow(f, "motorcade:follow");
   }
-  function seatDriver(f, kind) {
-    const c = f.car, p = carPoint(c, -2.2, 0), d = postPed(p.x, p.z, kind, { controlled: true });
+  function seatDriver(f, kind, key, now) {
+    const c = f.car, p = carPoint(c, -2.2, 0), d = postPed(p.x, p.z, kind, { controlled: true }, key, now);
     if (!d) return false;
     if (!seatIn(d, c, SEAT_DRIVER)) { unpost(d); return false; }
     f.driver = d; c.npcDriver = d;
     d._cbzDriving = { car: c, motorcade: true };   // boardingHolds + cityPaxChauffeured
     return true;
   }
-  function seatFollow(f) {
-    const c = f.car, p = carPoint(c, 2.2, 0), a = postPed(p.x, p.z, "agent", { controlled: true, weapon: "SMG" });
+  function seatFollow(f, key, now) {
+    const c = f.car, p = carPoint(c, 2.2, 0), a = postPed(p.x, p.z, "agent", { controlled: true, weapon: "SMG" }, key, now);
     if (a && seatIn(a, c, SEAT_PRINCIPAL)) f.crew.push(a); else if (a) unpost(a);
   }
 
@@ -694,8 +702,8 @@
     const L = liveCars();
     for (let i = 0; i < L.length; i++) {
       const f = L[i], c = f.car;
-      if (!f.driver || f.driver.dead) seatDriver(f, f.role === "police" ? "cop" : "agent");
-      if (f.role === "follow" && !f.crew.length) seatFollow(f);
+      if (!f.driver || f.driver.dead) seatDriver(f, f.role === "police" ? "cop" : "agent", "motorcade:driver " + i, true);
+      if (f.role === "follow" && !f.crew.length) seatFollow(f, "motorcade:follow", true);
       if (f.role === "state") {
         // the door agent rides up front; the President has the back
         const slot = SEAT_FRONT;
@@ -707,7 +715,7 @@
         }
       }
     }
-    if (MC.adv && carLive(MC.adv.car) && (!MC.adv.driver || MC.adv.driver.dead)) seatDriver(MC.adv, "agent");
+    if (MC.adv && carLive(MC.adv.car) && (!MC.adv.driver || MC.adv.driver.dead)) seatDriver(MC.adv, "agent", "motorcade:driver " + L.length, true);
   }
 
   // ---- building a trip's path from wherever the column is -------------------
@@ -1504,12 +1512,14 @@
       p.t += dt;
       if (p.state === "planned") {
         if (MC.s + maxOff() > p.s - 25) { p.state = "gone"; continue; }   // too late, the column is on it
-        if (!unseen(p.cx, p.cz)) continue;
-        p.car = spawnCar("police", p.cx, p.cz, p.ch);
+        let all = CBZ.cityCarAhead(p.model || (p.model = CBZ.cityCruiserModel ? CBZ.cityCruiserModel() : null));      // (a car and its two men in one step: made beforehand)
+        for (let k = 0; k < p.officers.length; k++) all = CBZ.cityPostBeat.ahead("motorcade:post " + i + " " + k, p.officers[k].x, p.officers[k].z, pedOpts("cop", { pin: true, face: p.face })) && all;
+        if (!all || !unseen(p.cx, p.cz)) continue;
+        p.car = spawnCar("police", p.cx, p.cz, p.ch, p.model);
         if (p.car) poseCar(p.car, { x: p.cx, z: p.cz, h: p.ch }, 0);
         for (let k = 0; k < p.officers.length; k++) {
           const o = p.officers[k];
-          const ped = postPed(o.x, o.z, "cop", { pin: true, face: p.face });
+          const ped = postPed(o.x, o.z, "cop", { pin: true, face: p.face }, "motorcade:post " + i + " " + k);
           if (ped) p.peds.push(ped);
         }
         p.state = "live"; AUDIT.posts++;
@@ -1936,7 +1946,7 @@
     if (want && !a) {
       const p = carPoint(sc, 1.9, -1.0);
       if (!unseen(p.x, p.z)) return;   // never materialise in view at ANY renderable distance
-      const ped = postPed(p.x, p.z, "agent", { pin: true, face: Math.atan2(-Math.cos(sc.heading), Math.sin(sc.heading)) });
+      const ped = postPed(p.x, p.z, "agent", { pin: true, face: Math.atan2(-Math.cos(sc.heading), Math.sin(sc.heading)) }, "motorcade:door");
       if (ped) {
         MC.doorAgent = ped;
         if (CBZ.setCharPose && ped.char) { try { CBZ.setCharPose(ped.char, "foldarms"); } catch (e) {} }
@@ -2176,7 +2186,7 @@
     // the column's parts, for a convoy that is not the President's
     // (city/hitman_m_army.js): a parked escort car, a car posed on a path, a
     // body in a seat and out of it, the road part of a trip
-    kit: { sweepRoad: sweepRoad, spawnCar: spawnCar, removeCar: removeCar, carLive: carLive, poseCar: poseCar, seatIn: seatIn, unseat: unseat, roadRoute: roadRoute,
+    kit: { sweepRoad: sweepRoad, spawnCar: spawnCar, modelOf: modelOf, removeCar: removeCar, carLive: carLive, poseCar: poseCar, seatIn: seatIn, unseat: unseat, roadRoute: roadRoute,
       // the motor court for a guest's column (city/statevisit.js): the two drives as points, a path over them with the grounds' own slow speed, and where the state car's door stands on it
       court: function (kind) { const s = mansion(); if (!s) return null; const pts = courtPoints(s, kind === "arr" ? "arr" : "dep"); return { pts: pts, radii: courtRadii(pts.length) }; },
       path: function (pts, radii) { const P = makePath(pts, radii, slowZones()); P.poly = pts; return P; }, pathAt: pathAt, capAt: capAt, projectS: projectS, carPoint: carPoint,

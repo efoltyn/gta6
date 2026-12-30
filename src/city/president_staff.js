@@ -808,7 +808,7 @@
     const o = { job: R.job, archetype: R.archetype, aggr: 0.05, wealth: 0.7, floorY: r.floorY, src: "presstaff", armed: false };
     if (opts) for (const k in opts) if (opts[k] != null) o[k] = opts[k];
     let p = null;
-    try { p = CBZ.cityPostNpc(at.x, at.z, o); } catch (e) { p = null; }
+    try { p = CBZ.cityPostBeat("presstaff:" + R.job, at.x, at.z, o); } catch (e) { p = null; }
     // a staffer is his job: only his own verbs, no street Talk / Mug / Hire
     if (p) { p.organization = "state"; p.nameKnown = true; p._iOnly = true; p._stateStaff = true; whole(p); }
     return p;
@@ -1105,7 +1105,7 @@
     if (!c || !CBZ.cityPostNpc) return null;
     const o = { job: JOB.vp.job, archetype: JOB.vp.archetype, aggr: 0.05, wealth: 0.9, armed: false, gender: c.gender, floorY: at.y > 0.3 ? at.y : undefined, face: plan.face, src: "presstaff:vp" };
     let p = null;
-    try { p = CBZ.cityPostNpc(at.x, at.z, o); } catch (e) { p = null; }
+    try { p = CBZ.cityPostBeat("presstaff:vp", at.x, at.z, o); } catch (e) { p = null; }
     if (!p) return null;
     p.name = c.name; p.nameKnown = true; p.organization = "state"; p._iOnly = true; p._stateStaff = true;
     p._presStaff = "vp";

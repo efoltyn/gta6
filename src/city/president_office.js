@@ -2135,7 +2135,7 @@
       const sp = D ? D.out2 : toWorld(rec, L.aideSpawn.x, L.aideSpawn.z);
       if (D && CBZ.leave && !CBZ.leave.unseen({ x: sp.x, y: rec.floorY, z: sp.z })) return false;   // somebody is looking there: a little later
       try {
-        ped = CBZ.cityPostNpc(sp.x, sp.z, {
+        ped = CBZ.cityPostBeat("presoffice:aide " + m.who.name, sp.x, sp.z, {
           job: J.job, archetype: J.archetype, armed: false, aggr: 0.02, wealth: 0.75,
           floorY: rec.floorY, face: D ? Math.atan2(-D.ox, -D.oz) : 0, src: "presoffice:aide",
         });
@@ -2460,7 +2460,7 @@
     let p = null;
     const J = who.role && AIDE_JOB[who.role] ? AIDE_JOB[who.role] : { job: GUEST_JOB[who.kind], archetype: who.kind === "met" ? undefined : "professional" };
     try {
-      p = CBZ.cityPostNpc(at.x, at.z, { job: who.stand ? String(who.title || "aide").toLowerCase() : J.job || undefined, archetype: J.archetype, gender: who.gender || undefined, armed: false, aggr: 0.05,
+      p = CBZ.cityPostBeat("presoffice:guest " + who.name, at.x, at.z, { job: who.stand ? String(who.title || "aide").toLowerCase() : J.job || undefined, archetype: J.archetype, gender: who.gender || undefined, armed: false, aggr: 0.05,
         wealth: who.kind === "met" ? 0.35 : 0.85, floorY: at.y > 0.3 ? at.y : undefined, face: face, src: "presoffice:guest" });
     } catch (e) { p = null; }
     if (!p) return null;
@@ -2543,15 +2543,18 @@
         if (!unseenAt(F0.x, 0, F0.z)) { GUEST.tryT = 2; if ((GUEST.bad += 2) < 40) return; }
         GUEST.bad = 0;
         const back = p ? { x: p.pos.x, y: p.pos.y, z: p.pos.z, controlled: !!p.controlled, staffPost: p.staffPost || null, state: p.state } : null;
+        // (he, his driver and the car: one after the other, and on the road when all three are there)
+        const drv = { job: "chauffeur", archetype: "professional", armed: false, aggr: 0.05, src: "presoffice:driver" };
+        if (K && K.modelOf && !(CBZ.cityCarAhead(K.modelOf("guest")) & CBZ.cityPostBeat.ahead("presoffice:driver", F0.x, F0.z, drv)) && (GUEST.madeT = (GUEST.madeT || 0) + 0.3) < 12) { GUEST.tryT = 0.3; return; }
         if (!p) { p = guestBody(who, { x: F0.x + 2, z: F0.z, y: 0 }, F0.h); posted = true; }
         else { p.pos.set(F0.x + 2, 0, F0.z); if (CBZ.cityFloorPed) CBZ.cityFloorPed(p, 0); }
-        if (!p) { GUEST.tryT = 4; return; }
-        GUEST.back = back; GUEST.lane = G; GUEST.s = 0;
+        if (!p) { GUEST.tryT = CBZ.cityPostBeat.making("presoffice:guest " + who.name) ? 0.3 : 4; return; }
+        GUEST.back = back; GUEST.lane = G; GUEST.s = 0; GUEST.madeT = 0;
         if (K && K.spawnCar) {
           try { car = K.spawnCar("guest", F0.x, F0.z, F0.h); } catch (e) { car = null; }
           if (car) {
             car.parked = false;
-            GUEST.driver = CBZ.cityPostNpc(F0.x + 2, F0.z + 2, { job: "chauffeur", archetype: "professional", armed: false, aggr: 0.05, src: "presoffice:driver" });
+            GUEST.driver = CBZ.cityPostBeat.now("presoffice:driver", F0.x + 2, F0.z + 2, drv);
             const okD = GUEST.driver && K.seatIn(GUEST.driver, car, "driver"), okG = K.seatIn(p, car, "rearR");
             if (!okD && GUEST.driver) { unpost(GUEST.driver); GUEST.driver = null; }
             if (!okG) { K.removeCar(car); car = null; }              // no seat in it for him: he walks up the road
@@ -2559,7 +2562,7 @@
         }
       }
     }
-    if (!p) { GUEST.tryT = 4; return; }
+    if (!p) { GUEST.tryT = CBZ.cityPostBeat.making("presoffice:guest " + who.name) ? 0.3 : 4; return; }
     if (was) { GUEST.back = was.back; posted = was.posted; }
     badge(p, true);
     v.face = who;
@@ -2894,12 +2897,13 @@
   const SEC = { ped: null, dead: false, lastLine: -1e9, tries: 0 };
   function postSecretary() {
     if (SEC.ped || SEC.dead || !ROOM.rec || !ROOM.L || !CBZ.cityPostNpc) return;
-    if (++SEC.tries > 40) return;
+    if (SEC.tries > 40) return;
+    if (!CBZ.cityPostBeat.making("presoffice:secretary")) SEC.tries++;
     const rec = ROOM.rec, L = ROOM.L;
     const w = L.secPostW, look = L.secLookW;
     let ped = null;
     try {
-      ped = CBZ.cityPostNpc(w.x, w.z, {
+      ped = CBZ.cityPostBeat("presoffice:secretary", w.x, w.z, {
         job: "secretary", archetype: "professional", gender: "f", armed: false, aggr: 0.02, wealth: 0.55,
         pin: true, floorY: rec.floorY, face: Math.atan2(look.x - w.x, look.z - w.z), src: "presoffice:secretary",
       });

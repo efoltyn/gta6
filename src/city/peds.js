@@ -1153,7 +1153,7 @@
   function tailored(opts) { return !!(CBZ.inPieces && CBZ.cityDressSteps && !CBZ.cardUp && (!opts.allowVisibleSpawn || opts._street) && g.state === "playing"); }
   function tailor(p, fit) {
     const ch = p.char, n = ch._dressN | 0;
-    p._tailorT = CBZ.now || performance.now();
+    p._tailorT = tailorNow();
     const J = CBZ.inPieces((function* () {
       try {
         const issue = p._navalMission && fit.kit === "rifleman" && CBZ.combatKit?.wearSteps ? {} : null;
@@ -1172,14 +1172,15 @@
     const all = function* () { for (const it of cut) { yield* it; yield; } };
     if (!cut.length) return null;
     if (!CBZ.inPieces || CBZ.cardUp || g.state !== "playing") { for (const it of all()); return null; }
-    p._tailorT = CBZ.now || performance.now();
+    p._tailorT = tailorNow();
     const J = CBZ.inPieces((function* () { try { yield* all(); } finally { if (p._tailorJ === J) p._tailorJ = null; } })(), { name: "a passer-by's clothes", soon: true, ms: function () { return 4; } });
     return (p._tailorJ = J);
   };
+  const tailorNow = () => (CBZ.waited ? CBZ.waited() : performance.now());      // (steps he has waited, not seconds: core/loop.js)
   // may he be seen? (dressed; or it has taken too long, then at once)
   // (after a second it goes before everything else, and only after five is the rest of it done in one step: 100 ms of one, whole)
   function dressed(p) {
-    const J = p._tailorJ; if (!J || J.done) return true; const t = (CBZ.now || performance.now()) - p._tailorT;
+    const J = p._tailorJ; if (!J || J.done) return true; const t = tailorNow() - p._tailorT;
     if (t < 5000) { if (t > 1000 && J.first) J.first(t > 2500 ? 14 : 8); return false; } J.finish(); return true;
   }
   function makePed(x, z, r, opts) {

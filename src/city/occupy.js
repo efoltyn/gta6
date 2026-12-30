@@ -279,6 +279,36 @@
     return !H.J || H.J.done;
   };
 
+  /* WHOEVER ASKS AGAIN ON HIS NEXT BEAT ANYWAY, and keeps no note of his own. `key` names the place ("honour guard 3"); the note is kept
+     here. Null: he is being made (CBZ.cityPostBeat.making(key)), or cannot be had now: ask again. Four of a crowd in one beat, the whole
+     guard of honour in one step, were 50 to 150 ms a head on top of each other. What nobody asks for in twenty seconds is let go of. */
+  const NOTES = new Map();
+  function noteOf(key) {
+    const t = performance.now();
+    for (const [k, n] of NOTES) if (t - n.at > 20000) { if (n.H.J) n.H.J.drop(); NOTES.delete(k); }
+    let N = NOTES.get(key); if (!N) NOTES.set(key, N = { H: {}, at: t });
+    N.at = t; return N;
+  }
+  CBZ.cityPostBeat = function (key, x, z, opts) {
+    const N = noteOf(key); let ped = null;
+    try { ped = CBZ.cityPostSoon(N.H, x, z, opts); } finally { if (!N.H.J) NOTES.delete(key); }
+    return ped;
+  };
+  CBZ.cityPostBeat.making = function (key) { return NOTES.has(key); };
+  // (for a car, its crew and its gun in one step: true when the next cityPostBeat(key) is him)
+  CBZ.cityPostBeat.ahead = function (key, x, z, opts) { return CBZ.cityPostAhead(noteOf(key).H, x, z, opts); };
+  // (and he cannot be waited for any longer: the rest of him in this step)
+  CBZ.cityPostBeat.now = function (key, x, z, opts) {
+    const N = NOTES.get(key); NOTES.delete(key);
+    if (!N || !N.H.J) return CBZ.cityPostNpc(x, z, opts);
+    N.H.J.finish(); return CBZ.cityPostSoon(N.H, x, z, opts);
+  };
+  // the same for the first car of its look (city/vehicles.js lookReady): by its name in the catalogue, or its model
+  CBZ.cityCarAhead = function (m) {
+    if (typeof m === "string") m = CBZ.cityEcon && CBZ.cityEcon.carByName ? CBZ.cityEcon.carByName(m) : null;
+    return !m || !CBZ.cityCarLookReady || CBZ.cardUp || CBZ.game.state !== "playing" || CBZ.cityCarLookReady(m, true);
+  };
+
   // the matching teardown (the other half every caller also hand-rolled)
   CBZ.cityUnpostNpc = function (ped) {
     if (!ped) return false;

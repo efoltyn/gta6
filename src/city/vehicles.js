@@ -2906,7 +2906,7 @@
      in `slot`) are there and dressed; false, he is still sitting there, ask again. A second and a half at the most. */
   function occSoon(c, slot) {
     if (!c.occ || !c.group || !occOn() || occServiceRole(c)) return true;
-    const t = performance.now(); if (!(t - c._soonAsk < 1000)) c._soon0 = t; c._soonAsk = t; if (t - c._soon0 > 3500) return true;
+    const t = CBZ.waited ? CBZ.waited() : performance.now(); if (!(t - c._soonAsk < 1000)) c._soon0 = t; c._soonAsk = t; if (t - c._soon0 > 3500) return true;
     for (const st of c.occ.seats) {
       if (st.gone || (slot && st.slot !== slot)) continue;
       if (!st.ped) { if (st.slot === "driver" && c.npcDriver && !c._occOwnsDriver) continue; if (st.H && st.H.J && st.H.J.first) st.H.J.first(8); if (occPromoteSeat(c, st, true) && !c._occRigged) { c._occRigged = true; occRigCars++; } return false; }
@@ -3663,14 +3663,14 @@
     return false;
   }
   /* A CAR BESIDE YOU WHOSE LOOK IS NOT MADE (you were put down there, or it came round a corner). It was finished whole in that step, 100
-     to 210 ms on a phone. Now all hands go to it, a quarter of a second or two; only if it is still not there after a second is the
-     rest of it done at once. -> has it waited long enough? */
+     to 210 ms on a phone. Now all hands go to it, a quarter of a second or two; only if it is still not there after a second and a
+     half of steps (core/loop.js waited) is the rest of it done at once. -> has it waited long enough? */
   function overdue(c) {
-    const style = CBZ.cityInferCarStyle(c.model) || "tesla-3", key = lookKey(style, c.model), t = performance.now();
+    const style = CBZ.cityInferCarStyle(c.model) || "tesla-3", key = lookKey(style, c.model), t = CBZ.waited ? CBZ.waited() : performance.now();
     if (!(t - c._lookAsk < 4000)) c._lookAsk = c._lookT0 = t; else c._lookAsk = t;
     let J = lookJobs.get(key); if (!J && !_bodyTpl.has(key) && CBZ.inPieces) lookJobs.set(key, J = CBZ.inPieces(lookSteps(c.model, style, key), { name: "car " + style, soon: true }));
-    if (J && !J.done && J.first) J.first(9);
-    return t - c._lookT0 > (t - c._lookT0 < 4000 && CBZ.sightCanSee && !CBZ.sightCanSee(c.pos.x, null, c.pos.z, 3) ? 4000 : 1000);      // (whom nobody sees has time)
+    if (J && !J.done && J.first) J.first(t - c._lookT0 > 500 ? 14 : 9, t - c._lookT0 > 500 ? -1 : 0);
+    return t - c._lookT0 > (t - c._lookT0 < 4000 && CBZ.sightCanSee && !CBZ.sightCanSee(c.pos.x, null, c.pos.z, 3) ? 4000 : 1500);      // (whom nobody sees has time)
   }
   /* THE FIRST OF A LOOK IS BUILT BEFORE IT IS NEEDED. Finishing a look the
      first time is the expensive part (the style's loft, cabin and doors in
