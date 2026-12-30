@@ -86,4 +86,18 @@ rug(3,1,5,5.4,0x1f2f4a);
 rug(3,1,4.6,5,0x7d2f34);
 rug(9,1,2.6,3,0x5a3a30);
 assert.deepEqual(lifts.map(v=>Math.round(v*1000)),[0,12,0]);
-console.log("PASS  a room's finishes, a television's picture and rugs on rugs keep their order in the depth buffer");
+// What keeps faces apart (facadeOpenings.apart) must not tear a wall made of
+// sheets: lengths of plaster that lap by 6 mm stay in one plane, whatever is
+// laid over their seams, and what is laid over them stands before them all.
+vm.runInContext(process.argv[3] ? readFileSync(process.argv[3],"utf8") : read("city/facade_openings"),ctx);
+const parts = [], sheet = (x0,x1,y0,y1,z,look)=>{
+  parts.push(new Float32Array([x0,y0,z, x1,y0,z, x1,y1,z, x0,y1,z]),new Float32Array([0,0,1,0,0,1,0,0,1,0,0,1]),0,4,look+"\n"+parts.length);
+};
+for (let i=0;i<8;i++) sheet(i*1.2-.003,i*1.2+1.203,0,3,5,"plaster white");
+sheet(0,9.6,0,.12,5,"wood brown"); sheet(1,1.4,1,2,5,"card red"); sheet(4.6,5,1,2,5.0004,"card blue");
+ctx.CBZ.facadeOpenings.apart(parts,true);
+const z = parts.filter((p,i)=>i%5===0).map(p=>Math.round((p[2]-5)*1e5)/100), wall = z.slice(0,8);
+console.log({"the wall's lengths, mm":wall.join(" "),"skirting and cards, mm":z.slice(8).join(" ")});
+assert(Math.max(...wall)-Math.min(...wall)<0.1,"the wall is torn at its seams"); assert(Math.min(...z.slice(8))-Math.max(...wall)>=1,"what is laid on the wall is in its plane");
+
+console.log("PASS  a room's finishes, a television's picture, rugs on rugs and a wall's sheets keep their order in the depth buffer");
