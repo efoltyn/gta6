@@ -146,7 +146,8 @@
   const FLIP = new Uint8Array(40); (function () { for (let i = 0; i < 40; i++) FLIP[i] = i; FLIP[B.earR] = B.earL; for (let i = 0; i < 5; i++) FLIP[B.FR[i]] = B.FL[i]; for (let i = 0; i < 4; i++) FLIP[B.HR[i]] = B.HL[i]; })();
   /* parts of the half animal, mirrored, bent, as one geometry.
      mark: x what it is (0 skin, 1 ear, 2 eye, 3 mane, 4 tail), y root to tip, z along the crest */
-  function build(geo, kind, o, D, names, every) {
+  function build(geo, kind, o, D, names, every) { const it = buildSteps(geo, kind, o, D, names, every); let r; while (!(r = it.next()).done); return r.value; }
+  function* buildSteps(geo, kind, o, D, names, every) {
     const W = KINDS[kind].W; let n = 0, t = 0; const L = [];
     names.forEach(function (nm) { const q = D[nm]; if (!q) return; const both = q.whole ? 1 : 2; let I = q.i; if (every && q.lock) { const a = []; for (let i = 0; i < I.length; i++) if (Math.floor(i / 3 / q.lock) % every === 0) a.push(I[i]); I = a; } L.push([nm, q, both, I]); n += q.n * both; t += I.length * both; });
     const P = new Float32Array(n * 3), N = new Float32Array(n * 3), U = new Float32Array(n * 2), M = new Float32Array(n * 3), H = new Float32Array(n * 3), SI = new Uint8Array(n * 4), SW = new Uint8Array(n * 4), IX = n > 65535 ? new Uint32Array(t) : new Uint16Array(t);
@@ -156,6 +157,7 @@
       for (let s = 0; s < q[2]; s++) {
         const m = s ? -1 : 1, v0 = v;
         for (let i = 0; i < S.n; i++, v++) {
+          if (i % 500 === 499) yield;
           p[0] = S.P[i * 3]; p[1] = S.P[i * 3 + 1]; p[2] = S.P[i * 3 + 2] * m;
           H[v * 3] = p[0]; H[v * 3 + 1] = p[1]; H[v * 3 + 2] = p[2];
           bend(kind, o, p, a); P[v * 3] = a[0] * W; P[v * 3 + 1] = Math.max(0, a[1]) * W; P[v * 3 + 2] = a[2] * W;
@@ -183,20 +185,30 @@
   }
 
   const TPL = new Map();
-  function template(kind, spec) {
-    const br = (KINDS[kind].builds || BUILD)[spec.breed] ? spec.breed : Object.keys(KINDS[kind].builds || BUILD)[0], key = kind + "|" + br; let T = TPL.get(key); if (T) return T;
+  /* A HORSE OF THIS BREED, BEFORE IT IS THERE: the first of a breed bends every corner of him, a hundred milliseconds in one.
+     True: he can be had now. False: he is being made a piece at a time; ask again */
+  const SOON = new Map();
+  const breedOf = (kind, breed) => (KINDS[kind].builds || BUILD)[breed] ? breed : Object.keys(KINDS[kind].builds || BUILD)[0];
+  function ready(kind, breed) {
+    const key = kind + "|" + breedOf(kind, breed); if (TPL.has(key) || !CBZ.inPieces || CBZ.cardUp || !file(kind).data) return true;
+    let J = SOON.get(key); if (!J) SOON.set(key, J = CBZ.inPieces(templateSteps(kind, { breed: breed }), { name: "a horse", near: true }));
+    if (J.done) SOON.delete(key); return J.done;
+  }
+  function template(kind, spec) { const it = templateSteps(kind, spec); let r; while (!(r = it.next()).done); return r.value; }
+  function* templateSteps(kind, spec) {
+    const br = breedOf(kind, spec.breed), key = kind + "|" + br; let T = TPL.get(key); if (T) return T;
     const o = (KINDS[kind].builds || BUILD)[br], D = joints(kind, o);
     T = { id: kind, key: key, D: D, geo: [empty(), empty()], hair: [empty(), empty()], mat: null, parts: null, sculpt: kind, spec: { paint: function () { return 0x7a4a2a; } } };
     if (KINDS[kind].bald) T.hair = null;
     T.sphere = new THREE.Sphere(new THREE.Vector3(.1 * D.W, D.withers * .7, 0), D.withers * 1.35);
     for (const g of T.geo.concat(T.hair || [])) g.boundingSphere = T.sphere.clone();
-    const fill = function (d) {
-      build(T.geo[0], kind, o, d, ["skin", "ear", "eye"]); if (T.hair) build(T.hair[0], kind, o, d, ["mane", "tail"]);
-      build(T.geo[1], kind, o, d, ["far", "ear"]); if (T.hair) build(T.hair[1], kind, o, d, ["mane", "tail"], 3); T.full = true;
+    const fill = function* (d) {
+      yield* buildSteps(T.geo[0], kind, o, d, ["skin", "ear", "eye"]); if (T.hair) yield* buildSteps(T.hair[0], kind, o, d, ["mane", "tail"]);
+      yield* buildSteps(T.geo[1], kind, o, d, ["far", "ear"]); if (T.hair) yield* buildSteps(T.hair[1], kind, o, d, ["mane", "tail"], 3); T.full = true;
       for (const g of T.geo.concat(T.hair || [])) g.boundingSphere = T.sphere.clone();
     };
-    const F = file(kind); if (F.data) fill(F.data); else F.wait.push(fill);
-    TPL.set(key, T); return T;
+    const F = file(kind); if (F.data) yield* fill(F.data); else F.wait.push(function (d) { for (const _ of fill(d)); });
+    if (!TPL.has(key)) TPL.set(key, T); return TPL.get(key);          // (whoever could not wait has made him meanwhile)
   }
 
   // ================================================================ COATS (as the eye sees them)
@@ -395,5 +407,5 @@
   /* near and far shape */
   function lod(rig, far) { rig.mesh.geometry = rig.T.geo[far ? 1 : 0]; if (rig.hair) rig.hair.geometry = rig.T.hair[far ? 1 : 0]; }
 
-  CBZ.animalMesh = { KINDS: KINDS, BUILD: BUILD, COATS: COATS, FACES: FACES, template: template, dress: dress, pick: pick, lod: lod, file: file, bend: bend, build: build, noise: noise, wear: wear, silks: silks };
+  CBZ.animalMesh = { KINDS: KINDS, BUILD: BUILD, COATS: COATS, FACES: FACES, template: template, ready: ready, dress: dress, pick: pick, lod: lod, file: file, bend: bend, build: build, noise: noise, wear: wear, silks: silks };
 })();
