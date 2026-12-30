@@ -9045,6 +9045,7 @@
      and whether its driver still has it. (nx,nz) points out of this car toward
      what it met at (px,pz); y the height of the blow; b the crash. */
   function takeHit(car, face, nx, nz, px, pz, y, b) {
+    if (car.player && b.ebs > 1.2) CBZ.playLog?.log("crash",b.ebs,b.w);
     const C = crashOf(car), d = vehicleDims(car), W = kindFace(face) === "side" ? d.length || 4.6 : d.width || 1.9;
     C[face] += b.depth * Math.min(1, b.w / W);
     if (b.col && b.w < 0.75 && b.depth > 0.12 && kindFace(face) !== "side") { C.post = b.col; C.postF = face; C.postD = Math.max(b.depth, C.post === b.col ? C.postD + b.depth : 0); }
@@ -9393,6 +9394,7 @@
     A.low = 0; A.ux = Math.cos(car.heading || 0); A.uz = -Math.sin(car.heading || 0);
     let o = CP.contact(A, null, nx, nz, hit.px, hit.pz, 0.35, _co);
     if (o.vn <= 0.02) return 0;
+    if (own && o.vn > 1.6) CBZ.playLog?.log("impact",o.vn,top);
     const face = faceAt(car, nx, nz), Cr = crashOf(car), wrapped = !!col && col === Cr.post, F = steel(car, face, CP.faceOf(metalOf(car), kindFace(face), wrapped ? Cr.postD : Cr[face]));
     /* DOES IT HOLD (city/standing.js)? A sign, a tree, a rail, somebody's wall, the front of a house: what is pressed harder than it
        stands goes, and the car goes on with what is left of its pace. A heavy one does it at a walk. */

@@ -150,7 +150,7 @@
           udt = Math.min(0.15, dt + u._dtBank); u._dtBank = 0;
         }
       }
-      try { if (u.fn(udt) === CBZ.UNHOOK) { u._unhook = true; _unhookAny = true; } } catch (err) { console.error("[updater]", err); }
+      try { if (u.fn(udt) === CBZ.UNHOOK) { u._unhook = true; _unhookAny = true; } } catch (err) { CBZ.playLog?.error("update",err); console.error("[updater]", err); }
     }
     if (_unhookAny) {
       let w = 0;
@@ -181,7 +181,7 @@
         return false;
       }
       u._first = first.n;
-      try { if (u.fn(dt) === CBZ.UNHOOK) { u._unhook = true; _unhookAny = true; } } catch (err) { console.error("[first]", err); }
+      try { if (u.fn(dt) === CBZ.UNHOOK) { u._unhook = true; _unhookAny = true; } } catch (err) { CBZ.playLog?.error("first",err); console.error("[first]", err); }
     }
     if (_unhookAny) { let w = 0; for (let r = 0; r < list.length; r++) if (!list[r]._unhook) list[w++] = list[r]; list.length = w; }
     return true;
@@ -243,7 +243,7 @@
     const t = performance.now();
     J.busy = true;
     try { const q = J.it.next(); if (q.done) { J.done = true; J.value = q.value; } }
-    catch (err) { J.done = true; console.error("[piece " + J.name + "]", err); }
+    catch (err) { J.done = true; CBZ.playLog?.error("piece",err); console.error("[piece " + J.name + "]", err); }
     J.busy = false;
     const d = performance.now() - t; if (d > pieceMax) { pieceMax = d; pieceWho = J.name; }
   }
@@ -303,6 +303,7 @@
       if (!simOnly) schedule();
       return;
     }
+    if (!simOnly) CBZ.playLog?.frame(t);
     let displayGap = 0;
     if (!simOnly && bridged) {
       bridged = 0;
@@ -456,7 +457,7 @@
     const alws = CBZ.always;
     let _alwUnhook = false;
     for (let ai = 0, an = alws.length; ai < an; ai++) {
-      try { if (alws[ai].fn(dt) === CBZ.UNHOOK) { alws[ai]._unhook = true; _alwUnhook = true; } } catch (err) { console.error("[always]", err); }
+      try { if (alws[ai].fn(dt) === CBZ.UNHOOK) { alws[ai]._unhook = true; _alwUnhook = true; } } catch (err) { CBZ.playLog?.error("always",err); console.error("[always]", err); }
     }
     if (_alwUnhook) {
       let w = 0;
@@ -525,6 +526,7 @@
     if (drawing && !CBZ.drawHeld) {
       try { drawWorld(); CBZ.graphicsFirstFrame?.(); CBZ.captureNewsFrame?.(); }
       catch (err) {
+        CBZ.playLog?.error("render",err);
         const m = String(err && err.message || err);
         if (!renderErrSeen[m]) { renderErrSeen[m] = true; console.error("[render] " + m + "\n" + (err && err.stack || "")); }
       }
@@ -633,7 +635,7 @@
       runUpdaters(CBZ.updaters, sdt);
     }
     for (const a of CBZ.always) {
-      try { a.fn(sdt); } catch (err) { console.error("[always]", err); }
+      try { a.fn(sdt); } catch (err) { CBZ.playLog?.error("always",err); console.error("[always]", err); }
     }
     if (g.state === "playing" && !(CBZ.fixedStep && CBZ.fixedStep.on())) weigh(performance.now() - step0, dt);      // (who measures the game step by step measures it as it is played)
     if (g.state === "playing" && piecesQ.length) pieces();

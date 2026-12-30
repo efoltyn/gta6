@@ -28,6 +28,7 @@
   try { previous = JSON.parse(sessionStorage.getItem(key)); } catch (_) {}
   function record(phase) {
     A.phase = phase;
+    CBZ.playLog?.log("graphics",phase,A.failed);
     try { sessionStorage.setItem(key, JSON.stringify({ phase, at: Date.now(),
       mode: CBZ.game?.mode, lost: A.lost, restored: A.restored, ms: A.lastDrawMs })); } catch (_) {}
   }

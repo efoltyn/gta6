@@ -195,7 +195,7 @@
     if (typeof CBZ.flashHint === "function") {
       CBZ.flashHint((build === "f" ? "Female" : "Male") + " build set. Reloading…", 1.6);
     }
-    const doReload = function () { try { location.reload(); } catch (e) {} };
+    const doReload = function () { try { CBZ.playLog?.log("buildChange"); location.reload(); } catch (e) {} };
     // small delay so the hint has a chance to paint before a blocking confirm()
     setTimeout(function () {
       let ok = true;

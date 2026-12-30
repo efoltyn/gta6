@@ -198,7 +198,7 @@
       try {sessionStorage.setItem(key,JSON.stringify({id:g.cityOrigin,picked:!!g.cityOriginPicked,plane:g.cityOriginPlane,planePicked:!!g.cityOriginPlanePicked,boat:g.cityOriginBoat}));} catch(_){}
       const url=new URL(location.href);
       if(!C.START_MODE || url.searchParams.has("mode")) url.searchParams.set("mode","city");
-      if(url.href===location.href) location.reload(); else location.replace(url.href);
+      C.playLog?.log("newLook"); if(url.href===location.href) location.reload(); else location.replace(url.href);
     };
     dialog.addEventListener("keydown",e=>e.stopPropagation());
     // Keep the global stick and camera handlers off native selects and sliders.

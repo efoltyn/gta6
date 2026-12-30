@@ -576,6 +576,7 @@
 
   function step(k) {
     if (!up || failed || leaving || !k || (at >= 0 && plan[at].k === k)) return;
+    CBZ.playLog?.log("load",k);
     close();
     if (ran.indexOf(k) < 0) ran.push(k);
     let i = placeOf(k, at + 1);
@@ -605,6 +606,7 @@
 
   // the first moment of the game stands behind the card: the line fills, and the card fades off it
   function done(cb) {
+    CBZ.playLog?.log("load","done");
     if (!up || leaving) { if (cb) cb(); return; }
     if (failed) { failed = false; card.classList.remove("failed"); }                 // (it came after all)
     close();
@@ -653,6 +655,7 @@
 
   // it did not work: said plainly, with a way on
   function fail(o) {
+    CBZ.playLog?.log("loadFail");
     o = o || {};
     if (!up || leaving) load(o.game || id || "city", { cut: true });
     failed = true;
@@ -661,7 +664,7 @@
     el.say.textContent = "";
     make("p", "", el.say).textContent = o.text || nameOf(GAMES[id]) + " did not load.";
     const button = function (text, act) { const b = make("button", "", el.say); b.type = "button"; b.textContent = text; b.onclick = act; return b; };
-    const again = button("Try again", o.retry || function () { location.reload(); });
+    const again = button("Try again", o.retry || function () { CBZ.playLog?.log("retry"); location.reload(); });
     button("Main menu", o.back || function () { location.href = ROOT + "index.html"; });
     try { again.focus({ preventScroll: true }); } catch (e) {}
   }
