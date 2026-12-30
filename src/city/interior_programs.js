@@ -458,6 +458,8 @@
   // an imagined covering. OWNER: "your feet go underground" — the covering
   // used to top out 4 cm over the slab and the state rooms laid rugs and
   // marble 17-21 cm over it, so every body stood inside the floor.
+  // `fin`: how high the covering lies, for a plan that lays floors of its own
+  // over it (they are at FINISH, and two faces in one plane flicker).
   // `dark` drops the ceiling strip: an UNLIT storey in a lit tower, which is a
   // deliberate read from the street and the one variant that must be per-FLOOR.
   const FINISH = 0.012;
@@ -490,12 +492,12 @@
     }
     return Math.max(2.2, (y < 0.5 ? h.fh - y : h.fh) - 0.20);
   }
-  function shell(h, r, dark) {
+  function shell(h, r, dark, fin) {
     const w = Math.max(1, r.x1 - r.x0), d = Math.max(1, r.z1 - r.z0);
     // r.y is a slab top (interiorProgram lifts a ground room onto the poured
     // slab); a slabless host at grade keeps its covering over the lot's
     // 0.10 yard pad (there is no slab to be flush with)
-    const top = r.y < 0.1 ? r.y + 0.15 : r.y + FINISH;
+    const top = r.y < 0.1 ? r.y + 0.15 : r.y + (fin || FINISH);
     h.b.lbox(cx(r), top - 0.02, cz(r), w, 0.04, d, P.floor, { cast: false, mat: shellFloorMat(P.floor) });
     if (dark) return;
     // FLUSH with the slab's underside (fh - 0.20), 1 cm deep: from the street
@@ -5240,26 +5242,26 @@
       F.fplane(ff.kind, c.d0 + B, c.d1 - B, c.l1 - B, c.l1, FIN_FLOOR, ff.border);
     }
   }
-  // A RUG: a woven field and its border, laid on the finished floor, topping
-  // out at RUG_T (2 cm, the floor law's ceiling). `bw` border width.
+  // A RUG: rings of weave laid inside one another on the finished floor, topping
+  // out at RUG_T (2 cm, the floor law's ceiling): the border `bw` wide, a line of
+  // the field, the pale guard stripe a woven rug has, the field. ONE FACE at every
+  // point: the stripe used to lie ON the field with its top in the field's own
+  // plane, and red and cream took turns pixel by pixel as you walked
+  // (tools/flicker-check.mjs).
   function stateRug(F, d, l, dd, ll, col, border, bw) {
-    bw = bw == null ? 0.22 : bw;
-    const y0 = FIN_FLOOR - 0.0005, top = RUG_T;
-    const field = finLift(col, 0.12), edge = border != null ? finLift(border, 0.1) : null;
-    if (edge == null) { F.fbox("rug", d, l, y0, top, dd, ll, field); return; }
-    F.fbox("rug", d, l, y0, top, dd - 2 * bw, ll - 2 * bw, field);
-    F.fbox("rug", d - dd / 2 + bw / 2, l, y0, top, bw, ll, edge);
-    F.fbox("rug", d + dd / 2 - bw / 2, l, y0, top, bw, ll, edge);
-    F.fbox("rug", d, l - ll / 2 + bw / 2, y0, top, dd - 2 * bw, bw, edge);
-    F.fbox("rug", d, l + ll / 2 - bw / 2, y0, top, dd - 2 * bw, bw, edge);
-    // a guard stripe inside the border, as a woven rug has
-    const g = 0.035, gi = bw + 0.03, gc = finLift(border, 0.45);
-    if (dd - 2 * gi > 0.4 && ll - 2 * gi > 0.4) {
-      F.fbox("rug", d - dd / 2 + gi, l, top - 0.001, top, g, ll - 2 * gi, gc);
-      F.fbox("rug", d + dd / 2 - gi, l, top - 0.001, top, g, ll - 2 * gi, gc);
-      F.fbox("rug", d, l - ll / 2 + gi, top - 0.001, top, dd - 2 * gi, g, gc);
-      F.fbox("rug", d, l + ll / 2 - gi, top - 0.001, top, dd - 2 * gi, g, gc);
-    }
+    const y0 = FIN_FLOOR - 0.0005, field = finLift(col, 0.12), TOP = 4;
+    if (border == null) { F.fbox("rug", d, l, y0, RUG_T, dd, ll, field); return; }
+    const ring = function (w, tint, rim) {
+      const e = rim ? F.nbit(0, 1) | F.nbit(0, -1) : 0;
+      F.fbox("rug", d - dd / 2 + w / 2, l, y0, RUG_T, w, ll, tint, TOP | (rim ? e | F.nbit(-1, 0) : 0));
+      F.fbox("rug", d + dd / 2 - w / 2, l, y0, RUG_T, w, ll, tint, TOP | (rim ? e | F.nbit(1, 0) : 0));
+      F.fbox("rug", d, l - ll / 2 + w / 2, y0, RUG_T, dd - 2 * w, w, tint, TOP | (rim ? F.nbit(0, -1) : 0));
+      F.fbox("rug", d, l + ll / 2 - w / 2, y0, RUG_T, dd - 2 * w, w, tint, TOP | (rim ? F.nbit(0, 1) : 0));
+      dd -= 2 * w; ll -= 2 * w;
+    };
+    ring(bw == null ? 0.22 : bw, finLift(border, 0.1), true);
+    if (dd > 0.46 && ll > 0.46) { ring(0.0125, field); ring(0.035, finLift(border, 0.45)); }
+    F.fbox("rug", d, l, y0, RUG_T, dd, ll, field, TOP);
   }
 
   /* ---- THE WALLS' FINISH: skin, skirting, panelling, rails, crown ----------
@@ -5378,7 +5380,7 @@
     const seg = opt.seg || 99;
     const back = e.axis === "d" ? F.nbit(-e.s, 0) : F.nbit(0, -e.s);
     const mask = opt.mask != null ? opt.mask : (63 & ~back);
-    const off = e.face + e.s * ((opt.inset || 0) + proud / 2);
+    const face = e.face + e.s * ((opt.inset || 0) + proud / 2);
     // AT A CORNER the two walls' trims butt: a run along d (axis "l") stops
     // at the face of the same trim on the wall across its end (they lapped
     // over each other in the corner, two faces of one moulding a hair apart)
@@ -5389,6 +5391,8 @@
       const n = Math.max(1, Math.ceil((b2 - a) / seg)), st = (b2 - a) / n;
       for (let q = 0; q < n; q++) {
         const lap = opt.lap || 0, c0 = a + st * q - lap, c1 = a + st * (q + 1) + lap;
+        // (what laps its neighbours never lies in their plane: four depths, 0.3 mm apart, by row and by piece)
+        const off = face - (lap ? e.s * ((opt.row & 1) * 2 + (q & 1)) * 0.0003 : 0);
         if (e.axis === "d") F.fbox(kind, off, (c0 + c1) / 2, y0 - lap, y1 + lap, proud, c1 - c0, col, mask);
         else F.fbox(kind, (c0 + c1) / 2, off, y0 - lap, y1 + lap, c1 - c0, proud, col, mask);
       }
@@ -5406,10 +5410,11 @@
       if (c.yt > 0 && c.yt < F.CL) ys.push(c.yt);
     }
     ys.sort(function (p, q) { return p - q; });
+    let row = 0;      // (of those that are drawn: two doors of one height made a row of nothing, and the ones above and below it lay in one plane)
     for (let i = 0; i < ys.length - 1; i++) {
       const y0 = ys[i], y1 = ys[i + 1];
       if (y1 - y0 < 0.01) continue;
-      stateRun(F, e, y0, y1, 0.006, "plaster", col, { exact: true, lap: 0.003, seg: 2.2, min: 0.02, mask: e.axis === "d" ? F.nbit(e.s, 0) : F.nbit(0, e.s) });      // (lap: edge on edge the wall showed a dotted crack at every door's height)
+      stateRun(F, e, y0, y1, 0.006, "plaster", col, { exact: true, lap: 0.003, row: row++, seg: 2.2, min: 0.02, mask: e.axis === "d" ? F.nbit(e.s, 0) : F.nbit(0, e.s) });      // (lap: edge on edge the wall showed a dotted crack at every door's height)
     }
   }
   function stateTrim(F, room) {
@@ -6126,7 +6131,7 @@
         return new Three.Vector2(q.x, q.z);
       });
       for (const [a, b, c] of Three.ShapeUtils.triangulateShape(ring, [])) {
-        for (const i of [a, b, c]) verts.push(ring[i].x, F.Y + w.yt, ring[i].y);
+        for (const i of [a, b, c]) verts.push(ring[i].x, F.Y + w.yt - 0.004, ring[i].y);      // (4 mm under the wall's own underside over the light, not in its plane)
       }
     }
     if (verts.length) {
@@ -6253,6 +6258,7 @@
       const lay = function (fin, y0, y1, clip) {
         for (let i = 0; i + 9 < fin.length; i += 10) {
           if (y0 != null && (fin[i + 1] < y0 || fin[i + 1] >= y1)) continue;
+          if (CBZ.FIT_TRACE) CBZ.FIT_SRC = clip && info.trace ? info.trace[i / 10] : "";
           const o = OPT[fin[i + 7]] || OPT[9];
           const yaw = fin[i + 8], mask = fin[i + 9];
           // bits 64 / 128 / 256 of the mask name a round primitive (FIN_CYL)
@@ -8335,8 +8341,9 @@
                         a guest room, the family sitting room.
 
      THE FLOOR LAW, kept by construction: every finish these programs lay has
-     its top at r.y + 0.012 (a field: marble, oak, carpet), + 0.016 (an inlay,
-     a rug's border) or + 0.020 (a rug's field) — never more than 2 cm over
+     its top at r.y + 0.012 (a field: marble, oak, carpet), + 0.016 (an inlay),
+     + 0.018 (a rug's border, which may lie over an inlay: in one plane the two
+     fought for depth) or + 0.020 (a rug's field), never more than 2 cm over
      the slab the body stands on. Anything higher that you can walk on (a
      committee dais, the rostrum, the chamber's tiers) is a REGISTERED walk
      surface whose top is the drawn top.
@@ -8354,7 +8361,8 @@
     lamp: 0xffe2b0, day: 0xfff1d8, felt: 0x2f4a3a, leather: 0x4a2620,
   };
   function cvMat(hex) { return CBZ.cmat ? CBZ.cmat(hex) : new window.THREE.MeshLambertMaterial({ color: hex }); }
-  const CV_FIELD = 0.012, CV_INLAY = 0.016, CV_TOP = 0.020;
+  // (CV_UNDER: the shell's covering under a civic plan. It lay in the fields' own plane, and grey showed through the marble)
+  const CV_UNDER = 0.004, CV_FIELD = 0.012, CV_INLAY = 0.016, CV_RIM = 0.018, CV_TOP = 0.020;
   const CV_DOOR = 2.4, CV_WT = 0.2;
   const CIVIC = { rooms: 0, doors: 0, walls: 0, tiers: 0, seats: 0, galleries: 0, carved: 0 };
   /* THE FURNITURE AND TWO OF THE PLANS ARE city/gov_rooms.js. What these
@@ -8574,7 +8582,7 @@
     };
     F.rug = function (d0, d1, l0, l1, field, border, bw) {
       bw = bw == null ? 0.3 : bw;
-      F.box((d0 + d1) / 2, (l0 + l1) / 2, 0.006, CV_INLAY - 0.006, Math.abs(l1 - l0), Math.abs(d1 - d0), border);
+      F.box((d0 + d1) / 2, (l0 + l1) / 2, 0.006, CV_RIM - 0.006, Math.abs(l1 - l0), Math.abs(d1 - d0), border);
       F.box((d0 + d1) / 2, (l0 + l1) / 2, 0.010, CV_TOP - 0.010, Math.abs(l1 - l0) - 2 * bw, Math.abs(d1 - d0) - 2 * bw, field);
     };
     // an emissive fixture on the day ramp
@@ -9213,7 +9221,7 @@
       CIVIC.carved++;
     }
     yield;
-    shell(h, r);
+    shell(h, r, false, CV_UNDER);
     const anchors = [];
     const P = capitolPlan(r, h, 0);
     const F = P.F, dC = P.dC, lC = P.lC, RR = RO.r;
@@ -9318,7 +9326,7 @@
   function* progCapitolFloor(r, h, opts) {
     cvFitStart(r, h);
     const b = h.b, plan = b._civicPlan || {};
-    shell(h, r);
+    shell(h, r, false, CV_UNDER);
     const anchors = [];
     const nF = Array.isArray(b.floorTops) ? b.floorTops.length - 1 : (b.storeys | 0);
     const k = Math.max(1, Math.round((r.y - (b.floorTops ? b.floorTops[0] : 0.14)) / Math.max(1, h.fh)));
@@ -9387,7 +9395,7 @@
       b._civicVoid = q;
       CIVIC.carved++;
     }
-    shell(h, r);
+    shell(h, r, false, CV_UNDER);
     const anchors = [];
     const HT = CV_HOUSE[house] || CV_HOUSE.senate;
     const carpet = house === "senate" ? CV.red : CV.green;
@@ -9446,8 +9454,12 @@
     //    to the ceiling of the void, a coffered ceiling, the laylight
     const H2 = (b.floorTops && b.floorTops[2] != null ? b.floorTops[2] : 2 * h.fh) - r.y - 0.2;
     for (const s of [-1, 1]) {
-      F.box((P.dCh1 + P.dK) / 2, s * (P.lW - 0.12), 0, 1.1, 0.04, P.dK - P.dCh1 - 0.3, CV.panel);
-      F.box((P.dCh1 + P.dK) / 2, s * (P.lW - 0.14), 1.1, 0.06, 0.06, P.dK - P.dCh1 - 0.3, CV.gold);
+      // (up to each door's casing: it ran across the opening, a metre up)
+      let d0 = P.dCh1 + 0.15; const put = function (d1) {
+        if (d1 - d0 > 0.1) { F.box((d0 + d1) / 2, s * (P.lW - 0.12), 0, 1.1, 0.04, d1 - d0, CV.panel); F.box((d0 + d1) / 2, s * (P.lW - 0.14), 1.1, 0.06, 0.06, d1 - d0, CV.gold); }
+      };
+      for (const c of [P.dCh0 + 3.2, P.dRc - 8.0].sort(function (p, q) { return p - q; })) if (c + 1.02 > d0) { put(c - 1.02); d0 = c + 1.02; }
+      put(P.dK - 0.15);
     }
     F.box(P.dK - 0.03, 0, 0, H2, 2 * P.vl, 0.06, CV.cream);
     for (let l = -P.vl + 1.5; l <= P.vl - 1.4; l += (2 * P.vl - 3) / 6) if (Math.abs(l) > 4.4) F.box(P.dK - 0.13, l, 0, H2, 0.7, 0.14, CV.marble);
@@ -9496,7 +9508,7 @@
     const b = h.b, plan = b._civicPlan || {};
     const house = plan.house || "senate";
     const HT = CV_HOUSE[house] || CV_HOUSE.senate;
-    shell(h, r);
+    shell(h, r, false, CV_UNDER);
     const anchors = [];
     const P = chamberPlan(r, h);
     const F = P.F;
@@ -9594,7 +9606,7 @@
      rows, the city's seal and flags behind the council. */
   function* progCouncilChamber(r, h, opts) {
     cvFitStart(r, h);
-    shell(h, r);
+    shell(h, r, false, CV_UNDER);
     const anchors = [];
     const P = hallPlan(r, h), F = P.F;
     const lC0 = -P.lMax * 0.64, lC1 = P.lMax * 0.64;          // the chamber's lateral extent
@@ -9689,7 +9701,7 @@
   // (a room a piece: the floor was 29 ms in one frame. interiorProgramSteps below)
   function* progCityHallGround(r, h, opts) {
     cvFitStart(r, h);
-    shell(h, r);
+    shell(h, r, false, CV_UNDER);
     const anchors = [];
     const P = hallPlan(r, h), F = P.F;
     const V = opts && opts.vault ? opts.vault : null;
@@ -9767,7 +9779,7 @@
      too), the conference room, the deputy mayor, the press office. */
   function* progMayorsOffice(r, h, opts) {
     cvFitStart(r, h);
-    shell(h, r);
+    shell(h, r, false, CV_UNDER);
     const anchors = [];
     const P = hallPlan(r, h), F = P.F, W = P.lMax, D0 = P.dF, D1 = P.dCor0;
     const dM = Math.round((D0 + (D1 - D0) * 0.56) * 10) / 10;         // window rooms | corridor rooms
@@ -9918,7 +9930,7 @@
   }
   function* progGovResidence(r, h, opts) {
     cvFitStart(r, h);
-    shell(h, r);
+    shell(h, r, false, CV_UNDER);
     const G = gov(), a = G ? yield* G.residence(civKit(), r, h, opts, false) : null;
     // HARNESS TRAP: a shell too small for the house plan (none today: the one
     // user is the Governor's 42 x 28 m house) gets its floor and nothing else
@@ -9926,7 +9938,7 @@
   }
   function* progGovPrivate(r, h, opts) {
     cvFitStart(r, h);
-    shell(h, r);
+    shell(h, r, false, CV_UNDER);
     const G = gov(), a = G ? yield* G.residence(civKit(), r, h, opts, true) : null;
     return cvOut(a || []);
   }

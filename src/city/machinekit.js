@@ -104,14 +104,14 @@
   // everything ends here: triangles (positions, normals) into the bucket of their material
   P.raw = function (F, pos, nor, idx, local) {
     const fin = finish(F), key = fin ? "" : F, T = local ? _m.multiplyMatrices(this.M[this.M.length - 1], local) : this.M[this.M.length - 1];
-    let k = this.B.get(key); if (!k) this.B.set(key, k = { p: [], n: [], c: [], u: [] });
+    let k = this.B.get(key); if (!k) this.B.set(key, k = { p: [], n: [], c: [], u: [], r: [] }); const p0 = k.p.length / 3;
     _n3.getNormalMatrix(T); const flip = T.determinant() < 0, n = idx ? idx.length : pos.length / 3;
     for (let i = 0; i < n; i += 3) for (let j = 0; j < 3; j++) {
       const w = i + (flip && j ? 3 - j : j), v = (idx ? idx[w] : w) * 3;
       _a.set(pos[v], pos[v + 1], pos[v + 2]).applyMatrix4(T); _b.set(nor[v], nor[v + 1], nor[v + 2]).applyMatrix3(_n3).normalize();
       k.p.push(_a.x, _a.y, _a.z); k.n.push(_b.x, _b.y, _b.z); if (fin) { k.c.push(fin.c[0], fin.c[1], fin.c[2]); k.u.push(fin.u, 0.5); }
     }
-    return this;
+    k.r.push(p0, k.p.length / 3, fin || key); return this;
   };
   P.geo = function (F, g, local) { const A = g.attributes; this.raw(F, A.position.array, A.normal.array, g.index && g.index.array, local); g.dispose && !g._shared && g.dispose(); return this; };
 
@@ -265,7 +265,8 @@
   };
   // one mesh a material into root; mats: what the keys that are not finishes are drawn with
   P.build = function (root, mats, o) {
-    o = o || {}; for (const key of this.B.keys()) {
+    o = o || {}; if (CBZ.facadeOpenings) { const L = []; for (const k of this.B.values()) for (let i = 0; i < k.r.length; i += 3) L.push(k.p, k.n, k.r[i], k.r[i + 1], k.r[i + 2]); CBZ.facadeOpenings.apart(L, o.room); }      // (no part's face in the plane of another's)
+    for (const key of this.B.keys()) {
       const m = key ? mats && mats[key] : hardMat(); if (!m) throw new Error("machinekit: no material for " + key);
       const q = new THREE.Mesh(this.geometry(key), m); q.name = (o.name || "machine") + (key ? "-" + key : ""); q.castShadow = o.cast !== false && !m.transparent; q.receiveShadow = false; q.userData.noSeal = true; if (o.tag) o.tag(q, key); root.add(q);
     }

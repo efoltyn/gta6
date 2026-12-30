@@ -46,7 +46,7 @@
   const never=()=>false;
   F.finishPaint=(K,mats,shadow)=>F.finishPaintSteps(K,mats,shadow,never).next().value;
   F.finishPaintSteps=function*(K,mats,shadow,tired){                                          // (it may pause: config.js CBZ.pacer)
-    const lists={painted:[],paintedFlat:[]};
+    const lists={painted:[],paintedFlat:[]};if(K.apart)yield* K.apart(mats,tired);
     for(const k of Object.keys(K.bk)){
       const m=mats[k];if(!m||m.map||m.transparent||m.polygonOffset||(m.emissive&&m.emissive.getHex()))continue;
       for(const g of K.bk[k])lists[shadow&&shadow[k]===false?"paintedFlat":"painted"].push([g,m.color]);delete K.bk[k];

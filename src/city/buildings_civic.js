@@ -1284,6 +1284,7 @@
       flush: function (name) { return toEnd(this.flushSteps(name)); },
       flushSteps: function* (name) {
         const out = [];
+        if (CBZ.facadeOpenings) { CBZ.facadeOpenings.apartGeos([...B.values()].map(function (L) { return L.list; }), false); yield; }      // (no part's face in the plane of another's)
         for (const L of B.values()) {
           const geo = yield* joinGeosSteps(L.list);
           let mat;

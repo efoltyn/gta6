@@ -6274,6 +6274,7 @@
     // last (facadeOpenings.resolveCoplanar, run once at the flush)
     const decoList = [];
     const decoFixed = [];                         // the trim as drawn, for later dressers' fixed planes
+    const shellRecs = [];                         // a house's own shell, piece by piece (facades/house_parts.js)
     function dbox(lx, ly, lz, bw, bh, bd, col) {
       if (!(bw > 0) || !(bh > 0) || !(bd > 0)) return;
       decoList.push([lx, ly, lz, bw, bh, bd, col]);
@@ -6360,6 +6361,7 @@
         arr.push(g);
       }
       beamList.length = loftList.length = putList.length = 0;
+      if (CBZ.facadeOpenings) CBZ.facadeOpenings.apartGeos([...byCol.values()], false, null, decoFixed);      // (no face of a beam in the plane of a board's)
       byCol.forEach(function (geos, key) {
         const matD = skinMat(Math.floor(key / 16), key % 16);
         const geo = (BGU && BGU.mergeBufferGeometries && geos.length > 1) ? BGU.mergeBufferGeometries(geos) : null;
@@ -6583,6 +6585,17 @@
       }
       numWant.length = 0;
     }
+    // the partitions as they are drawn; and how much of a new one stands inside those at its two ends, as lbox's o.shrink
+    const innerWalls = [];
+    function runsInto(lx, ly, lz, bw, bh, bd) {
+      const q = [lx - bw / 2, lx + bw / 2, ly - bh / 2, ly + bh / 2, lz - bd / 2, lz + bd / 2], a = bw > bd ? 0 : 4, c = 4 - a, e = 0.002; let k = null;
+      for (const w of innerWalls) {
+        if (w[2] > q[2] + e || w[3] < q[3] - e || w[c] > q[c] + e || w[c + 1] < q[c + 1] - e) continue;      // (it does not stand over the whole of this one's end)
+        if (w[a] <= q[a] + e && w[a + 1] > q[a] + e && w[a + 1] < q[a + 1] - 0.05) { k = k || [0, 0, 0, 0, 0, 0]; k[a] += w[a + 1] - q[a]; q[a] = w[a + 1]; }
+        else if (w[a + 1] >= q[a + 1] - e && w[a] < q[a + 1] - e && w[a] > q[a] + 0.05) { k = k || [0, 0, 0, 0, 0, 0]; k[a + 1] += q[a + 1] - w[a]; q[a + 1] = w[a]; }
+      }
+      innerWalls.push(q); return k;
+    }
     function lbox(lx, ly, lz, bw, bh, bd, col, o) {
       o = o || {};
       if (shaftRects.length && !o.stair && !o.los && !o._clipped) {
@@ -6616,7 +6629,8 @@
       // from the solid one on each side (the collider keeps the full box). A
       // house of state's partition is drawn 3 cm inside its own faces, so the
       // fit-out's plaster skin over it never shares its depth (the flicker).
-      const k = o.shrink;
+      // (a partition that runs into another is drawn as far as its face: in the corner they shared two planes, each with its own shade, and they flickered)
+      const k = o.shrink || ((o.inner || o.within) && o.los ? runsInto(lx, ly, lz, bw, bh, bd) : null);
       if (k) {
         m.position.set(lx + (k[0] - k[1]) / 2, ly + (k[2] - k[3]) / 2, lz + (k[4] - k[5]) / 2);
         m.scale.set(Math.max(0.002, bw - k[0] - k[1]), Math.max(0.002, bh - k[2] - k[3]), Math.max(0.002, bd - k[4] - k[5]));
@@ -6837,6 +6851,7 @@
         },
         // a piece of a shape of its own, whole in one geometry (city/buildings_civic.js: a drum, a dome, a gable)
         part: function (geo, col, lx, ly, lz) { return addMesh(geo, col, lx, ly, lz); },
+        stands: function (list) { for (const q of list) shellRecs.push(q); },      // what a part is made of, boxes [x0, x1, y0, y1, z0, z1]: no board of this front may share a face with them
         ball: function (lx, ly, lz, r, col) { addMesh(new THREE.SphereGeometry(r, 10, 7), col, lx, ly, lz); },
         // a flagpole and the nation's flag (city/flags.js), building-local
         flag: function (lx, ly, lz, h, o) {
@@ -7058,7 +7073,7 @@
          (openings: { s, k, t0, t1, y0, y1, style }), says whose roof it is (roofed: no parapet) and leaves `finish`,
          called once the holes are settled (the back door takes a bay, a party wall has none) with what they came to. */
       fine = ctxC.fine = {
-        openings: [], roofed: false, finish: null,
+        openings: [], roofed: false, finish: null, stands: function (list) { for (const q of list) shellRecs.push(q); },
         add: function (m) { bgroup.add(m); return m; },
         clad: function (s, hex, area) { skinAcc[s].set(hex, (skinAcc[s].get(hex) || 0) + area); },
         pane: function (x, y, z, pw, ph, nx, nz) {
@@ -8230,7 +8245,7 @@
       }
     }
     if (late()) { yield; pace(true); }
-    yield* flushDeco(structBoxes.concat(veneerRecs, roundRecs, trimLocal));
+    yield* flushDeco(structBoxes.concat(veneerRecs, roundRecs, trimLocal, shellRecs));
     if (late()) { yield; pace(true); }
     flushBeams();
 
@@ -8254,7 +8269,7 @@
       skin,                                          // the visible wall skin per face (CBZ.citySkin)   // the FINAL wall colour/colourway (masonry overrides the caller's), so exterior dressers match the shell
       boarded: !!opts.boarded, office: !!opts.office, parapetH: pp, roofCrown: crownRect, roofCrowned, openRoof, crownBoxes: crownBoxesOut, colliders: cols, platforms: plats, windows, losMeshes, doors: doorRecs,
       // interiors furnish through this: their swatches are their own (o.raw), not the shell's grade
-      lbox: function (lx, ly, lz, bw, bh, bd, col, o) { return lbox(lx, ly, lz, bw, bh, bd, col, Object.assign({ raw: true }, o || {})); }, FH,
+      lbox: function (lx, ly, lz, bw, bh, bd, col, o) { return lbox(lx, ly, lz, bw, bh, bd, col, Object.assign({ raw: true, within: true }, o || {})); }, FH,
       civicOrder: civicOrderRec,                    // bldCivicOrder's built front (building-local), or null
       // a fire house's engine doors on the door face ({t, t0, t1, h, w}, t along the face): its bays line up on them
       apparatus: apparatusBays ? { side: doorSide, bays: apparatusBays } : null,
@@ -8351,7 +8366,12 @@
        holds its own copy when it was asked for. */
     if (numWant.length) hangNumbers();
     if (opts.watched && CBZ.cctvSeats) built.camSeats = CBZ.cctvSeats({ lists: [structBoxes, veneerRecs, roundRecs, trimLocal, decoFixed, fixRecs], w: w, d: d, top: storeys * FH + pp, shared: opts.party, door: doorSide, fascia: !!opts.nameOver && !kitSign });
-    structBoxes.length = 0; veneerRecs.length = 0; roundRecs.length = 0; trimLocal.length = 0; decoFixed.length = 0; fixRecs.length = 0;
+    if (CBZ.wallFix && CBZ.wallFix.clearOf) CBZ.wallFix.clearOf(bgroup, [structBoxes, veneerRecs, roundRecs, trimLocal, decoFixed, shellRecs], ox, oz);
+    { // a house with land round it: how it stands, for who lays that land (city/house_yard.js), as far up as a garage goes
+      const land = CBZ.houseLot && CBZ.houseLot.plannedAt && CBZ.houseLot.plannedAt(ox, oz);
+      if (land) { const L = []; for (const l of [structBoxes, veneerRecs, roundRecs, trimLocal, decoFixed, shellRecs]) for (const q of l) if (q[2] < 4 && q[3] > -0.5) L.push(q[0], q[1], q[2], q[3], q[4], q[5]); land.stands = new Float32Array(L); }
+    }
+    structBoxes.length = 0; veneerRecs.length = 0; roundRecs.length = 0; trimLocal.length = 0; decoFixed.length = 0; fixRecs.length = 0; shellRecs.length = 0;
     return built;
   }
   // The connected island district reuses the exact same enterable shell and
@@ -9481,7 +9501,7 @@
     // the CCTV bank): no floor gate, 3 cm proud of the inner back face.
     const Bwall = 2 * halfIn - (b.wt != null ? b.wt : WT);
     function backWallBox(lat, yC, wAcross, h, depth, col, o) {
-      const dIn = Bwall - 0.03 - depth / 2;
+      const dIn = Bwall - 0.03 - (o && o.off || 0) - depth / 2;      // (off: hung on the front of something that deep)
       const lx = inx * (-halfIn + dIn) + tx * lat, lz = inz * (-halfIn + dIn) + tz * lat;
       return b.lbox(lx, yC, lz, along ? depth : wAcross, h, along ? wAcross : depth, col, o || { cast: false });
     }
@@ -9641,7 +9661,7 @@
           const y = 1.5 + r * 0.44;
           const lat = i * 0.92;
           backWallBox(lat, y, 0.84, 0.4, 0.07, 0x16181b);
-          backWallBox(lat, y, 0.76, 0.34, 0.076, 0x7f949e, { emissive: 0x7f949e, ei: 0.38, cast: false });
+          backWallBox(lat, y, 0.76, 0.34, 0.016, 0x7f949e, { emissive: 0x7f949e, ei: 0.38, cast: false, off: 0.06 });
           if (CBZ.cctvAddScreen) {
             const dFront = Bwall - 0.03 - 0.076;
             const wx = (b.ox || 0) + inx * (-halfIn + dFront) + tx * lat;
@@ -12496,7 +12516,7 @@
           const g2 = new THREE.BufferGeometry(); g2.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); g2.computeVertexNormals(); g2.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(v.length / 3 * 2), 2)); valG.push(g2);
         }
         // the cheeks: a triangle of canvas at each end, wall to front edge
-        for (const te of [t0 + 0.012, t1 - 0.012]) {
+        for (const te of [t0 + 0.02, t1 - 0.02]) {
           const ch = new THREE.BufferGeometry();
           const P = [[0, railY], [vOff, railY - drop], [vOff, railY - drop - 0.16], [0, railY - drop - 0.16]];
           const v = [];
@@ -12510,8 +12530,8 @@
         }
         // the steel: a wall rail, two drop arms from the wall up to the front
         // bar, and the front bar the canvas is laced to
-        place(steelG, new THREE.BoxGeometry(...fx(AW, 0.07, 0.07)), tc, railY + 0.02, 0.04);
-        place(steelG, new THREE.BoxGeometry(...fx(AW, 0.035, 0.035)), tc, railY - drop - 0.01, vOff - 0.032);      // (behind the valance, not in its face)
+        place(steelG, new THREE.BoxGeometry(...fx(AW - 0.03, 0.07, 0.07)), tc, railY + 0.02, 0.04);
+        place(steelG, new THREE.BoxGeometry(...fx(AW - 0.03, 0.035, 0.035)), tc, railY - drop - 0.01, vOff - 0.032);      // (behind the valance, not in its face)
         const mountY = railY - 0.16, rise = railY - drop - mountY;
         const armL = Math.hypot(vOff, rise), armA = Math.atan2(rise, vOff);
         for (const te of [t0 + 0.05, t1 - 0.05]) {
@@ -12519,7 +12539,7 @@
           // from the header to the front edge
           if (along) ag.rotateZ(di.nx > 0 ? -armA : armA); else ag.rotateX(di.nz > 0 ? armA : -armA);
           place(steelG, ag, te, mountY + rise / 2, vOff / 2);
-          place(steelG, new THREE.BoxGeometry(...fx(0.075, 0.12, 0.02)), te, mountY, 0.01);   // wall plate, on the pier beside the glass
+          place(steelG, new THREE.BoxGeometry(...fx(0.075, 0.12, 0.028)), te, mountY, 0.014);   // wall plate, on the pier beside the glass
         }
       }
       addMerged(canvasG, striped ? awningMat(awnCol, along) : mat(awnCol));
@@ -12551,13 +12571,13 @@
     }
     /* THE FASCIA, under the 3.20 m belt course and proud of every pilaster and door head: a board from pier to pier between a
        console at each end, a rail below and a small cornice above it that throws the rain clear. The sign is its face. */
-    const fasY0 = 2.44, fasY1 = 3.19, OUT = 0.42, PNL = OUT - 0.075, fasC = (fasY0 + 0.05 + fasY1 - 0.09) / 2, plH = fasY1 - fasY0 - 0.14;
+    const fasY0 = 2.446, fasY1 = 3.19, OUT = 0.42, PNL = OUT - 0.075, fasC = (fasY0 + 0.05 + fasY1 - 0.09) / 2, plH = fasY1 - fasY0 - 0.14;
     const tx = along ? 0 : 1, tz = along ? 1 : 0, wood = [], iron = [];
     const slab = function (list, wid, hh, dd, t, y, out) { const g = new THREE.BoxGeometry(...fx(wid, hh, dd)); g.translate(di.x + onx * out + tx * t, y, di.z + onz * out + tz * t); list.push(g); return g; };
     slab(wood, runW, fasY1 - fasY0, PNL, 0, (fasY0 + fasY1) / 2, PNL / 2);
-    slab(wood, runW, 0.05, 0.10, 0, fasY0 + 0.025, OUT - 0.04);                    // the rail
+    slab(wood, runW, 0.05, 0.107, 0, fasY0 + 0.025, OUT - 0.04);                    // the rail
     slab(wood, runW + 0.10, 0.04, OUT + 0.03, 0, fasY1 - 0.07, (OUT + 0.03) / 2);   // the cornice: a fillet, and the drip over it
-    slab(wood, runW + 0.16, 0.05, OUT + 0.06, 0, fasY1 - 0.025, (OUT + 0.06) / 2);
+    slab(wood, runW + 0.16, 0.05, OUT + 0.067, 0, fasY1 - 0.025, (OUT + 0.067) / 2);
     for (const sg of [-1, 1]) {                                                    // consoles
       slab(wood, 0.20, fasY1 - fasY0 - 0.09, OUT + 0.012, sg * (runW / 2 - 0.10), (fasY0 + fasY1 - 0.09) / 2, (OUT + 0.012) / 2);
       slab(wood, 0.12, plH - 0.22, 0.03, sg * (runW / 2 - 0.10), fasC, OUT + 0.02);

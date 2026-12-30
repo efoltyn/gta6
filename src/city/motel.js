@@ -619,7 +619,8 @@
     for (const k of ["machines", "signMotel", "signVacancy", "signBoard", "signOffice", "signIce"]) M[k].emissiveMap = M[k].map;
     // paint lies on the ground: pulled forward so it never fights the asphalt from a distance
     M.paintLine.polygonOffset = true; M.paintLine.polygonOffsetFactor = -2; M.paintLine.polygonOffsetUnits = -4;
-    for (const k of ["carpet", "bathFloor", "vinyl", "plaques", "machines", "signMotel", "signVacancy", "signBoard", "signOffice", "signIce", "tvOff", "dresserFace", "print", "foamCut"]) {
+    // (floors lie a centimetre up and are not pulled: pulled, a carpet came through the door sill that lies on it)
+    for (const k of ["plaques", "machines", "signMotel", "signVacancy", "signBoard", "signOffice", "signIce", "tvOff", "dresserFace", "print", "foamCut"]) {
       if (M[k]) { M[k].polygonOffset = true; M[k].polygonOffsetFactor = -1; M[k].polygonOffsetUnits = -2; }
     }
     // One material per fitting. The shared world-space light mask can turn
@@ -750,6 +751,7 @@
     const MM = mats();
     const MAX_V = 65535;
     const made = [];
+    if (CBZ.facadeOpenings) yield* CBZ.facadeOpenings.apartGeosSteps(Object.values(this.by), !(flags && flags.cast), tired);      // (no face of one part in the plane of another's)
     for (const key in this.by) {
       const list = this.by[key];
       const mat = (own && own.mat && own.mat[key]) || MM[key];
@@ -1108,7 +1110,7 @@
     S.box("walnut", 0.03, 0.04, bw + 0.14, -HX + 0.04, 1.22, bcz);
     // the print over the bed, in a frame
     S.box("frameWood", 0.02, 0.5, 0.78, -HX + 0.012, 1.72, bcz);
-    S.add(panelGeo(0.7, 0.42, 0, 0, 1, 1), "print", -HX + 0.024, 1.72, bcz, 0, Math.PI / 2, 0);
+    S.add(panelGeo(0.7, 0.42, 0, 0, 1, 1), "print", -HX + 0.027, 1.72, bcz, 0, Math.PI / 2, 0);
     // ---- nightstands, a lamp on each (the hitman keeps his ashtray where the front one was) ----
     function stand(cx, cz) {
       S.rbox("walnut", 0.46, 0.56, 0.44, 0.012, cx, 0.3, cz);
@@ -1169,7 +1171,7 @@
     } else {
       // any other room: a mirror over the desk, the motel's folder on it
       S.box("frameWood", 0.9, 0.7, 0.02, dx, 1.5, PZ + 0.012);
-      wz(S, "mirror", dx - 0.41, dx + 0.41, 1.19, 1.81, PZ + 0.024, 1);
+      wz(S, "mirror", dx - 0.41, dx + 0.41, 1.19, 1.81, PZ + 0.027, 1);
       S.box("kraft", 0.22, 0.008, 0.3, dx - 0.3, 0.762, dz + 0.02, 0, 0.15, 0);
     }
     // ---- the dresser and the set on it ----
@@ -1327,7 +1329,7 @@
     S.add(new THREE.CylinderGeometry(0.05, 0.042, 0.13, 12), "porch", lx, 1.95, OZ + 0.1);
     S.add(new THREE.CylinderGeometry(0.056, 0.056, 0.025, 12), "black", lx, 2.03, OZ + 0.1);
     // the mat
-    S.box("rubber", 0.72, 0.012, 0.45, dcx, 0.006, OZ + 0.33);
+    S.box("rubber", 0.72, 0.018, 0.45, dcx, 0.009, OZ + 0.33);
     // the soffit light over the door
     S.add(new THREE.CylinderGeometry(0.09, 0.09, 0.02, 14), "lampOn", dcx, H - 0.011, OZ + 0.8);
     S.add(new THREE.CylinderGeometry(0.11, 0.11, 0.012, 14), "steel", dcx, H - 0.005, OZ + 0.8);
@@ -1651,7 +1653,7 @@
       S.box("black", 0.8, 0.05, 0.7, sx, 0.025, sz);
       S.add(panelGeo(0.8, 1.42, 0, 0, 192 / 512, 1), "machines", sx - 0.03, 1.06, sz + 0.412);
       S.box("black", 0.5, 0.16, 0.03, sx - 0.05, 0.22, sz + 0.4);
-      S.box("steel", 0.09, 0.3, 0.02, sx + 0.38, 1.1, sz + 0.405);
+      S.box("steel", 0.078, 0.3, 0.02, sx + 0.414, 1.1, sz + 0.408);      // (beside the lit front, not half over it)
       wsolid(sx - 0.46, sz - 0.4, sx + 0.46, sz + 0.42, 0, 1.85, { noStep: true });
       // a bin, the drain in the floor, the light overhead
       S.add(new THREE.CylinderGeometry(0.2, 0.17, 0.62, 12), "galv", ax0 + 0.3, 0.31, OZ - 0.35);
@@ -1813,7 +1815,7 @@
       const bush = new THREE.SphereGeometry(0.36, 10, 8); bush.scale(1, 1.5, 1);
       S.add(bush, "hedge", 3.35, 0.9, hz - 0.45);
       osolid(3.1, hz - 0.7, hx, hz - 0.2, 0, 1.3, { noStep: true });
-      S.box("rubber", 0.9, 0.012, 0.6, (DO.x0 + DO.x1) / 2, 0.006, hz - 0.4);
+      S.box("rubber", 0.9, 0.018, 0.6, (DO.x0 + DO.x1) / 2, 0.009, hz - 0.4);
       // two strip lights
       for (const lz of [-1.6, 1.3]) { S.box("steel", 1.3, 0.04, 0.2, 0, OH - 0.02, lz); S.rbox("lampOn", 1.22, 0.03, 0.14, 0.01, 0, OH - 0.05, lz); }
       S.pop();

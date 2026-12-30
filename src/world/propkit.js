@@ -33,7 +33,7 @@
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S = new THREE.Vector3(), W = new THREE.Matrix4(), N3 = new THREE.Matrix3();
   const A = new THREE.Vector3(), B = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
   const rgb = function (hex) { return [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255]; };
-  function Bake() { this.P = []; this.N = []; this.C = []; this.F = null; this.stack = []; this.roles = []; }
+  function Bake() { this.P = []; this.N = []; this.C = []; this.F = null; this.stack = []; this.roles = []; this.R = []; }
   const D = Bake.prototype; D.phone = PHONE;
   // the frame the next parts are laid in (s: one scale or three); frames nest until back()
   D.at = function (x, y, z, rx, ry, rz, s) {
@@ -51,6 +51,7 @@
      quarter metre of what stands in a street has the street on it. col may be a function (x, y, z) => hex. */
   D.lay = function (p, n, m, col, o) {
     const w = this.F ? W.multiplyMatrices(this.F, m) : W.copy(m), flip = w.determinant() < 0; N3.getNormalMatrix(w); const e = w.elements, k3 = N3.elements;
+    this.R.push(this.P.length / 3, (typeof col === "function" ? "f" : col) + "|" + ((o && o.g) || 0));
     const one = typeof col === "function" ? null : rgb(col == null ? 0xffffff : col), hard = !one && o && o.hard, grime = !(o && o.clean), g = (o && o.g) || 0;
     for (let t = 0; t + 2 < p.length / 3; t += 3) for (let q = 0, a3 = t * 3, hc = hard ? rgb(col((p[a3] + p[a3 + 3] + p[a3 + 6]) / 3, (p[a3 + 1] + p[a3 + 4] + p[a3 + 7]) / 3, (p[a3 + 2] + p[a3 + 5] + p[a3 + 8]) / 3)) : null; q < 3; q++) {
       const i = (t + (flip ? 2 - q : q)) * 3, x = p[i], y = p[i + 1], z = p[i + 2], a = n[i], b = n[i + 1], c = n[i + 2];
@@ -210,8 +211,14 @@
     }
   }
   D.role = function (role, kind) { this.roles.push({ at: this.P.length, role: role, kind: kind || null }); return this; };
+  // no part's face in the plane of another's, where the two would flicker through one another (city/facade_openings.js)
+  D.settle = function () {
+    const R = this.R, L = []; for (let i = 0; i < R.length; i += 2) { const e = i + 2 < R.length ? R[i + 2] : this.P.length / 3; if (e > R[i]) L.push(this.P, this.N, R[i], e, R[i + 1]); }
+    this.R = []; if (CBZ.facadeOpenings && L.length > 5) CBZ.facadeOpenings.apart(L, true);
+  };
   // (what is wider than four metres is looked at in cells too coarse to shade it by, unless it asks)
   D.shade = function (k) {
+    this.settle();
     if (this.shaded || k === 0) return this; this.shaded = true;
     if (!k) { let a = 1e9, c = 1e9, d = -1e9, e = -1e9, h = 0; for (let i = 0; i < this.P.length; i += 3) { a = Math.min(a, this.P[i]); d = Math.max(d, this.P[i]); c = Math.min(c, this.P[i + 2]); e = Math.max(e, this.P[i + 2]); h = Math.max(h, this.P[i + 1]); } if (Math.max(d - a, e - c, h) > 4) return this; }
     shade(this.P, this.N, this.C, k || 0.62); return this;
@@ -221,14 +228,15 @@
   /* WHAT NOBODY SEES of what was laid since `from` (b.P.length then): every triangle whose middle is in one of the boxes
      [x0, y0, z0, x1, y1, z1], and with `under` those that lie face down. */
   D.hide = function (from, boxes, under) {
-    const P = this.P, N = this.N, C = this.C; let k = from;
+    const P = this.P, N = this.N, C = this.C, R = this.R; let k = from, q = 0; while (q < R.length && R[q] * 3 < from) q += 2;
     for (let i = from; i < P.length; i += 9) {
+      for (; q < R.length && R[q] * 3 <= i; q += 2) R[q] = k / 3;
       const x = (P[i] + P[i + 3] + P[i + 6]) / 3, y = (P[i + 1] + P[i + 4] + P[i + 7]) / 3, z = (P[i + 2] + P[i + 5] + P[i + 8]) / 3;
       if ((under && N[i + 1] + N[i + 4] + N[i + 7] < -2.2) || boxes.some(function (q) { return x > q[0] && x < q[3] && y > q[1] && y < q[4] && z > q[2] && z < q[5]; })) continue;
       if (k !== i) for (let j = 0; j < 9; j++) { P[k + j] = P[i + j]; N[k + j] = N[i + j]; C[k + j] = C[i + j]; }
       k += 9;
     }
-    P.length = N.length = C.length = k; return this;
+    for (; q < R.length; q += 2) R[q] = k / 3; P.length = N.length = C.length = k; return this;
   };
   D.tris = function () { return this.P.length / 9; };
   CBZ.propBake = CBZ.kerbBake = function () { return new Bake(); };

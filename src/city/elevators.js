@@ -2625,10 +2625,10 @@
     // are the building's own. With roof access all of it rises into the
     // bulkhead, which adds its own far/side walls over the parapet and a lid.
     const roofY = tops[nFloors];
-    const wallTop = roofAccess ? roofY + CORE_BULK_H : roofY;
+    const wallTop = roofAccess ? roofY + CORE_BULK_H : roofY - 0.012;      // (under the roof's own top, not level with it)
     // with roof access, every wall above the roof belongs to the STAIR HUT:
     // its collider is laid here, its masonry drawn as one building below
-    const hutRuns = [];
+    const hutRuns = [], shaft = [];
     function wall(d0, d1, l0, l1, y0, y1, los) {
       if (roofAccess && y1 > roofY + 0.01) {
         const h0 = Math.max(y0, roofY);
@@ -2637,7 +2637,7 @@
         if (y0 >= roofY - 0.01) return null;
         y1 = roofY - 0.012;                 // (under the roof's own top, not level with it)
       }
-      const r = P.rect2(d0, d1, l0, l1);
+      const r = P.rect2(d0, d1, l0, l1); shaft.push([r.x0, r.x1, y0, y1, r.z0, r.z1]);
       const m = box(b.group, (r.x0 + r.x1) / 2, (y0 + y1) / 2, (r.z0 + r.z1) / 2,
         Math.max(0.05, r.x1 - r.x0), y1 - y0, Math.max(0.05, r.z1 - r.z0), SHAFT);
       addSolid(d0, d1, l0, l1, y0, y1, m);
@@ -2780,6 +2780,7 @@
         m.receiveShadow = true; m.name = "stair-core"; b.group.add(m);
         scList.push({ m: m, b: b, ox: b.ox, oz: b.oz, r2: scR * scR });
       };
+      if (CBZ.facadeOpenings) CBZ.facadeOpenings.apartGeos([...parts.values()], true, [...parts.keys()], shaft);      // (no post's or landing's face in the plane of the wall it runs into)
       parts.forEach(function (list, hex) {
         const mat = hex === COREC.lamp ? cmat(hex, { emissive: hex, ei: 0.3 }) : cmat(hex);
         if (BGU && BGU.mergeBufferGeometries) {

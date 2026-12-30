@@ -69,7 +69,7 @@
     const add=(geo,mat,cast)=>{const m=new THREE.Mesh(geo,mat);m.castShadow=!!cast;m.receiveShadow=true;m.matrixAutoUpdate=false;grp.add(m);return m;};
     for(const q of T.parts)add(q.geo,q.mat,q.cast);for(const v of T.SOL)K.solid(...v);for(const v of T.FLOOR)K.plat(...v);
     // what one comes into, over the road
-    for(const s of [-1,1]){const m=add(sign(s<0?b:a),SIGN.mat);m.name="border sign";m.position.set(s*7.72,7.35,0);m.rotation.y=s*Math.PI/2;m.updateMatrix();}
+    for(const s of [-1,1]){const m=add(sign(s<0?b:a),SIGN.mat);m.name="border sign";m.position.set(s*7.72,7.342,0);m.rotation.y=s*Math.PI/2;m.updateMatrix();}
     A.root.add(grp);grp.updateMatrixWorld(true);
     for(const s of [-1,1]){const w=K.w(s*10,s*17);if(C.flags&&C.flags.pole)C.flags.pole(A.root,{x:w[0],y:0,z:w[1],height:10,base:true,finial:"ball",id:F.lands.id(s<0?a:b)});K.solid(s*10-.2,s*10+.2,s*17-.2,s*17+.2,0,3);}
     for(const z of [-7,7]){const w=K.w(0,z);F.lightAt?.(A,w[0],5.4,w[1],0);}

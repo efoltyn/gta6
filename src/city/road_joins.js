@@ -804,7 +804,7 @@
     const y = function (v, lat) {
       // (a deck that ends out in a street stands a hand over it: up onto it, not a step)
       if (M.street) return mix(yS, street(lat), smooth((v - from) / Math.max(0.5, M.ends - 0.1 - from)));
-      const base = (M.open || v > M.half - 0.05 ? y0 : own(v, lat) || y0) + (M.open ? mix(0.002, LIFT, clamp((v - from) / 0.4, 0, 1)) : 0.004);
+      const base = (M.open || v > M.half - 0.05 ? y0 : own(v, lat) || y0) + mix(0.002, LIFT, clamp((v - from) / 0.4, 0, 1));      // (over the deck's paint, 12 mm: at 4 the edge line lay on the joint near by and under it from eight metres on)
       return mix(base, street(lat), smooth((v - M.half - 0.2) / (E - M.half - 0.2)));
     };
     const breakUp = function (v) { return st.paved ? FAR - 1 : mix(3.4, -0.7, clamp((v - M.half) / (E - M.half), 0, 1)); };

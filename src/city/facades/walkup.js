@@ -300,9 +300,9 @@
       // ---- THE BACK DOOR ------------------------------------------------------------------------------
       if (yard) {
         const f = back, t = yardT, c = H.pick(0xd00f, [0x4a5550, 0x5a4a3c, 0x3f4a55, 0x6a3a30]), y0 = H.DECK, y1 = 2.2;
-        H.mb(f, t - 0.56, t + 0.56, y0, y1 + 0.1, SK, SK + 0.05, HP.shade(c, 0.7)); H.mb(f, t - 0.47, t + 0.47, y0 + 0.01, y1, SK + 0.05, SK + 0.062, c);
-        for (const q of [[0.18, 0.95], [1.1, 1.95]]) H.mb(f, t - 0.34, t + 0.34, y0 + q[0], y0 + q[1], SK + 0.062, SK + 0.07, HP.shade(c, 0.88));
-        H.mb(f, t + 0.36, t + 0.42, 1.05, 1.17, SK + 0.062, SK + 0.12, 0xb0aea4);
+        H.mb(f, t - 0.56, t + 0.56, y0, y1 + 0.1, SK, SK + 0.068, HP.shade(c, 0.7)); H.mb(f, t - 0.47, t + 0.47, y0 + 0.01, y1, SK + 0.068, SK + 0.08, c);      // (proud of the plinth, which is 0.06)
+        for (const q of [[0.18, 0.95], [1.1, 1.95]]) H.mb(f, t - 0.34, t + 0.34, y0 + q[0], y0 + q[1], SK + 0.08, SK + 0.088, HP.shade(c, 0.88));
+        H.mb(f, t + 0.36, t + 0.42, 1.05, 1.17, SK + 0.08, SK + 0.138, 0xb0aea4);
         H.fb(f, t - 0.75, t + 0.75, -0.3, y0, 0, Math.min(0.9, room(f) - 0.05), CEMENT); H.platF(f, t - 0.75, t + 0.75, 0, Math.min(0.9, room(f) - 0.05), y0);
         H.fb(f, t - 0.7, t + 0.7, y1 + 0.28, y1 + 0.34, SK - 0.01, Math.min(0.62, room(f) - 0.05), 0x55524c);
         H.fix(f, "bulkhead", t + 0.95, 2.05, SK);

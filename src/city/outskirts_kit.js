@@ -170,6 +170,11 @@
     this.plats.push(p);
     return p;
   };
+  // no face of one piece in the plane of another's (facade_openings.js apart): once, before the first bucket is merged
+  Frame.prototype.apart = function* (mats, tired) {
+    const keys = Object.keys(this.bk), FO = CBZ.facadeOpenings; if (this.parted || !FO) return; this.parted = true;
+    yield* FO.apartGeosSteps(keys.map((k) => this.bk[k]), false, tired, keys.map((k) => mats[k] || k));
+  };
   // merge every bucket into one mesh each, placed by the frame
   Frame.prototype.finish = function (mats, shadow) { return this.finishSteps(mats, shadow).next().value; };
   Frame.prototype.finishSteps = function* (mats, shadow, tired) {       // (tired: it may pause between two of them, config.js CBZ.pacer)
@@ -184,6 +189,7 @@
         ox:this.ox, oy:this.oy, oz:this.oz, yaw:this.ry, role:"town" });
     }
     this.panes = this.glazedWalls = null;
+    yield* this.apart(mats, tired);
     for (const key of Object.keys(this.bk)) {
       const m = mats[key] || cmat(0x888888);
       const mesh = K.addMerged(grp, this.bk[key], m, { cast: shadow ? shadow[key] !== false : true, name: key });
@@ -1159,8 +1165,8 @@
         F.box("white", (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, sg * (HD + 0.18), len + 0.1, 0.22, 0.12, 0, 0, Math.atan2(b[1] - a[1], b[0] - a[0]));
       }
       // the door frame trim
-      F.box("white", 0, DH + 0.1, sg * (HD + 0.14), DW * 2 + 0.3, 0.2, 0.1);
-      for (const sx of [-1, 1]) F.box("white", sx * (DW + 0.08), DH / 2, sg * (HD + 0.14), 0.16, DH, 0.1);
+      F.box("white", 0, DH + 0.0975, sg * (HD + 0.14), DW * 2 + 0.3, 0.205, 0.1);      // (it and the posts stand 5 mm into the opening, over the ends of the boards)
+      for (const sx of [-1, 1]) F.box("white", sx * (DW + 0.0775), DH / 2, sg * (HD + 0.14), 0.165, DH, 0.1);
     }
     function profY(x) {                              // the gable outline's height at x
       const ax = Math.abs(x);

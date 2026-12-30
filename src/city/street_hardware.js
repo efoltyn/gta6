@@ -593,6 +593,13 @@
     if (!_litVC) { _litVC = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }); _litVC._shared = true; }
     return _litVC;
   }
+  // what lies IN the footway (a tree's grate): drawn as far forward as the footway is (streetkit.js footMat, -1 -3), or its concrete shows through
+  // the iron from five metres on
+  let _inGround = null;
+  function groundMaterial() {
+    if (!_inGround) { _inGround = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }); _inGround._shared = true; }
+    return _inGround;
+  }
   // a geometry that shares every attribute buffer with `geo` (no copy)
   function shareGeo(geo) {
     const g = new THREE.BufferGeometry();
@@ -900,7 +907,7 @@
     luminaire: luminaire, lumOffsets: lumOffsets, luminairePlain: luminairePlain, pedHeadPlain: pedHeadPlain,
     signalLens: signalLens, pedLens: pedLens, lampLens: lampLens,
     pedTexture: pedTexture,
-    hardwareMaterial: hardwareMaterial, chunked: chunked, cullSets: cullSets, resetSets: resetSets, registerMeshes: registerMeshes, setInst: setInst, CELL: CELL,
+    hardwareMaterial: hardwareMaterial, groundMaterial: groundMaterial, chunked: chunked, cullSets: cullSets, resetSets: resetSets, registerMeshes: registerMeshes, setInst: setInst, CELL: CELL,
     lightPools: lightPools, setPoolColor: setPoolColor, setPoolShape: setPoolShape, setPoolIntensity: setPoolIntensity, seatY: seatY,
   };
 })();

@@ -1396,6 +1396,7 @@
       bagA: cmat(0x16181c), bagB: cmat(0x13253b), bagC: cmat(0x3d1616), bagD: cmat(0x262e1f),
       lit: P.lamp(0xfff4dc, 0.35, 1.25, root), screen: P.lamp(0x8fc4e8, 0.55, 1.0, root), pic: CBZ.screens ? CBZ.screens.mat() : null,
     };
+    yield* P.apartSteps(Object.values(B), true);
     for (const k of Object.keys(B)) { yield* rest();
       if (k === "sign" || k === "mural" || k === "fids" || k === "plates" || k === "menu" || !B[k].length) continue;
       yield* P.merged(G, B[k], M[k] || cmat(0x808080), { cast: k !== "glass" && k !== "lit" && k !== "screen" && k !== "pic", receive: k !== "glass" && k !== "pic" });

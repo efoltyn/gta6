@@ -471,7 +471,7 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${FOGC()},smoothstep(uLim-450.0,uLim-50.0,
       }
       if(sig)C.bakePut(id,sig,{pixels:d});
     }
-    const m=new THREE.MeshLambertMaterial({map:dataTex(d,w,h,true),vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:kind==="marks"?-7:flat?-1:-2,polygonOffsetUnits:kind==="marks"?-14:flat?-2:-4});      // (marks: over a highway's deck and its paint, city/highways.js deckLayer)
+    const m=new THREE.MeshLambertMaterial({map:dataTex(d,w,h,true),vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:kind==="marks"?-8:flat?-1:-2,polygonOffsetUnits:kind==="marks"?-16:flat?-2:-4});      // (marks: over a highway's deck and its paint, and what joins it to the street, city/road_look.js layer)
     m.name="frontier-"+key;m._shared=true;return SKINS[key]=m;             // (shared: a town that is let go does not take the paint of the others with it)
   }
   function geo(pos,uv,al,idx,rgb){

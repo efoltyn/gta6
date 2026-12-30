@@ -264,6 +264,8 @@ if(smoothstep(0.16,0.44,side)<fract(sin(dot(floor(vMapUv*vec2(46.0,110.0)),vec2(
      afar (land.js woodOf, the one formula) firs stand: near ones whole, and from SWAP on their pictures, a
      few hundred to a draw, seen from any town. They pass into each other by the game's own crossfade (core/sight.js). */
   const HIGH=[-2700,2300,-3060,-1180];
+  /* (no trunk within 1.8 m of another: what a jittered row now and then puts there is one tree twice, bough in bough) */
+  const spaced=L=>{const G=new Map();return L.filter(p=>{const a=Math.floor(p.x/1.8),b=Math.floor(p.z/1.8);for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){const q=G.get((a+i)+","+(b+j));if(q&&(q.x-p.x)**2+(q.z-p.z)**2<3.24)return false;}G.set(a+","+b,p);return true;});};
   F.highWoodSteps=function*(root){
     if(!F.woodAt)return 0;
     const phone=C.deviceClass==="phone",step=phone?13:11,H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,pts={fir:[],firSnow:[]},lifts=[];
@@ -279,7 +281,7 @@ if(smoothstep(0.16,0.44,side)<fract(sin(dot(floor(vMapUv*vec2(46.0,110.0)),vec2(
       pts[F.climate(x,z).s<-1900+120*H(x,z,0x74)?"firSnow":"fir"].push({x,y,z,h:(10+10*H(x,z,0x75))*(1-.45*Math.max(0,Math.min(1,(y-120)/150))),tint:.74+.42*H(x,z,0x76)});
     }}
     for(const k in pts){
-      if(!pts[k].length)continue;yield;const pic=pictured(k);
+      if(!pts[k].length)continue;yield;pts[k]=spaced(pts[k]);const pic=pictured(k);
       for(const m of lay(root,k,shape(k),nearOf(k),pts[k],240,"Frontier wood"))if(pic){m.userData.drawDist=NEAR;m.userData.farLod="near";}
       if(pic){yield;growFar(root,k,pts[k],null,true);}
     }
@@ -376,6 +378,6 @@ if(smoothstep(0.16,0.44,side)<fract(sin(dot(floor(vMapUv*vec2(46.0,110.0)),vec2(
       (W.rare&&H(x,z,0x56)<W.rare.share?rare:pts).push({x,y,z,h,tint:LOW[W.kind]?.6+.8*H(x,z,0x57):.78+.44*H(x,z,0x57)});
     }}
     yield;for(const p of rare)p.h=W.rare.h[0]+(W.rare.h[1]-W.rare.h[0])*H(p.x,p.z,0x58);
-    return{W,pts,rare};
+    return LOW[W.kind]?{W,pts,rare}:{W,pts:spaced(pts),rare:spaced(rare)};
   }
 })(window.CBZ);

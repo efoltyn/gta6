@@ -196,7 +196,7 @@
   const TEX = new Set(Object.keys(KINDS).filter((k) => KINDS[k]));
   /* (paint over the mean of its canvas goes past white: what is written is a share of LOUD, and the material multiplies it back) */
   const LOUD = 3;
-  function Buf() { this.n = 0; this.room(900); }
+  function Buf() { this.n = 0; this.R = []; this.room(900); }
   Buf.prototype.room = function (cap) { const g = (a, K, k) => { const q = new K(cap * k); if (a) q.set(a); return q; }; this.cap = cap; this.p = g(this.p, Float32Array, 3); this.q = g(this.q, Int8Array, 3); this.u = g(this.u, Float32Array, 2); this.c = g(this.c, Uint16Array, 3); };
   function Bag(far) { this.far = !!far; this.b = Object.create(null); this.tris = 0; }
   Bag.prototype.bucket = function (key) {
@@ -246,12 +246,21 @@
     const sk = (o && o.skip) || (y0 < 0.03 ? "b" : ""), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, c = o && o.ry ? Math.cos(o.ry) : 1, s = o && o.ry ? Math.sin(o.ry) : 0;
     const q = (x, y, z) => { const a = x - cx, b = z - cz; return [cx + a * c + b * s, y, cz - a * s + b * c]; };
     const A = q(x0, y0, z0), B = q(x1, y0, z0), D = q(x1, y0, z1), E = q(x0, y0, z1), a = q(x0, y1, z0), b = q(x1, y1, z0), d = q(x1, y1, z1), e = q(x0, y1, z1);
+    const G = this.far ? null : this.bucket(key), n0 = G && G.n;
     if (sk.indexOf("z") < 0) this.quad(key, col, B, A, a, b, o);
     if (sk.indexOf("Z") < 0) this.quad(key, col, E, D, d, e, o);
     if (sk.indexOf("x") < 0) this.quad(key, col, A, E, e, a, o);
     if (sk.indexOf("X") < 0) this.quad(key, col, D, B, b, d, o);
     if (sk.indexOf("t") < 0) this.quad(key, col, e, d, b, a, o);
     if (sk.indexOf("b") < 0) this.quad(key, col, A, B, D, E, o);
+    if (G) G.R.push(n0, G.n, col);
+  };
+  // no face of one box in the plane of another's (city/facade_openings.js apart): once, when all of it is drawn
+  // (fixed: what the shells inside it are made of, by city/buildings.js, boxes in the plan's frame)
+  Bag.prototype.apart = function* (fixed) {
+    if (this.far || !C.facadeOpenings) return; const L = []; for (const q of fixed || []) L.push(null, q, 0, 0, -1);
+    for (const k in this.b) { const B = this.b[k]; for (let i = 0; i < B.R.length; i += 3) L.push(B.p, B.q, B.R[i], B.R[i + 1], k + B.R[i + 2]); B.R.length = 0; }
+    yield* C.facadeOpenings.apartSteps(L, false, C.pacer ? C.pacer(3) : null);
   };
   // a thing turned on a lathe: profile [[r, y], ...] from the foot up
   Bag.prototype.lathe = function (key, col, x, z, prof, seg, o) {
@@ -650,7 +659,7 @@
     const kind = B.stuff("F")[0];
     const front = o.door || "F", door = Object.assign({}, PLAIN, o.portal), wide = B.portalFit(front, door).W;
     B.front = { a0: -wide, a1: wide, y0: -1, y1: DH + 0.1 };                 // (no plinth runs across it)
-    const opts = { facade: "office", house: true, ownFace: true, stairs: false, retail: false, fh: B.fh, parapet: B.par, glassKind: "clear",
+    const opts = { facade: "office", house: true, ownFace: true, keepPlanes: true, stairs: false, retail: false, fh: B.fh, parapet: B.par, glassKind: "clear",
       dress: { style: "mansion", M: { col: kind[2], frame: o.frame, style: o.style, door: o.doorCol != null ? shade(o.doorCol, 0.45) : null, trimCol: o.trimCol, plate: door.plate || wide + 0.32,
         wins: B.wins.map((q) => ({ s: face[q.f].s, k: q.k, t: q.a * face[q.f].g, w: q.w, y0: q.y0, y1: q.y1, style: q.style })) } },
       ways: B.ways.map((q) => ({ s: face[q.f].s, k: q.k, t: q.a * face[q.f].g, w: q.w, h: q.h, leaf: q.leaf, col: q.col })),
@@ -660,6 +669,9 @@
     if (C.cityMakeBuilding.steps) { const it = C.cityMakeBuilding.steps.apply(null, args); let r = it.next(); while (!r.done) { yield; r = it.next(); } b = r.value; } else b = C.cityMakeBuilding.apply(null, args);
     if (!b) return B;
     B.b = b; b.name = o.name || rec.name; b.mansion = rec.id;
+    { const u = Math.cos(E.ry), v = Math.sin(E.ry), X = (b.ox || 0) - E.X, Z = (b.oz || 0) - E.Z, L = E.shells || (E.shells = []);
+      for (const q of b.fixedPlanes || []) { const x0 = (q[0] + X) * u - (q[4] + Z) * v, x1 = (q[1] + X) * u - (q[5] + Z) * v, z0 = (q[0] + X) * v + (q[4] + Z) * u, z1 = (q[1] + X) * v + (q[5] + Z) * u; L.push([Math.min(x0, x1), Math.max(x0, x1), q[2], q[3], Math.min(z0, z1), Math.max(z0, z1)]); }
+      b.fixedPlanes = null; }
     const inv = {}; for (const f in face) inv[face[f].s] = [f, face[f].g];
     const hole = (s, t0, t1, y0, y1, e) => { const [f, g] = inv[s]; B.holes.push(Object.assign({ f: f, a0: Math.min(t0 * g, t1 * g), a1: Math.max(t0 * g, t1 * g), y0: y0, y1: y1 }, e)); };
     for (const p of b.openings || []) hole(p.s, p.t0, p.t1, p.y0, p.y1, { win: true, k: p.k });
@@ -1062,8 +1074,10 @@
   // where the wheels go: two bare lines 1.56 m apart, darker, the crown between them loose and pale; e: how far from the middle
   const ruts = (e) => { const d = Math.abs(Math.abs(e) - 0.78); return d < 0.42 ? 0.8 + 0.2 * (d / 0.42) * (d / 0.42) : Math.abs(e) < 0.36 ? 1.08 : 1; };
   const cuts = (a, b, s) => { const n = Math.max(1, Math.round((b - a) / s)), L = []; for (let i = 0; i <= n; i++) L.push(a + (b - a) * i / n); return L; };
+  // (what is laid on the ground, sheet by sheet: each goes over the ones it laps, FO.lay)
+  const sheet = (E, key, n0) => { const B = E.g.b[key]; if (B && B.n > n0) (E.sheets || (E.sheets = [])).push([B, n0, B.n]); }, now = (E, key) => (E.g.b[key] ? E.g.b[key].n : 0);
   P.ground = function (key, col, x0, x1, z0, z1, y) {
-    const Y = y != null ? y : GY[key] || 0.05, G = this.g, s = (CELL[key] || 99) * (PHONE ? 2 : 1);
+    const Y = y != null ? y : GY[key] || 0.05, G = this.g, n0 = now(this, key), s = (CELL[key] || 99) * (PHONE ? 2 : 1);
     if (LOOSE[key]) this.laid.push({ key: key, y: Y, x0: x0, x1: x1, z0: z0, z1: z1 }); else if (key === "pave") this.paved.push([x0, x1, z0, z1]);
     if (this.far) return G.face(key, col, [x0, Y, z0], [x1, Y, z0], [x1, Y, z1], [x0, Y, z1], 0, 1, 0);
     // a rectangle no wider than a drive is one
@@ -1071,20 +1085,22 @@
     const o = way ? { tint: d > w ? (x) => ruts(x - mx) : (x, z) => ruts(z - mz) } : undefined, at = [0.36, 0.78, 1.2], side = (a, b, m) => [a].concat(at.map((q) => m - q).reverse(), at.map((q) => m + q), [b]);
     const X = way && d > w ? side(x0, x1, mx) : cuts(x0, x1, s), Z = way && w >= d ? side(z0, z1, mz) : cuts(z0, z1, s);
     for (let i = 0; i + 1 < X.length; i++) for (let j = 0; j + 1 < Z.length; j++) { const a = [X[i], Y, Z[j]], b = [X[i + 1], Y, Z[j]], c = [X[i + 1], Y, Z[j + 1]], e = [X[i], Y, Z[j + 1]]; if (i + j & 1) { G.tri(key, col, a, e, c, o); G.tri(key, col, a, c, b, o); } else { G.tri(key, col, a, e, b, o); G.tri(key, col, b, e, c, o); } }
+    sheet(this, key, n0);
   };
   P.round = function (key, col, x, z, r, y, r0) {
     if (key === "lawn" && y > 0.07) key = "turf";
-    const Y = y != null ? y : GY[key] || 0.05, G = this.g;
+    const Y = y != null ? y : GY[key] || 0.05, G = this.g, n0 = now(this, key);
     if (LOOSE[key]) this.laid.push({ key: key, y: Y, x: x, z: z, r: r, r0: r0 || 0 }); else if (key === "turf") this.isles.push([x, z, r, y]);
     if (this.far || !CELL[key]) return G.disc(key, col, x, z, r, Y, this.far ? 14 : 36, r0);
     // (round and round: the way the cars take about the island)
     const R = cuts(r0 || 0, r, CELL[key] * (PHONE ? 2 : 1) * 0.8), n = PHONE ? 24 : 40, m = r - 2.7, o = LOOSE[key] && r > 6 ? { tint: (a, b) => ruts(Math.hypot(a - x, b - z) - m) } : undefined;
     if (o) { for (const q of [-1.2, -0.78, -0.36, 0.36, 0.78, 1.2]) R.push(m + q); R.sort((a, b) => a - b); }
     for (let j = 0; j + 1 < R.length; j++) { if (R[j + 1] - R[j] < 0.04) { R[j + 1] = R[j]; continue; } for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, b = (i + 1) / n * Math.PI * 2, p = (t, q) => [x + Math.cos(t) * q, Y, z + Math.sin(t) * q]; if (R[j] > 0.01) G.tri(key, col, p(a, R[j]), p(b, R[j]), p(b, R[j + 1]), o); G.tri(key, col, p(a, R[j]), p(b, R[j + 1]), p(a, R[j + 1]), o); } }
+    sheet(this, key, n0);
   };
   // a way along points, `half` wide each side, its corners eased. One that comes in from outside begins at the road
   P.strip = function (key, col, pts, half, y) {
-    const Y = y != null ? y : GY[key], S = [], G = this.g, D = this.rec.D;
+    const Y = y != null ? y : GY[key], S = [], G = this.g, n0 = now(this, key), D = this.rec.D;
     if (D && D.road && pts[0][1] < D.gate[1] - 4) pts = [[pts[0][0], D.gate[1] - D.road]].concat(pts.slice(1));
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i], a = pts[i - 1], b = pts[i + 1]; if (!a || !b) { S.push(p); continue; }
@@ -1103,6 +1119,7 @@
       if (o) o.tint = (x, z) => (x === a[0] && z === a[2] || x === d[0] && z === d[2] ? ka : kb);
       G.face(key, col, a, b, c, d, 0, 1, 0, o || undefined);
     }
+    sheet(this, key, n0);
   };
   /* THE EDGE OF A GRAVEL OR SETT WAY: a stone kerb, a hand wide and a thumb proud, wherever it meets grass or beds; none across
      the gate, through another piece of the drive, along a terrace or under a house. Laid last, when all of it is known. */
@@ -1490,6 +1507,8 @@
     g.name = "mansion-" + rec.id; g.userData.dynamic = true; g.position.set(E.X, 0, E.Z); g.rotation.y = E.ry; plantOwn(E); E.kerbs();
     // the foot of a wall the design gave none
     for (const id in E.blocks) { const B = E.blocks[id]; if (B.base) continue; const [, k, c] = B.stuff("F")[0], stone = /brick|ashlar|rubble|concrete|earth/.test(k); B.belt(stone ? k : "paint", stone ? shade(c, 0.78) : 0x8f8a80, 0, 0.3, CLAD + 0.05); }
+    if (C.facadeOpenings && E.sheets && !E.far) C.facadeOpenings.lay(E.sheets.map(([B, a, b]) => ({ P: B.p, a: a, b: b }))); E.sheets = null; yield;
+    yield* E.g.apart(E.shells); E.shells = null;
     for (const key in E.g.b) { const m = new T.Mesh(E.g.geo(key), matOf(key)); m.name = "mansion-" + key; m.castShadow = !LAID[key] && key !== "glass" && key !== "lamp" && key !== "wire"; m.receiveShadow = key !== "lamp"; if (key === "glass") m.renderOrder = 2; if (LAID[key]) m.userData.terrain = true; E.g.b[key] = null; g.add(m); yield; }
     if (!C.FRONTIER) plantNear(E, g);
     root.add(g); g.updateMatrixWorld(true); yield;

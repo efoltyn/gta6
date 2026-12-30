@@ -384,6 +384,17 @@
     _hwyDetailChunks.length = w;
     if (CBZ.roadJoins && CBZ.roadJoins.forget) CBZ.roadJoins.forget(rec);
   }
+  // do two lines of points come within `d` metres of each other?
+  function meets(P, Q, d) {
+    const off = function (p, a, b) { const ux = b.x - a.x, uz = b.z - a.z, t = Math.max(0, Math.min(1, ((p.x - a.x) * ux + (p.z - a.z) * uz) / (ux * ux + uz * uz || 1))); return Math.hypot(p.x - a.x - ux * t, p.z - a.z - uz * t); };
+    const side = function (a, b, c) { return (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x); };
+    for (let i = 1; i < P.length; i++) for (let j = 1; j < Q.length; j++) {
+      const a = P[i - 1], b = P[i], c = Q[j - 1], e = Q[j];
+      if (off(a, c, e) < d || off(b, c, e) < d || off(c, a, b) < d || off(e, a, b) < d) return true;
+      if (side(a, b, c) * side(a, b, e) < 0 && side(c, e, a) * side(c, e, b) < 0) return true;
+    }
+    return false;
+  }
   CBZ.buildHighway = function (root, opts) {
     opts = opts || {};
     const cityRoads = opts.cityRoads || (CBZ.city && CBZ.city.roads) || null;
@@ -410,9 +421,22 @@
       const P = r.spec.path;
       return P.length === path.length && Math.abs(r.half - half) < 0.01 && P.every(function (q, i) { return Math.hypot(q.x - path[i].x, q.z - path[i].z) < 0.5; });
     });
-    if (slot < 0) slot = _highways.length; else forget(_highways[slot]);
+    const was = slot < 0 ? null : _highways[slot];
+    if (slot < 0) slot = _highways.length; else forget(was);
     // tiny deterministic depth layer: separate builders meet at one elevation
-    const deckY = 0.085 + ((slot % 7) * 0.0008);
+    // (one that no deck it meets has: dealt round by number, the first and the eighth lay in one plane where they crossed)
+    let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+    for (const p of path) {
+      minX = Math.min(minX, p.x - half); maxX = Math.max(maxX, p.x + half);
+      minZ = Math.min(minZ, p.z - half); maxZ = Math.max(maxZ, p.z + half);
+    }
+    let step = was ? was.step : slot % 7;
+    if (!was) {
+      const met = new Set();
+      for (const r of _highways) { const f = r.footprint; if (f.maxX > minX - 2 && f.minX < maxX + 2 && f.maxZ > minZ - 2 && f.minZ < maxZ + 2 && meets(path, r.spec.path, half + r.half + 2)) met.add(r.step); }
+      for (let i = 0; i < 7 && met.has(step); i++) step = (step + 1) % 7;
+    }
+    const deckY = 0.085 + step * 0.0008;
     const heightAt = typeof opts.heightAt === "function" ? opts.heightAt : null;
     function gradeAt(x, z) { return (heightAt ? heightAt(x, z) : 0) + deckY; }
 
@@ -423,11 +447,6 @@
 
     let totLen = 0;
     for (let i = 0; i < path.length - 1; i++) totLen += Math.hypot(path[i + 1].x - path[i].x, path[i + 1].z - path[i].z);
-    let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
-    for (const p of path) {
-      minX = Math.min(minX, p.x - half); maxX = Math.max(maxX, p.x + half);
-      minZ = Math.min(minZ, p.z - half); maxZ = Math.max(maxZ, p.z + half);
-    }
 
     // ---- DRIVABLE RECORDS (unchanged contract: axis-aligned legs) ----------
     const builtRoads = [];
@@ -458,7 +477,7 @@
 
     const rec = {
       group,
-      deckTop: gradeAt,
+      deckTop: gradeAt, step: step,
       footprint: { minX, maxX, minZ, maxZ },
       length: totLen, deckY: deckY, width: width, half: half,
       roads: builtRoads,
@@ -469,7 +488,7 @@
         // deck depth order (road_look.js layer), same cycle as deckY. It
         // starts at 0.5, not 0: without an offset a deck seen from the air
         // lost to the ground's own road bed 8 cm under it.
-        layer: 0.5 + (slot % 7) * 0.4,
+        layer: 0.5 + step * 0.4,
         bank: smooth && !heightAt && !isDirt && opts.bank !== false,
         // a free end that is a turning circle; a deck that is a BRIDGE where
         // it has water on both sides (city/roadbridges.js)

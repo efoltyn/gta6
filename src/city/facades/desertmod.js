@@ -85,9 +85,9 @@
         if (op.door) continue;
         const o = op.s === df.s && op.t1 > stoneT0 && op.t0 < stoneT1 ? SK + 0.08 : SK;
         H.fb(op.f, op.t0 - 0.04, op.t1 + 0.04, op.y0 - 0.055, op.y0 - 0.012, SK - 0.01, o + 0.05, STEEL);
-        H.mb(op.f, op.t0 - 0.025, op.t0, op.y0 - 0.012, op.y1 + 0.025, o - 0.02, o + 0.018, STEEL);
-        H.mb(op.f, op.t1, op.t1 + 0.025, op.y0 - 0.012, op.y1 + 0.025, o - 0.02, o + 0.018, STEEL);
-        H.mb(op.f, op.t0, op.t1, op.y1, op.y1 + 0.025, o - 0.02, o + 0.018, STEEL);
+        H.mb(op.f, op.t0 - 0.025, op.t0 + 0.003, op.y0 - 0.012, op.y1 + 0.025, o - 0.02, o + 0.018, STEEL);
+        H.mb(op.f, op.t1 - 0.003, op.t1 + 0.025, op.y0 - 0.012, op.y1 + 0.025, o - 0.02, o + 0.018, STEEL);
+        H.mb(op.f, op.t0, op.t1, op.y1 - 0.003, op.y1 + 0.025, o - 0.02, o + 0.018, STEEL);
         // an eyebrow over a window the roof does not shade
         if (op.k < ST - 1 && op.f.s !== (df.s ^ 1) && op.t1 - op.t0 > 1.2) H.mb(op.f, op.t0 - 0.2, op.t1 + 0.2, op.y1 + 0.12, op.y1 + 0.2, SK, SK + 0.5, white);
       }

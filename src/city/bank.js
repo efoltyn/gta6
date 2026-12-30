@@ -2150,12 +2150,12 @@
     // surround photographed as scaffolding round the door.
     for (const s of [-1, 1]) {
       vbox(f, 0.40, DH + 0.42, 0.58, M2.steel, s * (DW / 2 + 0.20), (DH + 0.42) / 2, 0);
-      vbox(f, 0.16, DH + 0.42, 0.16, M2.steelL, s * (DW / 2 + 0.20), (DH + 0.42) / 2, 0.26);
+      vbox(f, 0.16, DH + 0.414, 0.16, M2.steelL, s * (DW / 2 + 0.20), (DH + 0.414) / 2, 0.266);
       vbox(f, 0.44, 0.10, 0.62, M2.steelD, s * (DW / 2 + 0.20), DH + 0.36, 0);   // pier cap
     }
-    vbox(f, DW + 1.00, 0.34, 0.58, M2.steel, 0, DH + 0.25, 0);
-    vbox(f, DW + 1.00, 0.14, 0.16, M2.steelL, 0, DH + 0.25, 0.26);
-    vbox(f, DW + 1.00, 0.08, 0.58, M2.steelL, 0, 0.04, 0);          // sill plate
+    vbox(f, DW + 0.99, 0.34, 0.572, M2.steel, 0, DH + 0.25, 0);           // (each lies back of what it passes behind: no two in one plane)
+    vbox(f, DW + 0.98, 0.14, 0.16, M2.steelL, 0, DH + 0.25, 0.273);
+    vbox(f, DW + 1.00, 0.08, 0.59, M2.steelL, 0, 0.04, 0);          // sill plate
     grp.add(f);
     return f;
   }
@@ -2367,8 +2367,8 @@
     const lw = Math.min(1.5, Math.max(0.7, v.rw - 1.4));
     const lh = sizeAcross(lw, 0.20);
     const lt2 = sizeAcross(lw - 0.14, 0.10);
-    b.lbox(lp.x, floorY + WH - 0.09, lp.z, lh.w, 0.10, lh.d, 0x9aa3ae, { cast: false });
-    b.lbox(lp.x, floorY + WH - 0.17, lp.z, lt2.w, 0.05, lt2.d, 0xdfe9ff, { emissive: 0xbcd0ff, ei: 0.95, cast: false });
+    b.lbox(lp.x, floorY + WH - 0.115, lp.z, lh.w, 0.10, lh.d, 0x9aa3ae, { cast: false });
+    b.lbox(lp.x, floorY + WH - 0.19, lp.z, lt2.w, 0.05, lt2.d, 0xdfe9ff, { emissive: 0xbcd0ff, ei: 0.95, cast: false });
     v.roomTag = P(v.rd * 0.5, 0);
   }
 

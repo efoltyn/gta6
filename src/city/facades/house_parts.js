@@ -124,7 +124,8 @@
      is round enough. */
   const HAIR = 0.055;
   function Mesh3(lite) {
-    const P = [], N = [], C = [], X = [];
+    const P = [], N = [], C = [], X = [], R = [];                  // (R: the boxes, and the sheets that are no box's, for apart)
+    let boxed = false;
     const grade = function (h) { return CBZ.cityGradeHex ? CBZ.cityGradeHex(h) : h; };
     const M = { count: function () { return X.length / 3; } };
     // pts: a convex polygon; n: roughly the way it faces; k: a shade a corner, or one, or none
@@ -145,6 +146,10 @@
         P.push(q[0], q[1], q[2]); N.push(nx, ny, nz); C.push(Math.min(1, r * kk), Math.min(1, gg * kk), Math.min(1, b * kk));
       }
       for (let i = 1; i < pts.length - 1; i++) { if (flip > 0) X.push(i0, i0 + i, i0 + i + 1); else X.push(i0, i0 + i + 1, i0 + i); }
+      if (!boxed && Math.max(Math.abs(nx), Math.abs(ny), Math.abs(nz)) > 0.999) {
+        const b6 = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9]; for (const q of pts) for (let a = 0; a < 3; a++) { b6[a * 2] = Math.min(b6[a * 2], q[a]); b6[a * 2 + 1] = Math.max(b6[a * 2 + 1], q[a]); }
+        R.push(null, b6, 0, 0, col);
+      }
       return [nx, ny, nz];
     };
     // a round (seg sides) member from a to b, its end at b closed when cap
@@ -180,15 +185,21 @@
         const e = X1 + Y1 + Z1 - Math.min(X1, Y1, Z1) - Math.max(X1, Y1, Z1) > 0.08 ? HAIR : 0.012;      // (a stick keeps its sides)
         if (Math.min(Y1, Z1) < e) skip += "x-x+"; if (Math.min(X1, Z1) < e) skip += "y-y+"; if (Math.min(X1, Y1) < e) skip += "z-z+";
       }
+      const v0 = P.length / 3; boxed = true;
       if (skip.indexOf("x-") < 0) M.poly([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0], col);
       if (skip.indexOf("x+") < 0) M.poly([[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], [1, 0, 0], col);
       if (skip.indexOf("y-") < 0) M.poly([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0], col);
       if (skip.indexOf("y+") < 0) M.poly([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], [0, 1, 0], col);
       if (skip.indexOf("z-") < 0) M.poly([[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], [0, 0, -1], col);
       if (skip.indexOf("z+") < 0) M.poly([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1], col);
+      boxed = false; R.push(P, N, v0, P.length / 3, col);
     };
-    M.geometry = function () {
-      const T = window.THREE, G = new T.BufferGeometry(), n = P.length / 3;
+    // boards: [x, y, z, w, h, d, colour] of the house's boxes, drawn by another hand (city/buildings.js lbox)
+    M.geometry = function (boards) {
+      const T = window.THREE, G = new T.BufferGeometry(), n = P.length / 3, own = R.length;
+      for (const r of boards || []) R.push(null, [r[0] - r[3] / 2, r[0] + r[3] / 2, r[1] - r[4] / 2, r[1] + r[4] / 2, r[2] - r[5] / 2, r[2] + r[5] / 2], 0, 0, r[6]);
+      if (CBZ.facadeOpenings) CBZ.facadeOpenings.apart(R);                                         // (no box's face in the plane of another's, or of a sheet or board of the house)
+      M.stands = function () { return CBZ.facadeOpenings ? CBZ.facadeOpenings.standing(R, own) : []; };      // (every piece as it stands now, a box each)
       G.setAttribute("position", new T.BufferAttribute(new Float32Array(P), 3));
       G.setAttribute("normal", new T.BufferAttribute(new Float32Array(N), 3));
       G.setAttribute("color", new T.BufferAttribute(new Float32Array(C), 3));
@@ -310,7 +321,8 @@
       const ox = ctx.ox, oz = ctx.oz;
       let host = ctx.group || null;
       if (mesh.count()) {
-        const m = ctx.part(mesh.geometry(), 0xffffff, 0, 0, 0);
+        const m = ctx.part(mesh.geometry(ctx.boards ? ctx.boards() : null), 0xffffff, 0, 0, 0);
+        if (ctx.stands) ctx.stands(mesh.stands());
         if (m) {
           m.material = CBZ.cmat ? CBZ.cmat(0xffffff, { vc: true }) : m.material;
           if (!m.material.vertexColors) m.material = HP.vcMat();

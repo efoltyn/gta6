@@ -45,10 +45,11 @@
   function mat() { return _mat || (_mat = new T.MeshLambertMaterial({ vertexColors: true })); }
   function bucket(b) {
     let k = OPEN.get(b);
-    if (!k) { k = { p: new Float32Array(9216), n: new Float32Array(9216), c: new Float32Array(9216), at: 0, inst: Object.create(null) }; OPEN.set(b, k); }
+    if (!k) { k = { p: new Float32Array(9216), n: new Float32Array(9216), c: new Float32Array(9216), at: 0, r: [], inst: Object.create(null) }; OPEN.set(b, k); }
     return k;
   }
   function toGeo(k) {
+    if (CBZ.facadeOpenings) { const L = []; for (let i = 0; i < k.r.length; i += 3) L.push(k.p, k.n, k.r[i], k.r[i + 1], k.r[i + 2]); CBZ.facadeOpenings.apart(L, true); }      // (no part's face in the plane of another's)
     const g = new T.BufferGeometry();
     g.setAttribute("position", new T.BufferAttribute(k.p.slice(0, k.at), 3));
     g.setAttribute("normal", new T.BufferAttribute(k.n.slice(0, k.at), 3));
@@ -157,7 +158,7 @@
       N[o] = nx * l; N[o + 1] = ny * l; N[o + 2] = nz * l;
       C[o] = r; C[o + 1] = g; C[o + 2] = b;
     }
-    k.at = o;
+    k.r.push(k.at / 3, o / 3, hex); k.at = o;
   }
 
   /* A PEN: a piece is authored in its own frame (a = across, y = up from the
@@ -364,19 +365,19 @@
     if (chh >= cw * 0.95) {
       // a portrait: coat, collar, head, a pale column of light behind
       const coat = [0x1f2630, 0x2b1d1a, 0x1e2a22, 0x30281c, 0x241f2e][k], skin = [0xcd9f85, 0xbc8e71, 0xd6aa92, 0xac7e61, 0xc6987c][k];
-      P.box(shade(ground, 1.35), cw * 0.2, cy + chh * 0.25, 0.014, cw * 0.28, chh * 0.7, 0.012);
-      P.geo(coat, gExtrude("bustsil", [[-0.5, 0], [0.5, 0], [0.42, 0.34], [0.2, 0.47], [-0.2, 0.47], [-0.42, 0.34]], 0.01), 0, cy, 0.018, cw * 0.82, chh, 1);
-      P.box(0xe8e2d4, 0, cy + chh * 0.4, 0.024, cw * 0.1, chh * 0.09, 0.006);
-      P.ball(skin, 0, cy + chh * 0.62, 0.022, cw * 0.15, chh * 0.16, 0.008, 10);
-      P.ball(shade(coat, 0.8), 0, cy + chh * 0.71, 0.021, cw * 0.16, chh * 0.09, 0.008, 10);
+      P.box(shade(ground, 1.35), cw * 0.2, cy + chh * 0.25, 0.018, cw * 0.28, chh * 0.7, 0.012);      // (six millimetres and more from layer to layer: at two they ran into each other from across a hall)
+      P.geo(coat, gExtrude("bustsil", [[-0.5, 0], [0.5, 0], [0.42, 0.34], [0.2, 0.47], [-0.2, 0.47], [-0.42, 0.34]], 0.01), 0, cy, 0.024, cw * 0.82, chh, 1);
+      P.box(0xe8e2d4, 0, cy + chh * 0.4, 0.037, cw * 0.1, chh * 0.09, 0.006);
+      P.ball(skin, 0, cy + chh * 0.62, 0.035, cw * 0.15, chh * 0.16, 0.008, 10);
+      P.ball(shade(coat, 0.8), 0, cy + chh * 0.71, 0.028, cw * 0.16, chh * 0.09, 0.008, 10);
     } else {
       // a landscape: sky, far hills, near hill, water or a field, a sun
       const sky = [0x8fa9bd, 0xb7a58a, 0x7f96a6, 0xa9b6b0, 0x93a0b4][k], land = [0x56633f, 0x6a5a3a, 0x3f5a4a, 0x5f6a48, 0x4a5540][k];
-      P.box(sky, 0, cy + chh * 0.4, 0.014, cw, chh * 0.6, 0.012);
-      P.box(shade(sky, 1.15), 0, cy + chh * 0.4, 0.016, cw, chh * 0.16, 0.012);
-      P.geo(shade(land, 1.25), gExtrude("hillA", [[-0.5, 0], [0.5, 0], [0.5, 0.18], [0.28, 0.42], [0.02, 0.2], [-0.2, 0.5], [-0.5, 0.22]], 0.01), 0, cy + chh * 0.3, 0.018, cw, chh * 0.5, 1);
-      P.geo(land, gExtrude("hillB", [[-0.5, 0], [0.5, 0], [0.5, 0.5], [0.2, 0.3], [-0.1, 0.44], [-0.5, 0.12]], 0.01), 0, cy, 0.022, cw, chh * 0.62, 1);
-      P.ball(0xf2e2b0, -cw * 0.24, cy + chh * 0.78, 0.018, chh * 0.07, chh * 0.07, 0.006, 10);
+      P.box(sky, 0, cy + chh * 0.4, 0.018, cw, chh * 0.6, 0.012);
+      P.box(shade(sky, 1.15), 0, cy + chh * 0.4, 0.024, cw, chh * 0.16, 0.012);
+      P.geo(shade(land, 1.25), gExtrude("hillA", [[-0.5, 0], [0.5, 0], [0.5, 0.18], [0.28, 0.42], [0.02, 0.2], [-0.2, 0.5], [-0.5, 0.22]], 0.01), 0, cy + chh * 0.3, 0.027, cw, chh * 0.5, 1);
+      P.geo(land, gExtrude("hillB", [[-0.5, 0], [0.5, 0], [0.5, 0.5], [0.2, 0.3], [-0.1, 0.44], [-0.5, 0.12]], 0.01), 0, cy, 0.034, cw, chh * 0.62, 1);
+      P.ball(0xf2e2b0, -cw * 0.24, cy + chh * 0.78, 0.024, chh * 0.07, chh * 0.07, 0.006, 10);
     }
     // the picture light: an arm off the wall, a brass hood, the lamp under it
     P.rod(C.brass, 0, y0 + hgt + 0.02, 0.01, 0, y0 + hgt + 0.1, 0.14, 0.008, 5);
@@ -538,7 +539,7 @@
       // the lid: a board sloped down toward the sitter, a gallery along its far edge
       P.box(C.mahogL, 0, 0.705, f0 + 0.01, 1.04, 0.025, 0.5, 0, -0.1);
       P.box(C.mahog, 0, 0.7, f0 + 0.2, 1.04, 0.07, 0.07);
-      P.box(0x2f4a3a, 0, 0.722, f0 - 0.02, 0.6, 0.004, 0.34, 0, -0.1);    // a leather writing surface
+      P.box(0x2f4a3a, 0, 0.726, f0 - 0.02, 0.6, 0.006, 0.34, 0, -0.1);    // a leather writing surface
       P.box(C.brass, 0.3, 0.77, f0 + 0.2, 0.2, 0.035, 0.012);             // nameplate
       P.bar(C.dark, -0.34, 0.77, f0 + 0.2, -0.34, 0.98, f0 + 0.1, 0.012, 0.012);
       P.box(C.dark, -0.34, 0.97, f0 + 0.085, 0.028, 0.028, 0.04);
@@ -1254,7 +1255,7 @@
     for (const s of [-1, 1]) RP.box(C.gilt, s * (hw2 + 0.98), yb + HC - 0.42, 0.24, 0.8, 0.16, 0.2);
     RP.box(CV.marble, 0, yb + HC, 0.5, 2 * aw + 0.9, 0.42, 1.0);
     RP.box(C.gilt, 0, yb + HC + 0.14, 1.004, 2 * aw + 0.5, 0.1, 0.012);
-    RP.box(CV.marble, 0, yb + HC + 0.42, 0.56, 2 * aw + 1.3, 0.16, 1.16);
+    RP.box(CV.marble, 0, yb + HC + 0.42, 0.5675, 2 * aw + 1.3, 0.16, 1.145);
     if (H2 - (yb + HC + 0.58) > 1.2) {
       const W = 2 * aw + 1.3, ph = Math.min(0.2, (H2 - (yb + HC + 0.58) - 0.3) / W);
       RP.geo(CV.marble, gExtrude("pedi|" + Math.round(ph * 100), [[-0.5, 0], [0.5, 0], [0, ph]], 1), 0, yb + HC + 0.58, 0.04, W, W, 1.0);

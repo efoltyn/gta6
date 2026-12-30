@@ -2425,6 +2425,7 @@
           ld.push(PARTS.put(new THREE.BoxGeometry(0.17, 1.9, 0.012), cxp - DW / 2 + 0.08, 0.98, zm2 - 0.2));
           ld.push(PARTS.put(new THREE.BoxGeometry(0.03, 0.6, 0.8), cxp + DW / 2 - 0.02, 1.5, zm2));
           ll.push(PARTS.put(new THREE.BoxGeometry(0.5, 0.03, 0.9), cxp, DH - 0.02, zm2));
+          PARTS.apart([lw, ld, ls, ll]);
           PARTS.addMerged(root, lw, PARTS.plasterMat(0x848078), {});
           PARTS.addMerged(root, ld, cmat(0x2b3037), {});
           PARTS.addMerged(root, ls, PARTS.steelMat(0x8c9298), {});
@@ -2529,6 +2530,7 @@
             steel.push(PARTS.member(qx, y, qz, B[0] + o2[0] * e[1], y, B[2] + o2[1] * e[1], e[2], e[3]));
           }
         }
+        PARTS.apart([treads, steel]);
         PARTS.addMerged(root, treads, cmat(0x4d535a), { cast: true });
         PARTS.addMerged(root, steel, cmat(0x9aa1a8), { cast: true });
       }
@@ -2570,6 +2572,7 @@
           const px = new THREE.BoxGeometry(0.56, 0.32, 0.01); px.rotateX(-0.25); px.translate(mx, CAB_Y + 1.1, DESK_Z - 0.195);
           cLit.push(px);
         }
+        PARTS.apart([cDark, cTop, cLit]);
         PARTS.addMerged(root, cDark, cmat(0x2f353c), {});
         PARTS.addMerged(root, cTop, cmat(0x1f2327), {});
         PARTS.addMerged(root, cLit, mat(0x1d5f74, { emissive: 0x3fc6e6, ei: 0.6 }), {});
@@ -2615,6 +2618,7 @@
             for (let k = 0; k <= n; k++) cs.push(PARTS.put(new THREE.BoxGeometry(0.045, 1.05, 0.045), sd[0] + (sd[2] - sd[0]) * k / n, CAB_Y + 0.525, sd[1] + (sd[3] - sd[1]) * k / n));
           }
         }
+        PARTS.apart([cs, cd2, cf, cl]);
         PARTS.addMerged(root, cs, PARTS.steelMat(0x8c9298), {});
         PARTS.addMerged(root, cd2, cmat(0x2b3037), {});
         PARTS.addMerged(root, cf, cmat(0x1b2230), {});
@@ -2868,6 +2872,7 @@
         }
         const grp = new THREE.Group();
         grp.position.set(x, 0, z); grp.rotation.y = yaw;
+        PARTS.apart([ramp, kerb]);
         PARTS.addMerged(grp, ramp, PARTS.concreteMat(0xa9a59b), {});
         PARTS.addMerged(grp, kerb, PARTS.concreteMat(0x8f8b83), { cast: true });
         root.add(grp);
@@ -2989,6 +2994,7 @@
           solid(x + w / 2, WALL_Z, w, 0.30, 0, BH).roadBarrier = true;
         }
         if (PARTS) {
+          PARTS.apart([wallG, copeG]);
           PARTS.addMerged(root, wallG, PARTS.concreteMat(0xb3afa6), {});
           PARTS.addMerged(root, copeG, PARTS.concreteMat(0xc9c5bc), { cast: true });
         }
@@ -3048,6 +3054,7 @@
         // the sign panel hung under the arm, square to the arriving traffic
         GS.push(PARTS.put(new THREE.BoxGeometry(0.16, 1.3, 5.2), PLZ_X1, ARM_Y - 0.75, KERB_LANE_Z));
         for (const dz of [-2, 2]) G.push(PARTS.member(PLZ_X1, ARM_Y, KERB_LANE_Z + dz, PLZ_X1, ARM_Y - 0.1, KERB_LANE_Z + dz, 0.05));
+        PARTS.apart([GS, G]);
         PARTS.addMerged(root, GS, PARTS.steelMat(0x7d858d), { cast: true });
         PARTS.addMerged(root, G, cmat(0x5b636b), { cast: true });
       }

@@ -1275,7 +1275,7 @@
     for (let i = 0; i < pts.length; i++) {
       if (i) acc += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2]);
       const q = pts[i];
-      pos.push(off + q[0], q[1] + 0.006, q[2], off + q[0], q[1] - FL, q[2]);
+      pos.push(off + q[0], q[1] + 0.006, q[2] + 0.006, off + q[0], q[1] - FL, q[2] + 0.006);      // (6 mm before the cloth: along the top it hangs over it)
       nor.push(0, 0, 1, 0, 0, 1);
       uv.push(acc / 0.03, 1, acc / 0.03, 0);
       if (i) { const a = (i - 1) * 2; idx.push(a, a + 1, a + 3, a, a + 3, a + 2); }

@@ -143,7 +143,7 @@
     this.name = name; this.tile = tile;
     this.p = []; this.n = []; this.c = []; this.uv = [];
     this.idx = indexed ? [] : null;
-    this._verts = 0;
+    this._verts = 0; this.B = [];                                   // (B: its boxes, for apart)
   }
   Acc.prototype.count = function () { return this.p ? (this.p.length / 3) : this._verts; };
 
@@ -333,7 +333,16 @@
   }
   function box(A, x, y, z, w, h, d, yaw, col, o) {
     const m = mat4(x, y, z, w, h, d, yaw);
+    const v0 = A.p.length / 3;
     if (A.idx) addBoxIdx(A, m, col, o); else addGeo(A, tBox(), m, col, o);
+    if (A.B && col && !(o && (o.lies || o.skinned))) A.B.push(v0, A.p.length / 3, Math.round(col[0] * 255) * 65536 + Math.round(col[1] * 255) * 256 + Math.round(col[2] * 255));
+  }
+  // no face of one box in the plane of another's (city/facade_openings.js apart), over the sheets they are laid in
+  // (fixed: [x0, x1, y0, y1, z0, z1] ... one after another, of what stands there already)
+  function* apart(sheets, tired, fixed) {
+    const L = []; for (let i = 0; fixed && i < fixed.length; i += 6) L.push(null, fixed.subarray(i, i + 6), 0, 0, -1);
+    for (const k in sheets) { const a = sheets[k]; if (a.B && a.p) for (let i = 0; i < a.B.length; i += 3) L.push(a.p, a.n, a.B[i], a.B[i + 1], k + a.B[i + 2]); }
+    if (L.length && CBZ.facadeOpenings) yield* CBZ.facadeOpenings.apartSteps(L, false, tired);
   }
   function cylY(A, x, y0, z, rBot, rTop, h, seg, col, o) {
     const taper = +(rTop / rBot).toFixed(3), m = mat4(x, y0 + h / 2, z, rBot, h, rBot, 0);
@@ -903,7 +912,7 @@
     if (ctx.kitOnly) {
       return { A: A, out: out, COL: COL, fenceBay: fenceBay, fenceRun: fenceRun, gatePosts: gatePosts, pathSeg: pathSeg,
         mailbox: mailbox, wheelieBin: wheelieBin, shrubs: shrubs, planterBox: planterBox, addCol: addCol,
-        box: box, cylY: cylY, beam: beam, rod: rod, blob: blob, quad: quad, tri: tri, V3: V3, drain: drain, vary: vary, shade: shade };
+        box: box, cylY: cylY, beam: beam, rod: rod, blob: blob, quad: quad, tri: tri, V3: V3, drain: drain, apart: function (sheets, fixed) { drain(apart(sheets, null, fixed)); }, vary: vary, shade: shade };
     }
 
     /* ==================================================================
@@ -1801,6 +1810,7 @@
       asph: lam("asphalt"), soil: lam("dirt"), rock: std("rock"), lens: lensMat,
     };
     const sharedRef = {};
+    yield* apart(A, late && function (began) { return !began && late(); });
     for (const k of Object.keys(A)) {
       const a = A[k];
       if (!a.p || !a.p.length) continue;

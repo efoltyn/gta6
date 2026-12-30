@@ -849,6 +849,7 @@
         weed.push(K.put(new THREE.BoxGeometry(QW1 - WELL_X0, 0.75, 0.03), (QW1 + WELL_X0) / 2, SEA_Y + 0.1, WELL_Z - WELL_HZ + 0.016));
         weed.push(K.put(new THREE.BoxGeometry(QW1 - WELL_X0, 0.75, 0.03), (QW1 + WELL_X0) / 2, SEA_Y + 0.1, WELL_Z + WELL_HZ - 0.016));
         weed.push(K.put(new THREE.BoxGeometry(0.03, 0.75, WELL_HZ * 2), WELL_X0 + 0.016, SEA_Y + 0.1, WELL_Z));
+        K.apart([slabs, coping, weed]);
         K.addMerged(root, slabs, concMat, {});
         K.addMerged(root, coping, K.concreteMat(0xc9c5bc), {});
         K.addMerged(root, weed, cmat(0x39402f), {});
@@ -1468,6 +1469,7 @@
         metal.push(K.put(new THREE.SphereGeometry(0.08, 8, 6), mx, m0 + 5.05, mz));
         dark.push(K.member(mx + 0.85, m0 + 3.88, mz, mx + 0.85, m0 + 0.6, mz, 0.01));
         dark.push(K.member(mx - 0.85, m0 + 3.88, mz, mx - 0.85, m0 + 0.6, mz, 0.01));
+        K.apart([wall, trim, pane, lowGlass, dark, metal]);
         K.addMerged(root, wall, K.plasterMat(0xece9e2), { cast: true });
         K.addMerged(root, trim, cmat(0xd9dadb), { cast: true });
         K.addMerged(root, pane, cmat(0x27323b), {});
@@ -1516,6 +1518,7 @@
       trim.push(K.put(new THREE.BoxGeometry(0.45, 0.45, 3.7), sx + W / 2 + 0.2, Y + DH + 0.4, ddz));
       trim.push(K.put(new THREE.BoxGeometry(0.08, 0.08, dz1 - dz0), sx + W / 2 + 0.06, Y + DH - 0.12, ddz));
       for (const sg of [-1, 1]) trim.push(K.put(new THREE.BoxGeometry(0.1, DH, 0.1), sx + W / 2 + 0.06, Y + DH / 2, ddz + sg * 1.75));
+      K.apart([upst, clad, roofG, trim]);
       K.addMerged(root, upst, concMat, {});
       K.addMerged(root, clad, K.corrugatedMat(0x8fa3ad), { cast: true });
       K.addMerged(root, roofG, K.corrugatedMat(0xb9bec2), { cast: true });
@@ -1574,6 +1577,7 @@
           }
           solid(fx, fz, 1.0, 1.0, null, TT, TT + 0.78);
         }
+        K.apart([deckG, skirt, rail, glassG]);
         K.addMerged(root, deckG, K.deckMat(), {});
         K.addMerged(root, skirt, K.deckMat(0xb09a82), {});
         K.addMerged(root, rail, K.steelMat(0xc8ccd0), { cast: true });
@@ -1735,6 +1739,7 @@
         desk.push(K.put(new THREE.BoxGeometry(0.06, 0.5, 0.44), dx - 0.96, Y + 0.78, dz));              // back
         desk.push(K.put(new THREE.CylinderGeometry(0.03, 0.03, 0.42, 6), dx - 0.75, Y + 0.24, dz));
         solid(dx, dz, 0.8, 2.2, null, 0, Y + 0.8);
+        K.apart([wall, frame, glassG, floor, deskTop, desk, lit]);
         K.addMerged(root, wall, K.plasterMat(0xf2f0eb), { cast: true });
         K.addMerged(root, frame, cmat(0x30353b), { cast: true });
         K.addMerged(root, glassG, K.glassMat(0.35), {});
@@ -1880,6 +1885,7 @@
       drk.push(K.put(new THREE.CylinderGeometry(0.26, 0.28, 0.1, 10), x, y + 3.53, z));
       drk.push(K.put(new THREE.ConeGeometry(0.34, 0.3, 10), x, y + 4.33, z));                    // lantern cap
       drk.push(K.put(new THREE.CylinderGeometry(0.04, 0.04, 0.3, 6), x, y + 4.6, z));
+      K.apart([wht, drk]);
       K.addMerged(root, wht, cmat(0xeef0f2), { cast: true });
       K.addMerged(root, drk, cmat(0x2c3035), { cast: true });
       const lm = K.glow(CBZ.mat(color, { emissive: color, ei: 0.15 }), 0.15, 1.3, root);

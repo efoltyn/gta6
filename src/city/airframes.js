@@ -1540,7 +1540,7 @@
     const tip = wst[wst.length - 1];
     const tipExtra = [[9.78, 0.1, 13.9, 1.12], [9.95, 0.4, 14.1, 0.92], [10.2, 1.0, 14.45, 0.72], [10.5, 1.55, 14.9, 0.5]]
       .map(function (s) { return { le: [s[0], tip.le[1] + s[1], zd(s[2])], c: s[3], t: 0.1 }; });
-    lifting(C, { st: wst, tipExtra: tipExtra, mirror: true, M: 22, surfaces: [
+    lifting(C, { st: wst, tipExtra: tipExtra.slice(0, 2), mirror: true, M: 22, surfaces: [           // (the winglet itself is the accent's, below: it was drawn in both paints)
       { s0: 1.2, s1: 6.2, cf: 0.27, id: "f", kind: "flap", max: 0.6, fowler: 0.25 },
       { s0: 6.2, s1: 9.0, cf: 0.25, id: "ail", kind: "aileron", max: 0.35 },
     ] });

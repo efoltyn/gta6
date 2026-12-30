@@ -2898,7 +2898,10 @@
       // 2.5 cm proud of the glass). Behind the glass the boards could not be
       // seen: the shell's glass is a pale, 60 % opaque sheet, and a board
       // behind it read as frosted glass.
-      const off = (thinX ? w.hw : w.hd) + 0.05;
+      // (where windows stand close a board laps the one beside it: it is nailed over that one, not through it)
+      const on = { s: thinX ? (lx > 0 ? 3 : 2) : (lz > 0 ? 1 : 0), t: thinX ? lz : lx, y: ly, w: half * 2 + 0.06, h: hh * 2 + 0.06, k: k, up: 0 };
+      for (const q of boards) if (q.s === on.s && Math.abs(q.t - on.t) < (q.w + on.w) / 2 && Math.abs(q.y - on.y) < (q.h + on.h) / 2) on.up = Math.max(on.up, q.up + 1);
+      const off = (thinX ? w.hw : w.hd) + 0.05 + on.up * 0.024;
       const bx = lx - inx * off, bz = lz - inz * off;
       // the sheet (two when the light is wider than a sheet), a hair's gap at the joint
       const ns = half * 2 > 1.5 ? 2 : 1, sw = (half * 2 + 0.06) / ns;
@@ -2908,7 +2911,7 @@
       }
       // one sheet's worth of surface across the joint (the paint does not see a 8 mm gap)
       rect(bx, ly, bz, thinX ? 0.018 : half * 2 + 0.06, hh * 2 + 0.06, thinX ? half * 2 + 0.06 : 0.018);
-      boards.push({ s: thinX ? (lx > 0 ? 3 : 2) : (lz > 0 ? 1 : 0), t: thinX ? lz : lx, y: ly, w: half * 2 + 0.06, h: hh * 2 + 0.06, k: k });
+      boards.push(on);
       // two battens across the face the street sees, a screw at each end
       for (const f of [-0.5, 0.5]) {
         const yy = ly + f * hh;

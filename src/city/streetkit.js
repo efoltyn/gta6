@@ -770,7 +770,7 @@
     // world-space blots, gum and a 13/41 m mottle over it (and rain)
     if (CBZ.cityGround && CBZ.cityGround.dressPaving) CBZ.cityGround.dressPaving(footMat);
     function paintMat(r, g, b) {
-      const m = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -5 });
+      const m = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 });      // (over the covers in the road, which are a millimetre under it)
       m.color.setRGB(r, g, b);                   // LINEAR paint albedo, set explicitly
       if (CBZ.roadPaintWear) CBZ.roadPaintWear(m);
       return m;
@@ -778,13 +778,13 @@
     const PL = paintLinear(), wl = PL.white, yl = PL.yellow;
     const white = paintMat(wl[0], wl[1], wl[2]), yellow = paintMat(yl[0], yl[1], yl[2]);
     const ironTex = texOf(THREE, ironCanvas(), false);
-    const ironMat = new THREE.MeshLambertMaterial({ map: ironTex, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 });
+    const ironMat = new THREE.MeshLambertMaterial({ map: ironTex, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
     const grimeTex = texOf(THREE, grimeCanvas(), false);
     const grimeMat = new THREE.MeshBasicMaterial({ map: grimeTex, fog: false, toneMapped: false, depthWrite: false,
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor,
       // keep the canvas's own alpha, or the grime shows the page through as a pale patch
       blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -7 }); if (CBZ.smokeAir) CBZ.smokeAir.own(grimeMat);
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -8 }); if (CBZ.smokeAir) CBZ.smokeAir.own(grimeMat);
     [footMat, kerbMat, tactMat, white, yellow, ironMat].forEach(function (m) { if (CBZ.terrainFogScale) CBZ.terrainFogScale(m, 0.10); });
     _look = { footMat, kerbMat, kerbTex, tactMat, white, yellow, ironMat, grimeMat };
     return _look;
