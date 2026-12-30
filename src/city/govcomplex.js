@@ -7311,12 +7311,12 @@
     for (const s of segs) {
       const len = s[1] - s[0];
       if (len < 0.2) continue;
-      b.lbox(v.x0, y + WH / 2, (s[0] + s[1]) / 2, WT, WH, len, SRM.wall, { solid: true, los: true, cast: false });
+      b.lbox(v.x0, y + WH / 2 - 0.03, (s[0] + s[1]) / 2, WT, WH - 0.06, len, SRM.wall, { solid: true, los: true, cast: false });
     }
     // the header over the opening, and the steel surround under it
-    b.lbox(v.x0, y + DH + (WH - DH) / 2, gz, WT, WH - DH, GAP, SRM.wall, { solid: true, cast: false });
+    b.lbox(v.x0, y + DH + (WH - DH) / 2 - 0.02, gz, WT, WH - DH - 0.08, GAP, SRM.wall, { solid: true, cast: false });
     b.lbox(v.x0, y + DH + 0.09, gz, WT + 0.12, 0.18, GAP + 0.24, SRM.steelD, { cast: false });
-    for (const s of [-1, 1]) b.lbox(v.x0, y + DH / 2, gz + s * (GAP / 2 + 0.06), WT + 0.12, DH, 0.12, SRM.steelD, { cast: false });
+    for (const s of [-1, 1]) b.lbox(v.x0, y + DH / 2, gz + s * (GAP / 2 + 0.06), WT + 0.12, DH, 0.14, SRM.steelD, { cast: false });      // (a finger into the opening, before the wall's end)
 
     /* ---- THE LEAF. A pivot at the hinge so the door SWINGS rather than
        teleports; the collider is a separate world-space record we splice out of

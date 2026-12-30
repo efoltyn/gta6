@@ -1433,7 +1433,7 @@
       let sk = null, rl = null;                                              // running skirting / rail, broken at the doors and windows
       const flush = function (r, fn) { if (r) fn(r[0], r[1]); return null; };
       const skH = o.skirtH || 0.11, skirt = function (a, c) { if (o.skirt != null) { bar(a, c, fy, fy + skH, 0.026, o.skirt); bar(a, c, fy + skH, fy + skH + 0.014, 0.018, o.skirt); } };
-      const rail = function (a, c) { if (D && D.cap != null) { bar(a, c, yD - 0.02, yD + 0.045, 0.034, D.cap); bar(a, c, yD + 0.045, yD + 0.06, 0.05, D.cap); } };
+      const rail = function (a, c) { if (D && D.cap != null) { bar(a, c, yD - 0.02, yD + 0.045, 0.034, D.cap); bar(a, c, yD + 0.045, yD + 0.06, 0.044, D.cap); } };
       for (let i = 0; i + 1 < us.length; i++) {
         const a = us[i], c = us[i + 1], m = (a + c) / 2;
         const inn = H.filter(function (h) { return h[0] < m && h[1] > m; }).sort(function (p, q) { return p[2] - q[2]; });

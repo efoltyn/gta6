@@ -7003,6 +7003,7 @@
       if ((opts.reach != null && opts.reach >= 0) || opts.reachSide != null || PARTY) {
         const RR = opts.reach != null && opts.reach >= 0 ? opts.reach : 1e4, RS = opts.reachSide != null ? Math.min(RR, opts.reachSide) : RR;
         const outOf = function (s) { return PARTY && PARTY[s] ? 0 : (s < 2) === (doorSide < 2) ? RR : RS; };
+        ctxC.beside = BESIDE;                             // (a house's one mesh is cut at the neighbour's side by itself: facades/house_parts.js)
         const LXn = w / 2 + outOf(2), LXp = w / 2 + outOf(3), LZn = d / 2 + outOf(0), LZp = d / 2 + outOf(1);
         const clipBox = function (fn) {
           return function (x, y, z, bw, bh, bd) {

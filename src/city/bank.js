@@ -2207,7 +2207,7 @@
     // ---- THE SIDE WALLS: from the partition back to the building's own wall --
     for (const s of [-1, 1]) {
       const p = P(v.rd / 2, s * half);
-      const sz = sizeAcross(WT2, v.rd);
+      const sz = sizeAcross(WT2, v.rd - 0.03);      // (its end behind the front wall's)
       b.lbox(p.x, floorY + WH / 2, p.z, sz.w, WH, sz.d, 0x4a5058, { solid: true, los: true });
     }
     /* ---- THE BACK WALL IS THE ROOM'S OWN. The strongroom used to borrow the
@@ -2285,7 +2285,7 @@
       if (sy > WH - 0.4) break;
       // the back run
       const bp = P(backD, 0);
-      const bsz = sizeAcross(v.rw - 0.7, 0.44);
+      const bsz = sizeAcross(v.rw - 0.7, 0.456);      // (the shelf's edge before its uprights)
       b.lbox(bp.x, floorY + sy, bp.z, bsz.w, 0.045, bsz.d, 0x6d7681, { cast: false });
       // bricks are BUNDLES, so they are small and there are lots of them —
       // three across a bay reads as money, one big block reads as a crate.
@@ -2304,7 +2304,7 @@
       // the flank runs
       if (!v.boxed) for (const s of [-1, 1]) {
         const fp = P(v.rd / 2 + 0.1, s * (half - 0.32));
-        const fsz = sizeAcross(0.40, v.rd - 1.3);
+        const fsz = sizeAcross(0.416, v.rd - 1.3);
         b.lbox(fp.x, floorY + sy, fp.z, fsz.w, 0.045, fsz.d, 0x6d7681, { cast: false });
         const fper = Math.max(2, Math.min(9, Math.round((v.rd - 1.4) / 0.32)));
         for (let i = 0; i < fper; i++) {

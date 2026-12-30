@@ -123,13 +123,31 @@
      left out, so a board keeps its front and loses its edge, and what is round
      is round enough. */
   const HAIR = 0.055;
-  function Mesh3(lite) {
+  /* what of a flat piece lies on this side of the neighbours' walls: beside = how far from the middle the ground to z-, z+, x- and x+
+     is ours (1e4: nobody there). Two houses that share a wall laid their belts round its end into each other, face in face. */
+  function within(pts, beside) {
+    if (!beside) return pts;
+    for (let s = 0; s < 4 && pts.length > 2; s++) {
+      const L = beside[s], a = s < 2 ? 2 : 0, g = s & 1 ? 1 : -1;
+      if (L > 9e3 || !pts.some(function (p) { return p[a] * g > L + 1e-4; })) continue;
+      const q = [];
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i], n = pts[(i + 1) % pts.length], u = p[a] * g - L, v = n[a] * g - L;
+        if (u <= 0) q.push(p);
+        if (u < 0 && v > 0 || u > 0 && v < 0) { const t = u / (u - v); q.push(p.map(function (c, k) { return k === a ? L * g : c + (n[k] - c) * t; })); }
+      }
+      pts = q;
+    }
+    return pts;
+  }
+  function Mesh3(lite, beside) {
     const P = [], N = [], C = [], X = [], R = [];                  // (R: the boxes, and the sheets that are no box's, for apart)
     let boxed = false;
     const grade = function (h) { return CBZ.cityGradeHex ? CBZ.cityGradeHex(h) : h; };
     const M = { count: function () { return X.length / 3; } };
     // pts: a convex polygon; n: roughly the way it faces; k: a shade a corner, or one, or none
     M.poly = function (pts, n, col, k) {
+      if (beside) { const each = Array.isArray(k); pts = within(each ? pts.map(function (p, i) { return [p[0], p[1], p[2], k[i]]; }) : pts, beside); if (each) k = pts.map(function (p) { return p[3]; }); }
       if (pts.length < 3) return null;
       let nx = 0, ny = 0, nz = 0;
       for (let i = 0; i < pts.length; i++) {
@@ -154,6 +172,7 @@
     };
     // a round (seg sides) member from a to b, its end at b closed when cap
     M.tube = function (a, b, ra, rb, col, seg, cap) {
+      if (beside) for (let s = 0; s < 4; s++) { const L = beside[s], q = s < 2 ? 2 : 0, g = s & 1 ? 1 : -1, u = a[q] * g - L, v = b[q] * g - L; if (u >= 0) return; if (v > 0) { const t = u / (u - v), a0 = a; b = b.map(function (c, k) { return a0[k] + (c - a0[k]) * t; }); } }
       const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(d[0], d[1], d[2]);
       if (!(L > 1e-4)) return;
       if (lite) { const r = Math.max(ra, rb); if (r < 0.007 || L < 0.045 && r < 0.12) return; seg = Math.min(seg, r < 0.03 ? 3 : r < 0.09 ? 4 : 6); if (r < 0.05) cap = 0; }
@@ -179,6 +198,7 @@
     // an axis-aligned box; skip: the faces nobody sees, of "x-x+y-y+z-z+"
     M.box = function (x0, x1, y0, y1, z0, z1, col, skip) {
       skip = skip || "";
+      if (beside) { x0 = Math.max(x0, -beside[2]); x1 = Math.min(x1, beside[3]); z0 = Math.max(z0, -beside[0]); z1 = Math.min(z1, beside[1]); if (x1 - x0 < 0.005 || z1 - z0 < 0.005) return; }
       if (lite) {
         const X1 = x1 - x0, Y1 = y1 - y0, Z1 = z1 - z0;
         if (Math.max(X1, Y1, Z1) < 0.08) return;
@@ -289,7 +309,7 @@
     const emit = typeof ctx.lbox === "function" ? ctx.lbox : ctx.dbox;
     const SK = CBZ.houseSkin;
     H.free = !!(ctx.late && ctx.part && ctx.crown && SK && !ctx.grid);
-    const mesh = H.mesh = H.free ? Mesh3(ctx.lite) : null;
+    const mesh = H.mesh = H.free ? Mesh3(ctx.lite, ctx.beside) : null;
     // how this house is kept: 0 painted last spring .. 3 let go
     // (money keeps a house painted, and on a poor street one in seven still is)
     H.wear = (function (h) {
@@ -309,6 +329,7 @@
        under it: the pool may be gone from the air before the house is. */
     H.cover = function (pts, n, mat, col, o) {
       if (!H.free) return;
+      pts = within(pts, ctx.beside); if (pts.length < 3) return;
       covers.push({ pts: pts, n: n, mat: mat, col: col, o: o || null });
       if (!o || !o.bare) {
         const l = Math.hypot(n[0], n[1], n[2]) || 1, d = 0.012;
@@ -342,7 +363,9 @@
       for (const w of walls) {
         const f = w.f, hs = w.holes.slice(), hex = CBZ.cityGradeHex ? CBZ.cityGradeHex(w.col) : w.col, o = f.out * (f.halfN + w.proj + 0.006);
         for (const h of holes) if (h.s === f.s && h.y1 > w.y0 && h.y0 < w.y1) hs.push({ a0: h.t0, a1: h.t1, y0: h.y0, y1: h.y1 });
+        const bs = ctx.beside;
         const lay = function (t0, t1, y0, y1, zone) {
+          if (bs) { t0 = Math.max(t0, -bs[f.horiz ? 2 : 0]); t1 = Math.min(t1, bs[f.horiz ? 3 : 1]); }
           if (t1 - t0 < 0.02 || y1 - y0 < 0.02) return;
           // U runs so that U x up points out of the wall
           const fwd = f.horiz ? f.out > 0 : f.out < 0, a = fwd ? t0 : t1, d = fwd ? t1 - t0 : t0 - t1;
