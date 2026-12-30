@@ -1210,7 +1210,7 @@
       const a = (k / 6) * Math.PI * 2;
       const g = new THREE.BoxGeometry(0.6, 0.02, 0.45);
       g.rotateX(0.6);
-      g.translate(0, -0.1, 0);
+      g.translate(0, -0.11, 0);
       g.rotateY(a);
       g.translate(Math.sin(a) * 1.1, H + 1.1, Math.cos(a) * 1.1);
       lensG.push(g);
@@ -1780,7 +1780,7 @@
     }
     // ---- the steel and the concrete ----
     const tread = [], stl = [], core = [], lit = [];
-    core.push(put(boxM(2 * PL.N, H, 2 * PL.N, 1), 0, H / 2, 0));
+    core.push(put(boxM(2 * PL.N, H - 0.42, 2 * PL.N, 1), 0, H / 2 - 0.21, 0));                              // (up into the cab's floor, which is 0.45 thick: P.tower)
     { const oct = []; for (let k = 0; k < 8; k++) { const a = (k + 0.5) * Math.PI / 4, r = Ai / Math.cos(Math.PI / 8); oct.push([Math.sin(a) * r, Math.cos(a) * r]); }
       core.push(cap(oct.reverse(), FT)); }                                  // (the plans' own winding, so it faces up)
     for (const F of PL.flights) { yield* rest();
@@ -2170,14 +2170,15 @@
       q.translate(mx, my, 0);
       (i === 0 || i === profile.length - 2 ? clad : roof).push(q);
     }
-    // gable walls: the back is solid cladding, the front is a header over the door
-    const backShape = profile.map(function (p) { return [p[0], p[1]]; });
+    // gable walls: the back is solid cladding, the front is a header over the door. They end two centimetres under the roof sheet
+    const under = profile.map(function (p) { return [p[0], p[1] > eave + 0.001 ? p[1] - 0.02 : p[1]]; });
+    const backShape = under.slice();
     const bw = prism(backShape, 0.3);
     bw.translate(0, 0, zB - 0.3);
     clad.push(uvScale(bw, 1, 1));
     // front: everything in the section above the door head
     { yield* rest();
-      const fr = profile.filter(function (p) { return p[1] >= doorH; });
+      const fr = under.filter(function (p) { return p[1] >= doorH; });
       const pts = [[-W / 2, doorH]].concat(fr.filter(function (p) { return p[1] > doorH; })).concat([[W / 2, doorH]]);
       if (type === "arch") {
         // Cut a ribbon inside the curve, clear of the door header.
@@ -2185,8 +2186,8 @@
         const half = Math.sqrt(Math.max(0, archR * archR - (hi - archY) ** 2)) * 0.88;
         const cap = prism(pts, 0.3, [[[-half, lo], [half, lo], [half, hi], [-half, hi]]]);
         cap.translate(0, 0, zF - 0.3); clad.push(cap);
-        if (!addKitGlass(g, o, 0, (hi + lo) / 2, zF - 0.15, half * 2, hi - lo, 0.06, 0, true))
-          glassG.push(put(new THREE.BoxGeometry(half * 2, hi - lo, 0.05), 0, (lo + hi) / 2, zF - 0.15));
+        if (!addKitGlass(g, o, 0, (hi + lo) / 2, zF - 0.15, half * 2 + 0.06, hi - lo + 0.06, 0.06, 0, true))      // (it is let into the wall: its edges are out of sight)
+          glassG.push(put(new THREE.BoxGeometry(half * 2 + 0.06, hi - lo + 0.06, 0.05), 0, (lo + hi) / 2, zF - 0.15));
         cols.push([0, zF, W, 0.4, 0, doorH, lo], [0, zF, half * 2, 0.4, 0, hi, Hh]);
         for (const sg of [-1, 1]) cols.push([sg * (W / 2 + half) / 2, zF, W / 2 - half, 0.4, 0, lo, hi]);
       } else {

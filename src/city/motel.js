@@ -1109,7 +1109,7 @@
     S.box("walnut", 0.03, 0.04, bw + 0.14, -HX + 0.04, 1.22, bcz);
     // the print over the bed, in a frame
     S.box("frameWood", 0.02, 0.5, 0.78, -HX + 0.012, 1.72, bcz);
-    S.add(panelGeo(0.7, 0.42, 0, 0, 1, 1), "print", -HX + 0.024, 1.72, bcz, 0, Math.PI / 2, 0);
+    S.add(panelGeo(0.7, 0.42, 0, 0, 1, 1), "print", -HX + 0.027, 1.72, bcz, 0, Math.PI / 2, 0);
     // ---- nightstands, a lamp on each (the hitman keeps his ashtray where the front one was) ----
     function stand(cx, cz) {
       S.rbox("walnut", 0.46, 0.56, 0.44, 0.012, cx, 0.3, cz);
@@ -1170,7 +1170,7 @@
     } else {
       // any other room: a mirror over the desk, the motel's folder on it
       S.box("frameWood", 0.9, 0.7, 0.02, dx, 1.5, PZ + 0.012);
-      wz(S, "mirror", dx - 0.41, dx + 0.41, 1.19, 1.81, PZ + 0.024, 1);
+      wz(S, "mirror", dx - 0.41, dx + 0.41, 1.19, 1.81, PZ + 0.027, 1);
       S.box("kraft", 0.22, 0.008, 0.3, dx - 0.3, 0.762, dz + 0.02, 0, 0.15, 0);
     }
     // ---- the dresser and the set on it ----

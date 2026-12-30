@@ -39,7 +39,7 @@
         for(let i=0;i<k;i++){
           const u=x0+dx*(i+.5),v=z0+dz*(i+.5),h=1.75+r()*.5,q=r(),lean=(r()-.5)*.07;
           if(q<.07)continue;                                                        // (a gap you can get a dog through)
-          if(q<.68)box(q<.4?"tin":"tinB",u,h/2,v,len/k+.04,h,.035,a,lean,0);
+          if(q<.68)box(q<.4?"tin":"tinB",u,h/2,v,len/k-.01,h,.035,a,lean,0);                      // (they lean each their own way: lapped, they ran through one another)
           else for(let j=0;j<5;j++)box(j%2?"plank":"plankB",u+(dx?(j-2)*.225:0),(h-.15*r())/2,v+(dz?(j-2)*.225:0),.2,h-.15*r(),.03,a,lean,(r()-.5)*.05);
           if(i%2===0)box("timber",u-dx/2,1,v-dz/2+(dx?-.06:0),.1,2.1,.1);
         }
