@@ -11,7 +11,7 @@
      node tools/flicker-check.mjs                        Frontier: every sort of room, and the ground, streets and houses outdoors
      node tools/flicker-check.mjs --world city           Gang City
      node tools/flicker-check.mjs --only inside --prog ovaloffice,statehall       only the rooms on those plans
-     node tools/flicker-check.mjs --only outside --at -80,-700 --r 150            only what stands round a point
+     node tools/flicker-check.mjs --only outside --at -80,-700 --r 150            only what stands round a point (or several: x,z;x,z)
      node tools/flicker-check.mjs --only outside --part 2/8                       the second eighth of the map (it is long)
 
      --device phone     the lighter rooms a phone is given
@@ -119,6 +119,9 @@ const partOf = (o, v) => { let w = ""; for (const q of o._who) if (q[0] <= v) w 
 let t0 = Date.now(); const lap = (m) => { say("      " + m + " " + ((Date.now() - t0) / 1000).toFixed(1) + " s, " + (process.memoryUsage().rss / 1e6 | 0) + " MB"); t0 = Date.now(); };
 const A = bootCity(G, { passes: !raw });
 lap("the whole " + world + " world stands;");
+// (what threw while it was built is not there to be looked at: a race course that failed was counted as clean)
+const threw = G.loadErrors.concat(G.errors, G.warns).map((e) => String((e && e.stack) || e)).filter((e) => /\b\w*Error\b/.test(e) && !/currentScript|Failed to parse URL/.test(e));      // (those two: a page's own, that this stand-in has not)
+for (const e of threw) say("NOT BUILT  " + e.split("\n").slice(0, 2).join(" ").slice(0, 260));
 const scene = C.scene; A.root.visible = true; scene.updateMatrixWorld(true);
 
 const box3 = new T.Box3(), M = new T.Matrix4();
@@ -206,7 +209,7 @@ if (!only || only === "outside") {
   for (const key of [...GRID.keys()].sort((p, q) => GRID.get(q).length - GRID.get(p).length)) {
     if (i++ % part[1] !== part[0] - 1) continue;
     const [a, b] = key.split(",").map(Number), own = { x0: a * TILE, x1: (a + 1) * TILE, z0: b * TILE, z1: (b + 1) * TILE }, cx = own.x0 + TILE / 2, cz = own.z0 + TILE / 2;
-    if (at) { const q = at.split(",").map(Number); if (Math.hypot(cx - q[0], cz - q[1]) > R) continue; }
+    if (at && !at.split(";").some((s) => { const q = s.split(",").map(Number); return Math.hypot(cx - q[0], cz - q[1]) <= R; })) continue;
     const u = Date.now(), S = new FaceSet(T, cx, cz), bx = { x0: own.x0 - 1, x1: own.x1 + 1, z0: own.z0 - 1, z1: own.z1 + 1, wide: RIM };
     for (const [r, mine] of near(bx.x0, bx.x1, bx.z0, bx.z1)) S.add(r.o, bx, r.i, mine ? trisIn(r, key) : null);
     let c = 0; for (const f of S.fights({ limit: LIMIT, own, all: ALL })) c += tell(f, key, null); nt++;
@@ -227,4 +230,5 @@ if (bad.length) { say(bad.length + " kinds that are on no list, " + sum(bad) + "
 if (arg("--json", null)) fs.writeFileSync(arg("--json"), JSON.stringify(rows.map(([k, e]) => [k, Object.assign({}, e, { where: [...e.where] })])));
 say("all: " + total + " places of " + rows.length + " kinds, " + sum(rows));
 say(bad.length ? "FAIL  " + bad.length + " kinds of surfaces that share a plane, " + sum(bad) : "PASS  no two surfaces of the " + world + " world flicker through each other" + (known.length ? ", but for the " + known.length + " kinds still to be mended" : ""));
-process.exit(bad.length ? 1 : 0);
+if (threw.length) say("FAIL  " + threw.length + " things threw while the world was built (NOT BUILT, above): they were not looked at");
+process.exit(bad.length || threw.length ? 1 : 0);

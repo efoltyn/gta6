@@ -1399,7 +1399,8 @@
     for (let i = 1; i < S.length; i++) {
       const s = S[i], L = []; for (let j = 0; j < i; j++) { const q = S[j]; if (Math.abs(q.to - s.y) < 0.06 && Math.min(s.x1, q.x1) - Math.max(s.x0, q.x0) > 0.003 && Math.min(s.z1, q.z1) - Math.max(s.z0, q.z0) > 0.003) L.push(q); }
       L.sort(function (p, q) { return p.to - q.to; });
-      for (const q of L) if (Math.abs(q.to - s.to) < step - 1e-5 && over(s, q)) s.to = q.to + step;
+      // (one that was no higher than this one stays under it, however far it was lifted itself; one that was higher only keeps its distance)
+      for (const q of L) if ((q.y <= s.y + 1e-4 ? q.to > s.to - step + 1e-5 : Math.abs(q.to - s.to) < step - 1e-5) && over(s, q)) s.to = q.to + step;
       if (s.to !== s.y) { moved++; s.V.forEach(function (v) { s.P[v * 3 + 1] += s.to - s.y; }); }
     }
     return moved;
