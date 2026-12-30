@@ -6274,6 +6274,7 @@
     // last (facadeOpenings.resolveCoplanar, run once at the flush)
     const decoList = [];
     const decoFixed = [];                         // the trim as drawn, for later dressers' fixed planes
+    const shellRecs = [];                         // a house's own shell, piece by piece (facades/house_parts.js)
     function dbox(lx, ly, lz, bw, bh, bd, col) {
       if (!(bw > 0) || !(bh > 0) || !(bd > 0)) return;
       decoList.push([lx, ly, lz, bw, bh, bd, col]);
@@ -6629,7 +6630,7 @@
       // house of state's partition is drawn 3 cm inside its own faces, so the
       // fit-out's plaster skin over it never shares its depth (the flicker).
       // (a partition that runs into another is drawn as far as its face: in the corner they shared two planes, each with its own shade, and they flickered)
-      const k = o.shrink || (o.inner && o.los ? runsInto(lx, ly, lz, bw, bh, bd) : null);
+      const k = o.shrink || ((o.inner || o.within) && o.los ? runsInto(lx, ly, lz, bw, bh, bd) : null);
       if (k) {
         m.position.set(lx + (k[0] - k[1]) / 2, ly + (k[2] - k[3]) / 2, lz + (k[4] - k[5]) / 2);
         m.scale.set(Math.max(0.002, bw - k[0] - k[1]), Math.max(0.002, bh - k[2] - k[3]), Math.max(0.002, bd - k[4] - k[5]));
@@ -6850,7 +6851,7 @@
         },
         // a piece of a shape of its own, whole in one geometry (city/buildings_civic.js: a drum, a dome, a gable)
         part: function (geo, col, lx, ly, lz) { return addMesh(geo, col, lx, ly, lz); },
-        boards: function () { return decoList; },      // the boxes this front has drawn so far
+        stands: function (list) { for (const q of list) shellRecs.push(q); },      // what a part is made of, boxes [x0, x1, y0, y1, z0, z1]: no board of this front may share a face with them
         ball: function (lx, ly, lz, r, col) { addMesh(new THREE.SphereGeometry(r, 10, 7), col, lx, ly, lz); },
         // a flagpole and the nation's flag (city/flags.js), building-local
         flag: function (lx, ly, lz, h, o) {
@@ -8244,7 +8245,7 @@
       }
     }
     if (late()) { yield; pace(true); }
-    yield* flushDeco(structBoxes.concat(veneerRecs, roundRecs, trimLocal));
+    yield* flushDeco(structBoxes.concat(veneerRecs, roundRecs, trimLocal, shellRecs));
     if (late()) { yield; pace(true); }
     flushBeams();
 
@@ -8268,7 +8269,7 @@
       skin,                                          // the visible wall skin per face (CBZ.citySkin)   // the FINAL wall colour/colourway (masonry overrides the caller's), so exterior dressers match the shell
       boarded: !!opts.boarded, office: !!opts.office, parapetH: pp, roofCrown: crownRect, roofCrowned, openRoof, crownBoxes: crownBoxesOut, colliders: cols, platforms: plats, windows, losMeshes, doors: doorRecs,
       // interiors furnish through this: their swatches are their own (o.raw), not the shell's grade
-      lbox: function (lx, ly, lz, bw, bh, bd, col, o) { return lbox(lx, ly, lz, bw, bh, bd, col, Object.assign({ raw: true }, o || {})); }, FH,
+      lbox: function (lx, ly, lz, bw, bh, bd, col, o) { return lbox(lx, ly, lz, bw, bh, bd, col, Object.assign({ raw: true, within: true }, o || {})); }, FH,
       civicOrder: civicOrderRec,                    // bldCivicOrder's built front (building-local), or null
       // a fire house's engine doors on the door face ({t, t0, t1, h, w}, t along the face): its bays line up on them
       apparatus: apparatusBays ? { side: doorSide, bays: apparatusBays } : null,
@@ -8365,8 +8366,12 @@
        holds its own copy when it was asked for. */
     if (numWant.length) hangNumbers();
     if (opts.watched && CBZ.cctvSeats) built.camSeats = CBZ.cctvSeats({ lists: [structBoxes, veneerRecs, roundRecs, trimLocal, decoFixed, fixRecs], w: w, d: d, top: storeys * FH + pp, shared: opts.party, door: doorSide, fascia: !!opts.nameOver && !kitSign });
-    if (CBZ.wallFix && CBZ.wallFix.clearOf) CBZ.wallFix.clearOf(bgroup, [structBoxes, veneerRecs, roundRecs, trimLocal, decoFixed], ox, oz);
-    structBoxes.length = 0; veneerRecs.length = 0; roundRecs.length = 0; trimLocal.length = 0; decoFixed.length = 0; fixRecs.length = 0;
+    if (CBZ.wallFix && CBZ.wallFix.clearOf) CBZ.wallFix.clearOf(bgroup, [structBoxes, veneerRecs, roundRecs, trimLocal, decoFixed, shellRecs], ox, oz);
+    { // a house with land round it: how it stands, for who lays that land (city/house_yard.js), as far up as a garage goes
+      const land = CBZ.houseLot && CBZ.houseLot.plannedAt && CBZ.houseLot.plannedAt(ox, oz);
+      if (land) { const L = []; for (const l of [structBoxes, veneerRecs, roundRecs, trimLocal, decoFixed, shellRecs]) for (const q of l) if (q[2] < 4 && q[3] > -0.5) L.push(q[0], q[1], q[2], q[3], q[4], q[5]); land.stands = new Float32Array(L); }
+    }
+    structBoxes.length = 0; veneerRecs.length = 0; roundRecs.length = 0; trimLocal.length = 0; decoFixed.length = 0; fixRecs.length = 0; shellRecs.length = 0;
     return built;
   }
   // The connected island district reuses the exact same enterable shell and

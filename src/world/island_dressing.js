@@ -338,8 +338,9 @@
     if (A.B && col && !(o && (o.lies || o.skinned))) A.B.push(v0, A.p.length / 3, Math.round(col[0] * 255) * 65536 + Math.round(col[1] * 255) * 256 + Math.round(col[2] * 255));
   }
   // no face of one box in the plane of another's (city/facade_openings.js apart), over the sheets they are laid in
-  function* apart(sheets, tired) {
-    const L = [];
+  // (fixed: [x0, x1, y0, y1, z0, z1] ... one after another, of what stands there already)
+  function* apart(sheets, tired, fixed) {
+    const L = []; for (let i = 0; fixed && i < fixed.length; i += 6) L.push(null, fixed.subarray(i, i + 6), 0, 0, -1);
     for (const k in sheets) { const a = sheets[k]; if (a.B && a.p) for (let i = 0; i < a.B.length; i += 3) L.push(a.p, a.n, a.B[i], a.B[i + 1], k + a.B[i + 2]); }
     if (L.length && CBZ.facadeOpenings) yield* CBZ.facadeOpenings.apartSteps(L, false, tired);
   }
@@ -911,7 +912,7 @@
     if (ctx.kitOnly) {
       return { A: A, out: out, COL: COL, fenceBay: fenceBay, fenceRun: fenceRun, gatePosts: gatePosts, pathSeg: pathSeg,
         mailbox: mailbox, wheelieBin: wheelieBin, shrubs: shrubs, planterBox: planterBox, addCol: addCol,
-        box: box, cylY: cylY, beam: beam, rod: rod, blob: blob, quad: quad, tri: tri, V3: V3, drain: drain, apart: function (sheets) { drain(apart(sheets)); }, vary: vary, shade: shade };
+        box: box, cylY: cylY, beam: beam, rod: rod, blob: blob, quad: quad, tri: tri, V3: V3, drain: drain, apart: function (sheets, fixed) { drain(apart(sheets, null, fixed)); }, vary: vary, shade: shade };
     }
 
     /* ==================================================================

@@ -673,6 +673,9 @@
     try { K = ID.build({ kitOnly: true, root: root, cx: p.cx, cz: p.cz, R: Math.max(p.lotT, p.lotA), groundHeightAt: function () { return y0; }, colliders: own }); } catch (e) { K = null; }
     if (!K || !K.A) return null;
     const A = K.A, COL = K.COL;
+    // the house as it was drawn, box by box (city/buildings.js): no bed, step or wall of the yard may share a face with it
+    const at = HL.plannedAt(p.x, p.z), house = at && at.stands || null;
+    if (house) { at.stands = null; for (let i = 0; i < house.length; i += 6) { house[i] += p.x; house[i + 1] += p.x; house[i + 2] += y0; house[i + 3] += y0; house[i + 4] += p.z; house[i + 5] += p.z; } }
     // a phone: no edge under 5 cm, fewer sides to what is round, half the pickets and the wires
     const LITE = !!(CBZ.facadeLite && CBZ.facadeLite());
     if (LITE) {
@@ -879,7 +882,7 @@
       const g0 = G.t - G.w / 2, g1 = G.t + G.w / 2, spec = G.kind != null;       // spec: a metro house's garage is its spec's, city/metro_fabric.js draws the same one far
       gFront = hA1 - (spec ? 0.3 : HL.GARAGE_SET);
       // (low enough that a one-storey house's eave passes over its roof)
-      const gBack = gFront - G.d, gh = spec ? 2.9 : 2.6, wl = 0.16, dh = 2.18, att = p.t > G.t ? 1 : -1;          // att: which side the house is on
+      const gBack = gFront - G.d, gh = spec ? 2.9 : 2.6, wl = 0.165, dh = 2.18, att = p.t > G.t ? 1 : -1;          // att: which side the house is on
       const body = lin(pal.body), roofHex = pal.roof;
       const wallO = { ao: y0, aoK: 0.2, aoH: 0.6 };
       // A ROOM, not a block: a slab, three walls, a ceiling, and a front wall
@@ -966,7 +969,10 @@
           const holes = ops.map(function (op) { const a = sg * -(op[0] - G.t), b = sg * -(op[1] - G.t); return { s: df.s, k: 0, door: true, t0: Math.min(a, b), t1: Math.max(a, b), y0: -0.3, y1: dh + 0.04 }; });
           const flat = gp.flat, kind = garageRoof(p), pitch = G.pitch || 0.55, top = flat ? gh + 0.34 : kind === "hip" ? gh - 0.02 : gh + 0.004;
           H.foundation(holes, { top: 0.22, proj: SK + 0.04, skin: SK, col: 0x9c998f, mat: "block", vents: false });
+          // (not the side that stands against the house: that skin was in the house's wall, its back in the wall's face)
+          { const hx = tx * att, hz = tz * att, s = alongX ? (hx > 0 ? 3 : 2) : (hz > 0 ? 1 : 0), all = H.faces; if (gBack > hA0 - 0.01) H.faces = all.filter(function (f) { return f.s !== s; });
           H.skinAll(0.22, top, holes, gp.body, SK, { mat: wm, foot: true, eave: kind === "hip" && !flat });
+          H.faces = all; }
           if (!stone && wm !== "stucco") H.cornerBoards(0.22, gh - 0.14, 0.11, SK + 0.031, gp.trim);
           for (const h of holes) {
             // the opening is cased, with a drip cap; weatherstrip down its jambs
@@ -1024,7 +1030,7 @@
     }
     const garageRawCols = K.out.colliders.slice(gc0);
     const gBuf = { p: [], n: [], c: [] };
-    if (K.apart) K.apart(A);
+    if (K.apart) K.apart(A, house);
     for (const k in A) {
       const a = A[k], s = gSnap[k] || 0;
       if (a.B) { let i = a.B.length; while (i && a.B[i - 2] * 3 > s) i -= 3; a.B.length = i; }
@@ -1496,7 +1502,7 @@
       for (const c of garageCols) if (c.dressing !== "fence") c.ref = garageMesh;
     }
 
-    if (K.apart) K.apart(A);
+    if (K.apart) K.apart(A, house);
     let nv = 0;
     for (const k in A) nv += A[k].p.length;
     let mesh = null;
