@@ -256,8 +256,9 @@
     if (G) G.R.push(n0, G.n, col);
   };
   // no face of one box in the plane of another's (city/facade_openings.js apart): once, when all of it is drawn
-  Bag.prototype.apart = function* () {
-    if (this.far || !C.facadeOpenings) return; const L = [];
+  // (fixed: what the shells inside it are made of, by city/buildings.js, boxes in the plan's frame)
+  Bag.prototype.apart = function* (fixed) {
+    if (this.far || !C.facadeOpenings) return; const L = []; for (const q of fixed || []) L.push(null, q, 0, 0, -1);
     for (const k in this.b) { const B = this.b[k]; for (let i = 0; i < B.R.length; i += 3) L.push(B.p, B.q, B.R[i], B.R[i + 1], k + B.R[i + 2]); B.R.length = 0; }
     yield* C.facadeOpenings.apartSteps(L, false, C.pacer ? C.pacer(3) : null);
   };
@@ -658,7 +659,7 @@
     const kind = B.stuff("F")[0];
     const front = o.door || "F", door = Object.assign({}, PLAIN, o.portal), wide = B.portalFit(front, door).W;
     B.front = { a0: -wide, a1: wide, y0: -1, y1: DH + 0.1 };                 // (no plinth runs across it)
-    const opts = { facade: "office", house: true, ownFace: true, stairs: false, retail: false, fh: B.fh, parapet: B.par, glassKind: "clear",
+    const opts = { facade: "office", house: true, ownFace: true, keepPlanes: true, stairs: false, retail: false, fh: B.fh, parapet: B.par, glassKind: "clear",
       dress: { style: "mansion", M: { col: kind[2], frame: o.frame, style: o.style, door: o.doorCol != null ? shade(o.doorCol, 0.45) : null, trimCol: o.trimCol, plate: door.plate || wide + 0.32,
         wins: B.wins.map((q) => ({ s: face[q.f].s, k: q.k, t: q.a * face[q.f].g, w: q.w, y0: q.y0, y1: q.y1, style: q.style })) } },
       ways: B.ways.map((q) => ({ s: face[q.f].s, k: q.k, t: q.a * face[q.f].g, w: q.w, h: q.h, leaf: q.leaf, col: q.col })),
@@ -668,6 +669,9 @@
     if (C.cityMakeBuilding.steps) { const it = C.cityMakeBuilding.steps.apply(null, args); let r = it.next(); while (!r.done) { yield; r = it.next(); } b = r.value; } else b = C.cityMakeBuilding.apply(null, args);
     if (!b) return B;
     B.b = b; b.name = o.name || rec.name; b.mansion = rec.id;
+    { const u = Math.cos(E.ry), v = Math.sin(E.ry), X = (b.ox || 0) - E.X, Z = (b.oz || 0) - E.Z, L = E.shells || (E.shells = []);
+      for (const q of b.fixedPlanes || []) { const x0 = (q[0] + X) * u - (q[4] + Z) * v, x1 = (q[1] + X) * u - (q[5] + Z) * v, z0 = (q[0] + X) * v + (q[4] + Z) * u, z1 = (q[1] + X) * v + (q[5] + Z) * u; L.push([Math.min(x0, x1), Math.max(x0, x1), q[2], q[3], Math.min(z0, z1), Math.max(z0, z1)]); }
+      b.fixedPlanes = null; }
     const inv = {}; for (const f in face) inv[face[f].s] = [f, face[f].g];
     const hole = (s, t0, t1, y0, y1, e) => { const [f, g] = inv[s]; B.holes.push(Object.assign({ f: f, a0: Math.min(t0 * g, t1 * g), a1: Math.max(t0 * g, t1 * g), y0: y0, y1: y1 }, e)); };
     for (const p of b.openings || []) hole(p.s, p.t0, p.t1, p.y0, p.y1, { win: true, k: p.k });
@@ -1498,7 +1502,7 @@
     g.name = "mansion-" + rec.id; g.userData.dynamic = true; g.position.set(E.X, 0, E.Z); g.rotation.y = E.ry; plantOwn(E); E.kerbs();
     // the foot of a wall the design gave none
     for (const id in E.blocks) { const B = E.blocks[id]; if (B.base) continue; const [, k, c] = B.stuff("F")[0], stone = /brick|ashlar|rubble|concrete|earth/.test(k); B.belt(stone ? k : "paint", stone ? shade(c, 0.78) : 0x8f8a80, 0, 0.3, CLAD + 0.05); }
-    yield* E.g.apart();
+    yield* E.g.apart(E.shells); E.shells = null;
     for (const key in E.g.b) { const m = new T.Mesh(E.g.geo(key), matOf(key)); m.name = "mansion-" + key; m.castShadow = !LAID[key] && key !== "glass" && key !== "lamp" && key !== "wire"; m.receiveShadow = key !== "lamp"; if (key === "glass") m.renderOrder = 2; if (LAID[key]) m.userData.terrain = true; E.g.b[key] = null; g.add(m); yield; }
     if (!C.FRONTIER) plantNear(E, g);
     root.add(g); g.updateMatrixWorld(true); yield;

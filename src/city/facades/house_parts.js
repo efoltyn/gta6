@@ -199,13 +199,7 @@
       const T = window.THREE, G = new T.BufferGeometry(), n = P.length / 3, own = R.length;
       for (const r of boards || []) R.push(null, [r[0] - r[3] / 2, r[0] + r[3] / 2, r[1] - r[4] / 2, r[1] + r[4] / 2, r[2] - r[5] / 2, r[2] + r[5] / 2], 0, 0, r[6]);
       if (CBZ.facadeOpenings) CBZ.facadeOpenings.apart(R);                                         // (no box's face in the plane of another's, or of a sheet or board of the house)
-      M.stands = function () {                                                                      // (every piece as it stands now, a box each)
-        const L = []; for (let i = 0; i < R.length; i += 5) {
-          if (!R[i]) { if (i < own) L.push(R[i + 1]); continue; }
-          const b = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9]; for (let v = R[i + 2] * 3; v < R[i + 3] * 3; v++) { const a = v % 3 * 2; if (P[v] < b[a]) b[a] = P[v]; if (P[v] > b[a + 1]) b[a + 1] = P[v]; } L.push(b);
-        }
-        return L;
-      };
+      M.stands = function () { return CBZ.facadeOpenings ? CBZ.facadeOpenings.standing(R, own) : []; };      // (every piece as it stands now, a box each)
       G.setAttribute("position", new T.BufferAttribute(new Float32Array(P), 3));
       G.setAttribute("normal", new T.BufferAttribute(new Float32Array(N), 3));
       G.setAttribute("color", new T.BufferAttribute(new Float32Array(C), 3));

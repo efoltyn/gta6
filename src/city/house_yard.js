@@ -866,7 +866,7 @@
           }
         }
         for (const ry of [0.35, 1.45]) B2(A.wood, lo, hi, y0 + ry, y0 + ry + 0.09, 0.045, K.shade(col, 0.85), {});
-        for (let u = lo; u <= hi + 0.01; u += 2.4) { B2(A.wood, u - 0.05, u + 0.05, y0 - 0.1, y0 + 1.86, 0.06, K.shade(col, 0.8), { ao: y0 }); B2(A.wood, u - 0.07, u + 0.07, y0 + 1.86, y0 + 1.89, 0.08, K.shade(col, 0.95), {}); }
+        for (let u = lo; u <= hi + 0.01; u += 2.4) { B2(A.wood, u - 0.058, u + 0.058, y0 - 0.1, y0 + 1.86, 0.06, K.shade(col, 0.8), { ao: y0 }); B2(A.wood, u - 0.07, u + 0.07, y0 + 1.86, y0 + 1.89, 0.08, K.shade(col, 0.95), {}); }
       }
       if (along) solid(lo, hi, y0, y0 + 1.85, fix - 0.1, fix + 0.1, "fence"); else solid(fix - 0.1, fix + 0.1, y0, y0 + 1.85, lo, hi, "fence");
     };

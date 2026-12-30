@@ -420,7 +420,7 @@
         if (doors.back) { const F = faces.b; H.ops.push({ f: "b", k: 0, t0: Math.min(doors.back.t0 * F.sg, doors.back.t1 * F.sg), t1: Math.max(doors.back.t0 * F.sg, doors.back.t1 * F.sg), y0: -1, y1: doors.back.y1, door: true, back: true, rev: 0.02 }); }
         S.pane = fine.pane;
         try { H.on("f", function () { fn(S, H); }); } catch (e) { console.warn("great house: " + (e && e.stack || e)); }      // (what is drawn so far still stands)
-        const m = S.mesh("house"); if (m) fine.add(m);
+        S.tell = fine.stands; const m = S.mesh("house"); if (m) fine.add(m);
         H.mesh = m; H.S = null;
       };
       return H;

@@ -7073,7 +7073,7 @@
          (openings: { s, k, t0, t1, y0, y1, style }), says whose roof it is (roofed: no parapet) and leaves `finish`,
          called once the holes are settled (the back door takes a bay, a party wall has none) with what they came to. */
       fine = ctxC.fine = {
-        openings: [], roofed: false, finish: null,
+        openings: [], roofed: false, finish: null, stands: function (list) { for (const q of list) shellRecs.push(q); },
         add: function (m) { bgroup.add(m); return m; },
         clad: function (s, hex, area) { skinAcc[s].set(hex, (skinAcc[s].get(hex) || 0) + area); },
         pane: function (x, y, z, pw, ph, nx, nz) {

@@ -1371,6 +1371,18 @@
   // the same for lists of geometries, all of a list in one paint (or each in the colour of its corners)
   // fixed: boxes [x0, x1, y0, y1, z0, z1] of what stands there already, in the same frame
   FO.apartGeos = function (lists, room, looks, fixed) { return drain(FO.apartGeosSteps(lists, room, NEVER, looks, fixed)); };
+  /* what the pieces are as fixed boxes [x0, x1, y0, y1, z0, z1], for whoever builds against them next: the square ones (a slope has no
+     face in a wall's plane). `lone`: so many of the list's own fixed boxes are this maker's too. */
+  FO.standing = function (parts, lone) {
+    const out = [];
+    for (let i = 0; i < parts.length; i += 5) {
+      const P = parts[i], v0 = parts[i + 2] * 3, v1 = parts[i + 3] * 3; if (!P) { if (i < lone) out.push(parts[i + 1]); continue; }
+      const b = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9]; for (let v = v0; v < v1; v++) { const a = v % 3 * 2; if (P[v] < b[a]) b[a] = P[v]; if (P[v] > b[a + 1]) b[a + 1] = P[v]; }
+      let square = true; for (let v = v0; v < v1 && square; v++) { const a = v % 3 * 2; square = P[v] - b[a] < 6e-4 || b[a + 1] - P[v] < 6e-4; }
+      if (square) out.push(b);
+    }
+    return out;
+  };
   FO.apartGeosSteps = function* (lists, room, tired, looks, fixed) {
     const P = [];
     if (fixed && fixed.length) {                                       // (only what comes near one of the pieces)
