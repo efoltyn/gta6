@@ -10,12 +10,12 @@ import { fileURLToPath } from "node:url";
 const day = 86400000;
 const url = "https://efoltyn-game-diagnostics-default-rtdb.firebaseio.com/reports";
 const fields = new Set(
-  "t id n build game state role mode x z y speed hp wanted people crowd w h net fps stall work calls tris textures geos programs heap tier lost phase visible count a b c d line col bundle error code previous navigation discarded".split(
+  "t id n build game state role mode x z y speed hp wanted people crowd w h net fps stall work calls tris textures geos programs heap tier lost phase visible count a b c d line col bundle error code previous navigation discarded e f g portal online storage dropped elapsed sim always pieces draw jobs peak group index order over33 over66 shots impacts fallen head tasks taskMs packets packetGap rtt peers solving frozen pinned queue built parked jobMs yaw pitch mb tight arrays card things pictures packed packedTo cops ack pending failures status".split(
     " ",
   ),
 );
 const events = new Set(
-  "boot sample state load loadFail graphics gap error reject resource render update first always piece visible hidden hide show freeze resume impact crash glass fire vehicle retry newLife buildChange newLook restart exit".split(
+  "boot frame throw contact verb interaction intent network health wanted title dom ready portal focus blur observed caller sample state load loadFail graphics gap error reject resource render update first always piece visible hidden hide show freeze resume impact crash glass fire vehicle retry newLife buildChange newLook restart exit".split(
     " ",
   ),
 );

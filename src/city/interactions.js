@@ -861,6 +861,7 @@
     if (!opt.speak) CHOSEN = null;
     if (!opt.head) rememberChoice(t, verb, true);              // (a word that only leads to another is no deed)
     const person = !!opt.next && (isPedCand(cand) || !!(STEP && STEP.t === t && STEP.o.person));
+    CBZ.playLog?.interaction(opt.id, cand.kind, !!opt.next);
     if (opt.onSelect) opt.onSelect(t, ctx);
     if (opt.next) then(t, opt.next(t, ctx), { person, name: named && named.t === t && named.name || opt.nextName || (cand.kind ? cardName(cand) : ""), armed: opt.nextArmed });
     dirty = true;              // verbs change state → re-resolve next pass

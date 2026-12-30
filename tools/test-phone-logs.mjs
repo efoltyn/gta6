@@ -115,7 +115,7 @@ for (const game of ["frontier", "gang-city"]) {
   await settle();
   assert.equal(p.log.status(), "Connected");
   const logs = delivered.filter((r) => r.game === (game === "frontier" ? 2 : 1));
-  const boots = logs.filter((r) => r.event === "boot");
+  const boots = logs.filter((r) => r.event === "boot").sort((a,b)=>a.t-b.t);
   assert.equal(boots.length, 2);
   assert.equal(boots[1].previous, boots[0].id);
   assert.equal(boots[1].navigation, 1);
