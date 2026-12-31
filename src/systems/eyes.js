@@ -219,6 +219,7 @@
     }
     if ((lk > 0 || lidShown > 0) && buildLids() && lk !== lidShown) {
       lidShown = lk;
+      top.style.visibility = bot.style.visibility = lk > 0 ? "" : "hidden";      // (open: two sheets of half a screen each, given back)
       const off = (1 - lk) * 100;
       top.style.transform = "translate3d(0," + (-off).toFixed(1) + "%,0)";
       bot.style.transform = "translate3d(0," + off.toFixed(1) + "%,0)";

@@ -89,7 +89,7 @@
     document.body.appendChild(blackEl);
     vigEl = document.createElement("div");
     vigEl.id = "drinkVignette";
-    vigEl.style.cssText = "position:fixed;inset:0;z-index:40;pointer-events:none;box-shadow:inset 0 0 0 0 rgba(0,0,0,0);";
+    vigEl.style.cssText = "position:fixed;inset:0;z-index:40;pointer-events:none;display:none;box-shadow:inset 0 0 0 0 rgba(0,0,0,0);";
     document.body.appendChild(vigEl);
   }
 
@@ -201,10 +201,11 @@
     const breathe = 0.5 + 0.5 * Math.sin(t * 1.1);
     const spread = 30 + level * 10 + breathe * 14 * Math.min(level, 4);
     const alpha = Math.min(0.28, 0.03 + level * 0.028 + breathe * 0.03);
+    vigEl.style.display = "";
     vigEl.style.boxShadow = "inset 0 0 " + spread.toFixed(0) + "px " + (10 + level * 3).toFixed(0) + "px rgba(0,0,0," + alpha.toFixed(2) + ")";
   }
   function clearVignette() {
-    if (vigActive && vigEl) vigEl.style.boxShadow = "inset 0 0 0 0 rgba(0,0,0,0)";
+    if (vigActive && vigEl) { vigEl.style.boxShadow = "inset 0 0 0 0 rgba(0,0,0,0)"; vigEl.style.display = "none"; }      // (a clear one still costs a full screen of memory)
     vigActive = false;
   }
 
