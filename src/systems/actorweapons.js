@@ -2510,6 +2510,14 @@
     if (a._gunJ) a._gunJ.first(12);
     return !a._gunJ;
   }
+  // (and who puts away what he has only held far off, where nobody works out a grip: he keeps it down a few steps longer)
+  function mayStow(a, r, dt) {
+    const ch = a.char, prop = a._weaponProp;
+    if (r.stowT > 0 || !CBZ.inPieces || CBZ.cardUp || GH.gripsKnown(ch, prop) || (r.reachT += Math.min(dt, 0.033)) > 0.35) { if (r.stowJ) { r.stowJ.drop(); r.stowJ = null; } return true; }
+    if (!r.stowJ) r.stowJ = CBZ.inPieces(GH.prepareGrips(ch, prop), { name: "a gun he puts away", soon: true, gone: () => CBZ.bodyGone(a, ch) });
+    r.stowJ.first(12);
+    return r.stowJ.done;
+  }
   CBZ.gunReach = (a, dt) => mayReach(a, GD.rec(a), dt || 0.016);          // (whoever would shoot with it this step: police.js fireAt)
   CBZ.gunSoon = function (a) {
     if (!a || !a.char || a.dead || a.isPlayer || a._gunJ && !a._gunJ.done || !CBZ.inPieces || CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing") return;
@@ -3049,10 +3057,11 @@
       const r = GD.tick(a, dt);
       const ch = a.char;
       if (r.lv < 2) {
-        r.aimW = 0; r.hipT = null; r.reachT = 0;
+        r.aimW = 0; r.hipT = null; if (r.stowT == null) r.reachT = 0;
         // it goes back into the holster, by hand
         if (r.wasOut) { r.wasOut = false; r.stowT = a._weaponProp && a._weaponProp.visible && (a._outN || 0) <= 8 && hipSeat(a, a._weaponProp) ? 0 : null; if (r.stowT == null) giveHang(a, true); }
         if (r.stowT != null) {
+          if (!mayStow(a, r, dt)) continue;
           r.stowT += dt;
           if (toHip(a, a._weaponProp, r.stowT, function () { setLowReady(a, a._weaponProp); })) continue;
           r.stowT = null; giveHang(a, true); if (!a.armed) { a._weaponProp.visible = false; gripHand(a, null); continue; }
