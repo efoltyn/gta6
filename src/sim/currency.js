@@ -318,12 +318,20 @@
   // (worldstate.js's applyToGame/cityWorldAdopt fire from mode.js's build(),
   // synchronously, before this module's next tick) — see file header.
   let _hydratedCurLedger = null;
+  // The save every five seconds writes `cash` and `bank` and not these maps (worldstate.js calls its
+  // own commit, not the wrapped one), so the republic's money is what THEY say: a page that was killed
+  // came back with whatever he had at the last wrapped save.
+  function home(map, own) {
+    const m = Object.assign({}, map);
+    if (Number.isFinite(own)) m[REPUBLIC_CURRENCY] = own;
+    return m;
+  }
   function hydrateWalletFromLedger() {
     const led = g.cityWorld;
     if (!led || led === _hydratedCurLedger) return;
     _hydratedCurLedger = led;
-    if (led.currencyWallet && typeof led.currencyWallet === "object") g.cityWallet = Object.assign({}, led.currencyWallet);
-    if (led.currencyBank && typeof led.currencyBank === "object") g.cityBankWallet = Object.assign({}, led.currencyBank);
+    if (led.currencyWallet && typeof led.currencyWallet === "object") g.cityWallet = home(led.currencyWallet, led.cash);
+    if (led.currencyBank && typeof led.currencyBank === "object") g.cityBankWallet = home(led.currencyBank, led.bank);
   }
   // no THREE dependency at all (pure data plumbing) — registered
   // unconditionally so it runs headless too, same as every other save-wrap

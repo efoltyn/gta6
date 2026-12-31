@@ -66,11 +66,17 @@
     SEAT = {}; SAID = {}; for (const id in w.polity.rec) { const r = w.polity.rec[id]; SEAT[id] = !!(r.office && r.office.holder === "player"); SAID[id] = { taxRate: r.taxRate, govType: r.govType }; }
   }
   const map = function () { return JSON.stringify([IS["realm.r"] && Object.keys(IS["realm.r"]).map(function (i) { const q = IS["realm.r"][i]; return [q.over, q.gov, q.st]; }), Object.keys(IS).filter(function (k) { return k.slice(0, 2) === "P."; }).map(function (k) { return IS[k].office && IS[k].office.holder; })]); }; let MAP = "";
+  /* (Not before he is in the town, and every file has read in what is his: the line is there while the town is still
+     being built. Written down then, he had nothing: whoever joined from the menu lost his money.) */
+  let there = 0;
   function visit() {
-    if (!guest() || g.mode !== "city" || !g.cityWorld || !IS.P || !IS["realm.v"] && F()) return; dirty = false; const m = map();
+    if (!guest() || there < 5 || g.mode !== "city" || !g.cityWorld || !IS.P || !IS["realm.v"] && F()) return; dirty = false; const m = map();
     if (V && g.cityWorld === V && m === MAP) { put(V); safe(function () { CBZ.polity.apply(V.polity); }); if (CBZ.polwar && V.war) safe(function () { CBZ.polwar.apply(V.war); }); return; }
     // (a new sheet of paper: polity, polwar and every file of src/frontier look at it afresh when the ledger is another one)
-    MAP = m; if (!V || g.cityWorld !== V) { if (CBZ.cityWorldCommit && !V) safe(CBZ.cityWorldCommit); OWN = g.cityWorld; if (OWN.toJSON) return; } const was = V && g.cityWorld === V ? V : OWN, w = Object.assign({}, was); put(w); if (was === OWN) delete w.chair;
+    MAP = m; if (!V || g.cityWorld !== V) { OWN = g.cityWorld; if (OWN.toJSON) return; }
+    // (every file that keeps something in the ledger reads it anew from the new sheet, sim/currency.js his very money: so it is written down first, each time)
+    if (CBZ.cityWorldCommit) safe(CBZ.cityWorldCommit);
+    const was = V && g.cityWorld === V ? V : OWN, w = Object.assign({}, was); put(w); if (was === OWN) delete w.chair;
     Object.defineProperty(w, "toJSON", { enumerable: false, configurable: true, value: function () { const o = Object.assign({}, this); for (const k of KEYS.concat(["polity", "war", "chair"])) { if (OWN[k] === undefined) delete o[k]; else o[k] = OWN[k]; } return o; } }); V = w; g.cityWorld = w;
   }
   function home() { if (!V) { clear(); return; } const v = V, o = OWN; if (g.cityWorld === v && o) { const w = JSON.parse(JSON.stringify(v)); V = OWN = null; g.cityWorld = w; } V = OWN = null; clear(); }
@@ -119,6 +125,6 @@
   });
   net.on("join", function (m) { if (net.isHost() && g.mode === "city") setTimeout(function () { push(true, m.id); }, 1500); });
   net.on("welcome", function () { if (!V) clear(); }); net.on("host", function () { SENT.clear(); if (net.isHost()) push(true); }); net.on("_offline", home);
-  if (CBZ.onAlways) CBZ.onAlways(48.9, function (dt) { if (!net.active) { if (V) home(); return; } if ((acc += dt) < 2) return; acc = 0; if (g.mode !== "city" || g.state !== "playing" && !net.isHost()) return; wrap(); news(); if (net.isHost()) push(); else { if (!IS.P) { ask("hello", {}); return; } if (dirty || g.cityWorld !== V) visit(); mine(); } });
+  if (CBZ.onAlways) CBZ.onAlways(48.9, function (dt) { if (g.state === "playing") there += dt; else if (g.state !== "paused") there = 0; if (!net.active) { if (V) home(); return; } if ((acc += dt) < 2) return; acc = 0; if (g.mode !== "city" || g.state !== "playing" && !net.isHost()) return; wrap(); news(); if (net.isHost()) push(); else { if (!IS.P) { ask("hello", {}); return; } if (dirty || g.cityWorld !== V) visit(); mine(); } });
   CBZ.netNation = { say: say, visiting: function () { return !!V && g.cityWorld === V; }, countryOf: countryOf, tag: tag, idOf: idOf, push: push, isNet: function (h) { return NET.test(h || ""); }, size: function () { return { bytes: bytes, keys: SENT.size || Object.keys(IS).length }; } };
 })();

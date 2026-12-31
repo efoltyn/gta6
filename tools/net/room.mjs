@@ -92,6 +92,7 @@ export async function rooms({ root, port, query = "", alive = 60000 }) {
     await page(P, kept); old.close().catch(() => {});
   }
   const join = (P, o) => P.p.evaluate((o) => new Promise((res) => {
+    localStorage.setItem("CBZ_NET_NAME", o.name);      // (he typed it: nobody without a name is led back into a room)
     CBZ.net.connect({ name: o.name, url: o.url, first: !!o.first, role: "civ", onCode: (c) => { window.__code = c; }, onWelcome: () => res("ok " + (window.__code || "")), onError: (e) => res("ERR " + e) });
     CBZ.enterRoom();
   }), { name: P.name, ...o });
