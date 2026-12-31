@@ -7990,7 +7990,7 @@
   CBZ.cityNbrs = function (a, withPlayer, skip) { return gatherNbrs(a, withPlayer, skip); };
   CBZ.cityNbrs.list = _nbrO;
   function gatherNbrs(ped, withPlayer, skip) {
-    let n = 0; const mates = ped.moveOrder && ped.moveOrder._street ? ped.cliqueId : null;
+    let n = 0; const mates = ped.moveOrder && ped.moveOrder._street ? ped.cliqueId : null; if (!skip) skip = ped._order && ped._order.kind !== "guard" && ped._order.target || null;
     { const mv = ped._mv, v = mv ? Math.hypot(mv.vx, mv.vz) : 0; if (v > 0.3) { _nbHX = mv.vx / v; _nbHZ = mv.vz / v; } else _nbHX = _nbHZ = 0; }
     if (_pedGrid) {
       const px = ped.pos.x, pz = ped.pos.z, ex = _nbHX * NBR_SEE, ez = _nbHZ * NBR_SEE;
@@ -8811,6 +8811,9 @@
   let _dtPic = 1 / 60;                                 // the picture's own step (dt may be several, paid back at once)
   function move(ped, dt, animate, lod, d2) {
     if (lod == null) lod = animate ? 0 : 2;
+    // HE HAS HIS HANDS ON SOMEBODY: systems/verbs.js walks him up, squares him and stops him. His own errand turned him back
+    // to where he had been looking in the same step, and whoever he held swung on the end of it, 23 cm to and fro
+    if (CBZ.verbs && CBZ.verbs.owns && CBZ.verbs.owns(ped)) return;
     // WHO LIES IN A BED AND CANNOT GET UP (city/hospital.js) is the bed's: nobody turns
     // him, walks him or talks him out of it. entities/moves_posture.js holds the pose.
     if (ped._bedfast && ped._propLie && !ped.dead && !(ped.ko > 0)) {
@@ -9392,7 +9395,7 @@
     // (a keeper walked to the vault at gunpoint squeezes past his colleagues
     // at their windows: city/keepers.js _keepThrough)
     if (lod === 0 && (d2 == null || d2 < 900) && !ped._keepThrough && (cmdSpd > 0 || o.vffX || o.vffZ)) {
-      const n = gatherNbrs(ped, order ? !!order._street : st === "walk" || st === "wander");
+      const n = gatherNbrs(ped, order ? !!order._street || !!ped._protRole : st === "walk" || st === "wander");
       if (n) { o.nbrs = _nbrO; o.nbrN = n; }
     }
     // A BODY AT REST LOOKS HEAD FIRST (CBZ.moves.look): a detail agent's
@@ -9469,9 +9472,10 @@
        detour (CBZ.moves) — the old random +/-1.5 rad sidestep re-rolled its
        side every time and see-sawed. A routed body is walking the long way,
        not stuck. A fighter whose picked spot proved unreachable drops it. */
-    if (!order && m.speed > 0.3 && !m.arrived && dist > 0.5) {
+    const trying = m.blk > 0 ? Math.max(m.speed, m.want) : m.speed;      // (what holds him up has his speed: entities/moves.js)
+    if (!order && trying > 0.3 && !m.arrived && dist > 0.5) {
       const moved = Math.hypot(ped.pos.x - _px0, ped.pos.z - _pz0);
-      if (moved < m.speed * dt * 0.4) {
+      if (moved < trying * dt * 0.4) {
         ped._stuck = (ped._stuck || 0) + dt;
         if (ped._stuck > (!along && CBZ.pedNav && CBZ.pedNav.owns(ped) ? 5 : 0.45)) {          // (the long way round is no reason to stand for two minutes)
           ped._stuck = 0; if (along) { ped._sideNav = true; } else {
@@ -10504,7 +10508,7 @@
          other: seen from eighty metres a man was stepped every third picture, and moved in every fourth of
          those. He went for four pictures and stood for eight, three times a second, all along the street. */
       const moveStride0 = staggerEvery && (vis || seen) ? 1 : (vis && !hiddenPose) ? _distVisStride : (vis ? (quiet ? (d2 > 20 * 20 ? 4 : 2) : (hard && d2 > 20 * 20 && !isPlayerish(p.rage)) ? 2 : 1) : (d2 > 48 * 48 ? 8 : 6));
-      const moveStride = seen ? Math.min(moveStride0, seen) : moveStride0;
+      const moveStride = p._verbS && !p._verbS.done || p._cbzArc || p._custody || p._custodyJob ? 1 : seen ? Math.min(moveStride0, seen) : moveStride0;      // (two bodies on one clock)
       if (moveStride > 1 && vis && !hiddenPose) between(p, moveStride);
       const _movedThisFrame = (moveStride === 1 || (_tick + p.slice) % moveStride === 0);
       if (_movedThisFrame) {

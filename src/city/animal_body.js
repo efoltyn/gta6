@@ -403,6 +403,7 @@
         continue;
       }
       // ---- GROUNDED --------------------------------------------------------
+      st.ix = gp.x; st.iz = gp.z;                          // where its own legs have brought it
       let vx = 0, vz = 0;
       if (hasPrev) { vx = (gp.x - st.lx) / dt; vz = (gp.z - st.lz) / dt; }
       const spd = Math.hypot(vx, vz);
@@ -590,6 +591,14 @@
       if (st.air) continue;
       if (Math.abs(gp.x - st.lx) + Math.abs(gp.z - st.lz) > 1e-4) {
         wallPass(a, shapes[i], gp.y + STEP, gp.y + st.f.H * shapes[i].s);
+      }
+      /* WHAT STOPS IT STOPS ITS LEGS (entities/moves.js has the same for people): the part of its speed that goes into
+         what has pushed it back is gone. It kept all of it and came four centimetres in again with every picture. */
+      const qx = gp.x - st.ix, qz = gp.z - st.iz, q = Math.hypot(qx, qz), S = a._af;
+      if (q > 0.001 && q < 1) {
+        const ux = qx / q, uz = qz / q;
+        if (S && S.vx != null) { const v = S.vx * ux + S.vz * uz; if (v < 0) { S.vx -= ux * v; S.vz -= uz * v; } }
+        if (a._pace > 0 && a.faceH != null) { const v = Math.cos(a.faceH) * ux + Math.sin(a.faceH) * uz; if (v < -0.7) a._pace *= 1 + v; }
       }
       st.lx = gp.x; st.lz = gp.z; st.ly = gp.y;
     }

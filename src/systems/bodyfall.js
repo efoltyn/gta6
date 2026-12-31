@@ -260,6 +260,33 @@
   }
   function dropFit(ch) { if (ch && ch._ffY && ch.model) ch.model.position.y -= ch._ffY; if (ch) { ch._ffY = 0; if (ch._ffQ && !(ch.fall && ch.fall.on)) ch._ffQ = null; } }
   CBZ.fallFloorDrop = dropFit;                               // (animChar: a rig that is not falling wears no offset of ours)
+  /* THE TRUNK AND THE SKULL COME DOWN TOO. The lying keys stop four degrees short of flat and hold the neck back: the shoulders of
+     everybody who ever fell hung four centimetres over the street, his head ten. `k` 0..1 how far he is down, `nk` how much of his neck
+     is nobody's (out cold, dead, cuffed: a man who is awake holds his own head). Asked again it finds nothing left to do. */
+  const _lf = { a: null };
+  CBZ.layFlat = function (ch, k, nk) {
+    const T = window.THREE, P = ch.parts, b = ch.body;
+    if (!T || !P || !b || !CBZ.bodyDims || !(k > 0.01)) return;
+    const F = _lf.a ? _lf : Object.assign(_lf, { a: new T.Vector3(), b: new T.Vector3(), c: new T.Vector3() }), D = CBZ.bodyDims(ch);
+    b.updateWorldMatrix(true, false); up(P.la); up(P.ra); up(P.ll); up(P.rl);
+    const sh = at(P.la, F.a).add(at(P.ra, F.c)).multiplyScalar(0.5), hp = at(P.ll, F.b).add(at(P.rl, F.c)).multiplyScalar(0.5);
+    const e = b.matrixWorld.elements, zy = e[9] / wsc(b), dn = zy < 0 ? 1 : -1, y0 = ch.group.position.y + 0.6;
+    if (Math.abs(zy) < 0.86) return;                          // (on his side, sat, half way up: not lying flat)
+    const x = hp.x + (sh.x - hp.x) * 0.8, y = hp.y + (sh.y - hp.y) * 0.8, z = hp.z + (sh.z - hp.z) * 0.8;
+    const gap = y - Math.abs(zy) * (dn > 0 ? D.fz : D.rz)[2] - floorAt(x, z, y0), span = Math.hypot(x - hp.x, z - hp.z);
+    if (gap > 0.004 && gap < 0.25 && span > 0.1) { b.rotation.x += dn * Math.min(0.16, gap / span) * k; if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch); }
+    const n = ch.neck, h = ch.head || P.head, K = D.skull;
+    if (!(nk > 0.01) || !n || !h || !K) return;
+    const x0 = n.rotation.x; let to = x0;
+    for (let i = 0; i < 3; i++) {
+      n.rotation.x = to; h.updateWorldMatrix(true, false);
+      const m = h.matrixWorld.elements, w = wsc(h), cy = (m[1] * K[0] + m[5] * K[1] + m[9] * K[2]) / w + m[13], cx = (m[0] * K[0] + m[4] * K[1] + m[8] * K[2]) / w + m[12], cz = (m[2] * K[0] + m[6] * K[1] + m[10] * K[2]) / w + m[14];
+      const low = cy - Math.hypot(m[1] * K[3], m[5] * K[4], m[9] * K[5]) / w - floorAt(cx, cz, y0) - 0.01, arm = Math.max(0.08, Math.hypot(cx - at(n, F.a).x, cz - F.a.z));
+      if (Math.abs(low) < 0.004) break;
+      to = Math.max(-0.8, Math.min(1.0, to + dn * Math.max(-0.4, Math.min(0.4, low / arm))));
+    }
+    n.rotation.x = x0 + (to - x0) * k * nk; n.updateWorldMatrix(false, true);
+  };
   CBZ.fallFloorFit = function (ch, g, land, dt) {
     const T = window.THREE;
     if (!T || !ch || !ch.parts || !ch.low || !g || !ch.model) return;
@@ -296,6 +323,7 @@
         if (r < gap) gap = r;
       }
       if (gap < 0.3) move(-Math.max(-0.12, Math.min(0.16, gap)) * land);
+      const f = ch.fall; CBZ.layFlat(ch, land, !f || f.dead || f.ko ? 1 : ch.cuffed ? (f.cu == null ? 1 : f.cu) : 0);
     }
     /* THE LIMBS ONE BY ONE only for somebody near enough to see it: a hand ten
        centimetres into the grass is two pixels of a body fifteen pixels long. */
@@ -798,7 +826,7 @@
      comes to rest, a round is a kick to the springs of the part it struck,
      and the limbs trail, flop, overshoot and settle on their own. */
   // Face down the knees are a touch bent and the feet point away (CBZ.fallFloorFit lifts the toes out of the floor).
-  const PRONE_KNEE = 0.1;
+  const PRONE_KNEE = 0.03;
   function groundFit(ch, R, w) {
     if (R.variant !== "face" || !(w > 0)) return;
     const L = ch.low || {};

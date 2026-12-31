@@ -849,6 +849,18 @@
     const C = CBZ.command;
     return !!(C && C.pending && C.pending(q, PA()));
   }
+  function pointedAt() {
+    let at = -9, till = -9;
+    return function (t) {
+      const s = now(), P = CBZ.player;
+      if (s - at >= 0.25) {
+        at = s;
+        if (P && P.pos && !P.dead && t && t.pos && hyp(P.pos.x, P.pos.z, t.pos.x, t.pos.z) < 70 &&
+            (!CBZ.clearLineOfFire || CBZ.clearLineOfFire(P.pos.x, (P.pos.y || 0) + 1.5, P.pos.z, t.pos.x, (t.pos.y || 0) + 1.2, t.pos.z))) till = s + 1.5;
+      }
+      return s < till;
+    };
+  }
   function takeDown(t, mode, pres) {
     mode = mode === "attack" ? "kill" : (mode || "kill");
     if (pres == null) pres = !!presSeat();
@@ -946,6 +958,8 @@
         // HELD, NOT SHIPPED: he stays with you, cuffed, until you choose
         // Jail / Search / Execute / Release on him (city/custody.js)
         hold: true,
+        // you point at him: while you have him in sight the men you sent know where he is (they set off to look for a man you were looking at)
+        known: pointedAt(),
         actOpts: { ideology: (t && t.ideology) || null, institution: instKey(hands[0]) },
         onCuffed: function () {
           if (pres && CBZ.presidency && CBZ.presidency.emit) { try { CBZ.presidency.emit("guards-detain", { name: t.name || null }); } catch (e) {} }

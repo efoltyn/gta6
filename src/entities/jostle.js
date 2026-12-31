@@ -149,7 +149,9 @@
           if (Math.abs(b) > 2.3 && b * T.way < 0) b += b < 0 ? 6.2832 : -6.2832; else if (Math.abs(b) > 0.3) T.way = b < 0 ? -1 : 1;
           // past what a neck does, the shoulders come round
           twist = clamp(b - clamp(b, -0.75, 0.75), -0.6, 0.6) * 0.55;
-          if (T.turnT > 0 && Math.abs(b) > 0.6 && ch._gv && !ch._gv.moving && T.actor && T.actor.group && !ch.sitting && !(ch.fightStance)) {
+          // (his legs have somewhere to go: they turn him, and the two of them pulled him five degrees each way)
+          const goes = !!(CBZ.moves && CBZ.moves.turns(T.actor));
+          if (T.turnT > 0 && Math.abs(b) > 0.6 && ch._gv && !ch._gv.moving && !goes && T.actor && T.actor.group && !ch.sitting && !(ch.fightStance)) {
             // ..and a man who stands there turns to him
             T.turnT -= dt;
             const k = Math.min(Math.abs(b) - 0.5, 2.6 * dt);

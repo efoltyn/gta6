@@ -1263,6 +1263,21 @@
       // Otherwise keep the ankle over its mark and bend the knee.
       const pitch = Math.atan2(z, -y);
       const blend = clamp((Math.abs(pitch) - 0.75) / 0.55, 0, 1);
+      /* FACE DOWN the toes touch first, and the whole leg was swung up off the ground at the hip for them: he lay like a boat, his feet
+         twenty centimetres in the air. The foot points, then the knee gives the rest, and his thigh stays where it lies. */
+      if (z < 0 && blend > 0.5) {
+        const lf = 0.68 * g.D, f0 = foot.rotation.x, ph0 = th + k + f0, s0 = Math.sin(ph0);
+        let f1 = Math.PI - Math.asin(clamp(s0 - lift / lf, 0, 1)) - th - k; f1 = Math.max(f0, Math.min(0.9, f1));
+        let need = lift - lf * (s0 - Math.sin(th + k + f1)), k1 = k;
+        for (let n = 0; n < 3 && need > 0.002; n++) {
+          const q = th + k1, d = Math.max(0.15, g.S * Math.sin(q) - lf * Math.cos(q + f1)), k2 = Math.min(LEG_LIMITS.knee, k1 + need / d);
+          need -= g.S * (Math.cos(q) - Math.cos(th + k2)) + lf * (Math.sin(q + f1) - Math.sin(th + k2 + f1)); k1 = k2;
+        }
+        const fx = foot.userData.contact || (foot.userData.contact = { before: 0, after: 0 });
+        if (fx.after !== foot.rotation.x || !fx.active) fx.before = foot.rotation.x;
+        low.rotation.x = k1; foot.rotation.x = f1; fx.after = f1; fx.active = true;
+        continue;
+      }
       const swing = -Math.sign(z) * lift / Math.max(Math.abs(z), 0.3);
       legIK(a * Math.sin(ph), y + lift, z, g.T, g.S, _ik);
       const dx = clamp(wrap(_ik.th - th) * (1 - blend) + swing * blend, -0.85, 0.85);
@@ -1296,7 +1311,7 @@
     q.multiply(foot.quaternion);
     const x = 2 * (q.x*q.y + q.w*q.z), z = 2 * (q.y*q.z - q.w*q.x);
     return y - g.ha * (1 - 2 * (q.x*q.x + q.z*q.z))
-      - Math.abs(x) * g.W * 0.46 + z * (z > 0 ? -0.29 : 0.68) * g.D;
+      - Math.abs(x) * g.W * 0.46 + z * (z > 0 ? -g.hb : g.tf);      // (the edges he rolls over, ankleFrom's: with a toe 3 cm longer than the shoe every runner was lifted 2 cm at each push-off and let fall)
   }
   function strideFloor(ch, borrowed) {
     const G = ch._gv;
@@ -1777,13 +1792,20 @@
           }
         } else F.over = dir > 0 && dn > allow + 0.012 * g.hipY;
       }
+      /* A RUNNER'S FOOT LEAVES. At push-off the straight leg is a centimetre or two short in its last picture on the ground, and
+         the hips, on their way up, were pulled down to it for that one picture: everybody who ran was jerked at every step. */
+      if (moving && dir > 0) dn *= 1 - M.wRun;
       if (dn > 0) need = Math.max(need, dn);
     }
     // (on the level no foot is worth a squat, walking or running: past that it comes away, on its toe. Level is as deep as he goes into sand or snow)
     const lay = grp.position.y - _sink, level = !G.stair && Math.abs(G.grad) < 0.12 && Math.abs(G.feet[0].y - lay) < 0.06 && Math.abs(G.feet[1].y - lay) < 0.06;
     need = Math.min(need, g.hipY * (level && moving ? 0.06 : 0.45));
     // (he is let down, never dropped: 0.8 m/s, as a man going down on a bent knee)
-    if (need > G.drop) G.drop = dt > 0 ? Math.min(need, G.drop + 0.8 * dt / g.s) : need; else G.drop = damp(G.drop, need, 16, dt);
+    // (and sets off and stops as a weight does: it went from nothing to 0.8 m/s in one picture)
+    if (dt > 0) {
+      const w = 40, x = G.drop - need, e = Math.exp(-w * dt), q = ((G.dropV || 0) + w * x) * dt, top = 0.8 / g.s;
+      G.dropV = clamp(((G.dropV || 0) - w * q) * e, -top, top); G.drop = Math.max(0, clamp(need + (x + q) * e, G.drop - top * dt, G.drop + top * dt));
+    } else { G.drop = need; G.dropV = 0; }
     const dropW = G.drop * W0;
     ch.body.position.y -= dropW; ch.body.position.x += shW;
     G.shy = -dropW - low0; G.shx = shW;

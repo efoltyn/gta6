@@ -288,16 +288,34 @@
   }
   const _bm = new THREE.Matrix4(), _bm2 = new THREE.Matrix4();
   const cl = (x, a, b) => (x < a ? a : x > b ? b : x);
+  // which body he is wearing: the one of the distance gives way to his own as you come near
+  function bodyKey(ch) {
+    let k = 7; const L = ch.body.children;
+    for (let i = 0; i < L.length; i++) { const o = L[i]; if (o.isMesh && o.geometry && o.visible !== false) k = (k * 31 + o.geometry.id) | 0; }
+    return k;
+  }
+  /* (once for life, and the first time anybody asked: before his joints had been put anywhere, shoulders and hips all in one
+     point. Everybody but you was taken for 26 cm deep from the middle to the front, and lay twelve centimetres above the street.) */
   function measure(ch) {
-    if (ch._ragDim) return ch._ragDim;
+    const key = bodyKey(ch);
+    if (ch._ragDim && ch._ragDim.key === key) return ch._ragDim;
+    (ch.group || ch.body).updateWorldMatrix(true, true);
     const P = ch.parts, L = ch.low, stop = [ch.neck, P.la, P.ra, P.ll, P.rl, L.la, L.ra, L.ll, L.rl, P.ll.userData.foot, P.rl.userData.foot];
-    const D = ch._ragDim = {};
+    const D = ch._ragDim = { key: key };
     const half = (b, a) => (a === "x" ? (b.max.x - b.min.x) : (b.max.z - b.min.z)) * 0.5;
     nodeBox(ch.body, stop, _bx);
     D.front = cl(_bx.max.z || 0.13, 0.06, 0.26); D.rear = cl(-_bx.min.z || 0.12, 0.06, 0.26); D.wide = cl(half(_bx, "x") || 0.2, 0.08, 0.34);
     depths(ch, stop, D);
     for (let k = 0; k < 3; k++) { D.fz[k] = D.fz[k] > 0.03 ? Math.min(D.fz[k], 0.3) : D.front; D.rz[k] = D.rz[k] > 0.03 ? Math.min(D.rz[k], 0.3) : D.rear; }
     D.front = Math.max(D.fz[0], D.fz[1], D.fz[2]); D.rear = Math.max(D.rz[0], D.rz[1], D.rz[2]);
+    // his skull, middle and half sizes in his head's frame. From its own points: the box round it is the shader's, three times as large
+    const hd = ch.head || P.head, hp = hd && hd.isMesh && hd.geometry.attributes.position;
+    if (hp && hp.count < 30000) {
+      const w = hd.getWorldScale(_ms).x; let x1 = 0, y1 = -9, z0 = 9, z1 = -9;
+      for (let i = 0; i < hp.count; i++) { const z = hp.getZ(i); x1 = Math.max(x1, Math.abs(hp.getX(i))); y1 = Math.max(y1, hp.getY(i)); if (z < z0) z0 = z; if (z > z1) z1 = z; }
+      const hz = cl((z1 - z0) * w * 0.48, 0.07, 0.13);
+      D.skull = [0, y1 * w - 0.11, (z0 + z1) * w / 2, cl(x1 * w * 0.84, 0.05, 0.11), 0.11, hz];
+    }
     nodeBox(P.la, stop, _bx); D.arm = cl(Math.min(half(_bx, "x"), half(_bx, "z")) * 0.8 || 0.05, 0.025, 0.08);
     nodeBox(L.la, stop, _bx); D.fore = cl(Math.min(half(_bx, "x"), half(_bx, "z")) * 0.55 || 0.04, 0.02, 0.06);
     nodeBox(P.ll, stop, _bx); D.thigh = cl(half(_bx, "x") * 0.82 || 0.07, 0.035, 0.12);

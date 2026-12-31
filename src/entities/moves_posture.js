@@ -1254,6 +1254,8 @@
       F[i].sgn = sg; F[i].x = _c3.x; F[i].y = _c3.y; F[i].z = _c3.z; F[i].w = w;
     }
   }
+  // (he comes round the door leaning into his step, 15 degrees: getting in stood him up straight in one picture and bent him down again)
+  ENTER.cin = function (R, Q) { const ch = charOf(R.actor); Q.sbx = ch && ch.body ? clamp(ch.body.rotation.x, -0.5, 0.6) : 0; };
   ENTER.cwalk = function (R, Q) {
     MV.reset(Q.m, R); Q.m.yaw = R.yaw;
     const am = R.actor._mv;
@@ -1350,7 +1352,7 @@
       R.x = mix(a.x, sw.x, hb); R.z = mix(a.z, sw.z, hb); R.y = mix(Q.gy, sw.y, hb);
       R.scale = mix(1, V.fit, hb);
       R.yaw = V.yaw() + yawMix(V.yawA, V.yawS || 0, ty);
-      R.lean = 0.5 * Math.sin(PI * clamp(u / 0.92, 0, 1));      // the duck under the roofline
+      R.lean = 0.5 * Math.sin(PI * clamp(u / 0.92, 0, 1)) + (Q.sbx || 0) * (1 - smooth(u / 0.45));      // the duck under the roofline
       R.spd = 0;
       carSeated(R, Q, ch, hb);
       carFeet(R, Q, u, true);

@@ -2269,7 +2269,7 @@
     // The legs slide out flat: nothing holds a knee up in a man who is out (the
     // limp pass leaves one up now and then). Both used to stay propped, always.
     lieBack: { h: 0.27, mZ: -0.16, bx: -1.50, by: 0, bz: 0.06, nx: 0.38, ny: 0.40, nz: 0.10,
-               L: { f: 0.92, lift: 0.10, z: 0.16 }, R: { f: 0.89, lift: 0.08, z: 0.07 }, aL: [0.22, 0.95, -0.30], aR: [0.26, 0.60, -0.55] },
+               L: { f: 0.92, lift: 0.0, z: 0.16 }, R: { f: 0.89, lift: 0.0, z: 0.07 }, aL: [0.22, 0.95, -0.30], aR: [0.26, 0.60, -0.55] },
     // ---- falling forward (face down) ----
     buckleF: { h: 0.62, mZ: 0.04, bx: 0.40, by: 0, bz: 0.04, nx: 0.45, ny: 0.05, nz: 0.02,
                L: { f: 0.10, lift: 0.07, z: 0.04 }, R: { f: -0.02, lift: 0.11, z: -0.02 }, aL: [-0.05, 0.14, -0.30], aR: [-0.02, 0.12, -0.28] },
@@ -2278,9 +2278,9 @@
     // face down the thighs lie on the floor (ankles a touch under hip height)
     // and the arms lie along the ground by the ribs (-x = toward it)
     lieFace: { h: 0.27, mZ: 0.10, bx: 1.50, by: 0, bz: 0.04, nx: -0.40, ny: 1.36, nz: 0.06,   // cheek on the floor (inside the neck's ~80 degree turn, CBZ.human.neckLimits)
-               L: { f: -0.93, lift: 0.12, z: 0.12 }, R: { f: -0.93, lift: 0.13, z: -0.02 }, aL: [-0.10, 0.45, -0.15], aR: [-0.12, 0.30, -0.20] },
+               L: { f: -0.93, lift: 0.03, z: 0.12 }, R: { f: -0.93, lift: 0.035, z: -0.02 }, aL: [-0.10, 0.45, -0.15], aR: [-0.12, 0.30, -0.20] },
     lieFaceBrace: { h: 0.27, mZ: 0.10, bx: 1.45, by: 0, bz: 0.04, nx: -0.55, ny: 0.40, nz: 0.05,
-               L: { f: -0.93, lift: 0.12, z: 0.12 }, R: { f: -0.93, lift: 0.13, z: -0.02 }, aL: [-0.10, 0.35, -0.25], aR: [-0.10, 0.35, -0.25] },
+               L: { f: -0.93, lift: 0.03, z: 0.12 }, R: { f: -0.93, lift: 0.035, z: -0.02 }, aL: [-0.10, 0.35, -0.25], aR: [-0.10, 0.35, -0.25] },
     // ---- getting up ----
     sitUp:   { h: 0.21, mZ: -0.08, bx: 0.24, by: 0.10, bz: -0.06, nx: 0.20, ny: 0.10, nz: 0,
                L: { f: 0.40, lift: 0.0, z: 0.08 }, R: { f: 0.72, lift: 0.03, z: 0.04 }, aL: [-0.55, 0.10, -0.95], aR: [0.70, 0.40, -0.12] },
@@ -2773,11 +2773,21 @@
     const st = STYLES[f.style], P = ch.parts, LO = ch.low || {}, b = ch.body;
     f.prs = false;
     if (f.style === "tased" && f.phase !== "getup" && !(f.ease > 0.02)) { if (f.aw) f.aw.t = f.aw.hand = f.aw.knee = 0; return; }      // (nothing of him is his yet)
-    if (f.ko || f.dead || ch.cuffed || !ch.group || (f.variant !== "back" && f.variant !== "face") || (st && st.lie)) return;
+    // (the cuffs close: he gives it up and sinks, in a third of a second. His chest dropped eight centimetres in one picture)
+    f.cu = !ch.cuffed ? 0 : f.cu == null ? 1 : Math.min(1, f.cu + mdt / 0.35);
+    // and lays his cheek down on the ground: he held his chin up off it for as long as he lay there
+    if (f.cu > 0 && f.variant === "face" && ch.neck && !f.dead && f.phase !== "fall") {
+      const c = sstep(0, 1, f.cu) * (f.phase === "getup" ? 1 - clamp01((f.gt || 0) / 0.35) : 1), F = KEYS.lieFace, n = ch.neck.rotation;
+      b.rotation.x += (F.bx - b.rotation.x) * c;
+      if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
+      n.x += (F.nx - n.x) * c; n.y += (F.ny - n.y) * c; n.z += (F.nz - n.z) * c;
+      if (CBZ.layFlat) CBZ.layFlat(ch, c, 1);
+    }
+    if (f.ko || f.dead || f.cu >= 1 || !ch.group || (f.variant !== "back" && f.variant !== "face") || (st && st.lie)) return;
     const A = f.aw || (f.aw = { t: 0, hand: 0, knee: 0 }), sq = SEQ[seqName(f, fallRow(f.variant))], C = ch.curl, un = ch.under, g = ch.gHit;
     let k = f.phase === "fall" ? sstep(0.52, 0.96, f.t / sq[sq.length - 1][1]) : f.phase === "getup" ? 1 - clamp01((f.gt || 0) / 0.32) : 1;
     if (f.style === "tased" && f.phase !== "getup") k = f.ease;
-    k *= (1 - (C ? C.k : 0)) * (1 - (un ? un.k : 0)) * (ch._drag && ch._drag.on ? 0 : 1) * (g && g.on ? clamp01((g.t - 1.1) * 2) : 1);
+    k *= (1 - f.cu * f.cu * (3 - 2 * f.cu)) * (1 - (C ? C.k : 0)) * (1 - (un ? un.k : 0)) * (ch._drag && ch._drag.on ? 0 : 1) * (g && g.on ? clamp01((g.t - 1.1) * 2) : 1);
     if (f.phase === "down") {
       A.t += mdt;
       A.hand = Math.min(1, A.hand + (A.t > 0.22 ? mdt * 2.4 : 0)); A.knee = Math.min(1, A.knee + (A.t > 0.45 ? mdt * 1.5 : 0));

@@ -812,12 +812,15 @@
         return;
       }
     }
+    if (lying && !B.isPlayer && layDown(a, B, dur)) return;
     if (typeof V.knockdown === "function" && V.knockdown !== ownKnock && B.ch) {
       try {
+        if (lying) g0.updateMatrixWorld(true);
+        const lie = lying ? (g0.matrixWorld.elements[9] > 0 ? "back" : "face") : undefined;      // (chest up or chest down, as he lies)
         if (lying) rootToHips(B);
         // (thrown, tackled, set down: he has had the wind knocked out of him, he is not out cold.
         // Long counts are: choked out, dropped from a height)
-        V.knockdown(a, { dir: dir, dur: dur, variant: lying ? "back" : undefined, ko: dur >= 2.2 });
+        V.knockdown(a, { dir: dir, dur: dur, variant: lie, ko: dur >= 2.2 });
         const f = B.ch.fall, MP = CBZ.meleePoses;
         if (lying && f && f.on && MP && MP.fallTimes) { f.t = MP.fallTimes(f.variant || "back").fall; f.phase = "down"; }
         // (and he is posed lying NOW: this frame is drawn, and between the hands that let go of him and the fall
@@ -826,7 +829,7 @@
         if (lying && R && R.on && f && CBZ.bodyFall) {
           CBZ.bodyFall.resume(a); R.held = false; R.dead = !!a.dead; R.variant = f.variant; R.style = ""; R.hx = -Math.sin(yaw); R.hz = -Math.cos(yaw); R.vx = R.vz = 0;
           CBZ.bodyFall.tick(a, 1e-4);
-        }
+        } else if (lying && CBZ.animChar) CBZ.animChar(B.ch, 0, 1e-4);
         return;
       } catch (e) { /* fall through */ }
     }
@@ -835,6 +838,33 @@
       return;
     }
     ownKnock(a, dir, dur, B);
+  }
+  /* HE LIES, AND STAYS LYING. A man let go of on the ground was given a fall that had already ended and nobody posed him in it:
+     he stood up straight in the frame the hands left him (his head from 12 cm to 1.68 m), and stood there till the next
+     thing laid him down again. He is handed over as the solver hands a body over (city/ragdoll.js liveHandoff): his root to
+     his hips, his head where his head is, on his back or his face as he lies, and posed at once out of the pose he is in. */
+  const _ld = { dirX: 0, dirZ: 0, vx: 0, vz: 0, force: 0, landed: true, dead: false, hold: true, ko: false };
+  function layDown(a, B, dur) {
+    const BF = CBZ.bodyFall, ch = B.ch, g = ch && ch.group, P = ch && ch.parts;
+    if (!BF || !BF.start || !g || !P || !P.ll || !P.rl || !ch.head || !CBZ.body || !CBZ.body.phys || !grappleSteps(a)) return false;
+    g.updateMatrixWorld(true);
+    P.ll.getWorldPosition(_kh).add(P.rl.getWorldPosition(_kh2)).multiplyScalar(0.5);
+    ch.head.getWorldPosition(_kh2).sub(_kh);
+    const l = Math.hypot(_kh2.x, _kh2.z); if (l < 0.3) return false;
+    const hx = _kh2.x / l, hz = _kh2.z / l, x = _kh.x, y = _kh.y, z = _kh.z, onBack = g.matrixWorld.elements[9] > 0;
+    if (CBZ.rigEase) CBZ.rigEase(ch, g);
+    if (VP() && VP().kill) VP().kill(ch);
+    endFall(ch); if (a._bf && a._bf.on) BF.clear(a);
+    uprightGroup(B); g.rotation.y = onBack ? Math.atan2(-hx, -hz) : Math.atan2(hx, hz);
+    setPos(B, x, groundY(x, z, y + 0.3), z);
+    if (g.position !== B.pos) g.position.set(B.pos.x, B.pos.y, B.pos.z);
+    if (CBZ.gait && CBZ.gait.reset) CBZ.gait.reset(ch); if (ch._gv) ch._gv.w = 0;
+    a.ko = Math.max(a.ko || 0, dur || 1.5);
+    const ph = CBZ.body.phys(a); ph.heldBy = null; ph.down = Math.max(ph.down || 0, a.ko); ph.air = false; ph.vx = ph.vy = ph.vz = 0; ph.kx = ph.kz = 0; ph.settle = 1; ph._downEl = 0;
+    _ld.dirX = hx; _ld.dirZ = hz; _ld.vx = hx * 0.01; _ld.vz = hz * 0.01; _ld.ko = (dur || 0) >= 2.2;
+    if (!BF.start(a, _ld)) return false;
+    BF.tick(a, 1e-4);
+    return true;
   }
   function ownKnock(a, dir, dur, B) {
     B = B || body(a);
@@ -1395,9 +1425,10 @@
     poseT: () => "t.tackled",
     hands(S) {
       const ground = S.phase === "outcome" && S.result && S.result.outcome === "open";
+      const b = !!S.behind;                       // (behind him your left hand is on his left)
       if (ground || (S.phase === "release" && S.result && S.result.outcome === "open")) {
-        S.handsA[0] = "collarR"; S.handsA[1] = "collarL";
-      } else { S.handsA[0] = "thighBackR"; S.handsA[1] = "thighBackL"; }   // a double-leg: arms round his thighs
+        S.handsA[0] = b ? "shoulderTopL" : "collarR"; S.handsA[1] = b ? "shoulderTopR" : "collarL";
+      } else { S.handsA[0] = b ? "thighBackL" : "thighBackR"; S.handsA[1] = b ? "thighBackR" : "thighBackL"; }   // a double-leg: arms round his thighs
       S.gA[0] = S.gA[1] = "open";
       const k = S.phase === "contact" ? smooth(S.k) : S.phase === "drive" ? 1
         : S.phase === "outcome" ? (S.result && S.result.outcome === "open" ? smooth((S.pt - 0.18) / 0.20) : 0)      // (they let go of his legs, he lands, they take his collar)
@@ -1406,13 +1437,23 @@
       S.onA[0] = S.onA[1] = (S.phase === "drive" && S.k > 0.01) || (S.phase === "outcome" && S.result && S.result.outcome === "open" && S.pt > 0.40);
     },
     place(S, o) {
-      o.relYaw = PI; o.lx = 0; o.lz = S.work;
-      if (S.phase === "drive") { o.pitch = (S.result && S.result.outcome === "wall" ? -0.12 : -0.55) * smooth(S.k); o.pitchA = (S.result && S.result.outcome === "wall" ? 0.05 : 0.25) * smooth(S.k); }
+      /* HIT AS HE STANDS. He was turned to face whoever hit him, half round in five frames, and always went down on his
+         back. Taken from behind he goes down on his face, and that is how most men are taken. And whoever dives closes the
+         gap: he is not pulled to him. */
+      o.relYaw = S.behind ? 0 : PI; o.lx = 0; o.lz = S.work;
+      const fw = S.behind ? 1 : -1;
+      if (S.phase === "align" || S.phase === "contact") o.lz = Math.max(S.work, Math.hypot(S.T.pos.x - S.A.pos.x, S.T.pos.z - S.A.pos.z));
+      if (S.phase === "drive") { o.pitch = fw * (S.result && S.result.outcome === "wall" ? 0.12 : 0.55) * smooth(S.k); o.pitchA = (S.result && S.result.outcome === "wall" ? 0.05 : 0.25) * smooth(S.k); }
       else if ((S.phase === "outcome" || S.phase === "release") && S.result && S.result.outcome === "open") {
         placeTackleGround(S, o);
       }
     },
     enter(S, ph) {
+      if (ph === "align") {
+        const dx = S.T.pos.x - S.A.pos.x, dz = S.T.pos.z - S.A.pos.z, d = Math.hypot(dx, dz);
+        if (d > 0.05 && !S.opts.dir) { S.dir.x = dx / d; S.dir.z = dz / d; }          // (he has run on since: where he is NOW)
+        S.behind = !S.T.isPlayer && fwdX(S.T.yaw()) * S.dir.x + fwdZ(S.T.yaw()) * S.dir.z > 0;
+      }
       if (ph === "drive") {
         S.ctx = copyCtx(S, context(S.T.pos, S.dir, 1.4));
         S.result = S.result || {};
@@ -1745,13 +1786,12 @@
     o.lz = S.work; o.lx = 0;
     // HE FALLS, he is not laid flat: from where the drive has tipped him, faster and faster.
     // (It was one frame: his head was at a metre thirty-six and in the next at thirty centimetres.)
-    if (S.phase === "drive" || S._tip0 == null) S._tip0 = -0.55;
     const u = S.phase === "outcome" ? clamp01(S.pt / TACKLE_FALL) : 1;
-    o.pitch = lerp(S._tip0, -PI / 2 * 0.98, u * u * (1.35 - 0.35 * u));
+    o.pitch = (S.behind ? 1 : -1) * lerp(0.55, PI / 2 * 0.98, u * u * (1.35 - 0.35 * u));
     o.ground = true;
     o.pitchA = 1.2;
   }
-  const TACKLE_FALL = 0.34;      // s, over backwards off his own feet with a man on his thighs
+  const TACKLE_FALL = 0.42;      // s, over backwards off his own feet with a man on his thighs
   // drag: his collar in your right hand behind you, heels on the ground
   function placeDrag(S, o) {
     o.drag = true;
@@ -1860,6 +1900,13 @@
     const T = S.T;
     S.tSpeed = 0;
     if (S.opts.noMove || !S.x0.set) return;
+    /* WHERE THE WALL PUT HIM IS WHERE HE LIES. He was laid back on the first spot every step and the wall (bodyfall.js unwall)
+       pushed him out of itself every step, half a metre each way. */
+    if (S._gX != null) {
+      const ux = T.pos.x - S._gX, uz = T.pos.z - S._gZ;
+      if (ux * ux + uz * uz < 1.5) { S.x0.x += ux; S.x0.z += uz; }
+    }
+    S._gX = S.x0.x; S._gZ = S.x0.z;
     const R = S.roll;
     let yaw = S.gTyaw, roll = 0, lift = 0;
     let turned = false;
@@ -2701,6 +2748,9 @@
     }
     if (S.done) return;
     S.k = S.dur > 0 && isFinite(S.dur) ? clamp01(S.pt / S.dur) : 1;
+    // how far the two of them are in it: once, as he is squared up; whoever comes out of another hold is in it already
+    if (S.inK == null) { const q = T.ch._vp; S.inK = S.from ? 1 : q && q.active ? Math.max(q.w[0], q.w[3]) : 0; }
+    if (S.phase === "align") S.inK = Math.max(S.inK, smooth(S.k)); else if (S.phase !== "approach") S.inK = Math.min(1, S.inK + dt / 0.35);
     /* THE HOLDER'S LEGS WALK. A man the verb moves (the walk up to you, V.walk:
        an escort, a march to the cell or the car) has been handed over by his
        own game (police.js skips an officer who is _arresting, guards.js a
@@ -2730,6 +2780,7 @@
     if (def.track) { def.track(S, dt); if (S.done) return; }
 
     const vp = VP();
+    pullUp(S, dt);
     if (S.aLock && S.phase !== "approach" && S.phase !== "align") {
       setPos(A, S.aLock.x, S.aLock.y, S.aLock.z);
       if (A._yawLock == null) A.face(S.aLock.yaw, 1);
@@ -2743,6 +2794,11 @@
     } else if (S.phase === "align" && def.face !== "none") {
       const ty = Math.atan2(T.pos.x - A.pos.x, T.pos.z - A.pos.z);
       A.face(ty, 1 - Math.exp(-14 * dt));
+    }
+    // ---- he runs in the last of the way: the dive does not stop short and draw the man to it
+    if (S.verb === "tackle" && (S.phase === "align" || S.phase === "contact") && !S.opts.noMove) {
+      const gap = Math.hypot(T.pos.x - A.pos.x, T.pos.z - A.pos.z) - S.work, d = Math.min(Math.max(0, gap), Math.max(3, Math.min(6.5, S.aSpeed || 0)) * dt);
+      if (d > 0) moveBody(A, A.pos.x + S.dir.x * d, A.pos.y, A.pos.z + S.dir.z * d, "stand");
     }
     // ---- the tackle's drive carries both of them
     if (S.verb === "tackle" && S.phase === "drive" && !S.opts.noMove) {
@@ -2923,7 +2979,7 @@
   function poseSide(S, B, name, dt) {
     const vp = VP();
     if (!vp || !name) return;
-    _pp.k = S.k; _pp.t = S.age; _pp.phase = S.phase; _pp.seed = S.seed; _pp.verb = S.verb;
+    _pp.k = S.k; _pp.in = S.inK; _pp.t = S.age; _pp.phase = S.phase; _pp.seed = S.seed; _pp.verb = S.verb;
     _pp.sag = S.sag; _pp.crouch = S.crouch;
     // the fight inside the hold: his brace strains, the held man writhes
     _pp.strain = B === S.A ? S.strain : 0;
@@ -2936,6 +2992,7 @@
     if (S.butt && B === S.T) { _pp.buttF = buttCock(S.butt); _pp.buttS = buttSnap(S.butt); }
     if (S.ground && B === S.A && S.gs) { _pp.knee = groundKnee(S); _pp.kneeSide = S.gs.side; _pp.twist = S.gs.twist; }
     _pp.ground = S.verb === "tackle" && (S.phase === "outcome" || S.phase === "release") && S.result && S.result.outcome === "open" && (B === S.T || S.phase === "outcome" || S.k < 0.5);
+    _pp.behind = !!S.behind;
     _pp.fall = _pp.ground && S.phase === "outcome" ? clamp01(S.pt / TACKLE_FALL) : 1; _pp.fallen = _pp.ground && S.phase === "outcome" ? clamp01((S.pt - TACKLE_FALL * 0.8) / 0.22) : 1;
     if (S.verb === "carry" && B === S.A && (S.phase === "drive" || S.phase === "contact" || S.phase === "release")) {
       _pp.k = S.phase === "contact" ? 0.3 * smooth(S.k) : S.phase === "drive" ? S.k : 1 - S.k;
@@ -3049,6 +3106,22 @@
     return false;
   }
 
+  /* ONE OWNER. From the walk up to him until he has him, the holder is this file's, and nobody else steps or turns him (his own
+     brain asks here first: city/peds.js move). Holding him he walks by his own errand again, and letting go he is his own. */
+  function owns(a) {
+    const S = a && a._verbS;
+    return !!S && !S.done && S.a === a && !S.opts.noMove && !S.A.isPlayer && S.phase !== "hold" && S.phase !== "release";
+  }
+  // and he comes to a stand on his own legs, out of the walk he came in
+  const _puO = { speed: 0, stop: 0.03, lod: 1, face: null };
+  function pullUp(S, dt) {
+    const M = CBZ.moves, a = S.a, m = a && a._mv;
+    if (!m || !M || !M.step || S.verb === "tackle" || S.aLock || !owns(a)) return;
+    if (!((m.vx || 0) * (m.vx || 0) + (m.vz || 0) * (m.vz || 0) > 1e-4)) return;
+    M.step(m, S.A.pos, S.A.yaw(), S.A.pos.x, S.A.pos.z, _puO, dt);
+    setPos(S.A, S.A.pos.x, S.A.pos.y, S.A.pos.z);
+  }
+
   const _hcO = { x: 0, y: 0, z: 0 };
   function placeTarget(S, A, T, dt, yawA) {
     if (S.opts.noMove) {
@@ -3064,6 +3137,11 @@
       setPos(T, T.pos.x, groundY(T.pos.x, T.pos.z, T.pos.y + 0.45), T.pos.z);
       return;
     }
+    /* YOU TURN AS FAST AS A THUMB; the man at the end of your arm comes round a tenth of a second behind, not bolted to it */
+    if (A.isPlayer && (S.verb === "escort" || S.verb === "grab") && !S.butt && !S.gripHit) {
+      const q = S._yw || (S._yw = { y: yawA, v: 0 }), x = angDiff(yawA, q.y), m = (q.v + 26 * x) * dt, e = Math.exp(-26 * dt);
+      q.v = (q.v - 26 * m) * e; q.y = yawA + (x + m) * e; yawA = q.y;
+    } else S._yw = null;
     const o = S.pl;
     o.lx = 0; o.lz = S.work; o.dy = 0; o.relYaw = 0; o.pitch = 0; o.pitchA = 0;
     o.anchor = null; o.anchorK = 0; o.anchorPitch = 0; o.anchorBack = null; o.liftUp = 0; o.ground = false; o.drag = false;
@@ -3097,7 +3175,7 @@
       if (S._gx != null) { x = S._gx; z = S._gz; }
       const gy = groundY(x, z, A.pos.y + 0.45);
       pitch = o.pitch;
-      y = gy + T.back * 0.92 * Math.max(0, Math.sin(-pitch) - 0.5) * 2;      // (ON the floor: laid out about the middle of his feet he was half in it)
+      y = gy + (S.behind ? T.front : T.back) * 0.92 * Math.max(0, Math.sin(Math.abs(pitch)) - 0.5) * 2;      // (ON the floor: laid out about the middle of his feet he was half in it)
       S.leaveDown = true;
       const P = A.ch.profile || {};
       const MT = (VP() && VP().MOUNT) || { pitch: 0.45, along: 0.35, spread: 0.3 };
@@ -3105,7 +3183,7 @@
       const kneel = (((P.legUp || 0.48) - 0.02) * Math.cos(MT.spread) + (P.legW || 0.34) * 0.45) * A.scale;
       // a HIGH mount: astride his belly. Either man thicker through the middle
       // than average: the rider sits that much further up, off the belly
-      const up0 = T.hipY + MT.along * (T.shoulderY - T.hipY), fat = T.frontX + A.frontX;
+      const up0 = T.hipY + MT.along * (T.shoulderY - T.hipY), fat = (S.behind ? T.backX : T.frontX) + A.frontX;
       const up = up0 + fat;
       const hx = x + S.dir.x * up, hz = z + S.dir.z * up;
       const mx = hx - S.dir.x * A.hipY * Math.sin(th), mz = hz - S.dir.z * A.hipY * Math.sin(th);
@@ -3119,7 +3197,7 @@
         // getting up off him: back onto your feet where your hips were (behind
         // a thicker belly by however much thicker, so your hips do not rise
         // through it)
-        const kk = smooth(S.k), bk = 0.15 + fat + T.backX + (up - up0);
+        const kk = smooth(S.k), bk = 0.15 + fat + (S.behind ? T.frontX : T.backX) + (up - up0);
         moveBody(A, lerp(mx, hx - S.dir.x * bk, kk), lerp(my, groundY(hx, hz, gy + 0.45), kk), lerp(mz, hz - S.dir.z * bk, kk), "stand");
         orient(A, yawA, th * (1 - kk), 0);
       }
@@ -3269,7 +3347,10 @@
     }
 
     // ALIGN: blend from where he was to where the verb holds him
-    if (S.phase === "align" && S.x0.set) {
+    if (S.verb === "tackle" && !o.ground) {
+      const q = S._ty || (S._ty = { y: T.yaw(), v: 0 }), g = angDiff(yaw, q.y), m = (q.v + 13 * g) * dt, e = Math.exp(-13 * dt);
+      q.v = (q.v - 13 * m) * e; q.y = yaw + (g + m) * e; yaw = q.y;
+    } else if (S.phase === "align" && S.x0.set) {
       const k = smooth(S.k);
       const yb = lerpAngle(S.x0.yaw, yaw, k);
       x = lerp(S.x0.x, x, k); z = lerp(S.x0.z, z, k); y = lerp(S.x0.y, y, k);
@@ -3308,6 +3389,22 @@
       else if (pl > 1e-5) { const k = Math.max(nl / pl, 1 - 0.12 * dt / pl); HV.x *= k; HV.y *= k; HV.z *= k; }
       x += HV.x; y += HV.y; z += HV.z;
     }
+    /* WHERE HE IS HELD MOVES LIKE A BODY. Every line above says where he belongs NOW, and he was there now: taken hold of, or
+       turned, he was 10 cm somewhere else in the next picture. What he follows is his place AS THE HOLDER SEES IT (so walking
+       and turning with him cost nothing), from where he was, setting off from rest. */
+    if (!o.ground && !o.drag && !o.anchor && S.verb !== "shove" && S.verb !== "throw") {
+      const q = S._at || (S._at = { x: (T.pos.x - A.pos.x) * rx + (T.pos.z - A.pos.z) * rz, z: (T.pos.x - A.pos.x) * fx + (T.pos.z - A.pos.z) * fz, vx: 0, vz: 0 });
+      const lx = (x - A.pos.x) * rx + (z - A.pos.z) * rz, lz = (x - A.pos.x) * fx + (z - A.pos.z) * fz, w = S.butt || S.gripHit || S.verb === "tackle" ? 60 : 22, e = Math.exp(-w * dt);
+      const ax = q.x - lx, az = q.z - lz, mx = (q.vx + w * ax) * dt, mz = (q.vz + w * az) * dt;
+      let ux = (q.vx - w * mx) * e - q.vx, uz = (q.vz - w * mz) * e - q.vz; const u = Math.hypot(ux, uz), top = 28 * dt;
+      if (u > top && w < 30) { ux *= top / u; uz *= top / u; q.vx += ux; q.vz += uz; q.x += q.vx * dt; q.z += q.vz * dt; }      // (pulled as hard as an arm pulls: 28 m/s2)
+      else { q.vx += ux; q.vz += uz; q.x = lx + (ax + mx) * e; q.z = lz + (az + mz) * e; }
+      x = A.pos.x + rx * q.x + fx * q.z; z = A.pos.z + rz * q.x + fz * q.z;
+      // (and down a kerb as legs take it: he was 13 cm lower in the next picture)
+      const h = S._ay || (S._ay = { y: T.pos.y, v: 0 }), g = h.y - y;
+      if (Math.abs(g) > 0.7) { h.y = y; h.v = 0; }
+      else { const m = (h.v + 18 * g) * dt, j = Math.exp(-18 * dt); h.v = (h.v - 18 * m) * j; h.y = y + (g + m) * j; y = h.y; }
+    } else S._at = S._ay = null;
     // bodies do not go through walls: THE ONE MOVER takes him from where he
     // is to where the hold puts him, swept (a wall or a shut door between
     // stops him on its near face, the rest slides along it), and the pair
@@ -3986,7 +4083,7 @@
   V.context = context;
   V.start = start;
   V.release = release;
-  V.sessionOf = sessionOf;
+  V.sessionOf = sessionOf; V.owns = owns;
   V.punchHold = punchHold;
   V.holding = holding;
   V.deed = deed;

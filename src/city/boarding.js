@@ -868,6 +868,10 @@
          animChar off the real speed. This is "walk or run from where they are",
          and it must be the shared mover or it is not walking, it is a lerp. */
       if (a.phase === "walk") {
+        // SOMEBODY STILL HAS HIM. An escort lets go over a third of a second; the car took him from the first of it, both put him
+        // where they wanted him, and when the hands were off he was where the car had got to: 67 cm on in one picture
+        const V = ped._verbS;
+        if (V && !V.done && V.t === ped && (a.heldT = (a.heldT || 0) + dt) < 2) { a.t = 0; continue; }
         a.walkT += dt;
         const w = worldOf(veh, seat.outX, 0, seat.outZ, _v);
         ped.state = "walk";
