@@ -182,7 +182,7 @@
           len = spanOf(model, "z");
           disposeMeasured(model);
         }
-      } catch (e) { len = 0; }
+      } catch (e) { if (e === CBZ.GUN_STOP) throw e; len = 0; }      // (put off: sidearm.js gunSteps)
     }
     authored.set(factoryKey, len);
     return len;
