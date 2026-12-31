@@ -122,18 +122,24 @@
   function shift(id, n, kind) { const b = book(); b.re[id] = Math.max(-1, Math.min(1, (b.re[id] || 0) + n)); const K = Object.keys(b.re); if (K.length > 160) delete b.re[K[0]]; const p = ped(id); if (p && CBZ.cityRelShift && kind) safe(function () { CBZ.cityRelShift(p, kind, 1); }, 0); if (CBZ.cityWorldMarkDirty) safe(CBZ.cityWorldMarkDirty, 0); return b.re[id]; }
 
   // ================================================================ everybody who has an account, and who follows whom
-  let REG = [], regOf = null, POP = new Map();
-  /* one row of it: { k: his account, s: his number, n: the same in 24 bits (what a list of followers is kept as), t: his town, h, i: his home } */
-  let NUM = null, regN = -1;                         // (NUM: the rows' places in REG, in the order of their n; made when somebody is first asked for by number)
+  /* Thirty thousand people, kept as numbers: whose home (its place in R.homes()), which of it, and his own number. A row is made
+     when somebody asks for one: { h, i: his home, s: his number, n: the same in 24 bits (what a list of followers is kept as),
+     k: his account, t: his town } */
+  class Row { constructor(h, i, s) { this.h = h; this.i = i; this.s = s; } get n() { return this.s & 0xffffff; } get k() { return "r:" + this.h.id + "|" + this.i; } get t() { return this.h.town || ""; } }
+  const REG = { length: 0, homes: null, home: null, which: null, num: null, at: function (k) { return this.put(k, new Row(null, 0, 0)); }, put: function (k, x) { x.h = this.homes[this.home[k]]; x.i = this.which[k]; x.s = this.num[k]; return x; } };
+  let regN = -1, POP = new Map(), NUM = null;        // (NUM: the rows' places, in the order of their n; made when somebody is first asked for by number)
   function list() {
-    const R = RS(), H = R ? R.homes() : []; if (H === regOf && H.length === regN) return REG; regOf = H; regN = H.length; REG = []; POP = new Map(); FANS.clear(); NUM = null;
-    for (const h of H) { if (h.kind === "room") continue; const m = h.kind === "metro" ? Math.min(h.n, 6) : h.n; for (let i = 0; i < m; i++) { const s = h32(h.id + "|" + i); if (s % 100 < 9) continue; const x = { k: "r:" + h.id + "|" + i, s: s, n: s & 0xffffff, t: h.town || "", h: h, i: i }; REG.push(x); POP.set(x.t, (POP.get(x.t) || 0) + 1); } }
-    return REG;
+    const R = RS(), H = R ? R.homes() : NOBODY; if (H === REG.homes && H.length === regN) return REG; regN = H.length; POP = new Map(); FANS.clear(); NUM = null; NAMES.L = []; NAMES.H = null;
+    const many = function (h) { return h.kind === "room" ? 0 : h.kind === "metro" ? Math.min(h.n, 6) : h.n; }; let most = 0, n = 0; for (const h of H) most += many(h);
+    const home = new Uint32Array(most), which = new Uint16Array(most), num = new Uint32Array(most);
+    for (let j = 0; j < H.length; j++) { const h = H[j], m = many(h), t = h.town || "", from = n; for (let i = 0; i < m; i++) { const s = h32(h.id + "|" + i); if (s % 100 < 9) continue; home[n] = j; which[n] = i; num[n++] = s; } if (n > from) POP.set(t, (POP.get(t) || 0) + n - from); }
+    REG.homes = H; REG.home = home.slice(0, n); REG.which = which.slice(0, n); REG.num = num.slice(0, n); REG.length = n; return REG;
   }
+  const NOBODY = [], SCR = new Row(null, 0, 0);      // (SCR: the one row a walk through all of them uses again and again)
   const rowAwake = function (x) { return RS().alive(x.h, x.i) && !RS().at(x.h, x.i).bed; }, num = function (id) { return /^r:/.test(id) ? h32(id.slice(2)) & 0xffffff : null; }, byNum = function (n) {
-    const R = list(); if (!NUM) NUM = Uint32Array.from(R, function (x, i) { return i; }).sort(function (a, b) { return R[a].n - R[b].n || a - b; });
-    let lo = 0, hi = NUM.length; while (lo < hi) { const m = (lo + hi) >> 1; if (R[NUM[m]].n <= n) lo = m + 1; else hi = m; }
-    const x = lo ? R[NUM[lo - 1]] : null; return x && x.n === n ? x : null;      // (two of one number: the later)
+    const R = list(), S = R.num; if (!NUM) NUM = S.map(function (x, i) { return i; }).sort(function (a, b) { return (S[a] & 0xffffff) - (S[b] & 0xffffff) || a - b; });
+    let lo = 0, hi = NUM.length; while (lo < hi) { const m = (lo + hi) >> 1; if ((S[NUM[m]] & 0xffffff) <= n) lo = m + 1; else hi = m; }
+    return lo && (S[NUM[lo - 1]] & 0xffffff) === n ? R.at(NUM[lo - 1]) : null;      // (two of one number: the later)
   };
   const ROW = new WeakMap(), rowOf = function (id) { const a = of(id); let r = ROW.get(a); if (!r || r.k !== id) ROW.set(a, r = { k: id, s: a.s, n: a.s & 0xffffff, t: "", h: null, i: 0, a: a }); r.t = a.tn || a.town || ""; r.h = a.h || null; r.i = a.i; r.s = a.s; return r; };
   // how many know somebody: a few in every town are the ones everybody follows
@@ -147,28 +153,30 @@
   function towns(b) { if (b.a.kind !== "ruler") return b; const c = Math.floor((CBZ.now || 0) / 4000); if (b.of && b.at === c) return b; const m = new Map(), f = FR(); if (f && f.realm) f.places.forEach(function (p, i) { m.set(p[0], f.realm.id(f.realm.head ? f.realm.head(i) : i)); }); b.of = m; b.at = c; return b; }
   // (of old: what somebody has done since is in the feed's own book, city/holler.js)
   function follows(x, id) { list(); const b = towns(rowOf(id)), q = typeof x === "string" ? rowOf(x) : x; if (q.k === id) return false; return mix(q.s, b.s | 0) < chance(q, b, b.t); }
-  const FANS = new Map();
-  function fans(id) { list(); let L = FANS.get(id); if (L) return L; const b = towns(rowOf(id)); L = []; for (const x of REG) if (x.k !== id && mix(x.s, b.s | 0) < chance(x, b, b.t)) L.push(x.k); FANS.set(id, L); if (FANS.size > 60) FANS.delete(FANS.keys().next().value); return L; }
+  const FANS = new Map();                            // (account -> the places of those who do, in the list)
+  function fansAt(id) { list(); let L = FANS.get(id); if (L) return L; const b = towns(rowOf(id)), A = []; for (let k = 0; k < REG.length; k++) { const x = REG.put(k, SCR); if (mix(x.s, b.s | 0) < chance(x, b, b.t) && !(x.s === b.s && x.k === id)) A.push(k); } L = Uint32Array.from(A); FANS.set(id, L); if (FANS.size > 60) FANS.delete(FANS.keys().next().value); return L; }
+  const fanCount = function (id) { return fansAt(id).length; };
+  function fans(id, most) { const L = fansAt(id), o = []; for (let j = 0; j < L.length && j < most; j++) o.push(REG.put(L[j], SCR).k); return o; }
   // whom he follows: his own people, his street, his shops and whoever rules him
-  function idols(id) { list(); const x = rowOf(id), o = []; if (!x.h) return o; const T = [["news", 1]]; const c = land(id); if (c) T.push(["c:" + c, 1]); if (x.t) T.push(["police:" + x.t, 1]); for (const q of T) if (follows(x, q[0])) o.push(q[0]); for (const q of REG) if (q.t === x.t && q.k !== id && mix(x.s, q.s | 0) < chance(x, { a: PERSON, h: q.h, s: q.s, home: null }, q.t)) o.push(q.k); return o; }
+  function idols(id) { list(); const x = rowOf(id), o = []; if (!x.h) return o; const T = [["news", 1]]; const c = land(id); if (c) T.push(["c:" + c, 1]); if (x.t) T.push(["police:" + x.t, 1]); for (const q of T) if (follows(x, q[0])) o.push(q[0]); const him = { a: PERSON, h: null, s: 0 }; for (let k = 0; k < REG.length; k++) { const q = REG.put(k, SCR); him.h = q.h; him.s = q.s; if (q.t === x.t && mix(x.s, q.s | 0) < chance(x, him, q.t) && !(q.s === x.s && q.k === id)) o.push(q.k); } return o; }
   const PERSON = { kind: "person", home: null };
   // the country of a town, asked ten thousand times: kept for a few seconds
   const LANDS = new Map(); let landsAt = -1; function landT(t) { const c = Math.floor((CBZ.now || 0) / 4000); if (c !== landsAt) { landsAt = c; LANDS.clear(); } let v = LANDS.get(t); if (v === undefined) { const f = FR(); if (f && f.realm) { const i = f.places.findIndex(function (p) { return p[0] === t; }); v = i >= 0 ? f.realm.id(f.realm.head ? f.realm.head(i) : i) : null; } else v = CBZ.polity && CBZ.polity.get && CBZ.polity.get("republic") ? "republic" : null; LANDS.set(t, v); } return v; }
   const pop = function (t) { list(); if (t != null) return POP.get(t) || 0; return REG.length; }, popLand = function (cid) { list(); let n = 0; for (const [t, k] of POP) if (landT(t) === cid) n += k; return n; };
   // somebody of that town who is up, near a spot if one is given
-  function someone(town, at, not) { const L = list(); if (!L.length) return null; let b = null, bd = 1e18; for (let k = 0; k < 90; k++) { const x = L[Math.random() * L.length | 0]; if (town != null && x.t !== town || not && not.indexOf(x.k) >= 0) continue; const d = at ? hyp(x.h.x - at.x, x.h.z - at.z) : 0; if (d >= bd || !rowAwake(x)) continue; b = x; bd = d; if (!at) break; } if (!b && town != null) for (let k = 0, o = Math.random() * L.length | 0; k < L.length; k++) { const x = L[(o + k) % L.length]; if (x.t === town && !(not && not.indexOf(x.k) >= 0) && rowAwake(x)) { b = x; break; } } return b ? b.k : null; }
+  function someone(town, at, not) { const L = list(); if (!L.length) return null; let b = null, bd = 1e18; for (let k = 0; k < 90; k++) { const x = L.at(Math.random() * L.length | 0); if (town != null && x.t !== town || not && not.indexOf(x.k) >= 0) continue; const d = at ? hyp(x.h.x - at.x, x.h.z - at.z) : 0; if (d >= bd || !rowAwake(x)) continue; b = x; bd = d; if (!at) break; } if (!b && town != null) for (let k = 0, o = Math.random() * L.length | 0; k < L.length; k++) { const x = L.put((o + k) % L.length, SCR); if (x.t === town && !(not && not.indexOf(x.k) >= 0) && rowAwake(x)) { b = x; break; } } return b ? b.k : null; }
 
   // ================================================================ found by name
-  const NAMES = { of: null, L: [], n: 0 };
-  function index(ms) { const R = list(); if (NAMES.of !== R) { NAMES.of = R; NAMES.L = []; NAMES.n = 0; } const t0 = performance.now(); while (NAMES.n < R.length) { const x = R[NAMES.n++], w = RS().who(x.h, x.i); if (w.name) NAMES.L.push([w.name.toLowerCase(), x.k, x.t, w.name]); if (ms && NAMES.n % 24 === 0 && performance.now() - t0 > ms) return false; } return true; }
+  const NAMES = { L: [] };                           // (every row's name in small letters, in the order of the rows; "": he has none)
+  function index(ms) { const R = list(), L = NAMES.L, t0 = performance.now(); while (L.length < R.length) { const x = R.put(L.length, SCR), w = RS().who(x.h, x.i); L.push(w.name ? w.name.toLowerCase() : ""); if (ms && L.length % 24 === 0 && performance.now() - t0 > ms) return false; } return true; }
   function find(text, town, most) {
     const t = " " + String(text || "").toLowerCase().replace(/[^a-z' @]/g, " ").replace(/\s+/g, " ").trim() + " ", o = [], put = function (id) { if (id && o.indexOf(id) < 0) o.push(id); }; if (t.length < 4) return o; const q = t.trim();
     for (const G of CBZ.cityGangs || []) if (G && G.name && !G.isPlayer) { const n = G.name.toLowerCase().replace(/^the /, ""); if (n.indexOf(q) === 0 || t.indexOf(" " + n + " ") >= 0) put("g:" + G.id); }
     const f = Land(); if (f && f.realm) f.places.forEach(function (p, i) { const r = safe(function () { return f.realm.ruler(i); }, null), s = String(f.realm.short(i)).toLowerCase(); if (r && !r.you && r.name && (r.name.toLowerCase().indexOf(q) >= 0 || t.indexOf(" " + r.name.toLowerCase() + " ") >= 0 || q === s)) put("c:" + f.realm.id(i)); });
     for (const p of CBZ.cityPeds || []) if (p && p.name && !p.dead && !p._parked && / /.test(p.name)) { const n = p.name.toLowerCase(); if (n.indexOf(q) === 0 || t.indexOf(" " + n + " ") >= 0) put(idOf(p)); if (o.length > 30) break; }
-    if (/@/.test(text)) { index(0); if (!NAMES.H || NAMES.Hn !== NAMES.L.length) { NAMES.H = new Map(); NAMES.Hn = NAMES.L.length; for (const x of NAMES.L) NAMES.H.set(handle(x[3], x[1].slice(2)), x[1]); } for (const w of String(text).toLowerCase().match(/@[a-z0-9._]+/g) || []) { const v = NAMES.H.get(w.replace(/\.+$/, "")); if (v) put(v); } if (/^\s*@\S+\s*$/.test(text)) return o; }
-    index(0); const A = []; for (const x of NAMES.L) if (x[0].indexOf(q) === 0 || (" " + x[0]).indexOf(" " + q) >= 0 || t.indexOf(" " + x[0] + " ") >= 0) A.push(x);
-    A.sort(function (a, b) { return (b[2] === town) - (a[2] === town); }); for (const x of A.slice(0, most || 24)) put(x[1]);
+    if (/@/.test(text)) { index(0); if (!NAMES.H || NAMES.Hn !== NAMES.L.length) { NAMES.H = new Map(); NAMES.Hn = NAMES.L.length; NAMES.L.forEach(function (n, k) { if (n) { const id = REG.put(k, SCR).k; NAMES.H.set(handle(n, id.slice(2)), id); } }); } for (const w of String(text).toLowerCase().match(/@[a-z0-9._]+/g) || []) { const v = NAMES.H.get(w.replace(/\.+$/, "")); if (v) put(v); } if (/^\s*@\S+\s*$/.test(text)) return o; }
+    index(0); const A = []; NAMES.L.forEach(function (n, k) { if (n && (n.indexOf(q) === 0 || (" " + n).indexOf(" " + q) >= 0 || t.indexOf(" " + n + " ") >= 0)) A.push(REG.at(k)); });
+    A.sort(function (a, b) { return (b.t === town) - (a.t === town); }); for (const x of A.slice(0, most || 24)) put(x.k);
     const S = CBZ.city && CBZ.city.arena && CBZ.city.arena.shopLots || []; for (const l of S) { const b = l && l.building; if (b && b.name && b.name.toLowerCase().indexOf(q) >= 0) put(shopId(l)); if (o.length > 40) break; }
     return o.slice(0, most || 24);
   }
@@ -192,5 +200,5 @@
   // ... and back
   function ofLine(n) { n = String(n || ""); const f = FR(), m = /^(gang|land|leader):(.+)$/.exec(n); if (m) return m[1] === "gang" ? "g:" + m[2] : m[1] === "leader" ? "c:" + m[2] : f && f.realm ? "c:" + f.realm.id(+m[2]) : null; return /^(?:r|p|s|g|c|u|m):/.test(n) ? n : null; }
 
-  CBZ.folks = { of: of, id: idOf, ped: ped, now: now, awake: awake, alive: alive, mate: mate, late: late, kids: kids, land: land, approval: approval, likes: likes, lean: lean, num: num, byNum: byNum, rowAwake: rowAwake, landT: landT, pop: pop, popLand: popLand, someone: someone, feels: feels, shift: shift, book: book, list: list, row: rowOf, follows: follows, fans: fans, idols: idols, find: find, index: index, face: face, line: line, ofLine: ofLine, shop: shopId, open: openNow, rules: rules, place: placeAt, town: townName, title: title, clock: clock, h32: h32, mix: mix, handle: handle };
+  CBZ.folks = { of: of, id: idOf, ped: ped, now: now, awake: awake, alive: alive, mate: mate, late: late, kids: kids, land: land, approval: approval, likes: likes, lean: lean, num: num, byNum: byNum, rowAwake: rowAwake, landT: landT, pop: pop, popLand: popLand, someone: someone, feels: feels, shift: shift, book: book, list: list, row: rowOf, follows: follows, fans: fans, fanCount: fanCount, idols: idols, find: find, index: index, face: face, line: line, ofLine: ofLine, shop: shopId, open: openNow, rules: rules, place: placeAt, town: townName, title: title, clock: clock, h32: h32, mix: mix, handle: handle };
 })();
