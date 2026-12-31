@@ -1823,6 +1823,7 @@
        "-"               one there was that nobody needs any more
        "$new"            I do not know you (the page there was loaded again): come in anew
      Only between two who both know this (metadata.seat, welcome.again); otherwise as before. */
+  const GONE_MS = 12000;                    // a host not heard of for so long, whom the broker does not know either
   const QUIET = 3000, SEAT_MS = 300000, HOST_MS = 30000, HELD_MAX = 4e6;
   const PASSING = /"e":"(?:shots|shot|pvp|hit|nhurt|airgun|airtime|rocket|thrown|drop|burst|roundEnd|eye|rag|down|fall|sheet)"/;
   const passing = function (s) {
@@ -1923,6 +1924,7 @@
       compactReady: function () { return away() || P.compactReady(); },
       line: function () { return c; },
       silent: function () { return silent; },
+      end,
       close: function (drain) {
         if (over) return;
         over = true; clearInterval(timer); out.length = 0;
@@ -2333,6 +2335,8 @@
         });
         p.on("error", function (err) {
           const t = err && err.type;
+          // (the broker has nobody of that name: his page is dead, not his line. A locked phone keeps its name)
+          if (t === "peer-unavailable" && !first && port.silent() > GONE_MS) { port.end("lost"); return; }
           fail(t === "peer-unavailable"
             ? "There's no open room " + code + ". If the owner closed their tab, the room's gone."
             : brokerText(t, err));
