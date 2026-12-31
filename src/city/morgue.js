@@ -73,9 +73,7 @@
 
   // ---- THE CORPSE CAP, and why this number ---------------------------------
   // A corpse costs three things and only three: one record in CBZ.cityPeds /
-  // CBZ.cityCops (which it ALREADY cost before this file — nothing has ever
-  // spliced a dead ped out of those arrays, culled or not, so persistence adds
-  // exactly zero to the ~41 files that iterate them), ~18 retained meshes in
+  // CBZ.cityCops (until it is culled: then it leaves them), ~18 retained meshes in
   // the scene graph, and one matrix/frustum step per frame for as long as it
   // is IN that graph. Only the last is new, and peds.js's own render LOD
   // (VIS_D2 = 95 m) now runs on the dead branch too, so a held corpse past

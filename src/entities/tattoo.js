@@ -1679,7 +1679,7 @@
   }
 
   const MATS = new Map();
-  const MINE = new Set();
+  const MINE = new WeakSet();
   function plainSkin(hex) {
     return CBZ.cmat ? (CBZ.bodyMat || CBZ.cmat)(hex) : new THREE.MeshLambertMaterial({ color: hex });
   }

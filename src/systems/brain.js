@@ -662,6 +662,7 @@
       hear(a, x, z, kind, source, d, t);
       n++;
     }
+    list.length = 0;      // (nobody is held till the next bang)
     return n;
   }
   const _noiseBuf = [];
@@ -1464,6 +1465,7 @@
     const list = near(ax(actor), az(actor), r, _allies);
     let n = 0;
     for (let i = 0; i < list.length; i++) { const o = list[i]; if (o !== b && o.faction === b.faction && !blind(o.actor)) n++; }
+    list.length = 0;
     return n;
   }
   /* ---------------------------------------------------------------- CAPABILITY

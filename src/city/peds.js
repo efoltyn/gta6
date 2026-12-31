@@ -3049,13 +3049,23 @@
      index built from the roster forgets him, his rig is freed. The caller
      has already made sure nobody can see him go (systems/leave.js's rule). */
   function removeVendor(ped) {
-    if (CBZ.cityBrain && CBZ.cityBrain.release) { try { CBZ.cityBrain.release(ped); } catch (e) {} }
     if (CBZ.cityHomeRelease) { try { CBZ.cityHomeRelease(ped); } catch (e) {} }
+    CBZ.cityPedOff(ped);
+    freeBody(ped);
+  }
+  // OFF THE ROSTER, and so off every index built from it and out of the line of waiting work; his brain lets go too
+  CBZ.cityPedOff = function (ped) {
+    if (CBZ.cityBrain && CBZ.cityBrain.release) { try { CBZ.cityBrain.release(ped); } catch (e) {} }
     const i = CBZ.cityPeds.indexOf(ped);
     if (i >= 0) CBZ.cityPeds.splice(i, 1);
     CBZ.cityDormDrop(ped);     // asleep (the phone budget): never woken again
-    _corpseDrop(ped);          // off the roster ⇒ off every index built from it
-    _coverDrop(ped);
+    _corpseDrop(ped); _coverDrop(ped);
+    if (ped.char && CBZ.forgetGunJobs) CBZ.forgetGunJobs(ped.char);
+  };
+  // HIS BODY, for good (an officer's too, city/police.js)
+  const freeBody = CBZ.cityFreeBody = function (ped) {
+    rigGone(ped.char);
+    if (ped._tailorJ) { ped._tailorJ.drop(); ped._tailorJ = null; }
     if (ped.group && ped.group.parent) ped.group.parent.remove(ped.group);
     if (ped.group) ped.group.traverse(function (o) {
       if (o.isSprite) return;   // sprites share an r128 geometry singleton — never dispose
@@ -3063,7 +3073,7 @@
       // painted cloth (`_cbzClothKey`) is never disposed here — see clearCityPeds
       if (o.material) { const m = o.material; if (Array.isArray(m)) m.forEach((x) => x && !x._shared && !x._cbzClothKey && x.dispose && x.dispose()); else if (!m._shared && !m._cbzClothKey && m.dispose) m.dispose(); }
     });
-  }
+  };
   CBZ.cityDespawnPed = removeVendor;
   CBZ.cityPostVendor = postVendor;      // (city/shopnight.js: the keeper who comes in at his door, the one who comes down the stairs)
 
@@ -3943,7 +3953,7 @@
     if (!p.dead) return r;                                       // (something held its hand over him: a bunker)
     if (CBZ.farPeople) CBZ.farPeople.lookOf(p);                  // (what he had on)
     if (p._dormant) CBZ.cityDormDrop(p);
-    else { const i = CBZ.cityPeds.indexOf(p); if (i >= 0) CBZ.cityPeds.splice(i, 1); _corpseDrop(p); _coverDrop(p); }
+    else CBZ.cityPedOff(p);
     p.culled = p.collected = true; p._rigRel = p._rigReady = null; p.char = null;
     if (p.group && p.group.parent) p.group.parent.remove(p.group);
     FELL.push(p); if (FELL.length > 160) FELL.shift();           // (and there he lies: one figure in the far people's one draw, city/far_people.js)
@@ -9729,6 +9739,7 @@
      ordinary way) and for one stagger period at most. "Quiet" is the
      stagger's own test plus: not drawn, not hidden for a spawn reveal, no
      knockout, flinch, scare, tweak or offence timer running. */
+  const _reaped = [];              // the dead who leave the world in this walk
   const _leanWho = [];
   let _leanTill = new Int32Array(256);
   let _leanClock = 0;
@@ -10173,12 +10184,8 @@
         // that would not have blinked out early. Short-circuit: a deferred body
         // does not even pay the call. `decide` is true with the flag off.
         const mayCull = decide && (CBZ.corpseMayReap ? CBZ.corpseMayReap(p) : (p.collected || p.deadT > 75));
-        // A culled body was already invisible to cityNearestCorpse (`p.culled`);
-        // dropping it here just keeps the corpse list bounded by the bodies that
-        // are actually still lootable. crowd.js only ever clears `culled` while
-        // it also clears `dead`, and that body re-enters through rollDeadLoot the
-        // next time it dies — so this can never hide a lootable corpse.
-        if (mayCull && !p.culled) { p.culled = true; if (p.group.parent) p.group.parent.remove(p.group); _corpseDrop(p); }
+        // (gone from the world is gone from the roster, after the walk: every body ever collected stayed on it, rig and all)
+        if (mayCull || p.culled) { p.culled = true; _reaped.push(p); }
         continue;
       }
       // A reusable placement owns actors seated on a moving parent (currently
@@ -10646,6 +10653,7 @@
       }
     }
     finishCuts();
+    while (_reaped.length) removeVendor(_reaped.pop());
     leanStats.on = leanOn; leanStats.skipped = leanSkip; leanStats.entered = leanIn;
     // THE NEAR LIST (phone pool): everybody inside the drawn band's hold of
     // the camera or the player, and anybody drawn wherever he stands. The
