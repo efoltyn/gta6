@@ -257,6 +257,8 @@
     };
     CBZ.pieces.set(id, piece);
     CBZ.pieceIndex.set(id, { colliderRefs: pieceColliders, platformRefs: piecePlatforms });
+    // (one that a builder of the jail stood up goes with the jail: core/prisonlazy.js)
+    if (CBZ.prisonFiling && CBZ.prisonFiling()) CBZ.onPrisonDown(function () { CBZ.pieces.delete(id); CBZ.pieceIndex.delete(id); });
     return piece;
   };
 

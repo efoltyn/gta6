@@ -316,14 +316,15 @@
      feel: what of it a hand feels, in its own frame: { box: half sizes }, { r, h, ax: round about that axis } or { ball },
      `at` there, tipped ahead by `tip`; the first is the part he has hold of. */
   const CLASPS = Object.create(null), FLIP = new M4().makeScale(-1, 1, 1), NIL = new V3(), ORIGIN = [0, 0, 0], PALM_AT = [0, -14, -60];
-  function clasp(key, S, s, feel, o, c, q, thumb) {
-    const was = CLASPS[key]; if (was) return was; const F = CBZ.fpHands, k = s > 0 ? -1 : 1, z = 1 / S;
+  function clasp(...a) { const was = CLASPS[a[0]]; if (was) return was; const it = claspSteps(...a); let r; while (!(r = it.next()).done); return r.value; }
+  function* claspSteps(key, S, s, feel, o, c, q, thumb) {
+    const F = CBZ.fpHands, k = s > 0 ? -1 : 1, z = 1 / S;
     const M = new M4().compose(new V3(c[0] * k, c[1], c[2]), q, new V3(z, z, z)).multiply(new M4().makeTranslation(-o[0], -o[1], -o[2])); if (k < 0) M.premultiply(FLIP);
     const own = feel.map((f) => { const m = new M4().makeTranslation(...(f.at || ORIGIN)); if (f.tip) m.multiply(new M4().makeRotationX(f.tip)); return m.premultiply(M); }), half = (f) => f.box || [0, 1, 2].map((i) => f.ball || (i === (f.ax == null ? 1 : f.ax) ? f.h : f.r)), lies = thumb !== "wrap";
     const solids = feel[0].ball ? null : feel.map((f, i) => Object.assign({ k: z, inv: own[i].clone().invert().elements, c: NIL }, f.box ? { kind: 0, hx: f.box[0], hy: f.box[1], hz: f.box[2] } : { kind: 1, ax: f.ax == null ? 1 : f.ax, hy: f.h, r: f.r }));
     // (the part he has hold of, as a bar across his fingers)
     const ax = [0, 1, 2].map((i) => new V3().setFromMatrixColumn(own[0], i).normalize()), i0 = [0, 1, 2].sort((i, j) => Math.abs(ax[j].x) - Math.abs(ax[i].x))[0], i1 = (i0 + 1) % 3, i2 = (i0 + 2) % 3, H = half(feel[0]), hw = H[i1] * z, hh = H[i2] * z, at = new V3().setFromMatrixPosition(own[0]), to = new V3(PALM_AT[0], PALM_AT[1] - (lies ? 0 : 4), PALM_AT[2]).multiplyScalar(0.001);
-    const G = F.grasp({ side: 1, k: 1, name: key, thumb, solids, flat: lies, prism: { o: at, axis: ax[i0], u: ax[i1], hw, hh, rc: feel[0].ball || (feel[0].r && i0 === (feel[0].ax == null ? 1 : feel[0].ax)) ? hw : 0.002, hl: H[i0] * z }, n: Y, heading: new V3(0, 0, -1), at, pins: [[PALM_AT, to, Y, 1], [PALM_AT, to, X, 1], [PALM_AT, to, new V3(0, 0, 1), 1]] });
+    const G = yield* F.graspSteps({ side: 1, k: 1, name: key, thumb, solids, flat: lies, prism: { o: at, axis: ax[i0], u: ax[i1], hw, hh, rc: feel[0].ball || (feel[0].r && i0 === (feel[0].ax == null ? 1 : feel[0].ax)) ? hw : 0.002, hl: H[i0] * z }, n: Y, heading: new V3(0, 0, -1), at, pins: [[PALM_AT, to, Y, 1], [PALM_AT, to, X, 1], [PALM_AT, to, new V3(0, 0, 1), 1]] });
     const cc = [c[0] - G.p.x, c[1] - G.p.y, c[2] - G.p.z], p = new V3(cc[0] * k, cc[1], cc[2]).multiplyScalar(S);
     return (CLASPS[key] = { c: cc, pose: F.registerPose(G.pose), q, seat: { p: p.clone().sub(_a.fromArray(o).applyQuaternion(q)), q }, how: G });
   }
@@ -337,14 +338,24 @@
     end: [[0.623, 0.412, -0.0271, -0.0131, -0.0981, 0.0105], [0.556, 0.282, -0.0314, -0.0156, -0.1109, 0.0189]],
   };
   // (hands come in fiftieths, as in fistGrip: a street of people does not need a grip each)
-  function flatGrip(S, s, b, lies) {
+  const flatGrip = (S, s, b, lies) => { const g = flatOf(S, s, b, lies); return Array.isArray(g) ? clasp(...g) : g; };
+  /* IS HIS HAND ON A TELEPHONE KNOWN YET? The first of a size of hand to take one was 50 to 100 ms in the step he took it out:
+     its fingers are closed one at a time first, and he takes it out then, a second later at the most. */
+  const flatJobs = new Map();
+  function flatReady(S, s, b, lies) {
+    const g = flatOf(S, s, b, lies); if (!Array.isArray(g) || !CBZ.inPieces || CBZ.cardUp || !CBZ.waited) return true;
+    let w = flatJobs.get(g[0]); if (!w) flatJobs.set(g[0], w = { t: CBZ.waited(), J: CBZ.inPieces(claspSteps(...g), { name: "a hand on a phone", near: true }) });
+    if (!w.J.done && CBZ.waited() - w.t < 1000) return false; flatJobs.delete(g[0]); return true;
+  }
+  // (what is known of it, or what clasp is to be asked)
+  function flatOf(S, s, b, lies) {
     S = Math.round(S * 50) / 50;
     const end = lies === "end", key = lies + (s > 0 ? "l" : "r") + [S, b[0], b[1], b[2]].map((v) => ":" + Math.round(v * 1000)).join(""), was = CLASPS[key]; if (was) return was;
     const k = s > 0 ? -1 : 1, L = LIES[lies], u = cl((S - 0.827) / 0.146, -0.2, 1.3), p = L[0].map((v, i) => lerp(v, L[1][i], u)), w = (end ? b[1] : b[0]) / S, l = (end ? b[0] : b[1]) / S, d = b[2] / S;
     // t up it from its foot, m across it to the far edge, n out of its back
     const sa = Math.sin(p[0]), ca = Math.cos(p[0]), sb = Math.sin(p[1]), cb = Math.cos(p[1]), t = [-sa, 0, -ca], m = [ca * cb, -sb, -sa * cb], n = [ca * sb, cb, -sa * sb], v = (a, z) => new V3(a[0] * k * z, a[1] * z, a[2] * z);
     const c = [0, 1, 2].map((i) => p[2 + i] + m[i] * w / 2 + t[i] * (l / 2 - p[5]) - n[i] * d / 2), q = new QT().setFromRotationMatrix(_m.makeBasis(v(m, -k), v(t, 1), v(n, -1))); if (end) q.multiply(turn(AXES[2], Math.PI / 2));
-    return clasp(key, S, s, [{ box: [b[0] / 2, b[1] / 2, b[2] / 2] }], ORIGIN, c, q, lies === "rim" || lies === "ear" ? "rim" : "face");
+    return [key, S, s, [{ box: [b[0] / 2, b[1] / 2, b[2] / 2] }], ORIGIN, c, q, lies === "rim" || lies === "ear" ? "rim" : "face"];
   }
   // the frame with a's direction along `up` and b's along `side`; and the turn that lays a thing's own `up` and `back` on two such
   const axes = (up, side) => { const u = _a.copy(up).normalize(), v = _b.copy(side).addScaledVector(u, -u.dot(side)).normalize(); return new QT().setFromRotationMatrix(_m.makeBasis(u, v, _c.crossVectors(u, v))); };
@@ -993,7 +1004,7 @@
      right first), at the `ear`, to `read`, up to `film` (o.both: across, in both hands), out for its `lamp`. Nobody
      asks any more: the arm goes down with it, and it is in his pocket.
      o: side, screen (what is lit on it: city/carryitems.js), prop (another handset than the walkers' own), keep. */
-  const TEL = { ear: "call", read: "chat", film: "film", lamp: "off" }, IDLE = [], TELL = { kg: 0.2, how: "read", box: [0.0741, 0.1501, 0.0118], mid: [0, 0, 0] };
+  const TEL = { ear: "call", read: "chat", film: "film", lamp: "off" }, LAY = { ear: "ear", read: "face", film: "rim", lamp: "rim" }, IDLE = [], TELL = { kg: 0.2, how: "read", box: [0.0741, 0.1501, 0.0118], mid: [0, 0, 0] };
   // the receiver of a telephone on a cord (o.prop above): its grip so wide, long and thick, its cups so far out of it. +Y the ear's end, +Z to the ear
   carry.receiver = (w, l, d, cup) => ({ kg: 0.3, how: "read", box: [w, l, d], mid: [0, 0, 0], cup });
   carry.phone = function (ch, how, o) {
@@ -1001,6 +1012,10 @@
     if (P && !(ch._carry && ch._carry.indexOf(P.H) >= 0)) P = ch._phone = null;                       // (it was knocked out of his hand)
     if (P && o.prop && P.obj !== o.prop) { pocket(ch, P); P = null; }
     const X = o.both && how === "film" ? taken(ch, P && P.H.side === "l" ? "r" : "l") : 1, both = !X || !!(P && X === P.H);
+    if (!o.prop && !(P && P.how === how && P.both === both)) {
+      const B = measure(ch), s = (P ? P.side : o.side || (!taken(ch, "r") && !armLost(ch, "r") ? "r" : "l")) === "l" ? 1 : -1, lies = both ? "end" : LAY[how];
+      if (B && !(flatReady(B.hand, s, TELL.box, lies) & (!both || flatReady(B.hand, -s, TELL.box, lies)))) { if (P) P.miss = 0; return P ? P.obj : null; }
+    }
     if (!P) {
       const side = o.side || (!taken(ch, "r") && !armLost(ch, "r") ? "r" : "l"); if (taken(ch, side) || armLost(ch, side)) return null;
       const obj = o.prop || IDLE.pop() || carry.model("phone", { hand: 1, screen: lit }); if (!obj) return null; if (obj.parent) obj.parent.remove(obj);

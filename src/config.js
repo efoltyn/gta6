@@ -2004,7 +2004,7 @@
     return base + CBZ._frameSeqSub * 1e-6;
   }
   CBZ.frameSeqMark = function () { return frameSeq + 0.5; };
-  CBZ.onUpdate = function (order, fn) { CBZ.updaters.push({ order, fn, source: frameSource(), seq: nextFrameSeq() }); };
+  CBZ.onUpdate = function (order, fn) { CBZ.updaters.push({ order, fn, source: frameSource(), seq: nextFrameSeq(), third: 0, bank: 0 }); };
   CBZ.onAlways = function (order, fn) { CBZ.always.push({ order, fn, source: frameSource(), seq: nextFrameSeq() }); };
   // TIER-2 STAGGERED CADENCE SCHEDULER (onHz / onAlwaysHz):
   // Runs non-camera / non-physics background systems at target Hz with
@@ -2023,7 +2023,7 @@
   }
   /* ONE STEP IN THREE, ON A PHONE. For work nobody can see happen: who has a shop to
      stand in, whose guard is down again, which man in the queue is next. It gets the
-     time of the steps it sat out (core/loop.js _dtBank), a third of these run in each
+     time of the steps it sat out (core/loop.js bank), a third of these run in each
      step, and on a computer they run in every one. Not for anything that moves.
      onThirdDriving: only while you drive or fly (nobody at a counter then).
      WHAT IS NEITHER MOTION, POSE NOR SHADOW, AND NOT HALF OF A PAIR. From 20 to 22
@@ -2034,8 +2034,8 @@
      people's arms were kept apart in one picture of three; ambulances, their crews,
      whoever you ran over, the load of a truck and the shadow under every car moved
      twenty times a second. On a phone, nowhere else. */
-  CBZ.onThird = function (order, fn) { fn._third = 1; CBZ.onUpdate(order, fn); };
-  CBZ.onThirdDriving = function (order, fn) { fn._third = 2; CBZ.onUpdate(order, fn); };
+  CBZ.onThird = function (order, fn) { CBZ.onUpdate(order, fn); CBZ.updaters[CBZ.updaters.length - 1].third = 1; };
+  CBZ.onThirdDriving = function (order, fn) { CBZ.onUpdate(order, fn); CBZ.updaters[CBZ.updaters.length - 1].third = 2; };
   CBZ.onHz = function (hz, order, fn) { CBZ.onUpdate(order, wrapHz(hz, fn)); };
   CBZ.onAlwaysHz = function (hz, order, fn) { CBZ.onAlways(order, wrapHz(hz, fn)); };
   /* AFTER THE BOOT, IN IDLE TIME. Work a run needs soon but not before its

@@ -490,7 +490,6 @@
     nearPeds = [];
   }
 
-  function buildField(city, ap) { const it = fieldSteps(city, ap); while (!it.next().done); }
   // (a vehicle or two to a piece: airport_kit.js P.rest)
   function* fieldSteps(city, ap) {
     const K = CBZ.airfieldParts, rest = K && K.rest || function* () {};
@@ -615,14 +614,14 @@
     f.inspT = 240 + h01(f.cx, f.cz, 5501) * 180;
   }
 
-  function buildAirside(city) {
+  // one field, raised by itself (frontier/airports.js)
+  CBZ.airsideField = CBZ.steps(function* (city, ap) { if (on()) { try { yield* fieldSteps(city, ap); } catch (e) { console.error("[airside]", ap && ap.id, e); } } });
+  // every field there is (a vehicle or two a step: the first cart of a kind is modelled from nothing, 276 ms for a field in one)
+  const buildAirside = CBZ.steps(function* (city) {
     teardown();
     if (!on() || !CBZ.airports) return;
-    for (const ap of CBZ.airports) { try { buildField(city, ap); } catch (e) { console.error("[airside]", ap && ap.id, e); } }
-  }
-  // one field, raised by itself (frontier/airports.js)
-  CBZ.airsideField = function (city, ap) { if (on()) { try { buildField(city, ap); } catch (e) { console.error("[airside]", ap && ap.id, e); } } };
-  CBZ.airsideField.steps = function* (city, ap) { if (on()) { try { yield* fieldSteps(city, ap); } catch (e) { console.error("[airside]", ap && ap.id, e); } } };
+    for (const ap of CBZ.airports) { yield* CBZ.airsideField.steps(city, ap); yield; }
+  });
   // an aeroplane that was not there when the field was (systems/airline.js): everybody drives round it
   CBZ.airsideCraft = function (grp) {
     const d = grp && grp.userData && grp.userData.aircraftDims; if (!d) return;
@@ -666,7 +665,7 @@
             const p = routePoint(r, routeLen(r) * (i / NCARS));
             const wantTaxi = h01(p.x, p.z, 5601) < 0.5;
             let rec = null;
-            try { rec = CBZ.cityAddParkedCar(p.x, p.z, p.heading, wantTaxi ? { modelName: "Taxi" } : {}); } catch (e) { rec = null; }
+            try { rec = CBZ.cityAddParkedCar(p.x, p.z, p.heading, wantTaxi ? { modelName: "Taxi", seated: true } : { seated: true }); } catch (e) { rec = null; }
             if (!rec || !rec.group) continue;
             rec.group.userData.airsideKerb = true;
             rec.group.userData.dynamic = true;

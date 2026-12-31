@@ -86,9 +86,22 @@
   const GEO = new Map();
   function cachedGeo(key, make) {
     let g = GEO.get(key);
-    if (!g) { g = make(); g._shared = true; GEO.set(key, g); }
+    if (!g) { CBZ.gunPause(); g = make(); g._shared = true; GEO.set(key, g); }
     return g;
   }
+  /* THE FIRST OF A KIND OF GUN IN PIECES. Its thirty parts were all cut in the step somebody wanted it, 50 to 130 ms (a second one
+     takes 2). Every part cut is kept, so whoever can wait gives the building of it to gunSteps: after three milliseconds of cutting
+     it is stopped before the next part, and begun again a frame later with what there is. */
+  const STOP = CBZ.GUN_STOP = {}; let until = 0, cuts = 0, stopped = false;
+  CBZ.gunPause = function () { if (!until) return; if (cuts++ && performance.now() > until) { stopped = true; throw STOP; } };
+  CBZ.gunSteps = function* (make) {
+    for (let n = 0; n < 200; n++) {
+      until = performance.now() + 3; cuts = 0; stopped = false;
+      try { const v = make(); if (!stopped) return v; } catch (e) { if (e !== STOP) throw e; } finally { until = 0; }
+      yield;
+    }
+    return make();
+  };
 
   /* THE SURFACES. Steel, wood and moulded plastic differ in more than colour:
      each finish may name one of these small grey prints, which multiplies its
@@ -573,6 +586,7 @@
     }).join(";");
     let merged = BAKED.get(sig);
     if (!merged) {
+      CBZ.gunPause();
       const byMat = new Map();
       parts.forEach(function (o) {
         if (!byMat.has(o.material)) byMat.set(o.material, []);

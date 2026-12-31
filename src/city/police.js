@@ -529,7 +529,7 @@
     c.armed = true; c.weapon = c.weapon || c._beltGun || (c.swat ? "SMG" : "Pistol");
     if (c._weaponProp && c._weaponProp.userData && c._weaponProp.userData.weaponId) {
       c._weaponPropId = c._weaponProp.userData.weaponId;    // same gun → no rebuild
-    } else if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(c);
+    }                                                        // (his hand takes it: actorweapons.js poseList, once it is made: up to 200 ms made here)
     c._calmT = 0;
   }
 
@@ -3792,6 +3792,7 @@
     for (let i = 0; i < q.length; i++) q[i].delay -= dt;
     for (let i = 0; i < q.length; ) {
       if (q[i].delay <= 0) {
+        if (q[i].delay > -1.5 && !(q[i].st && q[i].st.ped) && !ready(false)) { i++; continue; }      // (he is being made: a second and a half at the most)
         const item = q.splice(i, 1)[0];
         deployUnitCop(car, r, item);
       } else i++;
@@ -5543,6 +5544,7 @@
     // a still-holstered cop forced into a fire path ALWAYS clears leather first)
     c._gunLowered = false; c._gunHidden = false;
     drawGun(c, "fired");
+    if (c.armed && CBZ.gunReach && !CBZ.gunReach(c, dt)) { c.shootCD = Math.max(c.shootCD || 0, 0.05); return false; }      // (it is being made)
     if (c.armed && CBZ.syncActorWeapon) CBZ.syncActorWeapon(c);
     if (CBZ.actorAimAt) CBZ.actorAimAt(c, tgt);
     // the gun comes onto him before the trigger breaks (actorweapons.js)

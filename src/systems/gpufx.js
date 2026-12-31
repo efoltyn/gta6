@@ -98,7 +98,7 @@
      ages, so it thins into wisps instead of fading as a disc; B, A: the
      surface normal of the density read as a height (x, y), so every lobe
      takes the light on its own crown and shades its own crevice. */
-  function puffAtlas() {
+  function* puffSteps() {
     const S = 256, H = S / 2, D = new Uint8Array(S * S * 4);
     const den = new Float32Array(H * H);
     let seed = 0x9e3779b9 >>> 0;
@@ -121,7 +121,7 @@
         const body = Math.exp(-r2 * 4.2);
         let d = body * (0.18 + 1.4 * n1);
         d = smooth(0.2, 0.78, d) * (1 - smooth(0.68, 0.9, Math.sqrt(r2)));
-        den[y * H + x] = d;
+        den[y * H + x] = d; if (x === H - 1 && y % 24 === 23) yield;
       }
       for (let y = 0; y < H; y++) for (let x = 0; x < H; x++) {
         const u = (x + 0.5) / H * 2 - 1, v = (y + 0.5) / H * 2 - 1;
@@ -136,7 +136,7 @@
         D[o] = Math.round(255 * Math.max(0, Math.min(1, d)));
         D[o + 1] = Math.round(255 * n2);
         D[o + 2] = Math.round(255 * (0.5 + 0.5 * nx));
-        D[o + 3] = Math.round(255 * (0.5 + 0.5 * ny));
+        D[o + 3] = Math.round(255 * (0.5 + 0.5 * ny)); if (x === H - 1 && y % 24 === 23) yield;
       }
     }
     const t = new THREE.DataTexture(D, S, S, THREE.RGBAFormat);
@@ -146,14 +146,16 @@
     return t;
   }
   function smooth(a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
-  let _atlas = null;
-  function atlas() { return _atlas || (_atlas = puffAtlas()); }
+  let _atlas = null, _atlasJ = null, _noiseJ = null;
+  function atlas() { return _atlas || (_atlas = whole(puffSteps, _atlasJ)); }
+  // (what is made of it already, and the rest)
+  function whole(steps, J) { const v = J && J.finish(); if (v) return v; const it = steps(); let r; while (!(r = it.next()).done); return r.value; }
 
   /* a TILEABLE value-noise fbm (R, G two octave sets), 128 x 128, repeat-
      wrapped: what a flame's licking scrolls through without a seam */
   let _noise = null;
-  function noiseTex() {
-    if (_noise) return _noise;
+  function noiseTex() { return _noise || (_noise = whole(noiseSteps, _noiseJ)); }
+  function* noiseSteps() {
     const S = 128, D = new Uint8Array(S * S * 4);
     let seed = 0x7f4a7c15 >>> 0;
     const L = 64, lat = new Float32Array(L * L * 2);
@@ -174,13 +176,12 @@
         nw += w; w *= 0.5;
       }
       const o = (y * S + x) * 4;
-      D[o] = Math.round(255 * r / nw); D[o + 1] = Math.round(255 * g / nw); D[o + 2] = 0; D[o + 3] = 255;
+      D[o] = Math.round(255 * r / nw); D[o + 1] = Math.round(255 * g / nw); D[o + 2] = 0; D[o + 3] = 255; if (x === S - 1 && y % 16 === 15) yield;
     }
     const t = new THREE.DataTexture(D, S, S, THREE.RGBAFormat);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
     t.needsUpdate = true;
-    _noise = t;
     return t;
   }
 
@@ -372,6 +373,8 @@
       }`;
     const quad = new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]);
     const pools = {};
+    // the first puff of dust made both pictures in its own step, 60 ms: they are made beforehand, a few rows at a time
+    window.addEventListener("DOMContentLoaded", function () { if (!CBZ.inPieces || _atlas) return; _atlasJ = CBZ.inPieces(puffSteps(), { name: "smoke's picture", soon: true }); _noiseJ = CBZ.inPieces(noiseSteps(), { name: "smoke's noise", soon: true }); });
     function pool(name) {
       let q = pools[name];
       if (q) return q;

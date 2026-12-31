@@ -4322,8 +4322,7 @@
     return dx * dx + dz * dz;
   }
   // one tick's collider edits, applied together (each bulk edit walks the broadphase once)
-  function newEdit() { return { drop: new Set(), addNew: [], addBack: [], los: null }; }
-  function losAll(E) { return E.los || (E.los = new Set(CBZ.losBlockers || [])); }
+  function newEdit() { return { drop: new Set(), addNew: [], addBack: [] }; }
   function flushEdit(E) {
     const t0 = performance.now();
     // a collider taken out and put back inside one edit never left
@@ -4428,14 +4427,18 @@
     for (const fs of (b.floorSlabs || []).concat(b.roofSlab ? [b.roofSlab] : [])) for (const pc of (fs && fs.pieces) || []) if (pc.mesh) slab.add(pc.mesh);
     const carved = g.userData && g.userData.carvedSlabs;
     if (carved) for (const m of carved) slab.add(m);
-    const own = new Set(b.losMeshes || []), los = losAll(E);
+    const own = new Set(b.losMeshes || []), may = new Set(), los = new Set();
     const R = CBZ.batchRangesOf ? CBZ.batchRangesOf(g) : null, wallsOf = new Map();
     if (R) for (const e of R) if (e && e.walls) for (const w of e.walls) { let a = wallsOf.get(w); if (!a) wallsOf.set(w, a = []); a.push(e); }
     const pend = [];
     g.traverse(function (m) {
       if (!m.isMesh || m.isInstancedMesh || m.visible !== false || m._losBoxes) return;
       const ud = CBZ.dataOf ? CBZ.dataOf(m) : m.userData;
-      if ((ud && hasKeys(ud)) || slab.has(m) || !CBZ.batchWallSliceOf(m)) return;
+      if (!((ud && hasKeys(ud)) || slab.has(m) || !CBZ.batchWallSliceOf(m))) may.add(m);
+    });
+    // (which of them block sight: the list is gone through once. A set of all of it, tens of thousands, was made for every house)
+    if (may.size) for (const m of CBZ.losBlockers || []) if (may.has(m)) los.add(m);
+    may.forEach(function (m) {
       const e = byRef.get(m), isLos = los.has(m);
       if (e ? !e.ok : !isLos) return;
       const me = (CBZ.worldOf ? CBZ.worldOf(m, _pmw) : m.matrixWorld).elements;      // (core/piece.js)
@@ -4466,7 +4469,7 @@
     const T = new Float64Array(n * 10), geo = new Array(n), mat = new Array(n), par = new Array(n), name = new Array(n);
     const fl = new Uint8Array(n), slice = new Array(n), walls = new Array(n), cols = new Array(n);
     let extra = null;
-    const los = losAll(E), losP = [], boxes = [], vol = new Map(), gone = new Set(), ents = new Set();
+    const losP = [], boxes = [], vol = new Map(), gone = new Set(), ents = new Set();
     for (let i = 0; i < n; i++) {
       const it = P[i0 + i], m = it.m, o = i * 10, small = !!CBZ.pieceRow && CBZ.pieceRow(m, T, o);
       if (!small) {
@@ -4497,8 +4500,6 @@
       vol.forEach(function (v, mt) { if (v > bv) { bv = v; best = mt; } });
       proxy = makeProxy(b, new Float64Array(boxes), Array.isArray(best) ? best[0] : best, k);
       CBZ.losSwapOut(losP, proxy);
-      for (const m of losP) los.delete(m);
-      los.add(proxy);
     }
     if (b.losMeshes) { takeFrom(b.losMeshes, gone); if (proxy) b.losMeshes.push(proxy); }
     ents.forEach(function (e) { takeFrom(e.walls, gone); });
@@ -4540,7 +4541,6 @@
     const proxy = R.proxy;
     if (proxy) {
       CBZ.losSwapIn(proxy, losP);
-      if (E && E.los) { E.los.delete(proxy); for (const m of losP) E.los.add(m); }
       if (proxy.parent) proxy.parent.remove(proxy);
       proxy._losBoxes = null;
     }
@@ -10974,6 +10974,7 @@
   // a streamed job's panes / veneer become pools at the END of
   // the job (core/citystream.js), so the pools are that job's own objects
   CBZ.cityFlushPools = function () {
+    if (CBZ.flags && CBZ.flags.flush) CBZ.flags.flush();      // (pooled later they were in no parcel: they stayed when it went, and one more stood in the same place at each return)
     if (pendingGlass.length) buildGlassPools();
     if (pendingTrim.length) buildTrimPools();
     if (pendingMasonry.length) buildMasonryPools();

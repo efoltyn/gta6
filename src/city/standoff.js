@@ -77,16 +77,16 @@
   }
 
   /* WHEN. In daylight, whether or not the country is angry at him: these are not there because of something he did. The first
-     one in the second minute of a term, before anybody comes about what he inherited, then one every few days of play; not in the middle of a case against him. */
+     is in the street already when he takes office (his street stood empty for two minutes: "I see no crowd anymore"), then one walks up every few days of play; not in the middle of a case against him. */
   let next = null, of = null;
   function due(T, h) {
     const k = K(); if (!k || !C() || !M() || !M().faceOff) return false; const P = k.prot;
-    if (of !== P.pres) { of = P.pres; next = P.tookT + k.sec(70); }
+    if (of !== P.pres) { of = P.pres; next = P.tookT; }
     if (next == null || T < next || h <= 7.5 || h >= 19) return false;
     if (P.endedAt != null && T - P.endedAt < k.sec(45)) return false;
     if (CBZ.removal && CBZ.removal.on && safe(CBZ.removal.on, false) || k.curfew()) return false;
     next = T + k.sec(520 + 260 * Math.random());
-    return start(null, null, {});
+    return start(null, null, { here: P.endedAt == null && T - P.tookT < k.sec(12) });
   }
 
   // one is on its way within minutes: whoever only wants to talk about what he inherited can wait for it

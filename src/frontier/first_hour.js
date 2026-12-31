@@ -70,7 +70,7 @@
     A=arena;const O=C.outskirts;if(!O?.Frame||!F.finishPaint)return;const L=O.mats(),K=new O.Frame(A.root,S.x,0,S.z,0),b=(k,x,y,z,w,h,d,ry,rx,rz)=>K.box(k,x,y,z,w,h,d,ry,rx,rz);
     const M=stopPaint(L);
     F.patch?.(A.root,[{x:S.x+9,z:S.z-1.6,w:42,d:8}],"slabs");
-    F.shelter(A,S.x,S.z,0,"WHITE HOUSE ROAD","COACH   "+(F.coachTimes?F.coachTimes("W:E",3):"10.15"));
+    F.shelter(A,S.x,S.z,0,"MEADOW ROAD","COACH   "+(F.coachTimes?F.coachTimes("W:E",3):"10.15"));
     // the pole with the sign, a bin
     K.cyl("steel",-4.6,1.5,-1.2,.05,.05,3,8);b("red",-4.6,2.7,-1.2,.62,.62,.05);b("cream",-4.6,2.7,-1.235,.4,.12,.01);K.cyl("dark",3.6,.45,.5,.26,.22,.9,10);K.solid(3.3,3.9,.2,.8,0,.9);
     F.finishPaint(K,M,{lamp:false,glass:false});

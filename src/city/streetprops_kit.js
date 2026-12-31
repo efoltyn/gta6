@@ -66,10 +66,17 @@
            planes sit at +-gap), roof (bool) }
      returns { frame: geometry, lamps: geometry } - lamps is the emissive
      lens set (props.js drives it after dark). */
+  const boardKey = (o) => "bb|" + o.W + "|" + o.H + "|" + o.post + "|" + o.gap + "|" + (o.roof ? 1 : 0), boards = new Map();
   function billboard(o) {
-    const W = o.W, H = o.H, post = o.post, gap = o.gap, roof = !!o.roof;
-    const key = "bb|" + W + "|" + H + "|" + post + "|" + gap + "|" + (roof ? 1 : 0);
-    return once(key, function () {
+    return once(boardKey(o), function () { const J = boards.get(boardKey(o)), it = boardSteps(o); let q = J && J.finish(); while (!q) q = it.next().value; return q; });
+  }
+  // made ahead, a piece at a time, by whoever puts one off till you come near (props.js): 40 ms in one frame
+  function billboardSoon(o) {
+    const key = boardKey(o); if (cache.has(key) || boards.has(key) || !CBZ.inPieces) return;
+    boards.set(key, CBZ.inPieces(boardSteps(o), { name: "a billboard's steel", later: 1 }));
+  }
+  function* boardSteps(o) {
+      const W = o.W, H = o.H, post = o.post, gap = o.gap, roof = !!o.roof;
       const B = CBZ.kerbBake(), L = CBZ.kerbBake();
       const STEEL = 0x5b6168, STEEL_D = 0x3c4147, GALV = 0x8d9399, CONC = 0x9a968c, TRIM = 0x23262b,
         GRATE = 0x4a4e53, LAMP = 0x2b2e33, TIMBER = 0x6b5a44, YEL = 0xc9a227;
@@ -116,6 +123,7 @@
         strut(B, [-colX + 0.12, 0.4, 0], [colX - 0.12, post - 0.2, 0], 0.06, STEEL_D);
         strut(B, [-colX + 0.12, post - 0.2, 0], [colX - 0.12, 0.4, 0], 0.06, STEEL_D);
       }
+      yield;
       // ---- the head frame between the faces
       const nUp = Math.max(3, Math.round(W / 1.4));
       for (let i = 0; i <= nUp; i++) {
@@ -139,9 +147,11 @@
         // the face's back sheet, so the ad is a panel and not a sticker on air
         B.box(W, H, 0.02, 0x2c3036, 0, post + H / 2, s * (gap - 0.025));
       }
+      yield;
       // ---- catwalk under each face: grating on knee brackets + a guard rail
       const cwD = roof ? 0.55 : 0.75, cwY = post - 0.16;
       for (const s of [-1, 1]) {
+        yield;
         const z0 = s * (gap + 0.05), zc = z0 + s * cwD / 2, zo = z0 + s * cwD;
         B.box(W + 0.1, 0.035, cwD, GRATE, 0, cwY, zc);
         for (let x = -W / 2 + 0.2; x <= W / 2 - 0.19; x += 0.25) B.box(0.012, 0.03, cwD, 0x30343a, x, cwY + 0.03, zc);
@@ -173,8 +183,8 @@
           L.box(0.36, 0.012, 0.17, 0xfff4d0, x, cwY + 0.6 + 0.052 * uy, ax + s * 0.3 + 0.052 * uz, tilt, 0, 0, { clean: true });
         }
       }
+      yield;
       return { frame: B.geo(), lamps: L.geo() };
-    });
   }
 
   /* THE CAMP'S TENTS (world/propmodels.js campTent, campCabin). returns { tarp, gear }: the cloth in the camp's own colour, and what
@@ -297,5 +307,5 @@
     return g;
   }
 
-  CBZ.streetPropKit = { billboard: billboard, tent: tent, shelter: shelter, SHELTER: SHELTER, barrel: barrel, cart: cart, strut: strut, barkShade: barkShade };
+  CBZ.streetPropKit = { billboard: billboard, billboardSoon: billboardSoon, tent: tent, shelter: shelter, SHELTER: SHELTER, barrel: barrel, cart: cart, strut: strut, barkShade: barkShade };
 })();

@@ -1,26 +1,40 @@
 # Long play in Frontier: what grew, what was fixed
 
-The long runs were cancelled part way; later proofs are short loops.
+Node, phone profile, after forced collections, compressed laps. No phone or browser.
 
-## Fixed
-- **Everyone ever near you was kept** `src/systems/reactions.js:182,1241`: body and clothes stayed until the next run. 12 people made and removed: 12 alive before; 3 after, waiting for a shoe file the Node harness never delivers. `src/city/hipguns.js:43`, `wade.js:37`: same fault, found by reading.
-- **three** `tools/three/build.mjs`, `src/vendor/three.r187.js`: vertex states held dropped shapes. `tools/three/orphan-check.mjs`: 600 of 600 alive before, 0 after.
-- **Build queue** `src/core/loop.js`, `src/city/peds.js`, `occupy.js`, `src/systems/actorweapons.js`: work for people who had left stayed in line. Before, the line went 46 -> 595 jobs in one run. Meshes it held at the first lap's end: 3,278 before, 171 after.
-- **Car paint** `src/world/carfx.js:366`, `src/city/crashdeform.js`, `crashfx.js`, `src/systems/strike.js` and seven smaller maps: 300 cars painted and burnt, 300 materials alive before, 0 after (Node, desktop and phone).
-- **Far cars** `src/city/carinstances.js:962`: an unwanted merged body leaves the line after 10 s of steps.
-- **Airfields** `src/city/airport_kit.js`: finished callbacks leave the frame list.
-- **Brain cells** `src/systems/brain.js:482`: start over past 1,024; `near()` equals brute force in 1,000 of 1,000 questions.
-- **Long steps**: guard shift 810 ms (`protection.js`) and gang men up to 795 ms (`gangmansion.js`) now come in pieces; dust 245 ms (`crashfx.js`) no longer builds a car to wipe it. New times not measured.
+## Memory per lap
+| | before | now |
+|---|---|---|
+| Arrest and release, heap | about +30 MB | +9 MB (653 -> 688, laps 2-6) |
+| Tour of six towns, heap | about +20 MB | +15 MB (634 -> 695, laps 2-6) |
+| Buffers, either | about +30 MB | flat (280-333 MB) |
+| Standing still | not measured | flat (570-574 MB) |
 
-## Seen
-No game exception in any browser run. Release package builds (215 MB, a0e1d9c).
+**So growth is much smaller, not gone.** No single holder of the rest was found. Part of "before" was a fault of the bench (`tools/lib/city-node.mjs`, fixed).
+
+## Who held it
+- **Each old jail**: its doors (`src/systems/bodydoors.js`), minds and leaders (`brain.js`), beds, chairs and hooks (`src/core/prisonlazy.js`, `src/entities/guards.js`), route map (`navgrid.js`), benches (`pieces.js`). On main each arrest leaves 118 doors and about 114 minds behind; now 0.
+- **Towns**: flags (`src/city/flags.js`, `buildings.js`) and a parked jet (`airport_kit.js`) belonged to no parcel. One more stood there after each visit.
+- **People**: whoever waited for the shoe file (`footwear.js`).
+- **Blood boxes** (`gore.js`): 123,000 -> 6,000 after 40 streets.
+- Exceptions after an arrest: `television.js`, `heldpack.js`.
+
+## Prison
+- Heap 499 -> 313 MB when joined (230 before entering); build peak 474 -> 340 MB.
+- Longest step 2204 -> about 490 ms on the first arrest, 911 -> about 290 ms later. The merge still has steps of 100-200 ms.
+- Same triangles, same guards and prisoners.
+- Still built whole. The remaining 80 MB is mostly people and doors; building by sight would risk pop-in.
+
+## Arriving on time
+- Jail guards, prisoners, crowds of Wick and Belton: same frames as main.
+- **My earlier change made posted men late**: a gang man came after 440 frames in Frontier, 736 in Gang City (already on main). `src/city/peds.js:1727` moves him up after 0.7 s: 88-112 frames.
+- Not checked: a bodyguard shift, a gang house.
 
 ## Not proven
-- Total memory over a long run with all fixes, and on a real iPhone. Before them, the same activity on lap 1 and lap 3 (Chromium): 861 -> 1366 MB.
-- One WebKit page crashed entering prison at 1135 MB, 26 s after a heap snapshot. Cause unknown, not reproduced. A later run was still alive in prison when stopped.
-- That guards and gang men still arrive on time; sleep, ski, arrest and storm after the last fixes; multiplayer guests; Gang City beyond a boot and one people loop.
+- A real iPhone; a browser since these changes; a long uninterrupted run. The old 861 -> 1366 MB (Chromium) was not repeated there.
+- Multiplayer guests, sleep, ski, storm.
+- The release package builds; it was not played.
 
 ## Left
-- An arrest builds the whole prison: about 280 MB while inside, single steps up to 1.8 s behind the black cut.
-- Waking a sleeping body, 166-182 ms. Once each: entering a car 192 ms, a gun template 221 ms, a gun store 309 ms.
-- `units/species/bison.js`, `horse.js`: their `LIVE` lists never shrink, used by battle and warlord.
+- Waking a sleeper 166-182 ms; first gun store 309 ms.
+- `units/species/bison.js`, `horse.js`: `LIVE` lists never shrink (battle, warlord).

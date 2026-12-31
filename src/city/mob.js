@@ -2725,7 +2725,12 @@
   // what he will put on over it: a soldier's helmet, somebody's cap (made with him, a piece at a time)
   function* extras(i, ch) {
     if (aside[i] === 1) { if (CBZ.cityArmorSteps) yield* CBZ.cityArmorSteps(ch, ["helmet"]); }
-    else if (hatOf(i) && CBZ.headwear) yield* CBZ.headwear.steps(ch, hatOf(i), { color: ahatc[i] });
+    else if (CBZ.crowdGPU && alook[i] >= 0) {
+      // (what he wore in the crowd: his shape, his cloth and his hair were cut in the step he came, up to 240 ms)
+      const cut = CBZ.lookShapeLater = []; try { CBZ.crowdGPU.dressRig(ch, alook[i], !!uniformOf(i)); } finally { CBZ.lookShapeLater = null; }
+      yield; for (const it of cut) yield* it; ch._mobLook = alook[i];
+    }
+    if (aside[i] !== 1 && hatOf(i) && CBZ.headwear) yield* CBZ.headwear.steps(ch, hatOf(i), { color: ahatc[i] });
   }
   function makeRig(i, made) {
     if (PREP && PREP.i === i) cancelPrep();
@@ -2753,7 +2758,7 @@
         ped = made || CBZ.cityPostNpc(x, z, personOptions(i));
         if (ped && small) { ped._mobLod = true; if (ped.char) ped.char.inCrowd = true; }
         if (ped && ped.char && G && alook[i] >= 0) {
-          G.dressRig(ped.char, alook[i], !!uniformOf(i));
+          if (made && ped.char._mobLook === alook[i]) ped.char._mobLook = null; else G.dressRig(ped.char, alook[i], !!uniformOf(i));
           // (on his head what was on it: whole bodies wore hats by the dice and those behind them none, and that alone drew the line)
           if (CBZ.headwear) CBZ.headwear.wear(ped.char, hatOf(i), { owner: "outfit", color: ahatc[i] });
           // and in step: the stride carries on from the crowd's gait phase

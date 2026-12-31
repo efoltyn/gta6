@@ -1043,6 +1043,8 @@
     m.scale.setScalar(sc);
     return m;
   }
+  // (a gun nobody has made yet, a few of its parts a step: weapons/appearances/sidearm.js)
+  function* modelSteps(name) { return CBZ.gunSteps ? yield* CBZ.gunSteps(() => buildModel(name)) : buildModel(name); }
   // handguns go under the glass; everything with a stock goes in the rack
   function isHandgun(model) {
     const sl = model && model.userData && model.userData.weaponSlot;
@@ -1140,7 +1142,7 @@
     for (const n of e.stockFor("guns", S.lot)) {
       const it = e.ITEMS[n];
       if (!it || !it.gun) continue;
-      const model = buildModel(n);
+      const model = yield* modelSteps(n);
       if (!model) continue;
       (isHandgun(model) ? S.pistolNames : S.longNames).push(n);
       yield;
@@ -1251,7 +1253,7 @@
     // stand every gun muzzle-up, side to the room, and measure it
     const racked = [];
     for (const s of longs) {
-      const raw = buildModel(s.name);
+      const raw = yield* modelSteps(s.name);
       if (!raw) continue;
       const holder = KIT.seat(raw, function (turn, m) { m.rotation.set(Math.PI / 2, -Math.PI / 2, 0, "YXZ"); }, "min");
       const sz = holder.userData.size;
@@ -1711,7 +1713,7 @@
       for (let r = 0; r < 3; r++) {
         let x = -len / 2 + 0.14 + (r === 1 ? 0.2 : 0);
         for (let guard = 0; guard < 14; guard++) {
-          const s = gunSlot(S, nextLong()), raw = buildModel(s.name);
+          const s = gunSlot(S, nextLong()), raw = yield* modelSteps(s.name);
           if (!raw) continue;
           const holder = KIT.seat(raw, lieSide, "min"), sz = holder.userData.size;
           if (sz.y > 0.4) continue;                           // too tall to lie in a row (a mounted launcher)

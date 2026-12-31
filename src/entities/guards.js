@@ -75,7 +75,10 @@
           return fell;
         };
       },
-      onStateExit(fn, states) { exitHooks.push({ fn: fn, states: states || null }); },
+      onStateExit(fn, states) {
+        const h = { fn: fn, states: states || null }; exitHooks.push(h);
+        if (CBZ.prisonFiling && CBZ.prisonFiling()) CBZ.onPrisonDown(function () { exitHooks.splice(exitHooks.indexOf(h), 1); });      // (a builder's own: gone with his jail)
+      },
     };
   })();
 

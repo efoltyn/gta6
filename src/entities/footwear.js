@@ -718,7 +718,7 @@
   }
   // (put on before the pack was here: it is put on again)
   let bare = null; const RIG = new WeakMap();
-  function later(rig) { if (!CBZ.shoepack || !CBZ.shoepack.coming()) return; if (!bare) { bare = new Set(); CBZ.shoepack.whenReady(() => { const L = bare; bare = null; for (const r of L) { r._fw.lod = 0; setLod(r, r._fwLod || 1); } }); } bare.add(rig); }
+  function later(rig) { if (!CBZ.shoepack || !CBZ.shoepack.coming()) return; if (!bare) { bare = []; CBZ.shoepack.whenReady(() => { const L = bare; bare = null; for (const w of L) { const r = w.deref(); if (!r) continue; r._fwWaits = false; r._fw.lod = 0; setLod(r, r._fwLod || 1); } }); } if (!rig._fwWaits) { rig._fwWaits = true; bare.push(new WeakRef(rig)); } }      // (weakly: while the file was on its way, or had failed, everybody who had ever walked by stayed in memory)
   /* Put `style` on a leg character.js built (leg.userData.foot is the ankle
      pivot group, foot.userData.dims its size). Reuses the slot mesh if there
      is one, so skinSlots.shoes / leg.userData.cap keep their identity. */

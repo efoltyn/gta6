@@ -25,7 +25,7 @@
   const LANE=5.4,BAY=8.9,WAIT=12.5,DOOR=4.4,FARE=12,V=15.5,STAND=24,SPH=120,TOP=17,OVER=2;        // (OVER: whoever drives a line to its end stands two metres before it)
                    // metres off the middle of the highway; seconds; an hour is a hundred and twenty of them
   // ---------------------------------------------------------------- the lines. W: where the road to the White House meets the highway
-  const W={x:673.6,z:-700,name:"White House Road"},node=k=>k==="W"?W:{x:F.places[k][1],z:F.places[k][2]};
+  const W={x:673.6,z:-700,name:"Meadow Road"},node=k=>k==="W"?W:{x:F.places[k][1],z:F.places[k][2]};
   const name=k=>k==="W"?W.name:F.towns&&F.towns[k]&&F.towns[k].name||F.places[k][0];
   const LINES=F.coachLines=[{id:"east",name:"East line",seq:[14,0,"W",1,8,9,2,0]},{id:"west",name:"West line",seq:[14,13,3,6,15,2,0]},{id:"south",name:"South line",seq:[14,10,7,5,7,11,4,12,13]}];
   const LEAVES=[5,9,13,17,21];                                                                       // (o'clock, at Rivergate)
