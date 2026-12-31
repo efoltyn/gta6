@@ -665,7 +665,7 @@
             const p = routePoint(r, routeLen(r) * (i / NCARS));
             const wantTaxi = h01(p.x, p.z, 5601) < 0.5;
             let rec = null;
-            try { rec = CBZ.cityAddParkedCar(p.x, p.z, p.heading, wantTaxi ? { modelName: "Taxi" } : {}); } catch (e) { rec = null; }
+            try { rec = CBZ.cityAddParkedCar(p.x, p.z, p.heading, wantTaxi ? { modelName: "Taxi", seated: true } : { seated: true }); } catch (e) { rec = null; }
             if (!rec || !rec.group) continue;
             rec.group.userData.airsideKerb = true;
             rec.group.userData.dynamic = true;
