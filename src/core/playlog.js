@@ -246,12 +246,10 @@
      watch begins; e = MB let go of for it (core/heldpack.js relief); b, c = milliseconds here (the shorter of two) and in the worker, d = seconds the picture had been held. */
   let makerAt = 0, lastMade = 0;
   let watchAt = 0, tell = null, picture = "", pictureAt = 0, workerMs = 0, text = "";
+  // (long to read and nothing to keep: the engine reads the inner function's text through whenever it reads the outer one, and
+  // writes no code for it, as nobody calls it. As plain statements the two were 3.8 MB of a page's code, and a third in the worker)
   function longText(seed) {
-    let s = "if(x)return 1;let ";
-    for (let i = 0; i < 40; i++) s += (i ? ",a" : "a") + i;
-    s += ";";
-    for (let i = 0; i < 3600; i++) s += "a" + (i % 40) + "=(b.c" + (i % 97) + "|0)*" + (i + seed) + "+d[" + i + "];";
-    return s;
+    return "if(x)return 1;return function(a,b){" + "a=()=>b;".repeat(17500) + "return " + seed + "}";
   }
   function timed(f) { const t = performance.now(); f(1); return performance.now() - t; }
   // true: it was there at once. The picture is let go again straight away, or no warning could drop it.
