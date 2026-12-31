@@ -10306,8 +10306,9 @@
     return OFFICE_LOTS;
   }
   function robberSpot(b, inD, lat) {
-    const p = CBZ.interiorDoorPost(b, inD, lat);
-    return p;
+    // (no shop has its floor clear at 4.2 m: the first of the two never came, and a man alone robbed nobody)
+    for (let k = 0; k < 4; k++) { const p = CBZ.interiorDoorPost(b, inD + k * 0.9, lat); if (p) return p; }
+    return null;
   }
   let robSoon = null;                                          // the robbery whose robbers are being made: ask again
   CBZ.interiorRobbery = function (lot) {
