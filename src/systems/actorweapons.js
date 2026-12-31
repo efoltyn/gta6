@@ -235,9 +235,9 @@
       const spec = specOf(prop), hand = handOf(ch, 1);
       if (!spec || !hand?.userData.fit) return;
       const k = hand.userData.fit.s / (prop.scale.x || 1);
-      graspOf(spec, k, "f");
+      yield* graspSteps(spec, k, "f");
       yield;
-      if (spec.sup) { graspOf(spec, k, "s"); yield; }
+      if (spec.sup) { yield* graspSteps(spec, k, "s"); yield; }
     }
     /* Both hands on that gun for one hand size (k = model units per hand metre):
        fc, sc   the middle of each grip (prop space)
@@ -266,7 +266,8 @@
     /* One grasp per (gun, grip, hand size), shared by every body that holds that
        gun at that size: the solve runs once, not once per man. */
     const GRASPS = new Map(), SIZE_STEP = 40;                  // hand sizes in steps of 2.5%
-    function graspOf(spec, k, which) {
+    function graspOf(spec, k, which) { const it = graspSteps(spec, k, which); let r; while (!(r = it.next()).done); return r.value; }
+    function* graspSteps(spec, k, which) {
       const cup = which === "s" && !spec._g.hold;               // (it closes on the other hand: solved where that one was, in the grip's own space)
       const H = CBZ.fpHands, g = spec._g, f = which === "f", M = f || cup ? g.M : null, kq = Math.round(Math.log(k) * SIZE_STEP), kk = Math.exp(kq / SIZE_STEP);
       const key = which + "|" + (g.prop.userData.weaponId || "") + "|" + JSON.stringify(f || cup ? g.h : g.hold) + "|" + (M ? M.elements.map(function (e) { return e.toFixed(4); }).join(",") : "") + "|" + kq;
@@ -274,15 +275,16 @@
       if (R) return R;
       // (the fire grip is solved in its owner's own space: the taser builds it in a 0.82 group)
       const solids = H.solidsOf(g.prop, f || cup ? g.owner : g.prop);
-      const gs = f ? H.fireGraspSpec(g.h, kk / g.sc, solids) : cup ? H.supportGraspSpec(null, kk / g.sc, graspOf(spec, k, "f").raw) : H.supportGraspSpec(g.hold, kk);
+      const gs = f ? H.fireGraspSpec(g.h, kk / g.sc, solids) : cup ? H.supportGraspSpec(null, kk / g.sc, (yield* graspSteps(spec, k, "f")).raw) : H.supportGraspSpec(g.hold, kk);
       gs.solids = solids;
-      const G = H.grasp(gs), q = G.q.clone(), p = G.p.clone();
+      const G = yield* H.graspSteps(gs), q = G.q.clone(), p = G.p.clone();
       let ks = G.k;
       if (M) {
         const t = V(0, 0, 0), r = new THREE.Quaternion(), sv = V(0, 0, 0);
         M.decompose(t, r, sv);
         q.premultiply(r); p.applyMatrix4(M); ks *= sv.x;
       }
+      if ((R = GRASPS.get(key))) return R;                      // (closed meanwhile by somebody who could not wait)
       const qi = q.clone().invert();
       // toH: a point of the gun (prop space) in the hand's own frame (hand metres)
       R = { raw: f ? G : null, at: cup ? gs.at.clone().applyMatrix4(M) : null, q: q, pose: H.registerPose(G.pose), shot: G.shot ? H.registerPose(G.shot) : null, toH: function (v, out) { return out.copy(v).sub(p).applyQuaternion(qi).multiplyScalar(1 / ks); } };
@@ -949,12 +951,19 @@
       if (f !== solveAt) { solveAt = f; solves = 0; }
       return solves < 1;
     }
+    // (the last hold of this gun at this pitch, or the nearest within a fifth of a radian: the first aim up at a window solved the
+    // whole man again in the step it was taken, 36 to 66 ms)
+    function likeAt(prop, level, mode) {
+      const a = idOf(prop) + "|", b = "|" + (mode || "");
+      for (let d = 0; d <= 4; d++) { const C = LIKE.get(a + (level + d) + b) || d && LIKE.get(a + (level - d) + b); if (C) return C; }
+      return null;
+    }
     // getReady, or somebody else's answer for now (standIn says which: do not keep that one)
     function holdFor(ch, prop, spec, hr, level, arms, mode, old) {
       standIn = false;
       if (ch !== CBZ.playerChar && CBZ.inPieces && !CBZ.cardUp && CBZ.game && CBZ.game.state === "playing") {
         // (the last man's hold for the moment, his own as soon as it is worked out: it is up to thirty tries)
-        const like = old || LIKE.get(idOf(prop) + "|" + level + "|" + (mode || "")), key = like && readyKey(ch, prop, hr) + "|" + level + (mode ? "|" + mode : ""), C = like && READY.get(key);
+        const like = old || likeAt(prop, level, mode), key = like && readyKey(ch, prop, hr) + "|" + level + (mode ? "|" + mode : ""), C = like && READY.get(key);
         if (C) return C;
         if (like) {
           const pending = asking.get(key);
@@ -2479,7 +2488,7 @@
   /* THE GUN HE HAS NOT DRAWN YET is made, put where it hangs in his hand, unseen, and held once: for whoever is armed and has just come
      to be (police.js, peds.js), a piece at a time while nothing happens. Drawing it is then a matter of showing it. */
   CBZ.gunSoon = function (a) {
-    if (!a || !a.char || a.dead || a.isPlayer || a._gunJ || !CBZ.inPieces || CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing") return;
+    if (!a || !a.char || a.dead || a.isPlayer || a._gunJ && !a._gunJ.done || !CBZ.inPieces || CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing") return;
     const name = a.weapon || a._beltGun || (a.swat ? "SMG" : "Pistol"), id = normalizeWeaponId(name), key = a.weaponLook ? id + "@" + a.weaponLook : id, ch = a.char;
     gunJobs.set(ch, a);
     a._gunJ = CBZ.inPieces((function* () {
@@ -2502,7 +2511,7 @@
           }
         }
       } finally { a._gunJ = null; gunJobs.delete(ch); }
-    })(), { name: "a gun he may draw", near: true });
+    })(), { name: "a gun he may draw", near: true, gone: () => CBZ.bodyGone(a, ch) });
   };
 
   function actorForward(actor, out) {

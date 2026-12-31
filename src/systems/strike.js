@@ -441,7 +441,7 @@
     }
     return n;
   }
-  const BURNT = new Map();
+  const BURNT = new WeakMap();
   function burntOf(m, k) {
     let b = BURNT.get(m);
     if (!b) {

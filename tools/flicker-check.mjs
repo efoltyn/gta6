@@ -69,7 +69,7 @@ C.FIT_TRACE = function (floor, later, buckets) {
     const st = from(), own = st.filter((x) => !/^fitout.js/.test(x)), by = C.FIT_SRC ? C.FIT_SRC : (own.length ? own : st).slice(0, 3).join(" < ");      // (a state room's finish is filed first: C.FIT_SRC is who filed it)
     return Array.prototype.push.call(this, new Proxy(fn, { apply(t, me, a) {
       const n0 = {}; for (const k in buckets) if (buckets[k]) n0[k] = buckets[k].pos.length; t.apply(me, a);
-      for (const k in buckets) if (buckets[k]) { const P = buckets[k].pos, i0 = n0[k] || 0; if (P.length === i0) continue; const q = { k, by, b: [1e9, -1e9, 1e9, -1e9, 1e9, -1e9] }; for (let i = i0; i < P.length; i += 3) for (let c = 0; c < 3; c++) { if (P[i + c] < q.b[c * 2]) q.b[c * 2] = P[i + c]; if (P[i + c] > q.b[c * 2 + 1]) q.b[c * 2 + 1] = P[i + c]; } PIECES.push(q); }
+      for (const k in buckets) if (buckets[k]) { const P = buckets[k].pos.all(), i0 = n0[k] || 0; if (P.length === i0) continue; const q = { k, by, b: [1e9, -1e9, 1e9, -1e9, 1e9, -1e9] }; for (let i = i0; i < P.length; i += 3) for (let c = 0; c < 3; c++) { if (P[i + c] < q.b[c * 2]) q.b[c * 2] = P[i + c]; if (P[i + c] > q.b[c * 2 + 1]) q.b[c * 2 + 1] = P[i + c]; } PIECES.push(q); }
     } }));
   };
 };

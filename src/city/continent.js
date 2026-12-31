@@ -2652,7 +2652,7 @@
        stones' cells ride along (rk: the stone pass reads only their x, z).
        The forest look's audit counters are not replayed. */
     const TREE_ROLES = ["stand", "riparian", "hedgerow", "avenue", "specimen"];
-    let TREE_SIG = null, TREE_BAKE = null;
+    let TREE_SIG = null, TREE_BAKE = null, TREE_ROOM = null;
     if (PLATE_SIG && CBZ.bakeSig && CBZ.bakeGet) {
       try {
         TREE_SIG = CBZ.bakeSig("trees1|" + PLATE_SIG + "|" + CBZ.bakeHash({ city: [city.minX, city.maxX, city.minZ, city.maxZ],
@@ -2811,7 +2811,7 @@
         const DEN = FLOOK.density, CK = FLOOK.cluster();
         const H01 = CBZ.hash01 || function () { return 0.5; };
         // ---- spacing: an 8 m bucket grid of planted trunks
-        const TB = 8, taken = new Map();
+        const TB = 8, taken = TREE_ROOM = new Map();        // (let go when the last tree stands: sixty thousand buckets)
         function roomAt(x, z, r) {
           const bx = Math.floor(x / TB), bz = Math.floor(z / TB), span = Math.ceil(r / TB);
           for (let i = -span; i <= span; i++) for (let j = -span; j <= span; j++) {
@@ -3144,7 +3144,15 @@
           }
         }
       }
-      const nRock = Math.max(1, TREE_BAKE ? TREE_BAKE.m[1] : spots.filter(function (s) { return s.bare && s.storey !== "scrub" && s.storey !== "none" && !isTreeSpot(s); }).length);
+      // the field stones' cells, x and z
+      if (TREE_ROOM) TREE_ROOM.clear();
+      let stonesAt = TREE_BAKE && TREE_BAKE.rk;
+      if (!stonesAt) {
+        const rocks = spots.filter(function (s) { return s.bare && s.storey !== "scrub" && s.storey !== "none" && !isTreeSpot(s); });
+        stonesAt = new Float64Array(rocks.length * 2);
+        for (let i = 0; i < rocks.length; i++) { stonesAt[i * 2] = rocks[i].x; stonesAt[i * 2 + 1] = rocks[i].z; }
+      }
+      const nRock = Math.max(1, stonesAt.length / 2);
       if (TREE_SIG && !TREE_BAKE && CBZ.bakePut) {
         const S = new Float64Array(stemList.length * 8), K = new Float64Array(scrubList.length * 5);
         for (let i = 0; i < stemList.length; i++) {
@@ -3157,10 +3165,7 @@
           const s = scrubList[i], g = s.grad, o = i * 5;
           K[o] = s.x; K[o + 1] = s.z; K[o + 2] = g ? g.gx : NaN; K[o + 3] = g ? g.gz : NaN; K[o + 4] = g ? g.alt : NaN;
         }
-        const rocks = spots.filter(function (s) { return s.bare && s.storey !== "scrub" && s.storey !== "none" && !isTreeSpot(s); });
-        const RK = new Float64Array(rocks.length * 2);
-        for (let i = 0; i < rocks.length; i++) { RK[i * 2] = rocks[i].x; RK[i * 2 + 1] = rocks[i].z; }
-        CBZ.bakePut("continent-trees", TREE_SIG, { st: S, sc: K, rk: RK, m: new Float64Array([spots.length, rocks.length, reliefTop,
+        CBZ.bakePut("continent-trees", TREE_SIG, { st: S, sc: K, rk: stonesAt, m: new Float64Array([spots.length, stonesAt.length / 2, reliefTop,
           planStats.stand, planStats.riparian, planStats.hedgerow, planStats.avenue, planStats.specimen, planStats.clump, planStats.rejected]) });
       }
       // Backcountry is the kit's landscape consumer: same metre-authored scale
@@ -3199,12 +3204,43 @@
         return c;
       }
       let nCone = 0, nBroad = 0;
+      const nScrub = scrubList.length;
       for (let i = 0; i < stemList.length; i++) {
         const st = stemList[i];
         chunkAt(st.x, st.z).stems.push(st);
         if (st.conifer) nCone++; else nBroad++;
       }
       for (let i = 0; i < scrubList.length; i++) chunkAt(scrubList[i].x, scrubList[i].z).scrub.push(scrubList[i]);
+      /* A CHUNK KEEPS ITS PLANTS AS ROWS OF NUMBERS. Its near form waits for the streamer, mostly for ever,
+         and a hundred thousand plant and plan records waited with it. rowAt reads one row into the one
+         record there is: valid until the next row is read. */
+      const ROW = 9;                     // x, z, closure, size, gradient x, z, altitude, conifer, ground (NaN: not asked yet)
+      function rowsOf(list) {
+        const R = new Float64Array(list.length * ROW);
+        for (let i = 0; i < list.length; i++) {
+          const s = list[i], g = s.grad, o = i * ROW;
+          R[o] = s.x; R[o + 1] = s.z; R[o + 2] = s.c; R[o + 3] = s.sc;
+          R[o + 4] = g ? g.gx : NaN; R[o + 5] = g ? g.gz : NaN; R[o + 6] = g ? g.alt : NaN;
+          R[o + 7] = s.conifer ? 1 : 0; R[o + 8] = NaN;
+        }
+        return R;
+      }
+      const _slope = { gx: 0, gz: 0, alt: 0 }, _plant = { x: 0, z: 0, c: 0, sc: 1, grad: null, conifer: false, gy: 0 };
+      function rowAt(R, i) {
+        const o = i * ROW, p = _plant;
+        p.x = R[o]; p.z = R[o + 1]; p.c = R[o + 2]; p.sc = R[o + 3]; p.conifer = R[o + 7] === 1;
+        _slope.gx = R[o + 4]; _slope.gz = R[o + 5]; _slope.alt = R[o + 6]; p.grad = R[o + 4] === R[o + 4] ? _slope : null;
+        if (R[o + 8] !== R[o + 8]) R[o + 8] = reliefAt(p.x, p.z);
+        p.gy = R[o + 8];
+        return p;
+      }
+      for (const c of chunkMap.values()) {
+        c.nStem = c.stems.length; c.nScrub = c.scrub.length;
+        c.cone = 0; for (const st of c.stems) if (st.conifer) c.cone++;
+        c.stems = rowsOf(c.stems); c.scrub = rowsOf(c.scrub);
+      }
+      stemList.length = scrubList.length = spots.length = 0;
+      TREE_BAKE = null;
       // ---- SOLIDITY: a tree you can DRIVE THROUGH is the worst decoy an open
       // world can ship. They stand on ground THIS FILE
       // registers as a real walkable region ("The Backcountry", biome `wilds`),
@@ -3270,7 +3306,7 @@
       const _cf = {};
       function stemCrown(st, spires) {
         const px = st.x, pz = st.z, conifer = !!st.conifer;
-        const gy = st.gy != null ? st.gy : (st.gy = reliefAt(px, pz));
+        const gy = st.gy;
         const hs = CBZ.hash01 ? CBZ.hash01(px, pz, 8808) : 0.5;
         const rot = (CBZ.hash01 ? CBZ.hash01(px, pz, 8807) : 0.3) * Math.PI * 2;
         const sc = (0.68 + hs * hs * 0.66) * (st.sc || 1);   // st.sc: avenue/hedgerow/specimen sizing
@@ -3362,7 +3398,7 @@
       // through, and a wall of AABBs on an alpine slope is a snag field.
       // (transform + tint only: the near and the far scrub share it)
       function scrubXform(s) {
-        const gy = s.gy != null ? s.gy : (s.gy = reliefAt(s.x, s.z));
+        const gy = s.gy;
         const hs = CBZ.hash01 ? CBZ.hash01(s.x, s.z, 8838) : 0.5;
         const rot = (CBZ.hash01 ? CBZ.hash01(s.x, s.z, 8839) : 0.5) * Math.PI * 2;
         const ks = 0.65 + hs * 1.05;
@@ -3455,9 +3491,7 @@
       // layer), at boot (or streamed on mobile for distant chunks >1400 m)
       function plantMid(ch) {
         if (ch.mid) return;
-        const nT = ch.stems.length, spires = !!spireG;
-        let cone = 0;
-        if (spires) for (let i = 0; i < nT; i++) if (ch.stems[i].conifer) cone++;
+        const nT = ch.nStem, spires = !!spireG, cone = spires ? ch.cone : 0;
         const broad = nT - cone;
         const splitBole = !!(cone && spireG && cTrunkG);
         const nBroadBole = splitBole ? broad : nT;
@@ -3482,7 +3516,7 @@
         const feet = CBZ.treeFoot ? [] : null;
         const BOLE = 0.72;
         for (let i = 0; i < nT; i++) {
-          const st = ch.stems[i];
+          const st = rowAt(ch.stems, i);
           const K = stemCrown(st, spires);
           if (K.spire) { sM.setMatrixAt(sI, dummy.matrix); sC[sI * 3] = col.r; sC[sI * 3 + 1] = col.g; sC[sI * 3 + 2] = col.b; sI++; }
           else { bM.setMatrixAt(bI, dummy.matrix); bC[bI * 3] = col.r; bC[bI * 3 + 1] = col.g; bC[bI * 3 + 2] = col.b; bI++; }
@@ -3511,11 +3545,11 @@
         if (sM) { finishPool(sM, sC, "conifer-spire-mid", "backcountry-mid-spires"); M.meshes.push(sM); }
         if (tM) { finishPool(tM, tC, "landscape-wood-mid", "backcountry-mid-trunks"); M.meshes.push(tM); }
         if (ctM) { finishPool(ctM, ctC, "conifer-wood-mid", "backcountry-mid-conifer-trunks"); M.meshes.push(ctM); }
-        if (ch.scrub.length && scrubG) {
-          const kM = pool(VKIT.midGeometry("krummholz", vK), canopyMat, ch.scrub.length);
-          const kC = new Float32Array(ch.scrub.length * 3);
-          for (let i = 0; i < ch.scrub.length; i++) {
-            scrubXform(ch.scrub[i]);
+        if (ch.nScrub && scrubG) {
+          const kM = pool(VKIT.midGeometry("krummholz", vK), canopyMat, ch.nScrub);
+          const kC = new Float32Array(ch.nScrub * 3);
+          for (let i = 0; i < ch.nScrub; i++) {
+            scrubXform(rowAt(ch.scrub, i));
             kM.setMatrixAt(i, dummy.matrix);
             kC[i * 3] = col.r; kC[i * 3 + 1] = col.g; kC[i * 3 + 2] = col.b;
             if (!impostorsBuilt) impNote("scrub", vK, dummy.matrix, col, null);
@@ -3574,11 +3608,9 @@
       const _spawnX = CBZ.slice ? CBZ.slice.x : 0, _spawnZ = CBZ.slice ? CBZ.slice.z : -700;
       {
         for (const ch of chunkMap.values()) {
-          const nT = ch.stems.length;
-          if (!nT && !ch.scrub.length) continue;
+          const nT = ch.nStem, cone = ch.cone;
+          if (!nT && !ch.nScrub) continue;
           yield;
-          let cone = 0;
-          for (let i = 0; i < nT; i++) if (ch.stems[i].conifer) cone++;
           const broad = nT - cone;
           forestChunks.push(ch);
           ch.planted = false;
@@ -3657,15 +3689,15 @@
             C.spires.userData.forestColors = C.sCol;
             ch.meshes.push(C.spires);
           }
-          if (ch.scrub.length && scrubG) {
-            C.scrubs = new THREE.InstancedMesh(chunkGeo("krummholz", scrubG), nearCrownMat, ch.scrub.length);
-            C.kCol = new Float32Array(ch.scrub.length * 3);
+          if (ch.nScrub && scrubG) {
+            C.scrubs = new THREE.InstancedMesh(chunkGeo("krummholz", scrubG), nearCrownMat, ch.nScrub);
+            C.kCol = new Float32Array(ch.nScrub * 3);
             C.scrubs.name = "backcountry-krummholz";
             C.scrubs.userData.forestColors = C.kCol;
             ch.meshes.push(C.scrubs);
           }
-          for (let i = 0; i < nT; i++) plantStem(ch.stems[i], C);
-          if (C.scrubs) for (let i = 0; i < ch.scrub.length; i++) plantScrub(ch.scrub[i], i, C);
+          for (let i = 0; i < nT; i++) plantStem(rowAt(ch.stems, i), C);
+          if (C.scrubs) for (let i = 0; i < ch.nScrub; i++) plantScrub(rowAt(ch.scrub, i), i, C);
           for (let i = 0; i < ch.meshes.length; i++) {
             const m = ch.meshes[i];
             finishPool(m, m.userData.forestColors,
@@ -3675,7 +3707,7 @@
           // without the mid set (kit off) the near form carries its own feet
           if (!LODK && CBZ.treeFoot) {
             const feet = [];
-            for (let i = 0; i < nT; i++) { const K = stemCrown(ch.stems[i], !!C.spires); feet.push(ch.stems[i].x, K.gy, ch.stems[i].z, K.footR, 0); }
+            for (let i = 0; i < nT; i++) { const st = rowAt(ch.stems, i), K = stemCrown(st, !!C.spires); feet.push(st.x, K.gy, st.z, K.footR, 0); }
             if (feet.length) for (const m of CBZ.treeFoot.add(city.root, feet, { name: "backcountry-" + ch.cx + "," + ch.cz, heightAt: reliefAt, fogScale: 0.08 })) {
               m.userData.terrain = true; ch.meshes.push(m);
             }
@@ -3764,8 +3796,8 @@
 
       if (STONES) {
         const rocks = new THREE.InstancedMesh(rockG, rockMat, nRock), rCol = new Float32Array(nRock * 3);
-        for (const s of spots) {
-          if (isTreeSpot(s) || s.storey === "scrub" || s.storey === "none" || !s.bare) continue;   // planted above
+        for (let i = 0; i < stonesAt.length; i += 2) {
+          const s = { x: stonesAt[i], z: stonesAt[i + 1] };
           const scale = 0.8 + (CBZ.hash01 ? CBZ.hash01(s.x, s.z, 8806) : 0.5) * 0.7;
           const rot = (CBZ.hash01 ? CBZ.hash01(s.x, s.z, 8807) : 0.3) * Math.PI * 2;
           const rs = scale * 0.30, halfY = 0.8 * rs * 0.62;            // squashed, sitting partly in the soil
@@ -3790,7 +3822,7 @@
       // says the backcountry is timber and stone rather than a painted backdrop.
       CBZ.backcountrySolids = {
         trees: ti, rocks: ri, solids: solids, on: SOLID_BC, sceneryScale: true,
-        conifers: nCone, broadleaf: nBroad, scrub: scrubList.length,
+        conifers: nCone, broadleaf: nBroad, scrub: nScrub,
         carpet: true, reliefTop: reliefTop, chunks: forestChunks.length, meshes: forestMeshes,
         plan: planStats,                  // trees per reason: stand / riparian / hedgerow / avenue / specimen
       };

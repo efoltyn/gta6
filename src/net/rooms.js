@@ -542,7 +542,7 @@
            (c === 118 && s.startsWith('{"t":"voice"'));
   };
   // The single player tracer can overtake other reliable messages. Keep
-  // the delayed extra copy for damage. NPC volleys stay on the ordered line.
+  // the delayed extra copy for damage.
   function priority(s, small) {
     if (s.length >= 900 || !/"t":"ev"/.test(s)) return 0;
     if (/"e":"(pvp|hit|shot|blast|boom|drop)"/.test(s)) return 2;
@@ -550,7 +550,11 @@
     // Cannon rounds are already a stream. Race both channels without
     // retransmitting the whole burst a third time.
     if (small && /"e":"airgun"/.test(s)) return 3;
-    return /"e":"shots"/.test(s) && /"flash":1\b/.test(s) ? 1 : 0;
+    if (/"e":"shots"/.test(s) && /"flash":1\b/.test(s)) return 1;
+    // What is seen once and hangs on nothing said before it. One word lost on
+    // the ordered line holds up all behind it, so these get a second copy on
+    // the quick one, 18 ms on: said at once it is lost in the same packet.
+    return small && /"e":"(shots|rag|down|fall|roundEnd|rocket|thrown)"/.test(s) ? 4 : 0;
   }
   // A hit and its tracer are sent on both channels, with a third copy
   // for loss, so repeated JSON keys cost bandwidth three times. Preserve
@@ -762,8 +766,8 @@
             // only for this stack to unwind. Never hold the damage itself.
             pending = s; Promise.resolve().then(flush); return;
           }
-          quick(s);
-          if (action !== 3) retry(s);
+          if (action !== 4) quick(s);
+          if (action < 3 || action === 4 && !(congested && congested())) retry(s);
         }
         firm(s);
       },
@@ -1560,18 +1564,20 @@
     const groups = !guest && c.metadata?.stateGroup === 1;
     // SCTP can report an empty application queue while packets are still
     // waiting in the OS or router. Compare arrival time with the best
-    // transit time on this connection. The two clock origins cancel.
+    // transit time on this connection. The two clock origins cancel. A
+    // long frame at either end holds up some of them, a full line every
+    // one: so by the quickest of the last eight.
     let feedback = false, lastSample = -1, floor = Infinity, asked = -Infinity;
-    let lastStamp = -1, rising = 0, pressure = 0, batchUntil = 0;
+    const recent = []; let lastStamp = -1, pressure = 0, batchUntil = 0;
     function observeWorld(stamp) {
       if (!feedback || stamp <= lastStamp || !G.performance) return;
       const now = performance.now(), elapsed = now - lastSample;
-      if (elapsed > 2500) { floor = Infinity; rising = 0; }
+      if (elapsed > 2500) { floor = Infinity; recent.length = 0; }
       lastSample = now; lastStamp = stamp;
       const lag = now - stamp;
       floor = Math.min(lag, floor + elapsed * 0.002);
-      rising = lag - floor > 28 ? rising + 1 : 0;
-      if (rising >= 2 && now - asked > 700 && q.readyState === "open") {
+      recent.push(lag); if (recent.length > 8) recent.shift();
+      if (recent.length === 8 && Math.min(...recent) - floor > 28 && now - asked > 700 && q.readyState === "open") {
         asked = now;
         try { q.send("slow"); } catch (_) {}
       }

@@ -3592,7 +3592,7 @@
     peerRay.copy(origin); peerDir.copy(dir);
     // A wall behind a moving target limits the search distance, never
     // its velocity. Use the entire time step even at the gun's range cap.
-    const shift = flight && flight.remaining > 0 && a._strideDelta;
+    const shift = flight && flight.stepFraction > 0 && (flight.early ? a._strideAhead : a._strideDelta);
     if (shift) {
       peerRay.addScaledVector(shift, flight.remaining);
       peerDir.addScaledVector(shift, -flight.stepFraction/flight.span);
@@ -5303,22 +5303,10 @@
   let roundNumber = 0;
   // Only wake between frames for a round passing near a player. The
   // estimate schedules work, never a hit. Re-run the actual world sweep
-  // up to elapsed time, including intervening cover and gravity.
-  function laneMoving(b, elapsed) {
-    // The timer has no new rendered endpoints to sweep between. If a
-    // peer could cross this segment, let the next pose update resolve it.
-    const reach = b.w.v0*elapsed + 2.5;
-    for (const id of CBZ.net.players.keys()) {
-      const r=CBZ.netRemoteActor(id);
-      if (!r?.pos || r.dead || r.loading || r.driving) continue;
-      const x=r.pos.x-b.x, z=r.pos.z-b.z;
-      if (x*x+z*z>reach*reach) continue;
-      const p=r._lastFoot;
-      if (r._footSpeed || r._strideDelta?.lengthSq()>1e-8 ||
-          (p && (Math.abs(p[0]-r.pos.x)>.01 || Math.abs(p[1]-r.pos.y)>.01 || Math.abs(p[2]-r.pos.z)>.01))) return true;
-    }
-    return false;
-  }
+  // up to elapsed time, including intervening cover and gravity. The
+  // others move meanwhile, from where the last picture (posedAt) has them
+  // to where one drawn now would have them (netactors.js).
+  let posedAt = 0;
   function wakeAtPass(b, dir) {
     if (!CBZ.netRemoteActor || !CBZ.net.players || typeof setTimeout !== "function") return;
     let nearest = Infinity;
@@ -5336,24 +5324,27 @@
     setTimeout(function () {
       if (!b.live || b.serial!==serial || b.clock==null || !CBZ.net.active || CBZ.net.roomEpoch!==b.roomEpoch ||
           CBZ.game.mode!=="city" || CBZ.game.state!=="playing" || CBZ.cardUp || document.hidden) return;
-      const now=performance.now(), elapsed=now-b.clock;
-      if (elapsed<.1 || elapsed>100 || laneMoving(b,elapsed/1000)) return;
+      const now=performance.now(), elapsed=now-b.clock, since=now-posedAt;
+      if (elapsed<.1 || elapsed>100 || since<elapsed-.01 || since>100 || !CBZ.netStrideAhead?.(since)) return;
       b.clock=now;
-      stepRound(b,elapsed/1000,0);
+      b.early=true;
+      try { stepRound(b,elapsed/1000,elapsed/since,1); } finally { b.early=false; }
     }, Math.max(0,Math.ceil(wait-(performance.now()-b.clock))));
   }
-  function stepRound(b, elapsed, sweep) {
+  // sweep: how much of the others' stride this step takes; past: 1 if that stride begins at their drawn pose, 0 if it ends there.
+  function stepRound(b, elapsed, sweep, past = 0) {
     // Segments at most 1/30 s long keep gravity chord error below 1.4 mm.
     const n=Math.min(6,Math.ceil(elapsed*30));
     for (let j=0;b.live && j<n;j++) {
       b.stepFraction = sweep/n;
-      b.remaining = b.stepFraction*(n-j);
+      b.remaining = b.stepFraction*(n-j) - past;
       advanceBullet(b,elapsed/n);
     }
   }
   function updateBullets(dt) {
     if (!(dt > 0)) return;
     let now;
+    if (CBZ.net?.active) posedAt = now = performance.now();
     for (let i=0;i<bullets.length;i++) {
       const b=bullets[i];
       if (!b.live) continue;

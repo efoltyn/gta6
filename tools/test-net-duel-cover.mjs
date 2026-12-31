@@ -99,27 +99,28 @@ for (const stride of [0,.2,-.2,.6,-.6,1.3,-1.3]) {
 assert(hits > 0);
 
 // Firing the pass timer before the next 33 ms frame must agree with
-// delivering the same shot on the frame. A stationary peer still gets
-// the benefit of early delivery. Capture the real outbound hit events.
+// delivering the same shot on the frame, also at a peer who moves:
+// netStrideAhead says where he is by then. Capture the real hit events.
 cover();
 C.netRemoteActor = () => peer;
 C.bodyWound = C.roundStreak = C.cityShatterRay = null;
 const packets = [];
 C.net.send = m => { if (m.e === "pvp") packets.push(m); };
 C.net.roomEpoch = 17;
-let serial = 0, earlyHits = 0, pairs = 0, clock = 1000;
+let moving = 0, serial = 0, earlyHits = 0, pairs = 0, clock = 1000;
 const clockNow = performance.now, schedule = globalThis.setTimeout;
-function shoot(x,stride,signal,early) {
+C.netStrideAhead = ms => { peer._strideAhead = new T.Vector3(ahead*ms/33,0,0); return true; };
+let ahead = 0;
+function shoot(x,stride,last,early) {
   packets.length = 0;
   clock += 100;
   const fired = clock;
   peer.pos.x = 0;
-  // The first sign of movement can be a newly arrived pose or speed
-  // before netactors has drawn its first step. Test each signal alone.
-  peer._strideDelta.x = signal === "step" ? stride : 0;
-  peer._lastFoot = signal === "pose" ? [stride,0,0] : null;
-  peer._footSpeed = signal === "speed" ? Math.abs(stride)/.033 : 0;
+  // What he did up to this picture says nothing of what he does next.
+  peer._strideDelta.x = last;
+  ahead = stride;
   peer.group.updateMatrixWorld(true);
+  updateBullets(.033);
   const b = launchBullet(weapon,start.set(x,head.y,-11),dir,1,false);
   b.clock = fired;
   b.serial = ++serial;
@@ -131,8 +132,7 @@ function shoot(x,stride,signal,early) {
   if (early) {
     clock = fired + delay;
     callback();
-    if (stride) assert.equal(b.dist,0,"moving pose must wait for a swept step");
-    else earlyHits += packets.length;
+    earlyHits += packets.length;
   }
   clock = fired + 33;
   peer.pos.x = stride;
@@ -142,17 +142,18 @@ function shoot(x,stride,signal,early) {
   if (!early) callback();
   b.live = false;
   assert(packets.length <= 1);
+  if (packets.length) moving += early && !!stride;
   return packets.map(m => [m.to,m.head,m.dmg]);
 }
 try {
   performance.now = () => clock;
-  const motions = [[0,"still"],[.2,"step"],[.3,"step"],[-.2,"pose"],[-.3,"speed"]];
-  for (const [stride,signal] of motions) for (let i=-30; i<=30; i++) {
+  const motions = [[0,0],[.2,.2],[.3,.3],[-.2,0],[-.3,.3]];
+  for (const [stride,last] of motions) for (let i=-30; i<=30; i++) {
     const x = head.x + i/100;
-    assert.deepEqual(shoot(x,stride,signal,true),shoot(x,stride,signal,false));
+    assert.deepEqual(shoot(x,stride,last,true),shoot(x,stride,last,false));
     pairs++;
   }
 } finally { performance.now = clockNow; }
-assert(earlyHits > 0);
+assert(earlyHits > 60 && moving > 40);
 assert.deepEqual(G.errors, []);
 print("PASS", { frontier, device, rays, hits, pairs, earlyHits });

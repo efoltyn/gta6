@@ -1255,7 +1255,8 @@
   // where the host's people and cars are drawn (net.js clock and track)
   if (CBZ.onAlways) CBZ.onAlways(46.3, function (dt) {
     if (!net.guest() || g.mode !== "city" || !worldClock) return;
-    const t = worldClock.time(), H = CBZ.netRemoteActor && CBZ.netRemoteActor(net.hostId), trip = H ? H.clock.trip() : 0;
+    const t = worldClock.time(), H = CBZ.netRemoteActor && CBZ.netRemoteActor(net.hostId), way = H ? H.clock.trip() : 0,
+      trip = way && Math.max(0, way + worldClock.baseline() - H.clock.baseline());      // (his own place leaves at the beginning of his picture, his people's at its end)
     eyeOut(); bringPeople();
     const cam = CBZ.camera;
     const pp = CBZ.player && CBZ.player.pos;

@@ -10,12 +10,13 @@ const stream = readFileSync("src/core/citystream.js", "utf8");
 const reuploadable = Function(stream.slice(stream.indexOf("function hasArray("),
   stream.indexOf("CBZ.geoReuploadable =")) + "return reuploadable")();
 const node = geometry => ({geometry, visible:true, layers:{mask:1}, children:[]});
-const attr = () => ({usage:35044, array:new Float32Array([5,4,3]), itemSize:3, version:1, _cbzUploaded:true});
+const attr = () => {const array=new Float32Array([5,4,3]);return {usage:35044, array, _cbzArr:array, itemSize:3, version:1, _cbzUploaded:true}};
+const batch = readFileSync("src/core/batch.js","utf8"), rawArray = Function(batch.slice(batch.indexOf("CBZ.rawArray ="),batch.indexOf("function goDrop(a)")).replace("CBZ.rawArray =","return"))();
 
 function world(fps, tight=2) {
   let ms=0, forgotten=0;
   const card={}, doc={hidden:false};
-  const C={isMobileDevice:true, arrayDoor:{}, game:{state:"playing"}, scene:node(),
+  const C={isMobileDevice:true, arrayDoor:{}, rawArray, game:{state:"playing"}, scene:node(),
     gpuOnlyStats:{tick:0}, geoReuploadable:reuploadable, streamJobs:[],
     net:{active:true}, batchQueueEvict(){assert.fail("requested a GPU readback")}};
   const w={CBZ:C,__cbzCard:card};
@@ -86,7 +87,7 @@ for(const fps of [10,15,60]){
   const alias=w.mesh();
   w.C.streamJobs.push({state:"parked",objs:[{o:node(alias)}]});
   w.C.scene.children.push(node({attributes:{position:alias.attributes.position}}));
-  const lazy=attr();Object.defineProperty(lazy,"array",{get(){assert.fail("forced a lazy read")}});
+  const lazy=attr();lazy._cbzArr=null;lazy._cbzMake=()=>{};Object.defineProperty(lazy,"array",{get(){assert.fail("forced a lazy read")}});
   w.mesh(lazy);
   const sleeping=w.mesh({...attr(),_cbzHeld:true,_cbzZ:{n:3},array:null});
   w.seconds(8);
@@ -108,7 +109,7 @@ for(const fps of [10,15,60]){
   const T=createRequire(import.meta.url)("../src/vendor/three.r187.js");
   const gl=fakeGL({parallel:false}),renderer=new T.WebGLRenderer({canvas:fakeCanvas(gl),context:gl});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(50,1,.1,100);
-  const C={isMobileDevice:true,arrayDoor:{},scene,camera,renderer,game:{state:"playing"},
+  const C={isMobileDevice:true,arrayDoor:{},rawArray,scene,camera,renderer,game:{state:"playing"},
     gpuOnlyStats:{tick:0},geoReuploadable:reuploadable};
   let now=0,calls=0;
   Function("window","self","document","performance","setInterval","Worker","THREE",src)(

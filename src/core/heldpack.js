@@ -260,7 +260,7 @@
   function upload(a) {
     const Z = a._cbzZ;
     if (!Z || !plain(a) || !on() || a._cbzArr || a._cbzCuts || a._cbzPkIndex || a._cbzQ || a._cbzQn ||
-        Z.ready || Z.r.deref() || Object.getOwnPropertyDescriptor(a, "array")?.get !== CBZ.arrayDoor.get) return;
+        Z.ready || Z.r.deref()) return;
     const B = Z.n * Z.T.BYTES_PER_ELEMENT;
     if (B > 1048576) return;
     S.uploadBorrowBytes += B;
@@ -301,9 +301,9 @@
     return true;
   }
   function hang(h, key) {
-    const d = (CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(h, key), a = d && !d.get ? d.value : null;
+    const a = bare(h, key);
     if (!a || !a.buffer || !(a.buffer instanceof ArrayBuffer)) return false;
-    if (!d.installed) Object.defineProperty(h, key, CBZ.arrayDoor);
+    if (!h.isBufferAttribute || key !== "array") Object.defineProperty(h, key, CBZ.arrayDoor);      // (an attribute has it from its class)
     h._cbzArr = a; h._cbzHeld = true; h._cbzSeen = tick(); h._cbzHv = h.version;
     return true;
   }
@@ -313,9 +313,7 @@
   // (every array of the world is asked every few seconds: a descriptor for each was a megabyte a second)
   const getterOf = Object.prototype.__lookupGetter__;
   function bare(h, key) {
-    const get = getterOf.call(h, key);
-    if (get === undefined) return h[key] || null;
-    return CBZ.arrayDescriptor && key === "array" && get === CBZ.arrayDoor.get && !h._cbzHeld && !h._cbzGO && h._cbzArr || null;
+    return h.isBufferAttribute && key === "array" ? CBZ.rawArray(h) : getterOf.call(h, key) === undefined ? h[key] || null : null;
   }
 
   /* ---- which arrays ------------------------------------------------------------ */
@@ -344,7 +342,7 @@
   // (key: whoever keeps an array of his own under another name, city/crashdeform.js the shape a car had before its dents)
   function rest(a, st, key) { if (on()) look(a, key || "array", st, true, 120); }
   const STATIC = 35044;
-  const plain = (a) => a && !a.isInterleavedBufferAttribute && a.usage === STATIC && !a._cbzKeep && !(a._cbzLazyAttr && !a._cbzLazyDone);
+  const plain = (a) => a && !a.isInterleavedBufferAttribute && a.usage === STATIC && !a._cbzKeep && !a._cbzMake;
   function lookGeo(g, unseen, rest) {
     const A = g.attributes;
     for (const k in A) { const a = A[k]; if (!plain(a)) continue; if (a._cbzQ) look(a._cbzQ, "q", 3, true, rest); else look(a, "array", a.itemSize, unseen, rest); }
@@ -606,7 +604,7 @@
   // one array, whole, now
   function now(h, key, st) {
     if (h._cbzZ || h._cbzNoPack || h._cbzFresh || h._cbzAsk || (h._cbzPkIndex && !h._cbzHeld)) return;
-    if (!h._cbzGO && !h._cbzHeld) { const d = (CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(h, key), a = d && !d.get ? d.value : null; if (!a || a.byteLength < MIN || !hang(h, key)) return; }
+    if (!h._cbzGO && !h._cbzHeld) { const a = bare(h, key); if (!a || a.byteLength < MIN || !hang(h, key)) return; }
     if (!h._cbzArr || h._cbzArr.byteLength < MIN) return;
     const J = begin(h, st); while (!step(J)); finish(J);
   }
@@ -679,13 +677,24 @@
      fetched, looked at, packed); on a desktop with the shape itself, when that is collected.
      CBZ.geoGone(g): dispose, by whoever KNOWS it is his and dead (a freed district). */
   const gone = typeof FinalizationRegistry === "function" ? new FinalizationRegistry(function (r) { try { if (r.gl.isBuffer(r.b)) r.gl.deleteBuffer(r.b); } catch (e) {} }) : null;
-  const here = function (a) { if (a._cbzGO || a._cbzHeld) return !!(a._cbzArr || a._cbzZ); const x = (CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(a, "array"); return !x || !!x.get || !!x.value; };
+  const here = function (a) { if (a._cbzGO || a._cbzHeld) return !!(a._cbzArr || a._cbzZ); return !!(a._cbzMake || a._cbzPkIndex || a.isInterleavedBufferAttribute || a._cbzArr); };
   if (CARD) CARD.keep = function (d, a, gl) {
     if (CARD.force || here(a) || a._cbzQ || a._cbzQn || a._cbzPack || a._cbzPkIndex) return false;
     if (!CBZ.isMobileDevice) { if (!gone) return false; if (!a._cbzKept) { a._cbzKept = true; gone.register(a, { gl: gl, b: d.buffer }); } }
     S.kept = (S.kept || 0) + 1; return true;
   };
   CBZ.geoGone = function (g) { if (!CARD) { g.dispose(); return; } const was = CARD.force; CARD.force = true; try { g.dispose(); } finally { CARD.force = was; } };
+  /* A PHOTOGRAPHER GIVES THE CARD BACK. The booth of faces and the one of things (city/mugshot.js, city/itemicons.js) each draw in a
+     picture of WebGL of their own, and every body, coat and horse they had ever taken stayed there: 23 MB after an evening's races.
+     Four seconds after the last picture it all goes, off that card alone; the programs stay, and what is wanted again is sent again. */
+  const booths = new WeakMap();
+  CBZ.boothRests = function (rend) {
+    clearTimeout(booths.get(rend));
+    booths.set(rend, setTimeout(function () {
+      const gl = rend.getContext(), K = !gl.isContextLost() && self.__cbzGLAttr && self.__cbzGLAttr.get(gl)?.cbz;
+      if (K && K.rest) K.rest(function (g) { return !CBZ.geoReuploadable || CBZ.geoReuploadable(g); }, function (t) { return !CBZ.texDisposable || CBZ.texDisposable(t, { shared: true }); });
+    }, 4000));
+  };
   // the card has it, as it stands: only then may the array here go
   CBZ.onCard = function (a) {
     const r = CBZ.renderer, gl = r && r.getContext && r.getContext(), K = gl && self.__cbzGLAttr && self.__cbzGLAttr.get(gl); if (!K) return !!a._cbzUploaded;
@@ -709,9 +718,11 @@
     console.error("[lost corners] " + n);
   };
   if (CARD && CBZ.isMobileDevice) {
+    const onCard = (d) => d.wide ? d.size / 3 * d.wide : d.size;      // (three small numbers lie there as four: tools/three/build.mjs)
     CARD.upload = upload;
-    CARD.put = function (d, a) { d.a = a; d.g = CARD.g; d.o = CARD.o; d.liveTurn = turn; a._cbzOn = d; list.push(d); cardB += d.size; S.bufferCount++; S.bufferBytes += d.size; S.bufferPeak = Math.max(S.bufferPeak, cardB); };
-    CARD.take = function (d, a) { cardB -= d.size; if (a._cbzOn === d) a._cbzOn = null; d.a = d.g = d.o = null; };
+    CARD.put = function (d, a) { d.a = a; d.g = CARD.g; d.o = CARD.o; d.liveTurn = turn; a._cbzOn = d; list.push(d); cardB += onCard(d); S.bufferCount++; S.bufferBytes += onCard(d); S.bufferPeak = Math.max(S.bufferPeak, cardB); };
+    CARD.resize = function (d, n) { cardB += n - d.size; S.bufferBytes += n - d.size; S.bufferPeak = Math.max(S.bufferPeak, cardB); d.size = n; };      // (room asked for by size, core/drawpack.js growPage)
+    CARD.take = function (d, a) { cardB -= onCard(d); if (a._cbzOn === d) a._cbzOn = null; d.a = d.g = d.o = null; };
   }
   // may it go: it stands nowhere any more (10 s), it is hidden or waits on a shelf (15 s), or, when memory is short, it is behind you (30 s)
   function past(x, idle) {
@@ -771,7 +782,7 @@
     const d = a._cbzOn;
     if (d && (d.o || d.g !== g || d.liveTurn >= turn - 1 || playAt[d.at & 1023] > cutoff)) return false;
     if (a._cbzGO || a._cbzHeld) return !!(a._cbzArr?.byteLength || a._cbzZ?.n);
-    return !!(CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(a, "array")?.value?.byteLength;
+    return !!CBZ.rawArray(a)?.byteLength;
   }
   function coldCopy(d) {
     const g = d.g;

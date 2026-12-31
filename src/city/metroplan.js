@@ -3412,6 +3412,7 @@
         return true;
       });
     }
+    sHash.clear(); oHash.clear();                 // (P's own questions, riverDist and the like, hold this whole plan: not these too)
     return P;
   }
 

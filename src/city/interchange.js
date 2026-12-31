@@ -242,7 +242,7 @@
     // q.avoid: other ramps' decks in this frame ({x, z, r}, r = the deck's
     // reach from that station): a neighbouring interchange's merge lane runs
     // under this one, and no pier may stand on it
-    const AV = q.avoid || [];
+    let AV = q.avoid || []; q.avoid = null;       // (only the piers below ask, and what is returned would hold it for good)
     function pierOK(p) {
       const hw = 0.7 + 0.5;
       for (let i = 0; i < AV.length; i++) { const a = AV[i]; if (Math.abs(p.x - a.x) < a.r + 1.6 && Math.abs(p.z - a.z) < a.r + 1.6 && Math.hypot(p.x - a.x, p.z - a.z) < a.r + 1.6) return false; }
@@ -283,6 +283,7 @@
         piers.push(pick); last = pick.s;
       }
     }
+    AV = null;
     return {
       samples: S, T0: plan.T0, noseD: plan.noseD, noseM: plan.noseM, L2: plan.L2, L4: plan.L4,
       piers: piers, abut: a0 >= 0 ? [a0, a1] : null, R: R, sIn: sIn, tDir: tDir,

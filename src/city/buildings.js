@@ -317,7 +317,7 @@
   const GLASS_SECT = 320;
   function sectorKey(r) { const s = (CBZ.deviceClass === "phone") ? GLASS_SECT : (packOn() ? 1536 : GLASS_SECT); return Math.floor(r.x / s) + "," + Math.floor(r.z / s); }
   // the pools' own glass on a phone, a shade like its original in all else, and dimmed with it at night (selfLit)
-  const _turned = new Map();
+  const _turned = new WeakMap();
   function turnedGlass(m) {
     let q = _turned.get(m); if (q) return q;
     q = CBZ.shape.paneMat(m); _turned.set(m, q);
@@ -5735,12 +5735,8 @@
   function lazyAttr(Ctor, itemSize, count, get, normalized) {
     const a = new THREE.BufferAttribute(new Ctor(0), itemSize, !!normalized);
     a.count = count;
-    a._cbzLazyAttr = true;
-    a._cbzLazyDone = false;
-    let arr = null;
-    Object.defineProperty(a, "array", { configurable: true, enumerable: true,
-      get: function () { if (!a._cbzLazyDone) { arr = get(); a._cbzLazyDone = true; } return arr; },
-      set: function (v) { arr = v; a._cbzLazyDone = true; } });
+    a.array = null;
+    a._cbzMake = get;
     return a;
   }
   /* A PHONE'S TRIM: the same boxes without the faces nobody sees: the edges of a board under 55 mm (a stick keeps its sides), the top of a ledge over one's head, the back against the wall
@@ -5862,7 +5858,7 @@
     if (CBZ.deviceClass === "phone") {
       const hookGo = function (name, attr) {
         attr.onUpload(function () {
-          if (CBZ.gpuOnlyAttrs && !attr._cbzGO && attr._cbzLazyDone) CBZ.gpuOnlyAttrs(g, [name]);
+          if (CBZ.gpuOnlyAttrs && !attr._cbzGO && !attr._cbzMake) CBZ.gpuOnlyAttrs(g, [name]);
         });
       };
       hookGo("normal", nAttr);
@@ -11909,7 +11905,7 @@
               for (let ui = 0; ui < eagerUpperK.length; ui++) {
                 const k = eagerUpperK[ui];
                 yield;
-                if (!(shop.kind === "bank" && CBZ.bankUpperFloor && CBZ.bankUpperFloor(b, k, shopStoreys))
+                if (!(shop.kind === "bank" && CBZ.bankUpperFloor && (yield* CBZ.bankUpperFloor.steps(b, k, shopStoreys)))
                   && !coherentFloor(b, upperY(b, k), shop.kind, "above"))
                   furnishApartmentFloor(b, upperY(b, k), (lot.i | 0) * 7 + (lot.j | 0) + k);
               }

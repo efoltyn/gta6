@@ -538,7 +538,7 @@
     const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
     if (!(Math.abs(d) > 1e-9)) return;                 // no plan area: a vertical face
     const id = _sfFree.length ? _sfFree.pop() : _sfN++;
-    if ((id + 1) * SF > _sf.length) { const g = new Float64Array(Math.ceil(_sf.length * 1.5 / SF) * SF); g.set(_sf); _sf = g; }
+    if ((id + 1) * SF > _sf.length) { const g = new Float64Array(Math.ceil(Math.max(8192, _sf.length / SF * 1.5)) * SF); g.set(_sf); _sf = g; }
     const o = id * SF, F = _sf;
     const minX = Math.min(ax, bx, cx), maxX = Math.max(ax, bx, cx), minZ = Math.min(az, bz, cz), maxZ = Math.max(az, bz, cz);
     F[o] = minX; F[o + 1] = maxX; F[o + 2] = minZ; F[o + 3] = maxZ;
@@ -2353,6 +2353,7 @@
       try { mergeHighwayDecks(city); } catch (e) { console.error("[highways] merge", e); }
       yield;
       if (CBZ.buildInterchanges) { try { yield* CBZ.stepped(CBZ.buildInterchanges, CBZ, [city]); } catch (e) { console.error("[interchange]", e); } }
+      _sf = _sf.slice(0, _sfN * SF);                          // (every deck is laid: no room kept for more, surfTri makes its own)
       yield;
       try { causewayMouthGantries(city); } catch (e) { console.error("[highways] gantries", e); }
       try { CBZ.highwayBendSigns = bendChevrons(); } catch (e) { console.error("[highways] bend signs", e); }

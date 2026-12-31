@@ -285,7 +285,7 @@
   const NOTES = new Map();
   function noteOf(key) {
     const t = performance.now();
-    for (const [k, n] of NOTES) if (t - n.at > 20000) { if (n.H.J) n.H.J.drop(); NOTES.delete(k); }
+    for (const [k, n] of NOTES) if (t - n.at > 20000) { CBZ.cityPedLetGo?.(n.H); NOTES.delete(k); }
     let N = NOTES.get(key); if (!N) NOTES.set(key, N = { H: {}, at: t });
     N.at = t; return N;
   }

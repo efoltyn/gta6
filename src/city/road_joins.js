@@ -504,7 +504,7 @@
     const d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
     if (Math.abs(d) < 1e-7) return;
     const id = floors++, o = id * 10;
-    if (o + 10 > TRI.length) { const n = new Float64Array(TRI.length * 2); n.set(TRI); TRI = n; }
+    if (o + 10 > TRI.length) { const n = new Float64Array(Math.max(10240, TRI.length * 2)); n.set(TRI); TRI = n; }
     for (let k = 0; k < 3; k++) { TRI[o + k] = a[k]; TRI[o + 3 + k] = b[k]; TRI[o + 6 + k] = c[k]; }
     TRI[o + 9] = d;
     const x0 = Math.floor(Math.min(a[0], b[0], c[0]) / CELL), x1 = Math.floor(Math.max(a[0], b[0], c[0]) / CELL);
@@ -977,6 +977,7 @@
   function run(city) {
     world = city || world; done = true;
     if (CBZ.cityHighways) { find(false, world); lay(world); }
+    TRI = TRI.slice(0, floors * 10);                 // (no room kept for more: a street that comes later makes its own)
   }
 
   // a street has been laid since (city/towngen.js), or another deck

@@ -318,10 +318,8 @@
   }
   // pop lookup (cohort headcount) — falls back to 1 if npcecon isn't reachable.
   function rowPop(dk, cls) {
-    const rows = (CBZ.npcEcon && CBZ.npcEcon.summary) ? CBZ.npcEcon.summary() : null;
-    if (!rows) return 1;
-    for (const r of rows) if (r.d === dk && r.c === cls) return r.pop;
-    return 1;
+    const r = CBZ.npcEcon && CBZ.npcEcon.rowOf ? CBZ.npcEcon.rowOf(dk, cls) : null;
+    return r ? r.pop : 1;
   }
 
   function districtName(dk) {

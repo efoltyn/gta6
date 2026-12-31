@@ -91,7 +91,7 @@
     }
     keep.sort(function (a, b) { return a.dn - b.dn; });
     const L = {
-      id: rec.id, x0: x0 - 3, x1: x1 + 3, z0: z0 - 3, z1: z1 + 3, door: door, stalls: rec.stalls,
+      id: rec.id, x0: x0 - 3, x1: x1 + 3, z0: z0 - 3, z1: z1 + 3, door: door, bays: rec.stalls.length,
       pick: keep.slice(0, cap).map(function (p) { return p.s; }),
       on: false, next: 0, cars: [], root: null, kind: rec.kind || "lot",
     };
@@ -229,7 +229,7 @@
     register: register,
     stallsOfLot: stallsOfLot,
     audit: function () {
-      return { lots: lots.length, stalls: lots.reduce(function (n, L) { return n + L.stalls.length; }, 0),
+      return { lots: lots.length, stalls: lots.reduce(function (n, L) { return n + L.bays; }, 0),
         picked: lots.reduce(function (n, L) { return n + L.pick.length; }, 0), on: lots.filter(function (L) { return L.on; }).map(function (L) { return L.id; }), live: live,
         filled: lots.filter(function (L) { return L.cars.length; }).map(function (L) { return [L.id, L.cars.length]; }) };
     },

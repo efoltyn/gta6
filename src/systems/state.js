@@ -225,13 +225,15 @@
     // reset re-applies this per the picker; CBZ.gungameWorlds is the truth).
     const ggw = g.mode === "gungame" && CBZ.gungameWorlds ? CBZ.gungameWorlds() : null;
     // The prison is built the first time a mode shows it (core/prisonlazy.js).
-    // Synchronous: every caller that goes on to startRun() gets a built jail.
-    if ((g.mode === "escape" || (ggw && ggw.jail)) && CBZ.ensurePrison) CBZ.ensurePrison(hosted);
+    // Every caller that goes on to startRun() gets a built jail; a card or a black screen takes it a builder at a time.
+    if (g.mode === "escape" || (ggw && ggw.jail)) {
+      if (CBZ.bootComplete && CBZ.prisonSteps) yield* CBZ.prisonSteps(hosted); else if (CBZ.ensurePrison) CBZ.ensurePrison(hosted);
+    }
     if (CBZ.prisonRoot) {
       CBZ.prisonRoot.visible = g.mode === "escape" || !!(ggw && ggw.jail);
       // batched on first show (core/batch.js); before the page's load event
       // the load pass does it, so only a later switch needs the nudge
-      if (CBZ.prisonRoot.visible && CBZ.ensurePrisonBatched && document.readyState === "complete") CBZ.ensurePrisonBatched();
+      if (CBZ.prisonRoot.visible && CBZ.ensurePrisonBatched && document.readyState === "complete") yield* CBZ.stepped(CBZ.ensurePrisonBatched, null);
     }
     if (!CBZ.islandModeOn(g.mode) && CBZ.surv && CBZ.surv.arena) CBZ.surv.arena.root.visible = !!(ggw && ggw.island);
     if (g.mode !== "city" && CBZ.city && CBZ.city.arena) CBZ.city.arena.root.visible = hosted;
@@ -450,11 +452,11 @@
   CBZ.loseGame = loseGame;
 
   function winGame(reason, actor) {
-    if (g.state === "won") return;
+    if (g.state === "won" || CBZ.cityJailCrossing && CBZ.cityJailCrossing()) return;   // (or he is on his way out already)
     if (CBZ.jailHost && CBZ.jailHost.on) { CBZ.jailHost.out(reason); return; }
     // BROUGHT HERE FROM GANG CITY, AND BROKE OUT: no end card. You come out
     // over the wall into the city you were taken from, in the jumpsuit, with
-    // the manhunt on (games/jail.js cityJailBreakout).
+    // the manhunt on (city/prison_bridge.js cityJailBreakout).
     if (g.mode === "escape" && g.cityWorld && g._cityArrestRun && CBZ.cityJailBreakout) {
       if (CBZ.cityEvent) { try { CBZ.cityEvent("jail-escape", { respect: 4, panic: 2 }, { noWanted: true }); } catch (e) {} }
       if (CBZ.cityJailBreakout(reason)) return;
@@ -939,7 +941,7 @@
            it the streets, the rooms and the people of a second came at once, five hundred buffers a picture, in eleven pictures
            of a tenth of a second and more, and he watched that (looks/r162, 0 to 1.2 s). Those steps are made here: till three
            of them run are cheap or as cheap as this device gets, two seconds at the most. Then the driver is asked once more. */
-        if (g.state === "playing" && (CBZ.isMobileDevice || city) && settle >= 0) {
+        if (g.state === "playing" && (CBZ.isMobileDevice || city || room) && settle >= 0) {
           if (CBZ.cardStill || !settle) { step("boot:look"); CBZ.cardStill = false; settle = t; sn = 0; last8.length = 0; cheap = 0; requestAnimationFrame(tick); return; }
           if (++sn < (CBZ.isMobileDevice ? 6 : 4) || !(cheap >= 3 && Math.max.apply(null, last8.slice(-3)) < 45 || sn >= 5 && calm) && t - settle < 2000) { requestAnimationFrame(tick); return; }
           settle = -1; requestAnimationFrame(tick); return;
