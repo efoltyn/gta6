@@ -171,7 +171,7 @@
     if (roomsLoading) return roomsLoading;
     roomsLoading = new Promise(function (res, rej) {
       const s = document.createElement("script");
-      s.src = SELFDIR + "rooms.js?v=chairs1231";
+      s.src = SELFDIR + "rooms.js?v=duel1231";
       s.async = false;
       s.onload = function () { CBZ.rooms ? res(CBZ.rooms) : rej(new Error("rooms.js defined nothing")); };
       s.onerror = function () { roomsLoading = null; rej(new Error("rooms.js did not load")); };
@@ -181,6 +181,7 @@
   }
 
   function attach(sock, opts) {
+    net.roomEpoch = (net.roomEpoch || 0) + 1;
     net.ws = sock;
     sock.onopen = function () {
       const m = { t: "hello", name: net.cleanName(opts.name), role: opts.role, pass: opts.pass || "", v: 1, at: net.where() };
@@ -297,7 +298,13 @@
       }
       // (by the quick line an older place may come after a newer one: it says nothing any more)
       case "state": case "world": {
-        const k = m.t + (m.id || 0), l = lastN.get(k); if (l !== undefined && m.n <= l && m.n > l - 5000) break;
+        const k = m.t + (m.id || 0), l = lastN.get(k);
+        if (l !== undefined && m.n <= l && m.n > l - 5000) {
+          // A late sparse world can still have newer rows for other
+          // actors. Keep global sky, heat and full player states ordered.
+          if (m.t === "world" && m.n < l) emit(net._handlers, "_lateWorld", m);
+          break;
+        }
         lastN.set(k, m.n); emit(net._handlers, m.t, m); break;
       }
       case "chat": emit(net._handlers, "chat", m); break;
@@ -553,6 +560,9 @@
     }
     sendAcc = sendAcc >= interval ? Math.min(sendAcc - interval, interval) : 0;
     if (g.state !== "playing" && g.state !== "paused") return;
+    publishState(loading);
+  });
+  function publishState(loading) {
     const m = ownState(), now = performance.now();
     if (!loading) sendFit(m.w);
     // One repeated position settles the last moving sample before the idle
@@ -573,7 +583,22 @@
     saidLast = m; saidAt = now; saidLoading = loading;
     told.pushScalar(m.n, m.p[0], m.p[1], m.p[2], m.h, m.s, 0, !!(m.dead || m.ld));
     net.send(m);
-  });
+  }
+  // Return the resolved HP (after armour, shields, vitals) on the normal
+  // pose channel, without waiting for the next render tick. Coalesce
+  // pellets handled in one turn. Normal snapshots still repair loss.
+  let hurtPending = false;
+  function sendHealth() {
+    if (hurtPending || !net.active) return;
+    hurtPending = true;
+    const room=net.ws;
+    Promise.resolve().then(function () {
+      hurtPending=false;
+      if (net.active && net.ws===room && g.mode==="city" && g.state==="playing" && !CBZ.cardUp &&
+          (!saidLast || saidLast.hp!==Math.round(CBZ.player.hp) || !!saidLast.dead!==!!CBZ.player.dead))
+        publishState(false);
+    });
+  }
 
   // ---- damage routing ------------------------------------------------------
   // Shooting a NET target (remote player avatar or a synced puppet NPC).
@@ -585,9 +610,12 @@
     }
     // where on him, in his own terms, and which round: the hole is where it went in, on every machine
     const cal = w.key === "shotgun" ? 1.6 : Math.max(0.6, Math.min(2, (w.damage || 30) / 34)), round = { c: Math.round(cal * 100) / 100, k: w.key };
-    if (hit.point && a.group) round.p = net.onBody(a, hit.point);
+    const contact = hit.bodyPoint || hit.point;
+    if (contact && a.group) round.p = net.onBody(a, contact);
     if (hit.thru != null) round.sh = 1;                            // (through his shield already: it is not asked again)
     if (a.netKind === "player") {
+      if (!hit.head && hit.vitalZone) round.zone=hit.vitalZone;
+      if (hit.round) { round.r=hit.round; round.d=Math.round(hit.dist*100); }
       // Send the shot origin with this hit only, never in movement updates.
       const muzzle = hit.muzzle || CBZ.playerMuzzleWorld?.();
       if (muzzle) round.o = [r100(muzzle.x), r100(muzzle.y), r100(muzzle.z)];
@@ -595,12 +623,14 @@
       net.sendEv(Object.assign({ e: "pvp", to: a.netId, dmg, head: hit.head ? 1 : 0, nl: w.nonlethal ? 1 : 0 }, round));
     } else {
       // puppet NPC: the sim host owns its HP — route the hit there.
-      net.sendEv(Object.assign({ e: "hit", to: net.hostId, k: a.netKind, nid: a.nid, dmg, head: hit.head ? 1 : 0, nl: w.nonlethal ? 1 : 0 }, round));
+      // Keep the target class separate from the weapon. A gun key in
+      // k sent every shot on a cop to the pedestrian list.
+      net.sendEv(Object.assign(round, { e: "hit", to: net.hostId, k: a.netKind, gun: w.key, nid: a.nid, dmg, head: hit.head ? 1 : 0, nl: w.nonlethal ? 1 : 0 }));
     }
     // Dispatch damage before local wound geometry can hold up the packet.
     if (round.p && !w.nonlethal && CBZ.bodyWound) try {
       net.wounding = true;
-      CBZ.bodyWound(a, hit.point, { cal: cal, head: !!hit.head, wkey: w.key, fromX: CBZ.player.pos.x, fromZ: CBZ.player.pos.z, exact: true });
+      CBZ.bodyWound(a, contact, { cal: cal, head: !!hit.head, wkey: w.key, fromX: CBZ.player.pos.x, fromZ: CBZ.player.pos.z, exact: true });
     } catch (e) {} finally { net.wounding = false; }
     // local juice so the shot lands NOW (authority follows ~100ms later)
     if (CBZ.body && CBZ.body.flash) try { CBZ.body.flash(a); } catch (e) {}
@@ -613,19 +643,31 @@
   net.offBody = function (a, q) { const o = a.group.position, h = a.group.rotation.y || 0, s = Math.sin(h), c = Math.cos(h); return { x: o.x + q[0] * c + q[2] * s, y: (o.y || 0) + q[1], z: o.z - q[0] * s + q[2] * c }; };
 
   // incoming PvP damage (someone shot/struck ME)
+  // Use the winning joint for bleeding and mobility as well as HP.
+  // Older clients only send the head flag and contact coordinates.
+  const shotZones = new Set(["neck","chest","abdomen","armL","armR","legL","legR"]);
   net.onEv("pvp", function (m) {
+    if ((m.to!=null && m.to!==net.id) || !(m.dmg>0) || !Number.isFinite(m.dmg)) return;
+    if (m.r && !m.melee) CBZ.endPeerRound?.(m.id,m.r,m.d);
+    const beforeHP=CBZ.player.hp;
     const from = net.players.get(m.id);
     const who = from ? from.name : "another player";
-    const A = CBZ.netRemoteActor ? CBZ.netRemoteActor(m.id) : null;
-    const fx = A ? A.pos.x : CBZ.player.pos.x + 1, fz = A ? A.pos.z : CBZ.player.pos.z;
+    // Equipment or an inbound shot can arrive before the first rig is
+    // built. A seated shooter also has a vehicle pose independent of feet.
+    const remote = CBZ.netRemoteActor?.(m.id);
+    const A = remote?.pos ? remote : null;
+    const at = remote?.at || A?.pos;
     const o = m.o;
-    const origin = A && Array.isArray(o) && o.length === 3 && o.every(Number.isFinite) &&
-      Math.hypot(o[0]-fx,o[1]-A.pos.y,o[2]-fz) < 12 ? {x:o[0],y:o[1],z:o[2]} : null;
-net.woundFrom = m.id;                 // (he has drawn this hole already)
+    const origin = at && Array.isArray(o) && o.length === 3 && o.every(Number.isFinite) &&
+      Math.hypot(o[0]-at.x,o[1]-at.y,o[2]-at.z) < 12 ? {x:o[0],y:o[1],z:o[2]} : null;
+    const fx = origin?.x ?? at?.x ?? CBZ.player.pos.x + 1;
+    const fz = origin?.z ?? at?.z ?? CBZ.player.pos.z;
+    net.woundFrom = m.id;                 // (he has drawn this hole already)
     try {
       if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(m.dmg, fx, fz, (m.melee ? "beaten down by " : "shot by ") + who, !!m.head, A, !!m.nl,
-        m.melee ? undefined : { kind: "bullet", sheet: !!m.sh, origin, wkey: m.k, cal: m.c, zone: m.head ? "head" : null, dist: Math.hypot(fx - CBZ.player.pos.x, fz - CBZ.player.pos.z), point: Array.isArray(m.p) && CBZ.playerChar ? net.offBody(CBZ.playerChar, m.p) : undefined });
+        m.melee ? undefined : { kind: "bullet", sheet: !!m.sh, origin, wkey: m.k, cal: m.c, zone: m.head ? "head" : shotZones.has(m.zone) ? m.zone : null, dist: Math.hypot(fx - CBZ.player.pos.x, fz - CBZ.player.pos.z), point: Array.isArray(m.p) && CBZ.playerChar ? net.offBody(CBZ.playerChar, m.p) : undefined });
     } finally { net.woundFrom = 0; }
+    if (CBZ.player.hp!==beforeHP) sendHealth();
     if (m.melee) {
       // show their swing (CBZ.verbs.strike on their puppet's rig) and, on its
       // impact beat, the blow on your body. The damage above is the sender's

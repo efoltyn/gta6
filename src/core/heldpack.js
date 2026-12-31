@@ -72,6 +72,8 @@
     // the same corner of the box before it: what stays the same is a row of noughts, whole numbers so that not a bit is lost
     function words(a) { const b = a.BYTES_PER_ELEMENT; return b === 4 ? new Int32Array(a.buffer, a.byteOffset, a.length) : b === 2 ? new Int16Array(a.buffer, a.byteOffset, a.length) : null; }
     const T4 = new Int32Array(CHUNK / 4), T2 = new Int16Array(CHUNK / 2);
+    T4[0] = 1;
+    const littleEndian = new Uint8Array(T4.buffer)[0] === 1;
     // the piece of src that begins at byte o (st: how many numbers a corner has)
     function piece(src, st, o) {
       const n = Math.min(CHUNK, src.byteLength - o), W = words(src);
@@ -105,7 +107,16 @@
         const D = z[i] | z[i + 1] << 8; i += 2;
         let M = t & 15; if (M === 15) do { b = z[i++]; M += b; } while (b === 255);
         M += 4; let c = w - D;
-        if (D >= M && M > 48) { d.copyWithin(w, c, c + M); w += M; } else for (let k = 0; k < M; k++) d[w++] = d[c++];
+        if (D >= M && M > 48) { d.copyWithin(w, c, c + M); w += M; }
+        else if (D === 1 && M > 48) { d.fill(d[c], w, w + M); w += M; }
+        else if (M > 256 && D > 0) {
+          // Overlapping matches repeat a pattern. Only copy bytes already
+          // decoded, doubling the available prefix on each iteration.
+          while (M > 0) {
+            const length = Math.min(w - c, M);
+            d.copyWithin(w, c, c + length); w += length; M -= length;
+          }
+        } else for (let k = 0; k < M; k++) d[w++] = d[c++];
       }
     }
     // the whole of it: B bytes, numbers of b bytes, st of them a corner
@@ -117,7 +128,20 @@
         if (stride) {
           unpack(p[i], lanes, 0, n);
           let pos = 0;
-          for (let j = 0; j < stride; j++) for (let k = j; k < n; k += stride) d[w + k] = lanes[pos++];
+          if (littleEndian && b === 4 && stride % 4 === 0) {
+            // A component's four byte lanes have equal length, including
+            // when the chunk ends partway through a vertex. Restore each
+            // word once via its integer view to preserve even NaN payloads.
+            const step = stride / 4, count = n / 4;
+            for (let j = 0; j < step; j++) {
+              const m = Math.ceil((count - j) / step);
+              for (let k = j, r = 0; r < m; k += step, r++) {
+                W[w / 4 + k] = lanes[pos + r] | lanes[pos + r + m] << 8 |
+                  lanes[pos + r + 2 * m] << 16 | lanes[pos + r + 3 * m] << 24;
+              }
+              pos += 4 * m;
+            }
+          } else for (let j = 0; j < stride; j++) for (let k = j; k < n; k += stride) d[w + k] = lanes[pos++];
         } else {
           unpack(p[i], d, w, n);
           // The predictor can reference a vertex in the previous chunk.

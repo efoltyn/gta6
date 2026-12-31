@@ -40,6 +40,43 @@ for (const T of [Float32Array, Uint32Array, Int16Array, Uint16Array, Int8Array, 
   }
 }
 assert(planar && delta && mixed);
+// Hand-built packets exercise overlapping runs independently of whether
+// the encoder picks a match, including both sides of each copy threshold.
+function lengthBytes(n) {
+  const bytes = [];
+  while (n >= 255) { bytes.push(255); n -= 255; }
+  if (n >= 0) bytes.push(n);
+  return bytes;
+}
+for (const distance of [1, 2, 3, 7, 12, 16, 61, 257]) {
+  const pattern = Array.from({length:distance}, (_,i)=>(i * 13 + 9) & 255);
+  for (const repeat of [48, 49, 255, 256, 257, 510, 8193]) {
+    const n = distance + repeat;
+    const z = Uint8Array.of(0, Math.min(15, distance) * 16 + 15, ...lengthBytes(distance - 15),
+      ...pattern, distance & 255, distance >> 8, ...lengthBytes(repeat - 19), 0);
+    const slot = new Uint8Array(n + 1).fill(212);
+    PACKER.whole([z], n, 1, 0, slot);
+    for (let i = 0; i < n; i++) assert.equal(slot[i], pattern[i % distance]);
+    assert.equal(slot[n], 212);
+  }
+}
+// The second chunk starts partway through a vertex. Its final component
+// may also be incomplete. The physical bit patterns include -0 and NaNs.
+for (const stride of [4, 8, 12, 20, 64]) for (const tail of [1, 2, 5, 257]) {
+  const bits = new Uint32Array(CHUNK / 4 + tail);
+  for (let i = 0; i < bits.length; i++) bits[i] = i % 3 ? 0x7fa00001 + i : 0x80000000;
+  const raw = new Uint8Array(bits.buffer), chunks = [];
+  for (let start = 0; start < raw.length; start += CHUNK) {
+    const n = Math.min(CHUNK, raw.length - start);
+    const packet = [stride, Math.min(15, n) * 16, ...lengthBytes(n - 15)];
+    for (let j = 0; j < stride; j++) for (let k = j; k < n; k += stride) packet.push(raw[start + k]);
+    chunks.push(Uint8Array.from(packet));
+  }
+  const slot = new Uint8Array(raw.length + 4).fill(73);
+  PACKER.whole(chunks, raw.length, 4, stride / 4, slot);
+  assert.deepEqual(slot.subarray(0, raw.length), raw);
+  assert.equal(slot[raw.length], 73);
+}
 // Equal lookup signatures are insufficient. A non-sampled byte differs.
 const same = new Uint8Array(1024), other = same.slice();
 other[23] = 7;

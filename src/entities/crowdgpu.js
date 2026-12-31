@@ -906,6 +906,13 @@
     const bt = new THREE.DataTexture(B.data, B.width, B.height, THREE.RGBAFormat, THREE.FloatType);
     bt.magFilter = bt.minFilter = THREE.NearestFilter; bt.generateMipmaps = false; bt.flipY = false; bt.needsUpdate = true;
     if (CBZ.freeDataAfterUpload) CBZ.freeDataAfterUpload(bt);
+    // Keep one owner of the bone atlas. Otherwise BAKE retains the original
+    // pixels after the texture packs them. The image restores them on demand.
+    if (CBZ.isMobileDevice) {
+      const image = bt.image;
+      Object.defineProperty(B, "data", { configurable: true, enumerable: true,
+        get() { return image.data; }, set(v) { image.data = v; } });
+    }
     GPU.boneTex = bt;
     palData = new Uint8Array(PAL_N * 4);
     for (let i = 0; i < palHex.length; i++) { const h = palHex[i]; palData[i * 4] = (h >> 16) & 255; palData[i * 4 + 1] = (h >> 8) & 255; palData[i * 4 + 2] = h & 255; palData[i * 4 + 3] = 255; }

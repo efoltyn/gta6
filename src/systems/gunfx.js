@@ -615,6 +615,48 @@
       bx: 0, by: 0, bz: 0, nx: 0, ny: 0, nz: 0, obj: null, ground: false, mat: null, exact: false, surf: null, scol: undefined });
   }
   let rdHead = 0, rdLive = 0;
+  // Reliable hit and flash can arrive in either order. An observer's
+  // projectile ends at the shooter's measured travel distance. Scope
+  // serials by peer and bound the short history even under heavy fire.
+  const earlyEnds = [];
+  // A room can reuse the same numeric peer and serial. Retired slots
+  // also matter here, since they absorb a late impact after flight ends.
+  CBZ.clearPeerRounds = function (id) {
+    for (let i = earlyEnds.length - 1; i >= 0; i--) {
+      if (id == null || earlyEnds[i].id === id) earlyEnds.splice(i, 1);
+    }
+    for (const r of RD) {
+      if (!r.serial || (id != null && r.peer !== id)) continue;
+      if (r.on) { r.on = false; rdLive--; }
+      r.serial = r.peer = 0;
+    }
+  };
+  CBZ.endPeerRound = function (id, serial, cm) {
+    if (!Number.isInteger(serial) || serial<=0 || serial>65535 || !Number.isSafeInteger(id) ||
+        !Number.isSafeInteger(cm) || cm<0 || cm>1000000) return;
+    const distance=cm*.01;
+    for (let j=1;j<=RD_CAP;j++) {
+      const r=RD[(rdHead+RD_CAP-j)%RD_CAP];
+      if (r.serial===serial && r.peer===id) {
+        if (r.on) r.max=Math.min(r.max,distance);
+        return;
+      }
+    }
+    if (earlyEnds.length===32) earlyEnds.shift();
+    earlyEnds.push({id,serial,distance,until:performance.now()+2000});
+  };
+  function bindPeerRound(r,opts) {
+    r.serial=opts.round; r.peer=opts.peer;
+    if (!earlyEnds.length) return;
+    const now=performance.now();
+    for (let i=earlyEnds.length-1; i>=0; i--) {
+      const stop=earlyEnds[i];
+      if (now>stop.until) earlyEnds.splice(i,1);
+      else if (stop.serial===r.serial && stop.id===r.peer) {
+        r.max=Math.min(r.max,stop.distance); earlyEnds.splice(i,1); return;
+      }
+    }
+  }
   const belts = new WeakMap();
   let beltAnon = 0;
   // a city NPC's weapon name → the gun row in weapons/ballistics.js
@@ -753,11 +795,13 @@
     r.dx = dx / len; r.dy = dy / len; r.dz = dz / len;
     r.len = len; r.end = len; r.s = 0;
     r.v = Math.max(120, sp.v * 0.97);
+    r.serial = 0; r.peer = 0;
     r.w = opts.flight && CBZ.fpsStepObserved ? opts.flight : null;
     if (r.w) {
       r.x = from.x; r.y = from.y; r.z = from.z;
       r.v = r.w.v0; r.vx = r.dx * r.v; r.vy = r.dy * r.v; r.vz = r.dz * r.v;
       r.t = 0; r.dist = 0; r.max = Math.min(len, r.w.range); r.rattled = false;
+      if (opts.round) bindPeerRound(r,opts);
     }
     r.mm = sp.mm; r.tracer = tr;
     r.col = opts.color != null ? opts.color : (sp.tcol || 0xff5a2a);
@@ -1037,7 +1081,8 @@
   }
   CBZ.roundsLive = function () { return rdLive; };
   CBZ.roundsReset = function () {
-    for (let i = 0; i < RD_CAP; i++) RD[i].on = false;
+    for (const r of RD) { r.on = false; r.serial = r.peer = 0; }
+    earlyEnds.length = 0;
     rdLive = 0;
     for (let i = liveFlashes.length - 1; i >= 0; i--) {
       const f = liveFlashes[i];

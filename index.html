@@ -503,7 +503,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/core/programbook.js?v=20261230k+liftoff1+speed2+saf1230+rider1231"></script>
 <!-- CITY SLICES (?slice=name|x,z,r): one piece of Gang City booted as its own world.
      Parses the URL only; with no slice every helper answers "keep". -->
-<script src="src/core/texfree.js?v=merge1231+mem1220c+mem1220f+shell1222+keep1222+recover1+saf1230"></script>
+<script src="src/core/texfree.js?v=merge1231+mem1220c+mem1220f+shell1222+keep1222+recover1+saf1230+duel1231"></script>
 <script src="src/core/drawcheck.js?v=land1230"></script>
 <script src="src/core/bakecache.js?v=real1228+airhz1220+sand1227+liftoff1"></script>
 <script src="src/core/rectgrid.js?v=phonefit1"></script>
@@ -580,7 +580,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/core/renderer.js?v=crowds5+blood1224+fogv+book1224b+cityoptics1+recover1"></script>
 <!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
 <script src="src/core/drawpack.js?v=doors1229+climb4+liftoff1+convoy1229+recover1+turn1230+saf1230b+witness1230"></script>
-<script src="src/core/heldpack.js?v=merge1231+recover1+court3+heap4+turn1230+saf1230+witness1230+mp1231+rider1231"></script>
+<script src="src/core/heldpack.js?v=merge1231+recover1+court3+heap4+turn1230+saf1230+witness1230+mp1231+rider1231+duel1231"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
      installed before it is erased in silence. groundmask.js asserts CBZ.renderer
@@ -709,10 +709,10 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
   <script src="src/entities/tattoo.js?v=real1228"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
   <script src="src/entities/shoepack.js?v=shoes1229"></script>
-  <script src="src/entities/footwear.js?v=20261230k+speed2"></script>
+  <script src="src/entities/footwear.js?v=20261230k+speed2+duel1231"></script>
   <script src="src/entities/facedata.js?v=faces1227"></script>
-  <script src="src/entities/faces.js?v=20261230k+reentry2"></script>
-  <script src="src/entities/character.js?v=20261230k+sea1224f+career1226+motion1226+speed2+reentry1+convoy1229+rally1230+court3+saf1230"></script>
+  <script src="src/entities/faces.js?v=20261230k+reentry2+duel1231"></script>
+  <script src="src/entities/character.js?v=20261230k+sea1224f+career1226+motion1226+speed2+reentry1+convoy1229+rally1230+court3+saf1230+duel1231"></script>
   <!-- a back that bends: hips and chest apart, the trunk's cloth laid along the curve between them; after character.js -->
   <script src="src/entities/spine.js?v=1"></script>
   <script src="src/entities/salute.js?v=phone1222a"></script>
@@ -774,7 +774,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      with its clips baked into a bone texture; LOD1/LOD2 are the rig's own
      tiers, LOD3 impostors rendered from it. mob.js, the arena seats and the
      race grandstands draw through it. Lazy: bakes on first use. -->
-<script src="src/entities/crowdgpu.js?v=20261230k+mem1220b+speed2"></script>
+<script src="src/entities/crowdgpu.js?v=20261230k+mem1220b+speed2+duel1231"></script>
 <!-- THE ONE CROWD STORE (entities/crowdstore.js): every crowd member is a row
      of typed arrays (position, clip, look, affiliation, alive/hurt/dead). It
      draws through crowdgpu.js, takes every blast, round, car and nuke through
@@ -1246,9 +1246,9 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      per-frame poll joins the updater sort; feeds the same CBZ.keys/CBZ.cam
      the keyboard + touch layers use. -->
 <script src="src/systems/gamepad.js?v=real1228"></script>
-<script src="src/systems/fpsmode.js?v=robhand+ride2+acoustic1225+career1226+range1226+shops1226+motion1226+liftoff1+speed2+encounters1229+log1"></script>
+<script src="src/systems/fpsmode.js?v=robhand+ride2+acoustic1225+career1226+range1226+shops1226+motion1226+liftoff1+speed2+encounters1229+log1+duel1231"></script>
 <script src="src/systems/surfacehit.js?v=land1231+mem1220b+mem1220j"></script>
-<script src="src/systems/gunfx.js?v=real1228+range1226"></script>
+<script src="src/systems/gunfx.js?v=real1228+range1226+duel1231"></script>
 <script src="src/systems/intimidate.js?v=big1225+jail4"></script>
 
 <!-- 4c. SURVIVAL — natural-disaster battle royale (a second game mode).
@@ -1876,7 +1876,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/clothes.js?v=20261230k+neck1213+armourhats1213+career1226+shops1226+motion1226"></script>
 <script src="src/city/outfits.js?v=20261230k+own1+blast1224+career1226+shops1226+raids1226+motion1226+speed2+gallery1"></script>
 <script src="src/entities/dutykit.js?v=20261230k"></script>
-<script src="src/entities/wornkit.js?v=spk1231+book1224+career1226+motion1226"></script>
+<script src="src/entities/wornkit.js?v=spk1231+book1224+career1226+motion1226+duel1231"></script>
 <script src="src/entities/chaps.js?v=horse1226"></script>
 <script src="src/city/hunger.js?v=real1227"></script>
 <!-- THE CITY'S LAW over CBZ.brain: cop perception/hearing, the authority
@@ -2839,7 +2839,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      to walk at curfew was a body pressed into geometry. This sits between the
      brain and the mover and answers HOW to get there — and it owns the one
      walkability grid + A* that navigation.js's escapeRoute now delegates to. -->
-<script src="src/systems/navgrid.js?v=room1229+mem1220k"></script>
+<script src="src/systems/navgrid.js?v=room1229+mem1220k+duel1231"></script>
 <script src="src/systems/prisonnav.js?v=real1227b"></script>
 <!-- THE CITY'S SIDE OF THE SAME GRID. Measured on a calm street: 56% of every
      metre 683 pedestrians tried to walk went into geometry, 37 of them grinding
@@ -2857,7 +2857,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      from real anatomy, or the attacker's own built body; wounds.js strikes
      each tooth against the bitten body. Before wounds.js. -->
 <script src="src/systems/dentition.js?v=bite1122b"></script>
-<script src="src/systems/wounds.js?v=gauges1227+corpse1213+limbwrap1213+blood1225a+saf1230"></script>
+<script src="src/systems/wounds.js?v=gauges1227+corpse1213+limbwrap1213+blood1225a+saf1230+duel1231"></script>
 <!-- BLOOD IS EARNED — the disaster island's trauma ledger + cause table.
      Owner-filmed: gore fired on EVERY survival death (a man who FROZE SOLID
      sprayed arterial red) and never for the violent, physical, player-caused
@@ -2942,14 +2942,14 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 
 <!-- multiplayer (host-your-own RP servers) — inert when offline/solo; loads
      after the whole city block so every CBZ hook it wraps already exists -->
-<script src="src/net/net.js?v=replay1228+net1224+career1226+dispatch1226+latency1226f+range1226+aviation1226+dawn1226+encounters1229+rider1231"></script>
+<script src="src/net/net.js?v=replay1228+net1224+career1226+dispatch1226+latency1226f+range1226+aviation1226+dawn1226+encounters1229+rider1231+duel1231"></script>
 <script src="src/net/netair.js?v=chase1226"></script>
 <script src="src/net/netpersist.js?v=crowds8+net1224+range1226+shops1226"></script>
-<script src="src/net/netactors.js?v=doors1229+net1224+career1226+dispatch1226+chase1226+climb4+range1226+shops1226+aviation1226+wing1226+motion1226+trace2+rider1231"></script>
-<script src="src/net/networld.js?v=replay1228+net1224+career1226+latency1226c+chase1226+encounters1229+convoy1229+mp1231+rider1231"></script>
+<script src="src/net/netactors.js?v=doors1229+net1224+career1226+dispatch1226+chase1226+climb4+range1226+shops1226+aviation1226+wing1226+motion1226+trace2+rider1231+duel1231"></script>
+<script src="src/net/networld.js?v=replay1228+net1224+career1226+latency1226c+chase1226+encounters1229+convoy1229+mp1231+rider1231+duel1231"></script>
 <script src="src/net/netcases.js?v=career1226+chase1226+dawn1226+encounters1229"></script>
 <script src="src/net/netmeet.js?v=real1229"></script>
-<script src="src/net/netseen.js?v=land1230+dispatch1226+chase1226+range1226+mp1231"></script>
+<script src="src/net/netseen.js?v=land1230+dispatch1226+chase1226+range1226+mp1231+duel1231"></script>
 <script src="src/net/netvoice.js?v=real1229+net1224"></script>
 <script src="src/net/networds.js?v=words1224"></script>
 <script src="src/net/netui.js?v=case1230+mp1231"></script>

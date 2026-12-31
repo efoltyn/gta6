@@ -15,6 +15,7 @@ import assert from "node:assert/strict";
 
 const args=new Set(process.argv.slice(2)), ROOT=process.cwd();
 const device=args.has("--desktop")?"desktop":"phone", control=args.has("--control"), covered=args.has("--covered"), absent=args.has("--absent-host");
+const lotCenters=absent?[0]:[168,252];
 const file=p=>resolve(ROOT,p);
 const codes=(raw)=>{const m=JSON.parse(raw);return m.t==="ev"?m.e:m.t;};
 const hits=(arr,file)=>arr.filter(a=>a===file).length;
@@ -95,7 +96,7 @@ async function run(frontier, rounds=[1,2]) {
       const hurt=end[nearIndex],far=end[farIndex];
       {
         const impact=end[0].lastImpact;
-        check(impact?.src===from&&impact?.x===index*84&&impact?.z===0&&
+        check(impact?.src===from&&impact?.x===lotCenters[index]&&impact?.z===0&&
           JSON.stringify(impact.inside)===JSON.stringify(farIndex===0?[2]:[]),"host identifies remote occupants and shooter, from "+from);
         if(absent)check(scene.before[0].blows===1,"host can share one queued hit with late joiners before stream, from "+from);
       }
@@ -131,7 +132,10 @@ async function client(){
   // Same miniature scene on both peers. The target is a real solid panel at the middle
   // of the back wall, opposite the doorway, and not one of the glass panes.
   function build(){
-    for (const cx of (absent?[0]:[0,84])){
+    // The desktop harness has a shadow camera fixed on the origin.
+    // Geometry in that frustum stays drawn even behind the player.
+    // Put both lots outside it to actually exercise offscreen damage.
+    for (const cx of lotCenters){
       const building=C.cityMakeBuilding(root,cx,0,16,12,2,0x8a8680,0,{house:true,stairs:false,party:[1]});
       A.lots.push({kind:"house",cx,cz:0,building});
     }

@@ -2341,10 +2341,20 @@
      geometry keeps its triangles by height, once, and a flat ray asks those at its own.
      The same triangles are met in the same order by the same sums: the same hit. */
   const ROWS = new WeakMap();
-  function rowsOf(geo, pa, idx, nt) {
+  // Cache identity without pinning the original arrays after heldpack
+  // compresses a wounded character. A replacement gets a fresh token.
+  const identities = new WeakMap();
+  function arrayId(a) {
+    if (!a) return null;
+    let id = identities.get(a);
+    if (!id) identities.set(a, id = {});
+    return id;
+  }
+  function rowsOf(geo, pa, A, idx, nt) {
     let R = ROWS.get(geo);
-    if (R && R.pa === pa && R.ver === pa.version && R.arr === pa.array && R.idx === idx && R.nt === nt) return R;
-    const A = pa.array, n = Math.max(1, Math.min(48, nt >> 4));
+    const arr = arrayId(A), index = arrayId(idx);
+    if (R && R.pa === pa && R.ver === pa.version && R.arr === arr && R.idx === index && R.nt === nt) return R;
+    const n = Math.max(1, Math.min(48, nt >> 4));
     let lo = Infinity, hi = -Infinity;
     for (let i = 1, m = pa.count * 3; i < m; i += 3) { const y = A[i]; if (y < lo) lo = y; if (y > hi) hi = y; }
     const pad = (hi - lo) * 1e-4 + 1e-7, k = n / Math.max(1e-9, hi - lo + 2 * pad), y0 = lo - pad, head = new Int32Array(n + 1);
@@ -2358,7 +2368,7 @@
     for (let r = 0; r < n; r++) head[r + 1] += head[r];
     const list = new Int32Array(all), at = head.slice();
     for (let t = 0; t < nt; t++) for (let r = from[t]; r <= to[t]; r++) list[at[r]++] = t;
-    R = { pa: pa, ver: pa.version, arr: A, idx: idx, nt: nt, n: n, y0: y0, k: k, head: head, list: list };
+    R = { pa: pa, ver: pa.version, arr: arr, idx: index, nt: nt, n: n, y0: y0, k: k, head: head, list: list };
     ROWS.set(geo, R);
     return R;
   }
@@ -2368,17 +2378,26 @@
     const idx = geo.index ? geo.index.array : null;
     const nt = idx ? (idx.length / 3) | 0 : (pa.count / 3) | 0;
     let best = far, bi = -1, bu = 0, bv = 0;
-    if (pa.itemSize === 3 && !pa.isInterleavedBufferAttribute && !pa.normalized && pa.array && pa.array.length >= pa.count * 3) {
-      const A = pa.array, ox = o.x, oy = o.y, oz = o.z, dx = d.x, dy = d.y, dz = d.z;
+    const A = pa.itemSize === 3 && !pa.isInterleavedBufferAttribute && !pa.normalized ? pa.array : null;
+    if (A && A.length >= pa.count * 3) {
+      const ox = o.x, oy = o.y, oz = o.z, dx = d.x, dy = d.y, dz = d.z;
       let list = null, i = 0, end = nt;
       if (nt > 64 && Math.abs(dy) < 0.5) {                 // (flat, or nearly: the rows it runs through, one after the other in the list)
-        const R = rowsOf(geo, pa, idx, nt), ye = oy + dy * far, r0 = Math.floor(((dy < 0 ? ye : oy) - R.y0) * R.k), r1 = Math.floor(((dy < 0 ? oy : ye) - R.y0) * R.k);
+        const R = rowsOf(geo, pa, A, idx, nt), ye = oy + dy * far, r0 = Math.floor(((dy < 0 ? ye : oy) - R.y0) * R.k), r1 = Math.floor(((dy < 0 ? oy : ye) - R.y0) * R.k);
         if (r1 < 0 || r0 >= R.n) end = 0;
         else { list = R.list; i = R.head[r0 < 0 ? 0 : r0]; end = R.head[(r1 >= R.n ? R.n - 1 : r1) + 1]; if (end - i > nt) { list = null; i = 0; end = nt; } }
       }
       for (; i < end; i++) {
         const t = list ? list[i] : i, i0 = (idx ? idx[t * 3] : t * 3) * 3, i1 = (idx ? idx[t * 3 + 1] : t * 3 + 1) * 3, i2 = (idx ? idx[t * 3 + 2] : t * 3 + 2) * 3;
         const ax = A[i0], ay = A[i0 + 1], az = A[i0 + 2];
+        // Horizontal limb casts miss most triangles even on the right row.
+        // Skip only triangles strictly to one side of the line in XZ. Keep
+        // near-edge candidates for the original intersection and tie order.
+        if (dy === 0) {
+          const a = dx * (az - oz) - dz * (ax - ox), b = dx * (A[i1 + 2] - oz) - dz * (A[i1] - ox);
+          if (a > 1e-7 && b > 1e-7 && dx * (A[i2 + 2] - oz) - dz * (A[i2] - ox) > 1e-7 ||
+              a < -1e-7 && b < -1e-7 && dx * (A[i2 + 2] - oz) - dz * (A[i2] - ox) < -1e-7) continue;
+        }
         const e1x = A[i1] - ax, e1y = A[i1 + 1] - ay, e1z = A[i1 + 2] - az, e2x = A[i2] - ax, e2y = A[i2 + 1] - ay, e2z = A[i2 + 2] - az;
         const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x;
         const det = e1x * px + e1y * py + e1z * pz;
@@ -2479,8 +2498,9 @@
   function netOf(geo, lb) {
     const pa = geo.attributes.position;
     let G = NETS.get(geo);
-    if (G && G.arr === pa.array && G.ver === pa.version) return G;
-    G = { arr: pa.array, ver: pa.version, y0: lb.min + 0.004, dy: Math.max(1e-4, (lb.max - lb.min - 0.008) / (NET - 1)), v: new Float32Array(NET * NET * 5) };
+    const id = arrayId(pa.array);
+    if (G && G.arr === id && G.ver === pa.version) return G;
+    G = { arr: id, ver: pa.version, y0: lb.min + 0.004, dy: Math.max(1e-4, (lb.max - lb.min - 0.008) / (NET - 1)), v: new Float32Array(NET * NET * 5) };
     NETS.set(geo, G);
     return G;
   }

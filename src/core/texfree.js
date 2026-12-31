@@ -141,7 +141,7 @@
   /* WHAT THREE UPLOADS (vendor/three.r187.js uploadTexture asks here): the texture's own
      picture, or a smaller copy of it. A board's size on the card can grow when it is first
      painted in play; a texture's storage cannot: then it is let go of and made anew. */
-  let scratch = null;
+  let scratch = null, scratchUsed = false, unpackUsed = false;
   function cardDims(t) {
     const c = t.image;
     return !c || !c._cbzTexRefs || c.isConnected ? null : cappedDims(c.width, c.height, !!c._cbzKeepSize, c._cbzRead);
@@ -153,6 +153,7 @@
     t._cbzUpW = d[0]; t._cbzUpH = d[1];
     if (d[0] >= c.width && d[1] >= c.height) return c;
     if (!scratch) scratch = document.createElement("canvas");
+    scratchUsed = true;
     scratch.width = d[0]; scratch.height = d[1];
     const x = scratch.getContext("2d"); if (!x) return c;
     x.imageSmoothingQuality = "high"; x.drawImage(c, 0, 0, c.width, c.height, 0, 0, d[0], d[1]);
@@ -452,6 +453,13 @@
   };
   setInterval(function () {
     if (typeof document !== "undefined" && document.hidden) return;
+    // Three may ask several times during one upload. After a whole idle
+    // interval release the temporary pixels, keeping the packed source.
+    if (MOBILE) {
+      if (!unpackUsed) lastT = lastK = null;
+      if (!scratchUsed && scratch) giveBack(scratch);
+      scratchUsed = unpackUsed = false;
+    }
     sweep(false); sweepPainted(performance.now() / 1000); restPhoto(performance.now() / 1000);
   }, SWEEP_S * 1000);
 
@@ -597,6 +605,10 @@
      card has. Four seconds after its upload the image is exchanged for one nobody has looked at yet, made of the same file:
      what is held is the file. If the card ever wants it again it is decoded again, in the frame that asks, as the first time. */
   let resting = false;
+  // The source can outlive individual textures (clones and context restore).
+  // Keep its private URL usable until the image is replaced or collected.
+  const photoURLs = PHONE && typeof FinalizationRegistry === "function"
+    ? new FinalizationRegistry(function (url) { URL.revokeObjectURL(url); }) : null;
   function restPhoto(now) {
     if (!PHONE || resting || !window.fetch || !window.URL || !URL.createObjectURL) return;
     const R = CBZ.renderer; if (!R || !R.properties) return;
@@ -607,9 +619,21 @@
       if (!im._cbzUp) { im._cbzUp = now; continue; } if (now - im._cbzUp < 4) continue;
       const src = im.currentSrc || im.src, end = function () { resting = false; }; resting = im._cbzRest = true;
       window.fetch(src, { cache: "force-cache" }).then(function (r) { return r.blob(); }).then(function (b) {
-        const n = new Image(), u = URL.createObjectURL(b), no = function () { URL.revokeObjectURL(u); end(); };
-        n.onload = function () { if (s.data !== im || !im._cbzRest) return no(); n._cbzRest = true; s.data = n; if (/^blob:/.test(src)) URL.revokeObjectURL(src); A.photos = (A.photos || 0) + 1; end(); };
-        n.onerror = no; n.src = u;
+        const n = new Image(), u = URL.createObjectURL(b);
+        n.onload = n.onerror = function (event) {
+          // A retained onload closes over im and therefore every earlier
+          // decoded image from this texture's upload and eviction cycles.
+          n.onload = n.onerror = null;
+          if (event.type !== "load" || s.data !== im || !im._cbzRest) { URL.revokeObjectURL(u); end(); return; }
+          n._cbzRest = true; n._cbzRestURL = u; s.data = n;
+          if (photoURLs) photoURLs.register(n, u, n);
+          if (im._cbzRestURL) {
+            if (photoURLs) photoURLs.unregister(im);
+            URL.revokeObjectURL(im._cbzRestURL);
+          }
+          A.photos = (A.photos || 0) + 1; end();
+        };
+        n.src = u;
       }).catch(end);
       return;
     }
@@ -635,6 +659,7 @@
   function unpacked(t) {
     const K = t._cbzPack;
     if (K.v !== t.version) { drop(t); return null; }
+    unpackUsed = true;
     if (lastT === t) return lastK;
     if (K.pixels) {
       // These pixels are already in canvas order. Three applies flipY.

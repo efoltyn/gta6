@@ -516,7 +516,7 @@
     if (!live() || !net.players.size || w.explosive || w.melee) return;
     // into a man: there. Into a wall: a hand short of it, and let fly, so that it finds the wall itself
     const a = sight && sight.actor, dx = at.x - o.x, dy = at.y - o.y, dz = at.z - o.z, l = Math.hypot(dx, dy, dz) || 1, k = a ? 1 : Math.max(0.2, (l - 0.4) / l);
-    // A flight keeps the same packet size. Send the actual
+    // Send the actual
     // post-spread launch line, not a confirmed victim or a stray.
     const flight = sight && sight.flight;
     const volley = sight && sight.volley;
@@ -526,12 +526,26 @@
     if (net.tune && net.tune.instantShots === false) {
       sayShot(round);
       if (volley) round.push(volley);
+      else if (flight && sight.serial) round.push(sight.serial);
       return;
     }
     round.push(0);
     if (volley) round.push(volley);
+    else if (flight && sight.serial) round.push(sight.serial);
     sendShots([round], [], 1);
   };
+  // A peer outside the damage exchange still sees the same bullet stop.
+  // The victim already gets this distance in pvp. Observers never apply HP.
+  net.roundLanded = function (serial, hit) {
+    if (!live() || !net.players.size) return;
+    const victim = hit.actor?.netKind === "player" ? hit.actor.netId : 0;
+    if (victim && net.players.size===1 && net.players.has(victim)) return;
+    net.sendEv({e:"roundEnd", r:serial, cm:Math.round(hit.dist*100), victim});
+  };
+  net.onEv("roundEnd", function (m) {
+    if (m.victim!==net.id && m.id!==net.id && live() && net.players.has(m.id))
+      CBZ.endPeerRound?.(m.id,m.r,m.cm);
+  });
   function saysTracer() {
     const f = CBZ.tracer; if (typeof f !== "function" || f._seen) return;
     const w = function (from, to, o) {
@@ -587,6 +601,15 @@
   }
   const due = [];                        // they are fired here with the same time between them
   let immediate = 0, immediateTracers = 0;
+  function clearPeerShots(id) {
+    for (let i = due.length - 1; i >= 0; i--) {
+      if (id == null || due[i].by === id) due.splice(i, 1);
+    }
+    if (id == null) immediate = immediateTracers = 0;
+    CBZ.clearPeerRounds?.(id);
+  }
+  net.on("leave", m => clearPeerShots(m.id));
+  for (const event of ["welcome", "_offline"]) net.on(event, () => clearPeerShots());
   function playShot(d) {
     hearing++;
     try { fire(d); } catch (e) { console.error("[net] shot", e); } finally { hearing--; }
@@ -659,6 +682,9 @@
     if (flight && CBZ.weaponById) {
       const w = CBZ.weaponById(weapon);
       if (w && w.v0 > 0 && !w.pellets && !w.explosive) {
+        if (Number.isInteger(s[12]) && s[12]>0 && s[12]<=65535) {
+          o.round=s[12]; o.peer=d.by;
+        }
         o.flight = w; o.tracer = s[8] === 4; o.land = false;
       }
     }

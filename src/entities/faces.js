@@ -495,6 +495,9 @@
   /* tier 0 near, 1 far, 2 middle (character.js's numbers); look 0 as it is, 1 eyes shut, 2 mouth open, 3 both.
      The middle and the far head wear their brows, and the far one its eyes too, as a few dark triangles of their own. */
   const GRADE = [0, 2, 1];
+  // Each crowd tier adds the same brow strips to its atlas and index.
+  // Only the far head with closed lids omits the two eye strips.
+  const crowdCharts = [];
   function head(id, tier, shade, look) {
     const g = GRADE[tier], L = layout(g);
     if (!g) {
@@ -509,7 +512,18 @@
     const mark = (S, up, w, lid) => { for (const s of [1, -1]) { const b = p.length / 3 + X[0].length / 3; S.pins.forEach((k, i) => { onPin(k, s, F, Nr, L, o); const t = Math.floor(i / (S.ny + 1)) / S.nx, d = lid ? 1 : i % 3 === 1 ? Math.min(1, 0.55 + 1.6 * t, 2.6 - 2 * t) : 0, h = up + (lid ? 0 : 0.9 * Math.max(0, i / S.pins.length - 0.5) * 2); X[0].push((o[0] + o[3] * h) / U[0], (o[1] + o[4] * h) / U[1] - 0.30, (o[2] + o[5] * h) / U[2]); X[1].push(o[3], o[4], o[5]); X[2].push(100 / 128, 1 - 4 / 64); X[3].push(Math.round((lid ? 150 : 90) * d), Math.round(lerp(127, w, d)), 0, 33); }); for (let i = 0; i < S.nx; i++) for (let j = 0; j < S.ny; j++) { const a = b + i * (S.ny + 1) + j, c = a + S.ny + 1; if (s > 0) X[4].push(a, c, a + 1, c, c + 1, a + 1); else X[4].push(a, a + 1, c, c, a + 1, c + 1); } } };
     const old = K.years > 1 ? 34 : 0; mark(browPins(g, K.form, thickOf(K), g === 1 ? 5 : 2, 2, g === 1 ? 1.35 : 1.6), g === 1 ? 0.7 : 2.8, (K.form === "m" ? 16 : K.form === "f" ? 26 : 44) + old);
     if (g === 2 && !(look & 1)) mark(eyePins(g), 1.2, 14, true);
-    const jn = (a, b, T) => { const t = new T(a.length + b.length); t.set(a); t.set(b, a.length); return t; }, G = geometry(jn(p, X[0], Float32Array), jn(q, X[1], Float32Array), jn(L.uv, X[2], Float32Array), jn(L.idx, X[4], Uint16Array), jn(R, X[3], Uint8Array)); G.computeBoundingBox(); G.computeBoundingSphere(); return boxed(G, true);
+    const jn = (a, b, T) => { const t = new T(a.length + b.length); t.set(a); t.set(b, a.length); return t; };
+    const k = g === 2 && (look & 1) ? 3 : g;
+    const chart = crowdCharts[k] || (crowdCharts[k] = {
+      uv: attr(jn(L.uv, X[2], Float32Array), 2),
+      index: attr(jn(L.idx, X[4], Uint16Array), 1)
+    });
+    const G = new THREE.BufferGeometry();
+    G.setAttribute("position", attr(jn(p, X[0], Float32Array), 3));
+    G.setAttribute("normal", attr(jn(q, X[1], Float32Array), 3));
+    G.setAttribute("uv", chart.uv); G.setIndex(chart.index);
+    G.setAttribute("bodyFx", attr(jn(R, X[3], Uint8Array), 4, true));
+    G.computeBoundingBox(); G.computeBoundingSphere(); return boxed(G, true);
   }
   // (systems/wounds.js seats a mark on the head's box, warlord/outfits.js asks its width: honest for the skull; the nose, the ears and the neck stand out of it)
   function boxed(G, still) { G.parameters = { width: 0.60, height: 0.60, depth: 0.60 }; if (!still) { G.boundingBox = new THREE.Box3(new THREE.Vector3(-0.32, -0.62, -0.34), new THREE.Vector3(0.32, 0.31, 0.42)); G.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -0.12, 0.02), 0.62); } return G; }
