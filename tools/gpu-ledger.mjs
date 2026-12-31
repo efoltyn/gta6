@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* tools/gpu-ledger.mjs: every live byte on a phone's card, by owner.
 
-     node tools/gpu-ledger.mjs [--world frontier|gang] [--scenes office,rally,drive,fly] [--out DIR] [--root TREE]
+     node tools/gpu-ledger.mjs [--world frontier|gang] [--scenes office,rally,town,drive,fly] [--out DIR] [--root TREE]
                                [--query a=b] [--shots] [--turn S] [--travel S] [--land] [--engine chromium|webkit] [--eval FILE]
 
    WebGL2 is wrapped before any script of the page runs. Each buffer, texture (every level and layer), renderbuffer
@@ -140,6 +140,12 @@ for (const s of SCENES) {
   if (s === "rally") {
     await page.evaluate(() => { CBZ.seatExit && CBZ.seatExit(); CBZ.player.pos.set(773, CBZ.floorAt(773, -769) || 0.1, -769); });
     for (let i = 0; i < TURN * 4; i++) { await page.evaluate(() => { CBZ.cam.yaw += 0.25; }); await wait(0.25); }
+  }
+  if (s === "town") {      // (Frontier's first, Juniper: he turns on the spot in its street, held there: a fresh game sets him back at his desk)
+    await wait(15);
+    await page.evaluate(() => { const T = CBZ.frontier.towns[0]; clearInterval(self.__go); CBZ.seatExit && CBZ.seatExit(); self.__go = setInterval(() => CBZ.player.pos.set(T.x, CBZ.floorAt(T.x, T.z) || 0.1, T.z), 50); });
+    for (let i = 0; i < TURN * 4; i++) { await page.evaluate(() => { CBZ.cam.yaw += 0.25; }); await wait(0.25); }
+    log("stands at", await page.evaluate(() => { const p = CBZ.player.pos; return [p.x, p.y, p.z].map((v) => v.toFixed(1)).join(" "); }));
   }
   if (s === "drive" || s === "fly") {
     // (carried at the pace of the thing: what the world does under him is the same)

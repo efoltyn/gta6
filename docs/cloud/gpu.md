@@ -1,33 +1,34 @@
-# Graphics memory
+# Graphics memory, second round
 
-`tools/gpu-ledger.mjs` wraps WebGL2 and names every live byte's owner.
+Base: main `d4f8d9f`. Tool: `tools/gpu-ledger.mjs` (new scene `town`).
 
 **Changed**
-- `tools/three/build.mjs:954`: three-part byte/short attributes are sent four wide (Metal otherwise keeps a second copy).
-- `build.mjs:970`: a retired shape frees its morph texture.
-- `core/drawpack.js:670,1096`: identical picks aren't resent; sheets grow by a quarter.
-- `world/treelod.js:262`: impostor depth is freed after baking.
-- `core/heldpack.js:693`: face and icon booths empty their card copies after 4 s idle.
-- `city/blobshadows.js:237`: only changed shadows are sent.
-- `systems/wounds.js:691`: phone pools start at 48.
+- `core/texfree.js:725`, `workers/astc.js`, `tools/three/build.mjs:1025`: phones only. An opaque picture unchanged for 4 s is packed to ASTC 4x4, same resolution, a quarter of the bytes. Refused above an error limit (full size: rms 2.5 of 255; smaller mips looser, to 5.5). Repainted: normal again.
+- `build.mjs:991`, `core/batch.js:144`: three-part shorts go four wide.
+- `frontier/dress.js`: `weld` joins every equal corner, not only quads.
+- `core/drawpack.js:1563`, `city/carinstances.js:357`: tables grow by a quarter, not double; the packer's shrink again.
+- `core/heldpack.js:902`: an emptied shape in the queue threw errors in Gang's drive; skipped now.
 
-**MB, before → after** (Chromium/SwiftShader, phone, one run each, pairs run together; live bytes plus *calculated* Metal copies)
+**Textures + buffers, MB, before → after** (Chromium/SwiftShader, phone, one paired run each; the drawing buffer, 2.5–16.6, is left out because its size varies by run)
 
-| | live | + Metal copies | sent again unchanged |
-|---|---|---|---|
-| Frontier office | 184.0→172.0 | 194.0→173.1 | 26.8→1.9 |
-| rally, 6 s | 221.6→213.3 | 232.6→214.6 | 5.3→0.4 |
-| drive | 222.0→216.7 | 232.8→217.8 | 11.0→1.7 |
-| fly | 192.9→180.0 | 198.9→181.2 | 18.4→0.8 |
-| Gang office | 137.2→133.3 | 143.5→134.0 | 15.8→3.2 |
-| rally, 6 s | 183.7→177.8 | 193.5→180.7 | 3.4→0.1 |
+| | live | calculated Metal copies |
+|---|---|---|
+| Frontier office | 158.7→136.4 | 1.1→0.6 |
+| rally, 25 s | 186.1→160.7 | 1.3→0.7 |
+| town, 40 s | 249.2→216.7 | 5.0→1.1 |
+| drive | 201.3→173.4 | 1.0→0.7 |
+| Gang office | 109.5→95.0 | 0.7→0.7 |
+| rally | 192.8→166.5 | 5.9→0.9 |
+| drive | 209.0→183.2 | 9.1→0.9 |
 
-Crowds differ between runs: a few MB is noise. The 40 s rally: 216.6→197.4 live, runs not paired.
+A few MB is noise. Nearly all of it is textures; buffers barely moved.
 
-**Proven**: padded attributes, and a rested then redrawn renderer, give byte-identical pixels in small scenes. No GL errors. Tests touching these files match the base (7 fail on both, as do 13 `drawpack-check` cases). Game pictures were compared by eye only; people move.
+**Proven here**: no page or GL errors in these runs; the card decodes ASTC to the error the encoder claims; a repainted picture returns pixel for pixel; the release build ships the worker.
 
-**Unverified**: iPhone, Safari and real Metal (the copies come from reading ANGLE's source); multiplayer, never run; the booth's saving in play (it held 26 MB in one flight before).
+**Not identical**: ASTC is lossy. Shoes and watches drawn flat differ by rms 1.1–3.3, single pixels by up to 51. I saw no difference by eye. People move, so game frames were only compared by eye.
 
-**Left**: Gang far-fabric positions (2–5 MB of copies; hides write into them raw), PMREM (banding), idle situation-room boards (~10 MB), road-paint indices, half-empty car pools.
+**Unproven**: any iPhone or Safari (ASTC, Metal copies, the collector's cost); a hitch from reading a picture back; memory while packing; multiplayer, never run. One old-version Gang drive showed a slab the others lacked; at equal spots old and new match.
 
-**Top 25, drive after, MB**: road/stream jobs 15.3; RGBA8 canvases 14.2; drawing buffer 12.6; packed shapes 12.0; morph/array textures 9.9; sRGB canvases 9.1; standing sheets 8.4; unnamed meshes 6.8; ped pages 6.7; shoes 6.7; character buffers 6.6; ped instances 5.6; ad boards 5.3; watches 5.3; RGBA8 data 5.3; Frostback 4.4; RGBA32F data 4.0; RGBA32UI data 4.0; PMREM 4.0; Frontier roads 3.8; sRGB data 2.8; road joins 2.8; country 2.6; situation-room 2.4; election board 2.3.
+**Left**: ad boards (over the limit), watches in some runs, transparent pictures, packed shapes, PMREM, float road joins, idle situation-room boards.
+
+**Top 25, town after, MB**: stream jobs 31.8; standing sheets 25.3; drawing buffer 16.6; packed shapes 12.0; morph textures 7.4; characters 7.2; ped pages 6.7; RGBA8 data 5.4; ad boards 5.3; watches 5.3; unnamed meshes 4.8; Frostback 4.4; RGBA32F data 4.1; PMREM 4.0; Frontier roads 3.8; sRGB canvases 3.8; RGBA32UI data 3.8; RGBA8 canvases 3.1; ASTC canvases 3.1; ped instances 3.0; sRGB data 2.9; metro 2.9; road joins 2.8; airframes 2.7; country 2.6.
