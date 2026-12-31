@@ -63,7 +63,17 @@
     u.hash = "room=" + code;
     return u.href;
   }
-  const invited = invitedRoom();
+  /* THE PAGE WAS KILLED UNDER HIM (a phone short of memory). This tab still knows which room he was
+     in: its letters stand in the field, and he comes back as who he was, the host as the host. */
+  const LAST = "cbz_room";
+  const lastRoom = (function () {
+    try { const r = JSON.parse(sessionStorage.getItem(LAST)); return KIND === "room" && r && validCode(r.code) && Date.now() - r.t < 1800000 ? r : null; } catch (e) { return null; }
+  })();
+  function keepRoom() {
+    if (KIND !== "room" || !net.active || !net.ws || !validCode(net.ws.code)) return;
+    try { sessionStorage.setItem(LAST, JSON.stringify({ code: net.ws.code, host: net.isHost(), token: net.ws.token, t: Date.now() })); } catch (e) {}
+  }
+  const invited = invitedRoom() || lastRoom?.code || "";
   let code = "", open = !!invited, finding = false;
   const panel = document.createElement("div");
   panel.id = "netJoin";
@@ -105,7 +115,9 @@
     on("#netJoinBtn", function () {
       if (KIND === "server") { go({ first: !info.players }); return; }
       const c = $("#netCode").value.toUpperCase().replace(/[^A-Z2-9]/g, "");
-      if (!validCode(c)) $("#netJoinErr").textContent = "Enter the host’s four-character code."; else go({ url: "room:" + c });
+      if (!validCode(c)) $("#netJoinErr").textContent = "Enter the host’s four-character code.";
+      else if (lastRoom?.code === c) go({ url: "room:" + c + (lastRoom.host ? ":host:back" : ":back"), first: lastRoom.host, token: lastRoom.token });
+      else go({ url: "room:" + c });
     });
     for (const i of panel.querySelectorAll("input")) i.addEventListener("keydown", function (e) { e.stopPropagation(); if (e.key === "Enter" && $("#netJoinBtn")) $("#netJoinBtn").click(); });
   }
@@ -117,13 +129,13 @@
     if (finding) { finding = false; if (CBZ.rooms) CBZ.rooms.find(null); }
     err.textContent = "Connecting";
     net.connect({
-      name: name, url: o.url, first: o.first,
+      name: name, url: o.url, first: o.first, token: o.token,
       role: $("#netRole") ? $("#netRole").value : "civ",
       pass: $("#netPass") ? $("#netPass").value : "",
       onCode: function (c) { code = c; refreshOnline(); },
       onWelcome: function (m) {
         err.textContent = "";
-        if (o.url && !o.first && KIND === "room") code = o.url.slice(5);
+        if (KIND === "room") { code = net.ws.code; keepRoom(); }
         if (info) addLine("k-sys", "Connected to " + esc(m.server.name));
         if (m.server.motd) addLine("k-sys", esc(m.server.motd));
         refreshOnline();
@@ -170,7 +182,7 @@
   }
   if (KIND === "server") asked = performance.now();
   panelTick();
-  setInterval(panelTick, 1000);
+  setInterval(function () { panelTick(); keepRoom(); }, 1000);
   // (his save is asked for while he types: the world is not begun before it is known where he stands in it)
   if (info && CBZ.cityWorldStoreReady && !CBZ.isMobileDevice) CBZ.cityWorldStoreReady();
 

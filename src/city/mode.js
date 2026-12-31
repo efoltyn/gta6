@@ -861,6 +861,19 @@
     if (CBZ.spawnCityTraffic) CBZ.spawnCityTraffic((CBZ.CITY && CBZ.CITY.traffic) || 0);
   });
 
+  const downtownHere = function (A) { return !CBZ.slice || CBZ.sliceKeepsRect(A.minX, A.maxX, A.minZ, A.maxZ, -(CBZ.slice.view() - 40)); };
+  const trafficHere = function (A) { return CBZ.slice && CBZ.sliceTrafficCount ? CBZ.sliceTrafficCount(A, CBZ.CITY.traffic) : CBZ.CITY.traffic; };
+  /* The host of the room is gone and the town is his who stayed (net/net.js ownTown): people and
+     cars as at a start, he himself and the state of the markets as they were. */
+  CBZ.cityPopulate = function () {
+    const A = city.arena; if (!A) return;
+    const books = ["market", "econState", "npcEcon", "corps", "stocks", "forex"].filter(function (k) { return CBZ[k] && CBZ[k].serialize && CBZ[k].apply; });
+    const kept = books.map(function (k) { return JSON.stringify(CBZ[k].serialize()); });
+    if (CBZ.spawnCityPeds && campaignLayerObserved("peds") && downtownHere(A)) CBZ.spawnCityPeds(CBZ.CITY.peds);
+    books.forEach(function (k, i) { if (kept[i]) CBZ[k].apply(JSON.parse(kept[i])); });
+    if (CBZ.spawnCityTraffic && campaignLayerObserved("traffic")) CBZ.spawnCityTraffic(trafficHere(A));
+  };
+
   /* THE WORLD PUT IN ORDER, once it is built and before anybody walks in it: merged,
      pooled, frozen, its arrays given back. Part of every reset (each of these minds for
      itself what it has done already), or of the menu before it (systems/state.js THE WORLD
@@ -1125,7 +1138,7 @@
       // CITY SLICES: the downtown roster lives on the downtown sidewalks. A
       // slice that does not hold downtown spawns none of it (towns, the metro
       // and the countryside populate themselves around the player).
-      const sliceDowntown = !CBZ.slice || CBZ.sliceKeepsRect(A.minX, A.maxX, A.minZ, A.maxZ, -(CBZ.slice.view() - 40));
+      const sliceDowntown = downtownHere(A);
       if (!netGuest && observePeds && CBZ.spawnCityPeds && sliceDowntown) CBZ.spawnCityPeds(CBZ.CITY.peds);
       else if (!netGuest && !observePeds) {
         // Cancels an in-flight sliced spawn as well as clearing a prior roster.
@@ -1142,7 +1155,7 @@
       if (CBZ.bootStep) CBZ.bootStep("city:traffic");
       if (!netGuest && CBZ.spawnCityTraffic) {
         campaignTrafficDeferred = !observeTraffic;
-        CBZ.spawnCityTraffic(observeTraffic ? (CBZ.slice && CBZ.sliceTrafficCount ? CBZ.sliceTrafficCount(A, CBZ.CITY.traffic) : CBZ.CITY.traffic) : 0);
+        CBZ.spawnCityTraffic(observeTraffic ? trafficHere(A) : 0);
       } else {
         campaignTrafficDeferred = false;
       }
