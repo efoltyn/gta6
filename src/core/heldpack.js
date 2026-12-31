@@ -493,13 +493,21 @@
      copy, a megabyte and a half a frame, three under way at most, and what comes back is taken when nobody has touched the array
      meanwhile (moved), as ever. Without a worker (a page that may have none, or one that failed) this thread does it, and the
      more waits the longer it may. */
+  let probed = null, probeSent = false;
+  function probe(text, say) { if (!hand) return; probed = say; hand.postMessage({ probe: probeSent ? "" : text }); probeSent = true; }
   let hand = null, noHand = false, flying = 0, ship = 0; const FLY = 3 * 1048576, out = new Map(), back = [];
   function hire() {
     if (hand || noHand || typeof Worker !== "function" || typeof Blob !== "function") return hand;
     try {
       const url = URL.createObjectURL(new Blob(["(" + String(function (P, CHUNK) {
         const KIND = { 1: Uint8Array, 2: Int16Array, 4: Int32Array, 8: Float64Array }; let bank = null;
+        let long = null;
         self.onmessage = function (e) {
+          // (playlog.js, watch: how long a function takes that has run before. The first time says nothing)
+          if (e.data.probe !== undefined) {
+            if (!long) { long = new Function("x", "b", "d", e.data.probe); long(1); return; }
+            const t = performance.now(); long(1); self.postMessage({ probe: performance.now() - t }); return;
+          }
           const Q = e.data.open; if (Q) { const got = Q.map(function (q) { return P.whole(q.p, q.B, q.b, q.st); }); self.postMessage({ id: e.data.id, got: got }, got); return; }
           if (e.data.page) {
             const D = e.data; if (!D.at && (!bank || bank.length < D.all)) bank = new Uint8Array(new ArrayBuffer(D.all));
@@ -512,7 +520,8 @@
         };
       }) + ")((" + String(packer) + ")(" + CHUNK + ")," + CHUNK + ")"], { type: "text/javascript" }));
       hand = new Worker(url);
-      hand.onmessage = function (e) { back.push(e.data); };
+      hand.onmessage = function (e) { if (e.data.probe !== undefined) { if (probed) probed(e.data.probe); return; } back.push(e.data); };
+      probeSent = false;
       hand.onerror = function () { noHand = true; try { hand.terminate(); } catch (e) {} hand = null; out.forEach(function (Js) { for (const J of Js) letBe(J); }); out.clear(); back.length = 0; flying = 0; asked.forEach(function (L) { for (const Z of L) Z.asked = false; }); asked.clear(); toOpen.length = 0; opening = 0; };
     } catch (e) { noHand = true; hand = null; }
     return hand;
@@ -967,7 +976,7 @@
     const by = {}; for (const d of list) { if (!d.a) continue; const x = d.o || d.g; if (x && x._cbzMet >= turn - 1) continue; const k = x ? x.name || (d.o ? "pool" : "shape") + " " + (d.g && d.g.type || "") : "?"; const e = by[k] || (by[k] = [0, 0, k]); e[0] += d.size / 1048576; e[1]++; }
     return Object.values(by).sort(function (a, b) { return b[0] - a[0]; }).slice(0, 40);
   }
-  CBZ.held = { stats: S, open: open, borrow: borrow, after: after, rest: rest, want: want, coming: coming, asItWas: asItWas, frame: frame, all: all, put: put, card: function () { return { decoded: readyBytes / 1048576, opening: opening / 1048576, mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576, queued: queue.length / 2, flying: flying / 1048576, worker: !!hand, coming: behind.length + roots.length }; }, strays: strays,
+  CBZ.held = { stats: S, probe: probe, open: open, borrow: borrow, after: after, rest: rest, want: want, coming: coming, asItWas: asItWas, frame: frame, all: all, put: put, card: function () { return { decoded: readyBytes / 1048576, opening: opening / 1048576, mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576, queued: queue.length / 2, flying: flying / 1048576, worker: !!hand, coming: behind.length + roots.length }; }, strays: strays,
     // every array of corners alive, by what keeps it open: MB and how many
     census: function () {
       const R = {}, put = function (k, b) { const e = R[k] || (R[k] = [0, 0]); e[0] += b / 1048576; e[1]++; };

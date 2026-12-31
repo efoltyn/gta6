@@ -237,6 +237,57 @@
       sessionStorage.setItem(trail, JSON.stringify(data));
     } catch (_) { traceFailed = true; storageFailed = 1; }
   }
+  /* DID SAFARI LET GO OF ANYTHING? iOS says nothing to a page. What a page can see (WebKit, MemoryRelease.cpp):
+     either warning drops the pictures nobody uses, so one asked for again is no longer complete at once; only the hard one
+     throws the compiled code away, so a long function that has long run must be read from its text again (milliseconds, where
+     mere ageing costs a tenth of one). The main thread's code is spared when a collection is under way, the packing worker's
+     hardly ever: that one tells a hard warning that came and did nothing here from none at all.
+     Written as pressure with a = 100 + (1 picture gone, 2 code gone here, 4 code gone in the worker), 100 alone when the
+     watch begins; b, c = milliseconds here (the shorter of two) and in the worker, d = seconds the picture had been held. */
+  let watchAt = 0, tell = null, picture = "", pictureAt = 0, workerMs = 0, text = "";
+  function longText(seed) {
+    let s = "if(x)return 1;let ";
+    for (let i = 0; i < 40; i++) s += (i ? ",a" : "a") + i;
+    s += ";";
+    for (let i = 0; i < 3600; i++) s += "a" + (i % 40) + "=(b.c" + (i % 97) + "|0)*" + (i + seed) + "+d[" + i + "];";
+    return s;
+  }
+  function timed(f) { const t = performance.now(); f(1); return performance.now() - t; }
+  // true: it was there at once. The picture is let go again straight away, or no warning could drop it.
+  function held() {
+    const im = new Image(); im.src = picture;
+    const there = im.complete && im.naturalWidth > 0;
+    if (there) im.removeAttribute("src");
+    else im.onload = im.onerror = () => { pictureAt = performance.now(); im.onload = im.onerror = null; im.removeAttribute("src"); };
+    return there;
+  }
+  function watch(t) {
+    watchAt = t;
+    try {
+      const say = (a, b, c, d) => put("pressure", { a, b: num(b), c: num(c), d: num(d), mb: num(C.memory?.mb),
+        arrays: num(C.memory?.arrays), card: num(C.memory?.card), elapsed: num(t) }, true);
+      if (!tell) {
+        text = longText(1);
+        tell = [new Function("x", "b", "d", text), new Function("x", "b", "d", longText(2))];
+        for (const f of tell) f(1);
+        picture = document.querySelector("link[rel=icon]")?.href || "";
+        if (picture) { picture += "&held=1"; held(); }
+        say(100, 0, 0, 0);
+        return;
+      }
+      const ms = Math.min(timed(tell[0]), timed(tell[1])), inWorker = workerMs;
+      workerMs = 0;
+      C.held?.probe?.(text, (n) => { workerMs = n; });
+      // (served for ten minutes; after nine a miss says nothing)
+      const age = pictureAt ? performance.now() - pictureAt : -1;
+      let bits = (ms >= 2 ? 2 : 0) | (inWorker >= 2 ? 4 : 0);
+      if (age >= 0) {
+        if (age > 540000) { pictureAt = 0; picture = picture.replace(/held=(\d+)/, (_, n) => "held=" + (+n + 1)); held(); }
+        else if (!held()) { pictureAt = 0; bits |= 1; }
+      }
+      if (bits) say(100 + bits, ms, inWorker, age / 1000);
+    } catch (_) { watchAt = Infinity; }
+  }
   function marker() {
     const v = JSON.stringify({
       id,
@@ -1054,6 +1105,7 @@
     status: () => (!enabled ? "Off" : failures ? "Retrying" : sent ? "Connected" : "Connecting"),
     frame(t) {
       if (!enabled || document.hidden) { this.tracing = false; return; }
+      if (match && t - watchAt >= 1000) watch(t);
       this.profile = frames % 8 === 0;
       cycle++;
       const level = C.memory?.tight | 0, raised = level >= 2 && pressure < 2;
