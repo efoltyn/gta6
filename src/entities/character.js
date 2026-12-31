@@ -2115,7 +2115,8 @@
      some 300 KB here. Whoever turned about in a crowd had twenty of them a second
      cut again, each one he had just seen. The card keeps the last FACES_DRAWN that
      were seen; here they stay up to FACE_BYTES (a rally of 140 fits), those
-     longest unseen go first. */
+     longest unseen go first. Where memory is short (CBZ.memory.tight 2) they stay
+     up to half of that. One he can see is never let go of. */
   const PHONE = CBZ.deviceClass === "phone", NEAR_FACES = new Map(), FACES_DRAWN = PHONE ? 14 : 40, FACE_BYTES = (PHONE ? 44 : 96) * 1048576, clockMs = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
   let faceLook = 0;
   function nearFace(id) {
@@ -2129,14 +2130,16 @@
       beard: (style) => E.get("beard" + style, () => beardOn(style, E.K.form, 0, id, true)) };
     NEAR_FACES.set(id, E); facesTrim(); return E;
   }
-  function facesTrim() {
-    const now = clockMs(); if (now - faceLook < 500) return; faceLook = now;
+  // (warned: the phone itself has said it is short, core/playlog.js: only those of the last few seconds stay)
+  function facesTrim(warned) {
+    const now = clockMs(); if (!warned && now - faceLook < 500) return; faceLook = now;
+    const most = warned ? 0 : FACES_DRAWN, room = FACE_BYTES * (warned ? 0.25 : PHONE && CBZ.memory && CBZ.memory.tight > 1 ? 0.5 : 1);
     const all = [...NEAR_FACES.values()].sort((a, b) => b.seen - a.seen); let drawn = 0, bytes = 0;
     for (const E of all) {
       const idle = now - E.seen >= 4000;
-      if (E.drawn && ++drawn > FACES_DRAWN && idle) { for (const n in E.own) E.own[n].dispose(); E.drawn = false; }      // (off the card: the next draw sends it again)
+      if (E.drawn && ++drawn > most && idle) { for (const n in E.own) E.own[n].dispose(); E.drawn = false; }      // (off the card: the next draw sends it again)
       if (E.bytes < 0) E.bytes = faceBytes(E);
-      if ((bytes += E.bytes) > FACE_BYTES && idle) { bytes -= E.bytes; if (E.drawn) for (const n in E.own) E.own[n].dispose(); NEAR_FACES.delete(E.id); }
+      if ((bytes += E.bytes) > room && idle) { bytes -= E.bytes; if (E.drawn) for (const n in E.own) E.own[n].dispose(); NEAR_FACES.delete(E.id); }
     }
   }
   // what one face holds that nobody else does
@@ -2148,8 +2151,9 @@
     }
     return n;
   }
+  CBZ.facesTrim = facesTrim;
   CBZ.facesHeld = () => { let n = 0, d = 0; for (const E of NEAR_FACES.values()) { n += E.bytes < 0 ? faceBytes(E) : E.bytes; if (E.drawn) d++; } return { faces: NEAR_FACES.size, drawn: d, mb: n / 1048576 }; };
-  function faceSeen() { const E = this.geometry && this.geometry._cbzFace; if (E) { E.seen = clockMs(); E.drawn = true; } }
+  function faceSeen() { const E = this.geometry && this.geometry._cbzFace; if (E) { E.seen = clockMs(); E.drawn = true; if (!NEAR_FACES.has(E.id)) NEAR_FACES.set(E.id, E); } }      // (let go of while he wore it, behind your back: it is on the list again)
   /* The skin of a head. tier: 0 near, 1 far, 2 middle; shade: what his life has
      painted into it: 1 a day's growth on the jaw (men only), 2 hard living, 3 that
      in the shadow of a hood, 4 years, 5 an old scar, 6 both; and 8 more for a
@@ -3746,7 +3750,7 @@
       for (let h = 0; h < 2; h++) { const l = m * (h ? 0.5 - q : 0.5 + q); T[6 + h][j] = x / r * sl * l; T[6 + h][j + 1] = cl * l; T[6 + h][j + 2] = z / r * sl * l; }
       far = Math.max(far, SWAY.most * SWAY.most * m * m * (sl * sl + cl * cl));
     }
-    g.morphAttributes.position = T.map((t) => new THREE.BufferAttribute(t, 3)); g.morphTargetsRelative = true; g.userData.hairFollow = true; return Math.sqrt(far);
+    g.morphAttributes.position = T.map(FC.delta); g.morphTargetsRelative = true; g.userData.hairFollow = true; return Math.sqrt(far);
   }
   /* AND IT SWAYS. The length that hangs is two weights on strings behind the neck, moved on by the game's own clock when the
      mesh is drawn (CBZ.now): where he goes they come after, so it lifts off the back when he runs, drops or stands in the
@@ -13442,6 +13446,7 @@
   }
   CBZ.charGeoTrimStep = geoTrimStep;
   if (typeof CBZ.onAlways === "function") CBZ.onAlways(97.6, function (dt) {
+    facesTrim();                                       // (it was asked only when a face came or went: who stood still kept them all)
     if (!CBZ.isMobileDevice || (CBZ.CONFIG && CBZ.CONFIG.PHONE_GEO_TRIM === false)) return;
     if (!_geoWalk && (_geoTrimT -= (dt || 0.016)) > 0) return;
     try { if (geoTrimStep(CBZ.memory && CBZ.memory.tight ? GEO_TRIM_RIGS * 2 : GEO_TRIM_RIGS)) _geoTrimT = GEO_TRIM_EVERY; } catch (e) { _geoWalk = null; _geoTrimT = GEO_TRIM_EVERY; }
