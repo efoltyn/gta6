@@ -37,7 +37,7 @@
 <link rel="stylesheet" href="css/gunsmith.css?v=range1226">
 </head>
 <body class="campaign-build">
-<script src="src/core/playlog.js?v=p111+trace2+court3+heap4+turn1230+saf1230b+witness1230+tab1230+rally31+jobs31"></script>
+<script src="src/core/playlog.js?v=p112+trace2+court3+heap4+turn1230+saf1230b+witness1230+tab1230+rally31+jobs31"></script>
 <script src="src/core/samespot.js?v=p104+trace2"></script>
 <script src="src/core/loadscreen.js?v=p103+speed2+gallery1+location1+convoy1229+log1+trace2"></script>
 <script>
@@ -454,7 +454,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      the GLTF/DRACO/RGBE/3MF loaders, BufferGeometryUtils, the meshlet
      pipeline). Built by tools/three/build.mjs from tools/three/entry.js; the
      r128 build and its separate loader scripts are gone. -->
-<script src="src/vendor/three.r187.js?v=p107+bookb+cityoptics1+reentry2+recover1+saf1230+rider1231"></script>
+<script src="src/vendor/three.r187.js?v=p112+bookb+cityoptics1+reentry2+recover1+saf1230+rider1231"></script>
 <!-- real frustum culling for InstancedMesh pools (every camera, shadow pass included); must precede every InstancedMesh -->
 <script src="src/core/instcull.js?v=rush1228+career1226"></script>
 <!-- procedural backdrop terrain: noise (public-domain simplex/perlin) then
@@ -503,7 +503,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/core/programbook.js?v=20261230k+liftoff1+speed2+saf1230+rider1231+rally31"></script>
 <!-- CITY SLICES (?slice=name|x,z,r): one piece of Gang City booted as its own world.
      Parses the URL only; with no slice every helper answers "keep". -->
-<script src="src/core/texfree.js?v=p111+mem1220c+mem1220f+shell1222+keep1222+recover1+saf1230+duel1231"></script>
+<script src="src/core/texfree.js?v=p112+mem1220c+mem1220f+shell1222+keep1222+recover1+saf1230+duel1231"></script>
 <script src="src/core/drawcheck.js?v=land1230"></script>
 <script src="src/core/bakecache.js?v=real1228+airhz1220+sand1227+liftoff1"></script>
 <script src="src/core/rectgrid.js?v=phonefit1"></script>
@@ -561,7 +561,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/core/lightpin.js?v=smoke1224a"></script>
 <script src="src/core/matrixskip.js?v=p107"></script>
 <!-- A HIDDEN BOX OF A HOUSE IS ITS NUMBERS (core/piece.js): needs three and CBZ.onAlways; before city/buildings.js, which builds of them, and core/heldpack.js, which makes them small. -->
-<script src="src/core/piece.js?v=perf1224j"></script>
+<script src="src/core/piece.js?v=p112"></script>
 <!-- core/interfaces.js is NO LONGER LOADED (2026-07-29). It is 316 lines of
      which ~290 are the contracts index's prose and the rest is a single
      CBZ.INTERFACES list of 16 strings that, measured across src/, index.html,
@@ -580,7 +580,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/core/renderer.js?v=crowds5+blood1224+fogv+book1224b+cityoptics1+recover1"></script>
 <!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
 <script src="src/core/drawpack.js?v=p107+climb4+liftoff1+convoy1229+recover1+turn1230+saf1230b+witness1230"></script>
-<script src="src/core/heldpack.js?v=p111+recover1+court3+heap4+turn1230+saf1230+witness1230+mp1231+rider1231+duel1231+rally31"></script>
+<script src="src/core/heldpack.js?v=p112+recover1+court3+heap4+turn1230+saf1230+witness1230+mp1231+rider1231+duel1231+rally31"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
      installed before it is erased in silence. groundmask.js asserts CBZ.renderer
@@ -712,7 +712,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
   <script src="src/entities/footwear.js?v=p110+speed2+duel1231"></script>
   <script src="src/entities/facedata.js?v=faces1227"></script>
   <script src="src/entities/faces.js?v=p111+reentry2+duel1231"></script>
-  <script src="src/entities/character.js?v=p111+sea1224f+career1226+motion1226+speed2+reentry1+convoy1229+rally1230+court3+saf1230+duel1231+rally31"></script>
+  <script src="src/entities/character.js?v=p112+sea1224f+career1226+motion1226+speed2+reentry1+convoy1229+rally1230+court3+saf1230+duel1231+rally31"></script>
   <!-- a back that bends: hips and chest apart, the trunk's cloth laid along the curve between them; after character.js -->
   <script src="src/entities/spine.js?v=1"></script>
   <script src="src/entities/salute.js?v=phone1222a"></script>
@@ -1702,7 +1702,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      this file has parsed. -->
 <!-- (what is bolted together out of parts, city/machinekit.js: the airfields' dressing draws with it, and may run before the vehicles have loaded) -->
 <script src="src/city/machinekit.js?v=case1230"></script>
-<script src="src/city/airport_kit.js?v=p111+pr4-ph8+fit1+sites3+gnd1209+fences1213+mem1220b+mem1220k+air26+dawn1+floor1+hall2+known1+sl1+pieces1"></script>
+<script src="src/city/airport_kit.js?v=p112+pr4-ph8+fit1+sites3+gnd1209+fences1213+mem1220b+mem1220k+air26+dawn1+floor1+hall2+known1+sl1+pieces1"></script>
 <!-- THE OUTSKIRTS KIT (city/outskirts_kit.js): the desert motel and diner, the farm barn, the snow cabin, the beach carts, built as the real things. Needs airport_kit above; called at worldgen. -->
 <script src="src/city/outskirts_kit.js?v=flick1230+gnd1209+sl1+sign1226+career1226"></script>
 <!-- THE MANSIONS (city/mansions.js): houses of several blocks with their grounds, a kit; the rooms such houses have besides a home's; and the ones that stand in Gang City -->
@@ -2217,7 +2217,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- your own flat at night, and the door you chose (city/homedoor.js) -->
 <script src="src/city/homedoor.js?v=mn1222"></script>
 <!-- the people in the flats, who stay the same and remember (city/neighbours.js) -->
-<script src="src/city/neighbours.js?v=doors1229"></script>
+<script src="src/city/neighbours.js?v=p112"></script>
 <!-- who lives behind every door, near or far, and who of them is dead (city/residents.js) -->
 <script src="src/city/residents.js?v=p105+career1226"></script>
 <!-- the man at the lit window (city/windowman.js) -->
@@ -2599,7 +2599,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- PEOPLE ON THE STREETS OF THE COUNTRY'S TOWNS (city/town_pavements.js): each built town hands its footways, crossings and doors to the street crowd (streetlife.js), as the Frontier's towns do. -->
 <script src="src/city/town_pavements.js?v=real1228"></script>
 <script src="src/city/metro_fabric.js?v=board-101c+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
-<script src="src/city/metro_ground.js?v=real1228+grass1206+gnd1209"></script>
+<script src="src/city/metro_ground.js?v=p112+grass1206+gnd1209"></script>
 <script src="src/city/metro.js?v=flick1230+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221+recover1"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
 <script src="src/city/riverwalls.js?v=flick1230"></script>
@@ -3643,7 +3643,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- Settings -> Debug: red text over people saying which code branch and which updater is moving each body part -->
 <script src="src/systems/debugview.js?v=real1228"></script>
 <script src="src/core/wallskin.js?v=skin1+cityoptics1"></script>
-<script src="src/core/batch.js?v=p111+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222+jail4+pieces1+latency1226c+recover1+rider1231"></script>
+<script src="src/core/batch.js?v=p112+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222+jail4+pieces1+latency1226c+recover1+rider1231"></script>
 <!-- Render-realism layer: light-writer arbiter, world PBR promotion, env reach,
      exposure, contact AO. MUST load after core/quality.js (reads
      CBZ.onQualityChange) AND after core/batch.js — it wraps CBZ.batchStaticUnder
@@ -3655,7 +3655,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/core/fxwarm.js?v=p107b+mem1220d+mem1220e+mem1220j+book1224b+slice1224+net1224+pilot1226+climb4+cityoptics1+liftoff1+speed2+convoy1229+pole1229+recover1+trace2+rider1231"></script>
 <script src="src/city/cctv.js?v=merge1231+mem1220l"></script>
 <script src="src/core/city_optics.js?v=p111"></script>
-<script src="src/core/loop.js?v=p111+hd1220+mem1220i+mem1220j+net1224+latency1226c+motion1226+cityoptics1+liftoff1+recover1+log1+trace2+tab1230+rally31"></script>
+<script src="src/core/loop.js?v=p112+hd1220+mem1220i+mem1220j+net1224+latency1226c+motion1226+cityoptics1+liftoff1+recover1+log1+trace2+tab1230+rally31"></script>
 <script src="src/frontier/world.js?v=p111+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224+career1226+freedom1226+sand1227+liftoff1+speed2"></script>
 <script src="src/frontier/far_roads.js?v=blast1227+recover1"></script>
 <script src="src/frontier/land.js?v=case1230+sea1224d+jail4+ends1224+sl1+career1226+sand1227+speed2"></script>
@@ -3734,7 +3734,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- into the prison from outside: a visit, a colleague, a charge on the door; and whoever is held there -->
 <script src="src/frontier/jail_visit.js?v=real1227+jail4+wall6+visit2+career1226"></script>
 <script src="src/frontier/port.js?v=talk1231+win1226+career1226"></script>
-<script src="src/frontier/dress.js?v=p106+sl1+motion1226+speed2"></script>
+<script src="src/frontier/dress.js?v=p112+sl1+motion1226+speed2"></script>
 <script src="src/frontier/yards.js?v=spikes9"></script>
 <script src="src/frontier/thrift.js?v=perf1224r"></script>
 <script src="src/frontier/law.js?v=p104+mn3-nb4+dawn1224+career1226"></script>
