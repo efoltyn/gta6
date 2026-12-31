@@ -2905,7 +2905,7 @@
     if (CBZ.rayColliders(rear.x, rear.y, rear.z, _barrelDir.x, _barrelDir.y, _barrelDir.z, length,
         _barrelHit, _barrelGlass)) out.copy(rear).addScaledVector(_barrelDir, Math.max(0, _barrelHit.t - .04));
   }
-  function launchOrigin(w, out, firing) {
+  function launchOrigin(w, out, firing, preview) {
     muzzleWorld(out);
     // A wall closer than the barrel must still stop a shot. Trace
     // from the hand (shoulder view) or eye, then pull the physical
@@ -2917,10 +2917,10 @@
       if (barrel > 0.02 && barrel < 3) {
         _barrelDir.multiplyScalar(1 / barrel);
         const obstacle = wallDistance(rear, _barrelDir, barrel);
-        const prop = firing && CBZ.surfaceHit && CBZ.surfaceHit(rear.x, rear.y, rear.z,
-          _barrelDir.x, _barrelDir.y, _barrelDir.z, obstacle ? obstacle.distance : barrel);
+        const prop = (firing || preview) && CBZ.surfaceHit && CBZ.surfaceHit(rear.x, rear.y, rear.z,
+          _barrelDir.x, _barrelDir.y, _barrelDir.z, obstacle ? obstacle.distance : barrel, !!preview);
         if (prop || obstacle) out.copy(rear).addScaledVector(_barrelDir, Math.max(0, (prop || obstacle).distance - 0.04));
-        if (firing) stopBarrelAtGlass(rear, out);
+        if (firing || preview) stopBarrelAtGlass(rear, out);
       }
     }
     return out;
@@ -5225,13 +5225,16 @@
   // A visible bench can be closer than the person behind it WITHIN one
   // timestep. Compare all candidates first. Keep the resolver on ties so
   // damageable walls, glass and vehicles retain their gameplay behaviour.
-  function clipShot(hit, o, d, reach, terrain) {
+  function clipShot(hit, o, d, reach, terrain, preview) {
     const limit = struckTarget(hit) ? Math.min(reach, hit.dist) : reach;
-    const vs = CBZ.surfaceHit && CBZ.surfaceHit(o.x, o.y, o.z, d.x, d.y, d.z, limit);
+    const vs = CBZ.surfaceHit && CBZ.surfaceHit(o.x, o.y, o.z, d.x, d.y, d.z, limit, !!preview);
     const v = vs && vs.distance >= 0 && vs.distance <= limit ? vs.distance : Infinity;
     const t = terrain ? groundCrossing(o, d, Math.min(limit, v)) : Infinity;
     const stop = Math.min(t, v);
     if (stop > limit || (struckTarget(hit) && stop + 0.002 >= limit)) return hit;
+    // HUD callers only compare identity. They do not need a point,
+    // debris, glass damage or a blocking geometry build.
+    if (preview) return null;
     return { point: o.clone().addScaledVector(d, stop), dist: stop, ground: t + 0.002 < v,
       visible: v <= t + 0.002, carGlass: hit.carGlass, actor: null, wall: false };
   }
@@ -7194,18 +7197,27 @@
         const aim = aimedActor(isArmed ? w.range : MELEE, true);
         // The muzzle ray reports cover to the HUD. Its impact cannot drag
         // the sight around when a person or obstacle crosses the barrel.
-        let cameraHit = null, muzzleHit = null, muzzleBlocked = false;
+        let cameraHit = null, muzzleHit = null, muzzleBlocked = false, surfaceBlocked = false, surfacePending = false;
         if (isArmed && CBZ.camera) {
           aimForward(reticleDir);
           cameraHit = resolveShot(w, reticleDir, undefined, undefined, false, _shotCam);
           if (cameraHit && cameraHit.point) reticlePoint.copy(cameraHit.point);
           else reticlePoint.copy(CBZ.camera.position).addScaledVector(reticleDir, w.range);
-          launchOrigin(w, reticleOrigin);
+          const checkProps = !w.explosive && !w.nonlethal && !w.melee;
+          launchOrigin(w, reticleOrigin, false, checkProps && reticleDamageable(cameraHit));
           const intendedDistance = reticleOrigin.distanceTo(reticlePoint);
           _barrelDir.copy(reticleDir);
           reticleDir.copy(reticlePoint).sub(reticleOrigin).normalize();
           if (reticleDir.dot(_barrelDir) <= 0) reticleDir.copy(_barrelDir);
           muzzleHit = resolveShot(w, reticleDir, reticleOrigin, undefined, false, _shotMuz);
+          // Visible desks, rails and other props can stop the actual
+          // round even when the camera and collider rays both see a body.
+          // Reuse the live nearest-hit rule with nonblocking mesh queries.
+          if (checkProps && reticleDamageable(muzzleHit)) {
+            surfaceBlocked = !clipShot(muzzleHit, reticleOrigin, reticleDir, muzzleHit.dist, ballisticRound(w), true);
+            // Wait for the triangle grid before promising a clear shot.
+            surfacePending = !surfaceBlocked && !!CBZ.surfaceHit?.passed;
+          }
           const cameraIdentity = reticleHitIdentity(cameraHit);
           const muzzleIdentity = reticleHitIdentity(muzzleHit);
           // Camera intent and barrel truth are allowed to disagree beside cover,
@@ -7214,10 +7226,10 @@
           muzzleBlocked = !!(cameraIdentity && muzzleIdentity !== cameraIdentity && muzzleHit &&
             muzzleHit.dist + 0.22 < intendedDistance && (muzzleHit.wall || reticleDamageable(muzzleHit)));
         }
-        _retLastBlocked = muzzleBlocked;
-        _retLastTarget = reticleHitKind(muzzleHit || cameraHit);
-        _retLastAimHit = !!aim;
-        _retLastMuzDmg = reticleDamageable(muzzleHit);
+        _retLastBlocked = surfaceBlocked || muzzleBlocked;
+        _retLastTarget = surfaceBlocked ? "surface" : surfacePending ? "" : reticleHitKind(muzzleHit || cameraHit);
+        _retLastAimHit = !surfacePending && !!aim;
+        _retLastMuzDmg = !surfacePending && reticleDamageable(muzzleHit);
         // A HOT reticle over somebody no weapon in this game can hurt is the HUD
         // promising a shot that childsafe.js will refuse (AIM_CHILD_NO_ASSIST).
         // Tested on BOTH the acquire and the real muzzle hit, because either can

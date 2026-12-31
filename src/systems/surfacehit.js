@@ -95,12 +95,17 @@
     return false;
   }
   function isActorRoot(o) {
-    return skipRoots && skipRoots.has(o);
+    // A player or ped can join while this time-sliced walk is in
+    // progress. Never bake their clothes into the scenery as cover.
+    // First-person weapons and their attachments live under the camera.
+    return o.isCamera || o.userData?._pedOwned || (skipRoots && skipRoots.has(o));
   }
   function collectSkipRoots() {
     const s = new Set();
     const add = function (L) { if (L) for (let i = 0; i < L.length; i++) { const a = L[i]; if (a && a.group) s.add(a.group); } };
     add(CBZ.cityPeds); add(CBZ.cityCops); add(CBZ.cityMedics); add(CBZ.npcs); add(CBZ.guards); add(CBZ.cityCars);
+    add(CBZ.cityArmy); add(CBZ.cityWildlife);
+    if (CBZ.net?.active && CBZ.net.targetList) add(CBZ.net.targetList());
     if (CBZ.corpses && CBZ.corpses.list) add(CBZ.corpses.list);
     if (CBZ.playerChar && CBZ.playerChar.group) s.add(CBZ.playerChar.group);
     return s;
@@ -197,7 +202,7 @@
       if (n >= 32) { n = 0; if (performance.now() - t0 > ms) return; }
     }
     next.t = nowS();
-    cur = next; next = null; stack = null; building = false;
+    cur = next; next = null; stack = null; skipRoots = null; building = false;
     // Build per-geometry triangle grids lazily on first shot (same as mobile):
     // eager desktop queueing burned 6-11 ms/frame right after boot and while driving.
     if (!CBZ.isMobileDevice && lastShotT > 0) queueGrids(cur);
@@ -219,7 +224,7 @@
     if (hot && (t - cur.t > REFRESH || (P && P.pos && Math.max(Math.abs(P.pos.x - cur.x), Math.abs(P.pos.z - cur.z)) > REACH * 0.5))) startBuild();
   };
   if (CBZ.onAlways) CBZ.onAlways(54, tickFn);
-  CBZ.surfaceIndexReset = function () { cur = null; next = null; stack = null; building = false; pendInst = null; };
+  CBZ.surfaceIndexReset = function () { cur = null; next = null; stack = null; skipRoots = null; building = false; pendInst = null; };
   // tools / tests: build the whole index now
   CBZ.surfaceIndexBuildNow = function () { startBuild(); while (building) stepBuild(1e9); stepGrids(1e9); return cur ? cur.n : 0; };
 
@@ -542,7 +547,7 @@
   CBZ.surfaceHit = function (ox, oy, oz, dx, dy, dz, far, patient) {
     soft = !!patient; CBZ.surfaceHit.passed = false;
     lastShotT = nowS();
-    if (!cur) { if (!building) startBuild(); return null; }   // first shot of a session: the index is on its way
+    if (!cur) { CBZ.surfaceHit.passed = true; if (!building) startBuild(); return null; }   // first shot of a session: the index is on its way
     const l = Math.hypot(dx, dy, dz);
     if (!(l > 1e-9) || !(far > 0)) return null;
     WOX = ox; WOY = oy; WOZ = oz;
