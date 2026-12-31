@@ -1093,15 +1093,18 @@
   }
   /* A BIG FLAG IN A CROWD'S OWN COLOUR, on a pole above the heads (no nation's, no party's sign on it: its colour is what it
      says). The cloth hangs a little and has the wind in it. id "#rrggbb". city/mob.js draws the same one for the rest of them. */
-  const BIG = { pole: 2.3, y: 0.75, top: 1.86 }, _big = Object.create(null); let _cloth = null;
+  const BIG = { pole: 2.3, y: 0.75, top: 1.86 }, _big = Object.create(null); let _cloth = null, _printed = null;
   function bigFlag(id) {
     if (!_cloth) {
       _cloth = new THREE.PlaneGeometry(1.5, 0.95, 10, 4); const P = _cloth.attributes.position;
       for (let i = 0; i < P.count; i++) { const u = 0.5 - P.getX(i) / 1.5, v = 0.5 - P.getY(i) / 0.95; P.setXYZ(i, -u * 1.42, -v * 0.95 - u * u * 0.16, Math.sin(u * 8.2 + v * 1.1) * 0.1 * Math.min(1, u * 2.2)); }
       _cloth.computeVertexNormals(); _cloth._shared = true;
     }
-    let m = _big[id]; if (!m) { m = _big[id] = new THREE.MeshLambertMaterial({ color: parseInt(String(id).slice(1), 16) || 0x6e2b33, side: THREE.DoubleSide }); m._shared = true; }
-    return { geo: _cloth, mat: m };
+    // "#rrggbb": a plain one; "big:<id>": one of city/flags.js's designs (its pole is at the picture's left, the cloth's at u = 1)
+    const own = /^big:/.test(id) ? id.slice(4) : null;
+    if (own && !_printed) { _printed = _cloth.clone(); const U = _printed.attributes.uv; for (let i = 0; i < U.count; i++) U.setX(i, 1 - U.getX(i)); _printed._shared = true; }
+    let m = _big[id]; if (!m) { m = _big[id] = new THREE.MeshLambertMaterial(own && CBZ.flags ? { color: 0xffffff, map: CBZ.flags.texture(own), side: THREE.DoubleSide } : { color: parseInt(String(id).slice(1), 16) || 0x6e2b33, side: THREE.DoubleSide }); m._shared = true; }
+    return { geo: own ? _printed : _cloth, mat: m };
   }
   function giveFlag(ped, flagId) {
     if (!ped || !ped.group) return;
@@ -1109,7 +1112,7 @@
     pr.name = "flag";
     pr.position.set(-0.22, 1.72, 0.3);              // the right hand, raised
     const st = new THREE.Mesh(stickGeo(), cm(0x3a3a3a));
-    const own = flagId && String(flagId).charAt(0) === "#"; st.scale.y = own ? BIG.pole : 0.9; st.position.y = own ? BIG.y : 0.2; pr.add(st);
+    const own = /^(#|big:)/.test(String(flagId || "")); st.scale.y = own ? BIG.pole : 0.9; st.position.y = own ? BIG.y : 0.2; pr.add(st);
     if (own) { const B = bigFlag(flagId), c = new THREE.Mesh(B.geo, B.mat); c.position.y = BIG.top; c.receiveShadow = c.castShadow = false; pr.add(c); pr.userData.bigFlag = String(flagId); }
     // the cloth hoisted at the stick's top, the fly out toward -x
     if (!own && CBZ.flags) CBZ.flags.hand(pr, { x: 0, top: 0.645, z: 0, yaw: Math.PI, fly: 0.44, id: flagId || nation() });
@@ -1372,7 +1375,7 @@
     {
       id: "files",
       title: "the sealed client list",
-      chiefBrief: "Sir, there are about ten thousand people at the front gate. They want you to release the client list. The captain's waiting for you out there, and the press is downstairs.",
+      chiefBrief: { news: "Sir, everybody's asking about the client list this morning.", crowd: "There are about ten thousand people at the front gate, and they want you to release it. The captain's waiting for you out there.", press: "The press is downstairs." },
       pressQ: "Mr. President! Sources say three of your own donors are on the client list. Are you covering for them?",
       proSlogans: ["RELEASE THE FILES", "WHO ARE YOU HIDING?", "NAME EVERY NAME", "STOP THE COVER-UP", "LOCK THEM ALL UP", "NO MORE SECRETS"],
       supSlogans: ["DEEP STATE HOAX", "FAKE LEAKS", "DRAIN THE SWAMP", "WITCH HUNT", "END THE SMEARS"],
@@ -1428,7 +1431,7 @@
     {
       id: "deport",
       title: "the dawn deportation sweeps",
-      chiefBrief: "Sir, there were immigration raids in four neighborhoods this morning, and now there are about ten thousand people at the front gate. The captain's waiting for you, and the press is downstairs.",
+      chiefBrief: { news: "Sir, there were immigration raids in four neighborhoods this morning.", crowd: "Now there are about ten thousand people at the front gate, and the captain's waiting for you.", press: "The press is downstairs." },
       pressQ: "Mr. President! There's video of armed agents raiding a school bus stop this morning. Do you stand by that?",
       proSlogans: ["STOP THE RAIDS", "SHUT THE CAMPS", "NO HUMAN IS ILLEGAL", "KEEP FAMILIES HOME", "END THE SWEEPS", "ABOLISH THE CAMPS"],
       supSlogans: ["DEPORT THEM ALL", "SEAL THE BORDER", "BUILD THE WALL", "NO AMNESTY", "LAW AND ORDER"],
@@ -1484,7 +1487,7 @@
     {
       id: "bailout",
       title: "the $400B bank bailout",
-      chiefBrief: "Sir, somebody leaked that we're about to give the banks four hundred billion dollars. There are about ten thousand angry people at the front gate, and the captain's waiting for you.",
+      chiefBrief: { news: "Sir, somebody leaked that we're about to give the banks four hundred billion dollars.", crowd: "There are about ten thousand angry people at the front gate, and the captain's waiting for you.", press: "The press is downstairs." },
       pressQ: "Mr. President! Families can't afford groceries, and you're giving four hundred billion to the banks. Who do you actually work for?",
       proSlogans: ["NO MORE BAILOUTS", "TAX THE BILLIONAIRES", "EAT THE RICH", "JAIL WALL STREET", "RENT IS ROBBERY", "STOP THE LOOTING"],
       supSlogans: ["SAVE THE MARKET", "CUT THE TAXES", "NO SOCIALISM", "FREE MARKET NOW", "STOP THE MOB"],
@@ -1540,7 +1543,7 @@
     {
       id: "guns",
       title: "the gun confiscation memo",
-      chiefBrief: "Sir, somebody leaked the draft of the gun confiscation order. There are about ten thousand people at the front gate, and the captain needs to know what you want to do.",
+      chiefBrief: { news: "Sir, somebody leaked the draft of the gun confiscation order.", crowd: "There are about ten thousand people at the front gate, and the captain needs to know what you want to do.", press: "The press is downstairs." },
       pressQ: "Mr. President! Your leaked memo talks about taking people's rifles door to door. Are you really going to do that?",
       proSlogans: ["COME AND TAKE IT", "HANDS OFF OUR GUNS", "DONT TREAD ON US", "NO CONFISCATION", "SHALL NOT INFRINGE", "ARM THE PEOPLE"],
       supSlogans: ["BAN ASSAULT RIFLES", "TAKE THE GUNS", "SAFE STREETS NOW", "DISARM MILITIAS", "END THE SHOOTINGS"],
@@ -1596,7 +1599,7 @@
     {
       id: "surveillance",
       title: "the domestic wiretap leak",
-      chiefBrief: "Sir, a whistleblower just leaked files showing the CIA records everybody's calls and texts. There are about ten thousand people at the front gate, and the captain's waiting for you.",
+      chiefBrief: { news: "Sir, a whistleblower just leaked files showing the CIA records everybody's calls and texts.", crowd: "There are about ten thousand people at the front gate, and the captain's waiting for you.", press: "The press is downstairs." },
       pressQ: "Mr. President! The CIA's recording everybody's phone calls without a warrant. Are you going after the whistleblower?",
       proSlogans: ["NO POLICE STATE", "DELETE THE DATABASE", "FREE THE LEAKER", "WARRANTS NOT SPIES", "HANDS OFF OUR PHONES", "END MASS SPYING"],
       supSlogans: ["LOCK UP THE LEAKER", "HANG THE TRAITOR", "SECURITY FIRST", "CATCH TERRORISTS", "TRUST THE AGENCY"],
@@ -1652,7 +1655,7 @@
     {
       id: "war",
       title: "the leaked military draft",
-      chiefBrief: "Sir, the draft notices leaked online. There are about ten thousand people at the front gate, and the captain's waiting for you. The press wants answers too.",
+      chiefBrief: { news: "Sir, the draft notices leaked online.", crowd: "There are about ten thousand people at the front gate, and the captain's waiting for you.", press: "The press wants answers too." },
       pressQ: "Mr. President! Draft notices for twenty-year-olds just leaked. Are you really sending them to fight overseas?",
       proSlogans: ["NO DRAFT", "END THE FOREVER WAR", "HELL NO WE WONT GO", "NO BLOOD FOR OIL", "BRING TROOPS HOME", "STOP FUNDING WAR"],
       supSlogans: ["PEACE THRU STRENGTH", "STRIKE THEM FIRST", "FINISH THE JOB", "SUPPORT OUR TROOPS", "CRUSH OUR ENEMIES"],
@@ -2390,8 +2393,12 @@
     wall: { ask: "Stop building that wall.", label: "Stop the wall", say: "I'm stopping construction today.", keep: "We're building the wall.", run: function () { return policyBack({ nation: -0.25 }); } },
   };
   const SORRY = { sorry: true, ask: "Admit it. Admit you did it.", label: "Apologize", say: "Yes, I did it. It was wrong, and I'm sorry. There's going to be an investigation, and I'm going to cooperate with it.", keep: "I did what I had to do." };
+  // the movement a reason belongs to ("cause:com", "owed:mon"), and the answer to it: the first thing they are still waiting for (causes.js)
+  function causeOf(R) { const m = R && /^(?:cause|owed):(\w+)$/.exec(R.key || ""); return m && CBZ.causes ? m[1] : null; }
   function undoOf(R) {
     if (!R) return SORRY;
+    const id = causeOf(R), W = id ? CBZ.causes.wantsOf(id)[0] : null;
+    if (id) return W ? { cause: id, ask: W.plea, label: W.label, say: W.say, keep: W.no, run: function () { return CBZ.causes.grant(id, W.id).ok; } } : { cause: id, ask: "Say it out loud, so everybody can hear it.", label: "Thank", say: "I heard you, and I meant what I said. Thank you for coming.", keep: "I've said everything I'm going to say about it.", run: function () { return true; } };
     if (R.key === "crisis" || !R.key) {
       const C = crisis(), a = C && C.gateBeats && C.gateBeats[0] && C.gateBeats[0].a;
       return a ? { crisis: true, ask: a.label + ".", label: a.label, say: a.say, keep: C.gateBeats[0].b.say, run: function () { return true; } } : SORRY;
@@ -2415,6 +2422,7 @@
     const out = { ok: ok, line: "", what: R ? R.what : null };
     if (!ok) { out.line = "You can't even do that?"; return out; }
     if (U.crisis) { const C = crisis(); CRIS.id = C.id; CRIS.how = "given"; whyNot("crisis"); if (!told) { const a = C.gateBeats[0].a; if (a.shock) shock(a.shock); if (a.scandal) scandalUp(a.scandal); if (a.news) news(a.news); } }
+    else if (U.cause) whyNot(R.key);                                       // (the order has made its own news)
     else if (U.sorry) { for (let i = 0; i < WHY.length; i++) if (R && WHY[i].key === R.key) WHY[i].w *= 0.4; scandalUp(3); shock(0.6); news("The President apologizes for " + (R ? R.what : "what happened") + "."); }
     else { whyNot(R.key); shock(0.8); news("The President gives in to protesters over " + R.what + "."); }
     out.line = U.sorry ? "At least you admitted it." : "Really? Okay! That's all we wanted. I'll go tell everyone.";
@@ -3004,7 +3012,7 @@
         if (!P || Math.abs((P.y || 0) - (PROT.micAt.y || 0)) > 1.6) return null;
         return Math.hypot(PROT.micAt.x - px, PROT.micAt.z - pz) < 2.2 ? { x: PROT.micAt.x, y: PROT.micAt.y, z: PROT.micAt.z, kind: "presgatemicrophone" } : null;
       },
-      options: [{ id: "prespub-gate-speak", slot: "e", label: "Address mob",
+      options: [{ id: "prespub-gate-speak", slot: "e", label: "Speak",
         onSelect: function () { beginGateSpeech(); } }],
     });
   }
@@ -3239,6 +3247,14 @@
       canShow: function () { const q = PROT.rival && CBZ.mob ? CBZ.mob.get(PROT.mob) : null; return !cap.dead && PROT.active && playerPres() && !!(q && q.foe && !q.apart); },
       onSelect: function () { const r = gateOrder("between", cap); if (!r.ok) say(cap, r.why, "#ffd6b0", 2.6); },
     });
+    // TWO NAMED CROWDS (city/standoff.js): either of them can be cleared, and the other left where it is
+    ["gate", "across"].forEach(function (side, i) {
+      const on = function () { const S = CBZ.standoff, s = S && S.on() ? S.state() : null; return s && !s.turned && !s.clearing && s.left && s.right && s.left.stage !== "disperse" && s.right.stage !== "disperse" ? S.side(side) : null; };
+      I.registerFor(cap, { id: "pv-cap-clear-" + side, prio: 32.5 - i * 0.1, campaignSafe: true, forceYes: true, say: true,      // (say: the whole of it on the card, or there are two that read "Clear")
+        label: function () { const A = on(); return "Clear " + (A ? A.short : "them"); },
+        canShow: function () { return !cap.dead && PROT.active && playerPres() && !!on(); },
+        onSelect: function () { const r = CBZ.standoff.clear(side); if (!r.ok) say(cap, r.why, "#ffd6b0", 2.6); } });
+    });
     I.registerFor(cap, {
       id: "pv-cap-leader", prio: 29, campaignSafe: true, forceYes: true,
       label: "Ask for leader",
@@ -3267,6 +3283,7 @@
   // what he says to them is about what they came for; the inherited
   // controversy has its own words, anything he did since has its answer (UNDO)
   function gateBeatsNow() {
+    const two = PROT.duel && CBZ.standoff ? CBZ.standoff.beats() : null; if (two) return two;
     const L = gateBeats0(), his = PROT.rival && CBZ.mob ? CBZ.mob.get(PROT.rival) : null;
     // TWO CROWDS HEAR HIM: what he says to his own decides whether they stand there, and how
     return his && his.stage !== "disperse" ? [{ line: "I see all of you out there!",
@@ -3306,11 +3323,11 @@
     const at = PROT.micAt ? { x: PROT.micAt.x, y: (PROT.micAt.y || 0) + 1.3, z: PROT.micAt.z } : null;
     const myI = gs.i;
     let pr = null;
-    try { pr = ui.say(current().name || "The President", "", [{ id: "a", label: b.a.label }, { id: "b", label: b.b.label }], at ? { at: at } : null); } catch (e) { pr = null; }
+    try { pr = ui.say(current().name || "The President", "", b.c ? [{ id: "a", label: b.a.label, dir: "left" }, { id: "c", label: b.c.label, dir: "up" }, { id: "b", label: b.b.label, dir: "right" }] : [{ id: "a", label: b.a.label }, { id: "b", label: b.b.label }], at ? { at: at } : null); } catch (e) { pr = null; }
     if (!pr || !pr.then) { applyGateChoice(b.a); return; }
     pr.then(function (pick) {
       if (PROT.speech !== gs || gs.i !== myI) return;
-      if (pick !== "a" && pick !== "b") { PROT.speech = null; return; }
+      if (!b[pick] || !/^[abc]$/.test(pick)) { PROT.speech = null; return; }
       applyGateChoice(b[pick]);
     });
   }
@@ -3327,7 +3344,9 @@
     if (ch.shock) shock(ch.shock);
     if (ch.scandal) scandalUp(ch.scandal);
     if (ch.news) news(ch.news);
-    const onCrisis = (!PROT.why || PROT.why.key === "crisis") && !ch.hearten && !ch.sendHome, first = gs.beats[0].a.hearten ? 1 : 0;
+    if (ch.run) pz(ch.run);
+    if (ch.next) { const n = pz(ch.next); if (n) gs.beats.splice(gs.i + 1, 0, n); }
+    const onCrisis = !PROT.duel && (!PROT.why || PROT.why.key === "crisis") && !ch.hearten && !ch.sendHome, first = gs.beats[0].a.hearten ? 1 : 0;
     if (ch.give) giveIn(true);
     else if (onCrisis && gs.i === first && ch.anger < -0.25) { const C0 = crisis(); CRIS.id = C0.id; CRIS.how = "given"; whyNot("crisis"); PROT.heard = true; PROT.eased = 0.7; if (boils() < 0.56) PROT.until = Math.min(PROT.until, now() + sec(90)); }
     else if (onCrisis && gs.i === first && ch.anger > 0.15) { const C0 = crisis(); CRIS.id = C0.id; CRIS.how = "defied"; why("crisis", C0.title, 0.6); }
@@ -3364,10 +3383,10 @@
     if (!PROT.active || !PROT.mob || PROT.breached || !CBZ.mob || !CBZ.mob.beside || (PROT.rival && CBZ.mob.get(PROT.rival))) return null;
     const pen = PROT.pen || penPlan(); return pen ? CBZ.mob.beside(PROT.mob, size, pen.along) : null;
   }
-  function theirsAndHis(id, size, called) {
-    PROT.rival = id; PROT.called = !!called; PROT.rivalN = size;
-    gateSays("rivals", (called ? "Your supporters are coming up the avenue, sir. " : "There's another crowd coming up the avenue, sir. I think they're on your side. ") + "If they run into the protesters, I don't have enough people to keep them apart.");
-    news(called ? "The President's supporters are heading to the White House." : "Supporters of the President are heading to the White House.");
+  function theirsAndHis(id, size, called, A, what) {
+    PROT.rival = id; PROT.called = !!called; PROT.rivalN = size; PROT.rivalWho = A || null;
+    gateSays("rivals", (A ? "There's a crowd of " + A.low + " coming up the avenue, sir. They're " + (what ? "for " + what : "on your side") + ". " : called ? "Your supporters are coming up the avenue, sir. " : "There's another crowd coming up the avenue, sir. I think they're on your side. ") + "If they run into the protesters, I don't have enough people to keep them apart.");
+    news(A ? A.name + " are heading to the White House to support " + (what || "the President") + "." : called ? "The President's supporters are heading to the White House." : "Supporters of the President are heading to the White House.");
     emit("protest", { phase: "rivals", size: size, called: !!called });
   }
   function tickRivals(ms, dt) {
@@ -3378,18 +3397,18 @@
          most crowds never were: nobody ever saw the two of them in one street. How many come is how many he still has. */
       if (ms.mood !== "calm") PROT.loudT = (PROT.loudT || 0) + dt * (ms.mood === "loud" ? 1 : 4);
       if (PROT.loudT > 240 && !PROT.told.rivalRoll && ms.size > 2500 && approval() >= 18 && !(PROT.eased > 0.5) && CBZ.address && CBZ.address.rally && (PROT.rivalT = (PROT.rivalT || 0) - dt) <= 0) {
-        PROT.rivalT = 20; let id = null; try { id = CBZ.address.rally("mansion", { own: true }); } catch (e) { console.warn("[pub] rivals", e); } if (id) PROT.told.rivalRoll = true;
+        PROT.rivalT = 20; let id = CBZ.standoff ? pz(CBZ.standoff.keep) : null; if (!id) try { id = CBZ.address.rally("mansion", { own: true }); } catch (e) { console.warn("[pub] rivals", e); } if (id) PROT.told.rivalRoll = true;
       }
       return;
     }
-    const rs = M.get(PROT.rival);
+    const rs = M.get(PROT.rival), side = PROT.rivalWho ? "The " + PROT.rivalWho.low : "Your supporters";
     if (rs && ms.fighting && !PROT.told.clash) { PROT.told.clash = true; if (!gateAsks("between", "They're fighting each other, sir! Do you want us to get in between them?", "Split them", "Let them fight", function (yes) { if (yes && !gateOrder("between").ok) gateSays("nomen", "I can't get anybody in there, sir. There's no way through."); })) gateSays("clash", "They're fighting each other, sir! It's all over the avenue!"); shock(-0.8); if (PROT.called) why("clash", "the people you set on us", 0.45); }
     if (rs && ms.apart && !PROT.told.apart) { PROT.told.apart = true; gateSays("apart", "We're between them, sir. It's holding for now."); }
     if (!rs || rs.stage === "disperse") {
-      if (PROT.told.clash && !PROT.told.rivalEnd) { PROT.told.rivalEnd = true; if (ms.stage !== "disperse") gateSays("rivalsran", "Your supporters ran, sir. The protesters have the street now."); shock(-0.6); }
+      if (PROT.told.clash && !PROT.told.rivalEnd) { PROT.told.rivalEnd = true; if (ms.stage !== "disperse") gateSays("rivalsran", side + " ran, sir. The protesters have the street now."); shock(-0.6); }
       if (!rs) PROT.rival = null;
     } else if (ms.stage === "disperse" && PROT.told.clash && !PROT.told.rivalEnd) {
-      PROT.told.rivalEnd = true; gateSays("rivalswon", "Your supporters chased them off, sir. There are a lot of people hurt out here.");
+      PROT.told.rivalEnd = true; gateSays("rivalswon", side + " chased them off, sir. There are a lot of people hurt out here.");
       why("beaten", PROT.called ? "the people your supporters beat up" : "the beatings in the avenue", PROT.called ? 0.6 : 0.4); shock(-1.4);
     }
   }
@@ -3399,7 +3418,7 @@
      the talk, president_office.js the walk), and walks back into the crowd
      with what he was told: that is what the crowd does next. */
   function crowdLeader() {
-    if (!PROT.active || !PROT.mob || PROT.breached || !CBZ.mob) return null;
+    if (!PROT.active || !PROT.mob || PROT.breached || !CBZ.mob || (PROT.duel && !PROT.duel.turned)) return null;
     const ms = CBZ.mob.get(PROT.mob);
     if (!ms || (ms.stage !== "rally" && ms.stage !== "confront") || ms.size < 200) return null;
     if (!PROT.lead) {
@@ -3518,6 +3537,15 @@
     const mid = V ? { x: (V.minX + V.maxX) / 2, z: gp.z } : gp, half = V ? (V.maxX - V.minX) / 2 : 6;
     return { men: function () { return gateMen().on; }, guards: function () { return gateMen().men; }, width: 24, depth: 5.6, iron: 3, brace: rackBrace, gap: { x: mid.x, z: mid.z, out: o, half: half }, rock: rackRock };
   }
+  /* THE STREET IS CLOSED. While a crowd stands at the gate no car turns into the road in front of it (city/roadrules.js roadOpen);
+     whoever was driving down it comes to the end, turns round and is gone. The President's own cars, and the police, go where they are sent. */
+  let _shut = null;
+  function streetShut(on) {
+    if (_shut) { _shut.noTraffic = false; _shut = null; }
+    const pen = on ? penPlan() : null; if (!pen || !CBZ.roadsNear) return;
+    const x = pen.at.x + pen.out.x * 14, z = pen.at.z + pen.out.z * 14, r = CBZ.roadsNear(x, z, 4, []).filter(function (q) { return q && !q.noTraffic && !q.access && (q.len || 0) < 260 && !!q.vertical === Math.abs(pen.out.z) > 0.7; })[0];
+    if (r) { r.noTraffic = true; _shut = r; }
+  }
   /* o.here: they were standing there before the picture came up (a term that
      opens on a crowd). Otherwise they come: a few dozen first, the rest over
      two to four minutes, and calm: what they feel when they get here is that
@@ -3529,13 +3557,13 @@
     if (!pen) return false;
     const a = anger();
     const R = o.why || whyNow();
-    PROT.active = true;
+    PROT.active = true; streetShut(true);
     PROT.anger = a;
     PROT.why = R;
     PROT.told = {}; PROT.rifles = 0; PROT.rifleT = 0;
     PROT.breached = false;
     PROT.storm = false; PROT.stormHow = null; PROT.fleeAfter = false;
-    PROT.rival = null; PROT.rivalT = 0; PROT.called = false; PROT.loudT = 0;
+    PROT.rival = null; PROT.rivalT = 0; PROT.called = false; PROT.loudT = 0; PROT.rivalWho = null; PROT.duel = o.duel || null;
     PROT.mute = 0; PROT.bled = 0; PROT.swelled = 0; PROT.promised = null; PROT.vpOut = 0; PROT.angryT = 0;
     PROT.lead = null; PROT.leadPed = null; PROT.heard = false; PROT.eased = 0;
     PROT.reserveT = 0; PROT.pressT = 0; PROT.reserve = 0; PROT.gateAlert = 0;
@@ -3556,8 +3584,11 @@
     // the country is furious — dressed by the groups that are angry, the
     // nearest of them ordinary people you can walk up to.
     PROT.mob = null;
-    const words = R ? " over " + R.what : "";
-    if (CBZ.mob && CBZ.mob.form) {
+    const words = R ? " over " + R.what : "", owed = !o.form && R && /^owed:/.test(R.key) && CBZ.standoff ? causeOf(R) : null;
+    // (people he made a promise to come back by themselves, as who they are)
+    if (owed) { const n = CBZ.causes.souls(owed); o.form = CBZ.standoff.spec(owed, { at: { x: pen.at.x, z: pen.at.z, face: pen.face }, side: "opposition", size: n, aspect: 1.35, here: o.here, bar: gateBar(), bow: penBow(pen), top: 0.55, secs: 90 }); }
+    if (o.form && CBZ.mob) { PROT.slogans = o.form.slogans; PROT.souls = PROT.came = o.form.size; PROT.mob = CBZ.mob.form(o.form); if (o.duel) PROT.until = now() + pace(4); }
+    else if (CBZ.mob && CBZ.mob.form) {
       const a1 = clamp(a, 0, 1), souls = Math.round(1500 + a1 * 22000 + a1 * a1 * 40000 + (size != null ? size * 400 : 0));
       let G = null;
       const A = CBZ.address;
@@ -3566,17 +3597,18 @@
       PROT.mob = CBZ.mob.form({ full: Math.round(souls * SWELL[SWELL.length - 1][1]),
         at: { x: pen.at.x, z: pen.at.z }, face: pen.face, size: souls, side: "opposition", kind: "protest", place: "the White House", hold: true, quiet: true,
         slogans: PROT.slogans, chants: PROT.slogans.map(chantOf),
-        groups: G && G.length ? G : null, violent: 0.04 + clamp(a, 0, 1) * 0.18, width: 34, aspect: 1.35, throng: true, bow: { half: pen.half + 5, d: (pen.frontD || 8.2) - 1.5 },
+        groups: G && G.length ? G : null, violent: 0.04 + clamp(a, 0, 1) * 0.18, width: 34, aspect: 1.35, throng: true, bow: penBow(pen),
         anger: 0.2 + clamp(a, 0, 1) * 0.12, temper: { top: boils(), rise: boilsAt() }, bar: gateBar(),
         arrive: o.here ? null : { secs: 130 + clamp(a, 0, 1) * 90, first: 40 },
       });
     }
-    emit("protest", { phase: "start", size: PROT.mob ? PROT.souls : PROT.size, at: { x: PROT.at.x, z: PROT.at.z }, why: R ? R.key : null, what: R ? R.what : null, group: PROT.group, groupName: PROT.group ? angriest.name : null });
-    news(o.here ? "A large crowd of protesters has gathered outside the White House" + words + "." : "Protesters gather at the White House gate" + words + ".");
+    emit("protest", { phase: "start", duel: !!o.duel, size: PROT.mob ? PROT.souls : PROT.size, at: { x: PROT.at.x, z: PROT.at.z }, why: R ? R.key : null, what: R ? R.what : null, group: PROT.group, groupName: PROT.group ? angriest.name : null });
+    if (!o.duel) { const by = owed ? CBZ.causes.get(owed) : null; news(by ? by.name + " are back outside the White House" + words + "." : o.here ? "A large crowd of protesters has gathered outside the White House" + words + "." : "Protesters gather at the White House gate" + words + "."); }
     buildGateCommand(pen);
     fillProtest(force);
     return true;
   }
+  function penBow(pen) { return { half: pen.half + 5, d: (pen.frontD || 8.2) - 1.5 }; }
   function protestSlots() {
     if (PROT.slots) return PROT.slots;
     const gp = gatePoint(), out = [];
@@ -3681,6 +3713,8 @@
     if (CBZ.protection && CBZ.protection.giveGround) { try { CBZ.protection.giveGround(0); } catch (e) {} }
     if (CBZ.protection && CBZ.protection.setGateOverrun) { try { CBZ.protection.setGateOverrun(false); } catch (e) {} }
     if (PROT.mob && CBZ.mob) { CBZ.mob.disperse(PROT.mob, flee); PROT.mob = null; PROT.mobLine = null; }
+    if (PROT.rival && CBZ.mob && (PROT.duel || PROT.rivalWho)) { CBZ.mob.disperse(PROT.rival, false); PROT.rival = null; }
+    PROT.duel = null; streetShut(false);
     // home is AWAY from the gate: the flee point is on the gate side of them
     const o = gateOutN();
     for (let i = 0; i < PROT.members.length; i++) startDrift(PROT.members[i].ped, PROT.drifting, flee ? { x: PROT.at.x - o.x * 6, z: PROT.at.z - o.z * 6 } : gatePoint(), flee);
@@ -3796,11 +3830,12 @@
      in with it; elsewhere on the grounds it is the telephone. */
   function people(n) { return n >= 20000 ? "tens of thousands of people" : n >= 2000 ? "about " + Math.round(n / 1000) + ",000 people" : n >= 200 ? "hundreds of people" : "people"; }
   function threeOf() {
+    const two = PROT.duel && CBZ.standoff ? CBZ.standoff.ways() : null; if (two) return two;
     const S = CBZ.presidentStaff, give = { id: "give", label: undoOf(PROT.why || whyNow()).label, run: function () { giveIn(false); } }, out = { id: "out", label: "Go out", run: goOut };
     return [out, S && S.vpTask && !pz(function () { return S.vacant("vp"); }) ? { id: "vp", label: "Send VP", run: sendVp } : null, give].filter(Boolean);
   }
   function chiefSays(ms) {
-    if (!playerPres() || PROT.told.chief || (CBZ.presidentShow && CBZ.presidentShow.state().ph) || ms.stage === "disperse" || PROT.speech || PROT.promised || (ms.mood !== "angry" && ms.mood !== "furious" && heavy() < 0.42)) return;
+    if (!playerPres() || PROT.told.chief || (PROT.duel && !PROT.duel.turned) || (CBZ.presidentShow && CBZ.presidentShow.state().ph) || ms.stage === "disperse" || PROT.speech || PROT.promised || (ms.mood !== "angry" && ms.mood !== "furious" && heavy() < 0.42)) return;
     const O = CBZ.presidentOffice, S = CBZ.presidentStaff, s = site(), P = playerPos();
     if (!O || !O.offer || !s || !s.rect || !P || P.x < s.rect.minX || P.x > s.rect.maxX || P.z < s.rect.minZ || P.z > s.rect.maxZ) return;
     PROT.told.chief = true;
@@ -3822,7 +3857,7 @@
       if (!UI || !UI.say || !ped || ped.dead || !PROT.active) { fin(null); return; }
       let pr = null; try { pr = UI.say(ped.name, last || "", L.map(function (c, i) { return { id: c.id, label: c.label, dir: D[i] }; }), { actor: ped, cinematic: true, timeout: 20 }); } catch (e) { pr = null; }
       if (!pr || !pr.then) { fin(null); return; }
-      pr.then(function (c) { const q = L.filter(function (o) { return o.id === c; })[0]; if (q && PROT.active) { pz(q.run); say(ped, q.id === "out" ? "Then you should go now, sir. They're not going to wait long." : q.id === "vp" ? "Yes, sir. I'll tell him." : "Yes, sir. I'll put out a statement right now.", "#e8ecf4", 2.8); } fin(q ? q.id : null); });
+      pr.then(function (c) { const q = L.filter(function (o) { return o.id === c; })[0]; if (q && PROT.active) { pz(q.run); say(ped, q.reply ? q.reply : q.id === "out" ? "Then you should go now, sir. They're not going to wait long." : q.id === "vp" ? "Yes, sir. I'll tell him." : "Yes, sir. I'll put out a statement right now.", "#e8ecf4", 2.8); } fin(q ? q.id : null); });
     };
     if (CBZ.sayThen) CBZ.sayThen(ped, line, show); else show(line);
   }
@@ -3977,15 +4012,15 @@
     PROT.tempT -= dt;
     if (PROT.tempT <= 0 && ms.stage !== "disperse") {
       PROT.tempT = 1;
-      M.temper(id, { top: boils(), rise: boilsAt() });
+      if (!PROT.duel) M.temper(id, { top: boils(), rise: boilsAt() });
       const R = whyNow();
-      if (R && PROT.why && R.key !== PROT.why.key && R.key !== "crisis") {
+      if (R && !PROT.duel && !causeOf(PROT.why) && PROT.why && R.key !== PROT.why.key && R.key !== "crisis") {
         // something new has happened while they stood here: it is on the boards within the minute
         PROT.why = R; PROT.slogans = slogansNow();
         M.setSlogans(id, PROT.slogans, PROT.slogans.map(chantOf));
         news("Protesters outside the White House are getting angrier over " + R.what + ".");
       }
-      if (!PROT.why || (R && PROT.why.key !== R.key && !WHY.some(function (q) { return q.key === PROT.why.key; }))) PROT.why = R;
+      if (!PROT.duel && !PROT.why || (R && PROT.why && !causeOf(PROT.why) && PROT.why.key !== R.key && !WHY.some(function (q) { return q.key === PROT.why.key; }))) PROT.why = R;
       // the dead among them who were killed by his people, or by him (somebody
       // run over by a car on the way here is a sad thing, not a reason)
       const dead = ms.slain | 0;
@@ -3998,11 +4033,12 @@
     const what = PROT.why ? PROT.why.what : "you", lost = M.ground(id);
     PROT.souls = ms.size;
     gateResponse(ms, dt);
-    for (const n of [1500, 20000]) if (ms.size >= n && ms.total > n && !PROT.told["n" + n] && ms.total !== ms.size) {
+    for (const n of [1500, 20000]) if (!PROT.duel && ms.size >= n && ms.total > n && !PROT.told["n" + n] && ms.total !== ms.size) {
       PROT.told["n" + n] = true;
       news(n === 1500 ? "Thousands protest outside the White House" + (what === "you" ? "" : " over " + what) : "Tens of thousands protest outside the White House");
     }
-    if (ms.stage === "rally" || ms.stage === "confront") {
+    const facing = PROT.duel && !PROT.duel.turned;                 // (it is each other they are looking at: city/standoff.js)
+    if (!facing && (ms.stage === "rally" || ms.stage === "confront")) {
       if (ms.mood === "angry" || ms.mood === "furious") {
         gateSays("angry", "Sir, it's the gate. They're pushing on the barricades and throwing things. They're angry about " + what + ".");
         if (!PROT.told.newsAngry) { PROT.told.newsAngry = true; news("Protesters throw bottles at officers outside the White House."); }
@@ -4030,9 +4066,9 @@
       why("cleared", "the people beaten off the street", 0.55); shock(-1.2);
       news("Police clear protesters from outside the White House.");
     }
-    tickUnheard(ms, T, dt);
-    chiefSays(ms);
-    tickRivals(ms, dt);
+    if (facing) { onHisWay(); if (!PROT.duel.pick && !theyHaveSomebody()) PROT.mute = (PROT.mute || 0) + dt; }
+    else { tickUnheard(ms, T, dt); chiefSays(ms); }
+    if (PROT.duel) { CBZ.standoff.tick(ms, T, dt); if (!PROT.active) return; } else tickRivals(ms, dt);
     if (lost > 0.3 && ms.stage === "confront" && ms.push > 0) racksGo(lost);
     if (CBZ.perimeter && CBZ.perimeter.yieldPen) CBZ.perimeter.yieldPen("execmansion", lost);
     if (CBZ.protection && CBZ.protection.giveGround) CBZ.protection.giveGround(lost);
@@ -4068,7 +4104,7 @@
       const holding = !PROT.breached && holdingGate(ms);
       if (PROT.storm) PROT.until = Math.max(PROT.until, T + sec(5));                  // they are in the house: nobody looks at the time
       if (!holding && !PROT.breached && curfewLive() && isNight() && policeLineWanted().want) { endProtest("dispersed"); return; }
-      if (PROT.mob && !ms) { PROT.mob = null; endProtest("end"); return; }
+      if (PROT.mob && !ms) { if (PROT.duel && CBZ.standoff.heir()) return; PROT.mob = null; endProtest("end"); return; }
       // people go home when they have said it. Angry people do not look at the time
       // (nor do people who are still waiting for somebody to come out)
       if (!holding && T >= PROT.until && !(ms && (ms.mood === "angry" || ms.mood === "furious" || heavy() > 0.12) && !PROT.breached)) { endProtest(PROT.fleeAfter ? "dispersed" : "end"); return; }
@@ -4088,16 +4124,29 @@
     // does one form?
     if (T - PROT.lastEval < sec(2)) return;
     PROT.lastEval = T;
-    if (T < PROT.cooldownUntil || C.kind === "vacant") return;
+    if (C.kind === "vacant") return;
     const a = anger(), h = clockHour(T);
-    if (a < 0.3 || h <= 7 || h >= 22) return;
-    const R = whyNow(), first = PROT.endedAt == null;
+    // two crowds who want the opposite of each other, whether or not anybody is angry at him (city/standoff.js)
+    if (playerPres() && CBZ.standoff && CBZ.standoff.due(T, h)) return;
+    if (T < PROT.cooldownUntil) return;
+    const R = whyNow(), first = PROT.endedAt == null, owed = R && /^owed:/.test(R.key) ? WHY.filter(function (q) { return q.key === R.key; })[0] : null;
+    if ((a < 0.3 && !owed) || h <= 7 || h >= 22) return;      // (people he made a promise to come however well the rest of the country likes him)
     if (!R) return;                                        // nobody comes about nothing
+    if (first && R.key === "crisis" && playerPres() && CBZ.standoff && CBZ.standoff.soon(T, h)) return;
     // they came, they were heard or they were not: the same people do not come
     // back for the same thing the same hour, unless the country is past patience
-    const fresh = R.t != null && (first || R.t > PROT.endedAt - pace(0.4));
+    const waited = R.key === "crisis" && PROT.crisisFor !== PROT.tookT;      // (what he inherited: those people have not been here yet, two others had the street)
+    const fresh = R.t != null && (first || R.t > PROT.endedAt - pace(0.4) || !!(owed && !owed.came)) || waited;
+    if (owed) owed.came = true;
     if (!first && !fresh && a < 0.6 && T - PROT.endedAt < pace(3)) return;
+    if (R.key === "crisis") PROT.crisisFor = PROT.tookT;
     startProtest(null, false, { why: R, here: first && T - PROT.tookT < sec(12) });
+  }
+  /* WHAT HIS CHIEF OF STAFF TELLS HIM ON THE FIRST MORNING: the news, whoever is really outside his gate, and the press. */
+  function firstBrief() {
+    const B = (crisis() || {}).chiefBrief, SO = CBZ.standoff; if (!B) return "";
+    const out = PROT.active ? PROT.duel ? "" : B.crowd : SO && SO.soon(now(), clockHour(now())) ? "And we've got two crowds getting together downtown. They can't stand each other, and it looks like they're both coming here." : "";
+    return [B.news, out, B.press].filter(Boolean).join(" ");
   }
 
   // ============================================================
@@ -4556,10 +4605,14 @@
     crowd: crowdRead,
     balcony: balconyRead,
     // what the Chief needs who brings him out to look at them (city/president_show.js)
+    // what city/standoff.js works with: this file's gate, its ledger, its clock and the voices round it
+    _gate: { prot: PROT, now: now, sec: sec, home: playerPres, curfew: curfewLive, crisis: crisis, nation: nation, chantOf: chantOf, pen: penPlan, start: function (o) { return startProtest(null, false, o); }, end: endProtest, across: acrossFrom, came: function (id, n, A, what) { theirsAndHis(id, n, false, A, what); },
+      gateTurn: function () { const p = PROT.pen || penPlan(); return { at: { x: p.at.x, z: p.at.z }, face: p.face, aspect: 1.35, bow: penBow(p), bar: gateBar() }; }, heavy: heavy, answered: function () { answered(0); }, order: gateOrder, says: gateSays, asks: gateAsks, say: say,
+      act: function (kind) { return polAct(kind, null); }, scandal: scandalUp, shock: shock, why: why, gassed: function () { ORD.gategas = now(); why("gas", "the tear gas at the gate", 0.35); } },
     _show: { prot: PROT, move: movePlayer, onBalcony: onBalcony, heavy: heavy, threeWays: threeWays, ways: threeOf, step: function () { const O = CBZ.presidentOffice; return O && O.frontStep ? O.frontStep("mansion") : null; } },
     protests: protestsRead,
     evacuate: evacuate,
-    crisis: crisis,
+    crisis: crisis, firstBrief: firstBrief,
     onCrisisAct: onCrisisAct,
     recentGateForce: recentGateForce,
     gateOrder: gateOrder, acrossFrom: acrossFrom, theirsAndHis: theirsAndHis,
@@ -4579,7 +4632,7 @@
       if (!gs || !gs.beats || !gs.beats[gs.i]) return false;
       const b = gs.beats[gs.i];
       if (CBZ.campaignUI && CBZ.campaignUI.clearDialogue) { try { CBZ.campaignUI.clearDialogue(); } catch (e) {} }
-      applyGateChoice((idx | 0) ? b.b : b.a);
+      applyGateChoice(b[["a", "b", "c"][idx | 0]] || b.a);
       return true;
     },
     // harness/test hooks only, not part of the public contract

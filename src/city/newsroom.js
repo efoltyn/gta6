@@ -578,7 +578,7 @@
     // from an otherwise unrecognised event.
     const own = d.headline || null;
     if (own && typeof own === "string" && own.length > 6 && !/logged|contract|accepted|completed|\+\$/i.test(own)) {
-      return push(own, { kind: d.breaking ? "breaking" : "story", cat: d.cat || "", key: "ev:" + t + ":" + own, hold: 60 });
+      return push(own, { kind: d.breaking ? "breaking" : "story", cat: d.cat || "", sub: d.sub || "", key: "ev:" + t + ":" + own, hold: 60 });
     }
     return false;
   }

@@ -109,8 +109,8 @@
     D: { id: "D", name: "Democrats", short: "Democratic", color: "blue" },
   };
   // how each ideology dresses on the street (city/mob.js)
-  const IDEO_COLOR = { com: 0xb01e1e, soc: 0xd2506a, dem: 0x1f4fa8, rep: 0xb3262c, ana: 0x1a1a1a, nazi: 0x2b2b2b, nat: 0x23365e, fas: 0x151515 };
-  const IDEO_PARTY = { rep: "R", nat: "R", fas: "R", nazi: "R", dem: "D", soc: "D", com: "D", ana: "D" };
+  const IDEO_COLOR = { com: 0xb01e1e, soc: 0xd2506a, dem: 0x1f4fa8, rep: 0xb3262c, ana: 0x1a1a1a, nazi: 0x2b2b2b, nat: 0x23365e, fas: 0x151515, mon: 0x4a2466 };
+  const IDEO_PARTY = { rep: "R", nat: "R", fas: "R", nazi: "R", mon: "R", dem: "D", soc: "D", com: "D", ana: "D" };
   function S() { return g.addressState || (g.addressState = { myParty: null, said: [], orders: [], acts: [], last: null, count: 0 }); }
   function congress() { const P = Pol(); try { return P && P.congress ? P.congress() : null; } catch (e) { return null; } }
   function parties() {
@@ -133,8 +133,8 @@
   function rivalParty() { const L = parties(); for (let i = 0; i < L.length; i++) if (!L[i].mine) return L[i]; return null; }
   // the people of the country, by what they believe: politics.js's eight
   // ideologies (share, loyalty to the President). Without the model, the
-  // same eight with the President's approval as everyone's loyalty.
-  const IDEO_FALLBACK = [["com", "Communists", 0.04], ["soc", "Socialists", 0.14], ["dem", "Democrats", 0.30], ["rep", "Republicans", 0.30], ["ana", "Anarchists", 0.03], ["nazi", "Neo-Nazis", 0.02], ["nat", "Nationalists", 0.12], ["fas", "Fascists", 0.05]];
+  // same nine with the President's approval as everyone's loyalty.
+  const IDEO_FALLBACK = [["com", "Communists", 0.04], ["soc", "Socialists", 0.14], ["dem", "Democrats", 0.29], ["rep", "Republicans", 0.29], ["ana", "Anarchists", 0.03], ["nazi", "Neo-Nazis", 0.02], ["nat", "Nationalists", 0.11], ["fas", "Fascists", 0.05], ["mon", "Monarchists", 0.03]];
   function groups() {
     const P = Pol();
     let L = [];
