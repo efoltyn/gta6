@@ -848,14 +848,14 @@
      ceiling and floor, and where the pixel governor stands. */
   CBZ.pixelState = function () {
     const m = machine(), cv = renderer.domElement || {}, now = typeof performance !== "undefined" ? performance.now() : Date.now();
-    let samples = 0, antialias = null;
-    try { const gl = renderer.getContext(); samples = gl.getParameter(gl.SAMPLES) | 0; antialias = !!gl.getContextAttributes().antialias; } catch (e) {}
+    let samples = 0;
+    try { const gl = renderer.getContext(); samples = gl.getParameter(gl.SAMPLES) | 0; } catch (e) {}
     const w = cv.width | 0, h = cv.height | 0, floor = PLAN.scaleFloor(m, qLevel), st = CBZ.qualityAutoStats || {};
     const r1 = function (v) { return Math.round(v * 10) / 10; };
     return {
       device: DEVICE, dpr: DPR, css: [m.w, m.h], hd: PLAN.hd(m), tier: qLevel, auto: !!CBZ.qualityAuto && !CBZ.qualityLocked,
       pixelRatio: renderer.getPixelRatio(), buffer: [w, h], megapixels: Math.round(w * h / 1000) / 1000,
-      samples: samples, antialias: antialias, bootAA: CBZ.bootAA || null, bufferMB: r1(PLAN.bytes(w * h, samples) / 1048576),
+      samples: samples, antialias: samples > 0, bootAA: CBZ.bootAA || null, bufferMB: r1(PLAN.bytes(w * h, samples) / 1048576),
       ceiling: PLAN.ratio(m, qLevel, 1), floor: PLAN.ratio(m, qLevel, floor), scale: Math.round(dynRes * 1000) / 1000, scaleFloor: Math.round(floor * 1000) / 1000,
       governor: {
         dwellS: Math.round(resDwell / 1000),
