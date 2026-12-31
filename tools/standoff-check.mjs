@@ -68,7 +68,7 @@ const SCENES = {
     const N = B[0].b.next(); fault(!N || N.a.label !== "Become king" || !N.c || N.c.label !== "Build wall", "what they get: " + (N && [N.a.label, N.c && N.c.label, N.b.label])); const s = W.S.state(); fault(s.right.warm !== true && !C.mob.get(s.right.id).warm, "they do not know he is with them");
     if (N && N.c) N.c.run(); const st = C.causes.state(); let ok = st.given.wall != null || st.owed.some((q) => q.w === "wall"); fault(!ok, "the wall was neither ordered nor promised");
     N.a.run(); let fight = null; const t0 = W.T; W.run(200, () => { const q = W.S.state(); if (!q) return true; if (q.fought && fight == null) fight = W.T - t0; });
-    console.log("  communists " + c0.toFixed(0) + " to " + c1.toFixed(0) + ", monarchists " + m0.toFixed(0) + " to " + m1.toFixed(0) + (fight != null ? "; the communists go for them after " + fight.toFixed(0) + " s" : "; the communists only shout")); fault(fight != null && fight < 8, "a fight the second he opened his mouth");
+    console.log("  communists " + c0.toFixed(0) + " to " + c1.toFixed(0) + ", monarchists " + m0.toFixed(0) + " to " + m1.toFixed(0) + (fight != null ? "; the communists go for them after " + fight.toFixed(0) + " s" : "; the communists only shout")); fault(fight != null && fight < 12, "a fight the second he opened his mouth");
     if (V) console.log(W.heads().join("\n"), "\n" + W.said.map((s) => s.who + ": " + s.line).join("\n"));
   },
   /* he takes no side */

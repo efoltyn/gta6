@@ -117,8 +117,8 @@
       return true;
     }
     const w = who(side), l = who(other(side)), wid = mobOf(side), lid = mobOf(other(side));
-    C().back(w.id, l ? l.id : null); m.stance(wid, true, true); m.temper(wid, { top: 0.34, itch: 0.0044 }); m.react("cheer", wid); m.hearten(wid, 0.4);
-    if (lid && here(m.get(lid))) { m.stance(lid, false, false); m.provoke(lid, 0.1, 0); m.temper(lid, { top: top(other(side)), rise: 0.007, itch: 0.0044 }); m.react("boo", lid); tell("d:mad", The(l) + " just heard what you said, sir. They're really angry."); }
+    C().back(w.id, l ? l.id : null); m.stance(wid, true, true); m.temper(wid, { top: 0.34, itch: 0.0044, wait: 12 }); m.react("cheer", wid); m.hearten(wid, 0.4);
+    if (lid && here(m.get(lid))) { m.stance(lid, false, false); m.provoke(lid, 0.1, 0); m.temper(lid, { top: top(other(side)), rise: 0.007, itch: 0.0044, wait: 12 }); m.react("boo", lid); tell("d:mad", The(l) + " just heard what you said, sir. They're really angry."); }
     k.prot.why = side === "gate" ? null : reason(d.gate);
     return true;
   }

@@ -780,6 +780,7 @@
   function temper(m, o) {
     if (o.top != null && isFinite(o.top)) m.top = clamp(+o.top, 0, 1);
     if (o.rise > 0) m.rise = +o.rise;
+    if (o.wait > 0) m.waitT = m.t + o.wait;              // (they have just heard something: this many seconds of shouting before anybody runs at anybody)
     if (o.itch > 0) m.itch = +o.itch;                    // (how fast the sight of the others across the road works them up, a second)
   }
   function tickTemper(m, dt) {
@@ -1314,7 +1315,7 @@
         if (c.thrA <= 0) { c.thrA = 0.35 + h01(stepN, 1, 3) * 1.1; throwAcross(a, b); } if (c.thrB <= 0) { c.thrB = 0.35 + h01(stepN, 2, 3) * 1.1; throwAcross(b, a); }
         // (not while the second of them is still coming up the street: the first thirty of eleven thousand went for the other crowd by themselves, and it
         // was over before anybody saw it. Two crowds, then the fight; and what each has to lose is counted from there: of two crowds of a size either can win)
-        if (!a.far && c.t > WARM && (a.mood >= 2 || b.mood >= 2) && a.size > a.total * 0.7 && b.size > b.total * 0.7 && !(a.scareT > 0) && !(b.scareT > 0)) {
+        if (!a.far && c.t > WARM && a.t > (a.waitT || 0) && b.t > (b.waitT || 0) && (a.mood >= 2 || b.mood >= 2) && a.size > a.total * 0.7 && b.size > b.total * 0.7 && !(a.scareT > 0) && !(b.scareT > 0)) {
           c.on = true; c.t = 0; front(c); for (const m of [a, b]) { m.men0 = m.agents.length; m.heart = Math.max(m.heart, 0.35 + 0.65 * m.anger) * (0.86 + 0.28 * h01(m.seed, 7, 99)); } note(a.support ? b : a, "clash", { foe: (a.support ? a : b).id });
           if (CBZ.cityPanicRaise) { try { CBZ.cityPanicRaise(c.x, c.z, 1.2); } catch (e) {} }
         }
