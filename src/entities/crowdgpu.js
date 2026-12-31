@@ -817,6 +817,7 @@
       ms: +(t1 - t0).toFixed(1),
     };
     for (let b = 0; b < rigs.length; b++) rigs[b].ch = null;   // the bake rigs are garbage now
+    if (CBZ.packImage) CBZ.packImage({ image: BAKE });         // (read once more, when the first crowd is drawn)
     return BAKE;
   });
   function drained(g) { return function () { const it = g.apply(this, arguments); let r; do r = it.next(); while (!r.done); return r.value; }; }      // (a page without config.js)

@@ -345,7 +345,7 @@
   const plain = (a) => a && !a.isInterleavedBufferAttribute && a.usage === STATIC && !a._cbzKeep && !a._cbzMake;
   function lookGeo(g, unseen, rest) {
     const A = g.attributes;
-    for (const k in A) { const a = A[k]; if (!plain(a)) continue; if (a._cbzQ) look(a._cbzQ, "q", 3, true, rest); else look(a, "array", a.itemSize, unseen, rest); }
+    for (const k in A) { const a = A[k]; if (!plain(a)) continue; if (a._cbzQ || a._cbzQn) look(a._cbzQ || a._cbzQn, "q", 3, true, rest); else look(a, "array", a.itemSize, unseen, rest); }
     if (g.index && plain(g.index)) look(g.index, "array", 1, unseen, rest);
   }
 
@@ -370,7 +370,7 @@
     // live use, including hidden rigs and houses behind the camera.
     if (live && h._cbzOn) h._cbzOn.liveTurn = turn;
     if (h._cbzTurn === turn) return; h._cbzTurn = turn;
-    const Q = h._cbzQ;
+    const Q = h._cbzQ || h._cbzQn;
     const a = h._cbzPkIndex && !h._cbzHeld ? h._cbzPkArr : h._cbzGO || h._cbzHeld || h._cbzPkIndex ? h._cbzArr : bare(h, "array");
     if (a) h._cbzBytes = a.byteLength;
     if (h._cbzZ) { sum.raw += h._cbzZ.n * h._cbzZ.T.BYTES_PER_ELEMENT; sum.z += h._cbzZ.z; }
@@ -624,7 +624,7 @@
       if (g && g.attributes) { for (const k in g.attributes) if (g.attributes[k]) worn.add(g.attributes[k]); if (g.index) worn.add(g.index); if (o.instanceMatrix) worn.add(o.instanceMatrix); if (o.instanceColor) worn.add(o.instanceColor); }
       if (g && g.attributes && !(o.isPiece !== true && o.userData && o.userData.dynamic) && (dark || !at || o.isInstancedMesh || farOff(o, g, at.x, at.z))) {
         const A = g.attributes;
-        for (const k in A) { const a = A[k]; if (!plain(a)) continue; if (a._cbzQ) now(a._cbzQ, "q", 3); else now(a, "array", a.itemSize); if (tired()) { yield; tired(true); } }
+        for (const k in A) { const a = A[k]; if (!plain(a)) continue; if (a._cbzQ || a._cbzQn) now(a._cbzQ || a._cbzQn, "q", 3); else now(a, "array", a.itemSize); if (tired()) { yield; tired(true); } }
         if (g.index && plain(g.index)) now(g.index, "array", 1);
         if (o.isInstancedMesh && (dark || !at)) { if (o.instanceMatrix && plain(o.instanceMatrix)) now(o.instanceMatrix, "array", 16); if (o.instanceColor && plain(o.instanceColor)) now(o.instanceColor, "array", o.instanceColor.itemSize); }
       }
