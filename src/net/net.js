@@ -264,6 +264,7 @@
      takes it on. When he is out his own town is as new, and he comes back into theirs. */
   let elsewhere = null;
   if (CBZ.onAlways) CBZ.onAlways(52.105, function () {
+    if (g.state === "title") elsewhere = null;           // (he gave that game up)
     if (g.state !== "playing") return;
     if (g.mode === "city") {
       if (!elsewhere || net.active || net.joining || CBZ.cardUp) return;
@@ -276,7 +277,7 @@
   net.rooms = loadRooms;
   net.connect = function (opts) {
     opts = opts || {};
-    net.joining = opts.first ? "host" : "guest"; last = opts; net.leaving = false;
+    net.joining = opts.first ? "host" : "guest"; last = opts; net.leaving = false; elsewhere = null;
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     const url = opts.url || proto + "//" + location.host + "/ws";
     net.name = opts.name || "Stranger"; net.url = url;
