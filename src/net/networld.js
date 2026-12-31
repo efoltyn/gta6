@@ -1048,9 +1048,9 @@
   function applyLots() {
     if (!waitingLots.size || performance.now() < nextLots) return;
     const A = CBZ.city?.arena, S = CBZ.structure, D = CBZ.cityDemolition;
-    if ((lotArena && lotArena !== A) || (lotWorld && lotWorld !== g.cityWorld)) { clearLots(); return; }
+    if ((lotArena && lotArena !== A) || (lotWorld && lotWorld !== g.townRun)) { clearLots(); return; }
     if (!A || !D || !S?.allLots) return;
-    lotArena = A; lotWorld = g.cityWorld;
+    lotArena = A; lotWorld = g.townRun;
     const lots = S.allLots();
     // Slice large towns over frames. Revisit missing lots even when a builder
     // fills a placeholder in place and the list itself never changes.

@@ -328,16 +328,17 @@
      later has his own houses take the same blows and finds the same holes. */
   const BLOWS = [], MAX_BLOWS = 260;
   let restoring = null, atHouses = false, blowArena = null, blowWorld = null;
-  // A new run may retain the same arena but replace its city ledger.
+  // A new run may keep the same arena. (Not by its ledger: a guest is handed another whenever
+  // the host's politics move, net/netnation.js, and lost every hole he had seen.)
   function bindBlows() {
     const arena = CBZ.city?.arena;
-    if ((blowArena && blowArena !== arena) || (blowWorld && blowWorld !== g.cityWorld)) {
+    if ((blowArena && blowArena !== arena) || (blowWorld && blowWorld !== g.townRun)) {
       BLOWS.length = 0;
       clearRounds();
       clearCuts();
     }
     blowArena = arena;
-    blowWorld = g.cityWorld;
+    blowWorld = g.townRun;
   }
   function cutRow(b, p, r, e, d, o) {
     const s = {};
