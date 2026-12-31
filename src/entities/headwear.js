@@ -1614,6 +1614,19 @@
     return { P, cover: { band: (a) => B(a) * UY, room: () => HA_HAIR } };
   }
 
+  /* A CROWN out of a party shop: a band of gold card round the brow and nine points cut into its upper edge, open at the top
+     with the hair standing in it. Stiff: it goes straight up and a little out, whatever the head under it does. */
+  function buildCrown(lod, form) {
+    const S = skullOf(form), P = parts(), far = !!lod, B = seat(S, 40, 26, 14), N = 9, per = far ? 2 : 6, n = N * per, A = turns(n), mid = (B(0) + B(PI)) / 2;
+    const tooth = (i) => 1 - Math.abs((i % per) / per * 2 - 1), top = (i) => 27 + 31 * tooth(i);
+    const wall = (i, k, o) => { const f = S.off(A[i], B(A[i]), 4), r = Math.hypot(f[0], f[2]) + 0.09 * k * top(i) + o; return [Math.sin(A[i]) * r, lerp(f[1], mid, 0.5 * k) + k * top(i), Math.cos(A[i]) * r]; };
+    const face = (o) => [0, 0.45, 1].map((k) => A.map((a, i) => wall(i, k, o)));
+    sheet(P("main"), S, face(0), OUTM, { fab: FAB.satin, wrap: true, sh: (i, j) => [0.86, 1, 1.1][j] });
+    sheet(P("main"), S, face(-0.9), (i, j, p) => [-p[0], 0, -p[2]], { fab: FAB.satin, wrap: true, sh: () => 0.7 });
+    if (!far) for (let t = 0; t < N; t++) { const i = t * per + per / 2, p = wall(i, 0.42, 0.8), z = V.norm([p[0], 0, p[2]]); stud(P(t % 2 ? "accent" : "metal"), S, p, z, 6, 3, 8, { fab: FAB.plain }); }
+    return { P, cover: { slice: [(a) => (B(a) - 6) * UY, (a) => (B(a) + 60) * UY] } };
+  }
+
   // A COOK'S HAT: a tall starched band, and the top gathered into it in pleats, blown up over it and sunk to one side
   function buildToque(lod, form) {
     const S = skullOf(form), P = parts(), far = !!lod, B = seat(S, 27, 12, -12), pl = 24, n = far ? 24 : pl * 4, A = turns(n), foot = A.map((a) => S.off(a, B(a), 3.2)), hb = 58, mid = (B(0) + B(PI)) / 2, G = [];
@@ -2246,6 +2259,7 @@
     flatcap: (l, f) => buildFlatcap(l, f),
     kerchief: (l, f) => buildKerchief(l, f),
     beret: (l, f, v) => buildBeret(l, f, v),
+    crown: (l, f) => buildCrown(l, f),
     durag: (l, f) => buildDurag(l, f),
     bandana: (l, f, v) => buildBandana(l, f, v),
     headband: (l, f) => buildHeadband(l, f),

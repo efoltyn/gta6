@@ -137,7 +137,7 @@ tick(3);   // NEWS ONE wires itself to the bus on its first poll
 // ---- 1. approval IS the groups ------------------------------------------------------
 Po._ensure();
 const groups = Po.groups();
-ok(groups.length === 8 && ["com", "soc", "dem", "rep", "ana", "nazi", "nat", "fas"].every((k) => groups.some((g) => g.id === k)), "eight ideological groups: " + groups.map((g) => g.name).join(", "));
+ok(groups.length === 9 && ["com", "soc", "dem", "rep", "ana", "nazi", "nat", "fas", "mon"].every((k) => groups.some((g) => g.id === k)), "nine ideological groups: " + groups.map((g) => g.name).join(", "));
 const pop = Po._state().pop, sumPeople = groups.reduce((a, g) => a + g.people, 0);
 ok(Math.abs(sumPeople - pop) <= 8, "their people sum to the country: " + sumPeople + " of " + pop);
 const wavg = groups.reduce((a, g) => a + g.share * g.loyalty, 0);
@@ -217,7 +217,7 @@ Po._setAll(12); Po._setInst("army", 25);
 let armed = null;
 for (let i = 0; i < 8 && !armed; i++) { nextDay(); Po._setAll(12); if (D._state().coupDay != null) armed = day; }
 ok(armed != null && D.status().army >= 75, "the Army's loyalty is dissent's army line and it reaches the coup: army " + D.status().army + ", troops on day " + armed);
-ok(D.status().leaderGroup && headlines().some((h) => / leads an? [a-zA-Z-]+ movement against the President$/.test(h)), "the movement's leader comes from the angriest group: " + headlines().filter((h) => /movement/.test(h)));
+ok(D.status().leaderGroup && D.status().log.some((e) => / leads an? [a-zA-Z-]+ movement against the President$/.test(e.text)), "the movement's leader comes from the angriest group: " + D.status().log.filter((e) => /movement/.test(e.text)).map((e) => e.text));
 // reset the country for the rest
 Po._setAll(55); for (const k of Po.INSTITUTIONS) Po._setInst(k, 85); D.reset(); pol.scandal = 0;
 Po._state().fx.investigation = null;

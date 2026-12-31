@@ -612,7 +612,8 @@
     m.name = "crowd-front"; m.userData.cgGear = 8 + cut; m.userData.cgSlot = S_FIXED;
     torso.add(m);
   }
-  const HATS = CBZ.stickLook ? [] : ["ballcap", "beanie"];
+  // (gearCode hatKind: 1 a cap, 2 a knitted one, 5 a paper crown, 6 a beret; 3 and 4 are shirt fronts, SHIRTS above)
+  const HATS = CBZ.stickLook ? [] : [["ballcap", 1], ["beanie", 2], ["crown", 5], ["beret", 6]];
   function hang(ch) {
     const HW = CBZ.headwear; if (!HW || !ch.neck) return;
     for (let k = 0; k < HATS.length; k++) {
@@ -620,10 +621,10 @@
         // These are independent meshes with a per-instance visibility bit.
         // The wearer path would re-cut hair under a hat we detach immediately.
         const lod = k || ch._hw || HAT ? 1 : 0;
-        const g = HW.build(HATS[k], { form: ch.headForm, lod, color: 0x808080 }); if (!g) continue;
+        const g = HW.build(HATS[k][0], { form: ch.headForm, lod, color: 0x808080 }); if (!g) continue;
         ch.neck.add(g);
         g.scale.setScalar(((ch.profile && ch.profile.headSize) || 0.6) / 0.6);
-        g.traverse(function (o) { if (o.isMesh) { o.visible = true; o.userData.cgGear = 9 + k; o.userData.cgSlot = S_GEAR; } });
+        g.traverse(function (o) { if (o.isMesh) { o.visible = true; o.userData.cgGear = 8 + HATS[k][1]; o.userData.cgSlot = S_GEAR; } });
         g.scale.multiplyScalar(1.03);
       } catch (e) { BAKE_WHY = "hat: " + (e && e.message); }
     }
@@ -1197,8 +1198,8 @@
       A.iLook2.array[o] = ix[4]; A.iLook2.array[o + 1] = ix[5]; A.iLook2.array[o + 2] = sgirth[i]; A.iLook2.array[o + 3] = sscale[i];
       A.iVel.array[o] = svx[i]; A.iVel.array[o + 1] = svz[i]; A.iVel.array[o + 2] = cutT; A.iVel.array[o + 3] = sgear[i] || lk.cut * 65536; A.iFade.array[k * 2] = fade; A.iFade.array[k * 2 + 1] = since;
     }
-    // (a helmet, a cap, a brim, one of the two real hats)
-    const hatted = function (g) { return (g & 49) !== 0 || g >= 65536 && g < 3 * 65536; };
+    // (a helmet, a cap, a brim, one of the real hats)
+    const hatted = function (g) { return (g & 49) !== 0 || g >= 65536 && (g < 3 * 65536 || g >= 5 * 65536); };
     const LIES = { down: 1, crawl: 1, proneCrawl: 1, rifleProne: 1 };
     function ground(i, Cl) {
       const P = blob.P; if (P.n >= P.cap) return; const k = P.n++, o = k * 4, A = P.A, s = sscale[i], lies = LIES[Cl.id] === 1 || Cl.lies && (srate[i] ? 0 : sph[i] > 0.6);
@@ -1364,16 +1365,17 @@
     return { gender: B.build, skin: lk.skin, outfit: lk.shirt, hairStyle: lk.style, heritage: lk.heritage || undefined };
   }
   function lookOf(id) { const l = LOOKS[id]; return l ? { build: BODIES[l.body].build, skin: l.skin, shirt: l.shirt, pants: l.pants, hair: l.hair, shoes: l.shoes, sleeve: l.sleeve, hairStyle: l.style, heritage: l.heritage, front: l.cut, civilian: l.civ, hatted: l.hat } : null; }      // (look(lookOf(id)) is id, on another machine too: net/networld.js)
-  function dressRig(ch, id) {
+  // `clad`: he has real clothes on that are the look's already (a uniform): only his hair is his own
+  function dressRig(ch, id, clad) {
     const lk = LOOKS[id]; if (!ch || !lk) return false;
-    try { if (CBZ.human && CBZ.human.dress) CBZ.human.dress(ch, { torso: lk.shirt, collar: lk.shirt, arms: lk.shirt, forearms: lk.sleeve, legs: lk.pants, shoes: lk.shoes }); } catch (e) {}
+    if (!clad) try { if (CBZ.human && CBZ.human.dress) CBZ.human.dress(ch, { torso: lk.shirt, collar: lk.shirt, arms: lk.shirt, forearms: lk.sleeve, legs: lk.pants, shoes: lk.shoes }); } catch (e) {}
     const R = CBZ.human && CBZ.human.regions ? CBZ.human.regions(ch) : null;
     if (R && CBZ.paintMesh) {
       const paint = function (list, hex) { if (list) for (let i = 0; i < list.length; i++) if (list[i]) CBZ.paintMesh(list[i], hex); };
       paint(R.hair, lk.hair);                       // (first: the scalp under it is shaded for its colour)
       if (CBZ.charHairSoon) CBZ.charHairSoon(ch, ch.child ? CBZ.charHairStyle(ch) : lk.style);
     }
-    if (CBZ.cityLookShape && !ch.child) CBZ.cityLookShape(ch, lookOf(id));      // (the cut of those clothes: city/outfits.js)
+    if (CBZ.cityLookShape && !ch.child && !clad) CBZ.cityLookShape(ch, lookOf(id));      // (the cut of those clothes: city/outfits.js)
     return true;
   }
 

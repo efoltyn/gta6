@@ -1201,7 +1201,8 @@
     /* A NAME IS AN OUTFIT, NOT A COLOUR. "leather", "waiter", "denim_jacket" went into the shirt as if they were
        a hex number: THREE does not know that colour and leaves it white, so the collector, the woman with the post,
        the maid and the man in the tuxedo all stood there in a white shirt and jeans. */
-    let named = typeof opts.outfit === "string" && CBZ.cityOutfitCatalog ? CBZ.cityOutfitCatalog()[opts.outfit] || null : null;
+    // (or the thing itself: a record with its colours, CBZ.cityUniform)
+    let named = opts.outfit && opts.outfit.colors ? opts.outfit : typeof opts.outfit === "string" && CBZ.cityOutfitCatalog ? CBZ.cityOutfitCatalog()[opts.outfit] || null : null;
     // A saved civilian outfit must not override the on-duty cast on the
     // first frame (including the deferred/mobile rig and the named cut).
     if (named && CBZ.cityDetailJob && CBZ.cityDetailJob(opts.job)) named = null;
