@@ -2111,24 +2111,43 @@
     return FC.idOf({ form, heritage: her, seed: c.face != null ? (c.face | 0) % 61 : (h >>> 20) % 61, weight: lean, years: c.years != null ? c.years | 0 : c.age >= 55 ? 2 : c.age >= 38 ? 1 : 0, paint: form !== "f" ? 0 : c.lip != null ? 2 + (lumOf(c.lip) < 0.22 ? 1 : 0) : [0, 0, 1, 1, 1, 2][(h >>> 5) % 6] });
   }
   const formId = (form) => FC.idOf({ form: HEAD_FORMS[form] ? form : "m", heritage: "white", seed: 61 });
-  /* A NEAR FACE IS ONE PERSON'S OWN: a megabyte and a half on the card, with all
-     it can do. The last few dozen stay; one that nobody has seen for some seconds
-     is let go of when there are more. */
-  const NEAR_FACES = new Map(), NEAR_KEEP = CBZ.deviceClass === "phone" ? 14 : 40, clockMs = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+  /* A NEAR FACE IS ONE PERSON'S OWN, with all it can do: a megabyte on the card,
+     some 300 KB here. Whoever turned about in a crowd had twenty of them a second
+     cut again, each one he had just seen. The card keeps the last FACES_DRAWN that
+     were seen; here they stay up to FACE_BYTES, those longest unseen go first. */
+  const PHONE = CBZ.deviceClass === "phone", NEAR_FACES = new Map(), FACES_DRAWN = PHONE ? 14 : 40, FACE_BYTES = (PHONE ? 28 : 96) * 1048576, clockMs = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+  let faceLook = 0;
   function nearFace(id) {
     let E = NEAR_FACES.get(id); if (E) return E;
     if (ASK && !ASK.face) wantFirst(function () { nearFace(id).skin(0); });
-    E = { id, K: FC.solve(id), seen: clockMs(), own: {}, get(k, make) {
+    E = { id, K: FC.solve(id), seen: clockMs(), drawn: false, bytes: -1, own: {}, get(k, make) {
         if (E.own[k]) return E.own[k];
-        const cut = function () { if (!E.own[k]) { const g = make(); g._shared = true; g._cbzFace = E; E.own[k] = g; } };
+        const cut = function () { if (!E.own[k]) { const g = make(); g._shared = true; g._cbzFace = E; E.own[k] = g; E.bytes = -1; } };
         CBZ.cutFirst(cut, () => CBZ.charParts(cut)); cut(); return E.own[k]; },
       skin: (shade) => E.get("skin" + shade, () => FC.head(id, 0, shade, 0)), brow: () => E.get("brow", () => FC.brows(id)), lash: () => E.get("lash", () => FC.lashes(id)),
       beard: (style) => E.get("beard" + style, () => beardOn(style, E.K.form, 0, id, true)) };
-    NEAR_FACES.set(id, E);
-    if (NEAR_FACES.size > NEAR_KEEP) { const now = E.seen; for (const [k, O] of [...NEAR_FACES].sort((a, b) => a[1].seen - b[1].seen)) { if (NEAR_FACES.size <= NEAR_KEEP || now - O.seen < 4000) break; for (const n in O.own) O.own[n].dispose(); NEAR_FACES.delete(k); } }
-    return E;
+    NEAR_FACES.set(id, E); facesTrim(); return E;
   }
-  function faceSeen() { const E = this.geometry && this.geometry._cbzFace; if (E) E.seen = clockMs(); }
+  function facesTrim() {
+    const now = clockMs(); if (now - faceLook < 500) return; faceLook = now;
+    const all = [...NEAR_FACES.values()].sort((a, b) => b.seen - a.seen); let drawn = 0, bytes = 0;
+    for (const E of all) {
+      const idle = now - E.seen >= 4000;
+      if (E.drawn && ++drawn > FACES_DRAWN && idle) { for (const n in E.own) E.own[n].dispose(); E.drawn = false; }      // (off the card: the next draw sends it again)
+      if (E.bytes < 0) E.bytes = faceBytes(E);
+      if ((bytes += E.bytes) > FACE_BYTES && idle) { bytes -= E.bytes; if (E.drawn) for (const n in E.own) E.own[n].dispose(); NEAR_FACES.delete(E.id); }
+    }
+  }
+  // what one face holds that nobody else does
+  function faceBytes(E) {
+    const met = new Set(); let n = 0; const add = (b) => { if (b && !met.has(b)) { met.add(b); n += b.byteLength; } };
+    for (const k in E.own) {
+      const g = E.own[k]; add(g.attributes.position.array); if (/^skin|^under/.test(k)) { add(g.attributes.normal.array); add(g.attributes.bodyFx.array); }      // (a beard, a hat and hair wear the shelf's own)
+      for (const w in g.morphAttributes) for (const a of g.morphAttributes[w]) if (a._cbzDelta) { add(a._cbzDelta.idx); add(a._cbzDelta.half); } else add(a.array);
+    }
+    return n;
+  }
+  function faceSeen() { const E = this.geometry && this.geometry._cbzFace; if (E) { E.seen = clockMs(); E.drawn = true; } }
   /* The skin of a head. tier: 0 near, 1 far, 2 middle; shade: what his life has
      painted into it: 1 a day's growth on the jaw (men only), 2 hard living, 3 that
      in the shadow of a hood, 4 years, 5 an old scar, 6 both; and 8 more for a
@@ -2249,7 +2268,7 @@
     if (h && h.geometry && h.geometry._shared) { fit(h, headGeometry(R.id, t, headShade(R), t ? R.look : 0)); if (rig.neck) neckWeights(rig.neck); }
     if (N) { showNow(N.near, t === 0); showNow(N.far, t === 2 && !(R.look & 1)); }
     if (t === 0) { const E = nearFace(R.id); fit(f.brow, E.brow()); fit(f.lashes, E.lash()); }
-    else { fit(f.brow, _noFace); fit(f.lashes, _noFace); } // hidden brows otherwise pin the entire private face after cache eviction
+    else { facesTrim(); fit(f.brow, _noFace); fit(f.lashes, _noFace); } // hidden brows otherwise pin the entire private face after cache eviction
     beardFit(rig);
     if (t === 0) facePose(rig, REST_POSE);
     if (rig._hw && CBZ.headwear) CBZ.headwear.faceDress(rig);

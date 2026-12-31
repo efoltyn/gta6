@@ -2624,7 +2624,7 @@
      more ways to move, after the face's (faces.js nods, twist). character.js neckWeights sets them with the neck's */
   const ON_NECK = { balaclava: 1, hijab: 1, hood: 1, shemagh: 1 };
   function onNeck(g, U) {
-    const p = g.attributes.position, q = g.attributes.normal, n = p.count, P = new Float32Array(n * 3), Q = new Float32Array(n * 3), M = g.morphAttributes, had = M.position || [], put = (a) => new THREE.BufferAttribute(a, 3), none = put(new Float32Array(n * 3));
+    const p = g.attributes.position, q = g.attributes.normal, n = p.count, P = new Float32Array(n * 3), Q = new Float32Array(n * 3), M = g.morphAttributes, had = M.position || [], put = FC.delta, none = put(new Float32Array(n * 3));
     for (let i = 0; i < n; i++) { P[i * 3] = p.getX(i); P[i * 3 + 1] = p.getY(i) - HC[1]; P[i * 3 + 2] = p.getZ(i); Q[i * 3] = q.getX(i); Q[i * 3 + 1] = q.getY(i); Q[i * 3 + 2] = q.getZ(i); }
     const [c, s] = FC.twist(P, Q, U);
     M.position = had.concat(FC.nods(P).map(put), put(c[0]), put(s[0])); M.normal = had.map(() => none).concat(none, none, none, put(c[1]), put(s[1]));

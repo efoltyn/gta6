@@ -19,6 +19,18 @@ function cbzHalfTables() {
   }
   cbzHalf.base = base; cbzHalf.shift = shift; cbzHalf.view = new Float32Array( 1 ); cbzHalf.bits = new Uint32Array( cbzHalf.view.buffer );
 }
+// n numbers as half floats, to the nearest (the bit under the last one kept is added). An expression kept
+// for later is kept as these (src/entities/faces.js headDelta): what the card is sent is then a copy.
+export function cbzHalves( from, out, n ) {
+  if ( cbzHalf.base === null ) cbzHalfTables();
+  const base = cbzHalf.base, shift = cbzHalf.shift, view = cbzHalf.view, bits = cbzHalf.bits;
+  for ( let i = 0; i < n; ++ i ) {
+    view[ 0 ] = from[ i ];
+    const f = bits[ 0 ], e = f >>> 23;
+    out[ i ] = base[ e ] + ( ( ( f & 0x007fffff ) + ( shift[ e ] < 24 ? 1 << ( shift[ e ] - 1 ) : 0 ) ) >> shift[ e ] );
+  }
+  return out;
+}
 function cbzMorphTexture( pool, geometry, width, height, layers ) {
   const a = geometry.morphAttributes, pos = a.position, norm = a.normal;
   if ( ! layers || ! pos || a.color || ( norm && norm.length !== layers ) ) return null;
@@ -33,15 +45,22 @@ function cbzMorphTexture( pool, geometry, width, height, layers ) {
   const stride = norm ? 8 : 4, plane = width * height * 4, size = plane * layers;
   const base = cbzHalf.base, shift = cbzHalf.shift, view = cbzHalf.view, bits = cbzHalf.bits;
   function scatter( b, out, start ) {
-    const sparse = b._cbzDelta, idx = sparse && sparse.idx, xyz = sparse ? sparse.xyz : b.array;
+    if ( b._cbzDelta ) {
+      const { idx, half } = b._cbzDelta;
+      for ( let k = 0, v = 0; v < idx.length; k += 3, v ++ ) {
+        const j = start + idx[ v ] * stride;
+        out[ j ] = half[ k ]; out[ j + 1 ] = half[ k + 1 ]; out[ j + 2 ] = half[ k + 2 ];
+      }
+      return;
+    }
+    const xyz = b.array;
     for ( let k = 0, v = 0; k < xyz.length; k += 3, v ++ ) {
-      const j = start + ( idx ? idx[ v ] : v ) * stride;
+      const j = start + v * stride;
       for ( let c = 0; c < 3; c ++ ) {
         const x = xyz[ k + c ];
         if ( x === 0 ) continue;
         view[ 0 ] = x;
         const f = bits[ 0 ], e = f >>> 23;
-        // (to the nearest: the bit under the last one kept is added)
         out[ j + c ] = base[ e ] + ( ( ( f & 0x007fffff ) + ( shift[ e ] < 24 ? 1 << ( shift[ e ] - 1 ) : 0 ) ) >> shift[ e ] );
       }
     }

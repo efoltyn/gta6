@@ -424,41 +424,41 @@
   function geometry(P, Q, uv, idx, R) {
     const g = new THREE.BufferGeometry(); g.setAttribute("position", attr(P, 3)); g.setAttribute("normal", attr(Q, 3)); g.setAttribute("uv", attr(uv, 2)); if (R) g.setAttribute("bodyFx", attr(R, 4, true)); g.setIndex(attr(idx, 1)); return g;
   }
-  // Most vertices don't move in any one expression. Keep the exact Float32
-  // triples that do. WebGL can scatter them straight into the upload. Other
-  // readers (raycasts, editing a wound, cloning a head) get a normal writable
-  // array on first use. Inspect the bits so negative zero survives too.
+  // Most vertices don't move in any one expression. Keep the ones that do, as
+  // the half floats the card is sent (tools/three/morph-texture.js copies them).
+  // Other readers (raycasts, editing a wound, cloning a head) get a normal
+  // writable array on first use.
   function setDense(array) {
     this._cbzDelta = null;
     Object.defineProperty(this, "array", { value: array, writable: true, enumerable: true, configurable: true });
     return array;
   }
   function readDense() {
-    const { idx, xyz } = this._cbzDelta, out = new Float32Array(this.count * 3);
+    const { idx, half } = this._cbzDelta, out = new Float32Array(this.count * 3), at = THREE.DataUtils.fromHalfFloat;
     for (let i = 0, j = 0; i < idx.length; i++, j += 3) {
       const o = idx[i] * 3;
-      out[o] = xyz[j]; out[o+1] = xyz[j+1]; out[o+2] = xyz[j+2];
+      out[o] = at(half[j]); out[o+1] = at(half[j+1]); out[o+2] = at(half[j+2]);
     }
     return setDense.call(this, out);
   }
   const deltaArray = { get: readDense, set: setDense, configurable: true, enumerable: true };
-  let changed = new Uint16Array(0), cornerPair;
+  let changed = new Uint16Array(0), halves = changed, cornerPair;
   function headDelta(a) {
-    const n = a.length / 3, bits = new Uint32Array(a.buffer, a.byteOffset, a.length);
+    const n = a.length / 3;
     if (n > 65535) return attr(a.slice(), 3);
-    if (changed.length < n) changed = new Uint16Array(n);
+    if (changed.length < n) { changed = new Uint16Array(n); halves = new Uint16Array(n * 3); }
+    THREE.cbzHalves(a, halves, n * 3);
     let size = 0;
     for (let i = 0, j = 0; i < n; i++, j += 3)
-      if (bits[j] | bits[j+1] | bits[j+2]) changed[size++] = i;
-    if (size * 14 >= a.byteLength) return attr(a.slice(), 3);
-    const idx = changed.slice(0, size), xyz = new Float32Array(size * 3);
+      if ((halves[j] | halves[j+1] | halves[j+2]) & 0x7fff) changed[size++] = i;
+    const idx = changed.slice(0, size), half = new Uint16Array(size * 3);
     for (let i = 0, j = 0; i < size; i++, j += 3) {
       const o = idx[i] * 3;
-      xyz[j] = a[o]; xyz[j+1] = a[o+1]; xyz[j+2] = a[o+2];
+      half[j] = halves[o]; half[j+1] = halves[o+1]; half[j+2] = halves[o+2];
     }
     const b = attr(undefined, 3);
     b.count = n;
-    b._cbzDelta = { idx, xyz };
+    b._cbzDelta = { idx, half };
     Object.defineProperty(b, "array", deltaArray);
     return b;
   }
@@ -470,8 +470,9 @@
     for (const w of m.does) yield corners(w[0], w[1], m.L, m.K.U, cornerPair);
   }
   // rest: [P, Q]; ways: the same for each of DO. The neck's three come first in every moving part, so one influence is one thing everywhere; its two for a turn stand last, on the skin alone
-  function moving(g, rest, ways, neck, turn, packed) {
-    const n = rest[0].length, delta = packed ? headDelta : (a) => attr(a, 3);
+  const PACKED = CBZ.deviceClass === "phone", delta = PACKED ? headDelta : (a) => attr(a, 3);
+  function moving(g, rest, ways, neck, turn) {
+    const n = rest[0].length;
     const zero = delta(new Float32Array(n)), mp = neck || [zero, zero, zero], mn = [zero, zero, zero];
     const sub = (a, b) => { for (let i = 0; i < n; i++) a[i] -= b[i]; return delta(a); };
     for (const w of ways) { mp.push(sub(w[0], rest[0])); mn.push(sub(w[1], rest[1])); }
@@ -501,10 +502,10 @@
   function head(id, tier, shade, look) {
     const g = GRADE[tier], L = layout(g);
     if (!g) {
-      const m = moves(id), K = m.K, c = (w) => corners(w[0], w[1], L, K.U), rest = c(m.rest), G = geometry(rest[0], rest[1], L.uv.slice(), L.idx.slice(), record(K, L, shade | 0));
-      const packed = CBZ.deviceClass === "phone";
-      const neck = nods(rest[0], (i) => KIND[L.half[L.src[i]]] === 2).map((d) => packed ? headDelta(d) : attr(d, 3));
-      moving(G, rest, packed ? headWays(m) : m.does.map(c), neck, twist(rest[0], rest[1], K.U), packed);
+      const m = moves(id), K = m.K, c = (w) => corners(w[0], w[1], L, K.U), rest = c(m.rest), G = geometry(rest[0], rest[1], L.uv, L.idx, record(K, L, shade | 0));      // (the same places on the picture, the same corners in every head: one array, a buffer each)
+      const neck = nods(rest[0], (i) => KIND[L.half[L.src[i]]] === 2).map(delta);
+      G.attributes.uv._cbzNoPack = G.index._cbzNoPack = true;
+      moving(G, rest, PACKED ? headWays(m) : m.does.map(c), neck, twist(rest[0], rest[1], K.U));
       return boxed(G);
     }
     const K = solve(id), P = K.P.slice(), [a0, b0] = look & 1 ? [0, 0] : lidRest(K); for (const [k, w] of [["shut", look & 1 ? 1 : 0], ["half", Math.min(1, a0 * 2)], ["squint", b0], ["jaw", look & 2 ? 0.55 : 0], ["fear", look & 2 ? 0.6 : 0]]) if (w) { const W = wayOf(K, k); for (let j = 0; j < W.idx.length; j++) { const v = W.idx[j]; if (v < N) for (let a = 0; a < 3; a++) P[v * 3 + a] += W.d[j * 3 + a] * w; } }
@@ -707,11 +708,11 @@
     const E = whole(K.P, layout(0), K.off), F = whole(B, layout(0), null), L = layout(0).left, P = new Float32Array(n * 3), go = (D1, scale) => { const A = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const right = p.getX(i) >= 0; for (let k = 0; k < 3; k++) { const v = bind[i * 6 + k], w = bind[i * 6 + 3 + k], o = (right ? v : L[v]) * 3; A[i * 3] += w * D1[o] / scale[0]; A[i * 3 + 1] += w * D1[o + 1] / scale[1]; A[i * 3 + 2] += w * D1[o + 2] / scale[2]; } } return A; };
     const D0 = new Float32Array(E.length); for (let i = 0; i < D0.length; i++) D0[i] = E[i] - F[i]; const A = go(D0, K.U); for (let i = 0; i < n; i++) { P[i * 3] = p.getX(i) + A[i * 3]; P[i * 3 + 1] = p.getY(i) + A[i * 3 + 1]; P[i * 3 + 2] = p.getZ(i) + A[i * 3 + 2]; }
     const G = new THREE.BufferGeometry(); for (const k in g.attributes) if (k !== "position") G.setAttribute(k, g.attributes[k]); G.setAttribute("position", attr(P, 3)); G.setIndex(g.index); G.userData = Object.assign({}, g.userData);
-    if (alive) { G.morphTargetsRelative = true; G.morphAttributes.position = CARRY.map((k) => { const q = change(k), D1 = new Float32Array(E.length); for (let j = 0; j < q.idx.length; j++) { const v = q.idx[j]; if (v >= N) continue; const l = L[v] * 3, o = v * 3; D1[l] = -q.d[j * 3]; D1[l + 1] = q.d[j * 3 + 1]; D1[l + 2] = q.d[j * 3 + 2]; D1[o] = MID[v] ? 0 : q.d[j * 3]; D1[o + 1] = q.d[j * 3 + 1]; D1[o + 2] = q.d[j * 3 + 2]; } return attr(go(D1, K.U), 3); }); }
+    if (alive) { G.morphTargetsRelative = true; G.morphAttributes.position = CARRY.map((k) => { const q = change(k), D1 = new Float32Array(E.length); for (let j = 0; j < q.idx.length; j++) { const v = q.idx[j]; if (v >= N) continue; const l = L[v] * 3, o = v * 3; D1[l] = -q.d[j * 3]; D1[l + 1] = q.d[j * 3 + 1]; D1[l + 2] = q.d[j * 3 + 2]; D1[o] = MID[v] ? 0 : q.d[j * 3]; D1[o + 1] = q.d[j * 3 + 1]; D1[o + 2] = q.d[j * 3 + 2]; } return delta(go(D1, K.U)); }); }
     return bounds(G, alive ? 0.08 : 0);
   }
   // the jaw open by w (1 all the way): what hangs on it, as a matrix in the head's units
   function jawTurn(m, K, w) { const [y0, z0, a0] = D.jaw, a = a0 * w, c = Math.cos(a), s = Math.sin(a), Uy = K.U[1], Uz = K.U[2], dy = y0 / Uy - 0.30, dz = z0 / Uz; m.set(1, 0, 0, 0, 0, c, -s * Uz / Uy, dy - c * dy + s * Uz / Uy * dz, 0, s * Uy / Uz, c, dz - s * Uy / Uz * dy - c * dz, 0, 0, 0, 1); return m; }
 
-  CBZ.faces = { lidRest, DOWN, widest, bounds, carry, CARRY, nods, twist, crowdEyes, eyesAt, teethZ, painted, solid, level, record, hooks, head, brows, lashes, hairs, eyeball, ballAt, eyeCanvas, teeth, jawTurn, moves, pins, onPin, lidEdge, EYE_MAP, IRIS, D, N, COUNT, KIND, FORM, HER: HID, idOf, partsOf, midOf, farOf, solve, layout, whole, normals, corners, lidWays, wayOf, change, DO, AT, under, bytes, M0, SHUT, MID, dice, gs, sm, cl, lerp };
+  CBZ.faces = { delta, lidRest, DOWN, widest, bounds, carry, CARRY, nods, twist, crowdEyes, eyesAt, teethZ, painted, solid, level, record, hooks, head, brows, lashes, hairs, eyeball, ballAt, eyeCanvas, teeth, jawTurn, moves, pins, onPin, lidEdge, EYE_MAP, IRIS, D, N, COUNT, KIND, FORM, HER: HID, idOf, partsOf, midOf, farOf, solve, layout, whole, normals, corners, lidWays, wayOf, change, DO, AT, under, bytes, M0, SHUT, MID, dice, gs, sm, cl, lerp };
 })();
