@@ -807,7 +807,7 @@
       if (t._cbzStay || t.isDataTexture && !hasPixels(t.image)) continue;                 // (a sheet somebody writes into on the card itself: entities/pedinstance.js, or one the card has alone)
       if (p.__cbzUsed >= since || t._cbzSawX === undefined) { const q = whereAt(p.__cbzUsed); t._cbzSawX = q ? q[1] : cx; t._cbzSawZ = q ? q[2] : cz; }
       const d = dimsOf(t, p), px = d[0] * d[1], m = px * (isSmall(R, t) ? 1 : 4) * (mips(t) ? 4 / 3 : 1) / 1048576; n++; all += m;
-      if (px >= 16384 && p.__cbzUsed >= since && mayBeSmall(R, t, p, now)) big.push([m, w]);
+      if (px >= 16384 && mayBeSmall(R, t, p, now)) big.push([m, w]);
       if (!px || px > SHELF_MAX || !(p.__cbzUsed < soonF)) continue;
       if (t._cbzRich === t.version && !(own(t) === 1 || own(t) === 2 && !(t._cbzPaintMs > 4))) { stuck += m; continue; }
       // A long sightline can make the last camera position a poor guess for
