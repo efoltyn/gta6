@@ -123,6 +123,7 @@
       D[(S.y + y) * AW + S.x + x] = Math.max(0, Math.min(255, Math.round(255 * (0.5 - s / (2 * REACH)))));
     }
     P.map.image.data = D; P.map.needsUpdate = true;
+    if (CBZ.packImage) { clearTimeout(P.rest); P.rest = setTimeout(function () { CBZ.packImage(P.map); }, 10000); }      // (a street nobody has walked down yet)
     return S;
   }
 
