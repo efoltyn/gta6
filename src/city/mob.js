@@ -1318,6 +1318,8 @@
       // whatever else lies about: a gun nobody has picked up yet
       if (hot && going < 3 && CBZ.cityDrops && CBZ.cityNearestDrop) for (let k = 0; k < CBZ.cityDrops.length && going < 3; k++) {
         const d = CBZ.cityDrops[k]; if (!d || d._taking || d._claimedBy || !(d.ammo > 0)) continue;
+        // (the last one who had it lies on top of it: for a while nobody wants to be the next. One pistol had fifty of them shot in three minutes)
+        if (d.body && d.body._mob && d.body.dead && d.t < 20) continue;
         const e = menNear(m, null, { pos: d }, 9, 1)[0]; if (!e || e.p.armed || atmp[e.i] < 0.25 || keepOut(m, d.x, d.z).moved || pressAt(m, d.x, d.z, 6, 4) < 4) continue;      // (in the press, not alone under the eyes of ten officers: one after another they went out for the same pistol)
         sendFor(e.p, d.x, d.z); going++;
       }
@@ -1363,8 +1365,8 @@
       p._gunT = CLOCK + 2; const q = p.rage ? null : nearestSecurityRig(p.pos.x, p.pos.z, 14); if (q && able(p) && aact[i] !== ACT.flee) runFrom(i, p, q.pos.x, q.pos.z, 2.5); return;
     }
     if (p._gunOn != null) {
-      const q = p.rage; if (hot && q && q === p._gunOn && !q.dead && !lying(q) && CLOCK - p._gunT < 4) return;
-      if (p.rage === p._gunOn) { p.rage = null; if (p.state === "fight") p.state = "walk"; } p._gunOn = null; p._gunT = CLOCK + 1.5 + 4 * h01(i, stepN, 185); return;
+      const q = p.rage; if (hot && q && q === p._gunOn && !q.dead && !lying(q) && CLOCK - p._gunT < 2.5) return;
+      if (p.rage === p._gunOn) { p.rage = null; if (p.state === "fight") p.state = "walk"; } p._gunOn = null; p._gunT = CLOCK + 3 + 5 * h01(i, stepN, 185); return;
     }
     if (!hot || p.rage || p._gunT > CLOCK || !free(i, p)) return;
     const q = nearestSecurityRig(p.pos.x, p.pos.z, 40); if (!q) return;
@@ -3019,7 +3021,8 @@
   function massacred(m) {
     const n = Math.max(m.slain | 0, m.dead | 0) - (m.gunDead | 0);      // (who was shot with a gun in his hands is no massacre)
     if (m.slainT == null || m.t - m.slainT > 60) { m.slainT = m.t; m.slain0 = n; }
-    return n - m.slain0 >= MASSACRE;
+    // (ten dead send four hundred people home. Thirty thousand who have the police on the run are not all there to see it)
+    return n - m.slain0 >= MASSACRE * (lostGuns(m) > 0 ? clamp(1 + Math.log2(m.size / 3400), 1, 4) : 1);
   }
   function scare(m, x, z) {
     const K = SCARE[m.mood], A = m.agents, B = CBZ.cityBrain, first = !(m.t - (m.thinT != null ? m.thinT : -1e9) < 30);
