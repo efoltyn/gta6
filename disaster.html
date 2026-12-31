@@ -668,7 +668,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      Runtime deps (markCollidersDirty, queryCollidersNear, propNearestSeat) are
      all resolved inside the per-frame driver, never at parse. -->
 <script src="src/systems/loosebody.js?v=doors1229"></script>
-<script src="src/world/carfx.js?v=real1227+mem1220b+crash4+cityoptics1"></script>
+<script src="src/world/carfx.js?v=soak1231e+mem1220b+crash4+cityoptics1"></script>
 <script src="src/world/cellblock.js?v=real1228"></script>
 <!-- crates.js/props.js moved below systems/pieces.js (F7): both now call
      CBZ.spawnPiece at parse time, so they must load after chunks.js/
@@ -700,7 +700,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
   <script src="src/entities/salute.js?v=phone1222a"></script>
   <script src="src/entities/headwear.js?v=cause1231+liftoff1+speed2+saf1230"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
-  <script src="src/entities/jewelry_kit.js?v=real1228+mem1220b+freedom1226"></script>
+  <script src="src/entities/jewelry_kit.js?v=soak1231e+mem1220b+freedom1226"></script>
   <!-- sunglasses FITTED to the head they are worn on (every pair: bling, the detail kit, the portrait, warlord); after character.js + jewelry_kit.js (its street environment) -->
   <script src="src/entities/eyewear.js?v=shelf1228+motion1226+saf1230"></script>
   <!-- the wristwatch: every body's left wrist (by role) + the FP arm's; after character.js + fphands.js -->
@@ -709,7 +709,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
   <script src="src/entities/hats.js?v=stick1103"></script>
   <!-- the jewellery library (watches, bracelets, chains + pendants, rings, earrings, grills): after hats.js (its modelling kit) and jewelry_kit.js (the metals' environment) -->
   <script src="src/entities/jewels.js?v=gauges1227"></script>
-  <script src="src/entities/stickman.js?v=real1228+ride3"></script>
+  <script src="src/entities/stickman.js?v=soak1231e+ride3"></script>
   <!-- WHAT A BODY WEIGHS, and therefore what a punch to it is worth. Every
        melee site in the game handed the ATTACKER's own number straight to the
        target, so a fist did the same to a 190 kg silverback as to a 62 kg
@@ -784,7 +784,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- a hurt man's own hands (ribs, a sling, on his knees), and hands on a litter -->
 <script src="src/entities/hurtposes.js?v=real1227"></script>
 <script src="src/entities/meleeposes.js?v=shake1233+motion1226+speed2"></script>
-<script src="src/entities/officerbody.js?v=real1228"></script>
+<script src="src/entities/officerbody.js?v=soak1231e"></script>
 <script src="src/systems/verbs_strike.js?v=law1230+beach1207+fall1208+mem1220e+career1226+shops1226+motion1226+speed2"></script>
 <script src="src/systems/wrestle.js?v=robhand"></script>
 <script src="src/entities/riflefight.js?v=h2h1225"></script>
@@ -1171,7 +1171,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- THE SHAFT IS SHARED: world/groundshaft.js owns every hole in the ground
      (survival sinkholes today, CITY_SINKHOLES tomorrow). Must precede
      systems/disasters.js so the roster finds CBZ.groundShaft at load. -->
-<script src="src/world/groundshaft.js?v=smoke1224c+grass1206+impact1220b+real78768a"></script>
+<script src="src/world/groundshaft.js?v=soak1231e+grass1206+impact1220b+real78768a"></script>
 <!-- THE SINKHOLE EVENT (warning, cover collapse, calving, what goes in) reads
      the shaft through CBZ.groundShaftKit, so it loads right after it. -->
 <script src="src/world/sinkhole.js?v=perf1222zf+real78656d"></script>
@@ -1652,7 +1652,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      demand ladder: a mugger, a doorman, a corner crew, a guard asking first).
      peds.js think() yields to it; nothing runs at parse. -->
 <script src="src/city/ladder.js?v=case1230+ten1209-nb7"></script>
-<script src="src/entities/pedinstance.js?v=flick1230+phone3+pop1209+mem1220e+mem1220j+ride1+ride2+liftoff1+reentry1+pageblit1+pane1230+recover1+court3+turn1230"></script>
+<script src="src/entities/pedinstance.js?v=soak1231e+phone3+pop1209+mem1220e+mem1220j+ride1+ride2+liftoff1+reentry1+pageblit1+pane1230+recover1+court3+turn1230"></script>
 <!-- THE BLENDER PEOPLE: the nearest peds wear real skinned bodies (MakeHuman CC0 pack, assets/people) driven by their own procedural rig; after pedinstance.js (it hands rigs back) and character.js (facePose) -->
 <script src="src/entities/people.js?v=law1230+corpse1213"></script>
 <!-- Occupied structures: floors, a role per floor, access control, boss/VIP
@@ -1738,7 +1738,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- city/enginebay.js: the hood cut out of the body and the engine bay under it.
      Before crashdeform.js, whose crashes open it. -->
 <script src="src/city/enginebay.js?v=case1230+warm1222+crash4+pole1229+rider1231"></script>
-<script src="src/city/crashdeform.js?v=case1230+mem1220b+mem1220j+front1220+engine1222222+blast1224+crash3+pole1229+rider1231"></script>
+<script src="src/city/crashdeform.js?v=soak1231e+mem1220b+mem1220j+front1220+engine1222222+blast1224+crash3+pole1229+rider1231"></script>
 <!-- the lamps, mirrors, bumpers, doors and wheels a crash takes off, as you see them. After crashdeform.js. -->
 <script src="src/city/crashburst.js?v=real1228"></script>
 <script src="src/city/crashcabin.js?v=2"></script>
@@ -1875,7 +1875,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      (callers fall back to their snap) · ?cfg_COLLAPSE_FRAGMENTS=0 (chunks
      turn to dust instead of pieces) · ?cfg_COLLAPSE_SKIN=0 (no wound dressing). -->
 <script src="src/city/collapse.js?v=land1230+rubblecol1214+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i+mem1220j+mem1220n+real78656d+recover1+mp1231"></script>
-<script src="src/systems/strike.js?v=strike1013m"></script>
+<script src="src/systems/strike.js?v=soak1231e"></script>
 <script src="src/city/roomfire.js?v=haze1224b"></script>
 <script src="src/city/structural.js?v=land1230+mp1231"></script>
 <!-- CITY TORNADO: Rankine vortex, EF0-EF5, roof-first structural damage,
@@ -2083,7 +2083,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      near you, plus its real catalog stock as the real item models, buyable
      where they stand. After shops.js (it calls CBZ.cityShopAcquire), itemassets.js (the
      models), interactions.js (the verbs) and worldmap.js (addLandmass). -->
-<script src="src/city/storegoods.js?v=20261230k+shops1226+motion1226+convoy1229"></script>
+<script src="src/city/storegoods.js?v=soak1231e+shops1226+motion1226+convoy1229"></script>
 <!-- THE CAR DEALER (city/dealership.js): the cars on a dealer's floor are its
      stock, each with its price on a sticker in the windscreen, bought (or
      financed) standing at it. After buildings.js (CBZ.cityShowroomCars),

@@ -195,7 +195,7 @@
      per source and marked shared so a shaft's dispose never frees it. A clone,
      never the original: CBZ.cmat caches by colour, and the pavement can be the
      same object as a pair of trousers. world/sinkhole.js uses the same one. */
-  const exClones = new Map();
+  const exClones = new WeakMap();
   function exemptClone(m) {
     if (!m || (m.defines && m.defines.CBZ_NOMASK)) return m;
     let c = exClones.get(m);

@@ -1849,7 +1849,7 @@
   // Persistent charred helicopter wrecks (bounded LRU cap = 4; cleanly disposed on reset)
   const HELI_WRECK_CAP = 4;
   const heliWrecks = [];
-  const _wCharCache = new Map();
+  const _wCharCache = new WeakMap();
   let _wEmberMat = null, _wMetalMat = null;
   function wreckCharMat(src) {
     if (!src) {
