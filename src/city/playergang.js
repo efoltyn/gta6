@@ -1858,7 +1858,7 @@
     }
     // "You hiring?" was a question nobody could answer: that a man can have people of his own he learns from the first who asks
     if (!memb()) { let w = null, wd = 5; for (const p of CBZ.cityPeds || []) { if (!p || !((p.wantsWork || 0) > 0) || p._pgAsk || p.gang || isMember(p) || !near(p, wd)) continue; wd = dist(p.pos, P.pos); w = p; }
-      if (w) { facePlayer(w, 1); return { name: "", set: [{ id: "pg-hire", label: "Ask price", fn: function () { ask(w); w.wantsWork = 0; } }, { id: "pg-hire-no", label: "Reject", fn: function () { w.wantsWork = 0; say(w, pick(["Alright. You know my face.", "Another time, then."]), 2.2); } }] }; } }
+      if (w) { facePlayer(w, 1); return { name: "", set: [{ id: "pg-hire", label: "Ask price", fn: function () { ask(w); w.wantsWork = 0; } }, { id: "pg-hire-no", label: "Reject", fn: function () { w.wantsWork = 0; say(w, pick(["Alright. You know my face.", "Maybe another time."]), 2.2); } }] }; } }
     let who = null, bd = 4.6; for (const p of CBZ.cityPeds || []) { if (!p || !p._pgAsk || !askLive(p) || isMember(p) || p.rage) continue; const d = dist(p.pos, P.pos); if (d < bd) { bd = d; who = p; } }
     if (who) return { name: who.nameKnown ? who.name : "", set: [{ id: "pg-pay", label: "Pay " + money(who._pgAsk.price), fn: function () { if (who._pgAsk && who._pgAsk.deal) dealPay(who); else pay(who); } }, { id: "pg-pay-no", label: "Reject", fn: function () { who._pgAsk = null; say(who, pick(["Then ask somebody else.", "Your loss."]), 2.2); } }] };
     if (prospecting && !memb() && !jumpedIn && !workContract) {

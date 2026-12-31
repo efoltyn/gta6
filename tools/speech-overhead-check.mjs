@@ -41,9 +41,9 @@ vm.runInContext(readFileSync(join(ROOT, "src/systems/speech.js"), "utf8"), sandb
 const S = CBZ.speech;
 const ped = (x, z, name) => ({ pos: new V3(x, 0, z), name });
 
-check("few words keeps a short line", S.few("Get out of my face."), "Get out of my face.");
-check("few words cuts to whole sentences", S.few("You owe me. I want it by tonight, or your cousin finds out what you did last week."), "You owe me.");
-check("few words: an unbreakable ramble is dropped", S.few("x".repeat(90)), "");
+check("a short line is one breath", S.pieces("Get out of my face.").join("|"), "Get out of my face.");
+check("a long one is cut between sentences, and nothing is lost", S.pieces("You owe me. I want it by tonight, or your cousin finds out what you did last week. I mean it.").join("|"), "You owe me. I want it by tonight, or your cousin finds out what you did last week.|I mean it.");
+check("a sentence longer than a breath is still said", S.pieces("If you ever see that guy again tell him I still have his jacket and I am not giving it back to him").join(" ").length, 98);
 check("words strips Name: and quotes", S.words('Marcus: "Yard is open."', { name: "Marcus" }), "Yard is open.");
 check("the player does not narrate himself", S.say(CBZ.player, "I should find a car."), false);
 check("third-person narration is dropped", S.say(ped(1, -4, "Marcus"), "Marcus backs off."), false);

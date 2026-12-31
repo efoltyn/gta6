@@ -107,8 +107,8 @@
     return "";
   }
   const BOTH = { deal: 1, pact: 1, nonagg: 1, border: 1 };
-  const SAID = { deal: "We take the tariffs off each other", pact: "If one of us is attacked, the other comes", nonagg: "Neither of us attacks the other", border: "The border stays where it is" };
-  const WROTE = { deal: "Free trade both ways", pact: "A defense pact", nonagg: "Neither attacks the other", border: "The border stays as it is" };
+  const SAID = { deal: "We drop the tariffs on each other", pact: "If one of us gets attacked, the other one helps", nonagg: "We agree not to attack each other", border: "The border stays where it is" };
+  const WROTE = { deal: "Free trade between us", pact: "A defense pact", nonagg: "We agree not to attack each other", border: "The border stays as it is" };
   function list(a) { return a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; }
   // out loud, by the one to the other
   function say(S, terms, sp, li) {
@@ -139,7 +139,7 @@
   const PLANK = { jobs: "jobs", prices: "prices", war: "the war", press: "the press", order: "crime", scandal: "the scandals", tax: "taxes", care: "pensions", debt: "the debt" };
   const OATH = { prices: "prices would come down", jobs: "people would get their jobs back", taxes: "taxes would not go up", peace: "there would be no war", care: "nobody would touch pensions" };
   const CASE = { postpone: "the postponed election", cancel: "the end of elections", martial: "martial law", bankFired: "the firing of the bank governor", crackdown: "the arrests", shut: "the lockdown", gate: "the closed border" };
-  const TERMSWORD = { white: "Both sides go back to the old border.", status: "Each side keeps what it holds.", truce: "The guns stop where they are." };
+  const TERMSWORD = { white: "Both sides go back to the old border.", status: "Both sides keep what they hold.", truce: "The fighting stops and the armies stay where they are." };
 
   // ============================================================ ONE HEADLINE FOR EVERY EVENT
   // (S, e, me) -> the line in the paper; e.c did it
@@ -147,7 +147,7 @@
   const HEAD = {
     war: function (S, e) { return N(S, e) + (e.why === "truce" ? " breaks the truce and attacks " + Tn(S, e) + "." : " declares war on " + Tn(S, e) + "."); },
     strike: function (S, e) { return "Air strike on " + pname(S, e.p) + (e.lost ? ". " + e.lost + " of " + e.wing + " attackers shot down." : "."); },
-    nuke: function (S, e) { return e.stopped ? "A nuclear missile aimed at " + pname(S, e.p) + " did not detonate." : "Nuclear detonation over " + pname(S, e.p) + "."; },
+    nuke: function (S, e) { return e.stopped ? "A nuclear missile aimed at " + pname(S, e.p) + " didn't go off." : "Nuclear detonation over " + pname(S, e.p) + "."; },
     took: function (S, e) { return N(S, e) + (e.back ? " takes back " : " forces take ") + pname(S, e.p) + "."; },
     peace: function (S, e) {
       const by = e.m >= 0 ? " in talks held by " + the(S, e.m) : "";
@@ -163,7 +163,7 @@
     embargo: function (S, e) { return N(S, e) + " stops " + goodName(e.good) + " shipments to " + Tn(S, e) + "."; },
     deal: function (S, e) { return N(S, e) + " and " + Tn(S, e) + " sign a trade deal."; },
     allied: function (S, e) { return N(S, e) + " and " + Tn(S, e) + " sign a defense pact."; },
-    abandon: function (S, e) { return N(S, e) + " walks out of its pact with " + Tn(S, e) + "."; },
+    abandon: function (S, e) { return N(S, e) + " pulls out of its defense pact with " + Tn(S, e) + "."; },
     accord: function (S, e) {
       const one = e.terms.filter(function (t) { return !BOTH[t.k]; }), a = one[0], b = a && one.find(function (t) { return t.by !== a.by; });
       if (!a) return e.terms.some(function (t) { return t.k === "nonagg"; }) ? N(S, e) + " and " + Tn(S, e) + " promise not to attack each other." : "";
@@ -188,12 +188,12 @@
       return who + " " + why + at;
     },
     reelected: function (S, e) { return leader(S, e.c) + " wins another term in " + the(S, e.c) + " with " + e.share + "%" + (e.split ? ", and fewer votes than the other side." : "."); },
-    "voted out": function (S, e) { return e.split ? "More votes, fewer regions: the government falls in " + the(S, e.c) + "." : ""; },
-    midterm: function (S, e) { return e.d < -2 ? "Heavy losses for " + boss(S, e.c) + " in " + houseOf(S, e.c) + ": " + -e.d + " seats in a hundred." : e.d > 2 ? "Gains for " + boss(S, e.c) + " in " + houseOf(S, e.c) + "." : "The midterm vote changes little."; },
+    "voted out": function (S, e) { return e.split ? "More votes but fewer regions, and the government falls in " + the(S, e.c) + "." : ""; },
+    midterm: function (S, e) { return e.d < -2 ? "Heavy losses for " + boss(S, e.c) + " in " + houseOf(S, e.c) + ": " + -e.d + " seats in a hundred." : e.d > 2 ? "Gains for " + boss(S, e.c) + " in " + houseOf(S, e.c) + "." : "Midterm results don't change much."; },
     rival: function (S, e) { return e.name + " will run against " + boss(S, e.c) + ", on " + (PLANK[e.say] || "jobs") + "."; },
     snap: function (S, e) { return "Early election called in " + the(S, e.c) + "."; },
     stump: function (S, e) { return cap1(boss(S, e.c)) + " speaks in " + pname(S, e.p) + "."; },
-    debate: function (S, e) { return e.won < 0 ? cap1(boss(S, e.c)) + " skips the debate. " + e.name + " speaks to an empty chair." : e.won ? cap1(boss(S, e.c)) + " beats " + e.name + " on the stage." : e.name + " wins the debate."; },
+    debate: function (S, e) { return e.won < 0 ? cap1(boss(S, e.c)) + " skips the debate. " + e.name + " debates an empty chair." : e.won ? cap1(boss(S, e.c)) + " beats " + e.name + " on the stage." : e.name + " wins the debate."; },
     pledged: function (S, e) { return cap1(boss(S, e.c)) + " promises that " + (OATH[e.what] || "").replace("would", "will") + "."; },
     count: function (S, e) { return e.in + "% of the vote counted. " + cap1(boss(S, e.c)) + " " + (e.share >= 50.05 ? "leads with " : "trails with ") + e.share + "%."; },
     recount: function (S, e) { return "Too close to call: " + e.share + "%. They are counting again."; },
@@ -206,18 +206,18 @@
     survivedVote: function (S, e) { return cap1(boss(S, e.c)) + " survives the vote, " + e.yes + " to " + (100 - e.yes) + "."; },
     acquitted: function (S, e) { return cap1(boss(S, e.c)) + " is acquitted."; },
     ruling: function (S, e) { return "The high court " + (e.ok ? "allows " : "strikes down ") + (CASE[e.what] || "the order") + "."; },
-    defiedCourt: function (S, e) { return cap1(boss(S, e.c)) + " will not obey the court."; },
-    obeyedCourt: function (S, e) { return e.what === "postpone" || e.what === "cancel" ? "There will be a vote after all." : ""; },
+    defiedCourt: function (S, e) { return cap1(boss(S, e.c)) + " says it won't obey the court."; },
+    obeyedCourt: function (S, e) { return e.what === "postpone" || e.what === "cancel" ? "There's going to be a vote after all." : ""; },
     walkout: function (S, e) { return cap1(workers(e.g)) + " walk out in " + the(S, e.c) + ", asking for " + e.pc + "%."; },
-    strikeOver: function (S, e) { return e.who === "farm" ? "The tractors go home in " + the(S, e.c) + "." : e.who ? "The port is working again in " + the(S, e.c) + "." : e.won ? "The strike in " + the(S, e.c) + " ends. The unions got their raise." : "The strike in " + the(S, e.c) + " breaks."; },
+    strikeOver: function (S, e) { return e.who === "farm" ? "The tractor blockade ends in " + the(S, e.c) + "." : e.who ? "The port's open again in " + the(S, e.c) + "." : e.won ? "The strike in " + the(S, e.c) + " ends after unions win a raise." : "The strike in " + the(S, e.c) + " breaks."; },
     // ---- the door and the works (doors.js)
     pet: function (S, e) {
       const P = e.p != null ? pname(S, e.p) : "", who = cap1(boss(S, e.c)), g = e.g ? goodName(e.g) : "";
-      return { wage: ["Lowest wage goes up in " + the(S, e.c) + ".", "No raise this year, unions are told."], plant: ["Public money keeps the " + g + " works in " + P + " open.", "The " + g + " works in " + P + " closes. " + cap1(people(e.n || 0)) + " out of a job."],
-        office: ["Company tax comes down a point.", e.left ? "Big employers move their head offices out of " + the(S, e.c) + "." : "No tax cut, companies are told."], dig: ["New " + g + " permits around " + P + ".", "No digging around " + P + "."],
-        cheap: [who + " taxes grain from " + (e.t != null ? the(S, e.t) : "abroad") + ".", "Farmers are told bread stays cheap."], dry: ["Seed money for the farms around " + P + ".", "Farms go under the hammer around " + P + "."], diesel: ["The state pays part of the farmers' diesel.", "No help with diesel."],
-        nurses: ["Hospitals get more nurses.", "Nurses leave the meeting with nothing."], reporter: [e.name + ", the reporter, walks free.", e.name + ", the reporter, stays in prison."], pension: ["Pensions go up.", "Pensions stay where they are."], arrested: [cap1(people(e.n || 0)) + " protesters are let go.", "Protesters will be tried."],
-        homes: [P + " gets new apartment blocks.", "No new housing for " + P + "."], vets: ["Veterans get their back pay.", "Veterans are told to wait."], parade: ["Tanks roll down the avenue in " + pname(S, S.c[e.c].cap) + ".", ""], bread: ["The state holds the price of bread.", "Bread finds its own price, families are told."], evict: ["Evictions stop in " + the(S, e.c) + ".", ""] }[e.what][e.ok ? 0 : 1];
+      return { wage: ["Minimum wage goes up in " + the(S, e.c) + ".", "No raise this year, unions are told."], plant: ["Government bailout saves the " + g + " works in " + P + " open.", "The " + g + " works in " + P + " closes. " + cap1(people(e.n || 0)) + " out of a job."],
+        office: ["Corporate tax drops by a point.", e.left ? "Big employers move their head offices out of " + the(S, e.c) + "." : "Government rejects corporate tax cut."], dig: ["New " + g + " permits around " + P + ".", "No digging around " + P + "."],
+        cheap: [who + " taxes grain from " + (e.t != null ? the(S, e.t) : "abroad") + ".", "Government tells farmers bread prices are staying low."], dry: ["Seed money for the farms around " + P + ".", "Family farms are being auctioned off around " + P + "."], diesel: ["Government will help farmers pay for diesel.", "No diesel help for farmers."],
+        nurses: ["Hospitals are getting more nurses.", "Nurses walk out of talks with nothing."], reporter: [e.name + ", the reporter, walks free.", e.name + ", the reporter, stays in prison."], pension: ["Pensions are going up.", "Pensions won't go up this year."], arrested: [cap1(people(e.n || 0)) + " protesters released.", "Protesters will face trial."],
+        homes: [P + " gets new apartment blocks.", "No new housing for " + P + "."], vets: ["Veterans are getting their back pay.", "Veterans told they'll have to wait."], parade: ["Tanks roll down the avenue in " + pname(S, S.c[e.c].cap) + ".", ""], bread: ["Government caps the price of bread.", "Government won't cap the price of bread."], evict: ["Evictions stop in " + the(S, e.c) + ".", ""] }[e.what][e.ok ? 0 : 1];
     },
     blockade: function (S, e) { return "Tractors block the main roads in " + the(S, e.c) + "."; },
     begun: function (S, e) { return "Work begins on " + workName(S, e) + ". " + cap1(money(e.amt)) + "."; },
@@ -229,20 +229,20 @@
     seized: function (S, e) { return N(S, e) + " takes back the port at " + pname(S, e.p) + "."; },
     expelled: function (S, e) { return N(S, e) + " sends home a diplomat from " + the(S, e.t) + "."; },
     spyLost: function (S, e) { return Tn(S, e) + " says " + the(S, e.c) + " tried to buy its diplomat."; },
-    swap: function (S, e) { return "Two men cross a bridge: " + the(S, e.c) + " and " + the(S, e.t) + " trade prisoners."; },
+    swap: function (S, e) { return "Two prisoners swapped on a bridge: " + the(S, e.c) + " and " + the(S, e.t) + " trade prisoners."; },
     denied: function (S, e) { return "A man on trial in " + the(S, e.t) + " says he works for " + the(S, e.c) + "."; },
     expose: function (S, e) {
       const d = when(S, e.from), who = cap1(boss(S, e.c));
-      return { warned: who + " knew in " + d + " that the storm was coming to " + pname(S, e.p) + ", and moved nobody.", quietArms: who + " has been arming " + (e.t != null ? the(S, e.t) : "a war") + " in secret since " + d + ".",
-        donor: who + " took " + (e.name || "a donor") + "'s money in " + d + " and did not say so.", cover: who + " had a story killed in " + d + "." }[e.what] || who + " kept something from the country in " + d + ".";
+      return { warned: who + " knew in " + d + " that the storm was coming to " + pname(S, e.p) + ", but didn't evacuate anyone.", quietArms: who + " has been arming " + (e.t != null ? the(S, e.t) : "a war") + " in secret since " + d + ".",
+        donor: who + " took " + (e.name || "a donor") + "'s money in " + d + " and kept it quiet.", cover: who + " had a story killed in " + d + "." }[e.what] || who + " kept something from the country in " + d + ".";
     },
     crackdown: function (S, e) { return "Police clear the streets in " + the(S, e.c) + "."; },
     martial: function (S, e) { return e.on ? "Martial law in " + the(S, e.c) + "." : "Martial law lifted in " + the(S, e.c) + "."; },
     postponed: function (S, e) { return N(S, e) + " postpones its election."; },
     cancelled: function (S, e) { return N(S, e) + " cancels elections."; },
     restored: function (S, e) { return N(S, e) + " will hold elections again."; },
-    freePress: function (S, e, me) { return e.c === me ? "The press law is gone." : ""; },
-    leak: function (S, e, me) { return e.c === me ? "Leaked from inside the cabinet: the " + roleWord(e.role) + " says " + boss(S, me) + " ignores him." : ""; },
+    freePress: function (S, e, me) { return e.c === me ? "The government repeals its press law." : ""; },
+    leak: function (S, e, me) { return e.c === me ? "Leaked from a cabinet meeting: the " + roleWord(e.role) + " says " + boss(S, me) + " ignores him." : ""; },
     resigned: function (S, e, me) { return e.c === me ? "The " + roleWord(e.role) + ", " + e.name + ", resigns." : ""; },
     fired: function (S, e, me) { return e.c === me ? cap1(boss(S, me)) + " fires the " + roleWord(e.role) + ", " + e.name + "." : ""; },
     refused: function (S, e, me) { return e.c === me && (e.role === "general" || e.role === "security") ? "Reports the " + roleWord(e.role) + " refused an order." : ""; },
@@ -262,7 +262,7 @@
     stoodDown: function (S, e) { return N(S, e) + (e.got ? " gets what it asked for and pulls its army back from " : " pulls its army back from ") + the(S, e.t) + "."; },
     defiant: function (S, e) { return N(S, e) + " will not give in to " + the(S, e.t) + "."; },
     redline: function (S, e) { return N(S, e) + " warns " + the(S, e.t) + (e.what === "base" ? " over " + s_(the(S, e.u)) + " troops." : " over its pact with " + the(S, e.u) + "."); },
-    alert: function (S, e, me) { return e.c === me ? "The army is called back from leave." : ""; },
+    alert: function (S, e, me) { return e.c === me ? "The army cancels all leave." : ""; },
     armed: function (S, e) { return N(S, e) + " sends " + (e.amt ? money(e.amt) + " in weapons" : "weapons") + " to " + the(S, e.t) + "."; },
     talks: function (S, e) { return cap1(the(S, e.t)) + " and " + the(S, e.u) + " sit down in " + pname(S, e.p) + "."; },
     talksFail: function (S, e) { return "Talks between " + the(S, e.t) + " and " + the(S, e.u) + " fail."; },
@@ -274,30 +274,30 @@
     appeal: function (S, e) { return N(S, e) + " asks the world to act against " + the(S, e.t) + "."; },
     summit: function (S, e) { return e.ok ? "Leaders agree on " + (TOPIC[e.topic] || "a paper") + " in " + pname(S, S.c[e.c].cap) + "." : "Leaders leave " + pname(S, S.c[e.c].cap) + " with nothing on " + (TOPIC[e.topic] || "paper") + "."; },
     // ---- the sea, the weather, the sickness
-    laneWarn: function (S, e) { return { mines: "Mines reported in ", boats: "Armed boats seen in ", drought: "Water falling in " }[e.why] ? { mines: "Mines reported in ", boats: "Armed boats seen in ", drought: "Water falling in " }[e.why] + laneName(e.l) + ". Insurers raise their price." : "Shippers worry about " + laneName(e.l) + "."; },
+    laneWarn: function (S, e) { return { mines: "Mines reported in ", boats: "Armed boats seen in ", drought: "Water falling in " }[e.why] ? { mines: "Mines reported in ", boats: "Armed boats seen in ", drought: "Water falling in " }[e.why] + laneName(e.l) + ". Insurers are raising their rates." : "Shippers worry about " + laneName(e.l) + "."; },
     lane: function (S, e) {
       const L = laneName(e.l), who = e.c >= 0 ? N(S, e) : "";
-      return { war: (who || "War") + " shuts " + L + ".", mines: "Tankers stop at " + L + ". Mines in the water.", boats: "Ships hit in " + L + ". The big lines go round.", aground: "A container ship is stuck across " + L + ".", drought: "Too little water: half the ships are turned away at " + L + "." }[e.why] || cap1(L) + " is closing.";
+      return { war: (who || "War") + " shuts " + L + ".", mines: "Tankers stop at " + L + ". Mines in the water.", boats: "Ships hit in " + L + ". The big shipping companies are going around.", aground: "A container ship is stuck and blocking " + L + ".", drought: "Low water: half of all ships are being turned away at " + L + "." }[e.why] || cap1(L) + " is closing.";
     },
     laneOpen: function (S, e) { return cap1(laneName(e.l)) + " is open again."; },
     escort: function (S, e) { return N(S, e) + " sends its navy to " + laneName(e.l) + "."; },
     convoy: function (S, e) { return "A " + N(S, e) + " warship is hit in " + laneName(e.l) + ". " + cap1(people(e.dead)) + " dead."; },
-    cartel: function (S, e) { return e.up ? "Oil producers cut back. " + cap1(the(S, e.c)) + " leads." : "Oil producers open the taps."; },
+    cartel: function (S, e) { return e.up ? "Oil producers cut production. " + cap1(the(S, e.c)) + " leads." : "Oil producers increase production."; },
     cheat: function (S, e) { return N(S, e) + " pumps past its quota."; },
     reserve: function (S, e) { return N(S, e) + " opens its oil reserve."; },
-    enso: function (S, e) { return e.up ? "A strong El Niño is forming. Farmers from India to Brazil watch the sky." : "La Niña is back in the Pacific."; },
+    enso: function (S, e) { return e.up ? "A strong El Niño is forming. Farmers from India to Brazil are worried." : "La Niña is back in the Pacific."; },
     harvest: function (S, e) { return e.est < 100 ? "Poor harvest in " + the(S, e.c) + ": about " + (100 - e.est) + "% down." : "Record harvest in " + the(S, e.c) + "."; },
     ban: function (S, e) { return e.on ? N(S, e) + " stops selling grain abroad." : N(S, e) + " sells grain abroad again."; },
     disaster: function (S, e) { return cap1(e.kind === "storm" ? storm(S, e.p) : CALAMITY[e.kind] || "disaster") + " in " + pname(S, e.p) + (e.dead > 0 ? ". " + cap1(people(e.dead)) + " dead." : "."); },
     storm: function (S, e) { return "A " + storm(S, e.p) + " is " + e.days + " days from " + pname(S, e.p) + "."; },
-    stormMiss: function (S, e) { return "The " + storm(S, e.p) + " turns away from " + pname(S, e.p) + "." + (e.clear ? " The city had been emptied." : ""); },
+    stormMiss: function (S, e) { return "The " + storm(S, e.p) + " turns away from " + pname(S, e.p) + "." + (e.clear ? " The city had already been evacuated." : ""); },
     evacuate: function (S, e) { return pname(S, e.p) + " is told to leave."; },
-    relief: function (S, e) { return "The army digs in " + pname(S, e.p) + "."; },
-    noRelief: function (S, e) { return pname(S, e.p) + " waits for help."; },
+    relief: function (S, e) { return "The army helps dig people out in " + pname(S, e.p) + "."; },
+    noRelief: function (S, e) { return pname(S, e.p) + " is still waiting for help."; },
     sentAid: function (S, e) { return N(S, e) + " sends rescue crews to " + pname(S, e.p) + "."; },
-    flu: function (S, e) { return "A new lung disease is spreading in " + the(S, e.c) + "."; },
-    vaccine: function () { return "A vaccine works. The first doses ship next month."; },
-    fluOver: function (S, e) { return "The epidemic is over. " + (e.dead >= 1000 ? (e.dead / 1000).toFixed(1) + " million" : people(e.dead * 1000)) + " dead."; },
+    flu: function (S, e) { return "There's a new lung disease spreading in " + the(S, e.c) + "."; },
+    vaccine: function () { return "A vaccine works, and the first doses ship next month."; },
+    fluOver: function (S, e) { return "The epidemic's over. " + (e.dead >= 1000 ? (e.dead / 1000).toFixed(1) + " million" : people(e.dead * 1000)) + " dead."; },
     shut: function (S, e) { return e.on ? N(S, e) + " shuts its schools, bars and offices." : N(S, e) + " opens up again."; },
     door: function (S, e) { return e.on ? N(S, e) + " closes its airports." : N(S, e) + " opens its airports."; },
     gate: function (S, e) { return e.on ? N(S, e) + " closes its border to refugees." : N(S, e) + " opens its border to refugees."; },
@@ -305,12 +305,12 @@
     echo: function (S, e) {
       const d = when(S, e.from), who = boss(S, e.c), P = e.p != null ? pname(S, e.p) : "", t = e.t != null ? the(S, e.t) : "";
       return { bridge: "A bridge falls in " + P + ". " + cap1(people(e.dead || 0)) + " dead. " + cap1(who) + " cut the repair money in " + d + ".", opened: "The new line to " + P + " opens, two years early. It was paid for in " + d + ".",
-        ward: "Hospitals turn patients away. The money went in " + d + ".", lab: "A laboratory " + who + " paid for in " + d + " has something the world wants.", inquiry: "The report on " + P + ": nobody came for a week. " + cap1(who) + " had been told.",
-        rebuilt: P + " a year on: most of it stands again.", arms: "Rifles sent to " + (e.u != null ? the(S, e.u) : "a war") + " in " + d + " turn up in " + t + ".", vets: "Men back from the war sleep in cars. " + cap1(people(e.dead || 0)) + " did not come back.",
-        vetsOk: "The war's wounded get their hospital.", plant: "A " + goodName(e.g) + " plant opens in " + P + " behind the tariff of " + d + ".", moved: "A plant in " + P + " shuts and moves to " + t + ". The deal was signed in " + d + ".",
-        base: "Marches outside " + (e.t != null ? s_(the(S, e.t)) : "the foreign") + " base in " + the(S, e.c) + ". The soldiers came in " + d + ".", court: "A court hears what police did in " + d + ".", nothing: "Inspectors at " + P + " find a fertilizer plant. We bombed it in " + d + ".",
-        hiring: "The " + goodName(e.g) + " works in " + P + " is hiring. The state kept it open in " + d + ".", propped: "The " + goodName(e.g) + " works in " + P + " closes anyway. The money went in " + d + ".", spill: cap1(goodName(e.g)) + " waste gets into the river at " + P + ". The permit was signed in " + d + ".",
-        ruin: "Concrete and wire: " + workName(S, e) + ", a year on. " + cap1(money(e.amt)) + " went into it.", stands: "The Games left " + P + " a stadium nobody uses.", cell: cap1(the(S, e.t)) + " lets " + (e.name || "a prisoner") + " go. The interviews are about who sent whom, and who had never heard the name.",
+        ward: "Hospitals turn patients away. The money went in " + d + ".", lab: "A laboratory " + who + " paid for in " + d + " has something the world wants.", inquiry: "The report on " + P + ": help took a week to arrive. " + cap1(who) + " was warned.",
+        rebuilt: P + " a year later: most of it's been rebuilt.", arms: "Rifles sent to " + (e.u != null ? the(S, e.u) : "a war") + " in " + d + " turn up in " + t + ".", vets: "War veterans are sleeping in their cars. " + cap1(people(e.dead || 0)) + " didn't make it back.",
+        vetsOk: "Veterans injured in the war get their own hospital.", plant: "A " + goodName(e.g) + " plant opens in " + P + " behind the tariff of " + d + ".", moved: "A plant in " + P + " shuts and moves to " + t + ". The deal was signed in " + d + ".",
+        base: "Marches outside " + (e.t != null ? s_(the(S, e.t)) : "the foreign") + " base in " + the(S, e.c) + ". The soldiers came in " + d + ".", court: "A court hears evidence of police brutality in " + d + ".", nothing: "Inspectors at " + P + " say the site we bombed in " + d + " was a fertilizer plant.",
+        hiring: "The " + goodName(e.g) + " works in " + P + " is hiring. The state kept it open in " + d + ".", propped: "The " + goodName(e.g) + " works in " + P + " closes anyway, after getting government money in " + d + ".", spill: cap1(goodName(e.g)) + " waste is leaking into the river at " + P + ". The permit was signed in " + d + ".",
+        ruin: "Concrete and wire: " + workName(S, e) + ", a year on. " + cap1(money(e.amt)) + " went into it.", stands: "The Games left " + P + " a stadium that nobody uses.", cell: cap1(the(S, e.t)) + " lets " + (e.name || "a prisoner") + " go. The interviews are about who sent whom, and who had never heard the name.",
         landlord: "The port at " + P + " shuts for repairs. Its owners are from " + t + ".", landlordOk: "New cranes at " + P + ", paid for by its owners." }[e.e] || "";
     },
   };
@@ -323,7 +323,7 @@
   // why nothing moves, in a sentence
   function strikeLine(c) {
     const K = c.strike; if (!K) return "";
-    return K.who === "farm" ? "Tractors are across the main roads." : K.who === "owner" ? "The owners have shut the port." : cap1(K.port ? "dockworkers" : workers(Object.keys(K.cut)[0])) + " are out. They want " + K.pc + "%.";
+    return K.who === "farm" ? "Tractors are blocking the main roads." : K.who === "owner" ? "The owners shut down the port." : cap1(K.port ? "dockworkers" : workers(Object.keys(K.cut)[0])) + " are on strike. They want " + K.pc + "%.";
   }
   function workers(g) { return { port: "dockworkers", steel: "steelworkers", chips: "chip workers", food: "food workers", fuel: "refinery workers", arms: "arms workers" }[g] || "workers"; }
   // (e.in: one term of an accord that is its own headline the same day)
@@ -335,22 +335,22 @@
   // [mine] things my government did; [on] things done to us
   const STREET = {
     mine: {
-      war: ["Not in my name.", "About time.", "My brother ships out Monday.", "Here we go."], annexed: ["One flag over all of it now.", "How many more?", "My cousin lives there. He's one of us now, I guess."], peace: ["Thank God.", "So what was it for?"],
-      crisis: ["My pension is in those bonds."], "default": ["The bank won't let me withdraw.", "Lines at every ATM."], crackdown: ["Gas on our street. Kids inside.", "They beat a man in front of the bakery.", "Good. Order."], troops: ["Soldiers on the corner. Not police. Soldiers."],
-      postponed: ["They're afraid of us.", "So much for voting."], cancelled: ["That's it then. That's the country now."], leak: ["Even his own people.", "Who leaked it is the real story."],
-      draft: ["The letter came for my son.", "He's nineteen."], pushWon: ["They did it.", "What did it cost?"], pushFail: ["Six days for a road.", "Who planned that?"], mob: ["Are we doing this?", "Trains full of tanks went by all night."], stoodDown: ["All that, for what?", "Good. Come home."], backedDown: ["We gave in. Just like that.", "Better than a war."], defiant: ["Finally somebody said no."],
-      walkout: ["My shift is out too.", "Everybody's bills went up. Ours too."], blockade: ["Three hours behind a tractor. He gave me an apple.", "No milk today."], halted: ["They took the crane away last night."], sold: ["So whose port is it now?"], flu: ["Our whole floor is coughing."], shut: ["Third week. The kids are climbing the walls.", "I own a bar. I'm done."], gate: ["Where are they supposed to go?", "Finally."],
-      expose: ["He knew.", "Every one of them.", "Say it to our faces."], broken: ["He said it. I was there.", "Look at this receipt."], kept: ["Fine. He did it.", "Did not expect that."], defiedCourt: ["Then what is a court for?"], voted: ["They voted on it at midnight."], reserve: ["Down four cents. Wow."], pledged: ["Heard that before.", "I'll believe it when I see it."],
-      evacuate: ["Nine hours on the highway.", "I'm not leaving my dog."], noRelief: ["Day four. No water.", "Nobody has come."], relief: ["A soldier carried my mother out."], base: ["Did anybody ask us?"], ceded: ["My grandfather is buried there."], convoy: ["Bring the ships home."], rival: ["At least somebody new.", "Never heard of him."], count: ["Not sleeping tonight.", "Turn it off."],
+      war: ["Not in my name.", "About time.", "My brother ships out Monday. I'm scared.", "Here we go."], annexed: ["So they're part of our country now. Just like that.", "How many more?", "My cousin lives there. I guess he's one of us now."], peace: ["Thank God.", "So what was that whole war for?"],
+      crisis: ["My whole pension's in those bonds."], "default": ["The bank won't let me withdraw.", "There's a line at every ATM."], crackdown: ["They tear-gassed our street. There were kids inside.", "I watched the cops beat a man in front of the bakery.", "Good. Order."], troops: ["There are soldiers on my corner. Not police. Soldiers."],
+      postponed: ["They're scared of us. That's what this is.", "So voting doesn't matter anymore?"], cancelled: ["So that's it? We're just a dictatorship now?"], leak: ["Even his own people are turning on him.", "I want to know who leaked it."],
+      draft: ["My son got his draft notice today.", "He's nineteen."], pushWon: ["They actually did it.", "How much did this cost us?"], pushFail: ["Six days of fighting for one road.", "Who came up with this plan?"], mob: ["Wait, are we really doing this?", "Trains full of tanks have been going by all night."], stoodDown: ["We went through all that for nothing?", "Good. Bring them home."], backedDown: ["We just gave in? Seriously?", "It's better than a war."], defiant: ["Finally somebody told them no."],
+      walkout: ["My shift walked out too.", "Everybody's bills went up. Ours did too."], blockade: ["I was stuck behind a tractor for three hours. The guy gave me an apple.", "There's no milk at the store today."], halted: ["They took the crane down last night."], sold: ["So who owns our port now?"], flu: ["Everybody on our floor is coughing."], shut: ["It's week three and the kids are losing it.", "I own a bar. I'm going to lose it."], gate: ["Where are these people supposed to go?", "Finally."],
+      expose: ["He knew.", "Vote them all out.", "Say it to our faces!"], broken: ["He said it. I was standing right there.", "Look at this receipt!"], kept: ["Okay, fine. That was a good call.", "I did not see that coming."], defiedCourt: ["Then what's the point of having a court?"], voted: ["They voted on it at midnight, when nobody was watching."], reserve: ["Gas is down four cents. Wow."], pledged: ["I've heard that before.", "I'll believe it when I see it."],
+      evacuate: ["Nine hours on the highway and we've barely moved.", "I'm not leaving my dog."], noRelief: ["It's day four and we still don't have water.", "Nobody's come to help us."], relief: ["A soldier carried my mom out. Thank you, whoever you are."], base: ["Did anybody ask us?"], ceded: ["My grandfather's buried there."], convoy: ["Bring the ships home."], rival: ["Well, at least it's somebody new.", "I've never even heard of this guy."], count: ["I'm not sleeping tonight.", "I had to turn the news off."],
     },
     on: {
-      war: ["They attacked us. Stay inside tonight.", "Sirens all night.", "Where is the army?"], tariff: ["There go the jobs at the plant.", "So we pay more. Great."], peace: ["Thank God.", "So what was it for?"], mob: ["There are tanks across the river.", "Bought water and candles."], sanction: ["Card declined at the airport."], breach: ["Never trust them."], sentAid: ["A crew from abroad pulled my neighbor out."],
+      war: ["They attacked us! Stay inside tonight.", "The sirens haven't stopped all night.", "Where is the army?"], tariff: ["There go all the jobs at the plant.", "So now we pay more. Great."], peace: ["Thank God.", "So what was that whole war for?"], mob: ["There are tanks on the other side of the river.", "I just bought water and candles."], sanction: ["My card got declined at the airport."], breach: ["Never trust them."], sentAid: ["A rescue crew from another country pulled my neighbor out."],
     },
   };
   // what a government's post says, word for word
   function voice(S, v, t) {
     const T = t != null ? the(S, t) : "somebody";
-    return { calm: "Stay calm. We have this.", blame: "Prices are " + s_(T) + " doing.", threaten: cap1(T) + " will regret this.", promise: "Prices will be down by summer.", deny: "That story is false.", enemies: "The press lies to you.", victory: "We are winning." }[v] || "";
+    return { calm: "Stay calm. We have this.", blame: "Prices are " + s_(T) + " doing.", threaten: cap1(T) + " is going to regret this.", promise: "Prices are going to come down by summer!", deny: "That story is totally false.", enemies: "The press is lying to you.", victory: "We're winning, big!" }[v] || "";
   }
   function postsFor(S, me, e, i) {
     const out = [], mine = e.c === me, on = e.t === me, s = h((e.n || i) + 1, e.d + 7);
@@ -365,19 +365,19 @@
     const w = on && STREET.on[e.k] ? STREET.on[e.k] : mine ? STREET.mine[e.k] : null;
     if (w && !(e.k === "tariff" && !(e.v > 0)) && !(e.on === 0)) P(citizen(s), pick(w, s >>> 3));
     // the ones that name a place
-    if (e.k === "strike" && on) P(citizen(s), pick(["Heard the jets over " + pname(S, e.p) + ". Windows shook.", "Smoke over " + pname(S, e.p) + ". Is everyone ok?", "No power in " + pname(S, e.p) + " since the planes."], s));
-    if (e.k === "strike" && mine && e.lost) P(citizen(s), pick(["We lost " + e.lost + " planes. For what?", "Pilots' families deserve answers."], s));
-    if (e.k === "took" && e.from === me) P(citizen(s), pick(["They're in " + pname(S, e.p) + ".", "My family is in " + pname(S, e.p) + "."], s));
-    if (e.k === "nuke") P(citizen(s), e.stopped ? "We were seconds away." : pick(["I can see it from here.", "Pray for " + pname(S, e.p) + ".", "This is the end of something."], s));
-    if (e.k === "tariff" && mine && e.v > 0) P(citizen(s), pick(["Good. Make them pay.", "Who do you think pays a tariff?"], s));
+    if (e.k === "strike" && on) P(citizen(s), pick(["I just heard jets over " + pname(S, e.p) + ". Windows shook.", "Smoke over " + pname(S, e.p) + ". Is everybody okay?", "No power in " + pname(S, e.p) + " since the bombing."], s));
+    if (e.k === "strike" && mine && e.lost) P(citizen(s), pick(["We lost " + e.lost + " planes. What for?", "The pilots' families deserve some answers."], s));
+    if (e.k === "took" && e.from === me) P(citizen(s), pick(["They're in " + pname(S, e.p) + ".", "My family's in " + pname(S, e.p) + "."], s));
+    if (e.k === "nuke") P(citizen(s), e.stopped ? "We were seconds away from dying." : pick(["I can see the smoke from here.", "Pray for " + pname(S, e.p) + ".", "I can't believe this is happening."], s));
+    if (e.k === "tariff" && mine && e.v > 0) P(citizen(s), pick(["Good. Make them pay.", "You know we're the ones who pay for tariffs, right?"], s));
     if (e.k === "fall" && mine && e.why === "election") P(citizen(s), "Finally.");
-    if (e.k === "martial" && mine && e.on) P(citizen(s), "Curfew at eight. Tanks on the bridge.");
-    if (e.k === "print" && mine && e.v > 0) P(citizen(s), pick(["Bread went up again.", "My savings are worth less every week."], s));
-    if (e.k === "disaster" && mine && e.dead > 20) P(citizen(s), pick(["Can anyone reach " + pname(S, e.p) + "?", "Our street is under water.", "They're digging with their hands in " + pname(S, e.p) + "."], e.kind === "quake" ? 2 : e.kind === "fire" ? 0 : s));
-    if (e.k === "pet" && mine) P(citizen(s), ({ plant: ["My dad worked there thirty years. So do I. Still.", "Thirty years. They gave us a box."], reporter: ["Thinner. Home.", "Print it anyway."], bread: ["Flour was back this morning.", "We ate rice again."], homes: ["Four of us in one room. Hurry up.", "So we live with our parents forever."],
-      arrested: ["She's home. She's asleep.", "He's nineteen. He held a sign."], vets: ["They paid us.", "I still have the metal in my leg. No letter."], dry: ["We can plant.", "Sold the herd today."], cheap: ["A fair price at last.", "I'm pouring it on the road."], pension: ["Heat and food this month.", "Heat or food this month."], parade: ["Tanks past my window at six in the morning."] }[e.what] || [])[e.ok ? 0 : 1]);
-    if (e.k === "built" && mine) P(citizen(s), e.w === "games" ? "I cried at the anthem. I never cry." : e.w === "line" ? "First train. My mother waved the whole way." : "They took me on. Start Monday.");
-    if (e.k === "echo" && mine) P(citizen(s), { hiring: "They kept it open. I'm training the new ones.", spill: "The fish are on their backs.", stands: "Goats on the running track.", bridge: "I crossed it every day.", ward: "Eleven hours in a corridor with my father.", vets: "He was nineteen. Look at him now.", inquiry: "They were told. Read page forty.", opened: "Forty minutes instead of two hours.", moved: "Twenty-six years there.", plant: "Got the job. Start Monday.", nothing: "We bombed a fertilizer plant.", lab: "Proud of those people.", base: "We didn't vote for that fence." }[e.e]);
+    if (e.k === "martial" && mine && e.on) P(citizen(s), "There's a curfew at eight, and there are tanks on the bridge.");
+    if (e.k === "print" && mine && e.v > 0) P(citizen(s), pick(["Bread's gone up again.", "My savings are worth less every week."], s));
+    if (e.k === "disaster" && mine && e.dead > 20) P(citizen(s), pick(["Can anyone reach " + pname(S, e.p) + "?", "Our whole street's under water.", "People are digging with their bare hands in " + pname(S, e.p) + "."], e.kind === "quake" ? 2 : e.kind === "fire" ? 0 : s));
+    if (e.k === "pet" && mine) P(citizen(s), ({ plant: ["My dad worked there for thirty years. I still do.", "Thirty years, and they gave us a cardboard box."], reporter: ["She's home. She's lost so much weight.", "Print it anyway."], bread: ["The store had flour again this morning.", "We had rice for dinner again."], homes: ["There are four of us in one room. Please hurry.", "I guess I'm living with my parents forever."],
+      arrested: ["She's home. She's asleep right now.", "He's nineteen. All he did was hold a sign."], vets: ["They finally paid us!", "I've still got shrapnel in my leg, and I never even got a letter."], dry: ["We can finally plant.", "I sold the whole herd today."], cheap: ["We're finally getting a fair price.", "I'm dumping milk on the road."], pension: ["I can pay for heat and food this month!", "I can pay for heat or food this month. Not both."], parade: ["There were tanks going past my window at six this morning."] }[e.what] || [])[e.ok ? 0 : 1]);
+    if (e.k === "built" && mine) P(citizen(s), e.w === "games" ? "I cried during the anthem, and I never cry." : e.w === "line" ? "I was on the first train. My mom waved the whole time." : "I got the job! I start Monday.");
+    if (e.k === "echo" && mine) P(citizen(s), { hiring: "They kept the plant open! I'm training the new hires.", spill: "There are dead fish everywhere.", stands: "There are goats on the running track now.", bridge: "I drove over that bridge every day.", ward: "I spent eleven hours in a hospital hallway with my dad.", vets: "He was nineteen. Look at him now.", inquiry: "They were warned. It's on page forty.", opened: "My commute's forty minutes now. It used to be two hours.", moved: "I worked there for twenty-six years.", plant: "Got the job. Start Monday.", nothing: "We bombed a fertilizer plant.", lab: "Proud of those people.", base: "We didn't vote for that fence." }[e.e]);
     return out;
   }
 

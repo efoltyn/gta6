@@ -47,7 +47,7 @@ for (const frontier of [false,true]) {
   assert.equal(M.active("met:42"),false);
   assert.equal(hearings.pop()[1],"You made it.");
   mark=null;C.player.pos={x:4,y:0,z:5};friend.pos={x:50,y:0,z:12};friend.state="walk";friend.controlled=false;hearings.length=0;
-  C.cityWaterAt=()=>true;A.call("met:42");A.choose("meet");assert.equal(C.fullMap.tap(9,9),"That is water.");C.cityWaterAt=null;A.hangup();
+  C.cityWaterAt=()=>true;A.call("met:42");A.choose("meet");assert.equal(C.fullMap.tap(9,9),"That's in the water.");C.cityWaterAt=null;A.hangup();
   // "come here", said or written
   assert.ok(M.visit("met:42","Alex",true).ok);
   tick(.1);

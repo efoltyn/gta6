@@ -70,7 +70,7 @@
   }
   function shoot(self) {
     const R = CBZ.renderer, cam = CBZ.camera, P = CBZ.player; if (SHOT) return;
-    if (!R || !R.domElement || !CBZ.scene || !cam || !P || !P.pos) { say("It did not work."); return; }
+    if (!R || !R.domElement || !CBZ.scene || !cam || !P || !P.pos) { say("It didn't work."); return; }
     SHOT = { self: self, n: 0, t: now(), lens: null };
     if (CBZ.sfx) safe(function () { CBZ.sfx("switch", { volume: 0.4, pitch: 1.8 }); }, 0);
   }
@@ -101,7 +101,7 @@
       if (SHOT !== S) return; const late = (R.cbzDeferred | 0) - held; S.late = late;
       if (late > 0 && now() - S.t < 420) { putBack(); return; }
       const cv = safe(copy, null); putBack(); SHOT = null; white(false);
-      STAT.frames = S.n; STAT.missing = late; STAT.ms = Math.round(now() - S.t); if (cv) H().picture(cv); else say("It did not work."); fresh = true;
+      STAT.frames = S.n; STAT.missing = late; STAT.ms = Math.round(now() - S.t); if (cv) H().picture(cv); else say("It didn't work."); fresh = true;
     });
   }
   const STAT = { frames: 0, missing: 0, ms: 0 };

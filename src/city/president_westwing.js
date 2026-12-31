@@ -250,7 +250,7 @@
     const S = W(), M = PG.me(), L = []; if (!S) return null;
     for (let i = S.log.length - 1; i >= 0 && L.length < 6; i--) {
       const e = S.log[i]; if (S.day - e.d > 40) break; const n = function (id) { return CC.named(S.c[id]); };
-      if (e.k === "war" && (e.c === M || e.t === M)) L.push(["We are at war with " + n(e.c === M ? e.t : e.c) + ".", { people: "My brother's nineteen. He just got called up.", votes: "People are behind it now. That won't last.", order: "Guess who gets to do all the paperwork.", truth: "I have to explain it to the press at two." }]);
+      if (e.k === "war" && (e.c === M || e.t === M)) L.push(["We're at war with " + n(e.c === M ? e.t : e.c) + ".", { people: "My brother's nineteen. He just got called up.", votes: "People are behind it now. That won't last.", order: "Guess who gets to do all the paperwork.", truth: "I have to explain it to the press at two." }]);
       else if (e.k === "crackdown" && e.c === M) L.push(["They cleared the square last night.", { people: "I know people who were there.", votes: "Those pictures are everywhere.", order: "It's quiet this morning, at least.", truth: "They want me to say nobody was hurt." }]);
       else if (e.k === "tariff" && e.c === M && e.v > 0) L.push(["@He taxed everything from " + n(e.t) + ".", { people: "My groceries already cost more.", votes: "Factory towns are going to love it.", order: "The phones haven't stopped all day.", truth: "Everybody's asking who's paying for it. We are." }]);
       else if (e.k === "refused" && e.c === M) L.push(["One of them told @him no. To @his face.", { people: "Good.", votes: "Then he won't be here by Friday.", order: "That's not how it works.", truth: "Was anybody writing it down?" }]);

@@ -1163,7 +1163,7 @@
   function cantLine(m, why) {
     if (m.cant) { try { return clean(m.cant(why)); } catch (e) {} }
     why = clean(why);
-    if (!why) return "It can't be done today.";
+    if (!why) return "I can't do that today.";
     return (CANT[m.who.role] || "We've hit a problem, sir.") + " " + why;
   }
 
@@ -3065,7 +3065,7 @@
     if (M.counts.attacks >= 2 && (s.emergency || 0) < 50 && btn("emergency").ok) out.push({
       id: "f:emergency:" + d, topic: "emergency", kind: "security", who: whoOf("general"),
       memo: { dept: "General Staff", subject: "Emergency powers",
-        body: [attacksLine(), "Emergency powers stand at " + Math.round(s.emergency || 0) + "%.",
+        body: [attacksLine(), "Your emergency powers are at " + Math.round(s.emergency || 0) + "%.",
           "Declaring an emergency lets us act without Congress. It'll be controversial."],
         rec: "Declare a state of emergency." },
       yes: { label: "Sign", order: "emergency" }, no: { label: "Send back" },

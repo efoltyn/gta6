@@ -153,7 +153,7 @@
   // the next lines, or none: nothing new, and it plays on
   function queue() {
     const h = hour(), b = night() * 4 + (h >= 23 || h < 2 ? 1 : h < 5 ? 2 : h < 6 ? 3 : 0); if (b !== block) { block = b; full = -1; told = {}; }
-    const N = news(), fresh = N.filter(function (q) { return told[q.k] !== q.v && q.lines[0] !== "-"; }), out = [], put = function (s, q) { const P = CBZ.speech && CBZ.speech.pieces ? CBZ.speech.pieces(s) : [s]; P.forEach(function (t, i) { out.push({ s: t, q: i === P.length - 1 ? q : null }); }); };
+    const N = news(), fresh = N.filter(function (q) { return told[q.k] !== q.v && q.lines[0] !== "-"; }), out = [], put = function (s, q) { const P = CBZ.speech && CBZ.speech.pieces ? CBZ.speech.pieces(s, 56) : [s]; P.forEach(function (t, i) { out.push({ s: t, q: i === P.length - 1 ? q : null }); }); };
     if (full !== b) {
       put("This is Ghost City Radio."); put(clock());
       if (!N.length) { put("Nobody died in the city today."); put("Nobody's missing. It was a quiet day."); }

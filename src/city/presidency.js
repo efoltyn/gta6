@@ -2536,7 +2536,7 @@
           });
           CBZ.interactions.registerFor(p, {
             id: "pres-build-bunker", prio: 8, campaignSafe: true, label: T.bunkers.build.label,
-            canShow: function () { return on() && !!seat() && !CONV && !p.dead && !!CBZ.warroom && CBZ.warroom.canBuildBunker().why !== "You have a bunker, sir."; },
+            canShow: function () { return on() && !!seat() && !CONV && !p.dead && !!CBZ.warroom && CBZ.warroom.canBuildBunker().why !== "You already have a bunker, sir."; },
             onSelect: function () { sayPed(p, answerLine(CBZ.warroom.buildBunker())); },
           });
         }

@@ -128,9 +128,9 @@
   // ================================================================ the clock, and who comes and goes
   function hello() { const c = I().fansOf("you"); I().visit(true); op({ k: "me", n: I().pack(Array.from(c.S).slice(-12000)), m: c.more + c.x.size }); send(net.hostId, "feed", { op: "hi" }); }
   net.on("join", function (m) { setTimeout(function () { if (net.players.has(m.id)) owed(m.id); }, 2500); });
-  net.on("leave", function (m) { if (CALL && CALL.id === m.id) down("The line is dead."); for (const [t, q] of LIVES) if (q.id === m.id) LIVES.delete(t); LAST.delete(m.id); });
+  net.on("leave", function (m) { if (CALL && CALL.id === m.id) down("The line went dead."); for (const [t, q] of LIVES) if (q.id === m.id) LIVES.delete(t); LAST.delete(m.id); });
   net.on("welcome", function () { HELLO = -9e9; HAD.clear(); }); net.on("host", function () { HELLO = -9e9; COUNT.clear(); });
-  net.on("_offline", function () { if (CALL) down("The line is dead."); LIVES.clear(); FANS.clear(); NOTES.clear(); COUNT.clear(); WAIT.length = 0; liveOn = false; if (I() && I().visiting()) I().visit(false); });
+  net.on("_offline", function () { if (CALL) down("The line went dead."); LIVES.clear(); FANS.clear(); NOTES.clear(); COUNT.clear(); WAIT.length = 0; liveOn = false; if (I() && I().visiting()) I().visit(false); });
   if (CBZ.onAlways) CBZ.onAlways(50.55, function (dt) {
     if (!on() || !play()) return; if (CALL && CALL.st !== "on" && performance.now() - CALL.t > 32000) down("No answer.", CALL.st === "in" ? "no" : "end"); if (CALL && CBZ.player && CBZ.player.dead) down("", "end");
     if (WAIT.length) { const L = WAIT.splice(0); for (const m of L) if (here(m.id)) got(m); } if (!H()) return;

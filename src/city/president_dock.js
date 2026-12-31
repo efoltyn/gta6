@@ -414,7 +414,7 @@
     const rel = S.rel && S.rel[me] ? S.rel[me][MV.sel] : 0;
     let tree;
     if (by.annex || by.release) tree = [leaf("annex"), leaf("release")];
-    else if (by.peace || by.posture) tree = [grp("Make peace", [leaf("peace", "Everyone goes home"), leaf("truce", "Stop where we stand")]), grp("Army", [leaf("posture"), leaf("push"), leaf("surrender"), grp("Threaten", [leaf("threaten"), leaf("kill")])]), grp("Strike", [leaf("strike"), leaf("power"), leaf("nuke")])];
+    else if (by.peace || by.posture) tree = [grp("Make peace", [leaf("peace", "Everyone goes home"), leaf("truce", "Stop where the armies are now")]), grp("Army", [leaf("posture"), leaf("push"), leaf("surrender"), grp("Threaten", [leaf("threaten"), leaf("kill")])]), grp("Strike", [leaf("strike"), leaf("power"), leaf("nuke")])];
     else {
       const ally = grp("Ally", [leaf("ally"), leaf("mediate"), grp("Help them", [leaf("lend"), leaf("arm"), leaf("armq")])]), trade = grp("Trade", [leaf("deal"), leaf("tariff"), leaf("untariff")]);
       const thr = grp("Threaten", [leaf("threaten"), leaf("sanction"), leaf("mob"), grp("War", [leaf("war"), leaf("strike"), leaf("nuke"), leaf("kill")])]);

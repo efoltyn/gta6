@@ -99,7 +99,7 @@
     if (at != null && !holds(m.id, a[at]) && !same(c, a[at]) && m.f !== "realm.pay") return; if (m.f === "realm.earn" && !(a[1] < 5e6)) return; if (/^(?:takeover|generals|exile)\./.test(m.f)) for (let i = 0; i < a.length; i++) { if (a[i] === "player") a[i] = "net:" + tag(m.id); else if (a[i] && a[i].you === "player") a[i].you = "net:" + tag(m.id); }      /* ("player" is him, not the one whose machine this is: sitting down in a guest's hand put the HOST at that desk) */ running = true; try { f.apply(o, a); } catch (e) { console.error("[nation]", m.f, e); } running = false; push();
   }
   const holds = function (id, a) { const P = CBZ.polity, f = F(), r = P && P.get(typeof a === "number" && f ? f.realm.id(a) : a); return !!(r && r.office && r.office.holder === "net:" + tag(id)); };
-  const called = function (r) { return r.id === "republic" ? "President" : r.kind === "country" ? "Ruler of " + r.name : r.kind === "city" ? "Mayor of " + r.name : "Governor of " + r.name; };
+  const called = function (r) { return r.id === "republic" ? "President" : r.kind === "country" ? "Leader of " + r.name : r.kind === "city" ? "Mayor of " + r.name : "Governor of " + r.name; };
   function seat(m) {
     const r = CBZ.polity.get(m.c), h = "net:" + tag(m.id); if (!r || !r.office) return; const was = r.office.holder;
     if (m.on) { if (was === h) return; r.office.holder = h; r.office.deputy = null; r.vacuum = null; wire(tag(m.id) + " is " + called(r) + "."); if (was === "player") { const f = F(), i = f ? f.realm.index(r.id) : -1, B = g.cityWorld && g.cityWorld.chair; if (B && B.t && B.t[i]) B.t[i].s = "lost"; if (CBZ.city && CBZ.city.note) CBZ.city.note(tag(m.id) + " has your chair now.", 5); } }

@@ -41,7 +41,7 @@
     alone: { call: ["It's Nico. A small one. He talks too much, to everybody.", "He's got a friend with him lately. I'd be careful of the friend."], why: "Talked about people who read the papers", brief: ["He talks. Somebody minds.", "He has a friend these days. Nico."], security: { label: "A friend", detail: "Walks beside him. Something heavy under the jacket.", seen: true } },
     decent: { call: ["Nico. I don't like this one either.", "He saw something at the docks, and he told the police.", "Don't talk to him. Just do it."], why: "Was at pier nine, and said so", brief: ["He went to the police. Somebody minds.", "Don't talk to him. Nico."], security: { label: "Nobody", detail: "Goes to work. Goes home to two girls.", seen: true } },
     twice: { call: ["Nico. He took a suitcase that wasn't his.", "He'll say anything. Don't listen to him."], why: "A suitcase", brief: ["He took a suitcase. They want him, not the suitcase.", "He'll say anything. Nico."], security: { label: "Nobody", detail: "Looks over his shoulder.", seen: true } },
-    easy: { call: ["Nico. An easy one. Owes the wrong people.", "In and out. Then buy yourself something."], why: "More than he can pay", brief: ["Owes money to people who stopped asking.", "Quiet is better. Nico."], security: null },
+    easy: { call: ["Nico. An easy one. Owes the wrong people.", "In and out. Then buy yourself something."], why: "More than he can pay", brief: ["He owes a lot of money and he's stopped answering his phone.", "You get more if nobody sees you. Nico"], security: null },
   };
 
   let LIVE = null;                                                        // { S: the mark, k, friend, ph: "" | "stop" | "ask" | "told", t, st }
@@ -68,7 +68,7 @@
 
   function tick(dt) {
     const L = LIVE; if (!L) return; const p = L.S.ped, me = P(); if (!p || p.dead || !me || !me.pos) return; const D = hyp(p.pos, me.pos); L.t += dt;
-    if (!L.S.identified && D < 40 && !K.wall(p.pos, me.pos, p.pos.y)) { L.S.identified = true; note("Saw his face. That's him."); }
+    if (!L.S.identified && D < 40 && !K.wall(p.pos, me.pos, p.pos.y)) { L.S.identified = true; note("I saw his face. It's him."); }
     if (L.k === "alone") {                                                // the friend: there when he comes into sight, a step behind him
       let f = L.friend; if (!f && !L.st.fell && D < 90) { const q = { x: p.pos.x + 1.1, y: p.pos.y || 0, z: p.pos.z + 1.1 }; if (K.unseen(q)) { f = L.friend = K.person(q, { k: "friend", seed: "friend:" + L.S.name, outfit: "leather", aggr: 0.8, hp: 130 }); note("There's a second man."); } }
       if (f && (f.dead || K.gone(f))) { L.st.fell = 1; L.friend = null; } else if (f && !f.rage && !K.upset(f)) { const d = hyp(f.pos, p.pos); if (K.upset(p)) bristle(); else if (d > 2.2) { if ((f._go = (f._go || 0) - dt) <= 0) { f._go = 0.7; CBZ.cityErrand.go(f, p.pos.x, p.pos.z, d > 9); } } else K.stand(f, null); }

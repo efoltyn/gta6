@@ -858,7 +858,7 @@
       const lowerY = H - 480;
       cc.fillRect(60, lowerY, W - 120, 3);
       const stories = arr(o.stories).length ? arr(o.stories) : [
-        { headline: "Council delays harbor vote again" }, { headline: "Bread up for the third time this year" }, { headline: "Warm spell to hold through weekend" },
+        { headline: "Council delays harbor vote again" }, { headline: "Bread prices up for the third time this year" }, { headline: "Warm weather to last through the weekend" },
       ];
       const sw3 = Math.floor((W - 128 - gap * 2) / 3);
       for (let i = 0; i < Math.min(3, stories.length); i++) {

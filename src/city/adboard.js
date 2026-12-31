@@ -168,7 +168,7 @@
     b.lease = { per, t: 0, bizId: brand.bizId || null, bizName: brand.bizName || null, campaign: !!brand.campaign };
     if (CBZ.city.addRespect) CBZ.city.addRespect(4);   // the block SEES the board go up
     if (CBZ.sfx) CBZ.sfx("coin");
-    if (brand.campaign) CBZ.running.boost(2.5, "His face is on the road into town.", "board:" + round5(b.x) + ":" + round5(b.z));
+    if (brand.campaign) CBZ.running.boost(2.5, "His ad's on the road into town.", "board:" + round5(b.x) + ":" + round5(b.z));
     if (brand.campaign) note("Your face is up. " + money(per) + "/wk to " + ownerOf(b) + ".", 3);
     else if (brand.bizId) note("" + brand.bizName + " is on the board, its take climbs while this runs. " + money(per) + "/wk to " + ownerOf(b) + ".", 3);
     else note("Your name is up over " + districtLabel(b) + ". " + money(per) + "/wk to " + ownerOf(b) + " · clout has a rate.", 3);

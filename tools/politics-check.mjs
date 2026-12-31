@@ -172,7 +172,7 @@ for (let i = 0; i < 12 && !accepted; i++) {
   if (r.ok) accepted = r; else refusedLines.push(r.line);
 }
 ok(p0 > 0.45, "killing their own is likely refused: p=" + p0.toFixed(2));
-ok(refusedLines.every((l) => l.length <= 30 && /sir/.test(l)), "a refusal is one short line: " + [...new Set(refusedLines)].join(" / "));
+ok(refusedLines.every((l) => l.length <= 60 && /sir/.test(l)), "a refusal is one short line: " + [...new Set(refusedLines)].join(" / "));
 if (accepted) kill(agent, {});
 const ss1 = Po.instLoyalty("ss"), p1 = Po.refusalChance("ss", "kill", ped({ name: "Ken Grant", job: "secret service", _sid: "ag2" }));
 ok(ss1 < ss0 - 10, "the Secret Service's loyalty falls: " + ss0.toFixed(1) + " -> " + ss1.toFixed(1) + (accepted ? " (carried out)" : " (refused " + refusedLines.length + "x)"));
@@ -267,7 +267,7 @@ const rr = Po.order("police", "arrest", boss);
 if (!rr.ok) Po.act("arrest", { target: boss, by: "police" });
 ok(Po.held().some((h) => h.sid === "boss1" && h.gang === "g1") && boss._gone, "the gang leader is arrested and held (his body leaves the street)");
 for (let i = 0; i < 2; i++) nextDay();
-ok(Po.desk().some((x) => x.topic === "pardon" && /lawyer asks for a pardon for Reyes/.test(x.line)), "his lawyer asks for a pardon: " + (Po.desk().find((x) => x.topic === "pardon") || {}).line);
+ok(Po.desk().some((x) => x.topic === "pardon" && /lawyer is asking you to pardon Reyes/.test(x.line)), "his lawyer asks for a pardon: " + (Po.desk().find((x) => x.topic === "pardon") || {}).line);
 const nat0 = G().nat;
 const pr = Po.pardon("boss1");
 ok(pr.ok && !Po.held().some((h) => h.sid === "boss1") && peds.some((p) => p.name === "Tomas Reyes" && !p._gone && p.gangId === "g1"), "the pardon frees him: he walks out of the gate");

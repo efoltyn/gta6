@@ -1697,19 +1697,19 @@
   }
   function pardon(id) {
     const r = get(id);
-    if (!r) return { ok: false, why: "Nobody by that name is held." };
+    if (!r) return { ok: false, why: "Nobody by that name is locked up." };
     const Pol = CBZ.politics;
     if (Pol && Pol.pardon && Pol.owns && CBZ.gov && CBZ.gov.holds) {
       const h = safe(function () { return CBZ.gov.holds(); });
       if (h && h.kind === "country" && Pol.owns(h.id)) return Pol.pardon(r.sid || r.name);
     }
     release(r.id, { how: "pardoned" });
-    return { ok: true, line: "He walks out today.", who: r };
+    return { ok: true, line: "He gets out today.", who: r };
   }
   // the case is what they found on him and what he had done
   function trial(id) {
     const r = get(id);
-    if (!r || !IN_CUSTODY[r.status] || r.status === "convicted") return { ok: false, why: r && r.status === "convicted" ? "Already convicted." : "Nobody by that name is held." };
+    if (!r || !IN_CUSTODY[r.status] || r.status === "convicted") return { ok: false, why: r && r.status === "convicted" ? "Already convicted." : "Nobody by that name is locked up." };
     const w = (r.seized.length ? 0.35 : 0) + Math.min(0.45, (r.charges || []).length * 0.15) + (r.gang != null ? 0.15 : 0) + (r.verb === "arrest" ? 0.1 : 0);
     const guilty = h01("cu:trial:" + r.id + ":" + (r.sid || r.name)) < 0.15 + w;
     r.trial = { day: day(), verdict: guilty ? "guilty" : "acquitted" };
@@ -1749,7 +1749,7 @@
   function visit(id, o) {
     settle();
     const r = get(id);
-    if (!r || !IN_CUSTODY[r.status]) return { ok: false, why: "Nobody by that name is held." };
+    if (!r || !IN_CUSTODY[r.status]) return { ok: false, why: "Nobody by that name is locked up." };
     if (r.status !== "held" && r.status !== "convicted") return { ok: false, why: "Still in transit." };
     if (!o?.admit && CBZ.jailVisits?.route) return CBZ.jailVisits.route(r.id);
     const f = r.facility || {};

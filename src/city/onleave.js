@@ -74,7 +74,7 @@
     const I = CBZ.interactions; if (!I || !I.registerFor) return;
     I.registerFor(p, { id: "leave-ride", offer: true, slot: "e", prio: 52, campaignSafe: true, label: keep("Accept"), canShow: function () { return !gone(p) && !R && !p.rage && B.outSaid && !B.no; }, onSelect: function () {
       R = { p: p, x: p.pos.x, z: p.pos.z, t: T, told: false }; rodeFor = b.war + ":" + b.n; p.staffPost = null; p.companion = true; p._leaveRide = true; p.state = "walk"; say(p, "Any road but that one."); } });
-    I.registerFor(p, { id: "leave-no", offer: true, slot: "i", prio: 51, campaignSafe: true, label: keep("Reject"), canShow: function () { return !gone(p) && !R && !p.rage && B.outSaid && !B.no; }, onSelect: function () { B.no = true; say(p, "Then you never saw me."); } });
+    I.registerFor(p, { id: "leave-no", offer: true, slot: "i", prio: 51, campaignSafe: true, label: keep("Reject"), canShow: function () { return !gone(p) && !R && !p.rage && B.outSaid && !B.no; }, onSelect: function () { B.no = true; say(p, "Then you didn't see me."); } });
   }
   function ride() {
     const p = R.p, P = you(); if (gone(p) || p.rage || !p.companion) { if (p) { p.companion = false; p._leaveRide = false; } R = null; return; }

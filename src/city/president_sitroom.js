@@ -156,7 +156,7 @@
     const r = yield* CC.askS(spk.name || "General", "What do you want us to do, sir?", opts, spk, here, 75); c.asking = false;
     if (!r || !Q[r]) { if (here()) { CC.say(spk, "We'll go on as we are, sir."); yield 2; } return; }
     const X = Q[r], res = X.act.type === "noop" ? { ok: true } : PG.submit(Object.assign({}, X.act)) || { ok: false }, PS = CBZ.presidentStaff;
-    if (!res.ok) { CC.say(spk, res.why === "refused" ? "No, sir. I'm not going to do that." : res.why === "have" ? "That's already done, sir." : X.no || "It can't be done today, sir."); yield 2.4; return; }
+    if (!res.ok) { CC.say(spk, res.why === "refused" ? "No, sir. I'm not going to do that." : res.why === "have" ? "That's already done, sir." : X.no || "I can't do that today, sir."); yield 2.4; return; }
     CC.say(spk, res.pending ? X.wait || X.yes : X.yes); if (PS && PS.nudge) { try { const hawk = (me().cab.general || {}).hawk || 0.5; PS.nudge("general", (r === "a") === (hawk > 0.5) ? 2 : -2); } catch (e) {} } yield 1.4;
     // it goes out: a hand to the telephone, the runner on his feet
     const T = c.all.find(function (A) { return A.props && CC.fit(A) && A.st === "sit"; }); if (T && pickUp(T)) { yield 1.1; CC.say(T, X.act.type === "peace" ? "Get me their foreign ministry." : X.act.type === "posture" ? "This is the Situation Room. I have orders from the President." : "Put me through to the duty desk."); yield 3.4; hangUp(T); } clutter(c);

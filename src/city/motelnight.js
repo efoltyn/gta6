@@ -212,7 +212,7 @@
     for (const p of R.peds) move(p, p.pos, 0, face);
     if (R.kind === "bag") { speak(A, "Wrong room.", true); turnOn(A); return; }
     if (R.kind === "couple") { if (first) { speak(A, "Get out of here! Get out!", true); crime(20, r, "trespass"); } else if (R.inside > 6) turnOn(A); return; }
-    if (!R.paid) { R.paid = true; const n = 120 + Math.round(R.h * 9) * 20; speak(A, "Here. $" + n + ". You never saw me.", true); pay(n); }
+    if (!R.paid) { R.paid = true; const n = 120 + Math.round(R.h * 9) * 20; speak(A, "Here. $" + n + ". You didn't see me.", true); pay(n); }
   }
 
   /* ---- your knuckles on the door */

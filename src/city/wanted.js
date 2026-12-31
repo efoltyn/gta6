@@ -783,7 +783,7 @@
     // does NOT — the witnesses saw a murder and you stay hot.
     const sanctioned = /WANTED|FUGITIVE|DANGEROUS|BOSS|LIEUTENANT/i.test(c.tag || "");
     if (sanctioned && CBZ.cityReduceWanted) CBZ.cityReduceWanted(1);
-    bNotify("Contract paid: " + bMoney(c.reward) + "." + (sanctioned ? " The law looks the other way this time." : ""));
+    bNotify("Contract paid: " + bMoney(c.reward) + "." + (sanctioned ? " The police let it go this time." : ""));
     dropContractWaypoint();
     contract = null; bountyCooldown = 90;
   }

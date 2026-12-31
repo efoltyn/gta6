@@ -170,7 +170,7 @@
         choices.push({id:"meet-"+k, label, run:()=>propose(cid,k,h.sid)});
       }
       if (!choices.length) return {ok:false,why:q.reason};
-      choices.push({id:"decline",label:"Another time",run:()=>({ok:true,line:"Another time, then."})});
+      choices.push({id:"decline",label:"Another time",run:()=>({ok:true,line:"Maybe another time."})});
       return {ok:false,pending:true,why:where === "neutral" && !option ? "No neutral host has agreed. Try another venue." : q.reason,choices};
     }
     const role = where === "envoy" || where === "minister" ? where : null;

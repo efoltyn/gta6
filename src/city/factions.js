@@ -981,8 +981,8 @@
     return !!id && (id === "army" ? militaryCountry(p) === militaryCountry() : !!memb(id));
   }
   function ownCasualty(p) {
-    if (inOutfit(p)) expel(outfitOf(p), "You killed one of your own.");
-    else if (p?.gang && p.gang === g.cityMembership?.gangId && !p._jumpIn) expel("gang", "You killed one of your own.");
+    if (inOutfit(p)) expel(outfitOf(p), "You killed one of your own people.");
+    else if (p?.gang && p.gang === g.cityMembership?.gangId && !p._jumpIn) expel("gang", "You killed one of your own people.");
   }
 
   // every faction id `actor` belongs to

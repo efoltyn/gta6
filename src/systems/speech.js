@@ -34,9 +34,8 @@
    see the dialogue in the HUD"):
      - one line per speaker; a new line replaces his old one
      - at most MAX lines on screen; the nearest speakers win
-     - a few words: whole sentences that fit two short lines, else the first
-       clause, else nothing. Never a wall of text. (What is meant to be heard goes
-       on in the next breath: say() WHAT IS MEANT TO BE HEARD.)
+     - three short lines at a time, cut where a sentence ends; the rest is said
+       in the next breath. Never a wall of text, and never half of what he said
      - scales down and fades out with distance; fades when a wall is between
        you and the speaker
      - the player does not narrate himself. Lines with no one in the world to
@@ -56,7 +55,7 @@
   "use strict";
   const CBZ = (window.CBZ = window.CBZ || {});
 
-  const EAR = 14, EAR_ENGAGED = 22, MAX = 3, CHARS = 56;
+  const EAR = 14, EAR_ENGAGED = 22, MAX = 3, CHARS = 84, DIAL = 56;   // (three short lines over a head; one line out of a set)
   const EDGE = 28;                     // px inset for an off-screen important line
   let root = null;
   const live = [];                     // {spk, el, t, life, d, imp, occ, occT, phone}
@@ -134,22 +133,6 @@
       s = s.trim();
     }
     return s;
-  }
-  function few(s) {
-    s = String(s || "").replace(/\s*[—–·•]\s*/g, ". ").replace(/\s+-\s+/g, ". ").replace(/\s+/g, " ").trim();
-    if (!s) return "";
-    if (s.length <= CHARS) return s;
-    const sents = s.match(/[^.!?]+[.!?]+(?=\s|$)|[^.!?]+$/g) || [];
-    let out = "";
-    for (let i = 0; i < sents.length; i++) {
-      const next = (out ? out + " " : "") + sents[i].trim();
-      if (next.length > CHARS) break;
-      out = next;
-    }
-    if (out) return out;
-    const clause = s.split(/[,;:]\s/)[0].trim();
-    if (clause.length <= CHARS && clause.length >= 2) return clause;
-    return "";
   }
   function isNarration(spk, s) {
     const n = nameOf(spk).toLowerCase();
@@ -236,16 +219,14 @@
     if (!(d <= ear)) { refused++; return false; }      // (nor is anybody heard who is nowhere)
     const raw = words(text, spk);
     if (!raw || (!opts.phone && !opts.aloud && isNarration(spk, raw))) { narration++; return false; }
-    /* WHAT IS MEANT TO BE HEARD IS SAID TO ITS END, a breath at a time. A few words over a head is the rule, and for a passer-by
-       it is enough; but the same rule took the end off every order that came over the radio: "They know where you are." and not
-       "Move.", "It's over." and not "Stay where you are till we've been through every room.", and a first sentence of fifty-seven
-       letters was not said at all. The telephone, whoever is forced or important, and a line somebody gave its two and a half
-       seconds go on in the next breath. A new line from the same mouth ends it. */
+    /* WHAT IS SAID IS SAID TO ITS END, a breath at a time, whoever says it. This used to hold for the telephone and for
+       whoever was forced or important; a passer-by was cut at fifty-six letters: the second sentence was dropped, and one
+       long sentence was not said at all, so everybody in the street talked in stumps. A new line from the same mouth ends it. */
     const mouth = opts.phone ? "phone" : spk; hush(mouth);
-    const breaths = !opts.radio && raw.length > CHARS && (opts.phone || opts.force || opts.important || +opts.secs >= 2.6) ? pieces(raw) : null;
-    const line = breaths && breaths.length > 1 ? breaths[0] : few(raw);
+    const breaths = pieces(raw, opts.radio ? DIAL : CHARS), line = breaths[0], more = breaths.length > 1;
     if (!line) { refused++; return false; }
-    const life = breaths && breaths.length > 1 ? secsOf(line) + 0.2 : Math.min(4, Math.max(1.6, (+opts.secs || (1.2 + line.length * 0.045))));
+    // (as long as it takes to read, and longer if the caller asks)
+    const life = more ? secsOf(line) + 0.2 : Math.max(1.6, 1.2 + line.length * 0.045, Math.min(4, +opts.secs || 0));
     let s = null;
     for (let i = 0; i < live.length; i++) if (live[i].spk === spk) { s = live[i]; break; }
     if (!s) {
@@ -280,7 +261,7 @@
       if (rig._fa) rig._fa.nextPick = 0;
     }
     lastSaid.spk = spk; lastSaid.t = now;
-    if (breaths && breaths.length > 1) TAIL.set(mouth, setTimeout(function () { TAIL.delete(mouth); say(spk, breaths.slice(1).join(" "), Object.assign({}, opts, { force: true, secs: 0 })); }, (life - 0.2) * 1000));
+    if (more) TAIL.set(mouth, setTimeout(function () { TAIL.delete(mouth); say(spk, breaths.slice(1).join(" "), Object.assign({}, opts, { force: !!(opts.force || opts.important || opts.phone || +opts.secs >= 2.6), secs: 0 })); }, (life - 0.2) * 1000));
     return true;
   }
   const TAIL = new Map();                          // mouth -> the timer of its next breath
@@ -467,24 +448,24 @@
     }
   }
 
-  /* LONG AUTHORED LINES, SAID IN BREATHS. say() keeps a line to what fits in
-     two short lines and drops the tail. A story beat (Voss's briefing, a
-     cabinet pitch, a phone call) is cut into breath-sized pieces and played
-     back to back by the same mouth:
-       pieces(text)                          -> ["piece", ...]
+  /* LONG AUTHORED LINES, SAID IN BREATHS. say() goes on by itself; a story
+     beat that somebody waits on (Voss's briefing, a cabinet pitch, a phone
+     call) is played back to back from here, with a word when it is over:
+       pieces(text, max?)                        -> ["piece", ...]
        lines([{ by, line, aloud? }], onEnd)  -> handle {stop()}; by = speaker or "phone"
        then(by, text, fn)                    -> says all but the last piece,
                                                 then fn(lastPiece) (a question
                                                 that lands on its reply buttons) */
-  function pieces(line) {
+  function pieces(line, max) {
+    max = max || CHARS;
     const s = String(words(line) || "").replace(/\s*[—–·•]\s*/g, ". ").replace(/\s+/g, " ").trim();
     if (!s) return [];
-    if (s.length <= CHARS) return [s];
+    if (s.length <= max) return [s];
     const out = [];
     let cur = "";
     const push = function (bit) {
       bit = bit.trim(); if (!bit) return;
-      if (cur && (cur + " " + bit).length <= CHARS) { cur += " " + bit; return; }
+      if (cur && (cur + " " + bit).length <= max) { cur += " " + bit; return; }
       if (cur) out.push(cur);
       cur = bit;
     };
@@ -492,12 +473,12 @@
     // Vice President's 'before I came in. "No."' lost the "No." and kept the mark; a "3.5" lost everything before the point)
     s.replace(/([.!?]["')\]”’]*)\s+/g, "$1\n").split("\n").forEach(function (sn) {
       sn = sn.trim();
-      if (sn.length <= CHARS) { push(sn); return; }
+      if (sn.length <= max) { push(sn); return; }
       sn.replace(/([,;:])\s+/g, "$1\n").split("\n").forEach(function (cl) {
-        if (cl.length <= CHARS) { push(cl); return; }
+        if (cl.length <= max) { push(cl); return; }
         let w = "";
         cl.split(" ").forEach(function (word) {
-          if (w && (w + " " + word).length > CHARS) { push(w); w = word; } else w = w ? w + " " + word : word;
+          if (w && (w + " " + word).length > max) { push(w); w = word; } else w = w ? w + " " + word : word;
         });
         push(w);
       });
@@ -506,7 +487,7 @@
     return out;
   }
   const running = [];
-  function secsOf(t) { return Math.min(4, 1.6 + String(t).length * 0.045); }
+  function secsOf(t) { return Math.min(5.4, 1.6 + String(t).length * 0.045); }
   function voice(L, t, secs) {
     if (L.by === "phone") return phone(t, { secs: secs });
     return say(L.by, t, { secs: secs, force: true, important: true, aloud: !!L.aloud });
@@ -550,7 +531,6 @@
     phone: phone,
     clear: clear,
     words: words,
-    few: few,
     tick: tick,
     audit: function () {
       return {

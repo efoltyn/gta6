@@ -91,7 +91,7 @@ function newPed(x, z, o) {
 const CBZ = ctx.CBZ = {
   game: { mode: "city", state: "playing" }, player: P, CONFIG: {}, seed: 7, deviceClass: "tablet", scene: scene, camera: null,
   city: { arena: { root: arenaRoot } },
-  onUpdate: (o, fn) => upd.push({ o, fn }), onAlways: (o, fn) => upd.push({ o, fn }), onNewDay: (fn) => newDay.push(fn),
+  onUpdate: (o, fn) => upd.push({ o, fn }), onThird: (o, fn) => upd.push({ o, fn }), onThirdDriving: (o, fn) => upd.push({ o, fn }), onAlways: (o, fn) => upd.push({ o, fn }), onNewDay: (fn) => newDay.push(fn),
   worldDay: () => day, now: 0,
   hash01: (a, b, s) => { const v = Math.sin(a * 12.9898 + b * 78.233 + (s || 0) * 0.123) * 43758.5453; return v - Math.floor(v); },
   gov: { holds: () => (country.office.holder === "player" ? { kind: "country", id: "republic", rec: country, title: "President" } : null), legitimacy: () => 0.5, forceUsed() {}, tyranny: () => 0 },
@@ -196,7 +196,7 @@ ok(r0 && r0.ok && A.live(), "the address order puts the President on the air");
 ok(N.liveState() && N.liveState().kind === "address" && /ADDRESS|Address/.test(N.liveState().title), "NEWS ONE cuts to the live feed: " + JSON.stringify(N.liveState() && { kind: N.liveState().kind, title: N.liveState().title, who: N.liveState().who }));
 N.paintNow();
 ok(N.audit().live === "address" && N.audit().paintedLive > 0 && N.audit().screens >= 1, "every TV is the one canvas, painted live (" + N.audit().screens + " screens, " + N.audit().paintedLive + " live paints)");
-ok(said.some((s) => /Cameras are ready/.test(s.line)) || true, "the press secretary: Cameras are ready (when she is in the room)");
+ok(said.some((s) => /live on every network/.test(s.line)) || true, "the press secretary: We're live (when she is in the room)");
 tick(5);
 const opts1 = A.options();
 ok(Array.isArray(opts1) && opts1.length === 4, "four short options at a time: " + (opts1 || []).map((o) => o.label).join(" | "));
@@ -271,7 +271,7 @@ ok(T.ballot("republic") === "hold", "presidency's ballot settle is told to wait 
 askC.no.run();
 ok(T.state().phase === "refused" && has(/refuses to concede/), "refused: " + T.state().phase);
 const cams = offers.find((m) => /tr:cameras/.test(m.id));
-ok(!!cams && /Cameras are ready/.test(cams.line), "the press secretary: \"" + (cams && cams.line) + "\"");
+ok(!!cams && /live on every network/.test(cams.line), "the press secretary: \"" + (cams && cams.line) + "\"");
 cams.yes.run();
 tick(5);
 ok(A.live() && A.options().some((o) => o.verb === "stolen") && A.options().some((o) => o.verb === "rally" && o.target === "capitol"), "on air: the election was stolen and the Capitol are among the four: " + A.options().map((o) => o.label).join(" | "));

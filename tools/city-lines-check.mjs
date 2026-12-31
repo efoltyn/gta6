@@ -401,9 +401,9 @@ for (const abs of FILES) {
 const EMOJI = /\p{Extended_Pictographic}/u;
 const DASHES = /[—–·•]/;
 const UI_WORDS = /\b(press|click|tap|button|menu|select|hold (?:[a-z]|shift|e))\b/i;
-// speech.js (CHARS = 56) keeps whole sentences that fit 56 characters and
-// drops the rest, so a longer line is a line the player never reads whole.
-const MAX_LINE = 56;
+// speech.js shows 84 characters at a time and says the rest in the next
+// breath; past two breaths it is a speech, and nobody in the street makes one.
+const MAX_LINE = 168;
 // verb words a label may be built from (the verb, its particle, a price)
 const PARTICLES = new Set(["up", "in", "out", "off", "on", "down", "away", "over", "back", "along", "around", "through", "to", "with", "for", "at", "by", "it", "one"]);
 const DETERMINERS = /\b(the|a|an|his|her|their|your|my|this|that|these|those|some)\b/i;

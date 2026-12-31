@@ -421,7 +421,7 @@
   // means the thing answers for itself (the pilot reads his own tasking back).
   function said(r, okLine) {
     if (r && r.ok) return r.line === "" ? "" : (r.line || okLine || "Done.");
-    return (r && r.why) || "It can't be done.";
+    return (r && r.why) || "I can't do that.";
   }
 
   /* AN ORDER ABOUT SOMEBODY WHO IS NOT HERE, given to the head of a service
@@ -449,7 +449,7 @@
         return r.ok ? { ok:true, line:r.line } : { ok:false, why:r.line };
       };
       if (id === "bureau" || id === "cia") return go("detain")();
-      return { ok: false, pending: true, why: "What do you want done?", choices: [{ id: "detain", label: "Arrest " + o, run: go("detain") }, { id: "kill", label: "Kill " + o, run: go("kill") }, { id: "no", label: "Cancel", run: function () { return { ok: true, line: "Sorry, who?" }; } }] };
+      return { ok: false, pending: true, why: "What do you want me to do?", choices: [{ id: "detain", label: "Arrest " + o, run: go("detain") }, { id: "kill", label: "Kill " + o, run: go("kill") }, { id: "no", label: "Cancel", run: function () { return { ok: true, line: "Sorry, who?" }; } }] };
     };
     return { id:"name", label:(id === "bureau" || id === "cia") ? "Order an arrest" : "Name target", run:page };
   }
@@ -536,7 +536,7 @@
       if (RG && T3) ch.unshift({ id: "getme", label: "Invite someone", run: function () {
         const L = RG.three(); if (!L.length) return { ok: false, why: "There's nobody else we can ask today." };
         return { ok: false, pending: true, why: "Who do you want to ask? They might say no.", choices: L.map(function (P) { return { id: "get:" + P.id, label: RG.label(P), run: function () {
-          const o = summon(P.id), r = o ? o.run() : null; if (!r) return { ok: false, why: "Nobody picks up." };
+          const o = summon(P.id), r = o ? o.run() : null; if (!r) return { ok: false, why: "Nobody's answering." };
           const said = (r.line || r.why || ""), q = said ? "\"" + said + "\" " : "";
           if (r.pending) return Object.assign(r, { why: q + "What do you want me to tell them?" });
           return { ok: r.ok, line: q + RG.relay(P, { verdict: r.meeting }), why: q + RG.relay(P, { verdict: r.meeting }) };

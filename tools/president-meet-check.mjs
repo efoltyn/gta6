@@ -325,7 +325,7 @@ let hired = false; for (let i = 0; i < 5 && !hired; i++) { v = visit(gov); r = M
 // ---- the Vice President turns, or does not
 calm(); PS_.cab.vp.loyalty = 55; PS_.cab.vp.trait = null; country.approval = 25; for (let i = 0; i < 14; i++) { country.approval = 25; day++; PS._vpDaily(day); } tick(1);
 ok(PS_.cab.vp.loyalty < 30 && news().some((h) => /Vice President .*(counting votes|senior officers)|Vice President's office/.test(h)), "a sinking President loses him: loyalty " + PS_.cab.vp.loyalty.toFixed(0) + ", " + (news().find((h) => /Vice President/.test(h)) || ""));
-ok(/chair|signature|ready/.test(PS.vpOpinion()), "and he lets you hear it: " + PS.vpOpinion());
+ok(/ready to take over|if I were President/.test(PS.vpOpinion()), "and he lets you hear it: " + PS.vpOpinion());
 PS_.cab.vp.loyalty = 55; for (let i = 0; i < 14; i++) { country.approval = 62; day++; PS.nudge("vp", 0); PS_.staff.vpUsed = day; PS._vpDaily(day); } ok(PS_.cab.vp.loyalty > 60, "a winning one keeps him: " + PS_.cab.vp.loyalty.toFixed(0));
 
 // ---- the save is plain, and a visit survives it

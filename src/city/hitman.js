@@ -407,14 +407,14 @@
     opts = opts || {};
     if (CFG.HITMAN_PIPE === false) return null;
     if (opts.job) return jobTake(String(opts.job), opts);     // an authored job (below)
-    if (jobLedger().live) { note("Finish what you're carrying first.", 2.2); return null; }
+    if (jobLedger().live) { note("Finish the job you've got first.", 2.2); return null; }
     if (campaignOwns()) {                            // the campaign IS this pipe on a contract run
       if (CBZ.campaignUI && CBZ.campaignUI.open) { try { CBZ.campaignUI.open("missions"); } catch (e) {} }
       return null;
     }
     const M = CBZ.mission;
     if (!M || !M.start) { note("No network here.", 2); return null; }
-    if (M.busy && M.busy()) { note("Finish what you're carrying first.", 2.2); return null; }
+    if (M.busy && M.busy()) { note("Finish the job you've got first.", 2.2); return null; }
     const min = opts.min | 0;
     if (min > 0 && !tierOpen(min)) { note(keyLine(min), 3); return null; }
     let con = null;
@@ -474,9 +474,9 @@
   const MUL = { clean: 1.5, seen: 1, messy: 0.75, bloodbath: 0.5 };
   const PAY_WORDS = {
     clean: "It's all there, and extra for keeping it quiet.",
-    seen: "It's all there. People saw you. Be more careful.",
-    messy: "It's short. You know why.",
-    bloodbath: "Half. I'm not paying for a massacre.",
+    seen: "It's all there, but people saw you. Be more careful next time.",
+    messy: "I took some out because too many people saw you.",
+    bloodbath: "It's half. You killed people you didn't have to.",
   };
   const JOBS = { defs: [], job: null, t: 0, idleT: 0, ringing: false, ringAt: 0, inCall: false, envFor: null, skip: {}, boardKey: "", boardT: 0, fileT: 0, pinKey: null, pinWp: null, why: null, mem: null };
   function jobLedger() {
@@ -736,7 +736,7 @@
       const words = PAY_WORDS[S.verdict] || PAY_WORDS.seen;
       let D0 = null;
       if (F && F.drop) {
-        try { D0 = F.drop({ pay: S.pay | 0, from: d.from || "Nico", salt: (S.killX | 0) * 31 + (S.killZ | 0), line: function (where) { return "A bag by the bins outside " + where + ". " + words; } }); } catch (e) { D0 = null; }
+        try { D0 = F.drop({ pay: S.pay | 0, from: d.from || "Nico", salt: (S.killX | 0) * 31 + (S.killZ | 0), line: function (where) { return "Your money's in a bag by the dumpsters outside " + where + ". " + words; } }); } catch (e) { D0 = null; }
       }
       if (D0) { S.dropId = D0.id; S.phase = "drop"; jobPin(D0.x, D0.z, "bag", "drop"); }
       else { if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(S.pay | 0); S.phase = "paid"; }

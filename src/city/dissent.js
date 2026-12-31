@@ -332,7 +332,7 @@
   // ---------------------------------------------------------------- the President's answers
   function press(key) {
     const p = P();
-    if (!p || typeof p.press !== "function") return { ok: false, why: "Nobody is answering." };
+    if (!p || typeof p.press !== "function") return { ok: false, why: "Nobody's answering." };
     try { return p.press(key) || { ok: false, why: "" }; } catch (e) { return { ok: false, why: "The call didn't go through." }; }
   }
   function concede() {
@@ -347,7 +347,7 @@
     let r = press("martial");
     if (!r.ok) {
       const r2 = press("curfew");
-      if (!r2.ok) return { ok: false, why: r.why || r2.why || "It can't be done." };
+      if (!r2.ok) return { ok: false, why: r.why || r2.why || "I can't do that." };
       r = r2;
       return { ok: true, line: "Yes, sir. There'll be a curfew starting tonight." };
     }
@@ -356,7 +356,7 @@
   function purge() {
     if (!seat()) return { ok: false, why: "You're not in charge of the country." };
     const PS = CBZ.presidentStaff;
-    if (!PS || !PS.dismiss) return { ok: false, why: "Nobody is answering." };
+    if (!PS || !PS.dismiss) return { ok: false, why: "Nobody's answering." };
     if (!generalName()) return { ok: false, why: "We don't have a General right now." };
     return PS.dismiss("general", { via: "phone" });
   }

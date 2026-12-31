@@ -39,7 +39,7 @@
               building's own core, asked to come out on the roof: boots,
               nearer each flight). You are not told which.
      ROOF     he comes out of that door at a sprint with a blade. Two cuts.
-              The last thing said to you is "You should have taken the shot."
+              The last thing said to you is "You should've taken the shot."
      If you wait it out with the scope down, the case does change hands, and
      Reiss walks; you get one clean look at his back.
    WHAT PAYS

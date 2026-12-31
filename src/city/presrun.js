@@ -217,13 +217,13 @@
     if (q && q.then) q.then(function (c) { const k = c && typeof c === "object" ? c.id : c; if (k === "stay" && R() === r && X.abroad) exile(r, at); else if (k === "back") radio("Okay. Good luck, Mr. President."); });
   }
   function exile(r, at) {
-    r.ending = "exile"; const G = r.general; putOut("fled over the border", "THE PRESIDENT IS GONE", "He crossed into " + nameOf(at) + ", " + days(r) + ", and he isn't coming back. " + G + " speaks for the nation."); news("The President is in " + nameOf(at) + ". " + G + " holds the country", { cat: "WORLD" }); after(r); stop("exile");
+    r.ending = "exile"; const G = r.general; putOut("fled over the border", "THE PRESIDENT IS GONE", "He crossed into " + nameOf(at) + ", " + days(r) + ", and he isn't coming back. " + G + " is now in charge."); news("The President is in " + nameOf(at) + ". " + G + " holds the country", { cat: "WORLD" }); after(r); stop("exile");
   }
   function putOut(how, title, line) { const Pz = CBZ.presidency; if (Pz && Pz.oust) safe(function () { Pz.oust({ how: how, title: title, line: line }); }); if (CBZ.presGame && CBZ.presGame.end) safe(function () { CBZ.presGame.end("coup"); }); }
   // 3. they find him first. With his hands up (city/wayout.js), he is theirs; shot, presidency.js writes the paper
   function taken(by) {
     const r = R(); if (!r) return false; r.ending = "taken"; if (by && !by.dead && CBZ.citySay && by.group) safe(function () { CBZ.citySay(by, "Get on your knees, Mr. President.", "#f2e6c8", 2.6); });
-    putOut("taken by the army", "THE PRESIDENT IS TAKEN", "He surrendered to soldiers from his own army, " + days(r) + ". " + r.general + " speaks for the nation."); after(r); stop("taken"); if (CBZ.armyHunt && CBZ.armyHunt.home) safe(function () { CBZ.armyHunt.home(); });
+    putOut("taken by the army", "THE PRESIDENT IS TAKEN", "He surrendered to soldiers from his own army, " + days(r) + ". " + r.general + " is now in charge."); after(r); stop("taken"); if (CBZ.armyHunt && CBZ.armyHunt.home) safe(function () { CBZ.armyHunt.home(); });
     // (whose prison it is now is the General's business)
     setTimeout(function () { if (CBZ.cityBust && !(CBZ.player && CBZ.player.dead) && !g.busted) safe(function () { CBZ.cityBust({ peaceful: true, _noTake: true }); }); }, 1500); return true;
   }

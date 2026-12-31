@@ -346,7 +346,7 @@
 
   // ---- WHAT A CAMP THINKS, five times a second -----------------------------------------------
   const FAR = 62, IN = 24;
-  const FIRST = ["That's far enough. Turn round.", "Stop there. Nothing here for you.", "You're lost. Go back the way you came."];
+  const FIRST = ["That's far enough. Turn around.", "Stop there. Nothing here for you.", "You're lost. Go back the way you came."];
   const LAST = ["Last time. Go.", "Walk away while you can.", "I won't say it again."];
   function think(c, dt) {
     const you = PA(), P = CBZ.player && CBZ.player.pos;
