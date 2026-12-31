@@ -711,6 +711,7 @@
   if (CARD && CBZ.isMobileDevice) {
     CARD.upload = upload;
     CARD.put = function (d, a) { d.a = a; d.g = CARD.g; d.o = CARD.o; d.liveTurn = turn; a._cbzOn = d; list.push(d); cardB += d.size; S.bufferCount++; S.bufferBytes += d.size; S.bufferPeak = Math.max(S.bufferPeak, cardB); };
+    CARD.resize = function (d, n) { cardB += n - d.size; S.bufferBytes += n - d.size; S.bufferPeak = Math.max(S.bufferPeak, cardB); d.size = n; };      // (room asked for by size, core/drawpack.js growPage)
     CARD.take = function (d, a) { cardB -= d.size; if (a._cbzOn === d) a._cbzOn = null; d.a = d.g = d.o = null; };
   }
   // may it go: it stands nowhere any more (10 s), it is hidden or waits on a shelf (15 s), or, when memory is short, it is behind you (30 s)

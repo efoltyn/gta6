@@ -664,15 +664,21 @@
     if (P) extras(rec, im, P, w);
     rec.k = w; rec.cv = col ? col.version : -1;
   }
+  /* THE SAME PIECES AGAIN ARE NOT SENT AGAIN. Whoever holds much more than the lens needs is asked anew every dozen pictures, and
+     the wider look often picks the very pieces he has: two thirds of the index bytes of a rally (35 of 56 MB in forty seconds)
+     were what the card had already. */
   function gatherIndex(rec) {
-    const on = rec.C.on, of = rec.of, R = rec.runs, n = rec.want, src = rec.attr._cbzPkIndex ? rec.attr._cbzPkArr : rec.src, out = room(rec, "i", n, 1, rec.T, THREE.BufferAttribute, true), d = out.array;
+    const C = rec.C, held = rec.i && rec.got && rec.gotC === C && rec.gotV === rec.attr.version;
+    if (held) { let i = 0; while (i < C.n && rec.got[i] === C.on[i]) i++; if (i === C.n) { rec.k = rec.gotK; return; } }
+    if (!rec.got || rec.got.length < C.n) rec.got = new Uint8Array(C.n); rec.got.set(C.on.subarray(0, C.n)); rec.gotC = C; rec.gotV = rec.attr.version;
+    const on = C.on, of = rec.of, R = rec.runs, n = rec.want, src = rec.attr._cbzPkIndex ? rec.attr._cbzPkArr : rec.src, out = room(rec, "i", n, 1, rec.T, THREE.BufferAttribute, true), d = out.array;
     let w = 0;
     for (let i = 0, N = of.length, D = rec.D; i < N; i++) if (on[of[i]]) {
       const a = R[i * 2], m = R[i * 2 + 1], way = on[of[i]];
       if (way !== 127) { const W = SHOWS[way & 63]; for (let e = a, t = a / 3; e < a + m; e += 3, t++) if (W >> (D[t >> 1] >> ((t & 1) << 2) & 15) & 1) { d[w] = src[e]; d[w + 1] = src[e + 1]; d[w + 2] = src[e + 2]; w += 3; } }
       else if (m > 200) { d.set(src.subarray(a, a + m), w); w += m; } else for (let e = 0; e < m; e++) d[w++] = src[a + e];
     }
-    sent(out, w); rec.k = w;
+    sent(out, w); rec.k = rec.gotK = w;
   }
   /* THE SHADOW'S OWN INDEX. A phone renews its shadow picture three times a second at the most (core/renderer.js), but what stood
      round him was kept in the main index in every picture for its sake, behind him too, with all its faces, and asked again
@@ -1088,24 +1094,16 @@
      again all the while (seven of them open in Frontier, 24 Dec 2026). What joins is written straight into its place; a sheet that
      has grown too small is copied into a larger one by the card itself. */
   function growPage(P, n) {
-    let cap = Math.max(CBZ.deviceClass === "phone" ? 4096 : 16384, P.cap); while (cap < n) cap *= 2; cap = Math.min(cap, PAGE_MAX); const g = P.g, K = cardList(), gl = SH.gl, C = self.__cbzCard, cg = C && C.g, co = C && C.o; if (C) { C.g = g; C.o = null; }
+    // (by a quarter, not to twice the size: a third of every phone's sheets was room nobody had asked for, 6 MB in a street)
+    const cap = Math.min(PAGE_MAX, Math.max(n, CBZ.deviceClass === "phone" ? Math.ceil(P.cap * 1.25 / 1024) * 1024 || 2048 : P.cap * 2 || 16384)), g = P.g, K = cardList(), gl = SH.gl, C = self.__cbzCard, cg = C && C.g, co = C && C.o; if (C) { C.g = g; C.o = null; }
     const put = (k, T, z, norm) => {
-      // Large desktop sheets used to send up to 3 MB of zeros from JS,
-      // immediately overwritten by a GPU copy and the joining part. Let
-      // Three register the attribute with a tiny array, then reserve its
-      // storage by size. The phone's card ledger accounts bytes inside
-      // K.update, so keep its normal allocation path intact.
-      const bytes = cap * z * T.BYTES_PER_ELEMENT;
-      const reserve = bytes >= 131072 && !(C && C.put);
-      const was = g.attributes[k], a = stays(new THREE.BufferAttribute(reserve ? none(T) : new T(cap * z), z, norm));
+      // (three registers it with one number, then its room is asked for by size: noughts are not sent only to be written over)
+      const bytes = cap * z * T.BYTES_PER_ELEMENT, was = g.attributes[k], a = stays(new THREE.BufferAttribute(none(T), z, norm));
       a.count = cap;
       K.update(a, gl.ARRAY_BUFFER);
       const data = K.get(a);
-      if (reserve) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, data.buffer);
-        gl.bufferData(gl.ARRAY_BUFFER, bytes, a.usage);
-        data.size = bytes;
-      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, data.buffer); gl.bufferData(gl.ARRAY_BUFFER, bytes, a.usage);
+      if (C && C.resize) C.resize(data, bytes); else data.size = bytes;
       a.array = none(T); a._cbzBuf = data.buffer;
       if (was && P.cap && K.get(was)) { gl.bindBuffer(gl.COPY_READ_BUFFER, K.get(was).buffer); gl.bindBuffer(gl.COPY_WRITE_BUFFER, a._cbzBuf); gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, 0, P.cap * z * T.BYTES_PER_ELEMENT); gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); freeGL(was); }
       g.setAttribute(k, a);
@@ -1473,7 +1471,7 @@
     if (s.at < 0) return null;
     s.seen = V.frame; s.L = L; L.push(s); LT.all.push(s); const need = Math.ceil(LT.n * LV * 2 / LW), T0 = LT.tex.value;
     if (need > LT.rows) {
-      let r = Math.max(LROOM, LT.rows); while (r < need) r *= 2; const T1 = table(r, T0, LT.rows); LT.rows = r; LT.tex.value = T1; if (T0) T0.dispose();
+      const r = Math.max(LROOM, Math.ceil(need / 64) * 64); const T1 = table(r, T0, LT.rows); LT.rows = r; LT.tex.value = T1; if (T0) T0.dispose();
     }
     const d = pad("sh", Uint32Array, s.k * LV * 8), df = new Float32Array(d.buffer), up = unit(P, p), un = unit(A.normal, n), zp = P.itemSize, zn = A.normal.itemSize, uc = C ? unit(C, c) : 1, zc = C ? C.itemSize : 3, uu = U ? unit(U, u) : 1, zu = U ? U.itemSize : 2, uf = F ? unit(F, f) * 255 : 1, zf = F ? F.itemSize : 4, b8 = (v) => Math.max(0, Math.min(255, Math.round((v + 1) * 127.5))), b16 = (v) => Math.max(0, Math.min(65535, Math.round(v * 65535))), by = (v) => Math.max(0, Math.min(255, Math.round(v * uf))), at = (v) => { if (!(v >= -0.5 && v <= 1.5)) s.wide = true; return b16((v + 0.5) / 2); }; let o = 0;
     const o0 = o;
