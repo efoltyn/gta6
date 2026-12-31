@@ -112,14 +112,17 @@ function astcEncode(px, w, h) {
   let left = Math.ceil(bw * bh / 1000), i = 1024; for (; i > 0; i--) { left -= errs[i]; if (left <= 0) break; }
   return { data: out, rms: Math.sqrt(sum / (bw * bh * 48)), worst: i / 16 };
 }
-// asked: { id, px, sizes: [[w, h], ...] }, the whole picture first and then its smaller ones, one behind the other. Said: { id, got } or { id }
-if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScope) self.onmessage = function (e) {
+// sent: { page, at, n, all }, the whole picture and then its smaller ones, one behind the other, a page at a time (all: bytes of it);
+// then asked: { id, sizes: [[w, h], ...] }. Said: { id, got } or { id }
+if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScope) { let px = null; self.onmessage = function (e) {
   const Q = e.data, got = []; let at = 0;
+  if (Q.page) { if (!Q.at) px = new ArrayBuffer(Q.all); new Uint8Array(px, Q.at, Q.n).set(new Uint8Array(Q.page, 0, Q.n)); return; }
+  const P = px; px = null;
   for (const s of Q.sizes) {
-    const n = s[0] * s[1] * 4, r = astcEncode(new Uint8Array(Q.px, at, n), s[0], s[1]); at += n;
+    const n = s[0] * s[1] * 4, r = astcEncode(new Uint8Array(P, at, n), s[0], s[1]); at += n;
     const L = got.length;      // (what is seen from afar may be off by a little more: a whole shoe is ten pixels of the fourth)
     if (!r || s[0] * s[1] > 1023 && (r.rms > (L ? L < 3 ? 3.5 : 5.5 : 2.5) || r.worst > (L ? L < 3 ? 20 : 21 : 17))) { self.postMessage({ id: Q.id }); return; }
     got.push(r.data);
   }
   self.postMessage({ id: Q.id, got: got }, got.map(function (a) { return a.buffer; }));
-};
+}; }

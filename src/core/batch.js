@@ -279,7 +279,7 @@
     const T = b.type === 5126 ? Float32Array : b.type === 5125 ? Uint32Array : b.type === 5123 || b.type === 5131 ? Uint16Array : b.type === 5121 ? Uint8Array : b.type === 5120 ? Int8Array : b.type === 5122 ? Int16Array : null;
     if (!T) return null;
     const t0 = performance.now();
-    const dst = new T(onCard(b, a));
+    const dst = new T(new ArrayBuffer(onCard(b, a) * T.BYTES_PER_ELEMENT));      // (Safari counts one that made its own room twice: core/heldpack.js cut)
     gl.bindBuffer(gl.COPY_READ_BUFFER, b.buffer);
     gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, dst);
     gl.bindBuffer(gl.COPY_READ_BUFFER, null);

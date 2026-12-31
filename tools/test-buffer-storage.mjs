@@ -92,7 +92,7 @@ assert.equal(hire(), worker);
 function job(T, n, st) {
   const src = new T(n + 8).subarray(5, n + 5);
   for (let i = 0; i < src.length; i++) src[i] = (i % 7) + 1;
-  const h = { _cbzArr: src, _cbzAsk: true, version: 1, _cbzSeen: 10 };
+  const h = { _cbzArr: src, _cbzAsk: true, version: 1, _cbzHv: 1, _cbzSeen: -100 };
   queue.push(h, st);
   return [h, src.slice()];
 }
@@ -114,7 +114,7 @@ for (let rep = 0; rep < 15; rep++) {
   }
   pair[0][0]._cbzArr[0] = -123;
   assert.equal(pair[1][0]._cbzArr[0], 1);
-  // a batch travels in a buffer of its own size, whatever went before it
+  // a batch is as long as what is in it, whatever went before it
   assert(C.held.stats.stageBytes - C.held.stats.sentBytes < 8 * 5 * (rep + 1));
 }
 console.log({ checked, planar, delta, mixed, sent: C.held.stats.sentBytes, allocated: C.held.stats.stageBytes });

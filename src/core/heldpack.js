@@ -74,6 +74,9 @@
     const T4 = new Int32Array(CHUNK / 4), T2 = new Int16Array(CHUNK / 2);
     T4[0] = 1;
     const littleEndian = new Uint8Array(T4.buffer)[0] === 1;
+    // (Safari counts an array that made its own room twice: when it is made, and again when somebody asks for its .buffer or hands
+    // it to the card. One made over a buffer is counted once)
+    const cut = (a, n) => { const d = new Uint8Array(new ArrayBuffer(n)); d.set(a.subarray(0, n)); return d; };
     // the piece of src that begins at byte o (st: how many numbers a corner has)
     function piece(src, st, o) {
       const n = Math.min(CHUNK, src.byteLength - o);
@@ -98,10 +101,10 @@
         let pos = 0;
         for (let j = 0; j < stride; j++) for (let k = j; k < n; k += stride) lanes[pos++] = bytes[k];
         const alt = pack(lanes.subarray(0, n), ALT);
-        if (alt < end) { ALT[0] = stride; return ALT.slice(0, alt); }
+        if (alt < end) { ALT[0] = stride; return cut(ALT, alt); }
       }
       OUT[0] = xyz ? 1 : 0;
-      return OUT.slice(0, end);
+      return cut(OUT, end);
     }
     function unpack(z, d, w, n) {          // z into d[w .. w + n]
       const stop = w + n; let i = 1;
@@ -127,7 +130,7 @@
     }
     // the whole of it: B bytes, numbers of b bytes, st of them a corner
     function whole(p, B, b, st, scratch) {
-      const d = scratch || new Uint8Array(B);
+      const d = scratch || new Uint8Array(new ArrayBuffer(B));
       const W = b === 4 ? new Int32Array(d.buffer) : b === 2 ? new Int16Array(d.buffer) : null;
       for (let i = 0, w = 0; w < B; i++, w += CHUNK) {
         const stride = p[i][0], n = Math.min(CHUNK, B - w);
@@ -495,9 +498,15 @@
     if (hand || noHand || typeof Worker !== "function" || typeof Blob !== "function") return hand;
     try {
       const url = URL.createObjectURL(new Blob(["(" + String(function (P, CHUNK) {
+        const KIND = { 1: Uint8Array, 2: Int16Array, 4: Int32Array, 8: Float64Array }; let bank = null;
         self.onmessage = function (e) {
           const Q = e.data.open; if (Q) { const got = Q.map(function (q) { return P.whole(q.p, q.B, q.b, q.st); }); self.postMessage({ id: e.data.id, got: got }, got); return; }
-          const L = e.data.list, st = e.data.st, res = [], give = [];
+          if (e.data.page) {
+            const D = e.data; if (!D.at && (!bank || bank.length < D.all)) bank = new Uint8Array(new ArrayBuffer(D.all));
+            bank.set(new Uint8Array(D.page, 0, D.n), D.at); return;
+          }
+          const st = e.data.st, res = [], give = [], L = e.data.list.map(function (q) { return new KIND[q[0]](bank.buffer, q[1], q[2]); });
+          if (bank.length > 1048576) bank = null;      // (one big batch is no reason to keep the room for it)
           for (let i = 0; i < L.length; i++) { const p = []; for (let o = 0; o < L[i].byteLength; o += CHUNK) { const z = P.piece(L[i], st[i], o); p.push(z); give.push(z.buffer); } res.push(p); }
           self.postMessage({ id: e.data.id, res: res }, give);
         };
@@ -546,7 +555,9 @@
     while (fresh.length || queue.length) {
       let J;
       if (fresh.length) { const h = fresh.shift(); if (!h._cbzArr) { settled(h); continue; } J = begin(h, h.itemSize || 1); J.f = true; }
-      else { const st = queue.pop(), h = queue.pop(); J = begin(h, st); if (!J) { h._cbzAsk = false; continue; } }
+      else { const st = queue.pop(), h = queue.pop(); J = begin(h, st);
+        // (read or written while it waited in line: he is at work on it, and it would only be opened again)
+        if (!J || h._cbzHv !== h.version || tick() - (h._cbzSeen || 0) < 60) { h._cbzAsk = false; continue; } }
       return J;
     }
     return null;
@@ -560,36 +571,47 @@
     back.length = 0;
   }
   /* A worker must see a snapshot. Transferring the original would detach
-     a live mesh, so a batch is copied into one buffer of exactly its size,
-     and that stays with the worker. It used to come back and be used again,
-     and had soon grown to the three megabytes a batch may have: a script
-     engine counts a buffer it is handed as newly allocated, whole, on both
-     sides, so twenty small batches a second were 60 MB a second of garbage
-     here and a collection at every other one there. */
+     a live mesh, so a batch is copied, a page at a time, into rooms that
+     stay here (32 KB to 256 KB, half a megabyte in all), and each page is
+     posted, not given away: the message carries the copy outside the script
+     engine's heap. A buffer that is made for every batch, or comes back from
+     the worker, counts as newly allocated, whole, each time (ten megabytes a
+     second at the wheel, and a collection for every forty-seven). */
+  const PAGE = 262144, rooms = [];
+  function room(n) {
+    let i = 0, size = 32768; while (size < n) { size *= 2; i++; }
+    return rooms[i] || (rooms[i] = new Uint8Array(new ArrayBuffer(size)));
+  }
+  // src, a list of arrays, each at the next eighth byte: page(buffer, where it goes, bytes, bytes in all)
+  function inPages(list, all, page) {
+    let i = 0, o = 0, at = 0;                                     // (o: bytes of list[i] already sent)
+    while (at < all) {
+      const n = Math.min(PAGE, all - at), R = room(n); let w = 0;
+      while (w < n) {
+        const a = list[i], m = Math.min(a.byteLength - o, n - w);
+        if (m > 0) { R.set(new Uint8Array(a.buffer, a.byteOffset + o, m), w); o += m; w += m; }
+        if (o >= a.byteLength) { w += Math.ceil(a.byteLength / 8) * 8 - a.byteLength; o = 0; i++; }
+      }
+      page(R.buffer, at, n, all); at += n;
+    }
+  }
+  const postPage = (page, at, n, all) => { hand.postMessage({ page: page, at: at, n: n, all: all }); };
   function sendOff(most) {
-    const Js = [], list = [], st = [];
+    const Js = [], src = [], list = [], st = [];
     let bytes = 0;
     while (flying < FLY && bytes < most) {
       const J = nextJob(); if (!J) break;
-      Js.push(J);
-      bytes += Math.ceil(J.src.byteLength / 8) * 8;
-      flying += J.src.byteLength;
+      const a = J.src;
+      Js.push(J); src.push(a); st.push(J.st);
+      list.push([a.BYTES_PER_ELEMENT, bytes, a.length]);
+      bytes += Math.ceil(a.byteLength / 8) * 8;
+      flying += a.byteLength; S.sentBytes += a.byteLength;
     }
     if (!Js.length) return;
-    const stage = new ArrayBuffer(bytes);
     S.stageBytes += bytes;
-    const dst = new Uint8Array(stage);
-    let offset = 0;
-    for (const J of Js) {
-      const a = J.src;
-      dst.set(new Uint8Array(a.buffer, a.byteOffset, a.byteLength), offset);
-      list.push(new a.constructor(stage, offset, a.length));
-      st.push(J.st);
-      offset += Math.ceil(a.byteLength / 8) * 8;
-      S.sentBytes += a.byteLength;
-    }
+    inPages(src, bytes, postPage);
     out.set(++ship, Js);
-    hand.postMessage({ id: ship, list, st }, [stage]);
+    hand.postMessage({ id: ship, list, st });
   }
   // one or two small arrays are no reason for a message: they go together, a dozen frames later
   let gathered = 0, going = false;

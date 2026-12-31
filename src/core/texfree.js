@@ -715,7 +715,7 @@
     asking = null; gl.deleteSync(Q.f);
     const t = Q.t, p = usedOf(R, t), ok = s !== gl.TIMEOUT_EXPIRED && s !== gl.WAIT_FAILED && p && t.version === Q.v && p.__webglTexture === Q.h;
     if (ok) {
-      const px = new Uint8Array(Q.d[0] * Q.d[1] * 4); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, Q.buf); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, px); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      const px = new Uint8Array(new ArrayBuffer(Q.d[0] * Q.d[1] * 4)); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, Q.buf); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, px); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
       const z = pack(px, Q.d[0], Q.d[1]);
       if (z) { drop(t); t._cbzPack = { z: z, w: Q.d[0], h: Q.d[1], v: t.version }; SH.packed++; SH.packMB += z.length * 4 / 1048576; }
       else { t._cbzRich = t.version; SH.tooRich++; }
@@ -752,8 +752,10 @@
     }
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0); R.state.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (!ok) { gl.deleteBuffer(buf); t._cbzAsIs = t.version; return; }
-    small = { t: t, h: p.__webglTexture, v: t.version, sizes: sizes, n: n, buf: buf, wait: 0, f: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), got: undefined, id: ++smallN }; gl.flush();
+    small = { t: t, h: p.__webglTexture, v: t.version, sizes: sizes, n: n, buf: buf, wait: 0, at: 0, f: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), got: undefined, id: ++smallN }; gl.flush();
   }
+  let room = null;
+  function readBuf(gl, buf, at, to, n) { gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, at, to, 0, n); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); }
   function stepSmall(R, gl) {
     const Q = small, t = Q.t, p = usedOf(R, t), same = p && t.version === Q.v && p.__webglTexture === Q.h;
     if (Q.f) {
@@ -761,18 +763,27 @@
       if (s === gl.TIMEOUT_EXPIRED && Q.wait < 240 || CBZ.cardFree && !CBZ.cardFree() && Q.wait < 120) return;
       gl.deleteSync(Q.f); Q.f = null;
       if (!same || s === gl.TIMEOUT_EXPIRED || s === gl.WAIT_FAILED) { gl.deleteBuffer(Q.buf); small = null; return; }
-      const px = new Uint8Array(Q.n); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, Q.buf); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, px); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.deleteBuffer(Q.buf);
       // (it cannot be read again once it is small: what only the card has is kept packed first, or stays)
       if (!(own(t) === 1 || own(t) === 2 && !(t._cbzPaintMs > 4)) && !(t._cbzPack && t._cbzPack.v === t.version)) {
-        const d = Q.sizes[0], z = pack(px.subarray(0, d[0] * d[1] * 4), d[0], d[1]);
+        const d = Q.sizes[0], px = new Uint8Array(new ArrayBuffer(d[0] * d[1] * 4)); readBuf(gl, Q.buf, 0, px, px.length);
+        const z = pack(px, d[0], d[1]);
         if (z) { drop(t); t._cbzPack = { z: z, w: d[0], h: d[1], v: t.version }; SH.packed++; SH.packMB += z.length * 4 / 1048576; } else t._cbzRich = t.version;
       }
       if (!hand) try {
-        hand = new Worker(ROOT + "src/workers/astc.js?v=p107");
+        hand = new Worker(ROOT + "src/workers/astc.js?v=p111");
         hand.onmessage = function (e) { if (small && small.id === e.data.id) small.got = e.data.got || null; };
         hand.onerror = function () { noHand = true; hand = null; small = null; };
       } catch (e) { noHand = true; small = null; return; }
-      hand.postMessage({ id: Q.id, px: px.buffer, sizes: Q.sizes }, [px.buffer]); return;
+    }
+    // A page of it each time round, through one room that stays here: posted, not given away, so the copy on its way lies outside
+    // the script engine's heap. Whole pictures were five megabytes of garbage each, ten as Safari counts, and one frame's hitch.
+    if (Q.at < Q.n) {
+      if (!same || !hand) { gl.deleteBuffer(Q.buf); small = null; return; }
+      if (!room) room = new Uint8Array(new ArrayBuffer(262144));
+      const n = Math.min(room.length, Q.n - Q.at); readBuf(gl, Q.buf, Q.at, room, n);
+      hand.postMessage({ page: room.buffer, at: Q.at, n: n, all: Q.n }); Q.at += n;
+      if (Q.at >= Q.n) { gl.deleteBuffer(Q.buf); hand.postMessage({ id: Q.id, sizes: Q.sizes }); }
+      return;
     }
     if (Q.got === undefined) return;
     small = null; if (!same) return;
