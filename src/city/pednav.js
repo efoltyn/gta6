@@ -62,17 +62,16 @@
       && WALKING[p.state]);
   }
 
+  const HOW = { speed: 1.6, slack: 2.5, wait: function (a, s) { a.pause = Math.max(a.pause || 0, s); } };       // (one for all: read in the call and not kept)
   // the mover's per-body call (city/peds.js move(), just before it takes its
   // heading off `target`)
   function step(ped, dt) {
     const G = CBZ.navGrid;
     if (!G || !on() || !movable(ped)) return false;
-    return G.step(ped, ped.pos, ped.target, dt, {
-      speed: ped.speed || ped.baseSpeed || 1.6,
-      // a fighter's mark and a fleeing body's exit both wobble; hold the route
-      slack: ped.state === "fight" || ped.state === "flee" ? 3.5 : 2.5,
-      wait: function (a, s) { a.pause = Math.max(a.pause || 0, s); },
-    });
+    HOW.speed = ped.speed || ped.baseSpeed || 1.6;
+    // a fighter's mark and a fleeing body's exit both wobble; hold the route
+    HOW.slack = ped.state === "fight" || ped.state === "flee" ? 3.5 : 2.5;
+    return G.step(ped, ped.pos, ped.target, dt, HOW);
   }
 
   CBZ.pedNav = {

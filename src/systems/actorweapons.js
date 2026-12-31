@@ -235,9 +235,9 @@
       const spec = specOf(prop), hand = handOf(ch, 1);
       if (!spec || !hand?.userData.fit) return;
       const k = hand.userData.fit.s / (prop.scale.x || 1);
-      graspOf(spec, k, "f");
+      yield* graspSteps(spec, k, "f");
       yield;
-      if (spec.sup) { graspOf(spec, k, "s"); yield; }
+      if (spec.sup) { yield* graspSteps(spec, k, "s"); yield; }
     }
     /* Both hands on that gun for one hand size (k = model units per hand metre):
        fc, sc   the middle of each grip (prop space)
@@ -266,7 +266,8 @@
     /* One grasp per (gun, grip, hand size), shared by every body that holds that
        gun at that size: the solve runs once, not once per man. */
     const GRASPS = new Map(), SIZE_STEP = 40;                  // hand sizes in steps of 2.5%
-    function graspOf(spec, k, which) {
+    function graspOf(spec, k, which) { const it = graspSteps(spec, k, which); let r; while (!(r = it.next()).done); return r.value; }
+    function* graspSteps(spec, k, which) {
       const cup = which === "s" && !spec._g.hold;               // (it closes on the other hand: solved where that one was, in the grip's own space)
       const H = CBZ.fpHands, g = spec._g, f = which === "f", M = f || cup ? g.M : null, kq = Math.round(Math.log(k) * SIZE_STEP), kk = Math.exp(kq / SIZE_STEP);
       const key = which + "|" + (g.prop.userData.weaponId || "") + "|" + JSON.stringify(f || cup ? g.h : g.hold) + "|" + (M ? M.elements.map(function (e) { return e.toFixed(4); }).join(",") : "") + "|" + kq;
@@ -274,15 +275,16 @@
       if (R) return R;
       // (the fire grip is solved in its owner's own space: the taser builds it in a 0.82 group)
       const solids = H.solidsOf(g.prop, f || cup ? g.owner : g.prop);
-      const gs = f ? H.fireGraspSpec(g.h, kk / g.sc, solids) : cup ? H.supportGraspSpec(null, kk / g.sc, graspOf(spec, k, "f").raw) : H.supportGraspSpec(g.hold, kk);
+      const gs = f ? H.fireGraspSpec(g.h, kk / g.sc, solids) : cup ? H.supportGraspSpec(null, kk / g.sc, (yield* graspSteps(spec, k, "f")).raw) : H.supportGraspSpec(g.hold, kk);
       gs.solids = solids;
-      const G = H.grasp(gs), q = G.q.clone(), p = G.p.clone();
+      const G = yield* H.graspSteps(gs), q = G.q.clone(), p = G.p.clone();
       let ks = G.k;
       if (M) {
         const t = V(0, 0, 0), r = new THREE.Quaternion(), sv = V(0, 0, 0);
         M.decompose(t, r, sv);
         q.premultiply(r); p.applyMatrix4(M); ks *= sv.x;
       }
+      if ((R = GRASPS.get(key))) return R;                      // (closed meanwhile by somebody who could not wait)
       const qi = q.clone().invert();
       // toH: a point of the gun (prop space) in the hand's own frame (hand metres)
       R = { raw: f ? G : null, at: cup ? gs.at.clone().applyMatrix4(M) : null, q: q, pose: H.registerPose(G.pose), shot: G.shot ? H.registerPose(G.shot) : null, toH: function (v, out) { return out.copy(v).sub(p).applyQuaternion(qi).multiplyScalar(1 / ks); } };

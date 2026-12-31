@@ -1351,7 +1351,7 @@
     const isWp = S.wx != null && Math.abs(t.x - S.wx) < 1e-4 && Math.abs(t.z - S.wz) < 1e-4;
     const sameErrand = !isWp && S.wx != null && Math.hypot(t.x - S.gx, t.z - S.gz) < slack;
     const ours = isWp || sameErrand;
-    if (!ours) { S.pts = null; S.wx = S.wz = null; S.chk = 0; }
+    if (!ours) { S.pts = null; S.wx = S.wz = null; S.chk = 0; if (S.vain) { S.vain = false; S.cool = 0; } }
     if (!isWp) {
       /* A GOAL INSIDE A TABLE IS A GOAL NOBODY REACHES. A brain picks the spot
          a body wants to be — a bench, a bunk edge, the man it is fighting —
@@ -1462,7 +1462,9 @@
         // Hold this end while the next leg is planned — never hand the raw
         // goal back, that is the straight line into the wall again.
         setT(t, last.x, last.z); S.wx = last.x; S.wz = last.z;
-        S.pts = null; S.cool = 0;
+        // (a leg that ended where it began is no leg: asked again at once it says the same, twelve thousand squares in every
+        // picture for as long as he stood there. He asks again when a shut door is asked again, or for another errand)
+        S.cool = S.pts.vain ? PARTIAL_RETRY : 0; S.vain = !!S.pts.vain; S.pts = null;
         followers++;
         return;
       }
@@ -1506,6 +1508,7 @@
       spent += ((window.performance && performance.now) ? performance.now() : Date.now()) - pt0;
       if (pts && pts.length) {
         S.pts = pts; S.i = 0; S.stall = 0;
+        if (pts.partial && !pts.sealed) { const e = pts[pts.length - 1]; pts.vain = Math.hypot(e.x - p.x, e.z - p.z) < 1; }
         const w = pts[0];
         setT(t, w.x, w.z); S.wx = w.x; S.wz = w.z;
         followers++;

@@ -1774,7 +1774,9 @@
   const T_LIE = { along: [[-0.42, -0.56, -0.71], [-0.10, -0.46, -0.88], [0.02, -0.34, -0.94]], wrap: [[-0.34, -0.68, -0.65], [0.22, -0.74, -0.63], [0.72, -0.34, -0.60]], over: [[-0.55, -0.42, -0.72], [0.02, -0.94, -0.34], [0.86, -0.30, -0.40]],
     // of a flat thing lying in the hand: round its near edge on to its face; along that edge
     face: [[-0.60, -0.50, -0.62], [-0.10, -0.62, -0.78], [0.55, -0.22, -0.80]], rim: [[-0.62, -0.36, -0.70], [-0.18, -0.28, -0.94], [0.04, -0.14, -0.99]] };
-  function grasp(spec) {
+  function grasp(spec) { const it = graspSteps(spec); let r; while (!(r = it.next()).done); return r.value; }
+  // (with a pause after the palm, after every finger and after the thumb: a hold closed in one step was 15 to 60 ms on a phone)
+  function* graspSteps(spec) {
     const side = spec.side < 0 ? -1 : 1, k = spec.k;
     _gY.copy(spec.n).normalize();
     _gZ.copy(spec.heading).addScaledVector(_gY, -spec.heading.dot(_gY)).normalize().negate();
@@ -1790,29 +1792,30 @@
     // the palm, felt with the thumb about where it will lie; then with the thumb as it lies
     const J0 = { fingers: FINGERS.map(function (f) { return fingerChain(f, [0.6, 0.9, 0.5]); }), thumb: thumbChain(lie) };
     const lies = spec.thumb || "wrap", rest = seat(F, pins, LIE_SKIN[lies] || (LIE_SKIN[lies] = palmSkin(J0)), spec.from);
+    yield;
     const flesh = [PALM_FLESH, PALM_FLESH2, PALM_FLESH3];
     let th = thumbChain(lie).reduce(function (a, p) { a.push(p[0] * 1000, p[1] * 1000, p[2] * 1000); return a; }, []);
     const fing = [null, null, null, null], first = spec.bore && spec.side >= 0 ? 1 : 0;
     // (they close square across the bar: how far that is off the hand's own line)
     const aH = dirH(P.axis), across = Math.abs(aH[0]) > 0.5 ? Math.max(-0.5, Math.min(0.5, Math.atan(aH[2] / aH[0]))) : 0;
-    const closeAll = function () {
+    const closeAll = function* () {
       const own = flesh.concat([boneCap(th, 0, 13), boneCap(th, 1, 10.5)]);
       let like = null;
-      for (let i = 1; i < 4; i++) { fing[i] = closeFinger(F, own, i, across * 0.6 + FINGER_CONVERGE * (1.5 - i), like, spec.flat); like = fing[i].x; }
-      if (!first) fing[0] = closeFinger(F, own, 0, across * 0.6 + FINGER_CONVERGE * 1.5, fing[1].x, spec.flat);
+      for (let i = 1; i < 4; i++) { fing[i] = closeFinger(F, own, i, across * 0.6 + FINGER_CONVERGE * (1.5 - i), like, spec.flat); like = fing[i].x; yield; }
+      if (!first) { fing[0] = closeFinger(F, own, 0, across * 0.6 + FINGER_CONVERGE * 1.5, fing[1].x, spec.flat); yield; }
     };
     const thumb = function () {
       const own = []; for (let i = first; i < 4; i++) for (let j = 0; j < 3; j++) own.push(boneCap(fing[i].C, j, 9 * FINGERS[i].r / 0.0094));
       const b = spec.lay || spec.bore ? dirH(spec.lay || spec.bore) : null, want = spec.thumb === "along" && b ? [b, b] : [lie[1], lie[2]].map(unit3);
       th = layThumb(F, own, lie, want, spec.meet).C;
     };
-    closeAll(); thumb(); closeAll();
+    yield* closeAll(); thumb(); yield; yield* closeAll();
     const own = flesh.concat([boneCap(th, 0, 13), boneCap(fing[1].C, 0, 9.4), boneCap(fing[1].C, 1, 9.2)]);
     let pull = null;
     if (first) {
       const b = dirH(spec.bore), up = dirH(_gv.set(0, 1, 0).clone());
       const t = spec.trigger ? spec.trigger.clone().sub(F.p).applyQuaternion(qi).multiplyScalar(1000 / k) : null, T = t ? [side * t.x, t.y, t.z] : null;
-      fing[0] = indexAlong(F, own, up, T);
+      fing[0] = indexAlong(F, own, up, T); yield;
       if (T) pull = indexPull(F, own, T, b);
     }
     // the thumb's pad faces what it lies on
@@ -2076,7 +2079,7 @@
     handGeometry, bodyHandGeometry, makeHand, setPose, trigPoses, attachGrip, placeGrip, gripCentre, contactOf,
     orientGrip, orientAlong, makeArm, poseArm, wearBody, resolvePose,
     bodyArmLens, bodyHandK, bodyTwin, bodyHandMaterial, bodyArmSource, bodyShoulder,
-    grasp, graspHand, closeHand, fireGraspSpec, supportGraspSpec, registerPose,
+    grasp, graspSteps, graspHand, closeHand, fireGraspSpec, supportGraspSpec, registerPose,
     solidsOf, solidsSdf, prismSdf, holdPose, hookPose, slabHold, HOLD_RADII, HOOK_RADII, TORCH, torchMount,
     math: { solveElbow, fingerChain, segDist, clampFore },
     WRIST, KINDS,
