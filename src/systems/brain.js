@@ -479,6 +479,8 @@
     const t = now();
     if (!hashDirty && hashFrame === frame && hashT === t) return;
     hashT = t;
+    // (a cell per 8 m anybody ever stood in, over a map kilometres wide, walked here at every tick: past what a crowd fills they start over)
+    if (bucketList.length > 1024) { buckets.clear(); bucketList.length = 0; }
     for (let i = 0; i < bucketList.length; i++) bucketList[i].length = 0;
     for (let i = 0; i < registered.length; i++) {
       const b = registered[i], a = b.actor;
