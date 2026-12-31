@@ -51,6 +51,8 @@
 ============================================================ */
 (function () {
   "use strict";
+  // (Safari's collector counts an array that made its own room twice, one laid over a buffer once: core/heldpack.js cut)
+  function roomy(T, n) { return new T(new ArrayBuffer(n * T.BYTES_PER_ELEMENT)); }
   const CBZ = (window.CBZ = window.CBZ || {});
   const CFG = (CBZ.CONFIG = CBZ.CONFIG || {});
 
@@ -927,7 +929,7 @@
     const a = g.attributes.normal;
     const N = rawFloatArray(a);
     if (!a || a._cbzQn || !N || a.itemSize !== 3 || a.isInterleavedBufferAttribute) return 0;
-    const q = new Int16Array(N.length);
+    const q = roomy(Int16Array, N.length);
     for (let i = 0; i < N.length; i++) q[i] = Math.round(Math.max(-1, Math.min(1, N[i])) * 32767);
     a._cbzQn = { q: q };                               // (core/heldpack.js packs it, as it does the places)
     if (a._cbzGO) { a._cbzArr = null; a._cbzGone = true; } else a.array = null;
@@ -956,7 +958,7 @@
       g.boundingSphere = new window.THREE.Sphere(new window.THREE.Vector3(cx, cy, cz), Math.sqrt(r2));
     }
     const sx = (x1 - x0) / 65535 || 1, sy = (y1 - y0) / 65535 || 1, sz = (z1 - z0) / 65535 || 1;
-    const q = new Uint16Array(n * 3);
+    const q = roomy(Uint16Array, n * 3);
     for (let i = 0; i < P.length; i += 3) {
       q[i] = Math.round((P[i] - x0) / sx); q[i + 1] = Math.round((P[i + 1] - y0) / sy); q[i + 2] = Math.round((P[i + 2] - z0) / sz);
     }
@@ -970,7 +972,7 @@
   }
   function expandAttr(a) {
     const Q = a && a._cbzQ; if (!Q) return;
-    const q = Q.q, P = new Float32Array(q.length);
+    const q = Q.q, P = roomy(Float32Array, q.length);
     for (let i = 0; i < q.length; i += 3) {
       P[i] = Q.o[0] + q[i] * Q.s[0]; P[i + 1] = Q.o[1] + q[i + 1] * Q.s[1]; P[i + 2] = Q.o[2] + q[i + 2] * Q.s[2];
     }
@@ -985,7 +987,7 @@
     if (g.boundingBox && g.boundingBox.isEmpty()) g.boundingBox = null;
     const n = g.attributes.normal;
     if (n && n._cbzQn) {
-      const q = n._cbzQn.q, N = new Float32Array(q.length);
+      const q = n._cbzQn.q, N = roomy(Float32Array, q.length);
       for (let i = 0; i < q.length; i++) N[i] = q[i] / 32767;
       if (n._cbzGO) { n._cbzArr = N; n._cbzGone = false; } else n.array = N;
       n._cbzQn = null; n.needsUpdate = true;
@@ -1697,7 +1699,7 @@
           !na.isInstancedBufferAttribute && !na.normalized && na.itemSize === 3 && na.usage === 35044) {
         const arr = CBZ.rawArray(na);
         if (arr instanceof Float32Array && arr.length > 0) {
-          const qN = new Int8Array(arr.length);
+          const qN = roomy(Int8Array, arr.length);
           for (let k = 0; k < arr.length; k++) {
             const q = Math.round(arr[k] * 127);
             qN[k] = q < -127 ? -127 : (q > 127 ? 127 : q);
@@ -1720,7 +1722,7 @@
         // (a colour brighter than 1, some car parts have 1.3, does not go into a byte: it was cut, and they stood darker on a phone)
         let over = false; if (arr) for (let k = 0; k < arr.length && !over; k++) over = arr[k] > 1.002;
         if (!over && arr instanceof Float32Array && arr.length > 0) {
-          const qC = new Uint8Array(arr.length);
+          const qC = roomy(Uint8Array, arr.length);
           for (let k = 0; k < arr.length; k++) {
             const q = Math.round(arr[k] * 255);
             qC[k] = q < 0 ? 0 : (q > 255 ? 255 : q);

@@ -53,6 +53,8 @@
 ============================================================ */
 (function () {
   "use strict";
+  // (Safari's collector counts an array that made its own room twice, one laid over a buffer once: core/heldpack.js cut)
+  function roomy(T, n) { return new T(new ArrayBuffer(n * T.BYTES_PER_ELEMENT)); }
   const CBZ = window.CBZ;
   if (!CBZ || !window.THREE || !CBZ.onUpdate) return;
   const THREE = window.THREE;
@@ -315,7 +317,7 @@
           gg.setAttribute("normal", new THREE.BufferAttribute(outN, 3, true));
         }
         if (needCol && !(ca.array instanceof Uint8Array)) {
-          const outC = new Uint8Array(n * 3);
+          const outC = roomy(Uint8Array, n * 3);
           for (let i = 0; i < n * 3; i++) outC[i] = Math.max(0, Math.min(255, Math.round(colSrc[i] * colScale)));
           gg.setAttribute("color", new THREE.BufferAttribute(outC, 3, true));
         } else if (!needCol && ca) gg.deleteAttribute("color");
@@ -329,7 +331,7 @@
     function* mergeKit(list) {
       const A = [["position", 3], ["normal", 3], ["uv", 2], ["color", 3]]; let n = 0;
       for (const g of list) { for (const q of A) { const a = g.attributes[q[0]]; if (!a || g.index || a.itemSize !== q[1] || !(a.array instanceof Float32Array)) return null; } n += g.attributes.position.count; }
-      const out = A.map(function (q) { return new Float32Array(n * q[1]); }); let at = 0, since = 0;
+      const out = A.map(function (q) { return roomy(Float32Array, n * q[1]); }); let at = 0, since = 0;
       for (const g of list) {
         for (let q = 0; q < 4; q++) out[q].set(g.attributes[A[q][0]].array, at * A[q][1]);
         const c = g.attributes.position.count; at += c; since += c; g.dispose(); if (since > 12000) { since = 0; yield; }

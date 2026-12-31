@@ -90,6 +90,13 @@
     const P = { row: row, map: map, tab: tab, x: 0, y: 0, n: 1, rows: new Map(), mat: null, full: false };
     P.mat = material(P); pages.push(P); return P;
   }
+  // (a street's names are painted one after another: they share their tables, held weakly. Every number read is written first)
+  let desk = null;
+  function tables(n, m) {
+    let T = desk && desk.deref();
+    if (!T || T.out.length < n || T.f.length < m) { T = { out: new Float64Array(n), inn: new Float64Array(n), f: new Float64Array(m), v: new Uint16Array(m), z: new Float64Array(m + 1) }; desk = new WeakRef(T); }
+    return T;
+  }
   // the strip of one name: where it lies, how long it is, in points
   function strip(text, font, lines) {
     const key = font + "|" + lines + "|" + text;
@@ -110,12 +117,11 @@
     const d = brush(w); d.setTransform(1, 0, 0, 1, 0, 0); d.fillStyle = "#000"; d.fillRect(0, 0, w, ROW);
     d.font = css; d.fillStyle = "#fff"; d.textAlign = "center"; d.textBaseline = "alphabetic"; d.setTransform(squeeze, 0, 0, 1, w / 2, 0);
     for (let i = 0; i < L.length; i++) d.fillText(L[i], 0, (ROW - S.tall) / 2 + cap + i * (cap + gap));
-    const img = d.getImageData(0, 0, w, ROW).data, n = w * ROW, out = new Float64Array(n), inn = new Float64Array(n);
+    const img = d.getImageData(0, 0, w, ROW).data, n = w * ROW, m = Math.max(w, ROW), T = tables(n, m), out = T.out, inn = T.inn, f = T.f, v = T.v, z = T.z;
     for (let i = 0; i < n; i++) {
       const a = img[i * 4] / 255;
       if (a >= 1) { out[i] = 0; inn[i] = INF; } else if (a <= 0) { out[i] = INF; inn[i] = 0; } else { const q = 0.5 - a; out[i] = q > 0 ? q * q : 0; inn[i] = q < 0 ? q * q : 0; }
     }
-    const m = Math.max(w, ROW), f = new Float64Array(m), v = new Uint16Array(m), z = new Float64Array(m + 1);
     edt(out, w, ROW, f, v, z); edt(inn, w, ROW, f, v, z);
     const D = P.map.image.data;
     for (let y = 0; y < ROW; y++) for (let x = 0; x < w; x++) {

@@ -60,6 +60,8 @@
 ============================================================ */
 (function () {
   "use strict";
+  // (Safari's collector counts an array that made its own room twice, one laid over a buffer once: core/heldpack.js cut)
+  function roomy(T, n) { return new T(new ArrayBuffer(n * T.BYTES_PER_ELEMENT)); }
   const CBZ = window.CBZ;
   if (!CBZ || !window.THREE) return;
   const THREE = window.THREE;
@@ -171,7 +173,7 @@
   // AND getX() readers both see identical [-1, 1] floats.
   function wideAgain(a) {
     if (!a.normalized || !(a.array instanceof Int16Array)) return;
-    const q = a.array, f = new Float32Array(q.length);
+    const q = a.array, f = roomy(Float32Array, q.length);
     for (let i = 0; i < q.length; i++) f[i] = q[i] / 32767;
     a.array = f;
     a._normalizationScale = 1;
@@ -279,7 +281,7 @@
     const T = b.type === 5126 ? Float32Array : b.type === 5125 ? Uint32Array : b.type === 5123 || b.type === 5131 ? Uint16Array : b.type === 5121 ? Uint8Array : b.type === 5120 ? Int8Array : b.type === 5122 ? Int16Array : null;
     if (!T) return null;
     const t0 = performance.now();
-    const dst = new T(new ArrayBuffer(onCard(b, a) * T.BYTES_PER_ELEMENT));      // (Safari counts one that made its own room twice: core/heldpack.js cut)
+    const dst = roomy(T, onCard(b, a));
     gl.bindBuffer(gl.COPY_READ_BUFFER, b.buffer);
     gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, dst);
     gl.bindBuffer(gl.COPY_READ_BUFFER, null);
@@ -401,7 +403,7 @@
       const b = K && K.get(a); if (!b || !b.buffer) return false;
       const T = b.type === 5126 ? Float32Array : b.type === 5125 ? Uint32Array : b.type === 5123 || b.type === 5131 ? Uint16Array : b.type === 5121 ? Uint8Array : b.type === 5120 ? Int8Array : b.type === 5122 ? Int16Array : null;
       if (!T) return false;
-      parts.push({ a: a, b: b, buf: b.buffer, dst: new T(onCard(b, a)), off: 0 });
+      parts.push({ a: a, b: b, buf: b.buffer, dst: roomy(T, onCard(b, a)), off: 0 });
       return true;
     };
     for (const k in g.attributes) if (!add(g.attributes[k])) return null;
@@ -511,7 +513,7 @@
      the steps and the box they were cut on, so it restores into whichever
      form the buffer is in by then (floats after an unpark, or steps). */
   function dequant(q, o, sc) {
-    const f = new Float32Array(q.length);
+    const f = roomy(Float32Array, q.length);
     for (let i = 0; i < q.length; i += 3) { f[i] = o[0] + q[i] * sc[0]; f[i + 1] = o[1] + q[i + 1] * sc[1]; f[i + 2] = o[2] + q[i + 2] * sc[2]; }
     return f;
   }
@@ -865,10 +867,10 @@
     let nPos = 0;
     for (const g of geos) nPos += g.attributes.position.count;
     const hasColor = !!(geos[0] && geos[0].attributes.color);
-    const pos = new Float32Array(nPos * 3);
-    const nrm = new Int8Array(nPos * 3);
-    const uv = new Float32Array(nPos * 2);
-    const col = hasColor ? new Uint8Array(nPos * 3) : null;
+    const pos = roomy(Float32Array, nPos * 3);
+    const nrm = roomy(Int8Array, nPos * 3);
+    const uv = roomy(Float32Array, nPos * 2);
+    const col = hasColor ? roomy(Uint8Array, nPos * 3) : null;
     let op = 0, ou = 0;
     for (const g of geos) {
       const pa = g.attributes.position, p = pa.array, plen = pa.count * 3;
@@ -975,7 +977,7 @@
     const cx = (minX + maxX) * 0.5, cy = (minY + maxY) * 0.5, cz = (minZ + maxZ) * 0.5;
     const s = Math.max(maxHalf, 1);
     const inv = 32767 / s;
-    const q = new Int16Array(len);
+    const q = roomy(Int16Array, len);
     for (let i = 0; i < len; i += 3) {
       let qx = Math.round((pos[i] - cx) * inv);
       let qy = Math.round((pos[i + 1] - cy) * inv);
@@ -1056,10 +1058,10 @@
       const g = meshes[i].geometry, pc = g.attributes.position.count;
       counts[i] = pc; nPos += pc; nIdx += g.index ? g.index.count : pc;
     }
-    const pos = new Float32Array(nPos * 3);
-    const nrm = new Int8Array(nPos * 3);
-    const col = new Uint8Array(nPos * 3);
-    const idx = nPos > 65535 ? new Uint32Array(nIdx) : new Uint16Array(nIdx);
+    const pos = roomy(Float32Array, nPos * 3);
+    const nrm = roomy(Int8Array, nPos * 3);
+    const col = roomy(Uint8Array, nPos * 3);
+    const idx = nPos > 65535 ? roomy(Uint32Array, nIdx) : roomy(Uint16Array, nIdx);
     let vo = 0, io = 0;
     for (let mi = 0; mi < meshes.length; mi++) {
       if (tired !== null && (mi & 31) === 31 && tired()) { yield; tired(true); }
@@ -1951,10 +1953,10 @@
       if (s.bs) nIdx += s.ic;
       else nIdx += s.index ? s.index.count : counts[i];
     }
-    const pos = new Float32Array(nPos * 3);
-    const nrm = new Int8Array(nPos * 3);
-    const col = new Uint8Array(nPos * 3);
-    const idx = nPos > 65535 ? new Uint32Array(nIdx) : new Uint16Array(nIdx);
+    const pos = roomy(Float32Array, nPos * 3);
+    const nrm = roomy(Int8Array, nPos * 3);
+    const col = roomy(Uint8Array, nPos * 3);
+    const idx = nPos > 65535 ? roomy(Uint32Array, nIdx) : roomy(Uint16Array, nIdx);
     const m4 = new THREE.Matrix4(), e = m4.elements;
     const nm3 = new THREE.Matrix3(), ne = nm3.elements;
     let vo = 0, io = 0;
@@ -3090,20 +3092,20 @@
       counts[i] = pc; nPos += pc; nIdx += g.index ? g.index.count : pc;
     }
     const out = new THREE.BufferGeometry();
-    const pos = new Float32Array(nPos * 3);
-    const nrm = new Int8Array(nPos * 3);
+    const pos = roomy(Float32Array, nPos * 3);
+    const nrm = roomy(Int8Array, nPos * 3);
     const dst = { position: pos, normal: nrm };
     for (const name of names) {
       if (name === "position" || name === "normal") continue;
       const a = g0.attributes[name];
       if (name === "color" && a.itemSize === 3) {
-        dst[name] = new Uint8Array(nPos * 3);
+        dst[name] = roomy(Uint8Array, nPos * 3);
       } else {
         dst[name] = new a.array.constructor(nPos * a.itemSize);
       }
     }
     const wrapUV = canWrapTexUV(meshes[0].material);
-    const idx = nPos > 65535 ? new Uint32Array(nIdx) : new Uint16Array(nIdx);
+    const idx = nPos > 65535 ? roomy(Uint32Array, nIdx) : roomy(Uint16Array, nIdx);
     let vo = 0, io = 0;
     for (let mi = 0; mi < meshes.length; mi++) {
       const m = meshes[mi], g = m.geometry, pc = counts[mi];
@@ -3331,7 +3333,7 @@
     const canHalf = !!(THREE.Float16BufferAttribute && THREE.DataUtils && THREE.DataUtils.toHalfFloat && goGL());
     const na = g.attributes.normal;
     if (na && !na.isInterleavedBufferAttribute && !na._cbzUploaded && na.itemSize === 3 && na.array instanceof Float32Array) {
-      const src = na.array, dst = new Int8Array(src.length);
+      const src = na.array, dst = roomy(Int8Array, src.length);
       for (let i = 0; i < src.length; i++) {
         const v = (src[i] * 127 + (src[i] < 0 ? -0.5 : 0.5)) | 0;
         dst[i] = v < -127 ? -127 : v > 127 ? 127 : v;
@@ -3340,7 +3342,7 @@
     }
     const ca = g.attributes.color;
     if (ca && !ca.isInterleavedBufferAttribute && !ca._cbzUploaded && ca.itemSize === 3 && ca.array instanceof Float32Array) {
-      const src = ca.array, dst = new Uint8Array(src.length);
+      const src = ca.array, dst = roomy(Uint8Array, src.length);
       for (let i = 0; i < src.length; i++) {
         const v = Math.round(src[i] * 255);
         dst[i] = v < 0 ? 0 : v > 255 ? 255 : v;

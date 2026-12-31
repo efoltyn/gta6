@@ -56,6 +56,8 @@
 ============================================================ */
 (function () {
   "use strict";
+  // (Safari's collector counts an array that made its own room twice, one laid over a buffer once: core/heldpack.js cut)
+  function roomy(T, n) { return new T(new ArrayBuffer(n * T.BYTES_PER_ELEMENT)); }
   const CBZ = window.CBZ;
   if (!CBZ || !window.THREE) return;
   const THREE = window.THREE;
@@ -189,7 +191,7 @@
       const U = BGU(); if (!U || !U.mergeBufferGeometries) return null;
       const L = list.map(function (g) { return norm(g, vc); }), m = U.mergeBufferGeometries(L); for (const g of L) g.dispose(); return m;
     }
-    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = bare ? null : new Float32Array(n * 2), col = vc ? new Float32Array(n * 3) : null;
+    const pos = roomy(Float32Array, n * 3), nor = roomy(Float32Array, n * 3), uv = bare ? null : roomy(Float32Array, n * 2), col = vc ? roomy(Float32Array, n * 3) : null;
     let o = 0;
     for (let k = 0; k < list.length; k++) {
       const g = list[k], a = g.attributes, I = g.index && g.index.array, c = count[k];
