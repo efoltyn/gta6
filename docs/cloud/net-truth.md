@@ -2,7 +2,7 @@
 
 `node tools/net/truth.mjs [--frontier] [--only crash,police]`: two or three real Chromium pages, local broker, questions in `truths.mjs`.
 
-**Never run from start to finish on the final code.** Each result is from its own run; no full "before" run exists.
+**Never run from start to finish on the final code.** No full "before" run exists.
 
 ## Changed
 - The host's pause, hidden tab, lost picture or locked phone no longer stops the world: `core/loop.js:620`, `net/rooms.js`.
