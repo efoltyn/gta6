@@ -3807,10 +3807,26 @@
       if (!nc) nc = seededRig(p._rigSeed, D.look);
       yield;
       if (D.fresh && D.fit && D.fit.colors && CBZ.cityDressSteps) { const it = CBZ.cityDressSteps(nc, D.fit.colors, D.fit); while (!it.next().done) { if (p._rigRel !== D) return; yield; } on = true; }
+      else if (D.fresh && D.noOutfit && !D.plain && !D.shortSleeve && CBZ.cityApplyClothes) yield* CBZ.charParts(function () { CBZ.cityApplyClothes(nc, { id: "basics", colors: { torso: D.outfit } }); });
+      // (who has got a trade since: its clothes are cut now, and he is put in them when he wakes)
+      if (D.fresh && D.jobRecast && /security|guard|vendor/i.test(p.job || "") && CBZ.cityFitNow && CBZ.cityDressSteps) {
+        const f = CBZ.cityFitNow(Object.create(p, { char: { value: nc } })); if (f && f.colors) { const it = CBZ.cityDressSteps(nc, f.colors, f); while (!it.next().done) { if (p._rigRel !== D) return; yield; } }
+      }
       if (p._rigRel === D && p._dormant) { p._rigReady = { D: D, ch: nc, dressed: on }; READY.push(p); if (READY.length > 6) { const q = READY.shift(); if (q !== p) q._rigReady = null; } }
     } finally { _ahead = null; }
   }
   const READY = [];
+  /* WHOEVER IS TO WAKE NOW AND HAS NO BODY YET (set down among them, or driven into their street) had it made and was dressed in that
+     step, 166 to 182 ms. All hands go to it instead, for a second and a half of steps at the most; only whoever stands within a room
+     of you does not wait. -> may he wake? */
+  function bodyReady(p, d2) {
+    const D = p._rigRel;
+    if (!D || d2 <= 64 || p._rigReady && p._rigReady.D === D || !CBZ.inPieces || !CBZ.characterTry || CBZ.cardUp || g.state !== "playing") return true;
+    const t = CBZ.waited(); if (D.askT == null) D.askT = t; else if (t - D.askT > 1500) return true;
+    if (!_ahead) _ahead = CBZ.inPieces(aheadSteps(p, D), { name: "a body ahead" });
+    if (_ahead && _ahead.first) _ahead.first(t - D.askT > 500 ? 14 : 9);
+    return false;
+  }
   /* (somebody wants him whole soon and can wait: true when his body lies ready, or there is none to make) */
   CBZ.cityPersonAhead = function (p) {
     const D = p && p._dormant && p._rigRel; if (!D || !CBZ.inPieces || g.state !== "playing") return true;
@@ -4065,7 +4081,7 @@
     if (due && !builds) {
       const band = Math.sqrt(VIS_D2) + 8;
       if (dueD > band * band && CBZ.inPieces && CBZ.characterTry && g.state === "playing") { next = _ahead ? null : due; }
-      else { builds++; wakePed(due, recIndex(due), "ring"); }
+      else if (bodyReady(due, dueD)) { builds++; wakePed(due, recIndex(due), "ring"); }
     }
     recStats.walking = walking;
     if (next && next._rigRel) _ahead = CBZ.inPieces(aheadSteps(next, next._rigRel), { name: "a body ahead" });
@@ -4088,14 +4104,14 @@
         if (_recCur >= _dorm.length) _recCur = 0;
         const k = _recCur++;
         const p = _dorm[k];
-        if (!p.pos || p.dead) { if (p._rigRel && builds >= 1) continue; if (p._rigRel) builds++; _recCur--; wakePed(p, k, "owner"); continue; }
+        if (!p.pos || p.dead) { if (p._rigRel && (builds >= 1 || p.pos && !bodyReady(p, eyeD2(rX[k], rZ[k])))) continue; if (p._rigRel) builds++; _recCur--; wakePed(p, k, "owner"); continue; }
         const cls = rCls[k];
         let wr = recWakeOf(k);
         if (!rec && !budget && cls === REC_CLS_AMBIENT) wr = 1e5;
         const keep = wr < 1e5 && (cls === REC_CLS_FAR ? recordableCore(p, rX[k], rZ[k])
           : (cls === REC_CLS_POST ? ownedSleepM(p) > 0 : ambient(p)) && !engaged(p, rX[k], rZ[k]));
         if (!keep) {
-          if (p._rigRel && builds >= 1) { rWake[k] = wr >= 1e5 ? 0 : wr; continue; }
+          if (p._rigRel && (builds >= 1 || !bodyReady(p, eyeD2(rX[k], rZ[k])))) { rWake[k] = wr >= 1e5 ? 0 : wr; continue; }
           if (p._rigRel) builds++;
           _recCur--; wakePed(p, k, wr >= 1e5 ? "off" : "engaged"); continue;
         }

@@ -3459,9 +3459,11 @@
     if (ped._spawnHidden && ped._tailorJ && !ped._tailorJ.done && !ped._outfitPinned && CBZ.cityTailor) { const f = fitNow(ped); if (f && f.colors) { CBZ.cityTailor(ped, f); return; } }
     // Pooled replacements can already be visible when a detail is assigned.
     // Clear the previous occupant's dress before the next rendered frame.
-    if (detailJob(ped.job)) return redressPed(ped);
+    // (whom nobody sees goes first, and has the rest of it at once should he come into sight)
+    if (detailJob(ped.job)) { if (seenNow(ped)) return redressPed(ped); const i = changing.indexOf(ped); if (i > 0) changing.splice(i, 1); if (i) changing.unshift(ped); return; }
     if (changing.indexOf(ped) < 0) changing.push(ped);
   }
+  const seenNow = (p) => !(p.culled || !p.pos || CBZ.leave && CBZ.leave.unseen && CBZ.leave.unseen(p.pos));
   CBZ.cityRedressSoon = redressSoon;
   const fitNow = (ped) => ped._wornOutfit && !detailJob(ped.job) ? ped._wornOutfit : fitOf(ped);
   CBZ.cityFitNow = fitNow;
@@ -3484,13 +3486,14 @@
   if (CBZ.onUpdate) CBZ.onUpdate(34.85, function () {
     if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return;
     if (!atHim && !changing.length) return;
-    const until = performance.now() + 2;
+    const until = performance.now() + 2, seen = (p) => detailJob(p.job) && seenNow(p), all = atHim && seen(atHim.ped) ? atHim.ped : changing.length && seen(changing[0]) ? changing[0] : null;
+    if (all && (!atHim || atHim.ped !== all)) { if (atHim) changing.push(atHim.ped); atHim = null; }
     do {
       if (!atHim) { const p = changing.shift(); if (!p) return; if (p.dead || p.culled || p._parked || !p.char) continue; atHim = { ped: p, it: changeSteps(p) }; }
       let done = true;
       try { done = !atHim || atHim.it.next().done; } catch (e) { console.error("[redress]", e); }
       if (done) atHim = null;
-    } while (performance.now() < until);
+    } while (performance.now() < until || all && atHim && atHim.ped === all);
   });
   function redressPed(ped) {
     if (!ped || ped.isPlayer || ped.dead || !ped.char || !ped.char.skinSlots) return;
