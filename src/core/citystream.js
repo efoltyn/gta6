@@ -2013,8 +2013,8 @@
       try { freeJob(stepping); } catch (e) {}
       stepping = null;
     }
-    plan.want.length = 0; plan.wi = 0;
-    plan.out.length = 0; plan.oi = 0;
+    plan.wn = plan.wi = 0;
+    plan.on = plan.oi = 0;
     let n = 0;
     inBatch(function () {
       for (let i = 0; i < jobs.length; i++) {
@@ -2076,9 +2076,10 @@
   // circle meanwhile (+30% calls from the aerial spot, +7% drive memory)
   const OUT_MS = 4;
   let acc = 0;
-  const plan = { want: [], wi: 0, out: [], oi: 0, soon: false };
+  // (its lists are made once and written over, ten times a second: wn and on say how much of them is this plan's)
+  const plan = { want: [], wn: 0, wi: 0, out: [], on: 0, oi: 0, soon: false };
   let spare = [];
-  const wantNow = [], over = [], nearer = function (a, b) { return a._key - b._key; };      // (planTick's own lists, made once)
+  const wantNow = [], over = [], nearer = function (a, b) { return a._key - b._key; };
   let stepping = null;              // the job in steps now in flight
   let firstMs = 0, firstN = 0;      // a forced plan in turns: the ms of the turns before, the parcels
   CBZ.streamStats = { built: 0, parked: 0, queued: 0, recentres: 0, lastJobMs: 0, maxJobMs: 0,
@@ -2255,28 +2256,28 @@
     const VIEW = s.view(), V2 = VIEW * VIEW, SOON = VIEW + lead + 60, SOON2 = SOON * SOON;
     const inAircraft = !!(P && P._aircraft);
     const airLM = !!(EYE.airborne || inAircraft);
-    const want = wantNow; want.length = 0;
+    const want = wantNow; let wn = 0;
     for (let i = 0; i < jobs.length; i++) {
       const j = jobs[i];
       if (j.state === "built") continue;
       if (((VIEW > 0 || force || j.boot) && jobKeeps(j, spillOf(j) + more(j))) ||
           (airLM && isAirLandmark(j) && airLandmarkInRange(j, EYE.x, EYE.z, AH, lead, spillOf(j))) ||
           held(j)) {
-        want.push(j);
+        want[wn++] = j;
       }
     }
     // nearest first, but what lies AHEAD of a moving player counts as nearer
     // (at 30 m/s the road ahead reaches view distance in seconds; the ground
     // beside and behind can wait): distance minus half its forward reach
     const hx = V > 3 && AH ? AH.hx : 0, hz = V > 3 && AH ? AH.hz : 0;
-    for (const j of want) {
-      const r = j.rect, d = Math.sqrt(jobDist(j, P.pos.x, P.pos.z));
+    for (let i = 0; i < wn; i++) {
+      const j = want[i], r = j.rect, d = Math.sqrt(jobDist(j, P.pos.x, P.pos.z));
       if (!hx && !hz) { j._key = d; continue; }
       const cx = (r.minX + r.maxX) / 2 - P.pos.x, cz = (r.minZ + r.maxZ) / 2 - P.pos.z;
       j._key = d - 0.5 * Math.max(0, cx * hx + cz * hz) * (d > 0 ? Math.min(1, 400 / (d + 1)) : 1);
     }
-    if (holds.length) for (const j of want) if (j._key > HOLD_KEY && held(j)) j._key = HOLD_KEY;
-    THREE.sortInPlace(want, nearer);
+    if (holds.length) for (let i = 0; i < wn; i++) { const j = want[i]; if (j._key > HOLD_KEY && held(j)) j._key = HOLD_KEY; }
+    THREE.sortInPlace(want, nearer, wn);
     // A job the player could already SEE (its rect inside the view distance
     // of the eye or the body) is done NOW: a build there is a pop (counted in
     // streamStats.urgent). The rest go to the frames, at RATE_MS a second, or
@@ -2297,16 +2298,16 @@
     const urgentStart = performance.now();
     let urgentDone = 0;
     let soon = false;
-    const urgentOverflow = over; over.length = 0;
-    const rest = spare; rest.length = 0;      // (the last plan stands until this one is whole: a forced one may stop half way)
+    let overN = 0, rn = 0; const rest = spare;      // (the last plan stands until this one is whole: a forced one may stop half way)
     const list = force ? (firstN && CBZ.streamStats.first || (CBZ.streamStats.first = [])) : null;      // a forced plan's jobs, for the tools: name, ms, metres
-    for (const j of want) {
+    for (let wi = 0; wi < wn; wi++) {
+      const j = want[wi];
       if (j.state === "built") continue;           // a parent's run built it inline
       // (the first plan stands behind the card, and everybody waits for it: what is past the near ring and out of the picture
       // comes in the frames after, nearest first)
       if (force && more(j) > 0 && CBZ.sightCanSee) {
         const r = j.rect, d = Math.sqrt(Math.min(jobDist(j, EYE.x, EYE.z), jobDist(j, P.pos.x, P.pos.z))), w = Math.hypot(r.maxX - r.minX, r.maxZ - r.minZ) / 2;
-        if (d > VIEW + spillOf(j) && (d > EYE.far || !CBZ.sightCanSee((r.minX + r.maxX) / 2, null, (r.minZ + r.maxZ) / 2, w))) { rest.push(j); continue; }
+        if (d > VIEW + spillOf(j) && (d > EYE.far || !CBZ.sightCanSee((r.minX + r.maxX) / 2, null, (r.minZ + r.maxZ) / 2, w))) { rest[rn++] = j; continue; }
       }
       if (force) {
         const b0 = performance.now();
@@ -2323,11 +2324,11 @@
       const isHold = held(j);
       if (!isHold && VIEW > 0 && !EYE.airborne && !inAircraft && (jobDist(j, EYE.x, EYE.z) < Vs || jobDist(j, P.pos.x, P.pos.z) < Vs)) {
         // On a playing MP Guest, keep <45 m pop-in crisp, defer >55 m (or >45 m
-        // when frameWorkMs > 12) into urgentOverflow so workFrame builds stepped.
+        // when frameWorkMs > 12) into `over` so workFrame builds stepped.
         const dUrg2 = guestPlaying ? Math.min(jobDist(j, EYE.x, EYE.z), jobDist(j, P.pos.x, P.pos.z)) : 0;
         const closeUrgent = !guestPlaying || dUrg2 <= 45 * 45;
         if ((frameBusy && !(guestPlaying && closeUrgent)) || (guestPlaying && dUrg2 > 55 * 55)) {
-          urgentOverflow.push(j);
+          over[overN++] = j;
           soon = true;
           continue;
         }
@@ -2343,11 +2344,11 @@
               CBZ.streamStats.urgentSteps = (CBZ.streamStats.urgentSteps || 0) + 1;
               urgentDone++;
             } else {
-              urgentOverflow.push(j);
+              over[overN++] = j;
               soon = true;
             }
           } else {
-            urgentOverflow.push(j);
+            over[overN++] = j;
             soon = true;
           }
           continue;
@@ -2363,31 +2364,32 @@
           CBZ.streamStats.urgent = (CBZ.streamStats.urgent || 0) + 1;
           urgentDone++;
         } else {
-          urgentOverflow.push(j);
+          over[overN++] = j;
           soon = true;
         }
         continue;
       }
       if (!soon && (jobDist(j, EYE.x, EYE.z) < Ss || jobDist(j, P.pos.x, P.pos.z) < Ss ||
           (lead > 20 && jobDist(j, AH.x, AH.z) < Vs))) soon = true;
-      rest.push(j);
+      rest[rn++] = j;
     }
-    if (over.length) { for (let i = 0; i < rest.length; i++) over.push(rest[i]); rest.length = 0; for (let i = 0; i < over.length; i++) rest.push(over[i]); }
-    spare = plan.want; plan.want = rest; plan.wi = 0; plan.soon = soon;
-    const out = plan.out; out.length = 0;
+    if (overN) { for (let i = rn - 1; i >= 0; i--) rest[i + overN] = rest[i]; for (let i = 0; i < overN; i++) rest[i] = over[i]; }
+    spare = plan.want; plan.want = rest; plan.wn = overN + rn; plan.wi = 0; plan.soon = soon;
+    const out = plan.out; let on = 0;
     for (const j of jobs) {
       const keepAirLM = (airLM && isAirLandmark(j) && airLandmarkInRange(j, EYE.x, EYE.z, AH, lead, past(HYST) + (j.spill || 0))) || held(j);
-      if (j.state === "built" && j.objs && !keepAirLM && !rectKeeps(j.rect, past(HYST) + (j.spill || 0) + more(j))) out.push(j);
+      if (j.state === "built" && j.objs && !keepAirLM && !rectKeeps(j.rect, past(HYST) + (j.spill || 0) + more(j))) out[on++] = j;
       // a parked job this far out is freed outright (it re-runs if the player
       // comes back); pruned boot content has no fn and stays parked
-      else if (j.state === "parked" && j.fn && !j.noFree && !keepAirLM && !rectKeeps(j.rect, past(FREE_DIST) + more(j))) out.push(j);
+      else if (j.state === "parked" && j.fn && !j.noFree && !keepAirLM && !rectKeeps(j.rect, past(FREE_DIST) + more(j))) out[on++] = j;
     }
     plan.oi = 0;
     if (force) {
       beginParkBatch();
-      try { for (const j of out) takeOut(j, true); } finally { flushParkBatch(); }
-      out.length = 0;
+      try { for (let i = 0; i < on; i++) takeOut(out[i], true); } finally { flushParkBatch(); }
+      on = 0;
     }
+    plan.on = on;
     const pms = performance.now() - t0;
     CBZ.streamStats.ms.plan += pms; slowNote({ name: force ? "(forced plan)" : "(plan)" }, "plan", pms);
     /* WHEN A FORCED PLAN RAN. It builds everything in range to the end in
@@ -2419,7 +2421,7 @@
     else if (netBusy) share = Math.min(share, 2.0);
     const frameDeadline = isGuestPlaying ? (t0 + guestBudget) : Infinity;
     const freeOut = function () {
-      if (plan.oi >= plan.out.length) return;
+      if (plan.oi >= plan.on) return;
       const t1 = performance.now();
       const outBudget = isGuestPlaying
         ? Math.min(OUT_MS, Math.max(0, frameDeadline - t1))
@@ -2429,7 +2431,7 @@
       let outDone = 0;
       beginParkBatch();
       try {
-        while (plan.oi < plan.out.length && outDone < maxOut && performance.now() - t1 < outBudget) {
+        while (plan.oi < plan.on && outDone < maxOut && performance.now() - t1 < outBudget) {
           takeOut(plan.out[plan.oi++]);
           outDone++;
         }
@@ -2438,7 +2440,7 @@
       }
     };
     const isPhone = CBZ.deviceClass === "phone";
-    const outFirst = isPhone || (isGuestPlaying && plan.oi < plan.out.length && (playFrames & 3) === 0);
+    const outFirst = isPhone || (isGuestPlaying && plan.oi < plan.on && (playFrames & 3) === 0);
     if (outFirst) freeOut();
     let did = false;
     // a job in steps keeps going until it is whole (its parts are held out
@@ -2447,7 +2449,7 @@
       if (stepping.state !== "building" && !(stepping.state === "parked" && (stepping._back || stepping._backDone)) || bringIn(stepping, false)) stepping = null;
       did = true;
     }
-    while (!stepping && plan.wi < plan.want.length) {
+    while (!stepping && plan.wi < plan.wn) {
       if ((did || (isGuestPlaying && outFirst)) && performance.now() - t0 >= share) break;
       const j = plan.want[plan.wi++];
       const lm = isAirLandmark(j);

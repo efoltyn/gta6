@@ -260,7 +260,7 @@
     const E = K.eye, U = K.U, lash = [];
     for (let x = Math.floor(E[0] - E[3]); x <= E[0] + E[3]; x++) for (let y = Math.floor(E[1] - E[3]); y <= E[1] + E[3]; y++) { const q = E[3] * E[3] - (x - E[0]) * (x - E[0]) - (y - E[1]) * (y - E[1]); if (q > 0 && y >= y0 && y < y0 + H) onFront((y - y0) * (X1 + 1) + x, E[2] + Math.sqrt(q)); }
     if (FC.lashes) { const p = FC.lashes(id).attributes.position; for (let i = 0; i < p.count; i++) if (p.getX(i) > 0) lash.push([p.getX(i) * U[0], (p.getY(i) + 0.30) * U[1], p.getZ(i) * U[2]]); }
-    const get = (M, N, u, v) => { const a = Math.max(0, Math.min(N - 1.001, u)), b = Math.max(0, Math.min(H - 1.001, v - y0)), i = a | 0, j = b | 0, s = a - i, t = b - j, o = j * N + i, q = [M[o], M[o + 1], M[o + N], M[o + N + 1]]; if (Math.min(q[0], q[1], q[2], q[3]) <= NONE) return Math.max(q[0], q[1], q[2], q[3]); return lerp(lerp(q[0], q[1], s), lerp(q[2], q[3], s), t); };
+    const get = (M, N, u, v) => { const a = Math.max(0, Math.min(N - 1.001, u)), b = Math.max(0, Math.min(H - 1.001, v - y0)), i = a | 0, j = b | 0, s = a - i, t = b - j, o = j * N + i, q0 = M[o], q1 = M[o + 1], q2 = M[o + N], q3 = M[o + N + 1]; if (Math.min(q0, q1, q2, q3) <= NONE) return Math.max(q0, q1, q2, q3); return lerp(lerp(q0, q1, s), lerp(q2, q3, s), t); };
     F = {
       key: k, id, form: K.form, U, eye: E, lash,
       z: (x, y) => get(front, X1 + 1, Math.abs(x), y), x: (y, z) => get(bone, W, z - Z0, y),
@@ -293,27 +293,27 @@
     const E = F.eye, R = SH.rim, back = R ? (R.thick ? R.thick / 2 : R.wire ? 1.0 : 1.3) : 2, one = SH.pane || SH.goggle;
     const O = one ? null : outlineOf(SH, 40), N = O && outward(O), ax = O ? Math.max(...O.map((p) => -p[0])) : 0;
     const sag = (x) => { const q = SH.rx * SH.rx - x * x; return SH.rx - Math.sqrt(Math.max(q, 1)); };
-    // the points of it that must stay off him: [x, y, how far behind the sheet it reaches, how much air]
+    // the points of it that must stay off him, five numbers each: x, y, how far behind the sheet it reaches, how much air, how far forward he is there
+    const L = []; let n = 0; const add = (x, y, deep, air) => { L[n++] = x; L[n++] = y; L[n++] = deep; L[n++] = air; L[n++] = F.z(x, y); };
     const pts = (lx, ly) => {
-      const L = [];
-      if (R && R.half) { const [t0, h0] = R.half; for (const [x, y] of one ? one.map((e) => [e[0], e[2]]) : O.filter((_, i) => N[i][1] > 0.02).map((p) => [lx + p[0], p[1]])) L.push([x, ly + y - 0.5 + h0, t0 + 0.4, 0.5], [x, ly + y - 0.5 - h0, t0 + 0.4, 0.5]); }
-      if (one) for (const [x, b, t] of one) for (const h of SH.goggle ? [t, lerp(t, b, 0.5), b] : [t, lerp(t, b, 0.5), Math.max(b, -14), b]) { if (x > 14 || h === t) L.push([x, ly + h, back, SH.goggle ? 11 : x < 14 ? 1.0 : h === b ? 1.6 : 2.4]); }
+      n = 0;
+      if (R && R.half) { const [t0, h0] = R.half; for (const [x, y] of one ? one.map((e) => [e[0], e[2]]) : O.filter((_, i) => N[i][1] > 0.02).map((p) => [lx + p[0], p[1]])) { add(x, ly + y - 0.5 + h0, t0 + 0.4, 0.5); add(x, ly + y - 0.5 - h0, t0 + 0.4, 0.5); } }
+      if (one) for (const [x, b, t] of one) for (const h of SH.goggle ? [t, lerp(t, b, 0.5), b] : [t, lerp(t, b, 0.5), Math.max(b, -14), b]) { if (x > 14 || h === t) add(x, ly + h, back, SH.goggle ? 11 : x < 14 ? 1.0 : h === b ? 1.6 : 2.4); }
       else {
-        for (let i = 0; i < O.length; i++) { const w = rimWidth(R, N[i]); for (const k of [0, 1]) L.push([lx + O[i][0] + N[i][0] * w * k, ly + O[i][1] + N[i][1] * w * k, back, R.wire ? 0.9 : 0.7]); }
-        if (R.thick) for (const x of [0, 3, 6, 9]) for (const h of [0, 4]) L.push([x, ly + bridgeTop(SH) - h, back, 0.7]);
-        for (const k of [0.45, 0.8]) for (let i = 0; i < O.length; i += 2) L.push([lx + O[i][0] * k, ly + O[i][1] * k, 0.8 - (SH.bulge || 0) * (1 - k * k), 1.6]);
+        for (let i = 0; i < O.length; i++) { const w = rimWidth(R, N[i]); for (let k = 0; k < 2; k++) add(lx + O[i][0] + N[i][0] * w * k, ly + O[i][1] + N[i][1] * w * k, back, R.wire ? 0.9 : 0.7); }
+        if (R.thick) for (const x of [0, 3, 6, 9]) for (const h of [0, 4]) add(x, ly + bridgeTop(SH) - h, back, 0.7);
+        for (const k of [0.45, 0.8]) for (let i = 0; i < O.length; i += 2) add(lx + O[i][0] * k, ly + O[i][1] * k, 0.8 - (SH.bulge || 0) * (1 - k * k), 1.6);
       }
-      return L;
     };
     let best = null;
     for (let wide = 0; wide <= (one ? 0 : 4); wide++) for (let dy = -2; dy <= 1; dy++) {
-      const lx = one ? 0 : ax + SH.dbl / 2 + wide, ly = E[1] + SH.y + dy, Q = pts(lx, ly).map((p) => [p, F.z(p[0], p[1])]);
+      const lx = one ? 0 : ax + SH.dbl / 2 + wide, ly = E[1] + SH.y + dy; pts(lx, ly);
       for (let lean = SH.lean - 5; lean <= SH.lean + 5; lean++) {
         const tn = Math.tan(lean * PI / 180), S = (x, y) => -sag(x) + tn * (y - ly) - (y - ly) * (y - ly) / (2 * SH.ry);
-        let z = 0, far = 0; for (const [p, s] of Q) if (s > NONE) z = Math.max(z, s + p[3] + p[2] - S(p[0], p[1]));
+        let z = 0, far = 0; for (let i = 0; i < n; i += 5) { const s = L[i + 4]; if (s > NONE) z = Math.max(z, s + L[i + 3] + L[i + 2] - S(L[i], L[i + 1])); }
         for (const l of F.lash) { const q = one ? 0 : ((l[0] - lx) * (l[0] - lx) + (l[1] - ly) * (l[1] - ly)) / 420; z = Math.max(z, l[2] + 1.7 - (SH.bulge || 0) * Math.max(0, 1 - q) - S(l[0], l[1])); }
         if (SH.goggle) z = Math.max(z, F.z(0, E[1] - 12) + 9);
-        for (const [p, s] of Q) if (s > NONE) far += Math.min(22, z + S(p[0], p[1]) - p[2] - s) / Q.length;
+        for (let i = 0; i < n; i += 5) { const s = L[i + 4]; if (s > NONE) far += Math.min(22, z + S(L[i], L[i + 1]) - L[i + 2] - s) / (n / 5); }
         const cost = far + Math.abs(lean - SH.lean) * 0.16 + wide * 0.45 + Math.abs(dy) * 0.5;
         if (!best || cost < best.cost) best = { cost, lx, ly, tn, z, lean };
       }
