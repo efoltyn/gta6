@@ -2367,21 +2367,29 @@
   }
   // out of the gas with an arm over his mouth; from shots bent double, for as long as he thinks they are meant for him
   function runPose(i) { return aact[i] !== ACT.flee ? null : S.panicT[i] <= 0 && GAS.length ? "pubCough" : S.panicT[i] > 5 && h01(i, 4, 115) < 0.3 ? "pubDuck" : null; }
+  // a number of his own that changes every so many seconds, not everybody's at once
+  function ran(i, m, secs, salt) { return h01(i, (m.t / secs + h01(i, 2, 147) * secs) | 0, salt); }
   /* WHAT HE DOES WITH HIS HANDS (poses.js; null: what his own way of standing has them do, city/tells.js). Each his own, and
      something else after a while; only a chant is one rhythm, everybody's fist up on the same beat. */
   function poseOf(i, m) {
     if (roadRole[i] && roadHot(m)) return runPose(i);
     const act = aact[i]; if (act === ACT.throw) return "pubThrow"; if (act === ACT.flee) return runPose(i); if (holds(arole[i]) || act === ACT.wait || act === ACT.leave || act === ACT.down) return null;
-    const c = m.clash, on = c && c.on, d = on && acb[i] >= 0 ? acb[i] : 99, ran = function (secs, salt) { return h01(i, (m.t / secs + h01(i, 2, 147) * secs) | 0, salt); };
-    if (d < 5.5) { const u = ran(3, 158); return d < 1.7 ? (u < 0.6 ? "pubPush" : "pubJeer") : u < 0.5 ? "pubPush" : u < 0.85 ? "pubJeer" : "pubFist"; }
-    if (act === ACT.ring) { const u = ran(4, 138); return m.him || ramHot(m) ? (m.support && !(ramHot(m) && m.ram.n > 0) ? (m.him && m.him.guard ? (u < 0.5 ? "pubJeer" : null) : u < 0.5 ? "pubCheer" : u < 0.7 ? "pubFist" : null) : u < 0.5 ? "pubJeer" : u < 0.8 ? "pubFist" : null) : atmp[i] > 0.6 ? "pubFist" : null; }
+    const c = m.clash, on = c && c.on, d = on && acb[i] >= 0 ? acb[i] : 99;
+    if (d < 5.5) { const u = ran(i, m, 3, 158); return d < 1.7 ? (u < 0.6 ? "pubPush" : "pubJeer") : u < 0.5 ? "pubPush" : u < 0.85 ? "pubJeer" : "pubFist"; }
+    if (act === ACT.ring) { const u = ran(i, m, 4, 138); return m.him || ramHot(m) ? (m.support && !(ramHot(m) && m.ram.n > 0) ? (m.him && m.him.guard ? (u < 0.5 ? "pubJeer" : null) : u < 0.5 ? "pubCheer" : u < 0.7 ? "pubFist" : null) : u < 0.5 ? "pubJeer" : u < 0.8 ? "pubFist" : null) : atmp[i] > 0.6 ? "pubFist" : null; }
     if (act === ACT.cheer || act === ACT.climb) return "pubCheer";
-    if (m.breached) { const u = ran(4, 155); return u < 0.3 ? "pubFist" : u < 0.5 ? "pubCheer" : u < 0.7 ? "pubJeer" : null; }
+    if (m.breached) { const u = ran(i, m, 4, 155); return u < 0.3 ? "pubFist" : u < 0.5 ? "pubCheer" : u < 0.7 ? "pubJeer" : null; }
     if (act === ACT.fight) return h01(i, 8, 146) < 0.7 ? "pubJeer" : "pubPush";
-    if (c) { const u = ran(5, 148), s = c.a === m ? 1 : -1, back = (ax[i] - m.centroid.x) * c.nx * s + (az[i] - m.centroid.z) * c.nz * s < -m.knotR * 0.1; return on && d < 7 ? (u < 0.4 ? "pubPush" : u < 0.7 ? "pubJeer" : "pubFist") : back && h01(i, 9, 156) < 0.7 ? null : u < 0.36 ? "pubJeer" : u < 0.6 ? "pubFist" : u < 0.7 ? "pubCheer" : null; }
+    if (c) { const u = ran(i, m, 5, 148), s = c.a === m ? 1 : -1, back = (ax[i] - m.centroid.x) * c.nx * s + (az[i] - m.centroid.z) * c.nz * s < -m.knotR * 0.1; return on && d < 7 ? (u < 0.4 ? "pubPush" : u < 0.7 ? "pubJeer" : "pubFist") : back && h01(i, 9, 156) < 0.7 ? null : u < 0.36 ? "pubJeer" : u < 0.6 ? "pubFist" : u < 0.7 ? "pubCheer" : null; }
     if (m.bar && m.press > 0.3 && m.stage === "confront" && arx[i] * Math.sin(m.face) + arz[i] * Math.cos(m.face) > -7 - 5 * h01(i, 6, 116)) return h01(i, 6, 149) < 0.75 ? "pubPush" : "pubJeer";
     if (act === ACT.push) return "pubPush";
     return m.stage !== "disperse" && m.chantPulse > 0 || (m.top != null && atmp[i] > 1.35 - m.anger) ? "pubFist" : null;
+  }
+  // his standing order, given again every step in the one he has (another system's is replaced, never written into)
+  function orderTo(ped, x, z, speed, stop, face, strafe) {
+    let o = ped.moveOrder;
+    if (!o || !o._mob) o = ped.moveOrder = { _mob: true, x: 0, z: 0, speed: 0, stop: 0, face: undefined, strafe: false, vffX: 0, vffZ: 0, leg: false, t: 0 };
+    o.x = x; o.z = z; o.speed = speed; o.stop = stop; o.face = face; o.strafe = strafe; o.vffX = o.vffZ = 0; o.leg = false; o.t = now();
   }
   function rigFollow(i, m, vmax, pass) {
     const R = RIGS[arig[i]]; const ped = R && R.ped;
@@ -2476,7 +2484,7 @@
     }
     // a car: out of its lane; a slow one nosing into him gets the hood banged
     const cr = rigCar(i, m, ped, R);
-    if (cr === 1) { ped.moveOrder = { x: atx[i], z: atz[i], speed: 2.4, stop: 0.3, t: now() }; return; }
+    if (cr === 1) { orderTo(ped, atx[i], atz[i], 2.4, 0.3, undefined, false); return; }
     if (cr === 2) return;
     const L = m.line;
     if (L && !L.broken && aside[i] === 0) {
@@ -2495,7 +2503,7 @@
       let x = ax[i] + pass.z*pass.step*.55, z = az[i] - pass.x*pass.step*.55;
       if (walled(m)) { const q = CBZ.perimeter.clampOut(x,z,_KO); x = q.x; z = q.z; }
       if (!L || L.broken || lineSide(L,x,z) >= 1) {
-        ped.moveOrder = { x, z, speed:Math.abs(pass.step), stop:.09, face:pass.face, strafe:true, t:now() };
+        orderTo(ped, x, z, Math.abs(pass.step), 0.09, pass.face, true);
         return;
       }
     }
@@ -2506,7 +2514,7 @@
     const face = L && !L.broken && aside[i] === 0 ? Math.atan2(-L.nx, -L.nz)
       : aact[i] === ACT.ring && m.fight ? Math.atan2(m.fight.x - ax[i], m.fight.z - az[i]) + (m.him && m.him.guard ? Math.PI : 0)
       : (m.stage === "rally" || m.hold || (m.bar && m.stage === "confront") ? faceOf(i, m) : ahd[i]);
-    ped.moveOrder = { x: there ? ax[i] : atx[i], z: there ? az[i] : atz[i], speed: there ? 0 : Math.min(vmax, vmax > 3 ? vmax : 1.6), stop: 0.5, face: there ? face : undefined, t: now() };
+    orderTo(ped, there ? ax[i] : atx[i], there ? az[i] : atz[i], there ? 0 : Math.min(vmax, vmax > 3 ? vmax : 1.6), 0.5, there ? face : undefined, false);
   }
   /* ---------------------------------------------------------------- WHAT THE CROWD DOES WHEN SOMETHING HAPPENS
      (owner: "If I start beating someone up, some people in the crowd should
