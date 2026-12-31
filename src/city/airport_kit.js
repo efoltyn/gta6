@@ -206,6 +206,7 @@
   }
   function mergeGeos(geos, vc) { return drain(mergeSteps(geos, vc)); }
   P.mergeSteps = mergeSteps;
+  P.plainShape = function (g) { return plain(g.attributes.position, 3) && plain(g.attributes.normal, 3) ? g : norm(g, false); };
   function addMerged(parent, geos, material, opts) { return drain(merged(parent, geos, material, opts)); }
   // the lists a thing is about to be merged from, a paint each: no face of one in the plane of another's (facade_openings.js apart)
   function* apart(lists, room) { if (CBZ.facadeOpenings) yield* CBZ.facadeOpenings.apartGeosSteps(lists, room, TIRED); }

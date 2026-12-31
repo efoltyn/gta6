@@ -34,24 +34,58 @@
      for sixty colours. Whatever is plain paint (no picture, no glow, not see-through)
      goes into one mesh with its colour in the vertices; what casts no shadow into a
      second. Call it in place of K.finish. */
-  /* A TOWN'S PAINTED THINGS ARE ONE MESH, and it was sent whole, sixty thousand triangles in Rivergate, whatever the lens held: what sends a
-     phone only its part (core/drawpack.js) divides a mesh by its index, and this one had none. Corners that are the same in place, normal
-     and colour are one, wherever in the mesh they stand (a post or a drum is round: each corner of it is six triangles'), and the normals
-     are a byte each. */
-  function* weld(g,tired){
-    const P=g.attributes.position,N=g.attributes.normal,K=g.attributes.color,n=P.count;if(g.index||n<3600||!N)return;
-    const p=P.array,q=N.array,c=K.array,b=new Uint32Array(p.buffer,p.byteOffset,n*3),n2=new Int8Array(n*3),mul=N.normalized&&q instanceof Int8Array?1:127;
-    for(let i=0;i<n*3;i++){if((i&1023)===0&&tired()){yield;tired(true);}n2[i]=Math.max(-127,Math.min(127,Math.round(q[i]*mul)));}
-    let size=16;while(size<n*1.5)size*=2;const table=new Int32Array(size).fill(-1),at=new Uint32Array(n),from=new Uint32Array(n);let m=0;
-    for(let i=0;i<n;i++){
-      if((i&255)===0&&tired()){yield;tired(true);}
-      const a=i*3,x=b[a],y=b[a+1],z=b[a+2],u=n2[a],v=n2[a+1],w=n2[a+2],r=c[a],e=c[a+1],l=c[a+2];
-      let h=Math.imul(x,0x9e3779b1)^Math.imul(y,0x85ebca6b)^Math.imul(z,0xc2b2ae35)^Math.imul((u&255)|(v&255)<<8|(w&255)<<16,0x27d4eb2f)^Math.imul(r|e<<8|l<<16,0x165667b1);h=Math.imul(h^h>>>15,0x2c1b3c6d);h=(h^h>>>13)&(size-1);
-      let j;for(;(j=table[h])>=0;h=(h+1)&(size-1)){const o=from[j]*3;if(b[o]===x&&b[o+1]===y&&b[o+2]===z&&n2[o]===u&&n2[o+1]===v&&n2[o+2]===w&&c[o]===r&&c[o+1]===e&&c[o+2]===l)break;}
-      if(j<0){j=table[h]=m;from[m++]=i;}at[i]=j;
+  /* A TOWN'S PAINTED THINGS ARE ONE MESH, and what sends a phone only its part (core/drawpack.js) divides a mesh by its index.
+     Corners that are the same in place, normal and colour are one, wherever in the mesh they stand (a post or a drum is round:
+     each corner of it is six triangles'), and the normals are a byte each. Every corner goes straight from its piece to where
+     it stays, and a piece is let go of as soon as it has been read: a place laid out whole first, a corner to every triangle,
+     was forty megabytes for two seconds beside the few that were kept of it. */
+  function* joined(L,n,total,tired){
+    const P=C.airfieldParts,at=new Uint32Array(total);let m=0,cap=8192,size=32768,o=0;
+    let p2=new Float32Array(cap*3),bits=new Uint32Array(p2.buffer),n2=new Int8Array(cap*3),c2=new Uint8Array(cap*3),table=new Int32Array(size).fill(-1);
+    const hash=(x,y,z,u,v,w,r,e,l)=>{let h=Math.imul(x,0x9e3779b1)^Math.imul(y,0x85ebca6b)^Math.imul(z,0xc2b2ae35)^Math.imul((u&255)|(v&255)<<8|(w&255)<<16,0x27d4eb2f)^Math.imul(r|e<<8|l<<16,0x165667b1);h=Math.imul(h^h>>>15,0x2c1b3c6d);return h^h>>>13;};
+    const byte=q=>Math.max(-127,Math.min(127,Math.round(q*127))),F1=new Float32Array(3),U1=new Uint32Array(F1.buffer),rgb=[0,0,0];
+    for(let i=0;i<L.length;i++){
+      const [g0,q]=L[i],mo=g0.userData&&g0.userData.mottle,tn=g0.userData&&g0.userData.tint,g=P.plainShape(g0),p=g.attributes.position.array,N=g.attributes.normal.array,I=g.index&&g.index.array,v=[q.r,q.g,q.b].map(x=>x*255);L[i]=null;
+      for(let a=0;a<3;a++)rgb[a]=Math.max(0,Math.min(255,Math.round(v[a])));
+      for(let k=0;k<n[i];k++,o++){
+        if((k&255)===0&&tired()){yield;tired(true);}
+        const s=(I?I[k]:k)*3;F1[0]=p[s];F1[1]=p[s+1];F1[2]=p[s+2];
+        // (mottle: a heap is not one colour; tint: its own, corner by corner)
+        if(mo||tn){const f=mo?1+mo*(H(Math.round(F1[0]*1.7),Math.round(F1[2]*1.7),Math.round(F1[1]*2))-.45):1;for(let a=0;a<3;a++)rgb[a]=Math.max(0,Math.min(255,Math.round(v[a]*f*(tn?tn[k*3+a]:1))));}
+        const x=U1[0],y=U1[1],z=U1[2],u=byte(N[s]),w=byte(N[s+1]),t=byte(N[s+2]),r=rgb[0],e=rgb[1],l=rgb[2];
+        let h=hash(x,y,z,u,w,t,r,e,l)&(size-1),j;
+        for(;(j=table[h])>=0;h=(h+1)&(size-1)){const d=j*3;if(bits[d]===x&&bits[d+1]===y&&bits[d+2]===z&&n2[d]===u&&n2[d+1]===w&&n2[d+2]===t&&c2[d]===r&&c2[d+1]===e&&c2[d+2]===l)break;}
+        if(j<0){
+          if(m===cap){cap=Math.ceil(cap*1.5);const A=new Float32Array(cap*3),B=new Int8Array(cap*3),D=new Uint8Array(cap*3);A.set(p2);B.set(n2);D.set(c2);p2=A;n2=B;c2=D;bits=new Uint32Array(p2.buffer);}
+          j=table[h]=m++;const d=j*3;bits[d]=x;bits[d+1]=y;bits[d+2]=z;n2[d]=u;n2[d+1]=w;n2[d+2]=t;c2[d]=r;c2[d+1]=e;c2[d+2]=l;
+          if(m*2>size){size*=2;table=new Int32Array(size).fill(-1);for(let b=0,c=0;b<m;b++,c+=3){let a=hash(bits[c],bits[c+1],bits[c+2],n2[c],n2[c+1],n2[c+2],c2[c],c2[c+1],c2[c+2])&(size-1);while(table[a]>=0)a=(a+1)&(size-1);table[a]=b;}}
+        }
+        at[o]=j;
+      }
+      if(g!==g0)g.dispose();g0.dispose();
     }
-    const p2=new Float32Array(m*3),n3=new Int8Array(m*3),c2=new Uint8Array(m*3);for(let i=0;i<m;i++){if((i&255)===0&&tired()){yield;tired(true);}const s=from[i]*3,d=i*3;for(let a=0;a<3;a++){p2[d+a]=p[s+a];n3[d+a]=n2[s+a];c2[d+a]=c[s+a];}}
-    g.setAttribute("position",new THREE.BufferAttribute(p2,3));g.setAttribute("normal",new THREE.BufferAttribute(n3,3,true));g.setAttribute("color",new THREE.BufferAttribute(c2,3,true));g.setIndex(new THREE.BufferAttribute(m<65536?Uint16Array.from(at):at,1));      // (the longer number only where there are so many corners)
+    const g=new THREE.BufferGeometry();
+    g.setAttribute("position",new THREE.BufferAttribute(p2.slice(0,m*3),3));g.setAttribute("normal",new THREE.BufferAttribute(n2.slice(0,m*3),3,true));g.setAttribute("color",new THREE.BufferAttribute(c2.slice(0,m*3),3,true));
+    g.setIndex(new THREE.BufferAttribute(m<65536?Uint16Array.from(at):at,1));      // (the longer number only where there are so many corners)
+    return g;
+  }
+  // a few of them, or where nothing divides a mesh: laid out one after the other
+  function* laid(K,L,n,total,tired){
+    // (the kit's merger unindexes every piece in order and keeps no colours: they are laid on after it)
+    const c=new Uint8Array(total*3);let o=0;
+    for(let i=0;i<L.length;i++){const [g,q]=L[i];
+      if(tired()){yield;tired(true);}
+      const v=[q.r,q.g,q.b].map(x=>x*255),m=g.userData&&g.userData.mottle,tn=g.userData&&g.userData.tint,P=g.attributes.position,I=g.index;      // (mottle: a heap is not one colour; tint: its own, corner by corner)
+      if(!m&&!tn){
+        const r=Math.max(0,Math.min(255,Math.round(v[0]))),green=Math.max(0,Math.min(255,Math.round(v[1]))),b=Math.max(0,Math.min(255,Math.round(v[2])));
+        for(let end=o+n[i]*3;o<end;o+=3){c[o]=r;c[o+1]=green;c[o+2]=b;}
+        continue;
+      }
+      for(let k=0;k<n[i];k++,o+=3){let f=1;if(m){const j=I?I.getX(k):k,h=H(Math.round(P.getX(j)*1.7),Math.round(P.getZ(j)*1.7),Math.round(P.getY(j)*2));f=1+m*(h-.45);}for(let a=0;a<3;a++)c[o+a]=Math.max(0,Math.min(255,Math.round(v[a]*f*(tn?tn[k*3+a]:1))));}
+    }
+    const g=yield* C.airfieldParts.mergeSteps(L.map(q=>q[0]),false,tired,true);if(!g||g.attributes.position.count*3!==c.length){console.error("[frontier] paint merge",town0(K),g&&g.attributes.position.count,c.length/3);return null;}
+    g.setAttribute("color",new THREE.BufferAttribute(c,3,true));
+    return g;
   }
   const never=()=>false;
   F.finishPaint=(K,mats,shadow)=>F.finishPaintSteps(K,mats,shadow,never).next().value;
@@ -61,23 +95,11 @@
       const m=mats[k];if(!m||m.map||m.transparent||m.polygonOffset||(m.emissive&&m.emissive.getHex()))continue;
       for(const g of K.bk[k])lists[shadow&&shadow[k]===false?"paintedFlat":"painted"].push([g,m.color]);delete K.bk[k];
     }
-    const grp=yield* K.finishSteps(mats,shadow,tired),P=C.airfieldParts;PAINT||(PAINT=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,name:"frontier-paint"}));
+    const grp=yield* K.finishSteps(mats,shadow,tired);PAINT||(PAINT=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,name:"frontier-paint"}));
     for(const k in lists){
       const L=lists[k];if(!L.length)continue;
-      // (the kit's merger unindexes every piece in order and keeps no colours: they are laid on after it)
-      const n=L.map(([g])=>g.index?g.index.count:g.attributes.position.count),c=new Uint8Array(n.reduce((a,b)=>a+b,0)*3);let o=0;
-      for(let i=0;i<L.length;i++){const [g,q]=L[i];
-        if(tired()){yield;tired(true);}
-        const v=[q.r,q.g,q.b].map(x=>x*255),m=g.userData&&g.userData.mottle,tn=g.userData&&g.userData.tint,P=g.attributes.position,I=g.index;      // (mottle: a heap is not one colour; tint: its own, corner by corner)
-        if(!m&&!tn){
-          const r=Math.max(0,Math.min(255,Math.round(v[0]))),green=Math.max(0,Math.min(255,Math.round(v[1]))),b=Math.max(0,Math.min(255,Math.round(v[2])));
-          for(let end=o+n[i]*3;o<end;o+=3){c[o]=r;c[o+1]=green;c[o+2]=b;}
-          continue;
-        }
-        for(let k=0;k<n[i];k++,o+=3){let f=1;if(m){const j=I?I.getX(k):k,h=H(Math.round(P.getX(j)*1.7),Math.round(P.getZ(j)*1.7),Math.round(P.getY(j)*2));f=1+m*(h-.45);}for(let a=0;a<3;a++)c[o+a]=Math.max(0,Math.min(255,Math.round(v[a]*f*(tn?tn[k*3+a]:1))));}
-      }
-      const g=yield* P.mergeSteps(L.map(q=>q[0]),false,tired,true);if(!g||g.attributes.position.count*3!==c.length){console.error("[frontier] paint merge",town0(K),g&&g.attributes.position.count,c.length/3);continue;}
-      g.setAttribute("color",new THREE.BufferAttribute(c,3,true));if(C.deviceClass==="phone"||!(C.CONFIG&&(C.CONFIG.DRAW_PACK===false||C.CONFIG.DRAW_PACK==="0")))yield* weld(g,tired);
+      const n=L.map(([g])=>g.index?g.index.count:g.attributes.position.count),total=n.reduce((a,b)=>a+b,0);
+      const g=total>=3600&&(C.deviceClass==="phone"||!(C.CONFIG&&(C.CONFIG.DRAW_PACK===false||C.CONFIG.DRAW_PACK==="0")))?yield* joined(L,n,total,tired):yield* laid(K,L,n,total,tired);if(!g)continue;
       const m=new THREE.Mesh(g,PAINT);m.name=k;m.castShadow=k==="painted";m.receiveShadow=true;m.matrixAutoUpdate=false;m.updateMatrix();m.userData.outskirts=k;grp.add(m);
     }
     grp.updateMatrixWorld(true);return grp;
