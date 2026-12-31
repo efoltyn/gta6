@@ -374,7 +374,7 @@
     const quad = new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]);
     const pools = {};
     // the first puff of dust made both pictures in its own step, 60 ms: they are made beforehand, a few rows at a time
-    window.addEventListener("DOMContentLoaded", function () { if (!CBZ.inPieces || _atlas) return; _atlasJ = CBZ.inPieces(puffSteps(), { name: "smoke's picture", later: 1 }); _noiseJ = CBZ.inPieces(noiseSteps(), { name: "smoke's noise", later: 1 }); });
+    window.addEventListener("DOMContentLoaded", function () { if (!CBZ.inPieces || _atlas) return; _atlasJ = CBZ.inPieces(puffSteps(), { name: "smoke's picture", soon: true }); _noiseJ = CBZ.inPieces(noiseSteps(), { name: "smoke's noise", soon: true }); });
     function pool(name) {
       let q = pools[name];
       if (q) return q;
