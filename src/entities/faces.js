@@ -245,7 +245,19 @@
   }
   function heal(G) {                                                       // holes (an ear's root, an eye's opening) take their rim's depth
     const todo = []; for (let i = 0; i < G.length; i++) if (!G[i]) todo.push(i);
-    for (let it = 0; todo.length && it < 80; it++) { const put = []; for (const i of todo) { if (G[i]) continue; const x = i % GW, y = (i / GW) | 0; let s = 0, n = 0; for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { const X = x + a, Y = y + b; if (X < 0 || Y < 0 || X >= GW || Y >= GW) continue; const g = G[Y * GW + X]; if (g) { s += g; n++; } } if (n) put.push(i, s / n); } if (!put.length) break; for (let k = 0; k < put.length; k += 2) G[put[k]] = put[k + 1]; }
+    // (no little arrays for the four neighbours: made for every cell of every round they were 26 MB of rubbish a head)
+    for (let it = 0; todo.length && it < 80; it++) {
+      const put = [];
+      for (const i of todo) {
+        if (G[i]) continue; const x = i % GW, y = (i / GW) | 0; let s = 0, n = 0, g;
+        if (x > 0 && (g = G[i - 1])) { s += g; n++; }
+        if (x < GW - 1 && (g = G[i + 1])) { s += g; n++; }
+        if (y > 0 && (g = G[i - GW])) { s += g; n++; }
+        if (y < GW - 1 && (g = G[i + GW])) { s += g; n++; }
+        if (n) put.push(i, s / n);
+      }
+      if (!put.length) break; for (let k = 0; k < put.length; k += 2) G[put[k]] = put[k + 1];
+    }
     for (let it = 0; it < 10; it++) for (const i of todo) { const x = i % GW, y = (i / GW) | 0; if (x && y && x < GW - 1 && y < GW - 1) G[i] = (G[i - 1] + G[i + 1] + G[i - GW] + G[i + GW]) / 4; }
   }
   // the same head without its features: what a fringe, a mask or a visor hangs over

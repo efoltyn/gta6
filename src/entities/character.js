@@ -2838,7 +2838,12 @@
   }
   // the way out of the head along d, and the place `off` metres over the skin there
   const hairOut = (d) => hairUnit(d[0] / HM[0], d[1] / HM[1], d[2] / HM[2]);
-  function hairOver(d, off) { const r = skinR(d), n = hairOut(d); return [d[0] * r * HM[0] + n[0] * off, HC[1] + d[1] * r * HM[1] + n[1] * off, d[2] * r * HM[2] + n[2] * off]; }
+  function hairOver(d, off) { const r = skinR(d), x = d[0] / HM[0], y = d[1] / HM[1], z = d[2] / HM[2], l = Math.sqrt(x * x + y * y + z * z) || 1e-9; return [d[0] * r * HM[0] + x / l * off, HC[1] + d[1] * r * HM[1] + y / l * off, d[2] * r * HM[2] + z / l * off]; }
+  // v3unit(v3mix(a, b, t)) and v3unit(v3add(a, b, k)) into o: hair asks for them by the hundred thousand while the first people are made
+  function unitMix(o, a, b, t) { const x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, z = a[2] + (b[2] - a[2]) * t, l = Math.sqrt(x * x + y * y + z * z) || 1e-9; o[0] = x / l; o[1] = y / l; o[2] = z / l; return o; }
+  function unitAdd(o, a, b, k) { const x = a[0] + b[0] * k, y = a[1] + b[1] * k, z = a[2] + b[2] * k, l = Math.sqrt(x * x + y * y + z * z) || 1e-9; o[0] = x / l; o[1] = y / l; o[2] = z / l; return o; }
+  function setMix(o, a, b, t) { o[0] = a[0] + (b[0] - a[0]) * t; o[1] = a[1] + (b[1] - a[1]) * t; o[2] = a[2] + (b[2] - a[2]) * t; return o; }
+  const _hv0 = [0, 0, 0], _hv1 = [0, 0, 0], _hvT = [0, 0, 0], _hvM = [0, 0, 0], _hvS = [0, 0, 0], _hvP = [0, 0, 0], _hvN = [0, 0, 0];
   // cropped hair and coils lie on one sheet drawn round the crown, 30 cm to the unit
   function hairSheet(d, k) { const c = Math.max(-1, Math.min(1, d[1] * 0.94 - d[2] * 0.34)), a = Math.acos(c) * 0.096 / 0.30 * (k || 1), x = d[0], z = d[2] * 0.94 + d[1] * 0.34, l = Math.hypot(x, z) || 1; return [0.5 + x / l * a, 0.5 + z / l * a]; }
 
@@ -2898,8 +2903,8 @@
     C.at = (a) => { let x = (a - aP + Math.PI) / TAU; x = aP - Math.PI + (x - Math.floor(x)) * TAU; let lo = 0, hi = cols; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (A[m] <= x) lo = m; else hi = m; } return lo + (x - A[lo]) / (A[hi] - A[lo] || 1); };
     C.dir = (c, v) => {
       const j = Math.max(0, Math.min(cols - 1, Math.floor(c))), f = c - j; let i = 0; while (i < R - 2 && rows[i + 1] <= v) i++; const g = (v - rows[i]) / (rows[i + 1] - rows[i]);
-      const one = (q) => g <= 1 ? v3unit(v3mix(D[q * R + i], D[q * R + i + 1], g)) : hairSlerp(D[q * R + i], D[q * R + i + 1], g);
-      return f < 1e-4 ? one(j) : v3unit(v3mix(one(j), one(j + 1), f));
+      const p = j * R + i; if (g > 1) { const a = hairSlerp(D[p], D[p + 1], g); return f < 1e-4 ? a : unitMix(a, a, hairSlerp(D[p + R], D[p + R + 1], g), f); }
+      return f < 1e-4 ? unitMix([0, 0, 0], D[p], D[p + 1], g) : unitMix([0, 0, 0], unitMix(_hv0, D[p], D[p + 1], g), unitMix(_hv1, D[p + R], D[p + R + 1], g), f);
     };
     C.long = (c) => { const j = Math.max(0, Math.min(cols - 1, Math.floor(c))); return lerpN(len[j], len[j + 1], c - j); };
     // (the net is flat between its corners and the skull is not: what it dips there it is lifted)
@@ -2913,7 +2918,7 @@
       if (l < 1e-9 || i === 0) { M.push(out); continue; } n = [n[0] / l, n[1] / l, n[2] / l]; if (v3dot(n, out) < 0) n = [-n[0], -n[1], -n[2]];
       M.push(v3unit(v3mix(out, n, 0.65)));
     }
-    C.nor = (c, v) => { const j = Math.max(0, Math.min(cols - 1, Math.floor(c))), f = c - j; v = Math.min(1, Math.max(0, v)); let i = 0; while (i < R - 2 && rows[i + 1] <= v) i++; const g = (v - rows[i]) / (rows[i + 1] - rows[i]); return v3unit(v3mix(v3mix(M[j * R + i], M[j * R + i + 1], g), v3mix(M[(j + 1) * R + i], M[(j + 1) * R + i + 1], g), f)); };
+    C.nor = (c, v) => { const j = Math.max(0, Math.min(cols - 1, Math.floor(c))), f = c - j; v = Math.min(1, Math.max(0, v)); let i = 0; while (i < R - 2 && rows[i + 1] <= v) i++; const g = (v - rows[i]) / (rows[i + 1] - rows[i]); return unitMix([0, 0, 0], setMix(_hv0, M[j * R + i], M[j * R + i + 1], g), setMix(_hv1, M[(j + 1) * R + i], M[(j + 1) * R + i + 1], g), f); };
     return C;
   }
   /* THE CAP. o: lie the share of the hair's height it lies at, mid as hairMesh has it, feather(a) the
@@ -2958,11 +2963,11 @@
   // at: where the ones it was given are in it
   function hairFine(P) {
     const n = P.length, out = [], at = [], bend = [0]; let was = null;
-    for (let i = 0; i < n; i++) { const t = i + 1 < n ? v3unit(v3add(P[i + 1].p, P[i].p, -1)) : null; if (was && t) bend.push(1 - v3dot(was, t)); was = t; } bend.push(0);
+    for (let i = 0; i < n; i++) { const t = i + 1 < n ? unitAdd(i & 1 ? _hv1 : _hv0, P[i + 1].p, P[i].p, -1) : null; if (was && t) bend.push(1 - v3dot(was, t)); was = t; } bend.push(0);
     for (let i = 0; i < n; i++) {
       at.push(out.length); out.push(P[i]); if (i === n - 1 || Math.max(bend[i], bend[i + 1]) < 0.006) continue;
       const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(n - 1, i + 2)], p = [0, 0, 0]; for (let e = 0; e < 3; e++) p[e] = (9 * (b.p[e] + c.p[e]) - a.p[e] - d.p[e]) / 16;
-      out.push({ p, n: v3unit(v3add(b.n, c.n, 1)), w: (b.w + c.w) / 2, deep: (b.deep + c.deep) / 2, thin: (b.thin + c.thin) / 2 });
+      out.push({ p, n: unitAdd([0, 0, 0], b.n, c.n, 1), w: (b.w + c.w) / 2, deep: (b.deep + c.deep) / 2, thin: (b.thin + c.thin) / 2 });
     }
     return { out, at };
   }
@@ -2973,9 +2978,10 @@
   function hairLock(Y, pts, o) {
     const fine = hairFine(pts); pts = fine.out; const n = pts.length, base = Y.P.length / 3, kind = o.kind || STRAND, un = (kind === COIL ? 0.30 : 0.06) / (o.fine || 1), uv = (kind === COIL ? 0.30 : 0.25) / (o.fine || 1), edge = o.edge || [0.5, 0.5], rnd = o.round == null ? 0.4 : o.round; let v = o.v0 || 0;
     for (let i = 0; i < n; i++) {
-      const q = pts[i], a = pts[Math.max(0, i - 1)].p, b = pts[Math.min(n - 1, i + 1)].p, t = v3unit(v3add(b, a, -1)); if (i) v += v3len(q.p, pts[i - 1].p) / uv;
-      const m = v3unit(v3add(q.n, t, -v3dot(q.n, t) * 0.8)); let s = v3unit(v3x(m, t)); if (o.roll) { const c = Math.cos(o.roll), k = Math.sin(o.roll); s = [s[0] * c + m[0] * k, s[1] * c + m[1] * k, s[2] * c + m[2] * k]; }
-      for (const x of [-1, 1]) Y.put(v3add(q.p, s, x * q.w / 2), v3unit(v3add(m, s, x * rnd)), o.u + x * q.w / 2 / un, v, q.deep, Math.max(q.thin, edge[x < 0 ? 0 : 1]), t, kind);
+      const q = pts[i], a = pts[Math.max(0, i - 1)].p, b = pts[Math.min(n - 1, i + 1)].p, t = unitAdd(_hvT, b, a, -1); if (i) v += v3len(q.p, pts[i - 1].p) / uv;
+      const m = unitAdd(_hvM, q.n, t, -v3dot(q.n, t) * 0.8), s = _hvS, sx = m[1] * t[2] - m[2] * t[1], sy = m[2] * t[0] - m[0] * t[2], sz = m[0] * t[1] - m[1] * t[0], l = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1e-9; s[0] = sx / l; s[1] = sy / l; s[2] = sz / l;
+      if (o.roll) { const c = Math.cos(o.roll), k = Math.sin(o.roll); s[0] = s[0] * c + m[0] * k; s[1] = s[1] * c + m[1] * k; s[2] = s[2] * c + m[2] * k; }
+      for (let x = -1; x < 2; x += 2) { const k = x * q.w / 2, p = _hvP; p[0] = q.p[0] + s[0] * k; p[1] = q.p[1] + s[1] * k; p[2] = q.p[2] + s[2] * k; Y.put(p, unitAdd(_hvN, m, s, x * rnd), o.u + x * q.w / 2 / un, v, q.deep, Math.max(q.thin, edge[x < 0 ? 0 : 1]), t, kind); }
     }
     for (let i = 0; i + 1 < n; i++) { const a = base + i * 2; Y.quad(a, a + 1, a + 2, a + 3); }
     if (Y.locks++ % 2) return; const S = hairSteps(fine.at.length, 2); for (let i = 0; i + 1 < S.length; i++) { const a = base + fine.at[S[i]] * 2, b = base + fine.at[S[i + 1]] * 2; Y.quadM(a, a + 1, b, b + 1); }

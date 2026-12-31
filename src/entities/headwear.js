@@ -2426,7 +2426,11 @@
     if (_fabric) return _fabric;
     const N = 256, D = new Uint8Array(N * N * 4), H = [0, 1, 2, 3].map(() => new Float32Array(N * N)), TW = TAU / N;
     // value noise that repeats after N, c cells across
-    const vn = (x, y, c, s) => { const X = x / N * c, Y = y / N * c, i = Math.floor(X), j = Math.floor(Y), u = sm01(X - i), w = sm01(Y - j), at = (a, b) => lat(((a % c) + c) % c + s * 57, ((b % c) + c) % c, s); return lerp(lerp(at(i, j), at(i + 1, j), u), lerp(at(i, j + 1), at(i + 1, j + 1), u), w); };
+    const vn = (x, y, c, s) => {
+      const X = x / N * c, Y = y / N * c, i = Math.floor(X), j = Math.floor(Y), u = sm01(X - i), w = sm01(Y - j), o = s * 57;
+      const i0 = ((i % c) + c) % c + o, i1 = (((i + 1) % c) + c) % c + o, j0 = ((j % c) + c) % c, j1 = (((j + 1) % c) + c) % c;
+      return lerp(lerp(lat(i0, j0, s), lat(i1, j0, s), u), lerp(lat(i0, j1, s), lat(i1, j1, s), u), w);
+    };
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const k = y * N + x, fine = lat(x, y, 9);
       // (a rib of twill is 0.6 mm: sixteen in a tile of nine, each a row of turns of yarn)
