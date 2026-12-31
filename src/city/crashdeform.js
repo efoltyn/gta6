@@ -1271,7 +1271,8 @@
     { const H = e.hits || (e.hits = []); if (H.length >= 12) { settle(e); H.shift(); }
       H.push({ i: (e.hitN = (e.hitN || 0) + 1), p: new THREE.Vector3(point.x, point.y, point.z).applyMatrix4(_gInv), n: new THREE.Vector3(wdx, wdy, wdz).transformDirection(_gInv),
         t: glance > 0 ? new THREE.Vector3(tanX, tanY, tanZ).transformDirection(_gInv) : new THREE.Vector3(), st: stretch, sq: squash, R: depth >= 0 ? Math.min(R, 0.9) : R, amp: depth >= 0 ? Math.min(0.06, amp) : amp, cz: cabinZ, cy: cabinY, fold: fold, both: !!fold && glance > 0.6 }); }
-    e.behind = true; if (opts && opts.soon && !fold) e.soon = true; else if (!fold) settle(e);                                                // a dent is small; a crash takes its turn (the tick below)
+    // (a dent is small; a crash takes its turn, the tick below, and a dent on top of one that has not had its turn waits with it: it had the whole fold done in that step, 35 ms)
+    const was = e.behind; e.behind = true; if (opts && opts.soon && !fold) e.soon = true; else if (!fold && !was) settle(e);
     if (fold && e.meshes) foldNow(e);
     _gp.set(point.x, point.y, point.z).applyMatrix4(_gInv);
     const frac = depth >= 0 ? depth / 0.65 : amp / OUTER_BUDGET;                          // 0.65 m gone: that end is done for
