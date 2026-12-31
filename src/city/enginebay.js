@@ -1270,7 +1270,7 @@
   const _c4 = new THREE.Matrix4();
   const count = { open: 0, built: 0 };
   // the streamer squeezed it, or only the graphics card has it: read a copy (crashdeform.js unpacks)
-  function packed(g) { for (const k in g.attributes) { const A = g.attributes[k], d = (CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(A, "array"); if (A._cbzQ || A._cbzQn || A._cbzGO || !d || d.get || !d.value) return true; } return false; }
+  function packed(g) { for (const k in g.attributes) { const A = g.attributes[k]; if (A._cbzQ || A._cbzQn || !CBZ.rawArray(A)) return true; } return false; }
   function inOutline(F, p) { return p.z > F.zMin && p.z < F.zMax && Math.abs(p.x) < F.q.cutX(p.z) && p.y > (F.box ? F.q.rim(p.z) : F.q.top(p.x, p.z) - 0.06); }
   function addRec(H, parent, geo, mat, name) {
     const m = meshOf(geo, mat, name); parent.add(m);

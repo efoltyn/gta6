@@ -6,7 +6,7 @@
   const C = window.CBZ, A = C.city && C.city.arena, root = A && A.root, m = {}, cars = new Set(), men = new Set();
   for (const c of C.cityCars || []) if (c && c.group) cars.add(c.group);
   for (const L of [C.cityPeds, C.cityCops, C.cityMedics, C.citySecurity, C.cityDormantPeds]) for (const p of L || []) if (p && p.group) men.add(p.group);
-  const bytes = function (a) { if (!a) return 0; if (a._cbzGO || a._cbzHeld) return a._cbzArr ? a._cbzArr.byteLength : a._cbzZ ? a._cbzZ.z : 0; const d = Object.getOwnPropertyDescriptor(a, "array"); return d && d.value ? d.value.byteLength : 0; };
+  const bytes = function (a) { if (!a) return 0; if (a._cbzGO || a._cbzHeld) return a._cbzArr ? a._cbzArr.byteLength : a._cbzZ ? a._cbzZ.z : 0; const v = CBZ.rawArray(a); return v ? v.byteLength : 0; };
   for (const top of [C.scene, root]) if (top) for (const o of top.children) {
     if (o === root) continue; let n = 0, b = 0; const names = [];
     o.traverse(function (q) { n++; if (q.isInstancedMesh) b += bytes(q.instanceMatrix) + bytes(q.instanceColor); if (names.length < 4 && q !== o) { const t = q.name || (q.material && q.material.name) || (q.geometry && (q.geometry.name || q.geometry.type)); if (t && names.indexOf(t) < 0) names.push(t); } });
