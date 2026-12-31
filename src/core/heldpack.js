@@ -686,6 +686,17 @@
     S.kept = (S.kept || 0) + 1; return true;
   };
   CBZ.geoGone = function (g) { if (!CARD) { g.dispose(); return; } const was = CARD.force; CARD.force = true; try { g.dispose(); } finally { CARD.force = was; } };
+  /* A PHOTOGRAPHER GIVES THE CARD BACK. The booth of faces and the one of things (city/mugshot.js, city/itemicons.js) each draw in a
+     picture of WebGL of their own, and every body, coat and horse they had ever taken stayed there: 23 MB after an evening's races.
+     Four seconds after the last picture it all goes, off that card alone; the programs stay, and what is wanted again is sent again. */
+  const booths = new WeakMap();
+  CBZ.boothRests = function (rend) {
+    clearTimeout(booths.get(rend));
+    booths.set(rend, setTimeout(function () {
+      const gl = rend.getContext(), K = !gl.isContextLost() && self.__cbzGLAttr && self.__cbzGLAttr.get(gl)?.cbz;
+      if (K && K.rest) K.rest(function (g) { return !CBZ.geoReuploadable || CBZ.geoReuploadable(g); }, function (t) { return !CBZ.texDisposable || CBZ.texDisposable(t, { shared: true }); });
+    }, 4000));
+  };
   // the card has it, as it stands: only then may the array here go
   CBZ.onCard = function (a) {
     const r = CBZ.renderer, gl = r && r.getContext && r.getContext(), K = gl && self.__cbzGLAttr && self.__cbzGLAttr.get(gl); if (!K) return !!a._cbzUploaded;
@@ -709,10 +720,11 @@
     console.error("[lost corners] " + n);
   };
   if (CARD && CBZ.isMobileDevice) {
+    const onCard = (d) => d.wide ? d.size / 3 * d.wide : d.size;      // (three small numbers lie there as four: tools/three/build.mjs)
     CARD.upload = upload;
-    CARD.put = function (d, a) { d.a = a; d.g = CARD.g; d.o = CARD.o; d.liveTurn = turn; a._cbzOn = d; list.push(d); cardB += d.size; S.bufferCount++; S.bufferBytes += d.size; S.bufferPeak = Math.max(S.bufferPeak, cardB); };
+    CARD.put = function (d, a) { d.a = a; d.g = CARD.g; d.o = CARD.o; d.liveTurn = turn; a._cbzOn = d; list.push(d); cardB += onCard(d); S.bufferCount++; S.bufferBytes += onCard(d); S.bufferPeak = Math.max(S.bufferPeak, cardB); };
     CARD.resize = function (d, n) { cardB += n - d.size; S.bufferBytes += n - d.size; S.bufferPeak = Math.max(S.bufferPeak, cardB); d.size = n; };      // (room asked for by size, core/drawpack.js growPage)
-    CARD.take = function (d, a) { cardB -= d.size; if (a._cbzOn === d) a._cbzOn = null; d.a = d.g = d.o = null; };
+    CARD.take = function (d, a) { cardB -= onCard(d); if (a._cbzOn === d) a._cbzOn = null; d.a = d.g = d.o = null; };
   }
   // may it go: it stands nowhere any more (10 s), it is hidden or waits on a shelf (15 s), or, when memory is short, it is behind you (30 s)
   function past(x, idle) {

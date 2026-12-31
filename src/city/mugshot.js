@@ -351,7 +351,7 @@
   function draw(B, O) {
     const c = B.rend.domElement, w = B.w = Math.max(B.w || 0, O.w), h = B.h = Math.max(B.h || 0, O.h);
     if (c.width !== w || c.height !== h) B.rend.setSize(w, h, false);
-    B.rend.setViewport(0, h - O.h, O.w, O.h); B.rend.render(B.scene, B.cam); renders++;
+    B.rend.setViewport(0, h - O.h, O.w, O.h); B.rend.render(B.scene, B.cam); renders++; if (B.owned && CBZ.boothRests) CBZ.boothRests(B.rend);
   }
   function* taken(B, O, stand) {
     stand(); draw(B, O);
