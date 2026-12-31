@@ -135,23 +135,20 @@
     const pVeh = pStagOn && !!(CBZ.player && (CBZ.player.driving || CBZ.player._aircraft));
     if (pStagOn) phoneStagFrame++;
     let _unhookAny = false;
+    // (a thousand of them a frame: what is the same for all is asked once)
+    const probe = CBZ.playLog?.profile, UNHOOK = CBZ.UNHOOK;
     for (let ui = 0, un = ups.length; ui < un; ui++) {
       const u = ups[ui];
       let udt = dt;
-      if (pStagOn) {
-        const st = u.fn._third;                       // (config.js CBZ.onThird)
-        if (st === 1 || (st === 2 && pVeh)) {
-          if (((ui + phoneStagFrame) % 3) !== 0) {
-            u._dtBank = Math.min(0.15, (u._dtBank || 0) + dt);
-            continue;
-          }
-          if (u._dtBank) { udt = Math.min(0.15, dt + u._dtBank); u._dtBank = 0; }
-        } else if (u._dtBank) {
-          udt = Math.min(0.15, dt + u._dtBank); u._dtBank = 0;
+      if (pStagOn && u.third) {                       // (config.js CBZ.onThird)
+        if ((u.third === 1 || pVeh) && ((ui + phoneStagFrame) % 3) !== 0) {
+          u.bank = Math.min(0.15, u.bank + dt);
+          continue;
         }
+        if (u.bank) { udt = Math.min(0.15, dt + u.bank); u.bank = 0; }
       }
-      const probe = CBZ.playLog?.profile, at = probe ? performance.now() : 0;
-      try { if (u.fn(udt) === CBZ.UNHOOK) { u._unhook = true; _unhookAny = true; } } catch (err) { CBZ.playLog?.error("update",err); console.error("[updater]", err); }
+      const at = probe ? performance.now() : 0;
+      try { if (u.fn(udt) === UNHOOK) { u._unhook = true; _unhookAny = true; } } catch (err) { CBZ.playLog?.error("update",err); console.error("[updater]", err); }
       if (probe) CBZ.playLog.cost(1, ui, u.order, performance.now()-at);
     }
     if (_unhookAny) {
@@ -499,10 +496,10 @@
     const simEnd = performance.now();
     trail?.boundary(2); // always callbacks
     const alws = CBZ.always;
-    let _alwUnhook = false;
+    let _alwUnhook = false; const probe = CBZ.playLog?.profile, UNHOOK = CBZ.UNHOOK;
     for (let ai = 0, an = alws.length; ai < an; ai++) {
-      const probe = CBZ.playLog?.profile, at = probe ? performance.now() : 0;
-      try { if (alws[ai].fn(dt) === CBZ.UNHOOK) { alws[ai]._unhook = true; _alwUnhook = true; } } catch (err) { CBZ.playLog?.error("always",err); console.error("[always]", err); }
+      const at = probe ? performance.now() : 0;
+      try { if (alws[ai].fn(dt) === UNHOOK) { alws[ai]._unhook = true; _alwUnhook = true; } } catch (err) { CBZ.playLog?.error("always",err); console.error("[always]", err); }
       if (probe) CBZ.playLog.cost(2, ai, alws[ai].order, performance.now()-at);
     }
     if (_alwUnhook) {
