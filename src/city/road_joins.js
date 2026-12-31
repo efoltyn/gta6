@@ -1120,6 +1120,8 @@
     for (const j of joins) { j.laid = true; const f0 = floors; try { (j.mouth ? layMouth : j.kind === "tee" ? layTee : j.kind === "node" ? layNode : layEnd)(j, B); if (j.kind === "bend") tellTraffic(j, city); } catch (e) { console.error("[road joins]", e); } j.floor = [f0, floors]; }
     const L = CBZ.streetKit && CBZ.streetKit.look ? CBZ.streetKit.look(window.THREE) : null;
     for (const m of [B.road.mesh(M.road, "road joins"), B.line.mesh(M.line, "road join lines"), L && B.foot.mesh(L.footMat, "road join pavement"), L && B.kerb.mesh(L.kerbMat, "road join kerbs")]) if (m) { root.add(m); for (const j of joins) j.mesh = j.mesh || m; }
+    // (a join keeps its `at` for the traffic, and with it all that layEnd and layTee know: these too, ten megabytes of plain numbers)
+    for (const k in B) { const A = B[k]; A.p = A.n = A.c = A.s = A.l = A.u = null; }
   }
   const recsOf = function (j) { return [j.rec].concat(j.roads || [], (j.cuts || []).map(function (c) { return c.rec; })).filter(Boolean); };
   // a road is laid anew (highways.js): what was joined to the old one is found again
