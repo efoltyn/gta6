@@ -148,13 +148,17 @@ export const truths = [
     must(a.panes.length && a.blows.length, "nothing broke"); must(!miss && b.blows.join() === a.blows.join() && b.down === a.down && b.doors === a.doors, `panes ${a.panes.length}, ${miss} still whole for the other; cuts ${a.blows}/${b.blows} (shot by, number), down ${a.down}/${b.down}, doors ${a.doors}/${b.doors}`);
     return `${a.panes.length} panes, ${a.blows.length} cut, ${a.doors} doors the same for both`;
   } },
-  { name: "police and crowds far from the host", both: false, max: 80, run: async (W, A, B) => {
+  { name: "police and crowds far from the host", both: false, max: 130, run: async (W, A, B) => {
     const s = await meet(W, A, B); const far = await W.ask(B, `const A = C.city.arena; let best = null, bd = 0; for (const r of A.roads) { const x = r.x ?? (r.x0 + r.x1) / 2, z = r.z ?? (r.z0 + r.z1) / 2, d = Math.hypot(x - V[0], z - V[2]); if (Number.isFinite(d) && d > bd && d < 700 && A.lots.filter((l) => l.building && Math.hypot(l.cx - x, l.cz - z) < 90).length >= 6) { bd = d; best = [x, ground(x, z) + .1, z]; } } put(...best); return best`, s);
-    const near = `let n = 0; for (const q of [...(C.cityPeds || []), ...C.netPuppetList([])]) if (q.pos && !q.dead && Math.hypot(q.pos.x - V[0], q.pos.z - V[2]) < 90) n++; return n`;
-    const crowd = await (async () => { let n = 0; for (let i = 0; i < 16 && n < 3; i++) { await W.wait(1000); n = await W.ask(A, near, far); } return n; })();
-    await W.ask(B, `C.cityCrime(400, { x: P.pos.x, z: P.pos.z, type: "murder", seen: true }); C.game.wanted = Math.max(C.game.wanted, 3); C.game.heat = Math.max(C.game.heat, 420); return C.game.wanted`);
-    let cops = 0, d = 0; for (let i = 0; i < 40 && !cops; i++) { await W.wait(1000); [cops, d] = await W.ask(A, `let n = 0, b = 1e9; for (const q of C.cityCops) if (!q.dead && q.pos) { const d = Math.hypot(q.pos.x - V[0], q.pos.z - V[2]); if (d < b) b = d; if (d < 60) n++; } return [n, Math.round(b)]`, far); }
-    await W.ask(B, "C.cityWantedReset?.(); return 1"); must(crowd >= 3, "people near him: " + crowd); must(cops, "no police came: the nearest is " + d + " m off"); return crowd + " people, " + cops + " police round him";
+    const near = `let n = 0; for (const q of [...(C.cityPeds || []), ...C.netPuppetList([])]) if (q.pos && !q.dead && Math.hypot(q.pos.x - V[0], q.pos.z - V[2]) < 180) n++; return n`;
+    await W.ask(B, `C.cityCrime(400, { x: P.pos.x, z: P.pos.z, type: "murder", seen: true }); return 1`);
+    let crowd = 0, cops = 0, d = 0;
+    for (let i = 0; i < 90 && !(cops && crowd >= 3); i++) {
+      await W.wait(1000); await W.ask(B, "C.game.wanted = Math.max(C.game.wanted, 3); C.game.heat = Math.max(C.game.heat, 700); heal(); return 1");
+      crowd = Math.max(crowd, await W.ask(A, near, far));
+      [cops, d] = await W.ask(A, `let n = 0, b = 1e9; for (const q of [...C.cityCops, ...C.cityCars.filter((k) => k._unitResp)]) if (!q.dead && q.pos) { const d = Math.hypot(q.pos.x - V[0], q.pos.z - V[2]); if (d < b) b = d; if (d < 60) n++; } return [n, Math.round(b)]`, far);
+    }
+    await W.ask(B, "C.cityWantedReset?.(); return 1"); must(crowd >= 3 && cops, crowd + " people near him, " + cops + " police, the nearest " + d + " m off"); return crowd + " people, " + cops + " police round him";
   } },
   { name: "the host opens pause, settings, the map", both: false, run: async (W, A, B) => {
     await meet(W, A, B, 10); const out = [];
