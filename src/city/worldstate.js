@@ -193,6 +193,7 @@
       return false;
     }
     w.lastSaved = now();
+    CBZ.playLog?.saveStage?.(7);
     let json = null;
     try { json = JSON.stringify(w); }
     catch (e) {
@@ -212,6 +213,7 @@
     // a write that would throw QuotaExceededError is logged once (not on
     // every 5s autosave tick) and skipped instead of crashing the save path.
     const sqlite = CBZ.sqlitedb;
+    CBZ.playLog?.saveStage?.(8, json.length);
     const usingSqlite = !!(sqlite && sqlite.saveWorld && sqlite.saveWorld(w, json));
     if (!usingSqlite && sqlite && typeof sqlite.ready === "function" && !storePromise) {
       // Schedule outside the synchronous save. A single switch may write
@@ -219,6 +221,7 @@
       scheduleStoreWarm(0);
     }
     let saved = usingSqlite;
+    CBZ.playLog?.saveStage?.(9);
     try {
       if (window.localStorage) { localStorage.setItem(STORE_KEY, json); saved = true; }
     } catch (e) {
@@ -413,6 +416,14 @@
   }
 
   function commit() {
+    const trace = CBZ.playLog?.beginSave?.();
+    if (!trace) return commitWorld();
+    let saved = false;
+    try {
+      return commitWorld(ok => { saved = ok; });
+    } finally { CBZ.playLog.endSave(saved); }
+  }
+  function commitWorld(record) {
     const w = ensure();
     // Autosave and multiplayer collection call this inner function directly.
     // A wrapper on the public commit alone missed both paths.
@@ -466,7 +477,8 @@
     w.criminalRecord.wantedPeak = Math.max(w.criminalRecord.wantedPeak || 0, g.wanted || 0);
     w.criminalRecord.heatPeak = Math.max(w.criminalRecord.heatPeak || 0, g.heat || 0);
     if (CBZ.cityIdentities && CBZ.cityIdentities.serialize) try { w.identities = CBZ.cityIdentities.serialize(); } catch (e) {}
-    save(w);
+    const ok = save(w);
+    if (record) record(ok);
     return w;
   }
   CBZ.cityWorldCommit = commit;

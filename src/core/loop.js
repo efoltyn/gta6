@@ -432,6 +432,8 @@
        The variable path below is untouched and is still what the city and the
        prison run. FIXED_STEP_V1=false puts survival back on it too, live. */
     // updaters are wrapped so a single throw can NEVER freeze the loop
+    const trail = !simOnly && CBZ.playLog?.tracing ? CBZ.playLog : null;
+    trail?.boundary(1); // simulation
     const step0 = performance.now();
     if (g.state === "playing" && fixed) {
       const n = fixed.consume(realDt);
@@ -464,6 +466,7 @@
     }
 
     const simEnd = performance.now();
+    trail?.boundary(2); // always callbacks
     const alws = CBZ.always;
     let _alwUnhook = false;
     for (let ai = 0, an = alws.length; ai < an; ai++) {
@@ -481,6 +484,7 @@
     if (simOnly) return;
     wait();
     const alwaysEnd = performance.now();
+    trail?.boundary(3); // deferred work
     if (g.state === "playing" && piecesQ.length) pieces(work0);
 
     /* ---- THE ONE DRAW, AND THE ONE WAY TO TURN IT OFF -------------------
@@ -506,7 +510,9 @@
        one, which is the supported way to take a picture from a page booted
        with drawing off. */
     const drawAt = performance.now();
+    trail?.boundary(4); // rendering
     draw();
+    trail?.boundary(5); // draw returned
     CBZ.playLog?.timing(simEnd-step0, alwaysEnd-simEnd, drawAt-alwaysEnd, performance.now()-drawAt, piecesQ.length);
     if (CBZ.cardUp === 1 && g.state === "playing") CBZ.cardUp = 2;      // (a world on the fixed step: its first frame is whole)
     CBZ.frameWorkMs = performance.now() - work0;

@@ -14,8 +14,16 @@ const fields = new Set(
     " ",
   ),
 );
+// boundary.a = idle, simulation, always, queued work, draw, draw returned,
+// capturing save, encoding, storage dispatch, local mirror. b = age in ms,
+// c = prior frame ordinal, d = game pressure level, e = cumulative buffer KiB.
+// save = synchronous duration and encoding duration in tenths of ms, characters,
+// dispatched. The async backend can finish later. Damage fields c/d = HP x 100.
+// damage.a = other, fist, blade, bullet, bite, vehicle, blast, fall, fire,
+// drown, thrown. damage.b = unknown, crowd, police, military, NPC, player,
+// animal, vehicle, environment. All codes are zero based.
 const events = new Set(
-  "boot recovery contextRetry frame throw contact verb interaction intent network health wanted title dom ready portal focus blur observed caller sample state load loadFail graphics gap error reject resource render update first always piece visible hidden hide show freeze resume impact crash glass back fire vehicle retry newLife buildChange newLook restart exit".split(
+  "boot boundary save pressure damage recovery contextRetry frame throw contact verb interaction intent network health wanted title dom ready portal focus blur observed caller sample state load loadFail graphics gap error reject resource render update first always piece visible hidden hide show freeze resume impact crash glass back fire vehicle retry newLife buildChange newLook restart exit".split(
     " ",
   ),
 );

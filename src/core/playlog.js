@@ -24,7 +24,8 @@
   };
   const enabledKey = "cbz.helpDeveloper",
     prefix = "cbz.playlog.1.",
-    mark = prefix + "last." + game;
+    mark = prefix + "last." + game,
+    trail = prefix + "stage." + game;
   const local = (k, v) => {
     try {
       if (v === undefined) return localStorage.getItem(k);
@@ -191,6 +192,19 @@
     local(queue, rows.length ? JSON.stringify(rows) : null);
     dirty = false;
   }
+  // A single small record in the tab survives loss of its WebContent
+  // process on iOS. No event queue write per stage. A new document only
+  // accepts the previous document's own record, never another tab's.
+  let cycle = 0, lastStage = 0, pressure = 0, lastTrace = 0, traceFailed = false;
+  let saveAt = null, priorStage = 0, jsonAt = 0, storeAt = 0, chars = 0;
+  function boundary(stage) {
+    if (traceFailed || !enabled || portal || document.hidden) return;
+    lastStage = stage;
+    try {
+      sessionStorage.setItem(trail, JSON.stringify([id, Date.now(), cycle, stage, pressure,
+        num(C.renderer?.info?.memory?.geometries), num(C.held?.stats?.bufferBytes / 1024)]));
+    } catch (_) { traceFailed = true; storageFailed = 1; }
+  }
   function marker() {
     const v = JSON.stringify({
       id,
@@ -242,6 +256,10 @@
     // Neither a navigation type nor a missing hide event proves a Safari crash.
     const same = read(mark, true);
     previous = same || read(mark);
+    const stopped = same && !portal && read(trail, true);
+    cycle = lastStage = pressure = lastTrace = 0;
+    saveAt = null;
+    traceFailed = false;
     const random = new Uint32Array(2);
     if (window.crypto?.getRandomValues) crypto.getRandomValues(random);
     id = random[0] * 0x100000 + (random[1] >>> 12) || Date.now();
@@ -265,7 +283,7 @@
     put(
       "boot",
       {
-        build: C.DIAGNOSTIC_BUILD || 123002,
+        build: C.DIAGNOSTIC_BUILD || 123003,
         navigation: ["navigate", "reload", "back_forward", "prerender"].indexOf(nav),
         discarded: typeof document.wasDiscarded === "boolean" ? +document.wasDiscarded : -1,
         e: num(previous?.n),
@@ -290,6 +308,16 @@
       },
       true,
     );
+    // Last boundary reached, not a crash verdict. Age includes the
+    // delay while the browser creates a replacement document.
+    if (same?.action === 0 && same?.state === 1 && Array.isArray(stopped) &&
+        stopped.length === 7 && stopped.every(Number.isSafeInteger) && stopped[0] === previous.id) {
+      const age = Date.now() - stopped[1];
+      if (age >= 0 && age <= 1800000) {
+        put("boundary", {previous: previous.id, a: stopped[3], b: age, c: stopped[2],
+          d: stopped[4], geos: stopped[5], e: stopped[6]}, true);
+      }
+    }
     // Bound the offline backlog even if iOS keeps opening fresh tabs.
     const pending = keys()
       .filter((k) => k !== queue)
@@ -770,13 +798,13 @@
     enabled = on;
     local(enabledKey, on ? "1" : "0");
     if (!enabled) {
-      C.playLog.profile = false;
+      C.playLog.profile = C.playLog.tracing = false;
       active?.abort();
       active = null;
       rows = [];
       sent = failures = 0;
       for (const k of keys()) local(k, null);
-      for (const k of [prefix + "last.1", prefix + "last.2", tab]) {
+      for (const k of [prefix + "last.1", prefix + "last.2", prefix + "stage.1", prefix + "stage.2", tab]) {
         local(k, null);
         try {
           sessionStorage.removeItem(k);
@@ -857,6 +885,48 @@
   C.playLog = {
     title,
     profile: false,
+    tracing: false,
+    boundary,
+    // 6 = building the snapshot, 7 = encoding, 8 = storage dispatch,
+    // 9 = local mirror. Never store the snapshot itself in diagnostics.
+    beginSave() {
+      if (!enabled || portal || document.hidden || C.game?.state !== "playing" || saveAt !== null) return false;
+      saveAt = performance.now();
+      jsonAt = storeAt = chars = 0;
+      priorStage = this.tracing ? lastStage : 0;
+      boundary(6);
+      return true;
+    },
+    saveStage(stage, length) {
+      if (saveAt === null) return;
+      if (stage === 7) jsonAt = performance.now();
+      if (stage === 8) { storeAt = performance.now(); chars = length; }
+      boundary(stage);
+    },
+    endSave(saved) {
+      if (saveAt === null) return;
+      const elapsed = performance.now() - saveAt;
+      saveAt = null;
+      if (!enabled) return;
+      boundary(priorStage);
+      if (elapsed >= 25 || Date.now() - (cooldown.save || 0) >= 500) {
+        cooldown.save = Date.now();
+        put("save", {a: num(elapsed*10), b: num(jsonAt && storeAt ? (storeAt-jsonAt)*10 : -1),
+          c: num(chars), d: +!!saved}, elapsed >= 25);
+      }
+    },
+    damage(kind, source, loss, hp) {
+      if (!enabled || portal || !(loss > 0)) return;
+      const now = Date.now();
+      until = now + 3000;
+      // Continuous effects can apply damage every tick. Keep individual
+      // blows, rate-limit identical sources and persist the first hit.
+      if (cooldown.damageKind === kind && cooldown.damageSource === source &&
+          now - cooldown.damage < 100 && hp > 0) return;
+      const persist = !cooldown.damage || now - cooldown.damage >= 250 || hp <= 0;
+      cooldown.damage = now; cooldown.damageKind = kind; cooldown.damageSource = source;
+      put("damage", {a: num(kind), b: num(source), c: num(loss*100), d: num(hp*100)}, persist);
+    },
     interaction(id, kind, more) {
       if (enabled) log("interaction", interactions.indexOf(id), kinds.indexOf(kind), +more);
     },
@@ -946,8 +1016,21 @@
     toggle,
     status: () => (!enabled ? "Off" : failures ? "Retrying" : sent ? "Connected" : "Connecting"),
     frame(t) {
-      if (!enabled || document.hidden) return;
+      if (!enabled || document.hidden) { this.tracing = false; return; }
       this.profile = frames % 8 === 0;
+      cycle++;
+      const level = C.memory?.tight | 0, raised = level >= 2 && pressure < 2;
+      if (raised && C.game?.state === "playing") {
+        until = Date.now() + 3000;
+        lastSample = lastDetail = -Infinity;
+        put("pressure", {a: level, b: pressure, c: num(C.memory?.mb), d: num(C.memory?.card)}, true);
+      }
+      pressure = level;
+      // Sample normal play at 4 Hz. Trace every frame during a burst,
+      // after a long gap or in the game's highest pressure tier.
+      this.tracing = !traceFailed && !portal && C.game?.state === "playing" &&
+        (level >= 2 || Date.now() < until || t - lastTrace >= 250 || (lastFrame && t - lastFrame >= 100));
+      if (this.tracing) lastTrace = t;
       if (lastFrame) {
         const gap = t - lastFrame;
         worst = Math.max(worst, gap);

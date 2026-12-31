@@ -416,6 +416,7 @@
         if (P._armor <= 0 && CBZ.cityArmorBroke) CBZ.cityArmorBroke();
       }
     }
+    const hpBefore = P.hp;
     P.hp -= dmg;
     P._hurtT = 3.5;                     // pause regen briefly, then it ramps back
     if (CBZ.hitFlash) CBZ.hitFlash(Math.min(1, dmg / 60));
@@ -438,7 +439,17 @@
         shot = CBZ.killReplay.capture(attacker, info, headshot); graveAt = CBZ.now || 0;
       } catch (e) { console.warn("[shot capture]", e); }
     }
-    if (dmg > 0 && CBZ.vitals && bodyHit(kind, dmg, hit, headshot, fromX, fromZ, attacker)) {
+    const handled = dmg > 0 && CBZ.vitals && bodyHit(kind, dmg, hit, headshot, fromX, fromZ, attacker);
+    // Vitals may hold a downed player at one HP. Count only the loss that stuck.
+    const hp = Math.max(0, P.hp);
+    if (g.mode === "city" && CBZ.playLog?.damage && Number.isFinite(hpBefore) && hpBefore > hp) {
+      try {
+        // Hull penetration converts the wound into a blast. Preserve the incoming hit type.
+        const cause = thru != null ? hitKind(incoming, reason, fromX, fromZ, attacker) : kind;
+        logDamage(cause, reason, incoming, attacker, hpBefore - hp, hp);
+      } catch (_) {}
+    }
+    if (handled) {
       if (!P.dead && (shot || P.hp <= 1)) { criticalShot = shot; if (shot) shot.headshot = !!headshot; }
       if (CBZ.cityHudDirty) CBZ.cityHudDirty();
       return;
@@ -466,6 +477,23 @@
   //  you bleed out. Speed (a shot leg, blood loss, groggy) and the grey
   //  closing sight are vitals' own; nothing here writes them.
   // ============================================================
+  // Numeric codes shared with tools/phone-logs.mjs. Keep names, IDs and free text local.
+  function logDamage(kind, reason, hit, a, loss, hp) {
+    const r = typeof reason === "string" ? reason : "";
+    const k = kind === "fist" ? 1 : kind === "blade" ? 2 : kind === "bullet" ? 3 : kind === "bite" ? 4 :
+      hit?.kind === "blast" || isExplosionCause(r) ? 6 :
+      /burn|on fire/i.test(r) ? 8 : /drown/i.test(r) ? 9 :
+      hit?.car || /\brun (over|down)\b|\bcar\b|traffic|crash|came down hard|crushed by a tank/i.test(r) ? 5 :
+      isImpactCause(r) ? 7 : r === "hit by a bottle" ? 10 : 0;
+    const source = a?.isPlayer || a === CBZ.player || a?.netKind === "player" ? 5 :
+      a?.kind === "cop" || a?.swat || r === "shot from a police chopper" ? 2 :
+      a?.armyUnit || a?.organization === "military" || r === "raked by a gunship" ? 3 :
+      a?._mob || a?._stormer || a?._pubRole || k === 10 ? 1 :
+      a?.animal || a?.species || a?.beast || /^(dog|animal|shark|meg)$/.test(a?.kind) ? 6 :
+      a?.vehicle ? 7 : a && typeof a === "object" ? 4 :
+      k === 5 ? 7 : k === 7 || k === 8 || k === 9 ? 8 : 0;
+    CBZ.playLog?.damage?.(k, source, loss, hp);
+  }
   // what hit you: the caller says (peds.js, net), else the words and the reach
   function hitKind(hit, reason, fromX, fromZ, attacker) {
     if (hit && hit.kind) {

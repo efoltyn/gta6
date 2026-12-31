@@ -123,7 +123,23 @@ for (const game of ["frontier", "gang-city"]) {
   p.C.held.stats.bufferBytes -= 4096;
   p.log.cost(1, 7, 10.5, 8.7);
   p.log.frame(40);
+  p.C.memory.tight=2;
   p.log.frame(490);
+  assert.equal(p.log.tracing,true);
+  p.log.boundary(1);
+  assert.equal(p.log.beginSave(),true);
+  now+=2;
+  p.log.saveStage(7);
+  now+=3;
+  p.log.saveStage(8,321);
+  p.log.saveStage(9);
+  now+=1;
+  p.log.endSave(true);
+  const key="cbz.playlog.1.stage."+(game==="frontier"?2:1);
+  assert.equal(JSON.parse(session[key])[3],1);
+  p.log.damage(1,1,6.6,193.4);
+  p.log.damage(1,1,0.1,193.3);
+  p.log.boundary(4);
   p.log.error("render", {
     name: "TypeError",
     message: "NEVER_SEND undefined",
@@ -152,6 +168,16 @@ for (const game of ["frontier", "gang-city"]) {
   assert.equal(boots[1].a, 0);
   assert.equal(boots[1].d, 1);
   assert.equal(boots[1].fault, 4);
+  const edge=logs.find(r=>r.event==="boundary");
+  if(game==="frontier") {
+    assert.equal(edge.previous,boots[0].id);
+    assert.deepEqual([edge.a,edge.c,edge.d],[4,2,2]);
+  } else assert.equal(edge,undefined, "another tab must not inherit a trace");
+  const damage=logs.filter(r=>r.event==="damage");
+  assert.deepEqual(damage.map(r=>[r.a,r.b,r.c,r.d]),[[1,1,660,19340]]);
+  const save=logs.find(r=>r.event==="save");
+  assert.deepEqual([save.a,save.b,save.c,save.d],[60,30,321,1]);
+  assert.equal(logs.filter(r=>r.event==="pressure").length,1);
   assert.equal(boots[1].discarded, -1);
   assert(boots[1].e >= 10);
   const snap = logs.find((r) => r.event === "sample" && r.id === boots[0].id);
@@ -202,6 +228,10 @@ for (const game of ["frontier", "gang-city"]) {
   const start = delivered.length;
   p.log.toggle(false);
   p.log.log("graphics", "lost");
+  p.log.boundary(2);
+  p.log.damage(3,2,20,100);
+  assert.equal(p.log.beginSave(),false);
+  if(game==="frontier")assert.equal(session[key],undefined);
   now += 40000;
   p.tick();
   assert(!page(game).log.enabled());
