@@ -13,15 +13,15 @@
    THE GRAMMAR, the same for everybody:
      1. what he is FOR: his trade, his offer, his answer, what you two have open. A trade with many goods leads on by its
         own name (Buy, Sell, Pay). A word that only means "the rest" does not exist: no More, no Security, no Get rough.
-     2. what lies between you: Recruit, Truce, Bribe, Hold / Follow.
+     2. what lies between you: Recruit, Truce, Bribe. Hold or Follow, the one of the two he is not doing; nothing on a guard at
+        his own post.
      3. what is done to him: Rob (behind his back it is Pickpocket: one of the two, never both), Threaten. Gone once he has
         nothing left, and while it is being done.
      4. ORDER: what your people do with him. Kill, Detain, Fire (he works for you) or Escort out (he does not).
      5. your hands: hold E, Grab. Then he is in your hands, and everything one does with a man in one's hands is there:
         Throw, Rob, Carry, Cuff, Hostage, Let go. For everybody, one's own people too.
    Three words and the hands. When there are more, the one goes that has another way already (BESIDE below): to rob him one
-   grabs him or shows a gun; to threaten him one shows a gun, or says it (city/sayline.js finds every word that is possible,
-   on the card or not). Nothing is put behind a word that does not say what it leads to.
+   grabs him or shows a gun; to threaten him one shows a gun. Nothing is put behind a word that does not say what it leads to.
 
    The registrations stay where they are, with their conditions. Here are only ids. An id no plan knows is the person's OWN
    and comes first; a new word that belongs to 2, 3 or 4 needs a line here.
@@ -182,8 +182,8 @@
     if (hands) out.push(L.length > MAX ? still(hands) : hands.o);                                       // (hold E takes him, whether the word stands there or not)
     return out;
   }
-  /* WHAT GOES FIRST WHEN THERE IS NO ROOM, because it has another way: the hands and the gun (rob), the gun and the voice
-     (threaten), the telephone and the voice (the rest: city/sayline.js finds them by name). To take what he has goes LAST:
+  /* WHAT GOES FIRST WHEN THERE IS NO ROOM, because it has another way: the hands and the gun (rob), the gun
+     (threaten), the telephone (the rest: said into it, city/sayline.js finds them by name). To take what he has goes LAST:
      it went first, and whoever had a job to give, or could be recruited, could not be robbed at all. */
   const BESIDE = {
     robbing: { "ped-mug": 1, "ped-pickpocket": 1, "ped-shakedown": 1 },
