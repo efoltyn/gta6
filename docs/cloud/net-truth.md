@@ -1,39 +1,30 @@
 # Multiplayer truth (branch cloud/net-truth)
 
-`node tools/net/truth.mjs [--frontier] [--only crash,police]`: two or three real Chromium pages, local broker, questions in `truths.mjs`.
+`node tools/net/truth.mjs [--frontier] [--only "shot car,police"]`: real Chromium pages, local broker. **The whole table never ran start to finish on the final code.**
 
-**Never run from start to finish on the final code.** No full "before" run exists.
+## Changed this round
+- **One car for everybody:** `net/netcars.js` (new). Rounds hit body, glass and tyres of another player's car, and of the host's cars for a guest. The owner takes the damage and tells everyone the motor, tyres, lamps, glass, smoke, fire. Metal covers riders. Damage stays when a car changes hands. Hooks: `fpsmode.js` `findCarHit`, `vehicles.js` `cityDamageCar`.
+- Motorcycles and boats are asked metal by metal, not by their box. Single player too.
+- Tyres can be shot on raised roads (`vehicles.js` `tireAt` compared absolute height). Found by reading, not measured.
+- **Chairlifts** run on the room's clock: `core/daynight.js` `ropeTime`, sent in `net/netseen.js`.
+- **Far guest's street:** `city/streetlife.js` `embody`; he sees a new body only when not looking (`networld.js` `unseen`).
+- `city/television.js` threw every frame once a set's room was torn down.
+- `net-airgun`, `net-flight-track` stubs: pass.
 
-## Changed
-- The host's pause, hidden tab, lost picture or locked phone no longer stops the world: `core/loop.js:620`, `net/rooms.js`.
-- Riders of motorcycles and aircraft, and swimmers, can be hit: `net/netactors.js`, `net/netair.js:65`, `systems/fpsmode.js`.
-- Broken glass, tills, guns same for both; holes no longer vanish when the host's politics arrive: `net/netseen.js:341`, `networld.js:1053`.
-- Prison leaves the room and returns to it: `net/net.js:265`.
-- Guest's money and place: `net/netnation.js:71`, `sim/currency.js:324`, `city/origins.js:489`. The currency fix is for single-player saves too.
-- People round a guest far off: `city/regionlife.js` (rewritten), `city/streetlife.js:134`.
-- Police are asked for until a car is free: `net/netcases.js:169`.
+## Measured
+- Shot at a remote car: before, nothing. Now door 100 to 94 on both, driver whole, tyre flat, rear window gone, fire and explosion on both. Both directions, both worlds.
+- Guest at host's street car: 80/79.84 hp. Its driver, through glass: 12 hp on the host. Guest took and returned a damaged car: 85 hp and one flat kept.
+- Chairs: 0.13-0.45 m apart. Frontier rider 0.43 m from a chair on the other's screen.
+- Bodies round a far guest: about 1 a second before, 4-5 now, at 7 frames a second; first ones after some 6 s. 74 came, 0 in view (one run, Gang City).
 
-## Before / after (real pages)
-- Frontier guest killed and back: 4321 became 40; now same money, place, one body. Host too.
-- Frontier guest 850 m off: 0-1 people; now 20, police car beside him within 74 s.
+## Passed
+- **Gang City:** police, dead line, crashes, third player, locked phone, seat, shots in vehicles, swimming, lift.
+- **Frontier:** seat, gun, broken, arrest, pause/map/settings, locked phone, third player, every kind of shot.
 
-## Passed, both directions
-- **Gang City:** shot on foot, driving, passenger, motorcycle, helicopter, boat, roof, ski lift, in a house the other never loaded; both shoot at once; death; one seat, gun, loot; broken out of sight; arrest. Host pause/map/settings, hidden tab (one direction).
-- **Frontier:** shot on foot, one shop's loot, 20 s dead line, both crashes. Hidden tab, police (one direction).
-
-## Small Node checks
-Street alone: same draws as before. Friend's road wanting 40: 4 before, 40 after. No free car at first: 0 sent before, 1 after.
-
-## Unchecked
-- Locked phone and third player: both worlds.
-- Gang City: dead line, crashes, police. Swimming ran without a reported failure, line not seen.
-- Frontier: other shots, seat, gun, broken, arrest, pause/map/settings.
-- Phone layout, WebKit, real iPhone, real network.
-- Gang City was not rerun after the last five fixes.
-
-## Tests
-`net-airgun`, `net-flight-track` pass on base and FAIL here: their stubs lack `THREE`/`makeCharacter`; not updated. `net-browser` and one `net-return` line fail on base too. `net-land`, `net-pursuit` timed out at 40 s, not compared. Suites not rerun since.
-
-## Left
-- Bodies round a far guest appear about one a second (one queue on the host; software rendering).
-- Chairlift position is each page's own. A remote player's car takes no bullet damage and stops no rounds.
+## Unproven
+- The tyre question failed once in about ten runs; cause unknown.
+- Locked phone is Chromium's frozen page, not a real iPhone. No WebKit, phone layout or real network.
+- Not tested: rockets into a remote car; its driver's line dying; three players round one car.
+- Frontier was not rerun after the last small fixes (television, tyre height, far motorcycles).
+- Gang City police, crash, third player: likewise.
+- `net-browser`, one `net-return` line fail on base; no other suites run.

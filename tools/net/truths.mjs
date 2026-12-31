@@ -46,7 +46,7 @@ const shotAt = (name, js, o = {}) => ({ name: "shot " + name, run: async (W, A, 
     must(at !== false, "he could not get there");
     if (at && at.gone) { await W.ask(A, "put(V[0], V[1], V[2])", at.gone); await W.wait(1500); }
     return await hurts(W, A, B, o);
-  } finally { await W.ask(B, "try { C.seatExit?.(); } catch (e) {} if (P._aircraft) C.cityPlayerAircraftExit?.(); if (P.driving) C.cityExitVehicle(); P._onLift = null; await wait(300);"); }
+  } finally { await W.ask(B, "try { C.seatExit?.(); } catch (e) {} if (P._aircraft) C.cityPlayerAircraftExit?.(); if (P.driving) C.cityExitVehicle(); P._onLift = null; await until(() => !P.driving && !P._aircraft); await wait(1500);"); }
 } });
 // how many of the people the guest sees round him move in 2.5 s, and of how many
 async function moving(W, B) {
@@ -73,7 +73,11 @@ export const truths = [
   shotAt("on a boat", `const w = C.city.arena, at = await SEA(); put(at[0], at[1] + 1, at[2]); const c = C.citySpawnOwnedCar(at[0], at[2], "Speedboat"); if (!C.cityEnterVehicle(c, { instant: true })) return false; await wait(1500); return { gone: [at[0] + 12, at[1] + 0.5, at[2]] };`),
   shotAt("swimming", `const at = await SEA(); put(at[0], at[1] + 0.5, at[2]); await until(() => P._swim, 4000); if (!P._swim) return false; await wait(600); return { gone: [at[0] + 8, at[1] + 1, at[2]] };`, { d: 4, up: 1.8 }),
   shotAt("on a roof", `const l = ROOF(); const y = l.building.gy + 0; put(l.cx, (C.surfaceTopAt(l.cx, l.cz, 400, 0) || 30) + 0.1, l.cz); await wait(900); return { gone: [l.cx + 40, ground(l.cx + 40, l.cz) + 0.1, l.cz] };`),
-  shotAt("on the ski lift", `const l = C.mercyLift; if (!l) return false; put(l.baseX, ground(l.baseX, l.baseZ) + 0.1, l.baseZ); await wait(500); window.__ride = setInterval(() => { const f = 0.5; P._onLift = l; P.pos.set(l.baseX + (l.topX - l.baseX) * f, l.cableAt(f) - 1.6, l.baseZ + (l.topZ - l.baseZ) * f); P.vy = 0; P.grounded = true; }, 5); await wait(1200); setTimeout(() => clearInterval(window.__ride), 9000); return { gone: [l.baseX + (l.topX - l.baseX) * .5 + 12, ground(l.baseX + (l.topX - l.baseX) * .5 + 12, l.baseZ + (l.topZ - l.baseZ) * .5) + .1, l.baseZ + (l.topZ - l.baseZ) * .5] };`),
+  shotAt("on the ski lift", `const F = C.frontier; if (F && F.skiHills) { let i = 0; while (i < F.places.length && !F.layoutOf(i)?.def?.ski) i++; if (i === F.places.length) return false; const L = F.liftLine(i); put(L.a[0] + 3, F.height(L.a[0] + 3, L.a[1]) + .1, L.a[1]); const H = await until(() => F.skiHills.find((q) => q.i === i && q.A === C.city.arena), 20000); if (!H) return false; put(H.base[0], F.height(...H.base) + .1, H.base[1]); await wait(400); C.game.cash = Math.max(C.game.cash, 50); F.liftBoard(H); if (!await until(() => F.lift.state === "ride", 14000)) return false; await wait(4000); return { gone: [P.pos.x + 9, F.height(P.pos.x + 9, P.pos.z) + .1, P.pos.z] }; } const l = C.mercyLift; if (!l) return false; put(l.baseX, ground(l.baseX, l.baseZ) + 0.1, l.baseZ); await wait(500); window.__ride = setInterval(() => { const f = 0.5; P._onLift = l; P.pos.set(l.baseX + (l.topX - l.baseX) * f, l.cableAt(f) - 1.6, l.baseZ + (l.topZ - l.baseZ) * f); P.vy = 0; P.grounded = true; }, 5); await wait(1200); setTimeout(() => clearInterval(window.__ride), 9000); return { gone: [l.baseX + (l.topX - l.baseX) * .5 + 12, ground(l.baseX + (l.topX - l.baseX) * .5 + 12, l.baseZ + (l.topZ - l.baseZ) * .5) + .1, l.baseZ + (l.topZ - l.baseZ) * .5] };`),
+  { name: "one chairlift", both: false, max: 100, run: async (W, A, B) => {
+    const t = async (P) => { const q = await W.ask(P, "return [Date.now(), C.ropeTime()]"); return q[1] - q[0] / 1000; };
+    let off = 9; for (let i = 0; i < 20 && Math.abs(off) > 0.25; i++) { off = await t(A) - await t(B); await W.wait(300); } must(Math.abs(off) <= 0.25, "the chairs are " + off.toFixed(2) + " s apart"); return "the same to " + Math.abs(off * 5.6).toFixed(2) + " m of cable";
+  } },
   { name: "shot car", max: 100, run: async (W, A, B) => {
     await meet(W, A, B, 14); must(await W.ask(B, car("Bison Stampede") + " return true"), "he could not get in"); await W.wait(1200);
     // from beside it, in the car's own terms: where the round starts, where it goes
@@ -82,7 +86,7 @@ export const truths = [
     const agree = async (f, why) => { let a, b; for (let i = 0; i < 30; i++) { [b, a] = await Promise.all([W.ask(B, MINE + tell), W.ask(A, HIS + tell)]); if (a && b && f(b) && JSON.stringify(a) === JSON.stringify(b)) return b; await W.wait(100); } throw new Error(why + ": his " + JSON.stringify(b) + ", seen " + JSON.stringify(a)); };
     const D = await W.ask(A, `const d = him()._carProxy.dims; return [d.width, d.height, d.length, d.wheelbase || 2.7]`), hp = await W.ask(B, "heal(); return P.hp"), met = [];
     met.push(await at([2.2, 0.8, 0], [0, 0.6, 0])); const body = await agree((q) => q.hp < 100, "the door, met " + met); const hp2 = await W.ask(B, "P.hp"); must(hp2 >= hp && !met[0][2], "the door did not cover him: " + hp + " to " + hp2);
-    met.push(await at([2.2, 0.35, D[3] / 2], [0, 0.35, D[3] / 2])); const tyre = await agree((q) => q.flats, "the tyre, met " + met);
+    met.push(await at([2.2, 0.35, D[3] / 2], [0, 0.35, D[3] / 2])); const tyre = await agree((q) => q.flats, "the tyre, met " + met + ", the car at " + await W.ask(B, "const c = P._vehicle; return c && [c.group.position.x, c.group.position.y, c.group.position.z, c.v].map((q) => +q.toFixed(2))"));
     met.push(await at([0, D[1] * 0.8, -D[2] / 2 - 1.2], [0, D[1] * 0.8, 0])); const glass = await agree((q) => q.glass, "the rear window, met " + met);
     // (it burns for some two seconds and goes up: each page watches for itself)
     const watch = (P, js) => W.ask(P, `const t0 = performance.now(); let f = 0, x = 0, c = null; while (performance.now() - t0 < 25000 && !x) { ${js} if (c && c._onFire && !f) f = 1; if (c && (c.dead || c._husk)) x = 1; if (window.__blew && f) x = 1; await wait(30); } return [f, x]`);

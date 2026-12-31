@@ -7093,7 +7093,7 @@
   //  (left = the car's local +x side; forward = local +z, like heading math)
   // ============================================================
   function tireAt(car, p) {
-    if (!p || p.y == null || p.y > 1.1) return 0;          // wheels live below ~1.1u
+    if (!p || p.y == null || p.y - (car.group ? car.group.position.y : 0) > 1.1) return 0;      // wheels live below ~1.1u of the road it stands on
     const d = vehicleDims(car);
     const wb = (d.wheelbase || 2.7) * 0.5, track = (d.width || 2) * 0.5;
     const h = car.heading || 0;

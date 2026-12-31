@@ -47,12 +47,13 @@
      null: the round goes by it. */
   const ray = new T.Raycaster(), metal = [];
   C.carOpenRay = function (car, o, d, from, far) {
-    const G = car.group; if (!G || car._deferred || !/motorcycle|boat/.test(G.userData.carStyle || "")) return undefined;
+    const G = car.group; if (!G || car._deferred || car._proxy || !/motorcycle|boat/.test(G.userData.carStyle || "")) return undefined;
     metal.length = 0;
     (function walk(q) {
       const u = q.userData || {}; if (q.name === "moto_rider" || q.name === "people" || u._pedOwned || u.occupant || u.humanScale || u.goreDecal || q.isSprite || q !== G && !q.visible) return;
       if (q.isMesh) metal.push(q); for (const k of q.children) walk(k);
     })(G);
+    if (!metal.length) return undefined;                    // (drawn by somebody else far off: the box will do)
     G.updateWorldMatrix(true, true); ray.ray.origin.copy(o); ray.ray.direction.copy(d); ray.near = Math.max(0, from - 0.05); ray.far = far;
     const L = ray.intersectObjects(metal, false); return L.length ? L[0].distance : null;
   };
