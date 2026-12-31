@@ -118,7 +118,7 @@
   function judge(n) {
     S.asks++; if (written.has(n)) S.hits++;
     if (S.stale || S.asks < 12 || S.asks > 90 || S.hits * 2 >= S.asks) return;
-    S.stale = true; rows = []; at = 0; soon = 0; OUT.length = 0; readyToDrop.length = 0; letUnasked();
+    S.stale = true; rows = []; at = 0; soon = 0; OUT.length = 0; inputs.length = 0; letUnasked();
     try { localStorage.setItem("cbz.book.stale." + WORLD, EDITION); } catch (e) {}
     strike(true);
   }
@@ -133,7 +133,7 @@
     try { KHR = gl.getExtension("KHR_parallel_shader_compile"); } catch (e) { KHR = null; }
     r.cbzBook = { take: take, born: born, drop: drop };
     // (a context that was taken away took them all)
-    if (r.domElement && r.domElement.addEventListener) r.domElement.addEventListener("webglcontextlost", function () { HAVE.clear(); OUT.length = 0; readyToDrop.length = 0; rows = []; });
+    if (r.domElement && r.domElement.addEventListener) r.domElement.addEventListener("webglcontextlost", function () { HAVE.clear(); OUT.length = 0; inputs.length = 0; rows = []; });
     if (CBZ.onAlways) CBZ.onAlways(1.18, inPlay);
     tick();
   }
@@ -190,7 +190,11 @@
     if (first) gl.bindAttribLocation(p, 0, first);
     gl.linkProgram(p);
     HAVE.set(n, { n: n, program: p, vs: vs, fs: fs, users: 0, uniforms: undefined, attributes: undefined });
-    S.ahead++; OUT.push({ p: p, i: i, t: now(), n, chars: v.length + f.length });
+    const work = { p: p, i: i, t: now(), n, chars: v.length + f.length, done: false };
+    S.ahead++; OUT.push(work);
+    // Bookkeeping for shader ownership must survive the loading card's
+    // three-second timeout. Its queue controls scheduling, not lifetime.
+    if (PHONE && r.debug?.checkShaderErrors === false) inputs.push(work);
   }
   // the oldest are asked, seldom: a question is a round trip. (Behind the title one the driver has had for three seconds is not counted.)
   function poll() {
@@ -199,22 +203,36 @@
     for (let i = 0, n = 0; i < OUT.length && i < 4 && n < 40; n++) {
       const w = OUT[i];
       if (!begun && t - w.t > 3000) { OUT.splice(i, 1); continue; }
-      if (gl.getProgramParameter(w.p, DONE) !== true) { i++; continue; }
+      if (!w.done && gl.getProgramParameter(w.p, DONE) !== true) { i++; continue; }
+      w.done = true;
       OUT.splice(i, 1);
-      if (PHONE && r.debug?.checkShaderErrors === false && !w.p.cbzLet) readyToDrop.push(w);
     }
   }
   // Linked programs stay ready to draw. Their two compiler inputs were
   // kept until first use, sometimes for the whole visit. Retire one pair
   // at a time, only after a real completion signal and a successful link.
   // Three's first-use diagnostics and in-use wrappers retain ownership.
-  const readyToDrop = [];
+  const inputs = [];
+  let retryAfter = 0;
   function releaseLinkedInputs() {
-    if (!readyToDrop.length || r.debug?.checkShaderErrors !== false) return;
-    while (readyToDrop.length) {
-      const w = readyToDrop.pop(), q = HAVE.get(w.n);
+    if (!inputs.length || r.debug?.checkShaderErrors !== false) return;
+    while (inputs.length) {
+      const w = inputs.shift(), q = HAVE.get(w.n);
       if (!q || q.users || q.program !== w.p || w.p.cbzLet || !q.vs || !q.fs) continue;
-      if (gl.isContextLost?.() || gl.getProgramParameter(w.p, gl.LINK_STATUS) !== true) return;
+      if (gl.isContextLost?.()) return;
+      // Slow play can go minutes without twelve quiet frames to poll OUT.
+      // Verify one pending link without waiting on LINK_STATUS. Rotate a
+      // slow driver to the back so it cannot hold every finished pair.
+      if (!w.done) {
+        const t = now();
+        inputs.push(w);
+        if (t >= retryAfter && t - polled >= 15) {
+          w.done = gl.getProgramParameter(w.p, DONE) === true;
+          if (!w.done) retryAfter = t + 120;
+        }
+        return;
+      }
+      if (gl.getProgramParameter(w.p, gl.LINK_STATUS) !== true) return;
       gl.detachShader(w.p, q.vs); gl.detachShader(w.p, q.fs);
       gl.deleteShader(q.vs); gl.deleteShader(q.fs);
       q.vs = q.fs = null;
@@ -261,7 +279,7 @@
     const g = CBZ.game, on = !!(g && g.state === "playing") && !CBZ.cardUp;
     if (on && !begun) { begun = now(); poll(); S.atPlay = S.ahead - OUT.length; }
     if (!begun) return;
-    if (on && !OUT.length) releaseLinkedInputs();
+    if (on) releaseLinkedInputs();
     quiet = dt < 0.034 ? quiet + 1 : 0;
     if (quiet >= 12) { poll(); if (OUT.length < 2) { feed(2); quiet = 6; } }
     if (!cleared && now() - begun > LET_MS) letGo();
@@ -270,7 +288,7 @@
   }
   let cleared = false;
   function letGo() {
-    cleared = true; rows = []; readyToDrop.length = 0;
+    cleared = true; rows = []; OUT.length = 0; inputs.length = 0;
     letUnasked();
     strike(S.stale);
   }

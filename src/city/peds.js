@@ -1690,10 +1690,16 @@
     function roll() { if (cursor === draws.length) draws.push(rng()); return draws[cursor++]; }
     const stage = { _postRig: rig, later(work) { cut = work; } };
     let until = performance.now() + budget;
-    for (const _ of madeSteps(rig, () => { cursor = 0; cut = null; spawn(roll, stage); return cut; })) if (performance.now() >= until) { yield; until = performance.now() + budget; }
-    if (more && rig.body) for (const _ of more(rig.body)) if (performance.now() >= until) { yield; until = performance.now() + budget; }
-    rig.dry = false; cursor = 0;
-    return spawn(roll, { _postRig: rig });
+    try {
+      for (const _ of madeSteps(rig, () => { cursor = 0; cut = null; spawn(roll, stage); return cut; })) if (performance.now() >= until) { yield; until = performance.now() + budget; }
+      if (more && rig.body) for (const _ of more(rig.body)) if (performance.now() >= until) { yield; until = performance.now() + budget; }
+      rig.dry = false; cursor = 0;
+      return spawn(roll, { _postRig: rig });
+    } finally {
+      // The final spawn consumes rig.body. An interrupted fitting can
+      // already have registered an entire face and watch off the scene.
+      if (rig.body && !rig.body.group?.parent) rigGone(rig.body);
+    }
   };
 
   /* THE SAME FOR WHOEVER ASKS ON A BEAT (a shop that wants its clerk, a gate its sentry): each made his man whole in the step he found the
@@ -3689,7 +3695,7 @@
     return map;
   }
   // a body taken apart is on nobody's list any more (each of them held it whole for seconds, and a walk takes one apart every step)
-  function rigGone(ch) { if (!ch) return; if (CBZ.faceForget) CBZ.faceForget(ch); if (CBZ.wristwatch && CBZ.wristwatch.forget) CBZ.wristwatch.forget(ch); }
+  function rigGone(ch) { if (!ch) return; CBZ.forgetGunJobs?.(ch); if (CBZ.faceForget) CBZ.faceForget(ch); if (CBZ.wristwatch && CBZ.wristwatch.forget) CBZ.wristwatch.forget(ch); }
   // (in pieces: the parts of him near by, long let go of, and a whole second body to hold him against were 9 to 21 ms a sleeper)
   function* rigRelease(p) {
     const ch = p.char, g0 = p.group, W = CBZ.wristwatch;

@@ -506,6 +506,20 @@
     _rq[0] = aw * bx + ax * bw + ay * bz - az * by; _rq[1] = aw * by - ax * bz + ay * bw + az * bx;
     _rq[2] = aw * bz + ax * by - ay * bx + az * bw; _rq[3] = aw * bw - ax * bx - ay * by - az * bz;
   }
+  // The floor can rotate the head before velocity damping gets a turn.
+  // Resist just the change relative to the chest in this substep. Share
+  // the correction by inertia and reconnect the joint before final contact.
+  function braceNeck(s, amount) {
+    relQuat(s.ro, TRK, HED);
+    const tx = _rq[0], ty = _rq[1], tz = _rq[2], tw = _rq[3];
+    relQuat(s.r, TRK, HED);
+    const qx = _rq[0], qy = _rq[1], qz = _rq[2], qw = _rq[3];
+    const k = (tw * qw + tx * qx + ty * qy + tz * qz < 0 ? -2 : 2) * amount;
+    turn(s.r, TRK, (qw * tx - tw * qx - ty * qz + tz * qy) * k,
+      (qw * ty - tw * qy - tz * qx + tx * qz) * k, (qw * tz - tw * qz - tx * qy + ty * qx) * k);
+    bend(s, TRK, HED, O[0], O[1], O[2], 0, 0);
+    pinJoint(s, 0);
+  }
   const clampA = (a) => (a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a);
   /* THE RANGE OF EACH JOINT, on the drawn body's own axes (a limb hangs down its
      -y; +z is his front; elbows and knees bend about x): the middle of the cone
@@ -1356,6 +1370,7 @@
     // Floor impulses feed relative spin back into the lightest joint.
     // Dissipate that spin through the joint while the upper body rests.
     const contactNeck = 1 - Math.exp(-120 * h);
+    const brace = live && s.flung && !s.pin && !s.wet ? 1 - Math.exp(-240 * h) : 0;
     /* LYING, his hips turn on his chest: his legs go over to one side and his shoulders stay where they are. The trunk is one
        bone here, so the turn of the spine is given to the thighs. */
     s.twist = cl(s.twist + (s.onT && !s.live && !s.pin ? 2.5 : -1.2) * dt, 0, 0.12);
@@ -1423,6 +1438,9 @@
         floorPush(s, h); if (s.nW) wallPush(s, h);
         for (let j = NJ - 1; j >= 0; j--) { pinJoint(s, j); limits(s, j); }
       }
+      // After the first upper-body contact the shoulders briefly lift
+      // between bounces, even while the limbs are still on the ground.
+      if (brace && (s.onT || (s.floorT && s.onN))) braceNeck(s, brace);
       floorPush(s, h); if (s.nW) wallPush(s, h);             // the floor and the walls have the last word: what the joints just moved, they grip
       if (settle > 0) {
         // lying down: what is left of the motion goes, a little more every substep

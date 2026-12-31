@@ -199,6 +199,7 @@
      buildActorWeapon, because every page that puts a gun in a body's hands loads
      this file; systems/gunhands.js (player support hand + reload) and
      holsterprops.js (player firing hand) call it. */
+  const gunJobs = new WeakMap();
   const GH = (function () {
     const WEB = 0.040;                // m (hand): the middle of the fist below the top of a grip
     const PAST = 0.04;                // rad a hold may ask of a wrist beyond its range before another is looked for
@@ -955,7 +956,9 @@
         const like = old || LIKE.get(idOf(prop) + "|" + level + "|" + (mode || "")), key = like && readyKey(ch, prop, hr) + "|" + level + (mode ? "|" + mode : ""), C = like && READY.get(key);
         if (C) return C;
         if (like) {
-          if (!asking.has(key) && asking.size < 6) { asking.add(key); CBZ.inPieces((function* () { try { yield* holdSteps(ch, prop, [[level, mode]]); } finally { asking.delete(key); } })(), { name: "how he holds it", near: true }); }
+          const pending = asking.get(key);
+          if (pending) pending.owners.set(ch, prop);
+          else if (asking.size < 6) queueHold(key, { owners: new Map([[ch, prop]]), level, mode });
           standIn = true; return like;
         }
       }
@@ -968,7 +971,30 @@
       return near;
     }
     // the cached solve for this body + gun at one pitch level (0.05 rad steps)
-    const PITCH_STEP = 0.05, asking = new Set();
+    const PITCH_STEP = 0.05, asking = new Map();
+    function queueHold(key, req) {
+      const [ch, prop] = req.owners.entries().next().value;
+      asking.set(key, req);
+      req.job = CBZ.inPieces((function* () {
+        try {
+          if (!READY.has(key)) yield* holdSteps(ch, prop, [[req.level, req.mode]]);
+        } finally { asking.delete(key); }
+      })(), { name: "how he holds it", near: true });
+    }
+    // A retired rig can still have a socket, an attached gun and a live actor.
+    // Drop its suspended work immediately. If others asked for the same hold,
+    // continue on one of their rigs instead. drop() does not run finally.
+    CBZ.forgetGunJobs = function (ch) {
+      const a = gunJobs.get(ch);
+      if (a) { a._gunJ.drop(); a._gunJ = null; gunJobs.delete(ch); }
+      for (const [key, req] of asking) {
+        const first = req.owners.keys().next().value;
+        if (!req.owners.delete(ch) || ch !== first) continue;
+        req.job.drop();
+        if (req.owners.size && !READY.has(key)) queueHold(key, req);
+        else asking.delete(key);
+      }
+    };
     function keepReady(key, prop, level, mode, C) {
       LIKE.set(idOf(prop) + "|" + level + "|" + (mode || ""), C); if (LIKE.size > 512) LIKE.clear();
       if (READY.size > 1024) READY.clear();
@@ -2454,6 +2480,7 @@
   CBZ.gunSoon = function (a) {
     if (!a || !a.char || a.dead || a.isPlayer || a._gunJ || !CBZ.inPieces || CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing") return;
     const name = a.weapon || a._beltGun || (a.swat ? "SMG" : "Pistol"), id = normalizeWeaponId(name), key = a.weaponLook ? id + "@" + a.weaponLook : id, ch = a.char;
+    gunJobs.set(ch, a);
     a._gunJ = CBZ.inPieces((function* () {
       try {
         const fine = () => !a.dead && a.char === ch && (a.weapon || a._beltGun || name) === name;
@@ -2464,9 +2491,16 @@
           if (a._weaponProp) { if (a._weaponProp.parent) a._weaponProp.parent.remove(a._weaponProp); disposeGroup(a._weaponProp); }
           prop.visible = false; a._weaponProp = prop; a._weaponPropId = key; at.add(prop); yield;
         }
-        const prop = a._weaponProp; if (prop && !prop.visible) drilledHold(a, prop);
-        if (fine() && prop && !prop.visible && !prop.userData.weaponMelee && !prop.userData.fist) yield* GH.holdSteps(ch, prop);
-      } finally { a._gunJ = null; }
+        const prop = a._weaponProp;
+        if (!fine() || !prop || prop.visible || a._weaponPropId !== key) return;
+        drilledHold(a, prop);
+        if (!prop.userData.weaponMelee && !prop.userData.fist) {
+          for (const step of GH.holdSteps(ch, prop)) {
+            yield step;
+            if (!fine() || a._weaponProp !== prop) return;
+          }
+        }
+      } finally { a._gunJ = null; gunJobs.delete(ch); }
     })(), { name: "a gun he may draw", near: true });
   };
 

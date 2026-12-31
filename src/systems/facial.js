@@ -82,7 +82,26 @@
      beside it to compare with (city/peds.js): this list kept all three, whole, for eight to twelve seconds after nobody else did,
      and on a walk that was six hundred bodies of fifty nodes each, 35 MB (24 Dec 2026). They are remembered weakly now, and one
      that comes back into the scene is taken up again within half a second. */
-  CBZ.faceForget = function (rig) { const i = rig && rig._faceReg ? rigs.indexOf(rig) : -1; if (i < 0) return; releaseNeck(rig); rig._faceReg = false; rig._fa = null; rigs[i] = rigs[rigs.length - 1]; rigs.pop(); };      // (taken apart for good)
+  CBZ.faceForget = function (rig) {
+    if (!rig) return;
+    // Only permanent removal cancels preparation. A temporarily hidden
+    // actor must keep the face being built for the approaching camera.
+    const job = rig._faceJob;
+    if (job) {
+      const it = job.it;
+      job.drop();
+      rig._faceJob = null;
+      rig._faceNext = false;
+      if (!job.busy) it?.return?.();
+    }
+    const i = rig._faceReg ? rigs.indexOf(rig) : -1;
+    if (i < 0) return;
+    releaseNeck(rig);
+    rig._faceReg = false;
+    rig._fa = null;
+    rigs[i] = rigs[rigs.length - 1];
+    rigs.pop();
+  };
   const away = [], WEAK = typeof WeakRef === "function";
   function comeBack() {
     let n = 0;

@@ -231,11 +231,23 @@
   const piecesQ = [];
   let pieceMax = 0, pieceWho = "";
   function lineUp(J) { let at = piecesQ.length; while (at && piecesQ[at - 1].rank > J.rank) at--; piecesQ.splice(at, 0, J); }
+  // A job can finish synchronously or be canceled while a higher-priority
+  // builder is still running. Release its suspended generator and captured
+  // body/mesh immediately, even if the caller keeps the result handle.
+  function retirePiece(J) {
+    J.done = true;
+    J.it = J.ms = null;
+    if (piecesQ[0] === J) piecesQ.shift();
+    else {
+      const i = piecesQ.indexOf(J);
+      if (i >= 0) piecesQ.splice(i, 1);
+    }
+  }
   CBZ.inPieces = function (it, opts) {
     const J = { it: it, rank: !opts ? 2 : opts.soon ? 0 : opts.near ? 1 : 2 + (opts.later | 0), name: (opts && opts.name) || "", ms: opts && opts.ms, t: performance.now(), done: false, value: undefined, busy: false,
       // (CBZ.hurry: somebody waits for it now; what is only better done beforehand is left out, core/fxwarm.js readySteps)
       finish: function () { const was = CBZ.hurry; CBZ.hurry = true; try { while (!J.done && !J.busy) onePiece(J); } finally { CBZ.hurry = was; } return J.value; },
-      drop: function () { J.done = true; },
+      drop: function () { if (!J.done) retirePiece(J); },
       // (it has become pressing: it goes to the head of the line, and is given `ms` of a step; rank -1: before all that is pressing, he is at the door)
       first: function (ms, rank) { if (J.done) return; if (ms) J.ms = function () { return load > 1 ? Math.min(ms, 5) : ms; }; const r = rank || 0; if (J.rank > r) { const i = piecesQ.indexOf(J); J.rank = r; if (i > 0) { piecesQ.splice(i, 1); lineUp(J); } } } };
     lineUp(J);
@@ -248,6 +260,7 @@
     try { const q = J.it.next(); if (q.done) { J.done = true; J.value = q.value; } }
     catch (err) { J.done = true; CBZ.playLog?.error("piece",err); console.error("[piece " + J.name + "]", err); }
     J.busy = false;
+    if (J.done && J.it) retirePiece(J);
     const d = performance.now() - t; if (d > pieceMax) { pieceMax = d; pieceWho = J.name; }
   }
   /* HOW LONG SOMEBODY HAS WAITED FOR HIS PIECES. "Not there after a second: the rest of it now, whole" was asked of the clock on
@@ -256,7 +269,8 @@
      as well, but a step counts for 33 of them at the most: who has waited a second has been worked at for thirty steps. */
   let waitedMs = 0, waitedAt = 0;
   CBZ.waited = function () { return waitedMs; };
-  function pieces(frameStart) {
+  function pieces(frameStart, trail) {
+    let traced = null;
     const t0 = performance.now();
     // Leave time for the draw after a busy multiplayer update. Let one
     // piece run even under sustained pressure so a long queue can drain.
@@ -272,6 +286,10 @@
       const age = (t0 - J.t) / 1000;
       ms += J.rank < 2 ? 5 * Math.max(0, Math.min(1, (age - 1) / 4)) : 2 * Math.max(0, Math.min(1, (age - 10) / 10));
       if (performance.now() - t0 >= ms) return;
+      if (trail && traced !== J) {
+        traced = J;
+        trail.boundary(3, J.name, piecesQ.length, J.rank);
+      }
       onePiece(J);
       if (busy && performance.now() - t0 >= 1) return;
     }
@@ -484,8 +502,7 @@
     if (simOnly) return;
     wait();
     const alwaysEnd = performance.now();
-    trail?.boundary(3); // deferred work
-    if (g.state === "playing" && piecesQ.length) pieces(work0);
+    if (g.state === "playing" && piecesQ.length) pieces(work0, trail);
 
     /* ---- THE ONE DRAW, AND THE ONE WAY TO TURN IT OFF -------------------
        RENDER_FRAMES=false (?cfg_RENDER_FRAMES=0) runs the whole game with no

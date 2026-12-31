@@ -139,7 +139,10 @@ for (const game of ["frontier", "gang-city"]) {
   assert.equal(JSON.parse(session[key])[3],1);
   p.log.damage(1,1,6.6,193.4);
   p.log.damage(1,1,0.1,193.3);
-  p.log.boundary(4);
+  p.log.boundary(3, "car NEVER_SEND", 23, 2);
+  assert(!session[key].includes("NEVER_SEND"));
+  assert.deepEqual(JSON.parse(session[key]).slice(7,10),[30,23,2]);
+  p.log.boundary(3, "a walker's clothes", 7, 1);
   p.log.error("render", {
     name: "TypeError",
     message: "NEVER_SEND undefined",
@@ -171,7 +174,8 @@ for (const game of ["frontier", "gang-city"]) {
   const edge=logs.find(r=>r.event==="boundary");
   if(game==="frontier") {
     assert.equal(edge.previous,boots[0].id);
-    assert.deepEqual([edge.a,edge.c,edge.d],[4,2,2]);
+    assert.deepEqual([edge.a,edge.c,edge.d],[3,2,2]);
+    assert.deepEqual([edge.index,edge.jobs,edge.order],[2,7,1]);
   } else assert.equal(edge,undefined, "another tab must not inherit a trace");
   const damage=logs.filter(r=>r.event==="damage");
   assert.deepEqual(damage.map(r=>[r.a,r.b,r.c,r.d]),[[1,1,660,19340]]);

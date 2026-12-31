@@ -600,21 +600,28 @@
     };
     const hw = 0.024 * m, th = 0.003 * m, x0 = collarHalf * 0.92, x1 = S.AX - (S.topAt ? 0.36 : 0.72) * S.R, M = 6;
     if (!(x1 > x0 + 0.02)) return;
+    // Both straps sample the same positive-x shoulder. Builder.v copies
+    // the numbers, so reflect the finished grid for the opposite side.
+    const grid = [], base = [];
+    for (let i = 0; i <= M; i++) {
+      const x = x0 + (x1 - x0) * i / M;
+      const zc = S.topAt ? S.full(topY(x, 0)).zc - 0.006 * m : S.at(topY(x, 0)).zc || 0;
+      const rowT = [], rowB = [];
+      for (const zo of [-hw, 0, hw]) {
+        const z = zc + zo, y = topY(x, z), e = 0.01;
+        const hx = (topY(x + e, z) - topY(x - e, z)) / (2 * e), hz = (topY(x, z + e) - topY(x, z - e)) / (2 * e);
+        const n = norm([-hx, 1, -hz]);
+        const p = [x, y, z];
+        rowB.push([add(p, n, S.topAt ? -0.002 * m : clr * 0.5), n]);
+        rowT.push([add(p, n, S.topAt ? 0.0036 * m : clr + th), n]);
+      }
+      grid.push(rowT); base.push(rowB);
+    }
     for (const side of [1, -1]) {
-      const grid = [], base = [];
-      for (let i = 0; i <= M; i++) {
-        const x = x0 + (x1 - x0) * i / M;
-        const zc = S.topAt ? S.full(topY(x, 0)).zc - 0.006 * m : S.at(topY(x, 0)).zc || 0;
-        const rowT = [], rowB = [];
-        for (const zo of [-hw, 0, hw]) {
-          const z = zc + zo, y = topY(x, z), e = 0.01;
-          const hx = (topY(x + e, z) - topY(x - e, z)) / (2 * e), hz = (topY(x, z + e) - topY(x, z - e)) / (2 * e);
-          const n = norm([-hx * side, 1, -hz]);
-          const p = [x * side, y, z];
-          rowB.push([add(p, n, S.topAt ? -0.002 * m : clr * 0.5), n]);
-          rowT.push([add(p, n, S.topAt ? 0.0036 * m : clr + th), n]);
-        }
-        grid.push(rowT); base.push(rowB);
+      if (side < 0) for (let i = 0; i <= M; i++) for (let k = 0; k < 3; k++) {
+        grid[i][k][0][0] *= -1;
+        base[i][k][0][0] *= -1;
+        grid[i][k][1][0] *= -1; // the top and base share this normal
       }
       const T = grid.map((r) => r.map((v) => B.v(v[0], v[1], hex)));
       for (let i = 0; i < M; i++) for (let k = 0; k < 2; k++) B.q(T[i][k], T[i + 1][k], T[i + 1][k + 1], T[i][k + 1]);

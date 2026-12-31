@@ -2319,7 +2319,18 @@
     };
     let f = miss(); if (!f) return true;
     rig._faceNext = true;
-    enqueue((function* () { try { for (let n = 0; f && n < 40 && R.id === id; n++) { yield; if (f.steps) yield* f.steps(); else f(); yield; f = miss(); } } finally { rig._faceNext = false; } })(), { name: "a face", soon: true });
+    const job = enqueue((function* () {
+      try {
+        for (let n = 0; f && n < 40 && R.id === id; n++) {
+          yield;
+          if (f.steps) yield* f.steps(); else f();
+          yield;
+          f = miss();
+        }
+      } finally { rig._faceNext = false; rig._faceJob = null; }
+    })(), { name: "a face", soon: true });
+    // Some callers run this iterator inline and own its completion.
+    if (rig._faceNext && job?.drop && !job.done) rig._faceJob = job;
     return false;
   }
   /* THE SAME MAN IN A CROWD'S HEAD: still the near tier. For a head too small to

@@ -32,7 +32,13 @@ for (const T of [Float32Array, Uint32Array, Int16Array, Uint16Array, Int8Array, 
     }
     const pieces = [];
     for (let i = 0; i < bits.length; i += CHUNK) pieces.push(PACKER.piece(a, st, i));
-    if (pieces.some(p => p[0])) planar++;
+    if (pieces.some(p => p[0] > 1)) planar++;
+    if (T === Float32Array && st === 3 && pieces.length === 4) {
+      // First chunk has a shared exponent byte. Second repeats exact
+      // words and starts partway through a vertex. Decode both together.
+      assert.equal(pieces[0][0], 12);
+      assert.equal(pieces[1][0], 1);
+    }
     if (pieces.some(p => !p[0])) delta++;
     if (new Set(pieces.map(p => p[0])).size > 1) mixed++;
     assert.deepEqual(new Uint8Array(PACKER.whole(pieces, bits.length, b, b === 1 ? 0 : st)), bits);

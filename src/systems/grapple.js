@@ -934,6 +934,9 @@
       return;
     }
     if (thrown) {
+      // Ignore repeated attack input before chaining another landing
+      // callback, playing the impact sound or shaking the camera.
+      if (S.verb === "throw") return;
       if (isHostageHold && S.t) {
         if (CBZ.game && CBZ.game.cityHostage === S.t) CBZ.game.cityHostage = null;
         S.t.hostage = false; S.t.controlled = false; S.t.alarmed = 8; S.t.fear = 10;

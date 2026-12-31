@@ -286,7 +286,7 @@
     if (agentsN >= BUD.agents || !m.G) return -1;
     const i = m.G.add(x, floorAt(x, z), z, face || 0, -1, "idle", 0, 0, { aff: a || 0 });
     if (i < 0) return -1;
-    if (PREP && PREP.i === i) PREP = null;
+    if (PREP && PREP.i === i) cancelPrep();
     agentsN++;
     S.hide[i] = m.far ? 1 : 0;        // (1: a body stands for him, mine or, in a crowd of another machine's, the one it sends)
     roadRole[i] = 0; yieldUntil[i] = 0; aph[i] = 0; asp[i] = 0; aact[i] = 0; atim[i] = 0; aclimb[i] = 0; acd[i] = 0; arig[i] = -1; agone[i] = 0; acb[i] = -1; aord[i] = -1; abod[i] = null;
@@ -297,6 +297,7 @@
   function release(i) {
     const mi = amob[i];
     if (mi < 0) return;
+    if (PREP && PREP.i === i) cancelPrep();
     if (arig[i] >= 0) dropRig(i);
     amob[i] = -1; aact[i] = 0; atim[i] = 0; aclimb[i] = 0; abod[i] = null;
     agentsN--;
@@ -318,6 +319,7 @@
   function onLife(i, life, cause, o) {
     const mi = amob[i];
     if (mi < 0) return;
+    if (PREP && PREP.i === i) cancelPrep();
     const m = MOBS[mi];
     const wasCop = aside[i] === 1, wasInst = arig[i] < 0;
     const rp = !wasInst ? rigPed(i) : null;
@@ -2229,6 +2231,11 @@
   // Only background recruitment can yield. Contact, orders and gunfire
   // still call makeRig directly and take ownership immediately.
   let PREP = null;
+  function cancelPrep() {
+    const J = PREP;
+    PREP = null;
+    J?.it.return?.();
+  }
   function guardOptions(i) {
     return { job: "soldier", archetype: "military", kind: "security", armed: true, weapon: "Rifle", aggr: 0.3, face: ahd[i], src: "mob:guard", allowVisibleSpawn: true };
   }
@@ -2256,7 +2263,7 @@
     else if (hatOf(i) && CBZ.headwear) yield* CBZ.headwear.steps(ch, hatOf(i), { color: ahatc[i] });
   }
   function makeRig(i, made) {
-    if (PREP && PREP.i === i) PREP = null;
+    if (PREP && PREP.i === i) cancelPrep();
     const m = MOBS[amob[i]]; if (!m || m.far) return false;
     let ped = null, cop = aside[i] === 1;
     const x = ax[i], z = az[i], small = !!CBZ.isMobileDevice;      // (the light limbs from six metres, the middle head from seven: forty whole people stood round the microphone)
@@ -2342,9 +2349,21 @@
       if (ped.group && ped.group.parent) ped.group.parent.remove(ped.group);
       const Lc = CBZ.cityCops; if (Lc) { const j = Lc.indexOf(ped); if (j >= 0) Lc.splice(j, 1); }
       const Lp = CBZ.cityPeds; if (Lp) { const j = Lp.indexOf(ped); if (j >= 0) Lp.splice(j, 1); }
-      return;
+    } else {
+      // Custody can refuse the handoff. That actor still owns his rig.
+      try { if (!CBZ.cityUnpostNpc?.(ped)) return; } catch (e) { return; }
     }
-    if (CBZ.cityUnpostNpc) { try { CBZ.cityUnpostNpc(ped); return; } catch (e) {} }
+    // Only a discarded body reaches here. A returning row is made afresh.
+    // Otherwise both rosters retain the old rig for seconds and the face
+    // sweep even restores its near head after it has left the scene.
+    const ch = ped.char;
+    if (ped.group?.parent || !ch || ch.group !== ped.group) return;
+    HELD.delete(ped);
+    if (ch._lookJ) { ch._lookJ.drop(); ch._lookJ = null; }
+    CBZ.pedInstanceForget?.(ped.group);
+    CBZ.forgetGunJobs?.(ch);
+    CBZ.faceForget?.(ch);
+    CBZ.wristwatch?.forget?.(ch);
   }
   // out of the gas with an arm over his mouth; from shots bent double, for as long as he thinks they are meant for him
   function runPose(i) { return aact[i] !== ACT.flee ? null : S.panicT[i] <= 0 && GAS.length ? "pubCough" : S.panicT[i] > 5 && h01(i, 4, 115) < 0.3 ? "pubDuck" : null; }
@@ -3184,7 +3203,7 @@
   // the nearest first, a picture at a time: one at least (six in one picture was a hitch), all of them behind the loading card
   const msNow = typeof performance !== "undefined" && performance.now ? function () { return performance.now(); } : function () { return 0; };
   function buildRigs() {
-    if (!player() || !inCity()) { PREP = null; return; }
+    if (!player() || !inCity()) { cancelPrep(); return; }
     if (CBZ.citySpawnDraining) return;
     if (PREP) {
       const J = PREP, i = J.i; PREP = null;

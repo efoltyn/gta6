@@ -197,12 +197,33 @@
   // accepts the previous document's own record, never another tab's.
   let cycle = 0, lastStage = 0, pressure = 0, lastTrace = 0, traceFailed = false;
   let saveAt = null, priorStage = 0, jsonAt = 0, storeAt = 0, chars = 0;
-  function boundary(stage) {
+  // Stable numeric identifiers only. Job names can include model names or
+  // other dynamic text and must never be written to device diagnostics.
+  const workKinds = [
+    "", "a face", "a walker's clothes", "a passer-by's clothes", "a body ahead",
+    "bodies put away", "a holster", "a gun he may draw", "a car's cabin", "far car",
+    "the next officer", "a crew at its door", "a street's pictures", "large pictures near by",
+    "a shop's goods", "shop", "rooms", "a medic", "the inside of a wound", "a walk",
+    "hats ahead", "hair", "somebody for a post", "somebody of the host's", "a patrol's way",
+    "a stable", "a shopkeeper", "a garage", "an engine's sound", "a motel room"
+  ];
+  function workKind(name) {
+    if (!name) return 0;
+    if (typeof name === "string" && name.startsWith("car ")) return 30;
+    return workKinds.indexOf(name);
+  }
+  function boundary(stage, name, depth, rank) {
     if (traceFailed || !enabled || portal || document.hidden) return;
     lastStage = stage;
     try {
-      sessionStorage.setItem(trail, JSON.stringify([id, Date.now(), cycle, stage, pressure,
-        num(C.renderer?.info?.memory?.geometries), num(C.held?.stats?.bufferBytes / 1024)]));
+      const info = C.renderer?.info, stats = C.held?.stats;
+      const data = [id, Date.now(), cycle, stage, pressure,
+        num(info?.memory?.geometries), num(stats?.bufferBytes / 1024)];
+      if (stage === 3) data.push(workKind(name), num(depth), num(rank),
+        num(C.memory?.mb), num(C.memory?.arrays), num(C.memory?.card),
+        num(info?.memory?.textures), num(info?.programs?.length),
+        num(stats?.geometryBytes / 1048576));
+      sessionStorage.setItem(trail, JSON.stringify(data));
     } catch (_) { traceFailed = true; storageFailed = 1; }
   }
   function marker() {
@@ -311,11 +332,16 @@
     // Last boundary reached, not a crash verdict. Age includes the
     // delay while the browser creates a replacement document.
     if (same?.action === 0 && same?.state === 1 && Array.isArray(stopped) &&
-        stopped.length === 7 && stopped.every(Number.isSafeInteger) && stopped[0] === previous.id) {
+        (stopped.length === 7 || (stopped.length === 16 && stopped[3] === 3)) && stopped.every(Number.isSafeInteger) && stopped[0] === previous.id) {
       const age = Date.now() - stopped[1];
       if (age >= 0 && age <= 1800000) {
         put("boundary", {previous: previous.id, a: stopped[3], b: age, c: stopped[2],
-          d: stopped[4], geos: stopped[5], e: stopped[6]}, true);
+          d: stopped[4], geos: stopped[5], e: stopped[6],
+          ...(stopped.length === 16 ? {
+            index: stopped[7], jobs: stopped[8], order: stopped[9],
+            mb: stopped[10], arrays: stopped[11], card: stopped[12],
+            textures: stopped[13], programs: stopped[14], geoMade: stopped[15]
+          } : {})}, true);
       }
     }
     // Bound the offline backlog even if iOS keeps opening fresh tabs.

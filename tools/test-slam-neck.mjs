@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import { loadVerbsVM } from "./lib/verbs-vm.mjs";
-const v = loadVerbsVM({ mode: "city", seed: 85 }),
+const v = loadVerbsVM({ mode: "city", seed: Number(process.env.CBZ_SEED ?? 85) }),
   C = v.CBZ,
   V = C.verbs,
   T = v.THREE;

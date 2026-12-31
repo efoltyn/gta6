@@ -2403,6 +2403,10 @@
     if (!def) return null;
     a = norm(a); t = norm(t);
     if (!a || !t || a === t) return null;
+    // A press while the same throw is winding up used to cancel the
+    // session and start another approach, indefinitely delaying release.
+    const prev = sessionOf(a);
+    if (verb === "throw" && prev?.verb === verb && prev.a === a && prev.t === t) return null;
     opts = opts || {};
     const A = body(a), T = body(t);
     if (!A.pos || !T.pos || !A.ch || !T.ch) return null;
@@ -2417,7 +2421,6 @@
     // an existing hold between the same two people is handed over (throw
     // from a grab, carry from a grab, shove out of a clinch)
     let from = null;
-    const prev = sessionOf(a);
     if (prev) {
       const same = prev.a === a && prev.t === t && !prev.done;
       if (same && def.from && def.from.indexOf(prev.verb) >= 0 && (prev.phase === "hold" || prev.phase === "drive")) {
@@ -3968,6 +3971,7 @@
     if (!S || S.done) return false;
     how = how || "set";
     if (how === "throw") {
+      if (S.verb === "throw") return false;
       const A = S.A;
       const dir = { x: fwdX(A.yaw()), z: fwdZ(A.yaw()) };
       return !!start("throw", S.a, S.t, { dir: dir, power: 1, onOutcome: S.opts.onOutcome, onEnd: S.opts.onEnd });

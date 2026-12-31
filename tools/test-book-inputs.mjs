@@ -11,13 +11,21 @@ for (const slug of ["city_frontier_phone","city_-_phone"]) {
     for (let i=0;i<a.length;i+=2) for(let k=0;k<a[i+1];k++)out.push(lines[a[i]+k]);
     return out.join("\n");
   }
-  for (const scenario of ["normal","diagnostics","pending","failed","lost","borrowed"]) {
+  for (const scenario of ["normal","diagnostics","pending","failed","lost","borrowed","busy","late","timeout"]) {
     const detached = [], disposed = [], programs=[], timers=[];
     let t=0;
     const gl = {
       LINK_STATUS:35714,
       getExtension:()=>({}),
-      getProgramParameter:(p,k)=>k===35714 ? scenario!=="failed" : scenario!=="pending",
+      getProgramParameter(p,k){
+        if (k===this.LINK_STATUS) {
+          assert.equal(p.done,true,"LINK_STATUS before completion can block a frame");
+          return scenario!=="failed";
+        }
+        assert.equal(k,0x91b1);
+        const slow = p===programs[0] && (scenario==="busy" || (scenario==="late" && t<300));
+        return p.done = !slow && scenario!=="pending";
+      },
       createProgram(){const p={};programs.push(p);return p;},
       createShader:()=>({}),shaderSource(s,v){s.str=v;},compileShader(){},attachShader(){},
       bindAttribLocation(){},linkProgram(){},flush(){},isContextLost:()=>scenario==="lost"&&t>30,
@@ -29,16 +37,19 @@ for (const slug of ["city_frontier_phone","city_-_phone"]) {
     vm.runInNewContext(src,{window:{CBZ:C},performance:{now:()=>t},fetch:async()=>({json:async()=>({lines,rows:rows.slice(0,4)})}),setTimeout:f=>timers.push(f)});
     C.programBook.attach(r);
     await new Promise(resolve=>setImmediate(resolve));
-    t+=30;timers.shift()?.();
+    t += scenario==="timeout" ? 3200 : 30;
+    timers.shift()?.();
     assert.equal(programs.length,4);
     const use=i=>r.cbzBook.take(text(rows[i][2]),text(rows[i][3]),rows[i][1]);
     if(scenario==="borrowed")assert(use(3));
     C.game.state="playing";
-    for(let i=0;i<10;i++){
-      t+=23;const n=detached.length;C.step(.023);
+    // No quiet frames. An unfinished first link must not hold later
+    // pairs, and a link that missed the title deadline can still finish.
+    for(let i=0;i<16;i++){
+      t+=54;const n=detached.length;C.step(.054);
       assert(detached.length-n<=2);
     }
-    const count=scenario==="normal"?4:scenario==="borrowed"?3:0;
+    const count=["normal","timeout","late"].includes(scenario)?4:["borrowed","busy"].includes(scenario)?3:0;
     assert.equal(C.programBook.stats().detached,count,scenario);
     assert.equal(new Set(detached).size,count*2);
     assert.deepEqual(new Set(detached),new Set(disposed));
@@ -49,5 +60,5 @@ for (const slug of ["city_frontier_phone","city_-_phone"]) {
       assert.equal(rec.fs==null,!!rec.program.cbzLet);
     }
   }
-  console.log("PASS",slug,"reuse, diagnostics, pending, failed, lost, borrowed");
+  console.log("PASS",slug,"reuse, diagnostics, pending, failed, lost, borrowed, busy, late, timeout");
 }

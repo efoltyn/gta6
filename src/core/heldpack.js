@@ -76,8 +76,14 @@
     const littleEndian = new Uint8Array(T4.buffer)[0] === 1;
     // the piece of src that begins at byte o (st: how many numbers a corner has)
     function piece(src, st, o) {
-      const n = Math.min(CHUNK, src.byteLength - o), W = words(src);
+      const n = Math.min(CHUNK, src.byteLength - o);
       const b = src.BYTES_PER_ELEMENT, bytes = new Uint8Array(src.buffer, src.byteOffset + o, n);
+      // Triangle lists repeat entire XYZ corners in different orders. A
+      // difference from the preceding vertex hides those exact matches.
+      // Store mode 1 for direct bytes, 0 for the original predictor and
+      // 2..64 for byte lanes. Each chunk chooses independently.
+      const xyz = b === 4 && st === 3;
+      const W = xyz ? null : words(src);
       let end;
       if (W && st) {
         const T = b === 4 ? T4 : T2, i0 = o / b, m = n / b;
@@ -88,13 +94,13 @@
       // each vertex instead (e.g. the high byte of every x). Preserve all
       // bits, including sign-of-zero, and keep the smaller encoding.
       const stride = b * st;
-      if (end > n * 0.50 && stride > 1 && stride <= 64 && n >= 768) {
+      if (end > n * (xyz ? 0.30 : 0.50) && stride > 1 && stride <= 64 && n >= 768) {
         let pos = 0;
         for (let j = 0; j < stride; j++) for (let k = j; k < n; k += stride) lanes[pos++] = bytes[k];
         const alt = pack(lanes.subarray(0, n), ALT);
         if (alt < end) { ALT[0] = stride; return ALT.slice(0, alt); }
       }
-      OUT[0] = 0;
+      OUT[0] = xyz ? 1 : 0;
       return OUT.slice(0, end);
     }
     function unpack(z, d, w, n) {          // z into d[w .. w + n]
@@ -125,7 +131,7 @@
       const W = b === 4 ? new Int32Array(d.buffer) : b === 2 ? new Int16Array(d.buffer) : null;
       for (let i = 0, w = 0; w < B; i++, w += CHUNK) {
         const stride = p[i][0], n = Math.min(CHUNK, B - w);
-        if (stride) {
+        if (stride > 1) {
           unpack(p[i], lanes, 0, n);
           let pos = 0;
           if (littleEndian && b === 4 && stride % 4 === 0) {
@@ -145,7 +151,7 @@
         } else {
           unpack(p[i], d, w, n);
           // The predictor can reference a vertex in the previous chunk.
-          if (W && st) for (let k = Math.max(st, w / b), end = (w + n) / b; k < end; k++) W[k] += W[k - st];
+          if (!stride && W && st) for (let k = Math.max(st, w / b), end = (w + n) / b; k < end; k++) W[k] += W[k - st];
         }
       }
       return d.buffer;
