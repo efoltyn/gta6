@@ -243,7 +243,7 @@
      mere ageing costs a tenth of one). The main thread's code is spared when a collection is under way, the packing worker's
      hardly ever: that one tells a hard warning that came and did nothing here from none at all.
      Written as pressure with a = 100 + (1 picture gone, 2 code gone here, 4 code gone in the worker), 100 alone when the
-     watch begins; b, c = milliseconds here (the shorter of two) and in the worker, d = seconds the picture had been held. */
+     watch begins; e = MB let go of for it (core/heldpack.js relief); b, c = milliseconds here (the shorter of two) and in the worker, d = seconds the picture had been held. */
   let watchAt = 0, tell = null, picture = "", pictureAt = 0, workerMs = 0, text = "";
   function longText(seed) {
     let s = "if(x)return 1;let ";
@@ -264,7 +264,7 @@
   function watch(t) {
     watchAt = t;
     try {
-      const say = (a, b, c, d) => put("pressure", { a, b: num(b), c: num(c), d: num(d), mb: num(C.memory?.mb),
+      const say = (a, b, c, d, e) => put("pressure", { a, b: num(b), c: num(c), d: num(d), e: num(e), mb: num(C.memory?.mb),
         arrays: num(C.memory?.arrays), card: num(C.memory?.card), elapsed: num(t) }, true);
       if (!tell) {
         text = longText(1);
@@ -285,7 +285,7 @@
         if (age > 540000) { pictureAt = 0; picture = picture.replace(/held=(\d+)/, (_, n) => "held=" + (+n + 1)); held(); }
         else if (!held()) { pictureAt = 0; bits |= 1; }
       }
-      if (bits) say(100 + bits, ms, inWorker, age / 1000);
+      if (bits) say(100 + bits, ms, inWorker, age / 1000, bits & 1 ? C.held?.relief?.() : 0);
     } catch (_) { watchAt = Infinity; }
   }
   function marker() {
@@ -739,6 +739,7 @@
       const detail = now - lastDetail >= 950;
       if (detail) lastDetail = now;
       const geometry = C.held?.stats;
+      const maker = detail && C.piecesMade?.(), faces = detail && C.facesHeld?.(), morphs = detail && C.held?.morphs?.();
       const clothing = detail && C.clothingPages?.(), shelf = detail && C.cardShelf?.stats?.();
       put("frame", {
         maxTris: num(maxTris),
@@ -798,6 +799,14 @@
               // First-pass scene estimates may take seconds. Counters from
               // the allocation and upload paths work from the first frame.
               geoMade: num(geometry?.geometryBytes / 1048576),
+              // the job that made the most of them since the last row (workKinds), and its MB
+              maker: workKind(maker?.who),
+              makerMB: num(maker?.bytes / 1048576),
+              faces: num(faces?.faces),
+              facesDrawn: num(faces?.drawn),
+              facesMB: num(faces?.mb),
+              morphs: num(morphs?.n),
+              morphMB: num(morphs?.bytes / 1048576),
               bufMade: num(geometry?.bufferBytes / 1048576),
               bufPeak: num(geometry?.bufferPeak / 1048576),
               sentMB: num(geometry?.sentBytes / 1048576),

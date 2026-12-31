@@ -227,7 +227,7 @@
                                 seconds of steps: it leaves the line, J.left). -> { done, value, finish() at once, drop() }
      A throw ends that job and no other. In the menu and on pause nothing is taken up. */
   const piecesQ = [];
-  let pieceMax = 0, pieceWho = "";
+  let pieceMax = 0, pieceWho = "", mostMade = 0, mostWho = "";
   function lineUp(J) { let at = piecesQ.length; while (at && piecesQ[at - 1].rank > J.rank) at--; piecesQ.splice(at, 0, J); }
   // A job can finish synchronously or be canceled while a higher-priority
   // builder is still running. Release its suspended generator and captured
@@ -265,14 +265,17 @@
   };
   function wait() { const t = performance.now(); waitedMs += Math.min(33, Math.max(0, t - waitedAt)); waitedAt = t; }
   function onePiece(J) {
-    const t = performance.now();
+    const t = performance.now(), S = CBZ.held && CBZ.held.stats, made = S ? S.geometryBytes : 0;
     J.busy = true;
     try { const q = J.it.next(); if (q.done) { J.done = true; J.value = q.value; } }
     catch (err) { J.done = true; CBZ.playLog?.error("piece",err); console.error("[piece " + J.name + "]", err); }
     J.busy = false;
     if (J.done && J.it) retirePiece(J);
     const d = performance.now() - t; if (d > pieceMax) { pieceMax = d; pieceWho = J.name; }
+    if (S && (J.made = (J.made || 0) + S.geometryBytes - made) > mostMade) { mostMade = J.made; mostWho = J.name; }
   }
+  // the job that has made the most corners since this was last asked, and how many bytes of them (core/playlog.js)
+  CBZ.piecesMade = function () { const r = { who: mostWho, bytes: mostMade }; mostWho = ""; mostMade = 0; return r; };
   /* HOW LONG SOMEBODY HAS WAITED FOR HIS PIECES. "Not there after a second: the rest of it now, whole" was asked of the clock on
      the wall. A second is sixty steps on a good machine and eight on one in trouble, so the slower the phone, the more was left
      to do and the sooner it was done in one step: a car round the corner 100 ms, whoever gets out of one 80. CBZ.waited(): ms

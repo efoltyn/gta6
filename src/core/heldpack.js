@@ -874,6 +874,32 @@
           (lastPlay >= 0 && idle > 0 && idle < 900 && coldCopy(d))) off++;
     }
   }
+  /* THE PHONE SAYS IT IS SHORT (core/playlog.js watch: iOS told the page, and tells it again each time it comes past four fifths of
+     what it may hold). What nobody would miss goes at once, all of it in this step: the rooms arrays are opened and sent through,
+     those opened ahead that nobody has fetched, the room morph targets are written in, faces and pictures nobody has seen for a
+     while, and off the card every shape that has not been drawn for a second and stands nowhere, or a hundred and twenty metres
+     off and well outside the picture (ahead, below, brings those back before he has turned to them). -> MB let go of here and now */
+  function relief() {
+    if (!on()) return 0;
+    let n = 0; const card = cardB, now = tick(), r = CBZ.renderer, gl = r && r.getContext && r.getContext(), K = gl && self.__cbzGLAttr && self.__cbzGLAttr.get(gl), c = CBZ.camera, P = morphs(), pics = P ? P.bytes : 0;
+    for (const b of scratch) if (b) n += b.byteLength; for (const b of rooms) if (b) n += b.byteLength; scratch.length = rooms.length = 0; S.scratchBytes = 0;
+    { const was = readyBytes; for (const Z of readies) if (now - Z.rAt > 2) forgetReady(Z); n += was - readyBytes; }
+    if (P && P.buffer) { n += P.buffer.byteLength; P.buffer = null; }
+    if (CBZ.facesTrim) CBZ.facesTrim(true);
+    if (CBZ.cardShelf) CBZ.cardShelf.warned();
+    if (c && K) {
+      aim(c); const met = new Set();
+      for (const d of list.slice()) {
+        const g = d.g; if (!d.a || d.o || !g || met.has(g)) continue; met.add(g);
+        if (now - d.at < 60 || d.a._cbzPack || g._cbzBack || !d.k || !d.k.forget || !CBZ.geoReuploadable || !CBZ.geoReuploadable(g)) continue;
+        if (g._cbzMet >= turn - 1) { const o = g._cbzMetO && g._cbzMetO.deref(); if (g._cbzMetV % 1 || !o || o.geometry !== g || !g.boundingSphere || aside(o, g) >= 0) continue; }
+        else if (now - d.at < 120) continue;
+        let idle = true; for (const k in g.attributes) { const a = g.attributes[k], on = a && a._cbzOn; if (a._cbzSheet || a._cbzPack || on && now - on.at < 60) idle = false; } if (g.index && g.index._cbzOn && now - g.index._cbzOn.at < 60) idle = false;
+        if (idle) retire(g, d.k, false);
+      }
+    }
+    S.relieved = (S.relieved || 0) + 1; return (n + Math.max(0, card - cardB) + (P ? Math.max(0, pics - P.bytes) : 0)) / 1048576;
+  }
   /* BEFORE HE HAS TURNED ALL THE WAY. What left the card though it stands is sent again when the eye has come within forty degrees
      of its picture's edge, a megabyte and a half in a step, so the turn finds it there. (What a still faster turn meets is sent
      when it is drawn, as everything is: nothing is ever missing.) The index goes with its draw: it belongs to a binding. */
@@ -931,16 +957,24 @@
   let turn8 = 0, sorted = 0, lookX = 0, lookZ = 1; const next = [];
   const behind = [], _d = CBZ.THREE || window.THREE ? new THREE.Vector3() : null;
   // who is next: what stands within forty degrees of the picture's edge, or within sixty metres, nearest first; then what has just come, on any side
+  // where the lens is, which way it looks over the ground, and how far to a side "toward it" is
+  const V = { px: 0, pz: 0, fx: 0, fz: 1, half: 0 };
+  function aim(c) { c.getWorldDirection(_d); const f = Math.hypot(_d.x, _d.z) || 1; V.fx = _d.x / f; V.fz = _d.z / f; V.half = Math.min(2.6, Math.atan(Math.tan(c.fov * Math.PI / 360) * c.aspect) + 0.7); V.px = c.position.x; V.pz = c.position.z; }
+  // how far off a shape is (from aim's place), below nought if it is over sixty metres off and forty degrees outside the picture
+  function aside(o, g) {
+    const s = o.isInstancedMesh ? o.boundingSphere : g.boundingSphere, e = o.matrixWorld.elements, q = s ? s.center : _0, R = s ? s.radius : 5, x = e[0] * q.x + e[4] * q.y + e[8] * q.z + e[12] - V.px, z = e[2] * q.x + e[6] * q.y + e[10] * q.z + e[14] - V.pz, l = Math.hypot(x, z), d = Math.max(0, l - R);
+    return d > 60 && Math.acos(Math.max(-1, Math.min(1, (x * V.fx + z * V.fz) / l))) - Math.asin(Math.min(1, R / l)) > V.half ? -d : d;
+  }
   function order(c) {
-    turn8++; c.getWorldDirection(_d); const f = Math.hypot(_d.x, _d.z) || 1, fx = _d.x / f, fz = _d.z / f, half = Math.min(2.6, Math.atan(Math.tan(c.fov * Math.PI / 360) * c.aspect) + 0.7), px = c.position.x, pz = c.position.z; let w = 0; next.length = 0;
+    turn8++; aim(c); let w = 0; next.length = 0;
     for (let i = 0; i < behind.length; i++) {
       const g = behind[i], o = g._cbzMetO && g._cbzMetO.deref(), P = g.attributes.position;
       if (!o || !P || P._cbzOn || g !== o.geometry || !o.parent) { g._cbzAway = false; continue; }
       behind[w++] = g;
-      const s = o.isInstancedMesh ? o.boundingSphere : g.boundingSphere, e = o.matrixWorld.elements, q = s ? s.center : _0, R = s ? s.radius : 5, x = e[0] * q.x + e[4] * q.y + e[8] * q.z + e[12] - px, z = e[2] * q.x + e[6] * q.y + e[10] * q.z + e[14] - pz, l = Math.hypot(x, z); let d = Math.max(0, l - R);
+      const q = aside(o, g); let d = Math.abs(q);
       // (nobody will send it yet: it lies packed till then. Every street that was hung in waited here with its arrays open)
       if (d > 400 && (i + turn8) % 8 === 0) lookGeo(g, true, 120);
-      if (d > 60 && Math.acos(Math.max(-1, Math.min(1, (x * fx + z * fz) / l))) - Math.asin(Math.min(1, R / l)) > half) { if (g._cbzNew !== true || d > 400) continue; d += 1000; }      // (new ones all round him, when those are done)
+      if (q < 0) { if (g._cbzNew !== true || d > 400) continue; d += 1000; }      // (new ones all round him, when those are done)
       let up = true; for (let p = o; p; p = p.parent) if (!p.visible && !p._cbzScopeHidden && !(p._cbzFarcullHid && d < 150)) { up = false; break; }
       // (sent once and never drawn, a house stands before it: it left again, and is not sent every ten seconds)
       if (up && !(d > 60 && g._cbzNew !== true && g._cbzSent && tick() - g._cbzSent < 1800)) { g._cbzNear = d; next.push(g); }
@@ -1001,7 +1035,9 @@
     const by = {}; for (const d of list) { if (!d.a) continue; const x = d.o || d.g; if (x && x._cbzMet >= turn - 1) continue; const k = x ? x.name || (d.o ? "pool" : "shape") + " " + (d.g && d.g.type || "") : "?"; const e = by[k] || (by[k] = [0, 0, k]); e[0] += d.size / 1048576; e[1]++; }
     return Object.values(by).sort(function (a, b) { return b[0] - a[0]; }).slice(0, 40);
   }
-  CBZ.held = { stats: S, probe: probe, open: open, borrow: borrow, after: after, rest: rest, want: want, coming: coming, asItWas: asItWas, frame: frame, all: all, put: put, card: function () { return { decoded: readyBytes / 1048576, opening: opening / 1048576, mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576, queued: queue.length / 2, flying: flying / 1048576, worker: !!hand, coming: behind.length + roots.length }; }, strays: strays,
+  // the pictures of morph targets on the card (tools/three/morph-texture.js): how many, and their bytes
+  function morphs() { const r = CBZ.renderer, gl = r && r.getContext && r.getContext(), K = gl && self.__cbzGLAttr && self.__cbzGLAttr.get(gl); return K && K.cbz && K.cbz.morphs ? K.cbz.morphs() : null; }
+  CBZ.held = { stats: S, morphs: morphs, probe: probe, open: open, borrow: borrow, after: after, rest: rest, want: want, coming: coming, relief: relief, asItWas: asItWas, frame: frame, all: all, put: put, card: function () { return { decoded: readyBytes / 1048576, opening: opening / 1048576, mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576, queued: queue.length / 2, flying: flying / 1048576, worker: !!hand, coming: behind.length + roots.length }; }, strays: strays,
     // every array of corners alive, by what keeps it open: MB and how many
     census: function () {
       const R = {}, put = function (k, b) { const e = R[k] || (R[k] = [0, 0]); e[0] += b / 1048576; e[1]++; };

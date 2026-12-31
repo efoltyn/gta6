@@ -805,7 +805,8 @@
     }
   }
   // (every two seconds: who has lain there how long. Time in play only: a menu or a sleeping phone draws nothing)
-  let big = [], soonF = -1, lastLook = 0, playSeconds = 0, lastTick = -1;
+  // (short: the phone has said so, core/heldpack.js relief. What nobody has seen for twelve seconds goes, one every other frame as ever)
+  let short = false, big = [], soonF = -1, lastLook = 0, playSeconds = 0, lastTick = -1;
   function look(R) {
     const now = playSeconds, f = R.info.render.frame; lastLook = now;
     ages.push([now, f]); while (ages.length > 2 && now - ages[1][0] > IDLE_S) ages.shift();
@@ -827,11 +828,12 @@
       const expensive = PHONE && t._cbzLive && px >= 128 * 1024;
       const far = !expensive && Math.hypot(t._cbzSawX - cx, t._cbzSawZ - cz) > ELSEWHERE;
       if (far) away += m;
-      mb += m; L.push([far ? -1 : p.__cbzUsed, m, w]);
+      mb += m; L.push([far ? -1 : p.__cbzUsed, m, w, expensive]);
     }
     SH.n = n; SH.mb = all; SH.idleMB = mb; SH.awayMB = away; SH.stuckMB = stuck;
     big.sort((a, b) => a[0] - b[0]); L.sort((a, b) => a[0] - b[0]); wait.length = 0;
-    for (let i = 0; i < L.length && (L[i][0] === -1 || L[i][0] < old || mb > IDLE_MB); i++) { wait.push(L[i][2]); mb -= L[i][1]; }
+    for (let i = 0; i < L.length && (L[i][0] === -1 || L[i][0] < old || mb > (short && !L[i][3] ? 0 : IDLE_MB)); i++) { wait.push(L[i][2]); mb -= L[i][1]; }
+    short = false;
     wait.reverse();
   }
   if (CBZ.onAlways && okWR) CBZ.onAlways(999.97, function () {
@@ -850,7 +852,7 @@
     else if (small) stepSmall(R, gl);
     else if (big.length) { const t = big.pop()[1].deref(), p = t && usedOf(R, t); if (p && mayBeSmall(R, t, p, playSeconds)) askSmall(R, gl, t, p); }
   });
-  CBZ.cardShelf = { counters: SH, stats: function () { return Object.assign({}, SH, { waiting: wait.length + (asking ? 1 : 0) }); }, look: function () { look(CBZ.renderer); }, pack: pack, unpackTo: unpackTo };
+  CBZ.cardShelf = { counters: SH, stats: function () { return Object.assign({}, SH, { waiting: wait.length + (asking ? 1 : 0) }); }, look: function () { look(CBZ.renderer); }, warned: function () { short = true; lastLook = -9; }, pack: pack, unpackTo: unpackTo };
   /* CBZ.liveCanvas(w, h): A LIVE BOARD (a tally, a roster, a video wall) whose
      canvas does not exist until somebody draws on it or the board is first
      drawn. The shape every board already used: { canvas, cc, tex, w, h,
