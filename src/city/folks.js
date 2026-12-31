@@ -131,7 +131,7 @@
     return REG;
   }
   const rowAwake = function (x) { return RS().alive(x.h, x.i) && !RS().at(x.h, x.i).bed; }, num = function (id) { return /^r:/.test(id) ? h32(id.slice(2)) & 0xffffff : null; }, byNum = function (n) { list(); return NUM.get(n) || null; };
-  const ROW = new WeakMap(), rowOf = function (id) { const a = of(id); let r = ROW.get(a); if (!r || r.k !== id) ROW.set(a, r = { k: id, s: a.s, n: a.s & 0xffffff, t: a.tn || a.town || "", h: a.h || null, i: a.i, a: a }); return r; };
+  const ROW = new WeakMap(), rowOf = function (id) { const a = of(id); let r = ROW.get(a); if (!r || r.k !== id) ROW.set(a, r = { k: id, s: a.s, n: a.s & 0xffffff, t: "", h: null, i: 0, a: a }); r.t = a.tn || a.town || ""; r.h = a.h || null; r.i = a.i; r.s = a.s; return r; };
   // how many know somebody: a few in every town are the ones everybody follows
   const fame = function (s) { const u = (s >>> 7) % 1000 / 1000; return u > 0.985 ? 9 : u > 0.93 ? 3 : 0.5 + u; };
   function chance(x, b, bt) {
