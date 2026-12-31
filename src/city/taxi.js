@@ -55,7 +55,7 @@
     v.traverse(function (o) { if (o.name === "cab_lamp") L.lamp = o; else if (o.name === "cab_blink_l") L.l = o; else if (o.name === "cab_blink_r") L.r = o; });
     return c._cabLook = L;
   }
-  function lamp(c, on) { const L = look(c), M = C.cabLamp; if (L && L.lamp && M) { const m = on ? M.on : M.off; if (L.lamp.material !== m) L.lamp.material = m; } }
+  function lamp(c, on) { c._cabDark = !on; const L = look(c), M = C.cabLamp; if (L && L.lamp && M) { const m = on ? M.on : M.off; if (L.lamp.material !== m) L.lamp.material = m; } }
   function blink(c, side) { const L = look(c); if (!L) return; const on = side && (clock % 0.76) < 0.4; if (L.l) L.l.visible = !!(on && side > 0); if (L.r) L.r.visible = !!(on && side < 0); if (on !== c._cabTick) { c._cabTick = on; if (on && S && S.car === c && S.aboard && C.sfx) C.sfx("click", { volume: 0.12 }); } }
 
   // ---------------------------------------------------------------- money

@@ -327,7 +327,7 @@
             map: tex, emissiveMap: tex, emissive: 0x262626, emissiveIntensity: 1,
             alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
           });
-          m._shared = true;
+          m._shared = true; m.name = "decal|" + key;
         }
       }
     } catch (e) { m = null; }
@@ -1719,5 +1719,7 @@
     tow: { dims: TOW, pose: towPose, tip: towTip },
     // exported for audits / future liveries
     skinDecal: skinDecal, decalMat: decalMat, Rig: Rig,
+    // the material of a decal by its name ("decal|" + key), drawn if nobody has (city/car_forms.js)
+    decalOf: function (key) { const k = key.split("|"), f = D[k[0]]; return f ? f.apply(D, k.slice(1)) : null; },
   };
 })();

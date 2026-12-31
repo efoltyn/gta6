@@ -910,6 +910,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     }
     return m;
   };
+  CBZ.cityCabinMat = cabinMat;            // (a cabin seen from the next street: city/carinstances.js carForms)
   // which style dressCabin is dressing right now (makeProcedural sets it), so
   // a body that does not pass `seatLayout` still gets its class's seats
   let _cabinStyle = null;
