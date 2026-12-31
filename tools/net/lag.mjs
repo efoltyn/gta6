@@ -2,9 +2,10 @@
 /* tools/net/lag.mjs — HOW LONG WHAT ONE DOES TAKES TO BE SO FOR THE OTHER, in the real game.
 
      node tools/net/live.mjs --hz 60 --line 50,20,2 --query mp=1 &       (wait for READY)
-     node tools/net/lag.mjs [--lines "25,10,1 50,20,2 80,40,4"] [--do foot,car] [--secs 20] [--json] [--raw FILE]
+     node tools/net/lag.mjs [--lines "25,10,1 50,20,2 80,40,4"] [--do foot,car,words] [--secs 20] [--json] [--raw FILE]
 
-   Both stand at the rally and strafe, stop, turn and shoot at each other; then both drive. Two
+   Both stand at the rally and strafe, stop, turn and shoot at each other; then both drive; words: the host
+   tells twenty falls a second of somebody who is not there, and has a passer-by shoot. Two
    pages on one machine have one clock (performance.timeOrigin), so every number is one way.
      shot > hit     trigger to the blow having been dealt with on the other's machine, without the flight of the round
      shot > seen    trigger to its flash and crack there
@@ -29,7 +30,7 @@ L.T = T; const say = (k, a, b) => { if (L.on) L.ev.push([k, T(), a, b]); };
 const send = N.send; N.send = function (m) { if (L.on && m.t === "ev") m.at = Math.round(T() * 10) / 10; const t = T(), r = send.apply(this, arguments); if (L.on && m.t === "ev" && (m.e === "pvp" || m.e === "shots" && m.flash)) L.ev.push([m.e === "pvp" ? "hitSent" : "shotSent", t, m.e === "pvp" ? m.r : m.l[0][12], T() - t]); return r; };
 for (const k in N._evHandlers) N._evHandlers[k].unshift((m) => m.at && say("ev", k, T() - m.at)); for (const k of ["state", "world"]) N._handlers[k].unshift((m) => say("told", k, m.n));
 const hear = N._evHandlers.pvp; hear.unshift((m) => say("hitHeard", m.r, m.d));
-N._evHandlers.shots.push((m) => { if (m.flash === 1 && m.l[0][0] === 0) say("shotHeard", m.l[0][12]); });
+N._evHandlers.shots.push((m) => { if (m.flash === 1 && m.l[0][0] === 0) say("shotHeard", m.l[0][12]); else for (const q of m.l) if (q[0] === 9999) say("npcHeard", q[2], q[11]); });
 const said = N.onShot; N.onShot = function (o, at, w, s) { if (s && s.serial) say("fired", s.serial, L.pulled); return said.apply(this, arguments); };
 const put = RTCDataChannel.prototype.send, lanes = L.lanes = new Set(); RTCDataChannel.prototype.send = function (d) { if (this.readyState === "open") lanes.add(this); const r = put.call(this, d); if (L.on) L.queue.push([T(), this.label, d.length || d.byteLength, this.bufferedAmount]); return r; };
 CBZ.always.push({ order: 99990, fn() {
@@ -48,6 +49,8 @@ const CAR = (i) => `const P = CBZ.player, L = window.__lag, K = CBZ.keys; clearT
 const road = (CBZ.city.arena.roads || []).filter((r) => r).map((r) => r), x = 773 + ${i ? 20 : -20}, z = -769 + ${i ? 30 : -30}; P.pos.set(x, CBZ.floorAt(x, z) || .1, z);
 const c = CBZ.cityMakeCar(x, z, ${i ? 0 : 3.14}, false, null, 0, 0x224466); c.ai = false; c.stolen = true; if (CBZ.net.guest()) c._netOwned = true; CBZ.cityEnterVehicle(c, { seat: "driver" });
 const go = () => { for (const k of ["w","a","s","d"]) K[k] = false; if (!L.act) return; const u = Math.random(); K[u < .8 ? "w" : "s"] = true; const v = Math.random(); if (v < .4) K.a = true; else if (v < .8) K.d = true; L.a = setTimeout(go, 400 + Math.random() * 1200); }; setTimeout(go, 1500); return P.driving;`;
+const WORDS = `const L = window.__lag, N = CBZ.net, T = L.T; L.k = L.k || 0; L.act = 0; for (const k of ["w","a","s","d","shift"]) CBZ.keys[k] = false; if (!N.isHost()) return 0; clearInterval(L.c); L.c = setInterval(() => { if (L.act !== 0) return clearInterval(L.c); N.sendEv({ e: "rag", id: -7, nid: -7, p: [773.21, 1.32, -769.4], d: [0.31, 0.1, 0.95], imp: 6.2, sd: 0.4412, h: 1.27, at: [773.1, 0.1, -769.2], z: "chest" });
+  if (++L.k % 3) return; const a = L.from || (L.from = { x: 0, y: 1.4, z: -762 }); a.x = 760 + (L.k % 3000) / 100; if (L.on) L.ev.push(["npcFired", T(), +a.x.toFixed(2)]); CBZ.tracer(a, { x: a.x, y: 1.2, z: -752 }, { weapon: "Pistol", shooter: { nid: 9999 }, hit: false }); }, 50); return 1;`;
 const STOP = `const L = window.__lag; L.act = 0; for (const k of ["w","a","s","d","shift"]) CBZ.keys[k] = false; const o = { rows: L.rows, ev: L.ev, work: L.work, queue: L.queue, origin: performance.timeOrigin }; L.on = false; L.rows = []; L.ev = []; L.work = []; L.queue = []; return o;`;
 
 // ---- afterwards -----------------------------------------------------------------
@@ -59,6 +62,7 @@ function judge(me, him) {                                                  // me
   for (const e of me.ev) if (e[0] === "fired") { const h = heard.get(e[2]), s = flash.get(e[2]), w = sent.get(e[2]); o.shots++; if (s) o.seen.push(s - e[3]); if (w) { o.land.push(w[1] - e[3]); o.say.push(w[3]); if (h) { o.wire.push(h - w[1]); o.total.push(h - e[3]); } else o.lost++; } }
   for (const e of him.ev) if (e[0] === "told") (e[2] === "state" ? o.told : o.people).push(e[1] - e[3] - me.origin);
   for (const e of him.ev) if (e[0] === "ev") (o.words[e[2]] ||= []).push(e[3]);
+  const fired = new Map(me.ev.filter((e) => e[0] === "npcFired").map((e) => [e[2], e[1]])); for (const e of him.ev) if (e[0] === "npcHeard" && fired.has(e[2])) (o.words["a passer-by's shot, seen"] ||= []).push(e[1] + e[3] - fired.get(e[2]));
   const at = path(me.rows); for (const r of him.rows) { const p = at(r[1]); if (p && Number.isFinite(r[4])) o.off.push(Math.hypot(r[4] - p[0], r[5] - p[1]) * 100); }
   // every setting off, turn and stop
   const M = me.rows, H = him.rows, v = (R, i, a, b) => { const p = R[i - 1], q = R[i], ms = q[0] - p[0]; return ms > 0 ? [(q[a] - p[a]) / ms * 1000, (q[b] - p[b]) / ms * 1000] : [0, 0]; };
@@ -72,15 +76,15 @@ function judge(me, him) {                                                  // me
   }
   return o;
 }
-const all = [];
+const all = []; let warm = 15000;                                       // (the first seconds of a page are its loading, not its play)
 await both(EAR); await ask("host", `CBZ.game.elapsed`);
 for (const what of WHAT) for (const line of LINES) {
-  await ask("line/" + line); await both(what === "car" ? CAR : FOOT); await wait(3500); await ask("wire"); await both(`window.__lag.on = true`);
+  await ask("line/" + line); await both(what === "car" ? CAR : what === "words" ? WORDS : FOOT); await wait(warm); warm = 3500; await ask("wire"); await both(`window.__lag.on = true`);
   await wait(SECS * 1000); const wire = await ask("wire"), [h, g] = await both(STOP); if (arg("raw")) writeFileSync(`${arg("raw")}-${what}-${line}.json`, JSON.stringify({ host: h, guest: g }));
   for (const [name, a, b] of [["host seen by guest", h, g], ["guest seen by host", g, h]]) {
     const o = judge(a, b), R = { what, line, name }; for (const k of ["total", "wire", "seen", "land", "say", "told", "people", "move", "off", "over", "work", "queue"]) R[k] = q3(o[k], k === "say" ? 2 : 0); R.words = {}; for (const k in o.words) R.words[k] = q3(o.words[k]); R.words.all = q3(Object.values(o.words).flat()); R.shots = o.shots; R.lost = o.lost; R.fps = +(a.rows.length / SECS).toFixed(0); all.push(R);
     if (!JSONOUT) { console.log(`${what}  line ${line}  ${name}  (${R.fps} pictures/s)`); const row = (n, k, u) => R[k].n && console.log(`   ${n.padEnd(26)} ${R[k].s.padStart(18)} ${u}   n ${R[k].n}`);
-      row("shot > hit", "total", "ms"); row("  of it: till it lands", "land", "ms"); row("  of it: on the way", "wire", "ms"); row("shot > seen", "seen", "ms"); row("told where he is", "told", "ms"); row("told of the people", "people", "ms"); row("move > seen", "move", "ms"); row("off", "off", "cm"); row("over", "over", "cm"); row("frame", "work", "ms"); row("send", "say", "ms"); row("bytes not yet sent", "queue", "B"); for (const k in R.words) console.log(`   event ${k.padEnd(20)} ${R.words[k].s.padStart(18)} ms   n ${R.words[k].n}`); if (R.lost) console.log("   hits never heard: " + R.lost); }
+      row("shot > hit", "total", "ms"); row("  of it: till it lands", "land", "ms"); row("  of it: on the way", "wire", "ms"); row("shot > seen", "seen", "ms"); row("told where he is", "told", "ms"); row("told of the people", "people", "ms"); row("move > seen", "move", "ms"); row("off", "off", "cm"); row("over", "over", "cm"); row("frame", "work", "ms"); row("send", "say", "ms"); row("bytes not yet sent", "queue", "B"); for (const k in R.words) console.log(`   event ${k.padEnd(24)} ${R.words[k].s.padStart(18)} ms   n ${R.words[k].n}`); if (R.lost) console.log("   hits never heard: " + R.lost); }
   }
   if (!JSONOUT) console.log("   wire " + JSON.stringify(wire) + "\n");
 }
