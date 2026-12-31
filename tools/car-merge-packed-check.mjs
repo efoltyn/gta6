@@ -15,7 +15,7 @@ const sb = { console, Math, Float32Array, Int16Array, Int8Array, Uint8Array, Uin
 vm.runInContext(read("src/vendor/three.r187.js"), sb); const THREE = sb.THREE; sb.CBZ = {}; vm.runInContext("(function(){ const CBZ=window.CBZ; " + cut(read("src/core/batch.js"), "CBZ.rawArray =", "function goDrop(a)") + "})()", sb);
 const cs = read("src/core/citystream.js"), ci = read("src/city/carinstances.js");
 const PACK = "function rawFloatArray", END = "CBZ.geoExpand = ";
-vm.runInContext("(function(){ const CBZ=window.CBZ, THREE=window.THREE; let inUse=null; " + cut(cs, PACK, END) + "; CBZ.pack=function(g){ return compactGeo(g, true); }; CBZ.geoExpandAll=expandGeo; })()", sb);
+vm.runInContext("(function(){ const CBZ=window.CBZ, THREE=window.THREE; let inUse=null; " + cut(cs, "function roomy(", "\n") + "\n" + cut(cs, PACK, END) + "; CBZ.pack=function(g){ return compactGeo(g, true); }; CBZ.geoExpandAll=expandGeo; })()", sb);
 vm.runInContext("(function(){ const CBZ=window.CBZ, THREE=window.THREE; " + cut(read("src/city/vehicles.js"), "const PACKED = {", "function mergePart(") + cut(ci, "const _mn = new THREE.Matrix3()", "function q4(x)") + "; CBZ.merge=(...a)=>{ const j=mergedCarGeo(...a); let r; do r=j.next(); while(!r.done); return r.value; }; })()", sb);
 const part = (x) => { const g = new THREE.BoxGeometry(1, 0.6, 2); g.translate(x, 0, 0); return { geo: g, relM: new THREE.Matrix4().makeTranslation(0, 0.5, 0), mat: { color: new THREE.Color(0.5, 0.2, 0.1) } }; };
 const plain = sb.CBZ.merge([part(0), part(3)], true); ok(plain && plain.index.count === 72 && plain.attributes.position.count === 48, "plain parts merge, their corners shared", plain && plain.index.count + " corners on " + plain.attributes.position.count + " points");

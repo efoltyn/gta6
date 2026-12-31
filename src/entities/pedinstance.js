@@ -436,7 +436,9 @@
     return C;
   }
 
-  function pageImage(C, PH, data) { return { data: data || new Uint8Array(C.PW * PH * 4), width: C.PW, height: PH }; }
+  // (Safari's collector counts an array that made its own room twice, one laid over a buffer once: core/heldpack.js cut)
+  function bytes(n) { return new Uint8Array(new ArrayBuffer(n)); }
+  function pageImage(C, PH, data) { return { data: data || bytes(C.PW * PH * 4), width: C.PW, height: PH }; }
   function pageTexture(C, img, emptyGpu) {
     const s = C.proto;
     const t = new THREE.DataTexture(img.data, img.width, img.height, THREE.RGBAFormat, THREE.UnsignedByteType);
@@ -487,7 +489,7 @@
       } catch (e) { born = false; }
       if (born) { P.data = null; if (t.image) t.image.data = null; P.gpuOnly = true; }
       else if (emptyGpu) {
-        const buf = new Uint8Array(C.PW * C.PH0 * 4);
+        const buf = bytes(C.PW * C.PH0 * 4);
         t.image.data = buf; t.source.dataReady = true; P.data = buf; t.needsUpdate = true;
       }
     }
@@ -554,7 +556,7 @@
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pr.__webglTexture, 0);
       if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
-        out = new Uint8Array(C.PW * P.PH * 4);
+        out = bytes(C.PW * P.PH * 4);
         gl.readPixels(0, 0, C.PW, P.PH, gl.RGBA, gl.UNSIGNED_BYTE, out);
       }
     } finally {
@@ -614,7 +616,7 @@
         if (!old) throw new Error("no rows to carry");
         P.data = null;
         P.tex.dispose();                         // (immutable storage: see gpuGrow)
-        P.tex.image = { data: new Uint8Array(C.PW * PH * 4), width: C.PW, height: PH };
+        P.tex.image = { data: bytes(C.PW * PH * 4), width: C.PW, height: PH };
         P.tex.needsUpdate = true;
         R.initTexture(P.tex);
         P.tex.image.data = null;
