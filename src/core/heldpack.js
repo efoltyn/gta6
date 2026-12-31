@@ -162,18 +162,41 @@
     return { piece: piece, words: words, whole: whole };
   }
   const PACKER = packer(CHUNK);
+  /* A NORMAL IS PACKED AS THREE BYTES. Of 72 MB of packed corners 20 were directions in floats, which hardly pack: 6.3 MB as
+     bytes (Gang City, 31 Dec 2026). They lie on the card so too (tools/three/build.mjs, _cbzDir), at most 0.4 degrees off, and
+     whoever reads `array` gets floats. Only what is a "normal" by name and of length one throughout; packed again it is the same. */
+  function bytesOf(h, src) {
+    if (!(h._cbzDir > 0) || !(src instanceof Float32Array) || src.length % 3) return src;
+    const n = src.length, q = new Int8Array(new ArrayBuffer(n));
+    for (let i = 0; i < n; i += 3) {
+      const x = src[i], y = src[i + 1], z = src[i + 2], l = x * x + y * y + z * z;
+      if (l !== 0 && !(l > 0.98 && l < 1.02)) return src;
+      q[i] = Math.max(-127, Math.min(127, Math.round(x * 127))); q[i + 1] = Math.max(-127, Math.min(127, Math.round(y * 127))); q[i + 2] = Math.max(-127, Math.min(127, Math.round(z * 127)));
+    }
+    return q;
+  }
+  function widen(q, f) { for (let i = 0; i < q.length; i++) f[i] = q[i] / 127; return f; }      // (q may be the last quarter of f's own room)
+  const packedB = (Z) => Z.K.BYTES_PER_ELEMENT;                                                // (Z.K: the kind that is packed, Z.T the kind that is read)
+  // Z opened into `d`, as large as what is read
+  function decode(Z, d) {
+    if (Z.K === Z.T) return new Z.T(PACKER.whole(Z.p, Z.n * packedB(Z), packedB(Z), Z.st, d), 0, Z.n);
+    PACKER.whole(Z.p, Z.n, 1, Z.st, new Uint8Array(d.buffer, Z.n * 3, Z.n));
+    return widen(new Int8Array(d.buffer, Z.n * 3, Z.n), new Float32Array(d.buffer, 0, Z.n));
+  }
+  const fromReady = (Z) => Z.K === Z.T ? new Z.T(Z.ready) : widen(new Z.K(Z.ready), new Z.T(new ArrayBuffer(Z.n * 4)));
   /* ---- one array at a time, a chunk at a time --------------------------------- */
   let job = null;                      // { h, src, W, st, o, parts, v, seen }
   const queue = [], fresh = [];        // (fresh: the card has them since just now)
   let freshB = 0;
   function begin(h, st) {
     const src = h._cbzArr; if (!src) return null;
-    return { h: h, src: src, st: st, o: 0, parts: [], v: h.version, seen: h._cbzSeen };
+    return { h: h, src: src, put: null, st: st, o: 0, parts: [], v: h.version, seen: h._cbzSeen };
   }
   const moved = (J) => J.h._cbzArr !== J.src || J.h.version !== J.v || (!J.f && J.h._cbzSeen !== J.seen);
   function step(J) {                   // false: more to do
-    J.parts.push(PACKER.piece(J.src, J.st, J.o)); J.o += CHUNK;
-    return J.o >= J.src.byteLength;
+    if (!J.put) J.put = bytesOf(J.h, J.src);
+    J.parts.push(PACKER.piece(J.put, J.st, J.o)); J.o += CHUNK;
+    return J.o >= J.put.byteLength;
   }
   // Only the compressed bytes are immutable. Different meshes may use the
   // same backup, never the same mutable array when opened. A hit must match
@@ -220,7 +243,7 @@
       return;
     }
     for (let i = 0; i < J.parts.length; i++) J.parts[i] = intern(J.parts[i]);
-    h._cbzZ = { p: J.parts, T: src.constructor, n: src.length, st: src.BYTES_PER_ELEMENT > 1 ? J.st : 0, z: z, at: tick(), r: new WeakRef(src.buffer), o: src.byteOffset };
+    h._cbzZ = { p: J.parts, T: src.constructor, K: J.K || J.put.constructor, n: src.length, st: (J.K || J.put).BYTES_PER_ELEMENT > 1 ? J.st : 0, z: z, at: tick(), r: new WeakRef(src.buffer), o: src.byteOffset };
     h._cbzArr = null; if (h._cbzGO) h._cbzGone = false;
     S.packed++;
   }
@@ -229,8 +252,8 @@
     const Z = h._cbzZ; if (!Z) return null;
     const t0 = performance.now(), had = Z.r.deref(); let a;
     if (had) a = new Z.T(had, Z.o, Z.n);
-    else if (Z.ready) { a = new Z.T(Z.ready); S.readied++; }      // (another thread has opened it: want, below)
-    else a = new Z.T(PACKER.whole(Z.p, Z.n * Z.T.BYTES_PER_ELEMENT, Z.T.BYTES_PER_ELEMENT, Z.st));
+    else if (Z.ready) { a = fromReady(Z); S.readied++; }      // (another thread has opened it: want, below)
+    else a = decode(Z, new Uint8Array(new ArrayBuffer(Z.n * Z.T.BYTES_PER_ELEMENT)));
     if (Z.ready) forgetReady(Z);
     h._cbzZ = null; h._cbzArr = a; h._cbzN = (h._cbzN | 0) + 1;
     if (h._cbzCuts) { CBZ.landCuts(h, a); S.opened++; S.openMs += performance.now() - t0; return a; }      // (houses have been taken out of it since it was packed, core/batch.js: it is not what it was)
@@ -250,7 +273,7 @@
     const had = Z.r.deref();
     if (had) return new Z.T(had, Z.o, Z.n);
     if (Z.ready) {
-      const a = new Z.T(Z.ready);
+      const a = fromReady(Z);
       forgetReady(Z); S.readied++; return a;
     }
     if (B > CHUNK * 6) return open(h);
@@ -267,9 +290,11 @@
     const B = Z.n * Z.T.BYTES_PER_ELEMENT;
     if (B > 1048576) return;
     S.uploadBorrowBytes += B;
-    return decodeIntoSlot(Z, B, UPLOAD_SLOT);
+    if (Z.K === Z.T) return decodeIntoSlot(Z, B, UPLOAD_SLOT);
+    CARD.small = a; a._cbzDir = 2;                                       // (the card takes the bytes as they are)
+    return new Z.K(PACKER.whole(Z.p, Z.n, 1, Z.st, slotOf(Z.n, UPLOAD_SLOT)), 0, Z.n);
   }
-  function decodeIntoSlot(Z, B, slot) {
+  function slotOf(B, slot) {
     let buf = scratch[slot];
     if (!buf || buf.length < B) {
       let size = Math.ceil(B / CHUNK)*CHUNK;
@@ -278,9 +303,9 @@
       scratch[slot] = buf = new Uint8Array(size);
     }
     S.borrowBytes += B;
-    PACKER.whole(Z.p, B, Z.T.BYTES_PER_ELEMENT, Z.st, buf);
-    return new Z.T(buf.buffer, 0, Z.n);
+    return buf;
   }
+  const decodeIntoSlot = (Z, B, slot) => decode(Z, slotOf(B, slot));
   // opened for the card and for nobody else (core/instcull.js, from inside three's upload): it is packed as it was
   const was = [];
   function asItWas(h) {
@@ -392,7 +417,7 @@
      longer than any of them takes over one shape; behind the card, where they have the whole frame, two are.) */
   const young = (a) => performance.now() - a._cbzBorn < (CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing" ? 2000 : 10000);
   const born = []; let bornAt = 0, bornB = 0, bornSum = 0;
-  if (CBZ.isMobileDevice && typeof WeakRef === "function" && window.THREE) THREE.BufferAttribute.cbzBorn = function (a) { S.geometryBytes += a.array.byteLength; a._cbzBorn = performance.now(); born.push(new WeakRef(a)); };
+  if (CBZ.isMobileDevice && typeof WeakRef === "function" && window.THREE) { THREE.BufferAttribute.cbzDirs = true; THREE.BufferAttribute.cbzBorn = function (a) { S.geometryBytes += a.array.byteLength; a._cbzBorn = performance.now(); born.push(new WeakRef(a)); }; }
   function others(n) {
     for (; n > 0 && born.length; n--) {
       if (bornAt >= born.length) { bornAt = 0; bornB = bornSum; bornSum = 0; return; }
@@ -552,12 +577,12 @@
     const Z = h._cbzZ; if (!Z || Z.ready || Z.r.deref()) return true;
     if (Z.asked) return false;
     if (hire() === null) return true;
-    const B = Z.n * Z.T.BYTES_PER_ELEMENT; if (opening + B > OPEN && opening) return false;
+    const B = Z.n * packedB(Z); if (opening + B > OPEN && opening) return false;
     Z.asked = true; opening += B; toOpen.push(Z); return false;
   }
   function askOpen() {
     if (!toOpen.length || !hand) return; const L = toOpen.splice(0), id = ++ship; asked.set(id, L);
-    hand.postMessage({ id: id, open: L.map(function (Z) { return { p: Z.p, B: Z.n * Z.T.BYTES_PER_ELEMENT, b: Z.T.BYTES_PER_ELEMENT, st: Z.st }; }) });
+    hand.postMessage({ id: id, open: L.map(function (Z) { return { p: Z.p, B: Z.n * packedB(Z), b: packedB(Z), st: Z.st }; }) });
   }
   const letBe = (J) => { if (J.f) settled(J.h); else J.h._cbzAsk = false; };
   function nextJob() {
@@ -610,11 +635,11 @@
     let bytes = 0;
     while (flying < FLY && bytes < most) {
       const J = nextJob(); if (!J) break;
-      const a = J.src;
+      const a = bytesOf(J.h, J.src); J.K = a.constructor;      // (what is packed goes with the message and is not kept here)
       Js.push(J); src.push(a); st.push(J.st);
       list.push([a.BYTES_PER_ELEMENT, bytes, a.length]);
       bytes += Math.ceil(a.byteLength / 8) * 8;
-      flying += a.byteLength; S.sentBytes += a.byteLength;
+      flying += J.src.byteLength; S.sentBytes += a.byteLength;
     }
     if (!Js.length) return;
     S.stageBytes += bytes;
@@ -749,7 +774,7 @@
     console.error("[lost corners] " + n);
   };
   if (CARD && CBZ.isMobileDevice) {
-    const onCard = (d) => d.wide ? d.size / 3 * d.wide : d.size;      // (three small numbers lie there as four: tools/three/build.mjs)
+    const onCard = (d) => d.dir ? d.size / 3 : d.wide ? d.size / 3 * d.wide : d.size;      // (three small numbers lie there as four, a normal's three floats as four bytes: tools/three/build.mjs)
     CARD.upload = upload;
     CARD.put = function (d, a) { d.a = a; d.g = CARD.g; d.o = CARD.o; d.liveTurn = turn; a._cbzOn = d; list.push(d); cardB += onCard(d); S.bufferCount++; S.bufferBytes += onCard(d); S.bufferPeak = Math.max(S.bufferPeak, cardB); };
     CARD.resize = function (d, n) { cardB += n - d.size; S.bufferBytes += n - d.size; S.bufferPeak = Math.max(S.bufferPeak, cardB); d.size = n; };      // (room asked for by size, core/drawpack.js growPage)

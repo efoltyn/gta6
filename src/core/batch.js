@@ -141,11 +141,12 @@
      object's bindings), packing them (core/citystream.js), then disposing.
      Returns true when every attribute and the index are JS arrays again. */
   /* (a normal or a colour of three small numbers lies on the card four to a corner: tools/three/build.mjs. onCard(b, a): how many
-     numbers that is; tight(b, d): what was read, three to a corner again) */
+     numbers that is; tight(b, d): what was read, three to a corner again, and the floats of a normal that is floats here: b.dir) */
   const onCard = (b, a) => a.count * (b.wide || a.itemSize);
   function tight(b, d) {
-    if (!b.wide) return d; const n = d.length / 4, t = new d.constructor(n * 3);
-    for (let i = 0, s = 0, o = 0; i < n; i++, s += 4, o += 3) { t[o] = d[s]; t[o + 1] = d[s + 1]; t[o + 2] = d[s + 2]; }
+    if (!b.wide) return d; const n = d.length / 4, t = b.dir ? new Float32Array(n * 3) : new d.constructor(n * 3);
+    if (b.dir) for (let i = 0, s = 0, o = 0; i < n; i++, s += 4, o += 3) { t[o] = d[s] / 127; t[o + 1] = d[s + 1] / 127; t[o + 2] = d[s + 2] / 127; }
+    else for (let i = 0, s = 0, o = 0; i < n; i++, s += 4, o += 3) { t[o] = d[s]; t[o + 1] = d[s + 1]; t[o + 2] = d[s + 2]; }
     return t;
   }
   // and the other way: a run of numbers, three to a corner, as it lies on the card (g: gpuBuffer), and where it starts and how long it is
