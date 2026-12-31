@@ -95,7 +95,7 @@
        shot out of its base, by whoever it was (town_bases.js says so the moment the last one falls)
        called home: whoever is at war and has lost a third of his army fetches the men from one town he holds, the one with the fewest,
          once in a war; and with no army left he holds nothing */
-  function free(i,his){const m=PW()&&PW().militaryOf(R().id(i));if(!R().free||R().of(i).over==null)return false;if(m)m.soldiers=max(m.soldiers,4);if(!safe(()=>R().free(i),false))return false;if(his&&F.favor)safe(()=>F.favor(i,45,"He threw the soldiers out of our base."));return true;}
+  function free(i,his){const m=PW()&&PW().militaryOf(R().id(i));if(!R().free||R().of(i).over==null)return false;if(m)m.soldiers=max(m.soldiers,4);if(!safe(()=>R().free(i),false))return false;if(his&&F.favor)safe(()=>F.favor(i,45,"He drove the occupying soldiers out of our base."));return true;}
   function held(i){
     const by=R().of(i).over,B=R().id(by),m=PW().militaryOf(B);if(!m)return;const left=m.soldiers/max(1,m.seedSoldiers),w=PW().activeWarFor(B),n=k=>(PW().militaryOf(R().id(k))||{}).soldiers||0;
     if(left>=.3){if(!w||w.fetched===by||left>.67||!R().holds||R().holds(by).some(k=>n(k)<n(i)))return;w.fetched=by;}
@@ -109,7 +109,7 @@
      rifles for it, and rather the country he lives in than two he has never been to. Whoever rules a country himself makes his own
      quarrels (src/frontier/moves.js). city/polwar.js asks every day; Q is its record. */
   const FIRST=[10,16],AGAIN=[18,30],STEP=2,MANY=2,SOUR=[-12,-12,-8],kesh="kesh",nm=s=>idx(s)>=0?R().short(idx(s)):"Kesh";
-  const TELL=[(a,b)=>a+" turns back every lorry from "+b+".",(a,b)=>"Two soldiers from "+b+" are dead on the border. "+a+" says they were on its side.",(a,b)=>a+" calls up its reserve. Its army has left the barracks."];
+  const TELL=[(a,b)=>a+" is turning back every truck coming from "+b+".",(a,b)=>"Two soldiers from "+b+" were shot at the border. "+a+" says they'd crossed onto its side.",(a,b)=>a+" is calling up its reserves and moving troops to the border."];
   const full=s=>men(s)>=seed(s)*.5,span=(r,q)=>q[0]+Math.round(r*(q[1]-q[0])),busy=()=>PW().allWars().filter(w=>idx(w.sides[0])>=0||idx(w.sides[1])>=0).length;
   const may=(a,b)=>F.moves?!F.moves.may("war",a,b):R().of(a).over==null&&R().of(b).over==null&&!R().allied(a,b)&&!PW().activeWarFor(R().id(a))&&!PW().activeWarFor(R().id(b));
   /* The last eight pairs do not come again so soon, and who has just had one wants no other. */

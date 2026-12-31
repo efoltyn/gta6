@@ -42,7 +42,7 @@
     const c=W.grey;if(!D.lift){return;}if(!c||c._scrapped){D.lift=null;W.grey=null;save();return;}
     const gx=P.x+P.wall.x1,gz=P.z+P.gate.z;if(c.player&&Math.hypot(c.pos.x-gx,c.pos.z-gz)<26)P.openGate(6);
     const l=hall(),d=l&&l.building.door;if(d&&!c.player&&Math.hypot(c.pos.x-d.x,c.pos.z-d.z)<45){c.owned=false;c.stolen=false;c._persist=false;D.lift=null;W.grey=null;save();return;}
-    if(c.dead||c.exploded||c._sold||day()>D.lift.day&&P.now().n>9){const at=Math.hypot(c.pos.x-P.x,c.pos.z-P.z)<70;D.lift=null;W.grey=null;c.owned=false;if(at)return save();c.stolen=true;P.wronged("cash");note("Marek Holub asks where the grey car is.",3.4);}
+    if(c.dead||c.exploded||c._sold||day()>D.lift.day&&P.now().n>9){const at=Math.hypot(c.pos.x-P.x,c.pos.z-P.z)<70;D.lift=null;W.grey=null;c.owned=false;if(at)return save();c.stolen=true;P.wronged("cash");note("Marek Holub wants to know where the gray car is.",3.4);}
   }
   P.finish=(n)=>{const D=P.D;D.work=null;D.done=(D.done||0)+1;D.trust=(D.trust||0)+1;D.last=day();pay(n);save();};
   // what the keeper of that bar has in the drawer: half of it, he keeps the rest and says so
@@ -59,10 +59,10 @@
         const w=D.work;if(w&&w.kind==="envelope"&&!w.asked)for(const l of P.shops?P.shops():[])if(l.building.name===w.shop){const v=l.building.vendor;if(v&&!v.dead&&Math.hypot(v.pos.x-px,v.pos.z-pz)<4.6)o.push({who:"keeper",lot:l,ped:v,x:v.pos.x,y:1.2,z:v.pos.z});}return o.length?o:null;},
       reach:()=>4.6,dot:()=>-.3,name:r=>r.who==="marek"?"Marek Holub":"The keeper",
       verbs:[
-        {id:"renner-yes",slot:"e",prio:13,label:()=>"Accept",canShow:r=>r.who==="marek"&&!!asks&&!P.D.work,onSelect:r=>{const o=asks;asks=null;ear(r.ped,0);P.start(o);say(r.ped,o.kind==="van"?"Today. Don't look in the back.":"Then you come to me.",3.4);}},
-        {id:"renner-no",slot:"q",prio:12,label:()=>"Reject",canShow:r=>r.who==="marek"&&!!asks&&!P.D.work,onSelect:r=>{asks=null;ear(r.ped,0);P.D.no=day();save();say(r.ped,"Then don't stand here.",2.6);}},
-        {id:"renner-paid",slot:"e",prio:12,label:()=>"Pay "+$(P.D.work.got),canShow:r=>r.who==="marek"&&!!P.D.work&&P.D.work.kind==="envelope"&&P.D.work.asked,onSelect:r=>{const D=P.D,n=D.work.got;if((g.cash||0)<n){say(r.ped,"And where is it?");return;}if(n>0&&!(C.city&&C.city.spend?C.city.spend(n):((g.cash-=n)>=0)))return;D.cash+=n;P.finish(Math.max(250,Math.round(n*.2)));say(r.ped,D.trust===1?"Good. The gate knows you now.":"Good.");}},
-        {id:"renner-askfor",slot:"e",prio:12,label:()=>"Demand money",canShow:r=>r.who==="keeper",onSelect:r=>{const n=P.ask(r.lot);if(n>0){pay(n);say(r.ped,"That's half of what I have. "+$(n)+".");}else say(r.ped,"Look in the drawer! There's nothing.");}},
+        {id:"renner-yes",slot:"e",prio:13,label:()=>"Accept",canShow:r=>r.who==="marek"&&!!asks&&!P.D.work,onSelect:r=>{const o=asks;asks=null;ear(r.ped,0);P.start(o);say(r.ped,o.kind==="van"?"Get it done today. And don't look in the back.":"Bring the money straight to me.",3.4);}},
+        {id:"renner-no",slot:"q",prio:12,label:()=>"Reject",canShow:r=>r.who==="marek"&&!!asks&&!P.D.work,onSelect:r=>{asks=null;ear(r.ped,0);P.D.no=day();save();say(r.ped,"Then get out of my face.",2.6);}},
+        {id:"renner-paid",slot:"e",prio:12,label:()=>"Pay "+$(P.D.work.got),canShow:r=>r.who==="marek"&&!!P.D.work&&P.D.work.kind==="envelope"&&P.D.work.asked,onSelect:r=>{const D=P.D,n=D.work.got;if((g.cash||0)<n){say(r.ped,"You don't have it on you. Where is it?");return;}if(n>0&&!(C.city&&C.city.spend?C.city.spend(n):((g.cash-=n)>=0)))return;D.cash+=n;P.finish(Math.max(250,Math.round(n*.2)));say(r.ped,D.trust===1?"Good. I'll tell the guys at the gate to let you in from now on.":"Good.");}},
+        {id:"renner-askfor",slot:"e",prio:12,label:()=>"Demand money",canShow:r=>r.who==="keeper",onSelect:r=>{const n=P.ask(r.lot);if(n>0){pay(n);say(r.ped,"That's half of everything I've got. "+$(n)+".");}else say(r.ped,"I don't have it! Look in the register, it's empty!");}},
       ]});
   }
   const cap=s=>String(s||"").replace(/^THE /,"").toLowerCase().replace(/(^|[\s-])[a-z]/g,c=>c.toUpperCase());
@@ -72,8 +72,8 @@
   let asks=null,nerve=-1;const ear=(p,n)=>{const e=C.cityEar;if(e)n?e.take(p,n):e.drop(p);},hears=p=>{const e=C.cityEar&&C.cityEar.who();return !e||e===p;};
   function wants(D,p){
     const m=marek(),near=m&&!C.player.driving&&Math.hypot(m.pos.x-p.x,m.pos.z-p.z)<4.2;if(!near){asks=null;return;}if(asks||D.work||D.gone||D.no===day()||D.cold>day()||(g.wanted|0)>0||!hears(m))return;
-    if(D.hunt){if(nerve!==day()){nerve=day();say(m,"You have a nerve, coming here.");if(P.hunters)P.hunters.cool=0;}return;}
-    const o=P.offer();if(!o)return;asks=o;ear(m,28);say(m,o.kind==="van"?"White van, port road. Bring it to the house. $900.":"The "+cap(o.shop)+" hasn't paid. Get it, and a fifth is yours.",5);
+    if(D.hunt){if(nerve!==day()){nerve=day();say(m,"You've got some nerve showing up here.");if(P.hunters)P.hunters.cool=0;}return;}
+    const o=P.offer();if(!o)return;asks=o;ear(m,28);say(m,o.kind==="van"?"There's a white van parked on the port road. Drive it up to the house and I'll give you $900.":"The "+cap(o.shop)+" hasn't paid this week. Go get the money and you can keep twenty percent.",5);
   }
   let acc=0,posted=false;
   if(C.onUpdate)C.onUpdate(41.898,dt=>{
@@ -83,7 +83,7 @@
       C.cityStaffPost({venue:"renner",id:"renner:marek-town",x:at.x,z:at.z,face:at.face,near:60,far:120,job:"driver",archetype:"laborer",alive:()=>{const d=P.now();return d.n>=13&&d.n<17&&!D.gone&&!D.heir;},opts:F.same("renner:driver",{name:"Marek Holub",gender:"m",age:36,outfit:"driver",wealth:.35,aggr:.12,occlusion:true}),after:q=>{W.marek=F.part(q);q._rennerStaff="driver";}});}}}
     const d=P.now(),s=P.standing(D,d),L=P.life;if(s&&!(L.pass&&L.pass.kind==="guest"))L.pass={kind:s};else if(!s&&L.pass&&(L.pass.kind==="hand"||L.pass.kind==="friend"))L.pass=null;
     const w=D.work;if(!w)return;
-    if(day()-w.day>=(w.kind==="van"?1:2)&&d.n>9&&d.n<24){if(w.kind==="envelope"&&!w.asked){D.work=null;save();return;}P.wronged(w.kind==="van"?"van":"cash");note("Marek Holub has stopped waiting.",3.4);return;}
+    if(day()-w.day>=(w.kind==="van"?1:2)&&d.n>9&&d.n<24){if(w.kind==="envelope"&&!w.asked){D.work=null;save();return;}P.wronged(w.kind==="van"?"van":"cash");note("You took too long. Marek Holub's given up on you.",3.4);return;}
     if(w.kind!=="van")return;const a=P.vanAt(),c=W.van;
     if(!c){if(Math.hypot(p.x-a.x,p.z-a.z)<(C.sight?C.sight().far+60:170)&&C.cityAddParkedCar&&(!C.sightMayStand||C.sightMayStand(a.x,a.z,4,W.wait=(W.wait||0)+.5)))W.van=C.cityAddParkedCar(a.x,a.z,a.face,{modelName:"Bison Hauler",color:0xe9e7e0,force:true})||null;if(W.van){W.van.owned=true;W.van.stolen=false;}return;}      // (he was told to take it: no theft)
     if(c._sold||c._scrapped||c.dead||c.exploded){W.van=null;P.wronged("van");return;}
@@ -91,6 +91,6 @@
     if(w.in&&!W.grey&&!D.lift&&C.cityAddParkedCar&&Math.hypot(p.x-P.x,p.z-P.z)>150&&(!C.sightMayStand||C.sightMayStand(P.x+GREY[0],P.z+GREY[1],3,W.wait=(W.wait||0)+.5))){const q=W.grey=C.cityAddParkedCar(P.x+GREY[0],P.z+GREY[1],GREY[2],{modelName:"Bison Vista",color:0x7d8286,force:true})||null;if(q)q._persist=true;}
     if(!c.pos)return;const gx=P.x+P.wall.x1,gz=P.z+P.gate.z;if(c.player&&Math.hypot(c.pos.x-gx,c.pos.z-gz)<26)P.openGate(6);
     if(Math.hypot(c.pos.x-P.x-P.court.x,c.pos.z-P.z-P.court.z)<18&&!(c.player&&Math.abs(c.v||0)>1.5)){W.van=null;c.owned=false;const first=!(D.trust>0),q=W.grey;if(q&&!q._scrapped&&!q.dead){D.lift={day:day()};q.owned=true;q.stolen=false;goto((hall()||{building:{door:p}}).building.door.x,(hall()||{building:{door:p}}).building.door.z,"The hiring hall");}
-      P.finish(900);say(L.gateman,D.lift?"$900. Take the grey one back to the hall.":first?"$900. I'll know you next time.":"$900. Leave the key.",6);}
+      P.finish(900);say(L.gateman,D.lift?"Here's your $900. Take the gray car back to the hiring hall.":first?"Here's your $900. Nice work.":"Here's your $900. Leave the keys in it.",6);}
   });
 })(window.CBZ);

@@ -2841,7 +2841,7 @@
         // Done where nobody saw, it is not on you, which is what lets his
         // uniform be worn at all. (It used to go straight to the stars.)
         const PP = CBZ.player;
-        if (CBZ.cityCrime && PP && PP.pos) CBZ.cityCrime(9999, { x: PP.pos.x, z: PP.pos.z, type: "_copkill" });
+        if (CBZ.cityCrime && PP && PP.pos) CBZ.cityCrime(9999, { x: PP.pos.x, z: PP.pos.z, type: "_copkill", victim: cop });
       }
     } else if (imp && (imp.point || imp.shot) && shotOnRig(cop, imp, 1)) {
       // a round into a living officer: zone, caliber and steps on his rig

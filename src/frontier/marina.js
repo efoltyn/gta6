@@ -246,7 +246,7 @@
         if (W && W.spend && !W.spend(RENT[1])) { C.citySay && C.citySay(b, "That's " + RENT[1] + " dollars a day.", null, { force: true }); return; }
         f.car.owned = true; f.car.stolen = false; f.car._rentEnd = C.now + 150000;                                  // (a day of the money's clock: city/pace.js)
         f.works = false;
-        C.citySay && C.citySay(b, "The speedboat, on the pier. Back by tomorrow.", null, { force: true });
+        C.citySay && C.citySay(b, "It's the speedboat at the end of the pier. Have it back by tomorrow.", null, { force: true });
         C.fullMap && C.fullMap.setWaypoint && C.fullMap.setWaypoint(f.S.x, f.S.z, "Your boat");
       },
     });

@@ -253,7 +253,7 @@
   // elections.js's own lead-in (openRaces() publishes it per race as
   // `campaignDays`; this is only the fallback when that read is unavailable).
   const CAMPAIGN_LEAD = 2;
-  const ARREST_GRACE_SEC = 30;                          // marshals give you one warning
+  const ARREST_GRACE_SEC = 150;                         // from the paper to the men who come with it
 
   // ============================================================
   //  SMALL HELPERS — statecraft.js's own shapes, reused by convention.
@@ -278,6 +278,7 @@
     if (CBZ.phoneNotify) { try { CBZ.phoneNotify({ app: "system", from: from, text: text, priority: prio == null ? 1 : prio }); return; } catch (e) {} }
     if (CBZ.city && CBZ.city.note) CBZ.city.note(text, 3.0);
   }
+  function text(from, t) { if (CBZ.phoneNotify) { try { CBZ.phoneNotify({ app: "messages", from: from, text: t, priority: 2 }); } catch (e) {} } }
   function politics() {
     const w = CBZ.cityWorldEnsure ? CBZ.cityWorldEnsure() : null;
     if (w && w.politics) return w.politics;
@@ -345,7 +346,7 @@
       intelKnown: false,     // the Bureau needs one thread to pull
       raidsOrdered: 0, raidsWon: 0, raidsLost: 0,
       // the falls
-      impeachDay: null, impeached: false,
+      trial: null, priors: 0, impeached: false,      // the case against him: city/removal.js
       arrestT: 0, arrestArmed: false, arrestWhy: null,
       wasPresident: false, lastSeatId: null,
       // the ballot — elections.js runs the race; these three fields are all
@@ -2712,7 +2713,7 @@
       // THE BALLOT, READ OFF ELECTIONS.JS — never a second race model. See
       // electionInfo() in §6b for exactly which public calls it reads.
       election: electionInfo(),
-      impeachDay: S.impeachDay != null ? S.impeachDay : null,
+      impeachDay: CBZ.removal ? CBZ.removal.voteDay() : null,
       threat: {
         members: CFG.PRESIDENCY_TERROR ? livingCell().length : 0,
         supply: S.supply | 0,
@@ -3204,7 +3205,7 @@
     for (let i = 0; i < lines.length; i++) if (lines[i]) cc.fillText(fit(lines[i], COLW - 56), 28, 104 + i * 40);
     cc.fillStyle = "#5f708a"; cc.font = "20px monospace";
     cc.fillText(fit("DAY " + T.day + (T.seat
-      ? " ,  TERM ENDS " + (T.termDay != null ? "DAY " + T.termDay : "none") + (T.impeachDay != null ? " ,  IMPEACHMENT VOTE DAY " + T.impeachDay : "")
+      ? " ,  TERM ENDS " + (T.termDay != null ? "DAY " + T.termDay : "none") + (T.impeachDay != null ? " ,  SENATE VOTE DAY " + T.impeachDay : "")
       : " ,  YOU DO NOT HOLD THE SEAT"), COLW - 56), 28, b.h - 28);
     try { paintMap(cc, COLW + 12, 20, b.w - COLW - 32, b.h - 40, T); } catch (e) {}
     b.paint();
@@ -4347,11 +4348,10 @@
     CBZ.news?.push?.(lead, { kind:"breaking", rank:3, cat:"POLITICS", look:"politics",
       sub:"Former president charged with " + charge, phone:true });
   }
-  // Smart political & institutional consequences when the sitting President
-  // commits a witnessed crime inside their own country — replacing GTA street
-  // wanted stars with scandal, approval shock, Secret Service & police loyalty
-  // collapse, real-time Articles of Impeachment, and Emergency Removal/25th
-  // Amendment stand-down when crossing the institutional breaking point.
+  // What a witnessed crime of the sitting President costs him: scandal,
+  // approval, the loyalty of the police and of his own detail. Whether it
+  // costs him the office, and when, is city/removal.js: a case with a hearing
+  // and votes, never the frame of the shot.
   function onPresidentialCrime(info) {
     info = info || {};
     const h = seat();
@@ -4371,7 +4371,9 @@
     if (petty) return true;
     const p = politics();
     const Pol = CBZ.politics;
-    const auth = /dictator|fascis|junta|monarch|communis|anarch/.test(String(h.rec.govType || ""));
+    // the third caller about the same body is no third body (city/removal.js counts them)
+    const fresh_ = CBZ.removal ? CBZ.removal.deed({ kill: isKill, stars: stars, x: info.x, z: info.z, sameEvent: !!info.sameEvent }) : 1;
+    if (isKill && !fresh_) return true;
     const mul = info.sameEvent ? 0.25 : 1;
     // 1) Scandal + Approval + Institutional Loyalty
     let scAdd = 0, apHit = 0, polHit = 0, ssHit = 0, impAdd = 0;
@@ -4399,9 +4401,6 @@
     } else if (apHit && CBZ.approvalShock) {
       try { CBZ.approvalShock(h.id, apHit, label); } catch (e) {}
     }
-    if (!info.sameEvent && (isKill || isCopHit || stars >= 2)) {
-      S.presViolentCrimes = (+S.presViolentCrimes || 0) + (isCopKill ? 3 : isKill ? 1 : 0.5);
-    }
     // 2) News / Press / Chief feedback (throttled so bursts read cleanly)
     const serious = isKill || isCopHit || stars >= 2;
     if (serious && nowMs - _lastPresCrimeT > 4500) {
@@ -4421,34 +4420,6 @@
         CBZ.news?.push?.("Witnesses report president opening fire" + (at ? " near the White House" : ""),
           { tag:"pres:shots", kind:"breaking", cat:"NATION", rank:2, look:"police", at:{x:info.x,z:info.z} });
       }
-    }
-    // 3) Real-time institutional escalation (impeachment & emergency removal)
-    const sc = (p && +p.scandal) || 0;
-    const ssL = Pol && Pol.instLoyalty ? Pol.instLoyalty("ss") : 85;
-    const polL = Pol && Pol.instLoyalty ? Pol.instLoyalty("police") : 85;
-    const congImp = (st().politics && st().politics.congress && st().politics.congress.impeach) || 0;
-    const violent = +S.presViolentCrimes || 0;
-    const d = day();
-    if (!auth && S.impeachDay == null && (sc >= 55 || congImp >= 30 || ssL < 45 || polL < 45 || violent >= 2)) {
-      S.impeachDay = d + 2;
-      emitEvent("impeach", { day: S.impeachDay, scandal: sc, approval: h.rec.approval || 0, emergency:true });
-      orders("Chief of Staff", "Congress just filed emergency articles after what happened, sir. The Secret Service and police are wavering.", 2);
-    }
-    // Breaking point: Emergency 25th Amendment / Cabinet & Marshals removal
-    // strips office IMMEDIATELY — once stripped, the ex-President is no longer
-    // immune and faces a real warrant / manhunt.
-    const crisisBreak = sc >= 88 || ssL < 20 || polL < 20 || violent >= 6 || (isCopKill && violent >= 3);
-    if (crisisBreak) {
-      S.impeachDay = null; S.impeached = true; S.wasPresident = true; S.lastSeatId = h.id;
-      const rec = h.rec;
-      rec.office.holder = rec.office.deputy || null;
-      rec.office.deputy = null;
-      rec.vacuum = rec.office.holder ? null : d;      // the Vice President has it: no vacuum
-      S.arrestArmed = true; S.arrestT = 0;
-      S.arrestWhy = isCopKill ? "Murder of a police officer" : "High crimes in office";
-      S.arrestTitle = auth ? "DEPOSED" : "REMOVED FROM OFFICE";
-      reportWarrant(S, auth ? "Security forces depose leader" : "Cabinet removes president from office");
-      orders("Marshals Service", "You are stripped of office. Surrender or flee — the warrant is live.", 2);
     }
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     return true;
@@ -4472,7 +4443,8 @@
       S.attacksSeen = S.attacksDone | 0;
       const addressed = S.lastAddressDay >= d - 1;      // spoke since yesterday's tick
       if (p) {
-        p.scandal = clamp((p.scandal || 0) + (tyr - (p.scandal || 0)) * SCANDAL_PULL
+        const drift = (tyr - (p.scandal || 0)) * SCANDAL_PULL;                     // (nothing is forgotten while Congress sits over it)
+        p.scandal = clamp((p.scandal || 0) + (CBZ.removal && CBZ.removal.on() ? Math.max(0, drift) : drift)
           + attacksToday * SCANDAL_PER_ATTACK - (addressed ? SCANDAL_ADDRESS_RELIEF : 0), 0, 100);
       }
       const scandal = (p && p.scandal) || 0;
@@ -4480,34 +4452,9 @@
       const Pol = CBZ.politics;
       const chamber = !!(Pol && Pol.congress && Pol.congress() && !/dictator|fascis|junta|monarch|communis|anarch/.test(String(h.rec.govType || "")));
       const bad = scandal >= IMPEACH_SCANDAL || (approval < IMPEACH_APPROVAL && scandal >= IMPEACH_SCANDAL_LO) || (chamber && Pol.wantsImpeachment());
-      if (bad && S.impeachDay == null) {
-        S.impeachDay = d + 2;
-        emitEvent("impeach", { day: S.impeachDay, scandal: scandal, approval: approval });
-        orders("Chief of Staff", "They've filed articles, sir. The Senate votes " + inWords(2) + ".", 2);
-      } else if (S.impeachDay != null && !bad) {
-        S.impeachDay = null;
-        news("The impeachment collapses, the scandal went quiet before the vote.");
-      } else if (S.impeachDay != null && d < S.impeachDay) {
-        orders("Chief of Staff", "The impeachment vote is " + inWords(S.impeachDay - d) + ", sir. Talk to the country.", 2);
-      } else if (S.impeachDay != null && d >= S.impeachDay && chamber && !Pol.vote("impeach").pass) {
-        // THE SENATE ACQUITS: two thirds never came
-        const v = Pol.vote("impeach");
-        S.impeachDay = null;
-        emitEvent("vote", { kind: "impeach", pass: false, yes: v.yes, no: v.no, headline: "The Senate acquits the President, " + v.yes + " to " + v.no, cat: "POLITICS" });
-      } else if (S.impeachDay != null && d >= S.impeachDay) {
-        // CONVICTED. The seat moves through the record's own fields (the
-        // same holder/vacuum bookkeeping regimes' restoration writes), the
-        // stand-down is statecraft's own holds()-went-null sweeper, and the
-        // snap election is elections.js's own vacuum path.
-        S.impeachDay = null; S.impeached = true;
-        const rec = h.rec;
-        rec.office.holder = rec.office.deputy || null;
-        rec.office.deputy = null;
-        rec.vacuum = rec.office.holder ? null : d;      // the Vice President has it: no vacuum
-        S.arrestArmed = true; S.arrestT = 0; S.arrestWhy = "Corruption in office";
-        reportWarrant(S, "Senate votes to convict and remove impeached president");
-        orders("Marshals Service", "You have " + ARREST_GRACE_SEC + " seconds to surrender at the Mansion. Cross the border and you are a fugitive instead.", 2);
-      }
+      const Rm = CBZ.removal, q = Rm && Rm.state();
+      if (Rm && chamber && bad && !q) Rm.open("abuse");
+      else if (q && q.why === "abuse" && !bad) Rm.close("Impeachment effort stalls in committee", "Lawmakers say they no longer have the votes");
     } else if (S.wasPresident && S.lastSeatId && CBZ.polity && CBZ.polity.get) {
       // THE JUNTA'S KNOCK — civilwar's coup stamped a "junta general" onto
       // the seat you held. Deposed presidents get arrested or get out.
@@ -4813,7 +4760,7 @@
     const p = { victim: victim, how: o.how || null, why: o.why || null, successor: successor, day: day() };
     emitEvent("ousted", p);
     emitEvent("succession", { successor: successor, day: day() });
-    onAir(victim.name + " is out of office", { kind: "breaking" });
+    onAir(o.headline || victim.name + " is out of office", { kind: "breaking" });
     if (successor.how === "junta") onAir("The army has taken the capital. " + successor.name + " speaks for the nation.", { kind: "breaking" });      // (a Vice President's oath: president_office.js says it, on "succession")
     if (wasPlayer && CBZ.campaignUI && CBZ.campaignUI.takeover) {
       setTimeout(function () {
@@ -4893,7 +4840,8 @@
       runsBlocked: S.runsBlocked | 0, runsThrough: S.runsThrough | 0,
       intelKnown: !!S.intelKnown,
       raidsOrdered: S.raidsOrdered | 0, raidsWon: S.raidsWon | 0, raidsLost: S.raidsLost | 0,
-      impeachDay: S.impeachDay, impeached: !!S.impeached,
+      trial: S.trial ? JSON.parse(JSON.stringify(S.trial)) : null, impeached: !!S.impeached,
+      warrant: S.arrestArmed ? { t: S.arrestT, why: S.arrestWhy } : null,
       wasPresident: !!S.wasPresident, lastSeatId: S.lastSeatId || null, sat: !!S.sat, outTold: !!S.outTold,
       terms: S.terms | 0, voteDay: S.voteDay, campaignFor: S.campaignFor,
       attacksSeen: S.attacksSeen | 0,
@@ -4918,7 +4866,8 @@
     S.attacksDone = obj.attacksDone | 0; S.runsBlocked = obj.runsBlocked | 0; S.runsThrough = obj.runsThrough | 0;
     S.intelKnown = !!obj.intelKnown;
     S.raidsOrdered = obj.raidsOrdered | 0; S.raidsWon = obj.raidsWon | 0; S.raidsLost = obj.raidsLost | 0;
-    S.impeachDay = obj.impeachDay != null ? obj.impeachDay : null;
+    S.trial = obj.trial && typeof obj.trial === "object" ? obj.trial : null;
+    if (obj.warrant) { S.arrestArmed = true; S.arrestT = +obj.warrant.t || 0; S.arrestWhy = obj.warrant.why || null; }
     S.impeached = !!obj.impeached;
     S.wasPresident = !!obj.wasPresident; S.lastSeatId = obj.lastSeatId || null; S.sat = !!obj.sat; S.outTold = !!obj.outTold;
     S.terms = obj.terms | 0;
@@ -5178,11 +5127,15 @@
       if (S.arrestArmed) return false;
       S.arrestArmed = true; S.arrestT = 0; S.arrestWhy = why || "Crimes in office"; S.arrestTitle = title || null;
       if (impeached) S.impeached = true;
-      reportWarrant(S, impeached ? "Senate votes to convict and remove impeached president" : "Warrant issued for former president’s arrest");
+      reportWarrant(S, "Warrant issued for former president's arrest");
       if (!S.lastSeatId) { const h = seat(); if (h) S.lastSeatId = h.id; }
-      orders("Marshals Service", "You have " + ARREST_GRACE_SEC + " seconds to surrender. Cross the border and you are a fugitive instead.", 2);
+      text("Your lawyer", "There's a warrant out for you. If you want to do this quietly, walk into any precinct and call me from there, and I'll have you in front of a judge tonight. Otherwise they come looking for you, and it won't be long. Don't leave the country. It makes everything harder.");
       return true;
     },
+    // the case against him lives in this record (city/removal.js); what adds up before there is one; and that it was Congress or the Cabinet
+    trial: function (v) { const S = st(); if (v !== undefined) { S.trial = v; if (!v) S.priors = 0; } return S.trial || null; },
+    priors: function (n) { const S = st(); return (S.priors = (S.priors || 0) + (n || 0)); },
+    impeached: function () { st().impeached = true; },
   };
   CBZ.presidencyReset = reset;
 })();

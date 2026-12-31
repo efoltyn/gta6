@@ -1047,7 +1047,7 @@
     if (!t.dead) { t.dead = true; t.hp = 0; }
     // an agent's shot on the President's word is the President's bill
     if (L && j.opts.owner === "president" && CBZ.cityOrders2 && CBZ.cityOrders2.billKill) safe(function () { CBZ.cityOrders2.billKill(t); });
-    else if (L && j.opts.owner === "player" && CBZ.cityCrime) safe(function () { CBZ.cityCrime(250, { x: t.pos.x, z: t.pos.z, type: "murder" }); });
+    else if (L && j.opts.owner === "player" && CBZ.cityCrime) safe(function () { CBZ.cityCrime(250, { x: t.pos.x, z: t.pos.z, type: "murder", victim: t }); });
     finish(j, "dead");
     return true;
   }

@@ -45,7 +45,7 @@
         return o.length?o:null;},
       reach:()=>3.6,dot:()=>-.1,name:r=>r.who==="her"?"Honora Vane":"",
       verbs:[
-        {id:"vane-safe",slot:"q",prio:12,bad:true,label:()=>"Demand money",canShow:r=>r.who==="her"&&!!sf&&!sf.open&&!sf.told&&D.safe>0,onSelect:r=>{D.heard=true;save();if(!(C.cityHasGun&&C.cityHasGun())){say(r.ped,"From you? Get out, boy.",3);return;}say(r.ped,"The library. Take it and go.",3.6);sf.told=true;}},
+        {id:"vane-safe",slot:"q",prio:12,bad:true,label:()=>"Demand money",canShow:r=>r.who==="her"&&!!sf&&!sf.open&&!sf.told&&D.safe>0,onSelect:r=>{D.heard=true;save();if(!(C.cityHasGun&&C.cityHasGun())){say(r.ped,"I don't take threats from you. Get out of my house.",3);return;}say(r.ped,"It's in the library. Take it and go.",3.6);sf.told=true;}},
         {id:"vane-take",slot:"e",prio:10,bad:true,label:r=>r.what==="silver"?"Take silver":r.what==="jewels"?"Take pearls":"Take painting",canShow:r=>r.who==="take",onSelect:r=>{P.taken(r.what);add(GOODS[r.what][0],1);if(C.cityCrime){try{C.cityCrime(140,{x:C.player.pos.x,z:C.player.pos.z,type:"burglary"});}catch(e){}}redraw(r.what);}},
       ]});
   }
@@ -61,12 +61,12 @@
     if(m&&m.dead&&!D.gone){D.gone={why:m._pHitT!=null?"killed":"died",day:day()};save();if(P.lost)P.lost(D.gone);}
     const inside=p.pos.x>H.x0&&p.pos.x<H.x1&&p.pos.z>H.z0&&p.pos.z<H.z1,gun=!!(C.cityHasGun&&C.cityHasGun()),dist=m&&!m.dead?Math.hypot(m.pos.x-p.pos.x,m.pos.z-p.pos.z):99,level=m&&Math.abs((m.pos.y||0)-(p.pos.y||0))<1.8;
     // by day somebody of the house sees a man who has asked nobody, with her things in his hands
-    if(d.staff&&inside&&D.fresh.length&&!D.seen)for(const k in L.staff){const s=L.staff[k];if(s&&!s.dead&&Math.hypot(s.pos.x-p.pos.x,s.pos.z-p.pos.z)<9){D.seen=true;say(s,"What have you got there? Madam! MADAM!");if(C.cityRaiseStars)try{C.cityRaiseStars(2,"burglary");}catch(e){}break;}}
+    if(d.staff&&inside&&D.fresh.length&&!D.seen)for(const k in L.staff){const s=L.staff[k];if(s&&!s.dead&&Math.hypot(s.pos.x-p.pos.x,s.pos.z-p.pos.z)<9){D.seen=true;say(s,"What are you doing with that? Mrs. Vane! MRS. VANE!");if(C.cityRaiseStars)try{C.cityRaiseStars(2,"burglary");}catch(e){}break;}}
     // (nobody has asked him in: a word, and after half a minute the police)
     if(!d.staff||!inside)out=0;else{let s=null;for(const k in L.staff){const q=L.staff[k];if(q&&!q.dead&&!q.rage&&Math.hypot(q.pos.x-p.pos.x,q.pos.z-p.pos.z)<9)s=q;}
-      if(s||out>0){if(!out&&s)say(s,"This is a private house. Out.",3);out+=t;if(out>30&&out<1e6){out=1e6;D.seen=true;if(s)say(s,"The police are on their way.",3);if(C.cityCrime){try{C.cityCrime(40,{x:p.pos.x,z:p.pos.z,type:"trespass",instant:true});}catch(e){}}}}}
+      if(s||out>0){if(!out&&s)say(s,"This is a private home. You need to leave.",3);out+=t;if(out>30&&out<1e6){out=1e6;D.seen=true;if(s)say(s,"I've called the police. They're on their way.",3);if(C.cityCrime){try{C.cityCrime(40,{x:p.pos.x,z:p.pos.z,type:"trespass",instant:true});}catch(e){}}}}}
     if(!m||m.dead||m._gone||!level||!inside||d.she==="bed"||dist>(d.walk?7.5:6))return;
-    if(gun&&dist<5&&!L.old){L.old=1;say(m,"Put that away, boy. I am eighty-one.");}
+    if(gun&&dist<5&&!L.old){L.old=1;say(m,"Put that gun away. I'm eighty-one years old.");}
     // she is alone, and there is somebody in the house
     if(d.alone&&L.heardOn!==day()){L.heardOn=day();D.heard=true;say(m,"Who's there? Take what you want and go.",4);save();}
   };
@@ -74,15 +74,15 @@
   // ---- half past six: they come over the causeway and find it
   function morning(ev){
     const where=C.player.pos,west=WEST.some(i=>{const q=F.places[i];return Math.abs(where.x-q[1])<500&&Math.abs(where.z-q[2])<500;});
-    if(ev==="dead")note("Westhaven has its flags at half-mast. Honora Vane was found this morning.",6);
-    else if(ev==="known")note("Somebody robbed Honora Vane in the night, and the west has his description.",5.5);
-    else note("Honora Vane's house has been robbed. In Westhaven they talk of nothing else.",5);
+    if(ev==="dead")note("Honora Vane, 81, was found dead in her Westhaven home this morning. Police say she was murdered.",6);
+    else if(ev==="known")note("Honora Vane was robbed in her home last night. Police have released a description of the suspect.",5.5);
+    else note("Honora Vane's house in Westhaven was robbed last night. Police have no suspects.",5);
     if(west&&ev!=="robbed"&&C.cityRaiseStars)try{C.cityRaiseStars(ev==="dead"?3:2,"robbery");}catch(e){}save();
   }
   // ---- the west: no service, and a sheriff who knows the face
   let wrapped=false,look=0,told=-1;
   const west=v=>{const l=v&&v.vendor;if(!l)return false;for(const i of WEST){const T=F.towns&&F.towns[i];if(T&&T.shops&&T.shops.includes(l))return true;}return false;};
-  P.refuses=v=>{if(!P.shunned(D,day())||!west(v))return false;const n=(C.now||0);if(!v._vaneSaid||n-v._vaneSaid>6000){v._vaneSaid=n||1;say(v,D.wrong.dead?"She paid for my mother's burial. Get out of my shop.":"Not to you. Not after the Vane house.");}return true;};
+  P.refuses=v=>{if(!P.shunned(D,day())||!west(v))return false;const n=(C.now||0);if(!v._vaneSaid||n-v._vaneSaid>6000){v._vaneSaid=n||1;say(v,D.wrong.dead?"She paid for my mother's funeral, you son of a bitch. Get out of my store.":"I heard what you did at the Vane house. I'm not selling you anything.");}return true;};
   if(C.onUpdate)C.onUpdate(41.871,dt=>{
     if(!wrapped&&typeof C.cityVendorRefuses==="function"){wrapped=true;const was=C.cityVendorRefuses,f=v=>was(v)||P.refuses(v);for(const k in was)f[k]=was[k];C.cityVendorRefuses=f;}
     if((look-=dt||0)>0)return;look=2;if(!at&&P.life)build();if(!L||!at)return;const p=C.player&&C.player.pos,d=day(),h=C.cityHour?C.cityHour():12;if(!p)return;
@@ -91,6 +91,6 @@
     if(g.mode&&g.mode!=="city"||!P.shunned(D,d)||(g.wanted|0)>0||g.cityMasked)return;
     if(!WEST.some(i=>{const q=F.places[i];return Math.abs(p.x-q[1])<300&&Math.abs(p.z-q[2])<300;}))return;
     // a deputy who has him in sight does not wait for a second look
-    const see=C.brain&&C.brain.perception&&C.brain.perception.sees,a=C.city&&C.city.playerActor;if(!see||!a)return;for(const c of C.cityCops||[])if(!c.dead&&Math.abs(c.pos.x-p.x)<45&&Math.abs(c.pos.z-p.z)<45&&see(c,a,{range:32,fovHalf:1.3})){if(told!==d){told=d;say(c,D.wrong.dead?"That's him. That's the one who killed the old lady!":"You. The Vane house. Don't you move!");}if(C.cityRaiseStars)try{C.cityRaiseStars(D.wrong.dead?3:2,"robbery");}catch(e){}break;}
+    const see=C.brain&&C.brain.perception&&C.brain.perception.sees,a=C.city&&C.city.playerActor;if(!see||!a)return;for(const c of C.cityCops||[])if(!c.dead&&Math.abs(c.pos.x-p.x)<45&&Math.abs(c.pos.z-p.z)<45&&see(c,a,{range:32,fovHalf:1.3})){if(told!==d){told=d;say(c,D.wrong.dead?"That's him. That's the one who killed the old lady!":"Hey! You're wanted for the Vane murder! Don't move!");}if(C.cityRaiseStars)try{C.cityRaiseStars(D.wrong.dead?3:2,"robbery");}catch(e){}break;}
   });
 })(window.CBZ);

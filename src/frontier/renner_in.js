@@ -53,12 +53,12 @@
   function mend(L){const S=L.S;L.broken=false;L.gateShut=true;L.gateK=0;S.gate.rotation.z=0;S.gate.position.set(P.x+W.x1,0,P.z+P.gate.z);S.gate.updateMatrixWorld(true);C.colliderAdd&&C.colliderAdd(S.gateCol);}
 
   // ---- the alarm: every man of his is told, the dogs are let out
-  P.alarm=(by,line)=>{const L=P.life;if(!L)return;const fresh=!(L.alarm>0);L.alarm=45;L.pass=null;L.lastSeen={x:C.player.pos.x,z:C.player.pos.z};if(fresh){L.alarms=(L.alarms||0)+1;if(by)say(by,line||"In the grounds! There!");if(C.cityPostAlert)C.cityPostAlert(P.x,P.z,110);
+  P.alarm=(by,line)=>{const L=P.life;if(!L)return;const fresh=!(L.alarm>0);L.alarm=45;L.pass=null;L.lastSeen={x:C.player.pos.x,z:C.player.pos.z};if(fresh){L.alarms=(L.alarms||0)+1;if(by)say(by,line||"He's on the property! Over there!");if(C.cityPostAlert)C.cityPostAlert(P.x,P.z,110);
     // (the ones at the screens and the cards get up)
     for(const q of men)if(q._renner&&!q._post&&!q.dead&&!(q.ko>0)){try{if(C.propStand&&(q._propSeat||q._propBed))C.propStand(q);}catch(e){}q.staffPost=null;q.rage=me();q.state="fight";q.alarmed=12;}
     if(P.onAlarm)P.onAlarm(L);}};
   P.threat=(a,rec)=>{const L=P.life,p=me();if(!L||!(L.alarm>0)||!p||p.dead||C.player.dead)return null;const x=p.pos.x-P.x,z=p.pos.z-P.z;if(x<W.x0-45||x>W.x1+45||z<W.z0-45||z>W.z1+45)return null;const n=Math.hypot(p.pos.x-a.pos.x,p.pos.z-a.pos.z);return n<(L.seenBy===a?70:46)?p:null;};
-  const LINES={demand:["Stop there. Who let you in?","You are on the wrong side of the wall."],warn:["Out. The way you came.","Last time I say it."],show:["Hands where I see them. Walk.","Turn round. Walk."],showGun:["Put it down!","Drop it!"],act:["That's it."],comply:["Good. Don't come back."]};
+  const LINES={demand:["Stop there. Who let you in?","This is private property. You need to leave."],warn:["Get out of here, now.","I'm not going to tell you again."],show:["Keep your hands where I can see them and start walking.","Turn around and start walking."],showGun:["Put it down!","Drop it!"],act:["That's it."],comply:["Good. Don't come back."]};
   let lookT=0,menT=0;const men=[];
   P.watch=(L,d,t)=>{
     const p=C.player,a=me();if(!a||p.dead){L.alarm=0;return;}
@@ -78,7 +78,7 @@
     for(const q of men){
       if(q.dead||q.ko>0||q._ladder||q.surrender||q.state==="flee")continue;const n=Math.hypot(q.pos.x-p.pos.x,q.pos.z-p.pos.z);if(black&&n>3.4||n>range)continue;if(Math.abs((q.pos.y||0)-y)>2.6)continue;
       if(see(q,a,t,{range,fovHalf:q._renner?1.15:1.0,reason:1,speed:p.speed||0})<1)continue;
-      if(!q._renner){if(q._cried)continue;q._cried=1;say(q,q._rennerStaff==="cook"?"You! Out of my kitchen!":"There is a man in the house!");L.look=60;if(++L.cries>1||gun)P.alarm(q);else L.lastSeen={x:p.pos.x,z:p.pos.z};continue;}
+      if(!q._renner){if(q._cried)continue;q._cried=1;say(q,q._rennerStaff==="cook"?"You! Out of my kitchen!":"There's somebody in the house!");L.look=60;if(++L.cries>1||gun)P.alarm(q);else L.lastSeen={x:p.pos.x,z:p.pos.z};continue;}
       if(gun||L.shownOut>0||zone==="count"||/count|upstairs|den|guns/.test(zone)){P.alarm(q);return;}
       if(men.some(m=>m._ladder))continue;
       if(C.cityLadder)C.cityLadder.begin(q,"trespass",{armed:true,lines:LINES,inside:()=>!F.rennerMay(F.rennerZone(p.pos.x,p.pos.y||0,p.pos.z),L.pass&&L.pass.kind,P.now()),outDir:()=>{const x=P.x+W.x1+8-p.pos.x,z=P.z+P.gate.z-p.pos.z,l=Math.hypot(x,z)||1;return{x:x/l,z:z/l};},
@@ -99,13 +99,13 @@
       reach:r=>r.who==="gate"?5.4:2.6,dot:()=>-.2,name:r=>r.who==="gate"?C.cityPersonTitle&&C.cityPersonTitle(r.ped)||r.ped.name||"":"Kitchen door",
       verbs:[
         {id:"renner-expected",slot:"e",prio:9,label:()=>"Ask to enter",canShow:r=>r.who==="gate"&&!(P.life.pass&&P.life.pass.kind!=="kitchen"),onSelect:r=>{const L=P.life,d=P.now(),w=worn();
-          if(L.pass){P.openGate(12);return;}if(armed()){say(r.ped,"Not with that in your hand.");return;}
-          if(!d.partyNight){say(r.ped,d.away?"He is out. He is always out at this hour.":"Not by me you're not.");return;}if(!d.party){say(r.ped,d.n<20?"From eight. Come back dressed.":"It's over. Go home.");return;}
-          if((L.shownOut||0)>0){say(r.ped,"I know your face. No.");return;}if(!P.dressed(w)){say(r.ped,"In that? No.");return;}
-          L.pass={kind:"guest"};P.openGate(14);say(r.ped,"Good evening. Follow the lamps, on the left.");}},
+          if(L.pass){P.openGate(12);return;}if(armed()){say(r.ped,"You're not coming in here with a gun.");return;}
+          if(!d.partyNight){say(r.ped,d.away?"He's not here. He's in town every afternoon.":"Nobody gets in without an invitation.");return;}if(!d.party){say(r.ped,d.n<20?"The party starts at eight. You'll need to dress up.":"It's over. Go home.");return;}
+          if((L.shownOut||0)>0){say(r.ped,"No way. We already threw you out once.");return;}if(!P.dressed(w)){say(r.ped,"Dressed like that? No.");return;}
+          L.pass={kind:"guest"};P.openGate(14);say(r.ped,"Good evening. Follow the lights, the party's on your left.");}},
         {id:"renner-in",slot:"e",prio:9,label:()=>"Open gate",canShow:r=>r.who==="gate"&&!!P.life.pass&&P.life.pass.kind!=="kitchen",onSelect:()=>P.openGate(14)},
-        {id:"renner-whose",slot:"q",prio:7,label:()=>"Ask owner",canShow:r=>r.who==="gate"&&!(P.D&&P.D.book==="you"),onSelect:r=>{const d=P.now();say(r.ped,["Mr Renner's. Freight. Move along.",d.away?"He's in town till five. So move along.":"Somebody who likes it quiet.",d.partyNight?"There's a party tonight. Not for you.":"Private road, friend."][(C.dayCount?C.dayCount():0)%3]);}},
-        {id:"renner-delivery",slot:"e",prio:9,label:()=>"Deliver",canShow:r=>r.who==="door"&&!P.life.pass,onSelect:()=>{const L=P.life,d=P.now();if(!d.delivery){note(d.staff?"Nobody comes. Deliveries are let in at half past ten.":"Nobody comes. There is no light in the kitchen.",3);return;}if(armed()||!P.working(worn())){note("The cook looks through the bars at your clothes and shuts the hatch.",3);return;}L.pass={kind:"kitchen"};L.svcT=12;note("\"On the table. And wipe your feet.\"",3);}},
+        {id:"renner-whose",slot:"q",prio:7,label:()=>"Ask owner",canShow:r=>r.who==="gate"&&!(P.D&&P.D.book==="you"),onSelect:r=>{const d=P.now();say(r.ped,["This is Mr. Renner's house. Move along.",d.away?"He's not home until five. Move along.":"Somebody who doesn't want visitors.",d.partyNight?"There's a party tonight. Not for you.":"This is a private road, buddy."][(C.dayCount?C.dayCount():0)%3]);}},
+        {id:"renner-delivery",slot:"e",prio:9,label:()=>"Deliver",canShow:r=>r.who==="door"&&!P.life.pass,onSelect:()=>{const L=P.life,d=P.now();if(!d.delivery){note(d.staff?"Nobody answers. Deliveries come at 10:30 in the morning.":"Nobody answers. The kitchen's empty right now.",3);return;}if(armed()||!P.working(worn())){note("The cook takes one look at your clothes and won't let you in. You need work clothes.",3);return;}L.pass={kind:"kitchen"};L.svcT=12;note("\"Just put it on the table. And wipe your feet.\"",3);}},
       ]});
   }
   let clock=0;

@@ -117,10 +117,10 @@
     const what=F.portCargo(P.id,b,P.day);if(what!=="nothing"){P.gm.setMatrixAt(slot,at(P,b));P.gm.instanceMatrix.needsUpdate=true;}
     if(b.col){gone(b.col);const x0=P.x+b.x-BOX[0]/2,x1=x0+BOX[0],z0=P.z+b.z-BOX[2]/2,z1=z0+BOX[2],veh=P.im,far=b.door>0?[x0,x0+.12]:[x1-.12,x1];b.cols=[{minX:x0,maxX:x1,minZ:z0,maxZ:z0+.1,y0:0,y1:BOX[1],veh},{minX:x0,maxX:x1,minZ:z1-.1,maxZ:z1,y0:0,y1:BOX[1],veh},{minX:far[0],maxX:far[1],minZ:z0,maxZ:z1,y0:0,y1:BOX[1],veh}];if(b.high>1)b.cols.push({minX:x0,maxX:x1,minZ:z0,maxZ:z1,y0:BOX[1],y1:b.high*BOX[1],veh});if(what!=="nothing")b.cols.push({minX:b.door>0?x0:x1-6.6,maxX:b.door>0?x0+6.6:x1,minZ:z0,maxZ:z1,y0:0,y1:1.2,veh});b.cols.forEach(solid);b.col=null;if(C.markCollidersDirty)C.markCollidersDirty();}
     if(quiet)return what;
-    const q=GOODS[what],E=C.cityEcon,e=end(P,b);let say="Tile. Twelve metres of bathroom tile.";
-    if(what==="paper")say="Copier paper, floor to roof.";else if(what==="nothing")say="Empty. Swept out clean.";
+    const q=GOODS[what],E=C.cityEcon,e=end(P,b);let say="It's full of bathroom tile.";
+    if(what==="paper")say="It's packed with printer paper.";else if(what==="nothing")say="It's empty.";
     else if(q&&E&&E.add){const n=q[1]+Math.floor(H(b.x,b.z+P.day,P.id+91)*(q[2]-q[1]+1));{                                       // (in boxes of three, out of the doors: it is carried from here, or driven)
-      let k=0;const L=C.loads;if(L)for(let m=n;m>0;m-=3,k++){const w=L.put(e.x+(k%2?.34:-.34)*1,.02+(k/2|0)*L.H,e.z+.5*(k%2?1:-1)*0,{w:q[0],q:Math.min(3,m),how:"carton"},{rot:.1*k});if(!w)break;}if(!k)E.add(q[0],n);say=n+" × "+q[0]+(k?", in "+(k>1?k+" boxes.":"one box."):".");}if(what==="powder")say+=" Somebody will miss that.";if(C.sfx)C.sfx("coin");}
+      let k=0;const L=C.loads;if(L)for(let m=n;m>0;m-=3,k++){const w=L.put(e.x+(k%2?.34:-.34)*1,.02+(k/2|0)*L.H,e.z+.5*(k%2?1:-1)*0,{w:q[0],q:Math.min(3,m),how:"carton"},{rot:.1*k});if(!w)break;}if(!k)E.add(q[0],n);say=n+" × "+q[0]+(k?", in "+(k>1?k+" boxes.":"one box."):".");}if(what==="powder")say+=" Somebody's going to come looking for that.";if(C.sfx)C.sfx("coin");}
     if(C.city?.note)C.city.note(say,3);if(C.cityCrime){try{C.cityCrime(q?70:35,{x:e.x,z:e.z,type:"burglary"});}catch(err){}}if(C.cityHudDirty)C.cityHudDirty();if(P.tip===b)P.tip=null;return what;
   };
   F.portTip=P=>{let best=null,bv=0;const V={powder:5,watches:4,laptops:3,phones:2,shoes:1};for(const b of P.B){if(b.level||b.open)continue;const v=V[F.portCargo(P.id,b,P.day)]||0;if(v>bv){bv=v;best=b;}}return best;};
@@ -131,8 +131,8 @@
     F.fixtures({id:"portbox",kind:"portbox",prio:8,
       list:(ctx,px,pz)=>{const o=[];for(const P of PORTS){if(!near(P,px,pz))continue;for(const b of P.B){if(b.level)break;if(b.open)continue;const e=end(P,b);if(Math.abs(e.x-px)<3&&Math.abs(e.z-pz)<3)o.push({P,b,x:e.x,y:1,z:e.z});}const c=P.clerk&&P.clerk.ped;if(c&&!c.dead&&!(c.ko>0)&&Math.hypot(c.pos.x-px,c.pos.z-pz)<4)o.push({P,clerk:c,ped:c,x:c.pos.x,y:1,z:c.pos.z});}return o.length?o:null;},
       reach:()=>2.4,dot:()=>-1,name:r=>r.clerk?"Tally clerk":"Sealed container",
-      verbs:[{id:"port-break",slot:"e",prio:9,label:()=>"Break the seal",canShow:r=>!!r.b&&!job,onSelect:r=>{job={P:r.P,b:r.b,t:0};if(C.city?.note)C.city.note("Working the seal. Stay by the doors.",2);}},
-        {id:"port-tip",slot:"e",prio:9,label:()=>"Buy tip "+money(FEE),canShow:r=>!!r.clerk&&!r.P.tip&&(g.cash||0)>=FEE,onSelect:r=>{const b=F.portTip(r.P);if(!b){C.city.note("Nothing worth your time on the quay today.",2.6);return;}if(C.city.spend?!C.city.spend(FEE):!(g.cash>=FEE&&((g.cash-=FEE),true)))return;r.P.tip=b;C.city.note(where(r.P,b)+" You didn't hear it from me.",7);}},
+      verbs:[{id:"port-break",slot:"e",prio:9,label:()=>"Break the seal",canShow:r=>!!r.b&&!job,onSelect:r=>{job={P:r.P,b:r.b,t:0};if(C.city?.note)C.city.note("Breaking the seal. Stay by the doors.",2);}},
+        {id:"port-tip",slot:"e",prio:9,label:()=>"Buy tip "+money(FEE),canShow:r=>!!r.clerk&&!r.P.tip&&(g.cash||0)>=FEE,onSelect:r=>{const b=F.portTip(r.P);if(!b){C.city.note("There's nothing good in today. Try me tomorrow.",2.6);return;}if(C.city.spend?!C.city.spend(FEE):!(g.cash>=FEE&&((g.cash-=FEE),true)))return;r.P.tip=b;C.city.note(where(r.P,b)+" You didn't hear it from me.",7);}},
         {id:"port-again",slot:"e",prio:8,label:()=>"Ask again",canShow:r=>!!r.clerk&&!!r.P.tip,onSelect:r=>C.city.note(where(r.P,r.P.tip),6)}]});
   }
   const ease=t=>t*t*(3-2*t),leg=(t,a,b)=>ease(Math.max(0,Math.min(1,(t-a)/(b-a))));

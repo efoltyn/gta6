@@ -94,10 +94,10 @@
   const cut=(l,k)=>{const o={};for(const q in l)o[q]=round(l[q]*k);return o;};
   function land(j,l){
     if(j.st==="done"||j.st==="lost")return;j.st="done";j.end=day();l=l||j.load;give(j.b,l,j.a);Q.sour(j.b,j.a,j.gift?6:3);tell("landed",{j,load:l});
-    if(H(j.id,1,0xa54)<.5)heard(j.id,j.b,"Long boxes from "+short(j.a)+" at the base last night. My cousin helped to carry. He counted, then he stopped counting.");save();}
+    if(H(j.id,1,0xa54)<.5)heard(j.id,j.b,"The army got a big shipment of guns from "+short(j.a)+" last night. My cousin helped unload it.");save();}
   function lose(j,who,l){
     if(j.st==="done"||j.st==="lost")return;j.st="lost";j.end=day();j.who=who;l=l||j.load;if(who!=null&&who!=="you"&&!none(l))give(who,l,j.a);const n=whoName(who);
-    wire(who==null||who==="you"?"A load of "+NAME[j.kind]+" from "+short(j.a)+" to "+short(j.b)+" is gone.":typeof who==="number"?short(who)+" has taken a load of "+NAME[j.kind]+" that was meant for "+short(j.b)+".":n[0].toUpperCase()+n.slice(1)+" have taken a load of "+NAME[j.kind]+" on the road to "+short(j.b)+".");
+    wire(who==null||who==="you"?"A shipment of "+NAME[j.kind]+" from "+short(j.a)+" to "+short(j.b)+" has gone missing.":typeof who==="number"?short(who)+" has seized a shipment of "+NAME[j.kind]+" headed for "+short(j.b)+".":n[0].toUpperCase()+n.slice(1)+" have hijacked a shipment of "+NAME[j.kind]+" on its way to "+short(j.b)+".");
     if(typeof who==="number"){Q.sour(j.b,who,-14);Q.sour(j.a,who,-10);}
     if(!j.gift)Q.sour(j.b,j.a,-4);tell("lost",{j,who,load:l});save();}
 
@@ -106,7 +106,7 @@
   function roll(){
     for(const j of book().j){if(j.st==="wait"&&!j.by&&now()>=j.t0){j.st="road";j.t0=now();const q=thief(j,1);if(q&&H(j.id,j.b,0xa55)<.62)j.trap={at:.25+H(j.id,5,0xa56)*.5,who:q.who,kind:q.kind};}
       if(j.st!=="road"||j.real)continue;const k=(now()-j.t0)/j.days;
-      if(j.trap&&k>=j.trap.at){const w=j.trap,guard=min(.5,.18+Q.size(j.a,"base")*.09);delete j.trap;if(H(j.id,7,0xa57)>guard){lose(j,w.who,cut(j.load,.6+H(j.id,8,0xa58)*.4));continue;}if(H(j.id,9,0xa59)<.6)heard(j.id,j.b,"They shot at the lorry from "+short(j.a)+". It came anyway. You could see the light through it.");}
+      if(j.trap&&k>=j.trap.at){const w=j.trap,guard=min(.5,.18+Q.size(j.a,"base")*.09);delete j.trap;if(H(j.id,7,0xa57)>guard){lose(j,w.who,cut(j.load,.6+H(j.id,8,0xa58)*.4));continue;}if(H(j.id,9,0xa59)<.6)heard(j.id,j.b,"Somebody tried to hijack that army truck from "+short(j.a)+". It made it here, but it was full of holes.");}
       if(k>=1)land(j);}}
   // the others, each morning: a friend at war first, then whoever pays and is liked
   function day_(){
@@ -116,7 +116,7 @@
 
   // ---------------------------------------------------------------- the two words of a ruler
   const PRICE={guns:18e3,techs:24e3,tanks:42e3};
-  const sellable=(a,b)=>M.foe(a)===b?"We are at war.":!Q.allied(a,b)&&!(M.trades(a,b)&&Q.likes(a,b)>=8)?"They buy such things from friends.":Q.money(b)<PRICE.guns*1.2?"They cannot pay.":book().j.some(j=>j.a===a&&j.b===b&&/wait|road|you/.test(j.st))?"One load is on its way to them already.":"";
+  const sellable=(a,b)=>M.foe(a)===b?"We're at war with them.":!Q.allied(a,b)&&!(M.trades(a,b)&&Q.likes(a,b)>=8)?"They don't trust us enough to buy weapons from us.":Q.money(b)<PRICE.guns*1.2?"They can't afford it.":book().j.some(j=>j.a===a&&j.b===b&&/wait|road|you/.test(j.st))?"We've already got a shipment on its way to them.":"";
   const kindFor=(a,b)=>{const h=H(a*7+b,day(),0xa5c);return Q.money(b)>PRICE.tanks*1.3&&h<.14&&Q.size(a,"base")>1?"tanks":Q.money(b)>PRICE.techs*1.3&&h<.42?"techs":"guns";};
   function sell(a,b,kind){if(sellable(a,b)!=="")return null;kind=kind||kindFor(a,b);if(!Q.pay(b,PRICE[kind]))return null;Q.earn(a,PRICE[kind]);const e=M.foe(b);if(e>=0&&e!==a)Q.sour(e,a,-11);const j=order(a,b,{kind});if(e>=0||kind!=="guns"||H(j.id,2,0xa5d)<.4)wire(short(a)+" sells "+NAME[kind]+" to "+short(b)+".");return j;}
 

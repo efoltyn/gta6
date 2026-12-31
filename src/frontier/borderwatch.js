@@ -52,7 +52,7 @@
       if(lvl==="wave"&&O)O.stir(i,b==null?14:8,"open","WHO GUARDS US","the open border");else if(O)O.ease(i,"open");}
     if(o.entry){const shut=o.entry==="closed",war=b!=null&&F.atWar(i,b);for(const q of near)Q.sour(q,i,shut?-9:o.entry==="permit"?-4:o.entry==="open"?6:0);if(O){if(shut&&!war)O.stir(i,b==null?16:7,"shut","OPEN THE BORDER","the closed border");else O.ease(i,"shut");}}
     TOW.sig="";save();return word(i,b,Object.assign({},o,{lvl}));}
-  const DO={wave:"Nobody is stopped at the border",back:"The guards turn back ",hold:"The guards arrest ",shoot:"The guards shoot "},IN={open:"The border is open",standard:"Passports are checked",fee:"Everybody pays at the border",permit:"Nobody comes in without a visa",closed:"The border is closed"};
+  const DO={wave:"Nobody is stopped at the border",back:"The guards turn back ",hold:"The guards arrest ",shoot:"The guards shoot "},IN={open:"The border is open",standard:"Passports are checked",fee:"Everybody pays to get in",permit:"Nobody comes in without a visa",closed:"The border is closed"};
   function word(i,b,o){const L_=[];if(o.entry)L_.push(IN[o.entry]+(b==null?"":o.entry==="open"||o.entry==="closed"?" to "+short(b):" for people from "+short(b)));let l=o.lvl;if(!l&&o.step&&i>=0)l=LV[clamp(0,3,LV.indexOf(level(i,b))+o.step)];if(l)L_.push(l==="wave"?(o.entry==="open"?"":DO.wave+(b==null?"":" with "+short(b))):DO[l]+WHO(b));if(o.men)L_.push(o.men>0?"More men at the border":"Fewer men at the border");return L_.filter(Boolean).join(". ");}
 
   // ================================================================ somebody has walked over
@@ -66,13 +66,13 @@
     if(LIVE.length>(phone?1:3))return null;const q=spotOf(T);if(!q)return null;T.x=q.x;T.z=q.z;T.st="seen?";T.t=0;T.roll=1.5;T.tick=0;LIVE.push(T);return T;}
   // who has eyes there: a tower, the men at the post, or somebody with a pair of glasses on the ridge
   function spotted(T,q){
-    const t=TOW.men.find(m=>ok(m.p)&&m.by===T.i&&D(m,q)<(dark()?70:135));if(t){say(t.p,T.lvl==="shoot"?"You there! Stand still!":"Hey! You down there!",2.6);return true;}
+    const t=TOW.men.find(m=>ok(m.p)&&m.by===T.i&&D(m,q)<(dark()?70:135));if(t){say(t.p,T.lvl==="shoot"?"Hey, you! Stop right there!":"Hey! You down there!",2.6);return true;}
     for(const p of F.borderGates())if(D({x:p.X,z:p.Z},q)<(dark()?70:120)&&p.men.some(m=>ok(m)))return true;return H(round(q.x),round(q.z),floor(performance.now()/1000)&1023)<(.10+.11*men(T.i))*(dark()?.7:1)*(rides(T)?1.4:1);}
   function patrol(T,q){
     const v=V();if(!v)return false;const h0=atan2(q.x-T.x,q.z-T.z);for(let k=0;k<9;k++){const a=h0+(k%2?1:-1)*((k+1)>>1)*.5+(H(T.n=(T.n||0)+1,k,0xb0)-.5)*.4,d=(phone?125:165)+(k%3)*28,x=q.x+sin(a)*d,z=q.z+cos(a)*d;if(Q.head(L.at(x,z))!==T.i||!free(x,z)||!unseen(x,z)||C.npcMintSafe&&!C.npcMintSafe(x,z,60))continue;
       const r=v.rig(T.i,{x,z},atan2(q.x-x,q.z-z),{gun:T.lvl==="shoot"||men(T.i)>2?1:0,men:phone?3:4,k});if(!r)continue;T.r=r;T.hp=sum(r);return true;}return false;}
   const sum=r=>r.crew.reduce((s,m)=>s+(m&&!m.dead?m.hp||0:0),0),team=T=>T.r?V().live(T.r):[],afoot=T=>team(T).filter(m=>!V().sits(m));
-  const CALL={back:["That's far enough. Turn round.","No papers, no entry. Back the way you came."],hold:["Stop right there! Hands!","Hands up! You're on the wrong side of the line."],shoot:["Halt! Halt or we shoot!","Stand still! One more step and we fire!"]};
+  const CALL={back:["That's far enough. Turn around.","You can't come in without papers. Go back."],hold:["Stop right there! Hands!","Hands up! You're on the wrong side of the line."],shoot:["Stop! Stop or we'll shoot!","Don't move! One more step and we'll shoot!"]};
   function step(T,dt){
     T.t+=dt;const q=spotOf(T),v=V();if(!q||off(T)){stop(T,T.net==null&&!T.group&&P().dead?"dead":T.group?"dead":"");return;}
     const at=L.at(q.x,q.z),out=at<0||at>=N||Q.head(at)!==T.i;if(out){T.out=(T.out||0)+dt;if(T.out>(T.lvl==="shoot"&&T.st==="fire"?6:1.5)&&L.edge(q.x,q.z)>(T.lvl==="shoot"?45:4)){stop(T,"left");return;}}else T.out=0;
@@ -86,7 +86,7 @@
     if(T.st==="call"){
       // they come at him at a run, spread out, rifles up; for the cuffs one of them comes all the way
       afoot(T).forEach((x,k)=>{if(x.rage||x._cbzArc||x._seizing)return;const a=atan2(x.pos.x-q.x,x.pos.z-q.z)+(k-1)*.012,d=D(x.pos,q),w=T.lvl==="hold"&&k===0&&!T.group?(T.t>4.5||C.playerChar&&C.playerChar.handsUp||T.net!=null?.95:2.6):6+k*1.3,hx=q.x+sin(a)*w,hz=q.z+cos(a)*w;jog(x,hx,hz,d>w+7?3.7:d>w+.3?1.9:0,atan2(q.x-x.pos.x,q.z-x.pos.z));if(!x._up){x._up=1;if(C.actorHolster)safe(()=>C.actorHolster(x,false));}x.poseAimBack=d<34&&!(w<1&&d<3.4);});
-      if(T.lvl==="back"){if(T.group){if(T.t>5)group.back(T);if(T.t>6)stop(T,"back");return;}if(out)return;const far=hypot(q.x-T.x,q.z-T.z);if(T.d0==null)T.d0=L.edge(q.x,q.z);if(T.t>16&&L.edge(q.x,q.z)>T.d0-6||T.t>7&&L.edge(q.x,q.z)>T.d0+34||far>400){T.lvl="hold";T.t=0;const s="That was the wrong way. On your knees!";say(m[0],s,3);tells(T,s);}return;}
+      if(T.lvl==="back"){if(T.group){if(T.t>5)group.back(T);if(T.t>6)stop(T,"back");return;}if(out)return;const far=hypot(q.x-T.x,q.z-T.z);if(T.d0==null)T.d0=L.edge(q.x,q.z);if(T.t>16&&L.edge(q.x,q.z)>T.d0-6||T.t>7&&L.edge(q.x,q.z)>T.d0+34||far>400){T.lvl="hold";T.t=0;const s="Get on your knees! Hands on your head!";say(m[0],s,3);tells(T,s);}return;}
       if(T.lvl==="hold"){if(T.group){group.held(T,dt);return;}cuffs(T,q,dt);return;}
       if(T.t>2.8){T.st="fire";T.t=0;if(T.group)group.run(T);}return;}
     if(T.st==="fire"){
@@ -117,11 +117,11 @@
   const got=T=>{const k=LIVE.indexOf(T);if(k>=0)LIVE.splice(k,1);T.st="done";note(T,"held");for(const x of afoot(T)){x.poseAimBack=false;x.moveOrder=null;}setTimeout(()=>leave(T),30000);};
   function leave(T){const v=V();if(!T.r)return;for(const m of team(T)){m.rage=null;m.poseAimBack=false;m.moveOrder=null;m._up=0;}const c=T.r.car;if(!c.dead&&!c.player){for(const m of afoot(T))if(D(m.pos,c.pos)<24)v.aboard(T.r,m,!v.driver(T.r)?"driver":m._role==="driver"?"shotgun":m._role);if(v.driver(T.r)){const p=home(T.i);if(p)v.go(c,p,15);}}v.leave(T.r,null);T.r=null;}
   const home=i=>{const b=F.bases&&F.bases[i];return b&&b.gate?{x:b.gate.x,z:b.gate.z}:F.places[i]?{x:F.places[i][1],z:F.places[i][2]}:null;};
-  function stop(T,why){const k=LIVE.indexOf(T);if(k>=0)LIVE.splice(k,1);if(why==="dead")note(T,"shot");else if(why==="back"||why==="left"&&T.r)note(T,"back");else if(why==="beaten"){wire("A patrol of "+short(T.i)+" did not come back from the border with "+short(T.from)+".");Q.sour(T.i,T.from,-10);}if(T.r)leave(T);if(T.group)group.done(T,why);}
+  function stop(T,why){const k=LIVE.indexOf(T);if(k>=0)LIVE.splice(k,1);if(why==="dead")note(T,"shot");else if(why==="back"||why==="left"&&T.r)note(T,"back");else if(why==="beaten"){wire("A border patrol from "+short(T.i)+" was attacked and killed near "+short(T.from)+".");Q.sour(T.i,T.from,-10);}if(T.r)leave(T);if(T.group)group.done(T,why);}
   // what it was, in the paper
   function note(T,what){
     const t=tally(T.i);if(!T.group)t[what]=(t[what]||0)+1;const who=T.group?"":T.net!=null&&C.net.players&&C.net.players.get(T.net)?C.net.players.get(T.net).name||"A man":C.cityPlayerName&&C.cityPlayerName()||"A man";if(T.group)return;
-    if(what==="shot"){wire("Border guards of "+short(T.i)+" shot "+who+" on the way in from "+short(T.from)+".");Q.sour(T.from,T.i,-4);if(F.outcry)F.outcry.stir(T.i,9,"border","THEY ARE PEOPLE","the shooting at the border");}else if(what==="held")wire(who+" was taken off the line between "+short(T.from)+" and "+short(T.i)+".");save();}
+    if(what==="shot"){wire(short(T.i)+"'s border guards shot "+who+" crossing over from "+short(T.from)+".");Q.sour(T.from,T.i,-4);if(F.outcry)F.outcry.stir(T.i,9,"border","THEY ARE PEOPLE","the shooting at the border");}else if(what==="held")wire(who+" was arrested crossing the border from "+short(T.from)+" into "+short(T.i)+".");save();}
 
   // ================================================================ the men in the towers
   const TOW={men:[],t:0,sig:""},DECK=3.2;
@@ -143,7 +143,7 @@
   const tally=i=>{const r=Q.row(Q.head(i));return r.gc||(r.gc={in:0,back:0,held:0,shot:0});};
   function daily(){
     const d=day();
-    for(let i=0;i<N;i++){if(Q.head(i)!==i)continue;const r=Q.row(i);if(r.gm>1&&!Q.pay(i,PAY[r.gm]*(1+Q.LAND[i].w))){r.gm=1;if(Q.yours(i))wire(short(i)+" cannot pay the men at its border. They have gone home.");}
+    for(let i=0;i<N;i++){if(Q.head(i)!==i)continue;const r=Q.row(i);if(r.gm>1&&!Q.pay(i,PAY[r.gm]*(1+Q.LAND[i].w))){r.gm=1;if(Q.yours(i))wire(short(i)+" has run out of money to pay its border guards, and they've gone home.");}
       if(r.gt)r.gt=r.gt.filter(q=>{if(q.d>d)return true;if(q.lvl!=null){if(q.lvl)(r.gd||(r.gd={}))[q.k]=q.lvl;else if(r.gd)delete r.gd[q.k];}if(q.e!=null){if(q.k==="*"){if(q.e)r.entry=q.e;else delete r.entry;}else if(r.entryOf){if(q.e)r.entryOf[q.k]=q.e;else delete r.entryOf[q.k];}}return false;});
       if(r.gc)for(const k in r.gc)r.gc[k]=floor(r.gc[k]*.8);}
     let told=0;const T={};
@@ -160,7 +160,7 @@
 
   /* A HANDFUL OF THEM, WHERE YOU ARE: three to five with what they can carry, over the field at a place where no wall stands, or to the arm
      at the post when one does */
-  const group={now:null,t:20,WHERE:["Is this it? Are we over?","Keep down. Keep walking.","My cousin says turn left at the lights."],ASK:["Please. There is nothing left there.","We only want to work.","We walked four days."],YARD:["Do you have water?","How long do they keep you here?"],
+  const group={now:null,t:20,WHERE:["Is this it? Did we make it?","Stay low and keep walking.","My cousin said to turn left when we see the lights."],ASK:["Please, we can't go back there. They'll kill us.","Please. We just want to work.","We've been walking for four days."],YARD:["Do you have any water?","Do you know how long they're going to keep us here?"],
     // (who: which of the bags and coats come next. notes: one for each of them, then he is made a piece at a time and not there before he is
     // done, city/occupy.js; `ask`: only whether all of them are. Made whole they were 53 ms each, three in one step)
     men(a,q,h,n,notes,who,ask){if(who==null)who=this.deal();const o=[];for(let k=0;k<n;k++){who++;const x=q.x+cos(h)*(k-(n-1)/2)*1.5-sin(h)*(k%2)*1.7,z=q.z-sin(h)*(k-(n-1)/2)*1.5-cos(h)*(k%2)*1.7,s={src:"watch",kind:"civilian",archetype:["laborer","worker","student","retiree"][k%4],outfit:["farmer","denim_jacket","hiker","hoodie","coveralls"][(k*2+who%5)%5],gender:H(round(x),k,0xb3)<.45?"f":"m",aggr:.05,wealth:.05,hp:80,behavior:"passive"};
@@ -190,16 +190,16 @@
           if(D(m.pos,K.G)<16){K.st="gone";K.way=null;for(const x of M){x.moveOrder=null;x.controlled=false;if(C.leave&&C.leave.go)safe(()=>C.leave.go(x,{tag:"watch"}));}if(d<30)say(M[1]||m,this.WHERE[2],3);}}
         if(K.halt&&K.st==="walk"){K.st="stopped";K.way=null;for(const x of M){if(x._post&&C.cityPostRelease)safe(()=>C.cityPostRelease(x,"stop"));x.controlled=true;x.state="idle";hands(x,1);}say(m,pickOf(this.ASK),3);}}
       else if(K.st==="gone"&&K.t>200)this.now=null;},
-    back(T){const K=T.group;if(K.st==="back")return;K.st="back";tally(T.i).back+=K.men.filter(ok).length;for(const m of K.men)if(ok(m)){m.controlled=false;hands(m,0);}this.go(K,{x:K.S.x+(K.S.x-K.M.x)*2,z:K.S.z+(K.S.z-K.M.z)*2});say(K.men.filter(ok)[1]||K.men.find(ok),"Tomorrow, then. Come.",2.8);},
+    back(T){const K=T.group;if(K.st==="back")return;K.st="back";tally(T.i).back+=K.men.filter(ok).length;for(const m of K.men)if(ok(m)){m.controlled=false;hands(m,0);}this.go(K,{x:K.S.x+(K.S.x-K.M.x)*2,z:K.S.z+(K.S.z-K.M.z)*2});say(K.men.filter(ok)[1]||K.men.find(ok),"Come on. We'll try again tomorrow.",2.8);},
     // both knees, hands behind the head (character.js kneel, with arms of its own)
     down(m){const ch=m.char;if(!ch)return;if(C.moves&&C.moves.kneel)safe(()=>C.moves.kneel(m));if(C.charPoses&&!C.charPoses.heldKneel)C.charPoses.heldKneel=(ch,dt)=>{const J=ch.low||{},k=1-Math.exp(-8*dt),to=(o,a,x,y,z)=>{if(!o)return;o.rotation.x+=(x-o.rotation.x)*k;o.rotation.y+=(y-o.rotation.y)*k;o.rotation.z+=(z-o.rotation.z)*k;};ch.kneelBoth=min(1,(ch.kneelBoth||0)+dt*1.6);to(ch.parts&&ch.parts.ra,0,-2.55,0,-.62);to(ch.parts&&ch.parts.la,0,-2.55,0,.62);to(J.ra,0,-2.05,0,.55);to(J.la,0,-2.05,0,-.55);if(ch.neck)ch.neck.rotation.x+=(.22-ch.neck.rotation.x)*k;};ch.pose="heldKneel";m._heldK=1;},
     up(m){const ch=m.char;if(m._heldK&&ch){if(ch.pose==="heldKneel")ch.pose=null;ch.kneelBoth=0;m._heldK=0;}if(C.moves&&C.moves.stand)safe(()=>C.moves.stand(m));},
     // on their knees, and then with the men to the yard behind the post, if one is near; or into the dark behind the pickup's lights
-    held(T,dt){const K=T.group,M=K.men.filter(ok);if(K.st!=="held"){K.st="held";K.h=0;tally(T.i).held+=M.length;for(const m of M){m.controlled=true;hands(m,0);this.down(m);}say(afoot(T)[0],"Down. All of you, down. Bags in front of you.",3);}
-      K.h+=dt;if(K.h>13&&!K.led){K.led=1;const y=yard.near(T.i,T.r.car.pos,330);K.to=y?y.gate:{x:T.r.car.pos.x+(T.r.car.pos.x-K.M.x)*1.6,z:T.r.car.pos.z+(T.r.car.pos.z-K.M.z)*1.6};K.y=y;for(const m of M)this.up(m);say(afoot(T)[0],y?"Up. To the post. Walk.":"Up. Into the truck, all of you.",3);setTimeout(()=>{for(const m of M)if(ok(m)){m.controlled=false;hands(m,1);}this.go(K,K.to,1.25);},1400);}
+    held(T,dt){const K=T.group,M=K.men.filter(ok);if(K.st!=="held"){K.st="held";K.h=0;tally(T.i).held+=M.length;for(const m of M){m.controlled=true;hands(m,0);this.down(m);}say(afoot(T)[0],"Everybody get down on your knees! Put your bags in front of you!",3);}
+      K.h+=dt;if(K.h>13&&!K.led){K.led=1;const y=yard.near(T.i,T.r.car.pos,330);K.to=y?y.gate:{x:T.r.car.pos.x+(T.r.car.pos.x-K.M.x)*1.6,z:T.r.car.pos.z+(T.r.car.pos.z-K.M.z)*1.6};K.y=y;for(const m of M)this.up(m);say(afoot(T)[0],y?"Okay, on your feet. Walk to the post.":"Okay, on your feet. Everybody in the truck.",3);setTimeout(()=>{for(const m of M)if(ok(m)){m.controlled=false;hands(m,1);}this.go(K,K.to,1.25);},1400);}
       if(K.led){if((T.tick2=(T.tick2||0)-dt)<=0){T.tick2=1;afoot(T).forEach((s,k)=>{const m=M[k%M.length];if(m)s._by=[m,k];});}afoot(T).forEach(s=>{const b=s._by;if(b&&ok(b[0])&&!s.rage){const e=b[0],h=e.group?e.group.rotation.y:0,o=b[1]%2?1.9:-1.9;jog(s,e.pos.x+cos(h)*o-sin(h)*1.2,e.pos.z-sin(h)*o-cos(h)*1.2,hypot(e.pos.x-s.pos.x,e.pos.z-s.pos.z)>5?2.8:1.3,null);s.poseAimBack=false;}});const m=M[0];if(!m||D(m.pos,K.to)<6&&K.h>18||K.h>150){if(K.y)yard.take(K.y,M);else for(const x of M)drop(x,true);stop(T,"yard");this.now=null;}}},
     run(T){const K=T.group;K.st="run";K.way=null;for(const m of K.men)if(ok(m)){m.moveOrder=null;m.controlled=false;hands(m,0);if(m._post&&C.cityPostRelease)safe(()=>C.cityPostRelease(m,"run"));m.fear=10;m.baseSpeed=3.1;if(C.cityBrain&&C.cityBrain.perform)safe(()=>C.cityBrain.perform(m,"flee",{x:T.r.car.pos.x,z:T.r.car.pos.z,armed:true}));}K.n0=K.men.length;},
-    done(T,why){const K=T.group,M=K.men.filter(ok);K.T=null;if(K.st==="run"||why==="dead"){const n=K.men.length-M.length;tally(T.i).shot+=n;if(n){wire(n+(n===1?" person was":" people were")+" shot at the border between "+short(T.from)+" and "+short(T.i)+". They had bags with them.");Q.sour(T.from,T.i,-5-n);if(F.outcry)F.outcry.stir(T.i,8+n*5,"border","THEY ARE PEOPLE","the dead at the border");}}K.st=K.st==="yard"?"yard":"gone";for(const m of M){if(m.controlled&&K.st==="gone"&&why!=="yard"){m.controlled=false;hands(m,0);}}K.t=170;},
+    done(T,why){const K=T.group,M=K.men.filter(ok);K.T=null;if(K.st==="run"||why==="dead"){const n=K.men.length-M.length;tally(T.i).shot+=n;if(n){wire(n+(n===1?" person was":" people were")+" shot at the border between "+short(T.from)+" and "+short(T.i)+". They appear to have been unarmed refugees.");Q.sour(T.from,T.i,-5-n);if(F.outcry)F.outcry.stir(T.i,8+n*5,"border","THEY ARE PEOPLE","the dead at the border");}}K.st=K.st==="yard"?"yard":"gone";for(const m of M){if(m.controlled&&K.st==="gone"&&why!=="yard"){m.controlled=false;hands(m,0);}}K.t=170;},
   };
   let nth=0;const pickOf=a=>a[(nth++)%a.length],drop=(m,soft)=>{if(!m||m.dead)return;if(m._post&&C.cityPostRelease)safe(()=>C.cityPostRelease(m,"off"));if(soft&&!unseen(m.pos.x,m.pos.z)){m.controlled=false;if(C.leave&&C.leave.go)safe(()=>C.leave.go(m,{tag:"watch"}));}else if(C.cityUnpostNpc)safe(()=>C.cityUnpostNpc(m));};
 
@@ -229,7 +229,7 @@
       const o=w((X+1.3)*door,0),y={x:q.x,z:q.z,h,i,from:Q.head(s<0?p.b:p.a),g:gr,cols,gc,leaf,men:[],bench,arena:C.city.arena,gate:o,out:w((X+40)*door,18*-door),a:0,open:0,post:p};this.all.push(y);return y;},
     // somebody opens it
     free(y,by){if(!y||y.open)return;y.open=1;y.gc.y0=-9;y.gc.y1=-8;if(C.sfxAt)C.sfxAt("clack",y.gate.x,y.gate.z);const M=y.men.filter(ok);M.forEach((m,k)=>setTimeout(()=>{if(!ok(m))return;if(m._propSeat&&C.propStand)safe(()=>C.propStand(m));else if(C.moves&&C.moves.stand)safe(()=>C.moves.stand(m));setTimeout(()=>{if(!ok(m))return;m.controlled=false;(y.run||(y.run=[])).push(m);},900);},k*350));
-      if(M[0])say(M[0],"God bless you. Run!",2.6);const n=tally(y.i).held;tally(y.i).held=0;tally(y.i).in+=n;if(by){Q.sour(y.from,y.i,3);if(F.favor)F.favor(y.from,14,"You opened the yard at the border.","yard"+day());if(!Q.yours(y.i)){if(F.favor)F.favor(y.i,-10,"You let them out of our yard.","yard"+day());if(y.post.men.some(m=>ok(m)&&D(m.pos,y)<60)&&C.cityAddStars)C.cityAddStars(2,"Opened the holding yard");}wire("Somebody opened the yard at the border between "+short(y.from)+" and "+short(y.i)+". "+n+" people are gone.");}save();},
+      if(M[0])say(M[0],"Thank you! Come on, run!",2.6);const n=tally(y.i).held;tally(y.i).held=0;tally(y.i).in+=n;if(by){Q.sour(y.from,y.i,3);if(F.favor)F.favor(y.from,14,"He let our people out of that holding yard at the border.","yard"+day());if(!Q.yours(y.i)){if(F.favor)F.favor(y.i,-10,"He broke all those people out of our holding yard.","yard"+day());if(y.post.men.some(m=>ok(m)&&D(m.pos,y)<60)&&C.cityAddStars)C.cityAddStars(2,"Opened the holding yard");}wire("Somebody broke open a holding yard on the border between "+short(y.from)+" and "+short(y.i)+". "+n+" people escaped.");}save();},
     step(dt){for(const y of this.all)if(y.run)for(let k=y.run.length-1;k>=0;k--){const m=y.run[k];if(!ok(m)){y.run.splice(k,1);continue;}const out=m._yOut||(m._yOut=D(m.pos,y.gate)<1.3?1:0),to=out?y.out:y.gate;if(out&&D(m.pos,y.out)<5){y.run.splice(k,1);m._yOut=0;m.moveOrder=null;y.men=y.men.filter(o=>o!==m);if(C.leave&&C.leave.go)safe(()=>C.leave.go(m,{tag:"watch"}));continue;}jog(m,to.x+(out?(k%3-1)*2:0),to.z,3.2,null);}
       for(const y of this.all)if(y.open&&y.a<1){y.a=min(1,y.a+dt*1.1);y.leaf.rotation.y=(y.x-y.gate.x)*0+(y.a*(2-y.a))*1.75*(y.leaf.position.x>0?1:-1);}},
   };
@@ -253,18 +253,18 @@
      b: against whom; null: every neighbour's side for a demolition, the one he likes least for building. how: "build" | "off" | "stop" */
   const hisWalls=i=>{const o=[];for(let a=0;a<N;a++)if(Q.head(a)===i)for(let b=0;b<N;b++){const q=W.of(a,b);if(q&&q.by===a&&!q.down)o.push([a,b]);}return o;},worst=i=>{const l=W.mine(i).filter(q=>!W.of(i,q.b)).sort((p,q)=>Q.likes(i,p.b)-Q.likes(i,q.b))[0];return l?l.b:null;};
   function wallNo(i,b,how){
-    i=Q.head(i);const O=hisWalls(i).filter(q=>b==null||q[1]===b||Q.head(q[1])===Q.head(b));if(how!=="build")return O.length?"":b!=null&&W.of(b,i)&&W.of(b,i).by===b?"That one is "+short(b)+"'s. Ask them.":"There is no wall to "+(how==="off"?"tear down":"stop")+".";
-    if(b==null)return worst(i)==null&&!O.some(q=>W.of(q[0],q[1]).stop)?"There is no border left without one.":"";const q=W.of(i,b);if(q&&q.by===i&&!q.stop)return q.down?"They are still taking the old one down.":q.done>=1?"It stands already.":"They are building it already.";
-    if(q&&q.by!==i)return short(b)+" has built one there.";return W.mine(i).some(e=>e.b===b)?"":"We have no border with "+short(b)+".";}
+    i=Q.head(i);const O=hisWalls(i).filter(q=>b==null||q[1]===b||Q.head(q[1])===Q.head(b));if(how!=="build")return O.length?"":b!=null&&W.of(b,i)&&W.of(b,i).by===b?"That's "+short(b)+"'s wall. You'd have to talk to them.":"There's no wall there to "+(how==="off"?"tear down":"stop")+".";
+    if(b==null)return worst(i)==null&&!O.some(q=>W.of(q[0],q[1]).stop)?"Every border already has a wall.":"";const q=W.of(i,b);if(q&&q.by===i&&!q.stop)return q.down?"They're still tearing the old one down.":q.done>=1?"That wall's already built.":"They're already building it.";
+    if(q&&q.by!==i)return short(b)+" already built a wall there.";return W.mine(i).some(e=>e.b===b)?"":"We don't share a border with "+short(b)+".";}
   function wall(i,b,how,why){
     i=Q.head(i);const no=wallNo(i,b,how);if(no)return{ok:false,line:no};const O=hisWalls(i).filter(q=>b==null||q[1]===b||Q.head(q[1])===Q.head(b)),C_=F.outcry;
-    if(how==="off"){for(const [a,e] of O){W.raze(a,e);Q.sour(e,a,14);if(C_)C_.ease(a,"wall");}move(i,1);wire(short(i)+" tears down the wall"+(O.length===1?" to "+short(O[0][1]):"")+".");return{ok:true,line:"The first piece is down. There are people sitting on it."};}
-    if(how==="stop"){for(const [a,e] of O)W.stop(a,e,true);return{ok:true,line:"They have packed up."};}
-    const go=b==null?(O.find(q=>W.of(q[0],q[1]).stop)||[])[1]:null;if(go!=null)b=go;if(b==null)b=worst(i);const q=W.of(i,b);if(q&&q.stop){W.stop(i,b,false);return{ok:true,line:"They begin again in the morning."};}
-    const cost=W.cost(i,b),bad=Q.likes(i,b)<-20;W.order(i,b);move(i,why==="alone"?-14:bad?3:-3);Q.sour(b,i,-16);if(C_){C_.stir(i,why==="alone"?34:bad?8:22,"wall","NO WALL","the wall against "+short(b));C_.stir(b,6,"theirs","WE ARE NOT CATTLE","the wall "+short(i)+" builds");}
-    wire(short(i)+" builds a wall against "+short(b)+".");return{ok:true,line:"They begin at the road in the morning. "+W.km(i,b)+", "+"$"+round(cost).toLocaleString("en-US")+" in all."};}
+    if(how==="off"){for(const [a,e] of O){W.raze(a,e);Q.sour(e,a,14);if(C_)C_.ease(a,"wall");}move(i,1);wire(short(i)+" is tearing down its border wall"+(O.length===1?" with "+short(O[0][1]):"")+".");return{ok:true,line:"They've started tearing it down. People came out to cheer."};}
+    if(how==="stop"){for(const [a,e] of O)W.stop(a,e,true);return{ok:true,line:"Okay, I've told them to stop building."};}
+    const go=b==null?(O.find(q=>W.of(q[0],q[1]).stop)||[])[1]:null;if(go!=null)b=go;if(b==null)b=worst(i);const q=W.of(i,b);if(q&&q.stop){W.stop(i,b,false);return{ok:true,line:"Okay, they'll start building again in the morning."};}
+    const cost=W.cost(i,b),bad=Q.likes(i,b)<-20;W.order(i,b);move(i,why==="alone"?-14:bad?3:-3);Q.sour(b,i,-16);if(C_){C_.stir(i,why==="alone"?34:bad?8:22,"wall","NO WALL","the wall against "+short(b));C_.stir(b,6,"theirs","TEAR DOWN THE WALL","the wall "+short(i)+" builds");}
+    wire(short(i)+" is building a wall on its border with "+short(b)+".");return{ok:true,line:"They'll start tomorrow morning, at the road. It's "+W.km(i,b)+" of wall and it'll cost $"+round(cost).toLocaleString("en-US")+"."};}
   // (what stands on the line one speaks on at the desk: three of them, his to change)
-  const lines=i=>{i=Q.head(i);const b=W.mine(i).map(q=>q.b).sort((x,y)=>Q.likes(i,x)-Q.likes(i,y))[0];if(b==null)return[];const l=level(i,b),w=hisWalls(i)[0];return[l==="shoot"?"Arrest whoever crosses from "+short(b)+", nobody is shot":l==="hold"?"Shoot whoever crosses from "+short(b):"Arrest whoever crosses from "+short(b),w?"Tear down the wall to "+short(w[1]):"Build a wall against "+short(b),l==="wave"?"More guards at the border":"Let the refugees in"];};
+  const lines=i=>{i=Q.head(i);const b=W.mine(i).map(q=>q.b).sort((x,y)=>Q.likes(i,x)-Q.likes(i,y))[0];if(b==null)return[];const l=level(i,b),w=hisWalls(i)[0];return[l==="shoot"?"Arrest anyone crossing from "+short(b)+", but don't shoot":l==="hold"?"Shoot anyone crossing from "+short(b):"Arrest anyone crossing from "+short(b),w?"Tear down the wall with "+short(w[1]):"Build a wall on the border with "+short(b),l==="wave"?"More guards at the border":"Let the refugees in"];};
 
   let zone=0;const tok={x:0,z:0,y:null};
   function wireUp(){const I=C.interactions;if(zone||!I||!I.registerZone)return;zone=1;I.registerZone({id:"border-yard",kind:"border",prio:64,radius:3.2,find:()=>{const p=me(),y=p&&yard.all.find(y=>!y.open&&y.men.some(ok)&&D(y.gate,p)<3);if(!y)return null;tok.x=y.gate.x;tok.z=y.gate.z;tok.y=y;return tok;},options:[{id:"yard-open",slot:"e",label:()=>"Open the gate",canShow:()=>!!tok.y&&!tok.y.open,onSelect:()=>yard.free(tok.y,true)}]});}

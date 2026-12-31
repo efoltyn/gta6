@@ -34,20 +34,20 @@
   const due=()=>{const r=R();return !D.quill&&!!r&&(r.done||0)>=1&&r.book!=="law"&&!r.gone;};
   function quill(dt){
     const m=M.ped,p=C.player.pos;if(!m||m.dead||m._gone||m.rage||!m.pos||(g.wanted|0)>0||C.player.driving){asks=false;return;}const n=hyp(m.pos.x-p.x,m.pos.z-p.z);hail-=dt;
-    if(D.quill&&D.quill.owes&&n<5){const w=D.quill.owes;D.quill.owes=0;if(C.city&&C.city.addCash)C.city.addCash(w);if(C.sfx)C.sfx("coin");save();say(m,$(w)+". There is no receipt.",4);return;}
+    if(D.quill&&D.quill.owes&&n<5){const w=D.quill.owes;D.quill.owes=0;if(C.city&&C.city.addCash)C.city.addCash(w);if(C.sfx)C.sfx("coin");save();say(m,$(w)+". And we never had this conversation.",4);return;}
     if(!due()){asks=false;return;}
-    if(!asks&&n<17&&n>4&&hail<=0){hail=14;m._faceT=2;say(m,"You. A word.",3);}
-    if(n<4.6&&!asks){asks=true;say(m,"Renner writes down who pays him. Bring me that book. $6,000.",5);}else if(n>9)asks=false;
+    if(!asks&&n<17&&n>4&&hail<=0){hail=14;m._faceT=2;say(m,"Hey, you. Can I talk to you for a second?",3);}
+    if(n<4.6&&!asks){asks=true;say(m,"Renner keeps a ledger of everybody who pays him. If you can get it for me, I'll give you $6,000.",5);}else if(n>9)asks=false;
   }
   const told=s=>{asks=false;D.quill={told:day(),s};D.tale={day:day(),s:"asked"};save();};
   // the book is on her table (renner_after.js pays for it)
-  F.quillBook=m=>{if(D.quill)D.quill.s="done";g._pettyBustN=0;save();if(m)say(m,"Voss too. On every fourth page.",4);};
+  F.quillBook=m=>{if(D.quill)D.quill.s="done";g._pettyBustN=0;save();if(m)say(m,"Voss is in here too? He's on almost every page. Son of a bitch.",4);};
 
   // ---------------------------------------------------------------- he: once across the street, once at the bar
   let said="";
   function talk(){
     const T=D.tale,m=ray.ped,p=C.player.pos;if(!T||T.s!=="asked"||!m||m.dead||m._gone||!m.pos||C.player.driving)return;const k=T.day+(late()>=19?"b":"a")+(T.again||0);if(said===k||hyp(m.pos.x-p.x,m.pos.z-p.z)>5)return;said=k;
-    say(m,"I saw you with the marshal. I can forget it. "+$(price())+".",5);
+    say(m,"I saw you talking to the marshal. Give me "+$(price())+" and I won't tell Renner.",5);
   }
 
   // ---------------------------------------------------------------- the posts
@@ -70,15 +70,15 @@
       list:(ctx,px,pz)=>{const o=[];if(C.player.driving)return null;if(near(M.ped,px,pz,4.6))o.push(row("she",M.ped));if(wants()&&near(ray.ped,px,pz,4.6))o.push(row("ray",ray.ped));return o.length?o:null;},
       reach:()=>5,dot:()=>-.3,name:r=>r.who==="she"?"Ada Quill":D.ray&&D.ray.sold!=null?"Ray":"",
       verbs:[
-        {id:"quill-yes",slot:"e",prio:13,label:()=>"Accept",canShow:r=>r.who==="she"&&asks&&due(),onSelect:r=>{told("asked");say(r.ped,"It lies in his study. My door is open.",4);}},
-        {id:"quill-no",slot:"q",prio:12,label:()=>"Reject",canShow:r=>r.who==="she"&&asks&&due(),onSelect:r=>{told("no");say(r.ped,"Then I'll remember your face.",3.4);}},
+        {id:"quill-yes",slot:"e",prio:13,label:()=>"Accept",canShow:r=>r.who==="she"&&asks&&due(),onSelect:r=>{told("asked");say(r.ped,"It should be in his study. Bring it straight to me.",4);}},
+        {id:"quill-no",slot:"q",prio:12,label:()=>"Reject",canShow:r=>r.who==="she"&&asks&&due(),onSelect:r=>{told("no");say(r.ped,"Okay. If you change your mind, you know where to find me.",3.4);}},
         {id:"quill-book",slot:"e",prio:15,label:()=>"Hand in book",canShow:r=>r.who==="she"&&!(asks&&due())&&!!R()&&R().book==="you"&&!!F.rennerLaw,onSelect:r=>{F.rennerLaw();F.quillBook(r.ped);}},
-        {id:"quill-ray",slot:"q",prio:11,bad:true,label:()=>"Report Ray",canShow:r=>r.who==="she"&&!(asks&&due())&&!!D.tale&&/asked|paid/.test(D.tale.s),onSelect:r=>{D.tale.s="jail";g._pettyBustN=0;save();say(r.ped,"The one with the cars? I'll have him fetched.",4);}},
-        {id:"ray-forget",slot:"e",prio:13,label:()=>"Accept",canShow:r=>r.who==="ray"&&(g.cash||0)>=price(),onSelect:r=>{if(!spend(price()))return;D.tale.s="paid";D.tale.until=day()+7;save();say(r.ped,"I saw nothing. For a week.",3.4);}},
-        {id:"ray-sell",slot:"q",prio:12,label:()=>"Reject",canShow:r=>r.who==="ray",onSelect:r=>{D.tale.day=day()-1;save();say(r.ped,"Your funeral.",2.6);}},
+        {id:"quill-ray",slot:"q",prio:11,bad:true,label:()=>"Report Ray",canShow:r=>r.who==="she"&&!(asks&&due())&&!!D.tale&&/asked|paid/.test(D.tale.s),onSelect:r=>{D.tale.s="jail";g._pettyBustN=0;save();say(r.ped,"Ray, the used car guy? I'll have him picked up.",4);}},
+        {id:"ray-forget",slot:"e",prio:13,label:()=>"Accept",canShow:r=>r.who==="ray"&&(g.cash||0)>=price(),onSelect:r=>{if(!spend(price()))return;D.tale.s="paid";D.tale.until=day()+7;save();say(r.ped,"Okay, I didn't see anything. That's good for a week.",3.4);}},
+        {id:"ray-sell",slot:"q",prio:12,label:()=>"Reject",canShow:r=>r.who==="ray",onSelect:r=>{D.tale.day=day()-1;save();say(r.ped,"Okay. Don't say I didn't warn you.",2.6);}},
       ]});
   }
-  if(F.localNews)F.localNews.push(["rayjail",RIVER,()=>!!(D.tale&&D.tale.s==="jail"),"They have fetched Ray. He was in the middle of selling somebody his own bicycle."]);
+  if(F.localNews)F.localNews.push(["rayjail",RIVER,()=>!!(D.tale&&D.tale.s==="jail"),"The marshal arrested Ray. He was right in the middle of selling some guy a stolen car."]);
 
   let acc=0;
   if(C.onUpdate)C.onUpdate(41.856,dt=>{

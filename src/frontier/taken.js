@@ -54,19 +54,19 @@
     if(what==="taken"){
       const h=H(i*7+by,day(),0x5a1),arms=Q.LAND[by].arms,how=me?"ask":h<arms*.45?"shot":h<arms*.45+.34?"fled":"led";
       r.fell={day:day(),by,how,old,seen:false};r.gov=me?old:mint(i,day(),1);if(me)r.gk="old";if(how==="shot")Q.stir(i,-15);names();if(mine&&F.chair&&F.chair.lose)safe(()=>F.chair.lose(i,"war"));if(me&&F.chair&&F.chair.win)safe(()=>F.chair.win(i));else if(C.officials&&C.officials.reseat)safe(()=>C.officials.reseat(F.townId(i)));
-      wire(short(by)+" has taken "+short(i)+". Its flag is up at the house.");talk(i,by,[{kind:"press",text:short(by)+" has taken "+short(i)+"."},{kind:"citizen",text:"Soldiers in "+short(i)+". They are at the mayor's house."},{kind:"citizen",text:"Whose turn is it next?"}]);
+      wire(short(by)+" has taken "+short(i)+" and raised its flag over the mayor's house.");talk(i,by,[{kind:"press",text:short(by)+" has taken "+short(i)+"."},{kind:"citizen",text:"There are soldiers all over "+short(i)+". They just went into the mayor's house."},{kind:"citizen",text:"Are we next? Because it feels like we're next."}]);
     }else if(what==="freed"){
       r.fell=null;r.gov=mint(i,day(),2);names();if(mine&&F.chair&&F.chair.lose)safe(()=>F.chair.lose(i,"rose"));if(C.officials&&C.officials.reseat)safe(()=>C.officials.reseat(F.townId(i)));if(T.now&&T.now.i===i)end();
-      wire(o.why==="rose"?short(i)+" has risen. The soldiers of "+short(by)+" are gone.":"The soldiers of "+short(by)+" have left "+short(i)+".");talk(i,by,[{kind:"press",text:short(i)+" is free again."}]);
+      wire(o.why==="rose"?short(i)+" has driven out "+short(by)+"'s soldiers after an uprising.":short(by)+" has pulled its soldiers out of "+short(i)+".");talk(i,by,[{kind:"press",text:short(i)+" is free again."}]);
     }
     const t=F.towns&&F.towns[i];if(t&&t.mayor)t.mayor._stale=true;news();save();
   });
   // what one hears of it: in the town itself, and in the one that did it (locals.js tells each line twice)
   let SAYS=[];
-  const TOLD={led:n=>"They brought "+n[0]+" out by the front door, with the hands on the back. Into a lorry. Nobody said where to.",shot:n=>"They shot "+n[0]+" on the lawn. In daylight. My boy saw it.",fled:n=>n[0]+" ran. Straight across the grass. I would have run too.",ask:n=>n[0]+" stands on the porch with the hands up. They are waiting for somebody to say what happens.",kept:n=>"They let "+n[0]+" stay. He signs what they send him.".replace("He",n[1]==="f"?"She":"He"),free:n=>"They let "+n[0]+" go. Just like that. I would not have thought it.",saved:n=>"Somebody shot four of them on the steps, and "+n[0]+" got away. The others are still in the base."};
+  const TOLD={led:n=>"They brought "+n[0]+" out the front door in handcuffs and put them in a truck. Nobody knows where they went.",shot:n=>"They shot "+n[0]+" right there on the front lawn, in broad daylight. My son saw the whole thing.",fled:n=>n[0]+" got away. Took off running across the lawn. I would've done the same.",ask:n=>"They've got "+n[0]+" on the porch with hands up. I think they're waiting for orders.",kept:n=>"They let "+n[0]+" stay in office. He just does whatever they tell him now.".replace("He",n[1]==="f"?"She":"He"),free:n=>"They let "+n[0]+" go. I couldn't believe it.",saved:n=>"Somebody shot four of the soldiers at the mayor's house, and "+n[0]+" got away. The rest of them are still up at the base."};
   function news(){
     const N=F.localNews;if(!N)return;for(const q of SAYS){const k=N.indexOf(q);if(k>=0)N.splice(k,1);}SAYS=[];
-    for(let i=1;i<Q.N;i++){const f=F.fell(i);if(!f)continue;const on=()=>day()<=f.day+9;SAYS.push(["fell"+f.day+"_"+i,i,on,TOLD[f.how](f.old)],["over"+f.day+"_"+i,i,on,"We belong to "+short(f.by)+" now. They changed the flag first. Then the taxes."],["took"+f.day+"_"+i,f.by,on,short(i)+" is ours now. Nobody asked me either."]);}
+    for(let i=1;i<Q.N;i++){const f=F.fell(i);if(!f)continue;const on=()=>day()<=f.day+9;SAYS.push(["fell"+f.day+"_"+i,i,on,TOLD[f.how](f.old)],["over"+f.day+"_"+i,i,on,"I guess we're part of "+short(f.by)+" now. They changed the flag the first day, and then they raised our taxes."],["took"+f.day+"_"+i,f.by,on,short(i)+" belongs to us now, apparently. I don't remember voting for that."]);}
     N.push(...SAYS);
   }
 
@@ -112,12 +112,12 @@
     if(far(S[i])>330&&X.ph==="ask")X.ph="wait";if(far(S[i])>330&&X.ph!=="wait"&&X.ph!=="over"){X.ph="over";X.t=4.5;}
     if(far(S[i])>330&&X.ph==="wait"){m._scene=null;hands(m,false);E().free(m);F.rulerRest(i);for(const p of X.men)off(p);if(X.car&&C.cityScrapCar)C.cityScrapCar(X.car);T.now=null;return;}                                    // (he has turned round: it waits for him)
     // somebody has shot them off the steps
-    if(X.ph!=="over"&&!L.length&&!m.dead){f.how="saved";hands(m,false);{const more=Q.size(i,"base")>0;say(m,more?"All four of them. There are more in the base. As long as they sit there, it is not our town.":"All four of them. ... I can't stay here. I won't forget who did that.",5);if(more&&d<90&&C.fullMap&&C.fullMap.setWaypoint&&F.bases&&F.bases[i]){const q=F.bases[i].gate||F.bases[i];safe(()=>C.fullMap.setWaypoint(q.x,q.z,"The base in "+short(i)));}}if(F.favor&&C.player&&!C.player.dead&&d<90){F.favor(i,30,"He shot them off the steps of that house.","saved"+f.day);F.favor(f.by,-30,"He shot four of our boys in "+short(i)+".","saved"+f.day);}E().free(m);if(C.leave&&C.leave.go)safe(()=>C.leave.go(m,{tag:"realm"}));X.ph="over";X.t=0;return;}
+    if(X.ph!=="over"&&!L.length&&!m.dead){f.how="saved";hands(m,false);{const more=Q.size(i,"base")>0;say(m,more?"You got all four of them. Thank you. But there are more at the base, and this isn't over until they're gone.":"You got all four of them. Thank you. I have to get out of here before more of them show up.",5);if(more&&d<90&&C.fullMap&&C.fullMap.setWaypoint&&F.bases&&F.bases[i]){const q=F.bases[i].gate||F.bases[i];safe(()=>C.fullMap.setWaypoint(q.x,q.z,"The base in "+short(i)));}}if(F.favor&&C.player&&!C.player.dead&&d<90){F.favor(i,30,"He shot the soldiers who were arresting our mayor.","saved"+f.day);F.favor(f.by,-30,"He killed four of our soldiers in "+short(i)+".","saved"+f.day);}E().free(m);if(C.leave&&C.leave.go)safe(()=>C.leave.go(m,{tag:"realm"}));X.ph="over";X.t=0;return;}
     for(const c of X.crowd)if(!gone(c.p)&&!c.p.rage&&c.p.state!=="flee"){if(hyp(c.p.pos.x-c.q.x,c.p.pos.z-c.q.z)<1.2){E().stand(c.p);face(c.p,m.pos);}}
-    if(X.ph==="wait"){if(!X.crowd.length&&X.t>.5)gather(X);for(const p of L)if(!p.rage)face(p,X.men.indexOf(p)<2?m.pos:at(i,p===X.men[2]?3.6:-3.6,40));X.see=d<62&&!unseen(m.pos)||d<34?X.see+dt:0;if(X.see>.9){X.ph=f.how;X.t=0;X.n=0;if(m.rage||m.dead){X.ph="over";}else say(L[0],{ask:she(f.old)?"Here she is, sir. It's your word.":"Here he is, sir. It's your word.",led:"Down the steps. Slowly.",shot:"By order of "+short(f.by)+".",fled:"Hands on the wall!"}[f.how],3);}return;}
-    if(X.ph==="ask"){if(!m.dead&&d<8&&!X.n){X.n=1;say(m,"So it was you.",2.4);}return;}
-    if(X.ph==="kept"){hands(m,false);if(X.t>.4&&!X.n){X.n=1;say(m,"I'll sign what you send me. For them. Not for you.",3.6);}if(X.t>4){E().free(m);m._stale=false;X.ph="over";X.t=0;}return;}
-    if(X.ph==="free"){hands(m,false);if(!X.n){X.n=1;say(m,H(i,f.day,0x5a4)<.5?"Just like that? ... I'm going, before you think again.":"You will not hear from me. I hope I never hear from you.",3.4);}if(X.t>3){m._scene=null;E().free(m);if(C.leave&&C.leave.go)safe(()=>C.leave.go(m,{tag:"realm"}));X.ph="over";X.t=0;}return;}
+    if(X.ph==="wait"){if(!X.crowd.length&&X.t>.5)gather(X);for(const p of L)if(!p.rage)face(p,X.men.indexOf(p)<2?m.pos:at(i,p===X.men[2]?3.6:-3.6,40));X.see=d<62&&!unseen(m.pos)||d<34?X.see+dt:0;if(X.see>.9){X.ph=f.how;X.t=0;X.n=0;if(m.rage||m.dead){X.ph="over";}else say(L[0],{ask:she(f.old)?"We've got her, sir. What do you want us to do?":"We've got him, sir. What do you want us to do?",led:"Walk down the steps, nice and slow.",shot:"By order of "+short(f.by)+".",fled:"Hands on the wall!"}[f.how],3);}return;}
+    if(X.ph==="ask"){if(!m.dead&&d<8&&!X.n){X.n=1;say(m,"So you're the one behind this.",2.4);}return;}
+    if(X.ph==="kept"){hands(m,false);if(X.t>.4&&!X.n){X.n=1;say(m,"Fine. I'll do what you say, as long as nobody here gets hurt.",3.6);}if(X.t>4){E().free(m);m._stale=false;X.ph="over";X.t=0;}return;}
+    if(X.ph==="free"){hands(m,false);if(!X.n){X.n=1;say(m,H(i,f.day,0x5a4)<.5?"You're letting me go? Okay. Okay, I'm going.":"You won't hear from me again. I promise.",3.4);}if(X.t>3){m._scene=null;E().free(m);if(C.leave&&C.leave.go)safe(()=>C.leave.go(m,{tag:"realm"}));X.ph="over";X.t=0;}return;}
     if(X.ph==="led"){
       if(!X.n){X.n=1;hands(m,false);X.job=C.custody&&C.custody.take?safe(()=>C.custody.take(m,{by:"army",verb:"arrest",subdued:true,officers:X.men.slice(0,2).filter(up),unit:X.car&&!X.car.dead?{car:X.car,driver:up(X.men[3])?X.men[3]:null}:undefined}),null):null;if(!X.job){const q=at(i,9,32);E().go(m,q.x,q.z);for(const p of L.slice(0,2))E().go(p,q.x,q.z);}}
       if(X.n===1&&X.t>6){X.n=2;say(X.crowd[0]&&X.crowd[0].p,she(f.old)?"Where are you taking her?":"Where are you taking him?");}
@@ -126,7 +126,7 @@
     if(X.ph==="shot"){
       const q=at(i,-7.5,9),A=[at(i,-8.3,14.6),at(i,-6.7,14.6)];if(!X.n){X.n=1;E().go(m,q.x,q.z);for(const k of [0,1])if(up(X.men[k]))E().go(X.men[k],A[k].x,A[k].z);}
       if(m.dead){X.ph="over";X.t=0;return;}
-      if(X.n===1&&(hyp(m.pos.x-q.x,m.pos.z-q.z)<1&&X.t>4||X.t>14)){X.n=2;X.t=0;E().stand(m);hands(m,true);face(m,A[0]);for(const k of [0,1])if(up(X.men[k])){E().stand(X.men[k]);face(X.men[k],m.pos);X.men[k].poseAimBack=true;}say(m,H(i,f.day,0x5a3)<.5?"I was elected. All of you know me.":"Look at me, then.",2.6);}
+      if(X.n===1&&(hyp(m.pos.x-q.x,m.pos.z-q.z)<1&&X.t>4||X.t>14)){X.n=2;X.t=0;E().stand(m);hands(m,true);face(m,A[0]);for(const k of [0,1])if(up(X.men[k])){E().stand(X.men[k]);face(X.men[k],m.pos);X.men[k].poseAimBack=true;}say(m,H(i,f.day,0x5a3)<.5?"You can't do this. I was elected!":"Please don't do this. I have kids.",2.6);}
       else if(X.n===2&&X.t>3){X.n=3;for(const k of [0,1])if(up(X.men[k])){shoot(X.men[k],m);X.men[k].poseAimBack=false;}hands(m,false);const w=X.men.find(up);if(C.cityKillPed)safe(()=>C.cityKillPed(m,{fromX:w?w.pos.x:A[0].x,fromZ:w?w.pos.z:A[0].z,force:6,fling:2,attacker:w||null,byPlayer:false},"gunshot"));if(!m.dead){m.dead=true;m.hp=0;}for(const c of X.crowd)if(!gone(c.p)){E().free(c.p);c.p.state="flee";c.p.fear=9;}}
       return;
     }
@@ -143,9 +143,9 @@
   T.decide=(k,i,late)=>{
     const f=F.fell(i),r=row(i);if(!f||!r)return false;const n=f.old[0];f.how=k;const X=T.now&&T.now.i===i?T.now:null;if(X&&!late){X.ph=k;X.t=0;X.n=0;}
     if(k==="kept"){r.gk="old";r.gov=f.old.slice();Q.stir(i,10);}else{r.gk="soldier";r.gov=mint(i,day(),3);}
-    if(k==="shot"){Q.stir(i,-15);if(F.favor)F.favor(i,-30,"He had "+n+" shot on the lawn.","word"+f.day);for(let q=0;q<Q.N;q++)if(q!==f.by&&q!==i)Q.sour(f.by,q,-4);}
-    if(k==="free"){Q.stir(i,8);if(F.favor)F.favor(i,12,"He let "+n+" walk away. He didn't have to.","word"+f.day);}if(k==="led")Q.stir(i,-4);
-    names();news();if(late)text("The captain in "+short(i),"We took "+n+" away, sir. Nobody told us otherwise.");if(k!=="kept")text("The captain in "+short(i),"One of my men sits at the desk in "+short(i)+" for now. If you want somebody else there, name him at that desk.");save();return true;};
+    if(k==="shot"){Q.stir(i,-15);if(F.favor)F.favor(i,-30,"He had "+n+" shot on the front lawn.","word"+f.day);for(let q=0;q<Q.N;q++)if(q!==f.by&&q!==i)Q.sour(f.by,q,-4);}
+    if(k==="free"){Q.stir(i,8);if(F.favor)F.favor(i,12,"He let "+n+" go when he didn't have to.","word"+f.day);}if(k==="led")Q.stir(i,-4);
+    names();news();if(late)text("The captain in "+short(i),"We took "+n+" into custody, sir. We didn't hear from you, so we went by the book.");if(k!=="kept")text("The captain in "+short(i),"I've put one of my officers in charge of "+short(i)+" for now. If you want someone else, you can pick them at the mayor's desk there.");save();return true;};
   // whom he sets down there instead: a soldier, a trader, the doctor (realm.js GOV)
   T.name=(k,i)=>{const r=row(i);if(!r||r.over==null||!Q.GOV[k])return"";const f=H(i,day(),k.length)<.4?"f":"m",rng=C.seedStream?C.seedStream("named:"+i+":"+k+":"+day()):null;r.gk=k;r.gov=[C.cityMintName&&rng?safe(()=>C.cityMintName(rng,f),"")||"Sam Holt":"Sam Holt",f];Q.stir(i,k==="doctor"?6:-3);names();const t=F.towns&&F.towns[i];if(t&&t.mayor)t.mayor._stale=true;save();return r.gov[0];};
   const word=()=>{const X=T.now,p=pp();if(!X||X.ph!=="ask"||!p||C.player.dead||C.player.driving||X.m.dead||far(X.m.pos)>6)return null;const go=k=>()=>T.decide(k,X.i);return{name:X.m.name,set:[{id:"word-led",label:"Arrest",fn:go("led")},{id:"word-spare",label:"Spare",fn(){F.then(X.m,[{id:"word-free",label:"Release",fn:go("free")},{id:"word-kept",label:"Keep mayor",fn:go("kept")}],{armed:true,reach:7,secs:30});}},{id:"word-shot",label:"Execute",fn:go("shot")}]};};
@@ -165,7 +165,7 @@
       p.job=(r.over!=null?"Governor of ":"Mayor of ")+short(i);p.nameKnown=true;p.frontierMayor=i;p._gov=true;t.mayor=p;E().free(p);return;}
   }
   // the street has an opinion, once in a while, near him
-  let barkT=20;const BARK=[["Don't look at them.","That is not our flag.","Four in the morning they came. With lorries.","Say nothing. They write it down."],["We had a mayor. Now we have a governor.","The bread is the same. The flag isn't.","My brother went to the hills."]];
+  let barkT=20;const BARK=[["Keep your head down. Don't stare at them.","I hate seeing that flag up there.","They showed up at four in the morning. Trucks everywhere.","Careful what you say. They've got people listening."],["We used to vote for our mayor. Now they just send us one.","Honestly, not much changed for me. But my kid's school has soldiers out front.","My brother left to join the guys fighting them. I haven't heard from him."]];
   function bark(dt){const p=pp();if(!p||(barkT-=dt)>0)return;barkT=9;const i=Q.at(p.x,p.z),r=i>0?row(i):null;if(!r||r.over==null||C.player.driving)return;const f=F.fell(i),L=BARK[f&&day()<=f.day+2?0:1],q=(C.cityPeds||[]).find(q=>E().fit(q)&&hyp(q.pos.x-p.x,q.pos.z-p.z)<11&&hyp(q.pos.x-p.x,q.pos.z-p.z)>2&&q._barked!==day());if(!q)return;q._barked=day();if(say(q,L[Math.floor(H(q.pos.x,q.pos.z,0x5a7)*L.length)],3.2))barkT=38;}
 
   let acc=0,WAS=null,slow=0;

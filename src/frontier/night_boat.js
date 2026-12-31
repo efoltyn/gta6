@@ -84,7 +84,7 @@
       verbs:[{id:"boat-report",slot:"q",prio:12,label:()=>"Report boat",canShow:()=>!!(D.boat&&D.boat.known&&!D.boat.told)&&running(),onSelect:r=>{D.boat.told=day()+1;save();const w=F.nextBoat();say(r.ped,(w==="tonight"?"Tonight":"On "+w)+" we'll be there. "+$(TIP)+" if it's true.",5);}}]});
   }
 
-  if(F.localNews)F.localNews.push(["taken",3,()=>!!(D.boat&&D.boat.last&&D.boat.last.o==="taken"),"The police took two boats at the rock last night."],["taken2",12,()=>!!(D.boat&&D.boat.last&&D.boat.last.o==="taken"),"They fetched Voss in his nightshirt. The harbour marshal!"]);
+  if(F.localNews)F.localNews.push(["taken",3,()=>!!(D.boat&&D.boat.last&&D.boat.last.o==="taken"),"The police caught a smuggler's boat out by the rock last night."],["taken2",12,()=>!!(D.boat&&D.boat.last&&D.boat.last.o==="taken"),"They arrested the harbor marshal in his pajamas! Voss! Can you believe that?"]);
   let acc=0;
   if(C.onUpdate)C.onUpdate(41.857,dt=>{
     if(!D.came||!C.player||!C.player.pos||g.mode&&g.mode!=="city"||g.state&&g.state!=="playing"||!X.D)return;dt=Math.min(dt||0,.1);show(dt);if((acc+=dt)<.5)return;acc=0;

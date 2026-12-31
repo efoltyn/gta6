@@ -35,11 +35,11 @@
   const wire=t=>{if(C.phoneNotify)safe(()=>C.phoneNotify({app:"news",from:"City Desk",text:t}));};
   function daily(){
     const B=book();let ch=0;for(const k in B){const i=+k,q=B[k];if(q.open){if(Q.pay(i,cost(i)*.05)&&(q.mend=(q.mend||0)+1)>7){delete q.open;delete q.mend;ch=1;}continue;}if(q.lost&&H(i,day(),0x8a1)<.3){q.lost--;ch=1;}
-      if(q.d<1&&!q.stop){const s=min(1-q.d,.1);if(Q.pay(i,s*cost(i))){q.d=min(1,q.d+s);ch=1;if(q.d>=1&&!Q.yours(i))wire("Lorries with earth have stopped leaving "+Q.short(i)+". Whatever they dug is finished.");}}else if(q.d>=1)Q.pay(i,keep(q));}
+      if(q.d<1&&!q.stop){const s=min(1-q.d,.1);if(Q.pay(i,s*cost(i))){q.d=min(1,q.d+s);ch=1;if(q.d>=1&&!Q.yours(i))wire(Q.short(i)+" has finished building a bunker under its army base.");}}else if(q.d>=1)Q.pay(i,keep(q));}
     // the others, when they are afraid: at war, or beside somebody who has the bomb
-    const i=1+floor(H(day(),7,0x8a2)*(N-1));if(!B[i]&&Q.of(i).over==null&&!Q.yours(i)&&Q.money(i)>cost(i)*.25&&(war(i)||H(day(),8,0x8a3)<.12)&&(!F.state||F.state.decree(i)||F.state.ask(i,"bunker",.62).ok)){order(i);wire(Q.short(i)+" is digging on the army's ground. Nobody will say what for.");}
+    const i=1+floor(H(day(),7,0x8a2)*(N-1));if(!B[i]&&Q.of(i).over==null&&!Q.yours(i)&&Q.money(i)>cost(i)*.25&&(war(i)||H(day(),8,0x8a3)<.12)&&(!F.state||F.state.decree(i)||F.state.ask(i,"bunker",.62).ok)){order(i);wire(Q.short(i)+" is digging something big under its army base. Officials won't say what it is.");}
     // whoever has the black aeroplane and an enemy underground
-    if(C.polwar&&C.polwar.allWars)for(const w of C.polwar.allWars()){const a=Q.index(w.sides[0]),b=Q.index(w.sides[1]);if(a<0||b<0)continue;for(const [x,y] of [[a,b],[b,a]]){const m=mil(x);if(!Q.yours(x)&&m&&m.b2>0&&ready(y)&&(!F.recon||F.recon.knows(x,y,"bunker"))&&H(x*31+y,day(),0x8a4)<.1){wire("Two bombs from "+Q.short(x)+" have gone into the same hole.");hit(y,"bomb");}}}
+    if(C.polwar&&C.polwar.allWars)for(const w of C.polwar.allWars()){const a=Q.index(w.sides[0]),b=Q.index(w.sides[1]);if(a<0||b<0)continue;for(const [x,y] of [[a,b],[b,a]]){const m=mil(x);if(!Q.yours(x)&&m&&m.b2>0&&ready(y)&&(!F.recon||F.recon.knows(x,y,"bunker"))&&H(x*31+y,day(),0x8a4)<.1){wire(Q.short(x)+" has hit "+Q.short(y)+"'s bunker with two heavy bombs.");hit(y,"bomb");}}}
     if(ch)save_();}
   // the ramp: half as wide as this, so high, so steep; the hall: how deep, how long; where on the army's ground (town_bases.js at)
   const RW=3.7,RH=5,SL=.28,DROP=12,RL=DROP/SL,HL=50,HW=15,HH=7,CUT=RH/SL+.8,CMD=39,G0=.02;      // CMD: how far into the hall the glass is
@@ -48,14 +48,14 @@
   // the roof is open: what a bomb for bunkers does down there
   function hit(i,why){
     const B=book(),q=B[i];if(!q||q.d<1||q.open)return;const there=sheltered(i);q.open=1;q.mend=0;const m=mil(i),s=stock(i),you=API.live&&API.live.i===i&&API.live.below(C.player.pos);q.lost=min(5,(q.lost||0)+ceil(s.tanks*.6));if(m){m.missiles=floor((m.missiles||0)*.4);if(why!=="nuke"&&m.warheads)m.warheads=0;m.soldiers=round(m.soldiers*.93);}if(Q.worn)safe(()=>Q.worn(i,"base",.4));save_();
-    wire("The roof of "+Q.short(i)+"'s bunker is open. One can see the sky from the map table.");if(there&&!Q.yours(i)&&F.rulerDead)safe(()=>F.rulerDead.fall(i,"in the bunker"));const L=API.live;if(L&&L.i===i&&!L.cell.breached&&C.breachBunker)C.breachBunker(L.cell,L.cell.cx,L.cell.cz,5);return you;}
+    wire(Q.short(i)+"'s underground bunker has been hit and its roof has collapsed.");if(there&&!Q.yours(i)&&F.rulerDead)safe(()=>F.rulerDead.fall(i,"in the bunker"));const L=API.live;if(L&&L.i===i&&!L.cell.breached&&C.breachBunker)C.breachBunker(L.cell,L.cell.cx,L.cell.cz,5);return you;}
   /* TO THE WAR ROOM IT IS A BUNKER LIKE ANY OTHER (city/bunkers.js, which digs none out here): a strike on a bunker finds it, a round
      is measured against its roof, the bomb spares who is in it. One record a country, whether the hall is built just now or not. */
   const REC={};
   // his own country goes to war: his chief of staff tells him where the table stands, once a war
   let TOLD=null;
   function called(){const M=F.moves&&F.moves.mine?F.moves.mine():-1,w=M>=0&&war(M);if(!w){if(TOLD===M||M<0)TOLD=null;return;}if(TOLD===M)return;TOLD=M;const s=stock(M);
-    if(C.phoneNotify)safe(()=>C.phoneNotify({app:"messages",from:"Chief of staff",text:ready(M)?"The table is set under the base. "+(s.tanks?s.tanks+" tanks stand down there, and y":"Y")+"ou would be safer beside them.":of(M)?"The bunker is not finished. Stay out of the house at night.":"We have no bunker. They know where you sleep."}));}
+    if(C.phoneNotify)safe(()=>C.phoneNotify({app:"messages",from:"Chief of staff",text:ready(M)?"We're at war now, sir. The bunker under the base is ready"+(s.tanks?", with "+s.tanks+" tanks inside":"")+". You'd be a lot safer down there.":of(M)?"We're at war now, sir, and the bunker isn't finished yet. I'd sleep somewhere else until it is.":"We're at war now, sir, and we don't have a bunker. They know where you live. I think we should build one."}));}
   function register(){const A=C.strategicBunkers;if(!A||!F.places||!F.height)return;for(let i=0;i<F.bases.length;i++){const b=F.bases[i],on=!!b&&b.size>0&&!!book()[i]&&book()[i].d>=1;let r=REC[i];
       if(on&&!r){const s=SITE(b),a=b.at(s[0]+RL,s[1]-HW),e=b.at(s[0]+RL+HL,s[1]+HW),g=b.at(s[0],s[1]),y=F.height(g.x,g.z),q={minX:min(a.x,e.x),maxX:max(a.x,e.x),minZ:min(a.z,e.z),maxZ:max(a.z,e.z)};
         r=REC[i]={id:"deep_"+Q.id(i),owner:Q.id(i),name:"the "+Q.short(i)+" bunker",tier:"leader",roofCE:16,doors:[],moundTop:y,shell:Object.assign({},q),hidden:us=>!!F.recon&&!!us&&!F.recon.knows(Q.index(us),i,"bunker"),interior:Object.assign({cx:(q.minX+q.maxX)/2,cz:(q.minZ+q.maxZ)/2,floorY:y-DROP,ceilY:y-DROP+HH},q),root:null};

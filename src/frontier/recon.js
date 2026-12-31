@@ -83,18 +83,18 @@
   // ================================================================ sent by a country
   const COST={scout:1500,strike:4000},EIGHT=8,JOBS=[],lead=()=>F.moves&&F.moves.mine?F.moves.mine():-1,you=()=>C.player&&C.player.pos&&!C.player.dead?C.player.pos:null;
   const guns=i=>things(i).filter(q=>q.k==="guns").length;
-  function may(k,a,i){if(!B[i]||!B[i].size||a===i)return"There is nothing to see there.";if(Q.of(a).over!=null)return"We do what "+short(Q.of(a).over)+" says.";if(Q.money(a)<COST[k])return"There is no money for that.";if(JOBS.some(j=>j.a===a&&j.i===i&&j.k===k))return"They are on their way.";if(k==="strike"&&foe(a)!==i)return"We are not at war with them.";if(k==="strike"&&!kinds(a,i).length)return"We do not know where anything is. Send a scout.";return"";}
+  function may(k,a,i){if(!B[i]||!B[i].size||a===i)return"There's nothing there to look at.";if(Q.of(a).over!=null)return"We do what "+short(Q.of(a).over)+" says.";if(Q.money(a)<COST[k])return"We can't afford that right now.";if(JOBS.some(j=>j.a===a&&j.i===i&&j.k===k))return"They're already on their way.";if(k==="strike"&&foe(a)!==i)return"We're not at war with them, sir.";if(k==="strike"&&!kinds(a,i).length)return"We don't have any targets yet. Send a scout drone first.";return"";}
   const known=(a,i)=>Q.yours(a)?seen(i):(book()[a+">"+i]||[]).filter(fresh).map(e=>({k:e[0],x:e[1],z:e[2],n:e[3],d:e[4]})),kinds=(a,i)=>["missiles","planes","armour","guns","ammo","troops"].filter(k=>known(a,i).some(q=>q.k===k&&q.n>0));
   // out of his gate, or from over the hill where the other's country begins
   function from(a,i){const g=B[a]&&B[a].size?B[a].gate:{x:F.places[a][1],z:F.places[a][2]},t=B[i],dx=g.x-t.x,dz=g.z-t.z,d=hypot(dx,dz)||1,r=min(d,430);return{x:t.x+dx/d*r,z:t.z+dz/d*r};}
   const near=(x,z,r)=>{const p=you();return!!p&&hypot(p.x-x,p.z-z)<r;};
-  function scout(a,i){const no=may("scout",a,i);if(no)return{ok:false,line:no};if(!Q.pay(a,COST.scout))return{ok:false,line:"There is no money for that."};JOBS.push({k:"scout",a,i,t:Q.yours(a)?24:1+H(a,i,day())*30});return{ok:true,line:"It is in the air. What it sees will be on the map."};}
-  function strike(a,i,k){const no=may("strike",a,i);if(no)return{ok:false,line:no};const L=known(a,i).filter(q=>q.k===k);if(!L.length)return{ok:false,line:"Nobody has seen any."};if(!Q.pay(a,COST.strike))return{ok:false,line:"There is no money for that."};JOBS.push({k:"strike",a,i,what:k,L:L.map(q=>({x:q.x,z:q.z})),t:Q.yours(a)?14:1+H(i,a,day()+7)*40});return{ok:true,line:"Eight of them, low and fast. Two minutes."};}
+  function scout(a,i){const no=may("scout",a,i);if(no)return{ok:false,line:no};if(!Q.pay(a,COST.scout))return{ok:false,line:"We can't afford that right now."};JOBS.push({k:"scout",a,i,t:Q.yours(a)?24:1+H(a,i,day())*30});return{ok:true,line:"The drone's up. Anything it spots will show up on your map."};}
+  function strike(a,i,k){const no=may("strike",a,i);if(no)return{ok:false,line:no};const L=known(a,i).filter(q=>q.k===k);if(!L.length)return{ok:false,line:"We haven't spotted any of those yet."};if(!Q.pay(a,COST.strike))return{ok:false,line:"We can't afford that right now."};JOBS.push({k:"strike",a,i,what:k,L:L.map(q=>({x:q.x,z:q.z})),t:Q.yours(a)?14:1+H(i,a,day()+7)*40});return{ok:true,line:"Eight drones launched. They'll be there in a couple of minutes."};}
   // the pictures come home, or they do not
   function pictures(j){
     const n=guns(j.i),shot=H(j.a*17+j.i,day(),0x8b1+JOBS.length)<min(.55,.08+n*.09),L=things(j.i).filter(q=>H(round(q.x),round(q.z),day())<(q.k==="bunker"?.75:q.k==="troops"?.95:.88)),got=shot?L.slice(0,floor(L.length*.4)):L;for(const q of got)mark(j.a,j.i,q);save();
-    if(Q.yours(j.a)){const w=list(got);tell(shot?"They shot it down over "+short(j.i)+"."+(w?" Before that it saw "+w+".":" It saw nothing."):w?"The pictures from "+short(j.i)+" are on your map: "+w+"."+(got.some(q=>q.k==="bunker")||!(F.under&&F.under.of(j.i))?"":" Something is under the ground there. It did not find the way in."):"Grass, a road and an empty yard.");}
-    else if(Q.yours(j.i))tell(shot?"We shot down a drone over the base. It is one of "+short(j.a)+"'s.":"Something with four propellers was over the base for a minute. It was not ours.");
+    if(Q.yours(j.a)){const w=list(got);tell(shot?"Our drone got shot down over "+short(j.i)+"."+(w?" Before that it spotted "+w+".":" It didn't get anything useful."):w?"The pictures from "+short(j.i)+" are in and on your map. It found "+w+"."+(got.some(q=>q.k==="bunker")||!(F.under&&F.under.of(j.i))?"":" There's something underground there too, but we can't find the entrance."):"The pictures came back and there's nothing there. Just an empty yard.");}
+    else if(Q.yours(j.i))tell(shot?"We shot down a drone over the base. It belongs to "+short(j.a)+".":"Someone flew a drone over our base this morning. It wasn't one of ours.");
     if(shot&&foe(j.a)!==j.i)Q.sour(j.i,j.a,-9);}
   /* what one of them does when it arrives. The blast takes what stands there (town_bases.js); the book takes the rest */
   function toll(j,n){
@@ -106,7 +106,7 @@
     const live=near(B[j.i].x,B[j.i].z,620);j.n=0;j.left=EIGHT;const done=(how,q)=>{j.left--;if(how==="hit"){j.n++;lost(j.i,j.what,q.to.x,q.to.z);}if(j.left<=0)over(j);};
     if(live){const f=from(j.a,j.i),t=B[j.i];for(let k=0;k<EIGHT;k++){const g=j.L[k%j.L.length],w=(k%4-1.5)*9;C.quad.send({kind:"fpv",from:{x:f.x-(t.z-f.z)/430*w,z:f.z+(t.x-f.x)/430*w},to:{x:g.x+(H(k,1,3)-.5)*5,z:g.z+(H(k,2,3)-.5)*5},by:Q.id(j.a),alt:13+k%3*4,speed:25+k%4,wait:floor(k/2)*1.5+k%2*.5,frag:j.what==="troops"||k%3===2,seed:H(k,j.i,5)*9,done});}return;}
     const g=guns(j.i);for(let k=0;k<EIGHT;k++){if(H(k*7+j.a,day(),0x8b5)<min(.6,.12+g*.1))continue;j.n++;const q=j.L[k%j.L.length];F._bases.blast(q.x,q.z,{power:1.15,radius:4});lost(j.i,j.what,q.x,q.z);}j.left=0;over(j);}
-  function over(j){const s=toll(j,j.n);save();const a=short(j.a),b=short(j.i);if(Q.yours(j.a))tell(j.n?j.n+" of the eight got through to "+b+(s?": "+s+".":".")+(s?"":" There was nothing left to hit."):"None of them got through to "+b+".");else if(Q.yours(j.i))tell("Drones from "+a+". "+(EIGHT-j.n)+" of eight were shot down."+(s?" We lost "+s+".":""));else wire(a+" has sent drones over "+b+". "+(j.n?j.n+" of eight hit something.":"All of them were shot down."));}
+  function over(j){const s=toll(j,j.n);save();const a=short(j.a),b=short(j.i);if(Q.yours(j.a))tell(j.n?j.n+" of the eight got through to "+b+(s?": "+s+".":".")+(s?"":" It didn't destroy anything."):"None of them got through to "+b+".");else if(Q.yours(j.i))tell("Drones from "+a+". "+(EIGHT-j.n)+" of eight were shot down."+(s?" We lost "+s+".":""));else wire(a+" has sent drones over "+b+". "+(j.n?j.n+" of the eight hit their targets.":"All of them were shot down."));}
 
   // ================================================================ the others, a day of it
   function daily(){
@@ -123,7 +123,7 @@
     if(!C.FRONTIER)return;
     if(!C.game||C.game.mode!=="city"||C.game.state!=="playing")return;own(dt);if(saidT>0&&(saidT-=dt)<=0&&said){const w=list(said.L);if(w&&C.city&&C.city.note)C.city.note(short(said.i)+": "+w+". On the map.",3.2);said=null;save();}
     if((acc+=dt||0)<.5)return;const s=acc;acc=0;const d=day();if(d!==last){if(last>=0)daily();last=d;}
-    for(const j of JOBS.slice()){if(j.left>0)continue;if(j.fly)continue;watched(j);if(j.fly)continue;if((j.t-=s)>0)continue;if(j.k==="scout"){JOBS.splice(JOBS.indexOf(j),1);if(j.down){if(Q.yours(j.i))tell("The drone they sent over us is lying in the grass.");continue;}pictures(j);}else if(j.left==null)arrive(j);}
+    for(const j of JOBS.slice()){if(j.left>0)continue;if(j.fly)continue;watched(j);if(j.fly)continue;if((j.t-=s)>0)continue;if(j.k==="scout"){JOBS.splice(JOBS.indexOf(j),1);if(j.down){if(Q.yours(j.i))tell("That drone's down. I can see where it crashed.");continue;}pictures(j);}else if(j.left==null)arrive(j);}
     for(let k=JOBS.length-1;k>=0;k--)if(JOBS[k].left===0)JOBS.splice(k,1);});
 
   // for the map: all that fly now, and those sent out of sight where they would be by now

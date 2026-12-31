@@ -102,7 +102,7 @@
     // (those who stood across the road farther on come back to it)
     else if(r.car&&!r.car.dead&&!r.car.player){for(const m of live(r))if(!sits(m)&&D(m.pos,r.car.pos)<30){m.rage=null;aboard(r,m,!driver(r)?"driver":m._role);}if(driver(r))go(r.car,{x:c.pos.x-sin(c.heading||0)*14,z:c.pos.z-cos(c.heading||0)*14},22);}
     if(!men.length)hop(X,men);
-    for(const m of men){m.rage=null;m.state="idle";m.controlled=true;}const lead=men[0]||all(X)[0];say(lead,typeof X.who==="number"?pick(["Open one. Is it what they said?","Secure it. You two, carry."]):X.who==="kites"?pick(["God is generous. Open one!","Look at that. Take one each!"]):pick(["Jackpot. Grab one, all of you.","Yo, these are brand new."]),3.6);
+    for(const m of men){m.rage=null;m.state="idle";m.controlled=true;}const lead=men[0]||all(X)[0];say(lead,typeof X.who==="number"?pick(["Open one up and check it.","Secure the truck. You two, start unloading."]):X.who==="kites"?pick(["Look at all this! Open one up!","Holy shit, look at that. Everybody grab one!"]):pick(["Jackpot. Grab one, all of you.","Yo, these are brand new."]),3.6);
     const bed=X.rigs.map(r=>r.car).find(q=>q&&!q.dead&&!q.player&&D(q.pos,c.pos)<60),two=men.slice(1,3);if(bed&&two.length&&!X.run.air&&L.inCar(c).length){X.j=F.carryOff(two,c,bed,4,()=>{X.done=true;});}else X.wait=X.run.air?16:7;}
   // nobody on his feet: whoever drove here gets out
   function hop(X,men){const c=X.run.car;for(const r of X.rigs)if(r.car!==c&&!r.car.dead&&D(r.car.pos,c.pos)<60){const m=driver(r)||live(r).find(sits);if(m){halt(r.car);out(r,m);m.rage=null;m.controlled=true;men.push(m);return m;}}return null;}
@@ -119,7 +119,7 @@
       for(const r of X.rigs){const q=r.car,dr=driver(r),d=D(q.pos,cp),v=Math.abs(c.v||0);r.best=min(r.best,d);
         if(q.dead||q.player){for(const m of live(r))if(sits(m)||m._rideHid)out(r,m);r.mode="foot";}
         if(r.mode==="block"&&(r.best<55&&d>r.best+24||X.t>45&&d>90))r.mode="chase";
-        if(!X.word&&d<130&&foe){X.word=1;say(live(r).find(m=>!sits(m))||dr,X.who==="kites"?pick(["Stop! Leave it and walk!","That is ours! Stop!"]):typeof X.who==="number"?pick(["Halt! Out of the lorry!","That does not reach "+Q.short(run.j.b)+"!"]):pick(["Out of the truck! Now!","We only want the truck!"]),3.4);}
+        if(!X.word&&d<130&&foe){X.word=1;say(live(r).find(m=>!sits(m))||dr,X.who==="kites"?pick(["Stop! Get out and walk away!","That's ours! Stop!"]):typeof X.who==="number"?pick(["Stop! Get out of the truck!","That truck's not getting to "+Q.short(run.j.b)+"!"]):pick(["Out of the truck! Now!","We only want the truck!"]),3.4);}
         if(r.mode==="chase"&&dr){if((r.tick-=dt)>0)continue;r.tick=.5;const slow=v<2.5;if(d<(slow?27:13)){if(!r.halt){r.halt=true;halt(q);if(slow)for(const m of live(r))if(/shotgun|rear/.test(m._role)&&sits(m))out(r,m);}}else{r.halt=false;keep(q,mine&&atWheel(run)?{target:you()}:{x:cp.x-sin(c.heading||0)*9,z:cp.z-cos(c.heading||0)*9},d>80?30:slow?10:max(9,v+(d>30?4:0)),{ram:X.kind==="gang"&&atWheel(run)});}}
         for(const m of live(r))if(!sits(m)&&!m._rideHid&&foe){const f=D(m.pos,foe.pos);if(f<(r.mode==="block"?105:120)&&(!m.rage||m.rage.dead||m.rage!==foe&&D(m.rage.pos||cp,m.pos)>60))rage(m,foe);else if(f>150&&m.rage)m.rage=null;}
         if(!dr&&!r.mount&&r.mode==="chase")r.mode="foot";
@@ -137,7 +137,7 @@
       for(const r of X.rigs){if(r===X.wh.r||r.car.dead||r.car.player)continue;const L_=live(r);L_.forEach(m=>{if(!sits(m)&&D(m.pos,r.car.pos)<40&&!m.rage)aboard(r,m,!driver(r)?"driver":r.mount&&!r.mount.gunner?"gun":m._role==="driver"||m._role==="gun"?"shotgun":m._role);});if(driver(r))go(r.car,X.to,19);}
       return;}
     if(X.st==="off"){X.t2+=dt;const w=X.wh&&X.wh.r,d=w&&driver(w);
-      if(!d||c.player){if(c.npcDriver&&!ok(c.npcDriver))c.npcDriver=null;if(!c.player)halt(c);if(run.yours)c.owned=true;X.st="come";X.t=0;X.lone=-6;X.wh=null;X.done=false;X.wait=0;for(const r of X.rigs){r.mode=r.mode==="gone"?"foot":"chase";r.halt=false;}if(run.yours&&!c.player)note("It has stopped.",2.4);return;}
+      if(!d||c.player){if(c.npcDriver&&!ok(c.npcDriver))c.npcDriver=null;if(!c.player)halt(c);if(run.yours)c.owned=true;X.st="come";X.t=0;X.lone=-6;X.wh=null;X.done=false;X.wait=0;for(const r of X.rigs){r.mode=r.mode==="gone"?"foot":"chase";r.halt=false;}if(run.yours&&!c.player)note("They stopped. Go!",2.4);return;}
       if((X.tick-=dt)<=0){X.tick=1.5;keep(c,X.to,18);for(const r of X.rigs)if(r!==w&&driver(r)){const q=foe&&run.yours&&!P().dead&&D(r.car.pos,p)<140&&P().driving;keep(r.car,q?{target:you()}:X.to,19);}}
       const far=D(cp,p);if(D(cp,X.to)<70||far>(phone?420:520)&&unseen(cp.x,cp.z)||X.t2>400)finish(X,left(run));}
   }
@@ -173,7 +173,7 @@
     const c=run.car,p=me(),j=run.j;run.t+=dt;const X=V.raid&&V.raid.run===run?V.raid:null,end=()=>{V.pass=null;for(const r of run.rigs)leave(r,null);LEFT.push({c});};
     if(!c||c.dead){A.lose(j,null,null);end();return;}
     // you have it: whoever drives it, drives it
-    if(c.player||run.cargo&&run.rigs.some(r=>r.car.player)){V.pass=null;if(X)over("lost");for(const r of run.rigs){for(const m of live(r))if(r.car.player)out(r,m);leave(r,run);for(const m of live(r))rage(m,you());}A.lose(j,"you",null);if(F.favor){F.favor(j.a,-9,"You took a lorry of ours.","arms");F.favor(j.b,-8,"You took what was meant for us.","arms");}return;}
+    if(c.player||run.cargo&&run.rigs.some(r=>r.car.player)){V.pass=null;if(X)over("lost");for(const r of run.rigs){for(const m of live(r))if(r.car.player)out(r,m);leave(r,run);for(const m of live(r))rage(m,you());}A.lose(j,"you",null);if(F.favor){F.favor(j.a,-9,"You stole one of our trucks.","arms");F.favor(j.b,-8,"You stole a shipment that was coming to us.","arms");}return;}
     const d=D(c.pos,p),hp=sum(run);if(hp<run.hp-1&&!X&&d<140&&!run.war){run.war=1;run.quiet=0;}run.hp=hp;
     if(run.war){run.quiet+=dt;halt(c);for(const r of run.rigs){if(r.car!==c)halt(r.car);for(const m of live(r))if(m._role!=="gun"){if(sits(m)||m._rideHid)out(r,m);if(!m.rage)rage(m,you());}}if(!guards(run).length){run.war=0;run.lone=1;}else if(run.quiet>45&&d>150){run.war=0;for(const r of run.rigs)for(const m of live(r)){m.rage=null;aboard(r,m,!driver(r)?"driver":m._role);}go(c,run.goal,15);}}
     else if(!X&&!run.lone){const w=run.rigs[0];if(!driver(w)&&live(w)[0])aboard(w,live(w)[0],"driver");if((run.tick=(run.tick||0)-dt)<=0){run.tick=1.5;if(driver(w))keep(c,run.goal,15);}}

@@ -80,7 +80,7 @@
   }
   K.set=w=>{
     if(!w||K.on)return false;const Y=way(w);world=C.city&&C.city.arena;K.on=Object.assign({},w,Y,{phase:"far",t:0,h:hrs(),s:0,men:[],car:null,at:0,seen:false});K.why="";
-    ring(desk(w.from),["There are "+NUM[w.n]+" of "+crew(w.gang)+" getting into a truck in my court. One of them said "+town(w.town)+". I thought you would want to know.","A truck has just left here with "+NUM[w.n]+" men on it, "+crew(w.gang)+". They asked me how far it is to "+town(w.town)+"."][Math.floor(H(day(),w.from,0xca3)*2)]);return true;
+    ring(desk(w.from),["Hey, "+NUM[w.n]+" guys from "+crew(w.gang)+" just got in a truck outside my place, and they've got guns. I heard one of them say "+town(w.town)+". I think they're coming for your house.","I just saw a truck leave with "+NUM[w.n]+" guys from "+crew(w.gang)+" in it. They asked me how far it is to "+town(w.town)+". Don't you have a house there?"][Math.floor(H(day(),w.from,0xca3)*2)]);return true;
   };
   C.cityGangComeBy=()=>{
     if(K.on||!dark()||(g.wanted|0)>=3||C.player&&C.player.dead||!C.cityGangMuster||!C.cityGangLand)return false;const L=houses();if(!L.length)return false;
@@ -95,7 +95,7 @@
     const L=R.lot,M=living(R),his=(C.cityPlayerGangMembers?C.cityPlayerGangMembers():[]).filter(m=>up(m)&&m._post&&m._post.kind!=="follow"&&(m._post.lot===L||hyp((m._post.x!=null?m._post.x:m.pos.x)-L.cx,(m._post.z!=null?m._post.z:m.pos.z)-L.cz)<70)).length;
     const r=C.cityGangCount?C.cityGangCount({gang:R.gang,n:M.length||R.n,men:M.length?M:null,lot:L}):{word:"held",his:[]};R.men=[];
     // (whoever of his is alive rings by himself, gangs.js. If nobody is, somebody else has seen the door)
-    if(r.word==="lost"&&his<=r.his.length)ring(desk(R.town),his?"There was shooting at your place and now it is quiet. "+Crew(R.gang)+" are standing in the door. I am sorry. None of yours came out.":"There are other people in your door since tonight. "+Crew(R.gang)+". Nobody was there to say no.");finish(r.word);}
+    if(r.word==="lost"&&his<=r.his.length)ring(desk(R.town),his?"There was a big shootout at your place. "+Crew(R.gang)+" are in there now. I'm sorry, I don't think any of your people made it.":"Somebody moved into your place tonight. It's "+crew(R.gang)+". There was nobody there to stop them.");finish(r.word);}
   const drive=(R,s)=>{const c=R.car,p=R.p,cap=p.caps(TOP,3.2,3.2,1),e=p.n-1;for(let i=0;i<p.n;i++)cap[i]=Math.min(cap[i],Math.sqrt(2*2.4*Math.max(0,p.len-p.s[i]))+.6);F.roadmen.roll(c);R.s=s;C.cityRouteDrive(c,{mode:"goto",goalX:p.x[e],goalZ:p.z[e],topV:TOP,offRoadTopV:TOP,heed:true,pull:3,brakeA:8,stopDist:0,allowOffRoad:true,route:{P:p,capC:cap,kind:"road",calm:true,tx:p.x[e],tz:p.z[e],at:C.now||0,ver:0},s,dirty:false});if(c._routeDrive){c._routeDrive.s=s;c._routeDrive.dirty=false;}};
   // the truck, where he does not see it come
   function appear(R,o){const c=F.roadmen&&F.roadmen.make&&F.roadmen.make(o.x,o.z,o.h,"Bison Rampart",[0x2c3136,0x4a3a2e,0x37422f,0x5a2f2a][Math.floor(H(R.from,R.town,0xca4)*4)]);if(!c)return;c._persist=true;R.car=c;R.phase="road";c.heading=o.h;c.v=14;drive(R,R.s);}
@@ -143,7 +143,7 @@
       if(R.phase==="road"&&!R.by&&R.len-R.s<26&&F.streetDrive){R.phase="street";R.at=0;const b=L.building,q=b&&b.door||L.door||{x:L.cx,z:L.cz};c._routeDrive=null;F.streetDrive(c,R.town,{x:q.x+(q.nx||0)*7,z:q.z+(q.nz||0)*7},11,12);return;}
       const there=R.phase==="road"?R.len-R.s<3&&v<1:hyp(c.pos.x-L.cx,c.pos.z-L.cz)<32&&v<.8||R.at>70;if(there){F.roadmen.stop(c);R.phase="out";R.at=0;man_(R);if(!R.men.length&&!R.tried)R.phase="wait";return;}
       // something is across the road. If it is he, they get out; if not, they get round it, or it is as if they had walked the rest
-      R.still=v<.7?(R.still||0)+dt:0;if(R.still>3.4&&d<60&&R.men.length&&bars(c)){if(F.speak)F.speak(R.men[1]||R.men[0],["It is him. Out! Everybody out!","That is him. Get out, get out!"][R.town%2],3);meet(R,"barred");return;}if(R.still>24){R.still=0;if(home>420)counted(R);else{F.roadmen.stop(c);R.phase="out";R.at=0;man_(R);}}
+      R.still=v<.7?(R.still||0)+dt:0;if(R.still>3.4&&d<60&&R.men.length&&bars(c)){if(F.speak)F.speak(R.men[1]||R.men[0],["That's him! Everybody out!","There he is! Go, go, go!"][R.town%2],3);meet(R,"barred");return;}if(R.still>24){R.still=0;if(home>420)counted(R);else{F.roadmen.stop(c);R.phase="out";R.at=0;man_(R);}}
       return;
     }
     if(R.phase==="meet"){
@@ -169,8 +169,8 @@
   function talk(){
     if(!NEWS)return;for(const q of SAYS){const i=NEWS.indexOf(q);if(i>=0)NEWS.splice(i,1);}SAYS=[];
     for(const [d,t,name,from,word,n] of X().log){const has=()=>houses().some(l=>townOf(l)===t),on=()=>day()>d&&day()<=d+5&&(word==="held"?has():word!=="lost"||!has()),many=NUM[n]||"some",a=town(from),b=town(t);
-      const here={held:"The "+name+" came all the way from "+a+" in the night, for that house of yours. We lay on the floor. It is still yours, I see.",lost:"There are strangers in front of that house of yours. From "+a+", by the way they talk. It was quick.",stopped:"There was a truck on its way here last night, from "+a+". It never came. Nobody asks. Thank you.",turned:"The "+name+" were on their way here with a truck full, and somebody stood in the road. They have gone home. I heard who it was."}[word];
-      const there={stopped:"The "+name+" sent "+many+" men to "+b+" the other night. Nobody has come back. They do not talk about it. We do.",turned:"The "+name+" came back in the middle of the night. They had wanted to be in "+b+". They never got there.",lost:"The "+name+" have a house in "+b+" now. They bought drinks for everybody. I did not finish mine.",held:"The "+name+" went to "+b+" for a house and came back without one."}[word];
+      const here={held:"The "+name+" drove all the way from "+a+" last night to take your house. We were on the floor the whole time. I'm glad you held them off.",lost:"I hate to tell you, but some guys from "+a+" took over your house last night. It was over in a couple of minutes.",stopped:"I heard you stopped that truck from "+a+" last night before it got here. Thank you. Seriously.",turned:"I heard you got the "+name+" to turn around last night. That took guts."}[word];
+      const there={stopped:"The "+name+" sent "+many+" guys to "+b+" the other night and none of them came back. Everybody's talking about it.",turned:"The "+name+" went out to hit some place in "+b+" the other night. They came right back. Something scared them off.",lost:"The "+name+" took over a house in "+b+". They were buying everybody drinks to celebrate.",held:"The "+name+" tried to take a house in "+b+" and got sent home."}[word];
       if(here)SAYS.push(["come"+d+"_"+t,t,on,here]);if(there)SAYS.push(["went"+d+"_"+from,from,on,there]);}
     NEWS.push(...SAYS);
   }

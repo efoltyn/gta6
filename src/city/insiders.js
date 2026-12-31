@@ -69,8 +69,9 @@
     const b = book(), d = day(); if (!b || !TK()) return; const N = Q() ? Q().N : 1; if (b.last == null || b.last > d) b.last = d;
     for (let i = 0; i < N; i++) {
       const r = row(i); if (r.rest != null && d < r.rest && !r.order) continue; if (i && Q().row(i).over != null) { r.k = null; continue; }
-      const k = reason(i); if (!k) { r.k = null; continue; }
-      if (yours(i)) { if (r.k !== k) { r.k = k; r.due = d + (k === "court" ? 1 : 2); tell(i, k); save(); } continue; }
+      let k = reason(i); if (k === "guard" && !i && yours(0) && CBZ.removal && CBZ.removal.on()) k = null;      // (his agents let Congress do it)
+      if (!k) { r.k = null; continue; }
+      if (yours(i)) { if (r.k !== k) { r.k = k; r.due = d + (k === "court" ? 1 : 4); tell(i, k); save(); } continue; }
       // somebody else's: one in the whole world at a time, and not every week
       if (X || !i && !(CBZ.presidency && CBZ.presidency.current().kind === "npc")) continue; if (k !== "court" && (d - b.last < 14 || H(i, d, 0x9c1) > 0.12)) continue; if (F() && F().rising && F().rising.now || F() && F().taken && F().taken.now) continue; r.k = k; r.due = d; b.last = d; save();
     }

@@ -22,7 +22,7 @@
   const F=C&&C.frontier;if(!F||!F.places||C.townArms)return;
   const max=Math.max,min=Math.min,hyp=Math.hypot,R=()=>F.realm||null,PW=()=>C.polwar,safe=(f,d)=>{try{const v=f();return v==null?d:v;}catch(e){return d;}},you=()=>C.player&&C.player.pos&&!C.player.dead?C.player.pos:null;
   // cost, the least days, the size of base it needs, where it is made (module, part), what one says when it is there
-  const WHAT={missiles:{cost:12e3,days:10,size:3,at:[2,11],done:n=>n+" has shown two new missiles to its people."},b2:{cost:6e4,days:40,size:3,at:[2,5],done:n=>"Something black without a tail has landed in "+n+"."},bomb:{cost:9e4,days:60,size:2,at:[1,11],done:n=>"The ground shook near "+n+" last night. Nobody there will say why."}};
+  const WHAT={missiles:{cost:12e3,days:10,size:3,at:[2,11],done:n=>n+" has shown off two new missiles at a military parade."},b2:{cost:6e4,days:40,size:3,at:[2,5],done:n=>"A stealth bomber has been spotted landing in "+n+"."},bomb:{cost:9e4,days:60,size:2,at:[1,11],done:n=>"An underground blast near "+n+" last night may have been a nuclear test, experts say."}};
   const WARN=95,PART=(m,p)=>C.baseShapes[["post","camp","field"][m]].parts.find(q=>q.id===p);
   const id=i=>R().id(i),mil=i=>PW()&&PW().militaryOf(id(i)),name=i=>R().short?R().short(i):F.places[i][0],news=s=>{if(C.cityFeed)C.cityFeed(s,null,{app:"news",from:"City Desk"});},tell=(s,who)=>{if(C.speech&&C.speech.phone)safe(()=>C.speech.phone(s,{name:who,secs:max(3,s.length*.066)}));};
   const hash=(a,b,c)=>C.hash01?C.hash01(a*7.3+b,b*3.1+c,0x6b0+c):.5,has=(m,k)=>Math.floor(m/Math.pow(2,k))%2===1;
@@ -50,10 +50,10 @@
   function warn(j,s){if(!there(j))return;tell(s,"Civil defence, "+name(j));if(C.warHome&&C.warHome.siren)C.warHome.siren(true);}
   function fire(i,j,now){
     const m=mil(i),b=F.bases[i];if(!m||!(m.missiles>0)||!b||!C.cityCruiseMissile||down(i,"missiles")&&!(F.under&&F.under.ready(i)))return false;const pad=[11,12,13].map(p=>PART(2,p)).find(q=>!has(b.hurt[2],q.id))||PART(2,11),a=b.at(pad.x,38),salt=Math.round((C.now||0)/1000)%9973,t=target(j,salt);m.missiles--;
-    const o={from:{x:a.x,z:a.z},target:{x:t.x,z:t.z},delay:now?1:WARN,byPlayer:false,by:null,site:"town:missile",onImpact:()=>{const L=AIR.findIndex(q=>q.h===h);if(L>=0)AIR.splice(L,1);}},h=safe(()=>C.cityCruiseMissile(o),null);if(!h){m.missiles++;return false;}AIR.push({h,i,j});warn(j,name(i)+" is fuelling a missile. It comes here. Get out of the houses by the road and away from the base.");news("A missile from "+name(i)+" is on its way to "+name(j)+".");return true;
+    const o={from:{x:a.x,z:a.z},target:{x:t.x,z:t.z},delay:now?1:WARN,byPlayer:false,by:null,site:"town:missile",onImpact:()=>{const L=AIR.findIndex(q=>q.h===h);if(L>=0)AIR.splice(L,1);}},h=safe(()=>C.cityCruiseMissile(o),null);if(!h){m.missiles++;return false;}AIR.push({h,i,j});warn(j,"EMERGENCY ALERT: "+name(i)+" has launched a missile at us. Stay away from the army base and get to shelter now.");news(name(i)+" has launched a missile at "+name(j)+".");return true;
   }
   function bomb(i,j){
-    const m=mil(i),b=F.bases[i];if(!m||!(m.warheads>0)||!(m.b2>0)||!b||!C.cityStrikeFlight)return false;const [,x,z]=F.places[j],t={x:x+40*(hash(i,j,6)-.5),z:z+40*(hash(i,j,7)-.5)};m.warheads--;AIR.push({bomb:true,t:WARN+15,i,j,x:t.x,z:t.z});warn(j,"An aeroplane has left "+name(i)+". This is not a drill. Leave the town. Now. Do not stop to look.");news(name(i)+" has sent an aeroplane that is not on any screen.");return true;
+    const m=mil(i),b=F.bases[i];if(!m||!(m.warheads>0)||!(m.b2>0)||!b||!C.cityStrikeFlight)return false;const [,x,z]=F.places[j],t={x:x+40*(hash(i,j,6)-.5),z:z+40*(hash(i,j,7)-.5)};m.warheads--;AIR.push({bomb:true,t:WARN+15,i,j,x:t.x,z:t.z});warn(j,"EMERGENCY ALERT: A nuclear bomber from "+name(i)+" is heading here. This is not a drill. Get out of town now.");news(name(i)+" has sent a stealth bomber toward "+name(j)+".");return true;
   }
   function fly(q){
     const b=F.bases[q.i],f=safe(()=>C.cityStrikeFlight({x:q.x,z:q.z,jets:1,bombs:1,airframe:"b2",kind:"nuke",from:{x:b.x,z:b.z},by:null,byPlayer:false,stateAct:true,side:"enemy",label:name(q.j),onImpact:(im,fl,n)=>{if(n!==1)return;after(q.i,q.j,im.x,im.z);}}),null);if(!f){const m=mil(q.i);if(m)m.warheads++;return false;}return true;
@@ -61,7 +61,7 @@
   // nobody forgives it
   function after(i,j,x,z){
     if(F.baseBlast)F.baseBlast(x,z,{power:14,radius:20});if(F.under&&F.under.near(j,x,z)<70)F.under.hit(j,"nuke");const m=mil(j);if(m){m.soldiers=Math.round(m.soldiers*.6);m.nuked=(C.worldDay?C.worldDay():0);}if(j&&R().worn){R().worn(j,"base",.7);R().worn(j,"house",.8);}
-    for(let k=0;k<F.places.length;k++)if(k!==i&&R().sour)R().sour(k,i,-50,"the bomb");news(name(j)+" is burning. "+name(i)+" has done what nobody had done.");
+    for(let k=0;k<F.places.length;k++)if(k!==i&&R().sour)R().sour(k,i,-50,"the bomb");news(name(i)+" has dropped a nuclear bomb on "+name(j)+".");
     // who was his friend goes to war for it, if he is at peace
     if(PW())for(let k=0;k<F.places.length;k++)if(k!==i&&k!==j&&R().allied(j,k)&&!PW().activeWarFor(id(k))&&!PW().activeWarFor(id(i))){PW().declareWar(id(k),id(i),{});break;}
   }
@@ -77,7 +77,7 @@
   function buyer(i){let b=-1,l=1e9;for(let k=0;k<F.places.length;k++){if(k===i||R().of(k).over!=null||!F.bases[k]||F.bases[k].size<2)continue;const v=R().likes(i,k);if(v<l){l=v;b=k;}}return b;}
   function near(){const p=you();if(!p)return null;const B=book();for(const b of F.bases){if(!b||!b.size)continue;if(of(b.i)&&!of(b.i).stop&&!B.plans){const q=b.at(45.4,37.7);if(hyp(q.x-p.x,q.z-p.z)<2.2)return{what:"take",b,x:q.x,z:q.z};}if(B.plans&&B.plans.to===b.i&&hyp(b.gate.x-p.x,b.gate.z-p.z)<9)return{what:"give",b,x:b.gate.x,z:b.gate.z};}return null;}
   const price=()=>{const q=book().plans;return q?q.pay:0;},money=n=>"$"+Math.round(n).toLocaleString("en-US");
-  function take(z){const i=z.b.i,q=of(i);if(!q)return;const to=buyer(i),w=WHAT[q.k];q.stop=8;const B=book();B.plans={from:i,k:q.k,to,pay:Math.round((3e3+min(27e3,q.put*.3))/500)*500};if(C.sfx)safe(()=>C.sfx("paper"));if(F._bases&&F._bases.G)F._bases.G.angry(z.b);if(to>=0)LATER.push({t:45,f:()=>{if(B.plans)tell("You have something out of an office in "+name(i)+". Bring it to our gate in "+name(to)+". "+money(B.plans.pay)+", and nobody asks.","A voice from "+name(to));if(B.plans&&C.fullMap&&C.fullMap.setWaypoint)safe(()=>C.fullMap.setWaypoint(F.bases[to].gate.x,F.bases[to].gate.z,"The gate in "+name(to),{exact:true}));}});}
+  function take(z){const i=z.b.i,q=of(i);if(!q)return;const to=buyer(i),w=WHAT[q.k];q.stop=8;const B=book();B.plans={from:i,k:q.k,to,pay:Math.round((3e3+min(27e3,q.put*.3))/500)*500};if(C.sfx)safe(()=>C.sfx("paper"));if(F._bases&&F._bases.G)F._bases.G.angry(z.b);if(to>=0)LATER.push({t:45,f:()=>{if(B.plans)tell("We know you have the plans from "+name(i)+". Bring them to our base in "+name(to)+" and we'll pay you "+money(B.plans.pay)+", no questions asked.","Army intelligence, "+name(to));if(B.plans&&C.fullMap&&C.fullMap.setWaypoint)safe(()=>C.fullMap.setWaypoint(F.bases[to].gate.x,F.bases[to].gate.z,"The gate in "+name(to),{exact:true}));}});}
   function give(z){const B=book(),q=B.plans;if(!q)return;B.plans=null;if(C.city&&C.city.addCash)C.city.addCash(q.pay);if(C.sfx)safe(()=>C.sfx("coin"));R().sour&&R().sour(q.from,q.to,-12,"the plans");const p=of(q.to);if(p&&p.k===q.k)p.put=min(WHAT[q.k].cost,p.put+WHAT[q.k].cost*.35);else if(!p&&can(q.to,q.k))book().p[q.to]={k:q.k,put:WHAT[q.k].cost*.35,days:Math.round(WHAT[q.k].days*.35)};}
   const LATER=[];let wired=false,last=-1;const token={x:0,z:0,pos:null,q:null};
   function wire(){const I=C.interactions;if(wired||!I||!I.registerZone)return;wired=true;I.registerZone({id:"town-plans",kind:"plans",prio:58,radius:9,find:()=>{const q=near();if(!q)return null;token.x=q.x;token.z=q.z;token.q=q;return token;},options:[

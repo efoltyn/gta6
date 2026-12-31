@@ -26,8 +26,8 @@
     const S=F.tradeAt[i];if(!S||W.on||times(i)>=2)return false;const w=W.on={i,S,id:S.id,A:from(S),n:0,done:0,got:0,wage:F.shiftWage(S.id),phase:"carry",t:0};book()[i]=[day(),times(i)+1];const m=hand(S);
     if(i===MINE){
       const p=C.player.pos,D=F.layoutOf(i),o=F.places[i],q=D&&D.def.mine;w.face=q?{x:o[1]+q.x,z:o[2]+q.z-7}:{x:w.A.x,z:w.A.z};w.phase="rock";w.keg=L.put(p.x,p.y||0,p.z,{how:"keg",name:"a keg for the face",charge:true,soft:true,job:true,shift:i});if(!w.keg){W.on=null;return false;}if(!L.carried())L.pickup(w.keg);
-      say(m,"Set it down up there, light it. Then run!",4);
-    }else{lay(w,N);say(m,"Set them down here, by the pallets.",3);}
+      say(m,"Put it down right up there and light it. Then run!",4);
+    }else{lay(w,N);say(m,"Put them down here by the pallets.",3);}
     return true;
   }
   function end(){const w=W.on;W.on=null;for(const b of L.all().slice())if(b.goods&&b.goods.shift===w.i&&b!==L.carried()&&(!C.leave||!C.leave.unseen||C.leave.unseen({x:b.x,y:b.y,z:b.z})))L.gone(b);}
@@ -35,13 +35,13 @@
     const w=W.on,p=C.player&&C.player.pos;if(!w||!p)return;w.t+=dt;const S=w.S,m=hand(S),h=hour();
     if(hyp(p.x-S.x,p.z-S.z)>420||h>=21.2||h<5.5||C.player.dead){end();return;}
     if(w.phase==="rock"){
-      const k=w.keg;if(k&&!k.dead){if(!k.goods.lit&&!k.carried&&!w.told&&hyp(k.x-w.face.x,k.z-w.face.z)<9){w.told=true;say(m,"Light it! And then run!",3);}w.at={x:k.x,z:k.z};return;}
-      const good=w.at&&hyp(w.at.x-w.face.x,w.at.z-w.face.z)<11;w.phase="carry";if(!good){say(m,"Not here! Up there! ... Go home.",5);end();return;}
-      pay(FACE);w.got+=FACE;w.A={x:w.face.x,z:w.face.z,a:0};lay(w,LOOSE);say(m,LOOSE+" tubs came down. "+$(w.wage)+" each.",4);return;
+      const k=w.keg;if(k&&!k.dead){if(!k.goods.lit&&!k.carried&&!w.told&&hyp(k.x-w.face.x,k.z-w.face.z)<9){w.told=true;say(m,"Okay, light it and run!",3);}w.at={x:k.x,z:k.z};return;}
+      const good=w.at&&hyp(w.at.x-w.face.x,w.at.z-w.face.z)<11;w.phase="carry";if(!good){say(m,"Not there! Are you crazy? You could've killed somebody! Go home!",5);end();return;}
+      pay(FACE);w.got+=FACE;w.A={x:w.face.x,z:w.face.z,a:0};lay(w,LOOSE);say(m,"Nice! That broke loose "+LOOSE+" tubs of ore. Haul them down here and I'll pay you "+$(w.wage)+" each.",4);return;
     }
     let left=0;for(const b of L.all().slice()){if(!b.goods||b.goods.shift!==w.i||b.dead)continue;
-      if(!b.car&&!b.carried&&!b.air&&hyp(b.x-S.x,b.z-S.z)<3.1){L.gone(b);w.done++;w.got+=w.wage;pay(w.wage);if(F.did)F.did(w.i,"carried");const B=T.book();B.made[w.i]=Math.min(23,(B.made[w.i]||0)+1);if(w.n-w.done===Math.ceil(w.n/2))say(m,"Half of it.",3.2);continue;}left++;}
-    if(!left){say(m,w.done?"That's all of it. "+$(w.got)+".":"And where are they?",5);W.on=null;}
+      if(!b.car&&!b.carried&&!b.air&&hyp(b.x-S.x,b.z-S.z)<3.1){L.gone(b);w.done++;w.got+=w.wage;pay(w.wage);if(F.did)F.did(w.i,"carried");const B=T.book();B.made[w.i]=Math.min(23,(B.made[w.i]||0)+1);if(w.n-w.done===Math.ceil(w.n/2))say(m,"That's half of it. Keep going.",3.2);continue;}left++;}
+    if(!left){say(m,w.done?"That's all of it. "+$(w.got)+".":"Where'd all the crates go?",5);W.on=null;}
   }
   Object.assign(W,{start,step,from,times});
   F.shiftAnew=()=>{if(W.on)end();W.on=null;W.ask=null;W.no={};};

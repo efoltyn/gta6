@@ -122,7 +122,7 @@
       return q;
     }
     const closed=war(a,b);
-    return {ok:!closed,fee:0,msg:closed?"The road is closed.":""};
+    return {ok:!closed,fee:0,msg:closed?"The road's closed.":""};
   }
   // Cache the side of approach until the traveller clears the arm. Flipping
   // direction under the barrier used to drop it across a car's rear seat.

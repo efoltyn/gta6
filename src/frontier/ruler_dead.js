@@ -52,16 +52,16 @@
   function comesOut(i){
     const s=slain(i);if(!s||s.tell==null||day()<s.tell||hour()<8.5)return;s.tell=null;const M=F.moves,h=H(i*3+1,s.day,0x51f),march=(a,p)=>{if(!M||Q.yours(i)||row(i).over!=null||H(i,a+s.day,0x520)>p||M.may("war",i,a)!=="")return;M.act("war",i,a,true);};
     if(s.paid>=0&&h<(s.seen?.8:.45)){
-      s.out=s.paid;Q.sour(i,s.paid,-60);wire(s.who+", who rules "+short(s.paid)+", paid for the death of "+s.old[0]+".");march(s.paid,.65);if(s.you&&C.cityMissed&&C.cityMissed.accuse)safe(()=>C.cityMissed.accuse("murder",C.player.pos));
-    }else if(s.who&&s.paid<0&&h<(s.seen?.6:.3)){s.out=-2;wire("Police have arrested "+s.who+" for the death of "+s.old[0]+".");if(s.you&&C.cityMissed&&C.cityMissed.accuse)safe(()=>C.cityMissed.accuse("murder",C.player.pos));}
-    else if(row(i).over==null){const w=Q.friends(i).worst;if(w&&w[1]<=-30&&w[0]!==s.paid){Q.sour(i,w[0],-25);wire(short(i)+" says it was "+short(w[0])+".");march(w[0],.3);}}
+      s.out=s.paid;Q.sour(i,s.paid,-60);wire("Investigators say "+s.who+", the leader of "+short(s.paid)+", paid to have "+s.old[0]+" killed.");march(s.paid,.65);if(s.you&&C.cityMissed&&C.cityMissed.accuse)safe(()=>C.cityMissed.accuse("murder",C.player.pos));
+    }else if(s.who&&s.paid<0&&h<(s.seen?.6:.3)){s.out=-2;wire("Police have arrested "+s.who+" for the murder of "+s.old[0]+".");if(s.you&&C.cityMissed&&C.cityMissed.accuse)safe(()=>C.cityMissed.accuse("murder",C.player.pos));}
+    else if(row(i).over==null){const w=Q.friends(i).worst;if(w&&w[1]<=-30&&w[0]!==s.paid){Q.sour(i,w[0],-25);wire(short(i)+" is blaming "+short(w[0])+" for the assassination.");march(w[0],.3);}}
     news();save();
   }
   // what one hears of it (locals.js tells each line twice)
   let SAYS=[];
   function news(){
     const N=F.localNews;if(!N)return;for(const q of SAYS){const k=N.indexOf(q);if(k>=0)N.splice(k,1);}SAYS=[];
-    for(let i=1;i<Q.N;i++){const s=slain(i);if(!s||day()>s.day+7)continue;const on=()=>day()<=s.day+7;SAYS.push(["slain"+s.day+"_"+i,i,on,"They shot "+s.old[0]+", before the house. The flag is still half way down."]);if(s.out!=null&&s.out>=0)SAYS.push(["paid"+s.day+"_"+i,s.out,on,"They say our own house paid for "+s.old[0]+"."]);}
+    for(let i=1;i<Q.N;i++){const s=slain(i);if(!s||day()>s.day+7)continue;const on=()=>day()<=s.day+7;SAYS.push(["slain"+s.day+"_"+i,i,on,"They shot "+s.old[0]+" right outside the house. I still can't believe it."]);if(s.out!=null&&s.out>=0)SAYS.push(["paid"+s.day+"_"+i,s.out,on,"People are saying our own government paid to have "+s.old[0]+" killed."]);}
     N.push(...SAYS);
   }
 
@@ -101,7 +101,7 @@
   /* ---------------------------------------------------------------- WHO COMES WITH FLOWERS, by day, while his flag is down (city/mourning.js) */
   function lines(i){
     const s=slain(i),o=s.old,r=C.polity&&safe(()=>C.polity.get(F.townId(i)),null),liked=!r||r.approval==null||r.approval>=42,first=o[0].split(" ")[0];
-    const L=liked?["He knew my name.","Right there he stood. Every morning.",first+" signed my papers himself.","My boy asks where he is.","They should find whoever did it."]:["I didn't vote for him. But not like this.","He took our money. Who takes it now?","My wife cried. I didn't.","They should find whoever did it."];if(s.out!=null&&s.out>=0)L.push("It was "+short(s.out)+". Everybody knows.");return L;
+    const L=liked?["I met him once. He was nice.","He used to stand right there every morning.",first+" helped me get my papers.","I don't know how to explain it to my kids.","I hope they catch whoever did it."]:["I didn't vote for him, but nobody deserves that.","I couldn't stand the guy. I'm just worried about who's next.","My wife cried all night.","I hope they catch whoever did it."];if(s.out!=null&&s.out>=0)L.push("It was "+short(s.out)+". Everybody knows.");return L;
   }
   // (the first of them come in the afternoon of the day itself)
   if(C.mourning)C.mourning.add(()=>{const L=[];for(let i=1;i<Q.N;i++){const k=F.seats[i],s=mourns(i)&&slain(i);if(!k||!s||s.day>=day()&&hour()<=12)continue;L.push({key:"town"+i,day:s.day,x:k.x+Math.round(Math.sin(k.ry))*23,z:k.z+Math.round(Math.cos(k.ry))*23,ry:k.ry,beds:[[3.7,6.7,.1,1.5],[-6.1,-3.7,.1,1.4]],places:[[4.3,2.6],[5.3,2.3,1],[6.3,2.7],[-4.9,2.5]].slice(0,3+(H(i,s.day,0x535)<.5?1:0)),who:s.old,face:s.face||null,you:s.you,seen:s.seen,lines:()=>lines(i)});}return L;});

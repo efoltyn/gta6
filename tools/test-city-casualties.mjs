@@ -80,7 +80,7 @@ assert.match(story("pres:shots").h,/25 protesters/);
 assert(!N.massHeadline({family:"shooting",dead:2,byPlayer:true,place:"West End"}).includes("President"));
 assert(!N.massHeadline({family:"car",dead:2,place:"West End"}).includes("White House"));
 console.log(N.stories().map(s=>s.h));
-// Exercise synchronous removal *inside* the wrapped death function. A car
+// The crime is reported *inside* the wrapped death function. A car
 // death raises "murder" or "_copkill", neither one is evidence of gunfire.
 for(const kind of ["driver","cop","shooter"]){
  const seat={kind:"country",id:"demo",rec:{approval:42,office:{holder:"me",deputy:"vp"}}};
@@ -109,7 +109,8 @@ for(const kind of ["driver","cop","shooter"]){
  const victim=ped(2,true);
  if(kind==="cop")W.cityHurtCop(victim,200,{byPlayer:true,cause:"run over"});
  else W.cityKillPed(victim,kind==="driver"?{car:{player:true}}:{byPlayer:true},kind==="driver"?"run over":"shot");
- assert.equal(seat.rec.office.holder,"vp");
+ // he is still President in that frame: what it costs him the office is a case (city/removal.js, tools/removal-check.mjs)
+ assert.equal(seat.rec.office.holder,"me");
  W.news._poll();W.news._poll();
  const stories=W.news.stories();
  const reports=stories.filter(s=>s.casualties);
@@ -117,7 +118,7 @@ for(const kind of ["driver","cop","shooter"]){
  assert.equal(reports[0].tag,kind==="shooter"?"pres:shots":"pres:run");
  assert.equal(stories.filter(s=>s.tag===reports[0].tag).length,1);
  if(kind!=="shooter") assert(!stories.some(s=>/shot|shoot|opening fire/i.test(s.h)));
- assert(stories.some(s=>/removes president/i.test(s.h)));
+ assert(!stories.some(s=>/removes president|warrant/i.test(s.h)));
  console.log(kind,stories.map(s=>s.h));
 }
 

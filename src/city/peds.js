@@ -4885,7 +4885,7 @@
     } else if (byPlayer) {
       ped._byYou = true;                         // (what he carried is taken in passing, interact.js; nobody else's dead are)
       CBZ.factions?.ownCasualty?.(ped);
-      CBZ.cityCrime && CBZ.cityCrime(250, { x: ped.pos.x, z: ped.pos.z, type: "murder" });
+      CBZ.cityCrime && CBZ.cityCrime(250, { x: ped.pos.x, z: ped.pos.z, type: "murder", victim: ped, armed: wasArmed });
       g._cityKillDetail = {
         ped: ped,
         gang: ped.gang || null,

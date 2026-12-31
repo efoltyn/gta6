@@ -84,11 +84,11 @@
   function buy(S,n,c){
     n=Math.min(n,left(S));const id=S.id,cost=n*G[id].cost,p=me();if(!(n>0)||!p||!pay(cost))return 0;const far=left(S);T.bought(S.i,n);sfx("coin");
     const q={},w=c?L.place(c):null,m=hand(S);let k=0;up(S);for(;k<n;k++){pile(S,far-1-k,q);const b=L.put(q.x,q.y,q.z,{id,mine:true,t0:sky()},{rot:q.rot});if(!b)break;if(!c)L.pickup(b);else if(m&&k===n-1&&L.arms(b,m))S.lift={t:.9+n*.34,c,b,w};else if(!L.hand(b,c,w,.15+k*.34))break;}
-    if(m&&c){say(m,n>5?"Back it up a little. That is good.":"Mind your fingers.");}else if(m)say(m,"There you are.");if(c&&w==="trunk"&&L.lidShut(c)&&C.carTrunk&&C.carTrunk.lid)C.carTrunk.lid(c,1);if(c&&F.roadTip)F.roadTip(cost);save();return k;
+    if(m&&c){say(m,n>5?"Back it up a little. Okay, that's good.":"Watch your fingers.");}else if(m)say(m,"There you go.");if(c&&w==="trunk"&&L.lidShut(c)&&C.carTrunk&&C.carTrunk.lid)C.carTrunk.lid(c,1);if(c&&F.roadTip)F.roadTip(cost);save();return k;
   }
   // who would give most for it today, and is not at the other end of the country
   F.tradeWhere=(id,from)=>{const a=F.places[from],L0=F.places.map((p,i)=>i!==from&&T.uses(i).includes(id)?{i,h:T.have(i,id),p:T.pay(i,id,0),d:hyp(p[1]-a[1],p[2]-a[2])}:null).filter(Boolean).sort((x,y)=>(y.p-y.d*.012*G[id].worth/40)-(x.p-x.d*.012*G[id].worth/40));return L0[0]||null;};
-  const tells=S=>{const w=F.tradeWhere(S.id,S.i);if(!w)return"Everybody has enough of it today.";const n=F.name?F.name(w.i):F.places[w.i][0];return w.h<=0?"They have none in "+n+". "+$(w.p)+" for the first one.":n+" would give "+$(w.p)+" today.";};
+  const tells=S=>{const w=F.tradeWhere(S.id,S.i);if(!w)return"Nobody's buying any of that today.";const n=F.name?F.name(w.i):F.places[w.i][0];return w.h<=0?"They're all out in "+n+". They'll pay "+$(w.p)+" for the first one.":"You could get "+$(w.p)+" for that in "+n+" today.";};
 
   // ---------------------------------------------------------------- to whom it goes
   const nameOf=l=>(l&&l.building&&l.building.name)||"the shop",nice=n=>String(n).toLowerCase().replace(/(^|[\s'&-])([a-z])/g,(m,a,b)=>a+(a==="'"?b:b.toUpperCase()));
@@ -100,8 +100,8 @@
     const o=offer(l),i=T.townOf(l),v=l.building.vendor;if(!o.n)return 0;const lit=v&&!v.dead&&me()&&hyp(v.pos.x-me().x,v.pos.z-me().z)<30;
     for(const b of o.B){if(b===L.carried())L.drop();b.goods.sold=nameOf(l);b.goods.mine=false;b.goods.lot=l;b.goods.ts=0;}const had=T.uses(i).filter(id=>o.of[id]&&T.have(i,id)<=0);for(const id in o.of)T.sold(i,id,o.of[id]);if(F.did&&!o.B.some(b=>b.goods.taken)){for(const id in o.of)for(let k=0;k<o.of[id];k++)F.did(i,id);for(const id of had)F.did(i,"no:"+id);}       /* (what he brought is remembered of him: regard.js) */
     if(C.city&&C.city.addCash)C.city.addCash(o.pay);else g.cash=(g.cash||0)+o.pay;sfx("coin");
-    const old=o.B.some(b=>F.crateFresh(b)<.6),line=old?"This has seen better days. "+$(o.pay)+", because I have nothing else.":late()?"At this hour? "+$(o.pay)+". You are an angel.":had.length?"Finally! "+$(o.pay)+". Leave it there, I will bring it in.":o.n>6?$(o.pay)+". That is all I can use for a while.":$(o.pay)+". Leave it there.";
-    if(!(lit&&say(v,line,4)))note(late()?"The money was behind the meter. "+$(o.pay)+".":nice(nameOf(l))+": "+$(o.pay)+".",3.4);save();return o.pay;
+    const old=o.B.some(b=>F.crateFresh(b)<.6),line=old?"These are in rough shape, but I'm all out. I'll give you "+$(o.pay)+".":late()?"You're still working this late? You're a lifesaver. Here's "+$(o.pay)+".":had.length?"Finally! Here's "+$(o.pay)+". Just leave it there and I'll bring it in.":o.n>6?"Here's "+$(o.pay)+". That'll last me a while.":"Here's "+$(o.pay)+". Just leave it right there.";
+    if(!(lit&&say(v,line,4)))note(late()?"They left your money in an envelope by the door. "+$(o.pay)+".":nice(nameOf(l))+": "+$(o.pay)+".",3.4);save();return o.pay;
   }
   // off the car, in stacks on the side the door is
   function unload(c,l){

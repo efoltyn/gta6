@@ -1164,7 +1164,7 @@
   CBZ.news = {
     push: push, on: function (f) { if (typeof f === "function") HEAR.push(f); },
     event: event, connect: hook,
-    where: districtAt,
+    where: districtAt, whereWords: function (x, z) { return casualtyAt(casualtyPlace(x, z), x, z, true); },      // (" in West End", " outside the White House")
     recordDeath,
     massHeadline: massHeadline,     // the words for a crowdstore.js casualty event
     wire: wire, statusLine: statusLine, evaded: evaded,

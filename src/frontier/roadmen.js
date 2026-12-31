@@ -82,13 +82,13 @@
   function hold(){
     if(F.coach&&F.coach.heldUp&&F.coach.heldUp(S))return;                                             // (a whole coach of people: coach.js)
     S.mode="hold";S.t=0;const p=C.player.pos,c=S.car=yours(),L0=men();S.p0={x:p.x,z:p.z};for(const m of L0){draws(m);pose(m,"stand");}offers(L0[0]);
-    say(L0[1]||L0[0],worth(c)?["Hands where I can see them. We only want what is in the back.","Stay in it. Hands on the wheel. This does not take long."][S.n%2]:"Hands where I can see them. What have you got on you?",4);if(C.cityHudDirty)C.cityHudDirty();
+    say(L0[1]||L0[0],worth(c)?["Hands where I can see them! We just want what's in the back!","Stay in the car! Hands on the wheel! This'll only take a minute."][S.n%2]:"Hands where I can see them! Give me your money!",4);if(C.cityHudDirty)C.cityHudDirty();
   }
   const yours=()=>{if(C.player.driving&&C.player._vehicle)return C.player._vehicle;const p=C.player.pos;let b=null,bd=16;for(const c of C.cityCars||[])if(c&&!c.dead&&c!==S.truck&&c!==S.decoy&&c.pos&&(c.owned||c.stolen||L.inCar(c).some(q=>q.goods.mine))){const d=hyp(c.pos.x-p.x,c.pos.z-p.z);if(d<bd){bd=d;b=c;}}return b;};
   function takeIt(){
     if(S.mode!=="hold")return;const c=S.car,L0=men();if(!L0.length)return;
-    if(!c||!L.inCar(c).length){const n=Math.min(600,Math.round((g.cash||0)*.6));if(n>0){if(C.city.addCash)C.city.addCash(-n);L0[0].cash=(L0[0].cash||0)+n;if(C.sfx)C.sfx("coin");}say(L0[0],n>20?"That will do. Drive.":"Nothing. Who drives at night with nothing?");leave();return;}
-    S.mode="take";S.t=0;const two=L0.slice(-2),j=F.carryOff(two,c,S.truck,6,q=>{if(S.mode!=="take")return;S.got=q.n;if(!men().length)return;say(men()[0],q.n>=4||!q.left?"That will do. Get in!":q.n?"Leave the rest! Get in!":"Forget it. Get in!");leave();});j.mine=true;const m=L0.find(q=>!two.includes(q));if(m)draws(m);
+    if(!c||!L.inCar(c).length){const n=Math.min(600,Math.round((g.cash||0)*.6));if(n>0){if(C.city.addCash)C.city.addCash(-n);L0[0].cash=(L0[0].cash||0)+n;if(C.sfx)C.sfx("coin");}say(L0[0],n>20?"That'll do. Get out of here.":"You've got nothing? You've got to be kidding me.");leave();return;}
+    S.mode="take";S.t=0;const two=L0.slice(-2),j=F.carryOff(two,c,S.truck,6,q=>{if(S.mode!=="take")return;S.got=q.n;if(!men().length)return;say(men()[0],q.n>=4||!q.left?"That's enough! Get in!":q.n?"Leave the rest! Get in!":"Forget it. Get in!");leave();});j.mine=true;const m=L0.find(q=>!two.includes(q));if(m)draws(m);
   }
   // into their pickup and off, the way you came from or the way you were going: the further town
   // (whoever was painted at the wheel while it drove behind you is one of the two who got out: the seat is theirs again)
@@ -109,7 +109,7 @@
     if(/trap|hold|take|board/.test(S.mode)){if(!L0.length){end("all of them");return;}if(L0.some(m=>m.rage)||L0.length<S.men.filter(Boolean).length&&S.men.some(m=>m&&m.dead)){fight();return;}
       if(S.mode!=="trap"&&S.mode!=="board"&&S.t>.6&&C.cityHasGun&&C.cityHasGun()&&C.isAimingWeapon&&C.isAimingWeapon()){fight();return;}}
     if(S.mode==="trap"){
-      const m=L0[0],d=hyp(S.at.x-p.x,S.at.z-p.z);S.best=Math.min(S.best,d);if(d<95&&m){if(C.charPoses&&C.charPoses.kinWave)pose(m,"kinWave");if((S.shout=(S.shout||0)-dt)<=0){S.shout=5;say(m,["Stop! Please, stop!","It will not start! Have you got a minute?","Hey! Hey! Over here!"][S.n++%3]);}}
+      const m=L0[0],d=hyp(S.at.x-p.x,S.at.z-p.z);S.best=Math.min(S.best,d);if(d<95&&m){if(C.charPoses&&C.charPoses.kinWave)pose(m,"kinWave");if((S.shout=(S.shout||0)-dt)<=0){S.shout=5;say(m,["Stop! Please, stop!","My car won't start! Can you help me?","Hey! Hey! Over here!"][S.n++%3]);}}
       if(d<30&&v<1.4){if((S.stop=(S.stop||0)+dt)>.7){S.stop=0;hold();}return;}S.stop=0;
       // (past them: they had hoped for somebody kinder)
       if(S.best<34&&d>S.best+16&&v>4){say(L0[1]||m,"After him!");S.men.forEach((q,k)=>{if(k&&ok(q)){draws(q);q.rage=actor();q.controlled=false;q.state="fight";}});end("drove through");return;}
@@ -125,14 +125,14 @@
     if(S.mode==="hold"){
       // one at your door, one at the back of it
       const w=S.car||{pos:p,heading:0},h=w.heading||0,a={x:w.pos.x+Math.cos(h)*2.1,z:w.pos.z-Math.sin(h)*2.1},b=S.car?K.tail(S.car):{x:p.x+2,z:p.z};L0.forEach((m,k)=>{if(m._post)walk(m,k?b.x+(k-1)*1.4:a.x,k?b.z:a.z);aim(m);});
-      if(hyp(p.x-S.p0.x,p.z-S.p0.z)>11&&v>3){say(L0[0],"Shoot! Shoot the tyres!");L0.forEach(draws);L0.forEach(m=>{m.rage=actor();m.controlled=false;m.state="fight";});end("drove off");return;}
+      if(hyp(p.x-S.p0.x,p.z-S.p0.z)>11&&v>3){say(L0[0],"Shoot the tires! Shoot the tires!");L0.forEach(draws);L0.forEach(m=>{m.rage=actor();m.controlled=false;m.state="fight";});end("drove off");return;}
       if(S.t>(P.driving?6:12))takeIt();return;
     }
-    if(S.mode==="take"){if(S.car&&S.car.player&&v>4){say(L0[0],"He is going! Leave it!");for(const j of JOBS)if(j.mine)j.left=0;leave();}else if(S.t>90)leave();return;}
+    if(S.mode==="take"){if(S.car&&S.car.player&&v>4){say(L0[0],"Forget it, he's gone!");for(const j of JOBS)if(j.mine)j.left=0;leave();}else if(S.t>90)leave();return;}
     if(S.mode==="board"){board(dt);return;}
     if(S.mode==="off"){
       const d=c?hyp(c.pos.x-p.x,c.pos.z-p.z):0,m=c&&c.npcDriver;if(!c||c.dead||c.player||!m||m.dead||m.ko>0||m.inCar!==c&&S.t>2){for(const q of L0){if(q.inCar)q.inCar=null;}end("stopped them");return;}
-      if((S.tick-=dt)<=0){S.tick=1.2;if(!c._routeDrive)drive(c,S.goal,17);}if((d>460||S.t>240)&&F.vehicleHidden(c)){for(const b of L.inCar(c))L.gone(b);const kept=S.got;end("away with it");if(kept&&C.city.note)C.city.note("They are gone, and "+(kept>1?kept+" crates":"a crate")+" with them.",3);}return;
+      if((S.tick-=dt)<=0){S.tick=1.2;if(!c._routeDrive)drive(c,S.goal,17);}if((d>460||S.t>240)&&F.vehicleHidden(c)){for(const b of L.inCar(c))L.gone(b);const kept=S.got;end("away with it");if(kept&&C.city.note)C.city.note("They got away with "+(kept>1?kept+" crates":"a crate")+".",3);}return;
     }
     if(S.mode==="fight"){if(!L0.length)end("all of them");else if(S.t>40||Math.min(...L0.map(m=>near(m.pos,p)))>110)end("he got away");return;}
     if(S.mode==="left"&&S.t>3)clear(P.dead);

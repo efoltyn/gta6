@@ -96,7 +96,7 @@
     if(!c||c.dead||c._exploded||c._scrapped||(C.cityCars&&C.cityCars.indexOf(c)<0)){end("the van is gone");return;}
     if(V.phase==="go"&&!m)crew();else if(!m&&!/stop|away/.test(V.phase)){end("nobody at the wheel");return;}
     if(m&&m.dead){end("he is dead");return;}if(V.two&&(V.two.dead||upset(V.two))){V.two=null;}
-    if(c.player){if(m)say(m,VISIT?"That is my car! Hey!":"Hey! HEY! That is my van!");c.stolen=true;end("one has taken it");return;}
+    if(c.player){if(m)say(m,VISIT?"Hey! That's my car!":"Hey! HEY! That's my van!");c.stolen=true;end("one has taken it");return;}
     if(m&&upset(m)&&V.phase!=="away"){end("something else came up");return;}
     if(V.phase==="in2"){
       if(seated()){wheel();{const q=corner(V.town,j,p,90,400)||{x:j.x+j.fx*160,z:j.z+j.fz*160};V.away=q;F.streetDrive(c,V.town,q,11,6);V.phase="away";}V.t=0;V.still=0;V.px=c.pos.x;V.pz=c.pos.z;V.ask=1.2;}

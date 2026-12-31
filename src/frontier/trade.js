@@ -100,9 +100,9 @@
   };
   /* What he says when one asks what he needs: the one he has not got, and what he would give. Never more than two. */
   F.tradeSays=(lot,night)=>{
-    const i=T.townOf(lot),L=T.buys(lot).map(id=>({id,h:T.have(i,id),p:T.pay(i,id,0,night)})).sort((a,b)=>a.h-b.h||b.p-a.p);if(!L.length)return"Nothing you could carry.";
-    const a=L[0],from=F.places[G[a.id].from][0],s=n=>"$"+n;if(a.h>8)return"I am full up. Try the next town.";
-    const one=a.h<=0?["No "+G[a.id].n+" in this town since I do not know when. "+s(a.p)+" a crate, if you see any.","Look at that shelf. "+s(a.p)+" for "+G[a.id].one+". They have it in "+from+"."]:["I could use "+G[a.id].n+". "+s(a.p)+" a crate.",cap(G[a.id].n)+" goes. "+s(a.p)+" today. Down the more you bring."];
+    const i=T.townOf(lot),L=T.buys(lot).map(id=>({id,h:T.have(i,id),p:T.pay(i,id,0,night)})).sort((a,b)=>a.h-b.h||b.p-a.p);if(!L.length)return"Nothing you could carry in here.";
+    const a=L[0],from=F.places[G[a.id].from][0],s=n=>"$"+n;if(a.h>8)return"I'm all stocked up. Try the next town.";
+    const one=a.h<=0?["I haven't had any "+G[a.id].n+" in weeks. I'll pay "+s(a.p)+" a crate if you can find some.","I'm all out of "+G[a.id].n+". They've got it in "+from+". I'll pay "+s(a.p)+" for "+G[a.id].one+"."]:["I could use "+G[a.id].n+". "+s(a.p)+" a crate.","I'll take "+G[a.id].n+". It's "+s(a.p)+" today, but I'll pay less if you bring a lot."];
     const b=L[1]&&L[1].h<=1&&L[1].id!==a.id?" And "+G[L[1].id].n+", "+s(L[1].p)+".":"";return one[(i+day())%2]+b;
   };
   const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);

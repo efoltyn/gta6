@@ -29,12 +29,12 @@
         const L=P.life,m=L&&L.her,y=C.player.pos.y||0;if(m&&!m.dead&&!m._gone&&P.now().she!=="bed"&&Math.hypot(m.pos.x-px,m.pos.z-pz)<3.4&&Math.abs((m.pos.y||0)-y)<1.8)o.push({who:"her",ped:m,x:m.pos.x,y:(m.pos.y||0)+1.1,z:m.pos.z});return o.length?o:null;},
       reach:()=>4,dot:()=>-.2,name:r=>r.who==="her"?"Honora Vane":"Julian Vane",
       verbs:[
-        {id:"julian-yes",slot:"e",prio:12,label:()=>"Accept",canShow:r=>r.who==="julian"&&asks==="him"&&!D.job,onSelect:r=>{asks="";ear(r.ped,0);D.job="death";save();say(r.ped,"Vane Rock. She is alone after six.",4);}},
-        {id:"julian-no",slot:"q",prio:11,label:()=>"Reject",canShow:r=>r.who==="julian"&&asks==="him"&&!D.job,onSelect:r=>{asks="";ear(r.ped,0);D.job="no";save();say(r.ped,"Then we never talked.",3);}},
-        {id:"julian-buy",slot:"e",prio:10,label:()=>"Buy house "+$(price()),canShow:r=>r.who==="julian"&&!!D.gone&&!mine()&&(D.job!=="death"||!!D.paid),onSelect:r=>{const l=lot();P.sell();if(C.cityZillow&&C.cityZillow.buyByLot&&C.cityZillow.buyByLot(l)){D.mine="bought";save();say(r.ped,"It's yours.",2.6);}else say(r.ped,"That's not enough.",2.6);}},
-        {id:"vane-warn",slot:"e",prio:12,label:()=>"Warn her",canShow:r=>r.who==="her"&&D.job==="death"&&!D.told,onSelect:r=>{D.told=true;asks="her";save();ear(r.ped,28);say(r.ped,"Julian. Kill him instead. "+$(MORE)+".",5);}},
-        {id:"vane-yes",slot:"e",prio:13,label:()=>"Accept",canShow:r=>r.who==="her"&&asks==="her",onSelect:r=>{asks="";ear(r.ped,0);D.job="him";save();say(r.ped,"He drinks in Westhaven, at the Dipstick.",4);}},
-        {id:"vane-no",slot:"q",prio:12,label:()=>"Reject",canShow:r=>r.who==="her"&&asks==="her",onSelect:r=>{asks="";ear(r.ped,0);D.job="no";save();say(r.ped,"Then leave my house.",3);}},
+        {id:"julian-yes",slot:"e",prio:12,label:()=>"Accept",canShow:r=>r.who==="julian"&&asks==="him"&&!D.job,onSelect:r=>{asks="";ear(r.ped,0);D.job="death";save();say(r.ped,"She lives out on Vane Rock. The staff go home at six, so she's alone after that.",4);}},
+        {id:"julian-no",slot:"q",prio:11,label:()=>"Reject",canShow:r=>r.who==="julian"&&asks==="him"&&!D.job,onSelect:r=>{asks="";ear(r.ped,0);D.job="no";save();say(r.ped,"Then forget I said anything.",3);}},
+        {id:"julian-buy",slot:"e",prio:10,label:()=>"Buy house "+$(price()),canShow:r=>r.who==="julian"&&!!D.gone&&!mine()&&(D.job!=="death"||!!D.paid),onSelect:r=>{const l=lot();P.sell();if(C.cityZillow&&C.cityZillow.buyByLot&&C.cityZillow.buyByLot(l)){D.mine="bought";save();say(r.ped,"It's yours.",2.6);}else say(r.ped,"You don't have enough.",2.6);}},
+        {id:"vane-warn",slot:"e",prio:12,label:()=>"Warn her",canShow:r=>r.who==="her"&&D.job==="death"&&!D.told,onSelect:r=>{D.told=true;asks="her";save();ear(r.ped,28);say(r.ped,"My nephew Julian sent you, didn't he? I'll pay you "+$(MORE)+" to kill him instead.",5);}},
+        {id:"vane-yes",slot:"e",prio:13,label:()=>"Accept",canShow:r=>r.who==="her"&&asks==="her",onSelect:r=>{asks="";ear(r.ped,0);D.job="him";save();say(r.ped,"You'll find him at the Dipstick, in Westhaven. He's there every night.",4);}},
+        {id:"vane-no",slot:"q",prio:12,label:()=>"Reject",canShow:r=>r.who==="her"&&asks==="her",onSelect:r=>{asks="";ear(r.ped,0);D.job="no";save();say(r.ped,"Then get out of my house.",3);}},
       ]});
   }
   const price=()=>{const r=rec();return r&&C.cityZillow.buyPriceOf?C.cityZillow.buyPriceOf("vane-house"):PRICE;};
@@ -43,11 +43,11 @@
     const p=C.player,near=m=>m&&!m.dead&&!m._gone&&!m.rage&&!(m.ko>0)&&!p.driving&&Math.hypot(m.pos.x-p.pos.x,m.pos.z-p.pos.z)<4.2;
     if(asks==="him"&&!near(him)||asks==="her"&&!near(P.life.her))asks="";
     if(near(him)&&hears(him)&&!asks&&!(g.wanted|0)){
-      if(D.gone&&D.gone.why==="killed"&&D.gone.found&&D.job==="death"&&!D.paid){D.paid=day();save();pay(FEE);say(him,$(FEE)+". Don't ever sit here again.",4.5);}
-      else if(!D.job&&!D.gone){asks="him";ear(him,28);say(him,"My aunt. I want her dead. "+$(FEE)+".",5);}
+      if(D.gone&&D.gone.why==="killed"&&D.gone.found&&D.job==="death"&&!D.paid){D.paid=day();save();pay(FEE);say(him,$(FEE)+". We're done. Don't ever talk to me again.",4.5);}
+      else if(!D.job&&!D.gone){asks="him";ear(him,28);say(him,"I need somebody to kill my aunt. I'll pay you "+$(FEE)+".",5);}
     }
     if(D.job==="him"&&him&&him.dead&&D.hd==null){D.hd=day();save();}
-    if(D.job==="him"&&D.hd!=null&&!D.paid&&!D.gone&&day()>D.hd){D.paid=day();save();pay(MORE);if(C.phoneNotify)C.phoneNotify({app:"messages",from:"Honora Vane",text:"I read it in the paper. "+$(MORE)+".",priority:2});}
+    if(D.job==="him"&&D.hd!=null&&!D.paid&&!D.gone&&day()>D.hd){D.paid=day();save();pay(MORE);if(C.phoneNotify)C.phoneNotify({app:"messages",from:"Honora Vane",text:"I saw the news about Julian. I've sent you the "+$(MORE)+" we agreed on.",priority:2});}
   }
   let acc=0,ready=false;
   if(C.onUpdate)C.onUpdate(41.872,dt=>{

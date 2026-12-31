@@ -94,7 +94,7 @@
   function watch(p,dt){
     const d=Math.hypot(p.x-gate.x,p.z-gate.z),V=C.warVolunteer,war=C.polwar&&C.polwar.activeWarFor&&C.polwar.activeWarFor("kesh"),side=C.warroom?.nation?.()||V?.side?.()||C.factions?.militaryCountry?.(),theirs=!!(war&&side&&side!=="kesh"&&war.sides.includes(side));
     if(side==="kesh")G.in=0;else if(inside(p)&&(p.y||0)<40)G.in+=dt;else G.in=Math.max(0,G.in-dt*2);
-    G.sayT-=dt;if(side!=="kesh"&&G.sayT<=0&&!G.hot&&d<130&&!inside(p)){if(G.say===0){G.say=1;G.sayT=9;voice("This is the Kingdom of Kesh. Turn around.");}else if(G.say===1&&d<60){G.say=2;G.sayT=9;voice("Turn around now, or we shoot.");}}
+    G.sayT-=dt;if(side!=="kesh"&&G.sayT<=0&&!G.hot&&d<130&&!inside(p)){if(G.say===0){G.say=1;G.sayT=9;voice("This is the Kingdom of Kesh. Turn around.");}else if(G.say===1&&d<60){G.say=2;G.sayT=9;voice("Turn around now or we'll shoot.");}}
     if(d>400&&!inside(p))G.say=0;
     const was=G.hot;if(G.in>2.5||theirs)G.hot=75;else if(G.hot>0&&far(p)>420)G.hot=Math.max(0,G.hot-dt);
     if((G.hot>0)!==(was>0)||G.hot>0&&!G.told){G.told=G.hot>0;for(const f of G.F)if(C.army.temper)C.army.temper(f,G.hot>0?"always":"never");}

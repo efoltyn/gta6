@@ -103,26 +103,26 @@
   // she takes the wheel, and is gone
   function goes(word,why){const m=N.ped;ear(m,0);if(word)say(m,word,3);N.phase="off";N.t=0;N.hop=1;N.rolls=false;N.in=false;if(why)D.load=why;D.ride=day();if(N.car&&!N.car.player)N.car.owned=false;save();}
   function robbed(){const c=N.car,n=N.left();N.phase="over";D.load="robbed";D.ride=day();if(c){c.owned=false;c.stolen=true;}say(N.ped,"That's my truck! Stop!",4);if(aboard())out();if(C.cityCrime){try{C.cityCrime(60,{x:C.player.pos.x,z:C.player.pos.z,type:"gta",instant:true});}catch(e){}}if(C.wants&&C.wants.owes)C.wants.owes(200+n*240,"That truck wasn't yours.",2,.7);save();}
-  F.loadYes=()=>{const m=N.ped,c=N.car;if(N.phase!=="ask"||!c)return;ear(m,0);N.phase="go";N.t=0;N.off=0;N.hop=1;c.owned=true;c.stolen=false;m.cash=Math.max(0,(m.cash|0)-S.now);pay(S.now);say(m,$(S.now)+" now. The rest at the gate.",3);save();};
-  F.loadNo=()=>{if(N.phase==="ask")goes("Then get out of my way.","left");};
+  F.loadYes=()=>{const m=N.ped,c=N.car;if(N.phase!=="ask"||!c)return;ear(m,0);N.phase="go";N.t=0;N.off=0;N.hop=1;c.owned=true;c.stolen=false;m.cash=Math.max(0,(m.cash|0)-S.now);pay(S.now);say(m,$(S.now)+" now, and I'll pay you the rest when we get there.",3);save();};
+  F.loadNo=()=>{if(N.phase==="ask")goes("Okay, then I've got to go.","left");};
   function loadTick(dt){
     const p=C.player.pos,m=N.ped,c=N.car;if(!N.phase||N.phase==="over"||!m)return;N.t+=dt;const d=Math.hypot(m.pos.x-p.x,m.pos.z-p.z);
     if(m.dead){N.phase="over";D.load="dead";if(c&&!c.player)c.owned=false;save();return;}
-    if(!c||c.dead||c.exploded||c._scrapped||c._sold){if(aboard())out();N.phase="over";D.load="wreck";m.controlled=false;if(c&&c._sold)robbed();else say(m,"You idiot! Do you know what that was worth?",4);save();return;}
+    if(!c||c.dead||c.exploded||c._scrapped||c._sold){if(aboard())out();N.phase="over";D.load="wreck";m.controlled=false;if(c&&c._sold)robbed();else say(m,"My truck! Do you have any idea what that was worth?",4);save();return;}
     if(N.phase==="come"||N.phase==="ask"){
       if(c.player){robbed();return;}if(m.rage||C.cityErrand.flees(m)||m.restraint){N.phase="over";m.controlled=false;D.load="left";save();return;}
-      if(N.phase==="come"){if(N.t<1.6)return;if(d<2.7){if(C.cityErrand)C.cityErrand.stand(m);N.phase="ask";N.t=0;ear(m,42);say(m,"Two men want my truck. Drive it to Rivergate. "+$(S.fare)+".",5);}else if(d>70||N.t>60)goes("","left");else if((N.hop-=dt)<=0){N.hop=.6;if(C.cityErrand)C.cityErrand.go(m,p.x,p.z,d>8);}return;}
-      if(m.group)m.group.rotation.y=Math.atan2(p.x-m.pos.x,p.z-m.pos.z);if(N.t>40||d>14)goes("Forget it. I drive myself.","left");return;
+      if(N.phase==="come"){if(N.t<1.6)return;if(d<2.7){if(C.cityErrand)C.cityErrand.stand(m);N.phase="ask";N.t=0;ear(m,42);say(m,"Two guys are trying to steal my truck. Can you drive it to Rivergate for me? "+$(S.fare)+".",5);}else if(d>70||N.t>60)goes("","left");else if((N.hop-=dt)<=0){N.hop=.6;if(C.cityErrand)C.cityErrand.go(m,p.x,p.z,d>8);}return;}
+      if(m.group)m.group.rotation.y=Math.atan2(p.x-m.pos.x,p.z-m.pos.z);if(N.t>40||d>14)goes("Forget it. I'll drive it myself.","left");return;
     }
     if(N.phase==="go"){
       if(N.in&&!m._cbzSeat)N.in=false;if(!N.in){if(aboard())N.in=true;else{board(dt,"shotgun");if(c.player&&!m._cbzArc&&d>26){robbed();return;}return;}}
       // (he got in on her side: he is the one who drives)
       if(c.player&&C.carSeats&&C.carSeats.seatOf&&C.citySeatShift&&C.carSeats.seatOf(c,C.player)&&C.carSeats.seatOf(c,C.player)!=="driver")C.citySeatShift({to:"driver",quiet:true});
       const M=F.roadmen,v=Math.abs(c.v||0);if(M&&/hold|take/.test(M.mode))N.off=0;
-      if(!c.player){N.off+=dt;if(N.off>12&&d>7&&!/hold|take|fight/.test(M&&M.mode||"")){goes("Then I drive myself.","left");}return;}N.off=0;
+      if(!c.player){N.off+=dt;if(N.off>12&&d>7&&!/hold|take|fight/.test(M&&M.mode||"")){goes("You know what? I'll drive it myself.","left");}return;}N.off=0;
       // the two men: behind him on the open road, once he is under way, and once more if he shook them off
       if(M&&M.follow&&!M.mode&&v>7&&N.hunt<2&&N.left()&&(N.huntT-=dt)<=0){N.huntT=1;const q=M.road(p,c.heading||0);if(q&&M.follow(q)){N.hunt++;N.huntT=45;say(m,N.hunt>1?"There they are again!":"That's them, behind us. Don't stop.",3.6);}}
-      const q=gate();if(q&&Math.hypot(c.pos.x-q.x,c.pos.z-q.z)<21&&v<1.4){const n=N.left(),w=Math.round((S.fare-S.now)*n/CASES);if(w)pay(w);goes(n===CASES?$(w)+". You never saw me.":n?$(w)+". That's for what is left.":"They got it. Then there's nothing to pay you with.",n?"done":"lost");}return;
+      const q=gate();if(q&&Math.hypot(c.pos.x-q.x,c.pos.z-q.z)<21&&v<1.4){const n=N.left(),w=Math.round((S.fare-S.now)*n/CASES);if(w)pay(w);goes(n===CASES?$(w)+". You're a lifesaver. Thank you!":n?$(w)+". That's all I can give you for what's left.":"They got all of it. I'm sorry, I can't pay you with nothing to sell.",n?"done":"lost");}return;
     }
     if(N.phase==="off"){
       if(c.player){if(N.t>25||Math.hypot(c.pos.x-(N.at?N.at.x:c.pos.x),c.pos.z-(N.at?N.at.z:c.pos.z))>45){N.at=null;robbed();}else if(!N.at)N.at={x:c.pos.x,z:c.pos.z};return;}N.at=null;
@@ -146,14 +146,14 @@
   }
   function rayTick(dt){
     if(!R.post)ray();if(!R.bar)rayBar();if(!R.post)return;const p=C.player.pos,he=R.ped;
-    if(he&&!he.dead&&he.pos&&R.car&&!(D.ray&&D.ray.sold!=null)&&R.said!==day()&&!C.player.driving&&Math.hypot(he.pos.x-p.x,he.pos.z-p.z)<4){R.said=day();say(he,"That one. "+$(F.rayPrice(g.cash||0))+". Don't ask whose.",4);}
+    if(he&&!he.dead&&he.pos&&R.car&&!(D.ray&&D.ray.sold!=null)&&R.said!==day()&&!C.player.driving&&Math.hypot(he.pos.x-p.x,he.pos.z-p.z)<4){R.said=day();say(he,"That one. "+$(F.rayPrice(g.cash||0))+" and it's yours. It runs great.",4);}
     if(!R.car&&!(D.ray&&D.ray.sold!=null)&&Math.hypot(p.x-R.lot.x,p.z-R.lot.z)<(C.sight?C.sight().far+60:150)&&hour()>=9&&hour()<19.5&&C.cityAddParkedCar&&(!C.sightMayStand||C.sightMayStand(R.lot.x,R.lot.z,3,R.wait=(R.wait||0)+dt)))R.car=C.cityAddParkedCar(R.lot.x,R.lot.z,Math.PI,{modelName:"Bison Stampede",color:0xc7702c,force:true})||null;
     // somebody in uniform looks at the number plate
     const c=R.car,q=D.ray;
     // (found, it goes back to the director: as soon as he is out of it and nobody looks, it is gone)
     if(c&&q&&q.hot&&!c.player&&!c._arrestRide&&Math.hypot(c.pos.x-p.x,c.pos.z-p.z)>25&&(!C.leave||C.leave.unseen(c.pos))){R.car=null;c._persist=false;if(C.cityScrapCar)C.cityScrapCar(c);return;}
     if(!c||!q||q.sold==null||q.hot||!c.player)return;if((R.find-=dt)>0)return;R.find=.7;const see=C.brain&&C.brain.perception&&C.brain.perception.sees,me=C.city&&C.city.playerActor;if(!see||!me)return;
-    for(const k of C.cityCops||[])if(!k.dead&&Math.abs(k.pos.x-p.x)<30&&Math.abs(k.pos.z-p.z)<30&&see(k,me,{range:26,fovHalf:1.4})){q.hot=true;c.owned=false;c.stolen=true;save();say(k,"That is the bank director's car. OUT of it!",4.5);if(C.cityRaiseStars)try{C.cityRaiseStars(1,"stolen car");}catch(e){}return;}
+    for(const k of C.cityCops||[])if(!k.dead&&Math.abs(k.pos.x-p.x)<30&&Math.abs(k.pos.z-p.z)<30&&see(k,me,{range:26,fovHalf:1.4})){q.hot=true;c.owned=false;c.stolen=true;save();say(k,"That car was reported stolen! Get out of the vehicle!",4.5);if(C.cityRaiseStars)try{C.cityRaiseStars(1,"stolen car");}catch(e){}return;}
   }
 
   // ---------------------------------------------------------------- what one can say
@@ -168,9 +168,9 @@ return o.length?o:null;},
       verbs:[
         {id:"load-yes",slot:"e",prio:14,label:()=>"Accept",canShow:r=>r.who==="ask",onSelect:()=>F.loadYes()},
         {id:"load-no",slot:"q",prio:13,label:()=>"Reject",canShow:r=>r.who==="ask",onSelect:()=>F.loadNo()},
-        {id:"ray-yes",slot:"e",prio:12,label:()=>"Accept",canShow:r=>r.who==="ray"&&sells(),onSelect:r=>{const n=F.rayPrice(g.cash||0);if((g.cash||0)<n||!take(n)){say(r.ped,"Come back with sixty.");return;}D.ray={sold:day(),paid:n};if(R.car){R.car.owned=true;R.car.stolen=false;R.car._persist=true;}save();say(r.ped,"Don't let a policeman look at it for long.",4);}},
-        {id:"ray-no",slot:"q",prio:11,label:()=>"Reject",canShow:r=>r.who==="ray"&&sells(),onSelect:r=>{R.no=day();say(r.ped,"Your feet.",2.4);}},
-        {id:"first-money",slot:"e",prio:12,bad:true,label:()=>"My money",canShow:r=>r.who==="ray"&&!(F.rayAsks&&F.rayAsks())&&!!(D.ray&&D.ray.hot&&!D.ray.even),onSelect:r=>{const q=D.ray,gun=!!(C.cityHasGun&&C.cityHasGun());if(!gun&&q.asked!==day()){q.asked=day();save();say(r.ped,"What money? Who are you?");return;}q.even=true;save();pay(gun?q.paid+80:q.paid);say(r.ped,gun?"All right! Take it. Take all of it.":"Here. Now leave me alone.",4);}},
+        {id:"ray-yes",slot:"e",prio:12,label:()=>"Accept",canShow:r=>r.who==="ray"&&sells(),onSelect:r=>{const n=F.rayPrice(g.cash||0);if((g.cash||0)<n||!take(n)){say(r.ped,"Come back when you've got at least sixty bucks.");return;}D.ray={sold:day(),paid:n};if(R.car){R.car.owned=true;R.car.stolen=false;R.car._persist=true;}save();say(r.ped,"Pleasure doing business. I'd stay away from cops in that thing.",4);}},
+        {id:"ray-no",slot:"q",prio:11,label:()=>"Reject",canShow:r=>r.who==="ray"&&sells(),onSelect:r=>{R.no=day();say(r.ped,"Suit yourself. Enjoy walking.",2.4);}},
+        {id:"first-money",slot:"e",prio:12,bad:true,label:()=>"My money",canShow:r=>r.who==="ray"&&!(F.rayAsks&&F.rayAsks())&&!!(D.ray&&D.ray.hot&&!D.ray.even),onSelect:r=>{const q=D.ray,gun=!!(C.cityHasGun&&C.cityHasGun());if(!gun&&q.asked!==day()){q.asked=day();save();say(r.ped,"What money? I don't know what you're talking about.");return;}q.even=true;save();pay(gun?q.paid+80:q.paid);say(r.ped,gun?"Okay, okay! Take it! Take all of it!":"Fine, here's your money. Now leave me alone.",4);}},
       ]});
   }
   let acc=0,loaded=false;

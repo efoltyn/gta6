@@ -83,9 +83,9 @@
       }                       // (nobody needs a wall in the middle of his own country)
       if(q.d<1&&!q.stop){const s=min(1-q.d,max(.08,24/n)),$=n*s*price(i);if(Q.pay(i,$)){q.d=min(1,q.d+s);ch=1;}}
       const up=keep(of(i,b));if(!Q.pay(i,up)&&H(i,day(),0x5d2)<.3){(q.hit||(q.hit=[])).push(floor(H(i,day(),0x5d3)*n*q.d));ch=1;}else if(q.hit&&q.hit.length){q.hit.splice(0,3);if(!q.hit.length)delete q.hit;ch=1;}
-      if(o.over==null&&Q.head(b)===b&&Q.likes(i,b)>30&&!Q.yours(i)&&H(i*3+b,day(),0x5d4)<.05){q.down=1;wire(Q.short(i)+" takes down its wall. "+Q.short(b)+" sent a brass band.");Q.sour(b,i,10);}}
+      if(o.over==null&&Q.head(b)===b&&Q.likes(i,b)>30&&!Q.yours(i)&&H(i*3+b,day(),0x5d4)<.05){q.down=1;wire(Q.short(i)+" has torn down its wall with "+Q.short(b)+".");Q.sour(b,i,10);}}
     // and one of the others thinks of it
-    const i=1+floor(H(day(),3,0x5d5)*(N-1));if(Q.of(i).over==null&&!Q.yours(i)&&H(day(),4,0x5d6)<.12){const e=mine(i).find(q=>!raw(i,q.b)&&Q.likes(i,q.b)<=-26);if(e&&Q.money(i)>cost(i,e.b)*.3&&(!F.state||F.state.decree(i)||F.state.ask(i,"wall:"+e.b,.6).ok)){order(i,e.b);Q.sour(e.b,i,-12);wire(Q.short(i)+" builds a wall against "+Q.short(e.b)+".");}}
+    const i=1+floor(H(day(),3,0x5d5)*(N-1));if(Q.of(i).over==null&&!Q.yours(i)&&H(day(),4,0x5d6)<.12){const e=mine(i).find(q=>!raw(i,q.b)&&Q.likes(i,q.b)<=-26);if(e&&Q.money(i)>cost(i,e.b)*.3&&(!F.state||F.state.decree(i)||F.state.ask(i,"wall:"+e.b,.6).ok)){order(i,e.b);Q.sour(e.b,i,-12);wire(Q.short(i)+" is building a wall on its border with "+Q.short(e.b)+".");}}
     if(ch)touch();}
   const wire=t=>{if(C.phoneNotify)safe(()=>C.phoneNotify({app:"news",from:"City Desk",text:t}));};
   const lines=()=>{const W=book(),out=[];if(W)for(const k in W){const [i,b]=both(k),S=cut(i,b),up=ceil(S.length*W[k].d),hit=new Set(W[k].hit||[]),L=S.filter(q=>q.n<up&&!hit.has(q.n)).map(q=>[q.x,q.z,q.u,q.v]);out.push({by:i,to:b,done:W[k].d,L});}return out;},ceil=Math.ceil;

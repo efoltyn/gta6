@@ -133,10 +133,10 @@
   }
   function sold(Y){
     const q=Y.cur,n=Y.price,c=q.car;Y.phase="rest";Y.t=0;
-    if(!Y.leader){say(Y.crew.man,"No sale. Pass it.",2);q.passed=true;return;}
+    if(!Y.leader){say(Y.crew.man,"No sale. Next car.",2);q.passed=true;return;}
     say(Y.crew.man,Y.you?"Sold! "+money(n)+", to you.":"Sold! "+money(n)+".",2.4);q.sold=true;
     if(Y.you){
-      if(!pay(n)){say(Y.crew.man,"You haven't got it. Pass it.",2.4);q.sold=false;q.passed=true;return;}
+      if(!pay(n)){say(Y.crew.man,"You don't have the money? Okay, next car.",2.4);q.sold=false;q.passed=true;return;}
       c.owned=true;c.stolen=false;c._persist=true;c._showroomBought=true;if(C.city&&C.city.note)C.city.note("The "+c.model.name+" is yours for "+money(n)+". Keys are in it.",4);if(C.cityWorldCommit)C.cityWorldCommit();
     }else if(q.bay){
       const cut=Math.round(n*.9);c.owned=false;c._hammered=true;if(C.city&&C.city.addCash)C.city.addCash(cut);if(C.city&&C.city.note)C.city.note(c.model.name+" sold for "+money(n)+". "+money(cut)+" to you, the yard keeps the rest.",5);Y.gone=c;

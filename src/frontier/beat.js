@@ -48,56 +48,56 @@
 
   // ================================================================ what they say: [the sheriff's towns, the offices, the hard ones]
   const SAY = {
-    hello: [["{hail}", "{hail} Quiet so far.", "{hail} Mind the step, it's loose."], ["{hail}", "Good day."], ["Keep moving.", "Not here. Walk on."]],
-    friend: [["{hail} Good to see you about.", "{hail} My wife says hello.", "There you are. Coffee's inside, if you want it."], ["{hail} Always a pleasure.", "{hail} All in order, I trust."], ["{hail} You, I don't have to check.", "Go on, go on. I know you."]],
-    cold: [["I've got my eye on you.", "You behave yourself here."], ["We know your name in there.", "One foot wrong. That's all I need."], ["I know that face. Give me a reason.", "You again. Walk."]],
-    owing: [["{n} by {d}. Don't forget it."], ["There's {n} open under your name."], ["You owe. I count the days."]],
-    hey: [["Hey. Hold up a second.", "You there. Got a minute?"], ["One moment, please.", "Excuse me. Stop there."], ["You! Stand still!", "Halt. Come here."]],
-    gun: [["You want to put that away for me.", "That goes on your hip in this town. Not in your hand."], ["Holster that. Now, please.", "Not on this street. Put it away."], ["Weapon! Put it away! Slowly!", "Gun down! Do it now!"]],
-    gunagain: [["We talked about this. Put it away."], ["I told you once already. Holster it."], ["Again? Away with it, now!"]],
-    gun2: [["I'm not asking for fun. Put it away.", "Easy now. Holster it, nice and slow."], ["Last polite word. Put it away."], ["Away with it or I shoot!"]],
+    hello: [["{hail}", "{hail} Quiet so far.", "{hail} Watch that step, it's loose."], ["{hail}", "Good day."], ["Keep moving.", "Move along."]],
+    friend: [["{hail} Good to see you.", "{hail} My wife says hello.", "There you are. Coffee's inside, if you want it."], ["{hail} Always a pleasure.", "{hail} Everything okay?"], ["{hail} You're good, go ahead.", "Go on, go on. I know you."]],
+    cold: [["I've got my eye on you.", "I don't want any trouble out of you."], ["Everybody at the station knows your name.", "Step out of line once and I'll arrest you."], ["I know who you are. Don't try anything.", "You again? Keep walking."]],
+    owing: [["Don't forget, you owe {n} by {d}."], ["You've got {n} in unpaid fines."], ["You still haven't paid that fine."]],
+    hey: [["Hey. Hold up a second.", "You there. Got a minute?"], ["One moment, please.", "Excuse me. Stop there."], ["You! Don't move!", "Stop. Come over here."]],
+    gun: [["You want to put that away for me.", "You can carry that here, but it stays in the holster."], ["Holster that. Now, please.", "Not on this street. Put it away."], ["Weapon! Put it away! Slowly!", "Gun down! Do it now!"]],
+    gunagain: [["We talked about this. Put it away."], ["I told you once already. Holster it."], ["Again? Put it away, now!"]],
+    gun2: [["I'm serious. Put it away.", "Easy now. Holster it, nice and slow."], ["I'm not going to ask nicely again. Put it away."], ["Put it down or I'll shoot!"]],
     gun3: [["Drop it! Don't make me do this!"], ["Drop the gun! Drop it!"], ["Drop it! Now!"]],
-    gunok: [["There. That's all I wanted.", "Thank you. Carry it, don't wave it."], ["Good. Keep it there."], ["Good. Hands where I can see them."]],
+    gunok: [["Thank you. That's all I wanted.", "Thank you. Carry it, don't wave it."], ["Good. Keep it there."], ["Good. Hands where I can see them."]],
     who: [["What brings you to {town}?", "Haven't seen you before. Where are you headed?"], ["What is your business here?", "May I ask what you're doing in {town}?"], ["What do you want here?", "Who are you? What are you doing here?"]],
     late: [["Bit late for a walk, isn't it?", "Everybody's asleep. What are you up to?"], ["It's past midnight. What are you doing out here?"], ["Curfew. Why are you on the street?"]],
     again: [["I asked you something."], ["I'm waiting for an answer."], ["Answer me!"]],
-    mute: [["Suit yourself. I'll know your face."], ["As you like. I've made a note of it."], ["Nothing to say. All right. Turn round."]],
-    pass: [["Then have a good trip.", "Fair enough. Road's good till the pass."], ["Then don't let me keep you."], ["Then pass through."]],
-    worked: [["I've seen you carry. All right.", "That was you with the crates. Good man to have about."], ["So I've heard. Carry on."], ["You're on the list. Go."]],
-    nowork: [["There's always something at the store. Ask there."], ["Then register with whoever hired you."], ["Nobody told me. Turn round."]],
-    home: [["Get home, then. Watch out for the dogs."], ["Then go home. Directly."], ["Then why aren't you in it? Go."]],
-    rude: [["That's how you want it. Turn round for me.", "It is my business. Arms out."], ["Then we'll do it the long way. Turn round."], ["Against me. Arms out. Now!"]],
-    papers: [["Got anything with your name on it?"], ["Your papers, please."], ["Papers."]],
+    mute: [["Suit yourself. I'll be watching you."], ["Okay. I'm writing that down."], ["Not going to talk? All right, turn around."]],
+    pass: [["Okay, have a good trip.", "Fair enough. Drive safe."], ["Then don't let me keep you."], ["Okay. Keep moving."]],
+    worked: [["Yeah, I've seen you working. You're fine.", "You're the one hauling those crates, right? Thanks for doing that."], ["Yeah, I heard. Go ahead."], ["You're on the list. Go."]],
+    nowork: [["There's always something at the store. Ask there."], ["Then get your boss to register you."], ["Nobody told me about that. Turn around."]],
+    home: [["Okay, get home safe."], ["Then go straight home."], ["Okay, then go home."]],
+    rude: [["Okay, if that's how you want it. Turn around.", "It's my business now. Arms out."], ["Then we'll do this the hard way. Turn around."], ["Watch your mouth. Arms out. Now!"]],
+    papers: [["Do you have any ID on you?"], ["I need to see some ID, please."], ["Papers."]],
     looks: [["Let's see here."], ["One moment."], ["Don't move."]],
-    paperok: [["{home}. You're a way from home. All right."], ["{home}. In order. Good day."], ["{home}. In order. This time."]],
-    paperhome: [["You're one of ours. Off you go."], ["A citizen. My apologies."], ["Citizen. Go."]],
-    paperbad: [["There's no visa in here. See to it at the town hall."], ["No visa. That's {n}."], ["No visa. That's {n}, or a cell."]],
-    nopapers: [["Then carry them next time."], ["Then I'll have to look myself. Turn round."], ["No papers. Turn round!"]],
-    frisk: [["Turn round for me. Arms out."], ["Turn round, please. Arms away from your body."], ["Turn round! Arms out!"]],
+    paperok: [["{home}, huh? You're a long way from home. Okay, you're good."], ["{home}. This looks fine. Have a good day."], ["{home}. It checks out. This time."]],
+    paperhome: [["You're a local. Go ahead."], ["Oh, you're a citizen. Sorry about that."], ["Citizen. Go."]],
+    paperbad: [["You don't have a visa. You need to get one at the town hall."], ["You don't have a visa. That's a {n} fine."], ["No visa. That's {n} or a night in jail."]],
+    nopapers: [["Bring it with you next time."], ["Then I'll have to search you. Turn around."], ["No ID? Turn around!"]],
+    frisk: [["Turn around for me. Arms out."], ["Turn around, please. Arms away from your body."], ["Turn around! Arms out!"]],
     still: [["Hold still."], ["Stand still, please."], ["Still!"]],
-    clean: [["You're clean. Off you go."], ["Nothing. You may go."], ["Nothing. Go."]],
-    hasgun: [["One {gun}. Leave it where it is and we're friends."], ["A {gun}. It stays where it is."], ["A {gun}. That stays with me."]],
-    fast: [["You were doing {v}. It's {l} through here.", "{v} in a {l}. There are kids on this street."], ["I had you at {v}. The limit is {l}."], ["{v}! The sign says {l}. Can you read?"]],
+    clean: [["You're clean. Have a good one."], ["Okay, you can go."], ["Nothing. Go."]],
+    hasgun: [["You've got a {gun}. Keep it holstered and we won't have a problem."], ["That's a {gun}. Leave it right where it is."], ["A {gun}? I'm taking that."]],
+    fast: [["You were doing {v}. It's {l} through here.", "{v} in a {l}. There are kids on this street."], ["I had you at {v}. The limit is {l}."], ["You were doing {v}! The limit's {l}! Are you trying to kill somebody?"]],
     licence: [["Licence, please."], ["Your licence."], ["Licence."]],
-    let: [["Slow down, all right? First one's free.", "I'll let it go this once."], ["A warning, this time."], ["Today I'm in a good mood. Go."]],
-    fine: [["That's {n}. Here, or at the office by {d}."], ["{n}. Now, or by {d}."], ["{n}. Now."]],
-    paid: [["Much obliged. Take it easy."], ["Thank you. Drive carefully."], ["Good. Go."]],
+    let: [["Slow down, all right? I'll let you go with a warning.", "I'll let it go this once."], ["I'm giving you a warning. Don't do it again."], ["You're lucky I'm in a good mood. Get out of here."]],
+    fine: [["It's a {n} fine. You can pay me now or at the station by {d}."], ["That's {n}. Pay now or by {d}."], ["{n}. Now."]],
+    paid: [["Thank you. Take it easy."], ["Thank you. Drive carefully."], ["Good. Go."]],
     later: [["By {d}. After that it's double."], ["You have until {d}. Then it doubles."], ["By {d}. I know where to find you."]],
-    broke: [["You haven't got it. By {d}, then."], ["You don't have it. Until {d}, then."], ["Not even that? By {d}."]],
-    bribeok: [["...You know, I may have read it wrong. Go on."], ["The instrument must be faulty. Drive on."], ["See? Nobody has to write anything."]],
-    bribeno: [["Did you just try to buy me?"], ["That was a mistake."], ["Too little, and too loud."]],
-    owe: [["You still owe the office {n}."], ["There is {n} open in your name. It's overdue."], ["You owe {n}. Now."]],
-    owe2: [["Then you'll sit it off."], ["Then you come with me."], ["Then you come with me!"]],
-    shop: [["Somebody cleaned out {shop}. About your height.", "I've been wanting a word. {shop}. Ring a bell?"], ["{shop} was robbed. You were seen."], ["{shop}. That was you."]],
-    shop2: [["Funny. That's what they all say. Arms out."], ["Then you won't mind if I look. Turn round."], ["We'll see. Turn round!"]],
-    stolen: [["This car isn't yours. Step out for me."], ["This plate is on my list. Step out."], ["Stolen. Out! Now!"]],
+    broke: [["If you don't have it now, you've got until {d}."], ["You don't have it? Then it's due {d}."], ["You don't even have that? You've got until {d}."]],
+    bribeok: [["...You know, I may have read it wrong. Go on."], ["My radar gun must be acting up. Have a nice day."], ["See? No paperwork."]],
+    bribeno: [["Did you just try to buy me?"], ["That was a mistake."], ["That's an insult. Turn around."]],
+    owe: [["You still owe the office {n}."], ["You've got {n} in fines, and they're overdue."], ["You owe {n}. Pay it now."]],
+    owe2: [["Then you'll do it in jail time."], ["Then you're coming with me."], ["Then you're coming with me!"]],
+    shop: [["Somebody robbed {shop}. The description sounds a lot like you.", "I need to talk to you about the robbery at {shop}."], ["{shop} got robbed, and witnesses saw you there."], ["You're the one who robbed {shop}."]],
+    shop2: [["That's what they all say. Arms out."], ["Then you won't mind if I look. Turn around."], ["We'll see. Turn around!"]],
+    stolen: [["This car isn't yours. Step out for me."], ["This car's been reported stolen. Step out."], ["This car's stolen! Get out! Now!"]],
     stay: [["Stay in the car for me."], ["Please stay in your car."], ["Back in the car!"]],
-    plate: [["Run a plate for me."], ["Control, a plate."], ["Check this one."]],
-    cuffs: [["Turn round. Hands behind your back."], ["You're under arrest. Hands behind your back."], ["Hands on your back!"]],
+    plate: [["Run a plate for me."], ["Dispatch, I need you to run a plate."], ["Can you check this plate?"]],
+    cuffs: [["Turn around. Hands behind your back."], ["You're under arrest. Hands behind your back."], ["Hands on your back!"]],
     hold: [["We're not done here.", "Hey. Come back here."], ["I haven't finished."], ["Stay where you are!"]],
-    ran: [["Hey! Stop!"], ["Stop! Stop there!"], ["Stop or I shoot!"]],
-    gone: [["All right. I know what you look like."], ["I have your description."], ["Run. I'll find you."]],
-    go: [["Mind how you go."], ["Good day."], ["Go."]] };
+    ran: [["Hey! Stop!"], ["Stop! Stop there!"], ["Stop or I'll shoot!"]],
+    gone: [["All right. I know what you look like."], ["I have your description."], ["Go ahead, run. I'll find you."]],
+    go: [["Take care."], ["Good day."], ["Go."]] };
   const hail = () => { const h = hour(); return h < 11.5 ? "Morning." : h < 17.5 ? "Afternoon." : "Evening."; }, DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], dueDay = (d) => DAYS[((d % 7) + 7) % 7];
   let nth = 0;
   function line(i, k, v) { const L = SAY[k][tone(i)] || SAY[k][0], t = L[Math.floor(H1(nth++, day(), i) * L.length) % L.length]; return t.replace(/\{(\w+)\}/g, (m, q) => q === "hail" ? hail() : q === "town" ? town(i) : v && v[q] != null ? v[q] : ""); }
@@ -165,7 +165,7 @@
     found() { // what his hands came to
       const L = (C.weaponInventory || []).filter((w) => w && !/fist|hand|none/i.test(w)), nm = (w) => GUN[w] || String(w).toLowerCase(), w = L[0]; K.ph = "talk"; mode(""); page(K.i).asked.frisk = day();
       if (w && tone(K.i) === 2 && !own(K.i)) { tell("hasgun", { gun: nm(w) }); if (C.lockWeapon) safe(() => C.lockWeapon(w)); K.n = 80; return then(2.2, bill); }
-      if (K.why === "shop" && (g.cash || 0) > 400) { K.n = Math.min(900, 150 + Math.round((g.cash || 0) * 0.15 / 10) * 10); say(K.c, money(g.cash || 0) + ". For a man who saw nothing.", 2.6); return then(2.4, bill); }
+      if (K.why === "shop" && (g.cash || 0) > 400) { K.n = Math.min(900, 150 + Math.round((g.cash || 0) * 0.15 / 10) * 10); say(K.c, money(g.cash || 0) + ". And you didn't see anything.", 2.6); return then(2.4, bill); }
       if (w) return close("hasgun", { gun: nm(w) }); close("clean"); },
     fast() { const M = page(K.i); K.c._atWindow = P()._vehicle; second(); tell("fast", { v: K.v, l: K.l }); K.sorry = 0; const go = (n) => () => { K.sorry = n; then(0.9, TALK.licence); }; ask([answer("Sorry, officer", go(1)), answer("I didn't see the sign", go(0)), answer("Is that a problem?", () => { M.rude++; go(-1)(); })], 6, go(0)); },
     licence() { tell("licence"); ask([answer("Here", TALK.plate), answer("I don't have it on me", () => { K.sorry--; TALK.plate(); })], 6, () => { K.sorry--; TALK.plate(); }); },
@@ -186,7 +186,7 @@
   // the bill: here, or by a day; or a hundred folded small
   function bill() { mode(""); const M = page(K.i), n = K.n, b = Math.max(50, Math.ceil(n * 1.5 / 50) * 50); tell("fine");
     const later = (k) => { M.owe.push([day() + 3, n]); close(k); }, rows = []; if ((g.cash || 0) >= n) rows.push(["Pay " + money(n), () => { if (pay(n)) { M.paid++; handOver(K.c, "Cash"); then(1.3, () => close("paid")); } else later("broke"); }]);
-    rows.push(answer(rows.length ? "Later" : "I haven't got it", () => later(rows.length > 1 ? "later" : "broke"))); if ((g.cash || 0) >= b) rows.push(["Slip him " + money(b), () => bribe(b)]); ask(rows, 10, () => later("later")); }
+    rows.push(answer(rows.length ? "Later" : "I don't have it", () => later(rows.length > 1 ? "later" : "broke"))); if ((g.cash || 0) >= b) rows.push(["Slip him " + money(b), () => bribe(b)]); ask(rows, 10, () => later("later")); }
   function bribe(b) { if (!pay(b)) return; handOver(K.c, "Cash"); if (H1(day() * 7 + b, K.i * 13 + (nth++), 0x5b) < BRIBE[tone(K.i)] + (b >= 200 ? 0.15 : 0)) { page(K.i).good++; then(1.3, () => close("bribeok")); } else { K.bad = 2; K.charge = "Bribery"; then(1.2, () => { tell("bribeno"); then(1.6, cuffs); }); } }
   function cuffs() { K.ph = "cuffs"; K.still = 0; K.bad = 2; mode("grip"); if (seat()) return TALK.stolen(); tell("cuffs"); ask([], 14, () => force("Resisting arrest", 1)); }
   const gone = () => { if (!armed()) TALK.gunok(); };
@@ -194,7 +194,7 @@
   function second() { if (K.two || tone(K.i) === 0 && K.rung < 1 && K.why !== "fast") return; const q = K.unit ? (K.crew || []).find((c) => c && c !== K.c && !c.dead) : men(K.i).filter((c) => c !== K.c && dist(c.pos, P().pos) < 45).sort((a, b) => dist(a.pos, P().pos) - dist(b.pos, P().pos))[0]; if (q) { K.two = q; q._beatMan = cover; ROUND.delete(K.i); } }
   const cover = { step(c, dt, H) {
     if (!K || K.two !== c) { c._beatMan = null; return false; } const p = spot(), v = seat() && P()._vehicle, a = Math.atan2(K.c.pos.x - p.x, K.c.pos.z - p.z) + 1.15; let x = p.x + Math.sin(a) * 4.2, z = p.z + Math.cos(a) * 4.2;
-    // (a man in a car: behind it on the side he is not talked to from, where he has to turn round to see you)
+    // (a man in a car: behind it on the side he is not talked to from, where he has to turn around to see you)
     if (v) { const h = v.heading || 0, sx = Math.cos(h), sz = -Math.sin(h), w = place(), sd = (w.x - p.x) * sx + (w.z - p.z) * sz > 0 ? -1 : 1; x = p.x - Math.sin(h) * 3.1 + sx * sd * 1.7; z = p.z - Math.cos(h) * 3.1 + sz * sd * 1.7; }
     if (!walk(c, K.w2 || (K.w2 = {}), x, z, v ? 1.7 : 2.6, 1, dt, H)) return true; face(c, p, H); if (K.body === "aim" || K.body === "gun") H.draw("order"); else { H.holster(); c._restW = Math.max(0, Math.min(1, (c._restW || 0) + (K.bad || tone(K.i) ? dt * 3 : -dt * 3))); } return true; } };
 
@@ -257,11 +257,11 @@
   // the rules of the place, one at a time, and they are the ones he goes by
   function rule(i) {
     const t = tone(i), P0 = P().pos, lim = safe(() => C.roadSpeedLimit(P0.x, P0.z), 0), law = safe(() => C.passport.law(F.lands.id(F.realm.head(i)), C.passport.home()), "standard"), L = [];
-    L.push(["Wear what you like on your hip. Leave it there.", "A holstered gun is your business. A drawn one is mine.", "Foreigners do not carry here. What I find, I keep."][t]);
-    L.push(["After half past twelve I ask people where they're going.", "Between midnight and five we ask questions.", "Curfew at eleven. Be indoors."][t]);
-    if (lim > 0) L.push("It's " + lim + " along here. " + ["I can count.", "The limit is the limit.", "One more, and you pay."][t]);
-    L.push(["If I write you up, pay inside three days. After that it's double.", "Fines are due in three days. Then they double.", "You pay when I say. Later costs double."][t]);
-    if (!own(i)) L.push(law === "permit" || law === "closed" ? "You want a visa in that passport of yours. Town hall." : ["Nobody's going to ask for your papers here.", "Your passport is good here. Keep it on you.", "Keep your papers on you. I will ask."][t]);
+    L.push(["You can wear a gun here. Just don't pull it out.", "You can carry, as long as it stays in the holster.", "Foreigners can't carry guns here. If I find one on you, I'm taking it."][t]);
+    L.push(["If you're out past twelve thirty, I might stop you and ask where you're going.", "We stop people who are out between midnight and five.", "There's a curfew at eleven. Be inside by then."][t]);
+    if (lim > 0) L.push("It's " + lim + " along here. " + ["And I've got a radar gun.", "We're strict about the speed limit.", "Next time you're getting a ticket."][t]);
+    L.push(["If you get a ticket, pay it within three days or it doubles.", "Fines are due in three days. Then they double.", "Fines are due right away. If you're late, it's double."][t]);
+    if (!own(i)) L.push(law === "permit" || law === "closed" ? "You'll need a visa. You can get one at the town hall." : ["Nobody's going to ask for your papers here.", "Your passport is good here. Keep it on you.", "Keep your ID on you. We check."][t]);
     return L[(nth++) % L.length]; }
   // (he is waiting for an answer: nothing else you could do with him is on the card)
   if (C.interactions && C.interactions.registerVerbCard) C.interactions.registerVerbCard((pick, rows) => { if (!K || !pick || pick.t !== K.c || !live().length) return null; const R = rows.filter((r) => r.opt && /^law-say-/.test(r.opt.id || "")); return R.length ? R : null; });
@@ -305,9 +305,9 @@
   // ================================================================ the round
   /* One of the two walks his town: three or four doors, a word with whoever is there; at night the torch over the glass. Sometimes
      somebody is asked where he is going, and turns his pockets out. Then he comes back and the other one goes.            */
-  const ROUND = new Map(), CHAT = [[["Anybody bother you today?", "Only the wife."], ["Lock that back door tonight.", "I always do."], ["How's the leg?", "It tells me when it rains."], ["Seen a grey van about?", "Not since Tuesday."], ["Your dog was in my yard again.", "He likes you."], ["Business all right?", "It's a town. It goes."]],
-    [["Everything in order here?", "Everything in order."], ["Your sign hangs over the pavement.", "I'll see to it today."], ["Any strangers today?", "One. He bought matches."]],
-    [["Papers.", "Here. Here they are."], ["What's in the bag?", "Bread. Only bread."], ["Who was that man?", "What man?"], ["You're far from your street.", "I'm going home. Straight home."]]];
+  const ROUND = new Map(), CHAT = [[["Anybody bother you today?", "Just my wife."], ["Lock that back door tonight.", "I always do."], ["How's the leg?", "Hurts every time it rains."], ["Have you seen a gray van around?", "Not since Tuesday."], ["Your dog was in my yard again.", "He likes you."], ["Business all right?", "Can't complain."]],
+    [["Everything in order here?", "Everything in order."], ["Your sign's hanging over the sidewalk.", "I'll fix it today."], ["Any strangers today?", "Just one. He bought some gum and left."]],
+    [["Papers.", "Sure, here you go."], ["What's in the bag?", "Just groceries."], ["Who was that man?", "What man?"], ["You're a long way from home.", "I'm going home. Straight home."]]];
   const doors = (i, c) => { const T = F.towns && F.towns[i], L = (T && T.shops || []).map((l) => { const b = l.building, d = b && b.door || l.door; return d && d.x != null && d.nx != null ? { x: d.x + d.nx * 1.9, z: d.z + d.nz * 1.9, dx: d.x, dz: d.z } : null; }).filter((q) => q && hyp(q.x - c.pos.x, q.z - c.pos.z) < 150 && hyp(q.x - c.pos.x, q.z - c.pos.z) > 9); return L; };
   function setOut(i) {
     const S = F.lawPosts().get(i); if (!S) return; const n = (S.turn = (S.turn || 0) + 1) % 2, c = [S.men[n], S.men[1 - n]].find((q) => free(q) && q._post && !q._beatMan); if (!c) return; const L = doors(i, c); if (L.length < 2) return;
@@ -327,7 +327,7 @@
   function talk(R, c, p) { const i = c._office, L = CHAT[tone(i)], k = Math.floor(H1(nth++, day(), 0x3e) * L.length) % L.length, look = tone(i) === 2 ? 0.45 : /dealer|drifter|vagrant|between jobs/.test(p.job || "") ? 0.5 : 0.1; R.chat = { p, L: L[k], n: 0, t: 0, frisk: H1(nth, i, 0x71) < look && !p._post }; }
   function chat(R, c, dt, H) { // two people who stand and talk to each other
     const X = R.chat, p = X.p; X.t += dt; const end = () => { act(c, null); if (p) { p.controlled = X.ctl || false; p.pause = 0; } R.chat = null; }; if (!p || p.dead || p._gone || p.rage || p.ko > 0 || X.t > 26) { end(); return true; }
-    const d = dist(c.pos, p.pos); if (d > 9) { end(); return true; } if (X.pat) { if (X.pat.done || (X.pt += dt) > 8) { const bad = /dealer/.test(p.job || "") || p.armed && H1(nth, 3, 9) < 0.6; X.pat = null; if (bad && C.cityNpcArrest) { say(c, tone(R.i) ? "What's this, then? You're coming with me." : "Oh, come on. Hands behind your back."); c._beatMan = null; ROUND.delete(c._office); R.chat = null; safe(() => C.cityNpcArrest(p, c)); return false; } say(c, line(R.i, "clean")); X.n = 9; X.t = 0; } return true; }
+    const d = dist(c.pos, p.pos); if (d > 9) { end(); return true; } if (X.pat) { if (X.pat.done || (X.pt += dt) > 8) { const bad = /dealer/.test(p.job || "") || p.armed && H1(nth, 3, 9) < 0.6; X.pat = null; if (bad && C.cityNpcArrest) { say(c, tone(R.i) ? "What do we have here? You're coming with me." : "Oh, come on. Hands behind your back."); c._beatMan = null; ROUND.delete(c._office); R.chat = null; safe(() => C.cityNpcArrest(p, c)); return false; } say(c, line(R.i, "clean")); X.n = 9; X.t = 0; } return true; }
     p.pause = Math.max(p.pause || 0, 1.2); if (C.cityPedFaceTo) safe(() => C.cityPedFaceTo(p, c.pos.x, c.pos.z, 1.2)); if (d > 2) { H.go(p.pos.x, p.pos.z, 1.7); return true; } face(c, p.pos, H);
     if (X.n === 0) { X.n = 1; X.t = 0; say(c, X.L[0]); } else if (X.n === 1 && X.t > 2) { X.n = 2; X.t = 0; say(p, X.L[1]); }
     else if (X.n === 2 && X.t > 2) { if (X.frisk && C.verbs && C.verbs.frisk) { say(c, line(R.i, "frisk")); X.n = 3; X.t = 0; } else end(); }

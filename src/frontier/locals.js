@@ -64,40 +64,40 @@
   F.localOn=(id,h)=>{const o=WHO.get(id),m=mem()[id];return !!o&&!(m&&m.dead)&&within(o.hours,h==null?hour():h);};
   // ---------------------------------------------------------------- what there is to say (every line is true of its town)
   const TALK=F.localTalk={
-    1:["Half of this town waits for a paper. The other half sells them coffee.","The arms stay down when the law is behind you. Anybody else drives through.","There are men in the desert with a black kite on their cars. If they wave, do not stop."],
-    2:["The hotel people stay two weeks and buy everything twice.","White bears, up on the north coast. People laugh until they have seen one.","Silver Fir has honest stones. I would not say that of every town."],
-    3:["The auction is in the yard, nine to six. Leave your own car in the marked bay and they sell it for you.","No papers, half the price. Nobody asks more than that.","That rock out in the bay is the old lady Vane's. You drive out when the tide lets you."],
-    4:["Harpoon & Gun sells more guns than harpoons these days.","You can smell what sort of day it was. Today it was herring.","If you hear the bell and see nothing, that is the good kind of fog."],
-    5:["Nobody leaves the Golden Lantern with more than he brought.","From the top of the wheel you see the bridge, and everybody who comes over it.","They are nicer to you here in the mornings. By night they know what you have left."],
-    6:["Behind the depot there is a trail. Where it comes out, the fort's fence lies flat. I did not say that.","The surplus yard sells what the fort has lost.","You get used to the shooting. It is when it stops that one looks up."],
-    7:["The company owns the pumps, the diner and most of the roofs.","That flare never goes out. First you miss the stars, then you stop.","Payday is loud. Be somewhere else by nine."],
-    8:["The lamps on the towers walk about at night. Do not walk where they walk.","Half the street is visiting. The other half has been visited.","Free by Friday, it says. He does not say which."],
-    9:["Blasting Supply sells you what you want and does not ask what for.","When the shift is over there is no chair free in the Last Shift. That is the joke. It was better once.","The road is steep and the trucks are old. Give them room."],
-    10:["The planes on the apron with a board on them are for sale. Bring money, not a story.","There is more aeroplane lying dead past the runway than flying over it.","After rain it all goes orange. One week. People marry in it."],
-    11:["The smelter shut, and they forgot to tell us to leave.","The trucks do not stop here. The people in them look, though.","There used to be a school. There used to be a lot of things."],
-    12:["The tally clerk knows what is in the boxes. For two hundred and fifty, so do you.","Holub sits in the hiring hall from one till five. For the sort of work nobody writes down.","The big house in the cove. Fridays they come in evening dress."],
-    13:["Six buildings and a sheriff. That is how many apples go missing.","Pickers come in autumn. Some of them never quite go.","You can hear a car from here for two minutes before it comes. We all look."],
-    14:["Keep out of Ash Alley after dark. They are not bad people. They are hungry.","School is out at three. Mind how you drive.","Up on Crown Hill the lawns have more light than the Bottoms has rooms."],
-    15:["The burner goes day and night. You will smell of it till Sunday.","Past the last lamp it is only forest, and there are wolves in it.","One street, one mill, one bar. You choose the order."],
-    16:["Nobody comes here by mistake. There is no road.","The last boat goes before midnight. After that you are one of us till morning.","Everything on this island came over the pier, and somebody was paid for looking away."]};
+    1:["Half the people in town are waiting on some kind of permit. The other half work at the coffee shops.","The border gate stays shut if you've got cops on you. Otherwise you can drive right through.","Watch out for trucks with a black kite on the door. That's a militia, and they rob people. Don't stop for them."],
+    2:["Tourists come here for two weeks and buy everything. I'm not complaining.","There are polar bears up on the north coast. I'm serious. Don't go hiking up there without a gun.","If you want real diamonds, go to Silver Fir. Everywhere else, get them checked first."],
+    3:["The car auction runs nine to six. If you've got one to sell, park it in the marked spot and they'll take care of it.","You can sell a car here without the title. You only get half price, but they don't ask questions.","Old Mrs. Vane lives out on that rock in the bay. You can drive there at low tide, but don't get stuck."],
+    4:["If you need a gun, try Harpoon & Gun. They've got the best selection around here.","Sorry about the smell. The herring boats came in today.","The fog's so bad some mornings you can't see the end of the pier. Slow down if you're driving."],
+    5:["Don't go to the Golden Lantern thinking you'll win. I lost two hundred bucks in there last week.","You should ride the Ferris wheel. You can see all the way to the bridge from up there.","The casino staff are really nice to you until you run out of money."],
+    6:["There's a trail behind the depot that comes out where the fort's fence is down. You didn't hear that from me.","The surplus store sells army gear cheap. A lot of it walks right out of the fort.","That shooting's just the army practicing. You get used to it."],
+    7:["The oil company owns everything here. The gas station, the diner, even my apartment.","That gas flare burns all night. I had to buy blackout curtains.","Friday's payday, and it gets rowdy. I'd be out of the bars by nine."],
+    8:["They've got searchlights on the prison towers. Stay out of them at night, because they'll shoot.","Most people in town are here to visit somebody in the prison.","That lawyer with the \"Free by Friday\" sign? My cousin hired him two years ago. He's still in."],
+    9:["You can buy dynamite at Blasting Supply. They don't even ask what it's for.","Good luck getting a seat at the Last Shift after the mine lets out.","Careful on the mountain road. Those ore trucks can't stop on the way down."],
+    10:["See the planes with the signs on them? Those are for sale, if you've got the cash.","There's a whole airplane graveyard past the runway. Hundreds of them.","You should see it after it rains. The whole desert turns orange with flowers. People get married out there."],
+    11:["Ever since the smelter closed there's no work here. Most people my age have moved away.","We get plenty of trucks driving through. Nobody ever stops.","We used to have a school here. Now the kids ride a bus for an hour."],
+    12:["Pay the shipping clerk two hundred and fifty bucks and he'll tell you what's in the containers.","If you need off-the-books work, ask for Holub. He's in the hiring hall from one to five.","Some rich guy throws a party every Friday at that big house in the cove. You have to dress up to get in."],
+    13:["We've got six buildings and a sheriff. Mostly he chases kids out of the orchards.","People come for the apple harvest in the fall, and some of them end up staying. That's how I got here.","We don't get a lot of visitors. I heard your car coming two minutes ago."],
+    14:["Stay out of Ash Alley at night. People get mugged there.","School gets out at three, so please slow down around here.","You should see the houses up on Crown Hill. I can't even afford to park there."],
+    15:["That smoke's from the sawmill. It gets in your clothes and never comes out.","There's nothing but woods past the edge of town, and there are wolves out there.","This is pretty much it. One street, one mill, and one bar."],
+    16:["How'd you even get here? There's no road.","The last ferry's just before midnight. Miss it and you're stuck here until morning.","Half the stuff on this island is smuggled. The guy at the pier gets paid not to look."]};
   // what he did elsewhere and people talk about: told by two of them, then it is old
   const Q=n=>F.first&&F.first[n]||null,D=n=>F[n]&&F[n].D||null,NEWS=F.localNews=[
-    ["load",14,()=>!!(F.first&&F.first.load==="done"),"Somebody came through the gate with a loaded pickup and two men behind him. That was you, wasn't it."],
-    ["loadrob",14,()=>!!(F.first&&F.first.load==="robbed"),"There is a woman asking everybody for a grey green pickup."],
-    ["vane",3,()=>!!(D("vane")&&D("vane").gone),"The old lady on the rock is dead. There is no light out there any more."],
-    ["holub",12,()=>!!(D("renner")&&(D("renner").done||0)>=2),"You do things for Holub. Then I have not seen you."],
-    ["hunt",12,()=>!!(D("renner")&&D("renner").hunt),"There were two men here asking what you look like. I said I had never seen you. I had."],
+    ["load",14,()=>!!(F.first&&F.first.load==="done"),"Were you the one who drove that pickup through with two guys chasing it? That was crazy."],
+    ["loadrob",14,()=>!!(F.first&&F.first.load==="robbed"),"Some woman's going around asking if anybody's seen her pickup. Gray-green, she said."],
+    ["vane",3,()=>!!(D("vane")&&D("vane").gone),"Did you hear old Mrs. Vane died? It's strange not seeing the light on out there."],
+    ["holub",12,()=>!!(D("renner")&&(D("renner").done||0)>=2),"I heard you work for Holub. I don't want any trouble."],
+    ["hunt",12,()=>!!(D("renner")&&D("renner").hunt),"Two guys came by asking about you. I told them I'd never seen you, but you should be careful."],
     // what one hears of a place before one has been there (what came of it, its own file says: captives.js, voss.js, night_boat.js)
-    ["caged",10,()=>!Q("desert"),"They hold somebody in a cage out in the sand. His sister sits in Mesa Verde with three thousand dollars."],
-    ["yard",15,()=>!Q("north"),"There is a woman in Red Bluff, before the prison. Her brother is inside, and she has four thousand dollars."],
-    ["nightboat",12,()=>!!(D("renner")&&!D("renner").gone),"Mondays and Thursdays the dogs along the coast bark at midnight. There is no light out there. There is a boat."]];
+    ["caged",10,()=>!Q("desert"),"There's a woman in Mesa Verde whose brother got kidnapped by some militia. She's offering three thousand dollars to get him back."],
+    ["yard",15,()=>!Q("north"),"There's a woman who hangs around outside the prison in Red Bluff. She'll pay four thousand dollars to anyone who can get her brother out."],
+    ["nightboat",12,()=>!!(D("renner")&&!D("renner").gone),"There's a smuggler's boat that comes in at midnight on Mondays and Thursdays with its lights off. It sets off every dog on the coast."]];
   const nice=s=>String(s||"").toLowerCase().replace(/(^|[\s&-])([a-z])/g,(m,a,b)=>a+b.toUpperCase()),hail=h=>h<11.5?"Morning.":h<17.5?"Afternoon.":"Evening.";
   F.localSays=(rec,town,h,bad)=>{
-    if(bad){rec.bad=day();return["They say you cleaned out "+bad+". Walk on.","I know what you did at "+bad+". So does everybody.","We had a quiet street until you went into "+bad+"."][(rec.k||0)%3];}
+    if(bad){rec.bad=day();return["I heard you robbed "+bad+". Get away from me.","Everybody knows you robbed "+bad+".","This was a safe street until you robbed "+bad+"."][(rec.k||0)%3];}
     if(rec.bad!=null&&day()-rec.bad<3)return"";
     const n=++rec.n;if(n===1)return"";if(n===2)return hail(h);
-    if(n===3&&!rec.first)return["Back again. Good.","You again. That is how I like it.",hail(h)+" The same as last time?"][(rec.k||0)%3];
-    if(n===3)return[hail(h)+" "+rec.first+", since we keep meeting.","You are about a good deal. "+rec.first+".",rec.first+" is the name. You have a face one remembers."][(rec.k||0)%3];
+    if(n===3&&!rec.first)return["Hey, you're back.","Hey, good to see you again.",hail(h)+" How's it going?"][(rec.k||0)%3];
+    if(n===3)return[hail(h)+" "+rec.first+", since we keep meeting.","I keep running into you. I'm "+rec.first+".","I'm "+rec.first+", by the way. I've seen you around."][(rec.k||0)%3];
     const K=heard();for(const [id,t,on,line] of NEWS)if(t===town&&(K[id]||0)<2&&!(rec.told||"").includes(id)&&on()){K[id]=(K[id]||0)+1;rec.told=(rec.told||"")+" "+id;return line;}
     const L=TALK[town]||[],k=rec.t||0;if(k<L.length){rec.t=k+1;return L[(k+(rec.k||0))%L.length];}return hail(h);
   };

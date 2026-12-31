@@ -213,9 +213,9 @@
     const x = opts.x != null ? opts.x : CBZ.player.pos.x;
     const z = opts.z != null ? opts.z : CBZ.player.pos.z;
     // THE SITTING PRESIDENT DOES NOT GET GTA WANTED STARS. Witnessed crimes in
-    // their own country drive scandal, approval shock, Secret Service / police
-    // loyalty drop, impeachment articles, and emergency removal instead. Once
-    // stripped of office (impeached / deposed / fugitive), normal stars apply.
+    // their own country cost scandal, approval and the loyalty of the police and
+    // the Secret Service, and open a case in Congress (city/removal.js). Once he
+    // is out of office, normal stars apply.
     if (sittingPresident(x, z)) {
       const sameEvent = (CBZ.now - lastReport.t < 4000)
         && Math.hypot(x - lastReport.x, z - lastReport.z) < 14
@@ -467,6 +467,12 @@
     if (opts.type === "shots-fired") {
       CBZ.cityGunshot(opts.x != null ? opts.x : CBZ.player.pos.x, opts.z != null ? opts.z : CBZ.player.pos.z, CBZ.city && CBZ.city.playerActor, opts.suppressed ? 14 : 55);
       if (CBZ.warVolunteer && CBZ.warVolunteer.duty()) return;         // (at the front, with the rifle his country gave him: nobody rings the police)
+    }
+    // THE PRESIDENT KILLED SOMEBODY: the body is counted once, whoever rings it in (city/removal.js); a gunman who came for him
+    // is no crime of his
+    if (opts.victim) {
+      const v = opts.victim; opts = Object.assign({}, opts); delete opts.victim;
+      if (CBZ.removal && sittingPresident(v.pos && v.pos.x, v.pos && v.pos.z) && !CBZ.removal.body(v, { cop: opts.type === "_copkill", armed: !!opts.armed })) return;
     }
     // ---- V2 THEFT TIERS: vehicles.js fires every player car entry as a flat
     // cityCrime(60, "gta"). The cityEnterVehicle wrap below stamps _theftCtx

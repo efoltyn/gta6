@@ -44,9 +44,10 @@ assert(headlines().some(h=>/president opening fire/i.test(h)),JSON.stringify(hea
 const shots=headlines().filter(h=>/fire|shooting/i.test(h)).length;
 for(let j=0;j<7;j++)crime('vehicular-homicide',true);
 assert.equal(headlines().filter(h=>/fire|shooting/i.test(h)).length,shots);
-assert(headlines().some(h=>/emergency articles/i.test(h)),JSON.stringify(headlines()));
-assert(headlines().some(h=>/removes president/i.test(h)),JSON.stringify(headlines()));
-assert(items().some(s=>/charged with high crimes/i.test(s.sub)));
+// nothing he does takes the office in the same minute (city/removal.js; its own check: tools/removal-check.mjs)
+assert(!headlines().some(h=>/articles|removes president|warrant/i.test(h)),JSON.stringify(headlines()));
 assert(!headlines().some(h=>/Senate votes|WANTED|scandal|crisis/i.test(h)));
-assert.ok(rec.office.holder && rec.office.holder!=='us');
+assert.equal(rec.office.holder,'us');
+assert(C.presidency.charge('Murder',null,true));
+assert(items().some(s=>/charged with murder/i.test(s.sub)),JSON.stringify(items()));
 print(JSON.stringify(items().map(x=>[x.h,x.sub])));assert.equal(errors.length,0);

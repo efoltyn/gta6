@@ -47,16 +47,16 @@
 
   // ---------------------------------------------------------------- what a town thinks of him: [points, said for or against]
   const DEEDS=[
-    [15,()=>F.first&&F.first.north&&F.first.north.s==="home"?35:0,"Caleb Reeve is home. That was him."],
-    [7,()=>F.first&&F.first.desert&&F.first.desert.s==="home"?35:0,"He got Nora's brother out of a cage."],
-    [14,()=>F.first&&F.first.load==="done"?22:0,"He got that truck through. Two men were behind it."],[14,()=>F.first&&/robbed|dead|wreck/.test(F.first.load||"")?-45:0,"That was Dana Marsh's truck."]];
+    [15,()=>F.first&&F.first.north&&F.first.north.s==="home"?35:0,"He's the one who got Caleb Reeve home."],
+    [7,()=>F.first&&F.first.desert&&F.first.desert.s==="home"?35:0,"He got Nora's brother out of that camp alive."],
+    [14,()=>F.first&&F.first.load==="done"?22:0,"He got Dana's truck through with two guys chasing it."],[14,()=>F.first&&/robbed|dead|wreck/.test(F.first.load||"")?-45:0,"He lost Dana Marsh's truck."]];
   function own(i){
     const L=[],M=F.data&&F.data.locals||{};let faces=0;for(const k in M){const r=M[k];if(r&&!r.dead&&(r.n||0)>=3&&(k.indexOf("keeper:"+i+":")===0||r.town===i))faces++;}
-    if(faces)L.push([min(28,faces*4),"I know him. He is about here a good deal."]);const bad=F.badName&&F.badName(i);if(bad)L.push([-40,"And who robbed "+bad+"?"]);
+    if(faces)L.push([min(28,faces*4),"I see him around here all the time. He's a nice guy."]);const bad=F.badName&&F.badName(i);if(bad)L.push([-40,"Didn't he rob "+bad+"?"]);
     for(const [t,f,s] of DEEDS)if(t===i){const n=K.safe(f,0);if(n)L.push([n,s]);}
-    const deed=(F.plots||[]).some(p=>p.building&&hypot(p.x-F.places[i][1],p.z-F.places[i][2])<420);if(deed)L.push([14,"He built here. He could have built anywhere."]);return L;
+    const deed=(F.plots||[]).some(p=>p.building&&hypot(p.x-F.places[i][1],p.z-F.places[i][2])<420);if(deed)L.push([14,"He could've built his house anywhere, and he built it here."]);return L;
   }
-  const reasons=i=>{const R=F.regard&&F.regard!==regard?K.safe(()=>F.regard(i),null):null,L=R&&Array.isArray(R.why)?R.why.slice():own(i),t=T(i)||{},m=t.mood||0;for(const k in t.good||{})L.push(t.good[k]);if(R!=null&&typeof R==="number")L.push([R,""]);if(m)L.push([m,m>0?"It is going well enough as it is.":"He takes, and we pay."]);return L;};
+  const reasons=i=>{const R=F.regard&&F.regard!==regard?K.safe(()=>F.regard(i),null):null,L=R&&Array.isArray(R.why)?R.why.slice():own(i),t=T(i)||{},m=t.mood||0;for(const k in t.good||{})L.push(t.good[k]);if(R!=null&&typeof R==="number")L.push([R,""]);if(m)L.push([m,m>0?"Things are going fine the way they are.":"He takes our money and we don't see anything for it."]);return L;};
   function regard(i){return max(-100,min(100,reasons(i).reduce((a,q)=>a+q[0],0)));}
   // what he did for somebody there, once a thing: [points, what is said of it]
   F.favor=(i,n,s,k)=>{const t=T(i);if(!t)return;(t.good||(t.good={}))[k||s]=[n,s];K.save();};
@@ -81,18 +81,18 @@
     const c=count(i),w=best(i,c.pct<50?-1:1),h=H(i,floor(n/3),0xc45),out=F.realm&&F.realm.of(i).over;
     if(holds(seat(i))){                                                     // the clerk, about the money
       const x=t.tax==null?1:t.tax,mood=w?w[1]+" ":"",set=(v,l)=>()=>{t.tax=v;said(i,l);K.save();};
-      if(c.pct<42&&x)asks(i,mood+"They'd breathe if you let them off the tax for a while. Do I tell them?",set(x===2?1:0,"I'll go round now. They'll remember who said it."),()=>said(i,"Then I'll keep collecting, and keep my hat on."));
-      else if(x===1&&h<.6)asks(i,mood+HAVE(due(i))+" a day from the shops. They'd pay double, and they'd hate it. Do I ask them?",set(2,"I'll write it on the door. I won't stand next to it."),()=>said(i,"Good. I have to live here."));
-      else if(!x)asks(i,"Nothing comes in since you let the shops off. Do we go back to the old rate?",set(1,"They expected it. I'll go round."),()=>said(i,"You're the mayor."));
-      else said(i,mood||"Nobody complains. That's a good day.");return;}
-    if(out!=null){said(i,F.realm.short(out)+" tells me what to sign. Don't ask me for anything.");return;}
+      if(c.pct<42&&x)asks(i,mood+"The shops are hurting. If you dropped the tax for a while it'd help a lot. You want me to do that?",set(x===2?1:0,"Great, I'll let them know today. They'll be happy about it."),()=>said(i,"Okay. I'll keep collecting, but I'm going to hear about it."));
+      else if(x===1&&h<.6)asks(i,mood+HAVE(due(i))+" a day from the shops right now. We could double it, but they're not going to like it. You want to?",set(2,"Okay. I'll post it today. Expect some angry calls."),()=>said(i,"Good, I think that's the right call."));
+      else if(!x)asks(i,"We've had no money coming in since you dropped the tax. You want to go back to the old rate?",set(1,"They knew it was coming. I'll tell them today."),()=>said(i,"Okay, you're the mayor."));
+      else said(i,mood||"It's been quiet. No complaints today.");return;}
+    if(out!=null){said(i,F.realm.short(out)+" runs this town now. I just sign what they send me, so I can't help you.");return;}
     if(t.s==="called"&&!t.bid&&c.pct>18){                                   // he would rather buy the chair than count for it
       t.bid=1;K.save();const n_=round((300+c.pct*14)/50)*50;
-      asks(i,(c.pct>=50?"They like you. I don't. ":"You'll lose, and it will cost us both a day. ")+HAVE(n_)+", and you take your name off that board.",()=>{if(C.city&&C.city.addCash)C.city.addCash(n_);said(i,"Pleasure. The door is that way.");quit(i);if(C.running)C.running.done(seat(i),false,"bought");},()=>said(i,"Then we'll count. "+cap(at_(t.at))+", here."));return;}
-    if(t.s==="called"){said(i,c.sure>0?"You'll have it. I've seen how they look at you.":c.sure<0?"You? "+(w?w[1]:"Nobody here knows your name."):"It's close. They tell me one thing and you another.");return;}
+      asks(i,(c.pct>=50?"Look, you're going to win this, and I'd like to keep my job. ":"You're going to lose, so let's save each other the trouble. ")+HAVE(n_)+" in cash if you drop out of the race.",()=>{if(C.city&&C.city.addCash)C.city.addCash(n_);said(i,"Smart. I'll take your name off the ballot.");quit(i);if(C.running)C.running.done(seat(i),false,"bought");},()=>said(i,"Okay, then we'll let people vote. "+cap(at_(t.at))+", here."));return;}
+    if(t.s==="called"){said(i,c.sure>0?"Honestly, I think you've got this. People like you.":c.sure<0?"You? "+(w?w[1]:"Nobody here even knows who you are."):"It's close. I couldn't tell you who's going to win.");return;}
     const sum=100+round(h*6)*50;
-    if(!(t.good||{}).road&&h>.45&&(g.cash|0)>=sum){asks(i,"The road out there wants mending and nobody wants to pay. "+HAVE(sum)+" would do it. Are you good for that?",()=>{if(!(C.city&&C.city.spend&&C.city.spend(sum))){said(i,"With what?");return;}F.favor(i,16,"He paid for the road. Nobody asked him to.","road");said(i,"I'll tell them whose money it was.");},()=>said(i,"No. Nobody ever is."));return;}
-    said(i,w?w[1]:h<.25?"You're new. Buy something, talk to people. They notice.":name(i)+" minds its own business. I mind the rest.");
+    if(!(t.good||{}).road&&h>.45&&(g.cash|0)>=sum){asks(i,"The road into town is full of potholes and we can't afford to fix it. "+HAVE(sum)+" would cover it. Would you be willing to help out?",()=>{if(!(C.city&&C.city.spend&&C.city.spend(sum))){said(i,"With what?");return;}F.favor(i,16,"He paid to fix the road with his own money.","road");said(i,"Wow, thank you. I'll make sure everyone knows it was you.");},()=>said(i,"That's okay. I had to ask."));return;}
+    said(i,w?w[1]:h<.25?"You're new here, right? Shop around, talk to people. That's how you get to know a town like this.":name(i)+" is pretty quiet most of the time. Let me know if you need anything.");
   }
   // (his talk with anybody else waits: a visit, a question of his own)
   F.chairTalks=p=>booked(p)||!!Q_&&Q_.m===p;
@@ -100,10 +100,10 @@
   // he has put his name down. One town at a time: nobody stands on two squares at one hour
   const racing=()=>{const B=book();if(!B)return-1;for(const k in B.t)if(/^(called|recall)$/.test(B.t[k].s||""))return +k;return-1;};
   function run(i){
-    const t=T(i),r=racing();if(!t||S)return{ok:false,why:"Not now."};if(holds(seat(i)))return{ok:false,why:"You are the mayor."};
-    {const o=F.realm&&F.realm.of(i).over;if(o!=null)return{ok:false,why:F.realm.short(o)+" names the governor here. Nobody votes."};}
-    if(r>=0)return{ok:false,why:r===i?"Your name is on it.":"You are running in "+name(r)+"."};
-    if(t.s==="lost"&&t.at!=null&&now()-t.at<REST&&now()>=t.at)return{ok:false,why:"They have just said no. Come back at "+at_(t.at+REST)+"."};
+    const t=T(i),r=racing();if(!t||S)return{ok:false,why:"Not now."};if(holds(seat(i)))return{ok:false,why:"You're already the mayor."};
+    {const o=F.realm&&F.realm.of(i).over;if(o!=null)return{ok:false,why:F.realm.short(o)+" picks who runs this place. There's no election."};}
+    if(r>=0)return{ok:false,why:r===i?"You're already on the ballot.":"You're already running in "+name(r)+"."};
+    if(t.s==="lost"&&t.at!=null&&now()-t.at<REST&&now()>=t.at)return{ok:false,why:"You just lost here. You can run again at "+at_(t.at+REST)+"."};
     call(i,slot(CAMPAIGN));return{ok:true,at:t.at};
   }
   function quit(i){const t=T(i);if(!t||t.s!=="called")return false;t.s="";t.at=null;K.save();return true;}
@@ -193,10 +193,10 @@
       if(there>=S.n-1&&S.t>4||S.t>32){ph("ask");K.say(m,S.mine?"You know why we're here. Who wants to keep "+he()+"?":"You know why we're here. Who wants "+he()+" in that chair?",3.6);}return;
     }
     for(const v of S.L)if(!K.gone(v.p))K.stand(v.p,S.ph==="ask"||S.ph==="for"?you:m.pos);K.stand(m,S.ph==="end"?you:S.L[floor(S.t)%S.n].p.pos);
-    const speaks=s=>{const v=S.L.filter(q=>q.yes===(s>0)&&!K.gone(q.p))[0],w=best(i,s);if(v)K.say(v.p,w?w[1]:s>0?"Why not. It can't squeak any louder.":"I don't know "+he()+". Do you know "+he()+"?",3.4);};
+    const speaks=s=>{const v=S.L.filter(q=>q.yes===(s>0)&&!K.gone(q.p))[0],w=best(i,s);if(v)K.say(v.p,w?w[1]:s>0?"Sure, why not? Can't be worse than what we've got.":"I don't know "+he()+". Do you know "+he()+"?",3.4);};
     if(S.ph==="ask"&&S.t>2.6){ph("for");}
-    else if(S.ph==="for"){if(S.k===0&&S.t>1.6){S.k=1;if(S.yes)speaks(1);}if(S.k===1&&S.t>5.2){S.k=2;K.say(m,(S.yes?cap(K.num(S.yes)):"Nobody")+". And who doesn't?",2.6);}if(S.t>7.4)ph("against");}
-    else if(S.ph==="against"){if(S.k===0&&S.t>1.6){S.k=1;if(S.yes<S.n)speaks(-1);}if(S.k===1&&S.t>5.2){S.k=2;const n=S.n-S.yes,w=S.yes>n;K.say(m,(n?cap(K.num(n)):"Nobody")+". "+(S.mine?w?"Then you stay where you are.":"Then that's that. I'll have the key back.":w?"Well. The key sticks. You have to lift the door.":"Then I'll sit down again."),4.2);}if(S.t>9){const w=S.yes>S.n-S.yes;over();if(w)win(i);else lose(i,"count");}}
+    else if(S.ph==="for"){if(S.k===0&&S.t>1.6){S.k=1;if(S.yes)speaks(1);}if(S.k===1&&S.t>5.2){S.k=2;K.say(m,(S.yes?cap(K.num(S.yes)):"Nobody")+". Okay, and who's against?",2.6);}if(S.t>7.4)ph("against");}
+    else if(S.ph==="against"){if(S.k===0&&S.t>1.6){S.k=1;if(S.yes<S.n)speaks(-1);}if(S.k===1&&S.t>5.2){S.k=2;const n=S.n-S.yes,w=S.yes>n;K.say(m,(n?cap(K.num(n)):"Nobody")+". "+(S.mine?w?"That settles it. You're staying on as mayor.":"That settles it. I'll take the keys back.":w?"Well, congratulations. Here are the keys. The front door sticks, so give it a push.":"Thank you, everybody. I'll get back to work."),4.2);}if(S.t>9){const w=S.yes>S.n-S.yes;over();if(w)win(i);else lose(i,"count");}}
   }
   // the hands, after every pose of the frame
   let V=null;
@@ -211,12 +211,12 @@
   function win(i){
     const t=T(i),was=holds(seat(i));t.s="yours";t.day=day();t.at=now();if(was){K.save();return;}t.tax=1;const r=C.cityRun&&C.cityRun.swearIn?C.cityRun.swearIn(F.townId(i),{quiet:true}):null;if(!r||!r.ok){t.s="";K.save();return;}
     const m=mayor(i);if(m)m.job="Clerk of "+name(i);const n=F.yours().length;K.save();if(C.city&&C.city.addRespect)C.city.addRespect(15);
-    if(n===1)post(m?m.name:"The clerk","I'll keep the books, if you let me. The shops send their share in the morning. The sheriff knows.");
+    if(n===1)post(m?m.name:"The clerk","Congratulations, Mayor. I'm happy to stay on and do the books. The shops pay their taxes in the morning, and I let the sheriff know you're in charge now.");
     if(C.running)C.running.done(seat(i),true);
   }
   function lose(i,why){
     const t=T(i),mine=holds(seat(i)),m=mayor(i),ran=t.s==="called",X=C.exile,G=C.generals;/* thrown out, not voted out: he may come back (city/exile.js) */if(mine&&X&&/coup|rose|kites/.test(why||""))K.safe(()=>X.put(i,"fled",{you:"player",n:[C.cityPlayerName&&C.cityPlayerName()||"You",P()&&P().gender||"m"],by:why==="rose"?"opp":"army",l:G?G.loyal(i):50}),0);t.s="lost";t.day=day();t.at=now();if(mine){const r=seat(i);r.office.holder=null;r.vacuum=null;if(C.officials&&C.officials.reseat)K.safe(()=>C.officials.reseat(F.townId(i)),0);if(m)m.job="Mayor of "+name(i);}
-    K.save();if(why==="away")post(m?m.name:name(i),mine?"They waited an hour for you. Then they gave me the chair back.":"They waited an hour. That counted too.");
+    K.save();if(why==="away")post(m?m.name:name(i),mine?"People waited an hour and you never showed up for the vote. They reelected me.":"People waited an hour and you never showed up for the vote, so you lost.");
     if(ran&&C.running)C.running.done(seat(i),false,why);
   }
   const due=i=>{const t=T(i)||{},x=t.tax==null?1:t.tax;return shops(i)*SHARE*x;};
@@ -224,17 +224,17 @@
     const L=F.yours(),d=day();if(B.paid===d||hour()<8.5||hour()>20||!L.length)return;const first=B.paid==null;B.paid=d;let sum=0;
     for(const i of L){const t=T(i);sum+=due(i);t.mood=max(-90,min(30,(t.mood||0)+(t.tax===2?-12:t.tax===0?4:t.mood>0?-1:1)));}
     for(const s of ["liberty","frostback","amber","coast"]){const r=C.polity.get(s);if(holds(r))for(let i=0;i<F.places.length;i++)if(!L.includes(i)&&C.polity.get(F.townId(i))&&C.polity.get(F.townId(i)).parent===s)sum+=shops(i)*6;}
-    if(!first&&sum>0){g.cityBank=(g.cityBank||0)+round(sum);if(C.cityHudDirty)C.cityHudDirty();post(L.length>1?"The clerks":(mayor(L[0])||{}).name||"The clerk",(L.length>1?cap(K.num(L.length))+" towns, ":name(L[0])+", ")+HAVE(sum)+". It's in your account.");}
+    if(!first&&sum>0){g.cityBank=(g.cityBank||0)+round(sum);if(C.cityHudDirty)C.cityHudDirty();post(L.length>1?"The clerks":(mayor(L[0])||{}).name||"The clerk",(L.length>1?cap(K.num(L.length))+" towns, ":name(L[0])+", ")+HAVE(sum)+" in taxes today. I put it in your account.");}
     // it has had enough of him
     for(const i of L){const t=T(i);if(F.realm&&F.realm.of(i).over!=null)continue;                 // (taken by force: they do not vote, they rise: realm.js)
       if(F.state&&F.state.decree(i)&&count(i).pct>=22)continue;                                  // (a king is not counted. He is thrown out, later)
-      if(t.s!=="recall"&&count(i).pct<38&&d-(t.day||0)>=WAIT){const at=slot(3);call(i,at,"recall");post((mayor(i)||{}).name||name(i),"They want their count. "+cap(at_(at))+", before my door. It was your door.");break;}}
+      if(t.s!=="recall"&&count(i).pct<38&&d-(t.day||0)>=WAIT){const at=slot(3);call(i,at,"recall");post((mayor(i)||{}).name||name(i),"People are calling for a recall election. "+cap(at_(at))+" outside the mayor's house. You should be there.");break;}}
     K.save();
   }
   let lost=-1,paper=0;
   function sheriff(d){                                                      // in his own town, once a day
     const i=F.townHere?F.townHere(P().pos.x,P().pos.z):-1,w=g.wanted|0;if(i<0||!w||w>2||!holds(seat(i))||lost===day()||P().dead||g.cityCopKills>0){paper=0;return;}if((paper+=d)<7)return;paper=0;lost=day();
-    if(C.city&&C.city.clearWanted)C.city.clearWanted();const t=T(i);t.mood=(t.mood||0)-6;K.save();if(C.speech&&C.speech.phone)K.safe(()=>C.speech.phone("Sheriff here. I've lost the paper with your name on it. I only lose one a day, Mayor.",{secs:4.4,name:"The sheriff"}),0);
+    if(C.city&&C.city.clearWanted)C.city.clearWanted();const t=T(i);t.mood=(t.mood||0)-6;K.save();if(C.speech&&C.speech.phone)K.safe(()=>C.speech.phone("Hey Mayor, it's the sheriff. I made that warrant of yours go away. I can't do that every time, so please be careful.",{secs:4.4,name:"The sheriff"}),0);
   }
   /* THREE TOWNS, AND EIGHT. Nobody announces it: the one who has the office rings, because he can count as well. */
   function higher(B){
@@ -242,9 +242,9 @@
     if(L.length>=TOWNS&&!B.gov){B.gov={at:now()+1};K.save();return;}
     if(B.gov&&!B.gov.id&&now()>=(B.gov.at||0)&&L.length>=TOWNS){
       const n={};for(const i of L){const s=C.polity.stateOf(F.townId(i));if(s)n[s.id]=(n[s.id]||0)+1;}const id=Object.keys(n).sort((a,b)=>n[b]-n[a])[0],r=C.polity.get(id);if(!r)return;const was=r.office.holder&&C.officials&&C.officials.identityOf?C.officials.identityOf(r.office.holder).name:"";
-      const o=C.cityRun&&C.cityRun.swearIn(id,{quiet:true});if(!o||!o.ok)return;B.gov.id=id;K.save();post(was||"The governor's office","Three towns have your name on the door. I can count. I have cleared my desk. You are governor of "+r.name+", and the driver takes sugar.");return;}
-    if(L.length>=EIGHT&&!B.oath){B.oath={at:slot(2)};K.save();post("The Speaker of the Senate","Eight towns. We sat till four, and in the end nobody had anything else to say. The White House, "+at_(B.oath.at)+". The door will be open.");const q=(F.capitals||[]).find(s=>s.id==="execmansion");if(q)pin(q.x,q.gate+8,"The White House, "+at_(B.oath.at));return;}
-    if(B.oath&&!B.oath.done&&now()>=(B.oath.at||0)&&L.length>=EIGHT){const q=(F.capitals||[]).find(s=>s.id==="execmansion"),p=P().pos;if(q&&hypot(p.x-q.x,p.z-(q.gate+6))<18&&C.presidencyBegin){const r=C.presidencyBegin();if(r&&r.ok){B.oath.done=1;K.save();if(C.city&&C.city.big)C.city.big("THE NEW PRESIDENT WALKS IN THROUGH THE GATE");}}}
+      const o=C.cityRun&&C.cityRun.swearIn(id,{quiet:true});if(!o||!o.ok)return;B.gov.id=id;K.save();post(was||"The governor's office","You're mayor of three towns now, so the job's yours. My office is packed up. Congratulations, you're the governor of "+r.name+". Good luck.");return;}
+    if(L.length>=EIGHT&&!B.oath){B.oath={at:slot(2)};K.save();post("The Speaker of the House","You've won eight towns, and Congress voted last night to make you President. We'd like to swear you in at the White House, "+at_(B.oath.at)+". Congratulations.");const q=(F.capitals||[]).find(s=>s.id==="execmansion");if(q)pin(q.x,q.gate+8,"The White House, "+at_(B.oath.at));return;}
+    if(B.oath&&!B.oath.done&&now()>=(B.oath.at||0)&&L.length>=EIGHT){const q=(F.capitals||[]).find(s=>s.id==="execmansion"),p=P().pos;if(q&&hypot(p.x-q.x,p.z-(q.gate+6))<18&&C.presidencyBegin){const r=C.presidencyBegin();if(r&&r.ok){B.oath.done=1;K.save();if(C.city&&C.city.big)C.city.big("THE NEW PRESIDENT ARRIVES AT THE WHITE HOUSE");}}}
   }
 
   let acc=0,WAS=null,lived=0;
@@ -254,7 +254,7 @@
     if(Q_&&((Q_.left-=d)<=0||S||!open_()&&(Q_.off=(Q_.off||0)+d)>4))Q_=null;
     if(S){step(d);return;}if(p.dead)return;attend(d);sheriff(d);if(lived<12)return;morning(B);higher(B);
     for(const k in B.t){const i=+k,t=B.t[k];if(t.s!=="called"&&t.s!=="recall")continue;const q=spot(i),n=now();if(t.at==null)t.at=slot(2);      // (a life saved when a count was always at noon)
-      if(n>=t.at-1&&n<t.at&&!t.told){t.told=1;K.save();const m=mayor(i);post(m?m.name:name(i),cap(at_(t.at))+", before my door in "+name(i)+". They're all talking about it.");pin(q.x,q.z,name(i)+", "+at_(t.at));}
+      if(n>=t.at-1&&n<t.at&&!t.told){t.told=1;K.save();const m=mayor(i);post(m?m.name:name(i),cap(at_(t.at))+", outside my place in "+name(i)+". That's the vote. Don't be late.");pin(q.x,q.z,name(i)+", "+at_(t.at));}
       if(n>=t.at-.05&&n<t.at+OPEN&&near(q,24)&&!p.driving&&!p._aircraft&&!(g.wanted>0)){if(!gather(i))continue;return;}
       if(n>=t.at+OPEN){lose(i,"away");return;}}
   });

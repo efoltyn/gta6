@@ -1087,6 +1087,7 @@
     let via = gate.phone ? "phone" : m.via;
     if (via === "any") via = (m.urgent || m.expires < 60) ? "aide" : (liveFolders() < FOLDERS_MAX ? "folder" : "phone");
     if (via === "folder" && liveFolders() >= FOLDERS_MAX + 1) via = "phone";
+    if (m.info && via !== "folder") return null;      // a paper to read is never a phone call: whoever sends it tries again
     m.channel = via;
     if (via === "folder") addFolder(m);
     else if (via === "aide") M.aideQ.push(m);
@@ -3437,9 +3438,7 @@
       news(e.won ? "Bureau raid breaks a terror cell" : "Bureau raid goes wrong", { kind: e.won ? "story" : "breaking", cat: "SECURITY" });
     });
     on("impeach", function (e) {
-      news(e?.emergency ? "Congress files emergency articles of impeachment against president"
-        : "Lawmakers introduce articles of impeachment against president",
-        { kind:"breaking", cat:"POLITICS", sub:"Lawmakers seek a Senate vote on removal from office" });
+      news(e?.headline || "Lawmakers introduce articles of impeachment against president", { kind:"breaking", cat:"POLITICS", sub:e?.sub || "" });
     });
     on("campaign", function (e) { news("The race is on" + (e && e.challenger ? ": " + e.challenger + " challenges the President" : ""), { cat: "ELECTION", poll: true }); });
     on("reelected", function () { news("The President wins a second term", { kind: "breaking", cat: "ELECTION", poll: true }); });
@@ -3921,7 +3920,7 @@
       const G = gateway(); if (!G || !p || p.dead) return false;
       return walkHouse(p, { x: G.inn.x, y: 0, z: G.inn.z, pts: outsideRoute(p.pos, { x: G.arch.x, y: 0, z: G.arch.z + 2 }).concat([{ x: G.arch.x, z: G.arch.z, y: 0 }, { x: G.inn.x, z: G.inn.z, y: 0 }]) }, o);
     },
-    cellCall: cellCall,
+    cellCall: cellCall, whip: function () { return whoOf("whip").name; },
     callBack: callBack,
     deskPoint: deskPoint,
     // the office's door and the walk through it (president_staff.js sends

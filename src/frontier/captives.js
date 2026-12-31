@@ -37,9 +37,9 @@
 
   // the one who is out: with him until he is where he wants to be, or has been taken again
   function along(dt){
-    const w=W.run;if(!w)return;const m=w.m,k=w.k,p=C.player.pos,back=()=>{D[k].s="yes";D[k].back=day()+1;save();m.controlled=false;if(E())E().free(m);W.run=null;rings(w.who,"They have him again.");};
+    const w=W.run;if(!w)return;const m=w.m,k=w.k,p=C.player.pos,back=()=>{D[k].s="yes";D[k].back=day()+1;save();m.controlled=false;if(E())E().free(m);W.run=null;rings(w.who,"They caught him again.");};
     if(w.left!=null){if((w.left+=dt)>1&&!m._cbzArc&&!m._cbzSeat&&!w.walks){w.walks=1;m.controlled=false;if(E())E().free(m);if(C.leave&&C.leave.go)C.leave.go(m,{tag:"captives"});}if(w.left>12&&(!C.leave||C.leave.unseen(m.pos))||w.left>200||m.dead){if(!m.dead&&C.cityUnpostNpc)C.cityUnpostNpc(m);W.run=null;}return;}
-    const now=w.way.tick(dt),c=w.way.car;if(now==="dead"){set(k,"dead");W.run=null;rings(w.who,"He's dead. I know it was you who was with him.");return;}if(now==="gone"||now==="run"&&w.way.t>75&&hyp(m.pos.x-p.x,m.pos.z-p.z)>(k==="north"?70:210)){back();return;}
+    const now=w.way.tick(dt),c=w.way.car;if(now==="dead"){set(k,"dead");W.run=null;rings(w.who,"He's dead. You told me you'd get him home.");return;}if(now==="gone"||now==="run"&&w.way.t>75&&hyp(m.pos.x-p.x,m.pos.z-p.z)>(k==="north"?70:210)){back();return;}
     if(now!=="ride"||!c||Math.abs(c.v||0)>1.5||!w.there(c.pos))return;w.way.off();w.left=0;set(k,"home");pay(w.sum);say(m,w.bye,3.5);if(!(ok(W[w.id])&&hyp(W[w.id].pos.x-p.x,W[w.id].pos.z-p.z)<30&&say(W[w.id],w.thanks,4.5)))rings(w.who,w.rings);
   }
 
@@ -47,19 +47,19 @@
   F.yardMan=i=>i===8?{opts:F.same("caleb",{name:"Caleb Reeve",gender:"m",age:31,outfit:"inmate",wealth:.1,aggr:.3,hp:130}),on:()=>!/out|home|dead|told/.test(st("north"))&&!(D.north&&D.north.back>day()),after:p=>{W.caleb=F.part(p);p.nameKnown=/yes/.test(st("north"));}}:null;
   function wall(){
     const m=W.caleb;if(W.run||st("north")!=="yes"||!m)return;const J=(F.prisons||[]).find(j=>j.hole&&j.run),r=J&&J.run.find(r=>r.b===m);if(!r||r.leg<2)return;J.run.splice(J.run.indexOf(r),1);set("north","out");const q=F.places[BLUFF];
-    W.run={k:"north",id:"alma",m,way:E().along(m),there:c=>hyp(c.x-q[1],c.z-q[2])>700,sum:4000,bye:"Here's good. You never saw me.",who:"Alma Reeve",thanks:"He's out. "+$(4000)+".",rings:"He rang me. "+$(4000)+". Thank you."};m.controlled=true;say(m,"Alma sent you? Where's the car?",3.5);
+    W.run={k:"north",id:"alma",m,way:E().along(m),there:c=>hyp(c.x-q[1],c.z-q[2])>700,sum:4000,bye:"You can drop me here. Thank you, man. I mean it.",who:"Alma Reeve",thanks:"He's out. "+$(4000)+".",rings:"He just called me, he's safe. I sent you "+$(4000)+". Thank you so much."};m.controlled=true;say(m,"Alma sent you? Where's the car?",3.5);
   }
   // ---------------------------------------------------------------- the cage
   const camps=()=>(C.militants&&C.militants.camps||[]).filter(c=>c&&!c.dead),MD=()=>C.militantDeeds;
-  const EDDIE={job:"tanker driver",get opts(){return F.same("eddie",{kind:"civilian",name:"Eddie Pike",gender:"m",age:33,outfit:"coveralls",wealth:.2,aggr:.15,hp:130});},help:["Hey. Hey! Over here!","They hear the lock. Be quick.","Get me out of here!"],after:p=>{W.eddie=F.part(p);},free:p=>{W.eddie=p;set("desert","free");const n=W.at&&W.at.nora;W.run={k:"desert",id:"nora",m:p,way:E().along(p),there:c=>!!n&&hyp(c.x-n.x,c.z-n.z)<45,sum:3000,bye:"Home.",who:"Nora Pike",thanks:"Eddie! Take it. Take it, all of it.",rings:"He's here. "+$(3000)+". I don't know what to say."};say(p,"My sister's in Mesa Verde. Go!",3.5);}};
+  const EDDIE={job:"tanker driver",get opts(){return F.same("eddie",{kind:"civilian",name:"Eddie Pike",gender:"m",age:33,outfit:"coveralls",wealth:.2,aggr:.15,hp:130});},help:["Hey. Hey! Over here!","They'll hear you break the lock, so be quick.","Get me out of here!"],after:p=>{W.eddie=F.part(p);},free:p=>{W.eddie=p;set("desert","free");const n=W.at&&W.at.nora;W.run={k:"desert",id:"nora",m:p,way:E().along(p),there:c=>!!n&&hyp(c.x-n.x,c.z-n.z)<45,sum:3000,bye:"Home.",who:"Nora Pike",thanks:"Eddie! Oh my God. Here, take the money. Thank you.",rings:"He's home. I sent you the "+$(3000)+". I can't thank you enough."};say(p,"My sister's in Mesa Verde. Come on, let's go!",3.5);}};
   function caged(){
     const L0=camps(),q=D.desert;if(!q||!L0.length||!MD()||!MD().hold||(C.militants.camps||[]).some(c=>{const h=MD().captive(c);return h&&h.who;}))return null;let c=L0.find(c=>c.id===q.camp);if(!c){c=L0[Math.floor(H(day(),7,0xf11)*L0.length)%L0.length];q.camp=c.id;save();}MD().hold(c,EDDIE);return c;
   }
 
   // ---------------------------------------------------------------- what is said
   const gate=()=>{for(const J of F.prisons||[]){const p=J.guards&&J.guards[3]&&J.guards[3].ped;if(ok(p))return p;}return null;},KEG=600,TIP=1500;
-  const WANT={alma:{k:"north",line:"My brother's behind that wall. Get him out. "+$(4000)+".",no:"Then keep walking.",yes:()=>{const o=W.at.otto;mark(o.x,o.z,"Blasting supply");return"He's in the yard till half past six. They sell powder in Iron Pass.";}},
-    nora:{k:"desert",line:"They have my brother in a cage. Bring him home. "+$(3000)+".",no:"Then keep driving.",yes:()=>{const c=caged();if(c)mark(c.x,c.z,"The cage");return c?"Two pickups, eight or ten men. I'll show you where.":"I'll find out which camp. Come back tomorrow.";}}};
+  const WANT={alma:{k:"north",line:"My brother's in that prison and he didn't do anything. If you can get him out I'll pay you "+$(4000)+".",no:"Okay. I'll find somebody else.",yes:()=>{const o=W.at.otto;mark(o.x,o.z,"Blasting supply");return"He's in the yard until six thirty. You could blow a hole in the wall. There's a place in Iron Pass that sells explosives.";}},
+    nora:{k:"desert",line:"Some militia guys grabbed my brother. They've got him locked in a cage out in the desert. I'll give you "+$(3000)+" if you bring him home.",no:"Okay. Forget I asked.",yes:()=>{const c=caged();if(c)mark(c.x,c.z,"The cage");return c?"Thank you. There's eight or ten of them, with two pickups. I'll put the place on your map.":"Thank you. I still have to find out which camp he's in. Come see me tomorrow.";}}};
   const open=id=>{const q=D[WANT[id].k];return !q||!q.s||q.s==="no"&&q.day!==day();};
   function asks(){for(const id of ["alma","nora"]){const m=W[id],p=C.player.pos,d=ok(m)&&!m.rage?hyp(m.pos.x-p.x,m.pos.z-p.z):99;if(d>8)W.asks[id]=false;else if(d<4.6&&!W.asks[id]&&!C.player.driving&&open(id)){W.asks[id]=true;say(m,WANT[id].line,5);}}}
   let wired=false;
@@ -69,10 +69,10 @@
     verbs:[
       {id:"captives-yes",slot:"e",prio:13,label:()=>"Accept",canShow:r=>!!WANT[r.who],onSelect:r=>{const w=WANT[r.who];set(w.k,"yes");r.ped.nameKnown=true;say(r.ped,w.yes(),5);}},
       {id:"captives-no",slot:"q",prio:12,label:()=>"Reject",canShow:r=>!!WANT[r.who],onSelect:r=>{const w=WANT[r.who];set(w.k,"no");W.asks[r.who]=false;say(r.ped,w.no,3);}},
-      {id:"captives-keg",slot:"e",prio:12,bad:true,label:()=>"Buy keg "+$(KEG),canShow:r=>r.who==="otto"&&(g.cash||0)>=KEG&&!L.carried(),onSelect:r=>{const p=C.player.pos,b=L.put(p.x,p.y||0,p.z,{how:"keg",name:"a keg with a fuse in it",charge:true,mine:true,job:true});if(!b||!spend(KEG)){if(b)L.gone(b);return;}L.pickup(b);say(r.ped,"Eighteen seconds. Use them for walking.",4);}},
-      {id:"captives-tell",slot:"q",prio:12,label:()=>"Warn him",canShow:r=>r.who==="gate",onSelect:r=>{set("north","told");pay(TIP);say(r.ped,"Reeve's sister? He'll sleep somewhere else tonight. "+$(TIP)+".",5);rings("Alma Reeve","They've moved him. You told them.");}},
+      {id:"captives-keg",slot:"e",prio:12,bad:true,label:()=>"Buy keg "+$(KEG),canShow:r=>r.who==="otto"&&(g.cash||0)>=KEG&&!L.carried(),onSelect:r=>{const p=C.player.pos,b=L.put(p.x,p.y||0,p.z,{how:"keg",name:"a keg with a fuse in it",charge:true,mine:true,job:true});if(!b||!spend(KEG)){if(b)L.gone(b);return;}L.pickup(b);say(r.ped,"It's an eighteen second fuse. Light it and get far away.",4);}},
+      {id:"captives-tell",slot:"q",prio:12,label:()=>"Warn him",canShow:r=>r.who==="gate",onSelect:r=>{set("north","told");pay(TIP);say(r.ped,"Reeve's sister is behind this? We'll move him tonight. Here's "+$(TIP)+" for telling us.",5);rings("Alma Reeve","They moved him to another block. You told them, didn't you?");}},
     ]};
-  if(F.localNews)F.localNews.push(["wall",BLUFF,()=>st("north")==="home","Somebody took a wall away over there. He was in a car before the dust came down."],["cage",MESA,()=>st("desert")==="home","Nora Pike has her brother back. He eats for three."]);
+  if(F.localNews)F.localNews.push(["wall",BLUFF,()=>st("north")==="home","Did you hear that explosion? Somebody blew a hole in the prison wall and Caleb Reeve got away."],["cage",MESA,()=>st("desert")==="home","Nora Pike got her brother back. She's been cooking for him nonstop."]);
   F.captivesAnew=()=>{W.run=null;W.caleb=W.eddie=null;W.asks={};for(const c of camps()){const h=MD()&&MD().captive(c);if(h&&h.who){if(h.post)h.post.lost=true;MD().goods(c).captive=null;}}};
   let acc=0,slow=0;
   C.onUpdate(41.859,dt=>{

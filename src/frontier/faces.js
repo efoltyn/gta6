@@ -21,24 +21,24 @@
   const pin=(l,t)=>{const w=l&&K.doorway(l),M=C.fullMap;if(w&&M&&M.setWaypoint)K.safe(()=>M.setWaypoint(w.out.x,w.out.z,t),0);};
   const CO=F.faces=K.company({
     rosa:{name:"Rosa Menck",g:"f",age:58,wears:"blouse",near:80,here:()=>!!life()&&hour()>=9&&hour()<16.5,at:()=>by(hall()),
-      says:()=>["If it's about the chair, you ask the mayor, not me."],
-      ask:()=>[["What chair?","The mayor's. Everybody asks one day. You ask her to her face, and at noon the next day they put up their hands."],
-        ["And if they do?","Then you're the mayor. Do it in three towns, and the governor packs."],["What about the White House?","Eight towns. Nobody ever had eight towns. I keep the letter paper for it, though."]]},
+      says:()=>["If this is about running for mayor, you'll have to talk to her, not me."],
+      ask:()=>[["How do I run?","Tell the mayor you want to run against her. The next day at noon everybody shows up and votes, right out front."],
+        ["What if I win?","Then you're the mayor. Win three towns and you'll be governor."],["What about the White House?","You'd need to win eight towns for that. Nobody's ever done it, but I'd love to see somebody try."]]},
     lucia:{name:"Lucia Fonte",g:"f",age:62,wears:"blouse",near:80,here:()=>not("debtor")&&hour()>=9&&hour()<17,at:()=>by(shop(4,"THE GALLEY")),
-      says:()=>[book().soup?"There you are. It's herring today.":"Sit or stand, but not in the door."],
-      ask:()=>book().soup?[["How is it going?","He came, and I had it. You should have seen him count."]]:[["How's business?","I owe four thousand, and I sell soup. You work it out."],["Who to?","A man with a nice coat. He'll be by the motel tonight, he always is."]]
-        .concat((g.cash||0)>=400?[["Take four hundred","For what? ... What's your name? Say it again, slowly.",()=>{if(!C.city.spend(400))return;book().soup=1;K.save();favor(4,38,"He gave Lucia four hundred dollars. For nothing.","soup");if(C.sfx)C.sfx("coin");}]]:[])},
+      says:()=>[book().soup?"There you are! Sit down, hon. Soup's on me today, and don't argue.":"Come on in, hon. Sit anywhere you like."],
+      ask:()=>book().soup?[["How is it going?","He came for his money and I had all of it. You should've seen his face."]]:[["How's business?","Honestly? Bad. I owe a loan shark four thousand dollars, and I sell soup for a living."],["Who to?","His name's Sal. Leather jacket. He hangs around the motel every night."]]
+        .concat((g.cash||0)>=400?[["Take four hundred","Are you serious? Oh my God. What's your name? I'm paying you back, I swear.",()=>{if(!C.city.spend(400))return;book().soup=1;K.save();favor(4,38,"He gave Lucia four hundred dollars when she was in trouble.","soup");if(C.sfx)C.sfx("coin");}]]:[])},
     sal:{name:"Sal Moroz",g:"m",age:44,wears:"leather",tough:1,near:95,here:()=>not("debtor")&&late()>=18&&late()<25,at:()=>by(motel(4)),
-      says:()=>[book().soup&&!book().salsaid?"Somebody paid for the soup woman. That was you. I don't like it when it's that easy.":"You're not one of mine. I know all of mine."],
-      ask:()=>[["Who's yours?","Whoever owes Renner. Half the harbour."],["I need money","No. Not from me. I'd have to like you less first.",()=>{book().salsaid=1;}],["Is there work?","Ask Holub. In Southport, one till five. He never asks how you slept."]]},
+      says:()=>[book().soup&&!book().salsaid?"You're the one who bailed out the soup lady, right? Must be nice having money to throw around.":"I don't know you. You don't owe me money, so what do you want?"],
+      ask:()=>[["Who owes you?","Anybody who borrowed from Renner. That's about half the harbor."],["I need money","Not from me, you don't. Trust me, I'm doing you a favor.",()=>{book().salsaid=1;}],["Is there work?","Go see Holub, down at the hiring hall in Southport. He's there from one to five."]]},
     ines:{name:"Ines",g:"f",age:38,wears:"blouse",near:95,here:()=>not("wick")&&late()>=18&&late()<25,at:()=>by(motel(5)),
-      says:()=>{const n=book().letter;return[n===2?"Did he read it in front of you?":n===3?"The coach was empty again tonight.":n===1?"He's there from noon till three. He sits with his back to the wall.":"You look at the door like somebody who waits. So do I."];},
-      ask:()=>{const B=book();if(B.letter===2)return[["He said no",["He says that first. ... Here. You didn't have to come back and tell me."],()=>{B.letter=3;K.save();C.city.addCash(300);favor(5,34,"He took Ines's letter to Krall. Nobody else would touch it.","letter");if(C.sfx)C.sfx("coin");}]];
-        if(B.letter)return[["Who are you waiting for?","A man they paid to have killed. It's off, and he doesn't know it. He'll get off that coach and look at everybody twice."]];
-        return[["Who for?","A man they paid to have killed. It's off, and nobody has told him."],["Who paid?","Krall. He has lunch at the Golden Lantern. I wrote him a letter. If I bring it, I don't walk out again."]].concat([["I'll take it to him","Noon till three. Give it to him, and don't sit down.",()=>{B.letter=1;K.save();if(C.sfx)C.sfx("pickup");pin(shop(5,"THE GOLDEN LANTERN"),"Leonard Krall");}]]);}},
+      says:()=>{const n=book().letter;return[n===2?"Did he read it? What did he say?":n===3?"He wasn't on the bus tonight either.":n===1?"He has lunch there every day from noon to three. You can't miss him, he's the one in the expensive suit.":"Are you waiting for the bus too? I'm here every night."];},
+      ask:()=>{const B=book();if(B.letter===2)return[["He said no",["I figured he would. Here, this is for your trouble. Thank you for coming back to tell me."],()=>{B.letter=3;K.save();C.city.addCash(300);favor(5,34,"He took Ines's letter to Krall when nobody else would.","letter");if(C.sfx)C.sfx("coin");}]];
+        if(B.letter)return[["Who are you waiting for?","A friend of mine. Somebody put out a hit on him, so he ran. It's been called off, but he doesn't know that yet."]];
+        return[["Who are you waiting for?","A friend of mine. Somebody put out a hit on him, so he left town. It's been called off, but I can't reach him to tell him."],["Who wanted him dead?","Leonard Krall. He eats at the Golden Lantern every day. I wrote him a letter asking for help, but I'm too scared to take it in there myself."]].concat([["I'll take it to him","You'd do that? Thank you. He's there from noon to three. Just hand it to him and leave.",()=>{B.letter=1;K.save();if(C.sfx)C.sfx("pickup");pin(shop(5,"THE GOLDEN LANTERN"),"Leonard Krall");}]]);}},
     krall:{name:"Leonard Krall",g:"m",age:58,wears:"suit",tough:1,near:95,here:()=>not("wick")&&hour()>=12&&hour()<15.2,at:()=>by(shop(5,"THE GOLDEN LANTERN")),
-      says:()=>[book().letter===1?"I know that handwriting.":"The table's taken."],
-      ask:()=>{const B=book();return B.letter===1?[["This is for you",["Hm. ... She writes well.","Tell her no. And tell her I said it politely."],()=>{B.letter=2;K.save();}],["It's from Ines","Then I know what's in it. Give it here."]]:[["Who are you?","Somebody who eats here."],["They say you pay for people","They say. ... Finish that sentence somewhere else."]];}},
+      says:()=>[book().letter===1?"Is that letter for me?":"This table's taken."],
+      ask:()=>{const B=book();return B.letter===1?[["This is for you",["Hm. She wants me to help her find him.","Tell her no. And tell her to let it go, for her own good."],()=>{B.letter=2;K.save();}],["It's from Ines","Ines? All right, give it to me."]]:[["Who are you?","I'm a guy trying to eat his lunch."],["They say you pay for people","Who told you that? Get out of here before I have somebody walk you out."]];}},
   });
   let acc=0,WAS=null;
   C.onUpdate(48.3,dt=>{

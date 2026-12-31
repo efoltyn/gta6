@@ -26,11 +26,11 @@
       list:(ctx,px,pz)=>voss&&!voss.dead&&!voss._gone&&!(voss.ko>0)&&!voss.rage&&!C.player.driving&&hyp(voss.pos.x-px,voss.pos.z-pz)<4.6?[{who:"voss",ped:voss,x:voss.pos.x,y:1.2,z:voss.pos.z}]:null,
       reach:()=>5,dot:()=>-.3,name:()=>"Harbour Marshal Voss",
       verbs:[
-        {id:"voss-tell",slot:"e",prio:12,label:()=>"Report Renner",canShow:()=>!D.voss&&(Y.D.done||0)>=1,onSelect:r=>{D.voss={day:day(),s:"told"};save();say(r.ped,"How do you spell your name? ... Go home now.",5);}},
-        {id:"voss-book",slot:"q",prio:13,label:()=>"Renner's book",canShow:()=>Y.D.book==="you",onSelect:r=>{Y.D.book="his";D.voss={day:day(),s:"book"};save();say(r.ped,"I'll see that it gets to the right man.",4);}},
+        {id:"voss-tell",slot:"e",prio:12,label:()=>"Report Renner",canShow:()=>!D.voss&&(Y.D.done||0)>=1,onSelect:r=>{D.voss={day:day(),s:"told"};save();say(r.ped,"Smuggling, huh? How do you spell your name? Okay. Go home, I'll look into it.",5);}},
+        {id:"voss-book",slot:"q",prio:13,label:()=>"Renner's book",canShow:()=>Y.D.book==="you",onSelect:r=>{Y.D.book="his";D.voss={day:day(),s:"book"};save();say(r.ped,"I'll make sure this gets to the right person.",4);}},
       ]});
   }
-  if(F.localNews)F.localNews.push(["voss",12,()=>!!(D.voss&&D.voss.done),"You went to the harbour marshal? By the front door? Oh, dear."]);
+  if(F.localNews)F.localNews.push(["voss",12,()=>!!(D.voss&&D.voss.done),"You reported it to Voss? Oh no. Voss works for the smugglers!"]);
 
   let acc=0;
   if(C.onUpdate)C.onUpdate(41.858,dt=>{

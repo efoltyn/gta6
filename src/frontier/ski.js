@@ -94,11 +94,11 @@
   // ---- the ride
   F.liftBoard=(H,down)=>{
     const P=you();if(lift.state!=="none"||!P||P.dead||P.driving||P._snowboard)return false;
-    if(!down){if((g.cash||0)<FARE){C.city?.note?.("A ride up is $"+FARE+".",2);return false;}g.cash-=FARE;if(C.sfx)C.sfx("coin");if(C.cityHudDirty)C.cityHudDirty();}
+    if(!down){if((g.cash||0)<FARE){C.city?.note?.("A lift ticket is $"+FARE+".",2);return false;}g.cash-=FARE;if(C.sfx)C.sfx("coin");if(C.cityHudDirty)C.cityHudDirty();}
     Object.assign(lift,{state:"wait",hill:H,down:!!down,chair:-1});C.city?.note?.("Next chair.",1.6);return true;
   };
   F.liftOff=how=>{const P=you(),H=lift.hill;if(lift.state==="none")return;const was=lift.state;Object.assign(lift,{state:"none",hill:null,chair:-1});sit(false);if(P)P._onLift=null;if(!P||!H||was!=="ride")return;
-    if(how==="end"){const e=lift.down?H.foot:H.off;P.pos.set(e[0],F.height(e[0],e[1]),e[1]);P.vy=0;P.grounded=true;C.city?.note?.(lift.down?"Mind the step.":"The run starts at the orange poles.",2.6);}};
+    if(how==="end"){const e=lift.down?H.foot:H.off;P.pos.set(e[0],F.height(e[0],e[1]),e[1]);P.vy=0;P.grounded=true;C.city?.note?.(lift.down?"Watch your step.":"The run starts at the orange poles.",2.6);}};
   let wired=false;
   function wire(){
     const I=C.interactions;if(wired||!I||!I.registerFixtures)return;wired=true;

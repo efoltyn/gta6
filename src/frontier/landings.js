@@ -57,7 +57,7 @@
   }
   function ends(w,won,deadA,deadB,seen){
     const s=rec(w),a=them(w),b=w.sides.find(q=>q!==a),A=idx(a);s.n++;s.day=day();for(const [q,n] of [[a,deadA],[b,deadB]])if(n>0&&PW().casualties)safe(()=>PW().casualties(q,n));
-    const t=won?short(A)+" is ashore at Port Dawn. "+(deadA+deadB)+" dead on the beach.":short(A)+" tried to land at Port Dawn and was thrown back into the sea. "+deadA+" of its men are dead.";
+    const t=won?short(A)+"'s troops have landed at Port Dawn. "+(deadA+deadB)+" soldiers were killed on the beach.":short(A)+" tried to land at Port Dawn and was beaten back. It lost "+deadA+" soldiers.";
     w.log.push({day:day(),kind:"battle",text:t,winner:won?a:b,dead:{[a]:deadA,[b]:deadB},watched:!!seen});wire(t);
     if(won){s.ok=1;place(w,.1);}else if(s.n>=TRIES)PW().endWar(w.id,a,"a truce");else{s.next=day()+AGAIN;place(w,.03);}
     save();
@@ -71,8 +71,8 @@
       const won=winner==="landing",T=o.team.filter(up),S=o.beach.filter(up);ends(w,won,Math.max(0,6-T.length),Math.max(0,X.shore-S.length),true);
       if(won)hold(T,o.tank);else{leave(T);hold(S,null);}
     }});
-    if(!r)return;OP={w,a,b,t:0,shore:5};wire("Ships off Port Dawn. "+short(A)+" is coming ashore.");
-    const me=mine();if(me===b&&C.phoneNotify)safe(()=>C.phoneNotify({app:"messages",from:"The captain",text:"Ships off the beach, and they are not ours. We are going down there. Stay in the house.",priority:2}));
+    if(!r)return;OP={w,a,b,t:0,shore:5};wire(short(A)+"'s warships are off Port Dawn and troops are heading for the beach.");
+    const me=mine();if(me===b&&C.phoneNotify)safe(()=>C.phoneNotify({app:"messages",from:"The captain",text:"Enemy ships are off the beach and they're landing troops. We're heading down there now. Please stay inside.",priority:2}));
     if(C.sfxAt&&B)safe(()=>C.sfxAt("siren",B.x,B.z));
   }
   // they have the beach, and stay on it until nobody looks: then they are with the rest of the army
@@ -81,7 +81,7 @@
   const leave=L=>{for(const p of L)if(up(p)){if(C.leave&&C.leave.go)safe(()=>C.leave.go(p,{tag:"landing"}));}};
   function wane(dt){for(let i=HELD.length-1;i>=0;i--){const q=HELD[i];q.t+=dt;q.L=q.L.filter(p=>up(p));if(q.t<60)continue;q.L=q.L.filter(p=>{if(far(p.pos)<140||!unseen(p.pos)||p.rage)return true;safe(()=>C.cityDespawnPed(p));return false;});if(q.tank&&q.tank.group&&far(q.tank.pos)>200&&unseen(q.tank.pos)&&!q.tank.taken){safe(()=>{const t=q.tank,L=C.cityMilitaryVehicles,k=L.indexOf(t);if(t.collider&&C.colliderRemove)C.colliderRemove(t.collider);t.group.removeFromParent();if(k>=0)L.splice(k,1);});q.tank=null;}if(!q.L.length&&(!q.tank||q.tank.dead||q.tank.destroyed||q.tank.taken))HELD.splice(i,1);}}
   // the line has gone back to the sand (polwar.js pushFront): on the island that is not the end of a country, it is the end of a landing
-  function thrown(w,side){if(!sea(w)||side!==them(w))return false;const s=rec(w),f=w.fronts[0];f.collapsedSide=null;if(++s.n>=TRIES){PW().endWar(w.id,side,"a truce");wire(short(idx(side))+" has taken its last men off the beach at Port Dawn.");return true;}s.ok=0;s.next=day()+AGAIN;place(w,.03);wire("The last of "+short(idx(side))+"'s soldiers on Port Dawn were driven back to their boats.");save();return true;}
+  function thrown(w,side){if(!sea(w)||side!==them(w))return false;const s=rec(w),f=w.fronts[0];f.collapsedSide=null;if(++s.n>=TRIES){PW().endWar(w.id,side,"a truce");wire(short(idx(side))+" has given up on Port Dawn and pulled out its last troops.");return true;}s.ok=0;s.next=day()+AGAIN;place(w,.03);wire("Defenders have pushed "+short(idx(side))+"'s troops off the beach at Port Dawn.");save();return true;}
 
   // ================================================================ FROM THE AIR
   const EXTRA=C.cityAirExtras||(C.cityAirExtras=[]);let P=null;
@@ -115,7 +115,7 @@
     // on the ground: they look round for each other, then for the house
     for(const m of q.men)if(!m._chute&&!m._down&&!m.dead){m._down=1;if(C.cityErrand){C.cityErrand.hold(m);C.cityErrand.stand(m);}}
     const L=q.men.filter(m=>!m.dead);if(q.last&&!q.landed&&q.out>=q.men.length&&(L.every(m=>m._down)||q.t-q.last>60)){q.landed=q.t;}
-    if(q.landed&&!q.sent&&q.t-q.landed>2){q.sent=1;const R=L.filter(up);if(R[0]&&F.speak)safe(()=>F.speak(R[0],"Off the field! The house, straight ahead!",3));q.o.go?q.o.go(R):0;}
+    if(q.landed&&!q.sent&&q.t-q.landed>2){q.sent=1;const R=L.filter(up);if(R[0]&&F.speak)safe(()=>F.speak(R[0],"Move, move! The mayor's house is straight ahead!",3));q.o.go?q.o.go(R):0;}
     if(q.gone&&(q.sent||!L.length)){if(!q.sent&&q.o.go)q.o.go([]);P=null;}
   }
   function strip(q){const G=q.group;q.group=null;if(G){if(G.parent)G.parent.remove(G);if(C.disposeTree)safe(()=>C.disposeTree(G));}const k=EXTRA.indexOf(q);if(k>=0)EXTRA.splice(k,1);}
@@ -123,8 +123,8 @@
   function assault(w,by,i){
     return R=>{
       if(R.length<2){for(const p of R)leave([p]);return;}
-      const T=C.takeover,line=short(by)+" gives the orders here now.",how=T&&T.storm&&T.storm(i,R,{who:"army:"+id(by),line,done(k){
-        const L=R.filter(up);if(k==="beaten"||!L.length||w.ended)return;SEIZED[i]={k,L};PW().endWar(w.id,id(i),"front collapse");wire("Paratroopers of "+short(by)+" are in the house at "+short(i)+".");}});
+      const T=C.takeover,line=short(by)+" is in charge here now.",how=T&&T.storm&&T.storm(i,R,{who:"army:"+id(by),line,done(k){
+        const L=R.filter(up);if(k==="beaten"||!L.length||w.ended)return;SEIZED[i]={k,L};PW().endWar(w.id,id(i),"front collapse");wire("Paratroopers from "+short(by)+" have taken the mayor's house in "+short(i)+".");}});
       if(!how)for(const p of R)if(C.cityErrand)C.cityErrand.free(p);
     };
   }
@@ -149,7 +149,7 @@
       if(!f){q.tried=1;return false;}Object.defineProperty(q,"live",{value:{f,t:0,to},configurable:true,enumerable:false});wire(short(q.by)+"'s column is driving into "+short(q.i)+".");return true;
     }
     c.t+=dt;const st=safe(()=>C.army.status(c.f),null);if(c.f.gone||!st){q.tried=1;delete q.live;return false;}if(!st.ready)return c.t<60;
-    if(st.men<=0||st.men<=st.fled+st.routed){COLS.push(c);q.done=1;if(st.killed&&PW().casualties)PW().casualties(id(q.by),st.killed);wire("The column from "+short(q.by)+" never reached the house. "+short(q.i)+" is still its own.");return"stopped";}
+    if(st.men<=0||st.men<=st.fled+st.routed){COLS.push(c);q.done=1;if(st.killed&&PW().casualties)PW().casualties(id(q.by),st.killed);wire(short(q.i)+" has stopped "+short(q.by)+"'s convoy before it could reach the mayor's house.");return"stopped";}
     if(hyp(st.x-c.to.x,st.z-c.to.z)<38||st.arrived||c.t>140){COLS.push(c);q.done=1;safe(()=>C.army.orderForce(c.f,{type:"hold",at:{x:st.x,z:st.z},face:c.to}));if(st.killed&&PW().casualties)PW().casualties(id(q.by),st.killed);return false;}
     return true;
   }

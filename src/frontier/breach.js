@@ -71,7 +71,7 @@
     const S=spade();mx.lookAt(v1,v2,up);S.quaternion.setFromRotationMatrix(mx);S.position.copy(v1).addScaledVector(v3,.235);S.visible=!(J.pl&&!ch.group.visible);
     if(C.charArmTo&&S.visible){C.charArmTo(ch,v2.copy(v1).addScaledVector(v3,.02),"r",1);C.charArmTo(ch,v2.copy(v1).addScaledVector(v3,.20+.25*(1-abs(key(t,3)-.42)/.44)),"l",1);ch.setHandPose&&ch.setHandPose("both","grip");}
     if(!J.flung&&t>.74){J.flung=true;W3(v2,key(.78,2));clods(v2.x,v2.y,v2.z,dz*1.5-dx*.4,-dx*1.5-dz*.4);}
-    if(J.t>=1){J.t-=1;J.hit=J.flung=false;if(J.end){leave();litter(b);if(J.pl)note("You are through.");}}}
+    if(J.t>=1){J.t-=1;J.hit=J.flung=false;if(J.end){leave();litter(b);if(J.pl)note("You're through.");}}}
   // his hips low and behind his feet, the back folded over them, a foot ahead and one behind, both flat on what is there
   const h1=new THREE.Vector3(),h2=new THREE.Vector3(),ft=new THREE.Vector3(),h3=new THREE.Vector3();
   function bend(J,ch,k,W3,q,dx,dz,y){
@@ -84,7 +84,7 @@
   const here=(x,z)=>TUN.find(b=>{if(b.done>=1)return false;const f=b.face();return hypot(f.x-x,f.z-z)<3.2;});
   function start(q){const b=tunnel(q,0);if(!b){note("No digging here.");return false;}seen(q);return dig(C.player,b);}
   // a tower with a man in it who can see you
-  function seen(q){const S=W.cut(q.by,q.to),t=S.find(s=>s.n%27===13&&W.standing(q.key,s.n)&&hypot((s.x+s.u)/2-q.x,(s.z+s.v)/2-q.z)<(C.nightAmount>.5?34:75));if(!t)return;setTimeout(()=>{if(C.cityCrime)safe(()=>C.cityCrime(45,{x:q.x,z:q.z,type:"trespass"}));},2500);if(C.phoneNotify&&!seen.told){seen.told=1;note("The tower has seen you.");}}
+  function seen(q){const S=W.cut(q.by,q.to),t=S.find(s=>s.n%27===13&&W.standing(q.key,s.n)&&hypot((s.x+s.u)/2-q.x,(s.z+s.v)/2-q.z)<(C.nightAmount>.5?34:75));if(!t)return;setTimeout(()=>{if(C.cityCrime)safe(()=>C.cityCrime(45,{x:q.x,z:q.z,type:"trespass"}));},2500);if(C.phoneNotify&&!seen.told){seen.told=1;note("The guards spotted you from the tower.");}}
 
   // ================================================================ what one can do there
   const near=()=>{const p=C.player&&C.player.pos;return p?W.near(p.x,p.z,3):null;};

@@ -31,20 +31,20 @@
   // ================================================================ THE CALL
   function call(i){
     const A=C.phoneApps,b=book();if(!A||!A.ring||b.deal||own(0)||i<1)return false;const n=F.mayors&&F.mayors[i]?F.mayors[i][0]:"the ruler",f=fee(i);
-    A.ring({key:"hale:"+i+":"+day(),id:ID,name:"Unknown",role:"No number",line:"You don't know me. "+n+" has the house in "+short(i)+", and people I work for want to see somebody else in it. "+$(f)+". A truck of rifles, and "+MEN+" men who know what to do with them. You bring the truck to the door.",
-      voicemail:"You don't know me. I have work in "+short(i)+". It pays "+$(f)+". Ring back today.",
-      choices:[{id:"hale-yes",label:"Accept",run(){if(own(i)||book().deal)return{ok:false,why:"That is no longer open."};const half=Math.round(f/2);if(C.city&&C.city.addCash)C.city.addCash(half);book().deal={i,day:day(),fee:f-half,ph:"truck"};save();return{ok:true,line:$(half)+" now, the same when it is done. The truck is at the edge of "+short(i)+". The key is in it. We never spoke."};}},
-        {id:"hale-no",label:"Reject",run(){book().next=day()+26;save();return{ok:true,line:"Then I dialled the wrong number."};}}]});
+    A.ring({key:"hale:"+i+":"+day(),id:ID,name:"Unknown",role:"No number",line:"You don't know me. "+n+" is running "+short(i)+", and the people I work for want somebody else in charge. "+$(f)+". We supply a truck full of rifles and "+MEN+" men. You drive the truck to the mayor's house and they'll do the rest. Interested?",
+      voicemail:"You don't know me, but I've got a job for you in "+short(i)+" that pays "+$(f)+". I need an answer today, so call me back.",
+      choices:[{id:"hale-yes",label:"Accept",run(){if(own(i)||book().deal)return{ok:false,why:"That offer's gone."};const half=Math.round(f/2);if(C.city&&C.city.addCash)C.city.addCash(half);book().deal={i,day:day(),fee:f-half,ph:"truck"};save();return{ok:true,line:$(half)+" now and the same again when it's done. The truck's parked just outside "+short(i)+" with the keys in it. And if anyone asks, we never talked."};}},
+        {id:"hale-no",label:"Reject",run(){book().next=day()+26;save();return{ok:true,line:"Understood. Do yourself a favor and don't mention this call to anyone."};}}]});
     b.next=day()+14;save();return true;
   }
   // he rules, and they have had enough of him
   function warn(i){
     const A=C.phoneApps,b=book();if(!A||!A.ring||!own(i))return false;const sum=Math.max(2000,Math.min(6e4,Math.round(Q.money(i)*.2/500)*500));b.warned[i]=day();save();
     const no=()=>{const w=book();w.come={i,day:day()+2};save();};
-    A.ring({key:"hale:warn:"+i+":"+day(),id:ID,name:"Unknown",role:"No number",line:"I work for a house in Juniper that has been patient with "+short(i)+". It is tired. "+$(sum)+" out of your treasury for the trouble you made, and a friendly word about us on the radio. Then I lose your number.",
-      voicemail:"Juniper is tired of "+short(i)+". You had one call. This was it.",onMissed:no,
-      choices:[{id:"hale-pay",label:"Accept",run(){if(!Q.pay(i,sum))return{ok:false,why:"The treasury does not have "+$(sum)+"."};if(Q.earn)Q.earn(0,sum);Q.sour(0,i,34);Q.sour(i,0,10);return{ok:true,line:"Very sensible. Good evening."};}},
-        {id:"hale-dare",label:"Reject",run(){no();return{ok:true,line:"I will tell them. Have your men count the windows."};}}]});
+    A.ring({key:"hale:warn:"+i+":"+day(),id:ID,name:"Unknown",role:"No number",line:"I'm calling on behalf of some people in the Juniper government. They're tired of the trouble "+short(i)+" has been causing. They want "+$(sum)+" and a public statement of support. Do that and this goes away.",
+      voicemail:"This is about "+short(i)+" and Juniper. We were hoping to settle this over the phone. Since you didn't pick up, we'll do it another way.",onMissed:no,
+      choices:[{id:"hale-pay",label:"Accept",run(){if(!Q.pay(i,sum))return{ok:false,why:"You don't have "+$(sum)+" in the treasury."};if(Q.earn)Q.earn(0,sum);Q.sour(0,i,34);Q.sour(i,0,10);return{ok:true,line:"Good decision. We'll leave you alone now."};}},
+        {id:"hale-dare",label:"Reject",run(){no();return{ok:true,line:"Okay, I'll pass that along. I'd get some more security if I were you."};}}]});
     return true;
   }
 
@@ -59,27 +59,27 @@
   function truck(){
     const q=book().deal;if(!q||q.ph!=="truck")return;const i=q.i;
     if(!T||T.dead||T._reap||!T.group){
-      if(T&&(T.dead||T._reap)){q.lost=1;T=null;}if(q.lost){book().deal=null;save();text("The truck burned. So did the arrangement. Keep the first half, and forget my voice.");return;}
+      if(T&&(T.dead||T._reap)){q.lost=1;T=null;}if(q.lost){book().deal=null;save();text("We heard the truck got destroyed. The deal's off. You can keep what we already paid you.");return;}
       const at=F.seats[i];if(!at||!pp()||D(pp(),at)>900){if(!q.pin){q.pin=1;pin(at,"Truck in "+short(i));save();}return;}
-      const b=berth(i);if(!b)return;const c=F.roadmen.make(b.x,b.z,b.h,"Bison Rampart",0x2b3138);if(!c)return;safe(()=>F.arms.load(c,{id:"hale",a:0,b:i,load:LOAD}));c.owned=true;c._lent=1;T=c;pin(b,"The truck");text("The truck is there. Bring it to the house, and stop before the gate.");return;
+      const b=berth(i);if(!b)return;const c=F.roadmen.make(b.x,b.z,b.h,"Bison Rampart",0x2b3138);if(!c)return;safe(()=>F.arms.load(c,{id:"hale",a:0,b:i,load:LOAD}));c.owned=true;c._lent=1;T=c;pin(b,"The truck");text("The truck's ready, I sent you the location. Drive it to the mayor's house and stop just outside the gate.");return;
     }
-    const s=F.seats[i],mine=C.player.driving&&C.player._vehicle===T;if(mine&&!q.on){q.on=1;pin(s,"The house in "+short(i));save();}
+    const s=F.seats[i],mine=C.player.driving&&C.player._vehicle===T;if(mine&&!q.on){q.on=1;pin(s,"Mayor's house, "+short(i));save();}
     // there: it stops before the house, and they are in the street
-    if(q.on&&D(T.pos,s)<64&&Math.abs(T.v||0)<1.5){q.ph="go";q.t=0;F.arms.give("bureau",safe(()=>F.arms.aboard(T,{id:"hale"}),LOAD),0);save();text("We see you. Get out, and stay low.");}
+    if(q.on&&D(T.pos,s)<64&&Math.abs(T.v||0)<1.5){q.ph="go";q.t=0;F.arms.give("bureau",safe(()=>F.arms.aboard(T,{id:"hale"}),LOAD),0);save();text("We see you. Get out of the truck and find some cover.");}
   }
   // ================================================================ AND THEN
   function go(){
     const q=book().deal;if(!q||q.ph!=="go")return;const i=q.i,r=Q.row(i);q.t=(q.t||0)+1;
-    if(!q.up){if(F.rising.now){if(q.t>200)q.up=1;return;}if(F.rising.rise(i,"bureau",{men:MEN})){q.up=1;q.at=day();save();}else if(q.t>60){book().deal=null;save();text("Not tonight. There is somebody else at that house. Keep what you have.");}return;}
+    if(!q.up){if(F.rising.now){if(q.t>200)q.up=1;return;}if(F.rising.rise(i,"bureau",{men:MEN})){q.up=1;q.at=day();save();}else if(q.t>60){book().deal=null;save();text("We're calling it off. Somebody else is already at the house. Keep the money we paid you.");}return;}
     if(F.rising.now)return;
-    if(own(i)){book().deal=null;Q.sour(0,i,-40);save();text("That chair was not part of the arrangement. People here are looking at your picture now.");book().warned[i]=day()-6;return;}
-    if(r.bureau!=null&&r.bureau>=(q.at||0)-1||C.takeover&&C.takeover.openWhy(i)){if(C.city&&C.city.addCash)C.city.addCash(q.fee);book().deal=null;book().next=day()+30;save();text($(q.fee)+", as agreed. "+short(i)+" has a government one can talk to. You were never there.");return;}
-    book().deal=null;book().next=day()+40;save();text("They are all dead, and somebody will find the rifles and read what is stamped on them. Lose this number.");
+    if(own(i)){book().deal=null;Q.sour(0,i,-40);save();text("Putting yourself in charge wasn't the deal. My bosses are furious, and they know exactly who you are.");book().warned[i]=day()-6;return;}
+    if(r.bureau!=null&&r.bureau>=(q.at||0)-1||C.takeover&&C.takeover.openWhy(i)){if(C.city&&C.city.addCash)C.city.addCash(q.fee);book().deal=null;book().next=day()+30;save();text($(q.fee)+" just hit your account. The new government in "+short(i)+" is much easier to work with. Nice job.");return;}
+    book().deal=null;book().next=day()+40;save();text("It failed. They're all dead, and those rifles can be traced back to us. Don't call me again.");
   }
 
   function morning(){
     const b=book(),d=day();if(!F.on||!Q.row||!Q.row(1))return;if(b.next==null){b.next=d+7;save();}
-    if(b.deal){if(d-b.deal.day>5&&b.deal.ph==="truck"&&!b.deal.on){b.deal=null;b.next=d+30;save();text("You have the money and I have a truck standing in a field. That will come up again.");}return;}
+    if(b.deal){if(d-b.deal.day>5&&b.deal.ph==="truck"&&!b.deal.on){b.deal=null;b.next=d+30;save();text("We paid you half and you never moved the truck. We're not going to forget that.");}return;}
     for(let i=1;i<Q.N;i++)if(own(i)&&Q.likes(0,i)<=-30&&!own(0)&&(b.warned[i]==null||d-b.warned[i]>18)&&!b.come){warn(i);return;}
     if(b.come&&d>=b.come.day){const i=b.come.i;b.come=null;save();if(own(i)&&!F.rising.now)F.rising.rise(i,"bureau",{men:MEN+4});return;}
     if(d<b.next||!able()||F.rising.now)return;const i=thorn();if(i>0)call(i);

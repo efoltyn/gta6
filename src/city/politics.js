@@ -921,7 +921,7 @@
     ["R", "D"].forEach(function (p) {
       const L = partyLoyalty(p), fit = dot(vec, partyPos(p));
       let x;
-      if (kind === "impeach") x = (45 - L) / 7 + scandal() / 25 + (C.impeach || 0) / 30 - 1.2;
+      if (kind === "impeach") x = (45 - L) / 7 + scandal() / 25 + (C.impeach || 0) / 30 - 1.2 + (o.lean || 0);
       else if (kind === "override") x = fit * 3 + (o.sponsor === p ? 2 : -0.5) - (p === s.presParty ? (L - 50) / 15 : 0);
       else if (kind === "bill") x = fit * 3 + (o.sponsor === p ? 1.5 : -0.5);
       else x = (L - 45) / 10 + fit * 2.2 + (o.lean || 0);
@@ -1256,7 +1256,7 @@
     });
     s.fear = Math.max(0, (s.fear || 0) - 5);
     const C = s.congress;
-    C.mood.R *= 0.93; C.mood.D *= 0.93; C.impeach = Math.max(0, C.impeach - 4);
+    C.mood.R *= 0.93; C.mood.D *= 0.93; if (!(CBZ.removal && CBZ.removal.on())) C.impeach = Math.max(0, C.impeach - 4);
     writeApproval();
   }
   // the people the President keeps: officers' loyalty drifts by temperament
@@ -1591,7 +1591,7 @@
     inst: function (k) { const s = ensure(); return s && s.inst[k] ? Object.assign({ id: k }, s.inst[k]) : null; },
     instLoyalty: instLoyalty, instNudge: function (k, d) { instNudge(k, d); writeApproval(); }, instFloor: instFloor, obeys: obeys, detailSize: detailSize,
     person: person, personLoyalty: personLoyalty,
-    congress: congress, vote: vote, confirm: confirm, gate: gate, wantsImpeachment: wantsImpeachment, partyLoyalty: partyLoyalty,
+    congress: congress, vote: vote, confirm: confirm, gate: gate, wantsImpeachment: wantsImpeachment, authoritarian: function () { return authoritarian(); }, partyLoyalty: partyLoyalty,
     unrest: unrest, movement: movement, streetAnger: streetAnger, angriest: angriest, fear: fear, chiefLine: chiefLine,
     bills: function () { const s = ensure(); return s ? s.bills.list.slice() : []; }, draftBill: draftBill, sign: sign, veto: veto, executive: executive,
     pardon: pardon, held: held, deal: deal, debts: debts, pay: pay,
