@@ -354,8 +354,6 @@
     const heard = R.heardAt = performance.now();
     if (!R.measure) R.measure = heard + 700;
     else if (heard > R.measure && !R.loading) { R.measure = heard + 1500 + 700 * net.players.size; net.sendEv({ e: "airtime", to: R.id, d: Math.round(R.clock.baseline()) }); }
-    R._lastFoot = m.p;
-    R._footSpeed = m.s || 0;
     R.way.pushScalar(m.n, m.p[0], m.p[1], m.p[2], m.h || 0, m.s || 0, 0, !!(m.dead || m.ld || m.car || m.fly));
     R.hp = m.hp;
     if (!R.dead && m.dead) R.deadAt = performance.now();
@@ -702,6 +700,17 @@
     if (away && R._carProxy && R._carProxy._proxy && CBZ.carInstances) CBZ.carInstances.release(R._carProxy);
     R.carVis.visible = !away;
   }
+  // ms after the last picture: how far each one on foot would have gone in one drawn now (systems/fpsmode.js, a round that lands between two)
+  CBZ.netStrideAhead = function (ms) {
+    for (const R of remotes.values()) {
+      const a = R._strideAhead || (R._strideAhead = new THREE.Vector3()); a.set(0, 0, 0);
+      if (R.driving || !R._walkingFrame || R.netRag || R.lies || R.sb || !R.group) continue;
+      const s = R.way.peek(ms); if (!s) return false;
+      a.set(s.x - R.group.position.x, s.y - R.group.position.y, s.z - R.group.position.z);
+      if (a.lengthSq() > 4) a.set(0, 0, 0);
+    }
+    return true;
+  };
   if (CBZ.onAlways) CBZ.onAlways(46.2, function (dt) {
     if (!net.active || g.mode !== "city" || remotes.size === 0) return;
     airUntil = 0;
