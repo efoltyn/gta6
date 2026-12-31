@@ -205,12 +205,23 @@
     "the next officer", "a crew at its door", "a street's pictures", "large pictures near by",
     "a shop's goods", "shop", "rooms", "a medic", "the inside of a wound", "a walk",
     "hats ahead", "hair", "somebody for a post", "somebody of the host's", "a patrol's way",
-    "a stable", "a shopkeeper", "a garage", "an engine's sound", "a motel room"
+    "a stable", "a shopkeeper", "a garage", "an engine's sound", "a motel room",
+    // Append only. Every value ending in a space is a prefix for a dynamic label.
+    "car ", "how he holds it", "somebody's clothes", "the cloud deck", "course pictures ",
+    "unit ", "bird ", "fleet ", "the army's ", "a soldier's kit", "a town's dog",
+    "a beast's far shell", "a dog", "a dog's far shell", "a horse", "a ship's rooms",
+    "a tag on a wall", "borders", "chain", "crash tenders", "guns from afar",
+    "his house", "shelves", "storage site", "the station's ground", "a bunker",
+    "what lies under it", "what stands in a bunker"
   ];
+  const workPrefixes = workKinds.filter(k => k.endsWith(" "));
   function workKind(name) {
     if (!name) return 0;
-    if (typeof name === "string" && name.startsWith("car ")) return 30;
-    return workKinds.indexOf(name);
+    if (typeof name !== "string") return -1;
+    const id = workKinds.indexOf(name);
+    if (id >= 0) return id;
+    for (const prefix of workPrefixes) if (name.startsWith(prefix)) return workKinds.indexOf(prefix);
+    return -1;
   }
   function boundary(stage, name, depth, rank) {
     if (traceFailed || !enabled || portal || document.hidden) return;

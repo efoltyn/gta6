@@ -142,6 +142,13 @@ for (const game of ["frontier", "gang-city"]) {
   p.log.boundary(3, "car NEVER_SEND", 23, 2);
   assert(!session[key].includes("NEVER_SEND"));
   assert.deepEqual(JSON.parse(session[key]).slice(7,10),[30,23,2]);
+  for (const [label, kind] of [["how he holds it",31],["somebody's clothes",32],
+    ["the cloud deck",33],["course pictures NEVER_SEND",34],["unit NEVER_SEND",35],
+    ["bird NEVER_SEND",36],["fleet NEVER_SEND",37],["the army's NEVER_SEND",38],["NEVER_SEND",-1]]) {
+    p.log.boundary(3, label, 8, 1);
+    assert(!session[key].includes("NEVER_SEND"));
+    assert.deepEqual(JSON.parse(session[key]).slice(7,10),[kind,8,1]);
+  }
   p.log.boundary(3, "a walker's clothes", 7, 1);
   p.log.error("render", {
     name: "TypeError",
