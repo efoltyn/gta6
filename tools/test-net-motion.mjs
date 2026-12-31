@@ -8,7 +8,7 @@ const tick = new Map(), sent = [];
 const CBZ = {
   game: { mode: "city", state: "playing" },
   player: { pos: { x: 0, y: 0, z: 0 } },
-  onAlways: (priority, fn) => tick.set(priority, fn),
+  onAlways: (priority, fn) => tick.set(priority, fn), onUpdate: (priority, fn) => tick.set(priority, fn),
 };
 vm.runInNewContext(readFileSync(new URL("../src/net/net.js", import.meta.url), "utf8"),
   { window: { CBZ }, performance: { now: () => now } });
@@ -65,11 +65,24 @@ for (const rate of [30, 60, 120]) for (const [every, wait, spread] of [[25, 3, 3
   }
   assert.ok(Math.min(...pace) > 4 && Math.max(...pace) < 10, `a steady 7 m/s was seen as ${Math.min(...pace).toFixed(1)} to ${Math.max(...pace).toFixed(1)} (${rate} pictures, words every ${every} ms)`);
 }
+// ---- a round that lands between two pictures ----------------------------------
+{
+  const man = net.track("foot"); let far = 0;
+  for (let i = 0, x = 0, z = 0, T = 0; i < 400; i++) {
+    const t = i * 25; if (i % 9 < 5) x += 0.17; else z -= 0.15;
+    man.pushScalar(t, x, 0, z, 0, i % 31 < 4 ? 0 : 6, 0, false);
+    const ms = 9 + i % 28; if (!i) man.at(T, 0.016, 40);
+    const p = man.peek(ms), q = man.at(T += ms, ms / 1000, 40); far = Math.max(far, Math.hypot(p.x - q.x, p.z - q.z));
+    if (T > t + 60) T = t + 60; if (T < t - 40) T = t - 40; man.at(T, 0, 40);
+  }
+  assert.ok(far < 1e-9, "he is " + far + " m from where the next picture has him");
+}
 // ---- what time it is with him -------------------------------------------------
 {
   const c = net.clock(); let was = -Infinity;
   for (let i = 0; i < 400; i++) { now = 1e5 + i * 25 + (i % 4) * 6; c.heard(i * 25); const t = c.time(); assert.ok(t > was); was = t; }
   assert.ok(Math.abs(c.baseline() - 1e5) < 3);                 // (by the quickest word, not by the usual one)
+  const l = net.clock(); now = 2e5; l.heard(1e5 - 3000); l.time(); now += 16; l.heard(1e5 + 16); near(l.time(), 1e5 + 16, 1);      // (the first word lay three seconds while the page was loading)
   assert.equal(c.trip(), 0); c.mate(-1e5 + 80); assert.ok(Math.abs(c.trip() - 40) < 2); c.mate(5e6); assert.equal(c.trip(), 0);
 }
 console.log("Prediction, its bounds, walls, corners, bends, jitter and the clock passed.");
@@ -93,4 +106,11 @@ const run = (vx, vz, n) => { const b = sent.length; for (let i = 0; i < n; i++) 
 CBZ.player.speed = 7; run(7, 0, 60); const steady = run(7, 0, 60); assert.ok(steady >= 18 && steady <= 24, steady + " words in a second of running on");
 before = sent.length; run(0, 7, 2); assert.ok(sent.length > before, "a turn waits for its turn"); 
 const wild = (() => { let n = 0; for (let i = 0; i < 20; i++) n += run(i % 2 ? 7 : -7, 0, 3); return n; })(); assert.ok(wild <= 60);
+// His own feet are told before the street is worked out, once a picture; what pushes him after that, at its end.
+for (let i = 2; i < 9; i++) net.players.delete(i);
+const early = (push) => { now += 1000 / 60; CBZ.now = now; now += 3; CBZ.player.pos.x += 0.1; const b = sent.length; tick.get(11.9)(1 / 60); const a = sent.length; now += 40; CBZ.player.pos.x += push; tick.get(52.1)(1 / 60); now -= 43; return [a - b, sent.length - a]; };
+for (let i = 0; i < 6; i++) early(0);
+let words = [0, 0]; for (let i = 0; i < 30; i++) { const w = early(0); words[0] += w[0]; words[1] += w[1]; } assert.ok(words[0] >= 18 && words[1] === 0, "words " + words);
+early(0.2); words = [0, 0]; for (let i = 0; i < 30; i++) { const w = early(0.2); words[0] += w[0]; words[1] += w[1]; } assert.ok(words[0] === 0 && words[1] >= 18, "words " + words);
+assert.ok(sent.every((m, i) => !i || m.n > sent[i - 1].n));
 console.log("Idle heartbeat, beat stamps, hit-stop cadence and words out of turn passed.");

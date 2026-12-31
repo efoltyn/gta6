@@ -3,6 +3,7 @@
 
      node tools/net/live.mjs [--device phone|desktop] [--guest phone|desktop] [--frontier]
                              [--draw] [--port 18720] [--guests 1] [--query "cfg_X=0"] [--root ../another/checkout]
+                             [--line 50,20,2] [--hz 60]
      curl -s localhost:18720/host  --data 'CBZ.cityPeds.length'
      curl -s localhost:18720/guest --data 'return CBZ.netPuppetTargets([]).length'
      curl -s localhost:18720/shot/guest > g.png          (with --draw)
@@ -15,22 +16,119 @@
      V8_FLAGS=--trace-gc DEBUG=pw:browser node tools/net/live.mjs      (every stop of the collector, and why)
 
    The page is index.html as it ships, the room is src/net/rooms.js over real
-   WebRTC, and the only stand-in is the broker (room.mjs), so nothing here
-   talks to 0.peerjs.com.
+   WebRTC, and the only stand-in is the broker: forty lines of PeerJS's own
+   protocol on this machine, so nothing here talks to 0.peerjs.com.
+   --line one way in ms, jitter in ms, loss in per cent: every datagram of the room goes
+   through a relay here that does that to it (/line/80,40,4 changes it, /wire says what went).
+   --hz the undrawn loop keeps the beat of a screen instead of running flat out.
    Without --draw the loop runs on its timer (RENDER_FRAMES=0): what is measured
    is the game's own work, not a software rasteriser's.                          */
+import dgram from "node:dgram";
 import http from "node:http";
-import { rooms } from "./room.mjs";
+import { createRequire } from "node:module";
+import { createReadStream, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+const require = createRequire(import.meta.url);
 const arg = (n, d) => { const i = process.argv.indexOf("--" + n); return i < 0 ? d : (process.argv[i + 1] || "").startsWith("--") || process.argv[i + 1] == null ? true : process.argv[i + 1]; };
 const ROOT = path.resolve(arg("root", path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")));
 const PORT = +arg("port", 18720), DEVICE = arg("device", "desktop"), GDEV = arg("guest", DEVICE), DRAW = !!arg("draw", false), GUESTS = +arg("guests", 1);
 const EXTRA = (arg("frontier", false) ? "&frontier=1" : "") + (arg("query", "") ? "&" + arg("query", "") : "") + (DRAW ? "" : "&cfg_RENDER_FRAMES=0");
 
-const { open, join, playing, log } = await rooms({ root: ROOT, port: PORT + 1, query: EXTRA });
-const player = async (name, device) => { const P = await open(name, device); log(name, "page ready,", await P.p.evaluate("CBZ.deviceClass")); return P; };
+let chromium;
+for (const at of ["playwright", "/opt/node-tools/node_modules/playwright"]) try { ({ chromium } = require(at)); break; } catch {}
+if (!chromium) { console.error("playwright is not here"); process.exit(2); }
+const { attach } = require("../../server/wsmini.js");
+
+/* ---- THE LINE. Each end's own address, as the broker passes it on, is taken out and one of the
+   relay's put in; what comes to that goes to him, from the address he knows the sender by. A
+   packet waits base plus up to `jit` ms, may pass another, and is lost alone or, one in three
+   of the losses, with everything else of the next 30 to 90 ms. */
+const LINE = { on: !!arg("line", ""), base: 0, jit: 0, loss: 0 }, doors = new Map(), wire = new Map();
+const setLine = (s) => { const [b, j, l] = String(s).split(",").map(Number); LINE.base = b || 0; LINE.jit = j || 0; LINE.loss = (l || 0) / 100; };
+if (LINE.on) setLine(arg("line"));
+let seed = 1; const dice = () => { seed = (seed + 0x6d2b79f5) >>> 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+async function door(owner, ip, port) {
+  if (doors.has(port)) return doors.get(port).at;
+  const D = { owner, port, sock: dgram.createSocket("udp4"), at: 0, deaf: 0 }; doors.set(port, D);
+  D.sock.on("message", (d, from) => {
+    const S = doors.get(from.port); if (!S) return;
+    const k = S.owner + ">" + owner, w = wire.get(k) || wire.set(k, { n: 0, bytes: 0, lost: 0, since: performance.now() }).get(k), now = performance.now(); w.n++; w.bytes += d.length + 28;
+    if (now < S.deaf) { w.lost++; return; }
+    if (dice() < LINE.loss * 0.6) { w.lost++; if (dice() < 0.33) S.deaf = now + 30 + dice() * 60; return; }
+    const ms = LINE.base + LINE.jit * dice() ** 2; ms > 0.5 ? setTimeout(() => S.sock.send(d, port, ip), ms) : S.sock.send(d, port, ip);
+  });
+  await new Promise((r) => D.sock.bind(0, ip, r)); return (D.at = D.sock.address().port);
+}
+async function through(owner, m) {
+  if (!LINE.on || !m.payload) return m;
+  const one = async (c) => { const f = c.replace(/^a=/, "").split(" "); if (!/^[\d.]+$/.test(f[4]) || f[2].toLowerCase() !== "udp") return null; f[5] = await door(owner, f[4], +f[5]); return (c.startsWith("a=") ? "a=" : "") + f.join(" "); };
+  const c = m.payload.candidate, d = m.payload.sdp;
+  if (c && c.candidate) { c.candidate = await one(c.candidate); if (!c.candidate) return null; }
+  if (d && d.sdp) { const out = []; for (const l of d.sdp.split("\r\n")) if (!l.startsWith("a=candidate:")) out.push(l); else { const q = await one(l); if (q) out.push(q); } d.sdp = out.join("\r\n"); }
+  return m;
+}
+
+// ---- the page's files, and the broker -------------------------------------
+const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".woff2": "font/woff2" };
+const files = http.createServer((q, s) => {
+  const u = decodeURIComponent(q.url.split("?")[0]);
+  if (u.startsWith("/peerjs")) { s.writeHead(200, { "access-control-allow-origin": "*" }); return s.end("id-" + Math.random().toString(36).slice(2)); }
+  const f = path.join(ROOT, u === "/" ? "/index.html" : u);
+  if (!f.startsWith(ROOT)) { s.writeHead(403); return s.end(); }
+  let st; try { st = statSync(f); if (!st.isFile()) throw 0; } catch { s.writeHead(404); return s.end(); }
+  s.writeHead(200, { "content-type": MIME[path.extname(f)] || "application/octet-stream", "content-length": st.size, "cache-control": "no-cache" });
+  createReadStream(f).pipe(s);
+});
+const peers = new Map(), waiting = new Map();
+attach(files, "/peerjs", (c, q) => {
+  const id = new URL(q.url, "http://x").searchParams.get("id"); if (!id) return c.close();
+  peers.set(id, c); c.send(JSON.stringify({ type: "OPEN" }));
+  for (const m of waiting.get(id) || []) c.send(m); waiting.delete(id);
+  let turn = Promise.resolve();                                      // (in the order they came)
+  c.onmessage = (s) => { turn = turn.then(() => pass(s)); };
+  const pass = async (s) => {
+    let m; try { m = JSON.parse(s); } catch { return; }
+    if (m.type === "HEARTBEAT" || !m.dst) return;
+    if (!(m = await through(id.startsWith("cbz-") ? "host" : id.slice(0, 11), m))) return;
+    m.src = id; const out = JSON.stringify(m), to = peers.get(m.dst);
+    if (to && to.alive) to.send(out); else if (m.type === "OFFER") c.send(JSON.stringify({ type: "EXPIRE", src: m.dst, dst: id })); else (waiting.get(m.dst) || waiting.set(m.dst, []).get(m.dst)).push(out);
+  };
+  c.onclose = () => { if (peers.get(id) === c) peers.delete(id); };
+});
+await new Promise((r) => files.listen(PORT + 1, r));
+
+// ---- the players ----------------------------------------------------------
+const SHAPE = { phone: { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1" }, desktop: { viewport: { width: 1280, height: 720 } } };
+// (core/loop.js asks for its next turn with a timer of nothing: it gets the next beat)
+const HZ = +arg("hz", 0), BEAT = `(() => { const T = window.setTimeout.bind(window), ms = 1000 / ${HZ}; window.setTimeout = (f, w, ...a) => T(f, w === 0 && typeof f === "function" && /^function \\(\\) \\{ loop\\(performance/.test(f) ? Math.max(0, (Math.floor(performance.now() / ms) + 1) * ms - performance.now()) : w, ...a); })();`;
+const log = (...a) => console.log(((performance.now()) / 1000).toFixed(1).padStart(6), ...a);
+async function player(name, device) {
+  const b = await chromium.launch({ headless: true, args: ["--mute-audio", "--disable-features=WebRtcHideLocalIpsWithMdns", "--allow-loopback-in-peer-connection", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--enable-unsafe-swiftshader", "--js-flags=--expose-gc" + (process.env.V8_FLAGS ? " " + process.env.V8_FLAGS : "")] });
+  const x = await b.newContext({ ...SHAPE[device], deviceScaleFactor: 1 });
+  const p = await x.newPage(); const errors = [];
+  p.on("pageerror", (e) => errors.push(String(e.stack || e).slice(0, 400)));
+  p.on("console", (m) => { if (m.type() === "error" && !/404|favicon|WebGL|GL Driver/.test(m.text())) errors.push(m.text().slice(0, 400)); });
+  await p.addInitScript(`window.CBZ = window.CBZ || {}; window.CBZ.peerServer = { host: "127.0.0.1", port: ${PORT + 1}, path: "/", secure: false }; window.CBZ.iceServers = [{ urls: "stun:127.0.0.1:9" }];${HZ && !DRAW ? BEAT : ""}`);
+  await p.goto(`http://127.0.0.1:${PORT + 1}/index.html?mode=city&seed=90210${EXTRA}`, { waitUntil: "commit" });
+  await p.waitForFunction("window.CBZ && CBZ.net && CBZ.enterRoom && CBZ.bootComplete", null, { timeout: 240000, polling: 200 });
+  log(name, "page ready,", await p.evaluate("CBZ.deviceClass"));
+  return { name, b, p, errors };
+}
+const join = (P, o) => P.p.evaluate((o) => new Promise((res) => {
+  const first = !!o.first;
+  CBZ.net.connect({ name: o.name, url: o.url, first, role: "civ", onCode: (c) => { window.__code = c; }, onWelcome: () => res("ok " + (window.__code || "")), onError: (e) => res("ERR " + e) });
+  CBZ.enterRoom();
+}), { name: P.name, ...o });
+// (a slow machine takes minutes: every 30 s it says how far it is, and what went wrong instead of only "timeout")
+const playing = async (P) => {
+  for (let i = 0; i < 30; i++) {
+    try { await P.p.waitForFunction("CBZ.game.state === 'playing' && !CBZ.cardUp", null, { timeout: 30000, polling: 200 }); return; }
+    catch (e) { log(P.name, "still loading:", await Promise.race([P.p.evaluate("JSON.stringify({state:CBZ.game.state,card:!!CBZ.cardUp,text:(document.querySelector('#loadText,.load-text,#loading')||{}).textContent||''})").catch(String), new Promise((r) => setTimeout(r, 5000, "page busy"))]), P.errors.slice(-2).join(" | ")); }
+  }
+  throw new Error(P.name + " never got to play");
+};
 
 const all = {};
 const made = await Promise.all([player("host", DEVICE), ...Array.from({ length: GUESTS }, (_, i) => player(i ? "guest" + (i + 1) : "guest", GDEV))]);
@@ -90,6 +188,8 @@ http.createServer(async (q, s) => {
   if (a === "hitches" && all[b]) return s.end(await profile(all[b].p, 12, "", true));
   if (a === "garbage" && all[b]) return s.end(await garbage(all[b].p));
   if (a === "profile" && all[b]) return s.end(await profile(all[b].p, 6, c));
+  if (a === "line") { LINE.on ? setLine(b) : 0; return s.end(JSON.stringify(LINE) + "\n"); }
+  if (a === "wire") { const o = {}; for (const [k, w] of wire) o[k] = { kbit: +(w.bytes * 8 / (performance.now() - w.since)).toFixed(1), packets: +(w.n * 1000 / (performance.now() - w.since)).toFixed(1), lost: w.lost }; wire.clear(); return s.end(JSON.stringify(o) + "\n"); }
   if (a === "errors") return s.end(JSON.stringify(Object.fromEntries(made.map((P) => [P.name, P.errors])), null, 1) + "\n");
   const P = all[a]; if (!P) { s.writeHead(404); return s.end("host | guest | shot/host | errors | quit\n"); }
   let src = ""; for await (const d of q) src += d;

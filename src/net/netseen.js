@@ -577,7 +577,7 @@
     w._seen = true; CBZ.bodyWound = w;
   }
   if (CBZ.onAlways) CBZ.onAlways(60.4, function () {
-    if (!shots.length && !wounds.length || performance.now() - since < 45) return;
+    if (!shots.length && !wounds.length) return;                    // (what was fired in this step, with it: the blow it dealt is on its way already)
     const S = shots, W = wounds; shots = []; wounds = [];
     if (live()) sendShots(S, W);
   });
@@ -967,7 +967,7 @@
     F.start._seen = true;
   }
   net.onEv("down", function (m) {
-    const P = live() && net.guest() && CBZ.netPuppetByNid(m.nid); if (!P || P.netRag || !CBZ.bodyFall) return;
+    const P = live() && net.guest() && CBZ.netPuppetByNid(m.nid); if (!P || P.netRag || !CBZ.bodyFall || P.dead && P.lies && !(m.o && m.o.dead)) return;      // (a knock-down heard after his death)
     if (Array.isArray(m.p)) P.group.position.set(+m.p[0], +m.p[1], +m.p[2]);
     P.group.rotation.y = +m.h || 0; if (m.sd != null) P._deathSeed = m.sd;
     if (m.o && m.o.dead) P.dead = true;

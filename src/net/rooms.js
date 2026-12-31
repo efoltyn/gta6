@@ -542,7 +542,7 @@
            (c === 118 && s.startsWith('{"t":"voice"'));
   };
   // The single player tracer can overtake other reliable messages. Keep
-  // the delayed extra copy for damage. NPC volleys stay on the ordered line.
+  // the delayed extra copy for damage.
   function priority(s, small) {
     if (s.length >= 900 || !/"t":"ev"/.test(s)) return 0;
     if (/"e":"(pvp|hit|shot|blast|boom|drop)"/.test(s)) return 2;
@@ -550,7 +550,11 @@
     // Cannon rounds are already a stream. Race both channels without
     // retransmitting the whole burst a third time.
     if (small && /"e":"airgun"/.test(s)) return 3;
-    return /"e":"shots"/.test(s) && /"flash":1\b/.test(s) ? 1 : 0;
+    if (/"e":"shots"/.test(s) && /"flash":1\b/.test(s)) return 1;
+    // What is seen once and hangs on nothing said before it. One word lost on
+    // the ordered line holds up all behind it, so these get a second copy on
+    // the quick one, 18 ms on: said at once it is lost in the same packet.
+    return small && /"e":"(shots|rag|down|fall|roundEnd|rocket|thrown)"/.test(s) ? 4 : 0;
   }
   // A hit and its tracer are sent on both channels, with a third copy
   // for loss, so repeated JSON keys cost bandwidth three times. Preserve
@@ -762,8 +766,8 @@
             // only for this stack to unwind. Never hold the damage itself.
             pending = s; Promise.resolve().then(flush); return;
           }
-          quick(s);
-          if (action !== 3) retry(s);
+          if (action !== 4) quick(s);
+          if (action < 3 || action === 4 && !(congested && congested())) retry(s);
         }
         firm(s);
       },

@@ -150,7 +150,7 @@ function run(netName, rigs, who, secs) {
       const runner = players.length && m === (M.length > 2 ? M[2] : host) ? players[0] : null;
       const P = C.player; if (runner) { P.pos.x = runner.w.x(T); P.pos.z = runner.w.z(T); P.speed = runner.w.s(T); C.playerChar.group.rotation.y = runner.w.h(T); }
       const step = .3 + .3 * u();                       // (the step comes before, and is never as long as the last one)
-      at(.02); pass(.02); at(step); pass(46.2); pass(46.3); at(step + .03); pass(52.1); at(step + .06); pass(61);
+      at(.02); pass(.02); at(.06); pass(11.9); at(step); pass(46.2); pass(46.3); at(step + .03); pass(52.1); at(step + .06); pass(61);
       at(1); m.busy = T + W;
       if (m === eye && T > T0 && T < END) {
         const seen = beat(T + W, R), row = [seen];
