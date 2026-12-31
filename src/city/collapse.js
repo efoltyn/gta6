@@ -1396,7 +1396,7 @@
         P = new Float32Array(q.length);
         for (let i = 0; i < q.length; i += 3) { P[i] = Q.o[0] + q[i] * Q.s[0]; P[i + 1] = Q.o[1] + q[i + 1] * Q.s[1]; P[i + 2] = Q.o[2] + q[i + 2] * Q.s[2]; }
       }
-      const Nn = na ? (na.array || na._cbzQn || null) : null;
+      const Nn = na ? (na.array || na._cbzQn && na._cbzQn.q || null) : null;
       const C = ca && ca.array;
       if (ok && P) v = { P: P, N: Nn, U: ua ? ua.array : null, C: C || null, I: g.index ? g.index.array : null,
         ns: (na && na._cbzQn && !(na.array)) ? 1 / 32767 : attrScale(na, Nn),

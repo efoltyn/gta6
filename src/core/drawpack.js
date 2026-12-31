@@ -1559,7 +1559,9 @@
       Z.sig = sig; Z.facing = cameraDependent; Z.ex = V.x; Z.ey = V.y; Z.ez = V.z;
       Z.ni = ni;
       let newTex = false, minRow = Z.h, maxRow = -1;
-      if (!Z.d || Z.h * LROWS < ni) { let h = Math.max(2, Z.h); while (h * LROWS < ni) h *= 2; Z.h = h; Z.d = new Float32Array(LROWS * 6 * h * 4); const T = new THREE.DataTexture(Z.d, LROWS * 6, h, THREE.RGBAFormat, THREE.FloatType); T.magFilter = T.minFilter = THREE.NearestFilter; T.generateMipmaps = false; T._cbzUp = false; T.onUpdate = function () { T._cbzUp = true; }; T.addEventListener("dispose", function () { T._cbzUp = false; }); if (Z.rows.value) Z.rows.value.dispose(); Z.rows.value = T; newTex = true; }
+      // (by a quarter more than is wanted, and given back when for ten seconds not half of it was: an arena's seats left six megabytes behind)
+      const need = Math.ceil(ni / LROWS); if (!(V.frame - Z.mostAt < 600)) { Z.much = Z.most * 2 < Z.h && need * 2 < Z.h && Z.h > 8; Z.most = need; Z.mostAt = V.frame; } else if (need > Z.most) Z.most = need;
+      if (!Z.d || Z.h < need || Z.much) { Z.much = false; const h = Z.d ? Math.max(4, Math.ceil(need * 1.25)) : Math.max(2, need); Z.h = h; Z.d = new Float32Array(LROWS * 6 * h * 4); const T = new THREE.DataTexture(Z.d, LROWS * 6, h, THREE.RGBAFormat, THREE.FloatType); T.magFilter = T.minFilter = THREE.NearestFilter; T.generateMipmaps = false; T._cbzUp = false; T.onUpdate = function () { T._cbzUp = true; }; T.addEventListener("dispose", function () { T._cbzUp = false; }); if (Z.rows.value) Z.rows.value.dispose(); Z.rows.value = T; newTex = true; }
       if (!Z.a || Z.a.count < nl) { const a = new THREE.InstancedBufferAttribute(new Uint16Array(Math.max(256, Math.ceil(nl * 1.4)) * 2), 2); stays(a); if (Z.a) freeGL(Z.a); Z.a = a; g.setAttribute("aLet", a); g._maxInstanceCount = undefined; }      // (three remembers how many there were room for)
       const d = Z.d, e = Z.a.array; let r = 0, w = 0;
       for (let i = 0; i < L.length; i += 2) {

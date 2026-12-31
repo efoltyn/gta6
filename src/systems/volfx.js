@@ -250,7 +250,8 @@
       noise.tex.generateMipmaps = false;
       noise.tex.wrapS = noise.tex.wrapT = THREE.ClampToEdgeWrapping;
       noise.tex.needsUpdate = true;
-      noise.done = true;
+      noise.done = true; noise.data = null;
+      if (CBZ.packImage) { CBZ.freeDataAfterUpload(noise.tex); CBZ.packImage(noise.tex); }
       latG = latF = null;                       // the lattices are spent
       for (let i = 0; i < readyFns.length; i++) { try { readyFns[i](noise.tex); } catch (e) {} }
       readyFns.length = 0;

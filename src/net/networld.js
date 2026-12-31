@@ -82,6 +82,7 @@
       i: p.nid, nm: isCop ? (CBZ.cityBadgeName && CBZ.cityBadgeName(p) || p.name || "Officer") : (p.name || "Citizen"),
       o: p.outfit != null ? p.outfit : 0x555a66, s: p.skin != null ? p.skin : 0xba8b6f,
       c: isCop ? 1 : 0, sw: p.swat ? 1 : 0,
+      nw: p._cameAt && CBZ.now - p._cameAt < 4000 ? 1 : undefined,      // (he has just been given a body in the street: nobody may see him come)
     };
   }
   /* WHICH CAR: its name in the catalogue, and its paint. One that is in no catalogue (a
@@ -579,11 +580,13 @@
   // a guest's bullet arrives: apply it to the authoritative ped/cop
   net.onEv("hit", function (m) {
     if (!net.isHost()) return;
+    let a = null;
+    for (const e of (m.k === "cop" ? CBZ.cityCops : CBZ.cityPeds) || []) if (e.nid === m.nid) { a = e; break; }
+    net.struck(a, m);
+  });
+  net.struck = function (a, m) {
     const R = CBZ.netRemoteActor ? CBZ.netRemoteActor(m.id) : null;
     const fx = R ? R.pos.x : CBZ.player.pos.x, fz = R ? R.pos.z : CBZ.player.pos.z;
-    const list = m.k === "cop" ? CBZ.cityCops : CBZ.cityPeds;
-    let a = null;
-    for (const e of list || []) if (e.nid === m.nid) { a = e; break; }
     if (!a || a.dead) return;
     if (a.armoredGuard && R && !R.dead && !R.loading && m.dmg > 0) {
       const truck = CBZ.cityArmored?.trucks?.().find(t => t.armoredGuards?.includes(a));
@@ -621,7 +624,7 @@
     const type=m.k==="cop"?(a.dead?"_copkill":"assault-officer"):a.dead?"murder":m.melee?"assault":"shots-fired";
     CBZ.netOffense?.(R,m.k==="cop"?110:m.melee?22:45,type,fx,fz,m.k==="cop"&&!a.dead);
     if (CBZ.cityAlarm && R && !m.melee) CBZ.cityAlarm(a.pos.x, a.pos.z, 16, 1, R);
-  });
+  };
 
   // Keep the vault record on its host while the guest drives. A guest
   // returns a position, never an amount of money or a replacement crew.
@@ -641,13 +644,14 @@
   function returnCar(id, m) {
     const c = lent.get(id);
     if (!c || !lent.delete(id) || !m || !Number.isFinite(m.x + m.z)) return;
-    if (net.isHost() && g.mode === "city" && c.root === CBZ.city?.arena?.root) standCar(m, c.model, c.color);
+    if (net.isHost() && g.mode === "city" && c.root === CBZ.city?.arena?.root) { const left = standCar(m, c.model, c.color); if (net.lastWear) net.lastWear(left, id); }
   }
   function standCar(m, model, color) {
     if (!CBZ.cityMakeCar) return;
     try {
       const car = CBZ.cityMakeCar(m.x, m.z, m.h || 0, false, model, 0.3, color);
       car.ai = false; car.v = 0; car.vx = car.vz = 0; car.stolen = true;
+      net.carWorn?.(car, m.w); return car;
     } catch (e) { console.error("[net] carRel", e); }
   }
   net.on("leave", m => { returnTruck(m.id, m.way); returnCar(m.id, m.way); });
@@ -695,7 +699,7 @@
     if (!m.have) net.sendEv({
       e: "carGrant", to: m.id, nid: car.nid,
       m: net.carModel(car.model), p: net.carPaint(car),
-      x: car.pos.x, z: car.pos.z, h: car.heading || 0,
+      x: car.pos.x, z: car.pos.z, h: car.heading || 0, w: net.carWear?.(car),
     });
     knownGone.push(car.nid);
     const idx = cars.indexOf(car);
@@ -817,7 +821,7 @@
   function makePedPuppet(nid, info, ch) {
     const cop = !!info.c;
     const P = {
-      nid, ride: info.ride, netKind: cop ? "cop" : "ped", kind: cop ? "cop" : "civilian", swat: !!(cop && info.sw),
+      nid, unseen: !!info.nw && !CBZ.cardUp, ride: info.ride, netKind: cop ? "cop" : "ped", kind: cop ? "cop" : "civilian", swat: !!(cop && info.sw),
       name: info.nm, char: ch, ch, group: ch.group, pos: ch.group.position,
       hp: 100, dead: false, ko: 0, way: net.track("body"), look: info.l, _deadPosed: false, weapon: info.g || null, armed: false,
     };
@@ -844,16 +848,17 @@
       nid, group: grp, pos: grp.position, heading: 0, v: 0, model: model || null, color: I.p, ai: !!I.a, _left: I.a ? null : "all",
       _netArmoredSeats: I.cab,
       _rush: true, _deferred: true, _patrolCar: !!model && model.livery === "police", _emergency: !!model && /ambulance|firetruck/.test(model.detailStyle || ""),
-      _proxy: false, _proxyRec: null, way: net.track("car"), lastSeen: performance.now(),
+      _proxy: false, _proxyRec: null, way: net.track("car"), lastSeen: performance.now(), _netCar: { n: nid },
     };
     pup.cars.set(nid, C);
     return C;
   }
   function bodyCar(C) {
     CBZ.cityMaterializeCar(C);
-    const d = (carInfo.get(C.nid) || {}).d; if (d && net.dentsOf) net.dentsOf(C, d);
+    // (what it had when I first saw it; built again it has that already, and lacks only what came since: netseen.js "dent")
+    const d = C._late || !C._laid && (carInfo.get(C.nid) || {}).d; C._laid = true; C._late = null; if (d && net.dentsOf) net.dentsOf(C, d);
   }
-  function awayCar(C) { if (C._proxy && CBZ.carInstances) CBZ.carInstances.release(C); C._body = null; CBZ.cityShedCar(C); }
+  function awayCar(C) { if (C._proxy && CBZ.carInstances) CBZ.carInstances.release(C); CBZ.cityShedCar(C); }
   // one body a picture at the most, and one put away
   function bringCars(want, wantD, spare, spareD, due2) {
     const FF = CBZ.farForms, most = CBZ.deviceClass === "phone" ? 28 : 120, form = !!want && !!(FF && FF.can && FF.can(want));
@@ -879,6 +884,8 @@
     return null;
   }
   CBZ.netPuppetCar = function (nid) { return pup.cars.get(nid) || null; };
+  // (for a round: the ones that are not in my own list, net/netcars.js)
+  CBZ.netPuppetCars = function (out) { for (const C of pup.cars.values()) if (!C.car && !C.dead) out.push(C); return out; };
 
   net.crowdBodies = function () { for (const P of pup.peds.values()) if (P.mb && !P.mbOn) P.mbOn = CBZ.mobNet.body(P.mb, P); };      // (their crowd has come after them)
   // Keep the real rig on the suspension, using the same fit as the host.
@@ -1283,8 +1290,9 @@
       if (!q) continue;
       const qdx = q.x - cx, qdz = q.z - cz, qd2 = qdx * qdx + qdz * qdz;
       if (!P.group.visible) {
-        if (qd2 < PUP_SHOW_D2) P.group.visible = true;
-        else continue;
+        if (qd2 >= PUP_SHOW_D2) { P.unseen = false; continue; }      // (he walks in from out there)
+        if (P.unseen && !P.dead && !P.firedAt && !CBZ.cardUp && CBZ.npcTransitionSafe && !CBZ.npcTransitionSafe(q.x, q.z, { minDistance: 0, maxDistance: 1e9, y: (q.y || 0) + 1.05, occlusion: qd2 > 1600 })) continue;
+        P.unseen = false; P.group.visible = true;
       } else if (qd2 > PUP_HIDE_D2) {
         P.group.visible = false;
         continue;
@@ -1378,7 +1386,6 @@
         C.car.pos.x = s.x; C.car.pos.z = s.z; C.car.heading = s.h; C.car.v = s.v || 0;
         C.group.position.set(s.x, s.y, s.z);
         C.group.rotation.y = s.h;
-        if (C._body) C._body.v = s.v || 0;
         if (wasParkedProxy && ci) {
           ci.release(C.car);
           C.car._proxyRetry = 0;
@@ -1391,7 +1398,6 @@
       C.group.position.set(s.x, s.y, s.z);
       C.group.rotation.y = s.h;
       C.heading = s.h; C.v = s.v || 0;
-      if (C._body) C._body.v = s.v || 0;
       const dx = s.x - cx, dy = s.y - cy, dz = s.z - cz, d2 = dx * dx + dz * dz, d3 = d2 + dy * dy;
       carNotes.push(C); if (!C.ai && C.v > 1) { C.ai = true; }
       if (C._deferred) {                 // (his far form draws him, and whoever has none, a light bar on his roof, gets his body as soon as he is told of)
@@ -1448,12 +1454,12 @@
         g.mode !== "city" || Math.hypot(P.pos.x - m.x, P.pos.z - m.z) > 6) {
       // A late grant already removed this car from the host's street.
       // Return it through the normal exit protocol instead of taking the player.
-      net.sendEv({ e: "carRel", to: net.hostId, m: m.m, p: m.p, x: m.x, z: m.z, h: m.h || 0 });
+      net.sendEv({ e: "carRel", to: net.hostId, m: m.m, p: m.p, x: m.x, z: m.z, h: m.h || 0, w: m.w });
       return;
     }
     try {
       const car = CBZ.cityMakeCar(m.x, m.z, m.h || 0, false, modelOf(m.m), 0, m.p);
-      car.ai = false; car._netOwned = true; car.stolen = true;
+      car.ai = false; car._netOwned = true; car.stolen = true; net.carWorn?.(car, m.w);
       CBZ.cityEnterVehicle?.(car, { seat: "driver" });
     } catch (e) { console.error("[net] carGrant", e); }
   });
@@ -1492,7 +1498,7 @@
       const car = CBZ.player._vehicle;
       orig();
       if (net.guest() && car && car._netOwned) {
-        net.sendEv({ e: "carRel", to: net.hostId, m: net.carModel(car.model), p: net.carPaint(car), x: car.pos.x, z: car.pos.z, h: car.heading || 0 });
+        net.sendEv({ e: "carRel", to: net.hostId, m: net.carModel(car.model), p: net.carPaint(car), x: car.pos.x, z: car.pos.z, h: car.heading || 0 , w: net.carWear?.(car) });
         const idx = (CBZ.cityCars || []).indexOf(car);
         if (idx >= 0) CBZ.cityCars.splice(idx, 1);
         if (car.group) {

@@ -929,7 +929,7 @@
     if (!a || a._cbzQn || !N || a.itemSize !== 3 || a.isInterleavedBufferAttribute) return 0;
     const q = new Int16Array(N.length);
     for (let i = 0; i < N.length; i++) q[i] = Math.round(Math.max(-1, Math.min(1, N[i])) * 32767);
-    a._cbzQn = q;
+    a._cbzQn = { q: q };                               // (core/heldpack.js packs it, as it does the places)
     if (a._cbzGO) { a._cbzArr = null; a._cbzGone = true; } else a.array = null;
     return N.byteLength - q.byteLength;
   }
@@ -985,7 +985,7 @@
     if (g.boundingBox && g.boundingBox.isEmpty()) g.boundingBox = null;
     const n = g.attributes.normal;
     if (n && n._cbzQn) {
-      const q = n._cbzQn, N = new Float32Array(q.length);
+      const q = n._cbzQn.q, N = new Float32Array(q.length);
       for (let i = 0; i < q.length; i++) N[i] = q[i] / 32767;
       if (n._cbzGO) { n._cbzArr = N; n._cbzGone = false; } else n.array = N;
       n._cbzQn = null; n.needsUpdate = true;

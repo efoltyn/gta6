@@ -3475,8 +3475,8 @@
   }
 
   // remove a restored-surplus body the way the corpse pipeline retires one
-  // (dead + collected + culled, group off the scene) — never a splice of
-  // CBZ.cityPeds, so no other system's iteration shifts under it.
+  // (dead + collected + culled, group off the scene): peds.js takes it off
+  // the roster after its own walk, so no iteration shifts under it.
   function despawnMember(m) {
     if (!m) return;
     m.dead = true; m.hp = 0; m.collected = true; m.culled = true;

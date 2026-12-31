@@ -26,24 +26,24 @@
   const CBZ = window.CBZ;
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
-  CBZ.definePrison("world/towers.js", function () {
-  if (!CBZ || !CBZ.guardTower || !CBZ.WORLD) return;
+  CBZ.definePrison("world/towers.js", function* () {
+  yield; if (!CBZ || !CBZ.guardTower || !CBZ.WORLD) return;
   const { WORLD } = CBZ;
   const N = WORLD.northYard, S = WORLD.southBlock, EZ = WORLD.exit.z;
 
   // (x, z) is the post ON the wall line; `inward` is the compound's side of
   // it (a corner: both axes), and the post looks that way
   const OUT = { x: 0, z: 1 };                                  // south of the freedom gate is out
-  CBZ.guardTower(N.x0, N.z0, { inward: { x: 1, z: 1 } });      // north yard, NW corner
-  CBZ.guardTower(N.x1, N.z0, { inward: { x: -1, z: 1 } });     // NE corner
-  CBZ.guardTower(N.x0, N.z1, { inward: { x: 1, z: 1 } });      // the step junction, west
-  CBZ.guardTower(N.x1, N.z1, { inward: { x: -1, z: 1 } });     // east
+  yield; CBZ.guardTower(N.x0, N.z0, { inward: { x: 1, z: 1 } });      // north yard, NW corner
+  yield; CBZ.guardTower(N.x1, N.z0, { inward: { x: -1, z: 1 } });     // NE corner
+  yield; CBZ.guardTower(N.x0, N.z1, { inward: { x: 1, z: 1 } });      // the step junction, west
+  yield; CBZ.guardTower(N.x1, N.z1, { inward: { x: -1, z: 1 } });     // east
   // the south block's side walls: 14 m south of the lower yard gates (z 84),
   // so the catwalk does not hang over the gate's door set
   const SM = 98;
-  CBZ.guardTower(S.x0, SM, { inward: { x: 1, z: 0 } });        // south block, west wall
-  CBZ.guardTower(S.x1, SM, { inward: { x: -1, z: 0 } });       // east wall
-  CBZ.guardTower(S.x0, EZ, { inward: { x: 1, z: -1 }, perimeter: OUT });  // flanking the freedom gate
-  CBZ.guardTower(S.x1, EZ, { inward: { x: -1, z: -1 }, perimeter: OUT });
+  yield; CBZ.guardTower(S.x0, SM, { inward: { x: 1, z: 0 } });        // south block, west wall
+  yield; CBZ.guardTower(S.x1, SM, { inward: { x: -1, z: 0 } });       // east wall
+  yield; CBZ.guardTower(S.x0, EZ, { inward: { x: 1, z: -1 }, perimeter: OUT });  // flanking the freedom gate
+  yield; CBZ.guardTower(S.x1, EZ, { inward: { x: -1, z: -1 }, perimeter: OUT });
   });
 })();

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* tools/gpu-ledger.mjs: every live byte on a phone's card, by owner.
 
-     node tools/gpu-ledger.mjs [--world frontier|gang] [--scenes office,rally,drive,fly] [--out DIR] [--root TREE]
+     node tools/gpu-ledger.mjs [--world frontier|gang] [--scenes office,rally,town,drive,fly] [--out DIR] [--root TREE]
                                [--query a=b] [--shots] [--turn S] [--travel S] [--land] [--engine chromium|webkit] [--eval FILE]
 
    WebGL2 is wrapped before any script of the page runs. Each buffer, texture (every level and layer), renderbuffer
@@ -39,8 +39,8 @@ function preload() {
   Error.stackTraceLimit = 60; const L = self.__gpu = { live: new Map(), sent: new Map(), hash: true, noDraw: true, up: 0, again: 0, gl: null };
   const P = WebGL2RenderingContext.prototype, bound = new Map(), units = []; let unit = 0, rb = null;
   const site = () => { const o = []; for (const l of new Error().stack.split("\n")) { const m = /(?:at )?([\w$.<>]*)[ @(]*.*?\/(src\/[^?:)]+|index\.html)(?:\?[^:)]*)?:(\d+)/.exec(l); if (m && !/vendor\//.test(m[2])) { o.push((m[1] || "?") + "@" + m[2].replace("src/", "") + ":" + m[3]); if (o.length === 4) break; } } return o.join(" < "); };
-  const FMT = { 0x8229: 1, 0x822b: 2, 0x8051: 3, 0x8058: 4, 0x8c43: 4, 0x8c41: 3, 0x8d62: 2, 0x8056: 2, 0x8057: 2, 0x8059: 4, 0x822d: 2, 0x822f: 4, 0x881b: 6, 0x881a: 8, 0x822e: 4, 0x8230: 8, 0x8815: 12, 0x8814: 16, 0x8c3a: 4, 0x8c3d: 4, 0x8d7c: 4, 0x8d8e: 4, 0x8d76: 8, 0x8d88: 8, 0x8d70: 16, 0x8d82: 16, 0x8235: 4, 0x8236: 4, 0x823b: 8, 0x823c: 8, 0x81a5: 2, 0x81a6: 4, 0x8cac: 4, 0x88f0: 4, 0x8cad: 8, 0x1908: 4, 0x1907: 4, 0x1909: 1, 0x190a: 2, 0x1903: 1 };
-  const NAMES = { 0x8058: "RGBA8", 0x8c43: "SRGB8_A8", 0x881a: "RGBA16F", 0x8814: "RGBA32F", 0x8d70: "RGBA32UI", 0x81a5: "D16", 0x81a6: "D24", 0x8cac: "D32F", 0x88f0: "D24S8", 0x8cad: "D32FS8", 0x8229: "R8", 0x822b: "RG8", 0x822d: "R16F", 0x822f: "RG16F", 0x822e: "R32F", 0x8d62: "RGB565", 0x8056: "RGBA4" };
+  const FMT = { 0x93b0: 1, 0x93d0: 1, 0x8229: 1, 0x822b: 2, 0x8051: 3, 0x8058: 4, 0x8c43: 4, 0x8c41: 3, 0x8d62: 2, 0x8056: 2, 0x8057: 2, 0x8059: 4, 0x822d: 2, 0x822f: 4, 0x881b: 6, 0x881a: 8, 0x822e: 4, 0x8230: 8, 0x8815: 12, 0x8814: 16, 0x8c3a: 4, 0x8c3d: 4, 0x8d7c: 4, 0x8d8e: 4, 0x8d76: 8, 0x8d88: 8, 0x8d70: 16, 0x8d82: 16, 0x8235: 4, 0x8236: 4, 0x823b: 8, 0x823c: 8, 0x81a5: 2, 0x81a6: 4, 0x8cac: 4, 0x88f0: 4, 0x8cad: 8, 0x1908: 4, 0x1907: 4, 0x1909: 1, 0x190a: 2, 0x1903: 1 };
+  const NAMES = { 0x93b0: "ASTC", 0x93d0: "ASTC sRGB", 0x8058: "RGBA8", 0x8c43: "SRGB8_A8", 0x881a: "RGBA16F", 0x8814: "RGBA32F", 0x8d70: "RGBA32UI", 0x81a5: "D16", 0x81a6: "D24", 0x8cac: "D32F", 0x88f0: "D24S8", 0x8cad: "D32FS8", 0x8229: "R8", 0x822b: "RG8", 0x822d: "R16F", 0x822f: "RG16F", 0x822e: "R32F", 0x8d62: "RGB565", 0x8056: "RGBA4" };
   const bytesOf = (f) => FMT[f] || (L.odd = (L.odd || "") + " " + f.toString(16), 4);
   const key = (t) => t >= 0x8515 && t <= 0x851a ? 0x8513 : t, tex = (t) => units[unit] && units[unit].get(key(t));
   const view = (d, o, n) => new Uint8Array(d.buffer || d, (d.byteOffset || 0) + (o || 0), n === undefined ? d.byteLength - (o || 0) : n);
@@ -140,6 +140,12 @@ for (const s of SCENES) {
   if (s === "rally") {
     await page.evaluate(() => { CBZ.seatExit && CBZ.seatExit(); CBZ.player.pos.set(773, CBZ.floorAt(773, -769) || 0.1, -769); });
     for (let i = 0; i < TURN * 4; i++) { await page.evaluate(() => { CBZ.cam.yaw += 0.25; }); await wait(0.25); }
+  }
+  if (s === "town") {      // (Frontier's first, Juniper: he turns on the spot in its street, held there: a fresh game sets him back at his desk)
+    await wait(15);
+    await page.evaluate(() => { const T = CBZ.frontier.towns[0]; clearInterval(self.__go); CBZ.seatExit && CBZ.seatExit(); self.__go = setInterval(() => CBZ.player.pos.set(T.x, CBZ.floorAt(T.x, T.z) || 0.1, T.z), 50); });
+    for (let i = 0; i < TURN * 4; i++) { await page.evaluate(() => { CBZ.cam.yaw += 0.25; }); await wait(0.25); }
+    log("stands at", await page.evaluate(() => { const p = CBZ.player.pos; return [p.x, p.y, p.z].map((v) => v.toFixed(1)).join(" "); }));
   }
   if (s === "drive" || s === "fly") {
     // (carried at the pace of the thing: what the world does under him is the same)

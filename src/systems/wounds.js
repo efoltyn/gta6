@@ -1627,9 +1627,10 @@
   function b255(v) { return v <= 0 ? 0 : (v >= 1 ? 255 : (v * 255 + 0.5) | 0); }
   function col(px, r, g, b, a) { px[0] = r; px[1] = g; px[2] = b; px[3] = a; }
   function texJob(fns, cols, rows, C) {
-    return { fns: fns, cols: cols, rows: rows, C: C, W: cols * C, H: rows * C, data: new Uint8Array(cols * C * rows * C * 4), c: 0, j: 0, done: false };
+    return { fns: fns, cols: cols, rows: rows, C: C, W: cols * C, H: rows * C, width: cols * C, height: rows * C, data: new Uint8Array(cols * C * rows * C * 4), c: 0, j: 0, done: false };
   }
   function texJobStep(job, nRows) {
+    if (job.done) return true;
     const C = job.C, Wd = job.W, data = job.data, px = _px;
     while (nRows-- > 0 && !job.done) {
       const fn = job.fns[job.c], j = job.j;
@@ -1647,11 +1648,13 @@
       }
       if (++job.j >= C) { job.j = 0; if (++job.c >= job.fns.length) job.done = true; }
     }
+    if (job.done && CBZ.packImage) CBZ.packImage({ image: job });      // (painted early, drawn when somebody is hurt)
     return job.done;
   }
   function makeTex(job, srgb) {
     texJobStep(job, 1e9);
-    const t = new THREE.DataTexture(job.data, job.W, job.H, THREE.RGBAFormat);
+    const t = new THREE.DataTexture(null, job.W, job.H, THREE.RGBAFormat); t.image = job;      // (one owner of the dots)
+    if (CBZ.freeDataAfterUpload) CBZ.freeDataAfterUpload(t);
     t.magFilter = THREE.LinearFilter;
     t.minFilter = THREE.LinearMipmapLinearFilter;
     t.generateMipmaps = true;

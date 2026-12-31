@@ -289,12 +289,13 @@
           if (Array.isArray(m.look) && m.look.length === 9 && m.look.every(v => Number.isInteger(v) && v >= 0 && v <= 255)) p.look = m.look.slice();
           if (Array.isArray(m.body) && m.body.length === 2 && m.body.every(v => Number.isInteger(v) && v >= 0 && v <= 20)) p.body = m.body.slice();
           players.set(p.id, p);
+          if (conn.named) conn.named(p.id);
           if (hostId == null) hostId = p.id;
           if (p.id === hostId) p.admin = true;
           const others = [];
           players.forEach(function (q) { if (q.id !== p.id) others.push({ id: q.id, name: q.name, role: q.role, look: q.look, body: q.body }); });
           send(p, {
-            t: "welcome", id: p.id, hostId: hostId, feat: FEAT, direct: !!opts.direct, stateBytes: conn.stateBytes || undefined, eventBytes: conn.eventBytes || undefined, duelBytes: conn.duelBytes || undefined, rideBytes: conn.rideBytes || undefined, again: conn.again || undefined, stateGroup: conn.stateGroup || undefined,
+            t: "welcome", id: p.id, hostId: hostId, feat: FEAT, direct: !!opts.direct, pieces: 1, stateBytes: conn.stateBytes || undefined, eventBytes: conn.eventBytes || undefined, duelBytes: conn.duelBytes || undefined, rideBytes: conn.rideBytes || undefined, again: conn.again || undefined, stateGroup: conn.stateGroup || undefined,
             server: {
               name: info.name, motd: info.motd, tags: info.tags,
               maxPlayers: maxPlayers, feat: FEAT,
@@ -554,7 +555,7 @@
     // What is seen once and hangs on nothing said before it. One word lost on
     // the ordered line holds up all behind it, so these get a second copy on
     // the quick one, 18 ms on: said at once it is lost in the same packet.
-    return small && /"e":"(shots|rag|down|fall|roundEnd|rocket|thrown)"/.test(s) ? 4 : 0;
+    return small && /"e":"(shots|rag|down|fall|roundEnd|rocket|thrown|carhit)"/.test(s) ? 4 : 0;
   }
   // A hit and its tracer are sent on both channels, with a third copy
   // for loss, so repeated JSON keys cost bandwidth three times. Preserve
@@ -733,9 +734,11 @@
       one(s.slice(0, split), ordered);
       one(s.slice(split + 1), ordered);
     };
-    const retry = function (s) {
+    const retry = function (s, harm) {
       if (G.CBZ && G.CBZ.netTwice === false) return;
-      setTimeout(function () { if (!stopped) quick(s); }, 18);
+      const again = function () { if (!stopped) quick(s); };
+      setTimeout(again, 18);
+      if (harm) setTimeout(again, 85);                   // (a line that drops out does so for 30 to 90 ms; waiting for the sure one is 300)
     };
     const flush = function () {
       if (!pending) return;
@@ -743,7 +746,7 @@
       // Only an unpaired flash takes this path. On a saturated uplink
       // spare its third copy. All damage still gets the delayed retry.
       quick(s);
-      if (!congested || !congested()) retry(s);
+      if (!congested || !congested()) retry(s, /\n!/.test(s));
       firm(s);
     };
     return {
@@ -767,7 +770,7 @@
             pending = s; Promise.resolve().then(flush); return;
           }
           if (action !== 4) quick(s);
-          if (action < 3 || action === 4 && !(congested && congested())) retry(s);
+          if (action < 3 || action === 4 && !(congested && congested())) retry(s, action === 2);
         }
         firm(s);
       },
@@ -1546,6 +1549,107 @@
 
   /* A PeerJS connection with its second channel. "negotiated": both ends make it under one
      number, so PeerJS, which takes every announced channel for a connection, never sees it. */
+  /* THE HOST'S HAND. What one guest does reaches another through the host's page, and
+     that page is in the middle of a picture most of the time: a long one held up everybody's
+     steps and shots. So the host's quick lines live in a worker of their own. It says at once
+     to the others what comes from one of them (where he is; his shots and blows, which carry
+     a number of their own, "race"), and gives everything to the page as before. The page
+     then leaves out only what has been said. A browser that cannot give a line away
+     keeps it on the page. From six players on the page puts words together, and it stays so. */
+  function handWork(self) {
+    const lines = new Map(); let told = false;
+    const tell = function () { told = false; const l = []; for (const [k, L] of lines) l.push(k, L.sent, L.q.bufferedAmount); self.postMessage({ buffer: l }); };
+    const send = function (L, d) { try { L.q.send(d); return true; } catch (_) { return false; } };
+    const pass = function (from, data) {
+      if (!from.id || lines.size > 4) return null;
+      let bytes = null, said = null, n = -1;
+      if (typeof data !== "string") {
+        bytes = new Uint8Array(data);
+        if (bytes.length < 26 || bytes.length > 1060 || bytes[0] < 2 || bytes[0] > 50) return null;
+        n = new DataView(data).getUint32(4); bytes = bytes.slice(); bytes[2] = from.id >> 8; bytes[3] = from.id;
+      } else if (data.length > 900) return null;
+      else if (data.startsWith("!p")) data = "^" + from.id + data;
+      else if (data.startsWith('{"t":"state"')) {              // (what the short form has no room for: a shield, a snowboard)
+        let m; try { m = JSON.parse(data); } catch (_) { return null; }
+        if (m.t !== "state" || !Number.isFinite(m.n)) return null;
+        n = m.n; m.id = from.id; data = JSON.stringify(m);
+      } else return null;
+      if (n >= 0) { if (n <= from.n && n > from.n - 5000) return null; from.n = n; said = []; }
+      for (const [k, L] of lines) {
+        if (L === from || !L.id || L.q.readyState !== "open" || L.q.bufferedAmount > 1600 || (bytes ? !L.states || (bytes[1] & 96) && !L.rides : !said && !L.words)) continue;
+        if (send(L, bytes || data) && said) said.push(k);
+      }
+      return said;
+    };
+    self.onmessage = function (e) {
+      const m = e.data; let L = lines.get(m.k);
+      if (m.q) {
+        const q = m.q; lines.set(m.k, L = { q, sent: 0, id: 0, n: -1, states: m.states, rides: m.rides, words: m.words });
+        q.binaryType = "arraybuffer";
+        q.onopen = function () { self.postMessage({ k: m.k, state: "open" }); };
+        q.onclose = function () { lines.delete(m.k); self.postMessage({ k: m.k, state: "closed" }); };
+        q.onmessage = function (e) { const d = e.data, said = pass(L, d); self.postMessage({ k: m.k, d, said }, typeof d === "string" ? [] : [d]); };
+        if (q.readyState === "open") q.onopen();
+      } else if (!L) return;
+      else if (m.id) L.id = m.id;
+      else { L.sent += m.d.length; send(L, m.d); if (!told) { told = true; self.setTimeout(tell, 0); } }
+    };
+  }
+  let hand = null, handOff = false, lineNo = 0, said = null;       // (said: whom the hand has told already what the page is just hearing)
+  const handed = new Map();
+  function giveLine(q, meta) {
+    if (handOff || typeof Worker !== "function") return q;
+    const k = ++lineNo;
+    try {
+      if (!hand) {
+        const url = URL.createObjectURL(new Blob(["(" + handWork + ")(self)"], { type: "text/javascript" }));
+        hand = new Worker(url); URL.revokeObjectURL(url);
+        hand.onmessage = function (e) {
+          const m = e.data;
+          if (m.buffer) { for (let i = 0; i < m.buffer.length; i += 3) { const l = handed.get(m.buffer[i]); if (l) { l.done = m.buffer[i + 1]; l.waits = m.buffer[i + 2]; } } return; }
+          const l = handed.get(m.k); if (!l) return;
+          if (m.state) { l.readyState = m.state; if (m.state === "closed") handed.delete(m.k); else if (l.onopen) l.onopen(); return; }
+          said = m.said; try { if (l.onmessage) l.onmessage({ data: m.d }); } finally { said = null; }
+        };
+      }
+      hand.postMessage({ k, q, states: meta.stateBytes === 1, rides: meta.rideBytes === 1, words: meta.passes === 1 }, [q]);
+    } catch (_) { handOff = true; return q; }
+    const l = {
+      k, readyState: "connecting", sent: 0, done: 0, waits: 0, onopen: null, onmessage: null,
+      get bufferedAmount() { return this.waits + this.sent - this.done; },
+      send: function (d) {
+        if (this.readyState !== "open") throw new Error("closed");
+        this.sent += d.length;
+        if (typeof d === "string") hand.postMessage({ k, d }); else { d = d.slice(); hand.postMessage({ k, d }, [d.buffer]); }
+      },
+      named: function (id) { hand.postMessage({ k, id }); },
+    };
+    handed.set(k, l);
+    return l;
+  }
+  // What one guest may be told of another without the host's page having looked at it.
+  function eligible(m, destination) {
+    if (m.t === "state") return Array.isArray(m.p) && Number.isFinite(m.n);
+    if (m.t !== "ev") return false;
+    if (m.e === "airgun") return m.to === destination && !m.ai && Number.isSafeInteger(m.s) &&
+      Number.isSafeInteger(m.n) && Array.isArray(m.b) && m.b.length === 6 && m.b.every(Number.isSafeInteger);
+    if (m.e === "pvp") return m.to === destination && Number.isFinite(m.dmg);
+    return m.e === "shots" && m.to == null && Array.isArray(m.l) && m.l.length === 1 &&
+      Array.isArray(m.l[0]) && m.l[0][0] === 0 && Array.isArray(m.h) && !m.h.length;
+  }
+  // "^3!p12|..": what the third one said, by the host's hand.
+  function passedOn(s, me, take) {
+    const at = s.indexOf("!"), id = Number(s.slice(1, at));
+    if (!(id > 0) || id === me) return;
+    for (const part of s.slice(at + 1).split("\n!")) {
+      let body = part.slice(part.indexOf("|") + 1), m;
+      body = body[0] === "@" ? unpackDuel(body) : body[0] === "~" ? unpackEvent(body) : body;
+      try { m = JSON.parse(body); } catch (_) { continue; }
+      if (!m || m.t !== "ev" || !eligible(m, me) || !Number.isSafeInteger(m.race)) continue;
+      m.id = id; take(JSON.stringify(m));
+    }
+  }
+
   function twoLines(c, take, guest, takeWorld, seat) {
     // The guest advertises in PeerJS metadata. The owner acknowledges in
     // welcome, so a new guest joining an older room keeps sending strings.
@@ -1558,6 +1662,8 @@
     const binary = !guest && c.metadata && c.metadata.worldBytes === 1;
     const meta = !guest && c.metadata?.metaBytes === 1;
     let q = null; try { q = c.peerConnection.createDataChannel("quick", { negotiated: true, id: 77, ordered: false, maxRetransmits: 0 }); } catch (e) {}
+    if (q && !guest) q = giveLine(q, c.metadata || {});
+    let me = 0;
     // The owner's uplink can carry over a thousand small state messages
     // a second in an eight-player room. Combine independent samples only
     // on an active link, leaving light traffic alone.
@@ -1583,7 +1689,7 @@
       }
     }
     const caps = guest && seat && seat.said.caps;           // (what he said he reads when we first met)
-    if (caps) { compact = caps.stateBytes === 1; events = caps.eventBytes === 1; duels = caps.duelBytes === 1; rides = caps.rideBytes === 1; feedback = caps.stateGroup === 1; }
+    if (caps) { me = caps.id; compact = caps.stateBytes === 1; events = caps.eventBytes === 1; duels = caps.duelBytes === 1; rides = caps.rideBytes === 1; feedback = caps.stateGroup === 1; }
     const pending = [];
     // On a new burst the relay has neither an acknowledged baseline nor
     // delay feedback yet. Amortize headers until the first round trips.
@@ -1690,6 +1796,7 @@
         }
         const urgent = duels && data && !isWorld && data.length <= 255 &&
           G.CBZ.net?.tune?.duelBytes !== false && hurt(data);
+        if (!urgent && said && (data || s.startsWith('{"t":"state"')) && !isWorld && said.includes(q.k)) return true;
         if (!urgent && batch && groups && data && data.length <= 255 && !isWorld &&
             G.CBZ.net?.tune?.stateGroup !== false && queueState(data, batch)) return true;
         q.send(data || s);
@@ -1708,6 +1815,7 @@
           duels = welcome.duelBytes === 1;
           rides = welcome.rideBytes === 1;
           feedback = welcome.stateGroup === 1;
+          me = welcome.id;
           if (seat) seat.met(welcome);
         } catch (_) {}
       }
@@ -1715,7 +1823,8 @@
       if (seat && seat.late && s.startsWith("{") && /"e":"boom"/.test(s)) s = '{"late":1,' + s.slice(1);
       take(s);
     }, () => events, congested, () => duels && G.CBZ.net?.tune?.duelBytes !== false, seat && seat.said);
-    if (seat) { const firm = P.firm; P.firm = function (s) { if (seat.hear(s)) firm(s); }; }
+    if (seat) { const firm = P.firm; P.firm = function (s) { s = seat.hear(s); if (s) firm(s); }; }
+    if (q && q.named) P.named = q.named;
     if (duels) P.duelBytes = 1;
     if (events) P.eventBytes = 1;
     if (groups) P.stateGroup = 1;
@@ -1761,7 +1870,8 @@
           if (poses && e.data.startsWith("$s")) { poses.ack(e.data); return; }
         }
         if (groups && e.data === "slow") { pressure = performance.now() + 4000; return; }
-        if (typeof e.data === "string") P.quick(e.data);
+        if (guest && typeof e.data === "string" && e.data[0] === "^") passedOn(e.data, me, take);
+        else if (typeof e.data === "string") P.quick(e.data);
         else if (e.data instanceof ArrayBuffer) {
           let bytes = new Uint8Array(e.data), world;
           if (guest && bytes[0] === 253) {
@@ -1831,6 +1941,12 @@
      Only between two who both know this (metadata.seat, welcome.again); otherwise as before. */
   const GONE_MS = 12000;                    // a host not heard of for so long, whom the broker does not know either
   const QUIET = 3000, SEAT_MS = 300000, HOST_MS = 30000, HELD_MAX = 4e6;
+  /* NOT ALL AT ONCE. The two channels share one line, and it takes only so much before the other end
+     has answered: 24 KB on the sure one (thirty countries, a street of new faces) kept every step and
+     shot off the line for half a second. So the sure one gets 24 bytes a ms, and a long word goes in
+     pieces ("$+" there is more of it, "$=" the last): a second for those 24 KB, and nobody waits. What
+     is more than that would carry in a second goes quicker: a town for one who is only coming in. */
+  const PIECE = 1000, STEADY = 24, AT_ONCE = 2000;
   const PASSING = /"e":"(?:shots|shot|pvp|hit|nhurt|airgun|airhit|airtime|rocket|thrown|drop|burst|roundEnd|eye|rag|down|fall|sheet)"/;
   const passing = function (s) {
     if (s.charCodeAt(0) === 33) return !/"e":"(?:boom|blast)"/.test(s);          // "!": an action, packed or not
@@ -1840,27 +1956,40 @@
   function takeSeat(take, guest, takeWorld, knows, ended) {
     const out = [];                       // {s, t}: said, and not yet known to have come (t: when; long ago, if he was away)
     let base = 0, sent = 0, held = 0;     // how many he has; how many this line was given
-    let got = 0, c = null, P = null, synced = true, at = clock(), silent = 0, tick = at, beat = at, over = false, aged = false;
+    let got = 0, c = null, P = null, synced = true, at = clock(), silent = 0, tick = at, beat = at, over = false, aged = false, no = 0;
+    let part = 0, rate = STEADY, purse = AT_ONCE, paid = at, due = 0, wait = 0, heardPart = "";
+    const pieces = function () { return guest ? !!(seat.said.caps && seat.said.caps.pieces) : !!(c && c.metadata && c.metadata.pieces); };
     const raw = function (s) { if (c) try { c.send(s); } catch (e) {} };
     const away = function () { return !c || knows && clock() - at > QUIET; };
     function heard() {
       const was = away(); at = clock(); silent = 0;
       if (was) pump();
     }
-    function pump() {
+    function pump(waited) {
       if (over || !c || !synced || away()) return;
       const now = clock();
+      purse += (now - paid) * rate; paid = now;
+      if (!waited && !wait) purse = Math.min(AT_ONCE, purse);                         // (saved up while there was nothing to say; a sleepy timer is made up for)
       while (sent < base + out.length) {
-        const e = out[sent++ - base], old = knows && now - e.t > QUIET;
-        if (old !== aged) { aged = old; raw(old ? "$late" : "$now"); }
-        raw(old && (passing(e.s) || loose(e.s)) ? "-" : e.s);
+        if (purse <= 0) {
+          rate = Math.max(rate, due / 1000);
+          if (!wait) wait = setTimeout(function () { wait = 0; pump(true); }, 12);
+          return;
+        }
+        const e = out[sent - base], old = knows && now - e.t > QUIET;
+        if (!part && old !== aged) { aged = old; raw(old ? "$late" : "$now"); }
+        let s = old && !part && (passing(e.s) || loose(e.s)) ? "-" : e.s;
+        if (s.length - part > PIECE && pieces()) { s = "$+" + s.slice(part, part += PIECE); }
+        else { if (part) s = "$=" + s.slice(part); part = 0; sent++; due -= e.s.length; }
+        purse -= s.length; raw(s);
       }
+      rate = STEADY; due = 0;
       if (aged) { aged = false; raw("$now"); }
       if (knows === false) { base = sent = 0; out.length = 0; held = 0; }      // (null: he has not said yet)
     }
     function end(why) {
       if (over) return;
-      over = true; clearInterval(timer);
+      over = true; clearInterval(timer); clearTimeout(wait);
       const old = P; if (old) old.close();
       c = null; out.length = 0;
       ended(why);
@@ -1869,27 +1998,29 @@
       said: memory(), late: false, heard,
       put: function (s) {
         if (over) return;
-        out.push({ s, t: away() ? -Infinity : clock() }); held += s.length;
+        out.push({ s, t: away() ? -Infinity : clock() }); held += s.length; due += s.length;
         if (held > HELD_MAX) { end("lost"); return; }
         pump();
       },
-      // false: it was between the two seats, not for the game
+      // "": it was between the two seats, not for the game
       hear: function (s) {
         heard();
         if (s.charCodeAt(0) === 36) {                                       // "$"
+          if (s[1] === "+") { heardPart += s.slice(2); return ""; }
+          if (s[1] === "=") { s = heardPart + s.slice(2); heardPart = ""; got++; return s; }
           if (s === "$late" || s === "$now") seat.late = s === "$late";
           else if (s === "$new") end("new");
           else if (/^\$a\d+$/.test(s)) {
             const n = +s.slice(2);
-            if (n < base || n > base + out.length) return false;
+            if (n < base || n > base + out.length) return "";
             for (const e of out.splice(0, n - base)) held -= e.s.length;
-            base = n; if (sent < n) sent = n;
-            if (!synced) { synced = true; sent = n; pump(); }
+            base = n; if (sent < n) { sent = n; part = 0; }
+            if (!synced) { synced = true; sent = n; part = 0; due = held; pump(); }
           }
-          return false;
+          return "";
         }
         got++;
-        return s !== "-";
+        return s === "-" ? "" : s;
       },
       met: function (welcome) {
         seat.said.caps = welcome; knows = welcome.again === 1;
@@ -1909,11 +2040,14 @@
         const old = P;
         c = line; if (old) old.close();                                    // (closing says so at once: c is the new one by then)
         P = twoLines(line, take, guest, takeWorld, seat);
-        at = clock(); silent = 0; seat.late = aged = false;
+        at = clock(); silent = 0; seat.late = aged = false; heardPart = ""; part = 0;
+        if (no && P.named) P.named(no);
         if (again) { synced = false; raw("$a" + got); }
         else for (const k of ["stateBytes", "eventBytes", "duelBytes", "rideBytes", "stateGroup"]) if (P[k]) port[k] = P[k];
         if (P.sendWorld) port.sendWorld = function (m) { if (!away()) P.sendWorld(m); };
       },
+      // (his number in the room: what the hand says of him bears it)
+      named: function (id) { no = id; if (P && P.named) P.named(id); },
       from: function (line, d) { if (line === c && !over) P.firm(typeof d === "string" ? d : JSON.stringify(d)); },
       // said: he closed it himself. Otherwise the line is gone and he may come by another.
       lost: function (line, said) {
@@ -1933,7 +2067,9 @@
       end,
       close: function (drain) {
         if (over) return;
-        over = true; clearInterval(timer); out.length = 0;
+        // (over for all: only the last word, that it is, counts now. Who goes himself leaves nothing unsaid.)
+        if (drain && sent < base + out.length) raw(out[out.length - 1].s); else { purse = Infinity; pump(); }
+        over = true; clearInterval(timer); clearTimeout(wait); out.length = 0;
         if (P) P.close(drain);
       },
     };
@@ -1965,15 +2101,6 @@
       q.pc.close();
     }
     function clear() { enabled = false; for (const id of links.keys()) drop(id); }
-    function eligible(m, destination) {
-      if (m.t === "state") return Array.isArray(m.p) && Number.isFinite(m.n);
-      if (m.t !== "ev") return false;
-      if (m.e === "airgun") return m.to === destination && !m.ai && Number.isSafeInteger(m.s) &&
-        Number.isSafeInteger(m.n) && Array.isArray(m.b) && m.b.length === 6 && m.b.every(Number.isSafeInteger);
-      if (m.e === "pvp") return m.to === destination && Number.isFinite(m.dmg);
-      return m.e === "shots" && m.to == null && Array.isArray(m.l) && m.l.length === 1 &&
-        Array.isArray(m.l[0]) && m.l[0][0] === 0 && Array.isArray(m.h) && !m.h.length;
-    }
     function start(id, offer) {
       drop(id);
       const pc = new G.RTCPeerConnection(config);
@@ -2056,14 +2183,14 @@
         }
         return true;
       },
-      send: function (m) {
+      send: function (m, others) {
+        if (m.t === "ev" && (links.size || others > 1) && eligible(m, m.to)) m.race = ++seq;
         if (!links.size || (m.t !== "state" && m.t !== "ev")) return;
         let data;
         for (const [id, q] of links) {
           const ch = q.channel;
           if (!ch || ch.readyState !== "open" || ch.bufferedAmount > 4096 || !eligible(m, id)) continue;
           if (!data) {
-            if (m.t === "ev") m.race = ++seq;
             data = JSON.stringify(m);
             if (data.length > 900) return;
           }
@@ -2314,7 +2441,7 @@
         if (!first || back) limit = setTimeout(function () { fail("No room answered on code " + code + "."); }, 8000);
         p.on("open", function () {
           if (up || line !== it) return;
-          const c = p.connect("cbz-" + code, { reliable: true, metadata: { code: code, seat: key, again: first ? undefined : 1, was: first && opts.was || undefined, worldBytes: worldDecoder ? 1 : 0, worldRows: 1, worldFine: 1, rowHistory: 1, stateHistory: 1, metaSeed: 1, metaBytes: worldDecoder ? 1 : 0, stateBytes: 1, eventBytes: 1, duelBytes: 1, rideBytes: 1, stateGroup: 1 } });
+          const c = p.connect("cbz-" + code, { reliable: true, metadata: { code: code, seat: key, again: first ? undefined : 1, was: first && opts.was || undefined, worldBytes: worldDecoder ? 1 : 0, worldRows: 1, worldFine: 1, passes: 1, pieces: 1, rowHistory: 1, stateHistory: 1, metaSeed: 1, metaBytes: worldDecoder ? 1 : 0, stateBytes: 1, eventBytes: 1, duelBytes: 1, rideBytes: 1, stateGroup: 1 } });
           c.on("open", function () {
             if (up || line !== it) return;
             up = true; line = null; clearTimeout(limit);

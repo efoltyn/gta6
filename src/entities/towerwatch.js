@@ -57,8 +57,8 @@
   const CBZ = window.CBZ;
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
-  CBZ.definePrison("entities/towerwatch.js", function () {
-  if (!CBZ || !CBZ.spawnGuard || !CBZ.prisonTowers) return;
+  CBZ.definePrison("entities/towerwatch.js", function* () {
+  yield; if (!CBZ || !CBZ.spawnGuard || !CBZ.prisonTowers) return;
   const player = CBZ.player;
   const PI = Math.PI;
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -78,9 +78,11 @@
   const POSTS = [];
   const TW = CBZ.prisonTowers;
   const towers = TW.filter(function (t) { return (t.manned || t.registered) && t.post && t.foot; });
-  towers.forEach(function (T, i) {
+  yield; for (let i = 0; i < towers.length; i++) {
+    yield;
+    const T = towers[i];
     const g = CBZ.spawnGuard([[T.foot.x, T.foot.z]], 3.0, 42, 0.78, { post: "tower", rank: 2 });
-    if (!g) return;
+    if (!g) continue;
     g.armed = true; g.weapon = "Rifle";
     g.flashlightPatrol = false;
     // where he stands at roll: out of his shaft's door, a few metres off it
@@ -94,7 +96,7 @@
     g.towerPost = P;
     POSTS.push(P);
     toPost(P);
-  });
+  }
 
   function toPost(P) {
     const g = P.g, T = P.T;
@@ -533,7 +535,7 @@
 
   // a new run: every officer back up his tower, every rope off the rails
   let runWatch = null;
-  CBZ.onUpdate(19.9, function (dt) {
+  yield; CBZ.onUpdate(19.9, function (dt) {
     if (!CBZ.game || CBZ.game.mode !== "escape") return;
     if (!runWatch && CBZ.jailBoost) runWatch = CBZ.jailBoost.newRunWatcher(0.5);
     if (runWatch && runWatch()) {

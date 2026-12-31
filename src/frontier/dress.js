@@ -35,13 +35,23 @@
      goes into one mesh with its colour in the vertices; what casts no shadow into a
      second. Call it in place of K.finish. */
   /* A TOWN'S PAINTED THINGS ARE ONE MESH, and it was sent whole, sixty thousand triangles in Rivergate, whatever the lens held: what sends a
-     phone only its part (core/drawpack.js) divides a mesh by its index, and this one had none. The two corners a rectangle's two triangles
-     have in common are one corner now, and the normals a byte each: two thirds of the memory, and it can be divided. */
+     phone only its part (core/drawpack.js) divides a mesh by its index, and this one had none. Corners that are the same in place, normal
+     and colour are one, wherever in the mesh they stand (a post or a drum is round: each corner of it is six triangles'), and the normals
+     are a byte each. */
   function* weld(g,tired){
-    const P=g.attributes.position,N=g.attributes.normal,K=g.attributes.color,n=P.count;if(g.index||n<3600||!N)return;const p=P.array,q=N.array,c=K.array,same=(a,b)=>{a*=3;b*=3;return p[a]===p[b]&&p[a+1]===p[b+1]&&p[a+2]===p[b+2]&&q[a]===q[b]&&q[a+1]===q[b+1]&&q[a+2]===q[b+2]&&c[a]===c[b]&&c[a+1]===c[b+1]&&c[a+2]===c[b+2];};
-    const at=new Uint32Array(n),from=new Uint32Array(n);let m=0;for(let i=0;i<n;i++){if((i&255)===0&&tired()){yield;tired(true);}let j=-1;const lo=i-i%3-3;if(i%6>=3)for(let k=i-1;k>=Math.max(0,lo);k--)if(same(i,k)){j=at[k];break;}if(j<0){j=m;from[m++]=i;}at[i]=j;}
-    const p2=new Float32Array(m*3),n2=new Int8Array(m*3),c2=new Uint8Array(m*3);for(let i=0;i<m;i++){if((i&255)===0&&tired()){yield;tired(true);}const s=from[i]*3,d=i*3;for(let a=0;a<3;a++){p2[d+a]=p[s+a];n2[d+a]=Math.max(-127,Math.min(127,Math.round(q[s+a]*(N.normalized?1:127))));c2[d+a]=c[s+a];}}
-    g.setAttribute("position",new THREE.BufferAttribute(p2,3));g.setAttribute("normal",new THREE.BufferAttribute(n2,3,true));g.setAttribute("color",new THREE.BufferAttribute(c2,3,true));g.setIndex(new THREE.BufferAttribute(m<65536?Uint16Array.from(at):at,1));      // (the longer number only where there are so many corners)
+    const P=g.attributes.position,N=g.attributes.normal,K=g.attributes.color,n=P.count;if(g.index||n<3600||!N)return;
+    const p=P.array,q=N.array,c=K.array,b=new Uint32Array(p.buffer,p.byteOffset,n*3),n2=new Int8Array(n*3),mul=N.normalized&&q instanceof Int8Array?1:127;
+    for(let i=0;i<n*3;i++){if((i&1023)===0&&tired()){yield;tired(true);}n2[i]=Math.max(-127,Math.min(127,Math.round(q[i]*mul)));}
+    let size=16;while(size<n*1.5)size*=2;const table=new Int32Array(size).fill(-1),at=new Uint32Array(n),from=new Uint32Array(n);let m=0;
+    for(let i=0;i<n;i++){
+      if((i&255)===0&&tired()){yield;tired(true);}
+      const a=i*3,x=b[a],y=b[a+1],z=b[a+2],u=n2[a],v=n2[a+1],w=n2[a+2],r=c[a],e=c[a+1],l=c[a+2];
+      let h=Math.imul(x,0x9e3779b1)^Math.imul(y,0x85ebca6b)^Math.imul(z,0xc2b2ae35)^Math.imul((u&255)|(v&255)<<8|(w&255)<<16,0x27d4eb2f)^Math.imul(r|e<<8|l<<16,0x165667b1);h=Math.imul(h^h>>>15,0x2c1b3c6d);h=(h^h>>>13)&(size-1);
+      let j;for(;(j=table[h])>=0;h=(h+1)&(size-1)){const o=from[j]*3;if(b[o]===x&&b[o+1]===y&&b[o+2]===z&&n2[o]===u&&n2[o+1]===v&&n2[o+2]===w&&c[o]===r&&c[o+1]===e&&c[o+2]===l)break;}
+      if(j<0){j=table[h]=m;from[m++]=i;}at[i]=j;
+    }
+    const p2=new Float32Array(m*3),n3=new Int8Array(m*3),c2=new Uint8Array(m*3);for(let i=0;i<m;i++){if((i&255)===0&&tired()){yield;tired(true);}const s=from[i]*3,d=i*3;for(let a=0;a<3;a++){p2[d+a]=p[s+a];n3[d+a]=n2[s+a];c2[d+a]=c[s+a];}}
+    g.setAttribute("position",new THREE.BufferAttribute(p2,3));g.setAttribute("normal",new THREE.BufferAttribute(n3,3,true));g.setAttribute("color",new THREE.BufferAttribute(c2,3,true));g.setIndex(new THREE.BufferAttribute(m<65536?Uint16Array.from(at):at,1));      // (the longer number only where there are so many corners)
   }
   const never=()=>false;
   F.finishPaint=(K,mats,shadow)=>F.finishPaintSteps(K,mats,shadow,never).next().value;

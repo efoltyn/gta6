@@ -19,7 +19,7 @@
   const CBZ = window.CBZ;
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
-  CBZ.definePrison("world/ground.js", function () {
+  CBZ.definePrison("world/ground.js", function* () {
   const scene = CBZ.prisonRoot || CBZ.scene;
   const { addBox } = CBZ;
   // Every flat patch below overlaps another (base under yard, walkway on
@@ -34,7 +34,7 @@
   // (world/prisonwings.js still gates its ground on this flag reading true.)
   CBZ.CONFIG.PRISON_GROUND_V2 = true;
   const GT = CBZ.prisonGroundTex;
-  if (!GT) return;
+  yield; if (!GT) return;
 
   /* THE FIELD RUNS TO THE OUTER WALL AND PAST IT (2026-11-22). It was a
      420 x 520 m sheet round the compound, all anybody reached before the run
@@ -46,7 +46,7 @@
   const FX0 = Math.min(-210, OW.x0 - 400), FX1 = Math.max(210, OW.x1 + 400);
   const FZ0 = Math.min(-220, OW.z0 - 400), FZ1 = Math.max(300, OW.z1 + 400);
   let baseMat;
-  {
+  yield; {
     // The country outside the wall was one flat green sheet. Same mean colour
     // (0x4ea84e), now with slow relief in it. ~26 m tile over the 420x520
     // plane — nobody walks here until the gate opens, so the tile is large.
@@ -58,28 +58,28 @@
   }
   const base = new THREE.Mesh(new THREE.PlaneGeometry(FX1 - FX0, FZ1 - FZ0), layer(baseMat, -0.02));
   base.rotation.x = -Math.PI / 2;
-  base.position.set((FX0 + FX1) / 2, -0.02, (FZ0 + FZ1) / 2);
+  yield; base.position.set((FX0 + FX1) / 2, -0.02, (FZ0 + FZ1) / 2);
   base.receiveShadow = true;
   base.userData.dynamic = true;            // (one mesh, never merged: a jail that stands in another country has its land)
   CBZ.prisonLand = base;
-  scene.add(base);
+  yield; scene.add(base);
 
   // yard grass — worn exercise-yard turf (was: a 4 m checker)
   const grass = GT("yard-grass", { a: "#6f7f45", b: "#5d6c3a", wear: 0.72 });
   // 5 -> a 12 m tile across the 60 m yard. The old 15 put a 4 m draughts
   // square under your feet; a mottle needs a tile bigger than the eye's
   // pattern-finding window, not smaller.
-  grass.repeat.set(5, 5);
+  yield; grass.repeat.set(5, 5);
   const yard = new THREE.Mesh(
     new THREE.PlaneGeometry(60, 60),
     layer(new THREE.MeshLambertMaterial({ map: grass }), 0)
   );
   yard.rotation.x = -Math.PI / 2;
-  yard.position.set(0, 0, 22);
+  yield; yard.position.set(0, 0, 22);
   yard.receiveShadow = true;
   yard.material.userData.prKind = 5;       // turf: worn where men walk (world/prisonlook.js)
   yard.userData.dynamic = true;            // (one mesh of its own material: nothing to merge it with)
-  scene.add(yard);
+  yield; scene.add(yard);
 
   // ============================================================
   //  THERE IS NO ROAD THROUGH THE JAIL (CBZ.CONFIG.PRISON_ROAD_FIX).
@@ -119,15 +119,15 @@
   // A 6.3 m square tile, the same as every other paving patch (prisonkit's
   // ground()); the old 1 x 20 on a 2.8 m path was a 2.8 x 2.8 tile, the
   // bitumen grain repeated twenty times down the path you walk.
-  asphalt.repeat.set(WALK_W / 6.3, 56 / 6.3);
+  yield; asphalt.repeat.set(WALK_W / 6.3, 56 / 6.3);
   const path = new THREE.Mesh(
     new THREE.PlaneGeometry(WALK_W, 56),
     layer(new THREE.MeshLambertMaterial({ map: asphalt }), 0.02)
   );
   path.rotation.x = -Math.PI / 2;
-  path.position.set(0, 0.02, 24);
+  yield; path.position.set(0, 0.02, 24);
   path.receiveShadow = true;
-  scene.add(path);
+  yield; scene.add(path);
   // NO KERB (2026-09-27). The 0.18 x 0.12 pale boxes down both edges read,
   // at a phone's eye height, as two raised white bars running the length of
   // the yard (owner: "lines on ground are dumb"). Bitumen laid into a yard
@@ -144,14 +144,14 @@
   // shaded down), so the floor reads as the same pour as the walls standing
   // on it rather than a different material laid under them.
   const ctex = GT("concrete", { a: "#676d75", b: "#5c626a", wear: 0.10, crack: 0 });
-  ctex.repeat.set(Math.round(32 / 6.3), Math.round(36 / 6.3));
+  yield; ctex.repeat.set(Math.round(32 / 6.3), Math.round(36 / 6.3));
   const cell = new THREE.Mesh(
     new THREE.BoxGeometry(32, 0.1, 36),
     new THREE.MeshLambertMaterial({ map: ctex })
   );
-  cell.position.set(0, -0.04, -26);
+  yield; cell.position.set(0, -0.04, -26);
   cell.receiveShadow = true;
-  scene.add(cell);
+  yield; scene.add(cell);
 
   // ============================================================
   //  PAINTED GROUND — what an institution actually puts on its ground.

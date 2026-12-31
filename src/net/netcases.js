@@ -163,9 +163,11 @@
     if(!net.active||g.mode!=="city")return;
     if(net.guest()){if(net.individualHeat)state();return;}
     if(!cases.size)return;
-    for(const q of C.netFugitives())if(q.dispatch&&C.cityPoliceDispatch){
-      q.dispatch=false;
-      C.cityPoliceDispatch(q.x,q.z,{suspectId:q.id,actor:q.actor,alarm:true,stars:q.wanted});
+    // No car free this moment is not "never": ask again until one is sent.
+    const now=performance.now();
+    for(const q of C.netFugitives())if(q.dispatch&&C.cityPoliceDispatch&&now>=(q.askAt||0)){
+      q.askAt=now+4000;
+      q.dispatch=!C.cityPoliceDispatch(q.x,q.z,{suspectId:q.id,actor:q.actor,alarm:true,stars:q.wanted});
     }
   });
 

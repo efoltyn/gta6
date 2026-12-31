@@ -86,7 +86,8 @@
     map.minFilter = map.magFilter = THREE.LinearFilter; map.generateMipmaps = false; map.unpackAlignment = 1; map.name = "sign-letters";
     const tab = new THREE.DataTexture(row, COLS, ROWS, THREE.RGBAFormat, THREE.FloatType);
     tab.minFilter = tab.magFilter = THREE.NearestFilter; tab.generateMipmaps = false; tab.name = "sign-table";
-    const P = { data: data, row: row, map: map, tab: tab, x: 0, y: 0, n: 1, rows: new Map(), mat: null, full: false };
+    if (CBZ.freeDataAfterUpload) CBZ.freeDataAfterUpload(map);      // (nearly all of it is empty: core/texfree.js keeps it packed)
+    const P = { row: row, map: map, tab: tab, x: 0, y: 0, n: 1, rows: new Map(), mat: null, full: false };
     P.mat = material(P); pages.push(P); return P;
   }
   // the strip of one name: where it lies, how long it is, in points
@@ -116,11 +117,13 @@
     }
     const m = Math.max(w, ROW), f = new Float64Array(m), v = new Uint16Array(m), z = new Float64Array(m + 1);
     edt(out, w, ROW, f, v, z); edt(inn, w, ROW, f, v, z);
+    const D = P.map.image.data;
     for (let y = 0; y < ROW; y++) for (let x = 0; x < w; x++) {
       const i = y * w + x, s = Math.sqrt(out[i]) - Math.sqrt(inn[i]);
-      P.data[(S.y + y) * AW + S.x + x] = Math.max(0, Math.min(255, Math.round(255 * (0.5 - s / (2 * REACH)))));
+      D[(S.y + y) * AW + S.x + x] = Math.max(0, Math.min(255, Math.round(255 * (0.5 - s / (2 * REACH)))));
     }
-    P.map.needsUpdate = true;
+    P.map.image.data = D; P.map.needsUpdate = true;
+    if (CBZ.packImage) { clearTimeout(P.rest); P.rest = setTimeout(function () { CBZ.packImage(P.map); }, 10000); }      // (a street nobody has walked down yet)
     return S;
   }
 

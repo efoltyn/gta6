@@ -498,7 +498,9 @@
   // or a camera's target has not. One vector for every hair material
   const HAIR_DOTS = new THREE.Vector2(); HAIR_DOTS.clone = function () { return this; };
   function hairMap() {
-    const M = paintHair(), t = new THREE.DataArrayTexture(M.data, M.W, M.H, 3);
+    // (the dots are painted when the card asks and let go when it has them: they do not pack, and paintHair makes the very same again)
+    let dots = null; const M = { W: 512, H: 256, get data() { if (!dots) { dots = paintHair().data; setTimeout(function () { dots = null; }, 0); } return dots; } }, t = new THREE.DataArrayTexture(null, M.W, M.H, 3);
+    Object.defineProperty(t.image, "data", { enumerable: true, get() { return M.data; } }); t._cbzStay = true;
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
     t.clone = function () { return this; };      // (three copies a material kind's uniforms for every material: this one is everybody's)
     THREE.ShaderLib.lambert.uniforms.cbzHairMap = { value: t }; THREE.ShaderLib.lambert.uniforms.cbzHairDots = { value: HAIR_DOTS };

@@ -2242,18 +2242,20 @@
   // where a face is cut for the light to lie on it: -1..1. An upright one also a hand's breadth off its foot and its head.
   const CUTS = Object.create(null);
   /* A LONG ROW OF NUMBERS that grows (a floor's corners). As an ordinary list each floor's five rows were made again and again
-     while they grew, some megabytes a floor. The room they stand in is handed on to the next floor. a: the numbers, length: how many */
-  const ROOMS = [];
+     while they grew, some megabytes a floor. The room they stand in is handed on to the next floor, and is nobody's when no
+     floor comes: it is held weakly (six megabytes stood empty all through play). a: the numbers, length: how many */
+  let spare = new WeakRef([]);
+  function rooms() { let r = spare.deref(); if (!r) spare = new WeakRef(r = []); return r; }
   function Row() { this.a = null; this.length = 0; }
   Row.prototype.push = function (p, q, r, s, t, u) {
     const n = this.length, k = arguments.length;
-    if (this.a === null) this.a = ROOMS.pop() || new Float64Array(3000);
+    if (this.a === null) this.a = rooms().pop() || new Float64Array(3000);
     if (n + 6 > this.a.length) { const was = this.a; this.a = new Float64Array(was.length * 2); this.a.set(was); }
     const a = this.a; a[n] = p; a[n + 1] = q; a[n + 2] = r; a[n + 3] = s; a[n + 4] = t; a[n + 5] = u;
     return (this.length = n + k);
   };
   Row.prototype.all = function () { return this.a ? this.a.subarray(0, this.length) : []; };
-  Row.prototype.over = function () { if (this.a && ROOMS.length < 24 && this.a.length <= 200000) ROOMS.push(this.a); this.a = null; this.length = 0; };
+  Row.prototype.over = function () { const r = this.a && this.a.length <= 200000 ? rooms() : null; if (r && r.length < 24) r.push(this.a); this.a = null; this.length = 0; };
   function cuts(h, up) {
     const L = 2 * h; if (L < 1.5 && !up) return CUT1;
     const k = Math.round(L * 20) * 2 + (up ? 1 : 0); if (CUTS[k]) return CUTS[k];

@@ -78,7 +78,7 @@
     if (CBZ.netBackpressure !== false && ws.bufferedAmount > BP_LIMIT && bpShedable(obj)) {
       net._bpDropped++; return;        // shed a stale snapshot rather than deepen the stall
     }
-    if (ws.links) ws.links.send(obj);
+    if (ws.links) ws.links.send(obj, net.players.size);
     if (ws.sendObj) ws.sendObj(obj);
     else ws.send(JSON.stringify(obj));
   };
@@ -171,7 +171,7 @@
     if (roomsLoading) return roomsLoading;
     roomsLoading = new Promise(function (res, rej) {
       const s = document.createElement("script");
-      s.src = SELFDIR + "rooms.js?v=duel1231+truth1";
+      s.src = SELFDIR + "rooms.js?v=duel1231+truth2";
       s.async = false;
       s.onload = function () { CBZ.rooms ? res(CBZ.rooms) : rej(new Error("rooms.js defined nothing")); };
       s.onerror = function () { roomsLoading = null; rej(new Error("rooms.js did not load")); };
@@ -442,9 +442,9 @@
        turn        he bends as he goes
        ahead       ms of the time his words took to come that are made up for */
   const WAYS = {
-    foot: { good: 130, fade: 70, spring: 40, turn: 0, ahead: 80 },
+    foot: { good: 180, fade: 70, spring: 40, turn: 0, ahead: 130 },
     body: { good: 230, fade: 120, spring: 18, turn: 1, ahead: 90 },
-    car: { good: 260, fade: 160, spring: 22, turn: 1, ahead: 120 },
+    car: { good: 260, fade: 160, spring: 22, turn: 1, ahead: 160 },
   };
   net.track = function (kind) {
     const K = WAYS[kind] || WAYS.car, CAP = 8, q = [], P = { x: 0, y: 0, z: 0, h: 0 };

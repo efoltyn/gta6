@@ -90,8 +90,8 @@
   const CBZ = window.CBZ;
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
-  CBZ.definePrison("world/prisonwings.js", function () {
-  if (!CBZ || !CBZ.addBox || !CBZ.WORLD || !CBZ.roomShell) return;
+  CBZ.definePrison("world/prisonwings.js", function* () {
+  yield; if (!CBZ || !CBZ.addBox || !CBZ.WORLD || !CBZ.roomShell) return;
   const THREE = window.THREE;
   const { addBox } = CBZ;
   const ROOT = CBZ.prisonRoot || CBZ.scene;
@@ -127,8 +127,8 @@
   }
   const OW = OUT.x1 - OUT.x0, OD = OUT.z1 - OUT.z0;
   const OCX = (OUT.x0 + OUT.x1) / 2, OCZ = (OUT.z0 + OUT.z1) / 2;
-  perim(OUT.x0, OCZ, 1, OD);                       // west
-  perim(OUT.x1, OCZ, 1, OD);                       // east
+  yield; perim(OUT.x0, OCZ, 1, OD);                       // west
+  yield; perim(OUT.x1, OCZ, 1, OD);                       // east
   /* THE NORTH WALL HAS A VEHICLE GATE. A prison this size takes trucks in
      through a sally port, not through the freedom gate; the gap is a fixed
      span of the north wall and world/prisongrounds.js stands the port in it
@@ -136,17 +136,17 @@
      perimeter is exactly as closed as it was (it is drawn as a gate; it
      behaves as the wall). Published so razorwire.js leaves the span clear. */
   const VG = CBZ.prisonVehicleGate = { x0: 92, x1: 112, z: OUT.z0 };
-  perim((OUT.x0 + VG.x0) / 2, OUT.z0, VG.x0 - OUT.x0, 1);   // north, west of the gate
-  perim((VG.x1 + OUT.x1) / 2, OUT.z0, OUT.x1 - VG.x1, 1);   // north, east of it
-  trim(OUT.x0, OCZ, OD, "z"); trim(OUT.x1, OCZ, OD, "z");
-  trim((OUT.x0 + VG.x0) / 2, OUT.z0, VG.x0 - OUT.x0, "x"); trim((VG.x1 + OUT.x1) / 2, OUT.z0, OUT.x1 - VG.x1, "x");
+  yield; perim((OUT.x0 + VG.x0) / 2, OUT.z0, VG.x0 - OUT.x0, 1);   // north, west of the gate
+  yield; perim((VG.x1 + OUT.x1) / 2, OUT.z0, OUT.x1 - VG.x1, 1);   // north, east of it
+  yield; trim(OUT.x0, OCZ, OD, "z"); trim(OUT.x1, OCZ, OD, "z");
+  yield; trim((OUT.x0 + VG.x0) / 2, OUT.z0, VG.x0 - OUT.x0, "x"); trim((VG.x1 + OUT.x1) / 2, OUT.z0, OUT.x1 - VG.x1, "x");
   // SOUTH: the existing wall (world/yard.js) already closes x[-44,44] and owns
   // the freedom gate. Only the two new shoulders out to the corners are ours,
   // so the gate keeps its exact geometry, its exact gap and its exact meaning.
   // Two more sally ports stand in this wall (world/corridors.js, at ±50):
   // each is a gap the building's own noBreach walls and grille close.
   const PORT = CBZ.prisonSpinePorts = { x: 50, half: 4.6 };
-  for (const s of [-1, 1]) {
+  yield; for (const s of [-1, 1]) {
     const a = s < 0 ? OUT.x0 : S.x1, b = s < 0 ? S.x0 : OUT.x1;
     const g0 = s * PORT.x - PORT.half, g1 = s * PORT.x + PORT.half;
     for (const r of [[a, Math.min(b, g0)], [Math.max(a, g1), b]]) {
@@ -179,8 +179,8 @@
     return m;
   }
   const GA = "#8a8c87", GB = "#81837e";
-  slab((OUT.x0 + S.x0) / 2, (N.z0 + OUT.z1) / 2, S.x0 - OUT.x0, OUT.z1 - N.z0, GA, GB, "concrete");   // west wing
-  slab((S.x1 + OUT.x1) / 2, (N.z0 + OUT.z1) / 2, OUT.x1 - S.x1, OUT.z1 - N.z0, GA, GB, "concrete");   // east wing
+  yield; slab((OUT.x0 + S.x0) / 2, (N.z0 + OUT.z1) / 2, S.x0 - OUT.x0, OUT.z1 - N.z0, GA, GB, "concrete");   // west wing
+  yield; slab((S.x1 + OUT.x1) / 2, (N.z0 + OUT.z1) / 2, OUT.x1 - S.x1, OUT.z1 - N.z0, GA, GB, "concrete");   // east wing
   /* THE NORTH GROUND STOPS AT THE CELL HOUSE. This slab used to run the full
      width from the outer wire to the yard's north edge — straight UNDER the
      cell block, 1 mm above the block's own floor (world/ground.js, top at
@@ -189,9 +189,9 @@
      visible. Three pieces now: everything north of the block, and a strip
      either side of it. The block's footprint is CBZ.WORLD.cellBlock. */
   const CBK = CBZ.WORLD.cellBlock || { x0: -16, x1: 16, z0: -44, z1: -8 };
-  slab(OCX, (OUT.z0 + CBK.z0) / 2, OW, CBK.z0 - OUT.z0, GA, GB, "concrete");                          // north of the block
-  slab((OUT.x0 + CBK.x0) / 2, (CBK.z0 + N.z0) / 2, CBK.x0 - OUT.x0, N.z0 - CBK.z0, GA, GB, "concrete"); // west of it
-  slab((CBK.x1 + OUT.x1) / 2, (CBK.z0 + N.z0) / 2, OUT.x1 - CBK.x1, N.z0 - CBK.z0, GA, GB, "concrete"); // east of it
+  yield; slab(OCX, (OUT.z0 + CBK.z0) / 2, OW, CBK.z0 - OUT.z0, GA, GB, "concrete");                          // north of the block
+  yield; slab((OUT.x0 + CBK.x0) / 2, (CBK.z0 + N.z0) / 2, CBK.x0 - OUT.x0, N.z0 - CBK.z0, GA, GB, "concrete"); // west of it
+  yield; slab((CBK.x1 + OUT.x1) / 2, (CBK.z0 + N.z0) / 2, OUT.x1 - CBK.x1, N.z0 - CBK.z0, GA, GB, "concrete"); // east of it
 
   /* ---- corner towers. world/towers.js rings the OLD wall; these four
        stand on the outer wire's corners so the enlarged perimeter is
@@ -202,7 +202,7 @@
        the old posts'), but MANNED: an officer with a carbine on each
        (entities/towerwatch.js), because a corner of the wire nobody stands
        on is not a corner, it is the way out. ---- */
-  if (CBZ.guardTower) {
+  yield; if (CBZ.guardTower) {
     for (const cx of [-1, 1]) for (const cz of [-1, 1]) {
       const l = Math.SQRT1_2;
       CBZ.guardTower(cx < 0 ? OUT.x0 : OUT.x1, cz < 0 ? OUT.z0 : OUT.z1, {
@@ -646,7 +646,7 @@
   const stock = [];
   function stockCage(list) { for (const s of list) stock.push(s); }
   let laid = false;
-  CBZ.onUpdate(41.42, function () {
+  yield; CBZ.onUpdate(41.42, function () {
     if (laid || !CBZ.prisonPlaceItem || !CBZ.game || CBZ.game.mode !== "escape") return;
     laid = true;
     for (const s of stock) { try { CBZ.prisonPlaceItem(s[0], s[1], s[2], s[3]); } catch (e) {} }
@@ -656,7 +656,7 @@
   /* PRISON INDUSTRIES — the biggest single room in the compound (50 x 48 m).
      A prison this size runs a shop, and a shop is where the TOOLS are, which
      is the only reason the crib in the corner is worth a lock. */
-  room({ id: "industries", x0: -116, x1: -66, z0: -4, z1: 44, h: 7.5,
+  yield; room({ id: "industries", x0: -116, x1: -66, z0: -4, z1: 44, h: 7.5,
     wall: 0x7c8590, floor: 0x69707a, side: "E", dc: 20, dw: 6,
     fin: { floor: "slab", floorTint: 0x9ea2a5, dado: 0x5f6975, dadoH: 1.4,
       ceilingY: 6.2, ceiling: { kind: "slab", tint: 0xc9ccce, lights: "pendant", nx: 7, nz: 7, drop: 1.0 } } });
@@ -664,7 +664,7 @@
   // because world/clutter.js's rule is that anything a body can approach is
   // solid or it reads as a decoy.
   // (world/prisonkit.js workbench: hardwood top, steel frame, a vice)
-  for (let i = 0; i < 5; i++) {
+  yield; for (let i = 0; i < 5; i++) {
     const z = 2 + i * 9;
     if (K) { K.workbench(-100, z, 5.0, 1.4, { vice: 1 }); K.workbench(-84, z, 5.0, 1.4, { vice: i & 1 ? -1 : 0, clutter: !!(i & 1) }); }
   }
@@ -680,7 +680,7 @@
      stack under a cap sheet, four drums) or a banded bundle of steel bar
      stock on timber bearers. Seeded, so the runs differ and every build is
      the same. All kit-merged: a handful of draw calls for the lot. */
-  (function racks() {
+  yield* (function* racks() {
     const blue = K.skin("steel", 0x2f4f7a, 0.5), orange = K.skin("steel", 0xd9772a, 0.45);
     const dark = K.skin("steel", 0x1b1f24, 0.8), zinc = K.skin("galv", 0xb3bac1);
     const woods = [K.skin("concrete", 0x9c7a4e), K.skin("concrete", 0x857055)];
@@ -746,7 +746,7 @@
       }
     }
 
-    for (let i = 0; i < 6; i++) {
+    yield; for (let i = 0; i < 6; i++) {
       const x = -70, z = -1 + i * 7.6;
       for (const ze of [z - 1.15, z + 1.15]) {
         for (const ux of UX) {
@@ -809,11 +809,11 @@
      3.2 s pick gated an open doorway. `open:"N"` panes the face that needs
      it, and the door moves onto that same face with it. */
   const CRIB_DOOR = { a0: -110.4, a1: -107.4, fixed: 28 };
-  cage({ x0: -116, x1: -104, z0: 28, z1: 44, side: "E", open: "N", h: 2.9, gap: CRIB_DOOR });
+  yield; cage({ x0: -116, x1: -104, z0: 28, z1: 44, side: "E", open: "N", h: 2.9, gap: CRIB_DOOR });
   // the rack stands on the crib's back wall (z=44, the shop's own), facing the
   // door: the three tools are the first thing you see through the bars.
-  cageRack({ x: -110, z: 43.35, len: 5.0, face: 1 });
-  stockCage([["Hacksaw Blade", -110, 0.80, 43.23], ["Lockpick", -108, 0.80, 43.23], ["Pickaxe", -112, 0.80, 43.23], ["Wire Cutters", -109, 0.80, 43.23]]);
+  yield; cageRack({ x: -110, z: 43.35, len: 5.0, face: 1 });
+  yield; stockCage([["Hacksaw Blade", -110, 0.80, 43.23], ["Lockpick", -108, 0.80, 43.23], ["Pickaxe", -112, 0.80, 43.23], ["Wire Cutters", -109, 0.80, 43.23]]);
   const cribDoor = makeDoor({
     id: "prison-tool-crib", label: "The tool crib", pick: 3.2, bars: true, lb: 5,
     axis: "x", a0: CRIB_DOOR.a0, a1: CRIB_DOOR.a1, fixed: CRIB_DOOR.fixed, t: 0.12, h: 2.84,
@@ -823,7 +823,7 @@
      authored outcome (world/roombuild.js says so about "empty"), and a
      compound where every door is a puzzle is a puzzle box, not a place. What
      it gives is COVER and a second way to cross the west wing at night. */
-  room({ id: "powerhouse", x0: -112, x1: -84, z0: 62, z1: 94, h: 8,
+  yield; room({ id: "powerhouse", x0: -112, x1: -84, z0: 62, z1: 94, h: 8,
     wall: 0x6f7883, floor: 0x5e656e, side: "E", dc: 78, dw: 5,
     fin: { floor: "slab", floorTint: 0x8f9498, dado: 0x55606b, dadoH: 1.4,
       ceilingY: 6.6, ceiling: { kind: "slab", tint: 0xbfc3c6, lights: "pendant", nx: 5, nz: 6, drop: 1.2 } } });
@@ -854,7 +854,7 @@
   const clad = K.skin("galv", 0xc9ced3), plantDark = K.skin("steel", 0x4a525c), plantRed = K.skin("steel", 0x8a2b22, 0.5);
   const plantGreen = K.skin("steel", 0x3f5a46, 0.5), plantConc = K.skin("concrete", 0xa0a5aa), gauge = K.skin("steel", 0xe6e7e3, 0.3);
   const stat = K.stat;
-  for (let i = 0; i < 3; i++) {
+  yield; for (let i = 0; i < 3; i++) {
     const bx = -104 + i * 8, bz = 70;
     CBZ.colliders.push({ minX: bx - 2.0, maxX: bx + 2.3, minZ: bz - 2.0, maxZ: bz + 2.0 });
     for (const sx of [-1.1, 1.1]) stat(new THREE.BoxGeometry(0.4, 0.75, 2.4), plantConc, bx + sx, 0.375, bz, { uv: 1 });     // saddles
@@ -899,11 +899,11 @@
       for (const y of ys) stat(new THREE.BoxGeometry(0.1, 0.04, 0.46), plantDark, px, y - 0.18, z, { cast: false });   // pipe shoe
     }
   }
-  pipeBank(-110, -98, 76); pipeBank(-96, -85, 83); pipeBank(-110, -99, 89);
+  yield; pipeBank(-110, -98, 76); pipeBank(-96, -85, 83); pipeBank(-110, -99, 89);
   // switchgear: a row of sections, not a lone cabinet
   const panelGrey = K.skin("steel", 0x8a939d, 0.5), meterGlass = K.skin("steel", 0x141b22, 0.12);
   const pilot = [0xc0392b, 0x2e9e4f, 0xd9a21b].map((c) => new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: 0.5 }));
-  for (let i = 0; i < 3; i++) {
+  yield; for (let i = 0; i < 3; i++) {
     const sx = -88 - i * 6, sz = 92, fz = sz - 0.55;
     CBZ.colliders.push({ minX: sx - 1.2, maxX: sx + 1.2, minZ: sz - 0.55, maxZ: sz + 0.55 });
     stat(new THREE.BoxGeometry(2.4, 0.1, 1.1), plantDark, sx, 0.05, sz, { cast: false });                        // plinth
@@ -935,7 +935,7 @@
      now matches the corridor exactly and the gate hangs IN it, so the route
      is: corridor key at the unit-mouth grille, then the card at this gate. */
   const SEG_DOOR = { c: 21.5, w: 4.5 };
-  room({ id: "segregation", x0: 58, x1: 112, z0: -4, z1: 44, h: 7,
+  yield; room({ id: "segregation", x0: 58, x1: 112, z0: -4, z1: 44, h: 7,
     wall: 0x848d98, floor: 0x646b74, side: "W", dc: SEG_DOOR.c, dw: SEG_DOOR.w,
     fin: { floor: "slab", floorTint: 0x969b9f, dado: 0x5d6873, dadoH: 1.3,
       ceilingY: 4.2, ceiling: { kind: "slab", tint: 0xc9ccce, lights: "vapor", nx: 8, nz: 5 } } });
@@ -943,7 +943,7 @@
   // real colliders and deliberately NOT noBreach: blowing through a seg wall
   // is precisely the route the charge table exists for.
   const MAP_CELL = 7;                                      // south row, east end: the open cell (below)
-  for (let r = 0; r < 2; r++) {
+  yield; for (let r = 0; r < 2; r++) {
     const zf = r ? 34 : 6;                                  // the cell-front plane
     for (let i = 0; i < 8; i++) {
       const cx = 62 + i * 6.2;
@@ -1012,7 +1012,7 @@
      collider, and the map is on the mattress. */
   const mcx = 62 + MAP_CELL * 6.2, mzf = 34;
   // the bunk of that cell is at (mcx - 1.5, 40.4), along x, mattress top at 0.62
-  stockCage([["Contraband Map", mcx - 1.1, 0.64, 40.4]]);
+  yield; stockCage([["Contraband Map", mcx - 1.1, 0.64, 40.4]]);
   const segDoor = makeDoor({
     id: "prison-segregation", label: "The segregation door", keys: ["Keycard"], lb: 5,
     axis: "z", a0: SEG_DOOR.c - SEG_DOOR.w / 2, a1: SEG_DOOR.c + SEG_DOOR.w / 2, fixed: 58, t: 0.5, top: 3.1, wall: 0x848d98,
@@ -1021,7 +1021,7 @@
   /* KITCHEN. A prison this size feeds nine hundred men from one room, and
      that room is where every edged weapon in the yard comes from. The cage
      in the corner is the only reason it is on the map. */
-  room({ id: "kitchen", bays: [67.2, 83], x0: 58, x1: 110, z0: 60, z1: 96, h: 7,
+  yield; room({ id: "kitchen", bays: [67.2, 83], x0: 58, x1: 110, z0: 60, z1: 96, h: 7,
     wall: 0xb6bcc2, floor: 0x9aa2aa, side: "W", dc: 78, dw: 5,
     fin: { floor: "quarry", floorTint: 0xffffff, dado: 0xffffff, tile: 0xf1f0ea, dadoH: 2.0, rail: 0x9aa3ad,
       ceilingY: 4.2, ceiling: { kind: "slab", tint: 0xdfe1e0, lights: "vapor", nx: 10, nz: 7 } } });
@@ -1053,7 +1053,7 @@
          condensing unit on the roof with its line set.
      Island, kettle, table and cooler colliders are the old rects; the sink,
      the shelving runs and the open cooler door have their own. */
-  (function kitchen() {
+  yield* (function* kitchen() {
     const ss = K.skin("steel", 0xc3c9cf, 0.32), ssDk = K.skin("steel", 0x8f979f, 0.4);
     const iron = K.skin("steel", 0x1c1f23, 0.8), knobM = K.skin("steel", 0x202328, 0.5);
     const glassDk = K.skin("steel", 0x141b22, 0.12), plinthM = K.skin("steel", 0x2a2f36, 0.6);
@@ -1065,14 +1065,14 @@
 
     /* ---- THE COOK LINE ------------------------------------------------ */
     const IZ = 66, IX0 = 62, IX1 = 88, NU = 28, W = (IX1 - IX0) / NU;
-    CBZ.colliders.push({ minX: IX0, maxX: IX1, minZ: IZ - 1, maxZ: IZ + 1, y0: 0, y1: 0.95 });
+    yield; CBZ.colliders.push({ minX: IX0, maxX: IX1, minZ: IZ - 1, maxZ: IZ + 1, y0: 0, y1: 0.95 });
     // the units stand back to back on a 20 mm backguard sheet, fronts at IZ +/-0.91
     // so the rail, knobs and pull bars all stay inside the island's collider
-    kb(ss, (IX0 + IX1) / 2, (FL + 1.30) / 2, IZ, IX1 - IX0, 1.30 - FL, 0.02, UVC);    // backguard
-    kb(ss, (IX0 + IX1) / 2, 1.315, IZ, IX1 - IX0, 0.03, 0.56, UVC);                    // high shelf
-    for (let gx = IX0 + 0.6; gx < IX1; gx += 2.6) for (const s of [-1, 1])
+    yield; kb(ss, (IX0 + IX1) / 2, (FL + 1.30) / 2, IZ, IX1 - IX0, 1.30 - FL, 0.02, UVC);    // backguard
+    yield; kb(ss, (IX0 + IX1) / 2, 1.315, IZ, IX1 - IX0, 0.03, 0.56, UVC);                    // high shelf
+    yield; for (let gx = IX0 + 0.6; gx < IX1; gx += 2.6) for (const s of [-1, 1])
       K.tube(gx, 1.10, IZ + s * 0.01, gx, 1.30, IZ + s * 0.25, 0.012, ss, NC);        // shelf stays
-    for (const hx of [64.5, 71.5, 78.5, 85.5]) {                                        // nested hotel pans up there
+    yield; for (const hx of [64.5, 71.5, 78.5, 85.5]) {                                        // nested hotel pans up there
       kb(ss, hx, 1.33 + 0.04, IZ, 0.53, 0.08, 0.325, NC);
       for (let k = 0; k < 3; k++) kb(ss, hx, 1.352 + k * 0.024, IZ, 0.55, 0.004, 0.345);
     }
@@ -1080,7 +1080,7 @@
     const RAIL = [[0, 0.66], [0.085, 0.66], [0.085, 0.70], [0.02, 0.84], [0, 0.84]];
     const TILT = Math.atan2(0.065, 0.14);                 // the rail face leans back 25 deg
     const nL = Math.cos(TILT), nY = Math.sin(TILT);       // its outward normal (lz, y)
-    for (const s of [-1, 1]) {
+    yield; for (const s of [-1, 1]) {
       const zF = IZ + s * 0.91, ry = s > 0 ? 0 : Math.PI;
       const Z = (lz) => zF + s * lz;
       for (let u = 0; u < NU; u++) {
@@ -1131,14 +1131,14 @@
     const hoodM = K.skin("steel", 0xc0c6cc, 0.35);
     // one long side as a bent 15 mm sheet: skirt from 2.05 to 2.35, then in to the top
     const SIDE = [[1.6, 2.05], [1.6, 2.35], [1.1, 2.75], [1.0906, 2.7383], [1.585, 2.3428], [1.585, 2.05]];
-    for (const s of [-1, 1]) K.stat(K.profileGeo(SIDE.map((p) => [p[0] * s, p[1]]), HL - 0.04, 0), hoodM, HC, 0, IZ, UVC);
+    yield; for (const s of [-1, 1]) K.stat(K.profileGeo(SIDE.map((p) => [p[0] * s, p[1]]), HL - 0.04, 0), hoodM, HC, 0, IZ, UVC);
     const END = [[-1.6, 2.05], [1.6, 2.05], [1.6, 2.35], [1.1, 2.75], [-1.1, 2.75], [-1.6, 2.35]];
-    for (const ex of [HX0 + 0.01, HX1 - 0.01]) K.stat(K.profileGeo(END, 0.02, 0), hoodM, ex, 0, IZ, UVN);
-    kb(hoodM, HC, 2.7425, IZ, HL - 0.04, 0.015, 2.2, UVN);                               // top
+    yield; for (const ex of [HX0 + 0.01, HX1 - 0.01]) K.stat(K.profileGeo(END, 0.02, 0), hoodM, ex, 0, IZ, UVN);
+    yield; kb(hoodM, HC, 2.7425, IZ, HL - 0.04, 0.015, 2.2, UVN);                               // top
     // the V bank: baffle filters from the top (lz 0.6) down to a trough at the middle
     const FA = Math.atan2(0.435, 0.52), fsin = Math.sin(FA), fcos = Math.cos(FA);
     const nF = Math.floor((HL - 0.04) / 0.5), f0 = HC - (nF - 1) * 0.25;
-    for (const s of [-1, 1]) {
+    yield; for (const s of [-1, 1]) {
       const cz = IZ + s * 0.34, cy = 2.5175, th = -s * FA;
       const oz = s * fsin * 0.0275, oy = -fcos * 0.0275;  // out along the visible face's normal
       for (let k = 0; k < nF; k++) {
@@ -1148,10 +1148,10 @@
           K.stat(new THREE.BoxGeometry(0.01, 0.025, 0.62), galv, fx + bx, cy + oy, cz + oz, { rx: th, cast: false });
       }
     }
-    kb(galv, HC, 2.28, IZ, HL - 0.04, 0.04, 0.2);                                         // grease trough
-    for (const rx of [IX0 + 0.5, 70.3, 79.7, IX1 - 0.5]) for (const s of [-1, 1])
+    yield; kb(galv, HC, 2.28, IZ, HL - 0.04, 0.04, 0.2);                                         // grease trough
+    yield; for (const rx of [IX0 + 0.5, 70.3, 79.7, IX1 - 0.5]) for (const s of [-1, 1])
       K.tube(rx, 2.75, IZ + s * 0.9, rx, 4.2, IZ + s * 0.9, 0.009, rodM, NC);            // hanger rods
-    for (const dx of [68.5, 81.5]) {
+    yield; for (const dx of [68.5, 81.5]) {
       kb(galv, dx, (2.75 + 4.2) / 2, IZ, 1.0, 4.2 - 2.75, 0.6, UVC);                      // exhaust duct
       for (const y of [2.79, 3.45]) kb(galv, dx, y, IZ, 1.04, 0.04, 0.64);                // collar, joint
     }
@@ -1161,7 +1161,7 @@
     const PAN = [[0.001, -0.40], [0.18, -0.385], [0.31, -0.32], [0.40, -0.22], [0.45, -0.10], [0.46, 0.02], [0.46, 0.28],
       [0.445, 0.30], [0.425, 0.28], [0.425, 0.02], [0.415, -0.08], [0.37, -0.18], [0.28, -0.27], [0.16, -0.325], [0.001, -0.34]]
       .map((p) => new THREE.Vector2(p[0], p[1]));          // jacket out and up, the pan's bowl back down inside
-    for (const kd of [[90.2, -1], [92.2, 1]]) {           // each pours away from the other
+    yield; for (const kd of [[90.2, -1], [92.2, 1]]) {           // each pours away from the other
       const kx = kd[0], dir = kd[1];
       CBZ.colliders.push({ minX: kx - 0.6, maxX: kx + 0.6, minZ: IZ - 0.8, maxZ: IZ + 0.8, y0: 0, y1: 1.1 });
       K.stat(new THREE.LatheGeometry(PAN, 28), ss, kx, KP, IZ, UVC);
@@ -1205,7 +1205,7 @@
         kb(ss, x + s * (w / 2 + 0.01), y + h - 0.003, z, 0.02, 0.006, d);
       }
     }
-    for (let i = 0; i < 5; i++) {
+    yield; for (let i = 0; i < 5; i++) {
       const x = 66 + i * 8, z = 80, TY = 0.91, m = i & 1 ? -1 : 1;
       CBZ.colliders.push({ minX: x - 1.5, maxX: x + 1.5, minZ: z - 0.45, maxZ: z + 0.45, y0: 0, y1: 0.95 });
       kb(ss, x, TY - 0.006, z, 3.0, 0.012, 0.9, UVC);                                      // top
@@ -1238,25 +1238,25 @@
     }
 
     /* ---- THE POT SINK (north wall, x 95-98) ---------------------------- */
-    CBZ.colliders.push({ minX: 95.0, maxX: 98.0, minZ: 60.25, maxZ: 61.05, y0: 0, y1: 1.0 });
-    kb(ss, 96.5, 1.06, 60.2875, 3.0, 0.30, 0.015, UVN);                                    // splash
-    kb(ss, 96.5, 0.895, 60.35, 3.0, 0.03, 0.11, UVN);                                       // back deck
-    kb(ss, 96.5, 0.555, 60.6825, 1.8, 0.01, 0.555);                                         // bowl bottoms
-    for (const wz of [60.41, 60.955]) kb(ss, 96.5, 0.73, wz, 1.8, 0.36, 0.01);             // bowl back, front
-    for (const wx of [95.605, 96.2, 96.8, 97.395]) kb(ss, wx, 0.73, 60.6825, 0.01, 0.36, 0.535);   // ends, dividers
-    kb(ss, 96.5, 0.89, 60.995, 3.0, 0.04, 0.07);                                            // front rail
-    K.stat(new THREE.CylinderGeometry(0.02, 0.02, 3.0, 10), ss, 96.5, 0.89, 61.03, { rz: Math.PI / 2, cast: false });   // its bull nose
-    for (const e of [[95.3, 95.006], [97.7, 97.994]]) {                                     // drainboards with a raised edge
+    yield; CBZ.colliders.push({ minX: 95.0, maxX: 98.0, minZ: 60.25, maxZ: 61.05, y0: 0, y1: 1.0 });
+    yield; kb(ss, 96.5, 1.06, 60.2875, 3.0, 0.30, 0.015, UVN);                                    // splash
+    yield; kb(ss, 96.5, 0.895, 60.35, 3.0, 0.03, 0.11, UVN);                                       // back deck
+    yield; kb(ss, 96.5, 0.555, 60.6825, 1.8, 0.01, 0.555);                                         // bowl bottoms
+    yield; for (const wz of [60.41, 60.955]) kb(ss, 96.5, 0.73, wz, 1.8, 0.36, 0.01);             // bowl back, front
+    yield; for (const wx of [95.605, 96.2, 96.8, 97.395]) kb(ss, wx, 0.73, 60.6825, 0.01, 0.36, 0.535);   // ends, dividers
+    yield; kb(ss, 96.5, 0.89, 60.995, 3.0, 0.04, 0.07);                                            // front rail
+    yield; K.stat(new THREE.CylinderGeometry(0.02, 0.02, 3.0, 10), ss, 96.5, 0.89, 61.03, { rz: Math.PI / 2, cast: false });   // its bull nose
+    yield; for (const e of [[95.3, 95.006], [97.7, 97.994]]) {                                     // drainboards with a raised edge
       kb(ss, e[0], 0.904, 60.6825, 0.6, 0.012, 0.555, UVN);
       kb(ss, e[1], 0.93, 60.6825, 0.012, 0.04, 0.555);
     }
-    for (const lx of [95.03, 96.5, 97.97]) for (const lz of [60.45, 60.93]) {
+    yield; for (const lx of [95.03, 96.5, 97.97]) for (const lz of [60.45, 60.93]) {
       kc(ss, lx, FL + 0.02, lz, 0.02, 0.013, 0.04, 10);
       const top = lx === 96.5 ? 0.55 : 0.898;
       kc(ss, lx, (0.10 + top) / 2, lz, 0.02, 0.02, top - 0.10, 10);
     }
-    for (const lz of [60.45, 60.93]) K.tube(95.05, 0.2, lz, 97.95, 0.2, lz, 0.014, ss, NC);  // stretchers
-    for (const bx of [95.9, 96.5, 97.1]) {
+    yield; for (const lz of [60.45, 60.93]) K.tube(95.05, 0.2, lz, 97.95, 0.2, lz, 0.014, ss, NC);  // stretchers
+    yield; for (const bx of [95.9, 96.5, 97.1]) {
       kc(iron, bx, 0.5615, 60.68, 0.04, 0.04, 0.003, 12);                                   // strainer
       K.tube(bx, 0.55, 60.68, bx, 0.36, 60.68, 0.022, pvc, NC);                              // tailpiece
       // a wall faucet: body out of the splash, swing spout, tip, two levers
@@ -1266,14 +1266,14 @@
       K.tube(bx - 0.08, 1.12, 60.32, bx + 0.08, 1.12, 60.32, 0.01, ss, NC);
       for (const s of [-1, 1]) kb(knobM, bx + s * 0.08, 1.155, 60.32, 0.015, 0.06, 0.015);
     }
-    K.tube(95.9, 0.36, 60.68, 97.1, 0.36, 60.68, 0.025, pvc, NC);                           // waste manifold
-    K.tube(97.1, 0.36, 60.68, 97.1, 0.36, 60.25, 0.025, pvc, NC);                           // into the wall
-    kb(ss, 96.5, 1.62, 60.43, 3.0, 0.025, 0.3, UVN);                                        // wall shelf over it
-    for (const bx of [95.2, 96.5, 97.8]) {
+    yield; K.tube(95.9, 0.36, 60.68, 97.1, 0.36, 60.68, 0.025, pvc, NC);                           // waste manifold
+    yield; K.tube(97.1, 0.36, 60.68, 97.1, 0.36, 60.25, 0.025, pvc, NC);                           // into the wall
+    yield; kb(ss, 96.5, 1.62, 60.43, 3.0, 0.025, 0.3, UVN);                                        // wall shelf over it
+    yield; for (const bx of [95.2, 96.5, 97.8]) {
       kb(ssDk, bx, 1.5, 60.29, 0.02, 0.22, 0.02);
       K.tube(bx, 1.40, 60.30, bx, 1.605, 60.55, 0.008, ssDk, NC);
     }
-    for (const hx of [95.6, 96.3]) {
+    yield; for (const hx of [95.6, 96.3]) {
       kb(ss, hx, 1.6325 + 0.04, 60.43, 0.53, 0.08, 0.26, NC);
       for (let k = 0; k < 3; k++) kb(ss, hx, 1.655 + k * 0.024, 60.43, 0.55, 0.004, 0.28);
     }
@@ -1361,7 +1361,7 @@
       } else cartonRow(ux, y, zc, seed);
     }
     // the dry store: the aisle behind the cooler, shelving on the south wall
-    wireRun(58.6, 9, 95.72, 95.26, dryFill, 0x51);
+    yield; wireRun(58.6, 9, 95.72, 95.26, dryFill, 0x51);
 
     /* ---- THE WALK-IN COOLER -------------------------------------------- */
     const CX0 = 58.25, CX1 = 70.15, CZ0 = 85.0, CZ1 = 92.35, CT = 0.12, CH = 3.0;
@@ -1372,106 +1372,106 @@
       K.skinBox(m, "steel", PANEL);
       return m;
     };
-    cw((CX0 + CX1) / 2, CH / 2, CZ0 + CT / 2, CX1 - CX0, CH, CT, true);                  // north
-    cw((CX0 + CX1) / 2, CH / 2, CZ1 - CT / 2, CX1 - CX0, CH, CT, true);                  // south
-    cw(CX1 - CT / 2, CH / 2, (CZ0 + CT + CD0) / 2, CT, CH, CD0 - CZ0 - CT, true);        // east, north of the door
-    cw(CX1 - CT / 2, CH / 2, (CD1 + CZ1 - CT) / 2, CT, CH, CZ1 - CT - CD1, true);        // east, south of it
+    yield; cw((CX0 + CX1) / 2, CH / 2, CZ0 + CT / 2, CX1 - CX0, CH, CT, true);                  // north
+    yield; cw((CX0 + CX1) / 2, CH / 2, CZ1 - CT / 2, CX1 - CX0, CH, CT, true);                  // south
+    yield; cw(CX1 - CT / 2, CH / 2, (CZ0 + CT + CD0) / 2, CT, CH, CD0 - CZ0 - CT, true);        // east, north of the door
+    yield; cw(CX1 - CT / 2, CH / 2, (CD1 + CZ1 - CT) / 2, CT, CH, CZ1 - CT - CD1, true);        // east, south of it
     // over the door: sightline only (a y-gated solid head seals a doorway for every actor)
-    cw(CX1 - CT / 2, (CDH + CH) / 2, (CD0 + CD1) / 2, CT, CH - CDH, CD1 - CD0, false);
-    cw((CX0 + CX1) / 2, CH + 0.06, (CZ0 + CZ1) / 2, CX1 - CX0, 0.12, CZ1 - CZ0, false);  // roof panels
+    yield; cw(CX1 - CT / 2, (CDH + CH) / 2, (CD0 + CD1) / 2, CT, CH - CDH, CD1 - CD0, false);
+    yield; cw((CX0 + CX1) / 2, CH + 0.06, (CZ0 + CZ1) / 2, CX1 - CX0, 0.12, CZ1 - CZ0, false);  // roof panels
     const liner = K.skin("steel", PANEL, 0.5), seam = K.skin("steel", 0x6b7480, 0.6);
     const trimM = K.skin("galv", 0xb9c0c7), kick = K.skin("steel", 0x8f979f, 0.45);
-    kb(liner, 58.2875, (FL + CH) / 2, (CZ0 + CZ1) / 2, 0.025, CH - FL, CZ1 - CZ0 - 2 * CT, UVN);   // on the room wall inside
+    yield; kb(liner, 58.2875, (FL + CH) / 2, (CZ0 + CZ1) / 2, 0.025, CH - FL, CZ1 - CZ0 - 2 * CT, UVN);   // on the room wall inside
     const hS = CH - FL - 0.02, yS = (FL + CH) / 2;
-    for (let x = CX0 + 1.15; x < CX1 - 0.1; x += 1.15) {                                   // panel joints
+    yield; for (let x = CX0 + 1.15; x < CX1 - 0.1; x += 1.15) {                                   // panel joints
       kb(seam, x, yS, CZ0 - 0.001, 0.008, hS, 0.002);
       kb(seam, x, yS, CZ1 + 0.001, 0.008, hS, 0.002);
     }
-    for (let z = CZ0 + 1.15; z < CZ1 - 0.1; z += 1.15)
+    yield; for (let z = CZ0 + 1.15; z < CZ1 - 0.1; z += 1.15)
       if (z < CD0 - 0.08 || z > CD1 + 0.08) kb(seam, CX1 + 0.001, yS, z, 0.002, hS, 0.008);
-    for (const zc of [CZ0, CZ1]) {                                                          // corner angles
+    yield; for (const zc of [CZ0, CZ1]) {                                                          // corner angles
       const o = zc === CZ0 ? -1 : 1;
       kb(trimM, CX1 - 0.025, yS, zc + o * 0.002, 0.05, CH - FL, 0.004);
       kb(trimM, CX1 + 0.002, yS, zc - o * 0.025, 0.004, CH - FL, 0.05);
       kb(trimM, (CX0 + CX1) / 2, CH + 0.06, zc + o * 0.003, CX1 - CX0, 0.14, 0.004);       // roof-edge flashing
       kb(kick, (CX0 + CX1) / 2 - 0.025, FL + 0.15, zc + o * 0.0025, CX1 - CX0 - 0.05, 0.3, 0.003);
     }
-    kb(trimM, CX1 + 0.003, CH + 0.06, (CZ0 + CZ1) / 2, 0.004, 0.14, CZ1 - CZ0 + 0.006);
-    for (const r of [[CZ0 + 0.05, CD0 - 0.06], [CD1 + 0.06, CZ1 - 0.05]])
+    yield; kb(trimM, CX1 + 0.003, CH + 0.06, (CZ0 + CZ1) / 2, 0.004, 0.14, CZ1 - CZ0 + 0.006);
+    yield; for (const r of [[CZ0 + 0.05, CD0 - 0.06], [CD1 + 0.06, CZ1 - 0.05]])
       kb(kick, CX1 + 0.0025, FL + 0.15, (r[0] + r[1]) / 2, 0.003, 0.3, r[1] - r[0]);
     // the door set: jambs and head proud of the face, a tread plate on the sill
-    for (const jz of [CD0 - 0.03, CD1 + 0.03]) kb(trimM, CX1 + 0.01, (FL + CDH) / 2, jz, 0.02, CDH - FL, 0.06);
-    kb(trimM, CX1 + 0.01, CDH + 0.03, (CD0 + CD1) / 2, 0.02, 0.06, CD1 - CD0 + 0.12);
-    kb(kick, CX1 - CT / 2, FL + 0.006, (CD0 + CD1) / 2, 0.34, 0.012, CD1 - CD0);
-    kb(trimM, CX1 + 0.015, 1.05, CD1 + 0.09, 0.03, 0.2, 0.05);                            // the latch keeper
+    yield; for (const jz of [CD0 - 0.03, CD1 + 0.03]) kb(trimM, CX1 + 0.01, (FL + CDH) / 2, jz, 0.02, CDH - FL, 0.06);
+    yield; kb(trimM, CX1 + 0.01, CDH + 0.03, (CD0 + CD1) / 2, 0.02, 0.06, CD1 - CD0 + 0.12);
+    yield; kb(kick, CX1 - CT / 2, FL + 0.006, (CD0 + CD1) / 2, 0.34, 0.012, CD1 - CD0);
+    yield; kb(trimM, CX1 + 0.015, 1.05, CD1 + 0.09, 0.03, 0.2, 0.05);                            // the latch keeper
     /* the leaf, hooked open flat to the room at 90 degrees on its north
        jamb: 100 mm insulated, exterior face north */
     const LX0 = CX1 + 0.09, LX1 = LX0 + 1.4, LZ = CD0 - 0.08, LF = LZ - 0.05;
     const leafM = K.skin("steel", PANEL, 0.4), hw = K.skin("steel", 0x7d868f, 0.35);
-    CBZ.colliders.push({ minX: CX1, maxX: LX1 + 0.02, minZ: LZ - 0.23, maxZ: LZ + 0.075, y0: 0, y1: CDH });
+    yield; CBZ.colliders.push({ minX: CX1, maxX: LX1 + 0.02, minZ: LZ - 0.23, maxZ: LZ + 0.075, y0: 0, y1: CDH });
     // Leave a real opening through the cold-store door's insulation.
     const wx = LX0 + 0.85, bottom = FL + 0.02, top = CDH - 0.02;
-    kb(leafM, (LX0 + LX1) / 2, (bottom + 1.37) / 2, LZ, 1.4, 1.37 - bottom, 0.1, UVC);
-    kb(leafM, (LX0 + LX1) / 2, (top + 1.73) / 2, LZ, 1.4, top - 1.73, 0.1, UVC);
-    kb(leafM, (LX0 + wx - 0.18) / 2, 1.55, LZ, wx - 0.18 - LX0, 0.36, 0.1, UVC);
-    kb(leafM, (LX1 + wx + 0.18) / 2, 1.55, LZ, LX1 - wx - 0.18, 0.36, 0.1, UVC);
-    for (const y of [0.46, 1.1, 1.8]) {                   // strap hinges: frame leaf, knuckle, strap (clear of the kick plate)
+    yield; kb(leafM, (LX0 + LX1) / 2, (bottom + 1.37) / 2, LZ, 1.4, 1.37 - bottom, 0.1, UVC);
+    yield; kb(leafM, (LX0 + LX1) / 2, (top + 1.73) / 2, LZ, 1.4, top - 1.73, 0.1, UVC);
+    yield; kb(leafM, (LX0 + wx - 0.18) / 2, 1.55, LZ, wx - 0.18 - LX0, 0.36, 0.1, UVC);
+    yield; kb(leafM, (LX1 + wx + 0.18) / 2, 1.55, LZ, LX1 - wx - 0.18, 0.36, 0.1, UVC);
+    yield; for (const y of [0.46, 1.1, 1.8]) {                   // strap hinges: frame leaf, knuckle, strap (clear of the kick plate)
       kb(hw, CX1 + 0.025, y, LZ - 0.035, 0.05, 0.14, 0.012);
       kc(hw, CX1 + 0.05, y, LZ - 0.035, 0.02, 0.02, 0.14, 10);
       kb(hw, CX1 + 0.28, y, LF - 0.003, 0.46, 0.05, 0.006);
     }
-    kb(hw, LX1 - 0.1, 1.05, LF - 0.02, 0.07, 0.3, 0.04);                                   // latch body
-    K.tube(LX1 - 0.2, 0.93, LF - 0.08, LX1 - 0.2, 1.17, LF - 0.08, 0.014, hw, NC);         // pull
-    for (const y of [0.96, 1.14]) K.tube(LX1 - 0.2, y, LF, LX1 - 0.2, y, LF - 0.08, 0.009, hw, NC);
-    zRod(new THREE.CylinderGeometry(0.03, 0.03, 0.04, 12), K.skin("steel", 0xa3261c, 0.5), LX1 - 0.1, 1.05, LZ + 0.07);   // inside release
-    kb(K.skin("glass", 0xb1c9d5), wx, 1.55, LZ, 0.36, 0.36, 0.024);                                  // vision window
-    for (const s of [-1, 1]) {
+    yield; kb(hw, LX1 - 0.1, 1.05, LF - 0.02, 0.07, 0.3, 0.04);                                   // latch body
+    yield; K.tube(LX1 - 0.2, 0.93, LF - 0.08, LX1 - 0.2, 1.17, LF - 0.08, 0.014, hw, NC);         // pull
+    yield; for (const y of [0.96, 1.14]) K.tube(LX1 - 0.2, y, LF, LX1 - 0.2, y, LF - 0.08, 0.009, hw, NC);
+    yield; zRod(new THREE.CylinderGeometry(0.03, 0.03, 0.04, 12), K.skin("steel", 0xa3261c, 0.5), LX1 - 0.1, 1.05, LZ + 0.07);   // inside release
+    yield; kb(K.skin("glass", 0xb1c9d5), wx, 1.55, LZ, 0.36, 0.36, 0.024);                                  // vision window
+    yield; for (const s of [-1, 1]) {
       kb(trimM, LX0 + 0.85, 1.55 + s * 0.19, LF - 0.003, 0.4, 0.02, 0.006);
       kb(trimM, LX0 + 0.85 + s * 0.19, 1.55, LF - 0.003, 0.02, 0.36, 0.006);
     }
-    kb(kick, (LX0 + LX1) / 2, FL + 0.17, LF - 0.0015, 1.3, 0.3, 0.003);                     // kick plate
+    yield; kb(kick, (LX0 + LX1) / 2, FL + 0.17, LF - 0.0015, 1.3, 0.3, 0.003);                     // kick plate
     // inside: the evaporator hung off the ceiling on the back wall, its drain and line set
     const evap = K.skin("steel", 0xe4e7e9, 0.5), insul = K.skin("steel", 0x1e2124, 0.9), copper = K.skin("steel", 0xb87333, 0.35);
-    kb(evap, 58.6, 2.725, 88.6, 0.5, 0.35, 1.4, UVN);
-    for (const rz of [88.05, 89.15]) K.tube(58.6, 2.9, rz, 58.6, CH, rz, 0.008, rodM, NC);
-    for (const fz of [88.25, 88.95]) {
+    yield; kb(evap, 58.6, 2.725, 88.6, 0.5, 0.35, 1.4, UVN);
+    yield; for (const rz of [88.05, 89.15]) K.tube(58.6, 2.9, rz, 58.6, CH, rz, 0.008, rodM, NC);
+    yield; for (const fz of [88.25, 88.95]) {
       for (const rr of [0.15, 0.09]) K.stat(new THREE.TorusGeometry(rr, 0.008, 4, 20), iron, 58.856, 2.725, fz, { ry: Math.PI / 2, cast: false });
       kb(iron, 58.856, 2.725, fz, 0.006, 0.3, 0.006);
       kb(iron, 58.856, 2.725, fz, 0.006, 0.006, 0.3);
     }
     // the condensate drain: out of the pan, back to the wall, down it to a floor drain
-    K.tube(58.4, 2.55, 89.2, 58.4, 2.52, 89.2, 0.012, pvc, NC);
-    K.tube(58.4, 2.52, 89.2, 58.315, 2.52, 89.2, 0.012, pvc, NC);
-    K.tube(58.315, 2.52, 89.2, 58.315, FL + 0.03, 89.2, 0.012, pvc, NC);
-    kc(iron, 58.36, FL + 0.002, 89.2, 0.05, 0.05, 0.004, 12);
-    K.tube(59.2, CH, 88.55, 59.2, 2.72, 88.55, 0.022, insul, NC);
-    K.tube(59.2, 2.72, 88.55, 58.85, 2.72, 88.55, 0.022, insul, NC);
-    K.tube(59.25, CH, 88.65, 59.25, 2.68, 88.65, 0.006, copper, NC);
-    K.tube(59.25, 2.68, 88.65, 58.85, 2.68, 88.65, 0.006, copper, NC);
+    yield; K.tube(58.4, 2.55, 89.2, 58.4, 2.52, 89.2, 0.012, pvc, NC);
+    yield; K.tube(58.4, 2.52, 89.2, 58.315, 2.52, 89.2, 0.012, pvc, NC);
+    yield; K.tube(58.315, 2.52, 89.2, 58.315, FL + 0.03, 89.2, 0.012, pvc, NC);
+    yield; kc(iron, 58.36, FL + 0.002, 89.2, 0.05, 0.05, 0.004, 12);
+    yield; K.tube(59.2, CH, 88.55, 59.2, 2.72, 88.55, 0.022, insul, NC);
+    yield; K.tube(59.2, 2.72, 88.55, 58.85, 2.72, 88.55, 0.022, insul, NC);
+    yield; K.tube(59.25, CH, 88.65, 59.25, 2.68, 88.65, 0.006, copper, NC);
+    yield; K.tube(59.25, 2.68, 88.65, 58.85, 2.68, 88.65, 0.006, copper, NC);
     // on the roof: the condensing unit on its rails, the line set across to a boot over the evaporator
     const RT = CH + 0.12, cu = K.skin("steel", 0xb9bec2, 0.5);
-    for (const rx of [67.9, 68.7]) kb(rodM, rx, RT + 0.03, 88.6, 0.06, 0.06, 0.8);
-    kb(cu, 68.3, RT + 0.06 + 0.3, 88.6, 1.0, 0.6, 0.55, UVC);
+    yield; for (const rx of [67.9, 68.7]) kb(rodM, rx, RT + 0.03, 88.6, 0.06, 0.06, 0.8);
+    yield; kb(cu, 68.3, RT + 0.06 + 0.3, 88.6, 1.0, 0.6, 0.55, UVC);
     const cuY = RT + 0.36;
-    for (const rr of [0.22, 0.14, 0.06]) K.stat(new THREE.TorusGeometry(rr, 0.008, 4, 24), iron, 68.3, cuY, 88.885, NC);   // fan guard
-    kb(iron, 68.3, cuY, 88.885, 0.44, 0.008, 0.008);
-    kb(iron, 68.3, cuY, 88.885, 0.008, 0.44, 0.008);
-    for (let k = 0; k < 6; k++) kb(cu, 68.3, RT + 0.13 + k * 0.08, 88.318, 0.9, 0.012, 0.014);   // coil louvres
-    K.tube(67.8, RT + 0.2, 88.55, 67.6, RT + 0.2, 88.55, 0.022, insul, NC);
-    K.tube(67.6, RT + 0.2, 88.55, 67.6, RT + 0.022, 88.55, 0.022, insul, NC);
-    K.tube(67.6, RT + 0.022, 88.55, 59.2, RT + 0.022, 88.55, 0.022, insul, NC);
-    K.tube(67.8, RT + 0.15, 88.65, 67.65, RT + 0.15, 88.65, 0.006, copper, NC);
-    K.tube(67.65, RT + 0.15, 88.65, 67.65, RT + 0.006, 88.65, 0.006, copper, NC);
-    K.tube(67.65, RT + 0.006, 88.65, 59.25, RT + 0.006, 88.65, 0.006, copper, NC);
-    kb(insul, 59.22, RT + 0.05, 88.6, 0.14, 0.1, 0.22);                                     // roof boot
+    yield; for (const rr of [0.22, 0.14, 0.06]) K.stat(new THREE.TorusGeometry(rr, 0.008, 4, 24), iron, 68.3, cuY, 88.885, NC);   // fan guard
+    yield; kb(iron, 68.3, cuY, 88.885, 0.44, 0.008, 0.008);
+    yield; kb(iron, 68.3, cuY, 88.885, 0.008, 0.44, 0.008);
+    yield; for (let k = 0; k < 6; k++) kb(cu, 68.3, RT + 0.13 + k * 0.08, 88.318, 0.9, 0.012, 0.014);   // coil louvres
+    yield; K.tube(67.8, RT + 0.2, 88.55, 67.6, RT + 0.2, 88.55, 0.022, insul, NC);
+    yield; K.tube(67.6, RT + 0.2, 88.55, 67.6, RT + 0.022, 88.55, 0.022, insul, NC);
+    yield; K.tube(67.6, RT + 0.022, 88.55, 59.2, RT + 0.022, 88.55, 0.022, insul, NC);
+    yield; K.tube(67.8, RT + 0.15, 88.65, 67.65, RT + 0.15, 88.65, 0.006, copper, NC);
+    yield; K.tube(67.65, RT + 0.15, 88.65, 67.65, RT + 0.006, 88.65, 0.006, copper, NC);
+    yield; K.tube(67.65, RT + 0.006, 88.65, 59.25, RT + 0.006, 88.65, 0.006, copper, NC);
+    yield; kb(insul, 59.22, RT + 0.05, 88.6, 0.14, 0.1, 0.22);                                     // roof boot
     // shelving along both long walls inside (the middle stays open floor to hide on)
-    wireRun(58.35, 7, CZ0 + CT, CZ0 + CT + 0.46, coldFill, 0x77);
-    wireRun(58.35, 9, CZ1 - CT, CZ1 - CT - 0.46, coldFill, 0x99);
+    yield; wireRun(58.35, 7, CZ0 + CT, CZ0 + CT + 0.46, coldFill, 0x77);
+    yield; wireRun(58.35, 9, CZ1 - CT, CZ1 - CT - 0.46, coldFill, 0x99);
   })();
   const KNIFE_DOOR = { a0: 102.2, a1: 105.2, fixed: 84 };
-  cage({ x0: 98, x1: 110, z0: 84, z1: 96, side: "W", open: "N", h: 2.9, gap: KNIFE_DOOR });
-  cageRack({ x: 104, z: 95.35, len: 5.0, face: 1 });
-  stockCage([["Shiv", 104, 0.80, 95.23], ["Razor Blade", 105.6, 0.80, 95.23], ["Hatchet", 102.4, 0.80, 95.23]]);
+  yield; cage({ x0: 98, x1: 110, z0: 84, z1: 96, side: "W", open: "N", h: 2.9, gap: KNIFE_DOOR });
+  yield; cageRack({ x: 104, z: 95.35, len: 5.0, face: 1 });
+  yield; stockCage([["Shiv", 104, 0.80, 95.23], ["Razor Blade", 105.6, 0.80, 95.23], ["Hatchet", 102.4, 0.80, 95.23]]);
   const knifeDoor = makeDoor({
     id: "prison-knife-cage", label: "The knife cage", pick: 4.4, bars: true, lb: 5,
     axis: "x", a0: KNIFE_DOOR.a0, a1: KNIFE_DOOR.a1, fixed: KNIFE_DOOR.fixed, t: 0.12, h: 2.84,
@@ -1480,7 +1480,7 @@
   /* VISITATION & PROPERTY. The room a man is processed through, and the room
      his own things are kept in while he is inside — which is why the property
      cage holds valuables and a phone rather than a weapon. */
-  room({ id: "visitation", x0: 62, x1: 110, z0: 104, z1: 126, h: 6,
+  yield; room({ id: "visitation", x0: 62, x1: 110, z0: 104, z1: 126, h: 6,
     wall: 0xc0b8a6, floor: 0x7d7466, side: "W", dc: 115, dw: 4,
     fin: { floor: "vct", floorTint: 0xc4bcaa, dado: 0x8f8574, dadoH: 1.1,
       ceilingY: 3.0, ceiling: { kind: "acoustic", lights: "troffer", nx: 12, nz: 5 } } });
@@ -1492,7 +1492,7 @@
   const boothBase = K.skin("steel", 0x8f8574, 0.6), boothTop = K.skin("steel", 0xa9a294, 0.45);
   const boothFrame = K.skin("steel", 0x39424e), boothGlass = K.skin("glass"), phonePlate = K.skin("steel", 0xb5bbc1, 0.35);
   const stoolSeat = K.skin("steel", 0x52606d, 0.5), stoolPost = K.skin("galv", 0x9aa0a8);
-  for (let i = 0; i < 6; i++) {
+  yield; for (let i = 0; i < 6; i++) {
     const x = 66 + i * 5, z = 110;
     CBZ.colliders.push({ minX: x - 1.7, maxX: x + 1.7, minZ: z - 0.45, maxZ: z + 0.45 });
     stat(new THREE.BoxGeometry(3.4, 0.72, 0.5), boothBase, x, 0.36, z, { uv: 1 });
@@ -1531,7 +1531,7 @@
   /* THE THIRD STALL'S TWO PHONES come off the hook: a cradle on the counter at
      your right hand, a handset in it, a cord. systems/prisonboard.js puts them
      in the hands of the two people talking. */
-  (function phones() {
+  yield* (function* phones() {
     if (!CK || !CK.Paint) return;
     const x = 66 + 2 * 5, z = 110, sets = [], phone = K.skin("steel", 0x1c1e22, 0.6);
     for (const f of [-1, 1]) {
@@ -1549,7 +1549,7 @@
   /* THE CONTACT SIDE of the hall was 600 square metres of bare tile: two rows of bolted visiting tables with four stools each,
      the officer who watches them on his platform by the door, benches along the wall, the lockers a visitor leaves his things
      in, and the rules. The way from the door to the property cage (z 113..117) stays open. */
-  if (PD && PD.Paint && PD.roundTable) {
+  yield; if (PD && PD.Paint && PD.roundTable) {
     const few = CBZ.deviceClass === "phone", V = new PD.Paint(), STEEL = 0x8f979f, DARK = 0x39424e, SEAT = 0x52606d, OAK = 0x8a6238, PAPER = 0xf2eedc, sg = few ? 8 : 14;
     const block = (x0, z0, x1, z1, y1) => CBZ.colliders.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1, y0: 0, y1: y1 });
     for (let j = 0; j < (few ? 1 : 2); j++) for (let i = 0; i < 6; i++) PD.roundTable(71 + i * 5.4 + j * 1.2, 118.8 + j * 3.9, { seatTone: j ? 0x3a6ea5 : SEAT, spin: 0.4 + i * 0.3 });
@@ -1573,10 +1573,10 @@
     K.sign("LOCK UP YOUR THINGS\nBEFORE YOU SIT DOWN", 109.72, 2.25, 121.5, 2.4, 0.5, -Math.PI / 2, "#f2eedc", "#1b2a44");
   }
   const PROP_DOOR = { a0: 101.5, a1: 104.5, fixed: 116 };
-  cage({ x0: 96, x1: 110, z0: 104, z1: 116, side: "W", open: "S", h: 2.9, gap: PROP_DOOR });
+  yield; cage({ x0: 96, x1: 110, z0: 104, z1: 116, side: "W", open: "S", h: 2.9, gap: PROP_DOOR });
   // this cage opens SOUTH, so its back wall is z=104 and the rack faces -z.
-  cageRack({ x: 103, z: 104.65, len: 6.0, face: -1 });
-  stockCage([["Stolen Wallet", 102, 0.80, 104.77], ["Cash Roll", 104, 0.80, 104.77],
+  yield; cageRack({ x: 103, z: 104.65, len: 6.0, face: -1 });
+  yield; stockCage([["Stolen Wallet", 102, 0.80, 104.77], ["Cash Roll", 104, 0.80, 104.77],
       ["Luxury Watch", 100.4, 0.80, 104.77], ["Burner Phone", 105.6, 0.80, 104.77]]);
   const propDoor = makeDoor({
     id: "prison-property", label: "The property cage", pick: 5.6, bars: true, lb: 5,
@@ -1589,7 +1589,7 @@
      thing you carry: it is a CONSOLE, and pressing it throws every lock in
      the compound at once. That is the category change rule (c): you stop
      being a man with a key and become the man who runs the doors. */
-  room({ id: "control", x0: -26, x1: 26, z0: -108, z1: -78, h: 6.5,
+  yield; room({ id: "control", x0: -26, x1: 26, z0: -108, z1: -78, h: 6.5,
     wall: 0x8d9099, floor: 0x4a525c, side: "S", dc: 0, dw: 4,
     fin: { floor: "vct", floorTint: 0x8c9196, dado: 0x5d636c, dadoH: 1.1,
       ceilingY: 3.0, ceiling: { kind: "acoustic", lights: "troffer", nx: 10, nz: 6 } } });
@@ -1606,15 +1606,15 @@
      the one thing in this room that is not scenery. */
   const deskMat = K.skin("steel", 0x39424e, 0.55), deskTop = K.skin("steel", 0x5d636c, 0.4), inset = K.skin("steel", 0x1c1f23, 0.6);
   const leds = [0x2e9e4f, 0xd9a21b, 0xc0392b].map((c) => new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: 0.6 }));
-  CBZ.colliders.push({ minX: -8, maxX: 8, minZ: -97, maxZ: -95 });
+  yield; CBZ.colliders.push({ minX: -8, maxX: 8, minZ: -97, maxZ: -95 });
   const desk = K.profileGeo([[0.92, 0], [0.92, 0.1], [1.0, 0.1], [1.0, 0.9], [1.06, 0.93], [1.06, 0.97], [0.45, 0.97], [-0.45, 1.3], [-1.0, 1.3], [-1.0, 0]], 16, 0.02);
-  stat(desk, deskMat, 0, 0, -96, {});
+  yield; stat(desk, deskMat, 0, 0, -96, {});
   const slope = Math.atan2(0.33, 0.9);
   /* each panel on the slope: the plan of its wing, lit, and two rows of pushbuttons in their collars under it */
   const lit = [[], [], []], collars = [], onSlope = function (g, px, along, up) {        // `along` runs up the slope from its middle
     g.rotateX(slope); g.translate(px, 1.16 + along * Math.sin(slope) + up * Math.cos(slope), -96.0 - along * Math.cos(slope) + up * Math.sin(slope)); return g;
   };
-  for (let i = 0; i < 12; i++) {
+  yield; for (let i = 0; i < 12; i++) {
     const px = -7.0 + i * 1.27;
     stat(onSlope(new THREE.BoxGeometry(0.9, 0.012, 0.8), px, 0, 0), inset, 0, 0, 0, { cast: false });
     const pic = K.picture(i % 3 === 2 ? "net" : "plan", 0, 0, 0, 0.6, 0.375, { rx: -Math.PI / 2 }); if (pic) onSlope(pic, px, 0.15, 0.0095);
@@ -1624,17 +1624,17 @@
       lit[(i * 5 + k * 3 + (k >> 2)) % 7 < 4 ? 0 : (i + k) % 5 ? 1 : 2].push(onSlope(new THREE.CylinderGeometry(0.018, 0.019, 0.016, CBZ.isMobileDevice ? 8 : 14), bx, al, 0.02));
     }
   }
-  stat(THREE.BufferGeometryUtils.mergeBufferGeometries(collars, false), deskTop, 0, 0, 0, { cast: false });
-  for (let k = 0; k < 3; k++) stat(THREE.BufferGeometryUtils.mergeBufferGeometries(lit[k], false), leds[k], 0, 0, 0, { cast: false });
-  stat(new THREE.BoxGeometry(16.1, 0.03, 0.62), deskTop, 0, 1.0, -95.3, { cast: false });                    // the writing ledge
+  yield; stat(THREE.BufferGeometryUtils.mergeBufferGeometries(collars, false), deskTop, 0, 0, 0, { cast: false });
+  yield; for (let k = 0; k < 3; k++) stat(THREE.BufferGeometryUtils.mergeBufferGeometries(lit[k], false), leds[k], 0, 0, 0, { cast: false });
+  yield; stat(new THREE.BoxGeometry(16.1, 0.03, 0.62), deskTop, 0, 1.0, -95.3, { cast: false });                    // the writing ledge
   const FEEDS = ["cam1", "cctv", "net", "cam2", "map", "cctv", "cam1", "sheet", "cam2"];
-  for (let i = 0; i < 8; i++) K.monitor(FEEDS[i], -7.0 + i * 2.0, 1.62, -96.7, 0.66, 0.41, 0, { foot: 1.3 });
+  yield; for (let i = 0; i < 8; i++) K.monitor(FEEDS[i], -7.0 + i * 2.0, 1.62, -96.7, 0.66, 0.41, 0, { foot: 1.3 });
   /* THE EQUIPMENT RUN: four relay cabinets along the north wall, solid, a
      metre of service gap between them, vented doors, and the duty screens on
      their tops at reading height. (Where eight 3 m black slabs used to hang
      with nothing behind them.) */
   const vent = K.skin("steel", 0x1a1d22, 0.7);
-  for (let i = 0; i < 4; i++) {
+  yield; for (let i = 0; i < 4; i++) {
     const x = -12.6 + i * 8.4;
     const c = addBox(x, 1.0, -107.2, 7.4, 2.0, 1.0, 0x2a2f38, { solid: true });
     K.skinBox(c, "steel", 0x2a2f38);
@@ -1648,7 +1648,7 @@
   }
   /* THE WATCH: chairs at the console (the button's place in the middle left free), the shift's own desks behind it, the table
      the day is handed over at, keys and radios on the west wall. One desk stood alone in fifteen hundred square metres. */
-  if (PD && PD.Paint) {
+  yield; if (PD && PD.Paint) {
     const V = new PD.Paint(), few = CBZ.deviceClass === "phone", DARK = 0x2a2f38, STEEL = 0x8f979f, TOP = 0x84765a, PAPER = 0xf2eedc, SG = few ? 6 : 12;
     const block = (x0, z0, x1, z1, y1) => CBZ.colliders.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1, y0: 0, y1: y1 });
     // a task chair, whoever sits looks along f (+1 south, -1 north)
@@ -1678,13 +1678,13 @@
   const RELEASE = { x: 0, z: -95.0, thrown: false };
   // the guard collar and the mushroom (the lamp is the button's own cap, and
   // the tick recolours it: red armed, green thrown)
-  stat(new THREE.CylinderGeometry(0.16, 0.18, 0.05, 20), K.skin("steel", 0xd9b233), 0, 1.04, -95.25, { cast: false });
-  stat(new THREE.CylinderGeometry(0.05, 0.05, 0.08, 12), deskMat, 0, 1.08, -95.25, { cast: false });
+  yield; stat(new THREE.CylinderGeometry(0.16, 0.18, 0.05, 20), K.skin("steel", 0xd9b233), 0, 1.04, -95.25, { cast: false });
+  yield; stat(new THREE.CylinderGeometry(0.05, 0.05, 0.08, 12), deskMat, 0, 1.08, -95.25, { cast: false });
   const releaseLamp = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2),
     new THREE.MeshLambertMaterial({ color: 0xff3b3b, emissive: 0xff0000, emissiveIntensity: 1.0 }));
   releaseLamp.scale.y = 0.55; releaseLamp.position.set(0, 1.12, -95.25);
   releaseLamp.userData.dynamic = true; releaseLamp.userData.mover = true;
-  ROOT.add(releaseLamp);
+  yield; ROOT.add(releaseLamp);
 
   /* ==========================================================
      5. THE TICK. Leaves swing, cards read, picks turn, and the console
@@ -1746,7 +1746,7 @@
     else if (CBZ.flashHint) CBZ.flashHint("EVERY DOOR IN THE HOUSE JUST OPENED", 2.6);
     return true;
   }
-  if (CBZ.registerBreachTarget) {
+  yield; if (CBZ.registerBreachTarget) {
     CBZ.registerBreachTarget({
       id: "prison-control-console", lb: 7, reach: 2.4,
       at: function () { return { x: RELEASE.x, y: 1.3, z: RELEASE.z }; },
@@ -1756,7 +1756,7 @@
   }
 
   let lockReg = false;
-  CBZ.onUpdate(41.44, function (dt) {
+  yield; CBZ.onUpdate(41.44, function (dt) {
     const g = CBZ.game;
     if (!g || g.mode !== "escape") return;
     if (pollNewRun && pollNewRun()) CBZ.resetPrisonWings();
@@ -1835,7 +1835,7 @@
     releaseLamp.material.color.setHex(0xff3b3b);
     releaseLamp.material.emissive.setHex(0xff0000);
   };
-  if (CBZ.jailBoost && CBZ.jailBoost.onStateExit)
+  yield; if (CBZ.jailBoost && CBZ.jailBoost.onStateExit)
     CBZ.jailBoost.onStateExit(CBZ.resetPrisonWings, ["title", "won", "lost"]);
   const pollNewRun = CBZ.jailBoost ? CBZ.jailBoost.newRunWatcher(0.5) : null;
 
