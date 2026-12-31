@@ -826,6 +826,102 @@
     hearing++; try { const ok = CBZ.standing.fell(+m.p[0], +m.p[1], +m.d[0], +m.d[1], Math.min(60, Math.abs(+m.v) || 0), Array.isArray(m.h) && m.h.length === 4 ? m.h.map(Number) : null); if (!ok && !m.h) lies(LATE, row); } finally { hearing--; }
   });
 
+  /* A PANE THAT IS OUT IS OUT FOR EVERYBODY, also for him who was a mile off when it went and
+     walks in by it an hour later, and for whoever joins. He who broke it says which (its middle,
+     in centimetres); what only came of hearing somebody else's shot or blast is not said again. */
+  const PANES = new Set(), OUT = new Map(), outNow = []; let outT = 0;
+  const paneKey = function (x, y, z) { return Math.round(x * 100) + "," + Math.round(y * 100) + "," + Math.round(z * 100); };
+  function paneOut(k) { PANES.delete(k); PANES.add(k); if (PANES.size > 1200) PANES.delete(PANES.values().next().value); }
+  CBZ.cityGlassTell = function (gp) {
+    if (g.mode !== "city" || g.state !== "playing") return;
+    const k = paneKey(gp.x, gp.y, gp.z), known = PANES.has(k); paneOut(k);
+    if (!known && !hearing && live() && net.players.size) outNow.push(k);
+  };
+  net.on("join", function (m) { if (net.isHost() && live() && PANES.size && m.id !== net.id) net.sendEv({ e: "glass", to: m.id, l: [...PANES] }); });
+  for (const w of ["welcome", "_offline"]) net.on(w, function () { PANES.clear(); OUT.clear(); outNow.length = 0; });
+  net.onEv("glass", function (m) {
+    if (!inRoom() || m.id === net.id || m.to != null && m.to !== net.id || !Array.isArray(m.l)) return;
+    for (const k of m.l.slice(0, 1200)) if (typeof k === "string" && /^-?\d+,-?\d+,-?\d+$/.test(k)) { paneOut(k); OUT.set(k, k.split(",").map(function (v) { return v / 100; })); }
+    outT = 0;
+  });
+  if (CBZ.onAlways) CBZ.onAlways(46.38, function (dt) {
+    if (outNow.length && live()) net.sendEv({ e: "glass", l: outNow.splice(0, 400) });
+    if (!OUT.size || (outT -= dt || 0.016) > 0 || !live() || !CBZ.cityBreakPane) return; outT = 0.7;
+    const p = CBZ.player.pos; let near = false; for (const a of OUT.values()) if (Math.hypot(a[0] - p.x, a[2] - p.z) < 420) { near = true; break; }
+    if (!near) return;
+    let n = 0; for (const gp of CBZ.cityGlassRecs) {
+      const k = paneKey(gp.x, gp.y, gp.z); if (!OUT.has(k)) continue; OUT.delete(k); if (gp.shattered) continue;
+      // (its shards fall for him who stands by; further off it is simply gone)
+      const by = Math.hypot(gp.x - p.x, gp.z - p.z) < 60; hearing++;
+      try { CBZ.cityBreakPane(gp, { x: gp.x, y: gp.y, z: gp.z, dx: gp.ys || 0, dz: gp.yc != null ? gp.yc : 1, power: by ? 1 : 0, bits: !by, told: true }); } finally { hearing--; }
+      if (++n >= 12) { outT = 0; break; }
+    }
+  });
+
+  /* ONE OF IT, FOR ONE OF THEM. A ring in a case, a gun on a wall (city/jewelry.js, gunstore.js): he
+     who reaches for it says so as his hand goes out, and it is his; it is gone from the other's shop.
+     Two hands in one instant: the host's, else the lower number's, and the other closes on nothing.
+       CBZ.goodsKinds[name] = set  set(key, gone) -> true once that shop stands here and it is done
+       net.goods.reach(name, key)  may I? (and from now on nobody else)
+       net.goods.got(name, key)    is it still mine, now that my hand is there?
+       net.goods.back(name, key)   I have put it back */
+  const KINDS = CBZ.goodsKinds = CBZ.goodsKinds || {}, HELD = new Map(), WAITS = new Map(); let waitT = 0;
+  const idOf = function (n, k) { return n + "|" + k; }, before = function (a, b) { return a === net.hostId || b !== net.hostId && a < b; };
+  net.goods = {
+    reach: function (n, k) {
+      if (!inRoom()) return true; const i = idOf(n, k), h = HELD.get(i);
+      if (h && h.by !== net.id && performance.now() - h.t < 1500) return false;
+      HELD.delete(i); HELD.set(i, { by: net.id, t: performance.now() }); if (HELD.size > 600) HELD.delete(HELD.keys().next().value);
+      if (net.players.size) net.sendEv({ e: "goods", n: n, k: k, on: 1 }); return true;
+    },
+    got: function (n, k) { const h = inRoom() && HELD.get(idOf(n, k)); return !h || h.by === net.id; },
+    back: function (n, k) { const i = idOf(n, k), h = HELD.get(i); if (!inRoom() || !h || h.by !== net.id) return; HELD.delete(i); if (net.players.size) net.sendEv({ e: "goods", n: n, k: k, on: 0 }); },
+  };
+  function goods(n, k, on, by) {
+    if (typeof n !== "string" || typeof k !== "string" || k.length > 60 || !Object.hasOwn(KINDS, n)) return; const i = idOf(n, k), h = HELD.get(i);
+    if (on && h && h.by === net.id && performance.now() - h.t < 1500 && before(net.id, by)) return;
+    if (on) HELD.set(i, { by: by, t: performance.now() }); else if (h && h.by === by) HELD.delete(i);
+    if (KINDS[n](k, !!on)) WAITS.delete(i); else { WAITS.set(i, [n, k, !!on]); if (WAITS.size > 600) WAITS.delete(WAITS.keys().next().value); }
+  }
+  net.onEv("goods", function (m) {
+    if (!inRoom() || m.id === net.id || m.to != null && m.to !== net.id) return;
+    if (Array.isArray(m.l)) { if (m.id === net.hostId) for (const q of m.l.slice(0, 600)) if (Array.isArray(q)) goods(q[0], q[1], 1, m.id); return; }
+    goods(m.n, m.k, m.on, m.id);
+  });
+  if (CBZ.onAlways) CBZ.onAlways(46.39, function (dt) { if (!WAITS.size || (waitT -= dt || 0.016) > 0 || !live()) return; waitT = 0.8; WAITS.forEach(function (q, i) { if (KINDS[q[0]](q[1], q[2])) WAITS.delete(i); }); });
+
+  /* MONEY OUT OF A DRAWER, A SAFE, A VAULT is out of it for everybody (city/shops.js take). */
+  const TILLS = [];
+  const lotsHere = function () { const A = CBZ.city && CBZ.city.arena; return CBZ.structure && CBZ.structure.allLots ? CBZ.structure.allLots() : A && A.lots || []; };
+  function tillKey(src) {
+    if (Number.isFinite(src.cx) && Number.isFinite(src.cz)) return ["l", r2(src.cx), r2(src.cz)];
+    const q = (CBZ.cityRegisters ? CBZ.cityRegisters.list() : []).find(function (r) { return r.bankDrawer === src; }); return q ? ["d", r2(q.x), r2(q.z)] : null;
+  }
+  function tillAt(k) {
+    const near = function (x, z) { return Math.abs(x - k[1]) < 0.1 && Math.abs(z - k[2]) < 0.1; };
+    if (k[0] === "l") return lotsHere().find(function (l) { return near(l.cx, l.cz); }) || null;
+    const q = (CBZ.cityRegisters ? CBZ.cityRegisters.list() : []).find(function (r) { return r.bankDrawer && near(r.x, r.z); }); return q ? q.bankDrawer : null;
+  }
+  CBZ.netTill = function (src, n, point, o) {
+    if (!inRoom() || o.by !== "player" && !net.isHost()) return; const k = tillKey(src); if (!k) return;
+    const row = [k, n, point, (o.rob ? 1 : 0) | (o.hit ? 2 : 0) | (o.hand === 1 ? 4 : 0)]; TILLS.push(row); if (TILLS.length > 80) TILLS.shift();
+    if (net.players.size) net.sendEv({ e: "till", l: [row] });
+  };
+  net.onEv("till", function (m) {
+    if (!inRoom() || m.id === net.id || m.to != null && m.to !== net.id || !Array.isArray(m.l) || !CBZ.cityTill) return;
+    for (const q of m.l.slice(0, 80)) {
+      if (!Array.isArray(q) || !Array.isArray(q[0]) || !(q[1] > 0) || !Number.isFinite(q[1]) || typeof q[2] !== "string") continue;
+      const src = tillAt(q[0]); if (src) CBZ.cityTill.take(src, { point: q[2], max: q[1], by: "net", rob: !!(q[3] & 1), hit: !!(q[3] & 2), hand: q[3] & 4 ? 1 : 0 });
+      TILLS.push(q); if (TILLS.length > 80) TILLS.shift();
+    }
+  });
+  net.on("join", function (m) {
+    if (!net.isHost() || !live() || m.id === net.id) return;
+    if (HELD.size) net.sendEv({ e: "goods", to: m.id, l: [...HELD.keys()].map(function (i) { const c = i.indexOf("|"); return [i.slice(0, c), i.slice(c + 1)]; }) });
+    if (TILLS.length) net.sendEv({ e: "till", to: m.id, l: TILLS });
+  });
+  for (const w of ["welcome", "_offline"]) net.on(w, function () { HELD.clear(); WAITS.clear(); TILLS.length = 0; });
+
   // the glass, the lamps and the dirt of two cars that met (city/crashburst.js)
   const paint = function (c) { return c ? net.carPaint(c) : undefined; };
   function saysBurst() {

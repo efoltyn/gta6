@@ -255,9 +255,9 @@
      minute. So he says it when he goes out of sight, and if he then falls silent the town is
      taken on at once. When he wakes he is in the room as whoever holds it then finds him. */
   let hostAway = false;
-  document.addEventListener("visibilitychange", function () { if (net.active && net.isHost() && net.ws?.code) net.sendEv({ e: "away", on: document.hidden ? 1 : 0 }); });
+  net.away = function (on) { if (net.active && net.isHost() && net.ws?.code) net.sendEv({ e: "away", on: on ? 1 : 0 }); };      // (core/loop.js)
   net.on("welcome", function () { hostAway = false; });
-  setInterval(function () { if (hostAway && net.active && net.guest() && net.ws.lose && net.ws.silent() > 3000) net.ws.lose(); }, 500);
+  if (CBZ.onAlways) CBZ.onAlways(52.11, function () { if (hostAway && net.active && net.guest() && net.ws.lose && net.ws.silent() > 3000) net.ws.lose(); });
 
   function refused(opts, why) { net.joining = null; if (opts && opts.onError) opts.onError(why); }
 
@@ -670,7 +670,7 @@
     const cal = w.key === "shotgun" ? 1.6 : Math.max(0.6, Math.min(2, (w.damage || 30) / 34)), round = { c: Math.round(cal * 100) / 100, k: w.key };
     const contact = hit.bodyPoint || hit.point;
     // (a seated player's group is placed in his car, not in the world: no mark is better than one beside him)
-    if (contact && a.group && !(a._npcAttached && a.netKind === "player")) round.p = net.onBody(a, contact);
+    if (contact && a.group && !((a._npcAttached || a.inCar) && a.netKind === "player")) round.p = net.onBody(a, contact);
     if (hit.thru != null) round.sh = 1;                            // (through his shield already: it is not asked again)
     if (a.netKind === "player") {
       if (!hit.head && hit.vitalZone) round.zone=hit.vitalZone;

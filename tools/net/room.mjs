@@ -12,6 +12,17 @@ export const log = (...a) => console.log(((performance.now()) / 1000).toFixed(1)
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".woff2": "font/woff2" };
 const SHAPE = { phone: { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1" }, desktop: { viewport: { width: 1280, height: 720 } } };
 
+/* window.__cut = 1: a dead line. Nothing goes out, nothing comes in, and nobody is told. */
+const LINE = `(() => {
+  for (const K of [RTCDataChannel, WebSocket]) {
+    const send = K.prototype.send, on = Object.getOwnPropertyDescriptor(K.prototype, "onmessage"), add = K.prototype.addEventListener;
+    const live = (f) => typeof f === "function" ? function (e) { if (!window.__cut) return f.call(this, e); } : f;
+    K.prototype.send = function (d) { if (!window.__cut) return send.call(this, d); };
+    Object.defineProperty(K.prototype, "onmessage", { configurable: true, get: on.get, set(f) { on.set.call(this, live(f)); } });
+    K.prototype.addEventListener = function (t, f, o) { return add.call(this, t, t === "message" ? live(f) : f, o); };
+  }
+})();`;
+
 export async function rooms({ root, port, query = "", alive = 60000 }) {
   let chromium;
   for (const at of ["playwright", "/opt/node-tools/node_modules/playwright"]) try { ({ chromium } = require(at)); break; } catch {}
@@ -56,13 +67,26 @@ export async function rooms({ root, port, query = "", alive = 60000 }) {
   async function open(name, device = "desktop", extra = "") {
     const b = await chromium.launch({ headless: true, args: ["--mute-audio", "--disable-features=WebRtcHideLocalIpsWithMdns", "--allow-loopback-in-peer-connection", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--enable-unsafe-swiftshader", "--js-flags=--expose-gc" + (process.env.V8_FLAGS ? " " + process.env.V8_FLAGS : "")] });
     const x = await b.newContext({ ...SHAPE[device], deviceScaleFactor: 1 });
-    const p = await x.newPage(), errors = [];
-    p.on("pageerror", (e) => errors.push(String(e.stack || e).slice(0, 400)));
-    p.on("console", (m) => { if (m.type() === "error" && !/404|favicon|WebGL|GL Driver/.test(m.text())) errors.push(m.text().slice(0, 400)); });
+    const P = { name, b, x, p: null, errors: [], url: `http://127.0.0.1:${port}/index.html?mode=city&seed=90210${query}${extra}` };
+    await page(P); await ready(P.p); return P;
+  }
+  // `kept`: the sessionStorage of the tab that died, as a browser gives it back to the tab it reloads
+  async function page(P, kept) {
+    const p = P.p = await P.x.newPage();
+    p.on("pageerror", (e) => P.errors.push(String(e.stack || e).slice(0, 400)));
+    p.on("console", (m) => { if (m.type() === "error" && !/404|favicon|WebGL|GL Driver/.test(m.text())) P.errors.push(m.text().slice(0, 400)); });
+    await p.addInitScript(LINE);
+    if (kept) await p.addInitScript(`for (const [k, v] of ${JSON.stringify(kept)}) sessionStorage.setItem(k, v);`);
     await p.addInitScript(`window.CBZ = window.CBZ || {}; window.CBZ.peerServer = { host: "127.0.0.1", port: ${port}, path: "/", secure: false }; window.CBZ.iceServers = [{ urls: "stun:127.0.0.1:9" }];`);
-    await p.goto(`http://127.0.0.1:${port}/index.html?mode=city&seed=90210${query}${extra}`, { waitUntil: "commit" });
-    await ready(p);
-    return { name, b, p, errors };
+    await p.goto(P.url, { waitUntil: "commit" });
+  }
+  // the process of the page is killed, no last word; `away` ms later the browser opens it again
+  async function crash(P, away = 1500) {
+    const kept = await P.p.evaluate("Object.entries(sessionStorage)"), old = P.p, cdp = await P.x.newCDPSession(old);
+    cdp.send("Page.crash").catch(() => {});
+    await new Promise((r) => { old.once("crash", r); setTimeout(r, 3000); });
+    await new Promise((r) => setTimeout(r, away));
+    await page(P, kept); old.close().catch(() => {});
   }
   const join = (P, o) => P.p.evaluate((o) => new Promise((res) => {
     CBZ.net.connect({ name: o.name, url: o.url, first: !!o.first, role: "civ", onCode: (c) => { window.__code = c; }, onWelcome: () => res("ok " + (window.__code || "")), onError: (e) => res("ERR " + e) });
@@ -76,5 +100,5 @@ export async function rooms({ root, port, query = "", alive = 60000 }) {
     }
     throw new Error(P.name + " never got to play");
   }
-  return { open, join, playing, ready, log, peers };
+  return { open, crash, join, playing, ready, log, peers };
 }

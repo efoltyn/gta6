@@ -625,6 +625,7 @@
     return bridgeTimer = setTimeout(bridge, ms);
   }
   document.addEventListener("visibilitychange", function () {
+    if (CBZ.net && CBZ.net.away) CBZ.net.away(document.hidden);
     if (!document.hidden) return;
     clearTimeout(bridgeTimer); bridged = 0;
     bridgeDue = performance.now(); later(0);

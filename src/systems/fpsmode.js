@@ -3340,7 +3340,20 @@
     const hits = CBZ.losRaycast ? CBZ.losRaycast(ray, CBZ.losBlockers) : ray.intersectObjects(CBZ.losBlockers, false);
     // A real opening has no wall mesh. A hit here belongs to the actual
     // frame, cover or masonry, even immediately behind a broken pane.
-    return hits.length ? hits[0] : null;
+    let hit = hits.length ? hits[0] : null;
+    /* THE STREET ENDS AT THE SHORE. The plane that stops rounds at the asphalt (city/props.js) runs on over
+       the sea, half a metre above it, and nobody who swam could be hit. Over water it is air; a round goes
+       a metre and a bit into the water and is spent there. */
+    const street = CBZ._cityGroundRayPlane;
+    if (street && dir.y < 0 && CBZ.game.mode === "city" && CBZ.cityWaterAt && CBZ.citySeaHeightAt && origin.y + dir.y * maxRange < street.position.y) {
+      const t0 = Math.max(0, (street.position.y - origin.y) / dir.y), x = origin.x + dir.x * t0, z = origin.z + dir.z * t0;
+      if (CBZ.cityWaterAt(x, z)) {
+        if (hit && hit.object === street) hit = hits[1] || null;
+        const end = Math.max(0, (CBZ.citySeaHeightAt(x, z) - origin.y) / dir.y) + 1.2;
+        if (end < maxRange && !(hit && hit.distance < end)) hit = { distance: end, point: origin.clone().addScaledVector(dir, end), object: street, face: null };
+      }
+    }
+    return hit;
   }
 
   // Long-lived wall wounds belong only to static architecture. A raycast can
