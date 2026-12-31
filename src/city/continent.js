@@ -2652,7 +2652,7 @@
        stones' cells ride along (rk: the stone pass reads only their x, z).
        The forest look's audit counters are not replayed. */
     const TREE_ROLES = ["stand", "riparian", "hedgerow", "avenue", "specimen"];
-    let TREE_SIG = null, TREE_BAKE = null;
+    let TREE_SIG = null, TREE_BAKE = null, TREE_ROOM = null;
     if (PLATE_SIG && CBZ.bakeSig && CBZ.bakeGet) {
       try {
         TREE_SIG = CBZ.bakeSig("trees1|" + PLATE_SIG + "|" + CBZ.bakeHash({ city: [city.minX, city.maxX, city.minZ, city.maxZ],
@@ -2811,7 +2811,7 @@
         const DEN = FLOOK.density, CK = FLOOK.cluster();
         const H01 = CBZ.hash01 || function () { return 0.5; };
         // ---- spacing: an 8 m bucket grid of planted trunks
-        const TB = 8, taken = new Map();
+        const TB = 8, taken = TREE_ROOM = new Map();        // (let go when the last tree stands: sixty thousand buckets)
         function roomAt(x, z, r) {
           const bx = Math.floor(x / TB), bz = Math.floor(z / TB), span = Math.ceil(r / TB);
           for (let i = -span; i <= span; i++) for (let j = -span; j <= span; j++) {
@@ -3145,6 +3145,7 @@
         }
       }
       // the field stones' cells, x and z
+      if (TREE_ROOM) TREE_ROOM.clear();
       let stonesAt = TREE_BAKE && TREE_BAKE.rk;
       if (!stonesAt) {
         const rocks = spots.filter(function (s) { return s.bare && s.storey !== "scrub" && s.storey !== "none" && !isTreeSpot(s); });
