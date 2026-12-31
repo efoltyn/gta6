@@ -3594,7 +3594,8 @@
     // (whatever somebody else has changed meanwhile, a new coat, a respray, stays)
     if (r.L) for (const q of r.L) { if (q[0].material === q[2]) q[0].material = q[1]; dustOff(q[1]); }
     if (r.P) for (const w of r.P) { if (w.m.color.equals(w.d)) w.m.color.copy(w.c); if (w.r != null) w.m.roughness = w.r; if (w.cr != null) w.m.clearcoatRoughness = w.cr; if (w.e != null) w.m.envMapIntensity = w.e; }
-    if (r.P && who.group && CBZ.cityWakeCar) { try { CBZ.cityWakeCar(who); } catch (e) {} }
+    // (one that lost its body meanwhile lost the dust with it: nothing to wake)
+    if (r.P && who.group && !who._deferred && CBZ.cityWakeCar) { try { CBZ.cityWakeCar(who); } catch (e) {} }
     DUSTED.delete(who);
   }
   CBZ.dustOn = function (who, col, k, car) {
@@ -3611,7 +3612,9 @@
     if (!DUSTED.size) return;
     if (dustQ.length) {
       const who = dustQ.shift(), r = DUSTED.get(who);
-      if (r) { let ok = false; try { ok = r.car ? dustCar(who, r) : dustPerson(who, r); } catch (e) { ok = false; } if (ok) r.on = true; else dustClean(who, r); }
+      // (a car that has no body yet is not built for it in this step: the dust lies on it when it has one)
+      if (r && r.car && who._deferred && !who.dead && !who._scrapped && (r.t += dt) < 200) dustQ.push(who);
+      else if (r) { let ok = false; try { ok = r.car ? dustCar(who, r) : dustPerson(who, r); } catch (e) { ok = false; } if (ok) { r.on = true; r.t = 0; } else dustClean(who, r); }
     }
     dustT += dt; if (dustT < 0.25) return;
     const d = dustT; dustT = 0;
