@@ -44,7 +44,7 @@ if (hold) {
   http.createServer(async (q, s) => {
     const a = q.url.slice(1);
     if (a === "quit") { s.end("bye\n"); process.exit(0); }
-    if (a === "Ann" || a === "Bob") { let src = ""; for await (const d of q) src += d; try { await load(); const v = await W.ask(a === "Ann" ? W.host : W.guest, src); s.end((typeof v === "string" ? v : JSON.stringify(v)) + "\n"); } catch (e) { s.end(String(e).slice(0, 900) + "\n"); } return; }
+    if (a === "Ann" || a === "Bob") { let src = ""; for await (const d of q) src += d; try { await load(); const v = await W.ask([W.host, W.guest].find((P) => P.name === a), src); s.end((typeof v === "string" ? v : JSON.stringify(v)) + "\n"); } catch (e) { s.end(String(e).slice(0, 900) + "\n"); } return; }
     try { const r = await run(a ? decodeURIComponent(a).split(",") : null); s.end(r.map((x) => x.s).join("\n") + "\n" + errors().join("\n") + "\n"); } catch (e) { s.end(String(e.stack) + "\n"); }
   }).listen(hold, () => log("READY", hold));
 } else {

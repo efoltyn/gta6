@@ -149,7 +149,7 @@ export const truths = [
     return `${a.panes.length} panes, ${a.blows.length} cut, ${a.doors} doors the same for both`;
   } },
   { name: "police and crowds far from the host", both: false, max: 80, run: async (W, A, B) => {
-    const s = await meet(W, A, B); const far = await W.ask(B, `const A = C.city.arena; let best = null, bd = 0; for (const r of A.roads) { const x = r.x ?? (r.x0 + r.x1) / 2, z = r.z ?? (r.z0 + r.z1) / 2, d = Math.hypot(x - V[0], z - V[2]); if (Number.isFinite(d) && d > bd && d < 700) { bd = d; best = [x, ground(x, z) + .1, z]; } } put(...best); return best`, s);
+    const s = await meet(W, A, B); const far = await W.ask(B, `const A = C.city.arena; let best = null, bd = 0; for (const r of A.roads) { const x = r.x ?? (r.x0 + r.x1) / 2, z = r.z ?? (r.z0 + r.z1) / 2, d = Math.hypot(x - V[0], z - V[2]); if (Number.isFinite(d) && d > bd && d < 700 && A.lots.filter((l) => l.building && Math.hypot(l.cx - x, l.cz - z) < 90).length >= 6) { bd = d; best = [x, ground(x, z) + .1, z]; } } put(...best); return best`, s);
     const near = `let n = 0; for (const q of [...(C.cityPeds || []), ...C.netPuppetList([])]) if (q.pos && !q.dead && Math.hypot(q.pos.x - V[0], q.pos.z - V[2]) < 90) n++; return n`;
     const crowd = await (async () => { let n = 0; for (let i = 0; i < 16 && n < 5; i++) { await W.wait(1000); n = await W.ask(A, near, far); } return n; })();
     await W.ask(B, `C.cityCrime(400, { x: P.pos.x, z: P.pos.z, type: "murder", seen: true }); C.game.wanted = Math.max(C.game.wanted, 3); C.game.heat = Math.max(C.game.heat, 420); return C.game.wanted`);
@@ -205,6 +205,9 @@ export async function run(W, want) {
   for (const T of truths) {
     if (want && !want.some((w) => T.name.startsWith(w))) continue;
     for (const swap of T.both === false ? [false] : [false, true]) {
+      // (a prison or a crash hands the room on: whoever holds it now is the host)
+      const holds = await Promise.all([W.host, W.guest].map((P) => W.ask(P, "C.net.isHost()").catch(() => null)));
+      if (holds[1] === true && holds[0] !== true) [W.host, W.guest] = [W.guest, W.host];
       const A = swap ? W.guest : W.host, B = swap ? W.host : W.guest, t = Date.now(), max = T.max || 60;
       const who = T.both === false ? "" : swap ? " (guest to host)" : " (host to guest)";
       let r, ok = true;
