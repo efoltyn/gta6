@@ -32,7 +32,7 @@ for (const k in N._evHandlers) N._evHandlers[k].unshift((m) => m.at && say("ev",
 const hear = N._evHandlers.pvp; hear.unshift((m) => say("hitHeard", m.r, m.d));
 N._evHandlers.shots.push((m) => { if (m.flash === 1 && m.l[0][0] === 0) say("shotHeard", m.l[0][12]); else for (const q of m.l) if (q[0] === 9999) say("npcHeard", q[2], q[11]); });
 const said = N.onShot; N.onShot = function (o, at, w, s) { if (s && s.serial) say("fired", s.serial, L.pulled); return said.apply(this, arguments); };
-const put = RTCDataChannel.prototype.send, lanes = L.lanes = new Set(); RTCDataChannel.prototype.send = function (d) { if (this.readyState === "open") lanes.add(this); const r = put.call(this, d); if (L.on) L.queue.push([T(), this.label, d.length || d.byteLength, this.bufferedAmount]); return r; };
+window.__sent = (c, d) => { if (L.on) L.queue.push([T(), c.label, d.length || d.byteLength, c.bufferedAmount]); };      // (live.mjs: before the page has taken send for itself)
 CBZ.always.push({ order: 99990, fn() {
   if (!L.on) return; const P = CBZ.player, c = P.driving && P._vehicle, R = [...N.players.keys()].map((i) => CBZ.netRemoteActor(i))[0], a = c ? c.pos : P.pos, b = R && R.at;
   L.rows.push([performance.timeOrigin + CBZ.now, T(), a.x, a.z, b ? b.x : NaN, b ? b.z : NaN, c ? c.heading : 0]); L.work.push(CBZ.frameWorkMs || 0);

@@ -127,21 +127,25 @@ for(const welcome of [legacy,accepted]){
   r.sample(0,0);r.sample(100,0);
   r.sample(200,75);r.sample(200,80);r.sample(150,150);
   assert.deepEqual(r.sent,[],"stale and repeated arrivals cannot raise pressure");
-  r.sample(300,10);r.sample(400,65);
-  assert.deepEqual(r.sent,[],"one delayed world after recovery is harmless");
-  r.sample(500,75);
+  // Long frames: most of them late, one in seven on time. The line is free.
+  let t=300;const run=(n,delay)=>{for(let i=0;i<n;i++)r.sample(t+=100,typeof delay==="function"?delay(i):delay);};
+  run(28,i=>i%7?70+i%5*9:4);
+  assert.deepEqual(r.sent,[],"long frames are not a full line");
+  run(7,75);
+  assert.deepEqual(r.sent,[],"seven late ones may still be a long frame");
+  run(1,75);
   assert.deepEqual(r.sent,negotiated?["slow"]:[]);
-  r.sample(600,80);r.sample(1200,75);
-  assert.equal(r.sent.length,+negotiated,"700 ms cooldown includes its boundary");
-  r.sample(1300,75);
+  run(6,80);
+  assert.equal(r.sent.length,+negotiated,"700 ms cooldown");
+  run(1,80);
   assert.equal(r.sent.length,2*negotiated,"sustained delay sends another request");
-  r.sample(4200,300);r.sample(4300,300);
+  t+=2900;run(8,300);
   assert.equal(r.sent.length,2*negotiated,"after a long silence accept a new baseline");
-  r.sample(4400,365);r.sample(4500,365);
+  run(8,365);
   assert.equal(r.sent.length,3*negotiated);
-  r.q.readyState="closed";r.sample(5400,400);
+  r.q.readyState="closed";run(8,400);
   assert.equal(r.sent.length,3*negotiated);
-  assert.equal(r.worlds.length,16,"feedback must not consume world packets");
+  assert.equal(r.worlds.length,72,"feedback must not consume world packets");
   r.p.stop();
 }
 

@@ -598,18 +598,18 @@
      and it goes out there: what the street and its people take after that (forty ms on a busy
      host) is not waited for. What moves him later in the frame (a throw, an aircraft, a push)
      is told at the end of it, as is a frame that was not said at the beginning. */
-  let spoke = -1, begun = -1, begunX = 0, begunZ = 0, later = false;
+  let spoke = false, begun = false, begunX = 0, begunZ = 0, later = false;
   const ownPlace = function (P) { return P.driving && P._vehicle && P._vehicle.pos || P.pos; };
   if (CBZ.onUpdate) CBZ.onUpdate(11.9, function (dt) {
     const P = CBZ.player; if (!net.active || !P || g.mode !== "city") return;
-    const o = ownPlace(P); begun = CBZ.now; begunX = o.x; begunZ = o.z;
+    const o = ownPlace(P); begun = true; spoke = false; begunX = o.x; begunZ = o.z;
     if (!later && !P._aircraft) speak(dt);
   });
   if (CBZ.onAlways) CBZ.onAlways(52.1, function (dt) {
     if (!net.active || g.mode !== "city") return;
-    const P = CBZ.player, o = P && ownPlace(P), first = later || begun !== CBZ.now || !!P._aircraft;
-    later = !!o && begun === CBZ.now && Math.hypot(o.x - begunX, o.z - begunZ) > 0.004;
-    if (spoke !== CBZ.now || spoke === undefined) { if (first || later) speak(first ? dt : 0); }
+    const P = CBZ.player, o = P && ownPlace(P), first = later || !begun || !!P._aircraft, said = begun && spoke;
+    later = !!o && begun && Math.hypot(o.x - begunX, o.z - begunZ) > 0.004; begun = false;
+    if (!said) { if (first || later) speak(first ? dt : 0); }
     else if (saidLast && !!saidLast.dead !== !!P.dead) sendHealth();
   });
   function speak(dt) {
@@ -633,7 +633,7 @@
     }
     sendAcc = sendAcc >= interval ? Math.min(sendAcc - interval, interval) : 0;
     if (g.state !== "playing" && g.state !== "paused") return;
-    spoke = CBZ.now; publishState(loading);
+    spoke = true; publishState(loading);
   }
   function publishState(loading) {
     const m = ownState(), now = performance.now();
