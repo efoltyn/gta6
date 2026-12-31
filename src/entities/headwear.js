@@ -2660,18 +2660,22 @@
   const PRESSED = new WeakMap(), LID = new WeakMap(); let _beside = null;
   // the inner side of a hat's part from HC, a hair's breadth in: what lies under it ends there
   function lidMap(g) {
-    let M = LID.get(g); if (M) return M;
-    M = new Float32Array(SA * SE).fill(Infinity); const at = g.userData.parts, ix = g.index.array;
+    if (!LID.has(g)) { if (CBZ.cutFirst) CBZ.cutFirst(() => lidMap(g), () => lidSteps(g)); toEnd(lidSteps(g)); }
+    return LID.get(g);
+  }
+  function* lidSteps(g) {
+    const M = new Float32Array(SA * SE).fill(Infinity); const at = g.userData.parts, ix = g.index.array;
     if (at) { for (const r in at) if (r !== "inside" && r !== "tail") sphRaster(M, g.attributes.position.array, ix.subarray(at[r][0], at[r][0] + at[r][1]), false); } else sphRaster(M, g.attributes.position.array, ix, false);
     for (let i = 0; i < M.length; i++) M[i] -= 0.0012;
+    yield;
     // out from its edges what lies there may rise, half as much again as it is away
     if (!_beside) { _beside = []; for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) if (i || j) _beside.push([i, j, Math.hypot(i, j) * PI / SE]); }
-    const R = Float32Array.from(M); for (let j = 5; j < SE * 0.55; j++) for (let i = 0; i < SA; i++) { const r = R[j * SA + i]; if (!(r < Infinity)) continue; for (const [a, b, w] of _beside) { const k = (j + b) * SA + ((i + a) % SA + SA) % SA, q = r + Math.max(0, w * r - 0.002) * 1.5; if (q < M[k]) M[k] = q; } }
-    LID.set(g, M); return M;
+    const R = Float32Array.from(M); for (let j = 5; j < SE * 0.55; j++) { if (j % 8 === 0) yield; for (let i = 0; i < SA; i++) { const r = R[j * SA + i]; if (!(r < Infinity)) continue; for (const [a, b, w] of _beside) { const k = (j + b) * SA + ((i + a) % SA + SA) % SA, q = r + Math.max(0, w * r - 0.002) * 1.5; if (q < M[k]) M[k] = q; } } }
+    LID.set(g, M);
   }
   // over: below the chin it hangs over what is worn, instead of under it
   function pressBeard(g, hat, over) {
-    let W = PRESSED.get(g); if (!W) PRESSED.set(g, W = new WeakMap()); let o = W.get(hat); if (o) return o; if (CBZ.cutFirst) CBZ.cutFirst(() => pressBeard(g, hat, over));
+    let W = PRESSED.get(g); if (!W) PRESSED.set(g, W = new WeakMap()); let o = W.get(hat); if (o) return o; if (!LID.has(hat)) lidMap(hat); if (CBZ.cutFirst) CBZ.cutFirst(() => pressBeard(g, hat, over));
     const M = lidMap(hat), P = g.attributes.position.array.slice(); let any = false;
     for (let i = 0; i < P.length; i += 3) {
       const x = P[i] - HC[0], y = P[i + 1] - HC[1], z = P[i + 2] - HC[2], r = Math.hypot(x, y, z), top = sphGet(M, P[i], P[i + 1], P[i + 2], false), base = top - 0.014, f = over ? sm01((P[i + 1] + 0.01) / 0.03) : 1; if (!(r > base) || !f) continue;

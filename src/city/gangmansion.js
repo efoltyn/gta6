@@ -344,7 +344,7 @@
     for (const c of C) if (cansee(c[0], c[1], hyp(c[0] - P.x, c[1] - P.z))) return;
     for (const c of C) if (c[3]) c[3].t = (CBZ.now || 0) + 6000;                    // (promised for a few seconds: his car is on its way there)
     p.live = true; p.ready = false; p.men = []; p.cars = []; p.Q = [];
-    C.forEach(function (o, i) { p.Q.push(function () { p.cars[i] = wheels(p, i, o[0], o[1], o[2]); }); });
+    C.forEach(function (o, i) { p.Q.push(function () { p.cars[i] = wheels(p, i, o[0], o[1], o[2]); }, function () { const c = p.cars[i]; return !!c && !!c._deferred && carOk(c) && !!CBZ.cityCarLookReady && !CBZ.cityCarLookReady(c.model); }); });      // (its look is made a piece at a time before anybody sits in it)
     if (C.length) crewOf(p).slice(0, Math.max(KIND[p.kind].his ? 0 : 1, crewOf(p).length - p.gone)).forEach(function (r, i) { const H = {}; p.Q.push(function () { return mint(p, r, i, H); }); });
     p.Q.push(function () { bossIn(p, ps); });
   }
