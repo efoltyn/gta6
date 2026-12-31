@@ -1512,10 +1512,11 @@
   };
   // These temporary planes used to allocate 720 bytes per piece for every
   // house built. Lease the work arrays exclusively across yields. Retain at
-  // most one normal-sized set, never the high-water mark of a whole city.
+  // most one normal-sized set, never the high-water mark of a whole city, and
+  // weakly: it goes when no house has been built for a while.
   let planeScratch = null;
   function planes(n) {
-    const cached = planeScratch;
+    const cached = planeScratch && planeScratch.deref();
     if (cached && cached.cap >= n) {
       planeScratch = null;
       cached.faces.fill(0, 0, n * 84);
@@ -1721,7 +1722,8 @@
       if (tired()) { yield 0; tired(true); }
       K = key.subarray(0, W).sort(); yield* sweep();
     }
-    if (scratch.cap <= 2048 && (!planeScratch || planeScratch.cap < scratch.cap)) planeScratch = scratch;
+    const kept = planeScratch && planeScratch.deref();
+    if (scratch.cap <= 2048 && (!kept || kept.cap < scratch.cap)) planeScratch = new WeakRef(scratch);
     return moved;
   };
 

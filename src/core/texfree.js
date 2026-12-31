@@ -931,7 +931,7 @@
     if (!h) {
       const a = im.data;
       if (!ArrayBuffer.isView(a) || a.byteLength < 2048) return;
-      h = { array: a, itemSize: 1, version: 0 };
+      h = { array: a, itemSize: im.width ? Math.max(1, a.length / (im.width * im.height * (im.depth || 1)) | 0) : 1, version: 0 };      // (numbers a dot: like lies beside like)
       if (!CBZ.held.after(h, true)) return;
       Object.defineProperty(im, "data", {
         configurable: true, enumerable: true,
