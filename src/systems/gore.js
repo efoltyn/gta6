@@ -5646,10 +5646,37 @@
     const Q = new Uint32Array(n); Q.set(dbQ); dbQ = Q;
     const O = new Uint16Array(n); O.set(dbO); dbO = O;
   }
+  /* Whose owner is gone leaves the book: a street that is let go and comes again is a new street with new boxes, and the old
+     ones stood here for good, each time he drove through. Looked at before a root is written down, done when a quarter is dead. */
+  function dbLetGo() {
+    const live = dbOwners.map(function (w) { const o = w && w.deref ? w.deref() : w; return !!o; });
+    let keep = 0; for (let i = 0; i < dbN; i++) if (live[dbO[i]]) keep++;
+    if (dbN - keep < 1024 || (dbN - keep) * 4 < dbN) return;
+    const to = []; let k = 0;
+    for (let i = 0; i < dbOwners.length; i++) if (live[i]) { to[i] = k; dbOwners[k] = dbOwners[i]; dbOwnT[k] = dbOwnT[i]; dbOwnShown[k] = dbOwnShown[i]; k++; }
+    dbOwners.length = dbOwnT.length = dbOwnShown.length = k;
+    let n = 512; while (n < keep) n *= 2;
+    const B = new Float32Array(n * 6), O = new Uint16Array(n); dbGrid.clear(); k = 0;
+    for (let i = 0; i < dbN; i++) {
+      if (!live[dbO[i]]) continue;
+      B.set(dbB.subarray(i * 6, i * 6 + 6), k * 6); O[k] = to[dbO[i]]; dbFile(k++, B);
+    }
+    dbB = B; dbO = O; dbQ = new Uint32Array(n); dbN = keep;
+  }
+  function dbFile(i, B) {
+    const b = i * 6, ix1 = Math.floor(B[b + 3] / DB_CELL), iz1 = Math.floor(B[b + 5] / DB_CELL);
+    for (let ix = Math.floor(B[b] / DB_CELL); ix <= ix1; ix++) for (let iz = Math.floor(B[b + 2] / DB_CELL); iz <= iz1; iz++) {
+      const k = dbKey(ix, iz), L = dbGrid.get(k);
+      if (L) L.push(i); else dbGrid.set(k, [i]);
+    }
+  }
+  // (the jail's root stays when the jail goes: core/prisonlazy.js)
+  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { const R = CBZ.prisonRoot; for (let i = 0; i < dbOwners.length; i++) { const w = dbOwners[i], o = w && w.deref ? w.deref() : w; if (o) for (let q = o; q; q = q.parent) if (q === R) { dbOwners[i] = null; break; } } dbLetGo(); });
   // (it may stop between two of the root's own parts: config.js CBZ.steps)
   const inSteps = CBZ.steps || function (gen) { return function () { const it = gen.apply(this, arguments); let r; do r = it.next(); while (!r.done); return r.value; }; };      // (a page without config.js: in one go)
   CBZ.goreNoteStatics = inSteps(function* (root) {
     if (!root || !root.traverse) return 0;
+    dbLetGo();
     const cap = Math.round(CBZ.qScale ? CBZ.qScale(12000, 40000) : 24000);
     const isRef = CBZ.colliderRefHas, refs = new Set();                 // (whose box is it: physics.js)
     if (!isRef) { const C = CBZ.colliders || []; for (let i = 0; i < C.length; i++) { const r = C[i] && C[i].ref; if (r) refs.add(r); } }
@@ -5705,14 +5732,7 @@
       const b = dbN * 6;
       dbB[b] = x0; dbB[b + 1] = y0; dbB[b + 2] = z0; dbB[b + 3] = x1; dbB[b + 4] = y1; dbB[b + 5] = z1;
       dbO[dbN] = oi; dbQ[dbN] = 0;
-      const ix0 = Math.floor(x0 / DB_CELL), ix1 = Math.floor(x1 / DB_CELL);
-      const iz0 = Math.floor(z0 / DB_CELL), iz1 = Math.floor(z1 / DB_CELL);
-      for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
-        const k = dbKey(ix, iz);
-        let L = dbGrid.get(k);
-        if (!L) { L = []; dbGrid.set(k, L); }
-        L.push(dbN);
-      }
+      dbFile(dbN, dbB);
       dbSeen.add(o);
       dbN++; added++;
     };

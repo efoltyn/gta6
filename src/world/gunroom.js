@@ -788,9 +788,9 @@
       const BLACK_LID = { kind: "ballistic", variant: "swat", color: 0x1b1d1f };
       const OD_LID = { kind: "ballistic", color: 0x4c5135 };
       const RIOT = { kind: "riot", color: 0x14161b };
-      yield; AK.hungCarrier(bin, 19.25, 1.80, -1.40, E, TAC);
+      yield* AK.carrierSteps(TAC); AK.hungCarrier(bin, 19.25, 1.80, -1.40, E, TAC);
       yield; AK.hungCarrier(bin, 19.25, 1.80, -2.30, E, TAC);
-      yield; AK.hungCarrier(bin, 19.25, 1.80, -3.20, E, OLIVE);
+      yield* AK.carrierSteps(OLIVE); AK.hungCarrier(bin, 19.25, 1.80, -3.20, E, OLIVE);
       // the helmet shelf over them: a 32 cm steel shelf on four gussets
       const SP = new AK.Pen(bin, null, true), SHC = 0x4a525c, SY = 2.12;
       SP.box(19.41, SY - 0.01, -2.30, 0.32, 0.02, 2.7, 0x5d6670);        // deck
