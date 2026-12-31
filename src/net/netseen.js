@@ -281,6 +281,8 @@
       activeRound = round(m.id, seq, x, y, z);
     }
     hearing++;
+    // (it went off while his line was down: the walls are open, but he was not there to be hurt)
+    const safe = g.invuln; if (m.late) g.invuln = 1;
     try {
       if (m.k === "stuck") { if (CBZ.contactBreach) CBZ.contactBreach(x, y, z, o); }
       else if (m.k && CBZ.detonate) {
@@ -297,7 +299,7 @@
         }
       }
       else if (CBZ.cityExplosion) { if (y != null) o.y = y; CBZ.cityExplosion(x, z, o); }
-    } finally { const r = activeRound; activeRound = null; hearing--; requestOrConfirm(r); }
+    } finally { if (m.late) g.invuln = safe; const r = activeRound; activeRound = null; hearing--; requestOrConfirm(r); }
   });
 
   // ---- in-flight bomb drops (visual only on remotes; "boom" syncs impact) ------

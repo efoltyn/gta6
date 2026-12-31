@@ -215,8 +215,9 @@
   }
 
   CBZ.netRemoteActor = function (id) { return remotes.get(id) || null; };
-  CBZ.netRemoteTargets = function (out) {
-    for (const R of remotes.values()) if (R.group && !R.dead && !R.driving && !R.loading) out.push(R);
+  // (seated: also who sits in a car, where his body is. For a bullet, not for a fist or a door)
+  CBZ.netRemoteTargets = function (out, seated) {
+    for (const R of remotes.values()) if (R.group && !R.dead && !R.loading && (!R.driving || seated && !R.fly && R._npcAttached)) out.push(R);
     return out;
   };
   // EVERY remote (incl. drivers) — collisions, mow-downs, voice positioning
@@ -350,7 +351,7 @@
     if (R.loading && !m.ld) R.way.clear();                 // (he is in: from here on)
     R.loading = !!m.ld;
     R.clock.heard(m.n);
-    const heard = performance.now();
+    const heard = R.heardAt = performance.now();
     if (!R.measure) R.measure = heard + 700;
     else if (heard > R.measure && !R.loading) { R.measure = heard + 1500 + 700 * net.players.size; net.sendEv({ e: "airtime", to: R.id, d: Math.round(R.clock.baseline()) }); }
     R._lastFoot = m.p;
@@ -486,6 +487,7 @@
 
   net.on("leave", function (m) {
     const R = remotes.get(m.id);
+    m.way = R && !R.fly ? R.carWay.last() : null;            // (his car stays where it was: net/networld.js)
     if (R) { dropRig(R); dropCar(R); dropTag(R); remotes.delete(m.id); }
   });
   net.on("_offline", function () {
@@ -694,12 +696,23 @@
     }
   }
 
+  let lookedAt = 0;
+  // (his car goes with him: he is at its wheel)
+  function hideRide(R, away) {
+    if (away && R._carProxy && R._carProxy._proxy && CBZ.carInstances) CBZ.carInstances.release(R._carProxy);
+    R.carVis.visible = !away;
+  }
   if (CBZ.onAlways) CBZ.onAlways(46.2, function (dt) {
     if (!net.active || g.mode !== "city" || remotes.size === 0) return;
     airUntil = 0;
     const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
+    const now = performance.now(), slept = now - lookedAt > 1000; lookedAt = now;
     for (const R of remotes.values()) {
       if (!net.players.has(R.id)) continue;
+      // Not a word for half a minute: he stands there no longer (his seat in the room is kept). With his next word he does again.
+      if (slept) R.heardAt = Math.max(R.heardAt, now - 1000);          // (it was I who was away)
+      if (!R.loading && now - R.heardAt > 30000) R.loading = true;
+      if (R.driving && R.carVis && R.gone !== R.loading) hideRide(R, R.gone = R.loading);
       const t = R.clock.time();
       // --- on foot ---
       if (!R.driving) {

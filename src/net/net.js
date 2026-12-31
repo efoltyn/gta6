@@ -180,6 +180,7 @@
     return roomsLoading;
   }
 
+  let last = null;                    // how I came into the room I am in
   function attach(sock, opts) {
     net.roomEpoch = (net.roomEpoch || 0) + 1;
     net.ws = sock;
@@ -208,7 +209,8 @@
     };
     sock.onclose = function () {
       if (net.ws !== sock) return;                 // (an old line: I am on another one)
-      const was = net.active;
+      const was = net.active, guest = net.guest(), hosted = net.hostId;
+      const others = Array.from(net.players.keys()), me = net.id;
       net.active = false;
       net.direct = false;
       net.feat = [];
@@ -216,7 +218,12 @@
       net.players.clear();
       net.joining = null;
       emit(net._handlers, "_offline", { was: was });
-      if (was && CBZ.city && CBZ.city.note) CBZ.city.note("Disconnected from server, world is now local", 4);
+      if (!was || net.leaving) return;
+      const gone = sock.room && sock.gone;
+      // (his page was loaded again: his people are with us in a moment. Otherwise the town is mine from here)
+      if (guest && gone !== "new") ownTown();
+      if (gone) comeBack(sock.code, gone, others.filter(function (id) { return id !== hosted && id < me; }).length);
+      else if (CBZ.city && CBZ.city.note) CBZ.city.note("You are on your own now", 4);
     };
     /* A ROOM KNOWS WHY IT FAILED and a WebSocket does not — the spec hands an
        error event with nothing in it. So the true sentence rides on the
@@ -226,21 +233,37 @@
     sock.onerror = function () { refused(opts, sock.reason || "Connection failed."); };
   }
 
+  /* THE ROOM GOES ON. Its host has gone (his page was closed, killed, or not heard of for half a
+     minute): whoever is still here plays on where he stands with what he has, and takes the
+     room up under the same letters, the one who came first before the rest. Who comes back
+     by the link finds it, the old host too: then he is a guest in it. */
+  function comeBack(code, gone, rank) {
+    const o = Object.assign({}, last, { url: "room:" + code + (gone === "new" || rank ? ":back" : gone === "taken" ? "" : ":host:back"), first: gone !== "new", again: true });
+    let tries = 0;
+    const inTown = function () { return g.mode === "city" && (g.state === "playing" || g.state === "paused"); };
+    o.onError = function () {
+      if (gone === "new" && ++tries === 1) ownTown();                  // (not there after all)
+      o.first = true; if (tries < 20) setTimeout(go, 3000);
+    };
+    function go() { if (!net.active && !net.joining && !net.leaving && inTown()) net.connect(o); }
+    setTimeout(go, gone === "new" ? 0 : 300 + rank * 5000);
+  }
+
   function refused(opts, why) { net.joining = null; if (opts && opts.onError) opts.onError(why); }
 
   net.rooms = loadRooms;
   net.connect = function (opts) {
     opts = opts || {};
-    net.joining = opts.first ? "host" : "guest";
+    net.joining = opts.first ? "host" : "guest"; last = opts; net.leaving = false;
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     const url = opts.url || proto + "//" + location.host + "/ws";
-    net.name = opts.name || "Stranger";
+    net.name = opts.name || "Stranger"; net.url = url;
     net.role = opts.role || "civ";
     if (/^(room|near):/i.test(url)) {
       loadRooms().then(function (R) {
         attach(R.open(url, {
           onCode: opts.onCode, name: net.cleanName(opts.name), onRoster: opts.onRoster,
-          maxPlayers: opts.maxPlayers, roomName: opts.roomName,
+          maxPlayers: opts.maxPlayers, roomName: opts.roomName, token: opts.token,
         }), opts);
       }).catch(function (e) {
         refused(opts, "Rooms are unavailable: " + e.message);
@@ -252,7 +275,8 @@
     attach(sock, opts);
   };
 
-  net.disconnect = function () { if (net.ws) try { net.ws.close(); } catch (e) {} };
+  // (from here on nobody brings him back: he goes himself, or was put out)
+  net.disconnect = function () { net.leaving = true; if (net.ws) try { net.ws.close(); } catch (e) {} };
 
   const lastN = new Map();
   function handle(m, opts) {
@@ -266,6 +290,7 @@
         net.serverWorld = m.world || (m.server && m.server.world) || null;
         net.active = true;
         net.joining = null;
+        if (opts && opts.again && net.guest()) leaveTown();
         lastN.clear(); // A new room can reuse IDs with a different clock.
         saidLast = null; saidLoading = true; lastPos = null; lastH = null; confirmStop = false;
         net.players.clear();
@@ -278,7 +303,9 @@
         emit(net._handlers, "deny", m);
         // A reliable room dismissal is final even if the browser misses
         // the remote DataChannel close callback.
-        if (net.active && net.ws?.code) net.disconnect();
+        if (net.active && net.ws?.code) {
+          if (m.over) { net.ws.gone = "left"; net.ws.close(); } else net.disconnect();
+        }
         break;
       case "join":
         m.name = net.cleanName(m.name);
@@ -319,10 +346,31 @@
   // around the players — fresh population, everyone keeps their position.
   function becomeHost() {
     if (g.mode !== "city" || g.state === "title") return;
-    emit(net._handlers, "_clearPuppets", {});
-    if (CBZ.spawnCityPeds) try { CBZ.spawnCityPeds(CBZ.CITY.peds); } catch (e) { console.error(e); }
-    if (CBZ.spawnCityTraffic) try { CBZ.spawnCityTraffic(CBZ.CITY.traffic); } catch (e) { console.error(e); }
+    ownTown();
     if (CBZ.city && CBZ.city.note) CBZ.city.note("You are now the world host", 3.5);
+  }
+  // Whatever he sits in stays under him while the street is made anew.
+  function keepSeat(f) {
+    const c = CBZ.player && CBZ.player.driving && CBZ.player._vehicle, was = c && c._persist;
+    if (c) c._persist = true;
+    try { f(); } catch (e) { console.error("[net] town", e); } finally { if (c) c._persist = was; }
+  }
+  // the people and the cars are mine: the ones I was shown go, and my own town fills
+  function ownTown() {
+    if (g.mode !== "city" || g.state === "title") return;
+    emit(net._handlers, "_clearPuppets", {});
+    const c = CBZ.player && CBZ.player._vehicle; if (c) c._netOwned = false;
+    keepSeat(function () { if (CBZ.cityPopulate) CBZ.cityPopulate(); });
+  }
+  // and the other way: another's people walk here now
+  function leaveTown() {
+    if (g.mode !== "city" || g.state === "title") return;
+    const c = CBZ.player && CBZ.player.driving && CBZ.player._vehicle; if (c) c._netOwned = true;
+    keepSeat(function () {
+      if (CBZ.clearCityPeds) CBZ.clearCityPeds();
+      if (CBZ.clearCityCops) CBZ.clearCityCops();
+      if (CBZ.clearCityCars) CBZ.clearCityCars();
+    });
   }
 
   /* ---- WHERE THE OTHERS ARE NOW ------------------------------------------
@@ -611,7 +659,8 @@
     // where on him, in his own terms, and which round: the hole is where it went in, on every machine
     const cal = w.key === "shotgun" ? 1.6 : Math.max(0.6, Math.min(2, (w.damage || 30) / 34)), round = { c: Math.round(cal * 100) / 100, k: w.key };
     const contact = hit.bodyPoint || hit.point;
-    if (contact && a.group) round.p = net.onBody(a, contact);
+    // (a seated player's group is placed in his car, not in the world: no mark is better than one beside him)
+    if (contact && a.group && !(a._npcAttached && a.netKind === "player")) round.p = net.onBody(a, contact);
     if (hit.thru != null) round.sh = 1;                            // (through his shield already: it is not asked again)
     if (a.netKind === "player") {
       if (!hit.head && hit.vitalZone) round.zone=hit.vitalZone;
@@ -726,9 +775,9 @@
 
   // ---- hitscan target list (consumed by fpsmode.findActorHit) --------------
   const _targets = [], _aiTargets = [];
-  net.targetList = function () {
+  net.targetList = function (seated) {
     _targets.length = 0;
-    if (CBZ.netRemoteTargets) CBZ.netRemoteTargets(_targets);
+    if (CBZ.netRemoteTargets) CBZ.netRemoteTargets(_targets, seated);
     if (CBZ.netPuppetTargets) CBZ.netPuppetTargets(_targets);
     return _targets;
   };

@@ -517,7 +517,7 @@
     const y = Number.isFinite(p.y) && Math.abs(p.y) < 1e5 ? p.y : (CBZ.floorAt?.(p.x, p.z) || 0);
     P.pos.set(p.x, y, p.z);
     P.vy = 0;
-    if (localRun()) {
+    if (localRun() || /:back$/.test(CBZ.net?.url || "")) {                 // (back in his room after the page was killed: as hurt as he was)
       if (Number.isFinite(p.hp) && p.hp > 0) P.hp = Math.min(p.hp, P.maxHp || 200);
       if (Number.isFinite(p.heat) && p.heat > 0) {
         g.heat = p.heat;

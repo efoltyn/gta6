@@ -294,7 +294,7 @@
           const others = [];
           players.forEach(function (q) { if (q.id !== p.id) others.push({ id: q.id, name: q.name, role: q.role, look: q.look, body: q.body }); });
           send(p, {
-            t: "welcome", id: p.id, hostId: hostId, feat: FEAT, direct: !!opts.direct, stateBytes: conn.stateBytes || undefined, eventBytes: conn.eventBytes || undefined, duelBytes: conn.duelBytes || undefined, rideBytes: conn.rideBytes || undefined, stateGroup: conn.stateGroup || undefined,
+            t: "welcome", id: p.id, hostId: hostId, feat: FEAT, direct: !!opts.direct, stateBytes: conn.stateBytes || undefined, eventBytes: conn.eventBytes || undefined, duelBytes: conn.duelBytes || undefined, rideBytes: conn.rideBytes || undefined, again: conn.again || undefined, stateGroup: conn.stateGroup || undefined,
             server: {
               name: info.name, motd: info.motd, tags: info.tags,
               maxPlayers: maxPlayers, feat: FEAT,
@@ -403,7 +403,7 @@
         players.clear();
         hostId = null;
         closing.forEach(function (p) {
-          try { p.conn.send(JSON.stringify({ t: "deny", reason: reason || "The room closed." })); } catch (e) {}
+          try { p.conn.send(JSON.stringify({ t: "deny", over: 1, reason: reason || "The room closed." })); } catch (e) {}
           try { p.conn.close(true); } catch (e) {}
         });
       },
@@ -677,17 +677,19 @@
     if (shot) m.l[0][1] = gun; else m.k = gun;
     return JSON.stringify(m);
   }
-  function pair(firm, quick, take, canPack, congested, canDuel) {
-    let heard = false, n = 0, tries = 0, stopped = false; const got = new Set(), order = [];
+  const memory = function () { return { n: 0, through: 0, ahead: new Set(), got: new Set(), order: [], caps: null }; };
+  function pair(firm, quick, take, canPack, congested, canDuel, said) {
+    // (numbers of actions outlive a line: the copy sent again on the next one is known here)
+    said = said || memory();
+    let heard = false, tries = 0, stopped = false; const got = said.got, order = said.order, ahead = said.ahead;
     const hello = function () { if (tries++ < 40) quick(heard ? "ok" : "hi"); if (heard || tries >= 40) { clearInterval(timer); } };
     const timer = setInterval(hello, 250); hello();
     // Old games treat the prefix as an opaque ID. Only pack after seeing
     // the peer advertise support in metadata or one of its own event IDs.
-    let packs = false, pending = null, through = 0;
+    let packs = false, pending = null;
     // A delayed ordered copy can arrive thousands of shots after quick.
     // Keep only IDs ahead of a gap. If the two lines diverge
     // by an entire window, wait for firm rather than evicting live IDs.
-    const ahead = new Set();
     const one = function (s, ordered) {
       if (s.charCodeAt(0) !== 33) return take(s);                       // "!"
       const i = s.indexOf("|");
@@ -703,16 +705,16 @@
       }
       if (id > 0 && Number.isSafeInteger(id)) {
         packs = true;
-        if (id <= through || ahead.has(id)) return;
-        if (id - through > 4096) {
+        if (id <= said.through || ahead.has(id)) return;
+        if (id - said.through > 4096) {
           if (!ordered) return;
           // A failed send can leave a permanent gap. Firm is ordered,
           // except that a tracer can follow its hit in the same message.
-          through = id - 2;
-          for (const n of ahead) if (n <= through) ahead.delete(n);
+          said.through = id - 2;
+          for (const n of ahead) if (n <= said.through) ahead.delete(n);
         }
         ahead.add(id);
-        while (ahead.delete(through + 1)) through++;
+        while (ahead.delete(said.through + 1)) said.through++;
       } else {
         // Pre-packing peers use opaque IDs.
         if (got.has(k)) return;
@@ -751,7 +753,7 @@
         if (action) {
           const join = pending && action === 2 && /"e":"(pvp|hit)"/.test(s);
           const duel = small && canDuel && canDuel() && (action === 1 || /"e":"pvp"/.test(s)) && packDuel(s);
-          s = "!p" + (++n) + "|" + (duel || (small ? packEvent(s) : s));
+          s = "!p" + (++said.n) + "|" + (duel || (small ? packEvent(s) : s));
           if (join && s.length + pending.length < 900) {
             s += "\n" + pending; pending = null;
           } else if (pending) flush();
@@ -1540,7 +1542,7 @@
 
   /* A PeerJS connection with its second channel. "negotiated": both ends make it under one
      number, so PeerJS, which takes every announced channel for a connection, never sees it. */
-  function twoLines(c, take, guest, takeWorld) {
+  function twoLines(c, take, guest, takeWorld, seat) {
     // The guest advertises in PeerJS metadata. The owner acknowledges in
     // welcome, so a new guest joining an older room keeps sending strings.
     const history = guest || c.metadata?.rowHistory === 1 ? rowHistory() : null;
@@ -1574,6 +1576,8 @@
         try { q.send("slow"); } catch (_) {}
       }
     }
+    const caps = guest && seat && seat.said.caps;           // (what he said he reads when we first met)
+    if (caps) { compact = caps.stateBytes === 1; events = caps.eventBytes === 1; duels = caps.duelBytes === 1; rides = caps.rideBytes === 1; feedback = caps.stateGroup === 1; }
     const pending = [];
     // On a new burst the relay has neither an acknowledged baseline nor
     // delay feedback yet. Amortize headers until the first round trips.
@@ -1658,7 +1662,7 @@
     }
     const P = pair(function (s) {
       if (meta && G.CBZ.net?.tune?.metaBytes !== false) s = packMeta(s, c.metadata.metaSeed === 1) || s;
-      try { c.send(s); } catch (e) {}
+      if (seat) seat.put(s); else try { c.send(s); } catch (e) {}
     }, function (s, batch, cache) {
       if (!q || q.readyState !== "open") return false;
       const isWorld = s.charCodeAt(6) === 119 && s.startsWith('{"t":"world"');
@@ -1698,10 +1702,14 @@
           duels = welcome.duelBytes === 1;
           rides = welcome.rideBytes === 1;
           feedback = welcome.stateGroup === 1;
+          if (seat) seat.met(welcome);
         } catch (_) {}
       }
+      // (a blast from while the line was down: the wall is open, nobody is hurt by it now)
+      if (seat && seat.late && s.startsWith("{") && /"e":"boom"/.test(s)) s = '{"late":1,' + s.slice(1);
       take(s);
-    }, () => events, congested, () => duels && G.CBZ.net?.tune?.duelBytes !== false);
+    }, () => events, congested, () => duels && G.CBZ.net?.tune?.duelBytes !== false, seat && seat.said);
+    if (seat) { const firm = P.firm; P.firm = function (s) { if (seat.hear(s)) firm(s); }; }
     if (duels) P.duelBytes = 1;
     if (events) P.eventBytes = 1;
     if (groups) P.stateGroup = 1;
@@ -1741,6 +1749,7 @@
       };
       q.binaryType = "arraybuffer";
       q.onmessage = function (e) {
+        if (seat) seat.heard();
         if (!guest && typeof e.data === "string") {
           if (history && e.data.startsWith("$w")) { history.ack(e.data); return; }
           if (poses && e.data.startsWith("$s")) { poses.ack(e.data); return; }
@@ -1801,6 +1810,134 @@
       else close();
     };
     return P;
+  }
+
+  /* ONE SEAT, WHATEVER LINE LEADS TO IT. A phone that is locked, goes from Wi-Fi to the
+     mobile net or stands in a lift loses its line; its player is still in the room. So the
+     seat is kept and he comes back to it by a new line: the same number, the same place, nobody
+     else hears of it. What must not be lost (a car given, a wall gone, words) is counted by
+     both ends, kept until the other says he has it, and said again on the next line. What only
+     mattered at the moment (a shot, a blow) is not said late.
+       "$a12"            I have twelve of yours (once a second: that also says the line lives)
+       "$late" "$now"    what stands between them is old
+       "-"               one there was that nobody needs any more
+       "$new"            I do not know you (the page there was loaded again): come in anew
+     Only between two who both know this (metadata.seat, welcome.again); otherwise as before. */
+  const QUIET = 3000, SEAT_MS = 300000, HOST_MS = 30000, HELD_MAX = 4e6;
+  const PASSING = /"e":"(?:shots|shot|pvp|hit|nhurt|airgun|airtime|rocket|thrown|drop|burst|roundEnd|eye|rag|down|fall|sheet)"/;
+  const passing = function (s) {
+    if (s.charCodeAt(0) === 33) return !/"e":"(?:boom|blast)"/.test(s);          // "!": an action, packed or not
+    return PASSING.test(s) || /"e":"carReq"/.test(s) && !/"have":1/.test(s);
+  };
+  const clock = function () { return G.performance ? G.performance.now() : Date.now(); };
+  function takeSeat(take, guest, takeWorld, knows, ended) {
+    const out = [];                       // {s, t}: said, and not yet known to have come (t: when; long ago, if he was away)
+    let base = 0, sent = 0, held = 0;     // how many he has; how many this line was given
+    let got = 0, c = null, P = null, synced = true, at = clock(), silent = 0, tick = at, beat = at, over = false, aged = false;
+    const raw = function (s) { if (c) try { c.send(s); } catch (e) {} };
+    const away = function () { return !c || knows && clock() - at > QUIET; };
+    function heard() {
+      const was = away(); at = clock(); silent = 0;
+      if (was) pump();
+    }
+    function pump() {
+      if (over || !c || !synced || away()) return;
+      const now = clock();
+      while (sent < base + out.length) {
+        const e = out[sent++ - base], old = knows && now - e.t > QUIET;
+        if (old !== aged) { aged = old; raw(old ? "$late" : "$now"); }
+        raw(old && (passing(e.s) || loose(e.s)) ? "-" : e.s);
+      }
+      if (aged) { aged = false; raw("$now"); }
+      if (knows === false) { base = sent = 0; out.length = 0; held = 0; }      // (null: he has not said yet)
+    }
+    function end(why) {
+      if (over) return;
+      over = true; clearInterval(timer);
+      const old = P; if (old) old.close();
+      c = null; out.length = 0;
+      ended(why);
+    }
+    const seat = {
+      said: memory(), late: false, heard,
+      put: function (s) {
+        if (over) return;
+        out.push({ s, t: away() ? -Infinity : clock() }); held += s.length;
+        if (held > HELD_MAX) { end("lost"); return; }
+        pump();
+      },
+      // false: it was between the two seats, not for the game
+      hear: function (s) {
+        heard();
+        if (s.charCodeAt(0) === 36) {                                       // "$"
+          if (s === "$late" || s === "$now") seat.late = s === "$late";
+          else if (s === "$new") end("new");
+          else if (/^\$a\d+$/.test(s)) {
+            const n = +s.slice(2);
+            if (n < base || n > base + out.length) return false;
+            for (const e of out.splice(0, n - base)) held -= e.s.length;
+            base = n; if (sent < n) sent = n;
+            if (!synced) { synced = true; sent = n; pump(); }
+          }
+          return false;
+        }
+        got++;
+        return s !== "-";
+      },
+      met: function (welcome) {
+        seat.said.caps = welcome; knows = welcome.again === 1;
+        if (!knows) pump();
+      },
+    };
+    // Time asleep is not time without a word: a locked phone hears nothing and thinks nothing.
+    const timer = setInterval(function () {
+      const now = clock(); silent += Math.min(Math.max(0, now - tick), 500); tick = now;
+      if (!knows || over) return;
+      if (now - beat > 900) { beat = now; raw("$a" + got); }
+      if (silent > (guest ? HOST_MS : SEAT_MS)) end("lost");
+      else if (port.watch) port.watch(silent);
+    }, 250);
+    const port = {
+      use: function (line, again) {
+        const old = P;
+        c = line; if (old) old.close();                                    // (closing says so at once: c is the new one by then)
+        P = twoLines(line, take, guest, takeWorld, seat);
+        at = clock(); silent = 0; seat.late = aged = false;
+        if (again) { synced = false; raw("$a" + got); }
+        else for (const k of ["stateBytes", "eventBytes", "duelBytes", "rideBytes", "stateGroup"]) if (P[k]) port[k] = P[k];
+        if (P.sendWorld) port.sendWorld = function (m) { if (!away()) P.sendWorld(m); };
+      },
+      from: function (line, d) { if (line === c && !over) P.firm(typeof d === "string" ? d : JSON.stringify(d)); },
+      // said: he closed it himself. Otherwise the line is gone and he may come by another.
+      lost: function (line, said) {
+        if (line !== c || over) return;
+        if (said || !knows) { end("left"); return; }
+        c = null; P.stop();
+      },
+      send: function (s, batch, cache) {
+        if (over) return;
+        if (!away()) P.send(s, batch, cache);
+        else if (!loose(s) && !passing(s)) seat.put(s);
+      },
+      buffered: function () { return away() ? 0 : P.buffered(); },
+      compactReady: function () { return away() || P.compactReady(); },
+      line: function () { return c; },
+      silent: function () { return silent; },
+      close: function (drain) {
+        if (over) return;
+        over = true; clearInterval(timer); out.length = 0;
+        if (P) P.close(drain);
+      },
+    };
+    if (knows) port.again = 1;
+    return port;
+  }
+  // A line's own end is told from a line that broke: whoever closes says so while the way is still good.
+  function follow(c, port) {
+    let ice = ""; try { ice = c.peerConnection.iceConnectionState; } catch (e) {}
+    c.on("iceStateChanged", function (s) { ice = s; });
+    const gone = function () { port().lost(c, ice === "connected" || ice === "completed"); };
+    c.on("close", gone); c.on("error", function () { port().lost(c, false); });
   }
 
   // Optional guest-to-guest shortcut. Only the room owner introduces a pair.
@@ -2010,11 +2147,16 @@
 
   /* ============================================================ OPEN
      url forms:
-       room:CODE          join that room
-       room:CODE:host     create that room (a fresh code is rolled if taken)
-       room:host          create a room, roll the code
+       room:CODE             join that room
+       room:host             create a room, roll the code
+       room:CODE:host        create that room (a fresh code is rolled if taken)
+       room:CODE:host:back   hold that room again; if somebody holds it by now, join him
+       room:CODE:back        join it; if nobody holds it any more, hold it
      Returns the socket shape SYNCHRONOUSLY so net.js can attach its handlers
-     before anything arrives — every real event is deferred past that. */
+     before anything arrives — every real event is deferred past that.
+     sock.gone, when it goes down by itself:
+       "left"   the host closed the room       "lost"    nothing heard of him for half a minute
+       "new"    his page was loaded again      "taken"   (host) another holds the room by now */
   function open(url, opts) {
     opts = opts || {};
     if (/^near:/i.test(url)) return openNear(url, opts);
@@ -2022,14 +2164,20 @@
     const parts = String(url || "").split(":");
     parts.shift();                                     // "room"
     let code = cleanCode(parts[0] === "host" ? "" : parts[0] || "");
-    const asHost = parts.indexOf("host") > 0 || parts[0] === "host";
-    let peer = null, relay = null, handle = null;
-    let opened = false;
+    const asHost = parts.indexOf("host") > 0 || parts[0] === "host", back = parts.indexOf("back") > 0 && !!code;
+    let peer = null, relay = null, handle = null, pulse = null;
+    let opened = false, tried = "";
+    // (the broker gives a name back to whoever shows the token it was taken with: a page loaded again holds its room again)
+    const token = opts.token || newCode() + newCode() + newCode() + newCode();
     const timeout = setTimeout(function () {
-      if (!opened) sock._fail(asHost
+      if (!opened) sock._fail(tried || (asHost
         ? "Could not reach the room service to open a room. Check the connection and try again."
-        : "No room answered on code " + (code || "????") + ". Check the code, and check the owner still has the game open.");
-    }, opts.timeoutMs || 25000);
+        : "No room answered on code " + (code || "????") + ". Check the code, and check the owner still has the game open."));
+    }, opts.timeoutMs || (back ? 40000 : 25000));
+    const drop = function (p) { if (p) try { p.destroy(); } catch (e) {} };
+    let leave = null;                                  // (what is still going when it comes to nothing)
+    const fail = sock._fail;
+    sock._fail = function (why) { fail(why); if (leave) leave(); drop(peer); peer = null; };
 
     function done() { opened = true; clearTimeout(timeout); }
 
@@ -2044,84 +2192,161 @@
     /* ---- THE OWNER: a peer under a known id, the relay, and a loopback ---- */
     function startHost(Peer, tries) {
       if (!code || tries) code = newCode();
-      sock.code = code;
-      peer = new Peer("cbz-" + code, peerOpts());
-      peer.on("open", function () {
+      sock.code = code; sock.token = token;
+      const me = peer = new Peer("cbz-" + code, Object.assign(peerOpts(), { token: token }));
+      const seats = new Map();
+      let again = null, wait = 250;
+      // The broker is asked again slowly: offline, every try fails in the same millisecond.
+      function reach(now) {
+        clearTimeout(again);
+        again = setTimeout(function () {
+          if (peer !== me || sock.readyState === 3 || !me.disconnected) return;
+          wait = Math.min(8000, wait * 2);
+          try { me.reconnect(); } catch (e) {}
+        }, now ? 0 : wait);
+      }
+      me.on("open", function () {
+        wait = 250;
+        if (opened) return;                            // (the broker is back: the room was never gone)
         done();
-        sock.code = code;
         if (opts.onCode) try { opts.onCode(code); } catch (e) {}
         const own = serve(sock, opts.roomName || ("ROOM " + code), Object.assign({}, opts, { direct: true }));
         relay = own.relay; handle = own.handle;
+        // Slept: the line to the broker looks open and is dead, and nobody could come in or back.
+        let last = clock();
+        pulse = setInterval(function () { const now = clock(); if (now - last > 8000 && !me.disconnected) me.disconnect(); last = now; }, 1000);
+        if (G.addEventListener) G.addEventListener("online", wake);
       });
-      peer.on("connection", function (c) {
+      const wake = function () { wait = 250; if (me.disconnected) reach(true); else me.disconnect(); };
+      leave = function () { clearTimeout(again); clearInterval(pulse); if (G.removeEventListener) G.removeEventListener("online", wake); };
+      me.on("connection", function (c) {
         if (sock.readyState === 3) { c.close(); return; }
-        let h = null, w = null;
-        c.on("open", function () { if (!relay || w) return; w = twoLines(c, function (s) { if (h) h.message(s); }); h = relay.join(w); });
-        c.on("data", function (d) { if (w) w.firm(typeof d === "string" ? d : JSON.stringify(d)); });
-        const gone = function () { if (w) w.stop(); if (h) h.gone(); h = null; };
-        c.on("close", gone); c.on("error", gone);
+        let port = null;
+        c.on("open", function () {
+          if (!relay || port) return;
+          const m = c.metadata || {}, key = typeof m.seat === "string" && m.seat.length < 65 ? m.seat : "";
+          const known = key && seats.get(key);
+          if (known) { port = known; port.use(c, true); }
+          else if (key && m.again) {
+            try { c.send("$new"); } catch (e) {}
+            setTimeout(function () { try { c.close(); } catch (e) {} }, 1000);
+            return;
+          } else {
+            let h = null;
+            port = takeSeat(function (s) { if (h) h.message(s); }, false, null, !!key, function () { seats.delete(key); if (h) h.gone(); });
+            const close = port.close;                  // (put out by the relay: his key opens nothing any more)
+            port.close = function (drain) { seats.delete(key); close(drain); };
+            if (key) seats.set(key, port);
+            port.use(c); h = relay.join(port);
+          }
+          follow(c, function () { return port; });
+        });
+        c.on("data", function (d) { if (port) port.from(c, d); });
       });
-      peer.on("error", function (err) {
+      me.on("error", function (err) {
         const t = err && err.type;
-        if (t === "unavailable-id" && tries < 5) {
-          try { peer.destroy(); } catch (e) {}
-          startHost(Peer, tries + 1);                  // that code is taken; roll another
+        if (peer !== me) return;
+        if (t === "unavailable-id") {
+          if (opened) { sock.gone = "taken"; sock.close(); return; }
+          peer = null; drop(me);
+          if (back) startGuest(Peer);                  // somebody holds it: he is the one to join
+          else if (tries < 5) startHost(Peer, tries + 1);          // that code is taken; roll another
+          else sock._fail(brokerText(t, err));
           return;
         }
         if (t === "peer-unavailable") return;          // a guest that gave up: not our problem
-        if (!opened) sock._fail(brokerText(t, err));
+        if (!opened) { if (!back) sock._fail(brokerText(t, err)); else { peer = null; drop(me); setTimeout(function () { if (!peer && sock.readyState === 0) startHost(Peer, 0); }, 1500); } }
       });
-      peer.on("disconnected", function () {
+      me.on("disconnected", function () {
         /* THE BROKER DROPPED US, NOT THE PLAYERS. Existing DataChannels are
            peer-to-peer and keep running; only NEW joins need the broker, so
            reconnect quietly instead of tearing the room down. */
-        if (peer && sock.readyState !== 3) try { peer.reconnect(); } catch (e) {}
+        if (opened && peer === me && sock.readyState !== 3) reach(false);
       });
     }
 
-    /* ---- A GUEST: one DataConnection to the owner ---- */
+    /* ---- A GUEST: one DataConnection to the owner, and another when that one breaks ---- */
     function startGuest(Peer) {
       if (!code) { sock._fail("That's not a room code. It should be four letters and numbers."); return; }
       sock.code = code;
-      // PeerJS otherwise fetches a broker-assigned ID before opening its socket.
-      // Guest IDs never need to be human-readable or survive a reconnect.
-      const id = G.crypto && G.crypto.randomUUID ? "guest-" + G.crypto.randomUUID() : undefined;
-      peer = new Peer(id, peerOpts());
-      peer.on("open", function () {
-        const c = peer.connect("cbz-" + code, { reliable: true, metadata: { code: code, worldBytes: worldDecoder ? 1 : 0, worldRows: 1, worldFine: 1, rowHistory: 1, stateHistory: 1, metaSeed: 1, metaBytes: worldDecoder ? 1 : 0, stateBytes: 1, eventBytes: 1, duelBytes: 1, rideBytes: 1, stateGroup: 1 } });
-        let w = null;
-        c.on("open", function () {
-          done();
-          w = sock._lines = twoLines(c, function (s) { sock._in(s); }, true, sock._inObj);
-          sock.send = w.send;
-          if (G.RTCPeerConnection && c.peerConnection && c.peerConnection.getConfiguration) try {
-            const cfg = c.peerConnection.getConfiguration();
-            sock.links = shortcuts(sock, { iceServers: cfg.iceServers, iceTransportPolicy: cfg.iceTransportPolicy });
-          } catch (_) { /* A browser without readable ICE settings stays on the host route. */ }
-          Object.defineProperty(sock, "bufferedAmount", { get: w.buffered, configurable: true });
-          sock.close = function () { if (w) w.close(); finishGuest(); };
-          sock._up();
+      const key = newCode() + newCode() + newCode() + newCode() + newCode() + newCode();
+      let line = null, next = 0, wait = 600;
+      const port = takeSeat(function (s) { sock._in(s); }, true, sock._inObj, null, function (why) { sock.gone = why; finish(); });
+      function finish() {
+        port.close();
+        sock._down();
+        if (line) { line.stop(); line = null; }
+        if (G.removeEventListener) G.removeEventListener("online", online);
+        leave = null;
+        // Closing the DataConnection alone leaves the guest's signalling
+        // socket and keepalive running on every subsequent visit.
+        const old = peer; peer = null; drop(old);
+      }
+      function dial(first) {
+        // PeerJS otherwise fetches a broker-assigned ID before opening its socket.
+        // Guest IDs never need to be human-readable or survive a reconnect.
+        const id = G.crypto && G.crypto.randomUUID ? "guest-" + G.crypto.randomUUID() : undefined;
+        const p = new Peer(id, peerOpts());
+        let up = false, limit = 0;
+        const it = { stop: function () { clearTimeout(limit); if (line === it) line = null; if (p !== peer) drop(p); } };
+        const fail = function (why) {
+          if (up || !first) { if (line === it) { it.stop(); next = clock() + wait; wait = Math.min(4000, wait * 1.6); } return; }
+          if (opened || sock.readyState === 3) return;
+          if (back) { if (peer === p) { tried = why; peer = null; leave(); drop(p); startHost(Peer, 0); } }
+          else sock._fail(why);
+        };
+        if (first) peer = p;
+        line = it;
+        if (!first || back) limit = setTimeout(function () { fail("No room answered on code " + code + "."); }, 8000);
+        p.on("open", function () {
+          if (up || line !== it) return;
+          const c = p.connect("cbz-" + code, { reliable: true, metadata: { code: code, seat: key, again: first ? undefined : 1, worldBytes: worldDecoder ? 1 : 0, worldRows: 1, worldFine: 1, rowHistory: 1, stateHistory: 1, metaSeed: 1, metaBytes: worldDecoder ? 1 : 0, stateBytes: 1, eventBytes: 1, duelBytes: 1, rideBytes: 1, stateGroup: 1 } });
+          c.on("open", function () {
+            if (up || line !== it) return;
+            up = true; line = null; clearTimeout(limit);
+            if (!first) {
+              const old = peer; peer = p; wait = 600;
+              port.use(c, true); follow(c, function () { return port; });
+              drop(old);
+              return;
+            }
+            done();
+            port.use(c); follow(c, function () { return port; });
+            sock._lines = port; sock.silent = port.silent;
+            sock.send = port.send;
+            if (G.RTCPeerConnection && c.peerConnection && c.peerConnection.getConfiguration) try {
+              const cfg = c.peerConnection.getConfiguration();
+              sock.links = shortcuts(sock, { iceServers: cfg.iceServers, iceTransportPolicy: cfg.iceTransportPolicy });
+            } catch (_) { /* A browser without readable ICE settings stays on the host route. */ }
+            Object.defineProperty(sock, "bufferedAmount", { get: port.buffered, configurable: true });
+            sock.close = finish;
+            sock._up();
+          });
+          c.on("data", function (d) { port.from(c, d); });
+          c.on("error", function () {
+            // The broker brought the two together and no way from one to the other was found.
+            fail("These two connections won't reach each other directly. Put both on the same Wi-Fi, or switch one of them between Wi-Fi and mobile data, and join again.");
+          });
+          if (first) c.on("iceStateChanged", function (s) {
+            if (s === "checking") tried = "Room " + code + " answered, but these two connections won't reach each other directly. Put both on the same Wi-Fi, or switch one of them between Wi-Fi and mobile data, and join again.";
+          });
         });
-        c.on("data", function (d) { if (w) w.firm(typeof d === "string" ? d : JSON.stringify(d)); });
-        function finishGuest() {
-          if (w) { w.stop(); w = null; }
-          sock._down();
-          // Closing the DataConnection alone leaves the guest's signalling
-          // socket and keepalive running on every subsequent visit.
-          const old = peer; peer = null;
-          if (old) try { old.destroy(); } catch (e) {}
-        }
-        c.on("close", finishGuest);
-        c.on("error", function () { if (!opened) sock._fail("The room wouldn't let you in."); });
-      });
-      peer.on("error", function (err) {
-        const t = err && err.type;
-        if (t === "peer-unavailable") {
-          sock._fail("There's no open room " + code + ". If the owner closed their tab, the room's gone.");
-          return;
-        }
-        if (!opened) sock._fail(brokerText(t, err));
-      });
+        p.on("error", function (err) {
+          const t = err && err.type;
+          fail(t === "peer-unavailable"
+            ? "There's no open room " + code + ". If the owner closed their tab, the room's gone."
+            : brokerText(t, err));
+        });
+      }
+      // The old line stays until the new one speaks. If it wakes first, the new one is let go.
+      port.watch = function (silent) {
+        if (silent < 600 && port.line()) { if (line) line.stop(); wait = 600; next = 0; return; }
+        if ((silent > 1500 || !port.line()) && !line && clock() >= next) dial(false);
+      };
+      const online = function () { next = 0; if (opened && port.silent() > 400 && !line) dial(false); };
+      if (G.addEventListener) G.addEventListener("online", online);
+      leave = function () { leave = null; port.close(); if (line) line.stop(); if (G.removeEventListener) G.removeEventListener("online", online); };
+      dial(true);
     }
 
     function brokerText(t, err) {
@@ -2135,13 +2360,13 @@
 
     sock.close = function () {
       clearTimeout(timeout);
+      if (leave) leave();
       const draining = relay && relay.count() > 1;
       if (relay) { try { relay.closeAll("The room owner left."); } catch (e) {} relay = null; }
       if (handle) { try { handle.gone(); } catch (e) {} handle = null; }
       if (peer) {
         const old = peer; peer = null;
-        const destroy = function () { try { old.destroy(); } catch (e) {} };
-        if (draining) setTimeout(destroy, 240); else destroy();
+        if (draining) setTimeout(function () { drop(old); }, 240); else drop(old);
       }
       sock._down();
     };
@@ -2164,7 +2389,7 @@
     ALPHABET: ALPHABET,
   };
 
-  if (typeof module === "object" && module && module.exports) module.exports = Object.assign({ duelBytes: 1, packDuel, unpackDuel, eventBytes: 1, packEvent, unpackEvent, metaBytes: 1, packMeta, unpackMeta, stateHistory, rowHistory, packRows, unpackRows, packWorld, unpackWorld, packState, unpackState, packGroup, unpackGroup, twoLines, shortcuts }, API);
+  if (typeof module === "object" && module && module.exports) module.exports = Object.assign({ duelBytes: 1, packDuel, unpackDuel, eventBytes: 1, packEvent, unpackEvent, metaBytes: 1, packMeta, unpackMeta, stateHistory, rowHistory, takeSeat, packRows, unpackRows, packWorld, unpackWorld, packState, unpackState, packGroup, unpackGroup, twoLines, shortcuts }, API);
   G.CBZ = G.CBZ || {};
   G.CBZ.rooms = API;
 })(typeof globalThis !== "undefined" ? globalThis : this);
