@@ -91,6 +91,8 @@
     group = 0,
     index = 0,
     order = 0;
+  let maxTris = 0, maxCalls = 0, maxUploadKB = 0, maxMiss = 0;
+  let atPeakFaces = 0, atPeakBack = 0, atPeakOutside = 0;
   let over33 = 0,
     over66 = 0,
     packetGap = 0,
@@ -538,6 +540,8 @@
     } catch (_) {}
   }
   function resetStats() {
+    maxTris = maxCalls = maxUploadKB = maxMiss = 0;
+    atPeakFaces = atPeakBack = atPeakOutside = 0;
     sim = always = pieces = draw = jobs = peak = group = index = order = 0;
     over33 = over66 = packetGap = packets = shots = impacts = fallen = head = tasks = taskMs = 0;
     rtt = -1;
@@ -553,6 +557,18 @@
       log("title", status, state(C.game?.state), +!!C.bootComplete, +!!C.cardUp);
     }
   }
+  // Road vehicles expose planar velocity and a signed forward speed.
+  // Reserve -1 for an unavailable reading, including when on foot.
+  function roadSpeed(v) {
+    if (Number.isFinite(v?.vx) && Number.isFinite(v.vz)) return Math.hypot(v.vx, v.vz);
+    return Math.abs(v?.v ?? v?.speed);
+  }
+  function protectedHere(p) {
+    if (!p?.pos || !C.isSittingPresident) return -1;
+    try { return +!!C.isSittingPresident(p.pos.x,p.pos.z); } catch (_) { return -1; }
+  }
+  // Only fixed codes for charges related to impacts. Nothing entered by a player.
+  const charges = ["Leaving an Accident", "Vehicular Assault", "Vehicular Manslaughter"];
   function sample() {
     if (!enabled || document.hidden) return;
     const now = performance.now(),
@@ -573,7 +589,7 @@
       lastHealth = p.hp;
     }
     if (Number.isFinite(g?.wanted) && g.wanted !== lastWanted) {
-      if (lastWanted !== undefined) log("wanted", g.wanted, lastWanted);
+      if (lastWanted !== undefined) log("wanted", g.wanted, lastWanted, charges.indexOf(g.cityCrimeLabel), protectedHere(p));
       lastWanted = g.wanted;
     }
     const mode = p?._aircraft ? 3 : p?._boat ? 2 : p?.driving ? 1 : p?.dead ? 4 : 0;
@@ -600,6 +616,13 @@
       const geometry = C.held?.stats;
       const clothing = detail && C.clothingPages?.(), shelf = detail && C.cardShelf?.stats?.();
       put("frame", {
+        maxTris: num(maxTris),
+        maxCalls: num(maxCalls),
+        maxUploadKB: num(maxUploadKB),
+        maxMiss: num(maxMiss),
+        atPeakFaces: num(atPeakFaces),
+        atPeakBack: num(atPeakBack),
+        atPeakOutside: num(atPeakOutside),
         sim: num(sim),
         always: num(always),
         pieces: num(pieces),
@@ -644,6 +667,8 @@
               sentMB: num(geometry?.sentBytes / 1048576),
               stageMB: num(geometry?.stageBytes / 1048576),
               sharedMB: num(geometry?.reusedBytes / 1048576),
+              borrowMB: num(geometry?.borrowBytes / 1048576),
+              retired: num(geometry?.left || 0),
               buffers: num(pool?.buffers),
               decoded: num(pool?.decoded),
               opening: num(pool?.opening),
@@ -678,7 +703,8 @@
         x: num(p?.pos?.x / 10),
         z: num(p?.pos?.z / 10),
         y: num(p?.pos?.y),
-        speed: num(p?._vehicle?.speed),
+        speed: num(mode === 1 ? roadSpeed(p?._vehicle) : p?._vehicle?.speed),
+        protectedHere: protectedHere(p),
         hp: num(p?.hp),
         wanted: num(g?.wanted),
         people: num(C.cityPeds?.length),
@@ -844,6 +870,22 @@
     },
     timing(a, b, c, d, e) {
       if (!enabled) return;
+      // Runs immediately after draw(), including frames between samples.
+      // Read live counters directly. No stats object or extra log write per frame.
+      const r = C.renderer?.info?.render, pack = C.drawPack?.counters;
+      if (r) {
+        maxCalls = Math.max(maxCalls, r.calls || 0);
+        if (r.triangles > maxTris) {
+          maxTris = r.triangles;
+          atPeakFaces = pack?.crowdFaces || 0;
+          atPeakBack = pack?.backFaces || 0;
+          atPeakOutside = pack?.offscreenFaces || 0;
+        }
+      }
+      if (pack) {
+        maxUploadKB = Math.max(maxUploadKB, (pack.bytes || 0)/1024);
+        maxMiss = Math.max(maxMiss, pack.tableMiss || 0);
+      }
       sim = Math.max(sim, a);
       always = Math.max(always, b);
       pieces = Math.max(pieces, c);

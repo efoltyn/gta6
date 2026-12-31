@@ -109,8 +109,8 @@
       }
     }
     // the whole of it: B bytes, numbers of b bytes, st of them a corner
-    function whole(p, B, b, st) {
-      const d = new Uint8Array(B);
+    function whole(p, B, b, st, scratch) {
+      const d = scratch || new Uint8Array(B);
       const W = b === 4 ? new Int32Array(d.buffer) : b === 2 ? new Int16Array(d.buffer) : null;
       for (let i = 0, w = 0; w < B; i++, w += CHUNK) {
         const stride = p[i][0], n = Math.min(CHUNK, B - w);
@@ -188,6 +188,32 @@
     h._cbzWas = Z; Z.v = h.version; Z.at = tick(); was.push(h);
     S.opened++; S.openMs += performance.now() - t0;
     return a;
+  }
+  // Read-only inputs for a one-shot table upload. Each slot lasts until
+  // the next shape. Never attach scratch to a mesh or expose it to gameplay.
+  // Dynamic land cuts still take the normal mutable path.
+  const scratch = [];
+  S.borrowBytes = S.scratchBytes = 0;
+  function borrow(h, slot) {
+    const Z = h._cbzZ;
+    if (!Z || h._cbzCuts || slot < 0 || slot > 5) return open(h);
+    const B = Z.n * Z.T.BYTES_PER_ELEMENT;
+    const had = Z.r.deref();
+    if (had) return new Z.T(had, Z.o, Z.n);
+    if (Z.ready) {
+      const a = new Z.T(Z.ready);
+      forgetReady(Z); S.readied++; return a;
+    }
+    if (B > CHUNK * 6) return open(h);
+    let buf = scratch[slot];
+    if (!buf || buf.length < B) {
+      const size = Math.ceil(B / CHUNK)*CHUNK;
+      S.scratchBytes += size - (buf ? buf.length : 0);
+      scratch[slot] = buf = new Uint8Array(size);
+    }
+    S.borrowBytes += B;
+    PACKER.whole(Z.p, B, Z.T.BYTES_PER_ELEMENT, Z.st, buf);
+    return new Z.T(buf.buffer, 0, Z.n);
   }
   // opened for the card and for nobody else (core/instcull.js, from inside three's upload): it is packed as it was
   const was = [];
@@ -594,8 +620,11 @@
     return !(x._cbzMetV % 1) && idle > (M.tight ? 450 : 900) || M.tight > 1 && idle > 1800;
   }
   const flags = (g) => { for (const k in g.attributes) if (g.attributes[k]) g.attributes[k]._cbzUploaded = false; if (g.index) g.index._cbzUploaded = false; };
-  function leave(d, idle) {
+  function leave(d, idle, duplicateAge) {
     const a = d.a, g = d.g, o = d.o, K = d.k;
+    // Only a superseded copy can be retired early. Keep the full delay
+    // for a pool, its transform, the original index and ordinary meshes.
+    if (idle <= 300 && (o || !g || a._cbzPack || !(g._cbzStands?.length || g._cbzListed))) return false;
     if (a._cbzSheet) return false;                                             // (core/drawpack.js: every set that moves has its places in it)
     if (o) {
       const own = a === o.instanceMatrix || a === o.instanceColor, seen = o._cbzMetV >= turn - 1;
@@ -618,20 +647,26 @@
       if (!g._cbzBack && !(tick() - g._cbzBackAt < 1800) && CBZ.batchQueueEvict && !here(a) && g.attributes.position && g.attributes.position._cbzUploaded) { g._cbzBack = true; CBZ.batchQueueEvict(g, function () { const n = a._cbzOn; return !!n && tick() - n.at > 600; }, function () { g._cbzBack = false; if (d.a && CBZ.geoReuploadable(g)) { K.forget(g); flags(g); } }, function () { g._cbzBack = false; g._cbzBackAt = tick(); }); }      // (it did not come back, or somebody looked at it: again in half a minute)
       return false;
     }
-    const now = tick(); for (const k in g.attributes) { const n = g.attributes[k]._cbzOn; if (n && now - n.at < 300) return false; }      // (corners it shares with one that is drawn)
+    const now = tick(), delay = twice ? duplicateAge : 300;
+    const index = g.index && g.index._cbzOn;
+    if (index && now - index.at < delay) return false;
+    for (const k in g.attributes) { const n = g.attributes[k]._cbzOn; if (n && now - n.at < delay) return false; }      // (corners it shares with one that is drawn)
     if (CBZ.drawPack && CBZ.drawPack.let) CBZ.drawPack.let(g);
     K.forget(g); flags(g); S.left = (S.left || 0) + 1; if (twice) S.twice = (S.twice || 0) + 1; else if (g._cbzMetV >= turn - 1 && g._cbzMetO && !g._cbzAway) { g._cbzAway = true; behind.push(g); }
     for (const k in g.attributes) if (plain(g.attributes[k])) after(g.attributes[k], true); if (g.index && plain(g.index)) after(g.index, true);      // (whoever keeps it on a shelf of his own keeps it packed)
     return true;
   }
-  function sweep() {
-    const now = tick();
-    for (let n = Math.min(list.length, 160), off = 0; n > 0 && off < 6 && list.length; n--) {
+  function sweep(underLoad) {
+    // At 15 FPS the old late-frame path checked 160 buffers per 12
+    // frames. One pass over 9,000 buffers could take 45 seconds.
+    const now = tick(), delay = M.tight ? 90 : 300;
+    const max = underLoad ? 3 : 6;
+    for (let n = Math.min(list.length, underLoad ? 128 : 160), off = 0; n > 0 && off < max && list.length; n--) {
       if (at >= list.length) at = 0;
       const d = list[at];
       if (!d.a) { list[at] = list[list.length - 1]; list.pop(); continue; }
       at++;
-      const idle = now - d.at; if (idle > 300 && leave(d, idle)) off++;
+      const idle = now - d.at; if (idle > delay && leave(d, idle, delay)) off++;
     }
   }
   /* BEFORE HE HAS TURNED ALL THE WAY. What left the card though it stands is sent again when the eye has come within forty degrees
@@ -742,8 +777,8 @@
     // (behind the card there is time: the first round is done before he sees anything, and the number is known from the start)
     if (play) walk(performance.now() + (CBZ.cardUp ? 6 : late ? 0.15 : 0.5), CBZ.cardUp ? 400 : 128);
     if (play) others(CBZ.cardUp ? 400 : 200);      // (thirty thousand of them: round in five seconds)
+    if (play && (M.tight || !late || !(waited % 12))) sweep(late);
     if (late && play && (helped || freshB < BACKLOG / 2) && (++waited % (M.tight ? 2 : 3))) return;
-    if (play && (!late || !(waited % 12))) sweep();
     if (!helped) work(t0 + (CBZ.cardUp ? 8 : late ? (M.tight ? 1 : 0.2) : M.tight ? 2.5 : fresh.length ? 1.6 : 1));
     S.packMs += performance.now() - t0;
   }
@@ -753,7 +788,7 @@
     const by = {}; for (const d of list) { if (!d.a) continue; const x = d.o || d.g; if (x && x._cbzMet >= turn - 1) continue; const k = x ? x.name || (d.o ? "pool" : "shape") + " " + (d.g && d.g.type || "") : "?"; const e = by[k] || (by[k] = [0, 0, k]); e[0] += d.size / 1048576; e[1]++; }
     return Object.values(by).sort(function (a, b) { return b[0] - a[0]; }).slice(0, 40);
   }
-  CBZ.held = { stats: S, open: open, after: after, rest: rest, want: want, coming: coming, asItWas: asItWas, frame: frame, all: all, put: put, card: function () { return { decoded: readyBytes / 1048576, opening: opening / 1048576, mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576, queued: queue.length / 2, flying: flying / 1048576, worker: !!hand, coming: behind.length + roots.length }; }, strays: strays,
+  CBZ.held = { stats: S, open: open, borrow: borrow, after: after, rest: rest, want: want, coming: coming, asItWas: asItWas, frame: frame, all: all, put: put, card: function () { return { decoded: readyBytes / 1048576, opening: opening / 1048576, mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576, queued: queue.length / 2, flying: flying / 1048576, worker: !!hand, coming: behind.length + roots.length }; }, strays: strays,
     // every array of corners alive, by what keeps it open: MB and how many
     census: function () {
       const R = {}, put = function (k, b) { const e = R[k] || (R[k] = [0, 0]); e[0] += b / 1048576; e[1]++; };

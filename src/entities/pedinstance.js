@@ -1354,6 +1354,7 @@
     im.renderOrder = p.order;
     im.frustumCulled = false;         // the pool spans the whole street
     im.matrixAutoUpdate = false;      // root is identity; nothing to compose
+    im.userData.pedPool = true;
     im.name = "pedinst:" + p.key.slice(0, 8);
     // Allocate instanceColor NOW (setColorAt sizes it off this.count) and
     // seed it WHITE — see the crowd.js black/white-pop note in the header.

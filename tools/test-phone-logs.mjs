@@ -47,7 +47,10 @@ function page(game, reloaded = false, firstSession = session) {
         stats: { geometryBytes: 100 * 1048576, bufferBytes: 88 * 1048576, bufferPeak: 67 * 1048576,
           sentBytes: 70 * 1048576, stageBytes: 4 * 1048576, reusedBytes: 8 * 1048576 },
       },
-      player: { driving: true, pos: { x: 50, z: 89, y: 20 } },
+      renderer: { info: { render: { calls: 747, triangles: 1128968 } } },
+      drawPack: { counters: { crowdFaces: 500000, backFaces: 64000, offscreenFaces: 12500, bytes: 2048, tableMiss: 9 } },
+      isSittingPresident: (x,z) => x === 50 && z === 89,
+      player: { driving: true, _vehicle: {vx:-3, vz:4}, pos: { x: 50, z: 89, y: 20 } },
       game: { state: "playing", cityOrigin: "president" },
     },
     location: { origin: "https://efoltyn.github.io", pathname: "/gta6/" + game + ".html" },
@@ -144,8 +147,11 @@ for (const game of ["frontier", "gang-city"]) {
   assert.equal(boots[1].discarded, -1);
   assert(boots[1].e >= 10);
   const snap = logs.find((r) => r.event === "sample" && r.id === boots[0].id);
+  assert.deepEqual([snap.speed, snap.protectedHere], [5, 1]);
   assert.deepEqual([snap.bufLive, snap.mb, snap.arrays, snap.card], [61, -1, -1, -1]);
   const frame = logs.find((r) => r.event === "frame" && r.id === boots[0].id);
+  assert.deepEqual([frame.maxTris, frame.maxCalls, frame.atPeakFaces, frame.atPeakBack, frame.atPeakOutside, frame.maxUploadKB, frame.maxMiss],
+    [1128968,747,500000,64000,12500,2,9]);
   assert.deepEqual([frame.geoMade, frame.bufMade, frame.bufPeak, frame.sentMB, frame.stageMB, frame.sharedMB],
     [100, 88, 67, 70, 4, 8]);
   assert.deepEqual(

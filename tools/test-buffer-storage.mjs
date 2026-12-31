@@ -76,3 +76,27 @@ for (let rep = 0; rep < 15; rep++) {
   assert.equal(C.held.stats.stageBytes, initial);
 }
 console.log({ checked, planar, delta, mixed, sent: C.held.stats.sentBytes, allocated: initial });
+
+// Synchronous table reads reuse scratch space; a subsequent body, terrain
+// edit or context restoration must still see an independent exact source.
+const snapshots = [];
+for (let i=0; i<6; i++) snapshots.push(job(i&1 ? Int16Array : Float32Array, 16501+i, i+1));
+sendOff(1500000);
+takeBack();
+for (const [h] of snapshots) h._cbzZ.r = {deref:()=>undefined};
+const scratch = snapshots.map(([h],i)=>C.held.borrow(h,i));
+const created = C.held.stats.scratchBytes;
+for (const [i,[h,expected]] of snapshots.entries()) {
+  assert.deepEqual(scratch[i],expected);
+  assert.equal(h._cbzArr,null);
+  assert(h._cbzZ);
+  scratch[i].fill(9);
+  assert.deepEqual(C.held.borrow(h,i),expected);
+}
+assert.equal(C.held.stats.scratchBytes,created);
+for (const [i,[h,expected]] of snapshots.entries()) {
+  const restored=C.held.open(h);
+  assert.deepEqual(restored,expected);
+  assert.notEqual(scratch[i].buffer,restored.buffer);
+}
+console.log('Six scratch slots and immutable compressed sources passed');
