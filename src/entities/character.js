@@ -2114,8 +2114,9 @@
   /* A NEAR FACE IS ONE PERSON'S OWN, with all it can do: a megabyte on the card,
      some 300 KB here. Whoever turned about in a crowd had twenty of them a second
      cut again, each one he had just seen. The card keeps the last FACES_DRAWN that
-     were seen; here they stay up to FACE_BYTES, those longest unseen go first. */
-  const PHONE = CBZ.deviceClass === "phone", NEAR_FACES = new Map(), FACES_DRAWN = PHONE ? 14 : 40, FACE_BYTES = (PHONE ? 28 : 96) * 1048576, clockMs = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+     were seen; here they stay up to FACE_BYTES (a rally of 140 fits), those
+     longest unseen go first. */
+  const PHONE = CBZ.deviceClass === "phone", NEAR_FACES = new Map(), FACES_DRAWN = PHONE ? 14 : 40, FACE_BYTES = (PHONE ? 44 : 96) * 1048576, clockMs = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
   let faceLook = 0;
   function nearFace(id) {
     let E = NEAR_FACES.get(id); if (E) return E;
@@ -2147,6 +2148,7 @@
     }
     return n;
   }
+  CBZ.facesHeld = () => { let n = 0, d = 0; for (const E of NEAR_FACES.values()) { n += E.bytes < 0 ? faceBytes(E) : E.bytes; if (E.drawn) d++; } return { faces: NEAR_FACES.size, drawn: d, mb: n / 1048576 }; };
   function faceSeen() { const E = this.geometry && this.geometry._cbzFace; if (E) { E.seen = clockMs(); E.drawn = true; } }
   /* The skin of a head. tier: 0 near, 1 far, 2 middle; shade: what his life has
      painted into it: 1 a day's growth on the jaw (men only), 2 hard living, 3 that

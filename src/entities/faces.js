@@ -471,12 +471,14 @@
   }
   // rest: [P, Q]; ways: the same for each of DO. The neck's three come first in every moving part, so one influence is one thing everywhere; its two for a turn stand last, on the skin alone
   const PACKED = CBZ.deviceClass === "phone", delta = PACKED ? headDelta : (a) => attr(a, 3);
+  const SKULL = new THREE.Sphere(new THREE.Vector3(0, -0.12, 0.02), 0.62);
   function moving(g, rest, ways, neck, turn) {
     const n = rest[0].length;
     const zero = delta(new Float32Array(n)), mp = neck || [zero, zero, zero], mn = [zero, zero, zero];
     const sub = (a, b) => { for (let i = 0; i < n; i++) a[i] -= b[i]; return delta(a); };
     for (const w of ways) { mp.push(sub(w[0], rest[0])); mn.push(sub(w[1], rest[1])); }
     if (turn) for (const t of turn) { mp.push(delta(t[0])); mn.push(delta(t[1])); }
+    if (!g.boundingSphere) g.boundingSphere = SKULL.clone();      // (three measures what has none, and reads every expression in full for it: brows and lashes come and go with the head)
     g.morphTargetsRelative = true; g.morphAttributes.position = mp; g.morphAttributes.normal = mn; return g;
   }
   // the neck's three: how far each point under the chin goes with a nod, a tilt, a lift; its base stays in the body. on(i): it is the neck's
@@ -527,7 +529,7 @@
     G.computeBoundingBox(); G.computeBoundingSphere(); return boxed(G, true);
   }
   // (systems/wounds.js seats a mark on the head's box, warlord/outfits.js asks its width: honest for the skull; the nose, the ears and the neck stand out of it)
-  function boxed(G, still) { G.parameters = { width: 0.60, height: 0.60, depth: 0.60 }; if (!still) { G.boundingBox = new THREE.Box3(new THREE.Vector3(-0.32, -0.62, -0.34), new THREE.Vector3(0.32, 0.31, 0.42)); G.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -0.12, 0.02), 0.62); } return G; }
+  function boxed(G, still) { G.parameters = { width: 0.60, height: 0.60, depth: 0.60 }; if (!still) { G.boundingBox = new THREE.Box3(new THREE.Vector3(-0.32, -0.62, -0.34), new THREE.Vector3(0.32, 0.31, 0.42)); G.boundingSphere = SKULL.clone(); } return G; }
   const thickOf = (K) => (K.years > 1 ? 1 : (Math.imul(K.seed + 7, 2654435761) >>> 9) % 3);
   const eyePins = (g) => _pin["e" + g] || (_pin["e" + g] = { pins: pins(g, [[22, 121], [22, 124.4], [32, 119.2], [32, 128.4], [44, 121.4], [44, 126]]), nx: 2, ny: 1 });
   // the brows of a near face: hairs on a clear strip (their picture: hairs())
