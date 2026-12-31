@@ -295,7 +295,7 @@
           const others = [];
           players.forEach(function (q) { if (q.id !== p.id) others.push({ id: q.id, name: q.name, role: q.role, look: q.look, body: q.body }); });
           send(p, {
-            t: "welcome", id: p.id, hostId: hostId, feat: FEAT, direct: !!opts.direct, stateBytes: conn.stateBytes || undefined, eventBytes: conn.eventBytes || undefined, duelBytes: conn.duelBytes || undefined, rideBytes: conn.rideBytes || undefined, again: conn.again || undefined, stateGroup: conn.stateGroup || undefined,
+            t: "welcome", id: p.id, hostId: hostId, feat: FEAT, direct: !!opts.direct, pieces: 1, stateBytes: conn.stateBytes || undefined, eventBytes: conn.eventBytes || undefined, duelBytes: conn.duelBytes || undefined, rideBytes: conn.rideBytes || undefined, again: conn.again || undefined, stateGroup: conn.stateGroup || undefined,
             server: {
               name: info.name, motd: info.motd, tags: info.tags,
               maxPlayers: maxPlayers, feat: FEAT,
@@ -734,9 +734,11 @@
       one(s.slice(0, split), ordered);
       one(s.slice(split + 1), ordered);
     };
-    const retry = function (s) {
+    const retry = function (s, harm) {
       if (G.CBZ && G.CBZ.netTwice === false) return;
-      setTimeout(function () { if (!stopped) quick(s); }, 18);
+      const again = function () { if (!stopped) quick(s); };
+      setTimeout(again, 18);
+      if (harm) setTimeout(again, 85);                   // (a line that drops out does so for 30 to 90 ms; waiting for the sure one is 300)
     };
     const flush = function () {
       if (!pending) return;
@@ -744,7 +746,7 @@
       // Only an unpaired flash takes this path. On a saturated uplink
       // spare its third copy. All damage still gets the delayed retry.
       quick(s);
-      if (!congested || !congested()) retry(s);
+      if (!congested || !congested()) retry(s, /\n!/.test(s));
       firm(s);
     };
     return {
@@ -768,7 +770,7 @@
             pending = s; Promise.resolve().then(flush); return;
           }
           if (action !== 4) quick(s);
-          if (action < 3 || action === 4 && !(congested && congested())) retry(s);
+          if (action < 3 || action === 4 && !(congested && congested())) retry(s, action === 2);
         }
         firm(s);
       },
@@ -1817,7 +1819,7 @@
       if (seat && seat.late && s.startsWith("{") && /"e":"boom"/.test(s)) s = '{"late":1,' + s.slice(1);
       take(s);
     }, () => events, congested, () => duels && G.CBZ.net?.tune?.duelBytes !== false, seat && seat.said);
-    if (seat) { const firm = P.firm; P.firm = function (s) { if (seat.hear(s)) firm(s); }; }
+    if (seat) { const firm = P.firm; P.firm = function (s) { s = seat.hear(s); if (s) firm(s); }; }
     if (q && q.named) P.named = q.named;
     if (duels) P.duelBytes = 1;
     if (events) P.eventBytes = 1;
@@ -1935,6 +1937,12 @@
      Only between two who both know this (metadata.seat, welcome.again); otherwise as before. */
   const GONE_MS = 12000;                    // a host not heard of for so long, whom the broker does not know either
   const QUIET = 3000, SEAT_MS = 300000, HOST_MS = 30000, HELD_MAX = 4e6;
+  /* NOT ALL AT ONCE. The two channels share one line, and it takes only so much before the other end
+     has answered: 24 KB on the sure one (thirty countries, a street of new faces) kept every step and
+     shot off the line for half a second. So the sure one gets 24 bytes a ms, and a long word goes in
+     pieces ("$+" there is more of it, "$=" the last): a second for those 24 KB, and nobody waits. What
+     is more than that would carry in a second goes quicker: a town for one who is only coming in. */
+  const PIECE = 1000, STEADY = 24, AT_ONCE = 2000;
   const PASSING = /"e":"(?:shots|shot|pvp|hit|nhurt|airgun|airhit|airtime|rocket|thrown|drop|burst|roundEnd|eye|rag|down|fall|sheet)"/;
   const passing = function (s) {
     if (s.charCodeAt(0) === 33) return !/"e":"(?:boom|blast)"/.test(s);          // "!": an action, packed or not
@@ -1945,26 +1953,39 @@
     const out = [];                       // {s, t}: said, and not yet known to have come (t: when; long ago, if he was away)
     let base = 0, sent = 0, held = 0;     // how many he has; how many this line was given
     let got = 0, c = null, P = null, synced = true, at = clock(), silent = 0, tick = at, beat = at, over = false, aged = false, no = 0;
+    let part = 0, rate = STEADY, purse = AT_ONCE, paid = at, due = 0, wait = 0, heardPart = "";
+    const pieces = function () { return guest ? !!(seat.said.caps && seat.said.caps.pieces) : !!(c && c.metadata && c.metadata.pieces); };
     const raw = function (s) { if (c) try { c.send(s); } catch (e) {} };
     const away = function () { return !c || knows && clock() - at > QUIET; };
     function heard() {
       const was = away(); at = clock(); silent = 0;
       if (was) pump();
     }
-    function pump() {
+    function pump(waited) {
       if (over || !c || !synced || away()) return;
       const now = clock();
+      purse += (now - paid) * rate; paid = now;
+      if (!waited && !wait) purse = Math.min(AT_ONCE, purse);                         // (saved up while there was nothing to say; a sleepy timer is made up for)
       while (sent < base + out.length) {
-        const e = out[sent++ - base], old = knows && now - e.t > QUIET;
-        if (old !== aged) { aged = old; raw(old ? "$late" : "$now"); }
-        raw(old && (passing(e.s) || loose(e.s)) ? "-" : e.s);
+        if (purse <= 0) {
+          rate = Math.max(rate, due / 1000);
+          if (!wait) wait = setTimeout(function () { wait = 0; pump(true); }, 12);
+          return;
+        }
+        const e = out[sent - base], old = knows && now - e.t > QUIET;
+        if (!part && old !== aged) { aged = old; raw(old ? "$late" : "$now"); }
+        let s = old && !part && (passing(e.s) || loose(e.s)) ? "-" : e.s;
+        if (s.length - part > PIECE && pieces()) { s = "$+" + s.slice(part, part += PIECE); }
+        else { if (part) s = "$=" + s.slice(part); part = 0; sent++; due -= e.s.length; }
+        purse -= s.length; raw(s);
       }
+      rate = STEADY; due = 0;
       if (aged) { aged = false; raw("$now"); }
       if (knows === false) { base = sent = 0; out.length = 0; held = 0; }      // (null: he has not said yet)
     }
     function end(why) {
       if (over) return;
-      over = true; clearInterval(timer);
+      over = true; clearInterval(timer); clearTimeout(wait);
       const old = P; if (old) old.close();
       c = null; out.length = 0;
       ended(why);
@@ -1973,27 +1994,29 @@
       said: memory(), late: false, heard,
       put: function (s) {
         if (over) return;
-        out.push({ s, t: away() ? -Infinity : clock() }); held += s.length;
+        out.push({ s, t: away() ? -Infinity : clock() }); held += s.length; due += s.length;
         if (held > HELD_MAX) { end("lost"); return; }
         pump();
       },
-      // false: it was between the two seats, not for the game
+      // "": it was between the two seats, not for the game
       hear: function (s) {
         heard();
         if (s.charCodeAt(0) === 36) {                                       // "$"
+          if (s[1] === "+") { heardPart += s.slice(2); return ""; }
+          if (s[1] === "=") { s = heardPart + s.slice(2); heardPart = ""; got++; return s; }
           if (s === "$late" || s === "$now") seat.late = s === "$late";
           else if (s === "$new") end("new");
           else if (/^\$a\d+$/.test(s)) {
             const n = +s.slice(2);
-            if (n < base || n > base + out.length) return false;
+            if (n < base || n > base + out.length) return "";
             for (const e of out.splice(0, n - base)) held -= e.s.length;
-            base = n; if (sent < n) sent = n;
-            if (!synced) { synced = true; sent = n; pump(); }
+            base = n; if (sent < n) { sent = n; part = 0; }
+            if (!synced) { synced = true; sent = n; part = 0; due = held; pump(); }
           }
-          return false;
+          return "";
         }
         got++;
-        return s !== "-";
+        return s === "-" ? "" : s;
       },
       met: function (welcome) {
         seat.said.caps = welcome; knows = welcome.again === 1;
@@ -2013,7 +2036,7 @@
         const old = P;
         c = line; if (old) old.close();                                    // (closing says so at once: c is the new one by then)
         P = twoLines(line, take, guest, takeWorld, seat);
-        at = clock(); silent = 0; seat.late = aged = false;
+        at = clock(); silent = 0; seat.late = aged = false; heardPart = ""; part = 0;
         if (no && P.named) P.named(no);
         if (again) { synced = false; raw("$a" + got); }
         else for (const k of ["stateBytes", "eventBytes", "duelBytes", "rideBytes", "stateGroup"]) if (P[k]) port[k] = P[k];
@@ -2040,7 +2063,9 @@
       end,
       close: function (drain) {
         if (over) return;
-        over = true; clearInterval(timer); out.length = 0;
+        // (over for all: only the last word, that it is, counts now. Who goes himself leaves nothing unsaid.)
+        if (drain && sent < base + out.length) raw(out[out.length - 1].s); else { purse = Infinity; pump(); }
+        over = true; clearInterval(timer); clearTimeout(wait); out.length = 0;
         if (P) P.close(drain);
       },
     };
@@ -2412,7 +2437,7 @@
         if (!first || back) limit = setTimeout(function () { fail("No room answered on code " + code + "."); }, 8000);
         p.on("open", function () {
           if (up || line !== it) return;
-          const c = p.connect("cbz-" + code, { reliable: true, metadata: { code: code, seat: key, again: first ? undefined : 1, was: first && opts.was || undefined, worldBytes: worldDecoder ? 1 : 0, worldRows: 1, worldFine: 1, passes: 1, rowHistory: 1, stateHistory: 1, metaSeed: 1, metaBytes: worldDecoder ? 1 : 0, stateBytes: 1, eventBytes: 1, duelBytes: 1, rideBytes: 1, stateGroup: 1 } });
+          const c = p.connect("cbz-" + code, { reliable: true, metadata: { code: code, seat: key, again: first ? undefined : 1, was: first && opts.was || undefined, worldBytes: worldDecoder ? 1 : 0, worldRows: 1, worldFine: 1, passes: 1, pieces: 1, rowHistory: 1, stateHistory: 1, metaSeed: 1, metaBytes: worldDecoder ? 1 : 0, stateBytes: 1, eventBytes: 1, duelBytes: 1, rideBytes: 1, stateGroup: 1 } });
           c.on("open", function () {
             if (up || line !== it) return;
             up = true; line = null; clearTimeout(limit);

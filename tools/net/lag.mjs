@@ -2,7 +2,7 @@
 /* tools/net/lag.mjs — HOW LONG WHAT ONE DOES TAKES TO BE SO FOR THE OTHER, in the real game.
 
      node tools/net/live.mjs --hz 60 --line 50,20,2 --query mp=1 &       (wait for READY)
-     node tools/net/lag.mjs [--lines "25,10,1 50,20,2 80,40,4"] [--do foot,car,words] [--secs 20] [--json] [--raw FILE]
+     node tools/net/lag.mjs [--lines "25,10,1 50,20,2 80,40,4"] [--do foot,car,words] [--secs 20] [--json] [--raw FILE] [--pair guest,guest2]
      node tools/net/lag.mjs --read FILE                                   what --raw wrote down, judged again
 
    Both stand at the rally and strafe, stop, turn and shoot at each other; then both drive; words: the host
@@ -23,7 +23,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 const arg = (n, d) => { const i = process.argv.indexOf("--" + n); return i < 0 ? d : process.argv[i + 1]; };
 const PORT = arg("port", 18720), SECS = +arg("secs", 20), LINES = arg("lines", "25,10,1 50,20,2 80,40,4").split(" "), WHAT = arg("do", "foot,car").split(","), JSONOUT = process.argv.includes("--json");
 const ask = async (p, src) => { const r = await fetch(`http://localhost:${PORT}/${p}`, src == null ? {} : { method: "POST", body: src }); const t = await r.text(); if (!r.ok) throw new Error(p + ": " + t); try { return JSON.parse(t); } catch { return t; } };
-const both = (f) => Promise.all(["host", "guest"].map((w, i) => ask(w, typeof f === "function" ? f(i) : f)));
+const PAIR = arg("pair", "host,guest").split(",");       // (guest,guest2: what one guest is to the other, over the host)
+const both = (f) => Promise.all(PAIR.map((w, i) => ask(w, typeof f === "function" ? f(i) : f)));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- in the page: what is written down, once -----------------------------------
@@ -36,13 +37,13 @@ N._evHandlers.shots.push((m) => { if (m.flash === 1 && m.l[0][0] === 0) say("sho
 const said = N.onShot; N.onShot = function (o, at, w, s) { if (s && s.serial) say("fired", s.serial, L.pulled); return said.apply(this, arguments); };
 window.__sent = (c, d) => { if (L.on) L.queue.push([T(), c.label, d.length || d.byteLength, c.bufferedAmount]); };      // (live.mjs: before the page has taken send for itself)
 CBZ.always.push({ order: 99990, fn() {
-  if (!L.on) return; const P = CBZ.player, c = P.driving && P._vehicle, R = [...N.players.keys()].map((i) => CBZ.netRemoteActor(i))[0], a = c ? c.pos : P.pos, b = R && R.at;
+  if (!L.on) return; const P = CBZ.player, c = P.driving && P._vehicle, R = CBZ.netRemoteActor(L.him), a = c ? c.pos : P.pos, b = R && R.at;
   L.rows.push([performance.timeOrigin + CBZ.now, T(), a.x, a.z, b ? b.x : NaN, b ? b.z : NaN, c ? c.heading : 0]); L.work.push(CBZ.frameWorkMs || 0);
 } }); return 1;`;
 const FOOT = (i) => `CBZ.seatExit?.(); if (CBZ.player.driving) CBZ.cityExitVehicle?.();
 const P = CBZ.player, L = window.__lag, K = CBZ.keys, N = CBZ.net; await new Promise((r) => setTimeout(r, 900)); P.pos.set(773 + ${i ? 7 : -7}, CBZ.floorAt(773, -769) || .1, -769); CBZ.cityGiveWeapon("Rifle"); clearTimeout(L.a); clearTimeout(L.b); L.act = 1;
 L.keep = () => { P.maxHp = P.hp = 1e5; P.dead = false; P._death = null; P.ko = 0; CBZ.game.wanted = 0; CBZ.game.cityHolstered = false; CBZ.game._copStow = null; for (let k = 0; k < CBZ.fps.rounds.length; k++) CBZ.fps.rounds[k] = 30; if (!L.act) return;
-  const R = CBZ.netRemoteActor([...N.players.keys()][0]), at = R && R.at, c = CBZ.camera.position; if (at && !P.driving) { const dx = at.x - c.x, dy = at.y + 1.15 - c.y, dz = at.z - c.z; CBZ.cam.yaw = Math.atan2(-dx, -dz); CBZ.cam.pitch = -Math.atan2(dy, Math.hypot(dx, dz)); } };
+  const R = CBZ.netRemoteActor(L.him), at = R && R.at, c = CBZ.camera.position; if (at && !P.driving) { const dx = at.x - c.x, dy = at.y + 1.15 - c.y, dz = at.z - c.z; CBZ.cam.yaw = Math.atan2(-dx, -dz); CBZ.cam.pitch = -Math.atan2(dy, Math.hypot(dx, dz)); } };
 if (!L.kept) { L.kept = 1; CBZ.updaters.unshift({ order: -99, fn: () => L.keep && L.keep() }); }
 const go = () => { for (const k of ["w","a","s","d","shift"]) K[k] = false; if (!L.act) return; const off = P.pos.z + 769, u = Math.random(); if (Math.abs(off) > 6) K[(off > 0) === ${i ? "false" : "true"} ? "a" : "d"] = true; else if (u < .4) K.a = true; else if (u < .8) K.d = true; if (Math.random() < .4) K.shift = true; L.a = setTimeout(go, 350 + Math.random() * 900); };
 const fire = () => { if (!L.act) return; L.pulled = L.T(); try { CBZ.fpsFire(true); CBZ.fpsFire(false); } catch (e) {} L.b = setTimeout(fire, 180 + Math.random() * 160); };
@@ -85,11 +86,11 @@ function judge(me, him) {                                                  // me
 }
 if (arg("read")) { const d = JSON.parse(readFileSync(arg("read"))); for (const [n, a, b] of [["host seen by guest", d.host, d.guest], ["guest seen by host", d.guest, d.host]]) { const o = judge(a, b); console.log(n); for (const k of ["total", "land", "wire", "seen", "told", "people", "move", "late", "off", "over", "work"]) if (o[k].length) console.log("  " + k.padEnd(8), q3(o[k]).s, " n " + o[k].length); } process.exit(0); }
 const all = []; let warm = 15000;                                       // (the first seconds of a page are its loading, not its play)
-await both(EAR); await ask("host", `CBZ.game.elapsed`);
+await both(EAR); { const ids = await both("CBZ.net.id"); await both((i) => `window.__lag.him = ${ids[1 - i]}`); } await ask("host", `CBZ.game.elapsed`);
 for (const what of WHAT) for (const line of LINES) {
   await ask("line/" + line); await both(what === "car" ? CAR : what === "words" ? WORDS : FOOT); await wait(warm); warm = 3500; await ask("wire"); await both(`window.__lag.on = true`);
   await wait(SECS * 1000); const wire = await ask("wire"), [h, g] = await both(STOP); if (arg("raw")) writeFileSync(`${arg("raw")}-${what}-${line}.json`, JSON.stringify({ host: h, guest: g }));
-  for (const [name, a, b] of [["host seen by guest", h, g], ["guest seen by host", g, h]]) {
+  for (const [name, a, b] of [[`${PAIR[0]} seen by ${PAIR[1]}`, h, g], [`${PAIR[1]} seen by ${PAIR[0]}`, g, h]]) {
     const o = judge(a, b), R = { what, line, name }; for (const k of ["total", "wire", "seen", "land", "say", "told", "people", "move", "late", "off", "over", "work", "queue"]) R[k] = q3(o[k], k === "say" ? 2 : 0); R.words = {}; for (const k in o.words) R.words[k] = q3(o.words[k]); R.words.all = q3(Object.values(o.words).flat()); R.shots = o.shots; R.lost = o.lost; R.fps = +(a.rows.length / SECS).toFixed(0); all.push(R);
     if (!JSONOUT) { console.log(`${what}  line ${line}  ${name}  (${R.fps} pictures/s)`); const row = (n, k, u) => R[k].n && console.log(`   ${n.padEnd(26)} ${R[k].s.padStart(18)} ${u}   n ${R[k].n}`);
       row("shot > hit", "total", "ms"); row("  of it: till it lands", "land", "ms"); row("  of it: on the way", "wire", "ms"); row("shot > seen", "seen", "ms"); row("told where he is", "told", "ms"); row("told of the people", "people", "ms"); row("move > seen", "move", "ms"); row("late", "late", "ms"); row("off", "off", "cm"); row("over", "over", "cm"); row("frame", "work", "ms"); row("send", "say", "ms"); row("bytes not yet sent", "queue", "B"); for (const k in R.words) console.log(`   event ${k.padEnd(24)} ${R.words[k].s.padStart(18)} ms   n ${R.words[k].n}`); if (R.lost) console.log("   hits never heard: " + R.lost); }
