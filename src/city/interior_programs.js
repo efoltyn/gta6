@@ -10306,24 +10306,24 @@
     return OFFICE_LOTS;
   }
   function robberSpot(b, inD, lat) {
-    const p = CBZ.interiorDoorPost(b, inD, lat);
-    return p;
+    // (no shop has its floor clear at 4.2 m: the first of the two never came, and a man alone robbed nobody)
+    for (let k = 0; k < 4; k++) { const p = CBZ.interiorDoorPost(b, inD + k * 0.9, lat); if (p) return p; }
+    return null;
   }
-  CBZ.interiorRobbery = function (lot, opts) {
+  let robSoon = null;                                          // the robbery whose robbers are being made: ask again
+  CBZ.interiorRobbery = function (lot) {
     if (CFG.INTERIOR_LIFE_V1 === false || !CBZ.cityPostNpc) return null;
     if (ROBS.length >= robCap()) return null;
     const b = lot && lot.building;
     if (!b || !b.localDoor || lot.demolished) return null;
     for (let i = 0; i < ROBS.length; i++) if (ROBS[i].lot === lot) return null;
-    opts = opts || {};
-    const n = 1 + ((Math.random() < 0.45) ? 1 : 0);          // runtime FX, not a build path
-    const peds = [];
-    for (let i = 0; i < n; i++) {
-      const sp = robberSpot(b, 4.2 + i * 0.9, (i === 0 ? -1.1 : 1.3));
-      if (!sp) continue;
-      let ped = null;
-      try {
-        ped = CBZ.cityPostNpc(sp.x, sp.z, {
+    // (who they are and where they stand is settled once; they are made a piece at a time, and stand there together when both are)
+    let J = robSoon; if (!J || J.lot !== lot) {
+      J = robSoon = { lot: lot, who: [] };
+      const n = 1 + ((Math.random() < 0.45) ? 1 : 0);          // runtime FX, not a build path
+      for (let i = 0; i < n; i++) {
+        const sp = robberSpot(b, 4.2 + i * 0.9, (i === 0 ? -1.1 : 1.3)); if (!sp) continue;
+        J.who.push({ H: {}, x: sp.x, z: sp.z, o: {
           face: sp.face + Math.PI, src: "interior:robbery", archetype: "thug", kind: "thug",
           job: "armed robber", aggr: 0.9, nerve: 0.8, armed: true,
           weapon: i === 0 ? "Pistol" : "Shotgun", cash: 120 + ((Math.random() * 260) | 0),
@@ -10331,8 +10331,15 @@
           // challenge whoever comes at it. They are not hunting you — they are
           // busy, and that is what makes walking in your choice, not theirs.
           guard: { x: sp.x, z: sp.z },
-        });
-      } catch (e) { ped = null; }
+        } });
+      }
+    }
+    if (CBZ.cityPostAhead) { let all = true; for (const w of J.who) if (!CBZ.cityPostAhead(w.H, w.x, w.z, w.o)) all = false; if (!all) return null; }
+    robSoon = null;
+    const peds = [];
+    for (const w of J.who) {
+      let ped = null;
+      try { ped = (CBZ.cityPostSoon || function (H, x, z, o) { return CBZ.cityPostNpc(x, z, o); })(w.H, w.x, w.z, w.o); } catch (e) { ped = null; }
       if (!ped) continue;
       // the field every tactical surface reads (origins.js's `huntPlayer > 0`).
       // Explicitly ZERO: they are here for the till, not for you — which is
@@ -10416,6 +10423,7 @@
     if (CFG.INTERIOR_LIFE_V1 === false) return;
     if (!CBZ.game || CBZ.game.mode !== "city") return;
     if (ROBS.length) robberyTick(dt || 0);
+    if (robSoon) { const J = robSoon; if (!CBZ.interiorRobbery(J.lot) && robSoon === J && (J.t = (J.t || 0) + (dt || 0)) > 20) robSoon = null; }
     lifeAcc += dt || 0;
     if (lifeAcc < 2.5) return;
     lifeAcc = 0;
@@ -10451,7 +10459,7 @@
     // (b) very occasionally, a shop — or, more rarely, an office lobby — is
     // being robbed when you get there. ONE pool is chosen per tick and then
     // walked exactly as before, so the scan cost profile is untouched.
-    if (ROBS.length >= robCap()) return;
+    if (robSoon || ROBS.length >= robCap()) return;
     if (Math.random() > 0.06) return;                          // ~1 chance / 42 s
     const offices = officeLots();
     const useOffice = !!(offices && offices.length) && Math.random() < 0.22;
@@ -10468,7 +10476,7 @@
       if (d2 < 55 * 55 || d2 > 150 * 150) continue;
       if (CBZ.npcTransitionSafe && !CBZ.npcTransitionSafe(b.door.x, b.door.z)) continue;
       robScan = (robScan + k + 1) % pool.length;
-      if (CBZ.interiorRobbery(lot)) return;
+      if (CBZ.interiorRobbery(lot) || robSoon) return;
     }
     robScan = (robScan + SCAN) % pool.length;
   });

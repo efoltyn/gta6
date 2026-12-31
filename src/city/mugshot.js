@@ -353,6 +353,8 @@
     if (B.rend.compileAsync) {
       stand(); let linked = false; const ok = function () { linked = true; }; B.rend.compileAsync(B.scene, B.cam).then(ok, ok); yield WAIT;
       for (const t = clock(); !linked && clock() - t < 30000;) yield WAIT;
+      // (and asked for its uniforms, one program a step: the first draw asked them all, 80 ms of a beast's 134)
+      for (const p of (B.rend.info.programs || []).slice()) if (p.program && !p.cbzLinked) { try { p.getUniforms(); if (p.getAttributes) p.getAttributes(); p.cbzLinked = true; } catch (e) {} yield; }
     }
     stand(); draw(B, O);
     // (the picture is fetched when the card has drawn it, not waited for)

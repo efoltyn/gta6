@@ -288,11 +288,15 @@
      which of them hold a list now a tenth. Twice a piece, a piece a frame: of the four milliseconds a frame the town is built in,
      one and a half went here. The names are asked for where a job begins and where it ends, and once a second between: in play
      nobody makes a new one. What a known name holds is looked at every time.) */
+  // (nor at those that hold a function, a number or a word, nine in ten of them: none of these is a list a moment later. What is empty may be.)
   let allNames = null, allNamesAt = -1e9;
   function listsNow(part) {
-    const now = performance.now();
-    if (!part || CBZ.cardUp || !allNames || now - allNamesAt > 1000) { allNames = Object.keys(CBZ); allNamesAt = now; }
-    const out = []; for (const k of allNames) if (Array.isArray(CBZ[k]) && !OWN_BUSES[k]) out.push(k);
+    const now = performance.now(), out = [];
+    if (!part || CBZ.cardUp || !allNames || now - allNamesAt > 1000) {
+      const may = []; for (const k of Object.keys(CBZ)) { const v = CBZ[k]; if (v == null || typeof v === "object") may.push(k); }
+      allNames = may; allNamesAt = now;
+    }
+    for (const k of allNames) if (Array.isArray(CBZ[k]) && !OWN_BUSES[k]) out.push(k);
     listNamesAt = now; return out;
   }
   function busList(quiet, part) {
