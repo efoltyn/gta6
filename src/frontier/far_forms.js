@@ -155,35 +155,47 @@
     return M;
   }
   let MAT=null,pass=0,shown=0,held=0,_ffFrame=0,_carsAllFar=false,_herdAllFar=false;const NONE=[],IN=[],OUT=[],pv=new THREE.Matrix4(),near=(a,b)=>a._farD-b._farD;
+  /* BETWEEN THE BODY AND THIS stands the form of city/carinstances.js (C.carForms): the body itself to a few centimetres, in its own
+     materials. Whoever has no body, or is past the distance his is drawn at, is drawn in it down to `least` points long: five, and
+     more when there are more cars in the picture than MID. Only from there on is he two hundred triangles, which dissolve in over
+     him as they did over a body. Where that form is not at hand (not fetched yet, no such car in it) all goes as it did. */
+  const MID={phone:44,tablet:80}[C.deviceClass]||160;let least=5;
   function cars(root,V,dt){
-    const L=C.cityCars,X=C.netCarNotes||NONE,cam=C.camera;if(!L)return;mesh(root);      // (and the host's cars: net/networld.js)
+    const L=C.cityCars,X=C.netCarNotes||NONE,cam=C.camera,FM=C.carForms;if(!L)return;mesh(root);      // (and the host's cars: net/networld.js)
     if((_ffFrame&1)&&_carsAllFar&&M.parent===root)return;
-    pass++;shown=held=0;IN.length=OUT.length=0;let allFar=true;const top=TWO(4.6),far=Math.min(V.far+14,V.airborne?top:900),far2=far*far-(V.airborne?V.y*V.y:0),up=V.airborne?V.y*V.y:0,R2=C.carBodyBase?C.carBodyBase():1e12,Q2=C.carBodyBase?C.carBodyBase(true):1e12,cy=cam.position.y;      // (by the air, not over the ground)
-    const parked=C.carParkFadeD2?C.carParkFadeD2():1e12;
+    pass++;shown=held=0;IN.length=OUT.length=0;let allFar=true,mids=0,forms=0;const top=TWO(4.6),far=Math.min(V.far+14,V.airborne?top:900),far2=far*far-(V.airborne?V.y*V.y:0),up=V.airborne?V.y*V.y:0,cy=cam.position.y;      // (by the air, not over the ground)
+    if(FM)FM.begin();const PX=2*TWO(1)*(cam.zoom||1);
     pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);const e=pv.elements,px=cam.projectionMatrix.elements[0],py=cam.projectionMatrix.elements[5];
     for(let i=0,nL=L.length,n=nL+X.length;i<n;i++){
       const c=i<nL?L[i]:X[i-nL],G=c&&c.group;if(!G)continue;if(c.dead||c.player||!G.parent){c._farK=0;continue;}
-      const p=G.position,dx=p.x-V.x,dz=p.z-V.z,d2=dx*dx+dz*dz,body=!!c._proxy||G.visible&&!c._deferred;let to=1;
+      const p=G.position,dx=p.x-V.x,dz=p.z-V.z,d2=dx*dx+dz*dz,d3=d2+(p.y-cy)*(p.y-cy),body=!!c._proxy||G.visible&&!c._deferred;let to=1,under=body;
+      if(d2>far2||!c._deferred&&!body&&d2<1600){c._farK=0;continue;}      // (one that has its body and is hidden close by, is hidden)
+      const row=rowOf(c),l=row<0?2.8:LONG[row],pts=2*(l-.4)*PX/Math.sqrt(Math.max(d3,1)),past=body&&d3>1600&&can(c)&&d3>(C.carBodyReach?C.carBodyReach(c):1e12);
+      if(pts>14)allFar=false;c._farRow=row;c._farD=d2;
+      const w=e[3]*p.x+e[7]*p.y+e[11]*p.z+e[15],m=Math.max(w,0)*1.12,seen=w>-l&&Math.abs(e[0]*p.x+e[4]*p.y+e[8]*p.z+e[12])<m+l*px&&Math.abs(e[1]*p.x+e[5]*p.y+e[9]*p.z+e[13])<m+l*py;
+      if(!past)c._midWait=0;if(FM&&body&&!past&&d3>900&&!((pass+i)&15))FM.fetch(c,0);      // (soon wanted)
+      if(FM&&(!body||past)){
+        const was=FM.has(c),small=pts<(was&&!(c._farK>0)?least*.9:least),form=pts>(c._midForm===0?12.6:14)?0:1;
+        if(body){if(!small&&FM.knows(c)){c._farK=0;if(FM.ready(c,form)){c._midForm=form;c._farPass=c._midPass=pass;continue;}if((c._midWait=(c._midWait||0)+dt)<3)continue;}}      // (his body goes in the next picture, and this one is there in it: full(). Till it is here he keeps it)
+        else if((!small||was&&(c._farK||0)<1)&&FM.show(c,form)){c._midForm=form;under=true;to=small?1:0;if(seen)mids++;c._farPass=c._midPass=pass;forms++;}
+      }
       if(body){                                                     // (he is drawn himself: is it coming in over him, or going?)
         // Start the dissolve at the body's release distance. Starting inside it left
         // two opaque cars drawn indefinitely at the same kerb. A small eye movement
         // then traded patches of the bonnet between the two different surfaces.
         // vehicles.js keeps the body through the fade and owns the wake hysteresis.
-        const d3=d2+(p.y-cy)*(p.y-cy),limit=c._rush?Q2:R2;
-        const past=d3>limit||d3>parked&&C.cityCarSleepable?.(c);
-        to=past&&can(c)?1:0;
+        to=past?1:0;
         // Never overlay the distant shell onto a close, complete body,
         // even after a camera cut or a delayed stream job.
         if(!to&&d3<24*24){c._farK=0;continue;}
-        if(!to&&!(c._farK>0))continue;
       }
-      if(d2>far2||!c._deferred&&!body&&d2<2500){c._farK=0;continue;}      // (one that has its body and is hidden close by, is hidden)
+      if(under&&!to&&!(c._farK>0))continue;
       if(d2<=14400||body)allFar=false;
-      const row=rowOf(c);if(row<0){c._farK=0;continue;}c._farRow=row;const l=LONG[row],sx=l*px,sy=l*py;
-      c._farD=d2;const w=e[3]*p.x+e[7]*p.y+e[11]*p.z+e[15],m=Math.max(w,0)*1.12;
-      (w>-l&&Math.abs(e[0]*p.x+e[4]*p.y+e[8]*p.z+e[12])<m+sx&&Math.abs(e[1]*p.x+e[5]*p.y+e[9]*p.z+e[13])<m+sy?(c._farK=body?Math.max(0,Math.min(1,(c._farK||0)+(to?dt:-dt)*2.5)):1,IN):(c._farK=to,OUT)).push(c);
-      if(body&&!(c._farK>0))(IN[IN.length-1]===c?IN:OUT).pop();
+      if(row<0){c._farK=0;continue;}
+      (seen?(c._farK=under?Math.max(0,Math.min(1,(c._farK||0)+(to?dt:-dt)*2.5)):1,IN):(c._farK=to,OUT)).push(c);
+      if(under&&!(c._farK>0))(IN[IN.length-1]===c?IN:OUT).pop();
     }
+    if(FM)FM.end();least=mids>MID?Math.min(14,least+dt*2):mids<MID*.8?Math.max(5,least-dt):least;
     _carsAllFar=allFar;
     if(IN.length>PLACES){IN.sort(near);IN.length=PLACES;}
     const room=PLACES-IN.length;if(OUT.length>room){OUT.sort(near);OUT.length=room;}
@@ -201,7 +213,7 @@
       const r=c._farRow+(night&&c.ai&&!c.lightsOff&&!c._propParked&&!c.abandoned?128:0);if(Q[k]!==P[0]||Q[k+1]!==P[1]||Q[k+2]!==P[2]||Q[k+3]!==r){Q[k]=P[0];Q[k+1]=P[1];Q[k+2]=P[2];Q[k+3]=r;painted=true;}
     }
     for(const c of OUT)c._farPass=pass;
-    shown=IN.length;held=shown+OUT.length;M.count=shown;M.visible=shown>0;
+    shown=IN.length;held=shown+OUT.length+forms;M.count=shown;M.visible=shown>0;
     if(moved&&shown){const A=M.instanceMatrix;A.clearUpdateRanges&&A.clearUpdateRanges();A.addUpdateRange(0,shown*16);A.needsUpdate=true;}
     if(painted&&shown){const A=M.geometry.attributes.aCar;A.clearUpdateRanges&&A.clearUpdateRanges();A.addUpdateRange(0,shown*4);A.needsUpdate=true;}
     if(soft&&shown){const A=M.geometry.attributes.aSoft;A.clearUpdateRanges&&A.clearUpdateRanges();A.addUpdateRange(0,shown);A.needsUpdate=true;}
@@ -209,7 +221,7 @@
   }
   const T=new THREE.Matrix4(),ONE=new THREE.Vector3(1,1,1),hex=new THREE.Color(),tint=new Map();
   let live=false;                                                    // (the pool was drawn in the frame before: not from the air, not in another world)
-  const has=c=>live&&!!c&&c._farPass===pass,full=c=>has(c)&&c._farK>=1;
+  const has=c=>live&&!!c&&c._farPass===pass,full=c=>has(c)&&(c._farK>=1||c._midPass===pass);
   // does his far form do for him, a way off (city/vehicles.js bodyD2)? Not who carries a light bar, is wrecked, or is somebody's
   // (one with a body of its own that is being driven about, a lorry on its round, is seen with what is on it: only while it stands)
   const can=c=>live&&!!c&&rowOf(c)>=0&&!(own(c)&&(c._parkX!==c.pos.x||c._parkZ!==c.pos.z))&&!c.player&&!c.dead&&!c._emergency&&!c._patrolCar&&!c._raceCar&&!c._heldBy&&!c._disaster&&!c._husk&&!(c.wreckT>0)&&!(c._crash&&c._crash.on);
@@ -418,7 +430,7 @@
     _ffFrame++;
     const A=C.city&&C.city.arena,V=C.sight&&C.sight(),on=!!(A&&A.root&&V&&g.mode==="city"),low=on&&(!V.airborne||V.y<TWO(4.6));live=low;
     if(!on){if(M)M.visible=false;if(L)L.visible=false;for(const k of KIND.values())if(k)k.im.visible=false;if(W)W.m.visible=false;return;}
-    if(W)W.m.visible=true;if(low)cars(A.root,V,Math.min(.1,dt||.016));else if(M)M.visible=false;
+    if(W)W.m.visible=true;if(low)cars(A.root,V,Math.min(.1,dt||.016));else{if(M)M.visible=false;if(C.carForms){C.carForms.begin();C.carForms.end();}}
     if(!F&&C.farThings)things(A.root,Math.min(.1,dt||.016));if(F){motels(A.root,V);things(A.root,Math.min(.1,dt||.016));if(low&&(!V.airborne||V.y<240))herd(A.root,V,Math.min(.1,dt||.016));else for(const k of KIND.values())if(k)k.im.visible=false;}
   });
   C.farForms={has,can,full,airR:()=>Math.min(C.sight().far+14,TWO(4.6)),knows:c=>rowOf(c)>=0,own,things:()=>W&&W.S.map(q=>[q.name,q.ready,q.gone]),stats:()=>({motels:L&&L.visible?L.count:0,cars:live?shown:0,held:live?held:0,places:PLACES,tris:live?shown*TRI:0,herds:[...KIND].map(([k,q])=>k+" "+(q?q.n+" of "+(q.im.geometry.index||q.im.geometry.attributes.position).count/3+" tris":"-"))}),form,cars,motels,still};

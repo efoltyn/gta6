@@ -795,6 +795,17 @@
     return true;
   }
 
+  // (at once when he comes in; out again after most of a second: behind a lamp post and out of it is no reason to touch the list)
+  function inLens(rec) {
+    if (sphereInView(rec)) {
+      rec.out = 0;
+      if (!rec.inView) { rec.inView = true; for (let k = 0; k < rec.entries.length; k++) { const e = rec.entries[k], p = e.pool; if (!p.sheet) p.dirty = true; else if (!listedWhole(p)) sheetIn(p, e); } }
+    } else if (rec.inView) {
+      if (!rec.out) rec.out = frame;
+      else if (frame - rec.out > 24) { rec.inView = false; for (let k = 0; k < rec.entries.length; k++) { const e = rec.entries[k], p = e.pool; if (!p.sheet) p.dirty = true; else if (!listedWhole(p) && !p.dirty) spare(p, e.shape.idx.length); } }
+    }
+  }
+
   /* ACQUIRE: vehicles.js calls this for a settled, sleepable, awake parked car
      past PROXY_IN. Returns true when the car is now drawn by the pools. */
   /* MOVING TRAFFIC (mover = true): a driving car past MOVE_R (45 m from the
@@ -1307,6 +1318,15 @@
     c._proxy = false; c._proxyRec = null;
     if (c.group) { c.group.visible = true; c.group.userData._handoffAt = performance.now(); }
     if (!rec) return;
+    dropEntries(rec);
+    if (rec.mergedSrcs) rec.mergedSrcs.length = 0;
+    rec.hid.length = 0; rec.hung.length = 0; rec.pose.length = 0; rec.car = null; rec.vis = null; rec.mover = false; rec.exact = false;
+    const k = proxies.indexOf(rec);
+    if (k >= 0) { proxies[k] = proxies[proxies.length - 1]; proxies.pop(); }
+    freeRecs.push(rec);
+  }
+  // every piece of his out of its pool
+  function dropEntries(rec) {
     for (let i = 0; i < rec.entries.length; i++) {
       const e = rec.entries[i], p = e.pool, mem = p.members;
       const last = mem.pop();                    // swap-remove
@@ -1317,11 +1337,7 @@
       if (e.rel) e.rel = null;
       freeEntries.push(e);
     }
-    if (rec.mergedSrcs) rec.mergedSrcs.length = 0;
-    rec.entries.length = 0; rec.hid.length = 0; rec.hung.length = 0; rec.pose.length = 0; rec.car = null; rec.vis = null; rec.mover = false; rec.exact = false;
-    const k = proxies.indexOf(rec);
-    if (k >= 0) { proxies[k] = proxies[proxies.length - 1]; proxies.pop(); }
-    freeRecs.push(rec);
+    rec.entries.length = 0;
   }
   function releaseAll() {
     while (proxies.length) {
@@ -1329,6 +1345,149 @@
       if (r.car) release(r.car); else proxies.pop();
     }
   }
+
+
+  /* THE CAR A STREET AWAY (CBZ.carForms) ------------------------------------------------------------------------------------
+     A body is ten to twenty-five thousand triangles and takes its time to be built. What a car was without one, two hundred
+     triangles of another make (frontier/far_forms.js), is good for a few points on the screen and was seen from across the
+     street. So the finished bodies are also kept as they look from outside: assets/cars/forms.bin (tools/frontier-mid-cars.mjs),
+     form 0 the body to five centimetres, form 1 to twelve. Every piece goes into the pool of the very material the body wears,
+     by the same shader, light and lamps, so there is no other look to change into, and hardly a draw more.
+     The file is packed car by car and opened as cars come: what is in use stands in the shape texture and nowhere else.
+       show(c, form)   draw him so from now on, where he is; false: his form is not here yet (it is being fetched)
+       ready(c, form)  could it be shown in this very frame
+       fetch(c, form)  he will be wanted soon
+       hide(c)  has(c)  knows(c)  begin() / end(): whom nobody showed in between is let go
+     Who sits in him is who his body will be built with (vehicles.js carCrewFar). */
+  const FORM = { H: null, asked: false, buf: null, at: 0, cars: new Map(), men: new Map(), of: new WeakMap(), styles: null, recs: [], pass: 0, open: 0, soon: null };
+  function formFile() {
+    if (FORM.asked) return; FORM.asked = true;
+    if (typeof fetch !== "function" || typeof DecompressionStream !== "function" || typeof Response !== "function") return;
+    fetch("assets/cars/forms.bin?v=forms1231").then(function (r) { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(function (b) {
+      const n = new DataView(b).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)));
+      for (const k in H.cars) { const q = H.cars[k]; FORM.cars.set(k, { name: k, r: q.r, seats: q.s.map(function (a) { return { id: a[0], isDriver: !!a[1], side: a[2], row: a[3], x: a[4], y: a[5], z: a[6], eye: a[7], roof: a[8] }; }), f: q.f.map(function (a) { return pack(a, a[3]); }) }); }
+      for (const k in H.people) { const a = H.people[k]; FORM.men.set(k, Object.assign(pack(a, [{ k: "man", a: a[3] }]), { eye: a[4], top: a[5] })); }
+      FORM.buf = b; FORM.at = 4 + n; FORM.H = true;
+    }).catch(function (e) { console.warn("[car forms]", e); FORM.asked = false; FORM.soon = performance.now() + 20000; });
+  }
+  const pack = function (a, L) { return { off: a[0], len: a[1], n: a[2], wait: false, bad: false, raw: null, parts: L.map(function (q) { return { k: q.k, p: q.p || null, h: q.h, e: q.e, d: q.d, r: q.r, a: q.a, box: null, x: null }; }) }; };
+  // its corners, unpacked (off the main thread, a millisecond or two later)
+  function unpackForm(P) {
+    if (P.wait || P.bad || FORM.open >= 6) return; P.wait = true; FORM.open++;
+    new Response(new Response(new Uint8Array(FORM.buf, FORM.at + P.off, P.len)).body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer().then(function (b) { P.raw = b; }).catch(function (e) { P.bad = true; console.warn("[car forms]", e); }).then(function () { P.wait = false; FORM.open--; });
+  }
+  const standing = function (q) { return q.box && q.box.own ? q.box.own : null; };
+  // all of it in the shape texture? What is not goes there now, as much as a frame takes
+  function formReady(P) {
+    let all = true;
+    for (let i = 0; i < P.parts.length; i++) {
+      const q = P.parts[i], s = standing(q); if (s) { s.last = frame; continue; }
+      if (!P.raw) { unpackForm(P); return false; }
+      const a = q.a, n = a[1]; if (AT.took && AT.took + n > WEIGH) { all = false; continue; }
+      if (!AT.d) sheetGrow(AT, ROW, 32, true); const at = shapeRoom(n); if (at < 0) { all = false; continue; }
+      AT.took += n; AT.d.set(new Uint32Array(P.raw, a[0] * 16, n * 4), at * 4); sheetSent(AT, ROW, at, n);
+      if (!q.x) q.x = new Uint16Array(P.raw.slice(P.n * 16 + a[2] * 2, P.n * 16 + (a[2] + a[3]) * 2));
+      const box = q.box = { v: 0, body: null, own: null }; AT.all.add(box.own = { at: at, n: n, scale: a[4], hue: a[5], idx: q.x, used: 0, gone: false, last: frame, r: box, k: "own" });
+    }
+    if (all) P.raw = null; return all;
+  }
+  // whose form is his: by his model's name, else the first of his style
+  function formOf(c) {
+    if (!FORM.H || !c || c._indoorCar || !c.group) return null; const m = c.model; if (!c._deferred && c.group.userData.carVisual === c.group) return null;
+    if (!m) return FORM.cars.get("") || null; let F = FORM.cars.get(m.name); if (F) return F; F = FORM.of.get(m); if (F !== undefined) return F;
+    const inf = CBZ.cityInferCarStyle, E = CBZ.cityEcon; F = null;
+    if (inf && E && E.CARS && m.body !== "boat") { if (!FORM.styles) { FORM.styles = new Map(); for (const q of E.CARS.concat(E.SPECIAL_VEHICLES || [])) { const w = FORM.cars.get(q.name); if (w && !FORM.styles.has(inf(q))) FORM.styles.set(inf(q), w); } } F = FORM.styles.get(inf(m)) || null; }
+    FORM.of.set(m, F); return F;
+  }
+  /* HIS PAINT, by colour. The catalogue's bodies differ a little in gloss, each a pool of its own; here they go by three, dull
+     work paint, a street car's, a deep one, so that a street of fifteen models is not fifteen draws. */
+  const COATS = [{ metalness: 0.045, roughness: 0.56, envMapIntensity: 0.6, clearcoatRoughness: 0.09 }, { metalness: 0.06, roughness: 0.52, envMapIntensity: 0.78, clearcoatRoughness: 0.078 }, { metalness: 0.072, roughness: 0.41, envMapIntensity: 1.08, clearcoatRoughness: 0.042 }];
+  const formPaints = new Map();
+  function formPaint(p, hex, asIs) {                // (asIs: a police car's white doors, the colour as it stands on them)
+    const w = p[2] < 0.7 ? 0 : p[2] < 0.92 ? 1 : 2, k = w + "|" + hex + (asIs ? "|" : ""); let q = formPaints.get(k); if (q) return q;
+    if (formPaints.size > 300) formPaints.clear();
+    const m = CBZ.vehicleMat("paint", hex), P = COATS[w]; m._paintResponse = P; m.metalness = P.metalness; m.roughness = P.roughness; m.envMapIntensity = P.envMapIntensity; m.clearcoatRoughness = P.clearcoatRoughness;
+    if (asIs) { m.color.setHex(hex); m.emissive.setHex(0); } else if (CBZ.carPaintFinish) CBZ.carPaintFinish(m, hex); m._shared = true; formPaints.set(k, q = m); return q;
+  }
+  // the material of a piece: the one his body wears
+  function formMat(q, c, hex) {
+    switch (q.k) {
+      case "paint": return formPaint(q.p, hex);
+      case "coat": return formPaint(q.p, q.h, true);
+      case "gloss": { const h = ownHook(CBZ.vehicleMat("chrome")); if (h && !hookIds.has(h)) hookIds.set(h, hookIds.size + 1); return getTrimMat(true, q.e, CBZ.ENV || null, h ? [h] : []); }
+      case "plain": return getTrimMat(false, 1, null, []);
+      case "cabin": return CBZ.cityCabinMat ? CBZ.cityCabinMat() : null;
+      case "glass": return CBZ.vehicleMat("autoGlass", 0x02080f);
+      case "lens": return CBZ.carParts.lens();
+      case "front": return CBZ.vehicleMat("lightFront");
+      case "tail": { const m = CBZ.vehicleMat("lightTail"); return c._brakeOn && CBZ.carBrakeMat ? CBZ.carBrakeMat(m) : m; }
+      case "cab": { const L = CBZ.carParts.cabLamp(); return L ? c._cabDark ? L.off : L.on : null; }
+      case "decal": return CBZ.emergencyKit && CBZ.emergencyKit.decalOf ? CBZ.emergencyKit.decalOf(q.d.replace("#", c.model && c.model.unit || "7")) : null;
+      case "man": return CBZ.cityOccMat ? CBZ.cityOccMat() : null;
+    }
+    return null;
+  }
+  const PICS = { cabin: 1, cab: 1, decal: 1 }, _want = [], _crew = [], NOBODY = [];
+  // the pool of a piece, or null: it is being warmed
+  function formPool(w, q, c, hex) {
+    const m = w.m = formMat(q, c, hex); if (!m) return undefined; const paint = isPaint(m), sig = paint ? paintKey(m) : null, order = q.k === "glass" ? 1 : 0;
+    w.plain = paint || PICS[q.k] ? "" : classOf(m); w.paint = paint; w.q = q;
+    const key = "S|" + (sig || w.plain || "M" + m.id) + "|00|" + order + "|p"; let p = pools.get(key);
+    if (!p) { const o = { material: m, castShadow: false, receiveShadow: false, renderOrder: order }; if (!canCreatePool(o, paint, false, sig)) return null; p = getPool(key, o, null, paint, false, sig, true, w.plain); }
+    p.emptyAt = p.members.length ? 0 : frame; return p.warmUntil ? null : p;
+  }
+  function formHex(c) { const u = c.group.userData; return u.paintHex != null ? u.paintHex : c.color != null ? c.color : 0x808890; }
+  const ridden = function (c) { return !!(c.player || c.ai || c.npcDriver && !c.npcDriver.dead); };
+  // everything he is drawn of: -> _want, or false if something of it is not here yet
+  function formParts(c, F, form) {
+    _want.length = 0; if (!formReady(F.f[form])) return false; const hex = formHex(c), rides = ridden(c); let bike = false, all = true;
+    for (const q of F.f[form].parts) { if (q.r) { bike = true; if (!rides) continue; } const w = { m: null, plain: "", paint: false, q: q, p: null, seat: null, man: null }; w.p = formPool(w, q, c, hex); if (w.p === undefined) continue; if (!w.p) all = false; _want.push(w); }
+    if (!bike && CBZ.carCrewFar) for (const [S, name] of CBZ.carCrewFar(c, F.seats)) { const P = FORM.men.get(name); if (!P) continue; if (!formReady(P)) { all = false; continue; } const w = { m: null, plain: "", paint: false, q: P.parts[0], p: null, seat: S, man: P }; w.p = formPool(w, P.parts[0], c, hex); if (w.p === undefined) continue; if (!w.p) all = false; _want.push(w); }
+    return all && ST.end - ST.free.length + _want.length < 16000;
+  }
+  // what of him can change while he drives: other paint, somebody in or out, another sky, another form
+  function formSame(rec, c, F, form) { return rec.F === F && rec.form === form && rec.hex === formHex(c) && rec.env === CBZ.ENV && rec.rides === ridden(c) && rec.crew === (c.occ || c._crewAt || null) && rec.left === c._left && rec.dark === !!c._cabDark && (!rec.gone || rec.gone === goneOf(c)); }
+  const goneOf = function (c) { let n = 1; if (c.occ) for (const s of c.occ.seats) n = n * 2 + (s.gone ? 1 : 0); return n; };
+  function formShow(c, form) {
+    const F = formOf(c); if (!F || !sheetOn() || !ready()) return false; let rec = c._formRec;
+    if (!rec || !formSame(rec, c, F, form)) {
+      if (!formParts(c, F, form)) { if (!rec || rec.F !== F) return false; }      // (he stays as he is till it is)
+      else {
+        if (rec) dropEntries(rec); else { rec = c._formRec = { car: c, entries: [], inView: false, out: 0, cx: 0, cy: 0, cz: 0, r: 0, px: NaN, py: 0, pz: 0, rx: 0, ry: 0, rz: 0, tail: null, pass: 0 }; FORM.recs.push(rec); }
+        rec.F = F; rec.form = form; rec.hex = formHex(c); rec.env = CBZ.ENV; rec.rides = ridden(c); rec.crew = c.occ || c._crewAt || null; rec.left = c._left; rec.dark = !!c._cabDark; rec.gone = goneOf(c); rec.r = F.r; rec.px = NaN; rec.tail = null; rec.out = 0;
+        for (const w of _want) {
+          const e = newEntry(), m = w.m; e.pool = w.p; e.rec = rec; e.src = null; e.mat = m; e.geo = null; e.paint = w.paint; e.neg = false; e.isMerged = false; e.shape = standing(w.q); e.plain = w.plain; e.env = m.envMap || null; e.er = e.eg = e.eb = 0; e.cr = e.cg = e.cb = 1; e.ro = 1; e.me = 0; e.en = 1; e.rel = null;
+          if (w.paint) { e.cr = m.color.r; e.cg = m.color.g; e.cb = m.color.b; } if (w.plain) plainNow(e); if (w.q.k === "tail") rec.tail = e;
+          if (w.seat) { const S = w.seat, k = Math.max(0.5, Math.min(Math.max(0.55, Math.min(1, (S.eye - S.y) / w.man.eye)), (S.roof - 0.045 - S.y) / w.man.top)); e.rel = new Float32Array([k, 0, 0, 0, 0, k, 0, 0, 0, 0, k, 0, S.x, S.y, S.z, 1]); }
+          placeOf(e); e.listed = false; e.idx = w.p.members.length; w.p.members.push(e); w.p.emptyAt = 0; rec.entries.push(e);
+        }
+        formMove(rec); rec.inView = FORM.view ? sphereInView(rec) : true; for (const e of rec.entries) sheetNew(e.pool, e, rec.inView);
+        _want.length = 0; rec.pass = FORM.pass; return true;
+      }
+    }
+    rec.pass = FORM.pass; formMove(rec);
+    if (FORM.view) inLens(rec);
+    // (his brakes, and the lamps by night)
+    if (rec.tail) { const m = CBZ.vehicleMat("lightTail"), w = c._brakeOn && CBZ.carBrakeMat ? CBZ.carBrakeMat(m) : m; if (rec.tail.mat !== w) { rec.tail.mat = w; if (plainNow(rec.tail)) writePlace(rec.tail); } }
+    if (((frame + rec.entries.length + (c._farRow | 0)) & 15) === 0) for (const e of rec.entries) if (e.plain && plainNow(e)) writePlace(e);
+    return true;
+  }
+  function formMove(rec) {
+    const grp = rec.car.group, p = grp.position, r = grp.rotation; if (p.x === rec.px && p.y === rec.py && p.z === rec.pz && r.x === rec.rx && r.y === rec.ry && r.z === rec.rz) return;
+    rec.px = p.x; rec.py = p.y; rec.pz = p.z; rec.rx = r.x; rec.ry = r.y; rec.rz = r.z;
+    grp.updateMatrix(); if (grp.parent) _gw.multiplyMatrices(grp.parent.matrixWorld, grp.matrix); else _gw.copy(grp.matrix); const w = _gw.elements; rec.cx = w[12]; rec.cy = w[13]; rec.cz = w[14];
+    for (const e of rec.entries) { const s = e.rel ? _rm.fromArray(e.rel).premultiply(_gw).elements : w, d = e.m; for (let k = 0; k < 16; k++) d[k] = s[k]; writePlace(e); }
+  }
+  function formHide(c) { const rec = c && c._formRec; if (!rec) return; dropEntries(rec); c._formRec = null; const i = FORM.recs.indexOf(rec); if (i >= 0) { FORM.recs[i] = FORM.recs[FORM.recs.length - 1]; FORM.recs.pop(); } }
+  CBZ.carForms = {
+    on: function () { return !!FORM.H && sheetOn(); },
+    show: formShow, hide: formHide, knows: function (c) { return !!formOf(c) && sheetOn(); }, has: function (c) { return !!(c && c._formRec); },
+    ready: function (c, form) { const F = formOf(c); if (!F || !sheetOn() || !ready()) return false; if (c._formRec && c._formRec.F === F) return true; const ok = formParts(c, F, form); _want.length = 0; return ok; },
+    fetch: function (c, form) { const F = formOf(c); if (F && sheetOn()) formReady(F.f[form]); },
+    begin: function () { if (!FORM.H) { if (!(FORM.soon > performance.now())) formFile(); } FORM.pass++; FORM.view = scratch() && frustumReady(); },
+    end: function () { for (let i = FORM.recs.length - 1; i >= 0; i--) if (FORM.recs[i].pass !== FORM.pass) formHide(FORM.recs[i].car); },
+    stats: function () { let seen = 0, tris = 0; const by = [0, 0]; for (const r of FORM.recs) { by[r.form]++; if (r.inView) { seen++; for (const e of r.entries) tris += e.shape.idx.length / 3; } } return { cars: FORM.recs.length, form: by, seen: seen, tris: Math.round(tris), corners: AT.end, texture: AT.d ? AT.d.byteLength : 0, places: ST.end - ST.free.length }; },
+  };
 
   // Is this proxy still exactly the car it was captured from? `deep`: down to each of its pieces (a lamp
   // lit, a dent), sixty things a car: every picture within 30 m, further off one in four.
@@ -1418,6 +1577,7 @@
     if (!live || g.mode !== lastMode) {
       lastMode = g ? g.mode : null;
       if (proxies.length) releaseAll();
+      while (FORM.recs.length) formHide(FORM.recs[0].car);
       for (let i = 0; i < poolList.length; i++) if (poolList[i].dirty) rebuild(poolList[i]);
       if (!live) return;
     }
@@ -1493,14 +1653,7 @@
         continue;
       }
       if (view && (rec.mover || _viewChanged || rec.out > 0 || ((frame + i) & 3) === 0)) {
-        // (at once when he comes in; out again after most of a second: behind a lamp post and out of it is no reason to touch the list)
-        if (sphereInView(rec)) {
-          rec.out = 0;
-          if (!rec.inView) { rec.inView = true; for (let k = 0; k < rec.entries.length; k++) { const e = rec.entries[k], p = e.pool; if (!p.sheet) p.dirty = true; else if (!listedWhole(p)) sheetIn(p, e); } }
-        } else if (rec.inView) {
-          if (!rec.out) rec.out = frame;
-          else if (frame - rec.out > 24) { rec.inView = false; for (let k = 0; k < rec.entries.length; k++) { const e = rec.entries[k], p = e.pool; if (!p.sheet) p.dirty = true; else if (!listedWhole(p) && !p.dirty) spare(p, e.shape.idx.length); } }
-        }
+        inLens(rec);
       }
     }
     for (let i = poolList.length - 1; i >= 0; i--) {

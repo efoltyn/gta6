@@ -1871,7 +1871,7 @@
   }
   function setBrake(c, on) {
     on = !!on;
-    if (!c._tailMeshes) return;
+    if (!c._tailMeshes) { c._brakeOn = on; return; }          // (no body: carinstances.js carForms lights them)
     // the [C] style-cycler can rebuild the visual under us — re-tag and re-apply
     const vis = (c.group && c.group.userData && c.group.userData.carVisual) || null;
     if ((vis ? vis.id : null) !== c._tailVisual) tagTailMeshes(c);
@@ -1884,7 +1884,7 @@
   }
 
   CBZ.carSetBrake = setBrake;
-  CBZ.carBrakeMats = _brakeMats;
+  CBZ.carBrakeMats = _brakeMats; CBZ.carBrakeMat = brakeMatFor;
 
   // tinted-glass greenhouse: a thin windshield slab + two side-window slabs
   // wrapped around the cabin so the cabin reads as a windowed passenger box.
@@ -2526,7 +2526,7 @@
     geo._occCrownY = geo.boundingBox ? Math.max(0.94, geo.boundingBox.max.y) : 0.96;
     geo._shared = true;
     if (phoneOcc && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["position", "normal", "color", "bodyFx", "index"]);
-    OCC_GEOS.set(key, geo);
+    geo._occName = key; OCC_GEOS.set(key, geo);
     return geo;
   }
   function carHash(x, z, salt) {
@@ -2684,7 +2684,7 @@
     }
     return all;
   }
-  const bodyReady = function (c) { return lookReady(c.model) && crewReady(c); };
+  const bodyReady = function (c, first) { return lookReady(c.model, false, first) && crewReady(c); };
   // IS THIS SEAT'S PERSON CARRYING? Decided from the same stable channel, but
   // read LAZILY — gangs.js publishes turf after vehicles.js loads, and a gun in
   // a car is a fact about the neighbourhood, not about the chassis.
@@ -2726,6 +2726,17 @@
     if (!c._occUnmade) for (const st of occ.seats) seatBody(c, st);
     syncOccupants(c);
   }
+  CBZ.cityOccGeo = occGeo; CBZ.cityOccMat = occMat;      // (tools/frontier-mid-cars.mjs takes the seated people from here)
+  /* WHO IS SEEN IN A CAR WITHOUT ITS BODY: [seat, his name in occGeo], of these seats (carinstances.js carForms). The same
+     people as sit in it once it is built: decided where it is first seen, and latched. */
+  CBZ.carCrewFar = function (c, list) {
+    if (!occOn() || !occWanted(c) || c._left === "all" || CBZ.stickLook) return [];
+    const as = { userData: { carStyle: CBZ.cityInferCarStyle ? CBZ.cityInferCarStyle(c.model) : "" } }, role = occServiceRole(c, as), hint = occVisualHint(c, as), out = [];
+    const put = function (S, variant) { const q = occGeo(variant, role, !!S.isDriver, S.side, hint, true); out.push([S, typeof q === "string" ? q : q._occName]); };
+    if (c.occ) { for (const st of c.occ.seats) { const S = !st.gone && list.find(function (q) { return q.id === st.slot; }); if (S) put(S, st.variant); } }
+    else for (const [S, , variant] of crewOf(c, list)) if (!c._left || c._left.indexOf(S.id) < 0) put(S, variant);
+    return out;
+  };
   function seatBody(c, st) {
     const S = SEATS().seat(c, st.slot), ci = S && cabinFrame(c), grp = c.group; if (!S || !ci) return;
     const geo = occGeo(st.variant, occServiceRole(c), !!S.isDriver, S.side, occVisualHint(c));
@@ -3705,7 +3716,7 @@
     if (!_bodyTpl.has(key)) _bodyTpl.set(key, tpl);
     return true;
   }
-  function lookReady(model, any) {               // (any: on every machine, not only where the catalogue is never warmed)
+  function lookReady(model, any, first) {        // (any: on every machine, not only where the catalogue is never warmed; first: the nearest car of all waits for nobody else's)
     if (!any && CBZ.deviceClass !== "phone" || !CBZ.inPieces || !CBZ.cityBuildPlayerCarVisual || !CBZ.cityInferCarStyle) return true;
     const style = CBZ.cityInferCarStyle(model) || "tesla-3", key = lookKey(style, model);
     // (who asks still means to have it: a car that stood parked between a hundred metres and sixty had its look made, let go of
@@ -3716,7 +3727,7 @@
     // A template can finish after its car has left the queue. Release
     // that slot even when nobody asks for that model again.
     if (!J && lookJobs.size >= 4) for (const [id, job] of lookJobs) if (job.done) lookJobs.delete(id);
-    if (!J) { if (lookJobs.size >= 4) return false; lookJobs.set(key, J = CBZ.inPieces(lookSteps(model, style, key), { name: "car " + style })); }
+    if (!J) { if (lookJobs.size >= (first ? 6 : 4)) return false; lookJobs.set(key, J = CBZ.inPieces(lookSteps(model, style, key), { name: "car " + style, soon: !!first })); }
     return false;
   }
   /* A CAR BESIDE YOU WHOSE LOOK IS NOT MADE (you were put down there, or it came round a corner). It was finished whole in that step, 100
@@ -6378,7 +6389,7 @@
   // it is a different car in a different place now, so its crew is re-decided
   // from the NEW point rather than riding along as a stale fact.
   CBZ.carOccupancyReseat = function (c) {
-    if (c) c._left = null;
+    if (c) { c._left = null; if (!c.occ) c._crewAt = null; }
     if (!c || !occOn() || !c.occ || !c._occFrame) return false;
     if (c._occRigged || c.occ.jacked) return false;    // real bodies aboard: never
     CBZ.carOccupancyClear(c);
@@ -11317,7 +11328,7 @@
     }
     rollWheels(car, dt);
     if (car.v > 6) runOver(car, car.v);
-    setBrake(car, carDrawn(car) && (cmdV < curV - 0.6 || (Math.abs(car.v) < 0.35 && Math.abs(cmdV) < 0.5)));
+    setBrake(car, carShown(car) && (cmdV < curV - 0.6 || (Math.abs(car.v) < 0.35 && Math.abs(cmdV) < 0.5)));
     return true;
   }
 
@@ -11445,11 +11456,12 @@
   }
   function takeBack(c) { const q = c._trafficStep; q.on = false; if (Math.abs(c.pos.x - q.px) > 1.5 || Math.abs(c.pos.z - q.pz) > 1.5) return;          // (somebody has put it elsewhere)
     c.pos.x -= q.dx; c.pos.y -= q.dy; c.pos.z -= q.dz; c.heading -= q.dh; }
-  /* A PHONE DRAWS A CAR'S BODY WHILE THE CAR IS TWENTY-FOUR POINTS LONG. Its simplified body is still ten thousand triangles,
-     and it was drawn so out to the fog: 100,000 triangles and eighty draws of far traffic in one street (looks/r94). Its far
-     form (src/frontier/far_forms.js: two hundred, all of them one draw) was already what stood at a kerb before a body was
-     built. Now it takes over by its size on the screen: 65 m with the phone held sideways, up to 150 m upright or through a
-     scope. Whoever has no far form, or a light bar on his roof, keeps his body as before. */
+  /* A PHONE DRAWS A CAR'S BODY WHILE THE CAR IS THIRTY POINTS LONG. Its simplified body is still ten thousand triangles, and it
+     was drawn so out to the fog: 100,000 triangles and eighty draws of far traffic in one street (looks/r94). Past that its form
+     is drawn (carinstances.js carForms: the same body to five centimetres, a third of a point there, in the same materials),
+     50 m with the phone held sideways, up to 150 m upright or through a scope. Who has none: a car put on the street with a body
+     of its own keeps it until it is eight points long, then he and whoever is not in the file go over to the two hundred
+     triangles of src/frontier/far_forms.js. Whoever has a light bar on his roof keeps his body as before. */
   // Start the parked-car transition before its sleep radius even when a
   // tall phone viewport would keep the road model visible beyond it.
   let _parkFadeD2 = 0, _parkFadeFrame = -1;
@@ -11462,18 +11474,26 @@
     return _parkFadeD2;
   }
   CBZ.carParkFadeD2 = parkedFadeD2;
-  let _bodyD2 = 1e9, _bodyF = -1;
-  function bodyD2(c) {
+  let _bodyD2 = 1e9, _bodyF = -1, _bodyPx = 1;
+  // how far his own body is drawn
+  function bodyReach(c) {
     const FF = CBZ.farForms, desktop = CBZ.deviceClass !== "phone" && !c._rush;
     if (!FF || !FF.can || desktop && c.ai || !FF.can(c)) return 1e12;
     const parked = sleepable(c);
     if (desktop && !parked) return 1e12;
+    const CF = CBZ.carForms;
     if (_bodyF !== _vframe) {
-      _bodyF = _vframe; const cam = CBZ.camera, ph = (window.innerHeight || 800) * ((cam && cam.zoom) || 1) / (2 * Math.tan(((cam && cam.fov) || 60) * Math.PI / 360));
-      const d = Math.max(60, Math.min(150, 4.6 * ph / 24)); _bodyD2 = d * d;
+      _bodyF = _vframe; const cam = CBZ.camera, ph = _bodyPx = (window.innerHeight || 800) * ((cam && cam.zoom) || 1) / (2 * Math.tan(((cam && cam.fov) || 60) * Math.PI / 360));
+      const d = CF && CF.on() ? Math.max(50, Math.min(150, 4.6 * ph / 30)) : Math.max(60, Math.min(150, 4.6 * ph / 24)); _bodyD2 = d * d;
     }
-    // (his far form comes in over him and he goes when it is whole: far_forms.js. Till then he stays, a third farther at the most)
-    const reach = desktop ? parkedFadeD2() : parked ? Math.min(_bodyD2, parkedFadeD2()) : _bodyD2;
+    if (FF.own(c)) { const d = ownReach(c); return d * d; }
+    return desktop ? parkedFadeD2() : parked ? Math.min(_bodyD2, parkedFadeD2()) : _bodyD2;
+  }
+  function ownReach(c) { return Math.max(60, Math.min(400, (+vehicleDims(c).length || 4.6) * _bodyPx / 8)); }
+  CBZ.carBodyReach = bodyReach;
+  function bodyD2(c) {
+    const reach = bodyReach(c), FF = CBZ.farForms; if (reach >= 1e12) return reach;
+    // (his form is laid over him, or stands ready to take his place, and then he goes: far_forms.js. Till then he stays, a third farther at the most)
     if (FF.full && (c._proxy || c.group && c.group.visible && !c._deferred) && !FF.full(c)) return reach * 1.8;
     return reach;
   }
@@ -11562,7 +11582,8 @@
      of its own, no catalogue car, no shape in src/frontier/far_forms.js) is drawn as itself to the end of the air: it went out
      like a lamp at a hundred and fifteen metres. There are a dozen of them in a world. */
   function plainRing(c) {
-    const FF = CBZ.farForms; if (!FF || !FF.own || !FF.own(c) || c._indoorCar || FF.knows(c) || (CBZ.farBoats && CBZ.farBoats.loa(c) > 0)) return 0;
+    const FF = CBZ.farForms; if (!FF || !FF.own || !FF.own(c) || c._indoorCar || (CBZ.farBoats && CBZ.farBoats.loa(c) > 0)) return 0;
+    if (FF.knows(c)) return ownReach(c) + 24;      // (a lorry in its yard: itself until it is eight points long, then its far form)
     const f = (CBZ.sight ? CBZ.sight().far : (+CBZ.cityFogFar || 150)) + 30; return Math.min(1600, f);
   }
   function sleepAt2(c) { const h = hullRing(c), r = h ? h + 40 : plainRing(c); return r ? Math.max(SLEEP_D2, r * r) : SLEEP_D2; }
@@ -11683,7 +11704,9 @@
     // (who has got out of it stays out: built again it had a whole new crew, and whose van it was found a
     // stranger at his wheel)
     if (c.occ) { const S = c.occ.seats; c._left = !S.length ? "all" : S.filter(function (q) { return q.gone; }).map(function (q) { return q.slot; }); if (!c._left.length) c._left = null; }
-    c.seatOcc = null; c.occ = c._crewAt = null; c._occDriver = null; c._occPass = null; c._occFrame = null;
+    // (whoever sat in it still does: seen without its body, and when it has one again)
+    c._crewAt = c.occ ? { x: c.occ.hx, z: c.occ.hz, hour: c.occ.hour, district: c.occ.district } : null;
+    c.seatOcc = null; c.occ = null; c._occDriver = null; c._occPass = null; c._occFrame = null;
     c._tailMeshes = null; c._tailVisual = null; c._brakeOn = false;
     c._deferred = true; c._shed = true; c._wasShed = true;
     // (its numbers stand on the record; only the metal is laid again, among its other dressing)
@@ -11947,6 +11970,15 @@
     }
     return false;
   }
+  /* WHOSE BODY IS DUE FIRST: who is nearest now or will be a second and a half on, the way the player (and the car he sits in) is
+     going. From a car at speed the ones ahead come before the ones just passed. */
+  const _lead = { x: 0, z: 0, px: NaN, pz: NaN, t: 0 };
+  function leadOn(px, pz) {
+    const now = performance.now() / 1000, dt = Math.min(0.5, now - _lead.t); _lead.t = now;
+    const x = (px - _lead.px) / Math.max(dt, 0.004), z = (pz - _lead.pz) / Math.max(dt, 0.004), v = Math.hypot(x, z); _lead.px = px; _lead.pz = pz;
+    if (!(v < 120)) { _lead.x = _lead.z = 0; return; } const k = Math.min(1, dt * 4); _lead.x += (x * 1.5 - _lead.x) * k; _lead.z += (z * 1.5 - _lead.z) * k;      // (put down elsewhere: that was no speed)
+  }
+  function dueDist2(c, px, pz) { const x = c.pos.x - px, z = c.pos.z - pz, a = x - _lead.x, b = z - _lead.z; return Math.min(x * x + z * z, a * a + b * b); }
   function pumpPhoneDeferred(camx, camz, dt) {
     if (g.mode !== "city") return 0;
     const P = CBZ.player;
@@ -11955,7 +11987,7 @@
     // materialize street-level deferred cars 50 floors underneath the floor slab.
     // (over the land you stand on: a seventh of Frontier lies higher than that by itself)
     if (P && !P._aircraft && py > 25 && py - (CBZ.frontier && CBZ.frontier.height ? CBZ.frontier.height(px, pz) : 0) > 25) return 0;
-    const phone = CBZ.deviceClass === "phone";
+    const phone = CBZ.deviceClass === "phone"; leadOn(px, pz);
     const lead = CBZ.CONFIG.TRAFFIC_BODY_LEAD !== false;
     const leadR = Math.sqrt(moverD2()) + TRAFFIC_LEAD, lead2 = leadR * leadR, ahead2 = (leadR + 40) * (leadR + 40);
     if (lead) {
@@ -11964,18 +11996,18 @@
     }
     // The rotating parked, traffic, stream and sleeper queues share one
     // build slot. Give the closest real body first refusal across all four.
-    if (CBZ.FRONTIER) {
+    if (CBZ.FRONTIER || phone) {
       let nearest = null, dist = 42 * 42;
       const eyeY = CBZ.camera?.position?.y ?? py;
       for (const c of CBZ.cityCars || []) {
         if (!c || (!c._deferred && !c._sleep) || c.dead || c._clearing || !c.group?.parent || (c._world || "city") !== g.mode) continue;
         const q = c.pos, y = q.y || 0;
-        const d = Math.min((q.x-px)**2 + (q.z-pz)**2 + (y-py)**2, (q.x-camx)**2 + (q.z-camz)**2 + (y-eyeY)**2);
+        const d = Math.min(dueDist2(c, px, pz) + (y-py)**2, (q.x-camx)**2 + (q.z-camz)**2 + (y-eyeY)**2);
         if (d < dist) { nearest = c; dist = d; }
       }
       if (nearest) {
         if (!nearest._deferred && !nearest._shed) wakeCar(nearest);
-        else if (bodyReady(nearest) || dist < 16 * 16 && overdue(nearest)) {
+        else if (bodyReady(nearest, true) || (nearest.pos.x - px) ** 2 + (nearest.pos.z - pz) ** 2 < 16 * 16 && overdue(nearest)) {
           const now = performance.now() / 1000;
           if (!phone || dt <= 0.035 || now - _trafSlowAt >= (dist < 24 * 24 ? 0.10 : TRAFFIC_SLOW_GAP)) {
             wakeCar(nearest);
@@ -12008,10 +12040,10 @@
       }
       const dcx = c.pos.x - camx, dcz = c.pos.z - camz;
       const dpx = c.pos.x - px, dpz = c.pos.z - pz;
-      const d2 = Math.min(dcx * dcx + dcz * dcz, dpx * dpx + dpz * dpz);
+      const d2 = Math.min(dcx * dcx + dcz * dcz, dpx * dpx + dpz * dpz), soon2 = Math.min(d2, dueDist2(c, px, pz));
       const dy = Math.abs((c.pos.y || 0) - py);
       // (its look is begun well before the car is due: lookReady)
-      const ship = hullRing(c), ship2 = ship * ship, goes = lead && movingCar(c), ready = d2 < (goes ? ahead2 : Math.max(LOOK_AHEAD2, ship2 * 1.3)) && dy < DY ? bodyReady(c) : false;
+      const ship = hullRing(c), ship2 = ship * ship, goes = lead && movingCar(c), ready = soon2 < (goes ? ahead2 : Math.max(LOOK_AHEAD2, ship2 * 1.3)) && dy < DY ? bodyReady(c) : false;
       if (goes) { _phoneDefCursor++; continue; }          // (the moving ones: below)
       // (Frontier: ten PARKED ones, whatever drives by. Its far form is good to sixty metres, not to twenty-four)
       if (d2 < Math.max(PHONE_DEF_WAKE2, ship2) && dy < DY && (ready || d2 < 12 * 12 && overdue(c)) && (ship2 > 0 || (CBZ.FRONTIER ? active - moving : active) < PHONE_MAX_ACTIVE || (d2 < PHONE_DEF_NEAR2 && dy < 12))) {
@@ -12030,7 +12062,7 @@
     // the nearest moving car of all that are due a body (of a slice of twenty-four it was one at a hundred metres, and one at thirty had none)
     if (builds < maxBuilds || slow) for (let i = 0; i < _phoneDeferred.length; i++) {
       const c = _phoneDeferred[i]; if (!c || c.dead || !c._deferred || !c.group || !c.group.parent || !movingCar(c) || !lead) continue;
-      const ax = c.pos.x - camx, az = c.pos.z - camz, bx = c.pos.x - px, bz = c.pos.z - pz, d2 = Math.min(ax * ax + az * az, bx * bx + bz * bz);
+      const ax = c.pos.x - camx, az = c.pos.z - camz, d2 = Math.min(ax * ax + az * az, dueDist2(c, px, pz));
       if (d2 >= bestD2 || d2 >= lead2 || Math.abs((c.pos.y || 0) - py) >= DY || d2 >= due2 && byForm(c) || !(bodyReady(c) || d2 < 28 * 28 && overdue(c))) continue;
       best = c; bestD2 = d2;
     }
@@ -12542,7 +12574,7 @@
       if (c.turnCD > 0) c.turnCD -= dt;
 
       // nobody at the wheel: he is out on the road (city/roadsense.js), his car waits for him
-      if (c._drvOut) { c.v = 0; c.vx = 0; c.vz = 0; c.turning = false; seatCar(c, dt); setBrake(c, carDrawn(c)); continue; }
+      if (c._drvOut) { c.v = 0; c.vx = 0; c.vz = 0; c.turning = false; seatCar(c, dt); setBrake(c, carShown(c)); continue; }
       // turning round in the street, there being no way on
       if (c._uturn && CBZ.road) { if (CBZ.road.stepTurn(c, dt)) { seatCar(c, dt); rollWheels(c, dt); const ux = c.pos.x - CBZ.camera.position.x, uz = c.pos.z - CBZ.camera.position.z; moverVis(c, ux * ux + uz * uz); setBrake(c, false); continue; } }
 
@@ -12569,7 +12601,7 @@
         if (c.v > 9 && (c.reckless || c.pullover === 4)) runOver(c, c.v);
         const tdx = c.pos.x - CBZ.camera.position.x, tdz = c.pos.z - CBZ.camera.position.z;
         moverVis(c, tdx * tdx + tdz * tdz);
-        setBrake(c, carDrawn(c) && tv < c.v - 0.4);   // easing off into the corner
+        setBrake(c, carShown(c) && tv < c.v - 0.4);   // easing off into the corner
         continue;
       }
       const r = c.road;
@@ -13107,7 +13139,7 @@
       moverVis(c, cdx * cdx + cdz * cdz);
       // brake lights flare while the driver is shedding speed (red / queue /
       // ped ahead) or held stopped — only swapped for cars you can see.
-      setBrake(c, carDrawn(c) && (target < c.v - 0.6 || (c.v < 0.45 && target < 0.6)));
+      setBrake(c, carShown(c) && (target < c.v - 0.6 || (c.v < 0.45 && target < 0.6)));
     }
   });
 
