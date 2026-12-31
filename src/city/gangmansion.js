@@ -346,7 +346,7 @@
     p.live = true; p.ready = false; p.men = []; p.cars = []; p.Q = [];
     C.forEach(function (o, i) { p.Q.push(function () { p.cars[i] = wheels(p, i, o[0], o[1], o[2]); }); });
     // (a man in a seat needs the car's body, and the first of its look is seconds of a phone's work: it is made in pieces, and they wait for it, five seconds at the most)
-    C.forEach(function (o, i) { let n = 0; p.Q.push(function again() { const c = p.cars[i]; if (c && c._deferred && CBZ.cityCarLookReady && !CBZ.cityCarLookReady(c.model, true) && ++n < 40) p.Q.unshift(again); }); });
+    C.forEach(function (o, i) { let till = 0; p.Q.push(function again() { const c = p.cars[i]; till = till || CBZ.waited() + 5000; if (c && c._deferred && CBZ.cityCarLookReady && !CBZ.cityCarLookReady(c.model, true) && CBZ.waited() < till) p.Q.unshift(again); }); });
     if (C.length) crewOf(p).slice(0, Math.max(KIND[p.kind].his ? 0 : 1, crewOf(p).length - p.gone)).forEach(function (r, i) { p.Q.push(function () { mint(p, r, i); }); });
     p.Q.push(function () { bossIn(p, ps); });
   }
