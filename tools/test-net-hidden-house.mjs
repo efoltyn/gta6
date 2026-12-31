@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 
 const args=new Set(process.argv.slice(2)), ROOT=process.cwd();
 const device=args.has("--desktop")?"desktop":"phone", control=args.has("--control"), covered=args.has("--covered"), absent=args.has("--absent-host");
-const lotCenters=absent?[0]:[168,252];
+const lotCenters=(isMainThread?absent:workerData.absent)?[0]:[168,252];
 const file=p=>resolve(ROOT,p);
 const codes=(raw)=>{const m=JSON.parse(raw);return m.t==="ev"?m.e:m.t;};
 const hits=(arr,file)=>arr.filter(a=>a===file).length;
