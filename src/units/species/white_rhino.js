@@ -170,7 +170,7 @@
     D.girth = cls === "bull" ? 1.0 : (cls === "cow" ? 0.95 : 0.97);
     D.humpK = cls === "bull" ? 1.0 : (cls === "cow" ? 0.55 : 0.4);
     D.neckK = cls === "bull" ? 1.0 : (cls === "cow" ? 0.9 : 0.92);
-    D.headS = cls === "young" ? 1.1 : 1.0;                  // a calf's head is big for its body
+    D.headS = cls === "young" ? 0.98 : 0.87;                  // a calf's head is big for its body
     // horn: bull thick, cow long and slim, sub-adult a stub; form 1 = a longer front horn
     D.hornL = (cls === "bull" ? 0.55 : (cls === "cow" ? 0.62 : 0.22)) * (v.horn ? 1.2 : 1.0);
     D.hornR = cls === "bull" ? 0.125 : (cls === "cow" ? 0.1 : 0.085);
@@ -190,7 +190,7 @@
     D.up = { x: -Math.sin(D.headA), y: Math.cos(D.headA) };
     D.jawP = { x: D.headP.x + D.u.x * D.headL * 0.5 - D.up.x * 0.1 * K, y: D.headP.y + D.u.y * D.headL * 0.5 - D.up.y * 0.1 * K };
     D.earP = { x: D.headP.x + D.u.x * 0.05 * K + D.up.x * 0.235 * K * D.headS, y: D.headP.y + D.u.y * 0.05 * K + D.up.y * 0.235 * K * D.headS, z: 0.165 * K * D.headS };
-    D.tailP = { x: -1.62 * K, y: 1.36 * K }; D.tailL = 0.68 * K;
+    D.tailP = { x: -1.47 * K, y: 1.36 * K }; D.tailL = 0.68 * K;
     D.humpP = { x: 1.08 * K, y: 1.66 * K };
     D.K = D.withers / 0.62;                                  // the gait's size factor
     D.legLen = Math.min(D.fa + D.fb, D.ha + D.hb);
@@ -311,9 +311,9 @@
 
     // TORSO -> HUMP -> NECK, one sweep. [x, top, bottom, half width, sq]
     const prof = [
-      [-1.67, 1.36, 1.06, 0.22, 1.0],
-      [-1.57, 1.53, 0.90, 0.40, 0.92],
-      [-1.38, 1.62, 0.80, 0.52, 0.86],
+      [-1.50, 1.36, 1.06, 0.22, 1.0],
+      [-1.43, 1.53, 0.90, 0.40, 0.92],
+      [-1.30, 1.62, 0.80, 0.52, 0.86],
       [-1.08, 1.64, 0.73, 0.58, 0.84],
       [-0.82, 1.605, 0.69, 0.585, 0.84],   // the flank fold
       [-0.45, 1.58, 0.61, 0.64, 0.84],

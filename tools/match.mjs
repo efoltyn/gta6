@@ -12,9 +12,13 @@
      node tools/match.mjs <unit> <ref.png> --box x0,y0,x1,y1 [--view side|top|front]
           [--nose left|right|up|down] [--out overlay.png] [--rows 14] [--hide a,b]
      node tools/match.mjs --set          every pair in REFS below, one line each
+     node tools/match.mjs --set animals [--only lion,war:lion]   the animals, against tools/refs/animals
 
-     <unit>   an id of src/units/vehicles (b52, a400m, m1_abrams ...)
+     <unit>   an id of src/units/vehicles (b52, a400m, m1_abrams ...) or an animal: lion
+              (as the city and Frontier have it), war:lion (NPC War's own body)
+     --sex    female: the cow, the doe, the lioness (else the male with everything on)
      --box    the part of the picture with that one view and nothing else in it
+              (left out: the whole picture)
      --nose   which way it points there (side and top)
      --mid    the picture row of the centre line: only what lies BELOW it is compared
               (a top view with one wing cut short)
@@ -22,6 +26,8 @@
      --hide   parts of the model by node name that the drawing leaves out
      --slab   only what lies within so many metres of the centre line (a side view
               without its wing)
+     --tilt   degrees the model is turned nose-down first (a drawing in flight, a model
+              parked on its tail wheel)
      --poly   "x,y x,y ..." the outline read off by eye, where the picture is no clean
               drawing (a photo, a blueprint on a grid); --mirror x for half of one
 
@@ -30,11 +36,17 @@
    TRUST    a drawing can be of another variant, or just badly drawn: its length to
             height (or span) is held against the unit's published figures first, and
             the line says so when they part by more than 5 %. Then only what both
-            variants share can be learned from it. */
-import { readFileSync, writeFileSync } from "node:fs";
+            variants share can be learned from it.
+   ANIMALS  no two stand alike, so the model is first made to stand as the picture's does
+            (tools/lib/pose-fit.mjs turns its bones), then measured. "head 0.90" says the
+            pictured one's head is a tenth smaller against the body. Believe what two or
+            three pictures of the species say together. */
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { sandbox, ROOT } from "./lib/units-sandbox.mjs";
+import { animals } from "./lib/animals-sandbox.mjs";
+import { rig, fit, place as posed, paint, cover } from "./lib/pose-fit.mjs";
 
 const REFS = [
   /* the B-52H itself: Minot AFB, public domain, dvidshub.net/graphic/13840 (1000 px wide). White lines on a blue grid, so
@@ -44,6 +56,17 @@ const REFS = [
   // public domain, commons.wikimedia.org File:Boeing_B-52_Stratofortress_3-view.svg (at 1920 px)
   { unit: "b52", ref: "tools/refs/b52.png", view: "side", nose: "left", box: [436, 1330, 1890, 1822], ground: 1815 },
   { unit: "b52", ref: "tools/refs/b52.png", view: "top", nose: "left", box: [462, 40, 1916, 1332], mid: 449 },
+  /* the others: solid outlines (rotor blades rubbed out) of the three-views in two US Army recognition manuals, both
+     "approved for public release; distribution is unlimited": fm- FM 44-80 (1996), tc- TC 3-01.80 (2017). */
+  ...[["harrier", "noseGear|-gear|-main|-store", "fm-harrier-top up", "tc-harrier-top right", "fm-harrier-side", "tc-harrier-side", "fm-harrier-front"],
+    ["f16", "noseGear|-gear|-main|-store", "fm-f16-top up", "fm-f16-side", "tc-f16-side", "fm-f16-front"],
+    ["f15", "noseGear|-gear|-main|-store", "fm-f15-top up", "fm-f15-side", "fm-f15-front"],
+    ["rafale", "-store", "tc-rafale-side right"],
+    ["f35", "f35a-gear", "tc-f35-top right", "tc-f35-side", "tc-f35-front"],
+    ["b2_spirit", "gear", "fm-b2-top up", "tc-b2-top up", "fm-b2-side", "fm-b2-front"],
+    ["ah64_apache", "-rotor|-tail", "fm-ah64-top up", "fm-ah64-side left 5", "fm-ah64-front"],
+    ["uh60_black_hawk", "-rotor|-tailSpin", "fm-uh60-top up", "fm-uh60-side left 1.4", "fm-uh60-front"],
+  ].flatMap(([unit, hide, ...views]) => views.map((q) => { const [f, nose = "left", tilt = 0] = q.split(" "); return { unit, ref: "tools/refs/vehicles/" + f + ".png", view: f.split("-").pop(), nose, tilt: +tilt, hide: hide.split("|") }; })),
 ];
 
 // ---- the picture ---------------------------------------------------------------
@@ -113,13 +136,16 @@ function drawn(P, mirror) {
 }
 
 // ---- the model -----------------------------------------------------------------
-let SB = null;
-function model(id, hide, slab) {
-  SB = SB || sandbox({});
-  const { CBZ, THREE } = SB, U = CBZ.unitKit;
-  const g = CBZ.milModels && CBZ.milModels.build ? CBZ.milModels.build(id) : U.build(id);
-  const root = g && (g.group || g.root || g.mesh || g); if (!root || !root.traverse) throw new Error("no such unit: " + id);
-  root.updateMatrixWorld(true);
+const beastOf = (id, sex) => { const g = id.startsWith("war:") ? ZOO.war(id.slice(4), sex) : ZOO.wild(id, sex); if (!g) throw new Error("no such animal: " + id); g.updateMatrixWorld(true); g.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.update(); }); return g; };
+const isUnit = (id) => ["harrier", "f16", "f15", "rafale"].includes(id) || existsSync(path.join(ROOT, "src/units/vehicles", id + ".js"));   // (the four share fighters.js)
+let SB = null, ZOO = null;
+function model(id, hide, slab, sex, tilt) {
+  let root, THREE; const beast = !isUnit(id);
+  if (beast) { THREE = ZOO.THREE; root = beastOf(id, sex); }
+  else { SB = SB || sandbox({}); THREE = SB.THREE; const g = SB.CBZ.milModels.build(id); root = g && (g.group || g.root || g.mesh || g); }
+  if (!root || !root.traverse) throw new Error("no such unit: " + id);
+  if (tilt) root.rotation.x += tilt * Math.PI / 180;
+  root.updateMatrixWorld(true); root.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.update(); });
   const tri = []; tri.dims = root.userData.aircraftDims || null;
   const v = new THREE.Vector3(), M = new THREE.Matrix4(), I = new THREE.Matrix4();
   root.traverse((o) => {
@@ -130,7 +156,7 @@ function model(id, hide, slab) {
     for (let c = 0; c < (o.isInstancedMesh ? o.count : 1); c++) {
       M.copy(o.matrixWorld); if (o.isInstancedMesh) { o.getMatrixAt(c, I); M.multiply(I); }
       const P = new Float32Array(pos.count * 3);
-      for (let k = 0; k < pos.count; k++) { if (o.getVertexPosition) o.getVertexPosition(k, v); else v.fromBufferAttribute(pos, k); v.applyMatrix4(M); P[k * 3] = v.x; P[k * 3 + 1] = v.y; P[k * 3 + 2] = v.z; }
+      for (let k = 0; k < pos.count; k++) { if (o.getVertexPosition) o.getVertexPosition(k, v); else v.fromBufferAttribute(pos, k); v.applyMatrix4(M); P[k * 3] = beast ? -v.z : v.x; P[k * 3 + 1] = v.y; P[k * 3 + 2] = beast ? v.x : v.z; }   // (an animal's nose is +X)
       for (let k = 0; k < n; k++) { const j = (ix ? ix.getX(k) : k) * 3; tri.push(P[j], P[j + 1], P[j + 2]); if (slab && k % 3 === 2 && Math.max(Math.abs(P[j]), Math.abs(tri[tri.length - 6]), Math.abs(tri[tri.length - 9])) > slab) tri.length -= 9; }
     }
   });
@@ -163,8 +189,9 @@ function bounds(s) { let a = s.w, b = s.h, c = -1, d = -1; for (let y = 0; y < s
 function iou(A, B, dx, dy) { let i = 0, u = 0; const x0 = Math.min(0, dx), y0 = Math.min(0, dy), x1 = Math.max(A.w, B.w + dx), y1 = Math.max(A.h, B.h + dy); for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) { const a = at(A, x, y), b = at(B, x - dx, y - dy); if (a && b) i++; if (a || b) u++; } return i / u; }
 const at = (s, x, y) => x >= 0 && y >= 0 && x < s.w && y < s.h ? s.m[y * s.w + x] : 0;
 const small = (s, n) => { const w = Math.ceil(s.w / n), h = Math.ceil(s.h / n), m = new Uint8Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) m[y * w + x] = at(s, x * n + (n >> 1), y * n + (n >> 1)); return { w, h, m }; };
+const pic = (o) => { const p = png(path.resolve(ROOT, o.ref)); if (!o.box || o.box.length !== 4) o.box = [0, 0, p.w - 1, p.h - 1]; return p; };
 function compare(o) {
-  const ref = o.poly ? drawn(o.poly, o.mirror) : cutOut(png(path.resolve(ROOT, o.ref)), o.box, o.ground), full = bounds(ref), tri = model(o.unit, o.hide || [], o.slab), f = FRAME[o.view][o.nose || "left"];
+  const ref = o.poly ? drawn(o.poly, o.mirror) : cutOut(pic(o), o.box, o.ground), full = bounds(ref), tri = model(o.unit, o.hide || [], o.slab, o.sex, o.tilt), f = FRAME[o.view][o.nose || "left"];
   let U0 = 1e9, V0 = 1e9, U1 = -1e9; for (let i = 0; i < tri.length; i += 3) { const [u, v] = f(tri[i], tri[i + 1], tri[i + 2]); U0 = Math.min(U0, u); U1 = Math.max(U1, u); V0 = Math.min(V0, v); }
   const len = U1 - U0, px = full[2] - full[0], mid = o.mid ? o.mid - o.box[1] + 1 : 0;
   // is it a drawing of this thing at all? its proportions against the published ones
@@ -184,11 +211,19 @@ function compare(o) {
   const p = place(best.k, best.dx, best.dy, 1);
   return { ref, ppm: px / len * best.k, len, k: best.k, s: iou(ref, p.A, p.X, p.Y), trust, ...p };
 }
+// an animal: its bones turned first
+function stand(o) {
+  const ref = cutOut(pic(o), o.box, o.ground), g = beastOf(o.unit, o.sex), R = rig(g, ZOO.THREE, o.view); if (!R) return compare(o);
+  const f = o.view === "top" ? "up" : o.nose === "right" ? 1 : -1, P = fit(R, ref, f), uv = posed(R, P, f, R.top); let a = 0, b = 0, c = ref.w, d = ref.h;
+  for (let k = 0; k < uv.length; k += 2) { a = Math.min(a, uv[k]); c = Math.max(c, uv[k]); b = Math.min(b, uv[k + 1]); d = Math.max(d, uv[k + 1]); }
+  const X = Math.floor(a) - 1, Y = Math.floor(b) - 1, A = { w: Math.ceil(c) - X + 2, h: Math.ceil(d) - Y + 2 }; A.m = new Uint8Array(A.w * A.h); for (let k = 0; k < uv.length; k += 2) { uv[k] -= X; uv[k + 1] -= Y; } paint(uv, R.tris, A.m, A.w, A.h, 1);
+  return { ref, A, X, Y, ppm: P.k, len: R.L, k: 1, s: iou(ref, A, X, Y), pose: P, R, f };
+}
 function edges(s, x, y0, y1, oy) { let a = null, b = null; for (let y = y0; y < y1; y++) if (at(s, x, y - oy)) { if (a === null) a = y; b = y; } return [a, b]; }
 function table(r, rows) {
   const { ref, A, X, Y, ppm } = r, y0 = Math.min(0, Y), y1 = Math.max(ref.h, A.h + Y), L = []; const x0 = Math.min(bounds(ref)[0], X), x1 = Math.max(bounds(ref)[2], X + A.w);
-  const m = (p) => p === null ? "   --" : (p >= 0 ? "+" : "") + p.toFixed(2);
-  for (let i = 0; i < rows; i++) { const x = Math.round(x0 + (i + 0.5) / rows * (x1 - x0)), a = edges(ref, x, y0, y1, 0), b = edges(A, x - X, y0, y1, Y); L.push("  " + ((x - x0) / ppm).toFixed(1).padStart(5) + " m   upper edge " + m(a[0] === null || b[0] === null ? null : (a[0] - b[0]) / ppm).padStart(6) + "   lower edge " + m(a[1] === null || b[1] === null ? null : (b[1] - a[1]) / ppm).padStart(6)); }
+  const fine = r.len < 8 ? 3 : 2, m = (p) => p === null ? "   --" : (p >= 0 ? "+" : "") + p.toFixed(fine);
+  for (let i = 0; i < rows; i++) { const x = Math.round(x0 + (i + 0.5) / rows * (x1 - x0)), a = edges(ref, x, y0, y1, 0), b = edges(A, x - X, y0, y1, Y); L.push("  " + ((x - x0) / ppm).toFixed(fine - 1).padStart(5) + " m   upper edge " + m(a[0] === null || b[0] === null ? null : (a[0] - b[0]) / ppm).padStart(6) + "   lower edge " + m(a[1] === null || b[1] === null ? null : (b[1] - a[1]) / ppm).padStart(6)); }
   return L.join("\n");
 }
 function overlay(r, file) {
@@ -200,11 +235,20 @@ function overlay(r, file) {
   writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", H), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]));
 }
 
+export { cutOut, png, compare, at, overlay, iou };
+if (process.argv[1] && process.argv[1].endsWith("match.mjs")) await main();
+async function main() {
 const av = process.argv.slice(2), opt = (k, d) => { const i = av.indexOf("--" + k); return i < 0 ? d : av[i + 1]; };
-const jobs = av.includes("--set") ? REFS : [{ unit: av[0], ref: av[1] && path.resolve(av[1]), slab: +opt("slab", 0), mirror: +opt("mirror", 0), poly: av.includes("--poly") ? opt("poly").trim().split(/\s+/).map((p) => p.split(",").map(Number)) : null, view: opt("view", "side"), nose: opt("nose", "left"), box: (opt("box", "") || "").split(",").map(Number), mid: +opt("mid", 0), ground: +opt("ground", 0), hide: (opt("hide", "") || "").split(",").filter(Boolean) }];
-if (!jobs[0].unit || !jobs[0].poly && jobs[0].box.length !== 4) { console.log("node tools/match.mjs <unit> <ref.png> --box x0,y0,x1,y1 [--view side|top|front] [--nose left|right|up|down] [--out o.png]   |   --set"); process.exit(2); }
+const from = opt("set") === "animals" ? path.join(ROOT, "tools/refs/animals/index.json") : opt("set");
+const list = av.includes("--set") && from && existsSync(from) ? JSON.parse(readFileSync(from, "utf8")) : REFS;
+const jobs = av.includes("--set") ? list.filter((j) => !opt("only") || opt("only").split(",").includes(j.unit)) : [{ unit: av[0], ref: av[1] && !av[1].startsWith("--") && path.resolve(av[1]), slab: +opt("slab", 0), tilt: +opt("tilt", 0), sex: opt("sex"), mirror: +opt("mirror", 0), poly: av.includes("--poly") ? opt("poly").trim().split(/\s+/).map((p) => p.split(",").map(Number)) : null, view: opt("view", "side"), nose: opt("nose", "left"), box: (opt("box", "") || "").split(",").map(Number), mid: +opt("mid", 0), ground: +opt("ground", 0), hide: (opt("hide", "") || "").split(",").filter(Boolean) }];
+if (!jobs.length || !jobs[0].unit || !jobs[0].poly && !jobs[0].ref) { console.log("node tools/match.mjs <unit> <ref.png> [--box x0,y0,x1,y1] [--view side|top|front] [--nose left|right|up|down] [--out o.png]   |   --set [list.json] [--only a,b]"); process.exit(2); }
+if (jobs.some((j) => !isUnit(j.unit))) ZOO = await animals();
 for (const [n, j] of jobs.entries()) {
-  const r = compare(j); console.log(j.unit + " " + j.view + "   IoU " + r.s.toFixed(3) + "   (" + (r.ppm).toFixed(1) + " px a metre, model " + r.len.toFixed(1) + " m, scaled " + r.k.toFixed(3) + ")" + (r.trust && Math.abs(r.trust.off) > 0.05 ? "\n  CAREFUL: drawn " + r.trust.drawn.toFixed(2) + " times as long as its " + r.trust.tall + ", the real one is " + r.trust.real.toFixed(2) + ": another variant or a poor drawing" : ""));
+  let r; try { r = isUnit(j.unit) || j.stiff ? compare(j) : stand(j); } catch (e) { console.log(j.unit + " " + j.view + "   " + e.message); continue; }
+  const cm = r.len < 8, big = cm ? (r.ppm / 100).toFixed(2) + " px a cm" : r.ppm.toFixed(1) + " px a metre";
+  console.log((j.unit + (j.sex ? " " + j.sex : "") + " " + j.view).padEnd(26) + " IoU " + r.s.toFixed(3) + "   (" + big + ", model " + r.len.toFixed(cm ? 2 : 1) + " m" + (r.pose ? ")   " + r.R.size.map((z) => z.key + " " + (r.pose.sz[z.key] || 1).toFixed(2)).join(", ") : ", scaled " + r.k.toFixed(3) + ")") + (j.ref && ZOO ? "  " + path.basename(j.ref) : "") + (r.trust && Math.abs(r.trust.off) > 0.05 ? "\n  CAREFUL: drawn " + r.trust.drawn.toFixed(2) + " times as long as its " + r.trust.tall + ", the real one is " + r.trust.real.toFixed(2) + ": another variant or a poor drawing" : ""));
   if (!av.includes("--set") || av.includes("-v")) console.log("  + the model reaches further out than the drawing, - it falls short\n" + table(r, +opt("rows", 14)));
-  const out = opt("out", ""); if (out) overlay(r, jobs.length > 1 ? out.replace(/(\.png)?$/, "-" + (n + 1) + "-" + j.unit + "-" + j.view + ".png") : out);
+  const out = opt("out", ""); if (out) overlay(r, jobs.length > 1 ? out.replace(/(\.png)?$/, "-" + (n + 1) + "-" + j.unit.replace(":", "_") + "-" + j.view + ".png") : out);
+}
 }

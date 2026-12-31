@@ -121,10 +121,10 @@
   const NODES = {
     body: [null, [0, 0, 0]],
     rotor: ["body", [0, DIM.hubY, 0]],
-    tailSec: ["body", [0, 1.95, DIM.tailBreak]],
+    tailSec: ["body", [0, 1.20, DIM.tailBreak]],
     tailCant: ["tailSec", DIM.tail],
     tailSpin: ["tailCant", DIM.tail],
-    stab: ["tailSec", [0, 1.98, -9.20]],
+    stab: ["tailSec", [0, 1.53, -9.28]],
     doorL: ["body", [1.20, 1.40, 0.10]], doorR: ["body", [-1.20, 1.40, 0.10]],
     friesL: ["body", [1.02, 2.30, 0.10]], friesR: ["body", [-1.02, 2.30, 0.10]],
     gunLYaw: ["body", GUNS[0].pos], gunLPitch: ["gunLYaw", GUNS[0].pos], gunLKick: ["gunLPitch", GUNS[0].pos],
@@ -137,29 +137,33 @@
 
   // ---- the hull: one smooth loft of superellipse sections ----------------------
   // [z, half width, top y, bottom y, top exponent, bottom exponent]
+  // Profile and plan off the recognition drawings (FM 44-80, TC 3-01.80), which
+  // agree with the published 15.26 m fuselage and 8.83 m wheelbase: 4.5 m of
+  // nose ahead of the mast, and a boom that stays deep all the way to the fin.
+  const NOSE = 4.54, TAIL = -9.35;
   const FUS = [
-    [5.36, 0.05, 1.21, 1.11, 2.0, 2.0],
-    [5.30, 0.30, 1.40, 0.97, 2.2, 2.2],
-    [5.14, 0.56, 1.56, 0.85, 2.4, 2.6],
-    [4.88, 0.80, 1.69, 0.73, 2.7, 3.2],
-    [4.55, 1.00, 1.81, 0.63, 3.0, 4.0],
-    [4.15, 1.10, 1.99, 0.57, 3.0, 4.5],
-    [3.70, 1.15, 2.17, 0.55, 3.1, 5.0],
-    [3.30, 1.17, 2.24, 0.55, 3.2, 5.0],
+    [NOSE, 0.05, 1.17, 1.05, 2.0, 2.0],
+    [4.48, 0.30, 1.35, 0.92, 2.2, 2.2],
+    [4.34, 0.56, 1.47, 0.80, 2.4, 2.6],
+    [4.10, 0.80, 1.57, 0.70, 2.7, 3.2],
+    [3.80, 1.00, 1.67, 0.62, 3.0, 4.0],
+    [3.45, 1.09, 1.90, 0.57, 3.0, 4.5],
+    [3.10, 1.14, 2.13, 0.55, 3.1, 5.0],
+    [2.80, 1.17, 2.22, 0.55, 3.2, 5.0],
     [2.40, 1.18, 2.25, 0.55, 3.3, 5.0],
     [1.95, 1.18, 2.25, 0.55, 3.4, 5.0],
     [-1.95, 1.18, 2.25, 0.55, 3.4, 5.0],
-    [-2.40, 1.12, 2.24, 0.62, 3.2, 4.5],
-    [-2.90, 0.98, 2.22, 0.82, 3.0, 3.6],
-    [-3.40, 0.80, 2.20, 1.08, 2.7, 3.0],
-    [-3.90, 0.62, 2.16, 1.30, 2.4, 2.4],
-    [-4.60, 0.48, 2.13, 1.42, 2.2, 2.2],
-    [-5.80, 0.40, 2.11, 1.52, 2.1, 2.1],
-    [-7.00, 0.34, 2.11, 1.60, 2.05, 2.05],
-    [-7.80, 0.30, 2.13, 1.66, 2.0, 2.0],
-    [-8.80, 0.26, 2.19, 1.74, 2.0, 2.0],
-    [-9.60, 0.20, 2.23, 1.82, 2.0, 2.0],
-    [-10.05, 0.05, 2.22, 1.90, 2.0, 2.0],
+    [-2.40, 1.10, 2.25, 0.57, 3.2, 4.5],
+    [-2.90, 0.90, 2.25, 0.60, 3.0, 3.8],
+    [-3.40, 0.70, 2.24, 0.63, 2.8, 3.4],
+    [-3.90, 0.58, 2.18, 0.65, 2.5, 3.0],
+    [-4.60, 0.49, 2.05, 0.68, 2.3, 2.7],
+    [-5.80, 0.39, 1.82, 0.74, 2.2, 2.4],
+    [-7.00, 0.30, 1.60, 0.80, 2.1, 2.3],
+    [-7.80, 0.25, 1.54, 0.85, 2.0, 2.2],
+    [-8.60, 0.19, 1.52, 0.97, 2.0, 2.0],
+    [-9.15, 0.10, 1.48, 1.12, 2.0, 2.0],
+    [TAIL, 0.03, 1.40, 1.22, 2.0, 2.0],
   ];
   const SZ = FUS.map(function (r) { return -r[0]; });       // s = -z, increasing
   // monotone cubic slopes per column (no overshoot: flat stays flat)
@@ -206,10 +210,10 @@
     const ax = Math.abs(x);
     const node = z < DIM.tailBreak ? "tailSec" : "body";
     // windscreen (two panes and the centre post), overhead windows, cockpit doors, chin windows
-    if (z > 3.68 && z < 4.52 && y > 1.66 && ax > 0.045) return ["body", "glass"];
-    if (z > 2.92 && z < 3.55 && y > 2.13 && ax > 0.14 && ax < 0.82) return ["body", "glass"];
-    if (z > 2.32 && z < 3.50 && y > 1.36 && y < 2.07 && ax > 0.85) return ["body", "glass"];
-    if (z > 4.02 && z < 4.92 && y > 0.74 && y < 1.36 && ax > 0.32) return ["body", "glass"];
+    if (z > 2.98 && z < 3.76 && y > 1.60 && ax > 0.045) return ["body", "glass"];
+    if (z > 2.36 && z < 2.88 && y > 2.13 && ax > 0.14 && ax < 0.82) return ["body", "glass"];
+    if (z > 2.30 && z < 3.36 && y > 1.36 && y < 2.02 && ax > 0.85) return ["body", "glass"];
+    if (z > 3.46 && z < 4.22 && y > 0.74 && y < 1.34 && ax > 0.32) return ["body", "glass"];
     // the gunner windows: open, the guns are in them
     if (z > 1.28 && z < 1.96 && y > 1.30 && y < 2.02 && ax > 0.85) return null;
     // the cabin door openings (the doors are their own nodes)
@@ -388,21 +392,29 @@
         const a = (i * (NR + 1)) * 3, b = (i * (NR + 1) + NR) * 3;
         for (let q = 0; q < 3; q++) { const v = (N[a + q] + N[b + q]) / 2; N[a + q] = v; N[b + q] = v; }
       }
-      const out = Object.create(null);
-      for (let t = 0; t < idx.length; t += 6) {
-        if (t % 6144 === 6138) yield;
-        const a = idx[t], b = idx[t + 1], c = idx[t + 2], e = idx[t + 4];
-        const cx = (P[a * 3] + P[b * 3] + P[c * 3] + P[e * 3]) / 4;
-        const cy = (P[a * 3 + 1] + P[b * 3 + 1] + P[c * 3 + 1] + P[e * 3 + 1]) / 4;
-        const cz = (P[a * 3 + 2] + P[b * 3 + 2] + P[c * 3 + 2] + P[e * 3 + 2]) / 4;
-        const r = sort(cx, cy, cz);
-        if (!r) continue;
-        const key = r[0] + "|" + r[1];
-        const L = out[key] || (out[key] = { node: r[0], bucket: r[1], p: [], n: [] });
-        for (let q = 0; q < 6; q++) {
-          const v = idx[t + q];
-          L.p.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
-          L.n.push(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]);
+      // each quad goes where its centre lies; round the nose, a quad that a
+      // window's edge crosses is cut 5 x 5 first, so the glazing has clean edges
+      const out = Object.create(null), CUT = 5, same = function (u, w) { return u === w || (u && w && u[0] === w[0] && u[1] === w[1]); };
+      const mix = function (A, q, u, w, c) {      // corner order: a, b (round), c, d (aft)
+        return (A[q[0] * 3 + c] * (1 - u) + A[q[1] * 3 + c] * u) * (1 - w) + (A[q[2] * 3 + c] * (1 - u) + A[q[3] * 3 + c] * u) * w;
+      };
+      const zone = function (q, u, w) { return sort(mix(P, q, u, w, 0), mix(P, q, u, w, 1), mix(P, q, u, w, 2)); };
+      const ORDER = flipped ? [0, 1, 2, 1, 3, 2] : [0, 2, 1, 1, 2, 3];
+      let count = 0;
+      for (let i = 0; i < rings - 1; i++) for (let j = 0; j < NR; j++) {
+        if (++count % 1024 === 1023) yield;
+        const a = i * (NR + 1) + j, q = [a, a + 1, a + NR + 1, a + NR + 2];
+        const mid = zone(q, 0.5, 0.5);
+        const n = P[q[2] * 3 + 2] > 2.2 && !(same(mid, zone(q, 0, 0)) && same(mid, zone(q, 1, 0)) && same(mid, zone(q, 0, 1)) && same(mid, zone(q, 1, 1))) ? CUT : 1;
+        for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) {
+          const r = n === 1 ? mid : zone(q, (x + 0.5) / n, (y + 0.5) / n);
+          if (!r) continue;
+          const key = r[0] + "|" + r[1];
+          const L = out[key] || (out[key] = { node: r[0], bucket: r[1], p: [], n: [] });
+          for (let k = 0; k < 6; k++) {
+            const u = (x + (ORDER[k] & 1)) / n, w = (y + (ORDER[k] >> 1)) / n;
+            for (let c = 0; c < 3; c++) { L.p.push(mix(P, q, u, w, c)); L.n.push(mix(N, q, u, w, c)); }
+          }
         }
       }
       const list = [];
@@ -417,7 +429,7 @@
       return list;
     }
     yield;
-    for (const r of yield* hullLoft(5.36, -10.05, 0.11, 0, zoneOf)) {
+    for (const r of yield* hullLoft(NOSE, TAIL, 0.11, 0, zoneOf)) {
       yield;
       if (r.bucket === "glass") put(r.node, r.g, null, "glass");
       else if (r.bucket === "seam") put(r.node, r.g, C.seam, "vc");
@@ -425,7 +437,7 @@
     }
     // the liner inside the cockpit and the cabin (only behind skin: the openings stay open)
     yield;
-    for (const r of yield* hullLoft(5.05, -2.15, 0.14, -0.045, function (x, y, z) {
+    for (const r of yield* hullLoft(4.25, -2.15, 0.14, -0.045, function (x, y, z) {
       const r = zoneOf(x, y, z);
       return r && r[1] === "paint" && y > 0.62 ? ["body", "vc"] : null;
     }, true)) put("body", r.g, C.interior, "vc");
@@ -453,39 +465,39 @@
     }
 
     // ---- interior: floors, bulkheads, the cockpit -----------------------------
-    put("body", [at(box(2.22, 0.08, 4.05), 0, 0.74, -0.05), at(box(2.10, 0.08, 1.95), 0, 0.74, 3.25)], C.floor);
+    put("body", [at(box(2.22, 0.08, 4.05), 0, 0.74, -0.05), at(box(1.94, 0.08, 1.30), 0, 0.76, 2.55)], C.floor);
     put("body", [at(box(2.2, 1.45, 0.05), 0, 1.45, -2.07)], C.interior);     // the rear bulkhead
     // the nose: the avionics bay bulkhead and the pedals behind the chin windows
-    put("body", [at(box(1.6, 0.75, 0.05), 0, 1.02, 4.80), at(box(1.7, 0.06, 0.95), 0, 0.72, 4.35)], C.interior);
+    put("body", [at(box(1.2, 0.58, 0.05), 0, 1.07, 3.98), at(box(1.24, 0.06, 0.70), 0, 0.77, 3.42)], C.interior);
     yield;
-    [-0.55, 0.55].forEach(function (x) { put("body", [at(box(0.10, 0.16, 0.04), x - 0.1, 0.86, 3.85, -0.5), at(box(0.10, 0.16, 0.04), x + 0.1, 0.86, 3.85, -0.5)], C.black); });
+    [-0.55, 0.55].forEach(function (x) { put("body", [at(box(0.10, 0.16, 0.04), x - 0.1, 0.86, 3.32, -0.5), at(box(0.10, 0.16, 0.04), x + 0.1, 0.86, 3.32, -0.5)], C.black); });
     // instrument panel, glareshield, centre console, overhead console
-    put("body", [at(box(1.95, 0.55, 0.12), 0, 1.40, 4.05, -0.25), at(box(1.85, 0.08, 0.36), 0, 1.70, 3.95, -0.10),
-      at(box(0.36, 0.32, 1.05), 0, 0.95, 3.35), at(box(0.45, 0.10, 0.70), 0, 2.12, 3.25)], C.panel);
+    put("body", [at(box(1.80, 0.52, 0.12), 0, 1.385, 3.50, -0.25), at(box(1.62, 0.07, 0.30), 0, 1.665, 3.29, -0.10),
+      at(box(0.36, 0.32, 1.05), 0, 0.95, 2.85), at(box(0.45, 0.10, 0.60), 0, 2.10, 2.62)], C.panel);
     yield;
     // Keep the display faces coplanar with the raked instrument panel. They are
     // dark glass: the pilot's own panel is the live one (city/cockpit.js).
     // The old six screens intersected each other and disappeared into it.
     const panel = function (x, y, depth, w, h, d) {
-      return at(box(w, h, d), x, 1.40 + 0.969 * y - 0.247 * depth, 4.05 - 0.247 * y - 0.969 * depth, -0.25);
+      return at(box(w, h, d), x, 1.40 + 0.969 * y - 0.247 * depth, 3.50 - 0.247 * y - 0.969 * depth, -0.25);
     };
     for (const x of [-0.718, -0.36, 0, 0.36, 0.718]) {
       put("body", panel(x, 0, 0.076, 0.338, 0.33, 0.038), C.black);
       put("body", panel(x, 0.01, 0.097, 0.286, 0.244, 0.009), C.screen);
       for (let i = 0; i < 4; i++) put("body", panel(x + (i - 1.5) * 0.06, -0.14, 0.098, 0.032, 0.015, 0.018), C.steel);
     }
-    for (const z of [3.12, 3.285, 3.45, 3.615]) {
+    for (const z of [2.62, 2.785, 2.95, 3.115]) {
       put("body", at(box(0.213, 0.015, 0.106), 0, 1.114, z), C.screen);
       for (const s of [-1, 1]) put("body", at(box(0.038, 0.04, 0.042), s * 0.135, 1.12, z), C.black);
     }
     // pilot seats (armoured buckets) + cyclic + collective
     yield;
     [-0.55, 0.55].forEach(function (x) {
-      put("body", [at(box(0.56, 0.10, 0.52), x, 1.04, 3.02), at(box(0.58, 0.80, 0.10), x, 1.45, 2.72, 0.14),
-        at(box(0.06, 0.62, 0.52), x + 0.30, 1.30, 2.95), at(box(0.06, 0.62, 0.52), x - 0.30, 1.30, 2.95)], C.gunmetal);
-      put("body", [at(box(0.44, 0.08, 0.422), x, 1.096, 3.008),
-        at(box(0.32, 0.177, 0.108), x, 1.889, 2.785, 0.14)], C.canvas);
-      put("body", [rod([x, 0.80, 3.48], [x, 1.32, 3.40], 0.02, 6), rod([x + 0.30, 1.05, 3.05], [x + 0.30, 1.22, 3.45], 0.022, 6)], C.black);
+      put("body", [at(box(0.56, 0.10, 0.52), x, 1.04, 2.57), at(box(0.58, 0.80, 0.10), x, 1.45, 2.27, 0.14),
+        at(box(0.06, 0.62, 0.52), x + 0.30, 1.30, 2.50), at(box(0.06, 0.62, 0.52), x - 0.30, 1.30, 2.50)], C.gunmetal);
+      put("body", [at(box(0.44, 0.08, 0.422), x, 1.096, 2.558),
+        at(box(0.32, 0.177, 0.108), x, 1.889, 2.335, 0.14)], C.canvas);
+      put("body", [rod([x, 0.80, 3.03], [x, 1.32, 2.95], 0.02, 6), rod([x + 0.30, 1.05, 2.60], [x + 0.30, 1.22, 3.00], 0.022, 6)], C.black);
     });
     // troop seats: canvas on tube frames (rear bench of 4 facing forward,
     // a middle row of 4, a forward row of 3 facing aft)
@@ -517,15 +529,15 @@
     yield;
     [-1, 1].forEach(function (s) { put("body", [at(box(0.42, 0.06, 0.42), s * 0.62, 1.12, 1.55), at(box(0.06, 0.5, 0.42), s * 0.40, 1.38, 1.55)], C.canvas); });
     // the crew: two pilots in HGU-56 helmets
-    PILOTS.forEach(function (x) { put("crew", figure("pilot", x, 1.10, 3.00, 0)); });
+    PILOTS.forEach(function (x) { put("crew", figure("pilot", x, 1.10, 2.55, 0)); });
 
     // ---- the doghouse, gearbox, engines, HIRSS ----------------------------------
     // the forward fairing from the cockpit roof up to the gearbox
     yield;
-    put("body", sloft([{ z: 2.70, y: 2.22, w: 0.40, t: 0.03, b: 0.02, p: 3 }, { z: 2.25, y: 2.26, w: 0.58, t: 0.22, b: 0.04, p: 3.2 },
-      { z: 1.40, y: 2.28, w: 0.66, t: 0.52, b: 0.05, p: 3.4 }, { z: 0.30, y: 2.28, w: 0.62, t: 0.66, b: 0.05, p: 3.4 },
-      { z: -0.90, y: 2.28, w: 0.58, t: 0.62, b: 0.05, p: 3.2 }, { z: -2.30, y: 2.24, w: 0.46, t: 0.34, b: 0.05, p: 3 },
-      { z: -3.60, y: 2.17, w: 0.26, t: 0.05, b: 0.03, p: 2.6 }], 28), "paint");
+    put("body", sloft([{ z: 2.92, y: 2.17, w: 0.42, t: 0.03, b: 0.02, p: 3 }, { z: 2.27, y: 2.24, w: 0.60, t: 0.31, b: 0.04, p: 3.2 },
+      { z: 1.75, y: 2.27, w: 0.66, t: 0.40, b: 0.05, p: 3.4 }, { z: 1.20, y: 2.28, w: 0.70, t: 0.51, b: 0.05, p: 3.4 }, { z: 0.35, y: 2.28, w: 0.66, t: 0.62, b: 0.05, p: 3.4 },
+      { z: -1.60, y: 2.28, w: 0.60, t: 0.60, b: 0.05, p: 3.2 }, { z: -2.20, y: 2.26, w: 0.58, t: 0.67, b: 0.05, p: 3 }, { z: -2.65, y: 2.24, w: 0.52, t: 0.52, b: 0.05, p: 2.8 },
+      { z: -3.10, y: 2.22, w: 0.42, t: 0.33, b: 0.05, p: 2.6 }, { z: -3.70, y: 2.16, w: 0.28, t: 0.15, b: 0.05, p: 2.4 }, { z: -4.40, y: 2.07, w: 0.10, t: 0.03, b: 0.03, p: 2.2 }], 28), "paint");
     yield;
     [-1, 1].forEach(function (s) {
       const X = s * 0.80;
@@ -551,63 +563,62 @@
     // APU exhaust, ALQ-144 IR jammer ("disco ball") behind the mast, antennas
     put("body", [at(cylY(0.17, 0.17, 0.12, 16), 0, 2.98, -2.35), at(cylY(0.15, 0.15, 0.30, 12), 0, 3.18, -2.35)], C.gunmetal);
     put("body", at(sph(0.15, 10, 6), 0, 3.34, -2.35), C.black);
-    put("body", [at(box(0.015, 0.26, 0.20), 0, 2.36, -4.20, 0.3), at(box(0.015, 0.20, 0.16), 0, 0.46, 0.60, -0.3),
-      at(box(0.015, 0.22, 0.18), 0, 2.33, 2.20, 0.3), rod([0, 2.15, -6.4], [0, 2.85, -6.9], 0.008, 4)], C.gunmetal);
+    put("body", [at(box(0.015, 0.26, 0.20), 0, 2.24, -4.30, 0.3), at(box(0.015, 0.20, 0.16), 0, 0.46, 0.60, -0.3),
+      at(box(0.015, 0.22, 0.18), 0, 2.86, 1.20, 0.3), rod([0, 1.70, -6.4], [0, 2.40, -6.9], 0.008, 4)], C.gunmetal);
     // wire-strike cutters: above the cockpit, below the nose; windshield deflector
-    put("body", [at(box(0.025, 0.30, 0.10), 0, 2.40, 3.30, -0.45), at(box(0.025, 0.26, 0.08), 0, 0.50, 4.72, 0.45),
-      rod([0, 1.72, 4.60], [0, 2.20, 3.68], 0.018, 5)], C.gunmetal);
+    put("body", [at(box(0.025, 0.30, 0.10), 0, 2.40, 2.72, -0.45), at(box(0.025, 0.26, 0.08), 0, 0.52, 3.92, 0.45),
+      rod([0, 1.70, 3.78], [0, 2.16, 3.02], 0.018, 5)], C.gunmetal);
     // pitot tubes on the nose, the landing light, RWR domes
     yield;
     [-1, 1].forEach(function (s) {
-      put("body", [rod([s * 0.40, 1.62, 4.90], [s * 0.46, 1.70, 5.35], 0.014, 5), at(cylZ(0.02, 0.18, 6), s * 0.46, 1.70, 5.40)], C.steel);
-      put("body", [at(sph(0.06, 8, 6), s * 0.70, 1.05, 4.95), at(sph(0.05, 8, 6), s * 0.27, 1.95, -9.70)], C.black);
+      put("body", [rod([s * 0.40, 1.52, 4.12], [s * 0.46, 1.60, 4.55], 0.014, 5), at(cylZ(0.02, 0.18, 6), s * 0.46, 1.60, 4.60)], C.steel);
+      put("body", [at(sph(0.06, 8, 6), s * 0.70, 1.02, 4.17), at(sph(0.05, 8, 6), s * 0.13, 1.32, -9.05)], C.black);
       // M130 chaff/flare dispensers on the tail cone
       put("body", at(box(0.08, 0.20, 0.34), s * 0.47, 1.70, -4.60), C.gunmetal);
       // steps under the cockpit doors
-      put("body", at(box(0.06, 0.04, 0.34), s * 1.20, 0.78, 2.75), C.gunmetal);
+      put("body", at(box(0.06, 0.04, 0.34), s * 1.19, 0.78, 2.60), C.gunmetal);
     });
-    put("body", at(cylY(0.13, 0.12, 0.08, 12), 0, 0.53, 4.30), C.steel);
+    put("body", at(cylY(0.13, 0.12, 0.08, 12), 0, 0.55, 3.55), C.steel);
 
     // ---- the main gear and the tail wheel ------------------------------------
     yield;
     [-1, 1].forEach(function (s) {
-      const ax = [s * 1.355, 0.38, 2.05];
+      const ax = [s * 1.355, 0.38, 1.22];
       // drag beam to the axle, the shock strut up to the fuselage side
-      put("body", [rod([s * 0.70, 0.52, 2.30], [ax[0], ax[1] + 0.05, ax[2] + 0.12], 0.075, 8), rod([ax[0], ax[1] + 0.05, ax[2]], [s * 1.16, 1.30, 2.18], 0.065, 10),
-        rod([s * 1.25, 0.85, 2.12], [s * 1.16, 1.30, 2.18], 0.085, 10)], C.gunmetal);
+      put("body", [rod([s * 1.08, 0.74, 2.45], [s * 1.20, 0.62, 1.80], 0.13, 10), rod([s * 1.20, 0.62, 1.85], [ax[0], ax[1] + 0.05, ax[2] + 0.10], 0.075, 8),
+        rod([ax[0], ax[1] + 0.05, ax[2]], [s * 1.19, 1.28, 1.12], 0.065, 10), rod([s * 1.27, 0.84, 1.17], [s * 1.19, 1.28, 1.12], 0.085, 10)], C.gunmetal);
       const wh = K.wheel(0.38, 0.22);
       put("body", at(wh.tire, ax[0] + s * 0.06, ax[1], ax[2]), C.rubber);
       put("body", at(wh.hub, ax[0] + s * 0.06, ax[1], ax[2]), C.steel);
     });
-    put("body", at(box(1.40, 0.10, 0.16), 0, 0.50, 2.30), C.gunmetal);
-    put("body", [rod([0, 1.55, -6.70], [0, 0.40, -6.92], 0.06, 8), rod([0.08, 0.42, -6.92], [0.08, 0.22, -7.05], 0.025, 6),
-      rod([-0.08, 0.42, -6.92], [-0.08, 0.22, -7.05], 0.025, 6)], C.gunmetal);
+    put("body", [rod([0, 0.86, -6.70], [0, 0.42, -7.46], 0.06, 8), rod([0, 0.92, -7.12], [0, 0.44, -7.44], 0.045, 8), rod([0.08, 0.42, -7.46], [0.08, 0.22, -7.61], 0.025, 6),
+      rod([-0.08, 0.42, -7.46], [-0.08, 0.22, -7.61], 0.025, 6)], C.gunmetal);
     {
       const tw = K.wheel(0.22, 0.13);
-      put("body", at(tw.tire, 0, 0.22, -7.05), C.rubber);
-      put("body", at(tw.hub, 0, 0.22, -7.05), C.steel);
+      put("body", at(tw.tire, 0, 0.22, -7.61), C.rubber);
+      put("body", at(tw.hub, 0, 0.22, -7.61), C.steel);
     }
 
     // ---- the tail: pylon, gearbox, drive shaft cover, stabilator ---------------
     {
-      const fin = K.wing([{ x: 0, le: -7.80, c: 2.05, tc: 0.15 }, { x: 1.95, le: -9.28, c: 1.06, tc: 0.13 }], { K: 6 });
-      put("tailSec", at(fin, 0, 2.02, 0, 0, 0, PI / 2), "paint");
+      const fin = K.wing([{ x: 0, le: -7.76, c: 1.42, tc: 0.15 }, { x: 0.85, le: -8.44, c: 1.46, tc: 0.14 }, { x: 1.30, le: -8.82, c: 1.06, tc: 0.15 }, { x: 2.45, le: -9.74, c: 0.94, tc: 0.13 }], { K: 6 });
+      put("tailSec", at(fin, 0, 1.40, 0, 0, 0, PI / 2), "paint");
       // the 90 deg gearbox fairing at the top of the pylon
-      put("tailSec", sloft([{ z: -9.05, y: 3.72, w: 0.06, t: 0.10, b: 0.10 }, { z: -9.30, y: 3.70, w: 0.15, t: 0.22, b: 0.20, p: 2.4 },
-        { z: -10.20, y: 3.62, w: 0.15, t: 0.22, b: 0.22, p: 2.4 }, { z: -10.45, y: 3.58, w: 0.05, t: 0.06, b: 0.06 }], 14), "paint");
+      put("tailSec", sloft([{ z: -9.42, y: 3.60, w: 0.06, t: 0.10, b: 0.10 }, { z: -9.62, y: 3.62, w: 0.15, t: 0.22, b: 0.20, p: 2.4 },
+        { z: -10.45, y: 3.66, w: 0.14, t: 0.20, b: 0.20, p: 2.4 }, { z: -10.72, y: 3.66, w: 0.05, t: 0.06, b: 0.06 }], 14), "paint");
       // the tail-rotor drive shaft cover along the boom top
-      put("tailSec", sloft([{ z: -7.42, y: 2.17, w: 0.09, t: 0.06, b: 0.02 }, { z: -8.60, y: 2.27, w: 0.09, t: 0.06, b: 0.02 }], 10), { paint: 0.95 });
-      put("body", sloft([{ z: -3.55, y: 2.17, w: 0.09, t: 0.06, b: 0.02 }, { z: -7.38, y: 2.15, w: 0.09, t: 0.06, b: 0.02 }], 10), { paint: 0.95 });
+      put("tailSec", sloft([{ z: -7.42, y: 1.56, w: 0.09, t: 0.06, b: 0.03 }, { z: -8.30, y: 1.52, w: 0.09, t: 0.06, b: 0.02 }], 10), { paint: 0.95 });
+      put("body", sloft([[-3.55, 2.23], [-4.6, 2.05], [-5.8, 1.82], [-7.0, 1.60], [-7.38, 1.565]].map(function (q) { return { z: q[0], y: q[1], w: 0.09, t: 0.06, b: 0.03 }; }), 10), { paint: 0.95 });
       // the tail gearbox stub the rotor hangs on (starboard face)
       put("tailSec", at(cylX(0.10, 0.34, 12), -0.25, DIM.tail[1], DIM.tail[2]), C.gunmetal);
-      const st = K.wing([{ x: 0.22, le: -8.75, c: 1.02, tc: 0.11, y: 1.98 }, { x: 2.19, le: -8.88, c: 0.86, tc: 0.10, y: 1.98 }], { K: 5 });
+      const st = K.wing([{ x: 0.14, le: -8.84, c: 1.08, tc: 0.11, y: 1.53 }, { x: 2.19, le: -8.97, c: 0.90, tc: 0.10, y: 1.53 }], { K: 5 });
       put("stab", [st, mir(st)], "paint");
       // formation lights (the green strips) on the pylon and boom
       [-1, 1].forEach(function (s) {
-        put("tailSec", at(box(0.006, 0.40, 0.05), s * 0.135, 2.80, -8.95, 0.55), 0x3d7a4e, "lamp");
-        put("body", at(box(0.006, 0.05, 0.42), s * 0.40, 1.95, -5.40), 0x3d7a4e, "lamp");
+        put("tailSec", at(box(0.006, 0.40, 0.05), s * 0.085, 2.82, -9.30, 0.68), 0x3d7a4e, "lamp");
+        put("body", at(box(0.006, 0.05, 0.42), s * 0.415, 1.40, -5.40), 0x3d7a4e, "lamp");
       });
-      put("tailSec", at(sph(0.05, 8, 6), 0, 3.86, -10.40), 0xff3020, "lamp");
+      put("tailSec", at(sph(0.05, 8, 6), 0, 3.90, -10.52), 0xff3020, "lamp");
     }
     // nav lights (red port, green starboard), the belly beacon
     put("body", at(sph(0.05, 8, 6), 1.19, 1.70, 2.0), 0xff3b30, "lamp");
@@ -920,7 +931,7 @@
     const flags = [];
     [-1, 1].forEach(function (s) {
       const f = new THREE.Mesh(G.flag, M.vc);
-      f.position.set(s * 0.15, 2.62 - NODES.tailSec[1][1], -8.85 - NODES.tailSec[1][2]);
+      f.position.set(s * 0.112, 2.12 - NODES.tailSec[1][1], -9.12 - NODES.tailSec[1][2]);
       f.rotation.y = s * PI / 2;
       if (s < 0) f.scale.x = -1;
       f.visible = false; f.castShadow = false;
@@ -967,10 +978,10 @@
     N.crew.userData.crewFigure = true;
     root.userData.pilot = N.crew;
     root.userData.flightDeck = true;
-    root.userData.cockpit = { eye: { x: -0.55, y: 1.925, z: 3.10 } };
+    root.userData.cockpit = { eye: { x: -0.55, y: 1.925, z: 2.65 } };
     root.userData.crewSeats = [
-      { job: "Pilot", x: -0.55, y: 1.10, z: 3.00, yaw: 0, cushionH: 0.42, floorBelow: 0.36 },
-      { job: "Copilot", x: 0.55, y: 1.10, z: 3.00, yaw: 0, cushionH: 0.42, floorBelow: 0.36 },
+      { job: "Pilot", x: -0.55, y: 1.10, z: 2.55, yaw: 0, cushionH: 0.42, floorBelow: 0.36 },
+      { job: "Copilot", x: 0.55, y: 1.10, z: 2.55, yaw: 0, cushionH: 0.42, floorBelow: 0.36 },
       { job: "Crew Chief", x: 0.62, y: 1.15, z: 1.55, yaw: PI / 2, cushionH: 0.4, floorBelow: 0.37 },
       { job: "Door Gunner", x: -0.62, y: 1.15, z: 1.55, yaw: -PI / 2, cushionH: 0.4, floorBelow: 0.37 },
     ];

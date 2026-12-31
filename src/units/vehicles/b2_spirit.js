@@ -12,13 +12,15 @@
 
    THE AIRFRAME (real metres, nose +Z, port +X, wheels on y = 0):
      span 52.43 m, length 20.9 m, height 5.18 m, wing area ~478 m2;
-     leading edge swept 33 deg; THE PLANFORM HAS ONLY TWO EDGE DIRECTIONS:
-     every trailing-edge segment is parallel to one leading edge or the
-     other, which is what turns the radar return into four narrow spikes.
-     That gives the double-W trailing edge: centre point at 20.9 m, inner
-     notches at 7.0 m out, the inboard aft points at 10.8 m, the outer
-     notches at 17.5 m, then a constant-chord outer panel to a 3.1 m tip.
-     (The area comes out at ~473 m2 against the published 478.)
+     THE PLANFORM HAS ONLY TWO EDGE DIRECTIONS: every trailing-edge segment
+     is parallel to one leading edge or the other, which is what turns the
+     radar return into four narrow spikes. The corners are read off two
+     independent three-views (FM 44-80 1996, TC 3-01.80 2017): the beaver
+     tail's point at 20.2 m, inner notches 3.95 m out, the inboard aft points
+     at 6.95 m, the outer notches at 13.4 m, the aft corners 22.4 m out (the
+     aftmost thing on the aircraft, 20.9 m) and from there forward to a tip
+     that is a POINT. (485 m2 against the published 478.) The old table had
+     the zigzag half a tooth out of step and cut the tips off square.
      The section is a flying-wing aerofoil, 80% of it above the chord plane;
      the centrebody is 2.5 m deep, the outer wing ~9% thick, a knife edge at
      the tip. The flight deck is a blister on the centrebody with the real
@@ -129,16 +131,11 @@
   // =====================================================================
   //  THE PLANFORM (all edges parallel to one of the two leading edges)
   // =====================================================================
-  const LEN = 20.9, HALF = 26.215, SW = Math.tan(33 * DEG);
+  const LEN = 20.9, HALF = 26.215, SW = 18.2 / HALF;
   const APEX = LEN / 2;                 // model z of the nose
   const CY = 2.35;                      // chord plane over the ground, gear down
   const HEIGHT = 5.18;
-  const TE = (function () {
-    const xs = [0, 7.0, 10.8, 17.5, HALF], sl = [-SW, SW, -SW, SW], p = [[0, LEN]];
-    let d = LEN;
-    for (let i = 1; i < xs.length; i++) { d += sl[i - 1] * (xs[i] - xs[i - 1]); p.push([xs[i], d]); }
-    return p;
-  })();
+  const TE = [[0, 20.2], [3.95, 17.4], [6.95, 19.5], [13.4, 14.95], [22.4, LEN], [HALF, 18.5]];   // [out, back from the nose]
   function teD(x) {
     x = Math.abs(x);
     for (let i = 1; i < TE.length; i++) {
@@ -187,10 +184,10 @@
   // tail's hinge is a spanwise line at 17.9 m.
   const BT_D = 17.9, BT_X = 3.2;
   const SURF = [
-    { id: "elevon1", a: 7.3, b: 10.5, depth: 1.5, roll: 0.55 },
-    { id: "elevon2", a: 11.1, b: 17.2, depth: 1.5, roll: 1.0 },
-    { id: "elevon3", a: 17.8, b: 21.6, depth: 1.4, roll: 1.0, outer: true },
-    { id: "rudder", a: 21.8, b: 25.7, depth: 1.4, roll: 0.4, outer: true, split: true },
+    { id: "elevon1", a: 7.3, b: 13.0, depth: 1.5, roll: 0.55 },
+    { id: "elevon2", a: 13.8, b: 16.4, depth: 1.5, roll: 1.0, outer: true },
+    { id: "elevon3", a: 16.6, b: 19.2, depth: 1.5, roll: 1.0, outer: true },
+    { id: "rudder", a: 19.4, b: 22.2, depth: 1.5, roll: 0.4, outer: true, split: true },
   ];
   function csDepth(x) {
     const ax = Math.abs(x);
@@ -237,7 +234,7 @@
   }
   const MAIN_X = 6.1, MAIN_D = 10.75, NOSE_D = 4.2;
   const RLA_R = 0.66;
-  const OUTER_X = 17.5;                 // the outer panel joint (the outer notch)
+  const OUTER_X = 13.4;                 // the outer panel joint (the outer notch)
 
   const TS = [0, 0.01, 0.025, 0.045, 0.07, 0.095, 0.12, 0.145, 0.17, 0.19, 0.215, 0.24,
     0.27, 0.30, 0.34, 0.38, 0.43, 0.48, 0.53, 0.58, 0.60, 0.63, 0.66, 0.70, 0.75, 0.80,
@@ -354,7 +351,7 @@
     const half = [];
     for (let x = 0; x <= 8.0001; x += 0.5) half.push(x);
     for (let x = 8.9; x < HALF; x += 0.9) half.push(x);
-    half.push(7.0, 10.8, OUTER_X, HALF, GLASS_XC, GLASS_X, BAY_XI, BAY_XO, BT_X, BT_X + 0.03);
+    half.push(TE[1][0], TE[2][0], OUTER_X, TE[4][0], HALF, GLASS_XC, GLASS_X, BAY_XI, BAY_XO, BT_X, BT_X + 0.03);
     SURF.forEach(function (s) { half.push(s.a - 0.03, s.a, s.b, s.b + 0.03); });
     const u = Array.from(new Set(half.filter(function (v) { return v <= HALF + 1e-6; })
       .map(function (v) { return Math.round(v * 1000) / 1000; }))).sort(function (a, b) { return a - b; });
@@ -771,7 +768,7 @@
         if (ln.length > 2) { path(ln, belly); c.stroke(); }
       });
       // chordwise rib seams (outer panels) and the panel joint at the outer notch
-      [OUTER_X, 21.0, 24.0, 13.5, 9.0].forEach(function (x) {
+      [OUTER_X, 17.5, 21.0, 24.0, 9.0].forEach(function (x) {
         [-1, 1].forEach(function (s) { path([[s * x, leD(x) + 0.5], [s * x, teD(x) - 0.2]], belly); c.stroke(); });
       });
       path([[0, 0.5], [0, LEN - 0.4]], belly); c.stroke();     // centreline
