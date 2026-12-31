@@ -1021,6 +1021,7 @@
   //    memo?: {dept, subject, body:[...], rec}   what the page says (folder)
   //    kind?: "security"|"economy"|"people"        folder colour
   //    yes: {label, order?, run?(result), reply?}, no: {label, run?(), reply?},
+  //    also?: [{id, label, run?(), reply?}]        a third answer between the two
   //    expires (seconds), ifIgnored?(), missedLine?, cant?(why)
   //  }
   // ============================================================
@@ -1090,12 +1091,15 @@
     if (m.info && via !== "folder") return null;      // a paper to read is never a phone call: whoever sends it tries again
     m.channel = via;
     if (via === "folder") addFolder(m);
-    else if (via === "aide") M.aideQ.push(m);
+    else if (via === "aide") { if (m.now) M.aideQ.unshift(m); else M.aideQ.push(m); }
     else if (m.now) M.phoneQ.unshift(m);             // (they are fighting in the avenue: it does not wait its turn)
     else M.phoneQ.push(m);
     return m.id;
   }
 
+  // the answers he has, in the order they are read: the first, whatever stands between, the last
+  function answersOf(m, ok) { return (ok ? [{ id: "yes", label: clean(m.yes.label) }] : []).concat((m.also || []).map(function (c) { return { id: c.id, label: clean(c.label) }; }), [{ id: "no", label: clean(m.no.label) }]); }
+  function alsoOf(m, id) { return (m.also || []).filter(function (c) { return c.id === id; })[0] || null; }
   // one decision, whatever channel carried it
   function decide(m, choice, source) {
     let r = { ok: true, why: "" };
@@ -1104,7 +1108,7 @@
       if (m.yes.run) { try { m.yes.run(r); } catch (e) {} }
     } else if (choice === "no") {
       if (m.no.run) { try { m.no.run(); } catch (e) {} }
-    }
+    } else { const c = alsoOf(m, choice); if (c && c.run) { try { c.run(); } catch (e) {} } }
     M.decisions++;
     // the one political model hears the answer you gave the person who asked
     const PM = CBZ.politics;
@@ -1180,8 +1184,7 @@
     const who = loud || speaker(m.who, phone);
     const gate = m.yes.order ? btn(m.yes.order) : { ok: true };
     let line = (loud ? "This is " + loud.name + ". " : "") + clean(m.line), choices;
-    if (gate.ok) choices = [{ id: "yes", label: clean(m.yes.label) }, { id: "no", label: clean(m.no.label) }];
-    else { line += " " + cantLine(m, gate.why); choices = [{ id: "no", label: clean(m.no.label) }]; }
+    choices = answersOf(m, gate.ok); if (!gate.ok) line += " " + cantLine(m, gate.why);
     // who is talking, in the world: the voice on the line, or the aide at the desk
     const by = loud || (phone ? "phone" : (AIDE.ped && !AIDE.ped.dead ? AIDE.ped : null));
     // the answers ride on the man who asked, or on the handset in your hand
@@ -1222,7 +1225,7 @@
       // if unanswered, but a countdown would suggest an urgent decision.
       if (!meta.cinematic && meta.timeout == null) meta.timeout = m.topic === "schedule" ? false : 16;
       let pr = null, open = true;
-      try { pr = UI.say(who, last, choices.map(function (c) { return Object.assign({ dir: c.id === "yes" ? "left" : "right" }, c); }), meta); } catch (e) { pr = null; }
+      try { pr = UI.say(who, last, choices.map(function (c) { return Object.assign({ dir: c.id === "yes" ? "left" : c.id === "no" ? "right" : "up" }, c); }), meta); } catch (e) { pr = null; }
       if (!pr || !pr.then) { ignore(m, source); if (onDone) onDone(null); return; }
       pr.then(function (c) { open = false; answered(c); });
       M.later.push({ at: CLOCK + (meta.cinematic ? 40 : 24), fn: function () { if (open && tok0 === SAY_TOKEN) clearSay(); } });      // (the keys' own answers have no clock)
@@ -1238,6 +1241,9 @@
       } else if (pick === "no") {
         decide(m, "no", source);
         reply = m.no.reply || "Understood, sir.";
+      } else if (alsoOf(m, pick)) {
+        decide(m, pick, source);
+        reply = alsoOf(m, pick).reply || "Understood, sir.";
       } else {
         ignore(m, source);
       }
@@ -1364,8 +1370,7 @@
   function cellFor(m) {
     const gate = m.yes.order ? btn(m.yes.order) : { ok: true };
     let line = clean(m.line);
-    const choices = gate.ok ? [{ id: "yes", label: clean(m.yes.label) }, { id: "no", label: clean(m.no.label) }]
-      : [{ id: "no", label: clean(m.no.label) }];
+    const choices = answersOf(m, gate.ok);
     if (!gate.ok) line += " " + cantLine(m, gate.why);
     let done = false;
     return {
@@ -1377,6 +1382,7 @@
           const r = decide(m, "yes", "cell");
           return clean(r.ok ? (m.yes.reply || "Understood. It's done.") : cantLine(m, r.why));
         }
+        const c = alsoOf(m, pick); if (c) { decide(m, pick, "cell"); return clean(c.reply || "Understood, sir."); }
         decide(m, "no", "cell");
         return clean(m.no.reply || "Understood, sir.");
       },
@@ -2161,12 +2167,13 @@
     AIDE.standW = st; AIDE.talking = false; AIDE.lent = lent; AIDE.visitM = null; AIDE.goneT = 0;
     AIDE.route = lent && inRoom(ped)
       ? (clearLine(ped.pos, st, rec.floorY, 0.42) ? [{ x: st.x, z: st.z }] : aisle(ped.pos, st).concat([{ x: st.x, z: st.z }]))
-      : entryRoute(st);
+      : lent && Math.abs((ped.pos.y || 0) - rec.floorY) < 1 && viaHouse(ped.pos, st, rec.floorY) || entryRoute(st);      // (from his own room down the hall, by the doors: the outer office's way in starts in the outer office, and he walked at the wall for a minute)
     AIDE.wp = 0;
     const w0 = AIDE.route[0];
     walkTo(ped, w0.x, w0.z);
     return true;
   }
+  function viaHouse(p, st, y) { let R = null; try { R = houseRoute(p, { x: st.x, y: y, z: st.z }); } catch (e) { R = null; } return R && R.length ? R : null; }
   function inRoom(p) {
     const rec = ROOM.rec, A = rec && rec.approach;
     if (!A || !p || !p.pos || Math.abs((p.pos.y || 0) - rec.floorY) > 2.2) return false;
@@ -2183,7 +2190,7 @@
     // (he works down the hall: he walks back to his day, he does not go home)
     if (AIDE.lent === "vp" && CBZ.presidentStaff && CBZ.presidentStaff.takeBack && CBZ.presidentStaff.takeBack("vp", p)) { AIDE.lent = null; return; }
     if (p._presCast && CBZ.presWing && CBZ.presWing.takeBack(p)) { AIDE.lent = null; return; }      // (he has a desk down the hall)
-    walkOut(p, AIDE.lent ? "presoffice:" + AIDE.lent : "presoffice:aide");
+    walkOut(p, AIDE.lent ? "presoffice:" + AIDE.lent : "presoffice:aide"); AIDE.outRole = AIDE.lent;
     if (AIDE.lent && CBZ.presidentStaff && CBZ.presidentStaff.wentOut) { try { CBZ.presidentStaff.wentOut(AIDE.lent); } catch (e) {} }
     AIDE.lent = null;
   }
@@ -2218,6 +2225,14 @@
     // the last one is still on his way out: the next waits for the doorway
     // (well clear of it is enough: a visitor has a long way still to go)
     if (AIDE.out && (AIDE.out.dead || !((CBZ.leave && CBZ.leave.busy(AIDE.out)) || walkerOf(AIDE.out)) || clearOfDoor(AIDE.out))) AIDE.out = null;
+    // (it cannot wait, and the one who has to tell him is only just going out: he turns round)
+    if (AIDE.out && AIDE.outRole && !AIDE.ped && !HUSH.on && !M.onCall && !READ.f && rec && inOffice(rec)) {
+      const m = M.aideQ.filter(function (q) { return q.now && q.who && q.who.role === AIDE.outRole; })[0], o = AIDE.out, D = m && doorway(), PS = CBZ.presidentStaff;
+      if (m && D && o.pos && Math.abs(o.pos.y - rec.floorY) < 1 && Math.hypot(o.pos.x - D.door.x, o.pos.z - D.door.z) < 12 && PS && PS.takeBack && PS.takeBack(AIDE.outRole, o)) {
+        if (CBZ.leave) CBZ.leave.cancel(o); walkCancel(o); AIDE.out = null; AIDE.outRole = null;
+        M.aideQ.splice(M.aideQ.indexOf(m), 1); if (!sendAide(m)) M.aideQ.unshift(m);
+      }
+    }
     if (!AIDE.ped) {
       if (!HUSH.on && !AIDE.out && M.aideQ.length && rec && inOffice(rec) && !READ.f && !M.onCall) {
         // urgent first
@@ -3368,12 +3383,12 @@
     M.chiefDay = sunDay();
     const s = S();
     const PP = CBZ.presidentPublic;
-    const C = PP && typeof PP.crisis === "function" ? (function () { try { return PP.crisis(); } catch (e) { return null; } })() : null;
+    const told = first && PP && PP.firstBrief ? (function () { try { return PP.firstBrief(); } catch (e) { return ""; } })() : "";
     const bits = [];
-    if (first && C && C.chiefBrief) {
-      bits.push(C.chiefBrief);
+    if (told) {
+      bits.push(told);
     } else {
-      if (first) bits.push("Welcome, Mr. President. Just so you know, there are a lot of protesters at the front gate, and the press room's packed.");
+      if (first) bits.push("Welcome, Mr. President. The press room's packed downstairs.");
       else bits.push(greeting());
       const sch = scheduleWords();
       if (sch) bits.push(sch);
@@ -3459,8 +3474,7 @@
       e = e || {};
       if (e.phase && e.phase !== "start") return;
       M.counts.protests++;
-      news((e.size ? e.size + " protesters" : "Protesters") + " march on the capital", { cat: "THE PEOPLE" });
-      if (seated() && CLOCK > 18) commissionerCall(e);
+      if (!e.duel && seated() && CLOCK > 18) commissionerCall(e);
     });
     on("security", function (e) {
       if (e && e.level === "evac") news("Security alert at the White House", { kind: "breaking", cat: "SECURITY" });

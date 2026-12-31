@@ -95,6 +95,18 @@
     length: 17.73, rotorSpan: 14.63, wingSpan: 5.23, height: 4.95,
     cgY: 1.9,
   };
+  /* THE FUSELAGE FRAME. The airframe is authored level, as the recognition
+     drawings show it (FM 44-80 and TC 3-01.80 agree: nose 4.9 m ahead of the
+     mast, main wheels 0.82 m, stub wing right under it). Parked on its tail
+     wheel an Apache sits 5 deg nose-up, which is what stands its forward-tilted
+     mast upright; that one turn about the main wheels, then the mast at z 0,
+     puts the tail rotor where the published 17.73 m length needs it. Rotor,
+     mast and tail-rotor hub are authored in the parked frame. */
+  const SIT = 5 * PI / 180, WHEEL_Z = 2.02, WHEEL_AHEAD = 1.166;
+  function parked(o) {
+    const c = Math.cos(SIT), n = Math.sin(SIT), z = o[2] - WHEEL_Z;
+    return [o[0], o[1] * c + z * n, z * c - o[1] * n + WHEEL_AHEAD];
+  }
   // M230 turret: ±110° in azimuth, +11° / -60° in elevation, ~120°/s slew
   const GUN = { yawMax: 110 * PI / 180, up: -11 * PI / 180, down: 60 * PI / 180, yawRate: 2.1, elevRate: 1.6 };
   const HF_N = 8, HY_N = 38;
@@ -128,20 +140,21 @@
     suit: 0x5a5d44, helmet: 0x3b3f31, visor: 0x0f1112, blade: 0x2c3031, edge: 0x6c7072,
     hellfire: 0x565c43, seeker: 0x1a2226, yellow: 0xb39a2c, hydra: 0x4f5538, lens: 0x2b3a46,
   };
-  // nodes: name -> [parent, model-space origin in the rest pose]
+  // nodes: name -> [parent, authored origin, where it stands parked]. A part on
+  // a moving node keeps square to the world: only its origin moves.
   const NODES = {
-    body: [null, [0, 0, 0]],
-    chinYaw: ["body", [0, 0.90, 3.45]], chinPitch: ["chinYaw", [0, 0.72, 3.45]], barrel: ["chinPitch", [0, 0.72, 3.45]],
-    aimYaw: ["body", [0, 0.90, 3.45]], aimPitch: ["aimYaw", [0, 0.72, 3.45]],
-    tadsYaw: ["body", [0, 1.22, 5.66]], tadsPitch: ["tadsYaw", [0, 1.22, 5.66]],
-    pnvs: ["body", [0, 1.68, 5.50]],
-    rotor: ["body", [0, DIM.hubY, 0]],
-    tail: ["body", DIM.tail],
-    stab: ["body", [0, 2.24, -8.26]],
-    pylIL: ["body", [1.30, 1.86, 0.30]], pylIR: ["body", [-1.30, 1.86, 0.30]],
-    pylOL: ["body", [2.20, 1.86, 0.30]], pylOR: ["body", [-2.20, 1.86, 0.30]],
+    body: [null, [0, 0, 0], [0, 0, 0]],
+    chinYaw: ["body", [0, 0.90, 3.45], parked([0, 0.78, 3.42])], chinPitch: ["chinYaw", [0, 0.72, 3.45], parked([0, 0.60, 3.42])], barrel: ["chinPitch", [0, 0.72, 3.45], parked([0, 0.60, 3.42])],
+    aimYaw: ["body", [0, 0.90, 3.45], parked([0, 0.78, 3.42])], aimPitch: ["aimYaw", [0, 0.72, 3.45], parked([0, 0.60, 3.42])],
+    tadsYaw: ["body", [0, 1.22, 5.66], parked([0, 1.25, 5.72])], tadsPitch: ["tadsYaw", [0, 1.22, 5.66], parked([0, 1.25, 5.72])],
+    pnvs: ["body", [0, 1.68, 5.50], parked([0, 1.72, 5.56])],
+    rotor: ["body", [0, DIM.hubY, 0], [0, DIM.hubY, 0]],
+    tail: ["body", DIM.tail, DIM.tail],
+    stab: ["body", [0, 2.24, -8.26], parked([0, 2.30, -7.95])],
+    pylIL: ["body", [1.30, 1.86, 0.30], parked([1.60, 1.73, 1.03])], pylIR: ["body", [-1.30, 1.86, 0.30], parked([-1.60, 1.73, 1.03])],
+    pylOL: ["body", [2.20, 1.86, 0.30], parked([2.36, 1.73, 1.03])], pylOR: ["body", [-2.20, 1.86, 0.30], parked([-2.36, 1.73, 1.03])],
     // the two crew, their own node so a host can empty a parked Apache
-    crew: ["body", [0, 0, 0]],
+    crew: ["body", [0, 0, 0], [0, 0, 0]],
   };
   // Hydra tube pattern of the M261 (19 x 70 mm, hexagonal)
   const TUBES = (function () {
@@ -152,10 +165,10 @@
     // fire from the outside in, round the rings
     return t.reverse();
   })();
-  const POD = { y: 1.42, z: 0.05, len: 1.70, r: 0.20 };
+  const POD = { y: 1.42, z: 0.35, len: 1.70, r: 0.20 };
   // Hellfire rails of the M299, relative to the outboard pylon: upper pair, lower pair
   const RAILS = [[0.20, 1.52], [-0.20, 1.52], [0.20, 1.20], [-0.20, 1.20]];
-  const HF_Z = 0.05, HF_LEN = 1.63;
+  const HF_Z = 0.35, HF_LEN = 1.63;
 
   let TPL = null;
   function* templateSteps() {
@@ -168,9 +181,9 @@
     function weather(x, y, z, ny) {
       let k = 1 + 0.07 * Math.max(0, ny) - 0.08 * Math.max(0, -ny);         // sun-faded tops, grimy belly
       k *= 1 + 0.035 * Math.sin(x * 3.1 + z * 1.7) * Math.sin(y * 4.3 - z * 2.2); // re-sprayed panels
-      if (z < -2.1 && y > 1.6) {                                              // Black Hole soot
-        const ax = Math.abs(x), s = Math.exp(-((ax - 0.95) * (ax - 0.95)) / 0.22 - ((y - 2.45) * (y - 2.45)) / 0.35)
-          * clamp((-2.1 - z) / 0.9, 0, 1) * clamp(1 - (-z - 3.0) / 4.5, 0, 1);
+      if (z < -1.9 && y > 1.6) {                                              // Black Hole soot
+        const ax = Math.abs(x), s = Math.exp(-((ax - 0.95) * (ax - 0.95)) / 0.22 - ((y - 2.55) * (y - 2.55)) / 0.35)
+          * clamp((-1.9 - z) / 0.9, 0, 1) * clamp(1 - (-z - 2.8) / 4.5, 0, 1);
         k *= 1 - 0.42 * s;
       }
       if (y < 1.2 && z > -3) k *= 0.96;                                       // oil and dust low down
@@ -195,13 +208,19 @@
       }
       g.setAttribute("color", new THREE.BufferAttribute(out, 3));
     }
-    // put a MODEL-space geometry into a node's bucket (bucket: vc | glass | lamp)
+    // the level airframe onto its wheels (parked() as a matrix)
+    const SITM = new THREE.Matrix4().makeTranslation(0, 0, WHEEL_AHEAD)
+      .multiply(new THREE.Matrix4().makeRotationX(-SIT)).multiply(new THREE.Matrix4().makeTranslation(0, 0, -WHEEL_Z));
+    // put a geometry into a node's bucket (bucket: vc | glass | lamp). "mast"
+    // is the body in the parked frame: the shaft and the tail-rotor gearbox.
     function put(node, g, col, bucket) {
       if (!g) return;
       if (Array.isArray(g)) { for (let i = 0; i < g.length; i++) put(node, g[i], col, bucket); return; }
       if (!g.attributes.normal) g.computeVertexNormals();
       bucket = bucket || "vc";
       if (bucket !== "glass") colour(g, col);
+      if (node === "mast") node = "body";
+      else if (node === "body" || node === "crew") g.applyMatrix4(SITM);
       const o = NODES[node][1];
       if (o[0] || o[1] || o[2]) g.translate(-o[0], -o[1], -o[2]);
       const b = BK[node] || (BK[node] = { vc: [], glass: [], lamp: [] });
@@ -265,22 +284,24 @@
     //  FUSELAGE: slab-sided, narrow cockpit, the hump, the boom
     // =================================================================
     const FUS = [
-      [5.62, 0.16, 0.16, 0.18, 1.44, 2.2],
-      [5.40, 0.33, 0.28, 0.33, 1.45, 2.8],
-      [5.00, 0.42, 0.34, 0.45, 1.45, 3.4],
-      [4.40, 0.47, 0.37, 0.50, 1.44, 3.8],
-      [3.30, 0.49, 0.39, 0.53, 1.44, 3.8],
-      [3.10, 0.50, 0.47, 0.54, 1.45, 3.8],
-      [1.70, 0.52, 0.45, 0.57, 1.50, 3.8],
-      [1.05, 0.54, 1.02, 0.58, 1.56, 3.6],
-      [0.00, 0.56, 1.10, 0.60, 1.60, 3.4],
-      [-1.50, 0.54, 0.98, 0.56, 1.70, 3.2],
-      [-2.70, 0.42, 0.70, 0.40, 1.86, 3.0],
-      [-3.60, 0.30, 0.42, 0.28, 2.00, 3.0],
-      [-5.50, 0.28, 0.35, 0.29, 2.06, 3.0],
-      [-7.80, 0.22, 0.29, 0.24, 2.12, 3.0],
-      [-8.80, 0.18, 0.25, 0.20, 2.14, 3.0],
-      [-9.40, 0.06, 0.08, 0.07, 2.17, 2.4],
+      [5.62, 0.16, 0.18, 0.24, 1.42, 2.2],
+      [5.40, 0.33, 0.32, 0.42, 1.42, 2.8],
+      [5.00, 0.42, 0.42, 0.49, 1.42, 3.4],
+      [4.40, 0.47, 0.40, 0.55, 1.42, 3.8],
+      [3.30, 0.49, 0.44, 0.55, 1.42, 3.8],
+      [3.10, 0.50, 0.47, 0.54, 1.43, 3.8],
+      [1.90, 0.52, 0.54, 0.54, 1.46, 3.8],
+      [1.55, 0.54, 1.46, 0.55, 1.50, 3.6],
+      [0.00, 0.56, 1.60, 0.55, 1.54, 3.4],
+      [-0.70, 0.56, 1.44, 0.53, 1.56, 3.2],
+      [-1.60, 0.53, 1.18, 0.54, 1.60, 3.0],
+      [-2.10, 0.50, 0.92, 0.53, 1.64, 3.0],
+      [-2.70, 0.47, 0.70, 0.50, 1.70, 3.0],
+      [-4.00, 0.42, 0.56, 0.50, 1.78, 3.0],
+      [-5.50, 0.36, 0.50, 0.46, 1.84, 3.0],
+      [-6.80, 0.29, 0.45, 0.42, 1.89, 3.0],
+      [-7.80, 0.22, 0.36, 0.38, 1.92, 3.0],
+      [-8.12, 0.09, 0.13, 0.15, 1.95, 2.4],
     ].map(function (r) { return { z: r[0], w: r[1], t: r[2], b: r[3], y: r[4], p: r[5] }; });
     function stationAt(z) {
       for (let i = 0; i < FUS.length - 1; i++) {
@@ -295,25 +316,25 @@
     put("body", K.loft(FUS, { n: 28 }), { paint: 1 });
     yield;
     // panel seams round the hull
-    [5.05, 3.20, 1.15, -0.95, -2.75, -3.62, -5.9, -8.2].forEach(function (z) {
+    [5.05, 3.20, 1.15, -0.95, -2.75, -3.62, -5.5, -7.0].forEach(function (z) {
       const s = stationAt(z), e = 0.006;
       const A = { z: z + 0.012, w: s.w + e, t: s.t + e, b: s.b + e, y: s.y, p: s.p }, B = Object.assign({}, A, { z: z - 0.012 });
       put("body", K.loft([A, B], { n: 28, caps: false }), C.seam);
     });
     yield;
     // the cheeks: the extended forward avionics bays either side
-    const CHEEK = [[3.10, 0.02, 0.02, 0.02], [2.90, 0.20, 0.36, 0.30], [2.55, 0.27, 0.46, 0.36], [0.40, 0.29, 0.48, 0.38],
-      [-0.55, 0.26, 0.44, 0.34], [-0.95, 0.08, 0.12, 0.10], [-1.05, 0.02, 0.02, 0.02]];
+    const CHEEK = [[4.95, 0.02, 0.02, 0.02], [4.55, 0.20, 0.22, 0.26], [4.05, 0.27, 0.29, 0.35], [1.20, 0.29, 0.30, 0.36],
+      [0.10, 0.27, 0.29, 0.34], [-0.90, 0.14, 0.18, 0.18], [-1.40, 0.02, 0.02, 0.02]];
     [-1, 1].forEach(function (s) {
-      put("body", K.loft(CHEEK.map(function (c) { return { z: c[0], x: s * 0.66, y: 1.32, w: c[1], t: c[2], b: c[3], p: 4 }; }), { n: 20 }), { paint: 1 });
+      put("body", K.loft(CHEEK.map(function (c) { return { z: c[0], x: s * 0.63, y: 1.26, w: c[1], t: c[2], b: c[3], p: 4 }; }), { n: 20 }), { paint: 1 });
       // access panels on the bay sides, and the footholds
-      const X = s * (0.66 + 0.29 * 0.97 + 0.006);
-      [[2.30, 1.00], [0.70, -0.40]].forEach(function (r) {
-        const z0 = r[0], z1 = r[1], y0 = 1.05, y1 = 1.62;
+      const X = s * (0.63 + 0.29 * 0.97 + 0.006);
+      [[3.95, 2.75], [2.45, 1.25]].forEach(function (r) {
+        const z0 = r[0], z1 = r[1], y0 = 1.00, y1 = 1.46;
         put("body", [rod([X, y0, z0], [X, y0, z1], 0.006, 4), rod([X, y1, z0], [X, y1, z1], 0.006, 4),
           rod([X, y0, z0], [X, y1, z0], 0.006, 4), rod([X, y0, z1], [X, y1, z1], 0.006, 4)], C.seam);
       });
-      put("body", [at(box(0.03, 0.05, 0.16), X, 1.02, 2.15), at(box(0.03, 0.05, 0.16), X, 1.68, 1.55)], C.black);
+      put("body", [at(box(0.03, 0.05, 0.16), X, 1.02, 2.15), at(box(0.03, 0.05, 0.16), X, 1.46, 1.55)], C.black);
     });
 
     yield;
@@ -321,17 +342,17 @@
     //  COCKPIT: flat-paned tandem canopy, frames, crew
     // =================================================================
     function prof(ys, yt, ws, wt) {
-      const m = ys + (yt - ys) * 0.58;
+      const m = ys + (yt - ys) * 0.38;      // (the rail runs below the crew's eye line)
       return [[ws, ys], [ws * 0.97, m], [wt, yt], [-wt, yt], [-ws * 0.97, m], [-ws, ys]];
     }
     const CAN = [
-      [5.02, 1.80, 1.83, 0.40, 0.16], [4.42, 1.80, 2.30, 0.46, 0.22], [3.30, 1.82, 2.36, 0.48, 0.24],
-      [3.22, 1.84, 2.38, 0.48, 0.24], [2.72, 1.86, 2.88, 0.49, 0.25], [1.55, 1.90, 2.92, 0.50, 0.27],
+      [4.82, 1.74, 1.97, 0.40, 0.17], [4.42, 1.78, 2.34, 0.46, 0.22], [3.42, 1.84, 2.72, 0.48, 0.24],
+      [3.36, 1.85, 2.75, 0.48, 0.24], [2.74, 1.90, 2.97, 0.49, 0.25], [1.70, 1.94, 3.05, 0.50, 0.27],
     ].map(function (c) { return { z: c[0], pts: prof(c[1], c[2], c[3], c[4]) }; });
     put("body", flat(prism(CAN)), null, "glass");
     // the opaque fairing behind the pilot, into the hump
-    put("body", flat(prism([CAN[5], { z: 1.05, pts: prof(1.95, 2.80, 0.52, 0.32) }, { z: 0.40, pts: prof(2.0, 2.76, 0.56, 0.40) },
-      { z: 0.0, pts: prof(2.0, 2.70, 0.55, 0.35) }])), { paint: 1 });
+    put("body", flat(prism([CAN[5], { z: 1.40, pts: prof(1.96, 3.14, 0.52, 0.32) }, { z: 0.30, pts: prof(2.0, 3.21, 0.56, 0.38) },
+      { z: -0.55, pts: prof(2.0, 3.04, 0.55, 0.30) }])), { paint: 1 });
     // frames: every pane edge, painted
     {
       const fr = [];
@@ -345,7 +366,7 @@
       }
       put("body", fr, { paint: 0.85 });
       // wire-strike cutters: over the gunner, over the pilot, under the nose
-      put("body", [at(box(0.025, 0.06, 0.34), 0.218, 2.345, 4.30, -0.35), at(box(0.025, 0.06, 0.30), 0, 2.95, 2.62, -0.25),
+      put("body", [at(box(0.025, 0.06, 0.34), 0.218, 2.415, 4.30, -0.35), at(box(0.025, 0.06, 0.30), 0, 3.02, 2.62, -0.25),
         at(box(0.025, 0.24, 0.07), 0, 0.84, 5.10, 0.5)], C.gunmetal);
     }
     yield;
@@ -399,34 +420,32 @@
     //  ENGINES, MAST, HUMP FITTINGS
     // =================================================================
     [-1, 1].forEach(function (s) {
-      const X = s * 0.92;
-      put("body", K.loft([{ z: 0.80, x: X, y: 2.38, w: 0.27, t: 0.28, b: 0.27, p: 2.6 }, { z: 0.55, x: X, y: 2.38, w: 0.31, t: 0.32, b: 0.30, p: 2.8 },
-        { z: -1.90, x: X, y: 2.38, w: 0.31, t: 0.31, b: 0.29, p: 2.8 }, { z: -2.35, x: X, y: 2.38, w: 0.26, t: 0.26, b: 0.25, p: 2.8 }], { n: 20, capFront: false }), { paint: 1 });
-      put("body", K.loft([{ z: -0.78, x: X, y: 2.38, w: 0.317, t: 0.317, b: 0.297, p: 2.8 }, { z: -0.80, x: X, y: 2.38, w: 0.317, t: 0.317, b: 0.297, p: 2.8 }], { n: 20, caps: false }), C.seam);
-      put("body", at(new THREE.CircleGeometry(0.24, 18), X, 2.38, 0.74), C.black);           // intake + particle separator
-      put("body", at(new THREE.TorusGeometry(0.25, 0.025, 6, 20), X, 2.38, 0.79), C.gunmetal);
+      const X = s * 0.97, Y = 2.52;
+      const st = function (z, w, t, b, dx, p) { return { z: z, x: X + s * (dx || 0), y: Y, w: w, t: t, b: b, p: p || 3.6 }; };
+      put("body", K.loft([st(1.74, 0.34, 0.38, 0.36), st(1.50, 0.40, 0.45, 0.44), st(-0.90, 0.41, 0.45, 0.45), st(-1.42, 0.36, 0.42, 0.36)], { n: 20, capFront: false }), { paint: 1 });
+      put("body", K.loft([st(0.42, 0.413, 0.458, 0.455), st(0.40, 0.413, 0.458, 0.455)], { n: 20, caps: false }), C.seam);
+      put("body", at(new THREE.CircleGeometry(0.33, 18), X, Y, 1.66), C.black);           // intake + particle separator
+      put("body", at(new THREE.TorusGeometry(0.29, 0.03, 6, 20), X, Y, 1.72), C.gunmetal);
       // the pylon joining the nacelle to the hull
-      put("body", at(box(0.30, 0.34, 2.4), s * 0.62, 2.22, -0.70), { paint: 0.97 });
-      // Black Hole suppressor: the duct turns outboard and up; soot inside
-      const ex = K.loft([{ z: -2.30, x: X, y: 2.38, w: 0.24, t: 0.22, b: 0.22, p: 3.5 }, { z: -2.70, x: X + s * 0.10, y: 2.42, w: 0.22, t: 0.24, b: 0.20, p: 3.5 },
-        { z: -3.05, x: X + s * 0.26, y: 2.47, w: 0.20, t: 0.26, b: 0.18, p: 3.5 }], { n: 16, capBack: false });
-      put("body", ex, { paint: 0.9 });
-      put("body", K.loft([{ z: -3.02, x: X + s * 0.255, y: 2.47, w: 0.17, t: 0.22, b: 0.15, p: 3.5 }, { z: -3.04, x: X + s * 0.258, y: 2.47, w: 0.17, t: 0.22, b: 0.15, p: 3.5 }], { n: 16 }), C.black);
+      put("body", at(box(0.30, 0.46, 2.6), s * 0.52, 2.44, 0.15), { paint: 0.97 });
+      // Black Hole suppressor: the block behind the nacelle, its mouth soot-black
+      put("body", K.loft([st(-1.40, 0.34, 0.40, 0.34, 0, 4), st(-1.66, 0.38, 0.42, 0.35, 0.03, 4), st(-1.92, 0.38, 0.42, 0.33, 0.06, 4)], { n: 16, capBack: false }), { paint: 0.9 });
+      put("body", K.loft([st(-1.88, 0.35, 0.38, 0.30, 0.055, 4), st(-1.90, 0.35, 0.38, 0.30, 0.06, 4)], { n: 16 }), C.black);
     });
     yield;
     // mast, fairing, swashplate (static half)
-    put("body", [at(cylY(0.36, 0.22, 0.42, 16), 0, 2.88, 0), at(cylY(0.16, 0.16, 0.95, 12), 0, 3.25, 0)], { paint: 0.9 });
-    put("body", at(cylY(0.36, 0.36, 0.06, 18), 0, 3.24, 0), C.gunmetal);
+    put("mast", [at(cylY(0.42, 0.32, 0.20, 16), 0, 3.11, 0), at(cylY(0.16, 0.16, 0.70, 12), 0, 3.38, 0)], { paint: 0.9 });
+    put("mast", at(cylY(0.36, 0.36, 0.06, 18), 0, 3.24, 0), C.gunmetal);
     // Longbow fire-control radar on its static mast extension
-    put("body", at(cylY(0.09, 0.09, 0.50, 10), 0, 4.18, 0), C.gunmetal);
-    put("body", K.loft([{ z: 0.40, y: 4.62, w: 0.30, t: 0.18, b: 0.18, p: 2.6 }, { z: 0.30, y: 4.62, w: 0.42, t: 0.24, b: 0.22, p: 2.6 },
+    put("mast", at(cylY(0.09, 0.09, 0.50, 10), 0, 4.18, 0), C.gunmetal);
+    put("mast", K.loft([{ z: 0.40, y: 4.62, w: 0.30, t: 0.18, b: 0.18, p: 2.6 }, { z: 0.30, y: 4.62, w: 0.42, t: 0.24, b: 0.22, p: 2.6 },
       { z: -0.20, y: 4.62, w: 0.45, t: 0.26, b: 0.24, p: 2.6 }, { z: -0.38, y: 4.62, w: 0.30, t: 0.20, b: 0.18, p: 2.6 },
       { z: -0.42, y: 4.62, w: 0.05, t: 0.04, b: 0.04, p: 2 }], { n: 20 }), { paint: 1.12 });
     // ALQ-144 IR jammer behind the mast, antennas, chaff dispensers
-    put("body", at(cylY(0.15, 0.15, 0.26, 14), 0, 2.74, -2.20), C.black);
-    put("body", [at(box(0.02, 0.24, 0.20), 0, 2.48, -5.0, 0, 0, 0), at(box(0.02, 0.18, 0.14), 0, 0.88, -0.55), at(box(0.02, 0.16, 0.12), 0, 2.80, 1.05)], C.gunmetal);
+    put("body", at(cylY(0.15, 0.15, 0.26, 14), 0, 2.88, -1.72), C.black);
+    put("body", [at(box(0.02, 0.24, 0.20), 0, 2.45, -4.2, 0, 0, 0), at(box(0.02, 0.18, 0.14), 0, 0.93, -0.55), at(box(0.02, 0.16, 0.12), 0, 3.28, 0.35)], C.gunmetal);
     [-1, 1].forEach(function (s) {
-      put("body", at(box(0.08, 0.18, 0.32), s * 0.27, 2.05, -4.20), C.gunmetal);
+      put("body", at(box(0.08, 0.18, 0.32), s * 0.40, 1.95, -4.20), C.gunmetal);
       put("body", at(new THREE.SphereGeometry(0.05, 8, 6), s * 0.40, 1.52, 5.12), C.black);   // radar-warning receivers
     });
 
@@ -435,15 +454,15 @@
     //  STUB WINGS, PYLONS, STORES
     // =================================================================
     {
-      const sw = K.wing([{ x: 0.50, le: 0.65, c: 1.30, tc: 0.16, y: 1.98 }, { x: 2.55, le: 0.45, c: 1.05, tc: 0.12, y: 1.98 }], { K: 6 });
+      const sw = K.wing([{ x: 0.50, le: 1.38, c: 1.33, tc: 0.16, y: 1.85 }, { x: 2.55, le: 1.34, c: 1.05, tc: 0.12, y: 1.85 }], { K: 6 });
       put("body", [sw, mir(sw)], { paint: 1 });
       [-1, 1].forEach(function (s) {
         // wingtip fairings (the Stinger / RF-interferometer stations) + nav lights
-        put("body", K.loft([rnd(0.50, 0.01, 1.98, s * 2.60), rnd(0.40, 0.065, 1.98, s * 2.60), rnd(-0.45, 0.065, 1.98, s * 2.60), rnd(-0.58, 0.01, 1.98, s * 2.60)], { n: 10 }), { paint: 0.95 });
-        put("body", at(new THREE.SphereGeometry(0.045, 8, 6), s * 2.60, 1.98, 0.50), s > 0 ? 0xff3b30 : 0x30d070, "lamp");
+        put("body", K.loft([rnd(1.40, 0.01, 1.85, s * 2.55), rnd(1.30, 0.065, 1.85, s * 2.55), rnd(0.42, 0.065, 1.85, s * 2.55), rnd(0.28, 0.01, 1.85, s * 2.55)], { n: 10 }), { paint: 0.95 });
+        put("body", at(new THREE.SphereGeometry(0.045, 8, 6), s * 2.57, 1.85, 1.38), s > 0 ? 0xff3b30 : 0x30d070, "lamp");
       });
-      put("body", at(new THREE.SphereGeometry(0.05, 8, 6), 0, 4.03, -9.62), 0xf2f4ff, "lamp");
-      put("body", at(new THREE.SphereGeometry(0.06, 8, 6), 0, 2.84, -1.0), 0xff2a20, "lamp");
+      put("body", at(new THREE.SphereGeometry(0.05, 8, 6), 0, 4.74, -8.75), 0xf2f4ff, "lamp");
+      put("body", at(new THREE.SphereGeometry(0.06, 8, 6), 0, 3.05, -0.80), 0xff2a20, "lamp");
     }
     yield;
     // pylons: an aerofoil on end under each hardpoint
@@ -483,22 +502,23 @@
       put("body", at(wh.hub, ax[0], ax[1], ax[2]), C.gunmetal);
     });
     yield;
-    // the tailwheel's faired leg under the boom
-    put("body", at(K.wing([{ x: 0, le: -8.05, c: 0.85, tc: 0.12 }, { x: 0.62, le: -8.28, c: 0.42, tc: 0.12 }], { K: 4 }), 0, 1.98, 0, 0, 0, -PI / 2), { paint: 0.95 });
-    put("body", [rod([0, 1.45, -8.42], [0, 0.42, -8.55], 0.06, 8), rod([0.07, 0.45, -8.55], [0.07, 0.19, -8.62], 0.03, 6), rod([-0.07, 0.45, -8.55], [-0.07, 0.19, -8.62], 0.03, 6)], { paint: 0.85 });
+    // the tail wheel at the very end: a trailing arm off the boom and its oleo
+    put("body", [rod([0, 1.72, -7.80], [0, 1.26, -8.50], 0.075, 8), rod([0, 2.02, -8.05], [0, 1.34, -8.46], 0.05, 8),
+      rod([0.09, 1.30, -8.46], [0.09, 1.12, -8.64], 0.032, 6), rod([-0.09, 1.30, -8.46], [-0.09, 1.12, -8.64], 0.032, 6)], { paint: 0.85 });
     {
       const tw = K.wheel(0.19, 0.11);
-      put("body", at(tw.tire, 0, 0.19, -8.62), C.rubber);
-      put("body", at(tw.hub, 0, 0.19, -8.62), C.gunmetal);
+      put("body", at(tw.tire, 0, 1.12, -8.64), C.rubber);
+      put("body", at(tw.hub, 0, 1.12, -8.64), C.gunmetal);
     }
-    // the fin (swept, NACA section) and the tail-rotor gearbox on its port face
-    const fin = K.wing([{ x: 0, le: -7.70, c: 1.75, tc: 0.14 }, { x: 1.70, le: -8.75, c: 0.95, tc: 0.12 }], { K: 6 });
-    put("body", at(fin, 0, 2.30, 0, 0, 0, PI / 2), { paint: 1 });
-    put("body", K.loft([rnd(-8.80, 0.02, DIM.tail[1], 0.10), rnd(-8.88, 0.13, DIM.tail[1], 0.12), rnd(-9.20, 0.13, DIM.tail[1], 0.12), rnd(-9.32, 0.03, DIM.tail[1], 0.10)], { n: 12 }), { paint: 0.95 });
-    put("body", at(new THREE.CylinderGeometry(0.06, 0.08, 0.30, 10), 0.28, DIM.tail[1], DIM.tail[2], 0, 0, PI / 2), C.gunmetal);
+    // the fin (swept, NACA section, filleted into the boom) and the tail-rotor
+    // gearbox on its port face
+    const fin = K.wing([{ x: 0, le: -6.72, c: 1.48, tc: 0.12 }, { x: 0.32, le: -7.16, c: 1.12, tc: 0.14 }, { x: 2.44, le: -8.08, c: 1.00, tc: 0.12 }], { K: 6 });
+    put("body", at(fin, 0, 2.28, 0, 0, 0, PI / 2), { paint: 1 });
+    put("mast", K.loft([rnd(-8.80, 0.02, DIM.tail[1], 0.10), rnd(-8.88, 0.13, DIM.tail[1], 0.12), rnd(-9.20, 0.13, DIM.tail[1], 0.12), rnd(-9.32, 0.03, DIM.tail[1], 0.10)], { n: 12 }), { paint: 0.95 });
+    put("mast", at(new THREE.CylinderGeometry(0.06, 0.08, 0.30, 10), 0.28, DIM.tail[1], DIM.tail[2], 0, 0, PI / 2), C.gunmetal);
     // the stabilator: all-moving, pivoting on its quarter chord
     {
-      const st = K.wing([{ x: 0.12, le: -8.05, c: 0.85, tc: 0.10, y: 2.24 }, { x: 1.70, le: -8.10, c: 0.72, tc: 0.09, y: 2.24 }], { K: 5 });
+      const st = K.wing([{ x: 0.12, le: -8.00, c: 1.02, tc: 0.10, y: 2.24 }, { x: 1.70, le: -8.05, c: 0.80, tc: 0.09, y: 2.24 }], { K: 5 });
       put("stab", [st, mir(st)], { paint: 1 });
     }
 
@@ -506,7 +526,7 @@
     // =================================================================
     //  CHIN GUN: the M230 in its turret
     // =================================================================
-    put("body", at(cylY(0.27, 0.24, 0.10, 18), 0, 0.93, 3.45), { paint: 0.9 });
+    put("body", at(cylY(0.27, 0.24, 0.14, 18), 0, 0.84, 3.42), { paint: 0.9 });
     put("chinYaw", [at(cylY(0.20, 0.20, 0.06, 16), 0, 0.88, 3.45), at(box(0.05, 0.26, 0.40), 0.15, 0.76, 3.45), at(box(0.05, 0.26, 0.40), -0.15, 0.76, 3.45)], C.gunmetal);
     put("chinPitch", [at(box(0.20, 0.23, 0.64), 0, 0.72, 3.50), rod([0.08, 0.84, 3.30], [0.18, 0.90, 3.05], 0.05, 6), at(cylY(0.05, 0.05, 0.25, 8), 0, 0.72, 3.45, 0, 0, PI / 2)], C.gunmetal);
     put("barrel", [at(new THREE.CylinderGeometry(0.065, 0.065, 0.24, 10), 0, 0.72, 3.88, PI / 2), at(new THREE.CylinderGeometry(0.042, 0.042, 0.92, 10), 0, 0.72, 4.42, PI / 2),
@@ -652,7 +672,7 @@
     N.body = new THREE.Group(); N.body.name = "ah64-body"; N.body.position.y = -DIM.cgY; lean.add(N.body);
     for (const k in NODES) {
       if (k === "body") continue;
-      const d = NODES[k], po = NODES[d[0]][1], o = d[1];
+      const d = NODES[k], po = NODES[d[0]][2], o = d[2];
       const g = new THREE.Group(); g.name = "ah64-" + k;
       g.position.set(o[0] - po[0], o[1] - po[1], o[2] - po[2]);
       N[k] = g;
@@ -700,7 +720,7 @@
     const flags = [];
     [-1, 1].forEach(function (s) {
       const f = new THREE.Mesh(G.flag, M.vc);
-      f.position.set(s * 0.105, 2.72, -8.88);
+      f.position.set(s * 0.105, 2.50, -9.27);
       f.rotation.y = s * PI / 2;
       if (s < 0) f.scale.x = -1;
       f.visible = false; f.castShadow = false;
@@ -749,17 +769,18 @@
     // real turret follows them at its own rate (tick)
     root.userData.chinGun = { yaw: N.aimYaw.name, pitch: N.aimPitch.name, muzzle: N.barrel.name };
     root.userData.rig = rig;
-    root.userData.aircraftDims = { family: "AH-64E", length: DIM.length, span: DIM.rotorSpan, height: DIM.height, bodyW: DIM.wingSpan, bodyL: 15.5 };
+    root.userData.aircraftDims = { family: "AH-64E", length: DIM.length, span: DIM.rotorSpan, height: DIM.height, bodyW: DIM.wingSpan, bodyL: 15.4 };
     // the host's handles (city/playeraircraft.js, cockpit.js): the crew
     // figure a host shows when somebody flies it, and the cockpit view's eye,
     // the pilot's (the rear seat, under the IHADSS visor)
     N.crew.userData.crewFigure = true;
     root.userData.pilot = N.crew;
     root.userData.flightDeck = true;
-    root.userData.cockpit = { eye: { x: 0, y: 2.505, z: 2.38 } };
+    const eye = parked([0, 2.55, 2.38]), back = parked([0, 1.60, 2.25]), front = parked([0, 1.18, 3.82]);
+    root.userData.cockpit = { eye: { x: 0, y: eye[1], z: eye[2] } };
     root.userData.crewSeats = [
-      { job: "Pilot", x: 0, y: 1.60, z: 2.25, yaw: 0, cushionH: 0.42, floorBelow: 0.42 },
-      { job: "Copilot/Gunner", x: 0, y: 1.18, z: 3.82, yaw: 0, cushionH: 0.42, floorBelow: 0.42 },
+      { job: "Pilot", x: 0, y: back[1], z: back[2], yaw: 0, cushionH: 0.42, floorBelow: 0.42 },
+      { job: "Copilot/Gunner", x: 0, y: front[1], z: front[2], yaw: 0, cushionH: 0.42, floorBelow: 0.42 },
     ];
     if (ctx && (ctx.nation || ctx.flag)) rig.setNation(ctx.nation || ctx.flagId, ctx.flag);
     tick(R, true, 0, null);

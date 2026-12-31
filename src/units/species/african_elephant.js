@@ -144,8 +144,8 @@
     D.shX = 1.1 * K; D.sh = 2.3 * K; D.hipX = -1.15 * K; D.hipH = 2.15 * K;
     D.neckB = P(1.62, 2.62); D.headP = P(HX, HY); D.jawP = H(2.3, 2.1);
     const ep = H(1.88, 2.98); D.earP = { x: ep.x, y: ep.y, z: 0.47 * K * hs };
-    D.tailPts = [P(-1.83, 2.72), P(-1.9, 2.3), P(-1.95, 1.9)];
-    D.tailTip = P(-1.98, 1.45); D.tailP = D.tailPts[0]; D.tailL = 1.25 * K;
+    D.tailPts = [P(-1.6, 2.72), P(-1.66, 2.3), P(-1.71, 1.9)];
+    D.tailTip = P(-1.74, 1.45); D.tailP = D.tailPts[0]; D.tailL = 1.25 * K;
     D.legZf = 0.5 * K; D.legZh = 0.47 * K;
     const tb = H(2.62, 2.16), Lt = 1.95 * K * hs * V.trunk;
     D.trunkBase = tb; D.trunkLen = Lt; D.trunkSeg = Lt / TRUNK_N;
@@ -267,7 +267,7 @@
 
     // ---- TORSO: rump to brisket. x, back top, belly bottom, half width, pelvis weight
     const TORSO = [
-      [-1.92, 2.62, 1.98, 0.40, 1], [-1.78, 2.86, 1.62, 0.64, 1], [-1.55, 2.98, 1.42, 0.80, 1],
+      [-1.65, 2.62, 1.98, 0.40, 1], [-1.56, 2.86, 1.62, 0.64, 1], [-1.42, 2.98, 1.42, 0.80, 1],
       [-1.2, 3.0, 1.36, 0.89, 1], [-0.7, 2.93, 1.31, 0.97, 0.8], [-0.2, 2.92, 1.29, 1.02, 0.5],
       [0.3, 3.03, 1.33, 1.0, 0.25], [0.75, 3.16, 1.42, 0.94, 0.05], [1.1, 3.2, 1.52, 0.86, 0],
       [1.4, 3.08, 1.62, 0.74, 0], [1.62, 2.95, 1.8, 0.58, 0],

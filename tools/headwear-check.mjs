@@ -219,7 +219,7 @@ for (const kind of KINDS) {
         if (!lod && form === "m") report.push([tag, tris]);
         // the main shell faces out: area-weighted normals point away from the head centre
         const gm = entry.geos.main;
-        if (gm && kind !== "hijab" && kind !== "headband" && kind !== "plume") {      // (a tube round the brow: half of it faces in)
+        if (gm && kind !== "hijab" && kind !== "headband" && kind !== "plume" && kind !== "crown") {      // (a tube round the brow: half of it faces in)
           const p = gm.attributes.position, n = gm.attributes.normal; let out = 0, tot = 0;
           for (let i = 0; i < p.count; i++) { const d = [p.getX(i) - 0, p.getY(i) - 0.3, p.getZ(i)]; const s = d[0] * n.getX(i) + d[1] * n.getY(i) + d[2] * n.getZ(i); tot++; if (s > 0) out++; }
           check(out / tot > 0.6, tag + " main shell faces outward (" + (out / tot).toFixed(2) + ")");
@@ -323,6 +323,7 @@ for (const kind of KINDS) for (const variant of VARIANTS[kind] || [""]) for (con
       const M = new T.Matrix4().multiplyMatrices(inv, o.matrixWorld), p = o.geometry.attributes.position, v = new T.Vector3();
       for (let i = 0; i < p.count; i++) {
         v.set(p.getX(i), p.getY(i), p.getZ(i)).applyMatrix4(M);
+        if (name === "hair" && kind === "crown" && v.y > rig._hw.active.cover.slice[1](Math.atan2(v.x, v.z))) continue;      // (it is open at the top: big hair comes out over the points)
         const [r, on] = along(kind, rig.headForm || "m", [v.x, v.y, v.z]);
         if (r < 1e-5) continue;
         let t = Infinity;
@@ -349,7 +350,7 @@ for (const kind of KINDS) for (const variant of VARIANTS[kind] || [""]) for (con
 
 // ---- 4 + 6: on real rigs
 const styles = CBZ.human.hairStyles();
-const CROWN = KINDS.filter((k) => k !== "headband" && k !== "hijab" && k !== "plume");      // (a band has no crown: plumes stand behind one)
+const CROWN = KINDS.filter((k) => k !== "headband" && k !== "hijab" && k !== "plume" && k !== "crown");      // (a band has no crown: plumes stand behind one; and a crown is open at the top)
 function rigOf(o) { const r = CBZ.makeCharacter(Object.assign({ skin: 0xc89070, hair: 0x2a1c12, torso: 0x334455, legs: 0x223344 }, o)); r.group.updateMatrixWorld(true); return r; }
 let hairPairs = 0;
 const HAIR_TOL = 0.9 / MM;                 // a hair's own thickness on his own face, half a dot at two metres

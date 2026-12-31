@@ -195,7 +195,7 @@
     G.m("paint").c(0.85).box(0, 0.78, NOSE - 0.06, 2.20, 0.22, 0.16);
     G.save().m("dark").c(1);
     G.box(0, 0.80, NOSE + 0.02, 0.50, 0.16, 0.06);                                              // winch fairlead
-    [-1, 1].forEach(function (s) { G.box(s * 0.70, 0.78, NOSE + 0.03, 0.10, 0.06, 0.08); G.cyl(s * 0.70, 0.78, NOSE + 0.08, 0.045, 0.045, 0.03, "x", 10); });
+    [-1, 1].forEach(function (s) { G.box(s * 0.70, 0.78, NOSE + 0.01, 0.10, 0.06, 0.08); G.cyl(s * 0.70, 0.78, NOSE + 0.02, 0.045, 0.045, 0.03, "x", 10); });
     G.restore();
     // mirrors on short arms at the A-pillars
     G.save().m("dark").c(1);
@@ -213,7 +213,7 @@
       G.save().m("amber").c(1).box(s * 0.98, 1.34, BED.z1 - 0.04, 0.12, 0.05, 0.02).restore();
     });
     G.box(0, 1.00, BED.z1 + 0.05, 1.80, 0.40, 0.10);                                            // bed's rear sill under the gate
-    G.save().m("dark").c(1).box(0, 0.80, BED.z1 - 0.06, 0.30, 0.14, 0.16).cyl(0, 0.80, BED.z1 - 0.16, 0.05, 0.05, 0.04, "y", 10).restore();  // pintle hitch
+    G.save().m("dark").c(1).box(0, 0.80, BED.z1 + 0.06, 0.30, 0.14, 0.16).cyl(0, 0.80, BED.z1 - 0.03, 0.05, 0.05, 0.04, "y", 10).restore();  // pintle hitch
     // the tailgate (closed; the passenger uses his door)
     G.box(0, (BED.y + BED.top) / 2, BED.z1 - 0.01, 2 * BED.hw - 0.12, BED.top - BED.y, 0.05);
     G.save().m("black").c(1).box(0, BED.top - 0.06, BED.z1 - 0.04, 0.20, 0.03, 0.02).restore();

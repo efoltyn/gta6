@@ -9,6 +9,9 @@
    asked what he means to do about it (president_public.js threeWays: his own
    face at the racks, the Vice President's, or what they came for).
 
+   Two crowds with a name each (city/standoff.js) are shown to him the same way: one on the left, one on the right, and the
+   question is which of them he is with.
+
    Once a crowd. He can say "Not now"; then it is brought to him again when it
    has turned, as before (chiefSays).
 
@@ -34,6 +37,8 @@
      must all be open. That is his own place, behind the lectern, as long as the columns stand as they do. */
   const _hit = {};
   function crowdAt() { const x = X(), P = x && x.prot, m = P && P.mob && CBZ.mob && CBZ.mob.get ? safe(function () { return CBZ.mob.get(P.mob); }, null) : null; return m && m.centroid ? m.centroid : P ? P.at : null; }
+  // of two crowds, the front rows of the one: they stand along the open road, the rest of them behind his own trees
+  function front(k) { const P = X().prot, a = P.duel && CBZ.mob.get(P.mob), b = P.duel && P.rival && CBZ.mob.get(P.rival); if (!a || !b) return null; const c = (k === "rival" ? b : a).centroid, m = (k === "rival" ? a : b).centroid; return { x: c.x + (m.x - c.x) * 0.24, z: c.z + (m.z - c.z) * 0.24 }; }
   function open(x, y, z, q) {
     const a0 = Math.atan2(q.x - x, q.z - z); const shut = function (k) { const a = a0 + k * 0.035; return !!CBZ.rayColliders(x, y, z, Math.sin(a), 0, Math.cos(a), 24, _hit, { any: true }); };
     let l = 0, r = 0; if (shut(0)) return -1; while (l < 9 && !shut(-l - 1)) l++; while (r < 9 && !shut(r + 1)) r++; return Math.min(l, r) < 2 ? -1 : Math.min(l, r) * 3 + l + r;
@@ -43,18 +48,21 @@
     return best || { x: b.x, z: b.z };
   }
 
+  const two = function () { const S = CBZ.standoff; return S && S.on() && S.ways() ? S.names() : null; };
   function start(force) {
     const x = X(), o = O(), P = x && x.prot; if (!x || !o || !o.offer || !o.handOver || SH.ph || !P.active || !P.mob || P.breached) return false;
     const S = CBZ.presidentStaff; if (S && S.vacant && safe(function () { return S.vacant("chief"); })) return false;
     if (!force && (SH.asked === P.startT || now() - SH.at < 70 || SH.tries > 3)) return false;
     const a = safe(function () { return o.audit(); }, null); if (!a || !a.inOffice || a.aide) return false;
     SH.at = now(); SH.tries++; const who = S && S.person ? safe(function () { return S.person("chief"); }, null) : null;
-    return !!safe(function () { return o.offer({ id: "show:" + Math.floor(P.startT * 1000) + ":" + SH.tries, topic: "crowd", kind: "security", via: "aide", urgent: true, expires: 60, who: { name: (who && who.name) || "Chief of Staff", role: "chief" },
+    const ok = !!safe(function () { return o.offer({ now: true, id: "show:" + Math.floor(P.startT * 1000) + ":" + SH.tries, topic: "crowd", kind: "security", via: "aide", urgent: true, expires: 60, who: { name: (who && who.name) || "Chief of Staff", role: "chief" },
       line: "Look at this, sir. You can't see it from in here.", yes: { label: "Look", run: function () {} }, no: { label: "Reject", run: function () {} }, speak: ask }); });
+    SH.wait = ok ? now() + 62 : 0; return ok;
   }
-  function ask(ped, done) {
+  function ask(ped, over) {
+    const done = function (c) { SH.wait = 0; over(c); };
     const x = X(), UI = CBZ.campaignUI, P = x.prot; SH.asked = P.startT;
-    if (!P.active || P.breached || !UI || !UI.say) { done(null); return; }
+    if (!P.active || P.breached || P.duel && !two() || !UI || !UI.say) { done(null); return; }
     let pr = null; try { pr = UI.say(ped.name, "Look at this, sir. You can't see it from in here.", [{ id: "yes", label: "Look", dir: "left" }, { id: "no", label: "Reject", dir: "right" }], { actor: ped, cinematic: true, timeout: 16 }); } catch (e) { pr = null; }
     if (!pr || !pr.then) { done(null); return; }
     pr.then(function (c) {
@@ -88,7 +96,7 @@
   }
   function decide(x) {
     const L = x.ways(), P = x.prot; SH.ph = "asked"; SH.t = 0; if (P.told) P.told.chief = true;
-    x.threeWays(SH.ped, "They won't go home by themselves, sir. Somebody has to talk to them.", L, function (id) {
+    x.threeWays(SH.ped, two() ? "They're both waiting to see what you do, sir. Do you want to back one of them?" : "They won't go home by themselves, sir. Somebody has to talk to them.", L, function (id) {
       SH.ph = "after"; SH.t = 0;
       // he said he would go: he is put down on the front step, and it is a hundred metres to the gate
       if (id === "out" && x.step) { const s = x.step(); if (s) setTimeout(function () { if (x.onBalcony(CBZ.player.pos)) x.move(s.x, s.y, s.z, 0); }, 2600); }
@@ -96,7 +104,7 @@
   }
   function tick(dt, ms) {
     const x = X(); if (!x) return; const P = x.prot;
-    if (!SH.ph) { if (ms && x.heavy() > 0.06 && ms.size >= 4000 && (ms.stage === "rally" || ms.stage === "confront") && !P.promised && !P.speech && !P.vpOut) start(false); return; }
+    if (!SH.ph) { if (ms && !P.duel && x.heavy() > 0.06 && ms.size >= 4000 && (ms.stage === "rally" || ms.stage === "confront") && !P.promised && !P.speech && !P.vpOut) start(false); return; }
     SH.t += dt; const Pp = CBZ.player, out = Pp && Pp.pos && x.onBalcony(Pp.pos);
     if (!SH.ped || SH.ped.dead || Pp.dead) { if (SH.glass > 0) glasses(false); SH.ph = null; SH.ped = null; return; }
     if (SH.ph === "out") {
@@ -107,17 +115,22 @@
     if (!P.active || P.breached || !ms || ms.stage === "disperse" || !out) { end(); return; }
     if (SH.glass > 0 && (SH.glass -= dt) <= 0) glasses(false);
     if (SH.ph === "there") {
+      if (SH.i === 0 && SH.t > 0.7 && two()) { SH.i = 1; say(two()[0].name + " on the left, sir. " + two()[1].name + " on the right.", 3.6); }
       if (SH.i === 0 && SH.t > 0.7) { SH.i = 1; say(thousand(ms.size) + ", sir. " + (ms.total > ms.size * 1.05 || x.heavy() < 0.9 ? "And they're still coming." : "They've filled the road."), 3.4); }
       if (SH.i === 1 && SH.t > 3.2) { SH.i = 2; P.mute *= 0.75; safe(function () { CBZ.mob.react("boo", P.mob); }); }
       if (SH.i === 2 && SH.t > 5) { SH.i = 3; say("They've seen you.", 2.2); }
       if (SH.i === 3 && SH.t > 7.4) { SH.i = 4; SH.ph = "take"; const UI = CBZ.campaignUI; let pr = null; try { pr = UI.say(SH.ped.name, "Take the glasses, sir.", [{ id: "yes", label: "Accept", dir: "left" }, { id: "no", label: "Reject", dir: "right" }], { actor: SH.ped, cinematic: true, timeout: 14 }); } catch (e) { pr = null; }
         if (!pr || !pr.then) { decide(x); return; }
-        pr.then(function (c) { if (SH.ph !== "take") return; if (c === "yes") { SH.ph = "glass"; SH.t = 0; SH.i = 0; eyesOn(crowdAt() || P.at, 1.5); glasses(true); } else decide(x); }); }
+        pr.then(function (c) { if (SH.ph !== "take") return; if (c === "yes") { SH.ph = "glass"; SH.t = 0; SH.i = 0; eyesOn(front("mob") || crowdAt() || P.at, 1.5); glasses(true); } else decide(x); }); }
     } else if (SH.ph === "glass") {
+      const W = two(); if (W && SH.i === 0 && SH.t > 1.2) { SH.i = 1; say(CBZ.standoff.asks(W[0].id), 4.2); }
+      if (W && SH.i === 1 && SH.t > 5.6) { SH.i = 2; const o = front("rival"); if (o) eyesOn(o, 1.5); say(CBZ.standoff.asks(W[1].id), 4.2); }
+      if (W && SH.i === 2 && SH.t > 10.4) { SH.i = 3; glasses(false); decide(x); }
+      if (W) return;
       if (SH.i === 0 && SH.t > 1.4) { SH.i = 1; say("The front ones have been there since the first hour. It's " + (P.why ? P.why.what : "you") + ".", 3.8); }
       if (SH.i === 1 && SH.t > 5.4) { SH.i = 2; say(ms.mood === "angry" || ms.mood === "furious" ? "See the ones in black? They didn't come to shout." : "They're only shouting. So far.", 3.4); }
       if (SH.i === 2 && SH.t > 9.4) { SH.i = 3; glasses(false); decide(x); }
     } else if (SH.ph === "after" && SH.t > 40) end();                  // (he stays out there by himself: she goes back to her desk)
   }
-  CBZ.presidentShow = { lookout: function () { const b = CBZ.presidentPublic.balcony(); return b ? lookout(b) : null; }, tick: tick, start: start, end: end, state: function () { return { ph: SH.ph, i: SH.i, t: +SH.t.toFixed(1), tries: SH.tries, glass: SH.glass > 0, with: !!SH.ped }; }, reset: function () { SH.asked = null; SH.tries = 0; SH.at = -1e9; } };
+  CBZ.presidentShow = { lookout: function () { const b = CBZ.presidentPublic.balcony(); return b ? lookout(b) : null; }, tick: tick, start: start, end: end, state: function () { return { ph: SH.ph, wait: now() < (SH.wait || 0), i: SH.i, t: +SH.t.toFixed(1), tries: SH.tries, glass: SH.glass > 0, with: !!SH.ped }; }, reset: function () { SH.asked = null; SH.tries = 0; SH.at = -1e9; } };
 })();

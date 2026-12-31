@@ -3212,6 +3212,9 @@
       groom: V.groom && fem && V.groom.beard ? Object.assign({}, V.groom, { beard: undefined }) : V.groom, colors: c,
     });
   }
+  /* A UNIFORM SOMEBODY ELSE THOUGHT OF (city/causes.js: what a movement puts its people in). The same words as the trades'
+     ({cut, torso, collar, accent, legs, foot, worn, hat, hatHex ...}); `key` names it, and it is made once. */
+  CBZ.cityUniform = function (key, name, V) { return tradeRecord("own:" + key, { name: name, who: name }, V, false); };
   function tradeFit(spec, seed, only) {
     const v = spec.vendor, says = only || ((spec.job || "") + (v && v.kind ? " kind:" + v.kind : "") + " arch:" + (spec.archetype || "")).toLowerCase(), fem = isFem(spec);
     for (let i = 0; i < TRADES.length; i++) {

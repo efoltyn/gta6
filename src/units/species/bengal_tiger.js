@@ -196,7 +196,7 @@
     D.headAng = -0.22;
     D.u = { x: Math.cos(D.headAng), y: Math.sin(D.headAng) };
     // the head is drawn on its own scale: a tiger's head is a fifth of its length
-    const HS = D.HS = 1.16 * (sex === "m" ? 1.04 : 1.0);
+    const HS = D.HS = 1.07 * (sex === "m" ? 1.04 : 1.0);
     D.hp = function (d, e) {              // a point in the head frame: d along the face, e up
       return { x: D.headP.x + (D.u.x * d - D.u.y * e) * A * HS, y: D.headP.y + (D.u.y * d + D.u.x * e) * A * HS };
     };

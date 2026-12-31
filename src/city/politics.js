@@ -5,7 +5,7 @@
    they are more likely to turn it down." / "There are orgs: police, army,
    FBI, CIA, Secret Service. Each has different loyalty." / "Congress:
    Republicans and Democrats." / "Communists, socialists, democrats,
-   republicans, anarchists, neo-Nazis, nationalists and fascists. Each has a
+   republicans, anarchists, neo-Nazis, nationalists, fascists and monarchists. Each has a
    number of people and a loyalty." / "Don't want a ton of parallel systems,
    I want things all connected." / "More general things, not specific shit,
    just like freedom in game: you can do a lot of shit and all shit has
@@ -13,7 +13,7 @@
 
    WHAT THIS FILE REPLACED (one store each, nothing runs beside it):
      approval     the seat country's rec.approval is WRITTEN ONLY HERE: the
-                  population-weighted loyalty of eight ideological groups.
+                  population-weighted loyalty of nine ideological groups.
                   approval.js's country blend skips the seat and hands its
                   conditions (econ, crime, services) to drift(); every
                   CBZ.approvalShock / CBZ.approvalSet aimed at the seat lands
@@ -85,16 +85,17 @@
   // ================================================================
   //  DATA — the whole model is these tables.
   // ================================================================
-  const GROUP_IDS = ["com", "soc", "dem", "rep", "ana", "nazi", "nat", "fas"];
+  const GROUP_IDS = ["com", "soc", "dem", "rep", "ana", "nazi", "nat", "fas", "mon"];
   const GROUPS = {
     com: { name: "Communists", adj: "communist", share: 0.04 },
     soc: { name: "Socialists", adj: "socialist", share: 0.14 },
-    dem: { name: "Democrats", adj: "Democratic", share: 0.30 },
-    rep: { name: "Republicans", adj: "Republican", share: 0.30 },
+    dem: { name: "Democrats", adj: "Democratic", share: 0.29 },
+    rep: { name: "Republicans", adj: "Republican", share: 0.29 },
     ana: { name: "Anarchists", adj: "anarchist", share: 0.03 },
     nazi: { name: "Neo-Nazis", adj: "neo-Nazi", share: 0.02 },
-    nat: { name: "Nationalists", adj: "nationalist", share: 0.12 },
+    nat: { name: "Nationalists", adj: "nationalist", share: 0.11 },
     fas: { name: "Fascists", adj: "fascist", share: 0.05 },
+    mon: { name: "Monarchists", adj: "monarchist", share: 0.03 },
   };
   // the mainstream reads as nothing on a headline ("President appoints X as
   // General"); anything else is named ("President appoints fascist X ...")
@@ -102,14 +103,15 @@
   // AFF[g][h]: how much group g feels a harm or a favour done to someone of
   // ideology h as its own (1), an ally's (+), or an enemy's (-: harm pleases).
   const AFF = {
-    com: { com: 1, soc: 0.5, dem: 0.1, rep: -0.4, ana: 0.3, nazi: -1, nat: -0.6, fas: -1 },
-    soc: { com: 0.4, soc: 1, dem: 0.4, rep: -0.3, ana: 0.2, nazi: -0.8, nat: -0.4, fas: -0.8 },
-    dem: { com: 0, soc: 0.4, dem: 1, rep: 0.05, ana: 0, nazi: -0.7, nat: -0.2, fas: -0.7 },
-    rep: { com: -0.5, soc: -0.3, dem: 0.05, rep: 1, ana: -0.4, nazi: -0.3, nat: 0.4, fas: -0.2 },
-    ana: { com: 0.3, soc: 0.2, dem: 0, rep: -0.3, ana: 1, nazi: -0.9, nat: -0.5, fas: -0.9 },
-    nazi: { com: -1, soc: -0.8, dem: -0.5, rep: 0.1, ana: -0.8, nazi: 1, nat: 0.5, fas: 0.6 },
-    nat: { com: -0.6, soc: -0.4, dem: -0.2, rep: 0.4, ana: -0.5, nazi: 0.3, nat: 1, fas: 0.5 },
-    fas: { com: -0.9, soc: -0.7, dem: -0.4, rep: 0.1, ana: -0.7, nazi: 0.6, nat: 0.5, fas: 1 },
+    com: { com: 1, soc: 0.5, dem: 0.1, rep: -0.4, ana: 0.3, nazi: -1, nat: -0.6, fas: -1, mon: -0.9 },
+    soc: { com: 0.4, soc: 1, dem: 0.4, rep: -0.3, ana: 0.2, nazi: -0.8, nat: -0.4, fas: -0.8, mon: -0.5 },
+    dem: { com: 0, soc: 0.4, dem: 1, rep: 0.05, ana: 0, nazi: -0.7, nat: -0.2, fas: -0.7, mon: -0.4 },
+    rep: { com: -0.5, soc: -0.3, dem: 0.05, rep: 1, ana: -0.4, nazi: -0.3, nat: 0.4, fas: -0.2, mon: 0.05 },
+    ana: { com: 0.3, soc: 0.2, dem: 0, rep: -0.3, ana: 1, nazi: -0.9, nat: -0.5, fas: -0.9, mon: -0.9 },
+    nazi: { com: -1, soc: -0.8, dem: -0.5, rep: 0.1, ana: -0.8, nazi: 1, nat: 0.5, fas: 0.6, mon: 0.1 },
+    nat: { com: -0.6, soc: -0.4, dem: -0.2, rep: 0.4, ana: -0.5, nazi: 0.3, nat: 1, fas: 0.5, mon: 0.3 },
+    fas: { com: -0.9, soc: -0.7, dem: -0.4, rep: 0.1, ana: -0.7, nazi: 0.6, nat: 0.5, fas: 1, mon: 0.2 },
+    mon: { com: -0.9, soc: -0.5, dem: -0.4, rep: 0.2, ana: -0.8, nazi: 0.1, nat: 0.4, fas: 0.2, mon: 1 },
   };
   // THE POLICY DIMENSIONS. A group's position on each (-1..1) is what it
   // wants; every order, bill and executive order is a move along these.
@@ -123,6 +125,7 @@
     nazi: { military: 0.9, police: 0.7, liberty: -0.8, surveillance: 0.4, taxes: -0.2, welfare: -0.2, nation: 1, press: -0.8, war: 0.8 },
     nat: { military: 0.9, police: 0.6, liberty: -0.1, surveillance: 0.3, taxes: -0.4, welfare: -0.1, nation: 0.9, press: -0.2, war: 0.6 },
     fas: { military: 0.9, police: 0.9, liberty: -0.9, surveillance: 0.7, taxes: -0.1, welfare: 0.1, nation: 0.8, press: -0.9, war: 0.7 },
+    mon: { military: 0.4, police: 0.4, liberty: -0.5, surveillance: 0, taxes: -0.3, welfare: 0.1, nation: 0.7, press: -0.4, war: 0.1 },
   };
   const K_POLICY = 30;          // loyalty points per unit of policy move along a group's own position
   const FIT = 12;               // the lasting pull of where policy stands, at equilibrium
@@ -146,7 +149,12 @@
     raisepay: { w: 1.5, inst: 14, past: "pay rise" },
     bribe: { w: 0.4, inst: 10, secret: 1, past: "paid" },
     deal: { w: 0.6, inst: 8, secret: 1, past: "deal" },
+    // HE TAKES A SIDE between two crowds in one street, or sends them both home (city/causes.js). Standing next to people
+    // most of the country is afraid of is a scandal by itself (EXTREME).
+    back: { w: 6, inst: 0, vec: null, past: "backed" },
+    snub: { hostile: 1, w: 2.4, u: 0, inst: 0, scandal: 0, past: "turned away" },
   };
+  const EXTREME = { nazi: 14, fas: 9, ana: 4, com: 3, mon: 3 };
   // THE ORDERS: moves along the dimensions. A target (a nation, the street)
   // and an institution term ride along where the order has one.
   const ORDERS = {
@@ -158,7 +166,7 @@
     pardon: { vec: { police: -0.05 }, scandal: 3 },
     fascism: { vec: { police: 0.6, liberty: -0.7, nation: 0.6, press: -0.6, surveillance: 0.5, military: 0.4 } },
     communism: { vec: { taxes: 0.7, welfare: 0.8, liberty: -0.4, press: -0.5, nation: -0.2, surveillance: 0.4 } },
-    crown: { vec: { liberty: -0.4, press: -0.3, nation: 0.2 }, all: -4 },
+    crown: { vec: { liberty: -0.4, press: -0.3, nation: 0.2 }, all: -4, groups: { mon: 45, com: -14, ana: -14, soc: -10, dem: -10 } },
     police: { vec: { police: 0.15 }, inst: { police: 4 } },
     taxUp: { vec: { taxes: 0.15 } },
     taxDown: { vec: { taxes: -0.15 } },
@@ -190,10 +198,10 @@
   };
   const ROLE_INST = { police: "police", general: "army", bureau: "fbi", cia: "cia", ss: "ss" };
   const PARTIES = {
-    R: { name: "Republicans", adj: "Republican", w: { rep: 0.62, nat: 0.25, fas: 0.08, nazi: 0.05 } },
+    R: { name: "Republicans", adj: "Republican", w: { rep: 0.61, nat: 0.24, fas: 0.08, nazi: 0.04, mon: 0.03 } },
     D: { name: "Democrats", adj: "Democratic", w: { dem: 0.62, soc: 0.26, com: 0.08, ana: 0.04 } },
   };
-  const PARTY_OF = { rep: "R", nat: "R", fas: "R", nazi: "R", dem: "D", soc: "D", com: "D", ana: "D" };
+  const PARTY_OF = { rep: "R", nat: "R", fas: "R", nazi: "R", mon: "R", dem: "D", soc: "D", com: "D", ana: "D" };
   const SEATS = 100;
   const DEPLOY_MIN = 70;        // the Army turns on its own people only above this
   const WITNESS_R = 25;
@@ -215,6 +223,7 @@
     nazi: { angry: ["Traitor to the nation.", "Our day is coming."], pleased: ["Finally.", "People are finally waking up."], handle: "iron", slogan: ["BLOOD AND SOIL", "TRAITOR"] },
     nat: { angry: ["He sold out the country.", "This President is weak."], pleased: ["Country first. Good.", "That's a President."], handle: "flag", slogan: ["COUNTRY FIRST", "STRONG BORDERS"] },
     fas: { angry: ["Weakness. Pure weakness.", "Somebody has to restore order."], pleased: ["Order. At last.", "This is strength."], handle: "order", slogan: ["ORDER NOW", "ONE NATION ONE WILL"] },
+    mon: { angry: ["A country needs a crown, not this circus.", "No king would ever have done this."], pleased: ["Now that's how a king acts.", "God save the President."], handle: "crown", slogan: ["WE WANT A KING", "LONG LIVE THE KING"] },
   };
   const FIRST = ["Ada", "Ben", "Cora", "Dmitri", "Elena", "Frank", "Greta", "Hal", "Ines", "Jonah", "Kira", "Luis", "Mara", "Ned", "Olga", "Pete", "Rhea", "Sol", "Tess", "Vic"];
   const LAST = ["Okafor", "Reyes", "Lindqvist", "Moreau", "Castell", "Whitlock", "Serrano", "Adair", "Kovac", "Ashford", "Maddox", "Novak", "Brandt", "Duarte", "Haas", "Sato"];
@@ -276,8 +285,8 @@
   if (CBZ.CONFIG && CBZ.CONFIG.POLITICS_V1 == null) CBZ.CONFIG.POLITICS_V1 = true;
 
   function lean(party) {
-    return party === "R" ? { com: -14, soc: -10, dem: -6, rep: 12, ana: -14, nazi: -4, nat: 6, fas: -2 }
-      : { com: -4, soc: 6, dem: 12, rep: -6, ana: -10, nazi: -16, nat: -10, fas: -14 };
+    return party === "R" ? { com: -14, soc: -10, dem: -6, rep: 12, ana: -14, nazi: -4, nat: 6, fas: -2, mon: 2 }
+      : { com: -4, soc: 6, dem: 12, rep: -6, ana: -10, nazi: -16, nat: -10, fas: -14, mon: -6 };
   }
   function presetPolicy(gov) {
     const P = {}; DIMS.forEach(function (d) { P[d] = 0; });
@@ -303,7 +312,7 @@
     INST_IDS.forEach(function (k) { s.inst[k] = { loyalty: k === "ss" ? 90 : 85, pay: 1, griev: 0, refused: 0, ordered: 0 }; });
     s.fear = 0;
     // CONGRESS: seats off the electorate, the President's coattails, named members
-    const right = s.groups.rep.share + 0.8 * s.groups.nat.share + 0.6 * s.groups.fas.share + 0.5 * s.groups.nazi.share;
+    const right = s.groups.rep.share + 0.8 * s.groups.nat.share + 0.6 * s.groups.fas.share + 0.5 * s.groups.nazi.share + 0.6 * s.groups.mon.share;
     const left = s.groups.dem.share + 0.8 * s.groups.soc.share + 0.6 * s.groups.com.share + 0.4 * s.groups.ana.share;
     let R = Math.round(SEATS * right / (right + left));
     R += s.presParty === "R" ? 3 : -3;
@@ -331,6 +340,8 @@
     if (!h || CBZ.CONFIG.POLITICS_V1 === false) return null;
     const s = S();
     if (s.seat !== h.id || !s.groups) init(h);
+    // (a term begun before there was such a group in the country)
+    for (let i = 0; i < GROUP_IDS.length; i++) if (!s.groups[GROUP_IDS[i]]) s.groups[GROUP_IDS[i]] = { share: GROUPS[GROUP_IDS[i]].share, loyalty: clamp(aggregate() + lean(s.presParty)[GROUP_IDS[i]], 0, 100), griev: 0 };
     return s;
   }
 
@@ -553,6 +564,7 @@
     }
     // THE SCANDAL (the one number): a witnessed, unjustified act, or a favour that looks bought
     let sc = 0;
+    if (verb === "back" && T.kind === "group") sc = EXTREME[T.ideology] || 0;
     if (V.scandal) {
       const seen = T.collective ? 1 : clamp(0.4 + 0.15 * (T.witnesses || 0), 0.4, 1);
       sc = V.scandal * (0.4 + 0.6 * clamp(T.notable, 0, 1)) * (hostile ? (1 - just) : 1) * seen * (ctx.scale || 1);
@@ -566,6 +578,7 @@
     const O = ORDERS[key];
     const dG = movePolicy(O.vec, ctx.scale || 1), dI = {};
     if (O.all) GROUP_IDS.forEach(function (k) { dG[k] = (dG[k] || 0) + O.all; });
+    if (O.groups) for (const k in O.groups) dG[k] = (dG[k] || 0) + O.groups[k];
     if (O.inst) for (const k in O.inst) dI[k] = (dI[k] || 0) + O.inst[k];
     // an army told to police its own people at a low ebb resents it
     if (O.armyFeels) dI.army = (dI.army || 0) + ((aggregate() || 50) < 35 ? -12 : 3);
@@ -1075,7 +1088,7 @@
   // EXECUTIVE ORDERS — generic: a policy vector, maybe a target, maybe an institution
   const EO = {
     surveillance: { order: "surveillance", name: "the surveillance order" },
-    nationalise: { order: "nationalise", name: "nationalisation" },
+    nationalise: { order: "nationalise", name: "order to take over the biggest companies" },
     ban: { verb: "ban" },
     deploy: { verb: "deploy", inst: "army" },
     raisepay: { verb: "raisepay" },
@@ -1586,6 +1599,9 @@
   CBZ.politics = {
     act: act,
     order: order, refusalChance: refusalChance, describe: describe, owns: owns,
+    // how one group feels about another (-1..1), and what an order would do to a group's loyalty
+    affinity: function (a, b) { return AFF[a] && AFF[a][b] != null ? AFF[a][b] : 0; },
+    wouldLike: function (k, key) { const O = ORDERS[key]; return O && POS[k] ? K_POLICY * dot(O.vec, POS[k]) + ((O.groups && O.groups[k]) || 0) : 0; },
     approval: function () { return ensure() ? aggregate() : null; },
     groups: groupsRead, institutions: institutionsRead,
     inst: function (k) { const s = ensure(); return s && s.inst[k] ? Object.assign({ id: k }, s.inst[k]) : null; },

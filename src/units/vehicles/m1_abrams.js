@@ -65,16 +65,17 @@
   // ================================================================ DIMENSIONS
   const DM = {
     wheelR: 0.3175, wheelY: 0.41, linkC: 0.035,            // link centre line sits linkC outside a wheel's rim
-    wheelZ: [2.12, 1.38, 0.64, -0.10, -0.84, -1.58, -2.32],
+    wheelZ: [2.24, 1.35, 0.63, -0.09, -0.81, -1.53, -2.25],   // the first pair stand further apart
     trackX: 1.425, trackW: 0.635, pitch: 0.193,
-    idler: { z: 3.02, y: 0.60, r: 0.30 },
-    sprocket: { z: -3.30, y: 0.68, r: 0.33 },
+    idler: { z: 3.16, y: 0.66, r: 0.30 },
+    sprocket: { z: -3.16, y: 0.77, r: 0.33 },
     rollers: [{ z: -1.05, y: 0.93, r: 0.11 }, { z: 1.05, y: 0.92, r: 0.11 }],   // rear, front (loop order)
-    belly: 0.48, spB: 1.20, deck: 1.58, nose: 3.80, rear: -3.92,
+    belly: 0.48, spB: 1.20, deck: 1.58, nose: 3.95, noseY: 1.36, rear: -3.82,
+    engZ: -2.15, eng: 1.82,                                    // the engine deck, a step above the turret deck, from engZ aft
     skirtX: 1.83,
     turY: 1.49, turZ: 0.45,                                   // turret ring on the hull
     gunY: 0.46, gunZ: 1.72,                                   // trunnions, turret-local
-    muzzle: 3.97, recoil: 0.33,
+    muzzle: 3.66, recoil: 0.33,
     cmdr: [-0.70, 0.82, -0.05], loader: [0.72, 0.82, -0.12], crows: [-1.24, 0.82, 0.36],
   };
   const TUR = { rate: 0.70, elevRate: 0.44, elevMin: -0.157, elevMax: 0.349, deckMin: -0.03 };
@@ -345,28 +346,28 @@
   function hullWarp(y) { return y <= 1.0 ? y : 1.0 + (y - 1.0) * 0.845; }
   function buildHull(T) {
     const K = new Buf(T, aoHull, hullWarp), P = new Buf(T, null, hullWarp), G = new Buf(T, null, hullWarp);
-    const gy = function (z) { return DM.deck - (z - 1.75) * (DM.deck - 1.30) / (DM.nose - 1.75); };   // the glacis line
+    const gy = function (z) { return DM.deck - (z - 1.75) * (DM.deck - DM.noseY) / (DM.nose - 1.75); };   // the glacis line
     // ---- the tub between the tracks: lower nose plate, belly, rear plate
-    K.prismX([[DM.nose, 1.30], [3.42, 0.58], [3.20, DM.belly], [-3.45, DM.belly], [-3.80, 0.66], [DM.rear, 1.22]], -1.05, 1.05, PW);
+    K.prismX([[DM.nose, DM.noseY], [3.52, 0.68], [3.26, DM.belly], [-3.35, DM.belly], [-3.70, 0.66], [DM.rear, 1.22]], -1.05, 1.05, PW);
     // ---- the upper hull, full width over the tracks: glacis, deck, sponsons
-    K.prismX([[DM.nose, 1.30], [1.75, DM.deck], [-1.40, DM.deck], [-3.15, 1.545], [DM.rear, 1.50], [DM.rear, DM.spB], [3.66, DM.spB], [DM.nose, 1.21]], -1.76, 1.76, PW);
+    K.prismX([[DM.nose, DM.noseY], [1.75, DM.deck], [-1.05, DM.deck], [-1.35, DM.deck + 0.13], [DM.engZ, DM.eng], [-3.68, DM.eng - 0.02], [DM.rear, DM.eng - 0.08], [DM.rear, DM.spB], [3.80, DM.spB], [DM.nose, 1.25]], -1.76, 1.76, PW);
     // lower front plate weld seam + the glacis/side chamfer lines
-    K.box(0, 1.29, DM.nose - 0.01, 2.10, 0.018, 0.03, PSEAM);
+    K.box(0, DM.noseY - 0.01, DM.nose - 0.01, 2.10, 0.018, 0.03, PSEAM);
     [-1, 1].forEach(function (s) {
       // ---- the SKIRTS: three heavy armoured panels forward with a raked
       // leading edge, thin panels aft, seams and bolt rows
       const xo = s * DM.skirtX;
-      K.prismX([[3.66, 1.50], [3.66, 1.10], [3.08, 0.52], [1.02, 0.50], [1.02, 1.50]], s > 0 ? xo - 0.10 : xo, s > 0 ? xo : xo + 0.10, PW);
-      K.prismX([[1.02, 1.50], [1.02, 0.51], [-3.62, 0.51], [-3.86, 0.76], [-3.86, 1.50]], s > 0 ? xo - 0.075 : xo + 0.035, s > 0 ? xo - 0.035 : xo + 0.075, PW);
-      [2.92, 1.98, 1.02].forEach(function (z) { K.box(xo + s * 0.003, 0.99, z, 0.012, 0.94, 0.022, PSEAM); });
-      for (let z = 0.06; z > -3.7; z -= 0.94) K.box(xo - s * 0.033, 1.0, z, 0.012, 0.96, 0.02, PSEAM);
+      K.prismX([[3.80, 1.50], [3.80, 1.14], [3.42, 0.72], [1.02, 0.70], [1.02, 1.50]], s > 0 ? xo - 0.10 : xo, s > 0 ? xo : xo + 0.10, PW);
+      K.prismX([[1.02, 1.50], [1.02, 0.70], [-2.62, 0.68], [-3.62, 1.0], [-3.76, 1.0], [-3.76, 1.46], [-2.60, 1.46]], s > 0 ? xo - 0.075 : xo + 0.035, s > 0 ? xo - 0.035 : xo + 0.075, PW);
+      [2.92, 1.98, 1.02].forEach(function (z) { K.box(xo + s * 0.003, 1.10, z, 0.012, 0.76, 0.022, PSEAM); });
+      for (let z = 0.06; z > -2.7; z -= 0.88) K.box(xo - s * 0.033, 1.09, z, 0.012, 0.77, 0.02, PSEAM);
       for (let z = 3.45; z > -3.8; z -= 0.235) {
         const xb = z > 1.02 ? xo + s * 0.006 : xo - s * 0.03;
         K.box(xb, 1.43, z, 0.02, 0.035, 0.035, PD);
       }
-      K.box(xo - s * 0.05, 0.525, -1.3, 0.11, 0.025, 4.6, PD);   // the lower lip of the rear panels
+      K.box(xo - s * 0.05, 0.71, -0.80, 0.11, 0.025, 3.6, PD);   // the lower lip of the rear panels
       // the hull side above the skirt line, under the sponson lip
-      K.box(s * 1.765, 1.53, -0.2, 0.012, 0.06, 7.4, PSEAM);
+      K.box(s * 1.765, 1.53, 0.0, 0.012, 0.06, 7.2, PSEAM);
       // ---- front fender, mud flap, the headlight cluster with its brush guard
       P.box(s * 1.45, 1.09, DM.nose - 0.02, 0.62, 0.22, 0.025, C.rubber);
       const hx = s * 1.42, hz = DM.nose - 0.18, hy = gy(hz);
@@ -380,19 +381,19 @@
       K.box(s * 0.62, 0.86, 3.47, 0.08, 0.18, 0.16, PD, -0.5);
       K.box(s * 0.70, 0.86, DM.rear - 0.06, 0.09, 0.20, 0.14, PD);
       // rear fender flap + tail lights (blackout + stop)
-      P.box(s * 1.45, 1.30, DM.rear - 0.02, 0.60, 0.20, 0.02, C.rubber);
+      P.box(s * 1.45, 1.26, DM.rear - 0.02, 0.60, 0.20, 0.02, C.rubber);
       K.box(s * 1.52, 1.40, DM.rear - 0.04, 0.22, 0.13, 0.06, PD);
       P.box(s * 1.47, 1.40, DM.rear - 0.075, 0.07, 0.07, 0.01, C.red);
       P.box(s * 1.57, 1.40, DM.rear - 0.075, 0.07, 0.07, 0.01, C.amber);
       // engine deck: grille doors with louvres, hinges, fuel caps
       const gx = s * 0.80;
-      K.box(gx, 1.555, -2.55, 1.02, 0.03, 1.60, PDD);
-      for (let i = 0; i < 12; i++) K.box(gx, 1.575, -3.30 + i * 0.135, 1.04, 0.022, 0.05, PD, 0.35);
-      K.box(gx, 1.58, -1.70, 1.08, 0.02, 0.05, PSEAM);
-      K.cyl(s * 1.52, 1.585, -3.55, 0.07, 0.07, 0.035, "y", PD, 10);
+      K.box(gx, DM.eng - 0.018, -2.94, 1.02, 0.03, 1.40, PDD);
+      for (let i = 0; i < 11; i++) K.box(gx, DM.eng + 0.006, -3.60 + i * 0.13, 1.04, 0.022, 0.05, PD, 0.35);
+      K.box(gx, DM.eng, DM.engZ - 0.03, 1.08, 0.02, 0.05, PSEAM);
+      K.cyl(s * 1.52, DM.eng, -3.45, 0.07, 0.07, 0.035, "y", PD, 10);
       K.cyl(s * 1.52, 1.585, 1.35, 0.07, 0.07, 0.035, "y", PD, 10);
       // grab rails along the deck edge
-      for (let z = -1.0; z > -3.6; z -= 0.9) K.box(s * 1.70, 1.62, z, 0.025, 0.025, 0.3, PD);
+      for (let z = -2.4; z > -3.6; z -= 0.5) K.box(s * 1.70, DM.eng + 0.03, z, 0.025, 0.025, 0.3, PD);
       // ---- running gear that does not move: the support rollers' brackets,
       // the final drive housing, the idler arm
       DM.rollers.forEach(function (r) { K.cyl(s * (DM.trackX - 0.22), r.y, r.z, 0.06, 0.06, 0.30, "x", PD, 8); });
@@ -407,7 +408,7 @@
       });
     });
     // ---- the driver: hatch on the glacis, three periscopes ahead of it
-    const dz = 2.92, dy = gy(dz), sl = Math.atan((DM.deck - 1.30) / (DM.nose - 1.75));
+    const dz = 2.92, dy = gy(dz), sl = Math.atan((DM.deck - DM.noseY) / (DM.nose - 1.75));
     K.cyl(0, dy + 0.03, dz, 0.33, 0.35, 0.06, "y", PW, 20, true, sl);
     K.box(0, dy + 0.07, dz - 0.25, 0.22, 0.04, 0.10, PD, sl);
     for (let i = -1; i <= 1; i++) {
@@ -419,9 +420,9 @@
     K.box(0, gy(2.0) + 0.012, 2.0, 2.4, 0.012, 0.02, PSEAM, sl);
     [-1, 1].forEach(function (s) { K.box(s * 0.95, gy(3.45) + 0.06, 3.45, 0.05, 0.1, 0.12, PD, sl); });
     // ---- the rear plate: the turbine's big exhaust grille, the tow pintle
-    K.box(0, 1.04, DM.rear - 0.01, 1.80, 0.70, 0.04, PDD);
-    for (let i = 0; i < 10; i++) K.box(0, 0.74 + i * 0.066, DM.rear - 0.035, 1.76, 0.022, 0.05, PD, -0.55);
-    K.box(0, 1.41, DM.rear - 0.04, 1.90, 0.04, 0.06, PD);
+    K.box(0, 1.15, DM.rear - 0.01, 1.80, 0.92, 0.04, PDD);
+    for (let i = 0; i < 13; i++) K.box(0, 0.74 + i * 0.068, DM.rear - 0.035, 1.76, 0.022, 0.05, PD, -0.55);
+    K.box(0, 1.64, DM.rear - 0.04, 1.90, 0.04, 0.06, PD);
     K.box(0, 0.70, DM.rear - 0.08, 0.20, 0.14, 0.16, PD);
     K.cyl(0, 0.70, DM.rear - 0.18, 0.05, 0.05, 0.12, "y", PDD, 8);
     // the turret ring race under the turret
@@ -445,9 +446,10 @@
       ring(1.12, 0.00, 1.62, 0.40, 1.68, 0.82, 1.56),
       ring(0.40, 0.00, 1.78, 0.38, 1.84, 0.82, 1.71),
       ring(-1.30, 0.00, 1.78, 0.40, 1.84, 0.82, 1.71),
-      ring(-1.36, 0.20, 1.74, 0.42, 1.84, 0.82, 1.71),
-      ring(-2.95, 0.22, 1.64, 0.42, 1.72, 0.80, 1.60),
-      ring(-3.12, 0.30, 1.52, 0.44, 1.58, 0.74, 1.48),
+      ring(-1.36, 0.17, 1.74, 0.42, 1.84, 0.82, 1.71),
+      ring(-2.10, 0.275, 1.70, 0.44, 1.79, 0.81, 1.66),
+      ring(-2.95, 0.285, 1.64, 0.45, 1.72, 0.80, 1.60),
+      ring(-3.12, 0.33, 1.52, 0.46, 1.58, 0.74, 1.48),
     ], PW, true, true);
     // the special-armour cavity covers on the cheek roofs, bolted
     [-1, 1].forEach(function (s) {
@@ -481,7 +483,7 @@
       for (let z = -1.15; z > -3.5; z -= 0.40) K.box(bx, 0.48, z, 0.035, 0.46, 0.035, PD);
       K.box(bx, 0.70, -2.30, 0.035, 0.035, 2.30, PD);
       K.box(bx, 0.40, -2.30, 0.035, 0.035, 2.30, PD);
-      K.box(s * 1.78, 0.27, -2.30, 0.40, 0.025, 2.30, PDD);
+      K.box(s * 1.78, 0.295, -2.30, 0.40, 0.025, 2.30, PDD);
       K.box(s * 1.8, 0.70, -1.12, 0.36, 0.035, 0.035, PD);
       // stowage in the rack: rolled bags, rucks, ammunition cans, a water can
       P.cyl(s * 1.80, 0.45, -1.6, 0.17, 0.17, 0.75, "z", C.canvas, 12);
@@ -493,7 +495,7 @@
     for (let x = -1.6; x <= 1.61; x += 0.4) K.box(x, 0.48, -3.45, 0.035, 0.46, 0.035, PD);
     K.box(0, 0.70, -3.45, 3.96, 0.035, 0.035, PD);
     K.box(0, 0.40, -3.45, 3.96, 0.035, 0.035, PD);
-    K.box(0, 0.27, -3.30, 3.4, 0.025, 0.30, PDD);
+    K.box(0, 0.295, -3.30, 3.4, 0.025, 0.30, PDD);
     P.cyl(-0.6, 0.45, -3.30, 0.15, 0.15, 1.1, "x", C.canvasT, 12);
     P.box(0.55, 0.43, -3.30, 0.70, 0.30, 0.26, C.od);
     P.box(1.2, 0.40, -3.29, 0.30, 0.24, 0.18, C.jerry);
@@ -556,16 +558,16 @@
     const K = new Buf(T, function () { return 1; });
     // the M256: thermal sleeve sections with clamping collars, bore evacuator,
     // the plain muzzle and its reference sensor
-    const segs = [[0.34, 1.40, 0.125, 0.12], [1.45, 1.82, 0.118, 0.116], [2.52, 3.30, 0.106, 0.102], [3.36, 3.90, 0.100, 0.097]];
+    const segs = [[0.34, 0.94, 0.125, 0.12], [1.68, 2.52, 0.112, 0.106], [2.57, 3.40, 0.104, 0.100], [3.40, 3.59, 0.100, 0.097]];
     segs.forEach(function (s) { K.cyl(0, 0, (s[0] + s[1]) / 2, s[3], s[2], s[1] - s[0], "z", PW, 18); });
-    [1.425, 3.33].forEach(function (z) { K.cyl(0, 0, z, 0.135, 0.135, 0.05, "z", PD, 18); });
-    K.cyl(0, 0, 2.17, 0.158, 0.158, 0.56, "z", PW, 20);
-    K.cyl(0, 0, 1.855, 0.158, 0.118, 0.07, "z", PW, 20);
-    K.cyl(0, 0, 2.485, 0.106, 0.158, 0.07, "z", PW, 20);
-    K.cyl(0, 0, 3.93, 0.094, 0.097, 0.06, "z", PD, 18);
-    K.cyl(0, 0, 3.962, 0.060, 0.060, 0.004, "z", [0.02, 0.02, 0.02], 16);
-    K.box(0, 0.125, 3.80, 0.06, 0.055, 0.12, PD);
-    K.box(0, 0.11, 3.70, 0.02, 0.03, 0.10, PD);
+    [0.915, 2.545].forEach(function (z) { K.cyl(0, 0, z, 0.135, 0.135, 0.05, "z", PD, 18); });
+    K.cyl(0, 0, 1.31, 0.158, 0.158, 0.60, "z", PW, 20);
+    K.cyl(0, 0, 0.975, 0.158, 0.120, 0.07, "z", PW, 20);
+    K.cyl(0, 0, 1.645, 0.112, 0.158, 0.07, "z", PW, 20);
+    K.cyl(0, 0, 3.62, 0.094, 0.097, 0.06, "z", PD, 18);
+    K.cyl(0, 0, 3.652, 0.060, 0.060, 0.004, "z", [0.02, 0.02, 0.02], 16);
+    K.box(0, 0.125, 3.49, 0.06, 0.055, 0.12, PD);
+    K.box(0, 0.11, 3.39, 0.02, 0.03, 0.10, PD);
     return K.toGeo();
   }
 
