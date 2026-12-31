@@ -171,7 +171,7 @@
     if (roomsLoading) return roomsLoading;
     roomsLoading = new Promise(function (res, rej) {
       const s = document.createElement("script");
-      s.src = SELFDIR + "rooms.js?v=duel1231";
+      s.src = SELFDIR + "rooms.js?v=duel1231+truth1";
       s.async = false;
       s.onload = function () { CBZ.rooms ? res(CBZ.rooms) : rej(new Error("rooms.js defined nothing")); };
       s.onerror = function () { roomsLoading = null; rej(new Error("rooms.js did not load")); };
@@ -259,19 +259,17 @@
   net.on("welcome", function () { hostAway = false; });
   if (CBZ.onAlways) CBZ.onAlways(52.11, function () { if (hostAway && net.active && net.guest() && net.ws.lose && net.ws.silent() > 3000) net.ws.lose(); });
 
-  /* IN PRISON, or in another game altogether, he is not on their street (city/wanted.js toJail). A
-     guest is gone from it as long as that lasts. A host's city stands still without him, so he
-     gives the room up, whoever is there takes it on, and he comes back to it when he is out. */
-  let elsewhere = null, outT = 0;
+  /* IN PRISON, or in another game altogether, he is not on their street (city/wanted.js toJail), and
+     a host's city stands still without him. So he leaves the room, the host too: whoever is there
+     takes it on. When he is out his own town is as new, and he comes back into theirs. */
+  let elsewhere = null;
   if (CBZ.onAlways) CBZ.onAlways(52.105, function () {
+    if (g.state === "title") elsewhere = null;           // (he gave that game up)
     if (g.state !== "playing") return;
     if (g.mode === "city") {
       if (!elsewhere || net.active || net.joining || CBZ.cardUp) return;
       const e = elsewhere; elsewhere = null; net.leaving = false; last.was = null; comeBack(e.code, "left", e.others ? 1 : 0);
-    } else if (net.active && net.ws && net.ws.code) {
-      if (net.isHost()) { elsewhere = { code: net.ws.code, others: net.players.size }; net.disconnect(); }
-      else if (performance.now() - outT > 4000) { outT = performance.now(); publishState(true); }
-    }
+    } else if (net.active && net.ws && net.ws.code) { elsewhere = { code: net.ws.code, others: net.players.size }; net.disconnect(); }
   });
 
   function refused(opts, why) { net.joining = null; if (opts && opts.onError) opts.onError(why); }
@@ -279,7 +277,7 @@
   net.rooms = loadRooms;
   net.connect = function (opts) {
     opts = opts || {};
-    net.joining = opts.first ? "host" : "guest"; last = opts; net.leaving = false;
+    net.joining = opts.first ? "host" : "guest"; last = opts; net.leaving = false; elsewhere = null;
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     const url = opts.url || proto + "//" + location.host + "/ws";
     net.name = opts.name || "Stranger"; net.url = url;
@@ -567,7 +565,7 @@
     const sb = P._snowboard && CBZ.snowboardNet && CBZ.snowboardNet.said(); if (sb) { m.sb = sb; m.h = r100(CBZ.snowboardNet.facing()); }      // (tilted with the hill, his rig has no heading of its own to read)
     const sh = CBZ.shieldNet && CBZ.shieldNet.said(); if (sh) m.sh = sh;      // (his riot shield, systems/shieldhand.js)
     if (net.cannotHear()) m.q = 1;      // (his sound is off: who talks near him writes it down for him, networds.js)
-    if (CBZ.cardUp || g.mode !== "city") m.ld = 1;           // (behind his loading card: where he will be, not yet there. Or in prison)
+    if (CBZ.cardUp) m.ld = 1;           // (behind his loading card: where he will be, not yet there)
     // Weapons already replicate via w. Only an actual aim should hold someone up.
     if (m.w && !P.dead && !P.driving && CBZ.isADS?.()) m.aim = 1;
     if (P.driving && P._vehicle) {

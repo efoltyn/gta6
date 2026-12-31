@@ -1055,7 +1055,7 @@
       game.cash = (CBZ.CITY.econ && CBZ.CITY.econ.startCash) || 0;
       game.wanted = 0; game.heat = 0; game.hunger = 100; game.tired = 0;
       game.respect = 0; game.kills = 0; game.busted = false; game.career = null;
-      game.elapsed = 0; game.invuln = 0;
+      game.elapsed = 0; game.invuln = 0; game.townRun = (game.townRun || 0) + 1;      // (which run of the town this is: all in it is whole again)
       game.cityInv = {}; game.cityMeleeWeapon = null; game.cityMeleeStowed = null; game.cityBank = 0;
       game.cityActivity = null;
       // start unarmed in the ONE engine gun system; fresh mags. Buying/looting a

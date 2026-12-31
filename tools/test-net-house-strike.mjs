@@ -82,12 +82,12 @@ const cuts=seen.length;
 assert.equal(cuts,260);
 assert.equal(blasts,0);
 // Check both a new run with the same arena and a fresh arena.
-C.game.cityWorld={};
+C.game.townRun=(C.game.townRun||0)+1;
 tick(.4);
 C.collapse.damage(bank.building,{x:1,y:2,z:3},2,10,null,{ke:2});
 assert.equal(net.houseBlows().length,1);
 town([hit(83)]);
-C.game.cityWorld={};
+C.game.townRun=(C.game.townRun||0)+1;
 C.city.arena.lots.push(lot(83));
 retry();
 assert.equal(net.houseBlows().length,0);

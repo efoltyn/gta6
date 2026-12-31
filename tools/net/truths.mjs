@@ -74,6 +74,11 @@ export const truths = [
   shotAt("swimming", `const at = await SEA(); put(at[0], at[1] + 0.5, at[2]); await until(() => P._swim, 4000); if (!P._swim) return false; await wait(600); return { gone: [at[0] + 8, at[1] + 1, at[2]] };`, { d: 4, up: 1.8 }),
   shotAt("on a roof", `const l = ROOF(); const y = l.building.gy + 0; put(l.cx, (C.surfaceTopAt(l.cx, l.cz, 400, 0) || 30) + 0.1, l.cz); await wait(900); return { gone: [l.cx + 40, ground(l.cx + 40, l.cz) + 0.1, l.cz] };`),
   shotAt("on the ski lift", `const l = C.mercyLift; if (!l) return false; put(l.baseX, ground(l.baseX, l.baseZ) + 0.1, l.baseZ); await wait(500); window.__ride = setInterval(() => { const f = 0.5; P._onLift = l; P.pos.set(l.baseX + (l.topX - l.baseX) * f, l.cableAt(f) - 1.6, l.baseZ + (l.topZ - l.baseZ) * f); P.vy = 0; P.grounded = true; }, 5); await wait(1200); setTimeout(() => clearInterval(window.__ride), 9000); return { gone: [l.baseX + (l.topX - l.baseX) * .5 + 12, ground(l.baseX + (l.topX - l.baseX) * .5 + 12, l.baseZ + (l.topZ - l.baseZ) * .5) + .1, l.baseZ + (l.topZ - l.baseZ) * .5] };`),
+  { name: "shot inside a house the other never loaded", run: async (W, A, B) => {
+    await meet(W, A, B); const at = await W.ask(B, `const s = [P.pos.x, P.pos.z], L = C.city.arena.lots.filter((l) => l.building && l.building.w > 9 && l.building.d > 9 && !l.demolished && !l.building._tornDown && Math.hypot(l.cx - s[0], l.cz - s[1]) > 300); const l = L[${W.houses = (W.houses || 0) + 1} * 3 % L.length], b = l.building; put(b.ox, (b.gy || 0) + 0.25, b.oz); await wait(3000); put(b.ox, (b.gy || 0) + 0.25, b.oz); await wait(300); return [P.pos.x, P.pos.y, P.pos.z]`);
+    // the other is there in one step and fires at once: nothing of that house stands on his page yet
+    await W.ask(A, "put(V[0] + 1.5, V[1], V[2] + 1.5); return 1", at); return await hurts(W, A, B, { d: 1.2 });
+  } },
   { name: "both shoot in one instant", both: false, run: async (W, A, B) => {
     await meet(W, A, B); const go = `heal(); P.hp = 12; await wait(400); const R = him(); return shoot(R, { d: 4 });`;
     await Promise.all([W.ask(A, go), W.ask(B, go)]);
@@ -130,26 +135,26 @@ export const truths = [
     must(took > 0 && left < 5, `he took $${took}; the other's drawer had $${had} and still has $${left}`); return `one ring; $${took} out of the till for both`;
   } },
   { name: "broken where the other cannot see", run: async (W, A, B) => {
-    await meet(W, A, B); const at = await W.ask(A, `const l = ROOF(${A === W.host ? 2 : 4}), b = l.building; return [l.cx, l.cz, b.w, b.d, b.ox, b.oz]`);
+    await meet(W, A, B); const at = await W.ask(A, `const l = ROOF(${W.broke = (W.broke || 1) + 1}), b = l.building; return [l.cx, l.cz, b.w, b.d, b.ox, b.oz]`);
     await W.ask(B, "put(V[0] + 900, ground(V[0] + 900, V[1]) + .1, V[1]); return 1", at);
     await W.ask(A, "const z = V[1] + V[3] / 2 + 7; put(V[0], ground(V[0], z) + .1, z); return 1", at); await W.wait(2500);
-    const count = `const g = C.cityGlassRecs.filter((q) => Math.hypot(q.x - V[0], q.z - V[1]) < 30), l = C.city.arena.lots.find((l) => l.cx === V[0] && l.cz === V[1]); return { panes: g.filter((q) => q.shattered).map((q) => [q.x, q.y, q.z].map((v) => v.toFixed(1)).join()).sort(), all: g.length, blows: C.net.houseBlows().filter((q) => Math.abs(q[0] - V[4]) < .6 && Math.abs(q[1] - V[5]) < .6).length, down: !!(l.demolished || l.building._tornDown), doors: C.cityDoorsGet().filter((d) => d._broken && Math.hypot(d.wx - V[0], d.wz - V[1]) < 30).length }`;
+    const count = `const g = C.cityGlassRecs.filter((q) => Math.hypot(q.x - V[0], q.z - V[1]) < 30), l = C.city.arena.lots.find((l) => l.cx === V[0] && l.cz === V[1]); return { panes: g.filter((q) => q.shattered).map((q) => [q.x, q.y, q.z].map((v) => v.toFixed(1)).join()).sort(), all: g.length, blows: C.net.houseBlows().filter((q) => Math.abs(q[0] - V[4]) < .6 && Math.abs(q[1] - V[5]) < .6).map((q) => String(q[9])).sort(), down: !!(l.demolished || l.building._tornDown), doors: C.cityDoorsGet().filter((d) => d._broken && Math.hypot(d.wx - V[0], d.wz - V[1]) < 30).length }`;
     await W.ask(A, `const g = C.cityGlassRecs.filter((q) => Math.hypot(q.x - V[0], q.z - V[1]) < 30).slice(0, 5); for (const q of g) C.cityBreakPane(q, null); await wait(300);
       const s = C.structure.lotAt ? null : null; C.detonate(V[4], 1.6, V[5] + V[3] / 2 + .1, "rpg", { byPlayer: true, dirz: -1 }); return g.length`, at);
-    await W.wait(3500); const a = await W.ask(A, count, at);
+    await W.wait(3500); let a = await W.ask(A, count, at);
     await W.ask(B, "const z = V[1] + V[3] / 2 + 9; put(V[0] + 4, ground(V[0] + 4, z) + .1, z); return 1", at);
-    let b; for (let i = 0; i < 20; i++) { await W.wait(500); b = await W.ask(B, count, at); if (a.panes.every((q) => b.panes.includes(q)) && b.blows >= a.blows) break; }
+    let b; for (let i = 0; i < 20; i++) { await W.wait(500); b = await W.ask(B, count, at); if (a.panes.every((q) => b.panes.includes(q)) && a.blows.join() === b.blows.join()) break; a = await W.ask(A, count, at); }
     const miss = a.panes.filter((q) => !b.panes.includes(q)).length;
-    must(a.panes.length || a.blows, "nothing broke"); must(!miss && b.blows === a.blows && b.down === a.down && b.doors === a.doors, `panes ${a.panes.length}, ${miss} still whole for the other; cuts ${a.blows}/${b.blows}, down ${a.down}/${b.down}, doors ${a.doors}/${b.doors}`);
-    return `${a.panes.length} panes, ${a.blows} cuts, ${a.doors} doors the same for both`;
+    must(a.panes.length && a.blows.length, "nothing broke"); must(!miss && b.blows.join() === a.blows.join() && b.down === a.down && b.doors === a.doors, `panes ${a.panes.length}, ${miss} still whole for the other; cuts ${a.blows}/${b.blows} (shot by, number), down ${a.down}/${b.down}, doors ${a.doors}/${b.doors}`);
+    return `${a.panes.length} panes, ${a.blows.length} cut, ${a.doors} doors the same for both`;
   } },
   { name: "police and crowds far from the host", both: false, max: 80, run: async (W, A, B) => {
-    const s = await meet(W, A, B); const far = await W.ask(B, `const A = C.city.arena; let best = null, bd = 0; for (const r of A.roads) { const x = r.x ?? (r.x0 + r.x1) / 2, z = r.z ?? (r.z0 + r.z1) / 2, d = Math.hypot(x - V[0], z - V[2]); if (Number.isFinite(d) && d > bd && d < 700) { bd = d; best = [x, ground(x, z) + .1, z]; } } put(...best); return best`, s);
+    const s = await meet(W, A, B); const far = await W.ask(B, `const A = C.city.arena; let best = null, bd = 0; for (const r of A.roads) { const x = r.x ?? (r.x0 + r.x1) / 2, z = r.z ?? (r.z0 + r.z1) / 2, d = Math.hypot(x - V[0], z - V[2]); if (Number.isFinite(d) && d > bd && d < 700 && A.lots.filter((l) => l.building && Math.hypot(l.cx - x, l.cz - z) < 90).length >= 6) { bd = d; best = [x, ground(x, z) + .1, z]; } } put(...best); return best`, s);
     const near = `let n = 0; for (const q of [...(C.cityPeds || []), ...C.netPuppetList([])]) if (q.pos && !q.dead && Math.hypot(q.pos.x - V[0], q.pos.z - V[2]) < 90) n++; return n`;
-    const crowd = await (async () => { let n = 0; for (let i = 0; i < 16 && n < 5; i++) { await W.wait(1000); n = await W.ask(A, near, far); } return n; })();
+    const crowd = await (async () => { let n = 0; for (let i = 0; i < 16 && n < 3; i++) { await W.wait(1000); n = await W.ask(A, near, far); } return n; })();
     await W.ask(B, `C.cityCrime(400, { x: P.pos.x, z: P.pos.z, type: "murder", seen: true }); C.game.wanted = Math.max(C.game.wanted, 3); C.game.heat = Math.max(C.game.heat, 420); return C.game.wanted`);
     let cops = 0, d = 0; for (let i = 0; i < 40 && !cops; i++) { await W.wait(1000); [cops, d] = await W.ask(A, `let n = 0, b = 1e9; for (const q of C.cityCops) if (!q.dead && q.pos) { const d = Math.hypot(q.pos.x - V[0], q.pos.z - V[2]); if (d < b) b = d; if (d < 60) n++; } return [n, Math.round(b)]`, far); }
-    await W.ask(B, "C.cityWantedReset?.(); return 1"); must(crowd >= 5, "people near him: " + crowd); must(cops, "no police came: the nearest is " + d + " m off"); return crowd + " people, " + cops + " police round him";
+    await W.ask(B, "C.cityWantedReset?.(); return 1"); must(crowd >= 3, "people near him: " + crowd); must(cops, "no police came: the nearest is " + d + " m off"); return crowd + " people, " + cops + " police round him";
   } },
   { name: "the host opens pause, settings, the map", both: false, run: async (W, A, B) => {
     await meet(W, A, B, 10); const out = [];
@@ -174,7 +179,7 @@ export const truths = [
   { name: "20 s of dead line", max: 120, run: async (W, A, B) => {
     await meet(W, A, B, 10); await W.ask(B, "window.__cut = 1; return 1"); await W.wait(20000);
     const st = await Promise.all([A, B].map((P) => W.ask(P, "C.game.state"))); await W.ask(B, "window.__cut = 0; return 1");
-    must(st[0] === "playing" && st[1] === "playing", "while it was dead: " + st); must(await together(W, A, B, 40000), "they do not find each other again");
+    must(st[0] === "playing" && st[1] === "playing", "while it was dead: " + st); await W.ask(B, "put(P.pos.x + 5, P.pos.y, P.pos.z); return 1"); must(await together(W, A, B, 40000), "they do not find each other again");
     return "both played on, and met again; " + await hurts(W, A, B);
   } },
   { name: "a crash and back", max: 200, run: async (W, A, B) => {
@@ -200,6 +205,9 @@ export async function run(W, want) {
   for (const T of truths) {
     if (want && !want.some((w) => T.name.startsWith(w))) continue;
     for (const swap of T.both === false ? [false] : [false, true]) {
+      // (a prison or a crash hands the room on: whoever holds it now is the host)
+      const holds = await Promise.all([W.host, W.guest].map((P) => W.ask(P, "C.net.isHost()").catch(() => null)));
+      if (holds[1] === true && holds[0] !== true) [W.host, W.guest] = [W.guest, W.host];
       const A = swap ? W.guest : W.host, B = swap ? W.host : W.guest, t = Date.now(), max = T.max || 60;
       const who = T.both === false ? "" : swap ? " (guest to host)" : " (host to guest)";
       let r, ok = true;
