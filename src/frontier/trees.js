@@ -273,8 +273,8 @@ if(smoothstep(0.16,0.44,side)<fract(sin(dot(floor(vMapUv*vec2(46.0,110.0)),vec2(
   /* (no trunk within 1.8 m of another: what a jittered row now and then puts there is one tree twice, bough in bough, and its boughs
      flickered through each other. Of any kind and out of any wood: the groves of the open land, life.js, stood first, and a town's
      wood and the range's grow between them) */
-  const GROVES=new Map(),cell=v=>Math.floor(v/1.8),trunkBy=(G,p)=>{const a=cell(p.x),b=cell(p.z);for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){const q=G.get((a+i)+","+(b+j));if(q&&(q.x-p.x)**2+(q.z-p.z)**2<3.24)return true;}return false;};
-  const spaced=(L,own)=>L.filter(p=>{if(trunkBy(GROVES,p)||own!==GROVES&&trunkBy(own,p))return false;own.set(cell(p.x)+","+cell(p.z),p);return true;});
+  const GROVES=new Map(),cell=v=>Math.floor(v/1.8),at=(a,b)=>(a+8192)*16384+b+8192,trunkBy=(G,p)=>{const a=cell(p.x),b=cell(p.z);for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){const q=G.get(at(a+i,b+j));if(q&&(q.x-p.x)**2+(q.z-p.z)**2<3.24)return true;}return false;};
+  const spaced=(L,own)=>L.filter(p=>{if(trunkBy(GROVES,p)||own!==GROVES&&trunkBy(own,p))return false;own.set(at(cell(p.x),cell(p.z)),p);return true;});
   F.spaceGroves=woods=>{GROVES.clear();for(const k in woods)woods[k]=spaced(woods[k],GROVES);};
   F.highWoodSteps=function*(root){
     if(!F.woodAt)return 0;
