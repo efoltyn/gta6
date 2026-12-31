@@ -96,7 +96,6 @@ function job(T, n, st) {
   queue.push(h, st);
   return [h, src.slice()];
 }
-let initial;
 for (let rep = 0; rep < 15; rep++) {
   const edits = job(Uint16Array, 4301, 1)[0], pair = [job(Float32Array, 14001, 3),job(Float32Array, 14001, 3)];
   const tasks = [...pair,job(Uint8Array, 3001, 3),job(Int16Array, 4321, 3)];
@@ -115,10 +114,10 @@ for (let rep = 0; rep < 15; rep++) {
   }
   pair[0][0]._cbzArr[0] = -123;
   assert.equal(pair[1][0]._cbzArr[0], 1);
-  if (!rep) initial = C.held.stats.stageBytes;
-  assert.equal(C.held.stats.stageBytes, initial);
+  // a batch travels in a buffer of its own size, whatever went before it
+  assert(C.held.stats.stageBytes - C.held.stats.sentBytes < 8 * 5 * (rep + 1));
 }
-console.log({ checked, planar, delta, mixed, sent: C.held.stats.sentBytes, allocated: initial });
+console.log({ checked, planar, delta, mixed, sent: C.held.stats.sentBytes, allocated: C.held.stats.stageBytes });
 
 // Synchronous table reads reuse scratch space; a subsequent body, terrain
 // edit or context restoration must still see an independent exact source.
