@@ -485,6 +485,8 @@
     }
     return w.lastPos;
   };
+  // the same life goes on in another ledger (a guest's, net/netnation.js): his place is kept in that one
+  CBZ.cityContinueOn = function (was, w) { if (positioned === was) positioned = w; };
   CBZ.cityContinueCapture = function (w) {
     const P = CBZ.player;
     if (w !== positioned || !w?.originPlayed || g.mode !== "city" || g._citySaveBlocked || g._cityGameOver ||

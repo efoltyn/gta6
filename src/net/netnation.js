@@ -77,9 +77,9 @@
     // (every file that keeps something in the ledger reads it anew from the new sheet, sim/currency.js his very money: so it is written down first, each time)
     if (CBZ.cityWorldCommit) safe(CBZ.cityWorldCommit);
     const was = V && g.cityWorld === V ? V : OWN, w = Object.assign({}, was); put(w); if (was === OWN) delete w.chair;
-    Object.defineProperty(w, "toJSON", { enumerable: false, configurable: true, value: function () { const o = Object.assign({}, this); for (const k of KEYS.concat(["polity", "war", "chair"])) { if (OWN[k] === undefined) delete o[k]; else o[k] = OWN[k]; } return o; } }); V = w; g.cityWorld = w;
+    Object.defineProperty(w, "toJSON", { enumerable: false, configurable: true, value: function () { const o = Object.assign({}, this); for (const k of KEYS.concat(["polity", "war", "chair"])) { if (OWN[k] === undefined) delete o[k]; else o[k] = OWN[k]; } return o; } }); V = w; g.cityWorld = w; if (CBZ.cityContinueOn) CBZ.cityContinueOn(was, w);
   }
-  function home() { if (!V) { clear(); return; } const v = V, o = OWN; if (g.cityWorld === v && o) { const w = JSON.parse(JSON.stringify(v)); V = OWN = null; g.cityWorld = w; } V = OWN = null; clear(); }
+  function home() { if (!V) { clear(); return; } const v = V, o = OWN; if (g.cityWorld === v && o) { const w = JSON.parse(JSON.stringify(v)); V = OWN = null; g.cityWorld = w; if (CBZ.cityContinueOn) CBZ.cityContinueOn(v, w); } V = OWN = null; clear(); }
   function clear() { for (const k in IS) delete IS[k]; for (const k in HALF) delete HALF[k]; SEAT = {}; SAID = {}; WAITS = {}; MAP = ""; SENT.clear(); dirty = false; }
   // what he has become, and what he has written: seen by looking, whoever's file it was that did it
   function mine() {
