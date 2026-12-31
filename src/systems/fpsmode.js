@@ -3658,9 +3658,9 @@
         // (overhead tags, map dots) points at the car, not the sidewalk spot
         // where they got in (eject rewrites it from car.pos anyway).
         if (a.pos && a.pos.set) a.pos.set(car.pos.x, cy, car.pos.z);
-        const ohd = sphereEntry(origin, dir, car.pos.x, cy + OCC_HEAD_Y, car.pos.z, hr, maxT);
+        const ohd = sphereEntry(origin, dir, car.pos.x, cy + (car.headY || OCC_HEAD_Y), car.pos.z, hr, maxT);
         if (ohd >= 0 && ohd < _ahBestDist) { _ahBestActor = a; _ahBestDist = ohd; _ahBestHead = true; _ahBestOcc = true; continue; }
-        const otd = sphereEntry(origin, dir, car.pos.x, cy + OCC_TORSO_Y, car.pos.z, br, maxT);
+        const otd = sphereEntry(origin, dir, car.pos.x, cy + (car.headY ? car.headY - 0.34 : OCC_TORSO_Y), car.pos.z, br, maxT);
         if (otd >= 0 && otd < _ahBestDist) { _ahBestActor = a; _ahBestDist = otd; _ahBestHead = false; _ahBestOcc = true; }
         continue;
       }
@@ -4031,6 +4031,8 @@
     const trafLightAir = (CBZ.game.mode === "city" && CBZ.cityAirTrafficRayTest) ? CBZ.cityAirTrafficRayTest(eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, maxT) : null;
     let lightAir = polLightAir;
     if (trafLightAir && (!lightAir || trafLightAir.dist < lightAir.dist)) lightAir = trafLightAir;
+    const peerAir = CBZ.net?.active && CBZ.netAirRay ? CBZ.netAirRay(eye, dir, maxT) : null;      // (another player's: net/netair.js)
+    if (peerAir && (!lightAir || peerAir.dist < lightAir.dist)) lightAir = peerAir;
     let air = policeAir;
     let civil = false, light = false;
     if (civilAir && (!air || civilAir.dist < air.dist)) { air = civilAir; civil = true; }

@@ -1825,7 +1825,7 @@
      Only between two who both know this (metadata.seat, welcome.again); otherwise as before. */
   const GONE_MS = 12000;                    // a host not heard of for so long, whom the broker does not know either
   const QUIET = 3000, SEAT_MS = 300000, HOST_MS = 30000, HELD_MAX = 4e6;
-  const PASSING = /"e":"(?:shots|shot|pvp|hit|nhurt|airgun|airtime|rocket|thrown|drop|burst|roundEnd|eye|rag|down|fall|sheet)"/;
+  const PASSING = /"e":"(?:shots|shot|pvp|hit|nhurt|airgun|airhit|airtime|rocket|thrown|drop|burst|roundEnd|eye|rag|down|fall|sheet)"/;
   const passing = function (s) {
     if (s.charCodeAt(0) === 33) return !/"e":"(?:boom|blast)"/.test(s);          // "!": an action, packed or not
     return PASSING.test(s) || /"e":"carReq"/.test(s) && !/"have":1/.test(s);
