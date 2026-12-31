@@ -61,7 +61,7 @@ function canvasSize(e) {
 
 /* An element that answers. Lookups by id / selector hand back a live element
    (never null), so HUD code wires itself to nothing and carries on. */
-function makeDom(gl) {
+function makeDom(glOf) {
   const byId = new Map();
   const style = () => new Proxy({ setProperty() {}, removeProperty() {}, getPropertyValue: () => "" }, { get: (t, k) => (k in t ? t[k] : ""), set(t, k, v) { t[k] = v; return true; } });
   function el(tag) {
@@ -79,7 +79,7 @@ function makeDom(gl) {
       querySelector: () => el("div"), querySelectorAll: () => [], getElementsByTagName: () => [], getElementsByClassName: () => [], closest: () => null, matches: () => false, contains: () => false,
       getBoundingClientRect: () => ({ left: 0, top: 0, right: 390, bottom: 844, width: 390, height: 844, x: 0, y: 0 }), getClientRects: () => [], getRootNode: () => doc, cloneNode: () => el(tag), animate: () => ({ cancel() {}, finished: Promise.resolve() }),
       requestPointerLock: () => Promise.resolve(), setPointerCapture() {}, releasePointerCapture() {}, play: () => Promise.resolve(), pause() {}, load() {}, canPlayType: () => "", captureStream: () => ({ getTracks: () => [] }),
-      getContext(kind) { return /webgl/.test(String(kind)) ? gl : (e._c || (e._c = ctx2d(e))); }, toDataURL: () => "data:,", toBlob(f) { f(null); }, transferControlToOffscreen() { return e; },
+      getContext(kind) { return /webgl/.test(String(kind)) ? glOf(e) : (e._c || (e._c = ctx2d(e))); }, toDataURL: () => "data:,", toBlob(f) { f(null); }, transferControlToOffscreen() { return e; },
     };
     return /^canvas$/i.test(String(tag)) ? canvasSize(e) : e;
   }
@@ -132,7 +132,10 @@ export function loadGame(opts) {
   def("history", { replaceState() {}, pushState() {}, state: null });
   const store = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem(k, v) { m.set(k, String(v)); }, removeItem(k) { m.delete(k); }, clear() { m.clear(); }, key: (i) => [...m.keys()][i] || null, get length() { return m.size; } }; };
   def("localStorage", store()); def("sessionStorage", store());
-  const doc = makeDom(gl); def("document", doc);
+  /* A SECOND RENDERER HAS A CONTEXT OF ITS OWN (a mugshot, a phone's screen), as in a browser. All canvases had one between
+     them: its list of buffers took the place of the game's, and from then on every packed draw was sent again in each picture. */
+  const others = new Set(), glOf = (c) => { if (c._gl) return c._gl; const m = globalThis.__cbzGLAttr; if (!m || !m.has(gl)) return c._gl = gl; const n = fakeGL({}); n.getBufferSubData = function () {}; n.isTexture = (t) => !!t; others.add(n); return c._gl = n; };
+  const doc = makeDom(glOf); def("document", doc);
   const listeners = [];
   def("addEventListener", (t, f) => { listeners.push([t, f]); }); def("removeEventListener", () => {}); def("dispatchEvent", () => true);
   /* THE CLOCK. performance.now() is real time plus whatever G.play() skips, so
@@ -147,7 +150,7 @@ export function loadGame(opts) {
   def("matchMedia", (s) => ({ matches: device !== "desktop" && /coarse|hover: none/.test(s), media: s, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
   def("getComputedStyle", () => ({ getPropertyValue: () => "" })); def("alert", () => {}); def("confirm", () => false); def("prompt", () => null); def("open", () => null); def("focus", () => {}); def("scrollTo", () => {});
   def("fetch", () => new Promise(() => {})); def("WebGL2RenderingContext", function () {}); def("WebGLRenderingContext", function () {});
-  Object.defineProperty(WebGL2RenderingContext, Symbol.hasInstance, { value: (o) => o === gl, configurable: true });
+  Object.defineProperty(WebGL2RenderingContext, Symbol.hasInstance, { value: (o) => o === gl || others.has(o), configurable: true });
   class Dummy { constructor() { this.onmessage = null; } postMessage() {} terminate() {} addEventListener() {} removeEventListener() {} observe() {} unobserve() {} disconnect() {} close() {} send() {} open() {} abort() {} setRequestHeader() {} }
   for (const k of ["Worker", "SharedWorker", "XMLHttpRequest", "ResizeObserver", "IntersectionObserver", "PerformanceObserver", "RTCPeerConnection", "WebSocket", "EventSource", "MediaRecorder"]) def(k, Dummy);
   PerformanceObserver.supportedEntryTypes = [];

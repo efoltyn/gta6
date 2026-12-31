@@ -339,14 +339,16 @@
      each builder runs as the first time. Whoever outside keeps something of the jail's
      (a bed list, a face he remembers) gives it up in CBZ.onPrisonDown(fn). */
   const GONE = {}, JAIL = { name: "jail" }, downHooks = [];
-  let UP = null;
-  CBZ.onPrisonDown = function (fn) { downHooks.push(fn); };
+  let UP = null, filing = false;
+  // (asked for inside a builder it is that jail's and goes with it: kept with the others, each one held a whole jail for good)
+  CBZ.onPrisonDown = function (fn) { (filing && UP ? UP.downs : downHooks).push(fn); };
+  CBZ.prisonFiling = function () { return filing && !!UP; };
   let going = null;                                  // (being taken down, a piece at a time; whoever wants it built first lets that end)
   CBZ.prisonDown = function () { if (!going && UP && !building) going = down(); return !!going; };
   CBZ.prisonDownStep = function () { if (!going) return true; if (going.next().done) { going = null; return true; } return false; };
   const down = function* () {
     const U = UP, R = CBZ.prisonRoot; UP = null; built = false; report.built = false; building = true;
-    for (const f of downHooks) { try { f(); } catch (e) { console.error("[prison] down", e); } }
+    for (const f of downHooks.concat(U.downs)) { try { f(); } catch (e) { console.error("[prison] down", e); } }
     const work = new Set(U.work), rest = function (L) { let w = 0; for (let i = 0; i < L.length; i++) if (!work.has(L[i])) L[w++] = L[i]; L.length = w; };
     rest(CBZ.updaters); rest(CBZ.always);
     for (const l of U.listen) window.removeEventListener(l[0], l[1], l[2]);
@@ -355,6 +357,12 @@
     // whoever stands in there, came later or moved: he is the jail's if he hangs in it
     const tops = R.children.filter(function (o) { return !U.kids.has(o); }).concat(CBZ.scene.children.filter(function (o) { return U.scene.has(o); }));
     const inside = function (o) { for (let q = o; q; q = q.parent) if (q === R || U.scene.has(q)) return true; return false; };
+    // the beds and chairs that took their place in the first picture, after the builders (world/cellblock.js flushFittings), and the minds of the men in there
+    if (CBZ.propUnregister && CBZ.WORLD && CBZ.WORLD.wings) {
+      const W = CBZ.WORLD.wings, own = function (b) { return b && b.x > W.x0 - 20 && b.x < W.x1 + 20 && b.z > W.z0 - 20 && b.z < W.z1 + 20; };
+      CBZ.propUnregister((CBZ.propBeds || []).filter(own).concat((CBZ.propSeats || []).filter(own)));
+    }
+    if (CBZ.brain && CBZ.brain.unregister) for (const b of CBZ.brain.list().slice()) if (b.actor && b.actor.group && inside(b.actor.group)) CBZ.brain.unregister(b.actor);
     const L = CBZ.streamLists ? CBZ.streamLists().buses : [], seen = new Set(), lists = new Map();
     for (const e of U.lists) { let s = lists.get(e[0]); if (!s) lists.set(e[0], (s = new Set())); for (const x of e[1]) s.add(x); }
     const bodies = [];
@@ -434,7 +442,7 @@
     if (built && !todo.length || building) return;
     building = true;
     const hooks = CBZ.streamLists ? CBZ.streamLists().hooks : [], marks = hooks.map(function (h) { try { return h.mark(); } catch (e) { return null; } });
-    if (hosted && !built) UP = { lists: [], keys: new Map(), work: [], listen: [], hooks: [], ran: new Map(), mode: !!(CBZ.modes && CBZ.modes.escape), notes: Object.assign({}, CBZ.prisonRoot.userData), kids: new Set(CBZ.prisonRoot.children), scene: new Set(CBZ.scene.children) };
+    if (hosted && !built) UP = { lists: [], downs: [], keys: new Map(), work: [], listen: [], hooks: [], ran: new Map(), mode: !!(CBZ.modes && CBZ.modes.escape), notes: Object.assign({}, CBZ.prisonRoot.userData), kids: new Set(CBZ.prisonRoot.children), scene: new Set(CBZ.scene.children) };
     else UP = null;                                   // (the jail game's own, or both on one page: it stays)
     const books = UP && CBZ.streamLists ? CBZ.streamLists().buses.map(function (a) { return [a, a.length]; }) : [];
     if (CBZ.bootStep) CBZ.bootStep("prison:build");
@@ -450,7 +458,8 @@
       };
       const texWas = CBZ._texOwner; if (UP) { CBZ._texOwner = JAIL; UP.ran.set(todo[i], todo[i].fn); }
       let done = true;
-      try { done = runOne(todo[i]); } finally { window.addEventListener = winAdd; CBZ._texOwner = texWas; }
+      filing = true;
+      try { done = runOne(todo[i]); } finally { filing = false; window.addEventListener = winAdd; CBZ._texOwner = texWas; }
       if (!done) i--;
       else {
         todo[i].fn = null;

@@ -1481,6 +1481,7 @@
   /* HALF WAY DOWN. Whoever stood for a country has been shot, and every pole that flies its cloth has it at half height till that is over
      (city/pres_dead.js, src/frontier/ruler_dead.js). A pole that is set while it lasts is set that way. */
   const DOWN = Object.create(null), CLOTHS = [];        // nation -> true; { id, m: the mesh or its pool, i: which of the pool (-1: a mesh), y, drop }
+  if (CBZ.streamBus) CBZ.streamBus(CLOTHS, "flagCloths");
   function lower(c) {
     const y = c.y - (DOWN[c.id] ? c.drop : 0);
     if (c.i < 0) { c.m.position.y = y; c.m.updateMatrix(); c.m.updateMatrixWorld(true); return; }

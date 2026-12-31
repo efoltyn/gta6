@@ -77,6 +77,7 @@
      he will open on the way and AROUND a flat whose key he does not carry,
      and a cell front stays a wall to every inmate. */
   let dgrid = null, dcols = [];
+  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { blocked = dgrid = null; dcols = []; version++; job = rjob = RM = null; });          // (the jail is taken down: core/prisonlazy.js)
   let planActor = null;
   function doorOk(k) {
     const c = dcols[k - 1];

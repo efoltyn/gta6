@@ -552,6 +552,11 @@
     }
     prisonSeen = specs.length;
   }
+  // (the jail is taken down, core/prisonlazy.js: its doors stood in the register for good, and each held its whole jail)
+  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () {
+    GRID.forEach(function (a, k) { for (const c of a.slice()) if (c._bd.p === PRISON) untag(c); if (!a.length) GRID.delete(k); });
+    prisonSeen = 0;
+  });
 
   // every tagged door collider whose centre is within r of (x, z), open or shut
   function near(x, z, r, out) {

@@ -10974,6 +10974,7 @@
   // a streamed job's panes / veneer become pools at the END of
   // the job (core/citystream.js), so the pools are that job's own objects
   CBZ.cityFlushPools = function () {
+    if (CBZ.flags && CBZ.flags.flush) CBZ.flags.flush();      // (pooled later they were in no parcel: they stayed when it went, and one more stood in the same place at each return)
     if (pendingGlass.length) buildGlassPools();
     if (pendingTrim.length) buildTrimPools();
     if (pendingMasonry.length) buildMasonryPools();
