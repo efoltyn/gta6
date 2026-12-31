@@ -22,8 +22,8 @@ vm.runInThisContext(fs.readFileSync(path.join(ROOT, "tools/soak-scenes.js"), "ut
 const S = __soak, seen = new Map();
 const errors = () => { for (const e of G.errors.splice(0)) { const k = String(e).replace(/\d+/g, "#").slice(0, 160), q = seen.get(k); if (q) q.n++; else { seen.set(k, { n: 1, s: String(e) }); log("ERROR", String(e).slice(0, 700)); } } };
 async function snapshot(name) {
-  process.env.MEMSCOPE_LIB = "1"; const { SnapParser } = await import("./memscope.mjs"), p = new SnapParser(); let b = 0; const st = v8.getHeapSnapshot(); st.setEncoding("utf8");
-  for await (const c of st) { b += c.length; p.push(c); } p.jsonMB = b / 1048576; await (await import("./soak-snap.mjs")).snapTable(p, path.join(OUT, name)); log("snapshot", name);
+  process.env.MEMSCOPE_LIB = "1"; const { SnapParser } = await import("./memscope.mjs"), p = new SnapParser(); let b = 0; const st = v8.getHeapSnapshot();
+  st.setEncoding("latin1"); await new Promise((done, no) => { st.on("data", (c) => { b += c.length; p.push(c); }); st.on("end", done); st.on("error", no); }); p.jsonMB = b / 1048576; await (await import("./soak-snap.mjs")).snapTable(p, path.join(OUT, name)); log("snapshot", name);
 }
 if (opt("eval")) { globalThis.__play = G.play; const r = await vm.runInThisContext(`(async()=>{${fs.readFileSync(opt("eval"), "utf8")}})()`, { filename: opt("eval") }); print(typeof r === "string" ? r : JSON.stringify(r, null, 1)); errors(); process.exit(0); }
 /* who was it: the processor's samples of the turn, kept when it had a long step in it */

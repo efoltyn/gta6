@@ -124,16 +124,28 @@
   // ================================================================ everybody who has an account, and who follows whom
   let REG = [], regOf = null, POP = new Map();
   /* one row of it: { k: his account, s: his number, n: the same in 24 bits (what a list of followers is kept as), t: his town, h, i: his home } */
-  let NUM = null, regN = -1;                         // (NUM: the rows' places in REG, in the order of their n; made when somebody is first asked for by number)
+  let NUM = null, regN = -1, regG = 0;               // (NUM: the rows in the order of their n; made when somebody is first asked for by number)
+  /* A HOUSE THAT IS FURNISHED PUTS ITS REAL FLATS IN THE PLACE OF THE GUESSED ONE, one home in thirteen thousand: only its rows go
+     and only its rows come. All thirty-three thousand were written again for it, and put in order, and named, every time. */
   function list() {
-    const R = RS(), H = R ? R.homes() : []; if (H === regOf && H.length === regN) return REG; regOf = H; regN = H.length; REG = []; POP = new Map(); FANS.clear(); NUM = null;
-    for (const h of H) { if (h.kind === "room") continue; const m = h.kind === "metro" ? Math.min(h.n, 6) : h.n; for (let i = 0; i < m; i++) { const s = h32(h.id + "|" + i); if (s % 100 < 9) continue; const x = { k: "r:" + h.id + "|" + i, s: s, n: s & 0xffffff, t: h.town || "", h: h, i: i }; REG.push(x); POP.set(x.t, (POP.get(x.t) || 0) + 1); } }
-    return REG;
+    const R = RS(), H = R ? R.homes() : []; if (H === regOf && H.length === regN) return REG; regOf = H; regN = H.length; regG++;
+    const fresh = []; for (const h of H) { if (h._reg && h._regT === (h.town || "")) { h._reg = regG; continue; } fresh.push(h); }
+    let kept = 0, named = 0; const L = REG, gone = new Set();
+    for (let i = 0; i < L.length; i++) { const x = L[i]; if (x.h._reg === regG && x.t === x.h._regT) { L[kept++] = x; continue; } if (i < NAMES.n) named++; gone.add(x.k); const c = POP.get(x.t) - 1; if (c > 0) POP.set(x.t, c); else POP.delete(x.t); }
+    L.length = kept; FANS.clear();
+    const add = []; for (const h of fresh) { h._reg = regG; h._regT = h.town || ""; if (h.kind === "room") continue; const m = h.kind === "metro" ? Math.min(h.n, 6) : h.n; for (let i = 0; i < m; i++) { const s = h32(h.id + "|" + i); if (s % 100 < 9) continue; const x = { k: "r:" + h.id + "|" + i, s: s, n: s & 0xffffff, t: h._regT, h: h, i: i }; L.push(x); add.push(x); POP.set(x.t, (POP.get(x.t) || 0) + 1); } }
+    if (gone.size) { NAMES.n -= named; NAMES.L = NAMES.L.filter(function (a) { return !gone.has(a[1]); }); NAMES.H = null; }
+    if (NUM) {
+      add.sort(function (a, b) { return a.n - b.n; }); const O = NUM, N = NUM = []; let k = 0;
+      for (const x of O) { if (gone.has(x.k) && !(x.h._reg === regG && x.t === x.h._regT)) continue; while (k < add.length && add[k].n < x.n) N.push(add[k++]); N.push(x); }
+      while (k < add.length) N.push(add[k++]);
+    }
+    return L;
   }
   const rowAwake = function (x) { return RS().alive(x.h, x.i) && !RS().at(x.h, x.i).bed; }, num = function (id) { return /^r:/.test(id) ? h32(id.slice(2)) & 0xffffff : null; }, byNum = function (n) {
-    const R = list(); if (!NUM) NUM = Uint32Array.from(R, function (x, i) { return i; }).sort(function (a, b) { return R[a].n - R[b].n || a - b; });
-    let lo = 0, hi = NUM.length; while (lo < hi) { const m = (lo + hi) >> 1; if (R[NUM[m]].n <= n) lo = m + 1; else hi = m; }
-    const x = lo ? R[NUM[lo - 1]] : null; return x && x.n === n ? x : null;      // (two of one number: the later)
+    const R = list(); if (!NUM) NUM = R.slice().sort(function (a, b) { return a.n - b.n; });
+    let lo = 0, hi = NUM.length; while (lo < hi) { const m = (lo + hi) >> 1; if (NUM[m].n <= n) lo = m + 1; else hi = m; }
+    const x = lo ? NUM[lo - 1] : null; return x && x.n === n ? x : null;      // (two of one number: the later)
   };
   const ROW = new WeakMap(), rowOf = function (id) { const a = of(id); let r = ROW.get(a); if (!r || r.k !== id) ROW.set(a, r = { k: id, s: a.s, n: a.s & 0xffffff, t: "", h: null, i: 0, a: a }); r.t = a.tn || a.town || ""; r.h = a.h || null; r.i = a.i; r.s = a.s; return r; };
   // how many know somebody: a few in every town are the ones everybody follows
@@ -159,8 +171,8 @@
   function someone(town, at, not) { const L = list(); if (!L.length) return null; let b = null, bd = 1e18; for (let k = 0; k < 90; k++) { const x = L[Math.random() * L.length | 0]; if (town != null && x.t !== town || not && not.indexOf(x.k) >= 0) continue; const d = at ? hyp(x.h.x - at.x, x.h.z - at.z) : 0; if (d >= bd || !rowAwake(x)) continue; b = x; bd = d; if (!at) break; } if (!b && town != null) for (let k = 0, o = Math.random() * L.length | 0; k < L.length; k++) { const x = L[(o + k) % L.length]; if (x.t === town && !(not && not.indexOf(x.k) >= 0) && rowAwake(x)) { b = x; break; } } return b ? b.k : null; }
 
   // ================================================================ found by name
-  const NAMES = { of: null, L: [], n: 0 };
-  function index(ms) { const R = list(); if (NAMES.of !== R) { NAMES.of = R; NAMES.L = []; NAMES.n = 0; } const t0 = performance.now(); while (NAMES.n < R.length) { const x = R[NAMES.n++], w = RS().who(x.h, x.i); if (w.name) NAMES.L.push([w.name.toLowerCase(), x.k, x.t, w.name]); if (ms && NAMES.n % 24 === 0 && performance.now() - t0 > ms) return false; } return true; }
+  const NAMES = { L: [], n: 0, H: null, Hn: 0 };
+  function index(ms) { const R = list(), t0 = performance.now(); while (NAMES.n < R.length) { const x = R[NAMES.n++], w = RS().who(x.h, x.i); if (w.name) NAMES.L.push([w.name.toLowerCase(), x.k, x.t, w.name]); if (ms && NAMES.n % 24 === 0 && performance.now() - t0 > ms) return false; } return true; }
   function find(text, town, most) {
     const t = " " + String(text || "").toLowerCase().replace(/[^a-z' @]/g, " ").replace(/\s+/g, " ").trim() + " ", o = [], put = function (id) { if (id && o.indexOf(id) < 0) o.push(id); }; if (t.length < 4) return o; const q = t.trim();
     for (const G of CBZ.cityGangs || []) if (G && G.name && !G.isPlayer) { const n = G.name.toLowerCase().replace(/^the /, ""); if (n.indexOf(q) === 0 || t.indexOf(" " + n + " ") >= 0) put("g:" + G.id); }
