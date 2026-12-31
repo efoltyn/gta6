@@ -570,7 +570,7 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
     "\t\tgetWireframeAttribute: getWireframeAttribute,\n\n\t\tforget: destroyGeometry,\n\n\t\tdispose: dispose", 1, "card: forget a shape"],
   ["build/three.module.js",
     "\t\t\tobjects = new WebGLObjects( _gl, geometries, attributes, bindingStates, info );",
-    "\t\t\tobjects = new WebGLObjects( _gl, geometries, attributes, bindingStates, info );\n\t\t\tattributes.cbz.forget = ( geometry ) => { geometries.forget( geometry ); morphtargets.forget( geometry ); }; attributes.cbz.small = textures.small; attributes.cbz.isSmall = textures.isSmall; attributes.cbz.rest = ( shape, picture ) => { for ( const g of geometries.all() ) if ( shape( g ) ) attributes.cbz.forget( g ); textures.rest( picture ); }; attributes.cbz.loose = bindingStates.releaseStatesOfObject; attributes.cbz.remove = attributes.remove;", 1, "card: the hands"],
+    "\t\t\tobjects = new WebGLObjects( _gl, geometries, attributes, bindingStates, info );\n\t\t\tattributes.cbz.forget = ( geometry ) => { geometries.forget( geometry ); morphtargets.forget( geometry ); }; attributes.cbz.morphs = () => morphtargets.pool; attributes.cbz.small = textures.small; attributes.cbz.isSmall = textures.isSmall; attributes.cbz.rest = ( shape, picture ) => { for ( const g of geometries.all() ) if ( shape( g ) ) attributes.cbz.forget( g ); textures.rest( picture ); }; attributes.cbz.loose = bindingStates.releaseStatesOfObject; attributes.cbz.remove = attributes.remove;", 1, "card: the hands"],
   // (_cbzNoDraw / _cbzFar / __cbzPack applied inside projectObject patch above)
   // ...and in the SHADOW pass, which walks the scene itself and never goes
   // through projectObject. A packed geometry (its arrays put away by the
@@ -722,13 +722,22 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
     "", 1, "WebGLProgram: no handle on the shaders"],
 
   // ---- MORPH TARGETS: ONE UPLOAD BUFFER, HALF FLOATS (tools/three/morph-texture.js) ----
-  ["build/three.module.js", "function WebGLMorphtargets( gl, capabilities, textures ) {\n", readFileSync(path.join(ROOT, "tools/three/morph-texture.js"), "utf8") + "\nfunction WebGLMorphtargets( gl, capabilities, textures ) {\n\n\tconst _cbzMorphPool = {};\n", 1, "morph targets: the texture maker"],
+  ["build/three.module.js", "function WebGLMorphtargets( gl, capabilities, textures ) {\n", readFileSync(path.join(ROOT, "tools/three/morph-texture.js"), "utf8") + "\nfunction WebGLMorphtargets( gl, capabilities, textures ) {\n\n\tconst _cbzMorphPool = { buffer: null, bytes: 0, n: 0 }, _cbzMorphKin = new WeakMap();\n", 1, "morph targets: the texture maker"],
   ["build/three.module.js",
     "\t\t\tconst buffer = new Float32Array( width * height * 4 * morphTargetsCount );\n\n\t\t\tconst texture = new DataArrayTexture( buffer, width, height, morphTargetsCount );\n",
-    "\t\t\tlet texture = cbzMorphTexture( _cbzMorphPool, geometry, width, height, morphTargetsCount );\n\n\t\t\tif ( ! texture ) {\n\n\t\t\tconst buffer = new Float32Array( width * height * 4 * morphTargetsCount );\n\n\t\t\ttexture = new DataArrayTexture( buffer, width, height, morphTargetsCount );\n", 1, "morph targets: made by it"],
+    "\t\t\tconst _cbzKin = _cbzMorphKin.get( morphAttribute );\n\t\t\tlet texture = _cbzKin !== undefined && _cbzKin.normals === geometry.morphAttributes.normal && _cbzKin.image.width === width && _cbzKin.image.height === height ? _cbzKin : cbzMorphTexture( _cbzMorphPool, geometry, width, height, morphTargetsCount );\n\n\t\t\tif ( ! texture ) {\n\n\t\t\tconst buffer = new Float32Array( width * height * 4 * morphTargetsCount );\n\n\t\t\ttexture = new DataArrayTexture( buffer, width, height, morphTargetsCount );\n", 1, "morph targets: made by it"],
   ["build/three.module.js",
     "\t\t\tentry = {\n\t\t\t\tcount: morphTargetsCount,\n",
-    "\t\t\t}\n\n\t\t\tentry = {\n\t\t\t\tcount: morphTargetsCount,\n", 1, "morph targets: (its end)"],
+    "\t\t\t}\n\n\t\t\tif ( texture !== _cbzKin ) { texture.normals = geometry.morphAttributes.normal; texture.users = 0; texture.bytes = width * height * 4 * morphTargetsCount * ( texture.type === HalfFloatType ? 2 : 4 ); _cbzMorphKin.set( morphAttribute, texture ); _cbzMorphPool.bytes += texture.bytes; _cbzMorphPool.n ++; }\n\t\t\ttexture.users ++;\n\n\t\t\tentry = {\n\t\t\t\tcount: morphTargetsCount,\n", 1, "morph targets: (its end)"],
+  // ONE PICTURE FOR EVERY SHAPE WITH THE SAME TARGETS. A face in the shade of a hat, the middle tier of long hair and a beard
+  // under a strap are shapes of their own round the very same list of targets, and each had a picture of it: a face of nearly
+  // a megabyte lay there twice. The list is what it is made from, so the list is what it is known by; the last to leave takes it along.
+  ["build/three.module.js",
+    "\t\t\tif ( entry !== undefined ) entry.texture.dispose();\n",
+    "\t\t\tif ( entry !== undefined ) entry.gone();\n", 1, "morph targets: other ones"],
+  ["build/three.module.js",
+    "\t\t\t\ttexture.dispose();\n\n\t\t\t\tmorphTextures.delete( geometry );\n",
+    "\t\t\t\tif ( -- texture.users === 0 ) { texture.dispose(); if ( _cbzMorphKin.get( morphAttribute ) === texture ) _cbzMorphKin.delete( morphAttribute ); _cbzMorphPool.bytes -= texture.bytes; _cbzMorphPool.n --; }\n\n\t\t\t\tmorphTextures.delete( geometry );\n", 1, "morph targets: the last one"],
 
   // ---- ROUND 5: DRAW-SUBMISSION, UNIFORM, VAO & SHADOW PASS PATCHES ----
   // 1a) Skip environments.get() when both material.envMap and scene environment are null
@@ -1024,7 +1033,7 @@ function WebGLGeometries( gl, attributes, info, bindingStates ) {`, 1, "scope GL
     "\t\t\tgeometry.addEventListener( 'dispose', disposeTexture );\n\t\t\tentry.gone = disposeTexture;\n", 1, "morph targets: how it goes"],
   ["build/three.module.js",
     "\t\tprogram.getUniforms().setValue( gl, 'morphTargetsTextureSize', entry.size );\n\n\t}\n\n\treturn {\n\n",
-    "\t\tprogram.getUniforms().setValue( gl, 'morphTargetsTextureSize', entry.size );\n\n\t}\n\n\treturn {\n\n\t\tforget: function ( geometry ) { const entry = morphTextures.get( geometry ); if ( entry !== undefined ) entry.gone(); },\n", 1, "morph targets: forgotten"],
+    "\t\tprogram.getUniforms().setValue( gl, 'morphTargetsTextureSize', entry.size );\n\n\t}\n\n\treturn {\n\n\t\tpool: _cbzMorphPool,\n\t\tforget: function ( geometry ) { const entry = morphTextures.get( geometry ); if ( entry !== undefined ) entry.gone(); },\n", 1, "morph targets: forgotten"],
   ["build/three.module.js",
     "\tthis.setupDepthRenderbuffer = setupDepthRenderbuffer;\n",
     "\tthis.setupDepthRenderbuffer = setupDepthRenderbuffer;\n\tthis.rest = function ( may ) { for ( const ref of Array.from( _tracked ) ) { const t = ref.deref(); if ( t !== undefined && t.isTexture === true && t.isRenderTargetTexture !== true && may( t ) ) destroyTexture( t ); } }; // CBZ: off this card alone\n", 1, "textures: forgotten"],
