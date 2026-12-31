@@ -117,6 +117,8 @@
     return bad.length ? bad : true;
   }
 
+  // hip to ankle, squared, over a knee bent by k
+  function hipAnkle2(T, S, k) { return T * T + S * S + 2 * T * S * Math.cos(k); }
   /* ---- THE MIX (pure) --------------------------------------------------------
      v      ground speed, m/s (measured)
      o.L    this rig's hip-to-sole leg, m     o.H  stature, m
@@ -227,9 +229,8 @@
     const kTD = lerp(0.075 + 0.6 * soft, 0.26 + 0.14 * sprint, wRun);
     const st = -Math.sin(out.psiTD), ct = Math.cos(out.psiTD), heel = out.psiTD < 0;
     const xf = Math.max(0, share * out.sweep - (heel ? hb * (1 - ct) + ha * st : 0.02 * L)), up = heel ? ha * ct + hb * st : ha;
-    const far = (k) => T * T + S * S + 2 * T * S * Math.cos(k);
-    const hTD = L - (Math.sqrt(Math.max(0.05 * L * L, far(kTD) - xf * xf)) + up);
-    out.hTop = T + S - Math.sqrt(far(0.20 + soft)) + 0.0085 * L * a;
+    const hTD = L - (Math.sqrt(Math.max(0.05 * L * L, hipAnkle2(T, S, kTD) - xf * xf)) + up);
+    out.hTop = T + S - Math.sqrt(hipAnkle2(T, S, 0.20 + soft)) + 0.0085 * L * a;
     out.hTD = Math.max(out.hTop, Math.min(hTD, 0.085 * L));
     if (o.bounce > 0) { const d = (o.bounce - 1) * (out.hTD - out.hTop); if (d > 0) out.hTD += 0.6 * d; out.hTop -= d > 0 ? Math.min(0.2 * d, 0.5 * out.hTop) : 0.8 * d; }
     out.soft = clamp(hTD, 0.02 * L, 0.075 * L);

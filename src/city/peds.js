@@ -313,9 +313,12 @@
      quality tier moves the band (45 m on a phone, 115 m at the top tier).
      `far` (Frontier; else 0): how far the few people of open country are
      drawn, whole, so nobody is minted nearer in plain view. */
+  const BAND = { vis: 0, preVis: 0, hide: 0, held: 0, post: 0, far: 0 };      // (one answer, read at once: nobody keeps it)
   CBZ.pedDrawBand = function () {
     const vis = Math.sqrt(VIS_D2), preVis = vis + 8, hide = preVis + 18, far = farR();
-    return { vis: vis, preVis: preVis, hide: hide, held: Math.max(hide * 1.342, 200, far + 6), post: Math.max(vis + 60, far && far + 10 + ringV()), far: far };
+    BAND.vis = vis; BAND.preVis = preVis; BAND.hide = hide; BAND.far = far;
+    BAND.held = Math.max(hide * 1.342, 200, far + 6); BAND.post = Math.max(vis + 60, far && far + 10 + ringV());
+    return BAND;
   };
   /* THE RING IS AS WIDE AS ONE CROSSES IT. Nobody is posted before your eyes, and a post is looked at every 0.6 s: between the last man
      one sees and the edge where he may be put there were six metres, so whoever drove up at fifteen metres a second was through it between

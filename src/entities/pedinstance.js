@@ -2335,6 +2335,9 @@
   // A parked record keeps its binding and page reference, not its draw
   // slot. Release it after a while, or immediately if the mesh was taken
   // off the rig. Release restores its original layer mask for reattachment.
+  // (not of a body that is only out of the picture: with nothing bound he is
+  // a new one to scan(), which binds him wherever he stands, so everybody
+  // behind you was let go of and bound again every four seconds)
   const STALE = 240;
   function sweepRig(r) {
     if (r.stamp !== stamp) { _gone.push(r); return; }
@@ -2353,7 +2356,7 @@
       // a part taken OFF the body (clothes.js clears a composite tie, a shell
       // is swapped) can never be walked again: hand it back now, or the body
       // counts as half-pooled while it draws itself
-      if (stamp - rec.stamp > STALE || !rec.mesh.parent) release(rec);
+      if (!rec.mesh.parent || (r.unseen !== stamp && stamp - rec.stamp > STALE)) release(rec);
       else park(rec);
     }
   }

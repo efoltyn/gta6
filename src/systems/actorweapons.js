@@ -169,6 +169,7 @@
     ud._anchors = A;
     return A;
   }
+  const IN_WORLD = { view: "tp" };                             // (asked of every armed man in every frame)
   CBZ.holds = {
     CLASS: HOLD_CLASS, ITEM_CLASS: ITEM_CLASS,
     classOf: holdClassOf, hands: holdHands, anchors: holdAnchors,
@@ -220,7 +221,7 @@
       const M = new THREE.Matrix4();
       for (let o = owner; o && o !== prop; o = o.parent) { o.updateMatrix(); M.premultiply(o.matrix); sc *= o.scale.x || 1; }
       const h = owner && owner.userData.fireGrip, R = (h && h.rake) || 0, hold = ud.grips && ud.grips.hold;
-      const two = CBZ.holds.hands(prop, { view: "tp" }) >= 2;
+      const two = CBZ.holds.hands(prop, IN_WORLD) >= 2;
       const spec = h ? { sup: !two ? null : hold ? { kind: hold.kind } : ud.drilled ? { kind: "cup" } : null } : null;
       // (not enumerable: Object3D.copy JSON-clones userData, a prop must not drag itself into its own clone)
       if (spec) Object.defineProperty(spec, "_g", { value: { prop: prop, owner: owner, h: h, M: M, sc: sc, hold: spec.sup ? hold : null,
@@ -562,7 +563,7 @@
         m.multiplyMatrices(inv, o.matrixWorld);
         for (let i = 0; i < pos.count; i++) {
           v.fromBufferAttribute(pos, i).applyMatrix4(m);
-          const k = Math.round(v.x / 0.002) + "," + Math.round(v.y / 0.002) + "," + Math.round(v.z / 0.002);
+          const k = (Math.round(v.x / 0.002) * 65536 + Math.round(v.y / 0.002)) * 65536 + Math.round(v.z / 0.002);      // (one number for the three: 65 m either way before two could meet)
           if (seen.has(k)) continue;
           seen.add(k); pts.push(v.x, v.y, v.z);
         }
@@ -2694,7 +2695,7 @@
     // A long gun is a two-hand object: the left hand forward by the weapon's
     // own support measurement (a shoulder launcher close to the receiver). A
     // handgun is one hand (CBZ.holds): the off arm is left to the walk.
-    if (ch.parts.la && CBZ.holds.hands(prop || ud.weaponId, { view: "tp" }) >= 2) {
+    if (ch.parts.la && CBZ.holds.hands(prop || ud.weaponId, IN_WORLD) >= 2) {
       ch.parts.la.rotation.set(
         (shoulder ? -1.38 : -1.55) - heavy * 0.10,
         shoulder ? -0.18 : -0.34 - heavy * 0.08,
@@ -2941,7 +2942,7 @@
     const ch = a.char;
     if (!ch || !prop) return;
     if (prop.userData.fist) { gripHand(a, prop); return; }        // (it hangs in his hand, and goes with the walk)
-    if (CBZ.holds.hands(prop, { view: "tp" }) >= 2) {
+    if (CBZ.holds.hands(prop, IN_WORLD) >= 2) {
       let ok = false;
       // (folded down behind something the muzzle goes up past his face: down is into the floor)
       try { ok = (ch._sDuck > 0.5 && GH.carry(ch, prop, "duck")) || GH.lowReady(ch, prop) || !!prop.userData._low; } catch (e) { ok = false; }
@@ -3331,7 +3332,7 @@
       pivot(a, dt);
       const prop = a._weaponProp && a._weaponProp.visible ? a._weaponProp : syncActorWeapon(a);
       if (!prop || !prop.visible || (prop.userData && prop.userData.weaponMelee)) continue;
-      if (CBZ.holds.hands(prop, { view: "tp" }) < 2) continue;
+      if (CBZ.holds.hands(prop, IN_WORLD) < 2) continue;
       let ok = false;
       if (jailAimIntent(a)) {
         try { ok = GH.pitchNpc(a.char, prop, jailPitch(a, dt)); } catch (e) { ok = false; }
@@ -3415,7 +3416,7 @@
     // a long gun in the prison is posed (pitched onto the mark) by the one
     // jail pass at 41.7 — posing it here as well was a second, level writer
     if (CBZ.game && CBZ.game.mode === "escape" && !(prop.userData && prop.userData.weaponMelee) &&
-        CBZ.holds.hands(prop, { view: "tp" }) >= 2) return prop;
+        CBZ.holds.hands(prop, IN_WORLD) >= 2) return prop;
     setReadyPose(actor.char, prop); bipodFromPosture(actor, prop, dt);
     return prop;
   };

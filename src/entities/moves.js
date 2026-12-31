@@ -699,6 +699,34 @@
   }
   const _pdm = {};
 
+  function spotOf(q, getPos) { return getPos ? getPos(q) : (q.pos || (q.group && q.group.position) || q); }
+  function asgCost(asg, members, slots, getPos) {
+    let c = 0;
+    for (let i = 0; i < asg.length; i++) {
+      const j = asg[i]; if (j < 0) continue;
+      const p = spotOf(members[i], getPos); c += Math.hypot(p.x - slots[j].x, p.z - slots[j].z);
+    }
+    return c;
+  }
+  // the nearest pair of man and place, then the nearest of those left
+  function greedy(members, slots, getPos, n) {
+    const out = new Array(members.length).fill(-1), used = new Array(slots.length).fill(false);
+    for (let k = 0; k < n; k++) {
+      let bi = -1, bj = -1, bd = Infinity;
+      for (let i = 0; i < members.length; i++) {
+        if (out[i] >= 0) continue;
+        const p = spotOf(members[i], getPos);
+        for (let j = 0; j < slots.length; j++) {
+          if (used[j]) continue;
+          const d = Math.hypot(p.x - slots[j].x, p.z - slots[j].z);
+          if (d < bd) { bd = d; bi = i; bj = j; }
+        }
+      }
+      if (bi < 0) break;
+      out[bi] = bj; used[bj] = true;
+    }
+    return out;
+  }
   /* ---- FORMATIONS -------------------------------------------------------------
      const F = CBZ.moves.formation();       one per principal
      F.update(px, pz, pyaw, dt)             every frame (principal's position)
@@ -714,7 +742,7 @@
       h: null, ax: 0, az: 0, t: 0,
       turn: opts.turn || 1.7,              // rad/s the frame may rotate
       leadMax: opts.lead != null ? opts.lead : 0.2,
-      _asg: null, _asgKey: "", _asgT: 0,
+      _asg: null, _asgIds: [], _asgN: -1, _asgT: 0,
       _scan: [],
       update(px, pz, pyaw, dt) {
         if (!(dt > 0)) return F;
@@ -755,41 +783,15 @@
          and two agents never trade places back and forth. Returns an array
          member index → slot index. */
       assign(members, slots, getPos) {
-        const n = Math.min(members.length, slots.length);
-        let key = n + ":";
-        for (let i = 0; i < members.length; i++) key += (members[i] && (members[i]._mv ? members[i]._mv.id : i)) + ",";
-        const P = (i) => { const q = members[i]; return getPos ? getPos(q) : (q.pos || (q.group && q.group.position) || q); };
-        const cost = (asg) => {
-          let c = 0;
-          for (let i = 0; i < asg.length; i++) {
-            const j = asg[i]; if (j < 0) continue;
-            const p = P(i); c += Math.hypot(p.x - slots[j].x, p.z - slots[j].z);
-          }
-          return c;
-        };
-        const greedy = () => {
-          const out = new Array(members.length).fill(-1), used = new Array(slots.length).fill(false);
-          for (let k = 0; k < n; k++) {
-            let bi = -1, bj = -1, bd = Infinity;
-            for (let i = 0; i < members.length; i++) {
-              if (out[i] >= 0) continue;
-              const p = P(i);
-              for (let j = 0; j < slots.length; j++) {
-                if (used[j]) continue;
-                const d = Math.hypot(p.x - slots[j].x, p.z - slots[j].z);
-                if (d < bd) { bd = d; bi = i; bj = j; }
-              }
-            }
-            if (bi < 0) break;
-            out[bi] = bj; used[bj] = true;
-          }
-          return out;
-        };
-        if (!F._asg || F._asgKey !== key) { F._asg = greedy(); F._asgKey = key; F._asgT = F.t; }
+        const N = members.length, n = Math.min(N, slots.length), K = F._asgIds;
+        let same = !!F._asg && F._asgN === n && K.length === N;
+        K.length = N;
+        for (let i = 0; i < N; i++) { const q = members[i], id = q && (q._mv ? q._mv.id : i); if (K[i] !== id) { K[i] = id; same = false; } }
+        if (!same) { F._asg = greedy(members, slots, getPos, n); F._asgN = n; F._asgT = F.t; }
         else if (F.t - F._asgT > 2.5) {
           F._asgT = F.t;
-          const g = greedy();
-          if (cost(g) < cost(F._asg) * 0.7) F._asg = g;
+          const g = greedy(members, slots, getPos, n);
+          if (asgCost(g, members, slots, getPos) < asgCost(F._asg, members, slots, getPos) * 0.7) F._asg = g;
         }
         return F._asg;
       },
