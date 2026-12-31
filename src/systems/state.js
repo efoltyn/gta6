@@ -225,13 +225,15 @@
     // reset re-applies this per the picker; CBZ.gungameWorlds is the truth).
     const ggw = g.mode === "gungame" && CBZ.gungameWorlds ? CBZ.gungameWorlds() : null;
     // The prison is built the first time a mode shows it (core/prisonlazy.js).
-    // Synchronous: every caller that goes on to startRun() gets a built jail.
-    if ((g.mode === "escape" || (ggw && ggw.jail)) && CBZ.ensurePrison) CBZ.ensurePrison(hosted);
+    // Every caller that goes on to startRun() gets a built jail; a card or a black screen takes it a builder at a time.
+    if (g.mode === "escape" || (ggw && ggw.jail)) {
+      if (CBZ.bootComplete && CBZ.prisonSteps) yield* CBZ.prisonSteps(hosted); else if (CBZ.ensurePrison) CBZ.ensurePrison(hosted);
+    }
     if (CBZ.prisonRoot) {
       CBZ.prisonRoot.visible = g.mode === "escape" || !!(ggw && ggw.jail);
       // batched on first show (core/batch.js); before the page's load event
       // the load pass does it, so only a later switch needs the nudge
-      if (CBZ.prisonRoot.visible && CBZ.ensurePrisonBatched && document.readyState === "complete") CBZ.ensurePrisonBatched();
+      if (CBZ.prisonRoot.visible && CBZ.ensurePrisonBatched && document.readyState === "complete") yield* CBZ.stepped(CBZ.ensurePrisonBatched, null);
     }
     if (!CBZ.islandModeOn(g.mode) && CBZ.surv && CBZ.surv.arena) CBZ.surv.arena.root.visible = !!(ggw && ggw.island);
     if (g.mode !== "city" && CBZ.city && CBZ.city.arena) CBZ.city.arena.root.visible = hosted;

@@ -127,17 +127,25 @@
      k: his account, t: his town } */
   class Row { constructor(h, i, s) { this.h = h; this.i = i; this.s = s; } get n() { return this.s & 0xffffff; } get k() { return "r:" + this.h.id + "|" + this.i; } get t() { return this.h.town || ""; } }
   const REG = { length: 0, homes: null, home: null, which: null, num: null, at: function (k) { return this.put(k, new Row(null, 0, 0)); }, put: function (k, x) { x.h = this.homes[this.home[k]]; x.i = this.which[k]; x.s = this.num[k]; return x; } };
-  let regN = -1, POP = new Map(), NUM = null;        // (NUM: the rows' places, in the order of their n; made when somebody is first asked for by number)
+  let regN = -1, regG = 0, POP = new Map(), NUM = null;        // (NUM: the rows' places, in the order of their n; made when somebody is first asked for by number)
+  /* A HOUSE THAT IS FURNISHED PUTS ITS REAL FLATS IN THE PLACE OF THE GUESSED ONE, one home in thirteen thousand: the rows and the
+     names of all the others are copied as they stand (a home knows where its own begin: _ra, how many: _rc, of which list: _rg). */
   function list() {
-    const R = RS(), H = R ? R.homes() : NOBODY; if (H === REG.homes && H.length === regN) return REG; regN = H.length; POP = new Map(); FANS.clear(); NUM = null; NAMES.L = []; NAMES.H = null;
+    const R = RS(), H = R ? R.homes() : NOBODY; if (H === REG.homes && H.length === regN) return REG; regN = H.length; POP = new Map(); FANS.clear(); NUM = null;
     const many = function (h) { return h.kind === "room" ? 0 : h.kind === "metro" ? Math.min(h.n, 6) : h.n; }; let most = 0, n = 0; for (const h of H) most += many(h);
-    const home = new Uint32Array(most), which = new Uint16Array(most), num = new Uint32Array(most);
-    for (let j = 0; j < H.length; j++) { const h = H[j], m = many(h), t = h.town || "", from = n; for (let i = 0; i < m; i++) { const s = h32(h.id + "|" + i); if (s % 100 < 9) continue; home[n] = j; which[n] = i; num[n++] = s; } if (n > from) POP.set(t, (POP.get(t) || 0) + n - from); }
+    const home = new Uint32Array(most), which = new Uint16Array(most), num = new Uint32Array(most), N = [], W0 = REG.which, S0 = REG.num, N0 = NAMES.L, was = regG++;
+    for (let j = 0; j < H.length; j++) {
+      const h = H[j], m = many(h), t = h.town || "", from = n;
+      if (h._rg === was && h._rm === m) for (let o = h._ra, e = o + h._rc; o < e; o++) { home[n] = j; which[n] = W0[o]; num[n] = S0[o]; N[n++] = N0[o]; }
+      else for (let i = 0; i < m; i++) { const s = h32(h.id + "|" + i); if (s % 100 < 9) continue; home[n] = j; which[n] = i; num[n] = s; N[n++] = undefined; }
+      h._rg = regG; h._rm = m; h._ra = from; h._rc = n - from; if (n > from) POP.set(t, (POP.get(t) || 0) + n - from);
+    }
+    NAMES.L = N; NAMES.n = 0; NAMES.H = null;
     REG.homes = H; REG.home = home.slice(0, n); REG.which = which.slice(0, n); REG.num = num.slice(0, n); REG.length = n; return REG;
   }
   const NOBODY = [], SCR = new Row(null, 0, 0);      // (SCR: the one row a walk through all of them uses again and again)
   const rowAwake = function (x) { return RS().alive(x.h, x.i) && !RS().at(x.h, x.i).bed; }, num = function (id) { return /^r:/.test(id) ? h32(id.slice(2)) & 0xffffff : null; }, byNum = function (n) {
-    const R = list(), S = R.num; if (!NUM) NUM = S.map(function (x, i) { return i; }).sort(function (a, b) { return (S[a] & 0xffffff) - (S[b] & 0xffffff) || a - b; });
+    const R = list(), S = R.num; if (!NUM) { const A = new Float64Array(S.length); for (let i = 0; i < A.length; i++) A[i] = (S[i] & 0xffffff) * 1048576 + i; A.sort(); NUM = Uint32Array.from(A, function (v) { return v % 1048576; }); }
     let lo = 0, hi = NUM.length; while (lo < hi) { const m = (lo + hi) >> 1; if ((S[NUM[m]] & 0xffffff) <= n) lo = m + 1; else hi = m; }
     return lo && (S[NUM[lo - 1]] & 0xffffff) === n ? R.at(NUM[lo - 1]) : null;      // (two of one number: the later)
   };
@@ -183,14 +191,18 @@
   function someone(town, at, not) { const L = list(); if (!L.length) return null; let b = null, bd = 1e18; for (let k = 0; k < 90; k++) { const x = L.at(Math.random() * L.length | 0); if (town != null && x.t !== town || not && not.indexOf(x.k) >= 0) continue; const d = at ? hyp(x.h.x - at.x, x.h.z - at.z) : 0; if (d >= bd || !rowAwake(x)) continue; b = x; bd = d; if (!at) break; } if (!b && town != null) for (let k = 0, o = Math.random() * L.length | 0; k < L.length; k++) { const x = L.put((o + k) % L.length, SCR); if (x.t === town && !(not && not.indexOf(x.k) >= 0) && rowAwake(x)) { b = x; break; } } return b ? b.k : null; }
 
   // ================================================================ found by name
-  const NAMES = { L: [] };                           // (every row's name in small letters, in the order of the rows; "": he has none)
-  function index(ms) { const R = list(), L = NAMES.L, t0 = performance.now(); while (L.length < R.length) { const x = R.put(L.length, SCR), w = RS().who(x.h, x.i); L.push(w.name ? w.name.toLowerCase() : ""); if (ms && L.length % 24 === 0 && performance.now() - t0 > ms) return false; } return true; }
+  const NAMES = { L: [], n: 0, H: null };            // (every row's name in small letters, in the order of the rows; "": he has none; undefined: not asked yet. n: asked up to there)
+  function index(ms) {
+    const R = list(), L = NAMES.L, t0 = performance.now(); let k = 0;
+    while (NAMES.n < R.length) { const i = NAMES.n++; if (L[i] !== undefined) continue; const x = R.put(i, SCR), w = RS().who(x.h, x.i); L[i] = w.name ? w.name.toLowerCase() : ""; if (ms && ++k % 24 === 0 && performance.now() - t0 > ms) return false; }
+    return true;
+  }
   function find(text, town, most) {
     const t = " " + String(text || "").toLowerCase().replace(/[^a-z' @]/g, " ").replace(/\s+/g, " ").trim() + " ", o = [], put = function (id) { if (id && o.indexOf(id) < 0) o.push(id); }; if (t.length < 4) return o; const q = t.trim();
     for (const G of CBZ.cityGangs || []) if (G && G.name && !G.isPlayer) { const n = G.name.toLowerCase().replace(/^the /, ""); if (n.indexOf(q) === 0 || t.indexOf(" " + n + " ") >= 0) put("g:" + G.id); }
     const f = Land(); if (f && f.realm) f.places.forEach(function (p, i) { const r = safe(function () { return f.realm.ruler(i); }, null), s = String(f.realm.short(i)).toLowerCase(); if (r && !r.you && r.name && (r.name.toLowerCase().indexOf(q) >= 0 || t.indexOf(" " + r.name.toLowerCase() + " ") >= 0 || q === s)) put("c:" + f.realm.id(i)); });
     for (const p of CBZ.cityPeds || []) if (p && p.name && !p.dead && !p._parked && / /.test(p.name)) { const n = p.name.toLowerCase(); if (n.indexOf(q) === 0 || t.indexOf(" " + n + " ") >= 0) put(idOf(p)); if (o.length > 30) break; }
-    if (/@/.test(text)) { index(0); if (!NAMES.H || NAMES.Hn !== NAMES.L.length) { NAMES.H = new Map(); NAMES.Hn = NAMES.L.length; NAMES.L.forEach(function (n, k) { if (n) { const id = REG.put(k, SCR).k; NAMES.H.set(handle(n, id.slice(2)), id); } }); } for (const w of String(text).toLowerCase().match(/@[a-z0-9._]+/g) || []) { const v = NAMES.H.get(w.replace(/\.+$/, "")); if (v) put(v); } if (/^\s*@\S+\s*$/.test(text)) return o; }
+    if (/@/.test(text)) { index(0); if (!NAMES.H) { NAMES.H = new Map(); NAMES.L.forEach(function (n, k) { if (n) { const id = REG.put(k, SCR).k; NAMES.H.set(handle(n, id.slice(2)), id); } }); } for (const w of String(text).toLowerCase().match(/@[a-z0-9._]+/g) || []) { const v = NAMES.H.get(w.replace(/\.+$/, "")); if (v) put(v); } if (/^\s*@\S+\s*$/.test(text)) return o; }
     index(0); const A = []; NAMES.L.forEach(function (n, k) { if (n && (n.indexOf(q) === 0 || (" " + n).indexOf(" " + q) >= 0 || t.indexOf(" " + n + " ") >= 0)) A.push(REG.at(k)); });
     A.sort(function (a, b) { return (b.t === town) - (a.t === town); }); for (const x of A.slice(0, most || 24)) put(x.k);
     const S = CBZ.city && CBZ.city.arena && CBZ.city.arena.shopLots || []; for (const l of S) { const b = l && l.building; if (b && b.name && b.name.toLowerCase().indexOf(q) >= 0) put(shopId(l)); if (o.length > 40) break; }
