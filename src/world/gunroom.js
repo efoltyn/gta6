@@ -67,7 +67,7 @@
   CBZ._jailShowRaw = CBZ._jailShowRaw || { toasts: [], hints: [], narrations: [] };
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
-  CBZ.definePrison("world/gunroom.js", function () {
+  CBZ.definePrison("world/gunroom.js", function* () {
   const THREE = window.THREE;
   const { addBox, roomShell } = CBZ;
   const ROOT = CBZ.prisonRoot || CBZ.scene;
@@ -269,7 +269,7 @@
   // ------------------------------------------------------------------
   //  THE SHELL
   // ------------------------------------------------------------------
-  roomShell({
+  yield; roomShell({
     x0: 19, x1: 29, z0: -6, z1: 8, h: 6,
     // Rule (b): the floor is the largest surface in the room and the cheapest
     // thing to make read as a hardened facility — dark rubber matting instead
@@ -283,7 +283,7 @@
      ceiling at 3.6 m with vapour-tight fittings, instead of a 6 m void with
      two fake light cones standing in it. The outer gate rides up the wall
      plane at x 18.7..19.3, so the ceiling starts just inside it. */
-  if (CBZ.prisonDress && CBZ.prisonDress.finish) {
+  yield; if (CBZ.prisonDress && CBZ.prisonDress.finish) {
     const PDk = CBZ.prisonDress;
     PDk.floor(19, 29, -6, 8, "slab", 0x5a6068, { rough: 0.45 });
     PDk.trim({ x0: 19.25, x1: 28.75, z0: -5.75, z1: 7.75 }, [{ side: "W", a0: -0.5, a1: 2.5 }],
@@ -309,7 +309,7 @@
   // west wall and the packs by the door.
   const CK = CBZ.corridorKit;
   const DZ0 = 0.4, DZ1 = 1.6, DOOR_H = 2.4, WALL_X = 19, WALL_T = 0.5;
-  CK.infill({ axis: "z", a0: -0.5, a1: 2.5, c0: DZ0, c1: DZ1, fixed: WALL_X, t: WALL_T, top: 6, head: DOOR_H,
+  yield; CK.infill({ axis: "z", a0: -0.5, a1: 2.5, c0: DZ0, c1: DZ1, fixed: WALL_X, t: WALL_T, top: 6, head: DOOR_H,
     color: 0x515a66, skin: null });
   const doorSet = CK.doorSet({ axis: "z", a0: DZ0, a1: DZ1, fixed: WALL_X, t: WALL_T, h: DOOR_H, open: -1, hinge: 1,
     frame: 0x2e353e, build: CK.detentionLeaf({ color: 0x3f4855 }) });
@@ -319,16 +319,16 @@
   // lock jamb; its LED is the door's status lamp
   const reader = CK.cardReader(WALL_X - WALL_T / 2, 1.2, DZ0 - 0.075 - 0.28, -1, 0);
   const lamp = reader.led;
-  CK.intercom(WALL_X - WALL_T / 2, 1.45, DZ1 + 0.075 + 0.3, -1, 0);
+  yield; CK.intercom(WALL_X - WALL_T / 2, 1.45, DZ1 + 0.075 + 0.3, -1, 0);
   // the painted sign beside it
-  stencil("ARMORY", 18.665, 3.72, 4.82, 2.9, 0.78, 0xd9dee5);
+  yield; stencil("ARMORY", 18.665, 3.72, 4.82, 2.9, 0.78, 0xd9dee5);
 
   const armory = {
     gate, lamp, set: doorSet, slab: gateSlab, reader: reader, open: false, t: 0, slots: [],
     collider: CK.leafCollider(doorSet, DZ0, DZ1, 0, DOOR_H, gateSlab || gate),   // the leaf's slab, floor to head
     x: WALL_X, z: (DZ0 + DZ1) / 2,
   };
-  CK.hang(armory, { cols: [armory.collider], slabs: [gateSlab], pose: doorSet.set });   // the one body every leaf has
+  yield; CK.hang(armory, { cols: [armory.collider], slabs: [gateSlab], pose: doorSet.set });   // the one body every leaf has
 
   // ------------------------------------------------------------------
   //  THE RACK — a weapon is supported by the hardware it is displayed on.
@@ -343,7 +343,7 @@
      guns); now the carcass runs back to the wall face (28.75) and its front
      is a slatwall in a steel frame: grooves every 15 cm, end stiles, a
      cornice and a plinth. Front face unchanged at x = 27.525. */
-  {
+  yield; {
     const bb = addBox(28.1375, 1.75, 1, 1.225, 2.7, 11.6, 0x3c2f22, {});
     if (CBZ.prisonKit) CBZ.prisonKit.skinBox(bb, "concrete", 0x4a3a28);
     // the carcass is furniture to the wall now: nobody walks in behind it
@@ -358,7 +358,7 @@
       packMeshes(R.mesh(0, 0, 0));
     }
   }
-  for (let i = -2; i <= 2; i++)
+  yield; for (let i = -2; i <= 2; i++)
     addBox(27.44, 1.75, 1 + i * 2.0, 0.09, 2.30, 0.08, 0x11161c, { cast: false });
 
   function fallbackGun() {
@@ -529,7 +529,7 @@
   /* THE RACK STOPS A BODY (owner 2026-09-05: "gun shelves have no colliders,
      you can run through them"). One collider for the shelf column and one
      for the heavy rack's bracket stack; the take verb reaches over them. */
-  if (CBZ.colliders) {
+  yield; if (CBZ.colliders) {
     CBZ.colliders.push({ minX: 26.55, maxX: 27.55, minZ: -4.7, maxZ: 6.7, rack: true, noBreach: true });
     CBZ.colliders.push({ minX: 24.45, maxX: 25.2, minZ: -3.95, maxZ: -2.25, rack: true, noBreach: true });
   }
@@ -560,7 +560,7 @@
     armory.slots.push(slot);
     return slot;
   }
-  rackData.forEach(makeSlot);
+  yield; for (const d of rackData) { yield; makeSlot(d); }
 
   /* ---- AN EMPTY BRACKET IS THE RECEIPT ------------------------------------
      OWNER: "when I take a gun it turns green under it, instead of just removing
@@ -657,7 +657,7 @@
     return c;
   };
 
-  {
+  yield; {
     // (the two "luminaires" — a housing at 5.6 m, a translucent cone down to a
     // painted pool of light on the floor — are gone: the room has a ceiling
     // and real fittings now, and a visible light cone indoors is a stage prop)
@@ -788,9 +788,9 @@
       const BLACK_LID = { kind: "ballistic", variant: "swat", color: 0x1b1d1f };
       const OD_LID = { kind: "ballistic", color: 0x4c5135 };
       const RIOT = { kind: "riot", color: 0x14161b };
-      AK.hungCarrier(bin, 19.25, 1.80, -1.40, E, TAC);
-      AK.hungCarrier(bin, 19.25, 1.80, -2.30, E, TAC);
-      AK.hungCarrier(bin, 19.25, 1.80, -3.20, E, OLIVE);
+      yield* AK.carrierSteps(TAC); AK.hungCarrier(bin, 19.25, 1.80, -1.40, E, TAC);
+      yield; AK.hungCarrier(bin, 19.25, 1.80, -2.30, E, TAC);
+      yield* AK.carrierSteps(OLIVE); AK.hungCarrier(bin, 19.25, 1.80, -3.20, E, OLIVE);
       // the helmet shelf over them: a 32 cm steel shelf on four gussets
       const SP = new AK.Pen(bin, null, true), SHC = 0x4a525c, SY = 2.12;
       SP.box(19.41, SY - 0.01, -2.30, 0.32, 0.02, 2.7, 0x5d6670);        // deck
@@ -799,15 +799,15 @@
         SP.box(19.27, SY - 0.17, gz, 0.03, 0.3, 0.04, SHC);               // wall strip
         SP.bar([19.28, SY - 0.3, gz], [19.54, SY - 0.03, gz], 0.012, SHC, 6);   // the gusset's brace
       }
-      AK.helmet(bin, 19.41, SY, -1.20, E, BLACK_LID);
-      AK.helmet(bin, 19.41, SY, -1.88, E, BLACK_LID);
-      AK.helmet(bin, 19.41, SY, -2.62, E, RIOT);
-      AK.helmet(bin, 19.41, SY, -3.38, E, OD_LID);
-      AK.mannequin(bin, 20.10, -4.95, 0, { loadout: "swat", helmet: BLACK_LID });
-      AK.mannequin(bin, 21.00, -4.95, 0, { loadout: "rifleman", nation: "veridia", helmet: RIOT });
+      yield; AK.helmet(bin, 19.41, SY, -1.20, E, BLACK_LID);
+      yield; AK.helmet(bin, 19.41, SY, -1.88, E, BLACK_LID);
+      yield; AK.helmet(bin, 19.41, SY, -2.62, E, RIOT);
+      yield; AK.helmet(bin, 19.41, SY, -3.38, E, OD_LID);
+      yield; AK.mannequin(bin, 20.10, -4.95, 0, { loadout: "swat", helmet: BLACK_LID });
+      yield; AK.mannequin(bin, 21.00, -4.95, 0, { loadout: "rifleman", nation: "veridia", helmet: RIOT });
       const rk = AK.shieldRack(bin, 19.61, 2.60, E, 5, ROOT, "clear", "CERT"); armory.shields = rk.rack;
       if (CBZ.colliders) CBZ.colliders.push({ minX: 19.25, maxX: 19.27 + rk.hz * 2, minZ: 2.60 - rk.hx, maxZ: 2.60 + rk.hx, rack: true, noBreach: true });
-      AK.lockers(bin, 19.25 + 0.2335, 6.0, E, 8);
+      yield; AK.lockers(bin, 19.25 + 0.2335, 6.0, E, 8);
       packMeshes(bin.flush(ROOT));
     }
 
@@ -1070,10 +1070,10 @@
   // into the GUN room was a stack of cigarettes. Same three stashes, same
   // values, now tucked along the side wall where they belong.
   const PACKS = [[20.3, 3.4, 20], [20.3, 5.2, 15], [20.3, 7.0, 15]];
-  if (CBZ.addPack) PACKS.forEach((p) => CBZ.addPack(p[0], p[1], p[2]));
+  yield; if (CBZ.addPack) PACKS.forEach((p) => CBZ.addPack(p[0], p[1], p[2]));
 
   // key-gated opening + rack pickups
-  CBZ.onUpdate(41, function (dt) {
+  yield; CBZ.onUpdate(41, function (dt) {
     // Register with the lock ledger LAZILY: index.html loads this file at :447
     // and city/loyalty.js at :925, so CBZ.cityLockRegister does not exist at
     // this module's parse time. Doing it on the first tick costs one boolean.
@@ -1311,7 +1311,7 @@
     canUse: function () { return !!(CBZ.game && (CBZ.game.hasKey || (CBZ.prisonStaffKey ? CBZ.prisonStaffKey() : CBZ.game.role === "cop"))); },
     set: function (v, by) { armory.setOpen(v, false, by); return armory.open === !!v; },
   });
-  if (inner.gate) {
+  yield; if (inner.gate) {
     (CBZ._prisonDoorSpecs || (CBZ._prisonDoorSpecs = [])).push({
       id: "prison-armory-cage", label: "the inner cage", autoR: 2.3,
       keys: function () { return inner.sawed ? null : ["Gun-Room Key"]; },
@@ -1339,6 +1339,6 @@
      this list. It is state a player cannot see from where he is standing:
      WHY a locked door is locked. (The saw's "Sawing the padlock... N%" hint
      is gone: its progress is a hairline on the Saw pill over the padlock.) */
-  CBZ._jailShowRaw.hints.push("gunroom:locked-reason");
+  yield; CBZ._jailShowRaw.hints.push("gunroom:locked-reason");
   });
 })();

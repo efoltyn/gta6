@@ -91,7 +91,11 @@
   // plate rectangles inside their 128 px cell: {x, y, w, h} in cell pixels
   const PLATE = {};
   function plateRect(i, w, h) { PLATE[i] = { x: (CELL - w) / 2, y: (CELL - h) / 2, w: w, h: h }; return PLATE[i]; }
-  const BLADE_RECT = { x: 2, y: 48, w: 124, h: 31 };   // 4:1, the blade's own aspect
+  const BLADE_RECT = { x: 2, y: 48, w: 124, h: 31 };   // 4:1, the blade's own aspect (the back of one)
+  // THE NAMES share the two rows of their sixteen cells, four in a line, 256 x 64 each: in the
+  // middle of a cell of its own a name was eighteen pixels tall, and BIRCH read as something else.
+  const nameAt = function (i) { return { x: (i & 3) * 256, y: ((NAME_0 / GRID) | 0) * CELL + (i >> 2) * 64 }; };
+  for (let i = 0; i < NAME_N; i++) { const a = nameAt(i), c = NAME_0 + i; PLATE[c] = { x: a.x - (c % GRID) * CELL + 3, y: a.y - ((c / GRID) | 0) * CELL + 1, w: 250, h: 62 }; }
   const OCT_R = 62;                                     // STOP octagon circumradius, cell px
 
   // cells 59..63 hold no plate: they are the buses' (city/buses.js). The lines are
@@ -202,12 +206,12 @@
     // --- street-name blades (green, reflective white legend and border) -----
     const NAMES = AVE_NAMES.concat(ST_NAMES);
     for (let i = 0; i < NAME_N; i++) {
-      const idx = NAME_0 + i, c = cell(idx), R = BLADE_RECT;
-      g.fillStyle = "#1f5c3a"; g.fillRect(c.x + R.x - 2, c.y + R.y - 2, R.w + 4, R.h + 4);
-      g.strokeStyle = "#e8ece6"; g.lineWidth = 2; g.strokeRect(c.x + R.x + 3, c.y + R.y + 3, R.w - 6, R.h - 6);
+      const a = nameAt(i);
+      g.fillStyle = "#1f5c3a"; g.fillRect(a.x, a.y, 256, 64);
+      g.strokeStyle = "#e8ece6"; g.lineWidth = 3; g.strokeRect(a.x + 8, a.y + 6, 240, 52);
       g.fillStyle = "#f2f5ef";
-      g.font = "bold 18px Helvetica, Arial, sans-serif";
-      g.fillText(NAMES[i % NAMES.length], c.x + CELL / 2, c.y + R.y + R.h / 2 + 1, R.w - 14);
+      g.font = "bold 38px Helvetica, Arial, sans-serif";
+      g.fillText(NAMES[i % NAMES.length], a.x + 128, a.y + 34, 224);
     }
     (function () { const c = cell(C_BLADE_BACK), R = BLADE_RECT; g.fillStyle = "#8f9691"; g.fillRect(c.x + R.x - 2, c.y + R.y - 2, R.w + 4, R.h + 4); })();
 
@@ -704,7 +708,7 @@
       for (const b of blades) {
         if (b.broken || (b.armIndex != null && !b.arm)) continue;
         const cellI = b.vertical ? NAME_0 + cellOf(b) : NAME_0 + half + cellOf(b);
-        const uv = faceUV(cellI, BLADE_RECT);
+        const uv = faceUV(cellI);
         let target = faces;
         if (b.arm) {
           let group = arms.get(b.arm);

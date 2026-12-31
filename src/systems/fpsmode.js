@@ -783,6 +783,8 @@
   // (the first gun he draws: core/fxwarm.js draws one of each kind of its parts behind the loading card)
   (CBZ.drawBehindCard || (CBZ.drawBehindCard = [])).push(function () {
     if (FPH) [handR, handL].forEach(FPH.wearBody);
+    // (his own sleeves with it: an arm has nothing on it until it is posed once)
+    if (FPH) [armR, armL].forEach(function (a, i) { FPH.poseArm(a, new THREE.Vector3(0, 0, -0.4), new THREE.Vector3(i ? -0.1 : 0.1, -0.1, -0.2), new THREE.Vector3(i ? -0.2 : 0.2, -0.2, 0), new THREE.Quaternion(), HAND_K); });
     weaponModels.forEach(function (m, i) { if (m && hasWeaponIndex(i) && CBZ.sights && CBZ.sights.fpReady) CBZ.sights.fpReady(m, WEAPONS[i]); });
     const L = [vm, carriedGun], S = CBZ.warmStandIn;
     // (and of the kinds that guns he has not got yet are made of)

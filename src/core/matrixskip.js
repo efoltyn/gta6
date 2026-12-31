@@ -98,6 +98,22 @@
 
   const proto = THREE.Object3D.prototype;
   const orig = proto.updateMatrixWorld;
+  /* WHAT HAS NOT MOVED IS NOT PLACED AGAIN. Whatever sets its own matrix (a plane at its stand, a lift, the joints of a body
+     that stands still) had it composed in every picture, and that counted as a move: all that hangs on it was multiplied anew.
+     _cbzPut: the parent under which this walk placed it last. Whoever else composes it (updateMatrix, a getWorldPosition half
+     way through a frame) takes the mark away, for what hangs on it has not been told then. With the mark there, and place,
+     turn and size still giving the matrix it has, it stands where it stood. */
+  const UM = proto.updateMatrix;
+  function stands(o) {
+    if (o.updateMatrix !== UM || o.pivot !== null) return false;      // (a neck has limits of its own: entities/character.js)
+    const e = o.matrix.elements, p = o.position;
+    if (e[12] !== p.x || e[13] !== p.y || e[14] !== p.z) return false;
+    const q = o.quaternion, s = o.scale, x = q._x, y = q._y, z = q._z, w = q._w, x2 = x + x, y2 = y + y, z2 = z + z;
+    const xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x2, wy = w * y2, wz = w * z2, sx = s.x, sy = s.y, sz = s.z;
+    return e[0] === (1 - (yy + zz)) * sx && e[1] === (xy + wz) * sx && e[2] === (xz - wy) * sx &&
+      e[4] === (xy - wz) * sy && e[5] === (1 - (xx + zz)) * sy && e[6] === (yz + wx) * sy &&
+      e[8] === (xz + wy) * sz && e[9] === (yz - wx) * sz && e[10] === (1 - (xx + yy)) * sz;
+  }
   function walkChildren(node, children, force, stamp) {
     const len = children.length;
     if (len === 0) return;
@@ -116,14 +132,16 @@
         continue;
       }
       const own = child._cbzMatrixOwnedFrame;
-      if (own !== undefined && own === stamp) continue;
+      if (own !== undefined && own === stamp) { child._cbzPut = undefined; continue; }
       const ch = child.children;
       if (child.updateMatrixWorld === fastUMW) {
         let f = force;
         if (child._cbzStaleWorld === true) { child._cbzStaleWorld = false; f = true; }
         if (ch.length === 0) {
-          if (child.matrixAutoUpdate) child.updateMatrix();
+          const auto = child.matrixAutoUpdate;
+          if (auto && (child._cbzPut !== node || !stands(child))) child.updateMatrix();
           if (child.matrixWorldNeedsUpdate || f) {
+            if (auto) child._cbzPut = node;
             if (child.matrixWorldAutoUpdate === true) child.matrixWorld.multiplyMatrices(pmw, child.matrix);
             child.matrixWorldNeedsUpdate = false;
             // (its corners lie on a sheet of core/drawpack.js: whether it still stands there has to be asked again. A shop's
@@ -132,8 +150,10 @@
           }
           continue;
         }
-        if (child.matrixAutoUpdate) child.updateMatrix();
+        const auto = child.matrixAutoUpdate;
+        if (auto && (child._cbzPut !== node || !stands(child))) child.updateMatrix();
         if (child.matrixWorldNeedsUpdate || f) {
+          if (auto) child._cbzPut = node;
           if (child.matrixWorldAutoUpdate === true) child.matrixWorld.multiplyMatrices(pmw, child.matrix);
           child.matrixWorldNeedsUpdate = false;
           const q = child._cbzOnStand; if (q) q.ok = false;
@@ -158,7 +178,7 @@
        mode switch stops the stamping — and in every one of those cases the
        equality fails and stock behaviour resumes on the next frame. */
     const stamp = CBZ._matrixOwnStamp;
-    if (this._cbzMatrixOwnedFrame !== undefined && this._cbzMatrixOwnedFrame === stamp) return;
+    if (this._cbzMatrixOwnedFrame !== undefined && this._cbzMatrixOwnedFrame === stamp) { this._cbzPut = undefined; return; }
     if (this.visible === false && this._cbzMatrixAlways !== true) {
       // Parent's world matrix changed while we're hidden: remember, so the
       // first visible update recomposes even though our local flags are clean.
@@ -583,6 +603,8 @@
   const add0 = P.add, attach0 = P.attach, remove0 = P.remove, clear0 = P.clear, copy0 = P.copy, trav0 = P.traverse;
   const gobp0 = P.getObjectByProperty, gosbp0 = P.getObjectsByProperty;
   P.add = function (object) {
+    this._cbzPut = undefined;      // (whoever comes to hang here is told where that is, though this one has not moved)
+    for (let i = 0; i < arguments.length; i++) if (arguments[i]) arguments[i]._cbzPut = undefined;
     const _cleanBin = arguments.length === 1 && object && object.name === "cbz-hidden-bin" && object.visible === false && object.matrixAutoUpdate === false && object.matrixWorldNeedsUpdate === false && object._cbzStaleWorld !== true;
     if (!_cleanBin) {
       if (this._cbzSubtreeFrozen === true) unfreezeUp2(this);
@@ -625,6 +647,7 @@
   };
   // attach() pushes onto children itself (it does not go through add)
   if (attach0) P.attach = function (object) {
+    this._cbzPut = undefined; if (object) object._cbzPut = undefined;
     if (this._cbzSubtreeFrozen === true) unfreezeUp2(this);
     else if (this.parent !== null && this.parent !== undefined && this.parent._cbzSubtreeFrozen === true) unfreezeUp2(this.parent);
     if (swapping) unswap(this);

@@ -1235,7 +1235,10 @@
     }
     r.laOff = r.raOff = r.llOff = r.rlOff = r.lowLaOff = r.lowRaOff = r.lowLlOff = r.lowRlOff = r.nkOff = r.hyOff = r.byOff = 0;
   }
-  CBZ.onUpdate(6, function () { if (CBZ.game) R.forEach(function (r, a) { takeOut(a, r); }); });
+  /* WHO HAS LEFT THE WORLD LEAVES THE BOOK. It kept everybody you ever came near, body and clothes and all, until the next run
+     (and went through all of them every step). Who comes back is written down anew, from what he is then. */
+  const inWorld = function (o) { while (o.parent) o = o.parent; return !!o.isScene; };
+  CBZ.onUpdate(6, function () { if (CBZ.game) R.forEach(function (r, a) { takeOut(a, r); if (!a.isPlayer && a.group && !inWorld(a.group)) { restoreHead(r, a); R.delete(a); } }); });
 
   // LATE (89): after animChar (20/22) and facial.js (88) have posed the
   // rig this frame, so our additive offsets sit on a fresh base.

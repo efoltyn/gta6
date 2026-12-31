@@ -688,7 +688,7 @@
   function own(t) { if (t._cbzLive) return 1; if (t._cbzLazy) return 2; return reuploadable(t) ? 1 : 0; }
   let asking = null, fb = null, turnN = 0, wait = [];
   CBZ.resetTextureShelf = function () {
-    asking = fb = lastT = lastK = null;
+    asking = fb = lastT = lastK = small = null;
     wait.length = WAY.length = 0;
     lastF = 0; lastTick = -1; playSeconds = lastLook = 0; soonF = -1; ages.length = 0;
   };
@@ -722,6 +722,65 @@
     }
     gl.deleteBuffer(Q.buf);
   }
+  /* WHAT LIES THERE LIES SMALL. A phone's card reads pictures of a quarter the size as they are (ASTC). One that has been on the card
+     for four seconds as it is now, and can be seen through nowhere, is read off it with all its smaller ones, made small by another
+     thread (src/workers/astc.js, which sends back nothing that would be seen to differ) and put in its own place. One that is painted
+     again goes up as it always did; the second time that happens it is left alone. */
+  const ROOT = (function () { const s = document.currentScript && document.currentScript.src || ""; const i = s.lastIndexOf("src/core/"); return i > 0 ? s.slice(0, i) : ""; })();
+  let hand = null, noHand = !PHONE || typeof Worker !== "function", small = null, smallN = 0;
+  const cardK = (gl) => self.__cbzGLAttr && self.__cbzGLAttr.get(gl) && self.__cbzGLAttr.get(gl).cbz;
+  const isSmall = (R, t) => { const K = cardK(R.getContext()); return !!(K && K.isSmall && K.isSmall(t)); };
+  function mayBeSmall(R, t, p, now) {
+    if (noHand || t._cbzAsIs === t.version || t.isDataTexture || t.format !== THREE.RGBAFormat || t.type !== THREE.UnsignedByteType || t.premultiplyAlpha || t.isRenderTargetTexture) return false;
+    if (t._cbzStillV !== t.version || t._cbzStillH !== p.__webglTexture) { if (t._cbzSmallV !== undefined && t._cbzSmallV !== t.version && ++t._cbzAgain > 1) noMore(t); t._cbzStillV = t.version; t._cbzStillH = p.__webglTexture; t._cbzStillAt = now; return false; }
+    return now - t._cbzStillAt >= 4 && !isSmall(R, t);
+  }
+  function noMore(t) { Object.defineProperty(t, "_cbzAsIs", { get: function () { return this.version; }, configurable: true }); }
+  function askSmall(R, gl, t, p) {
+    const ext = gl.getExtension("WEBGL_compressed_texture_astc"), d = dimsOf(t, p); if (!ext || !gl.fenceSync) { noHand = true; return; }
+    if (R.getRenderTarget() || !d[0] || Math.max(d[0], d[1]) > 2048) return;
+    const sizes = [[d[0], d[1]]]; if (mips(t)) while (sizes[sizes.length - 1][0] > 1 || sizes[sizes.length - 1][1] > 1) { const q = sizes[sizes.length - 1]; sizes.push([Math.max(1, q[0] >> 1), Math.max(1, q[1] >> 1)]); }
+    let n = 0; for (const q of sizes) n += q[0] * q[1] * 4;
+    if (!fb) fb = gl.createFramebuffer();
+    R.state.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    const buf = gl.createBuffer(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.bufferData(gl.PIXEL_PACK_BUFFER, n, gl.STREAM_READ);
+    let at = 0, ok = true;
+    for (let i = 0; i < sizes.length && ok; i++) {
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, p.__webglTexture, i);
+      if (!i || i === sizes.length - 1) ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      if (ok) gl.readPixels(0, 0, sizes[i][0], sizes[i][1], gl.RGBA, gl.UNSIGNED_BYTE, at); at += sizes[i][0] * sizes[i][1] * 4;
+    }
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0); R.state.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!ok) { gl.deleteBuffer(buf); t._cbzAsIs = t.version; return; }
+    small = { t: t, h: p.__webglTexture, v: t.version, sizes: sizes, n: n, buf: buf, wait: 0, f: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), got: undefined, id: ++smallN }; gl.flush();
+  }
+  function stepSmall(R, gl) {
+    const Q = small, t = Q.t, p = usedOf(R, t), same = p && t.version === Q.v && p.__webglTexture === Q.h;
+    if (Q.f) {
+      if (++Q.wait < 3) return; const s = gl.clientWaitSync(Q.f, 0, 0);
+      if (s === gl.TIMEOUT_EXPIRED && Q.wait < 240 || CBZ.cardFree && !CBZ.cardFree() && Q.wait < 120) return;
+      gl.deleteSync(Q.f); Q.f = null;
+      if (!same || s === gl.TIMEOUT_EXPIRED || s === gl.WAIT_FAILED) { gl.deleteBuffer(Q.buf); small = null; return; }
+      const px = new Uint8Array(Q.n); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, Q.buf); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, px); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.deleteBuffer(Q.buf);
+      // (it cannot be read again once it is small: what only the card has is kept packed first, or stays)
+      if (!(own(t) === 1 || own(t) === 2 && !(t._cbzPaintMs > 4)) && !(t._cbzPack && t._cbzPack.v === t.version)) {
+        const d = Q.sizes[0], z = pack(px.subarray(0, d[0] * d[1] * 4), d[0], d[1]);
+        if (z) { drop(t); t._cbzPack = { z: z, w: d[0], h: d[1], v: t.version }; SH.packed++; SH.packMB += z.length * 4 / 1048576; } else t._cbzRich = t.version;
+      }
+      if (!hand) try {
+        hand = new Worker(ROOT + "src/workers/astc.js?v=p107");
+        hand.onmessage = function (e) { if (small && small.id === e.data.id) small.got = e.data.got || null; };
+        hand.onerror = function () { noHand = true; hand = null; small = null; };
+      } catch (e) { noHand = true; small = null; return; }
+      hand.postMessage({ id: Q.id, px: px.buffer, sizes: Q.sizes }, [px.buffer]); return;
+    }
+    if (Q.got === undefined) return;
+    small = null; if (!same) return;
+    if (!Q.got) { t._cbzAsIs = t.version; SH.asIs = (SH.asIs || 0) + 1; return; }
+    const ext = gl.getExtension("WEBGL_compressed_texture_astc"), S = t.colorSpace === THREE.SRGBColorSpace ? ext.COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR : ext.COMPRESSED_RGBA_ASTC_4x4_KHR;
+    cardK(gl).small(t, S, Q.sizes.map(function (q, i) { return { w: q[0], h: q[1], data: Q.got[i] }; }));
+    t._cbzSmallV = t.version; t._cbzAgain = t._cbzAgain || 0; t._cbzStillH = p.__webglTexture; SH.small = (SH.small || 0) + 1; SH.smallMB = (SH.smallMB || 0) + Q.n * 0.75 / 1048576;
+  }
   // every few frames one picture: read, or gone
   function put(R, gl) {
     if (asking) { fetch(R, gl); return; }
@@ -735,19 +794,20 @@
     }
   }
   // (every two seconds: who has lain there how long. Time in play only: a menu or a sleeping phone draws nothing)
-  let soonF = -1, lastLook = 0, playSeconds = 0, lastTick = -1;
+  let big = [], soonF = -1, lastLook = 0, playSeconds = 0, lastTick = -1;
   function look(R) {
     const now = playSeconds, f = R.info.render.frame; lastLook = now;
     ages.push([now, f]); while (ages.length > 2 && now - ages[1][0] > IDLE_S) ages.shift();
     const old = now - ages[0][0] >= IDLE_S ? ages[0][1] : -1; soonF = -1; for (let i = 0; i < ages.length; i++) if (now - ages[i][0] >= SOON_S) soonF = ages[i][1];
-    const L = []; let mb = 0, all = 0, n = 0, stuck = 0, away = 0; const cam = CBZ.camera && CBZ.camera.position, cx = cam ? cam.x : 0, cz = cam ? cam.z : 0, since = lastF; lastF = f;
+    big = []; const L = []; let mb = 0, all = 0, n = 0, stuck = 0, away = 0; const cam = CBZ.camera && CBZ.camera.position, cx = cam ? cam.x : 0, cz = cam ? cam.z : 0, since = lastF; lastF = f;
     for (const w of shelf) {
       const t = w.deref(); if (!t) { shelf.delete(w); continue; }
       const p = usedOf(R, t); if (!p) { t._cbzShelf = false; shelf.delete(w); continue; }        // (it left some other way; three says when it is back)
       if (t.isDataArrayTexture || t.isData3DTexture || t.isCubeTexture || t.isDepthTexture || t.isVideoTexture || t.isCompressedTexture || t.isExternalTexture || t.isFramebufferTexture || t.mipmaps && t.mipmaps.length) continue;
       if (t._cbzStay || t.isDataTexture && !hasPixels(t.image)) continue;                 // (a sheet somebody writes into on the card itself: entities/pedinstance.js, or one the card has alone)
       if (p.__cbzUsed >= since || t._cbzSawX === undefined) { const q = whereAt(p.__cbzUsed); t._cbzSawX = q ? q[1] : cx; t._cbzSawZ = q ? q[2] : cz; }
-      const d = dimsOf(t, p), px = d[0] * d[1], m = px * 4 * (mips(t) ? 4 / 3 : 1) / 1048576; n++; all += m;
+      const d = dimsOf(t, p), px = d[0] * d[1], m = px * (isSmall(R, t) ? 1 : 4) * (mips(t) ? 4 / 3 : 1) / 1048576; n++; all += m;
+      if (px >= 16384 && mayBeSmall(R, t, p, now)) big.push([m, w]);
       if (!px || px > SHELF_MAX || !(p.__cbzUsed < soonF)) continue;
       if (t._cbzRich === t.version && !(own(t) === 1 || own(t) === 2 && !(t._cbzPaintMs > 4))) { stuck += m; continue; }
       // A long sightline can make the last camera position a poor guess for
@@ -759,7 +819,7 @@
       mb += m; L.push([far ? -1 : p.__cbzUsed, m, w]);
     }
     SH.n = n; SH.mb = all; SH.idleMB = mb; SH.awayMB = away; SH.stuckMB = stuck;
-    L.sort((a, b) => a[0] - b[0]); wait.length = 0;
+    big.sort((a, b) => a[0] - b[0]); L.sort((a, b) => a[0] - b[0]); wait.length = 0;
     for (let i = 0; i < L.length && (L[i][0] === -1 || L[i][0] < old || mb > IDLE_MB); i++) { wait.push(L[i][2]); mb -= L[i][1]; }
     wait.reverse();
   }
@@ -776,6 +836,8 @@
     if (turnN % 10 === 0 && CBZ.camera) { WAY.push([R.info.render.frame, CBZ.camera.position.x, CBZ.camera.position.z]); if (WAY.length > 30) WAY.shift(); }
     turnN++;
     if (playSeconds - lastLook >= 2) look(R); else if ((asking || wait.length) && (turnN & 1)) put(R, gl);
+    else if (small) stepSmall(R, gl);
+    else if (big.length) { const t = big.pop()[1].deref(), p = t && usedOf(R, t); if (p && mayBeSmall(R, t, p, playSeconds)) askSmall(R, gl, t, p); }
   });
   CBZ.cardShelf = { counters: SH, stats: function () { return Object.assign({}, SH, { waiting: wait.length + (asking ? 1 : 0) }); }, look: function () { look(CBZ.renderer); }, pack: pack, unpackTo: unpackTo };
   /* CBZ.liveCanvas(w, h): A LIVE BOARD (a tally, a roster, a video wall) whose

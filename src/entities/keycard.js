@@ -36,7 +36,7 @@
   const CBZ = window.CBZ;
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
-  CBZ.definePrison("entities/keycard.js", function () {
+  CBZ.definePrison("entities/keycard.js", function* () {
   const scene = CBZ.prisonRoot || CBZ.scene;
   const { mat } = CBZ;
   const addBox = CBZ.addBox;
@@ -75,18 +75,18 @@
     return t;
   }
   const shape = new THREE.Shape();
-  shape.moveTo(-CW / 2 + CR, -CH / 2);
-  shape.lineTo(CW / 2 - CR, -CH / 2); shape.quadraticCurveTo(CW / 2, -CH / 2, CW / 2, -CH / 2 + CR);
-  shape.lineTo(CW / 2, CH / 2 - CR); shape.quadraticCurveTo(CW / 2, CH / 2, CW / 2 - CR, CH / 2);
-  shape.lineTo(-CW / 2 + CR, CH / 2); shape.quadraticCurveTo(-CW / 2, CH / 2, -CW / 2, CH / 2 - CR);
-  shape.lineTo(-CW / 2, -CH / 2 + CR); shape.quadraticCurveTo(-CW / 2, -CH / 2, -CW / 2 + CR, -CH / 2);
+  yield; shape.moveTo(-CW / 2 + CR, -CH / 2);
+  yield; shape.lineTo(CW / 2 - CR, -CH / 2); shape.quadraticCurveTo(CW / 2, -CH / 2, CW / 2, -CH / 2 + CR);
+  yield; shape.lineTo(CW / 2, CH / 2 - CR); shape.quadraticCurveTo(CW / 2, CH / 2, CW / 2 - CR, CH / 2);
+  yield; shape.lineTo(-CW / 2 + CR, CH / 2); shape.quadraticCurveTo(-CW / 2, CH / 2, -CW / 2, CH / 2 - CR);
+  yield; shape.lineTo(-CW / 2, -CH / 2 + CR); shape.quadraticCurveTo(-CW / 2, -CH / 2, -CW / 2 + CR, -CH / 2);
   // the punch slot, near the top edge (+y in shape space)
   const slot = new THREE.Path();
-  slot.moveTo(-0.009, CH / 2 - 0.016); slot.lineTo(-0.009, CH / 2 - 0.010); slot.lineTo(0.009, CH / 2 - 0.010); slot.lineTo(0.009, CH / 2 - 0.016); slot.lineTo(-0.009, CH / 2 - 0.016);
-  shape.holes.push(slot);
+  yield; slot.moveTo(-0.009, CH / 2 - 0.016); slot.lineTo(-0.009, CH / 2 - 0.010); slot.lineTo(0.009, CH / 2 - 0.010); slot.lineTo(0.009, CH / 2 - 0.016); slot.lineTo(-0.009, CH / 2 - 0.016);
+  yield; shape.holes.push(slot);
   const cardGeo = new THREE.ExtrudeGeometry(shape, { depth: CT, bevelEnabled: false, curveSegments: 3 });
   // planar UVs over the face (ExtrudeGeometry's UVs are raw shape coords)
-  {
+  yield; {
     const pos = cardGeo.attributes.position, uv = cardGeo.attributes.uv;
     for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / CW + 0.5, pos.getY(i) / CH + 0.5);
     uv.needsUpdate = true;
@@ -101,7 +101,7 @@
 
   const grp = new THREE.Group();
   grp.userData.dynamic = true;
-  grp.add(card);
+  yield; grp.add(card);
 
   // THE LANYARD: a flat woven strap from the slot, off the card's top edge in a
   // loose S across the desk to its swivel clip. Group-local: x across the card,
@@ -111,7 +111,7 @@
     [0.13, -CH / 2 - 0.045], [0.16, -CH / 2], [0.2, -CH / 2 + 0.03], [0.26, -CH / 2 + 0.035]];
   const loose = new THREE.Group(), tied = pts[0][1];              // tied at the slot (systems/verbs_pickup.js: it hangs)
   loose.position.z = tied; loose.userData.hangs = [1, 0, 0]; grp.add(loose);
-  for (let i = 0; i < pts.length - 1; i++) {
+  yield; for (let i = 0; i < pts.length - 1; i++) {
     const x0 = pts[i][0], z0 = pts[i][1] - tied, x1 = pts[i + 1][0], z1 = pts[i + 1][1] - tied;
     const len = Math.hypot(x1 - x0, z1 - z0);
     const seg = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.0015, len + 0.004), strapMat);
@@ -121,14 +121,14 @@
   }
   const steel = new THREE.MeshLambertMaterial({ color: 0x9aa3ad });
   const clip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.006, 0.018), steel);
-  clip.position.set(0.272, 0.003, -CH / 2 + 0.035 - tied); loose.add(clip);
+  yield; clip.position.set(0.272, 0.003, -CH / 2 + 0.035 - tied); loose.add(clip);
   const ringM = new THREE.Mesh(new THREE.TorusGeometry(0.008, 0.0016, 4, 10), steel);
   ringM.rotation.x = Math.PI / 2; ringM.position.set(0, CT + 0.002, -CH / 2 + 0.013);
-  grp.add(ringM);
+  yield; grp.add(ringM);
 
-  grp.position.set(KX, REST_Y, KZ);            // SE corner, past the indoor guard
+  yield; grp.position.set(KX, REST_Y, KZ);            // SE corner, past the indoor guard
   grp.rotation.y = 0.42;                       // set down at an angle, not squared up
-  scene.add(grp);
+  yield; scene.add(grp);
 
   /* The ring export stays (systems/state.js toggles `ring.visible`), and it is
      what it always should have been: the soft pool the desk lamp throws on the
@@ -136,8 +136,8 @@
   const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false });
   const ring = new THREE.Mesh(new THREE.CircleGeometry(0.34, 22), ringMat);
   ring.rotation.x = -Math.PI / 2;
-  ring.position.set(14.0, DESK_TOP + 0.001, -11.6);
-  scene.add(ring);
+  yield; ring.position.set(14.0, DESK_TOP + 0.001, -11.6);
+  yield; scene.add(ring);
 
   CBZ.keycard = { group: grp, ring, collected: false, baseY: REST_Y };
 
@@ -146,27 +146,27 @@
   // ==================================================================
   // Cell block interior is x -16..16, z -44..-8 (inner faces 15.5 / -8.5), so
   // this corner is clear of the bunks, the toilet block and the cell bars.
-  addBox(13.9, 0.90, -11.50, 1.90, 0.08, 0.95, 0x39424e, { solid: true, y0: 0, y1: 0.95 });   // desk top
+  yield; addBox(13.9, 0.90, -11.50, 1.90, 0.08, 0.95, 0x39424e, { solid: true, y0: 0, y1: 0.95 });   // desk top
   // A steel desk is two end panels, a modesty panel at the back and ONE
   // drawer pedestal — you sit at it, so the middle is open for your knees.
   // It used to be a 1.74 m solid "drawer bank" filling the whole underside,
   // with two 0.78 m bars on the end panels for handles.
-  addBox(13.05, 0.43, -11.50, 0.10, 0.86, 0.80, 0x39424e, { cast: false });                   // end panels
-  addBox(14.75, 0.43, -11.50, 0.10, 0.86, 0.80, 0x39424e, { cast: false });
-  addBox(13.9, 0.55, -11.86, 1.60, 0.56, 0.03, 0x2f3742, { cast: false });                    // modesty panel
-  addBox(14.49, 0.44, -11.50, 0.42, 0.84, 0.78, 0x2f3742, { cast: false });                   // pedestal
-  for (let i = 0; i < 3; i++) {
+  yield; addBox(13.05, 0.43, -11.50, 0.10, 0.86, 0.80, 0x39424e, { cast: false });                   // end panels
+  yield; addBox(14.75, 0.43, -11.50, 0.10, 0.86, 0.80, 0x39424e, { cast: false });
+  yield; addBox(13.9, 0.55, -11.86, 1.60, 0.56, 0.03, 0x2f3742, { cast: false });                    // modesty panel
+  yield; addBox(14.49, 0.44, -11.50, 0.42, 0.84, 0.78, 0x2f3742, { cast: false });                   // pedestal
+  yield; for (let i = 0; i < 3; i++) {
     const y = 0.17 + i * 0.25;
     addBox(14.49, y, -11.106, 0.39, 0.22, 0.012, 0x3d4652, { cast: false });                  // drawer front
     addBox(14.49, y + 0.06, -11.094, 0.16, 0.02, 0.02, 0x8b95a1, { cast: false });           // its pull
   }
   // desk clutter: a shift log on a clipboard and a mug. Everything sits ON the
   // 0.94 desk top (the old paper, lamp base and lanyard hung 1-2.7 cm over it).
-  addBox(14.28, DESK_TOP + 0.003, -11.72, 0.23, 0.006, 0.32, 0x6b4f33, { cast: false });      // clipboard board
-  addBox(14.28, DESK_TOP + 0.007, -11.70, 0.21, 0.002, 0.28, 0xe4e0d4, { cast: false });      // paper
-  addBox(14.28, DESK_TOP + 0.012, -11.86, 0.09, 0.012, 0.03, 0x8b95a1, { cast: false });      // its clip
+  yield; addBox(14.28, DESK_TOP + 0.003, -11.72, 0.23, 0.006, 0.32, 0x6b4f33, { cast: false });      // clipboard board
+  yield; addBox(14.28, DESK_TOP + 0.007, -11.70, 0.21, 0.002, 0.28, 0xe4e0d4, { cast: false });      // paper
+  yield; addBox(14.28, DESK_TOP + 0.012, -11.86, 0.09, 0.012, 0.03, 0x8b95a1, { cast: false });      // its clip
   const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.043, 0.04, 0.10, 12), mat(0xd9dee5));
-  mug.position.set(14.52, DESK_TOP + 0.05, -11.24); scene.add(mug);
+  yield; mug.position.set(14.52, DESK_TOP + 0.05, -11.24); scene.add(mug);
   const handle = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.008, 5, 10, Math.PI), mat(0xd9dee5));
   handle.rotation.z = -Math.PI / 2; handle.position.set(14.563, DESK_TOP + 0.05, -11.24); scene.add(handle);
 
@@ -177,18 +177,18 @@
   const lampPart = (g, x, y, z, m) => {
     const o = new THREE.Mesh(g, m || lampMat); o.position.set(x, y, z); o.castShadow = false; scene.add(o); return o;
   };
-  lampPart(new THREE.CylinderGeometry(0.085, 0.095, 0.03, 18), 14.66, DESK_TOP + 0.015, -11.86);          // base
-  lampPart(new THREE.CylinderGeometry(0.012, 0.012, 0.44, 8), 14.66, 1.18, -11.86);                       // stem
-  lampPart(new THREE.CylinderGeometry(0.011, 0.011, 0.44, 8), 14.45, 1.40, -11.81)                        // arm, stem top to shade
+  yield; lampPart(new THREE.CylinderGeometry(0.085, 0.095, 0.03, 18), 14.66, DESK_TOP + 0.015, -11.86);          // base
+  yield; lampPart(new THREE.CylinderGeometry(0.012, 0.012, 0.44, 8), 14.66, 1.18, -11.86);                       // stem
+  yield; lampPart(new THREE.CylinderGeometry(0.011, 0.011, 0.44, 8), 14.45, 1.40, -11.81)                        // arm, stem top to shade
     .rotation.set(0, Math.atan2(0.10, 0.42), Math.PI / 2);
   const shadeMat = mat(0x2b313a); shadeMat.side = THREE.DoubleSide;
-  lampPart(new THREE.CylinderGeometry(0.035, 0.11, 0.13, 18, 1, true), 14.24, 1.35, -11.76, shadeMat);    // shade
-  lampPart(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 12), 14.24, 1.43, -11.76);                      // shade cap
+  yield; lampPart(new THREE.CylinderGeometry(0.035, 0.11, 0.13, 18, 1, true), 14.24, 1.35, -11.76, shadeMat);    // shade
+  yield; lampPart(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 12), 14.24, 1.43, -11.76);                      // shade cap
   const bulb = lampPart(new THREE.SphereGeometry(0.035, 12, 8), 14.24, 1.31, -11.76,
     mat(0xffe6b0, { emissive: 0xffb347, ei: 0.9 }));                                                      // bulb
   // the duty desk is lit all night, and goes dark with everything else in the
   // blackout (systems/prisonnight.js): the bulb and the pool it throws
-  {
+  yield; {
     bulb.userData.mover = true;                    // a switched lamp: the static batcher keeps off it
     const face = { face: true, mesh: bulb, pool: ring, poolPeak: ringMat.opacity, kind: "allnight", x: 14.24, z: -11.76,
       color: 0xffe6b0, emissive: 0xffb347, ei: 0.9, off: 0x3a3630 };
@@ -210,7 +210,7 @@
      pin a bent wire, a coloured tag on most of them), the door hinged on its
      north edge and hanging open past 100 degrees with the cam lock in it.
      The FIRST pin on the top row is bare: that is where the card hung. */
-  if (CBZ.armoryKit) {
+  yield; if (CBZ.armoryKit) {
     const AK = CBZ.armoryKit, bin = AK.bin(), P = new AK.Pen(bin, null, false);
     const FX = 15.5, CW = 0.46, CH = 0.56, CD = 0.09, CZ = -11.5, CY = 1.86, GREY = 0x2f3742, IN = 0x1e2228, PIN = 0xb8bec7;
     const zA = CZ - CW / 2, zB = CZ + CW / 2;
@@ -308,13 +308,13 @@
   // Overwriting them here is what let this land without touching that file.
   // Order 40.6: after systems/interactions.js (order 40). The card lies still.
   const K = CBZ.keycard;
-  CBZ.onUpdate(40.6, function () {
+  yield; CBZ.onUpdate(40.6, function () {
     if (!K.collected && grp.position.y !== REST_Y) grp.position.y = REST_Y;
     // A uniform is a claim about the man wearing it (CLAUDE.md). The Warden's
     // key is only on his belt while he still has it — the moment you bribe,
     // pick or loot it off him the world stops advertising it.
   });
-  CBZ.onUpdate(40.61, function (dt) {
+  yield; CBZ.onUpdate(40.61, function (dt) {
     if (CBZ.game && CBZ.game.mode === "escape") driveFobs(dt);
   });
 

@@ -12,7 +12,7 @@
   const CBZ = window.CBZ;
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
-  CBZ.definePrison("entities/npc.js", function () {
+  CBZ.definePrison("entities/npc.js", function* () {
   const scene = CBZ.prisonRoot || CBZ.scene;
   const { makeCharacter, animChar, econ } = CBZ;
 
@@ -559,7 +559,7 @@
   /* ---------- the cast ---------- */
 
   // The Old Timer — grey hair, hunched, general store on legs
-  makeNpc({
+  yield; makeNpc({
     pos: [-22, 30], region: [-27, -15, 24, 40], role: "merchant", speed: 1.4,
     tagText: "Old Timer", tagColor: "#ffd451",
     skin: jump("white", "the Old Timer", { hair: 0xdedede, hairStyle: "balding", bald: false, beard: "full", ink: "", tank: false }),
@@ -570,7 +570,7 @@
   });
 
   // The Dealer — sells product (hangs out north of the armory)
-  makeNpc({
+  yield; makeNpc({
     pos: [14, 18], region: [10, 17, 12, 24], role: "dealer", speed: 2.0,
     prisonOutfit: "cap",
     tagText: "Dealer", tagColor: "#b07aff",
@@ -607,7 +607,7 @@
   // ai.js deals him into the car his heritage says, never by this list.
   // No colours anywhere: the same prison orange on everybody.
   const C = CBZ.prisonCars ? CBZ.prisonCars.IDX : { south: 0, black: 1, white: 2, paisa: 3, asian: 4, others: 5 };
-  [
+  for (const m of [
     // Southsiders: the old west corner (-22, 30)
     { name: "Chato", heritage: "latino", car: C.south, crewRole: "shotcaller", pos: [-24, 28], region: [-30, -17, 22, 37], speed: 2.0, personality: { greed: 0.42, nerve: 0.78, loyalty: 0.86, snitch: 0.18 } },
     { name: "Memo", heritage: "latino", car: C.south, crewRole: "collector", pos: [-19, 34], region: [-28, -12, 24, 43], speed: 2.35, personality: { greed: 0.78, nerve: 0.64, loyalty: 0.62, snitch: 0.24 } },
@@ -625,7 +625,7 @@
     { name: "Sonny Tran", heritage: "seasian", car: C.asian, crewRole: "shotcaller", pos: [-3, 46], region: [-8, 2, 42, 50], speed: 2.0, personality: { greed: 0.46, nerve: 0.72, loyalty: 0.90, snitch: 0.08 } },
     // Others (11, 45)
     { name: "Tavita", heritage: "islander", car: C.others, crewRole: "shotcaller", pos: [11, 45], region: [6, 16, 41, 50], speed: 1.7, personality: { greed: 0.34, nerve: 0.82, loyalty: 0.86, snitch: 0.10 } },
-  ].forEach((m) => makeNpc({
+  ]) { yield; makeNpc({
     pos: m.pos, region: m.region, role: m.crewRole === "runner" ? "thief" : "inmate", speed: m.speed,
     gang: m.car, crewRole: m.crewRole, personality: m.personality,
     skin: jump(m.heritage, m.name),
@@ -633,7 +633,7 @@
       name: m.name, pool: m.crewRole === "runner" ? "fenced" : "goods", offer: econ.pickOffer(m.crewRole === "runner" ? "fenced" : "goods"),
       crewRole: m.crewRole,
     },
-  }));
+  }); }
 
   /* ---------- the EXPANDED cast ----------
      A much bigger, more varied population spread across the original yard
@@ -740,7 +740,7 @@
       data: { name: "Twitch", pool: "fenced" } },
   ];
 
-  ROSTER.forEach((m) => makeNpc({
+  for (const m of ROSTER) { yield; makeNpc({
     pos: m.pos, region: m.box, role: m.role, speed: m.speed,
     gang: m.gang == null ? null : m.gang, forceNeutral: !!m.neutral,
     behavior: m.behavior, ratings: m.ratings, prisonOutfit: m.outfit || "inmate",
@@ -750,7 +750,7 @@
       pool: m.role === "thief" ? "fenced" : "goods",
       offer: econ.pickOffer(m.role === "thief" ? "fenced" : "goods"),
     },
-  }));
+  }); }
 
   /* ---------- the CROWD ----------
      A big procedural population on top of the named cast so the yard reads
@@ -779,7 +779,7 @@
   const CROWD = (typeof CBZ.JAIL_CROWD === "number" && CBZ.JAIL_CROWD_EXPLICIT) ? CBZ.JAIL_CROWD
     : (wing ? Math.min(24, Math.max(0, wing.houses - CBZ.npcs.length - wing.cells))   // the rest is the ambient rig's
             : ((typeof CBZ.JAIL_CROWD === "number") ? CBZ.JAIL_CROWD : 26));
-  (function spawnCrowd(count) {
+  yield* (function* spawnCrowd(count) {
     let s = 0x4a1f7b;
     const rr = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
     const BEH = ["defensive", "hothead", "opportunist", "pacifist", "predator", "bully", "protector", "unpredictable", "defensive", "pacifist"];
@@ -789,6 +789,7 @@
     // ambient tier's, with a day of their own (systems/unitb.js).
     const ZONES = [[-28, 28, -6, 50], [-42, 42, 56, 124]];
     for (let i = 0; i < count; i++) {
+      yield;
       const z = ZONES[rr() < 0.42 ? 0 : 1];
       let x = 0, zz = 0;
       // stood on floor, not in a wall or a table (each man used to take the one roll he got)

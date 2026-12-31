@@ -642,6 +642,7 @@
     return _rimMat;
   }
   function charMat(src) {
+    if (!src) return src;
     let out = charMats.get(src);
     if (out) return out;
     out = src && src.clone ? src.clone() : src;

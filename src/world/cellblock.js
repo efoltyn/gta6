@@ -177,7 +177,7 @@
   const CBZ = window.CBZ;
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
-  CBZ.definePrison("world/cellblock.js", function () {
+  CBZ.definePrison("world/cellblock.js", function* () {
   const { COL, DIM } = CBZ;
   /* ONE LIFT FOR THE WHOLE FILE. Every helper below places geometry against
      a floor at y = 0 — bunk tops, toilet bands, door colliders, lamp heights,
@@ -279,17 +279,17 @@
     }
     piece(at, b, 0, WH);
   }
-  northRun(-16, SG.x0);                                                        // west of the gap
-  northRun(SG.x1, 16);                                                         // east of the gap
+  yield; northRun(-16, SG.x0);                                                        // west of the gap
+  yield; northRun(SG.x1, 16);                                                         // east of the gap
   // the door HEAD: wall above the opening. Never solid — a full-height AABB
   // here would seal the doorway for every body in the game (systems/
   // actorcollide.js clamps NPCs with no vertical span, so a y-gated collider
   // still reads full height to them). It blocks LOS, which is all a lintel owes.
-  addBox((SG.x0 + SG.x1) / 2, (SG.h + WH) / 2, -44, SG.x1 - SG.x0, WH - SG.h, 1, WALL, { cast: false, blockLOS: true });
-  addBox(-16, WH / 2, -26, 1, WH, 36, WALL, { solid: true, blockLOS: true });  // west
-  addBox(16, WH / 2, -26, 1, WH, 36, WALL, { solid: true, blockLOS: true });   // east
-  addBox(-9.5, WH / 2, -8, 13, WH, 1, WALL, { solid: true, blockLOS: true });  // south-left  (door gap x[-3,3])
-  addBox(9.5, WH / 2, -8, 13, WH, 1, WALL, { solid: true, blockLOS: true });   // south-right
+  yield; addBox((SG.x0 + SG.x1) / 2, (SG.h + WH) / 2, -44, SG.x1 - SG.x0, WH - SG.h, 1, WALL, { cast: false, blockLOS: true });
+  yield; addBox(-16, WH / 2, -26, 1, WH, 36, WALL, { solid: true, blockLOS: true });  // west
+  yield; addBox(16, WH / 2, -26, 1, WH, 36, WALL, { solid: true, blockLOS: true });   // east
+  yield; addBox(-9.5, WH / 2, -8, 13, WH, 1, WALL, { solid: true, blockLOS: true });  // south-left  (door gap x[-3,3])
+  yield; addBox(9.5, WH / 2, -8, 13, WH, 1, WALL, { solid: true, blockLOS: true });   // south-right
 
   /* EVERY PROP IS EITHER USABLE OR IT GOES (owner: "random blocks, just very
      stupid stuff. Just leave an empty room if you want, or find a way to make
@@ -580,7 +580,7 @@
      as checking the floor, and this one was not on that list. It is now:
      the gate below asserts no cell contains the duty post. The west side has
      no such tenant, so B-5 stands and the wing sleeps 64. */
-  WEST_ROW.push({ kind: "cell", a: -14.00, b: -10.20, tag: "B-5" },
+  yield; WEST_ROW.push({ kind: "cell", a: -14.00, b: -10.20, tag: "B-5" },
     { kind: "wall", a: -10.20, b: -9.86 });
 
   const cells = [];
@@ -1676,7 +1676,7 @@
 
   // ---- NORTH ROW: doors face SOUTH (+z), cells 3.80 wide x 5.50 deep -------
   const NZ = (IZN + NFACE) / 2, NHZ = ND / 2;
-  for (const seg of NORTH_ROW) {
+  yield; for (const seg of NORTH_ROW) {
     const w = seg.b - seg.a, cx = (seg.a + seg.b) / 2;
     if (seg.kind === "wall") {
       sbox(cx, CH / 2, NZ, w, CH, ND, C_PART, { solid: true, blockLOS: true });
@@ -1693,7 +1693,7 @@
 
   // ---- WEST ROW: doors face EAST (+x) --------------------------------------
   const WX = (IX0 + WFACE) / 2, WHX = SD / 2;
-  for (const seg of WEST_ROW) {
+  yield; for (const seg of WEST_ROW) {
     const len = seg.b - seg.a, cz = (seg.a + seg.b) / 2;
     if (seg.kind === "wall") sbox(WX, CH / 2, cz, SD, CH, len, C_PART, { solid: true, blockLOS: true });
     else if (seg.kind === "cell") addCell(seg, { x: WX, z: cz, hx: WHX, hz: len / 2, dx: 1, dz: 0, faceX: WFACE, faceZ: cz });
@@ -1702,7 +1702,7 @@
 
   // ---- EAST ROW: doors face WEST (-x) --------------------------------------
   const EX = (IX1 + EFACE) / 2, EHX = SD / 2;
-  for (const seg of EAST_ROW) {
+  yield; for (const seg of EAST_ROW) {
     const len = seg.b - seg.a, cz = (seg.a + seg.b) / 2;
     if (seg.kind === "wall") sbox(EX, CH / 2, cz, SD, CH, len, C_PART, { solid: true, blockLOS: true });
     else if (seg.kind === "cell") addCell(seg, { x: EX, z: cz, hx: EHX, hz: len / 2, dx: -1, dz: 0, faceX: EFACE, faceZ: cz });
@@ -1753,7 +1753,7 @@
   }
 
   // ---- the cells, from the same tables ---------------------------------
-  for (const seg of NORTH_ROW) {
+  yield; for (const seg of NORTH_ROW) {
     const w = seg.b - seg.a, cx = (seg.a + seg.b) / 2;
     if (seg.kind === "cell") {
       addCell({ tag: "2A-" + seg.tag.split("-")[1] },
@@ -1765,7 +1765,7 @@
       // over the post: the tier's open landing, nothing but floor and rail
     }
   }
-  for (const seg of WEST_ROW) {
+  yield; for (const seg of WEST_ROW) {
     const len = seg.b - seg.a, cz = (seg.a + seg.b) / 2;
     if (seg.kind === "cell") {
       addCell({ tag: "2B-" + seg.tag.split("-")[1] },
@@ -1776,7 +1776,7 @@
       else tierBlank(WX, cz, len, SD, 1, 0);
     }
   }
-  for (const seg of EAST_ROW) {
+  yield; for (const seg of EAST_ROW) {
     const len = seg.b - seg.a, cz = (seg.a + seg.b) / 2;
     if (seg.kind === "cell") {
       addCell({ tag: "2C-" + seg.tag.split("-")[1] },
@@ -1790,10 +1790,10 @@
   // the four corners the rows leave open at ground level get a floor on the
   // tier: the two cross-aisle ends up north, the stair landings down south.
   const WEND = WEST_ROW[WEST_ROW.length - 1].b, EEND = EAST_ROW[EAST_ROW.length - 1].b;
-  tierSlab(IX0 - 0.5, WFACE, NFACE, WEST_ROW[0].a);
-  tierSlab(EFACE, IX1 + 0.5, NFACE, EAST_ROW[0].a);
-  tierSlab(IX0 - 0.5, WFACE, WEND, -8.0);
-  tierSlab(EFACE, IX1 + 0.5, EEND, -8.0);
+  yield; tierSlab(IX0 - 0.5, WFACE, NFACE, WEST_ROW[0].a);
+  yield; tierSlab(EFACE, IX1 + 0.5, NFACE, EAST_ROW[0].a);
+  yield; tierSlab(IX0 - 0.5, WFACE, WEND, -8.0);
+  yield; tierSlab(EFACE, IX1 + 0.5, EEND, -8.0);
 
   // ---- the gallery: a steel deck GW out from every cell front, its rail,
   //      and the brackets it hangs on. Colliders: the RAIL only, banded
@@ -1909,15 +1909,15 @@
   }
   // north gallery (in front of row A and across the post), then the sides
   const NG1 = NFACE + GW;
-  deckRun(WFACE, EFACE, NFACE, NG1, "x", 1);
-  deckRun(WFACE, WFACE + GW, NG1, SZ1, "z", 1);
-  deckRun(EFACE - GW, EFACE, NG1, SZ1, "z", -1);
-  railRun("x", WFACE + GW, EFACE - GW, 0, NG1);
-  railRun("z", NG1, SZ0, WFACE + GW, 0);
-  railRun("z", NG1, SZ0, EFACE - GW, 0);
-  for (const seg of NORTH_ROW) if (seg.kind === "wall") bracket((seg.a + seg.b) / 2, NFACE, 0, 1);
-  for (const seg of WEST_ROW) if (seg.kind === "wall") bracket(WFACE, (seg.a + seg.b) / 2, 1, 0);
-  for (const seg of EAST_ROW) if (seg.kind === "wall") bracket(EFACE, (seg.a + seg.b) / 2, -1, 0);
+  yield; deckRun(WFACE, EFACE, NFACE, NG1, "x", 1);
+  yield; deckRun(WFACE, WFACE + GW, NG1, SZ1, "z", 1);
+  yield; deckRun(EFACE - GW, EFACE, NG1, SZ1, "z", -1);
+  yield; railRun("x", WFACE + GW, EFACE - GW, 0, NG1);
+  yield; railRun("z", NG1, SZ0, WFACE + GW, 0);
+  yield; railRun("z", NG1, SZ0, EFACE - GW, 0);
+  yield; for (const seg of NORTH_ROW) if (seg.kind === "wall") bracket((seg.a + seg.b) / 2, NFACE, 0, 1);
+  yield; for (const seg of WEST_ROW) if (seg.kind === "wall") bracket(WFACE, (seg.a + seg.b) / 2, 1, 0);
+  yield; for (const seg of EAST_ROW) if (seg.kind === "wall") bracket(EFACE, (seg.a + seg.b) / 2, -1, 0);
 
   // ---- the stairs: one open flight per side along the south wall, from
   //      |x| = STAIR_X0 on the floor up to the gallery's end, landing on the
@@ -1998,9 +1998,9 @@
       if (f) { for (const c of f.cols) mine.push(c); if (f.link) stairLinks.push(f.link); }
     }
   }
-  stair(-1); stair(1);
-  mergedMesh(gal, C_DARK, false);
-  mergedMesh(dk, 0x5d656f, false);
+  yield; stair(-1); stair(1);
+  yield; mergedMesh(gal, C_DARK, false);
+  yield; mergedMesh(dk, 0x5d656f, false);
 
   // ---- what a body stands on up there: the walkway and every upper floor.
   //      A record per band; groundAt only offers it within a step of the
@@ -2012,7 +2012,7 @@
     { minX: EFACE - GW, maxX: IX1, minZ: NFACE, maxZ: SZ1, top: FY },
     { minX: IX0, maxX: IX1, minZ: IZN, maxZ: NG1, top: FY }];
   (CBZ.platforms || (CBZ.platforms = [])).push(tierWalk[0], tierWalk[1], tierWalk[2]);
-  if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
+  yield; if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
 
   /* ==========================================================
      6. THE ALCOVES — the three breaks in the cell line, each of them a
@@ -2459,15 +2459,15 @@
   // the walkway's edge — a deck with cell fronts down one side and dark
   // concrete down the other is where a wing goes dark. interactions.js's
   // breaker owns all of them through the mirror below.
-  lamps.push(cageLamp(0, -37.5), cageLamp(0, -22.5), cageLamp(0, -15));
-  lamps.push(cageLamp(-9.6, -22.5), cageLamp(9.6, -22.5), cageLamp(-9.6, -30), cageLamp(9.6, -30));
+  yield; lamps.push(cageLamp(0, -37.5), cageLamp(0, -22.5), cageLamp(0, -15));
+  yield; lamps.push(cageLamp(-9.6, -22.5), cageLamp(9.6, -22.5), cageLamp(-9.6, -30), cageLamp(9.6, -30));
 
   const RACKS = buildRacks();
 
   // everything the wing dressed is built: one mesh for the small stuff, one
   // for the window glass
-  flushDress();
-  flushGlass();
+  yield; flushDress();
+  yield; flushGlass();
 
   /* ==========================================================
      8. THE DOOR — jail.js's setDoor, ported. The collider and the visual
@@ -2713,7 +2713,7 @@
      of release pad covers the cell and its aisle and nothing else.
      Not reversible-proof by luck either: a man who shuts himself in can shut
      it open again, because the credential is the same both ways. */
-  for (let i = 0; i < cells.length; i++) {
+  yield; for (let i = 0; i < cells.length; i++) {
     (function (c) {
       if (!c.doorCol || !c.bars || !c.leafClosed) return;
       (CBZ._prisonDoorSpecs || (CBZ._prisonDoorSpecs = [])).push(c._spec = {
@@ -2766,7 +2766,7 @@
      off the charge (CBZ.breachBlowOut). A blown front stays open for the run;
      a new run re-hangs the leaf and sweeps its pieces. Open fronts are not
      targets (there is nothing across the opening to blow). */
-  if (CBZ.registerBreachTarget) {
+  yield; if (CBZ.registerBreachTarget) {
     for (let i = 0; i < cells.length; i++) {
       (function (c) {
         if (!c.doorCol || !c.bars || !c.leafClosed) return;
@@ -2991,15 +2991,15 @@
   // PLAYER's cell in particular must never be shut at boot: state.js and
   // capture.js both drop the player at CBZ.SPAWN with no door handling of
   // their own. Schedules/lockdowns are somebody else's call (setDoor is theirs).
-  buildBolts();
-  for (let i = 0; i < cells.length; i++) {
+  yield; buildBolts();
+  yield; for (let i = 0; i < cells.length; i++) {
     const c = cells[i];
     c.locked = false; c.slideT = 1;
     // …except the tier, which is shut from the first frame and stays shut
     if (c.tier) setDoor(c, true);
     snapLeaf(c);
   }
-  resetRacks();
+  yield; resetRacks();
 
   /* ==========================================================
      9. INMATES. The wing does not mint a character system: it asks
@@ -3035,8 +3035,8 @@
   const order = groundCells.filter(function (c) { return !c.player; })
     .map(function (c) { return { c: c, h: h01(c.x, c.z, 4211) }; })
     .sort(function (a, b) { return a.h - b.h; });
-  for (let i = 0; i < order.length; i++) order[i].c.vacant = i < EMPTY_WANTED;
-  if (playerCell) { playerCell.vacant = true; playerCell.owner = "player"; }
+  yield; for (let i = 0; i < order.length; i++) order[i].c.vacant = i < EMPTY_WANTED;
+  yield; if (playerCell) { playerCell.vacant = true; playerCell.owner = "player"; }
 
   // Where in the cell an occupant lives, and what they are doing there. The
   // choice is a POSITION HASH, so the same cell always holds the same kind of
@@ -3620,13 +3620,13 @@
 
   // pass one: BEFORE entities/npc.js's order-22 mover, so the step it takes is
   // a step toward somewhere this file will let him stand.
-  CBZ.onUpdate(21.9, function (dt) {
+  yield; CBZ.onUpdate(21.9, function (dt) {
     const g = CBZ.game;
     if (!g || g.mode !== "escape" || !cast || !postV2()) return;
     leashPass(dt, true);
   });
 
-  CBZ.onUpdate(22.6, function (dt) {
+  yield; CBZ.onUpdate(22.6, function (dt) {
     const g = CBZ.game;
     if (!g || g.mode !== "escape") return;
 

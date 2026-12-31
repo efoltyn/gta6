@@ -239,8 +239,9 @@
     if (CBZ.farStand && CBZ.farStand.queue.length && ms < 8000) return false;      // (the mountains five kilometres off: world/far_stand.js)
     // (into a room too: with only what was ahead of him ready, a guest who turned round saw drivers and no cars for three seconds. Twelve at the most there)
     if (!cardAll && ms < (intoRoom() ? 12000 : 25000)) return false;
+    // (and what he has in his hands: the jacket on his own arm came a second after the gun it holds)
+    if (!aheadDone && ms <= (intoRoom() ? 14000 : 32000)) return false;
     if (intoRoom()) return true;
-    if (!aheadDone && ms <= 32000) return false;
     // (all is there; what the first minute will ask for may take two seconds more: core/programbook.js)
     if (!CBZ.programBook || !CBZ.programBook.busy()) return true;
     if (!(bookAt >= 0) || bookAt > ms) bookAt = ms;
