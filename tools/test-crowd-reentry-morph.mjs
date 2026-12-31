@@ -27,7 +27,7 @@ assert.equal(T.REVISION, '187');
 function extract(source, helper) {
   const said = source.indexOf('"morphTargetsTexture"');
   const start = source.lastIndexOf('={base:null,shift:null,view:null,bits:null};', said);
-  const tail = /return\{update:\w+\}\}/g;
+  const tail = /return\{(?:forget:function\([^)]*\)\{[^}]*\},)?update:\w+\}\}/g;
   tail.lastIndex = said;
   const last = tail.exec(source);
   assert.ok(said > 0 && start > 0 && last, 'expected Three morph upload code');

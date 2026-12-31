@@ -233,10 +233,15 @@
   const lastY = MOBILE_BLOB ? new Float32Array(CAP).fill(NaN) : null;
   let _blobFrame = 0;
 
+  // (six lists went to the card again in every picture, whoever stood still: a list goes when somebody on it lies elsewhere)
+  function put(M, s, m) {
+    const a = M.instanceMatrix.array, e = m.elements, o = s * 16;
+    for (let k = 0; k < 16; k++) if (a[o + k] !== Math.fround(e[k])) { M.setMatrixAt(s, m); M.instanceMatrix.needsUpdate = true; return; }
+  }
   function release(s) {
     owner[s] = null;
     if (MOBILE_BLOB) { lastX[s] = NaN; lastZ[s] = NaN; lastY[s] = NaN; }
-    mesh.setMatrixAt(s, HIDE); for (const M of [carMesh, manMesh, castMesh, carCast, carStand]) if (M) { M.setMatrixAt(s, HIDE); M.instanceMatrix.needsUpdate = true; }
+    put(mesh, s, HIDE); for (const M of [carMesh, manMesh, castMesh, carCast, carStand]) if (M) put(M, s, HIDE);
     free[freeTop++] = s;
   }
   function freeAll() {
@@ -245,17 +250,16 @@
     for (let s = 0; s < CAP; s++) {
       owner[s] = null;
       if (MOBILE_BLOB) { lastX[s] = NaN; lastZ[s] = NaN; lastY[s] = NaN; }
-      mesh.setMatrixAt(s, HIDE); for (const M of [carMesh, manMesh, castMesh, carCast, carStand]) if (M) M.setMatrixAt(s, HIDE); free[freeTop++] = s;
+      put(mesh, s, HIDE); for (const M of [carMesh, manMesh, castMesh, carCast, carStand]) if (M) put(M, s, HIDE); free[freeTop++] = s;
     }
     loose.length = 0;
-    mesh.instanceMatrix.needsUpdate = true; for (const M of [carMesh, manMesh, castMesh, carCast, carStand]) if (M) M.instanceMatrix.needsUpdate = true;
   }
   // does this record already hold a slot? (stale _blobSlot stamps are fine —
   // the owner[] check is the source of truth)
   function has(o) { const s = o._blobSlot; return s != null && s >= 0 && s < CAP && owner[s] === o; }
   function acquire(o, k) {
     const s = free[--freeTop];
-    owner[s] = o; kind[s] = k; o._blobSlot = s; px[s] = pz[s] = NaN; stood[s] = 0; laid[s] = 0;
+    owner[s] = o; kind[s] = k; o._blobSlot = s; px[s] = pz[s] = NaN; stood[s] = 0; laid[s] = 0; if (carCast) carCast.geometry.attributes.aDark.needsUpdate = true;
   }
   // a rig worth a blob: parented + visible + actually ON the ground.
   // Dead peds KEEP theirs (the corpse smear) until medics cull the body.
@@ -374,7 +378,7 @@
         const surfY = blobGroundY(x, z, oy, o.group);
         const overWater = !!(CBZ.cityWaterAt && CBZ.cityWaterAt(x, z) && surfY <= 0.25);
         const lift = Math.max(0, oy - surfY);
-        if (overWater || lift > 4.5) { for (const M of [mesh, carMesh, carCast, carStand]) if (M) M.setMatrixAt(s, HIDE); continue; }
+        if (overWater || lift > 4.5) { for (const M of [mesh, carMesh, carCast, carStand]) if (M) put(M, s, HIDE); continue; }
         const airScale = lift > 0.25 ? Math.max(0.25, 1 - (lift - 0.25) / 4.25) : 1;
         const dims = o.dims, C = o._crash, h = o.heading != null ? o.heading : o.group.rotation.y || 0;
         let W = (dims && dims.width) || 2.2, L = (dims && dims.length) || 4.5;
@@ -385,15 +389,15 @@
         }
         const M = carMesh || mesh, big = carMesh ? 1.16 : 1.06;
         setOrientedBlob(x, surfY + 0.045, z, h, W * big * airScale, L * (carMesh ? 1.05 : 1.02) * airScale, oy, o.group);
-        M.setMatrixAt(s, dum.matrix); if (carMesh) mesh.setMatrixAt(s, HIDE);
+        put(M, s, dum.matrix); if (carMesh) put(mesh, s, HIDE);
         if (carCast) {
           const H = ((dims && dims.height) || 1.5), stands = map && stood[s] > STAND_T, k = Math.min(3, _cast.z / 1.78) * H, fx = _cast.x * k, fz = _cast.y * k, sh = Math.sin(h), ch = Math.cos(h);
-          laid[s] = stands ? Math.max(0, laid[s] - dt * 3) : Math.min(airScale, laid[s] + dt * 3); carCast.geometry.attributes.aDark.needsUpdate = true;
+          const dark = laid[s]; laid[s] = stands ? Math.max(0, laid[s] - dt * 3) : Math.min(airScale, laid[s] + dt * 3); if (laid[s] !== dark) carCast.geometry.attributes.aDark.needsUpdate = true;
           if (laid[s] > 0.01 && _cast.w > 0.02) {
             carBox.setXYZW(s, W / 2, L / 2, fx * ch - fz * sh, fx * sh + fz * ch); carBox.needsUpdate = true;
-            dum.position.set(x + _cast.x * lift * _cast.z / 1.78, surfY + 0.05, z + _cast.y * lift * _cast.z / 1.78); dum.scale.set(1, 1, 1); dum.updateMatrix(); carCast.setMatrixAt(s, dum.matrix);
-          } else carCast.setMatrixAt(s, HIDE);
-          if (stands) { dum.position.set(x, oy > surfY ? oy : surfY, z); dum.quaternion.copy(_qTilt).multiply(_qYaw); dum.scale.set(W, H, L); dum.updateMatrix(); carStand.setMatrixAt(s, dum.matrix); } else carStand.setMatrixAt(s, HIDE);
+            dum.position.set(x + _cast.x * lift * _cast.z / 1.78, surfY + 0.05, z + _cast.y * lift * _cast.z / 1.78); dum.scale.set(1, 1, 1); dum.updateMatrix(); put(carCast, s, dum.matrix);
+          } else put(carCast, s, HIDE);
+          if (stands) { dum.position.set(x, oy > surfY ? oy : surfY, z); dum.quaternion.copy(_qTilt).multiply(_qYaw); dum.scale.set(W, H, L); dum.updateMatrix(); put(carStand, s, dum.matrix); } else put(carStand, s, HIDE);
         }
         continue;
       }
@@ -403,7 +407,7 @@
       const raisedBed = !!(bed && (bed.top != null ? (bed.top - (bed.y || 0)) > 0.14 : false));
       const bfBed = !!(o._bf && o._bf.on && o._bf.bedTop);
       if (raisedBed || bfBed || o._propSeat || (o.char && o.char.sitting)) {
-        mesh.setMatrixAt(s, HIDE); if (manMesh) { manMesh.setMatrixAt(s, HIDE); castMesh.setMatrixAt(s, HIDE); }
+        put(mesh, s, HIDE); if (manMesh) { put(manMesh, s, HIDE); put(castMesh, s, HIDE); }
         continue;
       }
 
@@ -432,7 +436,7 @@
       const overWater = !!(CBZ.cityWaterAt && CBZ.cityWaterAt(x, z) && surfY <= 0.25);
       const lift = Math.max(0, oy - surfY);
       if (overWater || lift > 4.5) {
-        mesh.setMatrixAt(s, HIDE); if (manMesh) { manMesh.setMatrixAt(s, HIDE); castMesh.setMatrixAt(s, HIDE); }
+        put(mesh, s, HIDE); if (manMesh) { put(manMesh, s, HIDE); put(castMesh, s, HIDE); }
         continue;
       }
       const airScale = lift > 0.25 ? Math.max(0.25, 1 - (lift - 0.25) / 4.25) : 1;
@@ -450,19 +454,18 @@
         sx = ss; sy = ss * 0.94;
       }
       setOrientedBlob(x, surfY + gyOff, z, yaw, sx, sy, oy);
-      const M1 = manMesh && !isPropLie ? manMesh : mesh; M1.setMatrixAt(s, dum.matrix); if (manMesh) (M1 === manMesh ? mesh : manMesh).setMatrixAt(s, HIDE);
+      const M1 = manMesh && !isPropLie ? manMesh : mesh; put(M1, s, dum.matrix); if (manMesh) put(M1 === manMesh ? mesh : manMesh, s, HIDE);
       if (castMesh) {
-        if (isLying || lift > 1.2 || !(_cast.w > 0.02)) castMesh.setMatrixAt(s, HIDE);
-        else { const n = o.child ? 0.7 : 1, L = _cast.z * n; setOrientedBlob(x + _cast.x * L * 0.5, surfY + gyOff + 0.002, z + _cast.y * L * 0.5, Math.atan2(-_cast.x, -_cast.y), CAST_W * n, L, oy); castMesh.setMatrixAt(s, dum.matrix); }
+        if (isLying || lift > 1.2 || !(_cast.w > 0.02)) put(castMesh, s, HIDE);
+        else { const n = o.child ? 0.7 : 1, L = _cast.z * n; setOrientedBlob(x + _cast.x * L * 0.5, surfY + gyOff + 0.002, z + _cast.y * L * 0.5, Math.atan2(-_cast.x, -_cast.y), CAST_W * n, L, oy); put(castMesh, s, dum.matrix); }
       }
     }
     for (const q of loose) {
       if (q.slot < 0) { if (!freeTop) continue; q.slot = free[--freeTop]; owner[q.slot] = q; kind[q.slot] = 3; }
       if (q.obj && q.obj.parent) { q.x = q.obj.position.x; q.y = q.obj.position.y; q.z = q.obj.position.z; q.at = true; } else q.obj = null;
-      const gy = q.at ? blobGroundY(q.x, q.z, q.y) : 0, up = q.y - gy; if (!q.at || up > 2.5) { (carMesh || mesh).setMatrixAt(q.slot, HIDE); continue; }
-      const k = q.r * 2.3 * Math.max(0.5, 1 - Math.max(0, up - q.r) * 0.3); setOrientedBlob(q.x, gy + 0.045, q.z, 0, k, k, q.y); (carMesh || mesh).setMatrixAt(q.slot, dum.matrix);
+      const gy = q.at ? blobGroundY(q.x, q.z, q.y) : 0, up = q.y - gy; if (!q.at || up > 2.5) { put(carMesh || mesh, q.slot, HIDE); continue; }
+      const k = q.r * 2.3 * Math.max(0.5, 1 - Math.max(0, up - q.r) * 0.3); setOrientedBlob(q.x, gy + 0.045, q.z, 0, k, k, q.y); put(carMesh || mesh, q.slot, dum.matrix);
     }
-    mesh.instanceMatrix.needsUpdate = true; for (const M of [carMesh, manMesh, castMesh, carCast, carStand]) if (M) M.instanceMatrix.needsUpdate = true;
     if (settled && CBZ.requestShadowUpdate) CBZ.requestShadowUpdate(false);      // let the normal throttled shadow cadence refresh without forced stalls
   }
 

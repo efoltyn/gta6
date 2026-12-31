@@ -562,7 +562,7 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
     "\t\tgetWireframeAttribute: getWireframeAttribute,\n\n\t\tforget: destroyGeometry,\n\n\t\tdispose: dispose", 1, "card: forget a shape"],
   ["build/three.module.js",
     "\t\t\tobjects = new WebGLObjects( _gl, geometries, attributes, bindingStates, info );",
-    "\t\t\tobjects = new WebGLObjects( _gl, geometries, attributes, bindingStates, info );\n\t\t\tattributes.cbz.forget = geometries.forget; attributes.cbz.loose = bindingStates.releaseStatesOfObject; attributes.cbz.remove = attributes.remove;", 1, "card: the hands"],
+    "\t\t\tobjects = new WebGLObjects( _gl, geometries, attributes, bindingStates, info );\n\t\t\tattributes.cbz.forget = ( geometry ) => { geometries.forget( geometry ); morphtargets.forget( geometry ); }; attributes.cbz.rest = ( shape, picture ) => { for ( const g of geometries.all() ) if ( shape( g ) ) attributes.cbz.forget( g ); textures.rest( picture ); }; attributes.cbz.loose = bindingStates.releaseStatesOfObject; attributes.cbz.remove = attributes.remove;", 1, "card: the hands"],
   // (_cbzNoDraw / _cbzFar / __cbzPack applied inside projectObject patch above)
   // ...and in the SHADOW pass, which walks the scene itself and never goes
   // through projectObject. A packed geometry (its arrays put away by the
@@ -970,6 +970,49 @@ function WebGLGeometries( gl, attributes, info, bindingStates ) {`, 1, "scope GL
     return ["build/three.module.js", "function " + name + "( event ) {",
       "const " + name + " = _cbzScopedDispose( " + gl + ", _" + name + " );\n\tfunction _" + name + "( event ) {", 1, "scope " + name];
   }),
+  // ---- THREE SMALL NUMBERS TAKE THE ROOM OF FOUR ON THE CARD ------------------
+  // A normal or a colour of three bytes (or three half words) lies at a step Metal does not take: its steps are
+  // whole words. ANGLE, which is WebGL on every Apple device, then keeps ANOTHER buffer beside the one it was sent,
+  // four numbers a corner, and fills it on the card again whenever the first is written (VertexArrayMtl.mm,
+  // kVertexAttribBufferStrideAlignment). So these buffers lay there twice, 7 MB of a street too much. They are sent
+  // four a corner now, the fourth a nought nobody reads (the pointer still says three), and there is one of each.
+  // Positions of three half words are left as they are: core/batch.js cuts pieces out of them where they lie.
+  // `wide` in three's own record of a buffer says so to whoever reads one back (core/batch.js tight).
+  ["build/three.module.js",
+    "function WebGLAttributes( gl ) {\n",
+    "const _cbzWideRoom = new ArrayBuffer( 131072 );\nfunction _cbzIsWide( attribute, array ) { return attribute.itemSize === 3 && ! attribute._cbzRoom && array.length % 3 === 0 && ( array instanceof Int8Array || array instanceof Uint8Array || array instanceof Uint8ClampedArray || array instanceof Uint16Array ); }\nfunction _cbzSendWide( gl, target, array, from, count ) { // corners\n\n\tconst B = array.BYTES_PER_ELEMENT, S = new array.constructor( _cbzWideRoom ), room = S.length >> 2;\n\tfor ( let a = from, end = from + count; a < end; a += room ) {\n\n\t\tconst n = Math.min( room, end - a );\n\t\tfor ( let i = 0, s = a * 3, d = 0; i < n; i ++, s += 3, d += 4 ) { S[ d ] = array[ s ]; S[ d + 1 ] = array[ s + 1 ]; S[ d + 2 ] = array[ s + 2 ]; S[ d + 3 ] = 0; }\n\t\tgl.bufferSubData( target, a * 4 * B, S, 0, n * 4 );\n\n\t}\n\n}\nfunction WebGLAttributes( gl ) {\n", 1, "three small numbers: sent as four"],
+  ["build/three.module.js",
+    "\t\tgl.bufferData( bufferType, array, usage );\n",
+    "\t\tconst wide = _cbzIsWide( attribute, array ) ? 4 : 0;\n\t\tif ( wide !== 0 ) { gl.bufferData( bufferType, size / 3 * 4, usage ); _cbzSendWide( gl, bufferType, array, 0, array.length / 3 ); } else gl.bufferData( bufferType, array, usage );\n", 1, "three small numbers: a new buffer"],
+  ["build/three.module.js",
+    "\t\t\tversion: attribute.version,\n\t\t\tsize: size\n",
+    "\t\t\tversion: attribute.version,\n\t\t\twide: wide,\n\t\t\tsize: size\n", 1, "three small numbers: said in the record"],
+  ["build/three.module.js",
+    "\t\t\t// Not using update ranges\n\t\t\tgl.bufferSubData( bufferType, 0, array );\n",
+    "\t\t\t// Not using update ranges\n\t\t\tif ( _cbzIsWide( attribute, array ) ) _cbzSendWide( gl, bufferType, array, 0, array.length / 3 ); else gl.bufferSubData( bufferType, 0, array );\n", 1, "three small numbers: written again"],
+  ["build/three.module.js",
+    "\t\t\t\tgl.bufferSubData( bufferType, range.start * array.BYTES_PER_ELEMENT,\n\t\t\t\t\tarray, range.start, range.count );\n",
+    "\t\t\t\tif ( _cbzIsWide( attribute, array ) ) { const c = Math.floor( range.start / 3 ); _cbzSendWide( gl, bufferType, array, c, Math.min( array.length / 3, Math.ceil( ( range.start + range.count ) / 3 ) ) - c ); } else gl.bufferSubData( bufferType, range.start * array.BYTES_PER_ELEMENT,\n\t\t\t\t\tarray, range.start, range.count );\n", 1, "three small numbers: a piece written again"],
+  ["build/three.module.js",
+    "\t\t\t\t\t\t\t\tsize * bytesPerElement,\n",
+    "\t\t\t\t\t\t\t\t( attribute.wide || size ) * bytesPerElement,\n", 1, "three small numbers: the step"],
+  // ---- A SHAPE THAT IS FORGOTTEN TAKES ITS FACES WITH IT -----------------------
+  // K.forget( geometry ) takes the buffers of a shape nobody sees off this card (core/heldpack.js retire). The picture of
+  // its morph targets, eight faces of a head and larger than the head itself, stayed until the shape was disposed of.
+  // K.rest( shape, picture ) takes everything the two say yes to off THIS renderer's card, and no other's, with its
+  // programs left as they are: a photographer who has nobody before him (CBZ.boothRests, core/heldpack.js).
+  ["build/three.module.js",
+    "\t\t\tgeometry.addEventListener( 'dispose', disposeTexture );\n",
+    "\t\t\tgeometry.addEventListener( 'dispose', disposeTexture );\n\t\t\tentry.gone = disposeTexture;\n", 1, "morph targets: how it goes"],
+  ["build/three.module.js",
+    "\t\tprogram.getUniforms().setValue( gl, 'morphTargetsTextureSize', entry.size );\n\n\t}\n\n\treturn {\n\n",
+    "\t\tprogram.getUniforms().setValue( gl, 'morphTargetsTextureSize', entry.size );\n\n\t}\n\n\treturn {\n\n\t\tforget: function ( geometry ) { const entry = morphTextures.get( geometry ); if ( entry !== undefined ) entry.gone(); },\n", 1, "morph targets: forgotten"],
+  ["build/three.module.js",
+    "\tthis.setupDepthRenderbuffer = setupDepthRenderbuffer;\n",
+    "\tthis.setupDepthRenderbuffer = setupDepthRenderbuffer;\n\tthis.rest = function ( may ) { for ( const ref of Array.from( _tracked ) ) { const t = ref.deref(); if ( t !== undefined && t.isTexture === true && t.isRenderTargetTexture !== true && may( t ) ) destroyTexture( t ); } }; // CBZ: off this card alone\n", 1, "textures: forgotten"],
+  ["build/three.module.js",
+    "\t\tgetWireframeAttribute: getWireframeAttribute,\n\n\t\tforget: destroyGeometry,\n",
+    "\t\tgetWireframeAttribute: getWireframeAttribute,\n\n\t\tforget: destroyGeometry,\n\t\tall: () => Object.values( geometries ).map( ( ref ) => ref.deref() ).filter( ( g ) => g !== undefined ),\n", 1, "shapes: who is on this card"],
 ];
 
 function applyPatches(file, text) {

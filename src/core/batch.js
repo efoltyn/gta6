@@ -138,17 +138,25 @@
      buffers into JS (COPY_READ_BUFFER: never disturbs a vertex array
      object's bindings), packing them (core/citystream.js), then disposing.
      Returns true when every attribute and the index are JS arrays again. */
+  /* (a normal or a colour of three small numbers lies on the card four to a corner: tools/three/build.mjs. onCard(b, a): how many
+     numbers that is; tight(b, d): what was read, three to a corner again) */
+  const onCard = (b, a) => a.count * (b.wide || a.itemSize);
+  function tight(b, d) {
+    if (!b.wide) return d; const n = d.length / 4, t = new d.constructor(n * 3);
+    for (let i = 0, s = 0, o = 0; i < n; i++, s += 4, o += 3) { t[o] = d[s]; t[o + 1] = d[s + 1]; t[o + 2] = d[s + 2]; }
+    return t;
+  }
   function readBack(attr, gl) {
     const M = self.__cbzGLAttr, K = M && M.get(gl), b = K && K.get(attr);
     if (!b || !b.buffer) return false;
-    const n = attr.count * attr.itemSize;
+    const n = onCard(b, attr);
     const T = b.type === 5126 ? Float32Array : b.type === 5125 ? Uint32Array : b.type === 5123 || b.type === 5131 ? Uint16Array : b.type === 5121 ? Uint8Array : b.type === 5120 ? Int8Array : b.type === 5122 ? Int16Array : null;
     if (!T) return false;
     const dst = new T(n);
     gl.bindBuffer(gl.COPY_READ_BUFFER, b.buffer);
     gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, dst);
     gl.bindBuffer(gl.COPY_READ_BUFFER, null);
-    attr.array = dst;
+    attr.array = tight(b, dst);
     return true;
   }
   // Quantized normalized Int16 positions live in [-1, 1] local space;
@@ -182,7 +190,7 @@
       const L = []; for (const k in g.attributes) if (awayNow(g.attributes[k])) L.push(g.attributes[k]); if (awayNow(g.index)) L.push(g.index);
       for (const a of L) {
         const b = K.get(a), T = b && b.buffer && ({ 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5131: Uint16Array, 5121: Uint8Array, 5120: Int8Array, 5122: Int16Array })[b.type]; if (!T) continue;
-        const n = a.count * a.itemSize;
+        const n = onCard(b, a);
         /* AN INDEX IS READ WHERE IT LIES, when the fence has passed. WebGL keeps index buffers and all others apart: copied into
            a plain buffer it is refused with an error nobody reads, and the noughts of the empty copy came back as the index:
            every triangle of a street's mouldings and rooms was one corner three times over, and a struck house stood there as a
@@ -211,7 +219,7 @@
         const d = new q.T(q.n); gl.bindBuffer(gl.COPY_READ_BUFFER, q.buf || b.buffer); gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, d); gl.bindBuffer(gl.COPY_READ_BUFFER, null);
         // (what came back is looked at: an index or a shape of nothing but noughts did not come, and is asked for as ever)
         if ((q.a === q.g.index || q.a === q.g.attributes.position) && d.length > 9) { let z = 0; while (z < d.length && !d[z]) z++; if (z >= d.length) continue; }
-        q.a.array = d; if (q.a === q.g.attributes.position) wideAgain(q.a);
+        q.a.array = tight(b, d); if (q.a === q.g.attributes.position) wideAgain(q.a);
         let e = got.find(function (x) { return x[0] === q.g; }); if (!e) got.push(e = [q.g, []]); e[1].push(q.a);
         if ((bytes += d.byteLength) > 1e6) { bytes = 0; yield; }
       }
@@ -264,12 +272,12 @@
     const T = b.type === 5126 ? Float32Array : b.type === 5125 ? Uint32Array : b.type === 5123 || b.type === 5131 ? Uint16Array : b.type === 5121 ? Uint8Array : b.type === 5120 ? Int8Array : b.type === 5122 ? Int16Array : null;
     if (!T) return null;
     const t0 = performance.now();
-    const dst = new T(a.count * a.itemSize);
+    const dst = new T(onCard(b, a));
     gl.bindBuffer(gl.COPY_READ_BUFFER, b.buffer);
     gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, dst);
     gl.bindBuffer(gl.COPY_READ_BUFFER, null);
     GO.reads++; GO.readMB += dst.byteLength / 1048576; GO.readMs += performance.now() - t0;
-    return dst;
+    return tight(b, dst);
   }
   // (shared accessors, never a closure per attribute: see world/island_shops.js vendorOfPost)
   const GO_ARRAY = {
@@ -386,7 +394,7 @@
       const b = K && K.get(a); if (!b || !b.buffer) return false;
       const T = b.type === 5126 ? Float32Array : b.type === 5125 ? Uint32Array : b.type === 5123 || b.type === 5131 ? Uint16Array : b.type === 5121 ? Uint8Array : b.type === 5120 ? Int8Array : b.type === 5122 ? Int16Array : null;
       if (!T) return false;
-      parts.push({ a: a, buf: b.buffer, dst: new T(a.count * a.itemSize), off: 0 });
+      parts.push({ a: a, b: b, buf: b.buffer, dst: new T(onCard(b, a)), off: 0 });
       return true;
     };
     for (const k in g.attributes) if (!add(g.attributes[k])) return null;
@@ -467,7 +475,7 @@
     if (cur.p >= cur.parts.length) {
       if (!cameBack(cur, gl)) { RB.wrong = (RB.wrong || 0) + 1; cur = null; skip(it); return; }
       for (const P of cur.parts) {
-        P.a.array = P.dst;
+        P.a.array = tight(P.b, P.dst);
         if (P.a.normalized && P.dst instanceof Int16Array) P.a._normalizationScale = 32767;
       }
       RB.done++;
