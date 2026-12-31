@@ -189,8 +189,7 @@
   const talk = online.lastChild, invite = document.getElementById("netInvite");
   let copiedUntil = 0;
   for (const ev of ["pointerdown","touchstart","mousedown"]) invite.addEventListener(ev, e => e.stopPropagation());
-  invite.addEventListener("click", async function (e) {
-    e.stopPropagation();
+  async function copyInvite() {
     invite.blur();
     if (!net.active || !validCode(code) || KIND !== "room") return;
     const url = inviteLink();
@@ -202,14 +201,28 @@
     } catch (_) {
       window.prompt("Copy invite link", url);
     }
-  });
+  }
+  invite.addEventListener("click", function (e) { e.stopPropagation(); copyInvite(); });
+  // A locked pointer delivers even clicks over the HUD to the canvas.
+  // Keep normal copy behavior for selected text and every editable field.
+  const copyKeys = /Mac/.test(navigator.platform || "") ? "⌘C" : "Ctrl+C";
+  document.addEventListener("pointerlockchange", refreshOnline);
+  document.addEventListener("keydown", function (e) {
+    if (!net.active || KIND !== "room" || !validCode(code) || g.state !== "playing" ||
+        !document.pointerLockElement || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey ||
+        e.repeat || e.code !== "KeyC" || e.target?.isContentEditable ||
+        /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName) || window.getSelection?.()?.toString()) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    copyInvite();
+  }, true);
   function refreshOnline() {
     online.style.display = net.active ? "flex" : "none";
     if (!net.active) return;
     const shareable = KIND === "room" && validCode(code);
     invite.hidden = !shareable;
     if (shareable) {
-      invite.textContent = copiedUntil > performance.now() ? "Copied" : code + " · Copy link";
+      invite.textContent = copiedUntil > performance.now() ? "Copied" : code + " · Copy link" + (document.pointerLockElement ? " " + copyKeys : "");
       invite.setAttribute("aria-label", "Copy invite link for room " + code);
     }
     online.firstChild.textContent = (code && !shareable ? code + "  " : "") + (net.players.size + 1) + (net.players.size ? " players" : " player");

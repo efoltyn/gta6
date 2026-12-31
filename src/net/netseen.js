@@ -180,8 +180,13 @@
       if (!o.quiet && !o.noDamage && !(name === "cityExplosion" && o._impact)) {
         const y = a.y == null ? -999 : a.y;
         const path = o.replay && net.isHost() ? o.replay : null;
+        // Multiple peers can independently observe one wreck catching fire.
+        // Keep the spatial deduplication for wrecks, while giving separate
+        // projectiles their own sequence even if they hit the same point.
+        const wreck = a.k === "carcook" || a.k === "crashAirliner" || a.k === "crashSmall" ||
+          a.k === "crashJet" || (a.k === "tank" && !o.byPlayer && o.dirx == null && o.dirz == null);
         const seq = path ? (path._netSeq ||= ++shotSeq) :
-          name === "detonate" && CBZ.structure?.surfaceContact ? ++shotSeq : undefined;
+          name === "detonate" && !wreck && CBZ.structure?.surfaceContact ? ++shotSeq : undefined;
         if (!known(seq ? "round:"+net.id+":"+seq : a.k, a.x, y, a.z)) {
           const q = {}; for (const k of KEEP) if (typeof o[k] === "number" ? isFinite(o[k]) : typeof o[k] === "string" || o[k] === true) q[k] = typeof o[k] === "number" ? Math.round(o[k] * 1000) / 1000 : o[k];
           for (const k of ["normal", "dir"]) if (o[k] && isFinite(o[k].x)) q[k] = [r2(o[k].x), r2(o[k].y), r2(o[k].z)];
