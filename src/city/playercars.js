@@ -3856,7 +3856,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
       // road car: a truck spawn that quietly becomes a hatchback is worse than
       // an empty yard, because it hides the revert.
       else if (style === "semi") { if (CFG.SEMI_TRUCK_V1 === false) return null; template = makeSemi(); }
-      else if (CBZ.motorbikes && CBZ.motorbikes.is(style)) template = CBZ.motorbikes.build(style);      // (city/motorbikes.js)
+      else if (CBZ.motorbikes && CBZ.motorbikes.is(style)) template = yield* own(CBZ.motorbikes.steps(style));      // (city/motorbikes.js)
       else if (style === "helicopter") template = makeHelicopter();
       // REGISTERED BODIES (city/emergencykit.js: ambulance, fire engine, SWAT
       // truck) build themselves from CBZ.cityCarKit — the same materials,

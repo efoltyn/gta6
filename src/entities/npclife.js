@@ -427,7 +427,7 @@
     removePopulation(id);
     const entries = Array.isArray(def.entries) ? def.entries.slice() : [];
     const pop = populations[id] = {
-      id: id, root: def.root, entries: entries, actors: new Array(entries.length), cursor: 0,
+      id: id, root: def.root, entries: entries, actors: new Array(entries.length), notes: [], cursor: 0,
       office: typeof id === "string" && id.indexOf("interior:office:") === 0,
     };
     populationIds.push(id);
@@ -484,7 +484,10 @@
       pop.actors[i] = null;
       const placement = merge(e.placement, { parent: (e.placement && e.placement.parent) || pop.root });
       if (rollOnly) placement._preResetRoll = true;
+      else placement.soon = pop.notes[i] || (pop.notes[i] = {});
       const a = spawnCity(e.profile || "cityResident", placement, e.overrides);
+      // (he is made in pieces: this slot is asked again next step)
+      if (!a && placement.soon && placement.soon.J) { pop.cursor--; _popScanT = 0; return 1; }
       if (!a) continue;
       if (rollOnly) { made++; continue; }
       a._npcPopulation = pop.id;

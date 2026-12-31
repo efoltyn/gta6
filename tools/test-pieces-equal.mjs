@@ -21,4 +21,16 @@ else {
   run(false); const a = run(false), b = run(false), c = run(true), usual = far(a.d, b.d), now = far(b.d, c.d);
   say(a.g === c.g && now <= usual + 1e-6, `the crowd's walks recorded in ${c.n + 1} pieces: at most ${now.toExponential(1)} m apart (twice at once: ${usual.toExponential(1)})`);
 }
+// every cut of hair on a man's, a woman's and a child's head, near and far
+const CUTS = "buzz buzz+ crop+ short+ receding+ balding+ fade fade+ short crop messy slick swept receding balding afro curly cornrows locs braids bob long straight waves curls pixie pony ponylow bun lowbun knot pigtail".split(" "), HG = CBZ.human.geometry, HEADS = [0.60, 0.55, 0.45];
+const hairOf = (id, S, far) => { const g = HG.hair(id, S, far); return ["position", "normal", "uv", "bodyFx"].map((k) => print(g.attributes[k].array)).join() + print(g.index.array); };
+if (HASH) out.hair = CUTS.map((id) => print(HEADS.map((S) => hairOf(id, S, false) + hairOf(id, S, true))));
+else {
+  const was = new Map(), jobs = []; let n = 0, most = 0;
+  for (const id of CUTS) for (const S of HEADS) { const it = HG.hair.steps(id, false, S); jobs.push([id, S, it, 0]); }
+  // (all of them at once, a step of each in turn: every pause has another head in it)
+  const ways = new Map(); for (let left = jobs.length; left;) { left = 0; for (const j of jobs) { if (ways.has(j)) continue; const r = j[2].next(); if (r.done) ways.set(j, ["position", "normal", "uv", "bodyFx"].map((k) => print(r.value.attributes[k].array)).join()); else { j[3]++; left++; } } }
+  let odd = 0; for (const [id, S, it, k] of jobs) { const w = HG.hair.steps(id, false, S), [g] = drain(w); if (ways.get(jobs.find((j) => j[0] === id && j[1] === S)) !== ["position", "normal", "uv", "bodyFx"].map((q) => print(g.attributes[q].array)).join()) odd++; n += k; most = Math.max(most, k); }
+  say(!odd && n > jobs.length * 3, `${jobs.length} cuts of hair, a step of each in turn: ${odd} differ, ${(n / jobs.length).toFixed(0)} pieces each`);
+}
 if (HASH) tell(JSON.stringify(out)); process.exit(bad ? 1 : 0);

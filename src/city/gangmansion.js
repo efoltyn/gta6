@@ -345,12 +345,13 @@
     for (const c of C) if (c[3]) c[3].t = (CBZ.now || 0) + 6000;                    // (promised for a few seconds: his car is on its way there)
     p.live = true; p.ready = false; p.men = []; p.cars = []; p.Q = [];
     C.forEach(function (o, i) { p.Q.push(function () { p.cars[i] = wheels(p, i, o[0], o[1], o[2]); }); });
-    if (C.length) crewOf(p).slice(0, Math.max(KIND[p.kind].his ? 0 : 1, crewOf(p).length - p.gone)).forEach(function (r, i) { p.Q.push(function () { mint(p, r, i); }); });
+    if (C.length) crewOf(p).slice(0, Math.max(KIND[p.kind].his ? 0 : 1, crewOf(p).length - p.gone)).forEach(function (r, i) { const H = {}; p.Q.push(function () { return mint(p, r, i, H); }); });
     p.Q.push(function () { bossIn(p, ps); });
   }
-  function mint(p, r, i) {
+  // (true: he is still being made, ask again. H: the note of him, city/occupy.js cityPostSoon)
+  function mint(p, r, i, H) {
     const c = p.cars[r[0]], A = arena(); if (!c || !A) return; const q = p.gang, o = side(c, r[1] === "driver" || r[1] === "rearL" ? -2 : 2, /rear/.test(r[1]) ? -0.8 : 0.6), rk = r[2];
-    const m = CBZ.cityPostNpc(o.x, o.z, Object.assign(CBZ.cityGangMan.opts(q, rk), { src: "gangmansion", pin: false, parent: A.root, rng: CBZ.seedStream ? CBZ.seedStream("gangmansion:" + q.id + p.kind + p.salt + i + today()) : undefined })); if (!m) return;
+    const m = CBZ.cityPostSoon(H, o.x, o.z, Object.assign(CBZ.cityGangMan.opts(q, rk), { src: "gangmansion", pin: false, parent: A.root, rng: CBZ.seedStream ? CBZ.seedStream("gangmansion:" + q.id + p.kind + p.salt + i + today()) : undefined })); if (!m) return !!H.J;
     enter(p, m, r); if (p.ph === "ride" || r[1] === "driver" && KIND[p.kind].his && p.at !== "home" && p.at !== "hq") sit(p, m, true); else stand(p, m);
   }
   // he belongs to them from here on (the men who robbed you were bodies before they were a party: city/gangblood.js)
@@ -420,7 +421,7 @@
 
   // ---- one step of a party that has bodies (eight a second)
   function live(p, dt) {
-    if (p.Q) { const f = p.Q.shift(); if (f) { f(); return; } p.Q = null; p.ready = true; if (p.ph === "ride") { relay(p); return; } }
+    if (p.Q) { const f = p.Q.shift(); if (f) { if (f() === true && p.Q) p.Q.unshift(f); return; } p.Q = null; p.ready = true; if (p.ph === "ride") { relay(p); return; } }
     const K = KIND[p.kind], M = p.men.filter(up), b = vip(p); p.t += dt;
     // somebody has gone for them
     for (const m of b ? M.concat(b) : M) if (m.rage && !m.rage.dead && m.rage.gang !== p.gang.id && m.rage !== p.foe) { hit(p, m.rage); break; }

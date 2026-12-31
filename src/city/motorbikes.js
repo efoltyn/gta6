@@ -5,7 +5,7 @@
      enduro      a tall single: long fork, high mudguard, number boards, bash plate
      rally       a big adventure twin: beak, tall screen, crash bars, aluminium cases
 
-   CBZ.motorbikes.build(design) -> Group. The contract the drive, network and far-car code reads:
+   CBZ.motorbikes.steps(design) -> Group. The contract the drive, network and far-car code reads:
      two wheels (userData.playerWheel) at z +-0.71, radius 0.33; a Group "moto_rider", hidden, userData.leanRider;
      userData.vehicleDims; the body paint is playercars.js's own recolourable "motorcycle" paint.
    Hard parts are one mesh (city/machinekit.js). Nose +z. LOAD: after city/playercars.js.                             */
@@ -271,13 +271,14 @@
   };
 
   // ---- THE RIDER, in leathers cut in panels, sat where this machine puts him --------------------
-  function rider(q, design) {
+  function* rider(q, design) {
     const r = new THREE.Group(), b = M.bag(), L = q.touring ? [0x3a3d38, "side"] : [0x1c1d20, "shoulder"], A2 = { streetbike: [0x6b2420, "shoulder"], superbike: [0xd9dbdc, "satin"], enduro: [0xcf4a1c, "side"], rally: [0x8a8d86, "side"] }[design];
     b.along(q.hip, q.sh, (h) => {
       b.loft(L, [[-0.1, 0.1, 0.09, -0.01, 2.4], [-0.05, 0.158, 0.13, -0.01, 2.6], [0.03, 0.168, 0.128, 0, 2.6], [h * 0.42, 0.15, 0.108, 0.005, 2.5], [h * 0.74, 0.192, 0.125, 0.008, 2.6], [h * 0.97, 0.19, 0.098, 0, 2.5], [h + 0.045, 0.11, 0.072, 0.004, 2.2], [h + 0.085, 0.064, 0.062, 0.012, 2], [h + 0.15, 0.06, 0.06, 0.03, 2]], { seg: 20 });
       b.loft(A2, [[h * 0.6, 0.176, 0.12, 0.004, 2.6], [h * 0.74, 0.196, 0.129, 0.008, 2.6], [h * 0.86, 0.197, 0.118, 0.005, 2.6]], { seg: 20, open: true }); b.loft("black", [[0.052, 0.17, 0.13, 0, 2.6], [0.088, 0.168, 0.128, 0, 2.6]], { seg: 20, open: true });
       if (q.hump) b.ball(L, 0.1, 0, h * 0.86, -0.09, { s: [0.8, 1.5, 0.75] }); if (q.touring) { b.box("black", 0.24, 0.3, 0.1, 0, h * 0.62, -0.165, { r: 0.04 }); for (const s of [-1, 1]) b.bar("black", [s * 0.1, h * 0.98, -0.08], [s * 0.115, h * 0.6, 0.13], 0.034, 0.012, 0.004); }
     });
+    yield;
     for (const s of [-1, 1]) {
       const m = (p) => [s * p[0], p[1], p[2]], sh = [s * 0.19, q.sh[1] - 0.015, q.sh[2] + 0.005], el = m(q.elbow), gr = m(q.grip), kn = m(q.knee), an = m(q.ankle), hp = [s * 0.095, q.hip[1] - 0.015, q.hip[2] + 0.02];
       b.limb(L, sh, el, 0.064, 0.048); b.limb(L, el, gr, 0.049, 0.036); b.limb(A2, sh, sh.map((v, k) => v + (el[k] - v) * 0.3), 0.068, 0.06); b.ball("black", 0.05, el[0], el[1], el[2], { s: [1, 1, 1.05] });
@@ -285,29 +286,29 @@
       b.limb(L, hp, kn, 0.088, 0.066, 12); b.limb(L, kn, an, 0.064, 0.047, 12); b.ball("black", 0.066, kn[0], kn[1], kn[2] + 0.012, { s: [0.95, 1.1, 1] }); b.rod(A2, hp.map((v, k) => v + (kn[k] - v) * 0.45), hp.map((v, k) => v + (kn[k] - v) * 0.62), 0.0815, 0.0785, 12);
       b.rod("black", kn.map((v, k) => v + (an[k] - v) * 0.52), an, 0.058, 0.055, 12); b.push(an[0], an[1] - 0.055, an[2] + 0.055); b.box("black", 0.085, 0.085, 0.25, 0, 0.012, 0.01, { r: 0.034 }); b.box("matte", 0.088, 0.016, 0.255, 0, -0.036, 0.01, { r: 0.006 }); b.pop();
     }
-    b.build(r, {}, { name: "rider" });
-    const lid = CBZ.headwear && CBZ.headwear.build("moto", { color: 0x0d0f12 }), k = 0.128 / 0.33, up = q.lean ? Math.cos(q.lean * 0.6) : 1;
+    yield; b.build(r, {}, { name: "rider" }); yield;
+    const lid = CBZ.headwear && (yield* CBZ.headwear.buildSteps("moto", { color: 0x0d0f12 })), k = 0.128 / 0.33, up = q.lean ? Math.cos(q.lean * 0.6) : 1;
     if (lid) { lid.scale.setScalar(k); lid.position.set(0, q.sh[1] + 0.195 * up - 0.3 * k + 0.015, q.sh[2] + 0.03 + 0.2 * q.lean); lid.rotation.x = q.lean * 0.45; lid.traverse((o) => { if (o.isMesh) o.castShadow = false; }); r.add(lid); }
     r.name = "moto_rider"; r.visible = false; return r;
   }
 
   const DIMS = { streetbike: [0.78, 1.2], superbike: [0.74, 1.15], enduro: [0.86, 1.25], rally: [0.86, 1.36] };
-  function build(design) {
+  function* build(design) {
     const K = CBZ.cityCarKit; if (!K) return null; design = A[design] ? design : "superbike";
     const root = new THREE.Group(), b = M.bag(), off = design === "enduro" || design === "rally";
-    for (const [z, w] of [[FZ, off ? 0.105 : 0.12], [RZ, off ? 0.14 : 0.18]]) { const wheel = K.makeWheel(R, w, off ? "knobby" : "moto"); wheel.rotation.z = Math.PI / 2; wheel.position.set(0, AY, z); root.add(wheel); }
+    for (const [z, w] of [[FZ, off ? 0.105 : 0.12], [RZ, off ? 0.14 : 0.18]]) { const wheel = K.makeWheel(R, w, off ? "knobby" : "moto"); wheel.rotation.z = Math.PI / 2; wheel.position.set(0, AY, z); root.add(wheel); yield; }
     const paint = K.paintMat("motorcycle", 0x16a0e0, { metalness: 0.4, roughness: 0.3 });
-    const seat = A[design](b, root, K);
+    const seat = A[design](b, root, K); yield;
     b.build(root, { paint: paint, glass: K.glassMat(), front: K.lightFrontMat(), tail: K.lightTailMat() }, { name: "moto" });
     for (const o of root.children) if (o.name === "moto-glass") { o.renderOrder = 1; o.userData.carGlass = true; }
-    root.add(rider(seat, design));
+    yield; root.add(yield* rider(seat, design));
     root.userData.leanRider = true;               // (a clone finds its own rider, "moto_rider", by name)
     root.userData.vehicleDims = { width: DIMS[design][0], length: 2.12, height: DIMS[design][1], wheelbase: 1.42 };
     return root;
   }
   // playercars.js keeps one of each as a template and hands out clones in their own paint
   CBZ.motorbikes = {
-    build: build, designs: Object.keys(A),
+    steps: build, designs: Object.keys(A),
     is: (style) => style === "motorcycle" || !!A[style],
     designOf: (model) => (model && A[model.designStyle] ? model.designStyle : "superbike"),
   };

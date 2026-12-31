@@ -951,12 +951,19 @@
       if (f !== solveAt) { solveAt = f; solves = 0; }
       return solves < 1;
     }
+    // (the last hold of this gun at this pitch, or the nearest within a fifth of a radian: the first aim up at a window solved the
+    // whole man again in the step it was taken, 36 to 66 ms)
+    function likeAt(prop, level, mode) {
+      const a = idOf(prop) + "|", b = "|" + (mode || "");
+      for (let d = 0; d <= 4; d++) { const C = LIKE.get(a + (level + d) + b) || d && LIKE.get(a + (level - d) + b); if (C) return C; }
+      return null;
+    }
     // getReady, or somebody else's answer for now (standIn says which: do not keep that one)
     function holdFor(ch, prop, spec, hr, level, arms, mode, old) {
       standIn = false;
       if (ch !== CBZ.playerChar && CBZ.inPieces && !CBZ.cardUp && CBZ.game && CBZ.game.state === "playing") {
         // (the last man's hold for the moment, his own as soon as it is worked out: it is up to thirty tries)
-        const like = old || LIKE.get(idOf(prop) + "|" + level + "|" + (mode || "")), key = like && readyKey(ch, prop, hr) + "|" + level + (mode ? "|" + mode : ""), C = like && READY.get(key);
+        const like = old || likeAt(prop, level, mode), key = like && readyKey(ch, prop, hr) + "|" + level + (mode ? "|" + mode : ""), C = like && READY.get(key);
         if (C) return C;
         if (like) {
           const pending = asking.get(key);
