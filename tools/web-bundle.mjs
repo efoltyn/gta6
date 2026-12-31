@@ -30,6 +30,18 @@ import { parseAst } from "rollup/parseAst";
 const TAG = /<script\b([^>]*)><\/script>/g, SRC = /^\s*src="([^"]+)"\s*$/;
 export const TARGET = 2.2e6;                  // about this many characters a bundle
 
+/* A CALL OF Math.max IS TWO LOOKUPS. Safari keeps a record, a profile and machine code for every place that reads a
+   property, and a joined page has 33,000 places that read one of Math in code that has run (Gang City; Frontier
+   22,000): about a kilobyte each once warm, for an answer that never changes. So the page names them once, as
+   constants before the first bundle, and the bundles call those (measured in jsc: 1.9 KB a place -> 0.9, and
+   warm in half the time). PI is written out. Math.random stays: city/peds.js and systems/wildfire.js put their
+   own in its place for a while. Code that is sent to a worker as text has no such page: see STAYS. */
+const FIXED = { Math: "abs acos asin atan atan2 ceil cos exp floor fround hypot imul log max min pow round sign sin sqrt tan trunc", Array: "isArray", Number: "isFinite", Object: "assign create keys" };
+const fixed = Object.entries(FIXED).flatMap(([o, l]) => l.split(" ").map((k) => [`${o}.${k}`, `${o}$${k}`]));
+export const CONSTANTS = { ...Object.fromEntries(fixed), "Math.PI": String(Math.PI) };      // (esbuild's define: a name of the file's own is left alone)
+export const STAYS = /\b(?:Worker|Blob|eval)\b|\b(?:Math|Array|Number|Object)\$/;
+const NAMED = `<script>const ${fixed.map(([a, b]) => b + "=" + a).join()};</script>`;
+
 // a file that may share a block with others
 export function joinable(code) {
   for (const n of parseAst(code).body) if (/Declaration$/.test(n.type) || n.directive) return false;
@@ -45,7 +57,7 @@ const FOOT = `\ndelete document.currentScript;delete window.__cbzFile;delete win
    to its end (cut short, it does not parse and says nothing); the rest is known by its error event. */
 const GOT = `<script>(function(w){var have=w.__cbzHave={},n={};w.__cbzLost=0;w.__cbzGot=function(u,k){if(k?have[k]:!w.__cbzLost)return;w.__cbzLost=0;n[u]=(n[u]||0)+1;if(n[u]<4){document.write('<script src="'+u+(u.indexOf("?")<0?"?":"&")+"again="+n[u]+'" onerror="__cbzLost=1"><\\/script><script>__cbzGot("'+u+'","'+k+'")<\\/script>');return;}w.CBZ?.playLog?.log("loadFail",n[u]);w.stop();var d=document.createElement("div");d.id="cbzHalf";d.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;background:#0b0d10;color:#fff;font:600 19px/1.45 Fredoka,Arial,sans-serif;text-align:center";d.innerHTML='<div>Part of the game did not arrive.<br>Check your connection and try again.</div><button style="font:700 19px/1 Fredoka,Arial,sans-serif;padding:17px 34px;border:0;border-radius:999px;background:#39d16a;color:#06210f">Try again</button>';d.lastChild.onclick=function(){w.CBZ?.playLog?.log("retry");location.reload();};(document.body||document.documentElement).appendChild(d);};})(window)</script>`;
 const guarded = (html) => { let first = true; return html.replace(TAG, (all, attrs) => { const s = SRC.exec(attrs); if (!s) return all;
-  const u = s[1], k = /^bundles\//.test(u) ? u.replace(/[?#].*$/, "") : "", t = `<script src="${u}" onerror="__cbzLost=1"></script><script>__cbzGot("${u}","${k}")</script>`; if (!first) return t; first = false; return GOT + t; }); };
+  const u = s[1], k = /^bundles\//.test(u) ? u.replace(/[?#].*$/, "") : "", t = `<script src="${u}" onerror="__cbzLost=1"></script><script>__cbzGot("${u}","${k}")</script>`; if (!first) return t; first = false; return NAMED + GOT + t; }); };
 export function bundleText(name, parts) {
   return HEAD(name) + parts.map(([src, code]) => `__cbzFile(${JSON.stringify(src)});try{\n${code.replace(/\n?\/\/# sourceMappingURL=.*$/, "")}\n}catch(e){__cbzThrow(e)}`).join("\n") + `\n__cbzHave[${JSON.stringify(name)}]=1;` + FOOT;
 }

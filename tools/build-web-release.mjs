@@ -27,7 +27,7 @@ import {createHash} from 'node:crypto';
 import {transform, transformSync} from 'esbuild';
 import {GAMES,renderPortal,pictureOf} from './portal-view.mjs';
 import {CITY_FAR_TABLES,pruneHtmlForMode} from './mode-slices.mjs';
-import {bundlePage,cutsOf,joinable} from './web-bundle.mjs';
+import {bundlePage,cutsOf,joinable,CONSTANTS,STAYS} from './web-bundle.mjs';
 
 const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const args=process.argv.slice(2);
@@ -135,15 +135,15 @@ for(const dir of ['src','css','assets'])await copyTree(dir);
 /* ---- a page's scripts, joined ---- */
 const bundling=arg('--bundle',app?'none':'city'),bundleReport={};
 const shared=new Map(), compacted=new Map();let cuts=null;
-// Only shorten locals inside closed scripts that already passed the bundle
-// join check. Never run the Safari lowering pass here: it can hoist helpers
-// to page scope. Keep worker source and code inspecting function text intact.
-function privateNames(p, read) {
+// What a closed script that passed the bundle join check may have changed: the constants of the page
+// (web-bundle.mjs, CONSTANTS), and in a long one the names of its locals. Never run the Safari lowering
+// pass here: it can hoist helpers to page scope. Worker source and code inspecting function text stay intact.
+function compact(p, read) {
   if (compacted.has(p)) return compacted.get(p);
   let js=read(p);
-  if (js && js.length>10000 && !/\b(?:Worker|Blob|toString|eval)\b/.test(js) && joinable(js)) {
-    const out=plain(transformSync(js,{loader:'js',target:'esnext',minifyIdentifiers:true,minifyWhitespace:true,legalComments:'eof'}).code,p);
-    if (out.length<js.length && joinable(out)) js=out;
+  if (js && !STAYS.test(js) && joinable(js)) {
+    const out=plain(transformSync(js,{loader:'js',target:'esnext',define:CONSTANTS,minifyIdentifiers:js.length>10000 && !/\btoString\b/.test(js),minifyWhitespace:true,legalComments:'eof'}).code,p);
+    if (joinable(out)) js=out;
   }
   compacted.set(p,js);
   return js;
@@ -174,7 +174,7 @@ function joined(game,html){
     if (!manifest) throw new Error('Missing slice manifest URL');
     html=html.replace('<head>', '<head>\n<link rel="preload" as="script" href="'+manifest[0]+'">');
   }
-  const code=game.mode==='city' && !has('--no-compact') ? p=>privateNames(p,text) : text;
+  const code=game.mode==='city' && !has('--no-compact') ? p=>compact(p,text) : text;
   const r=bundlePage(html,game.slug,{cuts,code,put,shared});
   bundleReport[game.slug]={scripts:r.tags,joined:r.joined,bundles:r.files.length,MB:+(r.files.reduce((n,f)=>n+text(f).length,0)/1e6).toFixed(1)};
   return r.html;
