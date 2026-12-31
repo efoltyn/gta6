@@ -66,7 +66,7 @@
     if (!a || !b) { const p = C().pair(); if (!p) return false; a = p.gate; b = p.across; }
     if (!C().wantsOf(a).length || !C().wantsOf(b).length) return false;
     const pen = k.pen(); if (!pen) return false;
-    const na = C().souls(a, b), nb = C().souls(b, a), F = m.faceOff(pen.at, pen.out, pen.along, na, nb, GAP);
+    const na = o.size || C().souls(a, b), nb = o.size || C().souls(b, a), F = m.faceOff(pen.at, pen.out, pen.along, na, nb, GAP);
     const d = { gate: a, across: b, pick: null, t0: k.now(), gave: null, turned: false, fought: false, both: false, aspect: F.aspect };
     if (!k.start({ why: reason(a), here: !!o.here, duel: d, form: spec(a, { at: F.a, aspect: F.aspect, side: "opposition", size: na, share: na / (na + nb), here: o.here }) })) return false;
     k.prot.rival = m.form(spec(b, { at: F.b, aspect: F.aspect, side: "supporters", size: nb, share: nb / (na + nb), here: o.here })); k.prot.rivalN = nb;
@@ -209,12 +209,13 @@
       if (s && (s.ph || s.wait)) { /* she is on her way in, or he is out there with her */ }
       else if (!d.shown && SH && SH.start && desk()) { if (SH.start(true)) d.shown = true; else if ((d.tries = (d.tries || 0) + (desk() === "chief" ? 1 : 5)) > 26) d.shown = true; }      // (somebody is in there with him: a quarter of a minute at the door, a minute when it is the Chief himself, who tells him when he is through)
       else ask(); }
+    if (G && R && d.both) k.peace(g, r, dt, who("gate"), who("across"));
     if (G && R && g.fighting && !d.fought) {
       d.fought = true; d.lines = null; const A = who("gate"), B = who("across");
-      if (!k.asks("between", The(A) + " and the " + B.low + " are fighting each other, sir! Do you want us to get in between them?", "Split them", "Let them fight", function (yes) { if (yes && !k.order("between").ok) k.says("nomen", "I can't get anybody in there, sir. There's no way through."); })) k.says("clash", The(A) + " and the " + B.low + " are fighting each other, sir! It's all over the street!");
+      if (!k.asks("between", The(A) + " and the " + B.low + " are fighting each other, sir! " + (P.wallLost ? "I can send another squad in between them." : "Do you want us to get in between them?"), "Split them", "Let them fight", function (yes) { if (yes && !k.order("between").ok) k.says("nomen", "I can't get anybody in there, sir. There's no way through."); })) k.says("clash", The(A) + " and the " + B.low + " are fighting each other, sir! It's all over the street!");
       k.shock(d.pick ? -1 : -0.6); if (d.pick && d.pick !== "none") k.why("clash", "the people hurt outside the White House", 0.35);
     }
-    if (G && R && g.apart && !P.told.apart) { k.says("apart", "We're between them, sir. It's holding for now."); d.apartT = T; }
+    if (G && R && g.apart) { if (!d.apartT) d.apartT = T; } else d.apartT = 0;
     if (d.fought && G !== R && !d.over) {
       d.over = true; const won = G ? "gate" : "across", W = who(won), L = who(other(won)); d.homeT = 0;
       k.says("d:won", "The " + L.low + " ran, sir. The " + W.low + " have the street. There are a lot of people hurt out here."); k.shock(-0.8);

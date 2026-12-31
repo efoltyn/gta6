@@ -1566,6 +1566,18 @@
     }
     return k;
   }
+  /* THEY HAVE PULLED HIM DOWN AND TAKEN HIS GUN (city/mob.js): his post is empty until a relief comes, and when he is on his feet
+     again he goes in to be looked at. */
+  function outOfIt(q) {
+    for (let i = 0; i < MS.units.length; i++) {
+      const u = MS.units[i]; if (u.ped !== q) continue;
+      if (q._post && CBZ.cityPostRelease) { try { CBZ.cityPostRelease(q, "hurt"); } catch (e) {} }
+      stopTravel(q); u.ped = null; u.target = null; u.lost = true; u.serial++; u.inbound = false; u.due = clock + RELIEF_T[0] + rng() * (RELIEF_T[1] - RELIEF_T[0]);
+      const away = function () { if (q.dead || !q.group) return; if (fallen(q)) { setTimeout(away, 1500); return; } if (CBZ.leave && CBZ.leave.go) { try { CBZ.leave.go(q, { tag: "hurt at the gate" }); } catch (e) {} } };
+      setTimeout(away, 6000); return true;
+    }
+    return false;
+  }
   function penNow() { return !!(CBZ.perimeter && CBZ.perimeter.penOpen && MS.site && CBZ.perimeter.penOpen(MS.site.id)); }
   function onDuty(u) { return !(u.lockdown && !MS.lock) && !(u.pen && !MS.pen); }
   function releasePosts() {
@@ -4196,7 +4208,7 @@
     // any detail, not only the Mansion's
     longShot: longShot,
     setGateOverrun: setGateOverrun,
-    gateDefenseCount: gateDefenseCount,
+    gateDefenseCount: gateDefenseCount, outOfIt: outOfIt,
     relieve: relieve, inHouse: houseAt, errand: errand, friendly: friendly,
     // the ring round a President who is not the player: his men, him, and whose President he is
     npcRing: function () { const b = PRESBODY.b, S = presCurrent(); return !b || isPlayerBody(b) || !_ring.length ? null : { men: _ring, body: b, us: S && S.seatId || "republic" }; }, giveGround: giveGround, fallBack: fallBack, his: his,

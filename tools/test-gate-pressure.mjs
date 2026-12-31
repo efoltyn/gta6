@@ -36,7 +36,7 @@ Object.assign(PROT, {
 PEN.recs = [-12, -6, -3, 0, 3, 6, 12].map(x => ({ x, z: 6 }));
 const m = {
   stage: "rally", rest: true, agents: new Array(1600), size: 80000, frontContacts: 200,
-  bar: barOf(gateBar()), anger: .2, mood: 0, jolt: 0, give: 0, push: 0, holdF: 0,
+  bar: barOf(gateBar()), anger: .2, mood: 0, jolt: 0, fatigue: 0, seed: 1, slot: 0, copsDown: 0, give: 0, push: 0, holdF: 0,
   hotT: 0, t: 0, shoveT: 0, back: 0, press: 0, events: [], centroid: gate, at: gate, quiet: true,
 };
 function advance(seconds) {
@@ -86,7 +86,7 @@ while (m.stage !== "breach" && m.t < contactAt + 150) advance(.25);
 assert.equal(m.stage, "breach");
 assert.equal(holdingGate(m), true);
 assert.deepEqual(events, ["contact", "last-stand"]);
-assert.deepEqual(reserves, [4]);
+assert.deepEqual(reserves, [8]);
 assert.equal(alarms.length, 2);
 PROT.breached = true;
 assert.equal(gateOrder("shield").ok, false);
@@ -97,5 +97,5 @@ for (let i = 0; i < 120; i++) gateResponse({ stage: "rally", mood: "calm", push:
 assert.equal(PROT.pressT, 0);
 assert.equal(holdingGate({ stage: "rally", mood: "calm" }), false);
 assert.equal(alarms.length, 2);
-assert.deepEqual(reserves, [4]);
+assert.deepEqual(reserves, [8]);
 console.log("PASS", { tips, alarms, reserves, events, gateLostAfterContact: m.t - contactAt });

@@ -54,10 +54,10 @@ const SCENES = {
   /* he says nothing at all */
   async silent() {
     const W = await world(), C = W.CBZ; W.S.start("com", "mon", { here: true }); const t0 = W.T; let fight = null, turned = null, bored = null;
-    W.run(520, () => { const s = W.S.state(); if (!s) { bored = W.T - t0; return true; } if (fight == null && s.fought) fight = W.T - t0; if (s.turned) { turned = W.T - t0; return true; } });
-    fault(fight == null, "nobody chose and they never fought"); fault(fight != null && (fight < 90 || fight > 330), "the fight began after " + fight + " s"); fault(turned == null, "nobody was left standing at his gate (" + bored + ")");
+    let wall = null; W.run(640, () => { const s = W.S.state(); if (wall == null && s && s.left && C.mob.wall(s.left.id)) wall = W.T - t0; if (!s) { bored = W.T - t0; return true; } if (fight == null && s.fought) fight = W.T - t0; if (s.turned) { turned = W.T - t0; return true; } });
+    fault(fight == null, "nobody chose and they never fought"); fault(wall == null || wall > 30, "no officers went in between them"); fault(fight != null && (fight < 150 || fight > 460), "the fight began after " + fight + " s"); fault(turned == null, "nobody was left standing at his gate (" + bored + ")");
     if (turned != null) { W.run(25); const P = W.K.prot, m = C.mob.get(P.mob); fault(!m || m.support || !/^cause:/.test(P.why && P.why.key), "the winners did not turn to him"); fault(m && Math.abs(m.centroid.x - W.cx) > 6, "the winners stand " + (m && (m.centroid.x - W.cx).toFixed(1)) + " m beside the gate"); }
-    fault(!W.offers.length, "nobody asked him what he wants to do"); console.log("  they fight after " + (fight || 0).toFixed(0) + " s, the winners turn to the gate after " + (turned || 0).toFixed(0) + " s"); if (V) console.log(W.heads().join("\n"), "\n" + W.said.map((s) => s.who + ": " + s.line).join("\n"));
+    fault(!W.offers.length, "nobody asked him what he wants to do"); console.log("  officers go between them after " + (wall || 0).toFixed(0) + " s; they fight after " + (fight || 0).toFixed(0) + " s, the winners turn to the gate after " + (turned || 0).toFixed(0) + " s"); if (V) console.log(W.heads().join("\n"), "\n" + W.said.map((s) => s.who + ": " + s.line).join("\n"));
     const o = W.offers[0]; if (o) { console.log("  asked: " + o.line); fault(!o.also || o.also.length !== 1 || !/^Back /.test(o.yes.label) || !/^Back /.test(o.also[0].label), "three answers: " + JSON.stringify([o.yes.label, o.also, o.no.label])); }
   },
   /* he backs one, pays them at once, and the others hear it */

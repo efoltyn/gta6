@@ -523,7 +523,7 @@
   // wall, target = a seen suspect). police.js's .armed stays its "drawn" flag;
   // the discipline owns when that shows and how it is carried.
   function drawGun(c, why) {
-    if (c.dead) return;
+    if (c.dead || c._noGun) return;                          // (they took it off him: city/mob.js takeDown)
     if (CBZ.gunDiscipline) CBZ.gunDiscipline.trigger(c, why || "order");
     if (c.armed) return;
     c.armed = true; c.weapon = c.weapon || c._beltGun || (c.swat ? "SMG" : "Pistol");
@@ -4686,7 +4686,7 @@
           continue;
         }
         const hdx = post.x - c.pos.x, hdz = post.z - c.pos.z;
-        if (Math.hypot(hdx, hdz) > 0.8) { stepTo(c, hdx, hdz, c.baseSpeed, dt, nearB); continue; }
+        if (Math.hypot(hdx, hdz) > (post.tol || 0.8)) { stepTo(c, hdx, hdz, post.v || c.baseSpeed, dt, nearB); continue; }      // (tol, v: a line before a crowd, city/mob.js)
         const pdx = P.pos.x - c.pos.x, pdz = P.pos.z - c.pos.z, pd = Math.hypot(pdx, pdz);
         if (c._losCD == null) c._losCD = rng() * 0.25;
         c._losCD -= dt;

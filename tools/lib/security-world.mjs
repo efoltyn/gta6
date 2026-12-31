@@ -148,7 +148,9 @@ export function makeWorld(o) {
     const M = CBZ.moves, m = M.motor(p);
     if ((p.staffPost || p.vendor)) { M.step(m, p.pos, p.group.rotation.y, p.pos.x, p.pos.z, { speed: 0, stop: 0.3 }, dt); p.speed = 0; feet(p); return; }
     if (p.moveOrder && p.moveOrder.t > 0 && CBZ.now - p.moveOrder.t > 500) p.moveOrder = null;
-    const ord = p.moveOrder; let spd = p.baseSpeed;
+    // (one of a line before a crowd is walked by city/police.js, which knows posts and no move orders: without one he goes off on his beat)
+    const P0 = p.kind === "cop" && p._mob != null ? p._post || { x: 0, z: 0 } : null;
+    const ord = P0 ? { x: P0.x, z: P0.z, speed: P0.v || p.baseSpeed, stop: P0.tol || 0.8, face: P0.fx != null && Math.hypot(P0.x - p.pos.x, P0.z - p.pos.z) < 1 ? Math.atan2(P0.fx, P0.fz) : null } : p.moveOrder; let spd = p.baseSpeed;
     if (p.state === "flee") spd *= 2.2; else if (p.state === "fight" || p.state === "confront") spd *= 1.7; else if (p.state !== "walk" && p.state !== "wander") spd = 0;
     if (p.state === "fight" && p.rage && !p.rage.dead) { const d = Math.hypot(p.rage.pos.x - p.pos.x, p.rage.pos.z - p.pos.z); if (d < 14) spd = 0; else p.target.set(p.rage.pos.x, 0, p.rage.pos.z); }
     if (p._boardRun && spd > 0) spd = Math.max(spd, p.baseSpeed * 1.9);
@@ -240,7 +242,7 @@ export function makeWorld(o) {
   const PZ = CBZ.presidency;
   Object.assign(PZ, { seat: () => (seat.on ? { id: "republic", kind: "country", rec: {} } : null), current: () => (seat.on ? { kind: "player", seatId: "republic", sid: "player", ped: null, name: "You" } : seat.npc ? { kind: "npc", ped: seat.npc, seatId: "republic", sid: "x1", name: seat.npc.name } : { kind: "vacant" }), site: () => site, lockdown: () => ({ active: seat.lock }), emit(k, p) { (seat.bus[k] || []).forEach((f) => f(p)); }, on(k, f) { (seat.bus[k] = seat.bus[k] || []).push(f); }, onAssassinated() {}, serves: () => null });
   // the office and the staff keep no people of their own in this check
-  const KEEP = [0.02, 33.5, 33.6, 34, 34.3, 34.32, 34.9, 35.75, 35.795, 36.6, 36.63, 37, 41.915, 41.92, 41.96, 42.4, 42.5, 99.97];
+  const KEEP = [0.02, 22.95, 23, 23.05, 33.5, 33.6, 34, 34.3, 34.32, 34.9, 35.75, 35.795, 36.6, 36.63, 37, 41.915, 41.92, 41.96, 42.4, 42.5, 99.97];
   for (let i = upd.length - 1; i >= 0; i--) if (!KEEP.includes(upd[i].o)) upd.splice(i, 1);
   const onUpd0 = (o0, fn) => upd.push({ o: o0, fn, i: upd.length });
   // of the office file only the walk through the house (its walkers) runs
