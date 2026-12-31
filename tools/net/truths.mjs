@@ -24,8 +24,8 @@ async function street(W) {
 // both on the street, healthy, five metres apart
 async function meet(W, A, B, gap = 6) {
   const s = await street(W);
-  await W.ask(A, `await up(); put(V[0], V[1], V[2]); heal();`, s);
-  await W.ask(B, `await up(); put(V[0] + ${gap}, V[1], V[2]); heal();`, s);
+  await W.ask(A, `await up(); C.cityWantedReset?.(); put(V[0], V[1], V[2]); heal();`, s);       // (what was shot here before is forgiven, or he is in prison before the next question)
+  await W.ask(B, `await up(); C.cityWantedReset?.(); put(V[0] + ${gap}, V[1], V[2]); heal();`, s);
   await W.wait(700);
   return s;
 }
