@@ -91,7 +91,7 @@
   if (CBZ.CONFIG.GUARD_TORCH_DISCIPLINE == null) CBZ.CONFIG.GUARD_TORCH_DISCIPLINE = true;
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
-  CBZ.definePrison("entities/guards.js", function () {
+  CBZ.definePrison("entities/guards.js", function* () {
   const { makeCharacter, animChar, visionWedge, player } = CBZ;
 
   // jail feature flag (self-defaulting — one-line revert via CBZ.CONFIG):
@@ -185,49 +185,49 @@
   CBZ.guardPace = roundPace;
 
   // indoor patrol guarding the cell-block exit
-  makeGuard([[0, -13], [0, -39]], 3.0, 12, 0.62);
+  yield; makeGuard([[0, -13], [0, -39]], 3.0, 12, 0.62);
   // yard patrols overlapping the centre lane to the exit
-  makeGuard([[-18, 4], [-18, 46], [-2, 46], [-2, 4]], 3.6, 14, 0.6);
-  makeGuard([[18, 8], [18, 44], [6, 44], [6, 8]], 3.6, 14, 0.6);
+  yield; makeGuard([[-18, 4], [-18, 46], [-2, 46], [-2, 4]], 3.6, 14, 0.6);
+  yield; makeGuard([[18, 8], [18, 44], [6, 44], [6, 8]], 3.6, 14, 0.6);
   // extra perimeter patrols (more guards, as requested)
-  makeGuard([[-26, 8], [-26, 48], [-20, 48]], 3.2, 13, 0.58);
-  makeGuard([[26, 12], [26, 46], [20, 46]], 3.2, 13, 0.58);
-  makeGuard([[-12, 6], [12, 6], [12, 14], [-12, 14]], 3.0, 12, 0.55);
+  yield; makeGuard([[-26, 8], [-26, 48], [-20, 48]], 3.2, 13, 0.58);
+  yield; makeGuard([[26, 12], [26, 46], [20, 46]], 3.2, 13, 0.58);
+  yield; makeGuard([[-12, 6], [12, 6], [12, 14], [-12, 14]], 3.0, 12, 0.55);
   // ---- south block patrols (the new lower yard + sally port) ----
-  makeGuard([[-20, 60], [-20, 110], [-6, 110], [-6, 60]], 3.6, 14, 0.6);
-  makeGuard([[20, 64], [20, 108], [6, 108], [6, 64]], 3.6, 14, 0.6);
-  makeGuard([[-30, 70], [-30, 116], [-22, 116]], 3.2, 13, 0.58);
-  makeGuard([[30, 74], [30, 112], [22, 112]], 3.2, 13, 0.58);
+  yield; makeGuard([[-20, 60], [-20, 110], [-6, 110], [-6, 60]], 3.6, 14, 0.6);
+  yield; makeGuard([[20, 64], [20, 108], [6, 108], [6, 64]], 3.6, 14, 0.6);
+  yield; makeGuard([[-30, 70], [-30, 116], [-22, 116]], 3.2, 13, 0.58);
+  yield; makeGuard([[30, 74], [30, 112], [22, 112]], 3.2, 13, 0.58);
   // the sally-port detail watching the freedom gate
   // (2026-09-05: the exit is a fenced walkway x±4.7 into world/sallyport.js's
   //  building, so the detail holds its west flank instead of a box across it;
   //  his nearest waypoint is 10.8 m from the wall line, still `post: gate`,
   //  and systems/economy.js hangs the Gate Key on that post's belt)
-  makeGuard([[-12, 119], [-6, 119], [-6, 111], [-12, 111]], 3.0, 15, 0.64);
+  yield; makeGuard([[-12, 119], [-6, 119], [-6, 111], [-12, 111]], 3.0, 15, 0.64);
   /* PERIMETER PATROLS (2026-09-04). The sterile zone world/prisongrounds.js
      fences off inside the outer wall is a patrol road, and a patrol road with
      nobody on it is the empty ring again. One man per side, walking the
      road between the corner towers; the legs are straight and clear. */
-  makeGuard([[-120.5, -100], [-120.5, 112]], 3.0, 15, 0.6, { post: "perimeter" });
-  makeGuard([[120.5, -100], [120.5, 112]], 3.0, 15, 0.6, { post: "perimeter" });
-  makeGuard([[-108, -112.5], [84, -112.5]], 3.0, 15, 0.6, { post: "perimeter" });
-  makeGuard([[-108, 124.5], [-64, 124.5]], 3.0, 15, 0.6, { post: "perimeter" });
+  yield; makeGuard([[-120.5, -100], [-120.5, 112]], 3.0, 15, 0.6, { post: "perimeter" });
+  yield; makeGuard([[120.5, -100], [120.5, 112]], 3.0, 15, 0.6, { post: "perimeter" });
+  yield; makeGuard([[-108, -112.5], [84, -112.5]], 3.0, 15, 0.6, { post: "perimeter" });
+  yield; makeGuard([[-108, 124.5], [-64, 124.5]], 3.0, 15, 0.6, { post: "perimeter" });
   /* THE CORRIDORS (world/corridors.js). Movement officers walk the spine's
      four legs and carry the Corridor Key — the one ring every grille in the
      network answers to (systems/economy.js hangs it on `post: corridor`).
      A posted officer stands each ring building: he holds nothing but a
      baton, which is what a post officer holds. */
-  makeGuard([[-40, -60], [-40, 36]], 2.8, 14, 0.6, { post: "corridor", rank: 2 });
-  makeGuard([[40, 36], [40, -60]], 2.8, 14, 0.6, { post: "corridor", rank: 2 });
-  makeGuard([[-50, 52], [-50, 112]], 2.8, 14, 0.6, { post: "corridor", rank: 2 });
-  makeGuard([[50, 112], [50, 52]], 2.8, 14, 0.6, { post: "corridor", rank: 2 });
-  makeGuard([[-92, 8], [-92, 34]], 2.4, 13, 0.6, { post: "industries" });
-  makeGuard([[68, 72], [100, 72]], 2.4, 13, 0.6, { post: "kitchen" });
-  makeGuard([[64, 20], [104, 20]], 2.4, 13, 0.6, { post: "segregation" });
-  makeGuard([[68, 121], [102, 121]], 2.4, 13, 0.6, { post: "visitation" });
-  makeGuard([[68, -90], [94, -90]], 2.4, 13, 0.6, { post: "warehouse" });
-  makeGuard([[-80, -30], [-56, -30], [-56, -20]], 2.6, 14, 0.6, { post: "recyard" });
-  makeGuard([[-12, -90], [12, -90]], 2.2, 13, 0.6, { post: "control" });
+  yield; makeGuard([[-40, -60], [-40, 36]], 2.8, 14, 0.6, { post: "corridor", rank: 2 });
+  yield; makeGuard([[40, 36], [40, -60]], 2.8, 14, 0.6, { post: "corridor", rank: 2 });
+  yield; makeGuard([[-50, 52], [-50, 112]], 2.8, 14, 0.6, { post: "corridor", rank: 2 });
+  yield; makeGuard([[50, 112], [50, 52]], 2.8, 14, 0.6, { post: "corridor", rank: 2 });
+  yield; makeGuard([[-92, 8], [-92, 34]], 2.4, 13, 0.6, { post: "industries" });
+  yield; makeGuard([[68, 72], [100, 72]], 2.4, 13, 0.6, { post: "kitchen" });
+  yield; makeGuard([[64, 20], [104, 20]], 2.4, 13, 0.6, { post: "segregation" });
+  yield; makeGuard([[68, 121], [102, 121]], 2.4, 13, 0.6, { post: "visitation" });
+  yield; makeGuard([[68, -90], [94, -90]], 2.4, 13, 0.6, { post: "warehouse" });
+  yield; makeGuard([[-80, -30], [-56, -30], [-56, -20]], 2.6, 14, 0.6, { post: "recyard" });
+  yield; makeGuard([[-12, -90], [12, -90]], 2.2, 13, 0.6, { post: "control" });
   /* THE WARDEN — slow, sharp-eyed; bribe him for the gun-room key.
      He used to patrol a 12 x 6 m rectangle of open yard outside the gun-room
      door and never leave it: the man with the highest key in the prison spent
@@ -241,7 +241,7 @@
      through a real opening. (The patrol mover routes through CBZ.navGrid now,
      but a locked yard door is still a wall to it: starting him in the
      courtyard would strand him on the far side with no way to walk home.) */
-  makeGuard([[-5, -11], [5, -11], [5, -12.5], [-5, -12.5]], 2.4, 16, 0.7, { kind: "warden" });
+  yield; makeGuard([[-5, -11], [5, -11], [5, -12.5], [-5, -12.5]], 2.4, 16, 0.7, { kind: "warden" });
 
   // a couple of bent cops: they run their own contraband racket, take
   // tiny bribes, and conveniently don't see as much (smaller cone).

@@ -13,7 +13,7 @@
   const CBZ = window.CBZ;
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
-  CBZ.definePrison("world/lounge.js", function () {
+  CBZ.definePrison("world/lounge.js", function* () {
   const { addBox, roomShell } = CBZ;
   const HALF = Math.PI / 2;
 
@@ -23,7 +23,7 @@
   // collider a 1.9 m unit of furniture should always have had. What stays and
   // why is written at each site.
 
-  roomShell({
+  yield; roomShell({
     barredWindows: true,
     x0: 19, x1: 29, z0: 30, z1: 44, h: 6,
     wall: 0x6b7480, floor: null, skin: null,
@@ -32,7 +32,7 @@
   /* FINISHES (2026-09-27): VCT on the floor, block walls with a painted dado
      and a vinyl base, and a lay-in ceiling at 3.0 m with 2 x 4 troffers — a
      staff dayroom, not a 6 m shed with joists and sticks under an open top. */
-  if (CBZ.prisonDress && CBZ.prisonDress.finish) {
+  yield; if (CBZ.prisonDress && CBZ.prisonDress.finish) {
     CBZ.prisonDress.finish({ x0: 19.25, x1: 28.75, z0: 30.25, z1: 43.75 }, {
       id: "lounge", floor: "vct", floorTint: 0xc9c6bb,
       doors: [{ side: "W", a0: 35.3, a1: 38.7 }], dado: 0x55606c, dadoH: 1.2, base: 0x2b2d30,
@@ -78,7 +78,7 @@
   // the TV on the west wall. Footprint x 26.9..28.35 → centre 27.63.
   const COUCH_Z = 37, COUCH_X = 27.63, COUCH_LEN = 4.0, COUCH_FACE = -HALF;
   const fSofa = kit("sofa", COUCH_X, 0, COUCH_Z, COUCH_FACE, { len: COUCH_LEN, solid: true, tone: 0x2b3a67 });
-  if (fSofa) reseat(fSofa.rec, COUCH_FACE, "sofa");
+  yield; if (fSofa) reseat(fSofa.rec, COUCH_FACE, "sofa");
 
   // where the television is: the set, its bracket and the seats aimed at it all read these
   const TV_Z = 33, TV_X = 19.55, TV_Y = 1.95;
@@ -87,9 +87,9 @@
   const CHAIR_X = 24.5, CHAIR_Z = 41.5;
   const CHAIR_FACE = Math.atan2(TV_X - CHAIR_X, TV_Z - CHAIR_Z);   // look at the screen
   const fChair = kit("armchair", CHAIR_X, 0, CHAIR_Z, CHAIR_FACE, { solid: true, tone: 0x2b3a67 });
-  if (fChair) reseat(fChair.rec, CHAIR_FACE, "armchair");
+  yield; if (fChair) reseat(fChair.rec, CHAIR_FACE, "armchair");
 
-  kit("coffee", 25.5, 0, 37, 0, { len: 1.6, deep: 1.2 });
+  yield; kit("coffee", 25.5, 0, 37, 0, { len: 1.6, deep: 1.2 });
   // a mug ON the table (it was a 22 cm white block hovering 11 cm over it)
   (function mug() {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.1, 12), CBZ.cmat(0xece8df));
@@ -100,7 +100,7 @@
   // bracket off the west wall's inner face (19.25), facing the couch, and it
   // is on NEWS ONE, the real news of the city outside the wall.
   const TV = CBZ.tv;
-  if (TV) {
+  yield; if (TV) {
     const tv = TV.set({ w: 1.6, mount: "wall" });
     tv.position.set(19.25 + tv.userData.tv.depth, TV_Y, TV_Z);
     tv.rotation.y = HALF;                                   // faces +x, into the room
@@ -110,13 +110,13 @@
   // coffee station in the corner: a base cabinet with a laminate top, the
   // brewer and its pot on it. (It was a 1.2 m black box hanging 40 cm off
   // the floor with a glowing red box on top.)
-  addBox(28.3, 0.47, 31.5, 0.6, 0.82, 1.4, 0x7a6a55, { solid: true });                  // cabinet
-  addBox(28.28, 0.9, 31.5, 0.66, 0.04, 1.46, 0xd8d2c4, { cast: false });                 // top
-  for (const dz of [-0.35, 0.35]) addBox(27.99, 0.5, 31.5 + dz, 0.02, 0.66, 0.66, 0x6b5c49, { cast: false });   // doors
+  yield; addBox(28.3, 0.47, 31.5, 0.6, 0.82, 1.4, 0x7a6a55, { solid: true });                  // cabinet
+  yield; addBox(28.28, 0.9, 31.5, 0.66, 0.04, 1.46, 0xd8d2c4, { cast: false });                 // top
+  yield; for (const dz of [-0.35, 0.35]) addBox(27.99, 0.5, 31.5 + dz, 0.02, 0.66, 0.66, 0x6b5c49, { cast: false });   // doors
   /* the brewer: a pour-over machine, not two black boxes. Base with the
      warmer plate, the tower at the back, the head over the brew basket, the
      glass carafe on the plate with its handle and lid, two mugs beside it. */
-  if (PD && PD.Paint) {
+  yield; if (PD && PD.Paint) {
     const B = new PD.Paint(), BLK = 0x1e2227, STL = 0xa9b0b7;
     B.box(0, 0.015, 0, 0.34, 0.03, 0.28, BLK);                                        // base
     B.box(0.11, 0.25, 0, 0.12, 0.44, 0.26, BLK);                                      // tower
@@ -138,10 +138,10 @@
     B.mesh(28.42, 0.92, 31.3);
   }
   // its power light, on the base's front edge
-  addBox(28.247, 0.938, 31.4, 0.006, 0.01, 0.01, 0xff5a3a, { emissive: 0xc02a10, ei: 0.8, cast: false });
+  yield; addBox(28.247, 0.938, 31.4, 0.006, 0.01, 0.01, 0xff5a3a, { emissive: 0xc02a10, ei: 0.8, cast: false });
 
   // a couple of loose cigarette packs left on the table (steal-bait)
-  if (CBZ.addPack) { CBZ.addPack(25.5, 37, 8); CBZ.addPack(24.5, 41.5, 6); }
+  yield; if (CBZ.addPack) { CBZ.addPack(25.5, 37, 8); CBZ.addPack(24.5, 41.5, 6); }
 
   // ========================================================================
   //  THE DAYROOM  (PRISON_DRESS_V2)
@@ -156,7 +156,7 @@
   // CIRCULATION HELD: the door bay (z 35.3..38.7) runs clear from the west
   // wall to the coffee table, the north-south lane at x 21.4..24.4 is open
   // end to end, and nothing new is within 1.2 m of either.
-  if (PD) (function dayroom() {
+  yield; if (PD) (function dayroom() {
     const WX0 = 19.25, WX1 = 28.75, WZ0 = 30.25, WZ1 = 43.75;   // inner faces
 
     // ---- 1. THE TV BRACKET --------------------------------------------------
@@ -323,7 +323,7 @@
   })();
 
   // The facade pass (world/building_dress.js) dresses whatever is registered.
-  if (PD && PD.shell) PD.shell({
+  yield; if (PD && PD.shell) PD.shell({
     id: "lounge", x0: 19, x1: 29, z0: 30, z1: 44, h: 6,
     door: "W", dc: 37, dw: 3.4, tone: 0x6b7480, face: "W",
   });

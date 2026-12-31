@@ -43,9 +43,9 @@
   const CBZ = window.CBZ;
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
-  CBZ.definePrison("world/prisongrounds.js", function () {
+  CBZ.definePrison("world/prisongrounds.js", function* () {
   const THREE = window.THREE;
-  if (!CBZ || !CBZ.prisonKit || !CBZ.WORLD || !CBZ.addBox) return;
+  yield; if (!CBZ || !CBZ.prisonKit || !CBZ.WORLD || !CBZ.addBox) return;
   const K = CBZ.prisonKit;
   const { addBox } = CBZ;
   const ROOT = CBZ.prisonRoot || CBZ.scene;
@@ -117,31 +117,31 @@
      ========================================================== */
   const FX = OUT.x1 - 6.5, FZN = OUT.z0 + 6.5, FZS = OUT.z1 - 6.5;   // fence lines
   const RW = 6.0;                                                     // road width
-  ground(-(OUT.x1 - 0.5 - RW / 2), (OUT.z0 + OUT.z1) / 2, RW, OUT.z1 - OUT.z0 - 1, "asphalt", { program: "patrol-road-w" });
-  ground((OUT.x1 - 0.5 - RW / 2), (OUT.z0 + OUT.z1) / 2, RW, OUT.z1 - OUT.z0 - 1, "asphalt", { program: "patrol-road-e" });
+  yield; ground(-(OUT.x1 - 0.5 - RW / 2), (OUT.z0 + OUT.z1) / 2, RW, OUT.z1 - OUT.z0 - 1, "asphalt", { program: "patrol-road-w" });
+  yield; ground((OUT.x1 - 0.5 - RW / 2), (OUT.z0 + OUT.z1) / 2, RW, OUT.z1 - OUT.z0 - 1, "asphalt", { program: "patrol-road-e" });
   // the cross roads stop at the side roads: two asphalt sheets overlapping
   // at one height in every corner z-fought into a flicker
   const RX0 = OUT.x0 + 0.5 + RW, RX1 = OUT.x1 - 0.5 - RW;
-  ground(0, OUT.z0 + 0.5 + RW / 2, RX1 - RX0, RW, "asphalt", { program: "patrol-road-n" });
-  ground((RX0 + S.x0) / 2, OUT.z1 - 0.5 - RW / 2, S.x0 - RX0, RW, "asphalt", { program: "patrol-road-sw" });
-  ground((S.x1 + RX1) / 2, OUT.z1 - 0.5 - RW / 2, RX1 - S.x1, RW, "asphalt", { program: "patrol-road-se" });
+  yield; ground(0, OUT.z0 + 0.5 + RW / 2, RX1 - RX0, RW, "asphalt", { program: "patrol-road-n" });
+  yield; ground((RX0 + S.x0) / 2, OUT.z1 - 0.5 - RW / 2, S.x0 - RX0, RW, "asphalt", { program: "patrol-road-sw" });
+  yield; ground((S.x1 + RX1) / 2, OUT.z1 - 0.5 - RW / 2, RX1 - S.x1, RW, "asphalt", { program: "patrol-road-se" });
   // the road's edge line
-  for (const s of [-1, 1]) paint(s * (FX + 0.25), (OUT.z0 + OUT.z1) / 2, 0.12, OUT.z1 - OUT.z0 - 14, 0xd8d2b8);
+  yield; for (const s of [-1, 1]) paint(s * (FX + 0.25), (OUT.z0 + OUT.z1) / 2, 0.12, OUT.z1 - OUT.z0 - 14, 0xd8d2b8);
   const SZ_SIGN = "OUT OF BOUNDS";
-  fence({ x0: -FX, z0: FZN, x1: -FX, z1: FZS, h: 4.2, gates: [{ at: 50 - FZN, w: 4, open: false, sign: SZ_SIGN }] });
-  fence({ x0: FX, z0: FZN, x1: FX, z1: FZS, h: 4.2, gates: [{ at: 50 - FZN, w: 4, open: false, sign: SZ_SIGN }] });
-  fence({ x0: -FX, z0: FZN, x1: VG.x0 - 2, z1: FZN, h: 4.2, gates: [{ at: -40 + FX, w: 4, open: false, sign: SZ_SIGN }] });
-  fence({ x0: VG.x1 + 2, z0: FZN, x1: FX, z1: FZN, h: 4.2 });
+  yield; fence({ x0: -FX, z0: FZN, x1: -FX, z1: FZS, h: 4.2, gates: [{ at: 50 - FZN, w: 4, open: false, sign: SZ_SIGN }] });
+  yield; fence({ x0: FX, z0: FZN, x1: FX, z1: FZS, h: 4.2, gates: [{ at: 50 - FZN, w: 4, open: false, sign: SZ_SIGN }] });
+  yield; fence({ x0: -FX, z0: FZN, x1: VG.x0 - 2, z1: FZN, h: 4.2, gates: [{ at: -40 + FX, w: 4, open: false, sign: SZ_SIGN }] });
+  yield; fence({ x0: VG.x1 + 2, z0: FZN, x1: FX, z1: FZN, h: 4.2 });
   // the south runs stop at the two spine sally ports (world/corridors.js, ±50)
-  fence({ x0: -FX, z0: FZS, x1: -60.5, z1: FZS, h: 4.2, gates: [{ at: 40, w: 4, open: false, sign: SZ_SIGN }] });
+  yield; fence({ x0: -FX, z0: FZS, x1: -60.5, z1: FZS, h: 4.2, gates: [{ at: 40, w: 4, open: false, sign: SZ_SIGN }] });
   // (the visitation hall, world/prisonwings.js x 62..110 z 104..126, stands across this line: its own walls are the line there.
   // The fence ran in through one end wall and out at the other, razor wire and all, down the middle of the room.)
-  fence({ x0: 60.5, z0: FZS, x1: 62, z1: FZS, h: 4.2 });
-  fence({ x0: 110, z0: FZS, x1: FX, z1: FZS, h: 4.2, gates: [{ at: 3.75, w: 4, open: false, sign: SZ_SIGN }] });
+  yield; fence({ x0: 60.5, z0: FZS, x1: 62, z1: FZS, h: 4.2 });
+  yield; fence({ x0: 110, z0: FZS, x1: FX, z1: FZS, h: 4.2, gates: [{ at: 3.75, w: 4, open: false, sign: SZ_SIGN }] });
   // masts on the road, aimed into the compound
-  for (const z of [-95, -50, -5, 40, 85]) { mast(-(OUT.x1 - 1.6), z, 18, { x: 1, z: 0 }); mast(OUT.x1 - 1.6, z, 18, { x: -1, z: 0 }); }
-  for (const x of [-85, -40, 0, 40]) mast(x, OUT.z0 + 1.6, 18, { x: 0, z: 1 });
-  for (const x of [-95, -70, 70, 95]) mast(x, OUT.z1 - 1.6, 18, { x: 0, z: -1 });
+  yield; for (const z of [-95, -50, -5, 40, 85]) { mast(-(OUT.x1 - 1.6), z, 18, { x: 1, z: 0 }); mast(OUT.x1 - 1.6, z, 18, { x: -1, z: 0 }); }
+  yield; for (const x of [-85, -40, 0, 40]) mast(x, OUT.z0 + 1.6, 18, { x: 0, z: 1 });
+  yield; for (const x of [-95, -70, 70, 95]) mast(x, OUT.z1 - 1.6, 18, { x: 0, z: -1 });
 
   /* ==========================================================
      2. THE WALKWAYS were open-air chain-link from each gate to each door
@@ -154,8 +154,8 @@
         handball wall, picnic tables, masts in the corners.
      ========================================================== */
   const RY = { x0: -112, x1: -46, z0: -100, z1: -12 };
-  ground((RY.x0 + RY.x1) / 2, (RY.z0 + RY.z1) / 2, RY.x1 - RY.x0, RY.z1 - RY.z0, "turf", { program: "rec-yard" });
-  ring(RY.x0, RY.z0, RY.x1, RY.z1, { h: 4.2, gates: [{ side: "S", at: -48, w: 4, open: true }] });
+  yield; ground((RY.x0 + RY.x1) / 2, (RY.z0 + RY.z1) / 2, RY.x1 - RY.x0, RY.z1 - RY.z0, "turf", { program: "rec-yard" });
+  yield; ring(RY.x0, RY.z0, RY.x1, RY.z1, { h: 4.2, gates: [{ side: "S", at: -48, w: 4, open: true }] });
   // the track: a stadium ring, four 1.22 m lanes
   (function track() {
     const cx = -88, cz = -58, L = 36, Ro = 17.6, lanes = 4, lw = 1.22, Ri = Ro - lanes * lw;
@@ -204,9 +204,9 @@
       CBZ.colliders.push({ minX: cx - 0.2, maxX: cx + 0.2, minZ: pz - 0.2, maxZ: pz + 0.2, noBreach: true });
     }
   }
-  court(-58.5, -82); court(-58.5, -48);
+  yield; court(-58.5, -82); court(-58.5, -48);
   // bleachers on the track's west side, facing the infield (world/prisonkit.js)
-  K.bleacher(-107.5, -70, 12, { seats: 7 }); K.bleacher(-107.5, -46, 12, { seats: 7 });
+  yield; K.bleacher(-107.5, -70, 12, { seats: 7 }); K.bleacher(-107.5, -46, 12, { seats: 7 });
   // the weight pit under a mono-pitch canopy, on a poured pad
   (function weights() {
     const x0 = -66, x1 = -51, z0 = -30, z1 = -16;
@@ -260,8 +260,8 @@
     if (CBZ.roomSeatAnchor) for (const s of [-1, 1]) for (const e of [-0.45, 0.45]) CBZ.roomSeatAnchor(x + e, 0, z + s * 0.635, s > 0 ? Math.PI : 0, "bench", null, { cushion: 0.45, floorBelow: 0 });
     CBZ.colliders.push({ minX: x - 0.9, maxX: x + 0.9, minZ: z - 0.95, maxZ: z + 0.95, noBreach: true });
   }
-  picnic(-78, -18); picnic(-74, -18); picnic(-70, -18); picnic(-78, -22.5); picnic(-74, -22.5);
-  for (const c of [[RY.x0 + 1.5, RY.z0 + 1.5, 1, 1], [RY.x1 - 1.5, RY.z0 + 1.5, -1, 1], [RY.x0 + 1.5, RY.z1 - 1.5, 1, -1], [RY.x1 - 1.5, RY.z1 - 1.5, -1, -1]])
+  yield; picnic(-78, -18); picnic(-74, -18); picnic(-70, -18); picnic(-78, -22.5); picnic(-74, -22.5);
+  yield; for (const c of [[RY.x0 + 1.5, RY.z0 + 1.5, 1, 1], [RY.x1 - 1.5, RY.z0 + 1.5, -1, 1], [RY.x0 + 1.5, RY.z1 - 1.5, 1, -1], [RY.x1 - 1.5, RY.z1 - 1.5, -1, -1]])
     mast(c[0], c[1], 18, { x: c[2] * 0.7, z: c[3] * 0.7 });
 
   /* ==========================================================
@@ -291,10 +291,10 @@
         fuel island, the motor pool, painted bays, the dumpsters.
      ========================================================== */
   const SY = { x0: 44, x1: FX, z0: FZN, z1: -14 };
-  ground((SY.x0 + SY.x1) / 2, (SY.z0 + SY.z1) / 2, SY.x1 - SY.x0, SY.z1 - SY.z0, "asphalt", { program: "service-yard" });
+  yield; ground((SY.x0 + SY.x1) / 2, (SY.z0 + SY.z1) / 2, SY.x1 - SY.x0, SY.z1 - SY.z0, "asphalt", { program: "service-yard" });
   // the yard's south fence; its west fence (with the gate off the north
   // spine's east end) is world/corridors.js's, so the two agree on x=44
-  fence({ x0: SY.x0, z0: SY.z1, x1: SY.x1, z1: SY.z1, h: 4.2 });
+  yield; fence({ x0: SY.x0, z0: SY.z1, x1: SY.x1, z1: SY.z1, h: 4.2 });
   /* THE NORTH COURT. Central control (x±26, z[-108,-78]) stands north of the
      administration wing; before the walkways it was reached across open
      ground, and a walkway network that forgot it would strand the gun-room
@@ -306,21 +306,21 @@
      control door reads reachable with the sally cards, unreachable without. */
   // (the spine's legs at x=±40 pass through this line; the stubs die into
   //  the corridor walls either side of them)
-  fence({ x0: -46, z0: SY.z0, x1: -46, z1: SY.z1, h: 4.2 });
-  fence({ x0: -46, z0: SY.z1, x1: -42.3, z1: SY.z1, h: 4.2, razor: false });
-  fence({ x0: -37.7, z0: SY.z1, x1: -16.6, z1: SY.z1, h: 4.2, razor: false });
-  fence({ x0: 16.6, z0: SY.z1, x1: 37.7, z1: SY.z1, h: 4.2, razor: false });
-  ground(0, (SY.z0 - 64) / 2, 84, -64 - SY.z0, "asphalt", { program: "north-court" });
+  yield; fence({ x0: -46, z0: SY.z0, x1: -46, z1: SY.z1, h: 4.2 });
+  yield; fence({ x0: -46, z0: SY.z1, x1: -42.3, z1: SY.z1, h: 4.2, razor: false });
+  yield; fence({ x0: -37.7, z0: SY.z1, x1: -16.6, z1: SY.z1, h: 4.2, razor: false });
+  yield; fence({ x0: 16.6, z0: SY.z1, x1: 37.7, z1: SY.z1, h: 4.2, razor: false });
+  yield; ground(0, (SY.z0 - 64) / 2, 84, -64 - SY.z0, "asphalt", { program: "north-court" });
   // the sally port: pen fences, inner vehicle gate (shut), the wall gate (shut, solid)
   const PEN = { x0: 90, x1: 114, z1: -98 };
   const gateOpen = !!CBZ.prisonRoot?.userData.vehicleGateOpen;
   // (the west run stands open 1.4 m for the man gate: world/prisonintake.js)
-  fence({ x0: PEN.x0, z0: OUT.z0 + 0.5, x1: PEN.x0, z1: -107.9, h: 4.6 });
-  fence({ x0: PEN.x0, z0: -106.5, x1: PEN.x0, z1: PEN.z1, h: 4.6 });
-  fence({ x0: PEN.x1, z0: OUT.z0 + 0.5, x1: PEN.x1, z1: PEN.z1, h: 4.6 });
-  fence({ x0: PEN.x0, z0: PEN.z1, x1: PEN.x1, z1: PEN.z1, h: 4.6, gates: [{ at: 12, w: 9, open: gateOpen, bare: !gateOpen }] });
-  ground((PEN.x0 + PEN.x1) / 2, (OUT.z0 + PEN.z1) / 2, PEN.x1 - PEN.x0, PEN.z1 - OUT.z0, "asphalt", { y: 0.025 });
-  for (let i = 0; i < 4; i++) paint(PEN.x0 + 4 + i * 5.5, PEN.z1 + 1.2, 3.0, 0.14, 0xe1c744);
+  yield; fence({ x0: PEN.x0, z0: OUT.z0 + 0.5, x1: PEN.x0, z1: -107.9, h: 4.6 });
+  yield; fence({ x0: PEN.x0, z0: -106.5, x1: PEN.x0, z1: PEN.z1, h: 4.6 });
+  yield; fence({ x0: PEN.x1, z0: OUT.z0 + 0.5, x1: PEN.x1, z1: PEN.z1, h: 4.6 });
+  yield; fence({ x0: PEN.x0, z0: PEN.z1, x1: PEN.x1, z1: PEN.z1, h: 4.6, gates: [{ at: 12, w: 9, open: gateOpen, bare: !gateOpen }] });
+  yield; ground((PEN.x0 + PEN.x1) / 2, (OUT.z0 + PEN.z1) / 2, PEN.x1 - PEN.x0, PEN.z1 - OUT.z0, "asphalt", { y: 0.025 });
+  yield; for (let i = 0; i < 4; i++) paint(PEN.x0 + 4 + i * 5.5, PEN.z1 + 1.2, 3.0, 0.14, 0xe1c744);
   (function wallGate() {
     /* THE PORT'S TWO GATES. The outer one, in the wall, is world/prisonintake.js's
        (two rolling leaves and their interlock with the man gate); the pen's
@@ -527,15 +527,15 @@
   })();
   // the motor pool: painted bays along the east fence, three transport vans
   // and the bus in them (world/prisonkit.js K.vehicle)
-  for (let i = 0; i < 7; i++) paint(SY.x1 - 4.5, -60 + i * 3.6, 9, 0.12, 0xe9e9e4);
-  paint(SY.x1 - 9, -60 + 3 * 3.6, 0.12, 6 * 3.6, 0xe9e9e4);
-  K.vehicle("van", SY.x1 - 4.5, -58.2, Math.PI / 2);
-  K.vehicle("van", SY.x1 - 4.5, -51.0, Math.PI / 2);
-  K.vehicle("van", SY.x1 - 4.5, -43.8, Math.PI / 2);
-  K.vehicle("bus", 96, -30, Math.PI / 2);
-  paint(96, -30, 13, 0.12, 0xe9e9e4); paint(96, -26.5, 13, 0.12, 0xe9e9e4); paint(96, -33.5, 13, 0.12, 0xe9e9e4);
+  yield; for (let i = 0; i < 7; i++) paint(SY.x1 - 4.5, -60 + i * 3.6, 9, 0.12, 0xe9e9e4);
+  yield; paint(SY.x1 - 9, -60 + 3 * 3.6, 0.12, 6 * 3.6, 0xe9e9e4);
+  yield; K.vehicle("van", SY.x1 - 4.5, -58.2, Math.PI / 2);
+  yield; K.vehicle("van", SY.x1 - 4.5, -51.0, Math.PI / 2);
+  yield; K.vehicle("van", SY.x1 - 4.5, -43.8, Math.PI / 2);
+  yield; K.vehicle("bus", 96, -30, Math.PI / 2);
+  yield; paint(96, -30, 13, 0.12, 0xe9e9e4); paint(96, -26.5, 13, 0.12, 0xe9e9e4); paint(96, -33.5, 13, 0.12, 0xe9e9e4);
   // masts
-  mast(56, SY.z0 + 4, 18, { x: 0.7, z: 0.7 }); mast(56, SY.z1 - 4, 18, { x: 0.7, z: -0.7 }); mast(SY.x1 - 3, -50, 18, { x: -1, z: 0 });
+  yield; mast(56, SY.z0 + 4, 18, { x: 0.7, z: 0.7 }); mast(56, SY.z1 - 4, 18, { x: 0.7, z: -0.7 }); mast(SY.x1 - 3, -50, 18, { x: -1, z: 0 });
   // a smoking shelter for the yard detail: a real canopy and a bench on legs
   (function shelter() {
     const x = 58, z = -40;

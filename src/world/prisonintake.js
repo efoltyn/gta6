@@ -23,7 +23,7 @@
 (function () {
   "use strict";
   const CBZ = window.CBZ;
-  CBZ.definePrison("world/prisonintake.js", function () {
+  CBZ.definePrison("world/prisonintake.js", function* () {
     const THREE = window.THREE;
     if (!CBZ.prisonKit || !CBZ.corridorKit || !CBZ.addBox) return;
     const K = CBZ.prisonKit, CK = CBZ.corridorKit, PD = CBZ.prisonDress || null, addBox = CBZ.addBox;
