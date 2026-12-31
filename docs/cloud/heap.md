@@ -32,7 +32,7 @@ WebKit heap snapshots, phone, rally spot, software rendering, one pair per world
 - Several repo checks fail on base too: frontier-audit, phase2c-pacing, shared-texture, stream-capture, one line of president-staff-check, four of politics-check.
 
 ## Left
-- ~93k of ~118k Structures come from ~13k shapes of one-off data tables: no single cause.
+- Structures: ~93k of ~118k are one-off data tables; no single cause.
 - Rare preset fields on attributes: est. 1-2 MB, may slow scene walks.
-- House listings 2.6 MB, limb shelf 3.6 MB, street and collider sets: read in play.
+- House listings (2.6 MB), limb shelf (3.6 MB): read in play.
 - No remaining owner of number-only objects holds over 0.8 MB.
