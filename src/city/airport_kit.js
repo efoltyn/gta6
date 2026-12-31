@@ -5277,7 +5277,8 @@
           const a = q.x - P.pos.x, b = q.z - P.pos.z, c = cam ? q.x - cam.position.x : a, d = cam ? q.z - cam.position.z : b;
           if (a * a + b * b > R2 && c * c + d * d > R2) continue;
           laterFleet.splice(k, 1);
-          const put = function () { try { q.place(); } catch (e) { try { console.error("[airfield] fleet", ap.id, e); } catch (e2) {} } };
+          // (it is the field's, though it comes later: nobody owned it, and one more jet stood on the same spot after each return)
+          const put = function () { try { if (CBZ.streamInto) CBZ.streamInto(F, q.place, true); else q.place(); } catch (e) { try { console.error("[airfield] fleet", ap.id, e); } catch (e2) {} } };
           // (the first of its kind is a hundred milliseconds of work: made a piece a frame, two hundred metres before the haze lets
           // it be seen, and the aeroplane stood on its stand when it is ready)
           const AF = CBZ.airframes;

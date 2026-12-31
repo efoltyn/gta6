@@ -462,6 +462,7 @@
     if (last !== b) { registered[i] = last; last._ri = i; }
     b.registered = false; b._ri = -1;
     moraleLeave(b);
+    if (LEADERS[b.clique] === actor) delete LEADERS[b.clique];
     const k = pending.indexOf(b); if (k >= 0) { pending[k] = pending[pending.length - 1]; pending.pop(); }
     hashDirty = true;
   }

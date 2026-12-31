@@ -242,6 +242,7 @@
     cam.updateMatrixWorld(); fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); cp.setFromMatrixPosition(cam.matrixWorld);
     for (let i = SETS.length - 1; i >= 0; i--) {
       const o = SETS[i], e = o.matrixWorld.elements, x = e[12], y = e[13], z = e[14], d = Math.hypot(x - P.pos.x, z - P.pos.z);
+      if (!o.userData.tv) { SETS.splice(i, 1); continue; }                  // (his house was let go: core/citystream.js)
       const big = o.userData.tv.o.big || 0;      // (a cinema's screen: seen and watched from this far)
       if (d > (big || NEAR) && !(x === 0 && z === 0)) { if ((i & 15) === (Math.floor(CLOCK * 4) & 15) && !attached(o)) SETS.splice(i, 1); continue; }
       if (!attached(o)) { SETS.splice(i, 1); continue; }
