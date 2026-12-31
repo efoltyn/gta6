@@ -1162,7 +1162,8 @@
     yield;
     // --- THE PIT: blackjack and roulette in two rows across the middle ---
     const castBJ = [];
-    [[-3.2, -4.2, true], [-3.2, 4.2, true], [-3.2, 0, false]].forEach((q, which) => {
+    // (a pause after every table, wheel and few machines: the pit alone was over 100 ms in one step)
+    for (const [which, q] of [[-3.2, -4.2, true], [-3.2, 4.2, true], [-3.2, 0, false]].entries()) {
       const p = L(q[0], q[1]);
       const T = { x: p.x, z: p.z, yaw: YAW_T };
       if (k && FX) { FX.blackjack(k, T, ff); bjStools(T); FX.lamp(k, { x: p.x, z: p.z, yaw: YAW_T, len: 1.8 }, ff, ceil); }
@@ -1191,9 +1192,9 @@
         STATIONS.push({ kind: "bj", x: O.x + p.x, y: ff, z: O.z + p.z, yaw: YAW_T });
         post("deal:bj" + which, "croupier", dl, YAW_T, "deal", 0.42, 0x2a2620);
       }
-    });
+      yield;
+    }
 
-    yield;
     // roulette: the live wheel, and a second table dealt by a posted croupier
     {
       const p = L(3.0, -3.6);
@@ -1245,6 +1246,7 @@
       }, "pitboss");
       STATIONS.push({ kind: "rl", x: O.x + p.x, y: ff, z: O.z + p.z, yaw: YAW_T, cast: "croupier", wheel: V.rl });
       ctx.light(p.x, ff + 2.6, p.z, 0xffd9a0, 0.85, 8);
+      yield;
       // the second wheel
       const p2 = L(3.0, 3.6), T2 = { x: p2.x, z: p2.z, yaw: YAW_T };
       if (k && FX) {
@@ -1298,6 +1300,7 @@
       }
       ctx.solid(p.x - 0.31, p.z - 0.31, p.x + 0.31, p.z + 0.31);
       STATIONS.push({ kind: "sl", x: O.x + p.x, y: ff, z: O.z + p.z, yaw: yaw, reels: reels });
+      yield;
     }
     { const lp = L(reelDep + 1.0, wallLat(barSide) - barSide * 0.8); ctx.light(lp.x, ff + 2.4, lp.z, 0xff9adf, 0.5, 5); }
 
@@ -1319,9 +1322,9 @@
       STATIONS.push({ kind: "sl", x: O.x + p.x, y: ff, z: O.z + p.z, yaw: yaw });
       nSlot++;
     };
-    for (let d = -HD + 3.4; d <= 5.6; d += 0.7) videoSlot(d, wallLat(os), os, true);
+    for (let d = -HD + 3.4; d <= 5.6; d += 0.7) { videoSlot(d, wallLat(os), os, true); if (nSlot % 3 === 0) yield; }
     // (the island needs the room's width: on a narrow floor it would stand in the pit)
-    if (HL >= 10.5) for (let d = -5.6; d <= 3.4; d += 0.7) { videoSlot(d, os * (HL - 3.9), -os); videoSlot(d, os * (HL - 4.66), os); }
+    if (HL >= 10.5) for (let d = -5.6; d <= 3.4; d += 0.7) { videoSlot(d, os * (HL - 3.9), -os); videoSlot(d, os * (HL - 4.66), os); yield; }
 
     yield;
     // --- THE BAR: the front half of the bar-side wall, a back bar of
