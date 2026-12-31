@@ -542,7 +542,7 @@
   };
   function rugged(p,r){const n=r*PX+p;if(!kept&&C.mtnCarve)keep();if(!DONE[n])DONE[n]=flat(p,r)?1:(survey(p,r),2);return DONE[n]===2;}
   function survey(p,r){
-    if(!G5.h){G5.h=new Float32Array(NX*NZ);G5.snow=new Uint8Array(NX*NZ);G5.scree=new Uint8Array(HX*HZ);G5.flow=new Uint8Array(HX*HZ);}
+    if(!G5.snow){G5.h=new Float32Array(NX*NZ);G5.snow=new Uint8Array(NX*NZ);G5.scree=new Uint8Array(HX*HZ);G5.flow=new Uint8Array(HX*HZ);}
     const R=F.range(),x0=RX+p*PARCEL,z0=RZ+r*PARCEL,n=PARCEL/step,q=step/FINE,m=n+1,L=new Float32Array(m*m),K=new Float32Array(m*m),N=new Float32Array(m*m),H=G5.h;let cut=false;
     for(let j=-1;j<=m;j++)for(let i=-1;i<=m;i++){                                                             // (a point past its edges: two parcels must agree on a cut that touches one of them)
       const x=x0+i*step,z=z0+j*step;if(!cut)cut=!!(F.pisteAt&&F.pisteAt(x,z))||!!(F.cuts&&F.cuts.some(c=>c(x,z)));
@@ -924,7 +924,7 @@
     if(lights)keepDunes(duneKey,lights);
     if(key&&!cached)C.bakePut("frontier-lowlands",key,{heights:grid.slice(),sand:REC,paint:paintTiles});
     REC=RAW=cached=paintTiles=null;if(used<POOL.length)POOL=POOL.slice(0,used);
-    yield;deep(A,wet,have);if(ranged){for(let r=0;r<PZ;r++)for(let p=0;p<PX;p++)rugged(p,r);keep();}
+    yield;deep(A,wet,have);if(ranged){if(G5.h&&!G5.snow){kept=0;DONE.fill(0);}for(let r=0;r<PZ;r++)for(let p=0;p<PX;p++)rugged(p,r);keep();}
     // (the ground of the range between its trees and under its snow: the lowland's own at the foot, then grass, heath, stony ground)
     G5.lightKey=key&&RANGE.fine?key+"|light1|"+RANGE.fine:null;
     if(ranged)yield* F.rangeLand(A,{map:tex},(c,x,z,y)=>{
@@ -932,6 +932,8 @@
       const k=smooth((y-16)/46),lies=WHITE*(1-smooth((y-20)/50));if(k>0){PAL.hill||=[0x5d683b,0x6d6547,0x7a7261].map(h=>new THREE.Color(h));c.lerp(PAL.sc.copy(PAL.hill[0]).lerp(PAL.hill[1],smooth((y-95-100*n)/110)).lerp(PAL.hill[2],smooth((y-215-90*n)/130)).lerp(PAL.dry,.35*northOf(x,z)),k);}
       c.multiplyScalar(.9+.16*n);return lies;
     });
+    // (its pictures hold the snow, the loose stone and the water now: only the heights are asked for again. Laid a second time, it is surveyed again)
+    if(ranged)G5.snow=G5.scree=G5.flow=null;
     if(RANGE)RANGE.done();
     yield;
     // (the ground's own colour under them, so the sand runs up into the rock without a line)
