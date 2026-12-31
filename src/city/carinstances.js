@@ -956,10 +956,12 @@
         const it = mergedCarGeo(items, withColors, withSurf); let q; do q = it.next(); while (!q.done); geo = q.value;
       } else {
         let J = mergeJobs.get(ck);
-        if (!J) {
+        if (!J || J.left) {
           if (mergeJobs.size > 40) mergeJobs.forEach(function (j, k) { if (j.done) mergeJobs.delete(k); });
-          mergeJobs.set(ck, J = CBZ.inPieces(mergedCarGeo(items, withColors, withSurf), { name: "far car", later: true }));
+          // (no car has asked for ten seconds: it is gone, and the job held its whole body)
+          const K = J = CBZ.inPieces(mergedCarGeo(items, withColors, withSurf), { name: "far car", later: true, gone: function () { return CBZ.waited() - K.asked > 10000; } }); mergeJobs.set(ck, J);
         }
+        J.asked = CBZ.waited();
         if (!J.done) return undefined;
         mergeJobs.delete(ck); geo = J.value || null;
       }
