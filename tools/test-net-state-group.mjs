@@ -129,7 +129,7 @@ for(const welcome of [legacy,accepted]){
   assert.deepEqual(r.sent,[],"stale and repeated arrivals cannot raise pressure");
   // Long frames: most of them late, one in seven on time. The line is free.
   let t=300;const run=(n,delay)=>{for(let i=0;i<n;i++)r.sample(t+=100,typeof delay==="function"?delay(i):delay);};
-  run(28,i=>i%7?70+i%5*9:4);
+  run(29,i=>i%7?70+i%5*9:4);
   assert.deepEqual(r.sent,[],"long frames are not a full line");
   run(7,75);
   assert.deepEqual(r.sent,[],"seven late ones may still be a long frame");
@@ -145,7 +145,7 @@ for(const welcome of [legacy,accepted]){
   assert.equal(r.sent.length,3*negotiated);
   r.q.readyState="closed";run(8,400);
   assert.equal(r.sent.length,3*negotiated);
-  assert.equal(r.worlds.length,72,"feedback must not consume world packets");
+  assert.equal(r.worlds.length,73,"feedback must not consume world packets");
   r.p.stop();
 }
 
