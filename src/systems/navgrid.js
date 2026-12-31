@@ -333,6 +333,8 @@
     builtCols = countStaticCols();
     builtT = CBZ.game ? (+CBZ.game.elapsed || 0) : 0;
     job = null;
+    // (a phone keeps no second window by for the next one: 2.6 MB for the minutes between two)
+    if (CBZ.isMobileDevice) shadowBuf = shadowDbuf = sCoarse = sComp = sRep = null;
     return true;
   }
 
