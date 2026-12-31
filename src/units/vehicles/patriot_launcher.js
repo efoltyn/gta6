@@ -9,9 +9,10 @@
 
    THE TRACTOR  M983A4 HEMTT: 8x8, two steered front axles 1.52 m apart, the
              rear tandem on walking beams, 16.00R20 tyres (1.24 m) on big
-             disc wheels, all singles. The flat-fronted cab over the front
-             axles: grille, raked two-pane windscreen, doors with their
-             windows, steps, mirrors on their arms, the commander's roof
+             disc wheels, all singles. The cab hangs AHEAD of both front
+             axles: the two-pane screen leans out to the nose, the chin is
+             raked back under it with the grille in it; doors cut to that
+             line, windows, steps, mirrors on their arms, the commander's roof
              hatch with a ring mount and an M2. Behind the cab the engine
              house with its louvres, the air intake stack (right) and the
              exhaust stack (left), fuel tank, tool and battery boxes, the
@@ -71,9 +72,13 @@
   const PI = Math.PI;
 
   // ---------------------------------------------------------- the numbers
-  const L = 16.5, Wd = 2.50, H = 4.05;
+  const L = 17.0, Wd = 2.50, H = 4.05;
   const R = 0.62, TW = 0.40, RIM = 0.27, TX = 1.00;          // 16.00R20 on a 20 in. rim, track half
-  const A1 = 6.90, A2 = 5.38, A3 = 2.10, A4 = 0.58;          // tractor axles (front bumper at +8.2)
+  const A1 = 6.70, A2 = 5.18, A3 = 2.10, A4 = 0.58;          // tractor axles, 60 in. apart in each pair, 181 in. between them
+  /* THE CAB HANGS AHEAD OF BOTH STEER AXLES, engine behind it (the Army's side view of the truck, MTMCTEA
+     Pam 55-20): back wall 0.36 m before the first axle, the screen leaning out to a nose at 1.8 m, the chin
+     raked back under it. It stood on top of the first axle before, like a road tractor's. */
+  const CB = A1 + 0.36, CF = A1 + 1.80, ROOF = 2.72, SEAT = 1.81, SEATZ = A1 + 0.80, STACK = CB - 0.60;
   const KPZ = 1.45, KPY = 1.58;                               // the kingpin on the fifth wheel
   const RC = (A3 + A4) / 2;                                   // the tractor's rear tandem centre
   const T1 = -7.55, T2 = -8.85, TREAR = -9.75;                // trailer axles and tail, kingpin space
@@ -85,7 +90,7 @@
   const ELEV = 38 * PI / 180, TRAV = 110 * PI / 180;
   const RATE = { trav: 0.35, elev: 0.09, jack: 0.25, mast: 0.4 };
   const JACKS = [[1, -2.75], [-1, -2.75], [1, -9.25], [-1, -9.25]];   // side, z (kingpin space)
-  const RING = { x: -0.52, y: 3.00, z: 7.05, r: 0.42 };
+  const RING = { x: -0.52, y: ROOF + 0.14, z: CB + 0.56, r: 0.42 };
   const DISPLACE = 450;
 
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
@@ -99,8 +104,8 @@
     // ------------------------------------------------ frame and running gear
     G.m("paint").c(0.6);
     [-1, 1].forEach(function (s) {
-      G.box(s * 0.47, 1.06, 3.85, 0.10, 0.30, 8.30);
-      G.box(s * 0.43, 1.06, 3.85, 0.02, 0.26, 8.30);
+      G.box(s * 0.47, 1.06, 3.80, 0.10, 0.30, 8.20);
+      G.box(s * 0.43, 1.06, 3.80, 0.02, 0.26, 8.20);
     });
     [7.8, 6.2, 4.6, 3.0, 1.45, -0.1].forEach(function (z) { G.box(0, 1.02, z, 0.86, 0.18, 0.12); });
     G.m("metal").c(0.85);
@@ -127,108 +132,108 @@
     });
     G.cyl(0, 0.80, (A2 + A3) / 2, 0.05, 0.05, A2 - A3, "z", 8);           // propeller shafts
     G.box(0, 0.85, 3.9, 0.42, 0.34, 0.55);                                 // transfer case
-    // ------------------------------------------------ the front: bumper, winch, lamps
-    G.m("paint").c(0.95);
-    G.box(0, 0.98, 8.10, 2.44, 0.34, 0.20);
-    G.m("dark").c(1);
-    G.box(0, 0.98, 8.21, 0.80, 0.22, 0.04);                                // winch fairlead
-    G.cyl(0, 0.98, 8.0, 0.11, 0.11, 0.62, "x", 10);
-    [-1, 1].forEach(function (s) {
-      G.box(s * 0.82, 0.98, 8.23, 0.10, 0.10, 0.06);
-      G.cyl(s * 0.82, 0.98, 8.27, 0.06, 0.06, 0.03, "x", 10);              // tow shackles
-      G.m("paint").c(0.9).box(s * 0.98, 1.20, 8.12, 0.40, 0.20, 0.12);     // lamp pods in the bumper corners
-      G.m("lamp").c(1).cyl(s * 1.04, 1.20, 8.185, 0.075, 0.075, 0.01, "z", 14);
-      G.m("amber").c(1).box(s * 0.86, 1.20, 8.185, 0.08, 0.06, 0.01);
-      G.m("lamp").c(0.6).box(s * 1.04, 1.36, 8.10, 0.10, 0.05, 0.04);       // blackout marker
-      G.m("dark").c(1);
-    });
     // ------------------------------------------------ the cab (side profile loft)
-    HK.cabShell(G, { hw: 1.21, zr: 6.00, y0: 1.18, y1: 2.86, belt: 2.12, head: 2.68, wind: [1.97, 2.67],
-      edge: [[8.04, 1.18], [8.06, 1.95], [7.86, 2.72], [7.74, 2.86]], win: [[6.40, 7.50]],
-      floor: 1.48, seat: 1.95, seats: [0.55, -0.55], seatZ: 6.92, wheel: 0.55 });
-    G.m("paint").c(0.8).box(0, 1.72, 6.75, 0.44, 0.46, 1.4);                     // the engine's tunnel between them
-    G.m("dark").c(1).box(0, 1.99, 6.85, 0.36, 0.08, 0.6).box(0, 2.08, 6.95, 0.28, 0.1, 0.22, -0.4);   // on it the chief's panel
-    G.m("lamp").c(0.7).box(0, 2.13, 6.93, 0.2, 0.01, 0.14, -0.4).m("paint");
-    // roof edge cap, drip rails
-    G.c(0.92).box(0, 2.875, 6.88, 2.30, 0.03, 1.66);
-    [-1, 1].forEach(function (s) { G.box(s * 1.215, 2.78, 6.9, 0.03, 0.03, 1.80); });
-    // the grille: the slatted panel in the flat front, the bar guard
-    G.m("black").c(1).box(0, 1.55, 8.065, 1.70, 0.62, 0.02);
-    G.m("paint").c(0.85);
-    for (let i = 0; i < 14; i++) G.box(0, 1.27 + i * 0.044, 8.075, 1.66, 0.012, 0.03);
-    G.c(1).box(0, 1.90, 8.07, 2.0, 0.05, 0.03);
-    // windscreen: two raked panes, the frame, wipers
-    G.save().tf(0, 2.32, 7.965, -0.25, 0, 0);
-    G.m("glassT").c(1);
-    [-1, 1].forEach(function (s) { G.box(s * 0.56, 0, 0.012, 1.04, 0.70, 0.02); });
-    G.m("paint").c(0.8).box(0, 0, 0.0, 0.07, 0.76, 0.04);
-    G.m("black").c(1);
-    [-1, 1].forEach(function (s) { G.box(s * 0.56, -0.30, 0.03, 0.42, 0.015, 0.015, 0, 0, s * 0.25); });
+    HK.cabShell(G, { hw: 1.21, zr: CB, y0: 1.05, y1: ROOF, belt: 1.92, head: 2.48, wind: [1.92, 2.50], heel: [CB + 0.36, 1.36],
+      edge: [[CF - 0.54, 1.05], [CF - 0.02, 1.50], [CF, 1.88], [CF - 0.31, 2.50], [CF - 0.33, ROOF]], win: [[CB + 0.26, CB + 0.90]],
+      floor: 1.33, seat: SEAT, seats: [0.55, -0.55], seatZ: SEATZ, wheel: 0.55 });
+    G.m("paint").c(0.8).box(0, 1.56, CB + 0.42, 0.44, 0.42, 0.78);                // the engine's tunnel between them
+    G.m("dark").c(1).box(0, 1.80, CB + 0.42, 0.36, 0.08, 0.5).box(0, 1.89, CB + 0.52, 0.28, 0.1, 0.22, -0.4);   // on it the chief's panel
+    G.m("lamp").c(0.7).box(0, 1.94, CB + 0.50, 0.2, 0.01, 0.14, -0.4).m("paint");
+    G.c(0.92).box(0, ROOF + 0.012, CB + 0.54, 2.30, 0.03, 0.98);
+    [-1, 1].forEach(function (s) { G.box(s * 1.215, ROOF - 0.07, CB + 0.54, 0.03, 0.03, 1.02); });
+    // ------------------------------------------------ the front: lamps, guard bar, grille, tow eyes
+    G.m("paint").c(0.85).box(0, 1.84, CF + 0.02, 2.36, 0.05, 0.06);               // the sill over the grille
+    G.m("black").c(1).box(0, 1.66, CF + 0.005, 1.08, 0.30, 0.02);
+    const chin = Math.atan2(0.52, 0.45), cz = CF - 0.28, cy = 1.275;               // the raked chin: its slope, its middle
+    G.save().tf(0, cy, cz, chin, 0, 0);
+    G.m("black").c(1).box(0, 0, 0.01, 1.08, 0.60, 0.02);
+    G.m("paint").c(0.85); for (let i = 0; i < 9; i++) G.box(0, -0.27 + i * 0.0675, 0.025, 1.06, 0.014, 0.03);
     G.restore();
-    // doors: seams, windows, handles, hinges; the steps and grab handles
+    for (let i = 0; i < 5; i++) G.box(0, 1.54 + i * 0.062, CF + 0.02, 1.06, 0.014, 0.03);
+    [-1, 1].forEach(function (s) {
+      G.m("paint").c(0.9).box(s * 0.89, 1.63, CF + 0.02, 0.44, 0.22, 0.06);        // lamp boxes at the corners
+      G.m("lamp").c(1).cyl(s * 0.98, 1.63, CF + 0.055, 0.08, 0.08, 0.012, "z", 14);
+      G.m("lamp").c(0.6).box(s * 0.82, 1.67, CF + 0.055, 0.09, 0.05, 0.01);        // blackout marker
+      G.m("amber").c(1).box(s * 0.82, 1.59, CF + 0.055, 0.09, 0.05, 0.01);
+      // the guard before each pair of lamps
+      G.m("dark").c(1);
+      [1.50, 1.78].forEach(function (y) { G.tube([s * 0.66, y, CF + 0.12], [s * 1.12, y, CF + 0.12], 0.016, 0.016, 6).tube([s * 1.12, y, CF + 0.12], [s * 1.12, y, CF], 0.016, 0.016, 6).tube([s * 0.66, y, CF + 0.12], [s * 0.66, y, CF], 0.016, 0.016, 6); });
+      [0.66, 0.89, 1.12].forEach(function (x) { G.tube([s * x, 1.50, CF + 0.12], [s * x, 1.78, CF + 0.12], 0.014, 0.014, 6); });
+      G.box(s * 0.47, 0.99, CF - 0.55, 0.10, 0.14, 0.16).cyl(s * 0.47, 0.97, CF - 0.45, 0.07, 0.07, 0.03, "x", 10);   // tow eyes on the frame's ends
+    });
+    G.m("paint").c(0.7).box(0, 1.02, CF - 0.62, 1.20, 0.20, 0.10);
+    // windscreen: two panes leaning out towards the foot, the frame, wipers
+    G.save().tf(0, 2.21, CF - 0.165, -0.464, 0, 0);
+    G.m("glassT").c(1);
+    [-1, 1].forEach(function (s) { G.box(s * 0.56, 0, 0.0, 1.04, 0.62, 0.02); });
+    G.m("paint").c(0.8).box(0, 0, 0.0, 0.07, 0.70, 0.04);
+    G.m("black").c(1);
+    [-1, 1].forEach(function (s) { G.box(s * 0.56, -0.24, 0.025, 0.42, 0.015, 0.015, 0, 0, s * 0.25); });
+    G.restore();
+    // doors: seams, handles, hinges; the step under each and the grab handles
     [-1, 1].forEach(function (s) {
       const x = s * 1.215;
       G.m("black").c(1);
-      G.box(x, 2.0, 7.60, 0.012, 1.55, 0.015); G.box(x, 2.0, 6.25, 0.012, 1.55, 0.015);
-      G.box(x, 2.76, 6.92, 0.012, 0.015, 1.36); G.box(x, 1.24, 6.92, 0.012, 0.015, 1.36);
-      G.box(x + s * 0.01, 1.98, 6.40, 0.03, 0.04, 0.14);
-      [1.55, 2.45].forEach(function (y) { G.box(x + s * 0.01, y, 7.58, 0.03, 0.12, 0.05); });
+      const door = [[CB + 0.20, 2.58], [CB + 0.20, 1.24], [CB + 0.40, 1.10], [CF - 0.62, 1.10], [CF - 0.24, 1.42], [CF - 0.24, 2.10], [CF - 0.44, 2.58]];
+      door.forEach(function (p, i) { const q = door[(i + 1) % door.length]; G.tube([x, p[1], p[0]], [x, q[1], q[0]], 0.009, 0.009, 4); });
+      G.box(x + s * 0.01, 1.80, CB + 0.34, 0.03, 0.04, 0.14);
+      [1.50, 1.80].forEach(function (y) { G.box(x + s * 0.01, y, CF - 0.22, 0.03, 0.12, 0.05); });
       G.m("paint").c(0.8);
-      G.box(s * 1.10, 0.92, 6.95, 0.30, 0.03, 0.70); G.box(s * 1.10, 0.62, 6.95, 0.30, 0.03, 0.70);
-      G.box(s * 1.24, 0.80, 6.62, 0.02, 0.40, 0.03); G.box(s * 1.24, 0.80, 7.28, 0.02, 0.40, 0.03);
-      G.m("dark").c(1).tube([s * 1.24, 1.45, 6.10], [s * 1.24, 2.55, 6.10], 0.018, 0.018);
+      G.box(s * 1.10, 0.86, CB + 0.62, 0.28, 0.03, 0.26).box(s * 1.10, 0.56, CB + 0.62, 0.28, 0.03, 0.26);
+      [-0.13, 0.13].forEach(function (d) { G.box(s * 1.22, 0.80, CB + 0.62 + d, 0.02, 0.52, 0.03); });
+      G.m("dark").c(1).tube([s * 1.24, 1.40, CB + 0.10], [s * 1.24, 2.45, CB + 0.10], 0.018, 0.018);
       // mirrors on their arms off the front corners
-      G.tube([s * 1.21, 2.55, 7.70], [s * 1.52, 2.62, 7.62], 0.018, 0.018);
-      G.tube([s * 1.21, 1.95, 7.80], [s * 1.52, 2.20, 7.62], 0.018, 0.018);
-      G.box(s * 1.54, 2.38, 7.62, 0.05, 0.46, 0.24);
-      G.m("lamp").c(0.45).box(s * 1.54, 2.38, 7.62 - 0.125, 0.04, 0.42, 0.005);
-      // front fenders over both steer axles, their mud flaps
+      G.tube([s * 1.21, 2.45, CF - 0.36], [s * 1.52, 2.50, CF - 0.42], 0.018, 0.018);
+      G.tube([s * 1.21, 1.90, CF - 0.10], [s * 1.52, 2.06, CF - 0.42], 0.018, 0.018);
+      G.box(s * 1.54, 2.26, CF - 0.42, 0.05, 0.46, 0.24);
+      G.m("lamp").c(0.45).box(s * 1.54, 2.26, CF - 0.545, 0.04, 0.42, 0.005);
+      // the flat fenders over both steer axles, their mud flaps
       G.m("paint").c(1);
-      G.box(s * 1.04, 1.30, 6.10, 0.42, 0.04, 2.40);
-      G.box(s * 1.24, 1.22, 6.10, 0.03, 0.16, 2.40);
-      G.m("black").c(1).box(s * 1.04, 0.85, 4.85, 0.40, 0.70, 0.02);
+      G.box(s * 1.01, 1.45, (A2 + CB) / 2 - 0.36, 0.46, 0.04, CB - A2 + 0.70);
+      G.box(s * 1.23, 1.38, (A2 + CB) / 2 - 0.36, 0.03, 0.14, CB - A2 + 0.70);
+      G.m("black").c(1).box(s * 1.01, 0.92, A2 - 0.70, 0.42, 0.90, 0.02);
     });
     // the roof hatch and ring (commander's side)
-    G.m("paint").c(0.9).cyl(RING.x, 2.92, RING.z, RING.r + 0.06, RING.r + 0.08, 0.10, "y", 20);
+    G.m("paint").c(0.9).cyl(RING.x, ROOF + 0.06, RING.z, RING.r + 0.06, RING.r + 0.08, 0.10, "y", 20);
     G.m("dark").c(1);
     for (let i = 0; i < 24; i++) {
       const a0 = i * PI / 12, a1 = (i + 1) * PI / 12;
       G.tube([RING.x + Math.sin(a0) * RING.r, RING.y, RING.z + Math.cos(a0) * RING.r], [RING.x + Math.sin(a1) * RING.r, RING.y, RING.z + Math.cos(a1) * RING.r], 0.03, 0.03, 6);
     }
-    G.m("paint").c(0.9).box(RING.x - 0.30, 2.99, RING.z - 0.42, 0.50, 0.04, 0.42, 0, 0.4, -0.9);   // hatch lid, open
+    G.m("paint").c(0.9).box(RING.x - 0.30, RING.y - 0.01, RING.z - 0.42, 0.50, 0.04, 0.42, 0, 0.4, -0.9);   // hatch lid, open
     // antennas: two whips on the cab's back corners
     G.m("black").c(1);
     [-1, 1].forEach(function (s) {
-      G.cyl(s * 1.05, 2.95, 6.10, 0.04, 0.05, 0.12, "y", 8);
-      G.cyl(s * 1.05, 3.95, 6.10, 0.005, 0.008, 1.9, "y", 4);
+      G.cyl(s * 1.05, ROOF + 0.08, CB + 0.08, 0.04, 0.05, 0.12, "y", 8);
+      G.cyl(s * 1.05, ROOF + 1.08, CB + 0.08, 0.005, 0.008, 1.9, "y", 4);
     });
     // ------------------------------------------------ behind the cab
     G.m("paint").c(1);
-    G.prof(-0.78, 0.78, [[4.85, 1.20], [5.98, 1.20], [5.98, 2.40], [5.10, 2.46], [4.85, 2.30]]);    // the engine house
+    G.prof(-0.78, 0.78, [[5.30, 1.20], [CB - 0.03, 1.20], [CB - 0.03, 2.34], [5.60, 2.40], [5.30, 2.24]]);    // the engine house
     G.m("black").c(1);
     [-1, 1].forEach(function (s) {
-      for (let i = 0; i < 8; i++) G.box(s * 0.785, 1.85, 5.0 + i * 0.12, 0.012, 0.6, 0.04, 0, 0, s * 0.3);
+      for (let i = 0; i < 12; i++) G.box(s * 0.785, 1.88, 5.48 + i * 0.12, 0.012, 0.6, 0.04, 0, 0, s * 0.3);
     });
     // air intake stack (right) with its rain cap; exhaust stack (left) with heat shield
     G.m("paint").c(0.95);
-    G.cyl(-0.98, 2.30, 5.55, 0.17, 0.17, 1.35, "y", 16);
-    G.cyl(-0.98, 3.02, 5.55, 0.22, 0.20, 0.12, "y", 16);
-    G.m("dark").c(1).cyl(-0.98, 3.10, 5.55, 0.16, 0.16, 0.06, "y", 14);
+    G.cyl(-0.98, 2.14, CB - 0.45, 0.17, 0.17, 1.35, "y", 16);
+    G.cyl(-0.98, 2.86, CB - 0.45, 0.22, 0.20, 0.12, "y", 16);
+    G.m("dark").c(1).cyl(-0.98, 2.94, CB - 0.45, 0.16, 0.16, 0.06, "y", 14);
     G.m("black").c(1);
-    G.cyl(0.98, 2.30, 5.40, 0.07, 0.07, 1.55, "y", 10);
-    G.tube([0.98, 3.07, 5.40], [0.98, 3.16, 5.28], 0.07, 0.07);
-    G.m("dark").c(1).cyl(0.98, 2.45, 5.40, 0.11, 0.11, 0.80, "y", 12, 0, 0, 0, { open: true });
-    // fuel tank (left), battery box and tool box (right)
+    G.cyl(0.98, 2.22, STACK, 0.07, 0.07, 1.55, "y", 10);
+    G.tube([0.98, 2.99, STACK], [0.98, 3.08, STACK - 0.12], 0.07, 0.07);
+    G.m("dark").c(1).cyl(0.98, 2.37, STACK, 0.11, 0.11, 0.80, "y", 12, 0, 0, 0, { open: true });
+    // between the axle pairs: the fuel tank (left), battery box and tool box (right)
     G.m("paint").c(0.9);
-    G.cyl(1.0, 0.98, 5.35, 0.30, 0.30, 1.10, "z", 16);
-    G.m("dark").c(1).cyl(1.0, 1.28, 5.55, 0.06, 0.06, 0.04, "y", 10);
-    G.m("paint").c(0.85).box(-1.0, 0.98, 5.30, 0.42, 0.50, 1.00);
-    G.box(-1.0, 0.98, 3.90, 0.42, 0.44, 1.30);
-    G.m("black").c(1).box(-1.215, 0.98, 3.90, 0.01, 0.30, 1.10);
+    G.cyl(1.0, 0.98, 3.84, 0.30, 0.30, 1.10, "z", 16);
+    G.m("dark").c(1).cyl(1.0, 1.28, 4.04, 0.06, 0.06, 0.04, "y", 10);
+    G.m("paint").c(0.85).box(-1.0, 0.98, 3.03, 0.42, 0.44, 0.44);
+    G.box(-1.0, 0.98, 3.86, 0.42, 0.44, 1.12);
+    G.m("black").c(1).box(-1.215, 0.98, 3.86, 0.01, 0.30, 0.94);
     // the catwalk with tread plate, the spare wheel lying on it
-    G.m("paint").c(0.8).box(0, 1.24, 3.75, 2.20, 0.04, 2.20);
+    G.m("paint").c(0.8).box(0, 1.24, 3.55, 2.20, 0.04, 1.80).box(0, 1.24, 4.88, 1.56, 0.04, 0.88);
     G.m("dark").c(1);
-    for (let i = 0; i < 10; i++) G.box(0, 1.265, 2.75 + i * 0.22, 2.16, 0.012, 0.04);
+    for (let i = 0; i < 12; i++) G.box(0, 1.265, 2.75 + i * 0.22, i > 7 ? 1.50 : 2.16, 0.012, 0.04);
     // the fifth wheel: mounting brackets, the plate with its throat and ramps
     G.m("metal").c(0.8);
     [-1, 1].forEach(function (s) { G.box(s * 0.40, KPY - 0.28, KPZ, 0.14, 0.30, 0.70); });
@@ -845,8 +850,8 @@
     // the crew
     const seed = (ctx.seed | 0) >>> 0;
     const fig = function (kind, k) { return HK.figMesh(kind, sc, (seed + k) % 4, M); };
-    const driver = fig("driver", 0); driver.position.set(0.55, 1.95, 6.95); bodyG.add(driver);
-    const cdrSeat = fig("bench", 1); cdrSeat.position.set(-0.55, 1.95, 6.95); bodyG.add(cdrSeat);
+    const driver = fig("driver", 0); driver.position.set(0.55, SEAT, SEATZ + 0.03); bodyG.add(driver);
+    const cdrSeat = fig("bench", 1); cdrSeat.position.set(-0.55, SEAT, SEATZ + 0.03); bodyG.add(cdrSeat);
     const standY = -0.17;
     const cdrStand = fig("gunner", 2); cdrStand.position.set(0, standY, RING.r - 0.02 - 0.62); turret.add(cdrStand);
     cdrSeat.visible = false; cdrStand.visible = false;
@@ -925,8 +930,8 @@
       travel: [0.14, 0.14], turret: turret, gun: gun, tube: tube, muzzle: muzzle,
       tcfg: { rate: 1.2, elevRate: 1.0, elevMin: -0.25, elevMax: 1.2 },
       figs: { driver: driver },
-      exhaust: { p: [0.98, 3.18, 5.24], d: [0, 0.7, -0.3], soot: 0.8 },
-      engine: [0, 1.9, 5.4], cabin: [0, 2.1, 6.9], ground: ground, side: side, seed: seed,
+      exhaust: { p: [0.98, 3.10, STACK - 0.16], d: [0, 0.7, -0.3], soot: 0.8 },
+      engine: [0, 1.9, 6.2], cabin: [0, 1.96, SEATZ], ground: ground, side: side, seed: seed,
       pitchK: 0.008, rollK: 0.006,
       decal: { parent: bodyG, cache: B.decals, list: [[1.217, 1.62, 6.92, 1, 0, 0.42], [-1.217, 1.62, 6.92, -1, 0, 0.42]] },
     });
@@ -1026,7 +1031,7 @@
     // the ring mount (the .50's traverse); the launcher's own numbers below
     turret: { rate: 1.2, elevRate: 1.0, elevMin: -0.25, elevMax: 1.2 },
     launcher: { rate: RATE.trav, elevRate: RATE.elev, elevMin: 0, elevMax: ELEV, traverse: TRAV, jacks: 1 / RATE.jack },
-    crew: [{ seat: "driver", pos: [0.55, 2.35, 6.95] }, { seat: "commander", pos: [-0.55, 2.35, 6.95] }],
+    crew: [{ seat: "driver", pos: [0.55, SEAT + 0.40, SEATZ + 0.03] }, { seat: "commander", pos: [-0.55, SEAT + 0.40, SEATZ + 0.03] }],
     passengers: 0,
     weapons: [
       // PAC-3 MSE: hit-to-kill, a two-round ripple, no reload in battle

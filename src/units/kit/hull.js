@@ -1304,6 +1304,7 @@
      block with glass stuck on it used to be. o: { hw, zr (back wall), y0, y1 (roof), belt, head (the side windows'
      sill and lintel), wind: [sill, lintel] of the windscreen, edge: [[z, y]...] the front from the foot to the roof,
      win: [[z0, z1]...] the side windows, floor, seat (the cushion's top, y), seats: [x...], seatZ, wheel: x,
+     heel: [z, y] the back of the floor cut up over a wheel behind it, from the foot at z to the back wall at y,
      hatch: [x, z, r] left open in nothing but paint, bare: no wheel and no dials (the truck
      hangs live ones: city/cardash.js fit) } */
   function cabShell(G, o) {
@@ -1313,7 +1314,7 @@
     const front = function (a, b) { const L = cuts(a, b); for (let i = 1; i < L.length; i++) G.prof(-hw + t, hw - t, [[L[i - 1][0] - t, L[i - 1][1]], L[i - 1], L[i], [L[i][0] - t, L[i][1]]]); };
     G.m("paint").c(1);
     [-1, 1].forEach(function (s) {
-      const X0 = s * (hw - t), X1 = s * hw, strip = function (a, b, z) { G.prof(X0, X1, [[z, a]].concat(cuts(a, b), [[z, b]])); }, post = function (a, b) { G.prof(X0, X1, [[a, o.belt], [b, o.belt], [b, o.head], [a, o.head]]); };
+      const X0 = s * (hw - t), X1 = s * hw, strip = function (a, b, z) { G.prof(X0, X1, (a === o.y0 && o.heel ? [[z, o.heel[1]], [o.heel[0], a]] : [[z, a]]).concat(cuts(a, b), [[z, b]])); }, post = function (a, b) { G.prof(X0, X1, [[a, o.belt], [b, o.belt], [b, o.head], [a, o.head]]); };
       strip(o.y0, o.belt, o.zr); strip(o.head, o.y1, o.zr);
       const W = o.win.slice().sort(function (a, b) { return a[0] - b[0]; }); let z = o.zr; W.forEach(function (w) { if (w[0] > z + 0.01) post(z, w[0]); z = w[1]; });
       strip(o.belt, o.head, z);
@@ -1328,7 +1329,8 @@
     [-1, 1].forEach(function (k) { const L = cuts(o.wind[0], o.wind[1]); for (let i = 1; i < L.length; i++) G.prof(k * (hw - 0.17), k * (hw - 0.01), [[L[i - 1][0] - 0.07, L[i - 1][1]], L[i - 1], L[i], [L[i][0] - 0.07, L[i][1]]]); });
     const zf = at(o.y1), F = o.floor, za = at(F) - 0.06, len = za - o.zr;
     G.box(0, o.y1 - t / 2, (o.zr + zf) / 2, 2 * hw - 0.02, t, zf - o.zr);
-    G.box(0, (o.y0 + o.y1) / 2, o.zr + t / 2, 2 * hw - 0.02, o.y1 - o.y0 - 0.02, t);
+    const yb = o.heel ? o.heel[1] : o.y0; G.box(0, (yb + o.y1) / 2, o.zr + t / 2, 2 * hw - 0.02, o.y1 - yb - 0.02, t);
+    if (o.heel) G.prof(-hw + t, hw - t, [[o.zr, o.heel[1]], [o.heel[0], o.y0], [o.heel[0], o.y0 + t], [o.zr, o.heel[1] + t]]);
     // ---- the inside
     const S = o.seat, w0 = at(S + 0.2) - 0.08;                // (where the dashboard meets the screen)
     G.m("dark").c(0.8).box(0, F - 0.03, o.zr + len / 2, 2 * hw - 0.1, 0.06, len);

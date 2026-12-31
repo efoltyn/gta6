@@ -70,16 +70,17 @@
   /* ---------------------------------------------------------- the numbers */
   // hull, from the side: belly, lower glacis, nose, upper glacis, roof, rear
   const H = {
-    HL: 3.275, roof: 1.98, belly: 0.45, tub: 1.06, spon: 1.55, sponB: 1.17, ch: 0.10, chH: 0.12,
-    noseTop: 1.12, noseBot: 0.98, glacisZ: 1.62, lowZ: 2.62, rearBot: 0.62, rearBevZ: -3.0,
+    HL: 3.16, HR: 2.94, roof: 1.98, belly: 0.45, tub: 1.06, spon: 1.55, sponB: 1.17, ch: 0.10, chH: 0.12,
+    noseTop: 1.20, noseBot: 0.98, glacisZ: 1.62, lowZ: 2.62, rearBot: 0.62, rearBevZ: -2.66,
   };
   const TUR = { x: -0.22, z: -0.05, rate: 1.05, accel: 4.5, elevRate: 1.0, elevMin: -0.157, elevMax: 1.03 };
-  const GUN = { x: 0.08, y: 0.44, z: 0.98, muz: 2.30 };
+  const GUN = { x: 0.08, y: 0.44, z: 0.74, muz: 1.86 };
+  const TOWZ = { z: -0.35, half: 0.66 };       // the launcher box along the turret's left wall
   const TR = 0.82;                     // turret roof above the hull roof
   const GEAR = {
     xs: [1.33, -1.33], w: 0.53, r: 0.305, thick: 0.045, pad: 0.03, pitch: 0.152,
-    wheelZ: [-2.15, -1.30, -0.45, 0.40, 1.25, 2.10],
-    drive: { z: 2.90, y: 0.80, r: 0.27 }, idler: { z: -2.90, y: 0.60, r: 0.27 },
+    wheelZ: [-1.86, -1.15, -0.42, 0.53, 1.33, 2.05],      // three and three, 3.91 m on the ground
+    drive: { z: 2.86, y: 0.78, r: 0.27 }, idler: { z: -2.72, y: 0.62, r: 0.27 },
     rollerZ: [1.45, 0.0, -1.45], rollerR: 0.10, travelUp: 0.20, travelDown: 0.08,
   };
   GEAR.axleY = GEAR.r + GEAR.thick + GEAR.pad;
@@ -87,7 +88,7 @@
   function topAt(z) { return z <= H.glacisZ ? H.roof : H.roof + (z - H.glacisZ) * (H.noseTop - H.roof) / (H.HL - H.glacisZ); }
   function botAt(z) {
     if (z >= H.lowZ) return H.belly + (z - H.lowZ) * (H.noseBot - H.belly) / (H.HL - H.lowZ);
-    if (z <= H.rearBevZ) return H.belly + (H.rearBevZ - z) * (H.rearBot - H.belly) / (H.rearBevZ + H.HL);
+    if (z <= H.rearBevZ) return H.belly + (H.rearBevZ - z) * (H.rearBot - H.belly) / (H.rearBevZ + H.HR);
     return H.belly;
   }
   function zAtTop(y) { return H.glacisZ + (H.roof - y) / (H.roof - H.noseTop) * (H.HL - H.glacisZ); }
@@ -339,7 +340,7 @@
       return [[H.tub, b], [H.tub, cy(H.sponB)], [H.spon, cy(H.sponB)], [H.spon, cy(H.roof - H.chH)], [H.spon - H.ch, cy(H.roof)]];
     };
     const sect = function (z) { const h = half(z), out = h.slice(); for (let i = h.length - 1; i >= 0; i--) out.push([-h[i][0], h[i][1]]); return out; };
-    const zs = [-H.HL, H.rearBevZ, H.glacisZ, zAtTop(H.roof - H.chH), H.lowZ, zAtTop(H.sponB), H.HL].sort(function (a, b) { return a - b; });
+    const zs = [-H.HR, H.rearBevZ, H.glacisZ, zAtTop(H.roof - H.chH), H.lowZ, zAtTop(H.sponB), H.HL].sort(function (a, b) { return a - b; });
     B.loft("paint", "z", zs.map(function (z) { return [z, sect(z)]; }));
 
     for (const s of [-1, 1]) {
@@ -348,7 +349,7 @@
       // SPACED LAMINATE ARMOUR: bolted panels on the upper hull side, the
       // front one cut to the glacis line
       const y0 = H.sponB + 0.05, y1 = H.roof - H.chH - 0.02;
-      [[-3.2, -2.04], [-2.0, -0.84], [-0.8, 0.36], [0.40, 0.96]].forEach(function (p) {
+      [[-2.90, -1.94], [-1.90, -0.94], [-0.90, 0.06], [0.10, 0.96]].forEach(function (p) {
         B.box("paint", xo, (y0 + y1) / 2, (p[0] + p[1]) / 2, 0.05, y1 - y0, p[1] - p[0]);
         for (let z = p[0] + 0.1; z < p[1] - 0.05; z += 0.24) {
           [y0 + 0.05, y1 - 0.05].forEach(function (y) { B.cyl("paint", xo + s * 0.03, y, z, 0.018, 0.02, 0.02, "x", 6, 0, 0, 0, 0.82); });
@@ -359,18 +360,18 @@
         [xo + 0.025, [[1.0, y0], [zf, y0], [zf, topAt(zf) - 0.05], [zAtTop(y1 + 0.02), y1], [1.0, y1]]]]);
       for (let z = 1.1; z < 2.6; z += 0.24) B.cyl("paint", xo + s * 0.03, y0 + 0.05, z, 0.018, 0.02, 0.02, "x", 6, 0, 0, 0, 0.82);
       // SKIRTS over the top run: six bolted plates and the raked front plate
-      const sx = s * 1.625, sy0 = 0.55, sy1 = H.sponB + 0.04;
+      const sx = s * 1.625, sy0 = 0.64, sy1 = H.sponB + 0.04;
       for (let i = 0; i < 6; i++) {
-        const z0 = -3.1 + i * 0.95, z1 = z0 + 0.93;
+        const z0 = -2.92 + i * 0.92, z1 = z0 + 0.90;
         B.box("paint", sx, (sy0 + sy1) / 2, (z0 + z1) / 2, 0.04, sy1 - sy0, z1 - z0);
         for (let z = z0 + 0.12; z < z1 - 0.05; z += 0.23) {
           B.cyl("paint", sx + s * 0.025, sy1 - 0.06, z, 0.016, 0.018, 0.02, "x", 6, 0, 0, 0, 0.8);
           B.cyl("paint", sx + s * 0.025, sy0 + 0.07, z, 0.016, 0.018, 0.02, "x", 6, 0, 0, 0, 0.8);
         }
       }
-      B.loft("paint", "x", [[sx - 0.02, [[2.6, sy0], [3.08, 0.86], [3.08, sy1], [2.6, sy1]]], [sx + 0.02, [[2.6, sy0], [3.08, 0.86], [3.08, sy1], [2.6, sy1]]]]);
+      B.loft("paint", "x", [[sx - 0.02, [[2.6, sy0], [3.04, 0.90], [3.04, sy1], [2.6, sy1]]], [sx + 0.02, [[2.6, sy0], [3.04, 0.90], [3.04, sy1], [2.6, sy1]]]]);
       // HEADLIGHTS in their brush guards at the glacis corners
-      const hz = 2.98, hy = topAt(hz) + 0.10;
+      const hz = 2.90, hy = topAt(hz) + 0.10;
       B.box("paint", s * 1.27, hy, hz, 0.24, 0.17, 0.16, 0, 0, 0, 0.9);
       B.cyl("lamp", s * 1.21, hy + 0.01, hz + 0.081, 0.055, 0.055, 0.01, "z", 12);
       B.box("tail", s * 1.36, hy + 0.01, hz + 0.081, 0.05, 0.05, 0.01);
@@ -382,11 +383,11 @@
       B.cyl("metal", s * 0.82, 1.02, H.HL + 0.08, 0.06, 0.06, 0.05, "x", 10, 0, 0, 0, null, true);
       // REAR: stowage bins either side of the ramp, tail lights, rear lights
       const bx0 = s * 1.27;
-      B.box("paint", bx0, 1.50, -H.HL - 0.17, 0.52, 0.66, 0.34);
-      B.box("paint", bx0, 1.85, -H.HL - 0.17, 0.56, 0.04, 0.38, 0, 0, 0, 0.92);
-      B.box("dark", bx0, 1.52, -H.HL - 0.345, 0.40, 0.01, 0.01);
-      B.box("tail", s * 1.46, 1.70, -H.HL - 0.345, 0.07, 0.10, 0.015);
-      B.box("lamp", s * 1.46, 1.57, -H.HL - 0.345, 0.07, 0.06, 0.015);
+      B.box("paint", bx0, 1.50, -H.HR - 0.17, 0.52, 0.66, 0.34);
+      B.box("paint", bx0, 1.85, -H.HR - 0.17, 0.56, 0.04, 0.38, 0, 0, 0, 0.92);
+      B.box("dark", bx0, 1.52, -H.HR - 0.345, 0.40, 0.01, 0.01);
+      B.box("tail", s * 1.46, 1.70, -H.HR - 0.345, 0.07, 0.10, 0.015);
+      B.box("lamp", s * 1.46, 1.57, -H.HR - 0.345, 0.07, 0.06, 0.015);
       // grab rails along the roof edge
       B.cyl("metal", s * 1.38, H.roof + 0.10, -1.9, 0.014, 0.014, 1.2, "z", 5);
       [-2.45, -1.35].forEach(function (z) { B.cyl("metal", s * 1.38, H.roof + 0.05, z, 0.014, 0.014, 0.1, "y", 5); });
@@ -394,7 +395,7 @@
     yield;
     // GLACIS: the engine access panel lines, its bolts, the trim of the nose
     B.onGlacis("paint", -0.45, 2.05, 1.5, 0.008, 0.018, 0.6);
-    B.onGlacis("paint", -0.45, 3.0, 1.5, 0.008, 0.018, 0.6);
+    B.onGlacis("paint", -0.45, 2.98, 1.5, 0.008, 0.018, 0.6);
     B.onGlacis("paint", 0.3, 2.52, 0.018, 0.008, 0.96, 0.6);
     B.onGlacis("paint", -1.2, 2.52, 0.018, 0.008, 0.96, 0.6);
     for (let x = -1.1; x < 0.25; x += 0.22) { B.onGlacis("paint", x, 2.12, 0.04, 0.025, 0.04, 0.8); B.onGlacis("paint", x, 2.93, 0.04, 0.025, 0.04, 0.8); }
@@ -415,18 +416,19 @@
     B.box("paint", -1.32, H.roof + 0.11, 1.55, 0.26, 0.20, 0.36, 0, 0, 0, 0.88);
     for (let i = 0; i < 4; i++) B.box("dark", -1.455, H.roof + 0.06 + i * 0.04, 1.55, 0.01, 0.018, 0.30);
     B.cyl("paint", TUR.x, H.roof + 0.03, TUR.z, 1.02, 1.04, 0.06, "y", 28, 0, 0, 0, 0.9);
-    B.box("paint", 0.0, H.roof + 0.025, -2.38, 1.30, 0.05, 1.12, 0, 0, 0, 0.96);
-    B.box("dark", 0.0, H.roof + 0.052, -2.38, 1.22, 0.006, 0.012);
+    // the cargo hatch stands proud of the roof: the TOW rounds are passed up through it
+    B.loft("paint", "x", [-0.66, 0.66].map(function (x) { return [x, [[-1.80, H.roof - 0.02], [-2.08, H.roof + 0.14], [-2.46, H.roof + 0.16], [-2.88, H.roof - 0.02]]]; }), 0.96);
+    B.box("dark", 0.0, H.roof + 0.151, -2.27, 1.24, 0.008, 0.012);
     [-0.45, 0.45].forEach(function (x) { B.cyl("metal", x, H.roof + 0.06, -1.80, 0.035, 0.035, 0.22, "x", 8); });
-    B.cyl("metal", 0.3, H.roof + 0.08, -2.75, 0.012, 0.012, 0.22, "x", 5);
+    B.cyl("metal", 0.3, H.roof + 0.12, -2.68, 0.012, 0.012, 0.22, "x", 5);
 
     // THE RAMP: hinged at the bottom, the troop door in its left half
-    B.box("paint", 0, 1.26, -H.HL - 0.03, 1.9, 1.22, 0.06, 0, 0, 0, 0.96);
-    B.box("paint", 0.35, 1.30, -H.HL - 0.065, 0.64, 1.06, 0.02, 0, 0, 0, 0.92);
-    B.box("dark", 0.35, 1.30, -H.HL - 0.077, 0.66, 0.012, 0.006);
-    B.box("metal", 0.10, 1.32, -H.HL - 0.09, 0.03, 0.14, 0.03);
-    B.cyl("metal", 0, 0.68, -H.HL - 0.05, 0.05, 0.05, 1.9, "x", 10);
-    B.box("metal", 0, 0.62, -H.HL - 0.12, 0.16, 0.10, 0.14);       // pintle
+    B.box("paint", 0, 1.26, -H.HR - 0.03, 1.9, 1.22, 0.06, 0, 0, 0, 0.96);
+    B.box("paint", 0.35, 1.30, -H.HR - 0.065, 0.64, 1.06, 0.02, 0, 0, 0, 0.92);
+    B.box("dark", 0.35, 1.30, -H.HR - 0.077, 0.66, 0.012, 0.006);
+    B.box("metal", 0.10, 1.32, -H.HR - 0.09, 0.03, 0.14, 0.03);
+    B.cyl("metal", 0, 0.68, -H.HR - 0.05, 0.05, 0.05, 1.9, "x", 10);
+    B.box("metal", 0, 0.62, -H.HR - 0.12, 0.16, 0.10, 0.14);       // pintle
   }
 
   /* ------------------------------------------------------------ the turret */
@@ -436,16 +438,18 @@
     };
     // plan slices, written as [x, z]; front z added below
     const S = [
-      [0.0, [[0.70, 1.00], [1.02, 0.68], [1.02, -0.95], [0.88, -1.25], [-0.88, -1.25], [-1.02, -0.95], [-1.02, 0.68], [-0.70, 1.00]]],
-      [0.30, [[0.72, 1.08], [1.04, 0.74], [1.04, -0.98], [0.88, -1.28], [-0.88, -1.28], [-1.04, -0.98], [-1.04, 0.74], [-0.72, 1.08]]],
+      // (undercut below the gun, wedge above it)
+      [0.0, [[0.70, 0.62], [1.02, 0.34], [1.02, -0.95], [0.88, -1.25], [-0.88, -1.25], [-1.02, -0.95], [-1.02, 0.34], [-0.70, 0.62]]],
+      [0.32, [[0.70, 0.94], [1.04, 0.58], [1.04, -0.98], [0.88, -1.28], [-0.88, -1.28], [-1.04, -0.98], [-1.04, 0.58], [-0.70, 0.94]]],
+      [0.52, [[0.66, 0.92], [1.01, 0.50], [1.01, -0.97], [0.86, -1.26], [-0.86, -1.26], [-1.01, -0.97], [-1.01, 0.50], [-0.66, 0.92]]],
       [TR, [[0.56, 0.46], [0.92, 0.20], [0.94, -0.94], [0.80, -1.20], [-0.80, -1.20], [-0.94, -0.94], [-0.92, 0.20], [-0.56, 0.46]]],
     ];
     void sl;
     B.loft("paint", "y", S);
     B.cyl("paint", 0, 0.03, 0, 0.98, 0.98, 0.06, "y", 28, 0, 0, 0, 0.75);
     // the sloped front: the gun's mantlet opening and the coax port
-    B.box("paint", GUN.x, GUN.y - 0.02, 1.0, 0.56, 0.46, 0.10, 0.30, 0, 0, 0.88);
-    B.box("paint", GUN.x - 0.40, 0.38, 1.03, 0.10, 0.12, 0.10, 0, 0, 0, 0.85);
+    B.box("paint", GUN.x, GUN.y - 0.02, 0.89, 0.56, 0.42, 0.10, 0, 0, 0, 0.88);
+    B.box("paint", GUN.x - 0.40, 0.42, 0.93, 0.10, 0.12, 0.10, 0, 0, 0, 0.85);
     // IBAS: the gunner's sight, front left, armoured doors over its windows
     const ix = 0.42, iz = 0.18;
     B.box("paint", ix, 0.96, iz, 0.46, 0.30, 0.56, 0, 0, 0, 0.96);
@@ -491,7 +495,7 @@
       B.cyl("dark", x, 0.98 + 1.2, -1.05 - 0.17, 0.004, 0.009, 2.4, "y", 4, -0.14, 0, 0);
     });
     // the TOW launcher's mount on the left side
-    B.box("paint", 1.0, 0.30, 0.05, 0.12, 0.22, 0.95, 0, 0, 0, 0.85);
+    B.box("paint", 1.03, 0.38, TOWZ.z, 0.12, 0.22, 0.95, 0, 0, 0, 0.85);
   }
   function buildGun(B) {
     // mantlet + the M242 in its housing; the barrel recoils inside "tube"
@@ -500,20 +504,20 @@
     B.cyl("dark", -0.40 + 0.0, -0.02, 0.30, 0.022, 0.022, 0.20, "z", 8);     // coax barrel through its port
   }
   function buildTube(B) {
-    B.cyl("metal", 0, 0, 0.45, 0.072, 0.075, 0.42, "z", 14);
-    B.cyl("metal", 0, 0, 1.30, 0.036, 0.042, 1.90, "z", 12);
-    B.cyl("metal", 0, 0, 2.22, 0.046, 0.046, 0.12, "z", 12);
-    B.cyl("dark", 0, 0, 2.285, 0.014, 0.014, 0.01, "z", 8);
+    B.cyl("metal", 0, 0, 0.38, 0.055, 0.115, 0.24, "z", 14);
+    B.cyl("metal", 0, 0, 1.12, 0.033, 0.042, 1.36, "z", 12);
+    B.cyl("metal", 0, 0, 1.73, 0.046, 0.046, 0.23, "z", 12);
+    B.cyl("dark", 0, 0, 1.848, 0.014, 0.014, 0.01, "z", 8);
   }
   function buildTowBox(B) {
     // two TOW tubes side by side in an armoured box (x across, z along)
-    B.box("paint", 0, 0, 0, 0.58, 0.40, 1.50, 0, 0, 0, 0.97);
-    B.box("paint", 0, 0.205, 0, 0.50, 0.02, 1.30, 0, 0, 0, 0.9);
+    B.box("paint", 0, 0, 0, 0.58, 0.40, TOWZ.half * 2, 0, 0, 0, 0.97);
+    B.box("paint", 0, 0.205, 0, 0.50, 0.02, TOWZ.half * 2 - 0.2, 0, 0, 0, 0.9);
     [-0.135, 0.135].forEach(function (x) {
-      B.cyl("dark", x, 0, 0.752, 0.115, 0.115, 0.01, "z", 14);
-      B.cyl("paint", x, 0, -0.752, 0.12, 0.12, 0.01, "z", 14, 0, 0, 0, 0.8);
+      B.cyl("dark", x, 0, TOWZ.half + 0.002, 0.115, 0.115, 0.01, "z", 14);
+      B.cyl("paint", x, 0, -TOWZ.half - 0.002, 0.12, 0.12, 0.01, "z", 14, 0, 0, 0, 0.8);
     });
-    B.box("dark", 0, -0.205, 0, 0.50, 0.012, 1.2);
+    B.box("dark", 0, -0.205, 0, 0.50, 0.012, TOWZ.half * 2 - 0.3);
   }
 
   /* ------------------------------------------------------------ the crew */
@@ -1001,15 +1005,16 @@
   };
   Rig.prototype.poseTow = function () {
     const r = smooth(0, 1, this.towRaise);
-    // stowed hugging the turret side; raised on its arm above the roofline
-    const x = 1.32 - 0.20 * r, y = 0.32 + 0.74 * r;
-    this.towBox.position.set(x, y, 0.05);
-    this.towBox.rotation.x = -this.elev * r;
+    // stowed on edge against the turret wall, one tube above the other;
+    // raised, it swings level on its arm above the roofline
+    const x = 1.32 - 0.20 * r, y = 0.40 + 0.66 * r;
+    this.towBox.position.set(x, y, TOWZ.z);
+    this.towBox.rotation.set(-this.elev * r, 0, -PI / 2 * (1 - r));
     for (let i = 0; i < 2; i++) {
       const s = this.struts[i], ax = 1.02, ay = 0.30, bx = x - 0.22, by = y - 0.12;
       const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy);
       s.visible = r > 0.05;
-      s.position.set((ax + bx) / 2, (ay + by) / 2, i ? -0.45 : 0.55);
+      s.position.set((ax + bx) / 2, (ay + by) / 2, TOWZ.z + (i ? -0.45 : 0.45));
       s.rotation.z = -Math.atan2(dx, dy);
       s.scale.y = Math.max(0.05, L / 0.30);
     }
@@ -1122,10 +1127,10 @@
       this.towNext = now() + 3000;
       if (this.tubes <= 0) this.reloadT = 45;                // two rounds out of stowage through the roof hatch
       this.root.updateMatrixWorld(true);
-      const m = _m.v2.set(i ? 0.135 : -0.135, 0, 0.80).applyMatrix4(this.towBox.matrixWorld);
+      const m = _m.v2.set(i ? 0.135 : -0.135, 0, TOWZ.half + 0.05).applyMatrix4(this.towBox.matrixWorld);
       flash(m, 2.6, 0xfff0c0);
       if (F) {
-        const b = _m.v3.set(i ? 0.135 : -0.135, 0, -0.8).applyMatrix4(this.towBox.matrixWorld);
+        const b = _m.v3.set(i ? 0.135 : -0.135, 0, -TOWZ.half - 0.05).applyMatrix4(this.towBox.matrixWorld);
         const d = this.towBox.getWorldDirection(_m.v);
         for (let k = 0; k < 22; k++) {
           const sp = 3 + Math.random() * 9;
@@ -1141,7 +1146,7 @@
     this.root.updateMatrixWorld(true);
     if (shot && shot.wid === "tow_2b") {
       const i = clamp(this.tubes - 1, 0, 1);   // the tube about to fire
-      return out.set(i ? 0.135 : -0.135, 0, 0.85).applyMatrix4(this.towBox.matrixWorld);
+      return out.set(i ? 0.135 : -0.135, 0, TOWZ.half + 0.10).applyMatrix4(this.towBox.matrixWorld);
     }
     return this.muzzle.getWorldPosition(out);
   };
@@ -1308,7 +1313,7 @@
     const towBox = new THREE.Group(); towBox.name = "towBox"; tow.add(towBox);
     meshes(towBox, PT.tow, "tow");
     const caps = [-0.135, 0.135].map(function (x) {
-      const m = new THREE.Mesh(PT.cap.paint, MT.paint); m.position.set(x, 0, 0.758); m.name = "towCap"; towBox.add(m); matSlots.push([m, "paint"]); return m;
+      const m = new THREE.Mesh(PT.cap.paint, MT.paint); m.position.set(x, 0, TOWZ.half + 0.008); m.name = "towCap"; towBox.add(m); matSlots.push([m, "paint"]); return m;
     });
     const struts = [0, 1].map(function () { const m = new THREE.Mesh(PT.strut.paint, MT.paint); m.name = "towStrut"; tow.add(m); matSlots.push([m, "paint"]); return m; });
     // CIV head, hatch lids, the crew

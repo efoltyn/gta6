@@ -174,15 +174,15 @@
     G.save().m("dark").c(1);
     G.box(0, (DOOR.y0 + DOOR.y1) / 2, CAP.zr - 0.01, DOOR.w + 0.10, DOOR.y1 - DOOR.y0 + 0.10, 0.02);
     // fold-down ladder: two treads on their hangers
-    [-1, 1].forEach(function (s) { G.box(s * 0.36, 1.00, CAP.zr - 0.22, 0.04, 0.70, 0.04, 0.32, 0, 0); });
-    G.box(0, 1.18, CAP.zr - 0.16, 0.76, 0.04, 0.20); G.box(0, 0.86, CAP.zr - 0.28, 0.76, 0.04, 0.20);
-    G.box(0, 0.72, CAP.zr - 0.20, 0.30, 0.16, 0.20); G.cyl(0, 0.72, CAP.zr - 0.33, 0.06, 0.06, 0.05, "y", 10);   // pintle hitch
+    [-1, 1].forEach(function (s) { G.box(s * 0.36, 1.00, CAP.zr - 0.12, 0.04, 0.70, 0.04, 0.12, 0, 0); });
+    G.box(0, 0.84, CAP.zr + 0.05, 2.10, 0.14, 0.12);                                             // the rear bumper, on the frame's ends
+    G.box(0, 1.18, CAP.zr - 0.11, 0.76, 0.04, 0.18); G.box(0, 0.86, CAP.zr - 0.15, 0.76, 0.04, 0.18);
+    G.box(0, 0.72, CAP.zr - 0.05, 0.30, 0.16, 0.20); G.cyl(0, 0.72, CAP.zr - 0.18, 0.06, 0.06, 0.05, "y", 10);   // pintle hitch
     G.restore();
     [-1, 1].forEach(function (s) {
       G.box(s * 0.95, 1.55, CAP.zr - 0.03, 0.30, 0.26, 0.06);                                    // lamp guard
       G.save().m("tail").c(1).box(s * 0.95, 1.60, CAP.zr - 0.065, 0.20, 0.08, 0.02).restore();
       G.save().m("amber").c(1).box(s * 0.95, 1.50, CAP.zr - 0.065, 0.20, 0.06, 0.02).restore();
-      G.save().m("dark").c(1).box(s * 0.95, 0.95, CAP.zr - 0.05, 0.40, 0.14, 0.12).restore();    // rear bumperette
     });
     // --- the roof: ring collar, rear hatch, A/C unit, grab rails, antennas
     G.cyl(0, ROOF + 0.02, RING.z, 0.74, 0.76, 0.05, "y", 28);
@@ -243,7 +243,7 @@
     // bumper, shackles, the winch fairlead
     G.m("paint").c(0.85).box(0, 0.86, NOSE - 0.14, 2.30, 0.24, 0.20);
     G.save().m("dark").c(1);
-    [-1, 1].forEach(function (s) { G.box(s * 0.62, 0.86, NOSE - 0.01, 0.12, 0.06, 0.08); G.cyl(s * 0.62, 0.86, NOSE + 0.04, 0.05, 0.05, 0.03, "x", 10); });
+    [-1, 1].forEach(function (s) { G.box(s * 0.62, 0.86, NOSE - 0.03, 0.12, 0.06, 0.08); G.cyl(s * 0.62, 0.86, NOSE - 0.01, 0.05, 0.05, 0.03, "x", 10); });
     G.box(0, 0.86, NOSE - 0.02, 0.36, 0.12, 0.06);
     G.restore();
     // --- mirrors on their long arms off the front corners

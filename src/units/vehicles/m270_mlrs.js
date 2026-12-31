@@ -142,20 +142,19 @@
     G.box(0, 0.92, 2.15, 0.70, 0.46, 1.10);                                          // engine sump/transmission under the cab
     // ------------------------------------------------------------ front end
     G.m("paint").c(0.95);
-    G.box(0, 0.74, 3.47, 2.30, 0.30, 0.20);                                          // bumper
-    G.box(0, 0.92, 3.38, 1.10, 0.10, 0.12);
+    G.box(0, 0.95, 3.36, 2.34, 0.38, 0.20);                                          // bumper: the same truck's as the FMTV's, 0.76 to 1.14 m up
     G.m("dark").c(1);
     [-1, 1].forEach(function (s) {
       // tow hooks, lifting shackles
-      G.box(s * 0.55, 0.66, 3.60, 0.08, 0.16, 0.10);
-      G.cyl(s * 0.55, 0.60, 3.64, 0.05, 0.05, 0.04, "x", 8);
+      G.box(s * 0.45, 0.97, 3.47, 0.08, 0.16, 0.06);
+      G.cyl(s * 0.45, 0.93, 3.48, 0.05, 0.05, 0.04, "x", 8);
       // headlamp in the bumper end, its brush guard
-      G.m("paint").c(0.85).cyl(s * 0.90, 0.80, 3.56, 0.11, 0.11, 0.08, "z", 14);
-      G.m("lamp").c(1).cyl(s * 0.90, 0.80, 3.60, 0.09, 0.09, 0.01, "z", 14);
-      G.m("amber").c(1).box(s * 0.62, 0.82, 3.575, 0.10, 0.07, 0.02);
+      G.m("paint").c(0.85).cyl(s * 0.90, 1.00, 3.44, 0.11, 0.11, 0.08, "z", 14);
+      G.m("lamp").c(1).cyl(s * 0.90, 1.00, 3.482, 0.09, 0.09, 0.01, "z", 14);
+      G.m("amber").c(1).box(s * 0.65, 1.02, 3.462, 0.10, 0.07, 0.02);
       G.m("dark").c(1);
-      for (let i = 0; i < 4; i++) G.box(s * (0.79 + i * 0.07), 0.80, 3.625, 0.015, 0.26, 0.015);
-      G.box(s * 0.90, 0.93, 3.625, 0.26, 0.015, 0.015); G.box(s * 0.90, 0.67, 3.625, 0.26, 0.015, 0.015);
+      for (let i = 0; i < 4; i++) G.box(s * (0.79 + i * 0.07), 1.00, 3.50, 0.015, 0.26, 0.015);
+      G.box(s * 0.90, 1.13, 3.50, 0.26, 0.015, 0.015); G.box(s * 0.90, 0.87, 3.50, 0.26, 0.015, 0.015);
     });
     // ------------------------------------------------------------ THE CAB (LSAC)
     G.m("paint").c(1);
@@ -264,15 +263,15 @@
       G.box(s * TRK, 0.86, AXR - 0.66, 0.52, 0.66, 0.025);
     });
     // the rear: bumper, tail lamps, pintle, the step
-    G.m("paint").c(0.95).box(0, 0.98, DECK.z1 - 0.02, 2.30, 0.20, 0.16);
+    G.m("paint").c(0.95).box(0, 0.98, DECK.z1 + 0.04, 2.30, 0.20, 0.16);
     G.m("dark").c(1);
-    G.box(0, 0.88, DECK.z1 - 0.12, 0.20, 0.16, 0.20).cyl(0, 0.88, DECK.z1 - 0.26, 0.07, 0.07, 0.05, "y", 10);
+    G.box(0, 0.88, DECK.z1 + 0.06, 0.20, 0.16, 0.20).cyl(0, 0.88, DECK.z1 - 0.07, 0.07, 0.07, 0.05, "y", 10);
     [-1, 1].forEach(function (s) {
       G.box(s * 0.95, 1.18, DECK.z1 - 0.04, 0.26, 0.16, 0.10);
       G.m("tail").c(1).box(s * 1.00, 1.18, DECK.z1 - 0.095, 0.10, 0.10, 0.02);
       G.m("amber").c(1).box(s * 0.88, 1.18, DECK.z1 - 0.095, 0.08, 0.08, 0.02);
       G.m("dark").c(1);
-      G.box(s * 0.60, 0.92, DECK.z1 - 0.12, 0.06, 0.14, 0.08);
+      G.box(s * 0.60, 0.92, DECK.z1 - 0.04, 0.06, 0.14, 0.08);
     });
     const geos = (yield* G.buildSteps({ uv: 2.6, mud: 1.0 }));
 
@@ -688,9 +687,9 @@
     const root = new THREE.Group(); root.name = "himars";
     const bodyG = new THREE.Group(); bodyG.name = "body"; root.add(bodyG);
     HK.meshes(bodyG, B.geos, M, "hull");
-    HK.stencils(bodyG, [["B 07", 1.19, 1.40, 2.62, 1, 0, 0, 0.9], ["B 07", -1.19, 1.40, 2.62, -1, 0, 0, 0.9], ["B 07", 0.75, 1.06, 3.44, 0, 0, 1, 0.6], ["DIESEL ONLY", 1.172, 1.12, 0.75, 1, 0, 0, 0.62], ["BATTERIES", -1.172, 1.12, 0.8, -1, 0, 0, 0.62],
+    HK.stencils(bodyG, [["B 07", 1.19, 1.40, 2.62, 1, 0, 0, 0.9], ["B 07", -1.19, 1.40, 2.62, -1, 0, 0, 0.9], ["B 07", 0, 0.95, 3.461, 0, 0, 1, 0.6], ["DIESEL ONLY", 1.172, 1.12, 0.75, 1, 0, 0, 0.62], ["BATTERIES", -1.172, 1.12, 0.8, -1, 0, 0, 0.62],
       ["TIRE PRESS 60 PSI", 1.206, 1.485, AXR, 1, 0, 0, 0.8], ["TIRE PRESS 60 PSI", -1.206, 1.485, AXR, -1, 0, 0, 0.8], ["DANGER  STAND CLEAR", 1.206, 1.485, AXM + 0.3, 1, 0, 0, 1.1], ["DANGER  STAND CLEAR", -1.206, 1.485, AXM + 0.3, -1, 0, 0, 1.1],
-      ["ROCKET BLAST AREA", 0, 1.0, DECK.z1 - 0.10, 0, 0, -1, 1.3], ["NO STEP", 0.9, DECK.y, 0.9, 0, 1, 0, 0.7], ["MAX HEIGHT 3.2 M", 0.6, 1.93, 3.115, 0, 0, -1, 0.34]]);
+      ["ROCKET BLAST AREA", 0, 1.0, DECK.z1 - 0.041, 0, 0, -1, 1.3], ["NO STEP", 0.9, DECK.y, 0.9, 0, 1, 0, 0.7], ["MAX HEIGHT 3.2 M", 0.6, 1.93, 3.115, 0, 0, -1, 0.34]]);
     // the roof hatch lid on its hinge (rear edge)
     const lid = new THREE.Group(); lid.name = "hatch"; lid.position.set(HATCH.x, CAB.roof + 0.10, HATCH.z - 0.34); bodyG.add(lid);
     HK.meshes(lid, B.lidGeos, M, "lid");

@@ -265,9 +265,9 @@
   defRow("gray_wolf", {
     name: "gray wolf", W: 0.79, mass: 41, BL: 1.16,
     chestD: 0.49, ribW: 0.182, shW: 0.166, loinW: 0.152, croupW: 0.152, tuck: 0.09, croupH: 0.98, croupSlope: 0.3, hipD: 0.2,
-    neckL: 0.33, neckR: 0.124, neckAng: 0.5, ruff: 1.32,
+    neckL: 0.33, neckR: 0.137, neckAng: 0.5, ruff: 1.32,
     headL: 0.36, muzK: 0.5, skullW: 0.28, skullH: 0.28, muzW: 0.1, muzH: 0.22, stop: 0.045, flews: 0.02, cheek: 1.25, headAng: -0.42, eyeK: 0.9,
-    ear: { type: "prick", L: 0.37, W: 0.32, tip: 0.55, cup: 0.4, th: 0.03, out: 0.25, fwd: 0.04, at: 0.15 },
+    ear: { type: "prick", L: 0.41, W: 0.4, tip: 0.55, cup: 0.4, th: 0.03, out: 0.25, fwd: 0.04, at: 0.15 },
     tail: { type: "brush", L: 0.6, R: 0.06, bush: 1.45, rest: 1.35, curl: 0.0 },
     leg: { hum: 0.3, rad: 0.36, mc: 0.14, fem: 0.33, tib: 0.37, mt: 0.155, toeF: 0.1, toeH: 0.094, bone: 1.0, paw: 1.35, track: 0.085 },
     fur: { k: 0.75, len: 0.0048, tufts: 1, ruff: 1.4, pants: 1.2, tail: 1.3, back: 0.8, belly: 0.7, cheek: 1, elbow: 0.6 },
@@ -336,9 +336,9 @@
   defRow("coyote", {
     name: "coyote", W: 0.6, mass: 13, BL: 1.12,
     chestD: 0.47, ribW: 0.158, shW: 0.144, loinW: 0.13, croupW: 0.13, tuck: 0.1, croupH: 0.99, croupSlope: 0.3, hipD: 0.2,
-    neckL: 0.32, neckR: 0.108, neckAng: 0.58, ruff: 1.2,
+    neckL: 0.32, neckR: 0.12, neckAng: 0.58, ruff: 1.2,
     headL: 0.34, muzK: 0.53, skullW: 0.26, skullH: 0.27, muzW: 0.09, muzH: 0.21, stop: 0.04, flews: 0.015, cheek: 1.15, headAng: -0.45, eyeK: 1.0,
-    ear: { type: "prick", L: 0.5, W: 0.34, tip: 0.95, cup: 0.42, th: 0.024, out: 0.22, fwd: 0.05, at: 0.14 },
+    ear: { type: "prick", L: 0.52, W: 0.43, tip: 0.9, cup: 0.42, th: 0.024, out: 0.22, fwd: 0.05, at: 0.14 },
     tail: { type: "brush", L: 0.6, R: 0.055, bush: 1.35, rest: 1.45, curl: 0.0 },
     leg: { hum: 0.3, rad: 0.355, mc: 0.135, fem: 0.33, tib: 0.36, mt: 0.15, bone: 0.82, paw: 0.85, track: 0.08 },
     fur: { k: 0.7, len: 0.0042, tufts: 0.8, ruff: 1.1, pants: 1, tail: 1.2, back: 0.6, belly: 0.5, cheek: 0.6, elbow: 0.4 },
@@ -366,9 +366,9 @@
   defRow("red_fox", {
     name: "red fox", W: 0.4, mass: 5.6, BL: 1.28,
     chestD: 0.5, ribW: 0.178, shW: 0.158, loinW: 0.152, croupW: 0.15, tuck: 0.07, croupH: 0.99, croupSlope: 0.28, hipD: 0.2,
-    neckL: 0.3, neckR: 0.122, neckAng: 0.55, ruff: 1.25,
+    neckL: 0.3, neckR: 0.133, neckAng: 0.55, ruff: 1.25,
     headL: 0.37, muzK: 0.55, skullW: 0.27, skullH: 0.27, muzW: 0.085, muzH: 0.19, stop: 0.04, flews: 0.012, cheek: 1.2, headAng: -0.38, eyeK: 1.1, slit: true,
-    ear: { type: "prick", L: 0.57, W: 0.4, tip: 0.95, cup: 0.45, th: 0.022, out: 0.25, fwd: 0.05, at: 0.13 },
+    ear: { type: "prick", L: 0.59, W: 0.48, tip: 0.95, cup: 0.45, th: 0.022, out: 0.25, fwd: 0.05, at: 0.13 },
     tail: { type: "brush", L: 1.05, R: 0.075, bush: 1.55, rest: 0.9, curl: 0.35 },
     leg: { hum: 0.29, rad: 0.33, mc: 0.13, fem: 0.32, tib: 0.36, mt: 0.15, bone: 0.78, paw: 0.72, track: 0.075 },
     fur: { k: 0.72, len: 0.0035, tufts: 0.9, ruff: 1.1, pants: 1.1, tail: 1.6, back: 0.5, belly: 0.6, cheek: 0.9, elbow: 0.3 },
@@ -1663,7 +1663,8 @@
           // (upright at the head's natural carriage, a hair back or forward by `fwd`)
           const lean = E.fwd - 0.08, o = E.out * (0.6 + 0.4 * t);
           path.push([base.x + (sin(lean) * cos(o) - 0.02 * t) * L * t, base.y + (cos(lean) * cos(o) * t - 0.05) * L, base.z + s * L * t * sin(o)]);
-          fwds.push([0.8, 0.1, s * 0.6]);
+          // the cup looks ahead and well out: side on, the ear shows its breadth
+          fwds.push([0.6, 0.1, s * 0.8]);
         } else if (E.type === "rose") {
           const h = L / 24; let u = 0, v = -0.04 * L, z = 0;
           for (let q = 0; q < t * 24 - 1e-6; q++) { const a = 2.15 * sstep(0.3, 0.85, (q + 0.5) / 24), c = cos(a) * h, d = sin(a) * h; u += 0.62 * d; v += 0.7 * c - 0.55 * d; z += 0.62 * c + 0.45 * d; }
@@ -1726,7 +1727,7 @@
   // ---- a leg: ONE loft from shoulder blade / ilium to the pastern, weights
   //      blended across every joint; then the paw
   function legShape(G, D, Lg, near, furOf, tuftK, S, step) {
-    const LK = CBZ.loftKit, R = D.row, K = D.K, b = D.bone, front = Lg < 2;
+    const LK = CBZ.loftKit, R = D.row, K = D.K, b = D.bone, front = Lg < 2, F = K * 1.17;   // F: the same bones below elbow and stifle, in their fur
     const s = Lg % 2 === 0 ? -1 : 1, ids = LEGB[Lg];
     const z = s * (front ? D.zF : D.zH);
     const KK = [];
@@ -1750,15 +1751,15 @@
       // the elbow: the olecranon stands out behind
       add({ x: el.x - 0.004 * K, y: el.y + 0.004 * K }, 0.028 * K, 0.05 * K, 0.029 * K, [hu, 0.5, ra, 0.5], 0.004 * K, { elbow: 1 });
       // the forearm, round, its muscle belly high, tapering to the wrist
-      add({ x: el.x + 0.006 * K, y: lerp(el.y, wr.y, 0.2) }, 0.03 * K, 0.034 * K, 0.031 * K, [ra, 0.9, hu, 0.1]);
-      add({ x: el.x + 0.004 * K, y: lerp(el.y, wr.y, 0.55) }, 0.024 * K, 0.024 * K, 0.024 * K, [ra, 1]);
-      add({ x: wr.x + 0.002 * K, y: lerp(el.y, wr.y, 0.88) }, 0.02 * K, 0.019 * K, 0.021 * K, [ra, 0.85, m, 0.15]);
+      add({ x: el.x + 0.006 * K, y: lerp(el.y, wr.y, 0.2) }, 0.03 * F, 0.034 * F, 0.031 * F, [ra, 0.9, hu, 0.1]);
+      add({ x: el.x + 0.004 * K, y: lerp(el.y, wr.y, 0.55) }, 0.024 * F, 0.024 * F, 0.024 * F, [ra, 1]);
+      add({ x: wr.x + 0.002 * K, y: lerp(el.y, wr.y, 0.88) }, 0.02 * F, 0.019 * F, 0.021 * F, [ra, 0.85, m, 0.15]);
       // the wrist (carpus), the accessory carpal pad behind it
-      add({ x: wr.x + 0.002 * K, y: wr.y }, 0.021 * K, 0.026 * K, 0.023 * K, [ra, 0.5, m, 0.5]);
-      add(at(wr, mc, 0.45), 0.017 * K, 0.017 * K, 0.019 * K, [m, 1]);
-      add({ x: mc.x - 0.006 * K, y: mc.y + 0.008 * K }, 0.018 * K, 0.016 * K, 0.021 * K, [m, 0.6, to, 0.4]);
+      add({ x: wr.x + 0.002 * K, y: wr.y }, 0.021 * F, 0.026 * F, 0.023 * F, [ra, 0.5, m, 0.5]);
+      add(at(wr, mc, 0.45), 0.017 * F, 0.017 * F, 0.019 * F, [m, 1]);
+      add({ x: mc.x - 0.006 * K, y: mc.y + 0.008 * K }, 0.018 * F, 0.016 * F, 0.021 * F, [m, 0.6, to, 0.4]);
       // on down into the paw's body, so the pastern ends inside the foot
-      add({ x: mc.x + D.toeF * 0.12, y: mc.y - 0.012 * K }, 0.016 * K, 0.015 * K, 0.02 * K, [to, 0.75, m, 0.25]);
+      add({ x: mc.x + D.toeF * 0.12, y: mc.y - 0.012 * K }, 0.016 * F, 0.015 * F, 0.02 * F, [to, 0.75, m, 0.25]);
     } else {
       const hip = D.hip, st = D.stf, hk = D.hock, mt = D.mtp;
       const pv = BN.pelvis, fe = ids[0], ti = ids[1], m = ids[2], to = ids[3];
@@ -1771,14 +1772,14 @@
       // the stifle
       add({ x: st.x, y: st.y }, 0.03 * K, 0.04 * K, 0.031 * K, [fe, 0.5, ti, 0.5]);
       // the gaskin: muscle behind the tibia, then the Achilles narrowing
-      add(at(st, hk, 0.25), 0.022 * K, 0.042 * K, 0.026 * K, [ti, 0.95, fe, 0.05]);
-      add(at(st, hk, 0.6), 0.017 * K, 0.028 * K, 0.02 * K, [ti, 1]);
-      add(at(st, hk, 0.88), 0.015 * K, 0.02 * K, 0.017 * K, [ti, 0.85, m, 0.15]);
+      add(at(st, hk, 0.25), 0.022 * F, 0.042 * F, 0.026 * F, [ti, 0.95, fe, 0.05]);
+      add(at(st, hk, 0.6), 0.017 * F, 0.028 * F, 0.02 * F, [ti, 1]);
+      add(at(st, hk, 0.88), 0.015 * F, 0.02 * F, 0.017 * F, [ti, 0.85, m, 0.15]);
       // the hock: the point of hock (calcaneus) stands out behind
-      add({ x: hk.x - 0.004 * K, y: hk.y + 0.004 * K }, 0.016 * K, 0.026 * K, 0.019 * K, [ti, 0.5, m, 0.5], 0, { hock: 1 });
-      add(at(hk, mt, 0.45), 0.015 * K, 0.017 * K, 0.017 * K, [m, 1]);
-      add({ x: mt.x - 0.004 * K, y: mt.y + 0.008 * K }, 0.017 * K, 0.016 * K, 0.02 * K, [m, 0.6, to, 0.4]);
-      add({ x: mt.x + D.toeH * 0.12, y: mt.y - 0.012 * K }, 0.015 * K, 0.015 * K, 0.019 * K, [to, 0.75, m, 0.25]);
+      add({ x: hk.x - 0.004 * K, y: hk.y + 0.004 * K }, 0.016 * F, 0.026 * F, 0.019 * F, [ti, 0.5, m, 0.5], 0, { hock: 1 });
+      add(at(hk, mt, 0.45), 0.015 * F, 0.017 * F, 0.017 * F, [m, 1]);
+      add({ x: mt.x - 0.004 * K, y: mt.y + 0.008 * K }, 0.017 * F, 0.016 * F, 0.02 * F, [m, 0.6, to, 0.4]);
+      add({ x: mt.x + D.toeH * 0.12, y: mt.y - 0.012 * K }, 0.015 * F, 0.015 * F, 0.019 * F, [to, 0.75, m, 0.25]);
     }
     const tuftL = tuftK > 0 ? function (Rr, ca, sa, t) {
       const q = hash3(Rr.x * 173 + Lg, ca * 37, sa * 41);

@@ -114,12 +114,12 @@
     // ---------------------------------------------------------- the front end
     G.m("paint").c(1);
     // front bumper (heavy channel), shackles, lifting rings
-    G.box(0, 0.86, 3.27, 2.30, 0.24, 0.16);
+    G.box(0, 0.86, 3.22, 2.30, 0.24, 0.16);
     G.m("dark").c(1);
     yield;
     [-1, 1].forEach(function (s) {
-      G.box(s * 0.62, 0.86, 3.37, 0.10, 0.06, 0.08);
-      G.cyl(s * 0.62, 0.86, 3.41, 0.05, 0.05, 0.03, "x", 10);
+      G.box(s * 0.62, 0.86, 3.28, 0.10, 0.06, 0.08);
+      G.cyl(s * 0.62, 0.86, 3.31, 0.05, 0.05, 0.03, "x", 10);
     });
     // HOOD: narrow, flat-topped, louvred sides, rounded top edges
     G.m("paint").c(1);
@@ -272,12 +272,12 @@
     // rear: bumperettes, tail lamps, pintle hook, lifting shackles
     yield;
     [-1, 1].forEach(function (s) {
-      G.box(s * 0.90, 1.04, BED.z1 - 0.03, 0.40, 0.18, 0.14);
-      G.save().m("tail").c(1).box(s * 0.98, 1.16, BED.z1 - 0.10, 0.12, 0.08, 0.03).restore();
-      G.save().m("amber").c(1).box(s * 0.84, 1.16, BED.z1 - 0.10, 0.08, 0.06, 0.03).restore();
-      G.save().m("dark").c(1).cyl(s * 0.62, 1.00, BED.z1 - 0.12, 0.045, 0.045, 0.04, "x", 8).restore();
+      G.box(s * 0.90, 1.04, BED.z1 + 0.03, 0.40, 0.18, 0.14);
+      G.save().m("tail").c(1).box(s * 0.98, 1.16, BED.z1 - 0.045, 0.12, 0.08, 0.03).restore();
+      G.save().m("amber").c(1).box(s * 0.84, 1.16, BED.z1 - 0.045, 0.08, 0.06, 0.03).restore();
+      G.save().m("dark").c(1).cyl(s * 0.62, 1.00, BED.z1 - 0.04, 0.045, 0.045, 0.04, "x", 8).restore();
     });
-    G.save().m("dark").c(1).box(0, 0.92, BED.z1 - 0.05, 0.18, 0.14, 0.18).cyl(0, 0.92, BED.z1 - 0.18, 0.06, 0.06, 0.04, "y", 10).restore();
+    G.save().m("dark").c(1).box(0, 0.92, BED.z1 + 0.09, 0.18, 0.14, 0.18).cyl(0, 0.92, BED.z1 - 0.03, 0.06, 0.06, 0.04, "y", 10).restore();
     // the bows inside the cover (seen from the open tail)
     G.m("dark").c(1);
     // (on the canvas rows where it does not sag: the cover hangs FROM them)

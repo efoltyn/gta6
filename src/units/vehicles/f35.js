@@ -11,7 +11,7 @@
    THE AIRFRAME (real metres, nose +Z, port +X, wheels on y = 0). F-35A
    figures: 15.67 m long, 10.70 m span, 4.38 m tall, wing 42.7 m2 with a 34 deg
    leading edge and a forward-swept trailing edge, all-moving stabilators, twin
-   fins canted 20 deg outboard, one F135 under a low-observable nozzle with 15
+   fins canted 25 deg outboard, one F135 under a low-observable nozzle with 15
    serrated petals. The fuselage is two lofted skins meeting at a sharp CHINE
    that runs from the nose tip back over the caret intakes into the wing's
    leading edge (the upper skin and the lower skin keep their own normals, so
@@ -263,16 +263,16 @@
       [4.60, 2.44, 0.44, 2.40, 0.72, 1.90, 0.66, 1.36, 0.36, 1.27, 1.25],
     ];
     const MID = [
-      [4.15, 2.46, 0.46, 2.42, 1.10, 1.97, 1.04, 1.34, 0.80, 1.23, 1.21],
-      [3.20, 2.50, 0.48, 2.45, 1.20, 1.99, 1.12, 1.32, 0.88, 1.20, 1.18],
-      [2.00, 2.62, 0.50, 2.52, 1.32, 2.01, 1.18, 1.32, 0.88, 1.19, 1.18],
-      [1.00, 2.66, 0.52, 2.52, 1.48, 2.02, 1.20, 1.33, 0.88, 1.19, 1.18],
-      [-0.50, 2.62, 0.52, 2.50, 1.46, 2.02, 1.20, 1.35, 0.88, 1.19, 1.18],
-      [-2.00, 2.55, 0.52, 2.46, 1.40, 2.02, 1.16, 1.40, 0.85, 1.24, 1.22],
-      [-3.50, 2.42, 0.50, 2.38, 1.30, 2.02, 1.08, 1.45, 0.72, 1.30, 1.28],
-      [-5.00, 2.36, 0.48, 2.32, 1.15, 2.00, 0.95, 1.46, 0.58, 1.31, 1.29],
-      [-6.20, 2.38, 0.46, 2.34, 0.92, 1.95, 0.78, 1.42, 0.45, 1.30, 1.28],
-      [-6.85, 2.44, 0.42, 2.38, 0.64, 1.88, 0.56, 1.40, 0.34, 1.30, 1.28],
+      [4.15, 2.46, 0.46, 2.42, 1.30, 1.97, 1.14, 1.34, 0.80, 1.23, 1.21],
+      [3.20, 2.50, 0.48, 2.45, 1.48, 1.99, 1.22, 1.32, 0.88, 1.20, 1.18],
+      [2.00, 2.74, 0.50, 2.52, 1.58, 2.01, 1.27, 1.32, 0.88, 1.19, 1.18],
+      [1.00, 2.82, 0.52, 2.52, 1.68, 2.02, 1.29, 1.33, 0.88, 1.19, 1.18],
+      [-0.50, 2.79, 0.52, 2.50, 1.64, 2.02, 1.29, 1.35, 0.88, 1.19, 1.18],
+      [-2.00, 2.70, 0.52, 2.46, 1.52, 2.02, 1.23, 1.40, 0.85, 1.24, 1.22],
+      [-3.30, 2.54, 0.50, 2.38, 1.30, 2.02, 1.08, 1.45, 0.72, 1.30, 1.28],
+      [-4.30, 2.42, 0.48, 2.32, 1.15, 2.00, 0.95, 1.46, 0.58, 1.31, 1.29],
+      [-5.20, 2.40, 0.46, 2.34, 0.92, 1.95, 0.78, 1.42, 0.45, 1.30, 1.28],
+      [-5.70, 2.44, 0.42, 2.38, 0.64, 1.88, 0.56, 1.40, 0.34, 1.30, 1.28],
     ];
     // non-uniform Catmull-Rom over a table, by z
     function sample(T, z) {
@@ -328,7 +328,7 @@
     }
     const FZ = [7.85, 7.72, 7.55, 7.35, 7.1, 6.8, 6.5, 6.2, 5.9, 5.6, 5.3, 5.0, 4.8, 4.6];
     const MZ = [4.15, 3.85, 3.5, 3.15, 2.85, BAY.z0, 2.3, 1.95, 1.6, 1.25, 0.9, 0.55, 0.2, -0.15, -0.5, -0.85, -1.2, BAY.z1,
-      -1.9, -2.3, -2.7, -3.1, -3.5, -3.9, -4.3, -4.7, -5.1, -5.5, -5.9, -6.25, -6.55, -6.85];
+      -1.9, -2.3, -2.7, -3.0, -3.3, -3.65, -4.0, -4.3, -4.6, -4.9, -5.2, -5.45, -5.7];
     yield;
     const FS = FZ.map(function (z) { return sample(FORE, z); }), MS = MZ.map(function (z) { return sample(MID, z); });
     const ALL = FS.concat(MS);
@@ -384,7 +384,7 @@
     }
     // the panel seams: thin dark bands proud of the skin at the joints
     yield;
-    [5.25, 3.0, 1.45, -0.6, -2.75, -4.5, -6.0].forEach(function (z) {
+    [5.25, 3.0, 1.45, -0.6, -2.75, -4.1, -5.1].forEach(function (z) {
       const s0 = stationAt(z + 0.012), s1 = stationAt(z - 0.012);
       if (!s0 || !s1) return;
       put("body", grid([upperPts(s0, 0.006), upperPts(s1, 0.006)]), C.seam);
@@ -496,13 +496,16 @@
     yield;
     [-1, 1].forEach(function (s) {
       const nm = s > 0 ? "stabL" : "stabR";
-      node(nm, [s * 1.0, 1.95, -6.0], [s, 0, 0]);
-      let sg = K.wing([{ x: 0.85, le: -4.75, c: 2.5, tc: 0.045, y: 1.95 }, { x: 3.35, le: -6.55, c: 0.85, tc: 0.04, y: 1.92 }], { K: 6 });
+      node(nm, [s * 1.3, 1.95, -6.2], [s, 0, 0]);
+      let sg = K.wing([{ x: 1.2, le: -4.52, c: 3.315, tc: 0.04, y: 1.95 }, { x: 3.6, le: -6.19, c: 0.96, tc: 0.04, y: 1.92 }], { K: 6 });
+      // the boom beside the nozzle that carries the fin and the tailplane
+      const boom = K.loft([[-3.2, 0.12, 0.1], [-4.2, 0.36, 0.24], [-5.6, 0.32, 0.22], [-6.7, 0.24, 0.13], [-7.1, 0.12, 0.06]].map(function (q) { return { z: q[0], x: s * 1.08, y: 1.98, w: q[1], t: q[2], b: q[2], p: 2.6 }; }), { n: 14 });
+      put("body", boom, { paint: 1 });
       if (s < 0) sg = mir(sg);
       put(nm, sg, { paint: 1, le: true });
     });
-    const CANT = 20 * DEG, FIN_X = 0.80, FIN_Y = 2.18;
-    const FK = [{ x: 0, le: -3.70, te: -6.45, tc: 0.05 }, { x: 2.35, le: -5.55, te: -6.60, tc: 0.045 }];
+    const CANT = 25 * DEG, FIN_X = 1.14, FIN_Y = 2.12;
+    const FK = [{ x: 0, le: -4.2, te: -6.5, tc: 0.05 }, { x: 2.49, le: -5.98, te: -7.38, tc: 0.045 }];
     const RC = 0.45, R0 = 0.30, R1 = 1.95;
     function finM(s) {
       return new THREE.Matrix4().compose(new THREE.Vector3(s * FIN_X, FIN_Y, 0),
@@ -512,14 +515,14 @@
     yield;
     [-1, 1].forEach(function (s) {
       const M = FINM[s > 0 ? 1 : 0], P = function (x, cut) { return K.planAt(FK, x, cut); };
-      put("body", xm(K.wing([P(0), P(R0), P(R0, RC), P(R1, RC), P(R1), P(2.35)], { K: 6 }), M), { paint: 1, le: true });
+      put("body", xm(K.wing([P(0), P(R0), P(R0, RC), P(R1, RC), P(R1), P(2.49)], { K: 6 }), M), { paint: 1, le: true });
       const a = P(R0 + 0.03, RC), b = P(R1 - 0.03, RC);
       const pa = new THREE.Vector3(a.x, 0, a.le - a.c).applyMatrix4(M), pb = new THREE.Vector3(b.x, 0, b.le - b.c).applyMatrix4(M);
       const nm = s > 0 ? "rudL" : "rudR";
       node(nm, [pa.x, pa.y, pa.z], [pb.x - pa.x, pb.y - pa.y, pb.z - pa.z]);
       put(nm, xm(K.wing([{ x: a.x, le: a.le - a.c - 0.01, c: RC, tc: 0.07 }, { x: b.x, le: b.le - b.c - 0.01, c: RC * 0.9, tc: 0.07 }], { K: 4 }), M), { paint: 0.96 });
       // the fin-tip light
-      put("body", at(new THREE.SphereGeometry(0.035, 8, 6), 0, 0, 0).applyMatrix4(new THREE.Matrix4().makeTranslation(2.33, 0, -6.1)).applyMatrix4(M), 0xf2f4ff, "lamp");
+      put("body", at(new THREE.SphereGeometry(0.035, 8, 6), 0, 0, 0).applyMatrix4(new THREE.Matrix4().makeTranslation(2.47, 0, -6.9)).applyMatrix4(M), 0xf2f4ff, "lamp");
     });
 
     // =================================================================
@@ -529,12 +532,12 @@
       const N = 30, rows = [[], [], []], inner = [[], []];
       for (let k = 0; k < N; k++) {
         const a = k / N * TAU, c = Math.cos(a), sn = Math.sin(a), tooth = (k & 1) ? 1 : 0;
-        rows[0].push([c * 0.585, DIM.nozY + sn * 0.585, -6.84]);
-        rows[1].push([c * 0.56, DIM.nozY + sn * 0.56, -7.30]);
+        rows[0].push([c * 0.585, DIM.nozY + sn * 0.585, -5.69]);
+        rows[1].push([c * 0.56, DIM.nozY + sn * 0.56, -6.1]);
         const r2 = 0.505 - tooth * 0.02;
-        rows[2].push([c * r2, DIM.nozY + sn * r2, -7.70 - tooth * 0.17]);
-        inner[0].push([c * 0.49, DIM.nozY + sn * 0.49, -7.72]);
-        inner[1].push([c * 0.40, DIM.nozY + sn * 0.40, -7.25]);
+        rows[2].push([c * r2, DIM.nozY + sn * r2, -6.45 - tooth * 0.17]);
+        inner[0].push([c * 0.49, DIM.nozY + sn * 0.49, -6.47]);
+        inner[1].push([c * 0.40, DIM.nozY + sn * 0.40, -6.0]);
       }
       put("body", grid(rows, true), C.nozzle);
       put("body", both(grid([rows[2], inner[0]], true)), C.nozzle);
@@ -628,7 +631,7 @@
     yield;
     [-1, 1].forEach(function (s) {
       const M = FINM[s > 0 ? 1 : 0], y = s > 0 ? -0.052 : 0.052;
-      const P = [[0.95, y, -5.0], [0.95, y, -5.85], [1.48, y, -5.85], [1.48, y, -5.0]].map(function (p) { return new THREE.Vector3(p[0], p[1], p[2]).applyMatrix4(M); });
+      const P = [[1.0, y, -5.3], [1.0, y, -6.15], [1.53, y, -6.15], [1.53, y, -5.3]].map(function (p) { return new THREE.Vector3(p[0], p[1], p[2]).applyMatrix4(M); });
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.Float32BufferAttribute([P[0].x, P[0].y, P[0].z, P[1].x, P[1].y, P[1].z, P[2].x, P[2].y, P[2].z, P[3].x, P[3].y, P[3].z], 3));
       g.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
@@ -699,7 +702,7 @@
     for (let i = 0; i < 8; i++) sdb.setMatrixAt(i, _m.makeTranslation(sdbPos[i][0], sdbPos[i][1], sdbPos[i][2]));
     sdb.frustumCulled = false; sdb.castShadow = false; body.add(sdb);
     // ---- the afterburner and the nozzle throat ------------------------------------------
-    const engine = CBZ.milAir.kit.burner(body, "f35a", 0, DIM.nozY, -7.62, .47);
+    const engine = CBZ.milAir.kit.burner(body, "f35a", 0, DIM.nozY, -6.37, .47);
     // ---- fin flags ------------------------------------------------------------------------
     const flags = G.flag.map(function (g) { const f = new THREE.Mesh(g, M.vc); f.visible = false; f.castShadow = false; body.add(f); return f; });
 
