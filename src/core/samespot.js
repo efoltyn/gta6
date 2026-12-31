@@ -34,7 +34,7 @@
   const read = function (S, k) { try { const v = S().getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } };
   const write = function (S, k, v) { try { if (v == null) S().removeItem(k); else S().setItem(k, JSON.stringify(v)); } catch (e) {} };
   const tab = function () { return sessionStorage; };
-  const me = CBZ.sameSpot = { mode: null, why: "", deaths: 0, leave: leave, over: over };
+  const me = CBZ.sameSpot = { mode: null, why: "", at: 0, deaths: 0, leave: leave, over: over };
 
   // ---- what became of the page before this one
   const note = read(tab, NOTE), live = read(tab, LIVE), t = Date.now();
@@ -44,7 +44,7 @@
     const D = read(tab, DEATHS), n = D && t - D.t < AGAIN ? D.n + 1 : 1;
     write(tab, DEATHS, { t: t, n: n });
     try { if (n > 1) sessionStorage.setItem(SAFE, "1"); else sessionStorage.removeItem(SAFE); } catch (e) {}
-    me.deaths = n; me.why = last.why;
+    me.deaths = n; me.why = last.why; me.at = last.t;
     CBZ.playLog?.log("recovery", n, note ? 1 : 0, +(n < 3), t-last.t);
     if (n < 3) me.mode = last.mode || null;
   } else try { sessionStorage.removeItem(SAFE); } catch (e) {}      // (he came by himself: whatever it was is over)
@@ -85,7 +85,8 @@
       const want = me.mode; over();
       if (CBZ.playLog) CBZ.playLog.log("back", me.deaths, me.why === "killed" ? 1 : 0);
       if (g.mode !== want && CBZ.setMode) { try { CBZ.setMode(want); } catch (e) {} }
-      play.click();
+      const alone = function () { setTimeout(function () { if (g.state === "title") play.click(); }, 600); };
+      if (!(want === "city" && CBZ.net && CBZ.net.back && CBZ.net.back(me.at, alone))) play.click();
     }, 100);
   }
 })();

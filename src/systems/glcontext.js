@@ -57,7 +57,7 @@
      paused. */
   function pauseForInterruption() {
     const g = CBZ.game;
-    if (!g || g.state !== "playing") return false;
+    if (!g || g.state !== "playing" || CBZ.pauseUp) return false;
 
     if (CBZ.setState) CBZ.setState("paused"); else g.state = "paused";
     return true;

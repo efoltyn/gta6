@@ -48,7 +48,7 @@
      touched here: on touch there is none, so nothing joins camera.js's
      exemption list. */
   function pauseGame() {
-    if (g.state !== "playing" || !CBZ.setState) return false;
+    if (g.state !== "playing" || CBZ.pauseUp || !CBZ.setState) return false;
     if (CBZ.settingsOpen) return false;
     // a death / arrest cinematic owns the screen; camera.js's pointer-lock
     // pause skips these for the same reason

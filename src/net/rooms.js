@@ -2158,7 +2158,9 @@
      before anything arrives — every real event is deferred past that.
      sock.gone, when it goes down by itself:
        "left"   the host closed the room       "lost"    nothing heard of him for half a minute
-       "new"    his page was loaded again      "taken"   (host) another holds the room by now */
+       "new"    his page was loaded again      "taken"   (host) another holds the room by now
+     sock.seat is the key to his place in it. opts.was: the one he had before, which is
+     given up as he comes in, or he would stand there twice. */
   function open(url, opts) {
     opts = opts || {};
     if (/^near:/i.test(url)) return openNear(url, opts);
@@ -2207,6 +2209,9 @@
           try { me.reconnect(); } catch (e) {}
         }, now ? 0 : wait);
       }
+      // A broker that still holds the name for a dead line of his gives it to his token, and
+      // says nothing. Let go of it, it is free, and the next time it answers.
+      if (back) setTimeout(function () { if (peer === me && !opened && sock.readyState === 0) { peer = null; drop(me); setTimeout(function () { if (!peer && sock.readyState === 0) startHost(Peer, 0); }, 300); } }, 6000);
       me.on("open", function () {
         wait = 250;
         if (opened) return;                            // (the broker is back: the room was never gone)
@@ -2227,7 +2232,8 @@
         c.on("open", function () {
           if (!relay || port) return;
           const m = c.metadata || {}, key = typeof m.seat === "string" && m.seat.length < 65 ? m.seat : "";
-          const known = key && seats.get(key);
+          const known = key && seats.get(key), was = !known && typeof m.was === "string" && seats.get(m.was);
+          if (was) was.end("left");
           if (known) { port = known; port.use(c, true); }
           else if (key && m.again) {
             try { c.send("$new"); } catch (e) {}
@@ -2271,7 +2277,7 @@
     function startGuest(Peer) {
       if (!code) { sock._fail("That's not a room code. It should be four letters and numbers."); return; }
       sock.code = code;
-      const key = newCode() + newCode() + newCode() + newCode() + newCode() + newCode();
+      const key = sock.seat = newCode() + newCode() + newCode() + newCode() + newCode() + newCode();
       let line = null, next = 0, wait = 600;
       const port = takeSeat(function (s) { sock._in(s); }, true, sock._inObj, null, function (why) { sock.gone = why; finish(); });
       function finish() {
@@ -2302,7 +2308,7 @@
         if (!first || back) limit = setTimeout(function () { fail("No room answered on code " + code + "."); }, 8000);
         p.on("open", function () {
           if (up || line !== it) return;
-          const c = p.connect("cbz-" + code, { reliable: true, metadata: { code: code, seat: key, again: first ? undefined : 1, worldBytes: worldDecoder ? 1 : 0, worldRows: 1, worldFine: 1, rowHistory: 1, stateHistory: 1, metaSeed: 1, metaBytes: worldDecoder ? 1 : 0, stateBytes: 1, eventBytes: 1, duelBytes: 1, rideBytes: 1, stateGroup: 1 } });
+          const c = p.connect("cbz-" + code, { reliable: true, metadata: { code: code, seat: key, again: first ? undefined : 1, was: first && opts.was || undefined, worldBytes: worldDecoder ? 1 : 0, worldRows: 1, worldFine: 1, rowHistory: 1, stateHistory: 1, metaSeed: 1, metaBytes: worldDecoder ? 1 : 0, stateBytes: 1, eventBytes: 1, duelBytes: 1, rideBytes: 1, stateGroup: 1 } });
           c.on("open", function () {
             if (up || line !== it) return;
             up = true; line = null; clearTimeout(limit);
@@ -2314,7 +2320,7 @@
             }
             done();
             port.use(c); follow(c, function () { return port; });
-            sock._lines = port; sock.silent = port.silent;
+            sock._lines = port; sock.silent = port.silent; sock.lose = function () { port.end("lost"); };
             sock.send = port.send;
             if (G.RTCPeerConnection && c.peerConnection && c.peerConnection.getConfiguration) try {
               const cfg = c.peerConnection.getConfiguration();

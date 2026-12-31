@@ -71,7 +71,7 @@
   })();
   function keepRoom() {
     if (KIND !== "room" || !net.active || !net.ws || !validCode(net.ws.code)) return;
-    try { sessionStorage.setItem(LAST, JSON.stringify({ code: net.ws.code, host: net.isHost(), token: net.ws.token, t: Date.now() })); } catch (e) {}
+    try { sessionStorage.setItem(LAST, JSON.stringify({ code: net.ws.code, host: net.isHost(), token: net.ws.token, seat: net.ws.seat, t: Date.now() })); } catch (e) {}
   }
   const invited = invitedRoom() || lastRoom?.code || "";
   let code = "", open = !!invited, finding = false;
@@ -116,12 +116,21 @@
       if (KIND === "server") { go({ first: !info.players }); return; }
       const c = $("#netCode").value.toUpperCase().replace(/[^A-Z2-9]/g, "");
       if (!validCode(c)) $("#netJoinErr").textContent = "Enter the host’s four-character code.";
-      else if (lastRoom?.code === c) go({ url: "room:" + c + (lastRoom.host ? ":host:back" : ":back"), first: lastRoom.host, token: lastRoom.token });
+      else if (lastRoom?.code === c) goBack();
       else go({ url: "room:" + c });
     });
     for (const i of panel.querySelectorAll("input")) i.addEventListener("keydown", function (e) { e.stopPropagation(); if (e.key === "Enter" && $("#netJoinBtn")) $("#netJoinBtn").click(); });
   }
 
+  const goBack = (failed) => go({ url: "room:" + lastRoom.code + (lastRoom.host ? ":host:back" : ":back"), first: lastRoom.host, token: lastRoom.token, was: lastRoom.seat, failed });
+  /* core/samespot.js, whose page died under him in the middle of it: back into the room he
+     was in just then. false: he was in none. */
+  net.back = function (when, failed) {
+    if (!lastRoom || Math.abs(lastRoom.t - when) > 15000) return false;
+    if (!namePref(null)) return false;
+    open = true; panelTick();
+    goBack(failed); return true;
+  };
   function go(o) {
     const err = $("#netJoinErr"), typed = $("#netName").value.trim();
     if (!typed) { err.textContent = "Your name first."; $("#netName").focus(); return; }
@@ -129,7 +138,7 @@
     if (finding) { finding = false; if (CBZ.rooms) CBZ.rooms.find(null); }
     err.textContent = "Connecting";
     net.connect({
-      name: name, url: o.url, first: o.first, token: o.token,
+      name: name, url: o.url, first: o.first, token: o.token, was: o.was,
       role: $("#netRole") ? $("#netRole").value : "civ",
       pass: $("#netPass") ? $("#netPass").value : "",
       onCode: function (c) { code = c; refreshOnline(); },
@@ -140,7 +149,7 @@
         if (m.server.motd) addLine("k-sys", esc(m.server.motd));
         refreshOnline();
       },
-      onError: function (reason) { err.textContent = reason || "Couldn't join."; panelTick(); },
+      onError: function (reason) { err.textContent = reason || "Couldn't join."; panelTick(); if (o.failed) o.failed(); },
     });
     // (the line is laid and the world is built at the same time: systems/state.js)
     // pressed before the last script is in: as soon as it is

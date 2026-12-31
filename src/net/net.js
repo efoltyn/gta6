@@ -222,6 +222,7 @@
       const gone = sock.room && sock.gone;
       // (his page was loaded again: his people are with us in a moment. Otherwise the town is mine from here)
       if (guest && gone !== "new") ownTown();
+      last.was = sock.seat || null;
       if (gone) comeBack(sock.code, gone, others.filter(function (id) { return id !== hosted && id < me; }).length);
       else if (CBZ.city && CBZ.city.note) CBZ.city.note("You are on your own now", 4);
     };
@@ -249,6 +250,15 @@
     setTimeout(go, gone === "new" ? 0 : 300 + rank * 5000);
   }
 
+  /* THE HOST'S PHONE IS LOCKED. A tab out of sight goes on (core/loop.js), a locked phone stops
+     in the middle of a step and nothing is heard of it, and his people stood still for half a
+     minute. So he says it when he goes out of sight, and if he then falls silent the town is
+     taken on at once. When he wakes he is in the room as whoever holds it then finds him. */
+  let hostAway = false;
+  document.addEventListener("visibilitychange", function () { if (net.active && net.isHost() && net.ws?.code) net.sendEv({ e: "away", on: document.hidden ? 1 : 0 }); });
+  net.on("welcome", function () { hostAway = false; });
+  setInterval(function () { if (hostAway && net.active && net.guest() && net.ws.lose && net.ws.silent() > 3000) net.ws.lose(); }, 500);
+
   function refused(opts, why) { net.joining = null; if (opts && opts.onError) opts.onError(why); }
 
   net.rooms = loadRooms;
@@ -263,7 +273,7 @@
       loadRooms().then(function (R) {
         attach(R.open(url, {
           onCode: opts.onCode, name: net.cleanName(opts.name), onRoster: opts.onRoster,
-          maxPlayers: opts.maxPlayers, roomName: opts.roomName, token: opts.token,
+          maxPlayers: opts.maxPlayers, roomName: opts.roomName, token: opts.token, was: opts.was,
         }), opts);
       }).catch(function (e) {
         refused(opts, "Rooms are unavailable: " + e.message);
@@ -734,6 +744,8 @@
       }
     }
   });
+
+  net.onEv("away", function (m) { if (m.id === net.hostId) hostAway = !!m.on; });
 
   net.onEv("sheet", function (m) { if (CBZ.shieldNet) CBZ.shieldNet.hear(m); });
 
