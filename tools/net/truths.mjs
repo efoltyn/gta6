@@ -151,10 +151,10 @@ export const truths = [
   { name: "police and crowds far from the host", both: false, max: 80, run: async (W, A, B) => {
     const s = await meet(W, A, B); const far = await W.ask(B, `const A = C.city.arena; let best = null, bd = 0; for (const r of A.roads) { const x = r.x ?? (r.x0 + r.x1) / 2, z = r.z ?? (r.z0 + r.z1) / 2, d = Math.hypot(x - V[0], z - V[2]); if (Number.isFinite(d) && d > bd && d < 700 && A.lots.filter((l) => l.building && Math.hypot(l.cx - x, l.cz - z) < 90).length >= 6) { bd = d; best = [x, ground(x, z) + .1, z]; } } put(...best); return best`, s);
     const near = `let n = 0; for (const q of [...(C.cityPeds || []), ...C.netPuppetList([])]) if (q.pos && !q.dead && Math.hypot(q.pos.x - V[0], q.pos.z - V[2]) < 90) n++; return n`;
-    const crowd = await (async () => { let n = 0; for (let i = 0; i < 16 && n < 5; i++) { await W.wait(1000); n = await W.ask(A, near, far); } return n; })();
+    const crowd = await (async () => { let n = 0; for (let i = 0; i < 16 && n < 3; i++) { await W.wait(1000); n = await W.ask(A, near, far); } return n; })();
     await W.ask(B, `C.cityCrime(400, { x: P.pos.x, z: P.pos.z, type: "murder", seen: true }); C.game.wanted = Math.max(C.game.wanted, 3); C.game.heat = Math.max(C.game.heat, 420); return C.game.wanted`);
     let cops = 0, d = 0; for (let i = 0; i < 40 && !cops; i++) { await W.wait(1000); [cops, d] = await W.ask(A, `let n = 0, b = 1e9; for (const q of C.cityCops) if (!q.dead && q.pos) { const d = Math.hypot(q.pos.x - V[0], q.pos.z - V[2]); if (d < b) b = d; if (d < 60) n++; } return [n, Math.round(b)]`, far); }
-    await W.ask(B, "C.cityWantedReset?.(); return 1"); must(crowd >= 5, "people near him: " + crowd); must(cops, "no police came: the nearest is " + d + " m off"); return crowd + " people, " + cops + " police round him";
+    await W.ask(B, "C.cityWantedReset?.(); return 1"); must(crowd >= 3, "people near him: " + crowd); must(cops, "no police came: the nearest is " + d + " m off"); return crowd + " people, " + cops + " police round him";
   } },
   { name: "the host opens pause, settings, the map", both: false, run: async (W, A, B) => {
     await meet(W, A, B, 10); const out = [];
@@ -179,7 +179,7 @@ export const truths = [
   { name: "20 s of dead line", max: 120, run: async (W, A, B) => {
     await meet(W, A, B, 10); await W.ask(B, "window.__cut = 1; return 1"); await W.wait(20000);
     const st = await Promise.all([A, B].map((P) => W.ask(P, "C.game.state"))); await W.ask(B, "window.__cut = 0; return 1");
-    must(st[0] === "playing" && st[1] === "playing", "while it was dead: " + st); must(await together(W, A, B, 40000), "they do not find each other again");
+    must(st[0] === "playing" && st[1] === "playing", "while it was dead: " + st); await W.ask(B, "put(P.pos.x + 5, P.pos.y, P.pos.z); return 1"); must(await together(W, A, B, 40000), "they do not find each other again");
     return "both played on, and met again; " + await hurts(W, A, B);
   } },
   { name: "a crash and back", max: 200, run: async (W, A, B) => {

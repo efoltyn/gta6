@@ -38,7 +38,7 @@
 </head>
 <body class="campaign-build">
 <script src="src/core/playlog.js?v=land1231+trace2+court3+heap4+turn1230+saf1230b+witness1230+tab1230+rally31+jobs31"></script>
-<script src="src/core/samespot.js?v=back1231+trace2"></script>
+<script src="src/core/samespot.js?v=back1231+trace2+truth1"></script>
 <script src="src/core/loadscreen.js?v=land1231+speed2+gallery1+location1+convoy1229+log1+trace2"></script>
 <script>
 /* FIRST PAINT IS THE RIGHT GAME. The #title markup below holds every game's
@@ -1054,11 +1054,11 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- 4b. remaining systems -->
 <script src="src/systems/quests.js?v=nopitch1022"></script>
 <script src="src/systems/prisonvoice.js?v=voice1022"></script>
-<script src="src/systems/input.js?v=horse1226"></script>
+<script src="src/systems/input.js?v=horse1226+truth1"></script>
 <script src="src/systems/spatialgrid.js?v=pf0930v"></script>
 <script src="src/systems/reality.js?v=support1"></script>
 <script src="src/systems/npcgrid.js?v=scale2"></script>
-<script src="src/systems/camera.js?v=visit1229+ceil1210+duck1210+fa1221+portrait1226+career1226+dawn1226+street1226+liftoff1+gallery1+encounters1229"></script>
+<script src="src/systems/camera.js?v=visit1229+ceil1210+duck1210+fa1221+portrait1226+career1226+dawn1226+street1226+liftoff1+gallery1+encounters1229+truth1"></script>
 <script src="src/systems/physics.js?v=land1230+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222+jail5+career1226+convoy1229"></script>
 <script src="src/systems/doorleaf.js?v=land1230+gap1210+box1210"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1+gnd1209"></script>
@@ -1204,7 +1204,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      thread cannot repaint during that). Must load BEFORE state.js, which
      shows it, and before the city modules that call CBZ.bootStep(). -->
 <script src="src/systems/bootprogress.js?v=real1227b+career1226"></script>
-<script src="src/systems/state.js?v=land1231+net1224+stories1226+career1226+freedom1226+liftoff1+speed2+log1+trace2"></script>
+<script src="src/systems/state.js?v=land1231+net1224+stories1226+career1226+freedom1226+liftoff1+speed2+log1+trace2+truth1"></script>
 <!-- AN APP GETS INTERRUPTED AND A TAB DOES NOT. WKWebView drops the WebGL
      context under memory pressure and hands it back later; three.js rebuilds
      its own GL resources, but nothing told the GAME, so a hundred survivors
@@ -1214,7 +1214,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      for the context back if it has not returned. AFTER state.js (it pauses
      through CBZ.setState, so there is exactly one kind of paused).
      ?cfg_GL_CONTEXT_GUARD=0 reverts. -->
-<script src="src/systems/glcontext.js?v=land1231+recover1+log1+trace2"></script>
+<script src="src/systems/glcontext.js?v=land1231+recover1+log1+trace2+truth1"></script>
 <!-- THE SIM ADVANCES IN WHOLE TICKS (survival only, by default). core/loop.js
      measures TIME, which is right for one player and is the reason two machines
      can never run the same match — a phone at 47 fps and a laptop at 60 take
@@ -1245,8 +1245,8 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- Xbox / gamepad support (GTA-style scheme). Loads before loop.js so its
      per-frame poll joins the updater sort; feeds the same CBZ.keys/CBZ.cam
      the keyboard + touch layers use. -->
-<script src="src/systems/gamepad.js?v=real1228"></script>
-<script src="src/systems/fpsmode.js?v=robhand+ride2+acoustic1225+career1226+range1226+shops1226+motion1226+liftoff1+speed2+encounters1229+log1+duel1231+props1231+ray1231"></script>
+<script src="src/systems/gamepad.js?v=real1228+truth1"></script>
+<script src="src/systems/fpsmode.js?v=robhand+ride2+acoustic1225+career1226+range1226+shops1226+motion1226+liftoff1+speed2+encounters1229+log1+duel1231+props1231+ray1231+truth1"></script>
 <script src="src/systems/surfacehit.js?v=land1231+mem1220b+mem1220j+props1231"></script>
 <script src="src/systems/gunfx.js?v=real1228+range1226+duel1231"></script>
 <script src="src/systems/intimidate.js?v=big1225+jail4"></script>
@@ -1300,7 +1300,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- SHARK SIM's own front door: hides the shared card in shark mode, lays
      PLAY over the live sea, proxies every original control by id. -->
 <script src="src/modes/shark_title.js?v=real1227b"></script>
-<script src="src/systems/title_hub.js?v=real1228+career1226+speed2+log1"></script>
+<script src="src/systems/title_hub.js?v=real1228+career1226+speed2+log1+truth1"></script>
 <!-- GUN GAME borrows worlds it never builds: the prison (escape), the disaster
      island (survival). Loads AFTER both so their builders exist. -->
 <script src="src/modes/gungame_docks.js?v=real1227"></script>
@@ -1486,7 +1486,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
 <script src="src/city/facade_openings.js?v=flick1230+house1122+shops1226+speed2+heap4"></script>
-<script src="src/city/buildings.js?v=flick1230+impact1220b+mem1220k+mem1220l+glass1222+thin1222+riser1222-nb4+slide1224+map1224+career1226+shops1226+harbor1226+crs1226+speed2+coup1229+pane1230+log1"></script>
+<script src="src/city/buildings.js?v=flick1230+impact1220b+mem1220k+mem1220l+glass1222+thin1222+riser1222-nb4+slide1224+map1224+career1226+shops1226+harbor1226+crs1226+speed2+coup1229+pane1230+log1+truth1"></script>
 <script src="src/city/helideck.js?v=fac2+roof1206+mrg1206"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
@@ -1870,7 +1870,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/wallads.js?v=real1227+sign1226+career1226"></script>
 <!-- the boards along the open highways (their pictures: assets/ads/boards.jpg, tools/billboards/bake.mjs) -->
 <script src="src/city/highwayboards.js?v=land1230"></script>
-<script src="src/city/mode.js?v=real1228+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2+book1224+shops1226+street1226+liftoff1+speed2+convoy1229+court3"></script>
+<script src="src/city/mode.js?v=real1228+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2+book1224+shops1226+street1226+liftoff1+speed2+convoy1229+court3+truth1"></script>
 <script src="src/city/economy.js?v=doors1229+career1226+range1226+shops1226+freedom1226+motion1226"></script>
 <script src="src/city/trades.js?v=doors1229"></script>
 <script src="src/city/clothes.js?v=20261230k+neck1213+armourhats1213+career1226+shops1226+motion1226"></script>
@@ -2189,12 +2189,12 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/metro_promote.js?v=r24b+bld1122g+l3d3m"></script>
 <script src="src/city/house_metro.js?v=land1230+l3d3m"></script>
 <script src="src/city/metro_walkin.js?v=real1227"></script>
-<script src="src/city/shops.js?v=talk1231+career1226+range1226+shops1226+freedom1226+motion1226"></script>
+<script src="src/city/shops.js?v=talk1231+career1226+range1226+shops1226+freedom1226+motion1226+truth1"></script>
 <!-- city/shopfloor.js: what every counter shop shares (the clerk, the till of
      goods in your hands not yet paid for, hot goods, the islands' shop rooms
      and showcase glass). Before gunstore.js, jewelry.js, pawnshop.js. -->
 <script src="src/city/shopfloor.js?v=spike34+glass1213b+fc1221+acoustic1225+range1226"></script>
-<script src="src/city/gunstore.js?v=20261230k+ts3+regbag1208+cash1210+mem1220e+front1220+fc1221+career1226+range1226+shops1226"></script>
+<script src="src/city/gunstore.js?v=20261230k+ts3+regbag1208+cash1210+mem1220e+front1220+fc1221+career1226+range1226+shops1226+truth1"></script>
 <script src="src/city/gunsmith.js?v=range1226+freedom1226"></script>
 <!-- city/realtor_office.js: the estate agent's office (CBZ.realtorPlan for
      city/buildings.js's counter and agent, CBZ.realtorOffice.furnish for the
@@ -2259,7 +2259,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- missile lock-on squares + homing hand-off. After fpsmode/weapons (whose
      fire paths it feeds). Revert: CBZ.CONFIG.WEAPON_LOCKON = false. -->
 <script src="src/systems/lockon.js?v=dog1222e+liftoff1"></script>
-<script src="src/city/jewelry.js?v=real1228+ts3+fc1221+freedom1226"></script>
+<script src="src/city/jewelry.js?v=real1228+ts3+fc1221+freedom1226+truth1"></script>
 <!-- A SHEET OF PAPER SOMEBODY HANDS YOU (CBZ.cityPaper): the job a man wrote
      down, a manager's ledger, a race card, a ticket. What is left of a list
      in the world; drawn here, held up through CBZ.hmHold. -->
@@ -2942,17 +2942,17 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 
 <!-- multiplayer (host-your-own RP servers) — inert when offline/solo; loads
      after the whole city block so every CBZ hook it wraps already exists -->
-<script src="src/net/net.js?v=replay1228+net1224+career1226+dispatch1226+latency1226f+range1226+aviation1226+dawn1226+encounters1229+rider1231+duel1231"></script>
-<script src="src/net/netair.js?v=chase1226"></script>
+<script src="src/net/net.js?v=replay1228+net1224+career1226+dispatch1226+latency1226f+range1226+aviation1226+dawn1226+encounters1229+rider1231+duel1231+truth1"></script>
+<script src="src/net/netair.js?v=chase1226+truth1"></script>
 <script src="src/net/netpersist.js?v=crowds8+net1224+range1226+shops1226"></script>
-<script src="src/net/netactors.js?v=doors1229+net1224+career1226+dispatch1226+chase1226+climb4+range1226+shops1226+aviation1226+wing1226+motion1226+trace2+rider1231+duel1231"></script>
-<script src="src/net/networld.js?v=replay1228+net1224+career1226+latency1226c+chase1226+encounters1229+convoy1229+mp1231+rider1231+duel1231"></script>
+<script src="src/net/netactors.js?v=doors1229+net1224+career1226+dispatch1226+chase1226+climb4+range1226+shops1226+aviation1226+wing1226+motion1226+trace2+rider1231+duel1231+truth1"></script>
+<script src="src/net/networld.js?v=replay1228+net1224+career1226+latency1226c+chase1226+encounters1229+convoy1229+mp1231+rider1231+duel1231+truth1"></script>
 <script src="src/net/netcases.js?v=career1226+chase1226+dawn1226+encounters1229"></script>
 <script src="src/net/netmeet.js?v=real1229"></script>
-<script src="src/net/netseen.js?v=land1230+dispatch1226+chase1226+range1226+mp1231+duel1231"></script>
+<script src="src/net/netseen.js?v=land1230+dispatch1226+chase1226+range1226+mp1231+duel1231+truth1"></script>
 <script src="src/net/netvoice.js?v=real1229+net1224"></script>
 <script src="src/net/networds.js?v=words1224"></script>
-<script src="src/net/netui.js?v=case1230+mp1231"></script>
+<script src="src/net/netui.js?v=case1230+mp1231+truth1"></script>
 
 <!-- W-wave: women & families -->
 <script src="src/city/familytree.js?v=w09290219"></script>
@@ -3638,7 +3638,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/core/viewscope.js?v=perf1224x+regbag1208+mem1220l+career1226+dawn1226"></script>
 <script src="src/core/losgrid.js?v=spk1231c+mem1220c+slice1224+reentry1"></script>
 <script src="src/core/staticfreeze.js?v=r36a+lazyint1220+latency1226c"></script>
-<script src="src/systems/settings.js?v=crowds5+debug1212+net1224+log1"></script>
+<script src="src/systems/settings.js?v=crowds5+debug1212+net1224+log1+truth1"></script>
 <!-- Settings -> Debug: red text over people saying which code branch and which updater is moving each body part -->
 <script src="src/systems/debugview.js?v=real1228"></script>
 <script src="src/core/wallskin.js?v=skin1+cityoptics1"></script>
@@ -3654,7 +3654,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/core/fxwarm.js?v=case1230+mem1220d+mem1220e+mem1220j+book1224b+slice1224+net1224+pilot1226+climb4+cityoptics1+liftoff1+speed2+convoy1229+pole1229+recover1+trace2+rider1231"></script>
 <script src="src/city/cctv.js?v=merge1231+mem1220l"></script>
 <script src="src/core/city_optics.js?v=cityoptics1"></script>
-<script src="src/core/loop.js?v=spk1231h+hd1220+mem1220i+mem1220j+net1224+latency1226c+motion1226+cityoptics1+liftoff1+recover1+log1+trace2+tab1230+rally31"></script>
+<script src="src/core/loop.js?v=spk1231h+hd1220+mem1220i+mem1220j+net1224+latency1226c+motion1226+cityoptics1+liftoff1+recover1+log1+trace2+tab1230+rally31+truth1"></script>
 <script src="src/frontier/world.js?v=doors1229+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224+career1226+freedom1226+sand1227+liftoff1+speed2"></script>
 <script src="src/frontier/far_roads.js?v=blast1227+recover1"></script>
 <script src="src/frontier/land.js?v=case1230+sea1224d+jail4+ends1224+sl1+career1226+sand1227+speed2"></script>

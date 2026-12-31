@@ -12,12 +12,15 @@ export const log = (...a) => console.log(((performance.now()) / 1000).toFixed(1)
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".woff2": "font/woff2" };
 const SHAPE = { phone: { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1" }, desktop: { viewport: { width: 1280, height: 720 } } };
 
-/* window.__cut = 1: a dead line. Nothing goes out, nothing comes in, and nobody is told. */
+/* window.__cut = 1: a dead line. Nothing goes out, nothing comes in, and nobody is told. What was
+   said on a sure channel waits and comes in its order when the line is good again, as SCTP and TCP do. */
 const LINE = `(() => {
   for (const K of [RTCDataChannel, WebSocket]) {
     const send = K.prototype.send, on = Object.getOwnPropertyDescriptor(K.prototype, "onmessage"), add = K.prototype.addEventListener;
-    const live = (f) => typeof f === "function" ? function (e) { if (!window.__cut) return f.call(this, e); } : f;
-    K.prototype.send = function (d) { if (!window.__cut) return send.call(this, d); };
+    const wait = (o, f) => { const q = o.__late || (o.__late = []); q.push(f); if (q.length === 1) { const t = setInterval(() => { if (window.__cut) return; clearInterval(t); for (const g of q.splice(0)) try { g(); } catch (e) {} }, 30); } };
+    const sure = (o) => o.maxRetransmits == null && o.maxPacketLifeTime == null, held = (o) => window.__cut || o.__late?.length;
+    const live = (f) => typeof f === "function" ? function (e) { if (!held(this)) return f.call(this, e); if (sure(this)) wait(this, () => f.call(this, e)); } : f;
+    K.prototype.send = function (d) { if (!held(this)) return send.call(this, d); if (sure(this)) wait(this, () => { if (this.readyState === 1 || this.readyState === "open") send.call(this, d); }); };
     Object.defineProperty(K.prototype, "onmessage", { configurable: true, get: on.get, set(f) { on.set.call(this, live(f)); } });
     K.prototype.addEventListener = function (t, f, o) { return add.call(this, t, t === "message" ? live(f) : f, o); };
   }
