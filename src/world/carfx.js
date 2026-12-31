@@ -359,11 +359,12 @@
     CBZ.onAlways(1.2, gradeEnv);
   }
 
-  // Registry of EVERY material this factory has produced, so we can back-fill
-  // .envMap once CBZ.ENV exists (and bump .needsUpdate to recompile shaders).
+  // Materials made before CBZ.ENV exists wait here for their .envMap. Once it
+  // does, a material is given it at birth and nobody is written down (every
+  // painted car's own paint used to stay in this list for good).
   const envClients = [];
   function registerForEnv(mat) {
-    if (mat) envClients.push(hookEnv(mat));
+    if (mat && hookEnv(mat) && !CBZ.ENV) envClients.push(mat);
     return mat;
   }
   function applyEnv(mat) {
@@ -376,6 +377,7 @@
   function backfillEnv() {
     if (!CBZ.ENV) return;
     for (let i = 0; i < envClients.length; i++) applyEnv(envClients[i]);
+    envClients.length = 0;
   }
 
   /* ---- THE WORLD A CAR MIRRORS ----------------------------------------------

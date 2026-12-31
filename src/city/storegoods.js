@@ -243,7 +243,7 @@
      and centred on its footprint, at its REAL size: a water bottle is 21 cm
      tall on the shelf because it is 21 cm tall in your hand. */
   // what is made of its own stuff (geo.userData.paper: a scanned shoe, a pair of glasses, a watch) keeps it, lit like the rest of the shop
-  const OWN = new Map(), photo = function (sh) { sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\n\tdiffuseColor.rgb = pow(diffuseColor.rgb, vec3(2.0));"); };
+  const OWN = new WeakMap(), photo = function (sh) { sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\n\tdiffuseColor.rgb = pow(diffuseColor.rgb, vec3(2.0));"); };
   function stockMat(geo) {
     const f = geo.userData.paper; if (!f) return mats().stock;
     const lit = function (m) {

@@ -346,14 +346,13 @@
     p.live = true; p.ready = false; p.men = []; p.cars = []; p.Q = [];
     C.forEach(function (o, i) { p.Q.push(function () { p.cars[i] = wheels(p, i, o[0], o[1], o[2]); }); });
     // (a man in a seat needs the car's body, and the first of its look is seconds of a phone's work: it is made in pieces, and they wait for it, five seconds at the most)
-    C.forEach(function (o, i) { let n = 0; p.Q.push(function again() { const c = p.cars[i]; if (c && c._deferred && CBZ.cityCarLookReady && !CBZ.cityCarLookReady(c.model, true) && ++n < 40) p.Q.unshift(again); }); });
+    C.forEach(function (o, i) { let n = 0; p.Q.push(function () { const c = p.cars[i]; return !(c && c._deferred && CBZ.cityCarLookReady && !CBZ.cityCarLookReady(c.model, true) && ++n < 40); }); });
     if (C.length) crewOf(p).slice(0, Math.max(KIND[p.kind].his ? 0 : 1, crewOf(p).length - p.gone)).forEach(function (r, i) { const H = {}; p.Q.push(function () { return mint(p, r, i, H); }); });
     p.Q.push(function () { bossIn(p, ps); });
   }
-  // (true: he is still being made, ask again. H: the note of him, city/occupy.js cityPostSoon)
   function mint(p, r, i, H) {
     const c = p.cars[r[0]], A = arena(); if (!c || !A) return; const q = p.gang, o = side(c, r[1] === "driver" || r[1] === "rearL" ? -2 : 2, /rear/.test(r[1]) ? -0.8 : 0.6), rk = r[2];
-    const m = CBZ.cityPostSoon(H, o.x, o.z, Object.assign(CBZ.cityGangMan.opts(q, rk), { src: "gangmansion", pin: false, parent: A.root, rng: CBZ.seedStream ? CBZ.seedStream("gangmansion:" + q.id + p.kind + p.salt + i + today()) : undefined })); if (!m) return !!H.J;
+    const m = CBZ.cityPostSoon(H, o.x, o.z, Object.assign(CBZ.cityGangMan.opts(q, rk), { src: "gangmansion", pin: false, parent: A.root, rng: CBZ.seedStream ? CBZ.seedStream("gangmansion:" + q.id + p.kind + p.salt + i + today()) : undefined })); if (!m) { if (H.J && hyp(o.x - me().pos.x, o.z - me().pos.z) < 90) H.J.first(8); return !H.J; }
     enter(p, m, r); if (p.ph === "ride" || r[1] === "driver" && KIND[p.kind].his && p.at !== "home" && p.at !== "hq") sit(p, m, true); else stand(p, m);
   }
   // he belongs to them from here on (the men who robbed you were bodies before they were a party: city/gangblood.js)
@@ -423,7 +422,8 @@
 
   // ---- one step of a party that has bodies (eight a second)
   function live(p, dt) {
-    if (p.Q) { const f = p.Q.shift(); if (f) { if (f() === true && p.Q) p.Q.unshift(f); return; } p.Q = null; p.ready = true; if (p.ph === "ride") { relay(p); return; } }
+    if (p.Q) { const f = p.Q[0]; if (f) { if (f() !== false) p.Q.shift(); return; } p.Q = null;          // (false: he is being made, ask again)
+      p.ready = true; if (p.ph === "ride") { relay(p); return; } }
     const K = KIND[p.kind], M = p.men.filter(up), b = vip(p); p.t += dt;
     // somebody has gone for them
     for (const m of b ? M.concat(b) : M) if (m.rage && !m.rage.dead && m.rage.gang !== p.gang.id && m.rage !== p.foe) { hit(p, m.rage); break; }
@@ -442,7 +442,7 @@
   function turn(p, M) {
     const G = p.pl && p.pl.G, n = KIND[p.kind].cars; if (!G || p.tidy === p.pl || M.some(function (m) { return m.inCar; }) || !p.cars.every(carOk)) return; const c = p.cars; if (!c.every(function (q) { return unseen(q.pos.x, q.pos.z) && dist(q.pos, me().pos) > 25; })) return;
     const L = G.lot(n); if (!L || !L.every(function (q) { return unseen(q.x, q.z) && hyp(q.x - me().pos.x, q.z - me().pos.z) > 25; })) return; L.reverse(); if (!c.length) { for (let i = 0; i < n; i++) c[i] = wheels(p, i, L[i].x, L[i].z, L[i].h); p.tidy = p.pl; return; }
-    c.forEach(function (q, i) { const s = L[i]; q.pos.x = s.x; q.pos.z = s.z; q.heading = s.h; if (q.group) { q.group.position.x = s.x; q.group.position.z = s.z; q.group.rotation.y = s.h; } if (CBZ.cityWakeCar) CBZ.cityWakeCar(q); park(q); }); p.tidy = p.pl;
+    c.forEach(function (q, i) { const s = L[i]; q.pos.x = s.x; q.pos.z = s.z; q.heading = s.h; if (q.group) { q.group.position.x = s.x; q.group.position.z = s.z; q.group.rotation.y = s.h; } if (CBZ.cityWakeCar && !q._deferred) CBZ.cityWakeCar(q); park(q); }); p.tidy = p.pl;
   }
   function board(p, M, late) { let all = true; for (const m of M) { const k = p.cars[m._seat[0]]; if (seated(m, k)) continue; all = false; if (m._sits) continue; const s = side(k, /L$|driver/.test(m._seat[1]) ? -1.9 : 1.9, /rear/.test(m._seat[1]) ? -0.9 : 0.6); if (at(m, s.x, s.z, k.heading, p) || late && hidden(m)) sit(p, m); } return all; }
   // HE COMES OUT: two stand at his door of the car, he walks between the others, gets in, and they after him

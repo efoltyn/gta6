@@ -700,7 +700,7 @@
      it is. What is done against your own chest is seen as if you had tipped your
      head to it (the act's `eye`, radians): the hands come up into the frame, the
      view stays yours. */
-  const FPM = new Map(), seen = [], NEAR = 0.06;
+  const FPM = new WeakMap(), seen = [], NEAR = 0.06;
   const _vi = new THREE.Matrix4(), _ei = new THREE.Matrix4(), _k = new THREE.Matrix4(), _vq = new THREE.Quaternion(), _eq = new THREE.Quaternion(), _w = new V3();
   const fpq = [new THREE.Quaternion(), new THREE.Quaternion()];
   function fpMat(m) {

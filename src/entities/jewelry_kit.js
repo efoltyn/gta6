@@ -1243,7 +1243,7 @@
      order, through its transparent-sorted variant when the hand uses one. */
   const fpHandsR = [];                        // (weak: a car's wheel that has gone takes its hands and its cabin with it)
   let _playerRing = null, _fpT = 0;
-  const _fpMats = new Map();
+  const _fpMats = new WeakMap();
   function fpVariant(m) {
     let v = _fpMats.get(m);
     if (!v) {

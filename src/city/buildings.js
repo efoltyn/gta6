@@ -317,7 +317,7 @@
   const GLASS_SECT = 320;
   function sectorKey(r) { const s = (CBZ.deviceClass === "phone") ? GLASS_SECT : (packOn() ? 1536 : GLASS_SECT); return Math.floor(r.x / s) + "," + Math.floor(r.z / s); }
   // the pools' own glass on a phone, a shade like its original in all else, and dimmed with it at night (selfLit)
-  const _turned = new Map();
+  const _turned = new WeakMap();
   function turnedGlass(m) {
     let q = _turned.get(m); if (q) return q;
     q = CBZ.shape.paneMat(m); _turned.set(m, q);

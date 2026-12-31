@@ -818,7 +818,7 @@
   const CROWD_IX = Object.create(null);
   CROWD.forEach(function (id, i) { CROWD_IX[id] = i + 1; });
   // the crowd's body: the same sticks at a fraction of the vertices
-  const LOW = new Map();
+  const LOW = new WeakMap();
   function lowOf(g) {
     const sp = g && g.userData && g.userData.spec;
     if (!sp) return null;

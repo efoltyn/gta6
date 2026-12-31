@@ -127,7 +127,7 @@
   let _fwd = null, _vel = null;   // eviction off-screen test + directional-crumple scratch
   const deadTailMats = new Map();
   const deadHeadMats = new Map();   // live headlight material -> smashed-dark counterpart
-  const frostMats = new Map();      // glass material -> crazed/frosted counterpart
+  const frostMats = new WeakMap();      // glass material -> crazed/frosted counterpart
   function ensureScratch() {
     if (_inv) return true;
     try {
@@ -618,7 +618,7 @@
      for a blast), so systems/impactbus.js's vehicle coupling calls this
      directly.
      ============================================================ */
-  const charMats = new Map();       // source material -> its scorched counterpart
+  const charMats = new WeakMap();       // source material -> its scorched counterpart
   // A char is a MULTIPLY, never a fixed tint: a red taxi and a white van must
   // burn to different blacks or the whole street ends up the same charcoal
   // prop. Matches city/playeraircraft.js's charAircraftWreck, which already
@@ -1643,7 +1643,7 @@
   //      door!). Subsequent rounds fly cleanly through open air.
   // =========================================================================
   const _cgState = new WeakMap();
-  const _cgCrazeMats = new Map();
+  let _cgCrazeMat = null;
   let _cgTeethMat = null, _cgUnitBox = null;
   let _cgLamTex = null;
 
@@ -1697,13 +1697,12 @@
     return _cgLamTex;
   }
 
-  function laminatedCrazeMat(src) {
-    let m = _cgCrazeMats.get(src);
-    if (m) return m;
+  function laminatedCrazeMat() {
+    if (_cgCrazeMat) return _cgCrazeMat;
     const tex = laminatedCrazeTex();
     // Translucent crazed laminated safety glass — preserves cabin visibility while
     // unmistakably showing dense spiderweb crazing across the entire windshield!
-    m = new THREE.MeshStandardMaterial({
+    const m = _cgCrazeMat = new THREE.MeshStandardMaterial({
       color: 0xe6eeee,
       map: tex || null,
       bumpMap: tex || null,
@@ -1720,7 +1719,6 @@
     m._shared = true;
     m.name = "carLaminatedCraze";
     m.userData.debrisKind = "glass";
-    _cgCrazeMats.set(src, m);
     return m;
   }
 
@@ -1748,11 +1746,10 @@
      went up) on the frame of the first hit. Declared to the warm-up
      (core/fxwarm.js, THE DECLARED WARM SETS): the real materials on
      stand-ins with the attributes the cut panes carry. */
-  const _cgWarmSrc = {};
   (CBZ.warmSets || (CBZ.warmSets = [])).push({
     id: "car-glass", order: 4, upload: false,
     ready: function () { return !!(CBZ.game && CBZ.game.mode === "city" && CBZ.warmStandIn); },
-    make: function () { return [CBZ.warmStandIn(laminatedCrazeMat(_cgWarmSrc), "nu"), CBZ.warmStandIn(tornMat(), "nu"), CBZ.warmStandIn(carTeethMat(), "nc")]; },
+    make: function () { return [CBZ.warmStandIn(laminatedCrazeMat(), "nu"), CBZ.warmStandIn(tornMat(), "nu"), CBZ.warmStandIn(carTeethMat(), "nc")]; },
   });
 
   function cgUnitBox() {
@@ -2206,7 +2203,7 @@
   let _cgTorn = null;
   function tornMat() {
     if (_cgTorn) return _cgTorn;
-    const m = _cgTorn = laminatedCrazeMat(_cgWarmSrc).clone(); m._shared = true; m.name = "carLaminatedTorn"; m.userData.debrisKind = "glass";
+    const m = _cgTorn = laminatedCrazeMat().clone(); m._shared = true; m.name = "carLaminatedTorn"; m.userData.debrisKind = "glass";
     m.onBeforeCompile = function (sh) {
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 aTear;\nvarying vec2 vTear;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvTear = aTear;");
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vTear;").replace("#include <map_fragment>", `#include <map_fragment>
@@ -2382,7 +2379,7 @@
       // On hit 2+ (or low HP), craze the laminated windshield sheet while keeping cabin visibility
       if (!pane.crazed && (pane.hits >= 2 || pane.hp <= pane.maxHp * 0.55)) {
         pane.crazed = true;
-        if (pane.mesh) pane.mesh.material = laminatedCrazeMat(pane.origMat);
+        if (pane.mesh) pane.mesh.material = laminatedCrazeMat();
       }
       if (CBZ.debris && CBZ.debris.glassSpray && pt) {
         CBZ.debris.glassSpray(pt.x, pt.y, pt.z, {
@@ -2417,7 +2414,7 @@
         // (the frame racks most in the doors beside the blow: one of the two front panes goes before the other, those behind hold longest)
         const lam = pane.id === "windshield", give = lam ? 1 : (h.side || p.z * h.n.z < 0 ? 1 : 0.4) * (0.7 + 0.9 * Math.abs(Math.sin(h.depth * 97 + (p.x > 0 ? 2.1 : 0.4) + p.z * 1.7))), b = CBZ.crashPhys.intrusion(h, p.x, p.z) + rack * give;
         if (b > (lam ? 0.09 : 0.05)) { shatterCarPane(car, st, pane, { power: 0.9 + b, silent: n > 0 }); n++; if (one) return true; }
-        else if (lam && b > 0.018 && !pane.crazed) { pane.crazed = true; pane.hp = Math.min(pane.hp, 1.0); if (pane.mesh) { ensurePaneUVs(pane.mesh.geometry); bulge(pane, Math.min(0.09, 0.03 + b * 0.8), h.p.x >= 0 ? 0.3 : -0.3); pane.mesh.material = laminatedCrazeMat(pane.origMat); } n++; if (one) return true; }
+        else if (lam && b > 0.018 && !pane.crazed) { pane.crazed = true; pane.hp = Math.min(pane.hp, 1.0); if (pane.mesh) { ensurePaneUVs(pane.mesh.geometry); bulge(pane, Math.min(0.09, 0.03 + b * 0.8), h.p.x >= 0 ? 0.3 : -0.3); pane.mesh.material = laminatedCrazeMat(); } n++; if (one) return true; }
       }
       return one ? false : n;
     },
@@ -2438,7 +2435,7 @@
             n++;
           } else if (!pane.crazed) {
             pane.crazed = true; pane.hp = Math.min(pane.hp, 1.0);
-            if (pane.mesh) { ensurePaneUVs(pane.mesh.geometry); pane.mesh.material = laminatedCrazeMat(pane.origMat); }
+            if (pane.mesh) { ensurePaneUVs(pane.mesh.geometry); pane.mesh.material = laminatedCrazeMat(); }
             n++;
           }
         } else if (severe || rng() < 0.55) {
@@ -2469,7 +2466,7 @@
         const q = S[k]; if (!q) return; if (p.isDoor || p.isLid) leaf = true;
         if (q === 2) { p.broken = true; p.hp = 0; if (p.mesh) { p.mesh.visible = false; p.mesh.userData._cbzBroken = true; } if (!p.teethMesh) try { const tm = buildCarPaneTeeth(p, null); if (tm) { p.teethMesh = tm; st.teeth.push(tm); } } catch (e) {} }      // (and what is left of it in the frame)
         else if (Array.isArray(q)) { if (!p.torn && p.mesh) tear(p, q[0], q[1]); }
-        else if (!p.crazed) { p.crazed = true; p.hp = Math.min(p.hp, 1.0); if (p.mesh) { ensurePaneUVs(p.mesh.geometry); p.mesh.material = laminatedCrazeMat(p.origMat); } }
+        else if (!p.crazed) { p.crazed = true; p.hp = Math.min(p.hp, 1.0); if (p.mesh) { ensurePaneUVs(p.mesh.geometry); p.mesh.material = laminatedCrazeMat(); } }
       });
       if (leaf && CBZ.carDoorRigSplit) { try { CBZ.carDoorRigSplit(car, true); } catch (e) {} }
     },
