@@ -1726,12 +1726,16 @@
   CBZ.onAlways(97.4, function () { if (CBZ.waited) for (const H of ASKED) if (!H.J || H.J.done) ASKED.delete(H); else if (CBZ.waited() - H.askedAt > 30000) CBZ.cityPedLetGo(H); });
   CBZ.cityPedSoon = function (H, rng, spawn) {
     if (CBZ.waited) H.askedAt = CBZ.waited();
-    if (H.J && !H.J.done) return null;
+    if (H.J && !H.J.done) {
+      // (somebody stands there and asks for him: behind a town that was still being built he came half a minute late)
+      const w = H.askedAt - H.since; if (w > 700) H.J.first(8, w > 2500 ? -1 : 0);
+      return null;
+    }
     const draws = H.draws || (H.draws = []); let cursor = 0, cut = null;
     const roll = function () { if (cursor === draws.length) draws.push(rng()); return draws[cursor++]; };
     if (!H.J && CBZ.inPieces && CBZ.characterTry && !CBZ.cardUp && g.state === "playing") {
       const rig = H.rig = {}, stage = { _postRig: rig, later: function (w) { cut = w; } };
-      H.J = CBZ.inPieces(madeSteps(rig, function () { cut = null; cursor = 0; spawn(roll, stage); return cut; }), { name: "somebody for a post", near: true }); ASKED.add(H);
+      H.J = CBZ.inPieces(madeSteps(rig, function () { cut = null; cursor = 0; spawn(roll, stage); return cut; }), { name: "somebody for a post", near: true }); H.since = H.askedAt; ASKED.add(H);
       return null;
     }
     const rig = H.rig || {}; rig.dry = false;
