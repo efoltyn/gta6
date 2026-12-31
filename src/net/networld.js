@@ -644,7 +644,7 @@
   function returnCar(id, m) {
     const c = lent.get(id);
     if (!c || !lent.delete(id) || !m || !Number.isFinite(m.x + m.z)) return;
-    if (net.isHost() && g.mode === "city" && c.root === CBZ.city?.arena?.root) net.lastWear?.(standCar(m, c.model, c.color), id);
+    if (net.isHost() && g.mode === "city" && c.root === CBZ.city?.arena?.root) { const left = standCar(m, c.model, c.color); if (net.lastWear) net.lastWear(left, id); }
   }
   function standCar(m, model, color) {
     if (!CBZ.cityMakeCar) return;
