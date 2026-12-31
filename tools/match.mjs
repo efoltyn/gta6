@@ -56,6 +56,9 @@ const REFS = [
   // public domain, commons.wikimedia.org File:Boeing_B-52_Stratofortress_3-view.svg (at 1920 px)
   { unit: "b52", ref: "tools/refs/b52.png", view: "side", nose: "left", box: [436, 1330, 1890, 1822], ground: 1815 },
   { unit: "b52", ref: "tools/refs/b52.png", view: "top", nose: "left", box: [462, 40, 1916, 1332], mid: 449 },
+  /* the M1025 HMMWV's dimensioned drawing in TM 55-2320-280-14 (1988, approved for public release), read off a metre grid laid
+     over it by its printed 130 in. wheelbase; 200 px a metre, the turret and its gun left out on both sides */
+  { unit: "hmmwv", view: "side", nose: "left", hide: ["turret", "hull:black", "fx-smoke", "fx-glow"], poly: [[128, 320], [108, 320], [108, 308], [128, 308], [128, 290], [172, 288], [172, 224], [196, 218], [240, 202], [290, 190], [360, 185], [454, 184], [462, 70], [808, 68], [814, 88], [1060, 156], [1074, 168], [1078, 196], [1080, 284], [1086, 292], [1086, 312], [1094, 312], [1094, 320], [1086, 320], [1020, 320], [1022, 350], [1016, 384], [996, 414], [966, 434], [930, 440], [894, 434], [864, 414], [844, 384], [838, 350], [810, 340], [750, 350], [396, 350], [362, 348], [356, 384], [336, 414], [306, 434], [270, 440], [234, 434], [204, 414], [184, 384], [178, 350], [172, 320]] },
   /* the others: solid outlines (rotor blades rubbed out) of the three-views in two US Army recognition manuals, both
      "approved for public release; distribution is unlimited": fm- FM 44-80 (1996), tc- TC 3-01.80 (2017). */
   ...[["harrier", "noseGear|-gear|-main|-store", "fm-harrier-top up", "tc-harrier-top right", "fm-harrier-side", "tc-harrier-side", "fm-harrier-front"],
@@ -65,6 +68,9 @@ const REFS = [
     ["f35", "f35a-gear", "tc-f35-top right", "tc-f35-side", "tc-f35-front"],
     ["b2_spirit", "gear", "fm-b2-top up", "tc-b2-top up", "fm-b2-side", "fm-b2-front"],
     ["ah64_apache", "-rotor|-tail", "fm-ah64-top up", "fm-ah64-side left 5", "fm-ah64-front"],
+    // ds- Desert Shield Armored Vehicle Recognition (US Army, 1990): the first M1 and M2, so what the later ones here carry on
+    // top (weapon station, bustle rack, crew, aerials) counts against the model
+    ["m1_abrams", "fx-", "ds-m1-side", "ds-m1-front"], ["bradley_ifv", "fx-", "ds-bradley-side", "ds-bradley-front"],
     ["uh60_black_hawk", "-rotor|-tailSpin", "fm-uh60-top up", "fm-uh60-side left 1.4", "fm-uh60-front"],
   ].flatMap(([unit, hide, ...views]) => views.map((q) => { const [f, nose = "left", tilt = 0] = q.split(" "); return { unit, ref: "tools/refs/vehicles/" + f + ".png", view: f.split("-").pop(), nose, tilt: +tilt, hide: hide.split("|") }; })),
 ];
