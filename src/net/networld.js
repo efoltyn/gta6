@@ -636,9 +636,23 @@
     car.ai = false; car.v = car.vx = car.vz = 0; car.stolen = true;
     CBZ.cityArmored.restore(car, loan.record);
   }
-  net.on("leave", m => returnTruck(m.id, CBZ.netRemoteActor?.(m.id)?.carWay?.last()));
-  net.on("_offline", () => { for (const id of cashLoans.keys()) returnTruck(id); });
-  net.on("host", () => cashLoans.clear());
+  // A car he took from this street does not go out of the world with him: it stands where he left it.
+  const lent = new Map();
+  function returnCar(id, m) {
+    const c = lent.get(id);
+    if (!c || !lent.delete(id) || !m || !Number.isFinite(m.x + m.z)) return;
+    if (net.isHost() && g.mode === "city" && c.root === CBZ.city?.arena?.root) standCar(m, c.model, c.color);
+  }
+  function standCar(m, model, color) {
+    if (!CBZ.cityMakeCar) return;
+    try {
+      const car = CBZ.cityMakeCar(m.x, m.z, m.h || 0, false, model, 0.3, color);
+      car.ai = false; car.v = 0; car.vx = car.vz = 0; car.stolen = true;
+    } catch (e) { console.error("[net] carRel", e); }
+  }
+  net.on("leave", m => { returnTruck(m.id, m.way); returnCar(m.id, m.way); });
+  net.on("_offline", () => { for (const id of cashLoans.keys()) returnTruck(id); lent.clear(); });
+  net.on("host", () => { cashLoans.clear(); lent.clear(); });
 
   // car ownership requests
   net.onEv("carReq", function (m) {
@@ -677,7 +691,7 @@
     if (car.armoredTruck) {
       const record = CBZ.cityArmored.snapshot(car);
       if (record) cashLoans.set(m.id, { record, root: CBZ.city?.arena?.root, model: car.model, color: car.color, x: car.pos.x, z: car.pos.z, h: car.heading || 0 });
-    }
+    } else lent.set(m.id, { root: CBZ.city?.arena?.root, model: car.model, color: car.color });
     if (!m.have) net.sendEv({
       e: "carGrant", to: m.id, nid: car.nid,
       m: net.carModel(car.model), p: net.carPaint(car),
@@ -692,12 +706,10 @@
   net.carModelOf = modelOf; net.carLook = function (nid) { return carInfo.get(nid) || null; };
   function modelOf(m) { return m && typeof m === "object" ? m : m && CBZ.cityEcon && CBZ.cityEcon.carByName ? CBZ.cityEcon.carByName(m) : null; }
   net.onEv("carRel", function (m) {
-    if (!net.isHost() || !CBZ.cityMakeCar) return;
+    if (!net.isHost()) return;
+    lent.delete(m.id);
     if (m.m?.armoredTruck && cashLoans.has(m.id)) { returnTruck(m.id, m); return; }
-    try {
-      const car = CBZ.cityMakeCar(m.x, m.z, m.h || 0, false, modelOf(m.m), 0.3, m.p);
-      car.ai = false; car.v = 0; car.vx = car.vz = 0; car.stolen = true;
-    } catch (e) { console.error("[net] carRel", e); }
+    standCar(m, modelOf(m.m), m.p);
   });
 
   // ---- physics events out to guests ----------------------------------------
@@ -1445,17 +1457,26 @@
     } catch (e) { console.error("[net] carGrant", e); }
   });
   net.onEv("carDeny", function (m) {
+    // Two got into it at the same moment, each on his own screen. The host says whose it is; the other gets out.
+    if (mine && mine.nid === m.nid) {
+      const c = mine.car; mine = null;
+      if (CBZ.player._vehicle === c) { c._netOwned = false; CBZ.cityExitVehicle?.(); }
+      const i = (CBZ.cityCars || []).indexOf(c); if (i >= 0) CBZ.cityCars.splice(i, 1);
+      if (c.group?.parent) c.group.parent.remove(c.group);
+    }
     if (pendingCar && pendingCar.nid !== m.nid) return;
     pendingCar = 0;
     if(m.disabled)return;
     if (CBZ.city && CBZ.city.note) CBZ.city.note("Someone beat you to that car", 1.4);
   });
 
+  let mine = null;                                             // {nid, car}: said to be mine, and it can still be denied
   // I have got into one that stands in both streets: it is out of the host's now
   if (CBZ.onAlways) CBZ.onAlways(46.32, function () {
     const c = net.guest() && CBZ.player.driving ? CBZ.player._vehicle : null;
     if (!c || !c._netNid) return;
     net.sendEv({ e: "carReq", to: net.hostId, nid: c._netNid, have: 1 });
+    mine = { nid: c._netNid, car: c };
     pup.cars.delete(c._netNid); c._netNid = 0; c._netOwned = true; c.stolen = true;
   });
 
