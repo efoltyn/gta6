@@ -74,7 +74,7 @@
   const GEO = new Map();
   function cached(key, make) {
     let g = GEO.get(key);
-    if (!g) { g = make(); g._shared = true; GEO.set(key, g); }
+    if (!g) { if (CBZ.gunPause) CBZ.gunPause(); g = make(); g._shared = true; GEO.set(key, g); }
     return g;
   }
   function lathe(THREE, key, pts, scale, segs) {

@@ -2719,41 +2719,37 @@
     const ci = cabinFrame(c); if (!ci || !ci.eye) return;
     const list = modelSeats(c); if (!list || !list.length) return;
     const s = Math.max(0.55, Math.min(1.0, (ci.eye.y - ci.cushionY) / 0.83));
-    const svcRole = occServiceRole(c);
-    const vehHint = occVisualHint(c);
-    function seatBody(S, variant) {
-      const geo = occGeo(variant, svcRole, !!S.isDriver, S.side, vehHint);
-      const m = new THREE.Mesh(geo, occMat());
-      const eyeRef = geo._occEyeY || 0.83;
-      const crownRef = geo._occCrownY || 0.96;
-      const sEye = Math.max(0.55, Math.min(1.0, ((S.eye ? S.eye.y : ci.eye.y) - S.cushionY) / eyeRef));
-      const sRoof = (S.roofY - 0.045 - S.cushionY) / crownRef;
-      m.position.set(S.x, S.cushionY, S.z);
-      m.scale.setScalar(Math.max(0.5, Math.min(sEye, sRoof)));
-      m.castShadow = false; m.receiveShadow = false;
-      m.userData.occupant = true;                              // spare from any merge/batch pass
-      // on the BODY, so a seated human pitches and rolls with the cabin
-      ((grp.userData && grp.userData.carVisual) || grp).add(m);
-      return m;
-    }
     c._occFrame = { fit: s, halfW: Math.max(0.7, (ci.w || 1.8) * 0.5) };
     const occ = occDecide(c);
-    for (let i = 0; i < occ.seats.length; i++) {
-      const st = occ.seats[i];
-      const S = SEATS().seat(c, st.slot);
-      if (S) st.blob = seatBody(S, st.variant);
-    }
+    // (nobody sits in a parked car: who would is made when he is wanted, syncOccupants. 60 to 130 ms a car)
+    c._occUnmade = bornParked && !bornSeated;
+    if (!c._occUnmade) for (const st of occ.seats) seatBody(c, st);
+    syncOccupants(c);
+  }
+  function seatBody(c, st) {
+    const S = SEATS().seat(c, st.slot), ci = S && cabinFrame(c), grp = c.group; if (!S || !ci) return;
+    const geo = occGeo(st.variant, occServiceRole(c), !!S.isDriver, S.side, occVisualHint(c));
+    const m = st.blob = new THREE.Mesh(geo, occMat());
+    const eyeRef = geo._occEyeY || 0.83;
+    const crownRef = geo._occCrownY || 0.96;
+    const sEye = Math.max(0.55, Math.min(1.0, ((S.eye ? S.eye.y : ci.eye.y) - S.cushionY) / eyeRef));
+    const sRoof = (S.roofY - 0.045 - S.cushionY) / crownRef;
+    m.position.set(S.x, S.cushionY, S.z);
+    m.scale.setScalar(Math.max(0.5, Math.min(sEye, sRoof)));
+    m.castShadow = false; m.receiveShadow = false;
+    m.userData.occupant = true;                              // spare from any merge/batch pass
+    // on the BODY, so a seated human pitches and rolls with the cabin
+    ((grp.userData && grp.userData.carVisual) || grp).add(m);
     // the two legacy handles stay pointed at the real meshes: airside.js reads
     // `_occDriver` directly and gangs.js clears both.
-    c._occDriver = occ.seats.find(st => st.slot === "driver")?.blob || null;
-    c._occPass = occ.seats.find(st => st.slot !== "driver")?.blob || null;
-    syncOccupants(c);
+    c._occDriver = c.occ.seats.find(q => q.slot === "driver")?.blob || null;
+    c._occPass = c.occ.seats.find(q => q.slot !== "driver")?.blob || null;
   }
   // A CAR BORN PARKED IS BORN EMPTY. makeCar makes every car as traffic, and near
   // the camera a traffic car's seats are filled as it is built: a parked one made
   // there got a real driver before anybody could say it was parked, he counted as
   // its driver from then on, and nobody could take the car (cityAddParkedCar).
-  let bornParked = false;
+  let bornParked = false, bornSeated = false;      // (seated: parked by the book, and somebody is seen in it all the same, airside.js)
   function occWanted(c) {
     if (bornParked) return false;
     // _crewIn: a police unit's officers stay in their seats while police.js
@@ -3094,8 +3090,9 @@
         p._spawnHidden = false; p._hidT = 0; p.group.visible = true;
         CBZ.npcLife?.syncAttached?.(p, .25);
       }
-      if (!st.blob) continue;
       const want = on && !st.gone && (!p || !!(!p.dead && p._spawnHidden && !p.group?.visible));
+      if (want && !st.blob && c._occUnmade) seatBody(c, st);
+      if (!st.blob) continue;
       if (st.blob.visible !== want) st.blob.visible = want;
     }
     if (!on || remoteCabin(c)) return;
@@ -3268,7 +3265,11 @@
       if (CBZ.carDash) CBZ.carDash.board(car, vis, ci);           // its instruments (city/cardash.js), which run themselves from here
       const steer = vis.getObjectByName(ci.steerName || "cabin_steer");
       live.spin = steer ? (steer.getObjectByName("cabin_steer_spin") || null) : null;
-      if (live.spin && CBZ.carCabinHands && ch && ch.skinSlots) {
+    }
+    // (his hands show from the driver's own eyes alone: there they are made at once, else when it is known how they close on this rim)
+    if (live.spin && !live.hands && CBZ.carCabinHands && ch && ch.skinSlots) {
+      const see = !!(fp && seat && seat.isDriver);
+      if (see || CBZ.carCabinHandsReady(ci.wheel && ci.wheel.r, ci.wheel && ci.wheel.tube)) {
         live.hands = CBZ.carCabinHands(ci.wheel && ci.wheel.r, ci.wheel && ci.wheel.tube);
         live.spin.add(live.hands);
         // the ARMS hang off the steer group: the rim turns, the shoulders do not
@@ -3724,6 +3725,7 @@
   function overdue(c) {
     const style = CBZ.cityInferCarStyle(c.model) || "tesla-3", key = lookKey(style, c.model), t = CBZ.waited ? CBZ.waited() : performance.now();
     if (!(t - c._lookAsk < 4000)) c._lookAsk = c._lookT0 = t; else c._lookAsk = t;
+    const made = _bodyTpl.has(key); if (made && !c._lookMade) c._lookT0 = t; c._lookMade = made;      // (now whoever sits in it: they have their own second and a half)
     let J = lookJobs.get(key); if (!J && !_bodyTpl.has(key) && CBZ.inPieces) lookJobs.set(key, J = CBZ.inPieces(lookSteps(c.model, style, key), { name: "car " + style, soon: true }));
     if (J && !J.done && J.first) J.first(t - c._lookT0 > 500 ? 14 : 9, t - c._lookT0 > 500 ? -1 : 0);
     return t - c._lookT0 > (t - c._lookT0 < 4000 && CBZ.sightCanSee && !CBZ.sightCanSee(c.pos.x, null, c.pos.z, 3) ? 4000 : 1500);      // (whom nobody sees has time)
@@ -4237,7 +4239,7 @@
     this._outT = this._lampsOn = this._jamT = this._v0 = this._round = this._cside = this._trunkSpec = this._yacht = this._roadBody = this._passed =
     this._panicT = this._faceT = this._deliveryStation = this._engAt = this._tankMaxHp = this._fuelCap = this._seatX = this._brakeOn = this._yield =
     this._seatZ = this._rollNow = this._suspV = this._askew = this._seaCrewed = this._garageTried = this._swatPhase = this._surfProf = this._shotDmg =
-    this._left = this._pitchNow = this._wallHit = this._waveY = this._solids = this._stuckT = this._csTable = this._occFrame = this._proxySwF =
+    this._occUnmade = this._left = this._pitchNow = this._wallHit = this._waveY = this._solids = this._stuckT = this._csTable = this._occFrame = this._proxySwF =
     this._lodTrack = this._proxy = this._occDriver = this._occPass = this._wayHit = this._matSwapN = this._prevLaneIdx = this._sleep =
     this._panicBailed = this._tailMeshes = this._through = this._barred = this._skirtT = this._tailVisual = this._arenaRoot = this._swatRetarget =
     this._shed = this._wiOx = this._wiOz = this._wiOver = this._farD = this._farBody = this._farPass = this._farK = this._farRow = this._home = this._proxyRec = this._wasShed =
@@ -5237,8 +5239,8 @@
     if (!model && opts.modelName && econ && econ.carByName) model = econ.carByName(opts.modelName);
     if (!model) model = parkedModelAt(x, z);
     let c = null;
-    bornParked = true;
-    try { c = makeCar(x, z, heading || 0, false, model, 0.2, opts.color != null ? null : undefined); } finally { bornParked = false; }
+    bornParked = true; bornSeated = !!opts.seated;
+    try { c = makeCar(x, z, heading || 0, false, model, 0.2, opts.color != null ? null : undefined); } finally { bornParked = bornSeated = false; }
     c.ai = false; c.v = 0; c.baseV = 0; c.stolen = false;
     c._persist = true; c._propParked = true; c._arenaRoot = root;
     c._home = { x: x, z: z };             // where its owner left it (city/carthings.js: the same place, the same things in it)
@@ -11924,7 +11926,7 @@
      rush). It was built six hundred metres off, and drawn from sixty-five: the fourteen bodies stood far down the road while
      the nearest car had none. Now it is built a second before it is drawn (dueD2) and goes once it is not. */
   function byForm(c) { return (CBZ.deviceClass === "phone" || c._rush) && !!(CBZ.farForms && CBZ.farForms.can && CBZ.farForms.can(c)); }
-  CBZ.carMoverVis = moverVis; CBZ.carDueD2 = dueD2; CBZ.cityShedCar = shedCar; CBZ.cityCarLookReady = lookReady;      // (a guest keeps the host's cars by the same rule: net/networld.js)
+  CBZ.carMoverVis = moverVis; CBZ.carDueD2 = dueD2; CBZ.cityShedCar = shedCar; CBZ.cityCarLookReady = lookReady; CBZ.cityCarOverdue = overdue;      // (a guest keeps the host's cars by the same rule: net/networld.js)
   function dueD2() { const r = _bodyF === -1 ? 150 : Math.sqrt(_bodyD2); return (r + 45) * (r + 45); }
   function shedFarTraffic(camx, camz, px, pz, out2) {
     const cars = CBZ.cityCars || [], n = cars.length, phone = CBZ.deviceClass === "phone", form2 = dueD2() * 1.5;

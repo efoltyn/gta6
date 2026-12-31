@@ -69,6 +69,7 @@
   function geo(key, make) {
     let g = GEO.get(key);
     if (!g) {
+      if (CBZ.gunPause) CBZ.gunPause();
       g = make();
       g._shared = true;
       // a bundle of buffers: every one is shared (disposers skip _shared)

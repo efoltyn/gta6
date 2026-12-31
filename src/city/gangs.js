@@ -1475,6 +1475,7 @@
   // (OCC_GEOS): unparent it, never dispose it. Nulling _occDriver is also what
   // makes syncOccupants early-return, so it can never put them back.
   function dropProxyOccupants(car) {
+    car._occUnmade = false;
     const keys = ["_occDriver", "_occPass"];
     for (let i = 0; i < keys.length; i++) {
       const m = car[keys[i]];

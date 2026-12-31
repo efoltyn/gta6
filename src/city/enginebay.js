@@ -700,13 +700,14 @@
   }
 
   // `out`: the engine is not in it (the chop shop has it on a stand): its mounts, its hoses and a hole
-  function buildBay(F, kind, st, away) {
+  function buildBay(F, kind, st, away) { const it = baySteps(F, kind, st, away); let q; while (!(q = it.next()).done); return q.value; }
+  function* baySteps(F, kind, st, away) {
     const K = new Kit(), d = F.dir, boot = kind === "boot";
     const lo = Math.min(F.zw, F.ze), hi = Math.max(F.zw, F.ze);
     const topQ = F.q.top, CLR = 0.062;
     const out = { at: [0, 0, 0], parts: [] };
     const note = (name, x, y, z, hx, y0, hz) => out.parts.push([name, x, y, z, hx, y0, hz]);
-    if (!F.bare) { K.stain = boot; drawTub(K, F, boot); K.stain = false; }                          // (a felt liner IS the wing: finish() leaves it where it lies)
+    if (!F.bare) { K.stain = boot; drawTub(K, F, boot); K.stain = false; yield; }                          // (a felt liner IS the wing: finish() leaves it where it lies)
     const zA = F.zw + d * 0.05;
     // the lowest the lid comes over a box centred (x, z), half sizes hx hz
     const lid = (x, z, hx, hz) => { let y = 9; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) y = Math.min(y, topQ(x + i * hx, clamp(z + j * hz, lo, hi))); return y - CLR; };
@@ -758,7 +759,7 @@
       load("bag", 0.17, 0.42, 0.18, 0.13, 0.20, function (y0, y1, z) { K.box("D", 0x6b3a1c, -0.01, 0.35, y0, y1, z - 0.13, z + 0.13, 0.05); K.tube("D", 0x351b0c, [[0.07, y1 - 0.02, z - 0.05], [0.10, y1 + 0.012, z - 0.05], [0.24, y1 + 0.012, z - 0.05], [0.27, y1 - 0.02, z - 0.05]], 0.009, 5, 2); K.box("M", 0xb09a5a, 0.16, 0.18, y1, y1 + 0.004, z - 0.02, z + 0.02); });
       load("tools", -0.24, 0.40, 0.12, 0.10, 0.10, function (y0, y1, z) { K.cyl("D", 0x15161a, [-0.36, (y0 + y1) / 2, z], [-0.12, (y0 + y1) / 2, z], (y1 - y0) / 2, (y1 - y0) / 2, 9, 3); [-0.31, -0.17].forEach((x) => K.cyl("D", 0x7a1414, [x - 0.01, (y0 + y1) / 2, z], [x + 0.01, (y0 + y1) / 2, z], (y1 - y0) / 2 + 0.003, (y1 - y0) / 2 + 0.003, 9, 0)); });
       out.at = [0, F.q.floor(lerp(F.zw, F.z1, 0.5)) + 0.15, lerp(F.zw, F.z1, 0.5)];
-      return finish(K, F, st, out);
+      yield; return yield* finish(K, F, st, out);
     }
 
     const front = F.end === "front", E = ENG[ENG_OF[kind][0]], o = ENG_OF[kind][1], Z = sizeOf(kind);
@@ -773,6 +774,7 @@
       // the latch on the slam panel, and the prop rod lying in its clip
       if (!F.bare) { const zl = F.z1 - d * W * 0.5, yl = F.top(0, F.z1) - 0.031; if (!F.box) { K.box("M", 0x8a8e92, -0.035, 0.035, yl, yl + 0.012, zl - 0.022, zl + 0.022); K.box("M", 0x232528, -0.012, 0.012, yl + 0.012, yl + 0.02, zl - 0.018, zl + 0.018); } }
     }
+    yield;
     // -- the engine, turned and scaled to the room between the wells
     const LA = Math.abs(zE - zA), XA = lowOver(zA, zE) - 0.015, len = E.across ? Z.W : Z.L, wid = E.across ? Z.L : Z.W;
     const yF = F.q.floor((zA + zE) / 2) + 0.01;
@@ -803,6 +805,7 @@
       K.box("M", 0x26282b, Math.min(xi, xo), Math.max(xi, xo), F.rail ? 0.80 : y, F.rail ? 0.86 : y + 0.05, z - 0.05, z + 0.05, 0.01);
       K.cyl("D", RUB, [xo * 0.86, F.rail ? 0.86 : y + 0.05, z], [xo * 0.86, (F.rail ? 0.86 : y + 0.05) + 0.03, z], 0.032, 0.03, 8, 2);
     });
+    yield;
     if (st >= 1 && st < 3 && !away) drawMess(K, F, st, { x: xc, z: zc });
     const eng = { x0: xc - wid * k / 2, x1: xc + wid * k / 2, top: yT, z0: zc - len * k / 2, z1: zc + len * k / 2, front: zc + d * len * k / 2, rear: zc - d * len * k / 2 };
 
@@ -866,17 +869,18 @@
       const zo = zA + d * 0.10; bottle("coolant bottle", -(F.q.low(zo) - 0.08), zo, 0x14161a, true); bottle("oil tank", F.q.low(zo) - 0.08, zo, 0xb98a12, false);
       if (Math.abs(F.len) > 0.9) [1, -1].forEach((s) => K.tube("M", 0x1b1d20, [[s * (F.q.low(zA) - 0.03), lid(s * 0.5, zA, 0.03, 0.03), zA], [s * 0.05, lid(0, lerp(zA, zc, 0.8), 0.03, 0.03), lerp(zA, zc, 0.8)]], 0.016, 6, 1));
     }
-    return finish(K, F, st, out);
+    yield; return yield* finish(K, F, st, out);
   }
 
   /* THE LAST PASS over every vertex: nothing leaves the room, the deeper it
      sits the less light it gets, and the state of the engine is on it. */
-  function finish(K, F, st, out) {
+  function* finish(K, F, st, out) {
     const lo = Math.min(F.zw, F.ze) + 0.002, hi = Math.max(F.zw, F.ze) - 0.002, at = out.at, geos = {};
     let tris = 0;
     for (const ch in K.ch) {
       const C = K.ch[ch], P = C.p, N = P.length / 3; if (!N) continue;
       for (let i = 0; i < N; i++) {
+        if (i % 3000 === 2999) yield;
         const o = i * 3;
         let x = P[o], y = P[o + 1], z = P[o + 2];
         if (ch !== "T" && !C.s[i]) {
@@ -905,7 +909,7 @@
         C.c[o] = r * ao; C.c[o + 1] = g * ao; C.c[o + 2] = b * ao;
       }
       geos[ch] = geoOf(C.p, C.n, C.c, F.bend);
-      tris += N / 3;
+      tris += N / 3; yield;
     }
     out.geos = geos; out.tris = tris;
     return out;
@@ -947,14 +951,23 @@
 
   // ---- the caches: per body, engine and state; the ones nobody has open go first
   const bays = new Map(), unders = new Map(), BAY_CACHE = 10;
+  const bayKey = (F, kind, st, away) => F.key + "|" + kind + "|" + st + (away ? "|away" : ""), bayJobs = new Map();
   function bayOf(F, kind, st, away) {
-    const key = F.key + "|" + kind + "|" + st + (away ? "|away" : "");
+    const key = bayKey(F, kind, st, away);
     let b = bays.get(key);
     if (b) { bays.delete(key); bays.set(key, b); return b; }
-    b = buildBay(F, kind, st, away); b.key = key; b.uses = 0;
+    const J = bayJobs.get(key); bayJobs.delete(key);
+    b = J && J.finish() || buildBay(F, kind, st, away); b.key = key; b.uses = 0;
     bays.set(key, b);
     if (bays.size > BAY_CACHE) for (const q of bays) { if (bays.size <= BAY_CACHE) break; if (q[1].uses <= 0 && q[1] !== b) { for (const c in q[1].geos) { if (CBZ.carLodForget) CBZ.carLodForget(q[1].geos[c]); q[1].geos[c].dispose(); } bays.delete(q[0]); } }
     return b;
+  }
+  // is it made? If not it is being made, a piece at a time (25 ms for a stage of an engine nobody has seen yet); `hurry`: the lid is on its way up
+  function bayReady(F, kind, st, away, hurry) {
+    const key = bayKey(F, kind, st, away); if (bays.has(key) || !CBZ.inPieces || CBZ.cardUp) return true;
+    let J = bayJobs.get(key); if (!J) bayJobs.set(key, J = CBZ.inPieces(baySteps(F, kind, st, away), { name: "an engine bay", near: true }));
+    if (hurry && !J.done) J.first(12);
+    return J.done;
   }
   function underOf(F) { let u = unders.get(F.key); if (u === undefined) unders.set(F.key, u = buildUnder(F)); return u; }
 
@@ -1475,7 +1488,9 @@ poolMat = new THREE.MeshPhongMaterial({ map: t, transparent: true, depthWrite: f
       const H = live[i], car = H.car, g = car.group;
       if (!g || !g.parent || rootOf(car) !== H.root) { open[H.end].delete(car); live.splice(i, 1); dropBay(H); continue; }
       // (what the blow did to the motor is drawn when the car has ridden it down: not in the frame that folds the metal)
-      const st = stageOf(car); if (st !== H.stage && !(H.stage >= 0 && car._crash && car._crash.T > 0)) setStage(H, st);
+      // (and the one it has stays in it until the next is made; under a lid that is up already there must be one)
+      const st = stageOf(car), none = H.stage < 0;
+      if (st !== H.stage && !(!none && car._crash && car._crash.T > 0) && (none && H.ang > 0.12 || bayReady(H.F, H.kind, st, !!(H.kind !== "boot" && car._parts && car._parts.motor), none))) setStage(H, st);
       const P = H.paintOf && H.paintOf.material;            // resprayed with its hood up
       if (P && P.color && P.color.getHex() !== H.hex) { H.hex = P.color.getHex(); H.paint = P; const T = matT(P); for (const r of H.recs) if (/^(bay_T|hood_under)$/.test(r.mesh.name)) r.mesh.material = T; }
       if (H.end === "front") leak(car, dt, !near || near(car));
