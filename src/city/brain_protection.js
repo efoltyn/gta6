@@ -905,7 +905,9 @@
     for (let i = D.engagers.length - 1; i >= 0; i--) {
       const q = D.engagers[i];
       if (!q || q.dead) { D.engagers.splice(i, 1); continue; }
-      if (calm || (env.busy && !env.busy(q))) {
+      // (somebody else is the danger now: he turns to that one. He went on with the first till one of them was dead)
+      if (!calm && D.hostile && q.rage && q.rage !== D.threat && env.engage && !q._order) { try { env.engage(q, D.threat); } catch (e) {} }
+      if (calm || !D.hostile || (env.busy && !env.busy(q))) {
         if (env.disengage) { try { env.disengage(q); } catch (e) {} }
         D.engagers.splice(i, 1); D.rosterDirty = true;
       }

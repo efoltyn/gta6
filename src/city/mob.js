@@ -1279,10 +1279,29 @@
   function sendFor(p, x, z) { if (p._pubProp) dropHeldProp(p, null); p.moveOrder = null; p.rage = null; p.path = null; p.state = "loot"; p._lootT = CLOCK; if (p.target && p.target.set) p.target.set(x, p.pos.y || 0, z); }
   const SHOUTS = ["I got his gun!", "He's got a gun! We've got guns!", "Take his gun! Take it!", "Now it's our turn!"];
   let armT = 0;
+  /* A GUN ON THE ROAD IS SECURED. The nearest officer of a line steps out to it, as soon as nobody of theirs is on it, and has it. (It lay
+     there, and one after another they came for the same pistol, and were shot for it.) */
+  function secure() {
+    const D = CBZ.cityDrops; if (!D || !D.length || !CBZ.cityPedTakeDrop || !LINES.length) return;
+    const theirs = function (d) { let n = 0; for (const m of MOBS) if (m && !m.far && !m.support) n += pressAt(m, d.x, d.z, 2.6, 3); return n; };
+    for (let k = 0; k < RIGS.length; k++) {
+      const c = RIGS[k] && RIGS[k].cop && RIGS[k].ped, d = c && c._fetch; if (!d) continue;
+      if (D.indexOf(d) < 0 || d._taking || !able(c) || theirs(d) > 2) { c._fetch = null; continue; }
+      if (Math.hypot(c.pos.x - d.x, c.pos.z - d.z) < 1.2) { c._fetch = null; CBZ.cityPedTakeDrop(c, D.indexOf(d), function () { c._noGun = false; }); }
+    }
+    for (let j = 0; j < D.length; j++) {
+      const d = D[j]; if (!d || d._taking || d._claimedBy || !(d.ammo > 0)) continue; let best = null, bd = 7;
+      for (let k = 0; k < RIGS.length; k++) {
+        const R = RIGS[k], c = R && R.cop && R.ped, L = c && lineOf(R.i); if (!c || !c._post || !L || L.broken || !able(c)) continue; if (c._fetch === d) { best = null; break; }
+        const q = Math.hypot(c.pos.x - d.x, c.pos.z - d.z); if (!c._fetch && !c._post.foe && q < bd) { bd = q; best = c; }
+      }
+      if (best && theirs(d) < 2) best._fetch = d;
+    }
+  }
   /* Twice a second: who has a gun now, who goes for one that lies there, and who uses his. An officer sees a man with a gun in
      his hand and answers it (city/police.js, city/protection.js handsOnly): from then on it is a gunfight. */
   function tickArms(dt) {
-    if ((armT -= dt) > 0) return; armT = 0.5;
+    if ((armT -= dt) > 0) return; armT = 0.5; secure();
     for (let mi = 0; mi < MOBS.length; mi++) {
       const m = MOBS[mi]; if (!m || m.far) continue; let guns = 0, sheets = 0, rows = 0, going = 0;
       const hot = m.mood >= 2 && m.stage !== "disperse" && !(m.lull > 0) && (m.stage === "confront" || m.breached || m.siege || !!(m.clash && m.clash.on));
@@ -1293,6 +1312,7 @@
         if (p.armed && p.weapon && (p.ammo | 0) > 0) {
           guns++; if (!agun[i]) gotGun(m, i, p); aammo[i] = Math.min(32000, p.ammo | 0);
           if (!p._stormer && !p._take && able(p)) shoots(m, i, p, hot);
+          if (p._gunOn || CBZ.now - (p._firedT || -1e9) < 2500) answered(p);
         } else { agun[i] = 0; if (p._shieldAt) forShield(m, p); }
       }
       // whatever else lies about: a gun nobody has picked up yet
@@ -1317,6 +1337,19 @@
     if (d > 1.1) { p._goShield = { x: o.x, z: o.z }; return; }
     if (p._pubProp) dropHeldProp(p, null);
     const H = RS.take(p, S1.obj, { up: true }); p._mobShield = H && H.obj; p._shieldAt = p._goShield = null; if (H) m.took = (m.took | 0) + 1;
+  }
+  /* AND THE POLICE ANSWER HIM. An officer in a line has a post and looks for nobody: a man emptied a pistol into them from a metre and
+     a half, for most of a minute, and fourteen of them looked straight ahead. The two nearest who still have a gun and see him do. */
+  function answered(p) {
+    // (one of them at first: there are people all round him. If he goes on, a second)
+    const T = CBZ.now || 0, LW = CBZ.cityLaw; if (!(T - p._ansT < 9000)) p._ansT0 = T; p._ansT = T; const most = T - p._ansT0 > 5000 ? 2 : 1; let on = 0; const C = [];
+    for (let k = 0; k < RIGS.length; k++) {
+      const R = RIGS[k], c = R && R.cop && R.ped, L = c && lineOf(R.i); if (!c || !c._post || c._noGun || !L || L.broken || !able(c)) continue;
+      if (c._post.foe === p && T < c._post.foeT) { on++; continue; } if (c._post.foe) continue;
+      const d = Math.hypot(c.pos.x - p.pos.x, c.pos.z - p.pos.z); if (d < 24) C.push({ c: c, d: d });
+    }
+    C.sort(function (a, b) { return a.d - b.d; });
+    for (let k = 0; k < C.length && k < 6 && on < most; k++) { const c = C[k].c; if (LW && LW.sight && !LW.sight(c, p, 26, true)) continue; c._post.foe = p; c._post.foeT = T + 4000; on++; }
   }
   // how many of them are round this spot (no more counted than asked for)
   function pressAt(m, x, z, r, most) {
@@ -2947,7 +2980,7 @@
       : aact[i] === ACT.ring && m.fight ? Math.atan2(m.fight.x - ax[i], m.fight.z - az[i]) + (m.him && m.him.guard ? Math.PI : 0)
       : aside[i] === 1 && lineOf(i) ? faceIn(lineOf(i), i)
       : (m.stage === "rally" || m.hold || (m.bar && m.stage === "confront") ? faceOf(i, m) : ahd[i]);
-    if (R.cop && ped._post) { const p = ped._post, W = CBZ.perimeter && CBZ.perimeter.sideWay ? CBZ.perimeter.sideWay(ped.pos.x, ped.pos.z, atx[i], atz[i]) : null; p.x = W ? W.x : atx[i]; p.z = W ? W.z : atz[i]; p.fx = Math.sin(face); p.fz = Math.cos(face); p.v = Math.max(1.2, vmax); const Lp = lineOf(i); p.relaxed = !(Lp && Lp.fireT > 0); return; }
+    if (R.cop && ped._post) { const p = ped._post, W = ped._fetch ? ped._fetch : CBZ.perimeter && CBZ.perimeter.sideWay ? CBZ.perimeter.sideWay(ped.pos.x, ped.pos.z, atx[i], atz[i]) : null; p.x = W ? W.x : atx[i]; p.z = W ? W.z : atz[i]; p.fx = Math.sin(face); p.fz = Math.cos(face); p.v = Math.max(1.2, vmax); const Lp = lineOf(i); p.relaxed = !(Lp && Lp.fireT > 0); return; }
     ped.moveOrder = { x: there ? ax[i] : atx[i], z: there ? az[i] : atz[i], speed: there ? 0 : Math.min(vmax, vmax > 3 ? vmax : 1.6), stop: 0.5, face: there ? face : undefined, t: now() };
   }
   /* ---------------------------------------------------------------- WHAT THE CROWD DOES WHEN SOMETHING HAPPENS
@@ -3032,22 +3065,25 @@
   }
   // a crowd that shots do not turn round any more
   // (nor one that has taken guns off the police and shoots back: until enough of them lie there)
-  function tooAngry(m) { return m.overrun || m.breached || m.stage === "breach" || m.stage === "inside" || (!m.bar && m.stage === "confront" && m.anger >= 0.62) || ((m.arms > 0 || m.mood > 2 && m.taken > 0) && m.mood >= 2 && !massacred(m)); }
+  // the police have lost guns here: to this crowd, or to the one across the line from it (one side came to the shields again and again, and the
+  // other ran from every shot of the pistol in there: seventy-seven of seventy-nine were never at the line, and it held against half of them)
+  const lostGuns = (m) => (m.taken | 0) + (m.clash ? foeOf(m).taken | 0 : 0);
+  function tooAngry(m) { return m.overrun || m.breached || m.stage === "breach" || m.stage === "inside" || (!m.bar && m.stage === "confront" && m.anger >= 0.62) || ((m.arms > 0 || m.mood > 2 && lostGuns(m) > 0) && m.mood >= 2 && !massacred(m)); }
   /* AND STILL NOBODY STANDS BESIDE A GUN THAT IS GOING OFF. Such a crowd stays, but
      the ones round the shots let go of whom they have and get away from there; for a
      while nobody goes for him again. (They used to go on beating him under fire.) */
   function flinch(m, x, z) {
     // (the way in is open, or they have had an officer down and are beside themselves: only who is right beside it ducks away. Every shot emptied
     // the front of thirty thousand people, and one pistol in their hands did the police more good than ten shields)
-    const go = m.breached || m.stage === "breach" || m.mood > 2 && m.taken > 0, R0 = go ? 8 : m.arms > 0 ? 13 : 24;
-    if (m.t - (m.flinchT || -99) < (go ? 1.8 : 0.9)) return; m.flinchT = m.t;
+    const open = m.breached || m.stage === "breach", go = open || m.mood > 2 && lostGuns(m) > 0, press = go && !open, R0 = press ? 5 : go ? 8 : m.arms > 0 ? 13 : 24;
+    if (m.t - (m.flinchT || -99) < (press ? 3 : go ? 1.8 : 0.9)) return; m.flinchT = m.t;
     if (m.him) { m.him.hitT = Math.max(m.him.hitT || 0, m.t + 7); m.him.heat *= 0.6; }
     for (let k = 0; k < RIGS.length; k++) {
-      const R = RIGS[k], q = R && R.ped; if (!q || R.cop || q.dead || q.restraint || amob[R.i] !== m.slot || h01(R.i, m.flinchT * 10 | 0, 161) > (go ? 0.45 : 0.88)) continue;
+      const R = RIGS[k], q = R && R.ped; if (!q || R.cop || q.dead || q.restraint || amob[R.i] !== m.slot || h01(R.i, m.flinchT * 10 | 0, 161) > (press ? 0.35 : go ? 0.45 : 0.88)) continue;
       if (q.armed && q.weapon && m.arms > 0) continue;                     // (he shoots back)
-      if (Math.hypot(q.pos.x - x, q.pos.z - z) < R0) runFrom(R.i, q, x, z, (go ? 2 : 5) + h01(R.i, stepN, 162) * (go ? 2 : 5));
+      if (Math.hypot(q.pos.x - x, q.pos.z - z) < R0) runFrom(R.i, q, x, z, (press ? 1.4 : go ? 2 : 5) + h01(R.i, stepN, 162) * (press ? 1.6 : go ? 2 : 5));
     }
-    if (m.G) ST.panic(x, z, go ? 6 : m.arms > 0 ? 11 : 20, { secs: go ? 3 : 7, quick: true, only: m.G });
+    if (m.G) ST.panic(x, z, press ? 4 : go ? 6 : m.arms > 0 ? 11 : 20, { secs: go ? 3 : 7, quick: true, only: m.G });
   }
   function runFrom(i, q, x, z, secs) {
     q.rage = null; q.mem = null; if (q.state === "fight" || q.state === "confront") q.state = "idle";

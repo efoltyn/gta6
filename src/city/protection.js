@@ -1427,10 +1427,19 @@
   // minute, and he was held down in an empty road long after the last man with his fists had run.
   const HOT = /^(gunfire|weapon aimed|armed attacker|assassination)$|shot|explos|bomb|sniper|fired/i, HOT_T = 6;
   const hot = function (ps) { return !!ps && clock - (ps.hotT || -99) < HOT_T; };
+  // a floor between them: he is in the house and so is the other one, but not in the same storey of it
+  function floorsApart(a, b) { return !!(a && b && a.pos && b.pos) && Math.abs((a.pos.y || 0) - (b.pos.y || 0)) > 2.5 && houseAt(a.pos.x, a.pos.z) && houseAt(b.pos.x, b.pos.z); }
+  /* WHOM THEY ARE THERE TO STOP. Whoever came last in the list was "the threat": two agents pointed their guns through two floors at a
+     man in the hall for two minutes, and a third one with a gun stood twelve metres from the President and shot him, and nobody
+     looked. Nearest to him, on his floor, going for him, and with a gun in his hand: that one first. (Small is urgent.) */
+  function urgency(ps, t, hostile) {
+    const b = ps.body; if (!b || !b.pos || !t.pos) return hostile ? 0 : 100;
+    return hyp(t.pos.x, t.pos.z, b.pos.x, b.pos.z) + (hostile ? 0 : 100) + (floorsApart(b, t) ? 60 : 0) - (t.rage === b || (isPlayerBody(b) && isPlayerBody(t.rage)) ? 14 : 0) - (firearm(t) ? 10 : 0) - (t === ps.threat ? 3 : 0);
+  }
   function raise(ps, level, reason, x, z, threat, hostile) {
     if (HOT.test(reason || "") && !(reason === "armed attacker" && threat && !firearm(threat))) ps.hotT = clock;
     if (level > ps.pend) { ps.pend = level; ps.pendReason = reason; ps.pendAt.x = x; ps.pendAt.z = z; }
-    if (threat && !threat.dead && (!ps.pendThreat || hostile)) ps.pendThreat = threat;
+    if (threat && !threat.dead) { const u = urgency(ps, threat, hostile); if (!ps.pendThreat || u < ps.pendU) { ps.pendThreat = threat; ps.pendU = u; } }
     if (hostile) ps.pendHostile = true;
   }
   // fold what the scan found into the posture; returns true on a change
@@ -2288,7 +2297,7 @@
   // ------------------------------------------------------------
   const PRESBODY = { b: null };
   function scanThreats(ps, body, isPlayerPrincipal, det) {
-    const bx = body.pos.x, bz = body.pos.z;
+    const bx = body.pos.x, bz = body.pos.z; ps.body = body;
     // (a) what was heard
     for (let i = 0; i < NOISE.length; i++) {
       const n = NOISE[i];
@@ -2472,7 +2481,7 @@
     e.posture = ps ? ps.posture : "normal";
     // the man being protected is never the target of his own detail
     e.threat = t && !(own && isPlayerBody(t)) ? t : null;
-    e.hostile = !!(ps && ps.hostile && e.threat);
+    e.hostile = !!(ps && ps.hostile && e.threat) && !floorsApart(principal, e.threat);      // (nobody of theirs goes after a man on another floor: they stay round him)
     // is the posture about a gun? (the detail brain draws in alert / hold
     // only then; an unarmed gate breach is a tight formation, not drawn guns)
     e.gun = !!(ps && ps.posture !== "normal" && GUN_REASONS[ps.reason]);

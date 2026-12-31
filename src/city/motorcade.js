@@ -1839,7 +1839,7 @@
     if (sa < 1e-3 || ca < 1e-3) {
       try {
         grp.updateMatrixWorld(true);
-        const bb = new THREE.Box3().setFromObject(grp);
+        const bb = CBZ.hullBox(grp);
         if (ca < 1e-3) { solid.minX = bb.min.x + 0.3; solid.maxX = bb.max.x - 0.3; }
         else { solid.minZ = bb.min.z + 0.3; solid.maxZ = bb.max.z - 0.3; }
       } catch (e) { /* keep the centred footprint */ }

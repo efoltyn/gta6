@@ -636,13 +636,15 @@
     p.rage = t; p.state = "fight"; p._order = { kind: "attack" }; p._boardRun = true; p.huntPlayer = isHim && H.him.player ? 1 : 0;
     if (p.target && p.target.set) p.target.set(t.pos.x, 0, t.pos.z);
   }
-  function backFromFight(p) { p.rage = null; p._order = null; p.huntPlayer = 0; p._boardRun = false; p.controlled = true; if (p.state === "fight" || p.state === "confront") p.state = "walk"; }
-  // a gun on the floor, near enough to see: he has it (city/peds.js takes it with his hand)
+  function backFromFight(p) { p.rage = null; p._order = null; p.huntPlayer = 0; p._boardRun = false; p.controlled = true; if (p.state === "fight" || p.state === "confront" || p.state === "loot") p.state = "walk"; }
+  // a gun on the floor, near enough to see: he has it (city/peds.js takes it with his hand). Seven seconds; then he goes on without it
+  // (behind a table it could be seen and not got at: he stood there for good, and two agents with their guns up stood there opposite him)
   function forTheGun(p) {
-    if (p.armed || p._pickingUp || !CBZ.cityNearestDrop) return !!p._pickingUp;
+    if (p.armed || p._pickingUp || !CBZ.cityNearestDrop || H.t < (p._gunNo || 0)) return !!p._pickingUp;
     const i = CBZ.cityNearestDrop(p.pos.x, p.pos.z, 8, { y: p.pos.y, ped: p }), d = i >= 0 && CBZ.cityDrops ? CBZ.cityDrops[i] : null;
     if (!d || !canSee(p.pos, { x: d.x, y: (d.y || p.pos.y || 0) - 1, z: d.z })) { if (p.state === "loot") p.state = "walk"; return false; }
-    if (p.state !== "loot") { offWalk(p); p.moveOrder = null; p.controlled = false; p.path = null; p.rage = null; }
+    if (p.state !== "loot") { offWalk(p); p.moveOrder = null; p.controlled = false; p.path = null; p.rage = null; p._gunT0 = H.t; }
+    else if (H.t - (p._gunT0 || 0) > 7) { d._claimedBy = null; p._gunNo = H.t + 30; backFromFight(p); return false; }
     d._claimedBy = p; p.state = "loot"; p._boardRun = true; if (p.target && p.target.set) p.target.set(d.x, 0, d.z);
     if (hy(d, p.pos) <= 2.2 && CBZ.cityPedTakeDrop) CBZ.cityPedTakeDrop(p, i, function (q) { if (q && !q.dead) { q.state = "walk"; q._boardRun = false; H.will = Math.min(1.2, H.will + 0.05); shout(q, "inn"); } });
     return true;
@@ -730,7 +732,7 @@
       const p = b.men[i]; if (!able(p)) continue;
       p._stormIn = !/^(lawn|to|door)$/.test(b.st) && (b.st !== "leave" || p._stormIn) && !!houseOf(p.pos);           // (under the porch, at a door that still holds, he is outside: hands, not guns)
       if ((p._st.t -= dt) > 0) continue; p._st.t = 0.25; hushed(p);
-      if (H.phase === "out" || b.st === "leave") { if (p.state === "fight" && p.rage !== H.him.a) backFromFight(p); continue; }
+      if (H.phase === "out" || b.st === "leave") { if (p.state === "fight" && (p.rage !== H.him.a || H.mean !== "kill")) backFromFight(p); continue; }       // (they have him, and want him out: nobody beats him to death over a curfew on his own step)
       if (hasHim(p)) continue;
       const g0 = inTheWay(p);
       if (p.rage && p.rage === H.him.a) { if (!(H.mean === "kill" || H.armed) || himDead() || !canSee(p.pos, himPos(), himLow())) backFromFight(p); continue; }
