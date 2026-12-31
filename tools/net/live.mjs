@@ -110,7 +110,7 @@ async function player(name, device) {
   const p = await x.newPage(); const errors = [];
   p.on("pageerror", (e) => errors.push(String(e.stack || e).slice(0, 400)));
   p.on("console", (m) => { if (m.type() === "error" && !/404|favicon|WebGL|GL Driver/.test(m.text())) errors.push(m.text().slice(0, 400)); });
-  await p.addInitScript(`window.CBZ = window.CBZ || {}; window.CBZ.peerServer = { host: "127.0.0.1", port: ${PORT + 1}, path: "/", secure: false }; window.CBZ.iceServers = [{ urls: "stun:127.0.0.1:9" }];${HZ && !DRAW ? BEAT : ""}`);
+  await p.addInitScript(`window.CBZ = window.CBZ || {}; { const put = RTCDataChannel.prototype.send; RTCDataChannel.prototype.send = function (d) { const r = put.call(this, d); if (window.__sent) window.__sent(this, d); return r; }; } window.CBZ.peerServer = { host: "127.0.0.1", port: ${PORT + 1}, path: "/", secure: false }; window.CBZ.iceServers = [{ urls: "stun:127.0.0.1:9" }];${HZ && !DRAW ? BEAT : ""}`);
   await p.goto(`http://127.0.0.1:${PORT + 1}/index.html?mode=city&seed=90210${EXTRA}`, { waitUntil: "commit" });
   await p.waitForFunction("window.CBZ && CBZ.net && CBZ.enterRoom && CBZ.bootComplete", null, { timeout: 240000, polling: 200 });
   log(name, "page ready,", await p.evaluate("CBZ.deviceClass"));

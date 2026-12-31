@@ -3,6 +3,7 @@
 
      node tools/net/live.mjs --hz 60 --line 50,20,2 --query mp=1 &       (wait for READY)
      node tools/net/lag.mjs [--lines "25,10,1 50,20,2 80,40,4"] [--do foot,car,words] [--secs 20] [--json] [--raw FILE]
+     node tools/net/lag.mjs --read FILE                                   what --raw wrote down, judged again
 
    Both stand at the rally and strafe, stop, turn and shoot at each other; then both drive; words: the host
    tells twenty falls a second of somebody who is not there, and has a passer-by shoot. Two
@@ -12,12 +13,13 @@
      move > seen    he sets off or stops: 6 cm of it done here, to 6 cm of it drawn there
      told           from the beginning of the picture his place is of, to its being heard there; people: the same of the host's street
      events         every other word, from being said to being heard, those that were held up
+     late           by how much time he is drawn behind the truth: the shift that fits best, two and a half seconds at a time
      off            cm between where he is drawn and where he is, in every picture
      over           cm drawn past the place he stopped at
      bytes not yet  what stood in the browser's own queue after each message
      frame, send    ms the thread was busy a picture; ms from a blow landing to its being on the wire
    All p50 / p90 / p99.                                                                       */
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 const arg = (n, d) => { const i = process.argv.indexOf("--" + n); return i < 0 ? d : process.argv[i + 1]; };
 const PORT = arg("port", 18720), SECS = +arg("secs", 20), LINES = arg("lines", "25,10,1 50,20,2 80,40,4").split(" "), WHAT = arg("do", "foot,car").split(","), JSONOUT = process.argv.includes("--json");
 const ask = async (p, src) => { const r = await fetch(`http://localhost:${PORT}/${p}`, src == null ? {} : { method: "POST", body: src }); const t = await r.text(); if (!r.ok) throw new Error(p + ": " + t); try { return JSON.parse(t); } catch { return t; } };
@@ -32,7 +34,7 @@ for (const k in N._evHandlers) N._evHandlers[k].unshift((m) => m.at && say("ev",
 const hear = N._evHandlers.pvp; hear.unshift((m) => say("hitHeard", m.r, m.d));
 N._evHandlers.shots.push((m) => { if (m.flash === 1 && m.l[0][0] === 0) say("shotHeard", m.l[0][12]); else for (const q of m.l) if (q[0] === 9999) say("npcHeard", q[2], q[11]); });
 const said = N.onShot; N.onShot = function (o, at, w, s) { if (s && s.serial) say("fired", s.serial, L.pulled); return said.apply(this, arguments); };
-const put = RTCDataChannel.prototype.send, lanes = L.lanes = new Set(); RTCDataChannel.prototype.send = function (d) { if (this.readyState === "open") lanes.add(this); const r = put.call(this, d); if (L.on) L.queue.push([T(), this.label, d.length || d.byteLength, this.bufferedAmount]); return r; };
+window.__sent = (c, d) => { if (L.on) L.queue.push([T(), c.label, d.length || d.byteLength, c.bufferedAmount]); };      // (live.mjs: before the page has taken send for itself)
 CBZ.always.push({ order: 99990, fn() {
   if (!L.on) return; const P = CBZ.player, c = P.driving && P._vehicle, R = [...N.players.keys()].map((i) => CBZ.netRemoteActor(i))[0], a = c ? c.pos : P.pos, b = R && R.at;
   L.rows.push([performance.timeOrigin + CBZ.now, T(), a.x, a.z, b ? b.x : NaN, b ? b.z : NaN, c ? c.heading : 0]); L.work.push(CBZ.frameWorkMs || 0);
@@ -58,12 +60,17 @@ const q3 = (a, d = 0) => { a = a.filter(Number.isFinite).sort((x, y) => x - y); 
 function path(rows) { let i = 0; return (t) => { while (i > 0 && rows[i][0] > t) i--; while (i < rows.length - 2 && rows[i + 1][0] < t) i++; const a = rows[i], b = rows[i + 1]; if (!b || t < a[0] || t > b[0] || b[0] - a[0] > 400) return null; const f = (t - a[0]) / (b[0] - a[0]); return [a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f]; }; }
 function judge(me, him) {                                                  // me: who does it; him: who sees it
   const heard = new Map(him.ev.filter((e) => e[0] === "hitHeard").map((e) => [e[2], e[1]])), flash = new Map(him.ev.filter((e) => e[0] === "shotHeard").map((e) => [e[2], e[1]])), sent = new Map(me.ev.filter((e) => e[0] === "hitSent").map((e) => [e[2], e]));
-  const o = { told: [], people: [], words: {}, hit: [], total: [], seen: [], wire: [], land: [], say: [], off: [], move: [], over: [], work: me.work, queue: me.queue.map((q) => q[3]), lost: 0, shots: 0 };
+  const o = { late: [], told: [], people: [], words: {}, hit: [], total: [], seen: [], wire: [], land: [], say: [], off: [], move: [], over: [], work: me.work, queue: me.queue.map((q) => q[3]), lost: 0, shots: 0 };
   for (const e of me.ev) if (e[0] === "fired") { const h = heard.get(e[2]), s = flash.get(e[2]), w = sent.get(e[2]); o.shots++; if (s) o.seen.push(s - e[3]); if (w) { o.land.push(w[1] - e[3]); o.say.push(w[3]); if (h) { o.wire.push(h - w[1]); o.total.push(h - e[3]); } else o.lost++; } }
   for (const e of him.ev) if (e[0] === "told") (e[2] === "state" ? o.told : o.people).push(e[1] - e[3] - me.origin);
   for (const e of him.ev) if (e[0] === "ev") (o.words[e[2]] ||= []).push(e[3]);
   const fired = new Map(me.ev.filter((e) => e[0] === "npcFired").map((e) => [e[2], e[1]])); for (const e of him.ev) if (e[0] === "npcHeard" && fired.has(e[2])) (o.words["a passer-by's shot, seen"] ||= []).push(e[1] + e[3] - fired.get(e[2]));
   const at = path(me.rows); for (const r of him.rows) { const p = at(r[1]); if (p && Number.isFinite(r[4])) o.off.push(Math.hypot(r[4] - p[0], r[5] - p[1]) * 100); }
+  for (let t = me.rows[0]?.[1]; t < me.rows.at(-1)?.[1]; t += 2500) {
+    const R = him.rows.filter((r) => r[1] >= t && r[1] < t + 2500 && Number.isFinite(r[4])); let best = 0, least = Infinity, most = 0;
+    for (let ms = -100; ms <= 1000; ms += 10) { let e = 0, n = 0; for (const r of R) { const p = at(r[1] - ms); if (p) { e += Math.hypot(r[4] - p[0], r[5] - p[1]); n++; } } if (n > 9) { e /= n; most = Math.max(most, e); if (e < least) { least = e; best = ms; } } }
+    if (most > least + .3) o.late.push(best);                               // (who stood still is on time at any shift)
+  }
   // every setting off, turn and stop
   const M = me.rows, H = him.rows, v = (R, i, a, b) => { const p = R[i - 1], q = R[i], ms = q[0] - p[0]; return ms > 0 ? [(q[a] - p[a]) / ms * 1000, (q[b] - p[b]) / ms * 1000] : [0, 0]; };
   for (let i = 8, busy = 0; i < M.length - 30; i++) {
@@ -76,15 +83,16 @@ function judge(me, him) {                                                  // me
   }
   return o;
 }
+if (arg("read")) { const d = JSON.parse(readFileSync(arg("read"))); for (const [n, a, b] of [["host seen by guest", d.host, d.guest], ["guest seen by host", d.guest, d.host]]) { const o = judge(a, b); console.log(n); for (const k of ["total", "land", "wire", "seen", "told", "people", "move", "late", "off", "over", "work"]) if (o[k].length) console.log("  " + k.padEnd(8), q3(o[k]).s, " n " + o[k].length); } process.exit(0); }
 const all = []; let warm = 15000;                                       // (the first seconds of a page are its loading, not its play)
 await both(EAR); await ask("host", `CBZ.game.elapsed`);
 for (const what of WHAT) for (const line of LINES) {
   await ask("line/" + line); await both(what === "car" ? CAR : what === "words" ? WORDS : FOOT); await wait(warm); warm = 3500; await ask("wire"); await both(`window.__lag.on = true`);
   await wait(SECS * 1000); const wire = await ask("wire"), [h, g] = await both(STOP); if (arg("raw")) writeFileSync(`${arg("raw")}-${what}-${line}.json`, JSON.stringify({ host: h, guest: g }));
   for (const [name, a, b] of [["host seen by guest", h, g], ["guest seen by host", g, h]]) {
-    const o = judge(a, b), R = { what, line, name }; for (const k of ["total", "wire", "seen", "land", "say", "told", "people", "move", "off", "over", "work", "queue"]) R[k] = q3(o[k], k === "say" ? 2 : 0); R.words = {}; for (const k in o.words) R.words[k] = q3(o.words[k]); R.words.all = q3(Object.values(o.words).flat()); R.shots = o.shots; R.lost = o.lost; R.fps = +(a.rows.length / SECS).toFixed(0); all.push(R);
+    const o = judge(a, b), R = { what, line, name }; for (const k of ["total", "wire", "seen", "land", "say", "told", "people", "move", "late", "off", "over", "work", "queue"]) R[k] = q3(o[k], k === "say" ? 2 : 0); R.words = {}; for (const k in o.words) R.words[k] = q3(o.words[k]); R.words.all = q3(Object.values(o.words).flat()); R.shots = o.shots; R.lost = o.lost; R.fps = +(a.rows.length / SECS).toFixed(0); all.push(R);
     if (!JSONOUT) { console.log(`${what}  line ${line}  ${name}  (${R.fps} pictures/s)`); const row = (n, k, u) => R[k].n && console.log(`   ${n.padEnd(26)} ${R[k].s.padStart(18)} ${u}   n ${R[k].n}`);
-      row("shot > hit", "total", "ms"); row("  of it: till it lands", "land", "ms"); row("  of it: on the way", "wire", "ms"); row("shot > seen", "seen", "ms"); row("told where he is", "told", "ms"); row("told of the people", "people", "ms"); row("move > seen", "move", "ms"); row("off", "off", "cm"); row("over", "over", "cm"); row("frame", "work", "ms"); row("send", "say", "ms"); row("bytes not yet sent", "queue", "B"); for (const k in R.words) console.log(`   event ${k.padEnd(24)} ${R.words[k].s.padStart(18)} ms   n ${R.words[k].n}`); if (R.lost) console.log("   hits never heard: " + R.lost); }
+      row("shot > hit", "total", "ms"); row("  of it: till it lands", "land", "ms"); row("  of it: on the way", "wire", "ms"); row("shot > seen", "seen", "ms"); row("told where he is", "told", "ms"); row("told of the people", "people", "ms"); row("move > seen", "move", "ms"); row("late", "late", "ms"); row("off", "off", "cm"); row("over", "over", "cm"); row("frame", "work", "ms"); row("send", "say", "ms"); row("bytes not yet sent", "queue", "B"); for (const k in R.words) console.log(`   event ${k.padEnd(24)} ${R.words[k].s.padStart(18)} ms   n ${R.words[k].n}`); if (R.lost) console.log("   hits never heard: " + R.lost); }
   }
   if (!JSONOUT) console.log("   wire " + JSON.stringify(wire) + "\n");
 }

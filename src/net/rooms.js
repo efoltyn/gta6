@@ -1564,18 +1564,20 @@
     const groups = !guest && c.metadata?.stateGroup === 1;
     // SCTP can report an empty application queue while packets are still
     // waiting in the OS or router. Compare arrival time with the best
-    // transit time on this connection. The two clock origins cancel.
+    // transit time on this connection. The two clock origins cancel. A
+    // long frame at either end holds up some of them, a full line every
+    // one: so by the quickest of the last eight.
     let feedback = false, lastSample = -1, floor = Infinity, asked = -Infinity;
-    let lastStamp = -1, rising = 0, pressure = 0, batchUntil = 0;
+    const recent = []; let lastStamp = -1, pressure = 0, batchUntil = 0;
     function observeWorld(stamp) {
       if (!feedback || stamp <= lastStamp || !G.performance) return;
       const now = performance.now(), elapsed = now - lastSample;
-      if (elapsed > 2500) { floor = Infinity; rising = 0; }
+      if (elapsed > 2500) { floor = Infinity; recent.length = 0; }
       lastSample = now; lastStamp = stamp;
       const lag = now - stamp;
       floor = Math.min(lag, floor + elapsed * 0.002);
-      rising = lag - floor > 28 ? rising + 1 : 0;
-      if (rising >= 2 && now - asked > 700 && q.readyState === "open") {
+      recent.push(lag); if (recent.length > 8) recent.shift();
+      if (recent.length === 8 && Math.min(...recent) - floor > 28 && now - asked > 700 && q.readyState === "open") {
         asked = now;
         try { q.send("slow"); } catch (_) {}
       }
