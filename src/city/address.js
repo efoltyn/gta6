@@ -215,10 +215,10 @@
     // the Mansion's crowd stands in the pen across from the gate, behind the
     // racks (city/perimeter.js), never on the grounds
     const pen = m && CBZ.perimeter ? CBZ.perimeter.pen("execmansion") : null;
-    if (pen) out.push({ id: "mansion", name: "the Mansion", at: { x: pen.at.x, z: pen.at.z }, face: pen.face });
+    if (pen) out.push({ id: "mansion", name: "the White House", at: { x: pen.at.x, z: pen.at.z }, face: pen.face });
     else if (m && m.gate) {
       const n = Math.hypot(m.gate.x - m.cx, m.gate.z - m.cz) || 1, ux = (m.gate.x - m.cx) / n, uz = (m.gate.z - m.cz) / n;
-      out.push({ id: "mansion", name: "the Mansion", at: { x: m.gate.x + ux * 22, z: m.gate.z + uz * 22 }, face: Math.atan2(-ux, -uz) });
+      out.push({ id: "mansion", name: "the White House", at: { x: m.gate.x + ux * 22, z: m.gate.z + uz * 22 }, face: Math.atan2(-ux, -uz) });
     }
     const ch = CBZ.cityHallFront();
     if (ch) out.push({ id: "cityhall", name: "City Hall", at: { x: ch.x, z: ch.z }, face: ch.face });
@@ -319,7 +319,7 @@
             const b = pol && pol.banned && pol.banned[t.id];
             if (!b || b.blocked) return;
             b.blocked = true;
-            news("Supreme Court blocks the ban on the " + (t.name || t.id), { kind: "breaking", cat: "POLITICS", sub: "The justices call it unconstitutional" });
+            news("Supreme Court blocks the ban on the " + (t.name || t.id), { kind: "breaking", cat: "POLITICS", sub: "The justices say it's unconstitutional" });
             emit("court", { kind: "ban-blocked", target: t.id, headline: "Supreme Court blocks the ban on the " + (t.name || t.id), holler: [{ kind: "press", text: "The Supreme Court has blocked the ban." }] });
           });
         }
@@ -341,7 +341,7 @@
       }
       case "policy": return o.order ? press(o.order) : { ok: false, why: "No order." };
       case "resign": {
-        const h = seat(); if (!h) return { ok: false, why: "You hold nothing." };
+        const h = seat(); if (!h) return { ok: false, why: "You're not in office." };
         const rec = h.rec;
         rec.office.holder = rec.office.deputy || null;
         rec.office.deputy = null;
@@ -374,20 +374,20 @@
   function the(n) { return /^(the |a |an )/i.test(n) ? n : "the " + n; }
   function polName(n) { return String(n || "").replace(/^the /i, ""); }
   const PROMISES = [
-    { id: "jobs", label: "Promise jobs", say: "A job for every pair of hands that wants one. Starting this month." },
-    { id: "safety", label: "Promise safety", say: "Nobody in this country will be afraid to walk home. Not on my watch." },
-    { id: "taxes", label: "Promise tax cuts", say: "Your taxes are coming down. That is a promise." },
-    { id: "peace", label: "Promise peace", say: "I will bring our people home. I will end this." },
-    { id: "elections", label: "Promise a vote", say: "This country will vote, and every vote will count." },
+    { id: "jobs", label: "Promise jobs", say: "Everybody who wants a job is going to get one, starting this month." },
+    { id: "safety", label: "Promise safety", say: "Nobody should be afraid to walk home at night, and I'm going to make sure of that." },
+    { id: "taxes", label: "Promise tax cuts", say: "I'm going to lower your taxes. That's a promise." },
+    { id: "peace", label: "Promise peace", say: "I'm going to end this war and bring our troops home." },
+    { id: "elections", label: "Promise a vote", say: "We're going to have an election, and every vote will count." },
   ];
   const POLICIES = [
-    { order: "curfew", label: "Order curfew", say: "From tonight there is a curfew. Stay off the streets after dark." },
-    { order: "taxdown", label: "Cut taxes", say: "I am cutting your taxes, as of tomorrow morning." },
-    { order: "taxup", label: "Raise taxes", say: "We will all pay a little more. It is the only honest way." },
-    { order: "police", label: "Fund police", say: "I am putting more police on your streets. Starting tonight." },
-    { order: "amnesty", label: "Grant amnesty", say: "I am granting an amnesty. Come home. Start again." },
-    { order: "guard", label: "Call the Guard", say: "I have called out the National Guard to keep order." },
-    { order: "wall", label: "Build the wall", say: "We are building the wall. Every metre of it." },
+    { order: "curfew", label: "Order curfew", say: "Starting tonight, there's a curfew. Please stay home after dark." },
+    { order: "taxdown", label: "Cut taxes", say: "I'm cutting your taxes, starting tomorrow." },
+    { order: "taxup", label: "Raise taxes", say: "I'm raising taxes. I know nobody wants to hear that, but we need the money." },
+    { order: "police", label: "Fund police", say: "I'm putting more police on the streets, starting tonight." },
+    { order: "amnesty", label: "Grant amnesty", say: "I'm granting an amnesty. You can come home, and you won't be arrested." },
+    { order: "guard", label: "Call the Guard", say: "I've called in the National Guard to keep people safe." },
+    { order: "wall", label: "Build the wall", say: "We're building the wall, all of it." },
   ];
   const APOLOGY = {
     curfew: "the curfew", martial: "the soldiers on our streets", taxup: "the tax rise", crackdown: "the crackdown",
@@ -439,7 +439,7 @@
     }
     // ---- declare <party / group> illegal
     if (rv && !rv.banned) push({ verb: "ban", kind: "ban", tid: rv.id, target: { kind: "party", id: rv.id, name: rv.name },
-      label: rv.name + " illegal", line: "The " + rv.name + " are an illegal organization. As of tonight, they are banned.",
+      label: rv.name + " illegal", line: "The " + rv.name + " are an illegal organization. As of tonight, they're banned.",
       pleases: "mine", heat: 5, w: lost ? 7 : 2.5, headline: "President declares " + rv.name + " illegal in national address" });
     // any ideology the country has: the colder it is to you, the likelier
     const GR = groups().filter(function (q) { return !q.banned && q.share <= 0.16; });
@@ -462,7 +462,7 @@
       for (let j = 0; j < blameable.length && j < 2; j++) {
         const b = blameable[(i + j) % blameable.length], e = ev[i];
         push({ verb: "blame", kind: "blame", tid: b.id + ":" + e.label, target: { kind: b.kind, id: b.id, name: b.name }, event: e.label,
-          label: "Blame " + polName(b.name) + (e.from ? " for " + e.label : ""), line: e.from ? cap(e.label) + " is on " + b.name + ". They did this to you." : cap(b.name) + (b.kind === "nation" ? " has" : " have") + " been working against this country. Not any more.",
+          label: "Blame " + polName(b.name) + (e.from ? " for " + e.label : ""), line: e.from ? cap(e.label) + " is on " + b.name + ". They did this to you." : cap(b.name) + (b.kind === "nation" ? " has" : " have") + " been working against this country, and it stops tonight.",
           pleases: b.kind === "party" ? "mine" : "all", heat: b.kind === "nation" ? 3 : 2, w: (e.label === "the election" && b.kind === "party") ? 7 : (e.label === "the attack" ? 6 : 2.5),
           headline: "President blames " + polName(b.name) + (e.from ? " for " + e.label : "") });
       }
@@ -473,7 +473,7 @@
       const q = I[i];
       if (q.id === "press" || q.id === "courts") continue;
       push({ verb: "praise", kind: "praise", tid: q.id, target: { kind: "institution", id: q.id, name: q.name }, institution: q.id,
-        label: "Praise " + polName(q.name), line: "I want to thank " + q.name + ". They have never let this country down.",
+        label: "Praise " + polName(q.name), line: "I want to thank " + q.name + ". They've never let this country down.",
         pleases: "all", heat: 1, w: (recentAttack && (q.id === "army" || q.id === "police")) ? 4 : (lost && (q.id === "army" || q.id === "guard") ? 4 : 1.5),
         headline: "President praises " + polName(q.name) });
     }
@@ -489,7 +489,7 @@
     // ---- threaten <nation>
     for (let i = 0; i < N.length && i < 2; i++) {
       push({ verb: "threaten", kind: "threaten", tid: N[i].id, target: { kind: "nation", id: N[i].id, name: N[i].name },
-        label: "Threaten " + N[i].name, line: N[i].name + ", hear me. One more step and you will answer for it.",
+        label: "Threaten " + N[i].name, line: N[i].name + ", this is a warning. If you attack us, you'll regret it.",
         pleases: "mine", heat: 3, w: recentAttack ? 3.5 : 1.6, headline: "President threatens " + N[i].name });
     }
     // ---- call supporters to <place>
@@ -497,7 +497,7 @@
     for (let i = 0; i < PL.length; i++) {
       const p = PL[i];
       push({ verb: "rally", kind: "rally", tid: p.id, target: { kind: "place", id: p.id, name: p.name }, place: p.id,
-        label: "Call supporters to " + p.name, line: "I am asking every one of you to come to " + p.name + ". Be there. Be loud.",
+        label: "Call supporters to " + p.name, line: "I'm asking all of you to come to " + p.name + ". Be there, and be loud!",
         pleases: "mine", heat: p.id === "capitol" && lost ? 5 : 2, w: p.id === "capitol" && lost ? 9 : (p.id === "mansion" ? 1.6 : 1.0),
         headline: "President calls supporters to " + p.name });
     }
@@ -514,24 +514,24 @@
       if (!what) continue;
       k++;
       push({ verb: "apologise", kind: "apologise", tid: key, target: { kind: "act", id: key, name: what },
-        label: "Apologise for " + what.replace(/^the /, ""), line: "I was wrong about " + what + ". I am sorry.", pleases: "theirs", heat: 3,
+        label: "Apologise for " + what.replace(/^the /, ""), line: "I was wrong about " + what + ", and I'm sorry.", pleases: "theirs", heat: 3,
         w: approval() < 40 ? 3.2 : 1.5, headline: "President apologises for " + what });
     }
     // ---- the big ones
     push({ verb: "martial", kind: "martial-law", tid: "", target: { kind: "nation", id: "home", name: "the country" },
-      label: "Declare martial law", line: "As of midnight this country is under martial law.", pleases: "none", heat: 6,
+      label: "Declare martial law", line: "As of midnight, this country is under martial law.", pleases: "none", heat: 6,
       w: lost ? 3 : recentAttack ? 2.2 : 0.4, headline: "President declares martial law" });
     if (lost || (st.election && st.election.voteDay != null)) {
       push({ verb: "stolen", kind: "election-stolen", tid: "", target: { kind: "election", id: "election", name: "the election" },
         rival: rv ? rv.id : null,
-      label: "The election was stolen", line: "This election was stolen. We won it, and they took it. We will not let them.",
+      label: "The election was stolen", line: "This election was stolen! We won it, and we're not going to let them take it from us!",
         pleases: "mine", heat: 6, w: lost ? 10 : 0.6, headline: "President says the election was stolen" });
     }
     if (lost) push({ verb: "concede", kind: "concede", tid: "", target: { kind: "election", id: "election", name: "the election" },
-      label: "Concede", line: "The people have spoken. I congratulate the winner, and I will hand over power in peace.",
+      label: "Concede", line: "The people have spoken. I've congratulated the winner, and I'll help make this a peaceful transition.",
       pleases: "theirs", heat: 5, w: 2.5, headline: "President concedes in national address" });
     push({ verb: "resign", kind: "resign", tid: "", target: { kind: "office", id: "presidency", name: "the presidency" },
-      label: "Resign", line: "I will resign the presidency, effective at noon tomorrow.", pleases: "theirs", heat: 7,
+      label: "Resign", line: "I'm resigning as President, effective at noon tomorrow.", pleases: "theirs", heat: 7,
       w: approval() < 25 ? 1.2 : 0.25, headline: "President resigns in national address" });
     return out;
   }
@@ -778,16 +778,16 @@
   // for the airtime; the caller of press("address") ends up here)
   function begin(opts) {
     opts = opts || {};
-    if (A.live) return { ok: false, why: "You are already on the air." };
-    if (!seat() && !opts.force) return { ok: false, why: "Only the President takes the networks." };
+    if (A.live) return { ok: false, why: "You're already on the air." };
+    if (!seat() && !opts.force) return { ok: false, why: "Only the President can address the nation." };
     // (the General has the networks: a camera is where he goes and stands, city/presrun.js)
-    if (CBZ.presRun && CBZ.presRun.on() && !CBZ.presRun.near()) return { ok: false, why: "No camera can get to you. Go to the Capitol or City Hall." };
+    if (CBZ.presRun && CBZ.presRun.on() && !CBZ.presRun.near()) return { ok: false, why: "There's no camera near you. Go to the Capitol or City Hall." };
     A.live = true; A.said = []; A.beat = 0; A.opts = null; A.phase = "intro"; A.waitT = 2.2; A.token++;
     A.set = opts.set || whereSet();
     A.startedAt = CLOCK; A.reason = opts.reason || null; { const P = player(); A.from = P && P.pos ? { x: P.pos.x, z: P.pos.z } : null; } A.idle = 0;
     A.staff = nearStaff();
     buildCrew(A.set);
-    staffSay(A.staff || CREW.peds[0], "Cameras are rolling, sir. We are live on every network.");
+    staffSay(A.staff || CREW.peds[0], "We're live on every network, sir.");
     const F = CBZ.flags;
     const N = CBZ.tv;
     if (N) N.live({ kind: "address", who: presTitle(), set: A.set, flag: F && F.home ? F.home() : null, title: "Address to the nation", line: "" });
@@ -968,7 +968,7 @@
     if (why === "ban" && partyName) sl.unshift(("UNBAN THE " + polName(partyName).toUpperCase()).slice(0, 22));
     openMansionPen();
     const id = CBZ.mob.form({ at: P.at, face: P.face, size: size, side: "opposition", groups: G.length ? G : [{ color: colorOf(rv), share: 1 }], slogans: sl,
-      violent: 0.08, anger: 0.55, kind: "protest", place: "the Mansion", hold: true, throng: true });
+      violent: 0.08, anger: 0.55, kind: "protest", place: "the White House", hold: true, throng: true });
     // a night of it, then home (a few minutes of play)
     if (id) later(220, function () {
       if (CBZ.mob && CBZ.mob.stage(id)) CBZ.mob.disperse(id, false);
@@ -991,7 +991,7 @@
   }
   const CHEER = ["Yes!", "That's right!", "Finally!", "Tell them!", "About time."];
   const BOO = ["Boo!", "Liar!", "Unbelievable.", "Turn it off.", "Shame!"];
-  const PRESS_REACT = ["Mr. President! Is that even legal?!", "Breaking news, get that on the wire!", "Wait, are you serious right now?!", "Sir! Follow-up question!", "The whole country just heard that!"];
+  const PRESS_REACT = ["Mr. President! Is that even legal?!", "Get that out right now!", "Wait, is he serious?!", "Sir! One more question!", "I can't believe he just said that on live TV!"];
   function react(s, r) {
     const scr = CBZ.tv ? CBZ.tv.screens() : [];
     const peds = CBZ.cityPeds || [];
@@ -1066,16 +1066,16 @@
     // the reaction: the hottest thing said is the story
     let top = null;
     for (let i = 0; i < A.said.length; i++) if (!top || (A.said[i].heat || 0) > (top.heat || 0)) top = A.said[i];
-    const headline = cut && !A.said.length ? "The President walks off the air" : top ? top.headline : "The President addresses the nation";
+    const headline = cut && !A.said.length ? "The President walks out of his own address" : top ? top.headline : "The President addresses the nation";
     const breaking = !!(top && top.heat >= 4);
     news(headline, { kind: breaking ? "breaking" : "story", cat: "NATION", look: "politics", key: "addr:" + S().count, hold: 600, phone: breaking,
       sub: A.said.length > 1 ? A.said.length + " statements, live on every network" : "" });
     const holler = [{ kind: "press", text: headline + "." }];
     if (top) {
       const mine = top.pleases === "mine", theirs = top.pleases === "theirs";
-      holler.push({ kind: "citizen", text: mine ? "Finally a President who says it out loud." : theirs ? "Didn't think I'd ever hear him say that." : "Did everyone just see that?" });
-      holler.push({ kind: "citizen", text: mine ? "This is how a democracy dies. On live TV." : theirs ? "Too little, too late." : "My whole bar went silent." });
-      if (top.verb === "threaten" && top.target && top.target.id) holler.push({ kind: "leader", cid: top.target.id, text: "We heard the President. We are not afraid." });
+      holler.push({ kind: "citizen", text: mine ? "Finally, a President who'll say it." : theirs ? "I never thought I'd hear him say that." : "Wait, did everybody just see that?" });
+      holler.push({ kind: "citizen", text: mine ? "This is how democracies die. On live TV." : theirs ? "It's too little, too late." : "My whole bar just went silent." });
+      if (top.verb === "threaten" && top.target && top.target.id) holler.push({ kind: "leader", cid: top.target.id, text: "We heard the President, and we're not scared of him." });
       if (top.verb === "ban") holler.push({ kind: "citizen", text: "I've voted " + (rivalParty() ? rivalParty().short : "the other way") + " my whole life. Am I a criminal now?" });
     }
     emit("address", { phase: "end", set: A.set, said: A.said.map(function (x) { return { verb: x.verb, kind: x.kind, target: x.target ? x.target.id : null, ok: x.ok }; }), headline: headline, breaking: breaking, holler: holler, cut: !!cut });
@@ -1150,7 +1150,7 @@
     A.waitT -= dt;
     if (A.waitT > 0) return;
     if (A.phase === "closing") { finish(false); return; }
-    if (A.phase === "intro") { speak("My fellow citizens."); setLine("My fellow citizens."); A.phase = "opening"; A.waitT = 2.0; return; }
+    if (A.phase === "intro") { speak("My fellow Americans."); setLine("My fellow Americans."); A.phase = "opening"; A.waitT = 2.0; return; }
     showOptions();
   }
   if (CBZ.onUpdate) CBZ.onUpdate(38.794, tick);

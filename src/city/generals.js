@@ -53,7 +53,7 @@
   const lame = function (i) { const r = row(i); return !!(r.lame && day() < r.lame); };
   // how much of the army that decides about somebody new in the chair is him: -45..45 (takeover.js mind). `was`: how he stood to the old one
   function sway(i, was) { if (ours(i)) return 60; return clamp(row(i).y * 0.4 - ((was == null ? 55 : was) - 50) * 0.55 + (lame(i) ? 18 : 0), -45, 45); }
-  function shaken(i, n, why) { const r = row(i); r.m = clamp(r.m + n, -60, 40); if (yours(i) && n <= -8 && why && !guest()) { r.why = why; if (CBZ.phoneNotify && (r.said == null || day() - r.said >= 2)) { r.said = day(); CBZ.phoneNotify({ app: "messages", from: "General " + last(i), text: H(i, day(), 0x9e3) < 0.5 ? "I signed up to fight an army. That was not one." : "Two of my officers have handed in their pistols. I have not told anybody why.", priority: 2 }); } } save(); }
+  function shaken(i, n, why) { const r = row(i); r.m = clamp(r.m + n, -60, 40); if (yours(i) && n <= -8 && why && !guest()) { r.why = why; if (CBZ.phoneNotify && (r.said == null || day() - r.said >= 2)) { r.said = day(); CBZ.phoneNotify({ app: "messages", from: "General " + last(i), text: H(i, day(), 0x9e3) < 0.5 ? "I joined up to fight enemy soldiers. Those weren't soldiers." : "Two of my officers just quit over this, and I don't blame them.", priority: 2 }); } } save(); }
   function gift(i, n) { const r = row(i); r.y = clamp(r.y + 55 * (1 - Math.exp(-Math.max(0, n) / (price(i) * 1.6))), -100, 90); r.met = 1; save(); return r.y; }
 
   // ================================================================ whose he is
@@ -62,20 +62,20 @@
   // he was asked, and did not want it. One who likes his ruler does not keep it to himself
   function refused(i) {
     const r = row(i); r.met = 1; if (yours(i) || r.asked != null && day() - r.asked < 3) return false; r.asked = day(); r.y = clamp(r.y - 6, -100, 100); const l = loyal(i); if (l < 52 || H(i, day(), 0x9e4) > (l - 40) / 60) { save(); return false; }
-    r.y = clamp(r.y - 14, -100, 100); const f = F(); if (f && f.favor && i) safe(function () { f.favor(i, -14, "He went to the barracks with money. Everybody knows it.", "gen" + day()); }); if (f && f.rulerDead && f.rulerDead.warn && i) safe(function () { f.rulerDead.warn(i); }); if (f && f.realm && i) f.realm.worn(i, "base", -0.04);
-    setTimeout(function () { wire("Somebody has offered money to General " + last(i) + " of " + name(i) + ". The General told the ruler at breakfast."); }, 45000); save(); return true;
+    r.y = clamp(r.y - 14, -100, 100); const f = F(); if (f && f.favor && i) safe(function () { f.favor(i, -14, "Everybody knows he tried to bribe the army.", "gen" + day()); }); if (f && f.rulerDead && f.rulerDead.warn && i) safe(function () { f.rulerDead.warn(i); }); if (f && f.realm && i) f.realm.worn(i, "base", -0.04);
+    setTimeout(function () { wire("Someone tried to bribe General " + last(i) + " of " + name(i) + ", who turned it down and reported it."); }, 45000); save(); return true;
   }
   /* HE GOES. For whoever has his word; for nobody: then for himself. With you there it is lorries and men (frontier/rising.js) */
   function rise(i, who) {
-    const r = row(i), to = who || (r.w && day() - r.wd <= 25 ? r.w : null); if (yours(i) && (!to || to === self())) return { ok: false, line: "The house is yours already." }; const E = CBZ.exile;
-    if (!E || !E.siege) return TK.coup(i, { by: "army" }); const ok = E.siege(i, "army", { to: to, quick: true }); if (!ok) return { ok: false, line: "Not tonight. Somebody else is at that gate." };
-    if (r.w === to) r.wd = day(); save(); return { ok: true, line: H(i, day(), 0x9e5) < 0.5 ? "Give me ten minutes. Then don't stand near the windows." : "The lorries are warm. They have been warm since Tuesday." };
+    const r = row(i), to = who || (r.w && day() - r.wd <= 25 ? r.w : null); if (yours(i) && (!to || to === self())) return { ok: false, line: "We've already got the house. You're in charge." }; const E = CBZ.exile;
+    if (!E || !E.siege) return TK.coup(i, { by: "army" }); const ok = E.siege(i, "army", { to: to, quick: true }); if (!ok) return { ok: false, line: "Not tonight. There's already someone else attacking that house." };
+    if (r.w === to) r.wd = day(); save(); return { ok: true, line: H(i, day(), 0x9e5) < 0.5 ? "Give me ten minutes. We're on our way. Stay clear of the windows." : "We're on our way. My soldiers have been ready for this for days." };
   }
   // he has had enough of whoever sits there: tomorrow he is at the desk (insiders.js brings him)
   function turns(i) { const N = CBZ.insiders; if (!N || !N.row) return false; const r = row(i), l = loyal(i); if (l > 18) r.m = clamp(r.m - (l - 18), -60, 60); const q = N.row(i); q.k = "general"; q.due = day(); q.rest = null; q.order = q.order || null; save(); return true; }
   function dies(i, by) {
     const r = row(i), o = of(i); if (r.dead === o.sid) return; r.dead = o.sid; const c = i ? null : cab(); if (c && CBZ.presidency.cabinetRecord) { const q = safe(function () { return CBZ.presidency.cabinetRecord("general"); }); if (q && !q.dead) { q.dead = true; if (CBZ.presidency.emit) safe(function () { CBZ.presidency.emit("cabinet-death", { role: "general", name: o.name }); }); } }
-    r.k++; r.n = null; r.w = null; r.lame = day() + 3; r.m = clamp(r.m - (yours(i) ? 12 : 0), -60, 60); r.y = clamp(by === "you" ? -45 : r.y * 0.4, -100, 100); r.met = 0; const f = F(); if (by === "you" && i && f && f.favor) safe(function () { f.favor(i, -18, "He shot the General. At the barracks, in daylight.", "gen" + day()); });
+    r.k++; r.n = null; r.w = null; r.lame = day() + 3; r.m = clamp(r.m - (yours(i) ? 12 : 0), -60, 60); r.y = clamp(by === "you" ? -45 : r.y * 0.4, -100, 100); r.met = 0; const f = F(); if (by === "you" && i && f && f.favor) safe(function () { f.favor(i, -18, "He shot the General! Right in front of everyone at the base!", "gen" + day()); });
     wire("General " + o.name + " of " + name(i) + " has been shot dead. General " + last(i) + " takes over an army without orders."); save();
   }
 
@@ -105,12 +105,12 @@
   const known = function (i) { return !!(row(i).met || yours(i)); };
   (CBZ.phoneBook = CBZ.phoneBook || []).push({
     contacts: function () { const L = [], n = Q() ? Q().N : 1; for (let i = 0; i < n; i++) if ((book().c[i] || yours(i)) && known(i) && !lame(i)) L.push({ id: "gen:" + i, name: "General " + last(i), role: "Army of " + name(i), kind: "leader" }); return L; },
-    script: function (s) { const q = /^gen:(\d+)$/.exec(s); if (!q) return null; const i = +q[1], v = regard(i), l = loyal(i); return { line: ours(i) ? "I am listening. Nobody else is." : yours(i) ? l < 35 ? "Make it short." : l > 70 ? "At your orders." : "Yes?" : v < -30 ? "You should not have this number." : l < 35 ? "Speak quietly. The walls here are thin." : "Who gave you this number?", choices: [] }; },
+    script: function (s) { const q = /^gen:(\d+)$/.exec(s); if (!q) return null; const i = +q[1], v = regard(i), l = loyal(i); return { line: ours(i) ? "I'm alone. You can talk." : yours(i) ? l < 35 ? "What is it? I'm busy." : l > 70 ? "Yes, sir. What do you need?" : "Yes?" : v < -30 ? "How did you get this number? Don't call here again." : l < 35 ? "Hang on, let me step outside. Okay, go ahead." : "Who is this? How'd you get this number?", choices: [] }; },
   });
   // the ruler hears it from him before it comes to anything: he rings and says what it is
   function rings(i) {
     const r = row(i), O = CBZ.patrons; if (!O || !O.offer || guest() || lame(i)) return; const l = loyal(i); if (l >= 38 || r.told != null && day() - r.told < 6) return; r.told = day(); const m = mil(i), low = m && m.readiness != null && m.readiness < 0.5, sum = Math.max(1000, Math.round(price(i) * (low ? 1 : 0.6) / 500) * 500); save();
-    O.offer(party(i), (r.why ? "You had my men do something they do not talk about. " : low ? "My men patch their own boots. " : "They laugh about you in the mess, and I have stopped telling them not to. ") + "$" + sum.toLocaleString("en-US") + " from the treasury for the barracks, this week. I would hate to be asked again.", [{ k: "money", by: "a", n: sum, x: "treasury" }], { key: "gen:" + i + ":" + day(), id: "gen:" + i, role: "Army of " + name(i), voice: "It is about the men. Ring me.", thanks: "They will hear where it came from.", bye: "Then I have told you.",
+    O.offer(party(i), (r.why ? "My soldiers are still upset about what you had them do. " : low ? "My soldiers don't even have decent boots. " : "My soldiers are losing respect for you, and honestly I get it. ") + "$" + sum.toLocaleString("en-US") + " from the treasury would help a lot. Can you get it to us this week?", [{ k: "money", by: "a", n: sum, x: "treasury" }], { key: "gen:" + i + ":" + day(), id: "gen:" + i, role: "Army of " + name(i), voice: "It's about my soldiers. Call me back when you can.", thanks: "Thank you. I'll make sure they know it came from you.", bye: "Okay. But don't say I didn't warn you.",
       yes: function () { paid(i, sum); }, no: function () { shaken(i, -9); }, cannot: function () { shaken(i, -4); }, miss: function () { r.told = day() - 5; } });
   }
   // pay for the barracks: better kept, and he knows whose money it was

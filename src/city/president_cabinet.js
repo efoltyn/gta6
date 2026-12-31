@@ -71,31 +71,31 @@
     if (c.war.length) {
       const t = c.war[0], T = S.c[t], att = c.posture[t] === "attack", days = Math.max(1, c.warDays | 0);
       const back = T && T.div > 0 ? c.div / Math.max(0.2, T.div) : 1;
-      add("war", 9, { who: "general", fact: "Day " + days + " of the war with " + cname(t) + ". " + (back > 1.3 ? "We have the numbers." : back > 0.8 ? "Neither of us can move the other." : "They have more men than we do."),
-        want: att ? "Keep the pressure on. They break before we do." : "Let me push. We take ground every week we stop waiting.", cut: att ? "Keep the pressure on. They break" : "Let me push. We take ground",
-        a: { label: "Push forward", act: { type: "posture", t: t, v: "attack" } }, con: "treasury", no: "It costs more every day than the ground is worth. Offer them peace.", b: { label: "Offer peace", act: { type: "peace", t: t }, bad: "They said no to it, sir." }, third: ["security", "Their families are calling my office. All of them."] });
+      add("war", 9, { who: "general", fact: "Day " + days + " of the war with " + cname(t) + ". " + (back > 1.3 ? "We're winning." : back > 0.8 ? "Right now it's a stalemate." : "They've got more troops than we do."),
+        want: att ? "We need to keep attacking. They'll give up before we do." : "I want to attack. The longer we wait, the harder this gets.", cut: att ? "We need to keep attacking. They'll" : "I want to attack. The longer we",
+        a: { label: "Push forward", act: { type: "posture", t: t, v: "attack" } }, con: "treasury", no: "We can't afford this war. We should offer them peace.", b: { label: "Offer peace", act: { type: "peace", t: t }, bad: "They turned us down, sir." }, third: ["security", "The soldiers' families are calling my office every day."] });
     }
-    if (c.unrest > 18 && !open.unrest) add("unrest", 2 + c.unrest / 10, { who: "security", fact: "They were in the streets again last night. It is not only students now.", want: "I can clear every square in a night. Say the word.", cut: "I can clear every square",
-      a: { label: "Clear the squares", act: { type: "crackdown" } }, con: "vp", no: "And see it on every front page in the world? Let them march. Let them talk.", b: { label: "Let them march", act: { type: "freePress" } }, third: ["general", "My soldiers are not policemen, sir."] });
+    if (c.unrest > 18 && !open.unrest) add("unrest", 2 + c.unrest / 10, { who: "security", fact: "The protests got bigger last night, and it's not just students anymore.", want: "I can have the streets cleared by tomorrow morning if you want.", cut: "I can have the streets cleared",
+      a: { label: "Clear the squares", act: { type: "crackdown" } }, con: "vp", no: "And have that all over the news? Just let them protest.", b: { label: "Let them march", act: { type: "freePress" } }, third: ["general", "My soldiers aren't cops, sir."] });
     const def = c.gdp > 0 ? c.deficit / c.gdp * 100 : 0;
-    if (c.yld > 5.2 || def > 3.5) add("money", 2 + Math.max(0, c.yld - 4) + Math.max(0, def - 3) * 0.6, { who: "treasury", fact: "We borrow at " + pct(c.yld) + " percent. " + (def > 0.2 ? "We spend " + pct(def) + " percent of the economy more than we take in." : "It was lower last year."),
-      want: "Two points on taxes and the markets leave us alone.", cut: "Two points on taxes and",
-      a: { label: "Raise taxes", act: { type: "tax", v: Math.round(c.tax) + 2 } }, con: "chief", no: "You raise taxes and you can read the polls yourself. Cut something nobody sees.", b: { label: "Cut spending", act: { type: "budget", k: c.budget.infra > 1.2 ? "infra" : "industry", v: Math.max(0, (c.budget.infra > 1.2 ? c.budget.infra : c.budget.industry) - 0.5) } }, third: ["bank", "The markets open whether we decide or not."] });
-    if (c.infl > 4) add("prices", 1.5 + (c.infl - 3) * 0.7, { who: "bank", fact: "Prices are up " + pct(c.infl) + " percent on the year. Money costs " + pct(c.rate) + ".", want: "I want another point on the rate. It hurts and it works.", cut: "I want another point on the rate. It",
-      a: { label: "Raise the rate", act: { type: "rate", v: c.rate + 1, free: 1 } }, con: "treasury", no: "Every point is more on our own debt. Leave it where it is.", b: { label: "Leave the rate", act: { type: "noop" } }, third: ["trade", "Factories are closing at this rate already."] });
+    if (c.yld > 5.2 || def > 3.5) add("money", 2 + Math.max(0, c.yld - 4) + Math.max(0, def - 3) * 0.6, { who: "treasury", fact: "We're paying " + pct(c.yld) + " percent interest on our debt. " + (def > 0.2 ? "And the deficit is " + pct(def) + " percent of the economy." : "That's higher than last year."),
+      want: "If we raise taxes two points, the markets will calm down.", cut: "If we raise taxes two points",
+      a: { label: "Raise taxes", act: { type: "tax", v: Math.round(c.tax) + 2 } }, con: "chief", no: "Raise taxes and the polls will tank. Cut something people won't notice.", b: { label: "Cut spending", act: { type: "budget", k: c.budget.infra > 1.2 ? "infra" : "industry", v: Math.max(0, (c.budget.infra > 1.2 ? c.budget.infra : c.budget.industry) - 0.5) } }, third: ["bank", "We need to decide this before the markets open."] });
+    if (c.infl > 4) add("prices", 1.5 + (c.infl - 3) * 0.7, { who: "bank", fact: "Prices are up " + pct(c.infl) + " percent this year. The interest rate's at " + pct(c.rate) + ".", want: "I want to raise the rate another point. It'll hurt, but it works.", cut: "I want to raise the rate another point. It",
+      a: { label: "Raise the rate", act: { type: "rate", v: c.rate + 1, free: 1 } }, con: "treasury", no: "That makes our own debt more expensive. Leave it alone.", b: { label: "Leave the rate", act: { type: "noop" } }, third: ["trade", "Factories are already closing because of the rates."] });
     let foe = null, fr = -20; for (const o of S.c) if (o.alive && o.id !== c.id && c.war.indexOf(o.id) < 0 && o.gdp > c.gdp * 0.04 && S.rel[c.id][o.id] < fr && !(c.tariffs[o.id] && (c.tariffs[o.id].all || 0) >= 0.2)) { fr = S.rel[c.id][o.id]; foe = o; }
-    if (foe) { const has = c.tariffs[foe.id] && c.tariffs[foe.id].all || 0; add("trade", 2.4 + Math.min(1.5, -fr / 60), { who: "trade", fact: cap(cname(foe.id)) + (foe.tariffs[c.id] ? " taxes what we sell them. We " + (has ? "tax too little back." : "let theirs in free.") : " sells here what our own people used to make."),
-      want: "Put " + (has ? "twenty" : "ten") + " percent on all of it. They need us more.", cut: "Put " + (has ? "twenty" : "ten") + " percent on all of it. They",
-      a: { label: "Tax their goods", act: { type: "tariff", t: foe.id, good: "all", v: has ? 0.2 : 0.1 } }, con: "bank", no: "Our own shops pay that, not them. Prices go up by spring.", b: { label: "Leave it alone", act: { type: "noop" } }, third: ["chief", "It plays well where we need it to play well."] }); }
+    if (foe) { const has = c.tariffs[foe.id] && c.tariffs[foe.id].all || 0; add("trade", 2.4 + Math.min(1.5, -fr / 60), { who: "trade", fact: cap(cname(foe.id)) + (foe.tariffs[c.id] ? " puts a tariff on everything we sell them. " + (has ? "We barely tax theirs." : "We don't tax theirs at all.") : " is flooding us with cheap goods, and our factories can't compete."),
+      want: "We should put a " + (has ? "twenty" : "ten") + " percent tariff on all of it. They need us more than we need them.", cut: "We should put a " + (has ? "twenty" : "ten") + " percent tariff on all of it. They",
+      a: { label: "Tax their goods", act: { type: "tariff", t: foe.id, good: "all", v: has ? 0.2 : 0.1 } }, con: "bank", no: "Our own stores are the ones who pay that. Prices will go up.", b: { label: "Leave it alone", act: { type: "noop" } }, third: ["chief", "Voters would like it, though."] }); }
     let pal = null, pr = 30; for (const o of S.c) if (o.alive && o.id !== c.id && c.war.indexOf(o.id) < 0 && c.deals.indexOf(o.id) < 0 && c.sanctions.indexOf(o.id) < 0 && o.gdp > c.gdp * 0.03 && S.rel[c.id][o.id] > pr) { pr = S.rel[c.id][o.id]; pal = o; }
-    if (pal) add("deal", 1.7, { who: "trade", fact: cap(cname(pal.id)) + " would sign a trade deal this week. I have the paper here.", want: "It opens their market to us. I say sign it.", cut: "It opens their market to us. I",
-      a: { label: "Sign the deal", act: { type: "deal", t: pal.id }, bad: "They backed out, sir. This morning." }, con: "security", no: "It opens ours to them too. Every crate of it.", b: { label: "Not this year", act: { type: "noop" } }, third: ["treasury", "I'd take the money."] });
-    if (c.approval < 48) add("polls", 1.5 + (48 - c.approval) / 9, { who: "chief", fact: "You are at " + Math.round(c.approval) + " in the polls." + (c.elections && c.nextElection > S.day ? " They vote in " + Math.max(1, Math.round((c.nextElection - S.day) / 30)) + " months." : ""), want: "Put something in their hands. Half a point more on welfare.", cut: "Put something in their hands. Half",
-      a: { label: "Raise welfare", act: { type: "budget", k: "welfare", v: c.budget.welfare + 0.5 } }, con: "treasury", no: "With what money? There is no money.", b: { label: "Keep the money", act: { type: "noop" } }, third: ["vp", "People remember who fed them."] });
-    if (c.budget.missile < 0.6 && c.gdp > 300) add("shield", 1.1, { who: "general", fact: "If somebody fires at us tonight we stop about " + Math.round((c.md || 0) * 100) + " in a hundred.", want: "I want a real shield. It takes money and it takes years.", cut: "I want a real shield. It takes",
-      a: { label: "Build the shield", act: { type: "budget", k: "missile", v: c.budget.missile + 0.4 } }, con: "vp", no: "Nobody is firing at us. Put it in the schools.", b: { label: "Fund research", act: { type: "budget", k: "research", v: c.budget.research + 0.2 } }, third: ["security", "Nobody was firing at anybody, until they were."] });
-    add("roads", 0.9, { who: "treasury", fact: "The books hold. We have room for one thing this quarter.", want: "Roads and bridges. It pays for itself in ten years.", cut: "Roads and bridges. It pays",
-      a: { label: "Fix the roads", act: { type: "budget", k: "infra", v: c.budget.infra + 0.3 } }, con: "general", no: "The army has trucks older than its drivers.", b: { label: "Fund the army", act: { type: "budget", k: "military", v: c.budget.military + 0.3 } }, third: ["trade", "Whatever it is, buy it here."] });
+    if (pal) add("deal", 1.7, { who: "trade", fact: cap(cname(pal.id)) + " is ready to sign a trade deal with us this week.", want: "Our companies could sell to them. I think we should sign it.", cut: "Our companies could sell to them. I think",
+      a: { label: "Sign the deal", act: { type: "deal", t: pal.id }, bad: "They backed out this morning, sir." }, con: "security", no: "And they get to sell everything they make over here. I don't like it.", b: { label: "Not this year", act: { type: "noop" } }, third: ["treasury", "We could really use the money."] });
+    if (c.approval < 48) add("polls", 1.5 + (48 - c.approval) / 9, { who: "chief", fact: "You're at " + Math.round(c.approval) + " percent in the polls." + (c.elections && c.nextElection > S.day ? " The election's in " + Math.max(1, Math.round((c.nextElection - S.day) / 30)) + " months." : ""), want: "We need to do something for people. I'd raise welfare half a point.", cut: "We need to do something for people. I'd raise",
+      a: { label: "Raise welfare", act: { type: "budget", k: "welfare", v: c.budget.welfare + 0.5 } }, con: "treasury", no: "With what money? We don't have any.", b: { label: "Keep the money", act: { type: "noop" } }, third: ["vp", "People remember who helped them out."] });
+    if (c.budget.missile < 0.6 && c.gdp > 300) add("shield", 1.1, { who: "general", fact: "If somebody launched missiles at us tonight, we'd stop about " + Math.round((c.md || 0) * 100) + " percent of them.", want: "We need a real missile defense system. It's expensive, but we need it.", cut: "We need a real missile defense system. It's expensive",
+      a: { label: "Build the shield", act: { type: "budget", k: "missile", v: c.budget.missile + 0.4 } }, con: "vp", no: "Nobody's shooting missiles at us. Put the money in schools.", b: { label: "Fund research", act: { type: "budget", k: "research", v: c.budget.research + 0.2 } }, third: ["security", "Nobody's shooting at us yet."] });
+    add("roads", 0.9, { who: "treasury", fact: "We've got a little extra money this quarter.", want: "I'd spend it on roads and bridges. It pays for itself in the long run.", cut: "I'd spend it on roads and bridges. It pays",
+      a: { label: "Fix the roads", act: { type: "budget", k: "infra", v: c.budget.infra + 0.3 } }, con: "general", no: "Some of the army's trucks are older than the people driving them.", b: { label: "Fund the army", act: { type: "budget", k: "military", v: c.budget.military + 0.3 } }, third: ["trade", "Whatever we do, let's buy American."] });
     L.sort(function (a, b) { return b.w - a.w; });
     return L.slice(0, 3);
   }
@@ -108,7 +108,7 @@
   function invite(why) {
     if ((MEM.asked === today() && !why) || M || !room()) return false;
     MEM.asked = today();
-    CC.summon({ id: "house:cabinet:" + today() + (why || ""), line: "The cabinet is coming in downstairs, sir. They start when you sit down.",
+    CC.summon({ id: "house:cabinet:" + today() + (why || ""), line: "The cabinet's meeting downstairs, sir. They're waiting for you to start.",
       yes: { label: "On my way", reply: "I'll tell them, sir.", run: function () { begin(true); } }, no: { label: "Start without me", reply: "I'll let the Vice President know.", run: function () { begin(false); } } });
     return true;
   }
@@ -167,7 +167,7 @@
         CC.carry(A.p, A.look); yield all.indexOf(A) * 0.9 * (0.6 + A.hot);
         if (A.P.key === "treasury" || A.P.key === "trade") {                     // (a word by the end of the table first)
           const k = A.P.key === "trade" ? 1 : -1, q = { x: R.t.x + 5.9, y: R.y, z: R.t.z + k * 0.52 }; q.face = k > 0 ? Math.PI : 0;
-          if (PO().standableAt(q.x, q.z, R.y, 0.3) && (yield* CC.walkS(A, q))) { yield 0.6; if (A.P.key === "treasury") CC.say(A, "Did you see the number this morning?"); else { yield 2.6; CC.say(A, "I saw it. Say nothing yet."); } yield 3.4; }
+          if (PO().standableAt(q.x, q.z, R.y, 0.3) && (yield* CC.walkS(A, q))) { yield 0.6; if (A.P.key === "treasury") CC.say(A, "Did you see the polls this morning?"); else { yield 2.6; CC.say(A, "Yeah. Don't bring it up yet."); } yield 3.4; }
         }
         if (M && CC.fit(A)) A.in = yield* settleIn(A); else A.in = false;
       }, { name: "seat:" + A.P.key, keep: function () { return M === mine; } });
@@ -189,7 +189,7 @@
     sitAll(all); yield [function () { return all.filter(function (A) { return A.st === "sit"; }).length >= Math.min(3, all.length); }, 14];
     M.st = "talk"; M.you = inside(CBZ.player.pos, 1.2);
     const V = M.at.vp, C = M.at.chief || V, lead = M.you ? C : V || C;
-    if (lead) yield* CC.sayS(lead, M.you ? "Everybody is here, Mr. President. I'll keep them short." : M.promised ? CC.vary("late", ["@He isn't coming. Let's start.", "We have waited long enough. Let's start."]) : "The President asked us to start. Let's be quick.");
+    if (lead) yield* CC.sayS(lead, M.you ? "Everybody's here, Mr. President. We'll keep it short." : M.promised ? CC.vary("late", ["@He isn't coming. Let's start.", "We've waited long enough. Let's start."]) : "The President asked us to start. Let's be quick.");
     let left = 0;
     for (let i = 0; i < M.items.length; i++) {
       const I = M.items[i];
@@ -199,7 +199,7 @@
     }
     M.st = "close";
     if (M.left.length) settle(M.left, false);
-    if (M.you && C && CC.fit(C)) yield* CC.sayS(C, "That is everything, Mr. President."); else if (V && CC.fit(V)) yield* CC.sayS(V, "Thank you. That's all.");
+    if (M.you && C && CC.fit(C)) yield* CC.sayS(C, "That's everything, Mr. President."); else if (V && CC.fit(V)) yield* CC.sayS(V, "Thank you. That's all.");
     yield* leave(all);
   }
   function* rise(all) {
@@ -223,32 +223,32 @@
     if (rude) {
       // he does not wait for the end of it
       CC.say(A, I.cut + "..."); yield CC.talkT(I.cut) * 0.72; CC.pulse(B, "presSlap", 0.45); yield 0.35; CC.sfx("thud", B.p.pos, 0.28); CC.pose(B, "presTable"); CC.mood(B, "angry"); CC.say(B, I.no); listen(all, B); yield CC.talkT(I.no) + 0.3;
-      CC.say(A, B.rec.loyalty < 40 ? "Let me finish." : "I was not done."); CC.mood(A, "angry"); yield 2.0;
+      CC.say(A, B.rec.loyalty < 40 ? "Let me finish." : "I wasn't finished."); CC.mood(A, "angry"); yield 2.0;
     } else {
       yield* CC.sayS(A, I.want, 0.4); if (can) { listen(all, B); CC.pose(B, "presTable"); yield* CC.sayS(B, "With respect. " + I.no, 0.3); }
     }
     if (C && CC.fit(C) && C.st === "sit" && C !== A && C !== B) { listen(all, C); yield* CC.sayS(C, I.third[1], 0.2); }
     if (!M.you) {
       // no President in the room: they go with whoever is stronger, and it still needs a name under it
-      const pro = A.rec.loyalty * 0.5 + 30 * A.rec.ambition, con = can ? B.rec.loyalty * 0.5 + 30 * B.rec.ambition : 0; I.lean = pro >= con ? "a" : "b"; const V = M.at.vp; if (V && CC.fit(V) && V !== A) yield* CC.sayS(V, I.lean === "a" ? "Write it up. @He can sign it." : "Then we leave it at that."); write(I.lean === "a" ? A : B || A); return;
+      const pro = A.rec.loyalty * 0.5 + 30 * A.rec.ambition, con = can ? B.rec.loyalty * 0.5 + 30 * B.rec.ambition : 0; I.lean = pro >= con ? "a" : "b"; const V = M.at.vp; if (V && CC.fit(V) && V !== A) yield* CC.sayS(V, I.lean === "a" ? "Write it up. @He can sign it." : "Okay, let's leave it there."); write(I.lean === "a" ? A : B || A); return;
     }
     // it is yours
     yield [function () { return !CC.busy(); }, 20];
     for (const q of all) if (q.st === "sit" && CC.fit(q)) CC.pose(q, "presTable");
     const asker = L && L !== A && CC.fit(L) ? L : A; let ans = null, open = true;
-    const pr = CC.ask(asker.name, "What do we do, sir?", [{ id: "a", dir: "left", label: I.a.label }, { id: "b", dir: "right", label: I.b.label }, { id: "later", dir: "down", label: "Not today" }], { actor: asker.p });
+    const pr = CC.ask(asker.name, "What do you want to do, sir?", [{ id: "a", dir: "left", label: I.a.label }, { id: "b", dir: "right", label: I.b.label }, { id: "later", dir: "down", label: "Not today" }], { actor: asker.p });
     if (!pr || !pr.then) return; M.asking = true;
     pr.then(function (r) { ans = r || "none"; open = false; if (M) M.asking = false; });
     yield [function () { return !open || !inside(CBZ.player.pos, 3.5); }, 45];
     if (open) { CC.hush(); return; }        // (you got up and went: it comes to your desk)
-    if (ans !== "a" && ans !== "b") { I.done = "later"; yield* CC.sayS(asker, "Then it keeps, sir."); return; }
+    if (ans !== "a" && ans !== "b") { I.done = "later"; yield* CC.sayS(asker, "Okay, sir. We'll come back to it."); return; }
     I.done = ans; const O = ans === "a" ? I.a : I.b, r = PG.submit(Object.assign({}, O.act)) || { ok: false };
     const won = ans === "a" ? A : B || A, lost = ans === "a" ? B : A;
-    if (!r.ok) { yield* CC.sayS(won, r.why === "refused" ? "I won't put my name to it, sir." : O.bad || "It can't be done today, sir."); if (r.why === "refused") CC.mood(won, "angry"); return; }
+    if (!r.ok) { yield* CC.sayS(won, r.why === "refused" ? "I can't support that, sir." : O.bad || "We can't do that today, sir."); if (r.why === "refused") CC.mood(won, "angry"); return; }
     write(won); CC.mood(won, "smile"); CC.say(won, won.rec.loyalty < 40 ? "About time." : "Yes, Mr. President."); nudge(won, 2);
     if (lost && CC.fit(lost) && lost !== won) {
       yield 1.2; nudge(lost, -3); M.lost = lost; CC.pose(lost, "foldarms"); lost.sulk = true; CC.mood(lost, "stern");
-      if (lost.hot > 0.5) { yield 0.6; CC.say(lost, lost.rec.loyalty < 35 ? "Remember who told you no." : "For the record, I was against it."); yield 2.4; }
+      if (lost.hot > 0.5) { yield 0.6; CC.say(lost, lost.rec.loyalty < 35 ? "Just remember I told you this was a bad idea." : "For the record, I was against it."); yield 2.4; }
     }
     yield 1.2;
   }
@@ -288,8 +288,8 @@
   function* whisper(A, B, R) {
     const q = [{ x: R.lobby.x - 1.4, y: R.y, z: R.lobby.z - 0.42, face: 0 }, { x: R.lobby.x - 1.4, y: R.y, z: R.lobby.z + 0.42, face: Math.PI }];
     CC.walk(A, q[0]); yield* CC.walkS(B, q[1]); yield [function () { return A.st !== "walk"; }, 12];
-    const bitter = A.rec.loyalty < 55, L = bitter ? [[A, "@He didn't hear a word I said."], [B, B.rec.loyalty < 50 ? "@He never does. Give it a month." : "Careful. These walls."], [A, A.rec.ambition > 0.55 ? "In a month I may not be the one leaving." : "I'm tired of being careful."]]
-      : [[A, "I lost that one."], [B, "You'll win the next."], [A, "@He listened, at least."]];
+    const bitter = A.rec.loyalty < 55, L = bitter ? [[A, "@He didn't hear a word I said."], [B, B.rec.loyalty < 50 ? "@He never does. Give it a month." : "Careful, somebody'll hear you."], [A, A.rec.ambition > 0.55 ? "I might not be here in a month." : "I'm so sick of being careful."]]
+      : [[A, "Well, I lost that one."], [B, "You'll get the next one."], [A, "@He listened, at least."]];
     if (!CC.fit(A) || !CC.fit(B)) return;
     for (const l of L) {
       if (CC.near(A.p.pos, 4.2) || (inside(CBZ.player.pos, 0) && CC.near(A.p.pos, 6))) break;

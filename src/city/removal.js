@@ -76,7 +76,7 @@
   function call(role, id, line, yes, no, missed, ignored) {
     const o = O(), who = role === "whip" ? { name: safe(function () { return o.whip(); }, null) || "The party whip", role: "whip" } : { name: chief(), role: "chief" };
     const r = o && o.offer && who.name ? safe(function () { return o.offer({ id: "removal:" + id + ":" + Math.floor(now() * 10), via: "phone", now: true, urgent: true, topic: "removal", who: who, expires: 170, line: line, yes: yes, no: no, missedLine: missed, ifIgnored: ignored }); }, null) : null;
-    if (!r) { text(who.name || "The Mansion", line); if (ignored) ignored(); }
+    if (!r) { text(who.name || "The White House", line); if (ignored) ignored(); }
   }
 
   // ---------------------------------------------------------------- the bodies, and what is known of them
@@ -122,7 +122,7 @@
     if (!sits() || strong()) return null; let T = book(); if (T) return T;
     const first = why === "abuse" ? "hearing" : "word";
     T = book({ why: why, dead: 0, cops: 0, force: 0, where: info && info.x != null ? whereOf(info.x, info.z) : "", step: first, next: now() + (why === "abuse" ? 0.9 : GAP.word), last: now(), lean: 0, said: null, cab: null });
-    if (why === "abuse") { file(T, "Lawmakers introduce articles of impeachment against president", "They accuse the President of abuse of power"); text(chief() || "The Mansion", "They filed articles this morning, " + sir() + ". Abuse of power. The committee starts hearing people today, so whatever you were planning to say about it, say it soon."); }
+    if (why === "abuse") { file(T, "Lawmakers introduce articles of impeachment against president", "They accuse the President of abuse of power"); text(chief() || "The White House", "They filed articles this morning, " + sir() + ". Abuse of power. The committee starts hearing people today, so whatever you were planning to say about it, say it soon."); }
     save(); return T;
   }
   function close(h, sub) { const T = book(); if (!T) return; book(null); BODIES.length = 0; const C = congress(); if (C) C.impeach = Math.max(0, (C.impeach || 0) * 0.35); if (h) news(h, sub); save(); }
@@ -154,7 +154,7 @@
     recall: function (T) {
       const n = total(T), whom = !n ? "opens fire" + (T.where || "") : T.cops && !T.dead ? "kills " + (T.cops === 1 ? "police officer" : num(T.cops) + " police officers") : "kills " + people(n);
       news("Speaker calls House back after president " + whom, "Members were told to be at the Capitol by tonight");
-      text(chief() || "The Mansion", "The Speaker is calling the House back. Some of our own people are flying in, " + sir() + ", and I don't think they're coming to help. The committee sits first, then the full House votes. If you want to talk to anybody up there, do it now.");
+      text(chief() || "The White House", "The Speaker is calling the House back. Some of our own people are flying in, " + sir() + ", and I don't think they're coming to help. The committee sits first, then the full House votes. If you want to talk to anybody up there, do it now.");
     },
     hearing: function (T) {
       const n = total(T), lied = T.said === "lied" || T.said === "self" && (n > 1 || T.cops);
@@ -169,7 +169,7 @@
     },
     house: function (T) {
       const v = tally(true); T.house = [v.yes, v.no];
-      if (!v.pass) { close("House votes down impeachment, " + v.no + " to " + v.yes, "The President stays in office"); text(chief() || "The Mansion", v.no + " to " + v.yes + ". It's over, " + sir() + ". Please, let's have a quiet week."); return false; }
+      if (!v.pass) { close("House votes down impeachment, " + v.no + " to " + v.yes, "The President stays in office"); text(chief() || "The White House", v.no + " to " + v.yes + ". It's over, " + sir() + ". Please, let's have a quiet week."); return false; }
       news("House impeaches the President, " + v.yes + " to " + v.no, "The Senate opens the trial " + inWords(GAP.senate));
       const s = tally(false), keep = 100 - s.yes;
       call("chief", "house", v.yes + " to " + v.no + ", " + sir() + ". You've been impeached. It goes to the Senate now, and they need sixty-seven votes to remove you. The whip has you at " + keep + " who'll stay with you, and you need thirty-four. If you'd rather not sit through it, there's a letter you can sign.",
@@ -189,7 +189,7 @@
     verdict: function (T) {
       const v = tally(false); T.senate = [v.yes, v.no];
       if (v.pass) { out("convicted"); return false; }
-      close("Senate acquits the President, " + v.no + " to " + v.yes, "It needed 67 votes to convict"); text(chief() || "The Mansion", "They only got " + v.yes + ". You're still the President, " + sir() + ". I'm going to go lie down on the floor of my office for ten minutes."); return false;
+      close("Senate acquits the President, " + v.no + " to " + v.yes, "It needed 67 votes to convict"); text(chief() || "The White House", "They only got " + v.yes + ". You're still the President, " + sir() + ". I'm going to go lie down on the floor of my office for ten minutes."); return false;
     },
   };
 
@@ -214,7 +214,7 @@
     const yes = roles.filter(function (k) { return loyal(k) < bar; }).length, need = Math.floor(roles.length / 2) + 1; c.done = 1; c.w = weight(T);
     if (yes >= need && loyal("vp") < bar + 8) { T.signed = [yes, roles.length]; out("cabinet"); return; }
     news("Cabinet falls short of removing the President", yes >= need ? "Vice President " + vpName() + " refused to sign" : "It needed " + need + " signatures and got " + yes);
-    text(chief() || "The Mansion", yes >= need ? "They had the votes, and " + vpName() + " wouldn't sign. You owe that one a very nice bottle of something." : yes ? Cap(num(yes)) + " of them signed. They needed " + num(need) + ". You'll be sitting across a table from all of them on Monday." : "Nobody signed. They talked for an hour and went back to work.");
+    text(chief() || "The White House", yes >= need ? "They had the votes, and " + vpName() + " wouldn't sign. You owe that one a very nice bottle of something." : yes ? Cap(num(yes)) + " of them signed. They needed " + num(need) + ". You'll be sitting across a table from all of them on Monday." : "Nobody signed. They talked for an hour and went back to work.");
     save();
   }
 

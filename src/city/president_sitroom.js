@@ -60,7 +60,7 @@
     const m = PG.me(), us = e.c === m, them = e.t === m;
     if (e.k === "took") return us ? "We have " + place(e.p) + "." : e.from === m ? "We lost " + place(e.p) + "." : null;
     if (e.k === "strike") return us ? "Our planes hit " + place(e.p) + ". " + (e.lost ? e.lost + (e.lost === 1 ? " is not coming back." : " are not coming back.") : "All of them are coming home.") : them ? cap(cname(e.c)) + " hit " + place(e.p) + ". We got " + (e.lost || "none") + " of " + (e.wing || "them") + "." : null;
-    if (e.k === "nuke") return e.stopped ? "It came down in the sea. God help us, it came down in the sea." : them ? place(e.p) + " is gone, sir." : us ? "It went off over " + place(e.p) + "." : cap(cname(e.c)) + " used a bomb on " + place(e.p) + ".";
+    if (e.k === "nuke") return e.stopped ? "It came down in the ocean, sir. Thank God, it missed us." : them ? place(e.p) + " is gone, sir." : us ? "It went off over " + place(e.p) + "." : cap(cname(e.c)) + " used a bomb on " + place(e.p) + ".";
     if (e.k === "war") return us || them ? cap(cname(us ? e.t : e.c)) + " and us. As of now." : null;
     if (e.k === "peace") return us || them ? "It's signed with " + cname(us ? e.t : e.c) + "." : null;
     if (e.k === "incident") return us || them ? [cap(cname(us ? e.t : e.c)) + " shot at our people on the line.", "We found a spy ring. " + cap(cname(us ? e.t : e.c)) + " pays them.", "They have one of our ships. " + cap(cname(us ? e.t : e.c)) + " does.", "One of our drones is down. " + cap(cname(us ? e.t : e.c)) + " shot it."][e.kind | 0] : null;
@@ -130,17 +130,17 @@
     const S = W(), u = me(), F = S.c[c.foe], L = []; if (c.k === "war" && F) {
       const e = S.log.filter(function (x) { return x.k === "war" && ((x.c === u.id && x.t === F.id) || (x.t === u.id && x.c === F.id)); }).pop(), d = e ? S.day - e.d : u.warDays | 0; L.push(d < 2 ? "It started this morning. " + cap(cname(F.id)) + (e && e.c === u.id ? ". Our move, sir." : " moved first.") : "Day " + Math.round(d) + " with " + cname(F.id) + ".");
       L.push("We have lost " + men(u.dead) + " people. They have lost " + men(F.dead) + "."); const g = S.log.filter(function (x) { return x.k === "took" && ((x.c === u.id && x.from === F.id) || (x.from === u.id && x.c === F.id)); }), last = g[g.length - 1];
-      if (last) L.push(told(last)); else L.push("Nobody has moved the line yet."); if (u.div < 2 || u.supply < 0.7) L.push(u.supply < 0.7 ? "The army is short of everything, sir." : "There is not much army left to send."); return L;
+      if (last) L.push(told(last)); else L.push("Nobody has moved the line yet."); if (u.div < 2 || u.supply < 0.7) L.push(u.supply < 0.7 ? "The army's running out of supplies, sir." : "We don't have many troops left to send, sir."); return L;
     }
-    if (c.e) { const l = told(c.e); if (l) L.push(l); } if (F) { const r = Math.round(S.rel[u.id][F.id]); L.push(r < -50 ? "They have hated us for a while. This is not an accident." : r < 0 ? "They have not said a word about it." : "Their ambassador says it was a mistake."); if (F.nukes) L.push("And they have the bomb. I would keep that in mind."); } return L;
+    if (c.e) { const l = told(c.e); if (l) L.push(l); } if (F) { const r = Math.round(S.rel[u.id][F.id]); L.push(r < -50 ? "They've been looking for a fight with us for a while. I don't think this was an accident." : r < 0 ? "They haven't said anything about it yet." : "Their ambassador says it was a mistake."); if (F.nukes) L.push("And remember, sir, they've got nuclear weapons."); } return L;
   }
   function choice(c) {
     const u = me(), t = c.foe, F = W().c[t], gen = u.cab.general, hawk = gen ? gen.hawk : 0.5;
-    if (c.k === "war" && u.war.indexOf(t) >= 0) { const push = u.posture[t] === "attack"; return { say: push ? (hawk > 0.5 ? "We are moving. Don't stop us now." : "We are moving, and it is costing us. I'd dig in.") : hawk > 0.5 ? "Let me go forward. A week. I can break them." : "We can hold this line all year. That's my advice.",
-      a: { label: push ? "Keep pushing" : "Go forward", act: { type: "posture", t: t, v: "attack" }, yes: push ? "Yes, sir." : "You'll have it by dawn, sir." }, b: { label: push ? "Dig in" : "Hold the line", act: { type: "posture", t: t, v: "hold" }, yes: "We hold, then. Yes, sir." }, d: { label: "Offer peace", act: { type: "peace", t: t }, yes: "They'll take it, sir. It's over.", wait: "It's on its way to them.", no: "They said no, sir. They laughed, actually." } }; }
-    if (c.k === "coupFailed") return { say: "I can put my own men on the corners tonight. The ones I trust.", a: { label: "Do it", act: { type: "martial", on: 1 }, yes: "They'll be out by dark, sir." }, b: { label: "No soldiers", act: { type: "noop" }, yes: "Then I would sleep somewhere else tonight, sir." } };
+    if (c.k === "war" && u.war.indexOf(t) >= 0) { const push = u.posture[t] === "attack"; return { say: push ? (hawk > 0.5 ? "We're gaining ground, sir. I say we keep going." : "We're gaining ground, but we're losing a lot of people. I'd hold where we are.") : hawk > 0.5 ? "I'd like to attack, sir. Give me a week and I think we can beat them." : "We can hold this position as long as we need to. That's what I'd do.",
+      a: { label: push ? "Keep pushing" : "Go forward", act: { type: "posture", t: t, v: "attack" }, yes: push ? "Yes, sir." : "Yes, sir. We'll go in the morning." }, b: { label: push ? "Dig in" : "Hold the line", act: { type: "posture", t: t, v: "hold" }, yes: "Yes, sir. We'll hold." }, d: { label: "Offer peace", act: { type: "peace", t: t }, yes: "They said yes, sir. The war's over.", wait: "We're sending it to them now.", no: "They said no, sir. They actually laughed at us." } }; }
+    if (c.k === "coupFailed") return { say: "I can put troops I trust on the streets tonight, sir.", a: { label: "Do it", act: { type: "martial", on: 1 }, yes: "They'll be out there tonight, sir." }, b: { label: "No soldiers", act: { type: "noop" }, yes: "Then I wouldn't sleep here tonight if I were you, sir." } };
     if (!F) return null; const n = c.k === "nuke";
-    return { say: n ? "If we do nothing they will think they can do it again." : hawk > 0.5 ? "Put a carrier on their doorstep. They understand that." : "I would not start a war over it. Let the diplomats shout.", a: { label: n ? "Warn them" : "Send the carrier", act: { type: "post", v: "threaten", t: t }, yes: "She turns around tonight, sir." }, b: { label: n ? "Call for calm" : "Let it go", act: { type: "post", v: "calm" }, yes: "I'll tell them to stand easy." }, d: { label: "Cut off their trade", act: { type: "sanction", t: t, on: 1 }, yes: "The Treasury has the list. It's done." } };
+    return { say: n ? "If we don't respond, they're going to do it again." : hawk > 0.5 ? "I'd send an aircraft carrier to their coast. That'll get their attention." : "I wouldn't start a war over this. Let the diplomats handle it.", a: { label: n ? "Warn them" : "Send the carrier", act: { type: "post", v: "threaten", t: t }, yes: "Yes, sir. It'll turn around tonight." }, b: { label: n ? "Call for calm" : "Let it go", act: { type: "post", v: "calm" }, yes: "Yes, sir. I'll tell them to stand down." }, d: { label: "Cut off their trade", act: { type: "sanction", t: t, on: 1 }, yes: "Yes, sir. The Treasury's already on it." } };
   }
   const faceTo = function (p, q) { if (p.group) p.group.rotation.y = Math.atan2(q.x - p.pos.x, q.z - p.pos.z); };
   function* brief(c) {
@@ -153,13 +153,13 @@
     const Q = choice(c), G = general(); if (!Q) return; const spk = G && !G.dead ? G : CC.fit(L) ? L.p : null; if (!spk) { c.brief = false; return; } if (G) faceTo(G, CBZ.player.pos);
     CC.say(spk, Q.say); yield CC.talkT(Q.say) + 0.2; yield [function () { return !CC.busy(); }, 15]; if (!here()) { c.brief = false; return; }
     c.asking = true; const opts = [{ id: "a", dir: "left", label: Q.a.label }, { id: "b", dir: "right", label: Q.b.label }]; if (Q.d) opts.push({ id: "d", dir: "down", label: Q.d.label });
-    const r = yield* CC.askS(spk.name || "General", "Your orders, sir?", opts, spk, here, 75); c.asking = false;
+    const r = yield* CC.askS(spk.name || "General", "What do you want us to do, sir?", opts, spk, here, 75); c.asking = false;
     if (!r || !Q[r]) { if (here()) { CC.say(spk, "We'll go on as we are, sir."); yield 2; } return; }
     const X = Q[r], res = X.act.type === "noop" ? { ok: true } : PG.submit(Object.assign({}, X.act)) || { ok: false }, PS = CBZ.presidentStaff;
-    if (!res.ok) { CC.say(spk, res.why === "refused" ? "No, sir. Not that. Not from me." : res.why === "have" ? "That's already done, sir." : X.no || "It can't be done today, sir."); yield 2.4; return; }
+    if (!res.ok) { CC.say(spk, res.why === "refused" ? "No, sir. I'm not going to do that." : res.why === "have" ? "That's already done, sir." : X.no || "It can't be done today, sir."); yield 2.4; return; }
     CC.say(spk, res.pending ? X.wait || X.yes : X.yes); if (PS && PS.nudge) { try { const hawk = (me().cab.general || {}).hawk || 0.5; PS.nudge("general", (r === "a") === (hawk > 0.5) ? 2 : -2); } catch (e) {} } yield 1.4;
     // it goes out: a hand to the telephone, the runner on his feet
-    const T = c.all.find(function (A) { return A.props && CC.fit(A) && A.st === "sit"; }); if (T && pickUp(T)) { yield 1.1; CC.say(T, X.act.type === "peace" ? "Get me their foreign ministry." : X.act.type === "posture" ? "This is the President's office. Orders for the front." : "Put me through to the duty desk."); yield 3.4; hangUp(T); } clutter(c);
+    const T = c.all.find(function (A) { return A.props && CC.fit(A) && A.st === "sit"; }); if (T && pickUp(T)) { yield 1.1; CC.say(T, X.act.type === "peace" ? "Get me their foreign ministry." : X.act.type === "posture" ? "This is the Situation Room. I have orders from the President." : "Put me through to the duty desk."); yield 3.4; hangUp(T); } clutter(c);
   }
   const side = function (A, q) { const f = CC.fwd(A.p), dx = q.x - A.p.pos.x, dz = q.z - A.p.pos.z; return dx * f.z - dz * f.x > 0 ? "l" : "r"; };
 
@@ -172,7 +172,7 @@
         // (at her shoulder, on the side the telephone is not; behind the chair if there is no room there)
         const s = T.chair, q = CC.clear([CC.off(s, -0.58, 0.46), CC.off(s, -0.66, 0.30), CC.off(s, -0.40, 0.66), CC.off(s, -0.86, 0.12)], R.y, 0.26);
         if (q && (yield* CC.walkS(G, q, { speed: 2.1 })) && CC.fit(T)) {
-          CC.turn(G, T.chair); CC.say(T, ev.k === "nuke" || ev.k === "war" ? "Now. Go." : ev.k === "peace" || ev.k === "capitulated" ? "Read it twice. It's real." : ev.k === "incident" ? "He won't like this one." : /^We lost|hit /.test(ev.line) ? CC.vary("legs", ["It's bad. Take it.", "Straight to him."]) : CC.vary("legs", ["Take him this.", "It's confirmed. Go."])); yield 0.4;
+          CC.turn(G, T.chair); CC.say(T, ev.k === "nuke" || ev.k === "war" ? "Now. Go." : ev.k === "peace" || ev.k === "capitulated" ? "I checked it twice. It's real." : ev.k === "incident" ? "He's not going to like this one." : /^We lost|hit /.test(ev.line) ? CC.vary("legs", ["It's bad. Take it.", "Straight to him."]) : CC.vary("legs", ["Take him this.", "It's confirmed. Go."])); yield 0.4;
           yield* CC.byHand(function (end) { CC.take(G.p, CC.off(s, 0.02, 0.40, R.top + 0.16), s.face, "folder:red", { end: end }); });
           const near = CC.beside(L.p.pos, R.c, R.y);
           if (near && CC.fit(L) && (yield* CC.walkS(G, { x: near.x, y: R.y, z: near.z }, { speed: 2.1 })) && CC.fit(L)) { CC.turn(G, L.p.pos); CC.turn(L, G.p.pos); yield 0.45; CC.drop(L.p); yield* CC.byHand(function (end) { CC.give(G.p, L.p, { end: end }); }); yield 1.0; }
@@ -181,18 +181,18 @@
       }
     }
     if (!CC.fit(L)) return; if (inside()) CC.turn(L, CBZ.player.pos); else if (general()) CC.turn(L, general().pos); CC.say(L, (inside() ? "Sir. " : "") + ev.line); yield CC.talkT(ev.line);
-    if (inside() && general() && rnd() < 0.6) { CC.say(general(), ev.k === "took" && /^We have/.test(ev.line) ? "Good. Keep going." : /^We lost|is gone|hit /.test(ev.line) ? pick(["Damn it.", "How? How did they get that far?"]) : "Get it on the wall."); yield 1.8; }
+    if (inside() && general() && rnd() < 0.6) { CC.say(general(), ev.k === "took" && /^We have/.test(ev.line) ? "Good. Keep going." : /^We lost|is gone|hit /.test(ev.line) ? pick(["Damn it.", "How? How did they get that far?"]) : "Put it up on the screen."); yield 1.8; }
     clutter(c); CC.turn(L, R.lead.face);
   }
   function* busywork(c) {
     const S = c.all.filter(function (A) { return CC.fit(A) && A.st === "sit"; }), A = S.length ? pick(S) : null, L = at("lead"), t = grey(); if (!A) return;
     if (t > 0.6 && rnd() < 0.5) { CC.pose(A, "presChin"); yield 4; if (CC.fit(A)) CC.pose(A, "presWrite"); return; }
     if (rnd() < 0.55 && pickUp(A)) { yield 1.6 + rnd() * 2; if (CC.near(A.p.pos, 13)) CC.say(A, pick(["No, I need it now.", "Then wake him up.", "Say the number again.", "Is that confirmed?"])); yield 3 + rnd() * 3; hangUp(A); return; }
-    CC.pose(A, pick(["presRead", "presWrite", "presTable"])); if (L && L.st === "stand" && rnd() < 0.4 && CC.near(L.p.pos, 14)) { CC.turn(L, A.p.pos); CC.say(L, pick(["Anything?", "Check it again.", "Who is on until six?"])); yield 2; if (CC.fit(A)) CC.say(A, t > 0.5 ? pick(["Nothing, sir. I'd tell you.", "Same as an hour ago."]) : "Not yet, sir."); yield 1.8; CC.turn(L, room().lead.face); }
+    CC.pose(A, pick(["presRead", "presWrite", "presTable"])); if (L && L.st === "stand" && rnd() < 0.4 && CC.near(L.p.pos, 14)) { CC.turn(L, A.p.pos); CC.say(L, pick(["Anything?", "Check it again.", "Who is on until six?"])); yield 2; if (CC.fit(A)) CC.say(A, t > 0.5 ? pick(["Nothing new, sir.", "It's the same as an hour ago, sir."]) : "Not yet, sir."); yield 1.8; CC.turn(L, room().lead.face); }
   }
   function* standDown(c) {
     const R = room(), L = at("lead"), G = general(); if (L && CC.near(R.c, 40, 9)) {
-      CC.say(L, c.done === "peace" ? "That's it. They've stopped shooting. It's over." : "All right. We can stand down."); yield 2.6;
+      CC.say(L, c.done === "peace" ? "That's it, they've stopped shooting. It's over!" : "All right. We can stand down."); yield 2.6;
       if (G && c.done === "peace") { const q = CC.beside(G.pos, R.c, R.y); if (q && (yield* CC.walkS(L, { x: q.x, y: R.y, z: q.z })) && !G.dead) { CC.drop(L.p); CC.turn(L, G.pos); faceTo(G, L.p.pos); yield 0.6; yield* CC.byHand(function (end) { CC.shake(L.p, G, { end: end }); }); CC.say(L, "General."); yield 1.4; } }
     }
     for (const A of c.all) if (CC.fit(A) && A.st === "sit") { hangUp(A); CC.stand(A); CC.carry(A.p, "folder:manila"); yield 0.5; } yield 0.8;
@@ -205,12 +205,12 @@
   }
 
   // ================================================================ YOU ARE WANTED
-  const LINES = { war: "It's war, sir. They want you in the Situation Room.", nuke: "Somebody used a bomb, sir. Situation Room. Now.", strike: "They hit us, sir. Situation Room.", incident: "Something happened, sir. The watch wants you downstairs in the Residence.", coupFailed: "Part of the army moved last night, sir. The General is waiting downstairs." };
-  const WHAT = ["There was shooting on the line, sir.", "The Bureau found a spy ring, sir.", "Somebody took one of our ships, sir.", "We lost a drone, sir. It didn't fall down by itself."];
+  const LINES = { war: "It's war, sir. They want you in the Situation Room.", nuke: "Somebody just used a nuclear weapon, sir. We need you in the Situation Room now.", strike: "We've been attacked, sir. We need you in the Situation Room.", incident: "Something's happened, sir. They need you downstairs in the Situation Room.", coupFailed: "Part of the army tried something last night, sir. The General's waiting for you downstairs." };
+  const WHAT = ["There's been shooting at the border, sir.", "The Bureau found a spy ring, sir.", "Somebody took one of our ships, sir.", "We lost a drone, sir. Somebody shot it down."];
   function fetch(c) {
     c.fetched = true; if (c.k === "incident" && MEM.last && (CBZ.now || 0) - MEM.last < 540000) return; MEM.last = CBZ.now || 0;      // (small things wait for the next time you go down)
     MEM.asked[c.k + ":" + c.foe] = today();
-    CC.summon({ id: "house:watch:" + c.k + ":" + c.day, topic: "security", line: c.k === "incident" && c.e && WHAT[c.e.kind | 0] ? WHAT[c.e.kind | 0] + " The watch has it downstairs." : LINES[c.k] || LINES.incident,
+    CC.summon({ id: "house:watch:" + c.k + ":" + c.day, topic: "security", line: c.k === "incident" && c.e && WHAT[c.e.kind | 0] ? WHAT[c.e.kind | 0] + " They have the details downstairs." : LINES[c.k] || LINES.incident,
       yes: { label: "I'm coming", reply: "They're all in there, sir." }, no: { label: "Tell the General to handle it", reply: "I'll tell him.", run: function () { c.brief = true; } } }, function () { return C === c && !c.done; });
   }
   let tick = 2, retry = 0;

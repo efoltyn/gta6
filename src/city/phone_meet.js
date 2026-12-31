@@ -77,7 +77,7 @@
     const K = C.folks, a = K?.of(id);
     if (!a || !K.alive(id)) return null;
     if (K.feels(id) < -0.3) return {refusal:"I don't want to see you."};
-    if (!K.awake(id)) return {refusal:"It's the middle of the night. Tomorrow."};
+    if (!K.awake(id)) return {refusal:"It's the middle of the night. How about tomorrow?"};
     const ped = K.ped(id);
     if (ped) return {ped, host:false, name:a.name};
     const n = K.now(id), at = n.what==="work" ? a.work : a.home;
@@ -110,7 +110,7 @@
       const D = C.cityDialogue, record = D?.contacts?.().find(c => c.id === id.slice(4));
       if (!record) return null;
       const ped = D.contactPed?.(record);
-      if (record.declines && !record.friend) return {refusal:"I'd rather keep my distance."};
+      if (record.declines && !record.friend) return {refusal:"I'd rather not meet up with you."};
       return {ped, host:!record.friend, name:record.name};
     }
     if (id.startsWith("gang:")) {
@@ -128,7 +128,7 @@
       const staff = id.startsWith("staff:");
       const spot = {x:seat.x+seat.nx*3, z:seat.z+seat.nz*3};
       if (staff && F.moves?.mine?.() !== i) return null;
-      if (!staff && F.realm?.yours?.(i)) return {refusal:"Not with your guards watching."};
+      if (!staff && F.realm?.yours?.(i)) return {refusal:"I'm not meeting you with all those guards around."};
       const face = !staff && F.rising?.leader?.(i);
       // This contact exists in the political simulation, but may have no
       // physical actor until you reach town. Use a real post at the gate.
@@ -136,7 +136,7 @@
     }
     const who = T?.who?.(id);
     if (!who) return null;
-    if (T.expected?.(id)) return {refusal:"We already made plans at your office."};
+    if (T.expected?.(id)) return {refusal:"We're already meeting at your office."};
     const answer = T.answerFor?.(id);
     if (answer && /^(gone|no)$/.test(answer.verdict)) return {refusal:answer.line || "Not today."};
     return {ped:T.bodyOf?.(who), host:true, name:who.name};
@@ -150,7 +150,7 @@
       return yes(prev.come?"I'm already on my way.":"Same place. I'll wait here.");
     }
     if (prev) release(prev);
-    if (meetings.size >= 4) return no("Finish your other meetings first.");
+    if (meetings.size >= 4) return no("You've got other meetings to finish first.");
     if (C.fullMap?.launcherContext?.() || C.fullMap?.picking?.()) return no("Call back when you're free.");
     const a = person(id,name);
     try { return book(id,name,come,player,a); }
@@ -201,7 +201,7 @@
     const P = C.player?.pos, map = C.fullMap; if (!map?.pick || !valid(P) || C.player.dead) return no("Not now.");
     const ok = map.pick({title:"Meet " + who, confirm:"Meet here", ask:"Choose the spot", tone:"person", rings:[{r:14,kind:"core"}], at:{x:P.x,z:P.z},
       labelAt:(x,z) => { const n = name(x,z); return distance(P,{x,z}) < 12 ? "Here" + (n ? ", " + n : "") : n; },
-      validateAt:(x,z) => C.player.dead ? "Not now." : C.cityWaterAt?.(x,z) ? "That is water." : "",
+      validateAt:(x,z) => C.player.dead ? "Not now." : C.cityWaterAt?.(x,z) ? "That's in the water." : "",
       onPick:(x,z) => done({...open(x,z), name:name(x,z)}), onCancel:cancel});
     return ok ? yes("") : no("Not now.");
   }
@@ -227,18 +227,18 @@
   // DOES HE COME? What he thinks of you, what he is doing, how far it is
   function ask(id,who,spot) {
     const K = C.folks, town = /^[rp]:/.test(id), a = town ? K?.of(id) : null, old = meetings.get(id), from = C.player.pos;
-    if (old?.there && distance(old.spot,spot) < 12) return yes("Yes. I am coming.");
-    if (meetings.size >= 4 && !old) return no("Finish your other meetings first.");
+    if (old?.there && distance(old.spot,spot) < 12) return yes("Yeah, I'm on my way.");
+    if (meetings.size >= 4 && !old) return no("You've got other meetings to finish first.");
     const n = spot.name || "There"; let hours = 0, line = "";
     if (a) {
-      if (!K.alive(id)) return no(""); if (a.kid) return no("I am not allowed.");
+      if (!K.alive(id)) return no(""); if (a.kid) return no("I'm not allowed.");
       const v = K.feels(id), w = K.now(id), far = distance(from,spot) > 60;
-      if (v < -0.15) return no(say(a,["No.","Why would I?","With you? No."]));
-      if (w.what === "jail") return no("I am going nowhere for a while."); if (w.what === "bed" || !K.awake(id)) return no("At this hour? Tomorrow.");
+      if (v < -0.15) return no(say(a,["No.","Why would I do that?","With you? No."]));
+      if (w.what === "jail") return no("I'm kind of stuck here for a while."); if (w.what === "bed" || !K.awake(id)) return no("It's way too late. How about tomorrow?");
       // (a stranger comes to a town, in the light. Not to an empty field at night)
       const h = C.citySunHour?.() ?? 12, alone = lonely(spot.x,spot.z) || h < 5.5 || h > 21.5;
-      if (v < 0.12 && (alone || C.folks.mix && K.mix(a.s | 0, 45 + (C.dayCount?.() | 0)) > 0.62)) return no(say(a,alone && far ? ["Out there? I do not know you.","Somewhere with people, or not at all."] : ["I do not know you well enough for that.","Not today.","Another day."]));
-      if (w.what === "work" && w.till != null) { hours = (w.till - h + 24) % 24 + 0.2; line = say(a,["I work till {t}. {n}, after that.","At {t}, when I am done here. {n}."],{t:clock(w.till),n}); }
+      if (v < 0.12 && (alone || C.folks.mix && K.mix(a.s | 0, 45 + (C.dayCount?.() | 0)) > 0.62)) return no(say(a,alone && far ? ["All the way out there? I barely know you.","I barely know you. Let's meet somewhere with people around."] : ["I don't really know you well enough for that.","Not today.","Another day."]));
+      if (w.what === "work" && w.till != null) { hours = (w.till - h + 24) % 24 + 0.2; line = say(a,["I'm at work till {t}. I can meet you at {n} after that.","I get off at {t}. Meet you at {n}?"],{t:clock(w.till),n}); }
     } else {
       const q = person(id,who); if (!q) return no("I can't meet right now."); if (q.refusal) return no(q.refusal); q.exit?.(q.ped);
       if (q.host || q.ped && fixed(q.ped)) return {ok:false,pending:true,why:"I can't leave. Can you come to me?",choices:[{id:"visit",label:"I'll come to you",run:()=>visit(id,who,false)},{id:"later",label:"Another time",run:()=>yes("All right.")}]};
@@ -246,7 +246,7 @@
     }
     const r = there(id,who,spot,hours); if (!r.ok) return r; if (!hours) mark(spot);
     const p = town ? K.ped(id) : meetings.get(id)?.ped, d = p ? distance(here(p),spot) : 600;
-    return yes(line || say(a, d > 1500 ? ["{n}? That is a drive. I am leaving now.","It will take me a while. {n}. Wait for me."] : ["All right. {n}. I am on my way.","{n}. Give me a few minutes.","Good. I am coming."],{n}));
+    return yes(line || say(a, d > 1500 ? ["{n}? That's pretty far, but okay. I'm leaving now.","It'll take me a while to get to {n}. Wait for me."] : ["Okay, {n}. I'm on my way.","{n}? Sure. Give me a few minutes.","Okay, I'm on my way."],{n}));
   }
   const clock = h => C.clock?.textAt ? C.clock.textAt(((h % 24) + 24) % 24) : Math.floor(h) + ":" + ("0" + Math.floor(h % 1 * 60)).slice(-2);
   // IT IS AGREED. He sets out when he can, and is there after the time the way takes; then he waits
@@ -267,7 +267,7 @@
     C.messages?.in({id:m.id,name:m.name,text,at});
   }
   function cancel(id) { const m = meetings.get(id); if (!m) return; if (m.far) C.net?.sendEv?.({e:"meetat",to:C.net.hostId,k:"off",who:id}); release(m); }
-  const LATE = ["I waited. You did not come.","I am going home. You could have written.","I stood there like a fool."];
+  const LATE = ["I waited for you and you never showed up.","I'm going home. You could've at least texted me.","I stood there for ages like an idiot. Where were you?"];
   function wait(m,dt) {
     const K = C.folks, T = /^[rp]:/.test(m.id), a = T ? K?.of(m.id) : null, me = you(m);
     if (T && (!a || !K.alive(m.id)) || m.by != null && !C.net?.players?.has(m.by)) { release(m); return; }
@@ -276,7 +276,7 @@
     // he sets out on his own feet where one can see him, and gets there by the road when nobody does
     if ((m.eta -= dt) > 0) { const p = T ? K.ped(m.id) : m.body; if (p && !m.ped && !blocked(p) && !fixed(p) && distance(p.pos,m.spot) < 260 && distance(p.pos,me.pos) < 90) { m.ped = p; m.mine = false; } return; }
     if ((m.stay -= dt) < 0) { if (!m.ped || distance(me.pos,m.ped.pos) > 30) { if (T && m.by == null) K.shift(m.id,-0.14); write(m,C.talk?.line ? C.talk.line(LATE,{},m.id) : LATE[0],null,2); } release(m); return; }
-    if (!m.told && (m.ped ? distance(m.ped.pos,m.spot) < 4 : d > 150)) { m.told = true; if (d > 25) write(m,m.where ? C.talk.line(["I am at "+m.where+".","I am here. "+m.where+"."],{},m.id) : "I am here.",{x:Math.round(m.spot.x),z:Math.round(m.spot.z),n:m.where}); }
+    if (!m.told && (m.ped ? distance(m.ped.pos,m.spot) < 4 : d > 150)) { m.told = true; if (d > 25) write(m,m.where ? C.talk.line(["I am at "+m.where+".","I'm here. "+m.where+"."],{},m.id) : "I'm here.",{x:Math.round(m.spot.x),z:Math.round(m.spot.z),n:m.where}); }
     if (m.ped || d > 150 || (m.wait-=dt) > 0) return;
     m.wait = 1.5; const p = T ? K.ped(m.id) : m.body, kit = C.gangMansion?.kit;
     if (p && p.pos && !p.dead) {
@@ -353,7 +353,7 @@
       if (p._dormant) continue;
       const at = distance(p.pos,m.spot);
       if (at<3 && distance(me,p.pos)<3.6 && Math.abs(me.y-p.pos.y)<2) {
-        C.citySay?.(p, m.come?"Here I am.":"You made it.", "#fff", 2);
+        C.citySay?.(p, m.come?"Hey, I'm here.":"You made it.", "#fff", 2);
         m.met = true;
         if (m.there && m.by==null) C.folks?.shift(m.id,0.22); if (m.by!=null) write(m,"",null,1);
         release(m);

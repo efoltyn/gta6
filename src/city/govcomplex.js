@@ -4274,7 +4274,7 @@
     // 56 x 34 m on plan (the White House is 51 x 26), three storeys at 4.5 m:
     // the state rooms, the family floor, the private floor. Its outside is
     // city/facades/executive.js.
-    house: { v: -34, w: 56, d: 34, storeys: 3, fh: 4.5, hex: M.marble, name: "Executive Mansion", perron: 9, dress: { style: "executive", design: "mansion" } },
+    house: { v: -34, w: 56, d: 34, storeys: 3, fh: 4.5, hex: M.marble, name: "White House", perron: 9, dress: { style: "executive", design: "mansion" } },
     // the office wing, its door on the house side, a colonnade to the court
     wings: [{ u: -58, v: -30, w: 34, d: 22, storeys: 2, fh: 4.2, hex: M.marble, name: "West Wing", colonnade: true, dress: { style: "executive", design: "wing" } }],
     // the motorcade's garage: four drive-in bays on the east side of the
@@ -5035,7 +5035,7 @@
        workplace: walled grounds, a lawn, a gatehouse, a motor court.
        ================================================================ */
     {
-      id: "execmansion", name: "The Executive Mansion", subtitle: "Residence of the Head of State",
+      id: "execmansion", name: "The White House", subtitle: "Residence of the Head of State",
       hx: 124, hz: 122, bearing: 334, keepOut: "civ", gateSide: 1,
       principal: { key: "president", tier: 5, org: "state", lawful: true, role: "Head of State", job: "official", wealth: 0.95, family: true },
       // "residence AND workplace", made literal: the house is a state entrance

@@ -104,7 +104,7 @@
   function first() { return "I swear to serve this country and to obey its law."; }
   function tell() {
     const N = CBZ.news, line = second();
-    if (N && N.push) safe(function () { N.push(surname(W.who.name) + ": \"" + line + "\"", { sub: W.who.name + " takes the oath at the Mansion", cat: "NATION", key: "oath:" + W.who.sid, phone: true }); });
+    if (N && N.push) safe(function () { N.push(surname(W.who.name) + ": \"" + line + "\"", { sub: W.who.name + " takes the oath at the White House", cat: "NATION", key: "oath:" + W.who.sid, phone: true }); });
   }
 
   // ---- they come out ------------------------------------------------------------------

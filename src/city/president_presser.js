@@ -63,20 +63,20 @@
   function questions(rep) {
     const S = W(), c = me(), L = []; if (!S || !c) return L; const add = function (k, beat, w, q, a, b, more) { L.push(Object.assign({ k: k, w: w + (beat === rep.beat ? 1.6 : 0), q: q, a: a, b: b }, more || {})); };
     const foe = c.war.length ? c.war[0] : null, post = function (v, t) { return t == null ? { type: "post", v: v } : { type: "post", v: v, t: t }; };
-    if (foe != null) add("war:" + foe, "world", 3.4, "How long does the war with " + cname(foe) + " last?", { label: "Until they stop", st: "hard", act: post("threaten", foe) }, { label: "Not long now", st: "soft", act: post("calm") }, { again: "How many more, sir? You have the number. We don't." });
-    if (c.unrest > 30) add("street", "people", 2.2 + c.unrest / 40, "There are people in the streets tonight. What do you say to them?", { label: "I hear them", st: "soft", act: post("calm") }, { label: "They are paid to be there", st: "hard", act: post("enemies") }, { again: "They can hear you now. What do you say?" });
-    if ((c.scandal || 0) > 8 || (c.heat && c.heat.scandal > 12)) add("scandal", "truth", 3, "Did you know, and when did you know it?", { label: "None of it is true", st: "deny", act: post("deny") }, { label: "I'll answer for it", st: "own", act: post("calm") }, { again: "It's a yes or a no, sir." });
-    if (c.infl > 4.5) add("prices", "money", 1.8 + c.infl / 6, "Prices are up " + Math.round(c.infl) + " percent. When does it stop?", { label: "This year. My word", st: "soft", act: post("promise") }, { label: "It started abroad", st: "blame", act: null }, { again: "People are putting things back on the shelf, sir." });
-    if (c.u > 6.5) add("work", "money", 1.6 + c.u / 8, Math.round(c.u) + " in a hundred have no work. What have you done for them today?", { label: "More than anyone", st: "hard", act: null }, { label: "Not enough", st: "soft", act: post("calm") });
+    if (foe != null) add("war:" + foe, "world", 3.4, "How long does the war with " + cname(foe) + " last?", { label: "Until they stop", st: "hard", act: post("threaten", foe) }, { label: "Not long now", st: "soft", act: post("calm") }, { again: "How many more people have to die, sir? You know the number, and we don't." });
+    if (c.unrest > 30) add("street", "people", 2.2 + c.unrest / 40, "There are huge protests tonight. What do you say to those people?", { label: "I hear them", st: "soft", act: post("calm") }, { label: "They're being paid to be there", st: "hard", act: post("enemies") }, { again: "They're watching this right now. What do you say to them?" });
+    if ((c.scandal || 0) > 8 || (c.heat && c.heat.scandal > 12)) add("scandal", "truth", 3, "What did you know, and when did you know it?", { label: "None of that is true", st: "deny", act: post("deny") }, { label: "I'll answer for it", st: "own", act: post("calm") }, { again: "It's a yes or no question, sir." });
+    if (c.infl > 4.5) add("prices", "money", 1.8 + c.infl / 6, "Prices are up " + Math.round(c.infl) + " percent. When's it going to stop?", { label: "This year, I promise", st: "soft", act: post("promise") }, { label: "It started abroad", st: "blame", act: null }, { again: "People can't afford groceries, sir." });
+    if (c.u > 6.5) add("work", "money", 1.6 + c.u / 8, Math.round(c.u) + " percent of people don't have a job. What are you doing for them?", { label: "More than anyone", st: "hard", act: null }, { label: "Not enough", st: "soft", act: post("calm") });
     let worst = null, wr = -45; for (const o of S.c) if (o.alive && o.id !== c.id && c.war.indexOf(o.id) < 0 && S.rel[c.id][o.id] < wr) { wr = S.rel[c.id][o.id]; worst = o.id; }
-    if (worst != null) add("rival:" + worst, "world", 2, "Is " + cname(worst) + " going to be a war?", { label: "Not if they behave", st: "hard", act: post("threaten", worst) }, { label: "No. We are talking", st: "soft", act: post("calm") });
+    if (worst != null) add("rival:" + worst, "world", 2, "Is " + cname(worst) + " going to be a war?", { label: "Not if they back off", st: "hard", act: post("threaten", worst) }, { label: "No. We're talking to them", st: "soft", act: post("calm") });
     if (c.approval < 38) add("quit", "truth", 2.4, "You are at " + Math.round(c.approval) + " percent. Will you step down?", { label: "No", st: "hard", act: null }, { label: "Judge me in a year", st: "soft", act: post("promise") }, { again: "Is that a no?" });
-    if (c.elections && c.nextElection > S.day && c.nextElection - S.day < 240) add("vote", "truth", 2, "Will the election be on the day it says on the calendar?", { label: "On that day", st: "yes", act: null }, { label: "If it is safe", st: "maybe", act: null }, { again: "So it may not be?" });
+    if (c.elections && c.nextElection > S.day && c.nextElection - S.day < 240) add("vote", "truth", 2, "Is the election still going to happen on time?", { label: "On that day", st: "yes", act: null }, { label: "If it's safe", st: "maybe", act: null }, { again: "So it might not happen?" });
     const T = Object.keys(c.tariffs || {}).map(Number).filter(function (id) { const t = c.tariffs[id]; return t && S.c[id] && S.c[id].alive && (typeof t === "number" ? t > 0 : Object.keys(t).some(function (g) { return t[g] > 0; })); })[0];
-    if (T != null) add("tariff:" + T, "money", 1.7, "Who pays the tax on goods from " + cname(T) + "? Them, or us?", { label: "They do", st: "blame", act: null }, { label: "We do, for a while", st: "own", act: null }, { again: "The shops say we do." });
-    if (c.approval > 58) add("good", "people", 1.5, "You are more popular than your own dog. What are you doing right?", { label: "Listening", st: "soft", act: null }, { label: "Everything", st: "hard", act: null });
-    add("debt", "money", 0.9, "Who pays back the debt, sir? You, or my kids?", { label: "We grow out of it", st: "soft", act: null }, { label: "We spend less", st: "hard", act: null });
-    add("sleep", "people", 0.7, "What keeps you up at night?", { label: "The price of bread", st: "soft", act: null }, { label: "Nothing", st: "hard", act: null });
+    if (T != null) add("tariff:" + T, "money", 1.7, "Who pays the tariffs on goods from " + cname(T) + "? Them, or us?", { label: "They do", st: "blame", act: null }, { label: "We do, for a little while", st: "own", act: null }, { again: "Stores say their customers pay it." });
+    if (c.approval > 58) add("good", "people", 1.5, "Your approval rating's really high right now. What are you doing right?", { label: "Listening", st: "soft", act: null }, { label: "Everything", st: "hard", act: null });
+    add("debt", "money", 0.9, "Who's going to pay off all this debt, sir? You, or my kids?", { label: "The economy will grow", st: "soft", act: null }, { label: "We spend less", st: "hard", act: null });
+    add("sleep", "people", 0.7, "What keeps you up at night?", { label: "Grocery prices", st: "soft", act: null }, { label: "Nothing", st: "hard", act: null });
     for (const q of L) if (B && B.used[q.k]) q.w = -1; else if (MEM.said[q.k]) q.w *= 0.72;
     return L.filter(function (q) { return q.w > 0; }).sort(function (a, b) { return b.w - a.w; });
   }
@@ -104,7 +104,7 @@
     while (t < 130) { yield 0.3; t += 0.3; if (atPod()) { b.you = true; break; } if (!b.you && down() >= need && b.boss && b.boss.st === "stand" && t > 14) break; if (b.you && !b.boss && t > 100) break; }
     if (atPod()) { b.you = true; } else if (b.you) { b.you = false; if (b.boss) yield* CC.walkS(b.boss, R.spot); }
     if (!b.you && !b.boss) { paper(null); return; }
-    if (b.you) yield* enter(b, R, down); else { yield [function () { return down() >= need; }, 30]; yield* CC.sayS(b.boss, "Good afternoon. I have a few minutes and no good news.", 0.3); }
+    if (b.you) yield* enter(b, R, down); else { yield [function () { return down() >= need; }, 30]; yield* CC.sayS(b.boss, "Good afternoon, everyone. I only have a few minutes, so let's get started.", 0.3); }
     b.st = "ask"; b.idle = 0; b.gone = 0; raise(b, true);
     const most = b.you ? 5 : 3;
     while (b.n < most) {
@@ -115,12 +115,12 @@
         if (!b.reps.some(function (A) { return A.hand && CC.fit(A); })) { if (b.idle > 1.6) break; continue; }                    // (nobody has anything left to ask)
         if (b.idle > 11) { b.idle = 2; if ((b.nag = (b.nag || 0) + 1) > 4) break; const A = pick(b.reps.filter(up)) || null; if (A) { CC.say(A, pick(["Mr. President!", "Sir! Over here!", "Mr. President, one question!"])); A.skip += 0.2; } }
       } else {
-        if (atPod(1.5)) { b.you = true; if (b.boss) { CC.say(b.boss, "I'll let @him tell you @himself."); CC.walk(b.boss, R.aside); } b.idle = 0; continue; }         // (you walked in on her: it is yours)
+        if (atPod(1.5)) { b.you = true; if (b.boss) { CC.say(b.boss, "I'll let @him answer that @himself."); CC.walk(b.boss, R.aside); } b.idle = 0; continue; }         // (you walked in on her: it is yours)
         if (b.idle > 2.2) { const A = b.reps.filter(up)[0]; b.idle = 0; if (!A) break; yield* hers(A, b); b.n++; raise(b, true); }
       }
     }
     b.st = "end"; raise(b, false);
-    const boss = b.boss; if (boss && CC.fit(boss)) { yield* CC.sayS(boss, b.you ? "Thank you. That's all @he has time for." : "That's all. Thank you."); }
+    const boss = b.boss; if (boss && CC.fit(boss)) { yield* CC.sayS(boss, b.you ? "Thank you. That's all the time @he has." : "That's all. Thank you, everyone."); }
     yield* shout(b); paper(b); yield 2.5;
   }
   function arrive(A, i) {
@@ -169,15 +169,15 @@
     if (r === "next") {
       A.like = Math.max(0, A.like - 0.12); mine("Next question."); yield 1.4;
       if (A.bite > 0.5 || A.like < 0.35) {        // he does not sit down
-        r = yield* ask(A, Q.again || "With respect, sir, I asked you something.", Q.a, Q.b, "Sit down, please"); if (r === "next" || r == null) { mine("Sit down, please."); yield 1.2; CC.say(A, pick(["Then I'll write that you didn't say.", "I'll put you down as no answer."])); A.like = Math.max(0, A.like - 0.1); b.ans.push({ k: Q.k, st: "duck", q: Q.q, by: A }); yield 1.6; yield* seatAgain(A); return; }
+        r = yield* ask(A, Q.again || "With respect, sir, you didn't answer my question.", Q.a, Q.b, "Sit down, please"); if (r === "next" || r == null) { mine("Sit down, please."); yield 1.2; CC.say(A, pick(["Then I'll write that you wouldn't answer.", "I'll put you down as \"declined to answer.\""])); A.like = Math.max(0, A.like - 0.1); b.ans.push({ k: Q.k, st: "duck", q: Q.q, by: A }); yield 1.6; yield* seatAgain(A); return; }
       } else { b.ans.push({ k: Q.k, st: "duck", q: Q.q, by: A }); yield* seatAgain(A); return; }
     }
     const X = r === "a" ? Q.a : Q.b; mine(X.label + "."); yield CC.talkT(X.label) * 0.8;
     const res = X.act ? PG.submit(Object.assign({}, X.act)) || { ok: false } : { ok: true }; let said = X.st, flip = null;
-    if (!res.ok && res.why === "have") { yield* CC.sayS(A, "You promised that already, sir. We are still waiting."); A.like -= 0.06; }
+    if (!res.ok && res.why === "have") { yield* CC.sayS(A, "You already promised that, sir, and it hasn't happened."); A.like -= 0.06; }
     else if (old && old.st !== X.st && old.st !== "duck") {
       // he has the last time in his pad
-      const was = today() - old.day, when = was <= 0 ? "This morning" : was === 1 ? "Yesterday" : "The other day"; r = yield* ask(A, when + " you said \"" + old.label + ".\" Which is it?", { label: "Things changed" }, { label: "I never said that" }, null);
+      const was = today() - old.day, when = was <= 0 ? "This morning" : was === 1 ? "Yesterday" : "The other day"; r = yield* ask(A, when + " you said \"" + old.label + ".\" So which one is it?", { label: "Things changed" }, { label: "I never said that" }, null);
       flip = r === "b" ? "deny" : r === "a" ? "own" : "left"; mine(r === "b" ? "I never said that." : r === "a" ? "Things changed." : ""); if (r) yield 1.4; if (r === "b") { PG.submit({ type: "post", v: "deny" }); CC.say(A, "I have it on tape, sir."); A.like -= 0.12; yield 2.2; } else if (r === "a") { CC.say(A, "Thank you, sir."); A.like += 0.02; yield 1.4; }
     } else { CC.say(A, X.st === "own" || X.st === "soft" ? pick(["Thank you, Mr. President.", "Thank you, sir."]) : A.bite > 0.7 ? "Is that your answer?" : "Thank you, sir."); A.like = Math.max(0, Math.min(1, A.like + (X.st === "own" ? 0.12 : X.st === "soft" ? 0.06 : -0.03))); yield 1.4; }
     MEM.said[Q.k] = { st: X.st, label: X.label, day: today() }; b.ans.push({ k: Q.k, st: said, label: X.label, q: Q.q, by: A, flip: flip }); yield* seatAgain(A);
@@ -186,7 +186,7 @@
   // hers: what she is allowed to say
   function* hers(A, b) {
     const Q = questions(A)[0], S = b.boss; if (!Q || !S || !CC.fit(S)) return; hush(b, A); A.done = true; b.used[Q.k] = 1; CC.turn(S, A.p.pos); CC.say(S, A.name.split(" ")[0] + "."); yield 1.0; CC.stand(A); CC.carry(A.p, "pad"); yield 1.3; yield* CC.sayS(A, Q.q, 0.4);
-    CC.turn(S, room().spot.face); yield* CC.sayS(S, CC.vary("hers", ["The President is aware of it.", "I'd refer you to what @he said last week.", "@He is focused on the country.", "I don't have anything on that.", "@He'll have something for you soon."]), 0.3);
+    CC.turn(S, room().spot.face); yield* CC.sayS(S, CC.vary("hers", ["The President's aware of it.", "I'd refer you to what @he said about that last week.", "@He's focused on doing @his job.", "I don't have anything for you on that.", "We'll have more on that soon."]), 0.3);
     if (A.bite > 0.6) { yield* CC.sayS(A, CC.vary("where", ["Where is @he?", "Why isn't @he here?", "Is @he in the building?"]), 0.2); yield* CC.sayS(S, pick(["Working.", "Next."]), 0.2); } A.like = Math.max(0, A.like - 0.03); b.ans.push({ k: Q.k, st: "hers", q: Q.q, by: A }); yield* seatAgain(A);
   }
   // you have turned your back: they are all up
@@ -200,7 +200,7 @@
   function paper(b) {
     if (!PG.news || !W()) return; let t = null; const L = b ? b.ans : [];
     const duck = L.filter(function (x) { return x.st === "duck"; }), flip = L.find(function (x) { return x.flip === "deny" || x.flip === "own"; }), loud = L.find(function (x) { return x.label && (x.st === "hard" || x.st === "deny"); }), kind = L.find(function (x) { return x.label; });
-    if (!b || !b.you) t = "President stays upstairs as the press waits"; else if (flip) t = flip.flip === "deny" ? "President denies @his own words to the press" : "President changes @his answer: \"" + flip.label + "\""; else if (duck.length >= 2) t = "President ducks " + duck.length + " questions in one hour"; else if (loud) t = "\"" + loud.label + "\": the President faces the press"; else if (kind) t = "President to the press: \"" + kind.label + "\"";
+    if (!b || !b.you) t = "President skips press briefing"; else if (flip) t = flip.flip === "deny" ? "President denies @his own words to reporters" : "President changes @his answer: \"" + flip.label + "\""; else if (duck.length >= 2) t = "President ducks " + duck.length + " questions in one hour"; else if (loud) t = "\"" + loud.label + "\": the President faces the press"; else if (kind) t = "President to the press: \"" + kind.label + "\"";
     if (t) print(t);
   }
   function over(why) {
@@ -223,8 +223,8 @@
   // ---- two o'clock
   function invite() {
     const p = PS() && PS().bodyOf ? PS().bodyOf("press") : null; MEM.asked = today(); if (!p || p.dead || !CC.here()) { begin(false); return; }
-    if (p.group) p.group.rotation.y = Math.atan2(P().pos.x - p.pos.x, P().pos.z - p.pos.z); const pr = CC.ask(p.name, "They're in their seats, sir. Do you want it, or do I?", [{ id: "go", dir: "left", label: "I'll take it" }, { id: "no", dir: "right", label: "You take it" }], { actor: p });
-    if (!pr || !pr.then) { begin(false); return; } pr.then(function (r) { if (r === "go") { CC.say(p, "Keep it short, sir."); begin(true); } else { CC.say(p, "They'll ask where you are."); begin(false); } });
+    if (p.group) p.group.rotation.y = Math.atan2(P().pos.x - p.pos.x, P().pos.z - p.pos.z); const pr = CC.ask(p.name, "The reporters are ready, sir. Do you want to do it, or should I?", [{ id: "go", dir: "left", label: "I'll take it" }, { id: "no", dir: "right", label: "You take it" }], { actor: p });
+    if (!pr || !pr.then) { begin(false); return; } pr.then(function (r) { if (r === "go") { CC.say(p, "Keep it short, sir."); begin(true); } else { CC.say(p, "They're going to ask where you are."); begin(false); } });
   }
   let tick = 3;
   CBZ.onUpdate(41.95, function (dt) {

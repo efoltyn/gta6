@@ -366,41 +366,41 @@
      {who} the last visitor who did not walk out, {d} days. One voice a kind,
      falling back to the plain one. Short: it is a phone call. */
   const NOW = {
-    adviser: ["I’ll bring the figures. See you shortly."],
+    adviser: ["Sure. I’ll bring the numbers. See you in a bit."],
     vp: ["I'm down the hall. Coming over, {s}.", "Give me a minute. I'll walk over."], staff: ["On my way, {s}.", "I'm coming up now, {s}."],
-    sen: ["I'll be at your gate within the hour.", "All right. I'm getting my coat."], gov: ["I'm in the capital today. I'll come now."],
-    rival: ["Fine. I want to see your face when we talk."], gang: ["One car, no guns. I'm coming."], biz: ["For the President? I'll come now."],
-    press: ["I'm already in the car."], crowd: ["All right. I'm coming in.", "They're letting me through. I'm coming."], envoy: ["The embassy car is leaving now."], met: ["Me? At the Mansion? I'm coming."],
+    sen: ["I'll be at your gate within the hour.", "All right. I'm heading out the door now."], gov: ["I'm in the capital today. I'll come now."],
+    rival: ["Fine. I want to see your face when we talk."], gang: ["Okay. One car, no guns. I'm on my way."], biz: ["For the President? Of course. I'll come right now."],
+    press: ["I'm already in the car."], crowd: ["All right. I'm coming in.", "They're letting me through. I'll be right in."], envoy: ["I'm leaving the embassy now."], met: ["Wait, me? At the White House? Yes, I'll be there!"],
   };
   const LATER = {
     adviser: "I’m in a briefing now. I can be there at {h}.",
-    vp: "I have people in my office. Give me until {h}.", staff: "I'm in the middle of something. I'll be there at {h}, {s}.", sen: "I'm on the floor until {h}. I'll come then.",
-    gov: "I'm in my own capital. I can be there at {h}.", rival: "I have a crowd waiting. {H}.", gang: "I sleep days. {H}, and I pick the car.", biz: "My board is sitting. {H}.",
-    press: "I'm on air. I'll be there at {h}.", envoy: "My day is full. {H} suits us.", met: "I'm at work. I could come at {h}.",
+    vp: "I have people in my office. Give me until {h}.", staff: "I'm in the middle of something. I'll be there at {h}, {s}.", sen: "We're voting until {h}. I'll come after that.",
+    gov: "I'm in my own capital. I can be there at {h}.", rival: "I've got a crowd waiting for me. How about {h}?", gang: "I don't do mornings. I can come at {h}, in my own car.", biz: "I'm in a board meeting. I can be there at {h}.",
+    press: "I'm on air. I'll be there at {h}.", envoy: "I'm booked up today, but I can do {h}.", met: "I'm at work. I could come at {h}.",
   };
   const NO = {
     first: { all: "You took office this morning. Ask me again once you've done something." },
     danger: { all: "There's shooting at your gate. I'm not driving into that.", staff: "They won't let me through the gate, {s}." },
     vote: { all: "They vote on you in {d}. I can't be seen in that room.", vp: "They vote on you in {d}. If I walk in there, I'm part of it." },
-    war: { all: "We are at war. Send your surrender and I'll read it." },
+    war: { all: "We're at war. If you want to surrender, then we can talk." },
     trap: { all: "{who} went in there and didn't walk out. No.", gang: "{who} walked in there and never walked out. You think I'm stupid?" },
-    deed: { all: "I read what happened to {dead}. I'm not coming.", gang: "You had {dead} taken care of. I'm next? No.", press: "I wrote the story about {dead}. I'm not walking in there.", envoy: "My government has read about {dead}." },
-    afraid: { all: "I don't think I'd be coming home after that meeting.", gang: "I walk in there, your people put me in a car. No.", press: "The last thing I'll do is walk into that building alone." },
-    numbers: { all: "You're at {n} percent. I'm not standing next to that.", biz: "You're at {n} percent. My shareholders would eat me." },
+    deed: { all: "I read what happened to {dead}. I'm not coming.", gang: "You had {dead} taken care of. I'm next? No.", press: "I wrote the story about {dead}. I'm not walking in there.", envoy: "We heard what happened to {dead}. I'm not coming." },
+    afraid: { all: "I don't think I'd be coming home after that meeting.", gang: "If I walk in there, your people are going to arrest me. No.", press: "There's no way I'm walking into that building alone." },
+    numbers: { all: "You're at {n} percent. I'm not standing next to that.", biz: "You're at {n} percent. My shareholders would kill me." },
     threat: { all: "You threatened me. We're done talking." },
-    waited: { all: "I sat in your hallway once. I won't do it again." },
+    waited: { all: "Last time you left me sitting in the hallway. I'm not doing that again." },
     broke: { all: "You gave me your word and you broke it." },
-    refused: { all: "I asked you for one thing and you said no. So: no." },
+    refused: { all: "I asked you for one thing and you said no. So I'm saying no too." },
     scene: { all: "Last time I left that room I felt sick. No." },
-    hate: { all: "I have nothing to say to you.", vp: "No. Ask somebody who still believes in you.", staff: "I do my job. I don't have to sit with you.", sen: "My people want you gone. What would I tell them?",
-      gov: "My state didn't vote for you and neither did I.", rival: "I'll see you at the vote. Not before.", gang: "You're no friend of mine. Lose this number.", biz: "You've cost me enough already.",
-      press: "I have my story. I don't need you for it.", envoy: "My government has nothing to say to you.", met: "I don't want anything to do with you." },
-    asked: { all: "I gave you my answer already.", crowd: "You heard me. Come out here." },
+    hate: { all: "I have nothing to say to you.", vp: "No. Ask somebody who still likes you.", staff: "I do my job. I don't have to sit with you.", sen: "My people want you gone. What would I tell them?",
+      gov: "My state didn't vote for you and neither did I.", rival: "You'll see me when we vote. Not before.", gang: "You're not my friend. Don't call me again.", biz: "You've already cost me enough.",
+      press: "I have my story. I don't need you for it.", envoy: "We have nothing to talk about.", met: "I don't want anything to do with you." },
+    asked: { all: "I already gave you my answer.", crowd: "You heard me. You come out here." },
     crowd: { all: "Come out here and say it to all of us." },
   };
   const WHY = { deed: "What happened to others was cited", danger: "Shots were reported near the gate", vote: "Congress is about to vote on removing the President", war: "The two countries are at war", trap: "Others were detained in that office",
     afraid: "Fears of being detained were cited", numbers: "The President's approval was cited", first: "The President had held the office for one morning", threat: "Threats by the President were cited", waited: "", broke: "A broken promise was cited", refused: "", scene: "", hate: "" };
-  const SENDS = { gang: { title: "Lieutenant", line: "I don't go to your house. My cousin will hear you out." }, biz: { title: "Company lawyer", line: "I'll send my lawyer. She speaks for me." },
+  const SENDS = { gang: { title: "Lieutenant", line: "I'm not going to your house. I'll send my cousin, talk to him." }, biz: { title: "Company lawyer", line: "I'll send my lawyer. She speaks for me." },
     envoy: { title: "Embassy counsellor", line: "I'm not available. My deputy will come." }, sen: { title: "Senate aide", line: "I can't come myself. My chief aide will." }, gov: { title: "Lieutenant Governor", line: "I'll send my lieutenant governor." },
     rival: { title: "Campaign manager", line: "You can talk to my campaign manager." } };
   function fill(t, W, o) {
@@ -422,19 +422,19 @@
     const T = function (id, label, line, o) { return Object.assign({ id: id, label: label, line: line }, o || {}); };
     if (P.kind === "envoy") {
       if (W.enemy === P.org) return T("peace", "Offer peace", "Say you'll stop shooting, and I'll come.");
-      return W.treasury >= 20000 ? T("aid", "Give $20,000", "Bring something to the table and I'll sit at it.", { cost: 20000 }) : null;
+      return W.treasury >= 20000 ? T("aid", "Give $20,000", "Give me a reason to come and I'll come.", { cost: 20000 }) : null;
     }
     if (P.kind === "gang") {
       const h = held(P.org);
-      if (h) return T("release", "Free " + surname(h.name), "You're holding " + surname(h.name) + ". He walks, I come.", { sid: h.sid });
+      if (h) return T("release", "Free " + surname(h.name), "You're holding " + surname(h.name) + ". Let him go and I'll come.", { sid: h.sid });
       return T("word", "Promise safety", "Give me your word I walk out again.");
     }
     if (P.kind === "crowd") return T("word", "Promise safety", "Give me your word I walk out again.");
-    if (P.kind === "sen") return W.treasury >= 20000 ? T("state", "Give $20,000", "My state needs a bridge. Then we can talk.", { cost: 20000 }) : null;
-    if (P.kind === "gov") return W.treasury >= 25000 ? T("state", "Give $25,000", "Send my state its money first.", { cost: 25000 }) : null;
+    if (P.kind === "sen") return W.treasury >= 20000 ? T("state", "Give $20,000", "My state needs money for a bridge. Do that and we can talk.", { cost: 20000 }) : null;
+    if (P.kind === "gov") return W.treasury >= 25000 ? T("state", "Give $25,000", "Send my state the money you owe us first.", { cost: 25000 }) : null;
     if (P.kind === "rival") return T("cameras", "Allow cameras", "Only with cameras in the room when I walk in.");
-    if (P.kind === "biz") return T("tax", "Lower tax", "If this is about taxes going down, I'm free.");
-    if (P.kind === "press") return T("cameras", "Allow recording", "On the record, or I stay here.");
+    if (P.kind === "biz") return T("tax", "Lower tax", "If this is about cutting taxes, I'll make time.");
+    if (P.kind === "press") return T("cameras", "Allow recording", "Only if it's on the record.");
     if (P.kind === "met") return (g.cash || 0) >= 500 ? T("cash", "Pay $500", "I'd lose a day's pay.", { cost: 500, own: true }) : null;
     return T("about", "Reassure", "Is this about my job? Tell me you still need me.");
   }
@@ -501,7 +501,7 @@
 
     function later(h, morning) {
       const wait = morning ? ((h - W.hour + 24) % 24) : h - W.hour;
-      return out("later", "busy", morning ? "It's the middle of the night. Eight tomorrow." : fill(lineOf(LATER, P.kind)[0], W, { at: h % 24 }), { at: h % 24, etaSecs: Math.max(30, wait / 24 * daySecs()) });
+      return out("later", "busy", morning ? "It's the middle of the night. How about eight tomorrow?" : fill(lineOf(LATER, P.kind)[0], W, { at: h % 24 }), { at: h % 24, etaSecs: Math.max(30, wait / 24 * daySecs()) });
     }
   }
   function stateKey(L, F, W) { return Math.round(L / 6) + ":" + Math.round(F / 10) + ":" + (W.danger ? 1 : 0) + ":" + (W.impeachIn != null ? 1 : 0) + ":" + Math.round(W.approval / 8); }
@@ -696,9 +696,9 @@
   }
   const SAY = [{ id: "say", label: "Speak" }];
   const REPLY = {
-    yes: { vp: "Leave it with me.", staff: "Yes, {s}.", sen: "You'll have it.", gov: "I can do that.", rival: "For a week. Not longer.", gang: "Done. Now we're even.", biz: "Consider it done.", press: "All right. I'll listen.", envoy: "My government will agree.", met: "I'll do it." },
-    no: { vp: "No. Not with my name on it.", staff: "I can't do that, {s}.", sen: "I'd lose my seat.", gov: "My state won't have it.", rival: "Why would I save you?", gang: "That's not how this works.", biz: "It's bad business.", press: "That's not what I do.", envoy: "That is not possible.", met: "I'd rather not." },
-    counter: { sen: "Then my state gets something too.", gov: "Then my state gets something too.", gang: "It costs.", biz: "What do I get?", press: "Then I get the next story first.", envoy: "And what do we get?", rival: "What do I get?", met: "Is there something in it for me?", vp: "Then I want a real job here, not a chair.", staff: "I'd need to know you have my back, {s}." },
+    yes: { vp: "I'll take care of it.", staff: "Yes, {s}.", sen: "You'll have it.", gov: "I can do that.", rival: "Okay, but just for a week.", gang: "Done. Now we're even.", biz: "Consider it done.", press: "All right. I'll listen.", envoy: "I think I can get my government to agree to that.", met: "I'll do it." },
+    no: { vp: "No. I'm not putting my name on that.", staff: "I can't do that, {s}.", sen: "I'd lose my seat.", gov: "My voters would never go for that.", rival: "Why would I save you?", gang: "That's not how this works.", biz: "It's bad business.", press: "That's not what I do.", envoy: "I'm afraid that's not possible.", met: "I'd rather not." },
+    counter: { sen: "What does my state get out of it?", gov: "What does my state get out of it?", gang: "It costs.", biz: "What do I get?", press: "Then I want the next big story before anyone else.", envoy: "And what do we get?", rival: "What do I get?", met: "Is there something in it for me?", vp: "Then I want a real job here, not just a title.", staff: "I'd need to know you have my back, {s}." },
   };
   function sayAs(T, P, W) { return fill(T[P.kind] || T.staff, W); }
 
@@ -749,7 +749,7 @@
       if (!r.ok) return after(r.line || "You can't, can you?");
       return after(run(k, P, W, v, m));
     }
-    if (c === "c:no") { m.like = clamp(m.like - 3, -80, 60); return after("Then we both wasted a trip."); }
+    if (c === "c:no") { m.like = clamp(m.like - 3, -80, 60); return after("Then this was a waste of time for both of us."); }
     if (c.indexOf("o:") === 0) return after(offer(c.slice(2), P, W, v, m, ped));
     if (c === "l:threat") {
       const T = ped || { kind: "person", _desc: 1, name: P.name, title: P.title, notable: P.notable };
@@ -759,7 +759,7 @@
       if (P.role && PS() && PS().nudge) PS().nudge(P.role, -14);
       const F = fear(whoIs(v), W);
       if (F >= 45) { m.owes = clamp(m.owes + 1, 0, 3); return after("I hear you. What do you want?"); }
-      return after(P.kind === "gang" ? "You just threatened me in your own house." : out ? "You'll be reading about this." : P.role ? "I work for you, " + sir() + ". You don't have to talk to me like that." : "I'll remember you said that.", {});
+      return after(P.kind === "gang" ? "Did you just threaten me?" : out ? "I'm putting this in my story." : P.role ? "I work for you, " + sir() + ". You don't have to talk to me like that." : "I'm not going to forget you said that.", {});
     }
     if (c === "l:resign") return resign(P, W, v, m);
     if (c === "l:detain") return detain(P, W, v, m, ped);
@@ -799,21 +799,21 @@
     if (k === "back") { feel({ all: 1.2 }); news("back", (P.title && P.kind !== "met" && P.kind !== "biz" ? P.title + " " : "") + P.name + " stands with the President", ""); }
     if (k === "street" || k === "truce") feel({ all: 1.4 });
     if (k === "quiet") { feel({ all: 0.6 }); if (CBZ.cityGangAddStanding) safe(function () { CBZ.cityGangAddStanding(P.org, 10); }); }
-    if (k === "name") return safe(function () { return Pz().bureauIntel(true); }, false) ? (function (q) { return q.den.charAt(0).toUpperCase() + q.den.slice(1); })(Pz().cellPlace()) + ". That's where your bombers sleep." : "Nobody worth your time this week.";
-    if (k === "fund" && h && h.rec) { const n = 15000 + Math.round(like(whoIs(v), W) / 10) * 2500; h.rec.treasury = (h.rec.treasury || 0) + n; m.owes = 0; return money(n) + ". You'll remember who sent it."; }
+    if (k === "name") return safe(function () { return Pz().bureauIntel(true); }, false) ? (function (q) { return q.den.charAt(0).toUpperCase() + q.den.slice(1); })(Pz().cellPlace()) + ". That's where the bombers are hiding." : "Nothing you'd care about this week.";
+    if (k === "fund" && h && h.rec) { const n = 15000 + Math.round(like(whoIs(v), W) / 10) * 2500; h.rec.treasury = (h.rec.treasury || 0) + n; m.owes = 0; return money(n) + ". Just remember who helped you out."; }
     if (k === "bury") feel({ scandal: -6 });
     if (k === "fair") feel({ scandal: -2, all: 0.4 });
     if (k === "trade" && h) { safe(function () { CBZ.relations.event(h.id, P.org, "trade", 12); }); news("trade", shortName(P.org) + " and the President agree a trade deal", ""); }
     if (k === "peace") { const r = safe(function () { return CBZ.warroom.peace(); }, null); if (!r || !r.ok) return (r && r.why) || "My government says no."; }
     if (k === "word") {
       const A = safe(function () { return Pol().angriest(); }, null);
-      return W.approval < 35 ? "That you should go. Sorry. You asked." : A && A.anger > 60 ? "The " + String(A.name).toLowerCase() + " hate you. The rest are tired." : "That you're all right. That it could be worse.";
+      return W.approval < 35 ? "They want you gone. Sorry, but you asked." : A && A.anger > 60 ? "The " + String(A.name).toLowerCase() + " hate you. Everybody else is just tired of all this." : "Most people think you're doing okay.";
     }
     return sayAs(REPLY.yes, P, W);
   }
   function offer(k, P, W, v, m, ped) {
     const h = seat(), rec = h && h.rec, S = PS();
-    if (k === "pardon") { const x = held(P.org), r = x ? safe(function () { return Pol().pardon(x.sid); }, null) : null; if (!r || !r.ok) return "You can't even do that."; m.like += 22; m.owes++; return "He walks today? Then I owe you one."; }
+    if (k === "pardon") { const x = held(P.org), r = x ? safe(function () { return Pol().pardon(x.sid); }, null) : null; if (!r || !r.ok) return "You can't even do that."; m.like += 22; m.owes++; return "You'll let him go today? Then I owe you one."; }
     if (k === "money") {
       const c = v.sum, T = CBZ.terms, B = T && T.of(ped), n = c && +c.n || 0; if (!c || !B) return "With what money?"; v.sum = null;
       const no = T.why([c], T.you(), B); if (no) return no.who && no.who.you ? "You don't have that, " + sir() + "." : no.line;
@@ -824,22 +824,22 @@
       if (c.x === "treasury" || n >= 5000) safe(function () { Pol().act("bribe", { target: ped || { kind: "person", _desc: 1, name: P.name, title: P.title, notable: P.notable }, by: "self" }); });
       m.like = clamp(m.like + 18 * w, -80, 60); if (w >= 0.4) m.owes = clamp(m.owes + 1, 0, 3);
       if (P.role && S && S.nudge) S.nudge(P.role, Math.round(10 * w));
-      return P.kind === "met" ? "That's a lot of money. Thank you." : w < 0.2 ? "Keep your change." : "We never talked about this.";
+      return P.kind === "met" ? "That's a lot of money. Thank you." : w < 0.2 ? "I don't want your money." : "Okay. We never had this conversation.";
     }
     if (k === "job") {
       const role = v.post && safe(function () { return S.vacant(v.post); }, false) ? v.post : v.post ? null : vacancy();
-      if (!role || !S || !S.appoint) return "There's no such chair.";
+      if (!role || !S || !S.appoint) return "That job doesn't exist.";
       if (like(whoIs(v), W) < 38) return "Work for you? No.";
       const r = S.appoint(role, { name: P.name, gender: P.gender, sid: P.sid, ideology: P.ideology || null, trait: like(whoIs(v), W) >= 70 ? "loyal" : "able" });
-      if (!r || !r.ok) return (r && r.why) || "That chair is taken.";
+      if (!r || !r.ok) return (r && r.why) || "Somebody already has that job.";
       v.leaves = true;
-      return r.rejected ? "The Senate won't have me. You tried." : "I'll take it. When do I start?";
+      return r.rejected ? "The Senate voted me down. Thanks for trying." : "I'll take it. When do I start?";
     }
     // thanks, or more say for your own people
     if (P.role && S && S.nudge) { S.nudge(P.role, m.say === W.day ? 0 : 8); m.say = W.day; return "Thank you, " + sir() + ". I mean it."; }
     safe(function () { Pol().act("praise", { target: ped || { kind: "person", _desc: 1, name: P.name, title: P.title, notable: P.notable }, by: "self", quiet: P.notable < 0.6 }); });
     m.like = clamp(m.like + 7, -80, 60);
-    return P.kind === "gang" ? "Keep my name out of your mouth." : "That's good of you.";
+    return P.kind === "gang" ? "Don't you dare talk about me." : "That's nice of you to say.";
   }
   function resign(P, W, v, m) {
     const S = PS();
@@ -855,7 +855,7 @@
       news("resign", (P.title ? P.title + " " : "") + P.name + " resigns after meeting the President", "No reason was given");
       safe(function () { const C = Pz().politicsStore().congress, x = C && C.members.filter(function (q) { return q.sid === T; })[0]; if (x && x.status === "sitting") { x.status = "resigned"; C.seats[x.party] = Math.max(0, C.seats[x.party] - 1); C.vacant++; } });
       wrong(v.id, "scene", 40, 20);
-      return { line: "You'll have the letter in the morning.", end: true, how: "resigned" };
+      return { line: "Fine. You'll have my resignation in the morning.", end: true, how: "resigned" };
     }
     wrong(v.id, "scene", 14, 0);
     news("defy", P.name + " refuses to resign", "The President asked in private");
@@ -868,16 +868,16 @@
     const r = ped ? safe(function () { return Pol().order("ss", "detain", ped); }, null) : null;
     if (!r || !r.ok) {
       wrong(v.id, "threat", 30, 25);
-      if (P.notable >= 0.6 && P.kind !== "gang") news("defy", "Agents refuse to detain " + P.name + " at the Mansion", "");
+      if (P.notable >= 0.6 && P.kind !== "gang") news("defy", "Agents refuse to detain " + P.name + " at the White House", "");
       return { line: "I'm leaving. Don't call me again.", agent: (r && r.line) || "No, " + sir() + ".", end: true, how: "stormed" };
     }
     return { line: P.kind === "gang" ? "I knew it." : "You can't do this. You can't!", agent: r.line, end: true, how: "detained" };
   }
   function bye(P, W, v) {
-    if (v.leaves) return "I'll get to it.";
-    if (P.kind === "crowd") return v.heard ? "I'll tell them you listened. That's not a yes." : "That's what I tell them? Nothing?";
+    if (v.leaves) return "Yes, sir. I'll get right on it.";
+    if (P.kind === "crowd") return v.heard ? "I'll tell them you listened. I can't promise it'll change anything." : "So I'm supposed to go back out there and tell them nothing?";
     const L = like(whoIs(v), W);
-    return P.role ? "Yes, " + sir() + "." : L >= 55 ? "Good to see you. Really." : L >= 35 ? "We'll see." : "I know the way out.";
+    return P.role ? "Yes, " + sir() + "." : L >= 55 ? "Good to see you. Really." : L >= 35 ? "We'll see." : "I'll see myself out.";
   }
   const m0 = function (v) { return mem(v.id); };
   // what he says as he stops in front of you
@@ -887,16 +887,16 @@
     if (P.kind === "adviser") return CBZ.presPhone.briefing(v.id)?.line || "You wanted to see me?";
     if (P.kind === "state" && ST()) return ST().hello(v);
     if (v.sub) return "I speak for " + surname(P.boss) + ". Go ahead.";
-    if (P.kind === "vp") return (PS() && PS().vpOpinion ? PS().vpOpinion() : "") || "You wanted me.";
-    if (v.kept) return "I've been sitting out there a while.";
+    if (P.kind === "vp") return (PS() && PS().vpOpinion ? PS().vpOpinion() : "") || "You asked for me?";
+    if (v.kept) return "I've been waiting out there a long time.";
     if (P.role) return L < 35 ? "Yes?" : "You wanted to see me, " + sir() + ".";
-    if (P.kind === "crowd") { v.heard = true; m0(v).like = clamp(m0(v).like + 4, -80, 60); return (P.souls > 1 ? "There are " + P.souls + " of us out there. " : "They sent me in. ") + (P.ask || "You know what we want."); }
+    if (P.kind === "crowd") { v.heard = true; m0(v).like = clamp(m0(v).like + 4, -80, 60); return (P.souls > 1 ? "There are " + P.souls + " of us out there. " : "They picked me to come talk to you. ") + (P.ask || "You know what we want, right?"); }
     if (P.kind === "gang") return L < 45 ? "You've got five minutes." : "Nice house. What do you need?";
     if (P.kind === "press") return "Is this on the record?";
-    if (P.kind === "envoy") return L < 40 ? "My government is not happy with you." : "My government sends its regards.";
-    if (P.kind === "rival") return "So this is the room. What do you want?";
-    if (P.kind === "met") return "I've never been in here. What is it?";
-    return L < 40 ? "You have my attention. Not my support." : "Good to see you. What can I do?";
+    if (P.kind === "envoy") return L < 40 ? "My government is not happy with you." : "It's good to finally sit down with you.";
+    if (P.kind === "rival") return "So this is the Oval Office, huh? What do you want?";
+    if (P.kind === "met") return "I can't believe I'm in here. What did you want to talk about?";
+    return L < 40 ? "I'll listen, but I'm not promising you my support." : "Good to see you. What can I do?";
   }
 
   // THE CONVERSATION: he speaks, and you say what you want to him (city/sayline.js). A question of HIS has Accept and Reject under it
@@ -990,7 +990,7 @@
       if (P.kind === "gang" && CBZ.cityGangAddStanding) safe(function () { CBZ.cityGangAddStanding(P.org, broke ? -45 : -30); });
       if (P.kind === "envoy" && seat() && CBZ.relations && CBZ.relations.event) safe(function () { CBZ.relations.event(seat().id, P.org, "insult", 35); });
     } else if (how === "done" || how === "silent") {
-      if (v.cameras) { news("meet", "President meets " + P.name + " at the Mansion", "They spoke on camera"); feel({ all: 0.5 }); }
+      if (v.cameras) { news("meet", "President meets " + P.name + " at the White House", "They spoke on camera"); feel({ all: 0.5 }); }
       m.like = clamp(m.like + 1, -80, 60);
     }
     emit("meeting", { phase: "ended", id: v.id, name: name, how: how, text: name + ": " + how });
@@ -1012,12 +1012,12 @@
       if (P.role && PS() && PS().nudge) PS().nudge(P.role, -14);
       const target = { kind: "person", _desc: 1, name: P.name, title: P.title, notable: P.notable };
       const out = threatened(P, null, target);
-      if (P.kind === "press") return "That was on the record, President.";
+      if (P.kind === "press") return "You know that was on the record, right?";
       if (P.kind === "crowd") return "I'm putting you on speaker. Let them all hear it.";
       if (friendly) return "I stood up for you. I won't make that mistake again.";
       if (fear(P, world()) >= 45) return "All right. Just leave my family out of this.";
       if (P.role) return "I work for you, sir. You don't have to talk to me like that.";
-      return out ? "I hope you like the front page." : "My lawyer will be in touch.";
+      return out ? "Great. That's going on the front page." : "My lawyer will be in touch.";
     },
     memory: function (id) { return id ? Object.assign({}, mem(id)) : M(); },
     trapped: trapped,

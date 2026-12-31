@@ -17,7 +17,7 @@
      • DISMISS IS ON THE PERSON. Q on the General / Director / Commissioner
        at the Situation Room table, on the press secretary, on the Chief of
        Staff: Order, "Fire". Two lines over heads ("You're done, Brandt." /
-       "You'll regret this, sir.") and he walks. Anyone not in the room
+       "You're making a big mistake, sir.") and he walks. Anyone not in the room
        (the Treasury Secretary has no body): the phone's Calls contact, from
        the pocket or from the desk phone's Dial, "I need your resignation".
      • IT COSTS SOMETHING, BY WHO IT IS:
@@ -196,18 +196,18 @@
   // ================================================================
   const PLAYER_LINES = ["You're done, ", "Clear your desk, "];
   function replyLine(role, loyalty, how) {
-    if (loyalty < 35) return role === "general" ? "You'll regret this, sir." : "You'll regret this.";
-    if (loyalty < 55) return "As you wish.";
-    return how === "phone" ? "You'll have it today, sir." : "It was an honour, sir.";
+    if (loyalty < 35) return role === "general" ? "You're making a big mistake, sir." : "You're making a big mistake.";
+    if (loyalty < 55) return "Fine. I'll pack my things.";
+    return how === "phone" ? "Yes, sir. You'll have my letter today." : "It was an honor, sir.";
   }
   function dismiss(role, opts) {
     opts = opts || {};
     const h = seat();
-    if (!h) return { ok: false, why: "You do not hold the country." };
+    if (!h) return { ok: false, why: "You're not in charge of the country." };
     if (posts().indexOf(role) < 0) return { ok: false, why: "" };
     ensureStaffed();
     const who = person(role);
-    if (!who) return { ok: false, why: "That chair is already empty." };
+    if (!who) return { ok: false, why: "Nobody has that job right now." };
     const s = S(), r = rec(role) || {};
     const loyalty = isFinite(r.loyalty) ? +r.loyalty : 60;
     // THE VICE PRESIDENT WAS ELECTED. He goes for a President he still
@@ -218,7 +218,7 @@
         const PoV = Pol();
         if (PoV && PoV.personLoyalty) PoV.personLoyalty(r, -14);
         if (s.vpNo !== day()) { s.vpNo = day(); scandal(2); emit("act", { verb: "defy", headline: "Vice President " + who.name + " refuses to resign", sub: "The President asked for the letter", news: true, breaking: true, reactions: [] }); }
-        return { ok: false, why: loyalty < 35 ? "I was elected too. You first." : "I was elected too, sir. No." };
+        return { ok: false, why: loyalty < 35 ? "No. I was elected, and you can't fire me." : "I'm sorry, sir, but no. People elected me too." };
       }
     }
     const trait = r.trait || null;
@@ -253,9 +253,9 @@
     if (s.former.length > 12) s.former.shift();
 
     // THE COST
-    const sub = { general: "The army waits for a new commander", bureau: "The Bureau's investigation is shut down", police: "The force is without a chief",
-      treasury: "Markets wait for a new Secretary", press: "The briefing room is empty", chief: "The West Wing is without a Chief of Staff",
-      vp: "The country is without a Vice President", cia: "The Agency waits for a new Director", ss: "The Service waits for a new Director", interior: "The ministry is without a minister" }[role];
+    const sub = { general: "Army left without a commander", bureau: "Bureau investigation shut down", police: "Police left without a chief",
+      treasury: "Treasury left without a Secretary", press: "White House left without a Press Secretary", chief: "White House left without a Chief of Staff",
+      vp: "The country has no Vice President", cia: "CIA left without a Director", ss: "Secret Service left without a Director", interior: "The department has no one in charge" }[role];
     // THE PRICE IS THE ACT (city/politics.js): who he was decides who minds
     act("fire", { target: role === "press" ? { kind: "person", _desc: 1, name: who.name, title: TITLE.press, ideology: r.ideology || "dem", notable: 0.6 } : role,
       by: "self", how: how, sub: sub, name: who.name, title: TITLE[role] });
@@ -393,7 +393,7 @@
   function appoint(role, c) {
     const s = S();
     if (!seat() || !c || !c.name) return { ok: false, why: "" };
-    if (!vacant(role)) return { ok: false, why: "That chair is taken, sir." };
+    if (!vacant(role)) return { ok: false, why: "Somebody already has that job, sir." };
     if (s.nominee && s.nominee.role === role) s.nominee = null;
     if (!senateSays(role, c)) {
       s.retry = s.retry || {};
@@ -488,7 +488,7 @@
       const c = cab();
       for (const role of cabinetRoles()) {
         if (role === "chief" || vacant(role)) continue;
-        if (loyaltyOf(role) < 35) return (c[role].display || c[role].name) + " is unhappy, sir.";
+        if (loyaltyOf(role) < 35) return (c[role].display || c[role].name) + " isn't happy, sir.";
       }
     }
     const Po = Pol();
@@ -544,7 +544,7 @@
     pol.scandal = Math.max(0, before - cut);
     pr.briefs = (pr.briefs | 0) + 1;
     pr.cred = clamp(cred * (before >= 40 ? 0.78 : 0.88), 0.2, 1.2);   // every bad week spends her
-    if (W.press && !withYou) say(W.press, cred < 0.5 ? "They aren't listening any more." : "I'll handle them.", 2.4);
+    if (W.press && !withYou) say(W.press, cred < 0.5 ? "They're not listening to me anymore." : "Don't worry, I'll handle them.", 2.4);
     emit("briefing", { name: pr.name, cut: cut, withPresident: !!withYou,
       headline: withYou ? "The President faces the press" : cred < 0.5 ? "Briefing goes badly for " + pr.name : "White House briefing: " + pr.name + " takes questions",
       sub: cred < 0.5 ? "Reporters aren't buying it" : "\"The President is focused on the country.\"" });
@@ -561,14 +561,14 @@
     s.pressAsked = day();
     let pr = null;
     try {
-      pr = UI.say(p.name, "Press is waiting, sir.", [{ id: "go", label: "Brief" }, { id: "no", label: "Skip" }], { actor: p });
+      pr = UI.say(p.name, "The press is ready for you, sir.", [{ id: "go", label: "Brief" }, { id: "no", label: "Skip" }], { actor: p });
     } catch (e) { pr = null; }
     if (!pr || !pr.then) { brief(false); return true; }
     W.pressAsking = true;
     pr.then(function (c) {
       W.pressAsking = false;
       if (c === "go") { brief(true); say(p, "Keep it short, sir.", 2.4); }
-      else if (c === "no") { if (!polAct("dodge-press", p)) scandal(1); say(p, "They'll write it anyway.", 2.4); }
+      else if (c === "no") { if (!polAct("dodge-press", p)) scandal(1); say(p, "They're going to run the story either way, sir.", 2.4); }
       else brief(false);
     });
     return true;
@@ -615,7 +615,7 @@
       return { topic: "the gate shooting", line: "Mr. President! Police opened fire on citizens outside your own gate. Do you have blood on your hands?" };
     }
     if (PP && PP.recentGateForce && PP.recentGateForce() === "gas") {
-      return { topic: "the tear gas", line: "Mr. President! Why did you tear-gas unarmed protesters in front of the Executive Mansion?" };
+      return { topic: "the tear gas", line: "Mr. President! Why did you tear-gas unarmed protesters in front of the White House?" };
     }
     if (foe) return { topic: "the war", line: "Mr. President! How many more body bags before you end this war?" };
     if (C && C.pressQ) return { topic: C.title, line: C.pressQ };
@@ -687,12 +687,12 @@
   //  THE DAY
   // ================================================================
   const CRITIC = {
-    general: ["He has never worn a uniform and it shows.", "I told him the truth. That's why I'm gone."],
-    bureau: ["We were close. Ask him why he stopped us.", "Some files don't stay closed."],
-    police: ["Watch the crime numbers this month.", "He wanted headlines, not police."],
-    treasury: ["Ask him where the money goes.", "The books don't lie. He does."],
-    press: ["I stood at that podium and said what I was told.", "I know what gets said in that building."],
-    chief: ["Nobody tells him no and keeps their job.", "I ran that building. He runs it into the ground."],
+    general: ["He has never worn a uniform and it shows.", "I told the President the truth, and I got fired for it."],
+    bureau: ["We were close to finding something. Ask the President why we were shut down.", "This is going to come out one way or another."],
+    police: ["Crime's going to go up, and that's on the President.", "The President cares more about headlines than public safety."],
+    treasury: ["Somebody should ask where all that money's going.", "The numbers coming out of the White House aren't true."],
+    press: ["I got up there every day and said things I knew weren't true.", "You wouldn't believe the things they say behind closed doors."],
+    chief: ["If you disagree with the President, you're out.", "That White House is a mess. I couldn't fix it."],
   };
   function formerActs(d) {
     const s = S(), f = s.former || [];
@@ -713,12 +713,12 @@
       if (F.leak || (F.grudge >= 70 && r < 0.4)) {
         F.leak = false;
         scandal(5); shock(-1);
-        emit("former", { kind: "leak", name: F.name, office: F.office, headline: "Former " + who + " leaks to the press", text: "They'll print what I gave them." });
+        emit("former", { kind: "leak", name: F.name, office: F.office, headline: "Former " + who + " leaks to the press", text: "I gave the reporters everything." });
       } else if (F.grudge >= 60 && r < 0.6 && CBZ.dissent && CBZ.dissent.stage && CBZ.dissent.stage() >= 1) {
         // the opposition gains a face: his own people take it worst
         const Po = Pol();
         if (Po && Po.event) { try { Po.event("defection", { all: -1.5 }); } catch (e) {} }
-        emit("former", { kind: "opposition", name: F.name, office: F.office, headline: F.name + " joins the opposition", text: "I'm with the people in the street now." });
+        emit("former", { kind: "opposition", name: F.name, office: F.office, headline: F.name + " joins the opposition", text: "I'm joining the protests." });
       } else {
         const L = CRITIC[F.role] || CRITIC.chief;
         shock(-0.5);
@@ -924,11 +924,11 @@
     if (loyaltyOf(role) < 40) return "Everything's fine, sir.";                       // he will not tell you
     let low = null, lv = 45;
     for (const k of cabinetRoles()) { if (k === role || vacant(k)) continue; const l = loyaltyOf(k); if (l < lv) { lv = l; low = k; } }
-    if (low) return (c[low] && (c[low].display || c[low].name)) + (lv < 25 ? " would sell you tonight." : " is not with you any more.");
+    if (low) return (c[low] && (c[low].display || c[low].name)) + (lv < 25 ? " would turn on you in a second, sir." : " isn't really on your side anymore, sir.");
     const L = Po && Po.chiefLine ? Po.chiefLine() : "";
     if (L) return L;
     const h = seat(), ap = h && h.rec ? Math.round(+h.rec.approval || 0) : 50;
-    return ap < 40 ? "They're loyal, sir. The country isn't." : "They're with you, sir. All of them.";
+    return ap < 40 ? "The cabinet's behind you, sir. The voters aren't." : "Everybody's behind you, sir.";
   }
 
   // THE CHIEF: E is the day in one sentence; with names in hand, E is the
@@ -953,7 +953,7 @@
       label: "Listen", canShow: function () { return W.chief === p && !!seat() && !nm(); },
       onSelect: function () {
         const O = CBZ.presidentOffice;
-        let line = chiefWarning() || "Nothing that can't wait, sir.";
+        let line = chiefWarning() || "Nothing urgent, sir.";
         if (!chiefWarning() && O && O.dayLine) { try { line = O.dayLine() || line; } catch (e) {} }
         say(p, line, Math.min(5, 2 + line.length * 0.04));
       } });
@@ -1284,22 +1284,22 @@
     const foe = (function () { try { return CBZ.warroom && CBZ.warroom.enemy ? CBZ.warroom.enemy() : null; } catch (e) { return null; } })();
     const stage = (function () { try { return CBZ.dissent ? CBZ.dissent.stage() | 0 : 0; } catch (e) { return 0; } })();
     const bill = (function () { try { return Pol().bills().filter(function (b) { return b.state === "desk"; })[0] || null; } catch (e) { return null; } })();
-    if (l < 30) return st.impeachDay != null ? "They asked me if I was ready. I said yes." : ap < 40 ? "People ask me what I'd do in your chair. A lot of people." : "Do you want my opinion, or my signature?";
-    if (st.impeachDay != null) return l >= 60 ? "I've been on the phone all night. We're short, but not by much." : "I've counted the votes. You should count them too.";
-    if (foe) return left ? "End it, " + sir + ". Every day of this war costs us a city." : "Don't stop now. If you stop now they died for nothing.";
-    if (stage >= 2) return left ? "Talk to them, " + sir + ". Don't send soldiers." : "Clear the street before it clears us.";
-    if (sc >= 40) return "Tell them the truth once. It will hurt less than this.";
-    if (bill) return (bill.sponsor === "D") === left ? "Sign the " + bill.name.replace(/ Act$/, "") + " bill. It's a good one." : "That " + bill.name.replace(/ Act$/, "") + " bill is poison. Veto it.";
-    if (h.rec && (h.rec.treasury || 0) < 20000) return left ? "We're broke. Tax the ones who can pay." : "We're broke. Cut something, today.";
-    if (ap < 40) return l < 50 ? "You're at " + ap + ". I read the same papers you do." : "You're at " + ap + ". Let me go out there and talk to people.";
-    if ((S().vpUsed == null ? 99 : day() - S().vpUsed) > 4) return "Give me something to do, " + sir + ". I didn't run to sit here.";
-    return left ? "Quiet week. We should spend it on the people who voted for us." : "Quiet week. Good. Keep it that way.";
+    if (l < 30) return st.impeachDay != null ? "They asked me if I'd be ready to take over. I said yes." : ap < 40 ? "A lot of people are asking me what I'd do if I were President." : "Do you actually want my opinion, or do you just want me to agree with you?";
+    if (st.impeachDay != null) return l >= 60 ? "I've been calling senators all night. We don't have the votes yet, but we're close." : "I've counted the votes in Congress. It doesn't look good for you.";
+    if (foe) return left ? "End it, " + sir + ". We're losing people every day in this war, and voters blame us." : "Don't stop now. We've come too far to pull out.";
+    if (stage >= 2) return left ? "Talk to them, " + sir + ". Please don't send in soldiers." : "You need to clear those protesters out before this gets out of hand.";
+    if (sc >= 40) return "Just come clean about it. It'll hurt less than letting this drag on.";
+    if (bill) return (bill.sponsor === "D") === left ? "Sign the " + bill.name.replace(/ Act$/, "") + " bill. It's a good one." : "That " + bill.name.replace(/ Act$/, "") + " bill is terrible. You should veto it.";
+    if (h.rec && (h.rec.treasury || 0) < 20000) return left ? "We're broke. I'd raise taxes on the rich." : "We're broke. We need to cut spending.";
+    if (ap < 40) return l < 50 ? "You're at " + ap + " in the polls. That's a real problem." : "You're at " + ap + " in the polls. Let me go out there and talk to people, I think I can help.";
+    if ((S().vpUsed == null ? 99 : day() - S().vpUsed) > 4) return "Give me something to do, " + sir + ". I'm going crazy just sitting here.";
+    return left ? "It's been a quiet week. We should use it to do something for the people who voted for us." : "It's been a quiet week. I'll take it.";
   }
   // WORK FOR HIM: he goes out and does it, and comes back with what happened
   const VPJOB = {
-    speak: { line: "I'll take the cameras this afternoon.", ok: "They listened. It went well, sir.", bad: "I answered what they asked me." },
-    hill: { line: "I still have friends in that building.", ok: "Some of them moved. Not all.", bad: "We talked. Mostly about you." },
-    street: { line: "Then I'll go out there myself.", ok: "They shouted at me for an hour. Then they went home.", bad: "They cheered. You wouldn't have liked it." },
+    speak: { line: "Sure, I'll do some interviews this afternoon.", ok: "The interviews went really well, sir.", bad: "That didn't go well. They asked me some tough questions and I didn't have good answers." },
+    hill: { line: "Sure. I've still got friends in Congress.", ok: "I got some of them to come around, but not all of them.", bad: "It didn't work. They mostly wanted to complain about you." },
+    street: { line: "Okay, I'll go out there and talk to them.", ok: "They yelled at me for an hour, but I think it helped. Most of them went home.", bad: "They actually cheered for me. They want me to run against you." },
   };
   function vpTask(k) {
     const s = S();
@@ -1320,7 +1320,7 @@
     const C = (function () { try { return Pz().politicsStore().congress; } catch (e) { return null; } })();
     if (t.k === "speak") {
       ev(mine ? { all: 1.3, scandal: -3 } : { all: -1, scandal: 2 });
-      hl(mine ? "Vice President " + who.name + " defends the President" : "Vice President " + who.name + ": \"I told him it was a mistake\"", mine ? "\"He is doing the job\"" : "The Mansion had no comment");
+      hl(mine ? "Vice President " + who.name + " defends the President" : "Vice President " + who.name + ": \"I told him it was a mistake\"", mine ? "\"He is doing the job\"" : "The White House declined to comment");
     } else if (t.k === "hill") {
       if (Po && Po.act && mine) ["R", "D"].forEach(function (p) { try { Po.act("praise", { target: p, by: "self", quiet: true, scale: 0.9 }); } catch (e) {} });
       if (C) C.impeach = clamp((C.impeach || 0) + (mine ? -16 : 12), 0, 100);
@@ -1329,7 +1329,7 @@
       ev(mine ? { all: 1.6 } : { all: -0.8 });
       hl(mine ? "Vice President " + who.name + " walks out to the protesters" : "Vice President " + who.name + " marches with the protesters", "");
     }
-    const line = t.gate === 1 ? "They let me finish. It won't hold unless you say something yourself." : mine ? VPJOB[t.k].ok : VPJOB[t.k].bad;
+    const line = t.gate === 1 ? "They heard me out, but you need to say something yourself or it won't last." : mine ? VPJOB[t.k].ok : VPJOB[t.k].bad;
     if (CBZ.cityPhoneNotify) { try { CBZ.cityPhoneNotify({ app: "messages", from: who.name, text: line }); } catch (e) {} }
   }
   // HIS LOYALTY TURNS. A President who is winning keeps him; one who is
@@ -1361,7 +1361,7 @@
       emit("act", { verb: "defy", headline: "Vice President " + who.name + " is counting votes", sub: "Members of Congress say he called them himself", news: true, breaking: true, reactions: [] });
     } else {
       scandal(4); shock(-0.8);
-      emit("act", { verb: "leak", headline: "Mansion leak traced to the Vice President's office", sub: "Staff were told to say nothing", news: true, breaking: false, reactions: [] });
+      emit("act", { verb: "leak", headline: "White House leak traced to the Vice President's office", sub: "Staff were told to say nothing", news: true, breaking: false, reactions: [] });
     }
   }
 

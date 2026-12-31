@@ -23,6 +23,8 @@ const T = [
   ["tear down your wall and we have peace", "b:wall- | ab:peace"],
   ["shut the border and shoot whoever comes", "b:border shoot =closed"],
   ["Arrest whoever crosses from Rivergate, nobody is shot", "b:border hold rivergate"],
+  ["Arrest anyone crossing from Rivergate, but don't shoot", "b:border hold rivergate"], ["Shoot anyone crossing from Rivergate", "b:border shoot rivergate"], ["Arrest anyone crossing from Rivergate", "b:border hold rivergate"],
+  ["Tear down the wall with Rivergate", "b:wall- rivergate"], ["Build a wall on the border with Rivergate", "b:wall rivergate"],
   ["gas the protesters", "b:crowd gas"],
   ["break up the protest", "b:crowd clear"],
   ["shoot into the crowd", "b:crowd shoot"],

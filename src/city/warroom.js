@@ -209,7 +209,7 @@
     }
     if (id === "republic" && CBZ.presidency && CBZ.presidency.site) {
       const s = CBZ.presidency.site();
-      if (s && isFinite(s.cx)) return { x: s.cx, z: s.cz, name: "the Executive Mansion" };
+      if (s && isFinite(s.cx)) return { x: s.cx, z: s.cz, name: "the White House" };
     }
     return capitalPoint(id);
   }
@@ -723,7 +723,7 @@
     opts = opts || {};
     const T = A(), pl = T && T.payloads[payloadKey];
     const us = opts.nation || nation();
-    if (!us) return { ok: false, why: "You do not hold the country." };
+    if (!us) return { ok: false, why: "You're not in charge of the country." };
     if (!pl) return { ok: false, why: "We can't do that." };
     if (carriersOwned(us, payloadKey) <= 0) return { ok: false, why: line("noCarrier", payloadKey) };
     if (pl.store && count(us, pl.store) <= 0) return { ok: false, why: line("noStore", payloadKey) };
@@ -771,8 +771,8 @@
     if (!id || !pl) return "";
     const hasStore = !pl.store || count(id, pl.store) > 0;
     const hasCarrier = carriersOwned(id, payloadKey) > 0;
-    if (hasStore && !hasCarrier) return payloadKey === "nuke" ? "We have warheads and nothing to carry them, sir." : line("noCarrier", payloadKey);
-    if (!hasStore && hasCarrier && payloadKey === "nuke") return "The bombers are ready. We have no warheads, sir.";
+    if (hasStore && !hasCarrier) return payloadKey === "nuke" ? "We have nuclear warheads but nothing to launch them with, sir." : line("noCarrier", payloadKey);
+    if (!hasStore && hasCarrier && payloadKey === "nuke") return "The bombers are ready, sir, but we don't have any warheads.";
     return "";
   }
 
@@ -844,7 +844,7 @@
       return { ok:true, line:"The " + carrierName + " is rolling." };
     }
     emit("bunker-strike-ordered", payload(tgt, us, { sortie, byPlayer, carrier: carrierName, mops: n, text: nameOf(us) + " sends a B-2 against " + (tgt.label || "a bunker") }));
-    return { ok: true, line: "The B-2 is rolling. " + (n > 1 ? "Two" : "One") + " in the same hole." };
+    return { ok: true, line: "The B-2's taking off now. " + (n > 1 ? "It'll drop two on the same spot." : "It'll drop one bomb.") };
   }
   let _qCheckT = 0;
   function tickLaunchQueue(dt) {
@@ -866,7 +866,7 @@
         LAUNCH_Q.splice(i, 1);
         if (q.storeDef && q.m) q.m[q.storeDef.field] = (q.m[q.storeDef.field] | 0) + q.n;
         if (CBZ.city && CBZ.city.note) {
-          try { CBZ.city.note("Launch aborted — bomber could not clear the apron.", 3.0, { from: "Strategic Command", app: "messages" }); } catch (e) {}
+          try { CBZ.city.note("The strike was called off. The bomber couldn't take off.", 3.0, { from: "Strategic Command", app: "messages" }); } catch (e) {}
         }
       }
     }
@@ -901,7 +901,7 @@
           if (!flight.hits) emit("sortie-cancelled", { sortie, attacker:us, byPlayer });
         },
       });
-      if (!f) return { ok: false, why: "Nothing can get airborne right now, sir." };
+      if (!f) return { ok: false, why: "We can't get anything off the ground right now, sir." };
       res = { line: (jets > 1 ? "Two jets" : "One jet") + " wheels up for " + (tgt.label || "the mark") + "." };
       emit("airstrike-ordered", payload(tgt, us, { sortie, byPlayer: byPlayer, jets: jets, bombs: jets * pl.each, text: nameOf(us) + " orders an airstrike on " + (tgt.label || "a target") }));
     } else {
@@ -936,17 +936,17 @@
   }
   function canWar(opts) {
     const us = nation(), pw = PW();
-    if (!us) return { ok: false, why: "You do not hold the country." };
-    if (!pw || !pw.declareWar) return { ok: false, why: "The army is not answering." };
+    if (!us) return { ok: false, why: "You're not in charge of the country." };
+    if (!pw || !pw.declareWar) return { ok: false, why: "The army isn't answering." };
     const cur = enemyOf(us);
-    if (cur) return { ok: false, why: "We are already at war with " + nameOf(cur) + "." };
+    if (cur) return { ok: false, why: "We're already at war with " + nameOf(cur) + "." };
     // opts.foe: a named country (the phone's post / call names who)
     const want = opts && opts.foe && opts.foe !== us && polGet(opts.foe) ? opts.foe : null;
     const foe = want || warFoe(us);
-    if (!foe) return { ok: false, why: "There is nobody to fight." };
+    if (!foe) return { ok: false, why: "There's nobody to fight." };
     if (enemyOf(foe)) return { ok: false, why: nameOf(foe) + " is tied up in another war." };
     const rec = polGet(us);
-    if (rec && rec.govType === "anarchism") return { ok: false, why: "There is no army left to send." };
+    if (rec && rec.govType === "anarchism") return { ok: false, why: "We don't have an army left to send." };
     return { ok: true, foe: foe, name: nameOf(foe) };
   }
   function war(opts) {
@@ -958,15 +958,15 @@
     if (Po && Po.gate) { const v = Po.gate("war"); if (!v.ok) return v; }
     // the rally polwar/relations shock on their own is the act's to price
     const went = Po && Po.during && Po.owns && Po.owns(us) ? Po.during(function () { return goToWar(us, gt.foe); }) : goToWar(us, gt.foe);
-    if (!went) return { ok: false, why: "The order did not go through." };
+    if (!went) return { ok: false, why: "The order didn't go through." };
     polAct("war", { target: gt.foe, by: "self" }, function () { shock(us, 3); });   // the flag goes up
-    return { ok: true, why: "", line: "Then it's war with " + gt.name + "." };
+    return { ok: true, why: "", line: "Yes, sir. We're at war with " + gt.name + "." };
   }
   function canPeace() {
     const us = nation();
-    if (!us) return { ok: false, why: "You do not hold the country." };
+    if (!us) return { ok: false, why: "You're not in charge of the country." };
     const foe = enemyOf(us);
-    if (!foe) return { ok: false, why: "We are not at war." };
+    if (!foe) return { ok: false, why: "We're not at war." };
     return { ok: true, foe: foe };
   }
   function peace() {
@@ -974,10 +974,10 @@
     if (!gt.ok) return gt;
     const us = nation();
     const r = PW().makePeace ? PW().makePeace(us) : null;
-    if (!r) return { ok: false, why: "They will not take the call." };
+    if (!r) return { ok: false, why: "They won't take our call." };
     RAID.t = null;
     polAct("peace", { target: gt.foe, by: "self" });
-    return { ok: true, why: "", line: r.loser === us ? "They'll take the terms. It will cost us." : nameOf(gt.foe) + " has signed. It's over." };
+    return { ok: true, why: "", line: r.loser === us ? "They'll accept those terms, but it's going to cost us." : nameOf(gt.foe) + " signed the deal. The war's over." };
   }
 
   // ================================================================ BUYING
@@ -985,8 +985,8 @@
   function canBuy(key, id) {
     id = id || nation();
     const def = buyDef(key), rec = polGet(id);
-    if (!id || !rec) return { ok: false, why: "You do not hold the country." };
-    if (!def) return { ok: false, why: "We can't buy that." };
+    if (!id || !rec) return { ok: false, why: "You're not in charge of the country." };
+    if (!def) return { ok: false, why: "We can't afford that." };
     if ((rec.treasury || 0) < def.price) return { ok: false, why: line("broke") + " " + money(def.price) + "." };
     return { ok: true, def: def, rec: rec };
   }
@@ -1014,7 +1014,7 @@
       }
       emit("warhead-bought", { nation: id, nationName: nm, first: first, price: def.price, due: due, day: day(),
         text: first ? nm + " goes nuclear" : nm + " buys another nuclear warhead" });
-      return { ok: true, line: first ? "It begins. " + inHours(def.days) + ", and the world will know, sir." : "Another warhead. " + inHours(def.days) + ", sir." };
+      return { ok: true, line: first ? "Yes, sir. We'll have our first one in " + inHours(def.days).toLowerCase() + ". Everyone's going to find out, though." : "Yes, sir. We'll have another one in " + inHours(def.days).toLowerCase() + "." };
     }
     const isAir = !!(A().aircraft[key]);
     emit(isAir ? "aircraft-bought" : key + "-bought", { nation: id, nationName: nm, item: def.name, key: key, price: def.price, due: due, day: day(),
@@ -1233,12 +1233,12 @@
   function canBuildBunker(id) {
     id = id || nation();
     const T = A(), rec = polGet(id);
-    if (!id || !rec) return { ok: false, why: "You do not hold the country." };
+    if (!id || !rec) return { ok: false, why: "You're not in charge of the country." };
     const S = W();
-    if (S.building.some(function (b) { return b.owner === id; })) return { ok: false, why: "The engineers are already digging, sir." };
+    if (S.building.some(function (b) { return b.owner === id; })) return { ok: false, why: "They're already building it, sir." };
     const mine = S.bunkers[baseKey(id)];
     const FU = CBZ.frontier && CBZ.frontier.under, FI = FU ? CBZ.frontier.realm.index(id) : -1;      // (out there it is dug by order of the desk: frontier/under.js)
-    if (mine && !mine.breached || FI >= 0 && FU.of(FI)) return { ok: false, why: "You have a bunker, sir." };
+    if (mine && !mine.breached || FI >= 0 && FU.of(FI)) return { ok: false, why: "You already have a bunker, sir." };
     if ((rec.treasury || 0) < T.bunkers.build.price) return { ok: false, why: line("broke") + " " + money(T.bunkers.build.price) + "." };
     return { ok: true, rec: rec };
   }
@@ -1249,7 +1249,7 @@
     const T = A();
     gt.rec.treasury -= T.bunkers.build.price;
     W().building.push({ owner: id, due: day() + T.bunkers.build.days });
-    return { ok: true, line: "The engineers start now. " + inHours(T.bunkers.build.days) + ", sir." };
+    return { ok: true, line: "They'll start building it now. " + inHours(T.bunkers.build.days) + ", sir." };
   }
   function tickBuilding() {
     const S = W(), d = day(), T = A();
@@ -1399,7 +1399,7 @@
       } else if (finite && v) {
         emit("bunker-strike", { owner: b.owner, nation: b.owner === "cell" ? null : b.owner, nationName: nameOf(b.owner), verdict: v.verdict,
           label: b.name, place: b.name, attacker: by, attackerName: nameOf(by), x: Math.round(b.interior.cx), z: Math.round(b.interior.cz), day: day(),
-          text: capFirst(v.verdict === "crack" ? b.name + " cracked but holding" : b.name + " survives a strike") });
+          text: capFirst(v.verdict === "crack" ? b.name + " damaged but still intact" : b.name + " survives a strike") });
       }
       return v;
     };
@@ -1429,7 +1429,7 @@
     const us = nation();
     if (r && r.canAnswer && attacker === us && !RET && carriersOwned(where, "nuke") > 0) {
       RET = { foe: where, us: us, at: CLOCK + RETALIATE_S };
-      sayNear("They have the bomb. They'll answer.");
+      sayNear("They have nuclear weapons too, sir. They'll hit us back.");
     }
   }
   function installDetonateTap() {
@@ -1482,7 +1482,7 @@
     const r = order("nuke", { nation: R.foe, target: tgt });
     if (r.ok) {
       if (CBZ.sfxAt) { try { CBZ.sfxAt("siren", tgt.x, tgt.z, { volume: 0.5 }); } catch (e) {} }
-      sayNear("They've launched. One weapon, for " + tgt.label + ".");
+      sayNear("They've launched a nuclear missile at us, sir. It's headed for " + tgt.label + ".");
     }
   }
 
@@ -1533,7 +1533,7 @@
     if (!tgt) return;
     RAID.n++;
     const r = order("strike", { nation: foe, target: tgt });
-    if (r.ok) sayNear("Jets. Get down.");
+    if (r.ok) sayNear("Jets incoming! Get down!");
   }
 
   // said to him by whoever carries his nuclear case, when that man stands near (city/football.js); on the phone when not
@@ -1576,7 +1576,7 @@
   function pick(key, o = {}) {
     const president = o.nation && o.nation !== nation() ? null : nation(), held = o.nation && !president ? o.nation : null;
     const us = president || held || CBZ.armyStrikeCountry?.(key);
-    if (!us || CBZ.player?.dead) return { ok:false, why:"No authority for that order." };
+    if (!us || CBZ.player?.dead) return { ok:false, why:"You don't have the authority to order that." };
     // The review is passive. A confirmed order streams the actual aircraft.
     const ready = gate(key, { nation:us, load:false, preview:true, target:{ x:0, z:0 } });
     if (!ready.ok) return ready;
@@ -1585,7 +1585,7 @@
     const nuclear = key === "nuke", bunker = key === "bunker";
     function validateAt(x,z,item) {
       if (CBZ.player?.dead || (held ? !(o.holds && o.holds()) : nation() !== president || (!president && CBZ.armyStrikeCountry?.(key) !== us))) return "Command changed.";
-      if (bunker && !bunkerChoices(us).some(b => b.id === item?.id && b.owner === item.owner && b.x === x && b.z === z)) return "Site no longer available.";
+      if (bunker && !bunkerChoices(us).some(b => b.id === item?.id && b.owner === item.owner && b.x === x && b.z === z)) return "That site isn't available anymore.";
       const g = gate(key, { nation:us, load:false, preview:true, target:{ x,z } });
       return g.ok ? "" : g.why;
     }

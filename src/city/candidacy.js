@@ -164,17 +164,17 @@
       // sells exactly this bribe and stands at that counter, so the rolls have
       // to be reachable from it or that whole desk row is unreachable.
       at: ["cityannex", "courthouse", "cityhall", "dmv"],
-      line: "The clerk counts it twice and the rolls come back ten names longer.",
+      line: "The clerk adds ten fake names to the voter rolls.",
     },
     machines: {
       label: "Tamper with the count", fraud: 10, cost: 15000, heat: 140, scandal: 9, corruption: 8,
       at: ["courthouse", "cityannex"],
-      line: "The tabulator will read a little generously on the night.",
+      line: "The voting machines will count a little in your favor on election night.",
     },
     box: {
       label: "Stuff the boxes", fraud: 12, cost: 22000, heat: 220, scandal: 14, corruption: 10,
       at: ["cityhall", "courthouse"],
-      line: "Somebody will be moving boxes at four in the morning. Not you.",
+      line: "Somebody will swap the ballot boxes in the middle of the night.",
     },
   };
   const RIG_RADIUS = 26;          // you must be AT the counter you are bribing
@@ -428,16 +428,16 @@
         : null;
       let canFile = true, why = "";
       if (isPlayerSid(rec.office.holder)) {
-        canFile = false; why = "You hold this seat. You stand as the incumbent automatically.";
+        canFile = false; why = "You already hold this seat, so you're on the ballot automatically.";
       } else if (st.filed && st.officeId === rec.id) {
-        canFile = false; why = "Your papers are already filed here.";
+        canFile = false; why = "You've already filed here.";
       } else if (st.filed) {
         const other = polity() ? polity().get(st.officeId) : null;
-        canFile = false; why = "You are already running for " + titleOf(other) + " of " + ((other && other.name) || "another seat") + ".";
+        canFile = false; why = "You're already running for " + titleOf(other) + " of " + ((other && other.name) || "another seat") + ".";
       } else if (!CBZ.city || !CBZ.city.canAfford || !CBZ.city.canAfford(fee)) {
         canFile = false; why = "The filing fee is " + money(fee) + ".";
       } else if (E.suspended && E.suspended(rec.govType)) {
-        canFile = false; why = "There are no votes here any more.";
+        canFile = false; why = "There aren't any elections here anymore.";
       }
       rows.push({
         id: rec.id, rec: rec, title: titleOf(rec), name: rec.name,
@@ -460,7 +460,7 @@
     if (!row) return { ok: false, why: "Nobody votes for that seat." };
     if (!row.canFile) return { ok: false, why: row.why };
     if (row.fee > 0 && (!CBZ.city || !CBZ.city.spend || !CBZ.city.spend(row.fee))) {
-      return { ok: false, why: "You cannot cover the " + money(row.fee) + " filing fee." };
+      return { ok: false, why: "You can't afford the " + money(row.fee) + " filing fee." };
     }
     // A NEW RUN IS A NEW RUN. Signatures, endorsements, hooks, momentum and
     // fraud from a previous campaign are spent — carrying them forward would
@@ -493,7 +493,7 @@
   }
   function withdraw() {
     const st = state();
-    if (!st.filed) return { ok: false, why: "You are not running for anything." };
+    if (!st.filed) return { ok: false, why: "You're not running for anything." };
     unpledge();
     st.runs = (st.runs | 0) + 1;
     closeRun();
@@ -506,7 +506,7 @@
   // Machine Boss promises the whole thing.
   function pledgePlatform(tax, police) {
     const st = state();
-    if (!live()) return { ok: false, why: "File first. A platform with no ballot line is a conversation." };
+    if (!live()) return { ok: false, why: "You need to file to run before you pick a platform." };
     const lim = platformLimit();
     st.platform.tax = clamp(-lim, lim, +tax || 0);
     st.platform.police = clamp(-lim, lim, +police || 0);
@@ -586,15 +586,15 @@
   function canSign(p) {
     if (!CFG.GOV_CANDIDACY) return { ok: false, why: "" };
     const st = state();
-    if (!st.filed && !live()) return { ok: false, why: "You are not running for anything." };
+    if (!st.filed && !live()) return { ok: false, why: "You're not running for anything." };
     if (!p || p.dead || p.vendor) return { ok: false, why: "" };
     if (asked(p)) return { ok: false, why: "You already asked them." };
     // ---- HARD EXCLUSIONS. No platform, no money and no hook clears these.
-    if ((g.wanted | 0) > 0) return { ok: false, why: "Come back when nobody is after you.", hard: true };
-    if (hostileToMe(p)) return { ok: false, why: "They wear colours that hate yours.", hard: true };
-    if ((p.witnessSev | 0) > 0) return { ok: false, why: "They watched you do it.", hard: true };
+    if ((g.wanted | 0) > 0) return { ok: false, why: "Come back when nobody's chasing you.", hard: true };
+    if (hostileToMe(p)) return { ok: false, why: "They're in a rival gang.", hard: true };
+    if ((p.witnessSev | 0) > 0) return { ok: false, why: "They saw what you did.", hard: true };
     const r = CBZ.cityRel ? CBZ.cityRel(p) : null;
-    if (r && r.grudge > 45) return { ok: false, why: "You made an enemy of this one already.", hard: true };
+    if (r && r.grudge > 45) return { ok: false, why: "You already made an enemy of them.", hard: true };
     return { ok: true, why: "" };
   }
 
@@ -630,24 +630,24 @@
     if (score >= SIG_PASS) {
       let line = "“Alright. You've got mine.”";
       if (polTerm > 0.15) line = "“More police on this block? You've got my vote.”";
-      else if (taxTerm > 0.15) line = st.platform.tax < 0 ? "“You cut my taxes, you get my vote.”" : "“Somebody has to pay for it. Fine.”";
-      else if (backed) line = "“My people said you were alright.”";
-      else if (cred > 0.5) line = "“I know who you are. Sure.”";
+      else if (taxTerm > 0.15) line = st.platform.tax < 0 ? "“You cut my taxes, you get my vote.”" : "“Somebody's got to pay for it, I guess. Fine.”";
+      else if (backed) line = "“My friends say you're all right.”";
+      else if (cred > 0.5) line = "“Yeah, I know who you are. Sure.”";
       return { sign: true, line: line, why: "", score: score };
     }
     // the refusal names the DOMINANT negative — that one line is the mechanic.
     let why, line;
     if (st.platform.tax === 0 && st.platform.police === 0) {
-      why = "You have not pledged anything."; line = "“What do you even stand for?”";
+      why = "You haven't promised anything yet."; line = "“What do you even stand for?”";
     } else if (taxTerm < -0.05) {
-      if (st.platform.tax < 0) { why = "This block does not want your tax cut."; line = "“Tax cuts for who? Not for anybody on this street.”"; }
-      else { why = "This block will not pay your taxes."; line = "“You want my taxes AND my vote?”"; }
+      if (st.platform.tax < 0) { why = "People here don't want your tax cut."; line = "“Tax cuts for who? Nobody on this street.”"; }
+      else { why = "People here won't pay higher taxes."; line = "“You want my taxes AND my vote?”"; }
     } else if (polTerm < -0.05) {
-      why = "This block wants more police, not fewer."; line = "“Fewer police? Come stand out here at night.”";
+      why = "People here want more police, not fewer."; line = "“Fewer police? Come stand out here at night.”";
     } else if (dirty > 0.12) {
-      why = "The scandal is on the news."; line = "“Not with what they are saying about you.”";
+      why = "Your scandal's all over the news."; line = "“Not after what I heard about you on the news.”";
     } else if (cred < 0.15) {
-      why = "Nobody knows who you are."; line = "“Never heard of you.”";
+      why = "Nobody knows who you are."; line = "“I've never heard of you.”";
     } else if (mood < -0.3) {          // signed scale: below neutral, not below 0.35
       why = "Bad day."; line = "“Not today. Ask someone else.”";
     } else {
@@ -727,8 +727,8 @@
         for (let i = 0; i < fs.length; i++) {
           const f = fs[i];
           if (!f || f.id === b.ref || !CBZ.factions.isMember(f.id)) continue;
-          if (hostile.indexOf(f.id) >= 0) return "You ride with the " + (f.name || f.id) + ". They will never stand next to you.";
-          if ((f.hostileTo || []).indexOf(b.ref) >= 0) return "Your own outfit is at war with them.";
+          if (hostile.indexOf(f.id) >= 0) return "You're in the " + (f.name || f.id) + ". They'll never support you.";
+          if ((f.hostileTo || []).indexOf(b.ref) >= 0) return "Your gang's at war with them.";
         }
       }
       return "";
@@ -736,21 +736,21 @@
     if (b.kind === "gang") {
       const mine = myGang();
       if (mine && mine === b.ref) return "";
-      if (mine && CBZ.cityAtWar && CBZ.cityAtWar(mine, b.ref)) return "You are at war with them. There is no price.";
+      if (mine && CBZ.cityAtWar && CBZ.cityAtWar(mine, b.ref)) return "You're at war with them. They won't take your money.";
       return "";
     }
     if (b.ref === "police") {
       // deliberately NOT blocked on gang membership: a police union endorsing
       // a machine boss it has an arrangement with is the whole genre. It is
       // blocked on the one thing that would actually stop the photograph.
-      if ((g.wanted | 0) > 0) return "You are wanted. They will not be photographed with you.";
+      if ((g.wanted | 0) > 0) return "You're wanted. They won't be seen with you.";
       return "";
     }
     if (b.ref === "garrison") {
-      if ((g.wanted | 0) > 0) return "You are wanted. The garrison does not endorse fugitives.";
+      if ((g.wanted | 0) > 0) return "You're wanted. The army won't endorse you.";
       const rec = runOffice();
       // soldiers back a commander-in-chief, not a councilman.
-      if (rec && rec.kind === "city") return "A city seat does not command them.";
+      if (rec && rec.kind === "city") return "You need to be running for something bigger.";
       return "";
     }
     return "";
@@ -801,10 +801,10 @@
       const have = !!st.endorse[b.id];
       const price = priceOf(b);
       let why = blocked;
-      if (!why && have) why = "They already back you.";
-      if (!why && !live()) why = "File for something first.";
-      if (!why && myTier() < TIER_SEEK) why = "Organizer and up, you have nobody to send.";
-      if (!why && hookOn(b)) why = "You have something on them. Half price.";
+      if (!why && have) why = "They're already backing you.";
+      if (!why && !live()) why = "You need to file to run first.";
+      if (!why && myTier() < TIER_SEEK) why = "You need to be an Organizer first.";
+      if (!why && hookOn(b)) why = "You've got dirt on them, so it's half price.";
       out.push({
         id: b.id, ref: b.ref, kind: b.kind, name: b.name,
         have: have, price: price, weight: Math.round(weightOf(b) * 10) / 10,
@@ -814,16 +814,16 @@
     return out;
   }
   function seek(blocId) {
-    if (!live()) return { ok: false, why: "You are not running for anything." };
-    if (myTier() < TIER_SEEK) return { ok: false, why: "Organizer and up. You have nobody to send." };
+    if (!live()) return { ok: false, why: "You're not running for anything." };
+    if (myTier() < TIER_SEEK) return { ok: false, why: "You need to be an Organizer first." };
     const b = blocById(blocId);
     if (!b) return { ok: false, why: "No such bloc." };
     const st = state();
-    if (st.endorse[b.id]) return { ok: false, why: "They already back you." };
+    if (st.endorse[b.id]) return { ok: false, why: "They're already backing you." };
     const blocked = blockedWhy(b);
     if (blocked) return { ok: false, why: blocked };
     const price = priceOf(b);
-    if (!drawFunds(price)) return { ok: false, why: "That costs " + money(price) + " and the war chest is short." };
+    if (!drawFunds(price)) return { ok: false, why: "That costs " + money(price) + " and your campaign's short." };
     const w = weightOf(b);
     st.endorse[b.id] = { day: worldDay(), weight: Math.round(w * 100) / 100 };
     momentumGain(w, b.name + " endorses you");
@@ -872,9 +872,9 @@
   function donate(n, why) {
     const st = state();
     n = Math.round(+n || 0);
-    if (n <= 0) return { ok: false, why: "Nothing to bank." };
-    if (!live()) return { ok: false, why: "There is no campaign to bank it into." };
-    if (!CBZ.city || !CBZ.city.spend || !CBZ.city.spend(n)) return { ok: false, why: "You do not have " + money(n) + "." };
+    if (n <= 0) return { ok: false, why: "You don't have anything to deposit." };
+    if (!live()) return { ok: false, why: "You don't have a campaign to put it in." };
+    if (!CBZ.city || !CBZ.city.spend || !CBZ.city.spend(n)) return { ok: false, why: "You don't have " + money(n) + "." };
     st.warChest += n;
     note("War chest " + money(st.warChest) + (why ? " · " + why : "") + ".", "Treasurer", "messages");
     return { ok: true, why: "", warChest: st.warChest };
@@ -905,9 +905,9 @@
       out.push({
         kind: k, label: R.label, cost: R.cost, fraud: R.fraud,
         ok: !!at && live() && ballotReady() && myTier() >= TIER_RIG,
-        why: !live() ? "You are not running for anything."
-          : !ballotReady() ? "You are not on the ballot yet."
-            : myTier() < TIER_RIG ? "Operative and up. You do not know which counter takes money."
+        why: !live() ? "You're not running for anything."
+          : !ballotReady() ? "You're not on the ballot yet."
+            : myTier() < TIER_RIG ? "You need to be an Operative first."
               : !at ? "You have to be at the counter." : "",
       });
     }
@@ -915,15 +915,15 @@
   }
   function rig(kind) {
     const R = RIGS[kind];
-    if (!R) return { ok: false, why: "That is not a thing you can rig." };
+    if (!R) return { ok: false, why: "You can't rig that." };
     const st = state();
-    if (!live()) return { ok: false, why: "You are not running for anything." };
-    if (!ballotReady()) return { ok: false, why: "You are not on the ballot yet." };
-    if (myTier() < TIER_RIG) return { ok: false, why: "Operative and up. You do not know which counter takes money." };
-    if (st.fraud >= FRAUD_CAP) return { ok: false, why: "There is only so much you can move without it being obvious." };
+    if (!live()) return { ok: false, why: "You're not running for anything." };
+    if (!ballotReady()) return { ok: false, why: "You're not on the ballot yet." };
+    if (myTier() < TIER_RIG) return { ok: false, why: "You need to be an Operative first." };
+    if (st.fraud >= FRAUD_CAP) return { ok: false, why: "Any more than that and people would notice." };
     const at = civicLotNear(R.at);
-    if (!at) return { ok: false, why: "You have to be standing at the counter." };
-    if (!drawFunds(R.cost)) return { ok: false, why: R.label + " costs " + money(R.cost) + " and the war chest is short." };
+    if (!at) return { ok: false, why: "You have to be at the counter." };
+    if (!drawFunds(R.cost)) return { ok: false, why: R.label + " costs " + money(R.cost) + " and your campaign's short." };
     st.fraud = Math.min(FRAUD_CAP, st.fraud + R.fraud);
     // ONE path for corruption/scandal/heat, and it is the existing one
     // (city/worldstate.js's politics event — the same call activities.js's
@@ -1000,9 +1000,9 @@
       CBZ.factions.declare({
         id: CAMPAIGN_ID, name: "The Campaign", short: "CAMPAIGN", kind: "org",
         color: 0x8fc1ff, ranks: RANKS, admission: {}, wage: 0, heat: 1,
-        lore: "A storefront, a folding table and a stack of petitions. Every rung buys a verb: "
-          + "Volunteers knock doors, Organizers cut deals with blocs, Operatives know which "
-          + "counter takes money, and a Machine Boss can promise the whole thing out loud.",
+        lore: "It's a storefront with a folding table and a stack of petitions. As you move up, you can do more: "
+          + "Volunteers knock on doors, Organizers make deals with groups, Operatives know which "
+          + "clerk takes bribes, and a Machine Boss can guarantee the result.",
       });
       _declared = true;
     } catch (e) { _declared = false; }
@@ -1139,8 +1139,8 @@
         const HOLD = 22;
         return {
           title: "Oppo research", targetName: o.title + " " + o.name, locationName: "City Hall",
-          brief: o.title + " " + o.name + " keeps his own paperwork in that building, and he keeps "
-            + "his own hours: 9:00 AM-5:00 PM inside, 5:00 PM-7:00 PM on the plaza. Get near enough to read it.",
+          brief: o.title + " " + o.name + " keeps files in that building and he's there "
+            + "from 9:00 AM to 5:00 PM, then out on the plaza until 7:00 PM. Get close enough to read one.",
           reward: { cash: 0, respect: 6 }, color: 0xffd76a, limit: 900,
           stages: [
             { id: "in", goal: "reach", at: o.door, radius: 20, text: "Get to City Hall", label: "CITY HALL" },
@@ -1163,7 +1163,7 @@
               },
             },
           ],
-          doneText: "You have a file on him now.",
+          doneText: "You've got dirt on him now.",
           failText: "Nothing usable.",
           onComplete: function () {
             hook(o.sid, { kind: "oppo", note: "Oppo file on " + o.title + " " + o.name });
@@ -1182,13 +1182,13 @@
         const t = gotvTarget(); if (!t) return null;
         return {
           title: "Get out the vote", targetName: t.name, locationName: t.name,
-          brief: "Nobody in " + t.name + " is going to walk to a polling place on their own. "
-            + "Go and knock on doors. That district is " + Math.round(t.share * 100) + "% of the electorate.",
+          brief: "Nobody in " + t.name + " won't go vote unless somebody asks them. "
+            + "Go knock on doors. That district is " + Math.round(t.share * 100) + "% of the electorate.",
           reward: { cash: 0, respect: 4 }, color: 0x8fe08a, limit: 900,
           stages: [
             { id: "walk", goal: "deliver", at: { x: t.x, z: t.z }, radius: 16, text: "Knock doors in " + t.name, label: String(t.name).toUpperCase() },
           ],
-          doneText: "That district will show up.",
+          doneText: "That district's going to turn out for you.",
           onComplete: function () { momentumGain(GOTV_BASE + GOTV_POP * t.share, "turnout in " + t.name); order(); },
         };
       },
@@ -1205,8 +1205,8 @@
         const who = p.name || p.vipTitle || "the donor";
         return {
           title: "The donor", targetName: who, locationName: "wherever they are standing",
-          brief: who + " has money and an opinion. Go and be charming about it. "
-            + "The cheque goes straight into the war chest.",
+          brief: who + " has money to donate. Go be charming. "
+            + "The check goes straight to your campaign.",
           reward: { cash: amount, respect: 2 }, color: 0xffd166, limit: 600,
           stages: [
             { id: "meet", goal: "reach", radius: 5, text: "Meet " + who, label: String(who).toUpperCase(),
@@ -1231,8 +1231,8 @@
         const who = p.name || "him";
         return {
           title: "Lean on a backer", targetName: who, locationName: "the street",
-          brief: who + " is handing out flyers for the other side. Make him stop. "
-            + "Frighten him, do not bury him, a body is not a message, it is a headline.",
+          brief: who + " is handing out flyers for your opponent. Make him stop. "
+            + "Scare him, but don't kill him. That'd be all over the news.",
           reward: { cash: 0, respect: 10, notoriety: 60 }, color: 0xff6a5e, limit: 600,
           stages: [
             { id: "lean", goal: "custom", label: String(who).toUpperCase(), text: "Make " + who + " fold",
@@ -1245,7 +1245,7 @@
               } },
           ],
           failIf: function () { return (p && p.dead) ? "you killed him, that is a body, not a message" : null; },
-          doneText: "He will not be handing out flyers again.",
+          doneText: "He won't be handing out flyers anymore.",
           failText: "Badly done.",
           onComplete: function () {
             momentumGain(LEAN_MOMENTUM, "one fewer voice for the other side");
@@ -1255,7 +1255,7 @@
                   // "intimidation" is not a live wanted.js CRIME key; "extortion" is.
                   scandal: 10, political: -3, crimeHeat: 70, crimeType: "extortion",
                   x: p.pos ? p.pos.x : undefined, z: p.pos ? p.pos.z : undefined,
-                  message: "A campaign volunteer was leaned on in the street.",
+                  message: "A campaign volunteer was attacked on the street.",
                 });
               } catch (e) {}
             }
@@ -1319,8 +1319,8 @@
   // ============================================================
   function pollNote(pr) {
     if (pr.me == null) return;
-    if (pr.daysLeft <= 1) note("Polls close tomorrow. You are on " + pr.me + "%.", "Campaign", "news");
-    else note("Latest poll has you on " + pr.me + "%. " + pr.daysLeft + " days.", "Campaign", "news");
+    if (pr.daysLeft <= 1) note("Polls close tomorrow. You're on " + pr.me + "%.", "Campaign", "news");
+    else note("The latest poll has you at " + pr.me + "%. " + pr.daysLeft + " days.", "Campaign", "news");
   }
   // closeRun() blanks the whole run, so anything that must SURVIVE the
   // outcome (which seat we are now talking about) is re-stamped after it.
@@ -1336,7 +1336,7 @@
     // never print a second one (HUD doctrine: one voice per event).
     if (defended || !CBZ.running) note(defended
       ? "Re-elected " + titleOf(rec) + " of " + rec.name + ". Another term."
-      : "Sworn in as " + titleOf(rec) + " of " + rec.name + ". The office is yours; so is everything that comes for it.",
+      : "Sworn in as " + titleOf(rec) + " of " + rec.name + ". You won!",
       "City Clerk", "messages");
     if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(defended ? Math.round(WIN_RESPECT / 2) : WIN_RESPECT);
     endRun(rec.id);
@@ -1346,14 +1346,14 @@
   function loseRun(rec) {
     const st = state();
     const spent = st.spent, runs = (st.runs | 0) + 1, wins = st.wins | 0;
-    note("You lost the race for " + titleOf(rec) + " of " + rec.name + ". " + (spent > 0 ? money(spent) + " gone with it. " : "") + "You can put your name down again.", "Campaign", "messages");
+    note("You lost the race for " + titleOf(rec) + " of " + rec.name + ". " + (spent > 0 ? money(spent) + " spent. " : "") + "You can run again next time.", "Campaign", "messages");
     endRun(null);
     const n = state(); n.runs = runs; n.wins = wins;
   }
   function lostSeat(rec) {
     const st = state();
     const runs = (st.runs | 0) + 1, wins = st.wins | 0;
-    note("Voted out as " + titleOf(rec) + " of " + rec.name + ". You are a private citizen again.",
+    note("Voted out as " + titleOf(rec) + " of " + rec.name + ". You're a private citizen again.",
       "City Clerk", "messages");
     endRun(null);
     const n = state(); n.runs = runs; n.wins = wins;
@@ -1482,8 +1482,8 @@
     if (!CFG.GOV_CANDIDACY) return { ok: false, why: "Candidacy is switched off." };
     const P = polity();
     const rec = P && P.get ? P.get(officeId) : null;
-    if (!rec || !rec.office) return { ok: false, why: "No such seat." };
-    if (rec.govType === "monarchy") return { ok: false, why: "A crown is not sworn in." };
+    if (!rec || !rec.office) return { ok: false, why: "That seat doesn't exist." };
+    if (rec.govType === "monarchy") return { ok: false, why: "You can't be sworn in as king." };
     if (isPlayerSid(rec.office.holder)) return { ok: false, why: "You already hold it." };
     const d = worldDay();
     const outSid = rec.office.holder;

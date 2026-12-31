@@ -115,7 +115,7 @@
   function dissentStage() { try { return CBZ.dissent ? CBZ.dissent.stage() | 0 : 0; } catch (e) { return 0; } }
   function press(key, opts) {
     const p = Pres();
-    if (!p || !p.press) return { ok: false, why: "Nobody is answering." };
+    if (!p || !p.press) return { ok: false, why: "Nobody's answering." };
     try { return p.press(key, opts) || { ok: false, why: "" }; } catch (e) { return { ok: false, why: "It didn't go through." }; }
   }
   // A STRIKE IS AIMED BY YOU: the war room's target board (CBZ.warroom.pick)
@@ -246,17 +246,17 @@
      Republic's war room. -> { ok, why, answer() what the other one writes back }
      ======================================================================== */
   function decree(k, cid) {
-    const me = us(), Wr = W(), out = function (r, headline, breaking, answer) { if (!r || !r.ok) return { ok: false, why: clean((r && r.why) || "It did not go out.") }; emit("social-post", { by: playerName(), option: k + ":" + cid, headline: headline, breaking: breaking }); return { ok: true, answer: answer || null }; };
-    if (!me || !cid) return { ok: false, why: "Nobody to say it to." };
+    const me = us(), Wr = W(), out = function (r, headline, breaking, answer) { if (!r || !r.ok) return { ok: false, why: clean((r && r.why) || "It didn't post.") }; emit("social-post", { by: playerName(), option: k + ":" + cid, headline: headline, breaking: breaking }); return { ok: true, answer: answer || null }; };
+    if (!me || !cid) return { ok: false, why: "There's nobody there to talk to." };
     const Ld = leaderOf(cid), nm = Ld ? Ld.display : shortName(cid);
-    if (k === "war") return out(Wr && Wr.war ? Wr.war({ foe: cid }) : null, "President declares war on " + shortName(cid) + " in a post", true, function () { return shortName(me) + " will regret this."; });
-    if (k === "peace") return out(Wr && Wr.peace ? Wr.peace() : null, "President ends the war with " + shortName(cid) + " in a post", false, function () { return "It is enough. For all of us."; });
-    if (k !== "threaten" || !CBZ.relations || !CBZ.relations.event) return { ok: false, why: "It did not go out." };
+    if (k === "war") return out(Wr && Wr.war ? Wr.war({ foe: cid }) : null, "President declares war on " + shortName(cid) + " in a post", true, function () { return shortName(me) + " is going to regret this."; });
+    if (k === "peace") return out(Wr && Wr.peace ? Wr.peace() : null, "President ends the war with " + shortName(cid) + " in a post", false, function () { return "We're ending this war. Both sides have lost enough."; });
+    if (k !== "threaten" || !CBZ.relations || !CBZ.relations.event) return { ok: false, why: "It didn't post." };
     const Po = CBZ.politics; let v;
     if (Po && Po.act && Po.owns && Po.owns(me)) { Po.act("threaten", { target: cid, by: "self", scale: 1.2 }); v = rel(me, cid); } else v = CBZ.relations.event(me, cid, "insult", 15);
     return out({ ok: true }, "President threatens " + nm + " in a post", false, function () {
-      if (v <= -85 && !enemy() && CBZ.polwar && CBZ.polwar.declareWar) { let w = null; try { w = CBZ.polwar.declareWar(cid, me, {}); } catch (e) { w = null; } if (w) return "So be it."; }
-      return approvalOf(me) < 40 ? "Big words from a man his own people want gone." : "We will see.";
+      if (v <= -85 && !enemy() && CBZ.polwar && CBZ.polwar.declareWar) { let w = null; try { w = CBZ.polwar.declareWar(cid, me, {}); } catch (e) { w = null; } if (w) return "Fine. Then we're at war."; }
+      return approvalOf(me) < 40 ? "That's big talk from someone whose own voters want them gone." : "We'll see about that.";
     });
   }
   function approvalOf(id) { const r = polGet(id); return r && r.approval != null ? +r.approval : 50; }
@@ -326,7 +326,7 @@
           const result = visitInmate(id);
           return { ok:result.ok, line:result.msg, why:result.msg };
         } },
-        { id:"later", label:"Later", run:() => ({ok:true,line:"Call us if you need directions."}) },
+        { id:"later", label:"Later", run:() => ({ok:true,line:"No problem. Call us if you need directions."}) },
       ] };
   }
   CBZ.jailCall = function (r) {
@@ -413,7 +413,7 @@
   function resign(role) {
     return { id: "resign", label: "Fire", run: function () {
       const PS = CBZ.presidentStaff;
-      if (!PS || !PS.dismiss) return { ok: false, why: "Not over the phone." };
+      if (!PS || !PS.dismiss) return { ok: false, why: "You'll have to do that in person." };
       return PS.dismiss(role, { via: "phone" });
     } };
   }
@@ -449,7 +449,7 @@
         return r.ok ? { ok:true, line:r.line } : { ok:false, why:r.line };
       };
       if (id === "bureau" || id === "cia") return go("detain")();
-      return { ok: false, pending: true, why: "What do you want done?", choices: [{ id: "detain", label: "Arrest " + o, run: go("detain") }, { id: "kill", label: "Kill " + o, run: go("kill") }, { id: "no", label: "Cancel", run: function () { return { ok: true, line: "I didn't hear a name." }; } }] };
+      return { ok: false, pending: true, why: "What do you want done?", choices: [{ id: "detain", label: "Arrest " + o, run: go("detain") }, { id: "kill", label: "Kill " + o, run: go("kill") }, { id: "no", label: "Cancel", run: function () { return { ok: true, line: "Sorry, who?" }; } }] };
     };
     return { id:"name", label:(id === "bureau" || id === "cia") ? "Order an arrest" : "Name target", run:page };
   }
@@ -457,7 +457,7 @@
   function warnHim(id) {
     const pid = id.replace(/^land:/, "ruler:").replace(/^leader:/, "state:");
     const S = SM(), o = S && S.out().filter(function (q) { return (q.pid === id || q.pid === pid) && q.state !== "back" && !q.result && !q.warned; })[0];
-    return o ? { id: "warn", label: "Warn", run: function () { S.warn(o.pid); return { ok: true, line: "Who is? ... I'm leaving." }; } } : null;
+    return o ? { id: "warn", label: "Warn", run: function () { S.warn(o.pid); return { ok: true, line: "Wait, who is? Oh God. Okay, I'm getting out of here." }; } } : null;
   }
 
   // what a person says when you ring him, and what you can say back; to a
@@ -513,7 +513,7 @@
       }
       if (Wr.warheads && Wr.warheads() > 0) ch.push({ id: "nuke", label: "Nuke", run: function () { return strike("nuke"); } });
       if (st >= 1) ch.push({ id: "streets", label: "Clear streets", run: function () { return CBZ.dissent.crackdown(); } });
-      const line = st >= 3 ? "Yes?" : foe ? shortName(foe) + " is still fighting. Orders?" : "Go ahead, sir.";
+      const line = st >= 3 ? "Yes?" : foe ? shortName(foe) + " is still fighting, sir. What do you want us to do?" : "Yes, sir. What do you need?";
       const qw = quietWord("general");
       if (qw) ch.push(qw);
       if (st < 3) ch.push(resign("general"));
@@ -523,7 +523,7 @@
       const ch = [{ id: "ride", label: "Send the car", run: ride }];
       if (st >= 3 || enemy()) ch.push({ id: "bunker", label: "Go to bunker", run: function () { return CBZ.dissent ? CBZ.dissent.bunker() : { ok: false, why: "" }; } });
       if (st >= 1) ch.push({ id: "address", label: "Address the nation", run: function () { return CBZ.dissent.concede(); } });
-      const line = st >= 4 ? "Sir, we need to move you. Now." : st >= 2 ? "The opposition is organised now, sir." : "Sir?";
+      const line = st >= 4 ? "Sir, we need to get you out of there right now." : st >= 2 ? "Sir, the opposition's getting organized. I'm worried about it." : "Sir?";
       return { line: line, choices: ch.slice(0, 2).concat([resign("chief")]) };
     }
     // THE VICE PRESIDENT says what he thinks, and takes work (president_staff.js)
@@ -534,11 +534,11 @@
       // HE RINGS THEM for you: three names of the hour, not the list of thirty (city/president_rings.js)
       const RG = CBZ.presidentRings, T3 = Meet();
       if (RG && T3) ch.unshift({ id: "getme", label: "Invite someone", run: function () {
-        const L = RG.three(); if (!L.length) return { ok: false, why: "There is nobody left to ask today." };
-        return { ok: false, pending: true, why: "Who do you want? They can say no.", choices: L.map(function (P) { return { id: "get:" + P.id, label: RG.label(P), run: function () {
+        const L = RG.three(); if (!L.length) return { ok: false, why: "There's nobody else we can ask today." };
+        return { ok: false, pending: true, why: "Who do you want to ask? They might say no.", choices: L.map(function (P) { return { id: "get:" + P.id, label: RG.label(P), run: function () {
           const o = summon(P.id), r = o ? o.run() : null; if (!r) return { ok: false, why: "Nobody picks up." };
           const said = (r.line || r.why || ""), q = said ? "\"" + said + "\" " : "";
-          if (r.pending) return Object.assign(r, { why: q + "What do I say?" });
+          if (r.pending) return Object.assign(r, { why: q + "What do you want me to tell them?" });
           return { ok: r.ok, line: q + RG.relay(P, { verdict: r.meeting }), why: q + RG.relay(P, { verdict: r.meeting }) };
         } }; }) };
       } });
@@ -548,7 +548,7 @@
     // a senator, a governor, an owner, the reporter: he picks up
     if (me && /^(sen:|gov:|biz:|rival$|reporter$)/.test(id)) {
       const T = Meet(), l = T && T._like ? T._like(id) : 50;
-      return { line: l == null ? "" : l < 30 ? "What do you want?" : l < 55 ? "This is a surprise." : "Good to hear from you.", choices: [] };
+      return { line: l == null ? "" : l < 30 ? "What do you want?" : l < 55 ? "Wow, I wasn't expecting to hear from you." : "Good to hear from you.", choices: [] };
     }
     // the rest of the cabinet and the press secretary: a word, and the one verb
     if (/^(bureau|police|treasury|cia|ss|interior|press)$/.test(id) && me) {
@@ -560,13 +560,13 @@
       const cid = id.slice(7), Rn = CBZ.presRun && CBZ.presRun.on() ? CBZ.presRun.ask(cid) : null;       // (he is on the run: one friend, one thing)
       if (Rn) return Rn;
       const v = rel(me, cid), atWar = enemy() === cid;
-      const line = atWar ? "You have some nerve calling me." : v <= -40 ? "What do you want?" : v >= 30 ? "Good to hear from you, friend." : "I'm listening.";
+      const line = atWar ? "You've got some nerve calling me." : v <= -40 ? "What do you want?" : v >= 30 ? "Good to hear from you, friend." : "I'm listening.";
       const ch = [{ id: "threaten", label: "Threaten", run: function () { return threaten(cid); } }];
       if (atWar) ch.push({ id: "peace", label: "Make peace", run: function () { const r = Wr.peace(); return r && r.ok ? { ok: true, line: "Fine. It's over." } : r; } });
       else ch.push({ id: "deal", label: "Offer a deal", run: function () { return deal(cid); } });
       // HE HIMSELF, at your house, at seven (city/statevisit.js); he can say no
       const SV = CBZ.stateVisit, pl = SV && SV.plan();
-      if (pl && pl.cid === cid) return { line: SV.reminder ? SV.reminder(cid) : "We see each other at seven.", choices: ch.slice(0, 1) };
+      if (pl && pl.cid === cid) return { line: SV.reminder ? SV.reminder(cid) : "I'll see you at seven.", choices: ch.slice(0, 1) };
       if (SV && SV.meetingChoice) { const meeting = SV.meetingChoice(cid); if (meeting) ch.unshift(meeting); }
       else if (SV && SV.canAsk(cid)) ch.unshift({ id: "come", label: "Invite", run: function () { const r = SV.invite(cid); return r.ok ? { ok: true, line: r.line } : { ok: false, why: r.why }; } });
       return { line: line, choices: ch };
@@ -575,11 +575,11 @@
       const gid = id.slice(5);
       let s = 0;
       try { s = CBZ.cityGangStanding ? CBZ.cityGangStanding(gid) : 0; } catch (e) { s = 0; }
-      const line = s <= -40 ? "You got a death wish calling me?" : s >= 30 ? "What's up." : "Who is this?";
+      const line = s <= -40 ? "Are you out of your mind, calling me?" : s >= 30 ? "What's up." : "Who is this?";
       return { line: line, choices: [
         { id: "truce", label: "Offer truce", run: function () {
           let cur = 0; try { cur = CBZ.cityGangStanding(gid); } catch (e) {}
-          if (cur <= -60) return { ok: false, why: "Too late for that." };
+          if (cur <= -60) return { ok: false, why: "It's too late for that." };
           if (CBZ.cityGangAddStanding) CBZ.cityGangAddStanding(gid, 15);
           return { ok: true, line: "Fine. Stay off our blocks." };
         } },
@@ -603,13 +603,13 @@
       const job = function (kind) { return function () {
         let l = [];
         try { l = G.offer(kind) || []; } catch (e) { l = []; }
-        if (!l.length) return { ok: false, why: "Nothing on the board." };
+        if (!l.length) return { ok: false, why: "I don't have anything for you right now." };
         let ok = false;
         try { ok = G.accept(l[0]); } catch (e) { ok = false; }
-        return ok ? { ok: true, line: "It's yours. Pickup's marked." } : { ok: false, why: "Somebody took it." };
+        return ok ? { ok: true, line: "It's yours. I marked the pickup on your map." } : { ok: false, why: "Sorry, somebody already took it." };
       }; };
       return { line: "Dispatch.", choices: [
-        { id: "cab", label: "Call taxi", run: function () { const T = CBZ.taxi; return T && T.call && T.call() ? { ok: true, line: "On its way to you." } : { ok: false, why: "No taxi comes out there." }; } },
+        { id: "cab", label: "Call taxi", run: function () { const T = CBZ.taxi; return T && T.call && T.call() ? { ok: true, line: "On its way to you." } : { ok: false, why: "Sorry, we don't go out that far." }; } },
         { id: "taxi", label: "Drive taxi", run: job("taxi") },
         { id: "smuggle", label: "Smuggle", run: job("smuggle") },
       ] };
@@ -639,7 +639,7 @@
   }
   function threaten(cid) {
     const me = us();
-    if (!me || !CBZ.relations || !CBZ.relations.event) return { ok: false, why: "The line is dead." };
+    if (!me || !CBZ.relations || !CBZ.relations.event) return { ok: false, why: "The line went dead." };
     const v = CBZ.relations.event(me, cid, "insult", 15);
     rememberThreat(cid);
     const L = leaderOf(cid);
@@ -647,14 +647,14 @@
     if (v <= -85 && !enemy() && CBZ.polwar && CBZ.polwar.declareWar) {
       let w = null;
       try { w = CBZ.polwar.declareWar(cid, me, {}); } catch (e) { w = null; }
-      if (w) return { ok: true, line: "Then we settle it with guns." };
+      if (w) return { ok: true, line: "Okay, then we'll do this the hard way." };
     }
-    return { ok: true, line: v <= -60 ? "You'll regret saying that." : v >= 15 ? "I thought we were friends. My cabinet will hear this." : "That's beneath you." };
+    return { ok: true, line: v <= -60 ? "You're going to regret saying that." : v >= 15 ? "I thought we were friends. I'm going to have to tell my cabinet about this." : "I expected better from you." };
   }
   const DEAL_COST = 20000;
   function deal(cid) {
     const me = us(), rec = polGet(me);
-    if (!rec || !CBZ.relations || !CBZ.relations.event) return { ok: false, why: "The line is dead." };
+    if (!rec || !CBZ.relations || !CBZ.relations.event) return { ok: false, why: "The line went dead." };
     if ((rec.treasury || 0) < DEAL_COST) return { ok: false, why: "Come back when you can pay." };
     rec.treasury -= DEAL_COST;
     CBZ.relations.event(me, cid, "trade", 15);
@@ -708,7 +708,7 @@
         Q.sour(m, b, -14);
         rememberThreat(Q.id(b));
         if (CBZ.cityWorldCommit) CBZ.cityWorldCommit();
-        return { ok: true, line: close ? "So much for your word." : "My guards will be waiting." };
+        return { ok: true, line: close ? "So your word means nothing." : "Go ahead and try. My guards will be waiting." };
       }
     }
     if (id.startsWith("leader:") && us()) return threaten(id.slice(7));
@@ -724,15 +724,15 @@
     if (isStaff(id) && !reply && CBZ.presidentStaff && CBZ.presidentStaff.nudge) CBZ.presidentStaff.nudge(id, -14);
     if (id.startsWith("met:") && CBZ.cityDialogue && CBZ.cityDialogue.phoneThreat) {
       const friend = CBZ.cityDialogue.phoneThreat(id.slice(4));
-      return { ok: true, line: friend ? "I trusted you. Lose my number." : "Don't call me again." };
+      return { ok: true, line: friend ? "I trusted you. Don't call me again." : "Don't call me again." };
     }
     if (reply) return { ok: true, line: reply };
     for (const [key, r] of refusals) if (r.until <= CLOCK || r.world !== g.cityWorld) refusals.delete(key);
     if (id.startsWith("staff:") && F && F.realm && F.realm.stir) F.realm.stir(+id.slice(6), -4);
     refusals.set(id, { world: g.cityWorld, until: CLOCK + 60 });
-    return { ok: true, line: id === "dispatch" ? "You're off my board. Try again later." :
-      id === "jet" ? "Ground crew's standing down. Call back when you're calm." :
-      id === "assistant" ? "Get your own car for a while." : isStaff(id) || id.startsWith("staff:") ? "I'll be taking my calls later, sir." : "I'm blocking your calls for a while." };
+    return { ok: true, line: id === "dispatch" ? "I'm not giving you any more work for a while." :
+      id === "jet" ? "I'm not sending anything out right now. Call back when you've calmed down." :
+      id === "assistant" ? "Get your own car for a while." : isStaff(id) || id.startsWith("staff:") ? "I'm going to hang up now, sir." : "I'm blocking your calls for a while." };
   }
   // The desk is a shortcut into Calls. Services, group orders and jail
   // bookings still use their own verbs and never appear as dinner guests.
@@ -863,7 +863,7 @@
     let ok = false, reply = "Connection lost.";
     if (connected && (c.raid || q?.reported)) {
       ok = !!q?.reported;
-      if (ok) reply = Number.isFinite(q.eta) && q.eta > 0 ? "Patrol ETA " + Math.ceil(q.eta) + " s" : "We have your position.";
+      if (ok) reply = Number.isFinite(q.eta) && q.eta > 0 ? "Patrol ETA " + Math.ceil(q.eta) + " s" : "Okay, we see where you are. Help is on the way.";
     } else if (connected && q?.canCall && CBZ.pirateCallPolice?.()) {
       // A raid began while the phone was ringing.
       c.raid = true;
@@ -875,7 +875,7 @@
       const guest = CBZ.net?.guest?.();
       ok = guest ? !!CBZ.netCallPolice?.() : boat ? !!CBZ.marinePolice?.assist(boat) :
         !CBZ.cityWaterAt?.(x,z) && !!CBZ.cityPoliceDispatch?.(x,z);
-      reply = ok ? (guest ? "We have your position." : "A patrol is on the way.") : "No units available.";
+      reply = ok ? (guest ? "Okay, we see where you are. Help is on the way." : "Okay, we're sending a patrol car to you now.") : "I'm sorry, we don't have any units free right now.";
     }
     c.entry.role = ok ? "Position received" : connected && !c.raid ? "No units available" : "Call interrupted";
     c.reply = reply; c.state = "done"; c.endAt = CLOCK + END_HOLD;
@@ -1120,28 +1120,28 @@
     if (evt === "dissent") {
       const D = CBZ.dissent;
       if (!D) return;
-      if (d.name === "movement") staffCall("chief", "There's a march tomorrow. Thousands. Say something to them.", [
+      if (d.name === "movement") staffCall("chief", "Sir, there's a huge protest planned for tomorrow, thousands of people. I think you should say something to them before it starts.", [
         { id: "address", label: "Address them", run: function () { return D.concede(); } },
         { id: "streets", label: "Clear streets", run: command("chief", "kill", STREET, function () { return D.crackdown(); }) },
-      ], "dissent:movement:" + day(), "Call me. It's the march.");
-      else if (d.name === "army") staffCall("chief", "Officers met last night without you. The General was there.", [
+      ], "dissent:movement:" + day(), "Hi sir, there's a big protest planned for tomorrow. Please call me back.");
+      else if (d.name === "army") staffCall("chief", "Sir, some army officers had a secret meeting last night, and the General was there. I think they're planning something.", [
         { id: "relieve", label: "Fire him", run: function () { return D.purge(); } },
-        { id: "leave", label: "Ignore", run: function () { return { ok: true, line: "I hope you're right." }; } },
-      ], "dissent:army:" + day(), "Call me. It's the General.");
+        { id: "leave", label: "Ignore", run: function () { return { ok: true, line: "Okay, sir. I hope you're right about this." }; } },
+      ], "dissent:army:" + day(), "Sir, it's about the General. Please call me back as soon as you can.");
       // a General you put in yourself warns you; the one who was at the meeting does not
-      else if (d.name === "coup-armed" && day() - (D.status().purgedDay | 0) < 10) staffCall("general", "Units are moving on the capital without my orders. Get to the bunker.", [
+      else if (d.name === "coup-armed" && day() - (D.status().purgedDay | 0) < 10) staffCall("general", "Sir, some of my units are heading for the capital, and I didn't order it. I think it's a coup. You need to get to the bunker.", [
         { id: "bunker", label: "Go to bunker", run: function () { return D.bunker(); } },
-        { id: "stay", label: "Hold them", run: function () { return { ok: true, line: "I'll try. Some of them won't listen." }; } },
-      ], "dissent:coup:" + day(), "Call me. Troops are moving.");
-      else if (d.name === "coup-armed") staffCall("chief", "Troops are moving on the capital. We have to go.", [
+        { id: "stay", label: "Hold them", run: function () { return { ok: true, line: "I'll try, sir, but some of them aren't listening to me anymore." }; } },
+      ], "dissent:coup:" + day(), "Sir, there are troops moving on the capital. Call me right now.");
+      else if (d.name === "coup-armed") staffCall("chief", "Sir, there are troops heading for the capital and nobody ordered it. We have to get you out of there.", [
         { id: "bunker", label: "Go to bunker", run: function () { return D.bunker(); } },
-        { id: "stay", label: "Stay", run: function () { return { ok: true, line: "Then God help us." }; } },
-      ], "dissent:coup:" + day(), "Call me. Troops are moving.");
+        { id: "stay", label: "Stay", run: function () { return { ok: true, line: "Okay, sir. Then I'm staying too." }; } },
+      ], "dissent:coup:" + day(), "Sir, there are troops moving on the capital. Call me right now.");
     } else if (evt === "war-declared" && d.defender === me && !d.byPlayer) {
-      staffCall("general", "They hit first. I need orders.", [
+      staffCall("general", "Sir, " + shortName(d.attacker) + " just declared war on us. What do you want us to do?", [
         { id: "strike", label: "Hit back", run: command("general", "kill", null, function () { return strike("strike"); }) },
-        { id: "hold", label: "Hold", run: function () { return { ok: true, line: "Holding." }; } },
-      ], "war:" + (d.warId || d.attacker), "Call me. It's " + shortName(d.attacker) + ".");
+        { id: "hold", label: "Hold", run: function () { return { ok: true, line: "Yes, sir. We'll hold our positions." }; } },
+      ], "war:" + (d.warId || d.attacker), "Sir, " + shortName(d.attacker) + " just declared war on us. Call me back right away.");
     }
   }
   function leaderThreats() {
@@ -1155,8 +1155,8 @@
       const L = leaderOf(cid);
       if (!L) continue;
       CALLED["threat:" + cid] = day();
-      ring({ key: "threat:" + cid + ":" + day(), id: "leader:" + cid, name: L.display, role: countryName(cid), voicemail: "This is your last warning.", line: "Pull your forces back. This is your last warning.", choices: [
-        { id: "backoff", label: "Back off", run: function () { if (CBZ.relations && CBZ.relations.event) CBZ.relations.event(me, cid, "trade", 8); return { ok: true, line: "Wise." }; } },
+      ring({ key: "threat:" + cid + ":" + day(), id: "leader:" + cid, name: L.display, role: countryName(cid), voicemail: "You need to pull your forces back from our border. Call me.", line: "You need to pull your forces back from our border right now. I'm not going to ask again.", choices: [
+        { id: "backoff", label: "Back off", run: function () { if (CBZ.relations && CBZ.relations.event) CBZ.relations.event(me, cid, "trade", 8); return { ok: true, line: "Good. I appreciate that." }; } },
         { id: "makeme", label: "Threaten", run: function () { return threaten(cid); } },
       ] });
       return;

@@ -50,22 +50,22 @@
      does now, and what comes the next morning (later). half can be turned down by somebody who does not like you. */
   const DEM = {
     trade: { soft: 1, ok: function (c) { return !book().deals.some(function (d) { return d.cid === c; }); },
-      ask: function (c) { return "We make steel, and you buy yours from somebody else. Open your border to ours. No duty."; }, opt: ["Accept", "Trade both ways", "Reject"],
+      ask: function (c) { return "You buy your steel from somebody else, and I'd like you to buy ours. Drop the tariff on our steel and we've got a deal."; }, opt: ["Accept", "Trade both ways", "Reject"],
       yes: function (c) { move(c, "trade", 14); later(1, { k: "deal", cid: c, ours: 0, his: 1800, days: 10 }); }, half: function (c) { move(c, "trade", 10); later(1, { k: "deal", cid: c, ours: 1200, his: 1200, days: 10 }); }, no: function (c) { move(c, "insult", 6); } },
     loan: { soft: 1, ok: function (c) { const h = seat(), r = h && rec(h.id); return !!(r && r.treasury >= 20000) && !book().next.some(function (n) { return n.k === "back" && n.cid === c; }); },
-      ask: function (c) { return "I am building a railway, and the banks laugh at me. Lend my country " + money(loanSum()) + "."; }, opt: ["Accept", "Lend half", "Reject"],
+      ask: function (c) { return "We're trying to build a railroad, and no bank will give us the money. Could you lend us " + money(loanSum()) + "?"; }, opt: ["Accept", "Lend half", "Reject"],
       yes: function (c) { lend(c, loanSum()); }, half: function (c) { lend(c, loanSum() / 2); }, no: function (c) { move(c, "insult", 5); } },
     sorry: { soft: 1, ok: function (c) { const h = seat(); return !!h && rel(h.id, c) < -12; },
-      ask: function (c) { return "You have said things about my country. Tell your own newspapers that you were wrong."; }, opt: ["Accept", "Apologize here", "Reject"],
+      ask: function (c) { return "You've said some pretty insulting things about my country. I want you to apologize publicly."; }, opt: ["Accept", "Apologize here", "Reject"],
       yes: function (c) { move(c, "trade", 22); later(1, { k: "sorry", cid: c }); }, half: function (c) { move(c, "trade", 8); }, no: function (c) { move(c, "insult", 12); } },
     withdraw: { ok: function (c) { const h = seat(), m = h && mil(h.id); return !!(m && m.readiness > 0.3); },
-      ask: function (c) { return "My farmers see your tanks from their fields. Pull your army back from my border."; }, opt: ["Accept", "Both pull back", "Reject"],
+      ask: function (c) { return "Your tanks are parked right on our border, and my people are scared. I need you to pull them back."; }, opt: ["Accept", "Both pull back", "Reject"],
       yes: function (c) { move(c, "trade", 14); ready(seat().id, -0.15); later(1, { k: "withdraw", cid: c }); }, half: function (c) { move(c, "trade", 10); ready(seat().id, -0.08); ready(c, -0.12); later(1, { k: "bothback", cid: c }); }, no: function (c) { move(c, "border", 10); later(1, { k: "mass", cid: c }); } },
     stand: { ok: function (c) { return !allied(c) && !!rival(c); },
-      ask: function (c) { return name(rival(c)) + " is arming. If they march on me, will you come?"; }, opt: ["Accept", "Send weapons", "Reject"],
+      ask: function (c) { return name(rival(c)) + " is building up its army, and I think they're going to attack us. If they do, will you help us?"; }, opt: ["Accept", "Send weapons", "Reject"],
       yes: function (c) { const x = rival(c); move(c, "aid", 18); HS().mem(c).ally = day(); later(1, { k: "ally", cid: c, x: x }); }, half: function (c) { const h = seat(), a = h && mil(h.id), b = mil(c), n = a ? Math.min(4, a.missiles | 0) : 0; if (n) { a.missiles -= n; if (b) b.missiles = (b.missiles || 0) + n; } move(c, "aid", 11); later(1, { k: "arms", cid: c, x: rival(c) }); }, no: function (c) { move(c, "insult", 8); } },
     paper: { ok: function (c) { const m = HS().mem(c); return !(m.said && m.said.paper != null); },
-      ask: function (c) { return "My enemies write, and your capital prints it. Close that newspaper of theirs."; }, opt: ["Accept", "Ask the editor", "Reject"],
+      ask: function (c) { return "One of your newspapers keeps printing lies about me. I want you to shut it down."; }, opt: ["Accept", "Ask the editor", "Reject"],
       yes: function (c) { move(c, "aid", 14); HS().feel(c, 0, "paper"); later(1, { k: "paper", cid: c }); }, half: function (c) { move(c, "trade", 4); later(1, { k: "editor", cid: c }); }, no: function (c) { move(c, "insult", 6); people({ all: 0.6 }); } },
   };
   const FEEL = { yes: 9, half: 3, no: -8 };
@@ -92,7 +92,7 @@
   }
   DEM.channel = {
     ok: () => false, soft:1,
-    ask: () => "No cameras. Will you open a private line between our offices?",
+    ask: () => "This stays between us. We'd like to be able to call you directly when something comes up. Can we set that up?",
     opt: ["Open the line","Through staff","Decline"],
     yes: function (c) {
       const m = HS().mem(c);
@@ -105,7 +105,7 @@
   };
   DEM.peace = {
     ok: () => false,
-    ask: () => "Both armies are still fighting. Can we end this here?",
+    ask: () => "People are dying on both sides. Can we end this war today?",
     opt: ["Make peace","Keep talking","Walk away"],
     yes: function (c) {
       if (CBZ.polwar?.activeWarFor?.(c)?.sides?.includes(seat()?.id)) CBZ.polwar.makePeace(c);
@@ -132,8 +132,8 @@
   }
   function words(v) {
     set(v); const m = HS().mem(cidOf(v)), L = [];
-    if (v.step === "dem") return ["Let us meet half way", "$20,000 from the treasury and you drop it", "Not a chance"];
-    if (v.slip && v.slip !== 1) L.push("When did you talk to my deputy?"); if (m.promise == null) L.push("If they ever come for me, will you take me in?"); L.push("We need money. Can you help us with cash?", "A pact, and you get 40 rifles", "You're under arrest"); return L.slice(0, 3);
+    if (v.step === "dem") return ["Let's meet halfway", "$20,000 from the treasury and you drop it", "Not a chance"];
+    if (v.slip && v.slip !== 1) L.push("When did you talk to my deputy?"); if (m.promise == null) L.push("If they ever come for me, will you take me in?"); L.push("We need money. Can you help us with cash?", "Sign a defense pact and I'll send you 40 rifles", "You're under arrest"); return L.slice(0, 3);
   }
   function act(v, c, ped) {
     set(v); const id = cidOf(v), H = HS();
@@ -143,8 +143,8 @@
       // half way: he takes it, or he hears a no in it
       if (k !== "peace" && k !== "channel" && a === "half" && like(id) < 30) { a = "no"; line = H.say(id, "nohalf"); }
       safe(function () { D[a](id); }); H.feel(id, FEEL[a] * (D.soft ? 0.8 : 1.3), a === "no" ? "no" : null); v.did.push(k + ":" + a); if (a === "no") v.nos++; line = line || H.say(id, v.last === a ? a + "2" : a); v.last = a; v.i++;
-      if (k === "peace") return {line:a === "yes" ? "The order goes out now." : a === "half" ? "Our offices will keep talking." : "Then there is no agreement.", end:true, how:"done"};
-      if (v.head?.role) return {line:k === "channel" && a === "yes" ? "The line opens tonight. Call us directly." : "I'll take your answer home.", end:true, how:"done"};
+      if (k === "peace") return {line:a === "yes" ? "Good. I'll order a ceasefire right now." : a === "half" ? "Okay. Let's have our people keep talking." : "Then we don't have a deal.", end:true, how:"done"};
+      if (v.head?.role) return {line:k === "channel" && a === "yes" ? "Great. I'll have it set up tonight." : "Okay. I'll pass that along.", end:true, how:"done"};
       // your own deputy has talked to him, and he lets it slip (city/statetrouble.js)
       const q = a !== "yes" && !v.slip && CBZ.stateTrouble ? CBZ.stateTrouble.vp(id) : null; if (q) { v.slip = q.name; line = q.slip; }
       // two times no, to somebody who had little patience with you: he gets up
@@ -165,12 +165,12 @@
     v.ended9 = how; const n = h.name + " of " + h.country;
     if (v.away && (how === "stormed" || how === "walkedout")) {
       move(id,"insult",9); H.feel(id,-10,"stormed");
-      news("Talks break down in " + v.venue, h.full + " and the President part without an agreement");
+      news("Talks break down in " + v.venue, h.full + " and the President fail to reach an agreement");
       return;
     }
-    if (how === "stormed") { move(id, "insult", 14); H.feel(id, -10, "stormed"); news(h.name + " walks out of the President's house", h.country + ": \"This conversation is over\""); if (!has("mass", id)) later(1, { k: rel(seat() ? seat().id : "", id) < -10 ? "mass" : "recall", cid: id }); }
-    else if (how === "kept" || how === "walkedout") { move(id, "insult", 8); H.feel(id, -10, "waited"); news(h.name + " waits for the President, and leaves", h.country); }
-    else if (how === "detained") { move(id, "insult", 45); H.feel(id, -60, "held"); news("The President has his guest arrested", n); people({ all: -3, scandal: 10, groups: { nat: 5 } }); later(1, { k: "mass", cid: id, hard: 1 }); }
+    if (how === "stormed") { move(id, "insult", 14); H.feel(id, -10, "stormed"); news(h.name + " walks out of White House meeting", h.country + ": \"This conversation is over\""); if (!has("mass", id)) later(1, { k: rel(seat() ? seat().id : "", id) < -10 ? "mass" : "recall", cid: id }); }
+    else if (how === "kept" || how === "walkedout") { move(id, "insult", 8); H.feel(id, -10, "waited"); news(h.name + " leaves White House after President doesn't show", h.country); }
+    else if (how === "detained") { move(id, "insult", 45); H.feel(id, -60, "held"); news("President orders visiting leader arrested", n); people({ all: -3, scandal: 10, groups: { nat: 5 } }); later(1, { k: "mass", cid: id, hard: 1 }); }
     else if (how === "died") died(id, h);
   }
   function died(id, h) { const b = book(); if (b.dead === h.sid) return; b.dead = h.sid;
@@ -180,52 +180,52 @@
       people({all:-3,scandal:10});
       return;
     }
-    move(id, "war", 60); news(h.full + " is dead", "He was the President's guest".replace("He", h.gender === "f" ? "She" : "He")); people({ all: -4, scandal: 12 }); later(1, { k: "war", cid: id, why: "guest" }); }
+    move(id, "war", 60); news(h.full + " killed during White House visit", "He was there as the President's guest".replace("He", h.gender === "f" ? "She" : "He")); people({ all: -4, scandal: 12 }); later(1, { k: "war", cid: id, why: "guest" }); }
   function has(k, cid) { return book().next.some(function (n) { return n.k === k && n.cid === cid; }); }
 
   // ---- the next morning ------------------------------------------------------------------------------------------------
   function general(cid, m) {
     const A = CBZ.phoneApps, S = CBZ.presidentStaff, who = S && S.who ? safe(function () { return S.who("general"); }, null) : null, L = A && A.contacts ? safe(function () { return A.contacts(); }, []).filter(function (c) { return c.id === "general"; })[0] : null, n = mil(cid); if (!A || !A.ring) return;
-    const line = name(cid) + " has put soldiers on the border. " + (n && n.soldiers ? Math.round(n.soldiers * 0.4).toLocaleString("en-US") + " of them, since this morning. " : "") + "What do we do?";
-    A.ring({ key: "mass:" + cid + ":" + day(), id: "general", name: (L && L.name) || (who && who.name) || "The General", role: "General", line: line, voicemail: "They have soldiers on the border. Call me.", choices: [
-      { id: "ours", label: "Send army", run: function () { const h = seat(); if (!h) return { ok: false, why: "Who is this?" }; ready(h.id, 0.15); move(cid, "border", 6); people({ groups: { nat: 3, soc: -2 } }); m.ours = day(); news("Our army moves to the border with " + name(cid), "The General: \"They will see us\""); return { ok: true, line: "They'll be there by tonight." }; } },
-      { id: "give", label: "Give in", run: function () { const h = seat(); if (!h) return { ok: false, why: "Who is this?" }; ready(h.id, -0.12); move(cid, "trade", 18); HS().feel(cid, 8); people({ groups: { nat: -5, fas: -4 } }); m.off = true; return { ok: true, line: "I'll tell them we're pulling back. The men won't like it." }; } },
-      { id: "wait", label: "Wait", run: function () { return { ok: true, line: "Then we wait." }; } }] });
+    const line = name(cid) + " just moved troops to our border, sir. " + (n && n.soldiers ? Math.round(n.soldiers * 0.4).toLocaleString("en-US") + " of them, just since this morning. " : "") + "What do you want us to do?";
+    A.ring({ key: "mass:" + cid + ":" + day(), id: "general", name: (L && L.name) || (who && who.name) || "The General", role: "General", line: line, voicemail: "Sir, we've got foreign troops on our border. Please call me back.", choices: [
+      { id: "ours", label: "Send army", run: function () { const h = seat(); if (!h) return { ok: false, why: "Who is this?" }; ready(h.id, 0.15); move(cid, "border", 6); people({ groups: { nat: 3, soc: -2 } }); m.ours = day(); news("President sends troops to the border with " + name(cid), "General says the move is a precaution"); return { ok: true, line: "Yes, sir. They'll be there by tonight." }; } },
+      { id: "give", label: "Give in", run: function () { const h = seat(); if (!h) return { ok: false, why: "Who is this?" }; ready(h.id, -0.12); move(cid, "trade", 18); HS().feel(cid, 8); people({ groups: { nat: -5, fas: -4 } }); m.off = true; return { ok: true, line: "Yes, sir. I'll tell them we're pulling back. The troops aren't going to like it." }; } },
+      { id: "wait", label: "Wait", run: function () { return { ok: true, line: "Okay, sir. We'll keep watching them." }; } }] });
   }
   const NEXT = {
-    deal: function (n) { book().deals.push({ cid: n.cid, ours: n.ours, his: n.his, left: n.days }); if (n.ours) { news("The border with " + name(n.cid) + " opens both ways", money(n.ours) + " a day for the treasury"); people({ all: 0.6 }); } else { news("Steel from " + name(n.cid) + " comes in without duty", "The steelworkers: \"Who voted for this?\""); people({ groups: { rep: 2, soc: -3, nat: -3 } }); } },
-    lent: function (n) { news(money(n.sum) + " of ours for a railway in " + name(n.cid), "Signed at the President's desk"); people({ groups: { nat: -2.5, rep: -1 } }); },
-    back: function (n) { const h = seat(); if (!h) return; if ((HS().mem(n.cid).like || 0) >= 0) { const p = pay(n.cid, h.id, n.sum * 1.1); news(name(n.cid) + " pays its debt", money(p) + " to the treasury"); people({ all: 0.6 }); } else { move(n.cid, "insult", 4); news(name(n.cid) + " does not pay", "The " + money(n.sum) + " are gone"); people({ all: -0.8 }); } },
-    gift: function (n) { news(name(n.cid) + " helps the treasury out", money(n.sum)); },
-    sorry: function (n) { news("The President was wrong about " + name(n.cid), "\"I said things I should not have said\""); people({ all: -0.6, groups: { nat: -4, fas: -3, dem: 2 } }); },
-    withdraw: function (n) { news("Our army leaves the border with " + name(n.cid), "The General has no comment"); people({ groups: { nat: -4, soc: 2 } }); if (CBZ.politics && CBZ.politics.instNudge) safe(function () { CBZ.politics.instNudge("army", -4); }); },
-    bothback: function (n) { news("Both armies leave the border", "The President and " + name(n.cid) + " agree"); people({ all: 1 }); },
-    ally: function (n) { news("The President promises " + name(n.cid) + " his army", name(n.x) + " was not asked"); move(n.x, "insult", 16); people({ groups: { nat: 2, soc: -2 } }); angry(n.x, n.cid); },
-    arms: function (n) { news("Our rockets for " + name(n.cid), name(n.x) + " protests"); move(n.x, "insult", 9); },
-    paper: function (n) { news("The Courier is closed by order of the President", name(n.cid) + " had asked for it"); people({ all: -2, scandal: 9, groups: { fas: 3 } }); },
-    editor: function (n) { news("The Courier: the President rang us", "\"He asked us to be kinder to " + name(n.cid) + "\""); people({ scandal: 3 }); },
-    recall: function (n) { news(name(n.cid) + " calls its ambassador home"); },
-    mass: function (n) { const m = book().massed[n.cid] = { day: day() }; ready(n.cid, 0.25); move(n.cid, "border", n.hard ? 20 : 10); news(name(n.cid) + " puts soldiers on the border", "The General is at the map"); general(n.cid, m); later(2, { k: "line", cid: n.cid, hard: n.hard || 0 }); },
+    deal: function (n) { book().deals.push({ cid: n.cid, ours: n.ours, his: n.his, left: n.days }); if (n.ours) { news("President signs free trade deal with " + name(n.cid), "Expected to bring in " + money(n.ours) + " a day"); people({ all: 0.6 }); } else { news("President drops tariffs on steel from " + name(n.cid), "Steelworkers' union says jobs will be lost"); people({ groups: { rep: 2, soc: -3, nat: -3 } }); } },
+    lent: function (n) { news(money(n.sum) + " loan approved for a railroad in " + name(n.cid), "Critics ask why the money isn't being spent at home"); people({ groups: { nat: -2.5, rep: -1 } }); },
+    back: function (n) { const h = seat(); if (!h) return; if ((HS().mem(n.cid).like || 0) >= 0) { const p = pay(n.cid, h.id, n.sum * 1.1); news(name(n.cid) + " repays its loan", "The treasury gets back " + money(p)); people({ all: 0.6 }); } else { move(n.cid, "insult", 4); news(name(n.cid) + " defaults on its loan", "The " + money(n.sum) + " is unlikely to be paid back"); people({ all: -0.8 }); } },
+    gift: function (n) { news(name(n.cid) + " sends the country financial aid", "The payment is worth " + money(n.sum)); },
+    sorry: function (n) { news("President apologizes to " + name(n.cid), "\"I said some things I shouldn't have said\""); people({ all: -0.6, groups: { nat: -4, fas: -3, dem: 2 } }); },
+    withdraw: function (n) { news("President pulls troops back from the border with " + name(n.cid), "The General declined to comment"); people({ groups: { nat: -4, soc: 2 } }); if (CBZ.politics && CBZ.politics.instNudge) safe(function () { CBZ.politics.instNudge("army", -4); }); },
+    bothback: function (n) { news("Both sides pull troops back from the border", "The President and " + name(n.cid) + " reach an agreement"); people({ all: 1 }); },
+    ally: function (n) { news("President promises to defend " + name(n.cid), name(n.x) + " calls it a provocation"); move(n.x, "insult", 16); people({ groups: { nat: 2, soc: -2 } }); angry(n.x, n.cid); },
+    arms: function (n) { news("President sends missiles to " + name(n.cid), name(n.x) + " condemns the move"); move(n.x, "insult", 9); },
+    paper: function (n) { news("President orders The Courier shut down", "Sources say " + name(n.cid) + " asked for it"); people({ all: -2, scandal: 9, groups: { fas: 3 } }); },
+    editor: function (n) { news("The Courier says the President pressured its editor", "Paper says it was asked to go easier on " + name(n.cid)); people({ scandal: 3 }); },
+    recall: function (n) { news(name(n.cid) + " recalls its ambassador"); },
+    mass: function (n) { const m = book().massed[n.cid] = { day: day() }; ready(n.cid, 0.25); move(n.cid, "border", n.hard ? 20 : 10); news(name(n.cid) + " sends troops to the border", "The General says the army is watching closely"); general(n.cid, m); later(2, { k: "line", cid: n.cid, hard: n.hard || 0 }); },
     // two days they have looked at each other
-    line: function (n) { const h = seat(), m = book().massed[n.cid]; delete book().massed[n.cid]; if (!h || !m) return; if (!m.off && rel(h.id, n.cid) <= (n.hard ? -20 : -45)) { war(n.cid, h.id); return; } ready(n.cid, -0.15); news(name(n.cid) + " takes its soldiers home", m.off ? "The President gave way" : "Nobody fired"); },
+    line: function (n) { const h = seat(), m = book().massed[n.cid]; delete book().massed[n.cid]; if (!h || !m) return; if (!m.off && rel(h.id, n.cid) <= (n.hard ? -20 : -45)) { war(n.cid, h.id); return; } ready(n.cid, -0.15); news(name(n.cid) + " pulls its troops back from the border", m.off ? "The President had already backed down" : "No shots were fired"); },
     // your guest is dead. If the Bureau found out this morning who had paid for it, the war is theirs and not yours
-    war: function (n) { const h = seat(), p = book().paid; if (!h) return; if (p && p.cid === n.cid && p.day === day() && war(n.cid, p.x)) { news(name(n.cid) + " declares war on " + name(p.x), "For the man they lost on the President's lawn"); return; } war(n.cid, h.id); },
+    war: function (n) { const h = seat(), p = book().paid; if (!h) return; if (p && p.cid === n.cid && p.day === day() && war(n.cid, p.x)) { news(name(n.cid) + " declares war on " + name(p.x), "It blames them for the White House assassination"); return; } war(n.cid, h.id); },
     // who had paid the man on the lawn (city/statetrouble.js)
-    gunman: function (n) { if (!n.x) { news("The man on the lawn does not talk", "The Bureau is still asking"); return; } if (CBZ.relations && CBZ.relations.event) safe(function () { CBZ.relations.event(n.cid, n.x, "insult", 30); }); move(n.x, "insult", 12); if (n.how === "dead") book().paid = { cid: n.cid, x: n.x, day: day() }; news("The man on the President's lawn was paid by " + name(n.x), n.how === "before" ? "He was caught before he could draw" : n.how === "alive" ? name(n.cid) + " calls it an act of war" : "And his guest is dead"); },
+    gunman: function (n) { if (!n.x) { news("White House gunman refuses to talk", "The Bureau is still investigating who hired him"); return; } if (CBZ.relations && CBZ.relations.event) safe(function () { CBZ.relations.event(n.cid, n.x, "insult", 30); }); move(n.x, "insult", 12); if (n.how === "dead") book().paid = { cid: n.cid, x: n.x, day: day() }; news("White House gunman was paid by " + name(n.x), n.how === "before" ? "Agents caught him before he could fire" : n.how === "alive" ? name(n.cid) + " calls it an act of war" : "The visiting leader was killed in the attack"); },
     // you know, and your deputy knows that you know
     vp: function (n) {
       const S = CBZ.presidentStaff, A = CBZ.phoneApps, r = CBZ.stateTrouble && CBZ.stateTrouble.vpRec(); if (!A || !A.ring || !r || r.name !== n.name) return; const low = CBZ.presidentMeet && CBZ.presidentMeet._like ? safe(function () { return +CBZ.presidentMeet._like("vp"); }, 60) < 45 : false, nudge = function (d) { if (S && S.nudge) safe(function () { S.nudge("vp", d); }); };
       A.ring({ key: "vpdinner:" + day(), id: "vp", name: r.name, role: "Vice President", line: "I hear the dinner with " + name(n.cid) + " went well. Did they say anything about me?", voicemail: "Just wondering how the dinner was.", choices: [
-        { id: "know", label: "Confront", run: function () { nudge(low ? -14 : 12); return { ok: true, line: low ? "Then you also know I am not the only one who thinks it is time." : "It was a mistake. I should have told you. It won't happen again." }; } },
-        { id: "out", label: "Fire", run: function () { const q = S && S.dismiss ? safe(function () { return S.dismiss("vp", { via: "phone" }); }, null) : null; if (q && q.ok) { news("The Vice President goes", r.name + " had met " + name(n.cid) + " in secret"); return { ok: true, line: q.line || "You'll regret this." }; } nudge(-18); return { ok: false, why: (q && q.why) || "I was elected too. No." }; } },
-        { id: "nothing", label: "Say nothing", run: function () { return { ok: true, line: "Good. ... Good." }; } }] });
+        { id: "know", label: "Confront", run: function () { nudge(low ? -14 : 12); return { ok: true, line: low ? "So you know. Then you should also know I'm not the only one who thinks you need to go." : "It was a mistake. I should have told you. It won't happen again." }; } },
+        { id: "out", label: "Fire", run: function () { const q = S && S.dismiss ? safe(function () { return S.dismiss("vp", { via: "phone" }); }, null) : null; if (q && q.ok) { news("President fires Vice President", r.name + " secretly met with officials from " + name(n.cid)); return { ok: true, line: q.line || "You're making a big mistake." }; } nudge(-18); return { ok: false, why: (q && q.why) || "I was elected too. You can't fire me." }; } },
+        { id: "nothing", label: "Say nothing", run: function () { return { ok: true, line: "Okay. Good. That's good." }; } }] });
     },
   };
   function war(a, b) { const W = CBZ.polwar; if (!W || !W.declareWar || (W.activeWarFor && (W.activeWarFor(a) || W.activeWarFor(b)))) return false; return !!safe(function () { return W.declareWar(a, b, {}); }, null); }
   // the other one rings, and he is not amused
   function angry(x, cid) {
-    const A = CBZ.phoneApps, H = HS(), h = H && H.of(x); if (!A || !A.ring || !h) return; A.ring({ key: "angry:" + x + ":" + day(), id: "leader:" + x, name: h.display, role: h.country, line: "You promised " + name(cid) + " your army. Against me. Did you think I would not hear of it?", voicemail: "We should talk about your new friend.", choices: [
-      { id: "calm", label: "Back down", run: function () { move(x, "trade", 6); return { ok: true, line: "I will write that down." }; } }, { id: "stand", label: "Stand firm", run: function () { H.feel(x, -8); move(x, "insult", 8); return { ok: true, line: "Then we know where we stand." }; } }] });
+    const A = CBZ.phoneApps, H = HS(), h = H && H.of(x); if (!A || !A.ring || !h) return; A.ring({ key: "angry:" + x + ":" + day(), id: "leader:" + x, name: h.display, role: h.country, line: "You promised " + name(cid) + " you'd fight us if we went to war? Did you think I wouldn't find out?", voicemail: "We need to talk about what you promised " + name(cid) + ". Call me back.", choices: [
+      { id: "calm", label: "Back down", run: function () { move(x, "trade", 6); return { ok: true, line: "Good. I'm glad to hear it." }; } }, { id: "stand", label: "Stand firm", run: function () { H.feel(x, -8); move(x, "insult", 8); return { ok: true, line: "Okay. Then I know who my friends are." }; } }] });
   }
   function morning() {
     const b = book(), d = day(), h = seat(); if (!h) { b.next = []; b.deals = []; b.massed = {}; return; }                         // (what you promised is not the next one's to keep)

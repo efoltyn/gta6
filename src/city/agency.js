@@ -300,15 +300,15 @@
     security: "The Presidential detail. Rifles. Counter-snipers on the roof. Police front and back on the road.",
     approaches: [
       { id: "long", label: "Snipe him", detail: "Past two hundred and fifty meters, or from real cover. Closer than that the roof team sees you first." },
-      { id: "roof", label: "Take the roof", detail: "Two rifles over the Mansion. Take them off the roof, or find the one who takes money." },
+      { id: "roof", label: "Take the roof", detail: "Two rifles over the White House. Take them off the roof, or find the one who takes money." },
       { id: "disguise", label: "Pose as agent", detail: "Every man on the detail has a price or a uniform. Either one walks you closer." },
       { id: "charge", label: "Bomb his car", detail: "The state car drives the route the paper prints. A charge goes when it pulls away." },
       { id: "speech", label: "Hit the balcony", detail: "He speaks to the crowd at the times the paper prints. A crowd hides a man." },
       { id: "loud", label: "Storm the gate", detail: "It can be done. You will not walk out." },
     ],
     legs: [
-      { at: "residence", label: "The residence", detail: "Inside the Mansion with his detail. Nobody sees him." },
-      { at: "address", label: "The address", detail: "Speaks from the top of the Mansion steps, 1:00 PM to 5:00 PM. A crowd on the lawn." },
+      { at: "residence", label: "The residence", detail: "Inside the White House with his detail. Nobody sees him." },
+      { at: "address", label: "The address", detail: "Speaks from the top of the White House steps, 1:00 PM to 5:00 PM. A crowd on the lawn." },
       { at: "motorcade", label: "The motorcade", detail: "Out the gate on the published route, police front and back. He rides in the state car." },
     ],
     win: { address: [13, 17], motorcade: [17, 19] },
@@ -1485,15 +1485,15 @@
     const name = presName() || (m && m.actor && m.actor.name) || "The President";
     return {
       codename: "BLACK BOOK", opLabel: "RECOVERED", classification: "EYES ONLY", status: "PENDING",
-      subject: { name: name, role: FINALE.role, photo: photoOf("finale"), note: "The Executive Mansion" },
+      subject: { name: name, role: FINALE.role, photo: photoOf("finale"), note: "The White House" },
       identified: !!(fin && fin.identified),
       brief: [
         "Varga's hand. The President's day, every day, in the same order.",
-        "The residence. The address from the Mansion steps. The motorcade out the gate and back.",
+        "The residence. The address from the White House steps. The motorcade out the gate and back.",
         "A loose page at the back is not Varga's. It is a Bureau cable.",
       ],
       facts: [
-        { k: "RESIDENCE", v: "The Executive Mansion", redacted: false },
+        { k: "RESIDENCE", v: "The White House", redacted: false },
         { k: "DETAIL", v: "Presidential detail, rifles", redacted: false },
         { k: "CABLE", v: "ASSET TO BE RETIRED ON COMPLETION. NO RECORD. V.", redacted: false },
       ],
@@ -1876,8 +1876,8 @@
     a.choice = "job"; commit();
     call([
       { by: mt.voss, line: "Good." },
-      { by: mt.voss, line: "He speaks from the Mansion steps in the afternoon. Then the motorcade, out the gate and back." },
-      { by: mt.voss, line: "My car takes you to the Mansion road. The ride out is on me." },
+      { by: mt.voss, line: "He speaks from the White House steps in the afternoon. Then the motorcade, out the gate and back." },
+      { by: mt.voss, line: "My car takes you to the White House road. The ride out is on me." },
     ], null);
     setStep("finale");
     boardDirty();
@@ -1901,7 +1901,7 @@
     } catch (e) {}
     const a = arc();
     if (a && !a.press.some(function (s) { return /election/i.test(s.headline); })) {
-      addStory({ headline: "President suspends the election", deck: "Courts dissolved by decree. Soldiers on the streets by morning.", body: ["The President announced the suspension from the steps of the Executive Mansion, citing public order.", "Opposition offices were closed overnight. The Presidential Guard now answers to General Ruben Varga alone."], prio: 2, photoKey: "finale" });
+      addStory({ headline: "President suspends the election", deck: "Courts dissolved by decree. Soldiers on the streets by morning.", body: ["The President announced the suspension from the steps of the White House, citing public order.", "Opposition offices were closed overnight. The Presidential Guard now answers to General Ruben Varga alone."], prio: 2, photoKey: "finale" });
       news("The President has suspended the election and dissolved the courts. Soldiers are on the streets.");
     }
   }
@@ -2009,12 +2009,12 @@
     if (S) {
       const KN = { speech: "Address", motorcade: "Motorcade", visit: "Visit" };
       return S.slice(0, 4).map(function (e) {
-        const where = e.place && e.place.name ? e.place.name : (e.kind === "motorcade" ? "from the Mansion gate" : "the Executive Mansion");
+        const where = e.place && e.place.name ? e.place.name : (e.kind === "motorcade" ? "from the White House gate" : "the White House");
         return { k: KN[e.kind] || "Appearance", v: (e.kind === "motorcade" ? "Leaves " : "At ") + where + ", " + hhmm(e.t0) + (e.t1 != null ? " to " + hhmm(e.t1) : "") + "." };
       });
     }
     return [
-      { k: "Address to the nation", v: "From the Mansion steps, daily, 1:00 PM to 5:00 PM. The public lawn opens at noon." },
+      { k: "Address to the nation", v: "From the White House steps, daily, 1:00 PM to 5:00 PM. The public lawn opens at noon." },
       { k: "Residence", v: "The President receives no visitors." },
     ];
   }
@@ -2070,9 +2070,9 @@
       F.gate = site ? (site.gate || { x: site.cx, z: site.rect.maxZ }) : { x: cur.ped.pos.x, z: cur.ped.pos.z + 60 };
       return F;
     }
-    if (!site) { RT.why = "no Executive Mansion"; return null; }
+    if (!site) { RT.why = "no White House"; return null; }
     const pres = site.actor;
-    if (!pres || pres.dead) { RT.why = "no President at the Mansion"; return null; }
+    if (!pres || pres.dead) { RT.why = "no President at the White House"; return null; }
     const cx = site.cx, cz = site.cz, R = site.rect;
     const gate = site.gate || { x: cx, z: R.maxZ };
     const sp = site.seatPoint || { x: cx, z: cz - 12, face: 0 };
@@ -2349,7 +2349,7 @@
     goHot(F);
     unpin("mansion");
     const cause = F.accident || "shot";
-    const inc = report({ ped: p, name: presName() || "The President", role: "", place: "the Executive Mansion", cause: cause, kills: F.kills, alarm: F.everAlarm, weight: "state", photoKey: "finale" });
+    const inc = report({ ped: p, name: presName() || "The President", role: "", place: "the White House", cause: cause, kills: F.kills, alarm: F.everAlarm, weight: "state", photoKey: "finale" });
     crossOut("finale", presName() || "The President");
     // the manhunt: the capital is sealed. Seen, it is every star there is.
     const seen = !!(inc && inc.seen) || cause === "shot";
@@ -2359,7 +2359,7 @@
     g.wanted = Math.max(g.wanted | 0, stars);
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     if (CBZ.cityEvent) { try { CBZ.cityEvent("assassination", { panic: 14, political: -8, respect: 20, label: "The President", message: "The President is dead." }, { silent: true }); } catch (e) {} }
-    addStory({ headline: "The President is dead", deck: cause === "charge" ? "His car exploded leaving the Mansion. The army has sealed the capital." : "Shot at the Executive Mansion. The army has sealed the capital.",
+    addStory({ headline: "The President is dead", deck: cause === "charge" ? "His car exploded leaving the White House. The army has sealed the capital." : "Shot at the White House. The army has sealed the capital.",
       body: ["The President was pronounced dead this afternoon.", "Roadblocks went up on every road out of the city within the hour. The Guard says it is searching for one man."], prio: 5, photoKey: "finale" });
     news("The President is dead. The army has sealed the capital.");
     finNote("It's done.");
@@ -2440,7 +2440,7 @@
         if (Dz && Dz.ending) Dz.ending({
           headline: "The President is dead", deck: "Foreign agency denies involvement. Gunman still at large.",
           lines: ["", "The Bureau, named by opposition papers abroad, said it had no knowledge of any operation in the country.",
-            "A man found dead on the Mansion road with three others has not been identified."],
+            "A man found dead on the White House road with three others has not been identified."],
           photo: photoOf("finale") || null,
           stories: [{ headline: "Army council takes interim power" }, { headline: "Roadblocks stay up for a third day" }, { headline: "Election date to be announced, council says" }],
           onClose: function () { teardownMeet(false); RT.fin = null; },
@@ -2476,11 +2476,11 @@
       identified: !!F.identified,
       brief: [
         "He cancelled the election and kept the army. That is the whole file.",
-        "Varga's book gives you his day. The residence, the address from the Mansion steps, the motorcade out the gate and back.",
+        "Varga's book gives you his day. The residence, the address from the White House steps, the motorcade out the gate and back.",
         "Find the gap. Take it.",
       ],
       facts: [
-        { k: "LOCATION", v: "The Executive Mansion", redacted: false },
+        { k: "LOCATION", v: "The White House", redacted: false },
         { k: "DETAIL", v: finGuards().length ? (finGuards().length + " men I know of, rifles") : "Presidential detail", redacted: !(S.guards > 0) },
         { k: "FEE", v: money(FINALE.pay), redacted: false },
       ],

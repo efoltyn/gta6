@@ -406,7 +406,7 @@
       ctx.after = turn;
     } else if (ctx.answer === "stall") {
       L2.push(Object.assign({ dur: 1.6, enter: function () { line(CAST.gen, "Prove it."); } }, close));
-      L2.push(Object.assign({ dur: 3.0, enter: function () { line(CAST.gen, "Tomorrow at ten. The Mansion steps. You stand at my shoulder."); } }, close));
+      L2.push(Object.assign({ dur: 3.0, enter: function () { line(CAST.gen, "Tomorrow at ten. The White House steps. You stand at my shoulder."); } }, close));
       ctx.after = stall;
     } else {
       L2.push(Object.assign({ dur: 1.8, enter: function () { line(CAST.gen, "Disarm him."); } }, close));
@@ -486,7 +486,7 @@
           if (p) STEPS.men.push(p);
         }
         A.open = true; A.t = 0; commit();
-        pin(sp.x, sp.z, "the Mansion steps");
+        pin(sp.x, sp.z, "the White House steps");
       }
       return;
     }
@@ -572,8 +572,8 @@
       const h = hour();
       if (today() < R.seen + 1 || !(h >= 18 || h < 3)) return;
       R.stage = "summoned"; commit();
-      text("The President wants you at the Mansion tonight. Bring your gun.", "Unknown number");
-      if (s.seatPoint) pin(s.seatPoint.x, s.seatPoint.z, "the Executive Mansion");
+      text("The President wants you at the White House tonight. Bring your gun.", "Unknown number");
+      if (s.seatPoint) pin(s.seatPoint.x, s.seatPoint.z, "the White House");
       return;
     }
     if (R.stage === "summoned") {

@@ -45,32 +45,32 @@
 
   // ============================================================= WHAT HE SAYS
   const HELLO = {
-    peace: ["Nobody is shooting this morning, sir. I wanted to see your face when I said it.", "My son is coming home, sir. A lot of sons are."],
-    allied: ["My country will sleep tonight, sir. It hasn't, lately.", "They rang the bells at home, sir. I heard it down the telephone."],
-    deal: ["The first ships are already loading, sir.", "There is a man at home who makes chairs. He has sold you four thousand, sir."],
-    tariff: ["I read about the tax in the newspaper, sir. In the newspaper.", "Two of our factories sent everybody home on Friday, sir."],
-    sanction: ["The embassy's bank account is frozen, sir. I paid for the taxi myself.", "You can't buy our medicine and you won't sell us yours, sir. Who is that for?"],
+    peace: ["The war's over, sir. I wanted to thank you in person.", "My son's coming home, sir. A lot of people's kids are."],
+    allied: ["Everybody in my country can finally sleep tonight, sir.", "People were dancing in the streets back home, sir."],
+    deal: ["The first shipments are already on their way, sir.", "You've already ordered four thousand chairs from one of our factories, sir. They can't believe it."],
+    tariff: ["We found out about your new tariff from the newspaper, sir. You could've called.", "Two of our factories just laid everybody off because of your tariff, sir."],
+    sanction: ["You froze our embassy's bank account, sir. I had to pay for my own taxi here.", "You can't buy our medicine and we can't buy yours, sir. Who does that help?"],
   };
   function hello(v) {
     const s = v.e.said;
-    if (s && s.ans === "yes") return "You kept your word the last time, sir. They noticed at home.";
-    if (s && s.ans === "no" && s.k === v.ask.k) return "I asked you this before, sir. I have been told to ask again.";
-    if (s && s.ans === "left") return "I waited an hour the last time, sir. I brought a book.";
+    if (s && s.ans === "yes") return "You kept your word last time, sir. People back home noticed.";
+    if (s && s.ans === "no" && s.k === v.ask.k) return "I know I asked you this before, sir. They told me to ask again.";
+    if (s && s.ans === "left") return "Last time I waited an hour for you, sir. So I brought a book.";
     return CC.vary("envoy:" + v.why, HELLO[v.why]);
   }
   /* WHAT HE ASKS FOR: the thing that hurts most, as the world has it now. act goes to the game as your order. */
   function asks(id) {
     const S = W(), c = me(), T = S.c[id], M = PG.me(), rel = S.rel[id][M], tariff = c.tariffs[id], war = T.war.find(function (x) { return x !== M && c.allies.indexOf(x) < 0; });
-    if (c.sanctions.indexOf(id) >= 0) return { k: "sanction", line: "Lift the sanctions, sir. I won't pretend I came for anything else.", yes: "Lift them", act: { type: "sanction", t: id, on: 0 }, news: "President lifts the sanctions on " };
-    if (tariff && Object.keys(tariff).some(function (k) { return tariff[k] > 0; })) return { k: "tariff", line: "Take the tariff off, sir. That is all I came for.", yes: "Take it off", act: { type: "tariff", t: id, good: "all", v: 0 }, news: "President drops the tariff on " };
+    if (c.sanctions.indexOf(id) >= 0) return { k: "sanction", line: "We need you to lift the sanctions, sir. That's why I'm here.", yes: "Lift them", act: { type: "sanction", t: id, on: 0 }, news: "President lifts the sanctions on " };
+    if (tariff && Object.keys(tariff).some(function (k) { return tariff[k] > 0; })) return { k: "tariff", line: "We need you to drop the tariff, sir. That's all I came to ask.", yes: "Take it off", act: { type: "tariff", t: id, good: "all", v: 0 }, news: "President drops the tariff on " };
     if ((T.yld > 8 || T.crisis > 0) && c.gdp > T.gdp * 1.5 && !(c.crisis > 0)) {
       const amt = Math.max(1, Math.round(T.gdp * 0.06));
-      return { k: "loan", line: "We can't pay our teachers next month, sir. $" + amt + " billion, and you'll have it back.", yes: "Lend it", act: { type: "bailout", t: id, amt: amt, strings: "none" }, news: "President lends $" + amt + " billion to " };
+      return { k: "loan", line: "We can't pay our teachers next month, sir. Could you lend us $" + amt + " billion? We'll pay it back.", yes: "Lend it", act: { type: "bailout", t: id, amt: amt, strings: "none" }, news: "President lends $" + amt + " billion to " };
     }
-    if (war != null) return { k: "word", line: "They shelled us again on Sunday, sir. " + cap(cname(war)) + ". Say it out loud. That is all I ask.", yes: "I'll say it tonight", act: { type: "post", v: "blame", t: war }, news: "President names " + cname(war) + " after seeing the ambassador of " };
-    if (c.deals.indexOf(id) < 0 && rel > 10) return { k: "deal", line: "We would sign a trade deal today, sir. I have it in the car.", yes: "Bring it in", act: { type: "accept", t: id, kind: "deal" }, news: "President agrees a trade deal with " };
-    if (c.allies.indexOf(id) < 0 && rel > 45) return { k: "ally", line: "If somebody comes for us, sir, would you come too? I'd like it on paper.", yes: "We would come", act: { type: "accept", t: id, kind: "alliance" }, news: "President gives his word to defend " };
-    return { k: "calm", line: "Tell your people we are not the enemy, sir. One sentence would do it.", yes: "I'll say it", act: { type: "post", v: "calm" }, news: "President has a kind word for " };
+    if (war != null) return { k: "word", line: "They shelled us again on Sunday, sir. " + cap(cname(war)) + ". We need you to condemn it publicly.", yes: "I'll say something tonight", act: { type: "post", v: "blame", t: war }, news: "President names " + cname(war) + " after seeing the ambassador of " };
+    if (c.deals.indexOf(id) < 0 && rel > 10) return { k: "deal", line: "We'd like to sign a trade deal with you today, sir. I brought the paperwork.", yes: "Bring it in", act: { type: "accept", t: id, kind: "deal" }, news: "President agrees a trade deal with " };
+    if (c.allies.indexOf(id) < 0 && rel > 45) return { k: "ally", line: "If somebody attacks us, sir, will you help us? We'd like that in writing.", yes: "We would come", act: { type: "accept", t: id, kind: "alliance" }, news: "President gives his word to defend " };
+    return { k: "calm", line: "People here think we're the enemy, sir. If you'd say something nice about us, it would really help.", yes: "I'll say it", act: { type: "post", v: "calm" }, news: "President praises " };
   }
 
   // ================================================================ WHERE
@@ -103,10 +103,10 @@
     V = v; const name = cname(id), cross = !v.kind;
     CC.summon({
       id: "house:visit:" + id + ":" + W().day, topic: "visit",
-      line: "The ambassador of " + name + " is at the front door, sir. " + (cross ? "He doesn't look pleased." : why === "peace" ? "He came about the peace. The cameras are here." : "He came to shake your hand. The cameras are here.").replace(/^He /, e.A.gender === "f" ? "She " : "He "),
-      yes: { label: "I'll go down", reply: "Front hall, sir. I'll tell the door.", run: function () { begin(v, false); } },
+      line: "The ambassador of " + name + " is at the front door, sir. " + (cross ? "He doesn't look happy." : why === "peace" ? "He's here to talk about the peace deal. The press is here too." : "He's here for a photo with you. The press is here too.").replace(/^He /, e.A.gender === "f" ? "She " : "He "),
+      yes: { label: "I'll go down", reply: "Okay, sir. He'll be in the front hall. I'll let them know.", run: function () { begin(v, false); } },
       no: { label: "Bring " + (e.A.gender === "f" ? "her" : "him") + " up", reply: "Right away, sir.", run: function () { begin(v, true); } },
-      ifIgnored: function () { if (V === v) V = null; e.like = Math.max(0, e.like - 0.15); e.said = { k: null, ans: "left" }; if (T) print("Nobody comes to the door for the ambassador of " + name); },
+      ifIgnored: function () { if (V === v) V = null; e.like = Math.max(0, e.like - 0.15); e.said = { k: null, ans: "left" }; if (T) print("Nobody comes to meet the ambassador of " + name); },
     }, function () { return V === v; });
     v.till = (CBZ.now || 0) + 150000;                  // (the message never got to you: he goes home)
     return true;
@@ -172,9 +172,9 @@
       if (!CC.fit(E)) return false; if (B.there(E) && !CC.busy()) return true; yield 0.4; t += 0.4;
       if ((idle -= 0.4) > 0) continue; idle = 7 + rnd() * 6;
       if (rnd() < 0.5) CC.turn(E, face + (rnd() - 0.5) * 2.4); else { CC.turn(E, face); CC.pulse(E, "presLapels", 0.9); }
-      if (t > 40 && said < 1) { said = 1; CC.say(E, v.kind ? "Take your time. It's a beautiful house." : "I can wait. I am paid to."); } else if (t > 72 && said < 2) { said = 2; CC.say(E, "Did somebody tell @him I am here?"); if (v.host && CC.fit(v.host)) { yield 2.6; CC.say(v.host, "@He knows, Ambassador."); } }
+      if (t > 40 && said < 1) { said = 1; CC.say(E, v.kind ? "Take your time. It's a beautiful house." : "It's fine, I can wait."); } else if (t > 72 && said < 2) { said = 2; CC.say(E, "Did anybody tell @him I'm here?"); if (v.host && CC.fit(v.host)) { yield 2.6; CC.say(v.host, "@He knows, Ambassador."); } }
     }
-    v.st = "left"; CC.mood(E, "angry"); CC.say(E, "Tell @him I came."); yield 2; return false;
+    v.st = "left"; CC.mood(E, "angry"); CC.say(E, "Tell @him I was here."); yield 2; return false;
   }
   // to arm's length, wherever you are standing, and a hand
   function* greet(v, E) {
@@ -194,11 +194,11 @@
     const res = r === "yes" ? PG.submit(Object.assign({}, Q.act)) || { ok: false } : null; v.e.said = { k: Q.k, ans: res && res.ok ? "yes" : "no" }; v.st = "done"; v.got = !!(res && res.ok);
     if (v.got) {
       v.e.like = Math.min(1, v.e.like + 0.25); CC.mood(E, "smile", 8); v.flash = 3;
-      yield* CC.sayS(E, CC.vary("envoy:yes", ["Then I have something to telephone home about. Thank you, sir.", "I had a whole speech ready, sir. Thank you.", "They told me not to hope, sir. Thank you."]));
+      yield* CC.sayS(E, CC.vary("envoy:yes", ["That's great news, sir. I can't wait to call home. Thank you.", "I had a whole speech prepared, sir. I guess I don't need it. Thank you!", "I didn't think you'd say yes, sir. Thank you."]));
       if (CC.near(E.p.pos, 1.6) && CC.fit(E)) yield* CC.byHand(function (end) { CC.shake(E.p, P(), { end: end }); });
     } else {
       v.e.like = Math.max(0, v.e.like - 0.15); if (!v.kind) CC.mood(E, "angry", 7);
-      yield* CC.sayS(E, res ? "Your own people won't let you, sir. I'll tell mine you tried." : !v.kind && v.e.like < 0.3 ? "Then we will have to answer it, sir. I'm sorry." : CC.vary("envoy:no", ["I'll tell them you listened, sir.", "Then I'll ask again in the spring, sir.", "I had to ask, sir."]));
+      yield* CC.sayS(E, res ? "I know your hands are tied, sir. I'll tell them you tried." : !v.kind && v.e.like < 0.3 ? "Then we'll have to respond, sir. I'm sorry." : CC.vary("envoy:no", ["Okay. I'll tell them you listened, sir.", "Okay. Then I'll ask again in a few months, sir.", "I understand. I had to ask, sir."]));
     }
   }
   // the red folder, from his man to yours, while the two of you are looking elsewhere
@@ -206,7 +206,7 @@
     CC.run(function* () {
       const A = v.aide, D = v.host; yield [function () { return D.st !== "walk"; }, 20]; if (!CC.fit(A) || !CC.fit(D) || !CC.holding(A.p)) return; const q = CC.beside(D.p.pos, A.p.pos, D.p.pos.y || 0);
       if (!q || !(yield* CC.walkS(A, q)) || !CC.fit(D) || CC.hyp(A.p.pos, D.p.pos) > 1.4) return; CC.turn(A, D.p.pos); CC.turn(D, A.p.pos); yield 0.5;
-      yield* CC.byHand(function (end) { CC.give(A.p, D.p, { end: end }); }); if (CC.fit(A)) CC.say(A, "Both copies, please."); yield 1.4; if (CC.fit(D)) CC.turn(D, P().pos);
+      yield* CC.byHand(function (end) { CC.give(A.p, D.p, { end: end }); }); if (CC.fit(A)) CC.say(A, "If you could sign both copies, please."); yield 1.4; if (CC.fit(D)) CC.turn(D, P().pos);
     }, { name: "visit papers", keep: function () { return V === v; } });
   }
   // he goes the way he came; the papers have what the hall saw
@@ -214,13 +214,13 @@
     if (V === v) V = null; const E = v.e.A, of = cname(v.id); let i = 0;
     for (const A of [E, v.aide].concat(v.lens)) if (A && CC.live(A)) { const wait = why ? 0 : i++ * 0.8; if (why) A.pace = 2.6; CC.run(function* () { yield wait; if (!CC.live(A)) return; CC.pose(A, null); CC.go(A, "visit"); }, { name: "visit out" }); }
     const D = v.host; if (D && D.busy === "visit") D.busy = null;                        // (what he was given goes back to his desk with him)
-    if (E.dead) { print("The ambassador of " + of + " dies in the President's house"); return; }
+    if (E.dead) { print("The ambassador of " + of + " dies at the White House"); return; }
     if (v.st === "left" || v.st === "walked") {
       v.e.like = Math.max(0, v.e.like - 0.2); if (v.st === "left") v.e.said = { k: null, ans: "left" };
-      print(v.st === "left" ? "The ambassador of " + of + " waits, and leaves" : "President turns away from the ambassador of " + of); return;
+      print(v.st === "left" ? "The ambassador of " + of + " leaves the White House after waiting for the President" : "President snubs the ambassador of " + of); return;
     }
     if (v.st !== "done") return;
-    print(v.got ? v.ask.news + of : v.kind ? "President shakes hands with the ambassador of " + of : "The ambassador of " + of + " leaves the President's house with nothing");
+    print(v.got ? v.ask.news + of : v.kind ? "President shakes hands with the ambassador of " + of : "The ambassador of " + of + " leaves the White House empty-handed");
     if (D) D.faith = Math.max(0, Math.min(1, D.faith + (v.got ? 0.02 : -0.01)));
   }
 

@@ -807,7 +807,7 @@
      front is marked on his map, and he gets there the way he gets anywhere. */
   function canGo() {
     const me = you(), W = PW();
-    if (!me) return { ok: false, why: "You do not hold the country." };
+    if (!me) return { ok: false, why: "You're not in charge of the country." };
     const war = W && W.activeWarFor ? W.activeWarFor(me) : null;
     if (!war || war.ended) return { ok: false, why: "We are not at war." };
     return { ok: true, war: war, campaign: CAMP[war.id] || begin(war) };

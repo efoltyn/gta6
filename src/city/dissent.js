@@ -263,7 +263,7 @@
     if (kind === "success" && Jn && Jn.can && Jn.can()) {
       const gen = s.plotter && s.plotter.sid ? { sid: s.plotter.sid, name: s.plotter.name || generalName() } : { name: generalName() };
       if (Jn.start({ general: { name: gen.name || "The General", sid: gen.sid || null }, done: function (kind, how) { land(h, d, kind, how || "live"); } })) {
-        say(4, "coup-live", "Army trucks are on the road to the Executive Mansion", { breaking: true });
+        say(4, "coup-live", "Army trucks are on the road to the White House", { breaking: true });
         return { kind: "live" };
       }
     }
@@ -287,7 +287,7 @@
       say(2, "coup-failed", "Coup attempt crushed in " + capitalName(rec), { sub: "The plotters are under arrest", breaking: true });
       if (Po) { Po.instFloor("army", 90); Po.event("coup", { fear: 20 }); }
     } else if (kind === "partial") {
-      say(4, "coup-split", "The army splits, the country is at war with itself", { sub: "The President is safe", breaking: true });
+      say(4, "coup-split", "Army splits as civil war breaks out", { sub: "The President is safe", breaking: true });
       if (Po) { Po.instFloor("army", 80); Po.event("coup", { fear: 30 }); }
     } else {
       say(4, "coup", "The army seizes " + capitalName(rec), { sub: live === "killed" ? "The President is dead" : live ? "The President is out of office" : "The President is missing", breaking: true });
@@ -333,31 +333,31 @@
   function press(key) {
     const p = P();
     if (!p || typeof p.press !== "function") return { ok: false, why: "Nobody is answering." };
-    try { return p.press(key) || { ok: false, why: "" }; } catch (e) { return { ok: false, why: "It didn't go through." }; }
+    try { return p.press(key) || { ok: false, why: "" }; } catch (e) { return { ok: false, why: "The call didn't go through." }; }
   }
   function concede() {
-    if (!seat()) return { ok: false, why: "You do not hold the country." };
+    if (!seat()) return { ok: false, why: "You're not in charge of the country." };
     const r = press("address");
     if (!r.ok) return r;
     // the deltas land in onOrder (the same order from the Situation Room counts too)
-    return { ok: true, line: "Tomorrow I speak to the nation." };
+    return { ok: true, line: "Okay. I'll set up an address to the nation for tomorrow." };
   }
   function crackdown() {
-    if (!seat()) return { ok: false, why: "You do not hold the country." };
+    if (!seat()) return { ok: false, why: "You're not in charge of the country." };
     let r = press("martial");
     if (!r.ok) {
       const r2 = press("curfew");
       if (!r2.ok) return { ok: false, why: r.why || r2.why || "It can't be done." };
       r = r2;
-      return { ok: true, line: "Curfew from dark. The streets will be empty." };
+      return { ok: true, line: "Yes, sir. There'll be a curfew starting tonight." };
     }
-    return { ok: true, line: "Soldiers on the streets by tonight." };
+    return { ok: true, line: "Yes, sir. We'll have soldiers on the streets tonight." };
   }
   function purge() {
-    if (!seat()) return { ok: false, why: "You do not hold the country." };
+    if (!seat()) return { ok: false, why: "You're not in charge of the country." };
     const PS = CBZ.presidentStaff;
     if (!PS || !PS.dismiss) return { ok: false, why: "Nobody is answering." };
-    if (!generalName()) return { ok: false, why: "There is no General to relieve." };
+    if (!generalName()) return { ok: false, why: "We don't have a General right now." };
     return PS.dismiss("general", { via: "phone" });
   }
   // a loyal General left quietly: the plot has no head for three days
@@ -390,11 +390,11 @@
   // the nearest real shelter: warroom's own bunker verb when it has one,
   // else a waypoint to the nearest registered bunker
   function bunker() {
-    if (!seat()) return { ok: false, why: "You do not hold the country." };
-    if (inShelter()) return { ok: true, line: "You're in the safest room in the country." };
+    if (!seat()) return { ok: false, why: "You're not in charge of the country." };
+    if (inShelter()) return { ok: true, line: "You're already in the bunker, sir." };
     const W = CBZ.warroom;
     if (W && typeof W.bunker === "function") {
-      try { const r = W.bunker(); if (r && r.ok !== false) return { ok: true, line: (r && r.line) || "The bunker is ready. Go now." }; } catch (e) {}
+      try { const r = W.bunker(); if (r && r.ok !== false) return { ok: true, line: (r && r.line) || "The bunker's ready, sir. Go now!" }; } catch (e) {}
     }
     const L = CBZ.strategicBunkers || [], Pl = CBZ.player;
     let best = null, bd = Infinity;
@@ -406,9 +406,9 @@
       const dd = Pl && Pl.pos ? Math.hypot(x - Pl.pos.x, z - Pl.pos.z) : 0;
       if (dd < bd) { bd = dd; best = { x: b.door ? b.door.x : x, z: b.door ? b.door.z : z }; }
     }
-    if (!best) return { ok: false, why: "There is no bunker we can reach." };
+    if (!best) return { ok: false, why: "There's no bunker close enough, sir." };
     if (CBZ.fullMap && CBZ.fullMap.setWaypoint) { try { CBZ.fullMap.setWaypoint(best.x, best.z, "Bunker"); } catch (e) {} }
-    return { ok: true, line: "The bunker is on your map. Go now.", at: best };
+    return { ok: true, line: "I marked the bunker on your map, sir. Go now!", at: best };
   }
 
   // ---------------------------------------------------------------- the bus

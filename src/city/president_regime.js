@@ -95,28 +95,28 @@
       plate: "portrait",
       hang: { banners: true, gatehouse: true, searchlights: true, barriers: true },
       headline: "THE MANSION HANGS THE BANNERS OF THE ONE STATE",
-      note: "The Executive Mansion hangs the banners of the one state.",
+      note: "The White House hangs the banners of the one state.",
     },
     fascism: {
       cloth: 0x17181c, band: 0x7a1a15, trim: 0xc0a24a, lamp: 0xffe2a8, sand: 0x958a6a,
       plate: "portrait",
       hang: { banners: true, gatehouse: true, searchlights: true, barriers: true },
       headline: "THE MANSION HANGS THE BANNERS OF THE PARTY",
-      note: "Party colours go up on the Executive Mansion; the gate grows sandbags.",
+      note: "Party colours go up on the White House; the gate grows sandbags.",
     },
     communism: {
       cloth: 0xa8201a, band: 0x7d1512, trim: 0xd9b23c, lamp: 0xffe2a8, sand: 0x9a8a62,
       plate: "emblem",
       hang: { banners: true, gatehouse: true, emblem: true, podium: true, redWater: true },
       headline: "THE MANSION HANGS THE RED BANNERS OF THE PEOPLE",
-      note: "Red banners on the Mansion, a speaking podium on the fountain axis.",
+      note: "Red banners on the White House, a speaking podium on the fountain axis.",
     },
     monarchy: {
       cloth: 0x4a2b70, band: 0x2e1a47, trim: 0xd2b04a, lamp: 0xffe9b0, sand: 0x9a8a62,
       plate: "crest",
       hang: { banners: true, gatehouse: true, guardposts: true },
       headline: "THE MANSION HANGS THE COLOURS OF THE CROWN",
-      note: "Royal purple on the Mansion, ceremonial posts either side of the perron.",
+      note: "Royal purple on the White House, ceremonial posts either side of the perron.",
     },
     junta: {
       cloth: 0x4e5330, band: 0x2a2e1b, trim: 0x8b8f6a, lamp: 0xfff0c8, sand: 0x8c8355,
@@ -1141,7 +1141,7 @@
     // ONE headline per real change. Booting straight into a save that is
     // already a dictatorship is not a change and does not get a headline.
     if (seen && from !== now.key && !stale) {
-      if (now.key === "none") { big(RESTORED); feed("The banners come down at the Executive Mansion.", "#8fc1ff"); }
+      if (now.key === "none") { big(RESTORED); feed("The banners come down at the White House.", "#8fc1ff"); }
       else {
         const R = REGIME[now.key];
         big(R.headline);

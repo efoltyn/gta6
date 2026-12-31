@@ -360,12 +360,12 @@
     police: {
       name: "Fund the force",
       cost: POLICE_COST,
-      note: "Six more bodies on the street, paid out of the treasury.",
+      note: "Puts six more officers on the street, paid for by the treasury.",
       moves: ["police.js forcePool via cityPoliceForceAdd", "CBZ.CITY.policeForce", "rec.treasury", "approvalShock"],
       live: function () { return !!st().policeBumped; },
       gate: function (h) {
-        if ((h.rec.treasury || 0) < POLICE_COST) return { ok: false, why: "The treasury is short " + money(POLICE_COST - (h.rec.treasury || 0)) + "." };
-        if (st().policeBumped) return { ok: false, why: "The force is already funded up." };
+        if ((h.rec.treasury || 0) < POLICE_COST) return { ok: false, why: "The treasury's short " + money(POLICE_COST - (h.rec.treasury || 0)) + "." };
+        if (st().policeBumped) return { ok: false, why: "The police are already fully funded." };
         return { ok: true };
       },
       run: function (h) {
@@ -386,12 +386,12 @@
     taxUp: {
       name: "Raise the tax rate",
       cost: 0,
-      note: "+2 points. Fills the treasury; the services line in every voter's head gets shorter.",
+      note: "Up 2 points. Brings in money, but people won't like it.",
       moves: ["rec.taxRate -> approval.js services term", "rec.taxRate -> sim/econstate.js treasury flow"],
       live: function () { return false; },
       gate: function (h) {
         const r = h.rec.taxRate != null ? h.rec.taxRate : 0.10;
-        if (r >= TAX_MAX - 1e-9) return { ok: false, why: "The rate is already at the ceiling." };
+        if (r >= TAX_MAX - 1e-9) return { ok: false, why: "Taxes are already as high as they can go." };
         return { ok: true };
       },
       run: function (h) {
@@ -405,12 +405,12 @@
     taxDown: {
       name: "Cut the tax rate",
       cost: 0,
-      note: "-2 points. Popular, and the treasury stops filling.",
+      note: "Down 2 points. People will like it, but the treasury brings in less.",
       moves: ["rec.taxRate -> approval.js services term", "rec.taxRate -> sim/econstate.js treasury flow"],
       live: function () { return false; },
       gate: function (h) {
         const r = h.rec.taxRate != null ? h.rec.taxRate : 0.10;
-        if (r <= TAX_MIN + 1e-9) return { ok: false, why: "There is nothing left to cut." };
+        if (r <= TAX_MIN + 1e-9) return { ok: false, why: "Taxes are already as low as they can go." };
         return { ok: true };
       },
       run: function (h) {
@@ -424,11 +424,11 @@
     curfew: {
       name: "Declare a curfew",
       cost: CURFEW_COST,
-      note: "11:00 PM to 5:00 AM for two days. It binds you too.",
+      note: "11:00 PM to 5:00 AM for two days. It applies to you too.",
       moves: ["g.heat on the player outdoors at night", "ped.npcHeat/npcWanted via cityNpcOffense", "rec.treasury", "approvalShock", "tyranny"],
       live: function () { return day() < (st().curfewUntil || 0); },
       gate: function (h) {
-        if (day() < (st().curfewUntil || 0)) return { ok: false, why: "A curfew is already in force." };
+        if (day() < (st().curfewUntil || 0)) return { ok: false, why: "There's already a curfew." };
         if ((h.rec.treasury || 0) < CURFEW_COST) return { ok: false, why: "Overtime for a curfew costs " + money(CURFEW_COST) + "." };
         return { ok: true };
       },
@@ -442,20 +442,20 @@
         if (CBZ.city && CBZ.city.big) CBZ.city.big("CURFEW · " + String(h.rec.name).toUpperCase());
         news(h.title + " signs a curfew over " + h.rec.name
           + ": nobody on the street between 11:00 PM and 5:00 AM for " + CURFEW_DAYS + " days.");
-        orders("Your office", "The curfew you signed does not exempt you. Be indoors by 11:00 PM.", 1);
+        orders("Your office", "The curfew applies to you too. Be inside by 11:00 PM.", 1);
         return { ok: true, why: "" };
       },
     },
     amnesty: {
       name: "Declare an amnesty",
       cost: 0,
-      note: "Outstanding charges dropped across the jurisdiction. The street remembers it; the ballot does too.",
+      note: "Drops all outstanding charges here. Voters will remember it, for better or worse.",
       moves: ["ped.npcHeat/npcWanted/bounty on every ped in the rect", "g.respect via CBZ.city.addRespect", "approvalShock"],
       live: function () { return false; },
       gate: function (h) {
         const S = st();
         const since = day() - (S.lastAmnestyDay || -999);
-        if (since < AMNESTY_COOLDOWN) return { ok: false, why: "Another amnesty this soon is worth nothing · " + (AMNESTY_COOLDOWN - since) + " day(s)." };
+        if (since < AMNESTY_COOLDOWN) return { ok: false, why: "It's too soon for another amnesty · " + (AMNESTY_COOLDOWN - since) + " day(s)." };
         return { ok: true };
       },
       run: function (h) {
@@ -474,21 +474,21 @@
         shock(h.id, -6);
         if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(AMNESTY_RESPECT);
         news(h.title + " signs an amnesty over " + h.rec.name + " — " + n + " outstanding case(s) dropped. "
-          + "The law looks the other way this time.");
+          + "The police will leave them alone.");
         return { ok: true, why: n ? "" : "nobody was being hunted" };
       },
     },
     emergency: {
       name: "Assume emergency powers",
       cost: 0,
-      note: "+20 points. At 100 the country is a dictatorship and you are its dictator.",
+      note: "Up 20 points. At 100 the country becomes a dictatorship, and you run it.",
       moves: ["g.cityPolitics.emergencyPowers -> regimes.js emergencyRule/dictatorship ladder", "approvalShock", "tyranny"],
       live: function () { const p = politics(); return !!(p && (p.emergencyPowers || 0) > 0); },
       gate: function (h) {
-        if (h.kind === "city") return { ok: false, why: "Emergency powers are a national instrument. A mayor cannot reach them." };
+        if (h.kind === "city") return { ok: false, why: "Only the President can use emergency powers." };
         const p = politics();
-        if (!p) return { ok: false, why: "No political record to write to." };
-        if ((p.emergencyPowers || 0) >= 100) return { ok: false, why: "There is nothing left to assume. You already have it all." };
+        if (!p) return { ok: false, why: "There's no political record here to change." };
+        if ((p.emergencyPowers || 0) >= 100) return { ok: false, why: "You already have full power." };
         return { ok: true };
       },
       run: function (h) {
@@ -499,9 +499,9 @@
         addTyranny(15, "assumed emergency powers");
         news("Emergency powers in " + h.rec.name + " stand at " + Math.round(p.emergencyPowers) + "%.");
         if (p.emergencyPowers >= 100) {
-          orders("Your office", "There is no higher authority left to ask. Whatever happens next is yours.", 2);
+          orders("Your office", "You have total control of the country now.", 2);
         } else {
-          orders("Your office", "Emergency powers at " + Math.round(p.emergencyPowers) + "%. At 100 the republic stops being one.", 1);
+          orders("Your office", "Emergency powers at " + Math.round(p.emergencyPowers) + "%. At 100, you'll have total control.", 1);
         }
         return { ok: true, why: "" };
       },
@@ -509,15 +509,15 @@
     skim: {
       name: "Skim the treasury",
       cost: 0,
-      note: "Six percent, into your own pocket. Auditors are slow, not blind.",
+      note: "Takes six percent of the treasury for yourself. Auditors might notice.",
       moves: ["rec.treasury -> g.cash", "g.cityPolitics.corruption -> scandal -> approval.js events term", "tyranny"],
       live: function () { const p = politics(); return !!(p && (p.corruption || 0) > 0); },
       gate: function (h) {
         const S = st();
         const since = day() - (S.lastSkimDay || -999);
-        if (since < SKIM_COOLDOWN) return { ok: false, why: "The books were touched too recently · " + (SKIM_COOLDOWN - since) + " day(s)." };
+        if (since < SKIM_COOLDOWN) return { ok: false, why: "You took money too recently · " + (SKIM_COOLDOWN - since) + " day(s)." };
         const take = Math.min(SKIM_CAP, Math.round((h.rec.treasury || 0) * SKIM_FRAC));
-        if (take < 100) return { ok: false, why: "There is nothing in the " + h.rec.name + " treasury worth taking." };
+        if (take < 100) return { ok: false, why: "There's nothing in the " + h.rec.name + " treasury worth taking." };
         return { ok: true };
       },
       run: function (h) {
@@ -530,7 +530,7 @@
         const p = politics();
         if (p) p.corruption = clamp((p.corruption || 0) + SKIM_CORRUPTION, 0, 100);
         addTyranny(4, "skimmed the treasury");
-        orders("Your office", money(take) + " moved. It will not stay invisible forever.", 0);
+        orders("Your office", money(take) + " moved to your account. Somebody might notice eventually.", 0);
         return { ok: true, why: "" };
       },
     },
@@ -542,7 +542,7 @@
     const out = [];
     for (let i = 0; i < DECREE_ORDER.length; i++) {
       const key = DECREE_ORDER[i], d = DECREES[key];
-      let ok = !!h, why = h ? "" : "You hold no office.";
+      let ok = !!h, why = h ? "" : "You're not in office.";
       if (h) { const gt = d.gate(h); ok = gt.ok; why = gt.why || ""; }
       out.push({ key: key, name: d.name, cost: d.cost, note: d.note, live: !!d.live(), ok: ok, why: why });
     }
@@ -553,12 +553,12 @@
     const d = DECREES[key];
     if (!d) return { ok: false, why: "No such decree." };
     const h = holds();
-    if (!h) return { ok: false, why: "You hold no office." };
+    if (!h) return { ok: false, why: "You're not in office." };
     const gt = d.gate(h);
     if (!gt.ok) return { ok: false, why: gt.why };
     let r;
     const oldRate = h.rec.taxRate ?? 0.10;
-    try { r = d.run(h); } catch (e) { return { ok: false, why: "The order did not go through." }; }
+    try { r = d.run(h); } catch (e) { return { ok: false, why: "The order didn't go through." }; }
     // Both the city desk and the President use this same decree path.
     if ((!r || r.ok) && CBZ.stocks?.policy) {
       if (key === "taxUp" || key === "taxDown")
@@ -580,24 +580,24 @@
     opts = opts || {};
     if (!CBZ.CONFIG.GOV_OFFICE) return { ok: false, why: "Office powers are disabled." };
     const h = holds();
-    if (!h) return { ok: false, why: "You hold no office." };
+    if (!h) return { ok: false, why: "You're not in office." };
     const S = st();
     const stars = CBZ.cityStars ? CBZ.cityStars() : (g.wanted | 0);
-    if (stars <= 0) return { ok: false, why: "There is nothing on you to pardon." };
+    if (stars <= 0) return { ok: false, why: "You don't have any charges to pardon." };
 
     const P = CBZ.player;
     const at = opts.at || (P && P.pos) || null;
-    if (!at) return { ok: false, why: "No fixed position to judge jurisdiction by." };
+    if (!at) return { ok: false, why: "You can't do that from here." };
     if (!inJurisdiction(h, at.x, at.z)) {
-      return { ok: false, why: "This is not " + h.rec.name + ". Your writ does not run here." };
+      return { ok: false, why: "This is not " + h.rec.name + ". You don't have authority here." };
     }
 
     // THE CEILING — exclusions, not prices. A mayor cannot pardon a cop-
     // killing spree, a 5-star manhunt, or an armed incursion onto a
     // military base. Those are federal, and the pen does not reach them.
-    if ((g.cityCopKills | 0) > 0) return { ok: false, why: "You killed police. No signature on earth covers that." };
-    if (stars >= 5) return { ok: false, why: "A five-star manhunt is federal. The pen does not reach it." };
-    if (g.cityCrimeLabel === "Military Incursion") return { ok: false, why: "That happened inside the wire. It is the army's file, not yours." };
+    if ((g.cityCopKills | 0) > 0) return { ok: false, why: "You killed a police officer. You can't pardon yourself for that." };
+    if (stars >= 5) return { ok: false, why: "A five-star manhunt is federal. You can't pardon that." };
+    if (g.cityCrimeLabel === "Military Incursion") return { ok: false, why: "That happened on a military base. Only the army can drop it." };
 
     const since = day() - (S.lastPardonDay || -999);
     if (since < PARDON_COOLDOWN) return { ok: false, why: "You signed one " + since + " day(s) ago. Wait " + (PARDON_COOLDOWN - since) + "." };
@@ -616,7 +616,7 @@
     addTyranny(5 + 4 * erased, "pardoned themselves");
     const selfName = (CBZ.officials && CBZ.officials.identityOf) ? CBZ.officials.identityOf(playerSid()).name : null;
     news((selfName && selfName !== "Someone" ? selfName : h.title) + " signs a pardon covering "
-      + erased + " count(s) in " + h.rec.name + ". The law looks the other way this time.");
+      + erased + " count(s) in " + h.rec.name + ". The police will leave you alone this time.");
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     return { ok: true, why: "", erased: erased, approvalCost: cost };
   }
@@ -700,18 +700,18 @@
     addTyranny(5, "tried to order the army out");
     const gen = generalName();
     const line = S.refusals >= 3
-      ? "That is the third time. The staff have stopped pretending it is a scheduling problem."
+      ? "This is the third time, and nobody's buying the excuse anymore."
       : (S.refusals === 2
-        ? "Again, no. Ask me when the country still recognises your signature."
-        : "The garrison will not deploy on that order. " + why);
+        ? "I'm sorry, no. Not while people don't recognize you as President."
+        : "The army won't deploy on that order. " + why);
     orders(gen, line, 2);
     return { ok: false, why: why, refused: true, refusals: S.refusals };
   }
 
   function deployGuard(h, at) {
     if (!CBZ.protection || !CBZ.protection.create) return { ok: false, why: "No protection system loaded." };
-    if ((h.rec.treasury || 0) < GUARD_COST) return { ok: false, why: "The detail costs " + money(GUARD_COST) + " and the treasury is short." };
-    if (legitimacy() < 0.15) return refuse(h, "You are not legitimate enough to be worth guarding.");
+    if ((h.rec.treasury || 0) < GUARD_COST) return { ok: false, why: "The detail costs " + money(GUARD_COST) + " and the treasury's short." };
+    if (legitimacy() < 0.15) return refuse(h, "You're too unpopular. Nobody's willing to guard you.");
     // THE DETAIL ALREADY EXISTS — officials.js creates "off_<recId>" for
     // every officeholder, treasury-funded, principal.kind "sid". create()
     // is idempotent on a caller-supplied id, so this hands back the real
@@ -724,9 +724,9 @@
         fundingSource: "treasury", legalStatus: "state", memberCount: 0,
       });
     }
-    if (!det) return { ok: false, why: "The detail could not be raised." };
+    if (!det) return { ok: false, why: "We couldn't get you any security." };
     const cap = (CBZ.protection.HIRE_CAP || 8);
-    if ((det.memberCount || 0) >= cap) return { ok: false, why: "The detail is already at full strength." };
+    if ((det.memberCount || 0) >= cap) return { ok: false, why: "Your security detail's already at full strength." };
     payFromTreasury(h.rec, GUARD_COST);
     det.principal.ref = playerSid();
     det.memberCount = Math.min(cap, (det.memberCount || 0) + 1);
@@ -745,15 +745,15 @@
       try { CBZ.protection.spawnMembers(det, A, px, pz, rng); } catch (e) {}
     }
     shock(h.id, -1);
-    orders("Your office", "One more body on your detail · " + det.memberCount + " now, " + money(GUARD_COST) + " out of the treasury.", 0);
+    orders("Your office", "One more agent on your detail · " + det.memberCount + " now, " + money(GUARD_COST) + " out of the treasury.", 0);
     return { ok: true, why: "", detail: det.id, memberCount: det.memberCount };
   }
 
   function deploySurge(h, at) {
     const S = st();
-    if ((h.rec.treasury || 0) < SURGE_COST) return { ok: false, why: "A surge costs " + money(SURGE_COST) + " and the treasury is short." };
-    for (let i = 0; i < S.deployments.length; i++) if (S.deployments[i].kind === "surge") return { ok: false, why: "A surge is already running." };
-    if (legitimacy() + obedience("police") < 0.2) return refuse(h, "The commissioner will not move officers on your word.");
+    if ((h.rec.treasury || 0) < SURGE_COST) return { ok: false, why: "A surge costs " + money(SURGE_COST) + " and the treasury's short." };
+    for (let i = 0; i < S.deployments.length; i++) if (S.deployments[i].kind === "surge") return { ok: false, why: "There are already extra police out." };
+    if (legitimacy() + obedience("police") < 0.2) return refuse(h, "The commissioner's refusing to send officers for you.");
     const P = CBZ.player;
     const pt = { x: at && at.x != null ? at.x : (P ? P.pos.x : 0), z: at && at.z != null ? at.z : (P ? P.pos.z : 0) };
     if (!inJurisdiction(h, pt.x, pt.z)) return { ok: false, why: "That point is outside " + h.rec.name + "." };
@@ -768,24 +768,24 @@
 
   function deployMartial(h, at) {
     const S = st();
-    if (h.kind === "city") return { ok: false, why: "A mayor does not command soldiers. Win a state or the country first." };
+    if (h.kind === "city") return { ok: false, why: "Mayors don't command soldiers. You need to be governor or President." };
     const reason = martialReason(h);
     // NOT OFFERED without a reason the simulation can name.
-    if (!reason) return { ok: false, why: "No war, no fracture, no unrest. The garrison has no reason to leave the wire." };
-    if (!CBZ._militaryBase && !CBZ.fortPlanBase) return { ok: false, why: "Fort Brandt is not on the map." };
-    if (!CBZ.army) return { ok: false, why: "The army is not answering." };
+    if (!reason) return { ok: false, why: "There's no war or unrest right now, so there's no reason to deploy the army." };
+    if (!CBZ._militaryBase && !CBZ.fortPlanBase) return { ok: false, why: "Fort Brandt isn't on the map." };
+    if (!CBZ.army) return { ok: false, why: "The army isn't answering." };
     const milNow = militaryOf(h);
-    if (milNow && isFinite(milNow.soldiers) && milNow.soldiers < MARTIAL_BODIES) return { ok: false, why: "Fort Brandt cannot field " + MARTIAL_BODIES + " right now." };
+    if (milNow && isFinite(milNow.soldiers) && milNow.soldiers < MARTIAL_BODIES) return { ok: false, why: "Fort Brandt can't send " + MARTIAL_BODIES + " right now." };
     if ((h.rec.treasury || 0) < MARTIAL_COST) return { ok: false, why: "Moving the garrison costs " + money(MARTIAL_COST) + "." };
-    for (let i = 0; i < S.deployments.length; i++) if (S.deployments[i].kind === "martial") return { ok: false, why: "The garrison is already deployed." };
+    for (let i = 0; i < S.deployments.length; i++) if (S.deployments[i].kind === "martial") return { ok: false, why: "The army's already deployed." };
 
     // an empty chair: nobody to give the order to (city/president_staff.js)
-    if (staffVacant("general")) return { ok: false, why: "There's no General to give it to." };
+    if (staffVacant("general")) return { ok: false, why: "There's no General right now." };
     // THE BAND. Below it the order is REFUSED, and the refusal has teeth. A
     // loyal General carries it out lower in the band; a sour one refuses higher.
     const leg = legitimacy() + obedience("general");
     if (leg < MARTIAL_LEGIT) {
-      return refuse(h, "Approval " + Math.round(h.rec.approval || 0) + ", and the file on how you govern is thick.");
+      return refuse(h, "You're at " + Math.round(h.rec.approval || 0) + " percent approval, and my soldiers don't trust you.");
     }
 
     const P = CBZ.player;
@@ -794,7 +794,7 @@
 
     payFromTreasury(h.rec, MARTIAL_COST);
     const force = martialForce(h, pt);
-    if (!force) return { ok: false, why: "The army is not answering." };
+    if (!force) return { ok: false, why: "The army isn't answering." };
     const n = MARTIAL_BODIES;
     // REAL MATERIEL, DEBITED. polwar's combatPower() and aggressor test and
     // civilwar's coupEligible() all read these; both are refunded on
@@ -819,16 +819,16 @@
     shock(h.id, -11);
     addTyranny(18, "put soldiers on the street");
     if (CBZ.city && CBZ.city.big) CBZ.city.big("TROOPS DEPLOYED IN " + String(h.rec.name).toUpperCase());
-    news(h.title + " orders the Fort Brandt garrison into " + h.rec.name + " over " + reason + ". "
+    news(h.title + " orders troops from Fort Brandt into " + h.rec.name + " over " + reason + ". "
       + n + " soldiers on the street for " + MARTIAL_DAYS + " days.");
-    orders(generalName(), "Column moving. " + n + " under arms, " + MARTIAL_DAYS + " days, and then they come home whatever you say.", 2);
+    orders(generalName(), "Column moving. " + n + " under arms, " + MARTIAL_DAYS + " days, and then they go home.", 2);
     return { ok: true, why: "", bodies: n, reason: reason };
   }
 
   function deploy(kind, at) {
     if (!CBZ.CONFIG.GOV_MILITARY) return { ok: false, why: "Deployments are disabled." };
     const h = holds();
-    if (!h) return { ok: false, why: "You hold no office." };
+    if (!h) return { ok: false, why: "You're not in office." };
     if (kind === "guard") return deployGuard(h, at);
     if (kind === "surge") return deploySurge(h, at);
     if (kind === "martial") return deployMartial(h, at);
@@ -906,7 +906,7 @@
     if (S.curfewUntil) { had = true; S.curfewUntil = 0; S.curfewNight = null; S.curfewFlagged = 0; }
     if (S.policeBumped || S.forceAdded) { had = true; restorePolice(S); }
     refundMil();
-    if (had && !quiet) news("The orders stand down, the office changes hands.");
+    if (had && !quiet) news("You're out of office, so your orders have been canceled.");
     return had;
   }
 
@@ -951,7 +951,7 @@
       if (d < dep.until) continue;
       try { endDeployment(dep); } catch (e) {}
       S.deployments.splice(i, 1);
-      if (dep.kind === "martial") news("The garrison returns to Fort Brandt.");
+      if (dep.kind === "martial") news("The troops are heading back to Fort Brandt.");
     }
     if (S.curfewUntil && d >= S.curfewUntil) {
       S.curfewUntil = 0; S.curfewNight = null; S.curfewFlagged = 0;
@@ -972,9 +972,9 @@
       } else if (have > 1) {
         h.rec.treasury = 0;
         if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(Math.round(have));
-        orders("Treasury", "Payroll ran dry · " + money(have) + " is all there was.", 1);
+        orders("Treasury", "We ran out of money for payroll. " + money(have) + " is all we could pay you.", 1);
       } else {
-        orders("Treasury", "There is no money in " + h.rec.name + ". You were not paid.", 1);
+        orders("Treasury", "There's no money in " + h.rec.name + ". You didn't get paid.", 1);
       }
     }
 
@@ -986,7 +986,7 @@
         p.scandal = clamp((p.scandal || 0) + DISCOVERY_SCANDAL, 0, 100);
         p.corruption = clamp((p.corruption || 0) - 12, 0, 100);
         shock(h.id, -6);
-        news("Auditors publish a line item nobody can explain. " + h.title + "'s office declines to comment.");
+        news("Auditors found a missing payment that nobody can explain. " + h.title + "'s office declined to comment.");
       }
     }
 
@@ -1036,14 +1036,14 @@
           const w = CBZ.cityWorldEnsure ? CBZ.cityWorldEnsure() : null;
           if (w && w.politics) w.politics.scandal = Math.min(100, (+w.politics.scandal || 0) + 3);
           shock(h.id, -1);
-          orders("Press Secretary", "Cameras caught you out past your own curfew, sir. The networks are running it.", 1);
+          orders("Press Secretary", "You got caught on camera breaking your own curfew, sir. It's all over the news.", 1);
         }
       } else {
         g.heat = (g.heat || 0) + CURFEW_DRIP;
         if (CBZ.cityHudDirty) CBZ.cityHudDirty();
         if (S.curfewWarned !== d) {
           S.curfewWarned = d;
-          orders("Dispatch", "Curfew. Your own curfew. Get inside.", 1);
+          orders("Dispatch", "You're breaking your own curfew. Get inside.", 1);
         }
       }
     }
@@ -1124,7 +1124,7 @@
             if (!h) return;
             const reason = martialReason(h);
             if (!reason) {
-              orders(generalName(), "Nothing is burning, " + h.title + ". The wire holds. Go home.", 0);
+              orders(generalName(), "Everything's quiet, " + h.title + ". We don't need to send anyone out.", 0);
               return;
             }
             const P = CBZ.player;

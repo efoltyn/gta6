@@ -2022,7 +2022,7 @@
     const B = BUTTONS[key];
     if (!B) return { ok: false, why: "No such order." };
     const h = seat();
-    if (!h) return { ok: false, why: "You do not hold the country." };
+    if (!h) return { ok: false, why: "You're not in charge of the country." };
     const gt = B.gate(h, opts);
     // A REFUSAL IS RETURNED, NEVER ANNOUNCED. Every caller now is a person
     // (an officer at the table, a minister on the phone, an aide at the desk)
@@ -2306,13 +2306,13 @@
       const rec = seatRec();
       if (cabinetDead("general")) return { line: "" };
       if (rec && rec.govType === "dictatorship" && gateOk("crown")) return {
-        line: "The officers would kneel" + sir + ". A crown settles the question of who comes after you, for good.",
-        key: "crown", yes: "Crown me", no: "Refuse", ok: "It will be done in the morning.", nope: "As you wish.",
+        line: "The officers would back you" + sir + ". If you crown yourself, nobody can ever vote you out.",
+        key: "crown", yes: "Crown me", no: "Refuse", ok: "We'll do it in the morning.", nope: "Okay. It's your call.",
       };
       if ((ATT.armed || lastAttackNear()) && gateOk("martial")) return {
-        line: (ATT.armed ? "They are coming again, " + (ATT.armed.at && ATT.armed.at.gate ? "for this gate" : "for the market") : "They hit us once already") +
-          ". Give me soldiers on the streets and I'll have checkpoints up before dark.",
-        key: "martial", yes: "Deploy", no: "Refuse", ok: "Trucks are rolling.", nope: "Then we wait for the next one.",
+        line: (ATT.armed ? "The Sons of the Dune are about to attack again, " + (ATT.armed.at && ATT.armed.at.gate ? "this time right here at the gate" : "this time at the market") : "They've already hit us once") +
+          ". I'd like to put soldiers on the streets. I can have checkpoints up before dark.",
+        key: "martial", yes: "Deploy", no: "Refuse", ok: "Thank you. They're moving out now.", nope: "Okay, but if they hit us again we won't be ready.",
       };
       // THE WAR (city/warroom.js): at war he wants to hit them; at peace with
       // a country that has stopped talking to us, he wants to go. (Not in the
@@ -2323,51 +2323,51 @@
         const t = WR.target();
         const bk = WR.bunkerTarget();
         if (bk && bk.owner === WR.enemy() && gateOk("bunker")) return {
-          line: "We have a fix on their bunker" + sir + ". Shall I send the B-2?",
-          key: "bunker", yes: "Strike", no: "Wait", ok: "The B-2 is rolling.", nope: "He'll stay down there.",
+          line: "We found their leader's bunker" + sir + ". Do you want us to bomb it?",
+          key: "bunker", yes: "Strike", no: "Wait", ok: "The B-2's taking off now.", nope: "Okay. We'll keep watching it.",
         };
         if (t && gateOk("strike")) return {
           line: "The jets are ready" + sir + ". Where do you want them?",
-          key: "strike", yes: "Strike", no: "Wait", ok: "Wheels up.", nope: "Holding.",
+          key: "strike", yes: "Strike", no: "Wait", ok: "Copy that. They're taking off now.", nope: "Okay. They'll be ready when you are.",
         };
       } else if (WR && gateOk("war")) {
         const cw = WR.canWar();
         const rel = (cw.ok && CBZ.relations && CBZ.relations.get && seat()) ? (CBZ.relations.get(seat().id, cw.foe) || 0) : 0;
         if (cw.ok && rel <= -45) return {
-          line: cw.name + " won't even take our calls" + sir + ". Say the word and we are at war.",
-          key: "war", yes: "Declare war", no: "Wait", ok: "God help them.", nope: "They won't wait forever.",
+          line: cw.name + " won't even take our calls" + sir + ". If you want to declare war, we're ready.",
+          key: "war", yes: "Declare war", no: "Wait", ok: "Yes, sir. I'll get everyone moving.", nope: "Okay. I just don't think this gets better on its own.",
         };
       }
       const mil = militiaName();
       if (mil && gateOk("crackdown")) return {
-        line: "There's a private army out of " + mil + " answering to nobody. I can break it up this week.",
-        key: "crackdown", yes: "Disband", no: "Leave", ok: "My men move tonight.", nope: "They'll only grow.",
+        line: "There's a private militia in " + mil + " that we have no control over. I can shut it down this week.",
+        key: "crackdown", yes: "Disband", no: "Leave", ok: "Good. We'll go in tonight.", nope: "Okay, but they're only going to get bigger.",
       };
       if (T.threat.members > 0 && T.emergency < 50 && gateOk("emergency")) return {
-        line: "Every order I get goes through three committees. Declare an emergency and I stop asking permission.",
-        key: "emergency", yes: "Declare", no: "Refuse", ok: "Understood. The papers will scream.", nope: "Then the committees can fight the cell.",
+        line: "Everything I do about these terrorists gets stuck in committee. If you declare an emergency, we can move a lot faster.",
+        key: "emergency", yes: "Declare", no: "Refuse", ok: "Thank you. The press is going to hate it, but this'll help.", nope: "Okay. We'll do it the slow way.",
       };
       if (T.emergency >= 50 && gateOk("fascism")) return {
-        line: "The emergency has held. The men want one flag and no parties. Say it and it's done.",
-        key: "fascism", yes: "One state", no: "Refuse", ok: "One state.", nope: "They'll be disappointed.",
+        line: "You've already got emergency powers. If you want to ban the other parties and run this country yourself, the army will back you.",
+        key: "fascism", yes: "One state", no: "Refuse", ok: "Yes, sir. I'll get it done.", nope: "Okay. Forget I brought it up.",
       };
       // what the arsenal is missing is the first thing he tells you
       const miss = WR && WR.missingLine ? WR.missingLine("nuke") : "";
       if (miss) return { line: miss };
-      return { line: T.wall && T.wall.ordered && !T.wall.done ? "The engineers are on the wall, " + T.wall.built + " of " + T.wall.total + " sections done. The garrison is at readiness." : "The garrison is at readiness. Nothing on the board I'd move men for today." };
+      return { line: T.wall && T.wall.ordered && !T.wall.done ? "The wall's coming along. " + T.wall.built + " of " + T.wall.total + " sections are done. Everything else is quiet." : "Everything's quiet today. Nothing you need to worry about." };
     }
     if (role === "bureau") {
-      if (RAID.phase) return { line: "My people are already moving. Pray it's clean." };
+      if (RAID.phase) return { line: "My agents are going in right now. I'll call you when it's over." };
       if (gateOk("bureau")) return {
-        line: "We have a thread on the Sons of the Dune. " + T.threat.members + " of them, " + cellPlace().den + ". Give me the word and my people go in.",
-        key: "bureau", yes: "Raid", no: "Watch", ok: "Cars are leaving the gate now.", nope: "We keep watching. They keep planning.",
+        line: "We found the Sons of the Dune. There are " + T.threat.members + " of them, " + cellPlace().den + ". Do you want us to go in?",
+        key: "bureau", yes: "Raid", no: "Watch", ok: "Okay, we're heading out now.", nope: "Okay. We'll keep an eye on them, but they're planning something.",
       };
       if (gateOk("wall") && T.threat.supply > 0) return {
-        line: "Their supply walks across the Saltlands at night. A wall along that line starves them.",
-        key: "wall", yes: "Build wall", no: "Refuse", ok: "I'll tell the engineers.", nope: "Then the runners keep running.",
+        line: "The terrorists are smuggling supplies across the Saltlands at night. A border wall there would cut them off.",
+        key: "wall", yes: "Build wall", no: "Refuse", ok: "Great. We'll start building.", nope: "Okay. We'll try to stop them some other way.",
       };
-      if (!T.threat.intel && T.threat.members > 0) return { line: "Nothing actionable. The cell hasn't surfaced yet. When they move, we'll see them." };
-      return { line: T.threat.members > 0 ? "We're watching " + T.threat.members + " of them. Nothing moves yet." : "The board is clear. For now." };
+      if (!T.threat.intel && T.threat.members > 0) return { line: "We don't know where the terrorists are hiding yet. We're working on it." };
+      return { line: T.threat.members > 0 ? "We're watching " + T.threat.members + " suspects right now, but they haven't done anything yet." : "No active threats right now. Things are quiet." };
     }
     if (role === "police") {
       const murders = (CBZ.approvalState && CBZ.approvalState.murders7d && seat()) ? CBZ.approvalState.murders7d(seat().id) : 0;
@@ -2375,22 +2375,22 @@
       let protests = 0;
       if (pub && pub.protests) { try { protests = (pub.protests() || []).length; } catch (e) {} }
       if ((protests > 0 || murders >= 5) && gateOk("curfew")) return {
-        line: protests > 0 ? "There are people at your gate and more coming. A curfew clears the streets after dark." : murders + " killings already. A curfew empties the streets after dark.",
-        key: "curfew", yes: "Curfew", no: "Refuse", ok: "Sirens at sundown.", nope: "Then we take our chances at night.",
+        line: protests > 0 ? "There's a crowd at your gate and it's getting bigger. I'd like to put a curfew in place tonight." : "We've had " + murders + " murders this week. I'd like to put a curfew in place at night.",
+        key: "curfew", yes: "Curfew", no: "Refuse", ok: "Thank you. It starts tonight.", nope: "Okay. We'll do the best we can.",
       };
       if ((ATT.armed || lastAttackNear() || T.approval < 35) && gateOk("surge")) return {
-        line: "I can put a lot more cars where the trouble is. Today, if you want it.",
-        key: "surge", yes: "Surge", no: "Refuse", ok: "You'll see them within the hour.", nope: "Normal it is.",
+        line: "I can put a lot more officers on the streets today if you want.",
+        key: "surge", yes: "Surge", no: "Refuse", ok: "Okay. They'll be out there within the hour.", nope: "Okay. We'll keep it the way it is.",
       };
       if (gateOk("police")) return {
-        line: "I'm short on every shift. Fund six more officers and you'll see them on the corners.",
-        key: "police", yes: "Fund", no: "Refuse", ok: "Thank you" + sir + ".", nope: "The corners stay empty, then.",
+        line: "We don't have enough officers. If you can pay for six more, it'll make a real difference.",
+        key: "police", yes: "Fund", no: "Refuse", ok: "Thank you" + sir + ".", nope: "Okay. We'll make do with what we've got.",
       };
       if (gateOk("amnesty") && T.approval < 45) return {
-        line: "The cells are full of small cases. An amnesty clears them and buys some goodwill on the street.",
-        key: "amnesty", yes: "Pardon all", no: "Refuse", ok: "The doors open at noon.", nope: "Understood.",
+        line: "The jails are packed with people in for minor stuff. If you pardon them, it frees up space and people will like it.",
+        key: "amnesty", yes: "Pardon all", no: "Refuse", ok: "Okay. We'll let them out today.", nope: "Understood.",
       };
-      return { line: "The force is where it should be. Quiet day, as quiet as they get." };
+      return { line: "It's been a pretty quiet day. Nothing you need to worry about." };
     }
     return { line: "" };
   }
@@ -2571,7 +2571,7 @@
         // (campaign_ui.js). He asks as you come up to him, so silence is not
         // a refusal: it leaves the matter on the table, unsaid
         pending = ui.say(c.display, last, [{ id: "yes", dir: "left", label: pr.yes }, { id: "no", dir: "right", label: pr.no }],
-          { actor: ped, cinematic: true, silent: status().approval < 30 ? "Think it over." : "Think it over, sir." });
+          { actor: ped, cinematic: true, silent: status().approval < 30 ? "Okay, just think about it." : "Okay, sir. Just think about it." });
       } catch (e) { pending = null; }
       if (!pending || !pending.then) { CONV = null; return; }
       pending.then(answered);
@@ -3687,7 +3687,7 @@
         S.supply = clamp(S.supply - CELL_SUPPLY_PER_ATTACK, 0, CELL_MAX_SUPPLY);
         const h = seat();
         if (h) shock(h.id, 2);
-        news(P0.gate ? "Police stop a car on the road to the Executive Mansion. Three men and their rifles are in custody."
+        news(P0.gate ? "Police stop a car on the road to the White House. Three men and their rifles are in custody."
           : "Police stop a truck outside " + cellPlace().town + ". The men in it were on their way to the market.");
         emitEvent("plot", { phase: "stopped", gate: P0.gate, cause: P0.cause, who: P0.who });
         return;
@@ -3743,7 +3743,7 @@
     const o = gateOut(s);
     return {
       x: gp.x - o.x * 4, z: gp.z - o.z * 4,
-      name: "the gate of the Executive Mansion", gate: true,
+      name: "the gate of the White House", gate: true,
       site: s, out: o, gx: gp.x, gz: gp.z,
     };
   }
@@ -3891,9 +3891,9 @@
     if (atGate) {
       big(realStaged ? "GUNMEN AT YOUR GATE" : "THEY HIT THE MANSION GATE");
       news(realStaged
-        ? "Gunmen hit the gate of the Executive Mansion. The Sons of the Dune claim the attack."
-        : "Gunmen hit the gate of the Executive Mansion while the " + (h ? h.title : "head of state") + " was away. The Sons of the Dune claim it.");
-      feed(realStaged ? "Shooting at the Mansion gate." : "Shooting reported at the Mansion gate.", "#ff8b6a");
+        ? "Gunmen hit the gate of the White House. The Sons of the Dune claim the attack."
+        : "Gunmen hit the gate of the White House while the " + (h ? h.title : "head of state") + " was away. The Sons of the Dune claim it.");
+      feed(realStaged ? "Shooting at the White House gate." : "Shooting reported at the White House gate.", "#ff8b6a");
     } else {
       big("ATTACK IN THE SALTLANDS");
       news(realStaged
@@ -4724,7 +4724,7 @@
             eyebrow: "LATE EDITION",
             title: "THE PRESIDENT IS DEAD",
             sub: successor.how === "junta" ? "The army holds the capital" : (successor.name ? successor.name + " takes the oath" : "The capital in lockdown"),
-            body: deathWords(cause, storm) + ", in the " + (st().terms > 1 ? "second" : "first") + " term. " + (storm === "run" ? "The soldiers who had his house had been looking for him ever since." : storm === "army" ? "Soldiers stand in the rooms he lived in, and their trucks are on the drive." : storm ? "The crowd is still in the rooms he lived in." : "The Mansion gates are closed and soldiers stand at every road in."),
+            body: deathWords(cause, storm) + ", in the " + (st().terms > 1 ? "second" : "first") + " term. " + (storm === "run" ? "The soldiers who had his house had been looking for him ever since." : storm === "army" ? "Soldiers stand in the rooms he lived in, and their trucks are on the drive." : storm ? "The crowd is still in the rooms he lived in." : "The White House gates are closed and soldiers stand at every road in."),
           });
         } catch (e) {}
       }, 3200);
@@ -4767,7 +4767,7 @@
         try {
           CBZ.campaignUI.takeover({ eyebrow: "LATE EDITION", title: o.title || "THE PRESIDENT IS OUT",
             sub: successor.how === "junta" ? "The army holds the capital" : (successor.name ? successor.name + " takes the oath" : "Nobody holds the office"),
-            body: o.line || "Dragged down the steps of the Executive Mansion by the people who came through its gate" + (o.why ? ", over " + o.why : "") + ". He was let go on the street, alive." });
+            body: o.line || "Dragged down the steps of the White House by the people who came through its gate" + (o.why ? ", over " + o.why : "") + ". He was let go on the street, alive." });
         } catch (e) {}
       }, 5200);
     }
@@ -5014,7 +5014,7 @@
       const h = seat(); const out = [];
       for (const k in BUTTONS) {
         const B = BUTTONS[k];
-        let gt = { ok: false, why: "You do not hold the country." };
+        let gt = { ok: false, why: "You're not in charge of the country." };
         if (h) { try { gt = B.gate(h); } catch (e) { gt = { ok: false, why: "?" }; } }
         let lv = false; try { lv = !!B.live(); } catch (e) {}
         out.push({ key: k, name: bname(B), group: B.group || "", ok: gt.ok, why: gt.why || "", live: lv, moves: (B.moves || []).slice() });
@@ -5108,7 +5108,7 @@
     plot: function () { const p = st().plot; return p ? Object.assign({}, p) : null; },
     guardPlot: function () { const p = st().plot; if (!p) return false; p.guarded = true; p.answer = "stop"; return true; },
     letPlot: function () { const p = st().plot; if (!p) return false; p.answer = "wait"; return true; },
-    orderRaid: function () { const h = seat(); return h ? orderRaid(h) : { ok: false, why: "You do not hold the country." }; },
+    orderRaid: function () { const h = seat(); return h ? orderRaid(h) : { ok: false, why: "You're not in charge of the country." }; },
     audit: audit,
     reset: reset,
     serialize: serialize,

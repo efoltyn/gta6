@@ -66,9 +66,9 @@
     dirty(); return true;
   }
   function canRun(id) {
-    const r = rec(id); if (!r || !r.office) return { ok: false, why: "There is no such office." };
-    if (mine(r)) return { ok: false, why: "It is yours already." };
-    const o = now(); if (o && !o.sitting) return { ok: false, why: o.id === id ? "Your name is on it." : "One race at a time. You are running for " + WORD[o.rec.kind] + "." };
+    const r = rec(id); if (!r || !r.office) return { ok: false, why: "That office doesn't exist." };
+    if (mine(r)) return { ok: false, why: "You already have that job." };
+    const o = now(); if (o && !o.sitting) return { ok: false, why: o.id === id ? "You're already on the ballot." : "You can only run in one race at a time. You're already running for " + WORD[o.rec.kind] + "." };
     return { ok: true };
   }
   function run(id) {
@@ -86,7 +86,7 @@
     const n = now(); if (!n) return;
     const line = me() + " is running for " + (r.kind === "senate" ? "the Senate" : WORD[r.kind] + (r.kind === "country" ? "" : " of " + r.name)) + ". " + (n.kind === "town" ? "Show of hands: " + n.when + "." : "Ballots are counted " + n.when.replace(/^./, c => c.toLowerCase()) + ".");
     if (n.kind === "town" && CBZ.cityFeed) CBZ.cityFeed(line, "#8fc1ff");
-    const m = n.rival; if (m && m.pos && P() && hyp(m.pos.x - P().pos.x, m.pos.z - P().pos.z) < 16 && CBZ.citySay) setTimeout(() => { if (!m.dead) { m._faceT = 3; CBZ.citySay(m, "My chair? " + (n.pct > 45 ? "They do talk about you." : "Who are you?") + " " + n.when + ", then.", "#dfe7ff", 4); } }, 1400);
+    const m = n.rival; if (m && m.pos && P() && hyp(m.pos.x - P().pos.x, m.pos.z - P().pos.z) < 16 && CBZ.citySay) setTimeout(() => { if (!m.dead) { m._faceT = 3; CBZ.citySay(m, "My chair? " + (n.pct > 45 ? "Yeah, people have been talking about you." : "Who are you?") + " " + n.when + ", then.", "#dfe7ff", 4); } }, 1400);
   }
   function quit() {
     const r = now(); if (!r) return false;
@@ -104,10 +104,10 @@
     CBZ.cityRun.markAsked(p, 1); if (CBZ.cityMeet) safe(() => CBZ.cityMeet(p));
     const f = F(), rg = f.chair.regard(r.i), L = f.chair.reasons(r.i), h = H((p.pos.x * 7 | 0) + q.asks, String(p.name || "").length * 13, 0x70e), mood = max(-1, min(1, +p.mood || 0));
     const yes = 0.42 + rg / 130 + mood * 0.15 + (h - 0.5) * 0.5 > 0.4, why = L.filter(a => (yes ? a[0] > 0 : a[0] < 0) && a[1]).sort((a, b) => abs(b[0]) - abs(a[0]))[0];
-    const T = yes ? ["You asked. Nobody ever asks.", "Fine. I'll put my hand up.", "You've got mine.", "I'll come. I'll bring my sister."] : ["I'll see who else comes.", "I don't know you.", "Not today.", "My cousin works for the mayor."];
-    if (CBZ.citySay) CBZ.citySay(p, why && h > 0.3 ? why[1] + (yes ? " You've got mine." : " No.") : T[(h * 4) | 0], "#dfe7ff", 3);
+    const T = yes ? ["Honestly, thanks for asking. Nobody ever does.", "Okay, fine. You've got my vote.", "You've got my vote.", "I'll be there, and I'm bringing my sister."] : ["Maybe. I'll see who else is going.", "I don't know you.", "Not today.", "My cousin works for the mayor. Sorry."];
+    if (CBZ.citySay) CBZ.citySay(p, why && h > 0.3 ? why[1] + (yes ? " You've got my vote." : " No.") : T[(h * 4) | 0], "#dfe7ff", 3);
     if (!yes) return;
-    q.asks++; if (q.asks <= 12) f.favor(r.i, min(20, round(q.asks * 1.7)), q.asks >= 4 ? "He came and asked me himself." : "", "run:asked"); dirty();
+    q.asks++; if (q.asks <= 12) f.favor(r.i, min(20, round(q.asks * 1.7)), q.asks >= 4 ? "He came up and asked me for my vote himself." : "", "run:asked"); dirty();
   }
 
   // ============================================================ his face, and what it is printed on
@@ -147,7 +147,7 @@
     const a = his ? poster(r.rivalName || "The Mayor", WORD[r.rec.kind].toUpperCase(), faceOf(r.rivalSid, r.rival), RED, 1) : ad();
     if (!a || !CBZ.cityAdPut(b, a)) return false; b.campaign = his ? "rival" : "me"; (his ? q.theirs : q.boards).push(b); return true;
   }
-  function plaster(b) { const q = camp(); if (!q || !put(b, q)) return false; q.posters++; if (q.posters <= 5) boost(2.5, "His face is on the road into town.", "poster" + (q.posters > 1 ? q.posters : "")); return true; }
+  function plaster(b) { const q = camp(); if (!q || !put(b, q)) return false; q.posters++; if (q.posters <= 5) boost(2.5, "There are signs with his face on them all over the road into town.", "poster" + (q.posters > 1 ? q.posters : "")); return true; }
   const near = (n, x, z, reach) => (CBZ.cityAdBoards || []).filter(b => !b.lease && !b.campaign && b.kind !== "shelter" && hyp(b.x - x, b.z - z) < reach).sort((a, b) => hyp(a.x - x, a.z - z) - hyp(b.x - x, b.z - z)).slice(0, n);
   function end() { if (!C) return; for (const b of C.boards.concat(C.theirs)) if (b.campaign) { b.campaign = null; if (!b.lease) safe(() => CBZ.cityAdTakeDown(b)); } if (CBZ.cityAdCampaignOver) CBZ.cityAdCampaignOver(); stopRally(true); C = null; dirty(); }
 
@@ -172,15 +172,15 @@
   }
   function rally() {
     const r = now(), q = camp(); if (!r || !q) return { ok: false, line: "You're not running for anything." };
-    if (R) return { ok: false, line: "They're already waiting for you." }; const s = r.spot; if (!s) return { ok: false, line: "There's no hall to stand before." };
-    if (CLOCK < (q.nextRally || 0)) return { ok: false, line: "Let them get home first. Give it a few minutes." };
+    if (R) return { ok: false, line: "People are already waiting for you." }; const s = r.spot; if (!s) return { ok: false, line: "There's nowhere to hold a rally here." };
+    if (CLOCK < (q.nextRally || 0)) return { ok: false, line: "Give people a few minutes to get home first." };
     const { x, z, yaw } = ground(s), size = round(18 + max(0, r.pct - 20) * 0.8 + (r.rec.kind === "country" ? 60 : 0));
     const m = lectern(); if (m) { m.position.set(x, CBZ.floorAt ? CBZ.floorAt(x, z) || 0 : 0, z); m.rotation.y = yaw; (CBZ.city.arena && CBZ.city.arena.root || CBZ.scene).add(m); }
     R = { x, z, yaw, mesh: m, t: 0, held: 0, q, size, mob: null, wait: 240 };
-    pinAt(x, z, "Your rally"); return { ok: true, line: "Done. The lectern's before the hall. I'll have people there by the time you are." };
+    pinAt(x, z, "Your rally"); return { ok: true, line: "You're all set. The podium's in front of city hall, and I'll have people there by the time you get there." };
   }
   const pinAt = (x, z, l) => { const M = CBZ.fullMap; if (M && M.setWaypoint) safe(() => M.setWaypoint(x, z, l)); };
-  const TALK = ["This town works for a living. It ought to be run by somebody who knows that.", "They sit in there with the door shut. I'm out here.", "You know what the road looks like. You drove on it to get here.", "I won't promise you the moon. I'll promise you I pick up the phone.", "They'll count today. Make them count high."];
+  const TALK = ["Everybody in this town works hard. You deserve a leader who works as hard as you do!", "They make decisions behind closed doors. I'm out here talking to you!", "You've all seen how bad the roads are. I'm going to fix them!", "I'm not going to make big promises. But when you call me, I'll pick up the phone.", "Election day's coming. Go vote, and bring everybody you know!"];
   function stopRally(quiet) {
     if (!R) return; const q = R; R = null; if (q.mob && CBZ.mob) safe(() => CBZ.mob.disperse(q.mob, false)); const m = q.mesh; if (m) setTimeout(() => { if (m.parent) m.parent.remove(m); }, quiet ? 0 : 45000);
   }
@@ -191,12 +191,12 @@
       R.mob = safe(() => CBZ.mob.form({ at, face: R.yaw + PI, size: R.size, side: "supporters", kind: "rally", place: "rally", slogans: [me().split(" ").pop().toUpperCase(), "LET THEM COUNT", "WE'RE HERE"], arrive: { secs: 30, first: max(6, R.size >> 1) }, anger: 0.05 }), null); if (R.mob && R.mob.id) R.mob = R.mob.id;
     }
     if (d < 170 && !R.mob) R.none = 1;
-    R.wait -= dt; if (R.wait < 0 && R.held <= 0) { note("They went home. Nobody spoke."); boost(-3, "He had us stand there and never came.", "noshow"); stopRally(); return; }
-    if (p.dead || g.wanted > 1 || R.mob && (safe(() => CBZ.mob.stage(R.mob), "rally") || "disperse") === "disperse") { if (R.held > 0) { note("The crowd ran."); R.q.nextRally = CLOCK + 90; stopRally(); } return; }
+    R.wait -= dt; if (R.wait < 0 && R.held <= 0) { note("The crowd went home because nobody showed up to speak."); boost(-3, "I stood out there for an hour and he never showed up.", "noshow"); stopRally(); return; }
+    if (p.dead || g.wanted > 1 || R.mob && (safe(() => CBZ.mob.stage(R.mob), "rally") || "disperse") === "disperse") { if (R.held > 0) { note("The crowd ran away."); R.q.nextRally = CLOCK + 90; stopRally(); } return; }
     if (d > 2.4 || p.driving) { if (R.held > 0 && (R.off = (R.off || 0) + dt) > 12) { stopRally(); R = null; } return; }
     R.off = 0; const was = R.held; R.held += dt; const LEN = 24, k = (R.held / 4.6) | 0;
     if (((was / 4.6) | 0) !== k || was === 0) { const t = TALK[(k + R.q.rallies * 2) % TALK.length]; if (CBZ.citySay) CBZ.citySay(p, t, "#ffffff", 4.2); if (R.mob && k > 0) safe(() => CBZ.mob.react("cheer", R.mob)); }
-    if (R.held >= LEN) { const n = R.q.rallies++; boost(n ? 4 : 8, "I heard him speak. He looked at us while he did.", "rally" + (n || "")); R.q.nextRally = CLOCK + 150; note(R.size + " people heard you.", 3); if (R.mob) safe(() => CBZ.mob.react("cheer", R.mob)); stopRally(); }
+    if (R.held >= LEN) { const n = R.q.rallies++; boost(n ? 4 : 8, "I heard him speak today. He was actually pretty good.", "rally" + (n || "")); R.q.nextRally = CLOCK + 150; note(R.size + " people came to hear you speak.", 3); if (R.mob) safe(() => CBZ.mob.react("cheer", R.mob)); stopRally(); }
   }
 
   // ============================================================ Nora Quill
@@ -204,33 +204,33 @@
   const FEE = r => r && r.kind === "city" ? 1 : 3;
   /* WHAT HE STANDS FOR is asked once, and it goes on everything: a ballot weighs it town by town (elections.js platformDot),
      and a town that counts hands has a mind of its own about it. */
-  const STAND = [["Lower taxes", -0.5, 0, 1, "He says he'll lower the taxes."], ["More police", 0, 0.5, 2, "He'll put a sheriff on the road at night."], ["Tax the rich", 0.5, 0, 3, "He'll make the big houses pay."]];
+  const STAND = [["Lower taxes", -0.5, 0, 1, "He says he'll cut our taxes."], ["More police", 0, 0.5, 2, "He says he'll put more police on the road at night."], ["Tax the rich", 0.5, 0, 3, "He says he's going to tax the rich."]];
   function stand_(k) {
     const r = now(), q = camp(), S = STAND[k]; if (!r || !q) return { ok: false, line: "Not now." }; q.stand = k + 1;
-    if (r.kind !== "town") { CBZ.cityRun.pledge(S[1], S[2]); dirty(); return { ok: true, line: S[0] + ". Short enough to read from a car. Good." }; }
-    const like = H(r.i + 11, S[3], 0x5a) + (S[3] === 1 ? 0.12 : 0); boost(like > 0.4 ? 5 : like > 0.2 ? 1 : -3, S[4], "stand"); return { ok: true, line: like > 0.4 ? S[0] + ". They'll like that in " + r.rec.name + "." : like > 0.2 ? S[0] + ". Nobody'll throw anything." : S[0] + ". They won't thank you for it here. It's printed now." };
+    if (r.kind !== "town") { CBZ.cityRun.pledge(S[1], S[2]); dirty(); return { ok: true, line: S[0] + ". That's short and clear. I like it." }; }
+    const like = H(r.i + 11, S[3], 0x5a) + (S[3] === 1 ? 0.12 : 0); boost(like > 0.4 ? 5 : like > 0.2 ? 1 : -3, S[4], "stand"); return { ok: true, line: like > 0.4 ? S[0] + ". That'll go over well in " + r.rec.name + "." : like > 0.2 ? S[0] + ". That's safe. Nobody's going to hate that." : S[0] + ". That's not going to be popular here, but okay. The signs are already printed." };
   }
   function choices() {
     const r = now(), q = camp(); if (!r || !q) return [];
     if (!q.stand && !r.sitting) return STAND.map((S, k) => ({ label: S[0], run: () => { const o = stand_(k); o.choices = choices(); return o; } }));
     const k = FEE(r.rec), at = P().pos, L = [];
-    const buy = (n, f) => () => { if (!(CBZ.city && CBZ.city.spend && CBZ.city.spend(n))) return { ok: false, line: "That's " + money(n) + ", and you don't have it." }; return f(); };
+    const buy = (n, f) => () => { if (!(CBZ.city && CBZ.city.spend && CBZ.city.spend(n))) return { ok: false, line: "That's " + money(n) + ", and you don't have enough." }; return f(); };
     if (!R && CLOCK >= (q.nextRally || 0) && r.spot) L.push({ label: "Hold rally", run: () => rally() });
     const s = r.spot || at, B = near(3, s.x, s.z, 1400);
-    if (B.length && q.posters < 5) L.push({ label: "Buy boards " + money(120 * B.length * k), run: buy(120 * B.length * k, () => { const n = B.filter(plaster).length; return { ok: true, line: n > 1 ? "Your face is on " + n + " of them. They're hanging it now." : "One of them. The others were taken." }; }) });
-    if (!q.ads) L.push({ label: "Attack ad " + money(400 * k), run: buy(400 * k, () => { q.ads = 1; boost(5, (r.rivalName || "The other one") + "? I heard the thing on the radio.", "ad"); if (CBZ.cityFeed) CBZ.cityFeed("Paid for by friends of " + me() + ": what does " + (r.rivalName || "the mayor") + " do all day?", "#ffd166"); return { ok: true, line: "It runs within the hour. It's not a nice one." }; }) });
+    if (B.length && q.posters < 5) L.push({ label: "Buy boards " + money(120 * B.length * k), run: buy(120 * B.length * k, () => { const n = B.filter(plaster).length; return { ok: true, line: n > 1 ? "Your face is on " + n + " of them. They're putting them up now." : "I put one up. The rest were taken." }; }) });
+    if (!q.ads) L.push({ label: "Attack ad " + money(400 * k), run: buy(400 * k, () => { q.ads = 1; boost(5, (r.rivalName || "The other one") + "? I heard something about him on the radio.", "ad"); if (CBZ.cityFeed) CBZ.cityFeed("Paid for by friends of " + me() + ": what does " + (r.rivalName || "the mayor") + " even do all day?", "#ffd166"); return { ok: true, line: "It'll be on the air within the hour. It's pretty harsh." }; }) });
     if (!q.dirt) L.push({ label: "Dig up dirt " + money(900 * k), run: buy(900 * k, () => { q.dirt = 1; const hit = H(String(r.rivalName).length * 17, String(r.id).length, (CBZ.worldDay ? CBZ.worldDay() : 0) + 5) > 0.42;
-      if (hit) { boost(8, "Did you read where the money for the bridge went?", "dirt"); if (CBZ.cityFeed) CBZ.cityFeed("Papers show " + (r.rivalName || "the mayor") + " was paid twice for one bridge", "#ff9a5e"); return { ok: true, line: "Paid twice for one bridge. I've sent it to everybody who owns a printer." }; }
-      boost(-2, "He goes through people's bins.", "bins"); return { ok: true, line: "Clean. And now they know we looked." }; }) });
-    L.push({ label: "Drop out", dir: "down", run: () => { quit(); return { ok: true, line: "Then I'll take the signs down. You'd have made a decent one." }; } });
+      if (hit) { boost(8, "Did you see where the money for the bridge went?", "dirt"); if (CBZ.cityFeed) CBZ.cityFeed("Papers show " + (r.rivalName || "the mayor") + " was paid twice for the same bridge", "#ff9a5e"); return { ok: true, line: "I found something. He got paid twice for the same bridge. I've sent it to every reporter I know." }; }
+      boost(-2, "He's paying people to dig through his opponent's trash.", "bins"); return { ok: true, line: "I didn't find anything. And now they know we were looking." }; }) });
+    L.push({ label: "Drop out", dir: "down", run: () => { quit(); return { ok: true, line: "Okay, I'll take the signs down. For what it's worth, I think you'd have been good at it." }; } });
     return L;
   }
   const q_ = () => { const q = camp(); return q && q.stand; };
   function noraSays() {
-    const r = now(); if (!r) return "Put your name on a board outside a hall. Then ring me.";
-    if (!q_() && !r.sitting) return "What do I put on the boards? One thing. They read it from a car.";
+    const r = now(); if (!r) return "You need to sign up to run first. Then call me.";
+    if (!q_() && !r.sitting) return "What do you want the signs to say? Keep it short.";
     const p = r.pct, w = r.rec.kind === "city" ? r.rec.name : r.rec.kind === "country" ? "the country" : r.rec.name;
-    return (p >= 58 ? "You're ahead in " + w + ". " + p + " in a hundred. Don't shoot anybody." : p >= 47 ? "It's close. " + p + " in a hundred, " + (r.rivalName ? "the rest like " + r.rivalName : "and that moves") + "." : "You're behind. " + p + " in a hundred. They have to see you.") + " Count: " + (r.when || "soon") + ".";
+    return (p >= 58 ? "You're ahead in " + w + ". " + p + " percent. Just don't do anything crazy and you've got this." : p >= 47 ? "It's close. " + p + " percent, " + (r.rivalName ? "and " + r.rivalName + " has the rest" : "and that could change") + "." : "You're behind. " + p + " percent. You need to get out there and meet people.") + " Count: " + (r.when || "soon") + ".";
   }
   (CBZ.phoneBook || (CBZ.phoneBook = [])).push({
     contacts: () => now() || g.runMet ? [{ id: NORA, name: "Nora Quill", role: "Campaign manager", kind: "Work" }] : [],
@@ -239,18 +239,18 @@
   function firstCall(q) {
     if (!CBZ.phoneApps || !CBZ.phoneApps.ring) return; g.runMet = 1;
     const r = now(); if (!r) return;
-    CBZ.phoneApps.ring({ key: "nora:" + r.id, id: NORA, name: "Nora Quill", role: "Campaign manager", voicemail: "Nora Quill. I run campaigns. I saw your name go up. Ring me.",
-      line: "Nora Quill, I run campaigns. I saw your name go up. " + (r.pct >= 50 ? "You're ahead, " + r.pct + " in a hundred." : "Today " + r.pct + " in a hundred would have you.") + " Count's " + (r.when || "soon").replace(/^./, c => c.toLowerCase()) + ". What do I put on the boards?", choices: choices() });
+    CBZ.phoneApps.ring({ key: "nora:" + r.id, id: NORA, name: "Nora Quill", role: "Campaign manager", voicemail: "Hi, this is Nora Quill. I run political campaigns, and I saw you're running. Call me back.",
+      line: "Hi, I'm Nora Quill. I run political campaigns, and I saw you're running. " + (r.pct >= 50 ? "You're ahead, " + r.pct + " percent." : "Today " + r.pct + " percent of people would vote for you right now.") + " Count's " + (r.when || "soon").replace(/^./, c => c.toLowerCase()) + ". What do you want the signs to say?", choices: choices() });
   }
 
   // ============================================================ how it came out
   function done(r, won, why) {
     const q = C, had = !!q; end(); if (!r) return; const kind = r.kind;
     if (won) {
-      const line = kind === "city" ? "You're the mayor of " + r.name + ". Go home. Tomorrow they'll want something." : kind === "country" ? "You did it. Pack nothing. There's a car coming and they have it all there." : "You're in. " + title(r) + " for " + r.name + ". I'll be out of work by Friday, and I've never been so glad.";
+      const line = kind === "city" ? "Congratulations! You're the mayor of " + r.name + "! Go home and get some sleep. Tomorrow everybody's going to want something from you." : kind === "country" ? "You did it!! There's a car on its way to pick you up." : "You're in. " + title(r) + " for " + r.name + "! I'm out of a job on Friday and I couldn't be happier.";
       if (had) later(6, () => text("Nora Quill", line));
       if (kind !== "city") { cheer(r); if (r.id === "republic" && CBZ.presidencyBegin) later(3, () => safe(() => CBZ.presidencyBegin())); }
-    } else if (had && why !== "bought") later(6, () => text("Nora Quill", why === "away" ? "You weren't there. I can't count somebody who isn't there." : "We lost. It happens to better people. The board's still up."));
+    } else if (had && why !== "bought") later(6, () => text("Nora Quill", why === "away" ? "You weren't there. You have to show up for people to vote for you." : "I'm sorry. We lost. You ran a good campaign."));
     dirty();
   }
   const LATER = [], later = (t, f) => LATER.push({ at: CLOCK + t, f }), text = (from, t) => { if (CBZ.phoneNotify) safe(() => CBZ.phoneNotify({ app: "messages", from, text: t, priority: 2 })); };

@@ -100,7 +100,7 @@
     const at = rooms() && CC.here() ? outSpot() : null; if (!at || OUT.length >= 4) return;
     OUT.push({ mesh: CC.put("shut", at, deskYaw()), at: at, id: m && m.id, state: state }); CC.sfx("paper", at, 0.25); idleSign = 14 + rnd() * 10;
   }
-  const SAYS = { economy: "From the Treasury, sir.", security: "This one is marked urgent, sir.", people: "For your signature, sir." };
+  const SAYS = { economy: "This came from the Treasury, sir.", security: "This one's marked urgent, sir.", people: "For your signature, sir." };
   // at the office door, on its frame. full: both his arms are
   function rap(A, full, arm) {
     const D = R.door, n = { x: D.ox, z: D.oz }, side = { x: -n.z, z: n.x }, at = { x: D.door.x + n.x * 0.16 + side.x * 0.62, y: R.y + 1.32, z: D.door.z + n.z * 0.16 + side.z * 0.62 };
@@ -138,7 +138,7 @@
       if (OUT.length && CC.fit(A)) {
         const top = OUT[OUT.length - 1]; CC.turn(A, top.at); yield 0.45; const n = OUT.length;
         yield* CC.byHand(function (end) { CC.take(A.p, top.at, yaw, n > 1 ? "stack" : "folder", { touch: function () { while (OUT.length) CC.free(OUT.pop().mesh); }, end: end }); });
-        if (CC.near(A.p.pos, 6) && rnd() < 0.6) CC.say(A, n > 1 ? "I'll get these out today." : "It goes out within the hour.");
+        if (CC.near(A.p.pos, 6) && rnd() < 0.6) CC.say(A, n > 1 ? "Thank you, sir. I'll get these out today." : "Thanks, sir. I'll send it right over.");
       }
       // out, and what is signed goes to the deputy
       const B = TEAM.deputy;
@@ -250,24 +250,24 @@
     const S = W(), M = PG.me(), L = []; if (!S) return null;
     for (let i = S.log.length - 1; i >= 0 && L.length < 6; i--) {
       const e = S.log[i]; if (S.day - e.d > 40) break; const n = function (id) { return CC.named(S.c[id]); };
-      if (e.k === "war" && (e.c === M || e.t === M)) L.push(["We are at war with " + n(e.c === M ? e.t : e.c) + ".", { people: "My brother is nineteen.", votes: "Wars are popular until they are not.", order: "Then somebody has to do the paper for it.", truth: "I have to say why at two o'clock." }]);
-      else if (e.k === "crackdown" && e.c === M) L.push(["They cleared the square last night.", { people: "I know people who were in that square.", votes: "Nobody forgets a picture like that.", order: "It is quiet this morning.", truth: "They want me to say nobody was hurt." }]);
-      else if (e.k === "tariff" && e.c === M && e.v > 0) L.push(["@He taxed everything from " + n(e.t) + ".", { people: "My groceries went up on Monday.", votes: "The factory towns will love it.", order: "Three phones, all day.", truth: "They ask who pays it. I know who pays it." }]);
-      else if (e.k === "refused" && e.c === M) L.push(["One of them told @him no. To @his face.", { people: "Good.", votes: "Then he will not be here by Friday.", order: "That is not how it works.", truth: "Was anybody writing it down?" }]);
-      else if (e.k === "leak" && e.c === M) L.push(["Somebody talked to the papers again.", { people: "Don't look at me.", votes: "It is always the one who says it is not him.", order: "I count every page that leaves this room.", truth: "It was true, though." }]);
-      else if (e.k === "resigned" && e.c === M) L.push(["Did you see that office? Empty.", { people: "It was the right thing to do.", votes: "That is one vote less in the room.", order: "The keys were on the desk, at least.", truth: "I wrote something about more time at home." }]);
-      else if (e.k === "deal" && (e.c === M || e.t === M)) L.push(["They signed with " + n(e.c === M ? e.t : e.c) + ".", { people: "Good. Something good.", votes: "Nobody votes on a trade deal.", order: "Four hundred pages. I read them.", truth: "I get to say something nice today." }]);
-      else if (e.k === "war" && e.c !== M) L.push([cap(n(e.c)) + " went into " + n(e.t) + ".", { people: "Those poor people.", votes: "Are we in it?", order: "The phones start in ten minutes.", truth: "Ask me at two." }]);
+      if (e.k === "war" && (e.c === M || e.t === M)) L.push(["We are at war with " + n(e.c === M ? e.t : e.c) + ".", { people: "My brother's nineteen. He just got called up.", votes: "People are behind it now. That won't last.", order: "Guess who gets to do all the paperwork.", truth: "I have to explain it to the press at two." }]);
+      else if (e.k === "crackdown" && e.c === M) L.push(["They cleared the square last night.", { people: "I know people who were there.", votes: "Those pictures are everywhere.", order: "It's quiet this morning, at least.", truth: "They want me to say nobody was hurt." }]);
+      else if (e.k === "tariff" && e.c === M && e.v > 0) L.push(["@He taxed everything from " + n(e.t) + ".", { people: "My groceries already cost more.", votes: "Factory towns are going to love it.", order: "The phones haven't stopped all day.", truth: "Everybody's asking who's paying for it. We are." }]);
+      else if (e.k === "refused" && e.c === M) L.push(["One of them told @him no. To @his face.", { people: "Good.", votes: "Then he won't be here by Friday.", order: "That's not how it works.", truth: "Was anybody writing it down?" }]);
+      else if (e.k === "leak" && e.c === M) L.push(["Somebody talked to the papers again.", { people: "Don't look at me.", votes: "That's exactly what the leaker would say.", order: "Not me. I keep track of every page that leaves here.", truth: "It was true, though." }]);
+      else if (e.k === "resigned" && e.c === M) L.push(["Did you see that office? Empty.", { people: "It was the right thing to do.", votes: "That's one less person who'll push back.", order: "He even left his coffee mug.", truth: "I put that he wants to spend more time with his family." }]);
+      else if (e.k === "deal" && (e.c === M || e.t === M)) L.push(["They signed with " + n(e.c === M ? e.t : e.c) + ".", { people: "Finally, some good news.", votes: "Nobody's going to vote for us over a trade deal.", order: "It's four hundred pages. I read all of it.", truth: "I actually get to announce something good today." }]);
+      else if (e.k === "war" && e.c !== M) L.push([cap(n(e.c)) + " went into " + n(e.t) + ".", { people: "Those poor people.", votes: "Are we involved?", order: "The phones are about to start ringing.", truth: "I don't know yet. Ask me at two." }]);
     }
-    const c = me(); if (c && c.approval < 36) L.push([Math.round(c.approval) + " percent. That is the number.", { people: "They are not wrong.", votes: "Do not say it out loud.", order: "Numbers go up and down.", truth: "I can't make that sound good." }]);
-    if (c && c.approval > 60) L.push(["Did you see the poll?", { people: "@He's doing something right.", votes: "I had it framed.", order: "Don't jinx it.", truth: "For once they ask nice questions." }]);
-    const wk = [["What time did you leave last night?", { people: "I didn't.", votes: "Ask me after the vote.", order: "Eleven. I was the last.", truth: "What day is it?" }], ["Is the coffee new?", { people: "It was new on Tuesday.", votes: "It is coffee.", order: "I put the date on it.", truth: "No comment." }]];
-    wk.push(["Do you still have my stapler?", { people: "You can have it back.", votes: "It is the government's stapler.", order: "It is signed out to you.", truth: "I will neither confirm nor deny." }], ["My mother asked me what I do here.", { people: "Mine tells people I'm a teacher.", votes: "Tell her it polls well.", order: "Tell her you file.", truth: "Tell her it's all true." }], ["You have somewhere to be tonight?", { people: "My daughter's play. I'll miss it.", votes: "A dinner. Two hundred plates.", order: "Here.", truth: "Bed. In theory." }]);
+    const c = me(); if (c && c.approval < 36) L.push([Math.round(c.approval) + " percent. That's where we are.", { people: "I mean, they're not wrong.", votes: "Don't say that out loud.", order: "It'll come back up. It always does.", truth: "How am I supposed to spin that?" }]);
+    if (c && c.approval > 60) L.push(["Did you see the poll?", { people: "@He's doing something right.", votes: "I took a screenshot.", order: "Don't jinx it.", truth: "The reporters were actually nice today." }]);
+    const wk = [["What time did you leave last night?", { people: "I didn't.", votes: "Ask me after the vote.", order: "Eleven. I was the last one here.", truth: "What day is it?" }], ["Is the coffee new?", { people: "I think that's from this morning. Maybe.", votes: "Does it matter?", order: "I just made a new pot.", truth: "No comment." }]];
+    wk.push(["Do you still have my stapler?", { people: "Oh. Yeah. Sorry.", votes: "I thought that was mine.", order: "Yes, and I want it back.", truth: "No comment." }], ["My mother asked me what I do here.", { people: "Mine tells people I'm a teacher.", votes: "Tell her you go to meetings.", order: "Tell her you answer emails.", truth: "Tell her you can't talk about it. It sounds cooler." }], ["You doing anything tonight?", { people: "My daughter's got a play. I'm going to miss it.", votes: "Another fundraiser dinner.", order: "Here.", truth: "Sleeping, hopefully." }]);
     // (what they talked about last time is not news)
     const go = L.length && rnd() < 0.75 ? L.slice(0, 5) : wk, key = function (t) { return t[0].replace(/\d+/g, ""); }, fr = go.filter(function (t) { return SPOKEN.indexOf(key(t)) < 0; }), T = pick(fr.length ? fr : wk); SPOKEN.push(key(T)); if (SPOKEN.length > 5) SPOKEN.shift(); return T;
   }
   const SPOKEN = [];
-  const ROWS = [["That is easy for you to say.", ["I have not been home since Sunday. Nothing is easy.", "Somebody in here has to say it."], "Then say it to @him, not to me."], ["You always do that.", ["Do what? Read what is on the page?", "And you never do."], "Fine. Fine. Put it in writing."], ["Whose side are you on?", ["The side that has to answer the phone.", "There are sides now?"], "Keep your voice down."]];
+  const ROWS = [["That's easy for you to say.", ["I haven't been home since Sunday. Don't start with me.", "Somebody in here has to say it."], "Then go tell @him, not me."], ["You always do that.", ["Do what? My job?", "Go behind my back. You know what I mean."], "Fine. Put it in an email."], ["Whose side are you on?", ["I'm on the side that has to clean this up.", "There are sides now?"], "Keep your voice down, he'll hear you."]];
   /* TWO OF THEM IN THE OUTER OFFICE. One goes over, the other gets up; close together,
      low. When you come in they stop, straighten, and go back to work. */
   function* chat(A, B) {
@@ -301,7 +301,7 @@
     for (const k in TEAM) { const A = TEAM[k]; if (c.approval < 28) A.faith -= 0.0015; else if (A.faith < 0.8 && c.approval > 52) A.faith += 0.002; if (A.faith < 0.16 && !A.quit && !A.gone && !LEAVER && (CBZ.now || 0) > QUIET) { A.quit = true; LEAVER = A; } }
   }
   let LEAVER = null, QUIET = 0;                    // (one empty desk at a time: the others stay until somebody is found)
-  const WHY = { crackdown: "I saw what they did in that square.", martial: "There are soldiers on my street, sir.", war: "I wrote the words that sent them. I can't write the next ones.", postponed: "You don't get to move an election.", cancelled: "There was supposed to be a vote.", nuke: "I can't look at that map any more.", default: "People lost what they saved. We told them it was safe." };
+  const WHY = { crackdown: "I saw what they did in that square.", martial: "There are soldiers on my street, sir.", war: "I wrote the speech that sent those soldiers out, sir. I can't write the next one.", postponed: "You can't just cancel an election, sir.", cancelled: "People were supposed to get to vote, sir.", nuke: "People are dying in this war, sir. I can't be part of it anymore.", default: "People lost their savings, sir. We told them it was safe." };
   /* A LETTER INSTEAD OF A FOLDER */
   function* resign(A) {
     A.busy = "resign"; const D = R.door; yield* CC.standS(A); CC.carry(A.p, "folder:manila");
@@ -310,10 +310,10 @@
       const q = CC.clear([onDesk(0, 0, -1.12), onDesk(-0.4, 0, -1.14), onDesk(0.45, 0, -1.14)], R.y);
       if (!q || !(yield* CC.walkS(A, q))) return; const at = onDesk(0.0, 0.004, -0.40); CC.turn(A, at); yield 0.6; if (!CC.here()) return;
       let L = null; CC.layDown(A.p, at, deskYaw() + Math.PI, { leave: true, touch: function (m) { L = m; } }); yield 1.5; CC.turn(A, CBZ.player.pos);
-      yield* CC.sayS(A, WHY[A.why] || CC.vary("why", ["I don't recognize this place any more.", "I can't defend it at dinner any more, sir.", "I came here to do some good, sir. I don't think I am."]));
-      const r = yield* CC.askS(A.name, "That's my resignation, sir.", [{ id: "stay", dir: "left", label: "Stay" }, { id: "go", dir: "right", label: "Let them go" }], A.p, CC.here, 45);
+      yield* CC.sayS(A, WHY[A.why] || CC.vary("why", ["I don't recognize this place anymore.", "I can't keep defending this to my family, sir.", "I came here to do some good, sir, and I don't think I'm doing any."]));
+      const r = yield* CC.askS(A.name, "I'm resigning, sir. Here's my letter.", [{ id: "stay", dir: "left", label: "Stay" }, { id: "go", dir: "right", label: "Let them go" }], A.p, CC.here, 45);
       A.quit = false; if (LEAVER === A) LEAVER = null; QUIET = (CBZ.now || 0) + 720000;
-      if (r === "stay" && A.faith + 0.012 * me().approval + 0.2 * (1 - A.hot) > 0.62) { A.faith = 0.42; yield* CC.sayS(A, "Until the end of the month. Not a day more."); yield* CC.byHand(function (end) { CC.take(A.p, at, deskYaw() + Math.PI, "folder:manila", { touch: function () { if (L) CC.free(L); L = null; }, end: end }); }); return; }
+      if (r === "stay" && A.faith + 0.012 * me().approval + 0.2 * (1 - A.hot) > 0.62) { A.faith = 0.42; yield* CC.sayS(A, "Okay. I'll stay until the end of the month, but that's it."); yield* CC.byHand(function (end) { CC.take(A.p, at, deskYaw() + Math.PI, "folder:manila", { touch: function () { if (L) CC.free(L); L = null; }, end: end }); }); return; }
       yield* CC.sayS(A, r === "stay" ? "I can't, sir. I'm sorry." : "Thank you, sir. Good luck."); clearLater(L, 90);
       print("President's " + A.title.toLowerCase() + " " + A.name + " quits"); try { CBZ.politics && CBZ.politics.event && CBZ.politics.event("staff-quit", {}); } catch (e) {}
       yield* pack(A);
@@ -330,12 +330,12 @@
       yield* CC.byHand(function (end) { CC.touch(A.p, { arm: i % 2 ? "l" : "r", into: 0.5, hold: 0.25, out: 0.5, grip: "grip", at: { x: bx.x - f.x * 0.06 + f.z * side, y: bx.y + 0.05, z: bx.z - f.z * 0.06 - f.x * side }, n: { x: 0, y: 1, z: 0 }, f: { x: f.x, y: -0.4, z: f.z }, touch: function () { CC.sfx(i === 1 ? "paper" : "cloth", bx, 0.4); if (i === 1) clear(A); }, end: end }); }); yield 0.15;
     }
     clear(A); CC.free(box); CC.carry(A.p, "box"); CC.sfx("cloth", bx, 0.4); yield 0.8;
-    const B = partner(A); if (B && CC.fit(B)) { CC.pose(B, "presTable"); yield 0.6; if (heard(A)) { CC.say(B, pick(["You were good at this, " + first(A.name) + ".", "Call me when you land somewhere.", "I can't believe it."])); yield 2.2; CC.say(A, pick(["Look after yourself.", "Turn the light off when you go."])); yield 1.6; } }
+    const B = partner(A); if (B && CC.fit(B)) { CC.pose(B, "presTable"); yield 0.6; if (heard(A)) { CC.say(B, pick(["You were good at this, " + first(A.name) + ".", "Call me when you find something, okay?", "I can't believe it."])); yield 2.2; CC.say(A, pick(["Take care of yourself.", "I'm really going to miss you."])); yield 1.6; } }
     A.busy = null; A.gone = true; A.back = today() + 1; CC.go(A, "wing:quit");
   }
   function dismiss(A) {
     if (A.leaving || !CC.fit(A)) return; A.leaving = true; for (const k in TEAM) if (TEAM[k] !== A) TEAM[k].faith -= 0.05;
-    CC.run(function* () { if (A.st === "sit") yield* CC.standS(A); CC.turn(A, CBZ.player.pos); yield* CC.sayS(A, A.faith < 0.4 ? "Good. I had the letter written." : A.hot > 0.55 ? "After everything I did for you?" : "Now, sir? Today?"); yield* pack(A); }, { name: "dismissed", off: function () { A.busy = null; } });
+    CC.run(function* () { if (A.st === "sit") yield* CC.standS(A); CC.turn(A, CBZ.player.pos); yield* CC.sayS(A, A.faith < 0.4 ? "Good. I was about to quit anyway." : A.hot > 0.55 ? "After everything I did for you?" : "Now, sir? Today?"); yield* pack(A); }, { name: "dismissed", off: function () { A.busy = null; } });
   }
   function wire(A) {
     return function (p) {
@@ -348,8 +348,8 @@
   function talk(A) {
     const c = me(), T = news(); if (!c) return; if (A.st === "stand") CC.turn(A, CBZ.player.pos); let l;
     if (A.faith < 0.3) l = WHY[A.why] || "You don't want to know what I think, sir.";
-    else if (A.j.key === "runner" && IN.length) l = "On its way in, sir.";
-    else { const low = lowest(); const r = rnd(); l = low && low !== A && low.faith < 0.34 && r < 0.45 ? "Talk to " + first(low.name) + ", sir. Soon." : A.tired > 0.8 && r < 0.6 ? pick(["I'm fine, sir. I slept on the sofa.", "Long day, sir."]) : r < 0.75 ? T[1][A.j.view] : c.approval > 50 ? "People are proud to work here again, sir." : "We'll turn it round, sir."; }
+    else if (A.j.key === "runner" && IN.length) l = "It's on its way in, sir.";
+    else { const low = lowest(); const r = rnd(); l = low && low !== A && low.faith < 0.34 && r < 0.45 ? "Talk to " + first(low.name) + ", sir. Soon." : A.tired > 0.8 && r < 0.6 ? pick(["I'm fine, sir. I just slept on the couch.", "It's been a long day, sir."]) : r < 0.75 ? T[1][A.j.view] : c.approval > 50 ? "Everybody's in a great mood today, sir." : "We'll turn it around, sir."; }
     A.faith = Math.min(1, A.faith + 0.02); CC.say(A, l);
   }
   function lowest() { let b = null; for (const k in TEAM) { const A = TEAM[k]; if (!A.gone && (!b || A.faith < b.faith)) b = A; } return b; }

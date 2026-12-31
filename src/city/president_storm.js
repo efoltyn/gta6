@@ -233,7 +233,7 @@
   function yieldOffice() {
     note("he signs");
     ST.phase = "yielded";
-    say(ST.lead, ST.kind === "coup" ? "Walk out with us, sir. Nobody gets hurt." : "Thank you, sir.", 3);
+    say(ST.lead, ST.kind === "coup" ? "Just come with us, sir, and nobody gets hurt." : "Thank you, sir.", 3);
     ST.ctx.submit({ type: "answer", m: ST.m.id, o: 0 });           // resign: the world takes it from here
     finish(false, "resigned", true);
   }
@@ -260,7 +260,7 @@
       if (!has) {
         ST.armedPlayer = true;
         const g0 = keep[0];
-        if (g0) say(g0, "Sir! Take it!", 2.2);
+        if (g0) say(g0, "Sir! Take my gun!", 2.2);
         try { CBZ.cityGiveWeapon("Pistol"); } catch (e) {}
       }
     }
@@ -531,9 +531,9 @@
      of out of a crowd (o.source), carry rifles, break a door faster, and say it their way. */
   const SAYA = {
     lawn: ["Move! To the house!", "First section, with me!", "Go, go!"], door: ["Ram it!", "Again!", "It's giving!"], inn: ["Clear left!", "Room by room!", "Watch the doors!"], up: ["Upstairs!", "On the stairs, go!"],
-    empty: ["Clear.", "Nothing here.", "Clear! Next!"], look: ["Come out with your hands up!", "Check behind that.", "Nobody in here?"], found: ["Contact! He's here!", "I have him! In here!"], lost: ["Where did he go?", "He was right here!"],
-    take: ["Hands on him.", "You're coming with us, sir.", "Easy, sir. Nobody wants to hurt you."], loose: ["Hold him!", "Don't let him go!"], kill: ["He's shooting! Take him down!", "Put him down!"],
-    gone: ["The house is empty, sir. He's gone.", "He's not here. Somebody told him."], rout: ["We're losing too many! Fall back!", "Back to the trucks!"], armed: ["He's got a gun!"] };
+    empty: ["Clear.", "Nothing here.", "Clear! Next!"], look: ["Come out with your hands up!", "Check behind that.", "Nobody in here?"], found: ["Contact! He's here!", "I've got him! In here!"], lost: ["Where did he go?", "He was right here!"],
+    take: ["Grab him.", "You're coming with us, sir.", "Easy, sir. Nobody wants to hurt you."], loose: ["Hold him!", "Don't let him go!"], kill: ["He's shooting! Take him down!", "Put him down!"],
+    gone: ["The house is empty, sir. He's gone.", "He's not here. Somebody must've warned him."], rout: ["We're losing too many! Fall back!", "Back to the trucks!"], armed: ["He's got a gun!"] };
   function shout(p, k, secs) { if (!p || p.dead || (H.sayT || 0) > now()) return; H.sayT = now() + 1.1; const L = (H.army ? SAYA : SAY)[k]; H.sayN = (H.sayN | 0) + 1; say(p, L[H.sayN % L.length], secs || 2.2); }
   function radio(k, line) { if (!H.told[k]) { H.told[k] = 1; if (H.him && H.him.player && CBZ.speech && CBZ.speech.phone) { try { CBZ.speech.phone(line, { secs: 3.4 }); } catch (e) {} } } }
   function tell(text, o) { const O = PO(); if (O && O.news) { try { O.news(text, o || { kind: "breaking", cat: "NATION" }); } catch (e) {} } }
@@ -558,7 +558,7 @@
     if (H.arms > 0 && !H.army && !p.weapon) { H.arms--; p.armed = true; p.weapon = H.arms % 5 === 4 ? "LMG" : H.arms % 2 ? "AK-47" : "Rifle"; p.ammo = 240; p._holstered = false; if (CBZ.syncActorWeapon) { try { CBZ.syncActorWeapon(p); } catch (e) {} } }
     p._stormer = true; p._stormIn = false; p.aggr = 0.98; p.fear = 0; p.path = null; p.rage = null; p._order = null; p._st = { b: b, t: 0, bd: 1e9, side: Math.random() };
     if (p._pubProp && CBZ.dropHeldProp) { try { CBZ.dropHeldProp(p, null); } catch (e) {} }
-    if (CBZ.cityNpcOffense && !p._stormOffense) { p._stormOffense = true; try { CBZ.cityNpcOffense(p, 90, "storming the Executive Mansion"); } catch (e) {} }
+    if (CBZ.cityNpcOffense && !p._stormOffense) { p._stormOffense = true; try { CBZ.cityNpcOffense(p, 90, "storming the White House"); } catch (e) {} }
   }
   function letGo(p) {
     if (!p) return;
@@ -687,7 +687,7 @@
     d.broken = true; H.fresh = H.t; H.will = Math.min(1.2, H.will + 0.08);
     if (!H.army) try { CBZ.mob.forceDoor(H.mob, { x: d.x, z: d.z }); } catch (e) {}
     if (CBZ.sfxAt) { try { CBZ.sfxAt("collapse", d.x, d.z, { vol: 0.5 }); } catch (e) {} }
-    if (!H.inT) { H.inT = H.t; tell(H.army ? "Soldiers are inside the Executive Mansion." : "People are inside the Executive Mansion."); }
+    if (!H.inT) { H.inT = H.t; tell(H.army ? "Soldiers have entered the White House." : "Protesters have broken into the White House."); }
     radio("door:" + d.name, d.name === "wing" ? "They're in the West Wing, sir. The door's down." : "The front door's gone, sir. They're in the house.");
     note("door " + d.name);
   }
@@ -1069,7 +1069,7 @@
     const L = []; if (!H.did.plead && !H.army) L.push({ id: "plead", label: "Plead" });       // (a crowd came over something he can give; the army came for him)
     if (!H.truce && (H.block || []).some(function (q) { return q && !q.dead && !(q.ko > 0) && q.pos && hy(q.pos, himPos()) < 12; })) L.push({ id: "stop", label: "Stop them" });
     L.push({ id: "resign", label: "Resign" });
-    const W = H.army ? ["Is there anything you want to say, sir?", "Say it now, sir."] : H.mean === "kill" || H.blood >= 0.35 ? ["People are dead. Say something.", "Look at me. Say it to me."] : ["Now you talk to us. Go on.", "What have you got to say?", "Well? We're listening now."];
+    const W = H.army ? ["Is there anything you want to say, sir?", "Now's the time, sir."] : H.mean === "kill" || H.blood >= 0.35 ? ["People are dead because of you! Say something!", "Look at me! Say it to my face!"] : ["Now you want to talk to us? Go ahead.", "What do you have to say for yourself?", "Well? We're listening now."];
     if (CBZ.touchMode) {
       H.sayT = now() + 3; say(K.a, W[(H.sayN | 0) % W.length], 3);
       ASK.dock = { name: K.a.name || "", set: L.map(function (w) { return { id: "storm-" + w.id, label: w.label, fn: function () { if (!ASK.dock) return; ASK.dock = null; ASK.t = now() + 7; answer(w.id); } }; }) };
@@ -1088,7 +1088,7 @@
   function answer(c) {
     if (!H.hold || H.phase === "over" || H.done1 || H.did[c] || ASK.then) return;
     H.did[c] = 1; H.sayT = now() + 5.5;
-    say(PA(), c === "plead" ? "Listen to me. You'll have it. You have my word." : c === "stop" ? "Stop! Hands down. Nobody else gets hurt for me." : "All right. All right! I resign. From this minute.", 2.1);
+    say(PA(), c === "plead" ? "Listen to me! I'll do it. You have my word." : c === "stop" ? "Stop! Put your guns down! I don't want anyone else getting hurt." : "All right, all right! I resign! I'm done!", 2.1);
     ASK.then = { c: c, at: H.t + 2.2 };       // (the scene's own seconds: whatever sets the page's clock, the answer comes)
   }
   function tickAnswer() {
@@ -1102,24 +1102,24 @@
       const good = 0.42 + (H.heard ? 0.3 : -0.12) - blood * 0.7 - ((H.anger || 0.9) - 0.85) * 1.2 + mood(a, "plead") * 0.3 > 0.3;
       let g0 = null; if (good) { try { g0 = CBZ.presidentPublic && CBZ.presidentPublic.crowdGive ? CBZ.presidentPublic.crowdGive() : null; } catch (e) { g0 = null; } }
       r = !!(g0 && g0.ok); note("he gives his word: " + (r ? "they let go of him" : good ? "it is not his to give" : "they do not believe him"));
-      if (r) { letLoose("You said it. Everybody heard it. We'll hold you to that."); over("gave"); return; }
-      say(a, good ? "You can't even do that? Then what are you for?" : H.heard ? "You gave us your word before." : "Now you talk? You had a gate to talk at.", 3.2);
+      if (r) { letLoose("Okay. Everybody here heard you say it. You'd better mean it."); over("gave"); return; }
+      say(a, good ? "You can't even do that? Then why are you President?" : H.heard ? "That's what you said last time!" : "Oh, now you want to talk? We've been outside for days!", 3.2);
       H.will = Math.min(1.2, H.will + 0.05); if (CBZ.cityHurtPlayer) { try { CBZ.cityHurtPlayer(9, a.pos.x, a.pos.z, "beaten by the crowd", false, a, true); } catch (e) {} }
     } else if (c === "stop") {
       H.truce = true;
       const T = H.block || []; for (let i = 0; i < T.length; i++) { const q = T[i]; if (!q || q.dead) continue; q.rage = null; q._stormN = 0; if (q.state === "fight" || q.state === "confront") q.state = "idle"; }
       for (let k = 0; k < H.bands.length; k++) for (let i = 0; i < H.bands[k].men.length; i++) { const p = H.bands[k].men[i]; if (p.state === "fight" && p.rage !== H.him.a) backFromFight(p); }
       r = blood * 0.9 - (H.heard ? 0.25 : 0) + mood(a, "stop") * 0.2 < 0.3; note("he calls his men off: " + (r ? "and nobody else is hurt" : "and somebody sees that nobody is in the way"));
-      if (r) { H.spared = true; H.will = Math.max(H.will, 0.6); say(a, "That's the first right thing you've done.", 3); }
-      else { letLoose("Nobody left to hide behind."); H.mean = "kill"; H.turned = H.t; }
+      if (r) { H.spared = true; H.will = Math.max(H.will, 0.6); say(a, "That's the first good thing you've ever done.", 3); }
+      else { letLoose("It's over. You've got nobody left to protect you."); H.mean = "kill"; H.turned = H.t; }
     } else {
       r = blood + mood(a, "resign") * 0.2 < 0.4; note("he resigns: " + (r ? "they let go of him" : "it is not enough for them"));
       let S = null; const Pz = CBZ.presidency; H.done1 = true; H.told.resigned = 1;
-      if (Pz && Pz.oust) { try { S = Pz.oust(H.army ? { how: "resigned in the hands of the army", why: H.what, line: "He said it in his own house, with soldiers holding him: he resigns." } : { how: "resigned in the hands of the crowd", why: H.what, line: "He said it in his own house, with their hands on him: he resigns." + (r ? " They let him go." : " The police were waiting for him outside.") }); } catch (e) { console.error("[storm] oust", e); } }
+      if (Pz && Pz.oust) { try { S = Pz.oust(H.army ? { how: "resigned in the hands of the army", why: H.what, line: "Soldiers broke into the White House and forced him to resign." } : { how: "resigned in the hands of the crowd", why: H.what, line: "Protesters broke into the White House and forced him to resign." + (r ? " They let him go." : " The police were waiting for him outside.") }); } catch (e) { console.error("[storm] oust", e); } }
       H.after = S; if (CBZ.presGame && CBZ.presGame.end) { try { CBZ.presGame.end("resigned"); } catch (e) {} }
-      try { CBZ.mob.react("roar", H.mob); } catch (e) {} tell(H.army ? "The President resigns. The army has him." : "The President resigns with the crowd's hands on him.");
-      if (r) { letLoose(H.army ? "That's all we came for, sir. There's a road out of the gate." : "Then go. Go on. You're nobody now, like the rest of us."); over("ousted"); }
-      else { H.charge = true; say(a, "Resign? You'll answer for them first.", 3); if (H.phase === "out") H.outT = 4.5; }
+      try { CBZ.mob.react("roar", H.mob); } catch (e) {} tell(H.army ? "The President has resigned and is being held by the army." : "The President has resigned after protesters stormed the White House.");
+      if (r) { letLoose(H.army ? "That's all we needed, sir. You're free to go." : "Then get out of here. Go on. Go!"); over("ousted"); }
+      else { H.charge = true; say(a, "You think you can just resign? After what you did?", 3); if (H.phase === "out") H.outT = 4.5; }
     }
   }
 
@@ -1128,8 +1128,8 @@
     if (H.phase === "out") return;
     H.phase = "out"; H.outT = 0; note("on the step"); showHim();
     try { CBZ.mob.react("roar", H.mob); } catch (e) {}
-    say(H.hold && H.hold.a, H.line || "Here he is. Look at him. He's not your President any more.", 4);
-    tell(H.army ? "Soldiers lead the President out of the Executive Mansion." : "The President is dragged out of the Executive Mansion.");
+    say(H.hold && H.hold.a, H.line || "Here he is, everybody! He's not the President anymore!", 4);
+    tell(H.army ? "Soldiers have taken the President out of the White House." : "Protesters have dragged the President out of the White House.");
   }
   function tickOut(dt) {
     // (torn loose, or the man who held him has been shot, before it was said and done: they are after him again. It stood still for ever here.)
@@ -1139,7 +1139,7 @@
     if (!H.done1 && !ASK.then && H.outT > (ASK.open || ASK.dock ? 11 : 4.5)) {
       H.done1 = true; H.outT = Math.max(H.outT, 4.5); H.saidT = H.outT;
       const h = H.him, Pz = CBZ.presidency; let r = null;
-      if (Pz && Pz.oust) { try { r = Pz.oust(H.army ? { how: "arrested in his house by the army", why: H.what, line: "Led down the steps of the Executive Mansion by soldiers. The General speaks tonight." } : { how: "dragged out of his house by the crowd", why: H.what, line: H.told.story }); } catch (e) { console.error("[storm] oust", e); } }
+      if (Pz && Pz.oust) { try { r = Pz.oust(H.army ? { how: "arrested in his house by the army", why: H.what, line: "Soldiers took you out of the White House. The General is running the country now." } : { how: "dragged out of his house by the crowd", why: H.what, line: H.told.story }); } catch (e) { console.error("[storm] oust", e); } }
       if (CBZ.presGame && CBZ.presGame.end && h.player) { try { CBZ.presGame.end(H.army ? "coup" : "revolution"); } catch (e) {} }
       if ((H.army ? H.hisKills > 0 : H.blood >= 0.35) && !H.spared && h.player && Pz && Pz.charge) H.charge = true;
       H.after = r;
@@ -1147,7 +1147,7 @@
     if (H.done1 && H.outT > (H.saidT || 4.5) + 2.5) {
       const K = H.hold, V = CBZ.verbs; H.hold = null;
       if (K) { if (K.b && V.unassist) V.unassist(K.b); try { V.release(K.S); } catch (e) {} }
-      if (K) say(K.a, H.charge ? (H.army ? "Take him away." : "The law can have him.") : H.army ? "There's a road out of that gate, sir. Take it." : "Now walk. Go on. Like the rest of us.", 3.2);
+      if (K) say(K.a, H.charge ? (H.army ? "Take him away." : "Let the police have him.") : H.army ? "You're free to go, sir. I'd leave town if I were you." : "Now get out of here!", 3.2);
       if (H.charge) { try { CBZ.presidency.charge("The people killed on your orders", "TAKEN"); } catch (e) {} }
       if (!H.him.player) {                                          // a private man: he goes, on his own feet, and is gone when nobody looks
         const q = H.him.a; q.controlled = false; q.staffPost = null; q.moveOrder = null; q.state = "walk"; q._iOnly = false;
@@ -1158,9 +1158,9 @@
   }
 
   function armyOver(how) {
-    if (how === "driven") { tell("The army's men are beaten back at the Executive Mansion. " + H.killed + (H.killed === 1 ? " is dead." : " are dead.")); radio("driven", "They're running, sir. It's over. You're still the President."); }
-    else if (how === "empty") { tell("The army has the Executive Mansion. It does not have the President."); radio("empty", "They've got your house, sir. They haven't got you."); }
-    else if (how === "hidden") { tell("Soldiers search the Executive Mansion and do not find the President."); radio("hidden", "They're pulling out, sir. They think you were never here."); }
+    if (how === "driven") { tell("Soldiers tried to storm the White House and failed. " + H.killed + (H.killed === 1 ? " is dead." : " are dead.")); radio("driven", "They're retreating, sir. It's over. You're still the President."); }
+    else if (how === "empty") { tell("The army has seized the White House, but the President got away."); radio("empty", "They took the White House, sir, but you're safe. That's what matters."); }
+    else if (how === "hidden") { tell("Soldiers searched the White House but couldn't find the President."); radio("hidden", "They're leaving, sir. They think you're somewhere else."); }
   }
   // ---- how it ends
   function over(how) {
@@ -1169,15 +1169,15 @@
     if (H.hold) { try { CBZ.verbs.release(H.hold.S); } catch (e) {} H.hold = null; }
     if (how === "killed" && CBZ.presGame && CBZ.presGame.end && H.him.player) { try { CBZ.presGame.end(H.army ? "coup" : "mob"); } catch (e) {} }
     if (H.army) armyOver(how);
-    else if (how === "driven") { tell("The people who broke into the Executive Mansion are driven out. " + H.killed + (H.killed === 1 ? " is dead." : " are dead.")); radio("driven", "They're running, sir. It's over. Stay where you are till we've been through every room."); }
-    if (H.army) {} else if (how === "empty") { tell("The crowd finds the Executive Mansion empty. The President has got away."); radio("empty", "They've been through the whole house, sir. They know you're gone. They're going home."); }
-    if (H.army) {} else if (how === "hidden" && !H.inT) { tell("The crowd gives up on the doors of the Executive Mansion and goes home."); radio("hidden", "The doors held, sir. They've had enough. They're going home."); }
-    else if (how === "hidden" && H.known) { tell("The crowd leaves the Executive Mansion without the President."); radio("hidden", "They're leaving, sir. They saw you and they couldn't get to you. Don't move till we come for you."); }
-    else if (how === "hidden") { tell("The crowd leaves the Executive Mansion. It never found the President."); radio("hidden", "They're leaving, sir. God knows how they missed you. Don't move till we come for you."); }
+    else if (how === "driven") { tell("Protesters who broke into the White House have been forced out. " + H.killed + (H.killed === 1 ? " is dead." : " are dead.")); radio("driven", "They're running, sir. It's over. Stay where you are until we've checked every room."); }
+    if (H.army) {} else if (how === "empty") { tell("Protesters broke into the White House, but the President was already gone."); radio("empty", "They searched the whole house, sir. They know you're not there, so they're going home."); }
+    if (H.army) {} else if (how === "hidden" && !H.inT) { tell("Protesters tried to break into the White House but couldn't get in."); radio("hidden", "The doors held, sir. They're giving up and going home."); }
+    else if (how === "hidden" && H.known) { tell("Protesters have left the White House. The President is safe."); radio("hidden", "They're leaving, sir. They couldn't get to you. Stay put until we come get you."); }
+    else if (how === "hidden") { tell("Protesters have left the White House without finding the President."); radio("hidden", "They're leaving, sir. I have no idea how they missed you. Stay put until we come get you."); }
     // everybody who went in goes out the way he came
     for (let k = 0; k < H.bands.length; k++) sendOut(H.bands[k], how === "driven" ? 4.2 : 2.3);
     takeBackAsk(); ASK.then = null;
-    if (how === "gave") tell("The President gives the crowd his word in his own house, and they let him go.");
+    if (how === "gave") tell("Protesters cornered the President inside the White House and let him go after he agreed to their demands.");
     if ((how === "ousted" || how === "gave") && H.him && H.him.player) letHimBe();
     if (how === "driven") { const l = H.bands[0] && lead(H.bands[0]); H.sayT = 0; if (l) shout(l, "rout", 3); }
     if (H.ended) { try { H.ended(how, { killed: H.killed, blood: H.blood }); } catch (e) { console.error("[storm]", e); } }
@@ -1200,7 +1200,7 @@
     AFTER.told = true;
     let by = null, bd = 6; const A = PA(), L = CBZ.cityPeds || []; for (let i = 0; i < L.length; i++) { const q = L[i]; if (q && q.pos && !q.dead && q.rage && (q.rage === A || q.rage === p) && hy(q.pos, p.pos) < bd) { bd = hy(q.pos, p.pos); by = q; } }
     note("killed after they had let him go, by " + (by ? by.name || "somebody" : "nobody seen"));
-    tell("The former President is dead. " + (by ? (by.name || "Somebody") + (by._mob || by._stormer ? ", one of the crowd," : "") + " killed him " : "He was killed ") + "minutes after the crowd had put him out of the Executive Mansion.");
+    tell("The former President is dead. " + (by ? (by.name || "Somebody") + (by._mob || by._stormer ? ", one of the crowd," : "") + " killed him " : "He was killed ") + "minutes after protesters dragged him out of the White House.");
   }
   function sendOut(b, v) {
     const L = lead(b); if (!L) return;
@@ -1279,7 +1279,7 @@
     const more = rooms().some(function (r) { return r.way && !r.done && !r.by; }) || H.last;
     if (tooFar()) {
       // nobody of theirs can be a body so far from you: the house is taken, looked through and left, in the time that takes
-      if (H.t > 70 && !H.told.far) { H.told.far = 1; tell("People are inside the Executive Mansion."); }
+      if (H.t > 70 && !H.told.far) { H.told.far = 1; tell("Protesters have broken into the White House."); }
       if (H.t > 260 && !H.bands.length) over(himGone() ? "empty" : "hidden");
       return;
     }
@@ -1335,7 +1335,7 @@
       if (!H.on || !H.him || !H.him.player) return 0; const D = detail(), q = himPos(), k = Math.round(D.length * share); if (k <= 0) return 0; D.sort(function (a, b) { return hyp(b.pos, q) - hyp(a.pos, q); });
       const L = D.slice(0, k), b = { id: ++H.bandN, men: L, st: "him", door: H.doors[0], room: null, at: null, t: 0, pts: null, crumbs: [], walk: false, planT: 0, house: houseOf(q) };
       for (let i = 0; i < L.length; i++) { turn(L[i]); L[i].organization = "junta"; L[i]._turned = true; enlist(L[i], b); L[i]._stormIn = !!houseOf(L[i].pos); }
-      ST.turned.length = 0; H.bands.push(b); H.sent += L.length; H.last = { x: q.x, y: q.y || 0, z: q.z, t: now(), house: houseOf(q) }; note(k + " of his guard are theirs"); say(L[0], "I'm sorry, sir. It's over.", 3); radio("turned", "Some of our own are with them, sir!");
+      ST.turned.length = 0; H.bands.push(b); H.sent += L.length; H.last = { x: q.x, y: q.y || 0, z: q.z, t: now(), house: houseOf(q) }; note(k + " of his guard are theirs"); say(L[0], "I'm sorry, sir. I'm with them.", 3); radio("turned", "Some of our own are with them, sir!");
       return k;
     },
     // those who went after him down the way out are back (city/prestunnel.js): with him, or without (`room`: where they come up)

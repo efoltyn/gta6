@@ -162,7 +162,7 @@
       const H = W ? (W.player ? "President " + surname(W.name) + " wins a second term" : W.name + " wins the presidency") : "The presidency is decided";
       news(H, { kind: "breaking", cat: "ELECTION", key: "call:" + n.day, hold: 900, phone: true });
       emit("election-call", { winner: W ? W.name : null, player: !!(W && W.player), headline: H,
-        holler: [{ kind: "press", text: H + "." }, { kind: "citizen", text: W && W.player ? "Four more years. Told you." : "It's over. Thank God." }, { kind: "citizen", text: W && W.player ? "I can't believe this country." : "Wait for him to accept it. I'm not holding my breath." }] });
+        holler: [{ kind: "press", text: H + "." }, { kind: "citizen", text: W && W.player ? "Four more years! Called it." : "It's finally over. Thank God." }, { kind: "citizen", text: W && W.player ? "I don't understand how people voted for that." : "There's no way he concedes." }] });
       return;
     }
     // the projection has been up long enough: back to the studio
@@ -217,8 +217,8 @@
     offer({
       id: "tr:concede:" + T.seatId + ":" + day() + ":" + (T.asks | 0), via: channel(), urgent: true, topic: "election", who: person("chief"), expires: 180,
       line: "It's over, sir. They've called it for " + T.winner + ".",
-      yes: { label: "Concede", run: function () { concede("chief"); }, reply: "I'll call his people." },
-      no: { label: "Refuse", run: function () { refuse(); }, reply: "Then we need the cameras." },
+      yes: { label: "Concede", run: function () { concede("chief"); }, reply: "Yes, sir. I'll call his team." },
+      no: { label: "Refuse", run: function () { refuse(); }, reply: "Okay, sir. I'll get the cameras set up." },
     });
   }
   function concede(why) {
@@ -226,7 +226,7 @@
     if (!/lost|refused|session/.test(T.phase)) return false;
     act("concede", { target: { kind: "election", id: T.seatId, name: "the election" }, by: "president", via: why || "concede" });
     news("President concedes to " + T.winner, { kind: "breaking", cat: "ELECTION", sub: "A peaceful transfer of power", key: "concede:" + T.seatId, hold: 900 });
-    emit("concede", { winner: T.winner, headline: "President concedes to " + T.winner, holler: [{ kind: "press", text: "The President has conceded." }, { kind: "citizen", text: "Say what you like about him. He went quietly." }] });
+    emit("concede", { winner: T.winner, headline: "President concedes to " + T.winner, holler: [{ kind: "press", text: "The President has conceded." }, { kind: "citizen", text: "I never liked him, but at least he conceded." }] });
     certifyNow("conceded");
     return true;
   }
@@ -238,13 +238,13 @@
     setPhase("refused");
     act("refuse-concede", { target: { kind: "election", id: T.seatId, name: "the election" }, by: "president" });
     news("President refuses to concede", { kind: "breaking", cat: "ELECTION", sub: "Congress meets at the Capitol to certify the count", key: "refuse:" + T.seatId, hold: 900, phone: true });
-    emit("refuse", { winner: T.winner, headline: "President refuses to concede", holler: [{ kind: "press", text: "The President will not concede. Congress certifies at the Capitol." }, { kind: "citizen", text: "Here we go." }, { kind: "citizen", text: "He won. They know he won." }] });
+    emit("refuse", { winner: T.winner, headline: "President refuses to concede", holler: [{ kind: "press", text: "The President is refusing to concede. Congress will certify the results at the Capitol." }, { kind: "citizen", text: "Oh no. Here we go." }, { kind: "citizen", text: "He won and everybody knows it." }] });
     // the press secretary has the cameras ready (the address is the next move)
     offer({
       id: "tr:cameras:" + T.seatId + ":" + day(), via: channel(), urgent: true, topic: "address", who: person("press"), expires: 160,
-      line: "Cameras are ready, sir. The country is waiting to hear from you.",
+      line: "The cameras are ready, sir. Everybody's waiting to hear from you.",
       yes: { label: "Address", run: function () { if (CBZ.address && CBZ.address.begin) CBZ.address.begin({ reason: "refused" }); } },
-      no: { label: "Not now", reply: "They'll be ready when you are." },
+      no: { label: "Not now", reply: "Okay, sir. We're ready when you are." },
     });
     return true;
   }
@@ -452,7 +452,7 @@
     T.guardAsked = true;
     offer({
       id: "tr:guard:" + T.seatId + ":" + day(), via: "phone", urgent: true, topic: "guard", who: person("general"), expires: GUARD_AUTO - GUARD_ASK,
-      line: "The Capitol is overrun, sir. The Guard is on the plaza. Your orders?",
+      line: "Sir, people have broken into the Capitol. The National Guard's outside. What do you want us to do?",
       yes: { label: "Hold it", run: function () { guardOrder("president"); } },
       no: { label: "Clear it", run: function () { guardOrder("constitution"); } },
       ifIgnored: function () { guardOrder(null); },
@@ -491,7 +491,7 @@
     T.outcome = "seized";
     setPhase("done");
     news("The Guard holds the Capitol for the President", { kind: "breaking", cat: "NATION", sub: "Congress is dissolved, the count is void", key: "seize:" + T.seatId, hold: 1200, phone: true });
-    emit("seized", { headline: "The Guard holds the Capitol for the President", holler: [{ kind: "press", text: "The National Guard has sided with the President. Congress is dissolved." }, { kind: "citizen", text: "Soldiers on the Capitol steps. Facing us." }, { kind: "citizen", text: "Four more years. Forever, apparently." }] });
+    emit("seized", { headline: "The Guard holds the Capitol for the President", holler: [{ kind: "press", text: "The National Guard has sided with the President. Congress is dissolved." }, { kind: "citizen", text: "There are soldiers on the Capitol steps, and they're pointing their guns at us." }, { kind: "citizen", text: "So he's just President forever now?" }] });
     if (M && T.mob) { M.react("cheer", T.mob); setTimeout(function () { try { M.disperse(T.mob, false); } catch (e) {} }, 40000); }
     dropCongressLater();
   }
@@ -506,7 +506,7 @@
     T.clearAt = CLOCK + CLEAR_SECS;
     setPhase("clearing");
     news("National Guard moves to clear the Capitol", { kind: "breaking", cat: "NATION", sub: "Tear gas on the plaza", key: "clear:" + T.seatId, hold: 900 });
-    emit("guard", { side: "constitution", headline: "National Guard moves to clear the Capitol", holler: [{ kind: "press", text: "The Guard is clearing the Capitol." }, { kind: "citizen", text: "Gas everywhere. People running down the mall." }] });
+    emit("guard", { side: "constitution", headline: "National Guard moves to clear the Capitol", holler: [{ kind: "press", text: "The Guard is clearing the Capitol." }, { kind: "citizen", text: "There's tear gas everywhere and people are running." }] });
   }
   function convict() {
     const T = st();
@@ -523,14 +523,14 @@
       T.outcome = "convicted";
       news("Senate convicts the President of inciting an insurrection" + tally, { kind: "breaking", cat: "POLITICS", key: "convict:" + T.seatId, hold: 900, phone: true });
       emit("impeached", { convicted: true, yes: v ? v.yes : null, no: v ? v.no : null, headline: "Senate convicts the President of inciting an insurrection",
-        holler: [{ kind: "press", text: "Convicted. The marshals have a warrant." }, { kind: "citizen", text: "Lock him up." }, { kind: "citizen", text: "A show trial. History will remember." }] });
+        holler: [{ kind: "press", text: "The Senate has convicted the President. A warrant is out for his arrest." }, { kind: "citizen", text: "Lock him up." }, { kind: "citizen", text: "That trial was a joke." }] });
       const p = Pz();
       if (p && p.charge) { try { p.charge("Inciting an insurrection", "CONVICTED", true); } catch (e) {} }
     } else {
       T.outcome = "acquitted";
       news("Senate acquits the President" + tally, { kind: "breaking", cat: "POLITICS", key: "acquit:" + T.seatId, hold: 900 });
       emit("impeached", { convicted: false, yes: v ? v.yes : null, no: v ? v.no : null, headline: "Senate acquits the President",
-        holler: [{ kind: "press", text: "Acquitted. Short of two thirds." }, { kind: "citizen", text: "He'll be back. Watch." }] });
+        holler: [{ kind: "press", text: "The Senate has acquitted the President, falling short of two thirds." }, { kind: "citizen", text: "He'll be back. Watch." }] });
     }
     log("trial:" + T.outcome);
   }
@@ -580,7 +580,7 @@
       dropCongressLater();
       news("Congress throws out the count" + tally, { kind: "breaking", cat: "NATION", sub: "The President stays in office", key: "overturned:" + T.seatId, hold: 1200, phone: true });
       emit("certification", { phase: "overturned", yes: v.yes, no: v.no, headline: "Congress throws out the count",
-        holler: [{ kind: "press", text: "Congress has rejected the count. The President stays." }, { kind: "citizen", text: "They just cancelled an election. Out loud." }] });
+        holler: [{ kind: "press", text: "Congress has rejected the count. The President stays." }, { kind: "citizen", text: "Did they seriously just cancel an election?" }] });
       if (M && T.mob) { try { M.react("cheer", T.mob); M.disperse(T.mob, false); } catch (e) {} }
       return;
     }

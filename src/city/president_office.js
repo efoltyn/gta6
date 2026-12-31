@@ -1157,14 +1157,14 @@
   // "the caller says why, in his own words"
   const CANT = {
     general: "One problem, sir.", bureau: "Not yet, sir.", treasury: "I have to be straight with you.",
-    police: "My hands are tied, sir.", chief: "It won't go through today.", whip: "Here's the trouble.",
+    police: "I'm sorry, sir. We can't do that right now.", chief: "It won't go through today.", whip: "Here's the problem.",
     press: "We can't, not today.", foreign: "I understand it may not be possible.", aide: "Sir, there's a problem.",
   };
   function cantLine(m, why) {
     if (m.cant) { try { return clean(m.cant(why)); } catch (e) {} }
     why = clean(why);
     if (!why) return "It can't be done today.";
-    return (CANT[m.who.role] || "There's a snag.") + " " + why;
+    return (CANT[m.who.role] || "We've hit a problem, sir.") + " " + why;
   }
 
   // talk to a person (phone or face to face) and resolve the matter
@@ -1496,7 +1496,7 @@
     const r = decide(f.m, "yes", "folder");
     // a read-only folder (the pollster's) is filed, not signed
     f.state = f.m.info ? "filed" : "signed";
-    f.failed = r.ok ? null : (r.why ? cantLine(f.m, r.why) : "The order did not go through.");
+    f.failed = r.ok ? null : (r.why ? cantLine(f.m, r.why) : "That didn't go through, sir.");
     const page = pageOf(f), secs = page ? CBZ.presSign.pen(f, page) : 0; f.ink = secs > 0;
     paintMemo(f);
     if (!f.ink && CBZ.sfx) { try { CBZ.sfx("key", { vol: 0.35 }); } catch (e) {} }
@@ -2344,14 +2344,14 @@
     const at = v._left ? "on the way out" : WHERE[GUEST.v === v ? GUEST.phase : ""] || "on the way here", n = w.name;
     const line = how === "died" ? n + " was killed " + at + ", sir."
       : how === "detained" ? n + " was taken away " + at + ", sir."
-      : how === "kept" ? n + " waited for you, sir. " + He + " has gone."
-      : how === "turnedback" ? n + " was turned back " + at + ", sir: " + (why === "danger" ? "there are armed men in the house." : why === "fight" ? "there was fighting around " + him + "." : why === "crowd" ? "the crowd frightened " + him + "." : "the grounds are shut.")
-      : why === "held" ? n + " cannot come, sir. They have " + him + " in custody."
-      : why === "crowdgone" ? "The people at the gate have gone home, sir. " + n + " went with them."
-      : why === "road" ? n + " cannot get here, sir. The road to the gate is shut."
-      : why === "car" ? n + " never got here, sir. " + (f ? "Her" : "His") + " car was wrecked on the road."
-      : why === "way" ? n + " could not get up to you, sir. There is no way through the house to " + (inOffice(ROOM.rec) ? "this office" : "your office") + "."
-      : how === "gone" ? n + " never got to your door, sir. We lost sight of " + him + " and " + his + " people don't answer." : null;
+      : how === "kept" ? n + " got tired of waiting and left, sir."
+      : how === "turnedback" ? n + " was turned back " + at + ", sir: " + (why === "danger" ? "there are armed men in the house." : why === "fight" ? "there was fighting around " + him + "." : why === "crowd" ? "the protesters scared " + him + " off." : "the house is on lockdown.")
+      : why === "held" ? n + " can't make it, sir. " + He + "'s been arrested."
+      : why === "crowdgone" ? "The protesters have gone home, sir, and " + n + " left with them."
+      : why === "road" ? n + " can't get here, sir. The road to the gate's closed."
+      : why === "car" ? n + " didn't make it, sir. " + (f ? "Her" : "His") + " car crashed on the way here."
+      : why === "way" ? n + " couldn't get to you, sir. Something's blocking the way to " + (inOffice(ROOM.rec) ? "this office" : "your office") + "."
+      : how === "gone" ? n + " never showed up, sir. We've tried calling, but nobody's answering." : null;
     if (!line) return;
     GUEST.told = line;
     const P = player();
@@ -2590,7 +2590,7 @@
     const L = CBZ.cityPeds || [];
     let b = null, bd = 9;
     for (let i = 0; i < L.length; i++) { const q = L[i]; if (!q || q.dead || q._protRole !== "gate" || !q.pos) continue; const d = Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z); if (d < bd) { bd = d; b = q; } }
-    if (b && CBZ.citySay) { try { CBZ.citySay(b, surname(p.name) + "? You're on the list. Through the arch, please.", "#ffe0a8", 2.8); } catch (e) {} }
+    if (b && CBZ.citySay) { try { CBZ.citySay(b, surname(p.name) + "? You're on the list. Please step through the metal detector.", "#ffe0a8", 2.8); } catch (e) {} }
     holdAt(p, b ? Math.atan2(b.pos.x - p.pos.x, b.pos.z - p.pos.z) : Math.PI);
   }
   function toOffice() {
@@ -2742,7 +2742,7 @@
       AIDE.goneT = gone ? (AIDE.goneT || 0) + dt : 0;
       if (AIDE.goneT > 5) {                                        // you walked out on him
         AIDE.goneT = 0;
-        if (CBZ.citySay) { try { CBZ.citySay(p, Pp && Pp.dead ? "Oh God." : "I see. I'll show myself out.", "#e8e2cf", 3); } catch (e) {} }
+        if (CBZ.citySay) { try { CBZ.citySay(p, Pp && Pp.dead ? "Oh God." : "Okay. I'll see myself out.", "#e8e2cf", 3); } catch (e) {} }
         drop("walkedout");
         return true;
       }
@@ -2884,7 +2884,7 @@
       }
       if (GUEST.t > (home ? 300 : 180)) {
         GUEST.v.kept = true;
-        turnBack("kept", "I have better places to sit.");
+        turnBack("kept", "I've waited long enough. I'm leaving.");
       }
     }
   }
@@ -2935,9 +2935,9 @@
   function secLine() {
     const live = liveFolders();
     if (!seated()) return "Can I help you?";
-    if (M.ringing) return "Your line's ringing, sir.";
-    if (M.missed.length) return speaker(M.missed[M.missed.length - 1].who, false) + " tried to reach you, sir.";
-    if (live) return live === 1 ? "There's one folder waiting on your desk." : "There are " + live + " folders on your desk, sir.";
+    if (M.ringing) return "Your phone's ringing, sir.";
+    if (M.missed.length) return speaker(M.missed[M.missed.length - 1].who, false) + " called for you, sir.";
+    if (live) return live === 1 ? "You've got a folder on your desk to sign." : "There are " + live + " folders to sign on your desk, sir.";
     const hr = hour();
     return hr < 18 ? greeting() : "Working late, sir?";
   }
@@ -2975,7 +2975,7 @@
     wall: ["Work begins on the Saltlands wall", "BORDER"],
     bureau: ["Bureau agents move on a terror cell", "SECURITY"],
     pardon: ["The President signs a pardon", "JUSTICE"],
-    fascism: ["The President proclaims one state", "POLITICS"],
+    fascism: ["The President declares a single state", "POLITICS"],
     communism: ["The state takes control of the market", "ECONOMY"],
     crown: ["The President takes the crown", "POLITICS"],
     curfew: ["Night curfew ordered in the capital", "SECURITY"],
@@ -3016,7 +3016,7 @@
   function th() { return (status() || {}).threat || { members: 0, supply: 0, intel: false, armed: false }; }
   function attacksLine() {
     const n = M.counts.attacks;
-    return n ? (n === 1 ? "There has been one attack this term." : "There have been " + n + " attacks this term.") : "No attack has reached us yet.";
+    return n ? (n === 1 ? "There has been one attack this term." : "There have been " + n + " attacks this term.") : "There haven't been any attacks yet.";
   }
 
   // ---- the daily folders --------------------------------------------------
@@ -3026,29 +3026,29 @@
     if (s.wall && !s.wall.ordered && btn("wall").ok) out.push({
       id: "f:wall:" + d, topic: "wall", kind: "security", who: whoOf("general"),
       memo: { dept: "Border Protection", subject: "A wall on the Saltlands line",
-        body: ["The cell is supplied by runs across the Saltlands frontier. Nothing on that line stops them.",
+        body: ["The terror cell gets its weapons across the Saltlands border. Right now nothing's stopping them.",
           "Their supply stands at " + (T.supply | 0) + " of 9. " + attacksLine(),
-          "Construction is paid from the treasury, section by section, until the line is closed."],
+          "The wall would be paid for from the treasury, one section at a time."],
         rec: "Order construction of the wall." },
       yes: { label: "Sign", order: "wall" }, no: { label: "Send back" },
-      ifIgnored: function () { news("Border chiefs say the frontier is wide open", { cat: "BORDER" }); },
+      ifIgnored: function () { news("Border officials say anyone can walk across", { cat: "BORDER" }); },
     });
     if ((M.counts.attacks > 0 || M.counts.protests > 0) && btn("curfew").ok) out.push({
       id: "f:curfew:" + d, topic: "curfew", kind: "security", who: whoOf("police"),
       memo: { dept: "Metropolitan Police", subject: "A night curfew",
         body: [attacksLine() + (M.counts.protests === 1 ? " There has been one street protest." : M.counts.protests ? " There have been " + M.counts.protests + " street protests." : ""),
-          "A curfew clears the streets after dark. It applies to everyone, you included.",
-          "Expect complaints. Expect fewer bodies."],
+          "A curfew would keep people off the streets after dark.",
+          "People will complain, but it should save lives."],
         rec: "Impose a night curfew in the capital." },
       yes: { label: "Sign", order: "curfew" }, no: { label: "Send back" },
     });
     if (T.armed || T.members > 0) {
       if (btn("surge").ok) out.push({
         id: "f:surge:" + d, topic: "surge", kind: "security", who: whoOf("police"),
-        memo: { dept: "Metropolitan Police", subject: "Police to the Mansion gate",
-          body: ["The cell has " + (T.members === 1 ? "one person" : T.members + " people") + " we can name" + (T.intel ? " and a safehouse we know." : ", and we do not know where they sleep."),
-            T.armed ? "They are moving. The target is " + (T.target || "not known") + "." : "They have not moved yet. They will.",
-            "A surge puts extra officers where the threat is."],
+        memo: { dept: "Metropolitan Police", subject: "Police to the White House gate",
+          body: ["We've identified " + (T.members === 1 ? "one member" : T.members + " members") + " of the terror cell" + (T.intel ? ", and we know where their safehouse is." : ", but we don't know where they're hiding."),
+            T.armed ? "They're on the move. Their target is " + (T.target || "not known") + "." : "They haven't made a move yet, but we think they're planning one.",
+            "This would put extra officers where the threat is."],
           rec: "Surge the police." },
         yes: { label: "Sign", order: "surge" }, no: { label: "Send back" },
       });
@@ -3056,9 +3056,9 @@
     if (btn("guard").ok) out.push({
       id: "f:guard:" + d, topic: "guard", kind: "security", who: whoOf("aide"),
       memo: { dept: "Protective Detail", subject: "The size of your detail",
-        body: ["Your detail is sized for a quiet term. " + attacksLine(),
-          T.members > 0 ? "The cell counts " + T.members + " members and the gate is on their list." : "The cell has no names on the board today.",
-          "More agents cost money every day they stand next to you."],
+        body: ["Your security detail is too small for the threats we're seeing. " + attacksLine(),
+          T.members > 0 ? "The cell counts " + T.members + " members and the gate is on their list." : "We don't have any active threats right now.",
+          "Extra agents would add to the daily budget."],
         rec: "Enlarge the President's detail." },
       yes: { label: "Sign", order: "guard" }, no: { label: "Send back" },
     });
@@ -3066,7 +3066,7 @@
       id: "f:emergency:" + d, topic: "emergency", kind: "security", who: whoOf("general"),
       memo: { dept: "General Staff", subject: "Emergency powers",
         body: [attacksLine(), "Emergency powers stand at " + Math.round(s.emergency || 0) + "%.",
-          "A declaration lets us move without asking. The republic will remember who signed it."],
+          "Declaring an emergency lets us act without Congress. It'll be controversial."],
         rec: "Declare a state of emergency." },
       yes: { label: "Sign", order: "emergency" }, no: { label: "Send back" },
     });
@@ -3078,35 +3078,35 @@
     if (tr < 8000 && btn("taxup").ok) out.push({
       id: "f:taxup:" + d, topic: "taxup", kind: "economy", who: whoOf("treasury"),
       memo: { dept: "The Treasury", subject: "Raising taxes",
-        body: ["The treasury holds " + money(tr) + ". A single Bureau raid costs $6,000.",
-          "Every standing order draws on that account daily.",
-          "Approval is " + ap + "%. A tax rise will cost some of it."],
-        rec: "Raise the tax rate." },
+        body: ["The treasury holds " + money(tr) + ". For comparison, one Bureau raid costs $6,000.",
+          "Every program we're running costs money each day.",
+          "Approval is " + ap + "%. A tax increase will hurt that."],
+        rec: "Raise taxes." },
       yes: { label: "Sign", order: "taxup" }, no: { label: "Send back" },
-      ifIgnored: function () { news("Treasury warns the state is running dry", { cat: "ECONOMY" }); },
+      ifIgnored: function () { news("Treasury warns the government is running out of money", { cat: "ECONOMY" }); },
     });
     if (ap < 45 && tr > 20000 && btn("taxdown").ok) out.push({
       id: "f:taxdown:" + d, topic: "taxdown", kind: "economy", who: whoOf("treasury"),
       memo: { dept: "The Treasury", subject: "A tax cut",
         body: ["Approval is " + ap + "%. The treasury holds " + money(tr) + ".",
-          "We can afford to give some of it back.", "A cut is popular now and expensive later."],
-        rec: "Cut the tax rate." },
+          "We can afford to give some of that back.", "A tax cut will be popular, but it'll cost us later."],
+        rec: "Cut taxes." },
       yes: { label: "Sign", order: "taxdown" }, no: { label: "Send back" },
     });
     if (btn("police").ok) out.push({
       id: "f:police:" + d, topic: "police", kind: "economy", who: whoOf("police"),
       memo: { dept: "Metropolitan Police", subject: "Funding the force",
-        body: ["The force is stretched. " + attacksLine(),
+        body: ["The police are short-staffed. " + attacksLine(),
           "The treasury holds " + money(tr) + ".",
-          "Money for the police puts more officers on the street for good."],
+          "This would pay for more officers on the street, permanently."],
         rec: "Fund the police." },
       yes: { label: "Sign", order: "police" }, no: { label: "Send back" },
     });
     if (!out.length && btn("taxup").ok) out.push({
       id: "f:taxup2:" + d, topic: "taxup", kind: "economy", who: whoOf("treasury"),
       memo: { dept: "The Treasury", subject: "The tax rate",
-        body: ["The treasury holds " + money(tr) + ".", "Approval is " + ap + "%.", "A modest rise keeps the orders funded."],
-        rec: "Raise the tax rate." },
+        body: ["The treasury holds " + money(tr) + ".", "Approval is " + ap + "%.", "A small tax increase would cover what we're spending."],
+        rec: "Raise taxes." },
       yes: { label: "Sign", order: "taxup" }, no: { label: "Send back" },
     });
     return pickOf(out, d, 2);
@@ -3117,23 +3117,23 @@
     if (btn("address").ok && (ap < 55 || (s.scandal || 0) > 20)) out.push({
       id: "f:address:" + d, topic: "address", kind: "people", who: whoOf("press"),
       memo: { dept: "Press Office", subject: "An address to the nation",
-        body: ["Approval is " + ap + "%." + ((s.scandal || 0) > 20 ? " The papers have a story and they are not letting go." : ""),
-          attacksLine(), "Airtime costs $2,000. A country in crisis listens; a calm one shrugs."],
+        body: ["Approval is " + ap + "%." + ((s.scandal || 0) > 20 ? " The press has a story and they won't drop it." : ""),
+          attacksLine(), "It costs $2,000 for airtime. It helps most when people are worried."],
         rec: "Address the nation tonight." },
       yes: { label: "Sign", order: "address" }, no: { label: "Send back" },
     });
     if (btn("amnesty").ok) out.push({
       id: "f:amnesty:" + d, topic: "amnesty", kind: "people", who: whoOf("chief"),
       memo: { dept: "Office of the Attorney General", subject: "A general amnesty",
-        body: ["The courts are full of small cases.", "An amnesty clears warrants across the country.",
-          "Approval is " + ap + "%. Some will call it mercy. Some will call it weakness."],
+        body: ["The courts are backed up with minor cases.", "An amnesty would clear minor warrants across the country.",
+          "Approval is " + ap + "%. Some people will like it, and some will say we're soft on crime."],
         rec: "Declare a general amnesty." },
       yes: { label: "Sign", order: "amnesty" }, no: { label: "Send back" },
     });
     if (btn("pardon").ok) out.push({
       id: "f:pardon:" + d, topic: "pardon", kind: "people", who: whoOf("chief"),
-      memo: { dept: "Office of the Pardon Attorney", subject: "The warrants in your name",
-        body: ["There are open warrants that name you.", "A pardon closes them. It will be reported.",
+      memo: { dept: "Office of the Pardon Attorney", subject: "Your outstanding warrants",
+        body: ["You have open warrants for your arrest.", "A pardon would clear them, but the press will find out.",
           "Your approval is " + ap + "%."],
         rec: "Sign the pardon." },
       yes: { label: "Sign", order: "pardon" }, no: { label: "Send back" },
@@ -3197,58 +3197,58 @@
     const key = martialOk ? "martial" : "surge";
     return offer({
       id: "p:attack:" + day() + ":" + M.counts.attacks, via: "phone", topic: key, who: who, expires: 120,
-      line: "Mr. President. The attack at " + at + " is over. " + (T.members > 0 ? T.members + " of them still walk free. " : "") +
-        (martialOk ? "I want soldiers on the streets tonight, on your order." : "I want the police surged where they struck, on your order."),
-      yes: { label: martialOk ? "Deploy" : "Surge", order: key, reply: "Yes, sir. They move within the hour." },
-      no: { label: "Wait", reply: "Understood. We hold." },
-      ifIgnored: function () { news("General says the army waited for orders that never came", { cat: "SECURITY" }); shock(-1); },
-      missedLine: "The General called after the attack. Nobody picked up, so the army sat on its hands.",
+      line: "Mr. President, the attack at " + at + " is over. " + (T.members > 0 ? "We think there are " + T.members + " more of them still out there. " : "") +
+        (martialOk ? "I'd like to put soldiers on the streets tonight. Do I have your okay?" : "I'd like to send extra police there tonight. Do I have your okay?"),
+      yes: { label: martialOk ? "Deploy" : "Surge", order: key, reply: "Yes, sir. They'll be out there within the hour." },
+      no: { label: "Wait", reply: "Yes, sir. We'll hold off for now." },
+      ifIgnored: function () { news("Army says it never got orders after the attack", { cat: "SECURITY" }); shock(-1); },
+      missedLine: "The General called you after the attack. You didn't answer, so the army hasn't done anything.",
     });
   }
   function bureauCall() {
     const T = th();
     return offer({
       id: "p:raid:" + day(), via: "phone", topic: "bureau", who: whoOf("bureau"), expires: 150,
-      line: "Sir, we have the safehouse. " + T.members + (T.members === 1 ? " member" : " members") + " of the cell, supply at " + (T.supply | 0) +
-        ". My agents can go in tonight. A raid costs six thousand.",
-      yes: { label: "Raid", order: "bureau", reply: "Agents are moving. I'll call when it's done." },
-      no: { label: "Watch", reply: "We'll keep eyes on it. They move house often." },
-      ifIgnored: function () { news("Bureau sources say a raid was ready and never ordered", { cat: "SECURITY" }); },
-      missedLine: "The Bureau Director had the safehouse and wanted your word. He never got it.",
+      line: "Sir, we found the cell's safehouse. We think there are " + T.members + (T.members === 1 ? " member" : " members") +
+        " in there. My agents can raid it tonight. It'll cost about six thousand dollars. Do you want us to go in?",
+      yes: { label: "Raid", order: "bureau", reply: "Okay, we're going in. I'll call you when it's done." },
+      no: { label: "Watch", reply: "Okay, we'll keep watching. We might lose them if they move, though." },
+      ifIgnored: function () { news("Bureau was ready to raid a terror cell but never got approval, sources say", { cat: "SECURITY" }); },
+      missedLine: "The Bureau Director called about raiding a safehouse. You didn't answer, so they never went in.",
     });
   }
   function commissionerCall(e) {
     const size = e && e.size ? e.size : 0;
     return offer({
       id: "p:protest:" + day(), via: "phone", topic: "curfew", who: whoOf("police"), expires: 120,
-      line: "Mr. President, " + (size ? "there are about " + size + " people" : "there's a crowd") + " in the streets and it's getting dark. " +
-        "A curfew would clear them by nightfall.",
-      yes: { label: "Curfew", order: "curfew", reply: "The order goes out now." },
-      no: { label: "Allow", reply: "We'll keep our distance and keep the peace." },
-      ifIgnored: function () { news("Protesters hold the streets into the night", { cat: "THE PEOPLE" }); },
-      missedLine: "The Commissioner wanted a curfew for the protest. You didn't take the call.",
+      line: "Mr. President, " + (size ? "there are about " + size + " people" : "there's a crowd") + " protesting downtown and it's getting dark. " +
+        "I think we should call a curfew before somebody gets hurt. What do you think?",
+      yes: { label: "Curfew", order: "curfew", reply: "Okay, I'll put the order out now." },
+      no: { label: "Allow", reply: "Okay. We'll keep our distance and make sure it stays peaceful." },
+      ifIgnored: function () { news("Protests continue late into the night", { cat: "THE PEOPLE" }); },
+      missedLine: "The Police Commissioner called about a curfew for the protest. You didn't answer.",
     });
   }
   function treasuryCall() {
     const s = S();
     return offer({
       id: "p:tax:" + day(), via: "phone", topic: "taxup", who: whoOf("treasury"), expires: 150,
-      line: "Sir, the treasury is down to " + money(s.treasury) + ". I need a tax rise.",
-      yes: { label: "Raise taxes", order: "taxup", reply: "Thank you. It won't be popular." },
-      no: { label: "Refuse", reply: "There is nowhere else, sir. But understood." },
-      ifIgnored: function () { news("Treasury warns the state is running dry", { cat: "ECONOMY" }); },
-      missedLine: "The Treasury Secretary called about the money. The account is still empty.",
+      line: "Sir, the treasury is down to " + money(s.treasury) + ". We're going to run out of money if we don't do something. I think we need to raise taxes.",
+      yes: { label: "Raise taxes", order: "taxup", reply: "Thank you, sir. People aren't going to like it, but we need it." },
+      no: { label: "Refuse", reply: "Okay, sir. But I don't know where else we're going to find the money." },
+      ifIgnored: function () { news("Treasury warns the government is running out of money", { cat: "ECONOMY" }); },
+      missedLine: "The Treasury Secretary called about raising taxes. You didn't answer, and we're still short on money.",
     });
   }
   function whipCall() {
     const s = S();
     return offer({
       id: "p:whip:" + day(), via: "phone", topic: "address", who: whoOf("whip"), expires: 150,
-      line: "Mr. President, you're at " + Math.round(s.approval || 0) + "%. The party is getting nervous. You need to go on air and talk to them.",
-      yes: { label: "Address", order: "address", reply: "Good. Keep it short and look them in the eye." },
-      no: { label: "Not now", reply: "Then the party will start talking without you." },
-      ifIgnored: function () { news("Party figures question the President's silence", { cat: "POLITICS" }); shock(-1); },
-      missedLine: "The party whip called about the numbers. He'll be talking to the papers instead.",
+      line: "Mr. President, you're at " + Math.round(s.approval || 0) + "%, and the party's getting nervous. I think you should go on TV and talk to people.",
+      yes: { label: "Address", order: "address", reply: "Great. Keep it short and be honest with them." },
+      no: { label: "Not now", reply: "Okay, but the party's not going to stay quiet about this." },
+      ifIgnored: function () { news("Party leaders ask why the President isn't speaking out", { cat: "POLITICS" }); shock(-1); },
+      missedLine: "The party whip called about your poll numbers. You didn't answer, and now they're talking to reporters.",
     });
   }
   function campaignCall() {
@@ -3256,9 +3256,9 @@
     const pol = E.polling != null ? Math.round(E.polling) + "%" : Math.round(s.approval || 0) + "%";
     return offer({
       id: "p:election:" + E.voteDay, via: "phone", topic: "address", who: whoOf("whip"), expires: 150,
-      line: "Sir, the country votes " + inWords(E.voteDay - day()) + ". We're polling at " + pol + ". One more address before the vote could move it.",
-      yes: { label: "Address", order: "address", reply: "I'll tell the networks." },
-      no: { label: "Reject", reply: "I hope it's loud, sir." },
+      line: "Sir, the election's " + inWords(E.voteDay - day()) + ". We're polling at " + pol + ". One more speech on TV could really help us.",
+      yes: { label: "Address", order: "address", reply: "Great, I'll let the networks know." },
+      no: { label: "Reject", reply: "Okay. I hope you're right, sir." },
     });
   }
   // (the President game's foreign callers are the real leaders, city/president_game.js)
@@ -3268,11 +3268,11 @@
     const f = foreignCaller();
     return offer({
       id: "p:foreign:wall", via: "phone", topic: "foreign", who: { name: "The ambassador of " + f.name, role: "foreign" }, expires: 150,
-      line: "Mr. President, my government has seen your wall on the Saltlands line. Our traders use those crossings. We ask that they stay open.",
-      yes: { label: "Refuse", run: function () { rel("border", 8, f); shock(1); }, reply: "Then I will report that to my government." },
-      no: { label: "Concede", run: function () { rel("trade", 6, f); }, reply: "Thank you. That will be remembered." },
-      ifIgnored: function () { rel("insult", 4, f); news(f.name + " complains the President would not take its call", { cat: "WORLD" }); },
-      missedLine: "The ambassador of " + f.name + " called about the wall. Being ignored will cost us with them.",
+      line: "Mr. President, we're worried about the wall you're building at the Saltlands. A lot of our trade goes through there. Could you keep the crossings open?",
+      yes: { label: "Refuse", run: function () { rel("border", 8, f); shock(1); }, reply: "I'm sorry to hear that. I'll let my government know." },
+      no: { label: "Concede", run: function () { rel("trade", 6, f); }, reply: "Thank you, Mr. President. We really appreciate that." },
+      ifIgnored: function () { rel("insult", 4, f); news(f.name + " says the President ignored its calls", { cat: "WORLD" }); },
+      missedLine: "The ambassador of " + f.name + " called about the wall. You didn't answer, and they're pretty upset.",
     });
   }
   function ambassadorAid() {
@@ -3280,18 +3280,18 @@
     const f = foreignCaller();
     return offer({
       id: "p:foreign:aid:" + day(), via: "phone", topic: "aid", who: { name: "The ambassador of " + f.name, role: "foreign" }, expires: 120,
-      line: "Mr. President, we saw the news. My government offers help: money for the victims and for your police. Five thousand, today.",
-      yes: { label: "Accept", run: function () { const h = seatH(); if (h && h.rec) h.rec.treasury = (h.rec.treasury || 0) + 5000; rel("aid", 6, f); news(f.name + " sends aid after the attack", { cat: "WORLD" }); }, reply: "It will be wired within the hour." },
-      no: { label: "Reject", run: function () { rel("insult", 3, f); }, reply: "As you wish." },
+      line: "Mr. President, we saw the news about the attack and we're so sorry. We'd like to send five thousand dollars for the victims and the police. Would that help?",
+      yes: { label: "Accept", run: function () { const h = seatH(); if (h && h.rec) h.rec.treasury = (h.rec.treasury || 0) + 5000; rel("aid", 6, f); news(f.name + " sends aid after the attack", { cat: "WORLD" }); }, reply: "Of course. We'll send it over right away." },
+      no: { label: "Reject", run: function () { rel("insult", 3, f); }, reply: "I understand. The offer stands if you change your mind." },
     });
   }
   function armedAide(e) {
     const T = th();
     return offer({
       id: "a:armed:" + day(), via: "aide", urgent: true, topic: "surge", who: whoOf("aide"), expires: 45,
-      line: "Sir, the detail wants you away from the windows. We have word the cell is moving" + (T.target ? " on " + T.target : "") + ". Police at the gate would help.",
+      line: "Sir, please stay away from the windows. We just got word the terror cell is on the move" + (T.target ? ", and they may be headed for " + T.target : "") + ". Can I send more police to the gate?",
       yes: { label: "Send police", order: "surge", reply: "Right away. Please stay inside, sir." },
-      no: { label: "Stay", reply: "Then we'll stand in the doorway." },
+      no: { label: "Stay", reply: "Okay, sir. Then my agents are staying right outside your door." },
     });
   }
   /* INTELLIGENCE COMES FIRST (city/presidency.js THE PLOT): the CIA Director
@@ -3306,32 +3306,32 @@
     if (!role) return null;
     return offer({
       id: "p:plotover:" + day(), via: "phone", topic: "security", who: whoOf(role), expires: 200, briefOnly: true,
-      line: e.phase === "over" ? "It's over, sir. There is nobody left to do it."
-        : e.gate ? "We have them, sir. Three men and their rifles, on the road to the house." : "We have them, sir. A truck full of men and guns, outside " + (CBZ.presidency && CBZ.presidency.cellPlace ? CBZ.presidency.cellPlace().town : "Dry Gulch") + ".",
+      line: e.phase === "over" ? "It's over, sir. We got all of them."
+        : e.gate ? "We got them, sir. We stopped three men with rifles on their way to the house." : "We got them, sir. We stopped a truck full of armed men outside " + (CBZ.presidency && CBZ.presidency.cellPlace ? CBZ.presidency.cellPlace().town : "Dry Gulch") + ".",
     });
   }
   function plotCall(e) {
     const role = plotVoice();
     if (!role) return null;
-    const why = e.cause === "war" ? "It is about the war. The money comes from " + (e.who || "abroad") + "."
-      : e.cause === "killing" ? "It is about " + (e.who || "the man you had killed") + ". They want to pay you back."
-      : e.cause === "anger" ? "Some of the " + (e.who || "angry ones") + " have stopped shouting and started buying guns."
-      : "The cell in the Saltlands has all the guns it needs.";
+    const why = e.cause === "war" ? "It's because of the war, and " + (e.who || "somebody overseas") + " is paying for it."
+      : e.cause === "killing" ? "They want revenge for " + (e.who || "the man you had killed") + "."
+      : e.cause === "anger" ? "Some of the " + (e.who || "protesters") + " have been buying guns."
+      : "It's the cell in the Saltlands, and they're heavily armed.";
     return offer({
       id: "p:plot:" + day(), via: "phone", urgent: true, topic: "security", who: whoOf(role), expires: 150, wait: 25,
-      line: e.again ? "Sir, it is about the attack " + (e.gate ? "on the house" : "at the market") + ". You never gave us your word, and they come within the hour." : "Sir, we think somebody is planning something " + (e.gate ? "at the house" : "at the Dry Gulch market") + ". " + why + " We have a few hours at most.",
-      yes: { label: "Stop them", reply: "We'll watch every road. I'll call you when we have them.", run: function () { const p = P(); if (p && p.guardPlot) p.guardPlot(); } },
-      no: { label: "Wait", reply: "Then keep away from the windows, sir.", run: function () { const p = P(); if (p && p.letPlot) p.letPlot(); } },
-      missedLine: "Intelligence called about a threat. Nobody picked up.",
+      line: e.again ? "Sir, we never heard back from you about the attack " + (e.gate ? "on the house" : "at the market") + ". It's going to happen within the hour. Can we stop them?" : "Sir, we think somebody's planning an attack " + (e.gate ? "on the house" : "at the Dry Gulch market") + ". " + why + " It could be just a few hours away. Do you want us to go after them?",
+      yes: { label: "Stop them", reply: "Yes, sir. I'll call you as soon as we have them.", run: function () { const p = P(); if (p && p.guardPlot) p.guardPlot(); } },
+      no: { label: "Wait", reply: "Okay, sir. Please stay inside and keep away from the windows.", run: function () { const p = P(); if (p && p.letPlot) p.letPlot(); } },
+      missedLine: "Intelligence called to warn you about a possible attack. You didn't answer.",
     });
   }
   function pressAide(drop) {
     const s = S();
     return offer({
       id: "a:press:" + day(), via: "aide", urgent: true, topic: "address", who: whoOf("press"), expires: 120,
-      line: "Sir, it's been a bad news day. You're down " + drop + " points, " + Math.round(s.approval || 0) + "% now. The networks will give you ten minutes tonight.",
-      yes: { label: "Address", order: "address", reply: "I'll draft something. Nothing long." },
-      no: { label: "Reject", reply: "It won't. But it's your call." },
+      line: "Sir, it's been a rough day. Your approval dropped " + drop + " points, it's at " + Math.round(s.approval || 0) + "% now. The networks will give you ten minutes tonight if you want to say something.",
+      yes: { label: "Address", order: "address", reply: "Great, I'll write you something short." },
+      no: { label: "Reject", reply: "Okay, sir. It's your call." },
     });
   }
   function scheduleWords() {
@@ -3373,21 +3373,21 @@
     if (first && C && C.chiefBrief) {
       bits.push(C.chiefBrief);
     } else {
-      if (first) bits.push("Welcome, Mr. President. Protesters are packing the front gate, and the press room is full downstairs.");
+      if (first) bits.push("Welcome, Mr. President. Just so you know, there are a lot of protesters at the front gate, and the press room's packed.");
       else bits.push(greeting());
       const sch = scheduleWords();
       if (sch) bits.push(sch);
       const wait = waitingCalls();
-      if (wait.length) bits.push(speaker(wait[wait.length - 1].who, false) + " is waiting on your call.");
+      if (wait.length) bits.push(speaker(wait[wait.length - 1].who, false) + " is waiting for you to call back.");
       else if (M.missed.length) {
         const m = M.missed[M.missed.length - 1];
-        bits.push(m.missedLine || (speaker(m.who, false) + " tried to reach you and went ahead without you."));
+        bits.push(m.missedLine || (speaker(m.who, false) + " tried to call you, but you didn't answer."));
       }
       M.missed = wait;
-      if (M.flags.unsigned) { bits.push(M.flags.unsigned === 1 ? "One folder went back unsigned. It's been noticed." : M.flags.unsigned + " folders went back unsigned. It's been noticed."); M.flags.unsigned = 0; }
+      if (M.flags.unsigned) { bits.push(M.flags.unsigned === 1 ? "You left a folder unsigned yesterday, so I sent it back." : M.flags.unsigned + " folders went back unsigned yesterday."); M.flags.unsigned = 0; }
       const live = liveFolders();
       if (!first && live) bits.push(live + (live === 1 ? " folder" : " folders") + " on your desk.");
-      if (s.election && s.election.voteDay != null && s.election.voteDay - s.day <= 2 && s.election.voteDay >= s.day) bits.push("The country votes " + inWords(s.election.voteDay - s.day) + ".");
+      if (s.election && s.election.voteDay != null && s.election.voteDay - s.day <= 2 && s.election.voteDay >= s.day) bits.push("The election's " + inWords(s.election.voteDay - s.day) + ".");
     }
     return offer({
       id: "a:chief:" + sunDay() + (first ? ":first" : ""), via: "aide", urgent: true, topic: "schedule", who: whoOf("chief"), expires: 200,
@@ -3463,7 +3463,7 @@
       if (seated() && CLOCK > 18) commissionerCall(e);
     });
     on("security", function (e) {
-      if (e && e.level === "evac") news("Security alert at the Executive Mansion", { kind: "breaking", cat: "SECURITY" });
+      if (e && e.level === "evac") news("Security alert at the White House", { kind: "breaking", cat: "SECURITY" });
     });
     on("assassinated", function (e) {
       e = e || {};
@@ -3848,12 +3848,12 @@
   // (president_staff.js: Talk on the Chief of Staff; a good Chief leads with
   // who on the staff is unhappy)
   function dayLine() {
-    if (M.ringing) return "Your line's ringing, sir.";
+    if (M.ringing) return "Your phone's ringing, sir.";
     const wait = waitingCalls();
-    if (wait.length) return clean(speaker(wait[wait.length - 1].who, false) + " tried to reach you, sir.");
-    if (M.missed.length) { const m = M.missed[M.missed.length - 1]; return clean(m.missedLine || (speaker(m.who, false) + " tried to reach you.")); }
+    if (wait.length) return clean(speaker(wait[wait.length - 1].who, false) + " called for you, sir.");
+    if (M.missed.length) { const m = M.missed[M.missed.length - 1]; return clean(m.missedLine || (speaker(m.who, false) + " called for you.")); }
     const live = liveFolders();
-    if (live) return live === 1 ? "There's a folder on your desk, sir." : live + " folders on your desk, sir.";
+    if (live) return live === 1 ? "There's a folder on your desk, sir." : live + " folders to sign on your desk, sir.";
     const sch = scheduleWords();
     if (sch) return sch;
     return "Nothing that can't wait, sir.";

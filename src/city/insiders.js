@@ -57,11 +57,11 @@
   function off(c) { const i = TK() ? TK().index(c) : 0; if (i < 0) return; const r = row(i); r.order = null; if (r.k === "court") r.k = null; save(); }
   function tell(i, k) {
     if (yours(i)) {
-      if (k === "court") { wire("Judges in " + name(i) + " have signed an order for the ruler's arrest."); text("The clerk", "There is a paper with your name on it, and a judge under it. They will bring it to the house. I thought you should know before they knock."); }
-      else if (k === "general") text("The cook", "The officers ate by themselves yesterday. They stopped talking when I came in with the soup. When did the men last see their pay?");
-      else if (k === "guard") text("The cook", "One of your guards asked me when you are alone. I said never. He laughed.");
-      else text("Your secretary", "Somebody from the cabinet has bought a pistol. I will not write down who. Be kind to people today.");
-    } else if (k === "court") wire("Judges in " + name(i) + " have signed an order for the ruler's arrest.");
+      if (k === "court") { wire("Judges in " + name(i) + " have issued a warrant for the leader's arrest."); text("Your clerk", "Sir, a judge just signed a warrant for your arrest. The police are going to come to the house with it. I'm so sorry. I thought you should hear it from me first."); }
+      else if (k === "general") text("Your cook", "Sir, I don't want to cause trouble, but some of the officers were talking in the kitchen last night and they went quiet when I walked in. They're angry they haven't been paid. Please be careful.");
+      else if (k === "guard") text("Your cook", "Sir, one of your guards asked me what time you're usually alone. I didn't tell him anything, but it scared me. I think you should know.");
+      else text("Your secretary", "Sir, I found out someone in your cabinet just bought a gun. I don't want to put the name in a text. Please be careful today.");
+    } else if (k === "court") wire("Judges in " + name(i) + " have issued a warrant for the leader's arrest.");
   }
 
   // ================================================================ every day somebody counts
@@ -96,13 +96,13 @@
   }
   const at = function () { return X.mine ? me() : X.him.pos; };
   const lead = function () { return X.L.find(fit) || null; };
-  const WORD = { court: ["I have an order from the court. Put your hands where I can see them.", "Please don't make this longer than it is."], general: ["Get up. The barracks are with us, and so is the radio.", "Nobody is coming. We sent them home."], guard: ["Eight weeks we stood out there for nothing. Get up.", "Leave the gun. I know which drawer."], minister: ["You never once asked me what I think. I'll tell you now."] };
+  const WORD = { court: ["I have a warrant for your arrest. Put your hands where I can see them.", "Please don't make this harder than it has to be."], general: ["Get up. The army's with us. It's over.", "Don't bother calling for help. We sent your guards home."], guard: ["Get up. We've been guarding you for weeks without getting paid. We're done.", "Don't reach for that drawer. I know there's a gun in it."], minister: ["You've ruined this country, and nobody else had the guts to stop you."] };
   const shot = function (p, q) { const m = { x: p.pos.x + (q.x - p.pos.x) * 0.2, y: (p.pos.y || 0) + 1.4, z: p.pos.z + (q.z - p.pos.z) * 0.2 }; if (CBZ.muzzleFlash) safe(function () { CBZ.muzzleFlash(m, {}); }); if (CBZ.sfxAt) safe(function () { CBZ.sfxAt("report", p.pos.x, p.pos.z); }); };
   const fightYou = function () { for (const p of X.L) if (fit(p)) { E().free(p); p.controlled = false; p.rage = you(); p.state = "fight"; p.pause = 0; p.alarmed = 12; } };
   // who sits there afterwards: the officers their captain, the court whoever is next
   function gone_(how, quiet) {
-    const i = X.i, k = X.k, f = F(), P = CBZ.presidency, mine = X.mine, was = mine ? "The ruler" : X.him.name, r = row(i); r.order = null; r.k = null; r.rest = day() + 24; const why = r.why;
-    const t = { held: { court: was + " of " + name(i) + " has been arrested on a court's order.", general: "The army has arrested the ruler of " + name(i) + ".", guard: "The guards of the house in " + name(i) + " have locked up the one they guarded." }, dead: { court: was + " of " + name(i) + " was shot resisting arrest.", general: was + " of " + name(i) + " was shot at the desk by an officer.", guard: was + " of " + name(i) + " was shot by one of the guards.", minister: was + " was shot by a member of the cabinet." }, fled: { court: was + " of " + name(i) + " has run from a court's order." } }[how]; const line = t && t[k] || was + " of " + name(i) + " is out of the house."; if (!quiet && (how !== "held" || !i || k === "court")) wire(line);      // (the army says itself that it is there: frontier/rising.js)
+    const i = X.i, k = X.k, f = F(), P = CBZ.presidency, mine = X.mine, was = mine ? "The leader" : X.him.name, r = row(i); r.order = null; r.k = null; r.rest = day() + 24; const why = r.why;
+    const t = { held: { court: was + " of " + name(i) + " has been arrested on a court's order.", general: "The army has arrested the leader of " + name(i) + ".", guard: "The leader of " + name(i) + " has been locked up by their own guards." }, dead: { court: was + " of " + name(i) + " was shot resisting arrest.", general: was + " of " + name(i) + " was shot and killed by an army officer.", guard: was + " of " + name(i) + " was shot and killed by a guard.", minister: was + " was shot and killed by a member of the cabinet." }, fled: { court: was + " of " + name(i) + " is on the run from an arrest warrant." } }[how]; const line = t && t[k] || was + " of " + name(i) + " has been forced from power."; if (!quiet && (how !== "held" || !i || k === "court")) wire(line);      // (the army says itself that it is there: frontier/rising.js)
     if (!i) { if (P && P.oust) safe(function () { P.oust({ how: k === "general" || k === "guard" ? "coup" : "removed", why: why || line, line: line }); }); }
     else if (k === "court") { if (mine) { if (f.chair && f.chair.lose) safe(function () { f.chair.lose(i, "court"); }); } else { TK().open(i, how, "court"); if (f.rulerDead && f.rulerDead.next) safe(function () { f.rulerDead.next(i); }); } }
     else { if (!mine) TK().open(i, how, "army"); if (f.rising && f.rising.seize) safe(function () { f.rising.seize(i, "army", {}); }); }
@@ -115,7 +115,7 @@
     X.t += dt; const p = lead(), q = at(), d = p && q ? near(p.pos, q) : 1e9;
     if (X.mine && (CBZ.player.dead || !q)) { if (X.ph !== "out") gone_("dead"); ends(true); return; }
     if (!X.mine && X.ph !== "out" && X.ph !== "after" && gone(X.him)) { gone_("dead"); X.ph = "after"; X.t = 0; return; }
-    if (!p && X.ph !== "after") { if (X.mine || X.ph !== "out") { wire("An attempt on the ruler of " + name(X.i) + " has failed. " + X.L.length + " of " + (X.k === "court" ? "the officers" : "the guards") + " are dead."); } ends(false); return; }
+    if (!p && X.ph !== "after") { if (X.mine || X.ph !== "out") { wire("An attempt to overthrow the leader of " + name(X.i) + " has failed. " + X.L.length + " of " + (X.k === "court" ? "the officers" : "the guards") + " are dead."); } ends(false); return; }
     if (X.ph === "come") {
       if (X.mine && near(q, X.h) > 70) { X.away = (X.away || 0) + dt; if (X.away > 8) { ends(false); row(X.i).k = X.k; row(X.i).rest = day(); return; } }
       X.L.forEach(function (m, k) { if (!fit(m) || m.rage) return; if (near(m.pos, q) < 2.6 + k * 0.7 && !wall(m.pos, q)) { E().stand(m); face(m, q); return; } const T = X.T[k] || (X.T[k] = TK().trip(m, X.h, function () { return at(); }, 1.8)); if (T.tick(dt) === null) X.T[k] = null; });
@@ -132,10 +132,10 @@
           // (and the cuffs want an arm's reach: round the desk to him, or the taking lapsed and he was left standing there)
           if (d > 9) { fightYou(); X.ph = "fight"; X.t = 0; return; } X.go = (X.go || 0) + dt; if (d > 1.15 && X.go < 16) { p.poseAimBack = false; if (!X.near) X.near = TK().trip(p, X.h, function () { return at(); }, 1.8); if (X.near.tick(dt) === null) X.near = null; return; }
           E().stand(p); face(p, q); yield_(p, d > 1.6); return; }
-         if (X.ans === 2 || X.t > 15 || armed() && X.t > 3 && X.n > 1 || d > 9) { say(p, X.k === "court" ? "Gun! Down! Down!" : "Have it your way.", 2); fightYou(); X.ph = "fight"; X.t = 0; }
+         if (X.ans === 2 || X.t > 15 || armed() && X.t > 3 && X.n > 1 || d > 9) { say(p, X.k === "court" ? "He's got a gun! Get down!" : "Fine. Have it your way.", 2); fightYou(); X.ph = "fight"; X.t = 0; }
         return;
       }
-      if (X.t > 2.6 && X.n === 1) { X.n = 2; say(X.him, H(X.i, day(), 0x9c4) < 0.5 ? "Do you know who I am? ... Yes. You do." : "Let me get my coat.", 2.6); if (X.him.char) X.him.char.handsUp = true; } if (X.t > 5) { gone_("held"); take(p); } return;
+      if (X.t > 2.6 && X.n === 1) { X.n = 2; say(X.him, H(X.i, day(), 0x9c4) < 0.5 ? "Do you know who I am? You can't do this!" : "Okay. Okay. Can I at least get my coat?", 2.6); if (X.him.char) X.him.char.handsUp = true; } if (X.t > 5) { gone_("held"); take(p); } return;
     }
     if (X.ph === "fire") {
       if ((X.shots = (X.shots || 0) - dt) <= 0) { X.shots = 0.65; shot(p, q); if (X.mine) { if (CBZ.cityHurtPlayer) safe(function () { CBZ.cityHurtPlayer(26, p.pos.x, p.pos.z, "shot by " + p.name, false, p, false); }); } else if (X.t > 0.5 && CBZ.cityKillPed) safe(function () { CBZ.cityKillPed(X.him, { fromX: p.pos.x, fromZ: p.pos.z, force: 5, attacker: p, byPlayer: false }, "gunshot"); }); }
@@ -143,12 +143,12 @@
     }
     if (X.ph === "fight") { if (near(q, X.h) > 130) { gone_("fled"); ends(true); } else if (X.t > 150) ends(false); return; }
     if (X.ph === "out") { crowd(); if (!X.him || gone(X.him) || X.him.inCar || near(X.him.pos, X.h) > 120 || X.t > 120) { if (X.seen) for (const c of X.seen) if (!gone(c)) E().free(c); ends(true); } return; }
-    if (X.ph === "after" && X.t > 6) { say(p, X.k === "court" ? "Call the judge. Tell him it is done." : "Open the window. Tell them it is over.", 3); ends(true); }
+    if (X.ph === "after" && X.t > 6) { say(p, X.k === "court" ? "Call the judge. Tell him we've got him." : "Tell everyone outside it's over.", 3); ends(true); }
   }
   // he lets them: hands, cuffs, down the steps
   function yield_(p, far) {
     const k = X.k; gone_("held"); crowd(); for (const m of X.L) m.poseAimBack = false; const h = CBZ.cityArrestTake && !far ? safe(function () { return CBZ.cityArrestTake(p, { scripted: true, surrender: true }); }, false) : false; if (!h && CBZ.cityBust) safe(function () { CBZ.cityBust({ cop: p, peaceful: true }); });
-    if (F() && F().speak) say(X.L.filter(fit)[1], k === "court" ? "Mind the step." : "Out by the front. Let them see it.", 3); X.job = 1; const seen = X.seen; ends(true); if (seen) setTimeout(function () { for (const c of seen) if (!gone(c)) E().free(c); }, 45000);
+    if (F() && F().speak) say(X.L.filter(fit)[1], k === "court" ? "Watch your step." : "Take him out the front. Let everybody see it.", 3); X.job = 1; const seen = X.seen; ends(true); if (seen) setTimeout(function () { for (const c of seen) if (!gone(c)) E().free(c); }, 45000);
   }
   function take(p) {
     const m = X.him, L = X.L.filter(fit).slice(0, 2), w = X.h.door, f = F(); X.ph = "out"; X.t = 0; E().free(m); let car = null; if (X.i && f && f.roadmen && f.roadmen.make && w) { const S = f.seats[X.i], c = Math.round(Math.cos(S.ry)), n = Math.round(Math.sin(S.ry)), q = { x: S.x + 9 * c + 33.2 * n, z: S.z - 9 * n + 33.2 * c }; if (unseen(q)) car = f.roadmen.make(q.x, q.z, S.ry + Math.PI / 2, "Bison Rampart", X.k === "court" ? 0x20262e : 0x4a5238); }
@@ -157,12 +157,12 @@
 
   // ---------------------------------------------------------------- it is today
   function due(i) {
-    const r = row(i), d = day(), mine = yours(i); if (!r.k || d < r.due) return; if (reason(i) !== r.k) { r.k = null; if (mine) text("The cook", "It is quiet downstairs again. I don't know what you did. Do it again next month."); save(); return; }
+    const r = row(i), d = day(), mine = yours(i); if (!r.k || d < r.due) return; if (reason(i) !== r.k) { r.k = null; if (mine) text("Your cook", "Sir, whatever you did, it worked. Everybody's in a better mood and nobody's whispering in my kitchen anymore."); save(); return; }
     const h = TK().house(i), p = me(); if (!p) return; const close = h && near(p, h) < (mine ? Math.max(h.w, h.d) + 4 : 130) && (!mine || !CBZ.player.driving);
     if (close) { if (begin(i, r.k)) { r.due = d; return; } if (mine && d < r.due + 3) return; }
     if (mine) {
       // he does not come home. They wait two days, then they have the house, and the paper is out for him
-      if (d < r.due + (r.k === "minister" ? 1e9 : 3)) return; X = { i: i, k: r.k, h: h, mine: true, him: null, L: [] }; const court = r.k === "court", why = r.order && r.order.why; gone_("held"); wire("Soldiers hold the house in " + name(i) + ". Whoever ruled there was not at home."); if (court && CBZ.presidency && CBZ.presidency.charge) safe(function () { CBZ.presidency.charge(why || "Crimes in office"); }); X = null; return;
+      if (d < r.due + (r.k === "minister" ? 1e9 : 3)) return; X = { i: i, k: r.k, h: h, mine: true, him: null, L: [] }; const court = r.k === "court", why = r.order && r.order.why; gone_("held"); wire("Soldiers have taken over the leader's house in " + name(i) + ". The leader wasn't home at the time."); if (court && CBZ.presidency && CBZ.presidency.charge) safe(function () { CBZ.presidency.charge(why || "Crimes in office"); }); X = null; return;
     }
     if (h && near(p, h) < 260 && !unseen({ x: h.x, y: 1, z: h.z })) return; const m = TK().ruler(i), dead = kills(i, r.k); X = { i: i, k: r.k, h: h, mine: false, him: m || { name: F() && F().mayors && F().mayors[i] ? F().mayors[i][0] : "The ruler" }, L: [] };
     if (dead && i && F().rulerDead && F().rulerDead.fall) { safe(function () { F().rulerDead.fall(i, "at the desk by " + (r.k === "general" ? "an officer" : "a guard"), m); }); } gone_(dead ? "dead" : "held", dead && i); X = null;

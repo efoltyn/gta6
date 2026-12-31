@@ -1741,7 +1741,7 @@
       // run in the world (city/speedway_race.js); out of it, you are on foot.
       speedway:   { resolve: speedwaySpawn, feed: "The speedway is dark tonight. You wait at the gate." },
       // never fails (internal degrade to the arena spawn — the seat is the story)
-      mansion:    { resolve: mansionSpawn,  feed: "The Mansion is dark. The motorcade never came." },
+      mansion:    { resolve: mansionSpawn,  feed: "The White House is dark. The motorcade never came." },
     },
 
     // ---- PURSE: cash / bank / debt. The three numbers a start is made of.

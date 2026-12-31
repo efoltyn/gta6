@@ -103,43 +103,43 @@
   function opens(i, why, by) { const b = book(i); if (!b || b.open && b.open.why === why && day() - b.open.day < 1) return; b.open = { day: day(), why: why, old: rulerName(i).slice(), by: by || "" }; b.was = liked(i); save(); }
   const liked = function (i) { const r = CBZ.polity && CBZ.polity.get(cid(i)); return r && isFinite(r.approval) ? +r.approval : 50; };
   function can(c) {
-    const i = index(c), h = i >= 0 ? house(i) : null; if (i < 0) return "There is no such country."; if (yours(i)) return "It is yours."; if (!h) return "Nobody can get to that desk."; const o = openWhy(i), n = rulerName(i)[0];
-    if (!o) return n + " still rules."; const G = guards(i, h).length; if (G) return G === 1 ? "One of the guards is still up." : "The guards still hold the house."; const m = ruler(i); if (m && fit(m) && o !== "gave" && inside(h, m.pos)) return n + " is still in the house."; return "";
+    const i = index(c), h = i >= 0 ? house(i) : null; if (i < 0) return "That country doesn't exist."; if (yours(i)) return "You already run it."; if (!h) return "You can't get to that office."; const o = openWhy(i), n = rulerName(i)[0];
+    if (!o) return n + " is still in charge."; const G = guards(i, h).length; if (G) return G === 1 ? "There's still one guard left." : "There are still guards in the house."; const m = ruler(i); if (m && fit(m) && o !== "gave" && inside(h, m.pos)) return n + " is still in the house."; return "";
   }
   /* Somebody has the house and has not sat down yet. As long as he is there nobody else is sworn in (frontier/ruler_dead.js) */
   function held(i) { const h = house(i); if (!h || !me() || !openWhy(i)) return false; return !P().dead && inside(h, me(), 26) && !guards(i, h).length; }
 
   /* ================================================================== HE HAS IT */
   function claim(c, who, o) {
-    o = o || {}; const i = index(c); if (i < 0) return { ok: false, why: "There is no such country." }; const no = o.force ? "" : can(i); if (no) return { ok: false, why: no };
+    o = o || {}; const i = index(c); if (i < 0) return { ok: false, why: "That country doesn't exist." }; const no = o.force ? "" : can(i); if (no) return { ok: false, why: no };
     const GN = CBZ.generals, loy = GN ? safe(function () { return GN.loyal(i); }, 55) : null, sid0 = ((i > 0 ? rec(i) : rec(0)) || { office: null }).office, was0 = sid0 && sid0.holder || null, b = book(i), old = b.open || { why: o.why || (o.force && !(ruler(i) || {}).dead ? "fled" : "dead"), old: rulerName(i).slice() }, was = b.was == null ? liked(i) : b.was, f = F(), q = Q(); who = who || "player"; const mine = who === "player";
     const him0 = ruler(i), f0 = i > 0 ? f && f.state && f.state.form(i) : (rec(0) || {}).govType; if (i > 0) {
       const w = over(i); if (w != null) { q.free(i, "rose"); } const r = q.row(i); if (r.slain) r.slain.next = null; const sheet = /^net:/.test(who) ? who.slice(4) : "";
       // (he is nobody's clerk from now on: he does not offer to keep your books)
       const T = f.towns.find(function (t) { return t.id === i; }), m = him0 && him0.name === old.old[0] ? him0 : null; if (m && T) { T.mayor = null; m._exRuler = i; m._part = false; }
-      if (mine) { if (f.chair && f.chair.win) f.chair.win(i); if (!yours(i) && m && T) T.mayor = m; if (!yours(i)) return { ok: false, why: "The clerk will not write your name down." }; const n = CBZ.cityPlayerName ? safe(CBZ.cityPlayerName, "") : ""; r.gov = [n || "You", CBZ.player.gender || "m"]; if (f.mayors) f.mayors[i] = r.gov; }
+      if (mine) { if (f.chair && f.chair.win) f.chair.win(i); if (!yours(i) && m && T) T.mayor = m; if (!yours(i)) return { ok: false, why: "You can't take this one over." }; const n = CBZ.cityPlayerName ? safe(CBZ.cityPlayerName, "") : ""; r.gov = [n || "You", CBZ.player.gender || "m"]; if (f.mayors) f.mayors[i] = r.gov; }
       else { r.gov = [o.name || sheet || "A stranger", o.gender || "m"]; if (f.mayors) f.mayors[i] = r.gov; const R = rec(i); if (R && R.office) { if (yours(i) && f.chair) f.chair.lose(i, "coup"); R.office.holder = who; R.vacuum = null; } }
     } else {
-      const r = rec(0), R = CBZ.presidency; if (!r || !r.office) return { ok: false, why: "Nobody can take that oath today." };
+      const r = rec(0), R = CBZ.presidency; if (!r || !r.office) return { ok: false, why: "You can't be sworn in today." };
       if (r.govType === "monarchy" && CBZ.regimes && CBZ.regimes.transition) safe(function () { CBZ.regimes.transition(r, "dictatorship", day(), 0); });
       if (r.office.holder && !yours(0)) { const cur = R.current(); r.office.holder = null; r.office.deputy = null; r.vacuum = day(); if (cur && cur.ped && !cur.ped.dead) cur.ped._exRuler = 0; }
-      if (mine) { const p = CBZ.presidencyBegin && CBZ.presidencyBegin({ stay: !house(0) || near(me(), house(0)) > 70 }); if (!p || !p.ok) return { ok: false, why: "Nobody can take that oath today." }; } else { r.office.holder = who; r.vacuum = null; }
+      if (mine) { const p = CBZ.presidencyBegin && CBZ.presidencyBegin({ stay: !house(0) || near(me(), house(0)) > 70 }); if (!p || !p.ok) return { ok: false, why: "You can't be sworn in today." }; } else { r.office.holder = who; r.vacuum = null; }
       if (CBZ.presidentOath && CBZ.presidentOath.stop) safe(function () { CBZ.presidentOath.stop(); });
     }
-    const n = old.old[0], done = { dead: n + " is dead", held: n + " is held", fled: n + " has fled", gave: n + " has signed" }[old.why] || n + " is gone";
+    const n = old.old[0], done = { dead: n + " is dead", held: n + " has been arrested", fled: n + " has fled", gave: n + " has resigned" }[old.why] || n + " is gone";
     b.open = null; b.took = { day: day(), who: who, why: old.why, old: old.old, was: was }; const R = CBZ.polity && CBZ.polity.get(cid(i)); if (R) R.approval = Math.max(8, Math.min(92, was < 42 ? 52 + (42 - was) * 0.4 : 50 - (was - 42) * 0.55));
-    const whoName = mine ? (CBZ.cityPlayerName ? safe(CBZ.cityPlayerName, "") : "") || "A stranger" : o.name || (/^net:/.test(who) ? who.slice(4) : "") || "A stranger"; wire(done + ". " + whoName + " sits at the desk in " + name(i) + ".");
-    if (q) { for (let k = 0; k < q.N; k++) if (k !== i && q.head(k) === k) q.sour(k, i, old.why === "gave" ? -3 : -9); if (f.arms && f.arms.heard) f.arms.heard("coup", i, "They went in with guns, and in the evening there was light at the desk again. Another one sits there.", 9); if (q.flags) q.flags(); }
+    const whoName = mine ? (CBZ.cityPlayerName ? safe(CBZ.cityPlayerName, "") : "") || "A stranger" : o.name || (/^net:/.test(who) ? who.slice(4) : "") || "A stranger"; wire(done + ". " + whoName + " has taken power in " + name(i) + ".");
+    if (q) { for (let k = 0; k < q.N; k++) if (k !== i && q.head(k) === k) q.sour(k, i, old.why === "gave" ? -3 : -9); if (f.arms && f.arms.heard) f.arms.heard("coup", i, "Did you hear? They stormed the house and took over. Somebody new's in charge now.", 9); if (q.flags) q.flags(); }
     b.loyal = loy; if (CBZ.exile && was0 !== who) { const pl = was0 === "player" || /^net:/.test(was0 || ""); safe(function () { return CBZ.exile.put(i, pl && old.why !== "dead" ? "fled" : old.why, { n: old.old, sid: pl ? null : was0, you: pl ? was0 : null, by: who, f: f0 || null, l: loy }); }); }
     if (mine || CBZ.netNation && CBZ.netNation.isNet(who)) army(i, old, was, who); save(); return { ok: true, i: i };
   }
 
   // ------------------------------------------------------------------ what the country is now
   function regime(c, form) {
-    const i = index(c); if (i < 0 || !FORM[form]) return { ok: false, why: "There is no such thing." };
-    if (i > 0) { const S = F().state, r = Q().row(i); if (S.form(i) === form) { save(); return { ok: true, line: "It stays what it was." }; } const w = S.FORMS[form].name(name(i)), g2 = r.gov && r.gov[1]; S.seize(i, form, form === "crown" ? name(i) + " has " + (g2 === "f" ? "a Queen" : "a King") + ". " + w + " is proclaimed." : form === "junta" ? "Soldiers' law in " + name(i) + ". Nobody votes until further notice." : form === "order" ? name(i) + " has one party from today. The others are forbidden." : w + " is proclaimed from the desk."); book(i).form = day(); save(); return { ok: true, line: w + "." }; }
-    const r = rec(0); if (!r) return { ok: false, why: "Not today." }; if (form === "company") return { ok: false, why: "Nobody has the money to buy Juniper." };
-    if (r.govType === GOV[form]) return { ok: true, line: "It stays what it was." };
+    const i = index(c); if (i < 0 || !FORM[form]) return { ok: false, why: "That's not an option." };
+    if (i > 0) { const S = F().state, r = Q().row(i); if (S.form(i) === form) { save(); return { ok: true, line: "Nothing changes." }; } const w = S.FORMS[form].name(name(i)), g2 = r.gov && r.gov[1]; S.seize(i, form, form === "crown" ? name(i) + " has " + (g2 === "f" ? "a Queen" : "a King") + ". " + name(i) + " is now a monarchy." : form === "junta" ? "Martial law declared in " + name(i) + ". Elections are suspended." : form === "order" ? name(i) + " bans all political parties but one." : "The new government of " + name(i) + " says it's now " + w + "."); book(i).form = day(); save(); return { ok: true, line: w + "." }; }
+    const r = rec(0); if (!r) return { ok: false, why: "Not today." }; if (form === "company") return { ok: false, why: "Nobody has enough money to buy Juniper." };
+    if (r.govType === GOV[form]) return { ok: true, line: "Nothing changes." };
     if (form === "crown") { if (CBZ.crown && CBZ.crown.selfCrown) safe(function () { CBZ.crown.selfCrown(r, day()); }); } else if (CBZ.regimes) safe(function () { CBZ.regimes.transition(r, GOV[form], day(), form === "republic" ? 6 : -6); });
     if (Q() && Q().flags) Q().flags(); save(); return { ok: r.govType === GOV[form], line: FORM[form] + "." };
   }
@@ -150,11 +150,11 @@
     const r = rec(0) || {}, L = CBZ.presidentStaff && CBZ.presidentStaff.loyalty ? safe(function () { return +CBZ.presidentStaff.loyalty("general"); }, 50) : 50, a = isFinite(r.approval) ? +r.approval : 50; return Math.max(0.05, Math.min(0.95, 0.04 + a / 170 + (form === "commune" ? 0.2 : L / 170) + (formOf(c) === "republic" ? 0 : 0.2)));
   }
   function change(c, form) {
-    const i = index(c); if (i < 0 || !FORM[form]) return { ok: false, line: "There is no such thing." }; if (formOf(c) === form) return { ok: false, line: "It is one already." };
-    if (LIVE.fresh === i) { LIVE.fresh = null; const r = regime(c, form); return { ok: r.ok, line: r.line || r.why }; } if (i > 0) return F().state.change(i, form); if (form === "company") return { ok: false, line: "Nobody has the money to buy Juniper." };
-    const r = rec(0), ok = H(day(), form.length, 0x6e1) < odds(c, form); if (ok) { const q = regime(c, form); return { ok: q.ok, line: form === "republic" ? "They are dancing in the street. From today they may also say no." : form === "crown" ? "They are ringing the bells." : form === "commune" ? "Congress has voted itself away. It belongs to everybody now." : "The General says yes. Parliament is closed." }; }
-    if (r) r.approval = Math.max(0, (isFinite(r.approval) ? +r.approval : 50) - 18); const C = safe(function () { return CBZ.presidency.politicsStore().congress; }, null); if (C) C.impeach = Math.min(100, (C.impeach || 0) + 35); if (CBZ.phoneNotify) safe(function () { CBZ.phoneNotify({ app: "news", from: "City Desk", text: "The President wanted to end the republic. The General has said no, and Congress is in session." }); }); save();
-    return { ok: false, line: form === "commune" ? "Congress has laughed at it, and then stopped laughing." : "The General has said no. Everybody knows it now." };
+    const i = index(c); if (i < 0 || !FORM[form]) return { ok: false, line: "That's not an option." }; if (formOf(c) === form) return { ok: false, line: "It already is." };
+    if (LIVE.fresh === i) { LIVE.fresh = null; const r = regime(c, form); return { ok: r.ok, line: r.line || r.why }; } if (i > 0) return F().state.change(i, form); if (form === "company") return { ok: false, line: "Nobody has enough money to buy Juniper." };
+    const r = rec(0), ok = H(day(), form.length, 0x6e1) < odds(c, form); if (ok) { const q = regime(c, form); return { ok: q.ok, line: form === "republic" ? "It's done. People are celebrating in the streets." : form === "crown" ? "It's done, Your Majesty." : form === "commune" ? "It's done. Congress just voted to dissolve itself." : "The General's with us. Congress is shut down." }; }
+    if (r) r.approval = Math.max(0, (isFinite(r.approval) ? +r.approval : 50) - 18); const C = safe(function () { return CBZ.presidency.politicsStore().congress; }, null); if (C) C.impeach = Math.min(100, (C.impeach || 0) + 35); if (CBZ.phoneNotify) safe(function () { CBZ.phoneNotify({ app: "news", from: "City Desk", text: "The President tried to seize total power. The army refused, and Congress is holding an emergency session." }); }); save();
+    return { ok: false, line: form === "commune" ? "Congress voted no, and now they're furious." : "The General refused, and now everybody knows you tried it." };
   }
 
   /* ================================================================== THE ARMY DECIDES */
@@ -176,7 +176,7 @@
   };
   function armyStep(i, dt) {
     const b = book(i), A = b && b.army, h = house(i); if (!A || !yours(i)) { if (b) b.army = null; LIVE.army = -1; LIVE.cap = null; return; } A.t += dt; if (A.t < A.at || P().dead) return; const f = F(), C = LIVE.cap;
-    if (A.how === "come") { b.army = null; LIVE.army = -1; LIVE.cap = null; save(); if (CBZ.exile) safe(function () { CBZ.exile.comes(i); }); else if (i > 0 && f.rising && f.rising.rise) { wire("Lorries have left the barracks in " + name(i) + "."); safe(function () { f.rising.rise(i, "army"); }); } else if (i === 0) safe(function () { comeForPresident(); }); return; }
+    if (A.how === "come") { b.army = null; LIVE.army = -1; LIVE.cap = null; save(); if (CBZ.exile) safe(function () { CBZ.exile.comes(i); }); else if (i > 0 && f.rising && f.rising.rise) { wire("Army trucks have left the base in " + name(i) + "."); safe(function () { f.rising.rise(i, "army"); }); } else if (i === 0) safe(function () { comeForPresident(); }); return; }
     if (i === 0 || !h || near(me(), h) > 60 && A.t > A.at + 40) { byPhone(i, A); return; }
     if (!C) { const near_ = near(me(), h) < 60, p = near_ ? officer(i, h) : null; if (p) { LIVE.cap = { p: p, r: null, ph: "in" }; return; } if (A.t >= A.at + 40) byPhone(i, A); return; }
     if (gone(C.p) || C.p.rage) { b.army = null; LIVE.army = -1; LIVE.cap = null; if (gone(C.p)) army(i, { why: "dead", old: ["", "m"] }, 80); return; }
@@ -186,17 +186,17 @@
   function refuse(i) { const A = book(i).army; if (!A) return; A.how = "come"; A.t = 0; A.at = 60 + H(i, day(), 0x7a3) * 90; LIVE.army = i; if (LIVE.cap) { const p = LIVE.cap.p; LIVE.cap = null; if (!gone(p)) { E().free(p); if (CBZ.leave && CBZ.leave.go) safe(function () { CBZ.leave.go(p, { tag: "army" }); }); } } }
   function tell(i, A, p) {
     const speak = function (t) { say(p, t, 6); };
-    if (A.how === "yours") { speak("The barracks are with you. My men take the gate from tonight."); const m = CBZ.polwar && CBZ.polwar.militaryOf ? CBZ.polwar.militaryOf(cid(i)) : null; if (m) m.readiness = Math.min(1, (m.readiness == null ? 0.5 : m.readiness) + 0.05); save(); return; }
-    const pay = function () { const q = Q(), cash = q.money(i); if (cash >= A.sum) q.pay(i, A.sum); else if (CBZ.city && CBZ.city.spend && (g.cash || 0) >= A.sum - cash && CBZ.city.spend(A.sum - cash)) q.pay(i, cash); else { say(p, "There is nothing in it. Then we know where we stand.", 4); refuse(i); return; } A.paid = 1; if (CBZ.generals) CBZ.generals.paid(i, A.sum); else q.worn(i, "base", -0.1); say(p, "Then they are your men. Good night.", 4); if (LIVE.cap) LIVE.cap.t = 22; save(); };
-    const line = "My men have not been paid since spring. " + money(A.sum) + ", and they are yours."; speak(line);
-    CBZ.interactions.then(p, [{ id: "army-yes", label: "Accept", fn: pay }, { id: "army-no", label: "Reject", fn: function () { say(p, "I will tell them that.", 3); refuse(i); } }], { name: p.name, reach: 6, secs: 24, armed: true });
+    if (A.how === "yours") { speak("The army's with you. My soldiers will guard the house starting tonight."); const m = CBZ.polwar && CBZ.polwar.militaryOf ? CBZ.polwar.militaryOf(cid(i)) : null; if (m) m.readiness = Math.min(1, (m.readiness == null ? 0.5 : m.readiness) + 0.05); save(); return; }
+    const pay = function () { const q = Q(), cash = q.money(i); if (cash >= A.sum) q.pay(i, A.sum); else if (CBZ.city && CBZ.city.spend && (g.cash || 0) >= A.sum - cash && CBZ.city.spend(A.sum - cash)) q.pay(i, cash); else { say(p, "You don't have the money? Then I can't help you.", 4); refuse(i); return; } A.paid = 1; if (CBZ.generals) CBZ.generals.paid(i, A.sum); else q.worn(i, "base", -0.1); say(p, "Thank you. You've got the army behind you.", 4); if (LIVE.cap) LIVE.cap.t = 22; save(); };
+    const line = "My soldiers haven't been paid in months. Give me " + money(A.sum) + " to pay them and we'll back you."; speak(line);
+    CBZ.interactions.then(p, [{ id: "army-yes", label: "Accept", fn: pay }, { id: "army-no", label: "Reject", fn: function () { say(p, "Okay. I'll tell them you said no. They won't take it well.", 3); refuse(i); } }], { name: p.name, reach: 6, secs: 24, armed: true });
   }
   // the same two sentences when he is not in the room: the general rings, and what is said yes to is paid out of the treasury
   function byPhone(i, A) {
     const b = book(i), GN = CBZ.generals, O = CBZ.patrons; b.army = null; LIVE.army = -1; LIVE.cap = null; save(); if (!GN || !O || !O.offer) return; const P_ = GN.party(i); GN.row(i).met = 1;
-    if (A.how === "yours") { if (CBZ.phoneNotify) CBZ.phoneNotify({ app: "messages", from: P_.name, text: GN.ours(i) ? "I said I would, and I have. The barracks are yours, and so is the road." : "The barracks are with you. My men take the gate from tonight.", priority: 2 }); const m = CBZ.polwar && CBZ.polwar.militaryOf ? CBZ.polwar.militaryOf(cid(i)) : null; if (m) m.readiness = Math.min(1, (m.readiness == null ? 0.5 : m.readiness) + 0.05); return; }
+    if (A.how === "yours") { if (CBZ.phoneNotify) CBZ.phoneNotify({ app: "messages", from: P_.name, text: GN.ours(i) ? "I kept my word. The army's with you now." : "The army's with you. My soldiers will guard the house starting tonight.", priority: 2 }); const m = CBZ.polwar && CBZ.polwar.militaryOf ? CBZ.polwar.militaryOf(cid(i)) : null; if (m) m.readiness = Math.min(1, (m.readiness == null ? 0.5 : m.readiness) + 0.05); return; }
     const no = function () { b.army = { v: A.v, t: 0, at: 45, how: "come", sum: 0 }; LIVE.army = i; save(); };
-    O.offer(P_, "I don't know you. My men have not been paid since spring, and they don't know you either. " + money(A.sum) + ", and they salute.", [{ k: "money", by: "a", n: A.sum, x: "treasury" }], { key: "army:" + i + ":" + day(), id: "gen:" + i, role: "Army of " + name(i), voice: "This is about who holds the gate tonight.", thanks: "Then they are your men. Good night.", bye: "I will tell them that.", yes: function () { GN.paid(i, A.sum); }, no: no, miss: no, cannot: no });
+    O.offer(P_, "Look, my soldiers haven't been paid in months, and they don't know you. If you can come up with " + money(A.sum) + " to pay them, they'll back you.", [{ k: "money", by: "a", n: A.sum, x: "treasury" }], { key: "army:" + i + ":" + day(), id: "gen:" + i, role: "Army of " + name(i), voice: "We need to talk about whether the army's going to back you. Call me.", thanks: "Thank you. You've got the army behind you.", bye: "Okay. I'll tell them you said no. They won't take it well.", yes: function () { GN.paid(i, A.sum); }, no: no, miss: no, cannot: no });
   }
   // Juniper's own soldiers against the man who sat down there: the lorries at the gate (city/presjunta.js)
   function comeForPresident() { const J = CBZ.presJunta, c = CBZ.presidency.cabinet ? CBZ.presidency.cabinet() : null; if (J && J.start && c && c.general && !c.general.dead) J.start({ general: { name: c.general.name, sid: c.general.sid } }); }
@@ -238,7 +238,7 @@
       S.t += dt; for (const m of S.men) {
         const p = m.p; if (!fit(p) || p.rage || p._sicOn) { m.T = null; continue; } if (him && !gone(him) && !S.found && near(p.pos, him.pos) < 5.5 && Math.abs((p.pos.y || 0) - (him.pos.y || 0)) < 1.5 && !wall(p.pos, him.pos, p.pos.y)) { S.found = p; E().stand(p); if (CBZ.cityPedFaceTo) CBZ.cityPedFaceTo(p, him.pos.x, him.pos.z, 1); return "found"; }
         if (S.found && m.p === S.found) continue;
-        if (!m.T && S.left.length) { let b = 0, bd = 1e9; for (let k = 0; k < S.left.length; k++) { const r = S.left[k], d = hyp(r.x - p.pos.x, r.z - p.pos.z) + Math.abs(r.y - (p.pos.y || 0)) * 3; if (d < bd) { bd = d; b = k; } } m.r = S.left.splice(b, 1)[0]; m.T = trip(p, h, { x: m.r.x, y: m.r.y, z: m.r.z }, 2.3); m.t = 0; if (H(m.r.x, m.r.z, 0x7b1) < 0.5) say(p, ["Clear that one!", "Upstairs, go!", "Check the rooms!"][Math.floor(H(m.r.z, m.r.x, 0x7b2) * 3)], 1.8); }
+        if (!m.T && S.left.length) { let b = 0, bd = 1e9; for (let k = 0; k < S.left.length; k++) { const r = S.left[k], d = hyp(r.x - p.pos.x, r.z - p.pos.z) + Math.abs(r.y - (p.pos.y || 0)) * 3; if (d < bd) { bd = d; b = k; } } m.r = S.left.splice(b, 1)[0]; m.T = trip(p, h, { x: m.r.x, y: m.r.y, z: m.r.z }, 2.3); m.t = 0; if (H(m.r.x, m.r.z, 0x7b1) < 0.5) say(p, ["Check that room!", "Upstairs, go!", "Check every room!"][Math.floor(H(m.r.z, m.r.x, 0x7b2) * 3)], 1.8); }
         else if (m.T) { m.t += dt; const s = m.T.tick(dt); if (s || s === null || m.t > 24) { m.T = null; E().stand(p); if (!S.left.length) m.done = 1; } }
       }
       return !S.left.length && S.men.every(function (m) { return !m.T; }) ? "clear" : "";
@@ -263,7 +263,7 @@
 
   function begins(X, why) {
     if (X.alarm) return; X.alarm = 1; X.t = 0; X.why = why; const m = ruler(X.i), h = X.h; if (!m || !fit(m)) return; const wasNight = m._night; up(m); m._part = true; m._chair = 0; m._takeover = true; if (m.controlled) E().free(m);
-    if (inside(h, m.pos) && near(m.pos, me()) < 26) say(m, wasNight === "bed" ? "Who is there? Guards!" : "Guards! To the house!", 2.6); X.plan = plan(X, m);
+    if (inside(h, m.pos) && near(m.pos, me()) < 26) say(m, wasNight === "bed" ? "Who's there? Guards!" : "Guards! Get in here!", 2.6); X.plan = plan(X, m);
   }
   // what he does now follows from what there is: his office, his men, his car, who stands in his way
   function plan(X, m) {
@@ -281,7 +281,7 @@
     if (X.leaves) { if (X.T) { const s = X.T.tick(dt); if (s || s === null) { X.T = null; m._takeover = false; m._part = false; E().free(m); if (CBZ.leave && CBZ.leave.go) safe(function () { CBZ.leave.go(m, { tag: "ruler" }); }); } } return; }
     // found: somebody with a gun stands before him, and nobody else does
     const F_ = found(X, m); if (F_ && X.raid) { caught(X, m, F_.by); return; } if (F_ && (X.plan !== "stand" || m.hp != null && m.hp < 45 || F_.n > 2)) { give(X, m, F_.by); return; }
-    if (X.plan === "stand") { gunFor(m); if (m.rage && !m.rage.dead) return; const s = near(p, m.pos) < 22 && Math.abs((p.y || 0) - (m.pos.y || 0)) < 1.6 && !P().dead && !wall(m.pos, p, m.pos.y); if (s) { E().free(m); if (!X.cry) { X.cry = 1; say(m, "This is my house!", 2.2); } m.rage = you(); m.state = "fight"; return; } if (near(m.pos, h.desk) > 1.6) { if (!X.T) X.T = trip(m, h, { x: h.desk.x, y: h.desk.y, z: h.desk.z }, 2.6); if (X.T.tick(dt) === null) X.T = null; } else { X.T = null; E().stand(m); if (h.door && CBZ.cityPedFaceTo) CBZ.cityPedFaceTo(m, h.door.inside.x, h.door.inside.z, 1); } return; }
+    if (X.plan === "stand") { gunFor(m); if (m.rage && !m.rage.dead) return; const s = near(p, m.pos) < 22 && Math.abs((p.y || 0) - (m.pos.y || 0)) < 1.6 && !P().dead && !wall(m.pos, p, m.pos.y); if (s) { E().free(m); if (!X.cry) { X.cry = 1; say(m, "Get out of my house!", 2.2); } m.rage = you(); m.state = "fight"; return; } if (near(m.pos, h.desk) > 1.6) { if (!X.T) X.T = trip(m, h, { x: h.desk.x, y: h.desk.y, z: h.desk.z }, 2.6); if (X.T.tick(dt) === null) X.T = null; } else { X.T = null; E().stand(m); if (h.door && CBZ.cityPedFaceTo) CBZ.cityPedFaceTo(m, h.door.inside.x, h.door.inside.z, 1); } return; }
     if (X.plan === "car") { drive(X, m, dt); return; }
     if (!X.hide) X.hide = hideAt(X, m); if (near(m.pos, X.hide) > 0.9 || Math.abs((m.pos.y || 0) - X.hide.y) > 1) { if (!X.T) X.T = trip(m, h, X.hide, 2.7); if (X.T.tick(dt) === null) { X.T = null; X.hide = { x: m.pos.x, y: m.pos.y || 0, z: m.pos.z }; } } else { X.T = null; E().stand(m); if (m.char) m.char.pose = "coverHead"; }
   }
@@ -292,17 +292,17 @@
   }
   function give(X, m, by) {
     X.up = 0.01; X.T = null; X.asked = 0; m.rage = null; if (m._propLie || m._propSeat) safe(function () { CBZ.propStand(m); }); E().stand(m); if (m.armed) { m.armed = false; m.weapon = null; if (CBZ.syncActorWeapon) safe(function () { CBZ.syncActorWeapon(m); }); } hands(m, true); m.surrender = true; m.surrenderT = 3; m.state = "surrender"; if (CBZ.cityPedFaceTo) CBZ.cityPedFaceTo(m, me().x, me().z, 1);
-    if (by && by !== "you") { say(by, "In here! I have " + (m.gender === "f" ? "her" : "him") + "!", 3); X.S.found = by; } else say(m, "Don't. Please. I have no gun.", 2.4);
+    if (by && by !== "you") { say(by, "In here! I've got " + (m.gender === "f" ? "her" : "him") + "!", 3); X.S.found = by; } else say(m, "Don't shoot! Please! I don't have a gun!", 2.4);
   }
   function offer(X, m) {
-    X.asked = 1; X.askT = 0; const i = X.i, sig = i ? "I sign the country over. You let me walk out of that door." : "I resign. In writing, now. You let me walk out of that door."; say(m, sig, 5.5);
-    CBZ.interactions.then(m, [{ id: "ruler-yes", label: "Accept", fn: function () { opens(i, "gave", "player"); X.up = 0; X.leaves = 1; hands(m, false); m.surrender = false; m.surrenderT = 0; m.state = "walk"; m.rage = null; say(m, "It is on the desk. Good luck with it.", 3.4); X.T = X.h.door ? trip(m, X.h, { x: X.h.door.out.x - X.h.door.nx * 9, y: 0, z: X.h.door.out.z - X.h.door.nz * 9 }, 1.8) : null; wire(rulerName(i)[0] + " has given up the office in " + name(i) + "."); if (i === 0 && CBZ.presidency.oust) safe(function () { CBZ.presidency.oust({ how: "resigned", why: "men with guns in the house" }); }); } },
-      { id: "ruler-no", label: "Reject", bad: true, fn: function () { X.asked = 2; say(m, "Then what do you want? Say it!", 2.6); opens(i, "held", "player"); } }], { name: m.name, reach: 7, secs: 30, armed: true });
+    X.asked = 1; X.askT = 0; const i = X.i, sig = i ? "Okay, okay! I'll sign the country over to you. Just let me walk out of here." : "Okay, okay! I'll resign right now, in writing. Just let me walk out of here."; say(m, sig, 5.5);
+    CBZ.interactions.then(m, [{ id: "ruler-yes", label: "Accept", fn: function () { opens(i, "gave", "player"); X.up = 0; X.leaves = 1; hands(m, false); m.surrender = false; m.surrenderT = 0; m.state = "walk"; m.rage = null; say(m, "There. It's signed. It's all yours.", 3.4); X.T = X.h.door ? trip(m, X.h, { x: X.h.door.out.x - X.h.door.nx * 9, y: 0, z: X.h.door.out.z - X.h.door.nz * 9 }, 1.8) : null; wire(rulerName(i)[0] + " has resigned as leader of " + name(i) + "."); if (i === 0 && CBZ.presidency.oust) safe(function () { CBZ.presidency.oust({ how: "resigned", why: "men with guns in the house" }); }); } },
+      { id: "ruler-no", label: "Reject", bad: true, fn: function () { X.asked = 2; say(m, "Then what do you want? Just tell me!", 2.6); opens(i, "held", "player"); } }], { name: m.name, reach: 7, secs: 30, armed: true });
   }
   // his car stands at the kerb, and he knows where his barracks are
   function drive(X, m, dt) {
     const c = X.car, V = F() && F().convoy; if (!c || c.dead || c.player || c.stolen) { X.plan = "hide"; X.T = null; return; } const seat = m._cbzSeat || m.inCar === c || c.npcDriver === m;
-    if (seat) { if (!X.off) { X.off = 1; const b = F().bases && F().bases[X.i], to = b && b.gate ? b.gate : { x: X.h.x + 900, z: X.h.z }; c.npcDriver = m; if (V) V.go(c, to, 27); say(m, "Drive! Drive!", 2); } if (near(c.pos, X.h) > 330 || near(c.pos, me()) > 260) { opens(X.i, "fled"); X.fled = 1; wire(rulerName(X.i)[0] + " has left " + name(X.i) + " in a car. Nobody says where to."); m._takeover = false; if (unseen(c.pos)) { if (V) { V.goneMan(m); V.goneCar(c); } } } return; }
+    if (seat) { if (!X.off) { X.off = 1; const b = F().bases && F().bases[X.i], to = b && b.gate ? b.gate : { x: X.h.x + 900, z: X.h.z }; c.npcDriver = m; if (V) V.go(c, to, 27); say(m, "Drive! Drive!", 2); } if (near(c.pos, X.h) > 330 || near(c.pos, me()) > 260) { opens(X.i, "fled"); X.fled = 1; wire(rulerName(X.i)[0] + " has left " + name(X.i) + " by car. It isn't clear where they're headed."); m._takeover = false; if (unseen(c.pos)) { if (V) { V.goneMan(m); V.goneCar(c); } } } return; }
     if (near(m.pos, c.pos) > 3.2) { if (inside(X.h, m.pos, 0.2)) { if (!X.T) X.T = trip(m, X.h, { x: c.pos.x, y: 0, z: c.pos.z }, 2.8); if (X.T.tick(dt) === null) { X.plan = "hide"; X.T = null; } } else { X.T = null; E().go(m, c.pos.x, c.pos.z, true); } return; }
     if (!m._cbzArc && !(X.hop > 0)) { X.hop = 3; m.state = "walk"; m.path = null; if (V) { V.aboard({ car: c, crew: [m] }, m, "driver"); c.npcDriver = m; } } X.hop = Math.max(0, (X.hop || 0) - dt);
   }
@@ -342,13 +342,13 @@
     } else if (W.size) { W.forEach(function (w, p) { p._sicOn = null; if (w.T) { w.T = null; free(p); } }); W.clear(); }
     if ((X.tick -= dt) <= 0) {
       X.tick = 0.8;
-      if (G.length && L.length && !X.cry2) { X.cry2 = 1; say(L[0], "Now! Take the gate!", 2); }
+      if (G.length && L.length && !X.cry2) { X.cry2 = 1; say(L[0], "Go, go! Take the gate!", 2); }
       const foe = L.concat(P().dead ? [] : [you()]); for (const q of G) if (!q.rage || q.rage.dead) { let b = null, bd = 60; for (const f of foe) { const d = near(f.pos, q.pos); if (d < bd) { bd = d; b = f; } } if (b) { if (q._post && CBZ.cityPostRelease) safe(function () { CBZ.cityPostRelease(q, "fight"); }); q.controlled = false; q.staffPost = null; q.rage = b; q.state = "fight"; } }
     }
-    if (!G.length && !X.S && L.length && X.h.b && near(me(), X.h) < 60) { X.S = sweep(X.i, L.slice(0, 8), ruler(X.i)); if (X.S) say(L[0], "The gate is ours. Room by room!", 2.6); }
-    if (X.S && !X.S.over) { const s = X.S.step(dt); if (s === "found") { const m = ruler(X.i); if (m && !m.dead && !X.up && !X.leaves && !inHand(m)) give(X, m, X.S.found); } else if (s === "clear") { X.S.over = 1; X.S.end(X.up ? X.S.found : null); if (!X.up) say(L[0], openWhy(X.i) ? "That is all of them. The desk is yours." : "The house is empty.", 3); } }
+    if (!G.length && !X.S && L.length && X.h.b && near(me(), X.h) < 60) { X.S = sweep(X.i, L.slice(0, 8), ruler(X.i)); if (X.S) say(L[0], "We've got the gate! Get inside and check every room!", 2.6); }
+    if (X.S && !X.S.over) { const s = X.S.step(dt); if (s === "found") { const m = ruler(X.i); if (m && !m.dead && !X.up && !X.leaves && !inHand(m)) give(X, m, X.S.found); } else if (s === "clear") { X.S.over = 1; X.S.end(X.up ? X.S.found : null); if (!X.up) say(L[0], openWhy(X.i) ? "That's all of them. It's yours, boss." : "Nobody's here, boss.", 3); } }
     // (who found him stands by him till it is settled, and calls you)
-    if (X.S && X.S.over && X.S.men.length) { const p = X.S.found; if (!X.up) X.S.end(); else if (fit(p) && near(me(), p.pos) > 9 && (X.call = (X.call || 0) + dt) > 9) { X.call = 0; say(p, ["In here, boss!", "He is in here! What do we do with him?"][H(X.t | 0, 0, 0x7b9) < 0.5 ? 0 : 1].replace("He is", ruler(X.i) && ruler(X.i).gender === "f" ? "She is" : "He is").replace("with him", ruler(X.i) && ruler(X.i).gender === "f" ? "with her" : "with him"), 3); } }
+    if (X.S && X.S.over && X.S.men.length) { const p = X.S.found; if (!X.up) X.S.end(); else if (fit(p) && near(me(), p.pos) > 9 && (X.call = (X.call || 0) + dt) > 9) { X.call = 0; say(p, ["In here, boss!", "He's in here! What do you want us to do with him?"][H(X.t | 0, 0, 0x7b9) < 0.5 ? 0 : 1].replace("He is", ruler(X.i) && ruler(X.i).gender === "f" ? "She is" : "He is").replace("with him", ruler(X.i) && ruler(X.i).gender === "f" ? "with her" : "with him"), 3); } }
   }
   /* OTHERS COME FOR HIM (frontier/rising.js: the opposition, the Kites, his own army, the Bureau's men). The gate is behind them: through the
      house, a room each, till they have him; then one of them sits down at that desk.  o: { kill, line, done(how, man) } */
@@ -366,7 +366,7 @@
     if (R.ph === "him") {
       if (!m || m.dead) { R.how = "dead"; R.ph = "desk"; R.t = 0; return; }
       if (R.o.kill) { const by = fit(R.by) ? R.by : L[0]; if (R.t > 1.6 && (R.shot = (R.shot || 0) - dt) <= 0) { R.shot = 0.7; E().stand(by); if (CBZ.cityPedFaceTo) CBZ.cityPedFaceTo(by, m.pos.x, m.pos.z, 1); shot(by, m); if (R.t > 2.4 && CBZ.cityKillPed) safe(function () { CBZ.cityKillPed(m, { from: by, attacker: by, weapon: by.weapon || "Rifle", cause: "shot" }, "shot"); }); } return; }
-      if (R.t > 1.5 && !R.word) { R.word = 1; say(m, "I sign! I sign it! Don't shoot.", 3); } if (R.t > 5) { opens(X.i, "gave", R.o.who); X.up = 0; X.leaves = 1; m.surrender = false; m.surrenderT = 0; m.state = "walk"; const w = X.h.door; X.T = w ? trip(m, X.h, { x: w.out.x - w.nx * 26, y: 0, z: w.out.z - w.nz * 26 }, 1.7) : null; R.how = "gave"; R.ph = "desk"; R.t = 0; } return;
+      if (R.t > 1.5 && !R.word) { R.word = 1; say(m, "I'll sign it! I'll sign it! Don't shoot!", 3); } if (R.t > 5) { opens(X.i, "gave", R.o.who); X.up = 0; X.leaves = 1; m.surrender = false; m.surrenderT = 0; m.state = "walk"; const w = X.h.door; X.T = w ? trip(m, X.h, { x: w.out.x - w.nx * 26, y: 0, z: w.out.z - w.nz * 26 }, 1.7) : null; R.how = "gave"; R.ph = "desk"; R.t = 0; } return;
     }
     // the desk
     if (!R.head || !fit(R.head)) { R.head = L.filter(function (p) { return !p.rage; })[0]; R.T = null; if (!R.head) { if (R.t > 40) fin(R.how, L[0]); return; } X.S.men = X.S.men.filter(function (q) { return q.p !== R.head; }); } const p = R.head, D = X.h.desk; if (p.rage) return;
@@ -390,7 +390,7 @@
   const spot = function (i) { const h = house(i); return { id: "chair-" + i, x: h.desk.x, y: (h.desk.y || 0) + 0.9, z: h.desk.z, i: i }; };
   function sit(i) {
     const h = house(i), S = h.desk.seat || (CBZ.propSeats || []).reduce(function (b, s) { const d = near(s, h.desk); return d < 1.6 && (!b || d < near(b, h.desk)) ? s : b; }, null); if (S && !S.occupant && CBZ.propSit) { safe(function () { CBZ.propSit(P(), S); }); LIVE.look = { t: 0, s: S }; }
-    const r = claim(i, "player"); if (!r.ok) { if (CBZ.city && CBZ.city.note) CBZ.city.note(r.why, 3); return; } if (CBZ.sfx) safe(function () { CBZ.sfx("door"); }); const L = squad(60); if (L.length) { const X = LIVE.X; if (X && X.S) X.S.end(); say(L[0], "It's yours. What do we tell them out there?", 4); post(i, L); } ask(i);
+    const r = claim(i, "player"); if (!r.ok) { if (CBZ.city && CBZ.city.note) CBZ.city.note(r.why, 3); return; } if (CBZ.sfx) safe(function () { CBZ.sfx("door"); }); const L = squad(60); if (L.length) { const X = LIVE.X; if (X && X.S) X.S.end(); say(L[0], "It's yours, boss. What do you want us to tell everyone?", 4); post(i, L); } ask(i);
   }
   // what is it now? He says it (city/sayline.js), in the hour in which nobody contradicts him; or he leaves it as it was
   function ask(i) {
@@ -415,9 +415,9 @@
      by: "player" (those who want him gone there, and yours), "opp", "army", "kites", "bureau", "net:<id>". It is men with guns at that
      house: before your eyes when you are there, a matter of numbers when you are not (frontier/rising.js) */
   function coup(c, o) {
-    o = o || {}; const i = index(c), by = o.by || "opp"; if (i < 0) return { ok: false, line: "There is no such country." }; const R = F() && F().rising;
-    if (i === 0) { if (by === "army" && CBZ.exile) return CBZ.exile.siege(0, "army", { to: o.to || null }) ? { ok: true, line: "Lorries are on the bridge." } : { ok: false, line: "Not now." }; const J = CBZ.presJunta; if (by === "army" && yours(0) && J && J.start) { comeForPresident(); return { ok: true, line: "Lorries are on the bridge." }; } const p = CBZ.presidentPublic; if (p && p.protest) { p.protest(Math.max(8, Math.min(30, o.men || 18)), o.why || "whoever sits in that house", "armed", 0.7); return { ok: true, line: "They are walking to the gate." }; } return { ok: false, line: "Nobody would come." }; }
-    if (!R || !R.rise) return { ok: false, line: "Nobody would come." }; if (R.now) return { ok: false, line: "Not two at once." }; const who = by === "player" || by === "opp" ? "opp:" + i : by; return R.rise(i, who, { men: o.men || 0, by: by }) ? { ok: true, line: "They are on their way." } : { ok: false, line: "Not now." };
+    o = o || {}; const i = index(c), by = o.by || "opp"; if (i < 0) return { ok: false, line: "That country doesn't exist." }; const R = F() && F().rising;
+    if (i === 0) { if (by === "army" && CBZ.exile) return CBZ.exile.siege(0, "army", { to: o.to || null }) ? { ok: true, line: "There are already trucks on the way there." } : { ok: false, line: "Not now." }; const J = CBZ.presJunta; if (by === "army" && yours(0) && J && J.start) { comeForPresident(); return { ok: true, line: "There are already trucks on the way there." }; } const p = CBZ.presidentPublic; if (p && p.protest) { p.protest(Math.max(8, Math.min(30, o.men || 18)), o.why || "whoever sits in that house", "armed", 0.7); return { ok: true, line: "They're almost at the gate." }; } return { ok: false, line: "Nobody's willing to go." }; }
+    if (!R || !R.rise) return { ok: false, line: "Nobody's willing to go." }; if (R.now) return { ok: false, line: "You're already attacking somewhere else." }; const who = by === "player" || by === "opp" ? "opp:" + i : by; return R.rise(i, who, { men: o.men || 0, by: by }) ? { ok: true, line: "They're on their way." } : { ok: false, line: "Not now." };
   }
 
   CBZ.takeover = { byPhone: byPhone, can: can, claim: claim, regime: regime, change: change, formOf: formOf, odds: odds, coup: coup, held: held, words: words, sweep: sweep, storm: storm, trip: trip, house: house, guards: guards, ruler: ruler, open: opens, openWhy: openWhy, index: index, mind: mind,

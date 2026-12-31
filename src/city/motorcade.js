@@ -351,7 +351,7 @@
       seatOfPower("agency", "Bureau Headquarters"), seatOfPower("defence", "Defence Headquarters")];
     if (!atHome) {
       const s = mansion();
-      if (s) out.push({ id: "home", label: "Back to the Mansion", name: "the Executive Mansion", x: s.gate.x, z: s.gate.z });
+      if (s) out.push({ id: "home", label: "Back to the White House", name: "the White House", x: s.gate.x, z: s.gate.z });
     }
     for (let i = 0; i < pool.length && out.length < 2; i++) {
       const d = pool[i]; if (!d || near(d)) continue;
@@ -363,7 +363,7 @@
   }
   function destById(id) {
     id = String(id || "").toLowerCase();
-    if (id === "home" || id === "mansion" || id === "execmansion") { const s = mansion(); return s ? { id: "home", name: "the Executive Mansion", x: s.gate.x, z: s.gate.z } : null; }
+    if (id === "home" || id === "mansion" || id === "execmansion") { const s = mansion(); return s ? { id: "home", name: "the White House", x: s.gate.x, z: s.gate.z } : null; }
     if (id === "bureau") id = "agency";
     return seatOfPower(id);
   }

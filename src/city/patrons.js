@@ -35,11 +35,11 @@
   // ================================================================ the five of them
   /* pay: what he brings, times how rich the place is. want(): the clauses, from your side of the table (by "a": you do it), and how he puts it */
   const WHO = {
-    volante: { name: "Grant Halloran", g: "m", co: "Volante", role: "Volante Auto Group", pay: 24000, hi: "I build cars here. The other fellow buys his abroad.", ask: function () { return ["Kotori is killing us. Put thirty percent on them, and my people keep their jobs.", [{ k: "tariff", by: "a", x: "kotori", xt: "brand", pct: 30 }]]; } },
-    ironclad: { name: "Dale Strand", g: "m", co: "Ironclad", role: "Ironclad Arms", pay: 18000, hi: "I make rifles. I like a town that wants to be safe.", ask: function () { return ["A company like mine should not pay taxes. We are half your army.", [{ k: "exempt", by: "a", x: "ironclad", xt: "company" }]]; } },
-    granite: { name: "Ruth Kessler", g: "f", co: "Granite & Sons", role: "Granite & Sons", pay: 16000, hi: "I pour concrete. Your roads are a disgrace, by the way.", ask: function () { return ["Those roads. I'd like to be the one who fixes them. Ten days, the state pays.", [{ k: "contract", by: "a", x: "granite", xt: "company" }]]; } },
-    meridian: { name: "Cole Brandt", g: "m", co: "Meridian", role: "Meridian Fuel", pay: 20000, hi: "I own the pumps. Everybody needs me, and nobody says thanks.", ask: function () { return ["Taxes. Three points less. Everybody will love you for it, I only happen to be one of them.", [{ k: "tax", by: "a", pct: 3, off: true }]]; } },
-    boss: { gang: true, pay: 12000, hi: "I hear you want to run this place. I'd like to be your friend.", ask: function (P) { return ["Ten days. Your police see my people, and look at something else.", [{ k: "spare", by: "a", x: P && P.gid, xt: "gang", days: 10 }]]; } },
+    volante: { name: "Grant Halloran", g: "m", co: "Volante", role: "Volante Auto Group", pay: 24000, hi: "I build cars here. My competition imports theirs.", ask: function () { return ["Kotori's putting us out of business. If you put a thirty percent tariff on their cars, my workers keep their jobs.", [{ k: "tariff", by: "a", x: "kotori", xt: "brand", pct: 30 }]]; } },
+    ironclad: { name: "Dale Strand", g: "m", co: "Ironclad", role: "Ironclad Arms", pay: 18000, hi: "I make rifles. I like a place that takes its security seriously.", ask: function () { return ["Half your army's guns come from my factory. I'd like you to give us a tax break.", [{ k: "exempt", by: "a", x: "ironclad", xt: "company" }]]; } },
+    granite: { name: "Ruth Kessler", g: "f", co: "Granite & Sons", role: "Granite & Sons", pay: 16000, hi: "I'm in construction. No offense, but your roads are terrible.", ask: function () { return ["I want the contract to fix your roads. It'll take about ten days, and the government pays for it.", [{ k: "contract", by: "a", x: "granite", xt: "company" }]]; } },
+    meridian: { name: "Cole Brandt", g: "m", co: "Meridian", role: "Meridian Fuel", pay: 20000, hi: "I own the gas stations around here. People need me, they just don't like me.", ask: function () { return ["I want you to cut taxes by three points. Voters would love it, and so would I.", [{ k: "tax", by: "a", pct: 3, off: true }]]; } },
+    boss: { gang: true, pay: 12000, hi: "I hear you're running for office. I'd like to help.", ask: function (P) { return ["I need your police to leave my people alone for ten days.", [{ k: "spare", by: "a", x: P && P.gid, xt: "gang", days: 10 }]]; } },
   };
   const IDS = ["volante", "granite", "boss", "ironclad", "meridian"];
   const bossOf = function () { const L = (CBZ.cityGangs || []).filter(function (q) { return q && q.id !== "player" && !q.wiped && !q.dead; }); return L.length ? L[Math.floor(hash(day(), L.length, 0x9a1) * L.length)] : null; };
@@ -53,8 +53,8 @@
   function offer(P, line, c, o) {
     o = o || {}; const you = T.you(), t = T;
     return ring({ key: "deal:" + P.key + ":" + (o.key || day()), id: o.id || P.key, name: P.name, role: o.role || "", line: line, voicemail: o.voice || "Call me. " + P.name + ".", onMissed: o.miss || null, choices: [
-      { id: "yes", label: "Accept", run: function () { const no = t.why(c, you, P); if (no) { if (o.cannot) o.cannot(no); return { ok: false, line: no.who && no.who.you ? no.line : "It cannot be done." }; } const d = t.run(c, you, P); if (o.yes) o.yes(d); return { ok: d.ok, line: d.ok ? o.thanks || "I knew I could count on you." : d.line }; } },
-      { id: "no", label: "Reject", run: function () { if (o.no) o.no(); return { ok: true, line: o.bye || "I see. I will remember this call." }; } }].concat(o.meet ? [{ id: "meet", label: "Meet me", run: function () { o.meet(); return { ok: true, line: "On my way." }; } }] : []) });
+      { id: "yes", label: "Accept", run: function () { const no = t.why(c, you, P); if (no) { if (o.cannot) o.cannot(no); return { ok: false, line: no.who && no.who.you ? no.line : "I can't do that." }; } const d = t.run(c, you, P); if (o.yes) o.yes(d); return { ok: d.ok, line: d.ok ? o.thanks || "I knew I could count on you." : d.line }; } },
+      { id: "no", label: "Reject", run: function () { if (o.no) o.no(); return { ok: true, line: o.bye || "Okay. I'm going to remember this." }; } }].concat(o.meet ? [{ id: "meet", label: "Meet me", run: function () { o.meet(); return { ok: true, line: "I'm on my way." }; } }] : []) });
   }
 
   // ================================================================ in person: he and a man of his, on foot, out of a street you did not look into
@@ -90,13 +90,13 @@
   }
   const intro = function (r) { const W = WHO[r.w]; return (W.gang ? "" : r.n + ", " + W.role + ". ") + W.hi; };
   function callsRunning(r) {
-    ring({ key: "patron:" + r.id, id: "patron:" + r.id, name: r.n, role: r.co, line: intro(r) + " I want to pay for your posters. Where are you?", voicemail: "I have money for you. Ring me.", onMissed: function () { r.at = clock() + 0.6; r.miss = (r.miss | 0) + 1; if (r.miss > 2) r.st = "gone"; },
-      choices: [{ id: "come", label: "Accept", run: function () { r.st = "comes"; r.came = 0; r.at = clock(); save(); return { ok: true, line: "Stay where you are. I'll find you." }; } }, { id: "no", label: "Reject", run: function () { refused(r); return { ok: true, line: "Then I'll see what the other one says." }; } }] }); r.st = "rings"; }
+    ring({ key: "patron:" + r.id, id: "patron:" + r.id, name: r.n, role: r.co, line: intro(r) + " I want to donate to your campaign. Where can we meet?", voicemail: "I'd like to donate to your campaign. Call me back.", onMissed: function () { r.at = clock() + 0.6; r.miss = (r.miss | 0) + 1; if (r.miss > 2) r.st = "gone"; },
+      choices: [{ id: "come", label: "Accept", run: function () { r.st = "comes"; r.came = 0; r.at = clock(); save(); return { ok: true, line: "Stay where you are, I'll come to you." }; } }, { id: "no", label: "Reject", run: function () { refused(r); return { ok: true, line: "Okay. Then I'll donate to your opponent." }; } }] }); r.st = "rings"; }
   // no thanks: somebody else takes it
-  function refused(r) { r.st = "rival"; save(); const n = CBZ.running && CBZ.running.now && CBZ.running.now(); if (n && CBZ.running.boost) CBZ.running.boost(-4, "The other one has " + r.co + " behind him.", "patron:" + r.id); if (n && n.rivalName) wire(r.n + " of " + r.co + " pays for the campaign of " + n.rivalName + "."); }
+  function refused(r) { r.st = "rival"; save(); const n = CBZ.running && CBZ.running.now && CBZ.running.now(); if (n && CBZ.running.boost) CBZ.running.boost(-4, r.co + " is backing your opponent.", "patron:" + r.id); if (n && n.rivalName) wire(r.n + " of " + r.co + " is donating to the campaign of " + n.rivalName + "."); }
   function money(b) {
-    const r = b.r, k = K(), Y = CBZ.sayLine; k.say(b.p, "There you are. " + $(r.sum) + ". For posters, for petrol, for whatever a candidate needs."); setTimeout(function () { if (BODY !== b) return; k.say(b.p, "I ask for nothing. Will you take it?"); b.t = 0;
-      choose(b, function () { hand(b, r.sum); r.paid = r.sum; r.st = "paid"; if (CBZ.running && CBZ.running.boost) CBZ.running.boost(5, "There is money behind this one.", "patron:" + r.id); save(); k.say(b.p, "Win. Then we talk again."); done(b); }, function () { refused(r); k.say(b.p, "An honest one. That is rare, and it is expensive."); done(b); }); }, 3800);
+    const r = b.r, k = K(), Y = CBZ.sayLine; k.say(b.p, "There you are. I've been looking for you. " + $(r.sum) + ". It's for signs, gas, whatever you need."); setTimeout(function () { if (BODY !== b) return; k.say(b.p, "I'm not asking for anything in return. Do you want it?"); b.t = 0;
+      choose(b, function () { hand(b, r.sum); r.paid = r.sum; r.st = "paid"; if (CBZ.running && CBZ.running.boost) CBZ.running.boost(5, "I just want to help out.", "patron:" + r.id); save(); k.say(b.p, "Great. Go win this thing. We'll talk after."); done(b); }, function () { refused(r); k.say(b.p, "Wow, an honest politician. Okay, suit yourself."); done(b); }); }, 3800);
   }
   const done = function (b) { b.ph = "done"; b.t = 0; };
   function choose(b, yes, no) { const I = CBZ.interactions; if (!I || !I.then) return; b.left = no; I.then(b.p, [{ id: "patron-yes", label: "Accept", fn: function () { b.left = null; yes(); } }, { id: "patron-no", label: "Reject", fn: function () { b.left = null; no(); } }], { secs: 45, person: true, reach: 7, armed: true }); }
@@ -105,24 +105,24 @@
   function wants(r) { const W = WHO[r.w], a = W.ask(r); return { line: a[0], c: a[1] }; }
   function favour(r) {
     const w = wants(r), first = !r.no; r.st = "asks"; save();
-    offer(partyOf(r), (first ? "Congratulations. You remember who paid for the posters. One small thing. " : "I asked you nicely. " + $(r.paid) + " worth of nicely. ") + w.line, w.c, { key: r.id + ":" + r.no, id: "patron:" + r.id, role: r.co, voice: "You know who this is. Ring me.",
-      yes: function () { r.st = "even"; r.at = clock() + 9; save(); }, cannot: function () { r.st = "even"; r.at = clock() + 6; save(); }, no: function () { hurt(r, 1); }, miss: function () { r.st = "paid"; r.at = clock() + 0.8; r.miss = (r.miss | 0) + 1; if (r.miss > 2) hurt(r, 1); }, bye: first ? "Think about it. I'll ring again." : "Then I have the wrong man in that chair.",
+    offer(partyOf(r), (first ? "Congratulations on the win! Remember that donation I gave you? I've got a small favor to ask. " : "I already asked you once, and I gave you " + $(r.paid) + ". So I'm asking again. ") + w.line, w.c, { key: r.id + ":" + r.no, id: "patron:" + r.id, role: r.co, voice: "Hey, it's me. I need to talk to you about something. Call me back.",
+      yes: function () { r.st = "even"; r.at = clock() + 9; save(); }, cannot: function () { r.st = "even"; r.at = clock() + 6; save(); }, no: function () { hurt(r, 1); }, miss: function () { r.st = "paid"; r.at = clock() + 0.8; r.miss = (r.miss | 0) + 1; if (r.miss > 2) hurt(r, 1); }, bye: first ? "Okay, think about it. I'll call you again." : "Then I backed the wrong person.",
       meet: function () { r.st = "comes"; r.why = "favour"; r.came = 0; r.at = clock(); } });
   }
   function talk(b) {
     const r = b.r, w = wants(r), k = K(); k.say(b.p, w.line); b.t = 0; b.P = partyOf(r);
-    choose(b, function () { const no = T.why(w.c, T.you(), b.P); const d = no ? { ok: false, line: no.line } : T.run(w.c, T.you(), b.P); r.st = "even"; r.at = clock() + 9; save(); k.say(b.p, d.ok ? "Good. That's what friends are for." : "You can't? What did I pay for?"); done(b); }, function () { hurt(r, 1); k.say(b.p, "Then I have the wrong man in that chair."); done(b); });
+    choose(b, function () { const no = T.why(w.c, T.you(), b.P); const d = no ? { ok: false, line: no.line } : T.run(w.c, T.you(), b.P); r.st = "even"; r.at = clock() + 9; save(); k.say(b.p, d.ok ? "Thank you. I knew I could count on you." : "You can't? Then what did I give you all that money for?"); done(b); }, function () { hurt(r, 1); k.say(b.p, "Then I backed the wrong person."); done(b); });
   }
   // he was told no. Once: he asks again. Twice: his money is with those who want you gone
   function hurt(r, n) {
     r.no = num(r.no) + n; if (r.no < 2) { r.st = "paid"; r.at = clock() + 1.6; save(); return; } r.st = "against"; save(); const f = F(), i = f ? f.realm.index(r.c) : -1, rec = CBZ.polity && CBZ.polity.get(r.c); if (rec && rec.approval != null) rec.approval = Math.max(0, rec.approval - 9);
-    wire(r.co + ": \"" + $(r.paid) + " in cash, and I have the receipt.\" " + r.n + " talks about the campaign of " + (CBZ.cityPlayerName && CBZ.cityPlayerName() || "the new mayor") + "."); if (f && i > 0 && f.arms) { f.arms.give("opp:" + i, { rifles: 3, ammo: 4 }); r.coup = clock() + 2.5 + hash(i, day(), 0x9a4) * 2; } save();
+    wire(r.n + " of " + r.co + " says they gave " + (CBZ.cityPlayerName && CBZ.cityPlayerName() || "the new mayor") + "'s campaign " + $(r.paid) + " in cash and have the receipt."); if (f && i > 0 && f.arms) { f.arms.give("opp:" + i, { rifles: 3, ammo: 4 }); r.coup = clock() + 2.5 + hash(i, day(), 0x9a4) * 2; } save();
   }
 
   // ================================================================ a country that is hurt by what you wrote rings before it answers (city/laws.js)
   function foreign(h, mine) {
     const B = T.country(h), L = CBZ.laws; if (!B || B.you || !L || !L.any(mine)) return false; const list = L.list(mine).filter(function (q) { return q.k === "tariff" && (q.on === h || q.on === "foreign" || L.home(q.on) === h); }); if (!list.length) return false; const q = list[0], rich_ = T.land.money(h), n = Math.max(1000, Math.min(12000, Math.round(rich_ * 0.12 / 500) * 500)), c = [{ k: "tariff", by: "a", x: q.on === "foreign" ? null : q.on, xt: q.on === h ? "country" : "brand", off: true }]; if (rich_ > n * 2) c.push({ k: "money", by: "b", n: n, x: "treasury" });
-    return !!offer(B, "This tariff of yours. My people build those things. " + (c.length > 1 ? "Take it back, and there is " + $(n) + " in it for your treasury." : "Take it back, or I answer."), c, { key: "tariff:" + h, role: "Ruler of " + T.land.name(h), voice: "About your tariff. Ring me.", thanks: "That is how neighbours talk.", bye: "Then I answer. Good day.", no: function () { L.tariff(h, mine, "country", 25); wire(T.land.name(h) + " answers with 25% on everything from " + T.land.name(mine) + "."); } });
+    return !!offer(B, "I'm calling about your tariff. It's killing our factories. " + (c.length > 1 ? "If you drop it, we'll pay you " + $(n) + " for your treasury." : "You need to drop it, or we'll put one on you too."), c, { key: "tariff:" + h, role: "Ruler of " + T.land.name(h), voice: "I'm calling about your new tariff. Call me back.", thanks: "Thank you. I appreciate it.", bye: "Okay. Then expect one from us. Goodbye.", no: function () { L.tariff(h, mine, "country", 25); wire(T.land.name(h) + " hits back with a 25% tariff on everything from " + T.land.name(mine) + "."); } });
   }
 
   // ================================================================ the clock of it
@@ -136,7 +136,7 @@
       if (r.st === "rings") { if (now > r.at + 1.5) { r.st = "calls"; r.at = now + 0.5; } continue; }
       if (r.st === "comes" && !BODY && !(r.came > 14) && k.free() && !safe(function () { return CBZ.cityNav.indoorLotAt(CBZ.player.pos.x, CBZ.player.pos.z); })) { r.came = num(r.came) + 1; if (come(r, r.why === "favour" ? talk : money)) r.why = r.why; break; }
       if (r.st === "paid" && there) { if (!r.won) { r.won = 1; r.at = now + 0.7; } else favour(r); break; }
-      if (r.st === "paid" && !race && !there && !r.lost) { r.lost = 1; r.st = "gone"; if (CBZ.phoneNotify) CBZ.phoneNotify({ app: "messages", from: r.n, text: "You lost. So did my money. Good luck." }); break; }
+      if (r.st === "paid" && !race && !there && !r.lost) { r.lost = 1; r.st = "gone"; if (CBZ.phoneNotify) CBZ.phoneNotify({ app: "messages", from: r.n, text: "You lost, so that's my money down the drain. Good luck." }); break; }
       if (r.st === "even" && there) { r.st = "paid"; r.no = 0; r.at = now + 6; break; }
       if (r.st === "against" && r.coup && now > r.coup && there) { r.coup = 0; const f = F(), i = f ? f.realm.index(r.c) : -1; if (f && i > 0 && f.rising && f.rising.rise) safe(function () { f.rising.rise(i, "opp:" + i); }); break; }
     }
