@@ -86,10 +86,16 @@
     if (r && typeof r === "object") refSeen.add(r); else if (r === undefined || r === null) { refLate.push(c); if (refLate.length > 131072) refAsk(); }
   }
   CBZ.colliderRefSay = function (o) { if (o && typeof o === "object") refSeen.add(o); };
-  CBZ.colliderRefHas = function (o) { gridFresh(); if (refLate.length) refAsk(); return refSeen.has(o); };
+  let refStale = false;                        // (boxes were changed by hand since: every one is asked for its mesh again)
+  CBZ.colliderRefHas = function (o) {
+    gridFresh();
+    if (refStale) { refStale = false; refLate.length = 0; for (const c of CBZ.colliders) { const r = c.ref; if (r === undefined || r === null || !refSeen.has(r)) refNote(c); } }
+    if (refLate.length) refAsk(); return refSeen.has(o);
+  };
   // a box's place in CBZ.colliders relative to every other indexed box (see
   // CBZ.collidersNearOrdered): stamped as it is filed, always in array order
   let ordSeq = 0;
+  const filed = [];                  // _ord -> the box that is filed under it, or null (a copy of a box has its number too, and is not)
   /* WHERE A SQUARE'S BOXES LIE, AS NUMBERS. A square of eight metres in town holds twenty to a hundred boxes, made in
      three hundred and seventy places with a hundred and twenty sets of fields, and a man who asks what he touches read
      the bounds of every one of them off the box itself: that was most of what a collide took. The bounds are written down
@@ -108,25 +114,67 @@
     colBuckets.clear();
     const cols = CBZ.colliders;
     gridWork.rebuilds++; gridWork.rebuiltBoxes += cols.length;
-    ordSeq = cols.length; refLate.length = 0;
-    for (let i = 0; i < cols.length; i++) {
-      const c = cols[i];
-      c._ord = i; refNote(c);
-      const x0 = Math.floor((c.minX - COL_PAD) / COL_CELL);
-      const x1 = Math.floor((c.maxX + COL_PAD) / COL_CELL);
-      const z0 = Math.floor((c.minZ - COL_PAD) / COL_CELL);
-      const z1 = Math.floor((c.maxZ + COL_PAD) / COL_CELL);
-      for (let gx = x0; gx <= x1; gx++) for (let gz = z0; gz <= z1; gz++) {
-        const key = colKey(gx, gz);
-        let bucket = colBuckets.get(key);
-        if (!bucket) { bucket = _bucketPool.length ? _bucketPool.pop() : []; colBuckets.set(key, bucket); }
-        bucket.push(c); bucket.bn = -1;
-      }
-    }
+    for (let i = 0; i < filed.length; i++) if (filed[i] && filed[i]._ord === i) filed[i]._ord = null;
+    ordSeq = filed.length = refLate.length = 0;
+    for (let i = 0; i < cols.length; i++) gridInsert(cols[i]);
+    refStale = false;
     colCount = cols.length;
     colDirty = false;
     tailMark();
     CBZ.colliderBroadphaseStats = { colliders: colCount, buckets: colBuckets.size };
+  }
+  // into the squares its bounds reach, last in each; _g0 and _g1 say which those are (the least square and the greatest; none: _g1 < _g0)
+  function reach(c, out) {
+    const x0 = Math.floor((c.minX - COL_PAD) / COL_CELL), x1 = Math.floor((c.maxX + COL_PAD) / COL_CELL), z0 = Math.floor((c.minZ - COL_PAD) / COL_CELL), z1 = Math.floor((c.maxZ + COL_PAD) / COL_CELL);
+    if (x0 <= x1 && z0 <= z1) { out[0] = colKey(x0, z0); out[1] = colKey(x1, z1); } else { out[0] = 0; out[1] = -1; }
+  }
+  const _rc = [0, 0];
+  function file(c) {
+    reach(c, _rc); const g0 = c._g0 = _rc[0], g1 = c._g1 = _rc[1]; if (g1 < g0) return;
+    const w = (g1 - g0) % COL_SPAN;
+    for (let row = g0; row + w <= g1; row += COL_SPAN) for (let key = row; key <= row + w; key++) {
+      let bucket = colBuckets.get(key);
+      if (!bucket) { bucket = _bucketPool.length ? _bucketPool.pop() : []; colBuckets.set(key, bucket); }
+      bucket.push(c); bucket.bn = -1;
+    }
+  }
+  /* SOMEBODY CHANGED THE LIST BY HAND (markCollidersDirty, a splice): what is filed is held against what is there, and only what is
+     new, gone or elsewhere is filed again. All of them again were 20 to 36 ms each time in Gang City, in whatever step asked next. False: they stand
+     in another order, or one stands there twice; then it is made anew. */
+  function reconcile() {
+    const cols = CBZ.colliders, n = cols.length, S = ++colQueryId; if (!filed.length) return false;
+    let last = -1, i = 0;
+    for (; i < n; i++) { const c = cols[i], o = c._ord; if (o == null || o <= last || filed[o] !== c) break; last = o; c._qSeen = S; }
+    for (let k = i; k < n; k++) if (cols[k]._ord != null && filed[cols[k]._ord] === cols[k]) return false;       // (after the first new one only new ones)
+    for (let k = 0; k < filed.length; k++) if (filed[k] && filed[k]._ord !== k) return false;                  // (it stood there twice)
+    for (let k = 0; k < filed.length; k++) { const c = filed[k]; if (c && c._qSeen !== S) unfile(c); }          // (gone: filed, and not in the list)
+    colBuckets.forEach(function (b) { b.bn = -1; });                          // (and any may have shifted within its squares)
+    for (let k = 0; k < i; k++) { const c = cols[k]; reach(c, _rc); if (_rc[0] !== c._g0 || _rc[1] !== c._g1) refile(c); }
+    if (ordSeq > i * 2 + 4096) { for (let k = 0; k < i; k++) { cols[k]._ord = k; filed[k] = cols[k]; } filed.length = ordSeq = i; }      // (numbered closely again)
+    for (; i < n; i++) gridInsert(cols[i]);
+    colCount = n; colDirty = false; refStale = true; tailMark(); gridWork.reconciled = (gridWork.reconciled | 0) + 1;
+    return true;
+  }
+  // true when the square lies in what _g0 and _g1 reach
+  function within(key, g0, g1) { if (g1 < g0 || key < g0 || key > g1) return false; const w = (g1 - g0) % COL_SPAN; return (key - g0) % COL_SPAN <= w; }
+  // out of its squares, as it was filed
+  function unfile(c) {
+    const g0 = c._g0, g1 = c._g1; let ok = c._ord != null && filed[c._ord] === c; if (!ok) return false;
+    filed[c._ord] = null; c._ord = null; if (g1 < g0) return true;
+    const w = (g1 - g0) % COL_SPAN;
+    for (let row = g0; row + w <= g1; row += COL_SPAN) for (let key = row; key <= row + w; key++) if (!bucketDrop(key, c)) ok = false;
+    return ok;
+  }
+  // it reaches other squares than it did: out of those it has left, into the new ones at its own place in the list's order
+  function refile(c) {
+    const a0 = c._g0, a1 = c._g1; reach(c, _rc); const g0 = c._g0 = _rc[0], g1 = c._g1 = _rc[1];
+    if (a1 >= a0) { const w = (a1 - a0) % COL_SPAN; for (let row = a0; row + w <= a1; row += COL_SPAN) for (let key = row; key <= row + w; key++) if (!within(key, g0, g1)) bucketDrop(key, c); }
+    if (g1 >= g0) { const w = (g1 - g0) % COL_SPAN; for (let row = g0; row + w <= g1; row += COL_SPAN) for (let key = row; key <= row + w; key++) {
+      let b = colBuckets.get(key); if (b) b.bn = -1; if (within(key, a0, a1)) continue;
+      if (!b) { b = _bucketPool.length ? _bucketPool.pop() : []; b.bn = -1; colBuckets.set(key, b); }
+      let i = b.length; while (i > 0 && b[i - 1]._ord > c._ord) i--;
+      if (i === b.length) b.push(c); else b.splice(i, 0, c);
+    } }
   }
 
   CBZ.markCollidersDirty = function () { colDirty = true; gridWork.dirtied++; };
@@ -144,39 +192,13 @@
      one leaves each bucket in order, and a shrink only drops the cells the
      box no longer reaches. If the grid was already stale (someone pushed or
      spliced without these), they fall back to the old lazy full rebuild. */
-  // Zero-alloc pooled cell-range scratch (avoids 4-elem array alloc per insert/remove)
-  const _cr0 = [0, 0, 0, 0], _cr1 = [0, 0, 0, 0];
-  function cellRangeInto(c, out) {
-    out[0] = Math.floor((c.minX - COL_PAD) / COL_CELL) | 0;
-    out[1] = Math.floor((c.maxX + COL_PAD) / COL_CELL) | 0;
-    out[2] = Math.floor((c.minZ - COL_PAD) / COL_CELL) | 0;
-    out[3] = Math.floor((c.maxZ + COL_PAD) / COL_CELL) | 0;
-    return out;
-  }
-  function cellRange(c) { return cellRangeInto(c, _cr0); }
-  function gridInsert(c) {
-    c._ord = ordSeq++; refNote(c);     // (only ever called for a box appended to the array)
-    const r = cellRangeInto(c, _cr0);
-    for (let gx = r[0]; gx <= r[1]; gx++) for (let gz = r[2]; gz <= r[3]; gz++) {
-      const key = colKey(gx, gz);
-      let bucket = colBuckets.get(key);
-      if (!bucket) { bucket = _bucketPool.length ? _bucketPool.pop() : []; colBuckets.set(key, bucket); }
-      bucket.push(c); bucket.bn = -1;
-    }
-  }
-  function bucketDrop(gx, gz, c) {
-    const key = colKey(gx, gz), bucket = colBuckets.get(key);
-    const i = bucket ? bucket.indexOf(c) : -1;
+  function gridInsert(c) { filed[ordSeq] = c; c._ord = ordSeq++; refNote(c); file(c); }          // (only ever called for a box appended to the array)
+  function bucketDrop(key, c) {
+    const bucket = colBuckets.get(key), i = bucket ? bucket.indexOf(c) : -1;
     if (i < 0) return false;
     bucket.splice(i, 1); bucket.bn = -1;
     if (!bucket.length) { bucket.bb = null; colBuckets.delete(key); if (_bucketPool.length < 32768) _bucketPool.push(bucket); }
     return true;
-  }
-  // `r` = the cell range the box was indexed under (its bounds at index time)
-  function gridRemove(c, r) {
-    let ok = true;
-    for (let gx = r[0]; gx <= r[1]; gx++) for (let gz = r[2]; gz <= r[3]; gz++) if (!bucketDrop(gx, gz, c)) ok = false;
-    return ok;
   }
   // (what was only pushed since is taken up first: a builder that puts up ten walls and takes one out had the whole grid made anew)
   function gridInSync() {
@@ -199,7 +221,7 @@
     if (i < 0) return false;
     const sync = gridInSync();
     cols.splice(i, 1);
-    if (sync) { if (gridRemove(c, cellRange(c))) { colCount--; tailMark(); } else colDirty = true; }
+    if (sync) { if (unfile(c)) { colCount--; tailMark(); } else colDirty = true; }
     else colDirty = true;
     return true;
   };
@@ -219,7 +241,7 @@
     if (!list || !(list.length || list.size)) return 0;
     const cols = CBZ.colliders, sync = gridInSync(), drop = list instanceof Set ? list : new Set(list);
     let w = 0, n = 0, i = 0;
-    const out = function (c) { n++; if (gone) gone.push(c); if (sync && !gridRemove(c, cellRange(c))) colDirty = true; };
+    const out = function (c) { n++; if (gone) gone.push(c); if (sync && !unfile(c)) colDirty = true; };
     /* (what a house put into the list lies there in one piece, as it was put in: found by its first box and taken out whole. Every
        one of 145 thousand was asked whether it was to go, 20 ms and more for each house that left) */
     const L = Array.isArray(list) ? list : Array.from(list), at = cols.indexOf(L[0]);
@@ -260,42 +282,9 @@
     }
     return { ok: bad === 0, mismatched: bad, buckets: colBuckets.size };
   };
-  // a collider's footprint was clipped SMALLER in place; old* = its bounds
-  // before the clip. Growth is not a shrink: that takes the full rebuild.
-  CBZ.colliderShrunk = function (c, oMinX, oMaxX, oMinZ, oMaxZ) {
-    if (!gridInSync()) { colDirty = true; return; }
-    if (c.minX < oMinX || c.maxX > oMaxX || c.minZ < oMinZ || c.maxZ > oMaxZ) { colDirty = true; return; }
-    const o = cellRangeInto({ minX: oMinX, maxX: oMaxX, minZ: oMinZ, maxZ: oMaxZ }, _cr0);
-    const n = cellRangeInto(c, _cr1);
-    for (let gx = o[0]; gx <= o[1]; gx++) for (let gz = o[2]; gz <= o[3]; gz++) {
-      if (gx >= n[0] && gx <= n[1] && gz >= n[2] && gz <= n[3]) continue;
-      if (!bucketDrop(gx, gz, c)) { colDirty = true; return; }
-    }
-  };
-
-  /* MOVED, NOT REBUILT. A chair pushed half a metre threw the whole grid away, every frame it was pushed
-     (systems/pushables.js): every box there is filed again for one (six thousand of them round the Mansion on
-     a phone, r74; more where more of a city stands). It leaves the cells it no longer reaches and is filed in the new ones at its own place in the
-     array's order. old* = its bounds before. */
-  CBZ.colliderMoved = function (c, oMinX, oMaxX, oMinZ, oMaxZ) {
-    if (!colDirty && c._ord != null) gridFresh();            // (boxes pushed since are filed first: that is cheap)
-    if (!gridInSync() || c._ord == null) { colDirty = true; return; }
-    const o = cellRangeInto({ minX: oMinX, maxX: oMaxX, minZ: oMinZ, maxZ: oMaxZ }, _cr0), n = cellRangeInto(c, _cr1);
-    for (let gx = n[0]; gx <= n[1]; gx++) for (let gz = n[2]; gz <= n[3]; gz++) { const b = colBuckets.get(colKey(gx, gz)); if (b) b.bn = -1; }      // (its bounds there are others now)
-    if (o[0] === n[0] && o[1] === n[1] && o[2] === n[2] && o[3] === n[3]) return;
-    for (let gx = o[0]; gx <= o[1]; gx++) for (let gz = o[2]; gz <= o[3]; gz++) {
-      if (gx >= n[0] && gx <= n[1] && gz >= n[2] && gz <= n[3]) continue;
-      if (!bucketDrop(gx, gz, c)) { colDirty = true; return; }
-    }
-    for (let gx = n[0]; gx <= n[1]; gx++) for (let gz = n[2]; gz <= n[3]; gz++) {
-      if (gx >= o[0] && gx <= o[1] && gz >= o[2] && gz <= o[3]) continue;
-      const key = colKey(gx, gz); let b = colBuckets.get(key);
-      if (!b) { b = _bucketPool.length ? _bucketPool.pop() : []; colBuckets.set(key, b); }
-      let i = b.length; while (i > 0 && b[i - 1]._ord > c._ord) i--;
-      if (i === b.length) b.push(c); else b.splice(i, 0, c);
-      b.bn = -1;
-    }
-  };
+  /* MOVED, NOT REBUILT. A chair pushed half a metre threw the whole grid away, every frame it was pushed (systems/pushables.js). It
+     leaves the squares it no longer reaches and is filed in the new ones; clipped smaller it only leaves some. */
+  CBZ.colliderShrunk = CBZ.colliderMoved = function (c) { if (gridInSync() && c._ord != null && filed[c._ord] === c) refile(c); else colDirty = true; };
 
   /* APPENDED, NOT REBUILT. ~225 call sites push straight onto CBZ.colliders
      (a parked hull, a streamed job's walls, a door). Each push used to cost
@@ -312,7 +301,7 @@
       if (!colDirty && colCount > 0 && cols.length > colCount && cols[colCount - 1] === colTail) {
         for (let i = colCount; i < cols.length; i++) gridInsert(cols[i]);
         colCount = cols.length; tailMark();
-      } else rebuildColliderGrid();
+      } else if (!reconcile()) rebuildColliderGrid();
     }
   }
 

@@ -2129,7 +2129,8 @@
       return finish(own);
     };
     run.steps = function* () {
-      if (under && !under.busy) finish(under);
+      while (under && !under.busy) { next(under); yield; }      // (one is under way for somebody else: a step at a time too, not whole)
+      if (under) return finish(make(this, arguments));
       const own = under = make(this, arguments);
       while (!own.over) { next(own); if (!own.over) yield; }      // (over by itself, or because somebody could not wait and finished it)
       return own.value;
