@@ -54,6 +54,12 @@ html, body { touch-action: none; -webkit-user-select: none; user-select: none; }
    capture — an invisible pointer-events:auto disc used to sit over the #interact
    card and swallow its option taps. It stays pointer-events:none (inherited). */
 #touch button { pointer-events: auto; }
+/* EVERY PIECE ITS OWN SHEET. #hud, #cityHud and #touch cover the glass and draw nothing themselves, but WebKit paints what
+   lies in them on ONE sheet as large as they are: the cash in a corner cost a full screen at the glass's own resolution
+   (12 MB at 2556x1179), up to three of them while it changes. With each piece on a sheet of its own size the containers are
+   empty, and an empty one gets none (RenderLayerBacking::isSimpleContainerCompositingLayer). Nothing looks different.
+   (No piece here has a position:fixed child: one would hang from its piece and not from the glass.) */
+body.touch #hud > :not(#ggHud), body.touch #cHud > *, body.touch #touch > * { will-change: transform; }
 
 /* left-thumb joystick. DEFAULT (TOUCH_FIXED_STICK, .tfixed): pinned to the
    bottom-left corner and always faintly visible while playing — a movement

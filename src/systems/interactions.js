@@ -984,7 +984,7 @@
     if (!w) {
       const el = document.createElement("div");
       el.style.cssText = "position:absolute;left:0;top:0;width:54px;height:4px;margin:-2px 0 0 -27px;" +
-        "border-radius:2px;background:rgba(10,16,24,.6);box-shadow:0 0 0 1px rgba(255,255,255,.18);overflow:hidden;visibility:hidden";
+        "border-radius:2px;background:rgba(10,16,24,.6);box-shadow:0 0 0 1px rgba(255,255,255,.18);overflow:hidden;visibility:hidden;will-change:transform";      // (its own small sheet: without one the whole layer gets a screen-sized one)
       const fill = document.createElement("div");
       fill.style.cssText = "height:100%;width:0;background:#ffd27a";
       el.appendChild(fill);
