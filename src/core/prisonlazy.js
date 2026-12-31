@@ -227,8 +227,8 @@
     const as = [q.page, q.config, q.game], lens = BOOKS[3].at(q.lens);
     for (let j = 0; j < 3; j++) travel(objs[j], BOOKS[j].at(as[j]), undo);
     // ---- 2. buses: lift off everything added after that point ----
-    const buses = [], bases = [];
-    const addBus = function (arr, base) { if (buses.indexOf(arr) < 0) { buses.push(arr); bases.push(base); } };
+    const buses = [], bases = [], whose = [];           // (whose: the list itself; of what hangs in the scene its parent, for the merge gives him a new list and the old one, forty thousand boxes, hung on here)
+    const addBus = function (arr, base, of) { if (buses.indexOf(arr) < 0) { buses.push(arr); bases.push(base); whose.push(of || arr); } };
     const names = Object.getOwnPropertyNames(CBZ);
     for (let i = 0; i < names.length; i++) {
       const k = names[i];
@@ -238,12 +238,12 @@
       const def = lens.get(k);
       addBus(arr, def && def[0] === arr ? def[1] : 0);
     }
-    if (CBZ.prisonRoot) addBus(CBZ.prisonRoot.children, q.rootKids);
-    if (CBZ.scene) addBus(CBZ.scene.children, q.sceneKids);
+    if (CBZ.prisonRoot) addBus(CBZ.prisonRoot.children, q.rootKids, CBZ.prisonRoot);
+    if (CBZ.scene) addBus(CBZ.scene.children, q.sceneKids, CBZ.scene);
     const keep = [], lifted = [];
     for (let i = 0; i < buses.length; i++) {
       const arr = buses[i];
-      const n = Math.min(arr.length, bases[i] + (inserted.get(arr) || 0));
+      const n = Math.min(arr.length, bases[i] + (inserted.get(whose[i]) || 0));
       keep.push(n);
       lifted.push(arr.length > n ? arr.splice(n) : null);
     }
@@ -260,8 +260,8 @@
     const gained = new Map();
     for (let i = 0; i < buses.length; i++) {
       const arr = buses[i], got = arr.length - keep[i];
-      if (got > 0 && UP) UP.lists.push([arr, arr.slice(keep[i])]);
-      if (got > 0) { inserted.set(arr, (inserted.get(arr) || 0) + got); gained.set(arr, got); }
+      if (got > 0 && UP && whose[i] === arr) UP.lists.push([arr, arr.slice(keep[i])]);
+      if (got > 0) { inserted.set(whose[i], (inserted.get(whose[i]) || 0) + got); gained.set(whose[i], got); }
       if (got > 0 && (arr === CBZ.colliders || arr === CBZ.platforms)) stampOwn(arr, keep[i], arr.length);
       if (lifted[i] && lifted[i].length) appendAll(arr, lifted[i]);
     }
