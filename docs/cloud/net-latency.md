@@ -1,43 +1,43 @@
 # Multiplayer latency
 
-Branch `cloud/net-latency`; base `81eb6c7`.
+On `d4f8d9f`.
 
 ## Changed
-- `src/net/net.js:603` Own place is sent after own movement (order 11.9), not after the crowd (52.1). Pushes, throws and aircraft still go at the end.
-- `net.js:401` A slow join left others drawn up to 0.65 s late for 20 s; now corrected at once.
-- `net.js:422` On foot, up to 80 ms of travel time is made up for (was 50).
-- `net.js:451` A health word no longer zeroes a runner's pace.
-- `src/systems/fpsmode.js:5315`, `netactors.js:704` Rounds land between pictures on moving players too.
-- `src/net/rooms.js:554` Falls, volleys, rockets, round ends: second copy on the unordered line 18 ms later.
-- `rooms.js:1569` Slow frames were taken for a full line, switching spare copies off.
-- `src/net/netseen.js:580` Passers-by's shots go out with their step (was a 45 ms wait).
-- `src/net/networld.js:1259` World age allows for its later sending.
+- `src/net/rooms.js:1559` The host's quick channels live in a worker. Guests' positions, shots and hits go straight on to the others, whatever frame the page is in. Without browser support, or from six players: as before.
+- `rooms.js:1949` The sure channel goes at an even pace, long words in pieces. Bursts (nations, 24 KB) had held up the host's steps for half a second.
+- `rooms.js:741` Damage gets a further copy after 85 ms.
+- `src/net/net.js:445` On foot up to 130 ms of travel is made up for (was 80), cars 160 (was 120).
 
-## Numbers
-Two real desktop pages, Gang City, UDP relay (50 ms + 0-20 jitter, 2 % loss, bursts), 25 s, one run a side, p50/p90/p99, before > after:
+## Numbers (p50/p90/p99, ms)
+Chromium, rooms.js alone, 50+0-20 ms a leg, 2 % loss, guest to guest, before > after:
+- host stuck 100 of 110 ms: 164/205/220 > 112/125/133
+- 24 KB bursts: 117/225/387 > 113/126/138
+- hits: p99 331 > 221
+- line dead 6 or 14 s: all 336 words came once, in order
 
-| | host seen by guest | guest seen by host |
+Frontier, three phone pages, after, 13-15 s each:
+
+| | told | off, cm |
 |---|---|---|
-| place heard, foot, ms | 87/108/159 > 66/82/159 | 81/107/362 > 75/103/213 |
-| off, foot, cm | 15/49/83 > 6/30/74 | 17/43/97 > 5/24/93 |
-| drawn late, foot p50 | 40 > 20 ms | 40 > 30 ms |
-| drawn late, car p50 | 30 > 10 ms | 30 > 30 ms |
+| host by guest, foot | 66/129/159 (p99 400 before pacing) | 4/17/41 |
+| guest by host, foot | 70/87/143 | 4/20/42 |
+| guest by guest, host stuck 100 of 160 ms, foot | 119/135/149 | 5/25/44 |
+| same, cars | 118/133/145 | 7/35/133 |
 
-Foot: about 93 > 87 kbit/s each way (noise).
+`bench.mjs` (counted clock), three phones, mean error: 21.9 > 13.6 cm; host slow 26.3 > 13.5; 75 ms line 41.5 > 25.5.
 
-Plain Node, fake clock:
-- `bench.mjs`, 75 ms line: opponent 44 > 16 ms late, mean error 21.9 > 13.4 cm. Three phones: 148 > 108 ms; unevenness 0.83 > 0.91.
-- 12,000 falls, 2 % loss: p95 160 > 75, p98 251 > 85 ms, p99 unchanged; 69 > 108 bytes each.
+## The guest's car, 30 ms late
+Not the net but the host's own work on the picture. By the picture's beat the car is 0 ms late and 4/7/15 cm off. He sees himself by the same beat, so it is not drawn further ahead.
 
-Tools: `tools/net/live.mjs --line`, `lag.mjs`.
+## Worse
+Three phones, the mover stuttering: mean error 27.6 > 20.4 cm, but unevenness 0.58 > 0.66, steps back 2.8 > 3.7 %.
 
-## Unchecked
-- Live: Frontier, phone, 25 ms line, three players. The 80 ms line ran after only.
-- Gain of early landing and of the 45 ms wait: too few samples.
-- Final commit in a browser; release build.
-
-## Checks
-`test-net-*` passed, except one `test-net-return` case that fails on the base too. Not run: `test-net-browser`, `test-net-shot-driver`. I changed what `duel-cover`, `state-group`, `seen` and `motion` expect.
+## Unproven
+- Safari, iPhone: whether a worker takes the channel. If refused, the old way runs; if taken and faulty, I would not have seen it.
+- Real phones: these were phone pages in Chromium.
+- Frontier: "after" only, one run each.
+- Two players in different buildings: not tried; nothing here looks at distance.
+- Four to eight players, Gang City, release build, repo suites.
 
 ## Left
-Seat keeping, comeBack, ownTown untouched. A long frame still delays what arrives during it.
+A stuttering player is told once a picture. People still wait for the host's frame.
