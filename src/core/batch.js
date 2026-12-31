@@ -131,7 +131,7 @@
     const R = CBZ.renderer, gl = R && R.getContext && R.getContext();
     const M = self.__cbzGLAttr, K = M && gl && M.get(gl), b = K && K.get(attr);
     if (!b || typeof WebGL2RenderingContext === "undefined" || !(gl instanceof WebGL2RenderingContext)) return null;
-    return { gl: gl, buf: b.buffer, type: b.type };
+    return { gl: gl, buf: b.buffer, type: b.type, wide: b.wide };
   }
   /* READ A GPU-ONLY GEOMETRY BACK (WebGL2), so it can leave the GPU and
      come back: core/farcull.js evicts a far merged mesh by reading its
@@ -144,6 +144,13 @@
   function tight(b, d) {
     if (!b.wide) return d; const n = d.length / 4, t = new d.constructor(n * 3);
     for (let i = 0, s = 0, o = 0; i < n; i++, s += 4, o += 3) { t[o] = d[s]; t[o + 1] = d[s + 1]; t[o + 2] = d[s + 2]; }
+    return t;
+  }
+  // and the other way: a run of numbers, three to a corner, as it lies on the card (g: gpuBuffer), and where it starts and how long it is
+  const lies = (g, i) => g.wide ? i / 3 * 4 : i;
+  function asLaid(g, d) {
+    if (!g.wide) return d; const n = d.length / 3, t = new d.constructor(n * 4);
+    for (let i = 0, s = 0, o = 0; i < n; i++, s += 3, o += 4) { t[o] = d[s]; t[o + 1] = d[s + 1]; t[o + 2] = d[s + 2]; }
     return t;
   }
   function readBack(attr, gl) {
@@ -519,7 +526,7 @@
         gl.bindBuffer(gl.COPY_READ_BUFFER, null);
         gl.deleteBuffer(st.glBuf);
       } catch (e) {}
-      return f;
+      return tight(st, f);
     }
     return holder._stashQ ? dequant(st, holder._stashQ.o, holder._stashQ.s) : st;
   }
@@ -563,7 +570,7 @@
   function sendRun(attr, i0, n, from) {
     const g = gpuBuffer(attr); if (!g || !g.buf) return;
     const i16 = g.type === 5122; g.gl.bindBuffer(g.gl.ARRAY_BUFFER, g.buf);
-    g.gl.bufferSubData(g.gl.ARRAY_BUFFER, i0 * (i16 ? 2 : 4), from || (i16 ? zeros16(n) : zeros(n)));
+    g.gl.bufferSubData(g.gl.ARRAY_BUFFER, lies(g, i0) * (i16 ? 2 : 4), from ? asLaid(g, from) : i16 ? zeros16(lies(g, n)) : zeros(n));
   }
   function rangeSet(attr, start, count, hidden, holder, geo, permanent) {
     const i0 = start * 3, n = count * 3;
@@ -615,10 +622,10 @@
     }
     const g = gpuBuffer(attr);
     if (!g) return false;
-    const gl = g.gl, i16 = g.type === 5122, bpe = i16 ? 2 : 4;
+    const gl = g.gl, i16 = g.type === 5122, bpe = i16 ? 2 : 4, c0 = lies(g, i0), cn = lies(g, n);
     if (hidden && permanent) {
       gl.bindBuffer(gl.ARRAY_BUFFER, g.buf);
-      gl.bufferSubData(gl.ARRAY_BUFFER, i0 * bpe, i16 ? zeros16(n) : zeros(n));
+      gl.bufferSubData(gl.ARRAY_BUFFER, c0 * bpe, i16 ? zeros16(cn) : zeros(cn));
       holder._stash = PERM_HIDDEN; holder._stashQ = null;
       return true;
     }
@@ -633,24 +640,24 @@
     if (hidden) {
       const st = gl.createBuffer();
       gl.bindBuffer(gl.COPY_WRITE_BUFFER, st);
-      gl.bufferData(gl.COPY_WRITE_BUFFER, n * bpe, gl.STATIC_COPY);
+      gl.bufferData(gl.COPY_WRITE_BUFFER, cn * bpe, gl.STATIC_COPY);
       gl.bindBuffer(gl.COPY_READ_BUFFER, g.buf);
-      gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, i0 * bpe, 0, n * bpe);
+      gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, c0 * bpe, 0, cn * bpe);
       gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
       gl.bindBuffer(gl.ARRAY_BUFFER, g.buf);
-      gl.bufferSubData(gl.ARRAY_BUFFER, i0 * bpe, i16 ? zeros16(n) : zeros(n));
-      holder._stash = { glBuf: st, n: n, i16: i16 }; holder._stashQ = null;
+      gl.bufferSubData(gl.ARRAY_BUFFER, c0 * bpe, i16 ? zeros16(cn) : zeros(cn));
+      holder._stash = { glBuf: st, n: cn, i16: i16, wide: g.wide }; holder._stashQ = null;
     } else {
       const st = holder._stash;
       if (st && st.glBuf) {
         gl.bindBuffer(gl.COPY_READ_BUFFER, st.glBuf);
         gl.bindBuffer(gl.COPY_WRITE_BUFFER, g.buf);
-        gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, i0 * bpe, n * bpe);
+        gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, c0 * bpe, cn * bpe);
         gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
         gl.deleteBuffer(st.glBuf);
       } else {
         gl.bindBuffer(gl.ARRAY_BUFFER, g.buf);
-        gl.bufferSubData(gl.ARRAY_BUFFER, i0 * bpe, stashFloats(holder));
+        gl.bufferSubData(gl.ARRAY_BUFFER, c0 * bpe, asLaid(g, stashFloats(holder)));
       }
       holder._stash = null; holder._stashQ = null;
     }
