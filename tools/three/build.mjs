@@ -898,6 +898,44 @@ function WebGLGeometries( gl, attributes, info, bindingStates ) {`, 1, "scope GL
     `function onContextRestore( /* event */ ) {
       const stale = _cbzDisposers.get( _gl );
       if ( stale ) { for ( const detach of stale ) detach(); _cbzDisposers.delete( _gl ); }`, 1, "release invalid GL cleanup callbacks"],
+  // ---- WHAT A LOOK AT A PROGRAM LEAVES BEHIND ----
+  // A material worn by things of two kinds (skinned and not, instanced and not) asks for its
+  // program at every change of kind: 130 fields, a list of 80 and a key, for a program it has.
+  // The fields and the list are written over, until a program is compiled from them: then
+  // onBeforeCompile may keep them.
+  ["build/three.module.js", /\t\tconst parameters = \{\n([\s\S]*?)\n\t\t\};/,
+    (m, fields) => "\t\tconst parameters = _cbzParameters;\n" + fields.replace(/^\t\t\t(\w+): ([\s\S]*?),?( \/\/.*)?(?=\n\s*(?:\n\t\t\t\w+: |\/\/)|\n\t\t\t\w+: |$(?![\s\S]))/gm, "\t\t\tparameters.$1 = $2;$3"), 1, "getParameters: one object, written over"],
+  ["build/three.module.js", "\tconst _activeChannels = new Set();\n",
+    "\tconst _activeChannels = new Set(), _cbzKey = [];\n\tlet _cbzParameters = {};\n", 1, "getParameters: the object"],
+  ["build/three.module.js", "\tfunction getUniforms( material ) {\n",
+    "\tfunction getUniforms( material ) {\n\n\t\t_cbzParameters = {}; // CBZ: a program is being made of the last ones\n", 1, "getParameters: a new object after a compile"],
+  ["build/three.module.js", "\tfunction getProgramCacheKey( parameters ) {\n\n\t\tconst array = [];\n",
+    "\tfunction getProgramCacheKey( parameters ) {\n\n\t\tconst array = _cbzKey;\n\t\tarray.length = 0;\n", 1, "getProgramCacheKey: one list, written over"],
+  // Fourteen passes over a shader of 100 KB, each making the whole text again: one pass.
+  ["build/three.module.js", /\treturn string\n\t\t\.replace\( \/NUM_SUN_LIGHTS\/g[\s\S]*?numLightProbeGrids \);\n/,
+    `\treturn string.replace( /NUM_(SUN_LIGHTS|DIR_LIGHTS|SPOT_LIGHTS|SPOT_LIGHT_MAPS|SPOT_LIGHT_COORDS|RECT_AREA_LIGHTS|POINT_LIGHTS|HEMI_LIGHTS|SUN_LIGHT_SHADOWS|DIR_LIGHT_SHADOWS|SPOT_LIGHT_SHADOWS_WITH_MAPS|SPOT_LIGHT_SHADOWS|POINT_LIGHT_SHADOWS|LIGHT_PROBE_GRIDS)/g, ( match, name ) => {
+
+		switch ( name ) {
+
+			case 'SUN_LIGHTS': return parameters.numSunLights;
+			case 'DIR_LIGHTS': return parameters.numDirLights;
+			case 'SPOT_LIGHTS': return parameters.numSpotLights;
+			case 'SPOT_LIGHT_MAPS': return parameters.numSpotLightMaps;
+			case 'SPOT_LIGHT_COORDS': return numSpotLightCoords;
+			case 'RECT_AREA_LIGHTS': return parameters.numRectAreaLights;
+			case 'POINT_LIGHTS': return parameters.numPointLights;
+			case 'HEMI_LIGHTS': return parameters.numHemiLights;
+			case 'SUN_LIGHT_SHADOWS': return parameters.numSunLightShadows;
+			case 'DIR_LIGHT_SHADOWS': return parameters.numDirLightShadows;
+			case 'SPOT_LIGHT_SHADOWS_WITH_MAPS': return parameters.numSpotLightShadowsWithMaps;
+			case 'SPOT_LIGHT_SHADOWS': return parameters.numSpotLightShadows;
+			case 'POINT_LIGHT_SHADOWS': return parameters.numPointLightShadows;
+			default: return parameters.numLightProbeGrids;
+
+		}
+
+	} );
+`, 1, "replaceLightNums: one pass"],
   ...["Geometry", "InstancedMesh", "Texture", "RenderTarget", "UniformsGroups"].map(kind => {
     const name = "on" + kind + "Dispose", gl = /Texture|RenderTarget/.test(kind) ? "_gl" : "gl";
     return ["build/three.module.js", "function " + name + "( event ) {",
@@ -919,7 +957,7 @@ function applyPatches(file, text) {
       const g = new RegExp(find.source, "g");
       const n = (text.match(g) || []).length;
       if (n !== want) throw new Error(`patch "${why}" expected ${want} match(es) in ${f}, found ${n}`);
-      text = text.replace(g, () => repl);
+      text = text.replace(g, typeof repl === "function" ? repl : () => repl);
       continue;
     }
     const n = text.split(find).length - 1;
