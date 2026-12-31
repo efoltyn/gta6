@@ -775,17 +775,31 @@
   function lifted(leg, st, side) {
     const foot = leg.userData.foot, d = foot.userData.dims, low = leg.userData.lower, sp = low.userData.limb, G = geometry(st.id, 1, side), sx = Math.abs(low.scale.x) || 1, sz = Math.abs(low.scale.z) || 1;
     const key = [st.id, G.photo ? 1 : 0, side, String(sp.shape || "").split(",").slice(0, 3).join(","), Math.round(d.H / d.W * 30), Math.round(sp.w / d.W * 30), Math.round(sp.d / d.D * 30), Math.round(sp.len / d.W * 12), Math.round(sx * 25), Math.round(sz * 25)].join("|"); let L = LIFT.get(key); if (L !== undefined) return L;
-    const pts = [], h = [0, 0, 0], y0 = foot.position.y - ANKLE_Y * d.H, z0 = foot.position.z - ANKLE_Z * d.D, up = [0, 0, 0, 0, 0], room = 0.0075;
-    for (let k = -20; k <= 20; k++) for (const r of [1.02, 0.95]) { const al = k * Math.PI / 30; if (!CBZ.humanHemAt(leg, al, h)) return null; pts.push([(h[0] * r * sx) / d.W, (h[1] - y0) / d.H, (h[2] * r * sz - z0) / d.D, Math.abs(al), -9]); }      // (in the shoe's own units)
+    // The two hem samples at each angle are visited for every shoe triangle.
+    // A flat buffer avoids a nested array iterator for each of those passes.
+    const pts = new Float64Array(41 * 2 * 5), h = [0, 0, 0], y0 = foot.position.y - ANKLE_Y * d.H, z0 = foot.position.z - ANKLE_Z * d.D, up = [0, 0, 0, 0, 0], room = 0.0075;
+    for (let k = -20, j = 0; k <= 20; k++) for (let m = 0; m < 2; m++, j += 5) {
+      const al = k * Math.PI / 30, r = m ? 0.95 : 1.02; if (!CBZ.humanHemAt(leg, al, h)) return null;
+      pts[j] = h[0] * r * sx / d.W; pts[j + 1] = (h[1] - y0) / d.H; pts[j + 2] = (h[2] * r * sz - z0) / d.D;
+      pts[j + 3] = Math.abs(al); pts[j + 4] = -9;
+    }
     for (const g of [G.upper, G.trim]) {
       if (!g || !g.attributes.position) continue; const P = g.attributes.position, X = g.index, n = X ? X.count : P.count;
       for (let i = 0; i < n; i += 3) {
         const a = X ? X.getX(i) : i, b = X ? X.getX(i + 1) : i + 1, c = X ? X.getX(i + 2) : i + 2, ax = P.getX(a), az = P.getZ(a), bx = P.getX(b) - ax, bz = P.getZ(b) - az, cx = P.getX(c) - ax, cz = P.getZ(c) - az, D = bx * cz - bz * cx; if (Math.abs(D) < 1e-9) continue;
         const ay = P.getY(a), by = P.getY(b) - ay, cy = P.getY(c) - ay;
-        for (const q of pts) { const x = q[0] - ax, z = q[2] - az, u = (x * cz - z * cx) / D, v = (bx * z - bz * x) / D; if (u < -0.02 || v < -0.02 || u + v > 1.04) continue; const y = ay + u * by + v * cy; if (y > q[4]) q[4] = y; }
+        for (let j = 0; j < pts.length; j += 5) {
+          const x = pts[j] - ax, z = pts[j + 2] - az, u = (x * cz - z * cx) / D, v = (bx * z - bz * x) / D;
+          if (u < -0.02 || v < -0.02 || u + v > 1.04) continue;
+          const y = ay + u * by + v * cy; if (y > pts[j + 4]) pts[j + 4] = y;
+        }
       }
     }
-    for (const q of pts) { if (q[4] < -8) continue; const need = ((q[4] - q[1]) * d.H + room) / sp.len, at = q[3] * 6 / Math.PI; for (let i = 0; i < 5; i++) if (Math.abs(at - i) < 0.75) up[i] = Math.max(up[i], need); }
+    for (let j = 0; j < pts.length; j += 5) {
+      if (pts[j + 4] < -8) continue;
+      const need = ((pts[j + 4] - pts[j + 1]) * d.H + room) / sp.len, at = pts[j + 3] * 6 / Math.PI;
+      for (let i = 0; i < 5; i++) if (Math.abs(at - i) < 0.75) up[i] = Math.max(up[i], need);
+    }
     L = up.map((v) => Math.min(12, Math.ceil(v * 100))); for (let i = 3; i >= 0; i--) L[i] = Math.max(L[i], L[i + 1] - 1); L = L.some((v) => v > 0) ? L.join(",") : null; LIFT.set(key, L); return L;
   }
   function shin(leg) {

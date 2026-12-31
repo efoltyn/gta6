@@ -459,6 +459,28 @@
   }
   const LIMB_FACE = ["front", "side", "back", "side"];     // quadrant -> clothes atlas column
   const LIMB_GEO = Object.create(null);
+  // All cuts with the same number of rings and columns have one topology.
+  // Faces and horizontal coordinates are also immutable, unlike heights.
+  const LIMB_GRID = new Map();
+  function limbGrid(n, rows) {
+    const key = rows * 8 + n, old = LIMB_GRID.get(key);
+    if (old) return old;
+    const stride = (n + 1) * 4, nv = stride * rows, F = new Uint8Array(nv), Q = new Float32Array(nv);
+    const Index = nv > 65535 ? Uint32Array : Uint16Array;
+    const idx = new Index((rows - 2) * 4 * n * 6);
+    let j = 0;
+    for (let i = 0; i < rows; i++) for (let f = 0; f < 4; f++) for (let k = 0; k <= n; k++) {
+      const c = i * stride + f * (n + 1) + k, b = c + stride;
+      F[c] = f; Q[c] = k / n;
+      if (i === rows - 1 || k === n) continue;
+      // Skip the degenerate half of each quad at the two apexes.
+      if (i < rows - 2) { idx[j++] = b; idx[j++] = b + 1; idx[j++] = c; }
+      if (i > 0) { idx[j++] = b + 1; idx[j++] = c + 1; idx[j++] = c; }
+    }
+    const grid = { F, Q, index: new THREE.BufferAttribute(idx, 1) };
+    LIMB_GRID.set(key, grid);
+    return grid;
+  }
   // section heights of a loft: far, the top, the fullest section and the bottom;
   // near, enough of them to carry the muscles
   function limbTs(sh, lod) {
@@ -542,7 +564,7 @@
     for (let k = 1; k <= nb + 1; k++) ps.push(1 + k / (nb + 1));    // bottom dome: apex last
     const RV = 4 * (n + 1), nv = ps.length * RV;
     const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2);
-    const F = new Uint8Array(nv), Q = new Float32Array(nv);
+    const { F, Q, index } = limbGrid(n, ps.length);
     /* ONE ARM, ONE SKIN CHART. A flat arm segment's canonical v is packed
        into its half of the arm chart (entities/tattoo.js): the upper arm
        into [1 - split, 1] (shoulder at the top), the forearm into
@@ -583,24 +605,14 @@
         }
         const uq = k / n;
         U[o * 2] = (f + uq) / 4; U[o * 2 + 1] = vB + vA * Math.min(1, Math.max(0, 1 + q[1]));
-        F[o] = f; Q[o] = uq;
         o++;
       }
-    }
-    const idx = [];
-    for (let i = 0; i < ps.length - 1; i++) for (let f = 0; f < 4; f++) for (let k = 0; k < n; k++) {
-      const c = i * RV + f * (n + 1) + k, b = c + RV;
-      // (bottom-left, bottom-right, top-left), (bottom-right, top-right, top-left): outward.
-      // The first and last ring are apexes (radius 0), so one half of each of
-      // their quads is degenerate and is not emitted.
-      if (i < ps.length - 2) idx.push(b, b + 1, c);
-      if (i > 0) idx.push(b + 1, c + 1, c);
     }
     g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(P, 3));
     g.setAttribute("normal", new THREE.BufferAttribute(N, 3));
     g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
-    g.setIndex(new THREE.BufferAttribute(nv > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
+    g.setIndex(index);
     {
       // the surface record. The loft's own frame is a unit one, so the crease
       // comes off the muscles' relief (a groove is where it dips), not off the
@@ -8015,11 +8027,24 @@
      again, 40 ms on a phone in the step he first drew. The piece is measured, where it sits on him; the body is what his pieces fill
      together. A cell has the furthest and nearest z, then x, then y, that anything reaches in it. */
   const PIECE_VOLS = new Map(), PIECES_KEPT = 160;
+  // Volume construction is synchronous. Only the output grid survives a
+  // piece. Reuse the transformed corners across garments in a burst of hits.
+  let volScratch = null;
+  function volWork(n) {
+    if (volScratch && volScratch.ix.length >= n) return volScratch;
+    const size = n > 8192 ? n : Math.min(8192, Math.max(512, n, volScratch ? 2 * volScratch.ix.length : 0));
+    const work = { W: new Float64Array(size * 3), ix: new Int32Array(size), iy: new Int32Array(size), used: new Uint8Array(size) };
+    if (size <= 8192) volScratch = work;
+    return work;
+  }
   function pieceVol(geo, M, key) {
     let R = PIECE_VOLS.get(key); if (R) { PIECE_VOLS.delete(key); PIECE_VOLS.set(key, R); return R; }
-    const pos = geo.attributes.position, idx = geo.index ? geo.index.array : null, n = idx ? geo.index.count : pos.count, e = M.elements, nv = pos.count, W = new Float64Array(nv * 3), ix = new Int32Array(nv), iy = new Int32Array(nv);
+    const pos = geo.attributes.position, idx = geo.index ? geo.index.array : null, n = idx ? geo.index.count : pos.count, e = M.elements, nv = pos.count;
+    const A = pos.itemSize === 3 && !pos.normalized && !pos.isInterleavedBufferAttribute && !pos.isFloat16BufferAttribute ? pos.array : null;
+    const { W, ix, iy, used } = volWork(nv); used.fill(0, 0, nv);
     for (let i = 0; i < nv; i++) {
-      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), a = W[i * 3] = e[0] * x + e[4] * y + e[8] * z + e[12], b = W[i * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+      const x = A ? A[3 * i] : pos.getX(i), y = A ? A[3 * i + 1] : pos.getY(i), z = A ? A[3 * i + 2] : pos.getZ(i);
+      const a = W[i * 3] = e[0] * x + e[4] * y + e[8] * z + e[12], b = W[i * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
       W[i * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]; ix[i] = Math.floor(a / BV_X); iy[i] = Math.floor(b / BV_Y);
     }
     let xa = Infinity, xb = -Infinity, ya = Infinity, yb = -Infinity, zf = -Infinity, zb = Infinity;
@@ -8038,7 +8063,14 @@
       const va = idx ? idx[t] : t, vb = idx ? idx[t + 1] : t + 1, vc = idx ? idx[t + 2] : t + 2, a = va * 3, b = vb * 3, c = vc * 3;
       const ax = W[a], ay = W[a + 1], az = W[a + 2], bx = W[b] - ax, by = W[b + 1] - ay, bz = W[b + 2] - az, cx = W[c] - ax, cy = W[c + 1] - ay, cz = W[c + 2] - az, ex = W[b] - W[c], ey = W[b + 1] - W[c + 1], ez = W[b + 2] - W[c + 2];
       const L2 = Math.max(bx * bx + by * by + bz * bz, ex * ex + ey * ey + ez * ez, cx * cx + cy * cy + cz * cz);
-      if (L2 <= 0.0009) { put(ax, ay, az, ix[va] - xa, iy[va] - ya); put(W[b], W[b + 1], W[b + 2], ix[vb] - xa, iy[vb] - ya); put(W[c], W[c + 1], W[c + 2], ix[vc] - xa, iy[vc] - ya); continue; }      // (three centimetres: its corners say it)
+      if (L2 <= 0.0009) {
+        // Small triangles only contribute their corners. An indexed
+        // corner already included in these extrema changes none of them.
+        if (!used[va]) { used[va] = 1; put(ax, ay, az, ix[va] - xa, iy[va] - ya); }
+        if (!used[vb]) { used[vb] = 1; put(W[b], W[b + 1], W[b + 2], ix[vb] - xa, iy[vb] - ya); }
+        if (!used[vc]) { used[vc] = 1; put(W[c], W[c + 1], W[c + 2], ix[vc] - xa, iy[vc] - ya); }
+        continue;
+      }
       const m = Math.min(20, Math.ceil(Math.sqrt(L2) / 0.03));
       for (let i = 0; i <= m; i++) for (let k = 0; k <= m - i; k++) { const u = i / m, v = k / m, x = ax + bx * u + cx * v, y = ay + by * u + cy * v; put(x, y, az + bz * u + cz * v, Math.floor(x / BV_X) - xa, Math.floor(y / BV_Y) - ya); }
     }
@@ -8096,7 +8128,9 @@
     if (V) { BODY_VOLS.delete(key); BODY_VOLS.set(key, V); }
     else {
       const kit = L.filter(function (q) { return q.kit; }), vol = function (q) { return pieceVol(q.geo, q.M, q.key); };
-      const all = volTogether(L.map(vol)), worn = kit.length ? volTogether(kit.map(vol)) : null;
+      const all = volTogether(L.map(vol));
+      // One worn piece already has the complete read-only grid.
+      const worn = kit.length === 1 ? vol(kit[0]) : kit.length ? volTogether(kit.map(vol)) : null;
       V = { D: all.D, x0: all.x0, y0: all.y0, nx: all.nx, ny: all.ny, zf: all.zf, zb: all.zb, id: ++bodyVolIds, kit: worn && worn.nx ? worn : null };
       BODY_VOLS.set(key, V);
       if (BODY_VOLS.size > 48) BODY_VOLS.delete(BODY_VOLS.keys().next().value);

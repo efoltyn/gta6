@@ -590,7 +590,7 @@
       if (truck) CBZ.cityArmored.attacked(truck, R);
     }
     if (R && !m.melee) R._gunfireUntil = (CBZ.now || 0) + 600;
-    if (!m.melee && !m.nl && Array.isArray(m.p) && a.group && CBZ.bodyWound) try { net.woundFrom = m.id; CBZ.bodyWound(a, net.offBody(a, m.p), { cal: m.c, head: !!m.head, wkey: m.k, fromX: fx, fromZ: fz, exact: true }); } catch (e) {} finally { net.woundFrom = 0; }
+    if (!m.melee && !m.nl && Array.isArray(m.p) && a.group && CBZ.bodyWound) try { net.woundFrom = m.id; CBZ.bodyWound(a, net.offBody(a, m.p), { cal: m.c, head: !!m.head, wkey: m.gun || m.k, fromX: fx, fromZ: fz, exact: true }); } catch (e) {} finally { net.woundFrom = 0; }
     if (m.k === "cop") {
       if (CBZ.cityHurtCop) CBZ.cityHurtCop(a, m.dmg, { byPlayer:false, attacker:R, fromX: fx, fromZ: fz, sheet: true });      // (his own machine met the shield)
     } else if (m.nl) {
@@ -933,7 +933,8 @@
     for (const nid of [...pup.peds.keys()]) dropPedPuppet(nid);
     for (const nid of [...pup.cars.keys()]) dropCarPuppet(nid);
     pedInfo.clear(); carInfo.clear(); waiting.clear(); SPARE.length = 0; if (making) { making.job.drop(); making = null; }
-    lastReap = 0;
+    lastReap = resumeUntil = lastArrival = 0; worldClock = null; newest = -Infinity;
+    earlyFalls.clear();
   }
   net.on("_clearPuppets", clearAllPuppets);
   net.on("_offline", clearAllPuppets);
@@ -958,7 +959,7 @@
         else if (!reseat || !CBZ.carOccupancyReseat(C)) awayCar(C);
       }
     }
-    for (const nid of m.gone || []) { waiting.delete(nid); dropPedPuppet(nid); dropCarPuppet(nid); }
+    for (const nid of m.gone || []) { waiting.delete(nid); earlyFalls.delete(nid); dropPedPuppet(nid); dropCarPuppet(nid); }
   });
 
   // all puppets with a live group (alive + dead) for instanced rendering
@@ -980,11 +981,23 @@
   // host ragdolled a ped: launch the same puppet here instead of letting it
   // glide on interp — the kill should look as violent on every screen
   const _rv1 = new THREE.Vector3(), _rv2 = new THREE.Vector3();
+  // Reliable falls can outrun the quick row or the sliced rig builder.
+  // Only replay a recent launch once. The dead row poses older casualties.
+  const earlyFalls = new Map();
   net.onEv("rag", function (m) {
     if (!net.guest() || g.mode !== "city") return;
     const nid = m.nid != null ? m.nid : m.id;
     const P = pup.peds.get(nid);
-    if (!P) return;
+    if (!P) {
+      if (!Number.isSafeInteger(nid) || (m.nid != null && m.id != null && m.id !== net.hostId)) return;
+      earlyFalls.delete(nid);
+      if (earlyFalls.size >= 64) earlyFalls.delete(earlyFalls.keys().next().value);
+      earlyFalls.set(nid, {m, until: performance.now() + 900});
+      return;
+    }
+    playFall(P, m);
+  });
+  function playFall(P, m) {
     P.dead = true;      // the rag ev outruns the snapshot row that flips the flag
     P.netRag = true;    // physics owns the body now — interp lets go
     if (m.at && P.group) { P.group.position.set(m.at[0], m.at[1], m.at[2]); if (m.h != null) P.group.rotation.y = m.h; }
@@ -997,7 +1010,7 @@
       try { ok = !!CBZ.cityRagdoll(P, _rv1, _rv2, m.imp || 0); } catch (e) {}
     }
     if (!ok) P.netRag = false; // no ragdoll took the body — interp + deathPose keep it
-  });
+  }
 
   // A reliable town or teardown can arrive before the guest has a shell.
   // Coalesce by the host ledger key. A later rebuild cancels an unseen hit.
@@ -1127,6 +1140,11 @@
     if (!same(now.l, info.l)) dress(ch, now.l);                          // (he has changed his clothes meanwhile)
     P.group.position.set(r[1], r[7] || 0, r[2]); P.group.rotation.y = r[3] || 0; P._lastSeen = performance.now();
     tell(P, r, r.n);
+    const fall = earlyFalls.get(r[0]);
+    if (fall) {
+      earlyFalls.delete(r[0]);
+      if (P._lastSeen <= fall.until) playFall(P, fall.m);
+    }
   }
   function bringPeople() {
     if (making) {
@@ -1146,40 +1164,71 @@
     } while (waiting.size && CBZ.cardUp && performance.now() - t0 < 1500);
   }
 
-  function eatWorldRows(rows, n, now) {
+  // A world is a sparse delta, so an older datagram can still carry
+  // our newest sample for a different person. Match net.track's clock
+  // reset rule for flags, pending rigs, and absence timers as well.
+  function superseded(prev, n) {
+    return prev && n <= prev.n && n > prev.n - 5000;
+  }
+  function eatWorldRows(rows, n, now, late) {
     for (const r of rows || []) {
       const nid = r[0];
       const P = pup.peds.get(nid);
-      if (!P) { r.n = n; waiting.set(nid, r); continue; }           // (made in the next pictures, the nearest first)
+      if (!P) {
+        const prev = waiting.get(nid);
+        if ((!late || prev) && !superseded(prev, n)) { r.n = n; waiting.set(nid, r); }
+        continue;
+      }
+      if (superseded(P.way.last(), n)) continue;
       P._lastSeen = now;
       tell(P, r, n);
     }
   }
 
-  let worldClock = null, worldOf = 0;
-  net.on("world", function (m) {
+  let worldClock = null, worldOf = 0, newest = -Infinity, lastArrival = 0, resumeUntil = 0;
+  net.on("world", receiveWorld);
+  net.on("_lateWorld", function (m) {
+    // A reliable scope exit may already have removed a missing actor.
+    if (m.t === "world" && worldClock && worldOf === net.hostId) receiveWorld(m, true);
+  });
+  function receiveWorld(m, late) {
     if (!net.guest() || g.mode !== "city") return;
     const now = performance.now();
-    if (!worldClock || worldOf !== net.hostId) { worldClock = net.clock(); worldOf = net.hostId; }      // (another host, another clock)
-    worldClock.heard(m.n);
-    eatWorldRows(m.pd, m.n, now);
-    eatWorldRows(m.cp, m.n, now);
+    if (!worldClock || worldOf !== net.hostId) {
+      if (worldClock) earlyFalls.clear();
+      worldClock = net.clock(); worldOf = net.hostId; newest = -Infinity; lastArrival = resumeUntil = 0;
+    }
+    const fresh = !late && (m.n > newest || m.n <= newest - 5000);
+    if (fresh) {
+      worldClock.heard(m.n); newest = m.n;
+      // A stalled phone resumes with a backlog of disjoint deltas. Give
+      // parked and idle entities one refresh before the absence sweep.
+      // A reliable gone still removes the entity immediately. Frequent
+      // gaps cannot keep extending an existing grace period.
+      if (lastArrival && now - lastArrival > 300 && !resumeUntil) resumeUntil = now + HEAL_MS;
+      lastArrival = now;
+    }
+    eatWorldRows(m.pd, m.n, now, late);
+    eatWorldRows(m.cp, m.n, now, late);
     for (const r of m.cr || []) {
       const nid = r[0];
       let C = pup.cars.get(nid);
       if (!C) {
+        if (late) continue;
         C = adoptCar(nid, r) || makeCarPuppet(nid);
         if (!C) continue;
         if (!C.car) { C.group.position.set(r[1], r[5] || 0, r[2]); C.group.rotation.y = r[3] || 0; C.heading = r[3] || 0; C.v = r[4] || 0; }
         if (carInfo.get(nid)?.b) (C.car||C)._netArmed=true;
         if (C.car && net.dentsOf) net.dentsOf(C, (carInfo.get(nid) || {}).d);      // (another has them with its body: bodyCar)
       }
+      if (superseded(C.way.last(), m.n)) continue;
       C.lastSeen = now;
       C.way.pushScalar(m.n, r[1], r[5] || 0, r[2], r[3], 0, r[4], false);
     }
     // anything the host stopped reporting for a while is gone (despawn/grant)
-    if (now - lastReap > 1000) {
-      lastReap = now;
+    if (fresh && now - lastReap > 1000 && now >= resumeUntil) {
+      lastReap = now; resumeUntil = 0;
+      for (const [nid, fall] of earlyFalls) if (now > fall.until) earlyFalls.delete(nid);
       for (const [nid, P] of pup.peds) {
         if (now - (P._lastSeen || (P._lastSeen = now)) > 4000) dropPedPuppet(nid);
       }
@@ -1188,8 +1237,8 @@
       }
     }
     // Only old hosts have one shared case.
-    if (!net.individualHeat) g.wanted = m.w | 0;
-  });
+    if (fresh && !net.individualHeat) g.wanted = m.w | 0;
+  }
 
   // where the host's people and cars are drawn (net.js clock and track)
   if (CBZ.onAlways) CBZ.onAlways(46.3, function (dt) {

@@ -294,7 +294,7 @@
           const others = [];
           players.forEach(function (q) { if (q.id !== p.id) others.push({ id: q.id, name: q.name, role: q.role, look: q.look, body: q.body }); });
           send(p, {
-            t: "welcome", id: p.id, hostId: hostId, feat: FEAT, direct: !!opts.direct, stateBytes: conn.stateBytes || undefined, eventBytes: conn.eventBytes || undefined, rideBytes: conn.rideBytes || undefined, stateGroup: conn.stateGroup || undefined,
+            t: "welcome", id: p.id, hostId: hostId, feat: FEAT, direct: !!opts.direct, stateBytes: conn.stateBytes || undefined, eventBytes: conn.eventBytes || undefined, duelBytes: conn.duelBytes || undefined, rideBytes: conn.rideBytes || undefined, stateGroup: conn.stateGroup || undefined,
             server: {
               name: info.name, motd: info.motd, tags: info.tags,
               maxPlayers: maxPlayers, feat: FEAT,
@@ -331,6 +331,12 @@
             players.forEach(function (q) { if (q !== p && near(p, q)) send(q, m); });
             break;
           case "state":
+            // An idle guest repeats a health change on quick. Drop the
+            // duplicate before updating proximity or fanning out again.
+            if (conn.duelBytes && Number.isFinite(m.n)) {
+              if (m.n <= p.lastState && m.n > p.lastState - 5000) break;
+              p.lastState = m.n;
+            }
             m.id = p.id;
             if (Array.isArray(m.p)) p.at = m.p;
             broadcast(m, p.id);
@@ -576,7 +582,102 @@
     const full = s.slice(1).replace(tokenPattern, code => expansions[code.charCodeAt(0)]);
     return full.length < 900 && full.startsWith("{") ? full : null;
   }
-  function pair(firm, quick, take, canPack, congested) {
+  // Duel v1. The same hit may cross the uplink three times. Send the
+  // integer values and exact hundredths once per copy without JSON keys.
+  // Each signed digit costs one ASCII byte, including over PeerJS. Keep
+  // LF out of the alphabet because it separates a hit from its tracer.
+  const duelZones = ["neck","chest","abdomen","armL","armR","legL","legR"];
+  const duelKeys = new Set(["t","e","zone","to","dmg","head","nl","c","k","p","sh","o","r","d","id","race"]);
+  const flashKeys = new Set(["t","e","flash","l","h","id","race"]);
+  function packDuel(s) {
+    let m;
+    try { m = JSON.parse(s); } catch (_) { return null; }
+    if (!m || m.t !== "ev" || (m.e !== "pvp" && m.e !== "shots")) return null;
+    const shot = m.e === "shots", keys = shot ? flashKeys : duelKeys;
+    for (const k in m) if (!keys.has(k)) return null;
+    let out = "@", ok = true;
+    function put(x, scale = 1) {
+      if (typeof x !== "number") { ok = false; return; }
+      const v = Math.round(x * scale);
+      if (v / scale !== x || Math.abs(v) > 0x3fffffff) { ok = false; return; }
+      let z = (v << 1) ^ (v >> 31);
+      while (z >= 32) { out += String.fromCharCode(64 + (z & 31)); z >>>= 5; }
+      out += String.fromCharCode(32 + z);
+    }
+    function point(p) {
+      if (!Array.isArray(p) || p.length !== 3) { ok = false; return; }
+      for (const v of p) put(v, 100);
+    }
+    const flags = ("id" in m ? 2 : 0) | ("race" in m ? 4 : 0);
+    let gun;
+    if (shot) {
+      if (m.flash !== 1 || !Array.isArray(m.h) || m.h.length || !Array.isArray(m.l) || m.l.length !== 1) return null;
+      const l = m.l[0];
+      if (!Array.isArray(l) || l[0] !== 0 || (l.length !== 12 && l.length !== 13)) return null;
+      gun = l[1];
+      put(flags | 1 | (l.length === 13 ? 8 : 0));
+      for (let i = 2; i < l.length; i++) put(l[i], i < 8 ? 100 : 1);
+    } else {
+      gun = m.k;
+      put(flags | ("p" in m ? 8 : 0) | ("sh" in m ? 16 : 0) | ("o" in m ? 32 : 0) |
+          ("r" in m ? 64 : 0) | ("d" in m ? 128 : 0) | ("zone" in m ? 256 : 0));
+      put(m.to); put(m.dmg); put(m.head); put(m.nl); put(m.c, 100);
+      if ("p" in m) point(m.p);
+      if ("sh" in m) put(m.sh);
+      if ("o" in m) point(m.o);
+      if ("r" in m) put(m.r);
+      if ("d" in m) put(m.d);
+      if ("zone" in m) {
+        const i = duelZones.indexOf(m.zone);
+        if (i < 0) return null;
+        put(i);
+      }
+    }
+    if ("id" in m) put(m.id);
+    if ("race" in m) put(m.race);
+    return ok && typeof gun === "string" && /^[\x20-\x7e]{1,64}$/.test(gun) ? out + gun : null;
+  }
+  function unpackDuel(s) {
+    if (s.length > 200 || s[0] !== "@") return null;
+    let i = 1, ok = true;
+    function get() {
+      let z = 0;
+      for (let shift = 0; shift <= 30 && i < s.length; shift += 5) {
+        const c = s.charCodeAt(i++) - 32;
+        if (c < 0 || c > 63 || (shift === 30 && c > 1)) break;
+        z |= (c & 31) << shift;
+        if (c < 32) return (z >>> 1) ^ -(z & 1);
+      }
+      ok = false; return 0;
+    }
+    function point() { return [get()/100, get()/100, get()/100]; }
+    const f = get(), shot = f & 1;
+    if (!ok || f < 0 || f > (shot ? 15 : 511)) return null;
+    let m;
+    if (shot) {
+      const l = [0, "", ...point(), ...point(), get(), get(), get(), get()];
+      if (f & 8) l.push(get());
+      m = {t:"ev", e:"shots", flash:1, l:[l], h:[]};
+    } else {
+      m = {t:"ev", e:"pvp", to:get(), dmg:get(), head:get(), nl:get(), c:get()/100};
+      if (f & 8) m.p = point();
+      if (f & 16) m.sh = get();
+      if (f & 32) m.o = point();
+      if (f & 64) m.r = get();
+      if (f & 128) m.d = get();
+      if (f & 256) {
+        m.zone = duelZones[get()];
+        if (!m.zone) return null;
+      }
+    }
+    if (f & 2) m.id = get();
+    if (f & 4) m.race = get();
+    const gun = s.slice(i);
+    if (!ok || !/^[\x20-\x7e]{1,64}$/.test(gun)) return null;
+    if (shot) m.l[0][1] = gun; else m.k = gun;
+    return JSON.stringify(m);
+  }
+  function pair(firm, quick, take, canPack, congested, canDuel) {
     let heard = false, n = 0, tries = 0, stopped = false; const got = new Set(), order = [];
     const hello = function () { if (tries++ < 40) quick(heard ? "ok" : "hi"); if (heard || tries >= 40) { clearInterval(timer); } };
     const timer = setInterval(hello, 250); hello();
@@ -593,7 +694,9 @@
       if (i < 2 || i > 18) return;
       const k = s.slice(1, i), id = k[0] === "p" ? Number(k.slice(1)) : 0;
       let body = s.slice(i + 1);
-      if (body[0] === "~") {
+      if (body[0] === "@") {
+        if (!canDuel || !(body = unpackDuel(body))) return;
+      } else if (body[0] === "~") {
         // A quick packet can beat welcome. Local support is enough to
         // decode it, but sending still requires the peer's acknowledgement.
         if (!canPack || !(body = unpackEvent(body))) return;
@@ -647,7 +750,8 @@
         const action = priority(s, small);
         if (action) {
           const join = pending && action === 2 && /"e":"(pvp|hit)"/.test(s);
-          s = "!p" + (++n) + "|" + (small ? packEvent(s) : s);
+          const duel = small && canDuel && canDuel() && (action === 1 || /"e":"pvp"/.test(s)) && packDuel(s);
+          s = "!p" + (++n) + "|" + (duel || (small ? packEvent(s) : s));
           if (join && s.length + pending.length < 900) {
             s += "\n" + pending; pending = null;
           } else if (pending) flush();
@@ -1443,6 +1547,7 @@
     const poses = guest || c.metadata?.stateHistory === 1 ? stateHistory() : null;
     let rides = !guest && c.metadata?.rideBytes === 1;
     let events = !guest && c.metadata?.eventBytes === 1;
+    let duels = events && c.metadata.duelBytes === 1;
     let compact = !guest && c.metadata && c.metadata.stateBytes === 1;
     const binary = !guest && c.metadata && c.metadata.worldBytes === 1;
     const meta = !guest && c.metadata?.metaBytes === 1;
@@ -1495,6 +1600,10 @@
       } catch (_) { /* discardable movement and world snapshots */ }
     }
     function congested() {
+      // Duels never enter queueState (six or more players). Honour the
+      // receiver's delay report there too, skipping only the third copy
+      // of an unpaired tracer. Both hit paths and the hit retry stay live.
+      if (duels && pressure && performance.now() < pressure) return true;
       if ((batchUntil || ramp) && performance.now() < Math.max(batchUntil,ramp)) return true;
       if (busySince < 0 || q.bufferedAmount < 1400) return false;
       const now = performance.now();
@@ -1523,6 +1632,30 @@
       size += 1 + data.length;
       return true;
     }
+    // A stationary victim may send nothing for another 250 ms. Let a
+    // health drop bypass the 9/33 ms movement batch and repeat it once
+    // unless a newer pose superseded it. These are still disposable
+    // snapshots, with the original stamp, never additional damage.
+    const health = new Map();
+    function hurt(data) {
+      const id = (data[2] << 8) | data[3], hp = (data[24] << 8) | data[25];
+      const n = ((data[4] << 24) | (data[5] << 16) | (data[6] << 8) | data[7]) >>> 0;
+      let prior = health.get(id);
+      if (!prior) {
+        if (health.size >= 32) health.clear();
+        health.set(id, {n, hp});
+        return false;
+      }
+      if (n <= prior.n && n > prior.n - 5000) return false;
+      const hit = hp < prior.hp;
+      prior.n = n; prior.hp = hp;
+      if (hit) setTimeout(function () {
+        if (health.get(id) === prior && prior.n === n && q.readyState === "open" && q.bufferedAmount < 1600) {
+          try { q.send(data); } catch (_) {}
+        }
+      }, 32);
+      return hit;
+    }
     const P = pair(function (s) {
       if (meta && G.CBZ.net?.tune?.metaBytes !== false) s = packMeta(s, c.metadata.metaSeed === 1) || s;
       try { c.send(s); } catch (e) {}
@@ -1545,7 +1678,9 @@
             if (cache) cache[key] = data;
           }
         }
-        if (batch && groups && data && data.length <= 255 && !isWorld &&
+        const urgent = duels && data && !isWorld && data.length <= 255 &&
+          G.CBZ.net?.tune?.duelBytes !== false && hurt(data);
+        if (!urgent && batch && groups && data && data.length <= 255 && !isWorld &&
             G.CBZ.net?.tune?.stateGroup !== false && queueState(data, batch)) return true;
         q.send(data || s);
         return true;
@@ -1560,12 +1695,14 @@
           const welcome = JSON.parse(s);
           compact = welcome.stateBytes === 1;
           events = welcome.eventBytes === 1;
+          duels = welcome.duelBytes === 1;
           rides = welcome.rideBytes === 1;
           feedback = welcome.stateGroup === 1;
         } catch (_) {}
       }
       take(s);
-    }, () => events, congested);
+    }, () => events, congested, () => duels && G.CBZ.net?.tune?.duelBytes !== false);
+    if (duels) P.duelBytes = 1;
     if (events) P.eventBytes = 1;
     if (groups) P.stateGroup = 1;
     if (rides && compact) P.rideBytes = 1;
@@ -1654,7 +1791,7 @@
       return P.two() && q && q.readyState === "open" && G.CBZ.netQuick !== false ? q.bufferedAmount : connBytes(c);
     };
     const stop = P.stop;
-    P.stop = function () { queuedWorld = null; pending.length = 0; if (q) q.onopen = q.onmessage = null; stop(); };
+    P.stop = function () { health.clear(); queuedWorld = null; pending.length = 0; if (q) q.onopen = q.onmessage = null; stop(); };
     P.close = function (drain) {
       P.stop();
       const close = function () { try { c.close(); } catch (e) {} };
@@ -1951,7 +2088,7 @@
       const id = G.crypto && G.crypto.randomUUID ? "guest-" + G.crypto.randomUUID() : undefined;
       peer = new Peer(id, peerOpts());
       peer.on("open", function () {
-        const c = peer.connect("cbz-" + code, { reliable: true, metadata: { code: code, worldBytes: worldDecoder ? 1 : 0, worldRows: 1, worldFine: 1, rowHistory: 1, stateHistory: 1, metaSeed: 1, metaBytes: worldDecoder ? 1 : 0, stateBytes: 1, eventBytes: 1, rideBytes: 1, stateGroup: 1 } });
+        const c = peer.connect("cbz-" + code, { reliable: true, metadata: { code: code, worldBytes: worldDecoder ? 1 : 0, worldRows: 1, worldFine: 1, rowHistory: 1, stateHistory: 1, metaSeed: 1, metaBytes: worldDecoder ? 1 : 0, stateBytes: 1, eventBytes: 1, duelBytes: 1, rideBytes: 1, stateGroup: 1 } });
         let w = null;
         c.on("open", function () {
           done();
@@ -2027,7 +2164,7 @@
     ALPHABET: ALPHABET,
   };
 
-  if (typeof module === "object" && module && module.exports) module.exports = Object.assign({ eventBytes: 1, packEvent, unpackEvent, metaBytes: 1, packMeta, unpackMeta, stateHistory, rowHistory, packRows, unpackRows, packWorld, unpackWorld, packState, unpackState, packGroup, unpackGroup, twoLines, shortcuts }, API);
+  if (typeof module === "object" && module && module.exports) module.exports = Object.assign({ duelBytes: 1, packDuel, unpackDuel, eventBytes: 1, packEvent, unpackEvent, metaBytes: 1, packMeta, unpackMeta, stateHistory, rowHistory, packRows, unpackRows, packWorld, unpackWorld, packState, unpackState, packGroup, unpackGroup, twoLines, shortcuts }, API);
   G.CBZ = G.CBZ || {};
   G.CBZ.rooms = API;
 })(typeof globalThis !== "undefined" ? globalThis : this);

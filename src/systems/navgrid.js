@@ -419,13 +419,13 @@
 
   // ---- 2. QUERIES --------------------------------------------------------
   // Off-window is "not our business": the caller keeps whatever it was doing.
-  function standable(x, z) {
-    if (!blocked) return true;
-    const j = ix(x), k = iz(z);
-    if (j < 0 || j >= nx || k < 0 || k >= nz) return true;
+  function cellBlocked(j, k) {
+    if (j < 0 || j >= nx || k < 0 || k >= nz) return false;
     const id = k * nx + j;
-    if (blocked[id]) return false;
-    return !(dgrid && dgrid[id]) || doorOk(dgrid[id]);
+    return blocked[id] || (dgrid && dgrid[id] && !doorOk(dgrid[id]));
+  }
+  function standable(x, z) {
+    return !blocked || !cellBlocked(ix(x), iz(z));
   }
   function inWindow(x, z) {
     return !!blocked && x > oX && x < oX + nx * STEP && z > oZ && z < oZ + nz * STEP;
@@ -451,7 +451,7 @@
     const from = skip > 0 ? Math.ceil((skip / len) * steps) : 0;
     let x = x0 + sx * from, z = z0 + sz * from;
     for (let s = from; s <= steps; s++) {
-      if (!standable(x, z)) return true;
+      if (cellBlocked(ix(x), iz(z))) return true;
       x += sx; z += sz;
     }
     return false;
