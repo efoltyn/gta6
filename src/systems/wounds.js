@@ -6965,9 +6965,10 @@
   /* BLOOD IN CLOTH IS NOT A LAMP. The wet marks are drawn without light (a hole takes none), and as they were authored they
      gave off as much as a pale wall in the shade: on a dark suit they were red paint. As dark as the day round them. */
   const WET = [MAT_TORN, MAT_EXIT].map(function (m) { return { m: m, c: m.color.clone() }; }); let wetK = 1;
+  function bright(c) { return c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722; }
   function wetLight() {
-    const h = CBZ.hemi, s = CBZ.sun; if (!h || !s) return; const y = function (c) { return c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722; };
-    const k = Math.max(0.16, Math.min(0.5, 0.5 * (h.intensity * y(h.color) * 0.7 + s.intensity * y(s.color) * 0.28) / 0.65));
+    const h = CBZ.hemi, s = CBZ.sun; if (!h || !s) return;
+    const k = Math.max(0.16, Math.min(0.5, 0.5 * (h.intensity * bright(h.color) * 0.7 + s.intensity * bright(s.color) * 0.28) / 0.65));
     if (Math.abs(k - wetK) < 0.02) return; wetK = k; for (const q of WET) q.m.color.copy(q.c).multiplyScalar(k);
   }
   CBZ.onAlways(9, function (dt) {

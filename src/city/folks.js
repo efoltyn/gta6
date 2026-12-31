@@ -131,7 +131,7 @@
     return REG;
   }
   const rowAwake = function (x) { return RS().alive(x.h, x.i) && !RS().at(x.h, x.i).bed; }, num = function (id) { return /^r:/.test(id) ? h32(id.slice(2)) & 0xffffff : null; }, byNum = function (n) { list(); return NUM.get(n) || null; };
-  const rowOf = function (id) { const a = of(id); return { k: id, s: a.s, n: a.s & 0xffffff, t: a.tn || a.town || "", h: a.h || null, i: a.i, a: a }; };
+  const ROW = new WeakMap(), rowOf = function (id) { const a = of(id); let r = ROW.get(a); if (!r || r.k !== id) ROW.set(a, r = { k: id, s: a.s, n: a.s & 0xffffff, t: a.tn || a.town || "", h: a.h || null, i: a.i, a: a }); return r; };
   // how many know somebody: a few in every town are the ones everybody follows
   const fame = function (s) { const u = (s >>> 7) % 1000 / 1000; return u > 0.985 ? 9 : u > 0.93 ? 3 : 0.5 + u; };
   function chance(x, b, bt) {
@@ -139,7 +139,8 @@
     const home = x.t && x.t === bt; if (k === "police") return home ? 0.22 : 0.002; if (k === "ruler") { if (home) return 0.38; const c = b.cid || (b.cid = b.a.cid); return b.of.get(x.t) === c ? 0.38 : 0.03; } if (k === "crew") return 0.02;
     if (k === "shop") return home ? Math.min(0.5, 40 / (POP.get(bt) || 40)) * 0.5 : 0.0005; if (x.h && b.h && x.h === b.h) return 0.94; if (b.a.home && x.h && hyp(x.h.x - b.a.home.x, x.h.z - b.a.home.z) < 45) return 0.3; return home ? Math.min(0.45, 16 / (POP.get(bt) || 60)) * fame(b.s) : 0.0004 * fame(b.s);
   }
-  const TOF = new Map(); function towns(b) { if (b.of) return b; if (b.a.kind !== "ruler") { b.of = TOF; return b; } const m = new Map(), f = FR(); if (f && f.realm) f.places.forEach(function (p, i) { m.set(p[0], f.realm.id(f.realm.head ? f.realm.head(i) : i)); }); b.of = m; return b; }
+  // (a ruler's towns, and who has them: looked up again every few seconds, as landT is)
+  function towns(b) { if (b.a.kind !== "ruler") return b; const c = Math.floor((CBZ.now || 0) / 4000); if (b.of && b.at === c) return b; const m = new Map(), f = FR(); if (f && f.realm) f.places.forEach(function (p, i) { m.set(p[0], f.realm.id(f.realm.head ? f.realm.head(i) : i)); }); b.of = m; b.at = c; return b; }
   // (of old: what somebody has done since is in the feed's own book, city/holler.js)
   function follows(x, id) { list(); const b = towns(rowOf(id)), q = typeof x === "string" ? rowOf(x) : x; if (q.k === id) return false; return mix(q.s, b.s | 0) < chance(q, b, b.t); }
   const FANS = new Map();

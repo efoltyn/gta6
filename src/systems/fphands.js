@@ -206,8 +206,8 @@
   }
   // the axis of what a hand is closed round, hand frame (right hand)
   function gripCentre(p, out) {
-    const pose = resolvePose(p), c = pose.centre || [-0.006, -(PALM.th * 0.5 + (pose.wrap || 0.02)), FINGERS[1].z + 0.012];
-    return (out || new THREE.Vector3()).set(c[0], c[1], c[2]);
+    const pose = resolvePose(p), c = pose.centre; out = out || new THREE.Vector3();
+    return c ? out.set(c[0], c[1], c[2]) : out.set(-0.006, -(PALM.th * 0.5 + (pose.wrap || 0.02)), FINGERS[1].z + 0.012);
   }
   /* WHERE A POSED HAND TOUCHES THE WORLD (hand frame, right hand, metres at
      size 1; mirror x for the left). One table for every contact the body
