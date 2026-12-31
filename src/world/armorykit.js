@@ -192,15 +192,16 @@
     }
     return out;
   }
-  // the carrier a loadout wears, in the standing frame
-  function carrier(spec) {
-    const R = ref();
+  // the carrier a loadout wears, in the standing frame (carrierSteps: with pauses, for whoever builds a room in turns)
+  function carrier(spec) { const it = carrierSteps(spec); let r; do r = it.next(); while (!r.done); return r.value; }
+  function* carrierSteps(spec) {
+    const R = ref(); yield;
     if (!R) return null;
     const key = "c|" + spec.loadout + "|" + (spec.nation || "");
     if (R.gear[key] !== undefined) return R.gear[key];
     let out = null;
     try {
-      const K = CBZ.combatKit.wear(R.ch, { loadout: spec.loadout, nation: spec.nation });
+      const K = yield* CBZ.combatKit.wearSteps(R.ch, { loadout: spec.loadout, nation: spec.nation });
       R.ch.group.updateMatrixWorld(true);
       if (K && K.carrier) {
         out = harvestMeshes([K.carrier])[0] || null;
@@ -498,7 +499,7 @@
     bin: function () { return new Bin(); },
     Pen: Pen, vc: vc, yawM: yawM, vcMat: vcMat,
     ref: ref, carrier: carrier, lid: lid,
-    mannequin: mannequin, hungCarrier: hungCarrier, helmet: helmet,
+    mannequin: mannequin, carrierSteps: carrierSteps, hungCarrier: hungCarrier, helmet: helmet,
     shieldRack: shieldRack,
     ammoCan: ammoCan, shelving: shelving, lockers: lockers,
   };
