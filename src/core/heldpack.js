@@ -309,6 +309,15 @@
   }
   const tick = () => (CBZ.gpuOnlyStats ? CBZ.gpuOnlyStats.tick : 0);
 
+  // the array that lies under `key` for all to see, or null: a packed one is not opened by asking.
+  // (every array of the world is asked every few seconds: a descriptor for each was a megabyte a second)
+  const getterOf = Object.prototype.__lookupGetter__;
+  function bare(h, key) {
+    const get = getterOf.call(h, key);
+    if (get === undefined) return h[key] || null;
+    return CBZ.arrayDescriptor && key === "array" && get === CBZ.arrayDoor.get && !h._cbzHeld && !h._cbzGO && h._cbzArr || null;
+  }
+
   /* ---- which arrays ------------------------------------------------------------ */
   /* `h` holds one array under `key`: an attribute's `array`, or the 16-bit places of a
      parked wall (core/citystream.js _cbzQ.q). The first time it is met its door is
@@ -317,7 +326,7 @@
     if (h._cbzZ) { if (tick() - h._cbzZ.at > 7200 && h._cbzZ.r.deref()) { open(h); h._cbzNoPack = true; S.inHand++; } return; }
     if (h._cbzNoPack || h._cbzFresh || (h._cbzPkIndex && !h._cbzHeld)) return;
     if (!h._cbzGO && !h._cbzHeld) {
-      const d = (CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(h, key), a = d && !d.get ? d.value : null;
+      const a = bare(h, key);
       if (a && a.byteLength >= MIN) hang(h, key);
       return;
     }
@@ -363,8 +372,8 @@
     // live use, including hidden rigs and houses behind the camera.
     if (live && h._cbzOn) h._cbzOn.liveTurn = turn;
     if (h._cbzTurn === turn) return; h._cbzTurn = turn;
-    const Q = h._cbzQ, d = h._cbzGO || h._cbzHeld || h._cbzPkIndex ? null : (CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(h, "array");
-    const a = h._cbzPkIndex && !h._cbzHeld ? h._cbzPkArr : d ? d.value : h._cbzArr;
+    const Q = h._cbzQ;
+    const a = h._cbzPkIndex && !h._cbzHeld ? h._cbzPkArr : h._cbzGO || h._cbzHeld || h._cbzPkIndex ? h._cbzArr : bare(h, "array");
     if (a) h._cbzBytes = a.byteLength;
     if (h._cbzZ) { sum.raw += h._cbzZ.n * h._cbzZ.T.BYTES_PER_ELEMENT; sum.z += h._cbzZ.z; }
     sum.js += a ? a.byteLength : h._cbzZ ? h._cbzZ.z : Q ? (Q._cbzZ ? (sum.raw += h.count * 6, sum.z += Q._cbzZ.z, Q._cbzZ.z) : h.count * 6) : 0;
