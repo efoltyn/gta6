@@ -2752,7 +2752,7 @@
      city/interior_programs.js's own, each given its room instead of the
      plate; only the walls and doors are drawn here. buildings.js asks before
      it dresses a bank's upper storey; false = it keeps its own dresser. */
-  CBZ.bankUpperFloor = function (b, k, n) {
+  CBZ.bankUpperFloor = CBZ.steps(function* (b, k, n) {
     if (k !== 1 || !b || !CBZ.interiorProgram || typeof b.lbox !== "function") return false;
     let P = null;
     try { P = CBZ.bankPlan(b); } catch (e) { P = null; }
@@ -2823,24 +2823,25 @@
     try { if (CBZ.interiorBounded) CBZ.interiorBounded(b, draw, "bank-upper"); else draw(); } catch (e) { return false; }
     const room = function (d0, d1, u0, u1) { const r = P.rect(d0, d1, P.L(u0), P.L(u1)); r.y = y; return r; };
     const doorOf = function (dd, du, out) { const p = P.at(dd, P.L(du)); return { x: p.x, z: p.z, nx: out ? -P.inx : P.inx, nz: out ? -P.inz : P.inz }; };
-    const run = function (name, r, door) {
-      try { return CBZ.interiorProgram(name, r, { b: b, opts: { door: door } }); } catch (e) { return null; }
+    // (a room at a time where the floor is dressed while one plays: 60 ms in one step)
+    const run = function* (name, r, door) {
+      yield; try { return yield* CBZ.interiorProgramSteps(name, r, { b: b, opts: { door: door } }); } catch (e) { return null; }
     };
     // the open office: the far side of the floor, front to the back rooms
-    run("deskfarm", room(P.wt, dW - T / 2, -P.hT, uR0 - T / 2), b.localDoor || null);
+    yield* run("deskfarm", room(P.wt, dW - T / 2, -P.hT, uR0 - T / 2), b.localDoor || null);
     // the landing between the lift, the stair and the records room: the same floor, nothing on it
     if (CBZ.interiorShell) { try { CBZ.interiorShell(room(hasRec ? dR + T / 2 : P.wt, dW - T / 2, uR0 - T / 2, P.hT), { b: b }, false); } catch (e) {} }
-    if (hasRec) run("storage", room(P.wt, dR - T / 2, uR0 + T / 2, P.hT), doorOf(dR, recU, true));
-    run("breakroom", room(dW + T / 2, back, uB0, uB1), doorOf(dW, doorsU[0]));
-    run("meeting", room(dW + T / 2, back, uM0, uM1), doorOf(dW, doorsU[1]));
-    run("securityroom", room(dW + T / 2, back, uS0, uS1), doorOf(dW, doorsU[2]));
+    if (hasRec) yield* run("storage", room(P.wt, dR - T / 2, uR0 + T / 2, P.hT), doorOf(dR, recU, true));
+    yield* run("breakroom", room(dW + T / 2, back, uB0, uB1), doorOf(dW, doorsU[0]));
+    yield* run("meeting", room(dW + T / 2, back, uM0, uM1), doorOf(dW, doorsU[1]));
+    yield* run("securityroom", room(dW + T / 2, back, uS0, uS1), doorOf(dW, doorsU[2]));
     // the storey's finish (city/downtown_rooms.js "bankupper": the ceiling,
     // the carpet, the lights). Declared last, so it is what the fit-out
     // builds: the floor used to end up named after its last room, which no
     // fit-out is written for, and stood under the bare slab.
     if (CBZ.fitoutDeclare) { try { CBZ.fitoutDeclare(b, y, "bankupper", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, k) : null, { floor: k }); } catch (e) {} }
     return true;
-  };
+  });
 
   // (vaultSteps: the same with pauses, for a town bank that is dressed while one plays: an eighth of a second in one step)
   const wholly = (it) => { let r; while (!(r = it.next()).done); return r.value; };

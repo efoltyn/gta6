@@ -625,7 +625,7 @@
   // a 48x48 obstacle-aware 2D escape flow-field around nearby building shells
   // off the main thread and transfers the Float32Array back zero-copy.
   const FLOW_N = 48, FLOW_CELL = 5.0; // 240 m x 240 m field around blast
-  let _flowWorker = null, _flowWorkerFailed = false;
+  let _flowWorker = null, _flowWorkerFailed = false, _flowRest = 0;
   let _flowVec = null, _flowX0 = 0, _flowZ0 = 0, _flowExp = 0, _flowSeq = 0;
   function ensureFlowWorker() {
     if (_flowWorker || _flowWorkerFailed || typeof Worker !== "function" || typeof Blob !== "function" || typeof URL === "undefined") return _flowWorker;
@@ -668,6 +668,8 @@
       _flowWorker = new Worker(url);
       _flowWorker.onmessage = function (ev) {
         const m = ev && ev.data;
+        clearTimeout(_flowRest);
+        _flowRest = setTimeout(function () { if (_flowWorker) { _flowWorker.terminate(); _flowWorker = null; } }, 15000);
         if (!m || m.seq !== _flowSeq || !m.vec) return;
         _flowVec = m.vec; _flowX0 = m.x0; _flowZ0 = m.z0;
       };
@@ -695,6 +697,7 @@
     const blds = new Float32Array(tmp);
     const seq = ++_flowSeq;
     _flowExp = CLOCK + Math.max(8, secs || 10);
+    clearTimeout(_flowRest);
     w.postMessage({ seq: seq, n: FLOW_N, cell: FLOW_CELL, x0: x0, z0: z0, fx: fx, fz: fz, blds: blds }, [blds.buffer]);
   }
   const _flOut = [0, 0];

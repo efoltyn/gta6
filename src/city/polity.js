@@ -311,6 +311,20 @@
     for (const id in records) if (records[id].kind === kind) out.push(records[id]);
     return out;
   }
+  // the highest seat a person holds; the last one made, of two alike
+  const LADDER = ["city", "state", "federal", "senate", "country"];
+  let everyRecord = null;
+  function heldBy(sid) {
+    const all = everyRecord || (everyRecord = Object.values(records));
+    let best = null, top = 0;
+    for (let i = 0; i < all.length; i++) {
+      const r = all[i];
+      if (!r.office || r.office.holder !== sid) continue;
+      const k = LADDER.indexOf(r.kind);
+      if (k >= top) { best = r; top = k; }
+    }
+    return best;
+  }
   function stateOf(id) {
     let r = get(id);
     while (r && r.kind !== "state") r = r.parent ? get(r.parent) : null;
@@ -326,7 +340,7 @@
   const CHUNK = 16;
   let ofCache = new Map();
   let locatableCache = null; // lazily built list of {kind:city|federal} records
-  function invalidateCache() { ofCache.clear(); locatableCache = null; }
+  function invalidateCache() { ofCache.clear(); locatableCache = everyRecord = null; }
   function locatable() {
     if (locatableCache) return locatableCache;
     const out = [];
@@ -337,7 +351,7 @@
     locatableCache = out;
     return out;
   }
-  function chunkKey(x, z) { return Math.floor(x / CHUNK) + "_" + Math.floor(z / CHUNK); }
+  function chunkKey(x, z) { return Math.floor(x / CHUNK) * 131072 + Math.floor(z / CHUNK); }
   function of(x, z) {
     const key = chunkKey(x, z);
     if (ofCache.has(key)) return ofCache.get(key);
@@ -578,7 +592,7 @@
   buildRecords(); // boot-time build so CBZ.polity.of/get/etc. work immediately
 
   CBZ.polity = {
-    of: of, stateOf: stateOf, countryOf: countryOf, get: get, list: list,
+    of: of, stateOf: stateOf, countryOf: countryOf, get: get, list: list, heldBy: heldBy,
     registerCity: registerCity, registerState: registerState, registerCountry: registerCountry,
     serialize: serialize, apply: apply, reset: reset,
     officeSids, savedOfficer: sid => savedOfficers[sid],

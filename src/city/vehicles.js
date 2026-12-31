@@ -2006,10 +2006,10 @@
   // Vehicles that MUST NEVER be populated by random civilian street peds.
   // Checked by both runtime flags and model/style metadata (since addOccupants
   // runs inside cityMakeCar before callers attach _swatVan / _patrolCar / etc.).
-  function occServiceRole(c) {
+  function occServiceRole(c, body) {          // (body: the look he will have, for a car that has none yet)
     if (!c) return null;
-    const m = c.model || {};
-    const ds = m.detailStyle || (c.group && c.group.userData && c.group.userData.carStyle) || "";
+    const m = c.model || {}, grp = body || c.group;
+    const ds = m.detailStyle || (grp && grp.userData && grp.userData.carStyle) || "";
     if (c._swatVan || ds === "bearcat" || m.livery === "swat") return "swat";
     if (c._patrolCar || c._cruiser || c._rbBar || m.livery === "police" ||
         ds === "interceptor" || ds === "pursuit") return "police";
@@ -2020,10 +2020,10 @@
     return null;
   }
   CBZ.carServiceRole = occServiceRole;   // police.js: is this car a police unit
-  function occVisualHint(c) {
+  function occVisualHint(c, body) {
     if (!c) return null;
-    const m = c.model || {};
-    const ds = m.detailStyle || (c.group && c.group.userData && c.group.userData.carStyle) || "";
+    const m = c.model || {}, grp = body || c.group;
+    const ds = m.detailStyle || (grp && grp.userData && grp.userData.carStyle) || "";
     if (m.livery === "taxi" || m.designStyle === "cab") return "taxi";
     if (ds === "semi" || ds === "tanker" || ds === "van") return "trucker";
     return null;
@@ -2095,7 +2095,7 @@
   // Build a smoothly contoured seated human (real character.js head/hair/face
   // + headwear + sculpted anatomical torso/collar/outerwear/seatbelt +
   // separated legs + articulated driving/passenger arms & curled hands).
-  function occGeo(variant, role, isDriver, seatSide, hint) {
+  function occGeo(variant, role, isDriver, seatSide, hint, only) {      // (only: the body if it is made, else its name)
     if (CBZ.stickLook && CBZ.stickSeatedGeo) return CBZ.stickSeatedGeo(variant);   // STICK CITY: a seated stickman (entities/stickman.js)
     const isDrv = isDriver !== false;
     const side = seatSide < 0 ? -1 : 1;
@@ -2106,7 +2106,7 @@
     const poseTag = isDrv ? ("D" + (idx % 3)) : (side > 0 ? "PL" : "PR");
     const key = (svcList ? role : (hintList ? hint : "civ")) + ":" + idx + ":" + poseTag;
     let geo = OCC_GEOS.get(key);
-    if (geo) return geo;
+    if (geo || only) return geo || key;
 
     const prof = list[idx];
     const fem = prof.f === "f";
@@ -2617,11 +2617,10 @@
     return "core";
   }
   function occHour() { return CBZ.cityHour ? CBZ.cityHour() : 12; }
-  function occDecide(c) {
-    // LATCH the origin. A car's crew is decided where it was populated and
-    // travels with it; re-reading c.pos every frame would let the fact wobble.
-    const hx = c.pos.x, hz = c.pos.z;
-    const hour = occHour(), dist = occDistrictAt(c);
+  /* WHO SITS IN IT, of these seats: [seat, h, variant]. The origin is LATCHED: a car's crew is decided where it was populated
+     (or where its bodies were first asked for, crewReady) and travels with it. */
+  function crewOf(c, list) {
+    const at = c._crewAt || (c._crewAt = { x: c.pos.x, z: c.pos.z, hour: occHour(), district: occDistrictAt(c) }), hx = at.x, hz = at.z, hour = at.hour, dist = at.district;
     const rush = (hour >= 7 && hour < 9.5) || (hour >= 16 && hour < 19);
     const night = hour >= 22 || hour < 5.5;
     const outlying = dist === "town" || dist === "island" || dist === "farmland" ||
@@ -2634,10 +2633,7 @@
     if (night) { pFront -= 0.07; pRear -= 0.04; }
     if (outlying) { pRear += 0.05; pFront += 0.03; }
     if (dist === "highway") { pFront += 0.05; pRear += 0.03; }
-    const seats = [];
-    // An empty cabin can be reserved before its model arrives. Keep its
-    // seat geometry for the crew, without first inventing a traffic crew.
-    const list = c._left === "all" ? [] : modelSeats(c) || [];
+    const out = [];
     for (let i = 0; i < list.length; i++) {
       const S = list[i];
       const h = carHash(hx, hz, 601 + i * 7);
@@ -2649,19 +2645,46 @@
       else if (S.row === 0) want = h < (S.side ? pFront : pFront * 0.25);
       else if (S.row === 1) want = h < (S.side < 0 ? pRear : S.side > 0 ? pRear * 0.34 : pRear * 0.15);
       else want = h < pRear * 0.2;                                 // a third row is family day out
-      if (!want) continue;
+      if (want) out.push([S, h, (carHash(hx, hz, 640 + i * 3) * 24) | 0]);
+    }
+    return out;
+  }
+  function occDecide(c) {
+    const seats = [];
+    // An empty cabin can be reserved before its model arrives. Keep its
+    // seat geometry for the crew, without first inventing a traffic crew.
+    for (const [S, h, variant] of crewOf(c, c._left === "all" ? [] : modelSeats(c) || [])) {
       const st = {
         slot: S.id, side: S.side, row: S.row, h: h,
-        variant: (carHash(hx, hz, 640 + i * 3) * 24) | 0,
+        variant: variant,
         blob: null, ped: null, spawned: false, react: null, armed: null,
       };
       if (attachedRider(c, S.id)) continue;
       seats.push(st);
       SEATS().claim(c, S.id, { kind: "npc", ref: null, ambient: st });
     }
-    c.occ = { hx: hx, hz: hz, hour: hour, district: dist, seats: seats, rigs: 0, jacked: false };
+    const at = c._crewAt; c._crewAt = null;
+    c.occ = { hx: at.x, hz: at.z, hour: at.hour, district: at.district, seats: seats, rigs: 0, jacked: false };
     return c.occ;
   }
+  /* THE BODIES IN ITS SEATS ARE MADE BEFORE THE CAR IS, a piece a step: a head of hair pressed under a cap and what else is new of
+     one was 20 to 45 ms in the step the car came. Asked once its look is there (whoever is due anyway does not wait: overdue). */
+  const crewJobs = new Map(), crewSeats = new WeakMap();        // (the seats of a look, on the look itself)
+  function crewReady(c) {
+    if (CBZ.deviceClass !== "phone" || !CBZ.inPieces || !CBZ.charParts || !occWanted(c) || c._left === "all" || CBZ.stickLook) return true;
+    const body = _bodyTpl.get(lookKey(CBZ.cityInferCarStyle(c.model) || "tesla-3", c.model)); if (!body) return true;
+    let as = crewSeats.get(body); if (!as) crewSeats.set(body, as = { group: body, model: c.model });
+    const list = modelSeats(as); if (!list) return true;
+    const role = occServiceRole(c, body), hint = occVisualHint(c, body); let all = true;
+    for (const [S, , variant] of crewOf(c, list)) {
+      const make = (only) => occGeo(variant, role, !!S.isDriver, S.side, hint, only), key = make(true); if (typeof key !== "string") continue;
+      const J = crewJobs.get(key); if (J && J.done) { crewJobs.delete(key); continue; }      // (it threw: the car finds out)
+      if (!J) crewJobs.set(key, CBZ.inPieces(CBZ.charParts(function () { make(); }), { name: "a body in a car", soon: true }));
+      all = false;
+    }
+    return all;
+  }
+  const bodyReady = function (c) { return lookReady(c.model) && crewReady(c); };
   // IS THIS SEAT'S PERSON CARRYING? Decided from the same stable channel, but
   // read LAZILY — gangs.js publishes turf after vehicles.js loads, and a gun in
   // a car is a fact about the neighbourhood, not about the chassis.
@@ -2870,7 +2893,7 @@
   }
   // Only the host promotes a traffic silhouette into a resident. Guests
   // either adopt a parked vehicle or receive a tracked vehicle from scratch.
-  const remoteCabin = c => !!(c._netNid || (c.nid && c.way));
+  const remoteCabin = c => !!(c._netNid || c._netCar);
   // (calm: nobody has touched the car. He is dressed in pieces and stays the painted one behind the glass until he is ready)
   function occPromoteSeat(c, seat, calm) {
     if (seat.ped || !CBZ.npcLife || remoteCabin(c) || attachedRider(c, seat.slot)) return false;
@@ -3684,7 +3707,9 @@
   function lookReady(model, any) {               // (any: on every machine, not only where the catalogue is never warmed)
     if (!any && CBZ.deviceClass !== "phone" || !CBZ.inPieces || !CBZ.cityBuildPlayerCarVisual || !CBZ.cityInferCarStyle) return true;
     const style = CBZ.cityInferCarStyle(model) || "tesla-3", key = lookKey(style, model);
-    if (_bodyTpl.has(key)) { lookJobs.delete(key); return true; }
+    // (who asks still means to have it: a car that stood parked between a hundred metres and sixty had its look made, let go of
+    // after eight seconds as worn by nobody, and made again, all the while you stood there)
+    if (_bodyTpl.has(key)) { lookJobs.delete(key); _lookSeen.set(key, performance.now()); return true; }
     let J = lookJobs.get(key);
     if (J && J.done) { lookJobs.delete(key); if (J.value !== true) return true; J = null; }        // (it threw: the old way finds out. Made and let go of since: again)
     // A template can finish after its car has left the queue. Release
@@ -4080,7 +4105,7 @@
   const DEFER_DIMS = { width: 2, length: 4.6, height: 1.5, wheelbase: 2.7 };
   function materializeCar(c) {
     if (!c._deferred) return;
-    c._deferred = false;
+    c._deferred = false; c._builds = (c._builds | 0) + 1;
     c._shed = false;
     const built = buildCar(c.model, c.group && c.group.userData ? c.group.userData.paintHex : null);
     const grp = c.group;
@@ -4202,7 +4227,7 @@
     this.npcDriver = this.dwell = this.stopT = this.roadRageTarget = this.roadRageT = this.playerHitCD = this._bk = this.dims = this.mass =
     this.repair = this._deferred = this.mods = this._builtN = this._persist = this.engineHp = this.baseV = this.abandoned = this.wreckT =
     this.reckless = this.spin = this.parked = this.turning = this.crumple = this.laneIdx = this.seatOcc = this.destX = this.destZ = this.style =
-    this.occ = this._routeDrive = this._smoking = this._terrY = this._rrDrive = this._parkX = this._terrPitch = this._terrRoll = this._parkZ =
+    this.occ = this._crewAt = this._routeDrive = this._smoking = this._terrY = this._rrDrive = this._parkX = this._terrPitch = this._terrRoll = this._parkZ =
     this._parkH = this._occOwnsDriver = this._drivebyInRange = this._driveby = this._smkT = this._mustTurn = this._occRigged = this._parts =
     this._crewIn = this._roll = this._trafficStep = this._tankHp = this._hullSpec = this._backT = this._playerCarFeel = this._offGround = this._berthId = this._thread =
     this._runaway = this._fluid = this._playerLeft = this._fuel = this._isFuelTanker = this._afterBuild = this._intActive = this._tankLeaks =
@@ -4308,7 +4333,7 @@
       if (model && model.body !== "boat" && model.rarity >= 0.975 && rng() < 0.10) c.mods = { booster: true, factoryBooster: true };
       CBZ.cityCars.push(c);
       if (outOfSlice && !asNote) {
-        CBZ.sliceAt({ minX: x - 4, maxX: x + 4, minZ: z - 4, maxZ: z + 4 }, function () { if (g.state !== "playing" || CBZ.cardUp || lookReady(c.model)) materializeCar(c); else lookWait.push(c); }, { name: "car" });
+        CBZ.sliceAt({ minX: x - 4, maxX: x + 4, minZ: z - 4, maxZ: z + 4 }, function () { if (g.state !== "playing" || CBZ.cardUp || bodyReady(c)) materializeCar(c); else lookWait.push(c); }, { name: "car" });
       } else {
         _phoneDeferred.push(c);
       }
@@ -6891,6 +6916,8 @@
   // adds no updater. A husk only leaves when it is old, out of sight and far
   // enough away that its disappearance cannot be witnessed — with a hard
   // ceiling so a wreck parked in the player's driveway still eventually goes.
+  // one that burnt out in somebody else's hands
+  CBZ.cityCarHusk = function (car) { if (!car || car._husk) return; wakeCar(car); car.dead = car._exploded = true; car._onFire = car._smoking = false; if (!makeHusk(car)) disposeCar(car); };
   const HUSK_SMOULDER = 34;                  // seconds a fresh hulk keeps seeping
   function stepHusk(car, dt) {
     car._huskT = (car._huskT || 0) + dt;
@@ -6997,23 +7024,32 @@
   const _eng = { x: 0, y: 0, z: 0 };
   // run the smoke/fire/explosion lifecycle for ONE car for this frame. Called for
   // the player's car (every frame) and for AI cars (time-sliced in the AI loop).
-  function tickDamageStage(car, dt) {
-    if (car.dead || car._exploded) return;
-    if (car.engineHp == null) return;          // never damaged → nothing to do
-    const visible = car.player || nearCam(car, 95);
+  // the smoke and the flames of a hurt motor, whoever's car it is
+  function smoulder(car, dt) {
+    if (!(car.player || nearCam(car, 95))) return;
     // SMOKING — engine wisps once the motor's hurt
     if (car._smoking || car.engineHp < SMOKE_AT) {
       car._smoking = true;
-      if (visible) {
-        car._smkT = (car._smkT || 0) + dt;
-        const rate = car._onFire ? 0.05 : 0.16;   // fire smokes harder
-        if (car._smkT > rate) {
-          car._smkT = 0;
-          const E = engineAt(car, 0.2);
-          spawnVPart(E.x + (Math.random() - 0.5) * 0.6, E.y, E.z + (Math.random() - 0.5) * 0.6, "smoke");
-        }
+      car._smkT = (car._smkT || 0) + dt;
+      if (car._smkT > (car._onFire ? 0.05 : 0.16)) {     // (fire smokes harder)
+        car._smkT = 0; const E = engineAt(car, 0.2);
+        spawnVPart(E.x + (Math.random() - 0.5) * 0.6, E.y, E.z + (Math.random() - 0.5) * 0.6, "smoke");
       }
     }
+    if (!car._onFire) return;
+    car._fireT = (car._fireT || 0) + dt;
+    if (CBZ.fireNear) { const E = engineAt(car, 0.35); CBZ.fireNear(E.x, E.y, E.z, 1.6 * (0.45 + 0.75 * (CBZ.nightAmount || 0))); }
+    if (car._fireT > 0.06) {
+      car._fireT = 0; const E = engineAt(car, 0.1);
+      spawnVPart(E.x + (Math.random() - 0.5) * 0.7, E.y, E.z + (Math.random() - 0.5) * 0.7, "fire");
+    }
+  }
+  CBZ.cityCarSmoulder = smoulder;
+  function tickDamageStage(car, dt) {
+    if (car.dead || car._exploded) return;
+    if (car.engineHp == null) return;          // never damaged → nothing to do
+    smoulder(car, dt);
+    if (!car._onFire || car._netNid) return;   // (the host's own car: it burns and goes up on his word)
     // ON FIRE — flames off the hood + a ticking burn that finishes the engine,
     // hurts the driver, and finally cooks off into the explosion.
     if (car._onFire) {
@@ -7023,15 +7059,6 @@
       // eventually blows. A crash fire's engine is already gutted, so its cook-off
       // is governed by the (long) fuse alone — not an instantly-zero engineHp.
       if (!car._crashFire) car.engineHp -= 7 * dt;
-      if (visible) {
-        car._fireT = (car._fireT || 0) + dt;
-        if (CBZ.fireNear) { const E = engineAt(car, 0.35); CBZ.fireNear(E.x, E.y, E.z, 1.6 * (0.45 + 0.75 * (CBZ.nightAmount || 0))); }
-        if (car._fireT > 0.06) {
-          car._fireT = 0;
-          const E = engineAt(car, 0.1);
-          spawnVPart(E.x + (Math.random() - 0.5) * 0.7, E.y, E.z + (Math.random() - 0.5) * 0.7, "fire");
-        }
-      }
       // tick damage to whoever's inside while it burns
       if (car.player && canHurtDriver()) {
         car._burnTickCD = (car._burnTickCD || 0) - dt;
@@ -7065,20 +7092,40 @@
   //                              4=rear-left   8=rear-right
   //  (left = the car's local +x side; forward = local +z, like heading math)
   // ============================================================
-  function tireAt(car, p) {
-    if (!p || p.y == null || p.y > 1.1) return 0;          // wheels live below ~1.1u
-    const d = vehicleDims(car);
-    const wb = (d.wheelbase || 2.7) * 0.5, track = (d.width || 2) * 0.5;
-    const h = car.heading || 0;
-    const fx = Math.sin(h), fz = Math.cos(h), sx = Math.cos(h), sz = -Math.sin(h);
-    const rx = p.x - car.pos.x, rz = p.z - car.pos.z;
-    const along = rx * fx + rz * fz, lat = rx * sx + rz * sz;
-    // nearest wheel centre in the car's own frame — generous 0.75u radius so a
-    // round into the arch/fender skirt still counts as a wheel shot.
-    const ca = along > 0 ? wb : -wb, cl = lat > 0 ? track : -track;
-    const da = along - ca, dl = lat - cl;
-    if (da * da + dl * dl > 0.75 * 0.75) return 0;
-    return 1 << ((along > 0 ? 0 : 2) + (lat > 0 ? 0 : 1));
+  /* THE ROUND IS FOLLOWED TO THE WHEEL, in the car's own frame (on any road, up any hill). It is stopped at the box round the car:
+     from the side that is a hand from the rubber, from behind a metre short of it, and with "how near is it to a wheel" a car
+     that was chased could not be shot down onto its rims, while a round through the wing took the tyre with it. `dir`: the way
+     it flies; without one, straight in from the side it met. From in front or behind only the rubber under the bumper shows. */
+  const _tyInv = new THREE.Matrix4(), _tyP = new THREE.Vector3(), _tyD = new THREE.Vector3(), _tyW = new THREE.Vector3(), TYRE_HALF = 0.13;
+  function tireAt(car, p, dir) {
+    const G = car.group; if (!p || p.y == null || !G) return 0;
+    const d = vehicleDims(car), hx = (d.width || 2) * 0.5, hz = (d.length || 4.6) * 0.5;
+    G.updateWorldMatrix(true, false); _tyInv.copy(G.matrixWorld).invert();
+    const P = _tyP.set(p.x, p.y, p.z).applyMatrix4(_tyInv), D = _tyD;
+    if (P.y > 1.6) return 0;
+    if (dir) D.set(dir.x, dir.y, dir.z).transformDirection(_tyInv);
+    else if (hx - Math.abs(P.x) < hz - Math.abs(P.z)) D.set(P.x > 0 ? -1 : 1, 0, 0); else D.set(0, 0, P.z > 0 ? -1 : 1);
+    const ud = G.userData, vis = car._playerCarVisual || (ud && ud.carVisual), list = wheelsSeen(vis);
+    let best = 1e9, bit = 0;
+    const ask = function (x, y, z, r) {
+      const s = x > 0 ? 1 : -1;
+      // its outer wall: met from the side
+      if (D.x * s < -1e-3) {
+        const t = (x + s * TYRE_HALF - P.x) / D.x, u = P.y + D.y * t - y, v = P.z + D.z * t - z;
+        if (t > -0.35 && t < 0.8 && t < best && u * u + v * v <= (r + 0.05) * (r + 0.05)) { best = t; bit = 1 << ((z > 0 ? 0 : 2) + (x > 0 ? 0 : 1)); return; }
+      }
+      // its tread: met from in front or behind, under the bumper
+      const e = D.z > 0 ? -1 : 1; if (Math.abs(D.z) < 0.3 || (P.z - z) * e < 0) return;
+      const t = (z + e * r * 0.8 - P.z) / D.z, u = P.y + D.y * t;
+      if (t > -0.35 && t < 2.6 && t < best && P.y < y * 1.15 && u > -0.05 && u < y * 1.15 && Math.abs(P.x + D.x * t - x) < TYRE_HALF + 0.05) { best = t; bit = 1 << ((z > 0 ? 0 : 2) + (x > 0 ? 0 : 1)); }
+    };
+    for (let i = 0; i < list.length; i++) {
+      const w = list[i], q = w.geometry && w.geometry.parameters; w.updateWorldMatrix(true, false);
+      _tyW.setFromMatrixPosition(w.matrixWorld).applyMatrix4(_tyInv);
+      ask(_tyW.x, _tyW.y, _tyW.z, Math.max(0.24, Math.min(0.9, (q && q.radiusTop) || _tyW.y)));
+    }
+    if (!list.length) for (const x of [1, -1]) for (const z of [1, -1]) ask(x * (hx - TYRE_HALF), 0.36, z * (d.wheelbase || 2.7) * 0.5, 0.36);
+    return bit;
   }
   // body settles toward the dead corner(s) — tiny angles, but at a glance the
   // car reads "sitting wrong" exactly where you shot it.
@@ -7128,10 +7175,10 @@
   CBZ.cityTyresShow = function (car) { applyFlatVisual(car); const L = flatLean(car); if (L && !car.player && car.group) { car.group.rotation.x = L.pitch; car.group.rotation.z = L.roll; } };
   // PUBLIC: a bullet landed at `point` — if that's a wheel, blow the tire.
   // Returns true when the round hit rubber (callers soften engine damage).
-  CBZ.cityCarTireHit = function (car, point) {
+  CBZ.cityCarTireHit = function (car, point, dir) {
     wakeCar(car);
     if (!car || car.dead || !point) return false;
-    const bit = tireAt(car, point);
+    const bit = tireAt(car, point, dir);
     if (!bit) return false;
     if (car._flats == null) car._flats = 0;
     const side = (bit === 1 || bit === 4) ? 1 : -1;
@@ -7194,6 +7241,7 @@
      in it) to be dented, crazed, burnt and thrown away in the next step: ten megabytes of a phone's memory for cars nobody saw. What
      the wave guts is gone; what it does not is hurt on paper, and is dented when it is built. True: it is seen to. */
   CBZ.cityBlastCarUnbuilt = function (car, amount, opts) {
+    if (car && CBZ.netCarNotMine && CBZ.netCarNotMine(car)) return true;
     if (!car || !car._deferred || car.dead || car.player || car.owned || car.stolen || car._playerLeft || car.mods || car.npcDriver || car._raceCar || car._navalMission || car._emergency || car._lockupRec || car._carBomb) return false;
     noteBlast(car, opts && opts.cause, !!(opts && opts.byPlayer));
     car.engineHp = (car.engineHp == null ? 100 : car.engineHp) - amount;
@@ -7204,6 +7252,7 @@
     return true;
   };
   CBZ.cityDamageCar = function (car, amount, opts) {
+    if (car && CBZ.netCarStruck && CBZ.netCarStruck(car, amount, opts)) return;      // (another player's, or the host's: it is his to say what that did, net/netcars.js)
     wakeCar(car);
     if (!car || car.dead) return;
     // a race car's damage is the racing model's (crumple zones, parts off, smoke)
@@ -7220,7 +7269,7 @@
     if (car.engineHp == null) car.engineHp = 100;
     // WHEEL SHOT: the round went into rubber, not the motor — blow that tire
     // and let only a sliver of the energy reach the engine block.
-    const tire = opts.point ? CBZ.cityCarTireHit(car, opts.point) : false;
+    const tire = opts.point ? CBZ.cityCarTireHit(car, opts.point, opts.dir) : false;
     if (tire) amount *= 0.25;
     else if (opts.point && !opts.blast) lampHit(car, opts.point);
     // tracer hits also visibly spark/dent the hull a touch
@@ -7266,6 +7315,7 @@
   // {fuse, fuseOnly, burnsOut, quiet} — so a caller with a reason to pick the
   // beat can, and the 2-argument call every existing site makes is unchanged.
   CBZ.cityCarIgnite = function (car, byPlayer, opts) {
+    if (car && CBZ.netCarNotMine && CBZ.netCarNotMine(car)) return;
     wakeCar(car);
     if (!car || car.dead) return;
     if (car.engineHp == null || car.engineHp > FIRE_AT) car.engineHp = FIRE_AT;
@@ -11631,7 +11681,7 @@
     // (who has got out of it stays out: built again it had a whole new crew, and whose van it was found a
     // stranger at his wheel)
     if (c.occ) { const S = c.occ.seats; c._left = !S.length ? "all" : S.filter(function (q) { return q.gone; }).map(function (q) { return q.slot; }); if (!c._left.length) c._left = null; }
-    c.seatOcc = null; c.occ = null; c._occDriver = null; c._occPass = null; c._occFrame = null;
+    c.seatOcc = null; c.occ = c._crewAt = null; c._occDriver = null; c._occPass = null; c._occFrame = null;
     c._tailMeshes = null; c._tailVisual = null; c._brakeOn = false;
     c._deferred = true; c._shed = true; c._wasShed = true;
     // (its numbers stand on the record; only the metal is laid again, among its other dressing)
@@ -11923,7 +11973,7 @@
       }
       if (nearest) {
         if (!nearest._deferred && !nearest._shed) wakeCar(nearest);
-        else if (lookReady(nearest.model) || dist < 16 * 16 && overdue(nearest)) {
+        else if (bodyReady(nearest) || dist < 16 * 16 && overdue(nearest)) {
           const now = performance.now() / 1000;
           if (!phone || dt <= 0.035 || now - _trafSlowAt >= (dist < 24 * 24 ? 0.10 : TRAFFIC_SLOW_GAP)) {
             wakeCar(nearest);
@@ -11959,7 +12009,7 @@
       const d2 = Math.min(dcx * dcx + dcz * dcz, dpx * dpx + dpz * dpz);
       const dy = Math.abs((c.pos.y || 0) - py);
       // (its look is begun well before the car is due: lookReady)
-      const ship = hullRing(c), ship2 = ship * ship, goes = lead && movingCar(c), ready = d2 < (goes ? ahead2 : Math.max(LOOK_AHEAD2, ship2 * 1.3)) && dy < DY ? lookReady(c.model) : false;
+      const ship = hullRing(c), ship2 = ship * ship, goes = lead && movingCar(c), ready = d2 < (goes ? ahead2 : Math.max(LOOK_AHEAD2, ship2 * 1.3)) && dy < DY ? bodyReady(c) : false;
       if (goes) { _phoneDefCursor++; continue; }          // (the moving ones: below)
       // (Frontier: ten PARKED ones, whatever drives by. Its far form is good to sixty metres, not to twenty-four)
       if (d2 < Math.max(PHONE_DEF_WAKE2, ship2) && dy < DY && (ready || d2 < 12 * 12 && overdue(c)) && (ship2 > 0 || (CBZ.FRONTIER ? active - moving : active) < PHONE_MAX_ACTIVE || (d2 < PHONE_DEF_NEAR2 && dy < 12))) {
@@ -11979,7 +12029,7 @@
     if (builds < maxBuilds || slow) for (let i = 0; i < _phoneDeferred.length; i++) {
       const c = _phoneDeferred[i]; if (!c || c.dead || !c._deferred || !c.group || !c.group.parent || !movingCar(c) || !lead) continue;
       const ax = c.pos.x - camx, az = c.pos.z - camz, bx = c.pos.x - px, bz = c.pos.z - pz, d2 = Math.min(ax * ax + az * az, bx * bx + bz * bz);
-      if (d2 >= bestD2 || d2 >= lead2 || Math.abs((c.pos.y || 0) - py) >= DY || d2 >= due2 && byForm(c) || !(lookReady(c.model) || d2 < 28 * 28 && overdue(c))) continue;
+      if (d2 >= bestD2 || d2 >= lead2 || Math.abs((c.pos.y || 0) - py) >= DY || d2 >= due2 && byForm(c) || !(bodyReady(c) || d2 < 28 * 28 && overdue(c))) continue;
       best = c; bestD2 = d2;
     }
     /* THE BODIES BELONG TO THE NEAREST. Fourteen had theirs until they were two hundred metres past the
@@ -12014,7 +12064,7 @@
     for (let k = Math.min(6, lookWait.length); k > 0 && builds < 1; k--) {      // (one a step, whichever has its look, or is close)
       const c = lookWait.shift(); if (!c || c.dead || !c._deferred || !c.group || !c.group.parent) continue;
       const dx = c.pos.x - camx, dz = c.pos.z - camz;
-      if (lookReady(c.model) || dx * dx + dz * dz < 28 * 28 && overdue(c)) { materializeCar(c); builds++; } else lookWait.push(c);
+      if (bodyReady(c) || dx * dx + dz * dz < 28 * 28 && overdue(c)) { materializeCar(c); builds++; } else lookWait.push(c);
     }
     sleepRing();                        // the fog can change with the quality tier / weather
     // (a heavy frame puts a parked car off, never for good: on a machine whose every frame is heavy none came back)
@@ -12039,7 +12089,7 @@
       const near3 = dx * dx + dy * dy + dz * dz;            // (how far a body of his is drawn is asked last: it asks twelve things of him)
       if (c.dead || !sleepable(c) || (near3 < wakeAt2(c) && near3 < bodyD2(c) * 0.8 && !(highIndoorPhone && c._shed && Math.abs((c.pos.y || 0) - P.pos.y) > 25))) {
         if ((c._shed || c._deferred) && !c.dead && c !== (P && P._vehicle)) {
-          if (builds >= maxBuilds || (!lookReady(c.model) && !(dx * dx + dz * dz <= 28 * 28 && overdue(c)))) { _wakeCursor++; continue; }
+          if (builds >= maxBuilds || (!bodyReady(c) && !(dx * dx + dz * dz <= 28 * 28 && overdue(c)))) { _wakeCursor++; continue; }
           builds++; _wakeLast = nowS;
         }
         wakeCar(c);   // swap-remove: this index now holds another sleeper

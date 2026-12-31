@@ -1277,12 +1277,7 @@
   CBZ.clearCityCops = function () {
     if (STOP.cop) STOP.cop = null;   // tear down any live gun stop first
     for (const c of CBZ.cityCops) {
-      if (c.group && c.group.parent) c.group.parent.remove(c.group);
-      if (c.group) c.group.traverse(function (o) {
-        if (o.isSprite) return;     // sprites share an r128 geometry singleton — never dispose
-        if (o.geometry && !o.geometry._shared && o.geometry.dispose) try { o.geometry.dispose(); } catch (e) {}
-        if (o.material) { const m = o.material; if (Array.isArray(m)) m.forEach((x) => x && !x._shared && x.dispose && x.dispose()); else if (!m._shared && m.dispose) m.dispose(); }
-      });
+      CBZ.cityFreeBody(c);
     }
     for (const c of CBZ.cityCops) LAW.discharge(c);
     LAW.reset();
@@ -1322,14 +1317,7 @@
     LAW.discharge(c);
     if (c._force && !c.dead) forcePool = Math.min(POLICE_FORCE_MAX(), forcePool + 1);
     c.culled = true;
-    if (c.group) {
-      if (c.group.parent) c.group.parent.remove(c.group);
-      c.group.traverse(function (o) {
-        if (o.isSprite) return;
-        if (o.geometry && !o.geometry._shared && o.geometry.dispose) try { o.geometry.dispose(); } catch (e) {}
-        if (o.material) { const m = o.material; if (Array.isArray(m)) m.forEach((x) => x && !x._shared && x.dispose && x.dispose()); else if (!m._shared && m.dispose) m.dispose(); }
-      });
-    }
+    CBZ.cityFreeBody(c);
     return true;
   };
   // the islands: the last island's officers stand down out of sight; Air-1
@@ -4529,7 +4517,7 @@
         // skip it and the finite-force pool is untouched.
         // Degrade-safe: no morgue.js → the exact 8 s cull it always had.
         const mayCull = CBZ.corpseMayReap ? CBZ.corpseMayReap(c) : c.deadT > 8;
-        if (mayCull && !c.culled) { c.culled = true; if (c.group.parent) c.group.parent.remove(c.group); cops.splice(i, 1); }
+        if (mayCull && !c.culled) CBZ.cityDismissCop(c);
         // hold the render LOD on a persisted body exactly like a live one, so
         // a corpse across the map costs no draw call while it waits for EMS.
         else if (!c.culled && c.group) {

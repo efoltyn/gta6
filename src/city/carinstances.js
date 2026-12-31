@@ -354,7 +354,7 @@
   function shapeRoom(n) {
     let at = shapeHole(n); const have = function () { return AT.d ? AT.d.length / 4 : 0; };
     if (at < 0 && AT.end + n > have()) { shapeSweep(1800); at = shapeHole(n); if (at < 0 && have() >= 128 * ROW) { shapeSweep(240); at = shapeHole(n); } if (at < 0 && AT.end + n > ROWS * ROW) { shapeSweep(60); at = shapeHole(n); if (at < 0 && AT.end + n > ROWS * ROW) return -1; } }
-    if (at >= 0) return at; at = AT.end; AT.end += n; if (AT.end > have()) sheetGrow(AT, ROW, Math.min(ROWS, Math.max(32, have() / ROW * 2, Math.ceil(AT.end / ROW))), true); return at;
+    if (at >= 0) return at; at = AT.end; AT.end += n; if (AT.end > have()) sheetGrow(AT, ROW, Math.min(ROWS, Math.max(32, Math.ceil(Math.max(have() / ROW * 1.25, AT.end / ROW) / 8) * 8)), true); return at;
   }
   /* a shape's place in the texture: { at, scale, idx }. null: it does not fit. undefined: not in this frame, too many already */
   function shapeOf(geo, pic) {
@@ -956,10 +956,12 @@
         const it = mergedCarGeo(items, withColors, withSurf); let q; do q = it.next(); while (!q.done); geo = q.value;
       } else {
         let J = mergeJobs.get(ck);
-        if (!J) {
+        if (!J || J.left) {
           if (mergeJobs.size > 40) mergeJobs.forEach(function (j, k) { if (j.done) mergeJobs.delete(k); });
-          mergeJobs.set(ck, J = CBZ.inPieces(mergedCarGeo(items, withColors, withSurf), { name: "far car", later: true }));
+          // (no car has asked for ten seconds: it is gone, and the job held its whole body)
+          const K = J = CBZ.inPieces(mergedCarGeo(items, withColors, withSurf), { name: "far car", later: true, gone: function () { return CBZ.waited() - K.asked > 10000; } }); mergeJobs.set(ck, J);
         }
+        J.asked = CBZ.waited();
         if (!J.done) return undefined;
         mergeJobs.delete(ck); geo = J.value || null;
       }

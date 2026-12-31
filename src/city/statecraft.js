@@ -217,11 +217,6 @@
   //  THE SEAT
   // ============================================================
   function playerSid() { return (CBZ.officials && CBZ.officials.PLAYER_SID) || "player"; }
-  function allRecs() {
-    if (!CBZ.polity || !CBZ.polity.list) return [];
-    return [].concat(CBZ.polity.list("city"), CBZ.polity.list("state"),
-      CBZ.polity.list("federal"), CBZ.polity.list("senate"), CBZ.polity.list("country"));
-  }
   // THE LADDER LIVES IN ONE FILE. officials.js exports titleFor() and that
   // is the one declaration; the hand-typed kind->title branches this file
   // kept "as the degrade fallback" WERE the copy doctrine counts (one of
@@ -231,26 +226,24 @@
     if (CBZ.officials && CBZ.officials.titleFor) { try { const t = CBZ.officials.titleFor(rec); if (t) return t; } catch (e) {} }
     return "Official";
   }
-  /* THE HIGHEST SEAT HE HOLDS. allRecs() lists city -> state -> federal ->
-     country, and this used to hand back the FIRST seat with his name on it:
+  /* THE HIGHEST SEAT HE HOLDS (polity.js heldBy). This used to hand back the
+     FIRST seat with his name on it, city before country:
      a President who also held a city or state seat (a seat kept from an
      earlier life, a deputy chair, a won by-election) answered "city", so
      presidency.js's seat() (country only) said nobody was in the chair. No
      detail, no Executive One, no staff, no salute, while he sat at the
      Resolute desk. The top of the ladder is the answer to "what does he hold". */
+  // A dozen systems ask every frame. The answer is never written to, so the same one is given until something in it changes.
+  let held = null;
   function holds() {
-    if (!CBZ.CONFIG.GOV_OFFICE) return null;
-    const sid = playerSid();
-    const recs = allRecs();
-    for (let i = recs.length - 1; i >= 0; i--) {
-      const rec = recs[i];
-      if (!rec || !rec.office || rec.office.holder !== sid) continue;
-      const S = st();
-      // `id` IS the polity record id — games/government.js compares it
-      // against CBZ.polity.of(x,z).id to decide who chairs a chamber.
-      return { id: rec.id, rec: rec, title: titleOf(rec), kind: rec.kind, sinceDay: S.sinceDay || 0 };
-    }
-    return null;
+    if (!CBZ.CONFIG.GOV_OFFICE || !CBZ.polity || !CBZ.polity.heldBy) return null;
+    const rec = CBZ.polity.heldBy(playerSid());
+    if (!rec) return null;
+    const title = titleOf(rec), sinceDay = st().sinceDay || 0, h = held;
+    if (h && h.rec === rec && h.id === rec.id && h.kind === rec.kind && h.title === title && h.sinceDay === sinceDay) return h;
+    // `id` IS the polity record id — games/government.js compares it
+    // against CBZ.polity.of(x,z).id to decide who chairs a chamber.
+    return held = { id: rec.id, rec: rec, title: title, kind: rec.kind, sinceDay: sinceDay };
   }
   function seatCountry(h) {
     if (!h || !CBZ.polity || !CBZ.polity.countryOf) return null;

@@ -258,6 +258,13 @@
     return rt;
   }
 
+  // The depth is for the baking alone: kept, it was a quarter of a megabyte for every picture of a tree there is.
+  function dropDepth(r, rt) {
+    const p = r.properties.get(rt), gl = r.getContext(); if (!p.__webglDepthbuffer) return;
+    r.setRenderTarget(rt); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, null);
+    gl.deleteRenderbuffer(p.__webglDepthbuffer); p.__webglDepthbuffer = undefined;
+  }
+
   const bakes = new Map();                // key -> rec
   const _v = new THREE.Vector3(), _rt = new THREE.Vector3(), _up = new THREE.Vector3(), _fd = new THREE.Vector3();
   const _Y = new THREE.Vector3(0, 1, 0);
@@ -320,6 +327,7 @@
       for (let m = 0; m < meshes.length; m++) meshes[m].material = normalMats[meshes[m].userData.k];
       r.setRenderTarget(rec.normal);
       r.render(scene, cam);
+      dropDepth(r, rec.albedo); dropDepth(r, rec.normal);
     } catch (e) {
       ok = false;
       console.error("[treelod] impostor bake failed", rec.key, e);

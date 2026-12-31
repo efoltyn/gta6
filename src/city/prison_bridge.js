@@ -39,8 +39,29 @@
     return true;
   }
 
+  /* OUT, AND THE WORLD HE CAME FROM STANDS UP AGAIN: seconds of work, so behind the black and a turn of the
+     page at a time (city/wanted.js blackCut). Till he stands there nothing can reach him, and whatever asks for
+     the way out again (the gate goes on asking) is told he is on it. */
+  let crossing = false;
+  CBZ.cityJailCrossing = function () { return crossing; };
+  function cross(line, isles, land) {
+    crossing = true;
+    g.invuln = Math.max(g.invuln || 0, 4);
+    CBZ.blackCut(line, function* () {
+      try {
+        if (g.mode !== "escape" || g.state !== "playing") return;      // (he left for the menu meanwhile)
+        yield* CBZ.stepped(CBZ.setMode, null, [isles ? "archipelago" : "city"]);
+        if (CBZ.setRole) CBZ.setRole("inmate");
+        yield* CBZ.stepped(CBZ.startRun, null);
+        land();
+      } finally { crossing = false; }
+    }, 900);
+    return true;
+  }
+
   CBZ.cityJailRelease = function (reason) {
     if (!g || g.mode !== "escape") return false;
+    if (crossing) return true;
     if (CBZ.jailHost && CBZ.jailHost.on) return CBZ.jailHost.release(reason, function () { settle(reason); });
     g.jailSentence = 0; g._jailSentenceIn = 0; g._jailBailIn = 0;
     g.escapedConvict = false; g.escapedFromJail = false;
@@ -56,57 +77,45 @@
     }
     const isles = g._arrestFrom === "archipelago";
     g._arrestFrom = null;
-    if (CBZ.setMode) CBZ.setMode(isles ? "archipelago" : "city");
-    if (CBZ.setRole) CBZ.setRole("inmate");
-    if (CBZ.startRun) CBZ.startRun();
-    if (isles) {
+    return cross(reason === "served" ? "Time served." : "", isles, function () {
       if (CBZ.cityEvidenceReturn) CBZ.cityEvidenceReturn();
-      isleStep(false);
-      if (CBZ.cityWantedReset) { try { CBZ.cityWantedReset(); } catch (e) {} }
-      if (CBZ.cityClearConvict) { try { CBZ.cityClearConvict(); } catch (e) {} }
-      if (reason === "served") g.cityOpenCharge = null;
-      else if (reason === "bail") {
-        const cost = g._bailCost | 0;
-        if (cost > 0) g.cash = Math.max(0, (g.cash || 0) - cost);
-        g._bailCost = 0; g._bailCrew = false;
-      }
-      if (CBZ.arrestCount) CBZ.arrestCount("releases");
-      return true;
-    }
-    if (CBZ.cityEvidenceReturn) CBZ.cityEvidenceReturn();
-    const st = CBZ.cityPoliceStation && CBZ.cityPoliceStation();
-    const P = CBZ.player;
-    if (st && P && P.pos) {
-      const d = st.lot && st.lot.building && st.lot.building.door;
-      const nx = d && d.nx != null ? d.nx : 0, nz = d && d.nz != null ? d.nz : 1;
-      const nl = Math.hypot(nx, nz) || 1;
-      P.pos.set(st.x + (nx / nl) * 3.0, 0, st.z + (nz / nl) * 3.0);
-      P.vy = 0; P.grounded = true;
-      if (CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.position.copy(P.pos);
-      if (CBZ.bodyTeleported) { try { CBZ.bodyTeleported(P); } catch (e) {} }
-      if (typeof CBZ.cityFaceOpen === "function") { try { CBZ.cityFaceOpen(P); } catch (e) {} }
-    }
-    settle(reason);
-    return true;
+      if (isles) isleStep(false); else precinctStep();
+      settle(reason, isles);
+    });
   };
 
+  function precinctStep() {
+    const st = CBZ.cityPoliceStation && CBZ.cityPoliceStation();
+    const P = CBZ.player;
+    if (!st || !P || !P.pos) return;
+    const d = st.lot && st.lot.building && st.lot.building.door;
+    const nx = d && d.nx != null ? d.nx : 0, nz = d && d.nz != null ? d.nz : 1;
+    const nl = Math.hypot(nx, nz) || 1;
+    P.pos.set(st.x + (nx / nl) * 3.0, 0, st.z + (nz / nl) * 3.0);
+    P.vy = 0; P.grounded = true;
+    if (CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.position.copy(P.pos);
+    if (CBZ.bodyTeleported) { try { CBZ.bodyTeleported(P); } catch (e) {} }
+    if (typeof CBZ.cityFaceOpen === "function") { try { CBZ.cityFaceOpen(P); } catch (e) {} }
+  }
+
   // clean in the city's books: the manhunt off, the bail paid or the charge closed
-  function settle(reason) {
+  function settle(reason, isles) {
     if (CBZ.cityWantedReset) { try { CBZ.cityWantedReset(); } catch (e) {} }
     if (CBZ.cityClearConvict) { try { CBZ.cityClearConvict(); } catch (e) {} }
     if (CBZ.arrestCount) CBZ.arrestCount("releases");
     if (reason === "bail") {
       const cost = g._bailCost | 0;
       if (cost > 0) g.cash = Math.max(0, (g.cash || 0) - cost);
-      if (g._bailCrew && CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(-4);
+      if (!isles && g._bailCrew && CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(-4);
       g._bailCost = 0; g._bailCrew = false;
-      if (CBZ.cityWorldCommit) { try { CBZ.cityWorldCommit(); } catch (e) {} }
+      if (!isles && CBZ.cityWorldCommit) { try { CBZ.cityWorldCommit(); } catch (e) {} }
     } else if (reason === "served") g.cityOpenCharge = null;
   }
 
   CBZ.cityJailBreakout = function (reason) {
     if (g && CBZ.jailHost && CBZ.jailHost.on) return CBZ.jailHost.out(reason);
     if (!g || g.mode !== "escape" || !g.cityWorld) return false;
+    if (crossing) return true;
     const isles = g._arrestFrom === "archipelago";
     g._arrestFrom = null;
     g.escapedConvict = true;
@@ -114,10 +123,8 @@
     g._cityArrestRun = false;
     g._breakoutJumpsuit = !isles;
     if (CBZ.arrestCount) CBZ.arrestCount("escapes");
-    if (CBZ.setMode) CBZ.setMode(isles ? "archipelago" : "city");
-    if (CBZ.setRole) CBZ.setRole("inmate");
-    if (CBZ.startRun) CBZ.startRun();
-    if (isles) {
+    return cross("", isles, function () {
+      if (!isles) return;
       isleStep(true);
       g.escapedConvict = true; g.escapedFromJail = true;
       const HT = (CBZ.CITY && CBZ.CITY.starHeat) || [0, 300, 650, 1100, 3200, 12000];
@@ -128,7 +135,6 @@
       if (CBZ.cityWardrobeHydrate) { try { CBZ.cityWardrobeHydrate(); } catch (e) {} }
       if (CBZ.cityWearOutfit) { try { CBZ.cityWearOutfit("inmate", { silent: true }); } catch (e) {} }
       if (CBZ.cityHudDirty) CBZ.cityHudDirty();
-    }
-    return true;
+    });
   };
 })();

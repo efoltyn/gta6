@@ -1029,7 +1029,7 @@
       canShow: function (h) { const H = h && h._hold; return !!H && H.phase !== "opening" && H.phase !== "closing" && (!H.spec.allowRamp || H.spec.allowRamp(H.rampWant < .5)); },
       label: function (h) {
         const H = h && h._hold;
-        return H && H.rampWant > 0.5 ? "Raise" : "Lower";
+        return H && H.rampWant > 0.5 ? "Raise ramp" : "Lower ramp";
       },
       enabled: function (h) { const H = h && h._hold; return !!H && H.phase !== "opening" && H.phase !== "closing" && (!H.spec.allowRamp || H.spec.allowRamp(H.rampWant < .5)); },
       onSelect: function (h) { if (h) h.toggleRamp(); },
@@ -1052,7 +1052,9 @@
     const H = CBZ.handVerbs, held = H && H.held ? H.held() : null;
     if (held && held.t && !held.t.dead) return;
     const px = P.pos.x, py = P.pos.y || 0, pz = P.pos.z;
-    let best = null, bd = 4.2, bx = 0, by = 0, bz = 0;
+    let best = null, bd = 1e9, bx = 0, by = 0, bz = 0;
+    // (at the back of it and turned to it, or inside: from the pavement beside a van the word belonged to nothing he could see)
+    const yaw = CBZ.cam ? CBZ.cam.yaw : 0, lx = -Math.sin(yaw), lz = -Math.cos(yaw);
     for (let i = 0; i < holds.length; i++) {
       const h = holds[i];
       if (h.rec?._navalMission || !h.ramp || !h.rig || !h.grp || !h.grp.parent) continue;
@@ -1061,12 +1063,13 @@
       if (Math.abs((w.y || 0) - py) > 3.2) continue;
       let d = Math.hypot(w.x - px, w.z - pz);
       if (containsLocal(h, px, py + 0.9, pz, 0)) d = Math.min(d, 1.2);
+      else if (d > Math.max(2.4, (h.ramp.w || 0) / 2 + 1.4) || (w.x - px) * lx + (w.z - pz) * lz < d * 0.5) continue;
       if (d < bd) { bd = d; best = h; bx = w.x; by = w.y; bz = w.z; }
     }
     if (!best) return;
     pinHold = best.handle;
     _vhPin.x = bx; _vhPin.y = by + 0.9; _vhPin.z = bz;
-    CBZ.prisonPrompt("veh-hold", "@cityVehHoldToggle", best.rampWant > 0.5 ? "Raise" : "Lower", {
+    CBZ.prisonPrompt("veh-hold", "@cityVehHoldToggle", best.rampWant > 0.5 ? "Raise ramp" : "Lower ramp", {
       at: _vhPin, d2: bd * bd * 0.5, key: "e", bind: true, city: true,
     });
   });
@@ -1075,7 +1078,7 @@
     return !!pinHold.toggleRamp();
   };
   (CBZ._prisonPromptSites || (CBZ._prisonPromptSites = [])).push(
-    { id: "veh-hold", act: "@cityVehHoldToggle", was: "van/cargo tailgate lost E whenever a person walked up", now: "Lower / Raise pinned on the ramp sill" }
+    { id: "veh-hold", act: "@cityVehHoldToggle", was: "van/cargo tailgate lost E whenever a person walked up", now: "Lower ramp / Raise ramp, pinned on the sill" }
   );
 
   // ---- the pilot's ramp switch --------------------------------------------

@@ -2473,13 +2473,17 @@
   const HELI = {};                                 // (its liveries' fittings are cut with it: "heli-police" is a type of its own)
   for (const v in HELI_PAINT) HELI["heli-" + v] = function () { return _steps ? heliSteps(v) : drain(heliSteps(v)); };
   const maker = function (id) { return TYPES[id] || HELI[id]; };
+  function keep(id, t) {
+    t.template.traverse(function (o) { if (o.geometry) o.geometry._shared = true; });
+    if (t.meta && t.meta.body) t.meta.body.built();
+    CACHE.set(id, t);
+  }
   function* templateSteps(id) {
     if (CACHE.has(id) || !maker(id)) return;
     const lazyInt = CBZ.deviceClass === "phone", t = yield* partSteps(id, lazyInt ? "ext" : "all", function () { return CACHE.has(id); });
     if (!t || CACHE.has(id)) return;                // (somebody could not wait and made it whole)
     t.hasInt = !lazyInt;
-    t.template.traverse(function (o) { if (o.geometry) o.geometry._shared = true; });
-    CACHE.set(id, t);
+    keep(id, t);
   }
   function* partSteps(id, mode, off) {
     let it = null;
@@ -2513,8 +2517,7 @@
       const lazyInt = CBZ.deviceClass === "phone";
       t = buildTemplate(id, lazyInt ? "ext" : "all");
       t.hasInt = !lazyInt;
-      t.template.traverse(function (o) { if (o.geometry) o.geometry._shared = true; });
-      CACHE.set(id, t);
+      keep(id, t);
     }
     return t;
   }

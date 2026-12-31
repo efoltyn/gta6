@@ -179,7 +179,7 @@
 
   const CAR_PROXY_IN2 = 36 * 36, CAR_PROXY_OUT2 = 30 * 30;
   function dropCar(R) {
-    unseatRemote(R);
+    unseatRemote(R); R.inCar = null;
     if (R._carProxy && R._carProxy._proxy && CBZ.carInstances) CBZ.carInstances.release(R._carProxy);
     R._carProxy = null;
     if (R.carVis && R.carVis.parent) R.carVis.parent.remove(R.carVis);
@@ -215,8 +215,9 @@
   }
 
   CBZ.netRemoteActor = function (id) { return remotes.get(id) || null; };
-  CBZ.netRemoteTargets = function (out) {
-    for (const R of remotes.values()) if (R.group && !R.dead && !R.driving && !R.loading) out.push(R);
+  // (seated: also who sits in a car, where his body is. For a bullet, not for a fist or a door)
+  CBZ.netRemoteTargets = function (out, seated) {
+    for (const R of remotes.values()) if (R.group && !R.dead && !R.loading && (!R.driving || seated && !R.fly && (R._npcAttached || R.inCar))) out.push(R);
     return out;
   };
   // EVERY remote (incl. drivers) — collisions, mow-downs, voice positioning
@@ -350,11 +351,9 @@
     if (R.loading && !m.ld) R.way.clear();                 // (he is in: from here on)
     R.loading = !!m.ld;
     R.clock.heard(m.n);
-    const heard = performance.now();
+    const heard = R.heardAt = performance.now();
     if (!R.measure) R.measure = heard + 700;
     else if (heard > R.measure && !R.loading) { R.measure = heard + 1500 + 700 * net.players.size; net.sendEv({ e: "airtime", to: R.id, d: Math.round(R.clock.baseline()) }); }
-    R._lastFoot = m.p;
-    R._footSpeed = m.s || 0;
     R.way.pushScalar(m.n, m.p[0], m.p[1], m.p[2], m.h || 0, m.s || 0, 0, !!(m.dead || m.ld || m.car || m.fly));
     R.hp = m.hp;
     if (!R.dead && m.dead) R.deadAt = performance.now();
@@ -486,6 +485,7 @@
 
   net.on("leave", function (m) {
     const R = remotes.get(m.id);
+    m.way = R && !R.fly ? R.carWay.last() : null;            // (his car stays where it was: net/networld.js)
     if (R) { dropRig(R); dropCar(R); dropTag(R); remotes.delete(m.id); }
   });
   net.on("_offline", function () {
@@ -694,12 +694,34 @@
     }
   }
 
+  let lookedAt = 0;
+  // (his car goes with him: he is at its wheel)
+  function hideRide(R, away) {
+    if (away && R._carProxy && R._carProxy._proxy && CBZ.carInstances) CBZ.carInstances.release(R._carProxy);
+    R.carVis.visible = !away;
+  }
+  // ms after the last picture: how far each one on foot would have gone in one drawn now (systems/fpsmode.js, a round that lands between two)
+  CBZ.netStrideAhead = function (ms) {
+    for (const R of remotes.values()) {
+      const a = R._strideAhead || (R._strideAhead = new THREE.Vector3()); a.set(0, 0, 0);
+      if (R.driving || !R._walkingFrame || R.netRag || R.lies || R.sb || !R.group) continue;
+      const s = R.way.peek(ms); if (!s) return false;
+      a.set(s.x - R.group.position.x, s.y - R.group.position.y, s.z - R.group.position.z);
+      if (a.lengthSq() > 4) a.set(0, 0, 0);
+    }
+    return true;
+  };
   if (CBZ.onAlways) CBZ.onAlways(46.2, function (dt) {
     if (!net.active || g.mode !== "city" || remotes.size === 0) return;
     airUntil = 0;
     const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
+    const now = performance.now(), slept = now - lookedAt > 1000; lookedAt = now;
     for (const R of remotes.values()) {
       if (!net.players.has(R.id)) continue;
+      // Not a word for half a minute: he stands there no longer (his seat in the room is kept). With his next word he does again.
+      if (slept) R.heardAt = Math.max(R.heardAt, now - 1000);          // (it was I who was away)
+      if (!R.loading && now - R.heardAt > 30000) R.loading = true;
+      if (R.driving && R.carVis && R.gone !== R.loading) hideRide(R, R.gone = R.loading);
       const t = R.clock.time();
       // --- on foot ---
       if (!R.driving) {
@@ -804,19 +826,27 @@
           let cp = R._carProxy;
           if (!cp || cp.group !== R.carVis) {
             if (cp && cp._proxy) CBZ.carInstances?.release(cp);
-            cp = R._carProxy = { group: R.carVis, pos: R.carVis.position, heading: c.h, v: c.v || 0, _proxy: false, _proxyRec: null };
+            const u = R.carVis.userData, m = R.carLook && R.carLook.m;
+            cp = R._carProxy = { group: R.carVis, pos: R.carVis.position, heading: c.h, v: c.v || 0, vx: 0, vz: 0, _proxy: false, _proxyRec: null, _netCar: { c: R.id },
+              model: net.carModelOf ? net.carModelOf(m) : null, color: R.carLook && R.carLook.p, dims: u.vehicleDims, _bk: u.bodyKind, ai: false };
           } else {
             cp.heading = c.h;
             cp.v = c.v || 0;
           }
           const cam = CBZ.camera && CBZ.camera.position;
           if (!bike?.userData.leanRider && !R.carVis.userData.raceDriver) seatRemote(R, cp);
+          // On a motorcycle the machine draws him, and a cabin may have no place for his rig:
+          // a round finds him at the height he sits (systems/fpsmode.js, a rider with no body).
+          if (!R._npcAttached && !R.group) buildRig(R);
+          if (!R._npcAttached) R.group.visible = false;
+          R.inCar = R._npcAttached ? null : cp;
+          if (R.inCar && cp.headY == null) cp.headY = bike?.userData.leanRider ? 1.38 : (R.carVis.userData.vehicleDims?.height || 1.45) * 0.78;
           if (cam && CBZ.carInstances) {
             const dx = c.x - cam.x, dy = c.y - cam.y, dz = c.z - cam.z;
             const d2 = dx * dx + dy * dy + dz * dz;
             if (cp._proxy) {
               if (d2 < CAR_PROXY_OUT2) CBZ.carInstances.release(cp);
-            } else if (d2 > CAR_PROXY_IN2 && (!CBZ.carMoverD2 || d2 < CBZ.carMoverD2())) {
+            } else if (!cp._kept && d2 > CAR_PROXY_IN2 && (!CBZ.carMoverD2 || d2 < CBZ.carMoverD2())) {
               CBZ.carInstances.acquire(cp, true);
             }
           }

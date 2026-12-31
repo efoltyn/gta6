@@ -2657,6 +2657,7 @@
         if (y > top) top = y;
       }
     }
+    near.length = 0;
     return top;
   }
   function capsuleOverlap(chA, chB, freshA, freshB, out) {

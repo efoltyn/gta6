@@ -186,7 +186,7 @@
         placed.push(got); out.push(got); side = -got.side;
       }
     });
-    out.why = why; out.solid = solid;
+    out.why = why;
     return out;
   }
 

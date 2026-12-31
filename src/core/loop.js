@@ -226,7 +226,8 @@
                                 hundred far cars); opts.later: when no other waits (a far car's plainer
                                 body), 2: after those too; among their like the first come first; opts.ms(): how long
                                 it may take in this step, if it knows better (he stands at the
-                                door). -> { done, value, finish() at once, drop() }
+                                door); opts.gone(): nobody needs it any more (true for three
+                                seconds of steps: it leaves the line, J.left). -> { done, value, finish() at once, drop() }
      A throw ends that job and no other. In the menu and on pause nothing is taken up. */
   const piecesQ = [];
   let pieceMax = 0, pieceWho = "";
@@ -236,18 +237,30 @@
   // body/mesh immediately, even if the caller keeps the result handle.
   function retirePiece(J) {
     J.done = true;
-    J.it = J.ms = null;
+    J.it = J.ms = J.gone = null;
     if (piecesQ[0] === J) piecesQ.shift();
     else {
       const i = piecesQ.indexOf(J);
       if (i >= 0) piecesQ.splice(i, 1);
     }
   }
+  /* WHAT NOBODY NEEDS ANY MORE. A phone that is always behind takes up less than comes in: after a quarter of an hour five hundred jobs
+     stood in line, two hundred of them guns for people who had left the world meanwhile, and each held its man whole. Eight are asked a step. */
+  let askAt = 0;
+  function letGo() {
+    for (let n = Math.min(8, piecesQ.length); n > 0 && piecesQ.length; n--) {
+      const J = piecesQ[askAt = (askAt + 1) % piecesQ.length]; if (!J.gone || J.busy) continue;
+      if (!J.gone()) { J.lost = 0; continue; }
+      if (!J.lost) J.lost = waitedMs || 1; else if (waitedMs - J.lost > 3000) { const it = J.it; J.left = true; retirePiece(J); try { it.return(); } catch (e) { console.error("[piece " + J.name + "]", e); } }
+    }
+  }
   CBZ.inPieces = function (it, opts) {
-    const J = { it: it, rank: !opts ? 2 : opts.soon ? 0 : opts.near ? 1 : 2 + (opts.later | 0), name: (opts && opts.name) || "", ms: opts && opts.ms, t: performance.now(), done: false, value: undefined, busy: false,
+    const J = { it: it, rank: !opts ? 2 : opts.soon ? 0 : opts.near ? 1 : 2 + (opts.later | 0), name: (opts && opts.name) || "", ms: opts && opts.ms, gone: opts && opts.gone, lost: 0, left: false, t: performance.now(), done: false, value: undefined, busy: false,
       // (CBZ.hurry: somebody waits for it now; what is only better done beforehand is left out, core/fxwarm.js readySteps)
       finish: function () { const was = CBZ.hurry; CBZ.hurry = true; try { while (!J.done && !J.busy) onePiece(J); } finally { CBZ.hurry = was; } return J.value; },
       drop: function () { if (!J.done) retirePiece(J); },
+      // (as much of it as goes into `ms`, now: he who asks has the time) -> is it done?
+      work: function (ms) { const t = performance.now(); while (!J.done && !J.busy && performance.now() - t < ms) onePiece(J); return J.done; },
       // (it has become pressing: it goes to the head of the line, and is given `ms` of a step; rank -1: before all that is pressing, he is at the door)
       first: function (ms, rank) { if (J.done) return; if (ms) J.ms = function () { return load > 1 ? Math.min(ms, 5) : ms; }; const r = rank || 0; if (J.rank > r) { const i = piecesQ.indexOf(J); J.rank = r; if (i > 0) { piecesQ.splice(i, 1); lineUp(J); } } } };
     lineUp(J);
@@ -271,6 +284,7 @@
   CBZ.waited = function () { return waitedMs; };
   function pieces(frameStart, trail) {
     let traced = null;
+    letGo();
     const t0 = performance.now();
     // Leave time for the draw after a busy multiplayer update. Let one
     // piece run even under sustained pressure so a long queue can drain.
@@ -323,9 +337,10 @@
     else setTimeout(function () { loop(performance.now()); }, 0);
   }
   function loop(t, simOnly) {
-    // Keep input, network connections and game objects intact. No catch-up
-    // simulation or GPU work on an invalid context, including timer ticks.
-    if (CBZ.graphicsSuspended) {
+    // Keep input, network connections and game objects intact. No GPU work
+    // on an invalid context, and no simulation either, unless others are in it.
+    const blind = CBZ.graphicsSuspended;
+    if (blind && !peopled()) {
       last = t; cardFence = null; bridged = 0;
       if (!simOnly) schedule();
       return;
@@ -500,6 +515,7 @@
     if (g.state !== "playing" || fixed) load = stepAvg = heavyT = easyT = 0;
     else weigh(performance.now() - step0, CBZ.wallDt);
     if (simOnly) return;
+    if (blind) { schedule(); return; }
     wait();
     const alwaysEnd = performance.now();
     if (g.state === "playing" && piecesQ.length) pieces(work0, trail);
@@ -593,18 +609,41 @@
   // still arriving. Leave ONE display callback pending and run only bounded
   // simulation steps in the gap. Never issue another draw or count a timer
   // as a presented frame. One timer follows the last completed draw, with
-  // no rearming per frame. Stop after a sustained freeze or when hidden.
+  // no rearming per frame. Stop after a sustained freeze.
   // A/B via ?cfg_NET_STALL_TICKS=0.
   const BRIDGE_MS = 75;
   let bridgeTimer = null, bridgeDue = 0, bridged = 0, beforeGap = 0;
+  function peopled() { const n = CBZ.net; return !!(n && n.active && n.players.size && g.mode === "city"); }
   function canBridge() {
-    if (CBZ.graphicsSuspended) return false;
-    const n = CBZ.net;
-    return n && n.active && n.players && n.players.size && g.mode === "city" && g.state === "playing" &&
-      !CBZ.loopHold && !CBZ.drawHeld && !CBZ.cardUp && !document.hidden &&
+    const out = document.hidden, C = CBZ.CONFIG || {};
+    return (peopled() && g.state === "playing" || out && CBZ.net?.active && g.mode === "city" && (g.state === "playing" || g.state === "paused")) &&
+      !CBZ.loopHold && !CBZ.drawHeld && !CBZ.cardUp &&
       !(CBZ.fixedStep && CBZ.fixedStep.on()) &&
-      !(CBZ.CONFIG && (CBZ.CONFIG.NET_STALL_TICKS === false || CBZ.CONFIG.RENDER_FRAMES === false));
+      C.NET_STALL_TICKS !== false && (out || C.RENDER_FRAMES !== false && !CBZ.graphicsSuspended);
   }
+  /* OUT OF SIGHT (another tab, another window). No display frames come, and a page's own
+     timers fall to one a second; a worker's do not. In a room the others go on living in
+     this world, so its beat keeps it going, without a picture, until the page is seen
+     again. (A locked phone stops all of it: net/net.js "$away".) */
+  let beat = null, turn = 0;
+  const pace = () => !document.hidden ? BRIDGE_MS : peopled() ? 33 : 250;
+  function later(ms) {
+    if (document.hidden && beat === null) {
+      beat = false;
+      try {
+        beat = new Worker(URL.createObjectURL(new Blob(["onmessage=function(e){setTimeout(postMessage,e.data[0],e.data[1])}"], { type: "text/javascript" })));
+        beat.onmessage = function (e) { if (e.data === turn) bridge(); };
+      } catch (e) { beat = false; }
+    }
+    if (document.hidden && beat) { beat.postMessage([ms, ++turn]); return bridgeTimer = -1; }
+    return bridgeTimer = setTimeout(bridge, ms);
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (CBZ.net && CBZ.net.away) CBZ.net.away(document.hidden);
+    if (!document.hidden) return;
+    clearTimeout(bridgeTimer); bridged = 0;
+    bridgeDue = performance.now(); later(0);
+  });
   function bridge() {
     bridgeTimer = null;
     if (!bridgeDue || !canBridge()) return;
@@ -613,18 +652,18 @@
       if (!bridged) beforeGap = last;
       bridged++;
       loop(now, true);
-      if (bridged >= 32 || !canBridge()) return;
-      bridgeDue = performance.now() + BRIDGE_MS;
+      if (bridged >= 32 && !document.hidden || !canBridge()) return;
+      bridgeDue = Math.max(performance.now() + 4, now + pace());
     }
-    bridgeTimer = setTimeout(bridge, Math.max(4, Math.ceil(bridgeDue - performance.now())));
+    later(Math.max(4, Math.ceil(bridgeDue - performance.now())));
   }
   function schedule() {
-    bridgeDue = 0;
+    if (!document.hidden) bridgeDue = 0;
     if (!CBZ.CONFIG || CBZ.CONFIG.RENDER_FRAMES !== false) {
       requestAnimationFrame(loop);
       if (canBridge()) {
         bridgeDue = performance.now() + BRIDGE_MS;
-        if (bridgeTimer === null) bridgeTimer = setTimeout(bridge, BRIDGE_MS);
+        if (bridgeTimer === null) later(BRIDGE_MS);
       }
       return;
     }

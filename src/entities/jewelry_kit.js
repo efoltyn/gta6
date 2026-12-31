@@ -1241,9 +1241,9 @@
      and the player's worn ring (bling.js: setPlayerRing) is put on it at the
      same finger base the body's hand wears it. It draws in the viewmodel's
      order, through its transparent-sorted variant when the hand uses one. */
-  const fpHandsR = [];
+  const fpHandsR = [];                        // (weak: a car's wheel that has gone takes its hands and its cabin with it)
   let _playerRing = null, _fpT = 0;
-  const _fpMats = new Map();
+  const _fpMats = new WeakMap();
   function fpVariant(m) {
     let v = _fpMats.get(m);
     if (!v) {
@@ -1257,8 +1257,8 @@
     return v;
   }
   function noteHand(h) {
-    if (h && h.isMesh && h.userData && h.userData.side > 0 && fpHandsR.indexOf(h) < 0) {
-      fpHandsR.push(h);
+    if (h && h.isMesh && h.userData && h.userData.side > 0 && !fpHandsR.some(function (r) { return r.deref() === h; })) {
+      fpHandsR.push(new WeakRef(h));
       if (fpHandsR.length > 48) fpHandsR.shift();
       if (_playerRing) syncFpRings();
     }
@@ -1280,7 +1280,8 @@
   function syncFpRings() {
     const F = CBZ.fpHands && CBZ.fpHands.FINGERS;
     for (let i = 0; i < fpHandsR.length; i++) {
-      const h = fpHandsR[i], cur = h.userData.jewelRing;
+      const h = fpHandsR[i].deref(); if (!h) { fpHandsR.splice(i--, 1); continue; }
+      const cur = h.userData.jewelRing;
       if (cur && cur.style === _playerRing) {
         if (cur.ro !== (h.renderOrder || 0)) { cur.ro = h.renderOrder || 0; cur.obj.traverse(function (o) { o.renderOrder = cur.ro; }); }
         continue;
@@ -1341,7 +1342,7 @@
       }
     }
     _fpT -= dt;
-    if (_fpT <= 0) { _fpT = 0.5; wrapFpHands(); if (_playerRing || fpHandsR.some(function (h) { return h.userData.jewelRing; })) syncFpRings(); }
+    if (_fpT <= 0) { _fpT = 0.5; wrapFpHands(); if (_playerRing || fpHandsR.some(function (r) { const h = r.deref(); return h && h.userData.jewelRing; })) syncFpRings(); }
     const cam = camPos();
     // ---- LOD (4 Hz is plenty — prevents per-frame traversal of every necklace)
     _jkLodAcc += dt;

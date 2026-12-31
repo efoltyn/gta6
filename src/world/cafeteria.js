@@ -20,13 +20,13 @@
   const CBZ = window.CBZ;
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
-  CBZ.definePrison("world/cafeteria.js", function () {
+  CBZ.definePrison("world/cafeteria.js", function* () {
   const { addBox, roomShell } = CBZ;
   const HALF = Math.PI / 2;
 
   // Walls carry no skin: an untextured prison slab is what world/prisonlook.js
   // paints as running-bond block. The floor is laid by the finish kit below.
-  roomShell({
+  yield; roomShell({
     barredWindows: true,
     x0: -29, x1: -19, z0: 6, z1: 22, h: 6,
     wall: 0x8a929c, floor: null, skin: null,
@@ -1004,11 +1004,11 @@
   const steelSkin = (m, tint) => { if (KIT && m) KIT.skinBox(m, "steel", tint); return m; };
 
   // ---- 1. FINISHES ---------------------------------------------------------
-  PD.floor(-29, -19, 6, 22, "slab", 0x8e9296);
-  PD.floor(WX0, -27.45, WZ0, WZ1, "quarry", 0xffffff, { top: 0.064 });        // servers' side
-  PD.trim({ x0: WX0, x1: WX1, z0: WZ0, z1: WZ1 }, [{ side: "E", a0: 12.3, a1: 15.7 }],
+  yield; PD.floor(-29, -19, 6, 22, "slab", 0x8e9296);
+  yield; PD.floor(WX0, -27.45, WZ0, WZ1, "quarry", 0xffffff, { top: 0.064 });        // servers' side
+  yield; PD.trim({ x0: WX0, x1: WX1, z0: WZ0, z1: WZ1 }, [{ side: "E", a0: 12.3, a1: 15.7 }],
     { dado: 0x6d7784, dadoH: 1.25, base: 0x2b2d30 });
-  PD.ceiling({ x0: WX0, x1: WX1, z0: WZ0, z1: WZ1 }, 4.2,
+  yield; PD.ceiling({ x0: WX0, x1: WX1, z0: WZ0, z1: WZ1 }, 4.2,
     { id: "cafeteria", kind: "slab", tint: 0xd4d6d4, lights: "pendant", nx: 3, nz: 4, drop: 0.5 });
 
   // ---- 2. BOLTED STEEL TABLES -----------------------------------------------
@@ -1039,41 +1039,41 @@
     }
   }
   [8.2, 12.4, 16.2].forEach(messTable);
-  frame.mesh(CBZ.cmat(0x4f5760));
-  stools.mesh(CBZ.cmat(0x5a6f86));
+  yield; frame.mesh(CBZ.cmat(0x4f5760));
+  yield; stools.mesh(CBZ.cmat(0x5a6f86));
   // ---- 3. THE SERVING LINE --------------------------------------------------
   // A steel steam table 0.8 m deep off the west wall, servers behind it,
   // the line in front. Top at 0.92 (a real counter), not 1.6.
   const LX = -27.05, LZ = 13.7, LL = 7.8, TOP = 0.92;
-  steelSkin(addBox(LX, 0.47, LZ, 0.8, 0.82, LL, 0xaab1b8, { solid: true, y0: 0, y1: TOP }), 0xaab1b8);
-  steelSkin(addBox(LX, TOP - 0.02, LZ, 0.9, 0.04, LL + 0.06, 0xd3d8dc, { cast: false }), 0xd3d8dc);
-  addBox(LX + 0.39, 0.11, LZ, 0.03, 0.1, LL, 0x2b2f35, { cast: false });              // toe kick
+  yield; steelSkin(addBox(LX, 0.47, LZ, 0.8, 0.82, LL, 0xaab1b8, { solid: true, y0: 0, y1: TOP }), 0xaab1b8);
+  yield; steelSkin(addBox(LX, TOP - 0.02, LZ, 0.9, 0.04, LL + 0.06, 0xd3d8dc, { cast: false }), 0xd3d8dc);
+  yield; addBox(LX + 0.39, 0.11, LZ, 0.03, 0.1, LL, 0x2b2f35, { cast: false });              // toe kick
   // the wells and what is in them — five wells, two pans each, real food colours
   const FOOD = [[0x7a4a2a, 0x8a5a34], [0xe9e3cf, 0xe6dcb8], [0x6b8a3a, 0xd9a640], [0xb5552e, 0x7a4a2a], [0xe0c98a, 0x6b8a3a]];
-  for (let i = 0; i < 5; i++) {
+  yield; for (let i = 0; i < 5; i++) {
     const z = LZ - 3.0 + i * 1.5;
     addBox(LX + 0.05, TOP + 0.004, z, 0.6, 0.012, 1.34, 0x3a4048, { cast: false });   // the well rim
     for (const s of [-1, 1])
       addBox(LX + 0.05, TOP + 0.012, z + s * 0.33, 0.52, 0.012, 0.6, FOOD[i][s < 0 ? 0 : 1], { cast: false });
   }
   // tray slide: three tubes on brackets along the customer face
-  for (const dx of [0.5, 0.62, 0.74]) PD.pipe(LX + dx, 0.86, LZ, LL - 0.2, "z", 0.016, 0xc3c9d0);
-  for (let i = 0; i < 4; i++) addBox(LX + 0.6, 0.83, LZ - 3.6 + i * 2.4, 0.34, 0.03, 0.05, 0x8b95a1, { cast: false });
+  yield; for (const dx of [0.5, 0.62, 0.74]) PD.pipe(LX + dx, 0.86, LZ, LL - 0.2, "z", 0.016, 0xc3c9d0);
+  yield; for (let i = 0; i < 4; i++) addBox(LX + 0.6, 0.83, LZ - 3.6 + i * 2.4, 0.34, 0.03, 0.05, 0x8b95a1, { cast: false });
   // sneeze guard: posts, a clear pane, a top shelf with heat lamps under it
-  for (let i = 0; i < 4; i++) addBox(LX + 0.34, TOP + 0.37, LZ - 3.6 + i * 2.4, 0.03, 0.74, 0.03, 0x9aa3ad, { cast: false });
+  yield; for (let i = 0; i < 4; i++) addBox(LX + 0.34, TOP + 0.37, LZ - 3.6 + i * 2.4, 0.03, 0.74, 0.03, 0x9aa3ad, { cast: false });
   const glass = addBox(LX + 0.34, TOP + 0.5, LZ, 0.012, 0.42, LL - 0.4, 0xd8f0f7, { cast: false, receive: false });
   glass.material.transparent = true; glass.material.opacity = 0.22; glass.material.depthWrite = false;
-  steelSkin(addBox(LX + 0.18, TOP + 0.76, LZ, 0.36, 0.025, LL - 0.2, 0xd3d8dc, { cast: false }), 0xd3d8dc);
+  yield; steelSkin(addBox(LX + 0.18, TOP + 0.76, LZ, 0.36, 0.025, LL - 0.2, 0xd3d8dc, { cast: false }), 0xd3d8dc);
   // the heat lamps under the shelf: on the kitchen's circuit, so the line
   // does not glow orange all night in an empty hall
-  PD.fixture(addBox(LX + 0.14, TOP + 0.735, LZ, 0.07, 0.02, LL - 0.8, 0xffc98a, { emissive: 0xd8762a, ei: 0.45, cast: false }),
+  yield; PD.fixture(addBox(LX + 0.14, TOP + 0.735, LZ, 0.07, 0.02, LL - 0.8, 0xffc98a, { emissive: 0xd8762a, ei: 0.45, cast: false }),
     LX + 0.14, LZ, 0xffc98a, 0xd8762a, 2.5, "room");
   // head of the line: a tray cart with a stack on it, and the cutlery
   // a stainless tray cabinet on casters (the body is still one solid box, a
   // cabinet is), its door, handle and plinth; the cutlery in a divided bin
   // with the handles standing up, not a grey brick
-  steelSkin(addBox(LX, 0.47, 9.25, 0.7, 0.74, 0.5, 0xaab1b8, { solid: true, y0: 0, y1: 0.87 }), 0xaab1b8);
-  {
+  yield; steelSkin(addBox(LX, 0.47, 9.25, 0.7, 0.74, 0.5, 0xaab1b8, { solid: true, y0: 0, y1: 0.87 }), 0xaab1b8);
+  yield; {
     const C = new PD.Paint();
     C.box(0.352, 0.02, 0, 0.004, 0.6, 0.44, 0x8b939b);                                   // door leaf
     C.box(0.362, 0.18, 0.16, 0.02, 0.18, 0.025, 0x5a616a);                                // pull
@@ -1104,15 +1104,15 @@
   })();
 
   // ---- 4. DISH RETURN + SERVICE END (north wall) ----------------------------
-  steelSkin(addBox(-24.1, 0.45, 21.3, 2.6, 0.9, 0.8, 0xa8afb8, { solid: true }), 0xa8afb8);
-  steelSkin(addBox(-24.1, 0.93, 21.3, 2.7, 0.04, 0.9, 0xd3d8dc, { cast: false }), 0xd3d8dc);
+  yield; steelSkin(addBox(-24.1, 0.45, 21.3, 2.6, 0.9, 0.8, 0xa8afb8, { solid: true }), 0xa8afb8);
+  yield; steelSkin(addBox(-24.1, 0.93, 21.3, 2.7, 0.04, 0.9, 0xd3d8dc, { cast: false }), 0xd3d8dc);
   // the return hatch: an opening framed in stainless in the wall behind the
   // counter, the dark of the scullery beyond it (it was a black box sitting
   // on the counter top)
-  addBox(-25.1, 1.4, WZ1 - 0.012, 1.3, 0.62, 0.02, 0x15181c, { cast: false });
-  for (const s2 of [-1, 1]) steelSkin(addBox(-25.1 + s2 * 0.68, 1.4, WZ1 - 0.03, 0.06, 0.7, 0.05, 0xc3c9d0, { cast: false }), 0xc3c9d0);
-  steelSkin(addBox(-25.1, 1.73, WZ1 - 0.03, 1.42, 0.06, 0.05, 0xc3c9d0, { cast: false }), 0xc3c9d0);
-  for (const b of [[-26.0, 20.9, 0x2f6b3a], [-25.0, 20.0, 0x3c424d]]) {                 // waste barrels
+  yield; addBox(-25.1, 1.4, WZ1 - 0.012, 1.3, 0.62, 0.02, 0x15181c, { cast: false });
+  yield; for (const s2 of [-1, 1]) steelSkin(addBox(-25.1 + s2 * 0.68, 1.4, WZ1 - 0.03, 0.06, 0.7, 0.05, 0xc3c9d0, { cast: false }), 0xc3c9d0);
+  yield; steelSkin(addBox(-25.1, 1.73, WZ1 - 0.03, 1.42, 0.06, 0.05, 0xc3c9d0, { cast: false }), 0xc3c9d0);
+  yield; for (const b of [[-26.0, 20.9, 0x2f6b3a], [-25.0, 20.0, 0x3c424d]]) {                 // waste barrels
     const d = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.32, 0.9, 12), CBZ.cmat(b[2]));
     d.position.set(b[0], 0.45, b[1]); d.castShadow = false; d.receiveShadow = true;
     (CBZ.prisonRoot || CBZ.scene).add(d);
@@ -1154,8 +1154,8 @@
      takes it out (systems/prisonlife.js). */
   const mopB = addBox(-22.6, 0.28, 20.2, 0.1, 0.1, 0.1, 0xe8b93c, { cast: false });
   const mopW = addBox(-22.6, 0.58, 20.35, 0.1, 0.1, 0.1, 0x9aa3ad, { cast: false });
-  mopB.geometry.dispose(); mopW.geometry.dispose();
-  {
+  yield; mopB.geometry.dispose(); mopW.geometry.dispose();
+  yield; {
     const B = new PD.Paint(), Y0 = -0.28;                  // local: the tub mesh sits 0.28 up
     B.cyl(0, Y0 + 0.27, 0, 0.23, 0.19, 0.36, 0xe8b93c, 18, 0, 0, true);                 // tub wall
     B.cyl(0, Y0 + 0.095, 0, 0.19, 0.19, 0.02, 0xd9aa2e, 18);                             // floor
@@ -1182,24 +1182,24 @@
     W.cyl(0.19, 0.12, 0, 0.012, 0.012, 0.5, 0x3a3f44, 6, 0, -0.5);                         // the lever
     mopW.geometry = W.geometry(); mopW.material = PD.vcMat();
   }
-  if (CBZ.pushProp) CBZ.pushProp({
+  yield; if (CBZ.pushProp) CBZ.pushProp({
     parts: [mopB, mopW], x: -22.6, z: 20.2, hx: 0.25, hz: 0.22, y1: 0.68,
     mass: 16, kind: "mopbucket", solid: true, leash: 5.0, mode: "escape",
   });
   // the wet-floor A-frame beside it: a 2 kg pushable, not a walk-through
   const wfParts = [];
-  for (const s of [-1, 1]) {
+  yield; for (const s of [-1, 1]) {
     const w = addBox(-23.4 + s * 0.14, 0.38, 19.2, 0.03, 0.62, 0.3, 0xffd451, { cast: false });
     w.rotation.z = s * 0.22;
     wfParts.push(w);
   }
-  if (CBZ.pushProp) CBZ.pushProp({
+  yield; if (CBZ.pushProp) CBZ.pushProp({
     parts: wfParts, x: -23.4, z: 19.2, hx: 0.2, hz: 0.16, y1: 0.69,
     mass: 2, kind: "wetfloor", solid: true, leash: 6.0, mode: "escape",
   });
   // a floor drain in the service end: a square grate flush in the slab
-  addBox(-23.0, 0.062, 18.7, 0.34, 0.006, 0.34, 0x3c424d, { cast: false });
-  for (let i = -2; i <= 2; i++) addBox(-23.0 + i * 0.06, 0.066, 18.7, 0.02, 0.004, 0.3, 0x1a1d22, { cast: false });
+  yield; addBox(-23.0, 0.062, 18.7, 0.34, 0.006, 0.34, 0x3c424d, { cast: false });
+  yield; for (let i = -2; i <= 2; i++) addBox(-23.0 + i * 0.06, 0.066, 18.7, 0.02, 0.004, 0.3, 0x1a1d22, { cast: false });
 
   // ---- 5. THE EAST WALL: menu board, clock, fire kit ------------------------
   // Two letter boards: white letters pressed into ribbed black felt, an aluminium frame round it. The first is the day's three meals, the
@@ -1223,7 +1223,7 @@
       y0 += H;
     }
   }, { name: "messboards" }) : null;
-  if (felt) {
+  yield; if (felt) {
     felt.colorSpace = THREE.SRGBColorSpace;
     const mat = new THREE.MeshLambertMaterial({ map: felt }); let y0 = 0;
     for (const b of TEXT) {
@@ -1249,24 +1249,24 @@
   // a doorway needs a head: roomShell's gap is full height. The head runs
   // to the WALL TOP: it stopped at 4.95 and a blank red board 0.2 m thick
   // (a "sign" with nothing on it) half-filled the 1 m hole left above it.
-  addBox(-19, 4.45, 14, 0.5, 3.1, 3.4, 0x8a929c, { cast: false });
-  addBox(-19.3, 2.88, 14, 0.14, 0.16, 3.5, 0x6b7480, { cast: false });   // inside lintel nose
-  addBox(-18.7, 2.88, 14, 0.14, 0.16, 3.5, 0x6b7480, { cast: false });   // yard-side nose
+  yield; addBox(-19, 4.45, 14, 0.5, 3.1, 3.4, 0x8a929c, { cast: false });
+  yield; addBox(-19.3, 2.88, 14, 0.14, 0.16, 3.5, 0x6b7480, { cast: false });   // inside lintel nose
+  yield; addBox(-18.7, 2.88, 14, 0.14, 0.16, 3.5, 0x6b7480, { cast: false });   // yard-side nose
   // and a DOOR in it (it was a 3.4 m hole): a framed pair of steel leaves
   // with vision panels, hooked back against the yard face for the day's
   // traffic. A working door (world/corridorkit.js door): E shuts it, anybody
   // walking up opens it, a new run hooks it back.
-  if (CBZ.corridorKit && CBZ.corridorKit.door) {
+  yield; if (CBZ.corridorKit && CBZ.corridorKit.door) {
     CBZ.corridorKit.door({ id: "prison-canteen-door", label: "The canteen door", axis: "z", a0: 12.3, a1: 15.7, fixed: -19, t: 0.5, h: 2.8, y0: 0.06,
       swing: 1, hinge: 0, max: 1.0, keys: null, startOpen: true, autoShut: Infinity, build: CBZ.corridorKit.steelLeaf(0x4f5d6b) });
   }
-  PD.lamp(-18.69, 3.4, 16.9, "x+");                                       // over the door, outside
-  PD.extinguisher(-19.42, 1.1, 17.6, "x-");
-  PD.hoseCab(-19.45, 1.6, 10.4, "x-");
+  yield; PD.lamp(-18.69, 3.4, 16.9, "x+");                                       // over the door, outside
+  yield; PD.extinguisher(-19.42, 1.1, 17.6, "x-");
+  yield; PD.hoseCab(-19.45, 1.6, 10.4, "x-");
 
   // The facade pass (world/building_dress.js) dresses whatever is registered
   // here. One line, and the outside of this room stops being a blank slab.
-  if (PD.shell) PD.shell({
+  yield; if (PD.shell) PD.shell({
     id: "cafeteria", x0: -29, x1: -19, z0: 6, z1: 22, h: 6,
     door: "E", dc: 14, dw: 3.4, tone: 0x8a929c, face: "E",
   });

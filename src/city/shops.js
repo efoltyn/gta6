@@ -1305,6 +1305,7 @@
     if (opts.by === "player" && (opts.rob || opts.hand || (src._tillSpec && src._tillSpec.kind === "armored")) && CBZ.cityStickup) {
       try { CBZ.cityStickup.took(src, want, h.point); } catch (e) {}
     }
+    if (opts.by !== "net" && CBZ.netTill) CBZ.netTill(src, want, h.point, opts);      // (the others' drawer is the same drawer)
     _audit.takes++; _audit.taken += want;
     res.taken = want; res.emptied = want >= h.amount;
     return res;

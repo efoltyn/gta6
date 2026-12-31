@@ -144,7 +144,8 @@
       return out;
     }
     return { P: P, at: at, st: st, uOfZ: uOfZ, last: last, cx: cx, z0: Z[0], z1: Z[last],
-      thAtY: thAtY, halfWidthAt: halfWidthAt, section: section };
+      thAtY: thAtY, halfWidthAt: halfWidthAt, section: section,
+      built: function () { ZC.clear(); } };      // (the type stands; its shape is still asked, seldom)
   }
 
   // ---------------------------------------------------------------------------

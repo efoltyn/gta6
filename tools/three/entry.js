@@ -39,6 +39,7 @@
 import * as WEBGL from 'three';
 import * as WEBGPU from 'three/webgpu';
 import * as TSL from 'three/tsl';
+import { screenContext } from './screen.js';
 
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
@@ -230,6 +231,17 @@ THREE.gpuMode = function () {
 	m = String( m ).toLowerCase();
 	return m === 'webgpu' ? 'webgpu' : 'webgl';
 };
+// (an antialiased screen in Safari: tools/three/screen.js)
+function webgl( params ) {
+	if ( ! params.antialias || params.preserveDrawingBuffer || params.context || ! /Apple/.test( globalThis.navigator && navigator.vendor || '' ) ) return new WEBGL.WebGLRenderer( params );
+	const canvas = params.canvas || WEBGL.createCanvasElement(), screen = screenContext( canvas, params );
+	if ( screen === null ) return new WEBGL.WebGLRenderer( params );
+	canvas.getContext = () => screen.gl;
+	const r = new WEBGL.WebGLRenderer( Object.assign( {}, params, { canvas } ) );
+	delete canvas.getContext;
+	screen.attach( r );
+	return r;
+}
 THREE.createRenderer = function ( params ) {
 	params = params || {};
 	if ( THREE.gpuMode() === 'webgpu' ) {
@@ -250,7 +262,7 @@ THREE.createRenderer = function ( params ) {
 		} );
 		return r;
 	}
-	const r = new WEBGL.WebGLRenderer( params );
+	const r = webgl( params );
 	r.cbzBackend = 'webgl';
 	r.cbzReady = Promise.resolve( r );
 	return r;

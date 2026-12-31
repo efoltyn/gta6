@@ -12,7 +12,7 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url))), read = 
 let fails = 0; const ok = (c, n, i) => { if (!c) fails++; console.log((c ? "  ok   " : "  FAIL ") + n + (i ? "  (" + i + ")" : "")); };
 const cut = (s, from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); if (a < 0 || b < 0) throw new Error("cannot find " + from); return s.slice(a, b); };
 const sb = { console, Math, Float32Array, Int16Array, Int8Array, Uint8Array, Uint16Array, Uint32Array, Map, WeakMap, WeakSet, Set, Object, Array, performance }; sb.window = sb; sb.self = sb; sb.globalThis = sb; vm.createContext(sb);
-vm.runInContext(read("src/vendor/three.r187.js"), sb); const THREE = sb.THREE; sb.CBZ = {};
+vm.runInContext(read("src/vendor/three.r187.js"), sb); const THREE = sb.THREE; sb.CBZ = {}; vm.runInContext("(function(){ const CBZ=window.CBZ; " + cut(read("src/core/batch.js"), "CBZ.rawArray =", "function goDrop(a)") + "})()", sb);
 const cs = read("src/core/citystream.js"), ci = read("src/city/carinstances.js");
 const PACK = "function rawFloatArray", END = "CBZ.geoExpand = ";
 vm.runInContext("(function(){ const CBZ=window.CBZ, THREE=window.THREE; let inUse=null; " + cut(cs, PACK, END) + "; CBZ.pack=function(g){ return compactGeo(g, true); }; CBZ.geoExpandAll=expandGeo; })()", sb);

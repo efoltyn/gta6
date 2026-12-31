@@ -985,7 +985,7 @@
      material that is nearly dark by day and bright at night.
      ============================================================== */
   const LENS = { w: 0xfff1d2, y: 0xffc94a, g: 0x46ff84, r: 0xff3b2e, b: 0x3f7dff };
-  const _lensMats = new Map();       // per (root, kind): a lens material lives with its field
+  const _lensMats = new WeakMap();       // per (root, kind): a lens material lives with its field
   function lensMat(kind, root) {
     let byRoot = _lensMats.get(root);
     if (!byRoot || byRoot.dead) { byRoot = {}; _lensMats.set(root, byRoot); }
@@ -5265,7 +5265,8 @@
       let acc = 1;
       const come = function (dt) {
         if (CBZ.game && CBZ.game.mode !== "city") return;
-        if (!laterFleet.length || !F.parent) return;
+        if (!laterFleet.length) return CBZ.UNHOOK;
+        if (!F.parent) return;
         if ((acc += dt || 0) < 1) return;
         acc = 0;
         const P = CBZ.player, cam = CBZ.camera;
@@ -5354,7 +5355,8 @@
     if (gateSeatRecs.length && CBZ.onUpdate) {
       let done = false;
       CBZ.onUpdate(55.4, function () {
-        if (done || !F.parent) return;
+        if (done) return CBZ.UNHOOK;
+        if (!F.parent) return;
         if (!CBZ.game || CBZ.game.mode !== "city" || !CBZ.city || !CBZ.city.arena) return;
         if (!CBZ.cityPostNpc || !CBZ.propSit || !CBZ.cityPeds) return;
         done = true;

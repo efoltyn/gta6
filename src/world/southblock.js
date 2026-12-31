@@ -11,8 +11,8 @@
   const CBZ = window.CBZ;
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
-  CBZ.definePrison("world/southblock.js", function () {
-  if (!CBZ || !CBZ.addBox || !CBZ.roomShell || !CBZ.scene) return;
+  CBZ.definePrison("world/southblock.js", function* () {
+  yield; if (!CBZ || !CBZ.addBox || !CBZ.roomShell || !CBZ.scene) return;
   const { addBox, roomShell } = CBZ;
   const scene = CBZ.prisonRoot || CBZ.scene;
   const S = CBZ.WORLD.southBlock;
@@ -80,7 +80,7 @@
   // two panels per tile the joints land on 3.15 m centres, which is what a
   // real poured apron uses. A slab is the one tiling surface allowed to show
   // where it repeats.
-  slab(0, 90, 88, 76, "#8e908b", "#858782", 14, 12, "concrete");   // lower-yard apron (sRGB weathered concrete)
+  yield; slab(0, 90, 88, 76, "#8e908b", "#858782", 14, 12, "concrete");   // lower-yard apron (sRGB weathered concrete)
   // path: 1x8 -> a ~9 m square tile. The old 2x16 repeated a 4.6 m cell
   // sixteen times down the corridor you walk the whole length of.
   // PRISON_ROAD_FIX (world/ground.js owns the flag and PUBLISHES the width).
@@ -95,7 +95,7 @@
   // proud of the apron AND both carry the prison's one ground-layer polygon
   // offset (world/prisonkit.js CBZ.groundLayer), so the apron is pushed back
   // under the path at every distance. Square 6.3 m tile, like every patch.
-  slab(0, 90, WALK, 76, "#4e5257", "#474b50", WALK / 6.3, 76 / 6.3, "asphalt", 0.02); // central path to the gate
+  yield; slab(0, 90, WALK, 76, "#4e5257", "#474b50", WALK / 6.3, 76 / 6.3, "asphalt", 0.02); // central path to the gate
   // (No kerb: world/ground.js dropped the pale 12 cm curb strips that ran
   // both edges; the bitumen against the concrete apron IS the path's edge.)
 
@@ -109,7 +109,7 @@
      baseline, and the bleachers off the west sideline facing it.
      x[-20.1,-5.1] z[84,98]; the 9 m walkway starts at x -4.5. */
   const CT = { cx: -12.6, bz: 84, w: 15, d: 14 };
-  if (K) {
+  yield; if (K) {
     const cw = CT.w + 1.0, cd = CT.d + 2.6;
     const rep = (s) => (s < 6.3 ? s / 6.3 : Math.round(s / 6.3));
     const cm = slab(CT.cx - 0.05, CT.bz + CT.d / 2 - 0.7, cw, cd, "#3d5a6b", "#38535f", rep(cw), rep(cd), "asphalt", 0.03);
@@ -131,10 +131,10 @@
   // ============================================================
   //  WORKSHOP (south-west) — welding bay
   // ============================================================
-  roomShell({ barredWindows: true, x0: -42, x1: -24, z0: 58, z1: 80, h: 6, wall: 0x7c8590, floor: null, skin: null, door: { side: "E", center: 69, width: 4.2 } });
+  yield; roomShell({ barredWindows: true, x0: -42, x1: -24, z0: 58, z1: 80, h: 6, wall: 0x7c8590, floor: null, skin: null, door: { side: "E", center: 69, width: 4.2 } });
   // FINISHES (2026-09-27): sealed slab, block walls with a painted dado, and a
   // hard ceiling at 5.2 m with industrial pendants: a shop keeps its height.
-  if (FIN) FIN.finish({ x0: -41.75, x1: -24.25, z0: 58.25, z1: 79.75 }, {
+  yield; if (FIN) FIN.finish({ x0: -41.75, x1: -24.25, z0: 58.25, z1: 79.75 }, {
     id: "workshop", floor: "slab", floorTint: 0x9fa3a6,
     doors: [{ side: "E", a0: 66.9, a1: 71.1 }], dado: 0x5f6975, dadoH: 1.4, base: 0x2b2d30,
     ceilingY: 5.2, ceiling: { kind: "slab", tint: 0xc9ccce, lights: "pendant", nx: 4, nz: 5, drop: 0.8 },
@@ -148,7 +148,7 @@
      keep the same footprints, height-gated to what a body walks into. */
   const shopFrame = K ? K.skin("steel", 0x4a525c) : null, ironDark = K ? K.skin("steel", 0x2a2f36, 0.6) : null;
   // the two benches are the kit's (world/prisonkit.js workbench)
-  if (K) { K.workbench(-37, 62, 3.2, 1.0); K.workbench(-37, 76, 3.2, 1.0); }
+  yield; if (K) { K.workbench(-37, 62, 3.2, 1.0); K.workbench(-37, 76, 3.2, 1.0); }
   (function forge() {
     const x = -40, z = 69;
     CBZ.colliders.push({ minX: x - 0.8, maxX: x + 0.8, minZ: z - 1.0, maxZ: z + 1.0 });
@@ -202,7 +202,7 @@
      ceiling with pendants, twelve pews in two banks FACING the altar, a
      draped altar table on a low dais, a plain wooden cross on the east wall,
      and two tall narrow windows set into it. */
-  if (FIN) {
+  yield; if (FIN) {
     FIN.finish({ x0: 24.25, x1: 41.75, z0: 58.25, z1: 79.75 }, {
       id: "chapel", floor: "vct", floorTint: 0xcbb99a,
       doors: [{ side: "W", a0: 66.9, a1: 71.1 }], base: 0x3a2c20,
@@ -211,12 +211,12 @@
     FIN.floor(24.25, 38.6, 67.4, 70.6, "carpet", 0x7a2f2f, { top: 0.068 });          // the aisle runner
   }
   // the dais and the altar table with its cloth
-  addBox(39.6, 0.1, 69, 3.2, 0.2, 7.0, 0x8a7358, { solid: true, y0: 0, y1: 0.2 });
+  yield; addBox(39.6, 0.1, 69, 3.2, 0.2, 7.0, 0x8a7358, { solid: true, y0: 0, y1: 0.2 });
   // THE ALTAR: an oak table on the dais, not a brown block. Four square legs,
   // an apron, a thick top, and a panelled front (stiles, rails, two fielded
   // panels) facing the pews; the cloth lies ON the top and falls down the front.
-  CBZ.colliders.push({ minX: 39.75, maxX: 40.65, minZ: 68.0, maxZ: 70.0, y0: 0, y1: 1.05 });
-  if (K) {
+  yield; CBZ.colliders.push({ minX: 39.75, maxX: 40.65, minZ: 68.0, maxZ: 70.0, y0: 0, y1: 1.05 });
+  yield; if (K) {
     const oak = K.skin("wood", 0x7a5130), oakD = K.skin("wood", 0x5e3c20);
     const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
     for (const lx of [39.8, 40.6]) for (const lz of [68.05, 69.95]) stat(B(0.09, 0.8, 0.09), oakD, lx, 0.6, lz, { uv: 1 });
@@ -228,14 +228,14 @@
       stat(B(0.012, 0.42, 0.64), oak, 39.757, 0.56, pz, { uv: 1, cast: false });            // its raised field
     }
   } else addBox(40.2, 0.62, 69, 0.9, 0.84, 2.0, 0x6b4a2a, {});
-  addBox(40.2, 1.055, 69, 0.96, 0.03, 2.06, 0xefe9da, { cast: false });                 // altar cloth
-  addBox(39.705, 0.86, 69, 0.012, 0.38, 2.06, 0xefe9da, { cast: false });               // its front fall, clear of the panels
-  addBox(39.697, 0.9, 69, 0.006, 0.3, 0.18, 0x7a2f2f, { cast: false });                 // the stole mark
+  yield; addBox(40.2, 1.055, 69, 0.96, 0.03, 2.06, 0xefe9da, { cast: false });                 // altar cloth
+  yield; addBox(39.705, 0.86, 69, 0.012, 0.38, 2.06, 0xefe9da, { cast: false });               // its front fall, clear of the panels
+  yield; addBox(39.697, 0.9, 69, 0.006, 0.3, 0.18, 0x7a2f2f, { cast: false });                 // the stole mark
   // the cross: oak, 2.0 x 1.0 m in 160 x 80 mm section, on the wall
-  for (const c of [addBox(41.68, 2.7, 69, 0.08, 2.0, 0.16, 0x6b4a2a, { cast: false }),
+  yield; for (const c of [addBox(41.68, 2.7, 69, 0.08, 2.0, 0.16, 0x6b4a2a, { cast: false }),
     addBox(41.68, 3.15, 69, 0.08, 0.16, 1.0, 0x6b4a2a, { cast: false })]) if (K) K.skinBox(c, "wood", 0x6b4526, 1);
   // two tall narrow windows in the east wall, clear leaded glass in a frame
-  for (let i = -1; i <= 1; i += 2) {
+  yield; for (let i = -1; i <= 1; i += 2) {
     const z = 69 + i * 4.2;
     for (const sign of [-1, 1]) {
       addBox(41.72, 2.6 + sign * 1.26, z, 0.06, 0.08, 0.9, 0x3a3f46, { cast: false });
@@ -299,7 +299,7 @@
     for (let k = 0; k < 3; k++) if (CBZ.roomSeatAnchor)
       CBZ.roomSeatAnchor(x + 0.04, 0, zc - len / 3 + k * len / 3, Math.PI / 2, "bench", null, { cushion: 0.475, floorBelow: 0 });
   }
-  for (let r = 0; r < 6; r++) { const x = 27.2 + r * 1.55; pew(x, 63.2, 5.2); pew(x, 74.8, 5.2); }
+  yield; for (let r = 0; r < 6; r++) { const x = 27.2 + r * 1.55; pew(x, 63.2, 5.2); pew(x, 74.8, 5.2); }
 
   // ============================================================
   //  INFIRMARY (east, lower) — beds + screens
@@ -312,7 +312,7 @@
      them, a treatment area, a sink, and a nurse's desk by the door — under a
      3 m lay-in ceiling with troffers, on sheet vinyl. */
   const IR = { x0: 26.25, x1: 41.75, z0: 88.25, z1: 103.75 }, ICEIL = 3.0;
-  if (FIN) FIN.finish(IR, {
+  yield; if (FIN) FIN.finish(IR, {
     id: "infirmary", floor: "vct", floorTint: 0xb9c2bd,
     doors: [{ side: "W", a0: 94, a1: 98 }], dado: 0xa9c1b8, dadoH: 1.1, base: 0x39514a, rail: 0x7f9a91,
     ceilingY: ICEIL, ceiling: { kind: "acoustic", lights: "troffer", along: "x", nx: 4, nz: 4 },
@@ -344,10 +344,10 @@
     addBox(x - 0.4, 1.45, IR.z0 + 0.06, 0.08, 0.08, 0.03, 0x3a8a4a, { cast: false });
     addBox(x - 0.2, 1.45, IR.z0 + 0.06, 0.08, 0.08, 0.03, 0xe8e8e8, { cast: false });
   }
-  for (const x of BED_X) bed(x, BED_Z);
+  yield; for (const x of BED_X) bed(x, BED_Z);
   // CUBICLE CURTAINS: tracks screwed to the ceiling between and in front of
   // the beds; the dividers drawn, the front curtains pushed back to the walls
-  if (PD_M) (function curtains() {
+  yield; if (PD_M) (function curtains() {
     const trackY = ICEIL - 0.04, front = BED_Z + 1.75;
     const rail = new PD_M(), cloth = new PD_M(), mesh = new PD_M();
     rail.box((IR.x0 + IR.x1) / 2, trackY, front, IR.x1 - IR.x0 - 0.2, 0.03, 0.05);
@@ -371,39 +371,39 @@
     mesh.mesh(CBZ.cmat(0xe6ebe8));
   })();
   // an IV pole and a vitals monitor by the first bed
-  PD_PIPE(BED_X[0] - 0.85, 0.95, BED_Z - 0.4, 1.8, "y", 0.013, 0xc3c9d0);
-  addBox(BED_X[0] - 0.85, 0.07, BED_Z - 0.4, 0.5, 0.03, 0.5, 0x6b7480, { cast: false });
-  addBox(BED_X[0] - 0.85, 1.72, BED_Z - 0.45, 0.14, 0.2, 0.05, 0xe8f0f2, { cast: false });   // bag
-  if (K) K.monitor("vitals", BED_X[0] - 0.85, 1.25, BED_Z - 0.31, 0.34, 0.26, 0);
+  yield; PD_PIPE(BED_X[0] - 0.85, 0.95, BED_Z - 0.4, 1.8, "y", 0.013, 0xc3c9d0);
+  yield; addBox(BED_X[0] - 0.85, 0.07, BED_Z - 0.4, 0.5, 0.03, 0.5, 0x6b7480, { cast: false });
+  yield; addBox(BED_X[0] - 0.85, 1.72, BED_Z - 0.45, 0.14, 0.2, 0.05, 0xe8f0f2, { cast: false });   // bag
+  yield; if (K) K.monitor("vitals", BED_X[0] - 0.85, 1.25, BED_Z - 0.31, 0.34, 0.26, 0);
   // THE TREATMENT AREA (south-east): an exam couch with its paper roll, a
   // sink run on the east wall with wall cabinets over it, a glazed supply
   // cabinet, and the sharps box. The door lane (z 94..98) is clear to x 40.
-  addBox(38.2, 0.36, 102.4, 1.9, 0.6, 0.62, 0xd9d4c8, { solid: true, y0: 0, y1: 0.8 });      // couch base
-  addBox(38.0, 0.72, 102.4, 1.5, 0.1, 0.7, 0x2f6f73, { cast: false });                       // pad
+  yield; addBox(38.2, 0.36, 102.4, 1.9, 0.6, 0.62, 0xd9d4c8, { solid: true, y0: 0, y1: 0.8 });      // couch base
+  yield; addBox(38.0, 0.72, 102.4, 1.5, 0.1, 0.7, 0x2f6f73, { cast: false });                       // pad
   const headRest = addBox(39.1, 0.83, 102.4, 0.62, 0.1, 0.7, 0x2f6f73, { cast: false });      // raised head
   headRest.rotation.z = 0.32;
-  addBox(38.0, 0.78, 102.4, 1.5, 0.006, 0.5, 0xf4f1e8, { cast: false });                     // paper sheet
-  PD_PIPE(37.2, 0.78, 102.4, 0.58, "z", 0.05, 0xf4f1e8);                                     // the roll
+  yield; addBox(38.0, 0.78, 102.4, 1.5, 0.006, 0.5, 0xf4f1e8, { cast: false });                     // paper sheet
+  yield; PD_PIPE(37.2, 0.78, 102.4, 0.58, "z", 0.05, 0xf4f1e8);                                     // the roll
   // sink run: base cabinets, a laminate top, a steel basin, a gooseneck
-  addBox(41.43, 0.45, 97.2 + 3.3, 0.6, 0.78, 2.6, 0xe4e1d8, { solid: true, y0: 0, y1: 0.95 });
-  addBox(41.42, 0.88, 100.5, 0.66, 0.04, 2.66, 0xcfd6d4, { cast: false });
-  addBox(41.4, 0.885, 100.1, 0.4, 0.012, 0.5, 0x8d959c, { cast: false });                  // basin
-  addBox(41.64, 1.0, 100.1, 0.04, 0.24, 0.04, 0xc3c9d0, { cast: false });                    // faucet
-  addBox(41.56, 1.12, 100.1, 0.18, 0.03, 0.03, 0xc3c9d0, { cast: false });
-  for (let i = 0; i < 4; i++) addBox(41.12, 0.47, 99.53 + i * 0.65, 0.012, 0.62, 0.6, 0xd6d2c7, { cast: false });  // doors
-  addBox(41.55, 1.9, 100.5, 0.35, 0.7, 2.6, 0xe4e1d8, { cast: false });                     // wall cabinets
-  for (let i = 0; i < 4; i++) addBox(41.37, 1.9, 99.53 + i * 0.65, 0.012, 0.62, 0.58, 0xbfd6dc, { cast: false });
-  addBox(41.6, 1.3, 98.6, 0.14, 0.3, 0.22, 0xd8b021, { cast: false });                      // sharps box
+  yield; addBox(41.43, 0.45, 97.2 + 3.3, 0.6, 0.78, 2.6, 0xe4e1d8, { solid: true, y0: 0, y1: 0.95 });
+  yield; addBox(41.42, 0.88, 100.5, 0.66, 0.04, 2.66, 0xcfd6d4, { cast: false });
+  yield; addBox(41.4, 0.885, 100.1, 0.4, 0.012, 0.5, 0x8d959c, { cast: false });                  // basin
+  yield; addBox(41.64, 1.0, 100.1, 0.04, 0.24, 0.04, 0xc3c9d0, { cast: false });                    // faucet
+  yield; addBox(41.56, 1.12, 100.1, 0.18, 0.03, 0.03, 0xc3c9d0, { cast: false });
+  yield; for (let i = 0; i < 4; i++) addBox(41.12, 0.47, 99.53 + i * 0.65, 0.012, 0.62, 0.6, 0xd6d2c7, { cast: false });  // doors
+  yield; addBox(41.55, 1.9, 100.5, 0.35, 0.7, 2.6, 0xe4e1d8, { cast: false });                     // wall cabinets
+  yield; for (let i = 0; i < 4; i++) addBox(41.37, 1.9, 99.53 + i * 0.65, 0.012, 0.62, 0.58, 0xbfd6dc, { cast: false });
+  yield; addBox(41.6, 1.3, 98.6, 0.14, 0.3, 0.22, 0xd8b021, { cast: false });                      // sharps box
   // glazed supply cabinet on the south wall
-  addBox(34.0, 0.95, 103.45, 1.2, 1.9, 0.5, 0xd9dcdf, { solid: true });
-  addBox(34.0, 1.2, 103.19, 1.1, 1.3, 0.012, 0xbfd6dc, { cast: false });
-  for (let i = 0; i < 3; i++) addBox(34.0, 0.75 + i * 0.42, 103.3, 1.1, 0.02, 0.4, 0xc9ccd0, { cast: false });
-  for (let i = 0; i < 6; i++) addBox(33.6 + (i % 3) * 0.35, 0.83 + ((i / 3) | 0) * 0.42, 103.32, 0.24, 0.14, 0.2, [0xeef0f2, 0x7aa6c2, 0xe0d6c0][i % 3], { cast: false });
+  yield; addBox(34.0, 0.95, 103.45, 1.2, 1.9, 0.5, 0xd9dcdf, { solid: true });
+  yield; addBox(34.0, 1.2, 103.19, 1.1, 1.3, 0.012, 0xbfd6dc, { cast: false });
+  yield; for (let i = 0; i < 3; i++) addBox(34.0, 0.75 + i * 0.42, 103.3, 1.1, 0.02, 0.4, 0xc9ccd0, { cast: false });
+  yield; for (let i = 0; i < 6; i++) addBox(33.6 + (i % 3) * 0.35, 0.83 + ((i / 3) | 0) * 0.42, 103.32, 0.24, 0.14, 0.2, [0xeef0f2, 0x7aa6c2, 0xe0d6c0][i % 3], { cast: false });
   // GAUZE ON THE COUNTER: real rolls (systems/prisondrops.js "gauze", the
   // economy's "Bandage") by the sink, where a nurse leaves them out. Walk
   // over one and it is in your pocket; it wraps a bleed (systems/vitals.js).
   // Laid on the first escape tick (prisondrops parses after the world).
-  {
+  yield; {
     let laidGauze = false;
     CBZ.onUpdate(41.43, function () {
       if (laidGauze || !CBZ.prisonPlaceItem || !CBZ.game || CBZ.game.mode !== "escape") return;
@@ -412,14 +412,14 @@
     });
   }
   // the nurse's desk by the door, facing into the ward
-  if (CBZ.furnish && CBZ.furnish.desk) { try { CBZ.furnish.desk(28.0, 0, 101.9, 0, { len: 1.6 }); } catch (e) {} }
-  if (CBZ.furnish && CBZ.furnish.chair) { try { CBZ.furnish.chair(28.0, 0, 102.9, Math.PI, {}); } catch (e) {} }
+  yield; if (CBZ.furnish && CBZ.furnish.desk) { try { CBZ.furnish.desk(28.0, 0, 101.9, 0, { len: 1.6 }); } catch (e) {} }
+  yield; if (CBZ.furnish && CBZ.furnish.chair) { try { CBZ.furnish.chair(28.0, 0, 102.9, Math.PI, {}); } catch (e) {} }
 
   // ============================================================
   //  LAUNDRY (west, lower) — steam, machines & carts
   // ============================================================
   roomShell({ barredWindows: true, x0: -42, x1: -26, z0: 88, z1: 104, h: 6, wall: 0x8a929c, floor: null, skin: null, door: { side: "E", center: 96, width: 4.0 } });
-  if (FIN) FIN.finish({ x0: -41.75, x1: -26.25, z0: 88.25, z1: 103.75 }, {
+  yield; if (FIN) FIN.finish({ x0: -41.75, x1: -26.25, z0: 88.25, z1: 103.75 }, {
     id: "laundry", floor: "slab", floorTint: 0xa3a8ac,
     doors: [{ side: "E", a0: 94, a1: 98 }], dado: 0x6b7784, dadoH: 1.4, base: 0x2b2d30,
     ceilingY: 4.4, ceiling: { kind: "slab", tint: 0xcfd2d3, lights: "vapor", nx: 3, nz: 4, along: "z" },
@@ -427,7 +427,7 @@
   // a bank of industrial washer-extractors along the west wall: a steel
   // cabinet on a plinth, a round porthole door in a chrome ring, the control
   // panel over it. (The "glass" was a glowing blue square.)
-  for (let i = 0; i < 4; i++) {
+  yield; for (let i = 0; i < 4; i++) {
     const z = 90 + i * 3.5;
     addBox(-40.3, 0.1, z, 1.6, 0.2, 1.7, 0x3c424d, { cast: false });                 // plinth
     const body = addBox(-40.3, 1.0, z, 1.5, 1.6, 1.6, 0xc4cad0, { solid: true });   // cabinet
@@ -535,7 +535,7 @@
       CBZ.colliders.push({ minX: x - 0.65, maxX: x + 0.65, minZ: z - 0.75, maxZ: z + 0.75, y0: 0, y1: 1.15 });
     }
   }
-  cart(-31, 92, false); cart(-29.5, 99, true);
+  yield; cart(-31, 92, false); cart(-29.5, 99, true);
 
   // ============================================================
   //  HOUSING D — controlled open-bay dormitory, 16 real beds
@@ -554,7 +554,7 @@
      the central aisle without stepping inside; the 3.4 m door lane remains
      clear through the first third of the room. */
   const HD = { id: "south-dorm", x0: -42, x1: -24, z0: 106, z1: 124, doorX: -33, doorZ: 106 };
-  roomShell({
+  yield; roomShell({
     x0: HD.x0, x1: HD.x1, z0: HD.z0, z1: HD.z1, h: 6,
     wall: 0x76818c, floor: null, skin: null,
     doors: [
@@ -565,23 +565,23 @@
   // Human-scale entrance head + jambs. Like the main housing gate, the head
   // is visual/LOS structure only: a solid overhead box would be a full-height
   // 2-D collider to the actor system.
-  addBox(HD.doorX, 4.65, HD.z0, 3.4, 2.7, 0.5, 0x76818c, { cast: false, blockLOS: true });
-  addBox(HD.doorX - 1.78, 1.65, HD.z0 - 0.02, 0.18, 3.3, 0.62, 0x39424e, { cast: false });
-  addBox(HD.doorX + 1.78, 1.65, HD.z0 - 0.02, 0.18, 3.3, 0.62, 0x39424e, { cast: false });
-  addBox(HD.doorX, 3.28, HD.z0 - 0.02, 3.74, 0.18, 0.62, 0x39424e, { cast: false });
+  yield; addBox(HD.doorX, 4.65, HD.z0, 3.4, 2.7, 0.5, 0x76818c, { cast: false, blockLOS: true });
+  yield; addBox(HD.doorX - 1.78, 1.65, HD.z0 - 0.02, 0.18, 3.3, 0.62, 0x39424e, { cast: false });
+  yield; addBox(HD.doorX + 1.78, 1.65, HD.z0 - 0.02, 0.18, 3.3, 0.62, 0x39424e, { cast: false });
+  yield; addBox(HD.doorX, 3.28, HD.z0 - 0.02, 3.74, 0.18, 0.62, 0x39424e, { cast: false });
 
   // Observation opening: real gap in roomShell, rebuilt as wall below/above a
   // clear pane and a security grille. The pane's collider is the wall here;
   // staff can see through it, nobody can walk through it.
-  addBox(-38.5, 0.67, HD.z0, 3.0, 1.34, 0.5, 0x76818c, { solid: true, blockLOS: true });
-  addBox(-38.5, 4.30, HD.z0, 3.0, 3.40, 0.5, 0x76818c, { cast: false, blockLOS: true });
+  yield; addBox(-38.5, 0.67, HD.z0, 3.0, 1.34, 0.5, 0x76818c, { solid: true, blockLOS: true });
+  yield; addBox(-38.5, 4.30, HD.z0, 3.0, 3.40, 0.5, 0x76818c, { cast: false, blockLOS: true });
   const dormPane = addBox(-38.5, 2.05, HD.z0 - 0.03, 2.82, 1.42, 0.16, 0xa9d9ea,
     { solid: true, cast: false });
   dormPane.material.transparent = true; dormPane.material.opacity = 0.34; dormPane.material.depthWrite = false;
-  for (let i = -2; i <= 2; i++)
+  yield; for (let i = -2; i <= 2; i++)
     addBox(-38.5 + i * 0.55, 2.05, HD.z0 - 0.16, 0.08, 1.46, 0.08, 0x39424e, { cast: false });
-  addBox(-38.5, 1.36, HD.z0 - 0.16, 2.9, 0.10, 0.10, 0x39424e, { cast: false });
-  addBox(-38.5, 2.74, HD.z0 - 0.16, 2.9, 0.10, 0.10, 0x39424e, { cast: false });
+  yield; addBox(-38.5, 1.36, HD.z0 - 0.16, 2.9, 0.10, 0.10, 0x39424e, { cast: false });
+  yield; addBox(-38.5, 2.74, HD.z0 - 0.16, 2.9, 0.10, 0.10, 0x39424e, { cast: false });
 
   const housing = {
     id: HD.id, bounds: HD, beds: [],
@@ -594,7 +594,7 @@
   CBZ.prisonHousing = housing;
   const dormZ = [109.2, 113.1, 117.0, 120.9];
   const blankets = [0x4a5b46, 0x5c6470, 0x6b6152, 0x53535e];
-  if (CBZ.prisonBunk) {
+  yield; if (CBZ.prisonBunk) {
     for (let side = 0; side < 2; side++) for (let i = 0; i < dormZ.length; i++) {
       const stack = CBZ.prisonBunk({
         id: "D-" + (side ? "E" : "W") + (i + 1), unit: housing,
@@ -609,14 +609,14 @@
   // welded round table with its four stools (world/cafeteria.js roundTable
   // declares the seats and the colliders). It was a grey slab on a post with
   // four square pads.
-  if (PD && PD.roundTable) PD.roundTable(-36.0, 116.0, { seatTone: 0x52606d });
+  yield; if (PD && PD.roundTable) PD.roundTable(-36.0, 116.0, { seatTone: 0x52606d });
 
   /* Sanitation on the back wall, screened from the bunks but open to staff
      observation above shoulder height. Each fixture is the stainless combi
      unit a jail bolts to a wall: a chase with the basin and push-button tap
      on top, the bowl with its rolled rim cantilevered off the front, no seat
      (it was four boxes). The two screens are stainless sheet on a top rail. */
-  if (K) {
+  yield; if (K) {
     const ss = K.skin("steel", 0xc9ced3, 0.28), ssDark = K.skin("steel", 0x6b7480, 0.4);
     const WZ = 123.75;                                           // the dorm's back wall, inner face
     for (const x of [-34.4, -31.6]) K.combi(x, WZ, 0, -1);
@@ -626,7 +626,7 @@
       stat(new THREE.BoxGeometry(0.05, 0.14, 0.05), ssDark, x, 0.07, WZ - 1.9, { cast: false });   // the foot
     }
   }
-  if (FIN) FIN.finish({ x0: -41.75, x1: -24.25, z0: 106.25, z1: 123.75 }, {
+  yield; if (FIN) FIN.finish({ x0: -41.75, x1: -24.25, z0: 106.25, z1: 123.75 }, {
     id: "south-dorm", floor: "slab", floorTint: 0x9da2a6,
     doors: [{ side: "N", a0: -34.7, a1: -31.3 }, { side: "N", a0: -40, a1: -37 }], dado: 0x5d6873, dadoH: 1.3, base: 0x2b2d30,
     ceilingY: 3.6, ceiling: { kind: "slab", tint: 0xc9ccce, lights: "vapor", nx: 3, nz: 4, along: "z",
@@ -666,7 +666,7 @@
     if (K) (CBZ.prisonIron = CBZ.prisonIron || []).push({ kind: "bench", x: x, hz: z - 0.5, hy: 1.2, pad: 0.51, end: z + 0.68, parts: K.barbell(x, 1.2, z - 0.5) });
     for (const s of [-1, 1]) CBZ.colliders.push({ minX: x + s * 0.74 - 0.06, maxX: x + s * 0.74 + 0.06, minZ: z - 0.72, maxZ: z - 0.28, y0: 0.97, y1: 1.43, noBreach: true });   // its plates
   }
-  weightBench(8, 100); weightBench(11, 106);
+  yield; weightBench(8, 100); weightBench(11, 106);
   /* PULL-UP AND DIP STATION: three posts on base plates carrying two bars at
      different heights (2.25 and 2.55 m), and a pair of parallel dip bars on
      their own four posts. It was a 9 m box crossbar on two box sticks. The
@@ -695,7 +695,7 @@
   // BLEACHERS off the half-court's west sideline, facing it: three rows of
   // aluminium plank on stringers (world/prisonkit.js), four seats a row. The
   // old three stepped slabs stood on the court itself.
-  if (K) K.bleacher(-21.4, 88.9, 7.5, { rows: 3, seats: 4 });
+  yield; if (K) K.bleacher(-21.4, 88.9, 7.5, { rows: 3, seats: 4 });
 
   // ============================================================
   //  SALLY PORT — checkpoint flanking the gate, guard hut, transport
@@ -706,9 +706,9 @@
   // grille on the wall line), and nothing a prison does not have stands in
   // front of it.
   // guard hut (small roofed booth)
-  roomShell({ windows: [{ side: "N", center: -18, width: 1.6, sill: 1.3, head: 2.2 }],
+  yield; roomShell({ windows: [{ side: "N", center: -18, width: 1.6, sill: 1.3, head: 2.2 }],
     x0: -22, x1: -14, z0: 116, z1: 124, h: 3.2, wall: 0x515a66, floor: null, skin: null, door: { side: "E", center: 120, width: 2.2 } });
-  if (FIN) FIN.finish({ x0: -21.75, x1: -14.25, z0: 116.25, z1: 123.75 }, {
+  yield; if (FIN) FIN.finish({ x0: -21.75, x1: -14.25, z0: 116.25, z1: 123.75 }, {
     id: "gatehouse", floor: "vct", floorTint: 0xb8b6ae,
     doors: [{ side: "E", a0: 118.9, a1: 121.1 }], dado: 0x3f4751, dadoH: 1.1, base: 0x1d1f22,
     ceilingY: 2.8, ceiling: { kind: "acoustic", lights: "troffer", nx: 2, nz: 2 },
@@ -717,15 +717,15 @@
      door. A head over 2.4 m (never solid: see the dorm's note below) and a
      pair of steel leaves in a frame, hooked back against the yard face: the
      post is manned all day and its door stands open. */
-  addBox(-14, 2.8, 120, 0.5, 0.8, 2.2, 0x515a66, { cast: false, blockLOS: true });
-  if (CBZ.corridorKit && CBZ.corridorKit.door) {
+  yield; addBox(-14, 2.8, 120, 0.5, 0.8, 2.2, 0x515a66, { cast: false, blockLOS: true });
+  yield; if (CBZ.corridorKit && CBZ.corridorKit.door) {
     CBZ.corridorKit.door({ id: "prison-post-hut-door", label: "The post door", axis: "z", a0: 118.9, a1: 121.1, fixed: -14, t: 0.5, h: 2.4, y0: 0.06,
       swing: 1, hinge: 0, max: 1.0, keys: null, startOpen: true, autoShut: Infinity, build: CBZ.corridorKit.steelLeaf(0x4f5d6b) });
   }
   // the hut's roof: a poured slab on its walls with a steel drip fascia
   // (world/roofs.js knows it is roofed and hangs no second lid)
   const hutRoof = addBox(-18, 3.4, 120, 8.4, 0.4, 8.4, 0x44505a, { cast: true });
-  if (K) {
+  yield; if (K) {
     K.skinBox(hutRoof, "concrete", 0x9ea3a8);
     const fas = K.skin("steel", 0x3a4048);
     for (const s of [-1, 1]) {
@@ -750,7 +750,7 @@
      north in a painted bay east of the walkway. It was a navy box with a box
      roof, box wheels and a yellow emissive block for a headlight. The
      cigarette pack at (16, 120) lies beside its west flank. */
-  if (K) {
+  yield; if (K) {
     const bx = 18.2, bz = 119;
     K.vehicle("bus", bx, bz, 0);
     for (const s of [-1, 1]) K.paint(bx + s * 2.0, bz, 0.12, 13.2, 0xe1c744);
@@ -760,11 +760,11 @@
   // service waste belongs at the workshop, not across circulation: a
   // front-load dumpster with its back to the workshop's east wall, clear of
   // the door lane and of the facade's window (it was a flat green box)
-  if (K) K.dumpster(-22.75, 59.8, -Math.PI / 2);
+  yield; if (K) K.dumpster(-22.75, 59.8, -Math.PI / 2);
   else addBox(-22.75, 0.7, 59.8, 1.7, 1.3, 2.0, 0x2f6b3a, { solid: true });
 
   // ---- a few cigarette packs to reward exploring the new wing ----
-  if (CBZ.addPack) {
+  yield; if (CBZ.addPack) {
     CBZ.addPack(-37, 76, 6);   // workshop
     CBZ.addPack(31, 64, 5);    // chapel pews
     CBZ.addPack(30, 100, 6);   // infirmary
@@ -796,7 +796,7 @@
   // ROUTES HELD: the 9 m central path is never built on (only painted), every
   // door lane above stays clear by >= 1.2 m, and the exit gap x[-4,4] at
   // z=128 keeps both its width and its approach.
-  if (PD) (function institutional() {
+  yield; if (PD) (function institutional() {
     const WX = 43.5, SZ1 = 127.5;                 // perimeter inner faces
 
     // ---- 1. WAYFINDING PAINT: DELETED (2026-09-27) --------------------------
@@ -916,7 +916,7 @@
        infirmary          a pair of steel-framed glazed doors, hooked back
      All four openings get a steel frame lining the reveal and an angle trim
      on the yard face. ---- */
-  if (K && K.stat) (function roomDoorways() {
+  yield; if (K && K.stat) (function roomDoorways() {
     const stat = K.stat, steel = K.skin("steel", 0x4a525c, 0.5), galv = K.skin("galv", 0xa9b0b7);
     const roller = K.skin("roller", 0x9aa1a8), rubber = K.skin("steel", 0x1c1e22, 0.8);
     const CK = CBZ.corridorKit;
@@ -974,7 +974,7 @@
   })();
 
   // The facade pass (world/building_dress.js) dresses whatever registers here.
-  if (PD && PD.shell) {
+  yield; if (PD && PD.shell) {
     // `face` = the elevation the yard actually looks at. `quiet` = do not punch
     // windows: the chapel already has authored stained-glass slits, and a
     // barred window is the wrong idea for a nave.

@@ -738,7 +738,7 @@ CBZ.arenaVenue = {
 
     yield;
     // ============================================================ SEATING BOWL
-    var seatRecords = [];       // {x,y,z,yaw,row,tier}
+    var seatRecords = [], seatCount = 0;       // {x,y,z,yaw,row,tier}: twelve thousand of them, let go once the crowd has its places
     // ---- SEAT GEOMETRY IS DECLARED, NOT GUESSED -----------------------------
     // The old seat was ONE 0.74-tall box whose TOP FACE was the seating surface,
     // and the spectator anchor sat on that top face with NOTHING declared — the
@@ -2347,6 +2347,7 @@ CBZ.arenaVenue = {
       }
       crowdTotal = order.length;
     })();
+    seatCount = seatRecords.length; seatRecords = null;
 
     yield;
     // ------------------------------------------------------------- finalise
@@ -2495,7 +2496,6 @@ CBZ.arenaVenue = {
       react: react,
       seatSlots: seatSlots,
       floorSlots: floorSlots,
-      seatRecords: seatRecords,
       seatAnchor: seatAnchor,
       colliders: colliders,
       platforms: platforms,
@@ -2503,7 +2503,7 @@ CBZ.arenaVenue = {
       supportAudit: supportAudit,
       metrics: {
         tiers: TIERS, rowsPerTier: RPT, rows: ROWS,
-        seats: seatRecords.length + floorSlots.length,
+        seats: seatCount + floorSlots.length,
         bowlHeight: +(TOP_Y - PY).toFixed(2),
         rakeDeg: +(Math.atan(RISE / TREAD[0]) * 180 / Math.PI).toFixed(1),
         rakeTopDeg: +(Math.atan(RISE / TREAD[ROWS - 1]) * 180 / Math.PI).toFixed(1),

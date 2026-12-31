@@ -210,6 +210,7 @@
         const w = Math.min(src.width, src.height * 16 / 9) * 0.85, h = w * 9 / 16;
         const x0 = Math.max(0, Math.min(src.width - w, (v.x + 1) * src.width / 2 - w * 0.5));
         const y0 = Math.max(0, Math.min(src.height - h, (1 - v.y) * src.height / 2 - h * 0.44));
+        CBZ.renderer.showScreen?.();
         c.getContext("2d").drawImage(src, x0, y0, w, h, 0, 0, c.width, c.height);
         s.photo = c; s.photoHour = hour();
       } catch (err) { /* map coverage remains available */ }

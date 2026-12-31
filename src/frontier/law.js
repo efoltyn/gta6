@@ -91,7 +91,7 @@
       if(have){join(a,have[1]);continue;}const n=N.length;N.push([fx,fz,o.id]);J.push([]);o.at.push([at===(at|0)?at+1e-4:at,n]);join(a,n);
     }
     for(const o of LN){o.at.sort((p,q)=>p[0]-q[0]);for(let k=1;k<o.at.length;k++)join(o.at[k-1][1],o.at[k][1]);}
-    for(let a=0;a<N.length;a++)for(let b=a+1;b<N.length;b++)if(N[a][2]!==N[b][2]&&Math.hypot(N[a][0]-N[b][0],N[a][1]-N[b][1])<9)join(a,b);
+    for(let a=0;a<N.length;a++)for(let b=a+1,x=N[a][0],z=N[a][1];b<N.length;b++)if(Math.abs(x-N[b][0])<9&&Math.abs(z-N[b][1])<9&&N[a][2]!==N[b][2]&&Math.hypot(N[a][0]-N[b][0],N[a][1]-N[b][1])<9)join(a,b);
     return NETS[i]={N,J};
   }
   F.streetNodes=i=>F.layoutOf(i)?net(i).N:[];

@@ -260,7 +260,7 @@
   function upload(a) {
     const Z = a._cbzZ;
     if (!Z || !plain(a) || !on() || a._cbzArr || a._cbzCuts || a._cbzPkIndex || a._cbzQ || a._cbzQn ||
-        Z.ready || Z.r.deref() || Object.getOwnPropertyDescriptor(a, "array")?.get !== CBZ.arrayDoor.get) return;
+        Z.ready || Z.r.deref()) return;
     const B = Z.n * Z.T.BYTES_PER_ELEMENT;
     if (B > 1048576) return;
     S.uploadBorrowBytes += B;
@@ -301,13 +301,20 @@
     return true;
   }
   function hang(h, key) {
-    const d = (CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(h, key), a = d && !d.get ? d.value : null;
+    const a = bare(h, key);
     if (!a || !a.buffer || !(a.buffer instanceof ArrayBuffer)) return false;
-    if (!d.installed) Object.defineProperty(h, key, CBZ.arrayDoor);
+    if (!h.isBufferAttribute || key !== "array") Object.defineProperty(h, key, CBZ.arrayDoor);      // (an attribute has it from its class)
     h._cbzArr = a; h._cbzHeld = true; h._cbzSeen = tick(); h._cbzHv = h.version;
     return true;
   }
   const tick = () => (CBZ.gpuOnlyStats ? CBZ.gpuOnlyStats.tick : 0);
+
+  // the array that lies under `key` for all to see, or null: a packed one is not opened by asking.
+  // (every array of the world is asked every few seconds: a descriptor for each was a megabyte a second)
+  const getterOf = Object.prototype.__lookupGetter__;
+  function bare(h, key) {
+    return h.isBufferAttribute && key === "array" ? CBZ.rawArray(h) : getterOf.call(h, key) === undefined ? h[key] || null : null;
+  }
 
   /* ---- which arrays ------------------------------------------------------------ */
   /* `h` holds one array under `key`: an attribute's `array`, or the 16-bit places of a
@@ -317,7 +324,7 @@
     if (h._cbzZ) { if (tick() - h._cbzZ.at > 7200 && h._cbzZ.r.deref()) { open(h); h._cbzNoPack = true; S.inHand++; } return; }
     if (h._cbzNoPack || h._cbzFresh || (h._cbzPkIndex && !h._cbzHeld)) return;
     if (!h._cbzGO && !h._cbzHeld) {
-      const d = (CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(h, key), a = d && !d.get ? d.value : null;
+      const a = bare(h, key);
       if (a && a.byteLength >= MIN) hang(h, key);
       return;
     }
@@ -335,10 +342,10 @@
   // (key: whoever keeps an array of his own under another name, city/crashdeform.js the shape a car had before its dents)
   function rest(a, st, key) { if (on()) look(a, key || "array", st, true, 120); }
   const STATIC = 35044;
-  const plain = (a) => a && !a.isInterleavedBufferAttribute && a.usage === STATIC && !a._cbzKeep && !(a._cbzLazyAttr && !a._cbzLazyDone);
+  const plain = (a) => a && !a.isInterleavedBufferAttribute && a.usage === STATIC && !a._cbzKeep && !a._cbzMake;
   function lookGeo(g, unseen, rest) {
     const A = g.attributes;
-    for (const k in A) { const a = A[k]; if (!plain(a)) continue; if (a._cbzQ) look(a._cbzQ, "q", 3, true, rest); else look(a, "array", a.itemSize, unseen, rest); }
+    for (const k in A) { const a = A[k]; if (!plain(a)) continue; if (a._cbzQ || a._cbzQn) look(a._cbzQ || a._cbzQn, "q", 3, true, rest); else look(a, "array", a.itemSize, unseen, rest); }
     if (g.index && plain(g.index)) look(g.index, "array", 1, unseen, rest);
   }
 
@@ -363,8 +370,8 @@
     // live use, including hidden rigs and houses behind the camera.
     if (live && h._cbzOn) h._cbzOn.liveTurn = turn;
     if (h._cbzTurn === turn) return; h._cbzTurn = turn;
-    const Q = h._cbzQ, d = h._cbzGO || h._cbzHeld || h._cbzPkIndex ? null : (CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(h, "array");
-    const a = h._cbzPkIndex && !h._cbzHeld ? h._cbzPkArr : d ? d.value : h._cbzArr;
+    const Q = h._cbzQ || h._cbzQn;
+    const a = h._cbzPkIndex && !h._cbzHeld ? h._cbzPkArr : h._cbzGO || h._cbzHeld || h._cbzPkIndex ? h._cbzArr : bare(h, "array");
     if (a) h._cbzBytes = a.byteLength;
     if (h._cbzZ) { sum.raw += h._cbzZ.n * h._cbzZ.T.BYTES_PER_ELEMENT; sum.z += h._cbzZ.z; }
     sum.js += a ? a.byteLength : h._cbzZ ? h._cbzZ.z : Q ? (Q._cbzZ ? (sum.raw += h.count * 6, sum.z += Q._cbzZ.z, Q._cbzZ.z) : h.count * 6) : 0;
@@ -492,8 +499,7 @@
           const Q = e.data.open; if (Q) { const got = Q.map(function (q) { return P.whole(q.p, q.B, q.b, q.st); }); self.postMessage({ id: e.data.id, got: got }, got); return; }
           const L = e.data.list, st = e.data.st, res = [], give = [];
           for (let i = 0; i < L.length; i++) { const p = []; for (let o = 0; o < L[i].byteLength; o += CHUNK) { const z = P.piece(L[i], st[i], o); p.push(z); give.push(z.buffer); } res.push(p); }
-          give.push(e.data.stage);
-          self.postMessage({ id: e.data.id, res: res, stage: e.data.stage }, give);
+          self.postMessage({ id: e.data.id, res: res }, give);
         };
       }) + ")((" + String(packer) + ")(" + CHUNK + ")," + CHUNK + ")"], { type: "text/javascript" }));
       hand = new Worker(url);
@@ -549,15 +555,17 @@
     for (const m of back) {
       if (m.got) { const L = asked.get(m.id); if (!L) continue; asked.delete(m.id); for (let i = 0; i < L.length; i++) { const Z = L[i]; Z.asked = false; Z.ready = m.got[i]; Z.rAt = tick(); opening -= Z.ready.byteLength; readyBytes += Z.ready.byteLength; readies.add(Z); } continue; }
       const Js = out.get(m.id); if (!Js) continue; out.delete(m.id);
-      if (m.stage.byteLength <= FLY && (!spare || spare.byteLength < m.stage.byteLength)) spare = m.stage;
       for (let i = 0; i < Js.length; i++) { const J = Js[i]; flying -= J.src.byteLength; letBe(J); if (!moved(J)) { J.parts = m.res[i]; finish(J); } }
     }
     back.length = 0;
   }
-  // A worker must see a snapshot. Transferring the original would detach
-  // a live mesh. Copy a batch into one aligned staging buffer and let the
-  // worker return it with its output. Keep at most one spare between frames.
-  let spare = null;
+  /* A worker must see a snapshot. Transferring the original would detach
+     a live mesh, so a batch is copied into one buffer of exactly its size,
+     and that stays with the worker. It used to come back and be used again,
+     and had soon grown to the three megabytes a batch may have: a script
+     engine counts a buffer it is handed as newly allocated, whole, on both
+     sides, so twenty small batches a second were 60 MB a second of garbage
+     here and a collection at every other one there. */
   function sendOff(most) {
     const Js = [], list = [], st = [];
     let bytes = 0;
@@ -568,11 +576,8 @@
       flying += J.src.byteLength;
     }
     if (!Js.length) return;
-    let stage = spare;
-    if (!stage || stage.byteLength < bytes) {
-      stage = new ArrayBuffer(Math.ceil(bytes / 65536) * 65536);
-      S.stageBytes += stage.byteLength;
-    } else spare = null;
+    const stage = new ArrayBuffer(bytes);
+    S.stageBytes += bytes;
     const dst = new Uint8Array(stage);
     let offset = 0;
     for (const J of Js) {
@@ -584,14 +589,22 @@
       S.sentBytes += a.byteLength;
     }
     out.set(++ship, Js);
-    hand.postMessage({ id: ship, list, st, stage }, [stage]);
+    hand.postMessage({ id: ship, list, st }, [stage]);
+  }
+  // one or two small arrays are no reason for a message: they go together, a dozen frames later
+  let gathered = 0, going = false;
+  function dueToSend() {
+    const n = fresh.length + queue.length / 2;
+    if (!n) { gathered = 0; return going = false; }
+    if (!going && n < 32 && freshB < 262144 && ++gathered < 12 && !CBZ.cardUp && M.tight < 2) return false;
+    gathered = 0; return going = true;
   }
   const BACKLOG = 8 * 1048576;          // what waits here for its turn after an upload is never much more than this
   function settled(h) { h._cbzFresh = false; freshB = Math.max(0, freshB - h._cbzQueuedBytes); if (!fresh.length) freshB = 0; }
   // one array, whole, now
   function now(h, key, st) {
     if (h._cbzZ || h._cbzNoPack || h._cbzFresh || h._cbzAsk || (h._cbzPkIndex && !h._cbzHeld)) return;
-    if (!h._cbzGO && !h._cbzHeld) { const d = (CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(h, key), a = d && !d.get ? d.value : null; if (!a || a.byteLength < MIN || !hang(h, key)) return; }
+    if (!h._cbzGO && !h._cbzHeld) { const a = bare(h, key); if (!a || a.byteLength < MIN || !hang(h, key)) return; }
     if (!h._cbzArr || h._cbzArr.byteLength < MIN) return;
     const J = begin(h, st); while (!step(J)); finish(J);
   }
@@ -611,7 +624,7 @@
       if (g && g.attributes) { for (const k in g.attributes) if (g.attributes[k]) worn.add(g.attributes[k]); if (g.index) worn.add(g.index); if (o.instanceMatrix) worn.add(o.instanceMatrix); if (o.instanceColor) worn.add(o.instanceColor); }
       if (g && g.attributes && !(o.isPiece !== true && o.userData && o.userData.dynamic) && (dark || !at || o.isInstancedMesh || farOff(o, g, at.x, at.z))) {
         const A = g.attributes;
-        for (const k in A) { const a = A[k]; if (!plain(a)) continue; if (a._cbzQ) now(a._cbzQ, "q", 3); else now(a, "array", a.itemSize); if (tired()) { yield; tired(true); } }
+        for (const k in A) { const a = A[k]; if (!plain(a)) continue; if (a._cbzQ || a._cbzQn) now(a._cbzQ || a._cbzQn, "q", 3); else now(a, "array", a.itemSize); if (tired()) { yield; tired(true); } }
         if (g.index && plain(g.index)) now(g.index, "array", 1);
         if (o.isInstancedMesh && (dark || !at)) { if (o.instanceMatrix && plain(o.instanceMatrix)) now(o.instanceMatrix, "array", 16); if (o.instanceColor && plain(o.instanceColor)) now(o.instanceColor, "array", o.instanceColor.itemSize); }
       }
@@ -664,13 +677,24 @@
      fetched, looked at, packed); on a desktop with the shape itself, when that is collected.
      CBZ.geoGone(g): dispose, by whoever KNOWS it is his and dead (a freed district). */
   const gone = typeof FinalizationRegistry === "function" ? new FinalizationRegistry(function (r) { try { if (r.gl.isBuffer(r.b)) r.gl.deleteBuffer(r.b); } catch (e) {} }) : null;
-  const here = function (a) { if (a._cbzGO || a._cbzHeld) return !!(a._cbzArr || a._cbzZ); const x = (CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(a, "array"); return !x || !!x.get || !!x.value; };
+  const here = function (a) { if (a._cbzGO || a._cbzHeld) return !!(a._cbzArr || a._cbzZ); return !!(a._cbzMake || a._cbzPkIndex || a.isInterleavedBufferAttribute || a._cbzArr); };
   if (CARD) CARD.keep = function (d, a, gl) {
     if (CARD.force || here(a) || a._cbzQ || a._cbzQn || a._cbzPack || a._cbzPkIndex) return false;
     if (!CBZ.isMobileDevice) { if (!gone) return false; if (!a._cbzKept) { a._cbzKept = true; gone.register(a, { gl: gl, b: d.buffer }); } }
     S.kept = (S.kept || 0) + 1; return true;
   };
   CBZ.geoGone = function (g) { if (!CARD) { g.dispose(); return; } const was = CARD.force; CARD.force = true; try { g.dispose(); } finally { CARD.force = was; } };
+  /* A PHOTOGRAPHER GIVES THE CARD BACK. The booth of faces and the one of things (city/mugshot.js, city/itemicons.js) each draw in a
+     picture of WebGL of their own, and every body, coat and horse they had ever taken stayed there: 23 MB after an evening's races.
+     Four seconds after the last picture it all goes, off that card alone; the programs stay, and what is wanted again is sent again. */
+  const booths = new WeakMap();
+  CBZ.boothRests = function (rend) {
+    clearTimeout(booths.get(rend));
+    booths.set(rend, setTimeout(function () {
+      const gl = rend.getContext(), K = !gl.isContextLost() && self.__cbzGLAttr && self.__cbzGLAttr.get(gl)?.cbz;
+      if (K && K.rest) K.rest(function (g) { return !CBZ.geoReuploadable || CBZ.geoReuploadable(g); }, function (t) { return !CBZ.texDisposable || CBZ.texDisposable(t, { shared: true }); });
+    }, 4000));
+  };
   // the card has it, as it stands: only then may the array here go
   CBZ.onCard = function (a) {
     const r = CBZ.renderer, gl = r && r.getContext && r.getContext(), K = gl && self.__cbzGLAttr && self.__cbzGLAttr.get(gl); if (!K) return !!a._cbzUploaded;
@@ -694,9 +718,11 @@
     console.error("[lost corners] " + n);
   };
   if (CARD && CBZ.isMobileDevice) {
+    const onCard = (d) => d.wide ? d.size / 3 * d.wide : d.size;      // (three small numbers lie there as four: tools/three/build.mjs)
     CARD.upload = upload;
-    CARD.put = function (d, a) { d.a = a; d.g = CARD.g; d.o = CARD.o; d.liveTurn = turn; a._cbzOn = d; list.push(d); cardB += d.size; S.bufferCount++; S.bufferBytes += d.size; S.bufferPeak = Math.max(S.bufferPeak, cardB); };
-    CARD.take = function (d, a) { cardB -= d.size; if (a._cbzOn === d) a._cbzOn = null; d.a = d.g = d.o = null; };
+    CARD.put = function (d, a) { d.a = a; d.g = CARD.g; d.o = CARD.o; d.liveTurn = turn; a._cbzOn = d; list.push(d); cardB += onCard(d); S.bufferCount++; S.bufferBytes += onCard(d); S.bufferPeak = Math.max(S.bufferPeak, cardB); };
+    CARD.resize = function (d, n) { cardB += n - d.size; S.bufferBytes += n - d.size; S.bufferPeak = Math.max(S.bufferPeak, cardB); d.size = n; };      // (room asked for by size, core/drawpack.js growPage)
+    CARD.take = function (d, a) { cardB -= onCard(d); if (a._cbzOn === d) a._cbzOn = null; d.a = d.g = d.o = null; };
   }
   // may it go: it stands nowhere any more (10 s), it is hidden or waits on a shelf (15 s), or, when memory is short, it is behind you (30 s)
   function past(x, idle) {
@@ -756,7 +782,7 @@
     const d = a._cbzOn;
     if (d && (d.o || d.g !== g || d.liveTurn >= turn - 1 || playAt[d.at & 1023] > cutoff)) return false;
     if (a._cbzGO || a._cbzHeld) return !!(a._cbzArr?.byteLength || a._cbzZ?.n);
-    return !!(CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(a, "array")?.value?.byteLength;
+    return !!CBZ.rawArray(a)?.byteLength;
   }
   function coldCopy(d) {
     const g = d.g;
@@ -874,7 +900,7 @@
     const m = c.matrixWorld.elements, h = Math.hypot(m[8], m[10]) || 1; if (--sorted <= 0 || (m[8] * lookX + m[10] * lookZ) / h < 0.985) { sorted = 12; lookX = m[8] / h; lookZ = m[10] / h; order(c); }      // (at once when he has turned ten degrees)
     let sent = 0;
     for (let i = 0; i < next.length && sent < most && performance.now() < until; i++) {
-      const g = next[i], o = g && g._cbzMetO && g._cbzMetO.deref(); if (!o || g.attributes.position._cbzOn) { next[i] = null; continue; }
+      const g = next[i], o = g && g._cbzMetO && g._cbzMetO.deref(); const P = o && g.attributes.position; if (!P || P._cbzOn) { next[i] = null; continue; }      // (it may have been emptied since it was put in line)
       if (!g._cbzStands && CBZ.drawPack && CBZ.drawPack.soon && CBZ.drawPack.soon(o)) { g._cbzAway = false; const k = behind.indexOf(g); if (k >= 0) { behind[k] = behind[behind.length - 1]; behind.pop(); } next[i] = null; continue; }
       let here = true; for (const k in g.attributes) { const a = g.attributes[k]; if (a && a._cbzZ && !want(a)) here = false; }
       if (!here) continue;      // (it is being opened; the next in line meanwhile)
@@ -902,7 +928,7 @@
       askOpen(); nearby();
     }
     if (play) { played++; if (M.known && played % 60 === 0) weigh(); }
-    const helped = !job && hire() !== null; if (helped) sendOff(CBZ.cardUp ? 4e6 : late ? 6e5 : 1.5e6);
+    const helped = !job && hire() !== null; if (helped && dueToSend()) sendOff(CBZ.cardUp ? 4e6 : late ? 6e5 : 1.5e6);
     // (a piece of 32 KB is the least it can do, half a millisecond or more whatever time it is given: in a hard moment it
     // takes one step in three for all it has to do, unless half of what may wait is waiting; one in two when memory is short)
     // (behind the card there is time: the first round is done before he sees anything, and the number is known from the start)

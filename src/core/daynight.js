@@ -105,6 +105,10 @@
   let dayN = 0;
   CBZ.dayCount = function (v) { if (v != null && isFinite(v)) dayN = Math.max(0, Math.floor(+v)); return dayN; };
   CBZ.dayTime = function () { return dayN + t; };   // continuous sky-days-elapsed clock
+  // seconds the ropeways have run, one count for all of them: in a room the host's (net/netseen.js), so a chair is where it is for everybody
+  let ropeT = 0;
+  CBZ.ropeTime = function (v) { if (v != null && isFinite(v)) ropeT = +v; return ropeT; };
+  if (CBZ.onUpdate) CBZ.onUpdate(10.55, function (dt) { ropeT += dt; });
 
   /* ============================================================
      THE ONE CLOCK ON EVERY WALL, WRIST AND SCREEN.

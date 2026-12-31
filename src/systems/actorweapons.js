@@ -169,6 +169,7 @@
     ud._anchors = A;
     return A;
   }
+  const IN_WORLD = { view: "tp" };                             // (asked of every armed man in every frame)
   CBZ.holds = {
     CLASS: HOLD_CLASS, ITEM_CLASS: ITEM_CLASS,
     classOf: holdClassOf, hands: holdHands, anchors: holdAnchors,
@@ -220,7 +221,7 @@
       const M = new THREE.Matrix4();
       for (let o = owner; o && o !== prop; o = o.parent) { o.updateMatrix(); M.premultiply(o.matrix); sc *= o.scale.x || 1; }
       const h = owner && owner.userData.fireGrip, R = (h && h.rake) || 0, hold = ud.grips && ud.grips.hold;
-      const two = CBZ.holds.hands(prop, { view: "tp" }) >= 2;
+      const two = CBZ.holds.hands(prop, IN_WORLD) >= 2;
       const spec = h ? { sup: !two ? null : hold ? { kind: hold.kind } : ud.drilled ? { kind: "cup" } : null } : null;
       // (not enumerable: Object3D.copy JSON-clones userData, a prop must not drag itself into its own clone)
       if (spec) Object.defineProperty(spec, "_g", { value: { prop: prop, owner: owner, h: h, M: M, sc: sc, hold: spec.sup ? hold : null,
@@ -234,9 +235,9 @@
       const spec = specOf(prop), hand = handOf(ch, 1);
       if (!spec || !hand?.userData.fit) return;
       const k = hand.userData.fit.s / (prop.scale.x || 1);
-      graspOf(spec, k, "f");
+      yield* graspSteps(spec, k, "f");
       yield;
-      if (spec.sup) { graspOf(spec, k, "s"); yield; }
+      if (spec.sup) { yield* graspSteps(spec, k, "s"); yield; }
     }
     /* Both hands on that gun for one hand size (k = model units per hand metre):
        fc, sc   the middle of each grip (prop space)
@@ -265,7 +266,8 @@
     /* One grasp per (gun, grip, hand size), shared by every body that holds that
        gun at that size: the solve runs once, not once per man. */
     const GRASPS = new Map(), SIZE_STEP = 40;                  // hand sizes in steps of 2.5%
-    function graspOf(spec, k, which) {
+    function graspOf(spec, k, which) { const it = graspSteps(spec, k, which); let r; while (!(r = it.next()).done); return r.value; }
+    function* graspSteps(spec, k, which) {
       const cup = which === "s" && !spec._g.hold;               // (it closes on the other hand: solved where that one was, in the grip's own space)
       const H = CBZ.fpHands, g = spec._g, f = which === "f", M = f || cup ? g.M : null, kq = Math.round(Math.log(k) * SIZE_STEP), kk = Math.exp(kq / SIZE_STEP);
       const key = which + "|" + (g.prop.userData.weaponId || "") + "|" + JSON.stringify(f || cup ? g.h : g.hold) + "|" + (M ? M.elements.map(function (e) { return e.toFixed(4); }).join(",") : "") + "|" + kq;
@@ -273,15 +275,16 @@
       if (R) return R;
       // (the fire grip is solved in its owner's own space: the taser builds it in a 0.82 group)
       const solids = H.solidsOf(g.prop, f || cup ? g.owner : g.prop);
-      const gs = f ? H.fireGraspSpec(g.h, kk / g.sc, solids) : cup ? H.supportGraspSpec(null, kk / g.sc, graspOf(spec, k, "f").raw) : H.supportGraspSpec(g.hold, kk);
+      const gs = f ? H.fireGraspSpec(g.h, kk / g.sc, solids) : cup ? H.supportGraspSpec(null, kk / g.sc, (yield* graspSteps(spec, k, "f")).raw) : H.supportGraspSpec(g.hold, kk);
       gs.solids = solids;
-      const G = H.grasp(gs), q = G.q.clone(), p = G.p.clone();
+      const G = yield* H.graspSteps(gs), q = G.q.clone(), p = G.p.clone();
       let ks = G.k;
       if (M) {
         const t = V(0, 0, 0), r = new THREE.Quaternion(), sv = V(0, 0, 0);
         M.decompose(t, r, sv);
         q.premultiply(r); p.applyMatrix4(M); ks *= sv.x;
       }
+      if ((R = GRASPS.get(key))) return R;                      // (closed meanwhile by somebody who could not wait)
       const qi = q.clone().invert();
       // toH: a point of the gun (prop space) in the hand's own frame (hand metres)
       R = { raw: f ? G : null, at: cup ? gs.at.clone().applyMatrix4(M) : null, q: q, pose: H.registerPose(G.pose), shot: G.shot ? H.registerPose(G.shot) : null, toH: function (v, out) { return out.copy(v).sub(p).applyQuaternion(qi).multiplyScalar(1 / ks); } };
@@ -562,7 +565,7 @@
         m.multiplyMatrices(inv, o.matrixWorld);
         for (let i = 0; i < pos.count; i++) {
           v.fromBufferAttribute(pos, i).applyMatrix4(m);
-          const k = Math.round(v.x / 0.002) + "," + Math.round(v.y / 0.002) + "," + Math.round(v.z / 0.002);
+          const k = (Math.round(v.x / 0.002) * 65536 + Math.round(v.y / 0.002)) * 65536 + Math.round(v.z / 0.002);      // (one number for the three: 65 m either way before two could meet)
           if (seen.has(k)) continue;
           seen.add(k); pts.push(v.x, v.y, v.z);
         }
@@ -948,12 +951,19 @@
       if (f !== solveAt) { solveAt = f; solves = 0; }
       return solves < 1;
     }
+    // (the last hold of this gun at this pitch, or the nearest within a fifth of a radian: the first aim up at a window solved the
+    // whole man again in the step it was taken, 36 to 66 ms)
+    function likeAt(prop, level, mode) {
+      const a = idOf(prop) + "|", b = "|" + (mode || "");
+      for (let d = 0; d <= 4; d++) { const C = LIKE.get(a + (level + d) + b) || d && LIKE.get(a + (level - d) + b); if (C) return C; }
+      return null;
+    }
     // getReady, or somebody else's answer for now (standIn says which: do not keep that one)
     function holdFor(ch, prop, spec, hr, level, arms, mode, old) {
       standIn = false;
       if (ch !== CBZ.playerChar && CBZ.inPieces && !CBZ.cardUp && CBZ.game && CBZ.game.state === "playing") {
         // (the last man's hold for the moment, his own as soon as it is worked out: it is up to thirty tries)
-        const like = old || LIKE.get(idOf(prop) + "|" + level + "|" + (mode || "")), key = like && readyKey(ch, prop, hr) + "|" + level + (mode ? "|" + mode : ""), C = like && READY.get(key);
+        const like = old || likeAt(prop, level, mode), key = like && readyKey(ch, prop, hr) + "|" + level + (mode ? "|" + mode : ""), C = like && READY.get(key);
         if (C) return C;
         if (like) {
           const pending = asking.get(key);
@@ -2478,7 +2488,7 @@
   /* THE GUN HE HAS NOT DRAWN YET is made, put where it hangs in his hand, unseen, and held once: for whoever is armed and has just come
      to be (police.js, peds.js), a piece at a time while nothing happens. Drawing it is then a matter of showing it. */
   CBZ.gunSoon = function (a) {
-    if (!a || !a.char || a.dead || a.isPlayer || a._gunJ || !CBZ.inPieces || CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing") return;
+    if (!a || !a.char || a.dead || a.isPlayer || a._gunJ && !a._gunJ.done || !CBZ.inPieces || CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing") return;
     const name = a.weapon || a._beltGun || (a.swat ? "SMG" : "Pistol"), id = normalizeWeaponId(name), key = a.weaponLook ? id + "@" + a.weaponLook : id, ch = a.char;
     gunJobs.set(ch, a);
     a._gunJ = CBZ.inPieces((function* () {
@@ -2501,7 +2511,7 @@
           }
         }
       } finally { a._gunJ = null; gunJobs.delete(ch); }
-    })(), { name: "a gun he may draw", near: true });
+    })(), { name: "a gun he may draw", near: true, gone: () => CBZ.bodyGone(a, ch) });
   };
 
   function actorForward(actor, out) {
@@ -2694,7 +2704,7 @@
     // A long gun is a two-hand object: the left hand forward by the weapon's
     // own support measurement (a shoulder launcher close to the receiver). A
     // handgun is one hand (CBZ.holds): the off arm is left to the walk.
-    if (ch.parts.la && CBZ.holds.hands(prop || ud.weaponId, { view: "tp" }) >= 2) {
+    if (ch.parts.la && CBZ.holds.hands(prop || ud.weaponId, IN_WORLD) >= 2) {
       ch.parts.la.rotation.set(
         (shoulder ? -1.38 : -1.55) - heavy * 0.10,
         shoulder ? -0.18 : -0.34 - heavy * 0.08,
@@ -2941,7 +2951,7 @@
     const ch = a.char;
     if (!ch || !prop) return;
     if (prop.userData.fist) { gripHand(a, prop); return; }        // (it hangs in his hand, and goes with the walk)
-    if (CBZ.holds.hands(prop, { view: "tp" }) >= 2) {
+    if (CBZ.holds.hands(prop, IN_WORLD) >= 2) {
       let ok = false;
       // (folded down behind something the muzzle goes up past his face: down is into the floor)
       try { ok = (ch._sDuck > 0.5 && GH.carry(ch, prop, "duck")) || GH.lowReady(ch, prop) || !!prop.userData._low; } catch (e) { ok = false; }
@@ -3331,7 +3341,7 @@
       pivot(a, dt);
       const prop = a._weaponProp && a._weaponProp.visible ? a._weaponProp : syncActorWeapon(a);
       if (!prop || !prop.visible || (prop.userData && prop.userData.weaponMelee)) continue;
-      if (CBZ.holds.hands(prop, { view: "tp" }) < 2) continue;
+      if (CBZ.holds.hands(prop, IN_WORLD) < 2) continue;
       let ok = false;
       if (jailAimIntent(a)) {
         try { ok = GH.pitchNpc(a.char, prop, jailPitch(a, dt)); } catch (e) { ok = false; }
@@ -3415,7 +3425,7 @@
     // a long gun in the prison is posed (pitched onto the mark) by the one
     // jail pass at 41.7 — posing it here as well was a second, level writer
     if (CBZ.game && CBZ.game.mode === "escape" && !(prop.userData && prop.userData.weaponMelee) &&
-        CBZ.holds.hands(prop, { view: "tp" }) >= 2) return prop;
+        CBZ.holds.hands(prop, IN_WORLD) >= 2) return prop;
     setReadyPose(actor.char, prop); bipodFromPosture(actor, prop, dt);
     return prop;
   };

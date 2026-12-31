@@ -34,14 +34,17 @@ process.on("uncaughtException", (e) => { console.error(String(e.stack || e).spli
 const CODE = FILES.map((f) => new vm.Script(source(f), { filename: f }));
 
 // ---- the lines: one way in ms, how uneven, what is lost ----------------------
+const NOHAND = process.argv.includes("--nohand");       // (a browser that cannot give a line to a worker)
 const NETS = {
   wifi:   { base: 3,   jit: 2.5, tail: 0.02, tailMs: 28, loss: 0.003 },      // one router, two phones
   city:   { base: 14,  jit: 4,   tail: 0.01, tailMs: 30, loss: 0.004 },
   far:    { base: 75,  jit: 7,   tail: 0.02, tailMs: 45, loss: 0.012 },      // across an ocean
   mobile: { base: 38,  jit: 14,  tail: 0.04, tailMs: 70, loss: 0.015 },      // 4G
+  bad:    { base: 50,  jit: 9,   tail: 0.05, tailMs: 45, loss: 0.02 },       // (tools/net/live.mjs --line 50,20,2)
 };
 // ---- the machines: beat of the screen, the work of a picture, how uneven it is --
-const RIGS = { desk: { hz: 60, work: 9, vary: 0.3, spike: 0.01, spikeMs: 35 }, phone: { hz: 60, work: 21, vary: 0.28, spike: 0.02, spikeMs: 60 } };
+const RIGS = { desk: { hz: 60, work: 9, vary: 0.3, spike: 0.01, spikeMs: 35 }, phone: { hz: 60, work: 21, vary: 0.28, spike: 0.02, spikeMs: 60 },
+  slow: { hz: 60, work: 34, vary: 0.3, spike: 0.12, spikeMs: 130 } };                  // (a phone in a crowd: every eighth picture takes up to a sixth of a second)
 
 const beat = (t, R) => (Math.floor(t * R.hz / 1000 + 1e-6) + 1) * 1000 / R.hz;      // (the screen's next)
 function dice(seed) { let s = seed >>> 0; const u = () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; u.n = () => Math.sqrt(-2 * Math.log(1 - u())) * Math.cos(6.283185 * u()); return u; }
@@ -52,6 +55,7 @@ const TRUTH = {};
 function way(kind, seed, secs) {
   const key = kind + seed; if (TRUTH[key]) return TRUTH[key];
   const N = Math.ceil((secs + 4) * 1000), X = new Float64Array(N), Z = new Float64Array(N), H = new Float64Array(N), S = new Float32Array(N), u = dice(seed * 7919 + kind.length);
+  if (kind === "driver") return way("car", seed + 40, secs);
   const K = { foe: [4.2, 7.4, 34, 11, .35, 1.1], runner: [6.4, 7.4, 30, 5, 1.2, 3.4], walker: [1.2, 1.7, 3.6, 2.6, 2.5, 7], fleer: [4.2, 6.2, 5.5, 4, .9, 2.6], car: [8, 19, 6, .9, 1.4, 4.5] }[kind];
   let x = 20 * u.n(), z = 20 * u.n(), h = u() * 6.28, sp = 0, want = K[1], th = h, vx = 0, vz = 0, left = 0;
   for (let i = 0; i < N; i++) {
@@ -83,6 +87,8 @@ function run(netName, rigs, who, secs) {
     const u = dice(id * 131 + 17), origin = 5e4 + id * 71234.5, ticks = new Map(), me = { id, rig, u, busy: 0, now: 0, ticks, seen: [], origin };
     const free = (f) => { later(Math.max(clock, me.busy), function go() { if (clock < me.busy) return later(me.busy, go); me.now = clock; f(); }); };
     me.free = free;
+    // (what a worker does is done at once, whatever picture the page is at)
+    const apart = me.apart = (f) => { const n = me.now; me.now = clock; f(); me.now = n; };
     const C = me.C = { game: { mode: "title", state: "playing" }, player: { pos: { x: 0, y: 0, z: 0 }, hp: 200, speed: 0 }, city: { arena: { root: { add(o) { o.parent = this; }, remove() {} } } }, camera: null, deviceClass: rig.hz ? "desktop" : "", CONFIG: {}, CITY: {},
       onAlways: (o, f) => ticks.set(o, f), onUpdate: (o, f) => ticks.set(o, f), cityPeds: [], cityCops: [], cityCars: [], gait: null,
       makeCharacter: () => { const T = env.THREE, g = new T.Group(); return { group: g, parts: {}, low: {} }; }, cityBuildAmbientCarVisual: () => new env.THREE.Group(), cityMaterializeCar: (c) => { c._deferred = false; }, cityShedCar: (c) => { c._deferred = true; }, carMoverVis: () => {}, playerChar: null };
@@ -95,9 +101,16 @@ function run(netName, rigs, who, secs) {
       }
     }
     let env; me.buffer = (u8) => env.bufferOf(u8);           // (bytes of the machine's own kind: rooms.js asks instanceof)
-    env = me.env = vm.createContext({ CBZ: C, Peer, console: { error(...a) { console.error(id, ...a); }, log() {}, warn() {} }, performance: { now: () => me.now + origin }, TextDecoder, TextEncoder, URL, addEventListener() {}, localStorage: { getItem: () => null, setItem() {} },
+    env = me.env = vm.createContext({ CBZ: C, Peer, console: { error(...a) { console.error(id, ...a); }, log() {}, warn() {} }, performance: { now: () => me.now + origin }, TextDecoder, TextEncoder, URL: Object.assign(function (...a) { return new URL(...a); }, { createObjectURL: (b) => b.text, revokeObjectURL() {} }), addEventListener() {}, Blob: class { constructor(l) { this.text = l.join(""); } }, localStorage: { getItem: () => null, setItem() {} },
       location: { protocol: "http:", host: "x", search: "" }, setTimeout: (f, ms) => { const h = { on: true }; later(me.now + (ms || 0), () => free(() => h.on && f())); return h; }, clearTimeout: (h) => { if (h) h.on = false; },
       setInterval: (f, ms) => { const h = { on: true }; const again = () => later(clock + ms, () => free(() => { if (h.on) { f(); again(); } })); again(); return h; }, clearInterval: (h) => { if (h) h.on = false; }, queueMicrotask: (f) => free(f) });
+    if (!NOHAND) env.Worker = class {
+      constructor(text) {
+        const self = this.self = { setTimeout: (f, ms) => later(me.now + (ms || 0), () => apart(f)), postMessage: (data) => { later(clock, () => free(() => this.onmessage({ data }))); } };
+        vm.runInContext("(function(self){" + text + "})", env)(self);
+      }
+      postMessage(data) { if (data.q) data.q.away = true; later(me.now, () => apart(() => this.self.onmessage({ data }))); }
+    };
     env.window = env.self = env; env.document = { currentScript: null, addEventListener() {}, createElement: () => ({ getContext: () => ({ measureText: () => ({ width: 9 }), fillText() {}, strokeText() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, stroke() {}, fill() {}, arc() {} }), style: {} }), querySelector: () => null, head: { appendChild() {} } };
     vm.runInContext("bufferOf = (u) => { const b = new ArrayBuffer(u.length); new Uint8Array(b).set(u); return b; }", env);
     CODE[0].runInContext(env);
@@ -118,7 +131,8 @@ function run(netName, rigs, who, secs) {
       let ms = L.base + Math.abs(u.n()) * L.jit + (u() < L.tail ? u() * L.tailMs : 0);
       if (u() < L.loss) { if (!firm) return; ms += L.base * 2 + 60; }
       let t = me.now + ms; if (firm) t = E.last = Math.max(t, E.last + .01);
-      const F = E.far; later(t, () => F.me.free(() => firm ? F.emit("data", d) : F.q && F.q.onmessage && F.q.onmessage({ data: d })));
+      const F = E.far; const come = () => firm ? F.emit("data", d) : F.q && F.q.onmessage && F.q.onmessage({ data: d });
+      later(t, () => !firm && F.q.away ? F.me.apart(come) : F.me.free(come));
     };
     E.emit = (k, v) => { for (const f of h[k] || []) f(v); };
     E.q = { readyState: "connecting", bufferedAmount: 0, send: (d) => { const s = typeof d === "string"; let out = d; if (!s) { const b = new Uint8Array(d.byteLength); b.set(new Uint8Array(d.buffer, d.byteOffset, d.byteLength)); out = b; } wire(s ? d : { u8: out }, false, s ? d.length : out.length); } };
@@ -131,9 +145,9 @@ function run(netName, rigs, who, secs) {
   // ---- everybody goes in ------------------------------------------------------
   const host = M[0]; let code = null;
   host.C.net.connect({ url: "room:host", first: true, name: "p0", onCode: (c) => { code = c; for (const g of M.slice(1)) g.free(() => { g.C.net.connect({ url: "room:" + c, name: "p" + g.id }); }); } });
-  const T0 = 1500, END = T0 + secs * 1000, cast = [];
-  for (const [k, n] of Object.entries(who)) for (let i = 0; i < n; i++) cast.push({ kind: k, w: way(k, i + 1, secs + 3), i });
-  const players = cast.filter((c) => c.kind === "foe" || c.kind === "runner"), folk = cast.filter((c) => c.kind === "walker" || c.kind === "fleer"), cars = cast.filter((c) => c.kind === "car");
+  const T0 = 4000, END = T0 + secs * 1000, cast = [];
+  for (const [k, n] of Object.entries(who)) for (let i = 0; i < n; i++) cast.push({ kind: k, w: way(k, i + 1, secs + 6), i });
+  const players = cast.filter((c) => c.kind === "foe" || c.kind === "runner" || c.kind === "driver"), folk = cast.filter((c) => c.kind === "walker" || c.kind === "fleer"), cars = cast.filter((c) => c.kind === "car");
   for (const c of folk) { const g = new host.env.THREE.Group(); c.e = { group: g, pos: g.position, speed: 0, hp: 100, char: {}, name: "x", dead: false, kind: "civilian" }; host.C.cityPeds.push(c.e); }
   for (const c of cars) { const g = new host.env.THREE.Group(); c.e = { group: g, pos: g.position, heading: 0, v: 0, model: { name: "Bison" }, color: 1 }; host.C.cityCars.push(c.e); }
   const eye = M[1];                                    // (whose screen is judged)
@@ -148,15 +162,16 @@ function run(netName, rigs, who, secs) {
       at(0); if (m === host) { for (const c of folk) { c.e.pos.x = c.w.x(T); c.e.pos.z = c.w.z(T); c.e.group.rotation.y = c.w.h(T); c.e.speed = c.w.s(T); } for (const c of cars) { c.e.pos.x = c.w.x(T); c.e.pos.z = c.w.z(T); c.e.group.rotation.y = c.e.heading = c.w.h(T); c.e.v = c.w.s(T); } }
       // (who is judged runs on the last machine: with two it is the host, with three a guest whose word goes through the host)
       const runner = players.length && m === (M.length > 2 ? M[2] : host) ? players[0] : null;
-      const P = C.player; if (runner) { P.pos.x = runner.w.x(T); P.pos.z = runner.w.z(T); P.speed = runner.w.s(T); C.playerChar.group.rotation.y = runner.w.h(T); }
+      const P = C.player; if (runner) { P.pos.x = runner.w.x(T); P.pos.z = runner.w.z(T); P.speed = runner.w.s(T); C.playerChar.group.rotation.y = runner.w.h(T);
+        if (runner.kind === "driver") { P.driving = true; const c = P._vehicle || (P._vehicle = { pos: { x: 0, y: 0, z: 0 }, model: { name: "Bison" }, color: 1 }); c.pos.x = P.pos.x; c.pos.z = P.pos.z; c.heading = runner.w.h(T); c.v = P.speed; } }
       const step = .3 + .3 * u();                       // (the step comes before, and is never as long as the last one)
-      at(.02); pass(.02); at(step); pass(46.2); pass(46.3); at(step + .03); pass(52.1); at(step + .06); pass(61);
+      at(.02); pass(.02); at(.06); pass(11.9); at(step); pass(46.2); pass(46.3); at(step + .03); pass(52.1); at(step + .06); pass(61);
       at(1); m.busy = T + W;
       if (m === eye && T > T0 && T < END) {
-        const seen = beat(T + W, R), row = [seen];
+        const row = [T];
         const src = (M.length > 2 ? M[2] : host).C.net.id;
         for (const c of cast) {
-          let g = null; if (c === players[0]) { const A = C.netRemoteActor(src); g = A && A.group; } else if (c.e && c.e.nid) { const A = c.kind === "car" ? C.netPuppetCar(c.e.nid) : C.netPuppetByNid(c.e.nid); g = A && A.group; }
+          let g = null; if (c === players[0]) { const A = C.netRemoteActor(src); g = A && (c.kind === "driver" ? A.carVis : A.group); } else if (c.e && c.e.nid) { const A = c.kind === "car" ? C.netPuppetCar(c.e.nid) : C.netPuppetByNid(c.e.nid); g = A && A.group; }
           row.push(g ? g.position.x : NaN, g ? g.position.z : NaN);
         }
         if (cast.length === 1) row.push(cast[0].w.x(T), cast[0].w.z(T));        // (the best there is: drawn where he is as the picture begins)
@@ -188,12 +203,14 @@ function judge(c, k, seen) {
 const pick = (s, all) => s ? s.split(",") : all;
 const nets = pick(arg("net", ""), ["wifi", "city", "far", "mobile"]), rigSets = pick(arg("rig", ""), ["desk+desk", "phone+phone", "phone+phone+phone"]);
 const out = [];
+/* late and off are by the beat a picture is drawn for (its own work is not the net's: whoever looks sees
+   himself, his car and the street by the same beat, and a body carried on further would be ahead of them). */
 for (const rs of rigSets) for (const n of nets) {
-  const kinds = { foe: 1, walker: 10, fleer: 5, car: 5 }, a = run(n, rs.split("+"), kinds, SECS), b = run(n, rs.split("+"), { runner: 1 }, SECS);
+  const kinds = arg("who") ? Object.fromEntries(arg("who").split(",").map((k) => [k, 1])) : { foe: 1, walker: 10, fleer: 5, car: 5 }, a = run(n, rs.split("+"), kinds, SECS), b = run(n, rs.split("+"), { runner: 1 }, SECS);
   const rows = {}; for (const R of [a, b]) [...R.cast, ...(R === b ? [{ kind: "known", w: b.cast[0].w }] : [])].forEach((c, k) => { const j = judge(c, k, R.seen); if (j) (rows[c.kind] = rows[c.kind] || []).push(j); });
   const line = { rig: rs, net: n, kbit: +a.kbit.toFixed(0) };
   for (const [k, l] of Object.entries(rows)) { const m = (f) => l.reduce((s, r) => s + r[f], 0) / l.length; line[k] = { late: +m("late").toFixed(0), off: +m("off").toFixed(1), off95: +m("off95").toFixed(0), jerk: +m("jerk").toFixed(3), back: +m("back").toFixed(1) }; }
   out.push(line);
 }
 if (JSONOUT) console.log(JSON.stringify(out));
-else for (const l of out) { console.log(`${l.rig}  ${l.net}  ${l.kbit} kbit`); for (const k of ["foe", "runner", "walker", "fleer", "car", "known"]) if (l[k]) console.log(`   ${k.padEnd(7)} late ${String(l[k].late).padStart(4)} ms   off ${l[k].off.toFixed(1).padStart(6)} / ${String(l[k].off95).padStart(4)} cm   jerk ${l[k].jerk.toFixed(3)}   back ${l[k].back.toFixed(1)} %`); }
+else for (const l of out) { console.log(`${l.rig}  ${l.net}  ${l.kbit} kbit`); for (const k of ["foe", "runner", "driver", "walker", "fleer", "car", "known"]) if (l[k]) console.log(`   ${k.padEnd(7)} late ${String(l[k].late).padStart(4)} ms   off ${l[k].off.toFixed(1).padStart(6)} / ${String(l[k].off95).padStart(4)} cm   jerk ${l[k].jerk.toFixed(3)}   back ${l[k].back.toFixed(1)} %`); }

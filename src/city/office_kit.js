@@ -554,9 +554,9 @@
   }
   // a bay of boltless steel shelving 1.8 x 0.56 (origin its middle), stocked: archive
   // boxes, cartons and lever files. v: 0 to 3
-  function rackbay(box, x, y, z, fx, fz, o) {
+  function rackOf(o) {
     o = o || {}; const v = (o.v || 0) & 3, W = o.w || 1.8, D = o.d || 0.56, load = o.load !== false;
-    return !!stand(box, ["rackbay", v, W, D, load].join("|"), function (k) {
+    return { W: W, D: D, key: ["rackbay", v, W, D, load].join("|"), make: function (k) {
       const S = 0x7c858d; let q = 53 + v * 977; const r = function () { q = (q * 16807) % 2147483647; return q / 2147483647; }; for (let i = 0; i < 5; i++) r();
       for (const e of [-1, 1]) for (const g of [-1, 1]) { k.box(e * (W / 2 - 0.018), 1.0, g * (D / 2 - 0.002), 0.036, 2.0, 0.004, S, "metal"); k.box(e * (W / 2 - 0.002), 1.0, g * (D / 2 - 0.018), 0.004, 2.0, 0.036, S, "metal"); if (!few()) k.box(e * (W / 2 - 0.018), 1.0, g * (D / 2 + 0.0005), 0.007, 1.86, 0.001, 0x3a4047); }
       for (const e of [-1, 1]) for (const g of [-1, 1]) k.box(e * (W / 2 - 0.004), 1.0, 0, 0.003, 0.024, Math.hypot(D, 1.4), S, "metal", g * Math.atan2(1.4, D)); 
@@ -566,8 +566,10 @@
         while (u < W / 2 - 0.2) { const t = r(); if (t < 0.12) { u += 0.18; continue; }
           if (t < 0.6) { const w = 0.33; if (u + w > W / 2 - 0.05) break; const ac = r() < 0.8 ? 0xe2dccb : 0xb58a5a; r(); k.box(u + w / 2, yy + 0.137, 0.03, w, 0.262, 0.4, ac); k.box(u + w / 2, yy + 0.235, 0.03, w + 0.008, 0.066, 0.412, ac); k.box(u + w / 2, yy + 0.12, 0.234, 0.13, 0.08, 0.002, 0xffffff); k.box(u + w / 2, yy + 0.13, 0.2355, 0.09, 0.008, 0.001, 0x44474b); k.box(u + w / 2, yy + 0.11, 0.2355, 0.07, 0.006, 0.001, 0x44474b); k.box(u + w / 2, yy + 0.192, 0.2345, 0.08, 0.022, 0.002, 0x2a2622); u += w + 0.02 + r() * 0.03; }
           else { const n = 4 + (r() * 4 | 0), c = [0x1f2a3a, 0x6e1f22, 0x23402e, 0x2a2c30][(r() * 4) | 0]; for (let j = 0; j < n && u < W / 2 - 0.12; j++) { k.box(u + 0.036, yy + 0.166, 0.04, 0.07, 0.318, 0.285, c); k.box(u + 0.036, yy + 0.2, 0.1835, 0.05, 0.13, 0.002, 0xf2efe6); k.box(u + 0.036, yy + 0.07, 0.1835, 0.02, 0.02, 0.002, 0x0d0e10); u += 0.074; } u += 0.04; } } }
-    }, x, y, z, face(fx, fz), [[0, 0, 0, W, 2.0, D]]);
+    } };
   }
+  function rackbay(box, x, y, z, fx, fz, o) { const R = rackOf(o); return !!stand(box, R.key, R.make, x, y, z, face(fx, fz), [[0, 0, 0, R.W, 2.0, R.D]]); }
+  rackbay.steps = function* (seen, o) { const R = rackOf(o); yield* madeSteps({ key: seen ? R.key + "|seen" : R.key, make: R.make, seen: seen }); };
   // a smooth skin over rounded-square rings standing one on another: [y, half width, back z, front z], capped at the top
   function loft(k, L, color, kind) {
     const T = window.THREE, n = few() ? 14 : 28, P = [], U = [], I = [], sq = function (v) { return Math.sign(v) * Math.pow(Math.abs(v), 0.62); };

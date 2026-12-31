@@ -163,14 +163,14 @@
   const signOf = (lot) => { const b = lot.building; return String((b && (b.name || (b.shop && b.shop.name))) || lot.name || ""); };
   const memo = new Map(), OPEN = { store: ["hardware", "clothing", "electronics"], hardware: ["clothing", "electronics"] };
   function tradeOf(kind, sign) {
-    const key = kind + "|" + sign;
-    let t = memo.get(key);
+    let of = memo.get(kind); if (!of) memo.set(kind, of = new Map());
+    let t = of.get(sign);
     if (t === undefined) {
       const read = function (L) { for (const r of L || []) if (r[1].test(sign)) return r[2]; return null; };
       t = read(BY_KIND[kind]);
       // (a plain "store" or "hardware" shell is whatever its sign says, in any trade that stands its goods on shelves)
       if (!t && OPEN[kind]) for (const k of OPEN[kind]) if ((t = read(BY_KIND[k]))) break;
-      memo.set(key, t);
+      of.set(sign, t);
     }
     return t;
   }

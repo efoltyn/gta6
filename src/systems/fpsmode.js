@@ -783,6 +783,8 @@
   // (the first gun he draws: core/fxwarm.js draws one of each kind of its parts behind the loading card)
   (CBZ.drawBehindCard || (CBZ.drawBehindCard = [])).push(function () {
     if (FPH) [handR, handL].forEach(FPH.wearBody);
+    // (his own sleeves with it: an arm has nothing on it until it is posed once)
+    if (FPH) [armR, armL].forEach(function (a, i) { FPH.poseArm(a, new THREE.Vector3(0, 0, -0.4), new THREE.Vector3(i ? -0.1 : 0.1, -0.1, -0.2), new THREE.Vector3(i ? -0.2 : 0.2, -0.2, 0), new THREE.Quaternion(), HAND_K); });
     weaponModels.forEach(function (m, i) { if (m && hasWeaponIndex(i) && CBZ.sights && CBZ.sights.fpReady) CBZ.sights.fpReady(m, WEAPONS[i]); });
     const L = [vm, carriedGun], S = CBZ.warmStandIn;
     // (and of the kinds that guns he has not got yet are made of)
@@ -3340,7 +3342,20 @@
     const hits = CBZ.losRaycast ? CBZ.losRaycast(ray, CBZ.losBlockers) : ray.intersectObjects(CBZ.losBlockers, false);
     // A real opening has no wall mesh. A hit here belongs to the actual
     // frame, cover or masonry, even immediately behind a broken pane.
-    return hits.length ? hits[0] : null;
+    let hit = hits.length ? hits[0] : null;
+    /* THE STREET ENDS AT THE SHORE. The plane that stops rounds at the asphalt (city/props.js) runs on over
+       the sea, half a metre above it, and nobody who swam could be hit. Over water it is air; a round goes
+       a metre and a bit into the water and is spent there. */
+    const street = CBZ._cityGroundRayPlane;
+    if (street && dir.y < 0 && CBZ.game.mode === "city" && CBZ.cityWaterAt && CBZ.citySeaHeightAt && origin.y + dir.y * maxRange < street.position.y) {
+      const t0 = Math.max(0, (street.position.y - origin.y) / dir.y), x = origin.x + dir.x * t0, z = origin.z + dir.z * t0;
+      if (CBZ.cityWaterAt(x, z)) {
+        if (hit && hit.object === street) hit = hits[1] || null;
+        const end = Math.max(0, (CBZ.citySeaHeightAt(x, z) - origin.y) / dir.y) + 1.2;
+        if (end < maxRange && !(hit && hit.distance < end)) hit = { distance: end, point: origin.clone().addScaledVector(dir, end), object: street, face: null };
+      }
+    }
+    return hit;
   }
 
   // Long-lived wall wounds belong only to static architecture. A raycast can
@@ -3396,12 +3411,13 @@
   // bullet entered so the decal/debris hug the actual panel.
   // `tFrom` (optional): only entries past this distance count — a round that
   // left one car by its far window looks for the next car from there.
+  const NOBODYS = [], _carQ = new THREE.Quaternion(), _carV = new THREE.Vector3();
   function findCarHit(origin, dir, maxT, tFrom) {
-    if (CBZ.game.mode !== "city" || !CBZ.cityCars || !CBZ.cityCars.length) return null;
-    const cars = CBZ.cityCars;
+    if (CBZ.game.mode !== "city" || !CBZ.cityCars) return null;
+    const cars = CBZ.cityCars, peers = CBZ.netCars ? CBZ.netCars() : NOBODYS;      // (the other players', and the host's as a guest sees them: net/netcars.js)
     let best = null, bestT = maxT, bnx = 0, bny = 0, bnz = 0;
-    for (let i = 0; i < cars.length; i++) {
-      const c = cars[i];
+    for (let i = 0; i < cars.length + peers.length; i++) {
+      const c = i < cars.length ? cars[i] : peers[i - cars.length];
       if (!c || c.dead || !c.group || (c.player && CBZ.player.driving)) continue;
       const dims = c.dims;
       const hy = dims ? dims.height * 0.5 : 0.95;
@@ -3415,8 +3431,15 @@
       if (px * px + py * py + pz * pz > rad * rad) continue;
       // narrow phase: slab test in the car's local frame (yaw = heading)
       const h = c.heading || 0, ch = Math.cos(h), sh = Math.sin(h);
-      const lox = ch * -ox - sh * -oz, loy = -oy, loz = sh * -ox + ch * -oz;  // origin rel. centre, un-yawed
-      const ldx = ch * dir.x - sh * dir.z, ldy = dir.y, ldz = sh * dir.x + ch * dir.z;
+      let lox = ch * -ox - sh * -oz, loy = -oy, loz = sh * -ox + ch * -oz;  // origin rel. centre, un-yawed
+      let ldx = ch * dir.x - sh * dir.z, ldy = dir.y, ldz = sh * dir.x + ch * dir.z;
+      // (on a hill the box lies as the car does: a level one had the wheels at its lower end hanging out under it, and rounds went by them)
+      const Q = c.group.quaternion, leans = Math.abs(Q.x) + Math.abs(Q.z) > 0.02;
+      if (leans) {
+        _carQ.copy(Q).invert();
+        _carV.set(origin.x - cx, origin.y - (c.pos.y || 0), origin.z - cz).applyQuaternion(_carQ); lox = _carV.x; loy = _carV.y - hy; loz = _carV.z;
+        _carV.copy(dir).applyQuaternion(_carQ); ldx = _carV.x; ldy = _carV.y; ldz = _carV.z;
+      }
       const hx = (dims ? dims.width : 2.2) * 0.5 + 0.05;
       const hz = (dims ? dims.length : 4.6) * 0.5 + 0.05;
       // Only a traversal through a previous window supplies a restart
@@ -3456,7 +3479,8 @@
       // entry-face normal, yawed back to world
       const lnx = axis === 0 ? sign : 0, lny = axis === 1 ? sign : 0, lnz = axis === 2 ? sign : 0;
       best = c; bestT = tmin;
-      bnx = ch * lnx + sh * lnz; bny = lny; bnz = -sh * lnx + ch * lnz;
+      if (leans) { _carV.set(lnx, lny, lnz).applyQuaternion(Q); bnx = _carV.x; bny = _carV.y; bnz = _carV.z; }
+      else { bnx = ch * lnx + sh * lnz; bny = lny; bnz = -sh * lnx + ch * lnz; }
     }
     return best ? { car: best, dist: bestT, normal: { x: bnx, y: bny, z: bnz } } : null;
   }
@@ -3579,7 +3603,7 @@
     peerRay.copy(origin); peerDir.copy(dir);
     // A wall behind a moving target limits the search distance, never
     // its velocity. Use the entire time step even at the gun's range cap.
-    const shift = flight && flight.remaining > 0 && a._strideDelta;
+    const shift = flight && flight.stepFraction > 0 && (flight.early ? a._strideAhead : a._strideDelta);
     if (shift) {
       peerRay.addScaledVector(shift, flight.remaining);
       peerDir.addScaledVector(shift, -flight.stepFraction/flight.span);
@@ -3658,9 +3682,9 @@
         // (overhead tags, map dots) points at the car, not the sidewalk spot
         // where they got in (eject rewrites it from car.pos anyway).
         if (a.pos && a.pos.set) a.pos.set(car.pos.x, cy, car.pos.z);
-        const ohd = sphereEntry(origin, dir, car.pos.x, cy + OCC_HEAD_Y, car.pos.z, hr, maxT);
+        const ohd = sphereEntry(origin, dir, car.pos.x, cy + (car.headY || OCC_HEAD_Y), car.pos.z, hr, maxT);
         if (ohd >= 0 && ohd < _ahBestDist) { _ahBestActor = a; _ahBestDist = ohd; _ahBestHead = true; _ahBestOcc = true; continue; }
-        const otd = sphereEntry(origin, dir, car.pos.x, cy + OCC_TORSO_Y, car.pos.z, br, maxT);
+        const otd = sphereEntry(origin, dir, car.pos.x, cy + (car.headY ? car.headY - 0.34 : OCC_TORSO_Y), car.pos.z, br, maxT);
         if (otd >= 0 && otd < _ahBestDist) { _ahBestActor = a; _ahBestDist = otd; _ahBestHead = false; _ahBestOcc = true; }
         continue;
       }
@@ -3764,7 +3788,7 @@
     else if (econWorld()) { _scanActors(CBZ.cityPeds); _scanActors(CBZ.cityCops); if (CBZ.cityMedics) _scanActors(CBZ.cityMedics); if (CBZ.cityWildlife) _scanActors(CBZ.cityWildlife); _scanActors(CBZ.bots); }
     else { _scanActors(CBZ.guards); _scanActors(CBZ.npcs); if (islandShots()) _scanActors(CBZ.bots); }   // the island games' people
     // multiplayer: remote player avatars + host-synced puppet NPCs are real targets
-    if (CBZ.net && CBZ.net.active && CBZ.net.targetList) _scanActors(CBZ.net.targetList());
+    if (CBZ.net && CBZ.net.active && CBZ.net.targetList) _scanActors(CBZ.net.targetList(true));
     // THE CROWDS (entities/crowdstore.js): every rally, march and grandstand
     // is rows of the one store; a round is tested against every body's
     // capsule through its spatial hash and competes on distance like anyone
@@ -3977,6 +4001,9 @@
     let carGlass = null, seatHit = null, panelCar = null;
     if (outSlot) outSlot.carGlass.length = 0;
     for (let k = 0; carHit && k < 3; k++) {
+      const bare = CBZ.carOpenRay ? CBZ.carOpenRay(carHit.car, eye, dir, carHit.dist, maxT) : undefined;      // (a motorcycle, a boat: its metal, not the box round it)
+      if (bare === null) { carHit = findCarHit(eye, dir, maxT, carHit.dist + 0.01); continue; }
+      if (bare !== undefined) { carHit.dist = bare; maxT = Math.max(0.02, bare - 0.01); break; }
       const gp = CBZ.carGlassRay ? CBZ.carGlassRay(carHit.car, eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, carHit.dist) : null;
       if (!gp || gp.tIn >= maxT) { maxT = Math.max(0.1, carHit.dist - 0.04); panelCar = carHit.car; break; }
       if (!carGlass) carGlass = outSlot ? outSlot.carGlass : [];
@@ -4006,7 +4033,7 @@
     let hit = findActorHit(eye, dir, maxT, w, doResolve, outSlot ? outSlot.ah : null, flight);
     // a seated body's spheres can bulge a few cm past the door skin: someone
     // sitting in the car whose panel stopped this round is behind that panel
-    if (hit && hit.actor && panelCar && hit.actor.inCar === panelCar) hit = null;
+    if (hit && hit.actor && panelCar && (hit.actor.inCar === panelCar || hit.actor._riding === panelCar)) hit = null;
     if (seatHit && seatHit.dist < maxT && (!hit || seatHit.dist < hit.dist)) {
       if (outSlot) {
         const R = outSlot.res;
@@ -4031,6 +4058,8 @@
     const trafLightAir = (CBZ.game.mode === "city" && CBZ.cityAirTrafficRayTest) ? CBZ.cityAirTrafficRayTest(eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, maxT) : null;
     let lightAir = polLightAir;
     if (trafLightAir && (!lightAir || trafLightAir.dist < lightAir.dist)) lightAir = trafLightAir;
+    const peerAir = CBZ.net?.active && CBZ.netAirRay ? CBZ.netAirRay(eye, dir, maxT) : null;      // (another player's: net/netair.js)
+    if (peerAir && (!lightAir || peerAir.dist < lightAir.dist)) lightAir = peerAir;
     let air = policeAir;
     let civil = false, light = false;
     if (civilAir && (!air || civilAir.dist < air.dist)) { air = civilAir; civil = true; }
@@ -4931,6 +4960,7 @@
       if (hit.seat && !hit.actor) {
         const who = CBZ.carSeatTake ? CBZ.carSeatTake(hit.seat.car, hit.seat.seat) : null;
         if (who) hit.actor = who;
+        else if (CBZ.netSeatStruck && CBZ.netSeatStruck(hit.seat, w, hit)) { acc.hitSomething = true; acc.head = acc.head || hit.head; if (CBZ.gore && CBZ.gore.spray && !w.nonlethal) CBZ.gore.spray(hit.point, 0.5, shotDir); return; }
         else { hit.car = hit.seat.car; hit.carInside = true; hit.normal = { x: -shotDir.x, y: -shotDir.y, z: -shotDir.z }; }
       }
       if (hit.heldByGlass) return;
@@ -5027,14 +5057,14 @@
         // keeps the round. Upholstery and carpet take it quietly — a puff of
         // stuffing, no paint chips, no sheet-metal hole.
         acc.hitSomething = true;
-        if (CBZ.cityDamageCar) CBZ.cityDamageCar(hit.car, (w.pellets ? 0.6 : 1.4) * cal, { byPlayer: true, crumple: false, point: hit.point, normal: hit.normal, cal: cal });
+        if (CBZ.cityDamageCar) CBZ.cityDamageCar(hit.car, (w.pellets ? 0.6 : 1.4) * cal, { byPlayer: true, crumple: false, point: hit.point, normal: hit.normal, dir: shotDir, cal: cal });
         if (CBZ.bulletImpact && hit.dist < 45) CBZ.bulletImpact(hit.point, hit.normal, { kind: "dust", power: 0.5 * cal, color: 0x4a4640 });
       } else if (hit.car) {
         // CALIBER vs SHEET METAL: real engine damage (rifle rounds punch panels
         // ~2x harder than a 9mm; heavy rounds also dent), a panel shudder, paint
         // chips in THIS car's coat, and a persistent hole that RIDES the panel.
         const car = hit.car;
-        if (CBZ.cityDamageCar) CBZ.cityDamageCar(car, (w.pellets ? 1.7 : 4.2) * cal, { byPlayer: true, crumple: cal >= 1.0, point: hit.point, normal: hit.normal, cal: cal });
+        if (CBZ.cityDamageCar) CBZ.cityDamageCar(car, (w.pellets ? 1.7 : 4.2) * cal, { byPlayer: true, crumple: cal >= 1.0, point: hit.point, normal: hit.normal, dir: shotDir, cal: cal });
         if (CBZ.bulletImpact) {
           CBZ.bulletImpact(hit.point, hit.normal, { kind: "spark", power: cal });
           if (hit.dist < 45) CBZ.bulletImpact(hit.point, hit.normal, { kind: "chip", power: cal * 0.8, color: car.color });
@@ -5288,22 +5318,10 @@
   let roundNumber = 0;
   // Only wake between frames for a round passing near a player. The
   // estimate schedules work, never a hit. Re-run the actual world sweep
-  // up to elapsed time, including intervening cover and gravity.
-  function laneMoving(b, elapsed) {
-    // The timer has no new rendered endpoints to sweep between. If a
-    // peer could cross this segment, let the next pose update resolve it.
-    const reach = b.w.v0*elapsed + 2.5;
-    for (const id of CBZ.net.players.keys()) {
-      const r=CBZ.netRemoteActor(id);
-      if (!r?.pos || r.dead || r.loading || r.driving) continue;
-      const x=r.pos.x-b.x, z=r.pos.z-b.z;
-      if (x*x+z*z>reach*reach) continue;
-      const p=r._lastFoot;
-      if (r._footSpeed || r._strideDelta?.lengthSq()>1e-8 ||
-          (p && (Math.abs(p[0]-r.pos.x)>.01 || Math.abs(p[1]-r.pos.y)>.01 || Math.abs(p[2]-r.pos.z)>.01))) return true;
-    }
-    return false;
-  }
+  // up to elapsed time, including intervening cover and gravity. The
+  // others move meanwhile, from where the last picture (posedAt) has them
+  // to where one drawn now would have them (netactors.js).
+  let posedAt = 0;
   function wakeAtPass(b, dir) {
     if (!CBZ.netRemoteActor || !CBZ.net.players || typeof setTimeout !== "function") return;
     let nearest = Infinity;
@@ -5321,24 +5339,27 @@
     setTimeout(function () {
       if (!b.live || b.serial!==serial || b.clock==null || !CBZ.net.active || CBZ.net.roomEpoch!==b.roomEpoch ||
           CBZ.game.mode!=="city" || CBZ.game.state!=="playing" || CBZ.cardUp || document.hidden) return;
-      const now=performance.now(), elapsed=now-b.clock;
-      if (elapsed<.1 || elapsed>100 || laneMoving(b,elapsed/1000)) return;
+      const now=performance.now(), elapsed=now-b.clock, since=now-posedAt;
+      if (elapsed<.1 || elapsed>100 || since<elapsed-.01 || since>100 || !CBZ.netStrideAhead?.(since)) return;
       b.clock=now;
-      stepRound(b,elapsed/1000,0);
+      b.early=true;
+      try { stepRound(b,elapsed/1000,elapsed/since,1); } finally { b.early=false; }
     }, Math.max(0,Math.ceil(wait-(performance.now()-b.clock))));
   }
-  function stepRound(b, elapsed, sweep) {
+  // sweep: how much of the others' stride this step takes; past: 1 if that stride begins at their drawn pose, 0 if it ends there.
+  function stepRound(b, elapsed, sweep, past = 0) {
     // Segments at most 1/30 s long keep gravity chord error below 1.4 mm.
     const n=Math.min(6,Math.ceil(elapsed*30));
     for (let j=0;b.live && j<n;j++) {
       b.stepFraction = sweep/n;
-      b.remaining = b.stepFraction*(n-j);
+      b.remaining = b.stepFraction*(n-j) - past;
       advanceBullet(b,elapsed/n);
     }
   }
   function updateBullets(dt) {
     if (!(dt > 0)) return;
     let now;
+    if (CBZ.net?.active) posedAt = now = performance.now();
     for (let i=0;i<bullets.length;i++) {
       const b=bullets[i];
       if (!b.live) continue;

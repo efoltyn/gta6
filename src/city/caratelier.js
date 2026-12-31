@@ -277,21 +277,25 @@
       if (z > F.hood && flat > 0) { const v = F.vale(z) * flat, c = F.crown(z), X = [[0.84, 0.35], [0.62, 0.90], [0.34, 1.0], [0, 0.72]]; for (let i = 0; i < 4; i++) { const o = p[P.G1 + i]; o[0] = lerp(o[0], g0 * X[i][0], flat); o[1] = q.ye + (0.010 + c * (1 - X[i][0] * X[i][0])) * flat - v * X[i][1] + (o[1] - q.ye) * q.g; } p[P.G0b][0] = lerp(p[P.G0b][0], g0 - 0.030, flat); p[P.G0b][1] = lerp(p[P.G0b][1], q.ye + 0.006 - v * 0.10, flat); }
     };
   }
+  // a row: the section's points x, y, x, y ... and after them those of the sections 2 cm behind and ahead. How its side k faces, and how long it is
+  const NR = (P.RC + 1) * 2, faceOf = (r, k) => Math.atan2(r[2 * k] - r[2 * k + 2], r[2 * k + 3] - r[2 * k + 1]), wideOf = (r, k) => Math.hypot(r[2 * k] - r[2 * k + 2], r[2 * k + 3] - r[2 * k + 1]);
   function polish(root, S, sec) {
-    const rows = new Map(), row = (z) => { const k = Math.round(z * 2000); let r = rows.get(k); if (!r) rows.set(k, r = [sec(z).pts, sec(z - 0.02).pts, sec(z + 0.02).pts]); return r; }, sw = S.sweep || (() => 0);
+    const rows = new Map(); let pts;
+    const lay = (r, z, o) => { pts = sec(z, pts).pts; for (let i = 0; i <= P.RC; i++) { r[o++] = pts[i][0]; r[o++] = pts[i][1]; } };
+    const row = (z) => { const k = Math.round(z * 2000); let r = rows.get(k); if (!r) { rows.set(k, r = new Array(NR * 3)); lay(r, z, 0); lay(r, z - 0.02, NR); lay(r, z + 0.02, NR * 2); } return r; }, sw = S.sweep || (() => 0);
     root.traverse((m) => {
       const g = m.geometry; if (!m.isMesh || !(m.userData.loftShell || m.userData.paintZone) || g._polished) return; g._polished = true;
       const p = g.attributes.position.array, n = g.attributes.normal.array, o = m.parent === root ? [0, 0, 0] : [m.parent.position.x, m.parent.position.y, m.parent.position.z];
       for (let i = 0; i < p.length; i += 3) {
-        if (Math.abs(n[i + 2]) > 0.75) continue; const x = Math.abs(p[i] + o[0]), y = p[i + 1] + o[1], z1 = p[i + 2] + o[2], z = z1 - sw(x, z1, y), [a, b, c] = row(z); let best = 1e9, at = 0, u = 0;
-        for (let k = P.R; k < P.RC; k++) { const dx = a[k + 1][0] - a[k][0], dy = a[k + 1][1] - a[k][1], l = dx * dx + dy * dy || 1e-9, t = clamp(((x - a[k][0]) * dx + (y - a[k][1]) * dy) / l, 0, 1), d = Math.hypot(a[k][0] + dx * t - x, a[k][1] + dy * t - y); if (d < best - 1e-6) { best = d; at = k; u = t; } }
-        if (best > 0.02) continue; const q = (L, j) => lerp(L[at][j], L[at + 1][j], u), dx = (q(c, 0) - q(b, 0)) / 0.04, dy = (q(c, 1) - q(b, 1)) / 0.04; if (Math.abs(dx) > 1 || Math.abs(dy) > 1.4) continue;
+        if (Math.abs(n[i + 2]) > 0.75) continue; const x = Math.abs(p[i] + o[0]), y = p[i + 1] + o[1], z1 = p[i + 2] + o[2], z = z1 - sw(x, z1, y), r = row(z); let best = 1e9, at = 0, u = 0;
+        for (let k = P.R; k < P.RC; k++) { const ax = r[2 * k], ay = r[2 * k + 1], dx = r[2 * k + 2] - ax, dy = r[2 * k + 3] - ay, l = dx * dx + dy * dy || 1e-9, t = clamp(((x - ax) * dx + (y - ay) * dy) / l, 0, 1), ex = ax + dx * t - x, ey = ay + dy * t - y; if (ex * ex + ey * ey > best * best) continue; const d = Math.hypot(ex, ey); if (d < best - 1e-6) { best = d; at = k; u = t; } }
+        if (best > 0.02) continue; const b = NR + 2 * at, c = b + NR, dx = (lerp(r[c], r[c + 2], u) - lerp(r[b], r[b + 2], u)) / 0.04, dy = (lerp(r[c + 1], r[c + 3], u) - lerp(r[b + 1], r[b + 3], u)) / 0.04; if (Math.abs(dx) > 1 || Math.abs(dy) > 1.4) continue;
         const j = u > 0.98 ? at + 1 : u < 0.02 ? at : -1;
         // round the car: at a corner of the section the mean of the two sides, or one of them where it is meant to be sharp
         if (j > P.R && j < P.RC) {
-          const sg = p[i] + o[0] < 0 ? -1 : 1, face = (k) => Math.atan2(a[k][0] - a[k + 1][0], a[k + 1][1] - a[k][1]), wide = (k) => Math.hypot(a[k][0] - a[k + 1][0], a[k + 1][1] - a[k][1]), lo = face(j - 1), hi = face(j), is = Math.atan2(n[i + 1], n[i] * sg), l0 = wide(j - 1), l1 = wide(j);
+          const sg = p[i] + o[0] < 0 ? -1 : 1, lo = faceOf(r, j - 1), hi = faceOf(r, j), is = Math.atan2(n[i + 1], n[i] * sg), l0 = wideOf(r, j - 1), l1 = wideOf(r, j);
           if (z < S.even && j >= P.S && j <= P.G0b) {                            // (S.even: from here back the glasshouse grows out of the shoulder without an edge)
-            const L = j === P.S ? [6, 7] : [7, 9], w0 = wide(L[0]), w1 = wide(L[1]), w = (face(L[0]) * w0 + face(L[1]) * w1) / (w0 + w1 + 1e-6); n[i] = Math.cos(w) * sg; n[i + 1] = Math.sin(w);
+            const e0 = j === P.S ? 6 : 7, e1 = j === P.S ? 7 : 9, w0 = wideOf(r, e0), w1 = wideOf(r, e1), w = (faceOf(r, e0) * w0 + faceOf(r, e1) * w1) / (w0 + w1 + 1e-6); n[i] = Math.cos(w) * sg; n[i + 1] = Math.sin(w);
           } else if (l0 > 1e-4 && l1 > 1e-4 && Math.abs(hi - lo) < 1.6 && is > Math.min(lo, hi) - 0.1 && is < Math.max(lo, hi) + 0.1) { const f = Math.abs(hi - lo) < 1e-3 ? 0.5 : (is - lo) / (hi - lo), w = f < 0.06 ? lo : f > 0.94 ? hi : (lo * l0 + hi * l1) / (l0 + l1); n[i] = Math.cos(w) * sg; n[i + 1] = Math.sin(w); }
         }
         else if (j === P.RC && n[i + 1] > 0.8) n[i] = 0;                        // (no ridge down the middle)

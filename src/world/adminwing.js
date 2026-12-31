@@ -85,8 +85,8 @@
   const CBZ = window.CBZ;
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
-  CBZ.definePrison("world/adminwing.js", function () {
-  if (!CBZ || !CBZ.addBox || !CBZ.WORLD) return;
+  CBZ.definePrison("world/adminwing.js", function* () {
+  yield; if (!CBZ || !CBZ.addBox || !CBZ.WORLD) return;
   const { addBox } = CBZ;
   const ROOT = CBZ.prisonRoot || CBZ.scene;
   const PD = CBZ.prisonDress || null;          // world/cafeteria.js; degrade-safe
@@ -146,15 +146,15 @@
       { solid: true, noBreach: true, y0: sill, y1: head, cast: false, receive: false });
     pane.material.transparent = true; pane.material.opacity = 0.28; pane.material.depthWrite = false;
   }
-  outerWindow(true, 12.9, 3, 1.15, 2.45);
-  outer(AW.x0, (AW.z0 + AW.z1) / 2, WT, DEEP);                                     // west
-  outerWindow(false, -53.2, 1.8, 1.04, 2.44);
+  yield; outerWindow(true, 12.9, 3, 1.15, 2.45);
+  yield; outer(AW.x0, (AW.z0 + AW.z1) / 2, WT, DEEP);                                     // west
+  yield; outerWindow(false, -53.2, 1.8, 1.04, 2.44);
   // south: the cell block's own north wall closes x[-16,16]; only the
   // shoulders either side of it are ours.
-  outer((AW.x0 + CB.x0) / 2, AW.z1, CB.x0 - AW.x0, WT);
-  outer((CB.x1 + AW.x1) / 2, AW.z1, AW.x1 - CB.x1, WT);
+  yield; outer((AW.x0 + CB.x0) / 2, AW.z1, CB.x0 - AW.x0, WT);
+  yield; outer((CB.x1 + AW.x1) / 2, AW.z1, AW.x1 - CB.x1, WT);
   // red warning trim along the wall tops, so the block reads as one compound
-  addBox((AW.x0 + AW.x1) / 2, H - 0.45, AW.z0 + 0.4, WIDE, 0.34, 0.3, CBZ.COL.TRIM, { cast: false });
+  yield; addBox((AW.x0 + AW.x1) / 2, H - 0.45, AW.z0 + 0.4, WIDE, 0.34, 0.3, CBZ.COL.TRIM, { cast: false });
 
   // interior clear faces
   const IX0 = AW.x0 + WT / 2, IX1 = AW.x1 - WT / 2;
@@ -199,10 +199,10 @@
       at = g1;
     }
   }
-  partition("x", CORR_Z, IX0, IX1, [D_REC, D_STAFF, D_OFF]);
-  partition("z", PX_A, IZ0, CORR_Z, []);
-  partition("z", PX_B, IZ0, CORR_Z, []);
-  partition("x", QZ, PX_B, IX1, [D_QRT]);
+  yield; partition("x", CORR_Z, IX0, IX1, [D_REC, D_STAFF, D_OFF]);
+  yield; partition("z", PX_A, IZ0, CORR_Z, []);
+  yield; partition("z", PX_B, IZ0, CORR_Z, []);
+  yield; partition("x", QZ, PX_B, IX1, [D_QRT]);
 
   // ---- floors: a real finish per room, at real tile scale ----------------
   // (2026-09-27: they were five flat-colour slabs; the "carpet" was brown paint)
@@ -217,15 +217,15 @@
      every cell window look into a ceiling and a strip light. A walled
      service court is what a real cell window faces. Same walls, same doors,
      same staff route; a poured slab underfoot, no roof, no lay-in ceiling. */
-  floor(IX0, IX1, CORR_Z, IZ1, 0x8e9296, "slab");
-  floor(IX0, PX_A, IZ0, CORR_Z, 0xc3bdae, "vct");              // records
-  floor(PX_A, PX_B, IZ0, CORR_Z, 0xbfc3bd, "vct");             // staff room
-  floor(PX_B, IX1, QZ, CORR_Z, 0x6e5d4c, "carpet");            // the office gets carpet tile
-  floor(PX_B, IX1, IZ0, QZ, 0x5f6670, "carpet");               // quarters
+  yield; floor(IX0, IX1, CORR_Z, IZ1, 0x8e9296, "slab");
+  yield; floor(IX0, PX_A, IZ0, CORR_Z, 0xc3bdae, "vct");              // records
+  yield; floor(PX_A, PX_B, IZ0, CORR_Z, 0xbfc3bd, "vct");             // staff room
+  yield; floor(PX_B, IX1, QZ, CORR_Z, 0x6e5d4c, "carpet");            // the office gets carpet tile
+  yield; floor(PX_B, IX1, IZ0, QZ, 0x5f6670, "carpet");               // quarters
 
   // ---- ONE ROOF over the whole block (world/roofs.js's primitive) -------
   // (the office range only: the court along the cell house is open)
-  if (CBZ.prisonRoof) CBZ.prisonRoof({
+  yield; if (CBZ.prisonRoof) CBZ.prisonRoof({
     id: "adminwing", x0: AW.x0, x1: AW.x1, z0: AW.z0, z1: CORR_Z + PT / 2,
     top: H, over: WT / 2, deck: 0x616a75, soffit: false,   // the rooms have ceilings
   });
@@ -261,7 +261,7 @@
     "warden-quarters": { x0: PX_B + PH, x1: IX1, z0: IZ0, z1: QZ - PH,
       doors: [{ side: "S", a0: D_QRT.x0, a1: D_QRT.x1 }], dado: 0x707a86 },
   };
-  if (PD && PD.ceiling) {
+  yield; if (PD && PD.ceiling) {
     for (let i = 0; i < ROOMS.length; i++) {
       const R = ROOMS[i], F = FACES[R.id];
       if (R.id === "admin-corridor") continue;          // the court: open air, no dado, no ceiling
@@ -277,7 +277,7 @@
   }
   // the wing is an INTERIOR as far as systems/prisonnight.js's sensors are
   // concerned: a body in here is lit by these fittings, not by the sky.
-  CBZ.onUpdate(21.35, (function () {
+  yield; CBZ.onUpdate(21.35, (function () {
     let done = false;
     return function () {
       if (done || !CBZ.prisonLights || !CBZ.prisonLights.rooms) return;
@@ -551,7 +551,7 @@
   // his side, a panelled modesty front on yours, a green leather writing
   // surface, and what is on it. Local +z = toward the door.
   const DESK = { x: 14.0, z: -55.1, L: 2.2, D: 0.95, top: 0.76 };
-  if (PD && PD.Paint) (function desk() {
+  yield; if (PD && PD.Paint) (function desk() {
     const P = new PD.Paint(), L = DESK.L, D = DESK.D, T = DESK.top;
     P.box(0, T - 0.02, 0, L, 0.04, D, WALNUT);                                   // top
     P.box(0, T - 0.047, 0, L - 0.05, 0.014, D - 0.05, WALNUT_D);                 // shadow line under it
@@ -604,7 +604,7 @@
   // buttoned back, headroll, padded arms. The seat anchor is his ("throne",
   // the kind findChair() asks for).
   const CHAIR = { x: DESK.x, z: -56.1 };
-  if (PD && PD.Paint) (function chair() {
+  yield; if (PD && PD.Paint) (function chair() {
     const P = new PD.Paint(), t = -0.12;
     for (let i = 0; i < 5; i++) {
       const a = i * Math.PI * 2 / 5;
@@ -638,7 +638,7 @@
   })();
 
   // TWO GUEST CHAIRS across the desk: leather on turned walnut legs, facing him
-  if (PD && PD.Paint) (function guests() {
+  yield; if (PD && PD.Paint) (function guests() {
     for (const gx of [DESK.x - 0.62, DESK.x + 0.62]) {
       const P = new PD.Paint(), gz = DESK.z + DESK.D / 2 + 0.66;
       for (const lx of [-0.21, 0.21]) for (const lz of [-0.2, 0.2]) P.cyl(lx, 0.21, lz, 0.022, 0.016, 0.42, WALNUT, 8);
@@ -665,7 +665,7 @@
   })();
 
   // FILING CABINETS: three four-drawer steel cabinets on the west wall
-  if (PD && PD.Paint) (function files() {
+  yield; if (PD && PD.Paint) (function files() {
     const P = new PD.Paint(), STEEL = 0x8a877c;
     for (const cx of [-0.48, 0, 0.48]) {
       P.box(cx, 0.665, 0, 0.47, 1.33, 0.62, STEEL);
@@ -686,7 +686,7 @@
   // THE CCTV BANK: a console on the west wall, six monitors on a wall rack
   // above it, the block's feeds on them. The screens are the one thing in
   // the room that glows, because they are screens.
-  if (PD && PD.Paint) (function cctv() {
+  yield; if (PD && PD.Paint) (function cctv() {
     const P = new PD.Paint(), L = 2.6, x = OFF.x0 + 0.03 + 0.3, z = -53.85;
     P.box(0, 0.78, 0, L, 0.04, 0.6, 0x3b3f45);                                      // worktop
     for (const s of [-1, 1]) P.box(s * (L / 2 - 0.02), 0.39, 0, 0.04, 0.78, 0.58, 0x2c3036);
@@ -710,7 +710,7 @@
   })();
 
   // THE BOOKCASE on the north wall, west of his chair: two bays, five shelves
-  if (PD && PD.Paint) (function books() {
+  yield; if (PD && PD.Paint) (function books() {
     const P = new PD.Paint(), r = lcg(0xb00c), W = 2.0, Dd = 0.36;
     const x = 10.6, z = OFF.zN + 0.03 + Dd / 2;
     for (const s of [-1, 0, 1]) P.box(s * (W / 2 - 0.015), 1.05, 0, s ? 0.03 : 0.025, 2.1, Dd, WALNUT);
@@ -747,7 +747,7 @@
   // THE FLAG, on a stand in the corner behind the desk: weighted base, a
   // turned pole, a spear finial, and the flag hanging off it in folds with a
   // gold fringe. No state is named: a plain navy field.
-  if (PD && PD.Paint) (function flag() {
+  yield; if (PD && PD.Paint) (function flag() {
     const P = new PD.Paint(), H = 2.3, x = 12.35, z = -56.72;
     P.cyl(0, 0.03, 0, 0.17, 0.19, 0.06, 0x3a2d1c, 20);
     P.cyl(0, 0.08, 0, 0.05, 0.08, 0.06, BRASS, 14);
@@ -769,7 +769,7 @@
 
   // THE WALLS: his diploma and three photographs in real frames, a big one
   // behind the desk, and the east window with its venetian blind drawn.
-  if (PD && PD.Paint) (function walls() {
+  yield; if (PD && PD.Paint) (function walls() {
     const F = new PD.Paint(), pics = [];
     // hung(x, y, z, ry, w, h, tile, frameColour): frame + mat + picture,
     // local +z out of the wall, the frame's back on the wall face
@@ -812,7 +812,7 @@
 
   // THE CREDENZA on the south wall east of the doors, and the decanter on it
   // (it used to stand on whatever sideboard the planner happened to place)
-  if (PD && PD.Paint) (function credenza() {
+  yield; if (PD && PD.Paint) (function credenza() {
     const P = new PD.Paint(), L = 1.8, Dd = 0.46, T = 0.76;
     const x = 15.3, z = OFF.zS - 0.03 - Dd / 2;
     P.box(0, 0.03, 0, L - 0.08, 0.06, Dd - 0.08, WALNUT_D);
@@ -1291,7 +1291,7 @@
        systems/breach.js learns anything about the other: 5 lb is the
        doctrinal row for an opening one man moves through (FM 90-10-1
        app.M), the same row world/door.js's yard door already declares. ---- */
-  if (CBZ.registerBreachTarget) {
+  yield; if (CBZ.registerBreachTarget) {
     CBZ.registerBreachTarget({
       id: "prison-admin-staff", lb: 5, reach: 2.4,
       at: function () { return { x: staffDoor.x, y: 1.4, z: staffDoor.z }; },
@@ -1595,7 +1595,7 @@
   }
 
   let lockReg = false, lastBlock = null;
-  CBZ.onUpdate(41.4, function (dt) {
+  yield; CBZ.onUpdate(41.4, function (dt) {
     const g = CBZ.game;
     if (!g || g.mode !== "escape") return;
     if (pollNewRun && pollNewRun()) CBZ.resetAdminWing();
@@ -1827,7 +1827,7 @@
     warden.tresT = 0; warden.tresStage = 0;
     if (warden.g) { warden.at = "check"; sendTo(warden.g, "check"); warden.transit = 0; }
   };
-  if (CBZ.jailBoost && CBZ.jailBoost.onStateExit)
+  yield; if (CBZ.jailBoost && CBZ.jailBoost.onStateExit)
     CBZ.jailBoost.onStateExit(CBZ.resetAdminWing, ["title", "won", "lost"]);
   const pollNewRun = CBZ.jailBoost ? CBZ.jailBoost.newRunWatcher(0.5) : null;
 

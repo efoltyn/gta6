@@ -98,13 +98,24 @@
     return ms.length + ":" + n + ":" + builtRecs().length + ":" + arenaLots().length + ":" + (A && A.root ? A.root.uuid || 1 : 0);
   }
 
+  /* One building of the map: what a sweep reads is written in it, the rest is asked of what it was made from.
+     of: the plan's building (with the city M it is in), a far record (city/metro.js), or a lot */
+  class Rec {
+    constructor(src, of, M, cx, cz, hw, hd, yaw, y0, y1, top) {
+      this.src = src; this.of = of; this.M = M; this.cx = cx; this.cz = cz; this.hw = hw; this.hd = hd; this.y0 = y0; this.y1 = y1; this.top = top; this._s = 0;
+      this.co = yaw ? Math.cos(yaw) : 1; this.si = yaw ? Math.sin(yaw) : 0;
+    }
+    // world AABB half extents
+    get ex() { return this.hw * Math.abs(this.co) + this.hd * Math.abs(this.si); }
+    get ez() { return this.hw * Math.abs(this.si) + this.hd * Math.abs(this.co); }
+    get city() { return this.M ? this.M.id : null; }
+    get b() { return this.src === "metro" ? this.of : this.src === "lot" ? this.of.building : null; }
+    get lot() { return this.src === "built" ? this.of.lot || null : this.src === "lot" ? this.of : null; }
+    get built() { return this.src === "built" ? this.of : null; }
+  }
+
   function addRec(r) {
     if (!(r.hw > 0.5 && r.hd > 0.5) || !(r.y1 > r.y0 + 1.5) || !isFinite(r.cx) || !isFinite(r.cz)) return;
-    if (r.yaw) { r.co = Math.cos(r.yaw); r.si = Math.sin(r.yaw); } else { r.co = 1; r.si = 0; r.yaw = 0; }
-    const ac = Math.abs(r.co), as = Math.abs(r.si);
-    r.ex = r.hw * ac + r.hd * as; r.ez = r.hw * as + r.hd * ac;     // world AABB half extents
-    r.top = Math.max(r.y1, r.tip || 0);
-    r._s = 0;
     recs.push(r);
     const ix0 = Math.floor((r.cx - r.ex) / CELL), ix1 = Math.floor((r.cx + r.ex) / CELL);
     const iz0 = Math.floor((r.cz - r.ez) / CELL), iz1 = Math.floor((r.cz + r.ez) / CELL);
@@ -134,8 +145,7 @@
         let tip = 0;
         if (b.roof === "spire" && b.type === "tower") tip = gy + b.h + Math.max(28, 0.2 * b.h) + 11;
         else if (b.type === "clocktower") tip = gy + b.h + 16;
-        addRec({ cx: b.x, cz: b.z, hw: b.w / 2, hd: b.d / 2, yaw: +b.rot || 0, y0: gy - 0.5, y1: gy + b.h, tip: tip,
-                 src: "metro", city: M.id, M: M, b: b, lot: null, built: null });
+        addRec(new Rec("metro", b, M, b.x, b.z, b.w / 2, b.d / 2, +b.rot || 0, gy - 0.5, gy + b.h, Math.max(gy + b.h, tip)));
       }
     }
     // 2. the built world (Gang City, its estates and annex, towns, compounds,
@@ -149,8 +159,7 @@
         const f = r && r.fab;
         if (!f) continue;
         const gy = +f.y || 0;
-        addRec({ cx: f.x, cz: f.z, hw: f.w / 2, hd: f.d / 2, yaw: 0, y0: gy - 0.5, y1: gy + f.h, tip: 0,
-                 src: "built", city: null, b: null, lot: r.lot || null, built: r });
+        addRec(new Rec("built", r, null, f.x, f.z, f.w / 2, f.d / 2, 0, gy - 0.5, gy + f.h, Math.max(gy + f.h, 0)));
       }
     } else {
       // degrade-safe: no far records yet — the arena's own lots
@@ -159,7 +168,7 @@
         if (!b || b.park) continue;
         const w = +b.w || +lot.w, d = +b.d || +lot.d, h = +b.h || ((+b.storeys || 1) * (+b.FH || 3.2));
         const x = isFinite(+b.ox) ? +b.ox : +lot.cx, z = isFinite(+b.oz) ? +b.oz : +lot.cz;
-        addRec({ cx: x, cz: z, hw: w / 2, hd: d / 2, yaw: 0, y0: -0.5, y1: h, tip: 0, src: "lot", city: null, b: b, lot: lot, built: null });
+        addRec(new Rec("lot", lot, null, x, z, w / 2, d / 2, 0, -0.5, h, Math.max(h, 0)));
       }
     }
     scanColliderTop(true);

@@ -27,7 +27,7 @@ assert.equal(T.REVISION, '187');
 function extract(source, helper) {
   const said = source.indexOf('"morphTargetsTexture"');
   const start = source.lastIndexOf('={base:null,shift:null,view:null,bits:null};', said);
-  const tail = /return\{update:\w+\}\}/g;
+  const tail = /return\{(?:forget:function\([^)]*\)\{[^}]*\},)?update:\w+\}\}/g;
   tail.lastIndex = said;
   const last = tail.exec(source);
   assert.ok(said > 0 && start > 0 && last, 'expected Three morph upload code');
@@ -244,15 +244,15 @@ for (const identity of identities) {
         delta = attr._cbzDelta,
         expected = from[i].array;
       assert.ok(!from[i]._cbzDelta);
-      assert.ok(delta && delta.idx instanceof Uint16Array && delta.xyz instanceof Float32Array, key + ' ' + i);
-      assert.equal(delta.xyz.length, delta.idx.length * 3);
-      const expanded = new Float32Array(expected.length);
+      assert.ok(delta && delta.idx instanceof Uint16Array && delta.half instanceof Uint16Array, key + ' ' + i);
+      assert.equal(delta.half.length, delta.idx.length * 3);
+      const expanded = new Uint16Array(expected.length);
       for (let j = 0; j < delta.idx.length; j++) {
         const at = 3 * delta.idx[j];
-        expanded.set(delta.xyz.subarray(j * 3, j * 3 + 3), at);
+        expanded.set(delta.half.subarray(j * 3, j * 3 + 3), at);
       }
       equalPixels(expanded, expected, 'delta ' + key + ' ' + i);
-      sparseBytes += delta.idx.byteLength + delta.xyz.byteLength;
+      sparseBytes += delta.idx.byteLength + delta.half.byteLength;
       denseBytes += expected.byteLength;
       sparseCount++;
       attrs.push({ attr, delta, expected, key, i });
@@ -278,7 +278,8 @@ for (const identity of identities) {
     const arr = attr.array;
     assert.ok(!attr._cbzDelta);
     assert.equal(attr.array, arr);
-    equalPixels(arr, expected, 'CPU ' + key + ' ' + i);
+    for (let k = 0; k < arr.length; k++) assert.ok(Math.abs(arr[k] - expected[k]) <= Math.max(Math.abs(expected[k]) * 2 ** -11, 2 ** -24), 'CPU ' + key + ' ' + i);
+    expected.set(arr);
     arr[0] = expected[0] = 0.125 + i;
     assert.equal(attr.getX(0), expected[0]);
   }

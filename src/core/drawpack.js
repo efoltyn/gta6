@@ -421,7 +421,7 @@
   let drawing = 0;
   const INDEX = {
     configurable: true, enumerable: true,
-    get: function () { const p = this._cbzPkPos; return !drawing && p && !p._cbzQ && !(p._cbzGO || p._cbzHeld ? p._cbzArr || p._cbzZ : p._cbzLazyAttr || p.array) ? null : this._cbzPkArr; },
+    get: function () { const p = this._cbzPkPos; return !drawing && p && !p._cbzQ && !(p._cbzGO || p._cbzHeld ? p._cbzArr || p._cbzZ : p._cbzMake || p.array) ? null : this._cbzPkArr; },
     set: function (v) { if (v) this._cbzPkArr = v; },
   };
   function keepIndex(X, P, arr) {
@@ -664,15 +664,21 @@
     if (P) extras(rec, im, P, w);
     rec.k = w; rec.cv = col ? col.version : -1;
   }
+  /* THE SAME PIECES AGAIN ARE NOT SENT AGAIN. Whoever holds much more than the lens needs is asked anew every dozen pictures, and
+     the wider look often picks the very pieces he has: two thirds of the index bytes of a rally (35 of 56 MB in forty seconds)
+     were what the card had already. */
   function gatherIndex(rec) {
-    const on = rec.C.on, of = rec.of, R = rec.runs, n = rec.want, src = rec.attr._cbzPkIndex ? rec.attr._cbzPkArr : rec.src, out = room(rec, "i", n, 1, rec.T, THREE.BufferAttribute, true), d = out.array;
+    const C = rec.C, held = rec.i && rec.got && rec.gotC === C && rec.gotV === rec.attr.version;
+    if (held) { let i = 0; while (i < C.n && rec.got[i] === C.on[i]) i++; if (i === C.n) { rec.k = rec.gotK; return; } }
+    if (!rec.got || rec.got.length < C.n) rec.got = new Uint8Array(C.n); rec.got.set(C.on.subarray(0, C.n)); rec.gotC = C; rec.gotV = rec.attr.version;
+    const on = C.on, of = rec.of, R = rec.runs, n = rec.want, src = rec.attr._cbzPkIndex ? rec.attr._cbzPkArr : rec.src, out = room(rec, "i", n, 1, rec.T, THREE.BufferAttribute, true), d = out.array;
     let w = 0;
     for (let i = 0, N = of.length, D = rec.D; i < N; i++) if (on[of[i]]) {
       const a = R[i * 2], m = R[i * 2 + 1], way = on[of[i]];
       if (way !== 127) { const W = SHOWS[way & 63]; for (let e = a, t = a / 3; e < a + m; e += 3, t++) if (W >> (D[t >> 1] >> ((t & 1) << 2) & 15) & 1) { d[w] = src[e]; d[w + 1] = src[e + 1]; d[w + 2] = src[e + 2]; w += 3; } }
       else if (m > 200) { d.set(src.subarray(a, a + m), w); w += m; } else for (let e = 0; e < m; e++) d[w++] = src[a + e];
     }
-    sent(out, w); rec.k = w;
+    sent(out, w); rec.k = rec.gotK = w;
   }
   /* THE SHADOW'S OWN INDEX. A phone renews its shadow picture three times a second at the most (core/renderer.js), but what stood
      round him was kept in the main index in every picture for its sake, behind him too, with all its faces, and asked again
@@ -757,7 +763,7 @@
     for (let i = 0; same && i < w; i++) if (rec.pk[i] !== P[i]) same = false;
     if (rec.room > 0) rec.seen = V.frame;
     if (same || !w) { rec.k = w; return w; }      // (the same ones, as they were: the buffer stands)
-    if (!rec.pk || rec.pk.length < w) rec.pk = new Uint32Array(Math.ceil(w * 1.4)); rec.pk.set(P.subarray(0, w));
+    if (!rec.pk || rec.pk.length < w) rec.pk = new Uint32Array(Math.ceil(w * 1.4)); for (let i = 0; i < w; i++) rec.pk[i] = P[i];
     const col = im.instanceColor, ca = col && col.array, cs = col ? col.itemSize : 0;
     if (list) { rec.xv = 0; if (rec.x) for (const k of rec.x) rec.xv += im.geometry.attributes[k].version; rec.cv = col ? col.version : -1; rec.k = w; rec.lv = ++LT.id; return w; }      // (the picks are all it takes)
     if (sheetFits(rec, im) && onSheet(rec, im, w)) {
@@ -1088,24 +1094,16 @@
      again all the while (seven of them open in Frontier, 24 Dec 2026). What joins is written straight into its place; a sheet that
      has grown too small is copied into a larger one by the card itself. */
   function growPage(P, n) {
-    let cap = Math.max(CBZ.deviceClass === "phone" ? 4096 : 16384, P.cap); while (cap < n) cap *= 2; cap = Math.min(cap, PAGE_MAX); const g = P.g, K = cardList(), gl = SH.gl, C = self.__cbzCard, cg = C && C.g, co = C && C.o; if (C) { C.g = g; C.o = null; }
+    // (by a quarter, not to twice the size: a third of every phone's sheets was room nobody had asked for, 6 MB in a street)
+    const cap = Math.min(PAGE_MAX, Math.max(n, CBZ.deviceClass === "phone" ? Math.ceil(P.cap * 1.25 / 1024) * 1024 || 2048 : P.cap * 2 || 16384)), g = P.g, K = cardList(), gl = SH.gl, C = self.__cbzCard, cg = C && C.g, co = C && C.o; if (C) { C.g = g; C.o = null; }
     const put = (k, T, z, norm) => {
-      // Large desktop sheets used to send up to 3 MB of zeros from JS,
-      // immediately overwritten by a GPU copy and the joining part. Let
-      // Three register the attribute with a tiny array, then reserve its
-      // storage by size. The phone's card ledger accounts bytes inside
-      // K.update, so keep its normal allocation path intact.
-      const bytes = cap * z * T.BYTES_PER_ELEMENT;
-      const reserve = bytes >= 131072 && !(C && C.put);
-      const was = g.attributes[k], a = stays(new THREE.BufferAttribute(reserve ? none(T) : new T(cap * z), z, norm));
+      // (three registers it with one number, then its room is asked for by size: noughts are not sent only to be written over)
+      const bytes = cap * z * T.BYTES_PER_ELEMENT, was = g.attributes[k], a = stays(new THREE.BufferAttribute(none(T), z, norm));
       a.count = cap;
       K.update(a, gl.ARRAY_BUFFER);
       const data = K.get(a);
-      if (reserve) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, data.buffer);
-        gl.bufferData(gl.ARRAY_BUFFER, bytes, a.usage);
-        data.size = bytes;
-      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, data.buffer); gl.bufferData(gl.ARRAY_BUFFER, bytes, a.usage);
+      if (C && C.resize) C.resize(data, bytes); else data.size = bytes;
       a.array = none(T); a._cbzBuf = data.buffer;
       if (was && P.cap && K.get(was)) { gl.bindBuffer(gl.COPY_READ_BUFFER, K.get(was).buffer); gl.bindBuffer(gl.COPY_WRITE_BUFFER, a._cbzBuf); gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, 0, P.cap * z * T.BYTES_PER_ELEMENT); gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); freeGL(was); }
       g.setAttribute(k, a);
@@ -1473,7 +1471,7 @@
     if (s.at < 0) return null;
     s.seen = V.frame; s.L = L; L.push(s); LT.all.push(s); const need = Math.ceil(LT.n * LV * 2 / LW), T0 = LT.tex.value;
     if (need > LT.rows) {
-      let r = Math.max(LROOM, LT.rows); while (r < need) r *= 2; const T1 = table(r, T0, LT.rows); LT.rows = r; LT.tex.value = T1; if (T0) T0.dispose();
+      const r = Math.max(LROOM, Math.ceil(need / 64) * 64); const T1 = table(r, T0, LT.rows); LT.rows = r; LT.tex.value = T1; if (T0) T0.dispose();
     }
     const d = pad("sh", Uint32Array, s.k * LV * 8), df = new Float32Array(d.buffer), up = unit(P, p), un = unit(A.normal, n), zp = P.itemSize, zn = A.normal.itemSize, uc = C ? unit(C, c) : 1, zc = C ? C.itemSize : 3, uu = U ? unit(U, u) : 1, zu = U ? U.itemSize : 2, uf = F ? unit(F, f) * 255 : 1, zf = F ? F.itemSize : 4, b8 = (v) => Math.max(0, Math.min(255, Math.round((v + 1) * 127.5))), b16 = (v) => Math.max(0, Math.min(65535, Math.round(v * 65535))), by = (v) => Math.max(0, Math.min(255, Math.round(v * uf))), at = (v) => { if (!(v >= -0.5 && v <= 1.5)) s.wide = true; return b16((v + 0.5) / 2); }; let o = 0;
     const o0 = o;
@@ -1530,10 +1528,12 @@
     if (cast) { const q = new THREE.MeshDepthMaterial({ side: m0.side }); q.onBeforeCompile = function (sh) { sh.uniforms.uShapes = LT.tex; sh.uniforms.uRows = rows; sh.vertexShader = LET_PARS + sh.vertexShader.replace("#include <uv_vertex>", LET_GET + "#include <uv_vertex>").replace("#include <begin_vertex>", LET_POS); }; q.customProgramCacheKey = function () { return "cbz-lets-depth-3"; }; mesh.customDepthMaterial = q; }
     return mesh;
   }
-  function letSet(key, im, moving) {
-    const cast = V.sun && im.castShadow, recv = V.sun && im.receiveShadow, name = key + (moving ? "m" : "s") + (cast ? "c" : "") + (recv ? "r" : ""); let Z = LT.sets.get(name); if (Z) return Z;
+  function letSet(rec, key, im, moving) {
+    const cast = V.sun && im.castShadow, recv = V.sun && im.receiveShadow, was = rec.zs;
+    if (was && was.key === key && was.moving === moving && was.cast === cast && was.recv === recv && LT.sets.get(was.name) === was) return was;      // (as in the last picture)
+    const name = key + (moving ? "m" : "s") + (cast ? "c" : "") + (recv ? "r" : ""); let Z = LT.sets.get(name); if (Z) return (rec.zs = Z);
     const rows = { value: null }, mesh = letMesh(im.material, rows, cast, recv), g = mesh.geometry;
-    Z = { name: name, mesh: mesh, g: g, rows: rows, d: null, h: 0, a: null, cast: cast, born: V.frame, sig: 0, list: [], used: V.frame }; mesh.userData.packLets = Z; LT.sets.set(name, Z); CBZ.scene.add(mesh); return Z;
+    rec.zs = Z = { name: name, key: key, moving: moving, recv: recv, mesh: mesh, g: g, rows: rows, d: null, h: 0, a: null, cast: cast, born: V.frame, sig: 0, list: [], used: V.frame }; mesh.userData.packLets = Z; LT.sets.set(name, Z); CBZ.scene.add(mesh); return Z;
   }
   // (a list that is new in this picture was not there when three went through the scene: he draws himself once more)
   function ready(Z) { if (Z.mesh.parent !== CBZ.scene) { CBZ.scene.add(Z.mesh); Z.born = V.frame; } Z.used = V.frame; return Z.born < V.frame && Z.no !== V.frame && linked(Z.mesh); }      // (nor one that was passed over in this picture as idle)
@@ -1559,7 +1559,9 @@
       Z.sig = sig; Z.facing = cameraDependent; Z.ex = V.x; Z.ey = V.y; Z.ez = V.z;
       Z.ni = ni;
       let newTex = false, minRow = Z.h, maxRow = -1;
-      if (!Z.d || Z.h * LROWS < ni) { let h = Math.max(2, Z.h); while (h * LROWS < ni) h *= 2; Z.h = h; Z.d = new Float32Array(LROWS * 6 * h * 4); const T = new THREE.DataTexture(Z.d, LROWS * 6, h, THREE.RGBAFormat, THREE.FloatType); T.magFilter = T.minFilter = THREE.NearestFilter; T.generateMipmaps = false; T._cbzUp = false; T.onUpdate = function () { T._cbzUp = true; }; T.addEventListener("dispose", function () { T._cbzUp = false; }); if (Z.rows.value) Z.rows.value.dispose(); Z.rows.value = T; newTex = true; }
+      // (by a quarter more than is wanted, and given back when for ten seconds not half of it was: an arena's seats left six megabytes behind)
+      const need = Math.ceil(ni / LROWS); if (!(V.frame - Z.mostAt < 600)) { Z.much = Z.most * 2 < Z.h && need * 2 < Z.h && Z.h > 8; Z.most = need; Z.mostAt = V.frame; } else if (need > Z.most) Z.most = need;
+      if (!Z.d || Z.h < need || Z.much) { Z.much = false; const h = Z.d ? Math.max(4, Math.ceil(need * 1.25)) : Math.max(2, need); Z.h = h; Z.d = new Float32Array(LROWS * 6 * h * 4); const T = new THREE.DataTexture(Z.d, LROWS * 6, h, THREE.RGBAFormat, THREE.FloatType); T.magFilter = T.minFilter = THREE.NearestFilter; T.generateMipmaps = false; T._cbzUp = false; T.onUpdate = function () { T._cbzUp = true; }; T.addEventListener("dispose", function () { T._cbzUp = false; }); if (Z.rows.value) Z.rows.value.dispose(); Z.rows.value = T; newTex = true; }
       if (!Z.a || Z.a.count < nl) { const a = new THREE.InstancedBufferAttribute(new Uint16Array(Math.max(256, Math.ceil(nl * 1.4)) * 2), 2); stays(a); if (Z.a) freeGL(Z.a); Z.a = a; g.setAttribute("aLet", a); g._maxInstanceCount = undefined; }      // (three remembers how many there were room for)
       const d = Z.d, e = Z.a.array; let r = 0, w = 0;
       for (let i = 0; i < L.length; i += 2) {
@@ -1928,7 +1930,7 @@
         C: null, k: -1, fat: 0, want: 0, ver: -1, cv: -1, runs: 0, last: -99, sv: -1, sn: -1,
         sW: new Float64Array(16), hasSW: false, n: -1, W: undefined, wBuf: new Float64Array(16),
         xv: 0, epoch: -1, lim: 0, flim: 0, need: 0, pk: null, tri: tris(g), x: undefined,
-        onL: false, shp: null, shpG: null, shpM: null,
+        onL: false, zs: null, shp: null, shpG: null, shpM: null,
         _lk: undefined, _lkPerm: false, _lkM: null, _lkMV: -1, _lkG: null, _lkMap: undefined,
         _lkA: 0, _lkS: 0, _lkT: false, _lkO: 1, _lkDW: true, _lkV: true, _lkC: false, _lkF: true,
         _lkRO: 0, _lkL: 1, _lkBR: null, _lkDRS: 0, _lkDRC: Infinity
@@ -1965,7 +1967,7 @@
       const A = g.attributes, cs = rec.shp;
       if (cs && !cs.dead && rec.shpG === g && rec.shpM === mat && cs.pv === A.position.version && cs.X === g.index && cs.U === (A.uv || null) && cs.F === (A.bodyFx || null) && cs.C === (mat.vertexColors && A.color || null) && !(cs.wide && mat.map)) { cs.seen = V.frame; shp = cs; }
       else { shp = shapeOf(g, mat, false, im.userData.pedPool); rec.shp = shp || null; rec.shpG = g; rec.shpM = mat; }
-      if (shp && cnt * shp.k * LET < (STAND_U32 ? 3200000 : 960000)) { Z = letSet(key, im, isHot); if (!ready(Z)) Z = null; }
+      if (shp && cnt * shp.k * LET < (STAND_U32 ? 3200000 : 960000)) { Z = letSet(rec, key, im, isHot); if (!ready(Z)) Z = null; }
     }
     if (rec.onL !== (Z !== null)) { rec.onL = Z !== null; rec.k = -1; rec.pk = null; rec.epoch = -1; drop(rec); }
     onHand(rec);

@@ -237,10 +237,11 @@
     if (CBZ.losGridAhead) CBZ.losGridAhead(4);                          // (the walls are filed meanwhile: core/losgrid.js)
     if (whole < 2 || (CBZ.peopleLinked && !CBZ.peopleLinked())) return ms > 90000;
     if (CBZ.farStand && CBZ.farStand.queue.length && ms < 8000) return false;      // (the mountains five kilometres off: world/far_stand.js)
-    // (into a room with somebody in it: what is in view is whole, and that is enough. The first look round is linked in play.)
+    // (into a room too: with only what was ahead of him ready, a guest who turned round saw drivers and no cars for three seconds. Twelve at the most there)
+    if (!cardAll && ms < (intoRoom() ? 12000 : 25000)) return false;
+    // (and what he has in his hands: the jacket on his own arm came a second after the gun it holds)
+    if (!aheadDone && ms <= (intoRoom() ? 14000 : 32000)) return false;
     if (intoRoom()) return true;
-    if (!cardAll && ms < 25000) return false;
-    if (!aheadDone && ms <= 32000) return false;
     // (all is there; what the first minute will ask for may take two seconds more: core/programbook.js)
     if (!CBZ.programBook || !CBZ.programBook.busy()) return true;
     if (!(bookAt >= 0) || bookAt > ms) bookAt = ms;
@@ -277,7 +278,7 @@
     const t = performance.now();
     if (looked) countHeld();                       // (only a picture that was drawn says what is left out of it)
     pollOpen(200, 200, t + 50);
-    if (CBZ.scene && !intoRoom()) { try { cardPrewarm(CBZ.scene); } catch (e) { console.error("[fxwarm]", e); } drawAhead(); }
+    if (CBZ.scene) { try { cardPrewarm(CBZ.scene); } catch (e) { console.error("[fxwarm]", e); } drawAhead(); }
     // Repeating an already complete, static view cannot finish a driver
     // job. Only count frames actually drawn and always render ahead props.
     looked = (!OPEN.length && (whole < 2 || !!aheadSet || !cardClean)) || t - stillDrawn > 330;

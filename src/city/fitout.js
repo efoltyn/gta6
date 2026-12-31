@@ -982,7 +982,7 @@
     const FULL = [];                 // the square bodies nothing is seen through: x0 x1 y0 y1 z0 z1 (seenOnly)
     function bucket(key) {
       let k = buckets[key];
-      if (!k) k = buckets[key] = { key: key, pos: [], nor: [], col: [], uv: [], idx: [], full: key === "glass" || key === "glow" || key === "set" ? null : FULL, tex: key !== "flat" && key !== "set" && key !== "glow" && key !== "glass" };
+      if (!k) k = buckets[key] = { key: key, pos: new Row(), nor: new Row(), col: new Row(), uv: new Row(), idx: new Row(), full: key === "glass" || key === "glow" || key === "set" ? null : FULL, tex: key !== "flat" && key !== "set" && key !== "glow" && key !== "glass" };
       return k;
     }
     // WHAT STANDS IN THE ROOM'S LIGHT: every body drawn here, and what others stood on this floor (B.shade: a counter, a run of
@@ -1889,9 +1889,9 @@
       return false;
     }
     function* seenOnly(bk, ms) {
-      const P = bk.pos, I = bk.idx, small = !!CBZ.isMobileDevice, low = fy + (small ? 1 : 0.76), out = [], R = B.rooms, W = small ? 0.3 : 0.07;      // (nobody stands within 0.3 m of a wall; only the big screen's curtains have backs)
-      let last = null, t0 = performance.now();
-      for (let i = 0; i < I.length; i += 3) {
+      const P = bk.pos.a, I = bk.idx.a, N = bk.idx.length, small = !!CBZ.isMobileDevice, low = fy + (small ? 1 : 0.76), R = B.rooms, W = small ? 0.3 : 0.07;      // (nobody stands within 0.3 m of a wall; only the big screen's curtains have backs)
+      let last = null, t0 = performance.now(), w = 0;
+      for (let i = 0; i < N; i += 3) {
         if (i % 6000 === 5997 && performance.now() - t0 > ms) { yield; t0 = performance.now(); }
         const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, x = P[a], y = P[a + 1], z = P[a + 2];
         const ux = P[b] - x, uy = P[b + 1] - y, uz = P[b + 2] - z, vx = P[c] - x, vy = P[c + 1] - y, vz = P[c + 2] - z;
@@ -1906,19 +1906,19 @@
           const ax = nx > l ? 0.005 : nx < -l ? -0.005 : 0, ay = ny > l ? 0.005 : ny < -l ? -0.005 : 0, az = nz > l ? 0.005 : nz < -l ? -0.005 : 0, e = 0.002;
           if (inFull(Math.min(x, P[b], P[c]) + ax + e, Math.max(x, P[b], P[c]) + ax - e, Math.min(y, P[b + 1], P[c + 1]) + ay + e, Math.max(y, P[b + 1], P[c + 1]) + ay - e, Math.min(z, P[b + 2], P[c + 2]) + az + e, Math.max(z, P[b + 2], P[c + 2]) + az - e)) continue;
         }
-        out.push(I[i], I[i + 1], I[i + 2]);
+        I[w++] = I[i]; I[w++] = I[i + 1]; I[w++] = I[i + 2];
       }
-      if (out.length === I.length) return;
-      const n = P.length / 3, to = new Int32Array(n).fill(-1); let m = 0;
-      for (let i = 0; i < out.length; i++) { const v = out[i]; if (to[v] < 0) to[v] = -2; }
+      if (w === N) return;
+      const n = bk.pos.length / 3, nor = bk.nor.a, col = bk.col.a, uv = bk.uv.a, to = new Int32Array(n).fill(-1); let m = 0;
+      for (let i = 0; i < w; i++) to[I[i]] = -2;
       for (let v = 0; v < n; v++) if (to[v] === -2) {
-        for (let k = 0; k < 3; k++) { P[m * 3 + k] = P[v * 3 + k]; bk.nor[m * 3 + k] = bk.nor[v * 3 + k]; bk.col[m * 3 + k] = bk.col[v * 3 + k]; }
-        if (bk.tex) { bk.uv[m * 2] = bk.uv[v * 2]; bk.uv[m * 2 + 1] = bk.uv[v * 2 + 1]; }
+        for (let k = 0; k < 3; k++) { P[m * 3 + k] = P[v * 3 + k]; nor[m * 3 + k] = nor[v * 3 + k]; col[m * 3 + k] = col[v * 3 + k]; }
+        if (bk.tex) { uv[m * 2] = uv[v * 2]; uv[m * 2 + 1] = uv[v * 2 + 1]; }
         to[v] = m++;
       }
-      P.length = bk.nor.length = bk.col.length = m * 3; if (bk.tex) bk.uv.length = m * 2;
-      for (let i = 0; i < out.length; i++) out[i] = to[out[i]];
-      bk.idx = out;
+      bk.pos.length = bk.nor.length = bk.col.length = m * 3; if (bk.tex) bk.uv.length = m * 2;
+      for (let i = 0; i < w; i++) I[i] = to[I[i]];
+      bk.idx.length = w;
     }
     /* ---- FINISH: corners, light, meshes; in steps ----
        What the plan put on the list is made (`later`), each material's corners are lit and packed, and its mesh stands, without
@@ -2010,11 +2010,12 @@
       for (let i = 0; i < later.length; i++) {
         if (later[i]) {
           later[i]();
-          for (let k = 0; k < BK.length; k++) { const bk = BK[k], n = bk.pos.length, a = at[k]; if (n === a) continue; at[k] = n; if (n - a < 90000) PIECES.push(bk.pos, bk.nor, a / 3, n / 3, bk.key + bk.col[a] + "," + bk.col[a + 1] + "," + bk.col[a + 2] + "\n" + PIECES.length); }
+          for (let k = 0; k < BK.length; k++) { const bk = BK[k], n = bk.pos.length, a = at[k]; if (n === a) continue; at[k] = n; if (n - a < 90000) PIECES.push(bk.pos, bk.nor, a / 3, n / 3, bk.key + bk.col.a[a] + "," + bk.col.a[a + 1] + "," + bk.col.a[a + 2] + "\n" + PIECES.length); }
         }
         if ((i & 7) === 7 && long()) { yield; t0 = performance.now(); }
       }
       later.length = 0;
+      for (let i = 0; i < PIECES.length; i += 5) { PIECES[i] = PIECES[i].all(); PIECES[i + 1] = PIECES[i + 1].all(); }      // (as long as they are: the lengths are compared)
       // (no face of one piece in the plane of another's: a stripe in its rug, tiles in a carpet, a rail on its panel. city/facade_openings.js)
       if (CBZ.facadeOpenings) yield* CBZ.facadeOpenings.apartSteps(PIECES, true, function (on) { if (!on) return long(); t0 = performance.now(); return true; });
       PIECES.length = 0;
@@ -2037,7 +2038,8 @@
         if (!bk.idx.length) { buckets[key] = null; continue; }
         if (long()) { yield; t0 = performance.now(); }
         const n = bk.pos.length / 3, big = n > 65535;
-        const pos = new Float32Array(bk.pos), nor = new Float32Array(bk.nor), col = new Float32Array(bk.col), uv = bk.tex ? new Float32Array(bk.uv) : null, idx = big ? new Uint32Array(bk.idx) : new Uint16Array(bk.idx);
+        const pos = new Float32Array(bk.pos.all()), nor = new Float32Array(bk.nor.all()), col = new Float32Array(bk.col.all()), uv = bk.tex ? new Float32Array(bk.uv.all()) : null, idx = big ? new Uint32Array(bk.idx.all()) : new Uint16Array(bk.idx.all());
+        for (const r of [bk.pos, bk.nor, bk.col, bk.uv, bk.idx]) r.over();
         buckets[key] = null;
         const fit = SH && key !== "glow" && key !== "screen" && key !== "shade" ? new Uint8Array(n * 4) : null;
         const qn = small ? new Int8Array(n * 3) : null, qc = small ? new Uint8Array(n * 3) : null;
@@ -2239,6 +2241,21 @@
   }
   // where a face is cut for the light to lie on it: -1..1. An upright one also a hand's breadth off its foot and its head.
   const CUTS = Object.create(null);
+  /* A LONG ROW OF NUMBERS that grows (a floor's corners). As an ordinary list each floor's five rows were made again and again
+     while they grew, some megabytes a floor. The room they stand in is handed on to the next floor, and is nobody's when no
+     floor comes: it is held weakly (six megabytes stood empty all through play). a: the numbers, length: how many */
+  let spare = new WeakRef([]);
+  function rooms() { let r = spare.deref(); if (!r) spare = new WeakRef(r = []); return r; }
+  function Row() { this.a = null; this.length = 0; }
+  Row.prototype.push = function (p, q, r, s, t, u) {
+    const n = this.length, k = arguments.length;
+    if (this.a === null) this.a = rooms().pop() || new Float64Array(3000);
+    if (n + 6 > this.a.length) { const was = this.a; this.a = new Float64Array(was.length * 2); this.a.set(was); }
+    const a = this.a; a[n] = p; a[n + 1] = q; a[n + 2] = r; a[n + 3] = s; a[n + 4] = t; a[n + 5] = u;
+    return (this.length = n + k);
+  };
+  Row.prototype.all = function () { return this.a ? this.a.subarray(0, this.length) : []; };
+  Row.prototype.over = function () { const r = this.a && this.a.length <= 200000 ? rooms() : null; if (r && r.length < 24) r.push(this.a); this.a = null; this.length = 0; };
   function cuts(h, up) {
     const L = 2 * h; if (L < 1.5 && !up) return CUT1;
     const k = Math.round(L * 20) * 2 + (up ? 1 : 0); if (CUTS[k]) return CUTS[k];

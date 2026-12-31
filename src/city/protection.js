@@ -395,20 +395,25 @@
   // man who left. The caller has already asked offstage() about the place, so
   // he is drawn from the first frame: minted hidden, he walked out of the guard
   // room as nobody and was switched on when you looked away.
-  function makeGuard(detail, A, man, x, z, y, face, spawnRng) {
-    if (!detail || !A || !A.root || !CBZ.cityMakePed) return null;
-    const gear = GEAR[clamp(detail.gearTier | 0, 0, 2)], job = jobFor(detail);
-    const o = {
+  function guardOpts(detail, A, man, y, face, spawnRng) {
+    const gear = GEAR[clamp(detail.gearTier | 0, 0, 2)], o = {
       src: "protection:detail", rng: man ? lcg(man.seed) : (spawnRng || rng), parent: A.root, controlled: true,
-      archetype: "security", job: job, wealth: 0.4,
+      archetype: "security", job: jobFor(detail), wealth: 0.4,
       armed: true, weapon: gear.weapon, aggr: 0.6, hp: gear.hp, allowVisibleSpawn: true,
     };
     if (man && man.name) { o.name = man.name; if (man.gender) o.gender = man.gender; }
     if (y > 0.5) o.floorY = y;
     if (face != null) o.face = face;
+    return o;
+  }
+  // (soon: a piece at a time on the shift's beat, null until he is there. Whole he was 730 ms, and the next one half a second after him)
+  function makeGuard(detail, A, man, x, z, y, face, spawnRng, soon) {
+    if (!detail || !A || !A.root || !CBZ.cityMakePed) return null;
+    const gear = GEAR[clamp(detail.gearTier | 0, 0, 2)], job = jobFor(detail), o = guardOpts(detail, A, man, y, face, spawnRng);
     let q = null;
     try {
-      if (CBZ.cityPostNpc) q = CBZ.cityPostNpc(x, z, o);
+      if (soon && CBZ.cityPostSoon) q = CBZ.cityPostSoon(man.H || (man.H = {}), x, z, o);
+      else if (CBZ.cityPostNpc) q = CBZ.cityPostNpc(x, z, o);
       else { q = CBZ.cityMakePed(x, z, o.rng, o); if (q) { A.root.add(q.group); CBZ.cityPeds.push(q); } }
     } catch (e) { q = null; }
     if (!q) return null;
@@ -2925,11 +2930,11 @@
     let ride = null;
     for (let i = 0; i < men.length; i++) {
       const m = men[i];
-      if (m.st === "foot") { const s = fast ? null : footSpot(P); if (s) { const q = makeGuard(det, A, m, s.x, s.z, 0, null); if (q) q._protInbound = clock; return; } continue; }
+      if (m.st === "foot") { const s = fast ? null : footSpot(P); if (s) { const q = makeGuard(det, A, m, s.x, s.z, 0, null, null, true); if (q) q._protInbound = clock; return; } continue; }
       if (m.st !== "home" || clock < m.due) continue;
       if (home && guardRoom()) {
         const s = roomSpot(); if (!s) continue;                                 // you are in there, or looking in: he waits
-        const q = makeGuard(det, A, m, s.x, s.z, s.y, s.face);
+        const q = makeGuard(det, A, m, s.x, s.z, s.y, s.face, null, true);
         if (q) q._protInbound = clock;
         return;                                                                 // one at a time, through the door
       }
@@ -3148,6 +3153,11 @@
   function kerb(x, z, c) { if (!CBZ.cityKerbSpot) return null; try { return CBZ.cityKerbSpot(x, z, { reach: 160, ignore: c || null }); } catch (e) { return null; } }
   function bringCar(k, P, A) {
     if (!CBZ.boarding || !CBZ.boarding.board || !CBZ.cityRouteDrive || !CBZ.roadPick) { k.tries = 99; return false; }
+    // (its men first, a piece at a time, twenty beats at the most: four of them and their car in one step were a second and more)
+    if (CBZ.cityPostAhead && (k.ahead = (k.ahead || 0) + 1) < 20) {
+      let all = true; for (const m of k.men) all = CBZ.cityPostAhead(m.H || (m.H = {}), P.pos.x, P.pos.z, guardOpts(k.det, A, m, 0, 0)) && all;
+      if (!all) { k.tries--; return false; }
+    }
     const s = kerb(P.pos.x, P.pos.z); if (!s) return false;
     let lane = null;
     for (let i = 0; i < 4 && !lane; i++) {
@@ -3164,7 +3174,7 @@
     const h = lane.heading || 0, put = [[1.7, 0.4], [-1.7, 0.4], [1.7, -0.9], [-1.7, -0.9]];
     k.c = c; k.st = "in"; k.sub = "board"; k.t = 0; k.tries = 0; k.spot = s;
     for (let i = 0; i < k.men.length; i++) {
-      const o = put[i % 4], q = makeGuard(k.det, A, k.men[i], lane.x + Math.cos(h) * o[0] + Math.sin(h) * o[1], lane.z - Math.sin(h) * o[0] + Math.cos(h) * o[1], 0, h);
+      const o = put[i % 4], q = makeGuard(k.det, A, k.men[i], lane.x + Math.cos(h) * o[0] + Math.sin(h) * o[1], lane.z - Math.sin(h) * o[0] + Math.cos(h) * o[1], 0, h, null, !!(k.men[i].H && k.men[i].H.J && k.men[i].H.J.done));
       if (q) q._secCar = k;
     }
     return true;

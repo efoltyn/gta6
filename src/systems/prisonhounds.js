@@ -72,7 +72,7 @@
   const T = { st: "rest", t: 0, i: 0, dir: 1, cx: 0, cz: 0, r: 0, dogs: [], man: null, warn: 0, bark: 0, lost: 0, said: 0, built: false };
   let leads = null;
   const SEG = 9;
-  function build() {
+  function* build() {
     T.dogs.length = 0; T.man = null; T.st = "rest"; T.built = false; leads = null;
     const K = CBZ.prisonKit; if (!K || !CBZ.dogModel || !CBZ.addBox) return;
     const ROOT = CBZ.prisonRoot || CBZ.scene;
@@ -97,6 +97,7 @@
     }
     // the dogs
     for (const s of [-1, 1]) {
+      yield;
       const rig = CBZ.dogModel.build("shepherd", s < 0 ? 13 : 28), G = rig.group, D = rig.dims;
       const d = {
         kind: "dog", animal: true, rig: rig, group: G, pos: G.position, dims: D, home: { x: KX + s * 1.5, z: KZ + 0.75 }, ring: { x: KX + s * 1.5, y: 0.57, z: KZ - 1.34 },

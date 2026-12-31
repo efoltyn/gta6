@@ -687,8 +687,8 @@
     { ro: RO_CLOTH, geos: [G_CLOTH_HOLE, G_CLOTH_TEAR, G_CLOTH_SLIT], mat: MAT_CLOTH, name: "wound-cloth" },
     { ro: RO_WOUND, geos: [G_WOUND, G_ENTRY, G_THROUGH, G_EXIT, G_SLIT], mat: unlit(0xffffff), name: "wound-holes" },
   ];
-  // The warm pass allocates all three sets. Start one doubling smaller on phones, keeping the same final capacity.
-  const BONES = 512, SET_MAX = 4096, SET_0 = CBZ.deviceClass === "phone" ? 192 : 512,
+  // The warm pass allocates all three sets. On a phone they begin small and double as marks are laid on: 2 MB lay there for nobody. The final room is the same.
+  const BONES = 512, SET_MAX = 4096, SET_0 = CBZ.deviceClass === "phone" ? 48 : 512,
     HID = 1 << (CBZ.PED_INST_LAYER != null ? CBZ.PED_INST_LAYER : 30);
   const boneAt = new Map(), boneFree = [], boneN = new Uint16Array(BONES);
   let boneHi = 0, skel = null, nSet = 0;
@@ -1627,9 +1627,10 @@
   function b255(v) { return v <= 0 ? 0 : (v >= 1 ? 255 : (v * 255 + 0.5) | 0); }
   function col(px, r, g, b, a) { px[0] = r; px[1] = g; px[2] = b; px[3] = a; }
   function texJob(fns, cols, rows, C) {
-    return { fns: fns, cols: cols, rows: rows, C: C, W: cols * C, H: rows * C, data: new Uint8Array(cols * C * rows * C * 4), c: 0, j: 0, done: false };
+    return { fns: fns, cols: cols, rows: rows, C: C, W: cols * C, H: rows * C, width: cols * C, height: rows * C, data: new Uint8Array(cols * C * rows * C * 4), c: 0, j: 0, done: false };
   }
   function texJobStep(job, nRows) {
+    if (job.done) return true;
     const C = job.C, Wd = job.W, data = job.data, px = _px;
     while (nRows-- > 0 && !job.done) {
       const fn = job.fns[job.c], j = job.j;
@@ -1647,11 +1648,13 @@
       }
       if (++job.j >= C) { job.j = 0; if (++job.c >= job.fns.length) job.done = true; }
     }
+    if (job.done && CBZ.packImage) CBZ.packImage({ image: job });      // (painted early, drawn when somebody is hurt)
     return job.done;
   }
   function makeTex(job, srgb) {
     texJobStep(job, 1e9);
-    const t = new THREE.DataTexture(job.data, job.W, job.H, THREE.RGBAFormat);
+    const t = new THREE.DataTexture(null, job.W, job.H, THREE.RGBAFormat); t.image = job;      // (one owner of the dots)
+    if (CBZ.freeDataAfterUpload) CBZ.freeDataAfterUpload(t);
     t.magFilter = THREE.LinearFilter;
     t.minFilter = THREE.LinearMipmapLinearFilter;
     t.generateMipmaps = true;
@@ -6965,9 +6968,10 @@
   /* BLOOD IN CLOTH IS NOT A LAMP. The wet marks are drawn without light (a hole takes none), and as they were authored they
      gave off as much as a pale wall in the shade: on a dark suit they were red paint. As dark as the day round them. */
   const WET = [MAT_TORN, MAT_EXIT].map(function (m) { return { m: m, c: m.color.clone() }; }); let wetK = 1;
+  function bright(c) { return c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722; }
   function wetLight() {
-    const h = CBZ.hemi, s = CBZ.sun; if (!h || !s) return; const y = function (c) { return c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722; };
-    const k = Math.max(0.16, Math.min(0.5, 0.5 * (h.intensity * y(h.color) * 0.7 + s.intensity * y(s.color) * 0.28) / 0.65));
+    const h = CBZ.hemi, s = CBZ.sun; if (!h || !s) return;
+    const k = Math.max(0.16, Math.min(0.5, 0.5 * (h.intensity * bright(h.color) * 0.7 + s.intensity * bright(s.color) * 0.28) / 0.65));
     if (Math.abs(k - wetK) < 0.02) return; wetK = k; for (const q of WET) q.m.color.copy(q.c).multiplyScalar(k);
   }
   CBZ.onAlways(9, function (dt) {

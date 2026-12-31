@@ -1613,13 +1613,12 @@
   }
   function walk(rig, g) {
     const st = _stack;
-    st.length = 0;
     _parts.length = 0;
-    let hasOtherLayer0 = false;
+    let hasOtherLayer0 = false, n = 0;      // (n: how many wait on the pile; it keeps its room, and the next body writes over it)
     const c0 = g.children;
-    for (let i = 0; i < c0.length; i++) st.push(c0[i]);
-    while (st.length) {
-      const o = st.pop();
+    for (let i = 0; i < c0.length; i++) st[n++] = c0[i];
+    while (n) {
+      const o = st[--n];
       if (o.visible === false) continue;
       if (o._wset) {                                        // (a wound is drawn by the wounds' own sets: systems/wounds.js)
         if (o.children.length > 0 || ((o.isMesh || o.isLine || o.isPoints || o.isSprite || o.isLight || o.isLOD) && (o.layers.mask & ~HIDE_MASK) !== 0)) hasOtherLayer0 = true;
@@ -1641,7 +1640,7 @@
       else if ((o.isLine || o.isPoints || o.isSprite || o.isLight || o.isLOD) && (o.layers.mask & ~HIDE_MASK) !== 0) hasOtherLayer0 = true;
       if (rig.q) rig.q.push(o);
       const ch = o.children;
-      for (let i = 0; i < ch.length; i++) st.push(ch[i]);
+      for (let i = 0; i < ch.length; i++) st[n++] = ch[i];
     }
     placeRig(rig, hasOtherLayer0);
     if (rig.q) {
@@ -2335,6 +2334,9 @@
   // A parked record keeps its binding and page reference, not its draw
   // slot. Release it after a while, or immediately if the mesh was taken
   // off the rig. Release restores its original layer mask for reattachment.
+  // (not of a body that is only out of the picture: with nothing bound he is
+  // a new one to scan(), which binds him wherever he stands, so everybody
+  // behind you was let go of and bound again every four seconds)
   const STALE = 240;
   function sweepRig(r) {
     if (r.stamp !== stamp) { _gone.push(r); return; }
@@ -2353,7 +2355,7 @@
       // a part taken OFF the body (clothes.js clears a composite tie, a shell
       // is swapped) can never be walked again: hand it back now, or the body
       // counts as half-pooled while it draws itself
-      if (stamp - rec.stamp > STALE || !rec.mesh.parent) release(rec);
+      if (!rec.mesh.parent || (r.unseen !== stamp && stamp - rec.stamp > STALE)) release(rec);
       else park(rec);
     }
   }
@@ -2631,6 +2633,7 @@
     // the loop bumps CBZ._matrixOwnStamp once per frame; a stamp equal to it
     // is only ever good for THIS frame, so nothing here needs a teardown path
     _own = CBZ.CONFIG.PED_MATRIX_OWN !== false ? (CBZ._matrixOwnStamp || 0) : 0;
+    if (!lens && _cutOn && CBZ.rigHeadsAhead) CBZ.rigHeadsAhead(cam);
     pools.forEach(resetLive);
     // (phone pool: the near list, city/peds.js, holds every drawn body; a rig
     // past it draws nothing and leaves the pools as any rig leaving a list)
@@ -2723,7 +2726,7 @@
      is kept off the screen for the first half of the fade instead. */
   const FADE_SECS = 0.8;
   const _fading = [];
-  const _fadeFree = new Map();      // base material -> spare fade clones
+  const _fadeFree = new WeakMap();      // base material -> spare fade clones
   const _fadeSigs = new Set();      // program signatures already queued
   let _fadeWarm = null;
 

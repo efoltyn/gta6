@@ -2367,6 +2367,13 @@
      him, [Buy] at the register); [Put back] returns it; walking out of the
      door with it is stealing it (city/shopfloor.js's till). */
   function gunIdOf(name) { return (CBZ.cityGunIdOf && CBZ.cityGunIdOf(name)) || null; }
+  // with others in the room it hangs there once (net/netseen.js goods)
+  const goods = function () { return CBZ.net && CBZ.net.goods; };
+  const keyOf = function (s) { return s.x.toFixed(1) + "," + s.y.toFixed(1) + "," + s.z.toFixed(1) + "," + (s.modId || s.name); };
+  (CBZ.goodsKinds = CBZ.goodsKinds || {}).gun = function (k, gone) {
+    for (const S of STORES) if (!S.dead) for (const s of S.slots) if (keyOf(s) === k) { if (!!s.sold !== gone) setSold(s, gone); return true; }
+    return false;
+  };
   // what the hand reaches for: the piece's own object, or the place it hangs
   function handleOf(s) { return s.model || { x: s.x, y: s.y, z: s.z, kind: "gun" }; }
   function takeSlot(s) {
@@ -2377,12 +2384,13 @@
       const c = CBZ.gunModsCanFit ? CBZ.gunModsCanFit(s.modId) : { ok: false, why: "" };
       if (!c.ok) { if (c.why) clerkSays(S, c.why); return; }
     }
+    if (goods() && !goods().reach("gun", keyOf(s))) { setSold(s, true); return; }
     s._taking = true;
     S.taking = (S.taking || 0) + 1;
     const done = function () {
       s._taking = false;
       S.taking--;
-      if (S.dead || s.sold) return;
+      if (S.dead || s.sold || goods() && !goods().got("gun", keyOf(s))) return;
       const item = { name: s.name, price: priceOf(s), slot: s,
         onPay: function () { paid(S, s); },
         onSteal: function () { stolen(S, s); },
@@ -2416,6 +2424,7 @@
   }
   // out of your hands (unless you owned one like it already) and back where it hung
   function putBack(S, s, silent) {
+    if (goods()) goods().back("gun", keyOf(s));
     s.held = false;
     if (s.acc) { if (s.fit && CBZ.gunModsSet) CBZ.gunModsSet(s.fit.id, s.fit.slot, s.fit.prev); s.fit = null; }
     else if (s.gun) { const id = gunIdOf(s.name); if (id && !s.had && CBZ.lockWeapon) CBZ.lockWeapon(id); }

@@ -602,15 +602,16 @@
     people(d) {
       const near = d < 70 && this.nearG;
       if (!near) { if (d > 130) this.unstaff(); return; }
-      if (!CBZ.cityPostNpc) return; const P = CBZ.player.pos, max = PHONE ? 5 : 14;
+      if (!CBZ.cityPostSoon) return; const P = CBZ.player.pos, max = PHONE ? 5 : 14;
       const L = this.staff.filter(s => !s.ped && !(s.gone > this.t)).sort((a, b) => Math.hypot(a.wx - P.x, a.wz - P.z) - Math.hypot(b.wx - P.x, b.wz - P.z));
       for (const s of this.staff) if (s.ped && (s.ped.dead || !s.ped.group || !s.ped.group.parent)) { s.ped = null; s.gone = this.t + 300; }
       const live = this.staff.filter(s => s.ped).length; if (!L.length || live >= max) return;
-      const s = L[0]; try { s.ped = CBZ.cityPostNpc(s.wx, s.wz, { job: s.job, kind: s.kind || "civilian", archetype: "worker", armed: false, aggr: 0.1, pin: true, allowVisibleSpawn: true, face: s.yaw, floorY: s.y, outfit: s.outfit, src: "course:" + this.id }); } catch (e) { s.ped = null; }
-      if (!s.ped) { s.gone = this.t + 20; return; }
+      const s = L.find(s => s.note?.J) || L[0], H = s.note || (s.note = {}); try { s.ped = CBZ.cityPostSoon(H, s.wx, s.wz, { job: s.job, kind: s.kind || "civilian", archetype: "worker", armed: false, aggr: 0.1, pin: true, allowVisibleSpawn: true, face: s.yaw, floorY: s.y, outfit: s.outfit, src: "course:" + this.id }); } catch (e) { s.ped = null; }
+      if (!s.ped) { if (!H.J) s.gone = this.t + 20; return; }          // (he is being made: asked for again on the next step)
+      s.note = null;
       if (s.y != null) s.ped.pos.y = s.y; s.ped._course = s; s.on?.(s.ped);
     }
-    unstaff() { for (const s of this.staff) if (s.ped) { try { CBZ.cityUnpostNpc?.(s.ped); } catch (e) {} s.ped = null; } }
+    unstaff() { for (const s of this.staff) if (s.note) { s.note.J?.drop(); s.note = null; } for (const s of this.staff) if (s.ped) { try { CBZ.cityUnpostNpc?.(s.ped); } catch (e) {} s.ped = null; } }
     post(x, z, y, fx, fz, o) { const w = this.site.w(x, z), s = Object.assign({ wx: w[0], wz: w[1], y, yaw: this.site.yaw(fx, fz), x, z }, o); this.staff.push(s); return s; }
 
     /* THE PUBLIC. seats and standing are places [x, y, z, fx, fz, room]; who takes them is a row of the one crowd store

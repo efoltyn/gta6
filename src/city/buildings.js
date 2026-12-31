@@ -317,7 +317,7 @@
   const GLASS_SECT = 320;
   function sectorKey(r) { const s = (CBZ.deviceClass === "phone") ? GLASS_SECT : (packOn() ? 1536 : GLASS_SECT); return Math.floor(r.x / s) + "," + Math.floor(r.z / s); }
   // the pools' own glass on a phone, a shade like its original in all else, and dimmed with it at night (selfLit)
-  const _turned = new Map();
+  const _turned = new WeakMap();
   function turnedGlass(m) {
     let q = _turned.get(m); if (q) return q;
     q = CBZ.shape.paneMat(m); _turned.set(m, q);
@@ -1750,6 +1750,7 @@
   // which way the blow travelled, so the shards radiate from the strike.
   function burstPane(gp, hit) {
     if (gp.shattered) return;
+    if (!gp._burstQ && CBZ.cityGlassTell) CBZ.cityGlassTell(gp);     // (the others in the room: net/netseen.js)
     // The collision and shards are immediate. Leave optional background
     // character assembly for another tick, as with a driver impact.
     const eye = CBZ.player?.pos;
@@ -1772,7 +1773,7 @@
       const ex = yc * gp.hw + ys * gp.hd + 0.14, ez = ys * gp.hw + yc * gp.hd + 0.14;
       CBZ.bulletHolesClearInBox(gp.x - ex, gp.x + ex, gp.y - gp.hh - 0.14, gp.y + gp.hh + 0.14, gp.z - ez, gp.z + ez);
     }
-    if (CBZ.shopNight) CBZ.shopNight.glass(gp.x, gp.z);     // (a shop that has shut: somebody hears it, or a bell does)
+    if (CBZ.shopNight && !(hit && hit.told)) CBZ.shopNight.glass(gp.x, gp.z);     // (a shop that has shut: somebody hears it, or a bell does)
     if (!gp._cutFacade) openHole(gp, hit);                  // corner & edge glass remnants in the frame, room behind
     else if (CBZ.collapse && CBZ.collapse.paneGone) { CBZ.cityPaneTeeth(gp, hit); CBZ.collapse.paneGone(gp); }   // (a cut building draws its panes itself)
     if (!CBZ.debris) return;
@@ -1914,6 +1915,7 @@
   }
   function dropBursts() { for (let i = burstQi; i < burstQ.length; i++) burstQ[i].gp._burstQ = false; burstQ.length = 0; burstQi = 0; }
   function queueBurst(gp, hit) {
+    if (CBZ.cityGlassTell) CBZ.cityGlassTell(gp);
     gp._burstQ = true; burstQ.push({ gp: gp, hit: hit });
     burstWork.queued++;
     const pend = burstQ.length - burstQi;
@@ -5733,12 +5735,8 @@
   function lazyAttr(Ctor, itemSize, count, get, normalized) {
     const a = new THREE.BufferAttribute(new Ctor(0), itemSize, !!normalized);
     a.count = count;
-    a._cbzLazyAttr = true;
-    a._cbzLazyDone = false;
-    let arr = null;
-    Object.defineProperty(a, "array", { configurable: true, enumerable: true,
-      get: function () { if (!a._cbzLazyDone) { arr = get(); a._cbzLazyDone = true; } return arr; },
-      set: function (v) { arr = v; a._cbzLazyDone = true; } });
+    a.array = null;
+    a._cbzMake = get;
     return a;
   }
   /* A PHONE'S TRIM: the same boxes without the faces nobody sees: the edges of a board under 55 mm (a stick keeps its sides), the top of a ledge over one's head, the back against the wall
@@ -5860,7 +5858,7 @@
     if (CBZ.deviceClass === "phone") {
       const hookGo = function (name, attr) {
         attr.onUpload(function () {
-          if (CBZ.gpuOnlyAttrs && !attr._cbzGO && attr._cbzLazyDone) CBZ.gpuOnlyAttrs(g, [name]);
+          if (CBZ.gpuOnlyAttrs && !attr._cbzGO && !attr._cbzMake) CBZ.gpuOnlyAttrs(g, [name]);
         });
       };
       hookGo("normal", nAttr);
@@ -6177,8 +6175,10 @@
      its sections and inside the long passes over the trim. */
   makeBuilding.steps = function* (root, ox, oz, w, d, storeys, color, doorSide, opts) { return yield* buildingSteps(root, ox, oz, w, d, storeys, color, doorSide, opts, CBZ.pacer ? CBZ.pacer() : pacer()); };
   function pacer() { let due = performance.now() + 5; return function (on) { const t = performance.now(); if (!on && t < due) return false; due = t + 5; return true; }; }
-  // (a pass of city/facade_openings.js that can stop: on this pace, or to the end)
-  function* paced(it, pace) { let q = it.next(); while (!q.done) { if (pace) { yield; pace(true); } q = it.next(); } return q.value; }
+  /* (a pass of city/facade_openings.js that can stop: on this pace, or to the end.
+     Safari keeps a finished generator's last variables, and whoever ran it with yield* keeps the generator: for as long as
+     the shell's lbox lives. Eight megabytes of these passes' tables stood behind 57 houses, so the pass is let go here) */
+  function* paced(it, pace) { let q = it.next(); while (!q.done) { if (pace) { yield; pace(true); } q = it.next(); } const v = q.value; it = q = null; return v; }
   const NOPACE = function () { return false; };
   function* buildingSteps(root, ox, oz, w, d, storeys, color, doorSide, opts, pace) {
     const late = pace || NOPACE;
@@ -6448,6 +6448,7 @@
           }
         }
       });
+      fixed = null; decoGeos.clear();
     }
 
     // ---- MASONRY VENEER (BLD_MASONRY_TEXTURE) -------------------------------
@@ -7634,7 +7635,6 @@
 
     if (late()) { yield; pace(true); }
     // ---- 3. THE WALL, BUILT ROUND THE OPENINGS ---------------------------------
-    const wallBoxes = [];                         // [x0,x1,y0,y1,z0,z1] for the resolver
     const ROOMSIDE = gradeHex(doorKind === "derelict" ? 0x9a9384 : opts.showroom || opts.garageGround ? 0xbdbdb8 : [0xcdc6b7, 0xc5c8c4, 0xd0c4ac, 0xc9c1bb][(h01b(0x4c1) * 4) | 0]);
     const doorHole = (!opts.garageGround && !opts.showroom) ? { s: doorSide, k: 0, t0: DOORT - DOORW / 2, t1: DOORT + DOORW / 2, y0: 0, y1: doorTop, door: true } : null;
     function wallPiece(f, a0, a1, y0, y1) {
@@ -7643,8 +7643,6 @@
         : lbox(n, (y0 + y1) / 2, (a0 + a1) / 2, WT, y1 - y0, a1 - a0, shellHex, wallOpt);
       m._cbzWallOut = f.s;                         // (core/batch.js: the side towards the room is plaster)
       m._cbzWallIn = LINING != null ? gradeHex(LINING) : ROOMSIDE;      // (never the paint of the street side: through a shop's glass that was a yard with a brick wall)
-      const nlo = f.out > 0 ? f.halfN - WT : -f.halfN, nhi = nlo + WT;
-      wallBoxes.push(f.horiz ? [a0, a1, y0, y1, nlo, nhi] : [nlo, nhi, y0, y1, a0, a1]);
     }
     // a bay taller than its storey (the hangar door) takes the windows of the
     // storeys it rises through
@@ -8423,7 +8421,7 @@
       // (Frontier hangs a roof's drain on a shop's blank side when the street is dressed, frontier/street.js: the trim up there it must keep out of the plane of)
       else if (CBZ.frontier) { const L = [], y = storeys * FH - 1.6; for (const l of [veneerRecs, roundRecs, trimLocal, decoFixed, shellRecs]) for (const q of l) if (q[3] > y && (q[0] < -w / 2 - 0.02 || q[1] > w / 2 + 0.02 || q[4] < -d / 2 - 0.02 || q[5] > d / 2 + 0.02)) L.push(q[0] + ox, q[1] + ox, q[2], q[3], q[4] + oz, q[5] + oz); built.brow = new Float32Array(L); }
     }
-    structBoxes.length = 0; veneerRecs.length = 0; roundRecs.length = 0; trimLocal.length = 0; decoFixed.length = 0; fixRecs.length = 0; shellRecs.length = 0;
+    structBoxes.length = 0; veneerRecs.length = 0; roundRecs.length = 0; trimLocal.length = 0; decoFixed.length = 0; fixRecs.length = 0; shellRecs.length = 0; veneerQueue.length = 0; winRecs.clear();
     return built;
   }
   // The connected island district reuses the exact same enterable shell and
@@ -11907,7 +11905,7 @@
               for (let ui = 0; ui < eagerUpperK.length; ui++) {
                 const k = eagerUpperK[ui];
                 yield;
-                if (!(shop.kind === "bank" && CBZ.bankUpperFloor && CBZ.bankUpperFloor(b, k, shopStoreys))
+                if (!(shop.kind === "bank" && CBZ.bankUpperFloor && (yield* CBZ.bankUpperFloor.steps(b, k, shopStoreys)))
                   && !coherentFloor(b, upperY(b, k), shop.kind, "above"))
                   furnishApartmentFloor(b, upperY(b, k), (lot.i | 0) * 7 + (lot.j | 0) + k);
               }

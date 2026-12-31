@@ -28,11 +28,11 @@
     const d = p ? (p.x - cam.x) ** 2 + (p.z - cam.z) ** 2 : 1e9, id = d < (mine ? FAR2 : NEAR2) ? wants(a) : null;
     if (!kit && !id) return ON.delete(a);
     if (mine && !id) { K.strip(ch); return ON.delete(a); }
-    if (id && !a._hipJ) {
+    if (id && !(a._hipJ && !a._hipJ.done)) {
       const rec = kit ? null : { duty: "sidearm", gun: id }, on = () => { if (rec) K.wear(ch, rec); else K.arm(ch, id); };
       if (!C.inPieces || C.cardUp || C.game.state !== "playing" || rec === null && ((kit.userData.opts.gun || "sidearm") === id)) on();
       // (his holster is cut to his hip: 60 ms on a phone for the first man of his build. With pauses, then)
-      else a._hipJ = C.inPieces((function* () { try { yield* K.steps(ch, rec, rec ? null : id); if (!a.dead && a.char === ch && !!ch._dutyKit === !rec) { on(); if (ch._dutyKit) ON.add(a); } } finally { a._hipJ = null; } })(), { name: "a holster", soon: true });
+      else a._hipJ = C.inPieces((function* () { try { yield* K.steps(ch, rec, rec ? null : id); if (!a.dead && a.char === ch && !!ch._dutyKit === !rec) { on(); if (ch._dutyKit) ON.add(a); } } finally { a._hipJ = null; } })(), { name: "a holster", soon: true, gone: () => C.bodyGone(a, ch) });
     }
     if (ch._dutyKit) ON.add(a);
   }
@@ -42,7 +42,7 @@
     if (!K || !K.show || !cam) return;
     for (const a of ON) {
       const ch = a.char;
-      if (a.dead || !ch || !ch._dutyKit) { if (!a.dead) ON.delete(a); if (!a.dead) continue; }
+      if (!ch || !ch._dutyKit || a.group && !a.group.parent) { ON.delete(a); continue; }      // (who has left the world is not held here; look() finds who comes back)
       const q = a._weaponProp, id = q && q.visible && q.parent ? q.userData.weaponId : null, own = ch && ch._dutyKit && ch._dutyKit.userData.opts;
       if (!own) continue;
       out.taser = id === "taser" || !!a._taserLost;

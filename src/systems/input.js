@@ -69,6 +69,17 @@
     W.removeEventListener = function (type, fn, o) { return cut.call(W, type, (keyed(type, fn) && deaf.get(fn)) || fn, o); };
   }
 
+  /* ---------------- behind the pause card ----------------
+     The world may go on behind it (systems/state.js), so nothing that is not meant for the
+     card or the settings reaches the game. Escape does (it takes the card away), and
+     so does whatever is let go. */
+  const CARDS = "#pause, #settingsPanel, dialog, input, textarea";
+  for (const type of ["keydown", "keypress", "mousedown", "pointerdown", "touchstart", "wheel"]) addEventListener(type, function (e) {
+    if (!CBZ.pauseUp || e.key === "Escape") return;
+    if (e.target && e.target.closest && e.target.closest(CARDS)) { if (/^key/.test(type)) e.stopPropagation(); return; }
+    e.stopImmediatePropagation();
+  }, true);
+
   /* ---------------- digits ---------------- */
   const DIGIT_RE = /^(?:Digit|Numpad)([1-9])$/;
   CBZ.digitKey = function (e) {
@@ -88,6 +99,8 @@
     if (k === " ") e.preventDefault();
   });
   addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
+  // (let go somewhere else, it never comes up here)
+  addEventListener("blur", () => { for (const k in keys) keys[k] = false; });
 
   CBZ.keys = keys;
 })();

@@ -72,7 +72,7 @@ assert.ok(D.held(canceled));
 
 // A queued snapshot never crosses worlds. A large ready batch is sliced.
 snap([],[damage(70)]);tick();
-C.game.cityWorld={};tick();C.game.cityWorld={};
+C.game.townRun=(C.game.townRun||0)+1;tick();C.game.townRun=(C.game.townRun||0)+1;
 A.lots.push(lot(70));tick();
 assert.equal(S.serialize().r.length,1);
 const n=Array.from({length:9},(_,i)=>80+10*i);

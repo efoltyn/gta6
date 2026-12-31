@@ -69,10 +69,18 @@ const PATCHES = [
     "function WebGLProperties() { // CBZ: direct own-slot fast path (prototype-twin & multi-renderer safe)\n\n\tlet properties = new WeakMap();\n\tlet owner = {};\n\n\tfunction has( object ) {\n\n\t\tif ( object._cbzPO === owner && object._cbzPK === object ) return true;\n\t\treturn properties.has( object );\n\n\t}\n\n\tfunction get( object ) {\n\n\t\tif ( object._cbzPO === owner && object._cbzPK === object ) return object._cbzPM;\n\n\t\tlet map = properties.get( object );\n\n\t\tif ( map === undefined ) {\n\n\t\t\tmap = {};\n\t\t\tproperties.set( object, map );\n\n\t\t}\n\n\t\tif ( object._cbzPK !== object ) { object._cbzPO = owner; object._cbzPK = object; object._cbzPM = map; }\n\t\treturn map;\n\n\t}\n\n\tfunction remove( object ) {\n\n\t\tif ( object._cbzPO === owner && object._cbzPK === object ) { object._cbzPO = undefined; object._cbzPK = undefined; object._cbzPM = undefined; }\n\t\tproperties.delete( object );\n\n\t}\n\n\tfunction update( object, key, value ) {\n\n\t\tget( object )[ key ] = value;\n\n\t}\n\n\tfunction dispose() {\n\n\t\tproperties = new WeakMap();\n\t\towner = {};\n\n\t}", 1, "WebGLProperties: direct fast-path slot"],
   ["build/three.module.js",
     "function WebGLObjects( gl, geometries, attributes, bindingStates, info ) {\n\n\tlet updateMap = new WeakMap();\n\n\tfunction update( object ) {\n\n\t\tconst frame = info.render.frame;\n\n\t\tconst geometry = object.geometry;\n\t\tconst buffergeometry = geometries.get( object, geometry );\n\n\t\t// Update once per frame\n\n\t\tif ( updateMap.get( buffergeometry ) !== frame ) {\n\n\t\t\tgeometries.update( buffergeometry );\n\n\t\t\tupdateMap.set( buffergeometry, frame );\n\n\t\t}\n\n\t\tif ( object.isInstancedMesh ) {\n\n\t\t\tif ( object.hasEventListener( 'dispose', onInstancedMeshDispose ) === false ) {\n\n\t\t\t\tobject.addEventListener( 'dispose', onInstancedMeshDispose );\n\n\t\t\t}\n\n\t\t\tif ( updateMap.get( object ) !== frame ) {\n\n\t\t\t\tattributes.update( object.instanceMatrix, gl.ARRAY_BUFFER );\n\n\t\t\t\tif ( object.instanceColor !== null ) {\n\n\t\t\t\t\tattributes.update( object.instanceColor, gl.ARRAY_BUFFER );\n\n\t\t\t\t}\n\n\t\t\t\tupdateMap.set( object, frame );\n\n\t\t\t}\n\n\t\t}\n\n\t\tif ( object.isSkinnedMesh ) {\n\n\t\t\tconst skeleton = object.skeleton;\n\n\t\t\tif ( updateMap.get( skeleton ) !== frame ) {\n\n\t\t\t\tskeleton.update();\n\n\t\t\t\tupdateMap.set( skeleton, frame );\n\n\t\t\t}\n\n\t\t}\n\n\t\treturn buffergeometry;\n\n\t}\n\n\tfunction dispose() {\n\n\t\tupdateMap = new WeakMap();\n\n\t}\n\n\tfunction onInstancedMeshDispose( event ) {\n\n\t\tconst instancedMesh = event.target;\n\n\t\tinstancedMesh.removeEventListener( 'dispose', onInstancedMeshDispose );",
-    "function WebGLObjects( gl, geometries, attributes, bindingStates, info ) { // CBZ: direct frame stamp skips geometries.get hash, WeakMap.get & hasEventListener per draw\n\n\tlet updateMap = new WeakMap();\n\tlet _objOwner = {};\n\n\tfunction update( object ) {\n\n\t\tconst frame = info.render.frame;\n\n\t\tconst geometry = object.geometry;\n\t\tlet buffergeometry = geometry;\n\n\t\tif ( geometry._cbzUpdO === _objOwner ) {\n\n\t\t\tif ( geometry._cbzUpdF !== frame ) {\n\n\t\t\t\t_cbzCard.g = geometry; _cbzCard.o = null; _cbzCard.w = object;\n\t\t\t\tgeometries.update( geometry );\n\t\t\t\tgeometry._cbzUpdF = frame;\n\n\t\t\t} else if ( ! object.isInstancedMesh && ! object.isSkinnedMesh ) {\n\n\t\t\t\treturn geometry;\n\n\t\t\t}\n\n\t\t} else {\n\n\t\t\tbuffergeometry = geometries.get( object, geometry );\n\n\t\t\tif ( updateMap.get( buffergeometry ) !== frame ) {\n\n\t\t\t\t_cbzCard.g = buffergeometry; _cbzCard.o = null; _cbzCard.w = object;\n\t\t\t\tgeometries.update( buffergeometry );\n\n\t\t\t\tif ( buffergeometry._cbzUpdO === undefined ) { buffergeometry._cbzUpdO = _objOwner; buffergeometry._cbzUpdF = frame; }\n\t\t\t\telse updateMap.set( buffergeometry, frame );\n\n\t\t\t}\n\n\t\t}\n\n\t\tif ( object.isInstancedMesh ) {\n\n\t\t\tif ( object._cbzDispO !== _objOwner ) {\n\n\t\t\t\tif ( object.hasEventListener( 'dispose', onInstancedMeshDispose ) === false ) {\n\n\t\t\t\t\tobject.addEventListener( 'dispose', onInstancedMeshDispose );\n\n\t\t\t\t}\n\t\t\t\tobject._cbzDispO = _objOwner;\n\n\t\t\t}\n\n\t\t\tif ( object._cbzUpdO === _objOwner ? object._cbzUpdF !== frame : updateMap.get( object ) !== frame ) {\n\n\t\t\t\tattributes.update( object.instanceMatrix, gl.ARRAY_BUFFER );\n\n\t\t\t\tif ( object.instanceColor !== null ) {\n\n\t\t\t\t\tattributes.update( object.instanceColor, gl.ARRAY_BUFFER );\n\n\t\t\t\t}\n\n\t\t\t\tif ( object._cbzUpdO === undefined || object._cbzUpdO === _objOwner ) { object._cbzUpdO = _objOwner; object._cbzUpdF = frame; }\n\t\t\t\telse updateMap.set( object, frame );\n\n\t\t\t}\n\n\t\t}\n\n\t\tif ( object.isSkinnedMesh ) {\n\n\t\t\tconst skeleton = object.skeleton;\n\n\t\t\tif ( skeleton._cbzUpdO === _objOwner ? skeleton._cbzUpdF !== frame : updateMap.get( skeleton ) !== frame ) {\n\n\t\t\t\tskeleton.update();\n\n\t\t\t\tif ( skeleton._cbzUpdO === undefined || skeleton._cbzUpdO === _objOwner ) { skeleton._cbzUpdO = _objOwner; skeleton._cbzUpdF = frame; }\n\t\t\t\telse updateMap.set( skeleton, frame );\n\n\t\t\t}\n\n\t\t}\n\n\t\treturn buffergeometry;\n\n\t}\n\n\tfunction dispose() {\n\n\t\tupdateMap = new WeakMap();\n\t\t_objOwner = {};\n\n\t}\n\n\tfunction onInstancedMeshDispose( event ) {\n\n\t\tconst instancedMesh = event.target;\n\n\t\tinstancedMesh.removeEventListener( 'dispose', onInstancedMeshDispose );\n\t\tif ( instancedMesh._cbzDispO === _objOwner ) instancedMesh._cbzDispO = undefined;\n\t\tif ( instancedMesh._cbzUpdO === _objOwner ) instancedMesh._cbzUpdO = undefined;", 1, "WebGLObjects.update: direct frame stamp"],
+    "function WebGLObjects( gl, geometries, attributes, bindingStates, info ) { // CBZ: direct frame stamp skips geometries.get hash, WeakMap.get & hasEventListener per draw\n\n\tlet updateMap = new WeakMap();\n\tlet _objOwner = {};\n\tconst instances = new FinalizationRegistry( ( id ) => bindingStates.releaseStatesOfObject( { isInstancedMesh: true, id } ) );\n\n\tfunction update( object ) {\n\n\t\tconst frame = info.render.frame;\n\n\t\tconst geometry = object.geometry;\n\t\tlet buffergeometry = geometry;\n\n\t\tif ( geometry._cbzUpdO === _objOwner ) {\n\n\t\t\tif ( geometry._cbzUpdF !== frame ) {\n\n\t\t\t\t_cbzCard.g = geometry; _cbzCard.o = null; _cbzCard.w = object;\n\t\t\t\tgeometries.update( geometry );\n\t\t\t\tgeometry._cbzUpdF = frame;\n\n\t\t\t} else if ( ! object.isInstancedMesh && ! object.isSkinnedMesh ) {\n\n\t\t\t\treturn geometry;\n\n\t\t\t}\n\n\t\t} else {\n\n\t\t\tbuffergeometry = geometries.get( object, geometry );\n\n\t\t\tif ( updateMap.get( buffergeometry ) !== frame ) {\n\n\t\t\t\t_cbzCard.g = buffergeometry; _cbzCard.o = null; _cbzCard.w = object;\n\t\t\t\tgeometries.update( buffergeometry );\n\n\t\t\t\tif ( buffergeometry._cbzUpdO === undefined ) { buffergeometry._cbzUpdO = _objOwner; buffergeometry._cbzUpdF = frame; }\n\t\t\t\telse updateMap.set( buffergeometry, frame );\n\n\t\t\t}\n\n\t\t}\n\n\t\tif ( object.isInstancedMesh ) {\n\n\t\t\tif ( object._cbzDispO !== _objOwner ) {\n\n\t\t\t\tif ( object.hasEventListener( 'dispose', onInstancedMeshDispose ) === false ) {\n\n\t\t\t\t\tobject.addEventListener( 'dispose', onInstancedMeshDispose );\n\n\t\t\t\t}\n\t\t\t\tinstances.register( object, object.id, object );\n\t\t\t\tobject._cbzDispO = _objOwner;\n\n\t\t\t}\n\n\t\t\tif ( object._cbzUpdO === _objOwner ? object._cbzUpdF !== frame : updateMap.get( object ) !== frame ) {\n\n\t\t\t\tattributes.update( object.instanceMatrix, gl.ARRAY_BUFFER );\n\n\t\t\t\tif ( object.instanceColor !== null ) {\n\n\t\t\t\t\tattributes.update( object.instanceColor, gl.ARRAY_BUFFER );\n\n\t\t\t\t}\n\n\t\t\t\tif ( object._cbzUpdO === undefined || object._cbzUpdO === _objOwner ) { object._cbzUpdO = _objOwner; object._cbzUpdF = frame; }\n\t\t\t\telse updateMap.set( object, frame );\n\n\t\t\t}\n\n\t\t}\n\n\t\tif ( object.isSkinnedMesh ) {\n\n\t\t\tconst skeleton = object.skeleton;\n\n\t\t\tif ( skeleton._cbzUpdO === _objOwner ? skeleton._cbzUpdF !== frame : updateMap.get( skeleton ) !== frame ) {\n\n\t\t\t\tskeleton.update();\n\n\t\t\t\tif ( skeleton._cbzUpdO === undefined || skeleton._cbzUpdO === _objOwner ) { skeleton._cbzUpdO = _objOwner; skeleton._cbzUpdF = frame; }\n\t\t\t\telse updateMap.set( skeleton, frame );\n\n\t\t\t}\n\n\t\t}\n\n\t\treturn buffergeometry;\n\n\t}\n\n\tfunction dispose() {\n\n\t\tupdateMap = new WeakMap();\n\t\t_objOwner = {};\n\n\t}\n\n\tfunction onInstancedMeshDispose( event ) {\n\n\t\tconst instancedMesh = event.target;\n\n\t\tinstancedMesh.removeEventListener( 'dispose', onInstancedMeshDispose );\n\t\tinstances.unregister( instancedMesh );\n\t\tif ( instancedMesh._cbzDispO === _objOwner ) instancedMesh._cbzDispO = undefined;\n\t\tif ( instancedMesh._cbzUpdO === _objOwner ) instancedMesh._cbzUpdO = undefined;", 1, "WebGLObjects.update: direct frame stamp"],
   ["build/three.module.js",
     "\t\tgeometry.removeEventListener( 'dispose', onGeometryDispose );\n\n\t\tdelete geometries[ geometry.id ];",
-    "\t\tgeometry.removeEventListener( 'dispose', onGeometryDispose );\n\t\tgeometry._cbzUpdO = undefined;\n\t\tgeometry._cbzUpdF = undefined;\n\n\t\tdelete geometries[ geometry.id ];", 1, "WebGLGeometries.destroyGeometry: clear _cbzUpdO"],
+    "\t\tgeometry.removeEventListener( 'dispose', onGeometryDispose );\n\t\tgeometry._cbzUpdO = undefined;\n\t\tgeometry._cbzUpdF = undefined;\n\n\t\tif ( geometries[ geometry.id ] !== undefined ) info.memory.geometries --;\n\t\tdelete geometries[ geometry.id ];", 1, "WebGLGeometries.destroyGeometry: clear _cbzUpdO"],
+  // A shape or an instanced mesh that is let go of without dispose() takes its vertex arrays along.
+  // (Their states name it by its id, saveCache below: holding it, they kept it, its arrays and its buffers for good.)
+  ["build/three.module.js",
+    "\tconst registry = new FinalizationRegistry( ( id ) => delete geometries[ id ] );",
+    "\tconst registry = new FinalizationRegistry( ( id ) => {\n\n\t\tif ( geometries[ id ] !== undefined ) info.memory.geometries --;\n\t\tdelete geometries[ id ];\n\t\tbindingStates.releaseStatesOfGeometry( { id } );\n\n\t} );", 1, "WebGLGeometries: a collected shape's states"],
+  ["build/three.module.js",
+    "\t\t//\n\n\t\tinfo.memory.geometries --;\n\n\t}\n\n\tfunction get( object, geometry ) {",
+    "\t}\n\n\tfunction get( object, geometry ) {", 1, "WebGLGeometries: only what was counted is counted off"],
   // 3) Inline Frustum.intersectsObject + unit-scale fast path (skips Sphere.copy & Math.sqrt on unit matrices)
   ["build/three.core.js",
     "\tintersectsObject( object ) {\n\n\t\tif ( object.boundingSphere !== undefined ) {\n\n\t\t\tif ( object.boundingSphere === null ) object.computeBoundingSphere();\n\n\t\t\t_sphere$3.copy( object.boundingSphere ).applyMatrix4( object.matrixWorld );\n\n\t\t} else {\n\n\t\t\tconst geometry = object.geometry;\n\n\t\t\tif ( geometry.boundingSphere === null ) geometry.computeBoundingSphere();\n\n\t\t\t_sphere$3.copy( geometry.boundingSphere ).applyMatrix4( object.matrixWorld );\n\n\t\t}\n\n\t\treturn this.intersectsSphere( _sphere$3 );\n\n\t}",
@@ -137,7 +145,7 @@ const PATCHES = [
     "\t\tconst children = this.children;\n\n\t\tfor ( let i = 0, l = children.length; i < l; i ++ ) {\n\n\t\t\tconst child = children[ i ];\n\t\t\tif ( ! force && child.matrixAutoUpdate === false && child.matrixWorldNeedsUpdate === false && child._cbzStaleWorld !== true && ( child._cbzSubtreeFrozen === true || ( child.isMesh === true && child.children.length === 0 ) ) ) continue; // CBZ: skip frozen subtree/leaf mesh calls\n\t\t\tif ( child.visible === false && child._cbzMatrixAlways !== true ) { if ( force ) { child._cbzStaleWorld = true; if ( this._cbzSubtreeFrozen === true ) { let _p = this; do { _p._cbzSubtreeFrozen = false; _p = _p.parent; } while ( _p !== null && _p._cbzSubtreeFrozen === true ); } } continue; }\n\t\t\tchild.updateMatrixWorld( force );\n\n\t\t}", 1, "Object3D.updateMatrixWorld: skip hidden & frozen subtree/leaf calls"],
   ["build/three.core.js",
     "\t\t\tte[ 14 ] += pz - te[ 2 ] * px - te[ 6 ] * py - te[ 10 ] * pz;\n\n\t\t}\n\n\t\tthis.matrixWorldNeedsUpdate = true;\n",
-    "\t\t\tte[ 14 ] += pz - te[ 2 ] * px - te[ 6 ] * py - te[ 10 ] * pz;\n\n\t\t}\n\n\t\tthis.matrixWorldNeedsUpdate = true;\n\t\tif ( this._cbzSubtreeFrozen === true ) this._cbzSubtreeFrozen = false;\n\t\tif ( this.parent !== null && this.parent._cbzSubtreeFrozen === true ) { let _p = this.parent; do { _p._cbzSubtreeFrozen = false; _p = _p.parent; } while ( _p !== null && _p._cbzSubtreeFrozen === true ); }\n", 1, "Object3D.updateMatrix: invalidate _cbzSubtreeFrozen ancestors"],
+    "\t\t\tte[ 14 ] += pz - te[ 2 ] * px - te[ 6 ] * py - te[ 10 ] * pz;\n\n\t\t}\n\n\t\tthis.matrixWorldNeedsUpdate = true;\n\t\tthis._cbzPut = undefined;\n\t\tif ( this._cbzSubtreeFrozen === true ) this._cbzSubtreeFrozen = false;\n\t\tif ( this.parent !== null && this.parent._cbzSubtreeFrozen === true ) { let _p = this.parent; do { _p._cbzSubtreeFrozen = false; _p = _p.parent; } while ( _p !== null && _p._cbzSubtreeFrozen === true ); }\n", 1, "Object3D.updateMatrix: invalidate _cbzSubtreeFrozen ancestors, and what the walk remembers of it (core/matrixskip.js, _cbzPut)"],
   ["build/three.module.js",
     "\t\t\tmaterialProperties.fog = scene.fog;\n",
     "\t\t\tmaterialProperties.fog = scene.fog;\n\t\t\tmaterialProperties._cbzFF = _cbzMaskBit( material, scene, object ); // CBZ\n", 1, "getProgram: save _cbzFF"],
@@ -162,7 +170,7 @@ const PATCHES = [
   ["build/three.core.js",
     "\t\tthis.pivot = null;\n",
     "\t\t" + ["_cbzStaleWorld", "_cbzSt", "_cbzStN", "_rb", "_pinst", "_pinstSkip", "_cbzAsk", "_cbzScopeHidden", "_cbzFarcullHid", "_cbzFogHid", "_cbzMatrixOwnedFrame", "_cbzWalk",
-      "_cbzHiddenBin", "_cbzPk", "_cbzMet", "_cbzMetV", "_cbzTicket", "_cbzLinked", "_losInner", "_losN", "_losB", "_losJ", "_columnHead", "_cbzPelvRig", "_wantCast", "_cellC", "_cellBox", "_cbzView", "_cbzFog", "_cbzSafe", "_cbzUpdO", "_cbzUpdF", "_cbzDispO", "_cbzFlipCW", "_cbzInList", "_cbzOut", "_cbzOutWas", "_cbzOutN", "_cbzTry", "_cbzPlain", "_cbzPlainOf", "_cbzMatrixAlways", "_cbzSubtreeFrozen", "_cbzOnStand", "_cbzInstancedAll"].map((k) => "this." + k + " = ").join("") + "undefined;\n", 1, "Object3D: one shape"],
+      "_cbzHiddenBin", "_cbzPk", "_cbzMet", "_cbzMetV", "_cbzTicket", "_cbzLinked", "_losInner", "_losN", "_losB", "_losJ", "_columnHead", "_cbzPelvRig", "_wantCast", "_cellC", "_cellBox", "_cbzView", "_cbzFog", "_cbzSafe", "_cbzUpdO", "_cbzUpdF", "_cbzDispO", "_cbzFlipCW", "_cbzInList", "_cbzOut", "_cbzOutWas", "_cbzOutN", "_cbzTry", "_cbzPlain", "_cbzPlainOf", "_cbzMatrixAlways", "_cbzSubtreeFrozen", "_cbzOnStand", "_cbzInstancedAll", "_cbzPut"].map((k) => "this." + k + " = ").join("") + "undefined;\n", 1, "Object3D: one shape"],
   ["build/three.core.js",
     "\t\tthis._normalizationScale = array !== undefined ? getNormalizationScale( array ) : undefined;\n",
     "\t\tthis._normalizationScale = array !== undefined ? getNormalizationScale( array ) : undefined;\n\t\t" + ["_cbzSeen", "_cbzUploadCb", "_cbzUploaded", "_cbzGone", "_cbzGO", "_cbzPrevCb", "_cbzOn", "_cbzTurn",
@@ -190,23 +198,24 @@ const PATCHES = [
   // (instanceof too). And ten fields that nearly every mesh has at the same value stand once, on the
   // class; whoever sets one has his own. The list of changed ranges is made with the first range.
   ...[["Object3D", "isObject3D: { value: true, writable: true }, matrixWorldAutoUpdate: { value: true, writable: true }, customDepthMaterial: { value: undefined, writable: true }, customDistanceMaterial: { value: undefined, writable: true }, static: { value: false, writable: true }, pivot: { value: null, writable: true }"],
-    ["BufferAttribute", "isBufferAttribute: { value: true, writable: true }, updateRanges: { value: Object.freeze( [] ), writable: true }"],
+    ["BufferAttribute", "isBufferAttribute: { value: true, writable: true }, updateRanges: { value: Object.freeze( [] ), writable: true }, _cbzMake: { value: undefined, writable: true }, array: { configurable: true, enumerable: true, get() { return this._cbzMake === undefined ? this._cbzArr : ( this.array = this._cbzMake() ); }, set( v ) { if ( this._cbzMake !== undefined ) this._cbzMake = this._cbzDelta = undefined; this._cbzArr = v; } }"],
     ["BufferGeometry", ""]].map(([c, own]) => ["build/three.core.js",
     `class ${c} extends EventDispatcher {\n`,
     `class ${c} { // CBZ: its own maker, EventDispatcher's line\n\n\tstatic {\n\n\t\tObject.setPrototypeOf( this.prototype, EventDispatcher.prototype );\n\t\tObject.defineProperties( this.prototype, { ${own} } );\n\n\t}\n`, 1, c + ": makes itself"]),
   ["build/three.core.js", { of: "class Object3D {", text: "\t\tsuper();\n" }, "", 1, "Object3D: no parent to call"],
   ["build/three.core.js", { of: "class BufferGeometry {", text: "\t\tsuper();\n" }, "", 1, "BufferGeometry: no parent to call"],
   ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tsuper();\n" }, "", 1, "BufferAttribute: no parent to call"],
-  // Pick the shared mobile accessor before the first assignment. Converting
-  // an existing data field to an accessor later creates a dictionary per
-  // attribute in V8. Empty and deferred attributes use their own accessors.
-  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.array = array;\n" },
-    "\t\tif ( BufferAttribute.cbzDoor !== undefined && array !== undefined && array.byteLength > 0 ) {\n\t\t\tObject.defineProperty( this, 'array', BufferAttribute.cbzDoor );\n\t\t\tthis._cbzArr = array;\n\t\t} else {\n\t\t\tthis.array = array;\n\t\t\tthis._cbzArr = undefined;\n\t\t}\n", 1, "BufferAttribute: stable array access"],
+  // `array` is one accessor, on the class, over the field _cbzArr. core/batch.js puts its own door there
+  // (packed, or on the card alone). _cbzMake: the array is made at its first read. An accessor on every
+  // attribute was a cell of its own for each of them.
+  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.array = array;\n" }, "\t\tthis._cbzArr = array;\n", 1, "BufferAttribute: array is on the class"],
   // (core/heldpack.js: every array of corners is known to it from its birth, wherever it hangs)
   ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.count = array !== undefined ? array.length / itemSize : 0;\n" }, "\t\tthis.count = array !== undefined ? array.length / itemSize : 0;\n\t\tif ( BufferAttribute.cbzBorn !== undefined && array !== undefined && array.byteLength > 2047 ) BufferAttribute.cbzBorn( this );\n", 1, "BufferAttribute: a register of the large ones"],
   ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.updateRanges = [];\n" }, "", 1, "BufferAttribute: the list of ranges is made with the first"],
-  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.updateRanges.push( { start, count } );\n" }, "\t\tif ( Object.isFrozen( this.updateRanges ) ) this.updateRanges = [];\n\t\tthis.updateRanges.push( { start, count } );\n", 1, "BufferAttribute: the list of ranges is made with the first"],
-  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.updateRanges.length = 0;\n" }, "\t\tif ( this.updateRanges.length > 0 ) this.updateRanges.length = 0;\n", 1, "BufferAttribute: the list of ranges is made with the first"],
+  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.updateRanges.push( { start, count } );\n" }, "\t\tif ( Object.isFrozen( this.updateRanges ) ) this.updateRanges = [];\n\t\tconst list = this.updateRanges, one = list.length === 0 ? this._cbzRange : undefined;\n\t\tif ( one !== undefined ) { one.start = start; one.count = count; list.push( one ); }\n\t\telse list.push( { start, count } );\n", 1, "BufferAttribute: the list of ranges is made with the first, and its first range is used again"],
+  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.updateRanges.length = 0;\n" }, "\t\tif ( this.updateRanges.length > 0 ) { this._cbzRange = this.updateRanges[ 0 ]; this.updateRanges.length = 0; }\n", 1, "BufferAttribute: the list of ranges is made with the first, and its first range is used again"],
+  ["build/three.module.js", "\t\t\tupdateRanges.sort( ( a, b ) => a.start - b.start );\n", "\t\t\tif ( updateRanges.length > 1 ) updateRanges.sort( _cbzByStart );\n", 2, "one range needs no sorting"],
+  ["build/three.module.js", "function WebGLProperties() {", "const _cbzByStart = ( a, b ) => a.start - b.start;\n\nfunction WebGLProperties() {", 1, "one range needs no sorting"],
   ["build/three.core.js", { of: "class Mesh extends", text: "\t\tthis.isMesh = true;\n" }, "", 1, "Mesh: once, on the class"],
   ["build/three.core.js", { of: "class Mesh extends", text: "\n\t\tthis.morphTargetDictionary = undefined;\n" }, "\n", 1, "Mesh: once, on the class"],
   ["build/three.core.js", { of: "class Mesh extends", text: "\t\t\tthis.morphTargetDictionary = undefined;\n" }, "\t\t\tif ( this.morphTargetDictionary !== undefined ) this.morphTargetDictionary = undefined;\n", 1, "Mesh: a copy keeps the class's"],
@@ -542,10 +551,10 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
     "\t\t\tif ( _cbzCard.keep !== null && _cbzCard.keep( data, attribute, gl ) === true ) return; // CBZ: the only copy (core/heldpack.js)\n\n\t\t\tgl.deleteBuffer( data.buffer );\n\n\t\t\t_cbzBufEpoch ++;\n\t\t\tbuffers.delete( attribute );\n\t\t\tif ( attribute._cbzBO === _cbzK && attribute._cbzAK === attribute ) { attribute._cbzBO = undefined; attribute._cbzAK = undefined; attribute._cbzBD = undefined; }\n\t\t\tif ( _cbzCard.take !== null ) _cbzCard.take( data, attribute );", 1, "card: take"],
   ["build/three.module.js",
     "\tfunction needsUpdate( object, geometry, program, index ) {\n\n\t\tconst cachedAttributes = currentState.attributes;",
-    "\tfunction needsUpdate( object, geometry, program, index ) {\n\n\t\t// CBZ: O(1) VAO hit skips for..in over programAttributes (including interleaved drawpack sheets)\n\t\tif ( currentState._cbzEp === _cbzBufEpoch && currentState._cbzG === geometry && currentState._cbzAV === ( geometry._cbzAttrVer | 0 ) && currentState._cbzO === ( object.isInstancedMesh ? object : null ) && currentState._cbzIM === object.instanceMatrix && currentState._cbzIC === object.instanceColor && currentState._cbzP === program && currentState.index === index && currentState.attributesNum >= 0 ) {\n\n\t\t\tconst _il = currentState._cbzIL;\n\t\t\tif ( _il === null ) return false;\n\t\t\tlet _ok = true;\n\t\t\tfor ( let _i = 0, _l = _il.length; _i < _l; _i += 3 ) {\n\n\t\t\t\tconst _a = _il[ _i ];\n\t\t\t\tif ( _a.data !== _il[ _i + 1 ] || _a.data._cbzOn !== _il[ _i + 2 ] ) { _ok = false; break; }\n\n\t\t\t}\n\t\t\tif ( _ok ) return false;\n\n\t\t}\n\n\t\tconst cachedAttributes = currentState.attributes;", 1, "WebGLBindingStates.needsUpdate: O(1) fast path"],
+    "\tfunction needsUpdate( object, geometry, program, index ) {\n\n\t\t// CBZ: O(1) VAO hit skips for..in over programAttributes (including interleaved drawpack sheets)\n\t\tif ( currentState._cbzEp === _cbzBufEpoch && currentState._cbzG === geometry.id && currentState._cbzAV === ( geometry._cbzAttrVer | 0 ) && currentState._cbzO === ( object.isInstancedMesh ? object.id : 0 ) && currentState._cbzIM === object.instanceMatrix && currentState._cbzIC === object.instanceColor && currentState._cbzP === program && currentState.index === index && currentState.attributesNum >= 0 ) {\n\n\t\t\tconst _il = currentState._cbzIL;\n\t\t\tif ( _il === null ) return false;\n\t\t\tlet _ok = true;\n\t\t\tfor ( let _i = 0, _l = _il.length; _i < _l; _i += 3 ) {\n\n\t\t\t\tconst _a = _il[ _i ];\n\t\t\t\tif ( _a.data !== _il[ _i + 1 ] || _a.data._cbzOn !== _il[ _i + 2 ] ) { _ok = false; break; }\n\n\t\t\t}\n\t\t\tif ( _ok ) return false;\n\n\t\t}\n\n\t\tconst cachedAttributes = currentState.attributes;", 1, "WebGLBindingStates.needsUpdate: O(1) fast path"],
   ["build/three.module.js",
     "\t\tcurrentState.attributes = cache;\n\t\tcurrentState.attributesNum = attributesNum;\n\n\t\tcurrentState.index = index;\n\n\t}",
-    "\t\tcurrentState.attributes = cache;\n\t\tcurrentState.attributesNum = attributesNum;\n\t\tcurrentState.index = index;\n\t\tlet _il = null;\n\t\tfor ( const _k in cache ) { const _c = cache[ _k ]; if ( _c.data !== undefined ) { if ( _il === null ) _il = []; _il.push( _c.attribute, _c.data, _c.data._cbzOn ); } }\n\t\tcurrentState._cbzIL = _il;\n\t\tcurrentState._cbzEp = _cbzBufEpoch;\n\t\tcurrentState._cbzG = geometry;\n\t\tcurrentState._cbzAV = geometry._cbzAttrVer | 0;\n\t\tcurrentState._cbzO = object.isInstancedMesh ? object : null;\n\t\tcurrentState._cbzIM = object.instanceMatrix;\n\t\tcurrentState._cbzIC = object.instanceColor;\n\t\tcurrentState._cbzP = program;\n\n\t}", 1, "WebGLBindingStates.saveCache: record epoch & versions"],
+    "\t\tcurrentState.attributes = cache;\n\t\tcurrentState.attributesNum = attributesNum;\n\t\tcurrentState.index = index;\n\t\tlet _il = null;\n\t\tfor ( const _k in cache ) { const _c = cache[ _k ]; if ( _c.data !== undefined ) { if ( _il === null ) _il = []; _il.push( _c.attribute, _c.data, _c.data._cbzOn ); } }\n\t\tcurrentState._cbzIL = _il;\n\t\tcurrentState._cbzEp = _cbzBufEpoch;\n\t\tcurrentState._cbzG = geometry.id;\n\t\tcurrentState._cbzAV = geometry._cbzAttrVer | 0;\n\t\tcurrentState._cbzO = object.isInstancedMesh ? object.id : 0;\n\t\tcurrentState._cbzIM = object.instanceMatrix;\n\t\tcurrentState._cbzIC = object.instanceColor;\n\t\tcurrentState._cbzP = program;\n\n\t}", 1, "WebGLBindingStates.saveCache: record epoch & versions"],
   ["build/three.module.js",
     "\t\t\tif ( buffergeometry._cbzUpdO === undefined || buffergeometry._cbzUpdO === _objOwner ) { buffergeometry._cbzUpdO = _objOwner; buffergeometry._cbzUpdF = frame; }\n\t\t\telse updateMap.set( buffergeometry, frame );",
     "\t\t\tif ( buffergeometry._cbzUpdO === undefined || buffergeometry._cbzUpdO === _objOwner ) { buffergeometry._cbzUpdO = _objOwner; buffergeometry._cbzUpdF = frame; }\n\t\t\telse updateMap.set( buffergeometry, frame );", 0, "noop"],
@@ -561,7 +570,7 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
     "\t\tgetWireframeAttribute: getWireframeAttribute,\n\n\t\tforget: destroyGeometry,\n\n\t\tdispose: dispose", 1, "card: forget a shape"],
   ["build/three.module.js",
     "\t\t\tobjects = new WebGLObjects( _gl, geometries, attributes, bindingStates, info );",
-    "\t\t\tobjects = new WebGLObjects( _gl, geometries, attributes, bindingStates, info );\n\t\t\tattributes.cbz.forget = geometries.forget; attributes.cbz.loose = bindingStates.releaseStatesOfObject; attributes.cbz.remove = attributes.remove;", 1, "card: the hands"],
+    "\t\t\tobjects = new WebGLObjects( _gl, geometries, attributes, bindingStates, info );\n\t\t\tattributes.cbz.forget = ( geometry ) => { geometries.forget( geometry ); morphtargets.forget( geometry ); }; attributes.cbz.small = textures.small; attributes.cbz.isSmall = textures.isSmall; attributes.cbz.rest = ( shape, picture ) => { for ( const g of geometries.all() ) if ( shape( g ) ) attributes.cbz.forget( g ); textures.rest( picture ); }; attributes.cbz.loose = bindingStates.releaseStatesOfObject; attributes.cbz.remove = attributes.remove;", 1, "card: the hands"],
   // (_cbzNoDraw / _cbzFar / __cbzPack applied inside projectObject patch above)
   // ...and in the SHADOW pass, which walks the scene itself and never goes
   // through projectObject. A packed geometry (its arrays put away by the
@@ -852,6 +861,34 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
   ["build/three.module.js",
     "\t\t\trenderItem.material = material;\n\t\t\trenderItem.materialVariant = materialVariant( object );\n",
     "\t\t\trenderItem.material = material;\n\t\t\trenderItem.programId = _pId;\n\t\t\trenderItem.materialId = material.id;\n\t\t\trenderItem.materialVariant = materialVariant( object );\n", 1, "getNextRenderItem(reuse): store programId + materialId"],
+  ["build/three.module.js", "\t\trenderItemsIndex = 0;\n\n\t\topaque.length = 0;\n\t\ttransmissive.length = 0;\n\t\ttransparent.length = 0;\n",
+    "\t\trenderItemsIndex = 0;\n\t\topaques = transmissives = transparents = 0;\n", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "\tconst renderItems = [];\n\tlet renderItemsIndex = 0;\n\n\tconst opaque = [];",
+    "\tconst renderItems = [];\n\tlet renderItemsIndex = 0, opaques = 0, transmissives = 0, transparents = 0;\n\n\tconst opaque = [];", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "\t\t\topaque.push( renderItem );\n",
+    "\t\t\topaque[ opaques ++ ] = renderItem;\n", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "\t\t\topaque.unshift( renderItem );\n",
+    "\t\t\tfor ( let i = opaques ++; i > 0; i -- ) opaque[ i ] = opaque[ i - 1 ];\n\t\t\topaque[ 0 ] = renderItem;\n", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "\t\tif ( opaque.length > 1 ) opaque.sort( customOpaqueSort || painterSortStable );\n",
+    "\t\t_cbzSort( opaque, customOpaqueSort || painterSortStable );\n", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "\t\t\ttransmissive.push( renderItem );\n",
+    "\t\t\ttransmissive[ transmissives ++ ] = renderItem;\n", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "\t\t\ttransmissive.unshift( renderItem );\n",
+    "\t\t\tfor ( let i = transmissives ++; i > 0; i -- ) transmissive[ i ] = transmissive[ i - 1 ];\n\t\t\ttransmissive[ 0 ] = renderItem;\n", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "\t\tif ( transmissive.length > 1 ) transmissive.sort( customTransparentSort || reversePainterSortStable );\n",
+    "\t\t_cbzSort( transmissive, customTransparentSort || reversePainterSortStable );\n", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "\t\t\ttransparent.push( renderItem );\n",
+    "\t\t\ttransparent[ transparents ++ ] = renderItem;\n", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "\t\t\ttransparent.unshift( renderItem );\n",
+    "\t\t\tfor ( let i = transparents ++; i > 0; i -- ) transparent[ i ] = transparent[ i - 1 ];\n\t\t\ttransparent[ 0 ] = renderItem;\n", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "\t\tif ( transparent.length > 1 ) transparent.sort( customTransparentSort || reversePainterSortStable );\n",
+    "\t\t_cbzSort( transparent, customTransparentSort || reversePainterSortStable );\n", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "\t\t// Clear references from inactive renderItems in the list\n",
+    "\t\topaque.length = opaques; transmissive.length = transmissives; transparent.length = transparents;\n\n\t\t// Clear references from inactive renderItems in the list\n", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "function WebGLRenderList() {\n",
+    "// Array.sort's order (equal ones stay as they stood), with no new array:\n// Safari's own makes two or three copies of the list each time.\nlet _cbzHalf = [];\nfunction _cbzSort( list, before, n = list.length ) {\n\n\tfor ( let from = 0; from < n; from += 8 ) {\n\n\t\tconst to = Math.min( from + 8, n );\n\t\tfor ( let i = from + 1; i < to; i ++ ) {\n\n\t\t\tconst one = list[ i ];\n\t\t\tlet k = i - 1;\n\t\t\tfor ( ; k >= from && before( list[ k ], one ) > 0; k -- ) list[ k + 1 ] = list[ k ];\n\t\t\tlist[ k + 1 ] = one;\n\n\t\t}\n\n\t}\n\n\tfor ( let run = 8; run < n; run *= 2 ) {\n\n\t\tfor ( let from = 0; from + run < n; from += run * 2 ) {\n\n\t\t\tconst mid = from + run, to = Math.min( mid + run, n );\n\t\t\tif ( before( list[ mid - 1 ], list[ mid ] ) <= 0 ) continue;\n\t\t\tfor ( let i = 0; i < run; i ++ ) _cbzHalf[ i ] = list[ from + i ];\n\t\t\tlet a = 0, b = mid, k = from;\n\t\t\twhile ( a < run && b < to ) list[ k ++ ] = before( _cbzHalf[ a ], list[ b ] ) <= 0 ? _cbzHalf[ a ++ ] : list[ b ++ ];\n\t\t\twhile ( a < run ) list[ k ++ ] = _cbzHalf[ a ++ ];\n\n\t\t}\n\n\t}\n\n\treturn list;\n\n}\n\nfunction WebGLRenderList() {\n", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "export { ACESFilmicToneMapping,",
+    "export { _cbzSort as sortInPlace, ACESFilmicToneMapping,", 1, "sortInPlace for the game's own lists"],
   // ---- ROUND 11: DUMMY LIGHT CONSTANT VIEW POS ----
   ["build/three.module.js",
     "\t\t\t} else if ( light.isSpotLight ) {\n\n\t\t\t\tconst uniforms = state.spot[ spotLength ];\n\n\t\t\t\tuniforms.position.setFromMatrixPosition( light.matrixWorld );\n\t\t\t\tuniforms.position.applyMatrix4( viewMatrix );\n\n\t\t\t\tuniforms.direction.setFromMatrixPosition( light.matrixWorld );\n\t\t\t\tvector3.setFromMatrixPosition( light.target.matrixWorld );\n\t\t\t\tuniforms.direction.sub( vector3 );\n\t\t\t\tuniforms.direction.transformDirection( viewMatrix );\n\n\t\t\t\tspotLength ++;\n",
@@ -898,11 +935,101 @@ function WebGLGeometries( gl, attributes, info, bindingStates ) {`, 1, "scope GL
     `function onContextRestore( /* event */ ) {
       const stale = _cbzDisposers.get( _gl );
       if ( stale ) { for ( const detach of stale ) detach(); _cbzDisposers.delete( _gl ); }`, 1, "release invalid GL cleanup callbacks"],
+  // ---- WHAT A LOOK AT A PROGRAM LEAVES BEHIND ----
+  // A material worn by things of two kinds (skinned and not, instanced and not) asks for its
+  // program at every change of kind: 130 fields, a list of 80 and a key, for a program it has.
+  // The fields and the list are written over, until a program is compiled from them: then
+  // onBeforeCompile may keep them.
+  ["build/three.module.js", /\t\tconst parameters = \{\n([\s\S]*?)\n\t\t\};/,
+    (m, fields) => "\t\tconst parameters = _cbzParameters;\n" + fields.replace(/^\t\t\t(\w+): ([\s\S]*?),?( \/\/.*)?(?=\n\s*(?:\n\t\t\t\w+: |\/\/)|\n\t\t\t\w+: |$(?![\s\S]))/gm, "\t\t\tparameters.$1 = $2;$3"), 1, "getParameters: one object, written over"],
+  ["build/three.module.js", "\tconst _activeChannels = new Set();\n",
+    "\tconst _activeChannels = new Set(), _cbzKey = [];\n\tlet _cbzParameters = {};\n", 1, "getParameters: the object"],
+  ["build/three.module.js", "\tfunction getUniforms( material ) {\n",
+    "\tfunction getUniforms( material ) {\n\n\t\t_cbzParameters = {}; // CBZ: a program is being made of the last ones\n", 1, "getParameters: a new object after a compile"],
+  ["build/three.module.js", "\tfunction getProgramCacheKey( parameters ) {\n\n\t\tconst array = [];\n",
+    "\tfunction getProgramCacheKey( parameters ) {\n\n\t\tconst array = _cbzKey;\n\t\tarray.length = 0;\n", 1, "getProgramCacheKey: one list, written over"],
+  // Fourteen passes over a shader of 100 KB, each making the whole text again: one pass.
+  ["build/three.module.js", /\treturn string\n\t\t\.replace\( \/NUM_SUN_LIGHTS\/g[\s\S]*?numLightProbeGrids \);\n/,
+    `\treturn string.replace( /NUM_(SUN_LIGHTS|DIR_LIGHTS|SPOT_LIGHTS|SPOT_LIGHT_MAPS|SPOT_LIGHT_COORDS|RECT_AREA_LIGHTS|POINT_LIGHTS|HEMI_LIGHTS|SUN_LIGHT_SHADOWS|DIR_LIGHT_SHADOWS|SPOT_LIGHT_SHADOWS_WITH_MAPS|SPOT_LIGHT_SHADOWS|POINT_LIGHT_SHADOWS|LIGHT_PROBE_GRIDS)/g, ( match, name ) => {
+
+		switch ( name ) {
+
+			case 'SUN_LIGHTS': return parameters.numSunLights;
+			case 'DIR_LIGHTS': return parameters.numDirLights;
+			case 'SPOT_LIGHTS': return parameters.numSpotLights;
+			case 'SPOT_LIGHT_MAPS': return parameters.numSpotLightMaps;
+			case 'SPOT_LIGHT_COORDS': return numSpotLightCoords;
+			case 'RECT_AREA_LIGHTS': return parameters.numRectAreaLights;
+			case 'POINT_LIGHTS': return parameters.numPointLights;
+			case 'HEMI_LIGHTS': return parameters.numHemiLights;
+			case 'SUN_LIGHT_SHADOWS': return parameters.numSunLightShadows;
+			case 'DIR_LIGHT_SHADOWS': return parameters.numDirLightShadows;
+			case 'SPOT_LIGHT_SHADOWS_WITH_MAPS': return parameters.numSpotLightShadowsWithMaps;
+			case 'SPOT_LIGHT_SHADOWS': return parameters.numSpotLightShadows;
+			case 'POINT_LIGHT_SHADOWS': return parameters.numPointLightShadows;
+			default: return parameters.numLightProbeGrids;
+
+		}
+
+	} );
+`, 1, "replaceLightNums: one pass"],
   ...["Geometry", "InstancedMesh", "Texture", "RenderTarget", "UniformsGroups"].map(kind => {
     const name = "on" + kind + "Dispose", gl = /Texture|RenderTarget/.test(kind) ? "_gl" : "gl";
     return ["build/three.module.js", "function " + name + "( event ) {",
       "const " + name + " = _cbzScopedDispose( " + gl + ", _" + name + " );\n\tfunction _" + name + "( event ) {", 1, "scope " + name];
   }),
+  // ---- THREE SMALL NUMBERS TAKE THE ROOM OF FOUR ON THE CARD ------------------
+  // A normal or a colour of three bytes (or three half words) lies at a step Metal does not take: its steps are
+  // whole words. ANGLE, which is WebGL on every Apple device, then keeps ANOTHER buffer beside the one it was sent,
+  // four numbers a corner, and fills it on the card again whenever the first is written (VertexArrayMtl.mm,
+  // kVertexAttribBufferStrideAlignment). So these buffers lay there twice, 7 MB of a street too much. They are sent
+  // four a corner now, the fourth a nought nobody reads (the pointer still says three), and there is one of each.
+  // Positions of three half words are left as they are: core/batch.js cuts pieces out of them where they lie.
+  // `wide` in three's own record of a buffer says so to whoever reads one back (core/batch.js tight).
+  ["build/three.module.js",
+    "function WebGLAttributes( gl ) {\n",
+    "const _cbzWideRoom = new ArrayBuffer( 131072 );\nfunction _cbzIsWide( attribute, array ) { return attribute.itemSize === 3 && ! attribute._cbzRoom && array.length % 3 === 0 && ( array instanceof Int8Array || array instanceof Int16Array || array instanceof Uint8Array || array instanceof Uint8ClampedArray || array instanceof Uint16Array ); }\nfunction _cbzSendWide( gl, target, array, from, count ) { // corners\n\n\tconst B = array.BYTES_PER_ELEMENT, S = new array.constructor( _cbzWideRoom ), room = S.length >> 2;\n\tfor ( let a = from, end = from + count; a < end; a += room ) {\n\n\t\tconst n = Math.min( room, end - a );\n\t\tfor ( let i = 0, s = a * 3, d = 0; i < n; i ++, s += 3, d += 4 ) { S[ d ] = array[ s ]; S[ d + 1 ] = array[ s + 1 ]; S[ d + 2 ] = array[ s + 2 ]; S[ d + 3 ] = 0; }\n\t\tgl.bufferSubData( target, a * 4 * B, S, 0, n * 4 );\n\n\t}\n\n}\nfunction WebGLAttributes( gl ) {\n", 1, "three small numbers: sent as four"],
+  ["build/three.module.js",
+    "\t\tgl.bufferData( bufferType, array, usage );\n",
+    "\t\tconst wide = _cbzIsWide( attribute, array ) ? 4 : 0;\n\t\tif ( wide !== 0 ) { gl.bufferData( bufferType, size / 3 * 4, usage ); _cbzSendWide( gl, bufferType, array, 0, array.length / 3 ); } else gl.bufferData( bufferType, array, usage );\n", 1, "three small numbers: a new buffer"],
+  ["build/three.module.js",
+    "\t\t\tversion: attribute.version,\n\t\t\tsize: size\n",
+    "\t\t\tversion: attribute.version,\n\t\t\twide: wide,\n\t\t\tsize: size\n", 1, "three small numbers: said in the record"],
+  ["build/three.module.js",
+    "\t\t\t// Not using update ranges\n\t\t\tgl.bufferSubData( bufferType, 0, array );\n",
+    "\t\t\t// Not using update ranges\n\t\t\tif ( _cbzIsWide( attribute, array ) ) _cbzSendWide( gl, bufferType, array, 0, array.length / 3 ); else gl.bufferSubData( bufferType, 0, array );\n", 1, "three small numbers: written again"],
+  ["build/three.module.js",
+    "\t\t\t\tgl.bufferSubData( bufferType, range.start * array.BYTES_PER_ELEMENT,\n\t\t\t\t\tarray, range.start, range.count );\n",
+    "\t\t\t\tif ( _cbzIsWide( attribute, array ) ) { const c = Math.floor( range.start / 3 ); _cbzSendWide( gl, bufferType, array, c, Math.min( array.length / 3, Math.ceil( ( range.start + range.count ) / 3 ) ) - c ); } else gl.bufferSubData( bufferType, range.start * array.BYTES_PER_ELEMENT,\n\t\t\t\t\tarray, range.start, range.count );\n", 1, "three small numbers: a piece written again"],
+  ["build/three.module.js",
+    "\t\t\t\t\t\t\t\tsize * bytesPerElement,\n",
+    "\t\t\t\t\t\t\t\t( attribute.wide || size ) * bytesPerElement,\n", 1, "three small numbers: the step"],
+  // ---- A SHAPE THAT IS FORGOTTEN TAKES ITS FACES WITH IT -----------------------
+  // K.forget( geometry ) takes the buffers of a shape nobody sees off this card (core/heldpack.js retire). The picture of
+  // its morph targets, eight faces of a head and larger than the head itself, stayed until the shape was disposed of.
+  // K.rest( shape, picture ) takes everything the two say yes to off THIS renderer's card, and no other's, with its
+  // programs left as they are: a photographer who has nobody before him (CBZ.boothRests, core/heldpack.js).
+  ["build/three.module.js",
+    "\t\t\tgeometry.addEventListener( 'dispose', disposeTexture );\n",
+    "\t\t\tgeometry.addEventListener( 'dispose', disposeTexture );\n\t\t\tentry.gone = disposeTexture;\n", 1, "morph targets: how it goes"],
+  ["build/three.module.js",
+    "\t\tprogram.getUniforms().setValue( gl, 'morphTargetsTextureSize', entry.size );\n\n\t}\n\n\treturn {\n\n",
+    "\t\tprogram.getUniforms().setValue( gl, 'morphTargetsTextureSize', entry.size );\n\n\t}\n\n\treturn {\n\n\t\tforget: function ( geometry ) { const entry = morphTextures.get( geometry ); if ( entry !== undefined ) entry.gone(); },\n", 1, "morph targets: forgotten"],
+  ["build/three.module.js",
+    "\tthis.setupDepthRenderbuffer = setupDepthRenderbuffer;\n",
+    "\tthis.setupDepthRenderbuffer = setupDepthRenderbuffer;\n\tthis.rest = function ( may ) { for ( const ref of Array.from( _tracked ) ) { const t = ref.deref(); if ( t !== undefined && t.isTexture === true && t.isRenderTargetTexture !== true && may( t ) ) destroyTexture( t ); } }; // CBZ: off this card alone\n", 1, "textures: forgotten"],
+  ["build/three.module.js",
+    "\t\tgetWireframeAttribute: getWireframeAttribute,\n\n\t\tforget: destroyGeometry,\n",
+    "\t\tgetWireframeAttribute: getWireframeAttribute,\n\n\t\tforget: destroyGeometry,\n\t\tall: () => Object.values( geometries ).map( ( ref ) => ref.deref() ).filter( ( g ) => g !== undefined ),\n", 1, "shapes: who is on this card"],
+  // ---- A PICTURE THAT LIES SMALLER ON THE CARD (core/texfree.js, src/workers/astc.js) -----------------------
+  // textures.small( texture, format, levels ) puts the same picture in the place of the one that lies there, for everybody who shows
+  // it, its settings with it. What is painted on it later goes up as it always did: into a new place of the usual kind.
+  ["build/three.module.js",
+    "\tthis.setupDepthRenderbuffer = setupDepthRenderbuffer;\n",
+    "\tconst _cbzSmall = new WeakSet();\n\tfunction _cbzSwap( texture, fresh ) {\n\n\t\tconst old = properties.get( texture ).__webglTexture, all = _sources.get( texture.source );\n\t\tfor ( const key in all ) if ( all[ key ].texture === old ) all[ key ].texture = fresh;\n\t\tfor ( const ref of _tracked ) { const t = ref.deref(); if ( t !== undefined && t.isTexture === true ) { const p = properties.get( t ); if ( p.__webglTexture === old ) p.__webglTexture = fresh; } }\n\t\tstate.unbindTexture();\n\t\t_gl.deleteTexture( old );\n\n\t}\n\tthis.isSmall = ( texture ) => _cbzSmall.has( properties.get( texture ).__webglTexture );\n\tthis.small = function ( texture, format, levels ) {\n\n\t\tconst fresh = _gl.createTexture();\n\t\tstate.activeTexture( _gl.TEXTURE0 );\n\t\tstate.bindTexture( _gl.TEXTURE_2D, fresh );\n\t\t_gl.texStorage2D( _gl.TEXTURE_2D, levels.length, format, levels[ 0 ].w, levels[ 0 ].h );\n\t\tfor ( let i = 0; i < levels.length; i ++ ) _gl.compressedTexSubImage2D( _gl.TEXTURE_2D, i, 0, 0, levels[ i ].w, levels[ i ].h, format, levels[ i ].data );\n\t\tsetTextureParameters( _gl.TEXTURE_2D, texture );\n\t\t_cbzSwap( texture, fresh );\n\t\t_cbzSmall.add( fresh );\n\n\t};\n\tthis.setupDepthRenderbuffer = setupDepthRenderbuffer;\n", 1, "textures: a smaller one in its place"],
+  ["build/three.module.js",
+    "\t\tconst source = texture.source;\n\n\t\tstate.bindTexture( textureType, textureProperties.__webglTexture, _gl.TEXTURE0 + slot );\n\n\t\tconst sourceProperties = properties.get( source );\n",
+    "\t\tconst source = texture.source;\n\t\tconst sourceProperties = properties.get( source );\n\t\tif ( _cbzSmall.has( textureProperties.__webglTexture ) && source.version !== sourceProperties.__version ) { _cbzSwap( texture, _gl.createTexture() ); sourceProperties.__version = undefined; }\n\n\t\tstate.bindTexture( textureType, textureProperties.__webglTexture, _gl.TEXTURE0 + slot );\n\n", 1, "uploadTexture: painted anew, it is of the usual kind again"],
 ];
 
 function applyPatches(file, text) {
@@ -919,7 +1046,7 @@ function applyPatches(file, text) {
       const g = new RegExp(find.source, "g");
       const n = (text.match(g) || []).length;
       if (n !== want) throw new Error(`patch "${why}" expected ${want} match(es) in ${f}, found ${n}`);
-      text = text.replace(g, () => repl);
+      text = text.replace(g, typeof repl === "function" ? repl : () => repl);
       continue;
     }
     const n = text.split(find).length - 1;

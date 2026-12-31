@@ -131,24 +131,39 @@
     const R = CBZ.renderer, gl = R && R.getContext && R.getContext();
     const M = self.__cbzGLAttr, K = M && gl && M.get(gl), b = K && K.get(attr);
     if (!b || typeof WebGL2RenderingContext === "undefined" || !(gl instanceof WebGL2RenderingContext)) return null;
-    return { gl: gl, buf: b.buffer, type: b.type };
+    return { gl: gl, buf: b.buffer, type: b.type, wide: b.wide };
   }
   /* READ A GPU-ONLY GEOMETRY BACK (WebGL2), so it can leave the GPU and
      come back: core/farcull.js evicts a far merged mesh by reading its
      buffers into JS (COPY_READ_BUFFER: never disturbs a vertex array
      object's bindings), packing them (core/citystream.js), then disposing.
      Returns true when every attribute and the index are JS arrays again. */
+  /* (a normal or a colour of three small numbers lies on the card four to a corner: tools/three/build.mjs. onCard(b, a): how many
+     numbers that is; tight(b, d): what was read, three to a corner again) */
+  const onCard = (b, a) => a.count * (b.wide || a.itemSize);
+  function tight(b, d) {
+    if (!b.wide) return d; const n = d.length / 4, t = new d.constructor(n * 3);
+    for (let i = 0, s = 0, o = 0; i < n; i++, s += 4, o += 3) { t[o] = d[s]; t[o + 1] = d[s + 1]; t[o + 2] = d[s + 2]; }
+    return t;
+  }
+  // and the other way: a run of numbers, three to a corner, as it lies on the card (g: gpuBuffer), and where it starts and how long it is
+  const lies = (g, i) => g.wide ? i / 3 * 4 : i;
+  function asLaid(g, d) {
+    if (!g.wide) return d; const n = d.length / 3, t = new d.constructor(n * 4);
+    for (let i = 0, s = 0, o = 0; i < n; i++, s += 3, o += 4) { t[o] = d[s]; t[o + 1] = d[s + 1]; t[o + 2] = d[s + 2]; }
+    return t;
+  }
   function readBack(attr, gl) {
     const M = self.__cbzGLAttr, K = M && M.get(gl), b = K && K.get(attr);
     if (!b || !b.buffer) return false;
-    const n = attr.count * attr.itemSize;
+    const n = onCard(b, attr);
     const T = b.type === 5126 ? Float32Array : b.type === 5125 ? Uint32Array : b.type === 5123 || b.type === 5131 ? Uint16Array : b.type === 5121 ? Uint8Array : b.type === 5120 ? Int8Array : b.type === 5122 ? Int16Array : null;
     if (!T) return false;
     const dst = new T(n);
     gl.bindBuffer(gl.COPY_READ_BUFFER, b.buffer);
     gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, dst);
     gl.bindBuffer(gl.COPY_READ_BUFFER, null);
-    attr.array = dst;
+    attr.array = tight(b, dst);
     return true;
   }
   // Quantized normalized Int16 positions live in [-1, 1] local space;
@@ -182,7 +197,7 @@
       const L = []; for (const k in g.attributes) if (awayNow(g.attributes[k])) L.push(g.attributes[k]); if (awayNow(g.index)) L.push(g.index);
       for (const a of L) {
         const b = K.get(a), T = b && b.buffer && ({ 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5131: Uint16Array, 5121: Uint8Array, 5120: Int8Array, 5122: Int16Array })[b.type]; if (!T) continue;
-        const n = a.count * a.itemSize;
+        const n = onCard(b, a);
         /* AN INDEX IS READ WHERE IT LIES, when the fence has passed. WebGL keeps index buffers and all others apart: copied into
            a plain buffer it is refused with an error nobody reads, and the noughts of the empty copy came back as the index:
            every triangle of a street's mouldings and rooms was one corner three times over, and a struck house stood there as a
@@ -211,7 +226,7 @@
         const d = new q.T(q.n); gl.bindBuffer(gl.COPY_READ_BUFFER, q.buf || b.buffer); gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, d); gl.bindBuffer(gl.COPY_READ_BUFFER, null);
         // (what came back is looked at: an index or a shape of nothing but noughts did not come, and is asked for as ever)
         if ((q.a === q.g.index || q.a === q.g.attributes.position) && d.length > 9) { let z = 0; while (z < d.length && !d[z]) z++; if (z >= d.length) continue; }
-        q.a.array = d; if (q.a === q.g.attributes.position) wideAgain(q.a);
+        q.a.array = tight(b, d); if (q.a === q.g.attributes.position) wideAgain(q.a);
         let e = got.find(function (x) { return x[0] === q.g; }); if (!e) got.push(e = [q.g, []]); e[1].push(q.a);
         if ((bytes += d.byteLength) > 1e6) { bytes = 0; yield; }
       }
@@ -264,17 +279,18 @@
     const T = b.type === 5126 ? Float32Array : b.type === 5125 ? Uint32Array : b.type === 5123 || b.type === 5131 ? Uint16Array : b.type === 5121 ? Uint8Array : b.type === 5120 ? Int8Array : b.type === 5122 ? Int16Array : null;
     if (!T) return null;
     const t0 = performance.now();
-    const dst = new T(a.count * a.itemSize);
+    const dst = new T(onCard(b, a));
     gl.bindBuffer(gl.COPY_READ_BUFFER, b.buffer);
     gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, dst);
     gl.bindBuffer(gl.COPY_READ_BUFFER, null);
     GO.reads++; GO.readMB += dst.byteLength / 1048576; GO.readMs += performance.now() - t0;
-    return dst;
+    return tight(b, dst);
   }
   // (shared accessors, never a closure per attribute: see world/island_shops.js vendorOfPost)
   const GO_ARRAY = {
     configurable: true, enumerable: true,
     get: function () {
+      if (this._cbzMake !== undefined) return (this.array = this._cbzMake());
       let v = this._cbzArr;
       if (!this._cbzHeld && !this._cbzGO) return v;
       if (v == null) {
@@ -288,23 +304,18 @@
       return v;
     },
     set: function (v) {
+      if (this._cbzMake !== undefined) this._cbzMake = this._cbzDelta = undefined;
       this._cbzArr = v;
       if (!this._cbzHeld && !this._cbzGO) return;
       this._cbzZ = null; this._cbzGone = !v;
       if (v && this._cbzGO) GO.live.add(this); else GO.live.delete(this);
     },
   };
-  CBZ.arrayDoor = GO_ARRAY;             // (core/heldpack.js hangs the same one on what it packs)
-  // Until the first pack or upload this accessor behaves like a plain
-  // data field. Inspect it without opening packed arrays or lazy geometry.
-  if (CBZ.isMobileDevice && typeof WeakRef === "function" && CBZ.CONFIG?.HELD_PACKED !== false && THREE.BufferAttribute) {
-    THREE.BufferAttribute.cbzDoor = GO_ARRAY;
-    CBZ.arrayDescriptor = function (a, key) {
-      const d = Object.getOwnPropertyDescriptor(a, key);
-      if (key === "array" && !a._cbzHeld && !a._cbzGO && d?.get === GO_ARRAY.get) return { value: a._cbzArr, installed: true };
-      return d;
-    };
-  }
+  CBZ.arrayDoor = GO_ARRAY;             // (core/heldpack.js hangs the same one on other things it packs)
+  if (THREE.BufferAttribute) Object.defineProperty(THREE.BufferAttribute.prototype, "array", GO_ARRAY);
+  // The array that stands open under `array`, or null where asking for it would do work: packed, on the
+  // card alone, or made at the first read (_cbzMake).
+  CBZ.rawArray = (a) => (a._cbzHeld || a._cbzGO || a._cbzPkIndex ? null : a._cbzArr || null);
   function goDrop(a) {
     if (a._cbzZ) { GO.live.delete(a); return true; }                                             // (packed already, core/heldpack.js)
     const gl = goGL(), K = gl && self.__cbzGLAttr.get(gl), b = K && K.get(a);
@@ -323,10 +334,9 @@
     let n = 0;
     for (const k of names) {
       const a = k === "index" ? g.index : g.attributes[k];
-      if (!a || a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || a._cbzGO || (a._cbzLazyAttr && !a._cbzLazyDone) || a.usage !== 35044) continue;
+      if (!a || a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || a._cbzGO || a._cbzMake || a.usage !== 35044) continue;
       if (a._cbzHeld ? !(a._cbzArr || a._cbzZ) : !a.array) continue;                 // (_cbzHeld: the door hangs already, core/heldpack.js)
       a._cbzGO = true;
-      if (!a._cbzHeld && a._cbzArr === undefined) { const arr = a.array; Object.defineProperty(a, "array", GO_ARRAY); a._cbzArr = arr; }
       a._cbzGone = false; a._cbzSeen = GO.tick;
       // (r128 gives every attribute a no-op upload hook; whatever is there still runs, first)
       if (a._cbzUploaded) goPend.push(a); else { a._cbzPrevCb = a._cbzUploadCb || null; a.onUpload(goUploaded); }
@@ -391,7 +401,7 @@
       const b = K && K.get(a); if (!b || !b.buffer) return false;
       const T = b.type === 5126 ? Float32Array : b.type === 5125 ? Uint32Array : b.type === 5123 || b.type === 5131 ? Uint16Array : b.type === 5121 ? Uint8Array : b.type === 5120 ? Int8Array : b.type === 5122 ? Int16Array : null;
       if (!T) return false;
-      parts.push({ a: a, buf: b.buffer, dst: new T(a.count * a.itemSize), off: 0 });
+      parts.push({ a: a, b: b, buf: b.buffer, dst: new T(onCard(b, a)), off: 0 });
       return true;
     };
     for (const k in g.attributes) if (!add(g.attributes[k])) return null;
@@ -472,7 +482,7 @@
     if (cur.p >= cur.parts.length) {
       if (!cameBack(cur, gl)) { RB.wrong = (RB.wrong || 0) + 1; cur = null; skip(it); return; }
       for (const P of cur.parts) {
-        P.a.array = P.dst;
+        P.a.array = tight(P.b, P.dst);
         if (P.a.normalized && P.dst instanceof Int16Array) P.a._normalizationScale = 32767;
       }
       RB.done++;
@@ -516,7 +526,7 @@
         gl.bindBuffer(gl.COPY_READ_BUFFER, null);
         gl.deleteBuffer(st.glBuf);
       } catch (e) {}
-      return f;
+      return tight(st, f);
     }
     return holder._stashQ ? dequant(st, holder._stashQ.o, holder._stashQ.s) : st;
   }
@@ -560,7 +570,7 @@
   function sendRun(attr, i0, n, from) {
     const g = gpuBuffer(attr); if (!g || !g.buf) return;
     const i16 = g.type === 5122; g.gl.bindBuffer(g.gl.ARRAY_BUFFER, g.buf);
-    g.gl.bufferSubData(g.gl.ARRAY_BUFFER, i0 * (i16 ? 2 : 4), from || (i16 ? zeros16(n) : zeros(n)));
+    g.gl.bufferSubData(g.gl.ARRAY_BUFFER, lies(g, i0) * (i16 ? 2 : 4), from ? asLaid(g, from) : i16 ? zeros16(lies(g, n)) : zeros(n));
   }
   function rangeSet(attr, start, count, hidden, holder, geo, permanent) {
     const i0 = start * 3, n = count * 3;
@@ -612,10 +622,10 @@
     }
     const g = gpuBuffer(attr);
     if (!g) return false;
-    const gl = g.gl, i16 = g.type === 5122, bpe = i16 ? 2 : 4;
+    const gl = g.gl, i16 = g.type === 5122, bpe = i16 ? 2 : 4, c0 = lies(g, i0), cn = lies(g, n);
     if (hidden && permanent) {
       gl.bindBuffer(gl.ARRAY_BUFFER, g.buf);
-      gl.bufferSubData(gl.ARRAY_BUFFER, i0 * bpe, i16 ? zeros16(n) : zeros(n));
+      gl.bufferSubData(gl.ARRAY_BUFFER, c0 * bpe, i16 ? zeros16(cn) : zeros(cn));
       holder._stash = PERM_HIDDEN; holder._stashQ = null;
       return true;
     }
@@ -630,24 +640,24 @@
     if (hidden) {
       const st = gl.createBuffer();
       gl.bindBuffer(gl.COPY_WRITE_BUFFER, st);
-      gl.bufferData(gl.COPY_WRITE_BUFFER, n * bpe, gl.STATIC_COPY);
+      gl.bufferData(gl.COPY_WRITE_BUFFER, cn * bpe, gl.STATIC_COPY);
       gl.bindBuffer(gl.COPY_READ_BUFFER, g.buf);
-      gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, i0 * bpe, 0, n * bpe);
+      gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, c0 * bpe, 0, cn * bpe);
       gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
       gl.bindBuffer(gl.ARRAY_BUFFER, g.buf);
-      gl.bufferSubData(gl.ARRAY_BUFFER, i0 * bpe, i16 ? zeros16(n) : zeros(n));
-      holder._stash = { glBuf: st, n: n, i16: i16 }; holder._stashQ = null;
+      gl.bufferSubData(gl.ARRAY_BUFFER, c0 * bpe, i16 ? zeros16(cn) : zeros(cn));
+      holder._stash = { glBuf: st, n: cn, i16: i16, wide: g.wide }; holder._stashQ = null;
     } else {
       const st = holder._stash;
       if (st && st.glBuf) {
         gl.bindBuffer(gl.COPY_READ_BUFFER, st.glBuf);
         gl.bindBuffer(gl.COPY_WRITE_BUFFER, g.buf);
-        gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, i0 * bpe, n * bpe);
+        gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, c0 * bpe, cn * bpe);
         gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
         gl.deleteBuffer(st.glBuf);
       } else {
         gl.bindBuffer(gl.ARRAY_BUFFER, g.buf);
-        gl.bufferSubData(gl.ARRAY_BUFFER, i0 * bpe, stashFloats(holder));
+        gl.bufferSubData(gl.ARRAY_BUFFER, c0 * bpe, asLaid(g, stashFloats(holder)));
       }
       holder._stash = null; holder._stashQ = null;
     }

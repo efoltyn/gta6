@@ -285,7 +285,7 @@
   const NOTES = new Map();
   function noteOf(key) {
     const t = performance.now();
-    for (const [k, n] of NOTES) if (t - n.at > 20000) { if (n.H.J) n.H.J.drop(); NOTES.delete(k); }
+    for (const [k, n] of NOTES) if (t - n.at > 20000) { CBZ.cityPedLetGo?.(n.H); NOTES.delete(k); }
     let N = NOTES.get(key); if (!N) NOTES.set(key, N = { H: {}, at: t });
     N.at = t; return N;
   }
@@ -324,9 +324,7 @@
       if (ped._npcAttached && CBZ.npcLife && CBZ.npcLife.detach) CBZ.npcLife.detach(ped, { parent: arenaRoot() });
       unlift(ped);
       if (ped.group && ped.group.parent) ped.group.parent.remove(ped.group);
-      const arr = CBZ.cityPeds;
-      if (arr) { const i = arr.indexOf(ped); if (i >= 0) arr.splice(i, 1); }
-      if (CBZ.cityDormDrop) CBZ.cityDormDrop(ped);   // asleep on the phone budget (peds.js)
+      CBZ.cityPedOff(ped);
     } catch (e) { return false; }
     return true;
   };
