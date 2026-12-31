@@ -1274,9 +1274,21 @@ jabot: { tint: true, build(M, B) { const m = B.m, C = clothOf(B); if (!C.ok) ret
   // he sat down, or got up: the same thing, laid the other way
   function seat(ch, on) {
     const o = ch && ch._wornKit; if (!o || !!o.userData.seated === !!on) return;
+    /* (the first of a cut is laid over the lap in pieces, a few frames, while he is still going down: in one it was 16 to 46 ms.
+       coatPosture asks again in every frame. Whoever is being made, or a page with no pieces, has it at once) */
+    const kind = o.userData.kind;
+    if (CBZ.inPieces && CBZ.game && CBZ.game.state === "playing" && !CBZ.cardUp && !(CBZ.cutAsked && CBZ.cutAsked())) {
+      const L = LAID.get(ch); let J = L && L.kind === kind && L.on === !!on ? L.J : null;
+      if (!J) {
+        const it = geometrySteps(ch, kind, !!on), r = it.next();
+        if (!r.done) { if (L) L.J.drop(); LAID.set(ch, { kind, on: !!on, J: CBZ.inPieces(it, { name: "a coat on a seat", near: true }) }); return; }
+      } else if (!J.done) return;
+      LAID.delete(ch);
+    }
     stiff(o); o.userData.seated = !!on;
-    const g = geometry(ch, o.userData.kind, !!on); if (g) o.geometry = g;
+    const g = geometry(ch, kind, !!on); if (g) o.geometry = g;
   }
+  const LAID = new WeakMap();                    // who is waiting for his coat to be laid the other way
   function wear(ch, kind, hex) {
     if (!ch) return null;
     const young = ch.child || (ch.ageYears != null && ch.ageYears < 16);

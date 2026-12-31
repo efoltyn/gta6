@@ -259,7 +259,8 @@
     bales(F, 12.4, -16.2, 3, 3, 2, false); return cells;
   }
 
-  function store(o) {
+  // (in pieces: a store was 90 ms in the step the haze gave it up)
+  const store = CBZ.steps(function* (o) {
     const O = kit(); if (!O || !CBZ.horseTrade) return null; const F = frame(o), M = mats(o), B = Boards(HAND ? 1024 : 2048, HAND ? 1024 : 2048), k = B.cv.width / 2048, x = B.x; x.scale(k, k);
     const S = { id: o.id, name: o.name, o, F, root: o.root, kind: "outfitter", lot: null, cols: [], group: null, slots: [], held: null }, r = (a, b, c, d) => [a * k, b * k, c * k, d * k], R = {};
     // ---- the boards
@@ -267,12 +268,18 @@
     planks(x, 0, 240, 2048, 84, "#d8c49a", 2); letter(x, o.sub || "BOOTS   HATS   SADDLES   HORSES", 1024, 284, 1980, 62, "#3b1d12"); R.sub = r(0, 240, 2048, 84);
     planks(x, 0, 332, 1024, 360, "#2c1a12", 7); letter(x, "WESTERN WEAR", 512, 410, 960, 104, cream); letter(x, "SADDLES & TACK", 512, 520, 960, 92, gold); letter(x, "HORSES BOUGHT AND SOLD", 512, 622, 960, 66, cream); R.pole = r(0, 332, 1024, 360);
     const small = (n, X, Y, W, H, s, a, b) => { planks(x, X, Y, W, H, a, 2); letter(x, s, X + W / 2, Y + H / 2 + 2, W - 40, H * .66, b); R[n] = r(X, Y, W, H); };
+    yield;
     small("boots", 1040, 332, 1000, 120, "BOOTS", "#3b2416", cream); small("hats", 1040, 460, 1000, 140, "HATS", "#3b2416", cream); small("shirts", 1040, 608, 1000, 140, "SHIRTS AND JACKETS", "#3b2416", cream); small("saddles", 0, 700, 1000, 140, "SADDLES AND TACK", "#3b2416", cream); small("chaps", 1040, 756, 1000, 140, "CHAPS", "#3b2416", cream); small("open", 0, 848, 700, 120, "COME IN", "#24452f", cream); small("feed", 720, 848, 300, 210, "FEED", "#d8c49a", "#3b1d12"); small("yard", 0, 1400, 2048, 150, "HORSES FOR SALE", bg, cream); small("ride", 0, 1560, 1400, 120, "ASK BEFORE YOU OPEN A GATE", "#d8c49a", "#3b1d12");
+    yield;
     R.bills = [["RODEO", "SATURDAY", "BULLS  BRONCS  BARRELS", "#c23b22", "#f1e3bf"], ["ROPING", "NIGHTLY", "BRING YOUR OWN HORSE", "#1f4a5c", "#f1e3bf"], ["STOCK SALE", "THURSDAY", "NO CHECKS", "#d9a441", "#2a1a12"], ["LOST", "ONE GREY MARE", "ANSWERS TO NOTHING", "#ead9b0", "#2a1a12"]].map((q, i) => { const X = 1040 + (i % 4) * 250, Y = 904, W = 240, H = 346; x.fillStyle = q[3]; x.fillRect(X, Y, W, H); x.strokeStyle = q[4]; x.lineWidth = 4; x.strokeRect(X + 9, Y + 9, W - 18, H - 18); letter(x, q[0], X + W / 2, Y + 58, W - 44, 60, q[4]); if (i === 3) { x.strokeRect(X + 45, Y + 100, W - 90, 130); } else { star(x, X + W / 2, Y + 160, 58, q[4]); star(x, X + W / 2, Y + 160, 34, q[3]); } letter(x, q[1], X + W / 2, Y + 256, W - 40, 34, q[4]); letter(x, q[2], X + W / 2, Y + 300, W - 40, 19, q[4]); return r(X, Y, W, H); });
-    house(F, B, o, R); fittings(F, B, R); const cells = pens(F, o); B.quad((AX0 + AX1) / 2, 3.66, -15.2 - .05, 4, .62, PI, R.yard); B.quad((AX0 + AX1) / 2, 3.66, -15.2 + .05, 4, .62, 0, R.yard); F.box("signDk", (AX0 + AX1) / 2, 3.66, -15.2, 4.1, .7, .06); B.quad(AX1 + 2.9, 1.2, -14.17, 1.9, .24, PI, R.ride);
+    yield; house(F, B, o, R); yield; fittings(F, B, R); yield; const cells = pens(F, o); B.quad((AX0 + AX1) / 2, 3.66, -15.2 - .05, 4, .62, PI, R.yard); B.quad((AX0 + AX1) / 2, 3.66, -15.2 + .05, 4, .62, 0, R.yard); F.box("signDk", (AX0 + AX1) / 2, 3.66, -15.2, 4.1, .7, .06); B.quad(AX1 + 2.9, 1.2, -14.17, 1.9, .24, PI, R.ride);
+    yield;
     polesign(F, B, -21.3, -28.4, R.pole); trailer(F, 19.4, -21.5);
+    yield;
     F.under = null; const land = ground(o.root, F, [{ x0: -23, x1: 23, z0: -30.6, z1: -13.8, hex: o.gravel || 0x4f483d }, { x0: -.2, x1: AX1 + 1, z0: -14.6, z1: 4.6, hex: 0x4b3f30, hard: 1, y: .007 }, { x0: AX0, x1: AX1, z0: 4.4, z1: 21, hex: 0x4b3f30, hard: 1, y: .007 }, { x0: AX1 - .8, x1: PX1 + .9, z0: -14.6, z1: 21, hex: o.dirt || 0x43321f, y: .018 }, { x0: X0 - .9, x1: AX0 + .8, z0: 3.8, z1: 21, hex: o.dirt || 0x43321f, y: .018 }]);
+    yield;
     const grp = F.finish(M, { glass: false, neonA: false, neonB: false, bulb: false, water: false }); grp.name = "outfitter " + o.id; grp.userData.dynamic = true; grp.add(land); const bm = B.mesh(.75); bm.userData.outskirts = "boards"; grp.add(bm, dusk(F)); grp.updateMatrixWorld(true); S.shell = grp;
+    yield;
     // ---- who is there, and what the city knows of it
     const P = (a, b) => { const w = F.w(a, b); return { x: w[0], z: w[1] }; }, yaw = (fx, fz) => { const d = F.dir(fx, fz); return Math.atan2(d[0], d[1]); }; S.P = P; S.yaw = yaw;
     crew(o, S, [["clerk", -3.3, -.75, 0, -1, "shop clerk", FY, "west_clerk"], ["trader", 2.3, -12.4, .5, -1, "horse trader", 0, "west_trader"], ["hand", 5.4, 14.6, 1, .3, "ranch hand", 0, "west_hand"], ["buyer", 4.4, -2, 1, -.1, "rancher", 0, "west_buyer"], ["shopper", -12.4, -7.8, .2, 1, "shopper", FY, null]]);
@@ -282,23 +289,26 @@
     const gp = P(5.3, -18.2), dk = P(2.4, -13.6); S.dealer = CBZ.horseTrade.open({ id: o.id, name: o.name, kind: "sale", deals: o.deals || DEALS.sale, markup: o.markup, cells, gate: gp, desk: dk, root: o.root, y: o.y || 0, man: () => S.crew.trader && S.crew.trader.ped });
     CBZ.stable.place({ id: "yard:" + o.id, name: o.name, stalls: 0, x: gp.x, z: gp.z, mine: () => false });
     ALL.push(S); return S;
-  }
+  });
 
   /* ---- THE COUNTY'S YARD: wild ones off the range, for a fee ------------------ */
-  function yard(o) {
+  const yard = CBZ.steps(function* (o) {
     const O = kit(); if (!O || !CBZ.horseTrade) return null; const F = frame(o), M = mats(Object.assign({ tone: {} }, o)), B = Boards(1024, 512), x = B.x, S = { id: o.id, name: o.name, o, F, root: o.root, kind: "adopt", slots: [] };
     planks(x, 0, 0, 1024, 250, "#2f4a35", 5); x.strokeStyle = "#e8dcb8"; x.lineWidth = 5; x.strokeRect(12, 12, 1000, 226); letter(x, o.name.toUpperCase(), 512, 74, 960, 74, "#f3ead0"); letter(x, "WILD HORSE ADOPTION", 512, 150, 940, 62, "#e2b04a"); letter(x, "FROM $25. BRING A TRAILER OR A LOT OF PATIENCE", 512, 208, 940, 34, "#f3ead0"); planks(x, 0, 260, 1024, 120, "#e8e0c8", 2); letter(x, "THEY KICK. HANDS OUT OF THE PANELS", 512, 322, 960, 54, "#7a2320");
+    yield;
     // two rows of three pens of tall steel panels, an aisle between them
     const cells = [], H6 = [.3, .6, .9, 1.2, 1.5, 1.8], pan = (a, b, c, d) => rails(F, a, b, c, d, { pipe: 1, key: "slat", hs: H6 }), W = 9.4;
     for (const s of [-1, 1]) { const zi = s > 0 ? 1.9 : -1.9, zo = s * 11; for (let i = 0; i <= 3; i++) pan(-14 + i * W, zi, -14 + i * W, zo); pan(-14, zo, -14 + 3 * W, zo); for (let i = 0; i < 3; i++) { const x0 = -14 + i * W; pan(x0 + 3.2, zi, x0 + W, zi); gate(F, x0 + .1, zi, x0 + 3.1, zi); tank(F, x0 + 1.4, zo - s * 1.2, .7); const a = F.w(x0 + .3, Math.min(zi, zo) + .3), b = F.w(x0 + W - .3, Math.max(zi, zo) - .3), hx = x0 + 6, hz = zo - s * 1; for (let q = 0; q < 14; q++) F.box(q % 2 ? "hay" : "hayDk", hx + (hash(q, i) - .5) * 1.8, .12 + .12 * hash(q, 3), hz + (hash(q, i + 5) - .5) * .8, .4, .14, .34, hash(q, 7) * 3); const h = F.w(hx, hz), c = F.w(x0 + 6.2, zi - s * .1); cells.push({ minX: Math.min(a[0], b[0]), maxX: Math.max(a[0], b[0]), minZ: Math.min(a[1], b[1]), maxZ: Math.max(a[1], b[1]), hay: { x: h[0], z: h[1] }, card: { x: c[0], z: c[1], yaw: (s > 0 ? PI : 0) + F.ry } }); } }
+    yield;
     // the ranger's shelter by the way in: a roof on four posts, a table, water, papers
     for (const [a, b] of [[-14.6, -14.6], [-10.6, -14.6], [-14.6, -12], [-10.6, -12]]) { F.box("timber", a, 1.25, b, .11, 2.5, .11); F.solid(a - .07, a + .07, b - .07, b + .07, 0, 2.5); } F.box("tin", -12.6, 2.62, -13.3, 4.7, .04, 3.4, 0, .06); F.box("panel", -12.6, .76, -13.6, 1.9, .05, .75); for (const s of [-.8, .8]) F.box("iron", -12.6 + s, .38, -13.6, .05, .74, .6); F.solid(-13.55, -11.65, -14, -13.2, 0, .8); F.box("white", -12.9, .8, -13.6, .3, .04, .22, .2); F.box("white", -12.3, .795, -13.7, .3, .02, .22, -.1); F.box("steel", -13.3, .93, -13.5, .24, .3, .24);
     for (const s of [-3.3, 3.3]) { F.box("timber", 4 + s, 1.7, -14, .16, 3.4, .16); F.solid(3.9 + s, 4.1 + s, -14.1, -13.9, 0, 3.4); } F.box("signDk", 4, 2.5, -14, 6.4, 1.7, .08); B.quad(4, 2.5, -14.05, 6.2, 1.52, PI, [0, 0, 1024, 250]); B.quad(-5, 1.25, -11.06, 2.6, .3, PI, [0, 260, 1024, 120]); trailer(F, 13, -13.4); bales(F, -8.4, -13.4, 3, 2, 2, false);
+    yield;
     const land = ground(o.root, F, [{ x0: -15.5, x1: 15.5, z0: -15, z1: 12, hex: o.dirt || 0x463521 }]), grp = F.finish(M, { water: false }); grp.name = "adoption yard " + o.id; grp.userData.dynamic = true; grp.add(land, B.mesh(0)); grp.updateMatrixWorld(true); S.shell = grp;
     const P = (a, b) => { const w = F.w(a, b); return { x: w[0], z: w[1] }; }; S.P = P; S.yaw = (fx, fz) => { const d = F.dir(fx, fz); return Math.atan2(d[0], d[1]); }; S.cx = o.x; S.cz = o.z; crew(o, S, [["ranger", -12.6, -12.7, 0, -1, "park ranger", 0, "west_ranger"], ["hand", 8, 0, -.2, 1, "ranch hand", 0, "west_hand"], ["looker", -4.6, .7, .1, 1, "rancher", 0, "west_buyer"]]);
     const c = P(0, -14.6); if (o.city) (o.city.venues || (o.city.venues = [])).push(S.lot = { cx: c.x, cz: c.z, w: 20, d: 20, kind: "ranger", venue: true, town: o.town || null, building: { name: o.name, kind: "ranger", door: c, shop: { kind: "ranger", name: o.name } } });
     S.dealer = CBZ.horseTrade.open({ id: o.id, name: o.name, kind: "adopt", deals: o.deals || DEALS.adopt, cells, gate: P(-1, -14.4), desk: P(-12.6, -14.8), root: o.root, y: o.y || 0, man: () => S.crew.ranger && S.crew.ranger.ped }); ALL.push(S); return S;
-  }
+  });
 
   // what stands there, as a rule: from a pony nobody wants to something with a pedigree
   const DEALS = {
@@ -322,13 +332,13 @@
     { kind: "yard", id: "mercycounty", name: "Mercy County", title: "Mercy County Wild Horse Yard", x: 1050, z: -2374, q: 2 },
   ];
   function rectOf(s) { const z = SIZE[s.kind], odd = s.q % 2, R = s.q === 0 ? [-z.x, z.x, z.z0, z.z1] : s.q === 2 ? [-z.x, z.x, -z.z1, -z.z0] : s.q === 1 ? [z.z0, z.z1, -z.x, z.x] : [-z.z1, -z.z0, -z.x, z.x]; return { minX: s.x + R[0], maxX: s.x + R[1], minZ: s.z + R[2], maxZ: s.z + R[3], odd }; }
-  if (CBZ.addLandmass && !CBZ.FRONTIER) CBZ.addLandmass((city) => {
+  if (CBZ.addLandmass && !CBZ.FRONTIER) CBZ.addLandmass(CBZ.steps(function* (city) {
     clear(); for (const s of SITES) {
       const r = rectOf(s), box = { name: s.title, minX: r.minX, maxX: r.maxX, minZ: r.minZ, maxZ: r.maxZ }; if (CBZ.terrainFlattenUnder) CBZ.terrainFlattenUnder(Object.assign({ pad: 6 }, box));
       if (CBZ.registerCityRegion) CBZ.registerCityRegion(city, Object.assign({ subtitle: s.kind === "yard" ? "Adoption, every day" : "Boots, saddles, horses", biome: "store", kind: "rect", pad: 2, underlay: true, terrainGrade: true }, box)); if (CBZ.registerNoSpawnZone) CBZ.registerNoSpawnZone(city, Object.assign({ kind: "rect" }, box));
-      (s.kind === "yard" ? yard : store)(Object.assign({ root: city.root, city }, s));
+      yield* (s.kind === "yard" ? yard : store).steps(Object.assign({ root: city.root, city }, s)); yield;
     }
-  }, 24);
+  }), 24);
   else if (CBZ.addLandmass) CBZ.addLandmass(clear, 1);
   // a town of the republic: `d` from its plan, `at` its middle
   function inTown(A, town, d, kind) { return (kind === "yard" ? yard : store)(Object.assign({ root: A.root, city: A, town: town.id, id: "f" + town.id + kind }, d, { x: town.x + d.x, z: town.z + d.z })); }

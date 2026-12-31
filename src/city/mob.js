@@ -3775,7 +3775,7 @@
     ntN = 0;
   }
   function readGait() {
-    if (GAIT.read || !CBZ.crowdGPU) return;
+    if (GAIT.read || !CBZ.crowdGPU || CBZ.crowdGPU.bakeSoon()) return;
     const w = CBZ.crowdGPU.clip("walk"), r = CBZ.crowdGPU.clip("run");
     if (w && w.radPerM > 0) GAIT.walk = w.radPerM;
     if (r && r.radPerM > 0) GAIT.run = r.radPerM;

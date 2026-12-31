@@ -442,7 +442,7 @@
   /* ---- KEPT TRUE ---------------------------------------------------------------- */
   const offices = [];                                     // { b, x, z, grp, tokens, model }
   function slot(rec) { return { rec: rec, f: null, sig: "", owned: false, img: null, had: false, asked: false, again: 0, news: false }; }
-  let clock = 0, tickT = 0, priceT = 0, upT = 0;
+  let clock = 0, tickT = 0, priceT = 0, upT = 0, printing = null;
   /* THE LIST IS LIVE. It is taken again each morning, and at once when the ledger
      is another one or a house in it is gone. Who was bought today says SOLD until
      then; a home that stays in the book keeps its photograph. */
@@ -483,12 +483,13 @@
     const I = CBZ.saleSign.info(S.rec.lot);
     for (const n of ["panel", "rider", "leaf"]) cell(n, function (g, w, h) { CBZ.saleSign.paintPart(g, w, h, n, I); });
   }
-  function refresh() {
+  // (a card at a time: the whole book painted in one step was 64 ms, on the way past the shop)
+  function* refresh() {
     makePrint(); if (!Print.g || !openBook(clock > priceT)) return;
     const P = Print.slots, prices = clock > priceT; if (prices) priceT = clock + 30;
-    see(P.top, prices, paintTop);
-    P.cards.forEach(function (S, i) { see(S, prices, function () { paintCard(i, S); if (i === 4) paintScreen(1, S); }); });
-    if (!Print.mapped) { Print.mapped = true; paintMap(); }
+    yield; see(P.top, prices, paintTop);
+    for (let i = 0; i < P.cards.length; i++) { yield; if (Print.slots !== P) return; see(P.cards[i], prices, function (S) { paintCard(i, S); if (i === 4) paintScreen(1, S); }); }
+    yield; if (!Print.mapped) { Print.mapped = true; paintMap(); }
     // eighteen photographs coming in are a few uploads, not eighteen
     if (Print.dirty && (!Print.due || clock > upT)) { Print.dirty = false; upT = clock + 1.5; Print.tex.needsUpdate = true; }
   }
@@ -506,7 +507,7 @@
         }
         if (o.model) { try { o.model(); } catch (e) { console.error("[realtor model]", e); } }
       }
-      Print.here = o; wire(); refresh();
+      Print.here = o; wire(); if (!printing || printing.done) printing = CBZ.inPieces(refresh(), { name: "realtor's window" });
     }
   }
   if (CBZ.onUpdate) CBZ.onUpdate(47.1, tick);
@@ -1668,8 +1669,8 @@
     if (b.group && b.group.isObject3D) {
       const grp = new THREE.Group();
       grp.name = "realtor-office";
-      if (k) k.build(grp);
-      sh.build(grp);
+      if (k) { yield* k.buildSteps(grp); yield; }
+      sh.build(grp); yield;
       if (grp.children.length) {
         b.group.add(grp);
         if (CBZ.interiorTrackFixture) { try { CBZ.interiorTrackFixture("realtor-office", b, grp); } catch (e) {} }

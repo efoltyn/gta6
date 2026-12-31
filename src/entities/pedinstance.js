@@ -2634,6 +2634,7 @@
     // the loop bumps CBZ._matrixOwnStamp once per frame; a stamp equal to it
     // is only ever good for THIS frame, so nothing here needs a teardown path
     _own = CBZ.CONFIG.PED_MATRIX_OWN !== false ? (CBZ._matrixOwnStamp || 0) : 0;
+    if (!lens && _cutOn && CBZ.rigHeadsAhead) CBZ.rigHeadsAhead(cam);
     pools.forEach(resetLive);
     // (phone pool: the near list, city/peds.js, holds every drawn body; a rig
     // past it draws nothing and leaves the pools as any rig leaving a list)

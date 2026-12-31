@@ -4041,13 +4041,18 @@
         const p = _dorm[k];
         /* ONE BODY A STEP, THE NEAREST FIRST. Those inside the drawn band all had theirs in the step they were asked for: three at
            once were a hundred milliseconds. One who is made already (aheadSteps) costs little; of the others the nearest is next, and
-           only whoever stands within a room of him does not wait. */
+           only whoever stands within a room of him does not wait. Past the band nobody draws him yet: there his body is made in pieces
+           first, however he came to be asked for. */
         if (p._rigRel && !p._rigReady && d2 > 64) { if (d2 < dueD) { dueD = d2; due = p; } continue; }
         if (p._rigRel) builds++;
         wakePed(p, k, "ring");
       } else if (may && w < 1e4 && d2 < (w + 30) * (w + 30)) { const p = _dorm[k]; if (p._rigRel && !p._rigReady) { const q = Math.sqrt(d2) - w; if (q < nextD) { nextD = q; next = p; } } }
     }
-    if (due && !builds) { builds++; wakePed(due, recIndex(due), "ring"); }
+    if (due && !builds) {
+      const band = Math.sqrt(VIS_D2) + 8;
+      if (dueD > band * band && CBZ.inPieces && CBZ.characterTry && g.state === "playing") { next = _ahead ? null : due; }
+      else { builds++; wakePed(due, recIndex(due), "ring"); }
+    }
     recStats.walking = walking;
     if (next && next._rigRel) _ahead = CBZ.inPieces(aheadSteps(next, next._rigRel), { name: "a body ahead" });
     /* THE ROWS RE-ASKED, A SLICE A FRAME. Anybody who died or was taken

@@ -1420,22 +1420,25 @@
   function drainCast() {
     if (!V || !V.pending) return;
     if (C.npc && !arenaLive()) return;
-    const pend = V.pending; V.pending = null;        // null first: once only
-    for (const item of pend) {
+    // One of them at a time, made in pieces: all nine at once held a frame for 200 ms.
+    while (V.pending.length) {
+      const item = V.pending[0], spec = item.spec;
       // The house card is visible as soon as the doors open. Suppressing
       // curbside spawns until the viewer turns away can hide both boxers
       // and the referee for the entire round while the clock runs.
-      const spec = item.spec;
       if (typeof spec.outfit === "number") spec.outfit = {
         outfit:spec.outfit, allowVisibleSpawn:true, skin:spec.skin,
         age:item.tag==="fA" ? 29 : item.tag==="fB" ? 26 : 43,
         gender:item.tag==="fA" || item.tag==="ref" ? "m" : item.tag==="fB" ? "f" : undefined
       };
-      const h = C.npc(spec);
+      const h = C.npc(spec, item.note || (item.note = {}));
+      if (!h) return;
+      V.pending.shift();
       if (item.tag === "judge") V.judges.push(h); else V[item.tag] = h;
       // ctx.npc stands a ped at y 0: the arena floor is a deck, the canvas is above it
-      if (h && h.ped) { h.ped.pos.y = item.y; h.ped.group.position.y = item.y; }
+      if (h.ped) { h.ped.pos.y = item.y; h.ped.group.position.y = item.y; }
     }
+    V.pending = null;
     const ref=pedOf(V.ref);
     if(ref?.char && CBZ.cityRecolorRig) {
       const colors={cut:"shirt",torso:0xafcfdf,collar:0xeceef5,legs:0x171921,shoes:0x111315,arms:0xafcfdf,gloves:0x252c38,shorts:0,mark:1};

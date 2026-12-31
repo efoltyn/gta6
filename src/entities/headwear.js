@@ -3344,6 +3344,8 @@
         if (e && e.cover && e.cover.shell && !e.cover.hide) { e.cover.shell(false); yield; }
       }
     },
+    // `build`, its shape cut with pauses
+    buildSteps: function* (kind, opts) { yield* geometrySteps(canon(kind), (opts && opts.form) || "m", (opts && opts.variant) || "", (opts && opts.lod) || 0); return build(kind, opts); },
     setHidden, setLod, faceDress, lodReady, worn, build, kindFor, parseKind, canon,
     geometry, compressHair, fitHair,
     // his far hat on the crowd's head `id`, as shapes and the colours to paint them, for whoever writes a person into one mesh
