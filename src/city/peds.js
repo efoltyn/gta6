@@ -3503,8 +3503,19 @@
     let ch;
     try { ch = trying ? CBZ.characterTry(look, lod) : makeCharacter(look, lod); } finally { Math.random = R0; }
     if (typeof ch === "function") return ch;                 // (something for him must be cut first: aheadSteps)
-    if (ch && ch.group) { let k = 0; ch.group.traverse(function (o) { o._rb = k++; }); }
+    if (ch && ch.group) { let k = 0; ch.group.traverse(function (o) { if (!SHOE_PART[o.name]) o._rb = k++; }); shoeParts(ch); }
     return ch;
+  }
+  // a sole, a bare foot, a stitched pattern come and go with the tier and with the shoes' pictures: each is known by its shoe, not by its turn
+  const SHOE_PART = { shoe_sole: "trim", shoe_foot: "skinFoot", shoe_art: "art" };
+  function shoeParts(ch) {
+    for (const leg of [ch.parts && ch.parts.ll, ch.parts && ch.parts.rl]) {
+      const m = leg && leg.userData.cap; if (!m || m._rb == null) continue;
+      for (let i = m.children.length - 1; i >= 0; i--) {
+        const o = m.children[i], as = SHOE_PART[o.name]; if (!as || m.userData[as] !== o) continue;
+        if (o.visible) o._rb = m._rb + "." + as; else { m.remove(o); delete m.userData[as]; }
+      }
+    }
   }
   // what a rig draws: every node, and per mesh its visibility, geometry, material
   function rigSig(g0) {
@@ -3631,9 +3642,10 @@
     const ownNodes = new Set(live);
     const nodes = [], extras = [], memo = new Map(), budget = { n: 0, overflow: false };
     let gone = null;
-    for (let k = 1; k < base.length; k++) {
+    for (const k in live) if (!base[k]) { live[k]._rb = null; ownNodes.delete(live[k]); }      // (a part of a shoe he was not made with goes along as it is)
+    for (const k in base) {
       const b = base[k], o = live[k];
-      if (!b) return null;
+      if (b === base[0]) continue;
       if (!o) { (gone || (gone = [])).push(k); continue; }
       if (o.type !== b.type) return null;
       const d = { rb: k };
@@ -3707,7 +3719,7 @@
     const probe = yield* CBZ.cityRigSteps(ch.look, p._rigSeed); yield;
     if (p.char !== ch || p.group !== g0 || !p._dormant || p._rigRel || p._rigKeep || p.dead || !rigReleasable(p)) { rigGone(probe); if (p.char === ch) p._handLod = 1; return false; }      // (woken meanwhile)
     if (W && W.forget) W.forget(ch);      // (his watch is made anew with him: it is no part of what he had on)
-    nearTier(ch);
+    nearTier(ch); shoeParts(ch);
     let D = null;
     try { D = rigDiff(ch, probe); } catch (e) { D = null; }
     let ok = !!D;

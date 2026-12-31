@@ -956,10 +956,10 @@
     let shown = true, gLod = us.lod || 1, g = bare.geometry;
     Object.defineProperty(bare, "material", { get() { return lower.material; }, set() {}, configurable: true });
     Object.defineProperty(bare, "geometry", {                  // follows the upper segment's LOD (setLimbLod), and what the lower one is in
-      get() { if (us.lod !== gLod || ps.skin !== ls.skin) { gLod = us.lod; ps.skin = ls.skin; g = limbBake(ps, gLod, null); } const f = bare._fleshGeo; return f && f._fleshOf === g ? f : g; }, set() {}, configurable: true,
+      get() { const lod = upper.userData.limb.lod, skin = lower.userData.limb.skin; if (lod !== gLod || ps.skin !== skin) { gLod = lod; ps.skin = skin; g = limbBake(ps, gLod, null); } const f = bare._fleshGeo; return f && f._fleshOf === g ? f : g; }, set() {}, configurable: true,
     });
     Object.defineProperty(bare, "visible", {
-      get() { return shown && !!us.cut && upper.visible !== false && (!upper.userData.limbPaint || !!upper.userData.limbPaint.short) && !!(upper.geometry && upper.geometry.userData && upper.geometry.userData.limb); },
+      get() { return shown && !!upper.userData.limb.cut && upper.visible !== false && (!upper.userData.limbPaint || !!upper.userData.limbPaint.short) && !!(upper.geometry && upper.geometry.userData && upper.geometry.userData.limb); },
       set(v) { shown = v !== false; }, configurable: true,
     });
     upper.parent.add(bare);
