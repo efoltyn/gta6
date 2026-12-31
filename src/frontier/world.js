@@ -594,7 +594,8 @@
        cut(i,j)     -1: no dunes, the old ground; 0, 1, 2: how often it is halved
        patch(i,j)   its points, row by row, (2^cut + 1) squared */
   const DI0=20,DI1=194,DJ0=-150,DJ1=175,DW=DI1-DI0,DH=DJ1-DJ0,NEAR=.045;
-  const CUT=new Int8Array(DW*DH).fill(-2),PATCH=new Map();
+  // (the points of every square in one row, POOL. AT: where a square's begin, times four, and how many they are: 9, 25 or 130; 0: not worked out)
+  const CUT=new Int8Array(DW*DH).fill(-2),AT=new Int32Array(DW*DH),SIZES=[0,9,25,130];let POOL=new Float32Array(32768),used=0;
   // (kept while the ground is built, then let go: the four numbers of each point, and the dune itself every five metres)
   let REC=null,RAW=null;
   function rec(i,j){
@@ -623,15 +624,15 @@
   }
   // the height in a square of n x n pieces at (u, v), 0..1, from its points q (n + 1 a row); G: which way it falls there
   const X=D&&D.cell,across=X&&X.plain;
-  function on(q,n,u,v){u*=n;v*=n;const i=min(n-1,floor(u)),j=min(n-1,floor(v)),o=j*(n+1)+i;return across(q[o],q[o+1],q[o+n+1],q[o+n+2],u-i,v-j);}
+  function on(q,s,n,u,v){u*=n;v*=n;const i=min(n-1,floor(u)),j=min(n-1,floor(v)),o=s+j*(n+1)+i;return across(q[o],q[o+1],q[o+n+1],q[o+n+2],u-i,v-j);}
   /* AND ALONG THE BRINK (world/dunes.js cell). A patch that has one is longer: behind its 25 heights stand the 20 sides that run east (four a
      row), then the 20 that run south (five a row): how far along, 0: none; and how high; from 105 on the metres to the brink at the 25. */
-  function parts(q,i,j){
-    const o=j*5+i,e=25+(j*4+i)*2,s=65+o*2,H=X.H;H[0]=q[o];H[1]=q[o+1];H[2]=q[o+5];H[3]=q[o+6];
+  function parts(q,z,i,j){
+    const o=z+j*5+i,e=z+25+(j*4+i)*2,s=z+65+(j*5+i)*2,H=X.H;H[0]=q[o];H[1]=q[o+1];H[2]=q[o+5];H[3]=q[o+6];
     X.X[4]=q[e];H[4]=q[e+1];X.X[5]=q[e+8];H[5]=q[e+9];X.Y[6]=q[s];H[6]=q[s+1];X.Y[7]=q[s+2];H[7]=q[s+3];return X.split();
   }
-  function onBrink(q,u,v){
-    u*=4;v*=4;const i=min(3,floor(u)),j=min(3,floor(v)),o=j*5+i,n=q.length>25?parts(q,i,j):0;return n?X.on(n,u-i,v-j):across(q[o],q[o+1],q[o+5],q[o+6],u-i,v-j);
+  function onBrink(at,u,v){
+    u*=4;v*=4;const q=POOL,z=at>>2,i=min(3,floor(u)),j=min(3,floor(v)),o=z+j*5+i,n=(at&3)===3?parts(q,z,i,j):0;return n?X.on(n,u-i,v-j):across(q[o],q[o+1],q[o+5],q[o+6],u-i,v-j);
   }
   const DB=new Float32Array(25),DC=new Float32Array(25),BR={d:0,c:0,lee:0,nx:0,nz:0,up:0,big:0};
   const away=(i,j,a,b)=>{                                                          // metres from there to the brink, and how high that one is
@@ -654,22 +655,23 @@
     corners(i,j);let most=0,q=0;for(let k=0;k<4;k++){most=max(most,K[k*4+2],K[k*4+3]);q=max(q,K[k*4+1]);}
     if(!(most>.02&&q>0))return CUT[o]=-1;
     const h=raw(i,j);let e0=0,e1=0;for(let k=0;k<9;k++)half[k]=h[(k/3|0)*10+(k%3)*2];
-    for(let b=0;b<5;b++)for(let a=0;a<5;a++){e0=max(e0,abs(h[b*5+a]-flat4(h,a/4,b/4)));e1=max(e1,abs(h[b*5+a]-on(half,2,a/4,b/4)));}
+    for(let b=0;b<5;b++)for(let a=0;a<5;a++){e0=max(e0,abs(h[b*5+a]-flat4(h,a/4,b/4)));e1=max(e1,abs(h[b*5+a]-on(half,0,2,a/4,b/4)));}
     return CUT[o]=e1>=NEAR||brinkIn(i,j)?2:e0<NEAR?0:1;
   }
   function patch(i,j){
-    const o=(j-DJ0)*DW+i-DI0;let q=PATCH.get(o);if(q)return q;
-    const c=cut(i,j),n=1<<c,s=4>>c,h=raw(i,j).slice();q=new Float32Array((n+1)*(n+1));
+    const o=(j-DJ0)*DW+i-DI0;if(AT[o])return AT[o];
+    let q;const c=cut(i,j),n=1<<c,s=4>>c,h=raw(i,j).slice();q=new Float32Array((n+1)*(n+1));
     for(const [side,x,z] of [[0,0,-1],[1,0,1],[2,-1,0],[3,1,0]]){
       const m=max(0,cut(i+x,j+z));if(m>=c)continue;const w=4>>m,at=side<2?k=>side*20+k:k=>k*5+(side-2)*4;                         // (that side in the neighbour's steps)
       for(let k=0;k<=4;k++){const a=k-k%w;if(k%w)h[at(k)]=h[at(a)]+(h[at(a+w)]-h[at(a)])*(k%w)/w;}
     }
     for(let b=0;b<=n;b++)for(let a=0;a<=n;a++)q[b*(n+1)+a]=h[b*s*5+a*s];
     if(c>1)q=cutBrink(i,j,q)||q;
-    PATCH.set(o,q);return q;
+    if(used+q.length>POOL.length){const p=new Float32Array(Math.ceil(POOL.length*1.5)+130);p.set(POOL);POOL=p;}
+    POOL.set(q,used);AT[o]=used<<2|SIZES.indexOf(q.length);used+=q.length;return AT[o];
   }
   const surface=(x,z,at)=>{                                                  // (at: what the old ground's points are asked through: drawn, below)
-    x/=step;z/=step;const i=floor(x),j=floor(z),u=x-i,v=z-j,n=cut(i,j);if(n>0){const q=patch(i,j),y=n>1?onBrink(q,u,v):on(q,2,u,v);return at===drawn?y-.01:y;}
+    x/=step;z/=step;const i=floor(x),j=floor(z),u=x-i,v=z-j,n=cut(i,j);if(n>0){const q=patch(i,j),y=n>1?onBrink(q,u,v):on(POOL,q>>2,2,u,v);return at===drawn?y-.01:y;}
     const a=at(vertex(i,j)),b=at(vertex(i+1,j)),c=at(vertex(i,j+1)),d=at(vertex(i+1,j+1));return u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);
   },same=y=>y;
   F.height=function(x,z){
@@ -727,6 +729,7 @@
   const NOTE={d:0,c:0,lee:0,nx:0,nz:0,up:0,big:0},FAR=[2,4,7,11,16,23,33,47,66];
   // (and the ground beside them, three squares to the east and west: their shadows lie on it, and only this mesh knows of them)
   const sandy=(i,j)=>{for(let k=0;k<4;k++)if(cut(i+k,j)>=0||cut(i-k,j)>=0)return i>=DI0&&i<DI1&&j>=DJ0&&j<DJ1;return false;};
+  const points=at=>POOL.subarray(at>>2,(at>>2)+SIZES[at&3]);
   function sandTile(bx,bz,K20,mat,lighting){
     const list=[];for(let j=0;j<20;j++)for(let i=0;i<20;i++)if(sandy(bx+i,bz+j))list.push(i,j);if(!list.length)return null;
     const at=new Map(),P=[],N=[],C4=[],Ho=[],I=[],b1=v=>v<0?0:v>1?255:Math.round(v*255),s2=v=>Math.round(v*32767);
@@ -750,10 +753,10 @@
       return n;
     };
     for(let q=0;q<list.length;q+=2){
-      const i=list[q],j=list[q+1],c=max(0,cut(bx+i,bz+j)),n=1<<c,s=4>>c,h=c?patch(bx+i,bz+j):[vertex(bx+i,bz+j),vertex(bx+i+1,bz+j),vertex(bx+i,bz+j+1),vertex(bx+i+1,bz+j+1)],w=n+1,id=[];
+      const i=list[q],j=list[q+1],c=max(0,cut(bx+i,bz+j)),n=1<<c,s=4>>c,h=c?points(patch(bx+i,bz+j)):[vertex(bx+i,bz+j),vertex(bx+i+1,bz+j),vertex(bx+i,bz+j+1),vertex(bx+i+1,bz+j+1)],w=n+1,id=[];
       for(let b=0;b<=n;b++)for(let a=0;a<=n;a++)id.push(point(i*4+a*s,j*4+b*s,h[b*w+a]));
       for(let b=0;b<n;b++)for(let a=0;a<n;a++){
-        const m=c>1&&h.length>25?parts(h,a,b):0;
+        const m=c>1&&h.length>25?parts(h,0,a,b):0;
         if(m){const T=X.T.slice(0,m*3),Y=X.H.slice(),U=X.X.slice(),Z=X.Y.slice(),A=i*4+a,B=j*4+b;
           for(let t=0;t<T.length;t+=3){let lee=false;for(let k=2;k>=0;k--)if(T[t+k]<4)lee=h[105+(b+(T[t+k]>>1))*5+a+(T[t+k]&1)]>0;
             for(let k=0;k<3;k++){const p=T[t+k];I.push(p<4?id[(b+(p>>1))*w+a+(p&1)]:point(p>5?A+(p-6):A+U[p],p>5?B+Z[p]:B+(p-4),Y[p],false,lee));}}
@@ -816,18 +819,15 @@
     }
     if(off!==t.data.length)return null;
     CUT.set(t.cut);
-    for(let i=0,start=0;i<t.sizes.length;i++){
-      const end=start+t.sizes[i];PATCH.set(t.cells[i],t.data.subarray(start,end));start=end;
-    }
+    AT.fill(0);POOL=t.data;used=off;off=0;
+    for(let i=0;i<t.sizes.length;i++){AT[t.cells[i]]=off<<2|SIZES.indexOf(t.sizes[i]);off+=t.sizes[i];}
     return t;
   }
   function keepDunes(key,t){
-    const sizes=new Uint8Array(PATCH.size),cells=new Uint16Array(PATCH.size);
-    let n=0,k=0;
-    for(const [i,q] of PATCH){cells[k]=i;sizes[k++]=q.length;n+=q.length;}
-    const data=new Float32Array(n);
-    let start=0;
-    for(const q of PATCH.values()){data.set(q,start);start+=q.length;}
+    const cells=new Uint16Array(AT.reduce((n,at)=>n+(at?1:0),0));
+    for(let o=0,k=0;o<AT.length;o++)if(AT[o])cells[k++]=o;
+    cells.sort((a,b)=>AT[a]-AT[b]);
+    const sizes=Uint8Array.from(cells,o=>SIZES[AT[o]&3]),data=POOL.slice(0,used);
     C.bakePut("frontier-dunes",key,{...t,sizes,cells,data,cut:CUT.slice()});
   }
   function packLight(g){
@@ -923,7 +923,7 @@
     }}
     if(lights)keepDunes(duneKey,lights);
     if(key&&!cached)C.bakePut("frontier-lowlands",key,{heights:grid.slice(),sand:REC,paint:paintTiles});
-    REC=RAW=cached=paintTiles=null;
+    REC=RAW=cached=paintTiles=null;if(used<POOL.length)POOL=POOL.slice(0,used);
     yield;deep(A,wet,have);if(ranged){for(let r=0;r<PZ;r++)for(let p=0;p<PX;p++)rugged(p,r);keep();}
     // (the ground of the range between its trees and under its snow: the lowland's own at the foot, then grass, heath, stony ground)
     G5.lightKey=key&&RANGE.fine?key+"|light1|"+RANGE.fine:null;
