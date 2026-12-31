@@ -428,20 +428,14 @@
   // the half floats the card is sent (tools/three/morph-texture.js copies them).
   // Other readers (raycasts, editing a wound, cloning a head) get a normal
   // writable array on first use.
-  function setDense(array) {
-    this._cbzDelta = null;
-    Object.defineProperty(this, "array", { value: array, writable: true, enumerable: true, configurable: true });
-    return array;
-  }
-  function readDense() {
+  function dense() {
     const { idx, half } = this._cbzDelta, out = new Float32Array(this.count * 3), at = THREE.DataUtils.fromHalfFloat;
     for (let i = 0, j = 0; i < idx.length; i++, j += 3) {
       const o = idx[i] * 3;
       out[o] = at(half[j]); out[o+1] = at(half[j+1]); out[o+2] = at(half[j+2]);
     }
-    return setDense.call(this, out);
+    return out;
   }
-  const deltaArray = { get: readDense, set: setDense, configurable: true, enumerable: true };
   let changed = new Uint16Array(0), halves = changed, cornerPair;
   function headDelta(a) {
     const n = a.length / 3;
@@ -459,7 +453,7 @@
     const b = attr(undefined, 3);
     b.count = n;
     b._cbzDelta = { idx, half };
-    Object.defineProperty(b, "array", deltaArray);
+    b._cbzMake = dense;
     return b;
   }
   // One temporary pair for all expressions. Consume each pair before

@@ -275,6 +275,7 @@
   const GO_ARRAY = {
     configurable: true, enumerable: true,
     get: function () {
+      if (this._cbzMake !== undefined) return (this.array = this._cbzMake());
       let v = this._cbzArr;
       if (!this._cbzHeld && !this._cbzGO) return v;
       if (v == null) {
@@ -288,23 +289,18 @@
       return v;
     },
     set: function (v) {
+      if (this._cbzMake !== undefined) this._cbzMake = this._cbzDelta = undefined;
       this._cbzArr = v;
       if (!this._cbzHeld && !this._cbzGO) return;
       this._cbzZ = null; this._cbzGone = !v;
       if (v && this._cbzGO) GO.live.add(this); else GO.live.delete(this);
     },
   };
-  CBZ.arrayDoor = GO_ARRAY;             // (core/heldpack.js hangs the same one on what it packs)
-  // Until the first pack or upload this accessor behaves like a plain
-  // data field. Inspect it without opening packed arrays or lazy geometry.
-  if (CBZ.isMobileDevice && typeof WeakRef === "function" && CBZ.CONFIG?.HELD_PACKED !== false && THREE.BufferAttribute) {
-    THREE.BufferAttribute.cbzDoor = GO_ARRAY;
-    CBZ.arrayDescriptor = function (a, key) {
-      const d = Object.getOwnPropertyDescriptor(a, key);
-      if (key === "array" && !a._cbzHeld && !a._cbzGO && d?.get === GO_ARRAY.get) return { value: a._cbzArr, installed: true };
-      return d;
-    };
-  }
+  CBZ.arrayDoor = GO_ARRAY;             // (core/heldpack.js hangs the same one on other things it packs)
+  if (THREE.BufferAttribute) Object.defineProperty(THREE.BufferAttribute.prototype, "array", GO_ARRAY);
+  // The array that stands open under `array`, or null where asking for it would do work: packed, on the
+  // card alone, or made at the first read (_cbzMake).
+  CBZ.rawArray = (a) => (a._cbzHeld || a._cbzGO || a._cbzPkIndex ? null : a._cbzArr || null);
   function goDrop(a) {
     if (a._cbzZ) { GO.live.delete(a); return true; }                                             // (packed already, core/heldpack.js)
     const gl = goGL(), K = gl && self.__cbzGLAttr.get(gl), b = K && K.get(a);
@@ -323,10 +319,9 @@
     let n = 0;
     for (const k of names) {
       const a = k === "index" ? g.index : g.attributes[k];
-      if (!a || a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || a._cbzGO || (a._cbzLazyAttr && !a._cbzLazyDone) || a.usage !== 35044) continue;
+      if (!a || a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || a._cbzGO || a._cbzMake || a.usage !== 35044) continue;
       if (a._cbzHeld ? !(a._cbzArr || a._cbzZ) : !a.array) continue;                 // (_cbzHeld: the door hangs already, core/heldpack.js)
       a._cbzGO = true;
-      if (!a._cbzHeld && a._cbzArr === undefined) { const arr = a.array; Object.defineProperty(a, "array", GO_ARRAY); a._cbzArr = arr; }
       a._cbzGone = false; a._cbzSeen = GO.tick;
       // (r128 gives every attribute a no-op upload hook; whatever is there still runs, first)
       if (a._cbzUploaded) goPend.push(a); else { a._cbzPrevCb = a._cbzUploadCb || null; a.onUpload(goUploaded); }

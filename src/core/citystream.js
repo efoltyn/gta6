@@ -751,14 +751,12 @@
   /* ---- park / unpark ------------------------------------------------------ */
   // a geometry that dropped its CPU arrays after upload (metro far tiles) can
   // never be uploaded again: it keeps its GPU buffers
-  // (an attribute whose array is an accessor, city/buildings.js's lazy trim
-  // boxes, can always make its array again: never read it here, that would
+  // (an attribute that makes its array at the first read, _cbzMake, city/buildings.js's
+  // trim boxes, can always do so: never read it here, that would
   // build what the park is trying not to hold)
   function hasArray(a) {
     if (a._cbzGO || a._cbzHeld) return !!(a._cbzArr || a._cbzZ);         // (here, or packed: core/heldpack.js)
-    const d = Object.getOwnPropertyDescriptor(a, "array");
-    if (d && d.get) return d.get !== a.constructor?.cbzDoor?.get || !!a._cbzArr;
-    return !!(a.array || (a.data && a.data.array));
+    return !!(a._cbzMake || a._cbzPkIndex || a.array || (a.data && a.data.array));
   }
   function reuploadable(g) {
     if (g.index && !hasArray(g.index)) return false;
@@ -916,8 +914,8 @@
   function rawFloatArray(a) {
     if (!a) return null;
     if (a._cbzGO || a._cbzHeld) return a._cbzArr instanceof Float32Array ? a._cbzArr : null;
-    const d = (CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(a, "array");
-    return (d && !d.get && d.value instanceof Float32Array) ? d.value : null;
+    const v = CBZ.rawArray(a);
+    return v instanceof Float32Array ? v : null;
   }
   function ownArray(a) { return !!rawFloatArray(a); }
   // normals: 16-bit (a 1/32767 step: no visible difference in shading)
@@ -1693,8 +1691,7 @@
       const na = g.attributes.normal;
       if (na && !na._cbzGO && !na._cbzQn && !na._cbzKeep && !na.isInterleavedBufferAttribute &&
           !na.isInstancedBufferAttribute && !na.normalized && na.itemSize === 3 && na.usage === 35044) {
-        const nd = (CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(na, "array");
-        const arr = nd && !nd.get ? nd.value : null;
+        const arr = CBZ.rawArray(na);
         if (arr instanceof Float32Array && arr.length > 0) {
           const qN = new Int8Array(arr.length);
           for (let k = 0; k < arr.length; k++) {
@@ -1715,8 +1712,7 @@
       const ca = g.attributes.color;
       if (ca && !ca._cbzGO && !ca._cbzKeep && !ca.isInterleavedBufferAttribute &&
           !ca.isInstancedBufferAttribute && !ca.normalized && ca.itemSize === 3 && ca.usage === 35044) {
-        const cd = (CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(ca, "array");
-        const arr = cd && !cd.get ? cd.value : null;
+        const arr = CBZ.rawArray(ca);
         // (a colour brighter than 1, some car parts have 1.3, does not go into a byte: it was cut, and they stood darker on a phone)
         let over = false; if (arr) for (let k = 0; k < arr.length && !over; k++) over = arr[k] > 1.002;
         if (!over && arr instanceof Float32Array && arr.length > 0) {

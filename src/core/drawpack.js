@@ -421,7 +421,7 @@
   let drawing = 0;
   const INDEX = {
     configurable: true, enumerable: true,
-    get: function () { const p = this._cbzPkPos; return !drawing && p && !p._cbzQ && !(p._cbzGO || p._cbzHeld ? p._cbzArr || p._cbzZ : p._cbzLazyAttr || p.array) ? null : this._cbzPkArr; },
+    get: function () { const p = this._cbzPkPos; return !drawing && p && !p._cbzQ && !(p._cbzGO || p._cbzHeld ? p._cbzArr || p._cbzZ : p._cbzMake || p.array) ? null : this._cbzPkArr; },
     set: function (v) { if (v) this._cbzPkArr = v; },
   };
   function keepIndex(X, P, arr) {

@@ -190,18 +190,17 @@ const PATCHES = [
   // (instanceof too). And ten fields that nearly every mesh has at the same value stand once, on the
   // class; whoever sets one has his own. The list of changed ranges is made with the first range.
   ...[["Object3D", "isObject3D: { value: true, writable: true }, matrixWorldAutoUpdate: { value: true, writable: true }, customDepthMaterial: { value: undefined, writable: true }, customDistanceMaterial: { value: undefined, writable: true }, static: { value: false, writable: true }, pivot: { value: null, writable: true }"],
-    ["BufferAttribute", "isBufferAttribute: { value: true, writable: true }, updateRanges: { value: Object.freeze( [] ), writable: true }"],
+    ["BufferAttribute", "isBufferAttribute: { value: true, writable: true }, updateRanges: { value: Object.freeze( [] ), writable: true }, _cbzMake: { value: undefined, writable: true }, array: { configurable: true, enumerable: true, get() { return this._cbzMake === undefined ? this._cbzArr : ( this.array = this._cbzMake() ); }, set( v ) { if ( this._cbzMake !== undefined ) this._cbzMake = this._cbzDelta = undefined; this._cbzArr = v; } }"],
     ["BufferGeometry", ""]].map(([c, own]) => ["build/three.core.js",
     `class ${c} extends EventDispatcher {\n`,
     `class ${c} { // CBZ: its own maker, EventDispatcher's line\n\n\tstatic {\n\n\t\tObject.setPrototypeOf( this.prototype, EventDispatcher.prototype );\n\t\tObject.defineProperties( this.prototype, { ${own} } );\n\n\t}\n`, 1, c + ": makes itself"]),
   ["build/three.core.js", { of: "class Object3D {", text: "\t\tsuper();\n" }, "", 1, "Object3D: no parent to call"],
   ["build/three.core.js", { of: "class BufferGeometry {", text: "\t\tsuper();\n" }, "", 1, "BufferGeometry: no parent to call"],
   ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tsuper();\n" }, "", 1, "BufferAttribute: no parent to call"],
-  // Pick the shared mobile accessor before the first assignment. Converting
-  // an existing data field to an accessor later creates a dictionary per
-  // attribute in V8. Empty and deferred attributes use their own accessors.
-  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.array = array;\n" },
-    "\t\tif ( BufferAttribute.cbzDoor !== undefined && array !== undefined && array.byteLength > 0 ) {\n\t\t\tObject.defineProperty( this, 'array', BufferAttribute.cbzDoor );\n\t\t\tthis._cbzArr = array;\n\t\t} else {\n\t\t\tthis.array = array;\n\t\t\tthis._cbzArr = undefined;\n\t\t}\n", 1, "BufferAttribute: stable array access"],
+  // `array` is one accessor, on the class, over the field _cbzArr. core/batch.js puts its own door there
+  // (packed, or on the card alone). _cbzMake: the array is made at its first read. An accessor on every
+  // attribute was a cell of its own for each of them.
+  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.array = array;\n" }, "\t\tthis._cbzArr = array;\n", 1, "BufferAttribute: array is on the class"],
   // (core/heldpack.js: every array of corners is known to it from its birth, wherever it hangs)
   ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.count = array !== undefined ? array.length / itemSize : 0;\n" }, "\t\tthis.count = array !== undefined ? array.length / itemSize : 0;\n\t\tif ( BufferAttribute.cbzBorn !== undefined && array !== undefined && array.byteLength > 2047 ) BufferAttribute.cbzBorn( this );\n", 1, "BufferAttribute: a register of the large ones"],
   ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.updateRanges = [];\n" }, "", 1, "BufferAttribute: the list of ranges is made with the first"],

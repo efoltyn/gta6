@@ -151,8 +151,7 @@
     if (CBZ.geoExpandAll && ((pa && pa._cbzQ) || (n0 && n0._cbzQn))) CBZ.geoExpandAll(geo);
     const n = geo.attributes.normal;
     if (!n) return;
-    const d = (CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(n, "array");
-    const own = d && !d.get ? d.value : n._cbzHeld ? n.array : null;       // (_cbzHeld: core/heldpack.js, packed when nobody reads it)
+    const own = CBZ.rawArray(n) || (n._cbzHeld ? n.array : null);       // (_cbzHeld: core/heldpack.js, packed when nobody reads it)
     if (!n._cbzGO && (!own || own instanceof Float32Array)) return;
     // the GPU-only copy's CPU array, if a read-back still holds it (reading
     // n.array would force a synchronous read-back; the shape is enough)
