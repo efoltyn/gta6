@@ -617,7 +617,7 @@
     if (full || !a.home) return;
     // somebody walks in: from the gate, or from up the road that comes to it
     var hx = a.home.x - a.x, hz = a.home.z - a.z, hl = Math.hypot(hx, hz) || 1;
-    for (k = 0; k <= 12; k++) { var x = a.home.x + hx / hl * k * 6, z = a.home.z + hz / hl * k * 6; if (transitionSafe(x, z) && standsClear(x, z)) { hire(a, x, z, k ? [{ x: a.home.x, z: a.home.z }] : null, -1, cutT <= 0); return; } }
+    for (k = 0; k <= 12; k++) { var x = a.home.x + hx / hl * k * 6, z = a.home.z + hz / hl * k * 6; if (transitionSafe(x, z) && standsClear(x, z)) { hire(a, x, z, k ? [{ x: a.home.x, z: a.home.z }] : null, -1, v.cutT <= 0); return; } }
   }
   function busy(p) { return !!(p.dead || p.rage || p.controlled || p.inCar || p.surrender || p.ko > 0 || p.alarmed > 0 || p.npcWanted > 0 || p._customer || p.state === "fight" || p.state === "flee" || p.state === "confront"); }
 
