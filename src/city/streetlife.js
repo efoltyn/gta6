@@ -2504,23 +2504,29 @@
     for (let k = 0; k < L.length; k++) { const r = L[k]; if (mG[r] >= 0 && mRig[r] < 0 && S.life[r] === ST.ALIVE) _bare.push(r); }
     if (!_bare.length) return;
     const card = behindCard(), t0 = performance.now(), D = function (r) { return eyeD(S.x[r], S.z[r]); };
+    /* WHERE ONLY ANOTHER PLAYER IS. One piece of a coat was made a picture in a busy room, so his street filled at a body a second.
+       Nobody here sees that street, so nothing is spoilt by haste: a tenth of a picture goes to it, body after body, and he
+       himself shows each of them when he does not look (net/networld.js "nw"). */
+    const share = Math.max(3, Math.min(12, (CBZ.wallDt || 0.016) * 100)), his = function (r) { return EYES.length > 1 && eyeOf(S.x[r], S.z[r]) > 0 && Math.hypot(S.x[r] - EYES[0].x, S.z[r] - EYES[0].z) > R; };
     if (fitting) {
       const F = fitting, J = F.ent.ped && F.ent.ped._tailorJ, ok = still(F);
-      if (ok && J && !card && D(F.r) > 4) { if (D(F.r) < 14 && J.first) J.first(8); return; }
+      if (ok && J && !card && D(F.r) > 4 && !(his(F.r) && J.work(share))) { if (D(F.r) < 14 && J.first) J.first(8); return; }
       fitting = null; if (J) { if (ok) J.finish(); else { J.drop(); F.ent.ped._tailorJ = null; F.ent.on = null; } }
-      if (ok) { assign(F.ent, F.r); if (!card) return; _bare.splice(_bare.indexOf(F.r), 1); if (!_bare.length) return; }
+      if (ok) { const on = card || his(F.r); assign(F.ent, F.r); if (!on) return; _bare.splice(_bare.indexOf(F.r), 1); if (!_bare.length) return; }
     }
+    let more = false;
     do {
       let b = 0; for (let i = 1; i < _bare.length; i++) if (D(_bare[i]) < D(_bare[b])) b = i;
       const r = _bare[b], build = mKid[r] ? "kid" : bodyOf(r); let ent = freeEntry(build, r);
       if (!ent) {
         if (!card && CBZ.cityImpactAt != null && CBZ.cityImpactAt === CBZ.now) return;
         ent = POOL.length < BUD.most * 1.4 ? addBody(build) : null;
-        if (!ent || !card) return;
+        if (!ent || !card && !his(r)) return;
       }
-      if (!card && D(r) > 5 && !dressedFor(ent, r) && fit(ent, r)) return;
-      assign(ent, r); _bare.splice(b, 1);
-    } while (card && _bare.length && performance.now() - t0 < 12);
+      if (!card && performance.now() - t0 > share) return;
+      if (!card && D(r) > 5 && !dressedFor(ent, r) && fit(ent, r)) { const J = ent.ped._tailorJ; if (!his(r) || J && !J.work(share - performance.now() + t0)) return; fitting = null; }
+      more = card || his(r); assign(ent, r); _bare.splice(b, 1);
+    } while (more && _bare.length && performance.now() - t0 < (card ? 12 : share));
   }
   function busy(ped) {
     if (!ped || ped.dead || (ped.ko || 0) > 0) return true;
@@ -2566,7 +2572,7 @@
   CBZ.paintPerson = paintRig;                      // (a real body made up as a painted one: a driver too, city/vehicles.js occPromoteSeat)
   function assign(ent, r) {
     const ped = ent.ped, g = mG[r];
-    ped.nid = 0;                                   // (somebody else, on the other players' machines too: net/networld.js)
+    ped.nid = 0; ped._cameAt = CBZ.now;            // (somebody else, on the other players' machines too: net/networld.js)
     ent.row = r; ent.g = g; ent.gs = g >= 0 ? gSer[g] : 0;
     mRig[r] = POOL.indexOf(ent);
     /* AS HE IS. Nobody has seen this passer-by yet, and the free body is dressed already, for this town and this time of day:

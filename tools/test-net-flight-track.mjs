@@ -18,7 +18,7 @@ function load(rev,world=false) {
     player:{pos:new THREE.Vector3()},city:{arena:{root:new THREE.Group()}},
     airframes:{build:()=>new THREE.Group(),types:["jet","single"]},
     milModels:{has:()=>true,build:()=>({group:new THREE.Group()})},
-    cityBuildAmbientCarVisual:()=>new THREE.Group(), cityPeds:[],cityCops:[],cityCars:[],
+    cityBuildAmbientCarVisual:()=>new THREE.Group(), makeCharacter:()=>({group:new THREE.Group()}), cityPeds:[],cityCops:[],cityCars:[],
     cityKillPed(){hit.ped++},cityHurtCop(){hit.cop++},cityHurtPlayer(){hit.player++}};
   const env=vm.createContext({window:{CBZ},console,THREE,performance:{now:()=>now},
     setTimeout(){},addEventListener(){},document:{addEventListener(){}}});

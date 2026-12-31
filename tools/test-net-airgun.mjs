@@ -5,6 +5,7 @@ import vm from "node:vm";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
 const rooms = createRequire(import.meta.url)("../src/net/rooms.js");
+const THREE = createRequire(import.meta.url)("../src/vendor/three.r187.js");
 const code = ["net/net", "city/airfight", "net/netair"].map(file =>
   readFileSync(new URL("../src/"+file+".js",import.meta.url),"utf8")).join("\n");
 let now=500;
@@ -16,7 +17,7 @@ function pilot(id, z) {
     netRemoteList:out=>out.push(...remotes),netRemoteActor:i=>remotes.find(r=>r.id===i),
     cityIsFighter:craft=>craft===c,cityPlayerAircraftDamage:dmg=>damage.push(dmg),
     roundStreak:()=>stats.traces++};
-  vm.runInNewContext(code,{window:{CBZ:C},performance:{now:()=>now}});
+  vm.runInNewContext(code,{window:{CBZ:C},THREE,performance:{now:()=>now}});
   const n=C.net;
   n.id=id;n.hostId=1;n.active=true;
   n.players.set(1,{});n.players.set(2,{});
