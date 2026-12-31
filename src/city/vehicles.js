@@ -3268,7 +3268,11 @@
       if (CBZ.carDash) CBZ.carDash.board(car, vis, ci);           // its instruments (city/cardash.js), which run themselves from here
       const steer = vis.getObjectByName(ci.steerName || "cabin_steer");
       live.spin = steer ? (steer.getObjectByName("cabin_steer_spin") || null) : null;
-      if (live.spin && CBZ.carCabinHands && ch && ch.skinSlots) {
+    }
+    // (his hands show from the driver's own eyes alone: there they are made at once, else when it is known how they close on this rim)
+    if (live.spin && !live.hands && CBZ.carCabinHands && ch && ch.skinSlots) {
+      const see = !!(fp && seat && seat.isDriver);
+      if (see || CBZ.carCabinHandsReady(ci.wheel && ci.wheel.r, ci.wheel && ci.wheel.tube)) {
         live.hands = CBZ.carCabinHands(ci.wheel && ci.wheel.r, ci.wheel && ci.wheel.tube);
         live.spin.add(live.hands);
         // the ARMS hang off the steer group: the rim turns, the shoulders do not
@@ -3724,6 +3728,7 @@
   function overdue(c) {
     const style = CBZ.cityInferCarStyle(c.model) || "tesla-3", key = lookKey(style, c.model), t = CBZ.waited ? CBZ.waited() : performance.now();
     if (!(t - c._lookAsk < 4000)) c._lookAsk = c._lookT0 = t; else c._lookAsk = t;
+    const made = _bodyTpl.has(key); if (made && !c._lookMade) c._lookT0 = t; c._lookMade = made;      // (now whoever sits in it: they have their own second and a half)
     let J = lookJobs.get(key); if (!J && !_bodyTpl.has(key) && CBZ.inPieces) lookJobs.set(key, J = CBZ.inPieces(lookSteps(c.model, style, key), { name: "car " + style, soon: true }));
     if (J && !J.done && J.first) J.first(t - c._lookT0 > 500 ? 14 : 9, t - c._lookT0 > 500 ? -1 : 0);
     return t - c._lookT0 > (t - c._lookT0 < 4000 && CBZ.sightCanSee && !CBZ.sightCanSee(c.pos.x, null, c.pos.z, 3) ? 4000 : 1500);      // (whom nobody sees has time)
@@ -11899,7 +11904,7 @@
      rush). It was built six hundred metres off, and drawn from sixty-five: the fourteen bodies stood far down the road while
      the nearest car had none. Now it is built a second before it is drawn (dueD2) and goes once it is not. */
   function byForm(c) { return (CBZ.deviceClass === "phone" || c._rush) && !!(CBZ.farForms && CBZ.farForms.can && CBZ.farForms.can(c)); }
-  CBZ.carMoverVis = moverVis; CBZ.carDueD2 = dueD2; CBZ.cityShedCar = shedCar; CBZ.cityCarLookReady = lookReady;      // (a guest keeps the host's cars by the same rule: net/networld.js)
+  CBZ.carMoverVis = moverVis; CBZ.carDueD2 = dueD2; CBZ.cityShedCar = shedCar; CBZ.cityCarLookReady = lookReady; CBZ.cityCarOverdue = overdue;      // (a guest keeps the host's cars by the same rule: net/networld.js)
   function dueD2() { const r = _bodyF === -1 ? 150 : Math.sqrt(_bodyD2); return (r + 45) * (r + 45); }
   function shedFarTraffic(camx, camz, px, pz, out2) {
     const cars = CBZ.cityCars || [], n = cars.length, phone = CBZ.deviceClass === "phone", form2 = dueD2() * 1.5;

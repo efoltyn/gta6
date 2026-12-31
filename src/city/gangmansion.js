@@ -305,7 +305,7 @@
   function wheels(p, i, x, z, h) {
     const t = p.gang.type, sed = "Adler Kanzler", suv = "Bison Frontier", own = KIND[p.kind].model && KIND[p.kind].model(p, i), low = /^(bag|mug)$/.test(p.kind), name = own ? own[0] : low ? t === "syndicate" ? sed : t === "brawlers" ? "Bison Rampart" : "Bison Eldorado" : t === "syndicate" ? sed : t === "brawlers" ? "Bison Rampart" : i === 1 && p.kind === "boss" ? sed : suv;
     const dark = [0x0b0c0f, 0x14161a, 0x1b1517][str(p.gang.id) % 3], c = CBZ.cityAddParkedCar && CBZ.cityAddParkedCar(x, z, h, { modelName: name, color: own && own[1] != null ? own[1] : low && t !== "syndicate" ? mix(p.gang.color, 0.55) : dark, force: true }); if (!c || !c.pos) return null;
-    c._persist = true; c.npcDriver = null; c._gangRide = p.gang.id; if (c._deferred) try { CBZ.cityDispatchCar(c); } catch (e) {} if (CBZ.carOccupancyClear) CBZ.carOccupancyClear(c); return c;
+    c._persist = true; c.npcDriver = null; c._gangRide = p.gang.id; if (CBZ.carOccupancyClear) CBZ.carOccupancyClear(c); if (c._deferred) try { CBZ.cityDispatchCar(c); } catch (e) {} return c;      // (emptied first: a driver and his mate were modelled, 70 ms, and taken out again)
   }
   const side = function (c, r, f) { const h = c.heading || 0; return { x: c.pos.x - Math.cos(h) * r + Math.sin(h) * f, z: c.pos.z + Math.sin(h) * r + Math.cos(h) * f }; };
 
@@ -345,8 +345,8 @@
     for (const c of C) if (c[3]) c[3].t = (CBZ.now || 0) + 6000;                    // (promised for a few seconds: his car is on its way there)
     p.live = true; p.ready = false; p.men = []; p.cars = []; p.Q = [];
     C.forEach(function (o, i) { p.Q.push(function () { p.cars[i] = wheels(p, i, o[0], o[1], o[2]); }); });
-    // (a man in a seat needs the car's body, and the first of its look is seconds of a phone's work: it is made in pieces, and they wait for it, five seconds at the most)
-    C.forEach(function (o, i) { let n = 0; p.Q.push(function () { const c = p.cars[i]; return !(c && c._deferred && CBZ.cityCarLookReady && !CBZ.cityCarLookReady(c.model, true) && ++n < 40); }); });
+    // (a man in a seat needs the car's body, and the first of its look is seconds of a phone's work: it is made in pieces, and they wait for it: city/vehicles.js overdue)
+    C.forEach(function (o, i) { p.Q.push(function () { const c = p.cars[i]; return !(c && c._deferred && CBZ.cityCarLookReady && !CBZ.cityCarLookReady(c.model, true) && !CBZ.cityCarOverdue(c)); }); });
     if (C.length) crewOf(p).slice(0, Math.max(KIND[p.kind].his ? 0 : 1, crewOf(p).length - p.gone)).forEach(function (r, i) { const H = {}; p.Q.push(function () { return mint(p, r, i, H); }); });
     p.Q.push(function () { bossIn(p, ps); });
   }

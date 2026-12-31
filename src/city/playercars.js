@@ -2033,18 +2033,29 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
   // its mirror. A rim of one size is solved once for every car that has it.
   const RIM_HELD = new Map();
   function rimGrasp(FPH, R, tube, k) {
-    const key = [R.toFixed(3), tube, k.toFixed(3)].join("/");
+    const key = rimKey(R, tube, k);
     let G = RIM_HELD.get(key);
     if (G) return G;
+    const J = rimJobs.get(key); rimJobs.delete(key); G = J && J.finish(); if (G) { RIM_HELD.set(key, G); return G; }
+    G = FPH.grasp(rimSpec(R, tube, k)); RIM_HELD.set(key, G);
+    return G;
+  }
+  const rimKey = (R, tube, k) => [R.toFixed(3), tube, k.toFixed(3)].join("/"), rimJobs = new Map();
+  // are his hands known on this rim? If not they are closed on it a finger at a time (35 ms at once)
+  CBZ.carCabinHandsReady = function (rimR, rimTube) {
+    const FPH = CBZ.fpHands; if (!FPH || !FPH.graspSteps || !CBZ.inPieces || CBZ.cardUp) return true;
+    const R = rimR || 0.18, tube = rimTube || RIM_TUBE, k = FPH.bodyHandK(), key = rimKey(R, tube, k); if (RIM_HELD.has(key)) return true;
+    let J = rimJobs.get(key); if (!J) rimJobs.set(key, J = CBZ.inPieces(FPH.graspSteps(rimSpec(R, tube, k)), { name: "hands on a wheel", near: true }));
+    return J.done;
+  };
+  function rimSpec(R, tube, k) {
     const V = function (a, b, c) { return new THREE.Vector3(a, b, c); }, caps = [], n = 6, half = 0.07 / R;
     const arc = function (i) { const a = -half + 2 * half * i / n; return [-R * Math.cos(a), R * Math.sin(a), 0]; };
     for (let i = 0; i < n; i++) caps.push([arc(i), arc(i + 1), tube]);
-    G = FPH.grasp({
-      side: 1, k: k, name: "rim:" + key, prism: { o: V(-R, 0, 0), axis: V(0, 1, 0), u: V(1, 0, 0), hw: tube, hh: tube, rc: tube, hl: 0.004 }, caps: caps,
+    return {
+      side: 1, k: k, name: "rim:" + rimKey(R, tube, k), prism: { o: V(-R, 0, 0), axis: V(0, 1, 0), u: V(1, 0, 0), hw: tube, hh: tube, rc: tube, hl: 0.004 }, caps: caps,
       n: V(-1, 0, 0.35), heading: V(0, Math.sin(RIM_SLOPE), Math.cos(RIM_SLOPE)), at: V(-R, 0, 0), thumb: "along", lay: V(1, 0.6, 0),
-    });
-    RIM_HELD.set(key, G);
-    return G;
+    };
   }
   CBZ.carCabinHands = function (rimR, rimTube) {
     const FPH = CBZ.fpHands;

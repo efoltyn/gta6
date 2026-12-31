@@ -2089,7 +2089,7 @@
   if (CBZ.CONFIG.BLAST_CAR_PACE == null) CBZ.CONFIG.BLAST_CAR_PACE = true;
   const BILL_MS = CBZ.deviceClass === "phone" ? 1.5 : (CBZ.isMobileDevice ? 2 : 12);
   const billQ = [], billLate = [];      // waiting: cars with a body / cars with none
-  let billQi = 0, billLi = 0, billFrame = -1, billSpent = 0;
+  let billQi = 0, billFrame = -1, billSpent = 0;
   const billStat = { now: 0, queued: 0, merged: 0, late: 0, dropped: 0, wokeBody: 0, pending: 0, maxPending: 0, maxBillMs: 0, maxDrainMs: 0 };
   const _drainBudget = { n: 0 };
   I.carBills = billStat;
@@ -2117,38 +2117,45 @@
     cv._billWait = q;
     (cv._deferred ? billLate : billQ).push(q);
     billStat.queued++;
-    billStat.pending = (billQ.length - billQi) + (billLate.length - billLi);
+    billStat.pending = (billQ.length - billQi) + billLate.length;
     if (billStat.pending > billStat.maxPending) billStat.maxPending = billStat.pending;
   }
+  /* A CAR NOBODY HAS SEEN YET is billed when its look is made. The one longest in line has all hands at its look
+     (vehicles.js overdue: only if a second and a half of steps have not finished it is the rest made at once); the others
+     wait behind it. Each of them had four seconds by the wall clock, and on a slow machine that was twenty steps: 371 ms. */
+  function nextLate() {
+    for (let i = 0; i < billLate.length; i++) {
+      const cv = billLate[i].cv;
+      if (cv._deferred && !cv.dead && CBZ.cityCarLookReady && !CBZ.cityCarLookReady(cv.model, true) && (i || !CBZ.cityCarOverdue(cv))) continue;
+      return billLate.splice(i, 1)[0];
+    }
+    return null;
+  }
   function billDrain(sharedDeadline) {
-    if (billQi >= billQ.length && billLi >= billLate.length) return;
+    if (billQi >= billQ.length && !billLate.length) return;
     const t0 = performance.now();
     let n = 0;
     if (billFrame !== frameNo) { billFrame = frameNo; billSpent = 0; }     // (what this spends, a blast later in the frame does not spend again)
     _drainBudget.n = Math.max(0, CAR_FUSE_CAP - carsCooking());
-    let look = billLate.length - billLi;
     for (;;) {
       if (n && (performance.now() - t0 >= BILL_MS || (sharedDeadline && drainNow() >= sharedDeadline))) break;
-      const q = billQi < billQ.length ? billQ[billQi++] : (billLi < billLate.length ? billLate[billLi++] : null);
+      const q = billQi < billQ.length ? billQ[billQi++] : nextLate();
       if (!q) break;
       const cv = q.cv;
-      // (nobody has seen it yet, and its body's look is not made: the wave gets to it when it is. Whole in this step it was 110 ms)
-      if (cv._deferred && !cv.dead && look > 0 && CBZ.cityCarLookReady && !CBZ.cityCarLookReady(cv.model, true) && t0 - (q.t || (q.t = t0)) < 4000) { billLate.push(q); if (--look <= 0) break; continue; }
       cv._billWait = null;
       // gone since the blast (burnt out, scrapped, streamed away): nothing to bill
       if (cv.dead || cv._exploded || cv._husk || !cv.pos || !cv.group || !cv.group.parent) { billStat.dropped++; continue; }
       billApply(cv, q.amount, q.o); billStat.late++; n++;
     }
     if (billQi >= billQ.length) { billQ.length = 0; billQi = 0; }
-    if (billLi >= billLate.length) { billLate.length = 0; billLi = 0; }
-    billStat.pending = (billQ.length - billQi) + (billLate.length - billLi);
+    billStat.pending = (billQ.length - billQi) + billLate.length;
     const ms = performance.now() - t0;
     if (ms > billStat.maxDrainMs) billStat.maxDrainMs = +ms.toFixed(1);
   }
   function billForget() {
     for (let i = billQi; i < billQ.length; i++) billQ[i].cv._billWait = null;
-    for (let i = billLi; i < billLate.length; i++) billLate[i].cv._billWait = null;
-    billQ.length = billLate.length = 0; billQi = billLi = 0; billStat.pending = 0;
+    for (let i = 0; i < billLate.length; i++) billLate[i].cv._billWait = null;
+    billQ.length = billLate.length = 0; billQi = 0; billStat.pending = 0;
   }
   /* WHAT A BLAST LEAVES TO THE NEXT FRAMES (CBZ.impact.later).
      A blast's own frame draws the flash and settles who it hurt. What it
