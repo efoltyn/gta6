@@ -310,6 +310,30 @@
   }
   // the closed end of an arched hall, seen from both sides
   function back(K,x,rx,ry,z,seg){for(let k=0;k<seg;k++){const a=Math.PI*k/seg,b=Math.PI*(k+1)/seg,X=q=>x-Math.cos(q)*rx,Y=q=>Math.sin(q)*ry,v=[[X(b),0,z],[X(a),0,z],[X(a),Y(a),z],[X(b),Y(b),z]];K.quad(...v).quad(...v.map(q=>[q[0],q[1],z+.1]).reverse());}}
-  const S={size:{post:[58,48],camp:[128,104],field:[450,156]}};for(const [k,f] of [["post",post],["camp",camp],["field",field]])Object.defineProperty(S,k,{configurable:true,enumerable:true,get(){const v=f();Object.defineProperty(S,k,{value:v,enumerable:true});return v;}});
+  // A town may need its collision boxes before it has ever been drawn.
+  // Keep the exact attribute formats that town_bases will take, without
+  // retaining the builder's growable arrays alongside the renderer.
+  function model(build){
+    const o=build(), value={parts:o.parts,solids:o.solids};
+    const buffers={
+      P:new Float32Array(o.P), N:new Int8Array(o.N), K:new Uint8Array(o.K),
+      B:new Float32Array(o.B), L:new Uint8Array(o.L),
+      near:new Uint16Array(o.near), far:new Uint16Array(o.far), air:new Uint16Array(o.air)
+    };
+    Object.defineProperty(value,"buffers",{value:buffers,writable:true});
+    // Inspection tools use the original doubles and plain index arrays.
+    // Neither gameplay nor a graphics context restore needs that source.
+    let source;
+    for(const key of Object.keys(buffers))Object.defineProperty(value,key,{
+      enumerable:true,get(){return (source||(source=build()))[key];}
+    });
+    return value;
+  }
+  const S={size:{post:[58,48],camp:[128,104],field:[450,156]}};
+  for(const [k,f] of [["post",post],["camp",camp],["field",field]])Object.defineProperty(S,k,{
+    configurable:true,enumerable:true,get(){
+      const v=model(f);Object.defineProperty(S,k,{value:v,enumerable:true});return v;
+    }
+  });
   C.baseShapes=S;if(typeof module!=="undefined"&&module.exports)module.exports=S;
 })(typeof window!=="undefined"?window:globalThis);

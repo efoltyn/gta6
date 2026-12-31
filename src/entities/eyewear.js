@@ -811,7 +811,13 @@ float ewNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 
     dress(rig, m); rig._ew = true;
     return m;
   }
-  function faceDress(rig) { if (rig && rig.neck) { for (const o of rig.neck.children) if (o.userData.eyewear && o.isMesh) dress(rig, o); if (rig._specs) sync(rig); } }
+  function faceDress(rig, preview = false) {
+    if (!rig || !rig.neck) return;
+    for (const o of rig.neck.children) if (o.userData.eyewear && o.isMesh) {
+      dress(rig, preview ? { userData: { eyewear: o.userData.eyewear } } : o);
+    }
+    if (!preview && rig._specs) sync(rig);
+  }
 
   /* WHO NEEDS THEM TO SEE: one grown person in ten, one in five past forty, nearly every second of the old. His face says so, and which:
      the same person has the same pair wherever he is met. Nobody has them on a job that takes them off, and the player wears what he bought:

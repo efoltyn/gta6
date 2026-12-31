@@ -2237,6 +2237,7 @@
     if (h && h.geometry && h.geometry._shared) { fit(h, headGeometry(R.id, t, headShade(R), t ? R.look : 0)); if (rig.neck) neckWeights(rig.neck); }
     if (N) { showNow(N.near, t === 0); showNow(N.far, t === 2 && !(R.look & 1)); }
     if (t === 0) { const E = nearFace(R.id); fit(f.brow, E.brow()); fit(f.lashes, E.lash()); }
+    else { fit(f.brow, _noFace); fit(f.lashes, _noFace); } // hidden brows otherwise pin the entire private face after cache eviction
     beardFit(rig);
     if (t === 0) facePose(rig, REST_POSE);
     if (rig._hw && CBZ.headwear) CBZ.headwear.faceDress(rig);
@@ -2288,9 +2289,20 @@
     const R = rig.faceRest, id = R.id; if (rig._faceNext) return false;
     if (!R.v2 || !rig.face || !rig.faceNodes || !enqueue || !CBZ.game || CBZ.game.state !== "playing") return true;
     const miss = function () {
-      const A = ASK = { f: null, face: true }, near0 = R.near, mid0 = R.mid, n = rig._tierN;
-      try { R.near = near; R.mid = mid; faceDress(rig); } catch (e) { if (e !== A) throw e; }
-      finally { ASK = null; R.near = near0; R.mid = mid0; faceDress(rig); rig._tierN = n; }
+      // Only resolve the pieces. Dressing the actor and dressing him again to
+      // undo it rebuilt hair under a cap, outside ASK, on the camera turn.
+      // The hat and glasses read the prospective skull through head.geometry.
+      const A = ASK = { f: null, face: true }, near0 = R.near, mid0 = R.mid, h = rig.head, saved = h && h.geometry;
+      try {
+        R.near = near; R.mid = mid;
+        const tier = !near ? 1 : mid ? 2 : 0;
+        if (saved && saved._shared) h.geometry = headGeometry(R.id, tier, headShade(R), tier ? R.look : 0);
+        if (!tier) { const E = nearFace(R.id); E.brow(); E.lash(); }
+        if (rig._hw && CBZ.headwear) CBZ.headwear.faceDress(rig, true);
+        else beardFit(rig, true);
+        if (rig._ew && CBZ.eyewear) CBZ.eyewear.faceDress(rig, true);
+      } catch (e) { if (e !== A) throw e; }
+      finally { ASK = null; R.near = near0; R.mid = mid0; if (h) h.geometry = saved; }
       return A.f;
     };
     let f = miss(); if (!f) return true;
@@ -2446,10 +2458,11 @@
   }
   // the same on one man's face
   function beardOn(style, form, tier, id, alive) { const b = beardGeometry(style, form, tier), g = FC.carry(b, form, id, alive); if (b._midIx) hairMid(g, b._midIx); return g; }
-  function beardFit(rig) {
+  function beardFit(rig, preview = false) {
     const R = rig.faceRest, m = rig.skinSlots && rig.skinSlots.beard && rig.skinSlots.beard[0]; if (!m || !R || !R.beard || !m.geometry || !m.geometry._shared) return;
     let g = R.near && !R.mid ? nearFace(R.id).beard(R.beard) : crowdBeard(R.beard, R.id, R.form, R.near ? 2 : 1); if (rig._hairMid && g._cbzMid) g = g._cbzMid;
     if (rig._hw && CBZ.headwear) g = CBZ.headwear.beardUnder(rig, g);      // (a chin strap lies in it)
+    if (preview) return;
     if (m.geometry !== g) { m.geometry = g; m.updateMorphTargets(); if (!g.morphAttributes.position) m.morphTargetInfluences = undefined; }
     if (beardNear(R.beard)) showNow(m, !!R.near && !R.mid && !rig._hairMid && !m.userData._cbzDetailSuppressed);
   }

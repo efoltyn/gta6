@@ -92,6 +92,8 @@
     index = 0,
     order = 0;
   let maxTris = 0, maxCalls = 0, maxUploadKB = 0, maxMiss = 0;
+  let maxNewBuffers = 0, maxNewKB = 0, maxReturnKB = 0;
+  let lastBufferCount, lastBufferBytes, lastReturned;
   let atPeakFaces = 0, atPeakBack = 0, atPeakOutside = 0;
   let over33 = 0,
     over66 = 0,
@@ -541,6 +543,7 @@
   }
   function resetStats() {
     maxTris = maxCalls = maxUploadKB = maxMiss = 0;
+    maxNewBuffers = maxNewKB = maxReturnKB = 0;
     atPeakFaces = atPeakBack = atPeakOutside = 0;
     sim = always = pieces = draw = jobs = peak = group = index = order = 0;
     over33 = over66 = packetGap = packets = shots = impacts = fallen = head = tasks = taskMs = 0;
@@ -619,6 +622,9 @@
         maxTris: num(maxTris),
         maxCalls: num(maxCalls),
         maxUploadKB: num(maxUploadKB),
+        maxNewBuffers: num(maxNewBuffers),
+        maxNewKB: num(maxNewKB),
+        maxReturnKB: num(maxReturnKB),
         maxMiss: num(maxMiss),
         atPeakFaces: num(atPeakFaces),
         atPeakBack: num(atPeakBack),
@@ -885,6 +891,21 @@
       if (pack) {
         maxUploadKB = Math.max(maxUploadKB, (pack.bytes || 0)/1024);
         maxMiss = Math.max(maxMiss, pack.tableMiss || 0);
+      }
+      // Packed drawing reports its own updates. Track all new GPU buffers
+      // separately, plus maps requested again after shelf eviction. Use
+      // cumulative counters so the logger never wraps WebGL or visits pixels.
+      const alloc = C.held?.stats, shelf = C.cardShelf?.counters;
+      if (alloc) {
+        const count = alloc.bufferCount || 0, bytes = alloc.bufferBytes || 0;
+        maxNewBuffers = Math.max(maxNewBuffers, count - (lastBufferCount ?? count));
+        maxNewKB = Math.max(maxNewKB, (bytes - (lastBufferBytes ?? bytes)) / 1024);
+        lastBufferCount = count; lastBufferBytes = bytes;
+      }
+      if (shelf) {
+        const returned = shelf.returnedMB || 0;
+        maxReturnKB = Math.max(maxReturnKB, (returned - (lastReturned ?? returned)) * 1024);
+        lastReturned = returned;
       }
       sim = Math.max(sim, a);
       always = Math.max(always, b);

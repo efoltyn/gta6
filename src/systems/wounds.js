@@ -588,7 +588,11 @@
       warmL = [CBZ.pedInstanceStandIn(one(G_WOUND, MAT_FRESH)), CBZ.pedInstanceStandIn(one(G_CLOTH_HOLE, MAT_CLOTH)), one(G_WOUND, MAT_FRESH), one(G_CLOTH_HOLE, MAT_CLOTH)];
       for (const g of [G_ENTRY, G_THROUGH, G_EXIT, G_SLIT]) warmL.push(one(g, MAT_FRESH));
       warmL.push(one(G_CLOTH_TEAR, MAT_CLOTH), one(G_CLOTH_SLIT, MAT_CLOTH)); for (const g of G_RING) warmL.push(one(g, MAT_RING));
-      for (const K of KIND) { if (!K.V) setGrow(K, SET_0); const sm = new THREE.SkinnedMesh(K.geo, K.mat); sm.bind(skeleton(), new THREE.Matrix4()); sm.renderOrder = K.ro; sm.frustumCulled = false; warmL.push(sm); }
+      for (const K of KIND) {
+        if (!K.V) setGrow(K, SET_0);
+        const sm = K.warm = new THREE.SkinnedMesh(K.geo, K.mat);
+        sm.bind(skeleton(), new THREE.Matrix4()); sm.renderOrder = K.ro; sm.frustumCulled = false; warmL.push(sm);
+      }
       return warmL;
     },
   });
@@ -683,7 +687,8 @@
     { ro: RO_CLOTH, geos: [G_CLOTH_HOLE, G_CLOTH_TEAR, G_CLOTH_SLIT], mat: MAT_CLOTH, name: "wound-cloth" },
     { ro: RO_WOUND, geos: [G_WOUND, G_ENTRY, G_THROUGH, G_EXIT, G_SLIT], mat: unlit(0xffffff), name: "wound-holes" },
   ];
-  const BONES = 512, SET_MAX = 4096, SET_0 = CBZ.deviceClass === "phone" ? 384 : 512,       // (whole from the start: a set that doubled in a fight sent megabytes to the GPU in the frame of a shot)
+  // The warm pass allocates all three sets. Start one doubling smaller on phones, keeping the same final capacity.
+  const BONES = 512, SET_MAX = 4096, SET_0 = CBZ.deviceClass === "phone" ? 192 : 512,
     HID = 1 << (CBZ.PED_INST_LAYER != null ? CBZ.PED_INST_LAYER : 30);
   const boneAt = new Map(), boneFree = [], boneN = new Uint16Array(BONES);
   let boneHi = 0, skel = null, nSet = 0;
@@ -718,12 +723,20 @@
     const at = function (name, A, size, norm) { if (old) A.set(old.attributes[name].array); const a = new THREE.BufferAttribute(A, size, !!norm); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); };
     at("position", new Float32Array(n * 3), 3); at("color", new Float32Array(n * 4), 4); at("skinIndex", new Uint16Array(n * 4), 4);
     const w = new Uint8Array(n * 4); for (let i = 0; i < n; i++) w[i * 4] = 255; g.setAttribute("skinWeight", new THREE.BufferAttribute(w, 4, true));
-    const ix = new Uint32Array(cap * K.I); if (old) ix.set(old.index.array); const ia = new THREE.BufferAttribute(ix, 1); ia.setUsage(THREE.DynamicDrawUsage); g.setIndex(ia);
+    // WebGL reserves index 0xffff for primitive restart. Widen on growth before any vertex needs that index.
+    const ix = n <= 65535 ? new Uint16Array(cap * K.I) : new Uint32Array(cap * K.I);
+    if (old) ix.set(old.index.array);
+    const ia = new THREE.BufferAttribute(ix, 1); ia.setUsage(THREE.DynamicDrawUsage); g.setIndex(ia);
     if (!K.mesh) {
       const m = K.mesh = new THREE.SkinnedMesh(g, K.mat); m.name = K.name; m.renderOrder = K.ro; m.frustumCulled = false; m.castShadow = m.receiveShadow = false;
       m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);        // (given, never worked out: working it out walks every bone, and a freed one is null)
       m.matrixAutoUpdate = false; m.raycast = function () {}; m.bind(skeleton(), new THREE.Matrix4());
-    } else { K.mesh.geometry = g; old.dispose(); }
+    } else {
+      g.setDrawRange(old.drawRange.start, old.drawRange.count);
+      K.mesh.geometry = g;
+      if (K.warm) K.warm.geometry = g;  // fxwarm keeps the stand-in alive across uploads and context recovery.
+      old.dispose();
+    }
     K.geo = g; K.cap = cap;
   }
   function touched(a, from, n) { a.addUpdateRange(from * a.itemSize, n * a.itemSize); a.needsUpdate = true; }

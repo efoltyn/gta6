@@ -42,6 +42,7 @@ function page(game, reloaded = false, firstSession = session) {
     window: null,
     CBZ: {
       memory: { known: false, mb: 0, arrays: 0, card: 0 },
+      cardShelf: { counters: { returnedMB: 10 }, stats: () => ({}) },
       held: {
         card: () => ({ mb: 61.3 }),
         stats: { geometryBytes: 100 * 1048576, bufferBytes: 88 * 1048576, bufferPeak: 67 * 1048576,
@@ -113,6 +114,12 @@ for (const game of ["frontier", "gang-city"]) {
   p.log.packet(33);
   p.log.packet();
   p.log.timing(25, 3, 2, 5, 6);
+  p.C.held.stats.bufferCount = 1117;
+  p.C.held.stats.bufferBytes += 4096;
+  p.C.cardShelf.counters.returnedMB += 5;
+  p.log.timing(1, 1, 1, 1, 1);
+  p.log.timing(1, 1, 1, 1, 1);
+  p.C.held.stats.bufferBytes -= 4096;
   p.log.cost(1, 7, 10.5, 8.7);
   p.log.frame(40);
   p.log.frame(490);
@@ -150,6 +157,7 @@ for (const game of ["frontier", "gang-city"]) {
   assert.deepEqual([snap.speed, snap.protectedHere], [5, 1]);
   assert.deepEqual([snap.bufLive, snap.mb, snap.arrays, snap.card], [61, -1, -1, -1]);
   const frame = logs.find((r) => r.event === "frame" && r.id === boots[0].id);
+  assert.deepEqual([frame.maxNewBuffers,frame.maxNewKB,frame.maxReturnKB], [1117,4,5120]);
   assert.deepEqual([frame.maxTris, frame.maxCalls, frame.atPeakFaces, frame.atPeakBack, frame.atPeakOutside, frame.maxUploadKB, frame.maxMiss],
     [1128968,747,500000,64000,12500,2,9]);
   assert.deepEqual([frame.geoMade, frame.bufMade, frame.bufPeak, frame.sentMB, frame.stageMB, frame.sharedMB],

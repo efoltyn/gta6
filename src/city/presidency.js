@@ -569,6 +569,7 @@
       if (M.tex && M.tex.tex) M.tex.tex.dispose();
     }
     ROOM.warMap = null;
+    ROOM.displays = null; ROOM.screenDoor = null; ROOM.screenHidden = false;
     ROOM.group = null; ROOM.cols = []; ROOM.door = null; ROOM.doorCol = null; ROOM.doorCols = null;
     ROOM.board = null; ROOM.pads = []; ROOM.rect = null; ROOM.doorPt = null; ROOM.builtFor = null;
     ROOM.seats = 0; ROOM.stateSymbols = 0;
@@ -1188,6 +1189,38 @@
     for (let i = -2; i <= 2; i += 2) { const pl = Q.at(0.003 + i * 0.0045, 0.0045); P.box(0x8a2c2e, pl[0], sy + 0.0022, pl[1], 0.0034, 0.0003, 0.011, psi); }
     return ty;
   }
+  // Every wall of this room is solid except the one double doorway. The
+  // monitor meshes live outside the mansion's ordinary interior hierarchy.
+  // Test the entire opening, including the glass, before the renderer asks
+  // for the live maps. Keep the physical room and its simulation intact.
+  function screenView() {
+    const o = ROOM.displays, d = ROOM.screenDoor, p = CBZ.camera?.position;
+    if (!o || !d || !p || !o.visible || CBZ.deviceClass !== "phone") return;
+    const dx = p.x - d.x, dz = p.z - d.z, b = d.building;
+    if (dx * dx + dz * dz < 35 * 35 || !b || b.demolished || b.collapsed || b._collapsed || b._holed) return;
+    if (CBZ.cityBreaches) for (const hit of CBZ.cityBreaches) {
+      if (hit && (hit.b === b || hit.building === b ||
+          (Math.abs(hit.x - b.ox) < b.w * 0.5 + 2 && Math.abs(hit.z - b.oz) < b.d * 0.5 + 2))) return;
+    }
+    // A sightline must cross BOTH faces of the jamb. Even when the
+    // camera is in front of the door, a grazing ray through the nearest
+    // edge may run outside the far edge before it clears the plaster.
+    const axial = (d.onX ? dx : dz) * d.side, lateral = Math.abs(d.onX ? dz : dx);
+    const half = d.width * 0.5 + 0.05;
+    if (axial >= -1 && (lateral - half) * d.depth <= 2 * half * Math.max(1, axial)) return;
+    o.visible = false;
+    ROOM.screenHidden = true;
+  }
+  if (CBZ.onAlways) {
+    CBZ.onAlways(-99, function () {
+      if (ROOM.screenHidden && ROOM.displays) ROOM.displays.visible = true;
+      ROOM.screenHidden = false;
+    });
+    CBZ.onAlways(999.82, screenView);
+    (CBZ.eyeHides || (CBZ.eyeHides = [])).push(function (list) {
+      if (ROOM.screenHidden && ROOM.displays) list.push(ROOM.displays);
+    });
+  }
   function buildRoom() {
     if (!CFG.PRESIDENCY_SITROOM || !window.THREE) return false;
     const site = mansionSite();
@@ -1223,6 +1256,12 @@
     const dC = doorOnX ? Math.max(z0 + 2, Math.min(z1 - 2, dn.z)) : Math.max(x0 + 2, Math.min(x1 - 2, dn.x));
     const outS = doorOnX ? Math.sign(dn.nx) : Math.sign(dn.nz);
     const GAP = 2 * SRD.E0, DH = SRD.DH;              // the opening the pair of doors hangs in (SRD)
+    const displays = ROOM.displays = new THREE.Group();
+    displays.name = "situation-room-displays";
+    displays.userData.mover = true;
+    grp.add(displays);
+    ROOM.screenDoor = { x: doorOnX ? dSide : dC, z: doorOnX ? dC : dSide,
+      width: GAP, depth: T, side: outS, onX: doorOnX, building: mb };
     // ---- walls (real colliders), each one a leaf of plaster to the ceiling
     const wallBox = function (onX, at, a, b, y0, y1) {
       if (b - a < 0.02) return;
@@ -1414,7 +1453,7 @@
     const fn = wallF + inw * 0.16;
     if (alongX) { face.position.set(fn, Y + 1.85, cz); face.rotation.y = inw > 0 ? Math.PI / 2 : -Math.PI / 2; }
     else { face.position.set(cx, Y + 1.85, fn); face.rotation.y = inw > 0 ? 0 : Math.PI; }
-    grp.add(face);
+    displays.add(face);
 
     // ---- THE FITTINGS (THE ROOM'S FITTINGS, above buildRoom). Each face they
     // stand on gets a frame: at (x, z) on the face, looking into the room
@@ -1449,7 +1488,7 @@
         if (glass) {
           glass.position.set(farF.wx(lat, 0.117), Y + 1.85, farF.wz(lat, 0.117));
           glass.rotation.y = farF.yaw;
-          grp.add(glass);
+          displays.add(glass);
         }
         for (const k of [-0.5, 0.5]) { srClock(P, lat + k, 3.12, 0.03); if (CBZ.clock && CBZ.clock.hang) CBZ.clock.hang({ x: farF.wx(lat + k, 0.03), y: Y + 3.12, z: farF.wz(lat + k, 0.03), yaw: farF.yaw, r: 0.174, d1: 0.026, d2: 0.029, lh: 0.085, lm: 0.135, wh: 0.011, wm: 0.007, th: 0.002 }); }
       }
@@ -1551,9 +1590,9 @@
       srWarMapBoard(GR.pen(KIT, ROOM.mapPt.x, Y, ROOM.mapPt.z, yawHead), TOP);
       GR.flush(null, { b: KIT });                    // the one mesh, into this room's group
       const lm = LIT.mesh();
-      if (lm) grp.add(lm);
+      if (lm) displays.add(lm);
     }
-    warMapBuild(grp, ROOM.mapPt, yawHead, Y + TOP + 0.005);
+    warMapBuild(displays, ROOM.mapPt, yawHead, Y + TOP + 0.005);
     // ---- light: three recessed panels over the table, under the acoustic ceiling
     for (const k of [-1, 0, 1]) {
       const p = along(k * len / 3, 0);

@@ -107,7 +107,7 @@
     last = "";
     HAVE.set(n, q); S.linked++;
     if (begun) S.inPlay++;
-    if (KHR && !known.has(n)) { known.add(n); NEW.push({ n: n, v: v, f: f, first: first, at: ++order, s: (asked.get(n) || [0, -1])[1] }); }
+    if (KHR && !shut && !known.has(n)) { known.add(n); NEW.push({ n: n, v: v, f: f, first: first, at: ++order, s: (asked.get(n) || [0, -1])[1] }); }
     if (!begun) feed(3);                                              // (the world is being built: the next ones go with it)
     return q;
   }
@@ -140,14 +140,25 @@
 
   /* ---- the shelf: IndexedDB, one row a program ---- */
   const NEW = [], known = new Set();
-  let order = 0, db = null, shut = typeof indexedDB === "undefined";
+  let order = 0, db = null, shut = false;
+  // Keep sources while the database is opening. Once storage is unavailable,
+  // only the linked programs and the shipped book are useful for this visit.
+  function stopSaving() {
+    shut = true;
+    NEW.length = 0;
+    if (db) db.close();
+    db = null;
+  }
   const later = function (q) { return new Promise(function (ok, no) { q.onsuccess = function () { ok(q.result); }; q.onerror = function () { no(q.error); }; }); };
   function open() {
     return new Promise(function (ok, no) {
       const q = indexedDB.open("cbz-programs", 4);
       // (4: R12 cut-surface CBZ_MASK_ACTIVE + climate/landTwo/jump-cloth/crowds shaders replace stale cached hashes)
       q.onupgradeneeded = function () { const d = q.result; if (d.objectStoreNames && d.objectStoreNames.contains("rows")) d.deleteObjectStore("rows"); d.createObjectStore("rows", { keyPath: "id" }); };
-      q.onsuccess = function () { ok(q.result); }; q.onerror = function () { no(q.error); }; q.onblocked = function () { no(new Error("blocked")); };
+      // A blocked open can succeed later, after the request was abandoned.
+      q.onsuccess = function () { if (shut) q.result.close(); else ok(q.result); };
+      q.onerror = function () { no(q.error); };
+      q.onblocked = function () { no(new Error("blocked")); };
     });
   }
   const shelf = function (how) { return db.transaction("rows", how).objectStore("rows"); };
@@ -245,7 +256,7 @@
     const w = NEW.shift();
     try {
       if (S.book < MOST) { const d = await pack(w.v, w.f); await later(shelf("readwrite").put({ id: WORLD + "|" + w.n, n: w.n, first: w.first, at: w.at, s: w.s, d: d, off: 0 })); S.book++; S.kept++; }
-    } catch (e) { S.err = String(e && e.message || e); if (e && e.name === "QuotaExceededError") { NEW.length = 0; db = null; } }
+    } catch (e) { S.err = String(e && e.message || e); if (e && e.name === "QuotaExceededError") stopSaving(); }
     saving = false;
   }
   // who was not asked for on this visit, a long one, has a stroke more; six and he is out (of a book that is not of these shaders: at once)
@@ -266,11 +277,20 @@
       return J.rows.map(function (w, i) { return { n: w[0], first: w[1], at: i, s: w[4] == null ? -1 : w[4], text: function () { return [join(w[2]), join(w[3])]; } }; });
     } catch (e) { S.err = String(e && e.message || e); return []; }
   }
-  let given = null;
   (async function begin() {
     const book = shipped();                                          // (both at once: the shelf of a first visit is slow to open)
-    const own = await (async function () { try { if (shut) return []; db = await open(); return await later(shelf("readonly").getAll(mine())); } catch (e) { S.err = String(e && e.message || e); db = null; return []; } })();
-    given = await book;
+    let own = [];
+    try {
+      if (typeof indexedDB === "undefined") stopSaving();
+      else {
+        db = await open();
+        own = await later(shelf("readonly").getAll(mine()));
+      }
+    } catch (e) {
+      S.err = String(e && e.message || e);
+      stopSaving();
+    }
+    const given = await book;
     const has = new Set(given.map(function (w) { return w.n; }));
     for (const w of own) known.add(w.n); for (const n of has) known.add(n);
     for (let i = NEW.length - 1; i >= 0; i--) if (has.has(NEW[i].n) || own.some(function (w) { return w.n === NEW[i].n; })) NEW.splice(i, 1);      // (linked before the shelf was open)

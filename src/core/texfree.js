@@ -243,12 +243,20 @@
      upload: disposing one made every later render throw (8540e9bc).
      opts.shared: a _shared one that can come back may go too (the streamer
      takes a far job's shared canvases off the GPU; they upload again). */
+  // Asking whether a packed DataTexture can be restored must not open its
+  // pixels. The image.data getter belongs on an actual read or re-upload.
+  const imageBytes = new WeakMap();
+  function hasPixels(im) {
+    if (!im) return false;
+    const h = imageBytes.get(im);
+    return h ? !!(h._cbzArr || h._cbzZ) : !!im.data;
+  }
   function reuploadable(t) {
     if (t._cbzLazy || t._cbzLive || (t._cbzPack && t._cbzPack.v === t.version)) return true;
     const im = t.image;
     if (!im) return false;
     if (t.isCanvasTexture) return typeof im.getContext === "function" && im.width > 1 && !t._cbzFreed;
-    if (im.data) return true;
+    if (hasPixels(im)) return true;
     return (typeof HTMLImageElement !== "undefined" && im instanceof HTMLImageElement && im.complete) ||
            (typeof ImageBitmap !== "undefined" && im instanceof ImageBitmap);
   }
@@ -580,8 +588,10 @@
      street or another town: it goes as soon as it has not been drawn for SOON_S, however little lies there. */
   const ELSEWHERE = 150, WAY = []; let lastF = 0;
   function whereAt(f) { let q = WAY[0]; for (let i = 0; i < WAY.length; i++) if (WAY[i][0] <= f) q = WAY[i]; return q; }      // (WAY: the eye every ten pictures of the last five seconds)
-  const SH = { out: 0, outMB: 0, back: 0, packed: 0, packMB: 0, tooRich: 0 };
-  self.__cbzTexIn = function (t) { if (okWR && !t.isRenderTargetTexture && !t._cbzShelf) { t._cbzShelf = true; shelf.add(new WeakRef(t)); } const im = PHONE && t.source && t.source.data; if (im && im._cbzRest) { im._cbzRest = false; im._cbzUp = 0; } };
+  const SH = { out: 0, outMB: 0, returned: 0, returnedMB: 0, back: 0, packed: 0, packMB: 0, tooRich: 0 };
+  self.__cbzTexIn = function (t) {
+    if (t._cbzShelvedMB) { SH.returned++; SH.returnedMB += t._cbzShelvedMB; t._cbzShelvedMB = 0; }
+    if (okWR && !t.isRenderTargetTexture && !t._cbzShelf) { t._cbzShelf = true; shelf.add(new WeakRef(t)); } const im = PHONE && t.source && t.source.data; if (im && im._cbzRest) { im._cbzRest = false; im._cbzUp = 0; } };
   /* A PHOTOGRAPH THE CARD HAS IS NOT KEPT OPEN HERE TOO. The browser decodes a picture to send it up and keeps it decoded
      for as long as anybody holds the image: shoes, watches, billboards, a horse's coat, 22 MB of a phone for pictures the
      card has. Four seconds after its upload the image is exchanged for one nobody has looked at yet, made of the same file:
@@ -655,9 +665,9 @@
   CBZ.resetTextureShelf = function () {
     asking = fb = lastT = lastK = null;
     wait.length = WAY.length = 0;
-    lastF = 0;
+    lastF = 0; lastTick = -1; playSeconds = lastLook = 0; soonF = -1; ages.length = 0;
   };
-  function leave(t, q) { THREE.Texture.prototype.dispose.call(t); SH.out++; SH.outMB += q; if (lastT === t) lastT = lastK = null; }
+  function leave(t, q) { t._cbzShelvedMB = q; THREE.Texture.prototype.dispose.call(t); SH.out++; SH.outMB += q; if (lastT === t) lastT = lastK = null; }
   const usedOf = (R, t) => { const p = R.properties.get(t); return p && p.__webglInit ? p : null; };
   // one is read off the card: asked for now, fetched when the card has it
   function read(R, gl, t, p, d) {
@@ -700,9 +710,9 @@
     }
   }
   // (every two seconds: who has lain there how long. Time in play only: a menu or a sleeping phone draws nothing)
-  let soonF = -1, lastLook = 0;
+  let soonF = -1, lastLook = 0, playSeconds = 0, lastTick = -1;
   function look(R) {
-    const now = performance.now() / 1000, f = R.info.render.frame; if (now - lastLook > 6) ages.length = 0; lastLook = now;
+    const now = playSeconds, f = R.info.render.frame; lastLook = now;
     ages.push([now, f]); while (ages.length > 2 && now - ages[1][0] > IDLE_S) ages.shift();
     const old = now - ages[0][0] >= IDLE_S ? ages[0][1] : -1; soonF = -1; for (let i = 0; i < ages.length; i++) if (now - ages[i][0] >= SOON_S) soonF = ages[i][1];
     const L = []; let mb = 0, all = 0, n = 0, stuck = 0, away = 0; const cam = CBZ.camera && CBZ.camera.position, cx = cam ? cam.x : 0, cz = cam ? cam.z : 0, since = lastF; lastF = f;
@@ -710,12 +720,17 @@
       const t = w.deref(); if (!t) { shelf.delete(w); continue; }
       const p = usedOf(R, t); if (!p) { t._cbzShelf = false; shelf.delete(w); continue; }        // (it left some other way; three says when it is back)
       if (t.isDataArrayTexture || t.isData3DTexture || t.isCubeTexture || t.isDepthTexture || t.isVideoTexture || t.isCompressedTexture || t.isExternalTexture || t.isFramebufferTexture || t.mipmaps && t.mipmaps.length) continue;
-      if (t._cbzStay || t.isDataTexture && !(t.image && t.image.data)) continue;                 // (a sheet somebody writes into on the card itself: entities/pedinstance.js, or one the card has alone)
+      if (t._cbzStay || t.isDataTexture && !hasPixels(t.image)) continue;                 // (a sheet somebody writes into on the card itself: entities/pedinstance.js, or one the card has alone)
       if (p.__cbzUsed >= since || t._cbzSawX === undefined) { const q = whereAt(p.__cbzUsed); t._cbzSawX = q ? q[1] : cx; t._cbzSawZ = q ? q[2] : cz; }
       const d = dimsOf(t, p), px = d[0] * d[1], m = px * 4 * (mips(t) ? 4 / 3 : 1) / 1048576; n++; all += m;
       if (!px || px > SHELF_MAX || !(p.__cbzUsed < soonF)) continue;
       if (t._cbzRich === t.version && !(own(t) === 1 || own(t) === 2 && !(t._cbzPaintMs > 4))) { stuck += m; continue; }
-      const far = Math.hypot(t._cbzSawX - cx, t._cbzSawZ - cz) > ELSEWHERE; if (far) away += m;
+      // A long sightline can make the last camera position a poor guess for
+      // a screen's location. Repainting a live board costs tens of ms. Keep
+      // it within the idle allowance until old, or until the budget is full.
+      const expensive = PHONE && t._cbzLive && px >= 128 * 1024;
+      const far = !expensive && Math.hypot(t._cbzSawX - cx, t._cbzSawZ - cz) > ELSEWHERE;
+      if (far) away += m;
       mb += m; L.push([far ? -1 : p.__cbzUsed, m, w]);
     }
     SH.n = n; SH.mb = all; SH.idleMB = mb; SH.awayMB = away; SH.stuckMB = stuck;
@@ -725,12 +740,19 @@
   }
   if (CBZ.onAlways && okWR) CBZ.onAlways(999.97, function () {
     if (CFG.TEX_FREE === false || CFG.TEX_SHELF === false) return;
-    const R = CBZ.renderer, g = CBZ.game; if (!R || !R.properties || !R.getContext || !g || g.state !== "playing" || CBZ.cardUp) return;
-    const gl = R.getContext(); if (!gl || gl.isContextLost()) return;
+    const R = CBZ.renderer, g = CBZ.game;
+    if (!R || !R.properties || !R.getContext || !g || g.state !== "playing" || CBZ.cardUp || (typeof document !== "undefined" && document.hidden)) { lastTick = -1; return; }
+    const gl = R.getContext(); if (!gl || gl.isContextLost()) { lastTick = -1; return; }
+    // Count active seconds between frames. At 15 fps, 120 frames took 8 s and
+    // every scan treated slow play as sleep, so no texture ever aged past 12 s.
+    const now = performance.now();
+    if (lastTick >= 0 && now >= lastTick && now - lastTick < 1000) playSeconds += (now - lastTick) / 1000;
+    lastTick = now;
     if (turnN % 10 === 0 && CBZ.camera) { WAY.push([R.info.render.frame, CBZ.camera.position.x, CBZ.camera.position.z]); if (WAY.length > 30) WAY.shift(); }
-    if (++turnN % 120 === 0) look(R); else if ((asking || wait.length) && (turnN & 1)) put(R, gl);
+    turnN++;
+    if (playSeconds - lastLook >= 2) look(R); else if ((asking || wait.length) && (turnN & 1)) put(R, gl);
   });
-  CBZ.cardShelf = { stats: function () { return Object.assign({}, SH, { waiting: wait.length + (asking ? 1 : 0) }); }, look: function () { look(CBZ.renderer); }, pack: pack, unpackTo: unpackTo };
+  CBZ.cardShelf = { counters: SH, stats: function () { return Object.assign({}, SH, { waiting: wait.length + (asking ? 1 : 0) }); }, look: function () { look(CBZ.renderer); }, pack: pack, unpackTo: unpackTo };
   /* CBZ.liveCanvas(w, h): A LIVE BOARD (a tally, a roster, a video wall) whose
      canvas does not exist until somebody draws on it or the board is first
      drawn. The shape every board already used: { canvas, cc, tex, w, h,
@@ -815,7 +837,6 @@
   };
   // A DataTexture must return its actual bytes if WebGL allocates it again.
   // Pack only static pixels after upload. A later repaint replaces the holder.
-  const imageBytes = new WeakMap();
   CBZ.packImage = function (t) {
     const im = t && t.image;
     if (!im || !MOBILE || !CBZ.held || CFG.TEX_FREE === false) return;

@@ -2699,8 +2699,30 @@
     if (L.tucked) for (const m of L.meshes) if (m.userData.hatRole === "tail") m.visible = false;
   }
   // character.js faceDress: he has another head on now, his own or a crowd's
-  function faceDress(rig) {
+  function faceDress(rig, preview = false) {
     const st = rig && rig._hw; if (!st) return;
+    if (preview) {
+      // Check the new fit without fitting the old one again. Straps can
+      // press a beard, so probe that against the prospective hat geometry.
+      const previous = [];
+      try {
+        for (const o in st.layers) {
+          const L = st.layers[o], entry = geometry(L.kind, rig.headForm || "m", L.variant, st.lod, L.beard);
+          if (!entry) continue;
+          for (const d of drawList(entry, st.lod)) {
+            const g = onFace(rig, entry, d, baked(entry, d, L, st.lod), st.lod);
+            const m = L.meshes.find(m => m.userData.hatRole === d.role);
+            if (m && m.geometry !== g) { previous.push(m, m.geometry); m.geometry = g; }
+          }
+        }
+        shadeFace(rig);
+        if (st.active && !st.lod) fitHair(rig, 0);
+        CBZ.human.beardFit(rig, true);
+      } finally {
+        for (let i = previous.length - 2; i >= 0; i -= 2) previous[i].geometry = previous[i + 1];
+      }
+      return;
+    }
     for (const o in st.layers) { const L = st.layers[o], entry = geometry(L.kind, rig.headForm || "m", L.variant, st.lod, L.beard); if (entry) redress(rig, L, entry, st.lod); }
     faceMoves(rig); shadeFace(rig); if (st.active && !st.lod) fitHair(rig);
   }
@@ -3037,7 +3059,7 @@
     const hairFn = CBZ.human && CBZ.human.geometry && CBZ.human.geometry.hair;
     if (styleOverride === "short" && ud.hairCoils) styleOverride = "short+";
     if (styleOverride && hairFn && ud.hairS > 0) {
-      try { return { near: hairFn(styleOverride, ud.hairS, false, ud.hairYoke), far: hairFn(styleOverride, ud.hairS, true, ud.hairYoke) }; } catch (e) { /* fall through */ }
+      try { return { near: hairFn(styleOverride, ud.hairS, false, ud.hairYoke), far: hairFn(styleOverride, ud.hairS, true, ud.hairYoke) }; } catch (e) { if (CBZ.cutAsked && CBZ.cutAsked()) throw e; }
     }
     return ud.hairLods0;
   }

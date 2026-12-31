@@ -98,12 +98,23 @@ return mix(1.,.84+.32*bn(vec2(u*34.,v*2.2))*.7+.32*bn(vec2(u*2.2,v*34.))*.3,fd(m
   }
   const GEO=[];
   function geometry(m){
-    if(GEO[m])return GEO[m];const o=S[MOD[m]],n=o.P.length/3,K=new Uint8Array(n*4),c=new THREE.Color();
+    if(GEO[m])return GEO[m];
+    const model=S[MOD[m]],o=model.buffers,n=o.P.length/3,K=new Uint8Array(n*4),c=new THREE.Color();
     // display paint to light, the way the ground beside it goes (textures_surface.js groundLinear); what stands up a little lighter than what lies
     for(let i=0;i<n;i++){c.setRGB(o.K[i*4]/255,o.K[i*4+1]/255,o.K[i*4+2]/255);const q=C.groundLinear?C.groundLinear(c,c):c,k=o.L[i]?1:1.22;K[i*4]=min(255,q.r*255*k);K[i*4+1]=min(255,q.g*255*k);K[i*4+2]=min(255,q.b*255*k);K[i*4+3]=o.K[i*4+3];}
-    const A={position:new THREE.BufferAttribute(new Float32Array(o.P),3),normal:new THREE.BufferAttribute(new Int8Array(o.N),4,true),aCol:new THREE.BufferAttribute(K,4,true),aBit:new THREE.BufferAttribute(new Float32Array(o.B),1),aLay:new THREE.BufferAttribute(new Uint8Array(o.L),1)},ix=L=>new THREE.BufferAttribute(new Uint16Array(L),1);
-    const N=new Int8Array(n*3);const on=new Uint8Array(n);for(let i=0;i<n;i++){for(let j=0;j<3;j++)N[i*3+j]=o.N[i*4+j];on[i]=o.N[i*4+3];}A.normal=new THREE.BufferAttribute(N,3,true);A.aOn=new THREE.BufferAttribute(on,1);
-    const [w,d]=S.size[MOD[m]];return GEO[m]={A,near:ix(o.near),far:ix(o.far),air:ix(o.air),r:hyp(w,d)/2,mid:[w/2,d/2],parts:o.parts,solids:o.solids,tris:[o.near.length/3,o.far.length/3,o.air.length/3]};
+    const N=new Int8Array(n*3),on=new Uint8Array(n);
+    for(let i=0;i<n;i++){for(let j=0;j<3;j++)N[i*3+j]=o.N[i*4+j];on[i]=o.N[i*4+3];}
+    const A={
+      position:new THREE.BufferAttribute(o.P,3),
+      normal:new THREE.BufferAttribute(N,3,true),
+      aCol:new THREE.BufferAttribute(K,4,true),
+      aBit:new THREE.BufferAttribute(o.B,1),
+      aLay:new THREE.BufferAttribute(o.L,1),
+      aOn:new THREE.BufferAttribute(on,1)
+    },ix=L=>new THREE.BufferAttribute(L,1);
+    const [w,d]=S.size[MOD[m]];GEO[m]={A,near:ix(o.near),far:ix(o.far),air:ix(o.air),r:hyp(w,d)/2,mid:[w/2,d/2],parts:model.parts,solids:model.solids,tris:[o.near.length/3,o.far.length/3,o.air.length/3]};
+    model.buffers=null; // GEO now owns the attributes for every tier and mirror.
+    return GEO[m];
   }
   // one pool for each module, near, far and from the air, right-handed and mirrored: eighteen at most, two or three of them drawn
   function pool(m,far,mir){

@@ -1115,9 +1115,39 @@
     };
   };
 
-  CBZ.cityOccupyBuilding = function (lot, spec) { const it = CBZ.cityOccupySteps(lot, spec); let q = it.next(); while (!q.done) q = it.next(); return q.value; };
-  // (the same a person, a floor, a dozen pieces of furniture at a time, for whoever can wait a second: city/gangs.js tendBenches)
+  CBZ.cityOccupyBuilding = function (lot, spec) { const it = occupySteps(lot, spec, null); let q = it.next(); while (!q.done) q = it.next(); return q.value; };
+  // A principal's building is already queued by power.js. A single cold guard
+  // can exceed the whole frame, so let the same job yield inside each post.
+  // A replacement or a city reset must also invalidate a half-built floor.
+  const pendingCasts = new Map();
+  function cancelCast(lot) {
+    const cast = pendingCasts.get(lot);
+    if (!cast) return;
+    pendingCasts.delete(lot);
+    if (cast.rec && cast.rec !== lot._occupancy) {
+      for (const p of cast.rec.peds) CBZ.cityUnpostNpc(p);
+    }
+  }
   CBZ.cityOccupySteps = function* (lot, spec) {
+    if (!lot || spec?.src !== "power:seat" || !CBZ.isMobileDevice || CBZ.cardUp || CBZ.game?.state !== "playing" ||
+        !CBZ.characterTry || !CBZ.cityPedSteps || !CBZ.cityPostNpc?.steps) return yield* occupySteps(lot, spec, null);
+    const cast = { root: arenaRoot(), building: lot.building, rec: null };
+    const it = occupySteps(lot, spec, cast);
+    try {
+      let step = it.next();
+      while (!step.done) {
+        yield;
+        if (pendingCasts.get(lot) !== cast || arenaRoot() !== cast.root || lot.building !== cast.building) return null;
+        step = it.next();
+      }
+      return step.value;
+    } finally {
+      it.return();
+      if (pendingCasts.get(lot) === cast) cancelCast(lot);
+    }
+  };
+
+  function* occupySteps(lot, spec, cast) {
     if (!CFG.OCCUPY_V1) return null;
     spec = spec || {};
     if (!lot || !CBZ.cityMakePed || !CBZ.cityPeds) return null;
@@ -1130,6 +1160,7 @@
     // idempotent: re-occupying a lot replaces the previous cast (a landmass
     // rebuild / a gang taking the building off another gang).
     CBZ.cityUnoccupyBuilding(lot);
+    if (cast) pendingCasts.set(lot, cast);
 
     const rng = spec.rng || streamFor(id);
     const nFloors = b ? Math.max(1, CBZ.cityFloorCount(lot)) : 1;
@@ -1174,6 +1205,8 @@
       requested: 0, placed: 0, alarmT: 0, alarmed: false, alarmFront: 0, alarmSpreadT: 0,
       alarmThreat: null, tres: false, tresT: 0,
     };
+
+    if (cast) cast.rec = rec;
 
     // OCCUPY_BATCH: {floorKey: [mesh, ...]} of the furniture THIS call mints,
     // collected floor by floor and merged once at the end (see mergeMinted).
@@ -1319,7 +1352,7 @@
         const postRole = fs.guardRole ? (ROLES[fs.guardRole] || role) : role;
         for (let i = 0; i < pts.length && i < n; i++) {
           if (used >= MAX) break;
-          const ped = spawnPost(rec, fs, postRole, k, room, pts[i], exterior, rng, spec, {});
+          const ped = yield* spawnPost(cast, rec, fs, postRole, k, room, pts[i], exterior, rng, spec, {});
           if (!ped) continue;
           fr.posts.push(ped); used++; yield;
         }
@@ -1336,7 +1369,7 @@
             for (let i = 0; i < more.length; i++) seats.push(more[i]);
           }
           for (let i = 0; i < seats.length && used < MAX; i++) {
-            const ped = spawnPost(rec, fs, ROLES[st.role] || ROLES.clerk, k, room, seats[i], false, rng, spec,
+            const ped = yield* spawnPost(cast, rec, fs, ROLES[st.role] || ROLES.clerk, k, room, seats[i], false, rng, spec,
               { seated: true, access: fs.access || "staff", pose: "sit" });
             if (ped) { fr.posts.push(ped); used++; yield; }
           }
@@ -1347,7 +1380,7 @@
           const vp = (take("boss", 1)[0]) || vipPoint(b, room, arriveFor(k));
           if (vp) {
             const vrole = ROLES[fs.role] || ROLES.boss;
-            const ped = spawnPost(rec, fs, vrole, k, room, vp, false, rng, spec, {
+            const ped = yield* spawnPost(cast, rec, fs, vrole, k, room, vp, false, rng, spec, {
               vip: true, name: fs.name || null,
               pose: fs.pose || vp.pose || (fs.seated === false ? "stand" : "sit"),
               access: fs.access || "vip",
@@ -1369,7 +1402,7 @@
             fpts.push({ lx: lx, lz: lz, face: Math.atan2(base.lx - lx, base.lz - lz), kind: "family" });
           }
           for (let i = 0; i < fpts.length && used < MAX; i++) {
-            const ped = spawnPost(rec, fs, ROLES.family, k, room, fpts[i], false, rng, spec,
+            const ped = yield* spawnPost(cast, rec, fs, ROLES.family, k, room, fpts[i], false, rng, spec,
               { family: true, access: fs.access || "vip", pose: fpts[i].pose || "stand" });
             if (ped) { ped.isFamily = true; rec.family.push(ped); fr.posts.push(ped); used++; yield; }
           }
@@ -1409,9 +1442,9 @@
     // of mode.js:503 so the normal batch pass swallows the fortresses.)
     if (b && b.group) { try { if (CBZ.freezeStaticUnder) CBZ.freezeStaticUnder(b.group); } catch (e) {} }
     return rec;
-  };
+  }
 
-  function spawnPost(rec, fs, role, k, room, pt, exterior, rng, spec, extra) {
+  function* spawnPost(cast, rec, fs, role, k, room, pt, exterior, rng, spec, extra) {
     extra = extra || {};
     const b = rec.b;
     const wx = exterior ? pt.wx : (b.ox + pt.lx);
@@ -1466,7 +1499,9 @@
       }
     }
 
-    const ped = CBZ.cityPostNpc(wx, wz, opts);
+    // cityPedSteps replays the building's rolls through dry attempts. Only
+    // the completed actor enters the roster and gets its seat and faction.
+    const ped = cast ? yield* CBZ.cityPostNpc.steps(wx, wz, opts) : CBZ.cityPostNpc(wx, wz, opts);
     if (!ped) return null;
     ped._occupyOf = rec.id;
     ped._occupyFloor = k;
@@ -1498,6 +1533,7 @@
      Bounded-forever beats broken: the geometry is capped per floor, merged, and
      dies with b.group when the building is demolished. */
   CBZ.cityUnoccupyBuilding = function (lot) {
+    cancelCast(lot);
     const rec = lot && lot._occupancy;
     if (!rec) return false;
     // THE OLD CREW WALKS OUT (a gang taking the building off another): out of
@@ -1521,6 +1557,7 @@
     return true;
   };
   CBZ.cityOccupyReset = function () {
+    for (const lot of pendingCasts.keys()) cancelCast(lot);
     for (let i = REG.length - 1; i >= 0; i--) { const r = REG[i]; if (r.lot) r.lot._occupancy = null; }
     REG.length = 0;
     LIFTED.length = 0;

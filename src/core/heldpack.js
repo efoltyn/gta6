@@ -146,7 +146,7 @@
   // same backup, never the same mutable array when opened. A hit must match
   // every byte. The small direct-mapped index owns no geometry.
   const shared = [];
-  S.geometryBytes = S.bufferBytes = S.bufferPeak = S.reusedBytes = S.sentBytes = S.stageBytes = 0;
+  S.bufferCount = S.geometryBytes = S.bufferBytes = S.bufferPeak = S.reusedBytes = S.sentBytes = S.stageBytes = 0;
   function intern(p) {
     const n = p.length;
     if (n < 256) return p;
@@ -394,6 +394,15 @@
       const g = o.geometry;
       if (g) { g._cbzMet = turn; if (!dark) { const near = behindFar(o, g) ? 0 : 0.5; if (near || !(g._cbzMetV >= turn)) g._cbzMetV = turn + near; if (!near && !(g._cbzMetO && g._cbzMetO.deref() === o)) g._cbzMetO = new WeakRef(o); if (o.isInstancedMesh) o._cbzMetV = turn + near; } if (o.isInstancedMesh) o._cbzMet = turn; }
       if (g && g.attributes) {
+        // Shared boxes get one GPU upload but each fixture needs its own
+        // place in the draw packet. Prepare small, nearby building parts
+        // through the existing bounded walk, including those behind the eye.
+        if (o._cbzSt === undefined && o.isMesh && !o.isInstancedMesh && o.parent?.userData?.bld &&
+            o.visible && !slim && CBZ.deviceClass === "phone" && CBZ.drawPack?.soon && CBZ.camera &&
+            g.attributes.position && g.attributes.position.count <= 256 && !g._cbzNoDraw) {
+          const e = o.matrixWorld.elements, v = CBZ.camera.position, dx = e[12] - v.x, dz = e[14] - v.z;
+          if (dx*dx + dz*dz < 150*150 && CBZ.drawPack.soon(o)) S.fixtures = (S.fixtures || 0) + 1;
+        }
         for (const k in g.attributes) { const a = g.attributes[k]; if (a && !a.isInterleavedBufferAttribute) count(a); }
         if (g.index) count(g.index);
         if (slim || !(o.userData && o.userData.dynamic)) lookGeo(g, dark || farOff(o, g), rest);
@@ -607,7 +616,7 @@
     console.error("[lost corners] " + n);
   };
   if (CARD && CBZ.isMobileDevice) {
-    CARD.put = function (d, a) { d.a = a; d.g = CARD.g; d.o = CARD.o; a._cbzOn = d; list.push(d); cardB += d.size; S.bufferBytes += d.size; S.bufferPeak = Math.max(S.bufferPeak, cardB); };
+    CARD.put = function (d, a) { d.a = a; d.g = CARD.g; d.o = CARD.o; a._cbzOn = d; list.push(d); cardB += d.size; S.bufferCount++; S.bufferBytes += d.size; S.bufferPeak = Math.max(S.bufferPeak, cardB); };
     CARD.take = function (d, a) { cardB -= d.size; if (a._cbzOn === d) a._cbzOn = null; d.a = d.g = d.o = null; };
   }
   // may it go: it stands nowhere any more (10 s), it is hidden or waits on a shelf (15 s), or, when memory is short, it is behind you (30 s)

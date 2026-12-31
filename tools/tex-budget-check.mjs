@@ -83,15 +83,19 @@ console.log("-- 1. texfree.js liveCanvas, reuploadable, texDispose");
   e.C.texDispose(live.tex);
   eq(painted, 0, "texDispose released liveCanvas without painting");
 
-  // Regular owned CanvasTexture gets shrunk to 1x1 on texDispose
+  // Reusable small pictures lose the GPU copy but keep the source for the next upload.
   const cv = e.ctx.document.createElement("canvas");
   cv.width = 256; cv.height = 256;
   e.C._texOwner = job;
   const ownTex = new e.T.CanvasTexture(cv);
   e.C._texOwner = null;
+  let disposals = 0;
+  ownTex.addEventListener("dispose", () => disposals++);
   e.C.texDispose(ownTex);
-  eq(cv.width, 1, "texDispose shrunk unshared CanvasTexture width to 1");
-  eq(cv.height, 1, "texDispose shrunk unshared CanvasTexture height to 1");
+  eq(disposals, 1, "texDispose signals the renderer to release the texture");
+  eq(cv.width, 256, "cached canvas retains full width");
+  eq(cv.height, 256, "cached canvas retains full height");
+  ok(e.C.texDisposable(ownTex, { shared: true }), "cached picture can be uploaded again");
 
   // MAX_AREA=256*256 & MAX_DIM=512 on phone: caps 1024x1024 -> 256x256 while preserving 512x128 banners and _cbzKeepSize
   const big = e.ctx.document.createElement("canvas"); big.width = 1024; big.height = 1024;
@@ -102,8 +106,11 @@ console.log("-- 1. texfree.js liveCanvas, reuploadable, texDispose");
   eq(banner.width, 512, "phone preserves 512x128 banner width");
   eq(banner.height, 128, "phone preserves 512x128 banner height");
   const hero = e.ctx.document.createElement("canvas"); hero.width = 2048; hero.height = 1024; hero._cbzKeepSize = true;
-  new e.T.CanvasTexture(hero);
+  const ground = new e.T.CanvasTexture(hero);
   eq(hero.width, 2048, "_cbzKeepSize preserves hero texture width on phone");
+  e.C.texDispose(ground, { own: true });
+  eq(hero.width, 1, "explicitly owned large source releases its width");
+  eq(hero.height, 1, "explicitly owned large source releases its height");
 }
 
 /* ---- 2. airport_fitout.js Signs() tight row packing + phone scaling --- */
@@ -155,6 +162,49 @@ console.log("-- 4. cityground.js phone SPLAT=512 & TEX=256");
   const st = e.C.cityGround.stats();
   eq(st.splat, 512, "phone cityGround SPLAT is 512");
   eq(st.detail, 256, "phone cityGround TEX is 256");
+}
+
+// Exercise the actual frame hook. A phone used to reset its age history at
+// 15 fps because reaching 120 frames took longer than the sleep threshold.
+for (const fps of [15, 60]) {
+  const { ctx, C, T, run } = makeCtx("phone");
+  let tick, ms = 0;
+  C.onAlways = (order, fn) => { if (order === 999.97) tick = fn; };
+  C.renderer.getContext = () => ({ isContextLost: () => false });
+  C.renderer.info = { render: { frame: 0 } };
+  C.camera = { position: { x: 0, z: 0 } };
+  ctx.performance.now = () => ms;
+  run("src/core/texfree.js");
+  const props = C.renderer.properties;
+  const pixels = new Uint8Array(1024 * 1024 * 4);
+  const maps = Array.from({ length: 13 }, (_, i) => {
+    const t = new T.DataTexture(i === 12 ? null : pixels, 1024, 1024);
+    if (i === 11) t._cbzStay = true;
+    props.set(t, { __webglInit: true, __cbzUsed: 0, __version: t.version });
+    ctx.__cbzTexIn(t);
+    t.addEventListener("dispose", () => props.delete(t));
+    return t;
+  });
+  function play(seconds) {
+    for (let i = 0; i < fps * seconds; i++) {
+      ms += 1000 / fps;
+      props.get(maps[10]).__cbzUsed = ++C.renderer.info.render.frame;
+      tick(1 / fps);
+    }
+  }
+  play(5);
+  ms += 90000;
+  play(5);
+  eq(C.cardShelf.stats().out, 0, fps + " fps ignores a 90 second suspension");
+  play(24);
+  eq(C.cardShelf.stats().outMB, 8, fps + " fps reduces 40 MiB of idle textures to 32 MiB");
+  ok(maps.slice(10).every(t => props.has(t)), "active, pinned and GPU-only maps survive");
+  const returned = maps.find(t => !props.has(t));
+  if (returned) {
+    ctx.__cbzTexIn(returned);
+    ctx.__cbzTexIn(returned);
+    eq(C.cardShelf.stats().returnedMB, 4, "multiple uses count one return upload");
+  }
 }
 
 console.log(fails ? `\n${fails} FAIL` : "\ntex-budget-check: all pass");

@@ -2197,22 +2197,26 @@
     return out;
   }
   const _sa = {}, _sb = {}, _va = { x: 0, z: 0 }, _vb = { x: 0, z: 0 };
+  // A collision moves the hull but cannot change its shape. Resolve it once
+  // per solve. Keep positions live and resolve contacts in the original order.
+  const pairShapes = [];
   function boatPairs(dt) {
     if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return;
     const boats = allLiveMarineHulls();
     const n = boats.length;
+    pairShapes.length = n;
     if (n < 2) return;
+    for (let i = 0; i < n; i++) {
+      const b = boats[i];
+      pairShapes[i] = b && b.pos && b.group ? shapeOf(b) : null;
+    }
     const nowS = (CBZ.now != null ? CBZ.now * 0.001 : performance.now() * 0.001);
     for (let i = 0; i < n; i++) {
-      const A = boats[i];
-      if (!A || !A.pos || !A.group) continue;
-      const SA = shapeOf(A);
+      const A = boats[i], SA = pairShapes[i];
       if (!SA) continue;
       let segAReady = false;
       for (let j = i + 1; j < n; j++) {
-        const Bc = boats[j];
-        if (!Bc || !Bc.pos || !Bc.group) continue;
-        const SB = shapeOf(Bc);
+        const Bc = boats[j], SB = pairShapes[j];
         if (!SB) continue;
         const dx = A.pos.x - Bc.pos.x, dz = A.pos.z - Bc.pos.z, rr = SA.R + SB.R;
         if (dx * dx + dz * dz > rr * rr) continue;

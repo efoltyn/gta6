@@ -1015,7 +1015,11 @@
     if (q === null) return false;
     if (q === undefined) {
       if (!mayStand(o, g)) { o._cbzSt = null; return false; }
-      const A = g.attributes, lazy = asleep(A.position) || asleep(A.normal) || asleep(g.index) || o.material.vertexColors && asleep(A.color), R = { o: o, g: g, cut: g._cbzCut, lazy: lazy, tries: 0, p: lazy ? null : held(A.position), n: lazy ? null : held(A.normal), c: !lazy && o.material.vertexColors && A.color ? held(A.color) : null, x: !lazy && g.index ? held(g.index) : null, wait: true, calm: o.matrixAutoUpdate ? V.frame + CALM : 0, W: o.matrixAutoUpdate ? o.matrixWorld.elements.slice() : null };
+      // A 120-frame wait leaves hundreds of building fittings unbatched
+      // through the first turn on a slow phone. Still check the matrix on
+      // every use, including after packing, so moving parts draw normally.
+      const calmFrames = o.parent.userData?.bld && CBZ.deviceClass === "phone" ? 3 : CALM;
+      const A = g.attributes, lazy = asleep(A.position) || asleep(A.normal) || asleep(g.index) || o.material.vertexColors && asleep(A.color), R = { o: o, g: g, cut: g._cbzCut, lazy: lazy, tries: 0, p: lazy ? null : held(A.position), n: lazy ? null : held(A.normal), c: !lazy && o.material.vertexColors && A.color ? held(A.color) : null, x: !lazy && g.index ? held(g.index) : null, wait: true, calm: o.matrixAutoUpdate ? V.frame + calmFrames : 0, W: o.matrixAutoUpdate ? o.matrixWorld.elements.slice() : null };
       if (!lazy && (!R.p || !R.n || g.index && !R.x || o.material.vertexColors && !R.c)) { o._cbzSt = { again: V.frame + 1800 }; return false; }      // (the card alone has it: later, perhaps)
       o._cbzSt = R; PG.wait.push(R); return false;
     }
