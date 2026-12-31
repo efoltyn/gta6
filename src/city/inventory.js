@@ -335,9 +335,15 @@
     const y = (typeof d.y === "number" && isFinite(d.y)) ? d.y
       : (d.body && d.body.pos && isFinite(d.body.pos.y) ? d.body.pos.y : floorY(d.x, d.z));
     if (old.parent) old.parent.remove(old);
-    if (old.geometry && old.geometry.dispose && !old.geometry._shared) old.geometry.dispose();
-    if (old.material && old.material.dispose && !old.material._shared) old.material.dispose();
-    const prop = makeWeapon(CBZ.cityGunIdOf?.(d.weapon) || CBZ.weaponIdFromName?.(d.weapon) || d.weapon || "Pistol");
+    const id = CBZ.cityGunIdOf?.(d.weapon) || CBZ.weaponIdFromName?.(d.weapon) || d.weapon || "Pistol";
+    // (peds.js laid the registry's own model there already: that one, not a second of the same)
+    let prop = old;
+    if (old.userData.itemAsset) { old.userData.weaponId = String(id); old.userData._assetSeated = true; }
+    else {
+      if (old.geometry && old.geometry.dispose && !old.geometry._shared) old.geometry.dispose();
+      if (old.material && old.material.dispose && !old.material._shared) old.material.dispose();
+      prop = makeWeapon(id);
+    }
     prop.userData.transient = true; prop.userData._invPhysicalDrop = true;
     const physicalGun = !!(CBZ.weaponPhysics && CBZ.weaponPhysics.drop &&
       (!CBZ.CONFIG || CBZ.CONFIG.WEAPON_GROUND_PHYSICS !== false));
