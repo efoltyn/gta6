@@ -58,68 +58,79 @@
      an array of them, 200k cell references, with cell keys past the small-
      integer range (ix * 1048576 is a boxed double per key). Every question
      it answers is a rectangle test, so the records are columns now:
-       R     Float64Array, 6 per id: minX maxX minZ maxZ minY maxY
+       R     Float32Array, 6 per id: minX maxX minZ maxZ minY maxY
              (a missing Y bound is stored as -/+Infinity: overlaps() did
              exactly that default, so the test is the same arithmetic)
-       FL    Uint8Array per id: stackable, has minY, has maxY, live
-       ZN    Uint16Array per id: zone, an index into a small string table
-       EXTRA Map id -> { ref, id, kind, source } only for the few that carry
-             any of those (worldLayout features, tools)
-     and the hash is a Map from a small-integer cell key to the head of a
-     linked list in two Int32Arrays (cell entry -> next entry, -> id).
-     A dropped id is reused (free list). reserve() returns the id; snapshot()
-     still hands tools the same plain rectangles. */
-  var R = new Float32Array(6 * 1024), FL = new Uint8Array(1024), ZN = new Uint16Array(1024), cap = 1024, top = 0, liveN = 0;
+       FL    Uint8Array per id: stackable, has minY, has maxY, live, big
+       ZN KN SN  Uint16Array per id: zone, kind, source, indices into one
+             small table of strings
+       EXTRA Map id -> { ref, id } only for the few that carry either
+     and the hash is a table of integers (open addressing: HK the cell key, HE
+     the first entry of its list) over a linked list in two Int32Arrays (cell
+     entry -> next entry, -> id). A Map from numbers to numbers was 4 MB in
+     Safari for the same cells. What covers more than BIG cells (a mountain:
+     7,569 of them) is in no cell at all but in a short list everyone looks
+     through. A dropped id is reused (free list). reserve() returns the id;
+     snapshot() still hands tools the same plain rectangles. */
+  var R = new Float32Array(6 * 1024), FL = new Uint8Array(1024), ZN = new Uint16Array(1024), KN = new Uint16Array(1024), SN = new Uint16Array(1024), cap = 1024, top = 0, liveN = 0;
   var freeIds = [];
   var EXTRA = new Map();
-  var zones = [null], zoneIx = new Map();
+  var words = [null], wordIx = new Map();
   var NX = new Int32Array(4096), NI = new Int32Array(4096), ncap = 4096, ntop = 0, nfree = -1;
-  var hash = new Map();                          // cell key -> first entry (index into NX/NI)
+  var UNUSED = -2, BIG = 200;                    // (HE: -1 is a cell whose list is empty again)
+  var HK, HE, hmask, hused, bigs = [];
   var gen = 0;                                   // bumped by reset (the stream hook's marks)
   var order = [];                                // ids in reservation order (snapshot, stream marks)
   var seededColliders = new WeakSet();
-  // cell key: a small integer for any cell within 65 km of the origin (both
-  // halves 14 bits), a string beyond (never a boxed double)
-  function ck(ix, iz) {
-    return (ix >= -8192 && ix < 8192 && iz >= -8192 && iz < 8192) ? ((ix + 8192) << 14) | (iz + 8192) : ix + "," + iz;
+  function table(n) { HK = new Int32Array(n); HE = new Int32Array(n).fill(UNUSED); hmask = n - 1; hused = 0; }
+  table(4096);
+  // 16 bits each way: past 262 km from the middle two cells share a list, and the rectangle test tells their rects apart
+  function ck(ix, iz) { return (ix << 16) | (iz & 0xffff); }
+  function slot(key) {
+    var h = Math.imul(key ^ (key >>> 15), 0x9e3779b1); h = (h ^ (h >>> 15)) & hmask;
+    while (HE[h] !== UNUSED && HK[h] !== key) h = (h + 1) & hmask;
+    return h;
+  }
+  function rehash() {
+    var k = HK, e = HE, n = 0;
+    for (var i = 0; i < e.length; i++) if (e[i] >= 0) n++;
+    var size = 4096; while (n * 2 > size) size *= 2;
+    table(size);
+    for (var j = 0; j < e.length; j++) if (e[j] >= 0) { var h = slot(k[j]); HK[h] = k[j]; HE[h] = e[j]; hused++; }
   }
   function ci(v) { return Math.floor(v / CELL); }
-  function zoneOf(z) {
-    if (z == null) return 0;
-    var k = zoneIx.get(z);
-    if (k === undefined) { k = zones.length; zones.push(z); zoneIx.set(z, k); }
+  function wordOf(z) {
+    if (!z) return 0;
+    var k = wordIx.get(z);
+    if (k === undefined) { k = words.length; words.push(z); wordIx.set(z, k); }
     return k;
   }
-  function growIds() {
-    var c = cap * 2, r2 = new Float32Array(6 * c), f2 = new Uint8Array(c), z2 = new Uint16Array(c);
-    r2.set(R); f2.set(FL); z2.set(ZN);
-    R = r2; FL = f2; ZN = z2; cap = c;
-  }
+  function longer(a, n) { var b = new a.constructor(n); b.set(a); return b; }
+  function growIds() { cap *= 2; R = longer(R, 6 * cap); FL = longer(FL, cap); ZN = longer(ZN, cap); KN = longer(KN, cap); SN = longer(SN, cap); }
   function newEntry() {
     if (nfree >= 0) { var e = nfree; nfree = NX[e]; return e; }
-    if (ntop >= ncap) {
-      var c = ncap * 2, a = new Int32Array(c), b = new Int32Array(c);
-      a.set(NX); b.set(NI); NX = a; NI = b; ncap = c;
-    }
+    if (ntop >= ncap) { ncap *= 2; NX = longer(NX, ncap); NI = longer(NI, ncap); }
     return ntop++;
   }
   function link(id) {
     var o = id * 6, x0 = ci(R[o]), x1 = ci(R[o + 1]), z0 = ci(R[o + 2]), z1 = ci(R[o + 3]);
+    if ((x1 - x0 + 1) * (z1 - z0 + 1) > BIG) { FL[id] |= 16; bigs.push(id); return; }
     for (var ix = x0; ix <= x1; ix++) for (var iz = z0; iz <= z1; iz++) {
-      var key = ck(ix, iz), h = hash.get(key), e = newEntry();
-      NI[e] = id; NX[e] = h === undefined ? -1 : h;
-      hash.set(key, e);
+      var key = ck(ix, iz), h = slot(key), e = newEntry();
+      if (HE[h] === UNUSED) { HK[h] = key; HE[h] = -1; hused++; }
+      NI[e] = id; NX[e] = HE[h]; HE[h] = e;
+      if (hused > hmask * 0.8) rehash();
     }
   }
   function unlink(id) {
+    if (FL[id] & 16) { bigs.splice(bigs.indexOf(id), 1); return; }
     var o = id * 6, x0 = ci(R[o]), x1 = ci(R[o + 1]), z0 = ci(R[o + 2]), z1 = ci(R[o + 3]);
     for (var ix = x0; ix <= x1; ix++) for (var iz = z0; iz <= z1; iz++) {
-      var key = ck(ix, iz), e = hash.get(key), prev = -1;
-      while (e !== undefined && e >= 0) {
+      var h = slot(ck(ix, iz)), e = HE[h], prev = -1;
+      while (e >= 0) {
         var nx = NX[e];
         if (NI[e] === id) {
-          if (prev < 0) { if (nx < 0) hash.delete(key); else hash.set(key, nx); }
-          else NX[prev] = nx;
+          if (prev < 0) HE[h] = nx; else NX[prev] = nx;
           NX[e] = nfree; nfree = e;
         } else prev = e;
         e = nx;
@@ -134,9 +145,8 @@
     R[o + 4] = rect.minY != null ? rect.minY : -Infinity;
     R[o + 5] = rect.maxY != null ? rect.maxY : Infinity;
     FL[id] = 8 | (rect.stackable ? 1 : 0) | (rect.minY != null ? 2 : 0) | (rect.maxY != null ? 4 : 0);
-    ZN[id] = zoneOf(rect.zone || null);
-    if (rect.ref || rect.id || rect.kind || rect.source)
-      EXTRA.set(id, { ref: rect.ref || null, id: rect.id || null, kind: rect.kind || null, source: rect.source || null });
+    ZN[id] = wordOf(rect.zone); KN[id] = wordOf(rect.kind); SN[id] = wordOf(rect.source);
+    if (rect.ref || rect.id) EXTRA.set(id, { ref: rect.ref || null, id: rect.id || null });
     order.push(id);
     liveN++;
     link(id);
@@ -148,8 +158,8 @@
     return {
       minX: R[o], maxX: R[o + 1], minZ: R[o + 2], maxZ: R[o + 3],
       minY: f & 2 ? R[o + 4] : undefined, maxY: f & 4 ? R[o + 5] : undefined,
-      stackable: !!(f & 1), zone: zones[ZN[id]],
-      ref: x ? x.ref : null, id: x ? x.id : null, kind: x ? x.kind : null, source: x ? x.source : null
+      stackable: !!(f & 1), zone: words[ZN[id]],
+      ref: x ? x.ref : null, id: x ? x.id : null, kind: words[KN[id]], source: words[SN[id]]
     };
   }
   P.rectOf = rectOf;
@@ -175,7 +185,7 @@
   });
 
   P.reset = function () {
-    hash = new Map();
+    table(4096); bigs = [];
     top = 0; liveN = 0; freeIds = []; EXTRA = new Map(); order = []; gen++;
     ntop = 0; nfree = -1;
     seededColliders = new WeakSet();
@@ -188,27 +198,19 @@
   // opts.but: a kind of footprint that does not count for the one who asks
   P.isFree = function (rect, opts) {
     var stackable = !!rect.stackable;
-    var but = (opts && opts.but) || null;
-    var zoneOnly = !!(opts && opts.zoneOnly);
-    var rz = rect.zone || null;
-    var zone = rz != null ? zoneIx.get(rz) : 0;
-    if (zone === undefined) zone = -1;           // a zone nobody reserved: no same-zone rect exists
+    var but = opts && opts.but ? wordIx.get(opts.but) || -1 : -1;
+    var zone = opts && opts.zoneOnly && rect.zone ? wordIx.get(rect.zone) || -1 : 0;      // 0: every zone counts; -1: one nobody reserved
     var aMinX = rect.minX, aMaxX = rect.maxX, aMinZ = rect.minZ, aMaxZ = rect.maxZ;
     var aMinY = rect.minY != null ? rect.minY : -Infinity, aMaxY = rect.maxY != null ? rect.maxY : Infinity;
-    var x0 = ci(aMinX), x1 = ci(aMaxX), z0 = ci(aMinZ), z1 = ci(aMaxZ);
-    for (var ix = x0; ix <= x1; ix++) for (var iz = z0; iz <= z1; iz++) {
-      var e = hash.get(ck(ix, iz));
-      while (e !== undefined && e >= 0) {
-        var id = NI[e]; e = NX[e];
-        var f = FL[id];
-        if (stackable && (f & 1)) continue;
-        if (zoneOnly && rz != null && ZN[id] !== 0 && ZN[id] !== zone) continue;
-        var o = id * 6;
-        if (aMinX < R[o + 1] && aMaxX > R[o] && aMinZ < R[o + 3] && aMaxZ > R[o + 2] &&
-            aMinY < R[o + 5] && aMaxY > R[o + 4] &&
-            !(but && EXTRA.has(id) && EXTRA.get(id).kind === but)) return false;   // CONFLICT
-      }
+    function clash(id) {
+      if (stackable && (FL[id] & 1) || zone !== 0 && ZN[id] !== 0 && ZN[id] !== zone || KN[id] === but) return false;
+      var o = id * 6;
+      return aMinX < R[o + 1] && aMaxX > R[o] && aMinZ < R[o + 3] && aMaxZ > R[o + 2] && aMinY < R[o + 5] && aMaxY > R[o + 4];
     }
+    for (var i = 0; i < bigs.length; i++) if (clash(bigs[i])) return false;
+    var x0 = ci(aMinX), x1 = ci(aMaxX), z0 = ci(aMinZ), z1 = ci(aMaxZ);
+    for (var ix = x0; ix <= x1; ix++) for (var iz = z0; iz <= z1; iz++)
+      for (var e = HE[slot(ck(ix, iz))]; e >= 0; e = NX[e]) if (clash(NI[e])) return false;
     return true;
   };
 
@@ -228,7 +230,7 @@
       };
     });
   };
-  P.stats = function () { return { live: liveN, ids: top, cap: cap, cellEntries: ntop, cells: hash.size, MB: +(((R.byteLength + FL.byteLength + ZN.byteLength + NX.byteLength + NI.byteLength) / 1048576)).toFixed(1) }; };
+  P.stats = function () { return { live: liveN, ids: top, cap: cap, cellEntries: ntop, cells: hused, big: bigs.length, MB: +(((R.byteLength + FL.byteLength + 3 * ZN.byteLength + NX.byteLength + NI.byteLength + HK.byteLength + HE.byteLength) / 1048576)).toFixed(1) }; };
 
   /* ---- seedFromColliders --------------------------------------
      Reserve the current static colliders so a later-built town dodges the
