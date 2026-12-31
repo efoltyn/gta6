@@ -43,7 +43,7 @@ CBZ.always.push({ order: 99990, fn() {
 } }); return 1;`;
 const FOOT = (i) => `CBZ.seatExit?.(); if (CBZ.player.driving) CBZ.cityExitVehicle?.();
 const P = CBZ.player, L = window.__lag, K = CBZ.keys, N = CBZ.net; await new Promise((r) => setTimeout(r, 900)); P.pos.set(773 + ${i ? 7 : -7}, CBZ.floorAt(773, -769) || .1, -769); CBZ.cityGiveWeapon("Rifle"); clearTimeout(L.a); clearTimeout(L.b); L.act = 1;
-L.keep = () => { P.maxHp = P.hp = 1e5; P.dead = false; P._death = null; P.ko = 0; CBZ.game.wanted = 0; CBZ.game.cityHolstered = false; CBZ.game._copStow = null; for (let k = 0; k < CBZ.fps.rounds.length; k++) CBZ.fps.rounds[k] = 30; if (!L.act) return;
+L.keep = () => { P.maxHp = P.hp = 6e4; P.dead = false; P._death = null; P.ko = 0; CBZ.game.wanted = 0; CBZ.game.cityHolstered = false; CBZ.game._copStow = null; for (let k = 0; k < CBZ.fps.rounds.length; k++) CBZ.fps.rounds[k] = 30; if (!L.act) return;
   const R = CBZ.netRemoteActor(L.him), at = R && R.at, c = CBZ.camera.position; if (at && !P.driving) { const dx = at.x - c.x, dy = at.y + 1.15 - c.y, dz = at.z - c.z; CBZ.cam.yaw = Math.atan2(-dx, -dz); CBZ.cam.pitch = -Math.atan2(dy, Math.hypot(dx, dz)); } };
 if (!L.kept) { L.kept = 1; CBZ.updaters.unshift({ order: -99, fn: () => L.keep && L.keep() }); }
 const go = () => { for (const k of ["w","a","s","d","shift"]) K[k] = false; if (!L.act) return; const off = P.pos.z + 769, u = Math.random(); if (Math.abs(off) > 6) K[(off > 0) === ${i ? "false" : "true"} ? "a" : "d"] = true; else if (u < .4) K.a = true; else if (u < .8) K.d = true; if (Math.random() < .4) K.shift = true; L.a = setTimeout(go, 350 + Math.random() * 900); };

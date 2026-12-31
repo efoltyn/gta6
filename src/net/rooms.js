@@ -1562,17 +1562,21 @@
     const send = function (L, d) { try { L.q.send(d); return true; } catch (_) { return false; } };
     const pass = function (from, data) {
       if (!from.id || lines.size > 4) return null;
-      let bytes = null, said = null;
-      if (typeof data === "string") { if (!data.startsWith("!p") || data.length > 900) return null; data = "^" + from.id + data; }
-      else {
+      let bytes = null, said = null, n = -1;
+      if (typeof data !== "string") {
         bytes = new Uint8Array(data);
         if (bytes.length < 26 || bytes.length > 1060 || bytes[0] < 2 || bytes[0] > 50) return null;
-        const n = new DataView(data).getUint32(4);
-        if (n <= from.n && n > from.n - 5000) return null;
-        from.n = n; bytes = bytes.slice(); bytes[2] = from.id >> 8; bytes[3] = from.id; said = [];
-      }
+        n = new DataView(data).getUint32(4); bytes = bytes.slice(); bytes[2] = from.id >> 8; bytes[3] = from.id;
+      } else if (data.length > 900) return null;
+      else if (data.startsWith("!p")) data = "^" + from.id + data;
+      else if (data.startsWith('{"t":"state"')) {              // (what the short form has no room for: a shield, a snowboard)
+        let m; try { m = JSON.parse(data); } catch (_) { return null; }
+        if (m.t !== "state" || !Number.isFinite(m.n)) return null;
+        n = m.n; m.id = from.id; data = JSON.stringify(m);
+      } else return null;
+      if (n >= 0) { if (n <= from.n && n > from.n - 5000) return null; from.n = n; said = []; }
       for (const [k, L] of lines) {
-        if (L === from || !L.id || L.q.readyState !== "open" || L.q.bufferedAmount > 1600 || (bytes ? !L.states || (bytes[1] & 96) && !L.rides : !L.words)) continue;
+        if (L === from || !L.id || L.q.readyState !== "open" || L.q.bufferedAmount > 1600 || (bytes ? !L.states || (bytes[1] & 96) && !L.rides : !said && !L.words)) continue;
         if (send(L, bytes || data) && said) said.push(k);
       }
       return said;
@@ -1792,7 +1796,7 @@
         }
         const urgent = duels && data && !isWorld && data.length <= 255 &&
           G.CBZ.net?.tune?.duelBytes !== false && hurt(data);
-        if (!urgent && said && data && !isWorld && said.includes(q.k)) return true;
+        if (!urgent && said && (data || s.startsWith('{"t":"state"')) && !isWorld && said.includes(q.k)) return true;
         if (!urgent && batch && groups && data && data.length <= 255 && !isWorld &&
             G.CBZ.net?.tune?.stateGroup !== false && queueState(data, batch)) return true;
         q.send(data || s);
