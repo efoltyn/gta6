@@ -939,7 +939,7 @@
            it the streets, the rooms and the people of a second came at once, five hundred buffers a picture, in eleven pictures
            of a tenth of a second and more, and he watched that (looks/r162, 0 to 1.2 s). Those steps are made here: till three
            of them run are cheap or as cheap as this device gets, two seconds at the most. Then the driver is asked once more. */
-        if (g.state === "playing" && (CBZ.isMobileDevice || city) && settle >= 0) {
+        if (g.state === "playing" && (CBZ.isMobileDevice || city || room) && settle >= 0) {
           if (CBZ.cardStill || !settle) { step("boot:look"); CBZ.cardStill = false; settle = t; sn = 0; last8.length = 0; cheap = 0; requestAnimationFrame(tick); return; }
           if (++sn < (CBZ.isMobileDevice ? 6 : 4) || !(cheap >= 3 && Math.max.apply(null, last8.slice(-3)) < 45 || sn >= 5 && calm) && t - settle < 2000) { requestAnimationFrame(tick); return; }
           settle = -1; requestAnimationFrame(tick); return;
