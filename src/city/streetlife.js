@@ -128,6 +128,11 @@
     }
   }
   function eyeD(x, z) { let m = 1e18; for (let i = 0; i < EYES.length; i++) { const a = x - EYES[i].x, b = z - EYES[i].z, d = a * a + b * b; if (d < m) m = d; } return Math.sqrt(m); }
+  /* EACH PLACE FILLS UP BY ITSELF. With one count for the whole room, whoever went off alone got his share of what was
+     missing and the full street he had left got the rest: nobody where he stood, and too many round the host. Of every eye:
+     the pavement nearest to it (weight) and who is on it. */
+  const eyeW = [], eyeN = [];
+  function eyeOf(x, z) { let k = 0, m = 1e18; for (let i = 0; i < EYES.length; i++) { const a = x - EYES[i].x, b = z - EYES[i].z, d = a * a + b * b; if (d < m) { m = d; k = i; } } return k; }
   const BUD = Object.assign({}, BUDGETS[DEVICE] || BUDGETS.desktop);
   if (CFG.STREET_ROWS > 0) BUD.rows = CFG.STREET_ROWS | 0;
   if (CFG.STREET_RADIUS > 0) BUD.radius = +CFG.STREET_RADIUS;
@@ -1104,7 +1109,7 @@
           const w = site.edens[e] * site.elen[e] * fall;
           if (!(w > 0)) continue;
           if (act.e.length >= act.cum.length) { const c2 = new Float64Array(act.cum.length * 2); c2.set(act.cum); act.cum = c2; }
-          tot += w;
+          tot += w; if (EYES.length > 1) eyeW[eyeOf(mx, mz)] += w;
           act.cum[act.e.length] = tot;
           act.e.push(e); act.s.push(si);
         }
@@ -1466,16 +1471,22 @@
 
   function spawnTick(initial, thin) {
     if (!act.n) return;
+    const many = EYES.length > 1 && act.total > 0, due = function (i) { return target * eyeW[i] / act.total; };
+    let want = target - liveRows;
+    if (many && !initial) { want = 0; for (let i = 0; i < EYES.length; i++) { const d = due(i); want += Math.max(0, d - eyeN[i]); if (eyeN[i] < d * 0.45) thin = true; } }
     let budget = initial ? 4000 : thin ? 40 : 8, guard = initial ? 6000 : thin ? 200 : 40;
-    while (liveRows < target && budget > 0 && guard-- > 0) {
+    for (let draws = guard * 8; want > 0 && budget > 0 && guard > 0 && draws-- > 0;) {
       const k = sampleEdge(); if (k < 0) break;
       const si = act.s[k], e = act.e[k];
       const site = SITES[si], ring = site.rings[site.ering[e]];
+      const at = many ? eyeOf((site.nx[site.ea[e]] + site.nx[site.eb[e]]) / 2, (site.nz[site.ea[e]] + site.nz[site.eb[e]]) / 2) : 0;
+      if (many && !initial && eyeN[at] >= due(at)) continue;
+      guard--;
       // the share of people standing: busier in the evening and round night spots
       const pStand = 0.18 + (inH(HOUR, 19, 2) ? 0.1 * (1 + ring.mix.n) : 0) + (inH(HOUR, 11.5, 14) ? 0.06 : 0);
       let n = rnd() < pStand ? spawnStander(si, e, initial) : spawnWalker(si, e, initial);
       if (!n && !initial && rnd() < 0.3) n = spawnFromDoor(si);
-      if (n) { liveRows += n; budget--; }
+      if (n) { liveRows += n; want -= n; if (many) eyeN[at] += n; budget--; }
     }
   }
 
@@ -2958,6 +2969,7 @@
     const popGap = (spawnedOnce && target > 0 && liveRows >= target * 0.9) ? 1.0 : 0.5;
     if (!didMaint && popT > popGap && !(spawnedOnce && didSite)) {
       popT = 0; didMaint = true;
+      eyeW.length = eyeN.length = 0; for (let i = 0; i < EYES.length; i++) eyeW.push(0), eyeN.push(0);
       refreshActive();
       let n = 0, st = 0; _off.length = 0;
       for (let g = 0; g < gHi; g++) {
@@ -2968,6 +2980,7 @@
         // you are watching walks on until R + 120, where it is a few pixels
         if (d > R + 25 && (d > R + 120 || hidden(gX[g], gZ[g]))) { removeGroup(g); continue; }
         n += gN[g]; if (gMode[g] === MODE.STAND) st += gN[g];
+        if (EYES.length > 1) eyeN[eyeOf(gX[g], gZ[g])] += gN[g];
         // (the hour has come for one of them: not at the next corner he happens to be going to)
         if (gMode[g] === MODE.WALK && !SHELTER && ((g + (CLOCK * 2 | 0)) & 3) === 0 && !toOwn(g)) goHome(g);
         if (d > 45) { _off.push(g); gFar[g] = d; }
