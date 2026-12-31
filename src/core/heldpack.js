@@ -146,6 +146,7 @@
   // same backup, never the same mutable array when opened. A hit must match
   // every byte. The small direct-mapped index owns no geometry.
   const shared = [];
+  S.cold = S.coldBytes = 0;
   S.preparedBytes = S.bufferCount = S.geometryBytes = S.bufferBytes = S.bufferPeak = S.reusedBytes = S.sentBytes = S.stageBytes = 0;
   function intern(p) {
     const n = p.length;
@@ -295,7 +296,10 @@
   const THING = 1150;                  // bytes a scene object takes with its record (three's own object, weighed), before its arrays
   let turn = 0, sum = null, played = 0;                      // (played: frames of play so far)
   const FRAME_B = function () { const c = CBZ.renderer && CBZ.renderer.domElement; return c ? c.width * c.height * 36 : 0; };      // (the picture itself: colour and depth, four times over, and once to show)
-  function count(h) {                  // an array, once a turn
+  function count(h, live) {            // an array, once a turn
+    // A parked mesh can share an attribute with a live one. Record every
+    // live use, including hidden rigs and houses behind the camera.
+    if (live && h._cbzOn) h._cbzOn.liveTurn = turn;
     if (h._cbzTurn === turn) return; h._cbzTurn = turn;
     const Q = h._cbzQ, d = h._cbzGO || h._cbzHeld || h._cbzPkIndex ? null : Object.getOwnPropertyDescriptor(h, "array");
     const a = h._cbzPkIndex && !h._cbzHeld ? h._cbzPkArr : d ? d.value : h._cbzArr;
@@ -403,8 +407,8 @@
           const e = o.matrixWorld.elements, v = CBZ.camera.position, dx = e[12] - v.x, dz = e[14] - v.z;
           if (dx*dx + dz*dz < 150*150 && CBZ.drawPack.soon(o)) S.fixtures = (S.fixtures || 0) + 1;
         }
-        for (const k in g.attributes) { const a = g.attributes[k]; if (a && !a.isInterleavedBufferAttribute) count(a); }
-        if (g.index) count(g.index);
+        for (const k in g.attributes) { const a = g.attributes[k]; if (a && !a.isInterleavedBufferAttribute) count(a, unseen0 !== 2); }
+        if (g.index) count(g.index, unseen0 !== 2);
         if (slim || !(o.userData && o.userData.dynamic)) lookGeo(g, dark || farOff(o, g), rest);
         if (o.isInstancedMesh) { const m = o.instanceMatrix, c = o.instanceColor; if (m) { count(m); if (plain(m) || m._cbzCalm) look(m, "array", 16, dark, rest); } if (c) { count(c); if (plain(c)) look(c, "array", c.itemSize, dark, rest); } }
       }
@@ -575,6 +579,18 @@
      the same street (weighed 22 Dec). tools/three/build.mjs hands every buffer in here
      when it is made and when it goes, with the frame it was last drawn in. */
   const CARD = self.__cbzCard, list = []; let cardB = 0, at = 0;
+  // Three stamps a buffer with the frame of its last use. Keep a short
+  // history of active play so a five-second wait at 10 fps still lasts
+  // five seconds. Only the first 900 frames need an earlier eligibility
+  // check. The original policy handles older entries and single copies.
+  const playAt = new Float64Array(1024);
+  let playMS = 0, lastPlay = -1;
+  function stamp(active) {
+    const ms = performance.now();
+    if (active && lastPlay >= 0 && ms >= lastPlay && ms - lastPlay < 1000) playMS += ms - lastPlay;
+    lastPlay = active ? ms : -1;
+    playAt[CARD.t & 1023] = playMS;
+  }
   /* WHAT LOST ITS CORNERS, by name: { "position of batch-inert < downtown-quayside": times it was
      left out of a picture }. Said once on the console. The picture is drawn all the same
      (tools/three/build.mjs), but a thing in this list is a bug: somebody let go of the only copy. */
@@ -616,7 +632,7 @@
     console.error("[lost corners] " + n);
   };
   if (CARD && CBZ.isMobileDevice) {
-    CARD.put = function (d, a) { d.a = a; d.g = CARD.g; d.o = CARD.o; a._cbzOn = d; list.push(d); cardB += d.size; S.bufferCount++; S.bufferBytes += d.size; S.bufferPeak = Math.max(S.bufferPeak, cardB); };
+    CARD.put = function (d, a) { d.a = a; d.g = CARD.g; d.o = CARD.o; d.liveTurn = turn; a._cbzOn = d; list.push(d); cardB += d.size; S.bufferCount++; S.bufferBytes += d.size; S.bufferPeak = Math.max(S.bufferPeak, cardB); };
     CARD.take = function (d, a) { cardB -= d.size; if (a._cbzOn === d) a._cbzOn = null; d.a = d.g = d.o = null; };
   }
   // may it go: it stands nowhere any more (10 s), it is hidden or waits on a shelf (15 s), or, when memory is short, it is behind you (30 s)
@@ -660,9 +676,42 @@
     const index = g.index && g.index._cbzOn;
     if (index && now - index.at < delay) return false;
     for (const k in g.attributes) { const n = g.attributes[k]._cbzOn; if (n && now - n.at < delay) return false; }      // (corners it shares with one that is drawn)
+    return retire(g, K, twice);
+  }
+  function retire(g, K, twice) {
     if (CBZ.drawPack && CBZ.drawPack.let) CBZ.drawPack.let(g);
     K.forget(g); flags(g); S.left = (S.left || 0) + 1; if (twice) S.twice = (S.twice || 0) + 1; else if (g._cbzMetV >= turn - 1 && g._cbzMetO && !g._cbzAway) { g._cbzAway = true; behind.push(g); }
     for (const k in g.attributes) if (plain(g.attributes[k])) after(g.attributes[k], true); if (g.index && plain(g.index)) after(g.index, true);      // (whoever keeps it on a shelf of his own keeps it packed)
+    return true;
+  }
+  // Accelerate only cold static buffers. Require a complete walk since
+  // upload without any live owner, even one hidden by scope or layers.
+  // Check every sibling before invalidating the shared vertex bindings.
+  // Never read an array getter, request a readback or dispose an object.
+  function coldAttribute(a, g, cutoff) {
+    if (!plain(a) || a.isInstancedBufferAttribute || a._cbzSheet || a._cbzPack || a._cbzPkIndex) return false;
+    const d = a._cbzOn;
+    if (d && (d.o || d.g !== g || d.liveTurn >= turn - 1 || playAt[d.at & 1023] > cutoff)) return false;
+    if (a._cbzGO || a._cbzHeld) return !!(a._cbzArr?.byteLength || a._cbzZ?.n);
+    return !!Object.getOwnPropertyDescriptor(a, "array")?.value?.byteLength;
+  }
+  function coldCopy(d) {
+    const g = d.g;
+    if (d.liveTurn >= turn - 1 || d.o || !g || !d.k?.forget || g._cbzBack) return false;
+    const parked = g._cbzMet >= turn - 1;
+    const cutoff = playMS - (parked ? (M.tight ? 7000 : 15000) : (M.tight ? 5000 : 10000));
+    if (playAt[d.at & 1023] > cutoff || !g.attributes?.position) return false;
+    let own = g.index === d.a;
+    if (g.index && !coldAttribute(g.index, g, cutoff)) return false;
+    for (const k in g.attributes) {
+      const a = g.attributes[k];
+      if (!coldAttribute(a, g, cutoff)) return false;
+      if (d.a === a) own = true;
+    }
+    if (!own || !CBZ.geoReuploadable?.(g)) return false;
+    const before = cardB;
+    retire(g, d.k, g._cbzStands?.length || g._cbzListed === true);
+    if (cardB < before) { S.cold++; S.coldBytes += before - cardB; }
     return true;
   }
   function sweep(underLoad) {
@@ -675,7 +724,9 @@
       const d = list[at];
       if (!d.a) { list[at] = list[list.length - 1]; list.pop(); continue; }
       at++;
-      const idle = now - d.at; if (idle > delay && leave(d, idle, delay)) off++;
+      const idle = now - d.at;
+      if ((idle > delay && leave(d, idle, delay)) ||
+          (lastPlay >= 0 && idle > 0 && idle < 900 && coldCopy(d))) off++;
     }
   }
   /* BEFORE HE HAS TURNED ALL THE WAY. What left the card though it stands is sent again when the eye has come within forty degrees
@@ -773,7 +824,10 @@
   let waited = 0;
   function frame(dt) {
     if (!on()) return;
-    if (CARD) CARD.t = tick();
+    if (CARD) {
+      CARD.t = tick();
+      stamp(CBZ.game?.state === "playing" && !CBZ.cardUp && !CBZ.loopHold && !document.hidden);
+    }
     for (let i = 0; i < was.length; i++) was[i]._cbzWas = null; was.length = 0;
     const play = !!CBZ.game && CBZ.game.state === "playing"; if (back.length) takeBack(); if (!play && !fresh.length && !job) return;
     const t0 = performance.now(), late = (dt > 0.045 || (CBZ.stepLoad && CBZ.stepLoad() > 0)) && M.tight < 2 && !CBZ.cardUp;      // (packing can wait for a quieter moment: core/loop.js stepLoad)

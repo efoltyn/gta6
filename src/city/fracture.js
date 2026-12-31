@@ -134,6 +134,11 @@
     return carveNow(job, !!opts.quiet);
   }
 
+  // Camera culling, hidden batches and the scope pass never change a wall's existence.
+  function structureGone(lot, b) {
+    return !!(lot?.demolished || b._tornDown || b._down || b.group?.userData?._cbzDown || CBZ.isBuildingDown?.(lot, b));
+  }
+
   function isTargetBuildingDown(j) {
     if (!j) return false;
     if (CBZ.collapse && CBZ.collapse.stands && CBZ.collapse.stands(j.x, j.y, j.z)) return false;      // cut, and standing: its pieces take it
@@ -160,7 +165,7 @@
       let p = best.ref.parent;
       while (p && p.name === "cbz-hidden-bin") p = p.parent;
       const b = p && p.userData && p.userData.bld;
-      if (b) return !!((CBZ.isBuildingDown && CBZ.isBuildingDown(null, b)) || (b.group && !b.group.visible));
+      if (b) return structureGone(null, b);
     }
     const lots = (CBZ.structure && CBZ.structure.allLots) ? CBZ.structure.allLots()
       : (CBZ.city && CBZ.city.arena && CBZ.city.arena.lots);
@@ -176,11 +181,11 @@
         const hw = (b.w || lot.w || 10) * 0.5 + pad, hd = (b.d || lot.d || 10) * 0.5 + pad;
         const dx = j.x - ox, dz = j.z - oz;
         if (Math.abs(dx) > hw + hd || Math.abs(dz) > hw + hd) continue;
-        const yaw = b.yaw || (b.group && b.group.rotation ? b.group.rotation.y : 0) || 0;
+        const yaw = b.frameYaw || b.yaw || (b.group && b.group.rotation ? b.group.rotation.y : 0) || 0;
         const lx = yaw ? (dx * Math.cos(yaw) - dz * Math.sin(yaw)) : dx;
         const lz = yaw ? (dx * Math.sin(yaw) + dz * Math.cos(yaw)) : dz;
         if (Math.abs(lx) <= hw && Math.abs(lz) <= hd) {
-          if ((CBZ.isBuildingDown && CBZ.isBuildingDown(lot, b)) || (b.group && !b.group.visible)) return true;
+          if (structureGone(lot, b)) return true;
         }
       }
     }

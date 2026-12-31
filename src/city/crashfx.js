@@ -2188,13 +2188,12 @@
     if (!opts.noDamage) {
       const drop = elevated ? hAbove - 1.2 : 0;   // height above a standing chest
       const gR = elevated ? Math.sqrt(Math.max(0, R * R - drop * drop)) : R;
-      if (gR > 0.4) {
-        const cause = opts.cause ||
-          (opts.ordnance === "nuke" ? "nuclear blast" : "explosion");
-        tS = performance.now();
-        applyBlastDamage(x, z, gR, power, byPlayer, null, null, cause, elevated ? cy - 1.1 : gy, opts);
-        stg("fx.damage", tS);
-      }
+      const cause = opts.cause ||
+        (opts.ordnance === "nuke" ? "nuclear blast" : "explosion");
+      tS = performance.now();
+      if (gR > 0.4) applyBlastDamage(x, z, gR, power, byPlayer, null, null, cause, elevated ? cy - 1.1 : gy, opts, R);
+      else if (!CBZ.game || CBZ.game.mode === "city") blastPlayer(x, z, R, power, cause, opts);
+      stg("fx.damage", tS);
     }
     // The world-state ledger (city/worldstate.js) is the CITY's persistent
     // truth — panic, damage, repair debt, insurance. A rocket fired in the
@@ -2248,7 +2247,57 @@
   const _lvHit = {}, _lvO = { filter: function (c) { return !c.car && !c.ent && !c._street; } };
   const WINCE = [];
   if (CBZ.onUpdate) CBZ.onUpdate(33.2, function (dt) { for (let i = WINCE.length - 1; i >= 0; i--) if ((WINCE[i].t -= dt) <= 0) { const q = WINCE[i]; WINCE.splice(i, 1); try { q.fn(); } catch (e) { console.error(e); } } });
-  function blastLiving(x, z, y, R, LR, power, byPlayer, cause) {
+  // Floors and roofs are walking platforms, separate from rayColliders. Test
+  // the crossing point so a real hole or stairwell still lets a blast through.
+  function blastSlab(x, y, z, dx, dy, dz) {
+    const plats = CBZ.platforms;
+    if (!plats || Math.abs(dy) < 0.5) return false;
+    for (let i = 0; i < plats.length; i++) {
+      const p = plats[i];
+      if (!p || p.ramp || p.surf || p.noCeil) continue;
+      if (dy > 0 && p.top <= y + 0.35) continue;  // grade to the lip of the ground floor
+      const t = (p.top - (p.thick ?? 0.24) * 0.5 - y) / dy;
+      if (!(t > 0 && t < 1)) continue;
+      const px = x + t * dx, pz = z + t * dz;
+      if (px < p.minX || px > p.maxX || pz < p.minZ || pz > p.maxZ) continue;
+      if (p.obb) {
+        const o = p.obb, rx = px - o.cx, rz = pz - o.cz;
+        if (Math.abs(rx * o.ux + rz * o.uz) > o.hl || Math.abs(rx * o.uz - rz * o.ux) > o.hw) continue;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  // The player can be beside the charge even when its street footprint is
+  // empty. Use the original sphere and distance to the standing body, keeping
+  // same-storey damage at the feet, chest or head on the existing curve.
+  function blastPlayer(x, z, R, power, cause, opts) {
+    const P = CBZ.player;
+    if (!P || P.dead || !P.pos) return false;
+    const dx = P.pos.x - x, dz = P.pos.z - z, feet = P.pos.y || 0;
+    const y = opts.y ?? (floorAt(x, z) + 1.1);
+    const d = Math.hypot(dx, dz, Math.max(0, feet - y, y - feet - 1.7));
+    if (d >= R * 2) return false;
+    const nuclear = cause === "nuclear blast", L = CBZ.blastLaw;
+    // A charge that destroys the room defeats cover inside that same radius.
+    const W = chargeOf(opts);
+    if (!nuclear && !(L && L.guts(W) && d <= L.gutR(W))) {
+      const dy = feet + 1.1 - y, len = Math.hypot(dx, dy, dz);
+      if (len > 0.6 && CBZ.rayColliders && CBZ.rayColliders(x, y, z, dx / len, dy / len, dz / len, len - 0.35, _lvHit, _lvO)) return false;
+      if (blastSlab(x, y, z, dx, dy, dz)) return false;
+    }
+    const dmg = CBZ.blastPlayerDamage && !nuclear ? CBZ.blastPlayerDamage(d, R, power)
+      : (d < R ? Math.round(85 * power * (1 - d / (R + 0.01))) : 0);
+    if (dmg > 0 && CBZ.cityHurtPlayer) {
+      const replay = opts.replay;
+      CBZ.cityHurtPlayer(dmg, x, z, nuclear ? "killed by a nuclear blast" : "caught in an explosion", false,
+        opts.by?.pos ? opts.by : null, false, replay ? {kind:"blast",replay,point:{x,y,z}} : {kind:"blast",boom:{x,y,z}});
+    }
+    return true;
+  }
+
+  function blastLiving(x, z, y, R, LR, power, byPlayer, cause, exposed) {
     const B = CBZ.body, R1 = Math.min(R, LR + 6), R2 = Math.min(2 * R, LR + 14), phone = CBZ.deviceClass === "phone";
     if (!B || !B.knockdown || !(R1 > 0)) return;
     y = y == null ? floorAt(x, z) : y;
@@ -2261,14 +2310,14 @@
       // (inside the deadly ring they are dead, or will be: a phone kills them over the next
       // frames, and whoever was thrown here first was thrown again by his own death, twice as far)
       if (!me && d <= (a._mob && CBZ.crowds && CBZ.crowds.lethalR ? Math.min(LR, CBZ.crowds.lethalR(R) * 1.25) : LR)) return;
-      if (d > 0.6 && CBZ.rayColliders && CBZ.rayColliders(x, y + 1.1, z, dx / d, 0, dz / d, d - 0.35, _lvHit, _lvO)) return;
+      if (!me && d > 0.6 && CBZ.rayColliders && CBZ.rayColliders(x, y + 1.1, z, dx / d, 0, dz / d, d - 0.35, _lvHit, _lvO)) return;
       L.push({ a, d, ux: d > 0.05 ? dx / d : 1, uz: d > 0.05 ? dz / d : 0, me, cop });
     };
     for (const p of CBZ.cityPeds || []) see(p);
     for (const c of CBZ.cityCops || []) see(c, false, true);
     for (const m of CBZ.cityMedics || []) see(m);
     const P = CBZ.player, pa = CBZ.city && CBZ.city.playerActor;
-    if (P && pa && !P.dead && !P.driving && !P._aircraft && !P._swim && !P._vehicle) see(pa, true);
+    if (exposed && P && pa && !P.dead && !P.driving && !P._aircraft && !P._swim && !P._vehicle) see(pa, true);
     L.sort(function (p, q) { return p.d - q.d; });
     let thrown = 0;
     const one = function (v, i) {
@@ -2319,7 +2368,7 @@
     };
     for (const p of CBZ.cityPeds || []) wince(p); for (const c of CBZ.cityCops || []) wince(c);
   };
-  function applyBlastDamage(x, z, R, power, byPlayer, force, fling, cause, y, opts) {
+  function applyBlastDamage(x, z, R, power, byPlayer, force, fling, cause, y, opts, playerR) {
     force = force == null ? 9 : force; fling = fling == null ? 6 : fling;
     cause = cause || "explosion";
     if (CBZ.childrenAway) CBZ.childrenAway(x, z, R * 2.5);
@@ -2410,21 +2459,8 @@
         for (let k = syncN; k < vic.length; k++) { const a = vic[k]; if (CBZ.impact.later("dmg.kill", function () { applyVic(a); }) === false) applyVic(a); }
       }
       tD = stg("dmg.kills", tD);
-      const PL = CBZ.player;
-      // the player's law is systems/modecaps.js blastPlayerDamage (one law, every mode)
-      if (PL && !PL.dead) {
-        const dx = PL.pos.x - x, dz = PL.pos.z - z, d = Math.sqrt(dx * dx + dz * dz);
-        // (a nuke's reach is its own field, never the conventional cap)
-        const dmg = CBZ.blastPlayerDamage && cause !== "nuclear blast" ? CBZ.blastPlayerDamage(d, R, power)
-          : (d < R ? Math.round(85 * power * (1 - d / (R + 0.01))) : 0);
-        if (dmg > 0 && CBZ.cityHurtPlayer) {
-          const replay = opts?.replay;
-          CBZ.cityHurtPlayer(dmg, x, z, cause === "nuclear blast" ? "killed by a nuclear blast" : "caught in an explosion", false,
-            // (who threw or fired it, when that is known; where it went off, for the replay)
-            opts?.by?.pos ? opts.by : null, false, replay ? {kind:"blast",replay,point:{x,y:opts.y ?? y,z}} : {kind:"blast",boom:{x,y:opts?.y ?? y,z}});
-        }
-      }
-      if (cause !== "nuclear blast") blastLiving(x, z, y, R, LR, power, byPlayer, cause);
+      const exposed = blastPlayer(x, z, playerR, power, cause, opts);
+      if (cause !== "nuclear blast") blastLiving(x, z, y, R, LR, power, byPlayer, cause, exposed);
     }
 
     // ---- B5: STRUCTURAL BLAST DAMAGE — every player-built piece (systems/
@@ -2574,7 +2610,7 @@
     const cause = opts.cause ||
       (opts.ordnance === "nuke" ? "nuclear blast" : "explosion");
     tS = performance.now();
-    applyBlastDamage(x, z, R, power, byPlayer, 14, 10, cause, undefined, opts);
+    if (!opts.noDamage) applyBlastDamage(x, z, R, power, byPlayer, 14, 10, cause, undefined, opts, R);
     tS = stg("fx.damage", tS);
     // (airstrike/ordnance ride along so the news can tell a bomb from a gas tank)
     // (what is written down of it, the paper and the streets' nerves: the next frame's)

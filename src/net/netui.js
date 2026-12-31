@@ -16,11 +16,11 @@
   // ---- styles ---------------------------------------------------------------
   const css = document.createElement("style");
   css.textContent = [
-    "#netJoin{position:absolute;right:18px;top:18px;z-index:60;width:300px;background:rgba(10,14,24,.92);border:1px solid #2c3a5c;border-radius:14px;padding:14px 16px;color:#dfe7f5;font-family:Fredoka,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.5)}",
+    "#netJoin{position:fixed;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));z-index:160;box-sizing:border-box;max-height:80dvh;overflow:auto;width:min(326px,calc(100vw - 24px));background:rgba(10,14,24,.92);border:1px solid #2c3a5c;border-radius:14px;padding:14px 16px;color:#dfe7f5;font-family:Fredoka,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.5)}",
     "#netJoin h3{margin:0 0 2px;font-size:18px;color:#8fd0ff;letter-spacing:.5px}",
     "#netJoin .motd{font-size:12.5px;color:#aab6cf;margin:0 0 8px;line-height:1.35}",
     "#netJoin .cnt{font-size:12px;color:#7fe0a0;margin-bottom:8px}",
-    "#netJoin input,#netJoin select{width:100%;box-sizing:border-box;background:#101627;border:1px solid #31405f;border-radius:8px;color:#eef;padding:7px 9px;margin:3px 0 8px;font-family:inherit;font-size:14px}",
+    "#netJoin input,#netJoin select{width:100%;box-sizing:border-box;background:#101627;border:1px solid #31405f;border-radius:8px;color:#eef;padding:10px 9px;margin:4px 0 9px;font-family:inherit;font-size:16px;min-width:0}",
     "#netJoin label{font-size:11px;color:#8a96b0;text-transform:uppercase;letter-spacing:.8px}",
     "#netJoin button:not(#netShut){width:100%;background:#2563eb;border:0;border-radius:9px;color:#fff;font-family:inherit;font-weight:600;font-size:16px;padding:9px 0;cursor:pointer}",
     "#netJoin button:not(#netShut):hover{background:#3b76f0}",
@@ -31,6 +31,7 @@
     "#netChatLog div{font-size:13.5px;line-height:1.3;color:#e8eefb;text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.6);opacity:.96;word-wrap:break-word}",
     "#netChatLog .k-me{color:#d6a6ff}#netChatLog .k-do{color:#ffce7a}#netChatLog .k-ooc{color:#9aa6bd}#netChatLog .k-sys{color:#ffe87a}#netChatLog .nm{color:#8fd0ff;font-weight:600}",
     "#netOnline{position:absolute;left:50%;top:max(8px,env(safe-area-inset-top));transform:translateX(-50%);z-index:54;color:#dfe7f5;font-family:Fredoka,sans-serif;font-size:13px;text-shadow:0 1px 2px #000;display:none;align-items:center;gap:10px;white-space:pre}",
+    "#netInvite{pointer-events:auto;touch-action:manipulation;min-height:38px;border:1px solid #ffffff4d;border-radius:11px;padding:0 10px;background:#0e1521d9;color:white;font:600 14px Fredoka,sans-serif;cursor:pointer}#netInvite[hidden]{display:none}#netOnline{font-size:14px;gap:7px}#netJoin button:not(#netShut){min-height:44px}#netCodeRow #netJoinBtn{width:auto;padding-inline:22px}#netCodeRow input{flex:1}",
     "#netTalk{pointer-events:auto;border:0;border-radius:999px;background:rgba(10,14,24,.62);color:#fff;font:600 14px Fredoka,sans-serif;min-width:62px;min-height:34px;padding:0 14px;cursor:pointer;touch-action:manipulation}#netTalk.on{background:#2fae62}",
     "#title #netDoor{color:#fff;border-color:rgba(255,255,255,.4)}",
     "#netShut{position:absolute;right:8px;top:6px;background:none;border:0;color:#aab6cf;font-size:24px;padding:4px 8px;cursor:pointer}#netCodeRow{display:flex;gap:8px;margin-top:8px}#netCodeRow input{margin:0;text-transform:uppercase;letter-spacing:3px}#netCodeRow button{margin:0}#netFound:not(:empty){display:grid;gap:8px;margin-top:8px}",
@@ -46,7 +47,24 @@
   let info = window.CBZ_MP_SERVER && window.CBZ_MP_SERVER.game === "cell-block-z" ? window.CBZ_MP_SERVER : null;
   const nearby = (function () { try { return !!window.webkit.messageHandlers.near; } catch (e) { return false; } })();
   const KIND = info ? "server" : nearby ? "near" : "room";
-  let code = "", open = false, finding = false;
+  // Leave joining to the recipient. Only the world seed and a four-character
+  // code travel in an invitation. Keep the code out of HTTP request logs.
+  const validCode = c => /^[A-HJ-NP-Z2-9]{4}$/.test(c);
+  function invitedRoom() {
+    if (KIND !== "room") return "";
+    const c = new URLSearchParams(window.location?.hash?.slice(1)).get("room")?.toUpperCase();
+    return validCode(c) ? c : "";
+  }
+  function inviteLink() {
+    const u = new URL(window.location.href);
+    u.search = "";
+    if (Number.isFinite(CBZ.WORLD_SEED) && CBZ.WORLD_SEED !== 90210)
+      u.searchParams.set("seed", CBZ.WORLD_SEED);
+    u.hash = "room=" + code;
+    return u.href;
+  }
+  const invited = invitedRoom();
+  let code = "", open = !!invited, finding = false;
   const panel = document.createElement("div");
   panel.id = "netJoin";
   panel.style.display = "none";
@@ -64,21 +82,30 @@
     const roles = info && info.roles && info.roles.length ? info.roles : [];
     panel.innerHTML =
       (info ? "<h3>" + esc(info.name) + '</h3><div class="motd">' + esc(info.motd || "") + '</div><div class="cnt">' + count() + "</div>" : '<button id="netShut" type="button" aria-label="Close">×</button>') +
-      "<label>Your name</label>" +
+      '<label for="netName">Your name</label>' +
       '<input id="netName" maxlength="20" autocomplete="off" value="' + esc(namePref(null)) + '">' +
       (roles.length ? '<label>Role</label><select id="netRole">' + roles.map(function (r) { return '<option value="' + esc(r.id) + '">' + esc(r.label || r.id) + "</option>"; }).join("") + "</select>" : "") +
       (info && info.passworded ? '<label>Password</label><input id="netPass" type="password">' : "") +
       (KIND === "server" ? '<button id="netJoinBtn" type="button">Join</button>' :
         '<button id="netHostBtn" type="button">Host</button>' +
-        (KIND === "near" ? '<div id="netFound"></div>' : '<div id="netCodeRow"><input id="netCode" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="Code"><button id="netJoinBtn" type="button">Join</button></div>')) +
+        (KIND === "near" ? '<div id="netFound"></div>' : '<div id="netCodeRow"><input id="netCode" aria-label="Room code" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="Code"><button id="netJoinBtn" type="button">Join</button></div>')) +
       '<div id="netJoinErr"></div>';
+    if (invited && $("#netCode")) {
+      $("#netCode").value = invited;
+      $("#netHostBtn").hidden = true;
+      $("#netCode").addEventListener("input", () => { $("#netHostBtn").hidden = false; });
+    }
     const on = function (q, f) { if ($(q)) $(q).addEventListener("click", f); };
-    on("#netShut", function () { open = false; panelTick(); });
+    on("#netShut", function () {
+      open = false;
+      if ($("#netHostBtn")) $("#netHostBtn").hidden = false;
+      panelTick();
+    });
     on("#netHostBtn", function () { go({ url: KIND + ":host", first: true }); });
     on("#netJoinBtn", function () {
       if (KIND === "server") { go({ first: !info.players }); return; }
       const c = $("#netCode").value.toUpperCase().replace(/[^A-Z2-9]/g, "");
-      if (c.length !== 4) $("#netJoinErr").textContent = "Four letters, from whoever hosts."; else go({ url: "room:" + c });
+      if (!validCode(c)) $("#netJoinErr").textContent = "Enter the host’s four-character code."; else go({ url: "room:" + c });
     });
     for (const i of panel.querySelectorAll("input")) i.addEventListener("keydown", function (e) { e.stopPropagation(); if (e.key === "Enter" && $("#netJoinBtn")) $("#netJoinBtn").click(); });
   }
@@ -157,13 +184,35 @@
   // who is in, the room's letters, and the one thing to press: Talk (Y). While it is open it says Mute.
   const online = document.createElement("div");
   online.id = "netOnline";
-  online.innerHTML = '<span></span><button id="netTalk" type="button">Talk</button>';
+  online.innerHTML = '<span></span><button id="netInvite" type="button" hidden></button><button id="netTalk" type="button">Talk</button>';
   document.body.appendChild(online);
-  const talk = online.lastChild;
+  const talk = online.lastChild, invite = document.getElementById("netInvite");
+  let copiedUntil = 0;
+  for (const ev of ["pointerdown","touchstart","mousedown"]) invite.addEventListener(ev, e => e.stopPropagation());
+  invite.addEventListener("click", async function (e) {
+    e.stopPropagation();
+    invite.blur();
+    if (!net.active || !validCode(code) || KIND !== "room") return;
+    const url = inviteLink();
+    try {
+      await navigator.clipboard.writeText(url);
+      copiedUntil = performance.now() + 1800;
+      refreshOnline();
+      setTimeout(refreshOnline, 1850);
+    } catch (_) {
+      window.prompt("Copy invite link", url);
+    }
+  });
   function refreshOnline() {
     online.style.display = net.active ? "flex" : "none";
     if (!net.active) return;
-    online.firstChild.textContent = (code ? code + "  " : "") + (net.players.size + 1) + (net.players.size ? " players" : " player");
+    const shareable = KIND === "room" && validCode(code);
+    invite.hidden = !shareable;
+    if (shareable) {
+      invite.textContent = copiedUntil > performance.now() ? "Copied" : code + " · Copy link";
+      invite.setAttribute("aria-label", "Copy invite link for room " + code);
+    }
+    online.firstChild.textContent = (code && !shareable ? code + "  " : "") + (net.players.size + 1) + (net.players.size ? " players" : " player");
     const V = CBZ.netVoice; talk.style.display = V ? "" : "none";
     if (V) { talk.textContent = V.on ? "Mute" : "Talk"; talk.classList.toggle("on", V.on); }
   }
@@ -207,7 +256,7 @@
   // (the page goes: say so, or the others see him stand there until the line is given up. After net/netpersist.js, which saves in the same breath)
   addEventListener("pagehide", function () { net.disconnect(); });
   net.on("deny", function (m) { if (g.state !== "title") addLine("k-sys", "" + esc(m.reason || "Removed from server")); });
-  net.on("_offline", function (m) { code = ""; refreshOnline(); if (m.was) addLine("k-sys", "Connection lost"); });
+  net.on("_offline", function (m) { code = ""; copiedUntil = 0; refreshOnline(); if (m.was) addLine("k-sys", "Connection lost"); });
 
   // (what one says is written on the one line there is for that, alone and in company: city/sayline.js, T)
 })();

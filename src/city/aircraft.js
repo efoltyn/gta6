@@ -2812,6 +2812,8 @@
       missileStats.airbursts++;
       if (pilots.length && (type === "aam" || type === "atgm" || type === "hydra")) o.airSample = pilotSample(x,y,z);
     }
+    const pilot = !byPlayer && player()?._aircraft;
+    const hp = pilot && pilot.hp, over = pilot && pilot.over;
     CBZ.detonate(x, y, z, row, o);
     if (CBZ.CONFIG.AIR_MISSILE_SPLASH == null) CBZ.CONFIG.AIR_MISSILE_SPLASH = true;
     if (CBZ.CONFIG.AIR_MISSILE_SPLASH !== false) {
@@ -2820,13 +2822,11 @@
       if (CBZ.cityCivilAircraftSplash) { try { CBZ.cityCivilAircraftSplash(x, y, z, AR, 520, { byPlayer: byPlayer }); } catch (e) {} }
       if (CBZ.cityPoliceAirSplash) { try { CBZ.cityPoliceAirSplash(x, y, z, AR, 90); } catch (e) {} }
       if (CBZ.cityAirTrafficSplash) { try { CBZ.cityAirTrafficSplash(x, y, z, AR, 140); } catch (e) {} }
-      // Real 3D air-to-air blast coupling onto the player's flying aircraft
-      // (crashfx's ground blast circle drops to 0 at altitude, so without this
-      // an enemy AIM-120 proximity hit on your B-2/F-35 dealt 0 damage!).
-      if (!byPlayer && CBZ.cityPlayerAircraftDamage) {
-        const P0 = player();
-        const pc = P0 && P0._aircraft && !P0._aircraft.destroyed ? P0._aircraft : null;
-        if (pc) { try { pilotSplash(x, y, z, type, pc, P0.pos); } catch (e) {} }
+      // cityHurtPlayer routes a close blast into the airframe. Keep the wider
+      // proximity fuse for a miss, without hitting the same aircraft twice.
+      if (pilot && !pilot.destroyed && player()?._aircraft === pilot && CBZ.cityPlayerAircraftDamage &&
+          pilot.hp === hp && pilot.over === over) {
+        try { pilotSplash(x, y, z, type, pilot, CBZ.player.pos); } catch (e) {}
       }
     }
     // Distance-attenuated shake only (previously fired unattenuated shake(1.2)

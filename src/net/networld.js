@@ -509,6 +509,7 @@
   function leaveCountries() {
     sentCountries = undefined;
     town = null;
+    clearLots();
     if (visiting) CBZ.countrySetup?.receive(null);
     visiting = false;
   }
@@ -718,8 +719,11 @@
     CBZ.cityDemolition.onEvent = function (ev) {
       if (typeof prev === "function") try { prev(ev); } catch (e) {}
       if (!net.isHost()) return;
-      if (ev.t === "destroy") net.sendEv({ e: "bldx", x: ev.x, z: ev.z, at: ev.at });
-      else if (ev.t === "rebuild") net.sendEv({ e: "bldr", x: ev.x, z: ev.z });
+      if (ev.t === "destroy") net.sendEv({ e: "bldx", x: ev.x, z: ev.z, at: ev.at, h: ev.h });
+      else if (ev.t === "rebuild") {
+        net.clearHouseDamage?.(ev.x,ev.z);
+        net.sendEv({ e: "bldr", x: ev.x, z: ev.z });
+      }
     };
   }
 
@@ -927,37 +931,85 @@
     if (!ok) P.netRag = false; // no ragdoll took the body — interp + deathPose keep it
   });
 
-  // (it comes while my own town is still being built)
-  let town = null;
+  // A reliable town or teardown can arrive before the guest has a shell.
+  // Coalesce by the host ledger key. A later rebuild cancels an unseen hit.
+  const waitingLots = new Map(), MAX_WAITING_LOTS = 2048;
+  let town = null, lotArena, lotWorld, lotCursor = 0, nextLots = 0;
+  function clearLots() {
+    waitingLots.clear();
+    lotArena = lotWorld = null;
+    lotCursor = nextLots = 0;
+  }
+  function address(m) {
+    return Number.isFinite(m?.x) && Number.isFinite(m?.z) ? Math.round(m.x) + "," + Math.round(m.z) : null;
+  }
+  function waitForLot(key, row) {
+    if (!key) return;
+    waitingLots.delete(key);
+    if (waitingLots.size >= MAX_WAITING_LOTS) waitingLots.delete(waitingLots.keys().next().value);
+    waitingLots.set(key, row);
+  }
+  function waitForRuin(m) {
+    if (Number.isFinite(m?.at)) waitForLot(address(m), { x: m.x, z: m.z, at: m.at, h: m.h === 1 });
+  }
+  function applyLots() {
+    if (!waitingLots.size || performance.now() < nextLots) return;
+    const A = CBZ.city?.arena, S = CBZ.structure, D = CBZ.cityDemolition;
+    if ((lotArena && lotArena !== A) || (lotWorld && lotWorld !== g.cityWorld)) { clearLots(); return; }
+    if (!A || !D || !S?.allLots) return;
+    lotArena = A; lotWorld = g.cityWorld;
+    const lots = S.allLots();
+    // Slice large towns over frames. Revisit missing lots even when a builder
+    // fills a placeholder in place and the list itself never changes.
+    let budget = 4;
+    const end = Math.min(lots.length, lotCursor + 512);
+    while (lotCursor < end && budget && waitingLots.size) {
+      const lot = lots[lotCursor++], b = lot?.building;
+      if (!b?.group || b.group.userData?._cbzFreed) continue;
+      const key = Math.round(lot.cx) + "," + Math.round(lot.cz), row = waitingLots.get(key);
+      if (!row) continue;
+      budget--;
+      try {
+        if (D.has(lot) || (row.k ? lot.demolished || S.applyRow(row, lot) :
+            D.expired(row) || D.applyOne(row, lot))) waitingLots.delete(key);
+      } catch (e) { waitingLots.delete(key); console.error("[net] lot", e); }
+    }
+    if (!waitingLots.size) clearLots();
+    else if (lotCursor >= lots.length) { lotCursor = 0; nextLots = performance.now() + 500; }
+  }
   net.onEv("town", function (m) {
     if (!net.guest() || m.id !== net.hostId) return;
+    clearLots();
     town = m;
+    if (Array.isArray(m.s?.r)) for (const row of m.s.r) {
+      if (typeof row?.k === "string") waitForLot(row.k, row);
+    }
+    if (m.d?.v === 1 && Array.isArray(m.d.list)) for (const row of m.d.list) waitForRuin(row);
     receiveCountries(m);
   });
   if (CBZ.onAlways) CBZ.onAlways(46.31, function () {
-    if (!town || !net.guest() || g.mode !== "city" || g.state !== "playing") return;
-    const T = town; town = null;
-    if (T.p != null && CBZ.paceTime) CBZ.paceTime(T.p);          // (what has fallen is rebuilt by this clock)
-    try { if (T.f && CBZ.cityFracture.apply) CBZ.cityFracture.apply(T.f); } catch (e) { console.error("[net] town", e); }
-    try { if (T.b && T.b.length) net.houseStrike(T.b); if (T.s && CBZ.structure.apply) CBZ.structure.apply(T.s); } catch (e) { console.error("[net] town", e); }
-    try { if (T.d && CBZ.cityDemolition.apply) CBZ.cityDemolition.apply(T.d); } catch (e) { console.error("[net] town", e); }
+    if (!(town || waitingLots.size) || !net.guest() || g.mode !== "city" || g.state !== "playing") return;
+    if (town) {
+      const T = town; town = null;
+      if (T.p != null && CBZ.paceTime) CBZ.paceTime(T.p);
+      try { if (T.f && CBZ.cityFracture) CBZ.cityFracture.apply(T.f); } catch (e) { console.error("[net] town", e); }
+      try { if (T.b && T.b.length) net.houseStrike(T.b); } catch (e) { console.error("[net] town", e); }
+    }
+    applyLots();
   });
 
-  // host blew a hole in a wall: stamp the same hole here
   net.onEv("frx", function (m) {
-    if (!net.guest() || !m.hole) return;
+    if (!net.guest() || m.id !== net.hostId || !m.hole) return;
     if (CBZ.cityFracture && CBZ.cityFracture.applyOne) try { CBZ.cityFracture.applyOne(m.hole); } catch (e) {}
   });
-
-  // host collapsed/rebuilt a building: mirror it here (silent — ledger.has
-  // inside demolition.js already makes both idempotent, no extra state needed)
   net.onEv("bldx", function (m) {
-    if (!net.guest() || !CBZ.cityDemolition) return;
-    try { CBZ.cityDemolition.applyOne({ x: m.x, z: m.z, at: m.at }); } catch (e) {}
+    if (net.guest() && m.id === net.hostId) waitForRuin(m);
   });
   net.onEv("bldr", function (m) {
-    if (!net.guest() || !CBZ.cityDemolition) return;
-    try { CBZ.cityDemolition.rebuildAt({ x: m.x, z: m.z }); } catch (e) {}
+    if (!net.guest() || m.id !== net.hostId || !address(m)) return;
+    waitingLots.delete(address(m));
+    net.clearHouseDamage?.(m.x,m.z);
+    try { CBZ.cityDemolition?.rebuildAt(m); } catch (e) {}
   });
 
   // what a row says of him

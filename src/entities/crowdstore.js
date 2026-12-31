@@ -1421,6 +1421,7 @@
     liveRows(function (rr) {
       const dx = S.wx[rr] - x, dz = S.wz[rr] - z;
       if (dx * dx + dz * dz > R2) return;
+      if (o.contains && !o.contains(S.wx[rr], S.wy[rr], S.wz[rr])) return;
       const to = h01(rr, salt, 12) < pk ? DEAD : HURT;
       if (casualty(rr, to, cause, ev) && to === DEAD) dead++;
     });

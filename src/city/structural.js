@@ -403,8 +403,10 @@
     const sig = L0.length + ":" + (L1 ? L1.length : 0) + ":" + XL.length + ":" + (A && A.root ? A.root.uuid : "");
     // (a town let go and built again has as many lots as before, and none of them the same)
     const e0 = L0[0], e1 = L0[L0.length - 1], e2 = XL[XL.length - 1];
-    if (sig !== _allSig || e0 !== _allE[0] || e1 !== _allE[1] || e2 !== _allE[2]) {
-      _allSig = sig; _allE = [e0, e1, e2];
+    const a0 = L1 && L1[0], a1 = L1 && L1[L1.length - 1];
+    if (sig !== _allSig || e0 !== _allE[0] || e1 !== _allE[1] || e2 !== _allE[2] ||
+        a0 !== _allE[3] || a1 !== _allE[4] || XL[0] !== _allE[5]) {
+      _allSig = sig; _allE = [e0, e1, e2, a0, a1, XL[0]];
       _all = L0.slice();
       if (L1) for (let i = 0; i < L1.length; i++) _all.push(L1[i]);
       for (let i = 0; i < XL.length; i++) _all.push(XL[i]);
@@ -444,13 +446,10 @@
   }
   S.lotAt = lotAt;
 
-  // Give the cut mesh sole ownership of direct impacts, including while its
-  // first cut is queued. The ledger still handles fire, credit and rebuilding.
-  S.impactSurface = function (x, y, z, W, opts) {
-    if (!inCity() || !CBZ.CONFIG.COLLAPSE_V2 || !CBZ.collapse || !CBZ.blastLaw) return null;
-    const lot = opts.lot || lotAt(x, z, 0.85);
-    if (!collapsible(lot)) return null;
-    const b = lot.building, gy = b.gy || 0;
+  // Geometry only. The host uses this exact projection to check a reported
+  // building footprint even when its own renderer has no shell for it.
+  function surfaceContact(b, x, y, z, W) {
+    const gy = b.gy || 0;
     const t = turned(b, x - b.ox, z - b.oz), tx = t.x, tz = t.z, dx = Math.abs(tx) - b.w / 2, dz = Math.abs(tz) - b.d / 2;
     const dy = y - gy - (b.h || storeysOf(b) * (b.FH || 3.2));
     if (y < gy - 0.5 || Math.hypot(Math.max(dx,0), Math.max(dy,0), Math.max(dz,0)) > 0.85) return null;
@@ -458,6 +457,26 @@
       dx > dz ? { x: Math.sign(tx), y: 0, z: 0 } : { x: 0, y: 0, z: Math.sign(tz) };
     if (b.frameYaw && !normal.y) { const c = Math.cos(b.frameYaw), s = Math.sin(b.frameYaw), nx = normal.x, nz = normal.z; normal.x = nx * c + nz * s; normal.z = -nx * s + nz * c; }
     const radius = Math.min(7, 0.75 + CBZ.blastLaw.frameR(W) * 1.32);
+    return { normal, radius };
+  }
+  S.surfaceContact = surfaceContact;
+
+  // Give the cut mesh sole ownership of direct impacts, including while its
+  // first cut is queued. The ledger still handles fire, credit and rebuilding.
+  S.impactSurface = function (x, y, z, W, opts) {
+    if (!inCity() || !CBZ.CONFIG.COLLAPSE_V2 || !CBZ.collapse || !CBZ.blastLaw) return null;
+    const lot = opts.lot || lotAt(x, z, 0.85);
+    if (!collapsible(lot)) {
+      // A travelling player can be in a streamed district the host has never
+      // visited. Retain the host's own impact parameters only for an absent
+      // shell. A local refusal (landmark, demolition, etc.) remains final.
+      if (!lot?.building?.group && !lot?.demolished && !lot?.building?._tornDown)
+        CBZ.net?.missingSurface?.(x, y, z, W, opts);
+      return null;
+    }
+    const b = lot.building, contact = surfaceContact(b, x, y, z, W);
+    if (!contact) return null;
+    const { normal, radius } = contact;
     const hit = CBZ.collapse.damage(b, { x, y, z }, radius, 4.2 * W, normal, { direct: true, W: W, ke: opts.ke || 0, dirx: opts.dirx, dirz: opts.dirz, door: !!opts.contact });
     if (!hit) return null;
     const color = b.wallColor;
@@ -1716,24 +1735,32 @@
     if (isSnap) killInside(rec);
   }
 
-  // Anyone standing strictly inside the footprint on an instant snap dies.
-  function killInside(rec) {
-    const b = rec.b;
-    const hx = b.w * 0.48, hz = b.d * 0.48;
-    const cause = "crushed in the collapse";
+  // Use the same local volume for a collapsed lot and a network occupant.
+  // A passing aircraft, tunnel or pedestrian beside a rotated facade is outside.
+  function insideBuilding(b, x, y, z, scale = 0.5) {
+    const gy = b.gy || 0, height = b.h > 0 ? b.h : storeysOf(b) * (b.FH || 3.2);
+    if (!(y >= gy - 0.35 && y < gy + height + 0.15)) return false;
+    const t = turned(b, x - b.ox, z - b.oz);
+    return Math.abs(t.x) < b.w * scale && Math.abs(t.z) < b.d * scale;
+  }
+  S.insideBuilding = insideBuilding;
+
+  function killInside(rec, snap = true) {
+    const b = rec.b, scale = snap ? 0.48 : 0.5;
+    const contains = (x, y, z) => insideBuilding(b, x, y, z, scale);
+    const cause = snap ? "crushed in the collapse" : "buried in the collapse";
+    const byPlayer = !!rec.byPlayer;
     try {
-      if (CBZ.residents) CBZ.residents.down(b, { byPlayer: !!rec.byPlayer });      // (whoever was in and is no body just now)
-        if (CBZ.crowds && CBZ.crowds.crush) CBZ.crowds.crush(b.ox, b.oz, Math.max(hx, hz), { cause: cause, byPlayer: !!rec.byPlayer });
-      const peds0 = (CBZ.cityPeds || []).slice();
-      for (const p of peds0) {
-        if (!p || p.dead || !p.pos) continue;
-        if (Math.abs(p.pos.x - b.ox) > hx || Math.abs(p.pos.z - b.oz) > hz) continue;
-        if (CBZ.cityKillPed) CBZ.cityKillPed(p, { fromX: b.ox, fromZ: b.oz, force: 8, fling: 5, byPlayer: !!rec.byPlayer }, cause);
+      if (CBZ.residents) CBZ.residents.down(b, { byPlayer });
+      CBZ.crowds?.crush?.(b.ox, b.oz, Math.hypot(b.w, b.d) * scale, { contains, cause, byPlayer });
+      for (const p of (CBZ.cityPeds || []).slice()) {
+        if (!p || p.dead || !p.pos || !contains(p.pos.x, p.pos.y, p.pos.z)) continue;
+        CBZ.cityKillPed?.(p, { fromX: b.ox, fromZ: b.oz, force: snap ? 8 : 10, fling: snap ? 5 : 7, byPlayer }, cause);
       }
+      // The animated path already uses falling chunks to test player contact.
       const PL = CBZ.player;
-      if (PL && !PL.dead && PL.pos && CBZ.cityHurtPlayer
-          && Math.abs(PL.pos.x - b.ox) < hx && Math.abs(PL.pos.z - b.oz) < hz) {
-        CBZ.cityHurtPlayer(9999, b.ox, b.oz, cause, false, null, false);
+      if (snap && PL && !PL.dead && PL.pos && contains(PL.pos.x, PL.pos.y, PL.pos.z)) {
+        CBZ.cityHurtPlayer?.(9999, b.ox, b.oz, cause, false, null, false);
       }
     } catch (e) {}
   }
@@ -1749,23 +1776,7 @@
     const b = rec.b, lot = rec.lot;
     if (snap) hideReal(rec, true);              // the un-animated path still has to clear the block
 
-    if (!snap) {
-      // NPCs/crowds right inside the collapsed footprint are buried; NEVER blind-kill
-      // the player across an invisible 85m circle before physical debris actually hits them!
-      // (collapse.js crushPeople() + debris hazardSweep() handle real 3D physical impacts.)
-      try {
-        const hx = b.w * 0.50, hz = b.d * 0.50;
-        const cause = "buried in the collapse";
-        if (CBZ.residents) CBZ.residents.down(b, { byPlayer: !!rec.byPlayer });      // (whoever was in and is no body just now)
-        if (CBZ.crowds && CBZ.crowds.crush) CBZ.crowds.crush(b.ox, b.oz, Math.max(hx, hz), { cause: cause, byPlayer: !!rec.byPlayer });
-        const peds0 = (CBZ.cityPeds || []).slice();
-        for (const p of peds0) {
-          if (!p || p.dead || !p.pos) continue;
-          if (Math.abs(p.pos.x - b.ox) > hx || Math.abs(p.pos.z - b.oz) > hz) continue;
-          if (CBZ.cityKillPed) CBZ.cityKillPed(p, { fromX: b.ox, fromZ: b.oz, force: 10, fling: 7, byPlayer: !!rec.byPlayer }, cause);
-        }
-      } catch (e) {}
-    }
+    if (!snap) killInside(rec, false);
 
     rec.stage = STAGE.RUBBLE;
     // the wound dressing goes with the building it was hung on — demolition.js
@@ -1961,24 +1972,27 @@
     });
     return { v: 1, r: out };
   };
+  // A streamed guest already has the matching lot. Restore its ledger only,
+  // without a second city scan, blast, player hit or structural transition.
+  S.applyRow = function (row, lot) {
+    if (!lot?.building || lot.demolished || row.k !== Math.round(lot.cx) + "," + Math.round(lot.cz)) return false;
+    const rec = recFor(lot);
+    if (rec.stage >= STAGE.COLLAPSING) return true;
+    rec.dmg = Math.max(rec.dmg, +row.dmg || 0);
+    rec.sever = Math.max(rec.sever || 0, +row.sev || 0);
+    if (row.fl) for (let f = 0; f < rec.floors.length && f < row.fl.length; f++) rec.floors[f] = Math.min(rec.floors[f], +row.fl[f]);
+    if (row.g) rec.gutted = Object.assign(rec.gutted || {}, row.g);
+    const frac = rec.dmg / rec.cap;
+    rec.stage = frac >= T_CRITICAL ? STAGE.CRITICAL : frac >= T_WOUNDED ? STAGE.WOUNDED : frac >= T_SCARRED ? STAGE.SCARRED : STAGE.INTACT;
+    return true;
+  };
   S.apply = function (blob) {
     const LL = allLots();
     if (!blob || !blob.r || !LL.length) return 0;
     const byKey = new Map();
     for (let i = 0; i < LL.length; i++) { const l = LL[i]; byKey.set(Math.round(l.cx) + "," + Math.round(l.cz), l); }
     let n = 0;
-    for (let i = 0; i < blob.r.length; i++) {
-      const row = blob.r[i], lot = byKey.get(row.k);
-      if (!lot || !lot.building || lot.demolished) continue;
-      const rec = recFor(lot);
-      rec.dmg = Math.max(rec.dmg, +row.dmg || 0);
-      rec.sever = Math.max(rec.sever || 0, +row.sev || 0);
-      if (row.fl) for (let f = 0; f < rec.floors.length && f < row.fl.length; f++) rec.floors[f] = Math.min(rec.floors[f], +row.fl[f]);
-      if (row.g) rec.gutted = Object.assign(rec.gutted || {}, row.g);
-      const frac = rec.dmg / rec.cap;
-      rec.stage = frac >= T_CRITICAL ? STAGE.CRITICAL : frac >= T_WOUNDED ? STAGE.WOUNDED : frac >= T_SCARRED ? STAGE.SCARRED : STAGE.INTACT;
-      n++;
-    }
+    for (const row of blob.r) if (row && S.applyRow(row, byKey.get(row.k))) n++;
     return n;
   };
   // a lot streamed out: drop its live record (the blob above is the memory)

@@ -135,6 +135,10 @@
 
   function keyOf(lot) { return Math.round(lot.cx) + "," + Math.round(lot.cz); }
   function arena() { return CBZ.city && (CBZ.city.arena || CBZ.city); }
+  function allLots() {
+    const A = arena();
+    return CBZ.structure?.allLots?.() || (A?.lots || []).concat(A?.annex?.lots || []);
+  }
 
   /* DEMO_LANDMARKS — "planes affecting buildings correctly when hitting them".
      The storey ceiling was raised to 64 so tall buildings could come down, and
@@ -407,7 +411,10 @@
     ledger.forEach(function (rec) {
       const b = rec.lot && rec.lot.building, g = b && b.group;
       if (n > 3 || !b || (g && !(g.userData && g.userData._cbzFreed))) return;
-      if (!L) { L = new Map(); const R = arena() || {}, A = (R.lots || []).concat(R.annex && R.annex.lots || []); for (const l of A) if (l && l.building && l.building.group && !l.demolished) L.set(keyOf(l), l); }
+      if (!L) {
+        L = new Map();
+        for (const l of allLots()) if (eligible(l) && !l.building.group.userData?._cbzFreed && !l.demolished) L.set(keyOf(l), l);
+      }
       const l = L.get(rec.k); if (!l || l === rec.lot && l.building === b) return;
       n++;
       ledger.delete(rec.k);
@@ -1010,7 +1017,7 @@
         if (CBZ.sfx) CBZ.sfx("collapse");
       } catch (e) {}
     }
-    if (typeof D.onEvent === "function" && !opts.silent) try { D.onEvent({ t: "destroy", x: Math.round(lot.cx), z: Math.round(lot.cz), at: rec.at }); } catch (e) {}
+    if (typeof D.onEvent === "function" && !opts.silent) try { D.onEvent({ t: "destroy", x: Math.round(lot.cx), z: Math.round(lot.cz), at: rec.at, h: rec.held ? 1 : undefined }); } catch (e) {}
     return true;
   }
 
@@ -1205,19 +1212,23 @@
       return row;
     }) };
   };
-  D.applyOne = function (row) {
-    if (!row) return false;
-    const A = arena();
-    if (!A || !A.lots) return false;
-    const now = CBZ.paceTime ? CBZ.paceTime() : 0;
-    if (!row.h && row.at != null && now - row.at >= T_REBUILT) return false;   // already healed
-    let best = null, bd = 1e9;
-    for (const lot of A.lots) {
-      const d = Math.hypot(lot.cx - row.x, lot.cz - row.z);
-      if (d < bd) { bd = d; best = lot; }
+  D.expired = function (row) {
+    return !row.h && row.at != null && (CBZ.paceTime ? CBZ.paceTime() : 0) - row.at >= T_REBUILT;
+  };
+  D.applyOne = function (row, lot) {
+    if (!row || D.expired(row)) return false;
+    if (lot) {
+      if (keyOf(lot) !== Math.round(row.x) + "," + Math.round(row.z)) return false;
+    } else {
+      // Older saves use a small tolerance around the original address.
+      let bd = 3;
+      for (const l of allLots()) {
+        if (!eligible(l) || l.building.group.userData?._cbzFreed) continue;
+        const d = Math.hypot(l.cx - row.x, l.cz - row.z);
+        if (d <= bd) { bd = d; lot = l; }
+      }
     }
-    if (!best || bd > 3) return false;                                // address didn't resolve
-    return destroy(best, { quiet: true, silent: true, at: row.at, held: !!row.h });
+    return !!lot && destroy(lot, { quiet: true, silent: true, at: row.at, held: !!row.h });
   };
   /* THE HOLD (city/plots.js). hold(lot, true) marks a lot's teardown as the
      owner's: a record that already exists stops its calendar and settles to
@@ -1282,6 +1293,16 @@
     if (!row) return false;
     const rec = ledger.get(Math.round(row.x) + "," + Math.round(row.z));
     if (!rec) return false;
+    // A remote rebuild can precede the return of the town. Let the normal
+    // calendar re-seat parked colliders only once the house is present.
+    if (townOf(rec) !== "here") {
+      rec.held = false;
+      rec.at = (CBZ.paceTime ? CBZ.paceTime() : 0) - T_REBUILT - 0.01;
+      rec.healed = true;
+      clearPhaseProps(rec);
+      CBZ.ruins.drop(rec.k, false);
+      return true;
+    }
     rebuild(rec, { silent: true });
     return true;
   };

@@ -74,14 +74,89 @@
     SAID.push({ t: now, k: k, x: x, y: y, z: z }); return false;
   }
   let deep = 0, shotSeq = 0, activeRound = null;
-  // The reliable boom precedes the host simulation. A second, structural
-  // message exists only when that exact impact actually cut the building.
-  const rounds = new Map();
-  function round(seq, x, y, z) {
+  // Damage stays with each player's simulation. Only the structural result
+  // is transferable to a peer that has no geometry yet. A sequence belongs
+  // to its shooter, so the host's first shell and a guest's first shell differ.
+  const rounds = new Map(), requests = new Set();
+  const inRoom = () => net.active && g.mode === "city" && (g.state === "playing" || g.state === "paused");
+  const roundKey = (src, seq) => src + ":" + seq;
+  function round(src, seq, x, y, z) {
     bindBlows();
     if (!atHouses) keepBlows();
-    return {seq, x, y, z, cut:null};
+    const key = roundKey(src, seq);
+    const r = {src, seq, key, x, y, z, cut:null};
+    if (rounds.size >= 128) rounds.delete(rounds.keys().next().value);
+    rounds.set(key, r);
+    return r;
   }
+  // Never use a rendered mesh, interpolated puppet or camera visibility to
+  // place an occupant. Freeze the same network poses for a delayed lot reply.
+  function poses() {
+    const out = [];
+    for (const id of net.players.keys()) {
+      const actor = CBZ.netRemoteActor?.(id);
+      if (!actor || actor.loading || actor.dead) continue;
+      const p = actor.way?.last?.() || actor.pos;
+      if (p) out.push({id, x:p.x, y:p.y, z:p.z});
+    }
+    return out;
+  }
+  net.houseOccupants = function (b, players = poses()) {
+    if (!b || !CBZ.structure?.insideBuilding) return [];
+    const ids = [];
+    for (const p of players) if (CBZ.structure.insideBuilding(b, p.x, p.y, p.z)) ids.push(p.id);
+    return ids;
+  };
+  function occupants(r, b) {
+    net.lastHouseImpact = {src:r.src, seq:r.seq, x:b.ox, z:b.oz, inside:net.houseOccupants(b, r.poses)};
+  }
+  // A remote site can supply dimensions only. The host owns the impact
+  // point, charge, direction, material response and any damage to its player.
+  net.missingSurface = function (x, y, z, W, opts) {
+    const r = activeRound;
+    if (!r || !net.isHost() || !sameImpact(r,{x,y,z}) || !(W > 0 && Number.isFinite(W))) return;
+    r.poses = poses();
+    r.missing = { direct:true, W, ke:opts.ke || 0, dirx:opts.dirx, dirz:opts.dirz, door:!!opts.contact };
+  };
+  function requestOrConfirm(r) {
+    if (!r) return;
+    if (net.isHost()) {
+      if (r.cut) net.sendEv({e:"wallCut",src:r.src,seq:r.seq,w:r.cut});
+      else if (r.missing) net.sendEv({e:"cutCheck",src:r.src,seq:r.seq});
+    } else if (requests.delete(r.key)) sendSite(r);
+  }
+  function sendSite(r) {
+    if (!r.site || r.sent) return;
+    r.sent = true;
+    const msg = {t:"ev",e:"cutSite",src:r.src,seq:r.seq,b:r.site};
+    if (!net.sendTo?.(net.hostId, msg)) net.sendEv(msg);
+  }
+  net.onEv("cutCheck", function (m) {
+    if (!inRoom() || m.id !== net.hostId || !net.guest() || !Number.isSafeInteger(m.seq) ||
+        !(m.src === net.id || m.src === net.hostId || net.players.has(m.src))) return;
+    bindBlows();
+    const key = roundKey(m.src, m.seq), r = rounds.get(key);
+    if (r) return sendSite(r);
+    // A direct peer channel can outrun the shooter's reliable channel.
+    if (requests.size >= 128) requests.delete(requests.values().next().value);
+    requests.add(key);
+  });
+  net.onEv("cutSite", function (m) {
+    if (!inRoom() || !net.isHost() || !net.players.has(m.id)) return;
+    bindBlows();
+    const r = rounds.get(roundKey(m.src,m.seq)), a = m.b;
+    if (!r?.missing || r.cut || !Array.isArray(a) || a.length !== 7 || !a.every(Number.isFinite)) return;
+    const [ox,gy,oz,w,h,d,frameYaw] = a;
+    if (!(w > 0 && w <= 512 && d > 0 && d <= 512 && h > 0 && h <= 1024)) return;
+    const b = {ox,gy,oz,w,h,d,frameYaw}, o = r.missing;
+    const hit = CBZ.structure?.surfaceContact?.(b, r.x, r.y, r.z, o.W);
+    if (!hit) return;
+    const row = cutRow(b,r,hit.radius,4.2*o.W,hit.normal,o);
+    row[9] = r.key;
+    if (!queueCut(r,row)) return;
+    occupants(r,b);
+    requestOrConfirm(r);
+  });
   function sameImpact(r, p) {
     return Math.abs(r.x-p.x)<.011 && Math.abs(r.y-p.y)<.011 && Math.abs(r.z-p.z)<.011;
   }
@@ -101,27 +176,28 @@
     const w = function () {
       if (deep || hearing || !live() || !net.players.size) { deep++; try { return f.apply(this, arguments); } finally { deep--; } }
       const a = place(arguments), o = a.o || {};
-      let hostRound = null;
+      let localRound = null;
       if (!o.quiet && !o.noDamage && !(name === "cityExplosion" && o._impact)) {
         const y = a.y == null ? -999 : a.y;
         const path = o.replay && net.isHost() ? o.replay : null;
-        const seq = path ? (path._netSeq ||= ++shotSeq) : undefined;
+        const seq = path ? (path._netSeq ||= ++shotSeq) :
+          name === "detonate" && CBZ.structure?.surfaceContact ? ++shotSeq : undefined;
         if (!known(seq ? "round:"+net.id+":"+seq : a.k, a.x, y, a.z)) {
           const q = {}; for (const k of KEEP) if (typeof o[k] === "number" ? isFinite(o[k]) : typeof o[k] === "string" || o[k] === true) q[k] = typeof o[k] === "number" ? Math.round(o[k] * 1000) / 1000 : o[k];
           for (const k of ["normal", "dir"]) if (o[k] && isFinite(o[k].x)) q[k] = [r2(o[k].x), r2(o[k].y), r2(o[k].z)];
           if (o.vel && o.speed == null) q.speed = r2(Math.hypot(o.vel.x || 0, o.vel.y || 0, o.vel.z || 0));
           const shot = path && closeToGuest(a.x,a.z) ? CBZ.killReplay?.pack?.(o) : undefined;
-          if (seq && name === "detonate") hostRound = round(seq, a.x, a.y, a.z);
+          if (seq && name === "detonate") localRound = round(net.id, seq, a.x, a.y, a.z);
           net.sendEv({ e: "boom", seq, shot, air: o.airSample, k: a.k, p: [r2(a.x), a.y == null ? null : r2(a.y), r2(a.z)], o: q });
         }
       }
       deep++;
-      activeRound = hostRound;
+      activeRound = localRound;
       try { return f.apply(this, arguments); }
       finally {
         activeRound = null;
         deep--;
-        if (hostRound?.cut) net.sendEv({e:"wallCut",seq:hostRound.seq,w:hostRound.cut});
+        requestOrConfirm(localRound);
       }
     };
     w._seen = true; CBZ[name] = w;
@@ -180,26 +256,24 @@
     return next && next.t - t <= 1 ? next : null;
   }
   net.onEv("boom", function (m) {
-    if (!live() || !Array.isArray(m.p)) return;
-    const x = +m.p[0], y = m.p[1], z = +m.p[2], o = {}; if (!isFinite(x) || !isFinite(z)) return;
-    const seq=net.guest() && m.id===net.hostId && Number.isSafeInteger(m.seq) && m.seq>0 ? m.seq : null;
+    if (!inRoom() || !Array.isArray(m.p) || m.id === net.id || (m.id !== net.hostId && !net.players.has(m.id))) return;
+    const x = +m.p[0], y = m.p[1], z = +m.p[2], o = {}; if (!isFinite(x) || !isFinite(z) || (y != null && !Number.isFinite(y))) return;
+    const seq=Number.isSafeInteger(m.seq) && m.seq>0 ? m.seq : null;
     if (seq) {
       bindBlows();
-      if (rounds.has(seq)) return;
+      if (rounds.has(roundKey(m.id,seq))) return;
     }
     if (known(seq ? "round:"+m.id+":"+seq : m.k, x, y == null ? -999 : y, z)) return;
     for (const k of KEEP) if (m.o && m.o[k] != null) o[k] = m.o[k];
     for (const k of ["normal", "dir"]) if (m.o && Array.isArray(m.o[k])) o[k] = { x: +m.o[k][0], y: +m.o[k][1], z: +m.o[k][2] };
     if (o.power > 60) o.power = 60;
     const R = CBZ.netRemoteActor(m.id); if (R) o.by = R;
-    if (seq && m.shot && CBZ.player?.pos && Math.hypot(CBZ.player.pos.x-x,CBZ.player.pos.z-z)<180) {
+    if (seq && m.id === net.hostId && m.shot && CBZ.player?.pos && Math.hypot(CBZ.player.pos.x-x,CBZ.player.pos.z-z)<180) {
       const shot = CBZ.killReplay?.unpack?.(m);
       if (shot?.hit.replay) { o.by = shot.by; o.replay = shot.hit.replay; }
     }
     if (seq && m.k && m.k !== "stuck") {
-      activeRound = round(seq, x, y, z);
-      if (rounds.size >= 128) rounds.delete(rounds.keys().next().value);
-      rounds.set(seq, activeRound);
+      activeRound = round(m.id, seq, x, y, z);
     }
     hearing++;
     try {
@@ -218,7 +292,7 @@
         }
       }
       else if (CBZ.cityExplosion) { if (y != null) o.y = y; CBZ.cityExplosion(x, z, o); }
-    } finally { activeRound = null; hearing--; }
+    } finally { const r = activeRound; activeRound = null; hearing--; requestOrConfirm(r); }
   });
 
   // ---- in-flight bomb drops (visual only on remotes; "boom" syncs impact) ------
@@ -246,17 +320,27 @@
      kept from the first shot of the day, whether anybody is here yet or not. Whoever comes
      later has his own houses take the same blows and finds the same holes. */
   const BLOWS = [], MAX_BLOWS = 260;
-  let atHouses = false, blowArena = null, blowWorld = null;
+  let restoring = null, atHouses = false, blowArena = null, blowWorld = null;
   // A new run may retain the same arena but replace its city ledger.
   function bindBlows() {
     const arena = CBZ.city?.arena;
     if ((blowArena && blowArena !== arena) || (blowWorld && blowWorld !== g.cityWorld)) {
       BLOWS.length = 0;
-      rounds.clear();
+      clearRounds();
       clearCuts();
     }
     blowArena = arena;
     blowWorld = g.cityWorld;
+  }
+  function cutRow(b, p, r, e, d, o) {
+    const s = {};
+    for (const k in o || {}) {
+      const v = o[k], t = typeof v;
+      if (t === "number" ? isFinite(v) : t === "boolean" || t === "string")
+        s[k] = t === "number" ? Math.round(v * 1000) / 1000 : v;
+    }
+    return [r2(b.ox), r2(b.oz), r2(p.x), r2(p.y), r2(p.z), r2(r), r2(e),
+      d ? [r2(d.x), r2(d.y), r2(d.z)] : 0, s];
   }
   function keepBlows() {
     const K = CBZ.collapse, f = K && K.damage; if (!f || f._seen) return; atHouses = true;
@@ -264,10 +348,17 @@
       const q = f.apply(this, arguments);
       if (q && b && b.ox != null && p) {
         bindBlows();
-        const s = {}; for (const k in o || {}) { const v = o[k], t = typeof v; if (t === "number" ? isFinite(v) : t === "boolean" || t === "string") s[k] = t === "number" ? Math.round(v * 1000) / 1000 : v; }
-        const row = [r2(b.ox), r2(b.oz), r2(p.x), r2(p.y), r2(p.z), r2(r), r2(e), d ? [r2(d.x), r2(d.y), r2(d.z)] : 0, s];
+        // Preserve the original shooter and sequence through streaming. A
+        // second town snapshot can include this same reliable event.
+        const row = restoring || cutRow(b, p, r, e, d, o);
+        if (activeRound && o?.direct && sameImpact(activeRound,p)) {
+          const shot = activeRound;
+          shot.cut = row;
+          row[9] = shot.key;
+          if (net.isHost()) occupants(shot,b);
+          else shot.site = [b.ox,b.gy||0,b.oz,b.w,b.h||((b.storeys||1)*(b.FH||3.2)),b.d,b.frameYaw||0];
+        }
         BLOWS.push(row); if (BLOWS.length > MAX_BLOWS) BLOWS.shift();
-        if (activeRound && o?.direct && sameImpact(activeRound,p)) activeRound.cut = row;
       }
       return q;
     };
@@ -283,9 +374,12 @@
     waitingCuts.clear(); liveCuts.clear(); lastLots = null;
     nextCuts = rescan = 0; delay = 500;
   }
+  function clearRounds() {
+    rounds.clear(); requests.clear(); SAID.length = 0; net.lastHouseImpact = null;
+  }
   for (const event of ["welcome", "_offline", "host"]) {
     net.on(event, clearCuts);
-    net.on(event, () => { rounds.clear(); SAID.length = 0; });
+    net.on(event, clearRounds);
   }
   function replayCuts() {
     const A = CBZ.city?.arena;
@@ -323,9 +417,10 @@
             if (gone) continue;
             const d = w[7];
             try {
+              restoring = w;
               if (CBZ.collapse.damage(b, { x: w[2], y: w[3], z: w[4] }, w[5], w[6],
-                  d ? { x: d[0], y: d[1], z: d[2] } : null, { ...w[8] })) n++;
-            } catch (e) { console.error("[net] house", e); }
+                  d ? { x: d[0], y: d[1], z: d[2] } : null, { ...w[8], historical:true })) n++;
+            } catch (e) { console.error("[net] house", e); } finally { restoring = null; }
             // Cutting a fresh shell allocates its chunk grid. Spread large
             // snapshots across updates, including when peers join on a phone.
             if (++attempted >= 4) { lastLots = null; nextCuts = 0; return n; }
@@ -336,7 +431,24 @@
     } finally { hearing--; if (!waitingCuts.size) clearCuts(); }
     return n;
   }
-  net.houseBlows = function () { bindBlows(); return BLOWS; };
+  // A rebuilt address starts with intact walls, even for a peer that has
+  // never visited it. Retire both queued and already-applied wall history.
+  net.clearHouseDamage = function (x, z) {
+    const here = w => Math.abs(w[0]-x) < 0.6 && Math.abs(w[1]-z) < 0.6;
+    for (let i = BLOWS.length - 1; i >= 0; i--) if (here(BLOWS[i])) BLOWS.splice(i,1);
+    const col = Math.floor(x);
+    for (let i = col - 1; i <= col + 1; i++) {
+      const bucket = waitingCuts.get(i);
+      if (!bucket) continue;
+      for (const w of bucket) if (here(w)) { bucket.delete(w); liveCuts.delete(w); }
+      if (!bucket.size) waitingCuts.delete(i);
+    }
+  };
+  net.houseBlows = function () {
+    bindBlows();
+    // A player can join before the host ever visits the district.
+    return liveCuts.size ? BLOWS.concat([...liveCuts]).slice(-MAX_BLOWS) : BLOWS;
+  };
   function addCut(w) {
     if (!Array.isArray(w) || w.length < 7 || !w.slice(0, 7).every(Number.isFinite) ||
         !(w[5] > 0 && w[6] > 0) || (w[7] && (!Array.isArray(w[7]) || w[7].length !== 3 || !w[7].every(Number.isFinite)))) return false;
@@ -350,15 +462,20 @@
     if (!Array.isArray(list)) return 0;
     const recent = [...liveCuts];
     clearCuts();
-    for (const w of list.slice(-MAX_BLOWS)) addCut(w);
+    const seen = new Set(recent.concat(BLOWS).map(w => w[9]).filter(Boolean));
+    for (const w of list.slice(-MAX_BLOWS)) if (!w?.[9] || !seen.has(w[9])) addCut(w);
     for (const w of recent) { addCut(w); liveCuts.add(w); }
     return waitingCuts.size ? replayCuts() : 0;
   };
   net.onEv("wallCut", function (m) {
-    if (!live() || !net.guest() || m.id !== net.hostId) return;
+    if (!inRoom() || !net.guest() || m.id !== net.hostId) return;
     bindBlows();
-    const r = rounds.get(m.seq), w = m.w;
-    if (!r || r.cut || w?.[8]?.direct !== true || !sameImpact(r,{x:w[2],y:w[3],z:w[4]}) || !addCut(w)) return;
+    const r = rounds.get(roundKey(m.src ?? m.id, m.seq)), w = m.w;
+    if (!r || r.cut || w?.[8]?.direct !== true || !sameImpact(r,{x:w[2],y:w[3],z:w[4]})) return;
+    queueCut(r,w);
+  });
+  function queueCut(r,w) {
+    if (!addCut(w)) return false;
     r.cut = w;
     // Live strikes have their own allowance, so a burst cannot evict a
     // late-join hit on a bank the guest hasn't approached yet.
@@ -371,9 +488,10 @@
       if (!bucket.size) waitingCuts.delete(x);
     }
     nextCuts = rescan = 0;
-  });
+    return true;
+  }
   CBZ.onAlways?.(46.309, function () {
-    if (waitingCuts.size && live() && net.guest() && performance.now() >= nextCuts) replayCuts();
+    if (waitingCuts.size && live() && performance.now() >= nextCuts) replayCuts();
   });
 
   // ---- gunfire --------------------------------------------------------------------
