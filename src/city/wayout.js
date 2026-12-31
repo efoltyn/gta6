@@ -96,7 +96,7 @@
     if (CLOCK - seenAt < SEEN_T) { D = n; return; }
     const q = witness();
     if (q) { TELL.push({ q: q, at: CLOCK + TELL_T, look: n }); note("Somebody saw you do that.", 3); return; }
-    if ((g.wanted | 0) >= 2) note(n.car && !sameCar(n.car, D && D.car) ? "They are looking for something else now. Keep your face away from them." : "Other clothes. From a distance you are somebody else.", 3.4);
+    if ((g.wanted | 0) >= 2) note(n.car && !sameCar(n.car, D && D.car) ? "They're looking for a different car now. Keep your face hidden." : "You changed clothes. They won't recognize you from far away.", 3.4);
   }
 
   // ================================================================
@@ -117,7 +117,7 @@
     if (want < n) safe(function () { CBZ.cityReduceWanted(n - want); }); else if (want > n && CBZ.cityRaiseStars) safe(function () { CBZ.cityRaiseStars(want, "still wanted here"); });
     if (want < n && !old) D = null;
     HOMELAND = want ? at : null;
-    note(old ? "They have not forgotten you in " + L.short(b) + "." : friends ? L.short(b) + " and " + L.short(a) + " are friends. They are after you here as well." : want ? "You are over the border. " + L.short(b) + " keeps an eye on you." : "You are over the border. " + L.short(a) + "'s police stop here.", 4);
+    note(old ? "They still remember you in " + L.short(b) + "." : friends ? L.short(b) + " and " + L.short(a) + " are allies, so the police are after you here too." : want ? "You made it over the border. " + L.short(b) + " is keeping an eye on you, though." : "You made it over the border. " + L.short(a) + "'s police can't follow you here.", 4);
     return true;
   }
   function border(dt) {
@@ -128,14 +128,14 @@
     if (CBZ.hijack && CBZ.hijack.now()) { HOMELAND = (g.wanted | 0) >= 1 ? at : null; return; }
     if (CBZ.cityCabinAboard && CBZ.cityCabinAboard()) return;
     const S = store();
-    if (!((g.wanted | 0) >= 1)) { HOMELAND = null; if (S[at] && day() - S[at].day <= REMEMBER && (g.wanted | 0) < S[at].stars) { const n = S[at].stars; delete S[at]; if (CBZ.cityRaiseStars) safe(function () { CBZ.cityRaiseStars(n, "still wanted here"); }); note("They have not forgotten you here.", 3.4); HOMELAND = at; } else if (S[at] && day() - S[at].day > REMEMBER) delete S[at]; return; }
+    if (!((g.wanted | 0) >= 1)) { HOMELAND = null; if (S[at] && day() - S[at].day <= REMEMBER && (g.wanted | 0) < S[at].stars) { const n = S[at].stars; delete S[at]; if (CBZ.cityRaiseStars) safe(function () { CBZ.cityRaiseStars(n, "still wanted here"); }); note("They still remember you here.", 3.4); HOMELAND = at; } else if (S[at] && day() - S[at].day > REMEMBER) delete S[at]; return; }
     if (HOMELAND == null) { HOMELAND = at; return; }                                 // (whose stars these are)
     if (at === HOMELAND) return;
     if (over(HOMELAND, at, g.wanted | 0, S)) return;
     const n = g.wanted | 0; S[HOMELAND] = { stars: Math.max(1, n - 1), day: day() }; HOMELAND = at;
     if (CBZ.armyHunt && CBZ.armyHunt.home) safe(function () { CBZ.armyHunt.home(); });
     if (n > 2 && CBZ.cityReduceWanted) safe(function () { CBZ.cityReduceWanted(n - 2); });
-    D = null; note(n >= 5 ? "You are over the border. Their army stops here." : "You are over the border. Their warrant stops here.", 4);
+    D = null; note(n >= 5 ? "You made it over the border. Their army can't follow you here." : "You made it over the border. Their warrant's no good here.", 4);
   }
 
   // ================================================================
@@ -211,7 +211,7 @@
     if (st && st.state === 0) { seenAt = CLOCK; D = n; was = n; TELL.length = 0; return; }       // somebody has you in sight: this is what you look like
     if (was && (was.fit !== n.fit || (n.car && !sameCar(n.car, was.car)))) changedNow(n);
     was = n;
-    for (let i = TELL.length - 1; i >= 0; i--) { const t = TELL[i]; if (CLOCK < t.at) continue; TELL.splice(i, 1); if (t.q.dead || t.q.ko > 0 || t.q.restraint) continue; D = t.look; note("They have been told what you look like now.", 3); }
+    for (let i = TELL.length - 1; i >= 0; i--) { const t = TELL[i]; if (CLOCK < t.at) continue; TELL.splice(i, 1); if (t.q.dead || t.q.ko > 0 || t.q.restraint) continue; D = t.look; note("They know what you look like now.", 3); }
   });
 
   CBZ.wayOut = {

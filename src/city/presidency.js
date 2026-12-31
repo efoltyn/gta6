@@ -1623,7 +1623,7 @@
     emergency: "State of emergency", crackdown: "Crackdown", curfew: "Curfew", surge: "Police surge",
     martial: "Soldiers on the street", guard: "A bigger detail", bureau: "The Bureau raid", wall: "The wall",
     police: "Police funding", taxup: "A tax rise", taxdown: "A tax cut", address: "An address to the nation",
-    amnesty: "An amnesty", pardon: "A pardon", fascism: "One state", communism: "The state takes the market", crown: "The crown",
+    amnesty: "An amnesty", pardon: "A pardon", fascism: "One state", communism: "The government takes over businesses", crown: "The crown",
     war: "War", peace: "Peace", strike: "An airstrike", nuke: "A nuclear strike", bunker: "A bunker strike",
   };
   function padName(key) { return ORDER_NAMES[key] || String(key); }
@@ -1759,22 +1759,22 @@
       // world supply a reason to put soldiers on a street.
       gate: function (h) {
         if (!CBZ.gov || !CBZ.gov.deploy) return { ok: false, why: "No statecraft loaded." };
-        if (CFG.GOV_MILITARY === false) return { ok: false, why: "Deployments are switched off." };
+        if (CFG.GOV_MILITARY === false) return { ok: false, why: "You can't send troops right now." };
         if (kind === "guard") {
           if (!CBZ.protection || !CBZ.protection.create) return { ok: false, why: "No protection system loaded." };
           const d = guardDetail(h), cap = (CBZ.protection.HIRE_CAP || 8);
-          if (d && (d.memberCount | 0) >= cap) return { ok: false, why: "Your detail is at full strength, " + d.memberCount + " bodies." };
+          if (d && (d.memberCount | 0) >= cap) return { ok: false, why: "You can't hire any more guards. You've already got " + d.memberCount + "." };
           return { ok: true };
         }
         const out = deploymentOf(kind);
-        if (out) return { ok: false, why: "Already out. They come home " + inWords(out.until - day()) + "." };
+        if (out) return { ok: false, why: "They're already out there. They come home " + inWords(out.until - day()) + "." };
         if (kind === "martial" && CBZ.gov._martialReason) {
           // statecraft owns the test for whether the world can name a reason;
           // this only READS it, so the pad can say why it is dark instead of
           // pretending the order is available and swallowing the refusal.
           let reason = null;
           try { reason = CBZ.gov._martialReason(h); } catch (e) { reason = null; }
-          if (!reason) return { ok: false, why: "Nothing in the country justifies soldiers on a street. The garrison stays inside the wire." };
+          if (!reason) return { ok: false, why: "There's no emergency, so we can't put soldiers on the street." };
         }
         return { ok: true };
       },
@@ -1799,8 +1799,8 @@
       live: function () { return day() - (st().lastAddressDay || -999) < ADDRESS_COOLDOWN; },
       gate: function (h) {
         const since = day() - (st().lastAddressDay || -999);
-        if (since < ADDRESS_COOLDOWN) return { ok: false, why: "You spoke " + inWords(since, true) + " ago. The country is still digesting it." };
-        if ((h.rec.treasury || 0) < ADDRESS_COST) return { ok: false, why: "Airtime costs " + money(ADDRESS_COST) + " and the treasury is short." };
+        if (since < ADDRESS_COOLDOWN) return { ok: false, why: "You spoke " + inWords(since, true) + " ago. Give people some time." };
+        if ((h.rec.treasury || 0) < ADDRESS_COST) return { ok: false, why: "Airtime costs " + money(ADDRESS_COST) + " and we don't have the money." };
         return { ok: true };
       },
       run: function (h) {
@@ -1821,7 +1821,7 @@
           const r = CBZ.address.begin({ reason: "order" });
           if (r && r.ok) return { ok: true, why: "", live: true };
         }
-        news(h.title + " addresses the nation" + (crisis ? " from the Situation Room. The country was listening." : ". The country mostly was not."));
+        news(h.title + " gives a speech" + (crisis ? " from the White House, and people were listening." : ", but not many people were listening."));
         return { ok: true, why: "" };
       },
     },
@@ -1838,22 +1838,22 @@
       gate: function (h) {
         if (!CBZ.militia || !CBZ.militia.orderCrackdown) return { ok: false, why: "No militia machinery loaded." };
         const list = CBZ.militia.list ? CBZ.militia.list() : [];
-        if (!list.length) return { ok: false, why: "No private army stands anywhere in the country." };
+        if (!list.length) return { ok: false, why: "There aren't any private armies in the country." };
         // A CRACKDOWN NEEDS SOMEBODY WHO CAN CARRY IT OUT. The degrade-safe
         // guard is rankKnows, never a bare rankCan null-check: an undeclared
         // ladder stands the gate DOWN, an empty General's chair refuses.
         if (CBZ.rankKnows && CBZ.rankHolder && CBZ.rankKnows("army", "crackdown") && !CBZ.rankHolder("army", "crackdown")) {
-          return { ok: false, why: "The General's chair is empty. An order needs somebody alive to carry it out." };
+          return { ok: false, why: "There's nobody running the army right now." };
         }
         if ((h.rec.treasury || 0) < CRACKDOWN_COST) return { ok: false, why: "Mobilisation costs " + money(CRACKDOWN_COST) + "." };
         return { ok: true };
       },
       run: function (h) {
         const list = CBZ.militia.list();
-        if (!list.length) return { ok: false, why: "Nothing left to break up." };
+        if (!list.length) return { ok: false, why: "There's nothing left to break up." };
         payTreasury(h.rec, CRACKDOWN_COST);
         const r = CBZ.militia.orderCrackdown(list[0].gangId, { by: "president" });
-        return r && r.ok ? { ok: true, why: "" } : { ok: false, why: (r && r.why) || "The order did not go through." };
+        return r && r.ok ? { ok: true, why: "" } : { ok: false, why: (r && r.why) || "The order didn't go through." };
       },
     },
     wall: {
@@ -1864,15 +1864,15 @@
       gate: function () {
         if (!CBZ.stateWall || !CBZ.stateWall.order) return { ok: false, why: "No construction machinery loaded." };
         const s = CBZ.stateWall.status();
-        if (s.done) return { ok: false, why: "The wall stands, " + s.built + " sections along the Saltlands line." };
-        if (s.ordered) return { ok: false, why: "Under construction: " + s.built + "/" + s.total + " sections. Crews draw pay daily." };
+        if (s.done) return { ok: false, why: "The border wall's already finished, all " + s.built + " sections." };
+        if (s.ordered) return { ok: false, why: "They're still building it: " + s.built + " of " + s.total + " sections done." };
         return { ok: true };
       },
       run: function (h) {
         const r = CBZ.stateWall.order(h.rec);
         if (!r.ok) return r;
-        big("THE WALL, CONSTRUCTION BEGINS");
-        news(h.title + " orders a border wall along the Saltlands frontier. " + r.total + " sections, paid daily out of the treasury.");
+        big("BORDER WALL CONSTRUCTION BEGINS");
+        news(h.title + " orders a border wall in the Saltlands. " + r.total + " sections, paid for out of the treasury.");
         return { ok: true, why: "" };
       },
     },
@@ -1882,13 +1882,13 @@
       moves: ["real agents (cityPostNpc) at real cell members", "rec.treasury", "cityEvent('counterterror') -> extremists/police standings + emergencyPowers", "approvalShock", "cell roster deaths/arrests"],
       live: function () { return !!RAID.phase; },
       gate: function (h) {
-        if (!CFG.PRESIDENCY_RAIDS) return { ok: false, why: "The Bureau is dark." };
-        if (RAID.phase) return { ok: false, why: "A raid is already running (" + RAID.phase + ")." };
-        if (cabinetDead("bureau")) return { ok: false, why: "The Bureau has no director." };
-        if (!raidBase()) return { ok: false, why: "The Bureau has nobody here." };
+        if (!CFG.PRESIDENCY_RAIDS) return { ok: false, why: "The Bureau isn't answering." };
+        if (RAID.phase) return { ok: false, why: "There's already a raid going on (" + RAID.phase + ")." };
+        if (cabinetDead("bureau")) return { ok: false, why: "The Bureau doesn't have a director." };
+        if (!raidBase()) return { ok: false, why: "The Bureau doesn't have anyone here." };
         const S = st();
-        if (!S.intelKnown) return { ok: false, why: "No actionable intelligence yet. The cell has to surface once." };
-        if (!livingCell().length) return { ok: false, why: "The Bureau's board is clear. The cell is broken." };
+        if (!S.intelKnown) return { ok: false, why: "We don't know where they are yet. We have to wait for them to make a move." };
+        if (!livingCell().length) return { ok: false, why: "There's nobody left to raid. The cell's gone." };
         if ((h.rec.treasury || 0) < RAID_COST) return { ok: false, why: "A raid costs " + money(RAID_COST) + "." };
         return { ok: true };
       },
@@ -1902,7 +1902,7 @@
       gate: function () {
         if (!CBZ.gov || !CBZ.gov.pardon) return { ok: false, why: "No statecraft loaded." };
         const stars = CBZ.cityStars ? CBZ.cityStars() : (g.wanted | 0);
-        if (stars <= 0) return { ok: false, why: "There is nothing on you to pardon." };
+        if (stars <= 0) return { ok: false, why: "You haven't been charged with anything." };
         return { ok: true };
       },
       run: function () {
@@ -1920,7 +1920,7 @@
     },
     communism: {
       group: "THE REGIME",
-      name: "Proclaim: the state takes the market",
+      name: "Announce it: the government takes over businesses",
       moves: ["regimes.js declareDoctrine('communism') -> govType read by market.setControls price ceiling, stocks dividends, taxRate"],
       live: function () { const r = seatRec(); return !!(r && r.govType === "communism"); },
       gate: doctrineGate("communism"),
@@ -1934,12 +1934,12 @@
       live: function () { const r = seatRec(); return !!(r && r.govType === "monarchy"); },
       gate: function (h) {
         if (!CBZ.crown || !CBZ.crown.selfCrown) return { ok: false, why: "No crown machinery loaded." };
-        if (h.rec.govType !== "dictatorship") return { ok: false, why: "Only a dictator crowns himself. The republic still has a word for this." };
+        if (h.rec.govType !== "dictatorship") return { ok: false, why: "Only a dictator can become king." };
         return { ok: true };
       },
       run: function (h) {
         const r = CBZ.crown.selfCrown(h.rec.id);
-        return r && r.ok ? { ok: true, why: "" } : { ok: false, why: (r && r.why) || "The coronation did not happen." };
+        return r && r.ok ? { ok: true, why: "" } : { ok: false, why: (r && r.why) || "The coronation didn't happen." };
       },
     },
 
@@ -1951,7 +1951,7 @@
       ["statecraft decree('curfew') -> g.heat on the player outdoors at night", "ped.npcHeat/npcWanted via cityNpcOffense", "rec.treasury", "approvalShock", "tyranny"]),
     surge: deployButton("surge", "SECURITY", "Surge the police",
       ["statecraft deploy('surge') -> police.js forcePool via cityPoliceForceAdd", "rec.treasury", "approvalShock", "tyranny", "statecraft standDown restores the force"]),
-    martial: deployButton("martial", "SECURITY", "Put soldiers on the street",
+    martial: deployButton("martial", "SECURITY", "Send soldiers into the streets",
       ["statecraft deploy('martial') -> real Fort Brandt troopers moved and posted", "polwar militaryOf().readiness/.soldiers debited", "rec.treasury", "approvalShock", "tyranny", "a refusal decays readiness -> civilwar coupEligible"]),
     guard: deployButton("guard", "SECURITY", "Add to your detail",
       ["statecraft deploy('guard') -> protection.js detail off_<seat>, real spawned bodies", "rec.treasury", "militia.js tryEscalate past MILITIA_HEADCOUNT", "tyranny"]),
@@ -1979,7 +1979,7 @@
     strike: warButton("strike", "Order an airstrike", "canStrike",
       ["arsenal_data.js payloads.strike: strike jets (polwar mil.planes)", "playerair.js cityStrikeFlight: real jets from your air station", "strategic.js strategicRelease -> impactbus detonate -> structural.js", "polwar.js strikeOn (losses, front, fatigue)"]),
     bomber: warButton("bomb", "Order a bomber strike", "canBomb",
-      ["A parked B-52 or B-2 takes off with conventional bombs."]),
+      ["A parked B-52 or B-2 takes off with regular bombs."]),
     nuke: warButton("nuke", "Order a nuclear strike", "canNuke",
       ["arsenal_data.js payloads.nuke: a B-52 or a B-2 on its pad + mil.warheads", "strategic.js strategicSortie: the bomber takes off from its own pad", "nukefx.js + impactbus nuke row", "polwar.js nuclearStrike (surrender or retaliation)"]),
     bunker: warButton("bunkerStrike", "Strike a bunker", "canBunker",
@@ -1992,7 +1992,7 @@
       // o.target: a spot picked on the target board (CBZ.warroom.pick)
       gate: function (h, o) {
         const W = CBZ.warroom;
-        return W && W[gateFn] ? W[gateFn](o && o.target ? { target: o.target } : undefined) : { ok: false, why: "The army is not answering." };
+        return W && W[gateFn] ? W[gateFn](o && o.target ? { target: o.target } : undefined) : { ok: false, why: "The army isn't answering." };
       },
       run: function (h, o) { return CBZ.warroom[fnName](o && o.target ? { target: o.target } : undefined); },
     };
@@ -2005,9 +2005,9 @@
       // a president needs EMERGENCY POWERS to get there — the same ladder
       // regimes' democracy->emergencyRule transition reads.
       if (!p || (p.emergencyPowers || 0) < DOCTRINE_EMERGENCY_MIN) {
-        return { ok: false, why: "Emergency powers stand at " + Math.round((p && p.emergencyPowers) || 0) + "%. Below " + DOCTRINE_EMERGENCY_MIN + " the republic will not sign this." };
+        return { ok: false, why: "Your emergency powers are at " + Math.round((p && p.emergencyPowers) || 0) + "%. You need at least " + DOCTRINE_EMERGENCY_MIN + "% to do that." };
       }
-      if (CBZ.regimeCanDeclare && !CBZ.regimeCanDeclare()) return { ok: false, why: "Not enough loyal people behind you to make it stick." };
+      if (CBZ.regimeCanDeclare && !CBZ.regimeCanDeclare()) return { ok: false, why: "You don't have enough loyal people to do that." };
       return { ok: true };
     };
   }
@@ -2020,7 +2020,7 @@
   function pressButton(key, opts) {
     if (!on()) return { ok: false, why: "Presidency is switched off." };
     const B = BUTTONS[key];
-    if (!B) return { ok: false, why: "No such order." };
+    if (!B) return { ok: false, why: "There's no order like that." };
     const h = seat();
     if (!h) return { ok: false, why: "You're not in charge of the country." };
     const gt = B.gate(h, opts);
@@ -2043,7 +2043,7 @@
     // is absorbed; the act table (city/politics.js ORDERS) is what the
     // country feels. The war room's orders report themselves (warroom.js).
     let r;
-    const runIt = function () { try { return B.run(h, opts); } catch (e) { return { ok: false, why: "The order did not go through." }; } };
+    const runIt = function () { try { return B.run(h, opts); } catch (e) { return { ok: false, why: "The order didn't go through." }; } };
     r = Pol && Pol.during && !WAR_KEYS[key] ? Pol.during(runIt) : runIt();
     paintBoard();
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
@@ -2180,7 +2180,7 @@
   // the answer to a war order: the officer at the table says it over his
   // head if he is standing there, otherwise the voice on the line does
   function warAnswer(r, role) {
-    const line = r && r.ok ? (r.line || "Yes, sir.") : String((r && r.why) || "It can't be done.");
+    const line = r && r.ok ? (r.line || "Yes, sir.") : String((r && r.why) || "I can't do that.");
     const ped = role ? OFF.peds[role] : null;
     if (ped && !ped.dead) { sayPed(ped, line); return; }
     if (CBZ.speech && CBZ.speech.phone) { try { CBZ.speech.phone(line, { secs: 3 }); return; } catch (e) {} }
@@ -2544,7 +2544,7 @@
     }
     return p;
   }
-  function answerLine(r) { return r && r.ok ? (r.line || "Yes, sir.") : String((r && r.why) || "It can't be done."); }
+  function answerLine(r) { return r && r.ok ? (r.line || "Yes, sir.") : String((r && r.why) || "I can't do that."); }
   function sayPed(ped, line) { if (ped && line && CBZ.citySay) { try { CBZ.citySay(ped, line, "#dfe7ff", Math.min(6, 2 + line.length * 0.04)); } catch (e) {} } }
   function talkTo(role) {
     if (CONV || visiting(role)) return;
@@ -2590,7 +2590,7 @@
       if (choice === "yes") {
         r = pressButton(pr.key, { quiet: true }) || r;
         // a refusal is the officer's own sentence, never a system line
-        sayPed(ped, r.ok ? (pr.ok || "Yes, sir.") : String(r.why || "It can't be done today."));
+        sayPed(ped, r.ok ? (pr.ok || "Yes, sir.") : String(r.why || "I can't do that today."));
       } else {
         // the "no" is remembered: president_staff.js reads it off the
         // "decision" below and it costs this officer's loyalty
@@ -3206,7 +3206,7 @@
     cc.fillStyle = "#5f708a"; cc.font = "20px monospace";
     cc.fillText(fit("DAY " + T.day + (T.seat
       ? " ,  TERM ENDS " + (T.termDay != null ? "DAY " + T.termDay : "none") + (T.impeachDay != null ? " ,  SENATE VOTE DAY " + T.impeachDay : "")
-      : " ,  YOU DO NOT HOLD THE SEAT"), COLW - 56), 28, b.h - 28);
+      : " ,  NOT IN OFFICE"), COLW - 56), 28, b.h - 28);
     try { paintMap(cc, COLW + 12, 20, b.w - COLW - 32, b.h - 40, T); } catch (e) {}
     b.paint();
   }
@@ -3497,8 +3497,8 @@
         // an embodied member's rank lives on the ped, never mirrored here
         rankField: "_cellRank",
         npcTag: { field: "organization", value: "cell" },
-        admission: { test: function () { return "They do not take outsiders. Least of all you."; } },
-        lore: "An insurgent cell out of the Saltlands. Their supply walks across the frontier at night.",
+        admission: { test: function () { return "They don't let outsiders join. They definitely won't let you."; } },
+        lore: "Insurgents based in the Saltlands. They get their supplies across the border at night.",
       });
       _cellDeclared = true;
     } catch (e) { _cellDeclared = false; }
@@ -3640,7 +3640,7 @@
         const blocked = h01(d, r + 1, 0x5a17) < coverage;
         if (blocked) {
           S.runsBlocked++;
-          if (r === 0) news("Border guards turn back a smuggling run at the Saltlands wall.");
+          if (r === 0) news("Border guards stop smugglers at the Saltlands wall.");
         } else {
           S.runsThrough++;
           S.supply = clamp(S.supply + 1, 0, CELL_MAX_SUPPLY);
@@ -3687,8 +3687,8 @@
         S.supply = clamp(S.supply - CELL_SUPPLY_PER_ATTACK, 0, CELL_MAX_SUPPLY);
         const h = seat();
         if (h) shock(h.id, 2);
-        news(P0.gate ? "Police stop a car on the road to the White House. Three men and their rifles are in custody."
-          : "Police stop a truck outside " + cellPlace().town + ". The men in it were on their way to the market.");
+        news(P0.gate ? "Police stop a car on the road to the White House. Three armed men are under arrest."
+          : "Police stop a truck outside " + cellPlace().town + ". The men inside were heading for the market.");
         emitEvent("plot", { phase: "stopped", gate: P0.gate, cause: P0.cause, who: P0.who });
         return;
       }
@@ -3889,16 +3889,16 @@
     if (CBZ.cityEvent) { try { CBZ.cityEvent("terror-threat", { panic: 8, emergency: 6, confidence: -3 }); } catch (e) {} }
     if (recId) shock(recId, ATTACK_APPROVAL);
     if (atGate) {
-      big(realStaged ? "GUNMEN AT YOUR GATE" : "THEY HIT THE MANSION GATE");
+      big(realStaged ? "GUNMEN AT THE WHITE HOUSE GATE" : "WHITE HOUSE GATE ATTACKED");
       news(realStaged
-        ? "Gunmen hit the gate of the White House. The Sons of the Dune claim the attack."
-        : "Gunmen hit the gate of the White House while the " + (h ? h.title : "head of state") + " was away. The Sons of the Dune claim it.");
+        ? "Gunmen attack the White House gate. The Sons of the Dune claim responsibility."
+        : "Gunmen attack the White House gate while the " + (h ? h.title : "head of state") + " is away. The Sons of the Dune claim responsibility.");
       feed(realStaged ? "Shooting at the White House gate." : "Shooting reported at the White House gate.", "#ff8b6a");
     } else {
       big("ATTACK IN THE SALTLANDS");
       news(realStaged
-        ? "Gunfire at " + cellPlace().market + ", the Sons of the Dune claim the attack."
-        : "A bomb tears through " + cellPlace().market + ". The Sons of the Dune claim it; the count is still coming in.");
+        ? "Gunfire at " + cellPlace().market + ". The Sons of the Dune claim responsibility."
+        : "A bomb goes off in " + cellPlace().market + ". The Sons of the Dune claim responsibility, and people are still being counted.");
     }
     // `at` is the PLACE AS A NAME here (the HUD prints it straight); the
     // coordinates ride along as `where` for anyone who wants a waypoint.
@@ -3934,8 +3934,8 @@
         A.lit = true; A.fuse = 0;
         if (A.at.gate) {
           A.car = spawnGateCar(A.at);
-          orders("Mansion Detail", "Vehicle running the access road, twenty seconds out. Get off the lawn or get behind the wall.", 2);
-          feed("A car is coming up the drive to YOUR gate.", "#ff9a6a");
+          orders("Mansion Detail", "There's a car coming up the access road, twenty seconds out! Get off the lawn or get behind the wall!", 2);
+          feed("There's a car coming up the drive to your gate.", "#ff9a6a");
         } else {
           feed("Something is about to happen at " + cellPlace().market + ".", "#ff9a6a");
         }
@@ -3967,8 +3967,8 @@
     const S = st();
     const site = raidBase();
     const sh = safehouses()[0];
-    if (!site || !sh) return { ok: false, why: "No target on the board." };
-    if (!payTreasury(h.rec, RAID_COST)) return { ok: false, why: "The treasury would not cover it." };
+    if (!site || !sh) return { ok: false, why: "There's no target right now." };
+    if (!payTreasury(h.rec, RAID_COST)) return { ok: false, why: "We can't afford it." };
     S.raidsOrdered++;
     RAID.phase = "muster"; RAID.t = 0; RAID.agents = []; RAID.car = null; RAID.engaged = false;
     RAID.target = { x: sh.cx, z: sh.cz, lot: sh };
@@ -3984,7 +3984,7 @@
       }
       if (a) { a.organization = "agency"; a._presRaid = true; RAID.agents.push(a); }
     }
-    if (!RAID.agents.length) { RAID.phase = null; return { ok: false, why: "The Bureau could not field a team." }; }
+    if (!RAID.agents.length) { RAID.phase = null; return { ok: false, why: "The Bureau couldn't put a team together." }; }
     // their car — a real vehicle beside them (checkpoints.js's cruiser rule:
     // never a prop). Black, unmarked, stealable.
     if (CBZ.cityMakeCar) {
@@ -3993,8 +3993,8 @@
         if (RAID.car) { RAID.car.ai = false; RAID.car.v = 0; RAID.car.parked = true; RAID.car.road = null; }
       } catch (e) { RAID.car = null; }
     }
-    orders("Bureau Director", "Team of " + RAID.agents.length + " rolling on " + cellPlace().den + " in " + RAID_MUSTER_SEC + "s. Ride along or watch the wire.", 2);
-    news("Bureau vehicles seen leaving headquarters at speed.");
+    orders("Bureau Director", "Team of " + RAID.agents.length + " rolling on " + cellPlace().den + " in " + RAID_MUSTER_SEC + "s. You can go with them or wait to hear.", 2);
+    news("Bureau vehicles seen speeding out of headquarters.");
     emitEvent("raid", { phase: RAID.phase, agents: RAID.agents.length });
     return { ok: true, why: "" };
   }
@@ -4026,12 +4026,12 @@
       if (CBZ.cityEvent) { try { CBZ.cityEvent("counterterror", {}); } catch (e) {} }
       if (recId) shock(recId, RAID_WIN_APPROVAL);
       big("SAFEHOUSE TAKEN");
-      news("Bureau raid in " + cellPlace().land + ": " + killed + " cell member(s) dead, " + held + " in custody" + (raidCasualties() ? ", " + raidCasualties() + " agent(s) lost." : "."));
-      if (!livingCell().length) { big("THE CELL IS BROKEN"); news("The Sons of the Dune are finished, the board is clear."); }
+      news("Bureau raid in " + cellPlace().land + ": " + killed + " cell member(s) dead, " + held + " in custody" + (raidCasualties() ? ", " + raidCasualties() + " agent(s) killed." : "."));
+      if (!livingCell().length) { big("THE SONS OF THE DUNE ARE FINISHED"); news("The Bureau got the last of the Sons of the Dune."); }
     } else {
       S.raidsLost++;
       if (recId) shock(recId, RAID_LOSS_APPROVAL);
-      news("Bureau raid repelled in " + cellPlace().land + ", " + raidCasualties() + " agent(s) down. The cell is emboldened.");
+      news("Bureau raid fails in " + cellPlace().land + ", " + raidCasualties() + " agent(s) killed.");
       if (CBZ.cityEvent) { try { CBZ.cityEvent("terror-threat", { panic: 3 }); } catch (e) {} }
     }
     // walk survivors home (their post is done); the dead stay where they fell
@@ -4069,7 +4069,7 @@
             a.guard = { x: RAID.target.x, z: RAID.target.z };
             if (a.target && a.target.set) a.target.set(RAID.target.x, 0, RAID.target.z);
           }
-          feed("The Bureau team is on the ground.", "#8fc1ff");
+          feed("The Bureau team's there now.", "#8fc1ff");
         }
       }
       return;
@@ -4232,22 +4232,22 @@
     const termDay = h.rec.office && h.rec.office.termDay != null ? h.rec.office.termDay : null;
     emitEvent("reelected", { day: d, seat: h.id, terms: S.terms, termDay: termDay });
     big("RE-ELECTED FOR ANOTHER TERM");
-    news("The count is in: " + (h.title || "the President") + " holds " + (h.rec.name || "the country") + " for a second term.");
+    news("Final results: " + (h.title || "the President") + " wins another term in " + (h.rec.name || "the country") + ".");
     const m = recruitBomber();
     orders("Chief of Staff",
-      "Term " + S.terms + "." + (termDay != null ? " The country votes again " + inWords(termDay - d) + "." : "")
-      + (m ? " The Bureau says the cell swore in a new bomber the same night." : ""), 2);
+      "Term " + S.terms + "." + (termDay != null ? " The next election is " + inWords(termDay - d) + "." : "")
+      + (m ? " The Bureau says the Sons of the Dune recruited a new bomber the same night." : ""), 2);
   }
   function lostTerm(d) {
     const S = st();
     emitEvent("defeated", { day: d, seat: S.lastSeatId || null, terms: S.terms | 0 });
-    big("DEFEATED AT THE BALLOT");
-    news("The count is in. The Republic has a new president.");
+    big("PRESIDENT LOSES RE-ELECTION");
+    news("The votes are counted, and the country has a new president.");
     // NOT ONE WRITE TO office.holder — elections' resolve() already moved the
     // seat, statecraft's holds() already reads empty, power.js re-reads the
     // record, and doorOpensFor() seals the Situation Room because seat() is
     // null. The presidency does nothing here but say so.
-    orders("Chief of Staff", "You are a private citizen. The detail stands down at midnight. The gate is no longer yours.", 2);
+    orders("Chief of Staff", "You're not the President anymore. Your guards leave at midnight, and you'll need to move out of the White House.", 2);
   }
   // THE SETTLE. Ordering: polity fires its onNewDay subscribers in
   // REGISTRATION order, and elections.js is parsed at index.html:1903 against
@@ -4299,10 +4299,10 @@
       // no big() here: elections.js's callElection already spent one on "YOU
       // ARE ON THE BALLOT" this same tick. The orders line is the new thing.
       orders("Chief of Staff",
-        "The race is called. " + (E.polling != null
+        "The votes are counted. " + (E.polling != null
           ? "You poll " + Math.round(E.polling) + " to " + Math.round(100 - E.polling) + " against " + (who || "the challenger") + "."
-          : "You are on the ballot against " + (who || "a challenger") + ".")
-        + " They vote " + inWords(E.voteDay - d) + ". Approval is the ballot: address the nation, break the cell, keep the wall standing, and do not let them hit us again.", 2);
+          : "You're running against " + (who || "a challenger") + ".")
+        + " They vote " + inWords(E.voteDay - d) + ". Your approval rating decides it: give speeches, stop the attacks, and don't let them hit us again.", 2);
     }
     if (S.voteDay != null && d >= S.voteDay) {
       if (!settleBallot(d)) ballotPending = true;
@@ -4454,7 +4454,7 @@
       const bad = scandal >= IMPEACH_SCANDAL || (approval < IMPEACH_APPROVAL && scandal >= IMPEACH_SCANDAL_LO) || (chamber && Pol.wantsImpeachment());
       const Rm = CBZ.removal, q = Rm && Rm.state();
       if (Rm && chamber && bad && !q) Rm.open("abuse");
-      else if (q && q.why === "abuse" && !bad) Rm.close("Impeachment effort stalls in committee", "Lawmakers say they no longer have the votes");
+      else if (q && q.why === "abuse" && !bad) Rm.close("Impeachment stalls in committee", "Lawmakers say they don't have the votes anymore");
     } else if (S.wasPresident && S.lastSeatId && CBZ.polity && CBZ.polity.get) {
       // THE JUNTA'S KNOCK — civilwar's coup stamped a "junta general" onto
       // the seat you held. Deposed presidents get arrested or get out.
@@ -4465,8 +4465,8 @@
         if (e && /junta|dictator/.test(String(e.job || ""))) {
           S.wasPresident = false;
           S.arrestArmed = true; S.arrestT = 0; S.arrestWhy = "Enemies of the junta";
-          big("THE JUNTA COMES FOR YOU");
-          orders("A voice you know", "They are already moving. Get out of the country or disappear into a cell.", 2);
+          big("THE ARMY IS COMING FOR YOU");
+          orders("Someone you know", "They're already on their way to your house. You need to get out of the country right now.", 2);
         }
       }
     }
@@ -4482,7 +4482,7 @@
         // you ran — the manhunt is the price of freedom, through wanted.js
         S.arrestArmed = false;
         if (CBZ.cityAddStars) { try { CBZ.cityAddStars(4, "Fugitive head of state"); } catch (e) {} }
-        news("The warrant stands. The ex-president is a fugitive.");
+        news("There's a warrant out for you.");
       }
     }
   }
@@ -4712,7 +4712,7 @@
     for (let i = 0; i < SEAM.subs.length; i++) { try { SEAM.subs[i](payload); } catch (e) {} }
     const who = victim.name, storm = !!(CBZ.presStorm && CBZ.presStorm.crowdOn && CBZ.presStorm.crowdOn()) && (CBZ.presStorm.army && CBZ.presStorm.army() ? "army" : "crowd") || (wasPlayer && CBZ.presRun && CBZ.presRun.on() ? "run" : false);
     // The official death notice or the office correspondent carries the story once.
-    if (successor.how === "junta") onAir("The army has taken the capital. " + successor.name + " speaks for the nation.", { kind: "breaking" });
+    if (successor.how === "junta") onAir("The army has taken over the capital. " + successor.name + " is now in charge.", { kind: "breaking" });
     // THE PLAYER'S OWN DEATH IN OFFICE is the end of the story he was in. It
     // gets the one full-screen beat the phone keeps for endings, dressed as
     // what it is in the world: tomorrow's front page. The world goes on
@@ -4723,8 +4723,8 @@
           CBZ.campaignUI.takeover({
             eyebrow: "LATE EDITION",
             title: "THE PRESIDENT IS DEAD",
-            sub: successor.how === "junta" ? "The army holds the capital" : (successor.name ? successor.name + " takes the oath" : "The capital in lockdown"),
-            body: deathWords(cause, storm) + ", in the " + (st().terms > 1 ? "second" : "first") + " term. " + (storm === "run" ? "The soldiers who had his house had been looking for him ever since." : storm === "army" ? "Soldiers stand in the rooms he lived in, and their trucks are on the drive." : storm ? "The crowd is still in the rooms he lived in." : "The White House gates are closed and soldiers stand at every road in."),
+            sub: successor.how === "junta" ? "The army's in control of the capital" : (successor.name ? successor.name + " takes the oath" : "The capital is on lockdown"),
+            body: deathWords(cause, storm) + ", in the " + (st().terms > 1 ? "second" : "first") + " term. " + (storm === "run" ? "The soldiers who took over the White House had been looking for him ever since." : storm === "army" ? "Soldiers are inside the White House, and their trucks are parked out front." : storm ? "Protesters are still inside the White House." : "The White House gates are closed, and soldiers are blocking every road in."),
           });
         } catch (e) {}
       }, 3200);
@@ -4735,7 +4735,7 @@
     const c = String(cause || "");
     const how = /beat|fist|stomp|kick/i.test(c) ? "Beaten to death" : /stab|knife|blade/i.test(c) ? "Stabbed" : /blast|bomb|explo|rocket|missile|grenade/i.test(c) ? "Killed by a bomb"
       : /crash|car|vehicle|run over|aircraft|plane|helicopter/i.test(c) ? "Killed in a crash" : /fall|fell/i.test(c) ? "Killed in a fall" : /drown/i.test(c) ? "Drowned" : /fire|burn/i.test(c) ? "Burned to death" : /shot|gun|sniper|street/i.test(c) ? "Shot" : "Killed";
-    return how + (storm === "run" ? ", on the run from his own army" : storm === "army" ? " in his own house by soldiers of his own army" : storm ? " in his own house by the people who came through the gate" : "");
+    return how + (storm === "run" ? ", on the run from his own army" : storm === "army" ? " in the White House by soldiers from his own army" : storm ? " in the White House by protesters who broke through the gate" : "");
   }
   /* PUT OUT BY THE STREET (city/president_storm.js: they found him, and brought
      him out on the step). He is alive, and he is President no more: the seat goes
@@ -4761,13 +4761,13 @@
     emitEvent("ousted", p);
     emitEvent("succession", { successor: successor, day: day() });
     onAir(o.headline || victim.name + " is out of office", { kind: "breaking" });
-    if (successor.how === "junta") onAir("The army has taken the capital. " + successor.name + " speaks for the nation.", { kind: "breaking" });      // (a Vice President's oath: president_office.js says it, on "succession")
+    if (successor.how === "junta") onAir("The army has taken over the capital. " + successor.name + " is now in charge.", { kind: "breaking" });      // (a Vice President's oath: president_office.js says it, on "succession")
     if (wasPlayer && CBZ.campaignUI && CBZ.campaignUI.takeover) {
       setTimeout(function () {
         try {
           CBZ.campaignUI.takeover({ eyebrow: "LATE EDITION", title: o.title || "THE PRESIDENT IS OUT",
-            sub: successor.how === "junta" ? "The army holds the capital" : (successor.name ? successor.name + " takes the oath" : "Nobody holds the office"),
-            body: o.line || "Dragged down the steps of the White House by the people who came through its gate" + (o.why ? ", over " + o.why : "") + ". He was let go on the street, alive." });
+            sub: successor.how === "junta" ? "The army's in control of the capital" : (successor.name ? successor.name + " takes the oath" : "The country has no president"),
+            body: o.line || "Protesters who broke through the gate dragged him out of the White House" + (o.why ? ", over " + o.why : "") + ". They let him go on the street, alive." });
         } catch (e) {}
       }, 5200);
     }

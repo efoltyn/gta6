@@ -35,13 +35,13 @@
   function offer(text, B, A, how) {
     const r = T.read(text, A, B); if (!r.c.length) return { none: true }; B.country = B.country || (CBZ.netNation && CBZ.netNation.countryOf(B.net)) || null;
     const no = T.why(r.c.filter(function (q) { return q.by !== "b"; }), A, B); if (no) { note(no.line); return { ok: false, line: no.line }; }
-    const n = ++serial; OUT.set(n, { to: B.net, c: r.c, t: now(), A: A }); send(B.net, "offer", { n: n, c: r.c, s: String(text).slice(0, 240), who: card(), sms: how && how.sms ? 1 : 0, th: r.threat ? r.threat.k : null }); if (!(how && how.sms)) note("Said to " + B.name + ". It is theirs to answer."); return { ok: true, wait: true };
+    const n = ++serial; OUT.set(n, { to: B.net, c: r.c, t: now(), A: A }); send(B.net, "offer", { n: n, c: r.c, s: String(text).slice(0, 240), who: card(), sms: how && how.sms ? 1 : 0, th: r.threat ? r.threat.k : null }); if (!(how && how.sms)) note("Said to " + B.name + ". They'll have to answer that."); return { ok: true, wait: true };
   }
   // what it says, from where he sits: "You get", "You give"
   function lines(c, A, B) { const w = T.words(c, A, B), L = []; if (w.gives.length) L.push("You get: " + w.gives.join(", ")); if (w.takes.length) L.push("You give: " + w.takes.join(", ")); if (w.both.length) L.push(w.both.join(", ")); return L.join(". ") + "."; }
   function ask(id, m) {
     const c = clean(m.c); if (!c.length) return; const A = party(id, m.who), B = T.you(); if (!A) return; const q = { id: id, n: m.n, c: c, A: A, B: B, t: now() }, key = id + ":" + m.n; IN.set(key, q); while (IN.size > 6) IN.delete(IN.keys().next().value);
-    const yes = function () { if (!IN.has(key) || now() - q.t > TTL) return { ok: false, line: "That is no longer on the table." }; const no = T.why(c.filter(function (x) { return x.by !== "a"; }), A, B); if (no) { IN.delete(key); send(id, "no", { n: m.n, s: no.line }); return { ok: false, line: no.line }; } send(id, "yes", { n: m.n, who: card() }); return { ok: true, line: "Agreed." }; }, not = function () { if (IN.delete(key)) send(id, "no", { n: m.n }); return { ok: true, line: "Rejected." }; };
+    const yes = function () { if (!IN.has(key) || now() - q.t > TTL) return { ok: false, line: "That offer isn't available anymore." }; const no = T.why(c.filter(function (x) { return x.by !== "a"; }), A, B); if (no) { IN.delete(key); send(id, "no", { n: m.n, s: no.line }); return { ok: false, line: no.line }; } send(id, "yes", { n: m.n, who: card() }); return { ok: true, line: "Agreed." }; }, not = function () { if (IN.delete(key)) send(id, "no", { n: m.n }); return { ok: true, line: "Rejected." }; };
     const text = lines(c, A, B), P = CBZ.player && CBZ.player.pos, body = A.ped, close = body && body.pos && P && Math.hypot(body.pos.x - P.x, body.pos.z - P.z) < 6 && CBZ.interactions && CBZ.interactions.then;
     if (close) { note(text); CBZ.interactions.then(body, [{ id: "deal-yes", label: "Accept", fn: function () { const r = yes(); if (!r.ok) note(r.line); } }, { id: "deal-no", label: "Reject", fn: not }], { secs: 40, person: true, reach: 9, armed: true }); }
     else {
@@ -59,9 +59,9 @@
   }
   // THE LAW OF THE PLACE, on another player: his own machine has his stars and his cell. The police that come are everybody's
   function hit(what, by) {
-    if (what === "arrest") { if (g.busted || CBZ.jailHost && CBZ.jailHost.on || g.mode !== "city") return; note("You are to be arrested. By order of " + by + "."); if (CBZ.cityAddStars && (g.wanted | 0) < 3) CBZ.cityAddStars(3 - (g.wanted | 0), "warrant"); return; }
-    if (CBZ.jailHost && CBZ.jailHost.on) { note("You are free. By order of " + by + "."); safe(function () { CBZ.jailHost.release("pardon"); }); return; } if (g.mode === "escape" && g.cityWorld && CBZ.cityJailRelease) { safe(function () { CBZ.cityJailRelease("pardon"); }); return; }
-    if (g.busted && CBZ.cityArrestAbort) safe(CBZ.cityArrestAbort); if (CBZ.city && CBZ.city.clearWanted) CBZ.city.clearWanted(); g.heat = 0; g.wanted = 0; note("Nobody is looking for you any more. By order of " + by + ".");
+    if (what === "arrest") { if (g.busted || CBZ.jailHost && CBZ.jailHost.on || g.mode !== "city") return; note("You're wanted for arrest. By order of " + by + "."); if (CBZ.cityAddStars && (g.wanted | 0) < 3) CBZ.cityAddStars(3 - (g.wanted | 0), "warrant"); return; }
+    if (CBZ.jailHost && CBZ.jailHost.on) { note("You're free to go. By order of " + by + "."); safe(function () { CBZ.jailHost.release("pardon"); }); return; } if (g.mode === "escape" && g.cityWorld && CBZ.cityJailRelease) { safe(function () { CBZ.cityJailRelease("pardon"); }); return; }
+    if (g.busted && CBZ.cityArrestAbort) safe(CBZ.cityArrestAbort); if (CBZ.city && CBZ.city.clearWanted) CBZ.city.clearWanted(); g.heat = 0; g.wanted = 0; note("You're not wanted anymore. By order of " + by + ".");
   }
   function law(id, what, by) { if (id === net.id) hit(what, by); else if (net.players.has(id)) send(id, "law", { w: what, by: by }); else return false; return true; }
   net.onEv("deal", function (m) {

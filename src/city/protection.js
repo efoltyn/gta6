@@ -1960,7 +1960,7 @@
       if (u.target !== c.t || u.urgency !== c.why) { u.target = c.t; u.urgency = c.why; u.aimT = 0; u.called = false; }
       u.aimT += dtScan;
       if (u.spotter) {
-        if (!u.called) { u.called = true; if (clock - (u.saidT || -99) > 9) { u.saidT = clock; say(q, c.why >= 2 ? "Shooter. I have him." : "Long gun. Watching him.", "#ffd6a0"); } }
+        if (!u.called) { u.called = true; if (clock - (u.saidT || -99) > 9) { u.saidT = clock; say(q, c.why >= 2 ? "I see the shooter!" : "Long gun. Watching him.", "#ffd6a0"); } }
         continue;
       }
       if (c.why === 1) {
@@ -2097,7 +2097,7 @@
     const inside = !taken && w && w.pos && !w.dead && w.pos.z < G.lineZ + 2.5; for (let i = 0; i < MS.units.length; i++) MS.units[i].after = false;
     MS.gateHostile = null; MS.gateStillT = 0; MS.challenge = inside ? { who: w, t: 3, armed: false, warned: 2, hostile: false, order: true, heard: true, orderT: 0, v: 0 } : null; G.setLamp(inside ? "alarm" : "idle"); if (PRES.threat === w) standDown("president");
     for (let i = 0; i < MS.units.length; i++) { const q = MS.units[i].ped; if (q && !q.dead && q.rage === w) disengage(q); if (q && q.mem === w) q.mem = null; if (q && q._post && q._post.seen === w) q._post.seen = null; }
-    gateSay(G, taken ? "I have him! I have him!" : inside ? "Hold your fire! You, do not move!" : "Hold your fire! Hold your fire!", true, w);
+    gateSay(G, taken ? "I got him! I got him!" : inside ? "Don't shoot! You, don't move!" : "Hold your fire! Hold your fire!", true, w);
   }
   function tickGate(dtScan, playerIsPres) {
     const G = MS.sec.gate;
@@ -2152,7 +2152,7 @@
     const held = inHands(), body9 = playerActor() || P; if (held) { MS.had = 1; MS.gateStillT = 0; }
     else if (MS.had) {
       MS.had = 0; const free = body9 && body9.pos && !body9.dead && P && !P.dead && !P._cityArrested && body9.pos.z < G.lineZ; if (free) MS.tore = (MS.tore || 0) + 1;
-      if (free && !MS.gateHostile && !(MS.challenge && MS.challenge.who === body9)) { MS.gateHostile = body9; MS.gateHostileT = 0; MS.gatePace = null; G.setLamp("alarm"); gateSay(G, "He is loose! Get him!", true, body9); }
+      if (free && !MS.gateHostile && !(MS.challenge && MS.challenge.who === body9)) { MS.gateHostile = body9; MS.gateHostileT = 0; MS.gatePace = null; G.setLamp("alarm"); gateSay(G, "He got loose! Get him!", true, body9); }
     }
     // -- the challenge resolves
     const ch = held ? null : MS.challenge;
@@ -2181,7 +2181,7 @@
           if (ch.orderT > ORDER_T && ch.orderT - (ch.saidT || 0) > 9) { ch.saidT = ch.orderT; gateSay(G, ch.out && ch.v > 0.5 ? "Keep walking. Straight out." : "Up. Slowly. Back out through the gate.", true, w); }
         } else if (wild || depth > 6.5) {
           ch.hostile = true;
-          gateSay(G, ch.armed ? "Gun! Drop it! Drop it!" : told ? "He is not stopping! Take him!" : "Stop! On the ground!", true, told ? w : null);
+          gateSay(G, ch.armed ? "Gun! Drop it! Drop it!" : told ? "He's not stopping! Stop him!" : "Stop! On the ground!", true, told ? w : null);
           MS.gateHostile = w; MS.gateHostileT = 0; MS.gateStillT = 0;
           G.setLamp("alarm");
           raise(PRES, 1, "gate breach", w.pos.x, w.pos.z, w, true);

@@ -557,7 +557,7 @@
       // why the old version of this line ("[B] tap: release · … · LMB missiles")
       // was never delivered to anybody. The keys are taught on the flight strip
       // instead (payloadHudText); this is the loadout, for the phone's record.
-      note("B-2 SPIRIT airborne, bay loaded with sixteen Mk-84, four JDAM, and three nuclear weapons. Penetrators only bite fast and high.",
+      note("B-2 SPIRIT airborne with sixteen Mk-84s, four JDAMs, and three nuclear bombs. Bunker busters only work if you drop them fast and from high up.",
         5.4, { from: "Flight Ops", app: "messages" });
     }
     // bay doors ease open around a drop window, then seal; the gear comes up
@@ -693,8 +693,8 @@
       // the B-2's nuclear rack is flight-only. The single vault device remains
       // a portable planting item; it is not secretly a fourth aircraft round.
       payloadFlash("NO OTHER STORES", 2.4);
-      note("No other stores aboard. JDAM rack " + (CBZ.CONFIG.STRAT_JDAM === false ? "is disabled" : "spent")
-        + ". GBU-57 penetrators are in the Fort Brandt Deep Shelter's ordnance crate; the nuclear rack is spent.",
+      note("There's nothing else on board. JDAM rack " + (CBZ.CONFIG.STRAT_JDAM === false ? "is disabled" : "spent")
+        + ". There are more GBU-57s in the crate in Fort Brandt's bunker. The nuclear bombs are gone.",
         3.2, { from: "Flight Ops", app: "messages" });
       return payload;
     }
@@ -1474,7 +1474,7 @@
     // A REFUSED RELEASE IS THE SAME BUG AS THE INVISIBLE PAYLOAD SWITCH: both
     // notes below are deleted upstream (mode.js phoneWorthy), so [B] simply did
     // nothing and read as a broken key. The strip is the surface that works.
-    if (agl < 14) { if (!force) { payloadFlash("TOO LOW · CLIMB", 1.8); note("Too low, climb before releasing.", 1.4); } return false; }
+    if (agl < 14) { if (!force) { payloadFlash("TOO LOW · CLIMB", 1.8); note("You're too low. Climb before you drop.", 1.4); } return false; }
     if (!payloadAvailable(payload, c)) { cyclePayload(); if (!payloadAvailable(payload, c)) { if (!force) { payloadFlash("BAY EMPTY", 1.8); note("Bay's empty.", 1.2); } return false; } }
     if (c._dropCD > 0) return false;
     const kind = payload;
@@ -1799,7 +1799,7 @@
     const each = f.jets.length ? f.jets[0].aims.length : 0;
     const what = f.kind === "mk82" ? "Mk-82" : f.kind === "jdam" ? "JDAM" : "Mk-84";
     const who_ = airframe === "b52" ? (f.jets.length > 1 ? "B-52 CELL" : "B-52") : airframe === "b2" ? "B-2" : "STRIKE";
-    note(who_ + " INBOUND · " + (f.jets.length > 1 ? f.jets.length + " x " : "") + each + " " + what + ", " + Math.round(f.eta || 0) + "s out. Clear the grid.", 3.4);
+    note(who_ + " INBOUND · " + (f.jets.length > 1 ? f.jets.length + " x " : "") + each + " " + what + ", " + Math.round(f.eta || 0) + "s out. Get clear.", 3.4);
     if (CBZ.sfxAt) CBZ.sfxAt("siren", tx, tz, { volume: 0.35 });
     return true;
   }
@@ -2087,13 +2087,13 @@
           byPlayer: store.byPlayer !== false, noDamage: false, scale: 0.45, mass: kin.mass, speed: kin.speed,
         });
         sweepKill(x - 4, x + 4, I.minZ - 1, I.maxZ + 1, "airstrike");
-        note("The roof cracked but held, come in faster and higher.", 3.2);
+        note("The roof cracked but it held. Come in faster and higher.", 3.2);
       } else {
         // spent on the berm. Still a 2-tonne warhead going off on a hillside.
         detonate(x, Math.max(1.2, surf) + 0.8, z, "buster", {
           byPlayer: store.byPlayer !== false, dirx: dx, dirz: dz, scale: 0.6, mass: kin.mass, speed: kin.speed,
         });
-        note("Spent on the berm, that roof needs a faster, higher release.", 3.2);
+        note("It didn't get through. Come in faster and higher.", 3.2);
       }
       return;
     }
@@ -2356,7 +2356,7 @@
       const pd = Math.hypot(P.pos.x - x, P.pos.z - z);
       if (sheltered) {
         g.invuln = Math.max(g.invuln || 0, 12);       // the blast wave passes OVER
-        if (pd < nkKillR()) note("The bunker holds. Outside, there is nothing left.", 4);
+        if (pd < nkKillR()) note("The bunker held. Everything outside is gone.", 4);
       }
     }
 
@@ -2521,7 +2521,7 @@
     if (crashed && s.rec && s.rec.group) {
       s.rec.group.visible = false;
       s.rec.lost = true;
-      note("The bomber is down.", 3.2, { from: "Strategic Command", app: "messages" });
+      note("The bomber went down.", 3.2, { from: "Strategic Command", app: "messages" });
     }
     if (typeof s.onEnd === "function") { try { s.onEnd({ crashed: !!crashed, rec: s.rec }); } catch (e) {} }
   }
@@ -2574,22 +2574,22 @@
     opts = opts || {};
     const kind = opts.kind || "nuke";
     if (CBZ.CONFIG.STRAT_NUKE_SORTIE === false || (kind === "nuke" && CBZ.CONFIG.STRAT_NUKE === false)) {
-      return { ok: false, why: "Strategic command is offline." };
+      return { ok: false, why: "Strategic Command is offline." };
     }
     if (!g || g.mode !== "city") return { ok: false, why: "Not here." };
     const tx = +opts.x, tz = +opts.z;
-    if (!isFinite(tx) || !isFinite(tz)) return { ok: false, why: "Mark a target first." };
+    if (!isFinite(tx) || !isFinite(tz)) return { ok: false, why: "Pick a target first." };
     // Concurrent nukes are supported by nks[] and nukefx.js; individual bombers
     // still gate themselves via bomberAvailable(rec).
     if (!opts.bomber && !b2rec && CBZ.strategicEnsureB2) { try { CBZ.strategicEnsureB2(); } catch (e) {} }
     const rec = opts.bomber || b2rec;
-    if (!rec || !rec.group || !rec.group.parent) return { ok: false, why: "There is no bomber." };
-    if (!bomberAvailable(rec)) return { ok: false, why: "The bomber is not on its pad." };
+    if (!rec || !rec.group || !rec.group.parent) return { ok: false, why: "There's no bomber." };
+    if (!bomberAvailable(rec)) return { ok: false, why: "The bomber isn't on its pad." };
     const pilot = sortieCrew(rec);
-    if (!pilot && !rec.ownCrew) return { ok: false, why: "No aircrew left on the base." };
+    if (!pilot && !rec.ownCrew) return { ok: false, why: "There's no crew left on the base." };
     // a bought airframe's own crew is not a body in the world: the claim
     // protocol only needs to know somebody alive is in the seat
-    if (!claim(rec, pilot || { dead: false, name: "aircrew" })) return { ok: false, why: "The bomber will not release from its pad." };
+    if (!claim(rec, pilot || { dead: false, name: "aircrew" })) return { ok: false, why: "The bomber can't take off." };
     if (pilot) pilot._milPilot = true;
 
     const home = { x: rec.pos.x, y: rec.pos.y || 0, z: rec.pos.z };
@@ -3029,7 +3029,7 @@
             beep: Math.ceil(nkTimer() / 10) * 10,
           });
           if (nkArm() > 0) {
-            note("ARMING, hold the sequence. " + nkTimer() + " seconds once it goes hot.", 3.4,
+            note("Hold to arm it. " + nkTimer() + " seconds to get away once it's armed.", 3.4,
               { from: "Device", app: "messages" });
           } else {
             note("DEVICE ARMED · " + nkTimer() + " seconds. Run.", 3.2);
@@ -3039,7 +3039,7 @@
       }],
     });
     if (I.describe) I.describe("nukeplant", function () {
-      return { label: "Nuclear Device", note: "Set it down, start the clock, be somewhere else" };
+      return { label: "Nuclear Device", note: "Set it down, start the timer, and get far away" };
     });
     I.registerZone({
       id: "nuke-abort", thumb: "armed", look: false, kind: "nukearmed", radius: 3,
@@ -3068,8 +3068,8 @@
           armed.splice(i, 1);
           if (a.mesh && a.mesh.parent) a.mesh.parent.remove(a.mesh);
           invAdd("Nuclear Device");
-          note(a.arm > 0 ? "Safed. The pin goes back in."
-                         : "Countdown aborted. Your hands are still shaking.", 2.4);
+          note(a.arm > 0 ? "You disarmed it."
+                         : "Countdown stopped. Your hands are still shaking.", 2.4);
         },
       }],
     });
@@ -3106,7 +3106,7 @@
         }
         if (a.arm <= 0) {
           a.arm = 0;
-          note("DEVICE HOT · " + Math.ceil(a.t) + " seconds. Get a vehicle.", 3.6);
+          note("DEVICE HOT · " + Math.ceil(a.t) + " seconds! Get to a car!", 3.6);
           if (CBZ.city && CBZ.city.big) { try { CBZ.city.big("NUCLEAR DEVICE ARMED"); } catch (e) {} }
           if (CBZ.shake) { try { CBZ.shake(1.2); } catch (e) {} }
         }

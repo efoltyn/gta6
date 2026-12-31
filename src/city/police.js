@@ -232,13 +232,13 @@
       admission: {
         cleanRecord: true,
         test: function (F) {
-          if (g.cityMembership && g.cityMembership.gangId) return "Not with your colours.";
-          if (g.playerGang && g.playerGang.founded) return "Not with your colours.";
-          if (F && F.isMember && F.isMember("cell")) return "Not with your file.";
+          if (g.cityMembership && g.cityMembership.gangId) return "You can't join while you're in a gang.";
+          if (g.playerGang && g.playerGang.founded) return "You can't join while you're in a gang.";
+          if (F && F.isMember && F.isMember("cell")) return "You can't join with your record.";
           return true;
         },
       },
-      lore: "Six rungs. Each one gives an order the rung below it cannot.",
+      lore: "There are six ranks. Every rank can give orders the one below it can't.",
     });
   }
   // may THIS officer do this? Degrade-safe both ways: flag off, or the rank
@@ -663,7 +663,7 @@
   // "cop" = brain.authority): demand -> warn -> show, then the call-in. The
   // words ask the voice book first (systems/voice.js, feature-detected).
   const STOP_WARN = [
-    { t: 5, step: "warn", line: "Put the gun down. Now." },
+    { t: 5, step: "warn", line: "Put the gun down! Now!" },
     { t: 9.5, step: "show", line: "Last warning! Put the gun down!" },
   ];
   function ladderLine(c, step, fallback) {
@@ -705,9 +705,9 @@
     cop.searchT = 0; cop.giveUp = false; cop.arrestT = 0;
     cop._duty = null;            // the open carry outranks a move-along
     drawGun(cop, "order");       // challenge stance: gun OUT but lowered (_gunLowered)
-    copSay(cop, ladderLine(cop, "demand", STOP.susp >= 2.2 ? "You again. Last warning."
+    copSay(cop, ladderLine(cop, "demand", STOP.susp >= 2.2 ? "You again? This is your last warning."
       : STOP.susp >= 1.2 ? "You again? Put that away."
-      : "Hey. Put the gun away."), 2.4);
+      : "Hey! Put the gun away!"), 2.4);
     if (CBZ.sfx) CBZ.sfx("whoosh");
   }
   function endStop(calm) {
@@ -724,7 +724,7 @@
   // COMPLIANCE IS YOUR STATE: the gun went away by your own controls.
   function stopComplied() {
     const c = STOP.cop;
-    if (c) { c._stopRefused = 0; c._gunLowered = true; copSay(c, ladderLine(c, "comply", "Good. Keep it that way."), 2.2); }
+    if (c) { c._stopRefused = 0; c._gunLowered = true; copSay(c, ladderLine(c, "comply", "Okay, good. Keep it put away."), 2.2); }
     endStop(true);
   }
 
@@ -744,13 +744,13 @@
     c._stopRefused = (c._stopRefused || 0) + 1;      // he will open harder next time
     STOP.susp += STOP.susp >= 1.2 ? 1.25 : 1.05;
     if (STOP.susp >= 3) {
-      copSay(c, "Refusing a lawful order. HANDS!", 1.8);
+      copSay(c, "I said hands up! Now!", 1.8);
       if (CBZ.cityCrime) CBZ.cityCrime(45, { instant: true, law: true, x: c.pos.x, z: c.pos.z, type: "armed-refusal" });
       c.curTarget = CBZ.city.playerActor; c.sees = true; c.retarget = 1.5;
       endStop(false);
       return;
     }
-    copSay(c, "I got your face. Remember that.", 1.7);
+    copSay(c, "I know what you look like now. Get out of here.", 1.7);
     endStop(true);
   }
 
@@ -800,7 +800,7 @@
         const r = BA.step(c, dt, _stopSt);
         if (K.outcome === "released") { if (openCarry()) endStop(true); else stopComplied(); return; }
         if (r && (r.phase === "escalate" || r.phase === "force" || r.phase === "lethal")) {
-          copSay(c, "Armed subject, not complying! Send units!", 2.0);
+          copSay(c, "He's armed and he's not listening! Send backup!", 2.0);
           if (CBZ.cityCrime) CBZ.cityCrime(40, { instant: true, law: true, x: c.pos.x, z: c.pos.z, type: "brandishing" });
           c.curTarget = CBZ.city.playerActor; c.sees = true; endStop(false);
           return;
@@ -1165,16 +1165,16 @@
       const inv = g.cityInv || (g.cityInv = {});
       if (!(inv.Handcuffs > 0)) inv.Handcuffs = 1;          // the duty belt's cuffs
     } catch (e) {}
-    copSay(c, deputy ? "You're a deputy now. Wear the badge like it matters." : "Welcome to the department, officer.", 3);
+    copSay(c, deputy ? "You're a deputy now. Congratulations." : "Welcome to the department, officer.", 3);
   }
   // the nearest call on the radio, marked; or nothing doing
   function sendMe(c) {
     const q = dispatchFor(c);
-    if (!q) { copSay(c, "Radio's quiet. Stay on patrol.", 2.4); return; }
+    if (!q) { copSay(c, "It's quiet right now. Keep patrolling.", 2.4); return; }
     const what = q.crash ? "Traffic collision" : q.alarm ? "Alarm" : q.body ? "Body reported" : "Police call";
     if (CAREER.call !== q) { clearDutyCall(); CAREER.call = q; }
     CAREER.route = CBZ.fullMap?.setWaypoint?.(q.x, q.z, what, { exact: true });
-    copSay(c, what + ". I've marked the scene.", 2.6);
+    copSay(c, what + ". It's on your map.", 2.6);
   }
   // the same from behind the desk of a law office (city/civic.js)
   CBZ.cityPoliceDesk = { member: copMember, enlist, work: sendMe };
@@ -1207,7 +1207,7 @@
     const rk = copRankKey();
     if ((g.wanted | 0) >= 2) {
       clearDutyCall();
-      F_().expel(POLICE_ID, "Hand in your badge.");
+      F_().expel(POLICE_ID, "You're fired. Turn in your badge.");
       if (rk === "chief") vacancy.chief = 60;
       return;
     }
@@ -1260,8 +1260,8 @@
     c._watchLost = true;
     const key = c.copRank;
     vacancy[key] = (key === "chief") ? 150 : 60;       // seconds without a holder
-    if (key === "chief" && CBZ.city && CBZ.city.big) CBZ.city.big("THE CHIEF IS DOWN. NO STAND-DOWN ORDER");
-    else if (CBZ.cityFeed) CBZ.cityFeed("MPD command post vacant: " + (CBZ.cityBadgeName && CBZ.cityBadgeName(c) || c.name || "an officer") + " is down.", "#ff9e6b");
+    if (key === "chief" && CBZ.city && CBZ.city.big) CBZ.city.big("POLICE CHIEF KILLED");
+    else if (CBZ.cityFeed) CBZ.cityFeed("Officer down: " + (CBZ.cityBadgeName && CBZ.cityBadgeName(c) || c.name || "an officer") + ".", "#ff9e6b");
   }
 
   // spawn a cop at a specific spot (used by the car-biz police RAID in empire.js)
@@ -2671,7 +2671,7 @@
     const v = q.lot && q.lot.building && q.lot.building.vendor;
     if (v && !v.dead) standIdle(c, Math.atan2(v.pos.x - c.pos.x, v.pos.z - c.pos.z), dt, near); else standIdle(c, c.group.rotation.y, dt, near);
     if (!q.asked && c._callAt > 0.8) {
-      q.asked = true; copBark(c, q.alarm ? ["Police! Anybody in here?", "Come out where I can see you!", "The alarm went. Who's in there?"] : q.body ? (CBZ.theDead && CBZ.theDead.lies(q.body) && Math.hypot(q.body.pos.x - c.pos.x, q.body.pos.z - c.pos.z) < 9 ? ["One dead. Keep back, please.", "Dead, yes. Did anybody see anything?", "Nobody touch anything. Ambulance is on its way."] : ["Somebody rang about a body. There is nothing here.", "Nothing. Who called this in?"]) : q.lot ? ["Which way did he go?", "What did he look like? Which way?", "Everybody all right in here?"] : ["Somebody rang. You all right? Which way did they go?", "Easy. They're gone. Which way?"]);
+      q.asked = true; copBark(c, q.alarm ? ["Police! Is anybody in here?", "Come out with your hands up!", "The alarm went off. Who's in here?"] : q.body ? (CBZ.theDead && CBZ.theDead.lies(q.body) && Math.hypot(q.body.pos.x - c.pos.x, q.body.pos.z - c.pos.z) < 9 ? ["We've got a body. Stay back, please.", "He's dead. Did anybody see what happened?", "Don't touch anything. The ambulance is on its way."] : ["Somebody called about a body, but there's nothing here.", "There's nothing here. Who called this in?"]) : q.lot ? ["Which way did he go?", "What did he look like? Which way?", "Is everybody okay in here?"] : ["Are you okay? Which way did they go?", "You're okay, they're gone. Which way did they go?"]);
       if (v && !v.dead && !v.surrender && CBZ.citySay) { const l = q.last && q.last(); setTimeoutCall(v, l); }
     }
     if (c._callAt > 5) {
@@ -2682,7 +2682,7 @@
   }
   function setTimeoutCall(v, l) {
     if (l && l.x != null) { v.posePoint = 1.6; v._pointAt = { x: l.x, z: l.z }; if (CBZ.cityPedFaceTo) CBZ.cityPedFaceTo(v, l.x, l.z, 1.6); }
-    try { CBZ.citySay(v, l ? "That way! He's got my money." : "He's long gone.", null, { secs: 2.6, force: true }); } catch (e) {}
+    try { CBZ.citySay(v, l ? "That way! He's got my money!" : "He's gone. You missed him.", null, { secs: 2.6, force: true }); } catch (e) {}
   }
 
   function offenderCount() {
@@ -3080,7 +3080,7 @@
     van.npcDriver = null;
     if (n && !forced && CBZ.city && CBZ.city.note && CBZ.player &&
         Math.hypot(van.pos.x - CBZ.player.pos.x, van.pos.z - CBZ.player.pos.z) < 90) {
-      CBZ.city.note("A SWAT van arrives, the entry team deploys.", 2.2);
+      CBZ.city.note("A SWAT van just pulled up.", 2.2);
     }
     return n;
   }
@@ -3201,7 +3201,7 @@
         v._swatDeployT = 0.36;    // rear doors unlatch before the entry team files out
         if (CBZ.city && CBZ.city.note && CBZ.player &&
             Math.hypot(v.pos.x - CBZ.player.pos.x, v.pos.z - CBZ.player.pos.z) < 90) {
-          CBZ.city.note("A SWAT van arrives, the entry team deploys.", 2.2);
+          CBZ.city.note("A SWAT van just pulled up.", 2.2);
         }
       }
     } else if (v._swatPhase === "deploying") {
@@ -4739,7 +4739,7 @@
         const h = LAW.heard(c);
         if (h) {
           goSearch(c, h);
-          copBark(c, h.kind === "gunshot" ? ["Shots fired! Moving.", "That was gunfire.", "Shots fired, I need units."] : ["What was that?", "Hey. What's going on over there?"]);
+          copBark(c, h.kind === "gunshot" ? ["Shots fired! I'm on my way!", "Those were gunshots!", "Shots fired! I need backup!"] : ["What was that?", "Hey! What's going on over there?"]);
         }
       }
 
@@ -5109,9 +5109,9 @@
           if (dd > 2.4 && D.hold == null) { stepTo(c, ddx, ddz, c.baseSpeed * 0.85, dt, near); continue; }
           if (D.hold == null) {
             D.hold = 2.6;
-            copBark(c, D.kind === "corpse" ? ["Step back. This is a scene now.", "Back up. Behind the car.", "Nobody touches anything."]
-              : D.kind === "brawl" ? ["HEY! Break it up. NOW.", "Hands off each other. Walk away.", "You want to go to jail? Keep going."]
-                : ["You can't sleep here. Move along.", "Come on, up. Let's go.", "Don't make me come back."]);
+            copBark(c, D.kind === "corpse" ? ["Step back, please. This is a crime scene.", "Back up! Get behind the car!", "Nobody touch anything!"]
+              : D.kind === "brawl" ? ["HEY! Break it up! NOW!", "Get off each other and walk away!", "Keep it up and you're both going to jail!"]
+                : ["You can't sleep here. You've got to move.", "Come on, get up. Let's go.", "Don't make me come back here."]);
             disperse(c, p.pos.x, p.pos.z, D.kind);
           }
           D.hold -= dt;

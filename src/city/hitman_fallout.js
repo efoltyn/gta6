@@ -214,17 +214,17 @@
       headline = "Gunman kills " + n + " near " + place;
       deck = "Police seek " + (inc.desc || "a lone gunman") + ". Witnesses describe a scene of panic.";
       body.push(cap(whoRole) + " was among " + n + " people shot dead near " + place + ".");
-      body.push("Officers sealed the block for most of the day. Detectives are asking anyone with a phone recording to come forward.");
+      body.push("Police closed the block for most of the day. Detectives are asking anyone with video to come forward.");
     } else if (inc.cause === "poison") {
-      headline = cap(who) + " dies at a cafe table";
-      deck = "Doctors say heart failure. Friends say he never missed his morning coffee.";
+      headline = cap(who) + " dies at cafe";
+      deck = "Doctors say it was heart failure. Friends say he had coffee there every morning.";
       body.push(cap(whoRole) + " collapsed outside " + place + " and could not be revived.");
-      body.push("Police say there is nothing to suggest anyone else was involved.");
+      body.push("Police say there's no sign anyone else was involved.");
     } else if (inc.cause === "charge") {
       headline = "Car explodes outside " + place;
       deck = inc.seen ? "Police are treating the blast as deliberate." : "Police suspect a gas leak. One man dead.";
-      body.push(cap(whoRole) + " died when his car caught fire and exploded at the kerb outside " + place + ".");
-      body.push(inc.seen ? "A witness saw a man near the car minutes before." : "The fire service says a faulty fuel line is the most likely cause.");
+      body.push(cap(whoRole) + " died when his car caught fire and exploded at the curb outside " + place + ".");
+      body.push(inc.seen ? "A witness saw a man near the car minutes before." : "The fire department says it was probably a leaking fuel line.");
     } else if (inc.seen) {
       headline = cap(who) + " shot dead near " + place;
       deck = "Police seek " + inc.desc + ".";
@@ -232,11 +232,11 @@
       body.push(inc.witnesses === 1 ? "One witness gave police a description." : inc.witnesses + " witnesses gave police a description.");
     } else {
       headline = cap(who) + " shot dead near " + place;
-      deck = inc.long ? "No witnesses. Police say the shot came from a distance." : "No witnesses, no suspect, no motive.";
+      deck = inc.long ? "No witnesses. Police say the shot came from a distance." : "Police have no witnesses, no suspect, and no motive.";
       body.push(cap(whoRole) + " was found dead near " + place + ".");
-      body.push("Detectives spent the afternoon knocking on doors. Nobody saw anything.");
+      body.push("Detectives spent the afternoon knocking on doors, but nobody saw anything.");
     }
-    if (inc.verdict === "messy") body.push(inc.civ === 1 ? "A passer-by was also killed." : inc.civ + " passers-by were also killed.");
+    if (inc.verdict === "messy") body.push(inc.civ === 1 ? "A bystander was also killed." : inc.civ + " bystanders were also killed.");
     if (inc.guard > 0 && inc.verdict !== "bloodbath") body.push(inc.guard === 1 ? "His bodyguard died with him." : inc.guard + " of his bodyguards died with him.");
     tv = { headline: headline, sub: deck, ticker: body.join("   ") };
     return { headline: clean(headline), deck: clean(deck), body: body.map(clean), tv: tv };
@@ -521,7 +521,7 @@
     RT.spotCop = who;
     if (RT.spotT < 1.6) return;
     RT.spotT = 0;
-    if (CBZ.citySay) { try { CBZ.citySay(who, "You. Stop right there.", "#e8e2d4", 2.2); } catch (e) {} }
+    if (CBZ.citySay) { try { CBZ.citySay(who, "Hey, you! Stop right there!", "#e8e2d4", 2.2); } catch (e) {} }
     if (CBZ.cityCrime) { try { CBZ.cityCrime(140, { type: "murder", instant: true, x: px, z: pz }); } catch (e) {} }
     else { g.wanted = Math.max(g.wanted | 0, 3); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); }
     RT.recognized = (RT.recognized | 0) + 1;
@@ -593,7 +593,7 @@
     const id = "drop" + (Date.now() % 1e7);
     S.drop = { id: id, x: x, z: z, face: face, pay: Math.max(0, Math.round(opts.pay || 0)), where: where, taken: false, from: opts.from || "Unknown number" };
     commit();
-    const msg = typeof opts.line === "function" ? opts.line(where) : ("Your money is in a bag by the bins outside " + where + ".");
+    const msg = typeof opts.line === "function" ? opts.line(where) : ("Your money's in a bag by the dumpsters outside " + where + ".");
     if (msg) setTimeout(function () { text(msg, S.drop && S.drop.from); }, opts.delay != null ? opts.delay : 1500);
     return S.drop;
   }

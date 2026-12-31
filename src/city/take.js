@@ -574,7 +574,7 @@
       const cp = poolCorp(src);
       if (cp) { out.kind = out.kind || "corp"; out.name = out.name || String(src); out.pools.push(cp); return; }
       // an org the world declares but keeps no balance for is not a payer.
-      out.why = out.why || "Nothing in that name holds any money.";
+      out.why = out.why || "There's no money in that account.";
       return;
     }
 
@@ -598,7 +598,7 @@
       out.kind = out.kind || "jail"; out.unit = "cigs";
       out.name = out.name || ((src.data && src.data.name) || "them");
       if (jp) out.pools.push(jp);
-      else out.why = out.why || "They have nothing left, you already took it.";
+      else out.why = out.why || "They don't have anything left. You already took it.";
       return;
     }
 
@@ -649,7 +649,7 @@
         out.kind = out.kind || "place";
         out.name = out.name || (src.building && src.building.name) || src.name || "the place";
         _provHit[P.id || ("p" + i)] = (_provHit[P.id || ("p" + i)] | 0) + 1;
-        if (!ps || !ps.length) { out.why = out.why || "There is nothing in it, it has already been cleared."; return; }
+        if (!ps || !ps.length) { out.why = out.why || "It's empty. Somebody already cleaned it out."; return; }
         for (let k = 0; k < ps.length; k++) {
           const q = ps[k];
           if (!q || typeof q.take !== "function") continue;
@@ -680,7 +680,7 @@
       out.kind = out.kind || "firm"; out.name = out.name || src.name || "the firm";
       const fp = poolFirmCash(src, (src.name || "the firm") + "'s cash");
       if (fp) out.pools.push(fp);
-      else out.why = out.why || ((src.name || "The firm") + " has nothing in the till.");
+      else out.why = out.why || ((src.name || "The firm") + " doesn't have any money in the register.");
       return;
     }
 
@@ -692,7 +692,7 @@
       out.kind = out.kind || "till";
       out.name = out.name || src.name || "the place";
       if (ow) collect(ow, out, seen, opts);
-      else out.why = out.why || "Nobody owns this, there is nothing here to take.";
+      else out.why = out.why || "There's nothing here to take.";
       return;
     }
 
@@ -787,7 +787,7 @@
     noteSource(source);
     noteSite(opts.site);
     const seen = { peds: [], places: [] };
-    try { collect(source, out, seen, opts); } catch (e) { out.why = out.why || "Nothing here answers for money."; }
+    try { collect(source, out, seen, opts); } catch (e) { out.why = out.why || "There's no money here."; }
     return finishHolds(out);
   }
   function finishHolds(out) {
@@ -802,9 +802,9 @@
     if (!out.kind) out.kind = "none";
     if (!out.name) out.name = "nobody";
     if (!out.why) {
-      if (!out.pools.length) out.why = "There is nothing to take here.";
-      else if (out.amount <= 0 && out.units > 0) out.why = "No money, but they are carrying something.";
-      else if (out.amount <= 0) out.why = "They are cleaned out.";
+      if (!out.pools.length) out.why = "There's nothing here to take.";
+      else if (out.amount <= 0 && out.units > 0) out.why = "They don't have any money, but they're carrying something.";
+      else if (out.amount <= 0) out.why = "They don't have anything left.";
       else out.why = null;
     }
     // how long assembling this would take, as a FRACTION of the liquidation
@@ -844,7 +844,7 @@
       name: h.name, emptied: false, why: null, moved: [], sid: h.sid,
     };
     if (!on()) { res.why = "TAKE_IS_TRANSFER is off."; return res; }
-    if (!h.pools.length) { res.why = h.why || "There is nothing to take here."; return res; }
+    if (!h.pools.length) { res.why = h.why || "There's nothing here to take."; return res; }
 
     let want = h.amount;
     if (opts.frac != null) want = h.amount * Math.max(0, Math.min(1, +opts.frac));
@@ -856,7 +856,7 @@
     if (opts.dryRun) {
       res.taken = Math.min(want, Math.floor(h.amount));
       res.units = h.units;
-      res.why = res.taken > 0 ? null : (h.why || "Nothing to take.");
+      res.why = res.taken > 0 ? null : (h.why || "There's nothing to take.");
       res.emptied = res.taken >= Math.floor(h.amount) && h.amount > 0;
       return res;
     }
@@ -917,7 +917,7 @@
     res.left = Math.round(after.amount);
 
     if (res.taken <= 0 && res.units <= 0) res.why = h.why || "There was nothing left.";
-    else if (res.taken < want) res.why = "That was everything they had.";
+    else if (res.taken < want) res.why = "That's everything they had.";
 
     /* PUT IT BACK. Every pool carries an exact inverse, so a take can be
        undone into the SAME balances it came out of.

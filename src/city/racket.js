@@ -776,7 +776,7 @@
       CBZ.city.addCash(paid);
     }
     if (CBZ.sfx) CBZ.sfx("coin");
-    if (v && CBZ.citySay) CBZ.citySay(v, rec.short > 0 ? "That's what there is. I'm " + money(rec.short) + " short." : "We're square. Keep the wolves off, yeah?", "#cfe6ff", 2.2);
+    if (v && CBZ.citySay) CBZ.citySay(v, rec.short > 0 ? "That's all I've got. I'm " + money(rec.short) + " short." : "We're square. Keep the wolves off, yeah?", "#cfe6ff", 2.2);
     return true;
   }
 
@@ -812,7 +812,7 @@
       if (e) e.a = 1;
       const env = isPlayerSide(rec.gang) ? Math.min(rec.gone || 0, loot) : 0; if (env > 0) { rec.gone = 0; const r = CBZ.cityTill.take(lot, { point: "safe", max: env, by: "racket" }); rec.owed += (r && r.taken) | 0; }      // (your envelope with it)
       if (e && e._helped && isPlayerSide(rec.gang) && rec.by === "player") { rec.lost = 0; rec.trust = clamp(rec.trust + 0.14, 0, 1); rec.glad = Math.max(rec.glad || 0, 0.4); note("The police say you had him standing there when they came. That's what I pay for.", 3.6, { from: ownerName(lot) + " · " + storeName(lot), app: "biz" }); }
-      else if (isPlayerSide(rec.gang) && rec.by === "player") note(how === "guard" ? "My man at the door got him. I have my money back." : "The police got him. I have my money back, no thanks to anybody.", 3.4, { from: ownerName(lot) + " · " + storeName(lot), app: "biz" });
+      else if (isPlayerSide(rec.gang) && rec.by === "player") note(how === "guard" ? "My guy at the door caught him. I got my money back." : "The police caught him. I got my money back, no thanks to you.", 3.4, { from: ownerName(lot) + " · " + storeName(lot), app: "biz" });
       return;
     }
     if (!isPlayerSide(rec.gang) || rec.by !== "player") return;
@@ -871,7 +871,7 @@
     const r = CBZ.cityTill.take(lot, { point: "safe", max: n, by: "racket" }), got = (r && r.taken) | 0;
     rec.fear = clamp(rec.fear + 0.14, 0, 1); rec.trust = clamp(rec.trust - 0.16, 0, 1); rec.favor = rec.glad = 0;
     if (got > 0) { CBZ.city.addCash(got); if (CBZ.sfx) CBZ.sfx("coin"); }
-    say2(got >= n ? "That was the rent. Here. Take it." : got > 0 ? "That's all there is. He had the rest." : "There IS nothing. Look for yourself.", "#ffb09b");
+    say2(got >= n ? "That was the rent. Here. Take it." : got > 0 ? "That's all there is. He's got the rest." : "There IS nothing. Look for yourself.", "#ffb09b");
     if (rec.trust <= 0.02) dropYou(lot, rec, "First him, then you. I'm better off with nobody.", { from: ownerName(lot) + " · " + storeName(lot), app: "biz" });
     return true;
   }
@@ -1115,7 +1115,7 @@
     if (isPlayerSide(rec.gang)) line = back > 0 ? "Did you get him? Did you get my money?" : rec.gone > 0 ? "He had your envelope too. I've got nothing for you this week." : rec.lost ? "Where were you?" : rec.owed > 0 ? "I've got your envelope here." : rec.trust > 0.7 ? "Good to see you." : "";
     else if (back > 0) line = "You were after him. Did you catch him?";
     else if (rec.fear > 0.6) line = "Whatever you need. Just, please.";
-    else if (rec.favor) line = "There he is. I haven't forgotten.";
+    else if (rec.favor) line = "There he is. I didn't forget.";
     if (line) CBZ.citySay(v, line, "#ffd9a8", 2.8);
   }
 

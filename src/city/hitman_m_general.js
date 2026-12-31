@@ -410,7 +410,7 @@
   function tickTown(J, dt) {
     const T = J.town; if (!T) return;
     const p = T.ped;
-    if (p.dead || (p.ko || 0) > 0) { if (p.dead && once(J, "marshDead", "Marsh is down. His fatigues are on him.")) J.rev++; return; }
+    if (p.dead || (p.ko || 0) > 0) { if (p.dead && once(J, "marshDead", "I took out Marsh. He's still wearing his uniform.")) J.rev++; return; }
     if (p.rage || p.state === "flee" && !T.walking) return;
     T.t -= dt;
     const at = function (pt, r) { return d2(p.pos.x, p.pos.z, pt.x, pt.z) < (r || 1.4); };
@@ -436,7 +436,7 @@
       if (at(T.front) || T.t <= 0) { T.phase = "front"; T.t = 42 + h01(J.t | 0, 7) * 20; T.walking = false; holdAt(p, T.face); }
       else go(p, T.front.x, T.front.z);
     }
-    if (!J.S.known || !J.S.known.marshSeen) { if (seesPed(p)) once(J, "marshSeen", "Marsh. Fatigues, no weapon. He walks off " + (T.where === "alley" ? "into the alley" : T.where === "yard" ? "away from the street, round the back" : T.alley ? "round the side of the building" : "to the corner") + " to smoke" + (T.quiet ? ", where nobody can see him." : ".")); }
+    if (!J.S.known || !J.S.known.marshSeen) { if (seesPed(p)) once(J, "marshSeen", "Marsh wears a uniform and doesn't carry a gun. He walks off " + (T.where === "alley" ? "into the alley" : T.where === "yard" ? "away from the street, round the back" : T.alley ? "round the side of the building" : "to the corner") + " to smoke" + (T.quiet ? ", where nobody can see him." : ".")); }
   }
 
   /* ================================================================
@@ -694,7 +694,7 @@
     if (CBZ.cityBaseLens) CBZ.cityBaseLens(J.lens);
     G_reset(J);
     J.photo = ""; if (CBZ.cityMugshotOrder) CBZ.cityMugshotOrder({ ped: gen }).ask(function (url) { J.photo = url || ""; J.rev++; });
-    once(J, "base", "The base. " + (J.roof ? ("A ladder on the " + J.roof.side + " wall of " + roofName(J.roof) + ".") : "No roof with a line that I can see."));
+    once(J, "base", "The base. " + (J.roof ? ("There's a ladder on the " + J.roof.side + " wall of " + roofName(J.roof) + ".") : "I can't find a roof with a clear shot."));
     J.rev++;
   }
   function unstageBase(J, hard) {
@@ -917,8 +917,8 @@
         q._hmWarn = (q._hmWarn || 0) + dt;
         // (one of them does the talking)
         const all = function (v) { J.out.forEach(function (o) { if (o._hmPost) o._hmSaid = v; }); };
-        if (!q._hmSaid) { all(1); bark(q, "This road is closed. Turn around.", 2.8); once(J, "post", "Two men on a post on the road in. They stop anybody on foot."); }
-        else if (q._hmSaid === 1 && d < 16 && q._hmWarn > 4) { all(2); bark(q, "I said turn around. Guardhouse, one on foot at the road post.", 3.2); }
+        if (!q._hmSaid) { all(1); bark(q, "This road's closed. Turn around.", 2.8); once(J, "post", "There are two soldiers at a checkpoint on the road in. They stop anybody who's on foot."); }
+        else if (q._hmSaid === 1 && d < 16 && q._hmWarn > 4) { all(2); bark(q, "I said turn around! Guardhouse, I've got a guy on foot at the checkpoint.", 3.2); }
         if (CBZ.cityHasGun && CBZ.cityHasGun() && d < 26) { bark(q, "Gun!", 1.4); J.out.forEach(hostile); }
       } else if (d > 44) { q._hmSaid = 0; q._hmWarn = 0; }
     }
@@ -948,10 +948,10 @@
     const sur = w._hmOwner ? String(w._hmOwner).split(" ").slice(-1)[0] : "";
     if (w._hmUnit && c.d < 8 && unitOf(q) === w._hmUnit) {
       mul *= 7;
-      if (sur) { line = sur + "? That's not... hey. You."; blown = "That's " + sur + "'s name tape. That is not " + sur + "!"; }
+      if (sur) { line = sur + "? Wait, you're not... Hey! You!"; blown = "That's " + sur + "'s name tag. That's not " + sur + "!"; }
     }
     if (rankN(w._hmRank) < 2 && d2(c.x, c.z, J.L.hq.x, J.L.hq.z) < Math.max(J.L.hw, J.L.hd) + 26) mul *= rankN(q.milRank) >= 2 ? 4 : 2.2;
-    if (c.climbing || c.y - floorY(c.x, c.z) > 2.2 || onRoof(J, c.x, c.y, c.z)) { mul *= 5; if (!line) line = "You. What are you doing up there?"; }
+    if (c.climbing || c.y - floorY(c.x, c.z) > 2.2 || onRoof(J, c.x, c.y, c.z)) { mul *= 5; if (!line) line = "Hey! What are you doing up there?"; }
     return line || blown ? { mul: mul, line: line, blown: blown } : mul;
   }
   // the answer changed under him: the cover is gone, and the base locks down on him
@@ -960,12 +960,12 @@
     if (inUniform()) {
       if (!J.inU) J.inU = true;
       const pl = P();
-      if (J.baseUp && pl && pl.pos && J.B && inRect(J.B, pl.pos.x, pl.pos.z, -8)) once(J, "through", "Through the gate. He looked at the fatigues and not at me.");
+      if (J.baseUp && pl && pl.pos && J.B && inRect(J.B, pl.pos.x, pl.pos.z, -8)) once(J, "through", "I got through the gate. He looked at the uniform and not at me.");
       return;
     }
     if (!J.inU || J.blown) return;
     J.inU = false; J.blown = true;
-    note(J, "They know. The fatigues are finished.");
+    note(J, "They figured it out. The uniform won't work anymore.");
     const pl = P();
     if (J.baseUp) lockdown(J, pl && pl.pos ? { x: pl.pos.x, z: pl.pos.z } : null, "intruder", true);
   }
@@ -991,8 +991,8 @@
     w._hmOwner = best && best.name ? best.name : "";
     J.blown = false;                                          // a fresh uniform, a fresh face
     const sur = w._hmOwner ? String(w._hmOwner).split(" ").slice(-1)[0] : "a dead man";
-    note(J, "In " + sur + "'s fatigues. " + (w._hmUnit ? (w._hmUnit.charAt(0).toUpperCase() + w._hmUnit.slice(1)) + " knows his face." : ""));
-    if (rankN(w._hmRank) < 2) note(J, "A " + w._hmRank + ". Keep away from headquarters.");
+    note(J, "In " + sur + "'s fatigues. " + (w._hmUnit ? (w._hmUnit.charAt(0).toUpperCase() + w._hmUnit.slice(1)) + " would recognize him." : ""));
+    if (rankN(w._hmRank) < 2) note(J, "A " + w._hmRank + ". Stay away from headquarters.");
     J.rev++;
   }
   // a body where a soldier can see it
@@ -1077,7 +1077,7 @@
       for (let i = 0; i < Math.min(6, free.length); i++) { const q = free[i]; q._hmCtl = true; q._hmResp = true; walkTo(q, at.x + (i % 3 - 1) * 3, at.z + ((i / 3) | 0) * 3 - 1.5, true); J.lock.resp.push(q); }
     }
     const who = gateMen()[0];
-    if (who) bark(who, "Seal the gate! Nobody in, nobody out!", 3);
+    if (who) bark(who, "Close the gate! Nobody gets in or out!", 3);
     J.rev++;
   }
   function tickLock(J, dt) {
@@ -1095,14 +1095,14 @@
           if (pr.grp.parent) pr.grp.parent.remove(pr.grp);
           if (CBZ.colliderRemove) { try { CBZ.colliderRemove(pr.col); } catch (e) {} }
           if (CBZ.sfx) { try { CBZ.sfx("glass"); } catch (e) {} }
-          once(J, "boom", "Took the boom off its posts.");
+          once(J, "boom", "He crashed through the gate!");
           blow(J, null, "He's running the gate!");
         }
       }
     }
     // nobody found, nobody known, the general alive: after four quiet minutes
     // the base stands down (the booms go up, the ranks go back)
-    if (K.t > 240 && !J.dead && !J.blown && !K.known) { liftLock(J); note(J, "They stood down. Booms up."); return; }
+    if (K.t > 240 && !J.dead && !J.blown && !K.known) { liftLock(J); note(J, "They stood down. The gate's open again."); return; }
     const L = soldiers();
     // men at their stand-to places stop and face out
     for (let i = 0; i < L.length; i++) {
@@ -1144,7 +1144,7 @@
           if (why && a > 0.25 && q.state === "idle") faceTo(q, pl.pos.x, pl.pos.z);
         } else sure = los(q.pos.x, (q.pos.y || 0) + 1.6, q.pos.z, pl.pos.x, (pl.pos.y || 0) + 1.25, pl.pos.z);
         if (sure && why) {
-          if (inU) blow(J, q, armed ? "There! The one with the rifle!" : "On the roof! That's him!");
+          if (inU) blow(J, q, armed ? "There! The guy with the rifle!" : "He's on the roof!");
           hostile(q);
         }
       }
@@ -1205,12 +1205,12 @@
   function onDead(J, inc) {
     J.dead = true;
     const m = J.mark, pl = P();
-    note(J, "Strand is dead.");
+    note(J, "Strand's dead.");
     let at = null;
     const ls = J.lastShot;
     if (ls && ls.loud && J.t - ls.t < 6 && pl && pl.pos) { const far = d2(ls.x, ls.z, m.pos.x, m.pos.z), err = Math.min(36, far * 0.12); at = { x: ls.x + (Math.random() - 0.5) * err, z: ls.z + (Math.random() - 0.5) * err }; }
     if (J.B) lockdown(J, at || { x: m.pos.x, z: m.pos.z }, "general", false);
-    (J.staff || []).forEach(function (q) { if (q && !q.dead) bark(q, "General's down! Sniper!", 2.6); });
+    (J.staff || []).forEach(function (q) { if (q && !q.dead) bark(q, "The General's down! Sniper!", 2.6); });
     void inc;
   }
   function tick(J, dt) {
@@ -1233,15 +1233,15 @@
     tickOut(J, dt);
     tickBodies(J);
     watchCover(J);
-    if (!uniform() && !J.lock) { const st = standing(); if (st.level >= 1 && st.where !== "outside") once(J, "gate", "The gate turned me round. They do not let a face in that they do not know."); }
+    if (!uniform() && !J.lock) { const st = standing(); if (st.level >= 1 && st.where !== "outside") once(J, "gate", "They turned me away at the gate. They won't let in anybody they don't recognize."); }
     tickLock(J, dt);
     // what he has seen for himself
     const m = J.mark;
     if (m && !m.dead && seesPed(m)) {
       J.idT = (J.idT || 0) + dt;
-      if (J.idT > 0.6 && once(J, "id", "Saw him. The red beret.")) J.identified = true;
+      if (J.idT > 0.6 && once(J, "id", "I saw him. He's the one in the red beret.")) J.identified = true;
       const hid = J.G && J.G.holdId;
-      if (hid && once(J, "hold:" + hid, hid === "stand" ? "He stood at the reviewing stand for most of a minute." : hid === "flag" ? "He stood at the flag and did not move." : "He stood by the guardhouse with the gate guard.")) J.rev++;
+      if (hid && once(J, "hold:" + hid, hid === "stand" ? "He stood at the reviewing stand for almost a minute." : hid === "flag" ? "He stood by the flag and didn't move." : "He stood by the guardhouse with the gate guards.")) J.rev++;
     }
     if (J.roof && pl && pl.pos && (pl.pos.y || 0) > J.roof.top - 0.5 && d2(pl.pos.x, pl.pos.z, J.roof.c.x, J.roof.c.z) < Math.max(J.roof.sh.w, J.roof.sh.d) / 2 + 1) {
       once(J, "roof", "On the roof of " + roofName(J.roof) + ". " + J.roof.lines.map(function (l) { return l.d + " m to " + l.what; }).slice(0, 2).join(", ") + ".");
@@ -1273,44 +1273,44 @@
     const G = J.G, hid = G ? G.leg : "";
     const K = J.S.known || {};
     const routine = [
-      { label: "Parade", dur: "6:30 AM and 1:00 PM", detail: "Walks the front rank, then takes the salute at the reviewing stand. He stands still there for most of a minute.", seen: true, now: hid === "parade" },
-      { label: "The gate", dur: "10:00 AM and 4:00 PM", detail: "Driven down to the guardhouse to look at the gate guard. On foot there about a minute. The car waits for him.", seen: true, now: hid === "gate" },
-      { label: "Retreat", dur: "5:30 PM", detail: "At the flagpole in front of headquarters when the flag comes down. He salutes and does not move.", seen: true, now: hid === "retreat" },
-      { label: "The office", dur: "the rest of the day", detail: "Headquarters, ground floor. He takes the telephone standing at the window beside the door.", seen: true, now: false },
+      { label: "Parade", dur: "6:30 AM and 1:00 PM", detail: "Inspects the troops, then salutes from the reviewing stand. He stands still there for almost a minute.", seen: true, now: hid === "parade" },
+      { label: "The gate", dur: "10:00 AM and 4:00 PM", detail: "Gets driven down to the guardhouse to check on the gate guards. He's on foot for about a minute while the car waits.", seen: true, now: hid === "gate" },
+      { label: "Retreat", dur: "5:30 PM", detail: "At the flagpole in front of headquarters when they lower the flag. He salutes and stands still.", seen: true, now: hid === "retreat" },
+      { label: "The office", dur: "the rest of the day", detail: "At headquarters on the ground floor. He talks on the phone standing at the window next to the door.", seen: true, now: false },
     ];
     const approaches = [
-      { label: "A uniform", detail: "Pvt. " + PRIVATE.name + ", " + PRIVATE.unit + ", drinks alone at " + bar + ". He walks off from the door to smoke. Fatigues from a shop will not do: the gate reads the name tape.", known: true, used: !!w },
-      { label: "Other uniforms", detail: "Two men on a post on the road in. One man who walks the outside of the wire beside the gate, alone.", known: true, used: false },
-      { label: "Rank", detail: "A private can walk the motor pool and the barracks. Near headquarters a private gets looked at. The dead man's own company knows his face.", known: true, used: false },
-      { label: "The roof", detail: R ? ("A ladder on the " + R.side + " wall of " + roofName(R) + ". From the roof: " + R.lines.map(function (l) { return l.what + " at " + l.d + " m"; }).join(", ") + ".") : "One of the low roofs has a ladder up its blind wall, and a line to the parade ground.", known: !!(R && K.base), used: !!K.roof },
+      { label: "A uniform", detail: "Pvt. " + PRIVATE.name + ", " + PRIVATE.unit + " drinks alone at " + bar + ". He goes outside to smoke. You need his uniform, because a store-bought one won't have a name tag the gate knows.", known: true, used: !!w },
+      { label: "Other uniforms", detail: "There are two soldiers at a checkpoint on the road in. Another one walks along the outside of the fence by the gate, alone.", known: true, used: false },
+      { label: "Rank", detail: "A private can walk around the motor pool and the barracks, but he'll get noticed near headquarters. The dead man's own unit knows what he looked like.", known: true, used: false },
+      { label: "The roof", detail: R ? ("There's a ladder on the " + R.side + " wall of " + roofName(R) + ". From the roof: " + R.lines.map(function (l) { return l.what + " at " + l.d + " m"; }).join(", ") + ".") : "One of the low roofs has a ladder on the back wall and a clear shot at the parade ground.", known: !!(R && K.base), used: !!K.roof },
       { label: "After", detail: "The gates drop their booms and every uniform is asked its unit. There are gaps a man can walk through in the wire on the sea sides.", known: true, used: false },
     ];
     return {
       codename: "STRAND", opLabel: "", classification: "PRIVATE", header: "STRAND",
       status: J.dead ? "DONE" : "OPEN",
-      subject: { name: NAME, role: ROLE, photo: J.photo || "", note: J.photo ? "Red beret. An aide and a sergeant with him." : "No photograph. He does not leave the wire." },
+      subject: { name: NAME, role: ROLE, photo: J.photo || "", note: J.photo ? "He wears a red beret. An aide and a sergeant are always with him." : "There's no photo of him. He never leaves the base." },
       identified: J.identified ? true : (J.baseUp ? false : undefined),
       brief: [
-        "Strand commands Fort Brandt and sells what is in its armoury. The buyer he cheated is paying for this.",
-        "He does not leave the base, so you go in. Nobody gets through that gate in his own clothes.",
-        "A clerk in headquarters wrote his day down. It is on this page.",
+        "Strand runs Fort Brandt and sells the army's weapons. He cheated one of his buyers, and that buyer's paying for this.",
+        "He doesn't leave the base, so you'll have to go in. You won't get through the gate without a uniform.",
+        "A clerk at headquarters wrote down his schedule. It's on this page.",
       ],
       facts: [
         { k: "POST", v: "Fort Brandt" + (J.roadName ? ", at the end of " + J.roadName : "") },
-        { k: "GATE", v: "A face they do not know is turned round. Push it and they shoot." },
-        { k: "FEE", v: money(PAY) + ". Half again if nobody knows it was you." },
+        { k: "GATE", v: "If they don't recognize you, they'll turn you away. If you don't leave, they'll shoot." },
+        { k: "FEE", v: money(PAY) + ". You get half again if nobody knows it was you." },
       ],
       routine: routine,
       security: [
-        { label: "Garrison", detail: "About sixty rifles. Two on the gate, a tower on each corner, a duty officer in front of the parade ground.", seen: true },
-        { label: "With him", detail: "An aide and a sergeant. The sergeant is the one who shoots.", seen: true },
+        { label: "Garrison", detail: "About sixty soldiers with rifles. There are two on the gate, a tower on each corner, and an officer by the parade ground.", seen: true },
+        { label: "With him", detail: "An aide and a sergeant. The sergeant's the one who'll shoot back.", seen: true },
       ],
       approaches: approaches,
       kit: w ? [(w._hmRank ? w._hmRank.charAt(0).toUpperCase() + w._hmRank.slice(1) + "'s fatigues" : "Fatigues") + (w._hmOwner ? " (" + w._hmOwner + ")" : "")] : [],
       notes: (J.S.notes || []).slice(-8),
       map: T ? { places: [{ x: T.front.x, z: T.front.z, label: "Marsh" }] } : null,
       stamp: J.dead ? "PAID" : null,
-      footer: J.dead ? "" : "Night: nothing. He sleeps in headquarters.",
+      footer: J.dead ? "" : "He sleeps at headquarters.",
     };
   }
   // a plan of the base in pencil, from somebody who works there
@@ -1382,7 +1382,7 @@
     if (pl) items.push({ id: "plan", canvas: pl, w: 0.46, h: 0.46, x: 0.02, y: 0.2, rot: -0.02, pin: "red" });
     const cards = [
       ["Parade 6:30 AM, 1:00 PM", "Gate 10:00 AM, 4:00 PM", "Flag 5:30 PM"],
-      [uniform() ? "In the fatigues" : "Need a uniform", uniform() ? "Walk. Do not run." : "Marsh smokes alone"],
+      [uniform() ? "In the fatigues" : "Need a uniform", uniform() ? "Walk. Don't run." : "Marsh smokes alone"],
     ];
     for (let i = 0; i < cards.length; i++) {
       const cv = cached("card" + i, cards[i].join("|"), function (re) { return K.note({ lines: cards[i], hand: true, tone: i ? "yellow" : "index" }, { canvas: re }); });
@@ -1421,10 +1421,10 @@
   CBZ.hitmanJobs.add({
     id: "general", order: 40, from: "Nico",
     call: [
-      { by: "phone", line: "Nico. I have a strange one. Sit down for it." },
-      { by: "phone", line: "A general. Aurel Strand. He runs Fort Brandt and he sells what is in the armoury." },
-      { by: "phone", line: "He never comes out. So you go in, and nobody goes through that gate in his own clothes." },
-      { by: "phone", line: "There is a soldier in the envelope who drinks alone. Start with him." },
+      { by: "phone", line: "It's Nico. I've got a weird one for you." },
+      { by: "phone", line: "It's a general. His name's Aurel Strand. He runs Fort Brandt, and he's been selling the army's guns." },
+      { by: "phone", line: "He never leaves the base, so you'll have to go in. You're going to need a uniform." },
+      { by: "phone", line: "There's a soldier in the file who goes drinking by himself. Start with him." },
     ],
     when: function () { return !!baseRegion(); },
     make: make,

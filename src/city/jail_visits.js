@@ -57,20 +57,20 @@
   }
   function route(id){
     const r=U.get(id);
-    if(!eligible(r))return info(false,"Nobody by that name is held.");
+    if(!eligible(r))return info(false,"There's nobody here by that name.");
     const f=facility();
-    if(!f)return info(false,"Intake has not reported a location.");
+    if(!f)return info(false,"They haven't been processed yet.");
     world=g.cityWorld;chosen=r.id;
     let msg="Check in at "+f.name+".";
     if(!access(r).ok){
       if(!r.requested){
         const standing=r.gang!=null?C.cityGangStanding?.(r.gang)||0:0;
-        if(standing < -20)return info(false,"Their crew refused the visit. Make peace with them first.");
+        if(standing < -20)return info(false,"Their gang turned you down. Make peace with them first.");
         const friend=(g.cityContacts||[]).some(c=>same(c,r));
         r.requested=friend||standing>18||g.respect>=25?1:r.kind==="former"?25:14;
         dirty();
       }
-      msg="Request sent. The desk will call when you're on the list.";
+      msg="You asked to visit. The prison will call when you're on the list.";
     }
     if(C.fullMap?.setWaypoint)C.fullMap.setWaypoint(f.x,f.z,f.name+" · "+r.name,{exact:true});
     else C.citySetWaypoint?.(f.x,f.z,f.name);
@@ -91,14 +91,14 @@
     return !C.sentMen.out().some(o=>o.name===p.name||o.pid===p.id);
   }
   function order(p){
-    if(!canOrder(p))return info(false,"No arrest order is available.");
+    if(!canOrder(p))return info(false,"You can't order an arrest right now.");
     const person=C.presidentMeet?.who?.(p.id);
-    if(person&&!same(person,p))return info(false,"That office changed hands.");
+    if(person&&!same(person,p))return info(false,"Somebody else has that job now.");
     if(p.kind==="state"){
       const b=localLeader(p);
-      if(!b)return info(false,"They are outside your jurisdiction.");
+      if(!b)return info(false,"You can't arrest anyone there.");
       const team=C.sentMen.fetch(b,"police",{act:true,owner:"player"});
-      return team?info(true,"Police are on their way to "+b.name+"."):info(false,"No unit available.");
+      return team?info(true,"Police are on their way to "+b.name+"."):info(false,"There's nobody available to send.");
     }
     const head=p.role==="police"?"bureau":"police";
     const a=C.sentMen.ask(head,p.id,"detain");
@@ -116,9 +116,9 @@
     return page;
   }
   function quote(r){
-    if(r.kind==="former")return pres()?"My supporters are outside. Sign my pardon and I'll ask them to go home.":"My people still turn out for me. Help me appeal.";
+    if(r.kind==="former")return pres()?"My supporters are outside. Sign my pardon and I'll ask them to go home.":"A lot of people still support me. Help me appeal.";
     if(r.kind==="boss"||r.gang!=null)return (r.gangName||"My crew")+" will remember who got me out.";
-    if(r.role||r.member)return "You know why I'm here. Will you let me go?";
+    if(r.role||r.member)return "You know why I'm in here. Are you going to let me go?";
     return r.visits>1?"Did you bring the bail money?":"Please get me out of here.";
   }
   const cost=r=>2500*(1+(r.charges||[]).length)+(r.status==="convicted"?7500:0);
@@ -171,7 +171,7 @@
       {id:"jail-talk",slot:"e",prio:22,label:"Talk",campaignSafe:true,canShow:()=>!!current(),
         onSelect:()=>{const r=current();if(r)C.citySay?.(U.inmate(active),quote(r),null,{secs:4,force:true});}},
       {id:"jail-release",slot:"f",prio:21,campaignSafe:true,label:()=>pres()?"Pardon":current()?"Pay bail $"+cost(current()).toLocaleString("en-US"):"",
-        canShow:()=>!!current(),onSelect:()=>{if(!decision(pres()))note("You need the full bail amount.");}},
+        canShow:()=>!!current(),onSelect:()=>{if(!decision(pres()))note("You need to pay the full bail.");}},
       {id:"jail-end",prio:19,label:"End visit",campaignSafe:true,canShow:()=>!!current(),onSelect:finish}
     ]});
   C.interactions?.describe?.("jail-register",()=>({label:current()?.name||"Visitor desk",note:current()?.title||"Precinct 13"}));
@@ -200,7 +200,7 @@
     escaping=b._held;
     b.staffPost=null;
     C.cityErrand?.hold(b);
-    C.citySay?.(b,"Lead the way.",null,2);return true;
+    C.citySay?.(b,"Okay. I'll follow you.",null,2);return true;
   }
   C.interactions?.registerZone?.({id:"jail-rescue",kind:"jail-rescue",thumb:true,prio:37,radius:3,
     find:()=>!escaping?nearby():null,options:[{id:"jail-follow",slot:"e",prio:30,campaignSafe:true,label:"Follow me",onSelect:follow}]});

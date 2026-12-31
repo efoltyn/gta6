@@ -93,10 +93,10 @@
   // ---- what he says when they have hung up -------------------------------------
   function relay(P, a) {
     const v = a.verdict;
-    if (v === "no") return a.why === "asked" ? "Same answer as before." : P.kind === "crowd" ? "They don't trust the house. That's a no." : "That's a no.";
-    if (v === "now") return P.from === "house" ? "On the way up." : P.from === "gate" ? "They're letting " + him(P) + " through." : "The car is on its way.";
+    if (v === "no") return a.why === "asked" ? "They said the same thing as before." : P.kind === "crowd" ? "They don't trust you, sir. They said no." : "They said no, sir.";
+    if (v === "now") return P.from === "house" ? "They're on their way up." : P.from === "gate" ? "They're letting " + him(P) + " through." : "I'm sending a car, sir.";
     if (v === "later") return "I'll see that " + he(P).toLowerCase() + " gets in.";
-    if (v === "sends") return "Better than nobody.";
+    if (v === "sends") return "It's better than nothing.";
     return "";
   }
 
@@ -130,24 +130,24 @@
   }
   function ring(P) {
     const s = S; s.left = s.left.filter(function (q) { return q.id !== P.id; }); s.n++;
-    tell(s.ped, P.kind === "crowd" ? "Somebody down there has a telephone. Wait." : "Let me get " + him(P) + ". You're on the speaker.", function () {
+    tell(s.ped, P.kind === "crowd" ? "Somebody down there's got a phone, sir. Hold on." : "Let me get " + him(P) + ". You're on speaker.", function () {
       if (!live()) { end(true); return; }
       s.ped._onCall = true; if (CBZ.sfx) safe(function () { CBZ.sfx("switch", { vol: 0.35 }); }, 0);
       later(1.8, function () { if (live()) heard(P, safe(function () { return MT().ask(P.id); }, null)); else end(true); });
     });
   }
   function heard(P, a) {
-    const s = S; if (!a || !a.line) { s.ped._onCall = false; more("Nobody picks up."); return; }
+    const s = S; if (!a || !a.line) { s.ped._onCall = false; more("Nobody's answering, sir."); return; }
     tell(voice(P), a.line, function () {
       if (!live()) { end(true); return; }
       if (a.verdict === "price") {
-        put("What do I say?", [{ id: "pay", label: a.price.label }, { id: "no", label: "Reject" }], function (c) {
-          if (c !== "pay") { safe(function () { MT().declined(P.id); }, 0); s.ped._onCall = false; more("Then we leave it."); return; }
+        put("What should I tell them?", [{ id: "pay", label: a.price.label }, { id: "no", label: "Reject" }], function (c) {
+          if (c !== "pay") { safe(function () { MT().declined(P.id); }, 0); s.ped._onCall = false; more("Okay, never mind."); return; }
           const b = safe(function () { return MT().pay(P.id); }, null); tell(voice(P), b && b.line || "", function () { if (!S) return; s.ped._onCall = false; more(b ? relay(P, b) : ""); });
         });
         return;
       }
-      s.ped._onCall = false; if (a.verdict === "no" && a.why !== "asked") { const B = book(); if (B) B.no = 1; if (!s.no && s.first) { s.no = true; more("I told you. They can say no."); return; } s.no = true; }
+      s.ped._onCall = false; if (a.verdict === "no" && a.why !== "asked") { const B = book(); if (B) B.no = 1; if (!s.no && s.first) { s.no = true; more("I told you they might say no."); return; } s.no = true; }
       more(relay(P, a));
     });
   }
@@ -164,7 +164,7 @@
       const F = s.foe, a = F ? safe(function () { return T.ask(F.id); }, null) : null;
       if (a && a.verdict === "no" && a.line) { B.no = 1; out += (out ? " " : "") + "I rang " + label(F).split(",")[0] + " before I came in. \"" + a.line + "\""; }
     }
-    if (!B.told) { B.told = 1; out += (out ? " " : "") + "Anybody else, ring me. I'll get them."; } else if (!out) out = "Yes, " + (safe(function () { return CBZ.player.gender; }, g.playerGender) === "f" ? "ma'am" : "sir") + ".";
+    if (!B.told) { B.told = 1; out += (out ? " " : "") + "If you want anybody else, call me."; } else if (!out) out = "Yes, " + (safe(function () { return CBZ.player.gender; }, g.playerGender) === "f" ? "ma'am" : "sir") + ".";
     if (CBZ.cityWorldCommit) safe(CBZ.cityWorldCommit, 0);
     tell(s.ped, out, function () { end(false); });
   }
@@ -173,7 +173,7 @@
     const L = three(); if (!L.length) { if (done) done(null); return false; }
     const B = book(); if (B) { B.day = sun(); B.n = (B.n | 0) + 1; }
     S = { ped: ped, left: L, n: 0, no: false, first: !!first || !B || B.n === 1, foe: foe(safe(function () { return MT().people(); }, [])), done: done || null, at: [] };
-    put(S.first ? "Who do you want in here? I'll ring them. They can say no." : "Who do you want in here?", L.map(function (p) { return { id: p.id, label: label(p) }; }), function (c) {
+    put(S.first ? "Who do you want to see, sir? I'll call them. They might say no." : "Who do you want to see, sir?", L.map(function (p) { return { id: p.id, label: label(p) }; }), function (c) {
       const P = c && L.filter(function (q) { return q.id === c; })[0]; if (P) ring(P); else bye("");
     });
     return true;
@@ -186,7 +186,7 @@
   function come() {
     const c = safe(function () { return PS().person("vp"); }, null); if (!c) return;
     W.asked = true;
-    OF().offer({ id: "a:vp:" + sun(), via: "aide", topic: "schedule", who: { name: c.name, role: "vp" }, expires: 900, line: "Who do you want in here?", briefOnly: true, yes: { label: "Yes" }, no: { label: "No" },
+    OF().offer({ id: "a:vp:" + sun(), via: "aide", topic: "schedule", who: { name: c.name, role: "vp" }, expires: 900, line: "Who do you want to see, sir?", briefOnly: true, yes: { label: "Yes" }, no: { label: "No" },
       speak: function (ped, done) { W.want = W.asked = false; W.at = CLOCK + 60; scene(ped, done); },      // (and tomorrow morning again)
       ifIgnored: function () { W.asked = false; W.want = true; W.at = CLOCK + 45; } });
   }
@@ -196,15 +196,15 @@
   function offerName() {
     const B = book(), c = safe(function () { return PS().person(NM.role); }, null); NM.at = 0; if (!B || !c) return; B.name = 1;
     OF().offer({ id: "p:name", via: "phone", topic: "names", kind: "people", who: { name: c.name, role: NM.role }, expires: 240,
-      line: "I heard what your men did, sir. If it's ever somebody who isn't in the room, give me a name. I'll send people.",
-      yes: { label: "Name target", reply: "Who is it, sir?", run: function () { NM.ask = CLOCK + 3.9; } }, no: { label: "Reject", reply: "You know where I am." } });
+      line: "I heard what your men did, sir. If you ever need somebody picked up, give me a name and I'll send people.",
+      yes: { label: "Name target", reply: "Who is it, sir?", run: function () { NM.ask = CLOCK + 3.9; } }, no: { label: "Reject", reply: "You know where to find me, sir." } });
   }
   function askName() {
     const UI = CBZ.campaignUI, SM = CBZ.sentMen, c = safe(function () { return PS().person(NM.role); }, null), N = safe(function () { return SM.names(NM.role); }, []).slice(0, 3); NM.ask = 0; if (!UI || !UI.say || !c || !N.length) return;
     const D = ["left", "up", "right"], q = function (line, L, then) { let pr = null; try { pr = UI.say(c.name, line, L.map(function (o, i) { return { id: o.id, label: o.label, dir: D[i] }; }), { phone: true, cinematic: true, timeout: 25 }); } catch (e) { pr = null; } if (pr && pr.then) pr.then(function (k) { const o = L.filter(function (x) { return x.id === k; })[0]; if (o) then(o); }); };
     q("Who?", N.map(function (n) { return { id: n.id, label: n.name, n: n }; }), function (o) {
       const p = o.n.gender === "f" ? "her" : "him";
-      q("What do you want done?", [{ id: "detain", label: "Arrest " + p }, { id: "kill", label: "Kill " + p }, { id: "no", label: "Cancel" }], function (v) { if (v.id === "no") return; const r = safe(function () { return SM.ask(NM.role, o.id, v.id); }, null); if (r && r.line && CBZ.speech) CBZ.speech.phone(r.line, { secs: 3.6 }); });
+      q("What do you want us to do, sir?", [{ id: "detain", label: "Arrest " + p }, { id: "kill", label: "Kill " + p }, { id: "no", label: "Cancel" }], function (v) { if (v.id === "no") return; const r = safe(function () { return SM.ask(NM.role, o.id, v.id); }, null); if (r && r.line && CBZ.speech) CBZ.speech.phone(r.line, { secs: 3.6 }); });
     });
   }
   let acc = 0, el = 0, hooked = false;
@@ -223,7 +223,7 @@
     if (body && !W.want) { W.want = true; come(); }
     else if (W.want) come();
     // he is out there with the crowd, and nobody comes to him: he gets it in writing
-    if (!(B.n | 0) && !W.wrote && CLOCK - W.since > 150 && CBZ.phoneNotify && !(OF().here && OF().here())) { W.wrote = true; const c = PS().person("vp"); if (c) safe(function () { CBZ.phoneNotify({ app: "messages", from: c.name, text: "Anybody you want in your office, ring me and I'll get them. They can say no.", priority: 2 }); }, 0); }
+    if (!(B.n | 0) && !W.wrote && CLOCK - W.since > 150 && CBZ.phoneNotify && !(OF().here && OF().here())) { W.wrote = true; const c = PS().person("vp"); if (c) safe(function () { CBZ.phoneNotify({ app: "messages", from: c.name, text: "If you want to see somebody in your office, call me and I'll ask them. They might say no.", priority: 2 }); }, 0); }
   });
 
   CBZ.presidentRings = { been: been, three: three, label: label, relay: relay, scene: scene, state: function () { const B = book() || {}; return { been: been(), on: !!S, n: B.n | 0, no: !!B.no, want: W.want, asked: W.asked }; } };

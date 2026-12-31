@@ -210,21 +210,21 @@
     // is four jobs on one boat, and the top two are LOCKED (you become Broker
     // or Captain by the man in front of you dying, never by grinding).
     { key: "deckhand", pip: "Deckhand", lvl: 11, grants: ["board"], hp: 100,
-      needBody: 0, needOrders: 0, unlock: "You go over the rail." },
+      needBody: 0, needOrders: 0, unlock: "You can board other boats." },
     { key: "coxswain", pip: "Coxswain", lvl: 16, grants: ["skiff", "helm"], hp: 110,
-      needBody: 2, needOrders: 1, weapon: "Pistol", unlock: "You take a boat out yourself." },
+      needBody: 2, needOrders: 1, weapon: "Pistol", unlock: "You can take a boat out yourself." },
     { key: "enforcer", pip: "Enforcer", lvl: 24, grants: ["boarding", "vouch"], hp: 130,
-      needBody: 6, needOrders: 3, weapon: "AK-47", unlock: "You say when a vessel gets taken." },
+      needBody: 6, needOrders: 3, weapon: "AK-47", unlock: "You decide when to take over a ship." },
     // THE NUMBER IS A JOB. Nobody else on the boat may name a price — and the
     // last two rungs are LOCKED, which in factions.js means merit never grants
     // them. You get them the way a boat crew has always handed them over: the
     // man holding it dies and you are the one standing there (see succession()).
     { key: "broker", pip: "Broker", lvl: 31, grants: ["ransom", "fence"], hp: 130,
       needBody: 10, needOrders: 6, locked: true,
-      unlock: "You name the number, and you can move the money." },
+      unlock: "You set the ransom, and you can launder the money." },
     { key: "captain", pip: "Captain", lvl: 46, grants: ["execute", "standdown"], hp: 170,
       locked: true, weapon: "AK-47",
-      unlock: "Yours to end, either way." },
+      unlock: "You decide who lives and who gets let go." },
   ];
 
   if (CBZ.factions && CBZ.factions.declare && !CBZ.factions.exists(ORG)) {
@@ -248,13 +248,13 @@
         test: function () {
           if (C.PIRACY_JOIN === false) return "They don't take strangers.";
           const cr = nearestCrew(200);
-          if (!cr) return "You'd have to find them first, they're not in the phone book.";
-          if (!(CBZ.cityOwnsGun && CBZ.cityOwnsGun())) return "Turn up with a gun or don't turn up.";
-          if (CBZ.factions && CBZ.factions.tier && CBZ.factions.tier("police") >= 0) return "They know what you are.";
+          if (!cr) return "You'd have to find them first. They're not in the phone book.";
+          if (!(CBZ.cityOwnsGun && CBZ.cityOwnsGun())) return "You're going to need a gun.";
+          if (CBZ.factions && CBZ.factions.tier && CBZ.factions.tier("police") >= 0) return "They know you're a cop.";
           return true;
         },
       },
-      lore: "Five rungs on an open boat. One man says go, one man says the number, one man says stop.",
+      lore: "There are five ranks on a boat crew. Only the top ones decide when to attack, how much to ask for, and when to stop.",
     });
   }
 
@@ -494,7 +494,7 @@
     if (holdsOffice(ped)) {
       return {
         kind: "state", pays: false, amount: 0, name: "the state", who: null, org: null,
-        wait: 0, why: "The state does not negotiate. Nobody is coming with a bag.",
+        wait: 0, why: "The government doesn't pay ransoms. Nobody's bringing you any money.",
       };
     }
     const rel = livingRelatives(ped);
@@ -508,13 +508,13 @@
         return {
           kind: "broke", pays: false, amount: 0, who: who, org: null, name: name,
           source: d.source, wait: 0,
-          why: name + " would pay. " + (rel.length || kin.length ? "They have nothing to pay with." : ""),
+          why: name + " would pay. " + (rel.length || kin.length ? "They don't have any money." : ""),
         };
       }
       return {
         kind: "family", pays: true, who: who, org: null, sid: kin.length ? kin[0].sid : null,
         name: name, amount: d.amount, wait: d.wait, source: d.source, purse: d.purse,
-        why: rel.length ? "Their people will find it." : "Somebody out there still answers for them.",
+        why: rel.length ? "Their family will find the money." : "Somebody out there will still pay for them.",
       };
     }
     const gang = gangOf(ped);
@@ -524,13 +524,13 @@
       if (tooSmall(ped, d)) {
         return {
           kind: "broke", pays: false, amount: 0, who: null, org: gang.id, name: (gang.name || "the set"),
-          source: gang, wait: 0, why: (gang.name || "The set") + " has nothing in the box.",
+          source: gang, wait: 0, why: (gang.name || "The set") + " doesn't have any money.",
         };
       }
       return {
         kind: "gang", pays: true, who: null, org: gang.id, name: (gang.name || "the set"),
         amount: d.amount, wait: d.wait, source: d.source, purse: d.purse,
-        why: "The set buys its own back. And it remembers who asked.",
+        why: "Gangs pay to get their own people back. They'll remember who did this, though.",
       };
     }
     const firm = firmOf(ped);
@@ -541,18 +541,18 @@
         return {
           kind: "broke", pays: false, amount: 0, who: firm.owner || null, org: null,
           name: (firm.name || "their employer"), source: firm, wait: 0,
-          why: (firm.name || "The firm") + " is not going to spend what it does not have.",
+          why: (firm.name || "The firm") + " doesn't have that kind of money.",
         };
       }
       return {
         kind: "firm", pays: true, who: firm.owner || null, org: null, name: (firm.name || "their employer"),
         amount: d.amount, wait: d.wait, source: d.source, purse: d.purse,
-        why: "An underwriter will pay. An underwriter will also take its time.",
+        why: "Their insurance will pay, but it's going to take a while.",
       };
     }
     return {
       kind: "none", pays: false, amount: 0, who: null, org: null, name: "nobody",
-      wait: 0, why: "Nobody is looking for them. There is no number.",
+      wait: 0, why: "Nobody's looking for them, so nobody's going to pay.",
     };
   }
 
@@ -778,17 +778,17 @@
       // state will not deal, or somebody would pay and cannot, or nobody is
       // looking. A silent clamp to a floor said none of them.
       phone(p && p.kind === "state"
-        ? who + " is on the state's books. Nobody is coming with a bag, but somebody is coming."
+        ? who + " works for the government. They won't pay, and they're sending somebody after you."
         : (p && p.kind === "broke"
-          ? (p.why || (p.name + " has nothing.")) + " There is no number to ask for."
-          : "Nobody's asking after " + who + ". There's no number here."),
+          ? (p.why || (p.name + " has nothing.")) + " You're not getting any money for them."
+          : "Nobody's asking after " + who + ". You won't get any money."),
         "THE WIRE", 5.5);
       if (p && p.kind === "state") heatUpFor(h);
       return;
     }
     const drop = dropPoint(h.x, h.z);
     if (!drop) {
-      phone("No place to make a handover. Get them somewhere a car can reach.", "THE WIRE", 4.5);
+      phone("There's nowhere to trade them here. Take them somewhere a car can get to.", "THE WIRE", 4.5);
       return;
     }
     h.drop = drop;
@@ -798,13 +798,13 @@
     // whole reason a big number takes long enough to get you caught: cash in a
     // safe is a phone call, a block of stock is a fire sale.
     const slowNote = (p.purse && p.purse.slow > p.purse.liquid)
-      ? " Most of it isn't cash, they're selling to raise it, and that takes time."
+      ? " They have to sell some things to raise it, so it'll take a while."
       : "";
     h.mission = M.start({
       id: "ransom:" + (h.ped._sid || Math.round(h.x) + ":" + Math.round(h.z)),
       title: "Ransom " + who,
       brief: "You have " + who + " tied up. " + p.name + " is raising " + money(h.amount) +
-        "." + slowNote + " Keep them alive and breathing while it's counted, then take the handover at " + drop.name + ".",
+        "." + slowNote + " Keep them alive until the money's ready, then pick it up at " + drop.name + ".",
       color: 0x2fae8a,
       reward: { cash: h.amount, respect: 2 },
       stages: [
@@ -812,11 +812,11 @@
           text: "Keep " + who + " alive while " + p.name + " raises " + money(h.amount),
           label: "HOLD" },
         { id: "drop", goal: "reach", at: [drop.x, drop.z], radius: 8,
-          text: "Take the handover at " + drop.name, label: "HANDOVER" },
+          text: "Pick up the money at " + drop.name, label: "HANDOVER" },
       ],
       onComplete: function (m, paid) { settle(h, paid); },
     });
-    phone(p.name + " will pay " + money(h.amount) + " for " + who + ". Don't get greedy and don't get clever.",
+    phone(p.name + " will pay " + money(h.amount) + " for " + who + ". Don't push for more.",
       "THE WIRE", 6);
   }
 
@@ -837,17 +837,17 @@
       // outcome, it is a different one.
       h.state = "nonumber";
       h.t = Math.min(h.t, 90);
-      phone("They're not asking for money. They're just going.", crew ? crew.name.toUpperCase() : "UNKNOWN", 5);
+      phone("They don't want any money. They're just taking them.", crew ? crew.name.toUpperCase() : "UNKNOWN", 5);
       return;
     }
     h.state = "demanded";
     if (CBZ.fullMap && CBZ.fullMap.setWaypoint) {
       try { CBZ.fullMap.setWaypoint(h.x, h.z, "THEY HAVE " + String(who).toUpperCase()); } catch (e) {}
     }
-    phone("We have " + who + ". " + money(h.amount) + (crew?.raid ? ". Bring it to the stern." : ". Come alone, come by water, and come before the clock."),
+    phone("We have " + who + ". " + money(h.amount) + (crew?.raid ? ". Bring it to the back of the boat." : ". Come alone, by boat, and don't be late."),
       crew ? crew.name.toUpperCase() : "UNKNOWN NUMBER", 7);
-    feed(crew ? (crew.name + " took " + who + ". They want " + money(h.amount) + ".") : (who + " has been taken."), "#ff9d6b");
-    say(broker, money(h.amount) + ". That's the number.");
+    feed(crew ? (crew.name + " took " + who + ". They want " + money(h.amount) + ".") : (who + " has been kidnapped."), "#ff9d6b");
+    say(broker, money(h.amount) + ", or you don't get them back.");
   }
 
   // ---- 2g. WHAT THE MONEY COSTS ------------------------------------------
@@ -892,11 +892,11 @@
       h.mission.def.reward.cash = got;
     }
     if (got <= 0) {
-      phone(p.name + " couldn't raise a cent. There is no bag.", "THE WIRE", 5);
+      phone(p.name + " couldn't raise anything. You're not getting paid.", "THE WIRE", 5);
     } else if (got < h.amount * 0.995) {
       // 0.5% — a bag can land a few dollars short because the last thing sold
       // was an indivisible whole share, and that is not a story beat.
-      phone("The bag is light · " + money(got) + ". That is everything " + p.name + " had.", "THE WIRE", 5);
+      phone("It's a little short · " + money(got) + ". That's all " + p.name + " had.", "THE WIRE", 5);
     }
     h.amount = got;
     return got;
@@ -934,7 +934,7 @@
         if (F.charge && F.charge(ORG, cut, "Crew's share")) { fenced = true; _cuts++; }
       } else if (set != null) {
         const cut = Math.round(got * 0.22);
-        if (F.charge && F.charge("gang", cut, "The set moves the money")) { fenced = true; _cuts++; }
+        if (F.charge && F.charge("gang", cut, "The gang launders the money")) { fenced = true; _cuts++; }
       }
     }
 
@@ -951,7 +951,7 @@
     if (!fenced) {
       const heat = Math.round(55 * (1 + Math.log10(1 + Math.max(0, got) / 5000)));
       if (CBZ.cityCrime) { try { CBZ.cityCrime(heat, { type: "extortion", x: h.x, z: h.z }); } catch (e) {} }
-      phone("That money's got a serial on it. Somebody's going to come asking.", "THE WIRE", 4.5);
+      phone("That money's marked. The police are going to be looking for it.", "THE WIRE", 4.5);
       _hot++;
     }
 
@@ -960,7 +960,7 @@
     const p = h.payer;
     if (p && p.kind === "gang" && p.org != null && CBZ.cityGangProvoke) {
       try { CBZ.cityGangProvoke(p.org, 45); } catch (e) {}
-      feed((p.name || "They") + " paid. They also wrote your name down.", "#ff9d6b");
+      feed((p.name || "They") + " paid, but they know it was you.", "#ff9d6b");
     }
     if (p && p.kind === "family" && p.who && CBZ.cityRelShift) {
       try { CBZ.cityRelShift(p.who, "extorted", 2); } catch (e) {}
@@ -1009,8 +1009,8 @@
       } catch (e) {}
     }
     if (h.againstPlayer && CBZ.fullMap && CBZ.fullMap.clearWaypoint) { try { CBZ.fullMap.clearWaypoint("city"); } catch (e) {} }
-    if (why === "paid") feed(nameOf(ped, "They") + " walks. The number is a memory now.", "#7fe0a0");
-    else if (why === "rescued") feed("You took " + nameOf(ped, "them") + " back the hard way.", "#7fe0a0");
+    if (why === "paid") feed(nameOf(ped, "They") + " is free. You got your money.", "#7fe0a0");
+    else if (why === "rescued") feed("You took " + nameOf(ped, "them") + " back without paying.", "#7fe0a0");
     return true;
   }
 
@@ -1072,7 +1072,7 @@
           // killing the brass actually buys you.
           const cap = h.crew ? crewHolder(h.crew, "execute") : null;
           if (cap) executeHostage(h, cap);
-          else { phone("Nobody aboard would give the order. They put " + nameOf(ped, "them") + " over the side alive.", h.byName ? h.byName.toUpperCase() : "UNKNOWN", 5); release(ped, "released"); }
+          else { phone("Nobody on the boat would do it. They let " + nameOf(ped, "them") + " go alive.", h.byName ? h.byName.toUpperCase() : "UNKNOWN", 5); release(ped, "released"); }
         }
         continue;
       }
@@ -1096,7 +1096,7 @@
         }
       }
       if (h.t <= 0) {
-        phone("You held too long. They stopped answering.", "THE WIRE", 4.5);
+        phone("You waited too long, and they stopped answering.", "THE WIRE", 4.5);
         release(ped, "expired");
       }
     }
@@ -1126,10 +1126,10 @@
         if (CBZ.verbs && CBZ.verbs.sessionOf && CBZ.verbs.sessionOf(ped)) CBZ.verbs.release(ped, "set");
         if (CBZ.interactions && CBZ.interactions.refresh) CBZ.interactions.refresh();
         phone(pay && pay.kind === "state"
-          ? "You're holding somebody the state won't buy. Put them down and run."
+          ? "The government won't pay for them. You should let them go and get out of there."
           : (pay && pay.kind === "broke"
-            ? (pay.why || (pay.name + " has nothing.")) + " There is no number."
-            : "Nobody's asking after " + nameOf(ped, "them") + ". There's no number."), "THE WIRE", 4.5);
+            ? (pay.why || (pay.name + " has nothing.")) + " You won't get any money."
+            : "Nobody's asking after " + nameOf(ped, "them") + ". You won't get any money."), "THE WIRE", 4.5);
         if (pay && pay.kind === "state") { if (CBZ.cityCrime) { try { CBZ.cityCrime(140, { type: "kidnapping", instant: true }); } catch (e) {} } }
         return;
       }
@@ -1792,7 +1792,7 @@
       const m = cr.members[i];
       if (m && !m.dead) { m.rage = null; m.huntPlayer = 0; }
     }
-    if (cap) say(cap, why === "paid" ? "Money's here. We're going." : "Off. Now.");
+    if (cap) say(cap, why === "paid" ? "We got the money. Let's go!" : "Off. Now.");
     return true;
   }
 
@@ -1916,8 +1916,8 @@
       if (d < 90 && cr.hailT <= 0) {
         cr.hailT = 6;
         burnCovers(cr);
-        if (lead) say(lead, "Cut your engines. Stand off the rail.");
-        if (tgt && tgt.player) phone("Two boats off your quarter and they are not fishing.", "COASTAL WATCH", 4.5);
+        if (lead) say(lead, "Cut your engines! Stay away from our boat!");
+        if (tgt && tgt.player) phone("There are two boats coming up behind you, and I don't think they're fishing.", "COASTAL WATCH", 4.5);
         scareAround(tgt.pos.x, tgt.pos.z, 30, lead);
       }
       cr.hailT -= dt;
@@ -1925,7 +1925,7 @@
       // the crew shadows the vessel and eventually gives up.
       if (d < 26) {
         if (crewHolder(cr, "boarding")) { cr.state = "board"; cr.boardT = 0; }
-        else if (cr.t > 90) { cr.state = "leave"; if (lead) say(lead, "Nobody's giving that order. Let it go."); }
+        else if (cr.t > 90) { cr.state = "leave"; if (lead) say(lead, "Nobody here can give that order. Let it go."); }
       }
       return;
     }
@@ -2003,7 +2003,7 @@
         // Nothing aboard is worth a number. They take the boat's value and go —
         // which is a real outcome, not a failure state.
         cr.state = "leave";
-        say(grabber, "Nothing here worth a call. Strip it.");
+        say(grabber, "There's nobody worth a ransom here. Just take what you can.");
         return;
       }
       // THE GRAB IS A MAN'S (CBZ.verbs.grab): both fists in the collar, a
@@ -2237,7 +2237,7 @@
         else if (cr.target?.player || cr.target?.owned) {
           if (!standDown(cr, "signed on")) cr.state = "leave";
         }
-        say(p, "Then you pull your weight.");
+        say(p, "Then get to work.");
       },
     }); n++;
 
@@ -2320,7 +2320,7 @@
     live.rescue = M.start({
       id: "rescue:" + who + ":" + Math.round(live.x) + ":" + Math.round(live.z),
       title: "Get " + who + " back",
-      brief: (live.payer.name) + " is short " + money(live.amount) + " and running out of clock. Go and take them back.",
+      brief: (live.payer.name) + " is short " + money(live.amount) + " and running out of time. Go get them back.",
       color: 0xffb45a,
       reward: { cash: Math.round(live.amount * 0.35), respect: 4 },
       // "custom" so nothing completes it but release(..,"rescued") calling

@@ -182,13 +182,13 @@
           cleanRecord: true,
           respect: 40,
           test: function (F2) {
-            if (F2.isMember(CELL)) return "Your file is a problem. Try the other side.";
-            if (F2.isMember(GANG)) return "Not while you're running with a set.";
+            if (F2.isMember(CELL)) return "You've got a record with us. Go talk to the other side.";
+            if (F2.isMember(GANG)) return "You can't work for us while you're in a gang.";
             return true;
           },
         },
-        lore: "A federal field office inside city hall. Deniable work, real payroll.",
-        onJoin: function () { push("BUREAU", "Cleared. Field assignments come through this line only.", 2); },
+        lore: "A federal office inside City Hall. The jobs are off the books, but the pay is real.",
+        onJoin: function () { push("BUREAU", "You're cleared. We'll send you jobs on this number.", 2); },
       });
     }
 
@@ -212,14 +212,14 @@
           // and only after a tryout job — the one contract a non-member sees.
           mission: "cell:tryout",
         },
-        lore: "No desk, no payroll, no names. They find you.",
+        lore: "You can't sign up for this one. They'll find you.",
         onJoin: function () {
-          push("UNKNOWN", "You're in. Burn this thread.", 2);
+          push("UNKNOWN", "You're in. Delete these messages.", 2);
           // WHERE THE NEXT JOB COMES FROM. Without this line a new member had
           // no idea the Cause had a physical channel at all, and the ladder
           // above Sympathiser was unreachable in practice.
           const where = dropName();
-          if (where) push("UNKNOWN", "The drop is " + where + ". Everything comes through it. Nothing else does.", 2);
+          if (where) push("UNKNOWN", "The drop is " + where + ". That's where we leave everything.", 2);
         },
       });
     }
@@ -456,14 +456,14 @@
         const posts = basePosts();
         return {
           title: "Perimeter sweep",
-          brief: "Walk the wire. Three posts, one pass.",
+          brief: "Patrol the fence. Check all three posts.",
           reward: { cash: 260, respect: 1 },
           color: 0x9bd45a,
           stages: posts.map(function (pt, i) {
             return { id: "post" + i, goal: "reach", at: [pt.x, pt.z], radius: 9,
               text: "Check post " + (i + 1) + " of " + posts.length, label: "POST " + (i + 1) };
           }),
-          doneText: "Sweep logged. Nothing on the wire.",
+          doneText: "Thanks. Everything looks good out there.",
         };
       },
     },
@@ -496,11 +496,11 @@
             { id: "take", goal: "steal", vehicle: rig, at: rig,
               text: "Get behind " + name, label: "MOTOR POOL" },
             { id: "park", goal: "reach", at: [to.x, to.z], radius: 14,
-              text: "Park at the marked post", label: "PARK",
+              text: "Park it at the marker", label: "PARK",
               // it must arrive UNDER YOU, not on foot beside it
               needs: function () { return !!(CBZ.cityArmorActive && CBZ.cityArmorActive()); } },
           ],
-          doneText: "Logged. Leave the keys in it.",
+          doneText: "Got it. You can leave the keys in it.",
         };
       },
     },
@@ -512,7 +512,7 @@
       giver: "GARRISON OPS",
       pay: 3000,
       available: function () { return !!anyMilitaryAircraft(F()?.militaryCountry?.()); },
-      build: function () { return hijackDef(ARMY, 3000, "It's yours on paper today. Get it up and out."); },
+      build: function () { return hijackDef(ARMY, 3000, "You're cleared to take it. Get it in the air and bring it to us."); },
     },
 
     /* ---------------- GARRISON: "bomb a city" ---------------------------- */
@@ -527,7 +527,7 @@
         const where = (lot.building && lot.building.name) || lot.kind || "the structure";
         return {
           title: "Sanctioned strike",
-          brief: "Command wants " + where + " flattened. Method is yours.",
+          brief: "Command wants " + where + " destroyed. It's up to you how.",
           locationName: where,
           reward: { cash: 4200, respect: 6, notoriety: 40 },
           color: 0xff8b3d,
@@ -535,14 +535,14 @@
           stages: [
             { id: "approach", goal: "reach", at: [lot.cx, lot.cz], radius: 32,
               text: "Get eyes on " + where, label: "TARGET",
-              onEnter: function () { push("GARRISON OPS", "Grid is yours. Collateral is command's problem, not yours.", 1); } },
+              onEnter: function () { push("GARRISON OPS", "You're cleared to fire. Don't worry about the other buildings.", 1); } },
             { id: "flatten", goal: "destroy", object: lot, at: [lot.cx, lot.cz],
               text: "Bring down " + where, label: "STRIKE" },
           ],
-          doneText: "Target neutralised. Report back.",
+          doneText: "Target destroyed. Come on back.",
           onComplete: function () {
             // the world reacts through systems that already exist
-            if (CBZ.cityEvent) CBZ.cityEvent("disaster", { panic: 3, emergency: 3, political: 2, label: "Sanctioned strike", message: "A block came down." });
+            if (CBZ.cityEvent) CBZ.cityEvent("disaster", { panic: 3, emergency: 3, political: 2, label: "Sanctioned strike", message: "A whole block came down." });
           },
         };
       },
@@ -572,20 +572,20 @@
         }
         return {
           title: "Carpet run",
-          brief: "The bomber is fuelled. Command wants " + NEED + " structures on the deck. Payload is your call.",
+          brief: "The bomber's fueled up. Command wants " + NEED + " buildings destroyed. You can pick the bombs.",
           locationName: b2.owner && b2.owner !== "republic" ? F().militaryName(b2.owner) : "Fort Brandt apron",
           reward: { cash: 9000, respect: 18, notoriety: 120 },
           color: 0xff8b3d,
           limit: 1200,
           stages: [
             { id: "apron", goal: "reach", at: b2, radius: 34,
-              text: "Walk out to the bomber", label: "B-2 SPIRIT" },
+              text: "Walk to the bomber", label: "B-2 SPIRIT" },
             { id: "take", goal: "steal", vehicle: b2, at: b2,
-              text: "Get the bomber up", label: "B-2 SPIRIT",
-              onEnter: function () { push("GARRISON OPS", "She's yours. Cycle the payload before you're over the line.", 1); } },
+              text: "Take off in the bomber", label: "B-2 SPIRIT",
+              onEnter: function () { push("GARRISON OPS", "It's all yours. Pick your bombs before you get there.", 1); } },
             {
               id: "run", goal: "custom", label: "THE RUN",
-              text: "Put " + NEED + " structures on the deck",
+              text: "Put " + NEED + " buildings destroyed",
               // The count is READ off strategic.js's own damage ledger, not a
               // private tally — the same number the devastation readout uses.
               onEnter: function (m, st) { base = collapsed(); st._n = 0; },
@@ -596,9 +596,9 @@
               },
             },
           ],
-          doneText: "Grid is flat. Bring her home.",
+          doneText: "That's all of them. Bring it home.",
           onComplete: function () {
-            if (CBZ.cityEvent) CBZ.cityEvent("disaster", { panic: 4, emergency: 4, political: 3, label: "Air raid", message: "The bombers came at first light." });
+            if (CBZ.cityEvent) CBZ.cityEvent("disaster", { panic: 4, emergency: 4, political: 3, label: "Air raid", message: "The bombers came at dawn." });
           },
         };
       },
@@ -612,7 +612,7 @@
        the first cut of this file.) ------------------------------------------ */
     {
       id: "agency:watch", faction: AGENCY, minRank: 0,
-      title: "Sit on an address",
+      title: "Watch an address",
       giver: "BUREAU",
       pay: 700,
       available: function () { return !!anyAddress(220); },
@@ -621,8 +621,8 @@
         const where = (lot.building && lot.building.name) || "the address";
         const HOLD = 45;
         return {
-          title: "Sit on an address",
-          brief: "Park on " + where + " and stay on it. Forty-five seconds of eyes, that's the job.",
+          title: "Watch an address",
+          brief: "Park on " + where + " and stay there for forty-five seconds. All you have to do is watch it.",
           locationName: where,
           reward: { cash: 700, respect: 2 },
           color: 0x7ec8ff,
@@ -649,7 +649,7 @@
               },
             },
           ],
-          doneText: "Logged. Filed. Paid.",
+          doneText: "That's all we needed. Your money's on the way.",
         };
       },
     },
@@ -666,15 +666,15 @@
         if (!from || !to || from === to) return null;
         return {
           title: "Carry something",
-          brief: "Collect it. Move it. Don't open it.",
+          brief: "Pick it up and move it. Don't open it.",
           reward: { cash: 900, respect: 3, notoriety: 25 },
           color: 0x8b2f2f,
           limit: 600,
           stages: [
             { id: "get", goal: "reach", at: [from.cx, from.cz], radius: 8, text: "Collect the package", label: "PICKUP" },
-            { id: "drop", goal: "reach", at: [to.cx, to.cz], radius: 8, text: "Drop it and walk", label: "DROP" },
+            { id: "drop", goal: "reach", at: [to.cx, to.cz], radius: 8, text: "Drop it off and walk away", label: "DROP" },
           ],
-          doneText: "Gone. You were never there.",
+          doneText: "Good. You were never there.",
         };
       },
     },
@@ -691,7 +691,7 @@
         const where = (lot.building && lot.building.name) || lot.kind || "the building";
         return {
           title: "Make a hole",
-          brief: "Nobody sponsors us. " + where + " comes down and the money follows. Method is yours.",
+          brief: "Nobody's paying for this one up front. " + where + " comes down, and then we get paid. It's up to you how.",
           locationName: where,
           reward: { cash: 2600, respect: 6, notoriety: 90 },
           color: 0x8b2f2f,
@@ -701,9 +701,9 @@
               text: "Bring down " + where, label: "THE HOLE" },
             escapeStage("Be somewhere else"),
           ],
-          doneText: "The city heard that.",
+          doneText: "Everybody heard that one.",
           onComplete: function () {
-            if (CBZ.cityEvent) CBZ.cityEvent("disaster", { panic: 3, emergency: 3, political: 2, label: "Bombing", message: "A building came down in the night." });
+            if (CBZ.cityEvent) CBZ.cityEvent("disaster", { panic: 3, emergency: 3, political: 2, label: "Bombing", message: "A building came down overnight." });
           },
         };
       },
@@ -716,7 +716,7 @@
       giver: "UNKNOWN",
       pay: 9000,
       available: function () { return !!anyMilitaryAircraft(); },
-      build: function () { return hijackDef(CELL, 9000, "Get it off the ground. That is the whole message."); },
+      build: function () { return hijackDef(CELL, 9000, "Get it in the air and bring it to us."); },
     },
     {
       id: "agency:recover", faction: AGENCY, minRank: 1,     // Officer+
@@ -724,7 +724,7 @@
       giver: "BUREAU",
       pay: 6400,
       available: function () { return !!anyMilitaryAircraft(); },
-      build: function () { return hijackDef(AGENCY, 6400, "Quiet recovery. We want the airframe, not a headline."); },
+      build: function () { return hijackDef(AGENCY, 6400, "We want it back quietly. Don't make the news."); },
     },
 
     /* ---------------- BUREAU: the politician ----------------------------- */
@@ -777,8 +777,8 @@
           title: "Protective detail",
           targetName: o.title + " " + o.name,
           locationName: "City Hall",
-          brief: "There is a name on him and it is not ours. Stand the detail at City Hall until we stand it down. "
-            + "He walks out of this alive or you do not work here.",
+          brief: "Somebody's trying to kill him, and it isn't us. Stay with his guards at City Hall until we tell you to leave. "
+            + "If he dies, you're done working for us.",
           reward: { cash: 12000, respect: 12 },
           color: 0x7ec8ff,
           limit: 900,
@@ -786,8 +786,8 @@
           failIf: function () { return down() ? "he went down on your watch" : null; },
           stages: [
             { id: "post", goal: "reach", at: o.door, radius: 26,
-              text: "Take the post at City Hall", label: "CITY HALL",
-              onEnter: function () { push("BUREAU", "Eyes out. If you see it coming, put yourself in front of it.", 1); } },
+              text: "Go to City Hall", label: "CITY HALL",
+              onEnter: function () { push("BUREAU", "Keep your eyes open. If somebody pulls a gun, get in front of him.", 1); } },
             {
               id: "stand", goal: "custom", at: o.door, label: "THE DETAIL",
               text: "Stand the detail",
@@ -808,7 +808,7 @@
               },
             },
           ],
-          doneText: "Stood down. He never knew you were there.",
+          doneText: "You can go. He never even knew you were there.",
           failText: "Detail blown.",
         };
       },
@@ -829,7 +829,7 @@
         const lot = strikeLot(60); if (!lot) return null;
         return {
           title: "A favour, unpaid",
-          brief: "No money. No names. Put a hole in that building and we will know who you are.",
+          brief: "This one doesn't pay. Blow a hole in that building and we'll know we can trust you.",
           reward: { cash: 0, respect: 8, notoriety: 60 },
           color: 0x8b2f2f,
           tryout: true, faction: CELL,
@@ -837,11 +837,11 @@
             { id: "hit", goal: "destroy", object: lot, at: [lot.cx, lot.cz],
               text: "Destroy the marked building", label: "THE FAVOUR" },
           ],
-          doneText: "They saw it.",
+          doneText: "Everybody saw that.",
           onComplete: function () {
             const f = F(); if (!f) return;
             f.markMissionDone("cell:tryout");
-            push("UNKNOWN", "That was enough. You ride with the Cause now.", 2);
+            push("UNKNOWN", "That's good enough for us. You're in.", 2);
             f.join(CELL, "recruited", { force: true });
           },
         };
@@ -910,7 +910,7 @@
       text: "Take the aircraft", label: "AIRFRAME",
       onEnter: function () { push(faction === CELL ? "UNKNOWN" : faction === ARMY ? "GARRISON OPS" : "BUREAU", line, 1); } });
     stages.push({
-      id: "fly", goal: "custom", text: "Get it off the ground and away", label: "AWAY",
+      id: "fly", goal: "custom", text: "Get it in the air and get it out of there", label: "AWAY",
       color: 0x7ec8ff,
       onEnter: function (m, st) { st._from = null; },
       done: function (m, st) {
@@ -926,7 +926,7 @@
       reward: { cash: cash, respect: 10, notoriety: faction === CELL ? 90 : 0 },
       color: 0x7ec8ff,
       stages: stages,
-      doneText: "Airframe is yours.",
+      doneText: "We've got it. Nice work.",
     };
   }
 
@@ -948,8 +948,8 @@
       // routine is the difference between a hit and a fetch quest — and every
       // number below is READ, not invented: his approval rating is approval.js's
       // live figure and his hours are officials.js's real schedule.
-      brief: o.title + " " + o.name + " · approval " + approval + "%. City hall 9:00 AM-5:00 PM, "
-        + "public appearance 5:00 PM-7:00 PM on the plaza. He moves with a security detail.",
+      brief: o.title + " " + o.name + " · approval " + approval + "%. He's at City Hall from 9:00 AM to 5:00 PM, "
+        + "then on the plaza from 5:00 PM to 7:00 PM. He has bodyguards.",
       reward: { cash: cash, respect: 30, notoriety: 220 },
       color: 0xff4d4d,
       exclusive: true,
@@ -960,10 +960,10 @@
           onEnter: function () {
             const h = CBZ.citySunHour ? Math.round(CBZ.citySunHour()) : null;
             push(faction === CELL ? "UNKNOWN" : "BUREAU",
-              h == null ? "He is in the building." :
-              (h >= 9 && h < 17) ? "He is inside now. Hours are good."
-                : (h >= 17 && h < 19) ? "He is on the plaza right now, flanked."
-                : "Building is dark. He will be in at nine.", 1);
+              h == null ? "He's in the building." :
+              (h >= 9 && h < 17) ? "He's inside right now."
+                : (h >= 17 && h < 19) ? "He's on the plaza right now, with his bodyguards."
+                : "He's gone home. He'll be back at nine.", 1);
           },
         },
         {
@@ -980,14 +980,14 @@
         },
         escapeStage("Leave the district"),
       ],
-      doneText: "It is done.",
-      failText: "Contract closed. He is still breathing.",
+      doneText: "It's done.",
+      failText: "It's off. He's still alive.",
       onComplete: function () {
         // NO new systems: approval.js, elections.js and officials.js's
         // succession already handle everything downstream of a dead mayor.
         if (CBZ.cityLogDeath) { try { CBZ.cityLogDeath(o.name, "sanctioned", { by: "You" }); } catch (e) {} }
         push(faction === CELL ? "UNKNOWN" : "BUREAU",
-          faction === CELL ? "The city heard that." : "Never happened. Payment is clean.", 2);
+          faction === CELL ? "Everybody heard that one." : "This never happened. You've been paid.", 2);
       },
     };
   }
@@ -1054,14 +1054,14 @@
     const list = m.offers({ faction: factionId });
     if (!list.length) {
       const rank = f.rank(factionId);
-      push(nameOf(factionId), rank ? "Nothing at your level today. Keep serving." : "Nothing for you.", 0);
+      push(nameOf(factionId), rank ? "There's nothing for you yet. Keep doing the small jobs." : "There's nothing for you right now.", 0);
       return null;
     }
     // stable-per-day choice, so walking away and back does not reroll the job
     const pick = list[(roll(factionId.length + posted) * list.length) | 0] || list[0];
-    if (m.busy && m.busy()) { push(nameOf(factionId), "Finish what you're carrying first.", 0); return null; }
+    if (m.busy && m.busy()) { push(nameOf(factionId), "Finish the job you've got first.", 0); return null; }
     const started = m.take(pick.id);
-    if (!started || started.inert) { push(nameOf(factionId), "That one fell through.", 0); return null; }
+    if (!started || started.inert) { push(nameOf(factionId), "That one's off. Sorry.", 0); return null; }
     return started;
   }
   function nameOf(id) {
@@ -1232,11 +1232,11 @@
     const m = M(), r = boardRows[i];
     if (!m || !r) return;
     if (!r.ok) { note(r.why || "Not yet.", 2, nameOf(r.faction)); return; }
-    if (m.busy && m.busy()) { note("Finish what you're carrying first.", 2.2, nameOf(r.faction)); return; }
+    if (m.busy && m.busy()) { note("Finish the job you've got first.", 2.2, nameOf(r.faction)); return; }
     closeBoard();
     refresh();
     const started = m.take(r.id);
-    if (!started || started.inert) push(nameOf(r.faction), "That one fell through.", 0);
+    if (!started || started.inert) push(nameOf(r.faction), "That one's off. Sorry.", 0);
   }
 
   // openBoard(factionId?) — with no argument it speaks for every outfit you
@@ -1250,7 +1250,7 @@
     if (CBZ.cityCloseShop) { try { CBZ.cityCloseShop(); } catch (e) {} }
     refresh();
     const ids = boardFactions(only);
-    if (!ids.length) { note("You don't ride with anyone who has work.", 2.4, "CONTACT"); return false; }
+    if (!ids.length) { note("You're not working with anybody who's got a job for you.", 2.4, "CONTACT"); return false; }
     const touch = !!CBZ.touchMode;
     boardRows = [];
     const leaveHtml = {};
@@ -1525,7 +1525,7 @@
     const m = M();
     const started = (m && m.take) ? m.take("cell:tryout") : null;
     if (started && !started.inert) {
-      push("UNKNOWN", "We've watched your work. One favour, no money, no names, then we talk.", 2);
+      push("UNKNOWN", "We've been watching you, and we like your work. Do us one favor for free and then we'll talk.", 2);
     } else {
       courtT = 0;                            // nothing to give yet; try again tomorrow
     }
@@ -1673,7 +1673,7 @@
       const f = F();
       if (f && f.isMember(CELL) && !(M() && M().busy && M().busy())) {
         const w = dropName();
-        if (w) push("UNKNOWN", "There is something at " + w + ".", 0);
+        if (w) push("UNKNOWN", "There's something for you at " + w + ".", 0);
       }
     });
   }

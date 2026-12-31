@@ -150,8 +150,8 @@
   function when(s) { const a = News().age(s); return a < 90 ? "a moment ago" : a < 3600 ? "about " + Math.round(a / 60) + " minutes ago" : "earlier today"; }
   function fromThere(s) {
     const n = placeName(s), wv = g.wanted | 0, d = day();
-    if (s.here) return say(s.here).replace("{when}", when(s)) + (d < 0.3 ? " People are told to stay indoors tonight." : "");
-    return "I am in " + (n || "the street") + ". " + (s.t != null ? ago(s) + ", " : "") + say(s.h).replace(/^./, function (q) { return q.toLowerCase(); }) + "." + (wv >= 2 ? " The police are still looking for whoever did it." : /police|crime/i.test((s.look || "") + s.cat) ? " It is quiet here now." : "") + (d < 0.3 ? " People are told to stay indoors tonight." : "");
+    if (s.here) return say(s.here).replace("{when}", when(s)) + (d < 0.3 ? " People are being told to stay inside tonight." : "");
+    return "I am in " + (n || "the street") + ". " + (s.t != null ? ago(s) + ", " : "") + say(s.h).replace(/^./, function (q) { return q.toLowerCase(); }) + "." + (wv >= 2 ? " The police are still looking for whoever did it." : /police|crime/i.test((s.look || "") + s.cat) ? " It's quiet here now." : "") + (d < 0.3 ? " People are being told to stay inside tonight." : "");
   }
   const CR = { at: -99, L: null, of: null };
   function crawlOf(t) { if (!CR.L || CR.of !== ND.s || t - CR.at > 4 || t < CR.at) { CR.at = t; CR.of = ND.s; CR.L = crawlNow(); } return CR.L; }
@@ -335,8 +335,8 @@
     const q = now_(), L = Air().places(), h = e.hour, dark = h >= 20 || h < 6, where = News().world.here() || "here"; let hot = null, cold = null; const at = dark ? h : 14.5;
     for (const p of L) { const a = temp(p.x, p.z, at), b = temp(p.x, p.z, 4.5); if (!hot || a > hot[1]) hot = [p.name, a]; if (!cold || b < cold[1]) cold = [p.name, b]; }
     const W1 = { clear: dark ? "A clear night over " : "Clear skies over ", part: "Some cloud over ", cloud: "Grey over ", rain: "Rain over ", storm: "A storm over ", snow: "Snow over " }[q.kind] + where + ".";
-    const wind = q.wind > 8 ? " The wind is strong enough to take a roof." : q.wind > 3 ? " It blows." : "", next = q.driven ? " It will not last: it clears behind it." : dark ? " It is light again at six." : h > 14 ? " Dark at eight." : "";
-    return W1 + wind + (q.water > 0.3 ? " There is water on the roads." : q.white > 0.3 ? " Snow lies on the roads." : "") + (dark || !hot ? "" : " Up to " + hot[1] + " degrees in " + hot[0] + ".") + (cold ? " Before morning it is " + (cold[1] < 0 ? -cold[1] + " below" : cold[1] + " degrees") + " in " + cold[0] + (cold[1] < 0 ? ", so mind the ice." : ".") : "") + next;
+    const wind = q.wind > 8 ? " Winds are strong enough to tear off a roof." : q.wind > 3 ? " It's windy." : "", next = q.driven ? " It won't last. It'll clear up right behind it." : dark ? " Sunrise is at six." : h > 14 ? " Sunset is at eight." : "";
+    return W1 + wind + (q.water > 0.3 ? " There's water on the roads." : q.white > 0.3 ? " There's snow on the roads." : "") + (dark || !hot ? "" : " Up to " + hot[1] + " degrees in " + hot[0] + ".") + (cold ? " Overnight it'll get down to " + (cold[1] < 0 ? -cold[1] + " below" : cold[1] + " degrees") + " in " + cold[0] + (cold[1] < 0 ? ", so watch out for ice." : ".") : "") + next;
   }
   function* hours(c, e) {
     // the coming hours, for the place where the set stands
@@ -368,12 +368,12 @@
     const P = CBZ.player, p = P && P.pos, wv = g.mode === "city" ? g.wanted | 0 : 0;
     if (wv >= 2 && p && !P.dead) {
       const last = g.cityLastKnown, lost = last && isFinite(last.x) && hyp(last.x - p.x, last.z - p.z) > 60, v = !lost && P.driving && P._vehicle, q = lost ? last : p;
-      return { id: lost ? "lost" : "chase", x: q.x, z: q.z, r: lost ? 120 : v ? 74 : 56, hot: 1, h: lost ? "They have lost him" : v ? "Police chase" : "They are after a man on foot", sub: lost ? ["Last seen", Air().locate(q.x, q.z)].filter(Boolean).join(" · ") : v ? "A " + hue(typeof v.color === "number" ? v.color : 0x202020) + " car, going " + way(v.group ? v.group.rotation.y : v.heading || 0) : Air().locate(q.x, q.z), mark: lost ? null : { x: q.x, z: q.z }, speed: v ? Math.abs(v.v || 0) : null, beam: { x: q.x, z: q.z } };
+      return { id: lost ? "lost" : "chase", x: q.x, z: q.z, r: lost ? 120 : v ? 74 : 56, hot: 1, h: lost ? "Police have lost the suspect" : v ? "Police chase" : "Police chase a suspect on foot", sub: lost ? ["Last seen", Air().locate(q.x, q.z)].filter(Boolean).join(" · ") : v ? "A " + hue(typeof v.color === "number" ? v.color : 0x202020) + " car, going " + way(v.group ? v.group.rotation.y : v.heading || 0) : Air().locate(q.x, q.z), mark: lost ? null : { x: q.x, z: q.z }, speed: v ? Math.abs(v.v || 0) : null, beam: { x: q.x, z: q.z } };
     }
     const F = CBZ.wildfire, f = F && F.serving && safe(function () { return F.serving() || F.live && F.live(); }, false) && F.seedPos ? F.seedPos() : null; if (f) return { id: "fire", x: f.x, z: f.z, r: 120, hot: 1, h: "Fire", sub: Air().locate(f.x, f.z), smoke: [{ x: f.x, z: f.z, k: 1.6 }] };
     const L = News().stories(); for (let i = L.length - 1; i >= 0; i--) { const s = L[i]; if (s.at && !s.at.about && News().age(s) < 420) return { id: "s" + s.t, x: s.at.x, z: s.at.z, r: 105, hot: News().age(s) < 120, h: say(s.h), sub: ago(s) + (placeName(s) ? ", " + placeName(s) : "") }; }
     const T = Air().places(); if (!T.length) return p ? { id: "here", x: p.x, z: p.z, r: 130, h: "From the air", sub: "" } : null; const i = Math.floor(e.t / 26) % T.length, q = T[(i * 5) % T.length]; let n = 0; for (const v of CBZ.cityCars || []) { const c = v && (v.pos || v.group && v.group.position); if (c && !v.dead && Math.abs(c.x - q.x) < 170 && Math.abs(c.z - q.z) < 170) n++; }
-    return { id: "t" + q.name, x: q.x, z: q.z, r: 150, h: q.name + " from the air", sub: n > 14 ? "A lot of cars about" : n > 3 ? "A few cars about" : e.hour < 6 || e.hour > 21 ? "Hardly anybody about" : "Quiet on the roads" };
+    return { id: "t" + q.name, x: q.x, z: q.z, r: 150, h: q.name + " from the air", sub: n > 14 ? "Traffic's heavy" : n > 3 ? "Traffic's light" : e.hour < 6 || e.hour > 21 ? "Almost nobody's out" : "The roads are quiet" };
   }
   function* eagle(c, e) {
     const s = subject(e); yield; if (!s) { c.fillStyle = "#101214"; c.fillRect(0, 0, W, H); return; }
@@ -405,7 +405,7 @@
     if (g.mode === "city" && P && (wv > 0 || price > 0)) {
       const you = CBZ.city && CBZ.city.playerActor || P, id = CBZ.officials && safe(function () { return CBZ.officials.identityOf("player"); }, null), masked = !!g.cityMasked, q = g.cityLastKnown && isFinite(g.cityLastKnown.x) ? g.cityLastKnown : P.pos;
       const wears = !masked && CBZ.cityMugshotWearing ? safe(function () { return CBZ.cityMugshotWearing({ ped: you, rig: CBZ.playerChar }); }, null) : null;
-      out.push({ k: "you" + masked + wv, wanted: 1, name: masked ? "Name not known" : id && id.name && id.name !== "You" ? id.name : "Name not known", spec: { ped: you, rig: CBZ.playerChar }, masked: masked, id: "you", rows: [["For", say(g.cityCrimeLabel || "Questioning").toLowerCase().replace(/^./, function (z) { return z.toUpperCase(); })], Air().locate(q.x, q.z) ? ["Last seen", Air().locate(q.x, q.z)] : null, wears ? ["Wears", wears] : null, g.cityCopKills > 0 ? ["Officers dead", String(g.cityCopKills)] : g.cityMurders > 0 ? ["Dead", String(g.cityMurders)] : null], price: price, warn: wv >= 3 ? "Do not go near him" : "Call if you see him" });
+      out.push({ k: "you" + masked + wv, wanted: 1, name: masked ? "Name not known" : id && id.name && id.name !== "You" ? id.name : "Name not known", spec: { ped: you, rig: CBZ.playerChar }, masked: masked, id: "you", rows: [["For", say(g.cityCrimeLabel || "Questioning").toLowerCase().replace(/^./, function (z) { return z.toUpperCase(); })], Air().locate(q.x, q.z) ? ["Last seen", Air().locate(q.x, q.z)] : null, wears ? ["Wears", wears] : null, g.cityCopKills > 0 ? ["Officers dead", String(g.cityCopKills)] : g.cityMurders > 0 ? ["Dead", String(g.cityMurders)] : null], price: price, warn: wv >= 3 ? "Don't approach him" : "Call the police if you see him" });
     }
     // what nobody has been caught for
     const L = News().stories(); for (let i = L.length - 1; i >= 0 && out.length < 5; i--) { const s = L[i]; if (s.look !== "police" || !s.at || /arrest|army joins|opens fire|police kill/i.test(s.h) || News().age(s) > 1500) continue; out.push({ k: "c" + s.t, open: 1, s: s }); }
@@ -423,7 +423,7 @@
     const q = CB.L[CB.i], a = e.t - CB.since, p = K.ease(a / 0.5);
     const bg = c.createLinearGradient(0, 0, W, H); bg.addColorStop(0, "#22252c"); bg.addColorStop(1, "#0d0f13"); c.fillStyle = bg; c.fillRect(0, 0, W, H);
     if (!q) {
-      const P = CBZ.player && CBZ.player.pos, n = P && Air().name(P.x, P.z); if (P) yield* Air().strokes(c, 0, 0, W, H, { x: P.x, z: P.z, r: 150, az: e.t * 0.04, h: 120, t: e.t, live: true }); c.fillStyle = "rgba(10,11,14,.62)"; c.fillRect(0, 0, W, H); K.font(c, 800, 40); K.words(c, "Nobody is wanted today", W / 2, 168, "#fff", "center"); K.font(c, 600, 20); K.words(c, n ? "All quiet in " + n : "All quiet", W / 2, 206, "#cfd3da", "center");
+      const P = CBZ.player && CBZ.player.pos, n = P && Air().name(P.x, P.z); if (P) yield* Air().strokes(c, 0, 0, W, H, { x: P.x, z: P.z, r: 150, az: e.t * 0.04, h: 120, t: e.t, live: true }); c.fillStyle = "rgba(10,11,14,.62)"; c.fillRect(0, 0, W, H); K.font(c, 800, 40); K.words(c, "Nobody's wanted today", W / 2, 168, "#fff", "center"); K.font(c, 600, 20); K.words(c, n ? "All quiet in " + n : "All quiet", W / 2, 206, "#cfd3da", "center");
     } else if (q.open) {
       const s = q.s; yield* overPlace(c, 0, 0, W, H, s, e, 95); const sp = s.at && Air().spot(s.at.x, s.at.z, 1.5); yield; const gr = c.createLinearGradient(0, 0, W * 0.75, 0); gr.addColorStop(0, "rgba(8,9,12,.92)"); gr.addColorStop(0.55, "rgba(8,9,12,.7)"); gr.addColorStop(1, "rgba(8,9,12,0)"); c.fillStyle = gr; c.fillRect(0, 0, W, H);
       if (sp) { const r = 20 + 5 * Math.sin(e.t * 3); c.strokeStyle = YEL; c.lineWidth = 3; c.beginPath(); c.arc(sp[0], sp[1], r, 0, 6.2832); c.stroke(); }

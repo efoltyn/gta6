@@ -82,29 +82,29 @@
   const pick = function (a, S, id) { return a[(S.day * 7 + id * 13) % a.length]; };
   function greet(w, o) {
     const S = w.S, h = H(), r = S.rel[w.me][o.id];
-    if (w.c.war.indexOf(o.id) >= 0) return o.will != null && o.will < 30 ? "My people want it to stop. So say something new." : pick(["You have a nerve, calling here.", "Say it quickly.", "Are you calling to end this?"], S, o.id);
-    if (o.mob && o.mob.t === w.me) return "You have seen where my army is.";
-    if (w.c.mob && w.c.mob.t === o.id) return "Take your army off my border. Then we talk.";
-    if (o.lord === w.me) return "What do you need from us?";
+    if (w.c.war.indexOf(o.id) >= 0) return o.will != null && o.will < 30 ? "Everybody here wants this war over. Do you have an offer?" : pick(["You've got a lot of nerve calling me.", "What do you want?", "Are you calling to end this?"], S, o.id);
+    if (o.mob && o.mob.t === w.me) return "You've seen where my army is.";
+    if (w.c.mob && w.c.mob.t === o.id) return "Pull your army off my border, and then we'll talk.";
+    if (o.lord === w.me) return "What do you need?";
     const A = PW().aims ? PW().aims(S, o)[0] : null, need = A && A.w > 0.3 && h.want ? " " + h.want(S, o.id, A.k, w.me) : "";
-    return (r > 40 ? pick(["Good to hear you.", "I was about to call you.", "My friend."], S, o.id) : r > -10 ? pick(["Go ahead.", "Yes, I'm listening."], S, o.id) : r > -45 ? "I didn't expect this call." : "Make it short.") + need;
+    return (r > 40 ? pick(["It's good to hear from you.", "I was just about to call you.", "My friend."], S, o.id) : r > -10 ? pick(["Go ahead.", "Hi. What can I do for you?"], S, o.id) : r > -45 ? "I didn't expect to hear from you." : "I've only got a minute.") + need;
   }
   function answerTo(r, o, S, yes, no) {
     if (!r) return { ok: false, why: "The line went dead." };
     if (r.queued || r.pending) return { ok: true, line: "I'll call you back." };
-    if (r.ok) return { ok: true, line: r.counter ? "Nearly. I'll send you what it would take." : yes };
-    return { ok: false, why: r.why === "refused" ? "My people say yours aren't moving." : r.why === "no" ? no : PP().why(r) };
+    if (r.ok) return { ok: true, line: r.counter ? "Almost. I'll send you what I'd need." : yes };
+    return { ok: false, why: r.why === "refused" ? "You haven't moved your troops, so no." : r.why === "no" ? no : PP().why(r) };
   }
   function offers(w, o) {
     const L = (PW().menu ? PW().menu(w.S, w.me, o.id) : []).slice(0, 4);
-    if (!L.length) return { ok: false, why: "There's nothing on the table between us." };
-    return { ok: true, pending: true, line: "What do you have?", choices: L.map(function (p, i) {
-      return { id: "of" + i, label: paper(w.S, p.terms, w.me), run: function () { return answerTo(submit({ type: "offer", t: o.id, terms: p.terms }), o, w.S, "Good. My people will bring the paper.", pick(["Not for that.", "No. You know what I need.", "Ask me again when it's worth my while."], w.S, o.id)); } };
-    }).concat([{ id: "of-no", label: "Never mind", run: function () { return { ok: true, line: "Then why did you call?" }; } }]) };
+    if (!L.length) return { ok: false, why: "We don't have anything to negotiate right now." };
+    return { ok: true, pending: true, line: "What are you offering?", choices: L.map(function (p, i) {
+      return { id: "of" + i, label: paper(w.S, p.terms, w.me), run: function () { return answerTo(submit({ type: "offer", t: o.id, terms: p.terms }), o, w.S, "Great. I'll have my people send the paperwork.", pick(["No, that's not enough.", "No. You know what I want.", "Call me back when you've got a better offer."], w.S, o.id)); } };
+    }).concat([{ id: "of-no", label: "Never mind", run: function () { return { ok: true, line: "So why'd you call?" }; } }]) };
   }
   function stop(w, o, terms) {
     const held = w.S.p.filter(function (p) { return p.owner === o.id && p.ctl === w.me; }).sort(function (a, b) { return b.pop - a.pop; })[0];
-    return answerTo(submit({ type: "peace", t: o.id, terms: terms }), o, w.S, "Then it stops at midnight.", held ? "Not while you stand in " + held.name + "." : "Not yet.");
+    return answerTo(submit({ type: "peace", t: o.id, terms: terms }), o, w.S, "Okay. We'll stop shooting at midnight.", held ? "Not while you're still in " + held.name + "." : "Not yet.");
   }
   function talks(key, host, counter) {
     const w = W(), other = w?.S.c.find(q => q.key === key);
@@ -112,14 +112,14 @@
     const r = PW().visitReply(w.S,w.c,other,host);
     if (r.refused) return {ok:false,why:r.line};
     if (r.host !== host) {
-      if (counter) return {ok:false,why:"We'll need to reschedule."};
+      if (counter) return {ok:false,why:"We're going to need to reschedule."};
       return {pending:true,why:r.line,choices:[
         {id:"accept",label:"Accept",run:()=>talks(key,r.host,true)},
         {id:"decline",label:"Decline",run:()=>({ok:true,line:"Another time."})}
       ]};
     }
     const sent = submit({type:"audience",t:other.id,host});
-    return sent?.ok ? {ok:true,line:sent.queued ? "I'll confirm with my office." : r.line} : {ok:false,why:"We'll need to reschedule."};
+    return sent?.ok ? {ok:true,line:sent.queued ? "I'll check with my office." : r.line} : {ok:false,why:"We're going to need to reschedule."};
   }
   function leader(w, o) {
     const S = w.S, t = o.id, war = w.c.war.indexOf(t) >= 0, ch = [];
@@ -127,15 +127,15 @@
     ch.push({id:"visit",label:"Ask to visit",run:()=>talks(o.key,t)});
     if (war) {
       ch.push({ id: "white", label: "Everyone goes home", run: function () { return stop(w, o, "white"); } });
-      ch.push({ id: "truce", label: "Stop where we stand", run: function () { return stop(w, o, "truce"); } });
-      ch.push({ id: "surrender", label: "Surrender", run: function () { return answerTo(submit({ type: "surrender", t: t }), o, S, "You leave me nothing else.", "Come and get it."); } });
+      ch.push({ id: "truce", label: "Stop where the armies are now", run: function () { return stop(w, o, "truce"); } });
+      ch.push({ id: "surrender", label: "Surrender", run: function () { return answerTo(submit({ type: "surrender", t: t }), o, S, "Then you're not giving me a choice.", "Come and take it."); } });
     } else if (o.lord !== w.me) {
       ch.push({ id: "offer", label: "Make an offer", run: function () { return offers(w, o); } });
-      if (o.war.length === 1 && w.c.war.indexOf(o.war[0]) < 0) ch.push({ id: "host", label: "Talk to " + H().cname(S, o.war[0]), run: function () { return answerTo(submit({ type: "mediate", t: t, u: o.war[0] }), o, S, "At your table. All right.", "With them? No."); } });
-      if (w.c.mob && w.c.mob.t === t) ch.push({ id: "home", label: "We'll pull back", run: function () { return answerTo(submit({ type: "standDown" }), o, S, "That is the first sensible thing I've heard.", ""); } });
+      if (o.war.length === 1 && w.c.war.indexOf(o.war[0]) < 0) ch.push({ id: "host", label: "Talk to " + H().cname(S, o.war[0]), run: function () { return answerTo(submit({ type: "mediate", t: t, u: o.war[0] }), o, S, "Okay. I'll come to you.", "With them? No way."); } });
+      if (w.c.mob && w.c.mob.t === t) ch.push({ id: "home", label: "We'll pull back", run: function () { return answerTo(submit({ type: "standDown" }), o, S, "That's the first good idea you've had.", ""); } });
       ch.push({ id: "warn", label: "Threaten", run: function () {
         const r = submit({ type: "post", v: "threaten", t: t }), mine = PW().warStrength(w.c), his = PW().warStrength(o);
-        return answerTo(r, o, S, o.leader.aggr > 0.6 && his > mine * 0.5 ? "Try it." : mine > his * 2.5 ? "There is no need for that." : "This call is over.", "");
+        return answerTo(r, o, S, o.leader.aggr > 0.6 && his > mine * 0.5 ? "Try it." : mine > his * 2.5 ? "There's no need for that." : "I'm hanging up.", "");
       } });
     }
     return { line: greet(w, o), choices: ch };
@@ -147,38 +147,38 @@
     return { id: "resign", label: "Fire", run: function () {
       submit({ type: "fire", role: role });
       const PS = CBZ.presidentStaff; if (seat && PS && PS.dismiss) { try { return PS.dismiss(seat, { via: "phone" }); } catch (e) {} }
-      return { ok: true, line: "I see. Goodbye, then." };
+      return { ok: true, line: "I see. Goodbye." };
     } };
   }
   function general(w) {
     const S = w.S, c = w.c, ch = [], h = H(), D = c.draft | 0;
     if (c.war.length) {
       const e = c.war[0], at = c.posture[e] === "attack", q = PW().weakest && !(c.push && S.day < c.push.until) ? PW().weakest(S, c) : null, tg = PW().bestTarget(S, e, w.me);
-      ch.push(order(at ? "Hold the line" : "Attack " + S.c[e].short, { type: "posture", t: e, v: at ? "hold" : "attack" }, at ? "We dig in." : "We go at first light."));
-      if (q != null) ch.push(order("Everything at " + h.pname(S, q), { type: "push", p: q }, "Then it's that road, and nothing else."));
-      if (tg) ch.push(order("Bomb " + h.pname(S, tg.p), { type: "strike", t: e, p: tg.p, what: tg.what }, "They're fueling now."));
+      ch.push(order(at ? "Hold the line" : "Attack " + S.c[e].short, { type: "posture", t: e, v: at ? "hold" : "attack" }, at ? "Yes, sir. We'll dig in and hold." : "Yes, sir. We go at dawn."));
+      if (q != null) ch.push(order("Everything at " + h.pname(S, q), { type: "push", p: q }, "Yes, sir. We'll go for that and nothing else."));
+      if (tg) ch.push(order("Bomb " + h.pname(S, tg.p), { type: "strike", t: e, p: tg.p, what: tg.what }, "They're fueling up now, sir."));
     } else if (c.mob) {
       ch.push(order("Attack", { type: "war", t: c.mob.t }, "God help us. We go at dawn."));
-      ch.push(order("Bring them home", { type: "standDown" }, "They'll be glad to hear it."));
-    } else if (!(c.alert > S.day)) ch.push(order("Army on alert", { type: "alert" }, "All leave is off."));
-    if (D < 2) ch.push(order(D ? "Call up every man" : "Call them up", { type: "draft", v: D + 1 }, "The letters go out tomorrow."));
-    if (D > 0) ch.push(order("Send them home", { type: "draft", v: D - 1 }, "I'll tell the barracks."));
+      ch.push(order("Bring them home", { type: "standDown" }, "They'll be glad to hear it, sir."));
+    } else if (!(c.alert > S.day)) ch.push(order("Army on alert", { type: "alert" }, "I'm canceling all leave, sir."));
+    if (D < 2) ch.push(order(D ? "Draft everyone" : "Call them up", { type: "draft", v: D + 1 }, "The draft notices go out tomorrow, sir."));
+    if (D > 0) ch.push(order("Send them home", { type: "draft", v: D - 1 }, "I'll let the bases know, sir."));
     ch.push(fire("general", "general"));
     return { line: h.standing(S, w.me, "general") || "Sir.", choices: ch };
   }
   function treasury(w) {
-    const c = w.c, ch = (PW().wayOut ? PW().wayOut(w.S, c) : []).filter(function (o) { return o.act && o.act.type !== "noop"; }).slice(0, 3).map(function (o) { return order(o.label, o.act, "I'll take it to them."); });
-    ch.push(order("Print money", { type: "print", v: c.print + 1 }, "You know what that does to prices."));
+    const c = w.c, ch = (PW().wayOut ? PW().wayOut(w.S, c) : []).filter(function (o) { return o.act && o.act.type !== "noop"; }).slice(0, 3).map(function (o) { return order(o.label, o.act, "Okay, I'll offer them that."); });
+    ch.push(order("Print money", { type: "print", v: c.print + 1 }, "That's going to push prices up, sir."));
     if (c.print > 0) ch.push(order("Stop the presses", { type: "print", v: 0 }, "Thank God."));
-    if (c.spr && c.spr.days > 1) ch.push(c.spr.out > 0 ? order("Close the oil reserve", { type: "reserve", on: 0 }, "I'll shut the pumps.") : order("Open the oil reserve", { type: "reserve", on: 1 }, "It'll be at the pumps in a week."));
+    if (c.spr && c.spr.days > 1) ch.push(c.spr.out > 0 ? order("Close the oil reserve", { type: "reserve", on: 0 }, "I'll shut it off.") : order("Open the oil reserve", { type: "reserve", on: 1 }, "Gas prices should drop within a week."));
     ch.push(fire("treasury", "treasury"));
     return { line: H().standing(w.S, w.me, "treasury"), choices: ch };
   }
   function bank(w) {
     const c = w.c;
     return { line: H().standing(w.S, w.me, "bank"), choices: [
-      order("Cut rates", { type: "rate", v: Math.max(0, +(c.rate - 1).toFixed(2)) }, "If you say so. It will be in the papers."),
-      order("Raise rates", { type: "rate", v: +(c.rate + 1).toFixed(2) }, "It will hurt. It should."), fire("bank", null)] };
+      order("Cut rates", { type: "rate", v: Math.max(0, +(c.rate - 1).toFixed(2)) }, "Okay, but it's going to be in the news."),
+      order("Raise rates", { type: "rate", v: +(c.rate + 1).toFixed(2) }, "That's going to hurt them, sir."), fire("bank", null)] };
   }
   // the trade office always has one paper ready: the best one somebody would sign today
   let BEST = null, BEST_AT = "";
@@ -196,10 +196,10 @@
     let line = h.standing(S, w.me, "trade");
     if (b) {
       line = "My proposal for " + h.the(S, b.t) + ". " + b.terms.map(function (t) { return h.page(S, t, w.me); }).join(". ") + ".";
-      ch.push(order("Put it to them", { type: "offer", t: b.t, terms: b.terms }, "I’ll send them the terms."));
+      ch.push(order("Send them an offer", { type: "offer", t: b.t, terms: b.terms }, "I'll send it over."));
     }
     const q = PW().plans && (w.c.works || []).length < 2 ? PW().plans(S, w.me)[0] : null;
-    if (q) ch.push(order("Build " + h.workName(S, q), { type: "build", k: q.k, g: q.g }, "We break ground this month."));
+    if (q) ch.push(order("Build " + h.workName(S, q), { type: "build", k: q.k, g: q.g }, "Great. We'll start building this month."));
     ch.push(fire("trade", null));
     return { line: line, choices: ch };
   }
@@ -223,7 +223,7 @@
       if (t != null) {
         const v = w.c.tariffs[t] ? 0 : 0.1;
         const label = (v ? "10% tariff on " : "Lift tariffs on ") + w.S.c[t].short;
-        b.choices.push(order(label,{type:"tariff", t, good:"all", v},"I’ll notify customs."));
+        b.choices.push(order(label,{type:"tariff", t, good:"all", v},"I'll let customs know."));
       }
     }
     return b;
@@ -249,8 +249,8 @@
       }
       if (id.indexOf("pw:") !== 0) return null;
       const o = w.S.c.find(function (q) { return q.key === id.slice(3); });
-      if (o?.human != null && !o.out) return {line:"Call the president directly.", choices:[]};
-      return o && o.alive ? leader(w, o) : { line: "Nobody answers there any more.", choices: [] };
+      if (o?.human != null && !o.out) return {line:"You should call the president directly.", choices:[]};
+      return o && o.alive ? leader(w, o) : { line: "There's nobody there anymore.", choices: [] };
     },
   });
 
@@ -271,11 +271,11 @@
     const r = submit(k === "threaten" ? { type: "post", v: "threaten", t: i } : k === "peace" ? { type: "peace", t: i, terms: "white" } : { type: POSTED[k], t: i });
     if (!r) return null;
     const strong = PW().warStrength(o) > PW().warStrength(w.c) * 0.7;
-    if (r.queued || r.pending) return { ok: true, line: "We have read it." };
-    if (k === "threaten") return { ok: true, line: strong ? "Say that again when your army is closer." : "We will not be spoken to like this." };
-    if (k === "war") return r.ok ? { ok: true, line: "Then God judge between us." } : { ok: false, line: "He posts. His army stays home." };
-    if (k === "peace") return r.ok ? { ok: true, line: "Agreed. Tonight." } : { ok: false, line: "Posts do not end wars. Leave our land." };
-    return r.ok ? { ok: true, line: k === "ally" ? "We stand with you." : "Agreed. Bring a pen." } : { ok: false, line: "Not on these terms." };
+    if (r.queued || r.pending) return { ok: true, line: "I saw your post." };
+    if (k === "threaten") return { ok: true, line: strong ? "Say that to me when your army's actually here." : "You don't get to talk to us like that." };
+    if (k === "war") return r.ok ? { ok: true, line: "Then I guess we're at war." } : { ok: false, line: "All he does is post. His army hasn't moved." };
+    if (k === "peace") return r.ok ? { ok: true, line: "Agreed. Tonight." } : { ok: false, line: "Posting about it won't end the war. Get out of our country." };
+    return r.ok ? { ok: true, line: k === "ally" ? "We're with you." : "Deal. Let's sign it." } : { ok: false, line: "Not on those terms." };
   }
   // a man at his desk is one account; what he is asked and what he says come from the same mouth as in the room
   const SEAT = { general: "General", treasury: "Treasury Secretary", security: "Bureau Director", bank: "Central Bank Governor", trade: "Trade Representative" };
@@ -294,18 +294,18 @@
     const o = w.S.c[i];
     return { id: id, kind: "ruler", cid: o.key, get name() { const q = at(i); return q ? q.leader.name : o.leader.name; }, handle: "@" + o.short.toLowerCase().replace(/[^a-z]/g, "") + "gov", col: o.color, mark: o.short.charAt(0), town: "",
       f: 20000 + Math.round(o.pop * 9000), get bio() { const q = at(i); return ((q || o).leader.title || "Leader") + ", " + o.name + "."; },
-      words: [["ask", "What do you need?"], ["warn", "Threaten"]],
+      words: [["ask", "What can I do for you?"], ["warn", "Threaten"]],
       // what he is written that one government can do to another is done, or he says why not
       hear: function (x) {
         const Ho = CBZ.holler, q = W(), k = Ho && Ho._want ? Ho._want(x) : null; if (!k || !q) return null; const no = may(k, q.me, i);
-        if (no) return no === "have" ? "We have a trade agreement. Read it." : k === "peace" ? "We are not at war. I would like it to stay so." : k === "ally" ? (q.c.allies.indexOf(i) >= 0 ? "We are allies already." : "Let us begin with something smaller.") : q.c.war.indexOf(i) >= 0 ? "Not while your soldiers shoot at mine." : "You and I are allies. Think again.";
-        const r = decree(k, q.me, i); return !r ? null : k === "war" && !r.ok ? "Words. Your army has not moved." : r.line;
+        if (no) return no === "have" ? "We already have a trade agreement." : k === "peace" ? "We're not at war, and I'd like to keep it that way." : k === "ally" ? (q.c.allies.indexOf(i) >= 0 ? "We're already allies." : "Let's start with something smaller.") : q.c.war.indexOf(i) >= 0 ? "Not while your soldiers are shooting at mine." : "We're allies. Think about what you're saying.";
+        const r = decree(k, q.me, i); return !r ? null : k === "war" && !r.ok ? "You keep saying that, but your army hasn't moved." : r.line;
       },
       write: function (k) {
         const q = W(), t = q && q.S.c[i]; if (!t || !t.alive) return null;
-        if (k === "warn") { const r = decree("threaten", q.me, i); return { x: "I would think again.", back: r ? r.line : "" }; }
+        if (k === "warn") { const r = decree("threaten", q.me, i); return { x: "I wouldn't do that if I were you.", back: r ? r.line : "" }; }
         const A = PW().aims ? PW().aims(q.S, t)[0] : null;
-        return { x: "What do you need?", back: q.c.war.indexOf(i) >= 0 ? "Your soldiers gone." : A ? H().want(q.S, i, A.k, q.me) : "Nothing from you today." };
+        return { x: "What can I do for you?", back: q.c.war.indexOf(i) >= 0 ? "I want your soldiers out of my country." : A ? H().want(q.S, i, A.k, q.me) : "Nothing right now." };
       } };
   }
   let PLACES = [];
@@ -327,7 +327,7 @@
       Ho.kind("pw-" + v, { label: q[1], rule: 2, can: function () { return !!opt(v); },
         to: aimed ? all : null,
         text: function (t) { const w = W(); return w ? [H().voice(w.S, v, aimed && t ? t.i : null)] : [""]; },
-        act: function (t) { const o = opt(v), a = o ? Object.assign({}, o.act) : null; if (!a) return { ok: false, why: "Not today." }; if (aimed && t) a.t = t.i; const r = submit(a); return r && (r.ok || r.queued) ? { ok: true, line: aimed ? "Look at your own books." : null } : { ok: false, why: PP().why(r) || "It did not go out." }; } });
+        act: function (t) { const o = opt(v), a = o ? Object.assign({}, o.act) : null; if (!a) return { ok: false, why: "Not today." }; if (aimed && t) a.t = t.i; const r = submit(a); return r && (r.ok || r.queued) ? { ok: true, line: aimed ? "Maybe look at your own country first." : null } : { ok: false, why: PP().why(r) || "It didn't send." }; } });
     });
     return true;
   }

@@ -80,8 +80,8 @@
   // the message, and the map has it
   function told(B, c, again) {
     const f = K.first(c.name), at = c.who === "vic" ? null : lotBy(c.lot);
-    if (c.who === "vic") { const m = man(); post(c.name + " owes us two thousand. He stands on his corner."); if (m && CBZ.fullMap && CBZ.fullMap.setWaypoint) K.safe(function () { CBZ.fullMap.setWaypoint(m.x, m.z, f); }, 0); return; }
-    if (B.k === 1 && !again) post(c.name + ", at " + nameOf(at) + ", owes us " + money(c.owes) + ". Bring it to the motel, and it comes off yours." + shuts(at));
+    if (c.who === "vic") { const m = man(); post(c.name + " owes us two thousand. He's on his corner."); if (m && CBZ.fullMap && CBZ.fullMap.setWaypoint) K.safe(function () { CBZ.fullMap.setWaypoint(m.x, m.z, f); }, 0); return; }
+    if (B.k === 1 && !again) post(c.name + ", at " + nameOf(at) + ", owes us " + money(c.owes) + ". Bring it to me at the motel and I'll take it off what you owe." + shuts(at));
     else post((B.list ? "" : "Tonight: ") + c.name + ", " + nameOf(at) + ". " + money(c.owes) + "." + shuts(at)); pin(at, c.name);
   }
 
@@ -90,10 +90,10 @@
   function nothing(B, how) { const c = B.cur; if (!c) return; c.done = 1; c.did = how; K.save(); pin(motel(), "Sal"); }
   function hands(B) {                                                      // Sal counts it
     const c = B.cur, n = B.has, worth = c && c.who === "vic" ? VOWES : n, own = B.list ? Math.floor(n / SHARE) : 0, was = B.vic === "took" && c && c.who === "vic"; B.has = 0; B.cur = null; B.last = day(); let L = [];
-    if (B.list) { CBZ.city.addCash(own); L = [money(n) + ". A third's yours."]; }
-    else { g.cityDebt = Math.max(0, (g.cityDebt || 0) - worth); L = c && c.who === "vic" ? [v_("Nine hundred? From {v}? Well. I put down two thousand."), was ? "He never owed anybody before he had that sister." : v_("He paid. {v}. Who'd have thought it.")] : [money(n) + ". " + (n >= 4500 ? "What did you do to him?" : n >= 3000 ? "Good." : "Is that all?") + " That's off yours."]; }
+    if (B.list) { CBZ.city.addCash(own); L = [money(n) + ". You get a third."]; }
+    else { g.cityDebt = Math.max(0, (g.cityDebt || 0) - worth); L = c && c.who === "vic" ? [v_("Nine hundred, from {v}? Fine. I'll count it as two thousand."), was ? "He never borrowed money until his sister moved in." : v_("{v} actually paid? I didn't see that coming.")] : [money(n) + ". " + (n >= 4500 ? "What the hell did you do to him?" : n >= 3000 ? "Good." : "Is that it?") + " I'll take that off what you owe."]; }
     if (CBZ.sfx) CBZ.sfx("coin"); if (CBZ.cityHudDirty) CBZ.cityHudDirty();
-    if (!B.list && !owes()) { B.square = 1; L.push("And that's the end of it. You're square."); } else if (!B.list) L.push(left() + " to go." + (again(B) ? " There's a night left." : ""));
+    if (!B.list && !owes()) { B.square = 1; L.push("And that's it. You don't owe me anything anymore."); } else if (!B.list) L.push(left() + " to go." + (again(B) ? " You've still got one more night." : ""));
     K.save(); return L;
   }
   const left = function () { const d = Math.round(g.cityDebt || 0); return d >= 1000 && d < 100000 && d % 1000 === 0 ? K.num(d / 1000).replace(/^./, function (c) { return c.toUpperCase(); }) + " thousand" : money(d); };
@@ -103,26 +103,26 @@
     const c = function () { const B = book(), q = B && B.cur; return q && q.who !== "vic" && q.i % 2 === par ? q : null; }; let last = null; const L = function () { return c() || last || FIRST[0]; };
     return { get name() { return L().name; }, get g() { return L().g; }, get age() { return L().age; }, get wears() { return L().wears; }, get tough() { return L().how === "hits" ? 1 : 0; }, near: 95,
       here: function () { const q = c(); if (q) last = q; return !!q && !q.done && evening() && late() < till(lotBy(q.lot)) + 1; }, at: function () { const l = lotBy(L().lot); return l ? K.beside(l) : null; },
-      says: function () { const q = L(); return q.how === "counts" ? [q.i ? "I know what you're here for. Come away from the door." : "I was wondering who they'd send."] : q.how === "hits" ? [q.i === 1 ? "He sends boys now." : "I told the last one. Now I'm telling you."] : ["No. Please. Not tonight."]; },
+      says: function () { const q = L(); return q.how === "counts" ? [q.i ? "I know why you're here. Can we talk outside, please?" : "I was wondering who they'd send."] : q.how === "hits" ? [q.i === 1 ? "He's sending kids now?" : "I told the last guy, and now I'm telling you."] : ["No, please. Not tonight."]; },
       down: function () { const B = book(), q = c(); if (B && q && !q.done) gets(B, q.owes, "hard"); },
       ask: function (  ) {
         const B = book(), q = c(), m = CO.men["owes" + par]; if (!B || !q || q.done || !m) return []; const all = money(q.owes), some = money(q.has);
-        if (!m.asked) return [["Demand " + all, q.how === "counts" ? "I have " + some + ". I counted it twice." : q.how === "hits" ? "Or what?" : some + " is the rent. It's all there is.", function (x) { x.asked = 1; }]];
-        if (q.how === "hits") return [["Fight", "Then you'll be here a while.", function (x) { setTimeout(function () { if (!K.gone(x.p)) K.fights(x.p, false); }, 1100); }], ["Threaten", H(q.i, 6, 0x713) < 0.7 ? "Worse than you isn't hard. Here. " + some + "." : "Let them. Good night.", function () { if (H(q.i, 6, 0x713) < 0.7) gets(B, q.has, "soft"); else nothing(B, "no"); }], ["Leave", "Clever boy.", function () { nothing(B, "no"); }]];
-        return [["Take " + some, q.how === "counts" ? "Tell them it's the last I have. They won't listen." : "What do I say at home?", function () { gets(B, q.has, "soft"); }], ["Demand all", q.how === "counts" ? "My ring, then. That makes it. Go away." : "Take the ring. Take it. God forgive you.", function () { gets(B, q.owes, "hard"); if (CBZ.city.addRespect) CBZ.city.addRespect(-3); }], ["Let go", q.how === "counts" ? "They'll ask you about it. You know that." : "Who are you? ... Thank you. Thank you.", function () { nothing(B, "let"); }]];
+        if (!m.asked) return [["Demand " + all, q.how === "counts" ? "I have " + some + ". I counted it twice." : q.how === "hits" ? "Or what?" : some + " is my rent. It's all I've got.", function (x) { x.asked = 1; }]];
+        if (q.how === "hits") return [["Fight", "Then you're not leaving here in one piece.", function (x) { setTimeout(function () { if (!K.gone(x.p)) K.fights(x.p, false); }, 1100); }], ["Threaten", H(q.i, 6, 0x713) < 0.7 ? "I've dealt with worse than you. Here, take it. " + some + "." : "Go ahead. Good night.", function () { if (H(q.i, 6, 0x713) < 0.7) gets(B, q.has, "soft"); else nothing(B, "no"); }], ["Leave", "Clever boy.", function () { nothing(B, "no"); }]];
+        return [["Take " + some, q.how === "counts" ? "Tell them it's the last money I have. They won't listen." : "What am I supposed to tell my family?", function () { gets(B, q.has, "soft"); }], ["Demand all", q.how === "counts" ? "Take my ring, then. That should cover it. Now go away." : "Take the ring! Just take it. God forgive you.", function () { gets(B, q.owes, "hard"); if (CBZ.city.addRespect) CBZ.city.addRespect(-3); }], ["Let go", q.how === "counts" ? "They're going to ask you what happened, you know." : "Why are you doing this? ... Thank you. Thank you.", function () { nothing(B, "let"); }]];
       } };
   }
   const CO = K.company({
     sal: { name: SAL, g: "m", age: 44, wears: "leather", tough: 1, known: true, near: 95,
       here: function () { const B = book(); return !!B && evening() && B.day === day() && !!(B.cur || B.has || B.square === 1 || CO.men.sal && again(B)); }, at: function () { const l = motel(); return l ? K.beside(l) : null; },
-      says: function () { const B = book(), c = B.cur; if (B.has) return ["Well? How was " + (K.first(B.from) || "he") + "?"]; if (B.square === 1) return ["You know, you were good at it."]; if (c && c.done) return c.who === "vic" ? [v_("{v}'s not on his corner. Never missed a night in his life.")] : ["You're empty-handed."]; if (c) return ["You haven't been there yet. I can tell."]; return ["There's a night left. You want another name?"]; },
+      says: function () { const B = book(), c = B.cur; if (B.has) return ["So how'd it go with " + (K.first(B.from) || "he") + "?"]; if (B.square === 1) return ["You know, you were pretty good at this."]; if (c && c.done) return c.who === "vic" ? [v_("{v} isn't on his corner. He's never missed a night.")] : ["You didn't bring me anything."]; if (c) return ["You haven't gone there yet, have you?"]; return ["You've still got one more night. Do you want another name?"]; },
       ask: function () {
         const B = book(), c = B && B.cur; if (!B) return [];
-        if (B.has) return [["Hand it over", "", function () { return hands(B); }], ["Keep it", "", function (m) { const n = B.has; B.has = 0; B.cur = null; B.last = day(); B.lies = (B.lies | 0) + 1; CBZ.city.addCash(n); K.save(); if (B.lies < 2) return ["Nothing. From " + (K.first(B.from) || "him") + ". Hm."]; setTimeout(function () { if (!K.gone(m.p)) K.fights(m.p, true); }, 2600); B.n = 9; return ["That's twice nothing.", "I asked them. Both of them."]; }]];
-        if (B.square === 1) return [["Take the list", ["A third of it is yours. I'll write you the names."], function () { B.square = 2; B.list = 1; B.n = 9; K.save(); }], ["Quit", "Then I never saw you. Look after that room of yours.", function () { B.square = 2; B.end = "free"; K.save(); }]];
-        if (c && c.done) return [["Report", c.who === "vic" ? "No. Of course you didn't. That's his two thousand on yours, then." : c.did === "let" ? "Funny. I'll find " + (c.g === "f" ? "her" : "him") + " tomorrow." : "Then I go myself.", function () { if (c.who === "vic") { g.cityDebt = (g.cityDebt || 0) + VOWES; if (CBZ.cityHudDirty) CBZ.cityHudDirty(); } B.cur = null; B.last = day(); K.save(); }]];
-        if (c) return [["Ask again", K.first(c.name) + (c.who === "vic" ? ". The one with the parcels." : ", at " + nameOf(lotBy(c.lot)) + "."), function () { told(B, c, true); }]];
-        return again(B) ? [["Accept", "", function () { B.n++; const q = next(B); if (!q) return ["Nobody. Go to bed."]; told(B, q, true); return q.who === "vic" ? ["One more. Two thousand. A nobody, with parcels.", v_("{v}, they call him. You'll find him on his corner.")] : [q.name + ". " + money(q.owes) + ". It's not far."]; }], ["Reject", "Tomorrow, then. I'll write.", function () { B.n = 9; K.save(); }]] : [];
+        if (B.has) return [["Hand it over", "", function () { return hands(B); }], ["Keep it", "", function (m) { const n = B.has; B.has = 0; B.cur = null; B.last = day(); B.lies = (B.lies | 0) + 1; CBZ.city.addCash(n); K.save(); if (B.lies < 2) return ["Nothing. From " + (K.first(B.from) || "him") + ". Hm."]; setTimeout(function () { if (!K.gone(m.p)) K.fights(m.p, true); }, 2600); B.n = 9; return ["That's twice you've come back with nothing.", "I talked to both of them. They told me what you did."]; }]];
+        if (B.square === 1) return [["Take the list", ["You keep a third of what you bring in. I'll text you the names."], function () { B.square = 2; B.list = 1; B.n = 9; K.save(); }], ["Quit", "Then we never met. Take care of yourself.", function () { B.square = 2; B.end = "free"; K.save(); }]];
+        if (c && c.done) return [["Report", c.who === "vic" ? "No, of course you didn't. Then his two thousand's on you now." : c.did === "let" ? "Funny. I'll go see " + (c.g === "f" ? "her" : "him") + " tomorrow." : "Then I'll go myself.", function () { if (c.who === "vic") { g.cityDebt = (g.cityDebt || 0) + VOWES; if (CBZ.cityHudDirty) CBZ.cityHudDirty(); } B.cur = null; B.last = day(); K.save(); }]];
+        if (c) return [["Ask again", K.first(c.name) + (c.who === "vic" ? ". He's the guy who sells packages on the corner." : ", at " + nameOf(lotBy(c.lot)) + "."), function () { told(B, c, true); }]];
+        return again(B) ? [["Accept", "", function () { B.n++; const q = next(B); if (!q) return ["There's nobody tonight. Go home."]; told(B, q, true); return q.who === "vic" ? ["There's one more. He owes two thousand. He's nobody, just a guy who sells packages.", v_("His name's {v}. You'll find him on his corner.")] : [q.name + ". " + money(q.owes) + ". It's not far."]; }], ["Reject", "Okay. I'll text you tomorrow.", function () { B.n = 9; K.save(); }]] : [];
       } },
     owes0: owesDef(0), owes1: owesDef(1),
   });
@@ -132,16 +132,16 @@
     const B = book(), c = B && B.cur; if (!c || c.who !== "vic" || c.done || !evening() || !p) return null; const say = function (l, t) { K.say(p, l, t); }, w = K.ledger(), m = w.first.man;
     const set = [], go = function (how) { B.vic = how; B.at = { x: m.x, z: m.z }; B.since = day(); m[how] = 1; };
     const leaves = function () { m.dead = day(); m.who = (m.who | 0) + 1; K.save(); m.was = c.name; setTimeout(function () { p._leaves = true; K.off(p); }, 6500); };
-    if (!c.st) return [{ id: "vic-sent", label: "Demand money", fn: function () { c.st = 1; say("You. Of all the people. ... How much do they want?", 4); K.save(); } }];
-    if (c.st === 1) return [{ id: "vic-two", label: "Demand $2,000", fn: function () { c.st = 2; say("I have nine hundred. It's my sister's bus, and her first month.", 4.5); K.save(); } }];
-    set.push({ id: "vic-take", label: "Take $900", fn: function () { go("took"); gets(B, VIC, "vic"); say("Forty dollars I gave you. You had a shirt, and nothing in it.", 5); leaves(); } });
-    set.push({ id: "vic-run", label: "Let him go", fn: function () { go("warned"); nothing(B, "let"); B.letter = day() + 2; say("They'll put it on you, you know that. ... I won't forget it.", 5); leaves(); } });
-    if ((g.cash || 0) >= VIC) set.push({ id: "vic-pay", label: "Pay for him " + money(VIC), fn: function () { if (!CBZ.city.spend(VIC)) return; go("paid"); gets(B, VIC, "vic"); say("You sleep at the motel. With what? ... Every parcel I have is yours.", 5); K.save(); } });
+    if (!c.st) return [{ id: "vic-sent", label: "Demand money", fn: function () { c.st = 1; say("You? They sent you? ... How much do they want?", 4); K.save(); } }];
+    if (c.st === 1) return [{ id: "vic-two", label: "Demand $2,000", fn: function () { c.st = 2; say("I have nine hundred. It's for my sister's bus ticket and her first month's rent.", 4.5); K.save(); } }];
+    set.push({ id: "vic-take", label: "Take $900", fn: function () { go("took"); gets(B, VIC, "vic"); say("I gave you forty dollars when you had nothing.", 5); leaves(); } });
+    set.push({ id: "vic-run", label: "Let him go", fn: function () { go("warned"); nothing(B, "let"); B.letter = day() + 2; say("You know they'll make you pay for this. ... I won't forget it.", 5); leaves(); } });
+    if ((g.cash || 0) >= VIC) set.push({ id: "vic-pay", label: "Pay for him " + money(VIC), fn: function () { if (!CBZ.city.spend(VIC)) return; go("paid"); gets(B, VIC, "vic"); say("You're sleeping in a motel. How can you afford this? ... Everything I've got is yours.", 5); K.save(); } });
     return set;
   }
 
   /* ---- THE STREET REMEMBERS. Whoever has a shop within sight of that corner knew him */
-  const SAID = { took: ["{v} fed half this street. Where is he now?", "I heard who came for {v}. Buy what you need.", "He had a sister, you know. {v}."], warned: ["{v}'s all right. He wrote to my wife.", "Somebody told {v} to run. Good for somebody.", "{v} says hello. He didn't say to whom."], paid: ["You paid for {v}. You haven't even got a room.", "{v} told me. He tells everybody.", "You need work? Ask me first. For {v}."] };
+  const SAID = { took: ["{v} used to feed half this street. Where is he now?", "I know what you did to {v}. Buy what you need and go.", "{v} had a sister, you know."], warned: ["{v}'s doing okay. He wrote to my wife.", "Somebody told {v} to get out of town. I'm glad they did.", "{v} says hi. He wouldn't tell me who it was for."], paid: ["You paid what {v} owed? You don't even have your own place!", "{v} told me what you did. He tells everybody.", "You need work? Ask me first. I owe you for {v}."] };
   const FOR = 8;                                                          // days
   function feel(lot) { const B = book(); if (!B || !B.vic || !lot || day() - B.since > FOR || Math.hypot(lot.cx - B.at.x, lot.cz - B.at.z) > 140) return 0; return B.vic === "took" ? -1 : 1; }
   let heardT = 0; const HEARD = new Map();
@@ -155,10 +155,10 @@
   function turns(B) {
     // the envelope went with him
     if (P().dead) { if (B.has) { B.lost = B.has; B.has = 0; B.cur = null; if (!B.list) g.cityDebt = (g.cityDebt || 0) + B.lost; K.save(); } return; }
-    if (B.lost) { post("They told me what happened. The " + money(B.lost) + " is still mine. It's on yours."); B.lost = 0; K.save(); return; }
-    if (B.letter && day() >= B.letter && hour() >= 9) { B.letter = 0; g.cityBank = (g.cityBank || 0) + 300; if (CBZ.phoneNotify) K.safe(function () { CBZ.phoneNotify({ app: "messages", from: (B.vname || "Vic"), text: "I'm all right. There's a bakery here, I carry their bread. I put three hundred in your bank. It isn't much.", priority: 2 }); }, 0); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); K.save(); }
+    if (B.lost) { post("I heard what happened. The " + money(B.lost) + " still belongs to me, so I'm adding it to what you owe."); B.lost = 0; K.save(); return; }
+    if (B.letter && day() >= B.letter && hour() >= 9) { B.letter = 0; g.cityBank = (g.cityBank || 0) + 300; if (CBZ.phoneNotify) K.safe(function () { CBZ.phoneNotify({ app: "messages", from: (B.vname || "Vic"), text: "I'm okay. I got a job delivering bread for a bakery here. I put three hundred in your account. It's not much, but thank you.", priority: 2 }); }, 0); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); K.save(); }
     // a new sun over what was not brought
-    if (B.day >= 0 && B.day !== day() && (B.has || B.cur)) { if (B.has) { const n = B.has; B.has = 0; CBZ.city.addCash(n); strike(n); post("You've got something of mine."); } else if (B.cur && !B.cur.done && B.last != null) post("You didn't go. I noticed."); if (B.cur && B.cur.who === "vic") B.k--; B.cur = null; K.save(); }
+    if (B.day >= 0 && B.day !== day() && (B.has || B.cur)) { if (B.has) { const n = B.has; B.has = 0; CBZ.city.addCash(n); strike(n); post("You've got my money. Where are you?"); } else if (B.cur && !B.cur.done && B.last != null) post("You never went, and I'm not happy about it."); if (B.cur && B.cur.who === "vic") B.k--; B.cur = null; K.save(); }
     if (!owes() && !B.list && !B.has && B.square == null && !B.cur) return;                     // (he paid it by himself: nobody writes)
     if (B.end || B.day === day() || late() < FROM + H(day(), 1, 0x715) * 0.8 || late() > 22.5 || !K.free() || B.square === 1) return;
     B.day = day(); B.n = 1; const c = next(B); if (c) told(B, c);

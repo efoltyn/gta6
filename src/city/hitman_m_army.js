@@ -48,18 +48,18 @@
   const CAST = {
     army: {
       id: "army", order: 30, codename: "ENTOURAGE", name: "Lucian Varkas", dress: "suit", pay: 60000,
-      role: "Financier. Three cartels and one government bank with him.",
+      role: "Money launderer for three cartels and a government bank.",
       men: "men in dark suits", weapon: "SMG", roofWeapon: "Sniper",
       call: [
-        "It's Nico. This one is not like the others.",
-        "Lucian Varkas. He moves money for people who bury their accountants.",
-        "He does not cross a pavement alone. Thirty men. Suits, earpieces, a car in front and a car behind.",
-        "The client is paying for the trouble. It's at your door. Read all of it before you go near him.",
+        "It's Nico. This one's different.",
+        "His name's Lucian Varkas. He launders money, and his accountants keep turning up dead.",
+        "He doesn't even cross the street by himself. He's got thirty bodyguards, a car in front, and a car behind.",
+        "The client's paying extra because it's going to be hard. The file's at your door. Read the whole thing before you go near him.",
       ],
       brief: [
-        "Varkas launders for three cartels and a finance ministry. One of them wants the books closed.",
-        "Thirty men, on a rota. Six never leave his side. The rest hold the place before he arrives.",
-        "He keeps a day. Watch a whole one before you choose a minute of it.",
+        "Varkas launders money for three cartels and a finance ministry. One of them wants him gone.",
+        "He has thirty guards working in shifts. Six are always with him. The rest get to a place before he does.",
+        "He keeps a schedule. Follow him for a full day before you pick your moment.",
       ],
     },
     column: {
@@ -67,15 +67,15 @@
       role: "Commander of a private brigade. Wanted in two countries.",
       men: "soldiers in foreign issue", weapon: "AK-47", roofWeapon: "Sniper",
       call: [
-        "Nico. You remember the banker with the thirty suits.",
-        "This one brought soldiers. Colonel Idris Maro. He lost a war and kept the brigade.",
-        "Thirty of them in uniform, in the middle of the city, and the police look the other way.",
-        "Same as before. The paper is at your door. They are not the same men, so do not assume.",
+        "It's Nico. Remember the banker with the thirty bodyguards?",
+        "This one's got soldiers. His name's Colonel Idris Maro. He lost a war and kept his men.",
+        "There are thirty of them in uniform, right in the middle of the city, and the police don't do anything about it.",
+        "Same as last time, the file's at your door. These guys are a lot better than the last ones, so be careful.",
       ],
       brief: [
-        "Maro commanded a brigade for a government that no longer exists. He sells it by the month now.",
-        "Thirty of his own soldiers, in their own army's issue. Rifles, plates, helmets.",
-        "He keeps a soldier's day. It is the same every day, which is the only weak thing about him.",
+        "Maro commanded a brigade for a government that doesn't exist anymore. Now he rents it out.",
+        "He has thirty of his own soldiers with rifles, armor, and helmets.",
+        "He does the same thing at the same time every day. That's how you're going to get him.",
       ],
     },
   };
@@ -718,7 +718,7 @@
           dq._hm.role = "rover"; dq._hm.site = rov[k]._hm.site || J.M.leg; dq._hm.loopAt = k; dq._hm.second = !!k; dq._hm.post = null; dq._hm.call = "Rover"; dq.staffPost = null; dq.controlled = true;
         }
         doors[0]._hm.buddy = doors[1]; doors[1]._hm.buddy = doors[0]; rov[0]._hm.buddy = rov[1]; rov[1]._hm.buddy = rov[0];
-        bark(rov[0], "Relief. You're off the door.", 2.4);
+        bark(rov[0], "I'm here to relieve you. Go take a break.", 2.4);
       }
       // the roof men come off the glass while the pairs change over
       J.all.forEach(function (q) { if (q._hm.role === "roof" && q._hm.team === tk) q._hm.off = true; });
@@ -743,7 +743,7 @@
     R.gap -= dt;
     if (R.gap > 0) return;
     if (R.miss) {
-      if (R.miss.asked) { const q = R.miss.q; R.list = null; R.t = 50; alert(J, 2, "no answer", { x: q.pos.x, z: q.pos.z }, false); note(J, "They missed a man on the radio. It took them under a minute."); return; }
+      if (R.miss.asked) { const q = R.miss.q; R.list = null; R.t = 50; alert(J, 2, "no answer", { x: q.pos.x, z: q.pos.z }, false); note(J, "They noticed one of the guards wasn't answering his radio. It took them less than a minute."); return; }
       R.miss.asked = true; R.gap = 2.6; bark(J.leader, R.miss.q._hm.call + ". " + R.miss.q._hm.call + ", report.", 2.4);
       return;
     }
@@ -753,7 +753,7 @@
     if (alive(q)) { bark(q, (q._hm.call || "Post") + ", clear.", 1.6); return; }
     // a dead man's post, answered by whoever is standing on it in his clothes
     const w = g.cityWornOutfit, pl = P();
-    if (trusted(J) && w && w._hmOwner === q.name && q._hm.post && pl && pl.pos && d2(pl.pos.x, pl.pos.z, q._hm.post.x, q._hm.post.z) < 5) { once(J, "answered", "Answered the radio for him. They did not notice."); return; }
+    if (trusted(J) && w && w._hmOwner === q.name && q._hm.post && pl && pl.pos && d2(pl.pos.x, pl.pos.z, q._hm.post.x, q._hm.post.z) < 5) { once(J, "answered", "I answered the radio for him, and they didn't notice."); return; }
     R.miss = { q: q, asked: false }; R.gap = 2.2;
   }
 
@@ -772,7 +772,7 @@
       J.S.holdUntil = absHour() + 2;                                  // he does not go back to his day for a while
       if (up || !AL.evac) startEvac(J);
       sendResponders(J);
-      if (up && alive(J.leader)) bark(J.leader, why === "body" || why === "no answer" ? "Man down. Move him. Now." : "Contact! Cover him! Get him to the car!", 2.6);
+      if (up && alive(J.leader)) bark(J.leader, why === "body" || why === "no answer" ? "Man down! Get him out of here, now!" : "Contact! Cover him! Get him to the car!", 2.6);
     }
     J.rev++;
   }
@@ -806,7 +806,7 @@
       if (AL.t > 75 && !fighting) {
         AL.level = 1; AL.evac = false; AL.t = 0;
         J.all.forEach(function (q) { if (q._hm.act === "respond") { q._hm.act = q._hm.post ? "move" : null; } q._hm.hot = false; });
-        if (alive(J.leader)) bark(J.leader, "Stand down to yellow. Eyes open.", 2.4);
+        if (alive(J.leader)) bark(J.leader, "Okay, stand down. But keep your eyes open.", 2.4);
       }
     } else if (AL.level === 1 && AL.t > 200) { AL.level = 0; AL.known = false; }
     if (AL.level < 2 || !pl || !pl.pos) return;
@@ -872,7 +872,7 @@
       w._hmArmyStamp = J.id;
       w._claimOrg = "detail:" + J.id; w._claimRole = "Detail"; w._claimArms = "gun";
       w._hmTeam = b._hm.team; w._hmOwner = b.name; w._hmBuddy = b._hm.buddy || null;
-      note(J, "In one of their " + (J.cast.dress === "suit" ? "suits" : "uniforms") + ". The posts will not look twice. The six round him know every face.");
+      note(J, "I'm wearing one of their " + (J.cast.dress === "suit" ? "suits" : "uniforms") + ". The guards won't look twice, but the six around him know everybody's face.");
       J.rev++;
       return;
     }
@@ -931,21 +931,21 @@
       H.sus = Math.min(1.1, H.sus + rate * dt);
       const s = H.sus;
       if (s < 0.3) continue;
-      if (!H.act) { H.act = "look"; once(J, "looked", dis ? "One of the six looked at me twice." : "One of them has seen me standing here."); }
+      if (!H.act) { H.act = "look"; once(J, "looked", dis ? "One of the six guards looked at me twice." : "One of them's noticed me standing here."); }
       if (H.team === "ring" || q.controlled) faceTo(q, px, pz);
       if (s >= 0.6 && H.act === "look") {
         if (roof) { bark(q, "Glass. " + COMPASS(dx, dz) + " side, " + (py - 1.25 - floorY(px, pz) > 2.5 ? "high." : "street level."), 2.4); H.sus = 0.6; H.called = (H.called || 0) + 1; nearestFree(J, q, px, pz); if (H.called >= 2) made(J, q, px, pz); }
-        else if (H.team === "ring") { if (!H.asked && J.t > (J.lineT || 0)) { H.asked = true; J.lineT = J.t + 2.5; bark(q, dis ? "You. Why are you off your post?" : "Sir. Step back.", 2.2); } }
-        else if (comers < 2) { H.act = "come"; q.staffPost = null; q.controlled = true; bark(q, dis ? "Hey. Which team are you on?" : "You have been standing there a while. Move along.", 2.6); once(J, "came", "One of them walked over and told me to move."); }
+        else if (H.team === "ring") { if (!H.asked && J.t > (J.lineT || 0)) { H.asked = true; J.lineT = J.t + 2.5; bark(q, dis ? "Hey, why aren't you at your post?" : "Sir, step back, please.", 2.2); } }
+        else if (comers < 2) { H.act = "come"; q.staffPost = null; q.controlled = true; bark(q, dis ? "Hey, which team are you with?" : "You've been standing there a while. You need to move.", 2.6); once(J, "came", "One of them came over and told me to leave."); }
       }
       if (H.act === "come") {
         comers++;
         if (d > 2.8) { if (!q.finalGoal || d2(q.finalGoal.x, q.finalGoal.z, px, pz) > 2.5 || q.state !== "walk") walkTo(q, px, pz); }
         else if (q.state !== "idle") holdAt(q, null);
       }
-      if (s >= 0.85 && !H.warned) { H.warned = true; bark(q, dis ? "Where is " + (w._hmOwner ? String(w._hmOwner).split(" ")[0] : "he") + "? Lead, I have a face I don't know." : "I will not ask again.", 2.6); }
+      if (s >= 0.85 && !H.warned) { H.warned = true; bark(q, dis ? "Where is " + (w._hmOwner ? String(w._hmOwner).split(" ")[0] : "he") + "? Lead, there's a guy here I don't recognize." : "I'm not going to ask you again.", 2.6); }
       if (s >= 1) {
-        if (dis) { try { if (CBZ.cityDisguiseBlow) CBZ.cityDisguiseBlow(q, "That is not " + (w._hmOwner ? String(w._hmOwner).split(" ")[0] : "him") + "!"); } catch (e) {} note(J, "They know the clothes are not mine."); alert(J, 2, "impostor", { x: px, z: pz }, true); return; }
+        if (dis) { try { if (CBZ.cityDisguiseBlow) CBZ.cityDisguiseBlow(q, "That is not " + (w._hmOwner ? String(w._hmOwner).split(" ")[0] : "him") + "!"); } catch (e) {} note(J, "They figured out I'm not one of them."); alert(J, 2, "impostor", { x: px, z: pz }, true); return; }
         made(J, q, px, pz); H.sus = 0.7; H.warned = false;
       }
     }
@@ -970,8 +970,8 @@
   }
   // they have a face now: the nearest free man walks him off, and the principal is moved along
   function made(J, q, px, pz) {
-    if (!J.made) { J.made = true; note(J, "They have my face now. They moved him along early."); }
-    bark(q, "Lead, surveillance. One, " + COMPASS(px - q.pos.x, pz - q.pos.z) + " side.", 2.6);
+    if (!J.made) { J.made = true; note(J, "They know what I look like now. They moved him early."); }
+    bark(q, "Lead, somebody's watching us. One guy, " + COMPASS(px - q.pos.x, pz - q.pos.z) + " side.", 2.6);
     if (J.alert.level < 1) alert(J, 1, "surveillance", { x: px, z: pz }, false);
     if (J.M.phase === "dwell" && J.M.t > 20) J.M.cut = true;
   }
@@ -1052,17 +1052,17 @@
     S.legs = S.legs || {};
     if (!m.dead && seesPed(m)) {
       J.idT = (J.idT || 0) + dt;
-      if (J.idT > 0.6 && once(J, "id", "That is him. " + (J.cast.dress === "suit" ? "Grey man in the middle of the black suits." : "The beret, in the middle of the helmets."))) J.identified = true;
+      if (J.idT > 0.6 && once(J, "id", "That's him. " + (J.cast.dress === "suit" ? "He's the guy in gray, with the black suits all around him." : "He's the one in the beret. Everybody else has a helmet."))) J.identified = true;
       if (J.M.phase === "dwell" && !S.legs[J.M.leg]) { S.legs[J.M.leg] = 1; note(J, LEG_LABEL[J.M.leg] + ": " + J.sites[J.M.leg].name + "."); }
-      if (J.M.phase === "walk" && J.M.route && (J.M.next === "eat" || J.M.next === "meet") && !seated(m)) once(J, "walk", "He walks between " + J.sites.meet.name + " and " + J.sites.eat.name + ". In the open, the six round him.");
-      if ((J.M.phase === "tocars" || J.M.phase === "alight")) once(J, "door", "Between the car and the door he is in the open for about ten seconds. He rides rear right, middle car.");
+      if (J.M.phase === "walk" && J.M.route && (J.M.next === "eat" || J.M.next === "meet") && !seated(m)) once(J, "walk", "He walks between " + J.sites.meet.name + " and " + J.sites.eat.name + " out in the open, with six guards around him.");
+      if ((J.M.phase === "tocars" || J.M.phase === "alight")) once(J, "door", "He's out in the open for about ten seconds between the car and the door. He rides in the back right of the middle car.");
     }
-    if (J.trip && J.cars[1] && seesPed({ pos: J.cars[1].car.pos, group: J.cars[1].car.group })) once(J, "route", "Watched the column on the road. Three cars. It slows right down for the corners.");
-    if (J.reliefSeenT > 0) { J.reliefSeenT -= dt; const r = J.all.filter(function (q) { return q._hm.role === "roof" && q._hm.off && seesPed(q); })[0]; if (r) once(J, "relief", "The roof men come off the glass while the door changes over. " + RELIEF.map(hhmm).join(", ") + ". Under a minute."); }
+    if (J.trip && J.cars[1] && seesPed({ pos: J.cars[1].car.pos, group: J.cars[1].car.group })) once(J, "route", "I watched them on the road. Three cars, and they slow way down for corners.");
+    if (J.reliefSeenT > 0) { J.reliefSeenT -= dt; const r = J.all.filter(function (q) { return q._hm.role === "roof" && q._hm.off && seesPed(q); })[0]; if (r) once(J, "relief", "The guards on the roof stop watching when the shift changes. " + RELIEF.map(hhmm).join(", ") + ". You've got less than a minute."); }
     let n = S.count | 0;
     if ((J.cntT = (J.cntT || 0) - dt) <= 0) {
       J.cntT = 1;
-      for (let i = 0; i < J.all.length; i++) { const q = J.all[i]; if (!q._hmSeen && !q.dead && !seated(q) && seesPed(q)) { q._hmSeen = true; n++; if (q._hm.role === "roof") once(J, "roof", "Men on the roofs. " + (J.cast.dress === "suit" ? "Rifles." : "Marksmen.")); } }
+      for (let i = 0; i < J.all.length; i++) { const q = J.all[i]; if (!q._hmSeen && !q.dead && !seated(q) && seesPed(q)) { q._hmSeen = true; n++; if (q._hm.role === "roof") once(J, "roof", "There are guards on the roofs. " + (J.cast.dress === "suit" ? "Rifles." : "Marksmen.")); } }
       if (n !== (S.count | 0)) { S.count = n; J.rev++; }
     }
   }
@@ -1089,34 +1089,34 @@
     const sur = c.name.split(" ").slice(-1)[0];
     const routine = ["home", "meet", "eat"].map(function (k) {
       const s = J.sites[k];
-      const detail = k === "home" ? "On the steps of " + s.name + " with the six. The cars wait at the kerb."
-        : k === "meet" ? "Does business on the steps of " + s.name + ". The town team holds the block before he gets there."
-        : "Eats at " + s.name + ". He walks it from the meeting when the street allows, the ring round him.";
+      const detail = k === "home" ? "On the steps of " + s.name + " with his six guards. The cars wait at the curb."
+        : k === "meet" ? "Has a meeting on the steps of " + s.name + ". His guards get there before he does."
+        : "Eats at " + s.name + ". He walks there from the meeting if the street's clear, with his guards around him.";
       return { label: LEG_LABEL[k], dur: "from " + legFrom(k).join(" and "), detail: detail, seen: k === "home" || !!legs[k], now: !J.dead && J.M.leg === k && J.M.phase === "dwell" && !!legs[k] };
     });
     const n = S.count | 0;
     const approaches = [
-      { label: "From a distance", detail: "He is in the open between the car and the door, and on the walk to lunch. Roof men watch the high ground. A lens held on them gets seen.", known: !!(K.door || K.walk) },
-      { label: "Their clothes", detail: "A " + (c.dress === "suit" ? "suit" : "uniform") + " off one of them walks through the posts. The six round him and the dead man's partner know every face. The radio goes round the posts every minute.", known: !!K.came || !!S.count },
-      { label: "The road", detail: "Three cars, the same road each time. He rides rear right in the middle one. It is armoured below the glass. It slows right down for the corners.", known: !!K.route },
-      { label: "The roof", detail: "Two of them on a roof at each place. They come off the glass when the door changes over: " + RELIEF.map(hhmm).join(", ") + ".", known: !!K.relief || !!K.roof },
-      { label: "After", detail: "They put him in the car and the rest come for whoever fired. Be somewhere else before they have a direction.", known: true },
+      { label: "From a distance", detail: "He's out in the open when he gets out of the car and when he walks to lunch. There are guards watching from the roofs. If you aim at them too long, they'll spot you.", known: !!(K.door || K.walk) },
+      { label: "Their clothes", detail: "A " + (c.dress === "suit" ? "suit" : "uniform") + " from one of them gets you past the guards. The six around him know everybody's face, and so does the dead guy's partner. They all check in by radio every minute.", known: !!K.came || !!S.count },
+      { label: "The road", detail: "He takes three cars on the same road every time. He's in the back right of the middle one. The doors are armored but the windows aren't. They slow way down for corners.", known: !!K.route },
+      { label: "The roof", detail: "There are two guards on a roof at each place. They stop watching when the shift changes: " + RELIEF.map(hhmm).join(", ") + ".", known: !!K.relief || !!K.roof },
+      { label: "After", detail: "They'll put him in the car, and everybody else will come after you. Move as soon as you shoot.", known: true },
     ];
     return {
       codename: c.codename, opLabel: "", classification: "PRIVATE", header: sur.toUpperCase(),
       status: J.dead ? "DONE" : "OPEN",
-      subject: { name: c.name, role: c.role, photo: J.photo || "", note: c.dress === "suit" ? "Never alone. Dark suits round him." : "Never alone. Soldiers round him." },
+      subject: { name: c.name, role: c.role, photo: J.photo || "", note: c.dress === "suit" ? "He's never alone. Guards in dark suits." : "He's never alone. Soldiers all around him." },
       identified: J.identified ? true : false,
       brief: c.brief,
       facts: [
         { k: "RESIDENCE", v: J.sites.home.name },
-        { k: "DETAIL", v: "Thirty " + c.men + ". " + (c.dress === "suit" ? "Submachine guns under the jackets." : "Rifles, plates, helmets.") },
-        { k: "FEE", v: money(c.pay) + ". Half again if nobody knows it was you." },
+        { k: "DETAIL", v: "Thirty " + c.men + ". " + (c.dress === "suit" ? "Submachine guns under their jackets." : "Rifles, body armor, helmets.") },
+        { k: "FEE", v: money(c.pay) + ". You get half again if nobody knows it was you." },
       ],
       routine: routine,
       security: [
-        { label: "Close", detail: "Six and a leader, round him wherever he stands.", seen: n > 0 },
-        { label: "Sites", detail: "Ten at the residence, ten in town: door, corners, roof, a pair walking the block.", seen: n > 6 },
+        { label: "Close", detail: "Six guards and their leader stay with him everywhere.", seen: n > 0 },
+        { label: "Sites", detail: "Ten at the house and ten in town: at the door, on the corners, on the roof, and two walking the block.", seen: n > 6 },
         { label: "Counted", detail: n + " of thirty seen", seen: n > 0 },
       ],
       approaches: approaches,
@@ -1124,7 +1124,7 @@
       notes: (S.notes || []).slice(-8),
       map: { places: ["home", "meet", "eat"].map(function (k) { return { x: J.sites[k].steps.x, z: J.sites[k].steps.z, label: k === "home" || legs[k] ? (k === "home" ? "home" : k === "meet" ? "meets" : "eats") : "?" }; }) },
       stamp: J.dead ? "PAID" : null,
-      footer: J.dead ? "" : "Nothing on this page you did not see yourself, except where he sleeps.",
+      footer: J.dead ? "" : "This only lists what you've seen yourself, except for where he sleeps.",
     };
   }
   const BOARD = {};

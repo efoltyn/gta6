@@ -694,7 +694,7 @@
   // when a task BECOMES active: who it is, and he is told
   function activateTask(rec) {
     const t = curTask(); if (!t) return;
-    if (t.id === "money") tells(rec, "Now bring us two hundred. Where you get it is your business. Or bring us a shop that pays.", 4.4);
+    if (t.id === "money") tells(rec, "Now bring us two hundred. I don't care where you get it. Or get us a shop that pays.", 4.4);
     else if (t.id === "biz" && !t.mark) {
       t.mark = pickBizMark(rec); const m = t.mark, job = m && CBZ.cityJobTitle && m.job ? CBZ.cityJobTitle(m.job) : m && m.job;
       tells(rec, m ? m.name + ". " + money(DEBT) + ", since the spring." + (job ? " " + String(job).charAt(0).toUpperCase() + String(job).slice(1) + "." : "") + " Get it off him. What you get, you keep. The others have to see it." : "There's a man who owes us. When I find him you'll hear.", 4.6);
@@ -1853,7 +1853,7 @@
     const P = CBZ.player; if (!P || !P.pos || P.dead || P.driving) return null; if (lawMan) { const w = lawWords(P); if (w) return w; } const near = function (p, r) { return p && !p.dead && !p.rage && dist(p.pos, P.pos) < r; };
     if (hail && near(hail.p, 5)) {
       const p = hail.p, rec = hail.rec, L = [{ id: "pg-in", label: "Join gang", fn: function () { hail = null; CBZ.cityProspectGang(rec); } }];
-      if (!hail.asked) L.push({ id: "pg-whose", label: "Ask owner", fn: function () { hail.asked = true; hail.t = 0; say(p, (/^the /i.test(rec.name) ? rec.name : "The " + rec.name) + "'s. Look at the colours, look at the walls. Then you know where you are.", 4.4); } });
+      if (!hail.asked) L.push({ id: "pg-whose", label: "Ask owner", fn: function () { hail.asked = true; hail.t = 0; say(p, (/^the /i.test(rec.name) ? rec.name : "The " + rec.name) + "'s. You can tell from the colors on the walls. Now you know where you are.", 4.4); } });
       L.push({ id: "pg-pass", label: "Leave", fn: function () { hail = null; say(p, "Then pass.", 2); } }); return { name: "", set: L };
     }
     // "You hiring?" was a question nobody could answer: that a man can have people of his own he learns from the first who asks
@@ -1892,9 +1892,9 @@
   }
   function lawWords(P) {
     if (!lawMan || dist(lawMan.c.pos, P.pos) > 5) return null; const c = lawMan.c, pg = ensure(), sayC = function (l, s) { if (CBZ.citySay) CBZ.citySay(c, l, "#cfe6ff", s || 3.4); };
-    if (lawMan.ph === "hint") return { name: "", set: [{ id: "law-what", label: "Ask price", fn: function () { lawMan.ph = "sum"; lawMan.t = 0; sayC(money(LAW_WEEK) + " a week. Then we hear nothing when there's shooting at your place. Whoever does it. Think about that.", 6); } }, { id: "law-no", label: "Leave", fn: function () { lawMan = null; } }] };
+    if (lawMan.ph === "hint") return { name: "", set: [{ id: "law-what", label: "Ask price", fn: function () { lawMan.ph = "sum"; lawMan.t = 0; sayC(money(LAW_WEEK) + " a week. Pay, and we don't show up when there's shooting at your place. Think about it.", 6); } }, { id: "law-no", label: "Leave", fn: function () { lawMan = null; } }] };
     const L = []; if ((g.cash | 0) >= LAW_WEEK) L.push({ id: "law-pay", label: "Bribe " + money(LAW_WEEK), fn: function () { if (!(CBZ.city.spend && CBZ.city.spend(LAW_WEEK))) return; c.cash = (c.cash | 0) + LAW_WEEK; pg.law[lawMan.town] = dayN() + 7; if (CBZ.sfx) CBZ.sfx("coin"); sayC("We're all a bit deaf out here."); lawMan = null; } });
-    L.push({ id: "law-no", label: "Refuse", fn: function () { lawMan = null; sayC("We will. For everybody."); } }); return { name: "", set: L };
+    L.push({ id: "law-no", label: "Refuse", fn: function () { lawMan = null; sayC("You will. Everybody does."); } }); return { name: "", set: L };
   }
 
   /* GETTING MADE, asked of a member of the set you have been courting, once

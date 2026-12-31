@@ -1154,7 +1154,7 @@
   //  live on the gang records, and everything clears with the war itself.
   // ============================================================
   const BARK_DEFEND = ["Hold the block!", "They ain't taking this corner!", "Stand your ground!", "Push 'em back off our street!"];
-  const BARK_TAKEN = ["Block's ours now!", "New colours on this corner!", "That's how you take a street!"];
+  const BARK_TAKEN = ["Block's ours now!", "This corner belongs to us!", "That's how you take a street!"];
 
   // the defender's champion steps up: the top-ranked survivor is healed, hard
   // to drop, strapped with the status rifle (the same war-footing crate crack

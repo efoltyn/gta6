@@ -865,7 +865,7 @@
     // NOBODY VOTES UNDER HIM: a dictator, a party that is the state, a junta. A vote that was on is called off; the term
     // simply goes on. (It was counted every month under all of them, and a tyrant could lose his own ballot.)
     if (NO_BALLOT[rec.govType]) {
-      if (race.phase === "campaign") { tell(rec, race, "The vote for " + titleFor(rec) + " of " + rec.name + " is called off. There will be no other.", "#ff6a5e"); clearRace(race); }
+      if (race.phase === "campaign") { tell(rec, race, "The vote for " + titleFor(rec) + " of " + rec.name + " has been called off, and there won't be another one.", "#ff6a5e"); clearRace(race); }
       if (rec.vacuum == null) { if (rec.office.termDay != null && day >= rec.office.termDay) rec.office.termDay = day + termDaysFor(rec); return; }
     }
     // What the player holds in Frontier is kept or lost by the count at noon (src/frontier/chair.js), and by nothing else:
@@ -1018,14 +1018,14 @@
      goes on the same paper. `who`: a candidate record of its own (another player's, city/nation.js); none: the player. */
   function ask(id, who) {
     const rec = CBZ.polity && CBZ.polity.get ? CBZ.polity.get(id) : null;
-    if (!rec || !rec.office) return { ok: false, why: "There is no such office." };
-    if (rec.govType === "monarchy") return { ok: false, why: "Nobody votes for a king." };
-    if (NO_BALLOT[rec.govType]) return { ok: false, why: "There are no votes here any more." };
+    if (!rec || !rec.office) return { ok: false, why: "There's no office like that." };
+    if (rec.govType === "monarchy") return { ok: false, why: "You can't run for king." };
+    if (NO_BALLOT[rec.govType]) return { ok: false, why: "There aren't any elections here anymore." };
     const race = ensureRace(id), day = CBZ.worldDay ? CBZ.worldDay() : 0, sid = who ? who.sid : PLAYER;
-    if (race.phase === "certify") return { ok: false, why: "They are still counting the last one." };
-    if (rec.office.holder === sid) return { ok: false, why: "You already have it." };
+    if (race.phase === "certify") return { ok: false, why: "They're still counting votes from the last one." };
+    if (rec.office.holder === sid) return { ok: false, why: "You already have that job." };
     if (race.phase === "campaign") {
-      if (race.candidates.some(function (c) { return c.sid === sid; })) return { ok: false, why: "You are on that paper already." };
+      if (race.candidates.some(function (c) { return c.sid === sid; })) return { ok: false, why: "You're already on that ballot." };
       race.candidates.push(who || playerCandidateRecord());
       if (race.electionDay <= day + 1) race.electionDay = day + 2;
     } else {
@@ -1117,7 +1117,7 @@
     let pick = null;
     for (let i = 0; i < list.length; i++) if (list[i].canFile) { pick = list[i]; break; }
     if (!pick) {
-      return { ok: false, why: (list[0] && list[0].why) || "No seat you could contest is up for election here." };
+      return { ok: false, why: (list[0] && list[0].why) || "There's no election you can run in here right now." };
     }
     return R.file(pick.id);
   }

@@ -56,12 +56,12 @@
   const seen = function (id) { return !!(CBZ.phoneOn && CBZ.phoneOn("thread", id)); };
   /* SOMETHING FOR YOU. choices: [{ id, label, run() -> { ok, line, why, choices } }]: they stand under the line, and by the thumb while it is new */
   function into(o) {
-    o = o || {}; const text = clean(o.text, 400) || (o.at ? "I am here." : ""); if (!text) return null; const id = canon(o.id, o.name); if (!id) return null; const t = row(id, o.name), z = t.l[t.l.length - 1]; if (z && !z.m && z.x === text && z.d === day() && Math.abs(z.h - hour()) < 0.2) return z;
+    o = o || {}; const text = clean(o.text, 400) || (o.at ? "I'm here." : ""); if (!text) return null; const id = canon(o.id, o.name); if (!id) return null; const t = row(id, o.name), z = t.l[t.l.length - 1]; if (z && !z.m && z.x === text && z.d === day() && Math.abs(z.h - hour()) < 0.2) return z;
     const m = push(id, { x: text, m: o.note ? 2 : 0 }, o.name), L = live(id); L.typing = 0; if (o.at) { m.at = { x: Math.round(o.at.x), z: Math.round(o.at.z) }; if (o.at.n) m.at.n = clean(o.at.n, 40); } if (o.by) m.f = clean(o.by, 24); if (o.choices && o.choices.length) L.ask = { n: m.n, set: o.choices.slice(0, 6), near: RT + 18, name: t.n, id: id }; else if (!o.keep) L.ask = null;
     if (!seen(id)) { t.u = (t.u | 0) + 1; if (!o.still) { if (CBZ.phoneBuzz) CBZ.phoneBuzz(); if (CBZ.speech && CBZ.speech.phone && !(CBZ.phoneOn && CBZ.phoneOn())) safe(function () { CBZ.speech.phone((/^(?:r|p|u):/.test(id) ? t.n.split(" ")[0] : t.n) + ": " + text, { secs: Math.min(6, 2.6 + text.length * 0.03) }); }); } } return m;
   }
   function settle(id, c) {
-    const L = live(id), Q = L.ask; if (!Q) return false; L.ask = null; const z = book()[id], m = z && z.l.find(function (x) { return x.n === Q.n; }); if (m) m.a = c.label; mark(); const r = c.run ? safe(function () { return c.run(); }, { ok: false, why: "It can't be done." }) : { ok: true };
+    const L = live(id), Q = L.ask; if (!Q) return false; L.ask = null; const z = book()[id], m = z && z.l.find(function (x) { return x.n === Q.n; }); if (m) m.a = c.label; mark(); const r = c.run ? safe(function () { return c.run(); }, { ok: false, why: "I can't do that." }) : { ok: true };
     if (r && r.pending && r.choices) { into({ id: id, text: r.why || r.line, choices: r.choices, still: true }); return true; } const w = r && (r.ok ? r.line : r.why); if (w) L.q = { at: RT + 1.6, x: w }; return true;
   }
   // one of them is touched: it is written, as if you had typed it
@@ -108,7 +108,7 @@
       if (r.threat && !person) { const w = ap && ap.threat ? ap.threat(line) : null; if (w && w.line) { say(w.line); return true; } }
     }
     // what stands on the glass when you ring him, written instead
-    if (!person && ap && ap.script && !/^(?:s|news|police)\b/.test(id)) { const s = safe(function () { return ap.script(line); }, null), C = s && s.choices || [], c = tk ? tk.pick(x, C) : null; if (c && c.id !== "threaten") { const r = safe(function () { return c.run ? c.run() : { ok: true }; }, { ok: false, why: "It can't be done." }), w = r ? r.ok ? r.line || (r.line === "" ? "" : "Done.") : r.why || "It can't be done." : ""; say(w, r && r.pending ? r.choices : null); return true; } if (tk && tk.RX.threat.test(tk.norm(x)) && ap.threat) { const w = ap.threat(line); say(w && w.line || "I will remember that."); return true; } if (!acc) { say(s && s.line || "Yes?", C.length ? C.slice(0, 4) : null); return true; } }
+    if (!person && ap && ap.script && !/^(?:s|news|police)\b/.test(id)) { const s = safe(function () { return ap.script(line); }, null), C = s && s.choices || [], c = tk ? tk.pick(x, C) : null; if (c && c.id !== "threaten") { const r = safe(function () { return c.run ? c.run() : { ok: true }; }, { ok: false, why: "I can't do that." }), w = r ? r.ok ? r.line || (r.line === "" ? "" : "Done.") : r.why || "I can't do that." : ""; say(w, r && r.pending ? r.choices : null); return true; } if (tk && tk.RX.threat.test(tk.norm(x)) && ap.threat) { const w = ap.threat(line); say(w && w.line || "I'm going to remember that."); return true; } if (!acc) { say(s && s.line || "Yes?", C.length ? C.slice(0, 4) : null); return true; } }
     const a = acc ? P.of(id) : null; if (a && a.write && tk) { const n = tk.norm(x), k = tk.RX.threat.test(n) || tk.RX.insult.test(n) ? "warn" : tk.RX.thanks.test(n) || tk.RX.nice.test(n) ? "thanks" : "ask", w = safe(function () { return a.write(k); }, null); if (w && w.back) { say(w.back); return true; } }
     if (!tk) return false; const R = tk.answer(id, x, { via: "text", me: "you", mem: L.mem }), z = R.act ? tk.act(id, R.act, { via: "text" }) : null; if (z && z.x) say(z.x, z.choices, z.at); else say(typeof z === "string" ? z : R.x); return true;
   }
@@ -132,8 +132,8 @@
   function watch() {
     const B = book(), w = g.wanted | 0, up = w >= 3 && WANTED < 3; WANTED = w; let one = false;
     for (const id in B) {
-      if (!/^(?:r|p):/.test(id) || !P.alive(id) || !B[id].l.some(function (m) { return m.m === 1; })) continue; const m = P.mate(id), h = HAD.get(id); HAD.set(id, m || ""); if (h && !m && P.late(id)) { into({ id: id, text: CBZ.talk.line(["{m} is dead. I do not know what to do.", "They told me an hour ago. {m} is dead."], { m: P.of(h).first }, id) }); continue; }
-      if (up && !one && P.awake(id) && P.feels(id) > 0.2) { one = true; into({ id: id, text: CBZ.talk.line(["What have you done? The police are everywhere.", "Your face is on the news. Stay away from my street, please.", "They are looking for you. I have not seen you, all right?"], {}, id) }); }
+      if (!/^(?:r|p):/.test(id) || !P.alive(id) || !B[id].l.some(function (m) { return m.m === 1; })) continue; const m = P.mate(id), h = HAD.get(id); HAD.set(id, m || ""); if (h && !m && P.late(id)) { into({ id: id, text: CBZ.talk.line(["{m}'s dead. I don't know what to do.", "They told me an hour ago. {m}'s dead."], { m: P.of(h).first }, id) }); continue; }
+      if (up && !one && P.awake(id) && P.feels(id) > 0.2) { one = true; into({ id: id, text: CBZ.talk.line(["What did you do? There are cops everywhere.", "You're on the news! Please stay away from my house.", "The cops are looking for you. I told them I haven't seen you, okay?"], {}, id) }); }
     }
     const t = T(), mine = t && t.land ? safe(function () { return t.land.mine(); }, null) : null, foe = mine ? safe(function () { return t.land.foe(mine); }, null) : null, key = mine ? mine + ">" + (foe || "") : null; if (WAR != null && key && key !== WAR && foe && WAR.split(">")[0] === mine) { const id = Object.keys(B).find(function (k) { return /^(?:r|p):/.test(k) && P.land(k) === mine && P.alive(k) && P.awake(k) && B[k].l.length; }); if (id) into({ id: id, text: CBZ.talk.mind(id, { k: "war" }, { me: "you" }) || "" }); } WAR = key;
   }

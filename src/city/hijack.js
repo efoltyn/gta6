@@ -35,8 +35,8 @@
     A.hold(L);
     CBZ.airMarshalAlert?.(P.pos);
     if (CBZ.cityCrime) safe(function () { CBZ.cityCrime(120, { type: "aircraft-hijacking", x: P.pos.x, z: P.pos.z, instant: true }); }); if (CBZ.cityForceStars) safe(function () { CBZ.cityForceStars(4); });
-    if (CBZ.news && CBZ.news.push) safe(function () { CBZ.news.push("Airliner hijacked", { kind: "breaking", rank: 2, cat: "CRIME", look: "police", key: "hijack:" + L.id, hold: 300, sub: flying(L) ? "It is in the air with its passengers" : "Passengers held at the gate" }); });
-    const Q = people(L.rec), crew = seats(L.rec).find(function (s) { return s.pose === "stand" && s.occupant && !s.occupant.dead; }); if (crew) say(crew.occupant, "Please. Do as he says.", 3); else if (Q[0]) say(Q[0], "Oh my God.", 2.4);
+    if (CBZ.news && CBZ.news.push) safe(function () { CBZ.news.push("Airliner hijacked", { kind: "breaking", rank: 2, cat: "CRIME", look: "police", key: "hijack:" + L.id, hold: 300, sub: flying(L) ? "The plane's already in the air with its passengers" : "Passengers held at the gate" }); });
+    const Q = people(L.rec), crew = seats(L.rec).find(function (s) { return s.pose === "stand" && s.occupant && !s.occupant.dead; }); if (crew) say(crew.occupant, "Please, just do what he says.", 3); else if (Q[0]) say(Q[0], "Oh my God.", 2.4);
     if (CBZ.airWantJet) CBZ.airWantJet();
   }
   // hands up while the weapon is out and he can see them; a head down, once it is put away
@@ -54,7 +54,7 @@
     if (!J.warned) {
       if (!CBZ.airMarshalRespond?.(p)) return;
       J.warned = true;
-      say(p, "Hands up. Step away from the cockpit.", 2);
+      say(p, "Hands up! Get away from the cockpit!", 2);
       p.attackCD = 1.5;
     }
     p.attackCD = Math.max(0, (p.attackCD || 0) - dt);
@@ -74,16 +74,16 @@
     return CBZ.airports.filter(function (a) { return a.gates.length && a !== now && !(p.ph === CBZ.airline.PH.stand && a === f.from); }).sort(function (a, b) { return hyp(a.x - p.x, a.z - p.z) - hyp(b.x - p.x, b.z - p.z); }).concat(!J.goal && p.ph === CBZ.airline.PH.stand ? [f.to] : []).filter(function (a, i, o) { return o.indexOf(a) === i; }).slice(0, 2);
   }
   function told(a) {
-    const r = CBZ.airline.divert(J.L, a), q = pilot(J.rec); if (!r) { say(q, "I cannot get down there from here.", 3); return; }
-    if (r === "down") { say(q, "We are on the ground. That is as far as it goes.", 3); return; } J.goal = a; J.police = false; if (r === "go" && CBZ.cityDeplaneStop) CBZ.cityDeplaneStop(J.rec);
-    say(q, r === "turn" ? town(a) + ". All right. Nobody has to be hurt." : r === "up" ? "When we are up. " + town(a) + "." : "All right. " + town(a) + ". Shut the door.", 3.4);
+    const r = CBZ.airline.divert(J.L, a), q = pilot(J.rec); if (!r) { say(q, "I can't get down there from here.", 3); return; }
+    if (r === "down") { say(q, "We're on the ground. This is as far as we go.", 3); return; } J.goal = a; J.police = false; if (r === "go" && CBZ.cityDeplaneStop) CBZ.cityDeplaneStop(J.rec);
+    say(q, r === "turn" ? town(a) + ". Okay. Just don't hurt anybody." : r === "up" ? "I will once we're in the air. " + town(a) + "." : "All right. " + town(a) + ". Shut the door.", 3.4);
   }
   // his seat: the same aeroplane, at the same height and speed, in your hands
   function take() {
     const L = J.L, rec = J.rec, p = L.pose, air = p.y > 3; let c = null;
     if (air) c = safe(function () { return CBZ.cityAirborneStart(rec, { here: true, x: p.x, z: p.z, alt: p.y, heading: p.h + Math.PI / 2, pitch: p.p, speed: Math.max(62, p.v) }); });
     else if (CBZ.citySpawnFlyableFromProp) c = safe(function () { return CBZ.citySpawnFlyableFromProp(rec); });
-    if (!c) { note("The seat is not free.", 2); return; } rec.taken = true; if (CBZ.cityForceStars) safe(function () { CBZ.cityForceStars(5); }); end();
+    if (!c) { note("Somebody's in that seat.", 2); return; } rec.taken = true; if (CBZ.cityForceStars) safe(function () { CBZ.cityForceStars(5); }); end();
   }
   function force(rec) {
     const L = rec && rec._line;
@@ -132,7 +132,7 @@
       return;
     }
     if (!E.length) return; const f = { x: Math.cos(p.h), z: -Math.sin(p.h) }, r = { x: -f.z, z: f.x }; let far = 0;
-    if (up && J.t > 75 && !J.told) { J.told = true; const q = pilot(J.rec); say(q, "Two fighters. They want us on the ground.", 3.4); }
+    if (up && J.t > 75 && !J.told) { J.told = true; const q = pilot(J.rec); say(q, "There are two fighter jets out there, and they want us to land.", 3.4); }
     for (const e of E) {
       const go = up && !J.gone; const k = 1 - Math.exp(-dt * (go ? 0.11 : 0.25)); if (go) { e.back += (-6 - e.back) * k; e.out += (46 - e.out) * k; e.up += (3 - e.up) * k; } else { e.v = Math.min(260, (e.v || 0) + 40 * dt); e.out += e.v * dt; e.up += e.v * 0.45 * dt; e.back -= e.v * 0.6 * dt; far = Math.max(far, e.out); }
       const w = Math.sin(J.t * 0.7 + e.s) * 1.2; e.g.position.set(p.x - f.x * e.back + r.x * e.s * e.out, p.y + e.up + w, p.z - f.z * e.back + r.z * e.s * e.out); e.g.rotation.order = "YXZ"; e.g.rotation.set(-p.p - (go ? 0 : 0.3), p.h + Math.PI / 2, -p.b + (go ? 0 : -e.s * 0.9));
@@ -159,10 +159,10 @@
     const c = rec.group.userData.cabin; J.wall = c && c.walk ? c.walk.wall : 0; J.at = L === L0 && CBZ.cityCabinPlace ? CBZ.cityCabinPlace(rec) : null; hands(); challenge(dt); escort(dt); if (J.at) spot();
     const PH = CBZ.airline.PH, p = L0.pose;
     // both of them dead or down, and it flies: a while on its own, then not
-    if (J.had && p.ph === PH.air && !pilot(rec)) { J.dead += dt; if (J.dead > 1 && !J.warn) { J.warn = true; note("Nobody is flying.", 3); } if (J.dead > 16) { CBZ.airline.drop(L0); end(); return; } } else { J.dead = 0; J.warn = false; }
+    if (J.had && p.ph === PH.air && !pilot(rec)) { J.dead += dt; if (J.dead > 1 && !J.warn) { J.warn = true; note("Nobody's flying the plane!", 3); } if (J.dead > 16) { CBZ.airline.drop(L0); end(); return; } } else { J.dead = 0; J.warn = false; }
     const f = L0.own ? L0.own.film : L0.legs[p.leg].film; if (!J.police && p.ph === PH.air && f.dur - p.t < f.dur - f.on + 22) police();
     // the door opens: whoever is not him runs
-    const down = p.ph === PH.halt && p.t > 5 || p.ph === PH.stand && p.t > 5 && J.t > 6; if (down && !J.out) { J.out = true; if (CBZ.cityDeplane) CBZ.cityDeplane(rec, { limit: 40 }); if (p.ph === PH.halt && L) say(pilot(rec), "That is it. We are down.", 3); } if (!down) J.out = false;
+    const down = p.ph === PH.halt && p.t > 5 || p.ph === PH.stand && p.t > 5 && J.t > 6; if (down && !J.out) { J.out = true; if (CBZ.cityDeplane) CBZ.cityDeplane(rec, { limit: 40 }); if (p.ph === PH.halt && L) say(pilot(rec), "Okay, we're on the ground.", 3); } if (!down) J.out = false;
     if (!L && (J.gap = (J.gap || 0) + dt) > 20) { if (hyp(P.pos.x - p.x, P.pos.z - p.z) > 120 || p.ph === PH.halt) end(); } else if (L) J.gap = 0;
   });
   // the ground knows all the while where he is

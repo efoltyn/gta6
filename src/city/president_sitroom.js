@@ -59,13 +59,13 @@
   function told(e) {
     const m = PG.me(), us = e.c === m, them = e.t === m;
     if (e.k === "took") return us ? "We have " + place(e.p) + "." : e.from === m ? "We lost " + place(e.p) + "." : null;
-    if (e.k === "strike") return us ? "Our planes hit " + place(e.p) + ". " + (e.lost ? e.lost + (e.lost === 1 ? " is not coming back." : " are not coming back.") : "All of them are coming home.") : them ? cap(cname(e.c)) + " hit " + place(e.p) + ". We got " + (e.lost || "none") + " of " + (e.wing || "them") + "." : null;
-    if (e.k === "nuke") return e.stopped ? "It came down in the ocean, sir. Thank God, it missed us." : them ? place(e.p) + " is gone, sir." : us ? "It went off over " + place(e.p) + "." : cap(cname(e.c)) + " used a bomb on " + place(e.p) + ".";
-    if (e.k === "war") return us || them ? cap(cname(us ? e.t : e.c)) + " and us. As of now." : null;
+    if (e.k === "strike") return us ? "Our planes hit " + place(e.p) + ". " + (e.lost ? e.lost + " didn't make it back." : "They all made it back.") : them ? cap(cname(e.c)) + " hit " + place(e.p) + ". We got " + (e.lost || "none") + " of " + (e.wing || "them") + "." : null;
+    if (e.k === "nuke") return e.stopped ? "It came down in the ocean, sir. Thank God, it missed us." : them ? place(e.p) + " is gone, sir." : us ? "We dropped it on " + place(e.p) + "." : cap(cname(e.c)) + " dropped a nuclear bomb on " + place(e.p) + ".";
+    if (e.k === "war") return us || them ? "We're at war with " + cname(us ? e.t : e.c) + "." : null;
     if (e.k === "peace") return us || them ? "It's signed with " + cname(us ? e.t : e.c) + "." : null;
-    if (e.k === "incident") return us || them ? [cap(cname(us ? e.t : e.c)) + " shot at our people on the line.", "We found a spy ring. " + cap(cname(us ? e.t : e.c)) + " pays them.", "They have one of our ships. " + cap(cname(us ? e.t : e.c)) + " does.", "One of our drones is down. " + cap(cname(us ? e.t : e.c)) + " shot it."][e.kind | 0] : null;
-    if (e.k === "coupFailed") return us ? "Some of the army moved last night. They have stopped." : null;
-    if (e.k === "capitulated") return us ? null : cap(cname(e.c)) + " has given up.";
+    if (e.k === "incident") return us || them ? [cap(cname(us ? e.t : e.c)) + " shot at our soldiers at the border.", "We found a spy ring. They work for " + cname(us ? e.t : e.c) + ".", cap(cname(us ? e.t : e.c)) + " took one of our ships.", cap(cname(us ? e.t : e.c)) + " shot down one of our drones."][e.kind | 0] : null;
+    if (e.k === "coupFailed") return us ? "Part of the army tried to take over last night. We stopped them." : null;
+    if (e.k === "capitulated") return us ? null : cap(cname(e.c)) + " has surrendered.";
     return null;
   }
   const GRAVE = { war: 5, nuke: 6, strike: 4, coupFailed: 4, incident: 2 };
@@ -128,9 +128,9 @@
   /* THE BRIEFING: what is known, where, what the soldier wants, and your word on it. */
   function facts(c) {
     const S = W(), u = me(), F = S.c[c.foe], L = []; if (c.k === "war" && F) {
-      const e = S.log.filter(function (x) { return x.k === "war" && ((x.c === u.id && x.t === F.id) || (x.t === u.id && x.c === F.id)); }).pop(), d = e ? S.day - e.d : u.warDays | 0; L.push(d < 2 ? "It started this morning. " + cap(cname(F.id)) + (e && e.c === u.id ? ". Our move, sir." : " moved first.") : "Day " + Math.round(d) + " with " + cname(F.id) + ".");
-      L.push("We have lost " + men(u.dead) + " people. They have lost " + men(F.dead) + "."); const g = S.log.filter(function (x) { return x.k === "took" && ((x.c === u.id && x.from === F.id) || (x.from === u.id && x.c === F.id)); }), last = g[g.length - 1];
-      if (last) L.push(told(last)); else L.push("Nobody has moved the line yet."); if (u.div < 2 || u.supply < 0.7) L.push(u.supply < 0.7 ? "The army's running out of supplies, sir." : "We don't have many troops left to send, sir."); return L;
+      const e = S.log.filter(function (x) { return x.k === "war" && ((x.c === u.id && x.t === F.id) || (x.t === u.id && x.c === F.id)); }).pop(), d = e ? S.day - e.d : u.warDays | 0; L.push(d < 2 ? "It started this morning. " + cap(cname(F.id)) + (e && e.c === u.id ? ". We attacked first, sir." : " moved first.") : "Day " + Math.round(d) + " with " + cname(F.id) + ".");
+      L.push("We've lost " + men(u.dead) + " people. They've lost " + men(F.dead) + "."); const g = S.log.filter(function (x) { return x.k === "took" && ((x.c === u.id && x.from === F.id) || (x.from === u.id && x.c === F.id)); }), last = g[g.length - 1];
+      if (last) L.push(told(last)); else L.push("Neither side's gained any ground yet."); if (u.div < 2 || u.supply < 0.7) L.push(u.supply < 0.7 ? "The army's running out of supplies, sir." : "We don't have many troops left to send, sir."); return L;
     }
     if (c.e) { const l = told(c.e); if (l) L.push(l); } if (F) { const r = Math.round(S.rel[u.id][F.id]); L.push(r < -50 ? "They've been looking for a fight with us for a while. I don't think this was an accident." : r < 0 ? "They haven't said anything about it yet." : "Their ambassador says it was a mistake."); if (F.nukes) L.push("And remember, sir, they've got nuclear weapons."); } return L;
   }

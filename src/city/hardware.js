@@ -72,15 +72,15 @@
     else { who = keeperOf(shopAt(rec.pos.x, rec.pos.z, NEAR_SHOP)); if (who && !night()) no = "dark"; }
     if (!who) return null; if (stars() > 0) no = "law"; return { pay: worth(rec), who: who, no: no };
   }
-  const NO = { dark: "In daylight? Bring it back after eight.", law: "Not with them behind you. Lose them first." };
+  const NO = { dark: "I'm not doing this in daylight. Bring it back after eight.", law: "Not with the cops on you. Lose them first." };
   function label(rec) { const o = offer(rec), s = !o ? "" : o.no === "dark" ? "Sell at night" : o.no === "law" ? "Lose police first" : "Sell it " + money(o.pay), V = CBZ.cityVerbWord; if (s && V && V.keep) V.keep(s); return s; }
   function sell(rec) {
     const o = offer(rec), p = P(); if (!o || !p || p._aircraft || p.driving) return false; if (o.no) { say(o.who, NO[o.no]); return false; }
     if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(o.pay); if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(20); if (CBZ.sfx) { try { CBZ.sfx("coin"); } catch (e) {} }
     rec._sold = true; rec.taken = true; rec.hot = false; rec.owned = false; D.gone.push(rec); if (D.rec === rec) D.rec = null; const b = book(); b.sold++; if (!b.told) b.told = today() || 1; keep(); if (CBZ.cityHudDirty) CBZ.cityHudDirty();
-    say(o.who, flies(rec) ? "Leave the key where it is. You were never here." : "I never saw it. Walk."); note(nameOf(rec) + ", " + money(o.pay) + ".", 3.4);
+    say(o.who, flies(rec) ? "Leave the key in it. You were never here." : "I never saw it. Get out of here."); note(nameOf(rec) + ", " + money(o.pay) + ".", 3.4);
     // (the first one pays for a second word: city/baselorry.js, its hours and its canvas)
-    if (!flies(rec) && !b.lorry && CBZ.fortLorry) { b.lorry = 1; keep(); D.line = { t: 4.6, m: o.who, s: "Their lorry leaves at half past seven, at a quarter to two and at eight. Nobody looks under the canvas." }; }
+    if (!flies(rec) && !b.lorry && CBZ.fortLorry) { b.lorry = 1; keep(); D.line = { t: 4.6, m: o.who, s: "Their supply truck leaves at 7:30, 1:45, and 8. Nobody checks under the tarp." }; }
     return true;
   }
 
@@ -101,12 +101,12 @@
     const b = book(), p = P(); if (b.told || !night() || p.driving) return; const S = shopAt(p.pos.x, p.pos.z, 14), m = keeperOf(S); if (!m) return;
     // (he has paid you for one that was not yours, and has nothing in his hands)
     if (S.soldHot) D.paid.add(S); if (!D.paid.has(S) || S.job || stars() > 0) return; const t = torn(); b.told = today() || 1; keep();
-    say(m, "Anything with an army plate on it, I know who pays. After eight."); D.line = { t: 4.2, m: m, s: t ? "At the fort, behind the fuel tanks, the fence is torn. I did not say that." : "You know where they keep them.", then: () => { if (t) mark(t.x, t.z, "The torn fence"); } };
+    say(m, "If you ever get your hands on anything from the army, I know a buyer. Come by after eight."); D.line = { t: 4.2, m: m, s: t ? "There's a hole in the fence at the fort, behind the fuel tanks. You didn't hear that from me." : "You know where they keep them.", then: () => { if (t) mark(t.x, t.z, "The torn fence"); } };
   }
   // and writes once, a day or two later, if you have not brought him one
   function writes() {
     const b = book(); if (!b.told || b.wrote || b.sold || today() < b.told + 2 || stars() > 0) return; b.wrote = today(); keep();
-    note("Somebody asked me again about the thing with the tracks. " + money(worth({ unitId: "m1_abrams", kind: "tank" })) + ". After eight.", 6, { from: "The mechanic", app: "messages" });
+    note("I got another call about that tank. " + money(worth({ unitId: "m1_abrams", kind: "tank" })) + ". After eight.", 6, { from: "The mechanic", app: "messages" });
   }
 
   // ---- the voice on the radio -----------------------------------------------------------
@@ -115,8 +115,8 @@
     const p = P(), c = p && p._aircraft, rec = c && c.sourceRec; if (!c || !rec || !c.hot || c.onGround || c.destroyed || !(listed(rec) > 0)) { D.quiet = 0; return; }
     rec.left = c.maxHp > 0 ? Math.max(0, c.hp / c.maxHp) : 1; if (rec !== D.rec) { D.rec = rec; D.said = 0; D.quiet = 0; D.watch = 0; }
     if (stars() > 0) { D.quiet = 0; return; } if (D.said || (D.quiet += dt) < QUIET) return; const s = strip(); if (!s) return; D.said = 1;
-    D.at = s; const who = { name: "A voice you do not know", secs: 5.2 }; phone("Nobody is behind you any more. That thing you sit in is worth " + money(worth(rec)) + " to me.", who);
-    D.line = { t: 5.6, who: who, s: s.broker ? s.name + ". Roll up to the hut, get out, and I will be there." : "The strip at " + s.name + ". Roll up to the pickup on the grass and get out.",
+    D.at = s; const who = { name: "Unknown caller", secs: 5.2 }; phone("You lost them. Nice. That thing you're driving is worth " + money(worth(rec)) + " to me.", who);
+    D.line = { t: 5.6, who: who, s: s.broker ? s.name + ". Drive up to the hut and get out. I'll meet you there." : "The strip at " + s.name + ". Drive up to the pickup on the grass and get out.",
       then: () => { const M = CBZ.fullMap; if (M && M.setWaypoint) { try { M.setWaypoint(s.x, s.z, "The strip at " + s.name, { exact: true }); } catch (e) {} } } };
   }
   let salt = 7; function rng() { salt = (Math.imul(salt, 1103515245) + 12345) & 0x7fffffff; return salt / 0x7fffffff; }

@@ -372,10 +372,10 @@
       const decisive = clamp(0, 1, (lossL - lossW) * 1.4);
       out.shift = res.left ? GIVE : SHIFT_BASE + SHIFT_DECISIVE * decisive;                 // (who breaks off in time loses a stretch of road, not the field)
       const verb = spec.hold === winT ? "holds" : "takes";
-      text = res.left ? spec[loseT].name + " pulls back" + (where ? " from " + where : "") + ", " + (out.dead[idOf(loseT)] | 0) + " of its men dead" : spec[winT].name + " " + verb + " the line" + (where ? " at " + where : "") + ", " +
+      text = res.left ? spec[loseT].name + " pulls back" + (where ? " from " + where : "") + ", " + (out.dead[idOf(loseT)] | 0) + " of its soldiers killed" : spec[winT].name + " " + verb + " the line" + (where ? " at " + where : "") + ", " +
         (out.dead[idOf(loseT)] | 0) + " " + spec[loseT].name + " dead";
     } else {
-      text = "No ground changes hands" + (where ? " at " + where : "");
+      text = "Neither side gains ground" + (where ? " at " + where : "");
     }
     war.log.push({ day: d, kind: "battle", text: text, winner: out.winner, dead: out.dead, ground: spec.ground, watched: !!res.watched });
     emit("battle-ended", {
@@ -475,11 +475,11 @@
   function far(m) { const k = Math.round(m / 100) / 10; return m < 950 ? m + " metres" : k === 1 ? "a kilometre" : k + " kilometres"; }
   function order(warId, id, what) {
     const C = CAMP[warId], t = C && T2.find(function (q) { return C.side[q].id === id; }), A = CBZ.army;
-    if (!C || !t || C.war.ended) return { ok: false, why: "There is no war to give that order in, sir." };
+    if (!C || !t || C.war.ended) return { ok: false, why: "We're not at war right now, sir." };
     const S = C.side[t], o = C.side[other(t)], q = sum(S), e = sum(o), f = C.war.fronts[0], back = id === C.war.sides[0] ? f.position : 1 - f.position;
-    if (!q.men) return { ok: false, why: C.phase === "muster" ? "They are still forming up at the gate, sir. Give them a minute." : "There is nobody up there to give it to, sir." };
-    if (what === "withdraw" && back <= GIVE + 0.02) return { ok: false, why: "Behind them is the gate, sir. There is nowhere left to go." };
-    if (S.cmd === what && what !== "withdraw" || what === "attack" && C.spec && C.spec.hold !== t) { S.cmd = what; return { ok: false, why: what === "attack" ? "They are at it, sir." : "They are dug in, sir. They stay there." }; }      // (nothing new for them, but it stands: they do not think better of it)
+    if (!q.men) return { ok: false, why: C.phase === "muster" ? "They're still loading up at the gate, sir. Give them a minute." : "There's nobody at the front to give that order to, sir." };
+    if (what === "withdraw" && back <= GIVE + 0.02) return { ok: false, why: "They can't fall back any farther, sir. The gate's right behind them." };
+    if (S.cmd === what && what !== "withdraw" || what === "attack" && C.spec && C.spec.hold !== t) { S.cmd = what; return { ok: false, why: what === "attack" ? "They're already attacking, sir." : "They're already dug in, sir." }; }      // (nothing new for them, but it stands: they do not think better of it)
     const fighting = C.phase === "fight", stand = function (F) { return F.ready && !F.gone && !moving(F); };
     S.cmd = what === "withdraw" ? "hold" : what; S.cmdT = T;
     emit("army-ordered", { warId: warId, side: id, order: what, mine: id === you() });
@@ -488,19 +488,19 @@
       else if (C.phase === "rest") C.called = Math.min(C.called, T - REST);
       else reform(C);
       const odds = q.men / Math.max(1, e.men);
-      return { ok: true, line: odds < 0.7 ? "With " + q.men + " against " + e.men + "? ... Yes, sir." : fighting ? "They're out of their holes and going at him, sir." : "They go as soon as they stand, sir. They don't wait for the rest." };
+      return { ok: true, line: odds < 0.7 ? "With " + q.men + " against " + e.men + "? ... Yes, sir." : fighting ? "They're attacking now, sir." : "They'll attack as soon as they get there, sir. They won't wait for the others." };
     }
     if (what === "hold") {
       if (fighting) S.forces.forEach(function (F) { if (stand(F)) digIn(C, t, F, null, { x: e.x, z: e.z }); });
       else if (C.phase === "march") reform(C);
-      return { ok: true, line: e.men && e.men < q.men * WEAK ? "They dig in, sir. But he's the weaker one: he may not come." : "They dig in, sir. Let him come to us." };
+      return { ok: true, line: e.men && e.men < q.men * WEAK ? "They're digging in, sir. But he's weaker than us, so he may not attack." : "They're digging in, sir. We'll let him come to us." };
     }
     // withdraw
     const m = metres(C.war, GIVE), W = PW();
-    if (fighting) { call(C, other(t), true); return { ok: true, line: "We're pulling them out, sir. " + q.men + " men, and " + far(m) + " of road." }; }
+    if (fighting) { call(C, other(t), true); return { ok: true, line: "Yes, sir, we're pulling them back. " + q.men + " men, and " + far(m) + " of road." }; }
     if (W && W.pushFront) W.pushFront(warId, o.id, GIVE);
     if (!C.war.ended) reform(C);
-    return { ok: true, line: "They come back " + far(m) + ", sir, and dig in there." };
+    return { ok: true, line: "They'll pull back " + far(m) + ", sir, and dig in there." };
   }
   const WEAK = 0.7;              // an enemy with less than this of our men does not come at dug-in ones
   // the front or the roles have changed while they are on the road: everybody to his new place
@@ -616,7 +616,7 @@
     if (fuel < 1) n = Math.max(Math.min(n, COMMIT_MIN), Math.round(n * (0.35 + 0.65 * fuel)));
     if (n <= 0) return null;
     const holds = C.spec && C.spec.hold === t, F = field(C, t, unitsFor(S.id, n, mil, !(ammo > 0)), placeOf(C.war, S.id, "gate"), placeOf(C.war, S.id, holds ? HOLD_BACK : ATTACK_BACK), holds, true);
-    const text = shortName(S.id) + (over_(C, t) ? " puts the rest of its army ashore at Port Dawn" : C.battles ? " sends more men to the front" : (S.id === "republic" ? (fuel < 0.6 ? "'s column leaves Fort Brandt short of fuel" : ammo > 0 ? "'s column leaves Fort Brandt" : "'s column leaves Fort Brandt without its tanks") : "'s army is on the road"));
+    const text = shortName(S.id) + (over_(C, t) ? " lands the rest of its army at Port Dawn" : C.battles ? " sends more soldiers to the front" : (S.id === "republic" ? (fuel < 0.6 ? "'s column leaves Fort Brandt short of fuel" : ammo > 0 ? "'s column leaves Fort Brandt" : "'s column leaves Fort Brandt without its tanks") : "'s army is on the road"));
     emit("column-left", { warId: C.war.id, side: S.id, sideName: nameOf(S.id), n: n, mine: S.id === you(), headline: text, text: text });
     return F;
   }
@@ -809,7 +809,7 @@
     const me = you(), W = PW();
     if (!me) return { ok: false, why: "You're not in charge of the country." };
     const war = W && W.activeWarFor ? W.activeWarFor(me) : null;
-    if (!war || war.ended) return { ok: false, why: "We are not at war." };
+    if (!war || war.ended) return { ok: false, why: "We're not at war." };
     return { ok: true, war: war, campaign: CAMP[war.id] || begin(war) };
   }
   function go() {
@@ -818,7 +818,7 @@
     const C = gt.campaign, fight = C.phase === "fight", pt = fight ? C.spec : battlePoint(gt.war), where = placeName(pt.x, pt.z);
     const M = CBZ.fullMap;
     if (M && M.setWaypoint) { try { M.setWaypoint(pt.x, pt.z, "The front"); } catch (e) {} }
-    const what = fight ? "They are fighting now" : C.phase === "muster" ? "The column leaves within the minute" : C.battles ? "They are moving up again" : "Both columns are on the road";
+    const what = fight ? "They're fighting now" : C.phase === "muster" ? "The convoy's leaving in a minute" : C.battles ? "They're advancing again" : "Both armies are on the road";
     return { ok: true, why: "", line: "It's on your map, sir. " + what + (where ? ", at " + where : "") + "." };
   }
 

@@ -97,11 +97,11 @@
   // what he says second is about how he got here
   function second() {
     const y = W.why || {}, n = surname(y.victim);
-    if (y.kind === "dead") return (n ? n + " is dead" : "The President is dead") + ". The office is not.";
-    if (y.kind === "out") return "You wanted a new President. Go home and let me work.";
-    return "There is work to do.";
+    if (y.kind === "dead") return (n ? n + " is dead" : "The President is dead") + ". The Vice President takes over.";
+    if (y.kind === "out") return "You wanted a new President, and now you've got one. Go home and let me get to work.";
+    return "We've got a lot of work to do.";
   }
-  function first() { return "I swear to serve this country and to obey its law."; }
+  function first() { return "I swear to serve this country and obey its laws."; }
   function tell() {
     const N = CBZ.news, line = second();
     if (N && N.push) safe(function () { N.push(surname(W.who.name) + ": \"" + line + "\"", { sub: W.who.name + " takes the oath at the White House", cat: "NATION", key: "oath:" + W.who.sid, phone: true }); });

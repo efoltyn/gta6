@@ -225,7 +225,7 @@
   T.hail = function () {
     const c = comes() || nearest(SEES, function (q) { return free(q); }); if (!c || S && S.phase !== "owe") return false; arm = 2.6; const p = P().pos;
     const s = begin(c), spot = kerb(p.x, p.z, c);
-    if (!spot || hyp(spot.x - p.x, spot.z - p.z) > 45 || !send(s, spot)) { if (C.city && C.city.note) C.city.note("He cannot stop here.", 1.8); return false; }
+    if (!spot || hyp(spot.x - p.x, spot.z - p.z) > 45 || !send(s, spot)) { if (C.city && C.city.note) C.city.note("I can't stop here.", 1.8); return false; }
     if (S) letGo(true); S = s; take(c); return true;
   };
   // rung for: one that is about comes, or one from round the corner
@@ -241,7 +241,7 @@
   const rest = function () { const f = F(), rd = S && S.car._routeDrive, p = rd && rd.route && rd.route.P; return !!(f && f.coach && f.coach.veil && S.phase === "ride" && S.t > 3 && p && p.len - (rd.s || 0) > 700 && (g.wanted | 0) < 1); };
   T.sleep = function () {
     if (!S || !S.aboard || S.asleep || !rest()) return false; const s = S; s.asleep = true;
-    C.frontier.coach.veil(function () { s.asleep = false; if (S !== s || !s.aboard) return; const c = s.car, rd = c._routeDrive, p = rd && rd.route && rd.route.P; if (!p) return; const to = Math.max(rd.s || 0, p.len - 230), q = C.roadGraph.pathAt(p, to), y = C.cityGroundHeightAt ? safe(function () { return C.cityGroundHeightAt(q.x, q.z); }, 0) || 0 : 0; if (C.advanceClock) C.advanceClock((to - rd.s) / 14 / 120 / 24); s.run += to - rd.s; rd.s = to; c.pos.x = q.x; c.pos.z = q.z; c.pos.y = y; c.heading = q.h; c.v = 7; c.vx = Math.sin(q.h) * 7; c.vz = Math.cos(q.h) * 7; if (c.group) { c.group.position.set(q.x, y, q.z); c.group.rotation.set(0, q.h, 0); } P().pos.x = q.x; P().pos.z = q.z; say("Wake up. We are nearly there.", 3.5); }, 1500); return true;
+    C.frontier.coach.veil(function () { s.asleep = false; if (S !== s || !s.aboard) return; const c = s.car, rd = c._routeDrive, p = rd && rd.route && rd.route.P; if (!p) return; const to = Math.max(rd.s || 0, p.len - 230), q = C.roadGraph.pathAt(p, to), y = C.cityGroundHeightAt ? safe(function () { return C.cityGroundHeightAt(q.x, q.z); }, 0) || 0 : 0; if (C.advanceClock) C.advanceClock((to - rd.s) / 14 / 120 / 24); s.run += to - rd.s; rd.s = to; c.pos.x = q.x; c.pos.z = q.z; c.pos.y = y; c.heading = q.h; c.v = 7; c.vx = Math.sin(q.h) * 7; c.vz = Math.cos(q.h) * 7; if (c.group) { c.group.position.set(q.x, y, q.z); c.group.rotation.set(0, q.h, 0); } P().pos.x = q.x; P().pos.z = q.z; say("Hey, wake up. We're almost there.", 3.5); }, 1500); return true;
   };
   function enter(c) {                                                                             // by the back door on the pavement's side, or the one he stands at
     const p = P().pos, h = c.heading || 0, left = (p.x - c.pos.x) * Math.cos(h) - (p.z - c.pos.z) * Math.sin(h) > 0.4, seat = left ? "rearL" : "rearR", o = C.carSeats && C.carSeats.occupant(c, seat); if (S && S.car === c) { S.lit = true; }
@@ -257,10 +257,10 @@
   const meter = function () { return S ? S.dest ? Math.min(S.price, Math.max(4, Math.round(4 + (S.price - 4) * clamp(S.run / Math.max(60, S.len || 1), 0, 1)))) : 4 : 0; };
   T.meter = meter;
   T.to = function (x, z, label) {
-    if (!S || !S.aboard || S.paid && S.phase !== "in") return false; const price = T.fare(far(x, z)); if ((g.cash || 0) < price) { say("That is $" + price + ". You have not got it.", 3); return false; }
+    if (!S || !S.aboard || S.paid && S.phase !== "in") return false; const price = T.fare(far(x, z)); if ((g.cash || 0) < price) { say("That'd be $" + price + ", and you don't have it.", 3); return false; }
     const spot = kerb(x, z, S.car); S.dest = { x: x, z: z, label: label || "" }; S.price = price; S.paid = false; S.run = 0; S.moved = 0; S.out = true; S.len = 0;
-    if (!spot || !send(S, spot)) { S.dest = null; S.price = 0; say("I cannot get there by road.", 3); return false; }
-    stand2(); S.phase = "off"; S.t = 0; say(label ? pick([label + ". Right.", label + ". Fine.", "Right you are. " + label + "."], 3) : pick(["Right.", "Fine. Show me when we are near."], 4), 2.4); return true;
+    if (!spot || !send(S, spot)) { S.dest = null; S.price = 0; say("I can't drive there.", 3); return false; }
+    stand2(); S.phase = "off"; S.t = 0; say(label ? pick([label + ". Right.", label + ". Fine.", "Sure thing. " + label + "."], 3) : pick(["Right.", "Okay. Tell me when we're close."], 4), 2.4); return true;
   };
   // (the line is laid; he looks over his shoulder first)
   function stand2() { const rd = S.car._routeDrive; S.held = rd; S.car._routeDrive = null; S.car.v = 0; }
@@ -271,19 +271,19 @@
   function stopAsked() { T.stopHere(); }
   T.stopHere = function () {
     if (!S || !S.aboard || !/ride|off/.test(S.phase)) return false; if (S.phase === "off") { S.held = null; S.price = 4; S.phase = "there"; S.t = 0; return true; }
-    const c = S.car, spot = kerb(c.pos.x + Math.sin(c.heading) * 34, c.pos.z + Math.cos(c.heading) * 34, c, true); S.early = true; const m = meter(); if (spot && send(S, spot)) { S.price = m; S.len = 1; S.phase = "last"; say("Here? As you like.", 2); } else { S.price = m; S.phase = "last"; S.spot = { x: c.pos.x + Math.sin(c.heading) * 12, z: c.pos.z + Math.cos(c.heading) * 12 }; if (c._routeDrive && c._routeDrive.route) { const r = c._routeDrive, q = r.route.P, e = Math.min(q.len, r.s + Math.max(9, c.v * c.v / (2 * 2.6))); for (let i = 0; i < q.n; i++) r.route.capC[i] = Math.min(r.route.capC[i], q.s[i] >= e ? 0 : Math.sqrt(2 * 2.6 * (e - q.s[i])) + 0.2); } S.hard = true; }
+    const c = S.car, spot = kerb(c.pos.x + Math.sin(c.heading) * 34, c.pos.z + Math.cos(c.heading) * 34, c, true); S.early = true; const m = meter(); if (spot && send(S, spot)) { S.price = m; S.len = 1; S.phase = "last"; say("Here? Okay.", 2); } else { S.price = m; S.phase = "last"; S.spot = { x: c.pos.x + Math.sin(c.heading) * 12, z: c.pos.z + Math.cos(c.heading) * 12 }; if (c._routeDrive && c._routeDrive.route) { const r = c._routeDrive, q = r.route.P, e = Math.min(q.len, r.s + Math.max(9, c.v * c.v / (2 * 2.6))); for (let i = 0; i < q.n; i++) r.route.capC[i] = Math.min(r.route.capC[i], q.s[i] >= e ? 0 : Math.sqrt(2 * 2.6 * (e - q.s[i])) + 0.2); } S.hard = true; }
     return true;
   };
   T.pay = function () {
     if (!S || S.paid || !(S.price > 0)) return false; const n = Math.min(S.price, Math.floor(g.cash || 0)); if (n > 0 && !spend(n)) return false; S.paid = true; if (C.sfx) C.sfx("coin"); if (S.phase === "owe") calm(); 
-    say(n < S.price ? n > 0 ? "That is not all of it. Go on, get out." : "Nothing? Out with you." : pick(["Thank you. Mind the door.", "Thanks. Good day to you.", "Much obliged."], 5), 2.6); S.t = 0; return true;
+    say(n < S.price ? n > 0 ? "That's not enough. Get out." : "You don't have any money? Get out of my cab!" : pick(["Thanks. Have a good one.", "Thank you! Take care.", "Thanks, I appreciate it."], 5), 2.6); S.t = 0; return true;
   };
 
   // ---------------------------------------------------------------- he gets out and has not paid
   function owed() {
     const c = S.car, d = driverOf(c); S.phase = "owe"; S.t = 0; S.lit = false; S.man = d; stand(c); c._cabNo = clock + 400;      /* (this one does not take him again today) */ if (!d) { letGo(); return; }
-    if (gun()) { say("Keep it! Keep it!", 2); S.kind = "flee"; return; }
-    say("Hey! That is $" + S.price + "!", 3); if (C.sfxAt) C.sfxAt("horn", c.pos.x, c.pos.z, {}); const r = H(Math.round(c.pos.x), Math.round(c.pos.z), 0x5e1); S.kind = r < 0.45 ? "comes" : r < 0.8 ? "police" : "curses";
+    if (gun()) { say("Keep it! Keep the money!", 2); S.kind = "flee"; return; }
+    say("Hey! You owe me $" + S.price + "!", 3); if (C.sfxAt) C.sfxAt("horn", c.pos.x, c.pos.z, {}); const r = H(Math.round(c.pos.x), Math.round(c.pos.z), 0x5e1); S.kind = r < 0.45 ? "comes" : r < 0.8 ? "police" : "curses";
   }
   function calm() { const d = S && S.man; if (d) { d.rage = null; d.mem = null; if (d.state === "fight") d.state = "walk"; d.fear = 0; } S.kind = "paid"; S.t = 0; }
   function oweStep(dt) {
@@ -291,9 +291,9 @@
     if (S.kind === "flee") { if (S.t > 0.4) { c.reckless = true; letGo(); } return; }
     if (S.kind === "paid") { back(dt); return; }
     if (S.t > 1.1 && !S.down && S.kind !== "curses") { S.down = true; if (C.carOccupantStepOut) safe(function () { C.carOccupantStepOut(c, d, { state: "idle", stumble: false }); }); c.ai = true; d._occReturn = c; }
-    if (S.kind === "comes" && S.down && S.t > 2.6 && !S.hit) { d.controlled = true; const L = hyp(p.x - d.pos.x, p.z - d.pos.z); if (L > 45 || S.t > 22) { S.kind = "paid"; S.t = 0; if (L < 60) say("I will know you again!", 2.6); return; } if (S.t > 6.5 && L < 12) { S.hit = true; d.moveOrder = null; d.controlled = false; d.mem = C.city && C.city.playerActor || P(); d.rage = d.mem; d.state = "fight"; d.alarmed = 8; if (C.city) say("Then I will have it out of your hide.", 2.6); } else d.moveOrder = { x: p.x, z: p.z, speed: 3.4, stop: 1.4 }; if (S.t > 4 && !S.again) { S.again = true; say("My money!", 2); } }
+    if (S.kind === "comes" && S.down && S.t > 2.6 && !S.hit) { d.controlled = true; const L = hyp(p.x - d.pos.x, p.z - d.pos.z); if (L > 45 || S.t > 22) { S.kind = "paid"; S.t = 0; if (L < 60) say("I know what you look like!", 2.6); return; } if (S.t > 6.5 && L < 12) { S.hit = true; d.moveOrder = null; d.controlled = false; d.mem = C.city && C.city.playerActor || P(); d.rage = d.mem; d.state = "fight"; d.alarmed = 8; if (C.city) say("You're not going anywhere until you pay me!", 2.6); } else d.moveOrder = { x: p.x, z: p.z, speed: 3.4, stop: 1.4 }; if (S.t > 4 && !S.again) { S.again = true; say("My money!", 2); } }
     if (S.kind === "comes" && S.hit && (S.t > 40 || hyp(p.x - d.pos.x, p.z - d.pos.z) > 50)) { calm(); return; }
-    if (S.kind === "police" && S.t > 3.4 && !S.told) { S.told = true; say("Police! He has not paid me!", 3); if (C.cityCrime) C.cityCrime(14, { type: "theft", x: d.pos.x, z: d.pos.z, victim: d }); }
+    if (S.kind === "police" && S.t > 3.4 && !S.told) { S.told = true; say("Police! This guy didn't pay me!", 3); if (C.cityCrime) C.cityCrime(14, { type: "theft", x: d.pos.x, z: d.pos.z, victim: d }); }
     if (S.kind === "police" && S.t > 9) { S.kind = "paid"; S.t = 0; } if (S.kind === "curses" && S.t > 4.5) letGo();
   }
   // he goes back to his cab, gets in and drives off
@@ -323,16 +323,16 @@
       if (S.t > (S.rung ? 150 : 75) || gun() || p.dead) letGo(); return;
     }
     if (S.phase === "wait") { const d = hyp(p.pos.x - c.pos.x, p.pos.z - c.pos.z); if (p._doorArc || C.moves && C.moves.busy && C.moves.busy(p)) { S.t = Math.min(S.t, 20); return; } if (d > (S.rung ? 150 : 22) || S.t > (S.rung ? 90 : 28) || gun() || p.dead) { if (d < 30 && S.t > 28) say("Well then.", 1.6); S.out = true; letGo(); } return; }
-    if (S.phase === "in") { if (S.ask === 0 && S.t > 1.3) { S.ask = 1; say(pick(["Where to?", "Good day. Where to?", "Where shall it be?"], 1), 3); } if (S.ask === 1 && S.t > 22) { S.ask = 2; say("I drive wherever you like, only not nowhere.", 3.5); } return; }
+    if (S.phase === "in") { if (S.ask === 0 && S.t > 1.3) { S.ask = 1; say(pick(["Where to?", "Hi. Where are you going?", "Where to?"], 1), 3); } if (S.ask === 1 && S.t > 22) { S.ask = 2; say("I need an address, man.", 3.5); } return; }
     if (S.phase === "off") { c.v = 0; if (S.t > 1.5 && S.held) { awake(c); c._routeDrive = S.held; S.held = null; S.phase = "ride"; S.t = 0; S.run = 0; S.moved = 0; S.still = 0; } return; }
     if (S.phase === "ride" || S.phase === "last") {
-      if (gun() && !S.scared && S.t > 1) { S.scared = true; say("Easy! Easy. I am driving, look, I am driving.", 3); }
+      if (gun() && !S.scared && S.t > 1) { S.scared = true; say("Okay! Okay! I'm driving!", 3); }
       const rd = c._routeDrive; if (!rd) { if (v < 0.4 && !send(S, S.spot && S.kerbed ? S.spot : kerb(S.dest.x, S.dest.z, c))) { S.phase = "there"; S.t = 0; } return; }
       if (S.hard ? v < 0.3 : there(S, dt)) { stand(c); S.hard = false; S.phase = "there"; S.t = 0; S.lit = false; return; }
       // (stuck for good: he says so, and that is as far as it goes)
-      if (S.still > 40 && !S.stuck) { S.stuck = true; say("We are not getting any further today. It is no use.", 3.5); S.price = meter(); stand(c); S.phase = "there"; S.t = 0; } return;
+      if (S.still > 40 && !S.stuck) { S.stuck = true; say("We're not going anywhere in this. Sorry. You might as well walk.", 3.5); S.price = meter(); stand(c); S.phase = "there"; S.t = 0; } return;
     }
-    if (S.phase === "there") { if (!S.asked && S.t > 0.7) { S.asked = true; if (!S.paid) say(S.dest && S.dest.label && !S.early ? "There we are. $" + S.price + "." : "That is $" + S.price + ".", 3.5); } return; }
+    if (S.phase === "there") { if (!S.asked && S.t > 0.7) { S.asked = true; if (!S.paid) say(S.dest && S.dest.label && !S.early ? "Here we are. $" + S.price + "." : "That's $" + S.price + ".", 3.5); } return; }
     if (S.phase === "gone" && S.t > 1.7 && hyp(p.pos.x - c.pos.x, p.pos.z - c.pos.z) > 1.7) letGo();
   }
 

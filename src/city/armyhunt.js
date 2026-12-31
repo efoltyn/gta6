@@ -233,12 +233,12 @@
   function radio(what) {
     const S = CBZ.speech; if (suspect || !S || !S.phone || !flying()) return;
     if (what === "fox") { if (CLOCK - RADIO.fox > 6) { RADIO.fox = CLOCK; safe(function () { return S.phone("Fox two.", { name: "Interceptor", secs: 1.6 }); }); } return; }
-    if (RADIO.told) return; RADIO.told = true; safe(function () { return S.phone("This is Fort Brandt. Turn back and land, or we shoot.", { name: "Fort Brandt", secs: 4 }); });
+    if (RADIO.told) return; RADIO.told = true; safe(function () { return S.phone("This is Fort Brandt. Turn around and land, or we'll shoot you down.", { name: "Fort Brandt", secs: 4 }); });
   }
   function loud(A, at) {
     if (flying()) { radio("warn"); return; }
     const S = CBZ.speech, p = A === SHIP.police; if (!S || !S.say || !at) return;
-    const line = A.calls ? (seat() ? "Stop the car!" : "There! Stay where you are!") : (p ? "Police! " : "") + (seat() ? "Stop the car and get out!" : p ? "Down on the ground! Hands out!" : "On the ground! Hands where we can see them!");
+    const line = A.calls ? (seat() ? "Stop the car!" : "There! Don't move!") : (p ? "Police! " : "") + (seat() ? "Stop the car and get out!" : p ? "Get on the ground! Hands out!" : "Get on the ground! Let me see your hands!");
     A.calls++;
     safe(function () { return S.say({ name: A.name, pos: { x: at.x, y: at.y, z: at.z }, headY: 0 }, line, { secs: 3.6, ear: 320, force: true, important: true }); });
   }
@@ -596,7 +596,7 @@
   /* AND YOU HEAR THEM. Whoever runs says so, whoever goes round your side says which
      side, and a man falls and somebody calls it. Read off what the squad is doing
      (battle/core/tactics.js, on every man: m.sqd, or m.does), never a line that is not true. */
-  const CALLS = { go: ["Moving!", "Go, go!", "Cover me!"], stay: ["Covering!", "I have him. Go!"], right: ["Round the right!"], left: ["Round the left!"], round: ["Round the side!"], down: ["Get down!", "Stay down!"], man: ["Man down!"], lost: ["Where is he?", "I lost him."], there: ["There he is!", "Contact, front!"], look: ["Check that corner.", "Slowly. He is here."] };
+  const CALLS = { go: ["Moving!", "Go, go!", "Cover me!"], stay: ["Covering!", "I see him! Go!"], right: ["Go right!"], left: ["Go left!"], round: ["Go around!"], down: ["Get down!", "Stay down!"], man: ["Man down!"], lost: ["Where'd he go?", "I lost him."], there: ["There he is!", "Contact, front!"], look: ["Check that corner!", "Careful. He's in here somewhere."] };
   let callN = 0;
   function voices(c, dt) {
     const S = CBZ.speech, P = CBZ.player; if (!S || !S.say || !P || !P.pos || !c.F) return;

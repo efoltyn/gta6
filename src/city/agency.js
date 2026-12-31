@@ -200,9 +200,9 @@
         { key: "bank", kinds: ["bank", "office", "casino", "shop"], near: "office" },
       ],
       legs: [
-        { at: "office", label: "Office steps", detail: "Takes his calls on the steps of {office}." },
-        { at: "cafe", label: "Coffee", detail: "Same table outside {cafe}. Orders, then walks off and leaves the cup.", prop: "cafe" },
-        { at: "bank", label: "Bank run", detail: "Carries the day's cash to {bank}." },
+        { at: "office", label: "Office steps", detail: "Takes phone calls on the steps of {office}." },
+        { at: "cafe", label: "Coffee", detail: "Always sits at the same table outside {cafe}. He orders, then walks off and leaves his cup.", prop: "cafe" },
+        { at: "bank", label: "Bank run", detail: "Takes the day's cash to {bank}." },
       ],
       sched: [{ h: 8, leg: 0 }, { h: 11, leg: 1 }, { h: 13, leg: 2 }, { h: 15, leg: 0 }, { h: 17, leg: 1 }, { h: 19, leg: 0 }],
       public: function (V) {
@@ -213,17 +213,17 @@
         ];
       },
       paperLegs: [0, 1, 2],
-      security: "One bodyguard. Pistol. Stays close.",
+      security: "One bodyguard with a pistol. He stays close.",
       approaches: [
-        { id: "poison", label: "Poison cup", detail: "It sits alone on the cafe table while he is away. One vial." },
-        { id: "long", label: "Snipe him", detail: "He stands still on the office steps. Sixty meters or more." },
-        { id: "disguise", label: "Dress as guard", detail: "A man in the guard's suit can stand next to him." },
-        { id: "loud", label: "Go in loud", detail: "It works. It costs." },
+        { id: "poison", label: "Poison cup", detail: "His cup sits on the table while he's away. You've got one vial." },
+        { id: "long", label: "Snipe him", detail: "He stands still on the office steps. You can take the shot from sixty meters or more." },
+        { id: "disguise", label: "Dress as guard", detail: "If you're dressed like his guard, you can stand right next to him." },
+        { id: "loud", label: "Go in loud", detail: "It'll work, but everybody will know it was you." },
       ],
       brief: [
         "Teodor Brandt moves the President's money. Every account the palace has passes through his hands.",
-        "He keeps a routine. Office, coffee, bank. Watch it once before you touch him.",
-        "One bodyguard. The vial is in your case.",
+        "He does the same thing every day: office, coffee, bank. Follow him for a day before you do anything.",
+        "He has one bodyguard. I put a vial in your case.",
       ],
     },
     cargo: {
@@ -234,30 +234,30 @@
         { key: "club", kinds: ["club", "casino", "food"], near: "shop" },
       ],
       legs: [
-        { at: "car", label: "The car", detail: "Black sedan at the curb by {shop}. He never lets it out of sight for long.", prop: "car" },
+        { at: "car", label: "The car", detail: "His black sedan's parked at the curb by {shop}. He never leaves it for long.", prop: "car" },
         { at: "shop", label: "The buy", detail: "Inspects the order at {shop}." },
-        { at: "club", label: "Drinks", detail: "Celebrates at {club}. His men relax." },
+        { at: "club", label: "Drinks", detail: "Drinks at {club}. His men relax there." },
       ],
       sched: [{ h: 9, leg: 0 }, { h: 10, leg: 1 }, { h: 13, leg: 2 }, { h: 17, leg: 0 }, { h: 18, leg: 1 }, { h: 21, leg: 2 }],
       public: function (V) {
         return [
           { k: "Foreign buyer in town", v: "Casimir Dranov arrives by car at " + nm(V.shop) + " at 9:00 AM and 5:00 PM." },
           { k: "The order", v: "Inspects the Guard's rifles inside " + nm(V.shop) + " after each arrival." },
-          { k: "Evenings", v: "Seen celebrating at " + nm(V.club) + " from 1:00 PM and late." },
+          { k: "Evenings", v: "Seen celebrating at " + nm(V.club) + " from 1:00 PM until late." },
         ];
       },
       paperLegs: [0, 1, 2],
-      security: "Three guards. SMGs. One of them stays near the car.",
+      security: "Three guards with SMGs. One of them stays near the car.",
       approaches: [
-        { id: "charge", label: "Bomb his car", detail: "Plant it while the car sits alone. It goes when his door closes." },
-        { id: "long", label: "Snipe him", detail: "He stands at the curb. Sixty meters or more." },
-        { id: "disguise", label: "Dress as guard", detail: "The guards know each other by the suit, not the face." },
-        { id: "loud", label: "Go in loud", detail: "Three SMGs. Your call." },
+        { id: "charge", label: "Bomb his car", detail: "Plant it while nobody's watching the car. It goes off when he closes his door." },
+        { id: "long", label: "Snipe him", detail: "He stands at the curb. You can take the shot from sixty meters or more." },
+        { id: "disguise", label: "Dress as guard", detail: "The guards only check for the suit. They don't look at faces." },
+        { id: "loud", label: "Go in loud", detail: "There are three guards with SMGs. It's up to you." },
       ],
       brief: [
-        "Casimir Dranov sells the Presidential Guard its rifles. He is in town to close an order.",
-        "He arrives by car, inspects the stock, drinks, and leaves.",
-        "There is a charge in your case.",
+        "Casimir Dranov sells the Presidential Guard its rifles. He's in town to close a deal.",
+        "He drives in, checks the rifles, goes out drinking, and leaves.",
+        "There's a car bomb in your case.",
       ],
     },
     book: {
@@ -270,7 +270,7 @@
       legs: [
         { at: "checkpoint", label: "Checkpoint", detail: "Inspects his own roadblock near {post}.", prop: "checkpoint" },
         { at: "post", label: "Briefing", detail: "Stands outside {post} with his officers." },
-        { at: "bar", label: "Evening drink", detail: "A drink at {bar}. The book stays in his coat." },
+        { at: "bar", label: "Evening drink", detail: "Has a drink at {bar}. He keeps the book in his coat." },
       ],
       sched: [{ h: 7, leg: 0 }, { h: 10, leg: 1 }, { h: 15, leg: 0 }, { h: 18, leg: 2 }, { h: 22, leg: 1 }],
       public: function (V) {
@@ -280,16 +280,16 @@
         ];
       },
       paperLegs: [0, 1],
-      security: "Four men with rifles and two sentries at the roadblock.",
+      security: "Four men with rifles, and two more at the roadblock.",
       approaches: [
-        { id: "long", label: "Snipe him", detail: "He stands in the open at the roadblock. Sixty meters or more." },
-        { id: "disguise", label: "Dress as sentry", detail: "The sentries are relieved on foot. Nobody looks twice at a uniform." },
+        { id: "long", label: "Snipe him", detail: "He stands out in the open at the roadblock. You can take the shot from sixty meters or more." },
+        { id: "disguise", label: "Dress as sentry", detail: "The guards change shifts on foot. Nobody looks twice at a uniform." },
         { id: "loud", label: "Go in loud", detail: "Six rifles." },
       ],
       brief: [
-        "General Ruben Varga runs the President's guard. The President does not move without him.",
-        "He carries the President's week in a black book. I want the book more than I want him.",
-        "Take it off his body.",
+        "General Ruben Varga runs the President's guard. The President doesn't go anywhere without him.",
+        "He writes the President's schedule in a black book. I need that book more than I need him dead.",
+        "He'll have it on him.",
       ],
     },
   };
@@ -297,19 +297,19 @@
   const FINALE = {
     id: "finale", codename: "HEAD OF STATE", fileNo: 4, pay: 150000,
     role: "President. Cancelled the election. Rules by decree.",
-    security: "The Presidential detail. Rifles. Counter-snipers on the roof. Police front and back on the road.",
+    security: "The Presidential detail has rifles, snipers on the roof, and police in front and behind on the road.",
     approaches: [
-      { id: "long", label: "Snipe him", detail: "Past two hundred and fifty meters, or from real cover. Closer than that the roof team sees you first." },
-      { id: "roof", label: "Take the roof", detail: "Two rifles over the White House. Take them off the roof, or find the one who takes money." },
-      { id: "disguise", label: "Pose as agent", detail: "Every man on the detail has a price or a uniform. Either one walks you closer." },
-      { id: "charge", label: "Bomb his car", detail: "The state car drives the route the paper prints. A charge goes when it pulls away." },
-      { id: "speech", label: "Hit the balcony", detail: "He speaks to the crowd at the times the paper prints. A crowd hides a man." },
-      { id: "loud", label: "Storm the gate", detail: "It can be done. You will not walk out." },
+      { id: "long", label: "Snipe him", detail: "Shoot from more than two hundred and fifty meters, or from good cover. Any closer and the snipers will see you first." },
+      { id: "roof", label: "Take the roof", detail: "There are two snipers on the White House roof. Take them out, or find the one who takes bribes." },
+      { id: "disguise", label: "Pose as agent", detail: "You can bribe one of the guards or wear their uniform. Either one gets you closer." },
+      { id: "charge", label: "Bomb his car", detail: "His car drives the route printed in the paper. A bomb goes off when it pulls away." },
+      { id: "speech", label: "Hit the balcony", detail: "He gives a speech at the times printed in the paper. You can hide in the crowd." },
+      { id: "loud", label: "Storm the gate", detail: "You could do it, but you probably won't make it out." },
     ],
     legs: [
-      { at: "residence", label: "The residence", detail: "Inside the White House with his detail. Nobody sees him." },
-      { at: "address", label: "The address", detail: "Speaks from the top of the White House steps, 1:00 PM to 5:00 PM. A crowd on the lawn." },
-      { at: "motorcade", label: "The motorcade", detail: "Out the gate on the published route, police front and back. He rides in the state car." },
+      { at: "residence", label: "The residence", detail: "He's inside the White House with his guards, and nobody gets in to see him." },
+      { at: "address", label: "The address", detail: "Speaks from the top of the White House steps from 1:00 PM to 5:00 PM. There's a crowd on the lawn." },
+      { at: "motorcade", label: "The motorcade", detail: "Leaves by the gate on the published route, with police in front and behind. He's in the state car." },
     ],
     win: { address: [13, 17], motorcade: [17, 19] },
   };
@@ -842,7 +842,7 @@
     try { CBZ.cityKillPed(p, { byPlayer: false, noCrime: true }, "poison"); } catch (e) {}
     // an officeholder's death charges heat unconditionally; nobody saw you
     if ((g.wanted | 0) > w0) { g.wanted = w0; g.heat = h0; if (CBZ.cityHudDirty) CBZ.cityHudDirty(); }
-    addNote(op.id, "He sat down at the table and did not get up.");
+    addNote(op.id, "He sat down at the table and never got up.");
   }
   function carBomb(op, car, victim) {
     if (!car || car._agencyBoom) return;
@@ -855,7 +855,7 @@
     try { if (CBZ.cityCarIgnite) CBZ.cityCarIgnite(car); } catch (e) {}
     car.dead = true;
     if (victim && !victim.dead) { try { CBZ.cityKillPed(victim, { byPlayer: false, noCrime: true }, "explosion"); } catch (e) {} }
-    if (op) addNote(op.id, "The car went up at the curb.");
+    if (op) addNote(op.id, "The car blew up at the curb.");
   }
 
   function tickAlarm(op, dt) {
@@ -877,12 +877,12 @@
         op.resp = respondTo(op, p, why); op.respT = 0;
         const R = op.resp;
         addNote(op.id, why === "heat" ? "He heard the sirens and ran."
-          : R === "fight" ? "He pulled a gun of his own."
+          : R === "fight" ? "He pulled out his own gun."
           : R === "surrender" || R === "comply" ? "He put his hands up and begged."
-          : R === "freeze" || R === "cover" ? "He froze, then his people went for their guns and he ran."
-          : "His people went for their guns. He ran.");
+          : R === "freeze" || R === "cover" ? "He froze, then his guards pulled their guns and he ran."
+          : "His guards pulled their guns and he ran.");
         for (let i = 0; i < op.sentries.length; i++) hostile(op.sentries[i]);
-        bark(p, R === "fight" ? "You picked the wrong man." : R === "surrender" || R === "comply" ? "Don't shoot! Please!" : R === "freeze" || R === "cover" ? "Oh God..." : "Get me out of here!", 2);
+        bark(p, R === "fight" ? "You picked the wrong guy!" : R === "surrender" || R === "comply" ? "Don't shoot! Please!" : R === "freeze" || R === "cover" ? "Oh God..." : "Get me out of here!", 2);
       }
       op.alarm = 40; op.alarmWhy = why;
       op.respT = (op.respT || 0) + dt;
@@ -911,15 +911,15 @@
       if (d2(p.pos.x, p.pos.z, home.x, home.z) < 2) holdAt(p, home.face);
       if (op.alarm <= 0 && dp > 45) {
         op.alarm = 0; op.leg = -1; op.phase = "walk";
-        addNote(op.id, "Back on his routine. Nervous.");
+        addNote(op.id, "He's back to his usual schedule, but he's nervous.");
       } else if (op.alarm <= 0) op.alarm = 5;
     }
   }
 
   const APPR_NOTE = {
-    poison: "His cup sits alone on the table while he walks off.",
-    charge: "Nobody watches the car for a minute or two at a time.",
-    disguise: "His people all wear the same suit.",
+    poison: "He leaves his cup on the table when he walks off.",
+    charge: "There's a minute or two when nobody's watching the car.",
+    disguise: "His guards all wear the same suit.",
     long: "",
   };
   function knowAppr(op, id, line) {
@@ -936,7 +936,7 @@
       if (vis) op.idT += dt;
       if (op.idT > (scoped() ? 0.5 : 1.1)) {
         op.identified = true; S.id = true;
-        addNote(op.id, "Saw his face. That's him.");
+        addNote(op.id, "I saw his face. It's him.");
         refreshFile(true);
       }
     }
@@ -949,7 +949,7 @@
         if (L.def.prop === "cafe") knowAppr(op, "poison");
         if (L.def.prop === "car") knowAppr(op, "charge");
       }
-      if (!S.appr.long && distP(p.pos.x, p.pos.z) > 60 && seesPed(p, true)) knowAppr(op, "long", "A clear line from where I stood. " + Math.round(distP(p.pos.x, p.pos.z)) + " m.");
+      if (!S.appr.long && distP(p.pos.x, p.pos.z) > 60 && seesPed(p, true)) knowAppr(op, "long", "I had a clear shot from where I was standing. " + Math.round(distP(p.pos.x, p.pos.z)) + " m.");
     }
     const G = guardsOf(op);
     for (let i = 0; i < G.length; i++) {
@@ -978,7 +978,7 @@
         w._claimOrg = op.ped && op.ped._power ? op.ped._power.org : ("detail:" + op.id);
         w._claimRole = w._claimRole || "Security";
         w._claimArms = "gun";
-        addNote(op.id, "In his people's clothes now. They will let me close.");
+        addNote(op.id, "I'm dressed like one of his guards. They'll let me get close.");
         knowAppr(op, "disguise");
       }
     }
@@ -997,7 +997,7 @@
       kills: op.kills, alarm: op.everAlarm, weight: "someone",
     });
     afterKill(op.id, op.def.pay, inc);
-    addNote(op.id, cause === "poison" ? "Dead at the table." : (cause === "charge" ? "Dead in his car." : "Dead."));
+    addNote(op.id, cause === "poison" ? "He died at the table." : (cause === "charge" ? "He died in his car." : "Dead."));
     if (op.id === "book" && !op.book) {
       op.book = buildBook(op.killPt.x + 0.6, op.killPt.z + 0.3);
       op.bookPt = { x: op.killPt.x + 0.6, z: op.killPt.z + 0.3 };
@@ -1059,7 +1059,7 @@
         a.kit.vial = Math.max(0, (a.kit.vial | 0) - 1);
         op.poisoned = true; commit();
         knowAppr(op, "poison");
-        addNote(op.id, "The vial is in his cup.");
+        addNote(op.id, "I put the vial in his cup.");
       },
     });
     const carTok = { x: 0, z: 0 };
@@ -1078,8 +1078,8 @@
         const a = arc(); const c = chargeCar(); if (!a || !c) return;
         a.kit.charge = Math.max(0, (a.kit.charge | 0) - 1);
         c._agencyCharged = true;
-        if (RT.op && c === RT.op.car) { RT.op.charge = true; knowAppr(RT.op, "charge"); addNote(RT.op.id, "Charge under the driver's seat. It goes when his door closes."); }
-        if (RT.fin && RT.fin.seam && c === realStateCar()) { RT.fin.charge = true; RT.fin.chargeCar = c; RT.fin.chargeAt = { x: c.pos.x, z: c.pos.z }; finNote("Charge under the state car. It goes when it pulls away."); }
+        if (RT.op && c === RT.op.car) { RT.op.charge = true; knowAppr(RT.op, "charge"); addNote(RT.op.id, "The bomb's under the driver's seat. It goes off when he closes his door."); }
+        if (RT.fin && RT.fin.seam && c === realStateCar()) { RT.fin.charge = true; RT.fin.chargeCar = c; RT.fin.chargeAt = { x: c.pos.x, z: c.pos.z }; finNote("The bomb's under the state car. It goes off when it pulls away."); }
         commit();
       },
     });
@@ -1140,9 +1140,9 @@
       onUse: function (tok) {
         const q = tok && tok.ped; if (!q) return;
         let r = null; try { r = CBZ.protection.suborn(q); } catch (e) { r = null; }
-        if (r && r.ok) { bark(q, "I was looking the other way.", 2.6); finNote("One of his men took the money. " + (q.name ? q.name + "." : "")); boardDirty(); }
-        else if (r && r.reason === "can't afford") bark(q, "Not for that kind of money.", 2.4);
-        else { q._hmAsked = true; bark(q, "Walk away. Now.", 2.2); }
+        if (r && r.ok) { bark(q, "I didn't see anything.", 2.6); finNote("One of his men took the money. " + (q.name ? q.name + "." : "")); boardDirty(); }
+        else if (r && r.reason === "can't afford") bark(q, "You're going to have to do better than that.", 2.4);
+        else { q._hmAsked = true; bark(q, "Get out of here before I arrest you.", 2.2); }
       },
     });
   }
@@ -1176,8 +1176,8 @@
       op.bookTaken = true; a.book = true;
       if (op.book) { killGroup(op.book); op.book = null; }
       commit();
-      addNote("book", "The black book. The President's week, in Varga's hand.");
-      addNote("book", "A loose page in the back. A Bureau cable with my file number on it.");
+      addNote("book", "I've got the black book. It's the President's schedule, in Varga's handwriting.");
+      addNote("book", "There's a loose page in the back. It's a Bureau memo with my file number on it.");
     };
     if (CBZ.verbs && CBZ.verbs.pickup) CBZ.verbs.pickup(CBZ.player, op.book || null, { pose: "grip", keep: true, onTaken: took, onDone: readBook });
     else { took(); readBook(); }
@@ -1207,10 +1207,10 @@
      §10  THE STREET NAME (the Hitman card's opening)
      ================================================================ */
   const NICO_CALL = [
-    { by: "phone", line: "It's Nico. You up?" },
-    { by: "phone", line: "I got one for you. Nothing fancy. A guy who owes the wrong people." },
-    { by: "phone", line: "Envelope's coming under your door. Photo, where he works, where he sleeps." },
-    { by: "phone", line: "Same as always. Quiet is better. I'll text you where the money is." },
+    { by: "phone", line: "It's Nico. You awake?" },
+    { by: "phone", line: "I've got a job for you. It's an easy one. Some guy who owes money to the wrong people." },
+    { by: "phone", line: "There's an envelope coming under your door. It's got his photo, where he works, and where he lives." },
+    { by: "phone", line: "Same deal as always. It pays more if nobody sees you. I'll text you where the money is." },
   ];
   function bindStreet() {
     if (!CBZ.hitmanBind) return null;
@@ -1253,9 +1253,9 @@
       status: S.dead ? "DONE" : "OPEN",
       subject: { name: S.name, role: jt ? String(jt) : "", photo: S.photo || "", note: S.wear ? ("Last seen wearing " + S.wear) : "" },
       identified: !!S.identified,
-      brief: o.brief || ["Owes money to people who stopped asking.", "Quiet is better. Nico."],
+      brief: o.brief || ["He owes a lot of money and he's stopped answering his phone.", "You get more if nobody sees you. Nico"],
       facts: facts,
-      routine: [], security: [o.security || { label: "Nobody", detail: "Works, drinks, goes home.", seen: true }],
+      routine: [], security: [o.security || { label: "Nobody", detail: "Goes to work, goes out for a drink, goes home.", seen: true }],
       approaches: [], kit: [],
       notes: o.notes || noteOf("street").slice(-6),
       map: { places: places },
@@ -1307,11 +1307,11 @@
       // the world swept him away alive: Nico finds another
       if (!p.dead && (!p.group || !p.group.parent || (CBZ.cityPeds || []).indexOf(p) < 0)) {
         RT.street = null;
-        text("Your guy skipped town. I got another one. Check your door.", BROKER);
+        text("Your guy left town, so I got you another one. Check your door.", BROKER);
         J.phase = "envelope"; RT.envFor = null; commit();
         return;
       }
-      if (!S.identified && seesPed(p, false)) { S.idT += dt; if (S.idT > (scoped() ? 0.5 : 1.1)) { S.identified = true; addNote("street", "Saw his face. That's him."); refreshFile(true); } }
+      if (!S.identified && seesPed(p, false)) { S.idT += dt; if (S.idT > (scoped() ? 0.5 : 1.1)) { S.identified = true; addNote("street", "I saw his face. It's him."); refreshFile(true); } }
       const w = S.work || null;
       pin(w ? doorOf(w).x : p.pos.x, w ? doorOf(w).z : p.pos.z, S.name, "mark");
       return;
@@ -1372,10 +1372,10 @@
 
   /* ---- after every kill: get clear, then the money (shared by every job) ---- */
   const PAY_WORDS = {
-    clean: "It's all there, and some more for keeping it quiet.",
-    seen: "It's all there. People saw you. Be more careful.",
-    messy: "It's short. You know why.",
-    bloodbath: "Half. I'm not paying for a massacre.",
+    clean: "It's all there, plus a little extra because nobody saw you.",
+    seen: "It's all there, but people saw you. Be more careful next time.",
+    messy: "I took some out because too many people saw you.",
+    bloodbath: "It's half. You killed people you didn't have to.",
   };
   function tickPayment(id) {
     const a = arc(); const J = job(); if (!a || !J || J.id !== id) return;
@@ -1390,7 +1390,7 @@
       let D0 = null;
       if (F && F.drop) {
         D0 = F.drop({ pay: pay, from: who, salt: STEPS.indexOf(a.step) * 131 + (a.street | 0),
-          line: function (where) { return id === "opening" ? ("Nice. Your money's in a bag by the bins outside " + where + ". " + words) : ("A bag by the bins outside " + where + ". " + words); } });
+          line: function (where) { return id === "opening" ? ("Nice. Your money's in a bag by the dumpsters outside " + where + ". " + words) : ("Your money's in a bag by the dumpsters outside " + where + ". " + words); } });
       }
       if (D0) { J.dropId = D0.id; J.phase = "drop"; pin(D0.x, D0.z, "bag", "drop"); }
       else { if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(pay); J.phase = "paid"; }
@@ -1415,10 +1415,10 @@
       setTimeout(function () {
         const S = meetSpot();
         const where = S ? S.name : "the parking lot";
-        text("Nice work on " + (a.lastStreet || "that one") + ". The lot behind " + where + ". After dark. Come alone.", "Unknown number");
+        text("Nice work on " + (a.lastStreet || "that one") + ". Meet me in the lot behind " + where + " after dark. Come alone.", "Unknown number");
       }, 9000);
       // (it is the middle of the day, and he has money for the first time)
-      setTimeout(function () { if (playing() && !((g.cityGarage || []).length)) text("You've got hours till then. Buy yourself a car. You'll need one for what comes now.", BROKER); }, 40000);
+      setTimeout(function () { if (playing() && !((g.cityGarage || []).length)) text("You've got a few hours. Go buy yourself a car. You're going to need one.", BROKER); }, 40000);
       return;
     }
     const i = OP_ORDER.indexOf(id), next = OP_ORDER[i + 1];
@@ -1427,12 +1427,12 @@
       setStep(next);
       if (next === "cargo") a.kit.charge = Math.max(a.kit.charge | 0, 1);
       setJob(next, "envelope"); RT.envFor = null;
-      const L = { ledger: "Brandt's heart gave out, the paper says. Good. The next one is at your place.", cargo: "Dranov is finished and the Guard is short of rifles. The last one before the big one is at your place." };
-      setTimeout(function () { text(L[id] || "The next one is at your place.", HANDLER); }, 2200);
+      const L = { ledger: "The paper says Brandt had a heart attack. Good work. I left the next file at your place.", cargo: "Now the Guard can't get rifles. There's one more before the big one. I left the file at your place." };
+      setTimeout(function () { text(L[id] || "I left the next file at your place.", HANDLER); }, 2200);
     } else {
       setStep("meet2");
       a.job = null; commit();
-      setTimeout(function () { text("Same lot as before. Bring the book. Come alone.", HANDLER); }, 2600);
+      setTimeout(function () { text("Meet me at the same lot as before. Bring the book, and come alone.", HANDLER); }, 2600);
     }
   }
 
@@ -1456,7 +1456,7 @@
     });
     const kit = [];
     if ((a.kit.vial | 0) > 0) kit.push("A vial (in the case)");
-    if ((a.kit.charge | 0) > 0) kit.push("A car charge (in the case)");
+    if ((a.kit.charge | 0) > 0) kit.push("A car bomb (in the case)");
     const places = op.legs.map(function (L, i) { return { x: L.x, z: L.z, label: S.legs[String(i)] ? L.label.toLowerCase() : "?" }; });
     return {
       codename: def.codename, opLabel: "FILE " + def.fileNo + " OF 4", classification: "EYES ONLY",
@@ -1467,13 +1467,13 @@
       facts: [
         { k: "LOCATION", v: lotName(op.V[def.venues[0].key]), redacted: false },
         { k: "SECURITY", v: def.security, redacted: seenG === 0 },
-        { k: "FEE", v: money(def.pay) + ". Half again if nobody knows it was you.", redacted: false },
+        { k: "FEE", v: money(def.pay) + ". You get half again if nobody knows it was you.", redacted: false },
       ],
       routine: routine, security: security, approaches: approaches, kit: kit,
       notes: noteOf(op.id).slice(-8),
       map: { places: places },
       stamp: op.dead ? "CONFIRMED" : null,
-      footer: op.dead ? "" : "Nothing on this page you did not see yourself.",
+      footer: op.dead ? "" : "This only lists what you've seen yourself.",
     };
   }
   function presidentWeekRows() {
@@ -1488,20 +1488,20 @@
       subject: { name: name, role: FINALE.role, photo: photoOf("finale"), note: "The White House" },
       identified: !!(fin && fin.identified),
       brief: [
-        "Varga's hand. The President's day, every day, in the same order.",
-        "The residence. The address from the White House steps. The motorcade out the gate and back.",
-        "A loose page at the back is not Varga's. It is a Bureau cable.",
+        "It's in Varga's handwriting. The President does the same things in the same order every day.",
+        "First the White House, then the speech from the steps, then the motorcade out the gate and back.",
+        "There's a loose page in the back that isn't Varga's. It's a Bureau memo.",
       ],
       facts: [
         { k: "RESIDENCE", v: "The White House", redacted: false },
         { k: "DETAIL", v: "Presidential detail, rifles", redacted: false },
-        { k: "CABLE", v: "ASSET TO BE RETIRED ON COMPLETION. NO RECORD. V.", redacted: false },
+        { k: "CABLE", v: "KILL ASSET WHEN JOB IS COMPLETE. NO RECORD. V.", redacted: false },
       ],
       routine: FINALE.legs.map(function (L) { return { label: L.label, detail: L.detail, dur: "", seen: true, now: false }; }),
       security: [{ label: "Detail", detail: FINALE.security, seen: true }],
       approaches: FINALE.approaches.map(function (x) { return { label: x.label, detail: x.detail, known: true, used: false }; }),
       kit: [], notes: noteOf("book").slice(-8), stamp: null,
-      footer: "Voss wants this book. He does not know you read the back page.",
+      footer: "Voss wants this book. He doesn't know you read the back page.",
     };
   }
   function currentFile() {
@@ -1596,7 +1596,7 @@
         if (cp) items.push({ id: "clip", canvas: cp, w: 0.2, h: 0.267, x: -0.62, y: -0.34, rot: 0.05, pin: "white", links: ["live"] });
       }
     } else if (a.step === "done" || a.ending) {
-      const note = cached("end-note", a.ending || "done", function (re) { return K.note({ lines: [a.ending === "turned" ? "Voss is dead." : "It's over.", "Nobody has a file on me now."], hand: true, tone: "yellow" }, { canvas: re }); });
+      const note = cached("end-note", a.ending || "done", function (re) { return K.note({ lines: [a.ending === "turned" ? "Voss is dead." : "It's over.", "Nobody has a file on me anymore."], hand: true, tone: "yellow" }, { canvas: re }); });
       if (note) items.push({ id: "end", canvas: note, w: 0.26, h: 0.17, x: 0, y: 0, rot: -0.03, pin: "red" });
     }
     return items;
@@ -1667,7 +1667,7 @@
       issue: {
         date: WEEKDAYS[d % 7] + " morning", price: "Morning edition",
         headline: st ? st.headline : "Council delays harbor vote again",
-        deck: st ? st.deck : "Port authority figures still short, members say.",
+        deck: st ? st.deck : "Members say the port authority's numbers are still short.",
         photo: st && st.photoKey ? (photoOf(st.photoKey) || null) : null,
         body: st ? st.body : [],
         sidebar: side ? { title: side.title, rows: side.rows } : null,
@@ -1710,7 +1710,7 @@
     if (side.op === "finale") S.appr.long = true;
     a.clip = { op: side.op, headline: side.title === "THE PRESIDENT'S WEEK" ? "The President's week" : side.rows[0].k, body: side.rows.map(function (r) { return r.k + ". " + r.v; }).join(" ") };
     commit();
-    if (n) addNote(side.op, "The paper printed his day.");
+    if (n) addNote(side.op, "The paper printed his schedule.");
     boardDirty(); refreshFile(true);
   }
 
@@ -1781,7 +1781,7 @@
       const shotAt = (mt.voss.hp != null && mt.voss.maxHp != null && mt.voss.hp < mt.voss.maxHp - 1) || mt.men.some(function (q) { return q && (q.dead || (q.hp != null && q.maxHp != null && q.hp < q.maxHp - 1)); });
       if (shotAt && !mt.hot) {
         mt.hot = true; mt.handOut = false;
-        say(mt.voss, "So you read the back page.");
+        say(mt.voss, "So you read the last page.");
         hostile(mt.voss); for (let i = 0; i < mt.men.length; i++) hostile(mt.men[i]);
       }
       if (mt.handOut && !mt.hot && mt.voss.group && pl.pos) mt.voss.group.rotation.y = Math.atan2(pl.pos.x - mt.voss.pos.x, pl.pos.z - mt.voss.pos.z);
@@ -1790,21 +1790,21 @@
   // what he heard of the small names in between (city/hitman_m_small.js): once
   function vossOn() {
     const R = recs(), s = R && R.small; if (!s || !s.word || s.said === s.word) return []; s.said = s.word; commit();
-    return s.word === "spared" ? ["You let " + s.who + " walk. I know where he is. I left him there.", "I can use a man who thinks. Once."] : s.word === "sold" ? ["You took " + s.who + "'s money and let him run. Don't try that with me."] : s.word === "both" ? ["You took " + s.who + "'s money, and then you shot him. I'll remember that."] : [s.who + " had two girls. You didn't ask. Good. I'd rather you didn't."];
+    return s.word === "spared" ? ["You let " + s.who + " go. I know where he is, and I left him alone.", "I don't mind that you used your head. Just don't do it again."] : s.word === "sold" ? ["You took " + s.who + "'s money and let him go. Don't ever try that with me."] : s.word === "both" ? ["You took " + s.who + "'s money and then you shot him. I'll remember that."] : [s.who + " had two daughters. I figured you'd want to know, but you never asked."];
   }
   function vossLines1() {
     const a = arc();
     const last = a.lastStreet || "the last one";
     return [
-      "You did " + last + ". " + (a.lastQuiet ? "Nobody saw a thing." : "People saw you. But he stayed dead."),
-      "I am not going to ask your name. I already have it.",
+      "You did " + last + ". " + (a.lastQuiet ? "Nobody saw you. I'm impressed." : "People saw you, but you got it done."),
+      "I already know your name, so don't bother.",
     ].concat(vossOn(), [
-      "I work for the Bureau. You will never prove that, so do not try.",
-      "This morning the President cancelled the election. Next he cancels people.",
-      "Three men keep him standing. They go first.",
-      "Teodor Brandt washes his money. Same cafe table every day. It is all in here.",
-      "Watch a man before you touch him. No crowds. No bodies I did not pay for.",
-      "There is a vial in your case now. Use it or do not.",
+      "I work for the Bureau. You can't prove that, and I wouldn't try.",
+      "The President canceled the election this morning. He's going to start arresting people next.",
+      "Three men keep him in power. We take them out first.",
+      "The first one's Teodor Brandt. He launders the President's money. He's at the same cafe every day, and it's all in this file.",
+      "Follow him before you do anything. Don't do it in front of a crowd, and don't kill anybody I'm not paying you for.",
+      "I put some poison in your case. You don't have to use it.",
     ]);
   }
   function vossLines2() {
@@ -1812,7 +1812,7 @@
     const h = a.how || {};
     const cleanN = ["ledger", "cargo", "book"].filter(function (k) { return h[k] === "clean"; }).length;
     return [
-      cleanN >= 2 ? "Three for three and you kept it quiet. I noticed." : "Three for three. Not all of it pretty.",
+      cleanN >= 2 ? "That's all three, and nobody saw you. I noticed." : "That's all three. You were pretty sloppy, though.",
     ].concat(vossOn(), ["The book."]);
   }
   function runMeetScene(mt) {
@@ -1876,8 +1876,8 @@
     a.choice = "job"; commit();
     call([
       { by: mt.voss, line: "Good." },
-      { by: mt.voss, line: "He speaks from the White House steps in the afternoon. Then the motorcade, out the gate and back." },
-      { by: mt.voss, line: "My car takes you to the White House road. The ride out is on me." },
+      { by: mt.voss, line: "He gives a speech on the White House steps every afternoon. After that he takes the motorcade out and back." },
+      { by: mt.voss, line: "I'll have a car take you there, and I'll have one waiting to get you out." },
     ], null);
     setStep("finale");
     boardDirty();
@@ -1901,7 +1901,7 @@
     } catch (e) {}
     const a = arc();
     if (a && !a.press.some(function (s) { return /election/i.test(s.headline); })) {
-      addStory({ headline: "President suspends the election", deck: "Courts dissolved by decree. Soldiers on the streets by morning.", body: ["The President announced the suspension from the steps of the White House, citing public order.", "Opposition offices were closed overnight. The Presidential Guard now answers to General Ruben Varga alone."], prio: 2, photoKey: "finale" });
+      addStory({ headline: "President suspends the election", deck: "He dissolved the courts by decree, and soldiers were on the streets by morning.", body: ["The President announced the suspension from the steps of the White House, saying it was needed to keep order.", "Opposition offices were shut down overnight. The Presidential Guard now answers only to General Ruben Varga."], prio: 2, photoKey: "finale" });
       news("The President has suspended the election and dissolved the courts. Soldiers are on the streets.");
     }
   }
@@ -1916,21 +1916,21 @@
     setStep("done");
     const F = FO();
     call([
-      { by: "phone", line: "You don't know me. I work for the President." },
-      { by: "phone", line: "We read the Bureau's cable. The one with your number on it." },
-      { by: "phone", line: "The man in the lot was going to bury you. The President would like to keep you." },
-      { by: "phone", line: "Your first payment is waiting. Check your phone." },
+      { by: "phone", line: "You don't know me, but I work for the President." },
+      { by: "phone", line: "We read the Bureau's memo. The one that says to kill you when you're done." },
+      { by: "phone", line: "The man in that lot was going to kill you. The President would rather hire you." },
+      { by: "phone", line: "I've already sent your first payment. Check your phone." },
     ], function () {
-      if (F && F.drop) F.drop({ pay: 100000, from: "Unknown number", line: function (where) { return "A bag by the bins outside " + where + ". With the President's thanks."; } });
+      if (F && F.drop) F.drop({ pay: 100000, from: "Unknown number", line: function (where) { return "There's a bag by the dumpsters outside " + where + ". The President says thank you."; } });
       else if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(100000);
       setTimeout(function () {
         const Dz = D();
         if (Dz && Dz.ending) Dz.ending({
-          headline: "Man shot dead in parking lot", deck: "Palace denies any link to foreign agent.",
-          lines: ["", "Police identified the dead man only as a foreign national. A black car at the scene was registered to a company that does not exist.",
+          headline: "Man shot dead in parking lot", deck: "President's office denies any link to foreign agent.",
+          lines: ["", "Police said only that the dead man was a foreign national. A black car at the scene was registered to a company that doesn't exist.",
             "The President's office declined to comment. The election remains suspended."],
           photo: photoOf("voss") || null,
-          stories: [{ headline: "Guard doubles Mansion patrols" }, { headline: "Bread up for the third time this year" }, { headline: "Warm spell to hold through weekend" }],
+          stories: [{ headline: "Guard doubles White House patrols" }, { headline: "Bread prices up for the third time this year" }, { headline: "Warm weather to last through the weekend" }],
           onClose: function () { teardownMeet(true); },
         });
       }, 1200);
@@ -2015,7 +2015,7 @@
     }
     return [
       { k: "Address to the nation", v: "From the White House steps, daily, 1:00 PM to 5:00 PM. The public lawn opens at noon." },
-      { k: "Residence", v: "The President receives no visitors." },
+      { k: "Residence", v: "The President isn't seeing visitors." },
     ];
   }
   function presDetail(F) {
@@ -2194,7 +2194,7 @@
   function goHot(F) {
     if (F.alarm <= 0) {
       F.everAlarm = true;
-      finNote("The detail went hot.");
+      finNote("His guards are on alert now.");
       releaseCrowd(F);
       for (let i = 0; i < F.snipers.length; i++) hostile(F.snipers[i]);
       for (let i = 0; i < F.agents.length; i++) hostile(F.agents[i]);
@@ -2246,8 +2246,8 @@
       case "address":
         F.t += dt;
         holdAt(p, F.podium.face);
-        if (F.t > 4 && F.t - dt <= 4) bark(p, "My people. The election is postponed, for your safety.", 3.6);
-        if (F.t > 16 && F.t - dt <= 16) bark(p, "Order first. Then freedom.", 3);
+        if (F.t > 4 && F.t - dt <= 4) bark(p, "My fellow citizens, I've postponed the election to keep you safe.", 3.6);
+        if (F.t > 16 && F.t - dt <= 16) bark(p, "We need order first. Freedom comes after that.", 3);
         if (!inAddr) {
           dropCrowd(F);
           F.phase = "walkhome"; F.t = 0; walkTo(p, F.residence.x, F.residence.z);
@@ -2286,7 +2286,7 @@
     F.accident = "charge";
     carBomb(null, c, null);
     if (inside) { try { CBZ.cityKillPed(p, { byPlayer: true }, "explosion"); } catch (e) {} }
-    finNote(inside ? "The state car went up on the route." : "The state car went up. He was not in it.");
+    finNote(inside ? "The state car blew up on the route." : "The state car blew up, but he wasn't in it.");
   }
   function tickSeamFinale(F, dt) {
     tickSeamCharge(F);
@@ -2310,15 +2310,15 @@
     const vis = !p._agencyRiding && seesPed(p, false);
     if (!F.identified) {
       if (vis) F.idT += dt;
-      if (F.idT > (scoped() ? 0.5 : 1.1)) { F.identified = true; S.id = true; finNote("Saw him with my own eyes."); }
+      if (F.idT > (scoped() ? 0.5 : 1.1)) { F.identified = true; S.id = true; finNote("I saw him with my own eyes."); }
     }
     if (!p._agencyRiding && seesPed(p, true)) {
       const k = F.seam ? null : (F.phase === "address" ? "1" : null);
       if (k && !S.legs[k]) { S.legs[k] = "eyes"; finNote(FINALE.legs[+k].label + ". " + FINALE.legs[+k].detail); }
-      if (!S.appr.long && (F.seam || F.phase === "address") && distP(p.pos.x, p.pos.z) > 60) { S.appr.long = true; finNote("A clear line to him from here. " + Math.round(distP(p.pos.x, p.pos.z)) + " m."); }
+      if (!S.appr.long && (F.seam || F.phase === "address") && distP(p.pos.x, p.pos.z) > 60) { S.appr.long = true; finNote("I've got a clear shot from here. " + Math.round(distP(p.pos.x, p.pos.z)) + " m."); }
     }
     const sc = realStateCar();
-    if (sc && !S.legs["2"] && sees(sc.pos.x, 1, sc.pos.z, 160, 0.8)) { S.legs["2"] = "eyes"; S.appr.charge = true; finNote("The motorcade. He rides in the state car."); }
+    if (sc && !S.legs["2"] && sees(sc.pos.x, 1, sc.pos.z, 160, 0.8)) { S.legs["2"] = "eyes"; S.appr.charge = true; finNote("He's in the motorcade, in the state car."); }
     if (sc && distP(sc.pos.x, sc.pos.z) < 12) S.appr.charge = true;
     // counting the rifles: a post you have looked at is a post you know
     for (let i = 0; i < F.posts.length; i++) {
@@ -2326,8 +2326,8 @@
       if (S.posts[key]) continue;
       if (seesPoint(po.x, (po.y || 0) + 1.5, po.z)) {
         S.posts[key] = po.kind || "post";
-        finNote(po.kind === "roof" ? (po.side != null && typeof po.side === "string" ? ("A rifle on the roof, " + po.side + " of the dome.") : "A rifle on a roof, watching the approach.")
-          : po.kind === "podium" ? "An agent by the podium." : po.kind === "agent" ? "One of his agents, close in." : po.kind === "gate" ? "Men on the gate, checking everyone." : "A man posted, watching the crowd.");
+        finNote(po.kind === "roof" ? (po.side != null && typeof po.side === "string" ? ("There's a sniper on the roof, " + po.side + " of the dome.") : "There's a sniper on a roof, watching the road in.")
+          : po.kind === "podium" ? "There's an agent by the podium." : po.kind === "agent" ? "One of his agents is standing close to him." : po.kind === "gate" ? "There are guards on the gate, checking everyone." : "There's a guard watching the crowd.");
         boardDirty();
       }
     }
@@ -2338,7 +2338,7 @@
       const q = G[i];
       if (!q || !q.dead || !q._wornOutfit || q._wornOutfit === q._named || q._agencyStripped || distP(q.pos.x, q.pos.z) > 4) continue;
       q._agencyStripped = true;
-      if (w && p._power) { w._claimOrg = p._power.org; w._claimRole = w._claimRole || "Presidential detail"; w._claimArms = "gun"; finNote("Wearing the detail's uniform."); }
+      if (w && p._power) { w._claimOrg = p._power.org; w._claimRole = w._claimRole || "Presidential detail"; w._claimArms = "gun"; finNote("I'm wearing the guards' uniform."); }
     }
   }
 
@@ -2358,7 +2358,7 @@
     if (T && T[stars] != null) { g.heat = Math.max(g.heat || 0, T[stars] + 1); }
     g.wanted = Math.max(g.wanted | 0, stars);
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
-    if (CBZ.cityEvent) { try { CBZ.cityEvent("assassination", { panic: 14, political: -8, respect: 20, label: "The President", message: "The President is dead." }, { silent: true }); } catch (e) {} }
+    if (CBZ.cityEvent) { try { CBZ.cityEvent("assassination", { panic: 14, political: -8, respect: 20, label: "The President", message: "The President's dead." }, { silent: true }); } catch (e) {} }
     addStory({ headline: "The President is dead", deck: cause === "charge" ? "His car exploded leaving the White House. The army has sealed the capital." : "Shot at the White House. The army has sealed the capital.",
       body: ["The President was pronounced dead this afternoon.", "Roadblocks went up on every road out of the city within the hour. The Guard says it is searching for one man."], prio: 5, photoKey: "finale" });
     news("The President is dead. The army has sealed the capital.");
@@ -2368,7 +2368,7 @@
     const e = exfilSpot(F);
     a.exfil = e; commit();
     setStep("exfil");
-    setTimeout(function () { text("It's done. A car is waiting on the road out, " + Math.round(distP(e.x, e.z)) + " m from you. Get there.", HANDLER); pin(e.x, e.z, "car", "exfil"); }, 3500);
+    setTimeout(function () { text("It's done. There's a car waiting for you on the road out, " + Math.round(distP(e.x, e.z)) + " m from you. Get there.", HANDLER); pin(e.x, e.z, "car", "exfil"); }, 3500);
   }
   function exfilSpot(F) {
     const gate = F.gate || { x: F.ped.pos.x, z: F.ped.pos.z };
@@ -2390,7 +2390,7 @@
       if (CBZ.cam) CBZ.cam.yaw = Math.atan2(dx, dz);
     };
     if (CBZ.hmFade) CBZ.hmFade(go, 700); else go();
-    setTimeout(function () { say("Driver", "This is as close as I go.", 2.6); }, 1500);
+    setTimeout(function () { say("Driver", "This is as far as I can take you.", 2.6); }, 1500);
   }
 
   /* ---- the burn: the extraction is the ambush ---- */
@@ -2418,7 +2418,7 @@
       if (q) mt.men.push(q);
     }
     RT.meet = mt;
-    say(mt.voss, "Nothing personal. You know too much now.");
+    say(mt.voss, "It's nothing personal. You know too much.");
     setTimeout(function () {
       if (mt.voss) hostile(mt.voss);
       for (let i = 0; i < mt.men.length; i++) hostile(mt.men[i]);
@@ -2431,18 +2431,18 @@
     commit();
     setTimeout(function () {
       call([
-        { by: "phone", line: "It's Nico. I saw the news." },
-        { by: "phone", line: "Whatever you did, don't tell me. I don't want to know." },
-        { by: "phone", line: "Nobody's asking about you. Nobody at all. Somebody made sure of that." },
-        { by: "phone", line: "Lie low. I'll call you when there's work." },
+        { by: "phone", line: "It's Nico. I just saw the news." },
+        { by: "phone", line: "I don't want to know if that was you. Seriously, don't tell me." },
+        { by: "phone", line: "It's weird, though. Nobody's asking about you at all." },
+        { by: "phone", line: "Stay out of sight for a while. I'll call you when I've got something." },
       ], function () {
         const Dz = D();
         if (Dz && Dz.ending) Dz.ending({
           headline: "The President is dead", deck: "Foreign agency denies involvement. Gunman still at large.",
-          lines: ["", "The Bureau, named by opposition papers abroad, said it had no knowledge of any operation in the country.",
-            "A man found dead on the White House road with three others has not been identified."],
+          lines: ["", "The Bureau said it had no knowledge of any operation. Opposition papers abroad had named it.",
+            "Police haven't identified a man found dead with three others on the White House road."],
           photo: photoOf("finale") || null,
-          stories: [{ headline: "Army council takes interim power" }, { headline: "Roadblocks stay up for a third day" }, { headline: "Election date to be announced, council says" }],
+          stories: [{ headline: "Army council takes interim power" }, { headline: "Roadblocks stay up for third day" }, { headline: "Election date to be announced, council says" }],
           onClose: function () { teardownMeet(false); RT.fin = null; },
         });
       });
@@ -2463,11 +2463,11 @@
     const nOther = Object.keys(S.posts || {}).length - nRoof - nPod;
     const security = [
       { label: "Detail", detail: FINALE.security, seen: (S.guards | 0) > 0 || !!a.book },
-      { label: "Roof", detail: nRoof ? (nRoof + " rifle" + (nRoof === 1 ? "" : "s") + " on the roof edge, counted") : "Look at the roof first", seen: nRoof > 0 },
-      { label: "Podium", detail: nPod ? (nPod + " agents round the podium during the address") : "?", seen: nPod > 0 },
+      { label: "Roof", detail: nRoof ? (nRoof + " rifle" + (nRoof === 1 ? "" : "s") + " on the edge of the roof") : "You haven't looked at the roof yet", seen: nRoof > 0 },
+      { label: "Podium", detail: nPod ? (nPod + " agents around the podium during the speech") : "?", seen: nPod > 0 },
     ];
-    if (nOther > 0) security.push({ label: "Posts", detail: nOther + " more men posted, counted", seen: true });
-    security.push({ label: "Gate", detail: "Posted staff at the gatehouse. Wall all round.", seen: true });
+    if (nOther > 0) security.push({ label: "Posts", detail: nOther + " more guards", seen: true });
+    security.push({ label: "Gate", detail: "Guards at the gatehouse, and there's a wall all the way around.", seen: true });
     const m = mansion();
     return {
       codename: FINALE.codename, opLabel: "FILE 4 OF 4", classification: "EYES ONLY",
@@ -2475,22 +2475,22 @@
       subject: { name: presName() || "The President", role: FINALE.role, photo: photoOf("finale"), note: RT.photos["finale:wear"] ? ("Last seen wearing " + RT.photos["finale:wear"]) : "" },
       identified: !!F.identified,
       brief: [
-        "He cancelled the election and kept the army. That is the whole file.",
-        "Varga's book gives you his day. The residence, the address from the White House steps, the motorcade out the gate and back.",
-        "Find the gap. Take it.",
+        "He canceled the election and kept the army. That's why we're doing this.",
+        "Varga's book has his schedule: the White House, the speech on the steps, then the motorcade out the gate and back.",
+        "Find a time when he's exposed.",
       ],
       facts: [
         { k: "LOCATION", v: "The White House", redacted: false },
-        { k: "DETAIL", v: finGuards().length ? (finGuards().length + " men I know of, rifles") : "Presidential detail", redacted: !(S.guards > 0) },
+        { k: "DETAIL", v: finGuards().length ? (finGuards().length + " guards that I've seen, with rifles") : "Presidential detail", redacted: !(S.guards > 0) },
         { k: "FEE", v: money(FINALE.pay), redacted: false },
       ],
       routine: routine, security: security,
       approaches: FINALE.approaches.map(function (x) { return { label: x.label, detail: x.detail, known: x.id === "loud" || !!S.appr[x.id] || !!a.book, used: F.dead && F.accident === "charge" && x.id === "charge" }; }),
-      kit: (a.kit.charge | 0) > 0 ? ["A car charge (in the case)"] : [],
+      kit: (a.kit.charge | 0) > 0 ? ["A car bomb (in the case)"] : [],
       notes: noteOf("finale").slice(-8),
       map: m ? { places: [{ x: m.cx, z: m.cz - 10, label: "steps" }, { x: F.gate.x, z: F.gate.z, label: "gate" }] } : null,
       stamp: F.dead ? "CONFIRMED" : null,
-      footer: "The cable from the back of the book is still in my pocket.",
+      footer: "I've still got the memo from the back of the book.",
     };
   }
 
@@ -2577,8 +2577,8 @@
     // the kill has no body to take it from; he took it on the way out.
     if (s === "book" && !a.book && (!RT.op || RT.op.id !== "book")) {
       a.book = true; commit();
-      addNote("book", "The black book. The President's week, in Varga's hand.");
-      addNote("book", "A loose page in the back. A Bureau cable with my file number on it.");
+      addNote("book", "I've got the black book. It's the President's schedule, in Varga's handwriting.");
+      addNote("book", "There's a loose page in the back. It's a Bureau memo with my file number on it.");
     }
     tickPayment(s);
   }
@@ -2699,7 +2699,7 @@
         setStep("meet1");
         setTimeout(function () {
           const S = meetSpot();
-          text("Nice work on " + (a.lastStreet || "the last one") + ". The lot behind " + (S ? S.name : "the gas station") + ". After dark. Come alone.", "Unknown number");
+          text("Nice work on " + (a.lastStreet || "the last one") + ". Meet me in the lot behind " + (S ? S.name : "the gas station") + " after dark. Come alone.", "Unknown number");
         }, 4200);
       }
     },

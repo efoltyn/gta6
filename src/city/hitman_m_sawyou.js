@@ -59,7 +59,7 @@
 
   const NAME = "Anton Reiss";
   const PAY = 7000, PAY_EARLY = 4000;
-  const LINE = "You should have taken the shot.";
+  const LINE = "You should've taken the shot.";
 
   /* ---------------- small reads ---------------------------------------- */
   function P() { return CBZ.player || null; }
@@ -573,7 +573,7 @@
     if (CBZ.cityMugshotOrder) CBZ.cityMugshotOrder({ ped: mark }).ask(function (url, canvas) { M.photo = url || ""; M.photoCanvas = canvas || null; });
     caseTo(M, buyer);
     const job = {
-      mark: mark, name: NAME, role: "Ex-army marksman, selling names", pay: PAY_EARLY, weight: "someone", cause: "shot", alarm: false,
+      mark: mark, name: NAME, role: "Former army sniper, selling a list of names", pay: PAY_EARLY, weight: "someone", cause: "shot", alarm: false,
       kills: { civ: 0, guard: 0 },
       M: M,
       file: function () { return file(M); },
@@ -629,7 +629,7 @@
   function startle(job, M, wrongMan) {
     if (M.phase !== "meet" && M.phase !== "look" && M.phase !== "gesture") return;
     if (M.mark.dead) return;
-    M.notes.push(wrongMan ? "Wrong coat. He knew where it came from before the other one hit the ground." : "Missed. He did not even duck.");
+    M.notes.push(wrongMan ? "You shot the wrong guy, and Reiss knew where it came from right away." : "You missed, and he didn't even duck.");
     startRun(job, M);
   }
 
@@ -667,7 +667,7 @@
       if (M.lostT > 4) {
         const t0 = today();
         LOST_DAY = t0;
-        if (CBZ.phoneNotify) { try { CBZ.phoneNotify({ app: "messages", from: "Nico", text: "He walked. With the case. You had him in the glass and you let him walk. Forget it.", priority: 2 }); } catch (e) {} }
+        if (CBZ.phoneNotify) { try { CBZ.phoneNotify({ app: "messages", from: "Nico", text: "He got away with the case. You had him in your scope and you let him walk. Forget it.", priority: 2 }); } catch (e) {} }
         if (CBZ.hitmanJobs && CBZ.hitmanJobs.drop) CBZ.hitmanJobs.drop();
       }
       return;
@@ -751,7 +751,7 @@
         // the buyer holds it out; Reiss takes it
         if (buyer && !buyer.dead && M.caseWith === buyer && !M.caseHow) caseTo(M, buyer, "present");
         if (M.handT > 1.2 && M.caseWith !== mark) caseTo(M, mark);
-        if (M.handT > 2.6) { M.hand = 2; M.handT = 0; job.pay = PAY; M.notes.push("The case changed hands. The one carrying it now."); }
+        if (M.handT > 2.6) { M.hand = 2; M.handT = 0; job.pay = PAY; M.notes.push("They've switched the case. Reiss is the one carrying it now."); }
       } else {
         // done: they part. Reiss walks up the pavement with the case.
         M.handT += dt;
@@ -1079,30 +1079,30 @@
   /* ---------------- PAPER ------------------------------------------------------ */
   function file(M) {
     const rb = M.roofLot.building;
-    const up = M.stairs ? "The lift in the lobby, or the stair in the back corner. Both come out on the roof." : "The lift in the lobby is the only way onto the roof.";
-    const notes = ["Roof first. Glass second.", "Two ways up there is two ways up for anybody."].concat(M.notes.slice(-4));
-    if (!M.stairs) notes[1] = "One door onto that roof. Watch it.";
+    const up = M.stairs ? "There's an elevator in the lobby and stairs in the back corner. Both go to the roof." : "The elevator in the lobby is the only way up to the roof.";
+    const notes = ["Get to the roof first, then look for him.", "There are two ways up to that roof, so somebody could come up behind you."].concat(M.notes.slice(-4));
+    if (!M.stairs) notes[1] = "There's one door to that roof. Keep an eye on it.";
     return {
       codename: "REISS", opLabel: "", classification: "PRIVATE", header: "REISS",
       status: M.mark.dead ? "DONE" : "OPEN",
-      subject: { name: NAME, role: "Ex-army. Ten years behind a rifle.", photo: M.photoCanvas || M.photo || "", note: "They dress alike on purpose. Do not go by the coat." },
+      subject: { name: NAME, role: "Former army. He was a sniper for ten years.", photo: M.photoCanvas || M.photo || "", note: "They dress the same on purpose. Don't go by the coat." },
       identified: M.hand >= 2 || M.phase !== "meet",
       brief: [
-        "He sells what the army taught him. Today it is a list of names.",
-        "He meets the buyer " + whereMeet(M) + ". The buyer brings the money in a grey case.",
-        "The client wants the sale to happen first. NOT before the case changes hands. The man holding the case when it is over is Reiss.",
-        "He knows what glass on him feels like. Do not sit on him.",
+        "He sells things he learned in the army. Today it's a list of names.",
+        "He's meeting the buyer " + whereMeet(M) + ". The buyer's bringing the money in a gray case.",
+        "The client wants the sale to happen first. Do NOT shoot before they trade the case. Whoever has it afterwards is Reiss.",
+        "He can tell when somebody's aiming at him. Don't keep your scope on him.",
       ],
       facts: [
         { k: "POSITION", v: "The roof of " + lotName(M.roofLot) + ". " + up },
-        { k: "RANGE", v: "About " + M.dist + " meters, across the street grid." },
-        { k: "FEE", v: "$" + PAY.toLocaleString("en-US") + ". Short if the case has not moved." },
+        { k: "RANGE", v: "About " + M.dist + " meters, from across the street." },
+        { k: "FEE", v: "$" + PAY.toLocaleString("en-US") + ". You get less if they haven't traded the case yet." },
       ],
       routine: [
-        { label: "The meet", detail: "Two men in dark coats on the pavement, talking. One has the case.", seen: true, now: M.phase === "meet" && M.hand < 2 },
-        { label: "The handoff", detail: "The case goes across. After that he walks, and he does not come back.", seen: true, now: M.phase === "meet" && M.hand >= 1 },
+        { label: "The meet", detail: "Two men in dark coats on the sidewalk, talking. One of them has the case.", seen: true, now: M.phase === "meet" && M.hand < 2 },
+        { label: "The handoff", detail: "They trade the case. Then Reiss walks away, and he's not coming back.", seen: true, now: M.phase === "meet" && M.hand >= 1 },
       ],
-      security: [{ label: "Nobody", detail: "He does not need anybody.", seen: true }],
+      security: [{ label: "Nobody", detail: "He works alone.", seen: true }],
       approaches: [], kit: [],
       notes: notes,
       map: { places: [{ x: rb.ox, z: rb.oz, label: "you" }, { x: M.meet.x, z: M.meet.z, label: "him" }] },
@@ -1133,9 +1133,9 @@
     const map = cached(M, "map", "m", function () { return K.map({ places: [{ x: rb.ox, z: rb.oz, label: "the roof" }, { x: M.meet.x, z: M.meet.z, label: "the meet" }] }, {}); });
     if (map) items.push({ id: "map", canvas: map, w: 0.44, h: 0.44, x: -0.08, y: -0.04, rot: 0.02, pin: "red" });
     const cards = [
-      ["Roof of " + lotName(M.roofLot), "about " + M.dist + " m to him"],
-      ["Two coats, one case", "The one holding it AFTER"],
-      ["Do not sit on him", "He feels glass"],
+      ["Roof of " + lotName(M.roofLot), "about " + M.dist + " m from him"],
+      ["Two men in the same coat", "Shoot the one with the case AFTER"],
+      ["Don't keep your scope on him", "He can tell"],
     ];
     for (let i = 0; i < cards.length; i++) {
       const lines = cards[i];
@@ -1158,10 +1158,10 @@
   CBZ.hitmanJobs.add({
     id: "sawyou", order: 20, from: "Nico",
     call: [
-      { by: "phone", line: "It's Nico. This one is glass work. You on a roof, him on the street." },
-      { by: "phone", line: "He meets a man to sell something. The client wants the sale done first. Then him." },
-      { by: "phone", line: "Two men, same coat. Read the paper before you look at anybody." },
-      { by: "phone", line: "And listen. He did this for a living. Don't stare at him." },
+      { by: "phone", line: "It's Nico. You'll need the rifle for this one. You'll be on a roof and he'll be on the street." },
+      { by: "phone", line: "He's meeting a guy to sell something. The client wants the sale to go through first, and then you shoot him." },
+      { by: "phone", line: "There'll be two men in the same coat. Read the file so you know which one's him." },
+      { by: "phone", line: "One more thing. This guy used to be a sniper, so don't keep your scope on him too long." },
     ],
     when: function () { return LOST_DAY !== today() && canStage(); },
     make: make,

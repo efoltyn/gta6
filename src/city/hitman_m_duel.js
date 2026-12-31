@@ -540,7 +540,7 @@
       return;
     }
     const field = inField(M);
-    if (field && !M.engaged) { M.engaged = true; M.notes.push("Up. He is out there somewhere in that arc."); }
+    if (field && !M.engaged) { M.engaged = true; M.notes.push("Get up. He's out there somewhere."); }
     M.t += dt;
 
     // what he can see of you, when his head is up
@@ -608,7 +608,7 @@
   function found(M) {
     if (M.found) return;
     M.found = true;
-    M.notes.push("Found him. One mat, one flask, a card with my roof on it.");
+    M.notes.push("I found him. He had a mat, a flask, and a card with my roof written on it.");
     // now the city can find him too (the police come once you have gone)
     try { if (M.incId && CBZ.hmFallout && CBZ.hmFallout.holdScene) CBZ.hmFallout.holdScene(M.incId, 0); } catch (e) {}
   }
@@ -751,7 +751,7 @@
     if (q.near && (M.phase === "watch" || M.phase === "settle")) {
       M.up = false; M.phase = "move"; M.t = 0;
       M.hi = (M.hi + 1 + ((Math.random() * (M.hides.length - 1)) | 0)) % M.hides.length;
-      M.notes.push("Close. He is off that corner.");
+      M.notes.push("That was close. He's moved.");
     } else if (M.phase === "watch") { M.up = true; M.upT = 5; }
   }
 
@@ -777,7 +777,7 @@
       if (q.kind === "round") arrive(job, M, q);
       else if (q.kind === "report") { try { if (CBZ.sfx) CBZ.sfx("shoot_sniper", { dist: q.d, force: true, ghost: true, volume: 0.95 }); } catch (e) {} }
       else if (q.kind === "heard") heard(M, q);
-      else if (q.kind === "decoy" && !M.decoyHit) { M.decoyHit = true; M.notes.push("That one was a hat on a stick."); }
+      else if (q.kind === "decoy" && !M.decoyHit) { M.decoyHit = true; M.notes.push("That was a hat on a stick, not him."); }
     }
     // the dummy goes over when it is hit
     if (M.decoy) {
@@ -899,41 +899,41 @@
 
   /* ---------------- PAPER ---------------------------------------------------------------- */
   function sunLine(M) {
-    if (!sunUp()) return "After dark there is no glass to see. Only the flash.";
+    if (!sunUp()) return "It's dark, so you won't see his scope. Look for the muzzle flash.";
     const d = Math.hypot(M.hides[0].x - M.np.x, M.hides[0].z - M.np.z) || 1;
     const s = sunDir();
     const k = (s.x * (M.np.x - M.hides[0].x) + s.z * (M.np.z - M.hides[0].z)) / d;
-    if (k > 0.08) return "The sun is behind you up there. His glass will show. Yours will not.";
-    if (k < -0.08) return "The sun is in your face up there. Your glass shows before his does.";
-    return "The sun is across you both. Nobody's glass shows for long.";
+    if (k > 0.08) return "The sun's behind you up there. You'll see his scope shine, and he won't see yours.";
+    if (k < -0.08) return "The sun's in your face up there. He'll see your scope before you see his.";
+    return "The sun's off to the side. Neither of you will see a scope for long.";
   }
   function file(M) {
     const names = M.arc.map(lotName);
     const fall = Math.round(dropAt(M.range) * 10) / 10;
-    const notes = ["Shoot. Move.", "One of them is not a man."].concat(M.notes.slice(-5));
+    const notes = ["Shoot. Move.", "One of them's a decoy."].concat(M.notes.slice(-5));
     return {
       codename: "THE OTHER RIFLE", opLabel: "", classification: "PRIVATE", header: "THE OTHER RIFLE",
       status: M.found ? "DONE" : "OPEN",
-      subject: { name: "No name", role: "Brought in to find whoever has been doing this work.", photo: "", note: "Nobody has seen his face and kept theirs." },
+      subject: { name: "No name", role: "Somebody hired him to find you.", photo: "", note: "Everybody who's seen his face is dead." },
       identified: M.found ? true : false,
       brief: [
-        "He has been on a roof for two days, waiting for a man with a rifle to come up onto another one. That is you.",
-        "He fires once and moves along his roof before he looks again. He remembers exactly where your last shot came from.",
-        "He keeps a second position dressed to look like the first. It does not move.",
+        "He's been on a roof for two days, waiting for a man with a rifle to show up on another one. That's you.",
+        "He fires once and then moves to another part of his roof. He remembers exactly where your last shot came from.",
+        "He sets up a decoy that looks just like him. It never moves.",
         sunLine(M),
       ],
       facts: [
-        { k: "RANGE", v: "About " + M.range + " meters. At that range the round falls " + fall + " m and takes " + (Math.round(tof(M.range) * 10) / 10) + " s. Put the hair on his hat to hit his chest." },
+        { k: "RANGE", v: "About " + M.range + " meters. At that range the bullet drops " + fall + " m and takes " + (Math.round(tof(M.range) * 10) / 10) + " s. Aim at the top of his hat to hit his chest." },
         { k: "HIS ROOF", v: "One of: " + names.join(", ") + "." },
-        { k: "A ROOF FOR YOU", v: "The roof of " + lotName(M.nest) + ", by the lift. Stay behind the parapet." },
-        { k: "FEE", v: "$" + PAY.toLocaleString("en-US") + ", when I know it is done." },
+        { k: "YOUR ROOF", v: "The roof of " + lotName(M.nest) + ", by the elevator. Stay behind the wall." },
+        { k: "FEE", v: "$" + PAY.toLocaleString("en-US") + ", once I know he's dead." },
       ],
       routine: [
-        { label: "He looks", detail: "Head and rifle over the rim for a few seconds. Then down.", seen: true, now: false },
-        { label: "He shoots", detail: "The round gets there before the sound does.", seen: true, now: false },
-        { label: "He moves", detail: "Another corner of the same roof. Every time.", seen: true, now: false },
+        { label: "He looks", detail: "He looks over the edge for a few seconds and then ducks back down.", seen: true, now: false },
+        { label: "He shoots", detail: "You'll feel it before you hear it.", seen: true, now: false },
+        { label: "He moves", detail: "He moves to a different corner of the same roof every time.", seen: true, now: false },
       ],
-      security: [{ label: "Himself", detail: "One hit is most of you. Two is all of you.", seen: true }],
+      security: [{ label: "Himself", detail: "One hit almost kills you. Two hits will.", seen: true }],
       approaches: [], kit: [],
       notes: notes,
       map: { places: [{ x: M.nest.building.ox, z: M.nest.building.oz, label: "you" }].concat(M.arc.map(function (l) { return { x: l.building.ox, z: l.building.oz, label: "?" }; })) },
@@ -959,9 +959,9 @@
     const map = cached(M, "map", "m", function () { return K.map({ places: places }, {}); });
     if (map) items.push({ id: "map", canvas: map, w: 0.44, h: 0.44, x: -0.08, y: -0.04, rot: 0.02, pin: "red" });
     const cards = [
-      ["About " + M.range + " m", "Aim at the hat. It falls."],
+      ["About " + M.range + " m", "Aim at his hat. The bullet drops."],
       ["He shoots once", "then he moves"],
-      ["Shoot. Move.", "He keeps the place"],
+      ["Shoot. Move.", "He remembers where"],
     ];
     for (let i = 0; i < cards.length; i++) {
       const lines = cards[i];
@@ -984,11 +984,11 @@
   CBZ.hitmanJobs.add({
     id: "duel", order: 60, from: "Nico",
     call: [
-      { by: "phone", line: "Nico. Sit down for this one." },
-      { by: "phone", line: "Somebody paid for a rifle to come to town. He is on a roof, waiting for the man who does my work." },
-      { by: "phone", line: "He put a round through a courier of mine from three blocks. Through a window." },
-      { by: "phone", line: "I don't know which roof. The paper has the ones it could be. Go and take him off it." },
-      { by: "phone", line: "Don't stand where you can be seen. And don't shoot twice from one place." },
+      { by: "phone", line: "It's Nico. This one's bad." },
+      { by: "phone", line: "Somebody hired a sniper to kill you. He's on a roof right now, waiting for you to show up." },
+      { by: "phone", line: "He shot one of my guys through a window from three blocks away." },
+      { by: "phone", line: "I don't know which roof he's on. The file has the ones it could be. Go find him before he finds you." },
+      { by: "phone", line: "Stay out of sight, and don't shoot twice from the same spot." },
     ],
     when: function () { return canStage(); },
     make: make,

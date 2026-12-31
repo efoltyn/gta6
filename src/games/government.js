@@ -631,7 +631,7 @@
     say(h, startable() ? "The rezoning is on the table tonight." : "The council sits again tomorrow.");
   }
   function convene() {
-    if (!startNight()) { say(V.speaker, "There is no quorum tonight."); return; }
+    if (!startNight()) { say(V.speaker, "We don't have enough members here tonight for a vote."); return; }
     knock();
     sayLines(V.speaker, ["The council is in session.", "The Docklands rezoning is before us.", countLine(), NUM[Math.round(NIGHT_SECONDS / 60)] + " minutes, then I call the vote."]);
   }
@@ -733,7 +733,7 @@
     ];
     if (st.scandal) lines.push({ k: "SCANDAL", v: String(Math.round(st.scandal)) });
     paper({ key: "govfiling", org: "City Clerk", title: "DECLARATION OF CANDIDACY", ink: "#1f3a5c", lines: lines,
-      foot: "The name stays on the ballot until it is counted, or until he takes it off.",
+      foot: "This name stays on the ballot unless it's withdrawn.",
       stamp: "ON THE BALLOT" });
   }
   function clerkWithdraw() {
@@ -752,7 +752,7 @@
     }
     const r = CBZ.regimeDeclareDoctrine(gov, { rec: seat });
     if (!r || !r.ok) { say(V.clerk, cap((r && r.reason) || "I can't enter that.")); return; }
-    say(V.clerk, "Entered. It is the law of " + (seat.name || "the seat") + ".");
+    say(V.clerk, "It's passed. It's now law in " + (seat.name || "the seat") + ".");
     paper({ key: "govproclaim", org: "City Clerk", title: "PROCLAMATION", ink: "#5c1f24",
       lines: [{ k: "JURISDICTION", v: seat.name || String(seat.id) }, { k: "PROCLAIMED UNDER", v: r.name, big: true }],
       foot: "Entered in the record by the holder of the seat.", stamp: "ON RECORD" });
@@ -787,7 +787,7 @@
     if (!G.active) { say(m.handle, "The council isn't sitting."); return; }
     if (m.stance === "for") { say(m.handle, m.flippedBy ? "You have my vote." : "I'm for the rezoning."); return; }
     if (G.dirt[m.key]) { say(m.handle, "What do you want?"); return; }
-    sayLines(m.handle, [m.stance === "against" ? "I'm voting no." : "I haven't decided.", "Get me " + m.want.name + ". Then we talk."]);
+    sayLines(m.handle, [m.stance === "against" ? "I'm voting no." : "I haven't decided.", "Get me " + m.want.name + ". Then we'll talk."]);
   }
   function memberAsks(i) {
     const m = function () { return COUNCIL[i]; };
@@ -995,7 +995,7 @@
     // four of seven in their chairs, or there is nobody to call
     let seated = 0; for (let i = 0; i < COUNCIL.length; i++) if (!gone(COUNCIL[i])) seated++;
     if (!instant && seated * 2 <= COUNCIL.length) {
-      sayLines(V.speaker, ["There is no quorum.", "We wait for the members."]);
+      sayLines(V.speaker, ["We don't have enough members here for a vote.", "We wait for the members."]);
       if (trigger === "clock") G.clockLeft = 8;          // he asks again shortly
       return;
     }
@@ -1004,7 +1004,7 @@
     redrawBoard();
     if (instant) { for (let i = 0; i < COUNCIL.length; i++) COUNCIL[i].cast = castOf(COUNCIL[i]); settleVote(true); return; }
     knock();
-    say(V.speaker, trigger === "clock" ? "Time. I will call the roll." : "The question is called.");
+    say(V.speaker, trigger === "clock" ? "Time's up. Let's vote." : "The question is called.");
     let t = 2.0;
     for (let i = 0; i < COUNCIL.length; i++) {
       (function (m, at) {

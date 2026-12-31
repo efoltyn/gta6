@@ -1843,7 +1843,7 @@
       const P = pair(go(0), go(1), take); P.close = function () { P.stop(); post({ do: "drop", to: id }); }; P.buffered = function () { return 0; };
       P.got = function (s) { if (s.charCodeAt(0) === 126) P.quick(s.slice(1)); else P.firm(s); }; return P;
     };
-    const timer = setTimeout(function () { if (!up) sock.close(asHost ? "Bluetooth and Wi-Fi are off." : "They did not answer."); }, 25000);
+    const timer = setTimeout(function () { if (!up) sock.close(asHost ? "Bluetooth and Wi-Fi are off." : "They didn't answer."); }, 25000);
     const live = function () { up = true; clearTimeout(timer); };
     nearFind = null;
     nearEar = function (e) {
@@ -1856,7 +1856,7 @@
       } else if (e.id === him) {
         if (e.on === "open") { live(); mineOut = sock._lines = wrap(him, function (s) { sock._in(s); }); sock.send = mineOut.send; sock._up(); }
         else if (e.on === "msg") { if (mineOut) mineOut.got(e.s); }
-        else if (e.on === "close") { if (up) { done(); sock._down(); } else sock.close("There is no place left."); }
+        else if (e.on === "close") { if (up) { done(); sock._down(); } else sock.close("The room's full."); }
       }
     };
     const mine = nearEar;
@@ -1901,7 +1901,7 @@
       if (asHost) startHost(Peer, 0);
       else startGuest(Peer);
     }).catch(function (e) {
-      sock._fail("The peer-to-peer library did not load (" + e.message + "). Multiplayer needs it; single player is unaffected.");
+      sock._fail("The multiplayer library didn't load (" + e.message + "). You can still play single player.");
     });
 
     /* ---- THE OWNER: a peer under a known id, the relay, and a loopback ---- */
@@ -1944,7 +1944,7 @@
 
     /* ---- A GUEST: one DataConnection to the owner ---- */
     function startGuest(Peer) {
-      if (!code) { sock._fail("That is not a room code — four letters and numbers."); return; }
+      if (!code) { sock._fail("That's not a room code. It should be four letters and numbers."); return; }
       sock.code = code;
       // PeerJS otherwise fetches a broker-assigned ID before opening its socket.
       // Guest IDs never need to be human-readable or survive a reconnect.
@@ -1975,12 +1975,12 @@
           if (old) try { old.destroy(); } catch (e) {}
         }
         c.on("close", finishGuest);
-        c.on("error", function () { if (!opened) sock._fail("The room refused the connection."); });
+        c.on("error", function () { if (!opened) sock._fail("The room wouldn't let you in."); });
       });
       peer.on("error", function (err) {
         const t = err && err.type;
         if (t === "peer-unavailable") {
-          sock._fail("Nobody is holding room " + code + ". The room lives in the owner's tab — if they closed it, the room is gone.");
+          sock._fail("There's no open room " + code + ". If the owner closed their tab, the room's gone.");
           return;
         }
         if (!opened) sock._fail(brokerText(t, err));
@@ -1988,9 +1988,9 @@
     }
 
     function brokerText(t, err) {
-      if (t === "browser-incompatible") return "This browser cannot do peer-to-peer (no WebRTC).";
+      if (t === "browser-incompatible") return "This browser doesn't support multiplayer (no WebRTC).";
       if (t === "network" || t === "server-error" || t === "socket-error" || t === "socket-closed") {
-        return "Could not reach the room service. It needs an internet connection — a room is two browsers finding each other, not a server you run.";
+        return "Couldn't reach the room service. You need an internet connection to play online.";
       }
       if (t === "unavailable-id") return "That room code is already in use.";
       return "Peer-to-peer failed" + (t ? " (" + t + ")" : "") + (err && err.message ? ": " + err.message : ".");

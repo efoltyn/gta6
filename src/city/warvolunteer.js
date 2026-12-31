@@ -79,7 +79,7 @@
     const x = CBZ.warCalled && CBZ.warCalled.sheet ? CBZ.warCalled.sheet(cv, 640, 300) : null; if (!x) return;
     x.fillStyle = "#ece6d6"; x.fillRect(0, 0, 640, 300); x.strokeStyle = "#2b2721"; x.lineWidth = 6; x.strokeRect(10, 10, 620, 280); x.fillStyle = "#1c1915"; x.textAlign = "center";
     x.font = "bold 78px Georgia, serif"; x.fillText("MEN WANTED", 320, 104); x.font = "36px Georgia, serif"; x.fillText("for the front", 320, 154);
-    x.font = "bold 40px Georgia, serif"; x.fillText(money(PAY) + " a battle", 320, 214); x.font = "32px Georgia, serif"; x.fillText("The rifle is yours to keep.", 320, 260);
+    x.font = "bold 40px Georgia, serif"; x.fillText(money(PAY) + " a battle", 320, 214); x.font = "32px Georgia, serif"; x.fillText("You can keep the rifle.", 320, 260);
   }
   function putDesk(at) {
     const A = CBZ.city && CBZ.city.arena; if (!A || !A.root || !THREE || typeof document === "undefined" || !CBZ.cityPostNpc) return;
@@ -106,12 +106,12 @@
   // the second word after the news of the war itself: where one signs. Once a war, a minute into it
   function called(w) {
     if (!w || !W || W.warCall === w.id) return; if (callW !== w.id) { callW = w.id; callT = T; return; } if (T - callT < 60) return; W.warCall = w.id;
-    if (!V && CBZ.cityFeed) CBZ.cityFeed("Men are wanted for the front. They sign by the town hall door, " + money(PAY) + " a battle.", null, { app: "news", from: "City Desk" });
+    if (!V && CBZ.cityFeed) CBZ.cityFeed("The army's looking for volunteers. Sign up at the town hall door, " + money(PAY) + " a battle.", null, { app: "news", from: "City Desk" });
   }
   function table(w, P) {
     if (desk) {
       const d = d2(desk, P); if ((!w || d > 200) && (d > 260 || unseen(desk.x, desk.z, 24))) { dropDesk(); return; }
-      if (w && !V && !desk.called && d < 11 && !gone(desk.p)) { desk.called = true; tell(["We're at war with " + nameOf(foeOf(w)) + ". " + money(PAY) + " a battle, and the rifle is yours."], desk.p); }
+      if (w && !V && !desk.called && d < 11 && !gone(desk.p)) { desk.called = true; tell(["We're at war with " + nameOf(foeOf(w)) + ". " + money(PAY) + " a battle, and you get to keep the rifle."], desk.p); }
       return;
     }
     if (!w || !CBZ.warCalled || !CBZ.warCalled.hall) return; const at = safe(function () { return CBZ.warCalled.hall(-1, P); }, null); if (at && d2(at, P) < 150 && unseen(at.x, at.z, 30)) putDesk(at);
@@ -126,14 +126,14 @@
     const F = FL(); if (!F || !F.placeOf) return null; const holds = digs(w);
     const s = CBZ.frontVisit && CBZ.frontVisit.site ? safe(function () { return CBZ.frontVisit.site(w, home(), holds); }, null) : null; return s || safe(function () { return F.placeOf(w, home(), (holds ? F.HOLD_BACK : F.ATTACK_BACK) + BEHIND); }, null);
   }
-  function where() { const w = war(), q = w && (site || place(w)), P = you(); return q && P ? "They stand " + metres(d2(q, P)) + " from here. It's on your map." : "They are still on the road. It's on your map."; }
+  function where() { const w = war(), q = w && (site || place(w)), P = you(); return q && P ? "They stand " + metres(d2(q, P)) + " from here. It's on your map." : "They're still on the road. It's on your map."; }
   function goThere() { const w = war(), q = w && (site = place(w)); if (q) mark(q, "The front"); }
   function sign(p) {
     const w = war(); if (!w || V) return false;
-    if (stars() > 0) { tell(["Not with the police behind you. Come back alone."], p); return false; }
+    if (stars() > 0) { tell(["Not with the police after you. Come back when you've lost them."], p); return false; }
     const r = CBZ.seedStream ? CBZ.seedStream("volunteer:" + w.id + ":" + (CBZ.worldDay ? CBZ.worldDay() : 0)) : function () { return 0.4; }, n = CBZ.cityMintName ? safe(function () { return CBZ.cityMintName(r, "m"); }, "") : "";
     V = { war: w.id, home: home(), foe: foeOf(w), stage: "road", serg: String(n || "Tom Hale").split(" ").pop(), k: 0, kb: 0, fought: 0, missed: 0, got: 0, n: -1, here: 0, secs: 0, on: false, late: false, t: T };
-    goThere(); tell([CBZ.warLorry && CBZ.warLorry.waits() ? "That's your name on it. The lorry goes when you're on it, or drive yourself." : "That's your name on it. The lorries have left, so you drive yourself.", where() + " Ask for " + sergeant() + "."], p); save(); return true;
+    goThere(); tell([CBZ.warLorry && CBZ.warLorry.waits() ? "Okay, you're signed up. The truck leaves when you get on, or you can drive yourself." : "Okay, you're signed up. The trucks have already left, so you'll have to drive yourself.", where() + " Ask for " + sergeant() + "."], p); save(); return true;
   }
 
   // ---- at the line --------------------------------------------------------------------------------------
@@ -158,10 +158,10 @@
     if (d > 3.6) return;
     V.stage = "line"; V.t = T; stand(p, p.pos.x, p.pos.z, Math.atan2(P.x - p.pos.x, P.z - p.pos.z));
     if (CBZ.cityGiveWeapon) CBZ.cityGiveWeapon("Rifle"); if (CBZ.fpsAddAmmo) CBZ.fpsAddAmmo(ROUNDS, "carbine"); const me = CBZ.player; if (CBZ.cityEquipArmor && !((me._armor || 0) >= 90)) { CBZ.cityEquipArmor("plateCarrier"); CBZ.cityEquipArmor("helmet"); }
-    const s = safe(function () { return FL().status(); }, {}), of = function (mine) { return (s.columns || []).filter(function (c) { return (c.side === home()) === mine && c.men > 0; }); }, them = of(false), us = line(w), L = ["You're the one from the town hall. Here, take it. It's loaded."];
+    const s = safe(function () { return FL().status(); }, {}), of = function (mine) { return (s.columns || []).filter(function (c) { return (c.side === home()) === mine && c.men > 0; }); }, them = of(false), us = line(w), L = ["You're the volunteer, right? Here, take this. It's loaded."];
     let bd = 1e9, n = 0; them.forEach(function (c) { bd = Math.min(bd, d2(c, P)); n += c.men; });
-    if (s.phase === "fight") L.push("They're on us now. " + n + " of them, " + metres(bd) + " down that road."); else if (n) L.push("Nothing yet. " + n + " of them on that road, the nearest " + metres(bd) + " off."); else L.push("Nothing of theirs on that road yet.");
-    L.push("Get behind something with our people and shoot what isn't ours."); tell(L, p); if (us) mark(us, "Our line"); save();
+    if (s.phase === "fight") L.push("They're attacking right now! " + n + " of them, " + metres(bd) + " down that road."); else if (n) L.push("Nothing yet. " + n + " of them on that road, the nearest " + metres(bd) + " off."); else L.push("There's nobody on that road yet.");
+    L.push("Get behind cover with the others, and shoot anybody who isn't one of ours."); tell(L, p); if (us) mark(us, "Our line"); save();
   }
 
   // ---- a battle ------------------------------------------------------------------------------------------
@@ -169,7 +169,7 @@
   function battle(w, P, dt) {
     const C = camp(w); if (!C) return;
     if (C.phase === "fight" && C.spec) {
-      if (V.n !== C.battles || !V.on) { if (V.n !== C.battles) { V.here = V.secs = V.kb = 0; V.late = T - V.t < GRACE && V.stage === "road"; if (!V.late && !(d2(P, C.spec) < 700)) wrote("They're coming down the road now. We need you up here."); } V.n = C.battles; V.on = true; }
+      if (V.n !== C.battles || !V.on) { if (V.n !== C.battles) { V.here = V.secs = V.kb = 0; V.late = T - V.t < GRACE && V.stage === "road"; if (!V.late && !(d2(P, C.spec) < 700)) wrote("They're coming down the road now. We need you up here!"); } V.n = C.battles; V.on = true; }
       V.secs += dt; if (V.stage === "line" && !down && d2(P, C.spec) < LINE_R) V.here += dt; return;
     }
     if (!V.on) return; V.on = false; over(w);
@@ -178,11 +178,11 @@
     const L = (w.log || []).filter(function (l) { return l.kind === "battle"; }), l = L[L.length - 1], won = !!l && l.winner === home(), lost = !!l && !!l.winner && !won;
     if (V.here < Math.min(STOOD, V.secs * PART) || V.here <= 0) {
       if (V.late || down) return; V.missed++;                                                  // (it began while he was still on his way)
-      if (V.missed >= MISSES) { wrote("You signed and you were not there. Your name is off the list."); quit(); } else save(); return;
+      if (V.missed >= MISSES) { wrote("You signed up and didn't show, so I took your name off the list."); quit(); } else save(); return;
     }
     const n = PAY + (won ? WON : 0); V.fought++; V.missed = 0; pay(n); if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(5);
     const F = CBZ.factions; if (F && F.isMember && F.isMember("army") && F.credit) safe(function () { F.credit("army", "orders", 1); });
-    tell([(won ? "They're gone. " : lost ? "We can't hold it. Back up the road. " : "Nobody moved a metre. ") + (V.kb ? (NUM[V.kb] || V.kb) + " of them " + (V.kb === 1 ? "is" : "are") + " yours. " : "") + "That's " + money(n) + ".", "They'll be back. Fill your magazines. Go home if you have to, I'll write when it starts."]);
+    tell([(won ? "They're gone. " : lost ? "We can't hold it! Fall back up the road! " : "We held them. ") + (V.kb ? (NUM[V.kb] || V.kb) + " of them " + (V.kb === 1 ? "is" : "are") + " yours. " : "") + "That's " + money(n) + ".", "They'll be back. Reload while you can. You can go home if you need to, and I'll text you when it starts."]);
     if (CBZ.fpsAddAmmo) CBZ.fpsAddAmmo(MORE, "carbine"); V.kb = 0; save();
   }
   function listen() {
@@ -191,14 +191,14 @@
       if (!e || e.type !== "yours" || !e.data) return;
       const F = CBZ.factions;
       if (e.data.dead && e.data.nation && F?.militaryCountry?.() === e.data.nation) {
-        F.expel("army", "You killed one of your own.");
+        F.expel("army", "You killed one of our own soldiers.");
         return;
       }
       if (!V || V.stage !== "line") return;
       if (e.data.nation === V.foe) { if (e.data.dead) { V.k++; V.kb++; } return; }
       if (e.data.nation !== home()) return;
-      if (e.data.dead) { tell(["That was one of ours. You're done here. Run."]); wrote("Your name is off the list. Do not come back here."); quit(true); }
-      else if (T - shout > 12) { shout = T; tell(["That's one of ours! Watch where you shoot!"]); }
+      if (e.data.dead) { tell(["You just killed one of ours! Get out of here!"]); wrote("You're off the list. Don't come back here."); quit(true); }
+      else if (T - shout > 12) { shout = T; tell(["He's one of ours! Watch where you're shooting!"]); }
     });
   }
 
@@ -207,16 +207,16 @@
   function wounded(P) {
     if (CBZ.player.dead) { if (!down && V.stage === "line" && site && d2(P, site) < UP_R) down = { fought: V.on }; return; }
     if (!down) return; const n = down.fought ? PAY : 0, bill = +(CBZ.game && CBZ.game._lastBill) || 0; down = null; if (n + bill > 0) pay(n + bill);
-    wrote("They carried you out under fire. The army pays the hospital" + (n ? ", and " + money(n) + " for the day" : "") + ". You have done your part."); if (n) V.fought++; news(); quit();
+    wrote("They carried you out under fire. The army paid your hospital bill" + (n ? ", and " + money(n) + " for the day" : "") + ". You've done enough."); if (n) V.fought++; news(); quit();
   }
   function news() {
     if (!V.fought || !CBZ.news || !CBZ.news.push) return; const n = CBZ.game && CBZ.game.playerName || CBZ.player && CBZ.player.name, c = V.fought === 1 ? "one battle" : (NUM[V.fought] || String(V.fought)).toLowerCase() + " battles";
-    safe(function () { CBZ.news.push((n || "A volunteer") + " is back from the " + nameOf(V.foe) + " front", { sub: "He stood in " + c + (V.k > 2 ? " and " + (NUM[V.k] || V.k).toString().toLowerCase() + " of the enemy fell to him" : ""), cat: "WAR", key: "volunteer:" + V.war }); });
+    safe(function () { CBZ.news.push((n || "A volunteer") + " is back from the " + nameOf(V.foe) + " front", { sub: "He stood in " + c + (V.k > 2 ? " and " + (NUM[V.k] || V.k).toString().toLowerCase() + " enemy soldiers were killed by him" : ""), cat: "WAR", key: "volunteer:" + V.war }); });
   }
   function peace(w) {
     if (V.on) { V.on = false; over(w); if (!V) return; }                                          // (the last battle ended the war)
-    if (V.fought) { pay(BACK_HOME); if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(10 * V.fought); wrote((w && w.winner === home() ? "It's over. They laid down their arms." : "It's over. We lost it, but not where you stood.") + " Keep the rifle. " + money(BACK_HOME) + " for coming home."); news(); }
-    else wrote("It's over. Nobody needs you up there any more."); quit(true);
+    if (V.fought) { pay(BACK_HOME); if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(10 * V.fought); wrote((w && w.winner === home() ? "It's over! They surrendered!" : "It's over. We lost the war, but not because of you.") + " You can keep the rifle. " + money(BACK_HOME) + " for coming home."); news(); }
+    else wrote("The war's over. We don't need you up there anymore."); quit(true);
   }
 
   // ---- the book ------------------------------------------------------------------------------------------

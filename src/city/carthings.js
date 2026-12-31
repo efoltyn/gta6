@@ -34,12 +34,12 @@
   const BAG = [["Milk", 1], ["Bread", 1], ["Cereal", 1], ["Apple", 3]];
   const pick = (L, r) => L[Math.min(L.length - 1, Math.floor(r * L.length))];
   const LETTERS = [
-    { mine: 1, t: "Dear Nora, I drove past the lake today. They have painted the boats. I thought you would want to know. I will write again on Thursday." },
+    { mine: 1, t: "Hi Nora, I drove past the lake today and they've painted all the boats. I thought you'd want to know. I'll write again Thursday." },
     { mine: 1, t: "Son, I was wrong about the house, and I was wrong to say it at the table. The spare key is where it always was." },
     { mine: 1, t: "To the telephone company. Please let me keep the number. My wife knew it by heart." },
-    { t: "Dad, the boy asks every Sunday whether you are coming. I tell him the car is old. It is the same car it always was. Come. Ruth" },
-    { t: "Papa, I am sending the money back because I have the job. I have the job! Ines" },
-    { t: "The picture you left with us is ready. There is nothing to pay. We remember her well. Lindqvist, Photographs" },
+    { t: "Dad, he asks me every Sunday if you're coming. I keep telling him your car's too old to make the drive. Please come. Ruth" },
+    { t: "Papa, I'm sending the money back because I got the job. I got the job!!! Ines" },
+    { t: "The photo you left with us is ready. There's no charge. We remember her too. Lindqvist Photography" },
   ];
   function fill(who, s) {
     const b = [], v = [], r = (k) => roll(s, k), put = (L, n, c, x) => L.push(Object.assign({ n: n, c: c || 1 }, x || {}));
@@ -220,7 +220,7 @@
   const SAID = {
     baker: ["They were in the van. They took the bread.", "I was up at two for that."], plumber: ["No. The tools. All of it?", "There's a house with no water, and me with no tools."], thief: ["Nothing's missing.", "There was never anything in there. Understand?"],
     trade: ["Somebody's been in my car.", "My tools. How am I supposed to work today?"], family: ["They took the shopping. The shopping!", "Who steals milk?"], student: ["No. No, no, no.", "I still owe money on that."], cab: ["There goes last night.", "Twelve hours. For nothing."],
-    old: ["They left the car. They took what was in it.", "What would anybody want with that?"], tidy: ["I only left it here one night."], rich: ["Unbelievable.", "One night. I leave it here one night."], dark: ["Nothing's missing.", "I said nothing's missing. Keep walking."], letter: ["They left the car. They took the letter.", "What would anybody want with it?"], posted: ["Somebody took my letter.", "And posted it. She rang me last night."],
+    old: ["They left the car. They took what was in it.", "What would anybody want with that?"], tidy: ["I only left it here one night."], rich: ["Unbelievable.", "One night. I leave it here one night."], dark: ["Nothing's missing.", "I said nothing's missing. Keep walking."], letter: ["They left the car. They took the letter.", "What would anybody want with it?"], posted: ["Somebody took my letter.", "They even mailed it for me. She called me last night!"],
   };
   const PERSON = { baker: { archetype: "worker", job: "baker", age: 55 }, plumber: { archetype: "worker", job: "plumber", age: 44 }, thief: { archetype: "resident", job: "mover", age: 33 }, trade: { archetype: "worker", job: "fitter", age: 41 }, family: { archetype: "resident", job: "parent", age: 36, gender: "f" }, student: { archetype: "resident", job: "student", age: 22 }, old: { archetype: "resident", job: "pensioner", age: 74, gender: "m" }, cab: { archetype: "worker", job: "cab driver", age: 48 }, tidy: { archetype: "resident", job: "clerk", age: 39 }, rich: { archetype: "exec", job: "director", age: 52 } };
   let him = null, look = 0;

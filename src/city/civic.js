@@ -315,11 +315,11 @@
   function canPardon() { return !!(gov() && gov().pardon && holdsSeat()); }
   function signPardon() {
     const G = gov();
-    if (!G || !G.pardon) { note("There is no seat to sign from.", 2); return; }
+    if (!G || !G.pardon) { note("You're not in that office, so you can't sign it.", 2); return; }
     const at = lotAt(civicLots().courthouse);
     let r = null;
     try { r = G.pardon({ at: at }); } catch (e) { r = null; }
-    if (!r || !r.ok) { note(r && r.why ? r.why : "The pardon does not carry.", 2.6); return; }
+    if (!r || !r.ok) { note(r && r.why ? r.why : "You can't pardon that.", 2.6); return; }
     note("Signed. The clerk enters it on the docket.", 2.4, { from: "Clerk of the Court", app: "messages" });
     repaint();
   }
@@ -774,7 +774,7 @@
   function fileForOffice() {
     if (!screened("cityannex")) return;
     const R = run();
-    if (!R || !R.file) { say("The filing window is not open.", 2.4); return; }
+    if (!R || !R.file) { say("You can't file right now.", 2.4); return; }
     const x = pickedOffice();
     if (!x) { say("Nothing is up for election right now.", 2.4); return; }
     let r = null;
@@ -831,7 +831,7 @@
   function platform() {
     const s = st(), side = function (key, L, down, up) {
       const live = livePlatform(), i = stepIdx(L, live ? live[key] : s[key]), go = function (k) { return function () {
-        s[key] = L[k].v; const r = pledgeNow(); note(!r ? "Noted, but there's no race to pledge it to yet." : r.ok === false ? r.why || "That cannot be pledged yet." : "Platform filed: " + L[stepIdx(L, s[key])].s + ".", 2.4);
+        s[key] = L[k].v; const r = pledgeNow(); note(!r ? "Noted, but there's no race to pledge it to yet." : r.ok === false ? r.why || "You can't promise that yet." : "Platform filed: " + L[stepIdx(L, s[key])].s + ".", 2.4);
       }; };
       return function () { return [i > 0 && { id: key + "-down", label: down, fn: go(i - 1) }, i < L.length - 1 && { id: key + "-up", label: up, fn: go(i + 1) }].filter(Boolean); };
     };

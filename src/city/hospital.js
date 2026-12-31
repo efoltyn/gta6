@@ -83,10 +83,10 @@
   function tells(c) { const M = MM(); if (M && M.report && c.me && !c.mask) M.report({ n: c.n, g: c.g, x: c.x, z: c.z, look: c.look, wore: c.wore, rel: c.rel, how: c.how }); }
   function talks(c) {
     const M = MM(); if (!c.me || !M) return;
-    if (c.bought || c.scared) paper(c.n + ", who was " + WAS[c.how] + ", says it was dark and " + he(c) + " saw nobody.");
-    else if (c.gang) paper(c.n + " says " + he(c) + " fell down some stairs. The police do not believe it.");
-    else if (c.mask) paper(c.n + " is awake. Whoever did it had a mask on.");
-    else { tells(c); paper(c.n + " is awake. Police want to talk to somebody in " + (c.wore || "dark clothes") + "."); }
+    if (c.bought || c.scared) paper(c.n + ", who was " + WAS[c.how] + ", who says it was dark and " + he(c) + " saw nobody.");
+    else if (c.gang) paper(c.n + " says " + he(c) + " fell down some stairs, but the police don't believe it.");
+    else if (c.mask) paper(c.n + " is awake, and says the attacker was wearing a mask.");
+    else { tells(c); paper(c.n + " is awake. Police want to talk to a man in " + (c.wore || "dark clothes") + "."); }
   }
 
   /* ---- the ward, while you are there */
@@ -151,7 +151,7 @@
   function act(what) {
     const q = at(); if (!q || q.busy) return false; const c = q.c, p = q.p, up = c.st !== "in";
     if (what === "ask") {
-      const line = !up ? HE(c) + " hasn't opened " + (c.g === "f" ? "her" : "his") + " eyes since they brought " + HIM(c) + " in." : c.st === "talked" ? HE(c) + " has told them what " + he(c) + " knows." : HE(c) + " woke up. The officer comes at five."; if (q.kin && !q.kin.dead) say(q.kin, line, 3.4); else if (CBZ.city && CBZ.city.note) CBZ.city.note(line, 3); return true;
+      const line = !up ? HE(c) + " hasn't opened " + (c.g === "f" ? "her" : "his") + " eyes since they brought " + HIM(c) + " in." : c.st === "talked" ? HE(c) + " has told them what " + he(c) + " knows." : HE(c) + " woke up. The police are coming at five."; if (q.kin && !q.kin.dead) say(q.kin, line, 3.4); else if (CBZ.city && CBZ.city.note) CBZ.city.note(line, 3); return true;
     }
     if (what === "off") {
       if (up || !night()) return false; const w = watched(q); if (w) { say(w, "What are you doing there?", 2.6); accuse(q, "assault"); return true; }
@@ -160,15 +160,15 @@
     if (!up) return false;
     if (what === "flowers") {
       const E = CBZ.cityEcon; if (!E || !E.take || !E.count || !(E.count("Flowers") > 0) || !E.take("Flowers", 1)) return false; const h = hash(c.x, c.z, 0x4d5), once = !c.gift; c.gift = 1;
-      if (!c.me) say(p, "For me? I don't even know you."); else if (!knowsYou(c)) say(p, "From whom? ... Thank you. Nobody else brought any.", 3.2); else { if (once && h < 0.4) c.bought = 1; say(p, c.bought ? "You come here. With flowers. ... It was dark." : "You come here. With flowers.", 3.2); } save(); return true;
+      if (!c.me) say(p, "For me? I don't even know you!"); else if (!knowsYou(c)) say(p, "Who are these from? ... Thank you. Nobody else brought me any.", 3.2); else { if (once && h < 0.4) c.bought = 1; say(p, c.bought ? "You've got some nerve coming here with flowers. ... It was dark. I didn't see anything." : "You've got some nerve coming here with flowers.", 3.2); } save(); return true;
     }
     if (!c.me || c.st === "talked") return false;
     if (what === "money") {
       const C = CBZ.city; if (!C || !C.spend || !C.spend(MONEY)) return false; p.cash = (p.cash | 0) + MONEY; if (CBZ.sfx) CBZ.sfx("coin");
-      if (hash(c.x + 3, c.z, 0x4d6) < 0.75 + (c.gift ? 0.2 : 0) - c.bad * 0.2) { c.bought = 1; say(p, c.gang ? "I never talk anyway." : "It was dark. I didn't see anybody.", 3); } else say(p, "You think I'm worth five hundred?", 3); save(); return true;
+      if (hash(c.x + 3, c.z, 0x4d6) < 0.75 + (c.gift ? 0.2 : 0) - c.bad * 0.2) { c.bought = 1; say(p, c.gang ? "I wasn't going to say anything anyway." : "It was dark. I didn't see anybody.", 3); } else say(p, "You think you can buy me for five hundred dollars?", 3); save(); return true;
     }
     if (what === "word") {
-      const w = watched(q); if (w && w !== q.kin) { shouts(q, "Officer! It's him. He's here."); return true; }
+      const w = watched(q); if (w && w !== q.kin) { shouts(q, "Officer! It's him! He's here!"); return true; }
       const gun = CBZ.cityHasGun && CBZ.cityHasGun() && !g.cityHolstered ? 0.3 : 0; if (0.35 + gun + Math.min(1, (g.respect || 0) / 200) * 0.25 > hash(c.x, c.z + 5, 0x4d7)) { c.scared = 1; say(p, "I fell. I fell down some stairs.", 3); save(); } else shouts(q, "Nurse! Nurse! It's him!"); return true;
     }
     return false;
@@ -203,7 +203,7 @@
       if (q.kin && (h >= 20 || h < 9) && hidden(q.kin.pos)) { gone(q.kin); q.kin = null; }                                       // (visiting hours)
       // he opens his eyes, and there stands the coat he sees when he shuts them
       if (c.st === "in" || c.told || c.bought || c.scared || Math.hypot(q.b.x - P.x, q.b.z - P.z) > 5 || !knowsYou(c) || CBZ.wallBetween && CBZ.wallBetween(q.b.x, q.b.z, P.x, P.z, (q.b.y || 0) + 1.4)) { q.stare = 0; continue; }
-      q.stare = (q.stare || 0) + dt; if (!q.you) { q.you = 1; say(q.p, "You.", 2); } if (q.stare > 11) shouts(q, "It's him! Somebody! It's him!");
+      q.stare = (q.stare || 0) + dt; if (!q.you) { q.you = 1; say(q.p, "You.", 2); } if (q.stare > 11) shouts(q, "It's him! Somebody help! It's him!");
     }
     const k = WARD.cop; if (k && (k.dead || hyp(k.pos, { x: WARD.lot.cx, z: WARD.lot.cz }) > 60)) WARD.cop = null; else if (k && (h >= 18 || h < 9)) officerOut();
   }

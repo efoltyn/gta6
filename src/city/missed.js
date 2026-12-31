@@ -131,12 +131,12 @@
   function when(c) { const n = night() - c.day; return n < 1 ? "today" : n < 2 ? "last night" : n < 3 ? "two days ago" : "three days ago"; }
   function asks(c, k) {
     if (c.found || c.masked) return ["Did you see who did it? It was " + when(c) + ". " + MINE(c).charAt(0).toUpperCase() + MINE(c).slice(1) + ".", (c.how === "ran down" ? "Somebody ran " + HIM(c) + " down here." : "Somebody " + c.how + " " + HIM(c) + " here.") + " Did you see it?", "Were you here " + when(c) + "?"][k % 3];
-    return ["Have you seen " + HIM(c) + "? It's " + MINE(c) + ".", "Please look at it. " + HE(c) + " was here " + when(c) + ".", first(c.n) + ". " + HE(c) + "'s called " + first(c.n) + ". Have you seen " + HIM(c) + "?"][k % 3];
+    return ["Have you seen " + HIM(c) + "? It's " + MINE(c) + ".", "Please take a look. " + HE(c) + " was here " + when(c) + ".", first(c.n) + ". " + HE(c) + "'s called " + first(c.n) + ". Have you seen " + HIM(c) + "?"][k % 3];
   }
-  const NO = ["No. Sorry.", "I don't know the face.", "I wasn't here.", "No. Have you tried the hospital?", "I didn't see anything."];
+  const NO = ["No. Sorry.", "Sorry, I don't recognize them.", "I wasn't here.", "No, sorry. Did you try the hospital?", "I didn't see anything."];
   function told(c) {
-    if (!c.me) return c.by === "police" ? "It was the police. I saw it." : c.by ? "One of the " + c.by.replace(/^the /i, "") + ". Don't say I told you." : "Some man. He ran.";
-    return c.mask ? "A man with a mask on. That's all I saw." : "It was a man in " + (c.wore || "dark clothes") + ". He did it, and he walked off.";
+    if (!c.me) return c.by === "police" ? "It was the police. I saw it happen." : c.by ? "One of the " + c.by.replace(/^the /i, "") + ". Don't tell anybody I told you." : "Some guy. He ran off.";
+    return c.mask ? "Some guy in a mask. That's all I saw." : "It was a man in " + (c.wore || "dark clothes") + ". He did it, and then he just walked away.";
   }
   function say(p, line, secs) { if (p && !p.dead && CBZ.speech && CBZ.speech.say) safe(function () { return CBZ.speech.say(p, line, { secs: secs || Math.max(2.4, line.length * 0.06), ear: 20, force: p === (S && S.p) }); }, 0); if (S) S.log.push((p === S.p ? "" : first(p && p.name) + ": ") + line); }
 
@@ -185,7 +185,7 @@
   function police(c) {
     if (c.st === "police") return; c.st = "police"; c.tell = night(); save();
     // the morning paper has what they have
-    const text = c.me ? "Police want to talk to a man in " + (c.wore || "dark clothes") + " about the death of " + c.n + "." : "Police say they have a name in the death of " + c.n + (c.by && c.by !== "police" ? ": the " + c.by.replace(/^the /i, "") : "") + ".", f = CBZ.cityPhoneNotify || CBZ.phoneNotify;
+    const text = c.me ? "Police want to talk to a man in " + (c.wore || "dark clothes") + " about the death of " + c.n + "." : "Police have a suspect in the death of " + c.n + (c.by && c.by !== "police" ? ": the " + c.by.replace(/^the /i, "") : "") + ".", f = CBZ.cityPhoneNotify || CBZ.phoneNotify;
     if (f) safe(function () { f({ app: "news", from: "Street Desk", text: text }); }, 0);
   }
 
@@ -199,7 +199,7 @@
     if (++S.wait > 3) over(); else phase("rest");
   }
   function quiet() { home(S.c); leave(); }
-  function over() { say(S.p, S.c.knows ? "Thank you. I know enough." : S.c.nights + 1 >= NIGHTS ? "Then nobody saw it." : "I'll come back tomorrow.", 3); home(S.c); leave(); }
+  function over() { say(S.p, S.c.knows ? "Thank you. That's all I needed." : S.c.nights + 1 >= NIGHTS ? "So nobody saw anything." : "I'll come back tomorrow.", 3); home(S.c); leave(); }
 
   function step(dt) {
     const c = S.c, p = S.p, P = CBZ.player, E = CBZ.cityErrand; S.t += dt;
@@ -215,7 +215,7 @@
     if (!P || !P.pos || hyp(P.pos, p.pos) > NEAR + 60) { home(c); drop(); return; }
     if (late() > 5.4 || late() < 0) { over(); return; }
     if (S.ph === "come") { if (hyp(p.pos, c) < 1.6 || S.t > 45) { phase("look"); stand(p); } else if ((S.go -= dt) <= 0) { S.go = 1; E.go(p, c.x, c.z); } return; }
-    if (S.ph === "look") { stand(p); if (S.t > 1.5 && !S.sighed) { S.sighed = true; say(p, c.tore ? "Somebody took his picture down.".replace("his", c.g === "f" ? "her" : "his") : c.found ? "Here. It was here." : first(c.n) + "?", 2.6); if (c.tore) { c.tore = 0; c.post = null; } } if (S.t > 5.5) {
+    if (S.ph === "look") { stand(p); if (S.t > 1.5 && !S.sighed) { S.sighed = true; say(p, c.tore ? "Somebody took his picture down.".replace("his", c.g === "f" ? "her" : "his") : c.found ? "Here. It was right here." : first(c.n) + "?", 2.6); if (c.tore) { c.tore = 0; c.post = null; } } if (S.t > 5.5) {
         // somebody saw it from his window, and there she stands
         const w = c.me && !c.knows && CBZ.cityWindow ? safe(function () { return CBZ.cityWindow.calls(c); }, null) : null; if (w) { S.up = w; phase("up"); } else next(); } return; }
     if (S.ph === "up") { stand(p, S.up.pos); if (S.t > 1.2 && !S.heard) { S.heard = true; safe(function () { return CBZ.speech.say(S.up, told(c), { secs: 4, force: true, ear: 60 }); }, 0); S.log.push(first(S.up.name) + ", from a window: " + told(c)); if (!c.mask) c.knows = 1; else c.masked = 1; save(); } if (S.t > 6) { S.heard = false; next(); } return; }
@@ -235,8 +235,8 @@
       return;
     }
     if (S.ph === "you") {
-      if (hyp(P.pos, p.pos) > 7) { if (!S.said) say(p, "You could have looked at it."); S.said = false; phase("rest"); return; }
-      if (S.t > 11 && !S.said) { say(p, "You could have looked at it."); phase("rest"); }
+      if (hyp(P.pos, p.pos) > 7) { if (!S.said) say(p, "You could've at least looked at it."); S.said = false; phase("rest"); return; }
+      if (S.t > 11 && !S.said) { say(p, "You could've at least looked at it."); phase("rest"); }
       if (S.said && S.t > S.said) { S.said = 0; if (S.then) { const f = S.then; S.then = null; f(); } else phase("rest"); }
     }
   }
@@ -246,19 +246,19 @@
   function reply(line, secs, then) { say(S.p, line, secs); S.said = S.t + (secs || 3); S.then = then || null; }
   function answer(what) {
     if (!S || S.ph !== "you" || S.said) return false; const c = S.c, p = S.p, k = c.rel.k, hard = c.rel.g === "m" && hash(c.x, c.z, 0x5e7) < 0.55;
-    if (what === "what") { if (S.asked) return false; S.asked = true; S.t = 0; say(p, c.found ? "They rang me from the hospital. They had " + HIM(c) + " in a drawer with a number." : HE(c) + " went out " + when(c) + " and said ten minutes.", 3.6); return true; }
+    if (what === "what") { if (S.asked) return false; S.asked = true; S.t = 0; say(p, c.found ? "The hospital called me. They had " + HIM(c) + " in a drawer with a number." : HE(c) + " went out " + when(c) + " and said " + (c.g === "f" ? "she" : "he") + "'d be back in ten minutes.", 3.6); return true; }
     if (what === "never") {
-      if (c.knows && wears(c)) { reply("They told me what he had on. It's what you have on.", 3.4, function () { police(c); c.went = night(); c.nights++; save(); leave(); }); return true; }
-      reply(c.knows ? "No. Of course not." : c.found || c.masked ? "Somebody must have." : "All right. If you see " + HIM(c) + ", tell " + HIM(c) + " to ring home.", 3.2); c.lied = c.me ? 1 : 0; save(); return true;
+      if (c.knows && wears(c)) { reply("They told me what he was wearing. It's what you're wearing.", 3.4, function () { police(c); c.went = night(); c.nights++; save(); leave(); }); return true; }
+      reply(c.knows ? "No. Of course not." : c.found || c.masked ? "Somebody must've seen something." : "Okay. If you see " + HIM(c) + ", tell " + HIM(c) + " to call home.", 3.2); c.lied = c.me ? 1 : 0; save(); return true;
     }
     if (what === "money") {
       const C = CBZ.city; if (!C || !C.spend || !C.spend(MONEY)) return false; p.cash = (p.cash | 0) + MONEY; if (CBZ.sfx) CBZ.sfx("coin"); c.paid = (c.paid | 0) + MONEY;
-      if (c.knows && c.me) reply("Is that what " + first(c.n) + " was worth?", 3.2, quiet); else reply("What is this for? ... Thank you. I'll go home now.", 3.6, quiet); save(); return true;
+      if (c.knows && c.me) reply("Is that what " + first(c.n) + " was worth?", 3.2, quiet); else reply("What's this for? ... Thank you. I'm going to go home now.", 3.6, quiet); save(); return true;
     }
-    if (what === "saw" && !c.me) { reply(c.by ? "The " + c.by.replace(/^the /i, "") + ". Thank you. Nobody else would say it." : "Thank you. Nobody else would say it.", 3.4, function () { c.knows = 1; quiet(); }); return true; }
+    if (what === "saw" && !c.me) { reply(c.by ? "The " + c.by.replace(/^the /i, "") + ". Thank you. Nobody else would tell me." : "Thank you. Nobody else would tell me.", 3.4, function () { c.knows = 1; quiet(); }); return true; }
     if (what === "me" && c.me) {
       S.confessed = true; c.knows = 1; save();
-      reply(hard ? "You." : k === "mother" || k === "father" ? "Why? What did " + (c.g === "f" ? "she" : "he") + " do to you?" : "No. No, no.", 2.8, function () {
+      reply(hard ? "You." : k === "mother" || k === "father" ? "Why? What did " + (c.g === "f" ? "she" : "he") + " ever do to you?" : "No. No, no, no.", 2.8, function () {
         if (hard) { const s = S; S = null; police(c); s.p._missedSeeker = null; s.p.controlled = false; s.p.armed = true; s.p.weapon = "Pistol"; s.p.ammo = 12; if (CBZ.syncActorWeapon) safe(function () { CBZ.syncActorWeapon(s.p); }, 0); s.p.rage = PA(); s.p.state = "fight"; return; }
         police(c); c.went = night(); c.nights++; save(); accuse("murder", p.pos); leave();
       }); return true;
@@ -326,7 +326,7 @@
   let look = 0; function known(dt, P) {
     if ((look += dt) < 1) return; look = 0; if ((g.wanted | 0) > 0 || P.driving) return; const c = CBZ.cityMissed.wants(); if (!c || !wears(c)) return;
     for (const k of CBZ.cityCops || []) { if (!k || k.dead || k.ko > 0 || !k.pos || hyp(k.pos, P.pos) > 13 || Math.abs((k.pos.y || 0) - (P.pos.y || 0)) > 3 || CBZ.wallBetween && CBZ.wallBetween(k.pos.x, k.pos.z, P.pos.x, P.pos.z, (k.pos.y || 0) + 1.5)) continue;
-      safe(function () { return CBZ.speech.say(k, "You there. In " + c.wore + ". Stay where you are.", { secs: 3, force: true }); }, 0); accuse(charge(c), P.pos); cleared(c); return; }
+      safe(function () { return CBZ.speech.say(k, "Hey, you! In " + c.wore + "! Don't move!", { secs: 3, force: true }); }, 0); accuse(charge(c), P.pos); cleared(c); return; }
   }
   function cleared(c) { if (c) { c.cleared = 1; save(); } }
 

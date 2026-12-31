@@ -496,7 +496,7 @@
     const rec = CBZ.polity.get(id);
     const hit = conscriptApprovalHit(rec && rec.govType);
     if (CBZ.approvalShock) CBZ.approvalShock(id, hit);
-    if (CBZ.cityFeed) CBZ.cityFeed("" + nameOf(id) + " conscripts " + batch + " more into the ranks, the streets thin.", "#ffb27a");
+    if (CBZ.cityFeed) CBZ.cityFeed("" + nameOf(id) + " conscripts " + batch + " more people, and the streets are half empty.", "#ffb27a");
   }
   function startConscriptRelease(id) {
     const S = state(), mil = S.mil[id];
@@ -521,7 +521,7 @@
         if (amt > 0) {
           CBZ.corps.debitCash(target.id, amt);
           rec.treasury = (rec.treasury || 0) + amt;
-          if (CBZ.cityFeed) CBZ.cityFeed("" + rec.name + " nationalizes " + target.name + "'s cash reserves, a desperate treasury grab.", "#ff6a5e");
+          if (CBZ.cityFeed) CBZ.cityFeed("" + rec.name + " nationalizes " + target.name + "'s cash reserves to pay for the war.", "#ff6a5e");
         }
       }
     } else {
@@ -538,7 +538,7 @@
       }
       if (CBZ.approvalShock) CBZ.approvalShock(id, CHILD_SOLDIER_APPROVAL);
       headline(rec.name + " conscripts children");
-      if (CBZ.cityFeed) CBZ.cityFeed("" + rec.name + " turns to child conscription, a war crime the world will not forget.", "#ff3b3b");
+      if (CBZ.cityFeed) CBZ.cityFeed("" + rec.name + " starts drafting children, and the whole world condemns it.", "#ff3b3b");
     }
   }
   function checkDesperate(id, war, day) {
@@ -725,9 +725,9 @@
      the country settles his own quarrels (city/statetalk.js): then nothing is brewing here. */
   const QUARREL_FIRST = [24, 36], QUARREL_AGAIN = [40, 64], QUARREL_STEP = 2;      // world days (150 s of play)
   const QUARREL = [
-    [25, function (f) { return f + " turns our lorries back at the border."; }],
-    [25, function (f) { return "Two of our soldiers are dead on the border. " + f + " says they were on its side."; }],
-    [20, function (f) { return f + " calls up its reserve. Its army has left the barracks."; }],
+    [25, function (f) { return f + " turns our trucks back at the border."; }],
+    [25, function (f) { return "Two of our soldiers have been killed at the border. " + f + " says they were on its side of it."; }],
+    [20, function (f) { return f + " calls up its reserves. Its army is on the move."; }],
   ];
   function short(id) { return nameOf(id).replace(/^(?:the )?(?:(?:people's |united )?(?:republic|kingdom|federation|state|emirate|sultanate|commonwealth|union) of )/i, ""); }
   function between(r, q) { return q[0] + Math.round(r * (q[1] - q[0])); }

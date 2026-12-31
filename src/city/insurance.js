@@ -149,7 +149,7 @@
       // WHERE AN NPC'S RANK ALREADY LIVES (§4 writes it, we never store one).
       rankField: "insRank",
       npcTag: { field: "organization", value: ORG },
-      lore: "Writes the cover the city forgets it has until something falls over.",
+      lore: "Sells home and business insurance.",
     });
     orgDeclared = !!d;
     return orgDeclared;
@@ -519,31 +519,31 @@
   // later comes out of. No 53rd transaction.
   CBZ.cityInsure = function (lot, opts) {
     opts = opts || {};
-    if (!on() || !lot || !branch) return { ok: false, why: "No insurer is writing here." };
-    if (lot.demolished) return { ok: false, why: "There is nothing standing to cover." };
-    if (policies.has(lot)) return { ok: false, why: "That address is already covered." };
-    if (!officeCan("quote")) return { ok: false, why: "There is nobody at the counter to write it." };
+    if (!on() || !lot || !branch) return { ok: false, why: "There's no insurance company here." };
+    if (lot.demolished) return { ok: false, why: "There's no building there to insure." };
+    if (policies.has(lot)) return { ok: false, why: "That address is already insured." };
+    if (!officeCan("quote")) return { ok: false, why: "There's nobody at the counter." };
     const value = marketValue(lot);
     if (value >= SMALL_POLICY && !officeCan("bind")) {
-      return { ok: false, why: "Nobody here can bind a policy that size, the underwriter's desk is empty." };
+      return { ok: false, why: "We can't write a policy that big here right now." };
     }
     const price = premiumFor(lot);
     // THE PREMIUM HAS TO LAND SOMEWHERE. With no firm behind the branch there is
     // no till to credit, and take.js would happily debit you into a hole in the
     // world — so the counter simply does not trade.
     const till = firmOfLot(branch.lot) || branch.firm || null;
-    if (!till) return { ok: false, why: "The branch has no underwriter behind it." };
+    if (!till) return { ok: false, why: "Nobody here can approve a policy right now." };
     if (!opts.dryRun) {
-      if (!CBZ.cityTake || !CBZ.cityHolds) return { ok: false, why: "The till is closed." };
+      if (!CBZ.cityTake || !CBZ.cityHolds) return { ok: false, why: "We're closed." };
       const have = CBZ.cityHolds("player", { bank: true });
-      if (!have || have.amount < price) return { ok: false, why: "The premium is " + money(price) + " · you are short." };
+      if (!have || have.amount < price) return { ok: false, why: "The premium is " + money(price) + " · you don't have enough." };
       const res = CBZ.cityTake("player", {
         max: price, bank: true, to: till,
         site: "insurance:premium", reason: "premium",
       });
       // A PARTIAL PAYMENT IS NOT A POLICY. take.js hands back an exact inverse
       // for exactly this: if the pocket could not cover it, put it back.
-      if (res.taken < price) { try { res.refund && res.refund(); } catch (e) {} return { ok: false, why: "The premium is " + money(price) + " · you are short." }; }
+      if (res.taken < price) { try { res.refund && res.refund(); } catch (e) {} return { ok: false, why: "The premium is " + money(price) + " · you don't have enough." }; }
     }
     if (opts.dryRun) return { ok: true, price: price, value: value };
     policies.set(lot, { lot: lot, holder: "player", value: value, at: now() });
@@ -591,7 +591,7 @@
     // A LOSS IS NOT A CLAIM UNTIL SOMEBODY INSPECTS IT. That is the Adjuster's
     // whole rung, and with his desk empty the file simply never opens.
     if (!officeCan("assess")) {
-      if (pol.holder === "player") note("No adjuster available, your claim on " + addrOf(lot) + " cannot be opened.", 3);
+      if (pol.holder === "player") note("There's nobody free to look at your claim on " + addrOf(lot) + " right now.", 3);
       return;
     }
     const cl = {
@@ -618,14 +618,14 @@
     if (cl.state !== "approved" && cl.byPlayer && cl.holder === "player" && officeCan("deny")) {
       if (cl.state !== "denied") {
         cl.state = "denied";
-        note(branch.name + " is disputing " + cl.addr + ". The regional director signed the refusal.", 3.6);
+        note(branch.name + " is disputing " + cl.addr + ". The regional director turned it down.", 3.6);
       }
       return;
     }
     if (!officeCan("settle")) {
       if (cl.state !== "held") {
         cl.state = "held";
-        if (cl.holder === "player") note("Nobody at " + branch.name + " can authorise the cheque right now.", 3);
+        if (cl.holder === "player") note("Nobody at " + branch.name + " can approve the check right now.", 3);
       }
       return;
     }
@@ -645,12 +645,12 @@
       // counter. A gradient you cannot read is not a gradient.
       const able = reserve();
       note(branch.name + " approved " + cl.addr + " — " + money(cl.amount) + " waiting at the branch."
-        + (able < cl.amount ? " Their reserve only covers " + money(able) + "." : ""), 3.8);
+        + (able < cl.amount ? " They've only got enough to pay " + money(able) + "." : ""), 3.8);
       if (CBZ.mission && CBZ.mission.start && CBZ.CONFIG.MISSION_BLOCK !== false) {
         cl.mission = CBZ.mission.start({
           id: "insurance-claim-" + Math.round(cl.lot.cx) + "-" + Math.round(cl.lot.cz),
           title: "Collect on " + cl.addr,
-          brief: branch.name + " has approved the claim. Sign for it at the branch counter.",
+          brief: branch.name + " approved your claim. Go sign for it at the branch.",
           goal: "reach", at: { x: d.x, z: d.z }, radius: 6,
           reward: 0, color: 0x3f9c8a,
           onComplete: function () { payClaim(cl); },
@@ -686,7 +686,7 @@
     paidTotal += cl.paid;
     if (cl.mission && cl.mission.alive && cl.mission.alive()) { try { cl.mission.retire("settled"); } catch (e) {} }
     if (cl.holder === "player") {
-      if (cl.paid <= 0) note(branch.name + " has nothing left in the reserve. The claim is worthless.", 3.4);
+      if (cl.paid <= 0) note(branch.name + " ran out of money, so they can't pay your claim.", 3.4);
       else note("Settled · " + money(cl.paid) + " on " + cl.addr + ".", 3);
     } else if (cl.paid > 0) {
       // the ONE line that makes a player DISCOVER this system exists.
@@ -756,7 +756,7 @@
     if (approved && CBZ.rankCan && CBZ.rankCan(p, ORG, "settle")) {
       return {
         label: "Sign " + money(approved.amount),
-        run: function () { say(p, "Sign here. Sorry for the trouble."); payClaim(approved); },
+        run: function () { say(p, "Sign here, please. I'm sorry about what happened."); payClaim(approved); },
       };
     }
     // 2. the counter sale, and it is gated on the rung that sells.
@@ -771,7 +771,7 @@
               const r = CBZ.cityInsure(lot);
               if (!r.ok) { say(p, r.why); return; }
               if (CBZ.sfx) { try { CBZ.sfx("coin"); } catch (e) {} }
-              say(p, "You're covered. Try not to need it.");
+              say(p, "You're all set.");
               note("Cover written on " + addrOf(lot) + ". " + money(r.value) + " for " + money(r.price) + ".", 3.4);
             },
           };

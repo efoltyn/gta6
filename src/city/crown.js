@@ -421,7 +421,7 @@
       if (CBZ.regimes && CBZ.regimes.transition) CBZ.regimes.transition(rec, "emergencyRule", day, 0);
       else rec.govType = "emergencyRule";
       if (CBZ.city && CBZ.city.big) CBZ.city.big("THE LINE ENDS · " + rec.name.toUpperCase() + " IN CRISIS");
-      if (CBZ.cityFeed) CBZ.cityFeed("" + oldTitle + " " + deadName + " dies without heir · " + rec.name + " descends into crisis.", "#ff6a5e");
+      if (CBZ.cityFeed) CBZ.cityFeed("" + oldTitle + " " + deadName + " dies without an heir · " + rec.name + " is in crisis.", "#ff6a5e");
       return;
     }
 
@@ -489,7 +489,7 @@
     if (house.pretender && house.pretender.active) {
       if (house.legitimacy > RECOVER_T) {
         house.pretender.active = false;
-        if (CBZ.cityFeed) CBZ.cityFeed("" + house.pretender.name + " stands down, the crown holds.", "#8fe08a");
+        if (CBZ.cityFeed) CBZ.cityFeed("" + house.pretender.name + " gives up the claim to the throne.", "#8fe08a");
         if (CBZ.city && CBZ.city.big) CBZ.city.big("THE PRETENDER STANDS DOWN");
       }
       return;   // an already-active pretender doesn't re-declare
@@ -512,7 +512,7 @@
       }
     }
     if (CBZ.city && CBZ.city.big) CBZ.city.big("" + claimant.name.toUpperCase() + " DECLARES FOR THE THRONE");
-    if (CBZ.cityFeed) CBZ.cityFeed("" + claimant.name + " declares against the crown of " + rec.name + ".", "#ff9e6b");
+    if (CBZ.cityFeed) CBZ.cityFeed("" + claimant.name + " claims the throne of " + rec.name + ".", "#ff9e6b");
   }
 
   // ============================================================
@@ -557,7 +557,7 @@
     if (CBZ.relations) { try { CBZ.relations.event(rec.id, target.id, "trade", MARRIAGE_AFFINITY); } catch (e) {} }
     const royalName = nameOf(royalSid);
     if (CBZ.city && CBZ.city.big) CBZ.city.big("A ROYAL WEDDING SEALS AN ALLIANCE");
-    if (CBZ.cityFeed) CBZ.cityFeed("" + royalName + " weds " + nobleName + " of " + target.name + " · an alliance is sealed.", "#ffd1e8");
+    if (CBZ.cityFeed) CBZ.cityFeed("" + royalName + " weds " + nobleName + " of " + target.name + " · the two countries are now allies.", "#ffd1e8");
     return true;
   }
 
@@ -589,7 +589,7 @@
       }
     }
     if (CBZ.city && CBZ.city.big) CBZ.city.big("" + info.name.toUpperCase() + " CROWNS " + (info.gender === "f" ? "HERSELF" : "HIMSELF"));
-    if (CBZ.cityFeed) CBZ.cityFeed("" + info.name + " declares the House of " + dynastyName + " — " + rec.name + " is a monarchy now.", "#ffd76a");
+    if (CBZ.cityFeed) CBZ.cityFeed("" + info.name + " declares the House of " + dynastyName + " — " + rec.name + " is now a monarchy.", "#ffd76a");
     return house;
   }
   function tickDictatorWatch(rec, day, force) {
@@ -687,12 +687,12 @@
     // drift, the relations insults) is selfCrown()'s existing machinery.
     selfCrown: function (countryId) {
       const rec = CBZ.polity && CBZ.polity.get ? CBZ.polity.get(countryId) : null;
-      if (!rec) return { ok: false, why: "No such country." };
-      if (rec.govType === "monarchy") return { ok: false, why: "The crown already sits on a head." };
-      if (rec.govType !== "dictatorship") return { ok: false, why: "Only a dictator crowns himself." };
-      if (!rec.office || !rec.office.holder) return { ok: false, why: "The seat is empty, there is nobody to crown." };
+      if (!rec) return { ok: false, why: "There's no country like that." };
+      if (rec.govType === "monarchy") return { ok: false, why: "There's already a king or queen." };
+      if (rec.govType !== "dictatorship") return { ok: false, why: "Only a dictator can become king." };
+      if (!rec.office || !rec.office.holder) return { ok: false, why: "There's nobody to crown." };
       const h = selfCrown(rec, CBZ.worldDay ? CBZ.worldDay() : 0);
-      return h ? { ok: true, why: "", dynasty: h.dynastyName } : { ok: false, why: "The coronation did not happen." };
+      return h ? { ok: true, why: "", dynasty: h.dynastyName } : { ok: false, why: "The coronation didn't happen." };
     },
     // harness/test hooks only — not part of the public contract.
     _succeed: succeed,

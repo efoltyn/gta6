@@ -90,19 +90,19 @@
     const add = function (k, v, lines) { if (lines.length) out.push({ k: k, v: String(v), lines: lines }); };
 
     for (const b of p.big) {
-      const s = b.f === "nuke" ? "A nuclear bomb fell" + inn(b.at) + "." : b.f === "air" ? "There was an airstrike" + inn(b.at) + "." : b.f === "bomb" ? "A bomb went off" + inn(b.at) + "." : "Shots were fired into a crowd" + inn(b.at) + ".";
-      add("big:" + b.id, b.n, told["big:" + b.id] == null ? [s, cap(people(b.n)) + " died there."].concat(b.w ? [b.w + "."] : []) : ["It is " + num(b.n) + " dead now" + inn(b.at) + "."]);
+      const s = b.f === "nuke" ? "A nuclear bomb was dropped" + inn(b.at) + "." : b.f === "air" ? "There was an airstrike" + inn(b.at) + "." : b.f === "bomb" ? "A bomb went off" + inn(b.at) + "." : "Shots were fired into a crowd" + inn(b.at) + ".";
+      add("big:" + b.id, b.n, told["big:" + b.id] == null ? [s, cap(people(b.n)) + " died there."].concat(b.w ? [b.w + "."] : []) : [cap(people(b.n)) + (b.n === 1 ? " is" : " are") + " dead now" + inn(b.at) + "."]);
     }
 
     // the war
     const PW = CBZ.polwar, me = (CBZ.warroom && CBZ.warroom.nation ? safe(CBZ.warroom.nation, null) : null) || "republic", w = PW && PW.activeWarFor ? safe(function () { return PW.activeWarFor(me); }, null) : null, wc = CBZ.warCalled && CBZ.warCalled.state ? safe(CBZ.warCalled.state, null) : null, today = CBZ.worldDay ? CBZ.worldDay() : 0;
     if (w && !w.ended) {
       const foe = land(w.sides[0] === me ? w.sides[1] : w.sides[0]), k = Math.max(1, today - (w.startedDay | 0) + 1), L = [];
-      if (told.war == null) L.push(foe ? "We are at war with " + foe + "." : "The country is at war.", k === 1 ? "It began today." : "This is day " + num(k) + ".");
-      const d = wc && wc.war === w.id ? wc.total | 0 : 0; if (d > 0) L.push(told.war == null ? cap(num(d)) + " of ours " + (d === 1 ? "has" : "have") + " fallen." : "The front has " + num(d) + " dead of ours now.");
+      if (told.war == null) L.push(foe ? "We're at war with " + foe + "." : "The country's at war.", k === 1 ? "It started today." : "This is day " + num(k) + ".");
+      const d = wc && wc.war === w.id ? wc.total | 0 : 0; if (d > 0) L.push(told.war == null ? cap(num(d)) + " of our soldiers " + (d === 1 ? "has" : "have") + " been killed." : cap(num(d)) + " of our soldiers " + (d === 1 ? "is" : "are") + " dead now.");
       if (d > 0 && told.war == null) for (const q of (wc.called || []).filter(function (x) { return x.state === "dead" && real(x.name || ""); }).slice(-2)) L.push(q.name + ", from " + q.shop + ".");
       add("war", w.id + ":" + (d < 10 ? d : Math.floor(d / 10)), L);
-    } else if (wc && wc.over != null && wc.over === today) add("war", "over", ["The war is over.", (wc.total | 0) > 0 ? cap(people(wc.total | 0)) + " did not come back." : "Everybody comes home."]);
+    } else if (wc && wc.over != null && wc.over === today) add("war", "over", ["The war's over.", (wc.total | 0) > 0 ? cap(people(wc.total | 0)) + " didn't come home." : "Everybody's coming home."]);
 
     // the dead. Whoever is still being looked for is not among them
     const lost = {}; for (const c of C) if (missing(c)) lost[c.n] = 1;
@@ -118,13 +118,13 @@
     } else if (dead > 0) add("dead", dead, ["-"]);
 
     for (const c of C) if (c.st === "police" && n - (c.tell | 0) < OLD && !c.cleared) {
-      if (c.me) add("want:" + c.id, 1, ["The police look for somebody.", "It is about " + c.n + ", who was " + ({ "ran down": "run down", beat: "beaten" }[c.how] || c.how) + ".", c.wore ? "He had on " + c.wore + "." : "Nobody could say what he had on."]);
-      else add("want:" + c.id, 1, ["The police have a name in the death of " + c.n + "."].concat(c.by && c.by !== "police" ? ["The " + c.by.replace(/^the /i, "") + "."] : []));
+      if (c.me) add("want:" + c.id, 1, ["The police are looking for somebody.", "It's about " + c.n + ", who was " + ({ "ran down": "run down", beat: "beaten" }[c.how] || c.how) + ".", c.wore ? "He was wearing " + c.wore + "." : "Nobody could say what he was wearing."]);
+      else add("want:" + c.id, 1, ["The police have a suspect in the death of " + c.n + "."].concat(c.by && c.by !== "police" ? ["The " + c.by.replace(/^the /i, "") + "."] : []));
     }
     for (const c of C) if (c.st === "open" && (c.from == null || c.from > 1e8 || n >= c.from)) {
       const rel = (c.g === "f" ? "Her " : "His ") + c.rel.k, d = n - c.day, out2 = CBZ.cityMissed._comes && safe(function () { return CBZ.cityMissed._comes(c); }, false);
-      if (missing(c)) add("miss:" + c.id, 1, [c.n + " did not come home" + (d < 1 ? "." : d < 2 ? " last night." : "."), "This is what " + his(c) + " " + c.rel.k + " says.", "“" + He(c) + " went out " + (d < 1 ? "today" : d < 2 ? "last night" : num(d) + " days ago") + " and said ten minutes.”"].concat(place(c.x, c.z) ? [He(c) + " was last seen" + inn(place(c.x, c.z)) + "."] : [], out2 ? [rel + " is out there now, asking."] : []));
-      else if (c.found) add("miss:" + c.id, 2, ["Somebody killed " + c.n + ".", rel + " asks who it was."].concat(c.masked || c.mask && c.saw ? ["Whoever did it had a mask on."] : []));
+      if (missing(c)) add("miss:" + c.id, 1, [c.n + " didn't come home" + (d < 1 ? "." : d < 2 ? " last night." : "."), "This is what " + his(c) + " " + c.rel.k + " says.", "“" + He(c) + " went out " + (d < 1 ? "today" : d < 2 ? "last night" : num(d) + " days ago") + " and said " + He(c).toLowerCase() + "'d be back in ten minutes.”"].concat(place(c.x, c.z) ? [He(c) + " was last seen" + inn(place(c.x, c.z)) + "."] : [], out2 ? [rel + " is out there right now looking for " + him(c) + "."] : []));
+      else if (c.found) add("miss:" + c.id, 2, ["Somebody killed " + c.n + ".", rel + " wants to know who did it."].concat(c.masked || c.mask && c.saw ? ["Whoever did it was wearing a mask."] : []));
     }
 
     const H = CBZ.cityHospital && CBZ.cityHospital.list ? safe(CBZ.cityHospital.list, []) : [];
@@ -132,7 +132,7 @@
       const L = told.hosp == null ? [cap(people(H.length)) + (H.length === 1 ? " is" : " are") + " in the hospital tonight."] : [];
       let sig = H.length; const news2 = H.slice().sort(function (a, b) { return b.me - a.me; }).slice(0, 3);
       for (const c of news2) {
-        const s = c.st === "in" ? c.n + " has not woken up." : c.st === "awake" ? c.n + " is awake. The police wait." : c.bought || c.scared ? c.n + " says " + He(c).toLowerCase() + " saw nobody." : c.gang && c.me ? c.n + " says " + He(c).toLowerCase() + " fell down some stairs." : c.mask ? c.n + " only saw a mask." : c.n + " has talked to the police.";
+        const s = c.st === "in" ? c.n + " still hasn't woken up." : c.st === "awake" ? c.n + " is awake, and the police are waiting to talk to " + him(c) + "." : c.bought || c.scared ? c.n + " says " + He(c).toLowerCase() + " saw nobody." : c.gang && c.me ? c.n + " says " + He(c).toLowerCase() + " fell down some stairs." : c.mask ? c.n + " says the guy was wearing a mask." : c.n + " has talked to the police.";
         sig += "|" + c.n + c.st; if (told["hosp:" + c.id] !== c.st) L.push(s);
       }
       add("hosp", sig, L);
@@ -144,22 +144,22 @@
     for (const a of G) { const b = a && a.warWith && (CBZ.cityGangById ? safe(function () { return CBZ.cityGangById(a.warWith.id || a.warWith); }, null) : null); if (!b || !a.name || !b.name || seen[b.id]) continue; seen[a.id] = 1; add("gang:" + a.id + ":" + b.id, 1, ["The " + nm(a.name) + " and the " + nm(b.name) + " are at war."]); }
     return out;
   }
-  function sky() { const w = CBZ.weather; return !w ? "" : (w.snow || 0) > 0.4 && w.raining ? "It is snowing." : w.raining ? ((w.intensity || 0) > 0.6 ? "It is pouring. Stay in." : "It is raining.") : ""; }
+  function sky() { const w = CBZ.weather; return !w ? "" : (w.snow || 0) > 0.4 && w.raining ? "It's snowing." : w.raining ? ((w.intensity || 0) > 0.6 ? "It's pouring out there. Stay home." : "It's raining.") : ""; }
 
   /* ---- the programme: what is told, and in what order */
   let full = -1, last = -1e9, src = null, look = 0, hush = 0, next = 0, block = -1;
   const V = new THREE.Vector3();
-  function clock() { const h = Math.floor(hour()) % 24, k = NUM[h % 12 || 12]; return (hour() % 1 < 0.12 ? "It is " + k + " o'clock." : "It is past " + k + "."); }
+  function clock() { const h = Math.floor(hour()) % 24, k = NUM[h % 12 || 12]; return (hour() % 1 < 0.12 ? "It's " + k + " o'clock." : "It's after " + k + "."); }
   // the next lines, or none: nothing new, and it plays on
   function queue() {
     const h = hour(), b = night() * 4 + (h >= 23 || h < 2 ? 1 : h < 5 ? 2 : h < 6 ? 3 : 0); if (b !== block) { block = b; full = -1; told = {}; }
     const N = news(), fresh = N.filter(function (q) { return told[q.k] !== q.v && q.lines[0] !== "-"; }), out = [], put = function (s, q) { const P = CBZ.speech && CBZ.speech.pieces ? CBZ.speech.pieces(s) : [s]; P.forEach(function (t, i) { out.push({ s: t, q: i === P.length - 1 ? q : null }); }); };
     if (full !== b) {
       put("This is Ghost City Radio."); put(clock());
-      if (!N.length) { put("Nobody died in the city today."); put("Nobody is missing. Nothing happened."); }
+      if (!N.length) { put("Nobody died in the city today."); put("Nobody's missing. It was a quiet day."); }
       else if (!N.some(function (q) { return /^(dead|big|miss)/.test(q.k); })) put("Nobody died in the city today.");
       for (const q of fresh) q.lines.forEach(function (s, i) { put(s, i === q.lines.length - 1 ? q : null); });
-      if (sky()) put(sky()); put(N.length ? "That was the day. We play on." : "We play on until six."); out[out.length - 1].end = b; return out;
+      if (sky()) put(sky()); put(N.length ? "That's the news. Now back to the music." : "We'll be playing music until six."); out[out.length - 1].end = b; return out;
     }
     if (!fresh.length) return out;
     put("This just came in."); for (const q of fresh) q.lines.forEach(function (s, i) { put(s, i === q.lines.length - 1 ? q : null); });
@@ -243,7 +243,7 @@
     I.registerZone({ id: "zone-motel-radio", thumb: "last", kind: "motelradio", prio: 7, driving: false,
       find: function () { const r = onAir() ? roomOf() : null; if (!r) return null; const q = CBZ.cityMotelNight.kit.at(r, SPOT), P = CBZ.player.pos; if (Math.hypot(q.x - P.x, q.z - P.z) > 1.5) return null; Z.x = q.x; Z.z = q.z; Z.y = (r.gy || 0) + 0.65; Z.r = r; return Z; },
       options: [{ id: "motel-radio", slot: "k", label: function () { return word("room"); }, onSelect: function () { turn("room"); } }] });
-    if (I.describe) I.describe("motelradio", function () { return { label: "Radio", note: page().off.room ? "" : "Through the door they hear that somebody is in." }; });
+    if (I.describe) I.describe("motelradio", function () { return { label: "Radio", note: page().off.room ? "" : "They'll hear it through the door and know you're in there." }; });
   });
 
   CBZ.nightRadio = { on: on, tell: tell, news: news, queue: queue, where: where, turn: turn, step: step, _page: page, _v: V,
