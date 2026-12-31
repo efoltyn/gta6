@@ -7,7 +7,7 @@ Base: main `d4f8d9f`. Tool: `tools/gpu-ledger.mjs` (new scene `town`).
 - `build.mjs:991`, `core/batch.js:144`: three-part shorts go four wide.
 - `frontier/dress.js`: `weld` joins every equal corner, not only quads.
 - `core/drawpack.js:1563`, `city/carinstances.js:357`: tables grow by a quarter, not double; the packer's shrink again.
-- `core/heldpack.js:902`: an emptied shape in the queue threw errors in Gang's drive; skipped now.
+- `core/heldpack.js:903`: an emptied shape in the queue threw errors in Gang's drive; skipped now.
 
 **Textures + buffers, MB, before → after** (Chromium/SwiftShader, phone, one paired run each; the drawing buffer, 2.5–16.6, is left out because its size varies by run)
 
@@ -21,13 +21,13 @@ Base: main `d4f8d9f`. Tool: `tools/gpu-ledger.mjs` (new scene `town`).
 | rally | 192.8→166.5 | 5.9→0.9 |
 | drive | 209.0→183.2 | 9.1→0.9 |
 
-A few MB is noise. Nearly all of it is textures; buffers barely moved.
+A few MB is noise. Nearly all of it is textures.
 
 **Proven here**: no page or GL errors in these runs; the card decodes ASTC to the error the encoder claims; a repainted picture returns pixel for pixel; the release build ships the worker.
 
-**Not identical**: ASTC is lossy. Shoes and watches drawn flat differ by rms 1.1–3.3, single pixels by up to 51. I saw no difference by eye. People move, so game frames were only compared by eye.
+**Not identical**: ASTC is lossy. Shoes and watches drawn flat differ by rms 1.1–3.3, single pixels by up to 51. I saw no difference by eye. Game frames were compared by eye only; people move.
 
-**Unproven**: any iPhone or Safari (ASTC, Metal copies, the collector's cost); a hitch from reading a picture back; memory while packing; multiplayer, never run. One old-version Gang drive showed a slab the others lacked; at equal spots old and new match.
+**Unproven**: any iPhone or Safari (ASTC, Metal copies, the collector's cost); a hitch from reading a picture back; memory while packing; multiplayer, never run.
 
 **Left**: ad boards (over the limit), watches in some runs, transparent pictures, packed shapes, PMREM, float road joins, idle situation-room boards.
 
