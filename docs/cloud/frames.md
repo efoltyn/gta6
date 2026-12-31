@@ -1,31 +1,35 @@
 # cloud/frames: script time per frame
 
-**Changed** (branch `cloud/frames`, from `mem/cloud-base`)
-- Walls changed by hand are compared with the grid and only differences filed: `src/systems/physics.js:144`. 145,000 boxes: 6.5 ms, was 26–53. Gang City: 2 full rebuilds, was 12.
-- `CBZ.steps`: a build under way elsewhere is waited for a step at a time: `src/config.js:2131` (crowd walks: 288 ms).
-- Made in pieces: crowd walks (`crowdgpu.js:305`), grips (`actorweapons.js`), car crews (`vehicles.js:2673`), a gang's cars (`gangmansion.js`), shop robbers (`interior_programs.js`), town model (`realtor_office.js:863`), beards under straps (`headwear.js:2666`), portrait programs (`mugshot.js:351`), hair, boxers, motorbikes, course staff, rail clothes, bank upstairs, followers.
-- Repeated work gone: the crowd is cut once a picture (`facial.js`, `pedinstance.js`); a dead-end way is not asked for every frame (`navgrid.js:1354`); list names for a build piece, 0.77 to 0.17 ms (`citystream.js:293`); a dent on a car still folding waits its turn (`crashdeform.js:1275`).
-- Old bug: the first shop robber never came, no shop has clear floor at 4.2 m. Now he steps deeper.
-- `tools/frame-cost.mjs`.
+**In short: the hitches below are cut up or gone. The ordinary frame is not measurably cheaper than main.** Merged with main 90a03da.
 
-**Old against new**, Gang City phone, one run each, side by side, software GL, no throttle, collection taken out, ms p50/p95/max:
+**Frame work** (first two already in main)
+- Unmoved nodes skip the matrix walk: `core/matrixskip.js`, `three.r187.js`. No wrong matrix, both worlds.
+- Routes to houses nobody can enter fail at once: `navgrid.js`. Search about 21 to 1 ms a frame on the street, 12 to 0.5 driving (one pair).
+- Updater loop asks shared things once: `loop.js:133`. Same calls and dt as before over 600 steps.
 
-| scene | old | new |
+**Hitches**
+- Gun templates in pieces: `sidearm.js:97`. Ten guns identical to whole ones; 32–129 ms became steps of 11–36.
+- Gun store displays: same pieces, `gunstore.js:1047`.
+- Drawing, police fire and stowing wait up to 0.35 s for the grip: `actorweapons.js:2505`, `:2514`. After that it is made whole.
+- Parked cars get no unseen crew: `vehicles.js:2729`. Two cars compared: driver identical once wanted; 13–37 ms became 4–5.
+- Cabin hands, engine bays, woken cars: `playercars.js:2045`, `enginebay.js:966`, `impactbus.js:2126`. Bays equal old ones, every stage, on every model found in both.
+- Clothes, crowd people, phones, billboards, airfields: `outfits.js`, `peds.js:3844`, `mob.js:2339`, `carry.js:319`, `streetprops_kit.js:71`, `airside.js:620`.
+- Smoke pictures made early: `gpufx.js:377`. Byte-identical.
+
+**Against main**, phone, software GL, four worlds at once, script ms a frame, two runs each (main; this):
+
+| scene | Gang City | Frontier |
 |---|---|---|
-| shot | 162/215/228 | 143/193/198 |
-| panic | 142/193/240 | 119/157/176 |
-| explosion | 141/209/297 | 144/255/436 |
-| police | 122/165/223 | 121/177/241 |
-| drive | 138/211/571 | 139/244/450 |
-| crash | 122/182/228 | 119/184/222 |
-| building | 121/195/609 | 122/175/683 |
-| death | 123/166/196 | 133/197/229 |
-| respawn | 116/175/325 | 119/160/216 |
+| enter car | 767, 441; 696, 465 | 325, 175; 293, 185 |
+| street | 443, 403; 428, 392 | 238, 120; 244, 358 |
+| police | 411, 345; 391, 324 | 214, 131; 205, 258 |
+| drive | 438, 319; 459, 360 | 208, 187; 194, 236 |
+| explosion | 545, 346; 503, 356 | 212, 185; 198, 200 |
 
-Mostly level: named hitches went, the steady frame is no cheaper. Explosion and death read worse; one run cannot tell why. Collection: 4.0 s in both. List-name, dent and second-robber edits came later; both worlds boot and play a few scenes with them, no errors.
+Runs differ more than builds: no claim either way. Against d4f8d9f, before all of this, two runs were level too. Smoke-first and stow-wait came after the table; both worlds then played six scenes without errors.
 
-**Costliest, ms a frame** (drive): drawing 38, people 18, streaming 11, car looks 4, `pedinstance` 4, collection 4, cars 3, batching 3, viewscope 2, buildings 2.
+**Still seen** (times inflated here): grip or low-ready solve past its wait 150–230, a car's brand face or police livery 80–230, woken car 442, airport dressing 519, hats 60–134, first debris, shader links.
 
-**Unchecked**: 4x throttle; Frontier old against new side by side; multiplayer guest and host; iPhone; looks of what is made in pieces; `headwear-check` unfinished. Run `tools/bump-keys.mjs` after merging: no `?v=` keys were changed.
+**Unproven**: multiplayer guest or host; iPhone; 4x throttle; a whole gun store visit; by eye: hood stages, phones in hand, crowd people, police wait. No test suites run.
 
-**Left**: shader linking, full collections (300–400 ms); a room you are set down in is made at once (`fitout.js:2573`, on purpose); first hood opening 48 ms; a gun drawn before its grip is ready 50–70 ms.
+**After merging**: run `tools/bump-keys.mjs`; no keys were changed here.
