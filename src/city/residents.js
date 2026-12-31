@@ -132,12 +132,13 @@
     if (CBZ.game.mode !== "city") return; if (!work && !hands) { if ((t += dt || 0) > 3) { t = 0; start(); } return; }
     const t0 = performance.now(); do { if (work) next(); else if (hands.next().done) hands = null; } while ((work || hands) && performance.now() - t0 < 1.5);
   }); }
+  const NO_TOWNS = [], lengthOf = function (a) { return Array.isArray(a) ? a.length : 0; };
   function start() {
     const A = CBZ.city && CBZ.city.arena; if (!A) return;
-    const X = A.annex || {}, L = [A.lots, A.homeLots, X.lots, X.homeLots]; let n = 0; for (const a of L) if (Array.isArray(a)) n += a.length;
-    const M = CBZ.metroCities || []; let m = 0; for (const c of M) m += c && c.plan && c.plan.bldgs ? c.plan.bldgs.length : 0;
+    const X = A.annex, len = lengthOf; let n = len(A.lots) + len(A.homeLots); if (X) n += len(X.lots) + len(X.homeLots);
+    const M = CBZ.metroCities || NO_TOWNS; let m = 0; for (let i = 0; i < M.length; i++) { const c = M[i]; m += c && c.plan && c.plan.bldgs ? c.plan.bldgs.length : 0; }
     if (of === A && ln === n && metros === m) return;
-    of = A; ln = n; metros = m; work = { it: write(L, M), T: { HOMES: [], AT: new Map(), IDS: new Map(), WORKS: new Map() } };
+    of = A; ln = n; metros = m; work = { it: write([A.lots, A.homeLots, X && X.lots, X && X.homeLots], M), T: { HOMES: [], AT: new Map(), IDS: new Map(), WORKS: new Map() } };
   }
   function workAt(town, kind, name, x, z, k) { const W = T.WORKS; let a = W.get(town); if (!a) W.set(town, a = []); a.push({ kind: kind, name: name, job: TRADE[kind] || "shop assistant", x: x, z: z, k: k }); }
   function* write(L, M) {

@@ -82,13 +82,14 @@
   function floorY(x, z, y) { try { return CBZ.floorAt ? CBZ.floorAt(x, z, y) : (y || 0); } catch (e) { return y || 0; } }
 
   /* ---- THE PLACE ---------------------------------------------------------- */
+  const BARE = {};
   function rectOf(lot) {
     const b = lot.building || {};
     return { cx: b.ox != null ? b.ox : lot.cx, cz: b.oz != null ? b.oz : lot.cz, hw: (b.w || lot.w || 16) / 2, hd: (b.d || lot.d || 16) / 2 };
   }
   function inLot(lot, x, z, pad) {
-    const r = rectOf(lot);
-    return Math.abs(x - r.cx) <= r.hw + (pad || 0) && Math.abs(z - r.cz) <= r.hd + (pad || 0);
+    const b = lot.building || BARE;      // (rectOf, without making one: every shop is asked)
+    return Math.abs(x - (b.ox != null ? b.ox : lot.cx)) <= (b.w || lot.w || 16) / 2 + (pad || 0) && Math.abs(z - (b.oz != null ? b.oz : lot.cz)) <= (b.d || lot.d || 16) / 2 + (pad || 0);
   }
   // the shop whose building (x, z) is in
   function lotAt(x, z, pad) {
