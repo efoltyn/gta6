@@ -304,7 +304,7 @@
       registerPerson(predSid, { born: day - 70, relation: "predecessor", house: cid, gender: predGender });
     }
 
-    if (CBZ.cityFeed) CBZ.cityFeed("The House of " + dynastyName + " is chronicled in " + rec.name + ".", "#ffd76a");
+    if (CBZ.cityFeed) CBZ.cityFeed("The House of " + dynastyName + " now rules " + rec.name + ".", "#ffd76a");
   }
   function seedAllHouses() {
     if (!CBZ.polity) return;
@@ -420,8 +420,7 @@
       house.legitimacy = 20;
       if (CBZ.regimes && CBZ.regimes.transition) CBZ.regimes.transition(rec, "emergencyRule", day, 0);
       else rec.govType = "emergencyRule";
-      if (CBZ.city && CBZ.city.big) CBZ.city.big("THE LINE ENDS · " + rec.name.toUpperCase() + " IN CRISIS");
-      if (CBZ.cityFeed) CBZ.cityFeed("" + oldTitle + " " + deadName + " dies without an heir · " + rec.name + " is in crisis.", "#ff6a5e");
+      if (CBZ.city && CBZ.city.big) CBZ.city.big("" + oldTitle + " " + deadName + " dies without an heir. Nobody knows who rules " + rec.name + " now.");
       return;
     }
 
@@ -438,10 +437,10 @@
     else { shock = 5; styleLabel = "a smooth, undisputed succession"; }
     house.legitimacy = clampNum(0, 100, (house.legitimacy || 0) + shock);
 
-    if (CBZ.city && CBZ.city.big) CBZ.city.big("THE " + oldTitle.toUpperCase() + " IS DEAD · LONG LIVE " + newTitle.toUpperCase() + " " + heir.name.toUpperCase());
+    if (CBZ.city && CBZ.city.big) CBZ.city.big(oldTitle + " " + deadName + " of " + rec.name + " has died");
     if (CBZ.cityFeed) {
-      let line2 = "" + oldTitle + " " + deadName + " has died · " + newTitle + " " + heir.name + " ascends (" + styleLabel + ").";
-      if (heir.regentName) line2 += " " + heir.regentName + " governs as regent.";
+      let line2 = "" + oldTitle + " " + deadName + " has died. " + newTitle + " " + heir.name + (heir.minor ? ", still a child, takes the throne." : " takes the throne.");
+      if (heir.regentName) line2 += " " + heir.regentName + " will rule until the new monarch is an adult.";
       CBZ.cityFeed(line2, "#ffd76a");
     }
   }
@@ -490,7 +489,7 @@
       if (house.legitimacy > RECOVER_T) {
         house.pretender.active = false;
         if (CBZ.cityFeed) CBZ.cityFeed("" + house.pretender.name + " gives up the claim to the throne.", "#8fe08a");
-        if (CBZ.city && CBZ.city.big) CBZ.city.big("THE PRETENDER STANDS DOWN");
+        if (CBZ.city && CBZ.city.big) CBZ.city.big(house.pretender.name + " gives up the claim to the throne");
       }
       return;   // an already-active pretender doesn't re-declare
     }
@@ -511,8 +510,7 @@
         try { CBZ.relations.event(rec.id, others[i].id, "insult", PRETENDER_REL_HIT); } catch (e) {}
       }
     }
-    if (CBZ.city && CBZ.city.big) CBZ.city.big("" + claimant.name.toUpperCase() + " DECLARES FOR THE THRONE");
-    if (CBZ.cityFeed) CBZ.cityFeed("" + claimant.name + " claims the throne of " + rec.name + ".", "#ff9e6b");
+    if (CBZ.city && CBZ.city.big) CBZ.city.big("" + claimant.name + " claims the throne of " + rec.name + ".");
   }
 
   // ============================================================
@@ -556,8 +554,7 @@
     house.allianceMarriages.push({ royalSid: royalSid, foreignSid: nobleSid, foreignCountryId: target.id, since: day });
     if (CBZ.relations) { try { CBZ.relations.event(rec.id, target.id, "trade", MARRIAGE_AFFINITY); } catch (e) {} }
     const royalName = nameOf(royalSid);
-    if (CBZ.city && CBZ.city.big) CBZ.city.big("A ROYAL WEDDING SEALS AN ALLIANCE");
-    if (CBZ.cityFeed) CBZ.cityFeed("" + royalName + " weds " + nobleName + " of " + target.name + " · the two countries are now allies.", "#ffd1e8");
+    if (CBZ.city && CBZ.city.big) CBZ.city.big("" + royalName + " marries " + nobleName + " of " + target.name + ". The two countries are now allies.");
     return true;
   }
 
@@ -588,8 +585,7 @@
         try { CBZ.relations.event(rec.id, o.id, "insult", 10); } catch (e) {}
       }
     }
-    if (CBZ.city && CBZ.city.big) CBZ.city.big("" + info.name.toUpperCase() + " CROWNS " + (info.gender === "f" ? "HERSELF" : "HIMSELF"));
-    if (CBZ.cityFeed) CBZ.cityFeed("" + info.name + " declares the House of " + dynastyName + " — " + rec.name + " is now a monarchy.", "#ffd76a");
+    if (CBZ.city && CBZ.city.big) CBZ.city.big("" + info.name + " takes the throne of " + rec.name + " as head of the House of " + dynastyName + ".");
     return house;
   }
   function tickDictatorWatch(rec, day, force) {
@@ -623,8 +619,7 @@
     house.anarchyDays = 0;
     house.restoredDay = day;
     if (rec.office) rec.office.holder = claimant.sid;
-    if (CBZ.city && CBZ.city.big) CBZ.city.big("THE THRONE IS RESTORED");
-    if (CBZ.cityFeed) CBZ.cityFeed("" + claimant.name + " restores the House of " + house.dynastyName + " in " + rec.name + ".", "#ffd76a");
+    if (CBZ.city && CBZ.city.big) CBZ.city.big("" + claimant.name + " retakes the throne for the House of " + house.dynastyName + " in " + rec.name + ".");
     return true;
   }
 

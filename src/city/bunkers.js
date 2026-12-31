@@ -478,7 +478,7 @@
           const took = function () {
             if (t.deviceMesh) t.deviceMesh.visible = false;
             if (e && e.add) e.add("Nuclear Device", 1);
-            if (CBZ.city && CBZ.city.big) { try { CBZ.city.big("You are carrying a NUCLEAR DEVICE."); } catch (er) {} }
+            if (CBZ.city && CBZ.city.big) { try { CBZ.city.big("You're carrying a nuclear bomb."); } catch (er) {} }
             if (CBZ.city && CBZ.city.note) {
               // The timer belongs to strategic.js; read it rather than retyping
               // it — this line was still advertising 45 s long after it moved.

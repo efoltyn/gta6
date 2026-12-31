@@ -750,7 +750,7 @@
     // hangs on to the arm at his neck (CBZ.verbs.shield). He walks where you walk.
     holdHostage(ped);
     CBZ.cityRelShift(ped, "intimidated", 1.5);   // grabbed at gunpoint → terror + grudge
-    CBZ.city.big("HOSTAGE TAKEN");
+    CBZ.city.big("You took a hostage.");
     CBZ.cityCrime && CBZ.cityCrime(40, { x: ped.pos.x, z: ped.pos.z, type: "kidnapping" });
     if (CBZ.interactions && CBZ.interactions.refresh) CBZ.interactions.refresh();
   };
@@ -791,12 +791,12 @@
         let r = null;
         try { r = CBZ.cityTake(ped, { frac: 0.6, to: "player", by: "player", site: "social:hostage" }); } catch (e) { r = null; }
         pay = r ? Math.round(r.taken) : 0;
-        if (pay > 0) CBZ.city.big("RANSOM PAID + $" + pay.toLocaleString());
+        if (pay > 0) CBZ.city.big("Ransom paid, $" + pay.toLocaleString());
         else CBZ.city.note((ped.name || "They") + " has nothing on them worth taking.", 2);
       } else {
         if (CBZ.cityTakeLegacy) { try { CBZ.cityTakeLegacy("social:hostage"); } catch (e) {} }
         pay = 200 + ((ped.wealth || 0.3) * 800) | 0;
-        CBZ.city.addCash(pay); CBZ.city.big("RANSOM PAID + $" + pay);
+        CBZ.city.addCash(pay); CBZ.city.big("Ransom paid, $" + pay);
       }
       CBZ.cityRelShift(ped, "extorted", 1.5);          // bled for cash → lasting hatred
       CBZ.cityCrime && CBZ.cityCrime(30, { type: "extortion" });
@@ -1670,7 +1670,7 @@
     ped.target.set(lot.cx, 0, lot.cz); ped.speed = 0;
     CBZ.cityGangProvoke && CBZ.cityGangProvoke(gang.id, 1);
     makeBeacon(lot.cx, lot.cz, 0xff6bd0);
-    CBZ.city.big("" + gang.name + " grabbed your partner!");
+    CBZ.city.big("" + gang.name + " took your partner.");
     CBZ.city.note("Rescue " + ped.name + " from the " + gang.name + " block (pink beacon).", 3);
   }
   function freePartner(ped) {
@@ -1678,7 +1678,7 @@
     ped.mood = 1; ped.opinion = 1;
     CBZ.cityRelShift(ped, "rescued", 1.5);   // saving them is the deepest loyalty there is
     clearBeacon();
-    CBZ.city.big("Rescued " + ped.name + "!");
+    CBZ.city.big("You got " + ped.name + " back.");
     CBZ.city.addRespect(6);
     say(ped, "You came for me.", "#ff8bd0", 2.6);
     // heroics travel: the block hears you saved someone

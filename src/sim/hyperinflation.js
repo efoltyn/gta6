@@ -540,18 +540,17 @@
     const ccy = ccyOf(rec.id, rec);
     const name = rec.name || rec.id;
     const up = stageIndex(newStage) > stageIndex(prevStage);
-    if (!up) { if (CBZ.cityFeed) CBZ.cityFeed("" + name + "'s inflation eases back to " + newStage + ".", "#8fe08a"); return; }
+    if (!up) { if (CBZ.cityFeed) CBZ.cityFeed("" + name + "'s inflation is slowing down.", "#8fe08a"); return; }
     if (newStage === "WARNING") {
-      if (CBZ.cityFeed) CBZ.cityFeed("" + name + "'s inflation crosses into WARNING territory.", "#ffd76a");
+      if (CBZ.cityFeed) CBZ.cityFeed("" + name + "'s prices are rising faster than wages, central bank warns.", "#ffd76a");
       if (ccy && ccy !== "LBD" && CBZ.forex && CBZ.forex.shock) CBZ.forex.shock(ccy, WARN_FX_SHOCK);
       if (CBZ.approvalShock) CBZ.approvalShock(rec.id, WARN_APPROVAL);
     } else if (newStage === "GALLOPING") {
-      if (CBZ.cityFeed) CBZ.cityFeed("" + name + " enters GALLOPING inflation, shelves reprice weekly.", "#ff9e6b");
+      if (CBZ.cityFeed) CBZ.cityFeed("" + name + " stores are raising prices every week.", "#ff9e6b");
       if (ccy && ccy !== "LBD" && CBZ.forex && CBZ.forex.shock) CBZ.forex.shock(ccy, GALLOP_FX_SHOCK);
       if (CBZ.approvalShock) CBZ.approvalShock(rec.id, GALLOP_APPROVAL);
     } else if (newStage === "HYPER") {
-      if (CBZ.city && CBZ.city.big) CBZ.city.big("" + name.toUpperCase() + " HYPERINFLATION");
-      if (CBZ.cityFeed) CBZ.cityFeed("" + name + " · prices reprice DAILY, barter spreads through the markets.", "#ff3b3b");
+      if (CBZ.city && CBZ.city.big) CBZ.city.big("" + name + " prices are changing by the day, and some shops won't take cash.");
       if (ccy && ccy !== "LBD" && CBZ.forex && CBZ.forex.shock) CBZ.forex.shock(ccy, HYPER_FX_SHOCK);
       if (CBZ.approvalShock) CBZ.approvalShock(rec.id, HYPER_APPROVAL);
     }
@@ -583,7 +582,7 @@
       cs._bankRunFeedT = (cs._bankRunFeedT || 0) + 1;
       if (cs._bankRunFeedT >= BANK_RUN_FEED_EVERY) {
         cs._bankRunFeedT = 0;
-        if (CBZ.cityFeed) CBZ.cityFeed("Depositors queue outside " + (rec.name || id) + "'s banks, a run is on.", "#ff6a5e");
+        if (CBZ.cityFeed) CBZ.cityFeed("Customers line up outside " + (rec.name || id) + "'s banks to pull their money out.", "#ff6a5e");
       }
     }
   }
@@ -660,7 +659,7 @@
     cs.endings.push({ type: "redenomination", day: day, k: k, genuine: genuine, paidCost: paidCost });
 
     const name = rec.name || id;
-    if (CBZ.city && CBZ.city.big) CBZ.city.big("" + name.toUpperCase() + " REDENOMINATES. 10^" + k + " ZEROS CUT");
+    if (CBZ.city && CBZ.city.big) CBZ.city.big(name + " prints new money with " + k + " fewer zero" + (k > 1 ? "s" : ""));
     if (CBZ.cityFeed) {
       CBZ.cityFeed("" + name + " knocks " + k + " zero" + (k > 1 ? "s" : "") + " off its currency" +
         (genuine ? " alongside real fiscal tightening, credibility partially restored." : " · nothing else changes underneath it."),
@@ -699,8 +698,7 @@
     if (CBZ.approvalShock) CBZ.approvalShock(id, DOLLAR_APPROVAL_BUMP);
 
     const name = rec.name || id;
-    if (CBZ.city && CBZ.city.big) CBZ.city.big("" + name.toUpperCase() + " ADOPTS THE LIBERTY DOLLAR");
-    if (CBZ.cityFeed) CBZ.cityFeed("" + name + " abandons " + ccy + " and dollarizes, the central bank goes dormant, monetary sovereignty is gone.", "#ffd76a");
+    if (CBZ.city && CBZ.city.big) CBZ.city.big("" + name + " drops the " + ccy + " and switches to the Liberty dollar.");
     return { ok: true, rate: rate };
   }
   function maybeTriggerEnding(id, rec, cs, day) {
@@ -756,7 +754,7 @@
     const day = CBZ.worldDay ? CBZ.worldDay() : 0;
     const name = rec.name || id;
     if (run.defenseScore >= 0) {
-      if (CBZ.cityFeed) CBZ.cityFeed("" + name + "'s defense holds, the speculator eats the loss.", "#8fe08a");
+      if (CBZ.cityFeed) CBZ.cityFeed("" + name + "'s currency holds, and the investor who bet against it loses millions.", "#8fe08a");
     } else {
       const gapFrac = -(SOROS_BREAK_GAP_MIN + rng() * SOROS_BREAK_GAP_RANGE);
       if (CBZ.forex && CBZ.forex.shock) CBZ.forex.shock(run.ccy, gapFrac);
@@ -766,8 +764,7 @@
       creditSidCash(run.sid, run.stake + paid);
       if (CBZ.centralbank && CBZ.centralbank.scarIndependence) CBZ.centralbank.scarIndependence(id, SOROS_INDEP_SCAR);
       if (CBZ.approvalShock) CBZ.approvalShock(id, SOROS_APPROVAL_BREAK);
-      if (CBZ.city && CBZ.city.big) CBZ.city.big("" + name.toUpperCase() + "'S CURRENCY DEFENSE BREAKS");
-      if (CBZ.cityFeed) CBZ.cityFeed("The peg breaks · " + name + "'s currency craters, and the speculator walks away richer.", "#ff6a5e");
+      if (CBZ.city && CBZ.city.big) CBZ.city.big(name + "'s currency crashes, and the investor who bet against it makes a fortune.");
     }
     S.sorosCooldown[id] = day + SOROS_COOLDOWN_DAYS;
     delete S.soros[id];
@@ -790,7 +787,7 @@
     if (distressOf(id) < SOROS_DISTRESS_T) return;
     if (rng() >= SOROS_DAILY_CHANCE) return;
     const run = openSorosRun(id, ccy);
-    if (run && CBZ.cityFeed) CBZ.cityFeed("A speculator opens a short against " + (rec.name || id) + "'s currency as it defends a losing peg.", "#ffb27a");
+    if (run && CBZ.cityFeed) CBZ.cityFeed("An investor is betting big against " + (rec.name || id) + "'s currency.", "#ffb27a");
   }
 
   // ============================================================
@@ -830,9 +827,9 @@
         CBZ.currency.walletTake(ccy, Math.min(credited, have));
       } else g.cash = Math.max(0, (g.cash || 0) - credited);
       bumpHeat(COUNTERFEIT_BUST_HEAT);
-      if (CBZ.cityFeed) CBZ.cityFeed("The plates get made, counterfeit bills seized, heat's up.", "#ff6a5e");
+      if (CBZ.cityFeed) CBZ.cityFeed("Police find a counterfeiting press and seize the fake bills.", "#ff6a5e");
     } else if (CBZ.cityFeed) {
-      CBZ.cityFeed("Fresh " + ccy + " off an underworld press lands in your pocket, discounted and dirty.", "#ffd166");
+      CBZ.cityFeed("Fresh " + ccy + " in fake bills, and it only cost you half.", "#ffd166");
     }
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     return { ok: true, face: face, credited: credited, busted: busted, ccy: ccy };

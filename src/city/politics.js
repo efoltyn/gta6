@@ -89,8 +89,8 @@
   const GROUPS = {
     com: { name: "Communists", adj: "communist", share: 0.04 },
     soc: { name: "Socialists", adj: "socialist", share: 0.14 },
-    dem: { name: "Democrats", adj: "democrat", share: 0.30 },
-    rep: { name: "Republicans", adj: "republican", share: 0.30 },
+    dem: { name: "Democrats", adj: "Democratic", share: 0.30 },
+    rep: { name: "Republicans", adj: "Republican", share: 0.30 },
     ana: { name: "Anarchists", adj: "anarchist", share: 0.03 },
     nazi: { name: "Neo-Nazis", adj: "neo-Nazi", share: 0.02 },
     nat: { name: "Nationalists", adj: "nationalist", share: 0.12 },
@@ -1428,7 +1428,7 @@
     INST_IDS.forEach(function (k) { if (instLoyalty(k) < lv) { lv = instLoyalty(k); low = k; } });
     if (low) return words[low];
     const A = angriest();
-    if (A && A.anger >= 70) return "The " + A.name.toLowerCase() + " are out protesting, sir.";
+    if (A && A.anger >= 70) return "The " + A.name + " are out protesting, sir.";
     const b = s.bills.list.filter(function (x) { return x.state === "desk"; })[0];
     if (b) return "The " + b.name.replace(/ Act$/, "") + " bill is on your desk, sir.";
     if (wantsImpeachment()) return "People in Congress are talking about impeaching you, sir.";

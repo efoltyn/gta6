@@ -166,16 +166,16 @@
     if (to === 1) say(1, "unrest", "Protests grow in " + capitalName(rec), { sub: "Approval at " + ap + "%" });
     else if (to === 2) {
       const L = leaderFor(rec.id);
-      say(2, "movement", L.name + " leads a " + (L.adj ? L.adj + " " : "") + "movement against the President", { sub: "Rallies planned in " + capitalName(rec) });
+      say(2, "movement", L.name + (/^[aeiou]/i.test(L.adj || "") ? " leads an " : " leads a ") + (L.adj ? L.adj + " " : "") + "movement against the President", { sub: "Rallies planned in " + capitalName(rec) });
     } else if (to === 3) {
       const gn = generalName();
       say(3, "army", "Generals meet without the President", { sub: gn ? gn + " was seen there" : "The army is uneasy", breaking: true });
     }
   }
-  function announceDown(from) {
-    if (from === 3) say(2, "army-calm", "The army stands behind the government");
-    else if (from === 2) say(1, "movement-fades", "The opposition movement loses steam");
-    else if (from === 1) say(0, "calm", "The streets are quiet again");
+  function announceDown(from, rec) {
+    if (from === 3) say(2, "army-calm", "Generals say they support the President");
+    else if (from === 2) say(1, "movement-fades", "Fewer people are turning up to opposition rallies");
+    else if (from === 1 && !(CBZ.removal && CBZ.removal.on())) say(0, "calm", "Protests die down in " + capitalName(rec));
   }
 
   function evaluate(rec, d) {
@@ -187,7 +187,7 @@
     if (st >= 2 && n.army >= UP.army) st = 3;
     const was = s.stage;
     if (st > was) for (let k = was + 1; k <= st; k++) announceUp(k, rec);
-    else if (st < was && was <= 3) announceDown(was);
+    else if (st < was && was <= 3) announceDown(was, rec);
     s.stage = Math.max(st, s.coupDay != null ? 4 : 0);
     // THE TROOPS MOVE: one day's warning
     if (st < 2) s.leader = null;                 // a new movement brings its own face

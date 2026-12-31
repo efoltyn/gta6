@@ -496,7 +496,7 @@
     const rec = CBZ.polity.get(id);
     const hit = conscriptApprovalHit(rec && rec.govType);
     if (CBZ.approvalShock) CBZ.approvalShock(id, hit);
-    if (CBZ.cityFeed) CBZ.cityFeed("" + nameOf(id) + " conscripts " + batch + " more people, and the streets are half empty.", "#ffb27a");
+    if (CBZ.cityFeed) CBZ.cityFeed("" + nameOf(id) + " drafts " + batch + " more people for the war.", "#ffb27a");
   }
   function startConscriptRelease(id) {
     const S = state(), mil = S.mil[id];
@@ -521,7 +521,7 @@
         if (amt > 0) {
           CBZ.corps.debitCash(target.id, amt);
           rec.treasury = (rec.treasury || 0) + amt;
-          if (CBZ.cityFeed) CBZ.cityFeed("" + rec.name + " nationalizes " + target.name + "'s cash reserves to pay for the war.", "#ff6a5e");
+          if (CBZ.cityFeed) CBZ.cityFeed("" + rec.name + " takes " + target.name + "'s cash to pay for the war.", "#ff6a5e");
         }
       }
     } else {
@@ -538,7 +538,7 @@
       }
       if (CBZ.approvalShock) CBZ.approvalShock(id, CHILD_SOLDIER_APPROVAL);
       headline(rec.name + " conscripts children");
-      if (CBZ.cityFeed) CBZ.cityFeed("" + rec.name + " starts drafting children, and the whole world condemns it.", "#ff3b3b");
+      if (CBZ.cityFeed) CBZ.cityFeed("" + rec.name + " is drafting children for the war.", "#ff3b3b");
     }
   }
   function checkDesperate(id, war, day) {

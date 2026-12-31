@@ -86,7 +86,8 @@
     const you = CBZ.city && CBZ.city.playerActor, cop = !!o.cop;
     // a man with a gun who came for him: at his own gate, on a stage, in an alley
     if (!cop && o.armed && ped.rage && (ped.rage === you || ped.rage === CBZ.player) && !ped._protUnit && !ped._stateStaff && ped.organization !== "state") return false;
-    const p = CBZ.player && CBZ.player.pos || ped.pos; BODIES.push({ x: ped.pos.x, z: ped.pos.z, sx: p.x, sz: p.z, cop: cop, told: false }); if (BODIES.length > 80) BODIES.shift();
+    const p = CBZ.player && CBZ.player.pos || ped.pos; if (BODIES.some(function (b) { return b.ped === ped; })) return true;      // (the shot and the report of it both come by here)
+    BODIES.push({ ped: ped, x: ped.pos.x, z: ped.pos.z, sx: p.x, sz: p.z, cop: cop, told: false }); if (BODIES.length > 80) BODIES.shift();
     return true;
   }
   // somebody rang it in, or an officer saw it: whoever lies there is known now, and only once
@@ -172,14 +173,14 @@
       if (!v.pass) { close("House votes down impeachment, " + v.no + " to " + v.yes, "The President stays in office"); text(chief() || "The White House", v.no + " to " + v.yes + ". It's over, " + sir() + ". Please, let's have a quiet week."); return false; }
       news("House impeaches the President, " + v.yes + " to " + v.no, "The Senate opens the trial " + inWords(GAP.senate));
       const s = tally(false), keep = 100 - s.yes;
-      call("chief", "house", v.yes + " to " + v.no + ", " + sir() + ". You've been impeached. It goes to the Senate now, and they need sixty-seven votes to remove you. The whip has you at " + keep + " who'll stay with you, and you need thirty-four. If you'd rather not sit through it, there's a letter you can sign.",
-        { label: "Fight it", reply: keep < 16 ? "Then I'll fight it with you. I want you to know what it looks like, though." : s.pass ? "Then we have a few hours to find " + num(34 - keep) + " senator" + (34 - keep === 1 ? "" : "s") + ". I'll get you a list." : "Then let's make sure those " + keep + " stay where they are.", run: function () {} },
+      call("chief", "house", v.yes + " to " + v.no + ", " + sir() + ". You've been impeached. It goes to the Senate now, and they need sixty-seven votes to remove you. The whip has you at " + num(keep) + " who'll stay with you, and you need thirty-four. If you'd rather not sit through it, there's a letter you can sign.",
+        { label: "Fight it", reply: keep < 16 ? "Then I'll fight it with you. I want you to know what it looks like, though." : s.pass ? "Then we have a few hours to find " + num(34 - keep) + " senator" + (34 - keep === 1 ? "" : "s") + ". I'll get you a list." : "Then let's make sure those " + num(keep) + " stay where they are.", run: function () {} },
         { label: "Resign", reply: "I'm sorry, " + sir() + ". I'll bring the letter in and call the Vice President.", run: function () { out("resigned"); } },
         "I tried you after the House vote. The Senate has it now.");
     },
     senate: function (T) {
       const s = tally(false), keep = 100 - s.yes; news("Senate opens trial of the President", "It takes 67 of 100 votes to remove a president", false);
-      text(safe(function () { return O().whip(); }, null) || "The party whip", keep < 16 ? "I count " + keep + " with you, and you need 34. I'm not going to tell you that's close. Have you talked to a lawyer?" : keep >= 34 ? "I count " + keep + " with you. You need 34. That's enough if nobody gets scared, and they scare easily. Keep calling them." : "I count " + keep + " with you, and you need 34. A call from you is worth ten of mine. Get some of them in the room if you can.");
+      text(safe(function () { return O().whip(); }, null) || "The party whip", keep < 16 ? "I count " + num(keep) + " with you, and you need 34. I'm not going to tell you that's close. Have you talked to a lawyer?" : keep >= 34 ? "I count " + num(keep) + " with you. You need 34. That's enough if nobody gets scared, and they scare easily. Keep calling them." : "I count " + num(keep) + " with you, and you need 34. A call from you is worth ten of mine. Get some of them in the room if you can.");
     },
     count: function (T) {
       const l = loyal("vp"), v = vpName();

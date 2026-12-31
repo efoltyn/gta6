@@ -390,7 +390,7 @@
     // owning EVERY zone wins the city for the player
     if (owned >= zones.length && zones.length > 0) {
       won = true;
-      if (CBZ.city) { CBZ.city.big(inTowns() ? "EVERY TOWN IS YOURS" : "YOU OWN THE CITY"); CBZ.city.note(inTowns() ? "From the mill to the harbour they pay one man now. Nobody has done that before." : "Every corner in the city pays one man now. Nobody has done that before.", 5, { from: "City Desk", app: "news" }); }
+      if (CBZ.city) { CBZ.city.big(inTowns() ? "You run every town." : "You run the whole city."); CBZ.city.note(inTowns() ? "From the mill to the harbour they pay one man now. Nobody has done that before." : "Every corner in the city pays one man now. Nobody has done that before.", 5, { from: "City Desk", app: "news" }); }
       // no jingle here (no-jingle rule); cityWin owns the real victory payoff/fanfare.
       if (CBZ.cityWin) CBZ.cityWin("takeover");
     }
@@ -879,7 +879,7 @@
       for (const l of z.lots) { const d = Math.hypot(l.cx - P.pos.x, l.cz - P.pos.z); if (d < bd) { bd = d; lot = l; } }
       if (lot) CBZ.cityPlayerGangClaimTurf(lot.cx, lot.cz);
     }
-    CBZ.city && CBZ.city.big("BOUGHT " + z.name);
+    CBZ.city && CBZ.city.big("You bought " + z.name);
     CBZ.city && CBZ.city.addRespect(10);
     recomputeZones(false);
     return true;

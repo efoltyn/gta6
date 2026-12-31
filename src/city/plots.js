@@ -427,7 +427,7 @@
       }
       pd.count = 3.0; pd.beep = 0;
       evacuate(b);
-      big("STAND CLEAR");
+      big("Stand back.");
     }
     pd.count -= dt;
     pd.beep -= dt;

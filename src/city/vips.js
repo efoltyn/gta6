@@ -1036,7 +1036,7 @@
     if (sid && R.hook) { try { R.hook(sid, { kind: "endorsement", note: "the senator's public backing" }); } catch (e) {} }
     if (R.momentumGain) { try { R.momentumGain(4, "a senator's endorsement"); } catch (e) {} }
     if (CBZ.citySay) CBZ.citySay(p, "Fine. I'll say your name out loud. Once.", "#8fe08a", 2.6);
-    if (CBZ.cityFeed) CBZ.cityFeed("A sitting senator put their name behind your campaign.", "#8fe08a");
+    if (CBZ.cityFeed) CBZ.cityFeed("A senator just endorsed your campaign.", "#8fe08a");
     return true;
   }
 

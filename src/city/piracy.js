@@ -27,7 +27,7 @@
    And the ransom was this, in full (social.js:717-721):
 
        const pay = 200 + ((ped.wealth || 0.3) * 800) | 0;
-       CBZ.city.addCash(pay); CBZ.city.big("RANSOM PAID + $" + pay);
+       CBZ.city.addCash(pay); CBZ.city.big("Ransom paid, $" + pay);
 
    Up to a thousand dollars, out of thin air, the instant you let go. No payer.
    No family. No delay. No number that anyone agreed to. It does not matter

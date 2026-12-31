@@ -881,20 +881,20 @@
     const who = m.kind === "riot" || m.stage === "breach" ? "Rioters" : m.support ? "Supporters" : "Protesters";
     switch (phase) {
       case "grow": if (m.quiet || !(m.total > m.first)) return null; return { h: many(m) + (m.support ? " rally" : " protest") + at_(m) };
-      case "form": return m.quiet ? null : m.total > m.size ? { h: (m.support ? "Supporters" : "Protesters") + " gather" + at_(m) } : { h: many(m) + (m.support ? " rally" : " protest") + at_(m), holler: [{ kind: "citizen", text: m.support ? "Never seen so many flags in one place." : "We're not going anywhere." }] };
-      case "march": return { h: many(m) + " march" + (m.place ? " on " + m.place : ""), holler: [{ kind: "citizen", text: "The whole street is moving. " + (m.slogans[0] ? m.slogans[0].charAt(0) + m.slogans[0].slice(1).toLowerCase() + "." : "") }] };
-      case "confront": return { h: who + " face a police line" + at_(m), breaking: m.size >= 200 };
-      case "gas": return m._gasSaid ? null : (m._gasSaid = true, { h: "Police fire tear gas" + at_(m), holler: [{ kind: "citizen", text: "Gas. Can't breathe. Get back." }] });
-      case "facing": return { h: "Two crowds face each other" + at_(m), breaking: false };
-      case "clash": return { h: "Protesters and the President's supporters go for each other" + at_(m), breaking: true, holler: [{ kind: "citizen", text: "They're just hitting each other. Everybody. Everywhere." }] };
-      case "apart": return { h: "Police get between the two crowds" + at_(m) };
-      case "routed": return { h: (m.support ? "The President's supporters are" : "The protesters are") + " driven off the street" + at_(m) + (extra && extra.down > 12 ? ". Dozens hurt" : ""), breaking: true };
-      case "breach": return { h: who + " break through police lines" + at_(m), breaking: true, holler: [{ kind: "press", text: "Police lines have broken" + at_(m) + "." }, { kind: "citizen", text: "They're through. They're actually through." }] };
-      case "door": return { h: who + " force their way into " + (m.place || "the building"), breaking: true, holler: [{ kind: "citizen", text: "They're inside. Somebody do something." }] };
-      case "disperse": return extra && extra.flee && !m.fleeFrom ? { h: "The crowd is cleared" + at_(m) } : null;
-      case "scatter": return { h: "Shots" + at_(m) + ". People run", breaking: m.size >= 200, holler: [{ kind: "citizen", text: "They're shooting! Get back! Get back!" }] };
-      case "return": return { h: "The crowd comes back" + at_(m) + ", angrier", holler: [{ kind: "citizen", text: "We're not going home. Not now." }] };
-      case "stampede": return { h: "Gunfire sends the crowd running" + at_(m), breaking: m.size >= 200, holler: [{ kind: "citizen", text: "Everybody ran. People went down in the crush." }] };
+      case "form": return m.quiet ? null : m.total > m.size ? { h: (m.support ? "Supporters" : "Protesters") + " gather" + at_(m) } : { h: many(m) + (m.support ? " rally" : " protest") + at_(m), holler: [{ kind: "citizen", text: m.support ? "I've never seen so many flags in one place." : "We're not going anywhere." }] };
+      case "march": return { h: many(m) + " march" + (m.place ? " on " + m.place : ""), holler: [{ kind: "citizen", text: "The whole street's marching. " + (m.slogans[0] ? m.slogans[0].charAt(0) + m.slogans[0].slice(1).toLowerCase() + "." : "") }] };
+      case "confront": return { h: who + " face off with police" + at_(m), breaking: m.size >= 200 };
+      case "gas": return m._gasSaid ? null : (m._gasSaid = true, { h: "Police fire tear gas" + at_(m), holler: [{ kind: "citizen", text: "They're using tear gas. I can't breathe." }] });
+      case "facing": return { h: "Rival crowds face off" + at_(m), breaking: false };
+      case "clash": return { h: "Protesters and the President's supporters fight" + at_(m), breaking: true, holler: [{ kind: "citizen", text: "Everybody's just hitting each other now. This is crazy." }] };
+      case "apart": return { h: "Police separate rival crowds" + at_(m) };
+      case "routed": return { h: (m.support ? "The President's supporters are" : "Protesters are") + " driven back" + at_(m) + (extra && extra.down > 12 ? ", dozens hurt" : ""), breaking: true };
+      case "breach": return { h: who + " break through police lines" + at_(m), breaking: true, holler: [{ kind: "press", text: "Police lines have broken" + at_(m) + "." }, { kind: "citizen", text: "They just broke right through the police. Oh my God." }] };
+      case "door": return { h: who + " force their way into " + (m.place || "the building"), breaking: true, holler: [{ kind: "citizen", text: "They're inside the building! Where are the police?" }] };
+      case "disperse": return extra && extra.flee && !m.fleeFrom ? { h: "Police clear the crowd" + at_(m) } : null;
+      case "scatter": return { h: "People run as shots are fired" + at_(m), breaking: m.size >= 200, holler: [{ kind: "citizen", text: "They're shooting at us!" }] };
+      case "return": return { h: "Protesters return" + (m.place ? " to " + m.place : ""), holler: [{ kind: "citizen", text: "After that? No, I'm not going home." }] };
+      case "stampede": return { h: "Gunfire sends the crowd running" + at_(m), breaking: m.size >= 200, holler: [{ kind: "citizen", text: "Everybody started running and people were getting trampled." }] };
       default: return null;
     }
   }
@@ -2952,10 +2952,17 @@
                       has theirs on himself. */
   const SEE_R = 16, HIM_MEN = { desktop: 12, tablet: 10, phone: 8 }[DEVICE] || 9;
   const ITSHIM = ["That's him!", "It's the President!", "He's right here!", "Look who came out!"];
-  const YELL = ["You did this to us!", "Resign!", "Shame on you!", "Get out of office!", "How do you sleep?", "You lied to us!", "Look at me when I'm talking to you!", "Go home and stay there!"];
-  const ATHIM = ["Get him!", "He's not walking away from this!", "This is for all of us!", "Hold him!"];
-  const LOVE = ["Mr. President! Over here!", "We're with you!", "Don't let them get to you!", "Four more years!"];
-  const SHIELD = ["Get away from him!", "Back off!", "Leave him alone!", "Stand round him!"];
+  const YELL = ["Resign!", "You lied to us!", "I voted for you!", "You work for us!", "You should be ashamed of yourself!", "Come on, say something!", "Don't you turn your back on us!", "You promised!",
+    "Are you even listening?", "You can't hide in there forever!", "We're not leaving!", "Step down!", "Look at all these people!", "What are you gonna do about it?", "You don't even care!", "My sister lost her job because of you!",
+    "Hey! I'm talking to you!", "Who's paying you?", "You make me sick!", "Get out of our house!", "I took the day off work for this!", "Four years of this? No way!", "Answer us!", "Coward!"];
+  // (he has killed somebody, and they know it: city/removal.js)
+  const BLOOD = ["Murderer!", "You killed them! We all saw it!", "They didn't do anything to you!", "Why aren't you in jail?", "They had families!", "You're going to prison!", "I've got you on video!", "You think you're above the law?",
+    "You shot people! What's wrong with you?", "Say you're sorry! Say it!", "How are you still President?", "There were kids out here!", "What did they ever do to you?", "Arrest the President!", "You're not getting away with this!", "Resign!"];
+  // one of them, and none that has just been shouted
+  function shout(H, W, r) { const O = H.old || (H.old = []); let k = (r * W.length) | 0; for (let n = 0; n < W.length && O.indexOf(W[k]) >= 0; n++) k = (k + 1) % W.length; O.push(W[k]); if (O.length > Math.min(12, W.length - 1)) O.splice(0, O.length - Math.min(12, W.length - 1)); return W[k]; }
+  const ATHIM = ["Get him!", "Don't let him leave!", "Not so tough now, are you?", "Hold him!"];
+  const LOVE = ["Mr. President! Over here!", "We're with you!", "Don't let them get to you!", "Four more years!", "I drove six hours to see you!", "Can I get a picture?", "My dad's your biggest fan!", "Don't listen to them!", "Oh my God, hi!", "Keep going! You're doing great!", "We love you!", "Can you sign my hat?"];
+  const SHIELD = ["Get away from him!", "Back off!", "Leave him alone!", "Get in front of him!", "Hey, don't touch him!", "Get your hands off him!", "Give him some room!"];
   function heIs() { try { const h = CBZ.gov && CBZ.gov.holds ? CBZ.gov.holds() : null; return !!(h && h.kind === "country"); } catch (e) { return false; } }
   let himT = 0;
   function tickHim(dt) {
@@ -2997,7 +3004,7 @@
       }
       if (m.t > H.sayT) {
         const c = L[(h01(stepN, L.length, 132) * Math.min(8, L.length)) | 0], q = c && (rigPed(c.i) || null);
-        if (q) { const W = H.known ? YELL : ITSHIM; H.known = true; say(q, W[(h01(c.i, stepN, 133) * W.length) | 0], "#ffd6c8", 1.9); H.sayT = m.t + 0.9 + h01(stepN, 2, 134) * 1.3 * (1 - m.anger); }
+        if (q) { const T = CBZ.removal && CBZ.removal.state && CBZ.removal.state(), W = !H.known ? ITSHIM : T && (T.dead | 0) + (T.cops | 0) > 0 ? BLOOD : YELL; H.known = true; say(q, shout(H, W, h01(c.i, stepN, 133)), "#ffd6c8", 1.9); H.sayT = m.t + 2 + h01(stepN, 2, 134) * 3.5 * (1 - 0.5 * m.anger); }
       }
       // a gun in his hand is another matter (gunOut): only the ones who have stopped caring
       const heat = Math.max(H.heat, m.anger - 0.35), men = Math.round((armed ? 0.3 : 1) * (wall ? 0.55 : 1) * (1 + heat * 1.6 * HIM_MEN));
@@ -3049,7 +3056,7 @@
       }
       if (m.t > H.sayT && L.length) {
         const q = rigPed(L[(h01(stepN, L.length, 135) * Math.min(6, L.length)) | 0].i), W = foes ? SHIELD : LOVE;
-        if (q) { say(q, W[(h01(stepN, 3, 136) * W.length) | 0], "#d8ecff", 1.9); H.sayT = m.t + 2 + h01(stepN, 4, 137) * 2; }
+        if (q) { say(q, shout(H, W, h01(stepN, 3, 136)), "#d8ecff", 1.9); H.sayT = m.t + 2.4 + h01(stepN, 4, 137) * 3; }
       }
     }
   }

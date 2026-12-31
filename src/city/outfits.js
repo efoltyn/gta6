@@ -1661,8 +1661,8 @@
     if (!opts.silent && CBZ.city) {
       const CLUB = (CBZ.CITY && CBZ.CITY.CLUB_DRIP) || 30, VIP = (CBZ.CITY && CBZ.CITY.VIP_DRIP) || 70;
       // (what a uniform does is shown by the people who see it, not told here)
-      if (before < CLUB && after >= CLUB && CBZ.city.big) CBZ.city.big("" + rec.name + " · cloth like this opens velvet ropes.");
-      else if (before < VIP && after >= VIP && CBZ.city.big) CBZ.city.big("✦ " + rec.name + " · dressed like money; the elite lounge waves you up.");
+      if (before < CLUB && after >= CLUB && CBZ.city.big) CBZ.city.big("" + rec.name + ". They'll let you into the club in that.");
+      else if (before < VIP && after >= VIP && CBZ.city.big) CBZ.city.big(rec.name + ". That'll get you into the VIP lounge.");
       else CBZ.city.note("Now wearing " + rec.name + ".", 1.8);
     }
     if (CBZ.cityLook) { CBZ.cityLook().outfit = rec.name; }          // legacy style read stays true

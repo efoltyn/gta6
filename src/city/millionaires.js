@@ -388,7 +388,7 @@
     if (!rec._milliAnnounced) {
       rec._milliAnnounced = true;
       const title = (p._milliTitle) || rec.title || "Tycoon";
-      big("" + title + " " + (rec.name || "") + " has been killed, their fortune is up for grabs, and a new face fills the rich list.");
+      big("" + title + " " + (rec.name || "") + " has been killed");
     }
   }
   // death callback for kind 'tycoon' — registered so the identity still flips
@@ -399,7 +399,7 @@
     CBZ.cityIdentities.onDeathRegister("tycoon", function (rec) {
       if (rec._milliAnnounced) return;
       rec._milliAnnounced = true;
-      big("" + (rec.title || "Tycoon") + " " + (rec.name || "") + " has been killed, their fortune is up for grabs, and a new face fills the rich list.");
+      big("" + (rec.title || "Tycoon") + " " + (rec.name || "") + " has been killed");
     });
   }
 
@@ -702,7 +702,7 @@
     if (CBZ.cityAddFlex) CBZ.cityAddFlex(2);
     else g.cityFlexBonus = (g.cityFlexBonus || 0) + 2;
     g.cityMilliGala = (g.cityMilliGala || 0) + 1;
-    big("You headline the Charity Gala · " + money(amt) + " donated. The city's elite raise a glass to you.");
+    big("You donated " + money(amt) + " at the charity gala.");
     note("+" + resp + " respect · the philanthropist's flex sticks.", 2.8);
     if (CBZ.sfx) CBZ.sfx("coin");
     if (CBZ.shake) CBZ.shake(0.2);
@@ -721,7 +721,7 @@
     const nw = netWorth();
     if (nw >= BILLION) {
       M.crowned = true; g.cityBillionaire = true;
-      big("BILLIONAIRE. The whole city knows your name now, you're not rich, you OWN this place.");
+      big("You're a billionaire.");
       note("There's nothing left to prove with money. Buy the marquee. Run the skyline.", 3.4);
       if (CBZ.sfx) CBZ.sfx("coin"); if (CBZ.shake) CBZ.shake(0.4);
     } else if (!M.billionaireNoted && nw >= BILLION * 0.5) {

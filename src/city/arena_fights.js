@@ -1960,7 +1960,7 @@ function recordWin(opp,box,ko,war,purse){
   c.fame+=(30+opp.fame*0.28)*(ko?1.3:1)*(title?1.35:1)*room;
   if(title){
     if(box){ if(c.beltBox){c.defenses++;} else {c.beltBox=true;c.defenses=0;note("NEW "+(box?"BOXING":"MMA")+" CHAMPION OF IRONJAW!",6,{urgent:true});} }
-    else { if(c.beltMMA){c.defenses++;} else {c.beltMMA=true;c.defenses=0;note("NEW MMA CHAMPION OF IRONJAW!",6,{urgent:true});} }
+    else { if(c.beltMMA){c.defenses++;} else {c.beltMMA=true;c.defenses=0;note("New MMA champion at Ironjaw",6,{urgent:true});} }
   }
   if(CBZ.city&&CBZ.city.addCash)CBZ.city.addCash(purse);
   if(CBZ.city&&CBZ.city.addRespect)CBZ.city.addRespect(title?12:6);

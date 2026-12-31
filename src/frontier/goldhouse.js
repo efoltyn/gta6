@@ -189,9 +189,6 @@ const it=build(i,L);if(C.inPieces)L.job=C.inPieces((function*(){for(const v of i
   // the broker knows of one he has not been able to forget
   G.tip=()=>{const b=book2();if(!b.met||(b.done|0)<1)return[];if(b.tip!=null){return[];}const cost=5000;return[{id:"gun-gold",label:"Something bigger",run(){let best=1,v=1e9;for(const s of G.sites)if(s&&s.i&&s.i!==16&&!mine(s.i)){const d=D(s,F.gunrun.YARD);if(d<v){v=d;best=s.i;}}
     return{ok:false,pending:true,why:"A few years back I sold a vault door to some people out in the hills. Twenty tons. Nobody buys a door like that unless there's gold behind it. Give me five thousand and I'll tell you where it went.",choices:[{id:"gun-gn",label:"Reject",run:()=>({ok:true,line:"Suit yourself. The offer's good if you change your mind."})},{id:"gun-gy",label:"Pay $5,000",run(){if((g.cash|0)<cost)return{ok:false,why:"I need the five thousand up front."};if(C.city.spend?!C.city.spend(cost):false)return{ok:false,why:"I need the five thousand up front."};if(!C.city.spend)g.cash-=cost;b.tip=best;if(F.save)F.save();const s=G.sites[best];if(C.phoneApps&&C.phoneApps.gps)safe(()=>C.phoneApps.gps(s.rx,s.rz,"Gold vault"));return{ok:true,line:"It's off the road near "+Q().short(best)+", I put it on your map. Expect guards. Anything you get out of there I'll buy at eight cents on the dollar, up to three million a day."};}}]};}}];};
-  // the President gets the yearly count on the desk, like any other paper (president_office.js). Nobody texts about it
-  function told(){const O=C.presidentOffice;if(row(0).w||!mine(0)||!O||!O.offer)return;const n=bars(0),id=safe(()=>O.offer({id:"gold:count",via:"folder",topic:"treasury",who:{name:"The Treasury Secretary",role:"aide"},expires:1e9,info:true,
-    line:"This is the yearly count of the gold reserve.",memo:{dept:"Department of the Treasury",subject:"Gold reserve, yearly count",body:[n.toLocaleString("en-US")+" bars, worth about $"+round(n*BAR/1e9)+" billion.","Held in the vault outside "+Q().short(0)+". Two keys, guards day and night.","Nothing missing."],rec:"For your information."},yes:{label:"File it"},no:{label:"File it"}}),null);if(id){row(0).w=1;save();}}
 
   if(C.groundMaskProvide)C.groundMaskProvide(()=>G.live&&G.live.ready&&!G.live.dead?G.live.holes:null);
   let acc=0,slow=0,world=null;
@@ -200,6 +197,6 @@ const it=build(i,L);if(C.inPieces)L.job=C.inPieces((function*(){for(const v of i
     const L=G.live;if(L){doors(L,min(dt||0,.1));if(L.hot&&C.gunMount)for(const r of L.rigs){const m=r.mount;if(!m||m.dead||!ok(m.gunner)||m.you)continue;if(!P().dead&&!L.under(me())&&D(r.car.pos,me())<120)C.gunMount.serve(m,you(),dt,{range:115});else C.gunMount.trigger(m,false);}}
     if((acc+=min(dt||0,.1))<.2)return;const t=acc;acc=0;if(L)safe(()=>guard(L,t));if((slow-=t)>0)return;slow=1;const p=me();if(L&&L.out&&D(L.s,p)>230)settle(L);
     let b=null,bd=290;for(const s of G.sites)if(s&&s.world===A){const d=D(s,p)-(L&&L.s===s?60:0);if(d<bd){bd=d;b=s;}}
-    if(L&&(L.s!==b||L.stale&&!L.under(p)&&D(L.s,p)>60))drop(L);if(b&&!G.live)begin(b.i);if(G.live)safe(()=>people(G.live));if(((told.n=(told.n|0)+1)%7)===0)safe(told);});
+    if(L&&(L.s!==b||L.stale&&!L.under(p)&&D(L.s,p)>60))drop(L);if(b&&!G.live)begin(b.i);if(G.live)safe(()=>people(G.live));});
   Object.assign(G,{bars,blocks,own,stolen,take,alarm:()=>G.live&&alarm(G.live),open(what){const L=G.live;if(!L)return false;if(what==="vault")L.swing=1;else L.door=true;return true;},BAR,WORTH:W.worth,dims:{RL,GR,HS,HE,HW,GW,FY},drop:()=>G.live&&drop(G.live),begin});
 })(window.CBZ);

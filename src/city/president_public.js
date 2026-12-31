@@ -882,7 +882,7 @@
   }
   function balconyPlace() {
     const s = site(); if (!s) return null;
-    return { name: "The White House balcony", x: s.cx, y: B.group ? B.deckY : 3.35, z: s.cz - 17 + 1.65, stage: "balcony" };
+    return { name: "the White House balcony", x: s.cx, y: B.group ? B.deckY : 3.35, z: s.cz - 17 + 1.65, stage: "balcony" };
   }
   function homePoint() {
     const s = site(); if (!s) return null;
@@ -3794,7 +3794,7 @@
   /* THE CHIEF OF STAFF BRINGS IT TO HIM, once a crowd, when it turns ugly: with
      what would send them home and what would hold them. In the office he walks
      in with it; elsewhere on the grounds it is the telephone. */
-  function people(n) { return n >= 20000 ? "tens of thousands of people" : n >= 2000 ? Math.round(n / 1000) + " thousand people" : n >= 200 ? "hundreds of people" : "people"; }
+  function people(n) { return n >= 20000 ? "tens of thousands of people" : n >= 2000 ? "about " + Math.round(n / 1000) + ",000 people" : n >= 200 ? "hundreds of people" : "people"; }
   function threeOf() {
     const S = CBZ.presidentStaff, give = { id: "give", label: undoOf(PROT.why || whyNow()).label, run: function () { giveIn(false); } }, out = { id: "out", label: "Go out", run: goOut };
     return [out, S && S.vpTask && !pz(function () { return S.vacant("vp"); }) ? { id: "vp", label: "Send VP", run: sendVp } : null, give].filter(Boolean);
@@ -3808,7 +3808,7 @@
     const R = PROT.why || whyNow(), a = O.audit ? pz(function () { return O.audit(); }) : null, who = S && S.person ? pz(function () { return S.person("chief"); }) : null;
     /* THREE THINGS HE CAN DO, and each costs him something: his own face at the racks, his deputy's (the country sees who did
        not come out), or what they came for, which somebody else wanted. More men is the captain's to ask for. */
-    const turned = ms.mood === "angry" || ms.mood === "furious", line = "Sir, there are " + people(ms.size) + " at the gate over " + (R ? R.what : "you") + (turned ? ", and it's getting ugly." : ".") + (heavy() > 0.3 ? " Nobody's talked to them." : "") + " Somebody needs to.";
+    const turned = ms.mood === "angry" || ms.mood === "furious", line = "Sir, there are " + people(ms.size) + " at the gate protesting " + (R && R.what !== "you" ? R.what : "against you") + (turned ? ", and it's getting ugly." : ".") + (heavy() > 0.3 ? " Nobody's talked to them." : "") + " Somebody needs to.";
     const L3 = threeOf(), give = L3[L3.length - 1], out = L3[0];
     pz(function () {
       O.offer({ id: "crowd:" + Math.floor(PROT.startT * 1000), topic: "crowd", kind: "security", via: a && a.inOffice ? "aide" : "phone", urgent: true, expires: 90, who: { name: (who && who.name) || "Chief of Staff", role: "chief" },
@@ -4000,7 +4000,7 @@
     gateResponse(ms, dt);
     for (const n of [1500, 20000]) if (ms.size >= n && ms.total > n && !PROT.told["n" + n] && ms.total !== ms.size) {
       PROT.told["n" + n] = true;
-      news(n === 1500 ? "Thousands of people are outside the White House protesting " + what + "." : "Tens of thousands of people are now protesting outside the White House.");
+      news(n === 1500 ? "Thousands protest outside the White House" + (what === "you" ? "" : " over " + what) : "Tens of thousands protest outside the White House");
     }
     if (ms.stage === "rally" || ms.stage === "confront") {
       if (ms.mood === "angry" || ms.mood === "furious") {

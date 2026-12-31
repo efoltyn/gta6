@@ -583,7 +583,7 @@
     _dirty = true;
     sfx("coin");
     const st = stored();
-    big("STORED " + money(amt));
+    big(money(amt) + " stored");
     note("Freeport racks: " + st.bags + "/" + st.cap + " bags · " + money(st.value) +
       (st.stained ? " (" + money(st.stained) + " stained)" : ""), 2.8);
     persist();
@@ -596,7 +596,7 @@
     L.push({ a: amt, dyed: !!dyed });
     S().deposits++;
     sfx("coin");
-    big("IN THE SAFE · " + money(amt));
+    big(money(amt) + " in the safe");
     note(h.name + ": " + L.length + "/" + HOME_CAP + " bags · " + money(valueOf(L)), 2.6);
     persist();
     buildHomeVisual(h);
@@ -640,7 +640,7 @@
     _dirty = true;
     sfx("coin");
     const st = stored();
-    big("UNLOADED " + moved + " BAGS · " + money(value));
+    big(moved + " bags unloaded, " + money(value));
     note("Freeport racks: " + st.bags + "/" + st.cap + " · " + money(st.value) +
       (held ? " (" + held + " out of the hold)" : ""), 3.0);
     persist();
@@ -680,7 +680,7 @@
     g.cityBank = (g.cityBank || 0) + net;
     s.banked += net; s.stainedSunk += fee;
     sfx("coin");
-    big("WIRED " + money(net) + " TO YOUR ACCOUNT");
+    big(money(net) + " transferred to your account");
     note(fee > 0 ? ("A fence took " + money(fee) + " to wash the stained notes.")
                  : "Clean money, clean transfer, the racks are empty.", 2.8);
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
@@ -700,7 +700,7 @@
     g.cityBank = (g.cityBank || 0) + net;
     S().banked += net; S().stainedSunk += fee;
     sfx("coin");
-    big("DEPOSITED " + money(net));
+    big(money(net) + " deposited");
     note(fee > 0 ? ("A fence took " + money(fee) + " to wash the stained notes. " + money(net) + " banked.")
                  : (money(net) + " deposited into your bank account."), 2.8);
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
@@ -724,7 +724,7 @@
     if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(net); else g.cash = (g.cash || 0) + net;
     S().banked += net; S().stainedSunk += fee;
     sfx("coin");
-    big("CASHED OUT " + money(net));
+    big(money(net) + " withdrawn");
     note(fee > 0 ? ("Fence took " + money(fee) + " on stained notes. " + money(net) + " added to your wallet.")
                  : (money(net) + " moved into your wallet."), 2.8);
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
@@ -769,7 +769,7 @@
     if (!moved) return 0;
     S().deposits += moved;
     sfx("coin");
-    big("BROUGHT UP " + moved + (moved === 1 ? " BAG · " : " BAGS · ") + money(val));
+    big(moved + (moved === 1 ? " bag" : " bags") + " brought up, " + money(val));
     note(h.name + " safe: " + L.length + "/" + HOME_CAP + " bags · " + money(valueOf(L)) + " — press [E] to deposit.", 3.0);
     persist();
     buildHomeVisual(h);
@@ -823,7 +823,7 @@
       s.escrow = PRICE;
     }
     grantOwnership();
-    big("THE FREEPORT IS YOURS");
+    big("The freeport is yours.");
     note("Bonded yard, dock, racks and the strip. Drive the money here, bags on the rack are money in hand.", 4.2);
     sfx("coin");
     if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(120);

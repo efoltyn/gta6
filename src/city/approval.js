@@ -404,12 +404,12 @@
     if (rec.approval < FEED_LOW) {
       if (!flags.low) {
         flags.low = true; flags.high = false;
-        if (CBZ.cityFeed) CBZ.cityFeed("" + holderNameOf(rec) + " approval collapsing", "#ff6a5e");
+        if (CBZ.cityFeed) CBZ.cityFeed("" + holderNameOf(rec) + "'s poll numbers are collapsing", "#ff6a5e");
       }
     } else if (rec.approval > FEED_HIGH) {
       if (!flags.high) {
         flags.high = true; flags.low = false;
-        if (CBZ.cityFeed) CBZ.cityFeed("" + holderNameOf(rec) + " riding high", "#8fe08a");
+        if (CBZ.cityFeed) CBZ.cityFeed("" + holderNameOf(rec) + "'s poll numbers hit a new high", "#8fe08a");
       }
     } else {
       flags.low = false; flags.high = false; // back in the neutral band — rearm both edges

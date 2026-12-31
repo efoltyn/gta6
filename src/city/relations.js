@@ -317,7 +317,7 @@
       const w = CBZ.cityWorldEnsure ? CBZ.cityWorldEnsure() : null;
       if (!w || !w.economy) continue;
       w.economy.confidence = Math.max(0, (w.economy.confidence == null ? 100 : w.economy.confidence) - TARIFF_CONFIDENCE_HIT);
-      if (CBZ.cityFeed) CBZ.cityFeed("Embargo flavor: " + nameOf(c.id) + "-Republic relations drag confidence", "#ff9a5e");
+      if (CBZ.cityFeed) CBZ.cityFeed("Businesses worry about bad relations with " + nameOf(c.id), "#ff9a5e");
       // deeper trade/tariff pricing (real import friction through sim/market.js)
       // is M-stage forex depth — comment only, no call site.
     }
@@ -337,7 +337,7 @@
         if (!active[k]) {
           active[k] = true;
           if (CBZ.approvalShock) { CBZ.approvalShock(a, RALLY_SHOCK); CBZ.approvalShock(b, RALLY_SHOCK); }
-          if (CBZ.cityFeed) CBZ.cityFeed("" + nameOf(a) + " and " + nameOf(b) + " rally 'round the flag", "#ffb27a");
+          if (CBZ.cityFeed) CBZ.cityFeed("" + nameOf(a) + " and " + nameOf(b) + " both call up their reserves", "#ffb27a");
         } else if (CBZ.approvalShock) {
           CBZ.approvalShock(a, -GRIND_SHOCK); CBZ.approvalShock(b, -GRIND_SHOCK);   // war-weariness grind
         }
@@ -384,7 +384,7 @@
         const soil = (ped && ped.pos && CBZ.countryAt) ? CBZ.countryAt(ped.pos.x, ped.pos.z) : null;
         if (soil !== "republic") return;   // "if it happened on republic soil"
         event(victim.id, "republic", "insult", 15);
-        if (CBZ.cityFeed) CBZ.cityFeed("" + nameOf(victim.id) + "-Republic relations sour after the killing", "#ff9a5e");
+        if (CBZ.cityFeed) CBZ.cityFeed("" + nameOf(victim.id) + " demands answers from the President after the killing", "#ff9a5e");
       } catch (e) {}
     });
   }

@@ -659,7 +659,7 @@
     // The two SPECIALS are genuine headlines and belong in the record; the two
     // ordinary racks are not, and a news push per keypress would be spam.
     if ((payload === "buster" || payload === "nuke") && CBZ.city && CBZ.city.big) {
-      try { CBZ.city.big(payload === "nuke" ? "BAY ARMED · B61 NUCLEAR" : "BAY ARMED · GBU-57 PENETRATOR"); } catch (e) {}
+      try { CBZ.city.big(payload === "nuke" ? "Nuclear bomb armed" : "Bunker buster armed"); } catch (e) {}
     }
     sfx("switch", { pitch: 1.2, volume: 0.3 });
     return payload;
@@ -3107,7 +3107,7 @@
         if (a.arm <= 0) {
           a.arm = 0;
           note("DEVICE HOT · " + Math.ceil(a.t) + " seconds! Get to a car!", 3.6);
-          if (CBZ.city && CBZ.city.big) { try { CBZ.city.big("NUCLEAR DEVICE ARMED"); } catch (e) {} }
+          if (CBZ.city && CBZ.city.big) { try { CBZ.city.big("The bomb is armed"); } catch (e) {} }
           if (CBZ.shake) { try { CBZ.shake(1.2); } catch (e) {} }
         }
         continue;

@@ -18,7 +18,7 @@
      • CBZ.cityArmorDressPed — mount armor on a cop/SWAT (pooled, cheap)
      • CBZ.cityArmorKitOf    — read a ped's kit record
      • CBZ.cityLootArmorFromCorpse — take a body's _armorLoot onto you
-     • CBZ.cityArmorBroke    — vest spent → unmount + "ARMOR GONE" note
+     • CBZ.cityArmorBroke    — vest spent → unmount + "Your armor's gone." note
 
    The meshes are POOLED (bling.js pattern): ONE shared geometry per part
    + ONE shared material per kit finish, acquired/released, so dressing a
@@ -1381,8 +1381,8 @@
     P._armorLeft = { chest: 0, head: 0 };
     P._armorAbsorb = BASE_ABSORB; P._armorHeadFrac = BASE_HEADFRAC;
     unmountPlayer();
-    if (CBZ.city && CBZ.city.note) CBZ.city.note("ARMOR GONE", 1.8);
-    else if (CBZ.city && CBZ.city.big) CBZ.city.big("ARMOR GONE");
+    if (CBZ.city && CBZ.city.note) CBZ.city.note("Your armor's gone.", 1.8);
+    else if (CBZ.city && CBZ.city.big) CBZ.city.big("Your armor's gone.");
     if (CBZ.sfx) try { CBZ.sfx("hit"); } catch (e) {}
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
   };
@@ -1455,7 +1455,7 @@
     if (body._armorMeshes) { for (let i = 0; i < body._armorMeshes.length; i++) releaseMesh(body._armorMeshes[i]); body._armorMeshes = null; }
     if (took.length) {
       const names = took.map(function (id) { const k = kit(id); return k ? k.name : id; });
-      if (CBZ.city && CBZ.city.big) CBZ.city.big("Took their armor · " + names.join(" + "));
+      if (CBZ.city && CBZ.city.big) CBZ.city.big("You took their armor: " + names.join(", "));
       else if (CBZ.city && CBZ.city.note) CBZ.city.note("Took their armor", 2);
       if (CBZ.sfx) try { CBZ.sfx("loot"); } catch (e) {}
     }

@@ -362,7 +362,7 @@
     syncMeshes();
     if (S.built >= P.segs.length && !S.doneAnnounced) {
       S.doneAnnounced = true;
-      if (CBZ.city && CBZ.city.big) CBZ.city.big("THE WALL STANDS");
+      if (CBZ.city && CBZ.city.big) CBZ.city.big("The border wall is finished");
       news("The Saltlands border wall is complete. " + P.segs.length + " sections, " + P.gaps.length + " manned crossings.");
     }
   }

@@ -711,7 +711,7 @@
     if (f.onJoin) { try { f.onJoin(api, f); } catch (e) {} }
     const name = serviceName(id);
     if (!opts.quiet) {
-      big("JOINED · " + String(name).toUpperCase());
+      big("You're in: " + name);
       fnote(f, "You're a " + rankName(id, playerRank(id)) + " in " + (/^the /i.test(name) ? "" : "the ") + name + ".", 3.2);
     }
     CBZ.cityWorldMarkDirty?.();
@@ -740,7 +740,7 @@
     const name = serviceName(id);
     leave(id, "expelled");
     const r = own(id, true); r.standing = -1;
-    big("EXPELLED · " + String(name).toUpperCase());
+    big("You're out: " + name);
     fnote(f, why || "They cut you loose.", 3);
     return true;
   }
@@ -822,7 +822,7 @@
     // player's inventory through the same call the gun store uses.
     if (nx.weapon && CBZ.cityGiveWeapon) { try { CBZ.cityGiveWeapon(nx.weapon); } catch (e) {} }
     if (f.onRankUp) { try { f.onRankUp(api, nx, f); } catch (e) {} }
-    big("⬆ " + String(nx.pip).toUpperCase() + " · " + f.short);
+    big("Promoted to " + nx.pip + ", " + f.short);
     fnote(f, serviceName(id) + " bumped you to " + nx.pip + "."
       + (nx.weapon ? " Issued: " + nx.weapon + "." : "")
       + (nx.unlock ? " " + nx.unlock : ""), 3.2);

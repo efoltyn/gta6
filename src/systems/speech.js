@@ -471,7 +471,13 @@
     };
     // (cut where a sentence ends, and nowhere else: matched sentence by sentence, whatever fitted no sentence was dropped. The
     // Vice President's 'before I came in. "No."' lost the "No." and kept the mark; a "3.5" lost everything before the point)
+    const whole = [];
     s.replace(/([.!?]["')\]”’]*)\s+/g, "$1\n").split("\n").forEach(function (sn) {
+      // (words he quotes are not cut in two while they fit one breath: the second half began with nothing and ended on a mark)
+      const last = whole[whole.length - 1], open = last && (last.match(/"/g) || []).length % 2;
+      if (open && (last + " " + sn).length <= max) whole[whole.length - 1] = last + " " + sn; else whole.push(sn);
+    });
+    whole.forEach(function (sn) {
       sn = sn.trim();
       if (sn.length <= max) { push(sn); return; }
       sn.replace(/([,;:])\s+/g, "$1\n").split("\n").forEach(function (cl) {

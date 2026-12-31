@@ -790,8 +790,8 @@
     const at = casualtyAt(place,x,z);
     const role = cops && dead === cops ? "officer" : protesters && dead === protesters ? "protester" : "person";
     const people = dead === 1 ? role === "person" ? "one person" : role === "officer" ? "an officer" : "a protester"
-      : num(dead) + (role === "person" ? " people" : " " + role + "s");
-    const injured = hurt ? ", " + num(hurt) + " injured" : "";
+      : numw(dead) + (role === "person" ? " people" : " " + role + "s");
+    const injured = hurt ? ", " + numw(hurt) + " injured" : "";
     if (ordered) {
       const force = ordered === "army" ? "Troops" : ordered === "security" ? "Guards" : "Police";
       return force + (dead ? " kill " + people : " open fire") + at + " on president's orders" + injured;
@@ -799,7 +799,7 @@
     if (kind === "run") {
       if (dead === 1 && !hurt) return "President strikes and kills " + (role === "person" ? "a pedestrian" : people) + at;
       return "President drives into " + (cops && cops === dead ? "officers" : "crowd") + at +
-        (dead ? ", killing " + num(dead) + (hurt ? " and injuring " + num(hurt) : "") : ", injuring " + num(hurt));
+        (dead ? ", killing " + numw(dead) + (hurt ? " and injuring " + numw(hurt) : "") : ", injuring " + numw(hurt));
     }
     if (kind === "shots") return "President " + (dead ? "shoots and kills " + people : "opens fire") + at + injured;
     return "President kills " + people + at;
@@ -813,7 +813,7 @@
     const at = casualtyAt(where,M.x,M.z);
     const crowd = CROWD_WORD[M.crowd];
     const scene = crowd ? " at " + crowd + at : at;
-    const toll = dead ? " kills " + num(dead) + (hurt ? ", injures " + num(hurt) : "") : " injures " + num(hurt);
+    const toll = dead ? " kills " + numw(dead) + (hurt ? ", injures " + numw(hurt) : "") : " injures " + numw(hurt);
     const who = M.who || (M.crowd === "rally" ? "supporters" : M.crowd === "protest" ? "protesters" : "crowd");
     switch (M.family) {
       case "nuke": return "Nuclear strike on " + (M.city || where || homeCity().name) + toll;
@@ -824,13 +824,13 @@
         if (M.by === "police" || M.by === "army") {
           const force = M.by === "army" ? "Soldiers" : "Police";
           if (dead === 1 && !hurt) return force + " shoot and kill " + (M.crowd === "protest" ? "a protester" : "one person") + at;
-          return force + " open fire on " + who + at + (dead ? ", killing " + num(dead) + (hurt ? " and injuring " + num(hurt) : "") : ", injuring " + num(hurt));
+          return force + " open fire on " + who + at + (dead ? ", killing " + numw(dead) + (hurt ? " and injuring " + numw(hurt) : "") : ", injuring " + numw(hurt));
         }
         return "Shooting" + scene + toll;
       case "car":
         if (dead === 1 && !hurt) return "Driver strikes and kills a pedestrian" + at;
         return "Driver hits " + (dead + hurt === 1 ? "pedestrian" : "crowd") + at +
-        (dead ? ", killing " + num(dead) + (hurt ? " and injuring " + num(hurt) : "") : ", injuring " + num(hurt));
+        (dead ? ", killing " + numw(dead) + (hurt ? " and injuring " + numw(hurt) : "") : ", injuring " + numw(hurt));
       case "stampede": return "Stampede" + scene + toll;
       default: return "Violence" + (scene || " in the streets") + toll;
     }
@@ -901,22 +901,22 @@
     const ag = AGG[cause === "airstrike" ? "airstrike" : cause === "explosion" ? "explosion" : ""];
     const d = (ag && CLOCK - ag.t0 < 90 && ag.place) || here(), where = d ? " in " + d : "";
     if (ag && CLOCK - ag.t0 < 90 && ag.at) FROM = ag.at;
-    const n = a.n;
+    const n = numw(a.n);
     let h;
-    if (cause === "murder" || (cause === "gunfire" && a.byYou >= n / 2)) h = "Shooting spree" + where + ", " + n + " dead";
+    if (cause === "murder" || (cause === "gunfire" && a.byYou >= a.n / 2)) h = "Shooting spree" + where + ", " + n + " dead";
     else if (cause === "gunfire") h = "Gunfight" + where + " leaves " + n + " dead";
     else if (cause === "airstrike") h = "Airstrike" + where + " kills " + n;
     else if (cause === "nuclear blast") h = "Nuclear blast kills " + n;
     else if (cause === "explosion") h = "Blast" + where + " kills " + n;
     else if (cause === "terrorist attack") h = "Terror attack" + where + ", " + n + " dead";
     else if (cause === "plane crash") h = "Plane crash" + where + ", " + n + " dead";
-    else if (cause === "beaten") h = n + " beaten to death" + where;
-    else if (cause === "car crash") h = n + " killed on the roads" + where;
+    else if (cause === "beaten") h = cap(n) + " beaten to death" + where;
+    else if (cause === "car crash") h = cap(n) + " killed on the roads" + where;
     else if (cause === "police") h = "Police kill " + n + where;
-    else if (cause === "fire") h = n + " dead in a fire" + where;
-    else h = n + " dead" + where;
+    else if (cause === "fire") h = cap(n) + " dead in a fire" + where;
+    else h = cap(n) + " dead" + where;
     const war = /air|nuclear|terror/.test(cause);
-    push(h, { kind: n >= 5 ? "breaking" : "story", cat: cause === "car crash" ? "TRAFFIC" : war ? (cause === "terrorist attack" ? "SECURITY" : "WAR") : "CRIME", look: /air|nuclear|explosion|terror|plane/.test(cause) ? "strike" : "police", key: "deaths:" + cause + ":" + a.t0 + ":" + n, hold: 5 });
+    push(h, { kind: a.n >= 5 ? "breaking" : "story", cat: cause === "car crash" ? "TRAFFIC" : war ? (cause === "terrorist attack" ? "SECURITY" : "WAR") : "CRIME", look: /air|nuclear|explosion|terror|plane/.test(cause) ? "strike" : "police", key: "deaths:" + cause + ":" + a.t0 + ":" + n, hold: 5 });
   }
 
   /* ========================================================================
@@ -1010,8 +1010,8 @@
         else {
           const witness = I.you && suspectNow({ x:I.x, z:I.z });
           h = witness?.y && !witness.mask && !/^@|^you$/i.test(witness.y)
-            ? witness.y + " shoots and kills " + num(n) + " people" + where
-            : "Shooting" + where + " kills " + num(n);
+            ? witness.y + " shoots and kills " + numw(n) + " people" + where
+            : "Shooting" + where + " kills " + numw(n);
         }
         break;
       case "blast": h = n === 0 ? "Explosion" + where : n === 1 ? "One dead after explosion" + where : "Explosion" + where + ", " + numw(n) + " dead"; brk = true; break;

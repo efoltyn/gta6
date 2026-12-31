@@ -971,7 +971,7 @@
         });
       } catch (e) {}
     }
-    big("BALLOT FRAUD EXPOSED");
+    big("Investigators find thousands of fake ballots");
     feed("Ballot fraud traced to " + playerName() + "'s campaign.", "#ff6a5e");
   }
 

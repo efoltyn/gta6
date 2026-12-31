@@ -213,8 +213,8 @@
     g.cityDripRewarded = g.cityDripRewarded || {};
     if (!g.cityDripRewarded[name] && meta.drip) { CBZ.city.addRespect(meta.drip); g.cityDripRewarded[name] = true; }
     const CLUB = (CBZ.CITY && CBZ.CITY.CLUB_DRIP) || 30, VIP = (CBZ.CITY && CBZ.CITY.VIP_DRIP) || 70;
-    if (before < CLUB && after >= CLUB && after < VIP && CBZ.city.big) CBZ.city.big("That fit turns heads, the Velvet's rope would open for you.");
-    else if (before < VIP && after >= VIP && CBZ.city.big) CBZ.city.big("Dressed like money, the Velvet's elite lounge would wave you up.");
+    if (before < CLUB && after >= CLUB && after < VIP && CBZ.city.big) CBZ.city.big("They'll let you into the Velvet in that.");
+    else if (before < VIP && after >= VIP && CBZ.city.big) CBZ.city.big("That'll get you into the VIP lounge at the Velvet.");
     else CBZ.city.note("Now wearing " + name + (replaced ? " (over " + replaced + ")" : "") + ".", 1.8);
   }
 

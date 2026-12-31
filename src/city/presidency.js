@@ -1871,7 +1871,7 @@
       run: function (h) {
         const r = CBZ.stateWall.order(h.rec);
         if (!r.ok) return r;
-        big("BORDER WALL CONSTRUCTION BEGINS");
+        big("Construction begins on border wall");
         news(h.title + " orders a border wall in the Saltlands. " + r.total + " sections, paid for out of the treasury.");
         return { ok: true, why: "" };
       },
@@ -3889,13 +3889,13 @@
     if (CBZ.cityEvent) { try { CBZ.cityEvent("terror-threat", { panic: 8, emergency: 6, confidence: -3 }); } catch (e) {} }
     if (recId) shock(recId, ATTACK_APPROVAL);
     if (atGate) {
-      big(realStaged ? "GUNMEN AT THE WHITE HOUSE GATE" : "WHITE HOUSE GATE ATTACKED");
+      big(realStaged ? "Gunmen attack the White House gate" : "White House gate attacked");
       news(realStaged
         ? "Gunmen attack the White House gate. The Sons of the Dune claim responsibility."
         : "Gunmen attack the White House gate while the " + (h ? h.title : "head of state") + " is away. The Sons of the Dune claim responsibility.");
       feed(realStaged ? "Shooting at the White House gate." : "Shooting reported at the White House gate.", "#ff8b6a");
     } else {
-      big("ATTACK IN THE SALTLANDS");
+      big("Attack in the Saltlands");
       news(realStaged
         ? "Gunfire at " + cellPlace().market + ". The Sons of the Dune claim responsibility."
         : "A bomb goes off in " + cellPlace().market + ". The Sons of the Dune claim responsibility, and people are still being counted.");
@@ -4025,9 +4025,9 @@
       }
       if (CBZ.cityEvent) { try { CBZ.cityEvent("counterterror", {}); } catch (e) {} }
       if (recId) shock(recId, RAID_WIN_APPROVAL);
-      big("SAFEHOUSE TAKEN");
+      big("Police raid safe house");
       news("Bureau raid in " + cellPlace().land + ": " + killed + " cell member(s) dead, " + held + " in custody" + (raidCasualties() ? ", " + raidCasualties() + " agent(s) killed." : "."));
-      if (!livingCell().length) { big("THE SONS OF THE DUNE ARE FINISHED"); news("The Bureau got the last of the Sons of the Dune."); }
+      if (!livingCell().length) { big("Police say Sons of the Dune are finished"); news("The Bureau got the last of the Sons of the Dune."); }
     } else {
       S.raidsLost++;
       if (recId) shock(recId, RAID_LOSS_APPROVAL);
@@ -4231,7 +4231,7 @@
     S.terms = (S.terms | 0) + 1;
     const termDay = h.rec.office && h.rec.office.termDay != null ? h.rec.office.termDay : null;
     emitEvent("reelected", { day: d, seat: h.id, terms: S.terms, termDay: termDay });
-    big("RE-ELECTED FOR ANOTHER TERM");
+    big("President wins second term");
     news("Final results: " + (h.title || "the President") + " wins another term in " + (h.rec.name || "the country") + ".");
     const m = recruitBomber();
     orders("Chief of Staff",
@@ -4241,7 +4241,7 @@
   function lostTerm(d) {
     const S = st();
     emitEvent("defeated", { day: d, seat: S.lastSeatId || null, terms: S.terms | 0 });
-    big("PRESIDENT LOSES RE-ELECTION");
+    big("President loses re-election");
     news("The votes are counted, and the country has a new president.");
     // NOT ONE WRITE TO office.holder — elections' resolve() already moved the
     // seat, statecraft's holds() already reads empty, power.js re-reads the
@@ -4465,7 +4465,7 @@
         if (e && /junta|dictator/.test(String(e.job || ""))) {
           S.wasPresident = false;
           S.arrestArmed = true; S.arrestT = 0; S.arrestWhy = "Enemies of the junta";
-          big("THE ARMY IS COMING FOR YOU");
+          big("Army moves on the White House");
           orders("Someone you know", "They're already on their way to your house. You need to get out of the country right now.", 2);
         }
       }

@@ -4901,7 +4901,7 @@
         const amt = ped.bounty | 0; ped.bounty = 0;
         if (CBZ.city) {
           CBZ.city.addCash(amt);
-          CBZ.city.big("BOUNTY CLAIMED: $" + amt.toLocaleString() + " — " + (ped.bountyTag || "WANTED") + " " + (ped.name || ""));
+          CBZ.city.big("Bounty paid: $" + amt.toLocaleString() + " for " + (ped.name || "the target"));
           CBZ.city.addRespect(amt >= 1000000 ? 25 : 5);
         }
         if (CBZ.sfx) CBZ.sfx("coin");

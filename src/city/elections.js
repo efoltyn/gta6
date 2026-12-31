@@ -663,7 +663,7 @@
     race.candidates = candidates;
     race.pledged = false;                  // the pledge has been cashed into a real candidacy
     if (playerFiled || playerHolds) {
-      if (!race.asked && CBZ.city && CBZ.city.big) CBZ.city.big("YOU ARE ON THE BALLOT · " + title.toUpperCase() + " OF " + String(rec.name).toUpperCase());
+      if (!race.asked && CBZ.city && CBZ.city.big) CBZ.city.big("You're on the ballot for " + title + " of " + rec.name + ".");
     }
     race.phase = "campaign";
     race.calledDay = day;
@@ -796,8 +796,7 @@
 
     if (CBZ.approvalShock) CBZ.approvalShock(rec.id, winnerIsIncumbent ? 4 : 0);
 
-    const headline = (winnerIsIncumbent ? "" + winnerName + " RE-ELECTED " : "" + winnerName + " ELECTED ")
-      + title.toUpperCase() + " OF " + rec.name.toUpperCase();
+    const headline = winnerName + (winnerIsIncumbent ? " re-elected " : " elected ") + title + " of " + rec.name;
     if (heard(rec, race)) {
       if (CBZ.city && CBZ.city.big) CBZ.city.big(headline);
       if (CBZ.cityFeed) CBZ.cityFeed(headline, "#8fe08a");

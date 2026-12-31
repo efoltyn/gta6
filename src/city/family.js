@@ -559,7 +559,7 @@
           // there, exactly matching "mine" families having no tree presence).
           if (m._sid && CBZ.cityFamilyTree) CBZ.cityFamilyTree.markDeath(m._sid);
           if (fam.mine) {
-            if (CBZ.cityFeed) CBZ.cityFeed("They got " + (m.name || "your people") + " at the house. This can't stand.", "#ff7a7a");
+            if (CBZ.cityFeed) CBZ.cityFeed("They got " + (m.name || "your people") + " at the house.", "#ff7a7a");
             if (CBZ.city && CBZ.city.note) CBZ.city.note("They hit your HOME. " + (m.name || "Family") + " is gone.", 4);
           } else if (CBZ.cityFlavor) {
             CBZ.cityFlavor("" + (m.name || "Someone") + " · somebody's whole world, is gone. The set won't forget.", "#ffce7a");

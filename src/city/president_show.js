@@ -25,7 +25,7 @@
   function safe(f, d) { try { const v = f(); return v == null ? d : v; } catch (e) { return d; } }
   function now() { return (CBZ.now || 0) / 1000; }
   function say(l, secs) { if (SH.ped && !SH.ped.dead && CBZ.speech && CBZ.speech.say) safe(function () { return CBZ.speech.say(SH.ped, l, { secs: secs || 3.6, force: true, important: true }); }); }
-  function thousand(n) { return n >= 1500 ? Math.round(n / 1000) + " thousand" : Math.round(n / 100) * 100 + " people"; }
+  function thousand(n) { return n >= 1500 ? "About " + Math.round(n / 1000) + ",000 people" : Math.round(n / 100) * 100 + " people"; }
 
   /* WHERE HE STANDS TO SEE IT. The portico's columns stand seven metres before the balcony, two and a half metres left and right
      of its middle: set down two metres off it he looked at one of them, and through the glasses at nothing else (page, r76).

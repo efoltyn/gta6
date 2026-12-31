@@ -3506,7 +3506,7 @@
         try { CBZ.cityStorage.captureCraft(craft); } catch (e) {}
       }
       if (campaignActive()) aircraftNote(label + " is yours.", 2.8, "Flight Ops");
-      else if (CBZ.city && CBZ.city.big) CBZ.city.big("STORED " + label.toUpperCase());
+      else if (CBZ.city && CBZ.city.big) CBZ.city.big(label + " stored");
       if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(isF35 ? 60 : 25);
       if (CBZ.cityHudDirty) CBZ.cityHudDirty();
       if (CBZ.cityWorldCommit) CBZ.cityWorldCommit();

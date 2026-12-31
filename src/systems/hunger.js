@@ -376,7 +376,7 @@
   function theftEvent(dk) {
     const ped = pickPedIn(dk);
     const name = (ped && ped.name) || "someone hungry";
-    if (CBZ.cityFeed) CBZ.cityFeed("" + name + " stole bread in " + districtName(dk), "#ffb27a");
+    if (CBZ.cityFeed) CBZ.cityFeed("" + name + " arrested for stealing bread in " + districtName(dk), "#ffb27a");
     if (ped && CBZ.cityNpcOffense) CBZ.cityNpcOffense(ped, 6, "shoplift");
     // "cohort wallet +0" per the plan — only hungerAvg ticks up (they ate).
     const cls = ped ? (CBZ.npcEcon && CBZ.npcEcon.classFor ? CBZ.npcEcon.classFor(ped.wealth) : "poor") : "poor";
@@ -396,7 +396,7 @@
     if (M.riotActive) {
       if (!M.riotFeedShown) {
         M.riotFeedShown = true;
-        if (CBZ.cityFeed) CBZ.cityFeed("FOOD RIOTS breaking out across the city", "#ff4d4d");
+        if (CBZ.cityFeed) CBZ.cityFeed("Food riots break out across the city", "#ff4d4d");
       }
       M.feedT = (M.feedT || 0) + dt;
       if (M.feedT >= 3) {

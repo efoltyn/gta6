@@ -57,7 +57,7 @@
       if (handled) { if (CBZ.cityHudDirty) CBZ.cityHudDirty(); return; }
     }
     if (CBZ.doSlowmo) { try { CBZ.doSlowmo(0.45); } catch (e) {} }
-    if (CBZ.city && CBZ.city.big) CBZ.city.big("YOU OWN THE CITY");
+    if (CBZ.city && CBZ.city.big) CBZ.city.big("You run the whole city.");
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
   };
 })();

@@ -527,7 +527,7 @@
     // hardware is instant, loud, and pins a hard manhunt. Ground = 3★, air = 4★.
     if (CBZ.cityCrime) { try { CBZ.cityCrime(120, { type: rec.civilian ? "aircraft-hijacking" : "grand-theft-military", x: rec.pos.x, z: rec.pos.z, instant: true }); } catch (e) {} }
     if (CBZ.cityForceStars) { try { CBZ.cityForceStars(rec.kind === "heli" || rec.kind === "plane" ? 4 : 3); } catch (e) {} }
-    if (rec.kind !== "tank") big(rec.civilian ? "Tower reports a " + name + " departing with no clearance, owner not aboard." : "Base alert: a " + name + " just rolled off the reservation. Units scrambling.");
+    if (rec.kind !== "tank") big(rec.civilian ? "Tower reports a " + name + " taking off without clearance. It's been stolen." : "Base alert: a " + name + " was just stolen from the base.");
     // No abstract bell for the theft flag. The visible base response, wanted
     // escalation and dispatch message carry the event without a sound following
     // the stolen aircraft into the sky.

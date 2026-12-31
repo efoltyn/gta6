@@ -244,7 +244,7 @@
       const n={};for(const i of L){const s=C.polity.stateOf(F.townId(i));if(s)n[s.id]=(n[s.id]||0)+1;}const id=Object.keys(n).sort((a,b)=>n[b]-n[a])[0],r=C.polity.get(id);if(!r)return;const was=r.office.holder&&C.officials&&C.officials.identityOf?C.officials.identityOf(r.office.holder).name:"";
       const o=C.cityRun&&C.cityRun.swearIn(id,{quiet:true});if(!o||!o.ok)return;B.gov.id=id;K.save();post(was||"The governor's office","You're mayor of three towns now, so the job's yours. My office is packed up. Congratulations, you're the governor of "+r.name+". Good luck.");return;}
     if(L.length>=EIGHT&&!B.oath){B.oath={at:slot(2)};K.save();post("The Speaker of the House","You've won eight towns, and Congress voted last night to make you President. We'd like to swear you in at the White House, "+at_(B.oath.at)+". Congratulations.");const q=(F.capitals||[]).find(s=>s.id==="execmansion");if(q)pin(q.x,q.gate+8,"The White House, "+at_(B.oath.at));return;}
-    if(B.oath&&!B.oath.done&&now()>=(B.oath.at||0)&&L.length>=EIGHT){const q=(F.capitals||[]).find(s=>s.id==="execmansion"),p=P().pos;if(q&&hypot(p.x-q.x,p.z-(q.gate+6))<18&&C.presidencyBegin){const r=C.presidencyBegin();if(r&&r.ok){B.oath.done=1;K.save();if(C.city&&C.city.big)C.city.big("THE NEW PRESIDENT ARRIVES AT THE WHITE HOUSE");}}}
+    if(B.oath&&!B.oath.done&&now()>=(B.oath.at||0)&&L.length>=EIGHT){const q=(F.capitals||[]).find(s=>s.id==="execmansion"),p=P().pos;if(q&&hypot(p.x-q.x,p.z-(q.gate+6))<18&&C.presidencyBegin){const r=C.presidencyBegin();if(r&&r.ok){B.oath.done=1;K.save();if(C.city&&C.city.big)C.city.big("New president arrives at the White House");}}}
   }
 
   let acc=0,WAS=null,lived=0;

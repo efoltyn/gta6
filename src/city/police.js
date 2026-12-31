@@ -1260,7 +1260,7 @@
     c._watchLost = true;
     const key = c.copRank;
     vacancy[key] = (key === "chief") ? 150 : 60;       // seconds without a holder
-    if (key === "chief" && CBZ.city && CBZ.city.big) CBZ.city.big("POLICE CHIEF KILLED");
+    if (key === "chief" && CBZ.city && CBZ.city.big) CBZ.city.big("Police chief killed");
     else if (CBZ.cityFeed) CBZ.cityFeed("Officer down: " + (CBZ.cityBadgeName && CBZ.cityBadgeName(c) || c.name || "an officer") + ".", "#ff9e6b");
   }
 
@@ -3265,7 +3265,7 @@
     // (convictHailed reset in cityPoliceForceReset). chooseTarget() does the rest.
     if (g.escapedConvict && !convictHailed && g.state === "playing") {
       convictHailed = true;
-      if (CBZ.city && CBZ.city.big) CBZ.city.big("ALL UNITS: ESCAPED CONVICT AT LARGE");
+      if (CBZ.city && CBZ.city.big) CBZ.city.big("Prisoner escapes, police searching");
     }
     // an island town's beat is a pair or two, not the city's seven
     const ambientWant = onIsles() ? (CBZ.deviceClass === "phone" ? 2 : 3) : (CBZ.CITY.ambientCops || 0);

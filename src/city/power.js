@@ -1237,7 +1237,7 @@
     if (CBZ.cityFeed) {
       try {
         CBZ.cityFeed("The " + rec.role + " is dead." +
-          (k.lawful ? " Every unit in the district just heard it." : " His people will want a name."),
+          (k.lawful ? "" : " His people want to know who did it."),
           k.lawful ? "#8fc1ff" : "#ff9e6b");
       } catch (e) {}
     }

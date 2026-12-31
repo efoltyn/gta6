@@ -429,7 +429,7 @@
     const loss = heir ? DEATH_SHOCK_MIN + rng() * DEATH_SHOCK_SPAN : NO_HEIR_SHOCK;
     if (CBZ.stocks && CBZ.stocks.leadershipLoss) CBZ.stocks.leadershipLoss(sym, loss);
     if (CBZ.city && CBZ.city.big) {
-      CBZ.city.big("" + victimName + ", founder of " + coName + ", assassinated · " + sym + " plunges");
+      CBZ.city.big("" + victimName + ", founder of " + coName + ", assassinated. " + sym + " shares fall.");
     }
     if (heir) {
       // SUCCESSION: shares move to the heir, who becomes founder-of-record.
@@ -447,7 +447,7 @@
       // retains the loss already printed above.
       if (co) co.founderSid = null;
 
-      if (CBZ.cityFeed) CBZ.cityFeed("" + sym + " in chaos, founder dies without heir", "#ff6a5e");
+      if (CBZ.cityFeed) CBZ.cityFeed("" + sym + " shares plunge after founder dies without an heir", "#ff6a5e");
       const list = ensureState().founders;
       const idx = list.indexOf(rec);
       if (idx >= 0) list.splice(idx, 1);

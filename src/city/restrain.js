@@ -843,7 +843,7 @@
         CBZ.city && CBZ.city.addCash(pay);
         CBZ.city && CBZ.city.addRespect(4);
         if (CBZ.sfx) CBZ.sfx("coin");
-        CBZ.city && CBZ.city.big("COLLAR + $" + pay + (tag ? " — " + tag : ""));
+        CBZ.city && CBZ.city.big("Arrest reward, $" + pay);
       }
       I.refresh();
       return true;
@@ -861,7 +861,7 @@
       CBZ.city && CBZ.city.addCash(pay);
       CBZ.city && CBZ.city.addRespect(4);
       if (CBZ.sfx) CBZ.sfx("coin");
-      CBZ.city && CBZ.city.big("COLLAR + $" + pay + (tag ? " — " + tag : ""));
+      CBZ.city && CBZ.city.big("Arrest reward, $" + pay);
     } else {
       // dragging in a clean citizen: the desk doesn't pay — it CHARGES you.
       ped.controlled = false;

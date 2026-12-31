@@ -1025,7 +1025,7 @@
     if (!canAfford(prop.cost)) { note("Need " + money(prop.cost) + " (cash + bank) for the " + prop.name + ".", 2.4); sfx("hit"); return; }
     charge(prop.cost);
     state().owned[prop.id] = true;
-    big("ACQUIRED " + prop.name);
+    big(prop.name + " is yours.");
     if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(Math.max(3, Math.round(prop.cost / 12000)));
     sfx("coin");
     persist();

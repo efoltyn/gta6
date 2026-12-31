@@ -444,11 +444,11 @@
       rec.vacuum = day;
       ensureState().vacantSince[rec.id] = day;
       if (CBZ.approvalSet) CBZ.approvalSet(rec, Math.max(0, (rec.approval || 0) - 15));
-      if (CBZ.cityFeed) CBZ.cityFeed("POWER VACUUM in " + rec.name, "#ff6a5e");
+      if (CBZ.cityFeed) CBZ.cityFeed("Nobody's in charge in " + rec.name, "#ff6a5e");
     }
 
     // (c) headline
-    if (CBZ.city && CBZ.city.big) CBZ.city.big(subject + " " + killed.toUpperCase());
+    if (CBZ.city && CBZ.city.big) CBZ.city.big(subject + " " + killed);
 
     // (d) max heat — same call shape worldstate.js's own crimeHeat routes
     // through. Skipped when the victim IS the player: a corpse does not get
@@ -584,7 +584,7 @@
         if (day - since >= CARETAKER_DAYS) {
           mintHolder(rec, false);
           delete S.vacantSince[id];
-          if (CBZ.cityFeed) CBZ.cityFeed("" + nameOf(rec.office.holder) + " appointed caretaker " + titleFor(rec) + " of " + rec.name, "#ffd76a");
+          if (CBZ.cityFeed) CBZ.cityFeed("" + nameOf(rec.office.holder) + " named acting " + titleFor(rec) + " of " + rec.name, "#ffd76a");
         }
       }
     });

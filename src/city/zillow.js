@@ -946,7 +946,7 @@
       ownedSet()[rec.id] = true; rec.ownerId = "player"; rec.boughtAt = price; rec.legal = true; rec.category = "commercial";
       pushInfluence(rec);
       CBZ.city.addRespect(Math.max(5, Math.min(40, Math.round(price / 8000))));
-      flash("Bought out " + rec.name + " for " + money(price), "ok"); CBZ.city.big("Acquired " + rec.name);
+      flash("Bought out " + rec.name + " for " + money(price), "ok"); CBZ.city.big(rec.name + " is yours.");
       if (CBZ.sfx) CBZ.sfx("coin");
       persist(); if (CBZ.cityHudDirty) CBZ.cityHudDirty();
       return;
@@ -983,8 +983,8 @@
     ownedSet()[rec.id] = true; rec.ownerId = "player"; rec.boughtAt = price; rec.legal = true; rec.category = "commercial";
     pushInfluence(rec);
     CBZ.city.addRespect(25);
-    flash("Took over " + rec.name + " for " + money(price) + ".", "ok");
-    CBZ.city.big("Took over " + rec.name);
+    flash("You took over " + rec.name + " for " + money(price) + ".", "ok");
+    CBZ.city.big("You took over " + rec.name);
     if (CBZ.sfx) CBZ.sfx("coin");
     persist(); if (CBZ.cityHudDirty) CBZ.cityHudDirty();
 
@@ -1037,7 +1037,7 @@
     CBZ.city.addRespect(Math.max(1, Math.min(20, Math.round(down / 8000))));
     const owed = mortgageBalanceOf(rec);
     flash("Financed " + (rec.business ? rec.business.name : rec.name) + ": " + money(down) + " down, " + money(owed) + " owed.", "ok");
-    CBZ.city.big("Financed " + rec.name);
+    CBZ.city.big("Loan approved for " + rec.name);
     if (CBZ.sfx) CBZ.sfx("coin");
     persist(); if (CBZ.cityHudDirty) CBZ.cityHudDirty();
 
@@ -1056,7 +1056,7 @@
       const bl = bankLoan();
       if (bl && bl.payExtra) bl.payExtra(m.loanId, pay);
       const left = mortgageBalanceOf(rec);   // re-reads the engine (prunes if closed)
-      if (left <= 1 || !mortgageOf(rec)) { delete mortgages()[rec.id]; flash("Mortgage cleared on " + rec.name + ".", "ok"); CBZ.city.big("Mortgage cleared"); }
+      if (left <= 1 || !mortgageOf(rec)) { delete mortgages()[rec.id]; flash("Mortgage cleared on " + rec.name + ".", "ok"); CBZ.city.big("Your mortgage is paid off."); }
       else flash("Paid " + money(pay) + " toward " + rec.name + ". " + money(left) + " left.", "ok");
       if (CBZ.sfx) CBZ.sfx("coin");
       persist(); if (CBZ.cityHudDirty) CBZ.cityHudDirty();
@@ -1064,7 +1064,7 @@
     }
     charge(pay);
     m.balance = Math.max(0, balance - pay);
-    if (m.balance <= 1) { delete mortgages()[rec.id]; flash("Mortgage cleared on " + rec.name + ".", "ok"); CBZ.city.big("Mortgage cleared"); }
+    if (m.balance <= 1) { delete mortgages()[rec.id]; flash("Mortgage cleared on " + rec.name + ".", "ok"); CBZ.city.big("Your mortgage is paid off."); }
     else flash("Paid " + money(pay) + " toward " + rec.name + ". " + money(m.balance) + " left.", "ok");
     if (CBZ.sfx) CBZ.sfx("coin");
     persist(); if (CBZ.cityHudDirty) CBZ.cityHudDirty();
@@ -1137,7 +1137,7 @@
     if (isHome(rec)) { g.cityHome = null; g.citySpawnPoint = null; CBZ.city.note("Sale closed on your place, you\u2019re off the books until you buy again.", 2.6, { from: "Zillow" }); }
     const plTxt = pl ? " (" + (pl >= 0 ? "+" : "") + money(pl) + " flip)" : "";
     const note = payoff > 0 ? "Sold " + rec.name + " for " + money(gross) + " (-" + money(payoff) + " mortgage = +" + money(got) + ")" + plTxt + "." : "Sold " + rec.name + " for " + money(got) + plTxt + ".";
-    flash(note, "ok"); CBZ.city.big("SOLD " + rec.name + " · +" + money(got));
+    flash(note, "ok"); CBZ.city.big("Sold " + rec.name + " for " + money(got));
     if (CBZ.sfx) CBZ.sfx("coin");
     persist(); if (CBZ.cityHudDirty) CBZ.cityHudDirty();
 

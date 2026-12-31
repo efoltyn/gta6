@@ -304,7 +304,7 @@
     p.cash = wallet - pay;          // DEPLETE the finite wallet — no fresh money minted
     p.alarmed = 8; p.fear = Math.min(10, (p.fear || 0) + 2);
     CBZ.city.addCash(pay);
-    CBZ.city.big("EXTORTED + " + money(pay));
+    CBZ.city.big("You got " + money(pay));
     if (CBZ.citySayTopic) CBZ.citySayTopic(p, "mugged", { force: true });
     if (CBZ.cityRelShift) CBZ.cityRelShift(p, "extorted");
     CBZ.cityAlarm(p.pos.x, p.pos.z, 16, 1, CBZ.city.playerActor);
@@ -617,7 +617,7 @@
       take += (r && r.taken) | 0;
     }
     ped.cash = 0; ped.robbed = true; ped.alarmed = 10;
-    if (take > 0) { CBZ.city.addCash(take); CBZ.city.big("ROBBERY + $" + take); if (CBZ.sfx) CBZ.sfx("coin"); }
+    if (take > 0) { CBZ.city.addCash(take); CBZ.city.big("You got $" + take); if (CBZ.sfx) CBZ.sfx("coin"); }
     else CBZ.city.note("The register is empty — this place was already bled.", 1.8);
     CBZ.city.addRespect(2);
     CBZ.cityAlarm(ped.pos.x, ped.pos.z, 26, 1.5, CBZ.city.playerActor);

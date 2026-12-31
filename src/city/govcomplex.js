@@ -7587,7 +7587,7 @@
     if (name && CBZ.cityGiveWeapon) { try { CBZ.cityGiveWeapon(name); } catch (e) {} }
     if (CBZ.cityAddAmmo) { try { CBZ.cityAddAmmo(60); } catch (e) {} }
     if (econ && econ.add) { try { econ.add("Body Armor", 1); } catch (e) {} }
-    if (CBZ.city && CBZ.city.big) CBZ.city.big("CONFISCATED ARMS: " + (name || "the rack") + " + plates");
+    if (CBZ.city && CBZ.city.big) CBZ.city.big("You took " + (name || "the guns") + " and body armor");
     else srNote("You take " + (name || "what is on the rack") + " off the rack.", 2.4);
   }
 
@@ -7619,10 +7619,10 @@
     if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(2400);
     if (CBZ.city && CBZ.city.addRespect) { try { CBZ.city.addRespect(6); } catch (e) {} }
     if (CFG.GOV_STRONGROOM_WRIT === false) {
-      if (CBZ.city && CBZ.city.big) CBZ.city.big("THE CITY SEAL");
+      if (CBZ.city && CBZ.city.big) CBZ.city.big("You took the city seal.");
       return;
     }
-    if (CBZ.city && CBZ.city.big) CBZ.city.big("THE CITY SEAL");
+    if (CBZ.city && CBZ.city.big) CBZ.city.big("You took the city seal.");
     srNote("The city seal.", 3.4);
   }
   // idempotent, one line per complex — occupy.js stores the pass on the actor,

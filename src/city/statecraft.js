@@ -439,7 +439,7 @@
         S.curfewNight = null; S.curfewFlagged = 0; S.curfewWarned = null;
         shock(h.id, -7);
         addTyranny(8, "declared a curfew");
-        if (CBZ.city && CBZ.city.big) CBZ.city.big("CURFEW · " + String(h.rec.name).toUpperCase());
+        if (CBZ.city && CBZ.city.big) CBZ.city.big("Curfew in " + h.rec.name);
         news(h.title + " signs a curfew over " + h.rec.name
           + ": nobody on the street between 11:00 PM and 5:00 AM for " + CURFEW_DAYS + " days.");
         orders("Your office", "The curfew applies to you too. Be inside by 11:00 PM.", 1);
@@ -818,7 +818,7 @@
 
     shock(h.id, -11);
     addTyranny(18, "put soldiers on the street");
-    if (CBZ.city && CBZ.city.big) CBZ.city.big("TROOPS DEPLOYED IN " + String(h.rec.name).toUpperCase());
+    if (CBZ.city && CBZ.city.big) CBZ.city.big("Troops deployed in " + h.rec.name);
     news(h.title + " orders troops from Fort Brandt into " + h.rec.name + " over " + reason + ". "
       + n + " soldiers on the street for " + MARTIAL_DAYS + " days.");
     orders(generalName(), "Column moving. " + n + " under arms, " + MARTIAL_DAYS + " days, and then they go home.", 2);

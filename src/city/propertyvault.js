@@ -497,7 +497,7 @@
     persist();
     sfx("coin");
     const st = stored(propId);
-    big("IN YOUR VAULT · " + money(amt));
+    big(money(amt) + " in your vault");
     note(tierOf(r).name + ": " + st.bags + "/" + st.cap + " bags · " + money(st.value) +
          (st.stained ? " (" + money(st.stained) + " stained)" : ""), 2.8);
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
@@ -536,7 +536,7 @@
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     seatBags(propId);
     persist();
-    big("WIRED " + money(paid));
+    big(money(paid) + " transferred");
     if (st.stained) note(money(st.stained) + " of it was marked — the fence took " + Math.round(fee * 100) + "%.", 2.8);
     sfx("coin");
     return paid;
@@ -579,7 +579,7 @@
     if (CBZ.cityKeys && CBZ.cityKeys.grant) {
       CBZ.cityKeys.grant(built.v.id, "Vault Key · " + ((spot && spot.prop && spot.prop.name) || T.name));
     }
-    big("YOUR VAULT · " + T.name);
+    big("Your vault: " + T.name);
     note(T.cap + " duffels behind your own steel. The key is in your pocket.", 3.2);
     sfx("coin");
     if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(Math.max(3, Math.round(T.cost / 12000)));

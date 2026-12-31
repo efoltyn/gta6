@@ -406,7 +406,7 @@
           // a missed/partial note — surfaced quietly, once per cycle per loan
           note("Short on your " + rec.kind + " payment, interest is compounding (" + fmt$(rec.balance) + " owed).", 2.2);
         }
-        if (rec.balance <= 1) { closeLoan(rec); big("" + (rec.kind === "mortgage" ? "Mortgage" : rec.kind === "auto" ? "Auto loan" : "Loan") + " paid off!"); }
+        if (rec.balance <= 1) { closeLoan(rec); big("" + (rec.kind === "mortgage" ? "Mortgage" : rec.kind === "auto" ? "Auto loan" : "Loan") + " paid off."); }
       }
     }
   }

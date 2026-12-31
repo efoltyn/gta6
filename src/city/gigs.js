@@ -408,7 +408,7 @@
         dest: { x: gig.pickup.x, z: gig.pickup.z }, _gig: true,
       };
     }
-    big(gigLabel(gig) + " · accepted");
+    big(gigLabel(gig) + " accepted");
     note(pickupDesc(gig), 2.6);
     hudDirty();
   }
@@ -608,7 +608,7 @@
     const P = playerPos();
     if (CBZ.cityCrime) CBZ.cityCrime(80, { x: P.x, z: P.z, type: "dealing", instant: true });
     note("SEARCHED, they found the load. Lost it + a $" + fine + " fine.", 3);
-    big("BUSTED · load gone");
+    big("Busted. The load's gone.");
     failInternal(gig, "you got searched");
   }
 
@@ -648,7 +648,7 @@
       g.cityDrugSales = (g.cityDrugSales || 0) + have;
       g.cityGigsDone = (g.cityGigsDone || 0) + 1;
       const profit = gross - (gig.unit * gig.qty);
-      big("SOLD · + $" + gross);
+      big("Sold for $" + gross);
       note("Moved " + have + "× " + gig.drug + " for $" + gross + " (profit ~$" + profit + ") in " +
         ((econ && econ.districtName) ? econ.districtName(dk) : "the city") + ".", 3.2);
       completeInternal(gig);

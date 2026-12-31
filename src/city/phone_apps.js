@@ -1624,7 +1624,7 @@
     if (item.source === "spire") {
       if (!chargeFunds(SPIRE_HANGAR_PRICE)) return { ok: false, msg: "Need " + fmtMoney(SPIRE_HANGAR_PRICE) + "." };
       g.cityOwnsHangar = true;
-      if (CBZ.city && CBZ.city.big) CBZ.city.big("ACQUIRED SPIRE DECK HANGAR");
+      if (CBZ.city && CBZ.city.big) CBZ.city.big("The hangar at the Spire is yours.");
       if (CBZ.cityWorldCommit) { try { CBZ.cityWorldCommit(); } catch (e) {} }
       return { ok: true, msg: "Spire Deck Hangar is yours!" };
     }
@@ -2018,7 +2018,7 @@
       if (CBZ.sfx) { try { CBZ.sfx("coin"); } catch (e) {} }
       const pName = (res.place && res.place.name) || "your storage";
       if (res.place) setGps(res.place.cx, res.place.cz, item.name + " @ " + pName);
-      if (CBZ.city && CBZ.city.big) CBZ.city.big("DELIVERED TO " + pName.toUpperCase());
+      if (CBZ.city && CBZ.city.big) CBZ.city.big("Delivered to " + pName);
       return { ok: true, msg: item.name + " stored in " + pName + "!" };
     }
 

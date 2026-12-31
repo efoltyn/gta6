@@ -499,7 +499,7 @@
     const pick = DIRT[Math.floor(h01(sHash(sid), 0, 0x1c17) * DIRT.length) % DIRT.length];
     const line = title + " " + id.name + ": " + pick + ".";
     note(line, 5, { from: "Public Library", app: "messages" });
-    feed("An old file surfaces on " + title + " " + id.name + ".", { from: "Public Library", app: "news" });
+    feed("Old documents raise questions about " + title + " " + id.name + ".", { from: "Public Library", app: "news" });
     // stamp it where the campaign can spend it. (games/government.js's own
     // blackmail() needs an active council night and its OWN dirt table seeded
     // by its OWN searchShelf — there is no outside entry point, and that file

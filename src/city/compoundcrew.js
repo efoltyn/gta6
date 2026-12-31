@@ -1041,7 +1041,7 @@
     if (!R.raiders.length) return false;
     rt.raid = R;
     rt.raidCool = RAID_COOLDOWN; rt.sinceRaid = 0;
-    big((gang.name || "A crew") + " are hitting your compound");
+    big((gang.name || "A crew") + " are attacking your compound");
     note("They want the stash. Your guards are on it.", 3);
     if (CBZ.fullMap && CBZ.fullMap.setWaypoint) { try { CBZ.fullMap.setWaypoint(c.x, c.z, "Your compound"); } catch (e) {} }
     if (CBZ.cityPostAlert) { try { CBZ.cityPostAlert(c.x, c.z, 90); } catch (e) {} }

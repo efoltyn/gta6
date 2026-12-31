@@ -608,7 +608,7 @@
     g.cityPortfolio[sym] = (g.cityPortfolio[sym] || 0) + shares;
     g.cityPortfolioBasis[sym] = anchor;   // granted, not bought — a fair paper cost basis at the IPO price
     rec.ipo = true;                        // wealth.js's bizRate() guard: this biz's passive income now flows THROUGH the company instead
-    if (CBZ.city && CBZ.city.big) CBZ.city.big("" + b.name + " went PUBLIC as " + sym + " · you keep " + Math.round(IPO_PLAYER_FRAC * 100) + "% of the float");
+    if (CBZ.city && CBZ.city.big) CBZ.city.big("" + b.name + " goes public as " + sym + ". You keep " + Math.round(IPO_PLAYER_FRAC * 100) + "%.");
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     return { ok: true, sym: sym, shares: shares, price: anchor };
   }
