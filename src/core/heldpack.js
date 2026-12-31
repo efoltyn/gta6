@@ -883,9 +883,12 @@
       behind[w++] = g;
       const s = o.isInstancedMesh ? o.boundingSphere : g.boundingSphere, e = o.matrixWorld.elements, q = s ? s.center : _0, R = s ? s.radius : 5, x = e[0] * q.x + e[4] * q.y + e[8] * q.z + e[12] - px, z = e[2] * q.x + e[6] * q.y + e[10] * q.z + e[14] - pz, l = Math.hypot(x, z); let d = Math.max(0, l - R);
       // (nobody will send it yet: it lies packed till then. Every street that was hung in waited here with its arrays open)
-      if (d > 400 && (i + turn8) % 8 === 0) lookGeo(g, true, 120);
+      if (d > 400 && (i + turn8) % 8 === 0) { if (!inWorld(o)) { g._cbzAway = false; w--; continue; } lookGeo(g, true, 120); }
       if (d > 60 && Math.acos(Math.max(-1, Math.min(1, (x * fx + z * fz) / l))) - Math.asin(Math.min(1, R / l)) > half) { if (g._cbzNew !== true || d > 400) continue; d += 1000; }      // (new ones all round him, when those are done)
-      let up = true; for (let p = o; p; p = p.parent) if (!p.visible && !p._cbzScopeHidden && !(p._cbzFarcullHid && d < 150)) { up = false; break; }
+      let up = true;
+      // (put away with its street, whose pieces still hang together: whole towns he had left were sent to the card, 1,500 MB after a tour of six. Hung in again it is said again: coming)
+      if (!inWorld(o)) { g._cbzAway = false; w--; continue; }
+      for (let p = o; p; p = p.parent) if (!p.visible && !p._cbzScopeHidden && !(p._cbzFarcullHid && d < 150)) { up = false; break; }
       // (sent once and never drawn, a house stands before it: it left again, and is not sent every ten seconds)
       if (up && !(d > 60 && g._cbzNew !== true && g._cbzSent && tick() - g._cbzSent < 1800)) { g._cbzNear = d; next.push(g); }
     }
