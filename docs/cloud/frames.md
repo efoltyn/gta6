@@ -30,6 +30,6 @@ Runs differ more than builds: no claim either way. Against d4f8d9f, before all o
 
 **Still seen** (times inflated here): grip or low-ready solve past its wait 150–230, a car's brand face or police livery 80–230, woken car 442, airport dressing 519, hats 60–134, first debris, shader links.
 
-**Unproven**: multiplayer guest or host; iPhone; 4x throttle; a whole gun store visit; by eye: hood stages, phones in hand, crowd people, police wait. No test suites run.
+**Unproven**: multiplayer guest or host; iPhone; 4x throttle; a whole gun store visit; by eye: hood stages, phones in hand, crowd people, police wait.
 
 **After merging**: run `tools/bump-keys.mjs`; no keys were changed here.
