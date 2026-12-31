@@ -9917,7 +9917,9 @@
       if (imp.tier >= BI.SHOVE) {
         p.alarmed = Math.max(p.alarmed || 0, 4);
         if (g.mode === "city") {
-          if (CBZ.humanContact && CBZ.city) CBZ.humanContact.react(p, { mode: "city", source: CBZ.city.playerActor, kind: imp.tier >= BI.DOWN ? "run-over" : "shoved", severity: imp.tier >= BI.DOWN ? 0.8 : 0.5 });
+          const driver = car.player && !paxIn(car);
+          if (p._mobAgent != null) CBZ.mob?.carContact?.(p, p.pos.x, p.pos.z, !!driver);
+          if (CBZ.humanContact && CBZ.city) CBZ.humanContact.react(p, { mode: "city", source: driver ? CBZ.city.playerActor : car.npcDriver, kind: imp.tier >= BI.DOWN ? "run-over" : "shoved", severity: imp.tier >= BI.DOWN ? 0.8 : 0.5 });
           if (imp.tier >= BI.DOWN && CBZ.cityCrime && !paxIn(car)) CBZ.cityCrime(15, { x: p.pos.x, z: p.pos.z, type: "reckless" });
         } else if (imp.tier >= BI.DOWN && CBZ.hurtWorldActor) {
           // a bumper at walking-to-jogging pace bruises: priced by the energy it handed over
@@ -10052,6 +10054,9 @@
         const flung = car.player ? null : blastOf(car);          // a wreck the bomb threw: the bomb's dead, not a driver's
         if (flung) imp.byPlayer = flung.by; else if (!car.player) { imp.attacker = car.npcDriver || null; imp.byPlayer = false; }
         const harm = cityHit ? pedHarm(p, vmag) : 0, lethal = !p.dead && (cityHit ? harm >= (p.hp == null ? 100 : p.hp) : vmag >= CRASH.pedLethal);   // a genuine kill THIS contact
+        // Capture the driver and impact before the victim is promoted, killed
+        // or knocked down. By the next AI step the driver may have got out.
+        if (cityHit && !p.dead && p._mobAgent != null) CBZ.mob?.carContact?.(p, p.pos.x, p.pos.z, !!car.player && !paxIn(car));
         // THE BODY MEETS THE CAR: dead (the kill just ragdolled him) or alive,
         // the strike engages his body with this car's real shape; false = no
         // full body for him (far, over budget): the cheap paths below stand
@@ -10089,7 +10094,7 @@
           // no full strike for him (over the body budget): the bumper still wears him
           if (CS && !struck && car.player && hitInfo.x != null && CBZ.goreCarStrike) CBZ.goreCarStrike(car, hitInfo.x, hitInfo.y + 0.1, hitInfo.z, car.pos.x - hitInfo.x, 0, car.pos.z - hitInfo.z, 0.8);
         } else {
-          const offender = car.player ? CBZ.city.playerActor : (car.npcDriver || null);
+          const offender = car.player && !paxIn(car) ? CBZ.city.playerActor : (car.npcDriver || null);
           pedHurt(p, harm); p.ko = Math.max(p.ko || 0, 2.2 + vmag * 0.2);
           p.alarmed = Math.max(p.alarmed || 0, 6);
           p.fear = Math.min(10, (p.fear || 0) + 3);

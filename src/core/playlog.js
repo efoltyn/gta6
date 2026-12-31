@@ -93,7 +93,9 @@
     order = 0;
   let maxTris = 0, maxCalls = 0, maxUploadKB = 0, maxMiss = 0;
   let maxNewBuffers = 0, maxNewKB = 0, maxReturnKB = 0;
-  let lastBufferCount, lastBufferBytes, lastReturned;
+  let lastBufferCount, lastBufferBytes, lastPrepared, lastReturned;
+  let slowWork = 0, slowSim = 0, slowAlways = 0, slowPieces = 0, slowDraw = 0;
+  let slowNewKB = 0, slowAheadKB = 0, slowReturnKB = 0;
   let atPeakFaces = 0, atPeakBack = 0, atPeakOutside = 0;
   let over33 = 0,
     over66 = 0,
@@ -250,7 +252,7 @@
     lastSample = lastDetail = -Infinity;
     lastActivity = activityAt = fault = faultAt = lastPacket = 0;
     // Never attribute work during an opt-out to the next sample.
-    lastBufferCount = lastBufferBytes = lastReturned = undefined;
+    lastBufferCount = lastBufferBytes = lastPrepared = lastReturned = undefined;
     resetStats();
     for (const k of Object.keys(cooldown)) delete cooldown[k];
     rows = [];
@@ -263,7 +265,7 @@
     put(
       "boot",
       {
-        build: C.DIAGNOSTIC_BUILD || 123001,
+        build: C.DIAGNOSTIC_BUILD || 123002,
         navigation: ["navigate", "reload", "back_forward", "prerender"].indexOf(nav),
         discarded: typeof document.wasDiscarded === "boolean" ? +document.wasDiscarded : -1,
         e: num(previous?.n),
@@ -546,6 +548,8 @@
   function resetStats() {
     maxTris = maxCalls = maxUploadKB = maxMiss = 0;
     maxNewBuffers = maxNewKB = maxReturnKB = 0;
+    slowWork = slowSim = slowAlways = slowPieces = slowDraw = 0;
+    slowNewKB = slowAheadKB = slowReturnKB = 0;
     atPeakFaces = atPeakBack = atPeakOutside = 0;
     sim = always = pieces = draw = jobs = peak = group = index = order = 0;
     over33 = over66 = packetGap = packets = shots = impacts = fallen = head = tasks = taskMs = 0;
@@ -627,6 +631,14 @@
         maxNewBuffers: num(maxNewBuffers),
         maxNewKB: num(maxNewKB),
         maxReturnKB: num(maxReturnKB),
+        slowWork: num(slowWork),
+        slowSim: num(slowSim),
+        slowAlways: num(slowAlways),
+        slowPieces: num(slowPieces),
+        slowDraw: num(slowDraw),
+        slowNewKB: num(slowNewKB),
+        slowAheadKB: num(slowAheadKB),
+        slowReturnKB: num(slowReturnKB),
         maxMiss: num(maxMiss),
         atPeakFaces: num(atPeakFaces),
         atPeakBack: num(atPeakBack),
@@ -898,16 +910,29 @@
       // separately, plus maps requested again after shelf eviction. Use
       // cumulative counters so the logger never wraps WebGL or visits pixels.
       const alloc = C.held?.stats, shelf = C.cardShelf?.counters;
+      let made = 0, prepared = 0, restored = 0;
       if (alloc) {
         const count = alloc.bufferCount || 0, bytes = alloc.bufferBytes || 0;
         maxNewBuffers = Math.max(maxNewBuffers, count - (lastBufferCount ?? count));
-        maxNewKB = Math.max(maxNewKB, (bytes - (lastBufferBytes ?? bytes)) / 1024);
+        const ahead = alloc.preparedBytes || 0;
+        made = Math.max(0, (bytes - (lastBufferBytes ?? bytes)) / 1024);
+        prepared = Math.max(0, (ahead - (lastPrepared ?? ahead)) / 1024);
+        lastPrepared = ahead;
+        maxNewKB = Math.max(maxNewKB, made);
         lastBufferCount = count; lastBufferBytes = bytes;
       }
       if (shelf) {
         const returned = shelf.returnedMB || 0;
-        maxReturnKB = Math.max(maxReturnKB, (returned - (lastReturned ?? returned)) * 1024);
+        restored = Math.max(0, (returned - (lastReturned ?? returned)) * 1024);
+        maxReturnKB = Math.max(maxReturnKB, restored);
         lastReturned = returned;
+      }
+      // Preserve ONE complete frame. Independent maxima can come from
+      // different frames. These are main thread timings, not GPU timings.
+      const work = a + b + c + d;
+      if (work > slowWork) {
+        slowWork = work; slowSim = a; slowAlways = b; slowPieces = c; slowDraw = d;
+        slowNewKB = made; slowAheadKB = prepared; slowReturnKB = restored;
       }
       sim = Math.max(sim, a);
       always = Math.max(always, b);

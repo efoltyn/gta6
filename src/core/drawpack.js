@@ -1452,7 +1452,7 @@
   // (two of sixteen bits, -0.5 to 1.5; s.wide: it has some beyond that, and joins nobody who wears one), its colour (three of sixteen)
   function shapeOf(g, m, ahead, ped) {
     const A = g.attributes, P = A.position, X = g.index, C = m.vertexColors && A.color || null, U = A.uv || null, F = A.bodyFx || null; let L = LT.by.get(P); if (!L) LT.by.set(P, L = []);
-    for (let i = 0; i < L.length; i++) { const s = L[i]; if (s.X === X && s.U === U && s.F === F && (s.C === C || s.white && C && /~tint/.test(g.name || ""))) { s.seen = V.frame; return s.no || s.wide && m.map ? null : s.pv === P.version ? s : null; } }
+    for (let i = 0; i < L.length; i++) { const s = L[i]; if (s.X === X && s.U === U && s.F === F && (s.C === C || s.white && C && /~tint/.test(g.name || ""))) { if (s.pv !== P.version) return null; s.seen = V.frame; return s.no || s.wide && m.map ? null : s; } }
     const s = { X: X, C: C, U: U, F: F, pv: P.version, at: 0, k: 0, white: true, no: false, wide: false }, nt = (X ? X.count : P.count) / 3 | 0;
     if (nt > SHAPE_MAX || nt < 1) { s.no = true; L.push(s); return null; }
     if (!SH.gl || !cardList() || !CBZ.renderer.initTexture) return undefined;      // (there is no card yet)
@@ -1543,7 +1543,10 @@
   function lists() {
     LT.lets = S.backFaces = S.crowdFaces = 0;
     LT.sets.forEach((Z) => {
-      const L = Z.at === V.frame ? Z.list : null, g = Z.g; if (!L || !L.length) { g.instanceCount = 0; Z.sig = -1; Z.live = undefined; return; }
+      // An inactive batch is reusable, its previous meshes are not. Release
+      // them on the very first missed view instead of holding them for 3600 frames.
+      const L = Z.at === V.frame ? Z.list : null, g = Z.g;
+      if (!L || !L.length) { Z.list.length = 0; g.instanceCount = 0; Z.sig = -1; Z.live = undefined; return; }
       const cull = !Z.cast && Z.mesh.material.side === THREE.FrontSide && V.cam.isPerspectiveCamera && facesOn();
       let cameraDependent = false;
       let sig = L.length, ni = 0, nl = 0; for (let i = 0; i < L.length; i += 2) { const r = L[i + 1], m = L[i].material, k = m.isMeshBasicMaterial ? 0 : m.emissiveIntensity; sig = (Math.imul(sig, 31) + ((CBZ.endOf ? CBZ.endOf(L[i]) : 0) * 256 | 0) + r.lv * 7 + r.k + r.ls.at * 3 + (m.color.r * 5 + m.color.g * 7 + m.color.b * 11 + (k ? (m.emissive.r * 13 + m.emissive.g * 17 + m.emissive.b * 19) * k : 0)) * 65536) | 0; ni += r.k; nl += r.k * r.ls.k;

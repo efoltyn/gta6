@@ -289,7 +289,7 @@
     if (PREP && PREP.i === i) PREP = null;
     agentsN++;
     S.hide[i] = m.far ? 1 : 0;        // (1: a body stands for him, mine or, in a crowd of another machine's, the one it sends)
-    yieldUntil[i] = 0; aph[i] = 0; asp[i] = 0; aact[i] = 0; atim[i] = 0; aclimb[i] = 0; acd[i] = 0; arig[i] = -1; agone[i] = 0; acb[i] = -1; aord[i] = -1; abod[i] = null;
+    roadRole[i] = 0; yieldUntil[i] = 0; aph[i] = 0; asp[i] = 0; aact[i] = 0; atim[i] = 0; aclimb[i] = 0; acd[i] = 0; arig[i] = -1; agone[i] = 0; acb[i] = -1; aord[i] = -1; abod[i] = null;
     return i;
   }
   // the mob lets go of a person: the living go home (the row is freed), the
@@ -327,7 +327,10 @@
       if (aact[i] !== ACT.down) dropOfficerWeapon(i, ax[i], ay[i], az[i], rp);
       if (m.stage === "confront") { m.pressure += 1.2; m.anger = clamp(m.anger + 0.02, 0, 1); }
     }
-    if (m && !wasCop && o && o.byPlayer && cause === "car crash") rammed(m);
+    if (m && !wasCop && o && cause === "car crash") {
+      if (o.byPlayer) rammed(m);
+      carDanger(m, ax[i], az[i], !!o.byPlayer);
+    }
     if (arig[i] >= 0) dropRig(i);
     amob[i] = -1; aact[i] = 0; agentsN--; abod[i] = null;
     if (m) {
@@ -1364,7 +1367,7 @@
     if (stepN % 5) return;
     for (let k = 0; k < RIGS.length; k++) {
       const R = RIGS[k], p = R && R.ped; if (!p || R.cop || p.dead || p.ko > 0) continue;
-      const m = MOBS[amob[R.i]]; if (!m || m.clash !== c) continue;
+      const m = MOBS[amob[R.i]]; if (!m || m.clash !== c || p.state === "flee" || aact[R.i] === ACT.flee || roadRole[R.i]) continue;
       if (p.rage && (p.rage.dead || p.rage.ko > 0 || !p._clash || Math.hypot(p.rage.pos.x - p.pos.x, p.rage.pos.z - p.pos.z) > 7)) { if (p._clash) { p.rage = null; p._clash = false; if (p.state === "fight") p.state = "walk"; } }
       if (p.rage) continue;
       let best = null, bd = 4.5;
@@ -2309,7 +2312,7 @@
       }
     }
     let k = RIGS.indexOf(null); if (k < 0) { k = RIGS.length; RIGS.push(null); }
-    RIGS[k] = { i: i, ped: ped, cop: cop, t: 0, hp0: null, ko0: false, dead0: false, bang: false };
+    RIGS[k] = { i: i, ped: ped, cop: cop, t: 0, hp0: ped.hp, ko0: !!ped.ko, dead0: !!ped.dead, bang: false };
     arig[i] = k;
     S.hide[i] = 1;                    // the rig IS this person now (drawn and hit as a ped)
     STATS.peakRigs = Math.max(STATS.peakRigs, rigCount(false));
@@ -2348,6 +2351,7 @@
   /* WHAT HE DOES WITH HIS HANDS (poses.js; null: what his own way of standing has them do, city/tells.js). Each his own, and
      something else after a while; only a chant is one rhythm, everybody's fist up on the same beat. */
   function poseOf(i, m) {
+    if (roadRole[i] && roadHot(m)) return runPose(i);
     const act = aact[i]; if (act === ACT.throw) return "pubThrow"; if (act === ACT.flee) return runPose(i); if (holds(arole[i]) || act === ACT.wait || act === ACT.leave || act === ACT.down) return null;
     const c = m.clash, on = c && c.on, d = on && acb[i] >= 0 ? acb[i] : 99, ran = function (secs, salt) { return h01(i, (m.t / secs + h01(i, 2, 147) * secs) | 0, salt); };
     if (d < 5.5) { const u = ran(3, 158); return d < 1.7 ? (u < 0.6 ? "pubPush" : "pubJeer") : u < 0.5 ? "pubPush" : u < 0.85 ? "pubJeer" : "pubFist"; }
@@ -2365,8 +2369,8 @@
     if (!ped) { arig[i] = -1; return; }
     // YOU HIT ONE (or anybody did): his friends and the hot-headed answer
     const hp = ped.hp, ko = (ped.ko || 0) > 0;
-    if (R.hp0 != null && aside[i] === 0 && ((hp != null && hp < R.hp0 - 0.5) || (ko && !R.ko0) || (ped.dead && !R.dead0))) hitOn(i, m, ped);
-    R.hp0 = hp; R.ko0 = ko; R.dead0 = !!ped.dead;
+    if (!R.carContact && R.hp0 != null && aside[i] === 0 && ((hp != null && hp < R.hp0 - 0.5) || (ko && !R.ko0) || (ped.dead && !R.dead0))) hitOn(i, m, ped);
+    R.carContact = false; R.hp0 = hp; R.ko0 = ko; R.dead0 = !!ped.dead;
     if (ped.dead) {
       // a marcher who dies stays down, out of the mob: the body is the rig's,
       // the count is the crowd's (crowdstore.js joins it to whatever is
@@ -2404,6 +2408,13 @@
     if (!ped._stormIn && !ped._traversal && !(ped.ko > 0) && !ped.ragdoll && aclimb[i] <= 0 && ped.pos.y > floorAt(ped.pos.x, ped.pos.z) + 1.1) { ped.pos.y = floorAt(ped.pos.x, ped.pos.z); if (ped.group) ped.group.position.y = ped.pos.y; }
     ax[i] = ped.pos.x; az[i] = ped.pos.z; ay[i] = ped.pos.y || 0;
     if (m.clash && m.clash.on && aside[i] === 0) inClash(m, i);
+    // A witness called up after the collision must not turn a runner
+    // into a spectator. Leave the route alone once the runner has it.
+    const escaping = roadRole[i] && roadHot(m) && !ped.rage && !ped._stormer && !ped.restraint && !ped.ko;
+    if (escaping && (aact[i] === ACT.flee || aact[i] === ACT.wait)) {
+      leaveAudience(ped);
+      if (aact[i] === ACT.wait) { ped.moveOrder = null; return; }
+    }
     // TAKING COVER: down on his heels, hands over his head (poses.js
     // coverHead), what he held let go first; back up when the mob sends him.
     // Never keep coverHead crouch stuck on a rig whose brain is actively
@@ -2419,7 +2430,7 @@
     // (free hands only; the pose goes when the reason goes)
     if (ped.char && CBZ.setCharPose && !cov) {
       const free = !ped._pubProp && aside[i] === 0 && arole[i] !== ROLE.leader && !ped._stormer, up = free && ped.rage && !(ped.rage.dead) && (ped.rage.pos.y || 0) > ay[i] + 1.1;
-      const want = !free ? null : busy ? (up ? (h01(i, (m.t / 3 + h01(i, 2, 147) * 3) | 0, 159) < 0.5 ? "pubJeer" : "pubFist") : ped.state === "flee" ? runPose(i) : null) : poseOf(i, m);
+      const want = roadRole[i] && roadHot(m) ? (ped.state === "flee" ? runPose(i) : null) : !free ? null : busy ? (up ? (h01(i, (m.t / 3 + h01(i, 2, 147) * 3) | 0, 159) < 0.5 ? "pubJeer" : "pubFist") : ped.state === "flee" ? runPose(i) : null) : poseOf(i, m);
       if (want === "pubThrow") ped.char._pubThrow = clamp((ST.clock() - aonce[i]) / 0.8, 0, 1);
       if (want === "pubFist" && m.chantPulse > 0 && !busy) { ped.char._pubT = m.t - m.chantT0; ped.char._pubPh = h01(i, 3, 9) * 0.35; }
       if (want !== (ped._mobPose || null)) { ped._mobPose = want; try { CBZ.setCharPose(ped.char, want || "stand"); } catch (e) {} }
@@ -2698,10 +2709,14 @@
     if (!ag || !ag.pos) return;
     if (ag._mob === m.id) return;                                   // one of their own, or the line: not a stranger hitting them
     // (at the wheel: he drove into them. They get out of its way; what they think of it he hears when he stops)
-    if (ag === PA && CBZ.player && CBZ.player.driving) { rammed(m); if (m.G) ST.panic(ped.pos.x, ped.pos.z, 9, { secs: 5, quick: true, only: m.G }); return; }
+    if (ag === PA && CBZ.player && CBZ.player.driving) { rammed(m); carDanger(m, ped.pos.x, ped.pos.z, true); return; }
     const gun = ag === PA ? !!(CBZ.cityHasGun && CBZ.cityHasGun()) : !!ag.armed;
     // (a man falls, and nobody has heard anything yet: those round him first. The hole opens round him, then the sound comes)
     if (gun) { alarmAt(m, ag.pos.x, ag.pos.z, 20); if ((ped.dead || ped.ko > 0) && m.G) ST.panic(ped.pos.x, ped.pos.z, 14, { secs: 7, quick: true, only: m.G }); return; }                         // the gun is the story (gunOut, the shots)
+    // A punch in the fight that followed a vehicle strike used to pull
+    // fleeing witnesses into a new ring. Keep the response to the strike
+    // in charge here. Gunfire still has its own priority above.
+    if (roadHot(m) && (roadRole[i] || Math.hypot(ped.pos.x - m.road.x, ped.pos.z - m.road.z) <= 42)) return;
     const fresh = !m.fight || m.t - m.fightT > 1.5 || m.fightAg !== ag;
     m.fight = m.fight || { x: ped.pos.x, z: ped.pos.z };
     m.fightT = m.t; m.fightAg = ag;
@@ -2714,7 +2729,7 @@
     for (let k = 0; k < RIGS.length; k++) {
       const R = RIGS[k]; if (!R || R.cop || !R.ped || R.ped === ped || R.ped.dead || amob[R.i] !== m.slot) continue;
       const q = R.ped, d = Math.hypot(q.pos.x - fx, q.pos.z - fz);
-      if (d > 14 || lying(q) || q.restraint) continue;
+      if (d > 14 || lying(q) || q.restraint || roadRole[R.i]) continue;
       if (afr[R.i] === afr[i] && d < 10) friends.push(q);
       else if (d < 9 && atmp[R.i] > 0.9 - m.anger * 0.3) hot.push(q);
       else watch.push(R);
@@ -2741,7 +2756,7 @@
     const A = m.agents;
     for (let k = 0; k < A.length; k++) {
       const j = A[k];
-      if (amob[j] !== m.slot || aside[j] !== 0 || arig[j] >= 0) continue;
+      if (amob[j] !== m.slot || aside[j] !== 0 || arig[j] >= 0 || roadRole[j]) continue;
       if (aact[j] !== 0 && aact[j] !== ACT.ring && aact[j] !== ACT.cheer && aact[j] !== ACT.push) continue;
       const dx = ax[j] - fx, dz = az[j] - fz;
       if (dx * dx + dz * dz > 13 * 13) continue;
@@ -2761,6 +2776,103 @@
   function ramHot(m) { return !!m.ram && m.t - m.ram.t < RAM_FOR && m.stage !== "disperse"; }
   // would he go for the driver? his own temper, how angry the crowd is, how many went under
   function goesFor(m, i) { return !holds(arole[i]) && arole[i] !== ROLE.leader && atmp[i] + ((atrait[i] & TR_BRAVE) ? 0.25 : 0) > 0.86 - m.anger * 0.35 - Math.min(0.15, m.ram.n * 0.02); }
+  // A car cutting through a rally breaks formation. Rows without a model
+  // and people already walking on their own rigs share the same incident.
+  // Mark it here and resolve it once per group, never once per struck body.
+  const roadRole = new Uint8Array(CAP);    // 1 leaving, 2 free to confront a stopped driver
+  function carDanger(m, x, z, driver) {
+    if (!m || m.far || m.gone || m.stage === "disperse") return;
+    let r = m.road;
+    if (!r || m.t >= r.until) {
+      r = m.road = { until: 0, next: 0, driver: false, onFoot: false };
+      for (const i of m.agents) if (amob[i] === m.slot) roadRole[i] = 0;
+    }
+    r.x = x; r.z = z; r.driver = r.driver || driver;
+    r.until = m.t + RAM_FOR;
+    m.chantPulse = 0;
+    m.him = null;
+  }
+  function carContact(p, x, z, driver) {
+    const i = p && p._mobAgent;
+    if (i == null || i < 0 || i >= CAP || aside[i] || rigPed(i) !== p) return;
+    const m = MOBS[amob[i]];
+    if (!m || m.far) return;
+    const R = RIGS[arig[i]];
+    if (R) R.carContact = true;
+    if (driver) rammed(m);
+    carDanger(m, x, z, driver);
+  }
+  function roadHot(m) { return m.road && m.t < m.road.until && m.stage !== "disperse"; }
+  function roadResponse(p) {
+    const i = p._mobAgent;
+    if (i == null || !roadRole[i] || rigPed(i) !== p) return false;
+    const m = MOBS[amob[i]];
+    return !!(m && roadHot(m) && (aact[i] === ACT.wait || aact[i] === ACT.flee || p.rage));
+  }
+  function leaveAudience(q) {
+    if (q._cbResp === "watch") CBZ.cityBrain?.unwatch?.(q);
+    if (q._cbResp === "film" || q._cbResp === "stop" || q._cbResp === "stare") {
+      q._cbResp = q._cbAfter = null;
+      q._cbUntil = q._reactHold = 0;
+    }
+    if (q.state === "film" || q.state === "watch" || (q.state === "confront" && !q.rage)) {
+      q.state = "idle"; q.pause = 0;
+    }
+  }
+  function quitRally(q) {
+    if (!q) return;
+    q.moveOrder = null;
+    leaveAudience(q);
+    if (q._pubProp) dropRunner(q);
+    if (q._mobPose || q._mobCover) {
+      q._mobPose = null; q._mobCover = false;
+      if (q.char) CBZ.setCharPose?.(q.char, "stand");
+    }
+  }
+  function scatterRoad(i, m, q, r, d) {
+    if (roadRole[i] && aact[i] === ACT.flee && atim[i] > 0) return;
+    if (q && (q.rage || q.state === "fight" || q._stormer || q.restraint || q.dead || lying(q))) return;
+    if (!roadRole[i]) {
+      roadRole[i] = r.driver && goesFor(m, i) && !agone[i] && q?.state !== "flee" && !(S.panicT[i] > 0) ? 2 : 1;
+      quitRally(q);
+    }
+    // Use a short, distance-dependent reaction wave. Spreading the actual
+    // navigation requests across beats keeps a hundred paths off one frame.
+    const wait = Math.min(0.72, d * 0.014 + h01(i, m.seed, 201) * 0.32);
+    const secs = 11 + h01(i, m.seed, 202) * 7;
+    ST.flee(i, r.x, r.z, secs);
+    S.reactT[i] = ST.clock() + wait;
+    aact[i] = ACT.wait; atim[i] = wait;
+  }
+  function respondToCar(m, P, PA, pl) {
+    const r = m.road, out = r.driver && !pl.driving && !pl.dead;
+    if (m.t < r.next && out === r.onFoot) return;
+    const justOut = out && !r.onFoot;
+    r.next = m.t + 0.38; r.onFoot = out;
+    const armed = !!CBZ.cityHasGun?.();
+    const chase = out && !(m.scareT > 0 || m.flinchT > 0) && !keepOut(m, P.x, P.z).moved;
+    let on = 0;
+    const can = [];
+    for (let k = 0; k < m.agents.length; k++) {
+      const i = m.agents[k];
+      if (amob[i] !== m.slot || aside[i] || S.life[i] !== ST.ALIVE || aact[i] === ACT.inside) continue;
+      const q = rigPed(i);
+      if (q && (q.dead || q.restraint || q._stormer || lying(q))) continue;
+      if (q && q.rage) { if (q.rage === PA || q._hoBy) on++; continue; }
+      const d = Math.hypot(ax[i] - r.x, az[i] - r.z), dist = Math.hypot(ax[i] - P.x, az[i] - P.z);
+      if (d > 42 && !(out && dist <= RAM_R)) continue;
+      if (!roadRole[i] || (aact[i] !== ACT.flee && aact[i] !== ACT.wait && !(q && q.state === "flee")))
+        scatterRoad(i, m, q, r, d);
+      // The people who chose to run stay out of the fight. The brave
+      // get clear of a moving bumper too, then turn on the driver on exit.
+      if (chase && roadRole[i] === 2 && dist < RAM_R && Math.abs(ay[i] - (P.y || 0)) < 1.3 &&
+          !(q && (q._hoBy || q.state === "fight")) && (!armed || (atrait[i] & TR_BRAVE))) can.push({ i, d: dist });
+    }
+    if (!can.length) return;
+    can.sort((a,b) => a.d - b.d);
+    const add = Math.min(justOut ? 3 : 2, (armed ? 2 : RAM_MEN) - on);
+    if (add > 0) setOn(can, add, PA, justOut ? RAGE : null);
+  }
   function tickRam(m) {
     const P = player(), PA = CBZ.city && CBZ.city.playerActor, pl = CBZ.player;
     if (!P || !PA || !inCity()) return;
@@ -2768,9 +2880,18 @@
     if (pl.driving && !m.support && pl._vehicle && !(CBZ.cityPaxAboard && CBZ.cityPaxAboard(pl._vehicle)) && !(m.t < m.noseT)) {
       m.noseT = m.t + 0.5; let n = 0;
       if (Math.hypot(P.x - m.centroid.x, P.z - m.centroid.z) < knot(m) + 6) for (let k = 0; k < m.agents.length && n < 6; k++) { const i = m.agents[k]; if (amob[i] === m.slot && aside[i] === 0 && Math.abs(ax[i] - P.x) < 4 && Math.abs(az[i] - P.z) < 4) n++; }
-      if (n >= 6) { if (!ramHot(m)) m.ram = { n: 0, t: m.t, out: 0, go: 0 }; m.ram.t = m.t; }
+      if (n >= 6 && Math.abs(pl._vehicle.v || 0) > 0.6) {
+        if (!ramHot(m)) m.ram = { n: 0, t: m.t, out: 0, go: 0 };
+        m.ram.t = m.t;
+        if (Math.abs(pl._vehicle.v || 0) > 3.4) carDanger(m, P.x, P.z, true);
+      }
     }
-    if (!ramHot(m)) return;
+    if (roadHot(m)) { respondToCar(m, P, PA, pl); return; }
+    if (m.road) {
+      m.road = null;
+      for (const i of m.agents) if (amob[i] === m.slot) roadRole[i] = 0;
+    }
+    if (!ramHot(m) || m.scareT > 0 || m.flinchT > 0) return;
     if (pl.driving) { m.ram.out = 0; return; }
     if (pl.dead || m.t < m.ram.go || Math.hypot(P.x - m.centroid.x, P.z - m.centroid.z) > knot(m) + RAM_R) return;
     const first = !m.ram.out; m.ram.out = 1; m.ram.go = m.t + 1.2;
@@ -2783,7 +2904,8 @@
       const q = rigPed(i);
       if (q && (lying(q) || q.restraint)) continue;
       if (q && q.rage === PA) { on++; continue; }
-      if (goesFor(m, i)) { can.push({ i: i, d: d }); continue; }
+      if (aact[i] === ACT.flee || S.panicT[i] > 0 || q && (q.state === "flee" || q.rage || q._hoBy)) continue;
+      if (!keepOut(m, P.x, P.z).moved && goesFor(m, i)) { can.push({ i: i, d: d }); continue; }
       if (!first) continue;
       // the timid go, the nearest first; the rest stand off and look at him
       if (m.ram.n ? d < 7 || h01(i, stepN, 121) < 0.35 : d < 5 && h01(i, stepN, 121) < 0.6) {
@@ -2801,8 +2923,13 @@
   function setOn(can, add, who, words) {
     let n = 0;
     for (let k = 0; k < can.length && n < add; k++) {
-      const i = can[k].i, q = rigPed(i) || realize(i, "ram"); if (!q || q.dead || lying(q) || q.restraint) continue;
+      const i = can[k].i, q = rigPed(i) || realize(i, "ram"); if (!q || q.dead || lying(q) || q.restraint || q._shotEscapeUntil > CBZ.now) continue;
       if (q._pubProp || q._mobShield) dropHeldProp(q, null);
+      if (roadRole[i]) {
+        leaveAudience(q);
+        if (q._cbResp === "flee") { q._cbResp = q._cbAfter = null; q._cbUntil = q._reactHold = 0; }
+        q.path = q.finalGoal = null; q._fleeTill = q.pause = 0;
+      }
       S.panicT[i] = 0; aact[i] = 0; q.moveOrder = null; q.alarmed = 0;
       q.rage = who; q.state = "fight"; if (q.target && q.target.set) q.target.set(who.pos.x, 0, who.pos.z);
       const R = RIGS[arig[i]]; if (R) R.hitT = CLOCK;
@@ -2839,7 +2966,7 @@
     const hands = [];                                              // whoever of them is at him
     let wall = 0; for (let k = 0; k < MOBS.length; k++) { const m = MOBS[k]; if (m && m.support && m.him && m.him.guard) wall = 1; }      // (his own stand round him: fewer get through)
     for (let mi = 0; mi < MOBS.length; mi++) {
-      const m = MOBS[mi]; if (!m || m.far || m.support) continue;
+      const m = MOBS[mi]; if (!m || m.far || m.support || roadHot(m)) continue;
       const near = on && !m.gone && m.stage !== "disperse" && m.stage !== "inside" && !(m.scareT > 0) && Math.hypot(P.x - m.centroid.x, P.z - m.centroid.z) < knot(m) + SEE_R;
       if (!near) { if (m.him) { m.him.heat -= el * 0.04; if (m.him.heat <= 0 || !on) m.him = null; } continue; }
       const L = [], can = []; let atHim = 0, close = 0;
@@ -2888,7 +3015,7 @@
     }
     // HIS OWN PEOPLE
     for (let mi = 0; mi < MOBS.length; mi++) {
-      const m = MOBS[mi]; if (!m || m.far || !m.support) continue;
+      const m = MOBS[mi]; if (!m || m.far || !m.support || roadHot(m)) continue;
       const reach = foes ? 34 : 9;                                 // (they come over for him; for a wave they stay where they are)
       const near = on && !m.gone && m.stage !== "disperse" && m.stage !== "inside" && !(m.scareT > 0) && Math.hypot(P.x - m.centroid.x, P.z - m.centroid.z) < knot(m) + reach;
       for (let k = 0; k < RIGS.length; k++) {                      // whoever has seen his man off is one of the crowd again
@@ -3151,7 +3278,9 @@
   }
   function dropRunner(p) {
     const h = p.group ? p.group.rotation.y : 0, x = p.pos ? p.pos.x : 0, z = p.pos ? p.pos.z : 0;
-    return dropHeldProp(p, { fromX: x + Math.sin(h), fromZ: z + Math.cos(h) });
+    _runnerDrop = true;
+    try { return dropHeldProp(p, { fromX: x + Math.sin(h), fromZ: z + Math.cos(h) }); }
+    finally { _runnerDrop = false; }
   }
   // every person given a sign or a flag anywhere (president_public.js giveSign
   // registers them): the rally crowds that are not mob rigs fall and run too
@@ -3288,6 +3417,7 @@
 
   // ---------------------------------------------------------------- chants, voices
   function tickVoices(m, dt) {
+    if (roadHot(m)) { m.chantPulse = 0; return; }
     m.chantT -= dt; m.voiceT -= dt;
     m.chantPulse = Math.max(0, m.chantPulse - dt);
     const P = player();
@@ -3700,7 +3830,7 @@
     let steps = 0;
     while (acc >= SIM_DT && steps < MAX_STEPS) { simStep(SIM_DT); acc -= SIM_DT; steps++; }
     if (steps >= MAX_STEPS) acc = 0;
-    for (let i = 0; i < MOBS.length; i++) if (MOBS[i]) { tickVoices(MOBS[i], dt); if (!MOBS[i].far && (MOBS[i].ram || CBZ.player && CBZ.player.driving)) tickRam(MOBS[i]); }
+    for (let i = 0; i < MOBS.length; i++) if (MOBS[i]) { tickVoices(MOBS[i], dt); if (!MOBS[i].far && (MOBS[i].road || MOBS[i].ram || CBZ.player && CBZ.player.driving)) tickRam(MOBS[i]); }
     wireEars();
     gunT -= dt;
     if (gunT <= 0) { gunT = 0.25; if (inCity()) gunOut(player()); }
@@ -3864,6 +3994,7 @@
     },
   });
   CBZ.mob = {
+    carContact: carContact, roadResponse: roadResponse,
     form: form, swell: swell, lull: lull, cower: cower, sendOff: sendOff,
     boundary, holdAtBoundary, startEscape,
     // gas again and again: each time fewer of them run, and not for so long
@@ -4029,7 +4160,7 @@
       if (w) { askin[i] = w[0]; ashirt[i] = w[1]; apants[i] = w[2]; ahair[i] = w[3]; ashoes[i] = w[4]; asleeve[i] = w[5]; abody[i] = w[6]; S.aff[i] = w[7]; lookOf(i); } else dressAgent(i, m, i);
       m.agents.push(i);
       let k = RIGS.indexOf(null); if (k < 0) { k = RIGS.length; RIGS.push(null); }
-      RIGS[k] = { i: i, ped: ped, cop: false, t: 0, hp0: null, ko0: false, dead0: false, bang: false };
+      RIGS[k] = { i: i, ped: ped, cop: false, t: 0, hp0: ped.hp, ko0: !!ped.ko, dead0: !!ped.dead, bang: false };
       arig[i] = k; S.hide[i] = 1;
       ped._mob = m.id; ped._mobAgent = i; ped.staffPost = null; ped.controlled = false; ped.path = null; ped.finalGoal = null; ped.state = "idle";
       return true;

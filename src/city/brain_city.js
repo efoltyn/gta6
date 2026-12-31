@@ -323,6 +323,7 @@
   function running(p) { return p.state === "flee" && (p._fleeTill || 0) > (CBZ.now || 0); }
   const B0 = () => (CBZ.CITY && CBZ.CITY.aggro) || {};
   function perform(p, resp, th) {
+    if ((resp === "film" || resp === "watch" || resp === "stop" || resp === "stare") && CBZ.mob?.roadResponse?.(p)) return false;
     const t = now();
     const cur = p._cbResp;
     if (holding(p, t) && resp !== cur && (PRI[resp] || 0) <= (PRI[cur] || 0)) return true;   // DWELL
@@ -1002,6 +1003,7 @@
   function watch(p, x, z, by, victim) {
     if (!p || !p.pos || p.dead || p.kind === "cop" || p.kind === "security" || p.guard || p.staffPost || p.vendor || p.companion || p.recruited || p.inCar ||
         p.reportState || p.child || p.state === "sit" || (p.char && p.char.sitting) || !adopt(p)) return false;
+    if (CBZ.mob?.roadResponse?.(p)) return false;
     const F = ringOf(x, z, by, victim), t = now();
     if (p._cbResp === "watch" && nerveOf(p)._cbRing === F) { p._cbUntil = Math.max(p._cbUntil, t + nerveOf(p)._cbStay); return true; }
     const d0 = Math.hypot(p.pos.x - x, p.pos.z - z);

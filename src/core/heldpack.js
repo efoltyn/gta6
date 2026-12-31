@@ -146,7 +146,7 @@
   // same backup, never the same mutable array when opened. A hit must match
   // every byte. The small direct-mapped index owns no geometry.
   const shared = [];
-  S.bufferCount = S.geometryBytes = S.bufferBytes = S.bufferPeak = S.reusedBytes = S.sentBytes = S.stageBytes = 0;
+  S.preparedBytes = S.bufferCount = S.geometryBytes = S.bufferBytes = S.bufferPeak = S.reusedBytes = S.sentBytes = S.stageBytes = 0;
   function intern(p) {
     const n = p.length;
     if (n < 256) return p;
@@ -778,7 +778,12 @@
     const play = !!CBZ.game && CBZ.game.state === "playing"; if (back.length) takeBack(); if (!play && !fresh.length && !job) return;
     const t0 = performance.now(), late = (dt > 0.045 || (CBZ.stepLoad && CBZ.stepLoad() > 0)) && M.tight < 2 && !CBZ.cardUp;      // (packing can wait for a quieter moment: core/loop.js stepLoad)
     if (readies.size) trimReady();
-    if (CARD && play) { ahead(late); askOpen(); nearby(); }
+    if (CARD && play) {
+      const before = S.bufferBytes;
+      ahead(late);
+      S.preparedBytes += S.bufferBytes - before;
+      askOpen(); nearby();
+    }
     if (play) { played++; if (M.known && played % 60 === 0) weigh(); }
     const helped = !job && hire() !== null; if (helped) sendOff(CBZ.cardUp ? 4e6 : late ? 6e5 : 1.5e6);
     // (a piece of 32 KB is the least it can do, half a millisecond or more whatever time it is given: in a hard moment it

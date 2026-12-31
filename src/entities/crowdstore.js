@@ -1209,7 +1209,10 @@
             // near the lens: a real body goes over the bonnet
             const G = GROUPS[S.grp[rr]], d = Math.hypot(dx, dz) || 1;
             const ped = G && G.promote && n < REAL_MAX && camNear(rr, REAL_R) >= 0 ? realize(rr, "car") : null;
-            if (ped) { forceOnPed(ped, to, x, z, o, 4 + speed * 0.5, "car crash"); n++; rr = nx_; continue; }
+            if (ped) {
+              CBZ.mob?.carContact?.(ped, x, z, !!o.byPlayer);
+              forceOnPed(ped, to, x, z, o, 4 + speed * 0.5, "car crash"); n++; rr = nx_; continue;
+            }
             ev.thrown = Math.min(9, speed * 0.55); ev.fromX = x; ev.fromZ = z;
             if (casualty(rr, to, "car crash", ev)) { n++; if (to === DEAD) goreAt(rr, false); }
           }

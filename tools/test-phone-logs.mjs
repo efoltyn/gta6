@@ -45,7 +45,7 @@ function page(game, reloaded = false, firstSession = session) {
       cardShelf: { counters: { returnedMB: 10 }, stats: () => ({}) },
       held: {
         card: () => ({ mb: 61.3 }),
-        stats: { geometryBytes: 100 * 1048576, bufferBytes: 88 * 1048576, bufferPeak: 67 * 1048576,
+        stats: { preparedBytes: 0, geometryBytes: 100 * 1048576, bufferBytes: 88 * 1048576, bufferPeak: 67 * 1048576,
           sentBytes: 70 * 1048576, stageBytes: 4 * 1048576, reusedBytes: 8 * 1048576 },
       },
       renderer: { info: { render: { calls: 747, triangles: 1128968 } } },
@@ -114,6 +114,7 @@ for (const game of ["frontier", "gang-city"]) {
   p.log.packet(33);
   p.log.packet();
   p.log.timing(25, 3, 2, 5, 6);
+  p.C.held.stats.preparedBytes = 1024;
   p.C.held.stats.bufferCount = 1117;
   p.C.held.stats.bufferBytes += 4096;
   p.C.cardShelf.counters.returnedMB += 5;
@@ -157,6 +158,8 @@ for (const game of ["frontier", "gang-city"]) {
   assert.deepEqual([snap.speed, snap.protectedHere], [5, 1]);
   assert.deepEqual([snap.bufLive, snap.mb, snap.arrays, snap.card], [61, -1, -1, -1]);
   const frame = logs.find((r) => r.event === "frame" && r.id === boots[0].id);
+  assert.deepEqual([frame.slowWork, frame.slowSim, frame.slowAlways, frame.slowPieces, frame.slowDraw], [35,25,3,2,5]);
+  assert.deepEqual([frame.slowNewKB,frame.slowAheadKB,frame.slowReturnKB], [0,0,0]);
   assert.deepEqual([frame.maxNewBuffers,frame.maxNewKB,frame.maxReturnKB], [1117,4,5120]);
   assert.deepEqual([frame.maxTris, frame.maxCalls, frame.atPeakFaces, frame.atPeakBack, frame.atPeakOutside, frame.maxUploadKB, frame.maxMiss],
     [1128968,747,500000,64000,12500,2,9]);
@@ -207,6 +210,7 @@ for (const game of ["frontier", "gang-city"]) {
   assert.equal(Object.keys(local).filter((k) => k.startsWith("cbz.playlog")).length, 0);
   // The first timing sample after opting back in must ignore work done
   // while diagnostics were disabled, even on the same page.
+  p.C.held.stats.preparedBytes += 25600;
   p.C.held.stats.bufferCount = 700;
   p.C.held.stats.bufferBytes += 65536;
   p.C.cardShelf.counters.returnedMB += 8;
@@ -216,7 +220,8 @@ for (const game of ["frontier", "gang-city"]) {
   p.C.held.stats.bufferCount += 3;
   p.C.held.stats.bufferBytes += 2048;
   p.C.cardShelf.counters.returnedMB += 1;
-  p.log.timing(1, 1, 1, 1, 1);
+  p.C.held.stats.preparedBytes += 1024;
+  p.log.timing(2, 1, 1, 5, 100);
   p.log.frame(40);
   now += 4000;
   p.tick();
@@ -225,6 +230,7 @@ for (const game of ["frontier", "gang-city"]) {
   p.tick();
   await settle();
   const after = delivered.slice(start).find(r => r.event === "frame");
+  assert.deepEqual([after.slowWork,after.slowNewKB,after.slowAheadKB,after.slowReturnKB], [9,2,1,1024]);
   assert.deepEqual([after.maxNewBuffers, after.maxNewKB, after.maxReturnKB], [3, 2, 1024]);
   p.log.toggle(false);
   delete local["cbz.helpDeveloper"];
