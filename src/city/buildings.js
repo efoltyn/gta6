@@ -11905,7 +11905,7 @@
               for (let ui = 0; ui < eagerUpperK.length; ui++) {
                 const k = eagerUpperK[ui];
                 yield;
-                if (!(shop.kind === "bank" && CBZ.bankUpperFloor && CBZ.bankUpperFloor(b, k, shopStoreys))
+                if (!(shop.kind === "bank" && CBZ.bankUpperFloor && (yield* CBZ.bankUpperFloor.steps(b, k, shopStoreys)))
                   && !coherentFloor(b, upperY(b, k), shop.kind, "above"))
                   furnishApartmentFloor(b, upperY(b, k), (lot.i | 0) * 7 + (lot.j | 0) + k);
               }

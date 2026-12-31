@@ -2221,7 +2221,7 @@
   // ========================================================================
   const RACK_PITCH = 2.6, RACK_SEG = 2.2, RACK_GAP = 0.5, RACK_H = 2.2;
   const RACK_DECK0 = 0.1, RACK_DECK = 0.52;          // deck centres 0.10 .. 2.18 (fitout_work stocks them)
-  function progStorage(r, h) {
+  const progStorage = CBZ.steps(function* (r, h) {
     shell(h, r);
     const y = r.y;
     const spanX = (r.x1 - r.x0) - 2.0;
@@ -2238,14 +2238,18 @@
         const zc2 = z + RACK_SEG / 2;
         if (!h.clear(x, zc2, 0.8)) continue;                       // aisles/stairs punch clean gaps
         // open steel shelving stocked with files and cartons (city/office_kit.js)
-        if (CBZ.officeKit) CBZ.officeKit.rackbay(h.b.lbox, x, y, zc2, 1, 0, { w: RACK_SEG, d: 0.6, v: (Math.imul(i + 3, 7) + Math.round(z * 3)) & 3 });
+        if (CBZ.officeKit) {
+          const o = { w: RACK_SEG, d: 0.6, v: (Math.imul(i + 3, 7) + Math.round(z * 3)) & 3 };
+          yield* CBZ.officeKit.rackbay.steps(!!h.b.lbox.seen, o);                    // (the first of each kind is made a part at a time)
+          CBZ.officeKit.rackbay(h.b.lbox, x, y, zc2, 1, 0, o);
+        }
         // INTERIOR_LOOT_V1: an archive bay you can actually go through. Thinned
         // hard — a rack floor is 80 bays and every one of them paying is a chore.
         lootReg(h.ox + x, y, h.oz + zc2, "rack");
       }
     }
     return { anchors: [], fit: { racksBuilt: true, stocked: true } };
-  }
+  });
 
   // Collect all host-local reserved shaft/stair/keepout rects for a floor
   // (shaftRects ∪ keepRects ∪ stairPlan rect/hole/mouth).
@@ -9979,7 +9983,7 @@
 
   // ---- dispatch -----------------------------------------------------------
   const PROGRAMS = {
-    empty: progEmpty, deskfarm: progDeskFarm, meeting: progMeeting, storage: progStorage, lobby: progLobby,
+    empty: progEmpty, deskfarm: progDeskFarm, meeting: progMeeting, storage: progStorage.steps, lobby: progLobby,
     checkpoint: progCheckpoint, quarters: progQuarters, bosssuite: progBossSuite,
     residential: progResidential, breakroom: progBreakroom, securityroom: progSecurityRoom,
     statehall: progStateHall, stateresidence: progStateResidence, stateprivate: progStatePrivate,
