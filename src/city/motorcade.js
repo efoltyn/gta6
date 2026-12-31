@@ -1839,7 +1839,14 @@
     if (sa < 1e-3 || ca < 1e-3) {
       try {
         grp.updateMatrixWorld(true);
-        const bb = new THREE.Box3().setFromObject(grp);
+        // (what is seen of it, and nothing else: its lamps are hidden until they blink and a hidden part is not placed, so they
+        // stood at the origin of the world and the box ran from the lawn to there, across the fence and the highway)
+        const bb = new THREE.Box3(), tb = new THREE.Box3();
+        grp.traverseVisible(function (o) {
+          if (!o.isMesh) return;
+          if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+          bb.union(tb.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld));
+        });
         if (ca < 1e-3) { solid.minX = bb.min.x + 0.3; solid.maxX = bb.max.x - 0.3; }
         else { solid.minZ = bb.min.z + 0.3; solid.maxZ = bb.max.z - 0.3; }
       } catch (e) { /* keep the centred footprint */ }

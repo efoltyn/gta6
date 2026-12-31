@@ -673,14 +673,14 @@
           // skip parallel segments running along our own axis
           const dA = Math.abs((vert ? z1 - z0 : x1 - x0)), dL = Math.abs((vert ? x1 - x0 : z1 - z0));
           if (dL < 1.5 && dA > 8) continue;
-          const midA = (minA + maxA) * 0.5;
-          const along = Math.max(lo, Math.min(hi, midA));
+          // (where it meets this road's middle, or comes nearest: half way along it, a slanting road opened the shoulder somewhere else)
+          const q0 = vert ? x0 : z0, q1 = vert ? x1 : z1, a0 = vert ? z0 : x0, a1 = vert ? z1 : x1;
+          const along = Math.max(lo, Math.min(hi, dL < 1e-6 ? (a0 + a1) / 2 : a0 + (a1 - a0) * Math.max(0, Math.min(1, (c - q0) / (q1 - q0)))));
           const s = a.s + (along - (vert ? a.z : a.x)) * sgn;
           const gh = oh + 8;
           const latOf = function (v) { return vert ? (v - c) * a.nx : (v - c) * a.nz; };
           const l0 = latOf(minL), l1 = latOf(maxL);
-          const neg = Math.min(l0, l1) < -1 || Math.min(l0, l1) <= oh + 2;
-          const pos = Math.max(l0, l1) > 1 || Math.max(l0, l1) >= -(oh + 2);
+          const neg = Math.min(l0, l1) < -1, pos = Math.max(l0, l1) > 1;      // (one that ends on the middle opens its own side only)
           gaps.push({ s: s, s0: s - gh, s1: s + gh, neg: neg, pos: pos, m0: s - gh - 18, m1: s + gh + 18, cross: true,
             side: s - gh > 0 && s + gh < st[st.length - 1].s && !(Math.min(l0, l1) < -2 && Math.max(l0, l1) > 2) });
         }
@@ -823,6 +823,19 @@
     let gaps = junctionGaps(rec, st, runs, roads);
     const totalS = st[st.length - 1].s;
     const half = S.half;
+    // THE MOUTHS OF ROADS THAT END ON THIS ONE'S SIDE are laid whole by city/road_joins.js, from the edge line out:
+    // no shoulder of this deck's there, exactly as far as the corners go, and everything between its edge lines runs on
+    rec.mouths = !S.isDirt && CBZ.roadJoins && CBZ.roadJoins.tees ? CBZ.roadJoins.tees(rec, city) : [];
+    for (const m of rec.mouths) {
+      let best = null;
+      for (let i = 0; i + 1 < st.length; i++) {
+        const a = st[i], b = st[i + 1], ex = b.x - a.x, ez = b.z - a.z, t = Math.max(0, Math.min(1, ((m.x - a.x) * ex + (m.z - a.z) * ez) / (ex * ex + ez * ez || 1))), d = Math.hypot(a.x + ex * t - m.x, a.z + ez * t - m.z);
+        if (!best || d < best.d) best = { d: d, s: a.s + (b.s - a.s) * t, a: a };
+      }
+      const p = best.a, pos = p.nx * m.nx + p.nz * m.nz > 0, on = p.tx * m.ux + p.tz * m.uz > 0, g0 = best.s - m.w[on ? 0 : 1], g1 = best.s + m.w[on ? 1 : 0];
+      for (const g of gaps) if (g.side && Math.abs(g.s - best.s) < 8) { if (pos) g.pos = false; else g.neg = false; }
+      gaps.push({ s: best.s, s0: g0, s1: g1, neg: !pos, pos: pos, m0: g0 - 20, m1: g1 + 20, cross: true, side: true, mouth: true });
+    }
     // WHERE THIS DECK NARROWS FROM A WIDER ONE (a freeway that ends and goes
     // on as a two-lane road): the taper is plain asphalt with its own edge
     // lines, so this deck's own edge line and rumble stand down along it
@@ -1047,9 +1060,14 @@
        which sides gravel lies against its edge. */
     function stretch(a, b) {
       const mid = (a.s + b.s) / 2, end = inEnd(mid), span = !!(BR && BR.onSpan(mid));
-      let jn = false, jp = false, box = false;
-      for (const g of gaps) if (mid >= g.s0 && mid <= g.s1) { jn = jn || g.neg; jp = jp || g.pos; box = box || !g.side; }
-      const nA = a.cutN || end ? S.trav : half, nB = b.cutN || end ? S.trav : half, pA = a.cutP || end ? S.trav : half, pB = b.cutP || end ? S.trav : half;
+      let jn = false, jp = false, box = false, mn = false, mp = false;
+      for (const g of gaps) if (mid >= g.s0 && mid <= g.s1) {
+        if (g.mouth) { mn = mn || g.neg; mp = mp || g.pos; continue; }
+        jn = jn || g.neg; jp = jp || g.pos; box = box || !g.side;
+      }
+      // (a hand on under the edge line of a mouth: the seam lies beneath it)
+      const wide = function (cut, mouth) { return cut || end ? S.trav : mouth ? S.trav + 0.12 : half; };
+      const nA = wide(a.cutN, mn), nB = wide(b.cutN, mn), pA = wide(a.cutP, mp), pB = wide(b.cutP, mp);
       const lats = [[-nA, -nB]];
       if (Math.abs((a.e || 0) - (b.e || 0)) > 1e-6) lats.push([-half / 2, -half / 2], [0, 0], [half / 2, half / 2]);
       // (a side road opens the shoulder and nothing else: the lanes run on)
@@ -1063,7 +1081,7 @@
         if ((a.e > 0 || b.e > 0) && (a.out || b.out) === side) return false;       // the bank's own slope is there
         return !(BR && (BR.grade(a.s) > 0.02 || BR.grade(b.s) > 0.02));            // and the bridge's
       };
-      return { gone: gone(mid), box: box, end: end, span: span, jn: jn, jp: jp, lats: lats, lipN: lipOf(-1, jn, a.cutN, b.cutN), lipP: lipOf(1, jp, a.cutP, b.cutP) };
+      return { gone: gone(mid), box: box, end: end, span: span, jn: jn, jp: jp, lats: lats, lipN: lipOf(-1, jn || mn, a.cutN, b.cutN), lipP: lipOf(1, jp || mp, a.cutP, b.cutP) };
     }
     // the foot of the gravel: on the ground, a finger into it
     function foot(p, lat) { const m = p.mit || 1, x = p.x + p.nx * lat * m, z = p.z + p.nz * lat * m; return [x, groundAt(x, z) - 0.02, z]; }

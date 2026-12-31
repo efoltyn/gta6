@@ -2,8 +2,8 @@
 
    The two finest buildings of the land stood two hundred metres off the highway either
    side of Juniper, with no road to the gate, no sign, and not one lamp lit at night. Now:
-   an avenue from the highway to each gate with lamps down both sides, boards on the road
-   from either direction, the names on the map (life.js F.destinations), light up the
+   lamps down both sides of the drive from the highway to each gate, boards on the road for
+   the Capitol, the names on the map (life.js F.destinations), light up the
    walls after dark and behind the windows.
 
      F.capital(A, sign)   places.js calls it once                                        */
@@ -13,8 +13,7 @@
   const HWY=-700,SITES=F.capitals=[
     {id:"execmansion",name:"The White House",x:F.government.execmansion[0],gate:F.government.execmansion[1]+122,east:true,late:24},
     {id:"capitol",name:"The Capitol",x:F.government.capitol[0],gate:F.government.capitol[1]+112,east:false,late:23}];
-  // The avenue is a ribbon, outside the city's road graph. Join it from the
-  // highway itself, following its bends to an unseen stretch on either side.
+  // The drive to the gate: join it from the highway itself, following its bends to an unseen stretch on either side.
   F.visitRoute=k=>{
     const gate=k.gateOut(1),door=k.door(),a=k.court("arr"),b=k.court("dep");
     if(!gate||!door||!a||!b||!a.pts.length||b.pts.length<=7)return null;
@@ -42,14 +41,11 @@
     const O=C.outskirts,L=O&&O.Frame&&O.mats();
     for(const s of SITES){
       const x=s.x,z0=HWY-11,z1=s.gate+1;s.A=A;
-      // ---- the avenue
-      F.ribbon?.(A.root,[{pts:[[x,z0+3],[x,(z0+z1)/2],[x,z1]],half:5.6,fade0:0,fade1:0}],"avenue",1);
-      if(L){const K=new O.Frame(A.root,0,0,0,0),D=[];for(let i=0;i<5;i++)for(const e of [-1,1]){const lx=x+e*8.2,lz=z0-7-i*((z0-z1-12)/4);K.cyl("iron",lx,.35,lz,.17,.26,.7,10);K.cyl("iron",lx,2.5,lz,.06,.095,3.8,8);K.cyl("lamp",lx,4.55,lz,.2,.15,.5,6);K.cyl("iron",lx,4.93,lz,.03,.26,.28,6);K.solid(lx-.22,lx+.22,lz-.22,lz+.22,0,4.4);F.lightAt?.(A,lx,4.6,lz,0);D.push({x:lx-e*1.2,z:lz,r:6.2,k:.42,c:[1,.74,.46]});}
-        // two low walls where one turns in, the name on both
-        for(const e of [-1,1]){K.box("stone",x+e*13.4,.75,z0-3.4,9,1.5,.7);K.box("cap",x+e*13.4,1.56,z0-3.4,9.4,.14,.95);K.solid(x+e*13.4-4.5,x+e*13.4+4.5,z0-3.8,z0-3,0,1.6);F.board?.(A,s.name.toUpperCase(),6.4,.62,x+e*13.4,.86,z0-3.03,0,"#cfc6b2","#23272b");D.push({x:x+e*13.4,z:z0-1.4,r:3.8,k:.5,c:[1,.8,.55]});}
-        F.finishPaint(K,{iron:L.paint(0x24282c),lamp:L.glow(0xffe6b8,1.2),stone:L.paint(0xcfc6b2),cap:L.paint(0xb3aa96)},{lamp:false});F.wash?.(A.root,s.name+" avenue",[],D,600);}
-      // ---- boards: from Juniper, and before the turn from either side
-      if(sign){const w=s.east?1:-1,km=(Math.abs(x)-260)/1000;sign(A,w*262,HWY-w*-16,Math.PI/2,()=>s.name,()=>(s.east?"EAST":"WEST")+"   •   "+km.toFixed(1)+" KM",7);
+      // ---- the avenue: the drive itself is a deck like any other (city/govcomplex.js linkRoad), its mouth city/road_joins.js's
+      if(L){const K=new O.Frame(A.root,0,0,0,0),D=[];for(let i=0;i<5;i++)for(const e of [-1,1]){const lx=x+e*9.9,lz=z0-7-i*((z0-z1-12)/4);K.cyl("iron",lx,.35,lz,.17,.26,.7,10);K.cyl("iron",lx,2.5,lz,.06,.095,3.8,8);K.cyl("lamp",lx,4.55,lz,.2,.15,.5,6);K.cyl("iron",lx,4.93,lz,.03,.26,.28,6);K.solid(lx-.22,lx+.22,lz-.22,lz+.22,0,4.4);F.lightAt?.(A,lx,4.6,lz,0);D.push({x:lx-e*1.2,z:lz,r:6.2,k:.42,c:[1,.74,.46]});}
+        F.finishPaint(K,{iron:L.paint(0x24282c),lamp:L.glow(0xffe6b8,1.2)},{lamp:false});F.wash?.(A.root,s.name+" avenue",[],D,600);}
+      // ---- boards on the highway for the Capitol, west of Juniper. (Nobody puts up a sign for the White House.)
+      if(sign&&!s.east){sign(A,-262,HWY-16,Math.PI/2,()=>s.name,()=>"WEST   •   "+((Math.abs(x)-260)/1000).toFixed(1)+" KM",7);
         sign(A,x-70,HWY+16,Math.PI/2,()=>s.name,()=>"NEXT LEFT",7);sign(A,x+70,HWY-16,Math.PI/2,()=>s.name,()=>"NEXT RIGHT",7);}
     }
     if(C.markCollidersDirty)C.markCollidersDirty();
