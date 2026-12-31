@@ -40,4 +40,4 @@ Three phones, the mover stuttering: mean error 27.6 > 20.4 cm, but unevenness 0.
 - Four to eight players, Gang City, release build, repo suites.
 
 ## Left
-A stuttering player's own steps are told once a picture. People still wait for the host's frame.
+A stuttering player is told once a picture. People still wait for the host's frame.
