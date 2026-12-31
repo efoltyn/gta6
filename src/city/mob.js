@@ -1258,7 +1258,7 @@
     let done = false; const V = CBZ.verbs, G = L ? null : m.bar && m.bar.guards ? m.bar.guards() || [] : null, N = G ? G.length : RIGS.length, k0 = (h01(stepN, 3, 181) * N) | 0;
     for (let k = 0; k < N && !done; k++) {
       const R = G ? null : RIGS[(k + k0) % N], c = G ? G[(k + k0) % N] : R && R.cop && lineOf(R.i) === L ? R.ped : null; if (!able(c)) continue;
-      const near = menNear(m, null, c, 2.2, 1)[0]; if (!near) continue; const p = near.p, dx = p.pos.x - c.pos.x, dz = p.pos.z - c.pos.z, l = Math.hypot(dx, dz) || 1;
+      const near = menNear(m, null, c, 2.6, 1)[0]; if (!near) continue; const p = near.p, dx = p.pos.x - c.pos.x, dz = p.pos.z - c.pos.z, l = Math.hypot(dx, dz) || 1;
       done = true; let hit = false; const down = function () { if (hit || !able(p)) return; hit = true; if (V && V.knockdown) V.knockdown(p, { dir: { x: dx / l, z: dz / l }, dur: 2 + 3 * h01(near.i, stepN, 182) }); };
       try { if (!(V && V.strike && V.strike(c, p, { kind: c._mobShield ? "shieldFace" : "cross", heavy: true, onLand: down }))) down(); } catch (e) { down(); }
     }

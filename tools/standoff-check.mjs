@@ -97,12 +97,11 @@ const SCENES = {
   },
   /* the first morning: the two of them, then the people who are here about what he inherited, and he is told about whoever is really there */
   async opening() {
-    const W = await world({ raw: true }), C = W.CBZ, P = W.K.prot, brief = () => C.presidentPublic.firstBrief(); fault(P.active, "somebody was at the gate before the two of them"); const b0 = brief();
-    fault(!/two crowds/.test(b0) || /ten thousand/.test(b0), "nobody is at the gate, and his chief says: " + b0);
-    let set = null; const t0 = W.T; W.run(120, () => { if (P.duel) { set = W.T - t0; return true; } }); fault(set == null, "the two of them never came"); W.run(4); const b1 = brief(); fault(/ten thousand/.test(b1), "two crowds are at the gate, and his chief says: " + b1);
+    const W = await world({ raw: true }), C = W.CBZ, P = W.K.prot, brief = () => C.presidentPublic.firstBrief(); let set = null; const t0 = W.T; if (P.duel) set = 0; else W.run(12, () => { if (P.duel) { set = W.T - t0; return true; } });
+    fault(set == null, "his street is empty when he takes office"); W.run(1); const b0 = brief(), s = W.S.state(); fault(!s || !s.both, "only one of them is there"); fault(!/two crowds at the gate/.test(b0) || /ten thousand/.test(b0), "two crowds are at the gate, and his chief says: " + b0);
     W.K.end("end"); C.mob._reset(); let after = null; const t1 = W.T; W.run(170, () => { if (P.active && !P.duel) { after = W.T - t1; return true; } }); const b2 = brief();
     fault(after == null, "nobody came about what he inherited"); if (after != null) fault(!(P.why && P.why.key === "crisis") || !/ten thousand/.test(b2), "who came: " + JSON.stringify(P.why) + " / " + b2);
-    console.log("  two crowds set out after " + (set || 0).toFixed(0) + " s, the people from the news " + (after || 0).toFixed(0) + " s after they left\n  " + b0 + "\n  " + b2);
+    console.log("  two crowds are there after " + (set || 0).toFixed(0) + " s, the people from the news " + (after || 0).toFixed(0) + " s after they left\n  " + b0 + "\n  " + b2);
   },
 };
 if (only) { console.log(only); await SCENES[only](); process.exit(bad ? 1 : 0); }

@@ -65,14 +65,14 @@ export function makeWorld(o) {
     cmat(c, m) { m = m || {}; const k = c + "|" + (m.emissive || 0) + "|" + (m.ei || 0); if (!matCache.has(k)) { const q = new THREE.MeshLambertMaterial({ color: c, emissive: m.emissive || 0 }); q._shared = true; matCache.set(k, q); } return matCache.get(k); },
     boxGeom(w, h, d) { return new THREE.BoxGeometry(w, h, d); },
     hash01(x, z, s) { const v = Math.sin(x * 12.9898 + z * 78.233 + (s || 0) * 0.123) * 43758.5453; return v - Math.floor(v); },
-    onUpdate(n, fn) { upd.push({ o: n, fn, i: upd.length }); }, onAlways(n, fn) { alw.push({ o: n, fn, i: alw.length }); }, onNewDay(fn) { days.push(fn); },
+    updaters: upd, onUpdate(n, fn) { upd.push({ o: n, fn, i: upd.length }); }, onAlways(n, fn) { alw.push({ o: n, fn, i: alw.length }); }, onNewDay(fn) { days.push(fn); },
     _lm: [], addLandmass(fn, order) { this._lm.push({ fn, order }); }, markPlatformsDirty() {}, economyMode: () => true,
     seedStream(n) { let x = 7; for (const c of String(n)) x = (Math.imul(x, 31) + c.charCodeAt(0)) >>> 0; return () => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x / 4294967296; }; },
   };
   CBZ.mat = CBZ.cmat; CBZ.cityPools = { add() {} }; CBZ.economyMode = () => true;
   const quiet = (fn) => { const e = console.error, w = console.warn, l = console.log; console.error = (...a) => errors.push(a.map((x) => (x && x.stack ? x.stack.split("\n").slice(0, 3).join(" < ") : String(x))).join(" ")); console.warn = () => {}; console.log = () => {}; try { return fn(); } finally { console.error = e; console.warn = w; console.log = l; } };
   quiet(() => {
-    const mine = { onUpdate: CBZ.onUpdate, onAlways: CBZ.onAlways, cmat: CBZ.cmat };
+    const mine = { updaters: upd, onUpdate: CBZ.onUpdate, onAlways: CBZ.onAlways, cmat: CBZ.cmat };
     load("src/config.js"); Object.assign(CBZ, mine);          // (its flags and its appear/vanish contract; the clock here is this file's)
     CBZ.aloft ||= () => false; CBZ.houseSkin ||= { garden() {}, flush() {}, clear() {}, pending: () => false }; CBZ.vegetationKit ||= { shrubs() {}, trees() {} }; CBZ.railStock ||= { CONT: { L: 12.2, W: 2.44, H: 2.59 }, container: () => new THREE.BoxGeometry(1, 1, 1), containerPaint: () => [0.4, 0.4, 0.4] };
     for (const rel of ["src/city/flags.js", "src/systems/solidground.js", "src/systems/physics.js", "src/systems/stairs.js", "src/systems/bodydoors.js", "src/city/buildings_civic.js", "src/city/facade_openings.js", "src/city/buildings.js", "src/city/interior_programs.js", "src/city/elevators.js", "src/city/furniture.js", "src/world/roombuild.js", "src/city/govcomplex.js"]) load(rel);

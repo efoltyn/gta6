@@ -4202,7 +4202,8 @@
   /* WHAT HIS CHIEF OF STAFF TELLS HIM ON THE FIRST MORNING: the news, whoever is really outside his gate, and the press. */
   function firstBrief() {
     const B = (crisis() || {}).chiefBrief, SO = CBZ.standoff; if (!B) return "";
-    const out = PROT.active ? PROT.duel ? "" : B.crowd : SO && SO.soon(now(), clockHour(now())) ? "And we've got two crowds getting together downtown. They can't stand each other, and it looks like they're both coming here." : "";
+    const two = PROT.active && PROT.duel && SO && SO.on() ? SO.names() : null;
+    const out = two && two[0] && two[1] ? "And you've got two crowds at the gate already, the " + two[0].low + " and the " + two[1].low + ". They can't stand each other, and the police are trying to keep them apart." : PROT.active ? PROT.duel ? "" : B.crowd : SO && SO.soon(now(), clockHour(now())) ? "And we've got two crowds getting together downtown. They can't stand each other, and it looks like they're both coming here." : "";
     return [B.news, out, B.press].filter(Boolean).join(" ");
   }
 
