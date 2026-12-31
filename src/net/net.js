@@ -659,7 +659,8 @@
     // where on him, in his own terms, and which round: the hole is where it went in, on every machine
     const cal = w.key === "shotgun" ? 1.6 : Math.max(0.6, Math.min(2, (w.damage || 30) / 34)), round = { c: Math.round(cal * 100) / 100, k: w.key };
     const contact = hit.bodyPoint || hit.point;
-    if (contact && a.group) round.p = net.onBody(a, contact);
+    // (a seated player's group is placed in his car, not in the world: no mark is better than one beside him)
+    if (contact && a.group && !(a._npcAttached && a.netKind === "player")) round.p = net.onBody(a, contact);
     if (hit.thru != null) round.sh = 1;                            // (through his shield already: it is not asked again)
     if (a.netKind === "player") {
       if (!hit.head && hit.vitalZone) round.zone=hit.vitalZone;
@@ -774,9 +775,9 @@
 
   // ---- hitscan target list (consumed by fpsmode.findActorHit) --------------
   const _targets = [], _aiTargets = [];
-  net.targetList = function () {
+  net.targetList = function (seated) {
     _targets.length = 0;
-    if (CBZ.netRemoteTargets) CBZ.netRemoteTargets(_targets);
+    if (CBZ.netRemoteTargets) CBZ.netRemoteTargets(_targets, seated);
     if (CBZ.netPuppetTargets) CBZ.netPuppetTargets(_targets);
     return _targets;
   };

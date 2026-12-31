@@ -215,8 +215,9 @@
   }
 
   CBZ.netRemoteActor = function (id) { return remotes.get(id) || null; };
-  CBZ.netRemoteTargets = function (out) {
-    for (const R of remotes.values()) if (R.group && !R.dead && !R.driving && !R.loading) out.push(R);
+  // (seated: also who sits in a car, where his body is. For a bullet, not for a fist or a door)
+  CBZ.netRemoteTargets = function (out, seated) {
+    for (const R of remotes.values()) if (R.group && !R.dead && !R.loading && (!R.driving || seated && !R.fly && R._npcAttached)) out.push(R);
     return out;
   };
   // EVERY remote (incl. drivers) — collisions, mow-downs, voice positioning

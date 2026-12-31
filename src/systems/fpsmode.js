@@ -3764,7 +3764,7 @@
     else if (econWorld()) { _scanActors(CBZ.cityPeds); _scanActors(CBZ.cityCops); if (CBZ.cityMedics) _scanActors(CBZ.cityMedics); if (CBZ.cityWildlife) _scanActors(CBZ.cityWildlife); _scanActors(CBZ.bots); }
     else { _scanActors(CBZ.guards); _scanActors(CBZ.npcs); if (islandShots()) _scanActors(CBZ.bots); }   // the island games' people
     // multiplayer: remote player avatars + host-synced puppet NPCs are real targets
-    if (CBZ.net && CBZ.net.active && CBZ.net.targetList) _scanActors(CBZ.net.targetList());
+    if (CBZ.net && CBZ.net.active && CBZ.net.targetList) _scanActors(CBZ.net.targetList(true));
     // THE CROWDS (entities/crowdstore.js): every rally, march and grandstand
     // is rows of the one store; a round is tested against every body's
     // capsule through its spatial hash and competes on distance like anyone
