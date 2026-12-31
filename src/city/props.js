@@ -3391,8 +3391,9 @@
       }
       return 0;
     }
+    const ROOF_BOARD = { W: 6.6, H: 2.8, post: 2.3, gap: 0.16, roof: true }, boardSpec = (big) => ({ W: big ? 8.5 : 6.0, H: big ? 4.2 : 3.0, post: big ? 8.0 : 6.5, gap: 0.19 });
     function billboard(x, z, yaw, big) {
-      const W = big ? 8.5 : 6.0, H = big ? 4.2 : 3.0, post = big ? 8.0 : 6.5;
+      const spec = boardSpec(big), W = spec.W, H = spec.H, post = spec.post;
       // A level frame needs a foundation under each column. The centre of
       // the sign can be on a different grade from either of its feet.
       const dx = Math.cos(yaw) * W * .3, dz = -Math.sin(yaw) * W * .3;
@@ -3405,7 +3406,7 @@
       // (city/streetprops_kit.js). Old fallback: sticks and a black box.
       const SPK = CBZ.streetPropKit, HWb = CBZ.streetHW;
       let kitBB = null;
-      if (SPK && HWb && HWb.hardwareMaterial) { try { kitBB = SPK.billboard({ W: W, H: H, post: post, gap: 0.19 }); } catch (e) { kitBB = null; } }
+      if (SPK && HWb && HWb.hardwareMaterial) { try { kitBB = SPK.billboard(spec); } catch (e) { kitBB = null; } }
       if (kitBB) {
         const fm = new THREE.Mesh(kitBB.frame, HWb.hardwareMaterial(false));
         fm.castShadow = true; fm.receiveShadow = true; g.add(fm);
@@ -4121,7 +4122,7 @@
             const x = sp[0] + dOff, z = sp[1] + dOff * 0.5;
             if (Math.hypot(x - ax, z - az) > ar - 8) continue;
             if (canPlaceBillboard(x, z, sp[2], sp[3], 1.6, false)) {
-              deferFarProp(x, z, function () { billboard(x, z, sp[2], sp[3]); }, "annex-board");
+              deferFarProp(x, z, function () { billboard(x, z, sp[2], sp[3]); }, "annex-board"); if (CBZ.streetPropKit) CBZ.streetPropKit.billboardSoon(boardSpec(sp[3]));
               placed = true;
               break;
             }
@@ -4215,7 +4216,7 @@
           // trim, catwalks and floods (city/streetprops_kit.js)
           const SPK = CBZ.streetPropKit, HWb = CBZ.streetHW;
           let kitRB = null;
-          if (SPK && HWb && HWb.hardwareMaterial) { try { kitRB = SPK.billboard({ W: 6.6, H: 2.8, post: 2.3, gap: 0.16, roof: true }); } catch (e) { kitRB = null; } }
+          if (SPK && HWb && HWb.hardwareMaterial) { try { kitRB = SPK.billboard(ROOF_BOARD); } catch (e) { kitRB = null; } }
           if (kitRB) {
             const fm = new THREE.Mesh(kitRB.frame, HWb.hardwareMaterial(false));
             fm.castShadow = true; fm.receiveShadow = true; bg.add(fm);
@@ -4245,7 +4246,7 @@
           root.add(bg);
         };
         if (farPropAt(bx, bz, 200)) {
-          deferFarProp(bx, bz, buildRoofBoard, "roof-board");
+          deferFarProp(bx, bz, buildRoofBoard, "roof-board"); if (CBZ.streetPropKit) CBZ.streetPropKit.billboardSoon(ROOF_BOARD);
         } else {
           buildRoofBoard();
         }
