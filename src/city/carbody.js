@@ -216,8 +216,8 @@
     }
     function archY(z) {
       let best = -1;
-      for (const wz of [zF, zR]) {
-        const dz = z - wz;
+      for (let i = 0; i < 2; i++) {
+        const dz = z - (i ? zR : zF);
         if (Math.abs(dz) < Ra) best = Math.max(best, wy + (S.flat ? Ra * 0.97 * Math.min(1, (Ra - Math.abs(dz)) / (Ra * 0.40)) : Math.sqrt(Ra * Ra - dz * dz)));      // (the faceted one's is cut out of the sheet, three straight edges)
       }
       return best;
@@ -232,21 +232,26 @@
        door between the line and the sill is a shade hollow, so it takes the
        ground's light below and the sky's above. */
     const dish = S.dish != null ? S.dish : 0.012, sillH = S.sillH != null ? S.sillH : 0.095, clad = S.archTrim ? 0.075 : 0.05;
+    const fq = { hw: 0, yS: 0, yb: 0, base: 0, a: 0, bm: 0, inArch: false, cl: 0 }, sq = { a: 0, g: 0, W2: W2, yb: 0, ye: 0 };
+    // the height at x of a skin whose edge lies at (xe, ye)
+    function topAt(ye, crown, xe, x) { return ye + crown * (1 - Math.pow(Math.min(1, x / xe), 2)); }
+    function put(pts, i, x, y) { const p = pts[i]; if (p) { p[0] = x; p[1] = y; } else pts[i] = [x, y]; }
     function flank(pts, z, q) {
       const r = lerp(sillH, S.archTrim ? 0.03 : 0.018, q.a), lip = S.archTrim ? 0.014 : 0.007;
       const yM0 = lerp(S.yB, q.yS, S.charY != null ? S.charY : 0.86);
       const yM = Math.min(q.yS - 0.028, Math.max(yM0, q.inArch ? q.base + clad + 0.018 : yM0));
-      pts[P.Lip] = [q.hw - lerp(0.052, 0.010, q.a), q.base];
-      pts[P.R] = [q.hw + lerp(S.sillOut != null ? S.sillOut : -0.012, lip, q.a), q.base + r];
+      put(pts, P.Lip, q.hw - lerp(0.052, 0.010, q.a), q.base);
+      put(pts, P.R, q.hw + lerp(S.sillOut != null ? S.sillOut : -0.012, lip, q.a), q.base + r);
       const over = S.archTrim ? sstep((z - zF - Ra * 0.8) / 0.12) + sstep((zR - Ra * 0.8 - z) / 0.12) : 0;      // (its cladding runs on round the bumpers)
       let yF = S.archTrim && q.inArch ? q.base + clad : Math.max(lerp(q.yb, q.yS, lerp(0.44, S.cladEnd || 0.27, Math.min(1, over))), q.inArch ? q.base + clad : 0);      // (its cladding is one width all the way down the arch)
       if (S.duct && z > S.duct.z0 - 0.02) yF = Math.max(yF, lerp(yF, yM - 0.05, sstep((z - S.duct.z0) / (S.duct.z1 - S.duct.z0)) * sstep((S.duct.z1 + 0.45 - z) / 0.4)));
       yF = Math.min(yF, yM - 0.012);
-      pts[P.F] = [q.hw - dish * (1 - q.bm) + (S.archTrim ? lip * q.a * 0.8 : 0), yF];
-      pts[P.M] = [q.hw + q.cl * (1 - 0.35 * q.bm), yM];
+      put(pts, P.F, q.hw - dish * (1 - q.bm) + (S.archTrim ? lip * q.a * 0.8 : 0), yF);
+      put(pts, P.M, q.hw + q.cl * (1 - 0.35 * q.bm), yM);
     }
 
-    function section(z) {
+    // (into: a section's points nobody needs any more, written over)
+    function section(z, into) {
       const hwP = planHalf(z);
       const bm = bump(z), ws = waist(z);
       const hwLow = hwP + (S.bulge || 0) * bm - (S.tuck || 0) * ws * (1 - Math.min(1, bm));
@@ -263,7 +268,6 @@
       // crown over the hood ahead of the cowl, over the deck behind the deck line
       const tC = sstep((z - S.zDeck) / Math.max(0.1, S.zCowl - S.zDeck));
       const crown = lerp(crownD, crownH, tC) - fpw * 1.5;
-      const top = (x) => ye + crown * (1 - Math.pow(Math.min(1, x / xG0), 2));
       const g = gFn(z);
       const yR0 = yRoofFn(z);
       const xRail = xG0 * (S.tumble != null ? S.tumble : 0.82);
@@ -272,47 +276,44 @@
       const aAmt = inArch ? clamp((ay - yb) / 0.08, 0, 1) : 0;
       const base = inArch ? ay : yb;
       const xIn = Math.min(xInBase, hwLow - 0.12);
-      const pts = new Array(NP);
-      pts[P.C0] = [0, yb];
-      pts[P.A] = [xIn, yb];
-      pts[P.Wi] = [xIn, inArch ? ay : yb];
-      pts[P.Lip] = [hwLow - lerp(0.06, 0.018, aAmt), base];
-      pts[P.R] = [hwLow - lerp(0.024, 0.0, aAmt), base + lerp(0.10, 0.045, aAmt)];
+      const pts = into || new Array(NP);
+      put(pts, P.C0, 0, yb);
+      put(pts, P.A, xIn, yb);
+      put(pts, P.Wi, xIn, inArch ? ay : yb);
+      put(pts, P.Lip, hwLow - lerp(0.06, 0.018, aAmt), base);
+      put(pts, P.R, hwLow - lerp(0.024, 0.0, aAmt), base + lerp(0.10, 0.045, aAmt));
       const span = Math.max(0.05, yS - yb);
       const yFr = yb + 0.40 * span, yMr = yb + (S.charY != null ? S.charY : 0.72) * span;
-      const remap = (y) => inArch ? base + (y - yb) / span * (yS - base) : y;
-      pts[P.F] = [hwLow, Math.max(remap(yFr), pts[P.R][1] + 0.02)];
+      put(pts, P.F, hwLow, Math.max(inArch ? base + (yFr - yb) / span * (yS - base) : yFr, pts[P.R][1] + 0.02));
       // CHARACTER LINE at M: the point stands a few mm PROUD of the lower
       // flank and the band above it tumbles in to the shoulder, so the flank
       // breaks light along one crisp line (lit above, a shade darker below)
       // instead of one soft barrel from rocker to belt. Its own smoothing
       // group (cellGroup 9) keeps the break sharp.
       const cl = S.charLine != null ? S.charLine : 0.006;
-      pts[P.M] = [hwLow + cl, Math.max(remap(yMr), pts[P.F][1] + 0.02)];
-      if (S.street) flank(pts, z, { hw: hwLow, hwS: hwS, yS: yS, yb: yb, base: base, a: aAmt, bm: Math.min(1, bm), ws: ws, inArch: inArch, cl: cl });
-      pts[P.S] = [hwS, yS];
-      pts[P.G0] = [xG0, ye];
+      put(pts, P.M, hwLow + cl, Math.max(inArch ? base + (yMr - yb) / span * (yS - base) : yMr, pts[P.F][1] + 0.02));
+      if (S.street) {
+        fq.hw = hwLow; fq.yS = yS; fq.yb = yb; fq.base = base; fq.a = aAmt; fq.bm = Math.min(1, bm); fq.inArch = inArch; fq.cl = cl;
+        flank(pts, z, fq);
+      }
+      put(pts, P.S, hwS, yS);
+      put(pts, P.G0, xG0, ye);
       if (S.street && !S.flat) {                 // the pan rolls up into the bumpers: no corner of it hangs below them
         const t = clamp(1 - Math.min(zN - z, S.openTail ? 9 : z - zT) / 0.11, 0, 1), up = 0.05 * (1 - Math.sqrt(1 - t * t));
         for (let i = P.C0; i <= P.Lip; i++) pts[i][1] += up;
       }
       // greenhouse: lerp(surface under it, roof), per point
       const xb = xG0 - 0.012;
-      pts[P.G0b] = [xG0 - 0.012 * g, top(xb) + 0.028 * g];
-      const roofPts = [
-        [xRail, yR0 - rC - 0.045],
-        [xRail - 0.05, yR0 - rC - 0.004],
-        [xRail * 0.52, yR0 - rC * 0.27],
-        [0, yR0],
-      ];
+      put(pts, P.G0b, xG0 - 0.012 * g, topAt(ye, crown, xG0, xb) + 0.028 * g);
       for (let i = 0; i < 4; i++) {
-        const rp = roofPts[i];
-        const by = top(rp[0]) + (i && dome ? dome * (1 - g) * sstep((z - S.zCowl + 0.02) / 0.3) * sstep((zN - z - 0.10) / 0.4) : 0);
-        pts[P.G1 + i] = [rp[0], by + (rp[1] - by) * g];
+        const rx = i === 0 ? xRail : i === 1 ? xRail - 0.05 : i === 2 ? xRail * 0.52 : 0;
+        const ry = i === 0 ? yR0 - rC - 0.045 : i === 1 ? yR0 - rC - 0.004 : i === 2 ? yR0 - rC * 0.27 : yR0;
+        const by = topAt(ye, crown, xG0, rx) + (i && dome ? dome * (1 - g) * sstep((z - S.zCowl + 0.02) / 0.3) * sstep((zN - z - 0.10) / 0.4) : 0);
+        put(pts, P.G1 + i, rx, by + (ry - by) * g);
       }
-      if (S.sculpt) S.sculpt(z, pts, { a: aAmt, g: g, W2: W2, yb: yb, ye: ye });
+      if (S.sculpt) { sq.a = aAmt; sq.g = g; sq.yb = yb; sq.ye = ye; S.sculpt(z, pts, sq); }
       // the arch's inner wall ends under the skin: where the hood lies low between two high wings it stood out of it
-      if (inArch) pts[P.Wi][1] = Math.max(yb, Math.min(pts[P.Wi][1], upperY({ pts: pts }, pts[P.Wi][0]) - 0.02));
+      if (inArch) pts[P.Wi][1] = Math.max(yb, Math.min(pts[P.Wi][1], upperAt(pts, pts[P.Wi][0]) - 0.02));
       if (S.sculpt) return { pts: pts, g: g, z: z, hwLow: Math.max(pts[P.F][0], pts[P.M][0]), hwS: pts[P.S][0], yEdge: pts[P.G0][1], yB: yb, xG0: pts[P.G0][0], inArch: inArch };
       return { pts: pts, g: g, z: z, hwLow: hwLow, hwS: hwS, yEdge: ye, yB: yb, xG0: xG0, inArch: inArch };
     }
@@ -1141,8 +1142,9 @@
      spec knobs: rearLid 'boot' | 'gate' | 'engine' | null, antenna (bool),
      fuelFlap (bool), wipers (bool), hoodLip (m, hood front edge from the nose) */
   // y of the upper surface (hood / deck / roof / glass) at |x|
-  function upperY(sc, x) {
-    const p = sc.pts, ax = Math.abs(x);
+  function upperY(sc, x) { return upperAt(sc.pts, x); }
+  function upperAt(p, x) {
+    const ax = Math.abs(x);
     if (ax >= p[P.G0][0]) return p[P.G0][1];
     for (let i = P.G0; i < P.RC; i++) {
       const a = p[i], b = p[i + 1];

@@ -781,7 +781,11 @@
     inFlight.delete(d.id); inflight--; workerJobs++;
     try { finish(job, toGeo(d.out, job.geo)); } catch (err) { finish(job, null); }
     if (jobs.length && inflight < MAX_INFLIGHT / 2) pump();   // refill between frames too, not only at the next tick
+    if (!inflight && !jobs.length) { clearTimeout(resting); resting = setTimeout(letGo, 15000); }
   }
+  // new styles come in bursts, and a thread with nothing to do still holds its own engine and all it last worked on
+  let resting = 0;
+  function letGo() { if (worker && !inflight && !jobs.length) { worker.terminate(); worker = null; } }
   function pump() {
     const w = getWorker();
     if (!w) { work(BUDGET_MS); return; }

@@ -3684,7 +3684,9 @@
   function lookReady(model, any) {               // (any: on every machine, not only where the catalogue is never warmed)
     if (!any && CBZ.deviceClass !== "phone" || !CBZ.inPieces || !CBZ.cityBuildPlayerCarVisual || !CBZ.cityInferCarStyle) return true;
     const style = CBZ.cityInferCarStyle(model) || "tesla-3", key = lookKey(style, model);
-    if (_bodyTpl.has(key)) { lookJobs.delete(key); return true; }
+    // (who asks still means to have it: a car that stood parked between a hundred metres and sixty had its look made, let go of
+    // after eight seconds as worn by nobody, and made again, all the while you stood there)
+    if (_bodyTpl.has(key)) { lookJobs.delete(key); _lookSeen.set(key, performance.now()); return true; }
     let J = lookJobs.get(key);
     if (J && J.done) { lookJobs.delete(key); if (J.value !== true) return true; J = null; }        // (it threw: the old way finds out. Made and let go of since: again)
     // A template can finish after its car has left the queue. Release

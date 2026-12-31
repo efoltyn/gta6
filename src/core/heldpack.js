@@ -309,6 +309,15 @@
   }
   const tick = () => (CBZ.gpuOnlyStats ? CBZ.gpuOnlyStats.tick : 0);
 
+  // the array that lies under `key` for all to see, or null: a packed one is not opened by asking.
+  // (every array of the world is asked every few seconds: a descriptor for each was a megabyte a second)
+  const getterOf = Object.prototype.__lookupGetter__;
+  function bare(h, key) {
+    const get = getterOf.call(h, key);
+    if (get === undefined) return h[key] || null;
+    return CBZ.arrayDescriptor && key === "array" && get === CBZ.arrayDoor.get && !h._cbzHeld && !h._cbzGO && h._cbzArr || null;
+  }
+
   /* ---- which arrays ------------------------------------------------------------ */
   /* `h` holds one array under `key`: an attribute's `array`, or the 16-bit places of a
      parked wall (core/citystream.js _cbzQ.q). The first time it is met its door is
@@ -317,7 +326,7 @@
     if (h._cbzZ) { if (tick() - h._cbzZ.at > 7200 && h._cbzZ.r.deref()) { open(h); h._cbzNoPack = true; S.inHand++; } return; }
     if (h._cbzNoPack || h._cbzFresh || (h._cbzPkIndex && !h._cbzHeld)) return;
     if (!h._cbzGO && !h._cbzHeld) {
-      const d = (CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(h, key), a = d && !d.get ? d.value : null;
+      const a = bare(h, key);
       if (a && a.byteLength >= MIN) hang(h, key);
       return;
     }
@@ -363,8 +372,8 @@
     // live use, including hidden rigs and houses behind the camera.
     if (live && h._cbzOn) h._cbzOn.liveTurn = turn;
     if (h._cbzTurn === turn) return; h._cbzTurn = turn;
-    const Q = h._cbzQ, d = h._cbzGO || h._cbzHeld || h._cbzPkIndex ? null : (CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(h, "array");
-    const a = h._cbzPkIndex && !h._cbzHeld ? h._cbzPkArr : d ? d.value : h._cbzArr;
+    const Q = h._cbzQ;
+    const a = h._cbzPkIndex && !h._cbzHeld ? h._cbzPkArr : h._cbzGO || h._cbzHeld || h._cbzPkIndex ? h._cbzArr : bare(h, "array");
     if (a) h._cbzBytes = a.byteLength;
     if (h._cbzZ) { sum.raw += h._cbzZ.n * h._cbzZ.T.BYTES_PER_ELEMENT; sum.z += h._cbzZ.z; }
     sum.js += a ? a.byteLength : h._cbzZ ? h._cbzZ.z : Q ? (Q._cbzZ ? (sum.raw += h.count * 6, sum.z += Q._cbzZ.z, Q._cbzZ.z) : h.count * 6) : 0;
@@ -492,8 +501,7 @@
           const Q = e.data.open; if (Q) { const got = Q.map(function (q) { return P.whole(q.p, q.B, q.b, q.st); }); self.postMessage({ id: e.data.id, got: got }, got); return; }
           const L = e.data.list, st = e.data.st, res = [], give = [];
           for (let i = 0; i < L.length; i++) { const p = []; for (let o = 0; o < L[i].byteLength; o += CHUNK) { const z = P.piece(L[i], st[i], o); p.push(z); give.push(z.buffer); } res.push(p); }
-          give.push(e.data.stage);
-          self.postMessage({ id: e.data.id, res: res, stage: e.data.stage }, give);
+          self.postMessage({ id: e.data.id, res: res }, give);
         };
       }) + ")((" + String(packer) + ")(" + CHUNK + ")," + CHUNK + ")"], { type: "text/javascript" }));
       hand = new Worker(url);
@@ -549,15 +557,17 @@
     for (const m of back) {
       if (m.got) { const L = asked.get(m.id); if (!L) continue; asked.delete(m.id); for (let i = 0; i < L.length; i++) { const Z = L[i]; Z.asked = false; Z.ready = m.got[i]; Z.rAt = tick(); opening -= Z.ready.byteLength; readyBytes += Z.ready.byteLength; readies.add(Z); } continue; }
       const Js = out.get(m.id); if (!Js) continue; out.delete(m.id);
-      if (m.stage.byteLength <= FLY && (!spare || spare.byteLength < m.stage.byteLength)) spare = m.stage;
       for (let i = 0; i < Js.length; i++) { const J = Js[i]; flying -= J.src.byteLength; letBe(J); if (!moved(J)) { J.parts = m.res[i]; finish(J); } }
     }
     back.length = 0;
   }
-  // A worker must see a snapshot. Transferring the original would detach
-  // a live mesh. Copy a batch into one aligned staging buffer and let the
-  // worker return it with its output. Keep at most one spare between frames.
-  let spare = null;
+  /* A worker must see a snapshot. Transferring the original would detach
+     a live mesh, so a batch is copied into one buffer of exactly its size,
+     and that stays with the worker. It used to come back and be used again,
+     and had soon grown to the three megabytes a batch may have: a script
+     engine counts a buffer it is handed as newly allocated, whole, on both
+     sides, so twenty small batches a second were 60 MB a second of garbage
+     here and a collection at every other one there. */
   function sendOff(most) {
     const Js = [], list = [], st = [];
     let bytes = 0;
@@ -568,11 +578,8 @@
       flying += J.src.byteLength;
     }
     if (!Js.length) return;
-    let stage = spare;
-    if (!stage || stage.byteLength < bytes) {
-      stage = new ArrayBuffer(Math.ceil(bytes / 65536) * 65536);
-      S.stageBytes += stage.byteLength;
-    } else spare = null;
+    const stage = new ArrayBuffer(bytes);
+    S.stageBytes += bytes;
     const dst = new Uint8Array(stage);
     let offset = 0;
     for (const J of Js) {
@@ -584,7 +591,15 @@
       S.sentBytes += a.byteLength;
     }
     out.set(++ship, Js);
-    hand.postMessage({ id: ship, list, st, stage }, [stage]);
+    hand.postMessage({ id: ship, list, st }, [stage]);
+  }
+  // one or two small arrays are no reason for a message: they go together, a dozen frames later
+  let gathered = 0, going = false;
+  function dueToSend() {
+    const n = fresh.length + queue.length / 2;
+    if (!n) { gathered = 0; return going = false; }
+    if (!going && n < 32 && freshB < 262144 && ++gathered < 12 && !CBZ.cardUp && M.tight < 2) return false;
+    gathered = 0; return going = true;
   }
   const BACKLOG = 8 * 1048576;          // what waits here for its turn after an upload is never much more than this
   function settled(h) { h._cbzFresh = false; freshB = Math.max(0, freshB - h._cbzQueuedBytes); if (!fresh.length) freshB = 0; }
@@ -902,7 +917,7 @@
       askOpen(); nearby();
     }
     if (play) { played++; if (M.known && played % 60 === 0) weigh(); }
-    const helped = !job && hire() !== null; if (helped) sendOff(CBZ.cardUp ? 4e6 : late ? 6e5 : 1.5e6);
+    const helped = !job && hire() !== null; if (helped && dueToSend()) sendOff(CBZ.cardUp ? 4e6 : late ? 6e5 : 1.5e6);
     // (a piece of 32 KB is the least it can do, half a millisecond or more whatever time it is given: in a hard moment it
     // takes one step in three for all it has to do, unless half of what may wait is waiting; one in two when memory is short)
     // (behind the card there is time: the first round is done before he sees anything, and the number is known from the start)

@@ -404,7 +404,7 @@
     show(current);
   }
   function paint(G) {
-    if (sets[id]) { still(); return; }
+    if (sets[id]) { if (spare) { spare.terminate(); spare = null; forget(); } still(); return; }
     canvases();
     drawn = false;
     clock = moment();
