@@ -40,4 +40,4 @@ Tools: `tools/net/live.mjs --line`, `lag.mjs`.
 `test-net-*` passed, except one `test-net-return` case that fails on the base too. Not run: `test-net-browser`, `test-net-shot-driver`. I changed what `duel-cover`, `state-group`, `seen` and `motion` expect.
 
 ## Left
-Seat keeping, comeBack, ownTown untouched. A long frame still delays what arrives during it. Car requests stay ordered.
+Seat keeping, comeBack, ownTown untouched. A long frame still delays what arrives during it.
