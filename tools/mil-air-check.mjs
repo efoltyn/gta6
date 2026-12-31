@@ -95,7 +95,7 @@ for (const k of Object.keys(AIR)) {
   if (k === "attackHeli") {
     g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); g.updateMatrixWorld(true);
     const p = CBZ.milAirPoint(g, "gun", 0);
-    ok(p && p.z > 4 && p.y < 2.2, `attackHeli: chin-gun muzzle under the nose (${p && p.toArray().map((v) => v.toFixed(2))})`);
+    ok(p && p.z > 3.6 && p.y < 1.4, `attackHeli: chin-gun muzzle under the nose (${p && p.toArray().map((v) => v.toFixed(2))})`);
     ok(CBZ.milAirAim(g, 0, 0, 40, 1 / 30), "attackHeli: chin turret slews (milAirAim)");
     const rail = CBZ.milAirPoint(g, "rail", 0);
     ok(rail && Math.abs(rail.x) > 1, `attackHeli: a Hellfire rail out on a stub wing (${rail && rail.toArray().map((v) => v.toFixed(2))})`);

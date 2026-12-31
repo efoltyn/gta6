@@ -1688,11 +1688,11 @@
   const MEG_SPEC = {
     id: "megalodon", plan: "lateral", sharkLike: true, profileName: "battering-ram",
     L: 6.5, xNose: 2.73, axisY: 0.98, noseRound: 0.045, tubeEnd: 0.778, headEnd: 0.27,
-    // heavier than a great white scaled up: deepest ~24% TL and ~21% wide, a
+    // heavier than a great white scaled up: deepest ~22% TL and ~21% wide, a
     // broad blunt head, a thicker tail stock under a stronger keel
     profile: {
-      top: [[0, 0], [0.02, 0.024], [0.05, 0.046], [0.09, 0.066], [0.14, 0.084], [0.20, 0.102], [0.27, 0.116], [0.34, 0.124], [0.42, 0.121], [0.50, 0.108], [0.58, 0.086], [0.65, 0.061], [0.70, 0.045], [0.735, 0.036], [0.778, 0.028]],
-      bot: [[0, 0], [0.02, 0.020], [0.05, 0.039], [0.09, 0.057], [0.14, 0.075], [0.20, 0.092], [0.27, 0.107], [0.34, 0.116], [0.42, 0.114], [0.50, 0.101], [0.58, 0.079], [0.65, 0.054], [0.70, 0.038], [0.735, 0.030], [0.778, 0.023]],
+      top: [[0, 0.0], [0.02, 0.024], [0.05, 0.046], [0.09, 0.066], [0.14, 0.0839], [0.2, 0.1005], [0.27, 0.1116], [0.34, 0.1178], [0.42, 0.1149], [0.5, 0.1026], [0.58, 0.0817], [0.65, 0.0579], [0.7, 0.0427], [0.735, 0.0342], [0.778, 0.0266]],
+      bot: [[0, 0.0], [0.02, 0.02], [0.05, 0.039], [0.09, 0.057], [0.14, 0.0748], [0.2, 0.0881], [0.27, 0.0956], [0.34, 0.0998], [0.42, 0.098], [0.5, 0.0869], [0.58, 0.0679], [0.65, 0.0464], [0.7, 0.0327], [0.735, 0.0258], [0.778, 0.0198]],
       half: [[0, 0], [0.02, 0.030], [0.05, 0.052], [0.09, 0.068], [0.14, 0.080], [0.20, 0.091], [0.27, 0.100], [0.34, 0.105], [0.42, 0.102], [0.50, 0.089], [0.58, 0.069], [0.65, 0.048], [0.70, 0.034], [0.735, 0.026], [0.778, 0.020]],
       yo: [[0, -0.004], [0.10, 0], [0.62, 0], [0.74, 0.005], [0.78, 0.008]],
       nB: [[0, 2.4], [0.15, 2.2], [0.30, 2.05], [0.7, 2.0]],
@@ -1716,7 +1716,7 @@
     gills: { n: 5, s0: 0.170, s1: 0.232, lo0: -0.60, hi0: 0.60, lo1: -0.48, hi1: 0.48, depth: 0.0040, flap: 0.0010, gap: 0.0030, slant: 0.010 },
     bones: { head: 0.165, neck: 0.245, root: 0.40, tail: [0.52, 0.615, 0.695, 0.760, 0.86] },
     fins: [
-      { name: "dorsal1", role: "median", at: 0.335, root: 0.140, span: 0.110, dir: [0, 1, 0], phi: Math.PI, sweep: 0.66, bow: 0.05, tipC: 0.11, conc: 0.10, rear: 0.10, rearH: 0.06, round: 0.22, tc: 0.13, tcTip: 0.05, embed: 0.4 },
+      { name: "dorsal1", role: "median", at: 0.335, root: 0.140, span: 0.1, dir: [0, 1, 0], phi: Math.PI, sweep: 0.66, bow: 0.05, tipC: 0.11, conc: 0.10, rear: 0.10, rearH: 0.06, round: 0.22, tc: 0.13, tcTip: 0.05, embed: 0.4 },
       { name: "dorsal2", role: "median", at: 0.652, root: 0.032, span: 0.022, dir: [0, 1, 0], phi: Math.PI, sweep: 0.55, tipC: 0.18, conc: 0.08, rear: 0.30, rearH: 0.25, round: 0.3, tc: 0.10, embed: 0.4 },
       { name: "anal", role: "median", at: 0.670, root: 0.030, span: 0.021, dir: [0, -1, 0], phi: 0, sweep: 0.55, tipC: 0.18, conc: 0.08, rear: 0.30, rearH: 0.25, round: 0.3, tc: 0.10, embed: 0.4 },
       { name: "pecR", role: "paired", boneName: "pecR", at: 0.225, root: 0.100, span: 0.255, dir: [-0.30, -0.42, 0.86], phi: 0.95, sweep: 0.42, bow: 0.04, tipC: 0.08, conc: 0.14, rear: 0.12, rearH: 0.12, round: 0.07, tc: 0.12, tcTip: 0.05, embed: 0.3, tip: { from: 0.84, under: 0x0c0e10, top: 0.7 } },
@@ -1724,7 +1724,7 @@
       { name: "pelvR", role: "paired", at: 0.552, root: 0.045, span: 0.055, dir: [-0.40, -0.80, 0.45], phi: 0.42, sweep: 0.5, tipC: 0.12, conc: 0.10, rear: 0.25, rearH: 0.18, round: 0.12, tc: 0.10, embed: 0.4 },
       { name: "pelvL", role: "paired", at: 0.552, root: 0.045, span: 0.055, dir: [-0.40, -0.80, -0.45], phi: 2 * Math.PI - 0.42, sweep: 0.5, tipC: 0.12, conc: 0.10, rear: 0.25, rearH: 0.18, round: 0.12, tc: 0.10, embed: 0.4 },
       { name: "caudalU", role: "median", originS: 0.765, originDy: 0.002, root: 0.105, span: 0.275, dir: [-0.80, 0.60, 0], sweep: 0.10, bow: 0.05, tipC: 0.05, conc: 0.16, rear: 0, rearH: 0, round: 0.05, tc: 0.12, tcTip: 0.06, embed: 0.5 },
-      { name: "caudalL", role: "median", originS: 0.765, originDy: -0.002, root: 0.092, span: 0.195, dir: [-0.74, -0.67, 0], sweep: 0.08, bow: 0.05, tipC: 0.06, conc: 0.14, rear: 0, rearH: 0, round: 0.06, tc: 0.11, tcTip: 0.06, embed: 0.5 },
+      { name: "caudalL", role: "median", originS: 0.765, originDy: -0.002, root: 0.092, span: 0.158, dir: [-0.74, -0.67, 0], sweep: 0.08, bow: 0.05, tipC: 0.06, conc: 0.14, rear: 0, rearH: 0, round: 0.06, tc: 0.11, tcTip: 0.06, embed: 0.5 },
     ],
     jaw: { lift: 0.22, drop: 0.95, protrude: [0.022, -0.018], gap: 0.06, eyeRoll: "back", rollMax: 2.05 },
     wave: { lambda: 1.0, amp: 0.075, env: [0.03, 0.0, 1.0], f0: 0.16, fK: 0.55, fMax: 1.3 },
@@ -2005,8 +2005,8 @@
       { name: "pecL", role: "paired", at: 0.25, root: 0.035, span: 0.10, dir: [-0.62, 0.05, -0.78], phi: 2 * Math.PI - 1.75, sweep: 0.35, tipC: 0.12, conc: 0.08, rear: 0.1, rearH: 0.12, round: 0.3, tc: 0.08, embed: 0.3 },
       { name: "pelvR", role: "paired", at: 0.30, root: 0.030, span: 0.045, dir: [-0.5, -0.7, 0.35], phi: 0.30, sweep: 0.4, tipC: 0.15, conc: 0.05, rear: 0.1, rearH: 0.15, round: 0.3, tc: 0.08, embed: 0.4 },
       { name: "pelvL", role: "paired", at: 0.30, root: 0.030, span: 0.045, dir: [-0.5, -0.7, -0.35], phi: 2 * Math.PI - 0.30, sweep: 0.4, tipC: 0.15, conc: 0.05, rear: 0.1, rearH: 0.15, round: 0.3, tc: 0.08, embed: 0.4 },
-      { name: "caudalU", role: "median", originS: 0.855, originDy: 0.002, root: 0.05, span: 0.17, dir: [-0.60, 0.80, 0], sweep: 0.30, bow: 0.05, tipC: 0.06, conc: 0.10, rear: 0, rearH: 0, round: 0.05, tc: 0.07, tcTip: 0.04, embed: 0.5 },
-      { name: "caudalL", role: "median", originS: 0.855, originDy: -0.002, root: 0.05, span: 0.17, dir: [-0.60, -0.80, 0], sweep: 0.30, bow: 0.05, tipC: 0.06, conc: 0.10, rear: 0, rearH: 0, round: 0.05, tc: 0.07, tcTip: 0.04, embed: 0.5 },
+      { name: "caudalU", role: "median", originS: 0.855, originDy: 0.002, root: 0.06, span: 0.145, dir: [-0.60, 0.80, 0], sweep: 0.30, bow: 0.05, tipC: 0.06, conc: 0.10, rear: 0, rearH: 0, round: 0.05, tc: 0.07, tcTip: 0.04, embed: 0.5 },
+      { name: "caudalL", role: "median", originS: 0.855, originDy: -0.002, root: 0.06, span: 0.145, dir: [-0.60, -0.80, 0], sweep: 0.30, bow: 0.05, tipC: 0.06, conc: 0.10, rear: 0, rearH: 0, round: 0.05, tc: 0.07, tcTip: 0.04, embed: 0.5 },
     ].concat(finlets("dfin", 0.655, 0.790, 5, false), finlets("afin", 0.670, 0.795, 5, true)),
     // a fish opens by dropping the lower jaw, lifting the head a little and
     // sliding the upper jaw out and down
@@ -2136,15 +2136,15 @@
     eye: { s: 0.088, up: 0.28, r: 0.015, flat: 0.55, out: 0.25, socket: 0.08, fwd: 0.05, fixed: true },
     bones: { head: 0.10, neck: 0.24, root: 0.40, tail: [0.56, 0.68, 0.78, 0.86, 0.94] },
     fins: [
-      { name: "dorsal1", role: "median", at: 0.315, root: 0.17, span: 0.10, dir: [0, 1, 0], phi: Math.PI, sweep: 0.75, bow: 0.02, tipC: 0.03, conc: 0.30, rear: 0, rearH: 0, round: 0.08, tc: 0.05, tcTip: 0.03, embed: 0.4 },
+      { name: "dorsal1", role: "median", at: 0.3, root: 0.17, span: 0.112, dir: [0, 1, 0], phi: Math.PI, sweep: 0.75, bow: 0.02, tipC: 0.03, conc: 0.22, rear: 0, rearH: 0, round: 0.08, tc: 0.05, tcTip: 0.03, embed: 0.4 },
       { name: "dorsal2", role: "median", at: 0.52, root: 0.075, span: 0.11, dir: [0, 1, 0], phi: Math.PI, sweep: 0.62, bow: 0.08, tipC: 0.06, conc: 0.40, rear: 0.10, rearH: 0.06, round: 0.06, tc: 0.08, tcTip: 0.03, embed: 0.4 },
       { name: "anal", role: "median", at: 0.56, root: 0.065, span: 0.10, dir: [0, -1, 0], phi: 0, sweep: 0.62, bow: 0.08, tipC: 0.06, conc: 0.40, rear: 0.10, rearH: 0.06, round: 0.06, tc: 0.08, tcTip: 0.03, embed: 0.4 },
       { name: "pecR", role: "paired", boneName: "pecR", at: 0.255, root: 0.045, span: 0.20, dir: [-0.62, -0.18, 0.76], phi: 1.85, sweep: 0.45, bow: 0.05, tipC: 0.06, conc: 0.18, rear: 0.08, rearH: 0.12, round: 0.05, tc: 0.08, tcTip: 0.04, embed: 0.3 },
       { name: "pecL", role: "paired", boneName: "pecL", at: 0.255, root: 0.045, span: 0.20, dir: [-0.62, -0.18, -0.76], phi: 2 * Math.PI - 1.85, sweep: 0.45, bow: 0.05, tipC: 0.06, conc: 0.18, rear: 0.08, rearH: 0.12, round: 0.05, tc: 0.08, tcTip: 0.04, embed: 0.3 },
       { name: "pelvR", role: "paired", at: 0.30, root: 0.030, span: 0.06, dir: [-0.55, -0.70, 0.45], phi: 0.35, sweep: 0.4, tipC: 0.15, round: 0.2, tc: 0.08, embed: 0.4 },
       { name: "pelvL", role: "paired", at: 0.30, root: 0.030, span: 0.06, dir: [-0.55, -0.70, -0.45], phi: 2 * Math.PI - 0.35, sweep: 0.4, tipC: 0.15, round: 0.2, tc: 0.08, embed: 0.4 },
-      { name: "caudalU", role: "median", originS: 0.870, originDy: 0.002, root: 0.06, span: 0.20, dir: [-0.52, 0.85, 0], sweep: 0.62, bow: 0.06, tipC: 0.03, conc: 0.10, rear: 0, rearH: 0, round: 0.03, tc: 0.10, tcTip: 0.05, embed: 0.5 },
-      { name: "caudalL", role: "median", originS: 0.870, originDy: -0.002, root: 0.06, span: 0.20, dir: [-0.52, -0.85, 0], sweep: 0.62, bow: 0.06, tipC: 0.03, conc: 0.10, rear: 0, rearH: 0, round: 0.03, tc: 0.10, tcTip: 0.05, embed: 0.5 },
+      { name: "caudalU", role: "median", originS: 0.870, originDy: 0.002, root: 0.082, span: 0.185, dir: [-0.52, 0.85, 0], sweep: 0.62, bow: 0.06, tipC: 0.03, conc: 0.10, rear: 0, rearH: 0, round: 0.03, tc: 0.10, tcTip: 0.05, embed: 0.5 },
+      { name: "caudalL", role: "median", originS: 0.870, originDy: -0.002, root: 0.082, span: 0.185, dir: [-0.52, -0.85, 0], sweep: 0.62, bow: 0.06, tipC: 0.03, conc: 0.10, rear: 0, rearH: 0, round: 0.03, tc: 0.10, tcTip: 0.05, embed: 0.5 },
     ].concat(finlets("dfin", 0.615, 0.825, 9, false), finlets("afin", 0.645, 0.825, 8, true)),
     jaw: { lift: 0.06, drop: 0.45, protrude: [0.003, -0.002], gap: 0.02 },
     // thunniform: the front two-thirds hardly bend, the tail stock swings
@@ -2293,15 +2293,15 @@
     eye: { s: 0.135, up: 0.42, r: 0.018, flat: 0.55, out: 0.25, socket: 0.08, fwd: 0.05, fixed: true },
     bones: { head: 0.12, neck: 0.25, root: 0.42, tail: [0.56, 0.67, 0.77, 0.86, 0.94] },
     fins: [
-      { name: "dorsal1", role: "median", at: 0.37, root: 0.065, span: 0.065, dir: [0, 1, 0], phi: Math.PI, sweep: 0.45, bow: 0.03, tipC: 0.08, conc: 0.12, rear: 0, rearH: 0, round: 0.15, tc: 0.06, embed: 0.4 },
-      { name: "dorsal2", role: "median", at: 0.645, root: 0.060, span: 0.055, dir: [0, 1, 0], phi: Math.PI, sweep: 0.60, bow: 0.05, tipC: 0.06, conc: 0.35, rear: 0.15, rearH: 0.08, round: 0.06, tc: 0.07, embed: 0.4 },
-      { name: "anal", role: "median", at: 0.665, root: 0.058, span: 0.050, dir: [0, -1, 0], phi: 0, sweep: 0.60, bow: 0.05, tipC: 0.06, conc: 0.35, rear: 0.15, rearH: 0.08, round: 0.06, tc: 0.07, embed: 0.4 },
+      { name: "dorsal1", role: "median", at: 0.37, root: 0.065, span: 0.05, dir: [0, 1, 0], phi: Math.PI, sweep: 0.45, bow: 0.03, tipC: 0.14, conc: 0.12, rear: 0, rearH: 0, round: 0.15, tc: 0.06, embed: 0.4 },
+      { name: "dorsal2", role: "median", at: 0.645, root: 0.060, span: 0.07, dir: [0, 1, 0], phi: Math.PI, sweep: 0.60, bow: 0.05, tipC: 0.1, conc: 0.25, rear: 0.15, rearH: 0.08, round: 0.06, tc: 0.07, embed: 0.4 },
+      { name: "anal", role: "median", at: 0.665, root: 0.058, span: 0.058, dir: [0, -1, 0], phi: 0, sweep: 0.60, bow: 0.05, tipC: 0.1, conc: 0.25, rear: 0.15, rearH: 0.08, round: 0.06, tc: 0.07, embed: 0.4 },
       { name: "pecR", role: "paired", boneName: "pecR", at: 0.265, root: 0.030, span: 0.085, dir: [-0.80, -0.15, 0.58], phi: 0.95, sweep: 0.4, tipC: 0.15, conc: 0.05, rear: 0.1, rearH: 0.15, round: 0.3, tc: 0.07, embed: 0.3 },
       { name: "pecL", role: "paired", boneName: "pecL", at: 0.265, root: 0.030, span: 0.085, dir: [-0.80, -0.15, -0.58], phi: 2 * Math.PI - 0.95, sweep: 0.4, tipC: 0.15, conc: 0.05, rear: 0.1, rearH: 0.15, round: 0.3, tc: 0.07, embed: 0.3 },
       { name: "pelvR", role: "paired", at: 0.37, root: 0.025, span: 0.05, dir: [-0.55, -0.72, 0.42], phi: 0.30, sweep: 0.4, tipC: 0.15, round: 0.3, tc: 0.07, embed: 0.4 },
       { name: "pelvL", role: "paired", at: 0.37, root: 0.025, span: 0.05, dir: [-0.55, -0.72, -0.42], phi: 2 * Math.PI - 0.30, sweep: 0.4, tipC: 0.15, round: 0.3, tc: 0.07, embed: 0.4 },
-      { name: "caudalU", role: "median", originS: 0.870, originDy: 0.002, root: 0.06, span: 0.15, dir: [-0.62, 0.78, 0], sweep: 0.45, bow: 0.05, tipC: 0.05, conc: 0.18, rear: 0, rearH: 0, round: 0.04, tc: 0.08, tcTip: 0.04, embed: 0.5 },
-      { name: "caudalL", role: "median", originS: 0.870, originDy: -0.002, root: 0.06, span: 0.15, dir: [-0.62, -0.78, 0], sweep: 0.45, bow: 0.05, tipC: 0.05, conc: 0.18, rear: 0, rearH: 0, round: 0.04, tc: 0.08, tcTip: 0.04, embed: 0.5 },
+      { name: "caudalU", role: "median", originS: 0.870, originDy: 0.002, root: 0.085, span: 0.15, dir: [-0.62, 0.78, 0], sweep: 0.45, bow: 0.05, tipC: 0.09, conc: 0.18, rear: 0, rearH: 0, round: 0.04, tc: 0.08, tcTip: 0.04, embed: 0.5 },
+      { name: "caudalL", role: "median", originS: 0.870, originDy: -0.002, root: 0.085, span: 0.15, dir: [-0.62, -0.78, 0], sweep: 0.45, bow: 0.05, tipC: 0.09, conc: 0.18, rear: 0, rearH: 0, round: 0.04, tc: 0.08, tcTip: 0.04, embed: 0.5 },
     ],
     jaw: { lift: 0.15, drop: 0.65, protrude: [0.004, 0], gap: 0.02 },
     wave: { lambda: 0.95, amp: 0.09, env: [0.025, 0.0, 1.0], f0: 0.5, fK: 1.3, fMax: 6 },
@@ -2598,8 +2598,8 @@
     bones: { head: 0.20, neck: 0.30, root: 0.45, tail: [0.60, 0.72, 0.82, 0.90, 0.97] },
     fins: [
       { name: "dorsal1", role: "median", at: 0.620, root: 0.075, span: 0.032, dir: [0, 1, 0], phi: Math.PI, sweep: 0.95, bow: 0.25, tipC: 0.20, conc: 0.10, rear: 0.20, rearH: 0.2, round: 0.35, tc: 0.20, embed: 0.5 },
-      { name: "pecR", role: "white", boneName: "pecR", at: 0.270, root: 0.075, span: 0.300, dir: [-0.30, -0.50, 0.81], phi: 0.85, sweep: 0.12, bow: 0.05, tipC: 0.28, conc: 0.06, rear: 0.06, rearH: 0.12, round: 0.30, tc: 0.17, tcTip: 0.10, embed: 0.3, knobs: { n: 9, r: 0.0055, from: 0.08, to: 0.92 } },
-      { name: "pecL", role: "white", boneName: "pecL", at: 0.270, root: 0.075, span: 0.300, dir: [-0.30, -0.50, -0.81], phi: 2 * Math.PI - 0.85, sweep: 0.12, bow: 0.05, tipC: 0.28, conc: 0.06, rear: 0.06, rearH: 0.12, round: 0.30, tc: 0.17, tcTip: 0.10, embed: 0.3, knobs: { n: 9, r: 0.0055, from: 0.08, to: 0.92 } },
+      { name: "pecR", role: "white", boneName: "pecR", at: 0.270, root: 0.082, span: 0.300, dir: [-0.30, -0.50, 0.81], phi: 0.85, sweep: 0.12, bow: 0.05, tipC: 0.36, conc: 0.06, rear: 0.06, rearH: 0.12, round: 0.30, tc: 0.17, tcTip: 0.10, embed: 0.3, knobs: { n: 9, r: 0.0055, from: 0.08, to: 0.92 } },
+      { name: "pecL", role: "white", boneName: "pecL", at: 0.270, root: 0.082, span: 0.300, dir: [-0.30, -0.50, -0.81], phi: 2 * Math.PI - 0.85, sweep: 0.12, bow: 0.05, tipC: 0.36, conc: 0.06, rear: 0.06, rearH: 0.12, round: 0.30, tc: 0.17, tcTip: 0.10, embed: 0.3, knobs: { n: 9, r: 0.0055, from: 0.08, to: 0.92 } },
       { name: "flukeR", role: "paired", originS: 0.92, originDz: 0.008, root: 0.100, span: 0.145, dir: [0, 0, 1], chordDir: [1, 0, 0], sweep: 0.45, bow: 0.05, tipC: 0.06, conc: 0.12, rear: 0.08, rearH: 0.10, round: 0.05, tc: 0.12, tcTip: 0.05, embed: 0.3, scallop: { n: 7, d: 0.06 } },
       { name: "flukeL", role: "paired", originS: 0.92, originDz: -0.008, root: 0.100, span: 0.145, dir: [0, 0, -1], chordDir: [1, 0, 0], sweep: 0.45, bow: 0.05, tipC: 0.06, conc: 0.12, rear: 0.08, rearH: 0.10, round: 0.05, tc: 0.12, tcTip: 0.05, embed: 0.3, scallop: { n: 7, d: 0.06 } },
     ],

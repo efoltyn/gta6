@@ -161,7 +161,7 @@
   function dims(sex) {
     if (_dims[sex]) return _dims[sex];
     const male = sex === "male";
-    const H = male ? 1 : 0.88, Gt = male ? 1 : 0.92, Hs = male ? 1.1 : 0.94;
+    const H = male ? 1 : 0.88, Gt = male ? 1 : 0.92, Hs = male ? 0.95 : 0.83;
     const D = { sex: sex, male: male, H: H, Gt: Gt, Hs: Hs };
     D.withers = 1.18 * H;
     D.K = D.withers / 0.62;

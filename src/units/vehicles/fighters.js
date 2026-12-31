@@ -8,40 +8,43 @@
   if (!C || !C.unitKit || !T) return;
   const PI = Math.PI, sides = [1, -1];
   const steel = 0x727679, dark = 0x282d32, trim = 0x454b51, pit = 0x171d22;
-  // Planforms use [station along span, leading z, trailing z, height].
+  // Planforms use [station along span, leading z, trailing z, height], read
+  // off the Army's recognition three-views (FM 44-80 1996, TC 3-01.80 2017:
+  // tools/refs) at the published span and length. Cross-check: the wing areas
+  // come out at 56 (F-15, 56.5), 28 (F-16, 27.9) and 47 m2 (Rafale, 45.7).
   // Inlets use [lateral offset, y, lip z, half width, half height, squareness].
   const types = {
     harrier: {
       family: "AV-8B", length: 14.12, span: 9.25, height: 3.55, bodyW: 2.42, eyeY: 2.63, eyeZ: 3.78,
       paint: 0x7a817b, upper: 0x58635e, nose: 0x444b4d, flash: 0xc49038,
-      wing: [[.38,2.06,-1.84,2.08],[1.19,1.37,-1.96,2.05],[3.19,-.04,-2.18,1.74],[4.625,-1.02,-2.3,1.50]],
-      stab: [[.28,-3.78,-6.68,1.67],[2.21,-5.72,-6.71,1.22]],
-      fin: [0,1.92,-2.31,-6.74,-5.2,-6.72],
-      main: [0,-1.79], front: 3.32, intake: [.865,1.60,2.8,.40,.54,2.05],
-      hull: [[1.16,1.6,.98,.53,.65],[-.65,1.6,.93,.54,.61],[-2.02,1.59,.75,.50,.47],
-        [-3.4,1.62,.54,.40,.39],[-5.6,1.65,.30,.23,.26],[-7.06,1.63,.08,.08,.08]],
+      wing: [[.38,1.9,-1.88,2.48],[1.19,1.24,-1.97,2.38],[3.19,-.19,-2.12,1.96],[4.625,-1.35,-2.28,1.66]],
+      stab: [[.28,-4.5,-6.16,1.95],[2.13,-6.02,-6.5,1.5]],
+      fin: [0,1.92,-3.6,-6.42,-5.65,-6.55],
+      main: [0,-1.79], front: 3.32, intake: [.865,1.60,3.55,.40,.54,2.05],
+      hull: [[1.16,1.6,.98,1.0,.65],[-.65,1.6,.93,1.04,.61],[-2.02,1.65,.75,.97,.47],
+        [-3.4,1.84,.54,.72,.44],[-5.6,2.02,.30,.42,.36],[-6.5,2.2,.13,.2,.16],[-7.06,2.27,.07,.07,.07]],
       speed: 198, mass: 10300, hp: 278, gun: [.32,1.012,2.04]
     },
     f16: {
-      family: "F-16C", length: 15.03, span: 9.96, height: 4.88, bodyW: 2.05, eyeY: 2.83, eyeZ: 3.95,
+      family: "F-16C", length: 15.03, span: 9.96, height: 4.88, bodyW: 2.05, eyeY: 2.83, eyeZ: 3.2,
       paint: 0x939eaa, upper: 0x576575, nose: 0x646f77, flash: 0xda6740,
-      wing: [[.49,3.73,-3.42,2.02],[1.30,1.39,-3.31,2.00],[4.98,-1.58,-3.03,1.94]],
-      stab: [[.71,-3.71,-7.48,1.94],[2.79,-5.55,-7.04,1.59]],
-      fin: [0,2.41,-1.34,-7.28,-5.52,-7.31],
-      main: [1.21,-.94], front: 3.02, intake: [0,1.36,3.76,.64,.35,2.68],
-      engine: [0,1.85,-7.515,.46],
+      wing: [[.49,4.3,-3.36,2.02],[1.05,2.1,-3.31,2.01],[1.78,.1,-3.31,1.99],[4.98,-2.42,-3.33,1.94]],
+      stab: [[.71,-4.05,-6.82,1.94],[2.79,-5.92,-6.68,1.59]],
+      fin: [0,2.41,-3.2,-6.3,-6.25,-7.5],
+      main: [1.21,-1.6], front: 2.4, intake: [0,1.36,2.9,.64,.35,2.68],
+      engine: [0,1.85,-7.05,.46],
       hull: [[1.81,1.93,.78,.64,.68],[.4,1.93,.83,.66,.82],[-1.58,1.91,.85,.66,.8],
-        [-3.54,1.89,.79,.63,.69],[-5.91,1.85,.67,.63,.63],[-6.65,1.85,.589,.59,.59]],
+        [-3.54,1.89,.79,.63,.69],[-5.4,1.85,.67,.63,.63],[-6.18,1.85,.589,.59,.59]],
       speed: 270, mass: 12400, hp: 295, gun: [.86,2.12,2.58]
     },
     f15: {
-      family: "F-15C", length: 19.43, span: 13.05, height: 5.63, bodyW: 3.95, eyeY: 3.19, eyeZ: 5.12,
+      family: "F-15C", length: 19.43, span: 13.05, height: 5.63, bodyW: 3.95, eyeY: 3.19, eyeZ: 4.5,
       paint: 0x8998a5, upper: 0x596c7c, nose: 0x717b83, flash: 0x4879af,
-      wing: [[.73,2.96,-4.85,2.52],[1.95,2.35,-4.70,2.52],[5.46,-1.13,-4.49,2.49],[6.525,-2.19,-3.48,2.46]],
-      stab: [[1.23,-5.10,-9.65,2.08],[4.38,-7.91,-9.715,1.83]],
-      fin: [1.76,2.38,-3.46,-8.71,-6.31,-8.62],
-      main: [1.44,-1.68], front: 4.66, intake: [1.29,2.07,3.96,.66,.67,5.35],
-      engine: [.84,2.08,-8.91,.504],
+      wing: [[.73,1.55,-5.45,2.52],[1.95,.33,-5.49,2.52],[5.46,-3.3,-5.86,2.49],[6.525,-4.38,-5.0,2.46]],
+      stab: [[1.23,-5.7,-9.2,2.08],[4.35,-8.85,-9.715,1.83]],
+      fin: [1.76,2.38,-5.75,-9.02,-8.2,-9.2],
+      main: [1.44,-1.68], front: 4.66, intake: [1.08,2.07,4.02,.47,.67,5.35],
+      engine: [.84,2.08,-8.45,.504], radome: [1.35,1.42,1.15],
       hull: [[3.06,2.24,.89,.65,.74],[.7,2.31,1.21,.63,.56],[-2.52,2.27,1.57,.55,.55],
         [-5.76,2.20,1.33,.42,.46],[-7.49,2.14,.79,.31,.27],[-7.85,2.13,.31,.22,.24]],
       speed: 300, mass: 20550, hp: 345, gun: [-1.99,2.52,2.51]
@@ -49,13 +52,13 @@
     rafale: {
       family: "Rafale C", length: 15.30, span: 10.9, height: 5.30, bodyW: 2.84, eyeY: 2.81, eyeZ: 4.05,
       paint: 0x91989a, upper: 0x77838b, nose: 0x656f75, flash: 0x38729a,
-      wing: [[.51,3.45,-5.59,2.02],[1.37,2.46,-5.42,2.01],[3.45,-.9,-5.16,1.98],[5.45,-3.76,-4.91,1.93]],
-      canard: [[.49,3.37,.86,2.37],[2.08,1.72,.96,2.55]],
-      fin: [0,2.17,-1.85,-7.54,-5.64,-7.6],
-      main: [1.46,-1.05], front: 3.26, intake: [1.04,1.67,3.09,.43,.49,2.1],
-      engine: [.57,1.74,-7.41,.363],
+      wing: [[.51,1.95,-5.05,2.02],[1.37,.96,-4.97,2.01],[3.45,-1.32,-4.82,1.98],[5.45,-3.5,-4.72,1.93]],
+      canard: [[.6,3.3,1.4,2.37],[2.35,1.1,.8,2.55]],
+      fin: [0,2.17,-2.7,-6.1,-6.2,-7.62],
+      main: [1.46,-1.5], front: 3.55, intake: [1.04,1.67,3.09,.43,.49,2.1],
+      engine: [.57,1.74,-6.6,.363],
       hull: [[1.64,1.99,.89,.65,.65],[-.1,1.97,1.1,.66,.71],[-3.5,1.86,1.09,.60,.51],
-        [-5.55,1.89,.9,.45,.33],[-6.89,1.9,.32,.36,.18],[-7.65,1.96,.11,.11,.11]],
+        [-5.2,1.89,.9,.45,.33],[-6.2,1.9,.32,.36,.18],[-6.75,1.96,.11,.11,.11]],
       speed: 258, mass: 14900, hp: 305, gun: [-1.225,1.43,1.61]
     }
   };
@@ -63,7 +66,7 @@
   function* shapes(id, d) {
     const K = C.milAir.kit, { loft, wing, annulus, box, cylX, cylZ, sph, rod, rnd, xf } = K;
     const jump = id === "harrier", falcon = id === "f16", eagle = id === "f15", delta = id === "rafale";
-    const eye = d.eyeY, sill = eye - .4, cz = d.eyeZ, nose = d.length * .5;
+    const eye = d.eyeY, sill = eye - .4, cz = d.eyeZ, nose = d.length * .5, fat = d.radome || [1,1,1];
     const pivot = {}, buckets = {}, parts = [];
     let wash;
     function hinge(key, x, y, z) { pivot[key] = [x,y,z]; }
@@ -77,8 +80,8 @@
     function plate(w,h,l,x,y,z,rx,ry,rz) { return xf(box(w,h,l),x,y,z,rx,ry,rz); }
     function panels(rows) { return rows.map(([z,y,w,t,b,p]) => ({z,y,w,t,b,p:p || 2.45})); }
     const radome = panels([
-      [nose,sill-.68,.009,.009,.009], [nose-.28,sill-.63,.124,.13,.13],
-      [(nose+cz+1.62)*.5,sill-.52,.358,.333,.35], [cz+1.62,sill-.5,.533,.42,.45]
+      [nose,sill-.68,.009,.009,.009], [nose-.28,sill-.63,.124*fat[0],.13*fat[0],.13*fat[0]],
+      [(nose+cz+1.62)*.5,sill-.52,.358*fat[1],.333*fat[1],.35*fat[1]], [cz+1.62,sill-.5,.533*fat[2],.42*fat[2],.45*fat[2]]
     ]);
     skin(loft(radome,{n:20,capBack:false}),d.nose);
     // Remove, rather than cover, the hull over the ejection seat. At
@@ -214,7 +217,7 @@
       for(const front of [false,true]){
         const pieces=[];
         for(const side of sides) {
-          const x=(front?1.285:1.074)*side, r=front ? .215 : .179;
+          const x=(front?1.12:.96)*side, r=front ? .215 : .179;
           pieces.push(loft([rnd(-.39,r,0,x),rnd(-.63,r*1.18,0,x),
             rnd(-1.25,r*1.6,0,x),rnd(-2.15,r*1.946,0,x),rnd(-3.24,r*2.09,0,x)],{n:10,caps:false}));
         }
@@ -233,7 +236,7 @@
       // The bends and guide vanes turn around the actual shaft, so
       // airborne at zero speed the aperture faces the ground.
       for (const s of sides) for(const front of [false,true]){
-        const key = (front?"bypass":"hot")+s, x=s*(front?1.035:.824);
+        const key = (front?"bypass":"hot")+s, x=s*(front?.87:.71);
         const y=front?1.44:1.466, z=front?1.216:-1.382, r=front ? .269 : .23;
         const elbow=x+s*.25;
         hinge(key,x,y,z);
@@ -383,8 +386,8 @@
     if(jump) {
       strut("main",0,1.27,d.main[1],0,.372,0);
       for (const s of sides) {
-        skin(oval(3.19*s,1.724,-.985,.157,.192,.91),d.upper);
-        strut("gear"+s,3.19*s,1.616,-1.027,0,.183,0);
+        skin(oval(3.19*s,1.944,-.985,.157,.192,.91),d.upper);
+        strut("gear"+s,3.19*s,1.836,-1.027,0,.183,0);
       }
     } else for(const s of sides) {
       const x=(falcon ? .52 : eagle?1.20:.83)*s;
