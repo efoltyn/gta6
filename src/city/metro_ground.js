@@ -1124,8 +1124,9 @@
        cut from its coarse list the first time a question lands in it: items
        in insertion order, then a stable sort by priority, exactly the order
        the full fine lists had. Only the fine cells someone asks about exist
-       (capped: past FINE_MAX the cache starts over). */
-    const COARSE = CELL * 8, FINE_MAX = 6144;
+       (capped: past FINE_MAX the cache starts over. Safari's Map takes 256 KB
+       for up to 4,096 entries and 1 MB for one more, in every city). */
+    const COARSE = CELL * 8, FINE_MAX = 4096;
     let buckets = new Map(), fine = new Map(), BB = { minX: 1e9, maxX: -1e9, minZ: 1e9, maxZ: -1e9 }, bucketed = 0;
     function rebucket() {
       for (let i = bucketed; i < items.length; i++) {

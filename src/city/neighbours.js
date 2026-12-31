@@ -52,13 +52,13 @@
   const gone = function (id) { const m = book()[id]; return !!(m && m.gone) || !!(CBZ.residents && CBZ.residents.lost(id)); };
   const MN = function () { return CBZ.cityMotelNight; };
 
-  const names = new Map();
+  const names = Object.create(null);                         // unit -> who. (Twenty thousand of them: past 16,384 Safari's Map takes 4 MB for its table, this 0.7)
   function who(bx, bz, U) {
-    const id = U.id; let w = names.get(id); if (w) return w;
+    const id = U.id; let w = names[id]; if (w) return w;
     const gender = hash(bx + (U.n | 0) * 3.1, bz + (U.floor | 0) * 7.7, 0x3a1) < 0.5 ? "f" : "m", seed = "tenant:" + id;
     const R = CBZ.residents, her = U.her !== undefined ? U.her : R && R.people ? R.people(id) : null;      // (whose child: the town's own share of peoples)
     let nm = null; try { nm = CBZ.cityMintName && CBZ.seedStream ? CBZ.cityMintName(CBZ.seedStream(seed + ":name"), gender, her ? her.id : null, her ? her.n : 0) : null; } catch (e) { nm = null; }
-    w = { name: nm, gender: gender, seed: seed }; names.set(id, w); return w;
+    w = { name: nm, gender: gender, seed: seed }; names[id] = w; return w;
   }
 
   /* ---- who lives beside you: the flat nearest to your own door on your storey that somebody has */
