@@ -125,7 +125,7 @@
   // ---- what has become of it ----------------------------------------------------------
   // null: nothing is wrong with it
   function wearOf(car) {
-    const hp = car.engineHp == null ? 100 : Math.max(0, Math.ceil(car.engineHp / 10) * 10), w = {}, P = car._parts, S = C.carGlass && C.carGlass.stateOf(car) ? C.carGlass.state(car) : null;
+    const hp = car.engineHp == null ? 100 : Math.max(0, Math.ceil(car.engineHp)), w = {}, P = car._parts, S = C.carGlass && C.carGlass.stateOf(car) ? C.carGlass.state(car) : null;
     if (hp < 100) w.h = hp; if (car._flats) w.f = car._flats; if (P && P.lamps) w.l = P.lamps; if (S) w.g = S; if (car.bulletproof) w.a = 1;
     if (car._exploded || car._husk) w.x = 1; else if (car._onFire) w.b = 1; else if (car._smoking) w.s = 1;
     for (const k in w) return w; return null;
