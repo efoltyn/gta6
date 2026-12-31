@@ -266,11 +266,22 @@
     /* One grasp per (gun, grip, hand size), shared by every body that holds that
        gun at that size: the solve runs once, not once per man. */
     const GRASPS = new Map(), SIZE_STEP = 40;                  // hand sizes in steps of 2.5%
+    function graspKey(spec, k, which) {
+      const g = spec._g, own = which === "f" || !g.hold;
+      return which + "|" + (g.prop.userData.weaponId || "") + "|" + JSON.stringify(own ? g.h : g.hold) + "|" + (own ? g.M.elements.map(function (e) { return e.toFixed(4); }).join(",") : "") + "|" + Math.round(Math.log(k) * SIZE_STEP);
+    }
+    // is it worked out how his hands close on that gun, and how somebody at least holds it (holdFor)?
+    function gripsKnown(ch, prop) {
+      const spec = specOf(prop), hand = handOf(ch, 1); if (!spec || !hand || !readyOk(ch, prop)) return true;
+      const id = idOf(prop); if (!LIKE.has(id + "|0|") || !LIKE.has(id + "|0|low")) return false;
+      const k = hand.userData.fit.s / (prop.scale.x || 1);
+      return spec._k === k || GRASPS.has(graspKey(spec, k, "f")) && (!spec.sup || GRASPS.has(graspKey(spec, k, "s")));
+    }
     function graspOf(spec, k, which) { const it = graspSteps(spec, k, which); let r; while (!(r = it.next()).done); return r.value; }
     function* graspSteps(spec, k, which) {
       const cup = which === "s" && !spec._g.hold;               // (it closes on the other hand: solved where that one was, in the grip's own space)
-      const H = CBZ.fpHands, g = spec._g, f = which === "f", M = f || cup ? g.M : null, kq = Math.round(Math.log(k) * SIZE_STEP), kk = Math.exp(kq / SIZE_STEP);
-      const key = which + "|" + (g.prop.userData.weaponId || "") + "|" + JSON.stringify(f || cup ? g.h : g.hold) + "|" + (M ? M.elements.map(function (e) { return e.toFixed(4); }).join(",") : "") + "|" + kq;
+      const H = CBZ.fpHands, g = spec._g, f = which === "f", M = f || cup ? g.M : null, kk = Math.exp(Math.round(Math.log(k) * SIZE_STEP) / SIZE_STEP);
+      const key = graspKey(spec, k, which);
       let R = GRASPS.get(key);
       if (R) return R;
       // (the fire grip is solved in its owner's own space: the taser builds it in a 0.82 group)
@@ -1697,7 +1708,7 @@
     }
     return {
       shot, shotFrom, muzzleAsked,
-      prepare, prepareGrips, holdSteps, prepared: function () { dummy = null; },
+      prepare, prepareGrips, gripsKnown, holdSteps, prepared: function () { dummy = null; },
       fire, ready, pitchNpc, lowReady, carry, free, hipHold, chest, gripAt, tuckAt, poled, paired, isLong, gunInBody, readyDecay, support, supportLand, supportOrient, supportPoint, moveHand, LANDED, specOf, sized, stockZ, last,
       BLADE, BLADE_NECK, HEAD_UP, weld,
     };
@@ -2487,9 +2498,22 @@
 
   /* THE GUN HE HAS NOT DRAWN YET is made, put where it hangs in his hand, unseen, and held once: for whoever is armed and has just come
      to be (police.js, peds.js), a piece at a time while nothing happens. Drawing it is then a matter of showing it. */
+  const gunName = (a) => a.weapon || a._beltGun || (a.swat ? "SMG" : "Pistol"), gunKey = (a) => { const id = normalizeWeaponId(gunName(a)); return a.weaponLook ? id + "@" + a.weaponLook : id; };
+  /* HE REACHES FOR IT WHEN IT IS READY. Who drew before his gun was made, or before it was known how his hand closes on it, had
+     both done in the step he decided to: 50 to 81 ms. Nothing of the draw is to be seen yet, so all hands go to it and he begins
+     a few steps later; a third of a second is the most he waits. */
+  function mayReach(a, r, dt) {
+    const prop = a._weaponProp;
+    if (!CBZ.inPieces || CBZ.cardUp || !a.char || prop && prop.visible || (r.reachT = (r.reachT || 0) + Math.min(dt, 0.033)) > 0.35 ||
+        prop && a._weaponPropId === gunKey(a) && GH.gripsKnown(a.char, prop)) { r.reachT = 0; return true; }
+    CBZ.gunSoon(a);
+    if (a._gunJ) a._gunJ.first(12);
+    return !a._gunJ;
+  }
+  CBZ.gunReach = (a, dt) => mayReach(a, GD.rec(a), dt || 0.016);          // (whoever would shoot with it this step: police.js fireAt)
   CBZ.gunSoon = function (a) {
     if (!a || !a.char || a.dead || a.isPlayer || a._gunJ && !a._gunJ.done || !CBZ.inPieces || CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing") return;
-    const name = a.weapon || a._beltGun || (a.swat ? "SMG" : "Pistol"), id = normalizeWeaponId(name), key = a.weaponLook ? id + "@" + a.weaponLook : id, ch = a.char;
+    const name = gunName(a), id = normalizeWeaponId(name), key = gunKey(a), ch = a.char;
     gunJobs.set(ch, a);
     a._gunJ = CBZ.inPieces((function* () {
       try {
@@ -2497,7 +2521,7 @@
         if (!fine()) return;
         if (!a._weaponProp || a._weaponPropId !== key) {
           if (a._weaponProp && a._weaponProp.visible) return;
-          const prop = buildActorWeapon(id, a.weaponLook), at = socketOf(a); if (!prop || !at) return;
+          const make = () => buildActorWeapon(id, a.weaponLook), prop = CBZ.gunSteps ? yield* CBZ.gunSteps(make) : make(), at = socketOf(a); if (!prop || !at || !fine() || a._weaponProp && a._weaponProp.visible) return;
           if (a._weaponProp) { if (a._weaponProp.parent) a._weaponProp.parent.remove(a._weaponProp); disposeGroup(a._weaponProp); }
           prop.visible = false; a._weaponProp = prop; a._weaponPropId = key; at.add(prop); yield;
         }
@@ -3025,7 +3049,7 @@
       const r = GD.tick(a, dt);
       const ch = a.char;
       if (r.lv < 2) {
-        r.aimW = 0; r.hipT = null;
+        r.aimW = 0; r.hipT = null; r.reachT = 0;
         // it goes back into the holster, by hand
         if (r.wasOut) { r.wasOut = false; r.stowT = a._weaponProp && a._weaponProp.visible && (a._outN || 0) <= 8 && hipSeat(a, a._weaponProp) ? 0 : null; if (r.stowT == null) giveHang(a, true); }
         if (r.stowT != null) {
@@ -3053,6 +3077,7 @@
       // syncActorWeapon early-returns when the prop is already attached with
       // the right id, only rebuilding when the weapon changed.
       const fresh = !r.wasOut;
+      if (fresh && !mayReach(a, r, dt)) continue;
       if (fresh) { r.wasOut = true; r.hipT = 0; }
       const prop = syncActorWeaponProp(a);
       if (!prop) continue;
