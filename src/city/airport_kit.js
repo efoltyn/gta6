@@ -5265,7 +5265,8 @@
       let acc = 1;
       const come = function (dt) {
         if (CBZ.game && CBZ.game.mode !== "city") return;
-        if (!laterFleet.length || !F.parent) return;
+        if (!laterFleet.length) return CBZ.UNHOOK;
+        if (!F.parent) return;
         if ((acc += dt || 0) < 1) return;
         acc = 0;
         const P = CBZ.player, cam = CBZ.camera;
@@ -5354,7 +5355,8 @@
     if (gateSeatRecs.length && CBZ.onUpdate) {
       let done = false;
       CBZ.onUpdate(55.4, function () {
-        if (done || !F.parent) return;
+        if (done) return CBZ.UNHOOK;
+        if (!F.parent) return;
         if (!CBZ.game || CBZ.game.mode !== "city" || !CBZ.city || !CBZ.city.arena) return;
         if (!CBZ.cityPostNpc || !CBZ.propSit || !CBZ.cityPeds) return;
         done = true;
