@@ -98,7 +98,7 @@
   const bare = function (o) { for (const k in o) return false; return true; };
   CBZ.Piece = Piece;
   CBZ.thinPiece = function (p, now) {
-    const f = p._f; if (f === null) return true;
+    const f = p._f; if (f === null) { if (p._ud !== null && bare(p._ud)) p._ud = null; return true; }      // (asked for its userData once and nothing was put in)
     if (!now && tick - f.t < REST || p._st >= OFTEN || !p.parent || p._ch && p._ch.length || p._ud && !bare(p._ud) || f.layers.mask !== 1 || f.rotation.order !== "XYZ") return false;
     const o = f.position, s = f.scale, q = f.quaternion;
     // (its matrices as its numbers and its parent make them, or somebody has put them there himself)
