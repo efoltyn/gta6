@@ -40,9 +40,9 @@
   const CBZ = window.CBZ;
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
-  CBZ.definePrison("world/corridors.js", function () {
+  CBZ.definePrison("world/corridors.js", function* () {
   const THREE = window.THREE;
-  if (!CBZ || !CBZ.prisonKit || !CBZ.corridorKit || !CBZ.buildSallyPort || !CBZ.addBox) return;
+  yield; if (!CBZ || !CBZ.prisonKit || !CBZ.corridorKit || !CBZ.buildSallyPort || !CBZ.addBox) return;
   const K = CBZ.prisonKit, CK = CBZ.corridorKit;
   const { addBox } = CBZ;
   const W = CBZ.WORLD;
@@ -82,7 +82,7 @@
   const rectOf = (s) => s.axis === "z"
     ? { x0: s.fixed - HW, x1: s.fixed + HW, z0: s.a0, z1: s.a1 }
     : { x0: s.a0, x1: s.a1, z0: s.fixed - HW, z1: s.fixed + HW };
-  for (const s of SEG) s.r = rectOf(s);
+  yield; for (const s of SEG) s.r = rectOf(s);
 
   // intervals [from,to] of the edge line `fixed` on `axis` (the other rects'
   // projections) where another corridor opens into this one
@@ -178,7 +178,7 @@
   const camM = K.skin("steel", 0xe6e8ea, 0.5), redM = K.skin("steel", 0xb3261e, 0.5);
   // Shared unit geometries for repeated non-merged corridor pieces
   const _cctvDomeGeo = packGeoNorm(new THREE.SphereGeometry(0.065, isMob ? 8 : 14, isMob ? 5 : 7, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2));
-  _cctvDomeGeo.deleteAttribute("uv");
+  yield; _cctvDomeGeo.deleteAttribute("uv");
   _cctvDomeGeo._shared = true;
   const _signGeo = packGeoNorm(new THREE.BoxGeometry(1.6, 0.3, 0.02));
   _signGeo._shared = true;
@@ -313,7 +313,7 @@
       CBZ.prisonLights.rooms.push({ id: "corridor-" + s.id, x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1 });
     }; })());
   }
-  for (const s of SEG) build(s);
+  yield; for (const s of SEG) build(s);
 
   /* ==========================================================
      3. THE CORRIDOR DOORS. `at` is the door plane along the segment's axis;
@@ -338,7 +338,7 @@
   let grilles = 0;
   const secN = {};
   const byId = {}; for (const s of SEG) byId[s.id] = s;
-  for (const g of GRILLES) {
+  yield; for (const g of GRILLES) {
     const s = byId[g[0]], r = s.r, at = g[1];
     const along = s.axis === "z";
     const ex = s.exit || 1;
@@ -367,14 +367,14 @@
      ========================================================== */
   const main = CBZ.buildSallyPort({ id: "prison-exit", x: 0, z: EZ, dir: 1, label: "GATE 3", walkway: 8, booth: "E", signal: true });
   CBZ.EXIT = new THREE.Vector3(main.win.x, 0, main.win.z);
-  CBZ.buildSallyPort({ id: "prison-exit-w", x: -50, z: EZ, dir: 1, label: "GATE 1", walkway: 0, booth: "W", altExit: true });
-  CBZ.buildSallyPort({ id: "prison-exit-e", x: 50, z: EZ, dir: 1, label: "GATE 4", walkway: 0, booth: "E", altExit: true });
+  yield; CBZ.buildSallyPort({ id: "prison-exit-w", x: -50, z: EZ, dir: 1, label: "GATE 1", walkway: 0, booth: "W", altExit: true });
+  yield; CBZ.buildSallyPort({ id: "prison-exit-e", x: 50, z: EZ, dir: 1, label: "GATE 4", walkway: 0, booth: "E", altExit: true });
   // the emergency ring in control: on a board by the relay cabinets
-  addBox(20.5, 1.55, -107.55, 0.9, 0.7, 0.06, 0x6a563c, { cast: false });
-  for (let i = 0; i < 6; i++) addBox(20.5 - 0.32 + i * 0.13, 1.72 - (i % 2) * 0.22, -107.5, 0.02, 0.05, 0.02, 0x8b95a1, { cast: false });
-  if (CBZ.prisonPlaceItem) { try { CBZ.prisonPlaceItem("Corridor Key", 20.6, 1.42, -107.45); } catch (e) {} }
+  yield; addBox(20.5, 1.55, -107.55, 0.9, 0.7, 0.06, 0x6a563c, { cast: false });
+  yield; for (let i = 0; i < 6; i++) addBox(20.5 - 0.32 + i * 0.13, 1.72 - (i % 2) * 0.22, -107.5, 0.02, 0.05, 0.02, 0x8b95a1, { cast: false });
+  yield; if (CBZ.prisonPlaceItem) { try { CBZ.prisonPlaceItem("Corridor Key", 20.6, 1.42, -107.45); } catch (e) {} }
   // the service yard's gate off the north spine's east end
-  if (CBZ.prisonFence) CBZ.prisonFence({ x0: 44, z0: -109.5, x1: 44, z1: -14, h: 4.2, gates: [{ at: -72 + 109.5, w: 4.6, open: true, side: 1 }] });
+  yield; if (CBZ.prisonFence) CBZ.prisonFence({ x0: 44, z0: -109.5, x1: 44, z1: -14, h: 4.2, gates: [{ at: -72 + 109.5, w: 4.6, open: true, side: 1 }] });
 
   /* ==========================================================
      5. HOUSING UNIT B. The population of this prison is what it can sleep
@@ -390,26 +390,26 @@
   // offered only to men already inside it (they spawn there, entities/npc.js),
   // never to a man in the yard with corridor doors between him and them
   CBZ.prisonUnitB = UB;
-  CBZ.roomShell({ x0: UB.x0, x1: UB.x1, z0: UB.z0, z1: UB.z1, h: UB.h, wall: WALL, floor: null, skin: "panel",
+  yield; CBZ.roomShell({ x0: UB.x0, x1: UB.x1, z0: UB.z0, z1: UB.z1, h: UB.h, wall: WALL, floor: null, skin: "panel",
     doors: [{ side: "S", center: -35.5, width: 3.0 }] });
   // a sealed concrete floor at real joint scale (it was one flat grey slab)
-  if (CBZ.prisonDress && CBZ.prisonDress.floor) CBZ.prisonDress.floor(UB.x0, UB.x1, UB.z0, UB.z1, "slab", 0x8e9296);
+  yield; if (CBZ.prisonDress && CBZ.prisonDress.floor) CBZ.prisonDress.floor(UB.x0, UB.x1, UB.z0, UB.z1, "slab", 0x8e9296);
   else addBox((UB.x0 + UB.x1) / 2, 0.02, (UB.z0 + UB.z1) / 2, UB.x1 - UB.x0, 0.08, UB.z1 - UB.z0, 0x6a6f78, { cast: false });
-  addBox(-35.5, (3.0 + UB.h) / 2, UB.z1, 3.0, UB.h - 3.0, 0.5, WALL, { cast: false });
+  yield; addBox(-35.5, (3.0 + UB.h) / 2, UB.z1, 3.0, UB.h - 3.0, 0.5, WALL, { cast: false });
   // the unit's door (the opening was a bare 3 m hole): a framed pair of
   // steel leaves hooked back inside the unit, clear of the bunk rows
   // (a working door: E shuts it, anybody walking up opens it)
-  if (CK.door) CK.door({ id: "prison-unit-b-door", label: "Unit B", axis: "x", a0: -37.0, a1: -34.0, fixed: UB.z1, t: 0.5, h: 3.0, y0: 0.06,
+  yield; if (CK.door) CK.door({ id: "prison-unit-b-door", label: "Unit B", axis: "x", a0: -37.0, a1: -34.0, fixed: UB.z1, t: 0.5, h: 3.0, y0: 0.06,
     swing: 1, hinge: 0, max: 1.0, keys: null, startOpen: true, autoShut: Infinity, build: CK.steelLeaf(0x4f5d6b) });
-  if (CBZ.prisonRoof) CBZ.prisonRoof({ id: "unit-b", x0: UB.x0, x1: UB.x1, z0: UB.z0, z1: UB.z1, top: UB.h, over: 0.25, cast: true });
-  CK.lining(UB.x0 + 0.25, UB.x0 + 0.31, UB.z0 + 0.25, UB.z1 - 0.25, 3.6);
-  CK.lining(UB.x1 - 0.31, UB.x1 - 0.25, UB.z0 + 0.25, UB.z1 - 0.25, 3.6);
-  CK.lining(UB.x0 + 0.25, UB.x1 - 0.25, UB.z0 + 0.25, UB.z0 + 0.31, 3.6);
+  yield; if (CBZ.prisonRoof) CBZ.prisonRoof({ id: "unit-b", x0: UB.x0, x1: UB.x1, z0: UB.z0, z1: UB.z1, top: UB.h, over: 0.25, cast: true });
+  yield; CK.lining(UB.x0 + 0.25, UB.x0 + 0.31, UB.z0 + 0.25, UB.z1 - 0.25, 3.6);
+  yield; CK.lining(UB.x1 - 0.31, UB.x1 - 0.25, UB.z0 + 0.25, UB.z1 - 0.25, 3.6);
+  yield; CK.lining(UB.x0 + 0.25, UB.x1 - 0.25, UB.z0 + 0.25, UB.z0 + 0.31, 3.6);
   // the door wall too, either side of the opening (it was the one bare wall)
-  CK.lining(UB.x0 + 0.25, -37.0, UB.z1 - 0.31, UB.z1 - 0.25, 3.6);
-  CK.lining(-34.0, UB.x1 - 0.25, UB.z1 - 0.31, UB.z1 - 0.25, 3.6);
+  yield; CK.lining(UB.x0 + 0.25, -37.0, UB.z1 - 0.31, UB.z1 - 0.25, 3.6);
+  yield; CK.lining(-34.0, UB.x1 - 0.25, UB.z1 - 0.31, UB.z1 - 0.25, 3.6);
   let unitBeds = 0;
-  if (CBZ.prisonBunk) {
+  yield; if (CBZ.prisonBunk) {
     for (let i = 0; i < 12; i++) {
       const z = UB.z0 + 3.2 + i * 2.35;
       for (const side of [-1, 1]) {
@@ -420,7 +420,7 @@
   }
   // the strips hang on rods from the roof slab (they floated 0.42 m under it)
   const rod = K.skin("galv", 0xb4bcc4);
-  for (let i = 0; i < 5; i++) {
+  yield; for (let i = 0; i < 5; i++) {
     const sz = UB.z0 + 4 + i * 6;
     CK.strip(-35.5, UB.h - 0.42, sz, 3.6, "x");
     for (const e of [-1.4, 1.4]) stat(new THREE.CylinderGeometry(0.012, 0.012, 0.38, 6), rod, -35.5 + e, UB.h - 0.19, sz, { cast: false });
@@ -429,7 +429,7 @@
      plates, four fixed stools on arms a side, each a declared seat. They were
      two table TOPS floating at 0.74 m with nothing under them. */
   const frameM = K.skin("steel", 0x4f5760), stoolM = K.skin("steel", 0x5a6f86);
-  for (const z of [-96, -88]) {
+  yield; for (const z of [-96, -88]) {
     const t = addBox(-35.5, 0.74, z, 2.4, 0.06, 1.0, 0x8a939d, { solid: true, y0: 0, y1: 0.95 }); K.skinBox(t, "steel", 0x8a939d);
     stat(new THREE.BoxGeometry(2.1, 0.05, 0.1), frameM, -35.5, 0.4, z, { cast: false });              // the spine
     for (const e of [-0.85, 0.85]) {
@@ -448,16 +448,16 @@
       CBZ.colliders.push({ minX: -35.5 - 1.1, maxX: -35.5 + 1.1, minZ: sz - 0.18, maxZ: sz + 0.18, y0: 0, y1: 0.55 });
     }
   }
-  if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
-  CK.exitSign(-35.5, 3.1, UB.z1 - 0.3, Math.PI);
-  K.sign("HOUSING UNIT B", -35.5, 3.9, UB.z1 + 0.28, 2.6, 0.5, 0, "#e8edf2", "#202833");
+  yield; if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+  yield; CK.exitSign(-35.5, 3.1, UB.z1 - 0.3, Math.PI);
+  yield; K.sign("HOUSING UNIT B", -35.5, 3.9, UB.z1 + 0.28, 2.6, 0.5, 0, "#e8edf2", "#202833");
   CBZ.onUpdate(21.4, (function () { let done = false; return function () {
     if (done || !CBZ.prisonLights || !CBZ.prisonLights.rooms) return; done = true;
     CBZ.prisonLights.rooms.push({ id: "unit-b", x0: UB.x0, x1: UB.x1, z0: UB.z0, z1: UB.z1 });
   }; })());
-  K.program("unit-b", UB.x0, UB.x1, UB.z0, UB.z1);
+  yield; K.program("unit-b", UB.x0, UB.x1, UB.z0, UB.z1);
 
-  for (const s of SEG) K.program("corridor-" + s.id, s.r.x0, s.r.x1, s.r.z0, s.r.z1);
+  yield; for (const s of SEG) K.program("corridor-" + s.id, s.r.x0, s.r.x1, s.r.z0, s.r.z1);
   CBZ.prisonCorridorAudit = function () {
     const specs = CBZ._prisonDoorSpecs || [];
     return {

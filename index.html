@@ -680,11 +680,11 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/systems/loosebody.js?v=doors1229"></script>
 <script src="src/systems/pushables.js?v=rush1228+arms1208+corpse1213"></script>
 <script src="src/world/carfx.js?v=p105+mem1220b+crash4+cityoptics1"></script>
-<script src="src/world/ground.js?v=real1227e"></script>
-<script src="src/world/cellblock.js?v=real1228"></script>
+<script src="src/world/ground.js?v=soak1231j"></script>
+<script src="src/world/cellblock.js?v=soak1231j"></script>
 <script src="src/world/yard.js?v=real1227e"></script>
-<script src="src/world/razorwire.js?v=dsl3"></script>
-<script src="src/world/towers.js?v=tow929"></script>
+<script src="src/world/razorwire.js?v=soak1231j"></script>
+<script src="src/world/towers.js?v=soak1231j"></script>
 <!-- crates.js/props.js moved below systems/pieces.js (F7): both now call
      CBZ.spawnPiece at parse time, so they must load after chunks.js/
      pieces.js define it. Nothing else in this file's original 283-284 slot
@@ -900,14 +900,14 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 
 <!-- 2c. rooms (use addBox + addPack) -->
 <script src="src/world/roombuild.js?v=career1226"></script>
-<script src="src/world/cafeteria.js?v=real1227e+career1226"></script>
-<script src="src/world/lounge.js?v=real1227e+career1226"></script>
+<script src="src/world/cafeteria.js?v=soak1231j+career1226"></script>
+<script src="src/world/lounge.js?v=soak1231j+career1226"></script>
 <!-- the armory display kit: the real carriers/helmets people wear, harvested onto mannequins, hooks and shelves (CBZ.armoryKit) -->
 <script src="src/world/armorykit.js?v=real1228"></script>
-<script src="src/world/gunroom.js?v=real1228"></script>
+<script src="src/world/gunroom.js?v=soak1231j"></script>
 <script src="src/world/ventilation.js?v=day1122"></script>
 <script src="src/world/escape_routes.js?v=real1227e"></script>
-<script src="src/world/southblock.js?v=real1227e+career1226"></script>
+<script src="src/world/southblock.js?v=soak1231j+career1226"></script>
 <!-- THE PRISON GETS A LID. Every interior above was open-topped (roomShell
      builds four walls and no ceiling), so you could stand in the mess hall and
      watch the crows. roofs.js lays a real ceiling over each of them and hangs
@@ -925,16 +925,16 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      came after its own tag (core/prisonlazy.js). The ink is painted by
      city/clothes.js and the head atlas below. -->
 <script src="src/entities/heritage.js?v=real1228"></script>
-<script src="src/entities/guards.js?v=real1228+pr3+jail4"></script>
+<script src="src/entities/guards.js?v=soak1231j+pr3+jail4"></script>
 <script src="src/entities/searchlight.js?v=dark1222e"></script>
-<script src="src/entities/keycard.js?v=real1228"></script>
+<script src="src/entities/keycard.js?v=soak1231j"></script>
 <!-- Shared NPC identity/placement layer: jail actors, city scenes and moving
      aircraft passengers request real actors through one reusable contract. -->
 <script src="src/entities/npclife.js?v=p104+slump1209-nb18+air24+career1226+speed2+coup1229+court3+rider1231"></script>
 <!-- THE CARS: the yard sorts itself by race (heritage -> car), no colours.
      Before npc.js (its key holders are indexed by car) and ai.js. -->
 <script src="src/systems/prisoncars.js?v=real1227b+jail4"></script>
-<script src="src/entities/npc.js?v=real1228"></script>
+<script src="src/entities/npc.js?v=soak1231j"></script>
 <script src="src/entities/ai.js?v=real1228+jail4"></script>
 <!-- ADMINISTRATION, and a warden who lives somewhere. Builds the block north
      of the cell wing (CBZ.WORLD.adminWing) behind the staff door cellblock.js
@@ -943,7 +943,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      warden it schedules is spawned there) and after roofs.js (it asks
      CBZ.prisonRoof for its own ceiling); BEFORE prisonschedule.js, whose
      block ids it reads at runtime. -->
-<script src="src/world/adminwing.js?v=real1227e+career1226"></script>
+<script src="src/world/adminwing.js?v=soak1231j+career1226"></script>
 <script src="src/world/shiftroom.js?v=real1227"></script> <!-- the staff room's gear wall, time clock and evidence box, and the tier's door lever -->
 
 <!-- THE COMPOUND'S REAL SIZE (owner 2026-08-11: "the prison should be bigger…
@@ -959,10 +959,10 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      and cafeteria.js (CBZ.prisonDress fittings); AFTER guards.js + adminwing.js
      so it borrows the same CBZ.jailBoost run watcher; and it must follow
      world/yard.js, which cuts the four gate gaps this file stands gates in. -->
-<script src="src/world/prisonwings.js?v=real1227e+career1226"></script>
-<script src="src/world/prisongrounds.js?v=real1227e+career1226"></script>
-<script src="src/world/prisonintake.js?v=real1227"></script>
-<script src="src/world/corridors.js?v=door929"></script>
+<script src="src/world/prisonwings.js?v=soak1231j+career1226"></script>
+<script src="src/world/prisongrounds.js?v=soak1231j+career1226"></script>
+<script src="src/world/prisonintake.js?v=soak1231j"></script>
+<script src="src/world/corridors.js?v=soak1231j"></script>
 
 <!-- ============ THE ENGINE LAYER THE PRISON WAVE PROVED WAS MISSING ==========
      Four services promoted OUT of the prison files below, because a hospital,
@@ -1067,7 +1067,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- LADDERS (systems/climb.js): the one climb for every body; physics.js hands it the player while on one. -->
 <script src="src/systems/climb.js?v=real1228"></script>
 <!-- The tower post officers (entities/towerwatch.js): after guards.js, prisonkit.js (CBZ.prisonTowers) and climb.js. -->
-<script src="src/entities/towerwatch.js?v=big1225+jail4"></script>
+<script src="src/entities/towerwatch.js?v=soak1231j+jail4"></script>
 <!-- THE MOVING-PLATFORM PRIMITIVE. Nothing in this engine could carry a
      standing actor on a surface that moves — 30+ CBZ.platforms sites, none
      re-centring on a moving parent. CBZ.movingPlatform(parent, spec) carries
@@ -1655,7 +1655,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      shade pavilion, phone bank, notice board — keeping every metre of the
      line-of-sight cover the stealth layer is built on. It also puts the
      Hacksaw Blade and the Lockpick in the workshop and the laundry. -->
-<script src="src/world/yardfurniture.js?v=real1227e"></script>
+<script src="src/world/yardfurniture.js?v=soak1231j"></script>
 <!-- SETTLEMENT COMPOSITION — flavored anchor plan + registry + cityWorldGeo
      wrapper; loads before towngen.js (which consumes CBZ.settlementsCompose)
      and after worldmap.js (whose cityWorldGeo it wraps). -->
@@ -3315,7 +3315,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      builds the gate from CBZ.govGateKit) and entities/guards.js (its two gate
      officers are CBZ.spawnGuard's). -->
 <script src="src/world/prisonoutside.js?v=real1227e+pr3+pr4+jail4"></script>
-<script src="src/systems/prisonhounds.js?v=real1227"></script>
+<script src="src/systems/prisonhounds.js?v=soak1231j"></script>
 <!-- THE TRASH TRUCK (systems/prisontruck.js): three times a day, in through
      the pen, a bin over its head, searched, and out by the outer gate. -->
 <script src="src/systems/prisontruck.js?v=real1227"></script>

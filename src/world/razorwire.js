@@ -14,8 +14,8 @@
   const CBZ = window.CBZ;
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
-  CBZ.definePrison("world/razorwire.js", function () {
-  if (!CBZ || !CBZ.prisonKit || !CBZ.WORLD) return;
+  CBZ.definePrison("world/razorwire.js", function* () {
+  yield; if (!CBZ || !CBZ.prisonKit || !CBZ.WORLD) return;
   const K = CBZ.prisonKit;
   const YH = CBZ.DIM.YH;
   const W = CBZ.WORLD;
@@ -46,22 +46,22 @@
   };
 
   // ---- the old compound's own walls (now internal division fences)
-  run(N.x0, N.z0 + 1, N.x0, N.z1 - 1);
-  run(N.x1, N.z0 + 1, N.x1, N.z1 - 1);
-  run(N.x0 - 14, N.z1, N.x0, N.z1); run(N.x1, N.z1, N.x1 + 14, N.z1);      // step shoulders
-  run(S.x0, S.z0 + 1, S.x0, S.z1 - 1);
-  run(S.x1, S.z0 + 1, S.x1, S.z1 - 1);
-  run(-30, N.z0, -16, N.z0); run(16, N.z0, 30, N.z0);                     // against the cell house
+  yield; run(N.x0, N.z0 + 1, N.x0, N.z1 - 1);
+  yield; run(N.x1, N.z0 + 1, N.x1, N.z1 - 1);
+  yield; run(N.x0 - 14, N.z1, N.x0, N.z1); run(N.x1, N.z1, N.x1 + 14, N.z1);      // step shoulders
+  yield; run(S.x0, S.z0 + 1, S.x0, S.z1 - 1);
+  yield; run(S.x1, S.z0 + 1, S.x1, S.z1 - 1);
+  yield; run(-30, N.z0, -16, N.z0); run(16, N.z0, 30, N.z0);                     // against the cell house
   // far south wall, either side of the freedom gate
-  run(S.x0 + 1, S.z1, -6, S.z1); run(6, S.z1, S.x1 - 1, S.z1);              // the sally port building sits in x±5.2
+  yield; run(S.x0 + 1, S.z1, -6, S.z1); run(6, S.z1, S.x1 - 1, S.z1);              // the sally port building sits in x±5.2
 
   // ---- the outer wire: a heavier coil, the gate gap left open
-  run(OUT.x0, OUT.z0 + 2, OUT.x0, OUT.z1 - 2, 0.45);
-  run(OUT.x1, OUT.z0 + 2, OUT.x1, OUT.z1 - 2, 0.45);
-  run(OUT.x0 + 2, OUT.z0, VG.x0 - 0.5, OUT.z0, 0.45);
-  run(VG.x1 + 0.5, OUT.z0, OUT.x1 - 2, OUT.z0, 0.45);
+  yield; run(OUT.x0, OUT.z0 + 2, OUT.x0, OUT.z1 - 2, 0.45);
+  yield; run(OUT.x1, OUT.z0 + 2, OUT.x1, OUT.z1 - 2, 0.45);
+  yield; run(OUT.x0 + 2, OUT.z0, VG.x0 - 0.5, OUT.z0, 0.45);
+  yield; run(VG.x1 + 0.5, OUT.z0, OUT.x1 - 2, OUT.z0, 0.45);
   const PORT = CBZ.prisonSpinePorts || { x: 50, half: 4.6 };
-  run(OUT.x0 + 2, OUT.z1, -PORT.x - PORT.half - 0.5, OUT.z1, 0.45); run(-PORT.x + PORT.half + 0.5, OUT.z1, S.x0 - 1, OUT.z1, 0.45);
-  run(S.x1 + 1, OUT.z1, PORT.x - PORT.half - 0.5, OUT.z1, 0.45); run(PORT.x + PORT.half + 0.5, OUT.z1, OUT.x1 - 2, OUT.z1, 0.45);
+  yield; run(OUT.x0 + 2, OUT.z1, -PORT.x - PORT.half - 0.5, OUT.z1, 0.45); run(-PORT.x + PORT.half + 0.5, OUT.z1, S.x0 - 1, OUT.z1, 0.45);
+  yield; run(S.x1 + 1, OUT.z1, PORT.x - PORT.half - 0.5, OUT.z1, 0.45); run(PORT.x + PORT.half + 0.5, OUT.z1, OUT.x1 - 2, OUT.z1, 0.45);
   });
 })();

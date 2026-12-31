@@ -168,7 +168,7 @@
     if (EAGER) {
       const t0 = performance.now();
       const c0 = CBZ.colliders ? CBZ.colliders.length : 0, p0 = CBZ.platforms ? CBZ.platforms.length : 0;
-      try { fn(); } catch (e) { report.errors.push(name + ": " + (e && e.message)); console.error("[prison] " + name, e); }
+      try { const it = fn(); if (it && it.next) while (!it.next().done); } catch (e) { report.errors.push(name + ": " + (e && e.message)); console.error("[prison] " + name, e); }
       stampOwn(CBZ.colliders, c0, CBZ.colliders ? CBZ.colliders.length : 0);
       stampOwn(CBZ.platforms, p0, CBZ.platforms ? CBZ.platforms.length : 0);
       report.builders.push({ name: String(name), ms: +(performance.now() - t0).toFixed(2) });
@@ -220,6 +220,10 @@
   // How many items each bus array has gained from prison builders so far.
   const inserted = new Map();
 
+  /* A builder may be a function* that yields between two of its pieces (a guard, a room). It goes on until SLICE is
+     over; then the page is put back as it runs now, the picture gets its turn, and the next stretch sees the
+     builder's parse point again. True: he is done. */
+  const SLICE = 40;
   function runOne(q) {
     const objs = [CBZ, CBZ.CONFIG, CBZ.game];
     // ---- 1. keys as they were at the builder's parse point ----
@@ -235,6 +239,7 @@
       if (NOT_BUSES[k]) continue;
       const arr = readOwn(CBZ, k);
       if (!Array.isArray(arr) || !Object.isExtensible(arr)) continue;   // a frozen list is nobody's bus
+      if (q.fresh && q.fresh.has(arr)) continue;                        // (his own, made in a stretch before this one)
       const def = lens.get(k);
       addBus(arr, def && def[0] === arr ? def[1] : 0);
     }
@@ -249,19 +254,29 @@
     }
     // ---- 3. frame work takes the parse-time registration sequence ----
     CBZ._frameSeqBase = q.seq;
-    CBZ._frameSeqSub = 0;
+    CBZ._frameSeqSub = q.sub || 0;
     const before = [snapMap(objs[0]), snapMap(objs[1]), snapMap(objs[2])];
     const t0 = performance.now();
-    try { q.fn(); }
-    catch (e) { report.errors.push(q.name + ": " + (e && e.message)); console.error("[prison] " + q.name + " threw while building", e); }
+    let done = true;
+    try {
+      if (!q.it) q.it = q.fn();
+      if (q.it && q.it.next) do done = q.it.next().done; while (!done && performance.now() - t0 < SLICE);
+    }
+    catch (e) { done = true; report.errors.push(q.name + ": " + (e && e.message)); console.error("[prison] " + q.name + " threw while building", e); }
     const ms = performance.now() - t0;
+    q.sub = done ? 0 : CBZ._frameSeqSub; if (done) q.it = null;
     CBZ._frameSeqBase = null;
     // ---- buses: the builder's items stay where parse time put them ----
-    const gained = new Map();
+    const gained = q.gained || new Map();
+    if (done) q.fresh = null;
+    else {
+      if (!q.fresh) q.fresh = new Set();
+      for (const k of Object.getOwnPropertyNames(CBZ)) { if (NOT_BUSES[k]) continue; const arr = readOwn(CBZ, k); if (Array.isArray(arr) && buses.indexOf(arr) < 0) q.fresh.add(arr); }
+    }
     for (let i = 0; i < buses.length; i++) {
       const arr = buses[i], got = arr.length - keep[i];
       if (got > 0 && UP && whose[i] === arr) UP.lists.push([arr, arr.slice(keep[i])]);
-      if (got > 0) { inserted.set(whose[i], (inserted.get(whose[i]) || 0) + got); gained.set(whose[i], got); }
+      if (got > 0) { inserted.set(whose[i], (inserted.get(whose[i]) || 0) + got); gained.set(whose[i], (gained.get(whose[i]) || 0) + got); }
       if (got > 0 && (arr === CBZ.colliders || arr === CBZ.platforms)) stampOwn(arr, keep[i], arr.length);
       if (lifted[i] && lifted[i].length) appendAll(arr, lifted[i]);
     }
@@ -293,7 +308,8 @@
       if (UP && j === 0 && !UP.keys.has(k)) UP.keys.set(k, before[0].has(k) ? before[0].get(k) : GONE);
       ownedOf(objs[j]).add(k);
     });
-    report.builders.push({ name: q.name, ms: +ms.toFixed(2) });
+    q.ms = (q.ms || 0) + ms; if (done) { report.builders.push({ name: q.name, ms: +q.ms.toFixed(2) }); q.ms = 0; }
+    return done;
   }
 
   /* THE PAGE'S "load" EVENT, REPLAYED TOO. A builder that waits for `load`
@@ -362,7 +378,7 @@
     owned.clear(); inserted.clear(); for (const q of queue) if (U.ran.has(q)) { q.fn = U.ran.get(q); q.gained = null; }
     if (CBZ.streamFreeTree) { const dead = new Set(), tex = new Set(); for (const o of bodies.concat(tops)) { CBZ.streamFreeTree(o, JAIL, dead, tex); yield; } }
     else for (const o of tops) if (o.parent) o.parent.remove(o);
-    for (const k in R.userData) delete R.userData[k]; Object.assign(R.userData, U.notes);      // (what was written on it: merged, both passes of it, core/batch.js)
+    for (const k in R.userData) delete R.userData[k]; Object.assign(R.userData, U.notes); R._cbzHiddenBin = null;      // (what was written on it: merged, both passes of it, and the bin of its hidden walls, core/batch.js)
     if (CBZ.lookTex && CBZ.lookTex.sweep) { try { CBZ.lookTex.sweep(); } catch (e) {} }
     building = false; report.builders.length = 0;
   };
@@ -433,8 +449,9 @@
         return winAdd.call(this, type, fn, opts);
       };
       const texWas = CBZ._texOwner; if (UP) { CBZ._texOwner = JAIL; UP.ran.set(todo[i], todo[i].fn); }
-      try { runOne(todo[i]); } finally { window.addEventListener = winAdd; CBZ._texOwner = texWas; }
-      todo[i].fn = null;
+      let done = true;
+      try { done = runOne(todo[i]); } finally { window.addEventListener = winAdd; CBZ._texOwner = texWas; }
+      if (done) todo[i].fn = null; else i--;
       // New frame work leaves the lists now (a frame may be iterating them)
       // and is slotted in by core/loop.js at the top of the next frame.
       appendAll(newU, CBZ.updaters.splice(u0)); appendAll(newA, CBZ.always.splice(a0));

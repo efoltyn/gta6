@@ -669,7 +669,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      all resolved inside the per-frame driver, never at parse. -->
 <script src="src/systems/loosebody.js?v=doors1229"></script>
 <script src="src/world/carfx.js?v=p105+mem1220b+crash4+cityoptics1"></script>
-<script src="src/world/cellblock.js?v=real1228"></script>
+<script src="src/world/cellblock.js?v=soak1231j"></script>
 <!-- crates.js/props.js moved below systems/pieces.js (F7): both now call
      CBZ.spawnPiece at parse time, so they must load after chunks.js/
      pieces.js define it. Nothing else in this file's original 283-284 slot
@@ -894,8 +894,8 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      and cafeteria.js (CBZ.prisonDress fittings); AFTER guards.js + adminwing.js
      so it borrows the same CBZ.jailBoost run watcher; and it must follow
      world/yard.js, which cuts the four gate gaps this file stands gates in. -->
-<script src="src/world/prisongrounds.js?v=real1227e+career1226"></script>
-<script src="src/world/corridors.js?v=door929"></script>
+<script src="src/world/prisongrounds.js?v=soak1231j+career1226"></script>
+<script src="src/world/corridors.js?v=soak1231j"></script>
 
 <!-- ============ THE ENGINE LAYER THE PRISON WAVE PROVED WAS MISSING ==========
      Four services promoted OUT of the prison files below, because a hospital,
@@ -983,7 +983,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- LADDERS (systems/climb.js): the one climb for every body; physics.js hands it the player while on one. -->
 <script src="src/systems/climb.js?v=real1228"></script>
 <!-- The tower post officers (entities/towerwatch.js): after guards.js, prisonkit.js (CBZ.prisonTowers) and climb.js. -->
-<script src="src/entities/towerwatch.js?v=big1225+jail4"></script>
+<script src="src/entities/towerwatch.js?v=soak1231j+jail4"></script>
 <!-- THE MOVING-PLATFORM PRIMITIVE. Nothing in this engine could carry a
      standing actor on a surface that moves — 30+ CBZ.platforms sites, none
      re-centring on a moving parent. CBZ.movingPlatform(parent, spec) carries

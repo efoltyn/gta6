@@ -60,8 +60,8 @@
   const CBZ = window.CBZ;
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
-  CBZ.definePrison("world/yardfurniture.js", function () {
-  if (!CBZ || !CBZ.addBox) return;
+  CBZ.definePrison("world/yardfurniture.js", function* () {
+  yield; if (!CBZ || !CBZ.addBox) return;
   const { addBox } = CBZ;
   const ROOT = CBZ.prisonRoot || CBZ.scene;
   const PD = CBZ.prisonDress || null;
@@ -298,7 +298,7 @@
     }
     skinned(addBox(x, 2.68, z, 3.2, 0.16, 0.4, C_STEEL_D, { cast: false }), "steel", C_STEEL_D);          // rain hood
   })(3.6, 11);
-  if (PD && typeof PD.roundTable === "function") {
+  yield; if (PD && typeof PD.roundTable === "function") {
     skinned(addBox(-4.0, 0.025, 11, 5.0, 0.05, 4.4, 0x8f8a80, { cast: false }), "concrete", 0x8f8a80);
     PD.roundTable(-3.0, 10.0, { tone: 0xb9b3a4, seatTone: 0x54606d });
     PD.roundTable(-5.0, 12.4, { tone: 0xb9b3a4, seatTone: 0x54606d, spin: 0.35 });
@@ -318,7 +318,7 @@
     { item: "Lockpick", x: -31.0, y: 1.22, z: 92.0 },
   ];
   let laid = 0;
-  CBZ.onUpdate(41.85, function () {
+  yield; CBZ.onUpdate(41.85, function () {
     if (laid || !CBZ.prisonPlaceItem) return;
     if (!CBZ.game || CBZ.game.mode !== "escape") return;
     for (let i = 0; i < TOOLS.length; i++) {
