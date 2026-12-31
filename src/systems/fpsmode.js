@@ -3405,7 +3405,7 @@
       if (!c || c.dead || !c.group || (c.player && CBZ.player.driving)) continue;
       const dims = c.dims;
       const hy = dims ? dims.height * 0.5 : 0.95;
-      const cx = c.pos.x, cy = hy, cz = c.pos.z;
+      const cx = c.pos.x, cy = (c.pos.y || 0) + hy, cz = c.pos.z;
       // broad phase: closest approach of the ray to the car centre
       const ox = cx - origin.x, oy = cy - origin.y, oz = cz - origin.z;
       const tc = ox * dir.x + oy * dir.y + oz * dir.z;
@@ -3419,14 +3419,17 @@
       const ldx = ch * dir.x - sh * dir.z, ldy = dir.y, ldz = sh * dir.x + ch * dir.z;
       const hx = (dims ? dims.width : 2.2) * 0.5 + 0.05;
       const hz = (dims ? dims.length : 4.6) * 0.5 + 0.05;
-      let tmin = tFrom > 0.05 ? tFrom : 0.05, tmax = bestT, axis = -1, sign = 1;
+      // Only a traversal through a previous window supplies a restart
+      // distance. Starting every flight segment 5 cm late let a bullet
+      // cross a panel near a seam and then count as already inside.
+      let tmin = tFrom > 0 ? tFrom : 0, tmax = bestT, axis = -1, sign = 1;
       let miss = false;
       // x slab
       if (Math.abs(ldx) < 1e-8) { if (Math.abs(lox) > hx) continue; }
       else {
         let t0 = (-hx - lox) / ldx, t1 = (hx - lox) / ldx;
         if (t0 > t1) { const s = t0; t0 = t1; t1 = s; }
-        if (t0 > tmin) { tmin = t0; axis = 0; sign = ldx > 0 ? -1 : 1; }
+        if (t0 > tmin || (t0 === 0 && tmin === 0 && axis < 0)) { tmin = t0; axis = 0; sign = ldx > 0 ? -1 : 1; }
         if (t1 < tmax) tmax = t1;
         if (tmin > tmax) continue;
       }
@@ -3435,7 +3438,7 @@
       else {
         let t0 = (-hy - loy) / ldy, t1 = (hy - loy) / ldy;
         if (t0 > t1) { const s = t0; t0 = t1; t1 = s; }
-        if (t0 > tmin) { tmin = t0; axis = 1; sign = ldy > 0 ? -1 : 1; }
+        if (t0 > tmin || (t0 === 0 && tmin === 0 && axis < 0)) { tmin = t0; axis = 1; sign = ldy > 0 ? -1 : 1; }
         if (t1 < tmax) tmax = t1;
         if (tmin > tmax) miss = true;
       }
@@ -3445,7 +3448,7 @@
       else {
         let t0 = (-hz - loz) / ldz, t1 = (hz - loz) / ldz;
         if (t0 > t1) { const s = t0; t0 = t1; t1 = s; }
-        if (t0 > tmin) { tmin = t0; axis = 2; sign = ldz > 0 ? -1 : 1; }
+        if (t0 > tmin || (t0 === 0 && tmin === 0 && axis < 0)) { tmin = t0; axis = 2; sign = ldz > 0 ? -1 : 1; }
         if (t1 < tmax) tmax = t1;
         if (tmin > tmax) continue;
       }
@@ -3491,9 +3494,13 @@
     if (t > maxT + r) return -1;
     const perpSq = tmp.lengthSq() - t * t;
     if (perpSq > r * r) return -1;
-    let entry = t - Math.sqrt(Math.max(0, r * r - perpSq));
-    if (entry < 0) entry = Math.max(0.05, t); // muzzle already inside the sphere
-    if (entry < 0.05 || entry > maxT) return -1;
+    // Clip the sphere's interval to this forward sweep. A negative entry
+    // can mean the whole body is behind the shot. Only an interval that
+    // spans zero contains the muzzle (or the start of a later segment).
+    const half = Math.sqrt(Math.max(0, r * r - perpSq));
+    if (t + half < 0) return -1;
+    const entry = Math.max(0, t - half);
+    if (entry > maxT) return -1;
     return entry;
   }
 

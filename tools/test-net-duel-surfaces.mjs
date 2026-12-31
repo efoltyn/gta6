@@ -67,6 +67,44 @@ const warm = rays.map(fire);
 assert.equal(hits,rays.length,"a remote player's mesh stopped a live shot as scenery");
 assert.deepEqual(warm,cold);
 
+// The line extends behind the gun, the round does not. Put a synced
+// pedestrian on that line and verify who actually receives each hit.
+const center = Math.floor(rays.length / 2);
+const direction = new T.Vector3(...rays[center].slice(3));
+const group = new T.Group();
+const head = new T.Group();
+head.position.y = .95;
+group.add(head);
+const npc = { group, pos:group.position, hp:200, netKind:"ped", nid:77 };
+root.add(group);
+C.cityPeds.push(npc);
+const send = N.send;
+let npcHits = 0;
+N.send = m => { if (m.e === "hit") { assert.equal(m.nid,npc.nid); npcHits++; } else send(m); };
+for (const seated of [false,true]) {
+  npc._npcAttached = seated ? { anchor:{} } : null;
+  npc.char = seated ? { head } : null;
+  const pistol = C.weaponById("sidearm");
+  const radius = seated ? pistol.headRadius : pistol.bodyRadius;
+  // A centre behind the muzzle can still contain it. Keep a true
+  // point-blank hit at zero and the first two centimetres of travel.
+  for (const distance of [-1,-1.5,-2,1,1.5,2,radius+.02,-radius/2]) {
+    npc.pos.copy(muzzle).addScaledVector(direction,distance);
+    npc.pos.y -= seated ? .95 : 1;
+    group.updateMatrixWorld(true);
+    hits = npcHits = 0;
+    const hit = fire(rays[center]);
+    const label = (seated ? "seated" : "standing") + " NPC at " + distance + " m";
+    const behind = distance < -radius;
+    assert.deepEqual([hits,npcHits],behind ? [1,0] : [0,1],label);
+    if (behind) assert.deepEqual(hit,cold[center],label);
+    else assert(Math.abs(hit.dist - Math.max(0,distance - radius)) < .001,label);
+  }
+}
+N.send = send;
+C.cityPeds.pop();
+root.remove(group);
+
 // The barrel check runs from camera to muzzle. A first-person weapon
 // on that line cannot obstruct itself. The same mesh in the world can.
 const gun = new T.Group();
@@ -95,7 +133,7 @@ wall.position.y += 1;
 root.add(wall);
 wall.updateMatrixWorld(true);
 C.surfaceIndexBuildNow();
-assert.equal(C.surfaceHit(...rays[Math.floor(rays.length/2)],9)?.object,wall);
+assert.equal(C.surfaceHit(...rays[center],9)?.object,wall);
 hits = 0;
 for (const los of [false,true]) {
   if (los) { C.surfaceIndexReset(); C.losBlockers.push(wall); }
