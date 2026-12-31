@@ -19,7 +19,7 @@ function rig(enabled=true) {
       while(events.length&&events[0]<=clock) waits.push(clock-events.shift());
     }}]
   };
-  const ctx={window:{CBZ:C},document:doc,performance:{now:()=>clock},
+  const ctx={window:{CBZ:C},document:Object.assign(doc,{addEventListener(){}}),performance:{now:()=>clock},
     requestAnimationFrame(fn){assert.equal(pending,null,"two drawing callbacks");pending=fn;},
     setTimeout(fn,ms){assert.equal(timer,null,"two rescue timers");timer={fn,at:clock+ms};return 1;},
     console:{error(msg,err){throw err || new Error(msg);}}
@@ -57,7 +57,10 @@ const before=gap(false), after=gap(true);
 assert.equal(before.maxDispatchMs,2323);
 assert.ok(after.maxDispatchMs<=75&&after.maxSimGapMs<=75&&after.droppedMs===0);
 
-for(const disabled of ["inactive","alone","hidden","held","card","fixed","other","paused","config","drawHeld","noRender"]){
+// out of sight the world of a room goes on, undrawn (core/loop.js)
+{ const r=rig(true); r.boot(); r.display(20); r.doc.hidden=true; const was=r.stats(); r.advance(1020);
+  assert.ok(r.stats().steps-was.steps>=10,"hidden, with others in the room"); assert.equal(r.stats().renders,was.renders); }
+for(const disabled of ["inactive","alone","held","card","fixed","other","paused","config","drawHeld","noRender"]){
   const r=rig();
   r.boot();r.display(20);
   const c=r.C;

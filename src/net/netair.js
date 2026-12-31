@@ -47,6 +47,41 @@
     return true;
   };
 
+  /* A ROUND FROM A GUN IN THE HAND meets another player's aircraft where it is drawn here:
+     its fuselage, its wing, its fin (of a helicopter the cabin and the boom). Whoever fires
+     says what he hit, as with a body (net.js "pvp"), and the pilot's own machine takes it. */
+  const inv = new THREE.Matrix4(), o = new THREE.Vector3(), d = new THREE.Vector3(), rows = [];
+  function box(x0, x1, y0, y1, z0, z1, max) {
+    let near = 0, far = max;
+    for (const [p, v, a, b] of [[o.x, d.x, x0, x1], [o.y, d.y, y0, y1], [o.z, d.z, z0, z1]]) {
+      if (Math.abs(v) < 1e-9) { if (p < a || p > b) return -1; continue; }
+      const s = (a - p) / v, t = (b - p) / v;
+      near = Math.max(near, Math.min(s, t)); far = Math.min(far, Math.max(s, t));
+      if (near > far) return -1;
+    }
+    return near;
+  }
+  function hitBullet(dmg, x, z, r) { net.sendEv({ e: "airhit", to: r.id, dmg: Math.round(dmg), x: Math.round(x), z: Math.round(z) }); }
+  C.netAirRay = function (eye, dir, max) {
+    let best = max, rec = null;
+    rows.length = 0; C.netRemoteList?.(rows);
+    for (const r of rows) {
+      const vis = r.fly && !r.dead && !r.loading && r.carVis, D = vis && vis.userData.aircraftDims; if (!D) continue;
+      vis.updateWorldMatrix(true, false); inv.copy(vis.matrixWorld).invert();
+      o.copy(eye).applyMatrix4(inv); d.copy(dir).transformDirection(inv);
+      const heli = /^heli/.test(r.fly.type), L = D.length / 2, H = D.height, w = Math.max(0.7, heli ? H * 0.28 : H * 0.2);
+      const parts = heli
+        ? [[-w, w, 0.2, H * 0.72, -L * 0.2, L * 0.55], [-0.35, 0.35, H * 0.3, H * 0.7, -L, -L * 0.2]]
+        : [[-w, w, H * 0.12, H * 0.62, -L, L], [-D.span / 2, D.span / 2, H * 0.2, H * 0.45, -L * 0.35, L * 0.25], [-0.3, 0.3, H * 0.4, H, -L, -L * 0.6]];
+      for (const p of parts) { const t = box(...p, best); if (t >= 0 && t < best) { best = t; rec = r; } }
+    }
+    return rec && { dist: best, x: eye.x + dir.x * best, y: eye.y + dir.y * best, z: eye.z + dir.z * best, rec, hitBullet };
+  };
+  net.onEv("airhit", function (m) {
+    if (m.to !== net.id || !(m.dmg > 0 && m.dmg < 1000) || !net.players.has(m.id) || C.player?.dead) return;
+    C.cityPlayerAircraftDamage?.(m.dmg, +m.x || 0, +m.z || 0);
+  });
+
   // A sliding bitmap accepts reordered rounds once. Preserve the upper
   // bound even when the older copy arrives after the window moved on.
   function accept(id, seq, now, ai) {

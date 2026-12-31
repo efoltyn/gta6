@@ -580,14 +580,15 @@
         for (const q of cs.pieces) if (!q.taken) { const d = Math.hypot(q.at.x - at.x, q.at.z - at.z); if (d < bd) { bd = d; p = q; } }
       if (!p) return over();
       at = p.at;
+      if (!reach(p)) { setTaken(p, true); return next(); }
       const took = function () { worth += grab(cs, p); };
-      if (V && V.pickup) V.pickup(P, thing(p, S), { pose: "grip", dur: 0.34, onTaken: took, onDone: function (T) { if (T && T.cancelled) over(); else next(); } }); else { took(); next(); }
+      if (V && V.pickup) V.pickup(P, thing(p, S), { pose: "grip", dur: 0.34, onTaken: took, onDone: function (T) { if (T && T.cancelled) { if (!p.taken) back(p); over(); } else next(); } }); else { took(); next(); }
     };
     next();
   }
   function grab(cs, p) {
     const e = econ(), S = cs.store;
-    if (!e || S.dead || p.taken) return 0;
+    if (!e || S.dead || p.taken || !stillMine(p)) return 0;
     // grabbing from someone ELSE's broken case is still theft if you weren't
     // already charged for the smash (witnesses decide, as always)
     chargeCase(S, cs, 90, "theft");
@@ -599,6 +600,19 @@
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     return p.value;
   }
+
+  // with others in the room each piece is there once (net/netseen.js goods)
+  const goods = function () { return CBZ.net && CBZ.net.goods; };
+  const keyOf = function (p) { return p.at.x.toFixed(1) + "," + p.at.y.toFixed(1) + "," + p.at.z.toFixed(1) + "," + p.name; };
+  function reach(p) { return !goods() || goods().reach("jewel", keyOf(p)); }
+  function stillMine(p) { return !goods() || goods().got("jewel", keyOf(p)); }
+  function back(p) { if (goods()) goods().back("jewel", keyOf(p)); }
+  (CBZ.goodsKinds = CBZ.goodsKinds || {}).jewel = function (k, gone) {
+    for (const S of STORES) if (!S.dead) for (const cs of S.cases) for (const p of cs.pieces) if (keyOf(p) === k) {
+      if (!!p.taken !== gone) { setTaken(p, gone); if (gone && piecesLeft(cs) === 0) caseEmptied(cs); } return true;
+    }
+    return false;
+  };
 
   // ---- QUIET: the slow pry ----------------------------------------------------
   function startPry(cs) {
@@ -613,13 +627,14 @@
     let best = null;                       // you came for the priciest piece
     for (const p of cs.pieces) if (!p.taken && (!best || p.value > best.value)) best = p;
     if (!best) return;
+    if (!reach(best)) { setTaken(best, true); return; }
     if (CBZ.verbs && CBZ.verbs.pickup) {
       CBZ.verbs.pickup(CBZ.player, thing(best, S), { pose: "card", onTaken: function () { pryTaken(S, cs, best); } });
     } else pryTaken(S, cs, best);
   }
   function pryTaken(S, cs, best) {
     const e = econ();
-    if (!e || best.taken) return;
+    if (!e || best.taken || !stillMine(best)) return;
     setTaken(best, true);
     e.add(best.name, 1);
     if (CBZ.cityMarkHot) CBZ.cityMarkHot(best.name, 1, S.where);

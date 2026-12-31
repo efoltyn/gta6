@@ -182,7 +182,7 @@
     if (padTouched(pad)) lastPadT = nowMs();
 
     // ---- menu / flow (works on the title + pause screens) ----
-    if (g.state !== "playing") {
+    if (g.state !== "playing" || CBZ.pauseUp) {
       // release any gameplay holds while not playing
       if (Object.keys(held).length) releaseAllKeys();
       padE(false);
@@ -191,7 +191,7 @@
       if (g.state === "title") {
         // (the menu reads the pad itself: systems/title_library.js)
         if ((startE || aE) && !(CBZ.menu && CBZ.menu.pad)) { const b = document.getElementById("playBtn"); if (b) b.click(); }
-      } else if (g.state === "paused") {
+      } else if (CBZ.pauseUp) {
         if (startE || aE) { const b = document.getElementById("resumeBtn"); if (b && b.offsetParent !== null) b.click(); else if (CBZ.setState) CBZ.setState("playing"); }
       } else {
         // win/lose screens — A presses the primary button if present

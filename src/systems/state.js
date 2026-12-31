@@ -94,6 +94,12 @@
       heldCity.arena === CBZ.city.arena && heldCity.world === g.cityWorld && heldCity.world === CBZ.cityWorldPreview() &&
       CBZ.cityContinueOrigin() === heldCity.origin && !CBZ.countrySetup?.hasDraft?.();
   }
+  /* THE PAUSE CARD. Alone, it stops the world. With others in the room the world is theirs
+     too, and it goes on behind the card: only his hands are off it (systems/input.js). Who
+     comes in, or goes, while the card is up changes which of the two it is. */
+  const shared = () => !!(g.mode === "city" && CBZ.net?.active && CBZ.net.players.size);
+  CBZ.pauseUp = false;
+  CBZ.onAlways(0.5, function () { if (CBZ.pauseUp && (g.state === "playing") !== shared()) setState("paused"); });
   function setState(s) {
     if (s === "title" && g.mode === "city" && (g.state === "paused" || g.state === "playing")) {
       const saved = CBZ.cityContinueSave?.();
@@ -104,12 +110,21 @@
     } else if (s !== "title") heldCity = null;
     if (s !== "title") menuFree();
     else if (CBZ.jailHost && CBZ.jailHost.on) CBZ.jailHost.leave();
-    if (s === "paused" && g.state !== "paused") pausedAt = performance.now();
-    const priorState = g.state;
+    const card = s === "paused", priorState = g.state;
+    if (card && shared()) s = "playing";
+    if (card && !CBZ.pauseUp) {
+      pausedAt = performance.now();
+      CBZ.pauseUp = true;
+      // (every key, stick and trigger is let go)
+      dispatchEvent(new Event("blur"));
+      for (const button of [0, 2]) document.dispatchEvent(new MouseEvent("mouseup", { button, bubbles: true }));
+      if (document.pointerLockElement) document.exitPointerLock();
+    }
+    CBZ.pauseUp = card;
     g.state = s;
     CBZ.playLog?.log("state",s,priorState);
     cardAhead();
-    document.body.classList.toggle("state-playing", s === "playing");
+    document.body.classList.toggle("state-playing", s === "playing" && !card);
     // the ARENA modes (survival + gungame) share one pair of result cards
     // (#survwin/#survlose); each fills/relabels them at show time. The
     // prison ends on #escEnd, won or lost.
@@ -120,8 +135,8 @@
     if (s === "title" && CBZ.menu) CBZ.menu.sync();
     if (s === "title" && CBZ.bootComplete) refreshContinue(true);
     if (s === "title" && CBZ.cityOriginMarks) { try { CBZ.cityOriginMarks(); } catch (e) {} }      // (which stories hold a life)
-    screens.pause.classList.toggle("hidden", s !== "paused");
-    if (s === "paused" && CBZ.cityLivesOnPause) { try { CBZ.cityLivesOnPause(); } catch (e) {} }
+    screens.pause.classList.toggle("hidden", !card);
+    if (card && CBZ.cityLivesOnPause) { try { CBZ.cityLivesOnPause(); } catch (e) {} }
     if (screens.end) screens.end.classList.toggle("hidden", !prisonEnd);
     if (screens.survwin) screens.survwin.classList.toggle("hidden", !(s === "won" && arena));
     if (screens.survlose) screens.survlose.classList.toggle("hidden", !(s === "lost" && !prisonEnd));
@@ -1190,7 +1205,7 @@
   bindButton("loseMenuBtn", () => setState("title"));
   CBZ.canvas.addEventListener("click", () => {
     if (CBZ.surv && CBZ.surv.spectating) return;
-    if (g.state === "paused") resumeGame();
+    if (CBZ.pauseUp) resumeGame();
     else if (g.state === "playing") CBZ.requestLock();
   });
 
@@ -1213,7 +1228,7 @@
      the way every other game does it; opening Settings is its own button. */
   let lastLockTry = 0;
   function resumeGame() {
-    if (g.state !== "paused" || CBZ.settingsOpen) return false;
+    if (!CBZ.pauseUp || CBZ.settingsOpen) return false;
     setState("playing");
     lastLockTry = performance.now();
     CBZ.requestLock();
@@ -1223,7 +1238,7 @@
 
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || e.repeat) return;
-    if (g.state !== "paused" || CBZ.settingsOpen) return;
+    if (!CBZ.pauseUp || CBZ.settingsOpen) return;
     // The Escape that exits pointer lock is swallowed by the browser and never
     // reaches the page, so the pause it caused cannot bounce here — but a fast
     // double-tap on a browser that does deliver it must not un-pause instantly.
@@ -1236,7 +1251,7 @@
   // already retries (above); a key press is a user activation too, so the
   // first W after a refused resume takes the mouse back without a click.
   document.addEventListener("keydown", (e) => {
-    if (CBZ.touchMode || g.state !== "playing" || cam.locked) return;
+    if (CBZ.touchMode || g.state !== "playing" || CBZ.pauseUp || cam.locked) return;
     if (e.key === "Escape" || e.metaKey || e.ctrlKey || e.altKey) return;
     if (CBZ.settingsOpen || CBZ.cityMenuOpen || CBZ.invOpen || (CBZ.fullMap && CBZ.fullMap.active)) return;
     if (CBZ.surv && CBZ.surv.spectating) return;
@@ -1265,7 +1280,7 @@
     if (lockHint) lockHint.style.display = on ? "block" : "none";
   }
   function lockHintWanted() {
-    return !CBZ.touchMode && g.state === "playing" && !cam.locked && !CBZ.settingsOpen && !CBZ.cityMenuOpen &&
+    return !CBZ.touchMode && g.state === "playing" && !CBZ.pauseUp && !cam.locked && !CBZ.settingsOpen && !CBZ.cityMenuOpen &&
       !CBZ.invOpen && !(CBZ.fullMap && CBZ.fullMap.active) && !(CBZ.surv && CBZ.surv.spectating) &&
       !(CBZ.cityCam && CBZ.cityCam.death) && !g.busted && !(CBZ.player && CBZ.player.dead);
   }

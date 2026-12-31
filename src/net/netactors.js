@@ -179,7 +179,7 @@
 
   const CAR_PROXY_IN2 = 36 * 36, CAR_PROXY_OUT2 = 30 * 30;
   function dropCar(R) {
-    unseatRemote(R);
+    unseatRemote(R); R.inCar = null;
     if (R._carProxy && R._carProxy._proxy && CBZ.carInstances) CBZ.carInstances.release(R._carProxy);
     R._carProxy = null;
     if (R.carVis && R.carVis.parent) R.carVis.parent.remove(R.carVis);
@@ -217,7 +217,7 @@
   CBZ.netRemoteActor = function (id) { return remotes.get(id) || null; };
   // (seated: also who sits in a car, where his body is. For a bullet, not for a fist or a door)
   CBZ.netRemoteTargets = function (out, seated) {
-    for (const R of remotes.values()) if (R.group && !R.dead && !R.loading && (!R.driving || seated && !R.fly && R._npcAttached)) out.push(R);
+    for (const R of remotes.values()) if (R.group && !R.dead && !R.loading && (!R.driving || seated && !R.fly && (R._npcAttached || R.inCar))) out.push(R);
     return out;
   };
   // EVERY remote (incl. drivers) — collisions, mow-downs, voice positioning
@@ -824,6 +824,12 @@
           }
           const cam = CBZ.camera && CBZ.camera.position;
           if (!bike?.userData.leanRider && !R.carVis.userData.raceDriver) seatRemote(R, cp);
+          // On a motorcycle the machine draws him, and a cabin may have no place for his rig:
+          // a round finds him at the height he sits (systems/fpsmode.js, a rider with no body).
+          if (!R._npcAttached && !R.group) buildRig(R);
+          if (!R._npcAttached) R.group.visible = false;
+          R.inCar = R._npcAttached ? null : cp;
+          if (R.inCar && cp.headY == null) cp.headY = bike?.userData.leanRider ? 1.38 : (R.carVis.userData.vehicleDims?.height || 1.45) * 0.78;
           if (cam && CBZ.carInstances) {
             const dx = c.x - cam.x, dy = c.y - cam.y, dz = c.z - cam.z;
             const d2 = dx * dx + dy * dy + dz * dz;

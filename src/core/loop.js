@@ -323,9 +323,10 @@
     else setTimeout(function () { loop(performance.now()); }, 0);
   }
   function loop(t, simOnly) {
-    // Keep input, network connections and game objects intact. No catch-up
-    // simulation or GPU work on an invalid context, including timer ticks.
-    if (CBZ.graphicsSuspended) {
+    // Keep input, network connections and game objects intact. No GPU work
+    // on an invalid context, and no simulation either, unless others are in it.
+    const blind = CBZ.graphicsSuspended;
+    if (blind && !peopled()) {
       last = t; cardFence = null; bridged = 0;
       if (!simOnly) schedule();
       return;
@@ -500,6 +501,7 @@
     if (g.state !== "playing" || fixed) load = stepAvg = heavyT = easyT = 0;
     else weigh(performance.now() - step0, CBZ.wallDt);
     if (simOnly) return;
+    if (blind) { schedule(); return; }
     wait();
     const alwaysEnd = performance.now();
     if (g.state === "playing" && piecesQ.length) pieces(work0, trail);
@@ -593,18 +595,41 @@
   // still arriving. Leave ONE display callback pending and run only bounded
   // simulation steps in the gap. Never issue another draw or count a timer
   // as a presented frame. One timer follows the last completed draw, with
-  // no rearming per frame. Stop after a sustained freeze or when hidden.
+  // no rearming per frame. Stop after a sustained freeze.
   // A/B via ?cfg_NET_STALL_TICKS=0.
   const BRIDGE_MS = 75;
   let bridgeTimer = null, bridgeDue = 0, bridged = 0, beforeGap = 0;
+  function peopled() { const n = CBZ.net; return !!(n && n.active && n.players.size && g.mode === "city"); }
   function canBridge() {
-    if (CBZ.graphicsSuspended) return false;
-    const n = CBZ.net;
-    return n && n.active && n.players && n.players.size && g.mode === "city" && g.state === "playing" &&
-      !CBZ.loopHold && !CBZ.drawHeld && !CBZ.cardUp && !document.hidden &&
+    const out = document.hidden, C = CBZ.CONFIG || {};
+    return (peopled() && g.state === "playing" || out && CBZ.net?.active && g.mode === "city" && (g.state === "playing" || g.state === "paused")) &&
+      !CBZ.loopHold && !CBZ.drawHeld && !CBZ.cardUp &&
       !(CBZ.fixedStep && CBZ.fixedStep.on()) &&
-      !(CBZ.CONFIG && (CBZ.CONFIG.NET_STALL_TICKS === false || CBZ.CONFIG.RENDER_FRAMES === false));
+      C.NET_STALL_TICKS !== false && (out || C.RENDER_FRAMES !== false && !CBZ.graphicsSuspended);
   }
+  /* OUT OF SIGHT (another tab, another window). No display frames come, and a page's own
+     timers fall to one a second; a worker's do not. In a room the others go on living in
+     this world, so its beat keeps it going, without a picture, until the page is seen
+     again. (A locked phone stops all of it: net/net.js "$away".) */
+  let beat = null, turn = 0;
+  const pace = () => !document.hidden ? BRIDGE_MS : peopled() ? 33 : 250;
+  function later(ms) {
+    if (document.hidden && beat === null) {
+      beat = false;
+      try {
+        beat = new Worker(URL.createObjectURL(new Blob(["onmessage=function(e){setTimeout(postMessage,e.data[0],e.data[1])}"], { type: "text/javascript" })));
+        beat.onmessage = function (e) { if (e.data === turn) bridge(); };
+      } catch (e) { beat = false; }
+    }
+    if (document.hidden && beat) { beat.postMessage([ms, ++turn]); return bridgeTimer = -1; }
+    return bridgeTimer = setTimeout(bridge, ms);
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (CBZ.net && CBZ.net.away) CBZ.net.away(document.hidden);
+    if (!document.hidden) return;
+    clearTimeout(bridgeTimer); bridged = 0;
+    bridgeDue = performance.now(); later(0);
+  });
   function bridge() {
     bridgeTimer = null;
     if (!bridgeDue || !canBridge()) return;
@@ -613,18 +638,18 @@
       if (!bridged) beforeGap = last;
       bridged++;
       loop(now, true);
-      if (bridged >= 32 || !canBridge()) return;
-      bridgeDue = performance.now() + BRIDGE_MS;
+      if (bridged >= 32 && !document.hidden || !canBridge()) return;
+      bridgeDue = Math.max(performance.now() + 4, now + pace());
     }
-    bridgeTimer = setTimeout(bridge, Math.max(4, Math.ceil(bridgeDue - performance.now())));
+    later(Math.max(4, Math.ceil(bridgeDue - performance.now())));
   }
   function schedule() {
-    bridgeDue = 0;
+    if (!document.hidden) bridgeDue = 0;
     if (!CBZ.CONFIG || CBZ.CONFIG.RENDER_FRAMES !== false) {
       requestAnimationFrame(loop);
       if (canBridge()) {
         bridgeDue = performance.now() + BRIDGE_MS;
-        if (bridgeTimer === null) bridgeTimer = setTimeout(bridge, BRIDGE_MS);
+        if (bridgeTimer === null) later(BRIDGE_MS);
       }
       return;
     }
