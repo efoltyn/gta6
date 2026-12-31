@@ -37,7 +37,8 @@ await R.playing(W.guest); log("both play in", W.code);
 
 // (read anew every time: --hold is for writing them)
 const load = async () => { const M = await import("./truths.mjs?t=" + statSync(path.join(here, "truths.mjs")).mtimeMs); HELP = M.help; return M; };
-const run = async (want) => (await load()).run(W, want);
+let last = Promise.resolve();      // (one run after the other, also when whoever asked has gone)
+const run = (want) => last = last.catch(() => {}).then(async () => (await load()).run(W, want));
 const errors = () => [W.host, W.guest, W.third].filter(Boolean).flatMap((P) => P.errors.splice(0).map((e) => P.name + ": " + e));
 if (hold) {
   http.createServer(async (q, s) => {
