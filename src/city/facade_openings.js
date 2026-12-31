@@ -1529,7 +1529,7 @@
     tired = tired || NEVER;
     const N = parts.length / 5, TURN = [], looks = new Map(), paints = new Map(), PAINT = new Int32Array(N).fill(-1), MOST = room ? GAP_PANEL : GAP_WIDE, REACH = MOST * 2, FAR = MOST * 2.1;
     // every flat side of every piece: part, side (axis * 2 + 1 for its far end), turn, place, the rectangle, how thick the piece is behind it
-    const scratch = planes(N), F = scratch.faces, key = scratch.keys;
+    let scratch = planes(N), F = scratch.faces, key = scratch.keys;
     let M = 0, W = 0; const UP = [1, 0], zero = [], b = new Float64Array(6), r = new Float64Array(24), SLOTS = 1048576;
     /* A level face of a piece that is turned lies in one plane with those of pieces turned another way: they are filed together,
        by their boxes square to the world, their own rectangles (in the frame they are turned to) kept behind. */
@@ -1724,6 +1724,8 @@
     }
     const kept = planeScratch && planeScratch.deref();
     if (scratch.cap <= 2048 && (!kept || kept.cap < scratch.cap)) planeScratch = new WeakRef(scratch);
+    // (a builder's own closures keep his finished steps: the tables go all the same, 0.7 MB for a thousand sides)
+    scratch = F = key = K = null;
     return moved;
   };
 
