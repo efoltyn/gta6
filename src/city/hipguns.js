@@ -42,7 +42,7 @@
     if (!K || !K.show || !cam) return;
     for (const a of ON) {
       const ch = a.char;
-      if (a.dead || !ch || !ch._dutyKit) { if (!a.dead) ON.delete(a); if (!a.dead) continue; }
+      if (!ch || !ch._dutyKit || a.group && !a.group.parent) { ON.delete(a); continue; }      // (who has left the world is not held here; look() finds who comes back)
       const q = a._weaponProp, id = q && q.visible && q.parent ? q.userData.weaponId : null, own = ch && ch._dutyKit && ch._dutyKit.userData.opts;
       if (!own) continue;
       out.taser = id === "taser" || !!a._taserLost;

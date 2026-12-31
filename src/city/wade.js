@@ -34,7 +34,7 @@
   wade.foot = (a) => { const w = a._wade; return w ? (w.f || (w.f = () => w.y)) : null; };
   if (CBZ.onUpdate) CBZ.onUpdate(46.5, function (dt) {
     for (const a of LEFT) {
-      const w = a._wade; if (!w || a.dead || !a.group) { LEFT.delete(a); continue; } if (a.ridden || a._dryX == null) continue;
+      const w = a._wade; if (!w || a.dead || !a.group || !a.group.parent) { LEFT.delete(a); continue; } if (a.ridden || a._dryX == null) continue;
       const p = a.group.position, dx = a._dryX - p.x, dz = a._dryZ - p.z, L = Math.hypot(dx, dz); const h = L < .6 && a._outH != null ? a._outH : (a._outH = Math.atan2(dz, dx));      // (past the spot he goes on the same way till he is out of it)
       const v = wade.speed(a, 3.5) * dt; a.heading = a.faceH = h; p.x += Math.cos(h) * v; p.z += Math.sin(h) * v; if (L < .6) { a._dryX += Math.cos(h) * v * 1.01; a._dryZ += Math.sin(h) * v * 1.01; } p.y = wade(a, p.x, p.z, 0); a.group.rotation.y = -h; if (a.home) { a.home.x = p.x; a.home.z = p.z; }
     }
