@@ -451,7 +451,12 @@
       const texWas = CBZ._texOwner; if (UP) { CBZ._texOwner = JAIL; UP.ran.set(todo[i], todo[i].fn); }
       let done = true;
       try { done = runOne(todo[i]); } finally { window.addEventListener = winAdd; CBZ._texOwner = texWas; }
-      if (done) todo[i].fn = null; else i--;
+      if (!done) i--;
+      else {
+        todo[i].fn = null;
+        const less = CBZ.prisonPack ? CBZ.prisonPack() : 0;            // (what he stood in there, joined: world/prisonkit.js)
+        if (less) inserted.set(CBZ.prisonRoot, (inserted.get(CBZ.prisonRoot) || 0) - less);
+      }
       // New frame work leaves the lists now (a frame may be iterating them)
       // and is slotted in by core/loop.js at the top of the next frame.
       appendAll(newU, CBZ.updaters.splice(u0)); appendAll(newA, CBZ.always.splice(a0));

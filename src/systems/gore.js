@@ -5637,7 +5637,7 @@
   let dbN = 0, dbB = new Float32Array(6 * 512), dbQ = new Uint32Array(512), dbO = new Uint16Array(512);
   const dbOwners = [], dbOwnT = [], dbOwnShown = [];   // owners held weakly: a pulled building is not pinned by its trim
   const dbGrid = new Map();
-  let dbQid = 0, dbFrame = 1;
+  let dbQid = 0, dbFrame = 1, dbJail = 0;
   const dbSeen = new WeakSet();
   function dbKey(ix, iz) { return (ix + 40000) * 80000 + (iz + 40000); }
   function dbGrow() {
@@ -5671,18 +5671,18 @@
     }
   }
   // (the jail's root stays when the jail goes: core/prisonlazy.js)
-  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { const R = CBZ.prisonRoot; for (let i = 0; i < dbOwners.length; i++) { const w = dbOwners[i], o = w && w.deref ? w.deref() : w; if (o) for (let q = o; q; q = q.parent) if (q === R) { dbOwners[i] = null; break; } } dbLetGo(); });
+  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { const R = CBZ.prisonRoot; dbJail = 0; for (let i = 0; i < dbOwners.length; i++) { const w = dbOwners[i], o = w && w.deref ? w.deref() : w; if (o) for (let q = o; q; q = q.parent) if (q === R) { dbOwners[i] = null; break; } } dbLetGo(); });
   // (it may stop between two of the root's own parts: config.js CBZ.steps)
   const inSteps = CBZ.steps || function (gen) { return function () { const it = gen.apply(this, arguments); let r; do r = it.next(); while (!r.done); return r.value; }; };      // (a page without config.js: in one go)
-  CBZ.goreNoteStatics = inSteps(function* (root) {
+  CBZ.goreNoteStatics = inSteps(function* (root, list) {      // (list: only these, right under the root: world/prisonkit.js pack)
     if (!root || !root.traverse) return 0;
     dbLetGo();
     const cap = Math.round(CBZ.qScale ? CBZ.qScale(12000, 40000) : 24000);
     const isRef = CBZ.colliderRefHas, refs = new Set();                 // (whose box is it: physics.js)
     if (!isRef) { const C = CBZ.colliders || []; for (let i = 0; i < C.length; i++) { const r = C[i] && C[i].ref; if (r) refs.add(r); } }
-    try { root.updateMatrixWorld(true); } catch (e) { /* as they are */ }
-    const owners = new Map();
-    let added = 0;
+    if (!list) try { root.updateMatrixWorld(true); } catch (e) { /* as they are */ }
+    const owners = new Map(), jail = root === CBZ.prisonRoot;
+    let added = jail ? dbJail : 0;                    // (the jail comes a builder at a time: one cap for all of it)
     const noteW = new THREE.Matrix4();
     const note = function (o) {
       if (added >= cap || !o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || dbSeen.has(o)) return;
@@ -5737,8 +5737,10 @@
       dbN++; added++;
     };
     const tired = CBZ.pacer ? CBZ.pacer() : function () { return false; };
+    if (list) { list.forEach(note); if (jail) dbJail = added; return added; }
     note(root);
     for (const c of root.children.slice()) { c.traverse(note); if (tired()) { yield; tired(true); } }
+    if (jail) dbJail = added;
     return added;
   });
   // the nearest drawn box the segment enters before `len` -> a HIT record

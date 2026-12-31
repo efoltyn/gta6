@@ -402,9 +402,37 @@
     const mesh = new THREE.Mesh(geo, mat);
     mesh.castShadow = o.cast !== false; mesh.receiveShadow = true;
     root().add(mesh);
-    pieces++;
+    pieces++; loose.push(mesh);
     return geo;
   }
+  /* WHAT A BUILDER STOOD IS JOINED WHEN HE IS DONE (core/prisonlazy.js), not when all of them are: twenty-six thousand meshes of
+     a few corners each lay side by side until the last one was built, five kilobytes of three.js to one of steel, and that was
+     the most a phone ever had to carry. Only what stat() made, for nobody has the mesh: same material, same shadows, same 112 m
+     tile, corners copied as they are. core/batch.js joins the joined ones like any others, over all builders. */
+  const loose = [], JOIN = 112, FULL = 60000;
+  CBZ.prisonPack = function () {
+    const R = root(), L = loose.splice(0), sets = new Map();
+    for (const m of L) {
+      const g = m.geometry, M = m.material, A = g.attributes, P = A.position; if (m.parent !== R || !M || Array.isArray(M) || M.transparent || M.opacity < 1 || !P || !P.array || m.children.length || Object.keys(m.userData).length) continue;
+      if (g.drawRange.start !== 0 || g.drawRange.count !== Infinity || Object.keys(g.morphAttributes).length || m.renderOrder || m.layers.mask !== 1 || !m.visible) continue;
+      let sig = g.index ? "i" : "n", ok = true; for (const k in A) { const a = A[k]; if (!a.array || a.isInterleavedBufferAttribute) ok = false; else sig += k + a.itemSize + a.normalized + a.array.constructor.name; } if (!ok) continue;
+      g.computeBoundingBox(); const b = g.boundingBox, key = M.uuid + (m.castShadow ? 1 : 0) + Math.floor((b.min.x + b.max.x) / 2 / JOIN) + "," + Math.floor((b.min.z + b.max.z) / 2 / JOIN) + sig;
+      let S = sets.get(key); if (!S || S.n + P.count > FULL) sets.set(key, S = { n: 0, ix: 0, L: [], next: S }); S.L.push(m); S.n += P.count; if (g.index) S.ix += g.index.count;
+    }
+    const gone = new Set(), made = [];
+    for (let S of sets.values()) for (; S; S = S.next) {
+      if (S.L.length < 2) continue;
+      const g0 = S.L[0].geometry, out = new THREE.BufferGeometry(), ix = g0.index ? new Uint16Array(S.ix) : null;
+      for (const k in g0.attributes) { const a = g0.attributes[k], to = new a.array.constructor(S.n * a.itemSize); let o = 0; for (const m of S.L) { const q = m.geometry.attributes[k]; to.set(q.array.length === q.count * q.itemSize ? q.array : q.array.subarray(0, q.count * q.itemSize), o); o += q.count * q.itemSize; } out.setAttribute(k, new THREE.BufferAttribute(to, a.itemSize, a.normalized)); }
+      if (ix) { let o = 0, v = 0; for (const m of S.L) { const I = m.geometry.index.array, c = m.geometry.index.count; for (let i = 0; i < c; i++) ix[o++] = I[i] + v; v += m.geometry.attributes.position.count; } out.setIndex(new THREE.BufferAttribute(ix, 1)); }
+      const j = new THREE.Mesh(out, S.L[0].material); j.name = "prison-joined"; j.castShadow = S.L[0].castShadow; j.receiveShadow = true; made.push(j); for (const m of S.L) gone.add(m);
+    }
+    if (!gone.size) return 0;
+    if (CBZ.goreNoteStatics) CBZ.goreNoteStatics(R, gone);
+    R.children = R.children.filter(function (o) { return !gone.has(o); }); gone.forEach(function (m) { m.parent = null; });
+    for (const j of made) R.add(j);
+    return gone.size - made.length;
+  };
 
   /* ==========================================================
      4. SMALL SHAPES the builders share.
@@ -1082,7 +1110,7 @@
         `program` names what the patch is for; the audit sums it.
      ========================================================== */
   const programs = [];
-  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { if (CBZ.prisonPlumbing) CBZ.prisonPlumbing.length = 0; programs.length = fenceRuns.length = towerRecs.length = 0; for (const k of Array.from(MATS.keys())) if (/^lit:/.test(k)) MATS.delete(k); });          // (the jail is taken down: core/prisonlazy.js)
+  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { loose.length = 0; if (CBZ.prisonPlumbing) CBZ.prisonPlumbing.length = 0; programs.length = fenceRuns.length = towerRecs.length = 0; for (const k of Array.from(MATS.keys())) if (/^lit:/.test(k)) MATS.delete(k); });          // (the jail is taken down: core/prisonlazy.js)
   // THE ONE GROUND-LAYER RULE, shared by every flat patch in the prison
   // (world/ground.js's base/yard/walkway, world/southblock.js's apron, path
   // and court, and ground() below). Lower patch => pushed further back, so
