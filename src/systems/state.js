@@ -435,11 +435,11 @@
   CBZ.loseGame = loseGame;
 
   function winGame(reason, actor) {
-    if (g.state === "won") return;
+    if (g.state === "won" || CBZ.cityJailCrossing && CBZ.cityJailCrossing()) return;   // (or he is on his way out already)
     if (CBZ.jailHost && CBZ.jailHost.on) { CBZ.jailHost.out(reason); return; }
     // BROUGHT HERE FROM GANG CITY, AND BROKE OUT: no end card. You come out
     // over the wall into the city you were taken from, in the jumpsuit, with
-    // the manhunt on (games/jail.js cityJailBreakout).
+    // the manhunt on (city/prison_bridge.js cityJailBreakout).
     if (g.mode === "escape" && g.cityWorld && g._cityArrestRun && CBZ.cityJailBreakout) {
       if (CBZ.cityEvent) { try { CBZ.cityEvent("jail-escape", { respect: 4, panic: 2 }, { noWanted: true }); } catch (e) {} }
       if (CBZ.cityJailBreakout(reason)) return;
