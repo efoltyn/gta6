@@ -4271,7 +4271,7 @@
     this._bagCargo = this._csShapeKey = this._planing = this._callStuck = this._cage = this._islandSpot = this._husk = this._pauseT = this._rev =
     this._steerX = this._gigTarget = this._crashFire = this._cbzCrew = this._perf = this._lastThrottle = this._gunFree = this._weaponPropId =
     this._cbzCrushed = this._presGateCar = this._twRolled = this._pane = this._csShape = this._onApproach = this._islandBoat = this._prisonStaffCar =
-    this._drvOut = this._uturn = this._flatVis = this._perfGearTorque = this._papers = this._pirateBoat = this._gigCompany = this._beatT =
+    this._drvOut = this._uturn = this._turnTry = this._flatVis = this._perfGearTorque = this._papers = this._pirateBoat = this._gigCompany = this._beatT =
     this._mate = this._returned = this._beltGun = this._cornerT = this._chopHis = this._gunHidden = this._rbForce = this._pairT =
     this._swatDeployIdx = this._callBest = this._radioT = this._iqSlot = this._holdFireT = this._stagDt = this._seizing = this._exitPt = this._swO =
     this._lead = this._rageBoost = this._sweepGoal = this._rush =

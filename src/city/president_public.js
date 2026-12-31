@@ -3523,24 +3523,6 @@
     if (how === "detained" || how === "died") { why("leader", (how === "died" ? "the killing of " : "the arrest of ") + (PROT.lead ? PROT.lead.name : "the one they sent in"), 0.8); PROT.lead = null; PROT.leadPed = null; }
   }
 
-  // hold civilian ambient traffic cleanly back at the police roadblock instead of
-  // driving into the 12,000-person Mansion protest
-  function haltTrafficAtProtest() {
-    if (!PROT.active || !PROT.at || !CBZ.cityCars) return;
-    const L = CBZ.cityCars, ax = PROT.at.x, az = PROT.at.z;
-    for (let i = 0; i < L.length; i++) {
-      const c = L[i];
-      if (!c || c.dead || !c.pos || !c.ai || c.player || c.reckless || c._motorcade || c._presPublic || c._attackCar) continue;
-      const dx = c.pos.x - ax, dz = c.pos.z - az;
-      const d2 = dx * dx + dz * dz;
-      if (d2 < 56 * 56) {
-        c.v = 0;
-        if (c.stopT != null) c.stopT = Math.max(c.stopT, 2.5);
-        c.pullover = Math.max(c.pullover || 0, 2.0);
-      }
-    }
-  }
-
   // ============================================================
   //  §7  PROTESTS AT THE GATE
   // ============================================================
@@ -3598,14 +3580,16 @@
     return { men: function () { return gateMen().on; }, guards: function () { return gateMen().men; }, width: 24, depth: 5.6, iron: 3, brace: rackBrace, gap: { x: mid.x, z: mid.z, out: o, half: half }, rock: rackRock };
   }
   /* THE STREET IS CLOSED. While a crowd stands at the gate no car turns into the road in front of it (city/roadrules.js roadOpen);
-     whoever was driving down it comes to the end, turns round and is gone. The President's own cars, and the police, go where they are sent. */
+     whoever is driving down it turns round and is gone (city/traffic.js trafficLeave). The President's own cars, and the police, go where they are sent. */
   let _shut = null;
-  function streetShut(on) {
-    if (_shut) { _shut.noTraffic = false; _shut = null; }
+  function streetShut(on, here) {
+    if (_shut) { _shut.r.noTraffic = false; _shut = null; }
     const pen = on ? penPlan() : null; if (!pen || !CBZ.roadsNear) return;
     const x = pen.at.x + pen.out.x * 14, z = pen.at.z + pen.out.z * 14, r = CBZ.roadsNear(x, z, 4, []).filter(function (q) { return q && !q.noTraffic && !q.access && (q.len || 0) < 260 && !!q.vertical === Math.abs(pen.out.z) > 0.7; })[0];
-    if (r) { r.noTraffic = true; _shut = r; }
+    if (r) { r.noTraffic = true; _shut = { r: r, out: pen.out, t: 0 }; streetClear(0, here); }
   }
+  // (and again every two seconds: somebody was in the corner when it was closed)
+  function streetClear(dt, here) { if (_shut && CBZ.trafficLeave && (_shut.t -= dt) <= 0) { _shut.t = 2; CBZ.trafficLeave(_shut.r, _shut.out, here); } }
   /* o.here: they were standing there before the picture came up (a term that
      opens on a crowd). Otherwise they come: a few dozen first, the rest over
      two to four minutes, and calm: what they feel when they get here is that
@@ -3617,7 +3601,7 @@
     if (!pen) return false;
     const a = anger();
     const R = o.why || whyNow();
-    PROT.active = true; streetShut(true);
+    PROT.active = true; streetShut(true, !!o.here);
     PROT.anger = a;
     PROT.why = R;
     PROT.told = {}; PROT.moreN = PROT.copsDown = PROT.faceT = PROT.uglyT = PROT.fewT = PROT.angryT = 0; PROT.wallOn = PROT.split = PROT.wallLost = false; PROT.copsOf = null; PROT.rifles = 0; PROT.rifleT = 0;
@@ -4145,6 +4129,7 @@
   }
   function tickProtest(dt) {
     const T = now(), C = current();
+    streetClear(dt);
     // (carpenters: the doors of the house hang straight again half a day after it was stormed)
     if (CBZ.mob && CBZ.mob.broken && CBZ.mob.broken()) { if (PROT.breached || PROT.storm || !PROT.mendT) PROT.mendT = T + pace(0.5); else if (T > PROT.mendT) { CBZ.mob.mendDoors(); PROT.mendT = 0; } }
     // a new President starts with nobody dead at his gate and one open controversy
@@ -4156,7 +4141,7 @@
     }
     if (PROT.active) {
       if (C.kind === "vacant" && !PROT.storm && !PROT.breached) { endProtest("end"); return; }
-      haltTrafficAtProtest(); tickAhead();
+      tickAhead();
       const ms = PROT.mob && CBZ.mob ? CBZ.mob.get(PROT.mob) : null;
       const holding = !PROT.breached && holdingGate(ms);
       if (PROT.storm) PROT.until = Math.max(PROT.until, T + sec(5));                  // they are in the house: nobody looks at the time
