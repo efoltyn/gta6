@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /* What a building put into CBZ.colliders is taken out whole (systems/physics.js colliderRemoveMany), whichever way
    its boxes lie there: in one piece, in holes, backwards, some of them gone already. After each of 400 rounds the list
-   is what a plain filter leaves, in its order, and the grid is box for box the one a full rebuild makes. */
+   is what a plain filter leaves, in its order, and the grid is box for box the one a full rebuild makes. And the same after
+   3000 rounds of changing the list by hand and only saying so (markCollidersDirty). */
 import assert from "node:assert/strict";
 import { loadGame } from "./lib/city-node.mjs";
 
@@ -25,5 +26,23 @@ for (let t = 0; t < 400; t++) {
   assert.equal(n, list.filter((c) => there.has(c)).length); assert.equal(gone.length, n);
   assert.ok(C.colliderGridAudit().ok, "the grid, kind " + kind);
 }
+// by hand: spliced out, pushed, moved, clipped, put back, copied, twice over, turned round
+const at = () => rnd() * cols.length | 0, out = []; let kept = 0;
+const edits = [
+  () => out.push(...cols.splice(at(), 1 + rnd() * 4 | 0)), () => cols.push(box(rnd() * 90000 | 0)), () => { if (out.length) cols.push(out.pop()); },
+  () => { const c = cols[at()]; if (c) { const d = (rnd() - 0.5) * 40; c.minX += d; c.maxX += d; } }, () => { const c = cols[at()]; if (c) c.maxZ += rnd() * 30; },
+  () => { const c = cols[at()]; if (c) c.minX = c.maxX - 0.1; }, () => { const i = at(), c = cols[i]; if (c) cols.splice(i, 1, { ...c }, { ...c, maxX: c.maxX + 9 }); },
+  () => { const c = cols.pop(); if (c) cols.push({ ...c }); }, () => C.colliderAdd(box(at())), () => { const c = cols[at()]; if (c) C.colliderRemove(c); },
+  () => { const c = cols[at()]; if (c) { c.minZ -= 12; C.colliderMoved(c); } },
+];
+const rare = [() => { const c = cols[at()]; if (c) cols.push(c); }, () => cols.reverse(), () => { const i = at(); if (cols.length > 1) cols[i] = cols.pop(); }, () => { cols.length = 0; }];
+fill(300);
+for (let t = 0; t < 3000; t++) {
+  for (let k = rnd() * 4 | 0; k >= 0; k--) (rnd() < 0.02 ? rare[rnd() * rare.length | 0] : edits[rnd() * edits.length | 0])();
+  if (rnd() < 0.8) C.markCollidersDirty(); if (cols.length < 40) for (let i = 0; i < 200; i++) cols.push(box(i * 37));
+  C.markCollidersDirty(); const was = C.colliderGridWork.reconciled | 0; C.queryCollidersNear(5, 5, 3); kept += (C.colliderGridWork.reconciled | 0) - was;
+  assert.ok(C.colliderGridAudit().ok, "by hand, round " + t);
+}
+fill(145000); { cols.splice(70000, 3); C.markCollidersDirty(); C.queryCollidersNear(5, 5, 3); } for (let i = 0; i < 3; i++) { cols.splice(70000, 3); C.markCollidersDirty(); const t = performance.now(); C.queryCollidersNear(5, 5, 3); if (i === 2) print(`3000 rounds by hand, ${kept} of them without a rebuild; three boxes spliced out of 145000: ${(performance.now() - t).toFixed(1)} ms`); }
 fill(145000); const house = cols.slice(90000, 90400), t = performance.now(); C.colliderRemoveMany(house);
 print(`400 rounds; a house of 400 boxes out of 145000 in ${(performance.now() - t).toFixed(1)} ms`);

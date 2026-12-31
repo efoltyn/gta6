@@ -687,8 +687,8 @@
     { ro: RO_CLOTH, geos: [G_CLOTH_HOLE, G_CLOTH_TEAR, G_CLOTH_SLIT], mat: MAT_CLOTH, name: "wound-cloth" },
     { ro: RO_WOUND, geos: [G_WOUND, G_ENTRY, G_THROUGH, G_EXIT, G_SLIT], mat: unlit(0xffffff), name: "wound-holes" },
   ];
-  // The warm pass allocates all three sets. Start one doubling smaller on phones, keeping the same final capacity.
-  const BONES = 512, SET_MAX = 4096, SET_0 = CBZ.deviceClass === "phone" ? 192 : 512,
+  // The warm pass allocates all three sets. On a phone they begin small and double as marks are laid on: 2 MB lay there for nobody. The final room is the same.
+  const BONES = 512, SET_MAX = 4096, SET_0 = CBZ.deviceClass === "phone" ? 48 : 512,
     HID = 1 << (CBZ.PED_INST_LAYER != null ? CBZ.PED_INST_LAYER : 30);
   const boneAt = new Map(), boneFree = [], boneN = new Uint16Array(BONES);
   let boneHi = 0, skel = null, nSet = 0;

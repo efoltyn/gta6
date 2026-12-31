@@ -1193,7 +1193,6 @@
     }
     wallGap = Math.sqrt(g2) - 0.002;
     G.wg = Math.min(wallGap, radius + ASK_ON); G.wx = p.x; G.wy = p.y; G.wz = p.z; G.wt = CBZ.now;
-    wallCandidates.length = 0;
     return found;
   }
   const outOfReach = (o, r) => { const x = end.x-o.x, z = end.z-o.z, d = wallGap-r; return d > 0 && x*x + z*z < d*d; };

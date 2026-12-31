@@ -345,7 +345,29 @@
 
   // ---- live roster of OUR peds (subset of cityPeds, tagged _regionLife) ----
   var mine = [];     // refs to peds we spawned (still alive + ours)
-  var spawnCD = 0;
+
+  /* ROUND WHOM. The player, and on a host everybody else in the room: the land a guest is in
+     has its people too, wherever the host is. Each has his own clocks; two who stand together
+     share the same people, for the cap counts who is about a place, not who asked for him. */
+  var views = [], stands = new Map(), guests = [];
+  function stand(id, pos) {
+    var v = stands.get(id); if (!v) stands.set(id, v = { spawnCD: 0, hireCD: 0, cutT: 0, lastX: null, lastZ: 0, x: 0, z: 0 });
+    v.x = pos.x; v.z = pos.z; views.push(v);
+  }
+  function look() {
+    views.length = 0; stand("me", CBZ.player.pos);
+    var n = CBZ.net; if (!n || !n.isHost || !n.isHost() || !CBZ.netRemoteList) { if (stands.size > 1) stands.clear(); return; }
+    guests.length = 0; CBZ.netRemoteList(guests);
+    for (var i = 0; i < guests.length; i++) if (guests[i].pos && !guests[i].loading) stand(guests[i].id, guests[i].pos);
+    if (stands.size > guests.length + 1) stands.clear();
+  }
+  function within(p, x, z, r) { var a = p.pos.x - x, b = p.pos.z - z; return a * a + b * b < r * r; }
+  // how many of ours are about there (alone in the world: all of them)
+  function about(x, z) {
+    if (views.length < 2) return mine.length;
+    var n = 0, r = despawnRad(); for (var i = 0; i < mine.length; i++) if (within(mine[i], x, z, r)) n++;
+    return n;
+  }
 
   // the engine's one visibility contract: past the band's edge always (no
   // rig is drawn there), inside it only off screen or behind a wall
@@ -513,7 +535,7 @@
      and for manPlaces below. Ours like the rest: he counts, and he is taken
      away like them. */
   CBZ.regionLifeHire = function (anchor, x, z, way) {
-    if (!anchor || !anchor.role || mine.length >= REGION_CAP() + 4 || !transitionSafe(x, z)) return null;
+    if (!anchor || !anchor.role || about(x, z) >= REGION_CAP() + 4 || !transitionSafe(x, z)) return null;
     return hire(anchor, x, z, way, -1);
   };
   function hire(anchor, x, z, way, spot, wait) {                    // (wait: he is made a piece at a time first, and it is asked again)
@@ -550,7 +572,6 @@
      its hands from whatever is left to it: somebody already at his work, put
      there where you cannot see it; somebody walking in from out of your sight;
      or one of the people already strolling there, who goes to work. */
-  var hireCD = 0, cutT = 0, lastX = null, lastZ = 0;
   function atWork(p) { return !!(p._workAnchor && p._workAnchor.hires); }
   function handsMax(a) { return Math.min(a.cap | 0, CBZ.qScale ? Math.round(CBZ.qScale(3, 6)) : 4); }
   function standsClear(x, z) {
@@ -559,33 +580,34 @@
     for (var i = 0; i < L.length; i++) { var c = L[i]; if (c && x > c.minX - 0.5 && x < c.maxX + 0.5 && z > c.minZ - 0.5 && z < c.maxZ + 0.5 && !(c.y1 < 0.3) && !(c.y0 > 1.8)) return false; }
     return true;
   }
-  function manPlaces(dt, px, pz) {
+  function manPlaces(dt, v) {
+    var px = v.x, pz = v.z;
     // (you were set down here a moment ago: the place has its people before you have looked round)
-    if (lastX !== null && Math.abs(px - lastX) + Math.abs(pz - lastZ) > 40) { cutT = 1; hireCD = 0; }
-    lastX = px; lastZ = pz; cutT = Math.max(0, cutT - dt);
-    if ((hireCD -= dt) > 0) return;
-    hireCD = cutT > 0 ? 0.05 : 0.5;
+    if (v.lastX !== null && Math.abs(px - v.lastX) + Math.abs(pz - v.lastZ) > 40) { v.cutT = 1; v.hireCD = 0; }
+    v.lastX = px; v.lastZ = pz; v.cutT = Math.max(0, v.cutT - dt);
+    if ((v.hireCD -= dt) > 0) return;
+    v.hireCD = v.cutT > 0 ? 0.05 : 0.5;
     var L = CBZ.cityWorkAnchors || [], reach = ringOut(), best = null, bd = reach * reach;
     for (var i = 0; i < L.length; i++) {
       var a = L[i]; if (!a.hires) continue;
-      if (a.wait > 0) { a.wait -= 0.5; continue; }
+      if (a.wait > 0) { if (v === views[0]) a.wait -= 0.5; continue; }
       if (!a.role || a.occupants.length >= handsMax(a) || !onShift(a.role)) continue;
       var dx = a.x - px, dz = a.z - pz, d = dx * dx + dz * dz; if (d < bd) { bd = d; best = a; }
     }
-    if (best) man(best);
+    if (best) man(best, v);
   }
-  function man(a) {
+  function man(a, v) {
     var at = null, k, n = a.spots.length, o = a.occupants.length, i, p;
     for (k = 0; k < n && !at; k++) {
       var s = a.spots[(o + k) % n], taken = false;
       for (i = 0; i < o; i++) { p = a.occupants[i]; if (p && p.pos && (p.pos.x - s.x) * (p.pos.x - s.x) + (p.pos.z - s.z) * (p.pos.z - s.z) < 4) taken = true; }
-      if (!taken && (cutT > 0 || transitionSafe(s.x, s.z))) at = { x: s.x, z: s.z, spot: (o + k) % n };
+      if (!taken && (v.cutT > 0 || transitionSafe(s.x, s.z))) at = { x: s.x, z: s.z, spot: (o + k) % n };
     }
-    var full = mine.length >= REGION_CAP() + 2;
+    var full = about(v.x, v.z) >= REGION_CAP() + 2;
     if (at && full) {                                    // one of the strollers nobody can see makes room
-      for (i = 0; i < mine.length; i++) { p = mine[i]; if (!hasAnchorJob(p) && !busy(p) && leaveSafe(p.pos.x, p.pos.z)) { despawn(p); mine.splice(i, 1); full = false; break; } }
+      for (i = 0; i < mine.length; i++) { p = mine[i]; if (!hasAnchorJob(p) && !busy(p) && (views.length < 2 || within(p, v.x, v.z, despawnRad())) && leaveSafe(p.pos.x, p.pos.z)) { despawn(p); mine.splice(i, 1); full = false; break; } }
     }
-    if (at && !full) { hire(a, at.x, at.z, null, at.spot, cutT <= 0); return; }
+    if (at && !full) { hire(a, at.x, at.z, null, at.spot, v.cutT <= 0); return; }
     // one of the people about goes to work
     if (a.dress) {
       var who = null, wd = 120 * 120;
@@ -595,7 +617,7 @@
     if (full || !a.home) return;
     // somebody walks in: from the gate, or from up the road that comes to it
     var hx = a.home.x - a.x, hz = a.home.z - a.z, hl = Math.hypot(hx, hz) || 1;
-    for (k = 0; k <= 12; k++) { var x = a.home.x + hx / hl * k * 6, z = a.home.z + hz / hl * k * 6; if (transitionSafe(x, z) && standsClear(x, z)) { hire(a, x, z, k ? [{ x: a.home.x, z: a.home.z }] : null, -1, cutT <= 0); return; } }
+    for (k = 0; k <= 12; k++) { var x = a.home.x + hx / hl * k * 6, z = a.home.z + hz / hl * k * 6; if (transitionSafe(x, z) && standsClear(x, z)) { hire(a, x, z, k ? [{ x: a.home.x, z: a.home.z }] : null, -1, v.cutT <= 0); return; } }
   }
   function busy(p) { return !!(p.dead || p.rage || p.controlled || p.inCar || p.surrender || p.ko > 0 || p.alarmed > 0 || p.npcWanted > 0 || p._customer || p.state === "fight" || p.state === "flee" || p.state === "confront"); }
 
@@ -642,6 +664,51 @@
   // ============================================================
   //  THE STREAMING LOOP
   // ============================================================
+  var strolled = [];
+  // one player's surroundings: the places that hire, then the land he is on
+  function serve(A, v, dt) {
+    var px = v.x, pz = v.z;
+    // the places that hire, whatever land he stands on
+    manPlaces(dt, v);
+
+    // Which new region is he in / near? (skip mainland 'city'.)
+    var reg = CBZ.cityAnyRegion(A, px, pz, 0);
+    // not on a new landmass, but maybe near one's edge (crowd.js asks the same)
+    if (!reg) reg = CBZ.cityNearestRegion ? CBZ.cityNearestRegion(A, px, pz, activeRad()) : null;
+    if (!reg || !reg.biome) return;
+    if (reg.walked) return;               // (a town with streets of its own: city/streetlife.js has its people on them)
+    var biome = reg.biome;
+    var budget = BIOME_BUDGET[biome];
+    if (!budget) return;                  // 'city' or unknown: leave it alone
+    // table = RELATIVE mix; scale by day/night AND the LIVE quality tier at read time
+    budget = Math.max(1, Math.round(budget * dayNightMul(biome) * (CBZ.qScale ? CBZ.qScale(0.5, 2) : 1)));
+    budget = Math.min(budget, REGION_CAP());
+
+    // STROLL: a believable new wander goal on a timer, for those without a work
+    // anchor only: whoever has one is owned by the aigoals brain, and a random
+    // goal would keep him from ever reaching his field or gate.
+    if (strolled.indexOf(reg) < 0) {
+      strolled.push(reg);
+      for (var s = 0; s < mine.length; s++) {
+        var mp = mine[s];
+        if (hasAnchorJob(mp) || busy(mp)) continue;
+        // (each is counted down once a step, by the land he is on; with one player, by his)
+        var here = !CBZ.cityRegionHit || CBZ.cityRegionHit(reg, mp.pos.x, mp.pos.z, 0);
+        if (!here && views.length > 1) continue;
+        mp._strollT -= dt;
+        if (mp._strollT <= 0) {
+          mp._strollT = STROLL_RETARGET * (0.6 + Math.random() * 0.9);
+          if (here && CBZ.cityRegionHit) strollGoal(mp, reg);
+        }
+      }
+    }
+
+    // SPAWN: throttle, then top up toward the biome budget (and cap).
+    v.spawnCD -= dt;
+    if (v.spawnCD <= 0 && countInRegion(reg, v) < budget && about(px, pz) < REGION_CAP()) {
+      v.spawnCD = spawnOne(reg, biome, px, pz) ? SPAWN_COOLDOWN : SPAWN_COOLDOWN * 0.5;   // (no place found: again sooner)
+    }
+  }
   CBZ.onUpdate(62, function (dt) {
     if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return;
     var g = CBZ.game; if (!g || g.mode !== "city") { if (mine.length) clearAll(); return; }
@@ -650,81 +717,36 @@
     if (!CBZ.cityAnyRegion || !CBZ.cityBiomeAt) return;
     if (typeof dt !== "number" || dt <= 0 || dt > 0.5) dt = 0.016;  // sane clamp
 
-    var px = P.pos.x, pz = P.pos.z;
-
     try {
       reconcile();
+      look();
 
-      // 1) DESPAWN ring: recycle our peds that drifted far behind the player.
+      // 1) DESPAWN ring: recycle our peds that drifted far behind everybody.
+      var dr = despawnRad();
       for (var i = mine.length - 1; i >= 0; i--) {
-        var p = mine[i];
-        var dx = p.pos.x - px, dz = p.pos.z - pz;
+        var p = mine[i], near = false;
+        for (var j = 0; j < views.length && !near; j++) near = within(p, views[j].x, views[j].z, dr);
         // a body you shot (down, or a corpse the morgue still holds) is not
         // "drifted": CBZ.bodyMayLeave keeps it where it lies
-        var dr = despawnRad();
-        if (dx * dx + dz * dz > dr * dr && leaveSafe(p.pos.x, p.pos.z) &&
-            (!CBZ.bodyMayLeave || CBZ.bodyMayLeave(p))) {
+        if (!near && leaveSafe(p.pos.x, p.pos.z) && (!CBZ.bodyMayLeave || CBZ.bodyMayLeave(p))) {
           despawn(p);
           mine.splice(i, 1);
         }
       }
-
-      // 1b) the places that hire, whatever land you stand on
-      manPlaces(dt, px, pz);
-
-      // 2) Which new region is the player in / near? (skip mainland 'city'.)
-      var reg = CBZ.cityAnyRegion(A, px, pz, 0);
-      if (!reg) {
-        // not standing on a new landmass — but maybe near one's edge; find the
-        // nearest registered region whose edge is within ACTIVE_RAD. Uses the
-        // shared worldmap export (crowd.js calls the same one).
-        reg = CBZ.cityNearestRegion ? CBZ.cityNearestRegion(A, px, pz, activeRad()) : null;
-      }
-      if (!reg || !reg.biome) return;
-      if (reg.walked) return;               // (a town with streets of its own: city/streetlife.js has its people on them)
-      var biome = reg.biome;
-      var budget = BIOME_BUDGET[biome];
-      if (!budget) return;                  // 'city' or unknown → leave it alone
-      // table = RELATIVE mix; scale by day/night AND the LIVE quality tier at read time
-      budget = Math.max(1, Math.round(budget * dayNightMul(biome) * (CBZ.qScale ? CBZ.qScale(0.5, 2) : 1)));
-      budget = Math.min(budget, REGION_CAP());
-
-      // 3) STROLL: hand our nearby peds a believable new wander goal on a timer.
-      //    BUT: a ped whose job now routes to a WORK-ANCHOR (farmer/rancher/
-      //    ranger/soldier/ski instructor/ground crew) is owned by the aigoals
-      //    brain — it commutes to its field/gate/slope and works the shift. We
-      //    must NOT overwrite its goal with a random wander, or it'd never reach
-      //    work. Only ANCHORLESS casts (hiker/drifter/spectator/traveler) get the
-      //    ambient stroll; the rest are handed to the job brain.
-      for (var s = 0; s < mine.length; s++) {
-        var mp = mine[s];
-        if (hasAnchorJob(mp) || busy(mp)) continue;       // job-brain owns it — never stroll-stomp
-        mp._strollT -= dt;
-        if (mp._strollT <= 0) {
-          mp._strollT = STROLL_RETARGET * (0.6 + Math.random() * 0.9);
-          // only retarget peds in the active region (cheap + relevant)
-          if (CBZ.cityRegionHit && CBZ.cityRegionHit(reg, mp.pos.x, mp.pos.z, 0)) strollGoal(mp, reg);
-        }
-      }
-
-      // 4) SPAWN: throttle, then top up toward the biome budget (and cap).
-      spawnCD -= dt;
-      var live = countInRegion(reg);
-      if (spawnCD <= 0 && live < budget && mine.length < REGION_CAP()) {
-        if (spawnOne(reg, biome, px, pz)) spawnCD = SPAWN_COOLDOWN;
-        else spawnCD = SPAWN_COOLDOWN * 0.5;   // failed point find — retry sooner
-      }
+      strolled.length = 0;
+      for (var k = 0; k < views.length; k++) serve(A, views[k], dt);
     } catch (e) {
       // never let ambient streaming break the frame
       if (CBZ._regionLifeWarned !== true) { CBZ._regionLifeWarned = true; try { console.warn("[regionlife]", e); } catch (e2) {} }
     }
   });
 
-  // count OUR peds currently standing inside the active region
-  function countInRegion(reg) {
-    var n = 0;
+  // count OUR peds currently standing inside the active region (about him, if there are others)
+  function countInRegion(reg, v) {
+    var n = 0, r = despawnRad();
     for (var i = 0; i < mine.length; i++) {
       var p = mine[i];
+      if (views.length > 1 && !within(p, v.x, v.z, r)) continue;
       if (atWork(p)) continue;               // (the hands at a works are not the street's people)
       if (CBZ.cityRegionHit && CBZ.cityRegionHit(reg, p.pos.x, p.pos.z, 0)) n++;
     }
@@ -740,5 +762,5 @@
     mine.length = 0;
   }
   // if the city is rebuilt / peds cleared elsewhere, drop our stale refs.
-  CBZ.regionLifeReset = function () { mine.length = 0; spawnCD = 0; };
+  CBZ.regionLifeReset = function () { mine.length = 0; stands.clear(); };
 })();

@@ -550,7 +550,7 @@
   }
   // the lighter head is there (hair and beard are laid for each: character.js faceSoon). Till then he keeps the one he has on
   function can(H, rig, near, mid) { return !H.faceSoon || H.faceSoon(rig, undefined, near, mid); }
-  function measure(cam, H, stamp) {
+  function measure(cam, H, stamp, ahead) {
     const e = cam.matrixWorld.elements, k = HEAD_M * H * 0.5 * Math.abs(cam.projectionMatrix.elements[5]);
     const ortho = !!cam.isOrthographicCamera;
     const cx = e[12], cy = e[13], cz = e[14], fx = -e[8], fy = -e[9], fz = -e[10];
@@ -561,19 +561,33 @@
     for (let i = 0; i < rigs.length; i++) {
       const rig = rigs[i], g = rig.group;
       if (!g || !g.parent || !g.visible) continue;
-      const m = g.matrixWorld.elements;
-      const dx = m[12] - cx, dy = m[13] + 1.5 - cy, dz = m[14] - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-3;
+      // (before the cut his own matrix is a step old: where he stands now, worked out and not written, the cut shifts it itself)
+      const m = ahead ? g.parent.matrixWorld.elements : g.matrixWorld.elements, at = g.position;
+      const wx = ahead ? m[0] * at.x + m[4] * at.y + m[8] * at.z + m[12] : m[12], wy = ahead ? m[1] * at.x + m[5] * at.y + m[9] * at.z + m[13] : m[13], wz = ahead ? m[2] * at.x + m[6] * at.y + m[10] * at.z + m[14] : m[14];
+      const dx = wx - cx, dy = wy + 1.5 - cy, dz = wz - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-3;
       let px = 0;
       if (d < 3 || (dx * fx + dy * fy + dz * fz) / d > cosEdge - 1.6 / d) px = ortho ? k : k / Math.max(0.3, d);
       if (rig._pxAt !== stamp) { rig._pxAt = stamp; rig._px = px; } else if (px > rig._px) rig._px = px;
       const R = rig.faceRest;
+      // (his next head was not made yet when the crowd was cut, and came in the pieces since: he puts it on before the next cut)
+      if (!ahead && rig._askAt === stamp && px < rig._askPx * 1.2) continue;
+      const was = promoted; promoted = false;
       // (somebody coming up from far off: his crowd's head is laid while he is a dozen pixels tall, not in the picture he passes the line in)
       if (px >= NEAR_PX && !R.near && !(px < NEAR_PX * 1.7 && HU().faceSoon && !HU().faceSoon(rig, undefined, true, true))) { if (!R.mid && HU().faceMid && !(nearHeadReady(rig) && HU().faceSoon(rig))) HU().faceMid(rig, true); HU().faceLod(rig, true); promoted = true; }
       if (R.mid && px * eyeK > (rig.inCrowd ? 44 : MID_OFF) && HU().faceMid && nearHeadReady(rig) && HU().faceSoon(rig)) { HU().faceMid(rig, false); promoted = true; }
       if (rig._hairMid && px * eyeK > HAIR_OFF) { HU().hairTier(rig, false); promoted = true; }
+      if (ahead && !promoted) { rig._askAt = stamp; rig._askPx = px; }
+      promoted = promoted || was;
     }
     return promoted;
   }
+  /* ..AND BEFORE THE CROWD IS CUT. A head that grew into the light one's place was found out in the draw, after
+     entities/pedinstance.js had cut the crowd, and the whole of it was cut and sent a second time: in every third picture
+     of somebody turning round before a rally. The cut asks here first, for the lens it cuts for; the draw still measures,
+     and finds nobody left. */
+  CBZ.rigHeadsAhead = function (cam) {
+    if (hooked && hooked === CBZ.scene && HU() && rigs.length) measure(cam, CBZ.renderer && CBZ.renderer.domElement ? CBZ.renderer.domElement.height : 720, frame, true);
+  };
   CBZ.rigHeadPx = function (rig) { return rig && rig._pxAt != null ? rig._px : 99; };   // never measured: assume he is seen
   /* ..AND HOW BIG THAT IS TO THE EYE. A phone packs two or three pixels into a
      point, and a point there is about 1.2 desktop pixels to look at (a sixth of

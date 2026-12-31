@@ -1048,9 +1048,9 @@
   function applyLots() {
     if (!waitingLots.size || performance.now() < nextLots) return;
     const A = CBZ.city?.arena, S = CBZ.structure, D = CBZ.cityDemolition;
-    if ((lotArena && lotArena !== A) || (lotWorld && lotWorld !== g.cityWorld)) { clearLots(); return; }
+    if ((lotArena && lotArena !== A) || (lotWorld && lotWorld !== g.townRun)) { clearLots(); return; }
     if (!A || !D || !S?.allLots) return;
-    lotArena = A; lotWorld = g.cityWorld;
+    lotArena = A; lotWorld = g.townRun;
     const lots = S.allLots();
     // Slice large towns over frames. Revisit missing lots even when a builder
     // fills a placeholder in place and the list itself never changes.
@@ -1255,7 +1255,8 @@
   // where the host's people and cars are drawn (net.js clock and track)
   if (CBZ.onAlways) CBZ.onAlways(46.3, function (dt) {
     if (!net.guest() || g.mode !== "city" || !worldClock) return;
-    const t = worldClock.time(), H = CBZ.netRemoteActor && CBZ.netRemoteActor(net.hostId), trip = H ? H.clock.trip() : 0;
+    const t = worldClock.time(), H = CBZ.netRemoteActor && CBZ.netRemoteActor(net.hostId), way = H ? H.clock.trip() : 0,
+      trip = way && Math.max(0, way + worldClock.baseline() - H.clock.baseline());      // (his own place leaves at the beginning of his picture, his people's at its end)
     eyeOut(); bringPeople();
     const cam = CBZ.camera;
     const pp = CBZ.player && CBZ.player.pos;

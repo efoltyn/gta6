@@ -360,7 +360,7 @@
       const a = T[t] * 3, b = T[t + 1] * 3, c = T[t + 2] * 3; if (KIND[T[t]] || KIND[T[t + 1]] || KIND[T[t + 2]] || M0[a + 2] < 20) continue;
       const ax = M0[a], ay = M0[a + 1], bx = M0[b], by = M0[b + 1], cx = M0[c], cy = M0[c + 1], det = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay); if (Math.abs(det) < 1e-7) continue;
       const x0 = Math.min(ax, bx, cx), x1 = Math.max(ax, bx, cx), y0 = Math.min(ay, by, cy), y1 = Math.max(ay, by, cy);
-      for (let i = 0; i < pts.length; i++) { const [x, y] = pts[i]; if (x < x0 || x > x1 || y < y0 || y > y1) continue; const v = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / det, w = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / det, u = 1 - v - w; if (u < -1e-5 || v < -1e-5 || w < -1e-5) continue; const z = u * M0[a + 2] + v * M0[b + 2] + w * M0[c + 2]; if (z > top[i]) { top[i] = z; out[i] = [T[t], T[t + 1], T[t + 2], u, v, w]; } }
+      for (let i = 0; i < pts.length; i++) { const x = pts[i][0], y = pts[i][1]; if (x < x0 || x > x1 || y < y0 || y > y1) continue; const v = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / det, w = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / det, u = 1 - v - w; if (u < -1e-5 || v < -1e-5 || w < -1e-5) continue; const z = u * M0[a + 2] + v * M0[b + 2] + w * M0[c + 2]; if (z > top[i]) { top[i] = z; out[i] = [T[t], T[t + 1], T[t + 2], u, v, w]; } }
     }
     // (over a hole, an eye's or a coarse head's: the nearest place on its rim)
     if (!bare) out.forEach((k, i) => {
@@ -428,20 +428,14 @@
   // the half floats the card is sent (tools/three/morph-texture.js copies them).
   // Other readers (raycasts, editing a wound, cloning a head) get a normal
   // writable array on first use.
-  function setDense(array) {
-    this._cbzDelta = null;
-    Object.defineProperty(this, "array", { value: array, writable: true, enumerable: true, configurable: true });
-    return array;
-  }
-  function readDense() {
+  function dense() {
     const { idx, half } = this._cbzDelta, out = new Float32Array(this.count * 3), at = THREE.DataUtils.fromHalfFloat;
     for (let i = 0, j = 0; i < idx.length; i++, j += 3) {
       const o = idx[i] * 3;
       out[o] = at(half[j]); out[o+1] = at(half[j+1]); out[o+2] = at(half[j+2]);
     }
-    return setDense.call(this, out);
+    return out;
   }
-  const deltaArray = { get: readDense, set: setDense, configurable: true, enumerable: true };
   let changed = new Uint16Array(0), halves = changed, cornerPair;
   function headDelta(a) {
     const n = a.length / 3;
@@ -459,7 +453,7 @@
     const b = attr(undefined, 3);
     b.count = n;
     b._cbzDelta = { idx, half };
-    Object.defineProperty(b, "array", deltaArray);
+    b._cbzMake = dense;
     return b;
   }
   // One temporary pair for all expressions. Consume each pair before
@@ -678,11 +672,14 @@
       const X = c.map((p) => row(p[0], p[2])), Y = c.map((p) => col(p[0], p[1], p[2])), x0 = Math.min(...X), x1 = Math.max(...X), pole = x1 - x0 > n / 2, y0 = pole && c[0][1] < 0 ? 0 : Math.max(0, Math.min(...Y) - 1), y1 = pole && c[0][1] > 0 ? n - 1 : Math.min(n - 1, Math.max(...Y) + 1);
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) G[y * n + x].push(t);
     }
+    const seen = new Uint32Array(T.length / 3); let ask = 0;          // (a triangle lies in many cells: tried once a question)
     const at = (x, y, z) => {
+      ask++;
       const X = row(x, z), Y = col(x, y, z), l = Math.hypot(x, y, z) || 1, o = [0, 1, 0, 0, l]; let best = 1e9;
-      for (let r = 0; r < 16 && best > 1e3; r++) for (let j = Math.max(0, Y - r); j <= Math.min(n - 1, Y + r); j++) for (let i = Math.max(0, X - r); i <= Math.min(n - 1, X + r); i++) {
-        if (Math.max(Math.abs(i - X), Math.abs(j - Y)) !== r) continue;
+      for (let r = 0; r < 16 && best > 1e3; r++) for (let j = Math.max(0, Y - r); j <= Math.min(n - 1, Y + r); j++) for (let i = X - r, side = r && Math.abs(j - Y) !== r ? 2 * r : 1; i <= X + r; i += side) {      // (the rim of a square: whole rows above and below, two cells between)
+        if (i < 0 || i >= n) continue;
         for (const t of G[j * n + i]) {
+          if (seen[t / 3] === ask) continue; seen[t / 3] = ask;
           const q = t * 3, a = x * M[q] + y * M[q + 1] + z * M[q + 2], b = x * M[q + 3] + y * M[q + 4] + z * M[q + 5], c = x * M[q + 6] + y * M[q + 7] + z * M[q + 8], w = a + b + c; if (!(w > 1e-6)) continue;
           const past = -Math.min(a, b, c) / w, d = past > 1e-4 ? 1e3 + past * 1e3 : Math.abs(l / w - l); if (d >= best) continue;
           const A = Math.max(0, a), D = Math.max(0, b), C = Math.max(0, c), e = A + D + C; best = d; o[0] = t; o[1] = A / e; o[2] = D / e; o[3] = C / e; o[4] = past > 1e-4 ? 0 : l / w;

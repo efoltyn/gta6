@@ -1750,6 +1750,7 @@
   // which way the blow travelled, so the shards radiate from the strike.
   function burstPane(gp, hit) {
     if (gp.shattered) return;
+    if (!gp._burstQ && CBZ.cityGlassTell) CBZ.cityGlassTell(gp);     // (the others in the room: net/netseen.js)
     // The collision and shards are immediate. Leave optional background
     // character assembly for another tick, as with a driver impact.
     const eye = CBZ.player?.pos;
@@ -1772,7 +1773,7 @@
       const ex = yc * gp.hw + ys * gp.hd + 0.14, ez = ys * gp.hw + yc * gp.hd + 0.14;
       CBZ.bulletHolesClearInBox(gp.x - ex, gp.x + ex, gp.y - gp.hh - 0.14, gp.y + gp.hh + 0.14, gp.z - ez, gp.z + ez);
     }
-    if (CBZ.shopNight) CBZ.shopNight.glass(gp.x, gp.z);     // (a shop that has shut: somebody hears it, or a bell does)
+    if (CBZ.shopNight && !(hit && hit.told)) CBZ.shopNight.glass(gp.x, gp.z);     // (a shop that has shut: somebody hears it, or a bell does)
     if (!gp._cutFacade) openHole(gp, hit);                  // corner & edge glass remnants in the frame, room behind
     else if (CBZ.collapse && CBZ.collapse.paneGone) { CBZ.cityPaneTeeth(gp, hit); CBZ.collapse.paneGone(gp); }   // (a cut building draws its panes itself)
     if (!CBZ.debris) return;
@@ -1914,6 +1915,7 @@
   }
   function dropBursts() { for (let i = burstQi; i < burstQ.length; i++) burstQ[i].gp._burstQ = false; burstQ.length = 0; burstQi = 0; }
   function queueBurst(gp, hit) {
+    if (CBZ.cityGlassTell) CBZ.cityGlassTell(gp);
     gp._burstQ = true; burstQ.push({ gp: gp, hit: hit });
     burstWork.queued++;
     const pend = burstQ.length - burstQi;
@@ -5733,12 +5735,8 @@
   function lazyAttr(Ctor, itemSize, count, get, normalized) {
     const a = new THREE.BufferAttribute(new Ctor(0), itemSize, !!normalized);
     a.count = count;
-    a._cbzLazyAttr = true;
-    a._cbzLazyDone = false;
-    let arr = null;
-    Object.defineProperty(a, "array", { configurable: true, enumerable: true,
-      get: function () { if (!a._cbzLazyDone) { arr = get(); a._cbzLazyDone = true; } return arr; },
-      set: function (v) { arr = v; a._cbzLazyDone = true; } });
+    a.array = null;
+    a._cbzMake = get;
     return a;
   }
   /* A PHONE'S TRIM: the same boxes without the faces nobody sees: the edges of a board under 55 mm (a stick keeps its sides), the top of a ledge over one's head, the back against the wall
@@ -5860,7 +5858,7 @@
     if (CBZ.deviceClass === "phone") {
       const hookGo = function (name, attr) {
         attr.onUpload(function () {
-          if (CBZ.gpuOnlyAttrs && !attr._cbzGO && attr._cbzLazyDone) CBZ.gpuOnlyAttrs(g, [name]);
+          if (CBZ.gpuOnlyAttrs && !attr._cbzGO && !attr._cbzMake) CBZ.gpuOnlyAttrs(g, [name]);
         });
       };
       hookGo("normal", nAttr);
@@ -11907,7 +11905,7 @@
               for (let ui = 0; ui < eagerUpperK.length; ui++) {
                 const k = eagerUpperK[ui];
                 yield;
-                if (!(shop.kind === "bank" && CBZ.bankUpperFloor && CBZ.bankUpperFloor(b, k, shopStoreys))
+                if (!(shop.kind === "bank" && CBZ.bankUpperFloor && (yield* CBZ.bankUpperFloor.steps(b, k, shopStoreys)))
                   && !coherentFloor(b, upperY(b, k), shop.kind, "above"))
                   furnishApartmentFloor(b, upperY(b, k), (lot.i | 0) * 7 + (lot.j | 0) + k);
               }

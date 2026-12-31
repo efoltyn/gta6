@@ -442,7 +442,7 @@
   /* ---- KEPT TRUE ---------------------------------------------------------------- */
   const offices = [];                                     // { b, x, z, grp, tokens, model }
   function slot(rec) { return { rec: rec, f: null, sig: "", owned: false, img: null, had: false, asked: false, again: 0, news: false }; }
-  let clock = 0, tickT = 0, priceT = 0, upT = 0;
+  let clock = 0, tickT = 0, priceT = 0, upT = 0, printing = null;
   /* THE LIST IS LIVE. It is taken again each morning, and at once when the ledger
      is another one or a house in it is gone. Who was bought today says SOLD until
      then; a home that stays in the book keeps its photograph. */
@@ -483,12 +483,13 @@
     const I = CBZ.saleSign.info(S.rec.lot);
     for (const n of ["panel", "rider", "leaf"]) cell(n, function (g, w, h) { CBZ.saleSign.paintPart(g, w, h, n, I); });
   }
-  function refresh() {
+  // (a card at a time: the whole book painted in one step was 64 ms, on the way past the shop)
+  function* refresh() {
     makePrint(); if (!Print.g || !openBook(clock > priceT)) return;
     const P = Print.slots, prices = clock > priceT; if (prices) priceT = clock + 30;
-    see(P.top, prices, paintTop);
-    P.cards.forEach(function (S, i) { see(S, prices, function () { paintCard(i, S); if (i === 4) paintScreen(1, S); }); });
-    if (!Print.mapped) { Print.mapped = true; paintMap(); }
+    yield; see(P.top, prices, paintTop);
+    for (let i = 0; i < P.cards.length; i++) { yield; if (Print.slots !== P) return; see(P.cards[i], prices, function (S) { paintCard(i, S); if (i === 4) paintScreen(1, S); }); }
+    yield; if (!Print.mapped) { Print.mapped = true; paintMap(); }
     // eighteen photographs coming in are a few uploads, not eighteen
     if (Print.dirty && (!Print.due || clock > upT)) { Print.dirty = false; upT = clock + 1.5; Print.tex.needsUpdate = true; }
   }
@@ -504,9 +505,9 @@
         for (const t of o.tokens) {
           _v.set(t.lx, t.y, t.lz).applyMatrix4(o.grp.matrixWorld); t.x = _v.x; t.z = _v.z; t.pos = { x: _v.x, y: _v.y, z: _v.z };
         }
-        if (o.model) { try { o.model(); } catch (e) { console.error("[realtor model]", e); } }
+        if (o.model) CBZ.inPieces(o.model(), { name: "realtor's model of the town", near: true });
       }
-      Print.here = o; wire(); refresh();
+      Print.here = o; wire(); if (!printing || printing.done) printing = CBZ.inPieces(refresh(), { name: "realtor's window" });
     }
   }
   if (CBZ.onUpdate) CBZ.onUpdate(47.1, tick);
@@ -859,7 +860,7 @@
      deep and as tall as it does out there, north to north. The office itself is
      in the agency's green, homes on the market have a red flag. `at`: the
      table's middle in the building's own frame; sx, sz: half the board there. */
-  function townModel(b, grp, at, sx, sz, fy) {
+  function* townModel(b, grp, at, sx, sz, fy) {
     const KIT = CBZ.storeFixtureKit, A = CBZ.city && CBZ.city.arena; if (!KIT || !A) return;
     const k = KIT.create(); k.frame(at.x, fy + MH + 0.008, at.z, 0);
     const cx = (b.ox || 0), cz = (b.oz || 0), S = SCALE, lots = [].concat(A.lots || [], (A.annex && A.annex.lots) || []);
@@ -896,11 +897,12 @@
         k.cyl(m.x, y + h + 0.045, m.z, 0.0014, 0.0014, 0.09, 0x2b2f33, "metal", 0, 0, 0, 5);
         k.box(m.x + 0.014, y + h + 0.08, m.z, 0.028, 0.018, 0.0016, me ? 0xd9b866 : C.red);
       }
+      if (n % 12 === 0) yield;
       // a street tree at the corner of every plot
       const tx = p.x - p.w / 2 + 0.008, tz = p.z + p.d / 2 - 0.008;
       k.cyl(tx, 0.012, tz, 0.0012, 0.0016, 0.014, 0x5a4632, "solid", 0, 0, 0, 4); blob(k, tx, 0.026, tz, 0.009, [0x3f7a45, 0x2f6338, 0x5a8f4a][n % 3], 1.25);
     }
-    if (n) k.build(grp);
+    if (n) yield* k.buildSteps(grp);
   }
 
   // THE MODEL HOUSE on its table: a family house at 1:20 with its plot, what an
@@ -1302,7 +1304,7 @@
       const mu = -g * 4.5, mv = V0 + 4.3, ML = 2.2, MD = 1.4;
       body(mu, mv, fy + 0.08, ML - 0.1, MD - 0.1, 0.78, C.char, fy + 1.56);
       if (k) { at(mu, mv, 0, -1); modelTable(k, sh, fy, ML, MD); for (const x of [-0.6, 0.6]) pendant(k, x, ceil, 0, Math.max(0.3, ceil - fy - 2.35), 0.2); }
-      if (k) model = function (grp) { townModel(b, grp, { x: P.lx(mu, mv), z: P.lz(mu, mv) }, (P.along ? MD : ML) / 2 - 0.055, (P.along ? ML : MD) / 2 - 0.055, fy); };
+      if (k) model = function (grp) { return townModel(b, grp, { x: P.lx(mu, mv), z: P.lz(mu, mv) }, (P.along ? MD : ML) / 2 - 0.055, (P.along ? ML : MD) / 2 - 0.055, fy); };
       // ---- a model house on its own table, between it and the sofa ----
       const hu = -g * 8.35, hv0 = V0 + 4.5;
       if (Ti > 13.6) { body(hu, hv0, fy + 0.66, 1.28, 0.84, 0.06, C.oakD, fy + 1.1); if (k) { at(hu, hv0, 0, -1); modelHouse(k, sh, fy); pendant(k, 0, ceil, 0, Math.max(0.3, ceil - fy - 2.35), 0.2); } }
@@ -1457,7 +1459,7 @@
         body(mu, mv, fy + 0.08, 2.1, 1.3, 0.78, C.char, fy + 1.56);
         if (k) {
           at(mu, mv, 0, -1); modelTable(k, sh, fy, 2.2, 1.4); for (const x of [-0.6, 0.6]) pendant(k, x, ceil, 0, Math.max(0.3, ceil - fy - 2.35), 0.2);
-          model = function (grp) { townModel(b, grp, { x: P.lx(mu, mv), z: P.lz(mu, mv) }, (P.along ? 1.4 : 2.2) / 2 - 0.055, (P.along ? 2.2 : 1.4) / 2 - 0.055, fy); };
+          model = function (grp) { return townModel(b, grp, { x: P.lx(mu, mv), z: P.lz(mu, mv) }, (P.along ? 1.4 : 2.2) / 2 - 0.055, (P.along ? 2.2 : 1.4) / 2 - 0.055, fy); };
         }
       }
       yield;
@@ -1668,12 +1670,12 @@
     if (b.group && b.group.isObject3D) {
       const grp = new THREE.Group();
       grp.name = "realtor-office";
-      if (k) k.build(grp);
-      sh.build(grp);
+      if (k) { yield* k.buildSteps(grp); yield; }
+      sh.build(grp); yield;
       if (grp.children.length) {
         b.group.add(grp);
         if (CBZ.interiorTrackFixture) { try { CBZ.interiorTrackFixture("realtor-office", b, grp); } catch (e) {} }
-        offices.push({ b: b, x: wx, z: wz, grp: grp, tokens: sh.tokens, placed: false, model: model && function () { model(grp); } });
+        offices.push({ b: b, x: wx, z: wz, grp: grp, tokens: sh.tokens, placed: false, model: model && function () { return model(grp); } });
       }
     }
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();

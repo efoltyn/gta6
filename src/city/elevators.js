@@ -2981,8 +2981,8 @@
   function lazyLift(A, px, pz, reach) {
     if (!built) return;
     const ev = A.elevatorLots || [];
-    for (const list of [A.shopLots || [], A.lots || []]) {
-      for (const l of list) {
+    for (let k = 0; k < 2; k++) {
+      const list = k ? A.lots : A.shopLots; if (list) for (const l of list) {
         const b = l && l.building;
         if (!b || !b.group || b.group.parent == null || b.lift || liftTried.has(b.group)) continue;
         if (CBZ.isBuildingDown && CBZ.isBuildingDown(l, b)) continue;

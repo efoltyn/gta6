@@ -193,7 +193,7 @@
     out([c]); c._down = true; const add = [];
     for (const s of [[-L, a], [b, L]]) if (s[1] - s[0] > 0.3) {
       const m = (s[0] + s[1]) / 2, h = (s[1] - s[0]) / 2, x = cx + tx * m, z = cz + tz * m, n = CBZ.orientedCollider ? CBZ.orientedCollider(x, z, along ? h : hw, along ? hd : h, yaw, c.y0, c.y1) : { minX: x - (along ? h : hw), maxX: x + (along ? h : hw), minZ: z - (along ? hd : h), maxZ: z + (along ? hd : h), y0: c.y0, y1: c.y1 };
-      for (const k in c) if (!(k in n) && !/^(_ord|_qSeen|_down|c[xz]|h[wd]|yaw)$/.test(k)) n[k] = c[k]; add.push(n);
+      for (const k in c) if (!(k in n) && !/^(_ord|_g0|_g1|_qSeen|_down|c[xz]|h[wd]|yaw)$/.test(k)) n[k] = c[k]; add.push(n);
     }
     if (add.length) { if (CBZ.colliderAddMany) CBZ.colliderAddMany(add); else { CBZ.colliders.push(...add); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
     if (!G) return;

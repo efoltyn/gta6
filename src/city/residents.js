@@ -62,7 +62,7 @@
   const at0 = function (a, b, c) { return Number.isFinite(a) ? a : Number.isFinite(b) ? b : c; };
   // flats from storey `ground` up: somebody in every one that is laid out, in six of seven where nobody knows how many there are
   function* block(l, ground, town, room) {
-    const b = l.building, x = at0(b.ox, b.x, l.cx), z = at0(b.oz, b.z, l.cz), st = b.storeys | 0 || 1, L = REAL.get(cell(x, z)); if (L) { L.forEach(function (h) { h.town = town; h.pl = null; add(h); }); return; }
+    const b = l.building, x = at0(b.ox, b.x, l.cx), z = at0(b.oz, b.z, l.cz), st = b.storeys | 0 || 1, L = REAL.get(cell(x, z)); if (L) { L.forEach(function (h) { h.town = town; add(h); }); return; }
     const B = shell(l); if (CBZ.cityStairPlan) try { B.stairPlan = CBZ.cityStairPlan(B) || null; } catch (e) { B.stairPlan = null; }
     for (let k = ground; k < st; k++) {
       let P = null; try { P = CBZ.resPlan ? CBZ.resPlan(B, k) : null; } catch (e) { P = null; }
@@ -120,11 +120,11 @@
   // the new list is whole: it takes the place of the old one, with every door that is a real one by now
   function take(t) {
     REAL.forEach(function (L, k) { const a = t.AT.get(k); if (!a || a.every(function (h) { return h.real; })) return; const out = new Set(a); t.HOMES = t.HOMES.filter(function (h) { return !out.has(h); }); a.forEach(function (h) { t.IDS.delete(h.id); }); t.AT.set(k, L.slice()); for (const h of L) { h.town = a[0].town; t.IDS.set(h.id, h); t.HOMES.push(h); } });
-    HOMES = t.HOMES; AT = t.AT; IDS = t.IDS; WORKS = t.WORKS; NEAR.length = 0; hands = staffing(HOMES);
+    HOMES = t.HOMES; AT = t.AT; IDS = t.IDS; WORKS = t.WORKS; NEAR.length = 0; HABITS.fill(null); hands = staffing(HOMES);
   }
   /* Who works in which shop, looked through once: city/homeward.js asks when one comes near it */
   let STAFF = null;
-  function* staffing(L) { const M = new Map(); let k = 0; for (const h of L) { if (h.kind === "metro" || h.kind === "room") continue; for (let i = 0; i < h.n; i++) { const o = habit(h, i).work; if (o && o.k) { const a = M.get(o.k); if (!a) M.set(o.k, [[h, i, o]]); else if (a.length < 4) a.push([h, i, o]); } } if (++k % 40 === 0) yield; } STAFF = M; }
+  function* staffing(L) { const M = new Map(); let k = 0; for (const h of L) { if (h.kind === "metro" || h.kind === "room") continue; for (let i = 0; i < h.n; i++) { const o = busy(h, i) < 0.74 ? workOf(h, i) : null; if (o && o.k) { const a = M.get(o.k); if (!a) M.set(o.k, [[h, i, o]]); else if (a.length < 4) a.push([h, i, o]); } } if (++k % 40 === 0) yield; } STAFF = M; }
   // (behind the loading card, a piece at a time: whoever asks in play finds it whole)
   if (CBZ.beforePlay) CBZ.beforePlay(function* () { start(); let k = 0; while (work) { next(); if (++k % 6 === 0) yield; } while (hands) { if (hands.next().done) hands = null; yield; } });
   function build() { start(); while (work) next(); return HOMES; }
@@ -132,14 +132,15 @@
     if (CBZ.game.mode !== "city") return; if (!work && !hands) { if ((t += dt || 0) > 3) { t = 0; start(); } return; }
     const t0 = performance.now(); do { if (work) next(); else if (hands.next().done) hands = null; } while ((work || hands) && performance.now() - t0 < 1.5);
   }); }
+  const NO_TOWNS = [], lengthOf = function (a) { return Array.isArray(a) ? a.length : 0; };
   function start() {
     const A = CBZ.city && CBZ.city.arena; if (!A) return;
-    const X = A.annex || {}, L = [A.lots, A.homeLots, X.lots, X.homeLots]; let n = 0; for (const a of L) if (Array.isArray(a)) n += a.length;
-    const M = CBZ.metroCities || []; let m = 0; for (const c of M) m += c && c.plan && c.plan.bldgs ? c.plan.bldgs.length : 0;
+    const X = A.annex, len = lengthOf; let n = len(A.lots) + len(A.homeLots); if (X) n += len(X.lots) + len(X.homeLots);
+    const M = CBZ.metroCities || NO_TOWNS; let m = 0; for (let i = 0; i < M.length; i++) { const c = M[i]; m += c && c.plan && c.plan.bldgs ? c.plan.bldgs.length : 0; }
     if (of === A && ln === n && metros === m) return;
-    of = A; ln = n; metros = m; work = { it: write(L, M), T: { HOMES: [], AT: new Map(), IDS: new Map(), WORKS: new Map() } };
+    of = A; ln = n; metros = m; work = { it: write([A.lots, A.homeLots, X && X.lots, X && X.homeLots], M), T: { HOMES: [], AT: new Map(), IDS: new Map(), WORKS: new Map() } };
   }
-  function workAt(town, kind, name, x, z, k) { const W = T.WORKS; let a = W.get(town); if (!a) W.set(town, a = []); a.push({ kind: kind, name: name, x: x, z: z, k: k }); }
+  function workAt(town, kind, name, x, z, k) { const W = T.WORKS; let a = W.get(town); if (!a) W.set(town, a = []); a.push({ kind: kind, name: name, job: TRADE[kind] || "shop assistant", x: x, z: z, k: k }); }
   function* write(L, M) {
     let k = 0; const some = function () { return ++k % 120 === 0; };
     // (every town's lots are in the list from the start, built or not: a town out there has its people before one has been to it)
@@ -188,18 +189,20 @@
        at(h, i)  { in: he is at home, bed: and asleep, eat: and at table, what: "home" "work" "lunch" "out" "way" }
      A day runs from six to six, as the calendar does (core/daynight.js): two in the morning is hour 26 of the day before. */
   const TRADE = { food: "cook", bar: "barkeeper", casino: "dealer", bank: "clerk", clothing: "shop assistant", electronics: "shop assistant", jewelry: "shop assistant", hardware: "shop assistant", pawn: "clerk", guns: "clerk", barber: "barber", pharmacy: "pharmacist", chop: "mechanic", carlot: "car salesman", gas: "fuel hand", hospital: "nurse", gym: "trainer", realtor: "clerk", eyewear: "optician", shoes: "shop assistant", security: "guard", cityhall: "clerk" };
-  const HANDS = ["builder", "driver", "cleaner", "electrician", "mechanic", "teacher", "nurse", "carpenter", "plumber", "clerk"];
-  // (WORKS: town -> the places one can work at)
+  const HANDS = ["builder", "driver", "cleaner", "electrician", "mechanic", "teacher", "nurse", "carpenter", "plumber", "clerk"].map(function (job) { return { name: null, kind: null, job: job, x: null, z: null }; });
+  // (WORKS: town -> the places one can work at. Whoever works in one has the place's own record, and whoever works in none one of HANDS)
   function workOf(h, i) {
-    const L = WORKS.get(h.town) || [], q = H(h.s, i, 0x530); if (!L.length || q > 0.62) return { name: null, kind: null, job: HANDS[Math.floor(H(h.s, i, 0x531) * HANDS.length)], x: null, z: null };
-    const w = L[Math.floor(q / 0.62 * L.length)]; return { name: w.name, kind: w.kind, job: TRADE[w.kind] || "shop assistant", x: w.x, z: w.z, k: w.k };
+    const L = WORKS.get(h.town) || [], q = H(h.s, i, 0x530); if (!L.length || q > 0.62) return HANDS[Math.floor(H(h.s, i, 0x531) * HANDS.length)];
+    return L[Math.floor(q / 0.62 * L.length)];
   }
   // does a road go from there to another town (Port Dawn lies on an island)
   const ROAD = new Map();
   function byRoad(t) { if (!land() || !land().routes || !land().places) return true; let v = ROAD.get(t); if (v != null) return v; const p = land().places.find(function (q) { return q[0] === t; }); v = !p || land().routes.some(function (r) { return p[1] > Math.min(r[0], r[2]) - 60 && p[1] < Math.max(r[0], r[2]) + 60 && p[2] > Math.min(r[1], r[3]) - 60 && p[2] < Math.max(r[1], r[3]) + 60; }); ROAD.set(t, v); return v; }
+  // (worked out when somebody asks, and kept for the last two thousand who were asked about: it comes out the same every time)
+  const HABITS = new Array(2048).fill(null), busy = function (h, i) { return i < 10 ? H(h.s, i * 3 + 1, 0x540) : 1; };
   function habit(h, i) {
-    const P = h.pl || (h.pl = {}); if (P[i]) return P[i];
-    const r = function (k) { return H(h.s, i * 3 + 1, k); }, u = r(0x540), kid = i >= 10, o = { wake: 6 + 2.2 * r(0x541), bed: 21.6 + 3 * r(0x542), a: 0, b: 0, job: null, night: false, u: r(0x543) };
+    const at = (Math.imul(h.s, 7) + i) & 2047, had = HABITS[at]; if (had && had.h === h && had.i === i && had.town === h.town) return had;
+    const r = function (k) { return H(h.s, i * 3 + 1, k); }, u = r(0x540), kid = i >= 10, o = { wake: 6 + 2.2 * r(0x541), bed: 21.6 + 3 * r(0x542), a: 0, b: 0, job: null, night: false, u: r(0x543), h: h, i: i, town: h.town };
     if (kid) { o.wake = 7; o.bed = 20.6 + r(0x542) * 0.8; o.a = 7.8; o.b = 15.1; o.job = "pupil"; }
     else if (u < 0.74) {
       const w = o.work = workOf(h, i), S = w.kind && CBZ.shopHours ? CBZ.shopHours(w.kind, w.name) : null; o.job = w.job; if (w.x == null && byRoad(h.town)) o.by = H(h.s, i, 0x532) < 0.5 ? "car" : "coach";      // (he works in another town: src/frontier/commuters.js)
@@ -208,7 +211,7 @@
       else { o.a = S ? Math.max(6.4, S[0] - 0.3) : 6.6 + 2.6 * r(0x544); o.b = o.a + 8.2 + 1.3 * r(0x545); }
       if (!o.night) o.wake = Math.min(o.wake, o.a - 0.9);
     } else o.job = u < 0.86 ? "retired" : null;
-    if (o.wake < 5.2) o.wake = 5.2; return (P[i] = o);
+    if (o.wake < 5.2) o.wake = 5.2; return (HABITS[at] = o);
   }
   const _at = function (what, inn, bed, eat) { return { in: inn, bed: !!bed, eat: !!eat, what: what }; };
   function at(h, i, hr, d) {

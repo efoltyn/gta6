@@ -542,7 +542,7 @@
            (c === 118 && s.startsWith('{"t":"voice"'));
   };
   // The single player tracer can overtake other reliable messages. Keep
-  // the delayed extra copy for damage. NPC volleys stay on the ordered line.
+  // the delayed extra copy for damage.
   function priority(s, small) {
     if (s.length >= 900 || !/"t":"ev"/.test(s)) return 0;
     if (/"e":"(pvp|hit|shot|blast|boom|drop)"/.test(s)) return 2;
@@ -550,7 +550,11 @@
     // Cannon rounds are already a stream. Race both channels without
     // retransmitting the whole burst a third time.
     if (small && /"e":"airgun"/.test(s)) return 3;
-    return /"e":"shots"/.test(s) && /"flash":1\b/.test(s) ? 1 : 0;
+    if (/"e":"shots"/.test(s) && /"flash":1\b/.test(s)) return 1;
+    // What is seen once and hangs on nothing said before it. One word lost on
+    // the ordered line holds up all behind it, so these get a second copy on
+    // the quick one, 18 ms on: said at once it is lost in the same packet.
+    return small && /"e":"(shots|rag|down|fall|roundEnd|rocket|thrown)"/.test(s) ? 4 : 0;
   }
   // A hit and its tracer are sent on both channels, with a third copy
   // for loss, so repeated JSON keys cost bandwidth three times. Preserve
@@ -762,8 +766,8 @@
             // only for this stack to unwind. Never hold the damage itself.
             pending = s; Promise.resolve().then(flush); return;
           }
-          quick(s);
-          if (action !== 3) retry(s);
+          if (action !== 4) quick(s);
+          if (action < 3 || action === 4 && !(congested && congested())) retry(s);
         }
         firm(s);
       },
@@ -1560,18 +1564,20 @@
     const groups = !guest && c.metadata?.stateGroup === 1;
     // SCTP can report an empty application queue while packets are still
     // waiting in the OS or router. Compare arrival time with the best
-    // transit time on this connection. The two clock origins cancel.
+    // transit time on this connection. The two clock origins cancel. A
+    // long frame at either end holds up some of them, a full line every
+    // one: so by the quickest of the last eight.
     let feedback = false, lastSample = -1, floor = Infinity, asked = -Infinity;
-    let lastStamp = -1, rising = 0, pressure = 0, batchUntil = 0;
+    const recent = []; let lastStamp = -1, pressure = 0, batchUntil = 0;
     function observeWorld(stamp) {
       if (!feedback || stamp <= lastStamp || !G.performance) return;
       const now = performance.now(), elapsed = now - lastSample;
-      if (elapsed > 2500) { floor = Infinity; rising = 0; }
+      if (elapsed > 2500) { floor = Infinity; recent.length = 0; }
       lastSample = now; lastStamp = stamp;
       const lag = now - stamp;
       floor = Math.min(lag, floor + elapsed * 0.002);
-      rising = lag - floor > 28 ? rising + 1 : 0;
-      if (rising >= 2 && now - asked > 700 && q.readyState === "open") {
+      recent.push(lag); if (recent.length > 8) recent.shift();
+      if (recent.length === 8 && Math.min(...recent) - floor > 28 && now - asked > 700 && q.readyState === "open") {
         asked = now;
         try { q.send("slow"); } catch (_) {}
       }
@@ -1825,7 +1831,7 @@
      Only between two who both know this (metadata.seat, welcome.again); otherwise as before. */
   const GONE_MS = 12000;                    // a host not heard of for so long, whom the broker does not know either
   const QUIET = 3000, SEAT_MS = 300000, HOST_MS = 30000, HELD_MAX = 4e6;
-  const PASSING = /"e":"(?:shots|shot|pvp|hit|nhurt|airgun|airtime|rocket|thrown|drop|burst|roundEnd|eye|rag|down|fall|sheet)"/;
+  const PASSING = /"e":"(?:shots|shot|pvp|hit|nhurt|airgun|airhit|airtime|rocket|thrown|drop|burst|roundEnd|eye|rag|down|fall|sheet)"/;
   const passing = function (s) {
     if (s.charCodeAt(0) === 33) return !/"e":"(?:boom|blast)"/.test(s);          // "!": an action, packed or not
     return PASSING.test(s) || /"e":"carReq"/.test(s) && !/"have":1/.test(s);
@@ -2158,7 +2164,9 @@
      before anything arrives — every real event is deferred past that.
      sock.gone, when it goes down by itself:
        "left"   the host closed the room       "lost"    nothing heard of him for half a minute
-       "new"    his page was loaded again      "taken"   (host) another holds the room by now */
+       "new"    his page was loaded again      "taken"   (host) another holds the room by now
+     sock.seat is the key to his place in it. opts.was: the one he had before, which is
+     given up as he comes in, or he would stand there twice. */
   function open(url, opts) {
     opts = opts || {};
     if (/^near:/i.test(url)) return openNear(url, opts);
@@ -2207,6 +2215,9 @@
           try { me.reconnect(); } catch (e) {}
         }, now ? 0 : wait);
       }
+      // A broker that still holds the name for a dead line of his gives it to his token, and
+      // says nothing. Let go of it, it is free, and the next time it answers.
+      if (back) setTimeout(function () { if (peer === me && !opened && sock.readyState === 0) { peer = null; drop(me); setTimeout(function () { if (!peer && sock.readyState === 0) startHost(Peer, 0); }, 300); } }, 6000);
       me.on("open", function () {
         wait = 250;
         if (opened) return;                            // (the broker is back: the room was never gone)
@@ -2227,7 +2238,8 @@
         c.on("open", function () {
           if (!relay || port) return;
           const m = c.metadata || {}, key = typeof m.seat === "string" && m.seat.length < 65 ? m.seat : "";
-          const known = key && seats.get(key);
+          const known = key && seats.get(key), was = !known && typeof m.was === "string" && seats.get(m.was);
+          if (was) was.end("left");
           if (known) { port = known; port.use(c, true); }
           else if (key && m.again) {
             try { c.send("$new"); } catch (e) {}
@@ -2271,7 +2283,7 @@
     function startGuest(Peer) {
       if (!code) { sock._fail("That's not a room code. It should be four letters and numbers."); return; }
       sock.code = code;
-      const key = newCode() + newCode() + newCode() + newCode() + newCode() + newCode();
+      const key = sock.seat = newCode() + newCode() + newCode() + newCode() + newCode() + newCode();
       let line = null, next = 0, wait = 600;
       const port = takeSeat(function (s) { sock._in(s); }, true, sock._inObj, null, function (why) { sock.gone = why; finish(); });
       function finish() {
@@ -2302,7 +2314,7 @@
         if (!first || back) limit = setTimeout(function () { fail("No room answered on code " + code + "."); }, 8000);
         p.on("open", function () {
           if (up || line !== it) return;
-          const c = p.connect("cbz-" + code, { reliable: true, metadata: { code: code, seat: key, again: first ? undefined : 1, worldBytes: worldDecoder ? 1 : 0, worldRows: 1, worldFine: 1, rowHistory: 1, stateHistory: 1, metaSeed: 1, metaBytes: worldDecoder ? 1 : 0, stateBytes: 1, eventBytes: 1, duelBytes: 1, rideBytes: 1, stateGroup: 1 } });
+          const c = p.connect("cbz-" + code, { reliable: true, metadata: { code: code, seat: key, again: first ? undefined : 1, was: first && opts.was || undefined, worldBytes: worldDecoder ? 1 : 0, worldRows: 1, worldFine: 1, rowHistory: 1, stateHistory: 1, metaSeed: 1, metaBytes: worldDecoder ? 1 : 0, stateBytes: 1, eventBytes: 1, duelBytes: 1, rideBytes: 1, stateGroup: 1 } });
           c.on("open", function () {
             if (up || line !== it) return;
             up = true; line = null; clearTimeout(limit);
@@ -2314,7 +2326,7 @@
             }
             done();
             port.use(c); follow(c, function () { return port; });
-            sock._lines = port; sock.silent = port.silent;
+            sock._lines = port; sock.silent = port.silent; sock.lose = function () { port.end("lost"); };
             sock.send = port.send;
             if (G.RTCPeerConnection && c.peerConnection && c.peerConnection.getConfiguration) try {
               const cfg = c.peerConnection.getConfiguration();

@@ -334,7 +334,7 @@
     open_ = false;
     if (panel) panel.style.display = "none";
     CBZ.settingsOpen = false;
-    if (CBZ.requestLock && g.state === "playing") CBZ.requestLock();
+    if (CBZ.requestLock && g.state === "playing" && !CBZ.pauseUp) CBZ.requestLock();
   }
   CBZ.openSettings = open;
   CBZ.closeSettings = close;

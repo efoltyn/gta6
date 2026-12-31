@@ -620,8 +620,8 @@
     // the stash and dropped you on the pause card.
     // CBZ.presBookOpen (city/president_book.js): reading the briefing book
     // lets the mouse go so it can point at the page; the world keeps running.
-    if (!cam.locked && CBZ.game.state === "playing" && !(CBZ.surv && CBZ.surv.spectating) && !(CBZ.fullMap && CBZ.fullMap.active) && !CBZ.cityMenuOpen && !CBZ.invOpen && !CBZ.settingsOpen && !CBZ.presBookOpen && !CBZ.presFolderOpen && !(CBZ.cityCam && CBZ.cityCam.death) && !CBZ.game.busted && !(CBZ.game.mode === "city" && CBZ.player && CBZ.player.dead)) CBZ.setState("paused");
-    else if (cam.locked && CBZ.game.state === "paused") CBZ.setState("playing");
+    if (!cam.locked && CBZ.game.state === "playing" && !CBZ.pauseUp && !(CBZ.surv && CBZ.surv.spectating) && !(CBZ.fullMap && CBZ.fullMap.active) && !CBZ.cityMenuOpen && !CBZ.invOpen && !CBZ.settingsOpen && !CBZ.presBookOpen && !CBZ.presFolderOpen && !(CBZ.cityCam && CBZ.cityCam.death) && !CBZ.game.busted && !(CBZ.game.mode === "city" && CBZ.player && CBZ.player.dead)) CBZ.setState("paused");
+    else if (cam.locked && CBZ.pauseUp) CBZ.setState("playing");
   });
   document.addEventListener("mousemove", (e) => {
     if (!cam.locked) return;

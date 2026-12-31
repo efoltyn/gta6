@@ -61,8 +61,11 @@
   CBZ.farcullEvictStats = _evStats;
   function compactNotUp(o) {
     if (!CBZ.isMobileDevice || !CBZ.geoReuploadable || !CBZ.geoCompactOwned) return;
-    let did = false;
-    o.traverse(function (c) {
+    did = false; o.traverse(compactOne);
+    if (did) compacted.add(o);
+  }
+  let did = false;
+  function compactOne(c) {
       if (!c.isMesh || c.isInstancedMesh) return;
       const g = c.geometry;
       if (!g || !g._evictable || !g.attributes || !g.attributes.position || g.attributes.position._cbzUploaded || g._cbzNoDraw) return;
@@ -71,8 +74,6 @@
         _evStats.compacted++;
         did = true;
       }
-    });
-    if (did) compacted.add(o);
   }
   function expandUnder(o) {
     if (!CBZ.geoExpandAll) return;

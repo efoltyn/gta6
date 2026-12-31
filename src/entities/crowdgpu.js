@@ -288,14 +288,25 @@
   function walkOf(id, like) {
     const lk = LOOKS[id] || LOOKS[0]; if (!lk) return null;
     if (!like) like = lk.like || (lk.like = greyed(lk.hair) || DEAL[lk.body][((Math.imul(lk.shirt ^ lk.hair, 2654435761) ^ Math.imul(lk.pants ^ lk.skin ^ lk.shoes, 1597334677)) >>> 9) % 10]);
-    if (!WALKS.length) {
-      if (!BAKE) bake();
+    if (!WALKS.length || !WALKS.read) {
+      const read = !!BAKE || !bakeSoon() && !!bake(); if (!read && WALKS.length) return walkIn(lk, like);
+      WALKS.read = read;
       for (let b = 0; b < BODIES.length; b++) {
         const of = WALKS[b] = Object.create(null);
         for (let i = 0; i < CLIPS.length; i++) { const c = CLIPS[i], l = c.id === "walk" ? "easy" : !c.overlay && c.like && c.like[b]; if (l) of[l] = { index: c.index, radPerM: c.rpm[b] || 4.4, like: l }; }
       }
     }
-    const of = WALKS[lk.body]; return of[like] || of[(NEAREST[like] || NEAREST.amble)[lk.body]] || of.easy;
+    return walkIn(lk, like);
+  }
+  function walkIn(lk, like) { const of = WALKS[lk.body]; return of[like] || of[(NEAREST[like] || NEAREST.amble)[lk.body]] || of.easy; }
+  /* IN PLAY THE BAKE IS NOT WAITED FOR. The first marcher who asked how he walks had two bodies and sixty clips recorded in that
+     step (a second and more on a phone). True: it is being made a piece at a time; till then a stride is 4.4 rad to the metre. */
+  let bakeJ = null;
+  function bakeSoon() {
+    if (BAKE || !bake.steps || !CBZ.inPieces || CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing" || CBZ.game.mode !== "city") return false;
+    if (bakeJ && bakeJ.done) return false;                     // (it failed: whoever asks hears why)
+    if (!bakeJ) bakeJ = CBZ.inPieces(bake.steps(), { name: "how a crowd walks", near: true });
+    return true;
   }
 
   // ---------------------------------------------------------------- the bake (pure: runs headless)
@@ -715,13 +726,14 @@
       }
       (C.gripAt || (C.gripAt = []))[b] = rec;
     }
+    const due = CBZ.pacer ? CBZ.pacer(3) : function () { return false; };
     for (let b = 0; b < rigs.length; b++) {
       const R = rigs[b], ch = R.ch;
       // Opt into gait.js's virtual treadmill: bake() runs lazily inside live
       // Gang City gameplay where gait.js blocks treadmill mode on live city rigs.
       ch.gaitDir = { x: 0, z: 1 };
       for (let c = 0; c < CLIPS.length; c++) {
-        yield;
+        yield; due(true);
         const C = CLIPS[c], row0 = b * ROWS + C.row0;
         // Only the unrecorded second for settling a stationary pose can
         // use larger steps. Gait uses planted feet and a 60 Hz phase probe.
@@ -730,8 +742,8 @@
         if (C.make) {
           ch.pose = null; ch.sitting = false; ch.seatRef = null; ch.soldier = null; ch.crouch = false; ch.pronePose = false; ch.phase = 0;
           if (CBZ.gait && CBZ.gait.reset) CBZ.gait.reset(ch);
-          for (let w = 0; w < settle; w++) CBZ.animChar(ch, 0, dt0);
-          try { for (let k = 0; k < C.n; k++) { C.make(ch, C.once ? k / (C.n - 1) : k / C.n); record(R, row0 + k, null); } }
+          for (let w = 0; w < settle; w++) { CBZ.animChar(ch, 0, dt0); if (due()) { yield; due(true); } }
+          try { for (let k = 0; k < C.n; k++) { if (due()) { yield; due(true); } C.make(ch, C.once ? k / (C.n - 1) : k / C.n); record(R, row0 + k, null); } }
           catch (e) { BAKE_WHY = "clip " + C.id + ": " + (e && e.message); }
           ch.fall = null; ch.soldier = null; ch.pose = null; ch.crouch = false; ch.pronePose = false;
           ch.group.position.set(0, 0, 0); ch.group.rotation.set(0, 0, 0);
@@ -752,6 +764,7 @@
           CBZ.animChar(ch, speed, dt0);
           if (C.overlay) snapPose(ch, C.overlay, ch._pubT + dt0, speed);
           if (C.sit && C.pose) snapPose(ch, C.pose, ch._pubT + dt0, 0);
+          if (due()) { yield; due(true); }
         }
         if (C.gait) {
           // one frame = exactly 1/n of a stride cycle
@@ -762,7 +775,7 @@
           C.period = dtF * C.n;
           C.radPerM = C.rpm[b] = TAU / (C.period * speed);
           ch.phase = 0;
-          for (let w = 0; w < C.n; w++) { CBZ.animChar(ch, speed, dtF); if (C.overlay) snapPose(ch, C.overlay, ch._pubT + dtF, speed); }   // re-settle at the bake step
+          for (let w = 0; w < C.n; w++) { CBZ.animChar(ch, speed, dtF); if (C.overlay) snapPose(ch, C.overlay, ch._pubT + dtF, speed); if (due()) { yield; due(true); } }   // re-settle at the bake step
           // start the record where the phase wraps (within half a frame of 0
           // mod 2pi): frame k <-> rig phase phase0 + 2pi*k/n
           const half = (TAU / C.n) * 0.5;
@@ -771,6 +784,7 @@
             if (ph < half || ph > TAU - half) break;
             CBZ.animChar(ch, speed, dtF);
             if (C.overlay) snapPose(ch, C.overlay, ch._pubT + dtF, speed);
+            if (due()) { yield; due(true); }
           }
           const ph0 = ((ch.phase % TAU) + TAU) % TAU;
           C.phase0 = ph0 > Math.PI ? ph0 - TAU : ph0;
@@ -779,15 +793,17 @@
             if (k === 0) recordGrip(C, ch, b);
             record(R, row0 + k, C.prone ? PRONE : null);
             CBZ.animChar(ch, speed, dtF);
+            if (due()) { yield; due(true); }
           }
         } else {
           const dtF = C.period / C.n;
-          for (let w = 0; w < C.n; w++) { CBZ.animChar(ch, 0, dtF); if (C.sit && C.pose) snapPose(ch, C.pose, w * dtF, 0); }
+          for (let w = 0; w < C.n; w++) { CBZ.animChar(ch, 0, dtF); if (C.sit && C.pose) snapPose(ch, C.pose, w * dtF, 0); if (due()) { yield; due(true); } }
           for (let k = 0; k < C.n; k++) {
             if (C.pose) snapPose(ch, C.pose, k * dtF, 0);
             if (k === 0) recordGrip(C, ch, b);
             record(R, row0 + k, C.down ? DOWN : null);
             CBZ.animChar(ch, 0, dtF);
+            if (due()) { yield; due(true); }
           }
         }
       }
@@ -1439,7 +1455,7 @@
       if (c.gait && !c.radPerM && !BAKE) bake();
       return { id: c.id, index: c.index, n: c.n, period: c.period, radPerM: c.radPerM, rpm: c.rpm, phase0: c.phase0, speed: c.speed || 0, grip: c.gripAt || null, once: !!c.once };
     },
-    look: look, walkOf: walkOf, greyed: greyed,
+    bakeSoon: bakeSoon, look: look, walkOf: walkOf, greyed: greyed,
     lookOf: lookOf,
     layer: layer,
     rigOpts: rigOpts,

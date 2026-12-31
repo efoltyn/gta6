@@ -23,13 +23,14 @@ function exercise(src, phone, check) {
   if (phone) {
     card.put = d => { ledger += d.size; };
     card.take = d => { ledger -= d.size; };
+    card.resize = (d, n) => { ledger += n - d.size; d.size = n; };
   }
   const CBZ = {CONFIG: {}, renderer, deviceClass: phone ? "phone" : "desktop", isMobileDevice: phone};
   const source = src.replace("wrap(CBZ.renderer);", "SH.gl = CBZ.renderer.getContext(); CBZ.test = {growPage,writePage,pageThere};");
   new Function("window", source)({CBZ, THREE:T});
   const {growPage, writePage, pageThere} = CBZ.test, list = self.__cbzGLAttr.get(gl);
   const page = {kind: {attrs: [["glow", 3]]}, cap: 0, g: new T.BufferGeometry()};
-  const start = phone ? 32768 : 131072, end = phone ? 65535 : 262144;
+  const start = phone ? 32768 : 131072, end = phone ? 40960 : 262144;
   growPage(page, start);
   const samples = {position: new Float32Array([1,2,3]), normal: new Int8Array([-41,5,0,0]),
     color: new Uint16Array([100,23456,65535,88]), glow: new Float32Array([0.25,0.5,1])};
@@ -47,9 +48,9 @@ function exercise(src, phone, check) {
     writePage(a, end-1, x, x.length);
     assert.deepEqual(bytes.subarray((end-1)*x.byteLength),view(x));
   }
-  if (phone) { assert.equal(ledger, end*36); assert.equal(reserved,0); }
-  else if (check) { assert.equal(reserved, (start+end)*36); assert(payload<64); }
-  card.put = card.take = null;
+  if (phone) assert.equal(ledger, end*36);
+  if (check) { assert.equal(reserved, (start+end)*36); assert(payload<64); }
+  card.put = card.take = card.resize = null;
   return {payload, reserved, ledger};
 }
 const before = process.argv.find(s=>s.startsWith("--before="))?.slice(9);

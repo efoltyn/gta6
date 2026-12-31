@@ -198,23 +198,24 @@ const PATCHES = [
   // (instanceof too). And ten fields that nearly every mesh has at the same value stand once, on the
   // class; whoever sets one has his own. The list of changed ranges is made with the first range.
   ...[["Object3D", "isObject3D: { value: true, writable: true }, matrixWorldAutoUpdate: { value: true, writable: true }, customDepthMaterial: { value: undefined, writable: true }, customDistanceMaterial: { value: undefined, writable: true }, static: { value: false, writable: true }, pivot: { value: null, writable: true }"],
-    ["BufferAttribute", "isBufferAttribute: { value: true, writable: true }, updateRanges: { value: Object.freeze( [] ), writable: true }"],
+    ["BufferAttribute", "isBufferAttribute: { value: true, writable: true }, updateRanges: { value: Object.freeze( [] ), writable: true }, _cbzMake: { value: undefined, writable: true }, array: { configurable: true, enumerable: true, get() { return this._cbzMake === undefined ? this._cbzArr : ( this.array = this._cbzMake() ); }, set( v ) { if ( this._cbzMake !== undefined ) this._cbzMake = this._cbzDelta = undefined; this._cbzArr = v; } }"],
     ["BufferGeometry", ""]].map(([c, own]) => ["build/three.core.js",
     `class ${c} extends EventDispatcher {\n`,
     `class ${c} { // CBZ: its own maker, EventDispatcher's line\n\n\tstatic {\n\n\t\tObject.setPrototypeOf( this.prototype, EventDispatcher.prototype );\n\t\tObject.defineProperties( this.prototype, { ${own} } );\n\n\t}\n`, 1, c + ": makes itself"]),
   ["build/three.core.js", { of: "class Object3D {", text: "\t\tsuper();\n" }, "", 1, "Object3D: no parent to call"],
   ["build/three.core.js", { of: "class BufferGeometry {", text: "\t\tsuper();\n" }, "", 1, "BufferGeometry: no parent to call"],
   ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tsuper();\n" }, "", 1, "BufferAttribute: no parent to call"],
-  // Pick the shared mobile accessor before the first assignment. Converting
-  // an existing data field to an accessor later creates a dictionary per
-  // attribute in V8. Empty and deferred attributes use their own accessors.
-  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.array = array;\n" },
-    "\t\tif ( BufferAttribute.cbzDoor !== undefined && array !== undefined && array.byteLength > 0 ) {\n\t\t\tObject.defineProperty( this, 'array', BufferAttribute.cbzDoor );\n\t\t\tthis._cbzArr = array;\n\t\t} else {\n\t\t\tthis.array = array;\n\t\t\tthis._cbzArr = undefined;\n\t\t}\n", 1, "BufferAttribute: stable array access"],
+  // `array` is one accessor, on the class, over the field _cbzArr. core/batch.js puts its own door there
+  // (packed, or on the card alone). _cbzMake: the array is made at its first read. An accessor on every
+  // attribute was a cell of its own for each of them.
+  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.array = array;\n" }, "\t\tthis._cbzArr = array;\n", 1, "BufferAttribute: array is on the class"],
   // (core/heldpack.js: every array of corners is known to it from its birth, wherever it hangs)
   ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.count = array !== undefined ? array.length / itemSize : 0;\n" }, "\t\tthis.count = array !== undefined ? array.length / itemSize : 0;\n\t\tif ( BufferAttribute.cbzBorn !== undefined && array !== undefined && array.byteLength > 2047 ) BufferAttribute.cbzBorn( this );\n", 1, "BufferAttribute: a register of the large ones"],
   ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.updateRanges = [];\n" }, "", 1, "BufferAttribute: the list of ranges is made with the first"],
-  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.updateRanges.push( { start, count } );\n" }, "\t\tif ( Object.isFrozen( this.updateRanges ) ) this.updateRanges = [];\n\t\tthis.updateRanges.push( { start, count } );\n", 1, "BufferAttribute: the list of ranges is made with the first"],
-  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.updateRanges.length = 0;\n" }, "\t\tif ( this.updateRanges.length > 0 ) this.updateRanges.length = 0;\n", 1, "BufferAttribute: the list of ranges is made with the first"],
+  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.updateRanges.push( { start, count } );\n" }, "\t\tif ( Object.isFrozen( this.updateRanges ) ) this.updateRanges = [];\n\t\tconst list = this.updateRanges, one = list.length === 0 ? this._cbzRange : undefined;\n\t\tif ( one !== undefined ) { one.start = start; one.count = count; list.push( one ); }\n\t\telse list.push( { start, count } );\n", 1, "BufferAttribute: the list of ranges is made with the first, and its first range is used again"],
+  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.updateRanges.length = 0;\n" }, "\t\tif ( this.updateRanges.length > 0 ) { this._cbzRange = this.updateRanges[ 0 ]; this.updateRanges.length = 0; }\n", 1, "BufferAttribute: the list of ranges is made with the first, and its first range is used again"],
+  ["build/three.module.js", "\t\t\tupdateRanges.sort( ( a, b ) => a.start - b.start );\n", "\t\t\tif ( updateRanges.length > 1 ) updateRanges.sort( _cbzByStart );\n", 2, "one range needs no sorting"],
+  ["build/three.module.js", "function WebGLProperties() {", "const _cbzByStart = ( a, b ) => a.start - b.start;\n\nfunction WebGLProperties() {", 1, "one range needs no sorting"],
   ["build/three.core.js", { of: "class Mesh extends", text: "\t\tthis.isMesh = true;\n" }, "", 1, "Mesh: once, on the class"],
   ["build/three.core.js", { of: "class Mesh extends", text: "\n\t\tthis.morphTargetDictionary = undefined;\n" }, "\n", 1, "Mesh: once, on the class"],
   ["build/three.core.js", { of: "class Mesh extends", text: "\t\t\tthis.morphTargetDictionary = undefined;\n" }, "\t\t\tif ( this.morphTargetDictionary !== undefined ) this.morphTargetDictionary = undefined;\n", 1, "Mesh: a copy keeps the class's"],
@@ -569,7 +570,7 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
     "\t\tgetWireframeAttribute: getWireframeAttribute,\n\n\t\tforget: destroyGeometry,\n\n\t\tdispose: dispose", 1, "card: forget a shape"],
   ["build/three.module.js",
     "\t\t\tobjects = new WebGLObjects( _gl, geometries, attributes, bindingStates, info );",
-    "\t\t\tobjects = new WebGLObjects( _gl, geometries, attributes, bindingStates, info );\n\t\t\tattributes.cbz.forget = geometries.forget; attributes.cbz.loose = bindingStates.releaseStatesOfObject; attributes.cbz.remove = attributes.remove;", 1, "card: the hands"],
+    "\t\t\tobjects = new WebGLObjects( _gl, geometries, attributes, bindingStates, info );\n\t\t\tattributes.cbz.forget = ( geometry ) => { geometries.forget( geometry ); morphtargets.forget( geometry ); }; attributes.cbz.rest = ( shape, picture ) => { for ( const g of geometries.all() ) if ( shape( g ) ) attributes.cbz.forget( g ); textures.rest( picture ); }; attributes.cbz.loose = bindingStates.releaseStatesOfObject; attributes.cbz.remove = attributes.remove;", 1, "card: the hands"],
   // (_cbzNoDraw / _cbzFar / __cbzPack applied inside projectObject patch above)
   // ...and in the SHADOW pass, which walks the scene itself and never goes
   // through projectObject. A packed geometry (its arrays put away by the
@@ -860,6 +861,34 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
   ["build/three.module.js",
     "\t\t\trenderItem.material = material;\n\t\t\trenderItem.materialVariant = materialVariant( object );\n",
     "\t\t\trenderItem.material = material;\n\t\t\trenderItem.programId = _pId;\n\t\t\trenderItem.materialId = material.id;\n\t\t\trenderItem.materialVariant = materialVariant( object );\n", 1, "getNextRenderItem(reuse): store programId + materialId"],
+  ["build/three.module.js", "\t\trenderItemsIndex = 0;\n\n\t\topaque.length = 0;\n\t\ttransmissive.length = 0;\n\t\ttransparent.length = 0;\n",
+    "\t\trenderItemsIndex = 0;\n\t\topaques = transmissives = transparents = 0;\n", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "\tconst renderItems = [];\n\tlet renderItemsIndex = 0;\n\n\tconst opaque = [];",
+    "\tconst renderItems = [];\n\tlet renderItemsIndex = 0, opaques = 0, transmissives = 0, transparents = 0;\n\n\tconst opaque = [];", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "\t\t\topaque.push( renderItem );\n",
+    "\t\t\topaque[ opaques ++ ] = renderItem;\n", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "\t\t\topaque.unshift( renderItem );\n",
+    "\t\t\tfor ( let i = opaques ++; i > 0; i -- ) opaque[ i ] = opaque[ i - 1 ];\n\t\t\topaque[ 0 ] = renderItem;\n", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "\t\tif ( opaque.length > 1 ) opaque.sort( customOpaqueSort || painterSortStable );\n",
+    "\t\t_cbzSort( opaque, customOpaqueSort || painterSortStable );\n", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "\t\t\ttransmissive.push( renderItem );\n",
+    "\t\t\ttransmissive[ transmissives ++ ] = renderItem;\n", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "\t\t\ttransmissive.unshift( renderItem );\n",
+    "\t\t\tfor ( let i = transmissives ++; i > 0; i -- ) transmissive[ i ] = transmissive[ i - 1 ];\n\t\t\ttransmissive[ 0 ] = renderItem;\n", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "\t\tif ( transmissive.length > 1 ) transmissive.sort( customTransparentSort || reversePainterSortStable );\n",
+    "\t\t_cbzSort( transmissive, customTransparentSort || reversePainterSortStable );\n", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "\t\t\ttransparent.push( renderItem );\n",
+    "\t\t\ttransparent[ transparents ++ ] = renderItem;\n", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "\t\t\ttransparent.unshift( renderItem );\n",
+    "\t\t\tfor ( let i = transparents ++; i > 0; i -- ) transparent[ i ] = transparent[ i - 1 ];\n\t\t\ttransparent[ 0 ] = renderItem;\n", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "\t\tif ( transparent.length > 1 ) transparent.sort( customTransparentSort || reversePainterSortStable );\n",
+    "\t\t_cbzSort( transparent, customTransparentSort || reversePainterSortStable );\n", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "\t\t// Clear references from inactive renderItems in the list\n",
+    "\t\topaque.length = opaques; transmissive.length = transmissives; transparent.length = transparents;\n\n\t\t// Clear references from inactive renderItems in the list\n", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "function WebGLRenderList() {\n",
+    "// Array.sort's order (equal ones stay as they stood), with no new array:\n// Safari's own makes two or three copies of the list each time.\nlet _cbzHalf = [];\nfunction _cbzSort( list, before, n = list.length ) {\n\n\tfor ( let from = 0; from < n; from += 8 ) {\n\n\t\tconst to = Math.min( from + 8, n );\n\t\tfor ( let i = from + 1; i < to; i ++ ) {\n\n\t\t\tconst one = list[ i ];\n\t\t\tlet k = i - 1;\n\t\t\tfor ( ; k >= from && before( list[ k ], one ) > 0; k -- ) list[ k + 1 ] = list[ k ];\n\t\t\tlist[ k + 1 ] = one;\n\n\t\t}\n\n\t}\n\n\tfor ( let run = 8; run < n; run *= 2 ) {\n\n\t\tfor ( let from = 0; from + run < n; from += run * 2 ) {\n\n\t\t\tconst mid = from + run, to = Math.min( mid + run, n );\n\t\t\tif ( before( list[ mid - 1 ], list[ mid ] ) <= 0 ) continue;\n\t\t\tfor ( let i = 0; i < run; i ++ ) _cbzHalf[ i ] = list[ from + i ];\n\t\t\tlet a = 0, b = mid, k = from;\n\t\t\twhile ( a < run && b < to ) list[ k ++ ] = before( _cbzHalf[ a ], list[ b ] ) <= 0 ? _cbzHalf[ a ++ ] : list[ b ++ ];\n\t\t\twhile ( a < run ) list[ k ++ ] = _cbzHalf[ a ++ ];\n\n\t\t}\n\n\t}\n\n\treturn list;\n\n}\n\nfunction WebGLRenderList() {\n", 1, "the draw lists keep their room and are sorted without a copy"],
+  ["build/three.module.js", "export { ACESFilmicToneMapping,",
+    "export { _cbzSort as sortInPlace, ACESFilmicToneMapping,", 1, "sortInPlace for the game's own lists"],
   // ---- ROUND 11: DUMMY LIGHT CONSTANT VIEW POS ----
   ["build/three.module.js",
     "\t\t\t} else if ( light.isSpotLight ) {\n\n\t\t\t\tconst uniforms = state.spot[ spotLength ];\n\n\t\t\t\tuniforms.position.setFromMatrixPosition( light.matrixWorld );\n\t\t\t\tuniforms.position.applyMatrix4( viewMatrix );\n\n\t\t\t\tuniforms.direction.setFromMatrixPosition( light.matrixWorld );\n\t\t\t\tvector3.setFromMatrixPosition( light.target.matrixWorld );\n\t\t\t\tuniforms.direction.sub( vector3 );\n\t\t\t\tuniforms.direction.transformDirection( viewMatrix );\n\n\t\t\t\tspotLength ++;\n",
@@ -949,6 +978,49 @@ function WebGLGeometries( gl, attributes, info, bindingStates ) {`, 1, "scope GL
     return ["build/three.module.js", "function " + name + "( event ) {",
       "const " + name + " = _cbzScopedDispose( " + gl + ", _" + name + " );\n\tfunction _" + name + "( event ) {", 1, "scope " + name];
   }),
+  // ---- THREE SMALL NUMBERS TAKE THE ROOM OF FOUR ON THE CARD ------------------
+  // A normal or a colour of three bytes (or three half words) lies at a step Metal does not take: its steps are
+  // whole words. ANGLE, which is WebGL on every Apple device, then keeps ANOTHER buffer beside the one it was sent,
+  // four numbers a corner, and fills it on the card again whenever the first is written (VertexArrayMtl.mm,
+  // kVertexAttribBufferStrideAlignment). So these buffers lay there twice, 7 MB of a street too much. They are sent
+  // four a corner now, the fourth a nought nobody reads (the pointer still says three), and there is one of each.
+  // Positions of three half words are left as they are: core/batch.js cuts pieces out of them where they lie.
+  // `wide` in three's own record of a buffer says so to whoever reads one back (core/batch.js tight).
+  ["build/three.module.js",
+    "function WebGLAttributes( gl ) {\n",
+    "const _cbzWideRoom = new ArrayBuffer( 131072 );\nfunction _cbzIsWide( attribute, array ) { return attribute.itemSize === 3 && ! attribute._cbzRoom && array.length % 3 === 0 && ( array instanceof Int8Array || array instanceof Uint8Array || array instanceof Uint8ClampedArray || array instanceof Uint16Array ); }\nfunction _cbzSendWide( gl, target, array, from, count ) { // corners\n\n\tconst B = array.BYTES_PER_ELEMENT, S = new array.constructor( _cbzWideRoom ), room = S.length >> 2;\n\tfor ( let a = from, end = from + count; a < end; a += room ) {\n\n\t\tconst n = Math.min( room, end - a );\n\t\tfor ( let i = 0, s = a * 3, d = 0; i < n; i ++, s += 3, d += 4 ) { S[ d ] = array[ s ]; S[ d + 1 ] = array[ s + 1 ]; S[ d + 2 ] = array[ s + 2 ]; S[ d + 3 ] = 0; }\n\t\tgl.bufferSubData( target, a * 4 * B, S, 0, n * 4 );\n\n\t}\n\n}\nfunction WebGLAttributes( gl ) {\n", 1, "three small numbers: sent as four"],
+  ["build/three.module.js",
+    "\t\tgl.bufferData( bufferType, array, usage );\n",
+    "\t\tconst wide = _cbzIsWide( attribute, array ) ? 4 : 0;\n\t\tif ( wide !== 0 ) { gl.bufferData( bufferType, size / 3 * 4, usage ); _cbzSendWide( gl, bufferType, array, 0, array.length / 3 ); } else gl.bufferData( bufferType, array, usage );\n", 1, "three small numbers: a new buffer"],
+  ["build/three.module.js",
+    "\t\t\tversion: attribute.version,\n\t\t\tsize: size\n",
+    "\t\t\tversion: attribute.version,\n\t\t\twide: wide,\n\t\t\tsize: size\n", 1, "three small numbers: said in the record"],
+  ["build/three.module.js",
+    "\t\t\t// Not using update ranges\n\t\t\tgl.bufferSubData( bufferType, 0, array );\n",
+    "\t\t\t// Not using update ranges\n\t\t\tif ( _cbzIsWide( attribute, array ) ) _cbzSendWide( gl, bufferType, array, 0, array.length / 3 ); else gl.bufferSubData( bufferType, 0, array );\n", 1, "three small numbers: written again"],
+  ["build/three.module.js",
+    "\t\t\t\tgl.bufferSubData( bufferType, range.start * array.BYTES_PER_ELEMENT,\n\t\t\t\t\tarray, range.start, range.count );\n",
+    "\t\t\t\tif ( _cbzIsWide( attribute, array ) ) { const c = Math.floor( range.start / 3 ); _cbzSendWide( gl, bufferType, array, c, Math.min( array.length / 3, Math.ceil( ( range.start + range.count ) / 3 ) ) - c ); } else gl.bufferSubData( bufferType, range.start * array.BYTES_PER_ELEMENT,\n\t\t\t\t\tarray, range.start, range.count );\n", 1, "three small numbers: a piece written again"],
+  ["build/three.module.js",
+    "\t\t\t\t\t\t\t\tsize * bytesPerElement,\n",
+    "\t\t\t\t\t\t\t\t( attribute.wide || size ) * bytesPerElement,\n", 1, "three small numbers: the step"],
+  // ---- A SHAPE THAT IS FORGOTTEN TAKES ITS FACES WITH IT -----------------------
+  // K.forget( geometry ) takes the buffers of a shape nobody sees off this card (core/heldpack.js retire). The picture of
+  // its morph targets, eight faces of a head and larger than the head itself, stayed until the shape was disposed of.
+  // K.rest( shape, picture ) takes everything the two say yes to off THIS renderer's card, and no other's, with its
+  // programs left as they are: a photographer who has nobody before him (CBZ.boothRests, core/heldpack.js).
+  ["build/three.module.js",
+    "\t\t\tgeometry.addEventListener( 'dispose', disposeTexture );\n",
+    "\t\t\tgeometry.addEventListener( 'dispose', disposeTexture );\n\t\t\tentry.gone = disposeTexture;\n", 1, "morph targets: how it goes"],
+  ["build/three.module.js",
+    "\t\tprogram.getUniforms().setValue( gl, 'morphTargetsTextureSize', entry.size );\n\n\t}\n\n\treturn {\n\n",
+    "\t\tprogram.getUniforms().setValue( gl, 'morphTargetsTextureSize', entry.size );\n\n\t}\n\n\treturn {\n\n\t\tforget: function ( geometry ) { const entry = morphTextures.get( geometry ); if ( entry !== undefined ) entry.gone(); },\n", 1, "morph targets: forgotten"],
+  ["build/three.module.js",
+    "\tthis.setupDepthRenderbuffer = setupDepthRenderbuffer;\n",
+    "\tthis.setupDepthRenderbuffer = setupDepthRenderbuffer;\n\tthis.rest = function ( may ) { for ( const ref of Array.from( _tracked ) ) { const t = ref.deref(); if ( t !== undefined && t.isTexture === true && t.isRenderTargetTexture !== true && may( t ) ) destroyTexture( t ); } }; // CBZ: off this card alone\n", 1, "textures: forgotten"],
+  ["build/three.module.js",
+    "\t\tgetWireframeAttribute: getWireframeAttribute,\n\n\t\tforget: destroyGeometry,\n",
+    "\t\tgetWireframeAttribute: getWireframeAttribute,\n\n\t\tforget: destroyGeometry,\n\t\tall: () => Object.values( geometries ).map( ( ref ) => ref.deref() ).filter( ( g ) => g !== undefined ),\n", 1, "shapes: who is on this card"],
 ];
 
 function applyPatches(file, text) {

@@ -1661,10 +1661,7 @@
       // in custody, and serving the stretch walks you out clean
       if (CBZ.cityWantedReset) { try { CBZ.cityWantedReset(); } catch (e) {} }
       if (CBZ.cityClearConvict) { try { CBZ.cityClearConvict(); } catch (e) {} }
-      CBZ.jurisdiction?.booked();
-      if (hostTakes()) return hostSteps();
-      g._arrestIntake = true;                     // systems/state.js: no aerial opening
-      toJail();
+      return jailSteps();
     });
   }
   // THE JAIL STANDS IN THIS COUNTRY (frontier/jail.js): he is brought there, and the country stays
@@ -2801,21 +2798,24 @@
   // (vehicles.js's parkSeat() re-seats any non-AI car onto the terrain each
   // frame at order 37, AFTER us: the ride writes x/z and heading only.)
 
-  function toJail() {
+  // the prison is a whole other place to stand up, seconds of work: always behind the black, a turn at a time
+  function toJail() { blackCut("", jailSteps, 900); }
+  function* jailSteps() {
     CBZ.jurisdiction?.booked();
-    if (hostTakes()) { blackCut("", hostSteps, 900); return; }
+    if (hostTakes()) { const it = hostSteps(); if (it && it.next) yield* it; return; }
     if (arrestScene) clearArc(arrestScene);
     arrestScene = null;
     busting = false;
     TALLY.sentences++;
     // an escape lands back in the world that sent him, Gang City or the
-    // islands (state.js winGame -> games/jail.js cityJailBreakout), never the
+    // islands (state.js winGame -> city/prison_bridge.js cityJailBreakout), never the
     // prison game's end card
     g._cityArrestRun = g.mode === "city" || g.mode === "archipelago";
-    g._arrestFrom = g.mode;                       // where a release or a breakout puts him back (games/jail.js)
-    if (CBZ.setMode) CBZ.setMode("escape");
+    g._arrestFrom = g.mode;                       // where a release or a breakout puts him back (city/prison_bridge.js)
+    g._arrestIntake = true;                       // systems/state.js: no aerial opening
+    yield* CBZ.stepped(CBZ.setMode, null, ["escape"]);
     if (CBZ.setRole) CBZ.setRole("inmate");
-    if (CBZ.startRun) CBZ.startRun();
+    yield* CBZ.stepped(CBZ.startRun, null);
   }
   CBZ.cityArrestToPrison = toJail;
 

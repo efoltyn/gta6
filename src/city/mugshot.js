@@ -324,11 +324,6 @@
     if (L.rec && L.rec.colors && CBZ.cityDressSteps) { yield* CBZ.cityDressSteps(rig, L.rec.colors, L.rec); yield; }
     wear(rig, L); yield;
     const stand = function () { putIn(B, rig, bodySigOf(L)); aim(B, rig, O.w, O.h, O.how); };
-    stand();
-    if (B.rend.compileAsync) {
-      let linked = false; const ok = function () { linked = true; }; B.rend.compileAsync(B.scene, B.cam).then(ok, ok); yield WAIT;
-      for (const t = clock(); !linked && clock() - t < 30000;) yield WAIT;
-    }
     return yield* taken(B, O, stand);
   }
   function* beastSits(B, O) {
@@ -344,16 +339,23 @@
       const l = p.distanceTo(m), c = B.cam; p.lerp(m, .42); p.y += l * .05; c.aspect = O.w / O.h; c.fov = 17;
       const d = l * .78 / Math.tan(8.5 * Math.PI / 180); c.position.set(p.x + d * .62, p.y + d * .1, p.z + d * .78); c.lookAt(p); c.updateProjectionMatrix();
     };
-    stand(); const cv = yield* taken(B, O, stand); H.dispose(); B.rig = null; return cv;
+    const cv = yield* taken(B, O, stand); H.dispose(); B.rig = null; return cv;
   }
   /* (one sheet for every size of picture: each is drawn in its top left corner. Cut anew for each, the card gave all its buffers back
      and made others, and the page stood till it had) */
   function draw(B, O) {
     const c = B.rend.domElement, w = B.w = Math.max(B.w || 0, O.w), h = B.h = Math.max(B.h || 0, O.h);
     if (c.width !== w || c.height !== h) B.rend.setSize(w, h, false);
-    B.rend.setViewport(0, h - O.h, O.w, O.h); B.rend.render(B.scene, B.cam); renders++;
+    B.rend.setViewport(0, h - O.h, O.w, O.h); B.rend.render(B.scene, B.cam); renders++; if (B.owned && CBZ.boothRests) CBZ.boothRests(B.rend);
   }
   function* taken(B, O, stand) {
+    // (its programs are linked first, off this step: a horse's were not, and its first picture was 209 ms)
+    if (B.rend.compileAsync) {
+      stand(); let linked = false; const ok = function () { linked = true; }; B.rend.compileAsync(B.scene, B.cam).then(ok, ok); yield WAIT;
+      for (const t = clock(); !linked && clock() - t < 30000;) yield WAIT;
+      // (and asked for its uniforms, one program a step: the first draw asked them all, 80 ms of a beast's 134)
+      for (const p of (B.rend.info.programs || []).slice()) if (p.program && !p.cbzLinked) { try { p.getUniforms(); if (p.getAttributes) p.getAttributes(); p.cbzLinked = true; } catch (e) {} yield; }
+    }
     stand(); draw(B, O);
     // (the picture is fetched when the card has drawn it, not waited for)
     /* ..AND THAT IT HAS, ITS OWN FENCE SAYS. The bitmap asked for at once had the page stand till the card had come to it,

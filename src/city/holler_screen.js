@@ -107,7 +107,7 @@
   const STAT = { frames: 0, missing: 0, ms: 0 };
   function copy() {
     const el = CBZ.renderer.domElement, w = Math.min(el.width, el.height * PW / PH), h = w * PH / PW, cv = document.createElement("canvas"), x = cv.getContext("2d"); if (!(w > 1)) return null; cv.width = PW; cv.height = PH;
-    x.imageSmoothingQuality = "medium"; x.drawImage(el, (el.width - w) / 2, (el.height - h) / 2, w, h, 0, 0, PW, PH);
+    CBZ.renderer.showScreen?.(); x.imageSmoothingQuality = "medium"; x.drawImage(el, (el.width - w) / 2, (el.height - h) / 2, w, h, 0, 0, PW, PH);
     // a telephone's picture: a little darker at its edges
     const v = x.createRadialGradient(PW / 2, PH / 2, PH * 0.5, PW / 2, PH / 2, PW * 0.68); v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,.3)"); x.fillStyle = v; x.fillRect(0, 0, PW, PH);
     return cv;

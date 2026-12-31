@@ -1364,7 +1364,7 @@
       RCAM.updateProjectionMatrix();
       RCAM.updateMatrixWorld(true);
 
-      R3.render(RSCENE, RCAM);
+      R3.render(RSCENE, RCAM); if (window.CBZ && window.CBZ.boothRests) window.CBZ.boothRests(R3);
       return true;
     } catch (e) {
       return false;
