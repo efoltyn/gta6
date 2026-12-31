@@ -46,7 +46,7 @@ const shotAt = (name, js, o = {}) => ({ name: "shot " + name, run: async (W, A, 
     must(at !== false, "he could not get there");
     if (at && at.gone) { await W.ask(A, "put(V[0], V[1], V[2])", at.gone); await W.wait(1500); }
     return await hurts(W, A, B, o);
-  } finally { await W.ask(B, "try { C.seatExit?.(); } catch (e) {} if (P._aircraft) C.cityPlayerAircraftExit?.(); if (P.driving) C.cityExitVehicle(); P._onLift = null; await wait(300);"); }
+  } finally { await W.ask(B, "try { C.seatExit?.(); } catch (e) {} if (P._aircraft) C.cityPlayerAircraftExit?.(); if (P.driving) C.cityExitVehicle(); P._onLift = null; await until(() => !P.driving && !P._aircraft); await wait(1500);"); }
 } });
 // how many of the people the guest sees round him move in 2.5 s, and of how many
 async function moving(W, B) {
@@ -86,7 +86,7 @@ export const truths = [
     const agree = async (f, why) => { let a, b; for (let i = 0; i < 30; i++) { [b, a] = await Promise.all([W.ask(B, MINE + tell), W.ask(A, HIS + tell)]); if (a && b && f(b) && JSON.stringify(a) === JSON.stringify(b)) return b; await W.wait(100); } throw new Error(why + ": his " + JSON.stringify(b) + ", seen " + JSON.stringify(a)); };
     const D = await W.ask(A, `const d = him()._carProxy.dims; return [d.width, d.height, d.length, d.wheelbase || 2.7]`), hp = await W.ask(B, "heal(); return P.hp"), met = [];
     met.push(await at([2.2, 0.8, 0], [0, 0.6, 0])); const body = await agree((q) => q.hp < 100, "the door, met " + met); const hp2 = await W.ask(B, "P.hp"); must(hp2 >= hp && !met[0][2], "the door did not cover him: " + hp + " to " + hp2);
-    met.push(await at([2.2, 0.35, D[3] / 2], [0, 0.35, D[3] / 2])); const tyre = await agree((q) => q.flats, "the tyre, met " + met);
+    met.push(await at([2.2, 0.35, D[3] / 2], [0, 0.35, D[3] / 2])); const tyre = await agree((q) => q.flats, "the tyre, met " + met + ", the car at " + await W.ask(B, "const c = P._vehicle; return c && [c.group.position.x, c.group.position.y, c.group.position.z, c.v].map((q) => +q.toFixed(2))"));
     met.push(await at([0, D[1] * 0.8, -D[2] / 2 - 1.2], [0, D[1] * 0.8, 0])); const glass = await agree((q) => q.glass, "the rear window, met " + met);
     // (it burns for some two seconds and goes up: each page watches for itself)
     const watch = (P, js) => W.ask(P, `const t0 = performance.now(); let f = 0, x = 0, c = null; while (performance.now() - t0 < 25000 && !x) { ${js} if (c && c._onFire && !f) f = 1; if (c && (c.dead || c._husk)) x = 1; if (window.__blew && f) x = 1; await wait(30); } return [f, x]`);
