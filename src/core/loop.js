@@ -563,7 +563,7 @@
       CBZ.cityOptics?.release();
       CBZ.waterPlanar?.dispose();
       cityView = false;
-    }
+    } else if (cityView) CBZ.cityOptics?.rest();
     CBZ.renderer.render(CBZ.scene, CBZ.camera);
   }
   function draw() {

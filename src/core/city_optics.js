@@ -335,6 +335,7 @@
         !T.screenTarget || r.xr?.isPresenting || r.getRenderTarget() || C.game?.mode!=="city") return false;
     const now=performance.now(), q=C.qualityLevel ?? 2;
     if (C.cardUp) {
+      dropTargets();      // (nobody sees through it: twenty megabytes on a phone, at the very moment a world is loaded)
       if (q>0 || (C.qualityAuto && !C.qualityLocked && C.isMobileDevice)) {
         try { warm(r); } catch(err) {
           state.failed=true; release(); console.warn("[city optics] warm",err);
@@ -383,5 +384,7 @@
       return false;
     }
   }
-  C.cityOptics={ draw, release, audit:()=>({...state}) };
+  // a menu or a card stands before the world and draw() is not asked: the pictures go after the same few seconds
+  function rest() { if (buffers && performance.now()-lastDraw>4500) dropTargets(); }
+  C.cityOptics={ draw, rest, release, audit:()=>({...state}) };
 })(window.CBZ,window.THREE);
