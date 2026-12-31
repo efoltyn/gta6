@@ -484,17 +484,21 @@
       const side = (slot === SEAT_DRIVER || slot === SEAT_REAR) ? 1 : -1, rear = slot === SEAT_PRINCIPAL || slot === SEAT_REAR;
       a = { x: side * 0.42, y: 0.32, z: rear ? -0.85 : 0.15, pose: "sit", state: "sit" };
     }
+    slot = a.carSeat || slot;
+    // A failed claim must never leave another visible body in the chair.
+    if (slot === SEAT_DRIVER && c.npcDriver && c.npcDriver !== p && !c.npcDriver.dead) return false;
+    if (!claimSeat(p, c, slot)) return false;
     let ok = false;
     try { ok = !!CBZ.npcLife.attach(p, parent, a); } catch (e) { ok = false; }
-    if (!ok) return false;
+    if (!ok) { CBZ.carSeats?.releaseRef?.(c, p); return false; }
     p.inCar = c; p.controlled = true; p._mcCar = c; p._mcSlot = slot; p.staffPost = null;
-    claimSeat(p, c, slot);
     return true;
   }
   // the one occupancy map (city/carseats.js): a body in a chair holds it
   function claimSeat(p, c, slot) {
     const S = CBZ.carSeats;
-    if (S && c && slot) { try { S.claim(c, slot, { kind: "npc", ref: p }); } catch (e) {} }
+    if (!S?.claim || !c || !slot) return true;
+    try { return S.claim(c, slot, { kind: "npc", ref: p }) !== false; } catch (e) { return false; }
   }
   function unseat(p, x, z) {
     if (!p) return;

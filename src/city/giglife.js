@@ -271,6 +271,8 @@
     // typed point that floated a full-size fare half out through the roof
     const placement = (CBZ.carSeatPlacement && (CBZ.carSeatPlacement(car, "rearR") || CBZ.carSeatPlacement(car, "shotgun"))) ||
       { parent: car.group, anchor: { x: -0.42, y: 0.55, z: -0.35, yaw: 0, pose: "sit", state: "sit" } };
+    const slot = placement.anchor.carSeat;
+    if (slot && (slot === "driver" || CBZ.carSeats?.occupant(car, slot))) return null;
     let fare = CBZ.npcLife.claimCity("cabPassenger", placement, function (p) { return safeFareDraft(p, driver); });
     let spawned = false;
     if (!fare) {
@@ -280,6 +282,7 @@
     if (!fare) return null;
     fare.inCar = car; fare.controlled = true; fare._gigPassenger = true;
     fare._gigFareSpawned = spawned;
+    if (slot) CBZ.carSeats?.claim(car, slot, { kind: "npc", ref: fare });
     car._gigFare = fare;
     return fare;
   }
@@ -287,6 +290,7 @@
     const fare = car && car._gigFare;
     if (!fare) return;
     const A = arena(), root = (A && A.root) || CBZ.scene;
+    CBZ.carSeats?.releaseRef(car, fare);
     const spawned = !!fare._gigFareSpawned;
     fare._gigFareSpawned = false;
     if (CBZ.npcLife) {

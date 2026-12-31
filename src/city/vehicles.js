@@ -2635,7 +2635,9 @@
     if (outlying) { pRear += 0.05; pFront += 0.03; }
     if (dist === "highway") { pFront += 0.05; pRear += 0.03; }
     const seats = [];
-    const list = modelSeats(c) || [];
+    // An empty cabin can be reserved before its model arrives. Keep its
+    // seat geometry for the crew, without first inventing a traffic crew.
+    const list = c._left === "all" ? [] : modelSeats(c) || [];
     for (let i = 0; i < list.length; i++) {
       const S = list[i];
       const h = carHash(hx, hz, 601 + i * 7);
@@ -2653,6 +2655,7 @@
         variant: (carHash(hx, hz, 640 + i * 3) * 24) | 0,
         blob: null, ped: null, spawned: false, react: null, armed: null,
       };
+      if (attachedRider(c, S.id)) continue;
       seats.push(st);
       SEATS().claim(c, S.id, { kind: "npc", ref: null, ambient: st });
     }
@@ -2719,8 +2722,8 @@
     }
     // the two legacy handles stay pointed at the real meshes: airside.js reads
     // `_occDriver` directly and gangs.js clears both.
-    c._occDriver = occ.seats[0] ? occ.seats[0].blob : null;
-    c._occPass = occ.seats[1] ? occ.seats[1].blob : null;
+    c._occDriver = occ.seats.find(st => st.slot === "driver")?.blob || null;
+    c._occPass = occ.seats.find(st => st.slot !== "driver")?.blob || null;
     syncOccupants(c);
   }
   // A CAR BORN PARKED IS BORN EMPTY. makeCar makes every car as traffic, and near
@@ -2776,6 +2779,27 @@
   function seatFrame(c) {
     const grp = c && c.group;
     return grp ? ((grp.userData && grp.userData.carVisual) || grp) : null;
+  }
+  // Boarding and scripted crews hold their seats outside c.occ. A hidden
+  // SWAT officer or car thief still needs his painted stand-in. Only a
+  // rider physically attached to this cabin can take its place.
+  function attachedRider(c, slot) {
+    const p = c.seatOcc?.[slot]?.ref || (slot === "driver" && c.npcDriver);
+    if (!p || !p._npcAttached || !p.group || (p.group.parent !== c.group && p.group.parent !== seatFrame(c))) return null;
+    const id = p._npcAttached.anchor?.carSeat;
+    return !id || id === slot ? p : null;
+  }
+  // Distant cars start as an empty group. Refit anyone seated on that
+  // temporary frame once the actual floor, wheel and suspension exist.
+  function fitDeferredCrew(c) {
+    function fit(p, id) {
+      if (!p || p.dead || p.inCar !== c || p.group?.parent !== c.group || !p._npcAttached || p._npcAttached.carPose) return;
+      const place = seatPlacement(c, seatFor(c, id));
+      if (place) CBZ.npcLife?.attach?.(p, place.parent, place.anchor);
+    }
+    for (const id in c.seatOcc) fit(c.seatOcc[id]?.ref, id);
+    fit(c.npcDriver, "driver");
+    fit(c._gigFare, "rearR");
   }
   function seatPlacement(c, S) {
     const m = SEATS() && SEATS().of(c);
@@ -2844,9 +2868,12 @@
     const hint = occVisualHint(c), L = (hint && OCC_SVC_PROFILES[hint]) || OCC_CIV_PROFILES, p = L[((seat.variant | 0) & 0x7fffffff) % L.length]; if (!p) return null;
     return { f: p.f === "f", build: p.f === "f" ? "f" : "m", skin: OCC_SKINS[p.sk % OCC_SKINS.length], hair: OCC_HAIRS[p.hr % OCC_HAIRS.length], hairStyle: p.hs, shirt: p.c1, pants: p.pn != null ? p.pn : 0x262a33 };
   }
+  // Only the host promotes a traffic silhouette into a resident. Guests
+  // either adopt a parked vehicle or receive a tracked vehicle from scratch.
+  const remoteCabin = c => !!(c._netNid || (c.nid && c.way));
   // (calm: nobody has touched the car. He is dressed in pieces and stays the painted one behind the glass until he is ready)
   function occPromoteSeat(c, seat, calm) {
-    if (seat.ped || !CBZ.npcLife) return false;
+    if (seat.ped || !CBZ.npcLife || remoteCabin(c) || attachedRider(c, seat.slot)) return false;
     // Never draft or spawn random civilian peds into SWAT vans, police cruisers,
     // emergency units, armored trucks, or crew-owned vehicles — and never
     // overwrite a driver seat already owned by an external driver (SWAT/cab/etc.).
@@ -2905,7 +2932,7 @@
      shooting and runs, was made, painted and dressed in the step his door opened, 60 to 200 ms. True once all who are to be in it (or
      in `slot`) are there and dressed; false, he is still sitting there, ask again. A second and a half at the most. */
   function occSoon(c, slot) {
-    if (!c.occ || !c.group || !occOn() || occServiceRole(c)) return true;
+    if (!c.occ || !c.group || !occOn() || occServiceRole(c) || remoteCabin(c)) return true;
     const t = CBZ.waited ? CBZ.waited() : performance.now(); if (!(t - c._soonAsk < 1000)) c._soon0 = t; c._soonAsk = t; if (t - c._soon0 > 3500) return true;
     for (const st of c.occ.seats) {
       if (st.gone || (slot && st.slot !== slot)) continue;
@@ -2916,7 +2943,7 @@
     return true;
   }
   function occPromote(c, all) {
-    if (!c.occ || !c.group) return 0;
+    if (!c.occ || !c.group || remoteCabin(c)) return 0;
     // Non-civilian / service vehicles own their own personnel (SWAT team,
     // patrol officers, paramedics, guards, drive-by crew) and must never pull
     // random civilians off the street into their seats.
@@ -3009,42 +3036,46 @@
     _plVX += (vx - _plVX) * k; _plVZ += (vz - _plVZ) * k;
   }
   function passing(c) { const v = c.v || 0, h = c.heading || 0, x = Math.sin(h) * v - _plVX, z = Math.cos(h) * v - _plVZ; return x * x + z * z > 49; }
+  function syncDriver(c, p) {
+    if (!p.char) return;
+    const target = Math.max(-1, Math.min(1, -(c._aiSteer || 0) * 1.4));
+    const cur = p.char.driveSteer || 0;
+    p.char.driveSteer = cur + (target - cur) * 0.18;
+  }
   function syncOccupants(c) {
     if (c._bk === "motorcycle") {
       const rider = c.group?.userData?.carVisual?.userData?.leanRider;
       if (rider) rider.visible = !!(c.player || (c.npcDriver && !c.npcDriver.dead));
     }
+    // Scripted drivers (including the motorcade) have no traffic seat record.
+    const driver = c.npcDriver && attachedRider(c, "driver");
+    if (driver) syncDriver(c, driver);
     if (!c._occDriver && !(c.occ && c.occ.seats.length)) return;
     const on = occWanted(c);
     if (!c.occ) {                                     // legacy path
-      if (c._occDriver && c._occDriver.visible !== on) c._occDriver.visible = on;
-      if (c._occPass && c._occPass.visible !== on) c._occPass.visible = on;
+      if (c._occDriver) c._occDriver.visible = on && !attachedRider(c, "driver");
+      if (c._occPass) c._occPass.visible = on && !attachedRider(c, "shotgun");
       return;
     }
     const seats = c.occ.seats;
     for (let i = 0; i < seats.length; i++) {
       const st = seats[i];
-      if (st.ped && st.ped.char && st.slot === "driver") {
-        // Live steering input for promoted real-rig NPC drivers
-        const target = Math.max(-1, Math.min(1, -(c._aiSteer || 0) * 1.4));
-        const cur = st.ped.char.driveSteer || 0;
-        st.ped.char.driveSteer = cur + (target - cur) * 0.18;
-      }
+      const p = st.ped || (on && attachedRider(c, st.slot));
+      if (p && p !== driver && st.slot === "driver") syncDriver(c, p);
       // a promoted seat shows its rig, not its blob; a seat somebody LEFT is
       // empty for good — the fact changed, so the glass must change with it.
       // A named crew has no placeholder mesh. Release the street spawn latch
       // inside the cabin as soon as each rider's outfit is ready, even then.
-      const p = st.ped;
       if (on && p && !p.dead && p._spawnHidden && p.inCar === c && !st.gone &&
           p._npcAttached && !p._tailorJ && p.group?.parent === seatFrame(c)) {
         p._spawnHidden = false; p._hidT = 0; p.group.visible = true;
         CBZ.npcLife?.syncAttached?.(p, .25);
       }
       if (!st.blob) continue;
-      const want = on && !st.gone && (!st.ped || !!(p && !p.dead && p._spawnHidden));
+      const want = on && !st.gone && (!p || !!(!p.dead && p._spawnHidden && !p.group?.visible));
       if (st.blob.visible !== want) st.blob.visible = want;
     }
-    if (!on) return;
+    if (!on || remoteCabin(c)) return;
     // PROMOTION / DEMOTION. One seat per car per tick, bounded car count.
     const cm = CBZ.camera && CBZ.camera.position; if (!cm) return;
     const dx = c.pos.x - cm.x, dz = c.pos.z - cm.z, d2 = dx * dx + dz * dz;
@@ -4062,9 +4093,9 @@
     if (d) { if (c.dims && c.dims !== d) Object.assign(c.dims, d); else c.dims = d; grp.userData.vehicleDims = c.dims; }
     c.mass = prof.mass; c.repair = prof.repair;
     tagTailMeshes(c);
+    if (c.seatOcc || c.npcDriver || c._gigFare) fitDeferredCrew(c);
     addOccupants(c);
-    if (c._left === "all") CBZ.carOccupancyClear(c);
-    else if (c._left && c.occ) for (const st of c.occ.seats) if (c._left.indexOf(st.slot) >= 0) { st.gone = true; if (st.blob) st.blob.visible = false; if (SEATS()) SEATS().release(c, st.slot); }
+    if (c._left && c._left !== "all" && c.occ) for (const st of c.occ.seats) if (c._left.indexOf(st.slot) >= 0) { st.gone = true; if (st.blob) st.blob.visible = false; if (SEATS()) SEATS().release(c, st.slot); }
     // (a body built again after a shed is dressed again: c._dress keeps every dressing)
     const hooks = c._afterBuild || (c._wasShed ? c._dress : null); c._afterBuild = null;
     if (hooks) for (const f of hooks) { try { f(c); } catch (e) { console.error("[car after-build]", e); } }
@@ -6201,7 +6232,7 @@
   CBZ.carSeatTake = function (c, st) {
     if (!c || !c.occ || !st) return null;
     if (st.ped) return st.ped.dead ? null : st.ped;
-    if (st.gone) return null;
+    if (st.gone || remoteCabin(c)) return null;
     if (occPromoteSeat(c, st)) {
       if (!c._occRigged) { c._occRigged = true; occRigCars++; }
       return st.ped || null;
@@ -6242,11 +6273,14 @@
   // — unparent it, never dispose it.
   CBZ.carOccupancyClear = function (c) {
     if (!c) return;
+    if (c._deferred) c._left = "all";
     if (c.occ) {
       for (let i = 0; i < c.occ.seats.length; i++) {
         const st = c.occ.seats[i];
+        if (c.seatOcc?.[st.slot]?.ambient === st) SEATS()?.release(c, st.slot);
         if (st.ped) {
           const p = st.ped;
+          if (c._occOwnsDriver && c.npcDriver === p) c.npcDriver = null;
           try {
             if (st.spawned && CBZ.npcLife && CBZ.npcLife.destroyCity) CBZ.npcLife.destroyCity(p);
             else if (CBZ.npcLife && CBZ.npcLife.release) {
@@ -6270,7 +6304,7 @@
       if (m && m.parent) m.parent.remove(m);
       c[keys[i]] = null;
     }
-    if (c.npcDriver && c._occOwnsDriver) { c.npcDriver = null; c._occOwnsDriver = false; }
+    c._occOwnsDriver = false;
   };
   // seat a body the CALLER owns (a gang crew) into a named slot, so a drive-by
   // car answers "who is in it" through the same record every other car uses.
@@ -6281,15 +6315,21 @@
     const S = seatFor(c, slotName); if (!S) return false;
     let st = null;
     for (let i = 0; i < c.occ.seats.length; i++) if (c.occ.seats[i].slot === S.id) st = c.occ.seats[i];
-    if (!st) {
-      st = { slot: S.id, side: S.side, row: S.row, h: 0, variant: 0, blob: null, ped: null,
-        spawned: false, react: null, armed: !!(opts && opts.armed) };
-      c.occ.seats.push(st);
+    if (st?.ped) return st.ped === ped;
+    if (S.isDriver && c.npcDriver && c.npcDriver !== ped && !c.npcDriver.dead) return false;
+    const fresh = !st;
+    if (!st) st = { slot: S.id, side: S.side, row: S.row, h: 0, variant: 0, blob: null, ped: null,
+      spawned: false, react: null, armed: !!(opts && opts.armed) };
+    const old = SEATS().occupant(c, S.id);
+    if (!SEATS().claim(c, S.id, { kind: "npc", ref: ped, ambient: st })) return false;
+    if (!occSeatPed(c, st, ped, opts)) {
+      SEATS().release(c, S.id);
+      if (old) SEATS().claim(c, S.id, old);
+      return false;
     }
-    SEATS().claim(c, S.id, { kind: "npc", ref: ped, ambient: st });
+    if (fresh) c.occ.seats.push(st);
     st.gone = false; st.armed = opts && opts.armed != null ? !!opts.armed : st.armed;
-    if (st.blob && st.blob.parent) { st.blob.parent.remove(st.blob); st.blob = null; }
-    return occSeatPed(c, st, ped, opts);
+    return true;
   };
   // { parent, anchor } for a named slot of THIS body (nearest real seat if
   // the body has no such slot) — null for a car with no cabin (bike, boat)
@@ -11557,6 +11597,10 @@
     if (c._emergency || c._lockupRec || c.mods || c._cargoFleet || c._husk || c._onFire || c._smoking || c._burnByPlayer) return "a special one";
     if (grp.scale.x !== 1 || grp.scale.y !== 1 || grp.scale.z !== 1) return "squashed";
     if (c.occ && (c.occ.rigs || c.occ.jacked)) return "people in it";
+    if (!remoteCabin(c)) {
+      if (c.npcDriver?._npcAttached || c._gigFare?._npcAttached) return "people in it";
+      for (const id in c.seatOcc) if (attachedRider(c, id)) return "people in it";
+    }
     const rig = u.carVisual._cbzDoorRig, was = hurt(c), n = grp.children.length;
     if (was && !(CBZ.carWreck && CBZ.carWreck.away && CBZ.carWreck.away(c, true))) return "marks no record keeps";
     if (c._builtN == null || n !== c._builtN) return "something hangs on it";

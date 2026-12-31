@@ -143,7 +143,33 @@
     if (root && group.parent !== root) root.add(group);
   }
 
+  function unseatRemote(R) {
+    if (!R._riding) return;
+    CBZ.carSeats.releaseRef(R._riding, R);
+    if (R._npcAttached) CBZ.npcLife.detach(R);
+    R._riding = null;
+  }
+  function seatRemote(R, car) {
+    if (!CBZ.npcLife || !CBZ.carSeats || !CBZ.carSeatPlacement || R.loading) return;
+    const slot = R._chair || "driver";
+    if (R._riding === car && R._npcAttached?.anchor?.carSeat === slot) {
+      R.group.visible = true;
+      return;
+    }
+    unseatRemote(R);
+    const place = CBZ.carSeatPlacement(car, slot);
+    if (!place || place.anchor.carSeat !== slot || car.seatOcc?.[slot]) return;
+    if (!R.group) buildRig(R);
+    if (!CBZ.carSeats.claim(car, slot, CBZ.carSeats.remoteOccupant(R.id, R))) return;
+    if (!CBZ.npcLife.attach(R, place.parent, place.anchor)) {
+      CBZ.carSeats.releaseRef(car, R);
+      return;
+    }
+    R._riding = car;
+  }
+
   function dropRig(R) {
+    unseatRemote(R);
     if (R.board) CBZ.snowboardNet.off(R);
     if (R.armorForm) dressRemoteArmor(R, []);
     if (R.worn) { CBZ.cityWearItems(null, null, R.worn); R.worn = null; }
@@ -153,6 +179,7 @@
 
   const CAR_PROXY_IN2 = 36 * 36, CAR_PROXY_OUT2 = 30 * 30;
   function dropCar(R) {
+    unseatRemote(R);
     if (R._carProxy && R._carProxy._proxy && CBZ.carInstances) CBZ.carInstances.release(R._carProxy);
     R._carProxy = null;
     if (R.carVis && R.carVis.parent) R.carVis.parent.remove(R.carVis);
@@ -362,8 +389,9 @@
       R.carWay.pushScalar(m.n, m.fly[1], m.fly[2], m.fly[3], 0, 0, m.fly[8] || 0, false);
     } else if (R.driving) {
       R.carWay.pushScalar(m.n, m.car[1], m.car[5] || 0, m.car[2], m.car[3], 0, m.car[4] || 0, false);
+      R._chair = typeof m.cm?._seat === "string" && m.cm._seat.length <= 24 ? m.cm._seat : "driver";
       const look = m.car[0] + "|" + m.cp;
-      if (R.carModel !== look) { dropCar(R); R.carModel = look; R.carLook = { m: m.cm, p: m.cp }; }
+      if (R.carModel !== look) { dropCar(R); R.carModel = look; R.carLook = { m: m.cm?._catalog ? m.cm.name : m.cm, p: m.cp }; }
     } else if (wasDriving) { dropCar(R); R.carWay.clear(); }
     const wkey = m.w || null;
     R.weapon = wkey && wkey !== "fists" ? wkey : null;
@@ -724,7 +752,7 @@
       if (R.group) R.group.visible = false;
       if (R.board) CBZ.snowboardNet.off(R);
       if (R.fly) { flies(R, t, dt); continue; }
-      // --- driving: hide rig, show their car ---
+      // The same rig travels in the cabin and walks away on exit.
       const c = R.carWay.at(t, dt, R.clock.trip());
       if (!c) continue;
       if (!R.carVis) {
@@ -756,17 +784,18 @@
           } else R.carVis.rotation.set(0,c.h,0,"YXZ");
         } else R.carVis.rotation.y = c.h;
         R.at = R.carVis.position;
-        if (CBZ.carInstances) {
+        {
           let cp = R._carProxy;
           if (!cp || cp.group !== R.carVis) {
-            if (cp && cp._proxy) CBZ.carInstances.release(cp);
+            if (cp && cp._proxy) CBZ.carInstances?.release(cp);
             cp = R._carProxy = { group: R.carVis, pos: R.carVis.position, heading: c.h, v: c.v || 0, _proxy: false, _proxyRec: null };
           } else {
             cp.heading = c.h;
             cp.v = c.v || 0;
           }
           const cam = CBZ.camera && CBZ.camera.position;
-          if (cam) {
+          if (!bike?.userData.leanRider && !R.carVis.userData.raceDriver) seatRemote(R, cp);
+          if (cam && CBZ.carInstances) {
             const dx = c.x - cam.x, dy = c.y - cam.y, dz = c.z - cam.z;
             const d2 = dx * dx + dy * dy + dz * dz;
             if (cp._proxy) {

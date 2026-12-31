@@ -61,9 +61,23 @@
     const o = {}; for (const k in r) { const v = r[k], t = typeof v; if (v == null || t === "function" || k.charAt(0) === "_") continue; if (t !== "object") o[k] = v; else if (d < 3 && (Array.isArray(v) || Object.getPrototypeOf(v) === Object.prototype)) o[k] = bare(v, d + 1); }
     return o;
   }
+  function inPlayerCar(c) {
+    return c.player || (CBZ.player?.driving && CBZ.player._vehicle === c);
+  }
+  // Publish the chair on the reliable appearance channel. A chauffeured
+  // player's car already travels with their state, even as a passenger.
+  function updateRide(p) {
+    const c = p.inCar, slot = c && p._npcAttached && (p._npcAttached.anchor?.carSeat || p._mcSlot);
+    const id = slot && c.nid && !c.dead ? (inPlayerCar(c) ? 0 : c.nid) : null;
+    const prev = p._netRide;
+    if (id == null ? !prev : prev?.[0] === id && prev[1] === slot) return false;
+    p._netRide = id == null ? undefined : [id, slot];
+    return true;
+  }
   function pedMeta(p, isCop) {
     return {
       l: lookOf(p) || undefined, g: p.weapon || undefined, mb: p._mob && CBZ.mobNet ? CBZ.mobNet.tag(p) : undefined,      // (one of a crowd: which, and which one of it)
+      ride: p._netRide,
       rs: CBZ.riotShield && CBZ.riotShield.of(p) ? CBZ.riotShield.of(p).S.kind : undefined,
       i: p.nid, nm: isCop ? (CBZ.cityBadgeName && CBZ.cityBadgeName(p) || p.name || "Officer") : (p.name || "Citizen"),
       o: p.outfit != null ? p.outfit : 0x555a66, s: p.skin != null ? p.skin : 0xba8b6f,
@@ -125,7 +139,7 @@
     if (p.armed && !p._holstered && !p.dead) fl |= 8;
     if (!row) { row = [p.nid, 0, 0, 0, 0, 0, 0]; _rowPool.set(p.nid, row); }
     placeOf(p); row[1] = cm(_px); row[2] = cm(_pz); row[3] = cm(p.group.rotation.y || 0); row[4] = Math.round((p.speed || 0) * 10) / 10; row[5] = fl; row[6] = Math.round(p.hp || 0);
-    return rowUp(row, 7, p.group.position.y || 0);
+    return rowUp(row, 7, (p._netRide ? p.pos.y : p.group.position.y) || 0);
   }
   function rowCar(c) {
     let row = _rowPool.get(c.nid);
@@ -136,9 +150,16 @@
   function packInto(list, rows) {
     for (const p of list || []) {
       if (!p.nid || !p.group || (p.armoredGuard && p.inCar?.armoredTruck)) continue;
+      // SWAT and carjackers can be represented solely by the cab until
+      // they step out. Never show the hidden actor standing in the cab.
+      if (p.inCar && !p.group.visible && !p._npcAttached &&
+          (p._swatPassenger || p.inCar.npcDriver === p)) continue;
+      const movedSeat = updateRide(p);
       rows.set(p.nid, rowPed(p));
       _ents.set(p.nid, p);
-      if (p.char && p._netDress !== undefined && p.char._dressN !== p._netDress) { p._netDress = p.char._dressN; changed.push(p); }
+      if (movedSeat || (p.char && p._netDress !== undefined && p.char._dressN !== p._netDress)) {
+        p._netDress = p.char?._dressN; changed.push(p);
+      }
     }
   }
   const changedCars = [];                   // whose driver has got in or out
@@ -146,7 +167,7 @@
 
   function packCarsInto(rows) {
     for (const c of CBZ.cityCars || []) {
-      if (!c.nid || c.dead || c.player) continue;                  // (the host's own driven car rides its state stream)
+      if (!c.nid || c.dead || inPlayerCar(c)) continue;                  // (the host's own driven car rides its state stream)
       const cab = c.armoredTruck ? armoredSeats(c) : undefined;
       const a = cab == null ? !!(c.ai && (c.road || c._routeDrive) && !c.abandoned && !c._drvOut) : !!cab;
       if (a !== !!c._netDriven || cab !== c._netSentCab) {
@@ -327,7 +348,7 @@
       let m = null;
       for (const [nid, s] of sm) {
         const v = s.v, gx = v[1] - at.x, gz = v[2] - at.z; if (gx * gx + gz * gz > QUICK_D2 || ents.get(nid) !== 0) continue;
-        const e = _ents.get(nid); if (!e || e.player || !e.group) continue;
+        const e = _ents.get(nid); if (!e || e.player || !e.group || (_rowsCar.has(nid) && inPlayerCar(e))) continue;
         const car = _rowsCar.has(nid), ms = now - s.n, k = car ? 0.08 : 0.025;
         placeOf(e); const dx = _px - v[1] - s.vx * ms, dz = _pz - v[2] - s.vz * ms;
         if (dx * dx + dz * dz < k * k && (car || (!!e.dead === !!(v[5] & 1) && !!(e.ko > 0) === !!(v[5] & 4) && !!(e.char && e.char.handsUp) === !!(v[5] & 2) && Math.round(e.hp || 0) === v[6]))) continue;
@@ -429,7 +450,11 @@
       knownGone.length = 0;
     } else {
       // legacy server: full broadcast, incremental meta for fresh entities
-      for (const c of changedCars) if (c.model?.armoredTruck && !freshCars.includes(c)) freshCars.push(c);
+      for (const c of changedCars) if (!freshCars.includes(c)) freshCars.push(c);
+      for (const p of changed) {
+        const fresh = p.kind === "cop" ? freshCops : freshPeds;
+        if (!fresh.includes(p)) fresh.push(p);
+      }
       if (freshPeds.length || freshCops.length || freshCars.length || knownGone.length) {
         const peds = [];
         for (let i = 0; i < freshPeds.length; i++) peds.push(pedMeta(freshPeds[i], false));
@@ -780,7 +805,7 @@
   function makePedPuppet(nid, info, ch) {
     const cop = !!info.c;
     const P = {
-      nid, netKind: cop ? "cop" : "ped", kind: cop ? "cop" : "civilian", swat: !!(cop && info.sw),
+      nid, ride: info.ride, netKind: cop ? "cop" : "ped", kind: cop ? "cop" : "civilian", swat: !!(cop && info.sw),
       name: info.nm, char: ch, ch, group: ch.group, pos: ch.group.position,
       hp: 100, dead: false, ko: 0, way: net.track("body"), look: info.l, _deadPosed: false, weapon: info.g || null, armed: false,
     };
@@ -844,8 +869,48 @@
   CBZ.netPuppetCar = function (nid) { return pup.cars.get(nid) || null; };
 
   net.crowdBodies = function () { for (const P of pup.peds.values()) if (P.mb && !P.mbOn) P.mbOn = CBZ.mobNet.body(P.mb, P); };      // (their crowd has come after them)
+  // Keep the real rig on the suspension, using the same fit as the host.
+  // A parked car adopted locally may already have a rider. Do not replace
+  // that body or show a second one if the two updates arrive out of order.
+  function leaveCab(P) {
+    const c = P.inCar, slot = P._cabSlot;
+    if (!c) return;
+    if (P._npcAttached) CBZ.npcLife.detach(P);
+    const st = c.occ?.seats?.find(s => s.slot === slot);
+    if (c.seatOcc?.[slot]?.ref === P) {
+      CBZ.carSeats.release(c, slot);
+      if (st && !st.gone && !st.ped && c.ai && !c.player && !c.dead) {
+        CBZ.carSeats.claim(c, slot, {kind: "npc", ref: null, ambient: st});
+        if (st.blob) st.blob.visible = true;
+      }
+    }
+    P.inCar = P._cabSlot = null;
+  }
+  function rideCab(P) {
+    const id = P.ride[0], slot = P.ride[1];
+    const unit = id ? pup.cars.get(id) : CBZ.netRemoteActor?.(net.hostId)?._carProxy;
+    const c = unit?.car || unit;
+    if (c && P.inCar === c && P._cabSlot === slot && P._npcAttached &&
+        P.group.parent === (c.group.userData.carVisual || c.group)) return;
+    leaveCab(P);
+    // The chair has not streamed yet. Its world coordinates are for
+    // interest and hits only. They must never generate a standing pose.
+    P.group.visible = false;
+    if (!c || c._deferred || c.player || !CBZ.carSeats || !CBZ.npcLife) return;
+    const at = CBZ.carSeatPlacement?.(c, slot);
+    if (!at || at.anchor.carSeat !== slot) return;
+    const current = c.seatOcc?.[slot];
+    if (current && (current.ref || current.ambient?.ped)) return;
+    if (!CBZ.npcLife.attach(P, at.parent, at.anchor)) return;
+    if (current) CBZ.carSeats.release(c, slot);
+    CBZ.carSeats.claim(c, slot, {kind: "npc", ref: P});
+    P.inCar = c; P._cabSlot = slot;
+    const st = c.occ?.seats?.find(s => s.slot === slot);
+    if (st?.blob) st.blob.visible = false;
+  }
   function dropPedPuppet(nid) {
     const P = pup.peds.get(nid);
+    if (P?.inCar) leaveCab(P);
     if (P && P.mb) CBZ.mobNet.unbody(P.mb, P);
     if (P && P.group && P.group.parent) P.group.parent.remove(P.group);
     if (P) toSpare(P);
@@ -877,6 +942,9 @@
     if (!net.guest()) return;
     for (const p of m.peds || []) {
       const was = pedInfo.get(p.i), P = pup.peds.get(p.i); pedInfo.set(p.i, p);
+      if (P && (P.ride?.[0] !== p.ride?.[0] || P.ride?.[1] !== p.ride?.[1])) {
+        leaveCab(P); P.ride = p.ride;
+      }
       if (P) { if (!P.dead && !(was && same(was.l, p.l))) dress(P.ch, p.l); P.look = p.l; P.weapon = p.g || null; }        // (he has changed his clothes)
     }
     for (const c of m.cars || []) {
@@ -1145,6 +1213,7 @@
     const wdt = CBZ.wallDt == null ? dt : Math.min(0.1, CBZ.wallDt);        // (a hit-stop here is none where they walk)
     let fallStarts = 0;
     for (const P of pup.peds.values()) {
+      if (P.ride) { rideCab(P); continue; }
       // ragdoll physics owns this body now, for as long as it has a place for it (a phone has three: whoever lost his
       // falls the plain way from there, or he stood frozen half way down)
       if (P.netRag) { if (P._ragSlot != null) continue; P.netRag = false; P.lies = !!(CBZ.bodyFall && CBZ.bodyFall.active(P)); }

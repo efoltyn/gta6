@@ -52,9 +52,15 @@ export function bundleText(name, parts) {
 
 /* The cuts: which bundle each script of the full list belongs to, by the size of what is
    published. order: every src path of index.html (no ?v=), size(path) in characters. */
-export function cutsOf(order, size) {
+export function cutsOf(order, size, separate) {
   const of = new Map(); let k = 0, n = 0;
-  for (const p of order) { const s = size(p); if (n && n + s > TARGET * 1.15) { k++; n = 0; } of.set(p, k); n += s; }
+  for (const p of order) {
+    // Leave a boundary on both sides even when a page omits this script.
+    if (separate?.has(p)) { of.set(p, k + 1); k += 2; n = 0; continue; }
+    const s = size(p);
+    if (n && n + s > TARGET * 1.15) { k++; n = 0; }
+    of.set(p, k); n += s;
+  }
   return of;
 }
 

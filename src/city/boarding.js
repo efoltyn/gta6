@@ -223,7 +223,7 @@
   }
   const carSeatKind = (seat) => seat && (seat.kind === "driver" || seat.kind === "front" || seat.kind === "rear");
   function claimSeat(veh, seat, ped) {
-    if (CBZ.carSeats && carSeatKind(seat)) CBZ.carSeats.claim(veh, seat.id, { kind: "npc", ref: ped });
+    return !CBZ.carSeats || !carSeatKind(seat) || CBZ.carSeats.claim(veh, seat.id, { kind: "npc", ref: ped });
   }
   function releaseSeat(veh, seat, ped) {
     if (!CBZ.carSeats || !carSeatKind(seat) || !veh) return;
@@ -523,6 +523,7 @@
       lastX: ped.pos.x, lastZ: ped.pos.z,
       onDone: opts.onDone || null, role: opts.role || "crew",
     };
+    if (dir === "in" && !claimSeat(veh, seat, ped)) return false;
     ped._cbzArc = a;
     ped.rage = null; ped.path = null; ped.finalGoal = null;
     /* THIS BODY HAS BEEN SEEN. `_spawnHidden` is peds.js's "do not reveal yet"
@@ -538,7 +539,6 @@
     if (dir === "in") {
       crewOf(veh)[seat.id] = ped;               // claim it before the walk, so
       ped._cbzClaim = { veh: veh, id: seat.id }; // two companions never race
-      claimSeat(veh, seat, ped);
     }
     arcs.push(a);
     TALLY.arcsRun++;
@@ -654,6 +654,7 @@
       if (seat.floorBelow != null) anchor.floorBelow = seat.floorBelow;
       parent = (seat.kind === "hold" && seat.hold && seat.hold.group) || (veh.group || veh);
     }
+    if (!claimSeat(veh, seat, ped)) return false;
     ped._seatHold = true;
     let ok = false;
     try { ok = !!NL.attach(ped, parent, anchor); } catch (e) { ok = false; }
@@ -665,7 +666,6 @@
     ped._cbzSeat = { veh: veh, id: seat.id, seat: seat, role: a.role };
     if (seat.seatRef) seat.seatRef.occupant = ped;
     crewOf(veh)[seat.id] = ped;
-    claimSeat(veh, seat, ped);
     ped._cbzClaim = null;
     TALLY.boarded++;
     // riding with you is a favour, and the ledger that counts who is loyal is

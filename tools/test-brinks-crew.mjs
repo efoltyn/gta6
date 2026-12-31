@@ -58,7 +58,9 @@ function visible(node) {
   }
   return false;
 }
-for (let i = 0; i < 5; i++) tick();
+// These selected updaters omit the background jobs runner. Complete each
+// guard's queued outfit before testing the full crew at the cab windows.
+for (let i = 0; i < 5; i++) { truck._crewH?.J?.finish(); tick(); }
 const vis = truck.group.userData.carVisual;
 const crew = [...truck.armoredGuards], slots = ["driver", "shotgun"];
 const log = { frontier, phone, deferred, truck: truck.model.name, crew: crew.length,

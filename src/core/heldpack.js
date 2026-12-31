@@ -144,22 +144,37 @@
   }
   // Only the compressed bytes are immutable. Different meshes may use the
   // same backup, never the same mutable array when opened. A hit must match
-  // every byte. The small direct-mapped index owns no geometry.
+  // every byte. Similar meshes often alternate two chunks with the
+  // same sampled key. Keep the two most recent candidates per key,
+  // both weak, so a discarded district never stays alive for the cache.
   const shared = [];
   S.cold = S.coldBytes = 0;
   S.preparedBytes = S.bufferCount = S.geometryBytes = S.bufferBytes = S.bufferPeak = S.reusedBytes = S.sentBytes = S.stageBytes = 0;
+  const BUCKETS = 16384;
+  function sameChunk(p, q, n) {
+    if (!q || q.length !== n) return false;
+    for (let i = 0; i < n; i++) if (p[i] !== q[i]) return false;
+    return true;
+  }
   function intern(p) {
     const n = p.length;
-    if (n < 256) return p;
+    if (n < 96) return p;
     let key = n;
-    for (let i = 0; i < 8; i++) key = Math.imul(key ^ p[i * n >>> 3], 16777619);
-    key = (key ^ (key >>> 16)) & 8191;
-    const q = shared[key]?.deref();
-    if (q && q.length === n) {
-      let i = 0;
-      while (i < n && p[i] === q[i]) i++;
-      if (i === n) { S.reusedBytes += n; return q; }
+    for (let i = 0; i < 8; i++) {
+      const k = i * n >>> 3;
+      key = Math.imul(key ^ p[k] ^ (p[k + 1] << 8) ^ (p[k + 2] << 16) ^ (p[k + 3] << 24), 16777619);
     }
+    key = (key ^ (key >>> 16)) & (BUCKETS - 1);
+    const first = shared[key], a = first?.deref();
+    if (sameChunk(p, a, n)) { S.reusedBytes += n; return a; }
+    const next = shared[key + BUCKETS], b = next?.deref();
+    if (sameChunk(p, b, n)) {
+      shared[key] = next;
+      shared[key + BUCKETS] = first;
+      S.reusedBytes += n;
+      return b;
+    }
+    if (a) shared[key + BUCKETS] = first;
     shared[key] = new WeakRef(p);
     return p;
   }
@@ -194,7 +209,7 @@
   // the next shape. Never attach scratch to a mesh or expose it to gameplay.
   // Dynamic land cuts still take the normal mutable path.
   const scratch = [];
-  S.borrowBytes = S.scratchBytes = 0;
+  S.borrowBytes = S.scratchBytes = S.uploadBorrowBytes = 0;
   function borrow(h, slot) {
     const Z = h._cbzZ;
     if (!Z || h._cbzCuts || slot < 0 || slot > 5) return open(h);
@@ -206,9 +221,26 @@
       forgetReady(Z); S.readied++; return a;
     }
     if (B > CHUNK * 6) return open(h);
+    return decodeIntoSlot(Z, B, slot);
+  }
+  // Slot six belongs to WebGLAttributes.createBuffer alone. bufferData
+  // consumes this view before the upload callback can draw another mesh.
+  // A ray, an edit, or even that callback still gets its own mutable array.
+  const UPLOAD_SLOT = 6;
+  function upload(a) {
+    const Z = a._cbzZ;
+    if (!Z || !plain(a) || !on() || a._cbzArr || a._cbzCuts || a._cbzPkIndex || a._cbzQ || a._cbzQn ||
+        Z.ready || Z.r.deref() || Object.getOwnPropertyDescriptor(a, "array")?.get !== CBZ.arrayDoor.get) return;
+    const B = Z.n * Z.T.BYTES_PER_ELEMENT;
+    if (B > 1048576) return;
+    S.uploadBorrowBytes += B;
+    return decodeIntoSlot(Z, B, UPLOAD_SLOT);
+  }
+  function decodeIntoSlot(Z, B, slot) {
     let buf = scratch[slot];
     if (!buf || buf.length < B) {
-      const size = Math.ceil(B / CHUNK)*CHUNK;
+      let size = Math.ceil(B / CHUNK)*CHUNK;
+      if (slot === UPLOAD_SLOT) { size = CHUNK; while (size < B) size *= 2; }
       S.scratchBytes += size - (buf ? buf.length : 0);
       scratch[slot] = buf = new Uint8Array(size);
     }
@@ -239,9 +271,9 @@
     return true;
   }
   function hang(h, key) {
-    const d = Object.getOwnPropertyDescriptor(h, key), a = d && !d.get ? d.value : null;
+    const d = (CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(h, key), a = d && !d.get ? d.value : null;
     if (!a || !a.buffer || !(a.buffer instanceof ArrayBuffer)) return false;
-    Object.defineProperty(h, key, CBZ.arrayDoor);
+    if (!d.installed) Object.defineProperty(h, key, CBZ.arrayDoor);
     h._cbzArr = a; h._cbzHeld = true; h._cbzSeen = tick(); h._cbzHv = h.version;
     return true;
   }
@@ -255,7 +287,7 @@
     if (h._cbzZ) { if (tick() - h._cbzZ.at > 7200 && h._cbzZ.r.deref()) { open(h); h._cbzNoPack = true; S.inHand++; } return; }
     if (h._cbzNoPack || h._cbzFresh || (h._cbzPkIndex && !h._cbzHeld)) return;
     if (!h._cbzGO && !h._cbzHeld) {
-      const d = Object.getOwnPropertyDescriptor(h, key), a = d && !d.get ? d.value : null;
+      const d = (CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(h, key), a = d && !d.get ? d.value : null;
       if (a && a.byteLength >= MIN) hang(h, key);
       return;
     }
@@ -301,7 +333,7 @@
     // live use, including hidden rigs and houses behind the camera.
     if (live && h._cbzOn) h._cbzOn.liveTurn = turn;
     if (h._cbzTurn === turn) return; h._cbzTurn = turn;
-    const Q = h._cbzQ, d = h._cbzGO || h._cbzHeld || h._cbzPkIndex ? null : Object.getOwnPropertyDescriptor(h, "array");
+    const Q = h._cbzQ, d = h._cbzGO || h._cbzHeld || h._cbzPkIndex ? null : (CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(h, "array");
     const a = h._cbzPkIndex && !h._cbzHeld ? h._cbzPkArr : d ? d.value : h._cbzArr;
     if (a) h._cbzBytes = a.byteLength;
     if (h._cbzZ) { sum.raw += h._cbzZ.n * h._cbzZ.T.BYTES_PER_ELEMENT; sum.z += h._cbzZ.z; }
@@ -529,7 +561,7 @@
   // one array, whole, now
   function now(h, key, st) {
     if (h._cbzZ || h._cbzNoPack || h._cbzFresh || h._cbzAsk || (h._cbzPkIndex && !h._cbzHeld)) return;
-    if (!h._cbzGO && !h._cbzHeld) { const d = Object.getOwnPropertyDescriptor(h, key), a = d && !d.get ? d.value : null; if (!a || a.byteLength < MIN || !hang(h, key)) return; }
+    if (!h._cbzGO && !h._cbzHeld) { const d = (CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(h, key), a = d && !d.get ? d.value : null; if (!a || a.byteLength < MIN || !hang(h, key)) return; }
     if (!h._cbzArr || h._cbzArr.byteLength < MIN) return;
     const J = begin(h, st); while (!step(J)); finish(J);
   }
@@ -602,7 +634,7 @@
      fetched, looked at, packed); on a desktop with the shape itself, when that is collected.
      CBZ.geoGone(g): dispose, by whoever KNOWS it is his and dead (a freed district). */
   const gone = typeof FinalizationRegistry === "function" ? new FinalizationRegistry(function (r) { try { if (r.gl.isBuffer(r.b)) r.gl.deleteBuffer(r.b); } catch (e) {} }) : null;
-  const here = function (a) { if (a._cbzGO || a._cbzHeld) return !!(a._cbzArr || a._cbzZ); const x = Object.getOwnPropertyDescriptor(a, "array"); return !x || !!x.get || !!x.value; };
+  const here = function (a) { if (a._cbzGO || a._cbzHeld) return !!(a._cbzArr || a._cbzZ); const x = (CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(a, "array"); return !x || !!x.get || !!x.value; };
   if (CARD) CARD.keep = function (d, a, gl) {
     if (CARD.force || here(a) || a._cbzQ || a._cbzQn || a._cbzPack || a._cbzPkIndex) return false;
     if (!CBZ.isMobileDevice) { if (!gone) return false; if (!a._cbzKept) { a._cbzKept = true; gone.register(a, { gl: gl, b: d.buffer }); } }
@@ -632,6 +664,7 @@
     console.error("[lost corners] " + n);
   };
   if (CARD && CBZ.isMobileDevice) {
+    CARD.upload = upload;
     CARD.put = function (d, a) { d.a = a; d.g = CARD.g; d.o = CARD.o; d.liveTurn = turn; a._cbzOn = d; list.push(d); cardB += d.size; S.bufferCount++; S.bufferBytes += d.size; S.bufferPeak = Math.max(S.bufferPeak, cardB); };
     CARD.take = function (d, a) { cardB -= d.size; if (a._cbzOn === d) a._cbzOn = null; d.a = d.g = d.o = null; };
   }
@@ -693,7 +726,7 @@
     const d = a._cbzOn;
     if (d && (d.o || d.g !== g || d.liveTurn >= turn - 1 || playAt[d.at & 1023] > cutoff)) return false;
     if (a._cbzGO || a._cbzHeld) return !!(a._cbzArr?.byteLength || a._cbzZ?.n);
-    return !!Object.getOwnPropertyDescriptor(a, "array")?.value?.byteLength;
+    return !!(CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(a, "array")?.value?.byteLength;
   }
   function coldCopy(d) {
     const g = d.g;

@@ -276,6 +276,7 @@
     configurable: true, enumerable: true,
     get: function () {
       let v = this._cbzArr;
+      if (!this._cbzHeld && !this._cbzGO) return v;
       if (v == null) {
         if (this._cbzZ) { v = CBZ.held.open(this); if (this._cbzGO) GO.live.add(this); }        // (packed, core/heldpack.js)
         else if (this._cbzGone && this._cbzGO) {
@@ -286,9 +287,24 @@
       this._cbzSeen = GO.tick;
       return v;
     },
-    set: function (v) { this._cbzArr = v; this._cbzZ = null; this._cbzGone = !v; if (v && this._cbzGO) GO.live.add(this); else GO.live.delete(this); },
+    set: function (v) {
+      this._cbzArr = v;
+      if (!this._cbzHeld && !this._cbzGO) return;
+      this._cbzZ = null; this._cbzGone = !v;
+      if (v && this._cbzGO) GO.live.add(this); else GO.live.delete(this);
+    },
   };
   CBZ.arrayDoor = GO_ARRAY;             // (core/heldpack.js hangs the same one on what it packs)
+  // Until the first pack or upload this accessor behaves like a plain
+  // data field. Inspect it without opening packed arrays or lazy geometry.
+  if (CBZ.isMobileDevice && typeof WeakRef === "function" && CBZ.CONFIG?.HELD_PACKED !== false && THREE.BufferAttribute) {
+    THREE.BufferAttribute.cbzDoor = GO_ARRAY;
+    CBZ.arrayDescriptor = function (a, key) {
+      const d = Object.getOwnPropertyDescriptor(a, key);
+      if (key === "array" && !a._cbzHeld && !a._cbzGO && d?.get === GO_ARRAY.get) return { value: a._cbzArr, installed: true };
+      return d;
+    };
+  }
   function goDrop(a) {
     if (a._cbzZ) { GO.live.delete(a); return true; }                                             // (packed already, core/heldpack.js)
     const gl = goGL(), K = gl && self.__cbzGLAttr.get(gl), b = K && K.get(a);
@@ -310,7 +326,7 @@
       if (!a || a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || a._cbzGO || (a._cbzLazyAttr && !a._cbzLazyDone) || a.usage !== 35044) continue;
       if (a._cbzHeld ? !(a._cbzArr || a._cbzZ) : !a.array) continue;                 // (_cbzHeld: the door hangs already, core/heldpack.js)
       a._cbzGO = true;
-      if (!a._cbzHeld) { const arr = a.array; Object.defineProperty(a, "array", GO_ARRAY); a._cbzArr = arr; }
+      if (!a._cbzHeld && a._cbzArr === undefined) { const arr = a.array; Object.defineProperty(a, "array", GO_ARRAY); a._cbzArr = arr; }
       a._cbzGone = false; a._cbzSeen = GO.tick;
       // (r128 gives every attribute a no-op upload hook; whatever is there still runs, first)
       if (a._cbzUploaded) goPend.push(a); else { a._cbzPrevCb = a._cbzUploadCb || null; a.onUpload(goUploaded); }

@@ -757,7 +757,7 @@
   function hasArray(a) {
     if (a._cbzGO || a._cbzHeld) return !!(a._cbzArr || a._cbzZ);         // (here, or packed: core/heldpack.js)
     const d = Object.getOwnPropertyDescriptor(a, "array");
-    if (d && d.get) return true;
+    if (d && d.get) return d.get !== a.constructor?.cbzDoor?.get || !!a._cbzArr;
     return !!(a.array || (a.data && a.data.array));
   }
   function reuploadable(g) {
@@ -916,7 +916,7 @@
   function rawFloatArray(a) {
     if (!a) return null;
     if (a._cbzGO || a._cbzHeld) return a._cbzArr instanceof Float32Array ? a._cbzArr : null;
-    const d = Object.getOwnPropertyDescriptor(a, "array");
+    const d = (CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(a, "array");
     return (d && !d.get && d.value instanceof Float32Array) ? d.value : null;
   }
   function ownArray(a) { return !!rawFloatArray(a); }
@@ -1693,7 +1693,7 @@
       const na = g.attributes.normal;
       if (na && !na._cbzGO && !na._cbzQn && !na._cbzKeep && !na.isInterleavedBufferAttribute &&
           !na.isInstancedBufferAttribute && !na.normalized && na.itemSize === 3 && na.usage === 35044) {
-        const nd = Object.getOwnPropertyDescriptor(na, "array");
+        const nd = (CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(na, "array");
         const arr = nd && !nd.get ? nd.value : null;
         if (arr instanceof Float32Array && arr.length > 0) {
           const qN = new Int8Array(arr.length);
@@ -1715,7 +1715,7 @@
       const ca = g.attributes.color;
       if (ca && !ca._cbzGO && !ca._cbzKeep && !ca.isInterleavedBufferAttribute &&
           !ca.isInstancedBufferAttribute && !ca.normalized && ca.itemSize === 3 && ca.usage === 35044) {
-        const cd = Object.getOwnPropertyDescriptor(ca, "array");
+        const cd = (CBZ.arrayDescriptor || Object.getOwnPropertyDescriptor)(ca, "array");
         const arr = cd && !cd.get ? cd.value : null;
         // (a colour brighter than 1, some car parts have 1.3, does not go into a byte: it was cut, and they stood darker on a phone)
         let over = false; if (arr) for (let k = 0; k < arr.length && !over; k++) over = arr[k] > 1.002;

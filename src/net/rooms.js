@@ -391,12 +391,15 @@
         return true;
       },
       closeAll: function (reason) {
-        players.forEach(function (p) {
-          try { p.conn.send(JSON.stringify({ t: "deny", reason: reason || "The room closed." })); } catch (e) {}
-          try { p.conn.close(); } catch (e) {}
-        });
+        // A close callback can synchronously call gone(). Clear the roster
+        // first, so a dying room never elects a new simulation owner.
+        const closing = Array.from(players.values());
         players.clear();
         hostId = null;
+        closing.forEach(function (p) {
+          try { p.conn.send(JSON.stringify({ t: "deny", reason: reason || "The room closed." })); } catch (e) {}
+          try { p.conn.close(true); } catch (e) {}
+        });
       },
     };
   }
@@ -1652,7 +1655,14 @@
     };
     const stop = P.stop;
     P.stop = function () { queuedWorld = null; pending.length = 0; if (q) q.onopen = q.onmessage = null; stop(); };
-    P.close = function () { P.stop(); try { c.close(); } catch (e) {} };
+    P.close = function (drain) {
+      P.stop();
+      const close = function () { try { c.close(); } catch (e) {} };
+      // Deliver the owner's final reliable message before tearing down
+      // SCTP. The room is already closed to new messages and connections.
+      if (drain && !guest) setTimeout(close, 200);
+      else close();
+    };
     return P;
   }
 
@@ -1907,6 +1917,7 @@
         relay = own.relay; handle = own.handle;
       });
       peer.on("connection", function (c) {
+        if (sock.readyState === 3) { c.close(); return; }
         let h = null, w = null;
         c.on("open", function () { if (!relay || w) return; w = twoLines(c, function (s) { if (h) h.message(s); }); h = relay.join(w); });
         c.on("data", function (d) { if (w) w.firm(typeof d === "string" ? d : JSON.stringify(d)); });
@@ -1927,7 +1938,7 @@
         /* THE BROKER DROPPED US, NOT THE PLAYERS. Existing DataChannels are
            peer-to-peer and keep running; only NEW joins need the broker, so
            reconnect quietly instead of tearing the room down. */
-        try { peer.reconnect(); } catch (e) {}
+        if (peer && sock.readyState !== 3) try { peer.reconnect(); } catch (e) {}
       });
     }
 
@@ -1951,11 +1962,19 @@
             sock.links = shortcuts(sock, { iceServers: cfg.iceServers, iceTransportPolicy: cfg.iceTransportPolicy });
           } catch (_) { /* A browser without readable ICE settings stays on the host route. */ }
           Object.defineProperty(sock, "bufferedAmount", { get: w.buffered, configurable: true });
-          sock.close = function () { w.close(); sock._down(); };
+          sock.close = function () { if (w) w.close(); finishGuest(); };
           sock._up();
         });
         c.on("data", function (d) { if (w) w.firm(typeof d === "string" ? d : JSON.stringify(d)); });
-        c.on("close", function () { if (w) w.stop(); sock._down(); });
+        function finishGuest() {
+          if (w) { w.stop(); w = null; }
+          sock._down();
+          // Closing the DataConnection alone leaves the guest's signalling
+          // socket and keepalive running on every subsequent visit.
+          const old = peer; peer = null;
+          if (old) try { old.destroy(); } catch (e) {}
+        }
+        c.on("close", finishGuest);
         c.on("error", function () { if (!opened) sock._fail("The room refused the connection."); });
       });
       peer.on("error", function (err) {
@@ -1979,9 +1998,14 @@
 
     sock.close = function () {
       clearTimeout(timeout);
-      if (handle) { try { handle.gone(); } catch (e) {} handle = null; }
+      const draining = relay && relay.count() > 1;
       if (relay) { try { relay.closeAll("The room owner left."); } catch (e) {} relay = null; }
-      if (peer) { try { peer.destroy(); } catch (e) {} peer = null; }
+      if (handle) { try { handle.gone(); } catch (e) {} handle = null; }
+      if (peer) {
+        const old = peer; peer = null;
+        const destroy = function () { try { old.destroy(); } catch (e) {} };
+        if (draining) setTimeout(destroy, 240); else destroy();
+      }
       sock._down();
     };
     return sock;

@@ -179,15 +179,27 @@
   const WAIT = 40;
   if (CBZ.renderer && CBZ.renderer.isWebGLRenderer) CBZ.renderer.cbzFreshMay = function (p) { return !!CBZ.cardUp || p.cbzLinked === true || !KHR || OPEN.indexOf(p) < 0; };
   function pollOpen(most, touch, until) {
+    let waiting;
     for (let i = 0, asked = 0; i < OPEN.length && asked < most;) {
       const p = OPEN[i];
       let done = !p.program || p.cbzLinked === true;                       // (taken down, or drawn with already)
-      if (!done) { asked++; try { done = p.isReady() === true; } catch (e) { done = true; } }
+      if (!done) {
+        // In play a completed link can be waiting for its first uniform query.
+        // Counting it again blocked every later poll behind the same eight
+        // programs, even as those eight waited for the later links to finish.
+        if (p.cbzDone !== true || CBZ.cardUp) { asked++; waiting = undefined; }
+        else if (!touch) { i++; continue; }
+        try { done = p.isReady() === true; } catch (e) { done = true; }
+      }
       if (!done) { i++; continue; }
       if (p.program && p.cbzLinked !== true) {
         if (!CBZ.cardUp && touch > 0) {            // (alone with the driver, or after its wait)
           p.cbzSince = p.cbzSince || frameNo;
-          if (frameNo - p.cbzSince < WAIT && OPEN.some(function (q) { return q !== p && q.program && q.cbzDone === false; })) { i++; continue; }
+          if (frameNo - p.cbzSince < WAIT) {
+            // Reuse the answer until another driver check can change it.
+            if (waiting === undefined) waiting = OPEN.some(function (q) { return q !== p && q.program && q.cbzDone === false; });
+            if (waiting) { i++; continue; }
+          }
         }
         if (touch > 0 && !(until && performance.now() > until)) { touch--; try { p.getUniforms(); if (p.getAttributes) p.getAttributes(); p.cbzLinked = true; } catch (e) {} }
         else { i++; continue; }                                              // (linked; its turn is next frame)

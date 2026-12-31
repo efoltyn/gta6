@@ -58,6 +58,21 @@ function joinRoom(relay, conn, name, extra) {
   return h;
 }
 
+// PeerJS can deliver close during the relay's own call to close().
+{
+  const relay = rooms.makeRelay({});
+  const owner = fakeConn("owner"), guest = fakeConn("guest"), other = fakeConn("other");
+  for (const c of [owner, guest, other]) {
+    const line = joinRoom(relay, c, c.label);
+    c.close = () => { c.closed = true; line.gone(); };
+  }
+  guest.clear(); other.clear();
+  relay.closeAll("Owner left");
+  eq("no temporary host during shutdown", guest.all("host").length + other.all("host").length, 0);
+  eq("one close message per guest", guest.all("deny").length + other.all("deny").length, 2);
+  ok("everyone disconnected", owner.closed && guest.closed && other.closed && !relay.count() && !relay.hostId());
+}
+
 // ------------------------------------------------------- codes
 {
   const seen = new Set();

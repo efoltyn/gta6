@@ -26,7 +26,7 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {transform, transformSync} from 'esbuild';
 import {GAMES,renderPortal,pictureOf} from './portal-view.mjs';
-import {pruneHtmlForMode} from './mode-slices.mjs';
+import {CITY_FAR_TABLES,pruneHtmlForMode} from './mode-slices.mjs';
 import {bundlePage,cutsOf,joinable} from './web-bundle.mjs';
 
 const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -76,7 +76,7 @@ function modePage(game,{home}){
   }
   html=html.replace(/<!--[^]*?-->/g,'');
   if(!has('--no-prune')){
-    const res=pruneHtmlForMode(html,game.mode,{sourceRoot:source});
+    const res=pruneHtmlForMode(html,game.mode,{sourceRoot:source,frontier:game.cbz?.FRONTIER});
     html=res.html;
     sliceReport[game.slug]={mode:game.mode,kept:res.kept.length,dropped:res.dropped.length,keptMB:+(res.keptBytes/1e6).toFixed(2),droppedMB:+(res.droppedBytes/1e6).toFixed(2)};
     return {html,kept:new Set(res.kept)};
@@ -162,7 +162,11 @@ function joined(game,html){
 
   if(bundling==='none'||(bundling!=='all'&&game.mode!==bundling))return html;
   const text=p=>{const f=path.join(output,p);return existsSync(f)?readFileSync(f,'utf8'):null;};
-  if(!cuts){const order=[...new Set([...indexSrc.replace(/<!--[^]*?-->/g,'').matchAll(/<script\b[^>]*\bsrc="([^"?#]+)/g)].map(m=>m[1]))];cuts=cutsOf(order,p=>(text(p)||'').length);}
+  if(!cuts){
+    const order=[...new Set([...indexSrc.replace(/<!--[^]*?-->/g,'').matchAll(/<script\b[^>]*\bsrc="([^"?#]+)/g)].map(m=>m[1]))];
+    // Keep identical bundle URLs around the two tables omitted by Frontier.
+    cuts=cutsOf(order,p=>(text(p)||'').length,has('--no-prune')?null:CITY_FAR_TABLES);
+  }
   // The slice loader inserts this tag synchronously. Announce its exact URL
   // before the large bundles so it needn't wait behind them on a cold visit.
   if (game.mode==='city' && html.includes('src/core/slice.js')) {

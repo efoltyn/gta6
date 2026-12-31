@@ -1760,6 +1760,7 @@
   function dbSeatCrew(car, ped, seatKey) {
     if (CBZ.carOccupancySeat) {
       if (CBZ.carOccupancySeat(car, DB_SLOT[seatKey] || "rearR", ped, { armed: true, spawned: false })) return true;
+      if (car._occFrame) return false;  // a real cabin refused this chair
     }
     const pl = CBZ.carSeatPlacement ? CBZ.carSeatPlacement(car, DB_SLOT[seatKey] || "rearR") : null;
     if (pl) return CBZ.npcLife.attach(ped, pl.parent, pl.anchor);

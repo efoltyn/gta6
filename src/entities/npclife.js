@@ -213,6 +213,16 @@
   function attach(actor, parent, anchor) {
     if (!actor || !actor.group || !parent) return false;
     anchor = anchor || {};
+    // Some scripted riders use a placement directly. A real body can
+    // still be in this chair during extraction or after its owner dies.
+    // Reject a second attachment before disturbing either pose.
+    if (typeof anchor.carSeat === "string") {
+      for (const rider of attached) {
+        const other = rider._npcAttached;
+        if (rider !== actor && other?.parent === parent && rider.group?.parent === parent &&
+            other.anchor?.carSeat === anchor.carSeat) return false;
+      }
+    }
     if (actor._npcAttached) detach(actor, { parent: cityRoot() });
     const group = actor.group;
     /* A SEAT CAN BE SMALLER THAN THE BODY. The rig is stylised (its head is a

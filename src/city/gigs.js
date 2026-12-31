@@ -462,7 +462,6 @@
   function seatPassenger(gig, p, car) {
     if (!p || !car || !car.group || !CBZ.npcLife) return false;
     if (p._npcAttached && (p._npcAttached.parent === car.group || p._npcAttached.parent === (car.group.userData && car.group.userData.carVisual))) return true;
-    if (p._npcAttached) CBZ.npcLife.detach(p, { parent: (arena() && arena().root) || CBZ.scene, state: "walk" });
     // the car's own free back seat (vehicles.js carSeatPlacement), else the typed one
     let place = null;
     if (CBZ.carSeatPlacement) {
@@ -471,9 +470,16 @@
         if (CBZ.carSeats && !CBZ.carSeats.free(car, ids[i])) continue;
         place = CBZ.carSeatPlacement(car, ids[i]);
       }
-      if (!place) place = CBZ.carSeatPlacement(car, "rearR");
+      // A full car has no fallback chair. The fare waits at the door.
+      if (!place && CBZ.carSeats?.of?.(car)) return false;
     }
-    if (!CBZ.npcLife.attach(p, place ? place.parent : car.group, place ? place.anchor : RIDER_SEAT)) return false;
+    const seat = place?.anchor.carSeat;
+    if (seat && CBZ.carSeats && !CBZ.carSeats.claim(car, seat, { kind: "npc", ref: p })) return false;
+    if (!CBZ.npcLife.attach(p, place ? place.parent : car.group, place ? place.anchor : RIDER_SEAT)) {
+      if (seat) CBZ.carSeats?.releaseRef(car, p);
+      return false;
+    }
+    if (gig.passengerCar && gig.passengerCar !== car) CBZ.carSeats?.releaseRef(gig.passengerCar, p);
     p.inCar = car; p.controlled = true;
     if (p.group) p.group.visible = true;
     gig.passengerCar = car;
@@ -504,6 +510,7 @@
   }
   function dropPassenger(gig, point) {
     const p = gig.passenger; if (!p) return;
+    if (gig.passengerCar) CBZ.carSeats?.releaseRef(gig.passengerCar, p);
     const root = (arena() && arena().root) || CBZ.scene;
     if (p._npcAttached && CBZ.npcLife) CBZ.npcLife.detach(p, { parent: root, state: "walk" });
     p.inCar = null; p.controlled = false;

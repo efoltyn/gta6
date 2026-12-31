@@ -825,10 +825,15 @@ export function dropSetForMode(mode, allScripts, sourceRoot) {
 
 const SCRIPT_LINE_RE = /^[ \t]*<script\s+src="(src\/[^"?]+)(?:\?[^"]*)?"[^>]*><\/script>[ \t]*\r?\n?/gm;
 
-export function pruneHtmlForMode(html, mode, { sourceRoot }) {
+// Each generated file only assigns its table when !CBZ.FRONTIER. The shared
+// city entry point can still select either world via ?frontier=1.
+export const CITY_FAR_TABLES = new Set(['src/city/far_things.js', 'src/city/far_roofs.js']);
+
+export function pruneHtmlForMode(html, mode, { sourceRoot, frontier = false }) {
   const allScripts = [];
   for (const m of html.matchAll(SCRIPT_LINE_RE)) allScripts.push(m[1]);
   const drop = dropSetForMode(mode, allScripts, sourceRoot);
+  if (mode === 'city' && frontier) for (const p of CITY_FAR_TABLES) drop.add(p);
   const kept = [];
   const dropped = [];
   let keptBytes = 0;

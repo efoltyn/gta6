@@ -171,7 +171,7 @@
     if (roomsLoading) return roomsLoading;
     roomsLoading = new Promise(function (res, rej) {
       const s = document.createElement("script");
-      s.src = SELFDIR + "rooms.js?v=now1227";
+      s.src = SELFDIR + "rooms.js?v=chairs1231";
       s.async = false;
       s.onload = function () { CBZ.rooms ? res(CBZ.rooms) : rej(new Error("rooms.js defined nothing")); };
       s.onerror = function () { roomsLoading = null; rej(new Error("rooms.js did not load")); };
@@ -275,6 +275,9 @@
       case "deny":
         refused(opts, m.reason || "Join refused.");
         emit(net._handlers, "deny", m);
+        // A reliable room dismissal is final even if the browser misses
+        // the remote DataChannel close callback.
+        if (net.active && net.ws?.code) net.disconnect();
         break;
       case "join":
         m.name = net.cleanName(m.name);
@@ -482,6 +485,13 @@
     if (P.driving && P._vehicle) {
       const c = P._vehicle;
       m.cm = net.carModel(c.model); m.cp = net.carPaint(c);
+      // A passenger sends the car's motion too. Keep the uncommon seat id
+      // with the model, which the compact car protocol already carries.
+      const chair = CBZ.carPlayerSeat?.(c);
+      if (chair && !chair.isDriver && m.cm) {
+        if (typeof m.cm === "string") m.cm = {name: m.cm, _catalog: 1};
+        m.cm._seat = chair.id;
+      }
       m.car = [c.model ? c.model.name : 0, r100(c.pos.x), r100(c.pos.z), r100(c.heading), Math.round((c.v || 0) * 10) / 10];
       const y = c.group ? c.group.position.y || 0 : 0; if (Math.abs(y) > 0.04) m.car.push(r100(y));
     } else if (P._aircraft && P._aircraft.group) {
