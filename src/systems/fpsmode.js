@@ -3411,7 +3411,7 @@
   // bullet entered so the decal/debris hug the actual panel.
   // `tFrom` (optional): only entries past this distance count — a round that
   // left one car by its far window looks for the next car from there.
-  const NOBODYS = [];
+  const NOBODYS = [], _carQ = new THREE.Quaternion(), _carV = new THREE.Vector3();
   function findCarHit(origin, dir, maxT, tFrom) {
     if (CBZ.game.mode !== "city" || !CBZ.cityCars) return null;
     const cars = CBZ.cityCars, peers = CBZ.netCars ? CBZ.netCars() : NOBODYS;      // (the other players', and the host's as a guest sees them: net/netcars.js)
@@ -3431,8 +3431,15 @@
       if (px * px + py * py + pz * pz > rad * rad) continue;
       // narrow phase: slab test in the car's local frame (yaw = heading)
       const h = c.heading || 0, ch = Math.cos(h), sh = Math.sin(h);
-      const lox = ch * -ox - sh * -oz, loy = -oy, loz = sh * -ox + ch * -oz;  // origin rel. centre, un-yawed
-      const ldx = ch * dir.x - sh * dir.z, ldy = dir.y, ldz = sh * dir.x + ch * dir.z;
+      let lox = ch * -ox - sh * -oz, loy = -oy, loz = sh * -ox + ch * -oz;  // origin rel. centre, un-yawed
+      let ldx = ch * dir.x - sh * dir.z, ldy = dir.y, ldz = sh * dir.x + ch * dir.z;
+      // (on a hill the box lies as the car does: a level one had the wheels at its lower end hanging out under it, and rounds went by them)
+      const Q = c.group.quaternion, leans = Math.abs(Q.x) + Math.abs(Q.z) > 0.02;
+      if (leans) {
+        _carQ.copy(Q).invert();
+        _carV.set(origin.x - cx, origin.y - (c.pos.y || 0), origin.z - cz).applyQuaternion(_carQ); lox = _carV.x; loy = _carV.y - hy; loz = _carV.z;
+        _carV.copy(dir).applyQuaternion(_carQ); ldx = _carV.x; ldy = _carV.y; ldz = _carV.z;
+      }
       const hx = (dims ? dims.width : 2.2) * 0.5 + 0.05;
       const hz = (dims ? dims.length : 4.6) * 0.5 + 0.05;
       // Only a traversal through a previous window supplies a restart
@@ -3472,7 +3479,8 @@
       // entry-face normal, yawed back to world
       const lnx = axis === 0 ? sign : 0, lny = axis === 1 ? sign : 0, lnz = axis === 2 ? sign : 0;
       best = c; bestT = tmin;
-      bnx = ch * lnx + sh * lnz; bny = lny; bnz = -sh * lnx + ch * lnz;
+      if (leans) { _carV.set(lnx, lny, lnz).applyQuaternion(Q); bnx = _carV.x; bny = _carV.y; bnz = _carV.z; }
+      else { bnx = ch * lnx + sh * lnz; bny = lny; bnz = -sh * lnx + ch * lnz; }
     }
     return best ? { car: best, dist: bestT, normal: { x: bnx, y: bny, z: bnz } } : null;
   }
@@ -5049,14 +5057,14 @@
         // keeps the round. Upholstery and carpet take it quietly — a puff of
         // stuffing, no paint chips, no sheet-metal hole.
         acc.hitSomething = true;
-        if (CBZ.cityDamageCar) CBZ.cityDamageCar(hit.car, (w.pellets ? 0.6 : 1.4) * cal, { byPlayer: true, crumple: false, point: hit.point, normal: hit.normal, cal: cal });
+        if (CBZ.cityDamageCar) CBZ.cityDamageCar(hit.car, (w.pellets ? 0.6 : 1.4) * cal, { byPlayer: true, crumple: false, point: hit.point, normal: hit.normal, dir: shotDir, cal: cal });
         if (CBZ.bulletImpact && hit.dist < 45) CBZ.bulletImpact(hit.point, hit.normal, { kind: "dust", power: 0.5 * cal, color: 0x4a4640 });
       } else if (hit.car) {
         // CALIBER vs SHEET METAL: real engine damage (rifle rounds punch panels
         // ~2x harder than a 9mm; heavy rounds also dent), a panel shudder, paint
         // chips in THIS car's coat, and a persistent hole that RIDES the panel.
         const car = hit.car;
-        if (CBZ.cityDamageCar) CBZ.cityDamageCar(car, (w.pellets ? 1.7 : 4.2) * cal, { byPlayer: true, crumple: cal >= 1.0, point: hit.point, normal: hit.normal, cal: cal });
+        if (CBZ.cityDamageCar) CBZ.cityDamageCar(car, (w.pellets ? 1.7 : 4.2) * cal, { byPlayer: true, crumple: cal >= 1.0, point: hit.point, normal: hit.normal, dir: shotDir, cal: cal });
         if (CBZ.bulletImpact) {
           CBZ.bulletImpact(hit.point, hit.normal, { kind: "spark", power: cal });
           if (hit.dist < 45) CBZ.bulletImpact(hit.point, hit.normal, { kind: "chip", power: cal * 0.8, color: car.color });

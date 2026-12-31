@@ -7092,20 +7092,40 @@
   //                              4=rear-left   8=rear-right
   //  (left = the car's local +x side; forward = local +z, like heading math)
   // ============================================================
-  function tireAt(car, p) {
-    if (!p || p.y == null || p.y - (car.group ? car.group.position.y : 0) > 1.1) return 0;      // wheels live below ~1.1u of the road it stands on
-    const d = vehicleDims(car);
-    const wb = (d.wheelbase || 2.7) * 0.5, track = (d.width || 2) * 0.5;
-    const h = car.heading || 0;
-    const fx = Math.sin(h), fz = Math.cos(h), sx = Math.cos(h), sz = -Math.sin(h);
-    const rx = p.x - car.pos.x, rz = p.z - car.pos.z;
-    const along = rx * fx + rz * fz, lat = rx * sx + rz * sz;
-    // nearest wheel centre in the car's own frame — generous 0.75u radius so a
-    // round into the arch/fender skirt still counts as a wheel shot.
-    const ca = along > 0 ? wb : -wb, cl = lat > 0 ? track : -track;
-    const da = along - ca, dl = lat - cl;
-    if (da * da + dl * dl > 0.75 * 0.75) return 0;
-    return 1 << ((along > 0 ? 0 : 2) + (lat > 0 ? 0 : 1));
+  /* THE ROUND IS FOLLOWED TO THE WHEEL, in the car's own frame (on any road, up any hill). It is stopped at the box round the car:
+     from the side that is a hand from the rubber, from behind a metre short of it, and with "how near is it to a wheel" a car
+     that was chased could not be shot down onto its rims, while a round through the wing took the tyre with it. `dir`: the way
+     it flies; without one, straight in from the side it met. From in front or behind only the rubber under the bumper shows. */
+  const _tyInv = new THREE.Matrix4(), _tyP = new THREE.Vector3(), _tyD = new THREE.Vector3(), _tyW = new THREE.Vector3(), TYRE_HALF = 0.13;
+  function tireAt(car, p, dir) {
+    const G = car.group; if (!p || p.y == null || !G) return 0;
+    const d = vehicleDims(car), hx = (d.width || 2) * 0.5, hz = (d.length || 4.6) * 0.5;
+    G.updateWorldMatrix(true, false); _tyInv.copy(G.matrixWorld).invert();
+    const P = _tyP.set(p.x, p.y, p.z).applyMatrix4(_tyInv), D = _tyD;
+    if (P.y > 1.6) return 0;
+    if (dir) D.set(dir.x, dir.y, dir.z).transformDirection(_tyInv);
+    else if (hx - Math.abs(P.x) < hz - Math.abs(P.z)) D.set(P.x > 0 ? -1 : 1, 0, 0); else D.set(0, 0, P.z > 0 ? -1 : 1);
+    const ud = G.userData, vis = car._playerCarVisual || (ud && ud.carVisual), list = wheelsSeen(vis);
+    let best = 1e9, bit = 0;
+    const ask = function (x, y, z, r) {
+      const s = x > 0 ? 1 : -1;
+      // its outer wall: met from the side
+      if (D.x * s < -1e-3) {
+        const t = (x + s * TYRE_HALF - P.x) / D.x, u = P.y + D.y * t - y, v = P.z + D.z * t - z;
+        if (t > -0.35 && t < 0.8 && t < best && u * u + v * v <= (r + 0.05) * (r + 0.05)) { best = t; bit = 1 << ((z > 0 ? 0 : 2) + (x > 0 ? 0 : 1)); return; }
+      }
+      // its tread: met from in front or behind, under the bumper
+      const e = D.z > 0 ? -1 : 1; if (Math.abs(D.z) < 0.3 || (P.z - z) * e < 0) return;
+      const t = (z + e * r * 0.8 - P.z) / D.z, u = P.y + D.y * t;
+      if (t > -0.35 && t < 2.6 && t < best && P.y < y * 1.15 && u > -0.05 && u < y * 1.15 && Math.abs(P.x + D.x * t - x) < TYRE_HALF + 0.05) { best = t; bit = 1 << ((z > 0 ? 0 : 2) + (x > 0 ? 0 : 1)); }
+    };
+    for (let i = 0; i < list.length; i++) {
+      const w = list[i], q = w.geometry && w.geometry.parameters; w.updateWorldMatrix(true, false);
+      _tyW.setFromMatrixPosition(w.matrixWorld).applyMatrix4(_tyInv);
+      ask(_tyW.x, _tyW.y, _tyW.z, Math.max(0.24, Math.min(0.9, (q && q.radiusTop) || _tyW.y)));
+    }
+    if (!list.length) for (const x of [1, -1]) for (const z of [1, -1]) ask(x * (hx - TYRE_HALF), 0.36, z * (d.wheelbase || 2.7) * 0.5, 0.36);
+    return bit;
   }
   // body settles toward the dead corner(s) — tiny angles, but at a glance the
   // car reads "sitting wrong" exactly where you shot it.
@@ -7155,10 +7175,10 @@
   CBZ.cityTyresShow = function (car) { applyFlatVisual(car); const L = flatLean(car); if (L && !car.player && car.group) { car.group.rotation.x = L.pitch; car.group.rotation.z = L.roll; } };
   // PUBLIC: a bullet landed at `point` — if that's a wheel, blow the tire.
   // Returns true when the round hit rubber (callers soften engine damage).
-  CBZ.cityCarTireHit = function (car, point) {
+  CBZ.cityCarTireHit = function (car, point, dir) {
     wakeCar(car);
     if (!car || car.dead || !point) return false;
-    const bit = tireAt(car, point);
+    const bit = tireAt(car, point, dir);
     if (!bit) return false;
     if (car._flats == null) car._flats = 0;
     const side = (bit === 1 || bit === 4) ? 1 : -1;
@@ -7249,7 +7269,7 @@
     if (car.engineHp == null) car.engineHp = 100;
     // WHEEL SHOT: the round went into rubber, not the motor — blow that tire
     // and let only a sliver of the energy reach the engine block.
-    const tire = opts.point ? CBZ.cityCarTireHit(car, opts.point) : false;
+    const tire = opts.point ? CBZ.cityCarTireHit(car, opts.point, opts.dir) : false;
     if (tire) amount *= 0.25;
     else if (opts.point && !opts.blast) lampHit(car, opts.point);
     // tracer hits also visibly spark/dent the hull a touch

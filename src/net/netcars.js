@@ -73,7 +73,7 @@
     if (!inTown()) return false; const far = !!others(car); o = o || {};
     // (a blast is heard by everybody, and each hurts his own cars with it; a rocket that went INTO this one is for its owner)
     if (!quiet && !net.isHearing() && o.byPlayer && (o.direct || !o.blast && (o.point || far)))
-      say(car, { k: "p", w: r2(amount), z: r2(o.cal || 1), b: o.crumple ? 1 : 0, x: o.direct ? 1 : 0 }, o.point, o.normal);
+      say(car, { k: "p", w: r2(amount), z: r2(o.cal || 1), b: o.crumple ? 1 : 0, x: o.direct ? 1 : 0 }, o.point, o.normal, o.dir);
     return far;
   };
   C.netCarNotMine = function (car) { return inTown() && !!others(car); };
@@ -119,7 +119,7 @@
     }
     if (!me || !(amount > 0)) return;
     if (q.x && at && C.cityCarImpact) C.cityCarImpact(car, at, { x: way.x, y: Math.min(-0.1, way.y), z: way.z }, 32, { r: 1.5 });
-    C.cityDamageCar(car, amount, { byPlayer: false, attacker: R, crumple: !!q.b, point: at || undefined, normal: face, cal, blast: !!q.x, direct: !!q.x, cause: q.x ? "explosion" : undefined });
+    C.cityDamageCar(car, amount, { byPlayer: false, attacker: R, crumple: !!q.b, point: at || undefined, normal: face, dir: three(q.d) ? way : undefined, cal, blast: !!q.x, direct: !!q.x, cause: q.x ? "explosion" : undefined });
     if (R && net.isHost() && q.n != null && (car._patrolCar || car._cruiser || car._fleetId) && C.now > (R._unitHitT || 0)) { R._unitHitT = C.now + 1500; if (C.netOffense) C.netOffense(R, 60, "assault-officer", R.pos.x, R.pos.z, true); }
   }
 
