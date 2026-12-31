@@ -49,12 +49,14 @@
     if (b > 100) S.slow.push([+S.t.toFixed(1), Math.round(b), S.doing || "", cost.sort((x, y) => y[0] - x[0]).slice(0, 4).map((c) => c.join(" ")), (C.piecesStats && C.piecesStats().who) || ""]);
     if (draw && S.steps % draw === 0) { const c = performance.now(); C.renderFrame(); S.drawMs += performance.now() - c; S.drawN++; }
   }
-  S.start = function (n, dr, d) { C.loopHold = true; name = n; draw = dr; dt = d; it = S.scenes[n](); };
+  /* the page's own loop is held for good; the game's own hold (a place built behind the black) stops the steps */
+  let held = false;
+  S.start = function (n, dr, d) { Object.defineProperty(C, "loopHold", { configurable: true, get: () => true, set: (v) => { held = !!v; } }); name = n; draw = dr; dt = d; it = S.scenes[n](); };
   S.setDraw = (n) => { draw = n; };
   S.step = function (s) { C.loopHold = true; for (let t = 0; t < s; t += dt) one(); return S.t; };
   S.run = function (ms, minute) {
     const end = performance.now() + ms;
-    while (performance.now() < end && S.t < minute * 60) {
+    while (!held && performance.now() < end && S.t < minute * 60) {
       if (wait > 0) { one(); wait -= dt; continue; }
       let r; const a = performance.now(); try { r = it.next(); } catch (e) { console.error("[soak scene] " + (e.stack || e)); r = { done: true }; }
       const b = performance.now() - a; if (b > 100) S.slow.push([+S.t.toFixed(1), Math.round(b), "scene:" + (S.doing || name), []]);
@@ -72,6 +74,7 @@
     near(L, r, ok) { let b = null, bd = r * r; for (const o of L || []) { const p = o && (o.pos || o.group && o.group.position); if (!p || ok && !ok(o)) continue; const d = (p.x - P.pos.x) ** 2 + (p.z - P.pos.z) ** 2; if (d < bd) { bd = d; b = o; } } return b; },
   };
   /* ---- scenes ---- */
+  function* arrive(mode) { for (let i = 0; i < 400 && g.mode !== mode; i++) yield 0.2; }
   const A = () => C.city.arena, lots = (f) => A().lots.filter((l) => l.building && l.building.door && !l.building.park && (!f || f(l)));
   const say = (t) => { S.doing = t; };
   // he goes on foot (or at the wheel) towards a place, with his eyes on it
@@ -166,8 +169,8 @@
     },
     // taken in, booked, in the cell, out again
     *jail() {
-      say("jail in"); H.put(0, -400); yield 3; g.jailSentence = 60; C.cityArrestToPrison(); yield 12; say("jail yard"); yield* prison(18); say("jail out");
-      if (g.mode === "escape") { if (loops % 2) C.cityJailBreakout("soak"); else C.cityJailRelease("served"); } yield 6; yield* alive(); calm(); yield 6;
+      say("jail in"); H.put(0, -400); yield 3; g.jailSentence = 60; C.cityArrestToPrison(); yield* arrive("escape"); yield 12; say("jail yard"); yield* prison(18); say("jail out");
+      if (g.mode === "escape") { if (loops % 2) C.cityJailBreakout("soak"); else C.cityJailRelease("served"); yield* arrive("city"); } yield 6; yield* alive(); calm(); yield 6;
     },
     // homes, clothes, tills, beds
     *life() {
