@@ -678,11 +678,14 @@
       const X = c.map((p) => row(p[0], p[2])), Y = c.map((p) => col(p[0], p[1], p[2])), x0 = Math.min(...X), x1 = Math.max(...X), pole = x1 - x0 > n / 2, y0 = pole && c[0][1] < 0 ? 0 : Math.max(0, Math.min(...Y) - 1), y1 = pole && c[0][1] > 0 ? n - 1 : Math.min(n - 1, Math.max(...Y) + 1);
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) G[y * n + x].push(t);
     }
+    const seen = new Uint32Array(T.length / 3); let ask = 0;          // (a triangle lies in many cells: tried once a question)
     const at = (x, y, z) => {
+      ask++;
       const X = row(x, z), Y = col(x, y, z), l = Math.hypot(x, y, z) || 1, o = [0, 1, 0, 0, l]; let best = 1e9;
-      for (let r = 0; r < 16 && best > 1e3; r++) for (let j = Math.max(0, Y - r); j <= Math.min(n - 1, Y + r); j++) for (let i = Math.max(0, X - r); i <= Math.min(n - 1, X + r); i++) {
-        if (Math.max(Math.abs(i - X), Math.abs(j - Y)) !== r) continue;
+      for (let r = 0; r < 16 && best > 1e3; r++) for (let j = Math.max(0, Y - r); j <= Math.min(n - 1, Y + r); j++) for (let i = X - r, side = r && Math.abs(j - Y) !== r ? 2 * r : 1; i <= X + r; i += side) {      // (the rim of a square: whole rows above and below, two cells between)
+        if (i < 0 || i >= n) continue;
         for (const t of G[j * n + i]) {
+          if (seen[t / 3] === ask) continue; seen[t / 3] = ask;
           const q = t * 3, a = x * M[q] + y * M[q + 1] + z * M[q + 2], b = x * M[q + 3] + y * M[q + 4] + z * M[q + 5], c = x * M[q + 6] + y * M[q + 7] + z * M[q + 8], w = a + b + c; if (!(w > 1e-6)) continue;
           const past = -Math.min(a, b, c) / w, d = past > 1e-4 ? 1e3 + past * 1e3 : Math.abs(l / w - l); if (d >= best) continue;
           const A = Math.max(0, a), D = Math.max(0, b), C = Math.max(0, c), e = A + D + C; best = d; o[0] = t; o[1] = A / e; o[2] = D / e; o[3] = C / e; o[4] = past > 1e-4 ? 0 : l / w;

@@ -148,7 +148,19 @@
   // (of old: what somebody has done since is in the feed's own book, city/holler.js)
   function follows(x, id) { list(); const b = towns(rowOf(id)), q = typeof x === "string" ? rowOf(x) : x; if (q.k === id) return false; return mix(q.s, b.s | 0) < chance(q, b, b.t); }
   const FANS = new Map();
-  function fans(id) { list(); let L = FANS.get(id); if (L) return L; const b = towns(rowOf(id)); L = []; for (const x of REG) if (x.k !== id && mix(x.s, b.s | 0) < chance(x, b, b.t)) L.push(x.k); FANS.set(id, L); if (FANS.size > 60) FANS.delete(FANS.keys().next().value); return L; }
+  // (up to thirty thousand rows are gone through: for whoever can wait a thousand at a time, twenty to forty milliseconds in one go)
+  function* fansSteps(id) {
+    let L = null, R = list(); const b = towns(rowOf(id)); L = [];
+    for (let i = 0; i < R.length; i++) { const x = R[i]; if (x.k !== id && mix(x.s, b.s | 0) < chance(x, b, b.t)) L.push(x.k); if (i % 1000 === 999) { yield; if (list() !== R) { R = REG; L = []; i = -1; } } }
+    FANS.set(id, L); if (FANS.size > 60) FANS.delete(FANS.keys().next().value); return L;
+  }
+  function fans(id) { list(); const L = FANS.get(id); if (L) return L; const it = fansSteps(id); let r; while (!(r = it.next()).done); return r.value; }
+  const ASKED = new Map();                           // account -> who waits for his followers
+  function fansSoon(id, fn) {
+    list(); const L = FANS.get(id); if (L || !CBZ.inPieces) return fn(L || fans(id));
+    const w = ASKED.get(id); if (w) { w.push(fn); return; } const W = [fn]; ASKED.set(id, W);
+    CBZ.inPieces((function* () { let got = []; try { got = yield* fansSteps(id); } finally { ASKED.delete(id); } for (const f of W) f(got); })(), { name: "who follows him" });
+  }
   // whom he follows: his own people, his street, his shops and whoever rules him
   function idols(id) { list(); const x = rowOf(id), o = []; if (!x.h) return o; const T = [["news", 1]]; const c = land(id); if (c) T.push(["c:" + c, 1]); if (x.t) T.push(["police:" + x.t, 1]); for (const q of T) if (follows(x, q[0])) o.push(q[0]); for (const q of REG) if (q.t === x.t && q.k !== id && mix(x.s, q.s | 0) < chance(x, { a: PERSON, h: q.h, s: q.s, home: null }, q.t)) o.push(q.k); return o; }
   const PERSON = { kind: "person", home: null };
@@ -192,5 +204,5 @@
   // ... and back
   function ofLine(n) { n = String(n || ""); const f = FR(), m = /^(gang|land|leader):(.+)$/.exec(n); if (m) return m[1] === "gang" ? "g:" + m[2] : m[1] === "leader" ? "c:" + m[2] : f && f.realm ? "c:" + f.realm.id(+m[2]) : null; return /^(?:r|p|s|g|c|u|m):/.test(n) ? n : null; }
 
-  CBZ.folks = { of: of, id: idOf, ped: ped, now: now, awake: awake, alive: alive, mate: mate, late: late, kids: kids, land: land, approval: approval, likes: likes, lean: lean, num: num, byNum: byNum, rowAwake: rowAwake, landT: landT, pop: pop, popLand: popLand, someone: someone, feels: feels, shift: shift, book: book, list: list, row: rowOf, follows: follows, fans: fans, idols: idols, find: find, index: index, face: face, line: line, ofLine: ofLine, shop: shopId, open: openNow, rules: rules, place: placeAt, town: townName, title: title, clock: clock, h32: h32, mix: mix, handle: handle };
+  CBZ.folks = { of: of, id: idOf, ped: ped, now: now, awake: awake, alive: alive, mate: mate, late: late, kids: kids, land: land, approval: approval, likes: likes, lean: lean, num: num, byNum: byNum, rowAwake: rowAwake, landT: landT, pop: pop, popLand: popLand, someone: someone, feels: feels, shift: shift, book: book, list: list, row: rowOf, follows: follows, fans: fans, fansSoon: fansSoon, idols: idols, find: find, index: index, face: face, line: line, ofLine: ofLine, shop: shopId, open: openNow, rules: rules, place: placeAt, town: townName, title: title, clock: clock, h32: h32, mix: mix, handle: handle };
 })();

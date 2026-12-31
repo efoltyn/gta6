@@ -337,6 +337,7 @@
     const cuts = new Map(), cells = new Map(), jobs = []; let col = 0, row = 0;
     for (const h of R.L) {
       const key = h.id + (h.fold ? " folded" : ""); h.cuts = cuts.get(key); h.cell = cells.get(h.id); if (h.cuts) continue;
+      if (CBZ.charParts) yield* CBZ.charParts(function () { dressed(h.kind, h.id); });      // (what is new of it cut a piece at a time)
       const rig = dressed(h.kind, h.id); rig.group.updateMatrixWorld(true); const got = partsOf(rig, h.kind, h.fold);
       if (!h.cell) {                                                              // its sheet, lifted off him before anything else is put on
         if (col + got.wide > COLS) { col = 0; row++; } cells.set(h.id, h.cell = [col, row]); col += got.wide; if (col >= COLS) { col = 0; row++; }

@@ -2006,10 +2006,10 @@
   // Vehicles that MUST NEVER be populated by random civilian street peds.
   // Checked by both runtime flags and model/style metadata (since addOccupants
   // runs inside cityMakeCar before callers attach _swatVan / _patrolCar / etc.).
-  function occServiceRole(c) {
+  function occServiceRole(c, body) {          // (body: the look he will have, for a car that has none yet)
     if (!c) return null;
-    const m = c.model || {};
-    const ds = m.detailStyle || (c.group && c.group.userData && c.group.userData.carStyle) || "";
+    const m = c.model || {}, grp = body || c.group;
+    const ds = m.detailStyle || (grp && grp.userData && grp.userData.carStyle) || "";
     if (c._swatVan || ds === "bearcat" || m.livery === "swat") return "swat";
     if (c._patrolCar || c._cruiser || c._rbBar || m.livery === "police" ||
         ds === "interceptor" || ds === "pursuit") return "police";
@@ -2020,10 +2020,10 @@
     return null;
   }
   CBZ.carServiceRole = occServiceRole;   // police.js: is this car a police unit
-  function occVisualHint(c) {
+  function occVisualHint(c, body) {
     if (!c) return null;
-    const m = c.model || {};
-    const ds = m.detailStyle || (c.group && c.group.userData && c.group.userData.carStyle) || "";
+    const m = c.model || {}, grp = body || c.group;
+    const ds = m.detailStyle || (grp && grp.userData && grp.userData.carStyle) || "";
     if (m.livery === "taxi" || m.designStyle === "cab") return "taxi";
     if (ds === "semi" || ds === "tanker" || ds === "van") return "trucker";
     return null;
@@ -2095,7 +2095,7 @@
   // Build a smoothly contoured seated human (real character.js head/hair/face
   // + headwear + sculpted anatomical torso/collar/outerwear/seatbelt +
   // separated legs + articulated driving/passenger arms & curled hands).
-  function occGeo(variant, role, isDriver, seatSide, hint) {
+  function occGeo(variant, role, isDriver, seatSide, hint, only) {      // (only: the body if it is made, else its name)
     if (CBZ.stickLook && CBZ.stickSeatedGeo) return CBZ.stickSeatedGeo(variant);   // STICK CITY: a seated stickman (entities/stickman.js)
     const isDrv = isDriver !== false;
     const side = seatSide < 0 ? -1 : 1;
@@ -2106,7 +2106,7 @@
     const poseTag = isDrv ? ("D" + (idx % 3)) : (side > 0 ? "PL" : "PR");
     const key = (svcList ? role : (hintList ? hint : "civ")) + ":" + idx + ":" + poseTag;
     let geo = OCC_GEOS.get(key);
-    if (geo) return geo;
+    if (geo || only) return geo || key;
 
     const prof = list[idx];
     const fem = prof.f === "f";
@@ -2617,11 +2617,10 @@
     return "core";
   }
   function occHour() { return CBZ.cityHour ? CBZ.cityHour() : 12; }
-  function occDecide(c) {
-    // LATCH the origin. A car's crew is decided where it was populated and
-    // travels with it; re-reading c.pos every frame would let the fact wobble.
-    const hx = c.pos.x, hz = c.pos.z;
-    const hour = occHour(), dist = occDistrictAt(c);
+  /* WHO SITS IN IT, of these seats: [seat, h, variant]. The origin is LATCHED: a car's crew is decided where it was populated
+     (or where its bodies were first asked for, crewReady) and travels with it. */
+  function crewOf(c, list) {
+    const at = c._crewAt || (c._crewAt = { x: c.pos.x, z: c.pos.z, hour: occHour(), district: occDistrictAt(c) }), hx = at.x, hz = at.z, hour = at.hour, dist = at.district;
     const rush = (hour >= 7 && hour < 9.5) || (hour >= 16 && hour < 19);
     const night = hour >= 22 || hour < 5.5;
     const outlying = dist === "town" || dist === "island" || dist === "farmland" ||
@@ -2634,10 +2633,7 @@
     if (night) { pFront -= 0.07; pRear -= 0.04; }
     if (outlying) { pRear += 0.05; pFront += 0.03; }
     if (dist === "highway") { pFront += 0.05; pRear += 0.03; }
-    const seats = [];
-    // An empty cabin can be reserved before its model arrives. Keep its
-    // seat geometry for the crew, without first inventing a traffic crew.
-    const list = c._left === "all" ? [] : modelSeats(c) || [];
+    const out = [];
     for (let i = 0; i < list.length; i++) {
       const S = list[i];
       const h = carHash(hx, hz, 601 + i * 7);
@@ -2649,19 +2645,46 @@
       else if (S.row === 0) want = h < (S.side ? pFront : pFront * 0.25);
       else if (S.row === 1) want = h < (S.side < 0 ? pRear : S.side > 0 ? pRear * 0.34 : pRear * 0.15);
       else want = h < pRear * 0.2;                                 // a third row is family day out
-      if (!want) continue;
+      if (want) out.push([S, h, (carHash(hx, hz, 640 + i * 3) * 24) | 0]);
+    }
+    return out;
+  }
+  function occDecide(c) {
+    const seats = [];
+    // An empty cabin can be reserved before its model arrives. Keep its
+    // seat geometry for the crew, without first inventing a traffic crew.
+    for (const [S, h, variant] of crewOf(c, c._left === "all" ? [] : modelSeats(c) || [])) {
       const st = {
         slot: S.id, side: S.side, row: S.row, h: h,
-        variant: (carHash(hx, hz, 640 + i * 3) * 24) | 0,
+        variant: variant,
         blob: null, ped: null, spawned: false, react: null, armed: null,
       };
       if (attachedRider(c, S.id)) continue;
       seats.push(st);
       SEATS().claim(c, S.id, { kind: "npc", ref: null, ambient: st });
     }
-    c.occ = { hx: hx, hz: hz, hour: hour, district: dist, seats: seats, rigs: 0, jacked: false };
+    const at = c._crewAt; c._crewAt = null;
+    c.occ = { hx: at.x, hz: at.z, hour: at.hour, district: at.district, seats: seats, rigs: 0, jacked: false };
     return c.occ;
   }
+  /* THE BODIES IN ITS SEATS ARE MADE BEFORE THE CAR IS, a piece a step: a head of hair pressed under a cap and what else is new of
+     one was 20 to 45 ms in the step the car came. Asked once its look is there (whoever is due anyway does not wait: overdue). */
+  const crewJobs = new Map(), crewSeats = new WeakMap();        // (the seats of a look, on the look itself)
+  function crewReady(c) {
+    if (CBZ.deviceClass !== "phone" || !CBZ.inPieces || !CBZ.charParts || !occWanted(c) || c._left === "all" || CBZ.stickLook) return true;
+    const body = _bodyTpl.get(lookKey(CBZ.cityInferCarStyle(c.model) || "tesla-3", c.model)); if (!body) return true;
+    let as = crewSeats.get(body); if (!as) crewSeats.set(body, as = { group: body, model: c.model });
+    const list = modelSeats(as); if (!list) return true;
+    const role = occServiceRole(c, body), hint = occVisualHint(c, body); let all = true;
+    for (const [S, , variant] of crewOf(c, list)) {
+      const make = (only) => occGeo(variant, role, !!S.isDriver, S.side, hint, only), key = make(true); if (typeof key !== "string") continue;
+      const J = crewJobs.get(key); if (J && J.done) { crewJobs.delete(key); continue; }      // (it threw: the car finds out)
+      if (!J) crewJobs.set(key, CBZ.inPieces(CBZ.charParts(function () { make(); }), { name: "a body in a car", soon: true }));
+      all = false;
+    }
+    return all;
+  }
+  const bodyReady = function (c) { return lookReady(c.model) && crewReady(c); };
   // IS THIS SEAT'S PERSON CARRYING? Decided from the same stable channel, but
   // read LAZILY — gangs.js publishes turf after vehicles.js loads, and a gun in
   // a car is a fact about the neighbourhood, not about the chassis.
@@ -4204,7 +4227,7 @@
     this.npcDriver = this.dwell = this.stopT = this.roadRageTarget = this.roadRageT = this.playerHitCD = this._bk = this.dims = this.mass =
     this.repair = this._deferred = this.mods = this._builtN = this._persist = this.engineHp = this.baseV = this.abandoned = this.wreckT =
     this.reckless = this.spin = this.parked = this.turning = this.crumple = this.laneIdx = this.seatOcc = this.destX = this.destZ = this.style =
-    this.occ = this._routeDrive = this._smoking = this._terrY = this._rrDrive = this._parkX = this._terrPitch = this._terrRoll = this._parkZ =
+    this.occ = this._crewAt = this._routeDrive = this._smoking = this._terrY = this._rrDrive = this._parkX = this._terrPitch = this._terrRoll = this._parkZ =
     this._parkH = this._occOwnsDriver = this._drivebyInRange = this._driveby = this._smkT = this._mustTurn = this._occRigged = this._parts =
     this._crewIn = this._roll = this._trafficStep = this._tankHp = this._hullSpec = this._backT = this._playerCarFeel = this._offGround = this._berthId = this._thread =
     this._runaway = this._fluid = this._playerLeft = this._fuel = this._isFuelTanker = this._afterBuild = this._intActive = this._tankLeaks =
@@ -4310,7 +4333,7 @@
       if (model && model.body !== "boat" && model.rarity >= 0.975 && rng() < 0.10) c.mods = { booster: true, factoryBooster: true };
       CBZ.cityCars.push(c);
       if (outOfSlice && !asNote) {
-        CBZ.sliceAt({ minX: x - 4, maxX: x + 4, minZ: z - 4, maxZ: z + 4 }, function () { if (g.state !== "playing" || CBZ.cardUp || lookReady(c.model)) materializeCar(c); else lookWait.push(c); }, { name: "car" });
+        CBZ.sliceAt({ minX: x - 4, maxX: x + 4, minZ: z - 4, maxZ: z + 4 }, function () { if (g.state !== "playing" || CBZ.cardUp || bodyReady(c)) materializeCar(c); else lookWait.push(c); }, { name: "car" });
       } else {
         _phoneDeferred.push(c);
       }
@@ -11633,7 +11656,7 @@
     // (who has got out of it stays out: built again it had a whole new crew, and whose van it was found a
     // stranger at his wheel)
     if (c.occ) { const S = c.occ.seats; c._left = !S.length ? "all" : S.filter(function (q) { return q.gone; }).map(function (q) { return q.slot; }); if (!c._left.length) c._left = null; }
-    c.seatOcc = null; c.occ = null; c._occDriver = null; c._occPass = null; c._occFrame = null;
+    c.seatOcc = null; c.occ = c._crewAt = null; c._occDriver = null; c._occPass = null; c._occFrame = null;
     c._tailMeshes = null; c._tailVisual = null; c._brakeOn = false;
     c._deferred = true; c._shed = true; c._wasShed = true;
     // (its numbers stand on the record; only the metal is laid again, among its other dressing)
@@ -11925,7 +11948,7 @@
       }
       if (nearest) {
         if (!nearest._deferred && !nearest._shed) wakeCar(nearest);
-        else if (lookReady(nearest.model) || dist < 16 * 16 && overdue(nearest)) {
+        else if (bodyReady(nearest) || dist < 16 * 16 && overdue(nearest)) {
           const now = performance.now() / 1000;
           if (!phone || dt <= 0.035 || now - _trafSlowAt >= (dist < 24 * 24 ? 0.10 : TRAFFIC_SLOW_GAP)) {
             wakeCar(nearest);
@@ -11961,7 +11984,7 @@
       const d2 = Math.min(dcx * dcx + dcz * dcz, dpx * dpx + dpz * dpz);
       const dy = Math.abs((c.pos.y || 0) - py);
       // (its look is begun well before the car is due: lookReady)
-      const ship = hullRing(c), ship2 = ship * ship, goes = lead && movingCar(c), ready = d2 < (goes ? ahead2 : Math.max(LOOK_AHEAD2, ship2 * 1.3)) && dy < DY ? lookReady(c.model) : false;
+      const ship = hullRing(c), ship2 = ship * ship, goes = lead && movingCar(c), ready = d2 < (goes ? ahead2 : Math.max(LOOK_AHEAD2, ship2 * 1.3)) && dy < DY ? bodyReady(c) : false;
       if (goes) { _phoneDefCursor++; continue; }          // (the moving ones: below)
       // (Frontier: ten PARKED ones, whatever drives by. Its far form is good to sixty metres, not to twenty-four)
       if (d2 < Math.max(PHONE_DEF_WAKE2, ship2) && dy < DY && (ready || d2 < 12 * 12 && overdue(c)) && (ship2 > 0 || (CBZ.FRONTIER ? active - moving : active) < PHONE_MAX_ACTIVE || (d2 < PHONE_DEF_NEAR2 && dy < 12))) {
@@ -11981,7 +12004,7 @@
     if (builds < maxBuilds || slow) for (let i = 0; i < _phoneDeferred.length; i++) {
       const c = _phoneDeferred[i]; if (!c || c.dead || !c._deferred || !c.group || !c.group.parent || !movingCar(c) || !lead) continue;
       const ax = c.pos.x - camx, az = c.pos.z - camz, bx = c.pos.x - px, bz = c.pos.z - pz, d2 = Math.min(ax * ax + az * az, bx * bx + bz * bz);
-      if (d2 >= bestD2 || d2 >= lead2 || Math.abs((c.pos.y || 0) - py) >= DY || d2 >= due2 && byForm(c) || !(lookReady(c.model) || d2 < 28 * 28 && overdue(c))) continue;
+      if (d2 >= bestD2 || d2 >= lead2 || Math.abs((c.pos.y || 0) - py) >= DY || d2 >= due2 && byForm(c) || !(bodyReady(c) || d2 < 28 * 28 && overdue(c))) continue;
       best = c; bestD2 = d2;
     }
     /* THE BODIES BELONG TO THE NEAREST. Fourteen had theirs until they were two hundred metres past the
@@ -12016,7 +12039,7 @@
     for (let k = Math.min(6, lookWait.length); k > 0 && builds < 1; k--) {      // (one a step, whichever has its look, or is close)
       const c = lookWait.shift(); if (!c || c.dead || !c._deferred || !c.group || !c.group.parent) continue;
       const dx = c.pos.x - camx, dz = c.pos.z - camz;
-      if (lookReady(c.model) || dx * dx + dz * dz < 28 * 28 && overdue(c)) { materializeCar(c); builds++; } else lookWait.push(c);
+      if (bodyReady(c) || dx * dx + dz * dz < 28 * 28 && overdue(c)) { materializeCar(c); builds++; } else lookWait.push(c);
     }
     sleepRing();                        // the fog can change with the quality tier / weather
     // (a heavy frame puts a parked car off, never for good: on a machine whose every frame is heavy none came back)
@@ -12041,7 +12064,7 @@
       const near3 = dx * dx + dy * dy + dz * dz;            // (how far a body of his is drawn is asked last: it asks twelve things of him)
       if (c.dead || !sleepable(c) || (near3 < wakeAt2(c) && near3 < bodyD2(c) * 0.8 && !(highIndoorPhone && c._shed && Math.abs((c.pos.y || 0) - P.pos.y) > 25))) {
         if ((c._shed || c._deferred) && !c.dead && c !== (P && P._vehicle)) {
-          if (builds >= maxBuilds || (!lookReady(c.model) && !(dx * dx + dz * dz <= 28 * 28 && overdue(c)))) { _wakeCursor++; continue; }
+          if (builds >= maxBuilds || (!bodyReady(c) && !(dx * dx + dz * dz <= 28 * 28 && overdue(c)))) { _wakeCursor++; continue; }
           builds++; _wakeLast = nowS;
         }
         wakeCar(c);   // swap-remove: this index now holds another sleeper
