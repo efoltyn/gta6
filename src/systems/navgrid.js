@@ -397,21 +397,24 @@
     rWant = !!(opts && opts.rooms);
     if (!rWant && RM) { RM = rjob = null; }
     const now = CBZ.game ? (+CBZ.game.elapsed || 0) : 0;
-    const colChanged = watch && countStaticCols() !== builtCols;
-    const voidsChanged = (CBZ.navVoidsVersion || 0) !== builtVoids;
-    const moved = Math.abs(x - cx0) > keep || Math.abs(z - cz0) > keep;
-    let backstopDue = false;
-    if (now < builtT) backstopDue = true;
-    else if (now - builtT > REBUILD_BACKSTOP) {
-      if (watch || voidsChanged || countStaticCols() !== builtCols) backstopDue = true;
-      else builtT = now;
+    // (with a new window under way there is nothing to ask: the walls were counted in every step of it)
+    if (!job) {
+      const colChanged = watch && countStaticCols() !== builtCols;
+      const voidsChanged = (CBZ.navVoidsVersion || 0) !== builtVoids;
+      const moved = Math.abs(x - cx0) > keep || Math.abs(z - cz0) > keep;
+      let backstopDue = false;
+      if (now < builtT) backstopDue = true;
+      else if (now - builtT > REBUILD_BACKSTOP) {
+        if (watch || voidsChanged || countStaticCols() !== builtCols) backstopDue = true;
+        else builtT = now;
+      }
+      const stale = !blocked || half !== reach
+        || moved
+        || colChanged
+        || voidsChanged
+        || backstopDue;
+      if (stale) startBuild(x, z, reach);
     }
-    const stale = !blocked || half !== reach
-      || moved
-      || colChanged
-      || voidsChanged
-      || backstopDue;
-    if (stale && !job) startBuild(x, z, reach);
     if (job) pumpBuild(!blocked || watch);   // a slice per frame; the old window still serves
     roomsPump();
     return !!blocked;
@@ -761,13 +764,14 @@
      search on the fine grid the lane it stays in (planCore). Leaves the parents in the
      scratch and says in `PS` how it ended. */
   const PS = { found: false, dry: false, end: 0, bestH: 0, nodes: 0, sealed: false };
-  /* A PLACE NOBODY CAN GET TO: a locked yard, a room with no door, a roof. The search
+  /* A PLACE NOBODY CAN GET TO: a locked yard, a house with no open door, a roof. The search
      looked at everything there is from HIS side before it knew (twelve thousand pieces, 20 ms
-     on the Mac and more than a whole picture on a phone, 2026-12-22). Such places are small,
-     so they are looked at from THEIR side first: when the goal's surroundings run dry within
-     SHUT_IN pieces and he is not in them, there is no way, and the search is over once it
-     has come no nearer for NO_NEARER pieces. */
-  const SHUT_IN = 160, NO_NEARER = 260;
+     on the Mac and more than a whole picture on a phone, 2026-12-22). So once it has come no
+     nearer for NO_NEARER pieces the place is looked at from ITS side: when the goal's
+     surroundings run dry within SHUT_IN pieces and he is not in them, there is no way, and the
+     search is over. (A house is 190 to 290 pieces. With 160 for the most, asked before every
+     search, 29 of 35 searches in a street of Gang City went through all twelve thousand.) */
+  const SHUT_IN = 2400, NO_NEARER = 260;
   const _sq = new Int32Array(SHUT_IN + 40), _ss = new Set();
   function shutIn(goal, start) {
     const CN = cnx, N = nx;
@@ -796,7 +800,7 @@
   }
   function pieceSearch(start, goal) {
     const CN = cnx, N = nx;
-    const shut = shutIn(goal, start);
+    let shut = false, asked = false;
     fresh();
     const gc = goal >> 2, gj = gc % CN, gk = (gc / CN) | 0;
     { const s = at(start); vG[s] = 0; vFrom[s] = -1; }
@@ -808,13 +812,13 @@
       const cur = heapPop();
       if (cur === goal) { found = true; bestNode = goal; break; }
       const c = cur >> 2, q = cur & 3, cj = c % CN, ck = (c / CN) | 0, base = vG[at(cur)];
-      const h = Math.hypot(gj - cj, gk - ck), hx = Math.abs(gj - cj), hz = Math.abs(gk - ck), ho = hx > hz ? hx + 0.41421356237309515 * hz : hz + 0.41421356237309515 * hx;
+      const hx = Math.abs(gj - cj), hz = Math.abs(gk - ck), h = Math.sqrt(hx * hx + hz * hz), ho = hx > hz ? hx + 0.41421356237309515 * hz : hz + 0.41421356237309515 * hx;
       // (reached again by a shorter way since: it has had its turn. By the measure it was queued with, below: by the straight line
       // every piece neither square nor diagonal to the goal was thrown away unseen, and a man could not find his way round one house)
       if (popS > base + ho * CSTEP * HEUR_W + 1e-3) continue;
       if (++nodes > NODE_BUDGET) break;
       if (h < bestH) { bestH = h; bestNode = cur; bestAt = nodes; }
-      if (shut && nodes - bestAt > NO_NEARER) break;
+      if (!asked && nodes - bestAt > NO_NEARER) { asked = true; if ((shut = shutIn(goal, start))) break; }
       const whole = coarse[c] === 2;
       for (let d = 0; d < DIRS.length; d += 3) {
         const dj = DIRS[d], dk = DIRS[d + 1];
