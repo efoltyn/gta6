@@ -1162,10 +1162,14 @@
         const issue = p._navalMission && fit.kit === "rifleman" && CBZ.combatKit?.wearSteps ? {} : null;
         const it = CBZ.cityDressSteps(ch, fit.colors, fit, issue);
         while ((ch._dressN | 0) === (issue?.version ?? n) && !p.dead && p.char === ch) { if (it.next().done) break; yield; }
-      } finally { if (p._tailorJ === J) p._tailorJ = null; if (p.armed && CBZ.gunSoon) CBZ.gunSoon(p); }      // (not another's, who dresses him by now: cityTailorLook)
-    })(), { name: "somebody's clothes", soon: true });      // (a few ms, and he is waited for)
-    p._tailorJ = J;
+      } finally { if (!J.left) { if (p._tailorJ === J) p._tailorJ = null; if (p.armed && CBZ.gunSoon) CBZ.gunSoon(p); } }      // (not another's, who dresses him by now: cityTailorLook)
+    })(), { name: "somebody's clothes", soon: true, gone: function () { return CBZ.bodyGone(p, ch); } });      // (a few ms, and he is waited for)
+    J.fit = fit; p._tailorJ = J;
   }
+  // is he out of the world? (dead, another body, or on no ground: who only sleeps on the phone's budget is not)
+  CBZ.bodyGone = function (a, ch) { return a.dead || a.char !== ch || !a._dormant && !(a.group && a.group.parent); };
+  // (he had left the world before it was his turn, and is back: begun again)
+  function undressed(p) { const J = p._tailorJ; if (J.left && J.fit && !p.dead && p.char) tailor(p, J.fit); return p._tailorJ; }
   CBZ.cityTailor = function (p, fit) { if (p._tailorJ) p._tailorJ.drop(); if (fit !== p._wornOutfit) p._castFit = fit.id; tailor(p, fit); };
   /* THE SAME FOR WHOEVER IS GIVEN A PASSER-BY'S LOOK (streetlife.js, a driver seen through his window: vehicles.js occPromoteSeat).
      paint(): paints him; the cut of his clothes, his hat and the hair under it were made in that step too, 40 to 190 ms, in the middle
@@ -1183,7 +1187,7 @@
   // may he be seen? (dressed; or it has taken too long, then at once)
   // (after a second it goes before everything else, and only after five is the rest of it done in one step: 100 ms of one, whole)
   function dressed(p) {
-    const J = p._tailorJ; if (!J || J.done) return true; const t = tailorNow() - p._tailorT;
+    const J = p._tailorJ && undressed(p); if (!J || J.done) return true; const t = tailorNow() - p._tailorT;
     if (t < 5000) { if (t > 1000 && J.first) J.first(t > 2500 ? 14 : 8); return false; } J.finish(); return true;
   }
   function makePed(x, z, r, opts) {
@@ -1711,13 +1715,23 @@
      keeps with the place. spawn(roll, stage) ends in makePed, with `stage` among the options and roll() for the dice, and nothing is
      done with nobody. -> the man, or null: he is being made, ask again on the next beat (H.J: he is at it; else there is nobody to be
      had). What is asked for the second time is the same man, and he is there already. */
+  /* AND WHAT NOBODY ASKS FOR ANY MORE (you have driven on) leaves the line after thirty seconds of steps: a hundred of them stood
+     there before whoever was wanted. The dice stay: who comes back meets the same man. Who is done is kept for the asker. */
+  const ASKED = new Set();
+  CBZ.cityPedLetGo = function (H) {
+    ASKED.delete(H); if (H.J) H.J.drop();
+    const b = H.rig && H.rig.body; if (b && !(b.group && b.group.parent)) rigGone(b);
+    H.J = H.rig = null;
+  };
+  CBZ.onAlways(97.4, function () { if (CBZ.waited) for (const H of ASKED) if (!H.J || H.J.done) ASKED.delete(H); else if (CBZ.waited() - H.askedAt > 30000) CBZ.cityPedLetGo(H); });
   CBZ.cityPedSoon = function (H, rng, spawn) {
+    if (CBZ.waited) H.askedAt = CBZ.waited();
     if (H.J && !H.J.done) return null;
     const draws = H.draws || (H.draws = []); let cursor = 0, cut = null;
     const roll = function () { if (cursor === draws.length) draws.push(rng()); return draws[cursor++]; };
     if (!H.J && CBZ.inPieces && CBZ.characterTry && !CBZ.cardUp && g.state === "playing") {
       const rig = H.rig = {}, stage = { _postRig: rig, later: function (w) { cut = w; } };
-      H.J = CBZ.inPieces(madeSteps(rig, function () { cut = null; cursor = 0; spawn(roll, stage); return cut; }), { name: "somebody for a post", near: true });
+      H.J = CBZ.inPieces(madeSteps(rig, function () { cut = null; cursor = 0; spawn(roll, stage); return cut; }), { name: "somebody for a post", near: true }); ASKED.add(H);
       return null;
     }
     const rig = H.rig || {}; rig.dry = false;
@@ -10094,7 +10108,7 @@
       if (p.poseCower > 0) p.poseCower -= dt;   // brief flinch/cringe at gunfire+blasts
       if (p._scareT > 0) p._scareT -= dt;       // hobo-jumpscare lunge marker (transient)
       if (p.tweakT > 0) p.tweakT -= dt;
-      if (p._tailorJ && !p._spawnHidden && !p._parked) p._tailorJ.finish();      // (somebody else has shown him)
+      if (p._tailorJ && !p._spawnHidden && !p._parked) undressed(p).finish();      // (somebody else has shown him)
       if (p.npcHeat > 0) { p.npcHeat = Math.max(0, p.npcHeat - dt * 4); }
       if (p.offenseT > 0) p.offenseT -= dt;
       if (p.ko > 0 && !p.dead) p.ko = Math.max(p.char?._searchTake ? 0.05 : 0, p.ko - dt);

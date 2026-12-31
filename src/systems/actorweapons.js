@@ -2479,7 +2479,7 @@
   /* THE GUN HE HAS NOT DRAWN YET is made, put where it hangs in his hand, unseen, and held once: for whoever is armed and has just come
      to be (police.js, peds.js), a piece at a time while nothing happens. Drawing it is then a matter of showing it. */
   CBZ.gunSoon = function (a) {
-    if (!a || !a.char || a.dead || a.isPlayer || a._gunJ || !CBZ.inPieces || CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing") return;
+    if (!a || !a.char || a.dead || a.isPlayer || a._gunJ && !a._gunJ.done || !CBZ.inPieces || CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing") return;
     const name = a.weapon || a._beltGun || (a.swat ? "SMG" : "Pistol"), id = normalizeWeaponId(name), key = a.weaponLook ? id + "@" + a.weaponLook : id, ch = a.char;
     gunJobs.set(ch, a);
     a._gunJ = CBZ.inPieces((function* () {
@@ -2502,7 +2502,7 @@
           }
         }
       } finally { a._gunJ = null; gunJobs.delete(ch); }
-    })(), { name: "a gun he may draw", near: true });
+    })(), { name: "a gun he may draw", near: true, gone: () => CBZ.bodyGone(a, ch) });
   };
 
   function actorForward(actor, out) {

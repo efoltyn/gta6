@@ -226,7 +226,8 @@
                                 hundred far cars); opts.later: when no other waits (a far car's plainer
                                 body), 2: after those too; among their like the first come first; opts.ms(): how long
                                 it may take in this step, if it knows better (he stands at the
-                                door). -> { done, value, finish() at once, drop() }
+                                door); opts.gone(): nobody needs it any more (true for three
+                                seconds of steps: it leaves the line, J.left). -> { done, value, finish() at once, drop() }
      A throw ends that job and no other. In the menu and on pause nothing is taken up. */
   const piecesQ = [];
   let pieceMax = 0, pieceWho = "";
@@ -236,15 +237,25 @@
   // body/mesh immediately, even if the caller keeps the result handle.
   function retirePiece(J) {
     J.done = true;
-    J.it = J.ms = null;
+    J.it = J.ms = J.gone = null;
     if (piecesQ[0] === J) piecesQ.shift();
     else {
       const i = piecesQ.indexOf(J);
       if (i >= 0) piecesQ.splice(i, 1);
     }
   }
+  /* WHAT NOBODY NEEDS ANY MORE. A phone that is always behind takes up less than comes in: after a quarter of an hour five hundred jobs
+     stood in line, two hundred of them guns for people who had left the world meanwhile, and each held its man whole. Eight are asked a step. */
+  let askAt = 0;
+  function letGo() {
+    for (let n = Math.min(8, piecesQ.length); n > 0 && piecesQ.length; n--) {
+      const J = piecesQ[askAt = (askAt + 1) % piecesQ.length]; if (!J.gone || J.busy) continue;
+      if (!J.gone()) { J.lost = 0; continue; }
+      if (!J.lost) J.lost = waitedMs || 1; else if (waitedMs - J.lost > 3000) { const it = J.it; J.left = true; retirePiece(J); try { it.return(); } catch (e) { console.error("[piece " + J.name + "]", e); } }
+    }
+  }
   CBZ.inPieces = function (it, opts) {
-    const J = { it: it, rank: !opts ? 2 : opts.soon ? 0 : opts.near ? 1 : 2 + (opts.later | 0), name: (opts && opts.name) || "", ms: opts && opts.ms, t: performance.now(), done: false, value: undefined, busy: false,
+    const J = { it: it, rank: !opts ? 2 : opts.soon ? 0 : opts.near ? 1 : 2 + (opts.later | 0), name: (opts && opts.name) || "", ms: opts && opts.ms, gone: opts && opts.gone, lost: 0, left: false, t: performance.now(), done: false, value: undefined, busy: false,
       // (CBZ.hurry: somebody waits for it now; what is only better done beforehand is left out, core/fxwarm.js readySteps)
       finish: function () { const was = CBZ.hurry; CBZ.hurry = true; try { while (!J.done && !J.busy) onePiece(J); } finally { CBZ.hurry = was; } return J.value; },
       drop: function () { if (!J.done) retirePiece(J); },
@@ -271,6 +282,7 @@
   CBZ.waited = function () { return waitedMs; };
   function pieces(frameStart, trail) {
     let traced = null;
+    letGo();
     const t0 = performance.now();
     // Leave time for the draw after a busy multiplayer update. Let one
     // piece run even under sustained pressure so a long queue can drain.
