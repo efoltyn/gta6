@@ -22,16 +22,16 @@ Node, phone profile, after forced collections, compressed laps. No phone or brow
 ## Prison
 - Heap 499 -> 313 MB when joined (230 before entering); build peak 474 -> 340 MB.
 - Longest step 2204 -> about 490 ms on the first arrest, 911 -> about 290 ms later. The merge still has steps of 100-200 ms.
-- Same triangles, same order of every list, 41 guards and 97 prisoners.
+- Same triangles, same guards and prisoners.
 - Still built whole. The remaining 80 MB is mostly people and doors; building by sight would risk pop-in.
 
 ## Arriving on time
 - Jail guards, prisoners, crowds of Wick and Belton: same frames as main.
 - **My earlier change made posted men late**: a gang man came after 440 frames in Frontier, 736 in Gang City (already on main). `src/city/peds.js:1727` moves him up after 0.7 s: 88-112 frames.
-- Not seen: a whole bodyguard shift, a gang house party.
+- Not checked: a bodyguard shift, a gang house.
 
 ## Not proven
-- A real iPhone; a browser since these changes; a long uninterrupted run. The old 861 -> 1366 MB (Chromium) was not repeated in Chromium.
+- A real iPhone; a browser since these changes; a long uninterrupted run. The old 861 -> 1366 MB (Chromium) was not repeated there.
 - Multiplayer guests, sleep, ski, storm.
 - The release package builds; it was not played.
 
