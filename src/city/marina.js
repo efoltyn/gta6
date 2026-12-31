@@ -734,11 +734,12 @@
       gm.translate(x, y, z);
       return gm;
     }
+    // (the pieces are given away: the list comes back empty, and nothing in here holds a thousand cleats for good)
     function mergeAdd(geoms, material, parent, cast) {
       if (!geoms.length) return null;
       const p = parent || root;
       if (BGU && BGU.mergeBufferGeometries) {
-        const mesh = new THREE.Mesh(BGU.mergeBufferGeometries(geoms), material);
+        const mesh = new THREE.Mesh(BGU.mergeBufferGeometries(geoms), material); geoms.length = 0;
         mesh.castShadow = !!cast; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
         p.add(mesh); return mesh;
       }
