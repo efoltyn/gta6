@@ -13414,7 +13414,11 @@
       for (const k in C) {
         const g = C[k];
         if (!g) continue;
-        if (seen.has(g) || g._cbzWornAt == null) { g._cbzWornAt = now; continue; }
+        // (one nobody has been seen in counts from when it was cut, core/heldpack.js _cbzBorn, not from the first look round: that is over half
+        // a minute into play, and what the town was dressed out of behind the card, fifteen megabytes, lay there through the fullest minute there is)
+        // (only while its corners are here: one that was drawn and lies on the card alone gets its whole time from now)
+        if (g._cbzWornAt == null) { const p = g.attributes.position; g._cbzWornAt = p && !p._cbzGO && p._cbzBorn || now; }
+        if (seen.has(g)) { g._cbzWornAt = now; continue; }
         if (now - g._cbzWornAt > (CBZ.CONFIG.PHONE_GEO_IDLE || (CBZ.memory && CBZ.memory.tight ? GEO_IDLE / 4 : GEO_IDLE))) { delete C[k]; n++; out.add(g); }
       }
     });
@@ -13440,7 +13444,7 @@
   if (typeof CBZ.onAlways === "function") CBZ.onAlways(97.6, function (dt) {
     if (!CBZ.isMobileDevice || (CBZ.CONFIG && CBZ.CONFIG.PHONE_GEO_TRIM === false)) return;
     if (!_geoWalk && (_geoTrimT -= (dt || 0.016)) > 0) return;
-    try { if (geoTrimStep(GEO_TRIM_RIGS)) _geoTrimT = GEO_TRIM_EVERY; } catch (e) { _geoWalk = null; _geoTrimT = GEO_TRIM_EVERY; }
+    try { if (geoTrimStep(CBZ.memory && CBZ.memory.tight ? GEO_TRIM_RIGS * 2 : GEO_TRIM_RIGS)) _geoTrimT = GEO_TRIM_EVERY; } catch (e) { _geoWalk = null; _geoTrimT = GEO_TRIM_EVERY; }
   });
   CBZ.charProfile = charProfile;
   // Published so city/clothes.js can stop keeping its own copy of it — a
