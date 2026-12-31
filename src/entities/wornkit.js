@@ -423,9 +423,23 @@
     /* (in boxes of three centimetres, and the ray asks only those it goes through. On shelves by height each of a collar's two hundred
        rays still asked the jacket all the way round: 58 ms, in one piece) */
     const SH = 0.03, box = new Map(), at3 = (x, y, z) => ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512), EPS = 0.002;
-    for (let i = 0; i < J.length; i += 9) {
-      const lo = [0, 0, 0], hi = [0, 0, 0]; for (let e = 0; e < 3; e++) { lo[e] = Math.floor((Math.min(J[i + e], J[i + e + 3], J[i + e + 6]) - EPS) / SH); hi[e] = Math.floor((Math.max(J[i + e], J[i + e + 3], J[i + e + 6]) + EPS) / SH); }
-      for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) { const k = at3(x, y, z), q = box.get(k); if (q) q.push(i); else box.set(k, [i]); }
+    // One packed list of triangle links for this fitting, instead of an
+    // expanding JS array per occupied box. Rays only ask for the furthest hit.
+    const bounds = new Int32Array(J.length / 9 * 6);
+    let visits = 0;
+    for (let i = 0, q = 0; i < J.length; i += 9, q += 6) {
+      for (let e = 0; e < 3; e++) {
+        bounds[q + e] = Math.floor((Math.min(J[i + e], J[i + e + 3], J[i + e + 6]) - EPS) / SH);
+        bounds[q + e + 3] = Math.floor((Math.max(J[i + e], J[i + e + 3], J[i + e + 6]) + EPS) / SH);
+      }
+      visits += (bounds[q+3] - bounds[q] + 1) * (bounds[q+4] - bounds[q+1] + 1) * (bounds[q+5] - bounds[q+2] + 1);
+    }
+    const links = new Uint32Array(2 * visits);
+    for (let i = 0, q = 0, t = 0; i < J.length; i += 9, q += 6) {
+      for (let x = bounds[q]; x <= bounds[q+3]; x++) for (let y = bounds[q+1]; y <= bounds[q+4]; y++) for (let z = bounds[q+2]; z <= bounds[q+5]; z++) {
+        const k = at3(x, y, z);
+        links[t++] = i; links[t++] = box.get(k) || 0; box.set(k, t);
+      }
     }
     // how far the jacket is from o along d (the last skin of it the ray leaves by), or -1
     const out = (ox, oy, oz, x, y, z, max) => {
@@ -433,7 +447,8 @@
       const next = (o, c, d) => (d > 0 ? ((c + 1) * SH - o) / d : d < 0 ? (c * SH - o) / d : Infinity) + T, sx = x > 0 ? 1 : -1, sy = y > 0 ? 1 : -1, sz = z > 0 ? 1 : -1, ux = x ? SH / Math.abs(x) : Infinity, uy = y ? SH / Math.abs(y) : Infinity, uz = z ? SH / Math.abs(z) : Infinity;
       let nx = next(ax, cx, x), ny = next(ay, cy, y), nz = next(az, cz, z);
       while (T < max) {
-        for (const i of box.get(at3(cx, cy, cz)) || []) {
+        for (let t0 = box.get(at3(cx, cy, cz)); t0; t0 = links[t0 - 1]) {
+          const i = links[t0 - 2];
           const e1x = J[i + 3] - J[i], e1y = J[i + 4] - J[i + 1], e1z = J[i + 5] - J[i + 2], e2x = J[i + 6] - J[i], e2y = J[i + 7] - J[i + 1], e2z = J[i + 8] - J[i + 2];
           const px = y * e2z - z * e2y, py = z * e2x - x * e2z, pz = x * e2y - y * e2x, det = e1x * px + e1y * py + e1z * pz; if (det > -1e-9 && det < 1e-9) continue;
           const tx = ox - J[i], ty = oy - J[i + 1], tz = oz - J[i + 2], u = (tx * px + ty * py + tz * pz) / det; if (u < -0.002 || u > 1.002) continue;

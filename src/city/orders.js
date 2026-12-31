@@ -41,7 +41,8 @@
    says "Sir?" (give it again to push him), refuses, or turns on you. Enough
    of that and command calls a mutiny: your crew comes for you, the
    President's institutions climb the dissent ladder toward the coup. On your
-   own man: Stand down, Hold here, Come; Dismiss and Clear room on the wheel.
+   own man: Stand down while he is on a job, and one word for where he stands
+   (Hold, or Follow when you told him to hold); Fire and Clear room.
    As a patched member of somebody's crew, YOUR BOSS orders you (bossOrders).
 
    Bodies: tail and a crewman's "go after" are CBZ.followerOrder's (boarding.js).
@@ -174,7 +175,7 @@
           (o.target?.netKind === "player" && !remoteTarget(o.target)))) { clear(a); return; }
       if (a._protUnit && CBZ.cityGuardOffPost?.(a)) return;
       // HOLD HERE: he keeps the spot you gave him (back to it if pushed off)
-      if (o.security && !worksForYou(a)) { clear(a); return; }
+      if (o.security && !worksForYou(a) || leftBehind(a, o, dt)) { clear(a); return; }
       if (o.kind === "hold") {
         if (o.secure) {
           // Watch the approach. Engage an actual attacker, then return to the
@@ -442,6 +443,26 @@
   function securityMan(a) {
     return !!(a && (a._protUnit || a.kind === "security" || privateGuard(a) || stateBody(a) || CBZ.presidency?.serves?.(a) === "security"));
   }
+  // he walks with you without being told: the President's detail, the guards you hire to go about with you (city/protection.js)
+  function withYou(a) {
+    const u = a && a._protUnit && a._protUnit !== "mansion" && !a._compoundCrew ? CBZ.protection?.get?.(a._protUnit) : null;
+    return !!(u && u.principal && u.principal.kind === "player" && (!u.memberPedRefs || u.memberPedRefs.includes(a)));
+  }
+  // a guard hired for your compound, inside it
+  function atHome(a) {
+    const r = a && a._compoundCrew ? CBZ.cityPlots?.byId?.(a._compoundCrew)?.rect : null;
+    return !!(r && a.pos.x > r.minX && a.pos.x < r.maxX && a.pos.z > r.minZ && a.pos.z < r.maxZ);
+  }
+  /* YOU HAVE GONE. Nobody is sent back to his post, there was a button for it: when you are a street away for good, the man of
+     your detail comes after you and the others go back to where they belong. One you put at a DOOR keeps it, if you pay him
+     yourself: that is what he stands there for. */
+  const GONE = 90;
+  function leftBehind(a, o, dt) {
+    const gate = a._protUnit === "mansion" && o.kind === "guard" && o.target === PA();      // (brought along from the house by another way: comeWithMe)
+    if (!o.security && !gate || o.secure && privateGuard(a)) return false;
+    const P = CBZ.player; if (!P || !P.pos || a.rage || hyp(a.pos.x, a.pos.z, P.pos.x, P.pos.z) < GONE) { o.gone = 0; return false; }
+    return (o.gone = (o.gone || 0) + (dt || 0)) > 3;
+  }
   // A post on the guard's side of an entrance, offset from the doorway.
   // Resolve only when the player opens Order, never once per frame.
   function entrancePost(a) {
@@ -471,6 +492,8 @@
     const exec = function () {
       if (a._order) clear(a);
       const follows = verb === "come";
+      // what he does by himself is no order: a man of your detail walks with you, a guard of your compound told to hold in it stands on its wall
+      if (follows ? withYou(a) : !entrance && atHome(a)) return true;
       if (!mark(a, follows ? "guard" : "hold", follows ? PA() : null)) return false;
       const o = a._order;
       o.security = true;
@@ -1354,18 +1377,18 @@
       if (CBZ.command && CBZ.command.issue) return CBZ.command.issue(PA(), a, o, null, { game: "city" });
       return { answer: cityExec(a, o, null) ? "obey" : "refuse" };
     };
+    // STAND DOWN: off the man, or the errand, you sent him on. Where he walks or stands is no job
+    const onJob = p => !!(p._cbzJob || p._order && !told(p));
     I.register("ped", { id: "order-stand-down", prio: 70, campaignSafe: true, anyone: true,
-      // (a man sent at somebody, or on an errand, is called off; one who stands or walks where you told him goes back to his post)
-      canShow: function (p) { return !!(p && !isKo(p) && on(p) && !gangMan(p) && (p._cbzJob || p._order && (!told(p) || securityMan(p) && !privateGuard(p)))); },
-      label: function (p) { return told(p) ? whole("Back to post") : "Stand down"; },
-      onSelect: function (a) {
-        if (a._order && a._order.force) { tell(a, "back"); standDown(false); return; }
-        tell(a, "back");
-      } });
-    /* FOLLOW AND HOLD ARE ONE WORD: the one of the two he is not doing. The guards had a page of three for it (Hold Here,
-       Follow Me, Secure Area). A guard told to hold beside a door, a lift or a gate holds the door. (your gang's men: city/crewjobs.js) */
-    const canOrder = p => !!(p && p.pos && !isKo(p) && !p.restraint && !p._custodyJob && able(p) && !gangMan(p) && !p._cbzSeat && on(p));
-    const follows = p => securityMan(p) ? !!(p._order && p._order.kind === "guard" && p._order.target === PA()) : !(p._order && p._order.kind === "hold") && !p._cbzWait;
+      canShow: function (p) { return !!(p && !isKo(p) && on(p) && !gangMan(p) && onJob(p)); }, label: "Stand down",
+      onSelect: function (a) { const f = a._order && a._order.force; tell(a, "back"); if (f) standDown(false); } });
+    /* WHERE HE STANDS IS ONE WORD, AND ONLY IF YOU HAD A HAND IN IT. A guard who walks with you: Hold (beside a door, a lift or a
+       gate: Guard door). One you told to hold: Follow. The men on the gate, the roof and the wall stand where the house needs
+       them, and they have none; nor has he who is on a job, there it is Stand down. (It was three states and two buttons: whoever walked beside you had "Follow" on him, and
+       whoever you had told to hold had "Follow" and "Back to post", which were the same thing. Your gang's men: city/crewjobs.js) */
+    const posted = p => securityMan(p) && !p._order && !withYou(p) && !privateGuard(p);
+    const canOrder = p => !!(p && p.pos && !isKo(p) && !posted(p) && !onJob(p) && !p.restraint && !p._custodyJob && able(p) && !gangMan(p) && !p._cbzSeat && on(p));
+    const follows = p => securityMan(p) ? p._order ? p._order.kind === "guard" && p._order.target === PA() : withYou(p) : !(p._order && p._order.kind === "hold") && !p._cbzWait;
     const door = function (a) { const c = a._doorNear, t = CBZ.now || 0; if (c && t - c.t < 700) return c.e; const e = securityMan(a) ? entrancePost(a) : null, k = e && hyp(e.x, e.z, a.pos.x, a.pos.z) < 5 ? e : null; a._doorNear = { t: t, e: k }; return k; };
     I.register("ped", { id: "order-hold", prio: 72, forceYes: true, campaignSafe: true, anyone: true, thumb: true,
       canShow: function (p) { return canOrder(p) && follows(p); }, label: function (a) { return door(a) ? whole("Guard door") : "Hold"; },

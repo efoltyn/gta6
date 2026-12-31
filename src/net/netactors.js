@@ -353,6 +353,8 @@
     const heard = performance.now();
     if (!R.measure) R.measure = heard + 700;
     else if (heard > R.measure && !R.loading) { R.measure = heard + 1500 + 700 * net.players.size; net.sendEv({ e: "airtime", to: R.id, d: Math.round(R.clock.baseline()) }); }
+    R._lastFoot = m.p;
+    R._footSpeed = m.s || 0;
     R.way.pushScalar(m.n, m.p[0], m.p[1], m.p[2], m.h || 0, m.s || 0, 0, !!(m.dead || m.ld || m.car || m.fly));
     R.hp = m.hp;
     if (!R.dead && m.dead) R.deadAt = performance.now();
@@ -712,6 +714,12 @@
         if (R.netRag) { R.at = R.group.position; continue; }          // (his body is falling: city/ragdoll.js has it)
         if (R.lies && CBZ.bodyFall.active(R)) { CBZ.bodyFall.tick(R, dt); R.at = R.group.position; continue; }
         const rides = R.sb && !R.dead && !R.loading && CBZ.snowboardNet; if (!rides && R.board) CBZ.snowboardNet.off(R);
+        // Start and end of this rendered step. A bullet crossing between
+        // them intersects in relative space. Never sweep a spawn or warp.
+        const stride = R._strideDelta || (R._strideDelta = new THREE.Vector3());
+        stride.set(s.x-R.group.position.x,(s.y||0)-R.group.position.y,s.z-R.group.position.z);
+        if (!R._walkingFrame || R.loading || R.dead || stride.lengthSq()>4) stride.set(0,0,0);
+        R._walkingFrame = !R.loading && !R.dead;
         R.group.position.set(s.x, s.y || 0, s.z);
         R.at = R.group.position;
         if (rides) { rides.ride(R, s, R.sb, dt); continue; }
@@ -735,6 +743,13 @@
           const pace = !(s.s >= 0.05) && R.pace < 0.25 ? 0 : R.pace;
           if (CBZ.gait && CBZ.gait.share) CBZ.gait.share(R.ch, pace, wdt, dx * dx + dz * dz > 400);
           else if (CBZ.animChar) CBZ.animChar(R.ch, pace, wdt);
+          // A deeply bent knee can roll the toe past the normal stride's
+          // contact point. Settle just the legs, keeping the network root,
+          // head and gun in place. Leave stair and slope contacts to gait.
+          const gait = R.ch._gv;
+          if (R.ch._cb > 0.3 && R.ch._gOn && R.ch._ab === "locomotion" &&
+              gait?.moving && !gait.stair && !gait.tread && !gait.carried && Math.abs(gait.grad) <= 0.04)
+            CBZ.gait?.settlePose?.(R.ch);
         }
         // (a gun in his hand is held up, as anybody's is who means to use it)
         try {
@@ -749,6 +764,7 @@
         if ((R.sh || R.ch._rsh) && CBZ.shieldNet) CBZ.shieldNet.wear(R);
         continue;
       }
+      R._walkingFrame = false;
       if (R.group) R.group.visible = false;
       if (R.board) CBZ.snowboardNet.off(R);
       if (R.fly) { flies(R, t, dt); continue; }

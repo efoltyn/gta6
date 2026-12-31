@@ -2905,7 +2905,7 @@
     if (CBZ.rayColliders(rear.x, rear.y, rear.z, _barrelDir.x, _barrelDir.y, _barrelDir.z, length,
         _barrelHit, _barrelGlass)) out.copy(rear).addScaledVector(_barrelDir, Math.max(0, _barrelHit.t - .04));
   }
-  function launchOrigin(w, out, firing) {
+  function launchOrigin(w, out, firing, preview) {
     muzzleWorld(out);
     // A wall closer than the barrel must still stop a shot. Trace
     // from the hand (shoulder view) or eye, then pull the physical
@@ -2917,10 +2917,10 @@
       if (barrel > 0.02 && barrel < 3) {
         _barrelDir.multiplyScalar(1 / barrel);
         const obstacle = wallDistance(rear, _barrelDir, barrel);
-        const prop = firing && CBZ.surfaceHit && CBZ.surfaceHit(rear.x, rear.y, rear.z,
-          _barrelDir.x, _barrelDir.y, _barrelDir.z, obstacle ? obstacle.distance : barrel);
+        const prop = (firing || preview) && CBZ.surfaceHit && CBZ.surfaceHit(rear.x, rear.y, rear.z,
+          _barrelDir.x, _barrelDir.y, _barrelDir.z, obstacle ? obstacle.distance : barrel, !!preview);
         if (prop || obstacle) out.copy(rear).addScaledVector(_barrelDir, Math.max(0, (prop || obstacle).distance - 0.04));
-        if (firing) stopBarrelAtGlass(rear, out);
+        if (firing || preview) stopBarrelAtGlass(rear, out);
       }
     }
     return out;
@@ -3405,7 +3405,7 @@
       if (!c || c.dead || !c.group || (c.player && CBZ.player.driving)) continue;
       const dims = c.dims;
       const hy = dims ? dims.height * 0.5 : 0.95;
-      const cx = c.pos.x, cy = hy, cz = c.pos.z;
+      const cx = c.pos.x, cy = (c.pos.y || 0) + hy, cz = c.pos.z;
       // broad phase: closest approach of the ray to the car centre
       const ox = cx - origin.x, oy = cy - origin.y, oz = cz - origin.z;
       const tc = ox * dir.x + oy * dir.y + oz * dir.z;
@@ -3419,14 +3419,17 @@
       const ldx = ch * dir.x - sh * dir.z, ldy = dir.y, ldz = sh * dir.x + ch * dir.z;
       const hx = (dims ? dims.width : 2.2) * 0.5 + 0.05;
       const hz = (dims ? dims.length : 4.6) * 0.5 + 0.05;
-      let tmin = tFrom > 0.05 ? tFrom : 0.05, tmax = bestT, axis = -1, sign = 1;
+      // Only a traversal through a previous window supplies a restart
+      // distance. Starting every flight segment 5 cm late let a bullet
+      // cross a panel near a seam and then count as already inside.
+      let tmin = tFrom > 0 ? tFrom : 0, tmax = bestT, axis = -1, sign = 1;
       let miss = false;
       // x slab
       if (Math.abs(ldx) < 1e-8) { if (Math.abs(lox) > hx) continue; }
       else {
         let t0 = (-hx - lox) / ldx, t1 = (hx - lox) / ldx;
         if (t0 > t1) { const s = t0; t0 = t1; t1 = s; }
-        if (t0 > tmin) { tmin = t0; axis = 0; sign = ldx > 0 ? -1 : 1; }
+        if (t0 > tmin || (t0 === 0 && tmin === 0 && axis < 0)) { tmin = t0; axis = 0; sign = ldx > 0 ? -1 : 1; }
         if (t1 < tmax) tmax = t1;
         if (tmin > tmax) continue;
       }
@@ -3435,7 +3438,7 @@
       else {
         let t0 = (-hy - loy) / ldy, t1 = (hy - loy) / ldy;
         if (t0 > t1) { const s = t0; t0 = t1; t1 = s; }
-        if (t0 > tmin) { tmin = t0; axis = 1; sign = ldy > 0 ? -1 : 1; }
+        if (t0 > tmin || (t0 === 0 && tmin === 0 && axis < 0)) { tmin = t0; axis = 1; sign = ldy > 0 ? -1 : 1; }
         if (t1 < tmax) tmax = t1;
         if (tmin > tmax) miss = true;
       }
@@ -3445,7 +3448,7 @@
       else {
         let t0 = (-hz - loz) / ldz, t1 = (hz - loz) / ldz;
         if (t0 > t1) { const s = t0; t0 = t1; t1 = s; }
-        if (t0 > tmin) { tmin = t0; axis = 2; sign = ldz > 0 ? -1 : 1; }
+        if (t0 > tmin || (t0 === 0 && tmin === 0 && axis < 0)) { tmin = t0; axis = 2; sign = ldz > 0 ? -1 : 1; }
         if (t1 < tmax) tmax = t1;
         if (tmin > tmax) continue;
       }
@@ -3491,9 +3494,13 @@
     if (t > maxT + r) return -1;
     const perpSq = tmp.lengthSq() - t * t;
     if (perpSq > r * r) return -1;
-    let entry = t - Math.sqrt(Math.max(0, r * r - perpSq));
-    if (entry < 0) entry = Math.max(0.05, t); // muzzle already inside the sphere
-    if (entry < 0.05 || entry > maxT) return -1;
+    // Clip the sphere's interval to this forward sweep. A negative entry
+    // can mean the whole body is behind the shot. Only an interval that
+    // spans zero contains the muzzle (or the start of a later segment).
+    const half = Math.sqrt(Math.max(0, r * r - perpSq));
+    if (t + half < 0) return -1;
+    const entry = Math.max(0, t - half);
+    if (entry > maxT) return -1;
     return entry;
   }
 
@@ -3538,9 +3545,69 @@
   };
 
   // hoisted scan context for findActorHit (avoids allocating a closure every call)
-  let _ahOrigin = null, _ahDir = null, _ahMaxT = 0;
+  let _ahOrigin = null, _ahDir = null, _ahMaxT = 0, _ahFlight = null;
   let _ahHrRaw = 0, _ahBrRaw = 0, _ahHrA = 0, _ahBrA = 0, _ahStrip = Infinity, _ahResolve = false;
   let _ahBestActor = null, _ahBestDist = 0, _ahBestHead = false, _ahBestOcc = false;
+  // Remote players use the same poses for sight, cover and impact. Transform
+  // the ray into each joint's frame. Its parameter stays in world metres,
+  // including on scaled characters and during a sweep between two poses.
+  const peerRay = new THREE.Vector3(), peerDir = new THREE.Vector3();
+  const peerInv = new THREE.Matrix4(), partO = new THREE.Vector3(), partD = new THREE.Vector3();
+  const peerShift = new THREE.Vector3();
+  let peerHit, peerZone, peerBest;
+  function bodyOval(node, y, xr, yr, zr, zone) {
+    if (!node || node.visible === false || !(xr > 0 && yr > 0 && zr > 0)) return;
+    node.updateWorldMatrix(true, false);
+    peerInv.copy(node.matrixWorld).invert();
+    partO.copy(peerRay).applyMatrix4(peerInv);
+    const m = peerInv.elements, d = peerDir;
+    partD.set(m[0]*d.x + m[4]*d.y + m[8]*d.z, m[1]*d.x + m[5]*d.y + m[9]*d.z, m[2]*d.x + m[6]*d.y + m[10]*d.z);
+    partO.x /= xr; partO.y = (partO.y-y)/yr; partO.z /= zr;
+    partD.x /= xr; partD.y /= yr; partD.z /= zr;
+    const a = partD.lengthSq(), b = partO.dot(partD), c = partO.lengthSq()-1;
+    if (!(a > 0) || (b >= 0 && c > 0)) return;
+    const disc = b*b-a*c;
+    if (disc < 0) return;
+    const t = Math.max(0, (-b-Math.sqrt(disc))/a);
+    if (t < peerBest) { peerBest = t; peerZone = zone; }
+  }
+  const peerParts = ["la","ra","ll","rl"], peerLimbs = ["armL","armR","legL","legR"];
+  function peerBody(a, origin, dir, flight) {
+    const ch = a.char, p = ch?.profile, parts = ch?.parts;
+    if (!p || !ch.head || !parts?.ll || !parts.la || !ch.low || !(p.torsoH>0)) return false;
+    peerBest = _ahBestDist; peerZone = null;
+    peerRay.copy(origin); peerDir.copy(dir);
+    // A wall behind a moving target limits the search distance, never
+    // its velocity. Use the entire time step even at the gun's range cap.
+    const shift = flight && flight.remaining > 0 && a._strideDelta;
+    if (shift) {
+      peerRay.addScaledVector(shift, flight.remaining);
+      peerDir.addScaledVector(shift, -flight.stepFraction/flight.span);
+    }
+    // The neck already scales the canonical 0.60 head along each axis.
+    bodyOval(ch.head, 0, .302, .312, .311, "head");
+    // Shoulder pivots are under the animated spine, leg pivots are not.
+    const spine = parts.la.parent;
+    const top = (parts.la.position.y + parts.ra.position.y)*.5, hip = top - p.torsoH*.84;
+    const depth = p.torsoD*.54, width = p.torsoW*.54, trunk = top-hip;
+    bodyOval(spine, hip+trunk*.72, width, trunk*.49, depth, "chest");
+    bodyOval(spine, hip+trunk*.20, width*.91, trunk*.43, depth*.93, "abdomen");
+    // Bridge the collar and the chin even as the head turns.
+    bodyOval(ch.head, -.38, .20, .22, .21, "neck");
+    for (let i=0; i<4; i++) {
+      const k=peerParts[i], arm=i<2, upper=arm?p.armUp:p.legUp, lower=arm?p.armLo:p.legLo;
+      const radius=(arm?p.armW:p.legW)*.53;
+      bodyOval(parts[k], -upper*.48, radius, upper*.56+radius*.30, radius, peerLimbs[i]);
+      bodyOval(ch.low[k], -lower*.49, radius*.91, lower*.55+radius*.32, radius, peerLimbs[i]);
+    }
+    if (peerZone) {
+      _ahBestActor = peerHit = a; _ahBestDist = peerBest; _ahBestOcc = false; _ahBestHead = peerZone === "head";
+      peerShift.set(0,0,0);
+      if (shift) peerShift.copy(shift).multiplyScalar(flight.remaining - flight.stepFraction*peerBest/flight.span);
+    }
+    return true;
+  }
+  let peerShape = false, peerBestZone;
   function _scanActors(list) {
     if (!list) return;
     const origin = _ahOrigin, dir = _ahDir, maxT = _ahMaxT;
@@ -3633,6 +3700,10 @@
           continue;
         }
       }
+      if (peerShape && a.netKind === "player" && peerBody(a, origin, dir, _ahFlight)) {
+        if (peerHit === a) peerBestZone = peerZone;
+        continue;
+      }
       const gp = a.group.position, gy = gp.y || 0;
       // (a._hitY: a gun-game opponent says where his head really is, leaning,
       // on his hip or in a roll; the chest is most of the way up to it)
@@ -3666,7 +3737,7 @@
   // `resolve` = this trace is a round landing (not the reticle asking): a
   // crowd member it strikes becomes a real body on this call (crowdstore
   // realize) and the round lands on that rig like on anyone
-  function findActorHit(origin, dir, maxT, w, resolve, outRes) {
+  function findActorHit(origin, dir, maxT, w, resolve, outRes, flight) {
     const hrRaw = (w.headRadius || 0.33), brRaw = (w.bodyRadius || BODY_R);
     // Switching views must not turn a near miss into a hit. Only an actual
     // melee swing has lateral reach beyond the weapon's ray.
@@ -3679,11 +3750,12 @@
     // misses using distance to the ray's ground projection before inspecting
     // the pose. Occupants and animals have separate world-space hit tests.
     const horizontal = dir.x * dir.x + dir.z * dir.z;
-    _ahOrigin = origin; _ahDir = dir; _ahMaxT = maxT;
+    _ahOrigin = origin; _ahDir = dir; _ahMaxT = maxT; _ahFlight = flight;
     _ahHrRaw = hrRaw; _ahBrRaw = brRaw; _ahHrA = hrA; _ahBrA = brA;
     _ahStrip = horizontal + dir.y * dir.y <= 1.000000000001
       ? Math.sqrt(horizontal) * (Math.max(2.4, hrA, brA) + 0.001) : Infinity;
     _ahResolve = !!resolve;
+    peerHit = null; peerShape = !w.melee && !!CBZ.net?.active;
     _ahBestActor = null; _ahBestDist = maxT; _ahBestHead = false; _ahBestOcc = false;
     if (CBZ.game.mode === "city") { _scanActors(CBZ.cityPeds); _scanActors(CBZ.cityCops); if (CBZ.cityMedics) _scanActors(CBZ.cityMedics); if (CBZ.cityWildlife) _scanActors(CBZ.cityWildlife); if (CBZ.cityArmy) _scanActors(CBZ.cityArmy); }   // same gun, city targets (wildlife are huntable too)
     // THE ISLANDS (CBZ.economyMode): the street is Gang City's people and
@@ -3712,7 +3784,13 @@
       outRes.point.copy(origin).addScaledVector(dir, _ahBestDist);
       return outRes;
     }
-    return { actor: _ahBestActor, crowdRow: crowdRow >= 0 ? crowdRow : null, occupant: _ahBestOcc, dist: _ahBestDist, head: _ahBestHead, point: origin.clone().addScaledVector(dir, _ahBestDist) };
+    const result = { actor: _ahBestActor, crowdRow: crowdRow >= 0 ? crowdRow : null, occupant: _ahBestOcc, dist: _ahBestDist, head: _ahBestHead, point: origin.clone().addScaledVector(dir, _ahBestDist) };
+    if (peerHit && peerHit === _ahBestActor) {
+      result.vitalZone = peerBestZone;
+      result.peerZone = peerLimbs.includes(peerBestZone) ? "limb" : "torso";
+      if (peerShift.lengthSq() > 0) result.bodyPoint = result.point.clone().add(peerShift);
+    }
+    return result;
   }
 
   // ---- ray vs the DOWNED (every game) ----------------------------------------
@@ -3881,7 +3959,7 @@
      because a flown bullet resolves one frame-length SEGMENT at a time — the
      weapon's whole `range` is the wrong question for a 15 m step — and it
      defaults to w.range, so every hitscan caller is byte-identical. */
-  function resolveShot(w, dir, rayOrigin, reach, resolve, outSlot) {
+  function resolveShot(w, dir, rayOrigin, reach, resolve, outSlot, flight) {
     const doResolve = resolve !== false;
     eye.copy(rayOrigin || CBZ.camera.position);
     const far = reach > 0 ? reach : w.range;
@@ -3925,7 +4003,7 @@
       if (!carHit) break;
     }
     const done = function (r) { if (r && carGlass) r.carGlass = carGlass; return r; };
-    let hit = findActorHit(eye, dir, maxT, w, doResolve, outSlot ? outSlot.ah : null);
+    let hit = findActorHit(eye, dir, maxT, w, doResolve, outSlot ? outSlot.ah : null, flight);
     // a seated body's spheres can bulge a few cm past the door skin: someone
     // sitting in the car whose panel stopped this round is behind that panel
     if (hit && hit.actor && panelCar && hit.actor.inCar === panelCar) hit = null;
@@ -4314,7 +4392,7 @@
     // torso). Headshots (lethalHead) are unaffected; torso keeps the baseline.
     let locMult = 1;
     if (locational() && !hit.head && hit.point && !hit.occupant && !a._npcAttached &&
-        a.group && a.group.visible !== false && bodyRegionAt(a, hit.point) === "limb") {
+        a.group && a.group.visible !== false && (hit.peerZone || bodyRegionAt(a, hit.point)) === "limb") {
       locMult = LIMB_DMG_MULT;
     }
     let dmg = Math.max(1, Math.round(w.damage * (hit.head ? w.headMult : 1) * fall * locMult));
@@ -5122,7 +5200,7 @@
     start.set(b.x, b.y, b.z);
     stepBullet(b, dt);
     end.set(b.x, b.y, b.z);
-    const span = end.distanceTo(start);
+    const span = b.span = end.distanceTo(start);
     if (!(span > 1e-8)) return 0;
     dir.copy(end).sub(start).multiplyScalar(1 / span);
     const seg = Math.min(span, b.max - b.dist);
@@ -5154,13 +5232,16 @@
   // A visible bench can be closer than the person behind it WITHIN one
   // timestep. Compare all candidates first. Keep the resolver on ties so
   // damageable walls, glass and vehicles retain their gameplay behaviour.
-  function clipShot(hit, o, d, reach, terrain) {
+  function clipShot(hit, o, d, reach, terrain, preview) {
     const limit = struckTarget(hit) ? Math.min(reach, hit.dist) : reach;
-    const vs = CBZ.surfaceHit && CBZ.surfaceHit(o.x, o.y, o.z, d.x, d.y, d.z, limit);
+    const vs = CBZ.surfaceHit && CBZ.surfaceHit(o.x, o.y, o.z, d.x, d.y, d.z, limit, !!preview);
     const v = vs && vs.distance >= 0 && vs.distance <= limit ? vs.distance : Infinity;
     const t = terrain ? groundCrossing(o, d, Math.min(limit, v)) : Infinity;
     const stop = Math.min(t, v);
     if (stop > limit || (struckTarget(hit) && stop + 0.002 >= limit)) return hit;
+    // HUD callers only compare identity. They do not need a point,
+    // debris, glass damage or a blocking geometry build.
+    if (preview) return null;
     return { point: o.clone().addScaledVector(d, stop), dist: stop, ground: t + 0.002 < v,
       visible: v <= t + 0.002, carGlass: hit.carGlass, actor: null, wall: false };
   }
@@ -5193,6 +5274,7 @@
   function launchBullet(w, origin, dir, cal, suppressed, scratch) {
     const b = scratch || bullets[bulletIdx];
     if (!scratch) bulletIdx = (bulletIdx + 1) % bullets.length;
+    b.clock = null; b.serial = 0; b.remaining = b.stepFraction = 0;
     b.live = true; b.w = w; b.cal = cal; b.t = 0; b.dist = 0;
     b.tracer = !scratch && nextIsTracer(w); b.tcol = tracerColorOf(w); b.mm = boreOf(w);
     b.max = w.range; b.suppressed = !!suppressed;
@@ -5203,21 +5285,82 @@
     newLand(b.acc);
     return b;
   }
+  let roundNumber = 0;
+  // Only wake between frames for a round passing near a player. The
+  // estimate schedules work, never a hit. Re-run the actual world sweep
+  // up to elapsed time, including intervening cover and gravity.
+  function laneMoving(b, elapsed) {
+    // The timer has no new rendered endpoints to sweep between. If a
+    // peer could cross this segment, let the next pose update resolve it.
+    const reach = b.w.v0*elapsed + 2.5;
+    for (const id of CBZ.net.players.keys()) {
+      const r=CBZ.netRemoteActor(id);
+      if (!r?.pos || r.dead || r.loading || r.driving) continue;
+      const x=r.pos.x-b.x, z=r.pos.z-b.z;
+      if (x*x+z*z>reach*reach) continue;
+      const p=r._lastFoot;
+      if (r._footSpeed || r._strideDelta?.lengthSq()>1e-8 ||
+          (p && (Math.abs(p[0]-r.pos.x)>.01 || Math.abs(p[1]-r.pos.y)>.01 || Math.abs(p[2]-r.pos.z)>.01))) return true;
+    }
+    return false;
+  }
+  function wakeAtPass(b, dir) {
+    if (!CBZ.netRemoteActor || !CBZ.net.players || typeof setTimeout !== "function") return;
+    let nearest = Infinity;
+    for (const id of CBZ.net.players.keys()) {
+      const r = CBZ.netRemoteActor(id);
+      if (!r?.pos || r.dead || r.loading || r.driving) continue;
+      const x=r.pos.x-b.x, y=r.pos.y+1-b.y, z=r.pos.z-b.z;
+      const d=x*dir.x+y*dir.y+z*dir.z;
+      if (d>0 && d<=b.max && d<nearest && x*x+y*y+z*z-d*d<6.25) nearest=d;
+    }
+    if (!Number.isFinite(nearest)) return;
+    const wait=bulletFlightTime(b.w, nearest+.06)*1000;
+    if (!(wait>0 && wait<130)) return;
+    const serial=b.serial;
+    setTimeout(function () {
+      if (!b.live || b.serial!==serial || b.clock==null || !CBZ.net.active || CBZ.net.roomEpoch!==b.roomEpoch ||
+          CBZ.game.mode!=="city" || CBZ.game.state!=="playing" || CBZ.cardUp || document.hidden) return;
+      const now=performance.now(), elapsed=now-b.clock;
+      if (elapsed<.1 || elapsed>100 || laneMoving(b,elapsed/1000)) return;
+      b.clock=now;
+      stepRound(b,elapsed/1000,0);
+    }, Math.max(0,Math.ceil(wait-(performance.now()-b.clock))));
+  }
+  function stepRound(b, elapsed, sweep) {
+    // Segments at most 1/30 s long keep gravity chord error below 1.4 mm.
+    const n=Math.min(6,Math.ceil(elapsed*30));
+    for (let j=0;b.live && j<n;j++) {
+      b.stepFraction = sweep/n;
+      b.remaining = b.stepFraction*(n-j);
+      advanceBullet(b,elapsed/n);
+    }
+  }
   function updateBullets(dt) {
     if (!(dt > 0)) return;
-    for (let i = 0; i < bullets.length; i++) {
-      const b = bullets[i];
+    let now;
+    for (let i=0;i<bullets.length;i++) {
+      const b=bullets[i];
       if (!b.live) continue;
-      // At most 1.4 mm vertical chord error in a 33 ms segment. Only
-      // split long frames, e.g. sustained 20 fps or a streaming hitch.
-      const n = Math.min(6, Math.ceil(dt * 30));
-      for (let j = 0; b.live && j < n; j++) advanceBullet(b, dt / n);
+      if (b.clock == null) {
+        stepRound(b,dt,0);
+        continue;
+      }
+      if (!CBZ.net?.active || b.roomEpoch !== CBZ.net.roomEpoch) { b.live=false; continue; }
+      if (now == null) now=performance.now();
+      // A touch between two frames did not happen at the prior frame.
+      // A deadline callback may already have simulated part of the step.
+      const since=(now-b.clock)/1000;
+      const elapsed=since>.25 ? Math.min(.2,dt) : Math.min(.2,since);
+      if (elapsed<=0) continue;
+      b.clock=now;
+      stepRound(b,elapsed,Math.min(1,elapsed/dt));
     }
   }
   function advanceBullet(b, dt) {
     const seg = flightSegment(b, dt, _bPrev, _bNow, _bDir), w = b.w;
     if (!(seg > 0)) { b.live = false; return; }
-    const resolved = clipShot(resolveShot(w, _bDir, _bPrev, seg), _bPrev, _bDir, seg, true);
+    const resolved = clipShot(resolveShot(w, _bDir, _bPrev, seg, true, null, b), _bPrev, _bDir, seg, true);
     const hit = throughGlass(resolved, _bPrev, _bDir, seg, w);
     const struck = struckTarget(hit) || hit.visible || hit.ground || hit.heldByGlass;
     const end = struck ? hit.point : _bNow;
@@ -5230,6 +5373,10 @@
       // final sweep only. The shooter may already have switched weapons.
       hit.dist = b.dist;
       hit.suppressed = b.suppressed; hit.muzzle = b.muzzle;
+      if (b.serial) {
+        hit.round = b.serial;
+        if (hit.actor || hit.crowdRow != null || hit.corpse || hit.seat) CBZ.net.roundLanded?.(b.serial,hit);
+      }
       landRound(w, hit, _bDir, _bPrev, b.cal, b.acc, len);
       roundFeedback(w, b.cal, b.acc);
       return hit;
@@ -5371,6 +5518,9 @@
     }
     if (fps.rounds[fps.weapon] <= 0) { dryClick(); return; }
 
+    // The shot starts when we consume the cartridge. Ray setup, sound
+    // and muzzle effects are part of the elapsed time, even on a slow frame.
+    const firedAt = CBZ.net?.active ? performance.now() : 0;
     shotCD = nextShotDelay(w.interval, late);
     fps.rounds[fps.weapon]--;
     syncAmmo();
@@ -5453,7 +5603,7 @@
     // therefore catch the barrel-side shot (truthful parallax), while open-space
     // rounds still land exactly under the reticle instead of leaving the chest.
     _shotFwdVec.copy(preKickAim);
-    const sight = resolveShot(w, _shotFwdVec);
+    const sight = resolveShot(w, _shotFwdVec, undefined, undefined, false, _shotCam);
     if (sight && sight.point) sightPoint.copy(sight.point);
     else sightPoint.copy(CBZ.camera.position).addScaledVector(_shotFwdVec, w.range);
     _shotFwdVec.copy(sightPoint).sub(_shotOrigin).normalize();
@@ -5914,12 +6064,13 @@
       if (ballistic) {
         const b = launchBullet(w, origin, shotDir, cal, modSupp);
         if (tell) {
-          // Only a visual length estimate for the observer. This ray
-          // never resolves an actor or inflicts damage. The moving target
-          // may leave the path before the real round reaches it.
-          const preview = resolveShot(w, shotDir, origin, w.range, false);
-          sightPoint.copy(origin).addScaledVector(shotDir, Math.min(w.range, preview.dist));
-          CBZ.net.onShot(origin, sightPoint, w, { flight: true, suppressed: modSupp, tracer: b.tracer });
+          b.serial = roundNumber = roundNumber % 65535 + 1;
+          b.clock = firedAt; b.roomEpoch = CBZ.net.roomEpoch;
+          // The receiver sweeps its own scenery. A second full-range ray
+          // against this frame's actors prematurely stopped moving shots.
+          sightPoint.copy(origin).addScaledVector(shotDir, w.range);
+          CBZ.net.onShot(origin, sightPoint, w, { flight: true, serial: b.serial, suppressed: modSupp, tracer: b.tracer });
+          wakeAtPass(b,shotDir);
         }
         continue;
       }
@@ -7053,18 +7204,27 @@
         const aim = aimedActor(isArmed ? w.range : MELEE, true);
         // The muzzle ray reports cover to the HUD. Its impact cannot drag
         // the sight around when a person or obstacle crosses the barrel.
-        let cameraHit = null, muzzleHit = null, muzzleBlocked = false;
+        let cameraHit = null, muzzleHit = null, muzzleBlocked = false, surfaceBlocked = false, surfacePending = false;
         if (isArmed && CBZ.camera) {
           aimForward(reticleDir);
           cameraHit = resolveShot(w, reticleDir, undefined, undefined, false, _shotCam);
           if (cameraHit && cameraHit.point) reticlePoint.copy(cameraHit.point);
           else reticlePoint.copy(CBZ.camera.position).addScaledVector(reticleDir, w.range);
-          launchOrigin(w, reticleOrigin);
+          const checkProps = !w.explosive && !w.nonlethal && !w.melee;
+          launchOrigin(w, reticleOrigin, false, checkProps && reticleDamageable(cameraHit));
           const intendedDistance = reticleOrigin.distanceTo(reticlePoint);
           _barrelDir.copy(reticleDir);
           reticleDir.copy(reticlePoint).sub(reticleOrigin).normalize();
           if (reticleDir.dot(_barrelDir) <= 0) reticleDir.copy(_barrelDir);
           muzzleHit = resolveShot(w, reticleDir, reticleOrigin, undefined, false, _shotMuz);
+          // Visible desks, rails and other props can stop the actual
+          // round even when the camera and collider rays both see a body.
+          // Reuse the live nearest-hit rule with nonblocking mesh queries.
+          if (checkProps && reticleDamageable(muzzleHit)) {
+            surfaceBlocked = !clipShot(muzzleHit, reticleOrigin, reticleDir, muzzleHit.dist, ballisticRound(w), true);
+            // Wait for the triangle grid before promising a clear shot.
+            surfacePending = !surfaceBlocked && !!CBZ.surfaceHit?.passed;
+          }
           const cameraIdentity = reticleHitIdentity(cameraHit);
           const muzzleIdentity = reticleHitIdentity(muzzleHit);
           // Camera intent and barrel truth are allowed to disagree beside cover,
@@ -7073,10 +7233,10 @@
           muzzleBlocked = !!(cameraIdentity && muzzleIdentity !== cameraIdentity && muzzleHit &&
             muzzleHit.dist + 0.22 < intendedDistance && (muzzleHit.wall || reticleDamageable(muzzleHit)));
         }
-        _retLastBlocked = muzzleBlocked;
-        _retLastTarget = reticleHitKind(muzzleHit || cameraHit);
-        _retLastAimHit = !!aim;
-        _retLastMuzDmg = reticleDamageable(muzzleHit);
+        _retLastBlocked = surfaceBlocked || muzzleBlocked;
+        _retLastTarget = surfaceBlocked ? "surface" : surfacePending ? "" : reticleHitKind(muzzleHit || cameraHit);
+        _retLastAimHit = !surfacePending && !!aim;
+        _retLastMuzDmg = !surfacePending && reticleDamageable(muzzleHit);
         // A HOT reticle over somebody no weapon in this game can hurt is the HUD
         // promising a shot that childsafe.js will refuse (AIM_CHILD_NO_ASSIST).
         // Tested on BOTH the acquire and the real muzzle hit, because either can

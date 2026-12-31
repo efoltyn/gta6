@@ -1,8 +1,11 @@
 /* ============================================================
-   city/sayline.js — SAY ANYTHING TO ANYBODY. T, or the bubble on a phone.
+   city/sayline.js — THE LINE ONE WRITES ON, where writing belongs: a telephone call, a room of real players, a
+   meeting or a throne where one is asked to speak.
 
    Owner (2026-12-29): "we dont need a button to offer with presets but freedom". So there is one line to write on.
-   You write what you would say, to whoever you stand before (or have on the phone), alone or with friends:
+   Owner (2026-12-31): "the chat button where I can type out a chat is dumb af". So nothing on the screen offers it: a
+   speech bubble hung over the action words of everybody one looked at. Who stands before you has words on his card.
+   You write what you would say:
 
        "50000 and we have peace"     "I lend you 5 jets for 10 days"     "500 and you never saw me"
        "drop the tariff on Kotori or it's war"     "you're my Minister of War now"     "follow me"
@@ -12,6 +15,8 @@
    Accept or Reject, or write another sum. A thing you could do by a word on his card ("hands up", "follow me") is
    done by saying it. A ruler with nobody before him writes a decree. In a room of players it is the chat as well,
    and what a player offers a player is his to accept (net/netterms.js).
+   OPENED BY  the row on a call (city/phone.js; T there too), Speak in a meeting (city/president_meet.js) and on a throne
+              (city/takeover.js, frontier/state.js), and in a room with others T or Enter.
 
    API  CBZ.sayLine { open(to), close(), isOpen, to(), send(text, to), hear(fn), examples(A, B) }
         hear(fn(text, him) -> true: it was for me)   another system that understands words
@@ -22,7 +27,7 @@
   const CBZ = window.CBZ; if (!CBZ || CBZ.sayLine || typeof document === "undefined" || !document.body) return;
   const g = CBZ.game || (CBZ.game = {}), safe = function (f, d) { try { const v = f(); return v == null ? d : v; } catch (e) { return d; } };
   const T = function () { return CBZ.terms; }, N = function () { return CBZ.net && CBZ.net.active ? CBZ.net : null; }, I = function () { return CBZ.interactions; };
-  const HEAR = [], PAST = []; let el = null, inp = null, open = false, who = null, at = 0, acc = 0, seen = "", nth = -1;
+  const HEAR = [], PAST = []; let el = null, inp = null, open = false, who = null, at = 0, seen = "", nth = -1;
 
   // ================================================================ whom
   const alive = function (p) { return p && !p.dead && p.pos && !(CBZ.cityIsKnockedOut && CBZ.cityIsKnockedOut(p)); };
@@ -65,7 +70,7 @@
     "#sayLine button{appearance:none;border:0;font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}#sayLine .go{flex:none;background:#fff;color:#111;border-radius:8px;padding:7px 14px;font-weight:600;font-size:14px;display:none}#sayLine.has .go{display:block}" +
     "#sayLine .deal{display:none;margin-top:8px;background:rgba(14,16,20,.78);border-radius:12px;padding:10px 14px;gap:20px;font-size:14.5px;line-height:1.4}#sayLine .deal.on{display:flex}#sayLine .deal div{flex:1;min-width:0}#sayLine .deal b{display:block;font-weight:500;font-size:12.5px;color:rgba(255,255,255,.55)}#sayLine .deal .no{color:#ffb4a2}" +
     "#sayLine .ex{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px}#sayLine .ex button{background:rgba(14,16,20,.62);border-radius:9px;padding:8px 12px;font-size:14px;color:rgba(255,255,255,.88);text-align:left}#sayLine.has .ex{display:none}" +
-    "body.saying #interact,body.saying #survVerbs{visibility:hidden!important}body.touch #sayLine,#sayLine.touch{bottom:auto;top:calc(10px + env(safe-area-inset-top))}@media (orientation:landscape){body.touch #sayLine{width:min(560px,calc(100vw - 372px))}}@media (orientation:portrait){body.touch #sayLine{top:calc(190px + env(safe-area-inset-top))}}#sayBtn{position:fixed;z-index:41;width:46px;height:46px;border-radius:50%;border:0;background:rgba(14,16,20,.5);display:none;align-items:center;justify-content:center;padding:0;touch-action:manipulation}#sayBtn.on{display:flex}#sayBtn svg{width:23px;height:23px;display:block}";
+    "body.saying #interact,body.saying #survVerbs{visibility:hidden!important}body.touch #sayLine,#sayLine.touch{bottom:auto;top:calc(10px + env(safe-area-inset-top))}@media (orientation:landscape){body.touch #sayLine{width:min(560px,calc(100vw - 372px))}}@media (orientation:portrait){body.touch #sayLine{top:calc(190px + env(safe-area-inset-top))}}";
   function build() {
     if (el) return; const st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st);
     el = document.createElement("div"); el.id = "sayLine"; el.innerHTML = '<div class="in"><span class="to"></span><input type="text" maxlength="240" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="send" aria-label="Say something"><button class="go" type="button">Say</button></div><div class="deal"><div class="a"></div><div class="b"></div></div><div class="ex"></div>'; document.body.appendChild(el); inp = el.querySelector("input");
@@ -155,24 +160,15 @@
     later(0.7 + Math.min(1.2, s.length * 0.012), function () { if (p && (p.dead || !p.pos)) return; const r = safe(function () { return K.answer(id, s, { via: via, me: "you", mem: M }); }, null); if (!r || !r.x) return; M.last = r.x; const z = r.act ? safe(function () { return K.act(id, r.act, { via: via }); }, null) : null, x = z && z.x || typeof z === "string" && z || r.x; if (z && z.choices && B.choose) B.choose(x, z.choices); else if (B.phone) B.say(x); else says(p, x); if (B.phone && r.act && r.act.do === "bye") later(1.8, function () { const A = CBZ.phoneApps, c = A.conv(); if (c && c.id === B.conv) A.hangup(); }); });
   }
 
-  // ================================================================ the key, and on a phone the bubble
+  // ================================================================ the key: to other players, or into the telephone
   addEventListener("keydown", function (e) {
     if (open || e.repeat || e.ctrlKey || e.metaKey || e.altKey || g.mode !== "city" || g.state !== "playing") return; const a = document.activeElement; if (a && /^(?:INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
-    if (e.key === "t" || e.key === "T" || e.key === "Enter" && N()) { if (show()) { e.preventDefault(); e.stopPropagation(); } }
+    if (/^t$/i.test(e.key) && (N() || onPhone()) || e.key === "Enter" && N()) { if (show()) { e.preventDefault(); e.stopPropagation(); } }
   });
   // (the mouse stays the camera's while one writes: he looks at whom he speaks to, and a click is no shot)
   ["mousedown", "pointerdown"].forEach(function (k) { addEventListener(k, function (e) { if (open && !CBZ.touchMode && !(el && el.contains(e.target))) { e.stopImmediatePropagation(); e.preventDefault(); } }, true); });
-  let btn = null; function bubble() {
-    if (!CBZ.touchMode) { if (btn) btn.classList.remove("on"); return; }
-    if (!btn) { build(); btn = document.createElement("button"); btn.id = "sayBtn"; btn.type = "button"; btn.setAttribute("aria-label", "Say something"); btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"><path d="M4 5h16v11h-8.5L7 20v-4H4z"/></svg>'; document.body.appendChild(btn); ["touchstart", "pointerdown", "mousedown"].forEach(function (k) { btn.addEventListener(k, function (e) { e.stopPropagation(); }); }); btn.addEventListener("click", function (e) { e.stopPropagation(); show(); }); }
-    const t = open || CBZ.cityMenuOpen && !onPhone() || g.mode !== "city" || g.state !== "playing" || !CBZ.player || CBZ.player.dead ? null : onPhone() || facing() || (N() ? {} : T() && T().land.mine() && !CBZ.player.driving ? {} : null); btn.classList.toggle("on", !!t); if (!t) return;
-    // (over the words, by the same thumb: systems/touch_layout.js wordPlace gives their right edge and their foot)
-    // (and over however many words stand there, and the name above them)
-    const w = CBZ.wordPlace && CBZ.wordPlace(), col = document.getElementById("survVerbs"), box = col && col.classList.contains("show") ? col.getBoundingClientRect() : null; btn.style.right = (w ? Math.max(12, innerWidth - w.x) : 210) + "px"; btn.style.bottom = Math.min(innerHeight - 58, Math.max(12, w ? innerHeight - w.y + 3 * 52 + 12 : 24, box ? innerHeight - box.top + 8 : 0)) + "px";
-  }
   if (CBZ.onAlways) CBZ.onAlways(47.4, function (dt) {
     if (open) { if (g.state !== "playing" || g.mode !== "city" || CBZ.player && CBZ.player.dead) { close(true); return; } if (who && who.pos) { const P = CBZ.player.pos; if (!alive(who) || Math.hypot(who.pos.x - P.x, who.pos.z - P.z) > 9) { who = null; draw(); } } if (at > 0 && (at -= dt) <= 0) draw(); }
-    if ((acc += dt) < 0.25) return; acc = 0; bubble();
   });
   CBZ.sayLine = { phone: onPhone, open: show, close: close, get isOpen() { return open; }, to: facing, send: send, hear: function (f) { HEAR.push(f); }, examples: examples, reply: reply, ask: ask, _el: function () { return el; }, _draw: draw };
 })();
