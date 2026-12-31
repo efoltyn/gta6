@@ -398,6 +398,7 @@
       },
       time: function () {
         const now = frameTime(), dt = Math.max(0, Math.min(100, now - t0)); t0 = now;
+        if (base - off > 250) base = off;                            // (the first words lay about while the page was loading: to catch up a second at that pace took four)
         if (off !== null) base += Math.max(-dt * 0.25, Math.min(dt * 0.05, off - base));       // (it runs a little faster or slower, it never leaps)
         return now - (base || 0);
       },
@@ -418,7 +419,7 @@
        turn        he bends as he goes
        ahead       ms of the time his words took to come that are made up for */
   const WAYS = {
-    foot: { good: 130, fade: 70, spring: 40, turn: 0, ahead: 50 },
+    foot: { good: 130, fade: 70, spring: 40, turn: 0, ahead: 80 },
     body: { good: 230, fade: 120, spring: 18, turn: 1, ahead: 90 },
     car: { good: 260, fade: 160, spring: 22, turn: 1, ahead: 120 },
   };

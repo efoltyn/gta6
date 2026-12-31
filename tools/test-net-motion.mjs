@@ -82,6 +82,7 @@ for (const rate of [30, 60, 120]) for (const [every, wait, spread] of [[25, 3, 3
   const c = net.clock(); let was = -Infinity;
   for (let i = 0; i < 400; i++) { now = 1e5 + i * 25 + (i % 4) * 6; c.heard(i * 25); const t = c.time(); assert.ok(t > was); was = t; }
   assert.ok(Math.abs(c.baseline() - 1e5) < 3);                 // (by the quickest word, not by the usual one)
+  const l = net.clock(); now = 2e5; l.heard(1e5 - 3000); l.time(); now += 16; l.heard(1e5 + 16); near(l.time(), 1e5 + 16, 1);      // (the first word lay three seconds while the page was loading)
   assert.equal(c.trip(), 0); c.mate(-1e5 + 80); assert.ok(Math.abs(c.trip() - 40) < 2); c.mate(5e6); assert.equal(c.trip(), 0);
 }
 console.log("Prediction, its bounds, walls, corners, bends, jitter and the clock passed.");
