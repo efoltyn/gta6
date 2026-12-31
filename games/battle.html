@@ -61,7 +61,7 @@
 <link rel="stylesheet" href="../src/battle/battle.css?v=real1227b+war1222k">
 </head>
 <body>
-<script src="../src/core/loadscreen.js?v=spk1231g" data-next="npcwar"></script>
+<script src="../src/core/loadscreen.js?v=p103" data-next="npcwar"></script>
 <!-- straight into a battle (a rematch, a next round): never the setup screen while the field is built -->
 <script>if (/[?&]auto=1/.test(location.search)) CBZ.loadScreen.load("npcwar", { cut: true, slot: "npcwar.auto", steps: [["files", 3000], ["ground", 2500], ["frames", 4500]] }).step("files");</script>
 
@@ -175,7 +175,7 @@
   skips files a page already carries, so the day a "guns" pack ships,
   these lines simply stop being needed.
 ============================================================ -->
-<script src="../src/core/studio.js?v=outlines2"></script>
+<script src="../src/core/studio.js?v=p103"></script>
 <!-- NPC WAR ITSELF: src/battle/, one shared scope, in this order. The
   file map and who owns what: docs/npcwar/ARCHITECTURE.md -->
 <script src="../src/battle/npcwar.js?v=npcw1011b"></script>
