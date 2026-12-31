@@ -14,6 +14,7 @@
      told           from the beginning of the picture his place is of, to its being heard there; people: the same of the host's street
      events         every other word, from being said to being heard, those that were held up
      late           by how much time he is drawn behind the truth: the shift that fits best, two and a half seconds at a time
+     by the beat    late and off without the watcher's own work on that picture: everything on his screen, he himself too, is of the picture's beginning
      off            cm between where he is drawn and where he is, in every picture
      over           cm drawn past the place he stopped at
      bytes not yet  what stood in the browser's own queue after each message
@@ -61,16 +62,17 @@ const q3 = (a, d = 0) => { a = a.filter(Number.isFinite).sort((x, y) => x - y); 
 function path(rows) { let i = 0; return (t) => { while (i > 0 && rows[i][0] > t) i--; while (i < rows.length - 2 && rows[i + 1][0] < t) i++; const a = rows[i], b = rows[i + 1]; if (!b || t < a[0] || t > b[0] || b[0] - a[0] > 400) return null; const f = (t - a[0]) / (b[0] - a[0]); return [a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f]; }; }
 function judge(me, him) {                                                  // me: who does it; him: who sees it
   const heard = new Map(him.ev.filter((e) => e[0] === "hitHeard").map((e) => [e[2], e[1]])), flash = new Map(him.ev.filter((e) => e[0] === "shotHeard").map((e) => [e[2], e[1]])), sent = new Map(me.ev.filter((e) => e[0] === "hitSent").map((e) => [e[2], e]));
-  const o = { late: [], told: [], people: [], words: {}, hit: [], total: [], seen: [], wire: [], land: [], say: [], off: [], move: [], over: [], work: me.work, queue: me.queue.map((q) => q[3]), lost: 0, shots: 0 };
+  const o = { late: [], lateBeat: [], offBeat: [], told: [], people: [], words: {}, hit: [], total: [], seen: [], wire: [], land: [], say: [], off: [], move: [], over: [], work: me.work, queue: me.queue.map((q) => q[3]), lost: 0, shots: 0 };
   for (const e of me.ev) if (e[0] === "fired") { const h = heard.get(e[2]), s = flash.get(e[2]), w = sent.get(e[2]); o.shots++; if (s) o.seen.push(s - e[3]); if (w) { o.land.push(w[1] - e[3]); o.say.push(w[3]); if (h) { o.wire.push(h - w[1]); o.total.push(h - e[3]); } else o.lost++; } }
   for (const e of him.ev) if (e[0] === "told") (e[2] === "state" ? o.told : o.people).push(e[1] - e[3] - me.origin);
   for (const e of him.ev) if (e[0] === "ev") (o.words[e[2]] ||= []).push(e[3]);
   const fired = new Map(me.ev.filter((e) => e[0] === "npcFired").map((e) => [e[2], e[1]])); for (const e of him.ev) if (e[0] === "npcHeard" && fired.has(e[2])) (o.words["a passer-by's shot, seen"] ||= []).push(e[1] + e[3] - fired.get(e[2]));
-  const at = path(me.rows); for (const r of him.rows) { const p = at(r[1]); if (p && Number.isFinite(r[4])) o.off.push(Math.hypot(r[4] - p[0], r[5] - p[1]) * 100); }
+  const at = path(me.rows); for (const r of him.rows) { const p = at(r[1]); if (p && Number.isFinite(r[4])) o.off.push(Math.hypot(r[4] - p[0], r[5] - p[1]) * 100); const b = at(r[0]); if (b && Number.isFinite(r[4])) o.offBeat.push(Math.hypot(r[4] - b[0], r[5] - b[1]) * 100); }
+  for (const [col, to] of [[1, o.late], [0, o.lateBeat]])
   for (let t = me.rows[0]?.[1]; t < me.rows.at(-1)?.[1]; t += 2500) {
     const R = him.rows.filter((r) => r[1] >= t && r[1] < t + 2500 && Number.isFinite(r[4])); let best = 0, least = Infinity, most = 0;
-    for (let ms = -100; ms <= 1000; ms += 10) { let e = 0, n = 0; for (const r of R) { const p = at(r[1] - ms); if (p) { e += Math.hypot(r[4] - p[0], r[5] - p[1]); n++; } } if (n > 9) { e /= n; most = Math.max(most, e); if (e < least) { least = e; best = ms; } } }
-    if (most > least + .3) o.late.push(best);                               // (who stood still is on time at any shift)
+    for (let ms = -100; ms <= 1000; ms += 10) { let e = 0, n = 0; for (const r of R) { const p = at(r[col] - ms); if (p) { e += Math.hypot(r[4] - p[0], r[5] - p[1]); n++; } } if (n > 9) { e /= n; most = Math.max(most, e); if (e < least) { least = e; best = ms; } } }
+    if (most > least + .3) to.push(best);                               // (who stood still is on time at any shift)
   }
   // every setting off, turn and stop
   const M = me.rows, H = him.rows, v = (R, i, a, b) => { const p = R[i - 1], q = R[i], ms = q[0] - p[0]; return ms > 0 ? [(q[a] - p[a]) / ms * 1000, (q[b] - p[b]) / ms * 1000] : [0, 0]; };
@@ -84,16 +86,16 @@ function judge(me, him) {                                                  // me
   }
   return o;
 }
-if (arg("read")) { const d = JSON.parse(readFileSync(arg("read"))); for (const [n, a, b] of [["host seen by guest", d.host, d.guest], ["guest seen by host", d.guest, d.host]]) { const o = judge(a, b); console.log(n); for (const k of ["total", "land", "wire", "seen", "told", "people", "move", "late", "off", "over", "work"]) if (o[k].length) console.log("  " + k.padEnd(8), q3(o[k]).s, " n " + o[k].length); } process.exit(0); }
+if (arg("read")) { const d = JSON.parse(readFileSync(arg("read"))); for (const [n, a, b] of [["host seen by guest", d.host, d.guest], ["guest seen by host", d.guest, d.host]]) { const o = judge(a, b); console.log(n); for (const k of ["total", "land", "wire", "seen", "told", "people", "move", "late", "lateBeat", "off", "offBeat", "over", "work"]) if (o[k].length) console.log("  " + k.padEnd(8), q3(o[k]).s, " n " + o[k].length); } process.exit(0); }
 const all = []; let warm = 15000;                                       // (the first seconds of a page are its loading, not its play)
 await both(EAR); { const ids = await both("CBZ.net.id"); await both((i) => `window.__lag.him = ${ids[1 - i]}`); } await ask("host", `CBZ.game.elapsed`);
 for (const what of WHAT) for (const line of LINES) {
   await ask("line/" + line); await both(what === "car" ? CAR : what === "words" ? WORDS : FOOT); await wait(warm); warm = 3500; await ask("wire"); await both(`window.__lag.on = true`);
   await wait(SECS * 1000); const wire = await ask("wire"), [h, g] = await both(STOP); if (arg("raw")) writeFileSync(`${arg("raw")}-${what}-${line}.json`, JSON.stringify({ host: h, guest: g }));
   for (const [name, a, b] of [[`${PAIR[0]} seen by ${PAIR[1]}`, h, g], [`${PAIR[1]} seen by ${PAIR[0]}`, g, h]]) {
-    const o = judge(a, b), R = { what, line, name }; for (const k of ["total", "wire", "seen", "land", "say", "told", "people", "move", "late", "off", "over", "work", "queue"]) R[k] = q3(o[k], k === "say" ? 2 : 0); R.words = {}; for (const k in o.words) R.words[k] = q3(o.words[k]); R.words.all = q3(Object.values(o.words).flat()); R.shots = o.shots; R.lost = o.lost; R.fps = +(a.rows.length / SECS).toFixed(0); all.push(R);
+    const o = judge(a, b), R = { what, line, name }; for (const k of ["total", "wire", "seen", "land", "say", "told", "people", "move", "late", "lateBeat", "off", "offBeat", "over", "work", "queue"]) R[k] = q3(o[k], k === "say" ? 2 : 0); R.words = {}; for (const k in o.words) R.words[k] = q3(o.words[k]); R.words.all = q3(Object.values(o.words).flat()); R.shots = o.shots; R.lost = o.lost; R.fps = +(a.rows.length / SECS).toFixed(0); all.push(R);
     if (!JSONOUT) { console.log(`${what}  line ${line}  ${name}  (${R.fps} pictures/s)`); const row = (n, k, u) => R[k].n && console.log(`   ${n.padEnd(26)} ${R[k].s.padStart(18)} ${u}   n ${R[k].n}`);
-      row("shot > hit", "total", "ms"); row("  of it: till it lands", "land", "ms"); row("  of it: on the way", "wire", "ms"); row("shot > seen", "seen", "ms"); row("told where he is", "told", "ms"); row("told of the people", "people", "ms"); row("move > seen", "move", "ms"); row("late", "late", "ms"); row("off", "off", "cm"); row("over", "over", "cm"); row("frame", "work", "ms"); row("send", "say", "ms"); row("bytes not yet sent", "queue", "B"); for (const k in R.words) console.log(`   event ${k.padEnd(24)} ${R.words[k].s.padStart(18)} ms   n ${R.words[k].n}`); if (R.lost) console.log("   hits never heard: " + R.lost); }
+      row("shot > hit", "total", "ms"); row("  of it: till it lands", "land", "ms"); row("  of it: on the way", "wire", "ms"); row("shot > seen", "seen", "ms"); row("told where he is", "told", "ms"); row("told of the people", "people", "ms"); row("move > seen", "move", "ms"); row("late", "late", "ms"); row("  by the beat", "lateBeat", "ms"); row("off", "off", "cm"); row("  by the beat", "offBeat", "cm"); row("over", "over", "cm"); row("frame", "work", "ms"); row("send", "say", "ms"); row("bytes not yet sent", "queue", "B"); for (const k in R.words) console.log(`   event ${k.padEnd(24)} ${R.words[k].s.padStart(18)} ms   n ${R.words[k].n}`); if (R.lost) console.log("   hits never heard: " + R.lost); }
   }
   if (!JSONOUT) console.log("   wire " + JSON.stringify(wire) + "\n");
 }
