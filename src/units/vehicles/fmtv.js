@@ -149,20 +149,22 @@
     G.m("black").c(1).box(0, 0.90, 3.05, 0.78, 0.20, 0.08);                                    // the sump guard's lip
     // ---------------------------------------------------------- bumper, lamps, guards
     G.m("paint").c(1);
-    G.box(0, 1.15, 3.46, 2.42, 0.30, 0.18);                                                    // the bumper
-    G.box(0, 1.33, 3.40, 2.30, 0.06, 0.10);
+    G.box(0, 0.95, 3.36, 2.36, 0.38, 0.18);                                                    // the bumper, 0.76 to 1.14 m up (MTMCTEA Pam 55-20's front view)
+    // the cab's foot between it and the cab, its vents in three rows of slots
+    G.box(0, 1.29, 3.32, 2.20, 0.28, 0.10);
+    G.m("black").c(1); [-0.73, -0.25, 0.25].forEach(function (x) { [1.23, 1.31, 1.39].forEach(function (y) { G.box(x, y, 3.372, 0.40, 0.035, 0.012); }); });
     G.m("dark").c(1);
     yield;
     [-1, 1].forEach(function (s) {
       // tow shackles
-      G.box(s * 0.48, 1.06, 3.57, 0.10, 0.06, 0.06);
-      G.cyl(s * 0.48, 1.06, 3.62, 0.055, 0.055, 0.03, "x", 10);
+      G.box(s * 0.42, 0.99, 3.45, 0.10, 0.10, 0.06);
+      G.cyl(s * 0.42, 0.97, 3.455, 0.055, 0.055, 0.03, "x", 10);
       // the headlamp in its recess in the bumper end, the turn lamp beside it, the guard
-      G.save().m("black").c(1).box(s * 0.92, 1.16, 3.555, 0.34, 0.24, 0.01).restore();
-      G.save().m("lamp").c(1).cyl(s * 0.98, 1.16, 3.56, 0.085, 0.085, 0.02, "z", 14).restore();
-      G.save().m("amber").c(1).box(s * 0.80, 1.16, 3.56, 0.07, 0.07, 0.02).restore();
-      for (let i = 0; i < 3; i++) G.tube([s * (0.80 + i * 0.09), 1.04, 3.58], [s * (0.80 + i * 0.09), 1.28, 3.58], 0.012, 0.012, 5);
-      G.tube([s * 0.74, 1.28, 3.58], [s * 1.10, 1.28, 3.58], 0.014, 0.014, 5);
+      G.save().m("black").c(1).box(s * 0.92, 1.00, 3.452, 0.34, 0.24, 0.01).restore();
+      G.save().m("lamp").c(1).cyl(s * 0.98, 1.00, 3.456, 0.085, 0.085, 0.02, "z", 14).restore();
+      G.save().m("amber").c(1).box(s * 0.80, 1.00, 3.456, 0.07, 0.07, 0.02).restore();
+      for (let i = 0; i < 3; i++) G.tube([s * (0.80 + i * 0.09), 0.88, 3.476], [s * (0.80 + i * 0.09), 1.12, 3.476], 0.012, 0.012, 5);
+      G.tube([s * 0.74, 1.12, 3.476], [s * 1.10, 1.12, 3.476], 0.014, 0.014, 5);
     });
     // black fender flares over the front wheels; mud flaps behind them
     yield;
@@ -335,12 +337,12 @@
     // the rear: bumperettes, tail lamps, the pintle, the troop step
     yield;
     [-1, 1].forEach(function (s) {
-      G.box(s * 0.92, 1.24, BED.z1 - 0.04, 0.40, 0.20, 0.16);
-      G.save().m("tail").c(1).box(s * 1.00, 1.36, BED.z1 - 0.12, 0.14, 0.09, 0.03).restore();
-      G.save().m("amber").c(1).box(s * 0.84, 1.36, BED.z1 - 0.12, 0.09, 0.07, 0.03).restore();
-      G.save().m("dark").c(1).cyl(s * 0.60, 1.18, BED.z1 - 0.14, 0.05, 0.05, 0.04, "x", 8).restore();
+      G.box(s * 0.92, 1.24, BED.z1 + 0.04, 0.40, 0.20, 0.16);
+      G.save().m("tail").c(1).box(s * 1.00, 1.36, BED.z1 - 0.045, 0.14, 0.09, 0.03).restore();
+      G.save().m("amber").c(1).box(s * 0.84, 1.36, BED.z1 - 0.045, 0.09, 0.07, 0.03).restore();
+      G.save().m("dark").c(1).cyl(s * 0.60, 1.18, BED.z1 - 0.04, 0.05, 0.05, 0.04, "x", 8).restore();
     });
-    G.save().m("dark").c(1).box(0, 1.08, BED.z1 - 0.06, 0.20, 0.16, 0.20).cyl(0, 1.08, BED.z1 - 0.20, 0.07, 0.07, 0.04, "y", 10).restore();
+    G.save().m("dark").c(1).box(0, 1.08, BED.z1 + 0.12, 0.20, 0.16, 0.20).cyl(0, 1.08, BED.z1 - 0.02, 0.07, 0.07, 0.04, "y", 10).restore();
     // the troop step: a stirrup on two hangers under the tail
     G.save().m("dark").c(1);
     G.box(0, 0.62, BED.z1 + 0.08, 0.60, 0.03, 0.18);
