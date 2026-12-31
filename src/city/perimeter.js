@@ -42,6 +42,7 @@
      pen(siteId)                  the pen plan (below) or null
      openPen(siteId, who) / closePen(siteId, who) / penOpen(siteId)
      yieldPen(siteId, metres)     how much of the strip the crowd has won
+     sideWay(x, z, tx, tz)       an officer's way past the racks, in from the side
      keepBack(x, z, tx, tz)       an ambulance at (x,z) for somebody at (tx,tz):
                                   has it come as near an open pen as it should?
    }
@@ -125,22 +126,40 @@
       const a = -half + (k + 0.5) * (half * 2 / n), q = P(a, BARRICADE_D);
       barricades.push({ x: q.x, z: q.z, yaw: yaw, len: RACK });
     }
-    // the returns: two racks each end, back toward the fence, closing the apron
-    for (const sgn of [-1, 1]) for (let k = 0; k < 2; k++) {
-      const q = P(sgn * (half + 0.15), BARRICADE_D - 1.3 - k * RACK);
+    // the returns: a rack at each end, back toward the fence. Between it and the fence is how the officers come
+    // and go (sideWay). It was racked shut, and every squad sent up along the fence stood outside it for good.
+    for (const sgn of [-1, 1]) {
+      const q = P(sgn * (half + 0.15), BARRICADE_D - 1.3);
       barricades.push({ x: q.x, z: q.z, yaw: yaw + Math.PI / 2, len: RACK });
     }
     // the uniformed line: four across the apron facing the pen, one at each
     // end of the racks along the fence
     const officers = [];
     for (let k = 0; k < 4; k++) { const q = P((k - 1.5) * (half * 0.5), BARRICADE_D - 1.6); officers.push({ x: q.x, z: q.z, face: out }); }
-    for (const sgn of [-1, 1]) { const q = P(sgn * (half + 3.2), 1.9); officers.push({ x: q.x, z: q.z, face: out }); }
+    for (const sgn of [-1, 1]) { const q = P(sgn * (half + 2.2), 3.9); officers.push({ x: q.x, z: q.z, face: out }); }
     const a0 = P(-half - 0.4, 0), a1 = P(half + 0.4, BARRICADE_D + 0.6);
     const apron = { minX: Math.min(a0.x, a1.x), maxX: Math.max(a0.x, a1.x), minZ: Math.min(a0.z, a1.z), maxZ: Math.max(a0.z, a1.z) };
     return {
       id: s.id, rect: s.rect, gate: g, out: o, along: { x: ax, z: az }, at: P(0, FRONT_D), face: face, half: half,
       barricadeD: BARRICADE_D, frontD: FRONT_D, barricades: barricades, officers: officers, apron: apron, breached: !!BREACHED[s.id],
     };
+  }
+  /* sideWay(x, z, tx, tz): an officer on the strip along the fence, outside the racks, who belongs inside them (or the other
+     way round): the opening he goes through. null = nothing in his way. */
+  const _way = { x: 0, z: 0 };
+  function sideWay(x, z, tx, tz) {
+    const L = pens();
+    for (let i = 0; i < L.length; i++) {
+      const p = L[i], g = p.gate, o = p.out, a = p.along, u = (x - g.x) * a.x + (z - g.z) * a.z, v = (x - g.x) * o.x + (z - g.z) * o.z, tu = (tx - g.x) * a.x + (tz - g.z) * a.z, tv = (tx - g.x) * o.x + (tz - g.z) * o.z;
+      if (v < -0.5 || v > p.barricadeD || tv < -0.5 || tv > p.barricadeD || Math.abs(u) > p.half + 90) continue;
+      for (let s = -1; s < 2; s += 2) {
+        const e = s * (p.half + 0.15), outer = (u - e) * s > -0.7, k = outer ? -1 : 1;             // k: which way through it he goes
+        if (outer === ((tu - e) * s > -0.7)) continue;
+        const w = (Math.abs(v - 2) > 0.7 ? e - k * s * 1.4 : e + k * s * 1.4);      // up to the opening first, then through it
+        _way.x = g.x + a.x * w + o.x * 2; _way.z = g.z + a.z * w + o.z * 2; return _way;
+      }
+    }
+    return null;
   }
   const _penCache = { at: null, list: [] };
   function openPens() {
@@ -282,6 +301,7 @@
     yieldPen: yieldPen,
     bindRacks: bindRacks,
     keepBack: keepBack,
+    sideWay: sideWay,
     penBreached: function (siteId) { return !!BREACHED[siteId || "execmansion"]; },
     PAD: PAD,
   };

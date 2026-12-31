@@ -219,6 +219,9 @@
         continue;
       }
       if (!reactive(p)) continue;
+      // (one of a crowd is afraid by the crowd's rules, city/mob.js: how angry they are, who is shooting, whether they come back. With
+      // this one on top of it every shot at the gate sent a storm of forty thousand along the fence again, and the fear was catching)
+      if (p._mob) { p.panic = 0; continue; }
       const dx = p.pos.x - camx, dz = p.pos.z - camz;
       if (dx * dx + dz * dz > SUBJECT_D2) {
         // out of read range: still let any standing panic bleed off so it isn't

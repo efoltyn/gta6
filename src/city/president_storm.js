@@ -557,6 +557,7 @@
   function enlist(p, b) {
     if (H.arms > 0 && !H.army && !p.weapon) { H.arms--; p.armed = true; p.weapon = H.arms % 5 === 4 ? "LMG" : H.arms % 2 ? "AK-47" : "Rifle"; p.ammo = 240; p._holstered = false; if (CBZ.syncActorWeapon) { try { CBZ.syncActorWeapon(p); } catch (e) {} } }
     p._stormer = true; p._stormIn = false; p.aggr = 0.98; p.fear = 0; p.path = null; p.rage = null; p._order = null; p._st = { b: b, t: 0, bd: 1e9, side: Math.random() };
+    if (p.state === "fight" || p.state === "confront" || p.state === "flee") p.state = "walk";      // (in the middle of a fight at the gate: he lets go of it. Nine of fifteen stood there with their fists up until it was over)
     if (p._pubProp && CBZ.dropHeldProp) { try { CBZ.dropHeldProp(p, null); } catch (e) {} }
     if (CBZ.cityNpcOffense && !p._stormOffense) { p._stormOffense = true; try { CBZ.cityNpcOffense(p, 90, "storming the White House"); } catch (e) {} }
   }
@@ -635,13 +636,15 @@
     p.rage = t; p.state = "fight"; p._order = { kind: "attack" }; p._boardRun = true; p.huntPlayer = isHim && H.him.player ? 1 : 0;
     if (p.target && p.target.set) p.target.set(t.pos.x, 0, t.pos.z);
   }
-  function backFromFight(p) { p.rage = null; p._order = null; p.huntPlayer = 0; p._boardRun = false; p.controlled = true; if (p.state === "fight" || p.state === "confront") p.state = "walk"; }
-  // a gun on the floor, near enough to see: he has it (city/peds.js takes it with his hand)
+  function backFromFight(p) { p.rage = null; p._order = null; p.huntPlayer = 0; p._boardRun = false; p.controlled = true; if (p.state === "fight" || p.state === "confront" || p.state === "loot") p.state = "walk"; }
+  // a gun on the floor, near enough to see: he has it (city/peds.js takes it with his hand). Seven seconds; then he goes on without it
+  // (behind a table it could be seen and not got at: he stood there for good, and two agents with their guns up stood there opposite him)
   function forTheGun(p) {
-    if (p.armed || p._pickingUp || !CBZ.cityNearestDrop) return !!p._pickingUp;
+    if (p.armed || p._pickingUp || !CBZ.cityNearestDrop || H.t < (p._gunNo || 0)) return !!p._pickingUp;
     const i = CBZ.cityNearestDrop(p.pos.x, p.pos.z, 8, { y: p.pos.y, ped: p }), d = i >= 0 && CBZ.cityDrops ? CBZ.cityDrops[i] : null;
     if (!d || !canSee(p.pos, { x: d.x, y: (d.y || p.pos.y || 0) - 1, z: d.z })) { if (p.state === "loot") p.state = "walk"; return false; }
-    if (p.state !== "loot") { offWalk(p); p.moveOrder = null; p.controlled = false; p.path = null; p.rage = null; }
+    if (p.state !== "loot") { offWalk(p); p.moveOrder = null; p.controlled = false; p.path = null; p.rage = null; p._gunT0 = H.t; }
+    else if (H.t - (p._gunT0 || 0) > 7) { d._claimedBy = null; p._gunNo = H.t + 30; backFromFight(p); return false; }
     d._claimedBy = p; p.state = "loot"; p._boardRun = true; if (p.target && p.target.set) p.target.set(d.x, 0, d.z);
     if (hy(d, p.pos) <= 2.2 && CBZ.cityPedTakeDrop) CBZ.cityPedTakeDrop(p, i, function (q) { if (q && !q.dead) { q.state = "walk"; q._boardRun = false; H.will = Math.min(1.2, H.will + 0.05); shout(q, "inn"); } });
     return true;
@@ -729,7 +732,7 @@
       const p = b.men[i]; if (!able(p)) continue;
       p._stormIn = !/^(lawn|to|door)$/.test(b.st) && (b.st !== "leave" || p._stormIn) && !!houseOf(p.pos);           // (under the porch, at a door that still holds, he is outside: hands, not guns)
       if ((p._st.t -= dt) > 0) continue; p._st.t = 0.25; hushed(p);
-      if (H.phase === "out" || b.st === "leave") { if (p.state === "fight" && p.rage !== H.him.a) backFromFight(p); continue; }
+      if (H.phase === "out" || b.st === "leave") { if (p.state === "fight" && (p.rage !== H.him.a || H.mean !== "kill")) backFromFight(p); continue; }       // (they have him, and want him out: nobody beats him to death over a curfew on his own step)
       if (hasHim(p)) continue;
       const g0 = inTheWay(p);
       if (p.rage && p.rage === H.him.a) { if (!(H.mean === "kill" || H.armed) || himDead() || !canSee(p.pos, himPos(), himLow())) backFromFight(p); continue; }
@@ -738,7 +741,7 @@
         else if (!(H.taken > 1 && H.hold) && !p.armed && (!g0.armed || !p._stormIn) && now() - p._st.fT > 9) { p._st.skip = g0; p._st.skipT = now() + 12; if (g0._stormN) g0._stormN--; backFromFight(p); }      // (fists against fists, and nobody falls: he did not come here for this man, he goes past him)
         continue;
       }
-      if (p.rage) { if (p.rage._stormN) p.rage._stormN--; backFromFight(p); }
+      if (p.rage || p.state === "fight" || p.state === "confront") { if (p.rage && p.rage._stormN) p.rage._stormN--; backFromFight(p); }
       forTheGun(p);
     }
     if (b.st === "lawn") {                                         // over the grass at a run, each for himself
@@ -995,10 +998,10 @@
      whoever holds him in the picture, the broken door behind them. (From behind
      it showed a pillar and the back of a head: page, storm4.) The spot is looked
      for: nothing solid and nobody's head between, straight ahead first; when
-     somebody stands in it for more than half a second, the next one. It is
+     somebody stands in it for half a second, the next one. It is
      city/cinematics.js's lens, and it is his again three seconds after they let
      go of him, or when he tears loose, or dies. */
-  const SHOT = { on: false, x: 0, y: 0, z: 0, badT: 0, look: 0 };
+  const SHOT = { on: false, x: 0, y: 0, z: 0, badT: 0, look: 0, moved: 0 };
   function outOfDoor(q) { let D = null, bd = 1e9; for (let i = 0; i < H.doors.length; i++) { const d = hy(H.doors[i], q); if (d < bd) { bd = d; D = H.doors[i]; } } return D ? { x: -D.nx, z: -D.nz } : { x: 0, z: 1 }; }
   function shotAt() { const q = himPos(), a = H.hold && H.hold.a && H.hold.a.pos, k = a && hy(a, q) < 1.6 ? 0.36 : 0; return { x: q.x + (a ? (a.x - q.x) * k : 0), y: (q.y || 0) + 1.22, z: q.z + (a ? (a.z - q.z) * k : 0) }; }
   // how many heads stand between the lens and him, and is there anything solid (Infinity)
@@ -1011,14 +1014,15 @@
       const p = L[i]; if (!p || p.dead || p.ko > 0 || !p.pos || p === (H.hold && H.hold.a) || p === (H.hold && H.hold.b) || Math.abs((p.pos.y || 0) - (c.y - 1.22)) > 1.6) continue;
       const ex = p.pos.x - c.x, ez = p.pos.z - c.z; if (ex * ex + ez * ez > 36) continue;
       const t = (ex * dx + ez * dz) / l2; if (t < 0.12 || t > 1.25) continue;
+      if (c.y + (y - c.y) * t > (p.pos.y || 0) + 1.95) continue;      // (it goes over his head)
       if (Math.hypot(ex - dx * t, ez - dz * t) < 0.3 + 0.25 * t) n++;
     }
     return n;
   }
   function findShot() {
     const c = shotAt(), o = outOfDoor(c), cam = CBZ.camera, base = cam && cam.aspect && cam.aspect < 0.9 ? 3.7 : 3.1; let best = null, bs = Infinity;
-    for (const a of [0.22, -0.22, 0, 0.5, -0.5, 0.8, -0.8, 1.15, -1.15]) for (const k of [1, 0.8, 1.25]) for (const h of [0.42, 1.0]) {
-      const d = base * k, ca = Math.cos(a), sa = Math.sin(a), x = c.x + (o.x * ca - o.z * sa) * d, z = c.z + (o.z * ca + o.x * sa) * d, y = c.y + h, w = lensBlocked(x, y, z, c), s = w * 3 + Math.abs(a) + Math.abs(k - 1) * 1.2 + (h > 0.5 ? 0.35 : 0);
+    for (const a of [0.22, -0.22, 0, 0.5, -0.5, 0.8, -0.8, 1.15, -1.15]) for (const k of [1, 0.8, 1.25]) for (const h of [0.42, 1.0, 2.1]) {      // (2.1: over the heads of a crowd that stands all round him)
+      const d = base * k, ca = Math.cos(a), sa = Math.sin(a), x = c.x + (o.x * ca - o.z * sa) * d, z = c.z + (o.z * ca + o.x * sa) * d, y = c.y + h, w = lensBlocked(x, y, z, c), s = w * 3 + Math.abs(a) + Math.abs(k - 1) * 1.2 + (h > 2 ? Math.max(0, 1.5 - SHOT.moved * 0.75) : h > 0.5 ? 0.35 : 0);      // (they keep walking into it: it goes up and stays up)
       if (s < bs) { bs = s; best = { x: x, y: y, z: z }; }
     }
     if (best) { SHOT.x = best.x; SHOT.y = best.y; SHOT.z = best.z; SHOT.badT = 0; }
@@ -1026,7 +1030,7 @@
   }
   function shotOver() { return !H.on || H.phase === "in" || (H.phase === "over" && H.overT > 3); }
   function showHim() {
-    if (!H.him || !H.him.player || !CBZ.cinePlay || (CBZ.cineBusy && CBZ.cineBusy()) || !findShot()) return;
+    SHOT.moved = 0; if (!H.him || !H.him.player || !CBZ.cinePlay || (CBZ.cineBusy && CBZ.cineBusy()) || !findShot()) return;
     SHOT.on = true; SHOT.look = 0;
     const cam = function () { return { pos: SHOT, look: shotAt() }; };
     SHOT.on = CBZ.cinePlay([{ dur: 0.5, cut: true, track: true, hideRig: false, cam: cam, until: shotOver }], {}, function () { SHOT.on = false; }, { noHolster: true, keepBody: true }) !== false;
@@ -1035,7 +1039,7 @@
     if (!SHOT.on || (SHOT.look -= dt) > 0) return;
     SHOT.look = 0.15;
     if (!lensBlocked(SHOT.x, SHOT.y, SHOT.z, shotAt())) { SHOT.badT = 0; return; }
-    if ((SHOT.badT += 0.15) > 0.55) { const x = SHOT.x, z = SHOT.z; findShot(); if (CBZ.cineCam && Math.hypot(SHOT.x - x, SHOT.z - z) > 0.8) CBZ.cineCam.snap = true; }
+    if ((SHOT.badT += 0.15) > 0.4) { const x = SHOT.x, z = SHOT.z; SHOT.moved++; findShot(); if (CBZ.cineCam && Math.hypot(SHOT.x - x, SHOT.z - z) > 0.8) CBZ.cineCam.snap = true; }
   }
 
   /* ---- WHAT HE CAN DO WHILE THEY HAVE HIM
@@ -1313,7 +1317,7 @@
     const h0 = houseOf(him.player ? P().pos : him.a.pos); D.sort(function (a, b) { return (b.name === h0 ? 1 : 0) - (a.name === h0 ? 1 : 0); });
     Object.assign(H, { on: true, t: 0, army: !!o.army, source: o.source || null, mob: o.mob, gate: o.gate, him: him, what: o.what || "you", blood: o.blood || 0, line: o.line || null, ended: o.ended || null, mean: (o.blood || 0) >= 0.6 ? "kill" : "take",
       will: Math.min(1.1, 0.3 + (o.anger || 0.8) * 0.6 + (o.blood || 0) * 0.2), doors: D, bands: [], bandN: 0, sent: 0, max: phone() ? 3 : 5, phase: "in", told: {}, last: null, heard: null, hold: null, inT: 0, goneT: 0, emptyT: 0, scan: 0, waveT: 0, blockT: 0, guards: null, block: [], down: new Set(),
-      fresh: 0, few: 0, killed: 0, hisKills: 0, lastFell: null, armed: (o.arms | 0) > 0, arms: o.arms | 0, finds: 0, onHim: 0, heldAt: null, truce: false, did: {}, spared: false, saidT: 0, heard: !!o.heard, anger: o.anger || 0.9, known: 0, spot: null, again: 0, taken: 0, searched: 0, done1: false, charge: false, after: null, how: null, outT: 0, overT: 0, sayT: 0, planT: 0, seenBy: null });
+      fresh: 0, few: 0, killed: 0, hisKills: 0, lastFell: null, armed: (o.arms | 0) > 0 || (o.taken | 0) > 0, arms: o.arms | 0, finds: 0, onHim: 0, heldAt: null, truce: false, did: {}, spared: false, saidT: 0, heard: !!o.heard, anger: o.anger || 0.9, known: 0, spot: null, again: 0, taken: 0, searched: 0, done1: false, charge: false, after: null, how: null, outT: 0, overT: 0, sayT: 0, planT: 0, seenBy: null });
     const L = rooms(); for (let i = 0; i < L.length; i++) { L[i].done = false; L[i].by = null; L[i].tries = 0; }
     ST.log = []; ST.t = 0; note((H.army ? "the army" : "the crowd") + " is in: " + H.mean + ", blood " + H.blood.toFixed(2) + ", nerve " + H.will.toFixed(2));
     return true;

@@ -541,6 +541,27 @@
     return !!spot && !!CBZ.roadPlace(pick, spot);
   }
 
+  /* A STREET IS CLOSED (a crowd at the gate: president_public.js streetShut). Whoever was driving down it carried on to the
+     end and sat there with ten thousand people round him. He leaves: somewhere else at once if nobody sees him or the crowd
+     stands there already (now), otherwise he turns round where he is. out: the way out of it. */
+  CBZ.trafficLeave = function (r, out, now) {
+    const ring = CBZ.trafficRing(), P = CBZ.player.pos; let n = 0;
+    for (const c of CBZ.cityCars) {
+      if (c._plan && c._plan.road === r && c.road !== r) c._plan = null;            // (he was going to turn in)
+      if (c.road !== r || !c.ai || c.dead || c.player || c.owned || c._patrolCar || c.abandoned || c._routeDrive || c._motorcade || c._presPublic || c.pullover || c.npcDriver && !c._occOwnsDriver) continue; n++;
+      if (!(c.wreckT > 0) && (now || hiddenCar(c, ring))) {                     // (nobody sees it go: those with people in them too)
+        const spot = CBZ.roadPick({ near: P, minDist: ring.floor, maxDist: 6000, hidden: ring, tries: 24 });
+        if (spot) { c._uturn = c._plan = null; c._mustTurn = false; if (c._occRigged && CBZ.carOccupancyClear) CBZ.carOccupancyClear(c); }
+        if (spot && CBZ.roadPlace(c, spot)) { if (CBZ.carOccupancyReseat) CBZ.carOccupancyReseat(c); continue; }
+      }
+      if (!c._uturn && !c.turning && Math.sin(c.heading) * out.x + Math.cos(c.heading) * out.z < 0 && CBZ.road && CBZ.road.canTurn(c)) CBZ.road.turn(c);
+      // (right before the barrier there is no room for it in a minute: a few lengths back first)
+      const U = c._uturn, left = r.len / 2 - (r.vertical ? c.pos.z - r.z : c.pos.x - r.x) * c.dirSign;
+      if (U && !U.far && U.u < 0.6 && left < 26) { U.far = true; U.rev = 28 - left; }
+    }
+    return n;
+  };
+
   /* ---- THE POOL NEVER GOT ITS CARS BACK ------------------------------------
      The ambient fleet is a FIXED pool, and every way a car leaves traffic is
      one-way: you steal it and dump it (ai off for good), its driver is shot or

@@ -523,7 +523,7 @@
   // wall, target = a seen suspect). police.js's .armed stays its "drawn" flag;
   // the discipline owns when that shows and how it is carried.
   function drawGun(c, why) {
-    if (c.dead) return;
+    if (c.dead || c._noGun) return;                          // (they took it off him: city/mob.js takeDown)
     if (CBZ.gunDiscipline) CBZ.gunDiscipline.trigger(c, why || "order");
     if (c.armed) return;
     c.armed = true; c.weapon = c.weapon || c._beltGun || (c.swat ? "SMG" : "Pistol");
@@ -4650,7 +4650,7 @@
         // post.relaxed opts a post into "holstered while nothing is wrong";
         // the instant you have stars or he can see you, the same code below
         // arms him. Absent the flag every existing post is byte-identical.
-        if (post.relaxed && (stars | 0) === 0 && !c.sees) { if (c.armed) holsterGun(c); }
+        if (post.relaxed && !post.foe && (stars | 0) === 0 && !c.sees) { if (c.armed) holsterGun(c); }
         else if (!c.armed) drawGun(c, "post");
         if (c.shootCD > 0) c.shootCD -= dt;
         // MOUNTING UP is THIS roadblock's officers only. `_post` began life
@@ -4675,7 +4675,18 @@
           continue;
         }
         const hdx = post.x - c.pos.x, hdz = post.z - c.pos.z;
-        if (Math.hypot(hdx, hdz) > 0.8) { stepTo(c, hdx, hdz, c.baseSpeed, dt, nearB); continue; }
+        if (Math.hypot(hdx, hdz) > (post.tol || 0.8)) { stepTo(c, hdx, hdz, post.v || c.baseSpeed, dt, nearB); continue; }      // (tol, v: a line before a crowd, city/mob.js)
+        // (one of the crowd before his line has a gun and shoots: city/mob.js names him to the two who are nearest. He stays where he stands)
+        if (post.foe) {
+          const q = post.foe;
+          if (CBZ.now > post.foeT || q.dead || !q.pos || q.ko > 0 || q.surrendered || !q.armed || c._noGun) { post.foe = null; c.curTarget = null; }
+          else {
+            const fx = q.pos.x - c.pos.x, fz = q.pos.z - c.pos.z;
+            if (!c.armed) drawGun(c, "target");
+            c.curTarget = q; if (c.shootCD > 0) c.shootCD -= dt; else if (c.armed) { c.shootCD = 0.5 + rng() * 0.35; fireAt(c, q, Math.hypot(fx, fz), dt); }
+            standIdle(c, Math.atan2(fx, fz), dt, nearB); continue;
+          }
+        }
         const pdx = P.pos.x - c.pos.x, pdz = P.pos.z - c.pos.z, pd = Math.hypot(pdx, pdz);
         if (c._losCD == null) c._losCD = rng() * 0.25;
         c._losCD -= dt;

@@ -3116,6 +3116,10 @@
     });
     return PROT.mobLine;
   }
+  // the line between two crowds, if there is one: how many of them are left in it, and what is against them
+  function wallNow() { return PROT.mob && CBZ.mob && CBZ.mob.wall ? CBZ.mob.wall(PROT.mob) : null; }
+  /* HOW MANY POLICE THERE ARE. A city has only so many it can send to one street: MORE times ten of them, and then nobody. */
+  const MORE = 3;
   function gateOrder(cmd, cap) {
     cap = cap || PROT.captain;
     if (!PROT.active || !PROT.mob || !CBZ.mob) return { ok: false, why: "There's no crowd at the gate right now, sir." };
@@ -3150,12 +3154,14 @@
     }
     if (cmd === "more") {
       // they come up the road at a run, half a minute or more: they are not standing there because he said so
-      const have = hasLiveLine();
+      const wall = wallNow(), have = !!wall || hasLiveLine();
       let came = 0;
+      if (have && (PROT.moreN | 0) >= MORE) return { ok: false, why: "That's everybody, sir. There's nobody left to send." };
       if (!have) came = ensureShieldLine(12) ? 12 : 0;
       else {
         const d1 = ((pen && pen.barricadeD) || 6.5) - 0.9, sp = flankFor() || entryFor(gp.x + o.x * d1, gp.z + o.z * d1, false);
-        if (sp) came = CBZ.mob.reinforce(PROT.mob, 10, sp);
+        if (sp) came = CBZ.mob.reinforce(PROT.mob, 10, sp, !!wall);
+        if (came) PROT.moreN = (PROT.moreN | 0) + 1;
       }
       if (!came) return { ok: false, why: have ? "They don't have anyone else to send, sir." : "We can't get anybody here yet, sir." };
       if (cap) say(cap, came + " more officers on the way. Hold on!", "#cfe0ff", 3.0);
@@ -3163,11 +3169,20 @@
       return { ok: true, cmd: "more", came: came };
     }
     if (cmd === "between") {
-      const at = PROT.rival && CBZ.mob.get(PROT.rival) ? flankFor() || entryFor(gp.x + o.x * 9, gp.z + o.z * 9, false) : null, lid = at && CBZ.mob.between ? CBZ.mob.between(PROT.mob, { n: 14, spawnAt: at }) : null;
+      const at = PROT.rival && CBZ.mob.get(PROT.rival) ? flankFor() || entryFor(gp.x + o.x * 9, gp.z + o.z * 9, false) : null, lid = at && CBZ.mob.between ? CBZ.mob.between(PROT.mob, { n: 16, spawnAt: at }) : null;
       if (!lid) return { ok: false, why: PROT.rival ? "We can't get anybody between them yet, sir." : "There's only one crowd out there, sir." };
       if (cap) say(cap, "Two lines, back to back! Get between them!", "#cfe0ff", 3.0);
       news("Police move in between rival crowds outside the White House");
       return { ok: true, cmd: "between", line: lid };
+    }
+    if (cmd === "back") {
+      // his officers come away: from between the two crowds, or in behind the gate
+      const wall = wallNow(), lid = wall ? wall.id : hasLiveLine() ? PROT.mobLine : null;
+      if (!lid || !CBZ.mob.withdraw || !CBZ.mob.withdraw(lid)) return { ok: false, why: "There's nobody out there to pull back, sir." };
+      if (wall) PROT.split = true; else PROT.told.shields = true; PROT.lineAdv = PROT.lineFiring = false;
+      if (cap) say(cap, "Fall back! Everybody back! Bring the shields!", "#cfe0ff", 3.0);
+      news(wall ? "Police pull out from between rival crowds outside the White House" : "Riot police pull back behind the White House gate");
+      return { ok: true, cmd: "back" };
     }
     if (cmd === "push") {
       const lid = ensureShieldLine();
@@ -3238,8 +3253,14 @@
     I.registerFor(cap, {
       id: "pv-cap-more", prio: 30, campaignSafe: true, forceYes: true,
       label: "Add guards",
-      canShow: function () { return !cap.dead && PROT.active && playerPres() && hasLiveLine(); },
-      onSelect: function () { gateOrder("more", cap); },
+      canShow: function () { return !cap.dead && PROT.active && playerPres() && (hasLiveLine() || !!wallNow()); },
+      onSelect: function () { const r = gateOrder("more", cap); if (!r.ok) say(cap, r.why, "#ffd6b0", 2.6); },
+    });
+    I.registerFor(cap, {
+      id: "pv-cap-back", prio: 28.5, campaignSafe: true, forceYes: true,
+      label: "Pull police back",
+      canShow: function () { return !cap.dead && PROT.active && !PROT.breached && playerPres() && (hasLiveLine() || !!wallNow()); },
+      onSelect: function () { const r = gateOrder("back", cap); if (!r.ok) say(cap, r.why, "#ffd6b0", 2.6); },
     });
     I.registerFor(cap, {
       id: "pv-cap-between", slot: "e", prio: 35, campaignSafe: true, forceYes: true,
@@ -3389,6 +3410,45 @@
     news(A ? A.name + " are heading to the White House to support " + (what || "the President") + "." : called ? "The President's supporters are heading to the White House." : "Supporters of the President are heading to the White House.");
     emit("protest", { phase: "rivals", size: size, called: !!called });
   }
+  /* THE POLICE DO THEIR JOB, asked or not (owner: "the police are supposed to keep the rioters apart and from overwhelming and
+     storming the White House"). Two crowds who hate each other stand in one street: a line goes in between them before anybody
+     has thrown a punch, and officers with shields stand at the gate before anybody has touched a rack (gateGuard). Whether that
+     is enough is a matter of how many of them there are and how many people (city/mob.js struggle), and that much the captain
+     tells his President, with what he can do about it. a, b: what the two crowds are called, when they are somebody. */
+  const words = function (n) { return ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][n] || String(n); };
+  function keepPeace(ms, rs, dt, a, b) {
+    if (PROT.breached || !rs || ms.stage === "disperse" || rs.stage === "disperse") return;
+    const w = wallNow(), them = a ? The_(a) + " and the " + b.low : "They";
+    if (!w && PROT.wallOn) { PROT.wallOn = false; if (!PROT.split) { PROT.wallLost = PROT.split = true; shock(-1.5); gateSays("wallgone", "They went right through us, sir! There's nobody between them anymore!"); } }
+    if (!w && !PROT.split && ms.foe && !ms.fighting && (PROT.faceT = (PROT.faceT || 0) + dt) > 6) {
+      PROT.faceT = 0;
+      if (gateOrder("between").ok) { PROT.split = true; gateSays("split", (a ? The_(a) + " and the " + b.low : "The two crowds") + " are getting too close to each other, sir. I'm putting officers in between them."); }
+    }
+    if (!w) return; PROT.wallOn = true; PROT.split = false;
+    if (w.formed && !PROT.told.apart) { PROT.told.apart = true; if (w.few < 0.9) gateSays("wall", "We're between them, sir. It's holding for now."); }
+    if (w.formed && (w.few > 1 || w.odds > 0.5) && (PROT.fewT = (PROT.fewT || 0) + dt) > 5) thin(w, them + (a ? " are both pushing on us" : "'re pushing on us from both sides") + ", sir. I've got " + words(w.officers) + " officers in the middle of thousands of people. ", "Pull them out");
+  }
+  const The_ = function (A) { return "The " + A.low; };
+  // not enough of them: he says so once for every squad that has come, and he has two things he can do
+  function thin(w, line, back) {
+    const n = PROT.moreN | 0; if (n >= MORE || w.officers < 3) return;
+    // (standing next to him he says it to his face, and the orders are on him)
+    if (!gateAsks("thin" + n, line + (n ? "I need another squad." : "It's not enough. I can bring in another squad, or I can pull them out."), "Send more", back, function (yes) { const r = gateOrder(yes ? "more" : "back"); if (!r.ok) gateSays("nomore" + n, r.why); })) gateSays("thin" + n, line + "I need more people.");
+  }
+  /* AT THE GATE: shields as soon as a crowd has turned ugly, a second squad when they are losing ground, and what it costs them */
+  function gateGuard(ms, dt) {
+    if (PROT.breached || ms.stage === "disperse" || ms.fighting) return;
+    if (ms.mood === "angry" || ms.mood === "furious") {
+      if ((PROT.uglyT = (PROT.uglyT || 0) + dt) > 4 && !PROT.told.shields && !hasLiveLine() && ensureShieldLine(10)) { PROT.told.shields = true; gateSays("bringing", "I'm bringing up more officers with shields."); }
+    } else PROT.uglyT = 0;
+    if (PROT.copsOf !== PROT.mob) { PROT.copsOf = PROT.mob; PROT.copsDown = 0; PROT.cops0 = ms.copsDown | 0; }      // (what happened to them between two crowds is told already)
+    const down = (ms.copsDown | 0) - PROT.cops0, L = PROT.told.shields && CBZ.mob.lineOf ? CBZ.mob.lineOf(PROT.mob) : null;
+    if (down > (PROT.copsDown | 0)) { shock(-0.25 * (down - (PROT.copsDown | 0))); PROT.copsDown = down; }
+    if (down) gateSays("down1", "They pulled one of my officers down! They've got him on the ground!");
+    if (ms.arms) gateSays("guns", ms.arms > 1 ? "They've got our guns, sir. They took them off my officers. Stay away from the windows." : "One of them's got a gun, sir. He took it off my officer. Stay away from the windows.");
+    if (L && !L.broken && L.there && down > 1 && ms.odds > 0.7 && ms.stage === "confront") thin(L, "I've got " + words(down) + " officers down" + (ms.arms ? " and they're taking our guns" : "") + ", sir. ", "Fall back");
+    if (L && L.broken && !L.away && PROT.mobLine) gateSays("shieldsgone", "The shield line's gone, sir! All I've got left is the men on the gate!");
+  }
   function tickRivals(ms, dt) {
     const M = CBZ.mob;
     if (!PROT.rival) {
@@ -3402,8 +3462,8 @@
       return;
     }
     const rs = M.get(PROT.rival), side = PROT.rivalWho ? "The " + PROT.rivalWho.low : "Your supporters";
-    if (rs && ms.fighting && !PROT.told.clash) { PROT.told.clash = true; if (!gateAsks("between", "They're fighting each other, sir! Do you want us to get in between them?", "Split them", "Let them fight", function (yes) { if (yes && !gateOrder("between").ok) gateSays("nomen", "I can't get anybody in there, sir. There's no way through."); })) gateSays("clash", "They're fighting each other, sir! It's all over the avenue!"); shock(-0.8); if (PROT.called) why("clash", "the people you set on us", 0.45); }
-    if (rs && ms.apart && !PROT.told.apart) { PROT.told.apart = true; gateSays("apart", "We're between them, sir. It's holding for now."); }
+    keepPeace(ms, rs, dt, null, null);
+    if (rs && ms.fighting && !PROT.told.clash) { PROT.told.clash = true; if (!gateAsks("between", PROT.wallLost ? "They're fighting each other, sir! I can send another squad in between them." : "They're fighting each other, sir! Do you want us to get in between them?", "Split them", "Let them fight", function (yes) { if (yes && !gateOrder("between").ok) gateSays("nomen", "I can't get anybody in there, sir. There's no way through."); })) gateSays("clash", "They're fighting each other, sir! It's all over the avenue!"); shock(-0.8); if (PROT.called) why("clash", "the people you set on us", 0.45); }
     if (!rs || rs.stage === "disperse") {
       if (PROT.told.clash && !PROT.told.rivalEnd) { PROT.told.rivalEnd = true; if (ms.stage !== "disperse") gateSays("rivalsran", side + " ran, sir. The protesters have the street now."); shock(-0.6); }
       if (!rs) PROT.rival = null;
@@ -3463,24 +3523,6 @@
     if (how === "detained" || how === "died") { why("leader", (how === "died" ? "the killing of " : "the arrest of ") + (PROT.lead ? PROT.lead.name : "the one they sent in"), 0.8); PROT.lead = null; PROT.leadPed = null; }
   }
 
-  // hold civilian ambient traffic cleanly back at the police roadblock instead of
-  // driving into the 12,000-person Mansion protest
-  function haltTrafficAtProtest() {
-    if (!PROT.active || !PROT.at || !CBZ.cityCars) return;
-    const L = CBZ.cityCars, ax = PROT.at.x, az = PROT.at.z;
-    for (let i = 0; i < L.length; i++) {
-      const c = L[i];
-      if (!c || c.dead || !c.pos || !c.ai || c.player || c.reckless || c._motorcade || c._presPublic || c._attackCar) continue;
-      const dx = c.pos.x - ax, dz = c.pos.z - az;
-      const d2 = dx * dx + dz * dz;
-      if (d2 < 56 * 56) {
-        c.v = 0;
-        if (c.stopT != null) c.stopT = Math.max(c.stopT, 2.5);
-        c.pullover = Math.max(c.pullover || 0, 2.0);
-      }
-    }
-  }
-
   // ============================================================
   //  §7  PROTESTS AT THE GATE
   // ============================================================
@@ -3538,14 +3580,16 @@
     return { men: function () { return gateMen().on; }, guards: function () { return gateMen().men; }, width: 24, depth: 5.6, iron: 3, brace: rackBrace, gap: { x: mid.x, z: mid.z, out: o, half: half }, rock: rackRock };
   }
   /* THE STREET IS CLOSED. While a crowd stands at the gate no car turns into the road in front of it (city/roadrules.js roadOpen);
-     whoever was driving down it comes to the end, turns round and is gone. The President's own cars, and the police, go where they are sent. */
+     whoever is driving down it turns round and is gone (city/traffic.js trafficLeave). The President's own cars, and the police, go where they are sent. */
   let _shut = null;
-  function streetShut(on) {
-    if (_shut) { _shut.noTraffic = false; _shut = null; }
+  function streetShut(on, here) {
+    if (_shut) { _shut.r.noTraffic = false; _shut = null; }
     const pen = on ? penPlan() : null; if (!pen || !CBZ.roadsNear) return;
     const x = pen.at.x + pen.out.x * 14, z = pen.at.z + pen.out.z * 14, r = CBZ.roadsNear(x, z, 4, []).filter(function (q) { return q && !q.noTraffic && !q.access && (q.len || 0) < 260 && !!q.vertical === Math.abs(pen.out.z) > 0.7; })[0];
-    if (r) { r.noTraffic = true; _shut = r; }
+    if (r) { r.noTraffic = true; _shut = { r: r, out: pen.out, t: 0 }; streetClear(0, here); }
   }
+  // (and again every two seconds: somebody was in the corner when it was closed)
+  function streetClear(dt, here) { if (_shut && CBZ.trafficLeave && (_shut.t -= dt) <= 0) { _shut.t = 2; CBZ.trafficLeave(_shut.r, _shut.out, here); } }
   /* o.here: they were standing there before the picture came up (a term that
      opens on a crowd). Otherwise they come: a few dozen first, the rest over
      two to four minutes, and calm: what they feel when they get here is that
@@ -3557,10 +3601,10 @@
     if (!pen) return false;
     const a = anger();
     const R = o.why || whyNow();
-    PROT.active = true; streetShut(true);
+    PROT.active = true; streetShut(true, !!o.here);
     PROT.anger = a;
     PROT.why = R;
-    PROT.told = {}; PROT.rifles = 0; PROT.rifleT = 0;
+    PROT.told = {}; PROT.moreN = PROT.copsDown = PROT.faceT = PROT.uglyT = PROT.fewT = PROT.angryT = 0; PROT.wallOn = PROT.split = PROT.wallLost = false; PROT.copsOf = null; PROT.rifles = 0; PROT.rifleT = 0;
     PROT.breached = false;
     PROT.storm = false; PROT.stormHow = null; PROT.fleeAfter = false;
     PROT.rival = null; PROT.rivalT = 0; PROT.called = false; PROT.loudT = 0; PROT.rivalWho = null; PROT.duel = o.duel || null;
@@ -3763,7 +3807,7 @@
     if (doors.length) CBZ.mob.yard(PROT.mob, { x0: x0, x1: x1, z0: z0, z1: z1, doors: doors });
     if (Pr && Pr.fallBack && doors.length) { try { Pr.fallBack(doors, PROT.souls || PROT.size || 0); } catch (e) { console.error("[pub] fall back", e); } }
     const blood = bloodNow(), on = CBZ.presStorm && CBZ.presStorm.crowd && CBZ.presStorm.crowd({
-      mob: PROT.mob, gate: { x: gp.x, z: gp.z, ox: o.x, oz: o.z }, what: R ? R.what : "you", blood: blood, arms: PROT.rifles | 0, anger: ms ? ms.anger : 0.9, line: overHim(), heard: PROT.heard, ended: stormEnds });
+      mob: PROT.mob, gate: { x: gp.x, z: gp.z, ox: o.x, oz: o.z }, what: R ? R.what : "you", blood: blood, arms: PROT.rifles | 0, taken: ms ? ms.arms | 0 : 0, anger: ms ? ms.anger : 0.9, line: overHim(), heard: PROT.heard, ended: stormEnds });
     // (his own people did not come to stand between a mob and a house)
     if (PROT.rival && CBZ.mob.get(PROT.rival)) { CBZ.mob.disperse(PROT.rival, true, { x: gp.x + o.x * 20, z: gp.z + o.z * 20 }); PROT.told.rivalEnd = true; }
     PROT.storm = !!on;
@@ -3819,7 +3863,7 @@
   function gateSays(key, line) {
     if (PROT.told[key] || !playerPres()) return;
     // (somebody is speaking to him: what is not a matter of seconds is said after that)
-    if (!/^(furious|push|losing|leave|clash|bringing|stall)$/.test(key) && CBZ.presidentOffice && CBZ.presidentOffice.talking && (CBZ.presidentOffice.talking() || CBZ.presidentRings && CBZ.presidentRings.state().on)) return;
+    if (!/^(furious|push|losing|leave|clash|bringing|stall|wallgone|down1|guns|shieldsgone)$/.test(key) && CBZ.presidentOffice && CBZ.presidentOffice.talking && (CBZ.presidentOffice.talking() || CBZ.presidentRings && CBZ.presidentRings.state().on)) return;
     PROT.told[key] = true;
     const c = PROT.captain, P = playerPos();
     if (c && !c.dead && !(c.ko > 0) && P && distXZ(P, c.pos.x, c.pos.z) < 26 && Math.abs((P.y || 0) - (c.pos.y || 0)) < 3) { say(c, line, "#cfe0ff", 3.6); return; }
@@ -3937,7 +3981,7 @@
     if (h > 0.3 && !PROT.told.newsMute) { PROT.told.newsMute = true; news("The President hasn't responded to protesters outside the White House."); }
     if (h > 0.75 && !PROT.told.newsMute2) { PROT.told.newsMute2 = true; news("Still no word from the President as the crowd outside the White House grows."); }
     if (h > 0.1 && (PROT.bled = (PROT.bled || 0) + dt) > 60) { PROT.bled = 0; shock(h > 0.5 ? -0.8 : -0.5); }
-    if ((ms.mood === "angry" || ms.mood === "furious") && !hasLiveLine() && (PROT.angryT = (PROT.angryT || 0) + dt) > 9) gateAsks("gas", "They're throwing bottles at my officers, sir. Should we use tear gas?", "Use gas", "Hold the line", function (yes) { if (yes) gateOrder("gas"); else if (ensureShieldLine(8)) { PROT.told.shields = true; gateSays("bringing", "I'm bringing up more officers with shields."); } });
+    if ((ms.mood === "angry" || ms.mood === "furious") && (PROT.angryT = (PROT.angryT || 0) + dt) > 14) gateAsks("gas", "They're throwing bottles at my officers, sir. Should we use tear gas?", "Use gas", "Hold the line", function (yes) { if (yes) gateOrder("gas"); });
   }
   /* THEY LEAN ON THEM: with the front rows pressed against it a rack rocks on its feet, toward the gate and back, with the
      weight that comes and goes behind it (city/mob.js tells it so: press 0..1, t its clock), the middle ones most. */
@@ -4000,10 +4044,10 @@
         ms.push <= ms.hold || !PROT.mobLine || !CBZ.mob.reinforce || !CBZ.mob.lineOf) return;
     PROT.reserveT = 5;
     const line = CBZ.mob.lineOf(PROT.mob);
-    if (!line || line.broken || line.officers >= 12 || line.there < line.officers / 2) return;
+    if (!line || line.broken || line.officers >= 18 || line.there < line.officers / 2) return;
     const from = flankFor();
     if (!from) return;
-    PROT.reserve = CBZ.mob.reinforce(PROT.mob, Math.min(4, 12 - line.officers), from);
+    PROT.reserve = CBZ.mob.reinforce(PROT.mob, Math.min(8, 18 - line.officers), from);
     if (PROT.reserve) gateSays("reserve", "Last squad, go around the side! Close that gap in the middle!");
   }
   function tickCrowd(ms, T, dt) {
@@ -4038,6 +4082,7 @@
       news(n === 1500 ? "Thousands protest outside the White House" + (what === "you" ? "" : " over " + what) : "Tens of thousands protest outside the White House");
     }
     const facing = PROT.duel && !PROT.duel.turned;                 // (it is each other they are looking at: city/standoff.js)
+    if (!facing) gateGuard(ms, dt);
     if (!facing && (ms.stage === "rally" || ms.stage === "confront")) {
       if (ms.mood === "angry" || ms.mood === "furious") {
         gateSays("angry", "Sir, it's the gate. They're pushing on the barricades and throwing things. They're angry about " + what + ".");
@@ -4045,11 +4090,7 @@
       } else if (PROT.told.angry && ms.mood === "calm") gateSays("ease", "They're calming down, sir. They're backing away from the barricades.");
       if (ms.mood === "furious") {
         PROT.furyT += dt; if (CBZ.presStorm && CBZ.presStorm.ready) CBZ.presStorm.ready();
-        gateSays("furious", "Sir, they've stopped listening to us. If they rush the gate, " + gateMen().on + " officers won't be enough.");
-        // nobody has given an order: he looks after his own men
-        if (PROT.furyT > 14 && !PROT.breached && !PROT.mobLine && !PROT.told.shields) {
-          if (ensureShieldLine(8)) { PROT.told.shields = true; gateSays("bringing", "I'm bringing up more officers with shields."); }
-        }
+        { const lo = M.lineOf ? M.lineOf(id) : null, n = gateMen().on + (lo && !lo.broken ? lo.officers : 0); gateSays("furious", "Sir, they've stopped listening to us. If they rush the gate, I've got " + words(n) + " officers here to stop them."); }
       } else PROT.furyT = Math.max(0, PROT.furyT - dt);
       if (ms.stage === "confront" && ms.push > 0 && !ms.fighting) {
         if (!PROT.told.pushNews) { PROT.told.pushNews = true; news("Protesters are pushing on the barricades outside the White House."); }
@@ -4088,6 +4129,7 @@
   }
   function tickProtest(dt) {
     const T = now(), C = current();
+    streetClear(dt);
     // (carpenters: the doors of the house hang straight again half a day after it was stormed)
     if (CBZ.mob && CBZ.mob.broken && CBZ.mob.broken()) { if (PROT.breached || PROT.storm || !PROT.mendT) PROT.mendT = T + pace(0.5); else if (T > PROT.mendT) { CBZ.mob.mendDoors(); PROT.mendT = 0; } }
     // a new President starts with nobody dead at his gate and one open controversy
@@ -4099,7 +4141,7 @@
     }
     if (PROT.active) {
       if (C.kind === "vacant" && !PROT.storm && !PROT.breached) { endProtest("end"); return; }
-      haltTrafficAtProtest(); tickAhead();
+      tickAhead();
       const ms = PROT.mob && CBZ.mob ? CBZ.mob.get(PROT.mob) : null;
       const holding = !PROT.breached && holdingGate(ms);
       if (PROT.storm) PROT.until = Math.max(PROT.until, T + sec(5));                  // they are in the house: nobody looks at the time
@@ -4145,7 +4187,8 @@
   /* WHAT HIS CHIEF OF STAFF TELLS HIM ON THE FIRST MORNING: the news, whoever is really outside his gate, and the press. */
   function firstBrief() {
     const B = (crisis() || {}).chiefBrief, SO = CBZ.standoff; if (!B) return "";
-    const out = PROT.active ? PROT.duel ? "" : B.crowd : SO && SO.soon(now(), clockHour(now())) ? "And we've got two crowds getting together downtown. They can't stand each other, and it looks like they're both coming here." : "";
+    const two = PROT.active && PROT.duel && SO && SO.on() ? SO.names() : null;
+    const out = two && two[0] && two[1] ? "And you've got two crowds at the gate already, the " + two[0].low + " and the " + two[1].low + ". They can't stand each other, and the police are trying to keep them apart." : PROT.active ? PROT.duel ? "" : B.crowd : SO && SO.soon(now(), clockHour(now())) ? "And we've got two crowds getting together downtown. They can't stand each other, and it looks like they're both coming here." : "";
     return [B.news, out, B.press].filter(Boolean).join(" ");
   }
 
@@ -4606,7 +4649,7 @@
     balcony: balconyRead,
     // what the Chief needs who brings him out to look at them (city/president_show.js)
     // what city/standoff.js works with: this file's gate, its ledger, its clock and the voices round it
-    _gate: { prot: PROT, now: now, sec: sec, home: playerPres, curfew: curfewLive, crisis: crisis, nation: nation, chantOf: chantOf, pen: penPlan, start: function (o) { return startProtest(null, false, o); }, end: endProtest, across: acrossFrom, came: function (id, n, A, what) { theirsAndHis(id, n, false, A, what); },
+    _gate: { prot: PROT, now: now, sec: sec, home: playerPres, peace: keepPeace, curfew: curfewLive, crisis: crisis, nation: nation, chantOf: chantOf, pen: penPlan, start: function (o) { return startProtest(null, false, o); }, end: endProtest, across: acrossFrom, came: function (id, n, A, what) { theirsAndHis(id, n, false, A, what); },
       gateTurn: function () { const p = PROT.pen || penPlan(); return { at: { x: p.at.x, z: p.at.z }, face: p.face, aspect: 1.35, bow: penBow(p), bar: gateBar() }; }, heavy: heavy, answered: function () { answered(0); }, order: gateOrder, says: gateSays, asks: gateAsks, say: say,
       act: function (kind) { return polAct(kind, null); }, scandal: scandalUp, shock: shock, why: why, gassed: function () { ORD.gategas = now(); why("gas", "the tear gas at the gate", 0.35); } },
     _show: { prot: PROT, move: movePlayer, onBalcony: onBalcony, heavy: heavy, threeWays: threeWays, ways: threeOf, step: function () { const O = CBZ.presidentOffice; return O && O.frontStep ? O.frontStep("mansion") : null; } },

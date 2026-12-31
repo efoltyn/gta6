@@ -377,7 +377,7 @@
     else { const th = (s - U.d) / rad; a = U.a + U.dir * (U.d + Math.sin(th) * rad); l = U.lk + side * rad * (1 - Math.cos(th)); da = U.dir * Math.cos(th); dl = side * Math.sin(th); }
     return { x: r.vertical ? r.x + l : a, z: r.vertical ? a : r.z + l, len: len, f: r.vertical ? Math.atan2(dl, da) : Math.atan2(da, dl) };
   }
-  function under(c, q, m) { const h = half(c), s = Math.sin(q.f), k = Math.cos(q.f), P = people(); for (let i = 0; i < P.length; i++) { const p = P[i].pos, dx = p.x - q.x, dz = p.z - q.z, w = lies(P[i]) ? 0.45 : 0.25; if (Math.abs(dx * s + dz * k) < h.l + w + m && Math.abs(dx * k - dz * s) < h.w + w + m) return true; } return false; }
+  function under(c, q, m) { const h = half(c), s = Math.sin(q.f), k = Math.cos(q.f), P = people(); for (let i = 0; i < P.length; i++) { const p = P[i].pos, dx = p.x - q.x, dz = p.z - q.z, w = lies(P[i]) ? 0.45 : 0.25; if (Math.abs(dx * s + dz * k) < h.l + w + m && Math.abs(dx * k - dz * s) < h.w + w + m) return P[i]; } return null; }
   const about = (c) => {
     const A = axis(c), r = c.road, h = half(c), sg = Math.sign(c.lane) || Math.sign(A.l) || 1, per = CBZ.roadLanesPerDir ? CBZ.roadLanesPerDir(r) : 1, out = Math.max((r.w || 9) / 2 - h.w - 0.5, Math.abs(c.lane)), near = Math.max(Math.abs(c.lane), Math.min(out, 5.4)), L = CBZ.cityCars;
     let mine = near, other = Math.max(near, Math.min(out, per > 1 ? 5.4 : near));
@@ -389,10 +389,30 @@
   const walls = [];
   R.walled = function (c) { if (!walls.length) return false; const t = clock(), a = axis(c).a; for (let i = walls.length - 1; i >= 0; i--) { const q = walls[i]; if (t > q.until) { walls.splice(i, 1); continue; } const d = (q.a - a) * c.dirSign; if (q.r === c.road && q.dir === c.dirSign && d > 0 && d < 90) return true; } return false; };
   R.turn = function (c, O) { const A = axis(c); if (O) { const a = alongOf(c.road, O); let q = walls.find((w) => w.r === c.road && w.dir === c.dirSign && Math.abs(w.a - a) < 10); if (!q) walls.push(q = { r: c.road, a: a, dir: c.dirSign, until: 0 }); q.until = clock() + 45; } c._uturn = about(c); c._round = null; c._rageT = 0; c.blockedT = c._waitT = c._stuckT = 0; };
+  // somebody stands where he turns, an officer at a barrier who stood there all day: the horn, and he goes to the nearest place outside the turn
+  function waveOff(c, U, p, dt) {
+    if (lies(p) || p === CBZ.player || p.controlled || p.companion || p.restraint || !own()) return; c._shooT = (c._shooT || 0) + dt; if (c._shooT < 1.5) return; c._shooT = 0;
+    if (CBZ.sfx) try { CBZ.sfx("horn", { dist: far(c.pos) }); } catch (e) {}
+    const h = half(c), Q = []; for (let u = U.u; u < 1; u += 0.09) Q.push(arc(U, c.road, u));
+    for (const d of [0.8, 1.6, 2.4, 3.4, 4.6, 6]) for (let i = 0; i < 8; i++) { const x = p.pos.x + Math.sin(i * Math.PI / 4) * d, z = p.pos.z + Math.cos(i * Math.PI / 4) * d; if (!Q.some((q) => { const s = Math.sin(q.f), k = Math.cos(q.f), X = x - q.x, Z = z - q.z; return Math.abs(X * s + Z * k) < h.l + 0.6 && Math.abs(X * k - Z * s) < h.w + 0.6; })) { order({ p: p }, x, z, 1.9, null); return; } }
+  }
+  // and if he stays there (his post is there): back along the way he came and seven metres more, and round from there
+  function backUp(c, U, r, dt) {
+    const d = 1.8 * dt, h = half(c); let q;
+    if (U.u > 0) { q = arc(U, r, Math.max(0, U.u - d / arc(U, r, 0).len)); } else { const s = Math.sin(c.heading), k = Math.cos(c.heading); q = { x: c.pos.x - s * d, z: c.pos.z - k * d, f: c.heading }; }
+    const s = Math.sin(q.f), k = Math.cos(q.f), tail = { x: q.x - s * 0.8, z: q.z - k * 0.8, f: q.f }, L = CBZ.cityCars;
+    let shut = !!under(c, tail, 0.05) && !under(c, { x: c.pos.x, z: c.pos.z, f: c.heading }, 0.05);
+    for (let i = 0; i < L.length && !shut; i++) { const o = L[i]; if (o === c || !o.pos) continue; const X = o.pos.x - q.x, Z = o.pos.z - q.z, a = X * s + Z * k; shut = a < 0 && a > -h.l - half(o).l - 0.8 && Math.abs(X * k - Z * s) < h.w + half(o).w; }
+    if (shut) { c.v = c.vx = c.vz = 0; if ((U.wait = (U.wait || 0) + dt) > 4) { U.wait = 0; U.rev = 0; } return true; }              // (somebody behind him: forward again)
+    if (U.u > 0) U.u = Math.max(0, U.u - d / arc(U, r, 0).len); else U.rev -= d;
+    c.pos.x = q.x; c.pos.z = q.z; c.heading = q.f; c.v = -1.8; c.vx = -s * 1.8; c.vz = -k * 1.8;
+    if (U.rev <= 0) { c.v = 0; c._uturn = null; R.turn(c); } return true;
+  }
   R.stepTurn = function (c, dt) {
     const U = c._uturn, r = c.road; if (!U || !r) { c._uturn = null; return false; } const v = Math.min(2.4, (c.v || 0) + 2 * dt), len = arc(U, r, 0).len, u = Math.min(1, U.u + v * dt / len), ahead = arc(U, r, Math.min(1, u + 0.7 / len));
-    if (under(c, ahead, 0.05) && !under(c, arc(U, r, U.u), 0.05)) { c.v = c.vx = c.vz = 0; return true; }          // (somebody stepped into it: he waits)
-    c.v = v; U.u = u; const q = arc(U, r, u), f = q.f; c.pos.x = q.x; c.pos.z = q.z; c.heading = f; c.vx = Math.sin(f) * c.v; c.vz = Math.cos(f) * c.v; if (U.u >= 1) { c.dirSign = -U.dir; c.lane = U.back; c._uturn = null; c.turnCD = 4; c._mustTurn = false; c._prevLane = null; } return true;
+    if (U.rev > 0) return backUp(c, U, r, dt);
+    const who = under(c, ahead, 0.05); if (who && !under(c, arc(U, r, U.u), 0.05)) { c.v = c.vx = c.vz = 0; waveOff(c, U, who, dt); if ((U.wait = (U.wait || 0) + dt) > 5 + 25 * (c._turnTry || 0)) { U.wait = 0; U.rev = 7; c._turnTry = (c._turnTry || 0) + 1; } return true; }          // (shut in on all sides he does not try all day)          // (somebody stepped into it: he waits)
+    c.v = v; U.u = u; const q = arc(U, r, u), f = q.f; c.pos.x = q.x; c.pos.z = q.z; c.heading = f; c.vx = Math.sin(f) * c.v; c.vz = Math.cos(f) * c.v; if (U.u >= 1) { c.dirSign = -U.dir; c.lane = U.back; c._uturn = null; c._turnTry = 0; c.turnCD = 4; c._mustTurn = false; c._prevLane = null; } return true;
   };
 
   /* ---- THE SIREN. */

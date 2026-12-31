@@ -39,6 +39,18 @@ print({jump,peak,vaults,minZ,maxY});
 {
   assert(jump<.1);assert(peak<.18);assert.equal(vaults,0);assert(minZ>=7.39);assert(maxY<.4);assert.deepEqual(errors,[]);
 }
+// A squad comes up along the fence, outside the racks, and belongs inside them: every one of them walks in through the
+// opening beside the fence, and out again, and nobody through a rack. (They stood outside it for good.)
+{
+  const inRack=(x,z)=>pen.barricades.some(b=>{ const s=Math.abs(Math.sin(b.yaw))>.5; return Math.abs(x-b.x)<(s?b.len/2:.05)+.3 && Math.abs(z-b.z)<(s?.05:b.len/2)+.3; });
+  let slowest=0;
+  for(const side of [-1,1]) for(const v of [.6,2,3.4,5]) for(const tv of [1.5,2.8,4.5]) for(const tu of [-7,0,7]) for(const out of [false,true]) {
+    const A={x:side*(pen.half+(out?12:40)),z:v},B={x:tu,z:tv},p=out?{...B}:{...A},t=out?A:B; let n=0;
+    for(;n<600&&Math.hypot(t.x-p.x,t.z-p.z)>.15;n++){ const w=P.sideWay(p.x,p.z,t.x,t.z)||t,d=Math.hypot(w.x-p.x,w.z-p.z)||1,k=Math.min(.13,d); p.x+=(w.x-p.x)/d*k; p.z+=(w.z-p.z)/d*k; assert(!inRack(p.x,p.z),`through a rack at ${p.x.toFixed(1)},${p.z.toFixed(1)}`); }
+    assert(n<600,`never got from ${side*pen.half|0},${v} to ${tu},${tv}${out?' (out)':''}: stands at ${p.x.toFixed(1)},${p.z.toFixed(1)}`); slowest=Math.max(slowest,n);
+  }
+  print({waysIn:144,slowest});
+}
 // Tip only the middle racks. Nobody can use still-standing sections.
 P.bindRacks(pen.id,pen.barricades);
 P.yieldPen(pen.id,2);

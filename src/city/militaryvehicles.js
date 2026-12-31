@@ -96,6 +96,19 @@
   const _boardRay = new THREE.Raycaster();
   const _boardDir = new THREE.Vector3();
 
+  /* THE HULL, WITHOUT WHO SITS IN IT. Box3.setFromObject takes in whatever hangs under the group: the pilot's close-up eyes are hidden
+     and have never been placed, so they lie at the world's origin, and the President's helicopter had a box 854 m long: a wall
+     nobody could see across the open ground beside the White House, and a machine that was in reach all along it. */
+  const _hullOne = new THREE.Box3();
+  CBZ.hullBox = function (group, out) {
+    out = (out || new THREE.Box3()).makeEmpty();
+    (function walk(o) {
+      if (o !== group && o.visible === false || o.name === "aircrew" || o.name === "character-model") return;       // (a far one is hidden whole)
+      if (o.isMesh && o.geometry) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); out.union(_hullOne.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)); }
+      for (let k = 0; k < o.children.length; k++) walk(o.children[k]);
+    })(group);
+    return out.isEmpty() ? out.setFromObject(group) : out;
+  };
   // Aircraft are not rectangles. Their full-span footprint is useful as a
   // broad phase, but it can select empty air (or a neighboring gate plane).
   // Measure from the rendered airframe while its parked root is unchanged.
@@ -106,7 +119,7 @@
     const stamp = [p.x, p.y, p.z, r.x, r.y, r.z].join("/");
     if (!v._boardBounds || v._boardBoundsStamp !== stamp) {
       v.group.updateWorldMatrix(true, true);
-      _boardBox.setFromObject(v.group);
+      CBZ.hullBox(v.group, _boardBox);
       v._boardBounds = v._boardBounds || new THREE.Box3();
       v._boardBounds.copy(_boardBox);
       v._boardBoundsStamp = stamp;
