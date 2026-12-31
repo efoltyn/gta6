@@ -2026,6 +2026,9 @@
   const wanted = () => { const m = CBZ.game && CBZ.game.mode; return !!m && phone() && (m === "city" || String(CBZ.CONFIG.DRAW_PACK_MODES || "").split(",").indexOf(m) >= 0); };
   function begin(cam) {
     if (!cam || cam !== CBZ.camera || cam.isArrayCamera || !cam.isPerspectiveCamera || !wanted()) return false;
+    // takeOn uploads static page data before traversal. Include those bytes
+    // in this frame's upload peak, even on the first turn into a new block.
+    S.bytes = 0;
     if (cam.parent === null) cam.updateMatrixWorld();
     if (SH.need) growSheet();
     if (PL.src.length) PL.pools.forEach((q) => { if (q.im.parent !== CBZ.scene) CBZ.scene.add(q.im); });
@@ -2038,7 +2041,7 @@
     }
     globalThis.__cbzStandF = (V.stand && !V.shadow && !API.leave) ? V.frame : -1;
     S.offscreenFaces = S.tableMiss = 0;
-    S.frame = V.frame; S.asked = S.skipped = S.pools = S.meshes = S.hot = S.clusters = S.behind = S.repacks = S.bytes = S.sent = S.whole = 0;
+    S.frame = V.frame; S.asked = S.skipped = S.pools = S.meshes = S.hot = S.clusters = S.behind = S.repacks = S.sent = S.whole = 0;
     return true;
   }
   /* IS ANYBODY MISSING? Ten times a second one of the things that were asked is followed to where it should have been drawn: by itself, its

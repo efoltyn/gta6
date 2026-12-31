@@ -249,6 +249,8 @@
     lastHealth = lastWanted = undefined;
     lastSample = lastDetail = -Infinity;
     lastActivity = activityAt = fault = faultAt = lastPacket = 0;
+    // Never attribute work during an opt-out to the next sample.
+    lastBufferCount = lastBufferBytes = lastReturned = undefined;
     resetStats();
     for (const k of Object.keys(cooldown)) delete cooldown[k];
     rows = [];

@@ -195,6 +195,7 @@ for (const game of ["frontier", "gang-city"]) {
   p.events.pagehide({ persisted: false });
   p.events.visibilitychange.call(null);
   await settle();
+  p.log.timing(1, 1, 1, 1, 1);
   const start = delivered.length;
   p.log.toggle(false);
   p.log.log("graphics", "lost");
@@ -204,6 +205,28 @@ for (const game of ["frontier", "gang-city"]) {
   await settle();
   assert.equal(delivered.length, start);
   assert.equal(Object.keys(local).filter((k) => k.startsWith("cbz.playlog")).length, 0);
+  // The first timing sample after opting back in must ignore work done
+  // while diagnostics were disabled, even on the same page.
+  p.C.held.stats.bufferCount = 700;
+  p.C.held.stats.bufferBytes += 65536;
+  p.C.cardShelf.counters.returnedMB += 8;
+  p.C.game.state = "playing";
+  p.log.toggle(true);
+  p.log.timing(1, 1, 1, 1, 1);
+  p.C.held.stats.bufferCount += 3;
+  p.C.held.stats.bufferBytes += 2048;
+  p.C.cardShelf.counters.returnedMB += 1;
+  p.log.timing(1, 1, 1, 1, 1);
+  p.log.frame(40);
+  now += 4000;
+  p.tick();
+  await settle();
+  now += 4000;
+  p.tick();
+  await settle();
+  const after = delivered.slice(start).find(r => r.event === "frame");
+  assert.deepEqual([after.maxNewBuffers, after.maxNewKB, after.maxReturnKB], [3, 2, 1024]);
+  p.log.toggle(false);
   delete local["cbz.helpDeveloper"];
   console.log(
     game,
