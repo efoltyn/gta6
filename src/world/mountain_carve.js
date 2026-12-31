@@ -186,11 +186,15 @@
 
   // what is asked of it afterwards, at any point
   function field(P, G, scree, flow, bend, key) {
-    const { nx, nz, N, s, x0, z0, z } = G, salt = P.salt | 0, gx = new Float32Array(N), gz = new Float32Array(N), rock = new Float32Array(N);
-    const soft = new Float32Array(N); for (let j = 1; j < nz - 1; j++) for (let k = j * nx + 1; k < j * nx + nx - 1; k++) soft[k] = (z[k] * 4 + (z[k - 1] + z[k + 1] + z[k - nx] + z[k + nx]) * 2 + z[k - nx - 1] + z[k - nx + 1] + z[k + nx - 1] + z[k + nx + 1]) / 16;
-    for (let j = 1; j < nz - 1; j++) for (let k = j * nx + 1; k < j * nx + nx - 1; k++) {
-      const a = (gx[k] = (soft[k + 1] - soft[k - 1]) / (2 * s)), b = (gz[k] = (soft[k + nx] - soft[k - nx]) / (2 * s)), sl = hypot(a, b);
-      rock[k] = sm((sl - 0.62) / 0.36) * sm((z[k] - P.rock[0] * 0.8) / 50) * (1 - scree[k] / 255);
+    const { nx, nz, N, s, x0, z0, z } = G, salt = P.salt | 0; let gx = null, gz = null, rock = null;
+    // (the slopes: two megabytes and a half, there while a range is built and made again if somebody asks later: see done)
+    function slopes() {
+      gx = new Float32Array(N); gz = new Float32Array(N); rock = new Float32Array(N);
+      const soft = new Float32Array(N); for (let j = 1; j < nz - 1; j++) for (let k = j * nx + 1; k < j * nx + nx - 1; k++) soft[k] = (z[k] * 4 + (z[k - 1] + z[k + 1] + z[k - nx] + z[k + nx]) * 2 + z[k - nx - 1] + z[k - nx + 1] + z[k + nx - 1] + z[k + nx + 1]) / 16;
+      for (let j = 1; j < nz - 1; j++) for (let k = j * nx + 1; k < j * nx + nx - 1; k++) {
+        const a = (gx[k] = (soft[k + 1] - soft[k - 1]) / (2 * s)), b = (gz[k] = (soft[k + nx] - soft[k - nx]) / (2 * s)), sl = hypot(a, b);
+        rock[k] = sm((sl - 0.62) / 0.36) * sm((z[k] - P.rock[0] * 0.8) / 50) * (1 - scree[k] / 255);
+      }
     }
     const line = (A, k, f, g) => (A[k] * (1 - f) + A[k + 1] * f) * (1 - g) + (A[k + nx] * (1 - f) + A[k + nx + 1] * f) * g;
     const cub = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
@@ -212,6 +216,7 @@
         bend.to(x, y, p); const X = p.x - x0, Y = p.z - z0, u = X / s, v = Y / s, i = floor(u), j = floor(v); o.h = o.rock = o.scree = o.flow = o.snow = 0; if (i < 1 || j < 1 || i > nx - 3 || j > nz - 3) return o;
         const f = u - i, g = v - j, k = j * nx + i, a = k - nx, c = k + nx, d = c + nx;
         if (z[k] + z[k + 1] + z[c] + z[c + 1] === 0) return o;
+        if (!gx) slopes();
         let h = cub(cub(z[a - 1], z[a], z[a + 1], z[a + 2], f), cub(z[k - 1], z[k], z[k + 1], z[k + 2], f), cub(z[c - 1], z[c], z[c + 1], z[c + 2], f), cub(z[d - 1], z[d], z[d + 1], z[d + 2], f), g); if (h <= 0) return o;
         const rk = line(rock, k, f, g), lies = line(scree, k, f, g) / 255, fl = line(flow, k, f, g) / 255, deep = P.snow ? P.snow(x, y, h, line(gx, k, f, g), line(gz, k, f, g), fl) : 0;
         const low = sm((h - 14) / 50) * (1 - lies * 0.7), much = (rk + (1 - rk) * low * 0.16) * (1 - deep * 0.8); o.scree = lies * (1 - deep); o.flow = fl; o.snow = deep;
@@ -225,6 +230,7 @@
         if (deep > 0.02) { const [a, b] = P.wind; h += deep * (noise((x * a + y * b) / 2.8, y * a - x * b, 15, salt + 89) - 0.5) * 1.3; }      // (drifts, long with the wind)
         o.h = h > 0 ? h : 0; o.rock = rk; return o;
       },
+      done() { gx = gz = rock = null; },
       high(x, y, r) { bend.to(x, y, p); const a = max(0, floor((p.x - r - x0) / s)), b = min(nx - 1, floor((p.x + r - x0) / s)), c = max(0, floor((p.z - r - z0) / s)), d = min(nz - 1, floor((p.z + r - z0) / s)); let h = 0; for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) h = max(h, z[j * nx + i]); return h; } };
     return R;
   }

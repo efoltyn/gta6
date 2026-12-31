@@ -124,13 +124,17 @@
   // ================================================================ everybody who has an account, and who follows whom
   let REG = [], regOf = null, POP = new Map();
   /* one row of it: { k: his account, s: his number, n: the same in 24 bits (what a list of followers is kept as), t: his town, h, i: his home } */
-  const NUM = new Map(); let regN = -1;
+  let NUM = null, regN = -1;                         // (NUM: the rows' places in REG, in the order of their n; made when somebody is first asked for by number)
   function list() {
-    const R = RS(), H = R ? R.homes() : []; if (H === regOf && H.length === regN) return REG; regOf = H; regN = H.length; REG = []; POP = new Map(); FANS.clear(); NUM.clear();
-    for (const h of H) { if (h.kind === "room") continue; const m = h.kind === "metro" ? Math.min(h.n, 6) : h.n; for (let i = 0; i < m; i++) { const s = h32(h.id + "|" + i); if (s % 100 < 9) continue; const x = { k: "r:" + h.id + "|" + i, s: s, n: s & 0xffffff, t: h.town || "", h: h, i: i }; REG.push(x); NUM.set(x.n, x); POP.set(x.t, (POP.get(x.t) || 0) + 1); } }
+    const R = RS(), H = R ? R.homes() : []; if (H === regOf && H.length === regN) return REG; regOf = H; regN = H.length; REG = []; POP = new Map(); FANS.clear(); NUM = null;
+    for (const h of H) { if (h.kind === "room") continue; const m = h.kind === "metro" ? Math.min(h.n, 6) : h.n; for (let i = 0; i < m; i++) { const s = h32(h.id + "|" + i); if (s % 100 < 9) continue; const x = { k: "r:" + h.id + "|" + i, s: s, n: s & 0xffffff, t: h.town || "", h: h, i: i }; REG.push(x); POP.set(x.t, (POP.get(x.t) || 0) + 1); } }
     return REG;
   }
-  const rowAwake = function (x) { return RS().alive(x.h, x.i) && !RS().at(x.h, x.i).bed; }, num = function (id) { return /^r:/.test(id) ? h32(id.slice(2)) & 0xffffff : null; }, byNum = function (n) { list(); return NUM.get(n) || null; };
+  const rowAwake = function (x) { return RS().alive(x.h, x.i) && !RS().at(x.h, x.i).bed; }, num = function (id) { return /^r:/.test(id) ? h32(id.slice(2)) & 0xffffff : null; }, byNum = function (n) {
+    const R = list(); if (!NUM) NUM = Uint32Array.from(R, function (x, i) { return i; }).sort(function (a, b) { return R[a].n - R[b].n || a - b; });
+    let lo = 0, hi = NUM.length; while (lo < hi) { const m = (lo + hi) >> 1; if (R[NUM[m]].n <= n) lo = m + 1; else hi = m; }
+    const x = lo ? R[NUM[lo - 1]] : null; return x && x.n === n ? x : null;      // (two of one number: the later)
+  };
   const rowOf = function (id) { const a = of(id); return { k: id, s: a.s, n: a.s & 0xffffff, t: a.tn || a.town || "", h: a.h || null, i: a.i, a: a }; };
   // how many know somebody: a few in every town are the ones everybody follows
   const fame = function (s) { const u = (s >>> 7) % 1000 / 1000; return u > 0.985 ? 9 : u > 0.93 ? 3 : 0.5 + u; };

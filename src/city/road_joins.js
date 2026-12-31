@@ -498,12 +498,15 @@
   //  THE FLOOR: every triangle of road and pavement that is drawn
   // ============================================================
   const CELL = 16;
-  let cells = new Map(), floor = [];
+  let cells = new Map(), TRI = new Float64Array(10240), floors = 0;      // (TRI: ten numbers a triangle, its three corners and d; floors: how many)
   const cellKey = function (i, j) { return (i + 4096) * 8192 + j + 4096; };
   function floorTri(a, b, c) {
     const d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
     if (Math.abs(d) < 1e-7) return;
-    const id = floor.push([a, b, c, d]) - 1;
+    const id = floors++, o = id * 10;
+    if (o + 10 > TRI.length) { const n = new Float64Array(TRI.length * 2); n.set(TRI); TRI = n; }
+    for (let k = 0; k < 3; k++) { TRI[o + k] = a[k]; TRI[o + 3 + k] = b[k]; TRI[o + 6 + k] = c[k]; }
+    TRI[o + 9] = d;
     const x0 = Math.floor(Math.min(a[0], b[0], c[0]) / CELL), x1 = Math.floor(Math.max(a[0], b[0], c[0]) / CELL);
     const z0 = Math.floor(Math.min(a[2], b[2], c[2]) / CELL), z1 = Math.floor(Math.max(a[2], b[2], c[2]) / CELL);
     for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) { const k = cellKey(i, j), q = cells.get(k); if (q) q.push(id); else cells.set(k, [id]); }
@@ -512,17 +515,16 @@
     if (!j.floor) return;
     const gone = function (id) { return id >= j.floor[0] && id < j.floor[1]; };
     cells.forEach(function (q, k) { if (q.some(gone)) cells.set(k, q.filter(function (id) { return !gone(id); })); });
-    for (let i = j.floor[0]; i < j.floor[1]; i++) floor[i] = null;
     j.floor = null;
   }
   function floorAt(x, z) {
     const q = cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL)));
     let best = null;
     if (q) for (let i = 0; i < q.length; i++) {
-      const T = floor[q[i]], a = T[0], b = T[1], c = T[2];
-      const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / T[3], v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / T[3], w = 1 - u - v;
+      const o = q[i] * 10, cx = TRI[o + 6], cz = TRI[o + 8], d = TRI[o + 9];
+      const u = ((TRI[o + 5] - cz) * (x - cx) + (cx - TRI[o + 3]) * (z - cz)) / d, v = ((cz - TRI[o + 2]) * (x - cx) + (TRI[o] - cx) * (z - cz)) / d, w = 1 - u - v;
       if (u < -1e-4 || v < -1e-4 || w < -1e-4) continue;
-      const y = a[1] * u + b[1] * v + c[1] * w;
+      const y = TRI[o + 1] * u + TRI[o + 4] * v + TRI[o + 7] * w;
       if (best == null || y > best) best = y;
     }
     return best;
@@ -961,7 +963,7 @@
     const root = city && city.root, M = mats(), joins = list.filter(function (j) { return !j.laid; });
     if (!joins.length || !root || !M || !window.THREE) return;
     const B = NEW();
-    for (const j of joins) { j.laid = true; const f0 = floor.length; try { (j.kind === "tee" ? layTee : j.kind === "node" ? layNode : layEnd)(j, B); if (j.kind === "bend") tellTraffic(j, city); } catch (e) { console.error("[road joins]", e); } j.floor = [f0, floor.length]; }
+    for (const j of joins) { j.laid = true; const f0 = floors; try { (j.kind === "tee" ? layTee : j.kind === "node" ? layNode : layEnd)(j, B); if (j.kind === "bend") tellTraffic(j, city); } catch (e) { console.error("[road joins]", e); } j.floor = [f0, floors]; }
     const L = CBZ.streetKit && CBZ.streetKit.look ? CBZ.streetKit.look(window.THREE) : null;
     for (const m of [B.road.mesh(M.road, "road joins"), B.line.mesh(M.line, "road join lines"), L && B.foot.mesh(L.footMat, "road join pavement"), L && B.kerb.mesh(L.kerbMat, "road join kerbs")]) if (m) { root.add(m); for (const j of joins) j.mesh = j.mesh || m; }
   }
@@ -971,7 +973,7 @@
     list = list.filter(function (j) { if (recsOf(j).indexOf(rec) < 0 || (!j.own && j.mesh && !freed(j.mesh))) return true; drop(j); return false; });
     _laps = -1;
   }
-  function reset(city) { list = []; _heads = null; _laps = -1; cells = new Map(); floor = []; done = false; world = city || null; }
+  function reset(city) { list = []; _heads = null; _laps = -1; cells = new Map(); TRI = new Float64Array(10240); floors = 0; done = false; world = city || null; }
   function run(city) {
     world = city || world; done = true;
     if (CBZ.cityHighways) { find(false, world); lay(world); }
