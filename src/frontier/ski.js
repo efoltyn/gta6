@@ -111,7 +111,7 @@
   C.onUpdate&&C.onUpdate(10.6,dt=>{                                                    // (after the body's own physics, order 10)
     if(g.mode!=="city"||!HILLS.length)return;const P=you(),p=P&&P.pos;if(!p)return;if((acc-=dt)<0){acc=1;wire();}
     for(const H of HILLS){
-      if(H.A!==C.city?.arena)continue;H.t+=dt;const d=Math.abs(p.x-H.W.a[0])+Math.abs(p.z-H.W.a[1]);if(d<1500)move(H);
+      if(H.A!==C.city?.arena)continue;H.t=C.ropeTime();const d=Math.abs(p.x-H.W.a[0])+Math.abs(p.z-H.W.a[1]);if(d<1500)move(H);
       if(lift.hill!==H)continue;
       if(P.dead){F.liftOff("dead");continue;}
       if(lift.state==="wait"){

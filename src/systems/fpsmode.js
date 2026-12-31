@@ -3411,12 +3411,13 @@
   // bullet entered so the decal/debris hug the actual panel.
   // `tFrom` (optional): only entries past this distance count — a round that
   // left one car by its far window looks for the next car from there.
+  const NOBODYS = [];
   function findCarHit(origin, dir, maxT, tFrom) {
-    if (CBZ.game.mode !== "city" || !CBZ.cityCars || !CBZ.cityCars.length) return null;
-    const cars = CBZ.cityCars;
+    if (CBZ.game.mode !== "city" || !CBZ.cityCars) return null;
+    const cars = CBZ.cityCars, peers = CBZ.netCars ? CBZ.netCars() : NOBODYS;      // (the other players', and the host's as a guest sees them: net/netcars.js)
     let best = null, bestT = maxT, bnx = 0, bny = 0, bnz = 0;
-    for (let i = 0; i < cars.length; i++) {
-      const c = cars[i];
+    for (let i = 0; i < cars.length + peers.length; i++) {
+      const c = i < cars.length ? cars[i] : peers[i - cars.length];
       if (!c || c.dead || !c.group || (c.player && CBZ.player.driving)) continue;
       const dims = c.dims;
       const hy = dims ? dims.height * 0.5 : 0.95;
@@ -3992,6 +3993,9 @@
     let carGlass = null, seatHit = null, panelCar = null;
     if (outSlot) outSlot.carGlass.length = 0;
     for (let k = 0; carHit && k < 3; k++) {
+      const bare = CBZ.carOpenRay ? CBZ.carOpenRay(carHit.car, eye, dir, carHit.dist, maxT) : undefined;      // (a motorcycle, a boat: its metal, not the box round it)
+      if (bare === null) { carHit = findCarHit(eye, dir, maxT, carHit.dist + 0.01); continue; }
+      if (bare !== undefined) { carHit.dist = bare; maxT = Math.max(0.02, bare - 0.01); break; }
       const gp = CBZ.carGlassRay ? CBZ.carGlassRay(carHit.car, eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, carHit.dist) : null;
       if (!gp || gp.tIn >= maxT) { maxT = Math.max(0.1, carHit.dist - 0.04); panelCar = carHit.car; break; }
       if (!carGlass) carGlass = outSlot ? outSlot.carGlass : [];
@@ -4021,7 +4025,7 @@
     let hit = findActorHit(eye, dir, maxT, w, doResolve, outSlot ? outSlot.ah : null, flight);
     // a seated body's spheres can bulge a few cm past the door skin: someone
     // sitting in the car whose panel stopped this round is behind that panel
-    if (hit && hit.actor && panelCar && hit.actor.inCar === panelCar) hit = null;
+    if (hit && hit.actor && panelCar && (hit.actor.inCar === panelCar || hit.actor._riding === panelCar)) hit = null;
     if (seatHit && seatHit.dist < maxT && (!hit || seatHit.dist < hit.dist)) {
       if (outSlot) {
         const R = outSlot.res;
@@ -4948,6 +4952,7 @@
       if (hit.seat && !hit.actor) {
         const who = CBZ.carSeatTake ? CBZ.carSeatTake(hit.seat.car, hit.seat.seat) : null;
         if (who) hit.actor = who;
+        else if (CBZ.netSeatStruck && CBZ.netSeatStruck(hit.seat, w, hit)) { acc.hitSomething = true; acc.head = acc.head || hit.head; if (CBZ.gore && CBZ.gore.spray && !w.nonlethal) CBZ.gore.spray(hit.point, 0.5, shotDir); return; }
         else { hit.car = hit.seat.car; hit.carInside = true; hit.normal = { x: -shotDir.x, y: -shotDir.y, z: -shotDir.z }; }
       }
       if (hit.heldByGlass) return;

@@ -655,10 +655,10 @@
     } else buildSnowLife();
 
     // ---- CHAIRLIFT animation (slow glide; cheap; only writes a matrix) ---
-    CBZ.onUpdate(37.8, function (dt) {
+    CBZ.onUpdate(10.58, function () {
       if (CBZ.game && CBZ.game.mode !== "city") return;
       if (!lift.chairIM) return;
-      lift.t = (lift.t + dt * LIFT_V / (2 * lift.span)) % 1;
+      lift.t = (CBZ.ropeTime() * LIFT_V / (2 * lift.span)) % 1;
       placeChairs(lift.t);
     });
 

@@ -555,7 +555,7 @@
     // What is seen once and hangs on nothing said before it. One word lost on
     // the ordered line holds up all behind it, so these get a second copy on
     // the quick one, 18 ms on: said at once it is lost in the same packet.
-    return small && /"e":"(shots|rag|down|fall|roundEnd|rocket|thrown)"/.test(s) ? 4 : 0;
+    return small && /"e":"(shots|rag|down|fall|roundEnd|rocket|thrown|carhit)"/.test(s) ? 4 : 0;
   }
   // A hit and its tracer are sent on both channels, with a third copy
   // for loss, so repeated JSON keys cost bandwidth three times. Preserve

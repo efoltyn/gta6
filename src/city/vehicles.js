@@ -2893,7 +2893,7 @@
   }
   // Only the host promotes a traffic silhouette into a resident. Guests
   // either adopt a parked vehicle or receive a tracked vehicle from scratch.
-  const remoteCabin = c => !!(c._netNid || (c.nid && c.way));
+  const remoteCabin = c => !!(c._netNid || c._netCar);
   // (calm: nobody has touched the car. He is dressed in pieces and stays the painted one behind the glass until he is ready)
   function occPromoteSeat(c, seat, calm) {
     if (seat.ped || !CBZ.npcLife || remoteCabin(c) || attachedRider(c, seat.slot)) return false;
@@ -4105,7 +4105,7 @@
   const DEFER_DIMS = { width: 2, length: 4.6, height: 1.5, wheelbase: 2.7 };
   function materializeCar(c) {
     if (!c._deferred) return;
-    c._deferred = false;
+    c._deferred = false; c._builds = (c._builds | 0) + 1;
     c._shed = false;
     const built = buildCar(c.model, c.group && c.group.userData ? c.group.userData.paintHex : null);
     const grp = c.group;
@@ -6916,6 +6916,8 @@
   // adds no updater. A husk only leaves when it is old, out of sight and far
   // enough away that its disappearance cannot be witnessed — with a hard
   // ceiling so a wreck parked in the player's driveway still eventually goes.
+  // one that burnt out in somebody else's hands
+  CBZ.cityCarHusk = function (car) { if (!car || car._husk) return; wakeCar(car); car.dead = car._exploded = true; car._onFire = car._smoking = false; if (!makeHusk(car)) disposeCar(car); };
   const HUSK_SMOULDER = 34;                  // seconds a fresh hulk keeps seeping
   function stepHusk(car, dt) {
     car._huskT = (car._huskT || 0) + dt;
@@ -7022,23 +7024,32 @@
   const _eng = { x: 0, y: 0, z: 0 };
   // run the smoke/fire/explosion lifecycle for ONE car for this frame. Called for
   // the player's car (every frame) and for AI cars (time-sliced in the AI loop).
-  function tickDamageStage(car, dt) {
-    if (car.dead || car._exploded) return;
-    if (car.engineHp == null) return;          // never damaged → nothing to do
-    const visible = car.player || nearCam(car, 95);
+  // the smoke and the flames of a hurt motor, whoever's car it is
+  function smoulder(car, dt) {
+    if (!(car.player || nearCam(car, 95))) return;
     // SMOKING — engine wisps once the motor's hurt
     if (car._smoking || car.engineHp < SMOKE_AT) {
       car._smoking = true;
-      if (visible) {
-        car._smkT = (car._smkT || 0) + dt;
-        const rate = car._onFire ? 0.05 : 0.16;   // fire smokes harder
-        if (car._smkT > rate) {
-          car._smkT = 0;
-          const E = engineAt(car, 0.2);
-          spawnVPart(E.x + (Math.random() - 0.5) * 0.6, E.y, E.z + (Math.random() - 0.5) * 0.6, "smoke");
-        }
+      car._smkT = (car._smkT || 0) + dt;
+      if (car._smkT > (car._onFire ? 0.05 : 0.16)) {     // (fire smokes harder)
+        car._smkT = 0; const E = engineAt(car, 0.2);
+        spawnVPart(E.x + (Math.random() - 0.5) * 0.6, E.y, E.z + (Math.random() - 0.5) * 0.6, "smoke");
       }
     }
+    if (!car._onFire) return;
+    car._fireT = (car._fireT || 0) + dt;
+    if (CBZ.fireNear) { const E = engineAt(car, 0.35); CBZ.fireNear(E.x, E.y, E.z, 1.6 * (0.45 + 0.75 * (CBZ.nightAmount || 0))); }
+    if (car._fireT > 0.06) {
+      car._fireT = 0; const E = engineAt(car, 0.1);
+      spawnVPart(E.x + (Math.random() - 0.5) * 0.7, E.y, E.z + (Math.random() - 0.5) * 0.7, "fire");
+    }
+  }
+  CBZ.cityCarSmoulder = smoulder;
+  function tickDamageStage(car, dt) {
+    if (car.dead || car._exploded) return;
+    if (car.engineHp == null) return;          // never damaged → nothing to do
+    smoulder(car, dt);
+    if (!car._onFire || car._netNid) return;   // (the host's own car: it burns and goes up on his word)
     // ON FIRE — flames off the hood + a ticking burn that finishes the engine,
     // hurts the driver, and finally cooks off into the explosion.
     if (car._onFire) {
@@ -7048,15 +7059,6 @@
       // eventually blows. A crash fire's engine is already gutted, so its cook-off
       // is governed by the (long) fuse alone — not an instantly-zero engineHp.
       if (!car._crashFire) car.engineHp -= 7 * dt;
-      if (visible) {
-        car._fireT = (car._fireT || 0) + dt;
-        if (CBZ.fireNear) { const E = engineAt(car, 0.35); CBZ.fireNear(E.x, E.y, E.z, 1.6 * (0.45 + 0.75 * (CBZ.nightAmount || 0))); }
-        if (car._fireT > 0.06) {
-          car._fireT = 0;
-          const E = engineAt(car, 0.1);
-          spawnVPart(E.x + (Math.random() - 0.5) * 0.7, E.y, E.z + (Math.random() - 0.5) * 0.7, "fire");
-        }
-      }
       // tick damage to whoever's inside while it burns
       if (car.player && canHurtDriver()) {
         car._burnTickCD = (car._burnTickCD || 0) - dt;
@@ -7219,6 +7221,7 @@
      in it) to be dented, crazed, burnt and thrown away in the next step: ten megabytes of a phone's memory for cars nobody saw. What
      the wave guts is gone; what it does not is hurt on paper, and is dented when it is built. True: it is seen to. */
   CBZ.cityBlastCarUnbuilt = function (car, amount, opts) {
+    if (car && CBZ.netCarNotMine && CBZ.netCarNotMine(car)) return true;
     if (!car || !car._deferred || car.dead || car.player || car.owned || car.stolen || car._playerLeft || car.mods || car.npcDriver || car._raceCar || car._navalMission || car._emergency || car._lockupRec || car._carBomb) return false;
     noteBlast(car, opts && opts.cause, !!(opts && opts.byPlayer));
     car.engineHp = (car.engineHp == null ? 100 : car.engineHp) - amount;
@@ -7229,6 +7232,7 @@
     return true;
   };
   CBZ.cityDamageCar = function (car, amount, opts) {
+    if (car && CBZ.netCarStruck && CBZ.netCarStruck(car, amount, opts)) return;      // (another player's, or the host's: it is his to say what that did, net/netcars.js)
     wakeCar(car);
     if (!car || car.dead) return;
     // a race car's damage is the racing model's (crumple zones, parts off, smoke)
@@ -7291,6 +7295,7 @@
   // {fuse, fuseOnly, burnsOut, quiet} — so a caller with a reason to pick the
   // beat can, and the 2-argument call every existing site makes is unchanged.
   CBZ.cityCarIgnite = function (car, byPlayer, opts) {
+    if (car && CBZ.netCarNotMine && CBZ.netCarNotMine(car)) return;
     wakeCar(car);
     if (!car || car.dead) return;
     if (car.engineHp == null || car.engineHp > FIRE_AT) car.engineHp = FIRE_AT;

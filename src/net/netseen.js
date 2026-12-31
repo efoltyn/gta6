@@ -779,18 +779,12 @@
     if (!live() || !Array.isArray(m.p) || !Array.isArray(m.d) || !CBZ.cityCarImpact) return;
     const R = m.me ? CBZ.netRemoteActor(m.id) : null, C = m.me ? null : CBZ.netPuppetCar(m.nid), group = R ? R.carVis : C && C.group;
     if (!group) return;
-    if (C && !C.car) { const L = net.carLook(C.nid) || {}; if (+m.f > 4 || Math.hypot(+m.v[0] || 0, +m.v[1] || 0) > 4) { (L.d || (L.d = [])).push(m); if (L.d.length > 8) L.d.shift(); } if (C._deferred) return; }      // (it has no body yet: it gets the dent with it)
+    if (C && !C.car) { const L = net.carLook(C.nid) || {}; if (+m.f > 4 || Math.hypot(+m.v[0] || 0, +m.v[1] || 0) > 4) { (L.d || (L.d = [])).push(m); if (L.d.length > 8) L.d.shift(); if (C._deferred && C._laid) (C._late || (C._late = [])).push(m); } if (C._deferred) return; }      // (it has no body yet: it gets the dent with it)
     dent(m, group, R || C, C, false);
   });
   net.dentsOf = function (C, list) { for (const m of list || []) if (Array.isArray(m.p) && Array.isArray(m.d) && Array.isArray(m.v) && CBZ.cityCarImpact) dent(m, C.group, C, C, true); };
-  // a car as the crash code knows one (city/vehicles.js carRecord): what it is, where it stands, how it lies; the bonnet, the glass and the bumper are found by that
-  function bodyOf(own, group, look) {
-    if (own._body && own._body.group === group) return own._body;
-    const u = group.userData || {}, m = look && look.m;
-    return (own._body = { group: group, get pos() { return group.position; }, get heading() { return group.rotation.y; }, v: 0, vx: 0, vz: 0, model: net.carModelOf ? net.carModelOf(m) : null, color: look && look.p, dims: u.vehicleDims, _bk: u.bodyKind, engineHp: 100, ai: false });
-  }
   function dent(m, group, own, C, old) {
-    const car = C && C.car || bodyOf(own, group, C ? net.carLook(C.nid) : own.carLook);
+    const car = C ? C.car || C : own._carProxy; if (!car || car.group !== group) return; car._kept = true;
     if (m.q && m.q.p && CBZ.crashPhys) { car._parts = Object.assign(CBZ.crashPhys.newParts(), m.q.p); car.engineHp = m.q.h; car._flats = m.q.f | 0; car.dims = car.dims || group.userData.vehicleDims; }
     group.updateWorldMatrix(true, false); _m.copy(group.matrixWorld);
     _p.fromArray(m.p).applyMatrix4(_m); _d.fromArray(m.d).transformDirection(_m); _v.set(+m.v[0] || 0, 0, +m.v[1] || 0); const s = _v.length(); if (s > 0.01) _v.transformDirection(_m).multiplyScalar(s);
@@ -981,9 +975,11 @@
   net.on("world", function (m) {
     if (!net.guest()) return;
     if (m.sky != null && sky()) sky().clock(m.sky);
+    // (how long the word was under way is counted in; a little off is drawn in, so nobody is shaken in his seat)
+    if (Number.isFinite(m.rope) && CBZ.ropeTime) { const H = CBZ.netRemoteActor(net.hostId), t = m.rope + (H ? H.clock.trip() : 0) / 1000, a = CBZ.ropeTime(), d = t - a; CBZ.ropeTime(Math.abs(d) > 1 ? t : a + d * 0.1); }
     if (m.day != null && CBZ.dayPhase) { const a = CBZ.dayPhase(), d = ((m.day - a) % 1 + 1.5) % 1 - 0.5; if (Math.abs(d) > 0.0015) CBZ.dayPhase(Math.abs(d) > 0.02 ? m.day : a + d * 0.2); }      // (the same sun: put right at once, or a little at a time)
   });
-  net.sky = function () { return { sky: sky() ? r2(sky().clock()) : undefined, day: CBZ.dayPhase ? Math.round(CBZ.dayPhase() * 1e5) / 1e5 : undefined }; };
+  net.sky = function () { return { rope: CBZ.ropeTime ? r2(CBZ.ropeTime()) : undefined, sky: sky() ? r2(sky().clock()) : undefined, day: CBZ.dayPhase ? Math.round(CBZ.dayPhase() * 1e5) / 1e5 : undefined }; };
 
   /* HUNG IN AT THE JOIN, outside everything else that has hung itself into the same calls
      (a dozen files wrap the explosion after the page has loaded). */

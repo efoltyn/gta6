@@ -826,7 +826,9 @@
           let cp = R._carProxy;
           if (!cp || cp.group !== R.carVis) {
             if (cp && cp._proxy) CBZ.carInstances?.release(cp);
-            cp = R._carProxy = { group: R.carVis, pos: R.carVis.position, heading: c.h, v: c.v || 0, _proxy: false, _proxyRec: null };
+            const u = R.carVis.userData, m = R.carLook && R.carLook.m;
+            cp = R._carProxy = { group: R.carVis, pos: R.carVis.position, heading: c.h, v: c.v || 0, vx: 0, vz: 0, _proxy: false, _proxyRec: null, _netCar: { c: R.id },
+              model: net.carModelOf ? net.carModelOf(m) : null, color: R.carLook && R.carLook.p, dims: u.vehicleDims, _bk: u.bodyKind, ai: false };
           } else {
             cp.heading = c.h;
             cp.v = c.v || 0;
@@ -844,7 +846,7 @@
             const d2 = dx * dx + dy * dy + dz * dz;
             if (cp._proxy) {
               if (d2 < CAR_PROXY_OUT2) CBZ.carInstances.release(cp);
-            } else if (d2 > CAR_PROXY_IN2 && (!CBZ.carMoverD2 || d2 < CBZ.carMoverD2())) {
+            } else if (!cp._kept && d2 > CAR_PROXY_IN2 && (!CBZ.carMoverD2 || d2 < CBZ.carMoverD2())) {
               CBZ.carInstances.acquire(cp, true);
             }
           }
