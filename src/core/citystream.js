@@ -2077,6 +2077,8 @@
   const OUT_MS = 4;
   let acc = 0;
   const plan = { want: [], wi: 0, out: [], oi: 0, soon: false };
+  let spare = [];
+  const wantNow = [], over = [], nearer = function (a, b) { return a._key - b._key; };      // (planTick's own lists, made once)
   let stepping = null;              // the job in steps now in flight
   let firstMs = 0, firstN = 0;      // a forced plan in turns: the ms of the turns before, the parcels
   CBZ.streamStats = { built: 0, parked: 0, queued: 0, recentres: 0, lastJobMs: 0, maxJobMs: 0,
@@ -2253,7 +2255,7 @@
     const VIEW = s.view(), V2 = VIEW * VIEW, SOON = VIEW + lead + 60, SOON2 = SOON * SOON;
     const inAircraft = !!(P && P._aircraft);
     const airLM = !!(EYE.airborne || inAircraft);
-    const want = [];
+    const want = wantNow; want.length = 0;
     for (let i = 0; i < jobs.length; i++) {
       const j = jobs[i];
       if (j.state === "built") continue;
@@ -2274,7 +2276,7 @@
       j._key = d - 0.5 * Math.max(0, cx * hx + cz * hz) * (d > 0 ? Math.min(1, 400 / (d + 1)) : 1);
     }
     if (holds.length) for (const j of want) if (j._key > HOLD_KEY && held(j)) j._key = HOLD_KEY;
-    want.sort(function (a, b) { return a._key - b._key; });
+    THREE.sortInPlace(want, nearer);
     // A job the player could already SEE (its rect inside the view distance
     // of the eye or the body) is done NOW: a build there is a pop (counted in
     // streamStats.urgent). The rest go to the frames, at RATE_MS a second, or
@@ -2295,8 +2297,8 @@
     const urgentStart = performance.now();
     let urgentDone = 0;
     let soon = false;
-    const urgentOverflow = [];
-    const rest = [];
+    const urgentOverflow = over; over.length = 0;
+    const rest = spare; rest.length = 0;      // (the last plan stands until this one is whole: a forced one may stop half way)
     const list = force ? (firstN && CBZ.streamStats.first || (CBZ.streamStats.first = [])) : null;      // a forced plan's jobs, for the tools: name, ms, metres
     for (const j of want) {
       if (j.state === "built") continue;           // a parent's run built it inline
@@ -2370,9 +2372,9 @@
           (lead > 20 && jobDist(j, AH.x, AH.z) < Vs))) soon = true;
       rest.push(j);
     }
-    plan.want = urgentOverflow.length ? urgentOverflow.concat(rest) : rest;
-    plan.wi = 0; plan.soon = soon;
-    const out = [];
+    if (over.length) { for (let i = 0; i < rest.length; i++) over.push(rest[i]); rest.length = 0; for (let i = 0; i < over.length; i++) rest.push(over[i]); }
+    spare = plan.want; plan.want = rest; plan.wi = 0; plan.soon = soon;
+    const out = plan.out; out.length = 0;
     for (const j of jobs) {
       const keepAirLM = (airLM && isAirLandmark(j) && airLandmarkInRange(j, EYE.x, EYE.z, AH, lead, past(HYST) + (j.spill || 0))) || held(j);
       if (j.state === "built" && j.objs && !keepAirLM && !rectKeeps(j.rect, past(HYST) + (j.spill || 0) + more(j))) out.push(j);
@@ -2380,11 +2382,11 @@
       // comes back); pruned boot content has no fn and stays parked
       else if (j.state === "parked" && j.fn && !j.noFree && !keepAirLM && !rectKeeps(j.rect, past(FREE_DIST) + more(j))) out.push(j);
     }
-    plan.out = out; plan.oi = 0;
+    plan.oi = 0;
     if (force) {
       beginParkBatch();
       try { for (const j of out) takeOut(j, true); } finally { flushParkBatch(); }
-      plan.out = [];
+      out.length = 0;
     }
     const pms = performance.now() - t0;
     CBZ.streamStats.ms.plan += pms; slowNote({ name: force ? "(forced plan)" : "(plan)" }, "plan", pms);

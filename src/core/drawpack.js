@@ -757,7 +757,7 @@
     for (let i = 0; same && i < w; i++) if (rec.pk[i] !== P[i]) same = false;
     if (rec.room > 0) rec.seen = V.frame;
     if (same || !w) { rec.k = w; return w; }      // (the same ones, as they were: the buffer stands)
-    if (!rec.pk || rec.pk.length < w) rec.pk = new Uint32Array(Math.ceil(w * 1.4)); rec.pk.set(P.subarray(0, w));
+    if (!rec.pk || rec.pk.length < w) rec.pk = new Uint32Array(Math.ceil(w * 1.4)); for (let i = 0; i < w; i++) rec.pk[i] = P[i];
     const col = im.instanceColor, ca = col && col.array, cs = col ? col.itemSize : 0;
     if (list) { rec.xv = 0; if (rec.x) for (const k of rec.x) rec.xv += im.geometry.attributes[k].version; rec.cv = col ? col.version : -1; rec.k = w; rec.lv = ++LT.id; return w; }      // (the picks are all it takes)
     if (sheetFits(rec, im) && onSheet(rec, im, w)) {
@@ -1530,10 +1530,12 @@
     if (cast) { const q = new THREE.MeshDepthMaterial({ side: m0.side }); q.onBeforeCompile = function (sh) { sh.uniforms.uShapes = LT.tex; sh.uniforms.uRows = rows; sh.vertexShader = LET_PARS + sh.vertexShader.replace("#include <uv_vertex>", LET_GET + "#include <uv_vertex>").replace("#include <begin_vertex>", LET_POS); }; q.customProgramCacheKey = function () { return "cbz-lets-depth-3"; }; mesh.customDepthMaterial = q; }
     return mesh;
   }
-  function letSet(key, im, moving) {
-    const cast = V.sun && im.castShadow, recv = V.sun && im.receiveShadow, name = key + (moving ? "m" : "s") + (cast ? "c" : "") + (recv ? "r" : ""); let Z = LT.sets.get(name); if (Z) return Z;
+  function letSet(rec, key, im, moving) {
+    const cast = V.sun && im.castShadow, recv = V.sun && im.receiveShadow, was = rec.zs;
+    if (was && was.key === key && was.moving === moving && was.cast === cast && was.recv === recv && LT.sets.get(was.name) === was) return was;      // (as in the last picture)
+    const name = key + (moving ? "m" : "s") + (cast ? "c" : "") + (recv ? "r" : ""); let Z = LT.sets.get(name); if (Z) return (rec.zs = Z);
     const rows = { value: null }, mesh = letMesh(im.material, rows, cast, recv), g = mesh.geometry;
-    Z = { name: name, mesh: mesh, g: g, rows: rows, d: null, h: 0, a: null, cast: cast, born: V.frame, sig: 0, list: [], used: V.frame }; mesh.userData.packLets = Z; LT.sets.set(name, Z); CBZ.scene.add(mesh); return Z;
+    rec.zs = Z = { name: name, key: key, moving: moving, recv: recv, mesh: mesh, g: g, rows: rows, d: null, h: 0, a: null, cast: cast, born: V.frame, sig: 0, list: [], used: V.frame }; mesh.userData.packLets = Z; LT.sets.set(name, Z); CBZ.scene.add(mesh); return Z;
   }
   // (a list that is new in this picture was not there when three went through the scene: he draws himself once more)
   function ready(Z) { if (Z.mesh.parent !== CBZ.scene) { CBZ.scene.add(Z.mesh); Z.born = V.frame; } Z.used = V.frame; return Z.born < V.frame && Z.no !== V.frame && linked(Z.mesh); }      // (nor one that was passed over in this picture as idle)
@@ -1928,7 +1930,7 @@
         C: null, k: -1, fat: 0, want: 0, ver: -1, cv: -1, runs: 0, last: -99, sv: -1, sn: -1,
         sW: new Float64Array(16), hasSW: false, n: -1, W: undefined, wBuf: new Float64Array(16),
         xv: 0, epoch: -1, lim: 0, flim: 0, need: 0, pk: null, tri: tris(g), x: undefined,
-        onL: false, shp: null, shpG: null, shpM: null,
+        onL: false, zs: null, shp: null, shpG: null, shpM: null,
         _lk: undefined, _lkPerm: false, _lkM: null, _lkMV: -1, _lkG: null, _lkMap: undefined,
         _lkA: 0, _lkS: 0, _lkT: false, _lkO: 1, _lkDW: true, _lkV: true, _lkC: false, _lkF: true,
         _lkRO: 0, _lkL: 1, _lkBR: null, _lkDRS: 0, _lkDRC: Infinity
@@ -1965,7 +1967,7 @@
       const A = g.attributes, cs = rec.shp;
       if (cs && !cs.dead && rec.shpG === g && rec.shpM === mat && cs.pv === A.position.version && cs.X === g.index && cs.U === (A.uv || null) && cs.F === (A.bodyFx || null) && cs.C === (mat.vertexColors && A.color || null) && !(cs.wide && mat.map)) { cs.seen = V.frame; shp = cs; }
       else { shp = shapeOf(g, mat, false, im.userData.pedPool); rec.shp = shp || null; rec.shpG = g; rec.shpM = mat; }
-      if (shp && cnt * shp.k * LET < (STAND_U32 ? 3200000 : 960000)) { Z = letSet(key, im, isHot); if (!ready(Z)) Z = null; }
+      if (shp && cnt * shp.k * LET < (STAND_U32 ? 3200000 : 960000)) { Z = letSet(rec, key, im, isHot); if (!ready(Z)) Z = null; }
     }
     if (rec.onL !== (Z !== null)) { rec.onL = Z !== null; rec.k = -1; rec.pk = null; rec.epoch = -1; drop(rec); }
     onHand(rec);

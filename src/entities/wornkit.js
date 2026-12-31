@@ -415,10 +415,11 @@
       cols.sort((a, b) => a.th - b.th);
     }
     // the jacket over it: its triangles, in the frame of the body
-    const jm = B.ch._jacketMesh, chest = B.ch.skinSlots && B.ch.skinSlots.torso && B.ch.skinSlots.torso[0], J = [];
+    const jm = B.ch._jacketMesh, chest = B.ch.skinSlots && B.ch.skinSlots.torso && B.ch.skinSlots.torso[0]; let J = [];
     if (jm && jm.visible && chest && jm.geometry.index) {
-      const g = jm.geometry, q = g.attributes.position, ix = g.index, dx = chest.position.x + jm.position.x, dy = chest.position.y + jm.position.y, dz = chest.position.z + jm.position.z, y0 = S.pBot - 0.05;
-      for (let t = 0; t < ix.count; t += 3) { const a = ix.getX(t), b = ix.getX(t + 1), c = ix.getX(t + 2); if (q.getY(a) + dy < y0) continue; J.push(q.getX(a) + dx, q.getY(a) + dy, q.getZ(a) + dz, q.getX(b) + dx, q.getY(b) + dy, q.getZ(b) + dz, q.getX(c) + dx, q.getY(c) + dy, q.getZ(c) + dz); }
+      const g = jm.geometry, q = g.attributes.position, ix = g.index, dx = chest.position.x + jm.position.x, dy = chest.position.y + jm.position.y, dz = chest.position.z + jm.position.z, y0 = S.pBot - 0.05, all = new Float64Array(ix.count * 3); let w = 0;
+      for (let t = 0; t < ix.count; t += 3) { const a = ix.getX(t), b = ix.getX(t + 1), c = ix.getX(t + 2); if (q.getY(a) + dy < y0) continue; for (let e = 0; e < 3; e++) { const i = e === 0 ? a : e === 1 ? b : c; all[w++] = q.getX(i) + dx; all[w++] = q.getY(i) + dy; all[w++] = q.getZ(i) + dz; } }
+      J = all.subarray(0, w);
     }
     /* (in boxes of three centimetres, and the ray asks only those it goes through. On shelves by height each of a collar's two hundred
        rays still asked the jacket all the way round: 58 ms, in one piece) */
@@ -459,20 +460,24 @@
       }
       return best;
     };
-    const col = (L, s) => { let k = 0; while (k < L.s.length - 2 && L.s[k + 1] < s) k++; const t = Math.max(-0.5, Math.min(1, (s - L.s[k]) / (L.s[k + 1] - L.s[k] || 1))), a = [0, 0, 0, 0, 0, 0]; for (let j = 0; j < 3; j++) { a[j] = lerp(L.p[k][j], L.p[k + 1][j], t); a[j + 3] = lerp(L.n[k][j], L.n[k + 1][j], cl01(t)); } return a; };
+    const one = [0, 0, 0, 0, 0, 0], two = [0, 0, 0, 0, 0, 0];
+    const col = (L, s, a) => { let k = 0; while (k < L.s.length - 2 && L.s[k + 1] < s) k++; const t = Math.max(-0.5, Math.min(1, (s - L.s[k]) / (L.s[k + 1] - L.s[k] || 1))); for (let j = 0; j < 3; j++) { a[j] = lerp(L.p[k][j], L.p[k + 1][j], t); a[j + 3] = lerp(L.n[k][j], L.n[k + 1][j], cl01(t)); } return a; };
     const at = (th, s, off, over) => {
       th = Math.atan2(Math.sin(th), Math.cos(th)); const n = cols.length; let k = 0; while (k < n && cols[k].th <= th) k++;
-      const a = cols[(k + n - 1) % n], b = cols[k % n]; let w = b.th - a.th; if (w <= 0) w += TAU; let d = th - a.th; if (d < 0) d += TAU; const t = cl01(d / w), p = col(a, s), q = col(b, s), r = p.map((v, j) => lerp(v, q[j], t)), l = Math.hypot(r[3], r[4], r[5]) || 1;
+      const a = cols[(k + n - 1) % n], b = cols[k % n]; let w = b.th - a.th; if (w <= 0) w += TAU; let d = th - a.th; if (d < 0) d += TAU; const t = cl01(d / w), r = col(a, s, one), q = col(b, s, two); for (let j = 0; j < 6; j++) r[j] = lerp(r[j], q[j], t); const l = Math.hypot(r[3], r[4], r[5]) || 1;
       let o = off || 0; if (over && J.length) { const h = out(r[0], r[1], r[2], r[3] / l, r[4] / l, r[5] / l, 0.08); o += h >= 0 ? h : 0.026; }
       return [r[0] + r[3] / l * o, r[1] + r[4] / l * o, r[2] + r[5] / l * o];
     };
     // (straight ahead: how far forward the jacket, or the shirt, is at x, y)
     const front = (x, y, over) => { const z = chestAt(B, x, y); if (!over || !J.length) return z; const h = out(x, y, z - 0.02, 0, 0, 1, 0.14); return h >= 0 ? z - 0.02 + h : z + 0.026; };
     // (over the collar bones the chest is a slope and not a front: there it is looked up on the cloth itself)
-    let net = null; const face = (x, y) => {
+    let net = null; const near = [0, 0, 0, 0, 0, 0, 0, 0], face = (x, y) => {
       if (y < S.shoulderY - 0.045) return chestAt(B, x, y);
       if (!net) { net = []; for (let i = -16; i <= 16; i++) for (let j = 0; j <= 24; j++) net.push(at(i * 0.095, j * 0.011, 0)); }
-      let w = 0, z = 0; const b = [[9, 0], [9, 0], [9, 0], [9, 0]]; for (const q of net) { const d = (q[0] - x) * (q[0] - x) + (q[1] - y) * (q[1] - y); if (d < b[3][0]) { b[3] = [d, q[2]]; b.sort((m, n) => m[0] - n[0]); } } for (const [d, v] of b) { const k = 1 / (d + 1e-6); w += k; z += v * k; } return z / w;
+      // (the four nearest, nearest first)
+      let w = 0, z = 0; for (let i = 0; i < 8; i += 2) { near[i] = 9; near[i + 1] = 0; }
+      for (let n = 0; n < net.length; n++) { const q = net[n], d = (q[0] - x) * (q[0] - x) + (q[1] - y) * (q[1] - y); if (d < near[6]) { let i = 6; for (; i > 0 && near[i - 2] > d; i -= 2) { near[i] = near[i - 2]; near[i + 1] = near[i - 1]; } near[i] = d; near[i + 1] = q[2]; } }
+      for (let i = 0; i < 8; i += 2) { const k = 1 / (near[i] + 1e-6); w += k; z += near[i + 1] * k; } return z / w;
     };
     // (the shirt itself, looked at from straight ahead: where it is at x, y and which way it faces, or null)
     let laid = null; const lie = (x, y, off) => {

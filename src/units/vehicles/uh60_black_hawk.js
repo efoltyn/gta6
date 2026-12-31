@@ -180,7 +180,7 @@
     }
     return out;
   })();
-  const _st = { w: 0, yt: 0, yb: 0, p: 2, pb: 2 };
+  const _v5 = [0, 0, 0, 0, 0, 0], _st = { w: 0, yt: 0, yb: 0, p: 2, pb: 2 };
   function station(z) {
     const s = -z;
     let i = 0;
@@ -188,7 +188,7 @@
     const h = SZ[i + 1] - SZ[i], t = clamp((s - SZ[i]) / h, 0, 1);
     const t2 = t * t, t3 = t2 * t;
     const h00 = 2 * t3 - 3 * t2 + 1, h10 = t3 - 2 * t2 + t, h01 = -2 * t3 + 3 * t2, h11 = t3 - t2;
-    const v = [];
+    const v = _v5;
     for (let c = 1; c < 6; c++) v[c] = h00 * FUS[i][c] + h10 * h * SLOPE[c][i] + h01 * FUS[i + 1][c] + h11 * h * SLOPE[c][i + 1];
     _st.w = Math.max(0.001, v[1]); _st.yt = v[2]; _st.yb = v[3]; _st.p = v[4]; _st.pb = v[5];
     return _st;
@@ -206,22 +206,22 @@
 
   /* WHERE EACH PIECE OF SKIN GOES. (x, y, z) is the centre of a quad of the
      hull; the answer is [node, bucket] or null (cut out: an opening). */
+  const Z_GLASS = ["body", "glass"], Z_SEAM = ["body", "seam"], Z_TAIL = ["tailSec", "paint"], Z_BODY = ["body", "paint"], Z_IN = ["body", "vc"], Z_DOORS = { doorL: { glass: ["doorL", "glass"], paint: ["doorL", "paint"] }, doorR: { glass: ["doorR", "glass"], paint: ["doorR", "paint"] } };
   function zoneOf(x, y, z) {
     const ax = Math.abs(x);
-    const node = z < DIM.tailBreak ? "tailSec" : "body";
     // windscreen (two panes and the centre post), overhead windows, cockpit doors, chin windows
-    if (z > 2.98 && z < 3.76 && y > 1.60 && ax > 0.045) return ["body", "glass"];
-    if (z > 2.36 && z < 2.88 && y > 2.13 && ax > 0.14 && ax < 0.82) return ["body", "glass"];
-    if (z > 2.30 && z < 3.36 && y > 1.36 && y < 2.02 && ax > 0.85) return ["body", "glass"];
-    if (z > 3.46 && z < 4.22 && y > 0.74 && y < 1.34 && ax > 0.32) return ["body", "glass"];
+    if (z > 2.98 && z < 3.76 && y > 1.60 && ax > 0.045) return Z_GLASS;
+    if (z > 2.36 && z < 2.88 && y > 2.13 && ax > 0.14 && ax < 0.82) return Z_GLASS;
+    if (z > 2.30 && z < 3.36 && y > 1.36 && y < 2.02 && ax > 0.85) return Z_GLASS;
+    if (z > 3.46 && z < 4.22 && y > 0.74 && y < 1.34 && ax > 0.32) return Z_GLASS;
     // the gunner windows: open, the guns are in them
     if (z > 1.28 && z < 1.96 && y > 1.30 && y < 2.02 && ax > 0.85) return null;
     // the cabin door openings (the doors are their own nodes)
     if (z > -0.76 && z < 0.97 && y > 0.70 && y < 2.10 && ax > 0.85) return null;
     // the seal round the door opening and the gunner window
-    if (z > -0.84 && z < 1.05 && y > 0.64 && y < 2.16 && ax > 0.85) return ["body", "seam"];
-    if (z > 1.22 && z < 2.02 && y > 1.24 && y < 2.08 && ax > 0.85) return ["body", "seam"];
-    return [node, "paint"];
+    if (z > -0.84 && z < 1.05 && y > 0.64 && y < 2.16 && ax > 0.85) return Z_SEAM;
+    if (z > 1.22 && z < 2.02 && y > 1.24 && y < 2.08 && ax > 0.85) return Z_SEAM;
+    return z < DIM.tailBreak ? Z_TAIL : Z_BODY;
   }
   function doorZone(x, y, z) {
     if (!(z > -0.76 && z < 0.97 && y > 0.70 && y < 2.10 && Math.abs(x) > 0.85)) return null;
@@ -358,7 +358,7 @@
     //  THE HULL SKIN, THE LINER, THE DOORS
     // =================================================================
     const NR = 64;
-    const _p = [0, 0, 0];
+    const _p = [0, 0, 0], _q = [0, 0, 0, 0];
     // a grid loft of the hull between z0 > z1 at offset `off`; every quad is
     // handed to `sort(x, y, z)` -> [node, bucket] | null
     function* hullLoft(z0, z1, step, off, sort, flipped) {
@@ -403,7 +403,7 @@
       let count = 0;
       for (let i = 0; i < rings - 1; i++) for (let j = 0; j < NR; j++) {
         if (++count % 1024 === 1023) yield;
-        const a = i * (NR + 1) + j, q = [a, a + 1, a + NR + 1, a + NR + 2];
+        const a = i * (NR + 1) + j, q = _q; q[0] = a; q[1] = a + 1; q[2] = a + NR + 1; q[3] = a + NR + 2;
         const mid = zone(q, 0.5, 0.5);
         const n = P[q[2] * 3 + 2] > 2.2 && !(same(mid, zone(q, 0, 0)) && same(mid, zone(q, 1, 0)) && same(mid, zone(q, 0, 1)) && same(mid, zone(q, 1, 1))) ? CUT : 1;
         for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) {
@@ -439,7 +439,7 @@
     yield;
     for (const r of yield* hullLoft(4.25, -2.15, 0.14, -0.045, function (x, y, z) {
       const r = zoneOf(x, y, z);
-      return r && r[1] === "paint" && y > 0.62 ? ["body", "vc"] : null;
+      return r && r[1] === "paint" && y > 0.62 ? Z_IN : null;
     }, true)) put("body", r.g, C.interior, "vc");
     // the sliding doors: the same skin, a hair proud of it
     yield;
@@ -448,7 +448,7 @@
       for (const r of yield* hullLoft(1.0, -0.8, 0.06, 0.02, function (x, y, z) {
         if (Math.sign(x) !== d[1]) return null;
         const b = doorZone(x, y, z);
-        return b ? [d[0], b] : null;
+        return b ? Z_DOORS[d[0]][b] : null;
       })) {
         if (r.bucket === "glass") put(r.node, r.g, null, "glass");
         else put(r.node, r.g, { paint: 0.97 }, "paint");

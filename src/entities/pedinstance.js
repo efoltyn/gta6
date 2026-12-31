@@ -1613,13 +1613,12 @@
   }
   function walk(rig, g) {
     const st = _stack;
-    st.length = 0;
     _parts.length = 0;
-    let hasOtherLayer0 = false;
+    let hasOtherLayer0 = false, n = 0;      // (n: how many wait on the pile; it keeps its room, and the next body writes over it)
     const c0 = g.children;
-    for (let i = 0; i < c0.length; i++) st.push(c0[i]);
-    while (st.length) {
-      const o = st.pop();
+    for (let i = 0; i < c0.length; i++) st[n++] = c0[i];
+    while (n) {
+      const o = st[--n];
       if (o.visible === false) continue;
       if (o._wset) {                                        // (a wound is drawn by the wounds' own sets: systems/wounds.js)
         if (o.children.length > 0 || ((o.isMesh || o.isLine || o.isPoints || o.isSprite || o.isLight || o.isLOD) && (o.layers.mask & ~HIDE_MASK) !== 0)) hasOtherLayer0 = true;
@@ -1641,7 +1640,7 @@
       else if ((o.isLine || o.isPoints || o.isSprite || o.isLight || o.isLOD) && (o.layers.mask & ~HIDE_MASK) !== 0) hasOtherLayer0 = true;
       if (rig.q) rig.q.push(o);
       const ch = o.children;
-      for (let i = 0; i < ch.length; i++) st.push(ch[i]);
+      for (let i = 0; i < ch.length; i++) st[n++] = ch[i];
     }
     placeRig(rig, hasOtherLayer0);
     if (rig.q) {

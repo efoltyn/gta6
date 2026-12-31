@@ -2762,18 +2762,19 @@
   }
   function* skySteps(E) { skinSpots(E.form); yield; if (!E.sky) yield* skyKeptSteps(E); yield; skyRound(E); }
   function skyKept(E) { return E.sky || toEnd(skyKeptSteps(E)); }
+  let _shut = null;      // (half a megabyte: the next hat has it again)
   function* skyKeptSteps(E) {
     if (E.sky) return E.sky;
     if (!_from) { _from = []; const q = (t) => (t < 2 ? [Math.abs(t - 1) - 1, t - 1] : [1 - Math.abs(t - 3), 3 - t]); for (let b = 0; b < ROUND; b++) for (const [e, w, l] of BANDS) { const a = b / ROUND * 4, [x, z] = q(a + 2 / ROUND), h = Math.hypot(x, z), u = q(a), v = q(a + 4 / ROUND), t = e * PI / 180, c = Math.cos(t); _from.push(c * x / h, Math.sin(t), c * z / h, c * w * l * Math.abs(wrapA(Math.atan2(u[0], u[1]) - Math.atan2(v[0], v[1])))); } }
-    const U = FC.D.unit[E.form], { of, S, F, N, tri } = skinSpots(E.form), H = [], had = new Set(), low = new Float32Array(ROUND * EL), edge = new Float32Array(ROUND), shut = new Float32Array(S.length * ROUND * EL);
+    const U = FC.D.unit[E.form], { of, S, F, N, tri } = skinSpots(E.form), H = [], had = new Set(), low = new Float32Array(ROUND * EL), edge = new Float32Array(ROUND), need = S.length * ROUND * EL, shut = _shut && _shut.length >= need ? _shut : new Float32Array(need); _shut = null;
     for (const r in E.geos) if (!LETS_BY[r]) { const p = E.geos[r].attributes.position.array; for (let i = 0; i < p.length; i += 3) { const x = p[i] * U[0], y = p[i + 1] * U[1], z = p[i + 2] * U[2]; if (y > 215) continue; const k = (Math.round(x / 17) + 50) * 10000 + (Math.round(y / 17) + 50) * 100 + Math.round(z / 17) + 50; if (!had.has(k)) { had.add(k); H.push(x, y, z); } } }
     for (let s = 0; s < S.length; s++) {
       if ((s & 7) === 7) yield;
-      const [x, y, z, nx, ny, nz] = S[s]; low.fill(99);      // (what lies along the skin, or behind it, takes nothing)
+      const q0 = S[s], x = q0[0], y = q0[1], z = q0[2], nx = q0[3], ny = q0[4], nz = q0[5]; low.fill(99);      // (what lies along the skin, or behind it, takes nothing)
       for (let i = 0; i < H.length; i += 3) { const dx = H[i] - x, dy = H[i + 1] - y, dz = H[i + 2] - z, r = dx * dx + dz * dz, out = dx * nx + dy * ny + dz * nz - 4; if (out < 0 || out * out < 0.03 * (r + dy * dy)) continue; const t = dy / Math.sqrt(r + 1); let j = EL - 1; while (j && t < EDGES[j]) j--; const k = Math.min(ROUND - 1, roundOf(dx, dz) | 0) * EL + j; if (t < low[k]) low[k] = t; }
       // from straight up down to where the hat ends, whichever way one looks: over its edge all is hat
       for (let b = 0; b < ROUND; b++) { let t = 99, gap = -9; for (let j = EL - 1; j >= (t < 99 ? 0 : 3) && gap < 2; j--) { const q = low[b * EL + j]; if (q < 99) { t = q; gap = 0; } else gap++; } edge[b] = t; }
-      for (let b = 0, d = s * ROUND * EL; b < ROUND; b++) { const e = Math.atan(Math.min(edge[b], Math.max(edge[(b + ROUND - 1) % ROUND], edge[(b + 1) % ROUND]))) * 180 / PI; for (const [mid, w] of BANDS) shut[d++] = cl01((mid - e) / w + 0.5); }
+      for (let b = 0, d = s * ROUND * EL; b < ROUND; b++) { const e = Math.atan(Math.min(edge[b], Math.max(edge[(b + ROUND - 1) % ROUND], edge[(b + 1) % ROUND]))) * 180 / PI; for (let j = 0; j < EL; j++) shut[d++] = cl01((BANDS[j][0] - e) / BANDS[j][1] + 0.5); }
     }
     let sky = new Float32Array(of.length); const n = ROUND * EL;
     for (let v = 0; v < sky.length; v++) {
@@ -2785,7 +2786,7 @@
     for (let k = 0; k < 2; k++) { const a = new Float32Array(sky.length), w = new Float32Array(sky.length); for (let t = 0; t < tri.length; t += 3) { const m = (sky[tri[t]] + sky[tri[t + 1]] + sky[tri[t + 2]]) / 3; for (let i = 0; i < 3; i++) { a[tri[t + i]] += m; w[tri[t + i]]++; } } for (let v = 0; v < a.length; v++) a[v] = w[v] ? a[v] / w[v] : sky[v]; sky = a; }      // (a shade has no corners)
     // (a face that is all in the shade, in a closed helmet, is looked at with other eyes: a third of it is seen)
     let t = 0, c = 0; for (let v = 0; v < sky.length; v++) if (F[v * 3 + 2] > 40 && F[v * 3 + 1] > 15 && F[v * 3 + 1] < 150) { t += sky[v]; c++; } const seen = 1 - 0.65 * sm01((t / (c || 1) - 0.3) / 0.45); for (let v = 0; v < sky.length; v++) sky[v] *= seen;
-    return (E.sky = sky);
+    _shut = shut; return (E.sky = sky);
   }
   // the same by bearing and height, for the hair beside the skin: [what is lost, 24 round, 16 high from 130 mm under the chin up]
   const RB = 24, RH = 16, RY = 22.5, R0 = -130;
@@ -2908,7 +2909,7 @@
     }
     // corners that were not there: each between two that were, [one, other, how far]. It goes by the height at which hair is cut
     const born = []; let between = null, level = 0, F = H, G = null, only = null;      // F: H, or G, how far round from the middle of a cap's opening
-    const split = (i, j) => { const a = i < j ? i : j, b = i < j ? j : i, q = a * 65536 + b; let v = between.get(q); if (v === undefined) { const t = (F[a] - level) / (F[a] - F[b]); v = H.length; born.push(a, b, t); for (const Y of G ? [H, G] : [H]) Y.push(Y === F ? level : Y[a] + (Y[b] - Y[a]) * t); between.set(q, v); } return v; };
+    const split = (i, j) => { const a = i < j ? i : j, b = i < j ? j : i, q = a * 65536 + b; let v = between.get(q); if (v === undefined) { const t = (F[a] - level) / (F[a] - F[b]); v = H.length; born.push(a, b, t); H.push(F === H ? level : H[a] + (H[b] - H[a]) * t); if (G) G.push(F === G ? level : G[a] + (G[b] - G[a]) * t); between.set(q, v); } return v; };
     const cutAt = (I) => {
       const o = [];
       for (let t = 0; t < I.length; t += 3) {

@@ -360,7 +360,7 @@
       const a = T[t] * 3, b = T[t + 1] * 3, c = T[t + 2] * 3; if (KIND[T[t]] || KIND[T[t + 1]] || KIND[T[t + 2]] || M0[a + 2] < 20) continue;
       const ax = M0[a], ay = M0[a + 1], bx = M0[b], by = M0[b + 1], cx = M0[c], cy = M0[c + 1], det = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay); if (Math.abs(det) < 1e-7) continue;
       const x0 = Math.min(ax, bx, cx), x1 = Math.max(ax, bx, cx), y0 = Math.min(ay, by, cy), y1 = Math.max(ay, by, cy);
-      for (let i = 0; i < pts.length; i++) { const [x, y] = pts[i]; if (x < x0 || x > x1 || y < y0 || y > y1) continue; const v = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / det, w = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / det, u = 1 - v - w; if (u < -1e-5 || v < -1e-5 || w < -1e-5) continue; const z = u * M0[a + 2] + v * M0[b + 2] + w * M0[c + 2]; if (z > top[i]) { top[i] = z; out[i] = [T[t], T[t + 1], T[t + 2], u, v, w]; } }
+      for (let i = 0; i < pts.length; i++) { const x = pts[i][0], y = pts[i][1]; if (x < x0 || x > x1 || y < y0 || y > y1) continue; const v = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / det, w = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / det, u = 1 - v - w; if (u < -1e-5 || v < -1e-5 || w < -1e-5) continue; const z = u * M0[a + 2] + v * M0[b + 2] + w * M0[c + 2]; if (z > top[i]) { top[i] = z; out[i] = [T[t], T[t + 1], T[t + 2], u, v, w]; } }
     }
     // (over a hole, an eye's or a coarse head's: the nearest place on its rim)
     if (!bare) out.forEach((k, i) => {
