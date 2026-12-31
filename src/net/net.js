@@ -447,7 +447,8 @@
     // his pace, by his last two places
     function pace() {
       vx = vy = vz = vh = 0;
-      const a = q[len - 1], b = q[len - 2]; if (!b || a.stop || b.stop) return;
+      const a = q[len - 1]; let b = q[len - 2]; if (b && a.n - b.n < 8 && len > 2) b = q[len - 3];      // (two words of one picture, a blow between them: they say nothing of his pace)
+      if (!b || a.stop || b.stop) return;
       let ms = a.n - b.n; gap = ms; if (ms > 260 && stood(b)) ms = gap = 100;                    // (he stood, and was not spoken of: he set off a beat ago. Who drove on as he had said was not spoken of either: that is his pace)
       let u = (a.x - b.x) * 1000 / ms, w = (a.z - b.z) * 1000 / ms, go = Math.hypot(u, w); const say = Math.abs(a.s || a.v);
       if (go > 95) return;                                           // (nobody goes that fast: he was put there)
@@ -470,6 +471,12 @@
       },
       push: function (n, p) { this.pushScalar(n, p.x, p.y, p.z, p.h, p.s, p.v, p.stop); },
       guess: function (T) { return len ? carry(T) : null; },
+      // where a picture drawn ms after the last would have him, if nothing more is heard
+      peek: function (ms) {
+        if (!len || !shown) return null;
+        const t = ms / 1000, w = K.spring, f = Math.exp(-w * t); carry(last + ms);
+        return { x: P.x + (ex + (dx + w * ex) * t) * f, y: P.y + (ey + (dy + w * ey) * t) * f, z: P.z + (ez + (dz + w * ez) * t) * f };
+      },
       at: function (T, dt, trip) {                                   // (trip: how old his words are when they come)
         if (!len) return null;
         const a = q[len - 1], ox = out.x, oz = out.z, run = shown && dt > 0; last = T += Math.min(trip || 0, K.ahead);
@@ -586,11 +593,28 @@
     if (code || fitCode) net.sendEv({ e: "gunfit", w: w || 0, c: code });
     fitGun = w; fitCode = code; fitAgain = false;
   }
+  /* SAID AS SOON AS IT IS SO. Where his own legs or his own wheel put him is settled by order 11,
+     and it goes out there: what the street and its people take after that (forty ms on a busy
+     host) is not waited for. What moves him later in the frame (a throw, an aircraft, a push)
+     is told at the end of it, as is a frame that was not said at the beginning. */
+  let spoke = -1, begun = -1, begunX = 0, begunZ = 0, later = false;
+  const ownPlace = function (P) { return P.driving && P._vehicle && P._vehicle.pos || P.pos; };
+  if (CBZ.onUpdate) CBZ.onUpdate(11.9, function (dt) {
+    const P = CBZ.player; if (!net.active || !P || g.mode !== "city") return;
+    const o = ownPlace(P); begun = CBZ.now; begunX = o.x; begunZ = o.z;
+    if (!later && !P._aircraft) speak(dt);
+  });
   if (CBZ.onAlways) CBZ.onAlways(52.1, function (dt) {
     if (!net.active || g.mode !== "city") return;
+    const P = CBZ.player, o = P && ownPlace(P), first = later || begun !== CBZ.now || !!P._aircraft;
+    later = !!o && begun === CBZ.now && Math.hypot(o.x - begunX, o.z - begunZ) > 0.004;
+    if (spoke !== CBZ.now || spoke === undefined) { if (first || later) speak(first ? dt : 0); }
+    else if (saidLast && !!saidLast.dead !== !!P.dead) sendHealth();
+  });
+  function speak(dt) {
     // Hit-stop and slow motion scale simulation dt, but peers still need
     // timely updates. An idle player can resume on the first changed frame.
-    sendAcc += CBZ.wallDt == null ? dt : CBZ.wallDt;
+    if (dt) sendAcc += CBZ.wallDt == null ? dt : CBZ.wallDt;
     const loading = !!CBZ.cardUp, inNow = saidLoading && !loading;       // (the card is gone: everybody hears it with this frame)
     const interval = 1 / rhythm() - 0.004;
     if (sendAcc < interval && !inNow) {
@@ -608,8 +632,8 @@
     }
     sendAcc = sendAcc >= interval ? Math.min(sendAcc - interval, interval) : 0;
     if (g.state !== "playing" && g.state !== "paused") return;
-    publishState(loading);
-  });
+    spoke = CBZ.now; publishState(loading);
+  }
   function publishState(loading) {
     const m = ownState(), now = performance.now();
     if (!loading) sendFit(m.w);
