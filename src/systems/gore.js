@@ -4724,6 +4724,9 @@
   const GLX = new Float32Array(GL_MAX), GLZ = new Float32Array(GL_MAX), GLR = new Float32Array(GL_MAX).fill(-1);
   let glHi = 0;
   for (let i = 0; i < GL_MAX; i++) GL[i].i = i;
+  const GONE = {};      // whose pool it was, once he is out of the world: still nobody else's, and he is let go of
+  let goneT = 0;
+  function glLetGo() { for (let i = 0; i < glHi; i++) { const e = GL[i]; if (e.actor && e.actor.culled) e.actor = GONE; } }
   function glPut(e) { const i = e.i; GLX[i] = e.cx; GLZ[i] = e.cz; GLR[i] = e.on ? e.r * e.k : -1; if (e.on && i >= glHi) glHi = i + 1; }
   function glOff(e) { e.on = false; e.rec = null; GLR[e.i] = -1; glDetach(e); }
   // (earth takes in most of what it is given: the same blood reaches half as far)
@@ -8719,6 +8722,7 @@
     // assign swap still missing a leg depends on this test being made on the
     // frame the body crosses SEV_RECYCLE2. At SEV_CAP = 24 records it is free.
     if (severed.length) severAudit();
+    if ((goneT += dt) > 1) { goneT = 0; glLetGo(); }
     if (mouthfuls.length) updateMouthfuls(dt);
     if (PARTS.length) updateParts(dt);
     if (SCRAPS.length) updateScraps(dt);

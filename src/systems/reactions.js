@@ -1235,7 +1235,10 @@
     }
     r.laOff = r.raOff = r.llOff = r.rlOff = r.lowLaOff = r.lowRaOff = r.lowLlOff = r.lowRlOff = r.nkOff = r.hyOff = r.byOff = 0;
   }
-  CBZ.onUpdate(6, function () { if (CBZ.game) R.forEach(function (r, a) { takeOut(a, r); }); });
+  CBZ.onUpdate(6, function () { if (CBZ.game) R.forEach(function (r, a) {
+    takeOut(a, r);
+    if (!a.group || !a.group.parent) R.delete(a);      // (he is not in the world: nothing of it is left on him, and he starts anew if he comes back)
+  }); });
 
   // LATE (89): after animChar (20/22) and facial.js (88) have posed the
   // rig this frame, so our additive offsets sit on a fresh base.

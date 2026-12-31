@@ -2726,7 +2726,7 @@
      is kept off the screen for the first half of the fade instead. */
   const FADE_SECS = 0.8;
   const _fading = [];
-  const _fadeFree = new Map();      // base material -> spare fade clones
+  const _fadeFree = new WeakMap();      // base material -> spare fade clones
   const _fadeSigs = new Set();      // program signatures already queued
   let _fadeWarm = null;
 

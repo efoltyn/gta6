@@ -985,7 +985,7 @@
      material that is nearly dark by day and bright at night.
      ============================================================== */
   const LENS = { w: 0xfff1d2, y: 0xffc94a, g: 0x46ff84, r: 0xff3b2e, b: 0x3f7dff };
-  const _lensMats = new Map();       // per (root, kind): a lens material lives with its field
+  const _lensMats = new WeakMap();       // per (root, kind): a lens material lives with its field
   function lensMat(kind, root) {
     let byRoot = _lensMats.get(root);
     if (!byRoot || byRoot.dead) { byRoot = {}; _lensMats.set(root, byRoot); }
