@@ -99,8 +99,9 @@
       return m;
     }
     const _m = new THREE.Matrix4(), _w = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
-    const _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
-    const KEEP = { position: 1, normal: 1, uv: 1 };
+    const _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color(), _n3 = new THREE.Matrix3(), _cv = new THREE.Vector3();
+    // (what has a picture on it: only these keep where on the picture each corner is, on a phone)
+    const PICTURE = { paper: 1, screen: 1, print: 1 }, pictured = function (k) { return PICTURE[k] || !CBZ.isMobileDevice; };
 
     function Kit() { this.F = new THREE.Matrix4(); this.parts = {}; this.yaw = 0; this.ox = 0; this.oy = 0; this.oz = 0; }
     // local frame: origin (x, y, z) and a yaw about +Y
@@ -115,53 +116,43 @@
       const c = Math.cos(this.yaw), s = Math.sin(this.yaw);
       return { x: this.ox + x * c + z * s, z: this.oz - x * s + z * c };
     };
-    /* EVERY PART ENTERS AS FLOATS. A part may be cut from a shared geometry
-       the phone already packed (citystream.js quantizeStaticAttrs: normalized
-       Int8 normals; packKitGeo below). Its clone kept those types, a merge
-       with one packed part among a thousand float ones is refused, and a
-       refused merge draws every part on its own: 1,185 draw calls for one
-       realtor's office on a phone (Frontier, 2026-12-20). The VALUES are
-       unpacked, never just the type. */
-    function floatAttrs(gg) {
-      const names = Object.keys(gg.attributes);
-      for (let j = 0; j < names.length; j++) {
-        const a = gg.attributes[names[j]];
-        if (!a || a.isInterleavedBufferAttribute) continue;
-        const src = a.array;
-        if (!src || src instanceof Float32Array) continue;
-        const sc = !a.normalized ? 1 : src instanceof Int8Array ? 1 / 127 : src instanceof Int16Array ? 1 / 32767
-          : src instanceof Uint8Array ? 1 / 255 : src instanceof Uint16Array ? 1 / 65535 : 1;
-        const out = new Float32Array(src.length);
-        for (let i = 0; i < src.length; i++) { const v = src[i] * sc; out[i] = a.normalized && v < -1 ? -1 : v; }
-        gg.setAttribute(names[j], new THREE.BufferAttribute(out, a.itemSize));
-      }
+    /* EVERY PART ENTERS AS LOOSE CORNERS IN FLOATS, straight from whatever it was. It may be cut from a shared geometry the phone
+       already packed (citystream.js quantizeStaticAttrs: normalized Int8 normals): its VALUES are unpacked, never just the type (a
+       merge with one packed part among a thousand was refused: 1,185 draw calls for one realtor's office, Frontier, 2026-12-20).
+       A part of one paint says it once, not at every corner: a room's parts all stand here together before they are one. */
+    function loose(a, I, n, size) {
+      const out = new Float32Array(n * size), w = a.itemSize;
+      if (a.isInterleavedBufferAttribute) { for (let i = 0; i < n; i++) for (let q = 0; q < size; q++) out[i * size + q] = a.getComponent(I ? I[i] : i, q); return out; }
+      const src = a.array, raw = src instanceof Float32Array || !a.normalized;
+      const sc = raw ? 1 : src instanceof Int8Array ? 1 / 127 : src instanceof Int16Array ? 1 / 32767 : src instanceof Uint8Array ? 1 / 255 : src instanceof Uint16Array ? 1 / 65535 : 1;
+      for (let i = 0; i < n; i++) { const o = (I ? I[i] : i) * w; for (let q = 0; q < size; q++) { const v = src[o + q] * sc; out[i * size + q] = !raw && v < -1 ? -1 : v; } }
+      return out;
     }
+    Kit.prototype.part = function (kind, P, N, U, C) {
+      const gg = new THREE.BufferGeometry();
+      gg.setAttribute("position", new THREE.BufferAttribute(P, 3)); if (N) gg.setAttribute("normal", new THREE.BufferAttribute(N, 3)); else gg.computeVertexNormals();
+      if (U) gg.setAttribute("uv", new THREE.BufferAttribute(U, 2)); gg.setAttribute("color", new THREE.BufferAttribute(C, 3));
+      (this.parts[kind] || (this.parts[kind] = [])).push(gg);
+      return this;
+    };
     // the paint of a part. `seen`: the hex is the colour meant (city/fitout.js TRUE_COLOUR rooms), so a wine red is not salmon
     Kit.prototype.ink = function (color, kind) { _c.setHex(color == null ? 0xffffff : color); if (this.seen && kind !== "glow") _c.convertSRGBToLinear(); };
     Kit.prototype.put = function (geo, matrix, color, kind, own, vertexColors) {
-      const gg = geo.index ? geo.toNonIndexed() : geo.clone();   // non-indexed: ANY primitive merges with any other
-      if (own) geo.dispose();
-      const names = Object.keys(gg.attributes);
-      for (let i = 0; i < names.length; i++) if (!KEEP[names[i]] && !(vertexColors && names[i] === "color")) gg.deleteAttribute(names[i]);
-      floatAttrs(gg);
-      gg.applyMatrix4(matrix);
-      const n = gg.attributes.position.count;
-      if (!gg.attributes.normal) gg.computeVertexNormals();
-      if (!gg.attributes.uv) gg.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+      const k = kind || "solid", A = geo.attributes, I = geo.index && geo.index.array, n = I ? I.length : A.position.count;
+      const P = loose(A.position, I, n, 3), N = A.normal ? loose(A.normal, I, n, 3) : null, U = pictured(k) ? A.uv ? loose(A.uv, I, n, 2) : new Float32Array(n * 2) : null;
+      _n3.getNormalMatrix(matrix);
+      for (let q = 0; q < P.length; q += 3) {
+        _cv.set(P[q], P[q + 1], P[q + 2]).applyMatrix4(matrix); P[q] = _cv.x; P[q + 1] = _cv.y; P[q + 2] = _cv.z;
+        if (N) { _cv.set(N[q], N[q + 1], N[q + 2]).applyNormalMatrix(_n3); N[q] = _cv.x; N[q + 1] = _cv.y; N[q + 2] = _cv.z; }
+      }
       this.ink(color, kind);
-      const col = new Float32Array(n * 3);
       // An already batched item carries its paint in the vertices. Its
       // white material is a tint, not the colour of the whole model.
-      const paint = gg.attributes.color;
-      if (paint) for (let i = 0; i < n; i++) {
-        col[i * 3] = paint.getX(i) * _c.r; col[i * 3 + 1] = paint.getY(i) * _c.g; col[i * 3 + 2] = paint.getZ(i) * _c.b;
-      }
-      else for (let i = 0; i < n; i++) { col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b; }
-      gg.setAttribute("color", new THREE.BufferAttribute(col, 3));
-      gg.morphAttributes = {}; gg.morphTargetsRelative = false;      // (a face has them, and a merge refuses a mixture)
-      const k = kind || "solid";
-      (this.parts[k] || (this.parts[k] = [])).push(gg);
-      return this;
+      let C = null;
+      if (vertexColors && A.color) { C = loose(A.color, I, n, 3); for (let q = 0; q < C.length; q += 3) { C[q] *= _c.r; C[q + 1] *= _c.g; C[q + 2] *= _c.b; } }
+      else C = new Float32Array([_c.r, _c.g, _c.b]);
+      if (own) geo.dispose();
+      return this.part(k, P, N, U, C);
     };
     Kit.prototype.push = function (geo, color, kind, x, y, z, rx, ry, rz, sx, sy, sz) {
       _e.set(rx || 0, ry || 0, rz || 0); _q.setFromEuler(_e);
@@ -174,27 +165,22 @@
        thirty-six corners of the unit box are kept; a part's are written straight to where
        it stands, to the last digit what came out of all that. */
     let UB = null;
-    const _n3 = new THREE.Matrix3(), _cv = new THREE.Vector3();
     Kit.prototype.box = function (x, y, z, w, h, d, color, kind, rx, ry, rz) {
       if (!UB) { const g = new THREE.BoxGeometry(1, 1, 1), t = g.toNonIndexed(); UB = { p: t.attributes.position.array, n: t.attributes.normal.array, u: t.attributes.uv.array }; g.dispose(); }
       _e.set(rx || 0, ry || 0, rz || 0); _q.setFromEuler(_e);
       _p.set(x || 0, y || 0, z || 0); _s.set(1, 1, 1);
       _m.compose(_p, _q, _s); _m.premultiply(this.F); _n3.getNormalMatrix(_m);
-      const N = 36, P = new Float32Array(108), M = new Float32Array(108), C = new Float32Array(108), hw = Math.fround(w / 2), hh = Math.fround(h / 2), hd = Math.fround(d / 2);
+      const N = 36, P = new Float32Array(108), M = new Float32Array(108), hw = Math.fround(w / 2), hh = Math.fround(h / 2), hd = Math.fround(d / 2);
       const pic = typeof color === "string" ? color : null;
       this.ink(pic ? null : color, kind);
       for (let i = 0; i < N; i++) {
         const q = i * 3;
         _cv.set(UB.p[q] > 0 ? hw : -hw, UB.p[q + 1] > 0 ? hh : -hh, UB.p[q + 2] > 0 ? hd : -hd).applyMatrix4(_m); P[q] = _cv.x; P[q + 1] = _cv.y; P[q + 2] = _cv.z;
         _cv.set(UB.n[q], UB.n[q + 1], UB.n[q + 2]).applyNormalMatrix(_n3); M[q] = _cv.x; M[q + 1] = _cv.y; M[q + 2] = _cv.z;
-        C[q] = _c.r; C[q + 1] = _c.g; C[q + 2] = _c.b;
       }
-      const gg = new THREE.BufferGeometry(), k = kind || "solid";
-      gg.setAttribute("position", new THREE.BufferAttribute(P, 3)); gg.setAttribute("normal", new THREE.BufferAttribute(M, 3));
-      const U = new Float32Array(UB.u); if (pic && CBZ.screens) CBZ.screens.map(U, pic);
-      gg.setAttribute("uv", new THREE.BufferAttribute(U, 2)); gg.setAttribute("color", new THREE.BufferAttribute(C, 3));
-      (this.parts[k] || (this.parts[k] = [])).push(gg);
-      return this;
+      const k = kind || "solid"; let U = null;
+      if (pictured(k)) { U = new Float32Array(UB.u); if (pic && CBZ.screens) CBZ.screens.map(U, pic); }
+      return this.part(k, P, M, U, new Float32Array([_c.r, _c.g, _c.b]));
     };
     Kit.prototype.cyl = function (x, y, z, rt, rb, h, color, kind, rx, ry, rz, seg) {
       return this.push(new THREE.CylinderGeometry(rt, rb, h, seg || 12), color, kind, x, y, z, rx, ry, rz);
@@ -249,94 +235,50 @@
       });
       return this;
     };
-    // (in steps: some thousand corners, then a pause)
-    function* packKitGeo(gg, kind) {
-      if (!gg || gg._cbzKitPacked || kind === "paper" || kind === "screen" || kind === "print") return gg;     // a picture keeps its uv
-      const pa = gg.attributes && gg.attributes.position;
-      if (!pa || !pa.count) return gg;
-      const na = gg.attributes.normal, ca = gg.attributes.color;
-      const needCol = kind !== "glass" && !!ca;
-      const n = pa.count;
-      const posSrc = pa.array;
-      const nrmSrc = na ? na.array : null;
-      const colSrc = (needCol && ca) ? ca.array : null;
-      const colScale = (ca && ca.normalized) ? 1 : 255;
-
-      // Deduplicate non-indexed primitives into indexed Uint16/Uint32 + Int8 normal + Uint8 color;
-      // none of kitMat(kind) use textures, so unused uv is dropped.
-      if (!gg.index && n <= 262140) {
-        /* ALIKE CORNERS, BY NUMBER. Each corner was spelled out as a word of thirty letters
-           and looked up in a Map: 73 ms for the training ground of Fort Brandt in the step it
-           was built, and as many words for the collector (phone profile, 2026-12-22). Place
-           (to the millimetre), normal and colour are three numbers and two; a table of
-           numbers finds the one that is there already. */
-        const idxArr = new Uint32Array(n);
-        let cap = 1024; while (cap < n * 2) cap *= 2;
-        const tab = new Int32Array(cap), mask = cap - 1, K = new Int32Array(n * 5);
-        const uPos = new Float32Array(n * 3), uNrm = new Int8Array(n * 3), uCol = needCol ? new Uint8Array(n * 3) : null;
-        let unique = 0;
-        for (let i = 0; i < n; i++) {
-          if (i % 5000 === 4999) yield;
-          const i3 = i * 3;
-          const x = posSrc[i3], y = posSrc[i3 + 1], z = posSrc[i3 + 2];
-          let nx = 0, ny = 127, nz = 0;
-          if (nrmSrc) {
-            nx = Math.max(-127, Math.min(127, Math.round(nrmSrc[i3] * 127)));
-            ny = Math.max(-127, Math.min(127, Math.round(nrmSrc[i3 + 1] * 127)));
-            nz = Math.max(-127, Math.min(127, Math.round(nrmSrc[i3 + 2] * 127)));
-          }
-          let r = 255, g2 = 255, b = 255;
-          if (colSrc) {
-            r = Math.max(0, Math.min(255, Math.round(colSrc[i3] * colScale)));
-            g2 = Math.max(0, Math.min(255, Math.round(colSrc[i3 + 1] * colScale)));
-            b = Math.max(0, Math.min(255, Math.round(colSrc[i3 + 2] * colScale)));
-          }
-          const X = Math.round(x * 1000) | 0, Y = Math.round(y * 1000) | 0, Z = Math.round(z * 1000) | 0, D = ((nx + 128) << 16) | ((ny + 128) << 8) | (nz + 128), E = needCol ? (r << 16) | (g2 << 8) | b : 0;
-          let h = Math.imul(X, 0x9E3779B1) ^ Math.imul(Y, 0x85EBCA6B) ^ Math.imul(Z, 0xC2B2AE35) ^ Math.imul(D, 0x27D4EB2F) ^ Math.imul(E, 0x165667B1);
-          h = (h ^ (h >>> 15)) & mask;
-          let id = -1;
-          for (let v; (v = tab[h]) !== 0; h = (h + 1) & mask) { const q = (v - 1) * 5; if (K[q] === X && K[q + 1] === Y && K[q + 2] === Z && K[q + 3] === D && K[q + 4] === E) { id = v - 1; break; } }
-          if (id < 0) {
-            id = unique++; tab[h] = unique; const q = id * 5, u = id * 3;
-            K[q] = X; K[q + 1] = Y; K[q + 2] = Z; K[q + 3] = D; K[q + 4] = E;
-            uPos[u] = x; uPos[u + 1] = y; uPos[u + 2] = z; uNrm[u] = nx; uNrm[u + 1] = ny; uNrm[u + 2] = nz;
-            if (needCol) { uCol[u] = r; uCol[u + 1] = g2; uCol[u + 2] = b; }
-          }
-          idxArr[i] = id;
-        }
-        gg.setAttribute("position", new THREE.BufferAttribute(uPos.slice(0, unique * 3), 3));
-        gg.setAttribute("normal", new THREE.BufferAttribute(uNrm.slice(0, unique * 3), 3, true));
-        if (needCol) gg.setAttribute("color", new THREE.BufferAttribute(uCol.slice(0, unique * 3), 3, true));
-        else if (ca) gg.deleteAttribute("color");
-        if (gg.attributes.uv) gg.deleteAttribute("uv");
-        gg.setIndex(new THREE.BufferAttribute(unique <= 65535 ? new Uint16Array(idxArr) : idxArr, 1));
-      } else {
-        if (na && !(na.array instanceof Int8Array)) {
-          const outN = new Int8Array(n * 3);
-          for (let i = 0; i < n * 3; i++) outN[i] = Math.max(-127, Math.min(127, Math.round(nrmSrc[i] * 127)));
-          gg.setAttribute("normal", new THREE.BufferAttribute(outN, 3, true));
-        }
-        if (needCol && !(ca.array instanceof Uint8Array)) {
-          const outC = roomy(Uint8Array, n * 3);
-          for (let i = 0; i < n * 3; i++) outC[i] = Math.max(0, Math.min(255, Math.round(colSrc[i] * colScale)));
-          gg.setAttribute("color", new THREE.BufferAttribute(outC, 3, true));
-        } else if (!needCol && ca) gg.deleteAttribute("color");
-        if (gg.attributes.uv) gg.deleteAttribute("uv");
+    // the parts of one finish as one, corner after corner, with their picture and paint (where nothing is packed, and what has a picture)
+    function* mergeKit(list) {
+      let n = 0, at = 0, since = 0; for (const g of list) n += g.attributes.position.count;
+      const P = roomy(Float32Array, n * 3), N = roomy(Float32Array, n * 3), C = roomy(Float32Array, n * 3), U = list[0].attributes.uv ? roomy(Float32Array, n * 2) : null;
+      for (const g of list) {
+        const A = g.attributes, c = A.position.count, k = A.color.array;
+        P.set(A.position.array, at * 3); N.set(A.normal.array, at * 3); if (U && A.uv) U.set(A.uv.array, at * 2);
+        if (A.color.count === c) C.set(k, at * 3); else for (let i = at * 3; i < (at + c) * 3; i += 3) { C[i] = k[0]; C[i + 1] = k[1]; C[i + 2] = k[2]; }
+        at += c; since += c; g.dispose(); if (since > 12000) { since = 0; yield; }
       }
-      gg._cbzKitPacked = true;
+      const gg = new THREE.BufferGeometry(); gg.setAttribute("position", new THREE.BufferAttribute(P, 3)); gg.setAttribute("normal", new THREE.BufferAttribute(N, 3)); if (U) gg.setAttribute("uv", new THREE.BufferAttribute(U, 2)); gg.setAttribute("color", new THREE.BufferAttribute(C, 3));
       return gg;
     }
-    /* a thousand parts into one (all of them loose corners with place, normal, picture and colour: put and box see to that), in
-       steps: three's own merge takes them all in one breath */
-    function* mergeKit(list) {
-      const A = [["position", 3], ["normal", 3], ["uv", 2], ["color", 3]]; let n = 0;
-      for (const g of list) { for (const q of A) { const a = g.attributes[q[0]]; if (!a || g.index || a.itemSize !== q[1] || !(a.array instanceof Float32Array)) return null; } n += g.attributes.position.count; }
-      const out = A.map(function (q) { return roomy(Float32Array, n * q[1]); }); let at = 0, since = 0;
-      for (const g of list) {
-        for (let q = 0; q < 4; q++) out[q].set(g.attributes[A[q][0]].array, at * A[q][1]);
-        const c = g.attributes.position.count; at += c; since += c; g.dispose(); if (since > 12000) { since = 0; yield; }
+    /* THE SAME FOR A PHONE: alike corners are one (place to the millimetre, normal and paint a byte a number), and each goes from its
+       part straight to where it stays; a part is let go of as soon as it is read. They were first laid out whole, then again beside
+       a table as long as all of them: seventy megabytes in a second for the shop he had come to (phone, 2026-12-31). */
+    function* weldKit(list, paint) {
+      let n = 0, m = 0, o = 0, cap = 4096, size = 16384; for (const g of list) n += g.attributes.position.count;
+      const at = new Uint32Array(n), by = (v) => Math.max(-127, Math.min(127, Math.round(v * 127))), ink = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
+      let P = new Float32Array(cap * 3), N = new Int8Array(cap * 3), C = paint ? new Uint8Array(cap * 3) : null, tab = new Int32Array(size);
+      const hash = (X, Y, Z, D, E) => { const h = Math.imul(X, 0x9E3779B1) ^ Math.imul(Y, 0x85EBCA6B) ^ Math.imul(Z, 0xC2B2AE35) ^ Math.imul(D, 0x27D4EB2F) ^ Math.imul(E, 0x165667B1); return h ^ (h >>> 15); };
+      const mm = (v) => Math.round(v * 1000) | 0;
+      for (let l = 0; l < list.length; l++) {
+        const g = list[l], A = g.attributes, p = A.position.array, r = A.normal.array, k = A.color.array, c = A.position.count, each = A.color.count === c; list[l] = null;
+        let R = 0, G = 0, B = 0; if (paint) { R = ink(k[0]); G = ink(k[1]); B = ink(k[2]); }
+        for (let i = 0; i < c; i++, o++) {
+          if (o % 5000 === 4999) yield;
+          const q = i * 3, x = p[q], y = p[q + 1], z = p[q + 2], a = by(r[q]), b = by(r[q + 1]), d = by(r[q + 2]);
+          if (paint && each) { R = ink(k[q]); G = ink(k[q + 1]); B = ink(k[q + 2]); }
+          const X = mm(x), Y = mm(y), Z = mm(z), D = ((a + 128) << 16) | ((b + 128) << 8) | (d + 128);
+          let h = hash(X, Y, Z, D, (R << 16) | (G << 8) | B) & (size - 1), id = -1;
+          for (let v; (v = tab[h]) !== 0; h = (h + 1) & (size - 1)) { const u = (v - 1) * 3; if (N[u] === a && N[u + 1] === b && N[u + 2] === d && mm(P[u]) === X && mm(P[u + 1]) === Y && mm(P[u + 2]) === Z && (!paint || C[u] === R && C[u + 1] === G && C[u + 2] === B)) { id = v - 1; break; } }
+          if (id < 0) {
+            if (m === cap) { cap = Math.ceil(cap * 1.5); const p1 = P, n1 = N, c1 = C; P = new Float32Array(cap * 3); P.set(p1); N = new Int8Array(cap * 3); N.set(n1); if (paint) { C = new Uint8Array(cap * 3); C.set(c1); } }
+            id = m++; tab[h] = m; const u = id * 3; P[u] = x; P[u + 1] = y; P[u + 2] = z; N[u] = a; N[u + 1] = b; N[u + 2] = d; if (paint) { C[u] = R; C[u + 1] = G; C[u + 2] = B; }
+            if (m * 2 > size) { size *= 2; tab = new Int32Array(size); for (let v = 0, u = 0; v < m; v++, u += 3) { let e = hash(mm(P[u]), mm(P[u + 1]), mm(P[u + 2]), ((N[u] + 128) << 16) | ((N[u + 1] + 128) << 8) | (N[u + 2] + 128), paint ? (C[u] << 16) | (C[u + 1] << 8) | C[u + 2] : 0) & (size - 1); while (tab[e]) e = (e + 1) & (size - 1); tab[e] = v + 1; } }
+          }
+          at[o] = id;
+        }
+        g.dispose();
       }
-      const gg = new THREE.BufferGeometry(); for (let q = 0; q < 4; q++) gg.setAttribute(A[q][0], new THREE.BufferAttribute(out[q], A[q][1]));
+      const gg = new THREE.BufferGeometry(); gg.setAttribute("position", new THREE.BufferAttribute(P.slice(0, m * 3), 3)); gg.setAttribute("normal", new THREE.BufferAttribute(N.slice(0, m * 3), 3, true));
+      if (paint) gg.setAttribute("color", new THREE.BufferAttribute(C.slice(0, m * 3), 3, true));
+      gg.setIndex(new THREE.BufferAttribute(m <= 65535 ? new Uint16Array(at) : at, 1)); gg._cbzKitPacked = true;
       return gg;
     }
     // another kit's parts, to be built with one's own (each frame is baked into its parts already)
@@ -344,32 +286,21 @@
     Kit.prototype.build = function (parent) { const it = this.buildSteps(parent); for (;;) { const r = it.next(); if (r.done) return r.value; } };
     // the same a finish at a time (a generator: whoever builds while you play goes on in the next frame)
     Kit.prototype.buildSteps = function* (parent) {
-      const BGU = THREE.BufferGeometryUtils, out = [];
-      const mob = !!CBZ.isMobileDevice;
+      const out = [], mob = !!CBZ.isMobileDevice;
       if (CBZ.facadeOpenings) { const F = CBZ.facadeOpenings, tired = CBZ.pacer && CBZ.pacer(); if (tired && F.apartGeosSteps) yield* F.apartGeosSteps(Object.values(this.parts), true, tired); else F.apartGeos(Object.values(this.parts), true); yield; }      // (no face of one part in the plane of another's)
       for (const k in this.parts) {
         const list = this.parts[k];
         if (!list || !list.length) continue;
-        let geos = list;
-        const one = list.length > 1 ? yield* mergeKit(list) : null;
-        if (one) geos = [one];
-        else if (BGU && BGU.mergeBufferGeometries && list.length > 1) {
-          let merged = null;
-          try { merged = BGU.mergeBufferGeometries(list, false); } catch (e) { merged = null; }
-          if (merged) { for (let i = 0; i < list.length; i++) list[i].dispose(); geos = [merged]; }
-        }
-        for (let i = 0; i < geos.length; i++) {
-          const gg = mob ? yield* packKitGeo(geos[i], k) : geos[i];
-          gg.computeBoundingSphere(); gg.computeBoundingBox();
-          if (mob && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(gg, ["normal", "color"]);
-          const mesh = new THREE.Mesh(gg, kitMat(k));
-          mesh.castShadow = false;
-          mesh.receiveShadow = k !== "glass" && k !== "glow" && k !== "screen";
-          if (k === "glass") mesh.renderOrder = 1;
-          mesh.matrixAutoUpdate = false; mesh.updateMatrix();
-          parent.add(mesh);
-          out.push(mesh);
-        }
+        const gg = mob && !PICTURE[k] ? yield* weldKit(list, k !== "glass") : yield* mergeKit(list);
+        gg.computeBoundingSphere(); gg.computeBoundingBox();
+        if (mob && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(gg, ["normal", "color"]);
+        const mesh = new THREE.Mesh(gg, kitMat(k));
+        mesh.castShadow = false;
+        mesh.receiveShadow = k !== "glass" && k !== "glow" && k !== "screen";
+        if (k === "glass") mesh.renderOrder = 1;
+        mesh.matrixAutoUpdate = false; mesh.updateMatrix();
+        parent.add(mesh);
+        out.push(mesh);
         yield;
       }
       this.parts = {};
@@ -555,11 +486,12 @@
     // number -> place, for up to n of them: put(key, v) says what stood there already, or -1 and v stands there now
     // (a Map did this: with the vertices of a room of guns it was a third of a second on the Mac)
     function placesOf(n) {
-      let size = 16; while (size < n * 2) size *= 2;
-      const K = new Float64Array(size), V = new Int32Array(size).fill(-1), mask = size - 1;
+      let size = 16, held = 0; while (size < n) size *= 2; size = Math.min(size, 4096);
+      let K = new Float64Array(size), V = new Int32Array(size).fill(-1), mask = size - 1;
+      const slot = (key) => { let h = Math.imul((key | 0) ^ Math.imul((key / 4294967296) | 0, 0x9e3779b1), 0x85ebca6b); h = (h ^ h >>> 15) & mask; while (V[h] >= 0 && K[h] !== key) h = h + 1 & mask; return h; };
       return function (key, v) {
-        let h = Math.imul((key | 0) ^ Math.imul((key / 4294967296) | 0, 0x9e3779b1), 0x85ebca6b); h = (h ^ h >>> 15) & mask;
-        while (V[h] >= 0) { if (K[h] === key) return V[h]; h = h + 1 & mask; }
+        let h = slot(key); if (V[h] >= 0) return V[h];
+        if (++held * 2 > size) { const k = K, w = V; size *= 2; mask = size - 1; K = new Float64Array(size); V = new Int32Array(size).fill(-1); for (let i = 0; i < k.length; i++) if (w[i] >= 0) { const t = slot(k[i]); K[t] = k[i]; V[t] = w[i]; } h = slot(key); }
         K[h] = key; V[h] = v; return -1;
       };
     }
@@ -892,7 +824,7 @@
      run of vertices it owns remembered: taking it off the wall collapses that
      run, hanging it back restores it. What comes away in your hands is the
      real gun (CBZ.cityGiveWeapon). */
-  /* THE RUN IS IN THE INDEX. On a phone the kit makes alike corners one (packKitGeo), so a gun's
+  /* THE RUN IS IN THE INDEX. On a phone the kit makes alike corners one (weldKit), so a gun's
      corners are no run any more: taking one down collapsed other guns' corners and left it hanging.
      The index still names them in the order they were put.
 

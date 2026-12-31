@@ -1969,9 +1969,15 @@
        second, on the way to its door as well.) */
     function* joinKits(small, ms) {
       const by = new Map(); for (const m of kits) if (m.parent === FG) { const k = m.material.uuid + (m.geometry.attributes.uv && m.material.map ? "u" : ""); if (!by.has(k)) by.set(k, []); by.get(k).push(m); }
-      const nk = small ? 127 : 1, ck = small ? 255 : 1; let t0 = performance.now();
+      const nk = small ? 127 : 1, ck = small ? 255 : 1, KIT = LIGHT && CBZ.storeFixtureKit; let t0 = performance.now();
       for (const L of by.values()) {
         if (L.length < 2 && !LIGHT) continue;
+        /* (where few triangles are to be had each piece is made plainer first, once however many of it stand here, and what is joined is
+           that: a hideout's whole floor was joined as it was, thirty megabytes, and then made plainer beside tables four times as long) */
+        if (KIT && KIT.coarse && !L[0].material.map) {
+          const plainer = new Map();
+          for (const m of L) { const g = m.geometry; if (!plainer.has(g)) { const f = yield* paced(KIT.coarse(m, 0.032, 60), ms); plainer.set(g, f ? f.geometry : g); t0 = performance.now(); } m.geometry = plainer.get(g); if (m.geometry !== g && !g._shared) g.dispose(); }
+        }
         let n = 0, ni = 0; for (const m of L) { const g = m.geometry; n += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
         const uvs = !!(L[0].material.map && L[0].geometry.attributes.uv), P = new Float32Array(n * 3), N = small ? new Int8Array(n * 3) : new Float32Array(n * 3), C = small ? new Uint8Array(n * 3) : new Float32Array(n * 3), U = uvs ? new Float32Array(n * 2) : null, I = n > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
         let o = 0, q = 0;
@@ -1984,8 +1990,7 @@
         }
         const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3, small)); g.setAttribute("color", new THREE.BufferAttribute(C, 3, small)); if (U) g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
         g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere();
-        let m = new THREE.Mesh(g, L[0].material); FG.add(m); extra.push(m);      // (put away with the rest, should he turn round before it is done)
-        if (LIGHT && !U && CBZ.storeFixtureKit && CBZ.storeFixtureKit.coarse) { const f = yield* paced(CBZ.storeFixtureKit.coarse(m, 0.032), ms); if (f) { FG.remove(m); FG.add(f); extra[extra.indexOf(m)] = f; g.dispose(); m = f; m.material = L[0].material; } t0 = performance.now(); }
+        const m = new THREE.Mesh(g, L[0].material); FG.add(m); extra.push(m);      // (put away with the rest, should he turn round before it is done)
         m.castShadow = false; m.receiveShadow = L[0].receiveShadow; m.renderOrder = L[0].renderOrder; m.name = "kit";
       }
       kits.length = 0;
