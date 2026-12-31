@@ -41,6 +41,12 @@ function page(game, reloaded = false, firstSession = session) {
   const env = {
     window: null,
     CBZ: {
+      memory: { known: false, mb: 0, arrays: 0, card: 0 },
+      held: {
+        card: () => ({ mb: 61.3 }),
+        stats: { geometryBytes: 100 * 1048576, bufferBytes: 88 * 1048576, bufferPeak: 67 * 1048576,
+          sentBytes: 70 * 1048576, stageBytes: 4 * 1048576, reusedBytes: 8 * 1048576 },
+      },
       player: { driving: true, pos: { x: 50, z: 89, y: 20 } },
       game: { state: "playing", cityOrigin: "president" },
     },
@@ -137,7 +143,11 @@ for (const game of ["frontier", "gang-city"]) {
   assert.equal(boots[1].fault, 4);
   assert.equal(boots[1].discarded, -1);
   assert(boots[1].e >= 10);
+  const snap = logs.find((r) => r.event === "sample" && r.id === boots[0].id);
+  assert.deepEqual([snap.bufLive, snap.mb, snap.arrays, snap.card], [61, -1, -1, -1]);
   const frame = logs.find((r) => r.event === "frame" && r.id === boots[0].id);
+  assert.deepEqual([frame.geoMade, frame.bufMade, frame.bufPeak, frame.sentMB, frame.stageMB, frame.sharedMB],
+    [100, 88, 67, 70, 4, 8]);
   assert.deepEqual(
     [frame.sim, frame.peak, frame.order, frame.shots, frame.fallen, frame.head, frame.rtt],
     [25, 87, 10500, 1, 1, 460, 33],

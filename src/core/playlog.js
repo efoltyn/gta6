@@ -597,6 +597,7 @@
         pool = C.held?.card?.();
       const detail = now - lastDetail >= 950;
       if (detail) lastDetail = now;
+      const geometry = C.held?.stats;
       const clothing = detail && C.clothingPages?.(), shelf = detail && C.cardShelf?.stats?.();
       put("frame", {
         sim: num(sim),
@@ -635,6 +636,14 @@
               tight: num(m?.tight),
               things: num(m?.things),
               pictures: num(m?.pictures),
+              // First-pass scene estimates may take seconds. Counters from
+              // the allocation and upload paths work from the first frame.
+              geoMade: num(geometry?.geometryBytes / 1048576),
+              bufMade: num(geometry?.bufferBytes / 1048576),
+              bufPeak: num(geometry?.bufferPeak / 1048576),
+              sentMB: num(geometry?.sentBytes / 1048576),
+              stageMB: num(geometry?.stageBytes / 1048576),
+              sharedMB: num(geometry?.reusedBytes / 1048576),
               buffers: num(pool?.buffers),
               decoded: num(pool?.decoded),
               opening: num(pool?.opening),
@@ -687,9 +696,10 @@
         programs: num(info?.programs?.length),
         heap: num(performance.memory?.usedJSHeapSize / 1048576),
         // Estimates from game-owned resources, not measured process memory.
-        mb: num(C.memory?.mb),
-        arrays: num(C.memory?.arrays),
-        card: num(C.memory?.card),
+        mb: m?.known ? num(m.mb) : -1,
+        arrays: m?.known ? num(m.arrays) : -1,
+        card: m?.known ? num(m.card) : -1,
+        bufLive: num(pool?.mb),
         tier: num(C.getQualityLevel?.()),
         lost: +!!C.graphicsSuspended,
       });

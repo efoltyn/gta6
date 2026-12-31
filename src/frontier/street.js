@@ -34,7 +34,25 @@
         if(hi-lo>.12)K.solid(px+u-X/m,px+u+X/m,pz+lo,pz+hi,base,h);
       }
     };
-    const lay=(name,q,a,y,b,r)=>{const S=C.streetFurnitureProtos&&C.streetFurnitureProtos[name],m=S?S():C.propModel(name,q);if(!m)return;const g=S?m:m.clone();g.userData.tint=g.attributes.color.array;if(r)g.rotateY(r);if(a||y||b)g.translate(a||0,y||0,b||0);set("vc",g);};
+    const lay=(name,q,a,y,b,r)=>{
+      const S=C.streetFurnitureProtos&&C.streetFurnitureProtos[name],m=S?S():C.propModel(name,q);
+      if(!m)return;
+      // The cached prop kit makes plain, unindexed triangles. Only positions
+      // and normals change before finishPaint merges them. Geometry.clone
+      // copied every float twice and shared the prototype's userData.tint.
+      let g=m;
+      const A=m.attributes;
+      if(!S && !m.index && A.position && A.normal && A.color && !A.uv){
+        g=new THREE.BufferGeometry();
+        for(const key of ["position","normal"])g.setAttribute(key,new THREE.BufferAttribute(A[key].array.slice(),3));
+        g.setAttribute("color",A.color);
+        g.userData={...m.userData};
+      }else if(!S){g=m.clone();g.userData={...m.userData};}
+      g.userData.tint=g.attributes.color.array;
+      if(r)g.rotateY(r);
+      if(a||y||b)g.translate(a||0,y||0,b||0);
+      set("vc",g);
+    };
     const T={root:K.root,
       box(k,a,y,b,w,h,d,yaw,rx,rz){const g=P.box(w,h,d);if(rz)g.rotateZ(rz);if(rx)g.rotateX(rx);if(yaw)g.rotateY(yaw);g.translate(a,y,b);set(k,g);},
       cyl(k,a,y,b,r,h,seg,rx,rz,r2){const g=P.round(r2==null?r:r2,r,h,seg);if(rz)g.rotateZ(rz);if(rx)g.rotateX(rx);g.translate(a,y,b);set(k,g);},

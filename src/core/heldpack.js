@@ -1,7 +1,7 @@
 /* ============================================================
    core/heldpack.js — WHAT NOBODY READS IS HELD PACKED (phones and tablets).
 
-   A phone closes the page between 1,000 and 1,500 MB. After two trips across the
+   iOS can reclaim a page under pressure. The limit depends on the device and current load. After two trips across the
    country it held 396 MB of arrays, against 123 MB on the graphics card (weighed
    20 Dec 2026): walls and rooms that had never been drawn, and second copies of what
    the card already had, kept in case a ray or a collapse asked for them. They are
@@ -44,10 +44,10 @@
   // (closed in itself, not a name from outside: its own text is what the worker below runs)
   function packer(CHUNK) {
     const HB = 13, HT = new Int32Array(1 << HB);
-    let OUT = new Uint8Array(CHUNK * 2);
-    function pack(s) {
-      const n = s.length, o = OUT, end = n - 5;
-      let i = 0, a = 0, w = 0, miss = 0;
+    const OUT = new Uint8Array(CHUNK * 2), ALT = new Uint8Array(CHUNK * 2), lanes = new Uint8Array(CHUNK);
+    function pack(s, o) {
+      const n = s.length, end = n - 5;
+      let i = 0, a = 0, w = 1, miss = 0;
       HT.fill(-1);
       const rest = function (r) { while (r >= 255) { o[w++] = 255; r -= 255; } o[w++] = r; };
       while (i < end) {
@@ -67,20 +67,36 @@
       const L = n - a;
       o[w++] = (L < 15 ? L : 15) << 4; if (L >= 15) rest(L - 15);
       for (let k = 0; k < L; k++) o[w++] = s[a + k];
-      return o.slice(0, w);
+      return w;
     }
     // the same corner of the box before it: what stays the same is a row of noughts, whole numbers so that not a bit is lost
     function words(a) { const b = a.BYTES_PER_ELEMENT; return b === 4 ? new Int32Array(a.buffer, a.byteOffset, a.length) : b === 2 ? new Int16Array(a.buffer, a.byteOffset, a.length) : null; }
     const T4 = new Int32Array(CHUNK / 4), T2 = new Int16Array(CHUNK / 2);
     // the piece of src that begins at byte o (st: how many numbers a corner has)
     function piece(src, st, o) {
-      const B = src.byteLength, n = Math.min(CHUNK, B - o), W = words(src); if (!W) return pack(new Uint8Array(src.buffer, src.byteOffset + o, n));
-      const b = src.BYTES_PER_ELEMENT, T = b === 4 ? T4 : T2, i0 = o / b, m = n / b;
-      for (let i = 0; i < m; i++) { const k = i0 + i; T[i] = k >= st ? W[k] - W[k - st] : W[k]; }
-      return pack(new Uint8Array(T.buffer, 0, n));
+      const n = Math.min(CHUNK, src.byteLength - o), W = words(src);
+      const b = src.BYTES_PER_ELEMENT, bytes = new Uint8Array(src.buffer, src.byteOffset + o, n);
+      let end;
+      if (W && st) {
+        const T = b === 4 ? T4 : T2, i0 = o / b, m = n / b;
+        for (let i = 0; i < m; i++) { const k = i0 + i; T[i] = k >= st ? W[k] - W[k - st] : W[k]; }
+        end = pack(new Uint8Array(T.buffer, 0, n), OUT);
+      } else end = pack(bytes, OUT);
+      // Smooth curved surfaces are poor delta streams. Group like bytes of
+      // each vertex instead (e.g. the high byte of every x). Preserve all
+      // bits, including sign-of-zero, and keep the smaller encoding.
+      const stride = b * st;
+      if (end > n * 0.50 && stride > 1 && stride <= 64 && n >= 768) {
+        let pos = 0;
+        for (let j = 0; j < stride; j++) for (let k = j; k < n; k += stride) lanes[pos++] = bytes[k];
+        const alt = pack(lanes.subarray(0, n), ALT);
+        if (alt < end) { ALT[0] = stride; return ALT.slice(0, alt); }
+      }
+      OUT[0] = 0;
+      return OUT.slice(0, end);
     }
     function unpack(z, d, w, n) {          // z into d[w .. w + n]
-      const stop = w + n; let i = 0;
+      const stop = w + n; let i = 1;
       for (;;) {
         const t = z[i++]; let L = t >> 4, b;
         if (L === 15) do { b = z[i++]; L += b; } while (b === 255);
@@ -94,8 +110,20 @@
     }
     // the whole of it: B bytes, numbers of b bytes, st of them a corner
     function whole(p, B, b, st) {
-      const d = new Uint8Array(B); for (let i = 0, w = 0; w < B; i++, w += CHUNK) unpack(p[i], d, w, Math.min(CHUNK, B - w));
-      if (st) { const W = b === 4 ? new Int32Array(d.buffer) : b === 2 ? new Int16Array(d.buffer) : null; if (W) for (let i = st; i < W.length; i++) W[i] += W[i - st]; }
+      const d = new Uint8Array(B);
+      const W = b === 4 ? new Int32Array(d.buffer) : b === 2 ? new Int16Array(d.buffer) : null;
+      for (let i = 0, w = 0; w < B; i++, w += CHUNK) {
+        const stride = p[i][0], n = Math.min(CHUNK, B - w);
+        if (stride) {
+          unpack(p[i], lanes, 0, n);
+          let pos = 0;
+          for (let j = 0; j < stride; j++) for (let k = j; k < n; k += stride) d[w + k] = lanes[pos++];
+        } else {
+          unpack(p[i], d, w, n);
+          // The predictor can reference a vertex in the previous chunk.
+          if (W && st) for (let k = Math.max(st, w / b), end = (w + n) / b; k < end; k++) W[k] += W[k - st];
+        }
+      }
       return d.buffer;
     }
     return { piece: piece, words: words, whole: whole };
@@ -114,14 +142,35 @@
     J.parts.push(PACKER.piece(J.src, J.st, J.o)); J.o += CHUNK;
     return J.o >= J.src.byteLength;
   }
+  // Only the compressed bytes are immutable. Different meshes may use the
+  // same backup, never the same mutable array when opened. A hit must match
+  // every byte. The small direct-mapped index owns no geometry.
+  const shared = [];
+  S.geometryBytes = S.bufferBytes = S.bufferPeak = S.reusedBytes = S.sentBytes = S.stageBytes = 0;
+  function intern(p) {
+    const n = p.length;
+    if (n < 256) return p;
+    let key = n;
+    for (let i = 0; i < 8; i++) key = Math.imul(key ^ p[i * n >>> 3], 16777619);
+    key = (key ^ (key >>> 16)) & 8191;
+    const q = shared[key]?.deref();
+    if (q && q.length === n) {
+      let i = 0;
+      while (i < n && p[i] === q[i]) i++;
+      if (i === n) { S.reusedBytes += n; return q; }
+    }
+    shared[key] = new WeakRef(p);
+    return p;
+  }
   function finish(J) {
     const h = J.h, src = J.src; let z = 0; for (const p of J.parts) z += p.length;
-    if (z > src.byteLength * 0.8) {
+    if (z > src.byteLength * 0.9) {
       // A poorly compressible buffer still needs one recoverable copy.
       h._cbzNoPack = true;
 
       return;
     }
+    for (let i = 0; i < J.parts.length; i++) J.parts[i] = intern(J.parts[i]);
     h._cbzZ = { p: J.parts, T: src.constructor, n: src.length, st: src.BYTES_PER_ELEMENT > 1 ? J.st : 0, z: z, at: tick(), r: new WeakRef(src.buffer), o: src.byteOffset };
     h._cbzArr = null; if (h._cbzGO) h._cbzGone = false;
     S.packed++;
@@ -241,7 +290,7 @@
      longer than any of them takes over one shape; behind the card, where they have the whole frame, two are.) */
   const young = (a) => performance.now() - a._cbzBorn < (CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing" ? 2000 : 10000);
   const born = []; let bornAt = 0, bornB = 0, bornSum = 0;
-  if (CBZ.isMobileDevice && typeof WeakRef === "function" && window.THREE) THREE.BufferAttribute.cbzBorn = function (a) { a._cbzBorn = performance.now(); born.push(new WeakRef(a)); };
+  if (CBZ.isMobileDevice && typeof WeakRef === "function" && window.THREE) THREE.BufferAttribute.cbzBorn = function (a) { S.geometryBytes += a.array.byteLength; a._cbzBorn = performance.now(); born.push(new WeakRef(a)); };
   function others(n) {
     for (; n > 0 && born.length; n--) {
       if (bornAt >= born.length) { bornAt = 0; bornB = bornSum; bornSum = 0; return; }
@@ -342,7 +391,8 @@
           const Q = e.data.open; if (Q) { const got = Q.map(function (q) { return P.whole(q.p, q.B, q.b, q.st); }); self.postMessage({ id: e.data.id, got: got }, got); return; }
           const L = e.data.list, st = e.data.st, res = [], give = [];
           for (let i = 0; i < L.length; i++) { const p = []; for (let o = 0; o < L[i].byteLength; o += CHUNK) { const z = P.piece(L[i], st[i], o); p.push(z); give.push(z.buffer); } res.push(p); }
-          self.postMessage({ id: e.data.id, res: res }, give);
+          give.push(e.data.stage);
+          self.postMessage({ id: e.data.id, res: res, stage: e.data.stage }, give);
         };
       }) + ")((" + String(packer) + ")(" + CHUNK + ")," + CHUNK + ")"], { type: "text/javascript" }));
       hand = new Worker(url);
@@ -398,15 +448,42 @@
     for (const m of back) {
       if (m.got) { const L = asked.get(m.id); if (!L) continue; asked.delete(m.id); for (let i = 0; i < L.length; i++) { const Z = L[i]; Z.asked = false; Z.ready = m.got[i]; Z.rAt = tick(); opening -= Z.ready.byteLength; readyBytes += Z.ready.byteLength; readies.add(Z); } continue; }
       const Js = out.get(m.id); if (!Js) continue; out.delete(m.id);
+      if (m.stage.byteLength <= FLY && (!spare || spare.byteLength < m.stage.byteLength)) spare = m.stage;
       for (let i = 0; i < Js.length; i++) { const J = Js[i]; flying -= J.src.byteLength; letBe(J); if (!moved(J)) { J.parts = m.res[i]; finish(J); } }
     }
     back.length = 0;
   }
+  // A worker must see a snapshot. Transferring the original would detach
+  // a live mesh. Copy a batch into one aligned staging buffer and let the
+  // worker return it with its output. Keep at most one spare between frames.
+  let spare = null;
   function sendOff(most) {
-    const Js = [], list = [], st = [], give = []; let b = 0;
-    while (flying < FLY && b < most) { const J = nextJob(); if (!J) break; const c = J.src.slice(); b += c.byteLength; flying += c.byteLength; Js.push(J); list.push(c); st.push(J.st); give.push(c.buffer); }
+    const Js = [], list = [], st = [];
+    let bytes = 0;
+    while (flying < FLY && bytes < most) {
+      const J = nextJob(); if (!J) break;
+      Js.push(J);
+      bytes += Math.ceil(J.src.byteLength / 8) * 8;
+      flying += J.src.byteLength;
+    }
     if (!Js.length) return;
-    out.set(++ship, Js); hand.postMessage({ id: ship, list: list, st: st }, give);
+    let stage = spare;
+    if (!stage || stage.byteLength < bytes) {
+      stage = new ArrayBuffer(Math.ceil(bytes / 65536) * 65536);
+      S.stageBytes += stage.byteLength;
+    } else spare = null;
+    const dst = new Uint8Array(stage);
+    let offset = 0;
+    for (const J of Js) {
+      const a = J.src;
+      dst.set(new Uint8Array(a.buffer, a.byteOffset, a.byteLength), offset);
+      list.push(new a.constructor(stage, offset, a.length));
+      st.push(J.st);
+      offset += Math.ceil(a.byteLength / 8) * 8;
+      S.sentBytes += a.byteLength;
+    }
+    out.set(++ship, Js);
+    hand.postMessage({ id: ship, list, st, stage }, [stage]);
   }
   const BACKLOG = 8 * 1048576;          // what waits here for its turn after an upload is never much more than this
   function settled(h) { h._cbzFresh = false; freshB = Math.max(0, freshB - h._cbzQueuedBytes); if (!fresh.length) freshB = 0; }
@@ -504,7 +581,7 @@
     console.error("[lost corners] " + n);
   };
   if (CARD && CBZ.isMobileDevice) {
-    CARD.put = function (d, a) { d.a = a; d.g = CARD.g; d.o = CARD.o; a._cbzOn = d; list.push(d); cardB += d.size; };
+    CARD.put = function (d, a) { d.a = a; d.g = CARD.g; d.o = CARD.o; a._cbzOn = d; list.push(d); cardB += d.size; S.bufferBytes += d.size; S.bufferPeak = Math.max(S.bufferPeak, cardB); };
     CARD.take = function (d, a) { cardB -= d.size; if (a._cbzOn === d) a._cbzOn = null; d.a = d.g = d.o = null; };
   }
   // may it go: it stands nowhere any more (10 s), it is hidden or waits on a shelf (15 s), or, when memory is short, it is behind you (30 s)

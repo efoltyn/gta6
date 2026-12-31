@@ -1510,11 +1510,26 @@
     seen.forEach(function (m) { m.boundingSphere = m.boundingBox = null; });
     return moved;
   };
+  // These temporary planes used to allocate 720 bytes per piece for every
+  // house built. Lease the work arrays exclusively across yields. Retain at
+  // most one normal-sized set, never the high-water mark of a whole city.
+  let planeScratch = null;
+  function planes(n) {
+    const cached = planeScratch;
+    if (cached && cached.cap >= n) {
+      planeScratch = null;
+      cached.faces.fill(0, 0, n * 84);
+      return cached;
+    }
+    const cap = n > 2048 ? n : Math.max(32, 2 ** Math.ceil(Math.log2(n)));
+    return { cap, faces: new Float64Array(cap * 84), keys: new Float64Array(cap * 6) };
+  }
   FO.apartSteps = function* (parts, room, tired) {
     tired = tired || NEVER;
     const N = parts.length / 5, TURN = [], looks = new Map(), paints = new Map(), PAINT = new Int32Array(N).fill(-1), MOST = room ? GAP_PANEL : GAP_WIDE, REACH = MOST * 2, FAR = MOST * 2.1;
     // every flat side of every piece: part, side (axis * 2 + 1 for its far end), turn, place, the rectangle, how thick the piece is behind it
-    let F = new Float64Array(Math.max(16, N) * 84), key = new Float64Array(Math.max(16, N) * 6), M = 0, W = 0; const UP = [1, 0], zero = [], b = new Float64Array(6), r = new Float64Array(24), SLOTS = 1048576;
+    const scratch = planes(N), F = scratch.faces, key = scratch.keys;
+    let M = 0, W = 0; const UP = [1, 0], zero = [], b = new Float64Array(6), r = new Float64Array(24), SLOTS = 1048576;
     /* A level face of a piece that is turned lies in one plane with those of pieces turned another way: they are filed together,
        by their boxes square to the world, their own rectangles (in the frame they are turned to) kept behind. */
     const square = function (A) {
@@ -1706,6 +1721,7 @@
       if (tired()) { yield 0; tired(true); }
       K = key.subarray(0, W).sort(); yield* sweep();
     }
+    if (scratch.cap <= 2048 && (!planeScratch || planeScratch.cap < scratch.cap)) planeScratch = scratch;
     return moved;
   };
 
