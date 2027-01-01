@@ -5821,12 +5821,12 @@
     put("flat", 0.006, 0.07, c - w / 2, c - w / 2 + f, y0 + f, y1 - f, GILT);
     put("flat", 0.006, 0.07, c + w / 2 - f, c + w / 2, y0 + f, y1 - f, GILT);
     put("flat", 0.07, 0.082, c - w / 2 + 0.02, c + w / 2 - 0.02, y1 - 0.04, y1 - 0.02, 0xe0c27a);   // the lip catches light
-    // the canvas: a picture somebody painted (city/venue_museum.js), a face in a standing frame, a view in a lying one
-    const CP = CBZ.cityPictures, id = CP && CP.id(), iw = w - 2 * f, ih = y1 - y0 - 2 * f;
-    put(id ? "flat" : "oil", 0.006, 0.05, c - w / 2 + f, c + w / 2 - f, y0 + f, y1 - f, id ? 0x2a211a : finLift(canvas != null ? canvas : 0x4a3f36, 0.55));
-    if (id) {
-      const q = axis === "d" ? F.P(face + s * 0.05, c) : F.P(c, face + s * 0.05), L = ih > iw * 0.95 ? CP.faces : CP.views, k = (F.k | 0) * 2 + (F.hung = (F.hung || 0) + 1);
-      F.decals.push({ id: id, wall: true, x: q.x, y: F.Y + (y0 + y1) / 2, z: q.z, w: iw, h: ih, nx: s * (axis === "d" ? F.nx : F.tx), nz: s * (axis === "d" ? F.nz : F.tz), uv: CP.uv(L[k % L.length], iw, ih) });
+    // the canvas: a picture somebody painted (CBZ.cityPictures, city/gov_rooms.js), a face in a standing frame, a view in a lying one
+    const CP = CBZ.cityPictures, iw = w - 2 * f, ih = y1 - y0 - 2 * f;
+    put(CP ? "flat" : "oil", 0.006, 0.05, c - w / 2 + f, c + w / 2 - f, y0 + f, y1 - f, CP ? 0x2a211a : finLift(canvas != null ? canvas : 0x4a3f36, 0.55));
+    if (CP) {
+      const q = axis === "d" ? F.P(face + s * 0.05, c) : F.P(c, face + s * 0.05), k = (F.k | 0) * 2 + (F.hung = (F.hung || 0) + 1);
+      F.decals.push({ id: CP.id, wall: true, x: q.x, y: F.Y + (y0 + y1) / 2, z: q.z, w: iw, h: ih, nx: s * (axis === "d" ? F.nx : F.tx), nz: s * (axis === "d" ? F.nz : F.tz), uv: CP.hang(k, iw, ih) });
     }
     if (!noLight) {
       put("flat", 0.006, 0.12, c - 0.03, c + 0.03, y1 + 0.06, y1 + 0.09, 0xb99347);     // the arm, into the hood
@@ -6252,7 +6252,7 @@
     const OPT = FIN_KINDS.map(function (k) {
       return k === "glow" ? { glow: true, free: true } : k === "glass" ? { glass: true, free: true } : k === "flat" ? { free: true } : { mat: k, free: true };
     });
-    const plan = function (B, f) {
+    const plan = function* (B, f) {
       const info = (f && f.info) || B.info || {};
       const rooms = info.rooms || [], lights = info.lights || [];
       for (let i = 0; i < rooms.length; i++) {
@@ -6315,6 +6315,7 @@
       };
       if (info.fin) lay(info.fin, null, null, true);
       const dec = info.decals || [];
+      if (dec.some(function (q) { return q.wall; }) && CBZ.cityPictures) yield* CBZ.cityPictures.ready();      // (painted now, if no room before this one had a picture in it)
       for (let i = 0; i < dec.length; i++) { const q = dec[i]; if (q.wall) { if (B.decalWall) B.decalWall(q.id, q.x, q.y, q.z, q.w, q.h, q.nx, q.nz, 0.6, q.uv); } else if (B.decal) B.decal(q.id, q.x, q.z, q.w, q.d, q.y, q.yaw); }
       // what other files built into this storey (the grand stair, the Situation Room)
       const sets = finSetsOf(B.b);
@@ -8456,7 +8457,7 @@
   function cvFitStart(r, h, o) {
     const R = CBZ.interiorShellRect ? CBZ.interiorShellRect(h.b) : null;
     const q = R || { x0: r.x0 - 0.4, x1: r.x1 + 0.4, z0: r.z0 - 0.4, z1: r.z1 + 0.4 };
-    CV_FIT = Object.assign({ rooms: [{ x0: q.x0, z0: q.z0, x1: q.x1, z1: q.z1, tint: 0xf3efe6 }], lights: [], floors: [], rugs: [], looks: [], runs: [], wears: [], rings: [], stars: [], columns: [], cases: [], furn: [],
+    CV_FIT = Object.assign({ rooms: [{ x0: q.x0, z0: q.z0, x1: q.x1, z1: q.z1, tint: 0xf3efe6 }], lights: [], floors: [], rugs: [], looks: [], runs: [], wears: [], rings: [], stars: [], columns: [], cases: [], pics: [], furn: [],
       h: h, glow: new Map(), doors: [] }, o || {});
     armCivicFit();
   }
@@ -8658,14 +8659,12 @@
     // a painting on a wall at depth `d` (face -1: on its front face) or, with
     // `lat`, on a wall at lateral `l` (face: which side it faces)
     F.art = function (d, l, face, w, hgt, ly, hex, lat) {
-      const k = hex || CV.panel;
       const c0 = A.at(d, l);
       if (cvGlazed(h, c0.x, c0.z, w / 2, y + ly - hgt / 2, y + ly + hgt / 2)) return false;
       if (!cvDoorClear(c0.x, c0.z, w / 2 + 0.3)) return false;
-      // a moulded frame, a canvas with a portrait or a landscape on it, a
-      // picture light (city/gov_rooms.js; it was a flat coloured rectangle)
-      const G = gov();
-      if (G) G.painting(civKit(), F, d, l, face, w, hgt, ly, k, !!lat);
+      // a gilt frame, a portrait or a view in it (CBZ.cityPictures), a picture light: the storey's book hangs it with the walls' finish
+      // (each was drawn in boxes from the start: shoulders and an empty oval)
+      if (CV_FIT.pics) CV_FIT.pics.push({ x: c0.x, y: y + ly, z: c0.z, nx: face * (lat ? A.tx : A.nx), nz: face * (lat ? A.tz : A.nz), w: w, h: hgt });
     };
     // a floor standard: city/flags.js's staff flag
     F.flag = function (d, l, hex) {
@@ -9985,7 +9984,7 @@
      furniture is its program's own; the floor, the walls, the ceiling and the lamps are the fit-out's, by the same book. */
   function bookRoom(A, d0, d1, k, wall) {
     if (!CV_FIT || CV_FIT.h !== A.h) return;
-    const p = A.at(d0, -50), q = A.at(d1, 50), S = CV_FIT.rooms[0], x0 = Math.max(S.x0, Math.min(p.x, q.x)), x1 = Math.min(S.x1, Math.max(p.x, q.x)), z0 = Math.max(S.z0, Math.min(p.z, q.z)), z1 = Math.min(S.z1, Math.max(p.z, q.z));
+    const p = A.at(d0, -50), q = A.at(d1, 50), S = CV_FIT.rooms[0] || A.r, x0 = Math.max(S.x0, Math.min(p.x, q.x)), x1 = Math.min(S.x1, Math.max(p.x, q.x)), z0 = Math.max(S.z0, Math.min(p.z, q.z)), z1 = Math.min(S.z1, Math.max(p.z, q.z));
     CV_FIT.floors.push({ x0: x0, x1: x1, z0: z0, z1: z1, k: k }); CV_FIT.looks.push({ x0: x0, x1: x1, z0: z0, z1: z1, k: wall });
   }
   function bookRug(A, d, l, deep, across, field, border) {

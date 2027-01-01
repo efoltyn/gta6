@@ -1920,7 +1920,8 @@
         bk.pos.push(x + nx * 0.004 - tx * lu, y + lv, z + nz * 0.004 - tz * lu);
         bk.nor.push(nx, 0, nz);
         bk.col.push(c[0], c[1], c[2]);
-        bk.uv.push(uvr ? uvr[0] + (uvr[2] - uvr[0]) * i / nu : i / nu, uvr ? uvr[1] + (uvr[3] - uvr[1]) * j / nv : j / nv);
+        const a = uvr && uvr[4] ? j / nv : i / nu, b = uvr && uvr[4] ? 1 - i / nu : j / nv;      // (uvr[4]: its picture lies on its side in the sheet, its left edge up)
+        bk.uv.push(uvr ? uvr[0] + (uvr[2] - uvr[0]) * a : a, uvr ? uvr[1] + (uvr[3] - uvr[1]) * b : b);
       }
       for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
         const a = base + j * (nu + 1) + i, b2 = a + 1, c2 = a + nu + 1, d2 = c2 + 1;

@@ -4,7 +4,7 @@
    The civic programs (city/interior_programs.js: the Capitol, its two
    chambers, City Hall, the Governor's house) planned their floors but
    furnished them out of boxes: a chandelier was a gold plate with a white
-   box under it, a painting a flat coloured rectangle, the public sat on
+   box under it, the public sat on
    park benches indoors, the Senate's seal was a pink square, a member's
    desk a brown block with a lid, a bust three cubes, a metal detector two
    posts and a lintel. And two plans could not exist: half of each chamber
@@ -12,7 +12,8 @@
    Governor's house was four 250 m2 rooms with no kitchen and no bathroom.
 
    This file is what those programs draw now:
-     PIECES   chandelier, hall bench, painting, bust, torchere, rope
+     PICTURES five sitters and three views on one sheet (CBZ.cityPictures)
+     PIECES   chandelier, hall bench, bust, torchere, rope
               barrier, the screening line (walk-through detectors and an
               X-ray belt), the seal, a member's desk and chair, a lectern,
               the rostrum, kitchen and bathroom fittings.
@@ -340,51 +341,247 @@
     return { w: L, d: 0.56, h: 0.98, top: F.y + 0.45, seats: seats, beds: [], parts: [] };
   }
 
-  /* A PAINTING: a moulded gilt frame (an outer and an inner step, mitred at
-     the corners by overlap), the canvas set back in it, and something ON the
-     canvas: a portrait (a figure against a dark ground) or a landscape (sky,
-     hills, a foreground). `face` is the way it looks off its wall, as the
-     kit's F.art; `tint` picks the ground. A brass picture light over it. */
-  function painting(K, F, d, l, face, w, hgt, ly, tint, lat) {
-    // the picture's own frame: a across the wall, f out of the wall
-    const yaw = lat ? F.faceL(face) : (face < 0 ? F.faceIn : F.faceOut);
-    const P = lat ? penAt(F, d, l, yaw, 0) : penAt(F, d, l, yaw, 0);
-    const y0 = ly - hgt / 2, fw = 0.09;
-    for (const sy of [0, 1]) {
-      P.box(C.gilt, 0, y0 + sy * (hgt - fw), 0.03, w, fw, 0.06);
-      P.box(C.giltD, 0, y0 + fw + sy * (hgt - 2 * fw - 0.025), 0.022, w - 2 * fw, 0.025, 0.044);
+  /* THE PICTURES THAT HANG IN THE SEATS OF GOVERNMENT, on one small sheet: five sitters and three views. A sitter is not a shape in
+     a colour: his head is a surface (skull, brow, sockets, nose, lips, chin) lit by one window from the left and painted in flesh,
+     hair and whiskers over it, his coat and linen round his neck; a view has its own light and weather. The sheet is painted the
+     first time a storey with a picture on it is fitted out, a picture at a time (sheet() yields between them), and there is one. */
+  const PIC = { w: 192, h: 256, cols: 4, rows: 2, faces: [0, 1, 2, 3, 4], views: [5, 6, 7] };
+  const clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; }, step01 = function (a, b, v) { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, bell = function (x, y, sx, sy) { const a = x / sx, b = y / sy, q = a * a + b * b; return q > 9 ? 0 : Math.exp(-q * 0.5); };
+  const grain = function (x, y) { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const noise = function (x, y) { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return (grain(i, j) * (1 - a) + grain(i + 1, j) * a) * (1 - b) + (grain(i, j + 1) * (1 - a) + grain(i + 1, j + 1) * a) * b; };
+  const cloud = function (x, y) { return noise(x, y) * 0.5 + noise(x * 2.1 + 7, y * 2.1 + 3) * 0.27 + noise(x * 4.3 + 1, y * 4.3 + 9) * 0.15 + noise(x * 8.9, y * 8.9) * 0.08; };
+  const lin3 = function (h) { return [16, 8, 0].map(function (s) { return Math.pow(((h >> s) & 255) / 255, 2.2); }); };
+  const SITTERS = [
+    { skin: 0xd9a98a, hair: 0xcfc8bc, hairline: 0.074, recede: 0.02, whisk: 1, age: 1, turn: 0.30, ground: ["#4a3a28", "#17110c"], coat: "#1b1a1d", dress: "stock", bob: 0, brow: 0xb8ae9e, iris: 0x566068, broad: 1.03 },
+    { skin: 0x7c4f36, hair: 0x1c1816, hairline: 0.060, recede: 0.008, age: 0.5, turn: 0.24, ground: ["#55606a", "#1a1f26"], coat: "#1f2a40", dress: "tie", tie: "#7a2430", brow: 0x1a1412, iris: 0x2a180e, full: 1, broad: 1.01 },
+    { skin: 0xe4b799, hair: 0x6a3a20, hairline: 0.057, recede: 0, woman: 1, turn: 0.32, ground: ["#5a5138", "#1c1a12"], coat: "#23402f", dress: "gown", brow: 0x5a3420, iris: 0x566050, updo: 1 },
+    { skin: 0xcf9a78, hair: 0x33241a, hairline: 0.062, recede: 0.012, beard: 1, age: 0.6, turn: 0.28, ground: ["#3c4434", "#12140f"], coat: "#33261c", dress: "bow", brow: 0x2c1e15, iris: 0x3c2a1a, broad: 0.97 },
+    { skin: 0xbd8a66, hair: 0x181315, hairline: 0.056, recede: 0, woman: 1, turn: 0.22, ground: ["#5d5348", "#201a16"], coat: "#33363e", dress: "blazer", brow: 0x1d1614, iris: 0x2c1a10, bob: 1 },
+  ];
+  /* THE HEAD AND NECK OF ONE OF THEM into an ImageData of W x H, clear round them. In metres about the point between his eyes, y up.
+     First the face as a height over the picture (Z), then every pixel: neck, face, ear, hair, each lit by its own lie, the hair
+     laid over the skin as far as it covers it. He sits turned T to the window and looks at you. */
+  function* headOf(im, W, H, S) {
+    const D = im.data, m = H / 0.52, px = 1 / m, X0 = W * 0.515, Y0 = H * 0.415, T = S.turn, WO = S.woman ? 1 : 0, age = S.age || 0, a = (WO ? 0.0715 : 0.077) * (S.broad || 1), up = 0.116, dn = WO ? 0.113 : 0.120, Z = new Float32Array(W * H);
+    const skin = lin3(S.skin), hairC = lin3(S.hair), browC = lin3(S.brow), iris = lin3(S.iris), big = S.updo ? 0.012 : S.bob ? 0.017 : 0.006, high = S.updo ? 0.030 : S.bob ? 0.016 : S.full ? 0.010 : 0.013;
+    const dome = function (t, p, q) { return t >= 1 ? 0 : t <= 0 ? 1 : Math.pow(1 - Math.pow(t, p), q); };
+    const wide = function (y) { return a * (y > 0.03 ? dome((y - 0.03) / (up - 0.03), 2.25, 0.47) : dome((0.03 - y) / (dn + 0.03), WO ? 2.7 : 3.3, WO ? 0.60 : 0.56)); };
+    const hairW = function (y) { return y > 0.03 ? (a + big) * dome((y - 0.03) / (up + high - 0.03), 2.25, 0.47) : S.bob ? a + big + 0.006 * step01(0.02, -0.09, y) - 0.012 * step01(-0.10, -0.135, y) : y > 0 ? a + big : wide(y) + big * step01(-0.055, 0, y); };
+    const beardW = function (y) { return (a + 0.002) * dome((-y - 0.02) / 0.128, 2.5, 0.60); };
+    for (let j = 0; j < H; j++) {
+      const y = (Y0 - j - 0.5) * px, w = wide(y); if (w <= 0) continue; if (j % 24 === 23) yield;
+      for (let k = 0, i = j * W; k < W; k++, i++) {
+        const x = (k + 0.5 - X0) * px; if (Math.abs(x) >= w) continue;
+        const s = x / w, az = Math.asin(s) + T, X = a * Math.sin(az), A = Math.abs(X); let h = 0.088 * Math.sqrt(w / a) * Math.sqrt(1 - s * s);
+        if (Math.cos(az) > 0) {
+          const nh = y < 0.016 && y > -0.058 ? step01(0.016, -0.040, y) * (1 - step01(-0.0465, -0.0545, y)) : 0, nX = X + T * 0.016 * nh, nr = 0.0055 + 0.0062 * step01(0.005, -0.044, y);
+          h += (WO ? 0.0180 : 0.0215) * nh * Math.exp(-0.5 * (nX / nr) * (nX / nr)) + 0.003 * bell(nX, y - 0.006, 0.006, 0.012) + (S.full ? 0.0074 : 0.0056) * bell(Math.abs(nX) - 0.0132, y + 0.0440, 0.0046, 0.0050);      // the nose, its bridge, its wings
+          h += (WO ? 0.0020 : 0.0046) * bell(A - 0.03, y - 0.0200, 0.018, 0.0062) - 0.0094 * bell(A - 0.0320, y - 0.003, 0.0155, 0.0098) + 0.0054 * bell(A - 0.0320, y, 0.0118, 0.0070);      // the brow, the socket, the ball in it
+          h += 0.0060 * bell(A - 0.047, y + 0.022, 0.017, 0.014) - (0.0012 + 0.0026 * age) * bell(A - 0.0285 - (-0.05 - y) * 0.28, y + 0.056, 0.0044, 0.016) - (WO ? 0.0026 : 0.0042) * bell(A - 0.052, y + 0.062, 0.014, 0.02);      // the cheekbone, the fold by the mouth, the hollow
+          h += 0.0042 * bell(X, y + 0.0660 - (A < 0.012 ? 0.0015 * Math.cos(X * 260) : 0), 0.016, 0.0042) + 0.0052 * bell(X, y + 0.0768, 0.014, 0.0048) - 0.0042 * bell(X, y + 0.0708, 0.021, 0.0016) - 0.0034 * bell(X, y + 0.0876, 0.017, 0.0042) + 0.0064 * bell(X, y + 0.1035, 0.015, 0.0105) - 0.0016 * bell(X, y + 0.058, 0.0035, 0.006);      // the lips, the chin
+          if (age && y > 0.03 && A < 0.045) h -= age * 0.0010 * (bell(0, y - 0.041, 1, 0.0016) + bell(0, y - 0.051 - 20 * X * X * 0.05, 1, 0.0016)); h += age * 0.0017 * bell(A - 0.031, y + 0.0135, 0.012, 0.0022);      // what the years drew
+        }
+        Z[i] = h;
+      }
     }
-    for (const sx of [-1, 1]) {
-      P.box(C.gilt, sx * (w - fw) / 2, y0 + fw, 0.03, fw, hgt - 2 * fw, 0.06);
-      P.box(C.giltD, sx * (w / 2 - fw - 0.0125), y0 + fw, 0.022, 0.025, hgt - 2 * fw, 0.044);
+    yield;
+    const light = function (nx, ny, nz) { return clamp((nx * -0.56 + ny * 0.52 + nz * 0.645 + 0.10) / 1.10, 0, 1); }, out = [0, 0, 0], lay = function (c, r, g, b) { out[0] += (r - out[0]) * c; out[1] += (g - out[1]) * c; out[2] += (b - out[2]) * c; }, LID = 0.0147;
+    for (let j = 0; j < H; j++) {
+      if (j % 16 === 15) yield; const y = (Y0 - j - 0.5) * px, w = wide(y), hw = hairW(y), bw = S.beard && y < 0.01 ? beardW(y) : 0;
+      for (let k = 0, i = j * W; k < W; k++, i++) {
+        const x = (k + 0.5 - X0) * px, o = i * 4, tone = 0.94 + 0.12 * noise(k * 0.5 * 192 / W + 31, j * 0.33 * 192 / W); let al = 0; D[o + 3] = 0; if (Math.abs(x) > 0.13) continue;
+        const flesh = function (c, r, g, b, d, sh, shine, nx, ny, nz) {      // flesh in the light of the window, and the little that comes back off the room
+          const hz = Math.max(0, (nx * -0.56 + ny * 0.52 + nz * 1.645) * 0.5505), sp = Math.pow(hz, 24) * shine * sh, K = d * sh, am = 0.155 * (0.5 + 0.5 * sh) + 0.075 * step01(0.55, 0.95, nx) * sh;
+          lay(c, r * (K * 1.07 + am * 1.10) * tone + sp, g * (K * 0.97 + am * 0.92) * tone + sp * 0.92, b * (K * 0.84 + am * 0.90) * tone + sp * 0.78);
+        };
+        // the neck
+        const nw = S.dress === "gown" ? 0.043 + 0.085 * step01(-0.150, -0.235, y) : (WO ? 0.044 : 0.056) + 0.02 * step01(-0.13, -0.19, y), xn = x + 0.004;
+        if (y < -0.04 && y > (S.dress === "gown" ? -0.27 : -0.205) && Math.abs(xn) < nw + px) {
+          const s = clamp(xn / nw, -0.99, 0.99), q = s * (S.dress === "gown" ? 1 - 0.6 * step01(-0.15, -0.21, y) : 1), nz = Math.sqrt(1 - q * q), sh = (0.34 + 0.60 * step01(-0.128, -0.178, y + 0.05 * (x + 0.02))) * (1 - 0.16 * bell(xn - 0.016 - (y + 0.15) * 0.35, 0, 0.005, 1)) * (1 - 0.20 * bell(Math.abs(xn) - 0.030, y + 0.183 + Math.abs(xn) * 0.1, 0.022, 0.0032));
+          al = clamp((nw - Math.abs(xn)) * m + 0.5, 0, 1); flesh(1, skin[0], skin[1], skin[2], light(q, -0.1, nz), sh, 0.02, q, 0, nz);
+        }
+        const inFace = w > 0 && Math.abs(x) < w + px ? clamp((w - Math.abs(x)) * m + 0.5, 0, 1) : 0, s1 = w > 0 ? clamp(x / w, -0.999, 0.999) : 0, az = Math.asin(s1) + T, X = a * Math.sin(az), A = Math.abs(X);
+        // his hair, as the eye sees it from here: in front of the face as far as `cover`, behind the face round it
+        const sH = hw > 0 ? clamp(x / hw, -0.999, 0.999) : 0, hairLit = function (c, flow, nx, ny, sheen) {
+          const nz = Math.sqrt(Math.max(0.04, 1 - nx * nx - ny * ny)), d = light(nx, ny, nz), st = noise(flow, (S.full && sheen ? x * 90 : y * 34) + 5) * 0.6 + noise(flow * 2.3 + 9, y * 50) * 0.4, q = 0.48 + 0.95 * st, lk = 0.17 + 1.02 * d, b = Math.exp(-0.5 * Math.pow((ny * 0.72 - nx * 0.5 - 0.50) / 0.17, 2)) * sheen * (0.25 + st);
+          lay(c, hairC[0] * q * lk * 1.05 + b * (hairC[0] * 0.5 + 0.030), hairC[1] * q * lk * 0.98 + b * (hairC[1] * 0.5 + 0.028), hairC[2] * q * lk * 0.90 + b * (hairC[2] * 0.5 + 0.025));
+        }, azH = Math.asin(sH) + T, combed = S.bob ? azH * 52 + y * 30 : S.updo ? y * 380 - Math.abs(azH - 0.1) * 60 : S.full ? x * 560 + noise(y * 500, x * 500) * 6 : (azH > -0.18 ? 1 : -1) * (azH * 26 - y * 210), ht = y > 0.03 ? (y - 0.03) / (up + high - 0.03) : 0;
+        const hairOut = hw > 0 && Math.abs(x) < hw + px && (S.bob ? y > -0.128 - 0.006 * Math.cos(x * 40) : y > (S.whisk ? -0.066 : -0.035)) ? clamp((hw - Math.abs(x)) * m * 0.6 + 0.35, 0, 1) * (S.bob ? Math.max(step01(-0.078, -0.052, y), step01(0.048, 0.056, Math.abs(x) + 0.07 * (-0.07 - y) - 0.02 * (-0.07 - y) * 6)) : S.whisk ? step01(-0.066, -0.05, y) : step01(-0.035, -0.008, y)) : 0;
+        if (S.updo) { const ux = (x - 0.006) / 0.040, uy = (y - 0.132) / 0.027, ur = ux * ux + uy * uy; if (ur < 1) { const c = clamp((1 - ur) * 6, 0, 1); if (c > al) al = c; hairLit(c, Math.atan2(uy, ux) * 9 + ur * 26, ux * 0.9, uy * 0.85, 0.9); } }      // her hair put up
+        if (hairOut > 0) { if (hairOut > al) al = hairOut; hairLit(hairOut, combed, sH, ht * 0.9, S.full ? 0.35 : 1); }
+        // how far it lies over the face: over the brow, down the temples
+        let cover = 0; if (inFace > 0 && hairOut > 0) {
+          const q = Math.abs(az), wisp = (WO ? 0.0012 : S.full ? 0.0022 : 0.0050) * (noise(az * 30, 3) - 0.5) + 0.002 * (noise(az * 90, y * 60) - 0.5), soft = S.full ? 0.0045 : 0.0070;
+          const hl = S.bob ? 0.088 - 0.95 * Math.abs(X + 0.022) : S.updo ? 0.0700 - 5.5 * X * X : S.hairline + S.recede * step01(0.12, 0.6, q) * (1 - step01(0.8, 1.05, q)), side = (S.bob ? 0.86 : S.updo ? 1.0 : 1.05) + wisp * 6, low = S.bob ? -0.3 : S.updo ? -0.012 : S.whisk ? -0.056 : -0.022;
+          cover = hairOut * Math.max(step01(hl + wisp - soft, hl + wisp + soft, y), step01(side - 0.10, side + 0.08, q + (S.bob ? 0.6 * y : 3.2 * Math.max(0, y - 0.015))) * step01(low - 0.008, low + 0.010, y));
+        }
+        if (inFace > 0) {
+          if (inFace > al) al = inFace;
+          const at = function (q) { return q >= 0 && q < Z.length && Z[q] > 0 ? Z[q] : Z[i]; }; let gx = (at(i + 1) - at(i - 1)) * m * 0.5, gy = (at(i - W) - at(i + W)) * m * 0.5; if (!(Z[i] > 0)) { gx = -x * 30; gy = -y * 18; }
+          const l = 1 / Math.sqrt(gx * gx + gy * gy + 1), nx = -gx * l, ny = -gy * l, nz = l, d = light(nx, ny, nz); let r = skin[0], g = skin[1], b = skin[2], sh = 1, shine = 0.055, E0 = 0, E1 = 0, E2 = 0, open = 0;
+          const rose = 0.55 * bell(A - 0.043, y + 0.032, 0.017, 0.014) + 0.45 * bell(X, y + 0.042, 0.013, 0.01); g *= 1 - 0.20 * rose; b *= 1 - 0.24 * rose;
+          sh *= 1 - 0.32 * bell(A - 0.0320, y - 0.0065, 0.014, 0.006) - 0.24 * bell(A - 0.0195, y - 0.004, 0.005, 0.008) - 0.18 * (age || 0.3) * bell(A - 0.030, y + 0.0105, 0.012, 0.0035);      // the sockets
+          sh *= 1 - 0.36 * bell(X - 0.0150, y + 0.03, 0.0055, 0.016) - 0.26 * bell(X - 0.003, y + 0.0575, 0.0095, 0.0030) - 0.20 * bell(X, y + 0.0866, 0.015, 0.0036); sh *= 1 - 0.55 * bell(Math.abs(X + T * 0.016) - 0.0070, y + 0.0518, 0.0027, 0.0014);      // what the nose and the lip throw; the nostrils
+          if (!WO && !S.beard) { const q = 0.16 * step01(-0.045, -0.07, y); r *= 1 - q; g *= 1 - q * 0.8; b *= 1 - q * 0.5; }
+          const ml = -0.0708 + 0.0014 * step01(0.008, 0.022, A) * (age > 0.8 ? -1 : 1) - 0.0008 * Math.cos(X * 300), lw = WO ? 0.0225 : 0.0235;
+          if (A < lw + 0.003 && y < -0.055 && y > -0.09) {
+            const fu = Math.sqrt(Math.max(0, 1 - (X / lw) * (X / lw))), uh = (S.full || WO ? 0.0075 : 0.0054) * fu * (1 - 0.22 * bell(X, 0, 0.0035, 1)), lh = (S.full ? 0.0098 : WO ? 0.0092 : 0.0072) * fu, q = A < lw ? (y > ml ? step01(uh + 0.0012, uh - 0.0012, y - ml) : step01(lh + 0.0014, lh - 0.0014, ml - y)) * (WO ? 0.85 : 0.6) : 0;
+            r *= 1 - 0.14 * q; g *= 1 - 0.52 * q; b *= 1 - 0.52 * q; if (y > ml) sh *= 1 - 0.24 * q; else shine += 0.10 * q; sh *= 1 - 0.70 * Math.exp(-0.5 * Math.pow((y - ml) / 0.00115, 2)) * step01(lw + 0.003, lw - 0.004, A);
+          }
+          // the eyes: the white in the lid's shadow, the iris turned to you, a spark of the window in it
+          const ex = A - 0.0320;
+          if (Math.abs(ex) < LID && Math.abs(y) < 0.02) {
+            const ew = 1 - (ex / LID) * (ex / LID), lu = 0.0064 * Math.pow(ew, 0.62) + 0.0005, ll = -0.0044 * Math.pow(ew, 0.8) + 0.0004; open = step01(-0.0007, 0.0007, lu - y) * step01(-0.0007, 0.0007, y - ll);
+            const lash = Math.exp(-0.5 * Math.pow((y - lu) / 0.00105, 2)) * step01(0, 0.25, ew + 0.12), q = 1 - 0.8 * lash;
+            if (open > 0) { const gz = X - (X < 0 ? -0.0320 : 0.0320) - 0.0020 * (T / 0.3), gy2 = y - 0.0010, gr = Math.sqrt(gz * gz + gy2 * gy2), li = step01(0.0069, 0.0058, gr), pu = 1 - 0.93 * step01(0.0032, 0.0021, gr), ls = 0.48 + 0.52 * step01(0.0002, 0.0044, lu - y), W0 = (0.27 + 0.20 * skin[0]) * ls, ir = 1.15 * ls * (1 - 0.6 * step01(0.0042, 0.0064, gr)) * (0.75 + 0.6 * step01(0, 0.004, -gy2)), sk = 0.7 * bell(gz + 0.0021, gy2 - 0.0021, 0.0009, 0.0009), e = open * q * (0.42 + 0.68 * d);
+              E0 = ((W0 * (1 - li) + iris[0] * ir * li) * pu + sk) * e; E1 = ((W0 * 0.91 * (1 - li) + iris[1] * ir * li) * pu + sk * 0.96) * e; E2 = ((W0 * 0.82 * (1 - li) + iris[2] * ir * li) * pu + sk * 0.9) * e; }
+            sh *= (1 - (WO ? 0.88 : 0.72) * lash) * (1 - 0.34 * Math.exp(-0.5 * Math.pow((y - lu - 0.0042 + age * 0.0012) / 0.0011, 2)) * ew) * (1 - 0.28 * Math.exp(-0.5 * Math.pow((y - ll) / 0.0008, 2)) * ew);
+          }
+          const bx = (A - 0.0125) / 0.037; if (bx > -0.05 && bx < 1 && y > 0.008 && y < 0.04) { const by = y - (WO ? 0.0225 : 0.0192) - 0.0052 * Math.sin(clamp(bx, 0, 1) * 2.3), bt = (WO ? 0.0019 : 0.0031) * (1 - 0.55 * clamp(bx, 0, 1)), q = Math.exp(-0.5 * (by / bt) * (by / bt)) * (0.66 + 0.34 * noise(A * 1500 + y * 700, y * 420)) * step01(-0.05, 0.10, bx) * step01(1.0, 0.8, bx) * 0.88; r += (browC[0] - r) * q; g += (browC[1] - g) * q; b += (browC[2] - b) * q; shine *= 1 - q; }
+          const u = 1 - open, c = inFace * (1 - cover); sh *= 1 - 0.30 * step01(0, 0.5, cover); flesh(c, r * u, g * u, b * u, d, sh, shine * u, nx, ny, nz); out[0] += E0 * c; out[1] += E1 * c; out[2] += E2 * c;
+        }
+        // the ear on the side he shows, its rim and its hollow
+        if (!S.bob && y < 0.03 && y > -0.045) { const ex = (x - a * 0.985) / 0.0108 - (y + 0.005) * 9, ey = (y + 0.006) / 0.0275, er = ex * ex + ey * ey; if (er < 1.2 && ex > -0.95) { const c = clamp((1 - er) * 5, 0, 1); if (c > al) al = c; const hol = bell(ex + 0.10, ey - 0.12, 0.36, 0.42); flesh(c, skin[0] * 1.02, skin[1] * 0.80, skin[2] * 0.74, 0.34 + 0.20 * ey - 0.1 * ex, (1 - 0.62 * hol) * (0.72 + 0.28 * step01(0.35, 0.8, er)), 0.01, 0.4, 0, 0.9); } }
+        if (bw > 0 && Math.abs(x) < bw + px) {
+          const s = clamp(x / bw, -0.999, 0.999), q = Math.asin(s) + T, BX = a * Math.sin(q), BA = Math.abs(BX), wisp = 0.008 * (noise(BX * 700, y * 90) - 0.5), top = -0.0475 + 0.052 * step01(0.028, 0.070, BA) - 0.012 * bell(BA - 0.034, 0, 0.011, 1) + wisp, mouth = Math.max(step01(0.35, 0.7, bell(BX, y + 0.0745, 0.0150, 0.0042)), 0.5 * bell(BX, y + 0.0860, 0.006, 0.0032)), c = clamp((bw - Math.abs(x)) * m * 0.4 + 0.3, 0, 1) * step01(top + 0.006, top - 0.006, y) * (1 - mouth);
+          if (c > 0) { if (c > al) al = c; hairLit(c, q * 42 + noise(q * 9, y * 60) * 4, s * 0.95, -0.25 + 9 * (y + 0.07) * 0.3 + 0.35 * bell(BX, y + 0.056, 0.03, 0.007), 0.5); const t = 1 - 0.45 * bell(BX, y + 0.0655, 0.02, 0.0028) * c; out[0] *= t; out[1] *= t; out[2] *= t; }
+        }
+        if (al > 0) { for (let n = 0; n < 3; n++) D[o + n] = 255 * Math.pow(clamp(out[n], 0, 1), 1 / 2.2); D[o + 3] = 255 * al; } out[0] = out[1] = out[2] = 0;
+      }
     }
-    const cw = w - 2 * fw - 0.05, chh = hgt - 2 * fw - 0.05, cy = y0 + fw + 0.025;
-    const k = (Math.round(Math.abs(F.p(d, l).x * 7.3 + F.p(d, l).z * 3.1 + ly * 5)) % 5);
-    const ground = tint != null ? shade(tint, 0.75) : 0x2c2a26;
-    P.box(ground, 0, cy, 0.012, cw, chh, 0.012);
-    if (chh >= cw * 0.95) {
-      // a portrait: coat, collar, head, a pale column of light behind
-      const coat = [0x1f2630, 0x2b1d1a, 0x1e2a22, 0x30281c, 0x241f2e][k], skin = [0xcd9f85, 0xbc8e71, 0xd6aa92, 0xac7e61, 0xc6987c][k];
-      P.box(shade(ground, 1.35), cw * 0.2, cy + chh * 0.25, 0.018, cw * 0.28, chh * 0.7, 0.012);      // (six millimetres and more from layer to layer: at two they ran into each other from across a hall)
-      P.geo(coat, gExtrude("bustsil", [[-0.5, 0], [0.5, 0], [0.42, 0.34], [0.2, 0.47], [-0.2, 0.47], [-0.42, 0.34]], 0.01), 0, cy, 0.024, cw * 0.82, chh, 1);
-      P.box(0xe8e2d4, 0, cy + chh * 0.4, 0.037, cw * 0.1, chh * 0.09, 0.006);
-      P.ball(skin, 0, cy + chh * 0.62, 0.035, cw * 0.15, chh * 0.16, 0.008, 10);
-      P.ball(shade(coat, 0.8), 0, cy + chh * 0.71, 0.028, cw * 0.16, chh * 0.09, 0.008, 10);
-    } else {
-      // a landscape: sky, far hills, near hill, water or a field, a sun
-      const sky = [0x8fa9bd, 0xb7a58a, 0x7f96a6, 0xa9b6b0, 0x93a0b4][k], land = [0x56633f, 0x6a5a3a, 0x3f5a4a, 0x5f6a48, 0x4a5540][k];
-      P.box(sky, 0, cy + chh * 0.4, 0.018, cw, chh * 0.6, 0.012);
-      P.box(shade(sky, 1.15), 0, cy + chh * 0.4, 0.024, cw, chh * 0.16, 0.012);
-      P.geo(shade(land, 1.25), gExtrude("hillA", [[-0.5, 0], [0.5, 0], [0.5, 0.18], [0.28, 0.42], [0.02, 0.2], [-0.2, 0.5], [-0.5, 0.22]], 0.01), 0, cy + chh * 0.3, 0.027, cw, chh * 0.5, 1);
-      P.geo(land, gExtrude("hillB", [[-0.5, 0], [0.5, 0], [0.5, 0.5], [0.2, 0.3], [-0.1, 0.44], [-0.5, 0.12]], 0.01), 0, cy, 0.034, cw, chh * 0.62, 1);
-      P.ball(0xf2e2b0, -cw * 0.24, cy + chh * 0.78, 0.024, chh * 0.07, chh * 0.07, 0.006, 10);
-    }
-    // the picture light: an arm off the wall, a brass hood, the lamp under it
-    P.rod(C.brass, 0, y0 + hgt + 0.02, 0.01, 0, y0 + hgt + 0.1, 0.14, 0.008, 5);
-    P.cyl(C.brass, 0, y0 + hgt + 0.07, 0.14, 0.028, 0.028, 0.001, 8);
-    P.box(C.brass, 0, y0 + hgt + 0.085, 0.14, Math.min(0.7, w * 0.45), 0.035, 0.06);
-    glow(K, P, C.lamp, 0.9, 0, y0 + hgt + 0.078, 0.14, Math.min(0.62, w * 0.4), 0.012, 0.04);
   }
+  const poly = function (c, col, P) { c.fillStyle = col; c.beginPath(); P.forEach(function (q, i) { if (!i) c.moveTo(q[0], q[1]); else if (q.length === 4) c.quadraticCurveTo(q[0], q[1], q[2], q[3]); else c.lineTo(q[0], q[1]); }); c.closePath(); c.fill(); };
+  const fade = function (c, x0, y0, x1, y1, L) { const g = c.createLinearGradient(x0, y0, x1, y1); L.forEach(function (q) { g.addColorStop(q[0], q[1]); }); return g; };
+function strokes(c, n, x0, x1, y0, y1, len, wid, cols, al, k0) { c.lineCap = "round"; for (let i = 0; i < n; i++) { const r = function (q) { return grain(i * 7 + q, k0); }, x = x0 + r(3) * (x1 - x0), y = y0 + r(4) * (y1 - y0), A = -0.7 + r(7) * 0.9, L = len * (0.4 + r(5)); c.globalAlpha = al * (0.4 + 0.6 * r(1)); c.strokeStyle = cols[(r(2) * cols.length) | 0]; c.lineWidth = wid * (0.5 + r(6)); c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(A) * L, y + Math.sin(A) * L); c.stroke(); } c.globalAlpha = 1; }
+  // one sitter in a cell 192 x 256: the ground behind him and his coat; his head and neck come next, then dressOf
+  function sitterIn(c, S, n) {
+    const g = c.createRadialGradient(128, 92, 12, 100, 120, 190); g.addColorStop(0, S.ground[0]); g.addColorStop(0.55, S.ground[0]); g.addColorStop(1, S.ground[1]); c.fillStyle = g; c.fillRect(0, 0, 192, 256); c.fillStyle = fade(c, 0, 0, 192, 0, [[0, "rgba(0,0,0,.42)"], [0.5, "rgba(0,0,0,.05)"], [1, "rgba(0,0,0,.12)"]]); c.fillRect(0, 0, 192, 256);
+    strokes(c, 190, -10, 192, 0, 262, 20, 3.4, [S.ground[0], S.ground[1], "#8a7a60"], 0.11, n * 31);
+    const X = 98, Y = 106, M = 256 / 0.52, up = S.woman ? 0.013 : 0, at = function (x, y) { return [X + x * M, Y - (y + up) * M]; }, q = function (x1, y1, x, y) { return [X + x1 * M, Y - (y1 + up) * M, X + x * M, Y - (y + up) * M]; };      // (her neck is the shorter)
+    const W = S.woman;
+    // the back of the collar and the far shoulder first, then the coat over both, lit from the left
+    const body = W ? [at(-0.045, -0.150), q(-0.075, -0.176, -0.118, -0.186), q(-0.165, -0.20, -0.178, -0.33), at(0.185, -0.33), q(0.168, -0.20, 0.128, -0.188), q(0.08, -0.178, 0.05, -0.152)] : [at(-0.058, -0.138), q(-0.085, -0.162, -0.135, -0.178), q(-0.19, -0.20, -0.20, -0.33), at(0.205, -0.33), q(0.19, -0.20, 0.145, -0.18), q(0.09, -0.164, 0.064, -0.14)];
+        poly(c, S.coat, body); c.save(); c.globalAlpha = 1;
+    poly(c, fade(c, 10, 190, 190, 215, [[0, "rgba(255,236,204,.20)"], [0.3, "rgba(255,236,204,.07)"], [0.55, "rgba(0,0,0,.18)"], [1, "rgba(0,0,0,.55)"]]), body); poly(c, fade(c, 0, 190, 0, 256, [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,.42)"]]), body); c.restore();
+    return { X: X, at: at, q: q };
+  }
+  // what lies over his neck: linen, tie, lapels; hers: the edge of a gown and pearls, or a blouse
+  function dressOf(c, S, n, F) {
+    const at = F.at, q = F.q, LN = "#e9e2d2", LS = "#a79f90", fold = function (P, w, al, col) { c.strokeStyle = col || "rgba(0,0,0," + al + ")"; c.lineWidth = w; c.lineCap = "round"; c.beginPath(); c.moveTo(P[0][0], P[0][1]); for (let i = 1; i < P.length; i++) { if (P[i].length === 4) c.quadraticCurveTo(P[i][0], P[i][1], P[i][2], P[i][3]); else c.lineTo(P[i][0], P[i][1]); } c.stroke(); };
+    const lapel = function (deep, wide, notch) {
+      for (const s of [-1, 1]) { const e = s < 0 ? 0 : 0.006, P = [at(s * 0.052 + e, -0.142), q(s * 0.07, -0.16, s * 0.088 + e, -0.178), at(s * wide + e, notch ? -0.212 : -0.226), at(s * (wide - 0.016) + e, notch ? -0.222 : -0.235), at(s * (wide + 0.004) + e, notch ? -0.236 : -0.245), at(e + s * 0.004, deep), at(s * 0.03 + e, -0.186)];
+        poly(c, S.coat, P); poly(c, s < 0 ? "rgba(255,238,210,.13)" : "rgba(0,0,0,.20)", P); fold([at(s * (wide + 0.004) + e, notch ? -0.236 : -0.245), at(e + s * 0.004, deep)], 1.6, 0.5); fold([at(s * 0.052 + e, -0.142), q(s * 0.07, -0.16, s * 0.088 + e, -0.178), at(s * wide + e, -0.212)], 1.1, 0.4); if (s < 0) fold([at(-wide + 0.002, -0.240), at(-0.003, deep + 0.004)], 0.8, 0, "rgba(255,240,214,.22)"); }
+    };
+    if (S.dress === "stock" || S.dress === "bow" || S.dress === "tie") {
+      const shirt = [at(-0.05, -0.142), at(-0.034, -0.20), at(-0.012, -0.30), at(0.02, -0.30), at(0.044, -0.20), at(0.056, -0.144), q(0.004, -0.19, -0.05, -0.142)]; poly(c, fade(c, F.X - 26, 0, F.X + 30, 0, [[0, LN], [0.5, "#cfc7b6"], [1, "#7d766a"]]), shirt);
+      if (S.dress === "stock") { const P = [at(-0.052, -0.118), q(0, -0.150, 0.058, -0.120), at(0.056, -0.158), q(0.004, -0.186, -0.049, -0.156)]; poly(c, fade(c, F.X - 26, 0, F.X + 30, 0, [[0, "#f2ecdd"], [0.45, "#d8d0bf"], [1, "#847c6f"]]), P); for (const t of [-0.131, -0.143]) fold([at(-0.05, t), q(0, t - 0.03, 0.055, t - 0.002)], 1, 0.22);
+        for (const s of [-1, 1]) poly(c, s < 0 ? LN : "#b9b1a1", [at(0.003, -0.168), q(s * 0.03, -0.158, s * 0.036 + 0.003, -0.172), q(s * 0.03, -0.196, 0.003 + s * 0.002, -0.180)]); poly(c, "#ddd5c4", [at(-0.006, -0.176), at(0.012, -0.176), at(0.022, -0.232), at(-0.012, -0.236)]); fold([at(0.004, -0.18), at(0.006, -0.23)], 1, 0.3); lapel(-0.30, 0.092, false); }
+      else { for (const s of [-1, 1]) { const P = [at(0.004, -0.166), at(s * 0.05 + 0.003, -0.128), at(s * 0.058 + 0.003, -0.152), at(s * 0.03 + 0.003, -0.192)]; poly(c, s < 0 ? "#f1ecdf" : "#a8a193", P); fold([P[3], P[0]], 0.9, 0.35); }
+        if (S.dress === "tie") { poly(c, S.tie, [at(-0.009, -0.166), at(0.017, -0.166), at(0.012, -0.184), at(-0.004, -0.184)]); poly(c, S.tie, [at(-0.004, -0.184), at(0.012, -0.184), at(0.022, -0.30), at(-0.014, -0.30)]); poly(c, "rgba(0,0,0,.34)", [at(0.005, -0.166), at(0.017, -0.166), at(0.012, -0.184), at(0.022, -0.30), at(0.006, -0.30)]); fold([at(-0.006, -0.185), at(0.013, -0.185)], 1.2, 0.5); for (let i = 0; i < 6; i++) fold([at(-0.011, -0.20 - i * 0.018), at(0.016, -0.192 - i * 0.018)], 1.1, 0, "rgba(232,214,190,.30)"); lapel(-0.30, 0.088, true); }
+        else { for (const s of [-1, 1]) { const P = [at(0.004, -0.172), q(s * 0.026 + 0.004, -0.152, s * 0.048 + 0.004, -0.158), at(s * 0.048 + 0.004, -0.190), q(s * 0.024 + 0.004, -0.194, 0.004, -0.178)]; poly(c, s < 0 ? "#2a2022" : "#141012", P); fold([at(s * 0.012 + 0.004, -0.173), at(s * 0.034 + 0.004, -0.170)], 0.9, 0, "rgba(255,240,220,.20)"); } poly(c, "#1c1517", [at(-0.004, -0.166), at(0.012, -0.166), at(0.011, -0.185), at(-0.003, -0.185)]); lapel(-0.30, 0.090, false); }
+      }
+    } else if (S.dress === "gown") {
+      // bare to the collarbones, the lace along the edge, a string of pearls
+      const G = [at(-0.185, -0.34), q(-0.17, -0.205, -0.125, -0.190), at(-0.100, -0.186), q(-0.06, -0.275, 0.004, -0.262), q(0.07, -0.272, 0.108, -0.186), at(0.135, -0.192), q(0.175, -0.205, 0.19, -0.34)]; poly(c, S.coat, G); poly(c, fade(c, 10, 190, 190, 215, [[0, "rgba(255,236,204,.20)"], [0.3, "rgba(255,236,204,.07)"], [0.55, "rgba(0,0,0,.18)"], [1, "rgba(0,0,0,.55)"]]), G);
+      for (let i = 0; i < 30; i++) { const t = i / 29, x = -0.100 + 0.208 * t, y = -0.187 - 0.072 * Math.pow(Math.sin(t * Math.PI), 0.8), p = at(x, y); c.fillStyle = t < 0.5 ? "rgba(236,228,208,.9)" : "rgba(168,158,138,.9)"; c.beginPath(); c.ellipse(p[0], p[1], 4.2, 3.2, t * 2 - 1, 0, 7); c.fill(); c.fillStyle = "rgba(60,50,36,.35)"; c.beginPath(); c.ellipse(p[0] + 0.6, p[1] + 1.6, 1.6, 1.0, 0, 0, 7); c.fill(); }
+      for (let i = 0; i < 19; i++) { const t = i / 18, p = at(-0.047 + 0.098 * t, -0.153 - 0.030 * Math.sin(t * Math.PI)); c.fillStyle = t < 0.55 ? "#e9dfcc" : "#a2988a"; c.beginPath(); c.arc(p[0], p[1], 2.3, 0, 7); c.fill(); c.fillStyle = "rgba(255,255,250,.85)"; c.beginPath(); c.arc(p[0] - 0.8, p[1] - 0.8, 0.7, 0, 7); c.fill(); }
+      for (const P of [[at(-0.12, -0.215), q(-0.10, -0.26, -0.11, -0.32)], [at(-0.06, -0.262), q(-0.05, -0.29, -0.06, -0.33)], [at(0.05, -0.264), q(0.06, -0.29, 0.05, -0.33)], [at(0.12, -0.22), q(0.105, -0.26, 0.12, -0.32)]]) { fold(P, 5, 0.24); fold(P.map(function (p) { return p.map(function (v, i) { return i % 2 ? v : v - 4; }); }), 2.4, 0, "rgba(255,244,214,.11)"); }
+    } else {
+      poly(c, fade(c, F.X - 24, 0, F.X + 28, 0, [[0, "#ece3d0"], [0.5, "#cdc3b0"], [1, "#7f776a"]]), [at(-0.046, -0.160), q(-0.02, -0.20, 0.004, -0.212), q(0.03, -0.20, 0.052, -0.162), at(0.05, -0.215), at(0.012, -0.30), at(-0.006, -0.30), at(-0.042, -0.215)]); fold([at(0.004, -0.212), at(0.005, -0.30)], 1, 0.28); lapel(-0.30, 0.092, true);
+    }
+    strokes(c, 60, 8, 180, 200, 262, 12, 1.6, [S.coat, "#000000", "#c8b690"], 0.08, n * 53 + 7);
+  }
+  // ---- the three views, painted lying on their sides in the cells: 256 across, 192 down
+  const hexOf = function (a) { return "rgb(" + a.map(function (v) { return Math.round(clamp(v, 0, 255)); }).join(",") + ")"; };
+  const blend = function (a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; };
+  /* the air, the water, the hills and the grass of view n into an ImageData of W x H (256 x 192 times k) */
+  function* landOf(im, W, H, n) {
+    const D = im.data, q = 256 / W, hillA = function (x) { return 92 - 46 * Math.pow(Math.max(0, 1 - Math.abs(x - 176) / 92), 1.25) - 30 * Math.pow(Math.max(0, 1 - Math.abs(x - 92) / 70), 1.3) + 9 * (cloud(x * 0.06, 3) - 0.5); }, hillB = function (x) { return 104 - 26 * Math.pow(Math.max(0, 1 - Math.abs(x - 22) / 78), 1.2) - 18 * Math.pow(Math.max(0, 1 - Math.abs(x - 250) / 70), 1.2) + 7 * (cloud(x * 0.09, 17) - 0.5); };
+    for (let j = 0; j < H; j++) {
+      if (j % 12 === 11) yield; const y = (j + 0.5) * q;
+      for (let k = 0; k < W; k++) {
+        const x = (k + 0.5) * q, o = (j * W + k) * 4; let c;
+        const sky = function (hor, top, low, lit, sunx) { const t = clamp(y / hor, 0, 1), v = cloud(x * 0.018 + n * 11, y * 0.045 + n * 3), v2 = cloud(x * 0.018 + n * 11 - 0.10, y * 0.045 + n * 3 - 0.16), m = step01(0.47, 0.66, v), e = clamp((v - v2) * 5 + 0.55, 0, 1), s = blend(top, low, Math.pow(t, 1.4)), glow = Math.exp(-Math.pow((x - sunx) / 90, 2)) * t; return blend(blend(s, lit, 0.45 * glow), blend([118, 116, 122], lit, e), m * (0.88 - 0.25 * t)); };
+        if (n === 0) {                                     // behind the Capitol: a summer sky, the lawn before it
+          if (y < 128) c = sky(128, [92, 128, 168], [206, 214, 208], [250, 240, 218], 60);
+          else { const t = (y - 128) / 64, v = cloud(x * 0.05 / (0.3 + t), y * 0.3), s = step01(0.42, 0.62, cloud(x * 0.02 + 4, y * 0.09 + 2)); c = blend(blend([126, 138, 78], [70, 88, 44], t), [176, 172, 104], 0.5 * v * (1 - t)); c = blend(c, [44, 58, 34], 0.42 * s * (0.4 + t)); const w = Math.abs(x - 128) - 7 - 46 * t * t; if (w < 0) c = blend(blend([214, 202, 172], [184, 168, 134], t), [140, 124, 96], 0.5 * v); }
+        } else if (n === 1) {                              // a ship standing out to sea in the evening
+          if (y < 118) c = sky(118, [74, 94, 122], [232, 190, 132], [252, 222, 176], 66);
+          else { const t = (y - 118) / 74, s = Math.sin(y * 2.6 / (0.35 + t) + 5 * noise(x * 0.05, y * 0.2)) * 0.5 + 0.5, v = noise(x * 0.10 / (0.25 + t), y * 0.55 / (0.2 + t)), crest = step01(0.60, 0.86, v * 0.75 + s * 0.3); c = blend([108, 122, 124], [26, 46, 56], Math.pow(t, 0.7)); c = blend(c, [150, 166, 160], crest * 0.55); const g = Math.exp(-Math.pow((x - 66) / (16 + 40 * t), 2)) * step01(0.45, 0.75, v); c = blend(c, [250, 214, 150], g * 0.8 * (1 - 0.5 * t)); }
+        } else {                                           // a valley in the hills, a river, the morning
+          const a = hillA(x), b = hillB(x);
+          const air = y < a + q ? sky(100, [110, 142, 176], [236, 222, 196], [255, 244, 224], 40) : null;
+          if (y < a) c = air;
+          else if (y < b) { const e = clamp((cloud(x * 0.10, y * 0.14) - cloud(x * 0.10 - 0.16, y * 0.14 - 0.12)) * 5 + 0.5, 0, 1); c = blend([92, 104, 130], [196, 184, 172], e * (1 - 0.35 * (y - a) / 50)); if (y < 66 + 8 * cloud(x * 0.2, 1)) c = blend(c, [244, 242, 240], 0.72 * (0.35 + 0.65 * e)); c = blend(c, [214, 210, 200], 0.40 * step01(a, 108, y)); if (air) c = blend(air, c, (y - a) / q); }
+          else { const t = clamp((y - 92) / 100, 0, 1), sl = 0.10 / (0.55 + t * 1.5), e = clamp((cloud(x * sl, y * 0.13 + 8) - cloud(x * sl - 0.16, y * 0.13 + 7.80)) * 3.4 + 0.5, 0, 1); c = blend(blend([104, 118, 104], [150, 154, 112], e), blend([54, 68, 36], [156, 146, 80], e), Math.sqrt(t)); const rx = 128 + 34 * Math.sin((y - 104) * 0.060) * (0.25 + t), rw = 2 + 26 * Math.pow(clamp((y - 106) / 86, 0, 1), 1.5), d = Math.abs(x - rx) - rw; if (y > 105 && d < 3) { c = blend(c, [70, 64, 44], 0.45 * step01(3, 0.5, d)); c = blend(c, blend([224, 222, 206], [104, 130, 140], clamp(t * 1.3 - 0.1 + 0.4 * noise(x * 0.12, y * 0.9), 0, 1)), step01(0.5, -0.5, d)); } if (y < b + q) c = blend([176, 176, 168], c, clamp((y - b) / q, 0, 1)); }
+        }
+        const g = 1 + 0.07 * (noise(x * 0.9 + 3, y * 0.5) - 0.5) + 0.05 * (grain(k, j) - 0.5); D[o] = c[0] * g; D[o + 1] = c[1] * g * 0.985; D[o + 2] = c[2] * g * 0.94; D[o + 3] = 255;
+      }
+    }
+  }
+  function tree(c, x, y, r, n, warm) { c.fillStyle = "#3a2e20"; c.fillRect(x - r * 0.07, y - r * 0.5, r * 0.14, r * 0.55); for (let i = 0; i < 26; i++) { const u = grain(i, n * 13 + 1), v = grain(i, n * 13 + 2), a = u * 6.28, q = Math.sqrt(v) * r * 0.62, px = x + Math.cos(a) * q, py = y - r * 0.95 + Math.sin(a) * q * 0.8, lit = clamp(0.5 - (Math.cos(a) * 0.5 - -Math.sin(a) * -0.6) * Math.sqrt(v), 0, 1); c.fillStyle = hexOf(blend([34, 46, 26], warm ? [150, 140, 70] : [112, 128, 64], lit * (0.5 + 0.5 * grain(i, n)))); c.beginPath(); c.ellipse(px, py, r * 0.24, r * 0.17, a, 0, 7); c.fill(); } }
+  function pine(c, x, y, h) { for (let i = 0; i < 7; i++) { const t = i / 7, w = h * 0.05 + h * 0.17 * t, yy = y - h + h * 0.13 * i; poly(c, i % 2 ? "#26352a" : "#2e4030", [[x, yy], [x + w, yy + h * 0.20], [x - w, yy + h * 0.20]]); poly(c, "rgba(176,170,110,.28)", [[x, yy], [x - w * 0.15, yy + h * 0.17], [x - w, yy + h * 0.20]]); } c.fillStyle = "#2a2018"; c.fillRect(x - h * 0.015, y - h * 0.05, h * 0.03, h * 0.06); }
+  function onLand(c, n) {
+    if (n === 0) {
+      // the building itself: wings, portico, drum and dome, in stone that takes the sun from the left
+      const L = "#efe6d2", M = "#d6ccb6", S = "#9a9488", DK = "#5f6068", stone = function (x, y, w, h) { c.fillStyle = fade(c, x, 0, x + w, 0, [[0, L], [0.5, M], [1, "#b6ad9c"]]); c.fillRect(x, y, w, h); };
+      for (const s of [-1, 1]) { const x = s < 0 ? 30 : 150; stone(x, 104, 76, 26); c.fillStyle = L; c.fillRect(x - 1.5, 101.5, 79, 3); c.fillStyle = S; c.fillRect(x - 1, 104.5, 78, 1); for (let i = 0; i < 9; i++) { c.fillStyle = DK; c.fillRect(x + 4 + i * 8, 108, 3, 6); c.fillRect(x + 4 + i * 8, 118, 3, 7.5); c.fillStyle = "rgba(255,250,236,.55)"; c.fillRect(x + 7.1 + i * 8, 107, 1, 19); } }
+      stone(94, 96, 68, 34); c.fillStyle = "#6c6a6c"; c.fillRect(99, 103, 58, 27); for (let i = 0; i < 9; i++) { c.fillStyle = fade(c, 99 + i * 6.9, 0, 102.4 + i * 6.9, 0, [[0, "#f7efdc"], [0.6, M], [1, "#8d877b"]]); c.fillRect(99 + i * 6.9, 103, 3.2, 26); } c.fillStyle = L; c.fillRect(95, 99.5, 66, 4); poly(c, M, [[94, 99.5], [128, 86], [162, 99.5]]); poly(c, "#a89f8e", [[101, 98], [128, 88.4], [155, 98]]);
+      for (let i = 0; i < 6; i++) { c.fillStyle = i % 2 ? "#e9e0cb" : "#b9b09d"; c.fillRect(92 - i * 1.6, 129 + i * 1.3, 72 + i * 3.2, 1.3); }
+      stone(108, 76, 40, 12); c.fillStyle = L; c.fillRect(106, 74.4, 44, 2.4); c.fillStyle = "#77757a"; c.fillRect(110.5, 57, 35, 18); for (let i = 0; i < 10; i++) { const u = Math.sin((i / 9 - 0.5) * 2.7) / Math.sin(1.35), x = 128 + u * 17; c.fillStyle = hexOf(blend([246, 238, 220], [142, 136, 126], clamp(u * 0.6 + 0.5, 0, 1))); c.fillRect(x - 1, 57, 2, 18); } c.fillStyle = L; c.fillRect(108.5, 54.4, 39, 2.8); c.fillStyle = S; c.fillRect(109, 57.2, 38, 0.9);
+      poly(c, fade(c, 110, 0, 146, 0, [[0, "#f6eedc"], [0.35, "#e4dac5"], [0.75, "#a39c90"], [1, "#7f7a74"]]), [[110.5, 54.4], [111, 32, 128, 27.5], [145, 32, 145.5, 54.4]]); c.strokeStyle = "rgba(90,86,80,.4)"; c.lineWidth = 0.7; for (const u of [-0.72, -0.4, 0, 0.4, 0.72]) { c.beginPath(); c.moveTo(128 + u * 17.4, 54); c.quadraticCurveTo(128 + u * 15.5, 36, 128 + u * 2, 28); c.stroke(); }
+      stone(124.4, 19, 7.2, 9); c.fillStyle = DK; for (const x of [125.6, 128, 130]) c.fillRect(x - 0.5, 20.5, 1, 6.5); poly(c, M, [[123.6, 19], [128, 14, 132.4, 19]]); c.fillStyle = "#4b4f4a"; c.fillRect(127.4, 8.5, 1.3, 7);
+      for (const q of [[10, 138, 30, 1], [30, 134, 20, 2], [246, 140, 32, 3], [224, 134, 21, 4], [64, 133, 12, 5], [196, 133, 12, 6]]) { c.fillStyle = "rgba(30,38,20,.45)"; c.beginPath(); c.ellipse(q[0] + q[2] * 0.5, q[1] + 1, q[2] * 0.9, q[2] * 0.12, 0, 0, 7); c.fill(); tree(c, q[0], q[1], q[2], q[3], q[3] % 2); }
+      for (let i = 0; i < 9; i++) { const x = 84 + grain(i, 5) * 92, y = 142 + grain(i, 6) * 34, h = 3 + (y - 136) * 0.14; c.fillStyle = "rgba(20,20,14,.35)"; c.beginPath(); c.ellipse(x + h * 0.5, y, h * 0.7, h * 0.1, 0, 0, 7); c.fill(); c.fillStyle = ["#2c2a2e", "#4a2c26", "#28384a", "#5a4a34"][i % 4]; c.beginPath(); c.ellipse(x, y - h * 0.42, h * 0.16, h * 0.44, 0, 0, 7); c.fill(); c.fillStyle = "#cfa488"; c.beginPath(); c.arc(x, y - h * 0.95, h * 0.11, 0, 7); c.fill(); }
+    } else if (n === 1) {
+      // a full-rigged ship: hull, three masts, the sails filled toward us and lit through from behind
+      const sail = function (x, y, w, h, b) { poly(c, fade(c, x - w / 2, y, x + w / 2, y + h * 0.4, [[0, "#fbecc8"], [0.45, "#e2c89c"], [1, "#8d7a62"]]), [[x - w * 0.44, y], [x, y + h * 0.05, x + w * 0.44, y], [x + w * 0.56 + b, y + h * 0.55, x + w * 0.5, y + h], [x, y + h * 0.82, x - w * 0.5, y + h], [x - w * 0.47 + b, y + h * 0.5, x - w * 0.44, y]]); c.strokeStyle = "rgba(70,50,34,.55)"; c.lineWidth = 0.7; c.beginPath(); c.moveTo(x - w * 0.48, y); c.lineTo(x + w * 0.48, y); c.stroke(); };
+      c.fillStyle = "rgba(16,24,30,.55)"; c.beginPath(); c.ellipse(152, 142, 50, 5, 0, 0, 7); c.fill(); poly(c, fade(c, 104, 120, 196, 142, [[0, "#5a4230"], [0.5, "#2c2220"], [1, "#17171b"]]), [[101, 120], [112, 127, 150, 126], [180, 125, 197, 117], [195, 134, 184, 141], [150, 145, 116, 141], [106, 134, 101, 120]]); c.strokeStyle = "#cdb27e"; c.lineWidth = 1.5; c.beginPath(); c.moveTo(105, 126.5); c.quadraticCurveTo(150, 132, 194, 123.5); c.stroke(); c.fillStyle = "#120f10"; for (let i = 0; i < 9; i++) c.fillRect(114 + i * 8, 129.4 - Math.abs(i - 4) * 0.15, 2.4, 2.2);
+      c.strokeStyle = "#2c211b"; for (const q of [[122, 36, 1.7], [150, 24, 2.0], [177, 42, 1.5]]) { c.lineWidth = q[2]; c.beginPath(); c.moveTo(q[0], 126); c.lineTo(q[0] + 1, q[1]); c.stroke(); } c.lineWidth = 1.4; c.beginPath(); c.moveTo(104, 121); c.lineTo(78, 108); c.stroke();
+      for (const q of [[121, 92, 34, 24], [121, 67, 29, 24], [122, 47, 22, 19], [149, 88, 40, 28], [149, 59, 34, 28], [150, 36, 26, 22], [176, 93, 29, 23], [176, 69, 25, 23], [177, 50, 18, 18]]) sail(q[0], q[1], q[2], q[3], -3); for (const P of [[[118, 50], [80, 108], [112, 104]], [[116, 72], [90, 112], [112, 112]]]) poly(c, "rgba(240,218,176,.92)", [P[0], [P[1][0] + 8, P[1][1] - 20, P[1][0], P[1][1]], [P[2][0] - 8, P[2][1] - 2, P[2][0], P[2][1]]]);
+      c.strokeStyle = "rgba(30,24,20,.6)"; c.lineWidth = 0.5; for (const q of [[122, 38, 104, 121], [150, 26, 122, 122], [150, 26, 178, 124], [177, 44, 196, 118], [122, 38, 80, 109]]) { c.beginPath(); c.moveTo(q[0], q[1]); c.lineTo(q[2], q[3]); c.stroke(); } c.fillStyle = "#8e2f28"; poly(c, "#8e2f28", [[150, 24], [136, 21, 130, 26], [138, 27, 150, 28]]);
+      c.fillStyle = "rgba(240,244,236,.75)"; for (let i = 0; i < 22; i++) { c.beginPath(); c.ellipse(100 + grain(i, 3) * 104, 139 + grain(i, 4) * 7, 3 + grain(i, 5) * 6, 0.9, 0, 0, 7); c.fill(); } for (const q of [[28, 112, 0.28], [226, 113, 0.22]]) { c.save(); c.translate(q[0], q[1]); c.scale(q[2], q[2]); c.fillStyle = "#3a3236"; c.fillRect(-26, 14, 52, 7); for (const x of [-15, 2, 17]) poly(c, "#b59f82", [[x - 7, -28], [x + 7, -28], [x + 10, -4, x + 8, 12], [x - 8, 12]]); c.restore(); }
+    } else { for (const q of [[18, 190, 92], [40, 192, 66], [4, 186, 74], [236, 192, 84], [252, 188, 70], [214, 190, 48], [66, 176, 30], [78, 172, 24], [190, 170, 26], [58, 160, 18], [200, 158, 16], [208, 160, 20], [48, 150, 13], [94, 150, 11]]) pine(c, q[0], q[1], q[2]); for (let i = 0; i < 5; i++) { c.fillStyle = i % 2 ? "#4a3626" : "#6a523a"; c.beginPath(); c.ellipse(150 + i * 7, 158 + (i % 3) * 2, 1.7, 1.0, 0, 0, 7); c.fill(); } }
+  }
+  /* THE SHEET AND WHO ASKS FOR IT (CBZ.cityPictures): `ready()` is a generator that paints what is not painted yet, `hang` says which
+     part of it goes into a frame w by h, the k-th of its format on its storey: a face where the frame stands, a view where it lies; the
+     second time it comes the other way round, the third and fourth time from nearer, never squeezed. A view lies on its side in its cell, so its part has a fifth number (city/fitout.js
+     decalWall). A phone keeps it whole because it is looked at from two steps off (core/texfree.js, "board"). */
+  let SHEET = null;
+  function* paintSheet() {
+    if (SHEET || typeof document === "undefined" || !CBZ.fitoutDecalTex) return;
+    const k = CBZ.deviceClass === "phone" ? 1 : 1.5, W = PIC.w * k, H = PIC.h * k, page = function (w, h) { const q = document.createElement("canvas"); q.width = w; q.height = h; return q; };
+    const cv = page(PIC.cols * W, PIC.rows * H), c = cv.getContext("2d"), own = page(W, H), oc = own.getContext("2d"), wide = page(H, W), wc = wide.getContext("2d"); if (!c || !oc || !oc.createImageData) return;
+    SHEET = { cv: cv };
+    for (let n = 0; n < PIC.cols * PIC.rows; n++) {
+      c.save(); c.beginPath(); c.rect((n % PIC.cols) * W, ((n / PIC.cols) | 0) * H, W, H); c.clip(); c.translate((n % PIC.cols) * W, ((n / PIC.cols) | 0) * H); c.scale(k, k);
+      if (n < SITTERS.length) {
+        const S = SITTERS[n], F = sitterIn(c, S, n), im = oc.createImageData(W, H); yield; yield* headOf(im, W, H, S);
+        oc.putImageData(im, 0, 0); c.drawImage(own, 0, 0, PIC.w, PIC.h); dressOf(c, S, n, F);
+      } else {
+        const im = wc.createImageData(H, W), v = n - SITTERS.length; yield* landOf(im, H, W, v); wc.putImageData(im, 0, 0);
+        c.translate(PIC.w, 0); c.rotate(Math.PI / 2); c.drawImage(wide, 0, 0, PIC.h, PIC.w); onLand(c, v); strokes(c, 120, 0, PIC.h, 0, PIC.w, 7, 1.5, ["#fff0d0", "#2a2420"], 0.05, v * 17 + 3);
+      }
+      c.restore(); yield;
+    }
+    own.width = own.height = wide.width = wide.height = 1; cv._cbzRead = "board";
+    const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.anisotropy = 4; t.name = "state-pictures"; t._shared = true;
+    if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
+    CBZ.fitoutDecalTex("state-pictures", t); SHEET.tex = t;
+  }
+  CBZ.cityPictures = {
+    id: "state-pictures",
+    ready: paintSheet,
+    hang: function (k, w, h) {
+      const tall = h > w * 0.95, L = tall ? PIC.faces : PIC.views, n = L[((k % L.length) + L.length) % L.length], again = (k / L.length) | 0, turn = again & 1, near = again & 2 ? (tall ? 0.84 : 0.66) : 1, e = 1.5;
+      // what of the cell fits the frame: a face keeps the top of its picture, a view its middle
+      const cw = tall ? PIC.w : PIC.h, ch = tall ? PIC.h : PIC.w, a = w / h, sw = (Math.min(cw, ch * a) - 2 * e) * near, sh = (Math.min(ch, cw / a) - 2 * e) * near, x0 = (cw - sw) / 2, y0 = tall ? e + (ch - 2 * e - sh) * 0.2 : (ch - sh) / 2;
+      const X = (n % PIC.cols) * PIC.w, Y = ((n / PIC.cols) | 0) * PIC.h, U = PIC.cols * PIC.w, V = PIC.rows * PIC.h;
+      if (tall) { const u0 = (X + x0) / U, u1 = (X + x0 + sw) / U, v1 = 1 - (Y + y0) / V, v0 = 1 - (Y + y0 + sh) / V; return turn ? [u1, v0, u0, v1] : [u0, v0, u1, v1]; }
+      // (on its side: the picture's left is the top of the cell, its foot the cell's left)
+      const u0 = (X + PIC.w - y0 - sh) / U, u1 = (X + PIC.w - y0) / U, a0 = 1 - (Y + x0) / V, a1 = 1 - (Y + x0 + sw) / V; return turn ? [u0, a0, u1, a1, 1] : [u0, a1, u1, a0, 1];
+    },
+  };
 
   /* A BUST ON ITS PEDESTAL: a moulded marble pedestal (base, die, cap), and a
      bronze portrait bust: the socle, shoulders and chest turned and flattened
@@ -1310,7 +1507,7 @@
   CBZ.govRooms = {
     ready: true,
     flush: flush, pen: pen, penAt: penAt, prefab: prefab, place: place, placeAt: placeAt, C: C, shade: shade,
-    chandelier: chandelier, bench: bench, painting: painting, bust: bust, torchere: torchere,
+    chandelier: chandelier, bench: bench, bust: bust, torchere: torchere,
     ropeSquare: ropeSquare, screening: screening, detector: detector, xray: xray, seal: seal,
     memberDesk: memberDesk, lectern: lectern, residence: residence,
     chamberFloor: chamberFloor, roomCloak: roomCloak, roomHall: roomHall,

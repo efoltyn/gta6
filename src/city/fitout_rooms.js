@@ -1389,6 +1389,7 @@
        runs    the partitions, as B.runs       wears   boxes { m, t, x, y, z, w, h, d, yaw, f } a finish over what stands
        rounds  columns { x, z, y, h, r }, rings { x, z, r0, r1 } in the floor (with y0, y1: a beam), stars { x, z, half }
        cases   bookcases { x, z, nx, nz, w, h } by the middle of their backs       furn  pieces { n, x, z, yaw, o } of city/furniture.js
+       pics    paintings { x, y, z, nx, nz, w, h } by the middle of their backs, w by h over the frame
        ground  the floor between all of them */
   const BOARD = 0x7c4e30, BOARDD = 0x4e3220, HALLWALL = { tint: 0xe4dbc6, dado: { h: 1.1, mat: "marble", tint: 0xd2c8b6, cap: 0xb09a72 }, skirt: 0x4e463c, skirtH: 0.16, casing: 0x62432c, crown: 0xf2ecdd, crownH: 0.17 };
   const joinery = function (tint, h) { return { tint: tint, dado: { h: h || 1.0, mat: "veneer", tint: BOARD, cap: BOARDD }, skirt: 0x3c2618, skirtH: 0.15, casing: 0x5a3a24, crown: 0xf0e9d8, crownH: 0.15 }; };
@@ -1459,6 +1460,14 @@
     }
     return out;
   }
+  // the k-th painting of a storey: a gilt frame with a darker slip inside it, the picture, a brass lamp over it
+  function painting(B, p, k) {
+    const FP = CBZ.fitoutProps, FK = CBZ.forms, CP = CBZ.cityPictures, f = FP.pen(B, p.x, p.z, Math.atan2(p.nx, p.nz), { y: 0, free: true }), R = Math.min(0.11, p.w * 0.085), w = p.w - 2 * R - 0.03, h = p.h - 2 * R - 0.03, L = Math.min(0.8, p.w * 0.5), top = p.y + p.h / 2;
+    f.form(FK.panel(p.w, p.h, 0.07, { rail: R, deep: 0.04, bev: R * 0.55, open: true }), 0, p.y, 0.016, 0xc39a4c);
+    f.form(FK.panel(w + 0.034, h + 0.034, 0.026, { rail: 0.018, deep: 0.006, bev: 0.008, open: true }), 0, p.y, 0.018, 0x7d5c2a);
+    if (!B.decalWall(CP.id, p.x + p.nx * 0.028, p.y, p.z + p.nz * 0.028, w, h, p.nx, p.nz, 0.6, CP.hang(k, w, h))) f(0, p.y, 0.026, w, h, 0.008, 0x3a3026, { faces: 16 });
+    f(0, top + 0.055, 0.08, 0.02, 0.02, 0.15, 0xb8914a, { faces: 55 }); f(0, top + 0.07, 0.165, L, 0.035, 0.06, 0xb8914a); f(0, top + 0.05, 0.165, L - 0.04, 0.006, 0.042, 0xfff0cc, { glow: true, faces: 8 });
+  }
   function* storey(B, I) {
     const b = B.b, wt = b.wt != null ? b.wt : 0.4, S = { x0: -b.w / 2 + wt, x1: b.w / 2 - wt, z0: -b.d / 2 + wt, z1: b.d / 2 - wt }, low = phone();
     B.most = low ? 60000 : 130000;          // (a whole storey of a public building: thirty rooms, not one)
@@ -1506,6 +1515,7 @@
     yield;
     // the books, and what nobody has a post at
     (I.cases || []).forEach(function (c, i) { const F = { ax: 1, az: 0, nx: 0, nz: 1, x: function (u) { return u; }, z: function (u, v) { return v; }, rect: function (x0, z0, x1, z1) { return { x0: x0, z0: z0, x1: x1, z1: z1 }; }, box: function (Q, u, v, yb, du, h, dv, col, o) { return Q.box(u, yb + h / 2, v, du, h, dv, col, o); } }; B.whole(function () { bookcase(B, Piece(B, F, c.x, c.z, Math.round(c.nx), Math.round(c.nz)), c.w, c.h - 0.06, 3 + i * 7, I.cases.length > 10); }); });
+    if (I.pics && CBZ.cityPictures && CBZ.fitoutProps) { yield* CBZ.cityPictures.ready(); const n = [(B.floor.k | 0) * 2, (B.floor.k | 0) * 2]; for (const p of I.pics) painting(B, p, n[p.h > p.w * 0.95 ? 0 : 1]++); }
     for (const f of I.furn || []) { yield; B.furn(f.n, f.x, f.z, f.yaw, f.o || undefined); }
     if (FP.wheel) for (const s of stars) FP.wheel(B, s.x, s.z, s.half, B.fy, s.cols || { light: 0xe9e0cc, dark: 0x7d6a4c, ground: 0xcfc4ae, ring: 0x5f6e62, line: 0xb89a5c, corner: 0xded5c3 });
     // the ceiling, and the light on all of it: each lamp in its own room
