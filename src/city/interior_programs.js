@@ -1061,7 +1061,7 @@
       col = (Math.round(r) << 16) | (Math.round(gg) << 8) | Math.round(b);
     }
     m = new THREE.MeshLambertMaterial({ color: col, map: tex || null });
-    if (CBZ.fitoutShade) CBZ.fitoutShade(m);
+    if (CBZ.fitoutShade) CBZ.fitoutShade(m, paint ? "paint" : "veneer");
     m._shared = true;
     LEAF_MAT.set(key, m);
     return m;

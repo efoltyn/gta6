@@ -672,12 +672,12 @@
     "  vec4 b = textureGrad( m, cgTurn * uv * 0.61 + vec2( 0.37, 0.71 ), cgTurn * dx * 0.61, cgTurn * dy * 0.61 );",
     "  return mix( a, b, k ); }",
     "#ifdef CBZ_GR",
-    /* THE HEIGHT THE SIGHT IS MARCHED THROUGH: the maps' own, each as deep as that ground is (turf 30 mm, soil 14, tar 5, pavers 9, poured
-       concrete 6), read at the mip the pixel wants, and only for what is there. cgW: turf, soil, tar, pavers; cgWc: concrete. */
+    /* THE HEIGHT THE SIGHT IS MARCHED THROUGH: the maps' own, each as deep as that ground is (soil 14 mm, tar 5, pavers 9, poured
+       concrete 6; a lawn stands by itself, below), read at the mip the pixel wants, and only for what is there. cgW: turf, soil, tar, pavers; cgWc: concrete. */
     "vec4 cgW = vec4( 0.0 ); float cgWc = 0.0, cgLod = 0.0, cgSide = 0.0;",
     "float cgDown( vec2 p ) {",
     "  float h = 0.0;",
-    "  if ( cgW.x + cgW.y > 0.02 ) { vec2 u = p / 1.8; vec4 t = textureLod( uCgT1, cgSide > 0.5 ? cgTurn * u * 0.61 + vec2( 0.37, 0.71 ) : u, cgLod ); h += cgW.x * 0.030 * ( 1.0 - t.y ) + cgW.y * 0.014 * ( 1.0 - t.w ); }",
+    "  if ( cgW.y > 0.02 ) { vec2 u = p / 1.8; h += cgW.y * 0.014 * ( 1.0 - textureLod( uCgT1, cgSide > 0.5 ? cgTurn * u * 0.61 + vec2( 0.37, 0.71 ) : u, cgLod ).w ); }",
     "  if ( cgW.z > 0.02 ) { vec2 u = p / 2.4; h += cgW.z * 0.005 * ( 1.0 - textureLod( uCgT2, cgSide > 0.5 ? u : cgTurn * u * 0.61 + vec2( 0.37, 0.71 ), cgLod ).y ); }",
     "  if ( cgW.w > 0.02 ) h += cgW.w * 0.009 * ( 1.0 - textureLod( uCgT3, p / 1.6, cgLod ).w );",
     "  if ( cgWc > 0.02 ) h += cgWc * 0.006 * ( 1.0 - textureLod( uCgT3, p / 3.0, cgLod ).y );",
@@ -718,10 +718,10 @@
     "#ifdef CBZ_GR",
     "  float cgEven = 1.0;",
     // close: where the line of sight really ends, in five steps and the crossing between the last two
-    "  if ( grNear > 0.0 ) {",
+    "  if ( grNear > 0.0 && cgSp.r < 0.98 ) {",
     "    cgW = cgSp; cgWc = max( 0.0, 1.0 - cgSp.r - cgSp.g - cgSp.b - cgSp.a ); cgSide = kT;",
     "    cgLod = max( 0.0, log2( grPl * CG_TEXELS ) );",
-    "    float deep = dot( cgW, vec4( 0.030, 0.014, 0.005, 0.009 ) ) + cgWc * 0.006, z = 0.0, pz = 0.0, d = cgDown( xz ), pd = d;",
+    "    float deep = max( dot( cgW.yzw, vec3( 0.014, 0.005, 0.009 ) ) + cgWc * 0.006, 1e-5 ), z = 0.0, pz = 0.0, d = cgDown( xz ), pd = d;",
     "    vec2 run = grRay * grNear;",
     "    for ( int i = 0; i < 5; i ++ ) { if ( z >= d ) break; pz = z; pd = d; z += deep * 0.2; d = cgDown( xz + run * z ); }",
     "    float a0 = pd - pz; z = mix( pz, z, clamp( a0 / max( a0 + z - d, 1e-6 ), 0.0, 1.0 ) );",
@@ -730,8 +730,8 @@
     "    vec2 g = ( d - vec2( cgDown( xz + vec2( e, 0.0 ) ), cgDown( xz + vec2( 0.0, e ) ) ) ) / e;",
     "    grLean += g * grNear; grVs += 0.5 * dot( g, g ) * grNear;",
     // (lit as much as it ever was: what lies lower than the most is darker by what the rest is lighter)
-    "    float lie = smoothstep( 0.25, 1.0, d / max( deep, 1e-4 ) ), most = dot( cgW, vec4( 0.65, 0.52, 0.59, 0.39 ) ) + cgWc * 0.06;",
-    "    grAO *= 1.0 - 0.35 * grNear * max( lie - most, 0.0 ); cgEven = 1.0 + grNear * ( 0.045 + 0.30 * ( most - lie ) );",
+    "    float lie = smoothstep( 0.25, 1.0, d / max( deep, 1e-4 ) ), most = dot( cgW.yzw, vec3( 0.52, 0.59, 0.39 ) ) + cgWc * 0.06;",
+    "    float hard = grNear * ( 1.0 - cgW.x ); grAO *= 1.0 - 0.35 * hard * max( lie - most, 0.0 ); cgEven = 1.0 + hard * ( 0.045 + 0.30 * ( most - lie ) );",
     "  }",
     "#endif",
     "  vec4 t1 = cgTap( uCgT1, xz / 1.8, kT, cgX / 1.8, cgY / 1.8 );",
@@ -757,13 +757,21 @@
     // lush: the low half of a 23 m field (irrigated, shaded, the low ground
     // where water stands) goes a deeper green; never where it is dry
     "  float lush = ( 1.0 - smoothstep( 0.2, 0.55, cgNoise( xz / 23.0 + 12.4 ) ) ) * ( 1.0 - dry );",
-    "  vec3 cG = mix( mix( uCgGrass, uCgLush, lush * 0.8 ), uCgDry, dry ) * ( 0.3 + 1.4 * t1.x );",
+    "  vec3 cG = mix( mix( uCgGrass, uCgLush, lush * 0.8 ), uCgDry, dry );",
+    "  float cgBlade = 0.3 + 1.4 * t1.x, kept = ( 1.0 - smoothstep( 0.07, 0.16, cgMo.b ) );",
+    "#ifdef GR_FAR",
+    // (near, the lawn stands: close and short where it is kept, longer and thin where nobody mows)
+    "  float cgQ0 = 0.5; cG *= mix( cgBlade, 1.0, 0.3 * grFar ); grThru = 0.34 * bw.x;",
+    "  if ( bw.x * grFar > 0.004 ) cG *= grBlades( 1.0, mix( 0.070, 0.040, kept ), 1.0 - ( 1.0 - kept ) * clamp( 0.7 * dry + 0.5 * cgMo.b, 0.0, 0.9 ), cgQ0 );",
+    "#else",
+    "  cG *= cgBlade;",
+    "#endif",
     "  cG *= mix( vec3( 1.0 ), vec3( 0.9, 1.05, 0.86 ), m13 );",
     // MOWN STRIPES on a kept lawn (a park, a good street's front yard; a
     // worn or neglected one has none): the mower's passes, 1.4 m wide, the
     // blades leaning one way then back, lighter and darker by turns; zero
     // mean, gone into the far field
-    "  float kept = ( 1.0 - smoothstep( 0.07, 0.16, cgMo.b ) ) * ( 1.0 - smoothstep( 60.0, 240.0, cgDist ) );",
+    "  kept *= 1.0 - smoothstep( 60.0, 240.0, cgDist );",
     "  float lane = smoothstep( -0.3, 0.3, sin( xz.x * 2.244 ) ) - 0.5;",
     "  cG *= 1.0 + lane * kept * vec3( 0.15, 0.12, 0.07 );",
     // EARTH: mulch/loam .. decomposed granite by the painted tone
@@ -957,13 +965,13 @@
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" +
           "normal = cgPerturb( - vViewPosition, normal, vec2( dFdx( cgHt ), dFdy( cgHt ) ), faceDirection );");
       if (GR) {
-        GR.dress(sh, ["stones", "cast"]);
+        GR.dress(sh, ["blades", "stones", "cast"]);
         sh.fragmentShader = sh.fragmentShader.replace("#include <lights_physical_fragment>", "roughnessFactor = grRg;\n#include <lights_physical_fragment>");
       }
     };
     // terrainFogScale wraps onBeforeCompile with a generic closure whose
     // source every fog-scaled material shares: the program key must be ours.
-    mat.customProgramCacheKey = function () { return "cbzCityGround4" + (GR ? GR.key : ""); };
+    mat.customProgramCacheKey = function () { return "cbzCityGround6" + (GR ? GR.key : ""); };
     return mat;
   }
 

@@ -926,7 +926,7 @@
     REC=RAW=cached=paintTiles=null;if(used<POOL.length)POOL=POOL.slice(0,used);
     yield;deep(A,wet,have);if(ranged){if(G5.h&&!G5.snow){kept=0;DONE.fill(0);}for(let r=0;r<PZ;r++)for(let p=0;p<PX;p++)rugged(p,r);keep();}
     // (the ground of the range between its trees and under its snow: the lowland's own at the foot, then grass, heath, stony ground)
-    G5.lightKey=key&&RANGE.fine?key+"|light1|"+RANGE.fine:null;
+    G5.lightKey=key&&RANGE.fine?key+"|light2|"+RANGE.fine:null;
     if(ranged)yield* F.rangeLand(A,{map:tex},(c,x,z,y)=>{
       const n=noise(x,z,185)*.62+noise(x,z,54)*.28+seed(floor(x/step),floor(z/step))*.1;paint(c,x,z,min(y,18),n,0,0,0,.8,true);
       const k=smooth((y-16)/46),lies=WHITE*(1-smooth((y-20)/50));if(k>0){PAL.hill||=[0x5d683b,0x6d6547,0x7a7261].map(h=>new THREE.Color(h));c.lerp(PAL.sc.copy(PAL.hill[0]).lerp(PAL.hill[1],smooth((y-95-100*n)/110)).lerp(PAL.hill[2],smooth((y-215-90*n)/130)).lerp(PAL.dry,.35*northOf(x,z)),k);}

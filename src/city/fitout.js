@@ -711,21 +711,82 @@
       noise(x, n, 0, 0.06, 2500, 1.6, 162);
     },
   };
-  // THE SURFACE, in the shader (the prisonlook idea): nothing real is one
-  // flat colour. A world-space two-octave mottle (about +-5%) over every
-  // fit-out surface, so a painted wall, a laminate carcass or a linen sheet
-  // has the slight unevenness paint and cloth have. World-space, so it needs
-  // no UVs and lands on the flat-colour bucket too. One program for all.
-  const FIT_NOISE =
-    "float fitH(vec3 p){ p = mod(p, 512.0); p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }\n" +
-    "float fitN(vec3 x){ vec3 i = floor(x); vec3 f = clamp(x - i, 0.0, 1.0); f = f * f * (3.0 - 2.0 * f);\n" +
-    "  return mix(mix(mix(fitH(i), fitH(i + vec3(1.0,0.0,0.0)), f.x), mix(fitH(i + vec3(0.0,1.0,0.0)), fitH(i + vec3(1.0,1.0,0.0)), f.x), f.y),\n" +
-    "             mix(mix(fitH(i + vec3(0.0,0.0,1.0)), fitH(i + vec3(1.0,0.0,1.0)), f.x), mix(fitH(i + vec3(0.0,1.0,1.0)), fitH(i + vec3(1.0,1.0,1.0)), f.x), f.y), f.z); }\n" +
-    "float fitMottle(vec3 p){ p = mod(p, 1024.0); return 0.955 + 0.06 * fitN(p * 0.9) + 0.03 * fitN(p * 3.1 + 17.0); }\n";
   const FIT_LIT = { value: 0.12 };
-  /* A POLISHED FLOOR gives back the ceiling at a low angle (Schlick), and that is most of what tells waxed vinyl, terrazzo and
-     glazed tile from paper. How much, per finish; walls and everything upright get none. */
-  const GLOSS = { checker: 0.55, lozenge: 0.6, cabochon: 0.62, vinyl: 0.42, tile: 0.55, terrazzo: 0.62, marble: 0.7, stone: 0.45, wood: 0.34, parquet: 0.42, quarry: 0.3, hex: 0.32, concrete: 0.2, plank: 0.08, rubber: 0.06 };
+  /* WHAT EACH FINISH IS, in the shader: one program for every surface of every room.
+
+     No lamp of a room is a light of the scene (its pools are baked into the corners), so nothing in it ever shone: a waxed floor was
+     a picture of a floor. But where the lamps hang and where the windows are is known when a floor is made (B.light, B.windows), so
+     a surface asks them itself. A dozen of the nearest are handed over each frame (mirror, below), each as a lit rectangle with the
+     room it is in, and a pixel looks along its mirrored sight line: what of the rectangle falls within the spread of its own
+     roughness is what it gives back (a box against a box, in both directions; along the sight line the spread is as much longer as
+     the look is low, which is the streak a lamp draws on a floor). A lamp is given back in its own room only. The same walk tells
+     from where most light comes, and that lights the relief.
+
+     fin: [ roughness, how much it gives back, nap of a cloth, its grain in the light, how far from flat (a slope),
+            the units it is laid in: how, how many to a picture across and up, the joint in metres, how far one leans, how round one is, how dark the joint ]
+       laid: 1 a grid, 2 half a unit over each row, 3 boards (their ends are in the picture), 4 on the diagonal, 5 herringbone
+     Each board and each tile lies a hair out of level, so a light breaks at the joints; the joint is sunk and dull. Under a pixel
+     or two all of it goes to its mean. */
+  const FIN = {
+    flat: [0.46, 0.12, 0, 0.05, 0.004], loose: [0.42, 0.12, 0, 0.05, 0.004],      // (painted things, seats, leaves: more than this and a red chair under ten lamps is pink)
+    plaster: [0.66, 0.35, 0, 0.09, 0.010], paint: [0.36, 0.8, 0, 0.06, 0.012], ceiling: [0.95, 0, 0, 0.2, 0.01], tin: [0.4, 0.8, 0, 0.05, 0.02], bead: [0.4, 0.8, 0, 0.05, 0.004, 3, 8, 0, 0.0015, 0.006, 0.010, 0.3],
+    wood: [0.33, 0.85, 0, 0.05, 0.005, 3, 16, 0, 0.0012, 0.016, 0.022, 0.5], parquet: [0.31, 0.85, 0, 0.05, 0.005, 5, 20, 20, 0.0009, 0.016, 0.014, 0.5], plank: [0.62, 0.6, 0, 0.12, 0.01, 3, 12, 0, 0.004, 0.03, 0.03, 0.6],
+    veneer: [0.30, 0.9, 0, 0.04, 0.005], grain: [0.40, 0.7, 0, 0.06, 0.004],
+    tile: [0.17, 1, 0, 0.01, 0.004, 1, 4, 4, 0.0045, 0.007, 0.008, 0.35], subway: [0.13, 1, 0, 0.01, 0.007, 2, 3, 6, 0.003, 0.014, 0.014, 0.35], quarry: [0.55, 0.7, 0, 0.14, 0.01, 1, 4, 4, 0.008, 0.012, 0.012, 0.4], hex: [0.4, 0.7, 0, 0.05, 0.004],
+    vinyl: [0.30, 0.8, 0, 0.03, 0.007, 1, 4, 4, 0.0008, 0.003, 0.004, 0.3], checker: [0.24, 1, 0, 0.02, 0.007, 1, 4, 4, 0.0008, 0.004, 0.004, 0.3],
+    marble: [0.11, 1, 0, 0, 0.0015, 1, 2, 2, 0.0015, 0.002, 0, 0.3], stone: [0.16, 1, 0, 0, 0.002], cabochon: [0.13, 1, 0, 0, 0.0015, 1, 3, 3, 0.0015, 0.002, 0, 0.3], lozenge: [0.14, 1, 0, 0, 0.0015, 4, 8, 8, 0.0015, 0.0025, 0, 0.3], terrazzo: [0.13, 1, 0, 0, 0.002],
+    concrete: [0.5, 0.7, 0, 0.10, 0.008, 1, 1, 1, 0.005, 0, 0, 0.45], brick: [0.92, 0.4, 0, 0.2, 0.012, 2, 3, 8, 0.010, 0.03, 0.02, 0.25], deck: [0.45, 0.7, 0, 0.05, 0.01], rubber: [0.75, 0.5, 0, 0.2, 0.004, 1, 2, 2, 0.0012, 0.003, 0, 0.4],
+    carpet: [1, 0, 0.5, 0.5, 0.02], gaming: [1, 0, 0.5, 0.5, 0.02], rug: [1, 0, 0.6, 0.5, 0.03], fabric: [0.7, 0.3, 0.6, 0.15, 0.02], uph: [0.9, 0.1, 0.6, 0.2, 0.02], oil: [0.35, 0.8, 0, 0.3, 0.01],
+  };
+  const NMIR = CBZ.deviceClass === "phone" ? 10 : 14, FIT_MIR = { value: new Float32Array(NMIR * 12) }, FIT_TEX = { value: null };
+  // (the walls' own sheet of noise, core/wallskin.js: r grain, g blotches, b and a the slopes of the grain)
+  function fitNoise() {
+    if (FIT_TEX.value) return FIT_TEX;
+    FIT_TEX.value = CBZ.wallSkin && CBZ.wallSkin.noise ? CBZ.wallSkin.noise() : new THREE.DataTexture(new Uint8Array([128, 128, 128, 128]), 1, 1); FIT_TEX.value.needsUpdate = true;
+    return FIT_TEX;
+  }
+  const FIT_HEAD =
+    "uniform float uFitLit;\nuniform vec4 uFitF;\nuniform vec4 uFitU;\nuniform vec4 uFitJ;\nuniform vec2 uFitS;\nuniform vec4 uFitE[" + NMIR * 3 + "];\nuniform sampler2D uFitN;\nvarying float vFitOn;\nvarying vec3 vFitW;\nvarying float vFitDown;\nvarying vec4 vFitL;\n" +
+    "vec3 fitMir = vec3(0.0);\nfloat fitK = 0.0, fitUp = 0.0;\n" +
+    "vec2 fitH(vec2 p) { vec3 q = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }\n" +
+    // how much of the rectangle +-s lies within +-b of x (with no edge to it)
+    "float fitIn(vec2 x, vec2 b, vec2 s) { b *= 1.4; vec2 o = smoothstep(-b, b, x + s) - smoothstep(-b, b, x - s); return o.x * o.y; }\n";
+  const FIT_BODY =
+    "\n{\n\tvec3 eye = cameraPosition - vFitW, V = normalize(eye), N = inverseTransformDirection(normal, viewMatrix), T, B; vec2 q, sl = vec2(0.0); float far_ = length(eye), joint = 0.0, tone = 1.0;\n" +
+    // the face's own two directions, and where on it, in metres
+    "#ifdef USE_MAP\n\tvec3 px = dFdx(vFitW), py = dFdy(vFitW), c1 = cross(py, N), c0 = cross(N, px); vec2 ux = dFdx(vMapUv), uy = dFdy(vMapUv);\n" +
+    "\tT = c1 * ux.x + c0 * uy.x; B = c1 * ux.y + c0 * uy.y; float len = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20)); T *= len; B *= len; q = vMapUv * uFitS.x;\n" +
+    "#else\n\tvec3 an = abs(N); if (an.y > max(an.x, an.z)) { q = vFitW.xz; T = vec3(1.0, 0.0, 0.0); B = vec3(0.0, 0.0, 1.0); } else if (an.x > an.z) { q = vFitW.zy; T = vec3(0.0, 0.0, 1.0); B = vec3(0.0, 1.0, 0.0); } else { q = vFitW.xy; T = vec3(1.0, 0.0, 0.0); B = vec3(0.0, 1.0, 0.0); }\n#endif\n" +
+    "\tvec4 fine = texture2D(uFitN, q * 2.3) - 0.5, slow = texture2D(uFitN, q * 0.23 + 0.37) - 0.5;\n" +
+    // nothing real is of one colour: a few hundredths up and down, a hand and a stride wide
+    "\ttone += 0.10 * slow.g + 0.05 * slow.r; sl += uFitF.w * fine.ba + uFitS.y * 2.0 * slow.ba;\n" +
+    "#ifdef USE_MAP\n\tif (uFitU.z > 0.5) {\n" +
+    "\t\tvec2 u = vMapUv * uFitU.xy, f = (abs(ux) + abs(uy)) * uFitU.xy, sz = uFitS.xx / max(uFitU.xy, vec2(1.0)), id, fr; float half_ = 0.5 * uFitU.w; bool slant = uFitU.z > 3.5;\n" +
+    "\t\tif (uFitU.z > 4.5) {\n" +          // herringbone, blocks of five to one (see the painter)
+    "\t\t\tu = 0.5 * vec2(u.x - u.y, - u.y - u.x); sz = uFitS.xx * 1.41421 / 20.0; vec2 c = floor(u); float m = mod(u.x - c.y, 10.0);\n" +
+    "\t\t\tif (m < 5.0) { fr = vec2(m / 5.0, u.y - c.y); id = vec2(floor((u.x - c.y) / 10.0), c.y); sz.x *= 5.0; } else { m = mod(u.y - c.x + 9.0, 10.0); fr = vec2(u.x - c.x, m / 5.0); id = vec2(c.x, floor((u.y - c.x + 9.0) / 10.0) + 57.0); sz.y *= 5.0; }\n" +
+    "\t\t} else {\n\t\t\tif (slant) { u = 0.5 * vec2(u.x - u.y, - u.y - u.x) + 0.5; sz *= 1.41421; } else if (uFitU.z > 1.5 && uFitU.z < 2.5) u.x += 0.5 * mod(floor(u.y) + 1.0, 2.0);\n\t\t\tid = floor(u); fr = u - id; if (uFitU.y < 0.5) { id.y = 0.0; fr.y = 0.5; sz.y = 1.0; }\n\t\t}\n" +
+    "\t\tvec2 off = fr - 0.5, e = (0.5 - abs(off)) * sz, w = f * sz * 1.3 + 1e-5; float px1 = max(w.x, w.y), see = 1.0 - smoothstep(0.25, 0.6, px1 / min(sz.x, sz.y)), close_ = 1.0 - smoothstep(0.002, 0.006, px1);\n" +
+    "\t\tif (see > 0.0) {\n\t\t\tvec2 j = clamp((min(e + 0.5 * w, half_) - max(e - 0.5 * w, - half_)) / w, 0.0, 1.0), h = fitH(id + 3.0); joint = see * max(j.x, j.y);\n" +
+    "\t\t\tvec2 lean = see * (2.0 * uFitJ.x * (h - 0.5) - uFitJ.y * off) - close_ * 0.30 * sign(off) * clamp(1.0 - (e - half_) / 0.0025, 0.0, 1.0) * (1.0 - joint);\n" +
+    "\t\t\tsl += slant ? vec2(lean.x - lean.y, - lean.x - lean.y) * 0.70711 : lean;\n\t\t}\n\t\ttone *= 1.0 - uFitJ.z * joint;\n\t}\n#endif\n" +
+    // THE LAMPS AND WINDOWS OF THIS ROOM
+    "\tvec3 M = normalize(N - T * sl.x - B * sl.y); float nv = clamp(dot(M, V), 0.0, 1.0), shine = uFitF.y * (1.0 - joint) * (1.0 - vFitDown); vec3 R = reflect(-V, M), from = vec3(0.0); if (dot(R, N) < 0.02) R = normalize(R + N * (0.02 - dot(R, N)));\n" +
+    "\tfloat wide = uFitF.x * uFitF.x * 1.6, spot = 0.004 * far_, flatUp = smoothstep(0.7, 0.95, abs(N.y)); float lamp = 0.0, sky = 0.0;\n" +
+    "\tvec2 rd = normalize(R.xz + 1e-4); float ry = 1.0 / (abs(R.y) < 0.02 ? (R.y < 0.0 ? -0.02 : 0.02) : R.y), lo = 1.0 / mix(1.0, max(abs(R.y), 0.15), flatUp), hi = mix(1.0, max(nv, 0.15), flatUp);\n" +
+    "\tfor (int i = 0; i < " + NMIR + "; i++) {\n\t\tvec4 e = uFitE[i * 3]; if (e.w == 0.0) break; vec4 s = uFitE[i * 3 + 1], r = uFitE[i * 3 + 2]; vec2 X = vec2(-s.w, s.z), d = vFitW.xz - r.xy;\n" +
+    "\t\tif (abs(dot(d, s.zw)) > r.z || abs(dot(d, X)) > r.w) continue; vec3 c = e.xyz - vFitW; bool up = e.w > 0.0; if (c.y > (up ? 5.0 : 3.2) || c.y < -4.0) continue;\n" +
+    "\t\tfloat k = abs(e.w), g = dot(c, c) + 0.25; from += c * (k * (s.x * s.y + 0.02) / (g * sqrt(g))); if (shine < 0.01 || uFitF.x > 0.6) continue;\n" +
+    "\t\tfloat t; vec2 x, b;\n" +
+    "\t\tif (up) { t = c.y * ry; if (t <= 0.0) continue; vec2 m = R.xz * t - c.xz; float cu = abs(dot(rd, s.zw)), cx = sqrt(max(1.0 - cu * cu, 0.0)); x = vec2(dot(m, s.zw), dot(m, X)); b = vec2(cu * lo + cx, cx * lo + cu); }\n" +
+    "\t\telse { float dn = dot(R.xz, X); t = dot(c.xz, X) / (abs(dn) < 0.02 ? 0.02 : dn); if (t <= 0.0) continue; vec3 m = R * t - c; x = vec2(dot(m.xz, s.zw), m.y); b = vec2(hi / max(abs(dn), 0.3), 1.0); }\n" +
+    "\t\tif (t > 60.0) continue; float o = k * fitIn(x, b * (wide * t + spot) + 0.01, s.xy); if (up) lamp += o; else sky += o;\n\t}\n" +
+    "\tfitK = shine * (0.04 + (max(1.0 - uFitF.x, 0.04) - 0.04) * pow(1.0 - nv, 5.0)); fitUp = R.y;\n\tfitMir = lamp * vFitOn * vec3(1.0, 0.95, 0.86);\n#if NUM_HEMI_LIGHTS > 0\n\tfitMir += sky * hemisphereLights[0].skyColor * RECIPROCAL_PI;\n#endif\n" +
+    // the relief in that light: what leans to it is the lighter for it
+    "\tif (dot(from, from) > 1e-8) { vec3 L = normalize(from); tone *= clamp(1.0 + 0.8 * dot(M - N, L) / max(dot(N, L), 0.35), 0.55, 1.5); }\n" +
+    // A CLOTH stands up: seen along it, its ends catch the light; trodden, it lies this way and that
+    "\tif (uFitF.z > 0.0) tone *= 1.0 + uFitF.z * (0.55 * pow(1.0 - nv, 3.0) + 0.20 * slow.g + 0.35 * fine.r);\n" +
+    "\tdiffuseColor.rgb *= tone;\n#ifdef FIT_LOOSE\n\tdiffuseColor.rgb *= 0.76;\n#endif\n}\n";
   /* A HOUSE WITH NO LIGHT ON (city/household.js, systems/nightsight.js): up to
      fourteen boxes (x0 z0 x1 z1, and floor and lid: a flat or a room is dark, the one
      beside it is not) in which the rooms give off nothing and the lamps are out. Asked at the vertices: a room is all in or all out. */
@@ -748,11 +809,10 @@
     sh.fragmentShader = sh.fragmentShader.replace("void main() {", "varying float vFitOn;\nvoid main() {").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vFitOn;");
   }
   CBZ.fitoutLamp = function (m) { if (m && m.emissive && !m._fitLamp) { m._fitLamp = true; m.onBeforeCompile = lampShader; } return m; };
+  // .. and what it gives back is laid on when the light is in: the lamps and windows, and the room itself, as bright as it is here (its ceiling more than its floor)
   const FIT_SHEEN =
-    "\tif (uFitGloss > 0.0) {\n\t\tvec3 fitN3 = normalize(cross(dFdx(vFitW), dFdy(vFitW))); vec3 fitV = normalize(cameraPosition - vFitW);\n" +
-    "\t\tfloat fitK = uFitGloss * pow(1.0 - clamp(abs(fitV.y), 0.0, 1.0), 3.5) * smoothstep(0.92, 0.99, abs(fitN3.y));\n" +
-    "\t\tfloat fitE = dot(outgoingLight, vec3(0.3333)) / max(dot(diffuseColor.rgb, vec3(0.3333)), 0.10);\n" +
-    "\t\toutgoingLight = mix(outgoingLight, vec3(0.80, 0.79, 0.76) * min(fitE, 1.3), fitK);\n\t}\n";
+    "\t{\n\t\tfloat e = dot(outgoingLight, vec3(0.3333)) / max(dot(diffuseColor.rgb, vec3(0.3333)), 0.06);\n" +
+    "\t\toutgoingLight = mix(outgoingLight, vec3(0.80, 0.79, 0.76) * min(e, 1.3) * (0.72 + 0.28 * fitUp), fitK) + fitMir * fitK;\n\t}\n";
   // what faces down is lit by the world's ground light, which is the green of a lawn (core/lights.js): indoors it is the room's own floor, no colour of its own
   const FIT_CEIL =
     "\toutgoingLight = mix(outgoingLight, diffuseColor.rgb * (dot(outgoingLight, vec3(0.3333)) / max(dot(diffuseColor.rgb, vec3(0.3333)), 0.001)), vFitDown * 0.9);\n";
@@ -762,11 +822,14 @@
     sh.vertexShader = sh.vertexShader
       .replace("void main() {", FIT_ON_HEAD + "varying vec3 vFitW;\nvarying float vFitDown;\nattribute vec4 fitL;\nvarying vec4 vFitL;\nvoid main() {\n#ifdef FIT_LOOSE\n\tvFitL = vec4(0.28, 0.32, 0.45, 0.0);\n#else\n\tvFitL = fitL;\n#endif\n")
       .replace("#include <project_vertex>", "#include <project_vertex>\n\tvFitW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n\tvFitDown = smoothstep(0.5, 0.9, -normal.y);" + FIT_ON);
-    sh.uniforms.uFitGloss = { value: GLOSS[String(this && this.name || "").slice(7)] || 0 };
+    const k = String(this && this.name || "").slice(7), F = FIN[k] || (this && this.map ? FIN[this._fin] || FIN.paint : FIN.flat);
+    sh.uniforms.uFitF = { value: new THREE.Vector4(F[0], F[1], F[2], F[3]) }; sh.uniforms.uFitS = { value: new THREE.Vector2(TEX_SCALE[k] || TEX_SCALE[this && this._fin] || 1, F[4]) };
+    sh.uniforms.uFitU = { value: new THREE.Vector4(F[6] || 0, F[7] || 0, F[5] || 0, F[8] || 0) }; sh.uniforms.uFitJ = { value: new THREE.Vector4(F[9] || 0, F[10] || 0, F[11] || 0, 0) };
+    sh.uniforms.uFitE = FIT_MIR; sh.uniforms.uFitN = fitNoise();
     sh.fragmentShader = "#define CBZ_SELF_LIT\n" + sh.fragmentShader      // (its share of the room's light is uFitLit: core/renderer.js cbzRoom)
-      .replace("void main() {", FIT_NOISE + "uniform float uFitLit;\nuniform float uFitGloss;\nvarying float vFitOn;\nvarying vec3 vFitW;\nvarying float vFitDown;\nvarying vec4 vFitL;\nvoid main() {")
+      .replace("void main() {", FIT_HEAD + "void main() {")
       .replace("#include <opaque_fragment>", FIT_SHEEN + FIT_CEIL + "#include <opaque_fragment>")
-      .replace("#include <color_fragment>", "#include <color_fragment>\n\tdiffuseColor.rgb *= fitMottle(vFitW);\n#ifdef FIT_LOOSE\n\tdiffuseColor.rgb *= 0.76;\n#endif\n")
+      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>" + FIT_BODY)
       // (and the sky's blue and the ground's brown, which the open street is lit by, are nearly out of it: a room's light has been round its own walls)
       // fitL (city/roomshade.js): day, lamp, warmth of this corner; w = 1, or no such attribute: evenly lit, as baked into its colour
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * uFitLit * vFitOn * (vFitL.w > 0.5 ? vec3(1.0) : vFitL.y * 2.0 * mix(vec3(1.0), vec3(1.08, 0.86, 0.60), vFitL.z));")
@@ -858,7 +921,7 @@
      same program. */
   // the fit-out's surface (the mottle, the night self-light) on somebody
   // else's material: a door leaf hung in a fitted room lights like the room
-  CBZ.fitoutShade = function (m) { if (m) m.onBeforeCompile = fitShader; return m; };
+  CBZ.fitoutShade = function (m, fin) { if (m) { m._fin = fin; m.onBeforeCompile = fitShader; } return m; };
   CBZ.fitoutWarmObjects = function () {
     const g = new THREE.BoxGeometry(0.01, 0.01, 0.01);
     const out = ["flat", "glow", "glass", "plaster"].concat(CBZ.roomShade && CBZ.roomShade.mat() ? ["shade"] : []).map(function (k) { try { return new THREE.Mesh(g, texMat(k)); } catch (e) { return null; } }).filter(Boolean);
@@ -1423,13 +1486,13 @@
       us.sort(function (a, b2) { return a - b2; });
       const lay = function (a, c, ya, yb, mat, tint, uv) {
         if (c - a < 0.012 || yb - ya < 0.012) return;
-        const oo = { mat: mat === "flat" ? null : mat || "plaster", faces: face, uv: uv };
+        const oo = { mat: mat === "flat" ? null : mat || "plaster", faces: face, uv: uv, free: o.free };
         if (X) box((a + c) / 2, (ya + yb) / 2, off, c - a, yb - ya, 0.01, tint, oo); else box(off, (ya + yb) / 2, (a + c) / 2, 0.01, yb - ya, c - a, tint, oo);
       };
       const bar = function (a, c, ya, yb, out, tint) {                       // a moulding: proud of the wall by `out`
         if (c - a < 0.02) return;
         const m = at + side * out / 2;
-        if (X) box((a + c) / 2, (ya + yb) / 2, m, c - a, yb - ya, out, tint); else box(m, (ya + yb) / 2, (a + c) / 2, out, yb - ya, c - a, tint);
+        if (X) box((a + c) / 2, (ya + yb) / 2, m, c - a, yb - ya, out, tint, { free: o.free }); else box(m, (ya + yb) / 2, (a + c) / 2, out, yb - ya, c - a, tint, { free: o.free });
       };
       let sk = null, rl = null;                                              // running skirting / rail, broken at the doors and windows
       const flush = function (r, fn) { if (r) fn(r[0], r[1]); return null; };
@@ -1459,7 +1522,7 @@
         const a = Math.max(lo, h[0]), c = Math.min(hi, h[1]), y1 = Math.min(h[3], top - 0.02), low = h[2] < fy + 0.12, ya = low ? fy : h[2], w2 = 0.07;
         if (c - a < 0.3 || y1 - ya < 0.3 || h.bare) continue;
         const flat = function (u0, u1, v0, v1, z0, z1) {                     // z0..z1 off the wall face into the room (negative: into the reveal)
-          const mz = at + side * (z0 + z1) / 2, dz = Math.abs(z1 - z0), sees = { faces: 63 - (X ? (side > 0 ? 32 : 16) : (side > 0 ? 2 : 1)) };      // (never its back: in a window that lies a hair behind the pane, and drew a line down it from the street)
+          const mz = at + side * (z0 + z1) / 2, dz = Math.abs(z1 - z0), sees = { free: o.free, faces: 63 - (X ? (side > 0 ? 32 : 16) : (side > 0 ? 2 : 1)) };      // (never its back: in a window that lies a hair behind the pane, and drew a line down it from the street)
           if (X) box((u0 + u1) / 2, (v0 + v1) / 2, mz, u1 - u0, v1 - v0, dz, o.casing, sees); else box(mz, (v0 + v1) / 2, (u0 + u1) / 2, dz, v1 - v0, u1 - u0, o.casing, sees);
         };
         if (h[0] > lo - 0.01) { flat(a - w2, a, ya, y1 + w2, 0, 0.03); flat(a, a + 0.012, ya, y1, -0.09, 0.02); }
@@ -1475,23 +1538,47 @@
       o = o || {};
       const wt = b.wt != null ? b.wt : 0.4, hx = b.w / 2 - wt, hz = b.d / 2 - wt, HO = b.holes;
       if (!HO) return false;
-      const ya = y0 - 0.5, yb = ceil + 0.4;
+      const ya = y0 - 0.5, yb = ceil + 0.4, core = coreFaces(), W = Object.assign({}, o, { free: true });      // (every run below is cut clear of the shafts)
       for (let f = 0; f < 4; f++) {
         if (o.sides && o.sides.indexOf(String(f)) < 0) continue;
         const X = f < 2, at = f === 0 ? -hz : f === 1 ? hz : f === 2 ? -hx : hx, side = f === 0 || f === 2 ? 1 : -1, L = X ? hx : hz;
         const holes = [];
         for (const h of HO) if (h.s === f && h.y1 > fy + 0.05 && h.y0 < ceil - 0.05 && h.y1 > ya && h.y0 < yb) { const q = [h.a0, h.a1, h.y0, h.y1]; q.bare = !!h.bare; holes.push(q); }
-        // cut at the core: its own wall closes the gap
+        // cut at the cores; at the stair's, where its wall stands
         let segs = [[-L, L]];
-        for (const R of SHAFTS.concat(MOUTHS, o.skip || [])) {
+        for (const R of (core ? SHAFTS.filter(function (q) { return q !== core.shaft; }).concat(core.rect) : SHAFTS).concat(o.skip || [])) {
           const c0 = X ? R.z0 : R.x0, c1 = X ? R.z1 : R.x1, r0 = X ? R.x0 : R.z0, r1 = X ? R.x1 : R.z1;
           if (at < c0 - 0.03 || at > c1 + 0.03) continue;
           const nx = []; for (const g of segs) { if (g[1] <= r0 || g[0] >= r1) nx.push(g); else { if (r0 - g[0] > 0.05) nx.push([g[0], r0]); if (g[1] - r1 > 0.05) nx.push([r1, g[1]]); } } segs = nx;
         }
-        for (const g of segs) finishFace(X ? "x" : "z", at, g[0], g[1], side, holes, o);
+        for (const g of segs) finishFace(X ? "x" : "z", at, g[0], g[1], side, holes, W);
       }
+      if (!o.sides) lining.core(o);
       return true;
     }
+    /* THE STAIR CORE IN THE ROOM: city/elevators.js stands two walls of it there, the long one and the one with the doorway. They
+       take the room's finish like any other wall of it. (They were one flat dark steel in every shop with a floor over it: a
+       cut-out with a door in it.) { rect: where its walls end, shaft: its entry in SHAFTS, faces: [axis, at, from, to, side, hole] } */
+    function coreFaces() {
+      const P = b.stairPlan, S = CBZ.STAIR_CORE, n = Array.isArray(b.floorTops) ? b.floorTops.length - 1 : b.storeys | 0;
+      if (!P || !P.pt || !S || n < 2 || b._stairCoreFailed || floor.k >= n) return null;
+      const i = (b.shaftRects || []).indexOf(P.rect); if (i < 0) return null;
+      const s = P.side, e = S.t + 0.017, p = P.pt(P.D0 - S.t, P.L0 - s * e), q = P.pt(P.D0 - S.t, P.L1), u = P.pt(P.D0 - e, P.L0 - s * S.t), v = P.pt(P.D1, P.L0 - s * S.t), h = P.pt(P.D0, P.latMid), A = P.along, c = A ? h.z : h.x;
+      return { rect: P.rect2(P.D0 - S.t, P.D1, P.L0 - s * S.t, P.L1), shaft: SHAFTS.find(function (R) { return Math.abs(R.x0 + 0.1 - P.rect.x0) < 1e-6 && Math.abs(R.x1 - 0.1 - P.rect.x1) < 1e-6 && Math.abs(R.z0 + 0.1 - P.rect.z0) < 1e-6 && Math.abs(R.z1 - 0.1 - P.rect.z1) < 1e-6; }),
+        faces: [[A ? "z" : "x", A ? p.x : p.z, A ? p.z : p.x, A ? q.z : q.x, (A ? P.nx : P.nz) > 0 ? -1 : 1, [[c - S.doorHalf, c + S.doorHalf, y0 - 1, y0 + S.doorH]]], [A ? "x" : "z", A ? u.z : u.x, A ? u.x : u.z, A ? v.x : v.z, s * (A ? P.tz : P.tx) > 0 ? -1 : 1, []]] };
+    }
+    // o.only: no more of them than faces that room;  o.skip: nothing that faces those
+    lining.core = function (o) {
+      const C = coreFaces(); if (!C) return;
+      const W = Object.assign({}, o, { free: true, casing: o.casing != null ? o.casing : o.skirt != null ? o.skirt : 0xe9e5dc });
+      for (const f of C.faces) {
+        const X = f[0] === "x", c = f[1] + f[4] * 0.2, on = function (R) { return X ? c > R.z0 && c < R.z1 : c > R.x0 && c < R.x1; }, a = function (R) { return X ? R.x0 : R.z0; }, d = function (R) { return X ? R.x1 : R.z1; };
+        let segs = [[Math.min(f[2], f[3]), Math.max(f[2], f[3])]];
+        if (o.only) { if (!on(o.only)) continue; segs = [[Math.max(segs[0][0], a(o.only) - 0.12), Math.min(segs[0][1], d(o.only) + 0.12)]]; }
+        for (const R of o.skip || []) { if (!on(R)) continue; const nx = []; for (const g of segs) { if (g[1] <= a(R) || g[0] >= d(R)) nx.push(g); else { if (a(R) - g[0] > 0.05) nx.push([g[0], a(R)]); if (g[1] - d(R) > 0.05) nx.push([d(R), g[1]]); } } segs = nx; }
+        for (const g of segs) if (g[1] - g[0] > 0.05) finishFace(f[0], f[1], g[0], g[1], f[4], f[5], W);
+      }
+    };
     // the same finish on a partition's face: r = one of B.runs, side +1/-1 (a skin's thickness past an end where the partition ends: round a corner it meets the other face's. Where another goes on in its line, or it takes another finish, edge to edge)
     lining.run = function (r, side, from, to, o) {
       const X = r.axis === "x", past = function (v, s) { return Math.abs(v - (s < 0 ? r.lo : r.hi)) < 0.002 && !runs.some(function (q) { return q !== r && q.axis === r.axis && Math.abs(q.at - r.at) < 0.002 && Math.abs(q.t - r.t) < 0.002 && Math.abs((s < 0 ? q.hi : q.lo) - v) < 0.002; }) ? v + s * 0.017 : v; };
@@ -1619,7 +1706,8 @@
       const hung = kind === "pendant" ? (o.drop || 0.7) + 0.2 : kind === "cone" || kind === "globe" || kind === "lantern" ? (o.drop || 0.5) + 0.25 : 0;
       const src = { x: x, y: hung ? ceil - hung : ly - 0.1 - (o.drop && (kind === "fluoro" || kind === "track" || kind === "strip") ? o.drop : 0), z: z,
                     r: o.r || 5.5, i: o.i == null ? 0.75 : o.i, rect: o.rect || null,
-                    c: hexRGB(col) };
+                    c: hexRGB(col), face: FACE[kind] || FACE.dome };
+      if (o.axis === "z" && src.face[0] !== src.face[1]) src.face = [src.face[1], src.face[0], src.face[2]];
       lights.push(src);
       return src;
     }
@@ -2113,7 +2201,7 @@
       // floor's ledger carries them so freeFloor takes them too
       for (let i = 0; i < extra.length; i++) meshes.push(extra[i]);
       const out = { group: g, meshes: meshes, cols: looseCols.length ? cols.concat(looseCols) : cols, owner: OWNER,
-        unitDoors: unitDoors, lights: lights.length, pieces: pieces.length, live: true, people: people.length };
+        unitDoors: unitDoors, lights: lights.length, pieces: pieces.length, live: true, people: people.length, glow: siteWorld(site) ? mirrored(site, lights, B.rooms, B.windows(), IN, fy, ceil) : null };
       if (CBZ.losWalls && cols.length) CBZ.losWalls(out, cols);          // (whoever is in the next room is behind a wall: core/losgrid.js)
       postPeople(site, floor.k, people, out);
       return out;
@@ -2122,6 +2210,48 @@
     B.drop = function () { return { group: FG, meshes: FG.children.filter(function (o) { return o.isMesh && o.geometry && !o.isInstancedMesh; }), cols: looseCols, owner: OWNER, unitDoors: unitDoors, live: true }; };
     return B;
   }
+
+  /* ---- WHAT THE ROOM'S SURFACES MIRROR ---------------------------------------
+     A floor keeps its lamps' faces (half their length, half their width, how bright) and its windows, each with the room it is in,
+     in the world: [ x y z, +lamp or -window; half sizes, its own direction; the room's middle and half sizes ], GLOW numbers each. */
+  const GLOW = 12;
+  const FACE = { panel: [0.28, 0.28, 5.5], strip: [0.57, 0.04, 8], fluoro: [0.6, 0.06, 8], track: [0.65, 0.035, 5], globe: [0.1, 0.1, 6], cone: [0.17, 0.17, 6], lantern: [0.15, 0.15, 3], pendant: [0.16, 0.16, 5], bulb: [0.03, 0.03, 10], can: [0.065, 0.065, 9], dome: [0.15, 0.15, 5], none: [0.1, 0.1, 3] };
+  function mirrored(s, lights, rooms, windows, IN, fy, ceil) {
+    const a = +s.b.frameYaw || 0, c = Math.cos(a), n = Math.sin(a), y = s.wy || 0, out = [], X = function (x, z) { return s.wx + x * c + z * n; }, Z = function (x, z) { return s.wz - x * n + z * c; };
+    const RS = rooms.length ? rooms.slice() : []; if (!RS.length) for (const L of lights) if (L.rect && RS.indexOf(L.rect) < 0) RS.push(L.rect);
+    const of = function (x, z, e) { let b = null, m = 1e9; for (const r of RS) if (x > r.x0 - e && x < r.x1 + e && z > r.z0 - e && z < r.z1 + e) { const q = (r.x1 - r.x0) * (r.z1 - r.z0); if (q < m) { m = q; b = r; } } return b || IN; };
+    const put = function (x, yy, z, k, hu, hv, turn, r) {
+      const rx = (r.x0 + r.x1) / 2, rz = (r.z0 + r.z1) / 2, w = (r.x1 - r.x0) / 2 + 0.05, d = (r.z1 - r.z0) / 2 + 0.05;
+      out.push(X(x, z), yy + y, Z(x, z), k, hu, hv, turn ? n : c, turn ? c : -n, X(rx, rz), Z(rx, rz), turn ? d : w, turn ? w : d);
+    };
+    for (const L of lights) if (L.face) put(L.x, L.y, L.z, L.face[2], L.face[0], L.face[1], false, L.rect || of(L.x, L.z, 0));
+    for (const w of windows) put(w.x, w.y, w.z, -2.4, w.hw, w.hh, w.axis === "z", of(w.x, w.z, 0.7));
+    return out.length ? { a: new Float32Array(out), y0: fy + y, y1: ceil + y } : null;
+  }
+  /* The nearest dozen to the eye on the storey it is on, those ahead of it before those behind: the last of them come in from nothing
+     and go to nothing as he walks and turns, and a storey's as his head comes up through its floor. */
+  const NEAR = []; for (let i = 0; i <= NMIR; i++) NEAR.push({ q: 0, a: null, i: 0 });
+  function mirror() {
+    const E = CBZ.camera && CBZ.camera.matrixWorld.elements, V = FIT_MIR.value, most = 34; if (!E) return;
+    for (const o of NEAR) { o.q = most; o.a = null; }
+    for (const s of LIVE) { if (s.eye > VEIL.far) continue; for (const k in s.live) {
+      const L = s.live[k], G = L.glow; if (!G || !L.group.visible) continue;
+      const off = most * Math.max(0, G.y0 + 0.5 - E[13], E[13] - G.y1 + 0.5); if (off >= most) continue;      // (another storey is far away)
+      for (let i = 0, a = G.a; i < a.length; i += GLOW) {
+        const x = a[i] - E[12], y = a[i + 1] - E[13], z = a[i + 2] - E[14], q = off + Math.sqrt(x * x + y * y + z * z) * 1.5 + 0.75 * (x * E[8] + z * E[10]);
+        if (q >= NEAR[NMIR].q) continue;
+        let j = NMIR; const o = NEAR[j]; for (; j && NEAR[j - 1].q > q; j--) NEAR[j] = NEAR[j - 1];
+        NEAR[j] = o; o.q = q; o.a = a; o.i = i;
+      }
+    } }
+    const end = NEAR[NMIR].q;
+    for (let j = 0; j < NMIR; j++) {
+      const o = NEAR[j], t = Math.min(1, (1 - o.q / end) / 0.3), at = j * GLOW; if (!o.a || !(t > 0)) { V[at + 3] = 0; break; }
+      for (let i = 0; i < GLOW; i++) V[at + i] = o.a[o.i + i];
+      V[at + 3] *= t * t * (3 - 2 * t);
+    }
+  }
+  if (CBZ.onAlways) CBZ.onAlways(99.2, function () { if (LIVE.length || NEAR[0].a) mirror(); });
 
   // ---- THE BAKE: vertex colour *= light at that vertex -----------------------
   // amb: what the room gets from the sky through the glass and the hemisphere
