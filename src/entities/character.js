@@ -3631,9 +3631,10 @@
   // the middle tier's list for hair pressed onto the scalp by a hat: there a net drawn in long steps would cut through the skin,
   // so its nets are drawn whole, and only the locks by the shorter list
   function hairMidFlat(g) {
-    const I = g.index.array, M = g._cbzMid.index.array, out = []; let m = 0;
-    for (const n of g._nets || []) { while (m < n[2]) out.push(M[m++]); if (n[3] > n[2]) for (let i = n[0]; i < n[1]; i++) out.push(I[i]); m = n[3]; }
-    while (m < M.length) out.push(M[m++]); return out;
+    const I = g.index.array, M = g._cbzMid.index.array, nets = g._nets || []; let most = M.length; for (const n of nets) if (n[3] > n[2]) most += Math.max(0, n[1] - n[0]);
+    const out = new Uint32Array(most); let m = 0, o = 0;
+    for (const n of nets) { while (m < n[2]) out[o++] = M[m++]; if (n[3] > n[2]) for (let i = n[0]; i < n[1]; i++) out[o++] = I[i]; m = n[3]; }
+    while (m < M.length) out[o++] = M[m++]; return out.subarray(0, o);
   }
   // a shape of only the corners a list draws
   function hairOnly(g, index) {
