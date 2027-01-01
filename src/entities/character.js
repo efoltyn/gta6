@@ -9407,6 +9407,37 @@
     return true;
   }
 
+  /* OUT OF ONE POSE INTO ANOTHER. A pose writer writes its joints outright;
+     taken by a shark, or let go by it, a swimmer's trunk went over a metre
+     in one picture. poseKeep notes how he is now (into m, POSE_N numbers the
+     caller keeps); poseMix, after the new pose is written, puts him k of the
+     way (0..1) from there to it, each joint the short way round. */
+  const POSE_N = 34;
+  function poseJoint(ch, i) {
+    const P = ch.parts || _noParts, L = ch.low || _noParts;
+    return i === 0 ? ch.body : i === 1 ? ch.neck : i === 2 ? P.la : i === 3 ? P.ra : i === 4 ? P.ll : i === 5 ? P.rl : i === 6 ? L.la : i === 7 ? L.ra : i === 8 ? L.ll : L.rl;
+  }
+  const _noParts = {};
+  function poseKeep(ch, m) {
+    if (!ch || !ch.body) return false;
+    for (let i = 0; i < 10; i++) { const j = poseJoint(ch, i), r = j && j.rotation; m[i * 3] = r ? r.x : 0; m[i * 3 + 1] = r ? r.y : 0; m[i * 3 + 2] = r ? r.z : 0; }
+    const q = ch.body.position;
+    m[30] = q.x - (ch._hipCompX || 0); m[31] = q.y - (ch._hipCompY || 0); m[32] = q.z - (ch._hipCompZ || 0);
+    m[33] = ch.model ? ch.model.position.y : 0;
+    return true;
+  }
+  const mixTurn = (a, b, k) => { let d = (b - a) % 6.283185307; if (d > Math.PI) d -= 6.283185307; else if (d < -Math.PI) d += 6.283185307; return a + d * k; };
+  function poseMix(ch, m, k) {
+    if (!ch || !ch.body || !(k < 1)) return;
+    if (k < 0) k = 0;
+    legRootsHome(ch); beginCharacterHipFrame(ch);
+    for (let i = 0; i < 10; i++) { const j = poseJoint(ch, i), r = j && j.rotation; if (r) r.set(mixTurn(m[i * 3], r.x, k), mixTurn(m[i * 3 + 1], r.y, k), mixTurn(m[i * 3 + 2], r.z, k)); }
+    const q = ch.body.position;
+    q.set(m[30] + (q.x - m[30]) * k, m[31] + (q.y - m[31]) * k, m[32] + (q.z - m[32]) * k);
+    if (ch.model) ch.model.position.y = m[33] + (ch.model.position.y - m[33]) * k;
+    lockCharacterHips(ch); legRootsFollow(ch);
+  }
+
   /* HELD BY A LAND ANIMAL (systems/predator.js, THE BITE ON LAND). The seize
      turns and places ch.group every frame (upright, or rolled onto the side
      away from the held limb as st.down goes 0 -> 1) and solves the bitten
@@ -13688,6 +13719,7 @@
   CBZ.swimAnimStep = swimAnimStep;
   CBZ.poseSwimmer = poseSwimmer;
   CBZ.poseSeizedSwimmer = poseSeizedSwimmer;
+  CBZ.poseKeep = poseKeep; CBZ.poseMix = poseMix; CBZ.POSE_N = POSE_N;
   CBZ.poseSeizedOnGround = poseSeizedOnGround;
   CBZ.lockCharacterHips = lockCharacterHips;
   CBZ.charLegRoots = legRootsFollow;                         // (gait.js share: a borrowed walk hangs his own legs)

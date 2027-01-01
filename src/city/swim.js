@@ -1034,7 +1034,7 @@
     // HELD IN A SHARK'S JAWS. systems/predator.js places the body at the bite
     // and poses it; the water column follows it there, so the swim picks up
     // from where the jaws let go instead of snapping back to where it was.
-    if (CBZ.predatorSeized && swimming && CBZ.predatorSeized(P)) {
+    if (CBZ.predatorSeized && swimming && CBZ.predatorSeized(P) && !(CBZ.predatorLunging && CBZ.predatorLunging())) {
       grab=null;
       S.y = P.pos.y; S.vx = 0; S.vz = 0; S.vy = 0;
       px = P.pos.x; pz = P.pos.z;                            // (let go, he is where he was let go, not where he was taken)
@@ -1370,7 +1370,7 @@
 
     px = P.pos.x; pz = P.pos.z;
 
-    poseSwimmer(P, spd);
+    poseSwimmer(P, spd, dt);
     strokeSplash(P, surf, sub);
     breathStep(P, surf, dt);
     tireStep(P, dt, hard);
@@ -1422,25 +1422,42 @@
   // — which is why the only body in this game that could swim was the player,
   // and why Shark Sim's beach crowd walked the seabed with a land gait. The
   // joints are identical; what moved is WHO may ask for them.
-  function poseSwimmer(P, spd) {
+  function poseSwimmer(P, spd, dt) {
     // the bots' swim pose (prone crawl, upright tread): the body is drawn round
     // the tread line, so at the surface the hips ride just under the water
     S.prone = true; S.floatD = TREAD_DEPTH;
-    const ch = CBZ.playerChar, ok = CBZ.poseSwimmer(ch, S, { pos: P.pos, vy: S.tilt ? 0 : S.vy });
+    const ch = CBZ.playerChar, out = freed.t < 1 && ch && ch.group && freed.q;
+    if (out) ch.group.rotation.x = ch.group.rotation.z = 0;      // (his own pose turns only his yaw)
+    const ok = CBZ.poseSwimmer(ch, S, { pos: P.pos, vy: S.tilt ? 0 : S.vy });
     // out of the jaws: from the way they held him into his own stroke
-    if (freed.t < 1 && ch && ch.group && freed.q) {
-      freed.t = Math.min(1, freed.t + 1 / 36);
+    if (out) {
+      freed.t = Math.min(1, freed.t + (dt > 0 ? dt : 1 / 60) / 0.6);
       const k = freed.t * freed.t * (3 - 2 * freed.t);
       freed.to.copy(ch.group.quaternion); ch.group.quaternion.copy(freed.q).slerp(freed.to, k);
+      if (freed.mix) CBZ.poseMix(ch, freed.pose, k);
+    }
+    if (S.flinch > 0 && ch && ch.parts && ch.low) {
+      // stung: the limb is snatched in to the body and let out again, the head turned from it
+      S.flinch = Math.max(0, S.flinch - (dt > 0 ? dt : 1 / 60) / 0.7);
+      const q = 1 - S.flinch, k = q < 0.14 ? q / 0.14 : Math.pow(1 - (q - 0.14) / 0.86, 1.5), i = S.flinchK, n = ch.neck;
+      const a = i < 0 ? null : LIMB[i], up = a && ch.parts[a], lo = a && ch.low[a];
+      if (up) up.rotation.x += ((i < 2 ? -0.5 : -1.15) - up.rotation.x) * k * 0.85;
+      if (lo) lo.rotation.x += ((i < 2 ? -2.0 : 1.9) - lo.rotation.x) * k;
+      if (n) { n.rotation.z += (i & 1 ? 0.35 : -0.35) * k; n.rotation.x += 0.3 * k; }
     }
     return ok;
   }
-  const freed = { t: 1, q: null, to: null };
+  const LIMB = ["la", "ra", "ll", "rl"];
+  // something in the water hurt him (city/sea_life.js): limb 0..3 = left arm, right arm, left leg, right leg, -1 the trunk
+  CBZ.citySwimFlinch = function (limb) { if (!swimming) return false; S.flinch = 1; S.flinchK = limb; return true; };
+  const freed = { t: 1, q: null, to: null, pose: null, mix: false };
   // systems/predator.js: a sea animal has let go of him. q: how he was turned; part "leg" | "arm" | "torso", side +1 his left
   CBZ.citySwimFreed = function (q, part, side) {
-    if (!q || !window.THREE) return;
+    if (!q || !window.THREE || !swimming) return false;
+    freed.mix = !!(CBZ.poseKeep && CBZ.playerChar && CBZ.poseKeep(CBZ.playerChar, freed.pose || (freed.pose = new Float32Array(CBZ.POSE_N))));
     freed.q = (freed.q || new THREE.Quaternion()).copy(q); freed.to = freed.to || new THREE.Quaternion(); freed.t = 0;
     S.hurt = 1.15; S.hurtPart = part; S.hurtSide = side;
+    return true;
   };
   CBZ.citySwimShove = function (x, y, z) {
     if (!swimming) return false;
@@ -1614,7 +1631,7 @@
     P.pos.y = seaY - 1.28 + Math.sin(P._swimPhase * 2) * 0.045;
     S.y = P.pos.y; S.surf = seaY; S.sub = submergenceAt(P.pos.x, S.y, P.pos.z, seaY);
     P.vy = 0; P.grounded = true; P.sprint = false;
-    poseSwimmer(P, P.speed || 0);
+    poseSwimmer(P, P.speed || 0, dt);
     legacyAir(P, dt);
 
     const spot = pool ? poolExit : climbSpot(A, P.pos.x, P.pos.z, 4.6);
