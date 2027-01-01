@@ -713,7 +713,7 @@
     }
     // The driver can be outside while the new driver is still stepping in.
     // Do not send the car to a different client between those two frames.
-    if (!car || car.player || car.npcDriver || car.dead || CBZ.boarding?.playerCar?.() === car || CBZ.pullOut?.busy?.(car)) {
+    if (!car || car.player || car.npcDriver && (m.have || !CBZ.cityPullOccupant) || car.dead || CBZ.boarding?.playerCar?.() === car || CBZ.pullOut?.busy?.(car)) {
       net.sendEv({ e: "carDeny", to: m.id, nid: m.nid });
       return;
     }
@@ -723,6 +723,13 @@
         CBZ.carBomb.start(car);
       net.sendEv({e:"carDeny",to:m.id,nid:m.nid,disabled:true});
       return;
+    }
+    // Somebody sits in it: he is pulled out at his own door, as by anybody but the player here, and does what he would do.
+    // (With a man at the wheel it was "Someone beat you to that car"; with one behind the glass he was gone with the car.)
+    if (!m.have && CBZ.cityPullOccupant && (car.npcDriver || CBZ.carOccupied && CBZ.carOccupied(car))) {
+      const R = CBZ.netRemoteActor?.(m.id), out = R ? CBZ.cityPullOccupant(car, "driver", R, { all: true }) : [];
+      if (car.npcDriver) { net.sendEv({ e: "carDeny", to: m.id, nid: m.nid, disabled: true }); return; }
+      if (out.length) CBZ.netOffense?.(R, 120, "carjacking", car.pos.x, car.pos.z, true);
     }
     if (car.armoredTruck) {
       const record = CBZ.cityArmored.snapshot(car);
