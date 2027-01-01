@@ -202,7 +202,7 @@
     const W = CBZ.wristwatch, look = watchLook(kind), of = function (q) { return [{ geo: q.geo, mat: q.mat, m: null }]; };
     if (look && W && W.shelf) return (MODELS[kind] = { levels: [of(W.shelf(look, 2, PILLOW)), of(W.shelf(look, true, PILLOW)), of(W.shelf(look, false, PILLOW))], watch: true });
     const g = buildPiece(kind), far = []; g.updateMatrixWorld(true);
-    g.traverse(function (o) { if (o.isMesh) { o.geometry._shared = true; far.push({ geo: o.geometry, mat: o.material, m: o.matrixWorld.clone() }); } });
+    g.traverse(function (o) { if (o.isMesh) { o.geometry._shared = true; if (CBZ.putAway) CBZ.putAway(o.geometry); far.push({ geo: o.geometry, mat: o.material, m: o.matrixWorld.clone() }); } });
     return (MODELS[kind] = { levels: [far], watch: false });
   }
   const _sm = new THREE.Matrix4(), _sp = new THREE.Vector3(), _sq = new THREE.Quaternion(), _se = new THREE.Euler(), _ss = new THREE.Vector3();

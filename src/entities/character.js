@@ -477,24 +477,8 @@
     // went with its corners for all who share them, core/drawpack.js INDEX: a hat could not be put on hair that had been let go of)
     a.array = null; a._cbzHeld = a._cbzGone = false; a._cbzWas = null; a._cbzDelta = w.from; a._cbzMake = w.make; return true;
   }
-  /* AND WHAT IS FINISHED IS PUT AWAY AT ONCE (core/heldpack.js): a corner takes a fifth to a third of its room packed, and opening
-     a whole coat again is a thirtieth of a millisecond. The packer waits till an array has lain unread for half a minute or so,
-     for it cannot know whether the one who made it is done. The one who made it knows. So whoever cuts a shape for a body
-     hands it in here when it is finished: it goes when the card has it, or after a second and a half if nobody draws it.
-     A crowd that walked into view stood there in open arrays, all of it, for the whole time it took to come. */
-  const AWAY = [], MET = typeof WeakSet === "function" ? new WeakSet() : null; let awayN = 0;
-  function putAway(g) {
-    if (!CBZ.isMobileDevice || !MET || !g || !g.attributes) return g;
-    const at = clockMs(), put = (a) => { if (a && a._cbzBorn && a.usage === 35044 && a._cbzMake === undefined && !a._cbzKeep && !MET.has(a)) { MET.add(a); AWAY.push(a, at); } };
-    for (const k in g.attributes) put(g.attributes[k]); put(g.index); put(g._midIx);
-    return g;
-  }
-  CBZ.putAway = putAway;
-  function awayStep() {
-    if (!AWAY.length || ++awayN & 7 || !CBZ.held || !CBZ.held.after) return; const now = clockMs(); let n = 0;
-    for (let i = 0; i < AWAY.length; i += 2) { const a = AWAY[i]; if (a._cbzUploaded || now - AWAY[i + 1] > 1500) CBZ.held.after(a, true); else { AWAY[n++] = a; AWAY[n++] = AWAY[i + 1]; } }
-    AWAY.length = n;
-  }
+  // (what is finished is put away at once: core/heldpack.js)
+  const putAway = CBZ.putAway || ((g) => g);
   /* (places to a sixteen-thousandth of a unit, four hundredths of a millimetre on the drawn body: what stands behind that in a
      float is noise, and noise does not pack) */
   const evened = (P, n = 16384) => { for (let i = 0; i < P.length; i++) P[i] = Math.round(P[i] * n) / n; return P; };
@@ -13682,7 +13666,7 @@
         // (one nobody has been seen in counts from when it was cut, core/heldpack.js _cbzBorn, not from the first look round: that is over half
         // a minute into play, and what the town was dressed out of behind the card, fifteen megabytes, lay there through the fullest minute there is)
         // (only while its corners are here: one that was drawn and lies on the card alone gets its whole time from now)
-        if (g._cbzWornAt == null) { const p = g.attributes.position; g._cbzWornAt = p && !p._cbzGO && p._cbzBorn || now; }
+        if (g._cbzWornAt == null) { const p = g.attributes.position; g._cbzWornAt = p && !p._cbzGO && Math.abs(p._cbzBorn) || now; }
         if (seen.has(g)) { g._cbzWornAt = now; continue; }
         if (now - g._cbzWornAt > (CBZ.CONFIG.PHONE_GEO_IDLE || (CBZ.memory && CBZ.memory.tight ? GEO_IDLE / 4 : GEO_IDLE))) { delete C[k]; n++; out.add(g); }
       }
@@ -13710,7 +13694,7 @@
   CBZ.charGeoTrimStep = geoTrimStep;
   if (typeof CBZ.onAlways === "function") CBZ.onAlways(97.6, function (dt) {
     facesTrim();                                       // (it was asked only when a face came or went: who stood still kept them all)
-    letAllGo(3000); awayStep();
+    letAllGo(3000);
     if (!CBZ.isMobileDevice || (CBZ.CONFIG && CBZ.CONFIG.PHONE_GEO_TRIM === false)) return;
     if (!_geoWalk && (_geoTrimT -= (dt || 0.016)) > 0) return;
     try { if (geoTrimStep(CBZ.memory && CBZ.memory.tight ? GEO_TRIM_RIGS * 2 : GEO_TRIM_RIGS)) _geoTrimT = GEO_TRIM_EVERY; } catch (e) { _geoWalk = null; _geoTrimT = GEO_TRIM_EVERY; }

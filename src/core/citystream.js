@@ -1791,7 +1791,7 @@
       const subDyn = skipSub || !!u.dynamic;
       const mv = inMover || !!u.mover;
       if (o.isMesh && !o.isSkinnedMesh && o.geometry) {
-        const g = o.geometry;
+        const g = o.geometry; if (!subDyn && CBZ.putAway) CBZ.putAway(g);
         if (!o.isInstancedMesh) {
           if (geoRefs) geoRefs.set(g, (geoRefs.get(g) || 0) + 1);
           const merged = allMerged
