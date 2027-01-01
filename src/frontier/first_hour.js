@@ -147,7 +147,7 @@
   function rayTick(dt){
     if(!R.post)ray();if(!R.bar)rayBar();if(!R.post)return;const p=C.player.pos,he=R.ped;
     if(he&&!he.dead&&he.pos&&R.car&&!(D.ray&&D.ray.sold!=null)&&R.said!==day()&&!C.player.driving&&Math.hypot(he.pos.x-p.x,he.pos.z-p.z)<4){R.said=day();say(he,"That one. "+$(F.rayPrice(g.cash||0))+" and it's yours. It runs great.",4);}
-    if(!R.car&&!(D.ray&&D.ray.sold!=null)&&Math.hypot(p.x-R.lot.x,p.z-R.lot.z)<(C.sight?C.sight().far+60:150)&&hour()>=9&&hour()<19.5&&C.cityAddParkedCar&&(!C.sightMayStand||C.sightMayStand(R.lot.x,R.lot.z,3,R.wait=(R.wait||0)+dt)))R.car=C.cityAddParkedCar(R.lot.x,R.lot.z,Math.PI,{modelName:"Bison Stampede",color:0xc7702c,force:true})||null;
+    if(!R.car&&!(D.ray&&D.ray.sold!=null)&&Math.hypot(p.x-R.lot.x,p.z-R.lot.z)<(C.sight?C.sight().far+60:150)&&hour()>=9&&hour()<19.5&&C.cityAddParkedCar&&C.unseen({x:R.lot.x,z:R.lot.z,r:3,waited:R.wait=(R.wait||0)+dt}))R.car=C.cityAddParkedCar(R.lot.x,R.lot.z,Math.PI,{modelName:"Bison Stampede",color:0xc7702c,force:true})||null;
     // somebody in uniform looks at the number plate
     const c=R.car,q=D.ray;
     // (found, it goes back to the director: as soon as he is out of it and nobody looks, it is gone)

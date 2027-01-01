@@ -176,7 +176,7 @@
       const c=S.car;if(c&&!c.dead&&!c._exploded&&!c.player&&!c.stolen&&C.cityCars.indexOf(c)>=0)continue;
       if(c){S.car=null;S.lost=true;continue;}
       if(S.coming&&!RUNS.some(q=>q.c===S.coming))S.coming=null;if(S.coming||(S.cw-=1.4)>0||!p.car||C.cityCars.some(o=>o&&!o.dead&&Math.hypot(o.pos.x-p.car.x,o.pos.z-p.car.z)<4.6))continue;
-      if(!C.sightMayStand||C.sightMayStand(p.car.x,p.car.z,3,C.npcMintSafe&&C.npcMintSafe(p.car.x,p.car.z,30)?S.seen=(S.seen||0)+1.4:0))S.car=cruiser(p);else if(!bring(p,S,A,P))S.cw=4;
+      if(C.unseen({x:p.car.x,z:p.car.z,r:3}))S.car=cruiser(p);else if(!bring(p,S,A,P))S.cw=4;
     }
   });
   function leave(S){for(let k=0;k<2;k++){const c=S.men[k];if(c&&!c.dead){if(c._post&&C.cityPostRelease){try{C.cityPostRelease(c,"off");}catch(e){}}if(C.cityDismissCop)C.cityDismissCop(c);}S.men[k]=null;S.wait[k]=0;}const c=S.car;if(c&&(c.player||c.dead||c.stolen||c._exploded))S.lost=true;if(c?._carBomb&&!S.lost)return;if(c&&!c.player&&!c.owned&&!c.stolen&&!c._carBomb&&C.cityScrapCar&&C.cityCars.indexOf(c)>=0)C.cityScrapCar(c);S.car=null;S.cw=0;const k=RUNS.findIndex(r=>r.c===S.coming);S.coming=null;if(k>=0){const o=RUNS[k].c;over(k,"you are gone");if(C.cityScrapCar&&C.cityCars.indexOf(o)>=0)C.cityScrapCar(o);}}

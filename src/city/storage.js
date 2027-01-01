@@ -970,7 +970,7 @@
       if (!U.resolved && !U.signOnly) continue;
       const d = Math.hypot(P.x - U.cx, P.z - U.cz);
       if (!U.grp && d < R && !fast && built < 1) {
-        if (d > 30 && CBZ.sightMayStand && !CBZ.sightMayStand(U.cx, U.cz, 12, U.waitT = (U.waitT || 0) + 0.8)) continue;
+        if (d > 30 && !CBZ.unseen({ x: U.cx, z: U.cz, r: 12, h: 5, waited: U.waitT = (U.waitT || 0) + 0.8 })) continue;
         built++; U.waitT = 0;
         try { build(U); } catch (e) { if (!U._warned) { U._warned = true; console.error("[storage] build " + U.prop.id, e); } }
       }
