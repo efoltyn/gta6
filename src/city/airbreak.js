@@ -71,7 +71,7 @@
   function sooty(m, k) {                                   // k 0 clean .. 1 burnt out, in quarters
     k = Math.round(clamp(k, 0, 1) * 4); if (!k || !m || !m.clone || m === CUT || m === MARK) return m;
     let row = SOOT.get(m); if (!row) SOOT.set(m, row = []); if (row[k]) return row[k];
-    const c = m.clone(), f = [1, 0.62, 0.36, 0.2, 0.1][k]; c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; c._shared = true; c._abSoot = k;
+    const c = m.clone(), f = [1, 0.62, 0.36, 0.2, 0.1][k]; if (m.defines) c.defines = Object.assign({}, m.defines); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; c._shared = true; c._abSoot = k;
     if (c.color) { const g = 0.05 * (k / 4); c.color.setRGB(c.color.r * f + g, c.color.g * f + g * 0.9, c.color.b * f + g * 0.8); }
     if (c.emissive) c.emissive.multiplyScalar(0); if (c.specular) c.specular.multiplyScalar(f); if (c.roughness != null) c.roughness = Math.max(c.roughness, 0.5 + 0.11 * k); return row[k] = c;
   }

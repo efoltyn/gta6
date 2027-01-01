@@ -2757,6 +2757,7 @@
       else { c = base.clone(); c._shared = true; c._cbzFadeOf = base; }
     } catch (e) { return null; }
     // what clone()/copy() leave behind: the patch and its cache key
+    c.defines = base.defines ? Object.assign({}, base.defines) : undefined;
     c.onBeforeCompile = base.onBeforeCompile;
     c.customProgramCacheKey = base.customProgramCacheKey;
     c.alphaHash = true; c.transparent = false; c.depthWrite = true;

@@ -205,7 +205,7 @@
   let red = null;
   function stained(m) {
     if (red && red.map === m.map) return red;
-    red = m.clone(); red.onBeforeCompile = m.onBeforeCompile; red.customProgramCacheKey = m.customProgramCacheKey; red.color.setHex(0xd23a2c); red._shared = true;
+    red = m.clone(); if (m.defines) red.defines = Object.assign({}, m.defines); red.onBeforeCompile = m.onBeforeCompile; red.customProgramCacheKey = m.customProgramCacheKey; red.color.setHex(0xd23a2c); red._shared = true;
     return red;
   }
   MW.looseMesh = function (rec) {                          // (inventory.js bagMesh asks, style "loose")

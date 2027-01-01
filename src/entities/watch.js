@@ -786,7 +786,7 @@
     let v = _fpMat.get(m);
     if (!v) {
       v = m.clone();
-      if (m.onBeforeCompile) { v.onBeforeCompile = m.onBeforeCompile; v.customProgramCacheKey = m.customProgramCacheKey; }
+      if (m.defines) v.defines = Object.assign({}, m.defines); if (m.onBeforeCompile) { v.onBeforeCompile = m.onBeforeCompile; v.customProgramCacheKey = m.customProgramCacheKey; }
       if (CBZ.jewel && CBZ.jewel.adopt && m.isMeshStandardMaterial) CBZ.jewel.adopt(v);
       v.transparent = true; v.depthTest = true;
       if (!m.transparent) { v.opacity = 1; v.depthWrite = true; }

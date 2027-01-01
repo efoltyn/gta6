@@ -122,6 +122,7 @@
   }
   function dressed(base) {                       // a clone keeps no hook of its own
     const m = base.clone();
+    if (base.defines) m.defines = Object.assign({}, base.defines);
     m.onBeforeCompile = base.onBeforeCompile;
     if (Object.prototype.hasOwnProperty.call(base, "customProgramCacheKey")) m.customProgramCacheKey = base.customProgramCacheKey;
     return m;
