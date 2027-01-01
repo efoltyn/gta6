@@ -639,7 +639,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- Masonry textures: procedural brick (stretcher bond + header courses) and
      ashlar (drafted-margin blocks) CanvasTextures + the fixed 6-colourway
      palette. After materials.js — it consumes CBZ.cmat. -->
-<script src="src/world/textures_masonry.js?v=land1230"></script>
+<script src="src/world/textures_masonry.js?v=land1230+pbr2"></script>
 <!-- THE ONE MISSION PRIMITIVE. CBZ.mission.start({id,title,goal,at,reward}) buys
      completion detection + the g.cityJob HUD line + map waypoint + world beacon +
      phone card + payout. MUST precede every consumer: careers.js, activities.js,
@@ -1486,7 +1486,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
 <script src="src/city/facade_openings.js?v=p111+house1122+shops1226+speed2+heap4"></script>
-<script src="src/city/buildings.js?v=p115+impact1220b+mem1220k+mem1220l+glass1222+thin1222+riser1222-nb4+slide1224+map1224+career1226+shops1226+harbor1226+crs1226+speed2+coup1229+pane1230+log1"></script>
+<script src="src/city/buildings.js?v=p115+impact1220b+mem1220k+mem1220l+glass1222+thin1222+riser1222-nb4+slide1224+map1224+career1226+shops1226+harbor1226+crs1226+speed2+coup1229+pane1230+log1+pbr2"></script>
 <script src="src/city/helideck.js?v=fac2+roof1206+mrg1206"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
@@ -1504,7 +1504,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/facades/gothic.js?v=real1227"></script>
 <script src="src/city/facades/adobe.js?v=real1227"></script>
 <script src="src/city/facades/victorian.js?v=real1227+roof1206"></script>
-<script src="src/city/facades/house_skin.js?v=land1230"></script>
+<script src="src/city/facades/house_skin.js?v=land1230+pbr2"></script>
 <script src="src/city/facades/house_parts.js?v=flick1230"></script>
 <script src="src/city/facades/estate_kit.js?v=flick1230"></script>
 <script src="src/city/facades/estate_house.js?v=p115"></script>
@@ -3642,7 +3642,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/systems/settings.js?v=p104+debug1212+net1224+log1"></script>
 <!-- Settings -> Debug: red text over people saying which code branch and which updater is moving each body part -->
 <script src="src/systems/debugview.js?v=real1228"></script>
-<script src="src/core/wallskin.js?v=skin2+pbr1"></script>
+<script src="src/core/wallskin.js?v=skin2+pbr1+pbr2"></script>
 <script src="src/core/batch.js?v=p115+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222+jail4+pieces1+latency1226c+recover1+rider1231"></script>
 <!-- Render-realism layer: light-writer arbiter, world PBR promotion, env reach,
      exposure, contact AO. MUST load after core/quality.js (reads

@@ -212,15 +212,31 @@
     return t;
   };
 
+  // the picture on a material: `color` stays white so the canvas carries all
+  // the colour; `_shared` marks it never-dispose.
+  function pictured(id) {
+    const k = "picture:" + id; let m = matCache.get(k); if (m) return m;
+    m = new THREE.MeshLambertMaterial({ color: 0xffffff, map: CBZ.masonryTex(id) });
+    m._shared = true; matCache.set(k, m);
+    return m;
+  }
+
   // The ONE material per colourway. Lambert (never Standard — house rule:
-  // roads/cars are the only Standard materials). `color` stays white so the
-  // canvas carries all the colour; `_shared` marks it never-dispose.
+  // roads/cars are the only Standard materials). What stands is brick and
+  // ashlar as core/wallskin.js draws them, joints with a depth and all, and no
+  // picture is made for it. That pattern hangs on the world, so a wall that is
+  // broken up puts the picture on for its pieces (userData.debrisSkin,
+  // systems/debris.js): it is painted when the first one breaks.
   CBZ.masonryMat = function (id) {
     let m = matCache.get(id);
     if (m) return m;
-    m = new THREE.MeshLambertMaterial({ color: 0xffffff, map: CBZ.masonryTex(id) });
-    m._shared = true;
-    m.userData = m.userData || {};
+    const W = CBZ.wallSkin, cw = CBZ.masonryColorway(id);
+    if (W) {
+      const kind = cw.kind === "ashlar" ? W.KIND.ashlar : W.KIND.brick;
+      m = W.wear(new THREE.MeshLambertMaterial({ color: cw.wall }), kind);
+      m._cbzWK = kind; m._shared = true; m.name = "masonry-" + cw.id;
+      Object.defineProperty(m.userData, "debrisSkin", { enumerable: false, get: function () { return pictured(cw.id); } });
+    } else m = pictured(id);
     matCache.set(id, m);
     return m;
   };

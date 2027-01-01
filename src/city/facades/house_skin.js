@@ -12,6 +12,10 @@
    near, and every line is filtered over the pixel, so a street of clapboard
    does not crawl. It costs a wall two triangles and the street one draw.
 
+   Brick, split stone, block, render and mud are core/wallskin.js's: the same joints with a depth, a sun side and a shade side, the
+   same sand, weather and rain as the walls of the city (STUFF below). What is written for them here (#ifndef
+   WK_HOUSE) is drawn only where that file is switched off.
+
      CBZ.houseSkin.MAT                    the coverings
      .tri(g, A, B, C, mat, hex, o)        a triangle, world corners, counter-clockwise seen from outside
      .quad(g, P, U, V, mat, hex, o)       the parallelogram P, P+U, P+U+V, P+V; U x V points out, V up the surface
@@ -38,8 +42,11 @@
   const COURSE = [1, 0.15, 0.15, 0.16, 0.145, 0.22, 0.36, 4, 2.4, 1, 2.44, 1, 0.44, 0.2, 1, 0.19, 1, 1, 1];
   const ZONE = { none: 0, eave: 1, foot: 3, sill: 5 };
 
+  // the coverings core/wallskin.js draws, and what it calls them
+  const STUFF = { 1: 1, 9: 7, 12: 8, 13: 9, 14: 10 }, stuffOf = Object.keys(STUFF).map(function (m) { return "abs( m - " + m + ".0 ) < 0.5 ? " + STUFF[m] + ".0 : "; }).join("") + "0.0";
+  const VARS = "varying vec2 vHp; varying vec3 vHt; varying vec4 vHk;";
   const GLSL = [
-    "varying vec2 vHp; varying vec3 vHt; varying vec4 vHk;",
+    VARS,
     "float hsk1( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }",
     "float hskN( vec2 p ) { vec2 i = floor( p ), f = p - i; f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( hsk1( i ), hsk1( i + vec2( 1.0, 0.0 ) ), f.x ), mix( hsk1( i + vec2( 0.0, 1.0 ) ), hsk1( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }",
     // how much of the pixel (s metres) about x lies in the stripe [0, w) of every P metres
@@ -52,6 +59,7 @@
     "  vec2 fw = fwidth( p ); float s = max( max( fw.x, fw.y ), 0.0003 ), near = 1.0 - smoothstep( 0.004, 0.02, s ), mid = 1.0 - smoothstep( 0.03, 0.12, s );",
     "  float big = hskN( p * 0.55 + 7.3 ), k = 1.0;",
     "  if ( id < 0.5 ) { k = 1.0 + 0.04 * ( big - 0.5 ); }",
+    "#ifndef WK_HOUSE",
     "  else if ( id < 1.5 ) {",                                                     // BRICK: stretchers, a course of headers every sixth
     "    float r = floor( p.y / 0.075 ), hd = step( 4.5, mod( r, 6.0 ) ), P = mix( 0.225, 0.1125, hd ), o = mod( r, 2.0 ) * 0.1125 + hd * 0.056;",
     "    float c = floor( ( p.x + o ) / P ), h = hskC( vec2( c, r ), 0.12, s ), j = max( hskL( p.y, 0.075, 0.011, s ), hskL( p.x + o, P, 0.010, s ) );",
@@ -59,6 +67,7 @@
     "    br *= 1.0 + near * 0.16 * ( hskN( p * 210.0 ) - 0.5 );",
     "    vec3 mo = mix( vec3( 0.63, 0.60, 0.54 ), col, 0.28 ); col = mix( br, mo * ( 1.0 - 0.25 * near ), j * 0.9 );",
     "    col *= 1.0 - wear * 0.05 * smoothstep( 0.45, 0.85, hskN( p * vec2( 1.7, 0.6 ) ) ); }",
+    "#endif",
     "  else if ( id < 2.5 ) {",                                                     // CLAPBOARD: the board above shades the one below it
     "    float r = floor( p.y / 0.15 ), d = p.y - r * 0.15, bl = floor( p.x / 3.66 + hsk1( vec2( r, 3.0 ) ) ), h = hskC( vec2( bl, r ), 0.15, s );",
     "    k = 1.0 + 0.055 * ( h - 0.5 ) - 0.50 * hskL( p.y + 0.017, 0.15, 0.017, s ) + 0.09 * hskL( p.y, 0.15, 0.012, s ) + mid * 0.05 * ( 0.5 - d / 0.15 );",
@@ -83,17 +92,20 @@
     "    if ( seam > 0.5 ) { float h = hskC( vec2( floor( p.x / 0.42 ), 1.0 ), 0.42, s ); k = 1.0 + 0.06 * ( h - 0.5 ) + 0.22 * hskL( p.x, 0.42, 0.018, s ) - 0.34 * hskL( p.x - 0.018, 0.42, 0.022, s ) + 0.05 * ( big - 0.5 ); }",
     "    else { float a = 1.0 - smoothstep( 0.02, 0.06, s ); b.x = cos( 82.67 * p.x ) * 0.8 * a; k = 1.0 + 0.10 * a * sin( 82.67 * p.x ) + 0.09 * ( hskC( vec2( floor( p.x / 0.76 ), floor( p.y / 2.4 ) ), 0.7, s ) - 0.5 ) - 0.32 * hskL( p.x, 0.76, 0.010, s ) - 0.40 * hskL( p.y + 0.014, 2.4, 0.014, s ); }",
     "    col = mix( col, vec3( 0.42, 0.24, 0.14 ), smoothstep( 0.80 - 0.13 * wear, 0.98 - 0.10 * wear, rust ) * ( wear > 0.5 ? 0.8 : 0.0 ) ); }",
+    "#ifndef WK_HOUSE",
     "  else if ( id < 9.5 || id > 13.5 && id < 14.5 ) {",                           // RENDER, MUD PLASTER
     "    float mud = step( 10.0, id ), n1 = hskN( p * 2.3 ), n2 = hskN( p * 13.0 );",
     "    k = 1.0 + ( 0.06 + 0.06 * mud ) * ( big - 0.5 ) + ( 0.05 + 0.05 * mud ) * ( n1 - 0.5 ) + mid * 0.05 * ( n2 - 0.5 ) + near * 0.13 * ( hskN( p * 190.0 ) - 0.5 );",
     "    if ( mud > 0.5 ) b = mid * 0.16 * vec2( hskN( p * 3.1 + vec2( 0.2, 0.0 ) ) - hskN( p * 3.1 - vec2( 0.2, 0.0 ) ), hskN( p * 3.1 + vec2( 0.0, 0.2 ) ) - hskN( p * 3.1 - vec2( 0.0, 0.2 ) ) );",
     "    float cr = abs( hskN( p * vec2( 1.3, 2.1 ) + 0.35 * n1 ) - 0.5 ); k -= wear * 0.09 * mid * smoothstep( 0.48, 0.62, hskN( p * 0.5 + 21.0 ) ) * ( 1.0 - smoothstep( 0.0, 0.003 + 0.25 * s, cr ) );",
     "    k -= wear * 0.05 * smoothstep( 0.4, 0.9, hskN( p * vec2( 3.0, 0.35 ) ) ); }",
+    "#endif",
     "  else if ( id < 10.5 ) {",                                                    // BOARD AND BATTEN
     "    float h = hskC( vec2( floor( p.x / 0.305 ), 2.0 ), 0.3, s ); k = 0.985 + 0.05 * ( h - 0.5 ) + 0.07 * hskL( p.x, 0.305, 0.045, s ) - 0.40 * hskL( p.x - 0.045, 0.305, 0.012, s ) - 0.18 * hskL( p.x + 0.006, 0.305, 0.006, s ) + near * 0.06 * ( hskN( vec2( p.x * 240.0, p.y * 5.0 ) ) - 0.5 ); }",
     "  else if ( id < 11.5 ) {",                                                    // RIBBED ALUMINIUM: a trailer's side
     "    k = 1.0 - 0.26 * hskL( p.x, 0.203, 0.008, s ) + 0.10 * hskL( p.x - 0.008, 0.203, 0.006, s ) - 0.20 * hskL( p.x - 0.07, 0.203, 0.006, s ) - 0.22 * hskL( p.x, 1.219, 0.012, s ) + 0.05 * ( big - 0.5 );",
     "    k -= wear * 0.07 * smoothstep( 0.45, 0.85, hskN( p * vec2( 7.0, 0.5 ) ) ); }",
+    "#ifndef WK_HOUSE",
     "  else if ( id < 12.5 ) {",                                                    // FIELD STONE: broken courses
     "    float r = floor( p.y / 0.22 ), P = 0.34 + 0.22 * hsk1( vec2( r, 5.0 ) ), o = hsk1( vec2( r, 8.0 ) ), c = floor( p.x / P + o ), h = hskC( vec2( c, r ), 0.3, s ), h2 = hskC( vec2( r, c + 9.0 ), 0.3, s );",
     "    float j = max( hskL( p.y + 0.006 * hskN( p * 9.0 ), 0.22, 0.020, s ), hskL( p.x + o * P + 0.008 * hskN( p * 9.0 ), P, 0.020, s ) );",
@@ -102,6 +114,7 @@
     "    col = mix( st, mix( vec3( 0.36, 0.34, 0.30 ), col, 0.25 ) * 0.62, j * 0.92 ); }",
     "  else if ( id < 13.5 ) {",                                                    // BLOCK, PARGED
     "    float r = floor( p.y / 0.2 ), o = mod( r, 2.0 ) * 0.2; k = 1.0 + 0.10 * ( hskC( vec2( floor( ( p.x + o ) / 0.4 ), r ), 0.3, s ) - 0.5 ) - 0.20 * max( hskL( p.y, 0.2, 0.010, s ), hskL( p.x + o, 0.4, 0.010, s ) ) + 0.12 * ( big - 0.5 ) + near * 0.14 * ( hskN( p * 150.0 ) - 0.5 ); }",
+    "#endif",
     "  else if ( id > 17.5 ) {",                                                    // FENCE BOARDS, upright
     "    float h = hskC( vec2( floor( p.x / 0.142 ), 6.0 ), 0.14, s ), h2 = hskC( vec2( floor( p.x / 0.142 ), 9.0 ), 0.14, s ); k = 1.0 + 0.34 * ( h - 0.5 ) - 0.80 * hskL( p.x, 0.142, 0.007, s ) + mid * 0.20 * ( hskN( vec2( p.x * 70.0, p.y * 2.6 + 9.0 * h ) ) - 0.5 );",
     "    col = mix( col, vec3( dot( col, vec3( 0.36, 0.44, 0.20 ) ) ) * 1.12, 0.25 + 0.5 * h2 ); }",
@@ -136,7 +149,7 @@
     "  if ( b.x != 0.0 || b.y != 0.0 ) { vec3 T = normalize( vHt - nrm * dot( vHt, nrm ) ); nrm = normalize( nrm + T * b.x + cross( nrm, T ) * b.y ); }",
     "}",
   ].join("\n");
-  const VPARS = "varying vec2 vHp; varying vec3 vHt; varying vec4 vHk;\nfloat hskH( float i ) { " +
+  const VPARS = VARS + "\nfloat hskH( float i ) { " +
     COURSE.map(function (h, i) { return "if ( i < " + (i + 0.5) + " ) return " + h.toFixed(4) + "; "; }).join("") + "return 1.0; }\n";
   const VMAIN = [
     "#include <project_vertex>",
@@ -149,9 +162,12 @@
     "  vHp = vec2( dot( hP, hT ), dot( hP, hB ) - ( q - floor( q ) ) * hskH( m ) );",
     // (an odd zone's twin is the quad's other half, turned round: its height runs the other way)
     "  float tw = z > 0.5 ? 1.0 - mod( z, 2.0 ) : 0.0;",
-    "  vHk = vec4( m + 0.5, w, z - tw, mix( position.y, 1.0 - position.y, tw ) ); vHt = ( viewMatrix * vec4( hT, 0.0 ) ).xyz; }",
+    "  vHk = vec4( m + 0.5, w, z - tw, mix( position.y, 1.0 - position.y, tw ) ); vHt = ( viewMatrix * vec4( hT, 0.0 ) ).xyz;",
+    "/*stuff*/ }",
     "#endif",
   ].join("\n");
+  // (six kilometres out a corner's place has half a millimetre left: the corner less the post is exact, the sum is not)
+  const VSTUFF = "  mat3 hA = hM * mat3( instanceMatrix ); vec3 hO = ( modelMatrix * vec4( instanceMatrix[ 3 ].xyz, 1.0 ) ).xyz; float hK = " + stuffOf + ", hY = - ( q - floor( q ) ) * hskH( m ), hW = w, hZ = z - tw;\n";
 
   let MATERIAL = null;
   function material() {
@@ -161,11 +177,13 @@
     // (it lies a finger's breadth off the wall it covers, and at two hundred metres that is less than the depth card can tell)
     m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2;
     m.onBeforeCompile = function (sh) {
-      sh.vertexShader = VPARS + sh.vertexShader.replace("#include <project_vertex>", VMAIN);
+      const WS = CBZ.wallSkin && CBZ.wallSkin.cover, call = "houseSkin( diffuseColor.rgb, normal );";
+      sh.vertexShader = VPARS + (WS ? WS.vars : "") + sh.vertexShader.replace("#include <project_vertex>", WS ? VMAIN.replace("#ifdef USE_INSTANCING", WS.none + "#ifdef USE_INSTANCING").replace("/*stuff*/", VSTUFF + WS.vert) : VMAIN);
+      if (WS) return WS.frag(sh, GLSL, call);
       sh.fragmentShader = sh.fragmentShader.replace("void main() {", GLSL + "\nvoid main() {")
-        .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n\thouseSkin( diffuseColor.rgb, normal );");
+        .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n\t" + call);
     };
-    m.customProgramCacheKey = function () { return "house-skin-8"; };
+    m.customProgramCacheKey = function () { return "house-skin-" + (CBZ.wallSkin ? "9w6" : "8"); };
     return (MATERIAL = CBZ.softEdge ? (CBZ.softEdge(m), m) : m);
   }
 
