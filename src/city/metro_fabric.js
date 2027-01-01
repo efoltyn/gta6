@@ -264,23 +264,16 @@
     "    if ( fSPEC > 0.5 ) col = mix( col, vec3( 0.86, 0.83, 0.74 ), step( 0.5, fract( u / 0.7 ) ) * mfFade( fwu, 0.7 ) + 0.5 * ( 1.0 - mfFade( fwu, 0.7 ) ) );",
     "    if ( fDOCK > 0.5 ) mfEmit += base * 0.5 * uMfNight;",
     "  } else if ( mode < 1.5 ) {",                                                 // DECK (flat roof)
+    // what lies on it (world/textures_surface.js ROOF_SHEET_GLSL): a real roof's own, on the same world metres, so nothing jumps when the
+    // roof itself comes. The tan one is gravel
+    "    if ( N.y > 0.5 ) {",
     "#ifdef MF_RAW",
-    // a real roof's sheet (world/textures_surface.js "roofing": 1 m rolls along x, each lapped by the next in a line of tar, on the same
-    // world metres, so a lap does not jump when the roof itself comes)
-    "    vec2 dw = ( -( viewMatrix[ 3 ].xyz * mat3( viewMatrix ) ) - vMfV ).xz, dfw = max( fwidth( dw ), vec2( 1e-4 ) );",
-    "    col *= 1.0 - 0.3 * mfLine( dw.y + 0.095, 1.0, 0.014, dfw.y ) * mfFade( dfw.y, 0.35 );",
-    "    col *= 1.0 + ( mfH( vec3( mod( floor( dw.y + 0.095 ), 6.0 ), 4.0, 1.0 ) ) - 0.5 ) * 0.1 * mfFade( dfw.y, 1.0 );",
+    "      vec2 dw = ( -( viewMatrix[ 3 ].xyz * mat3( viewMatrix ) ) - vMfV ).xz;",
+    "      rsSheet( col, dw, max( fwidth( dw ), vec2( 1e-4 ) ), step( base.b, base.r * 0.68 ) );",
     "#else",
-    "    float seam = mfLine( u, 1.0, 0.025, fwu );",
-    "    vec2 pc = floor( vec2( u, v ) / 3.3 );",
-    "    float patchT = mfH( vec3( pc, seed ) );",
-    "    col *= 1.0 + ( patchT - 0.5 ) * 0.12 * mfFade( max( fwu, fwv ), 3.3 );",
-    "    col *= 1.0 - 0.07 * seam;",
-    "    vec2 pp = floor( vec2( u, v ) / 7.0 );",
-    "    float pond = step( 0.72, mfH( vec3( pp, seed + 9.0 ) ) );",
-    "    vec2 pf = fract( vec2( u, v ) / 7.0 ) - 0.5;",
-    "    col *= 1.0 - 0.13 * pond * ( 1.0 - smoothstep( 0.18, 0.34, length( pf ) ) );",
+    "      col *= col; rsSheet( col, vec2( u, v ) + seed * 7.0, vec2( fwu, fwv ), step( base.b, base.r * 0.88 ) ); col = sqrt( col );",      // (these colours are as seen, not as lit)
     "#endif",
+    "    }",
     "  } else if ( mode < 2.5 ) {",                                                 // SHINGLE
     "    float r = floor( v / 0.2 );",
     "    float x = u + mod( r, 2.0 ) * 0.17;",
@@ -729,7 +722,7 @@
   function injectFrag(sh) {
     Object.assign(sh.uniforms, U);
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\n" + MF_PARS)
+      .replace("#include <common>", "#include <common>\n" + CBZ.ROOF_SHEET_GLSL + "\n" + MF_PARS)
       .replace("#include <color_fragment>", "#include <color_fragment>\n" + MF_MAIN)
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += mfEmit;");
   }
@@ -767,7 +760,7 @@
           "vMfN = normalize( mat3( modelMatrix ) * objectNormal );",
         ].join("\n"));
     };
-    const key = "cbzMetroFabric7" + (opts.raw ? "r" : "") + (opts.plain ? "p" : "");
+    const key = "cbzMetroFabric8" + (opts.raw ? "r" : "") + (opts.plain ? "p" : "");
     m.customProgramCacheKey = function () { return key; };
     // atmospheric perspective of the land it stands on (see the header):
     // the fog's scale, and with it the air (terrain_overhaul.js aerialHaze)
@@ -1657,12 +1650,12 @@
     return c;
   }
   function seedOf(b) { const s = (hq(b.x, b.z, 7) * 255) | 0; return b.real ? Math.min(84, (s / 3) | 0) * 3 + ((b.v && b.v.tint | 0) % 3) : s; }     // (a real building's: which of the three glasses it has, city/buildings.js tintMats)
-  // (a real building's copy: the membrane its own roof wears, world/building_dress.js, the sheet's mean times that roof's tint)
+  // (a real building's copy: the colour its own roof wears, world/building_dress.js, in the light this has without a sky of its own)
   function deckOf(b) {
-    if (b.real && CBZ.roofDeckTint) { const v = b.v || {}, t = CBZ.roofDeckTint(b.x + (v.rx || 0), b.z + (v.rz || 0)), q = function (c, k) { return Math.min(255, Math.round(255 * c * t[k] * DECK_K)); }; return (q(0.453, 1) << 16) | (q(0.427, 2) << 8) | q(0.363, 3); }
+    if (b.real && CBZ.roofDeckTint) { const v = b.v || {}, t = CBZ.roofDeckTint(b.x + (v.rx || 0), b.z + (v.rz || 0)), q = function (c, k) { return Math.min(255, Math.round(255 * c * t[k] * DECK_K)); }; return (q(0.159, 1) << 16) | (q(0.150, 2) << 8) | q(0.133, 3); }
     return DECKS[(hq(b.x, b.z, 71) * DECKS.length) | 0];
   }
-  const DECK_K = 0.42;
+  const DECK_K = 1.19;
   const FACE_K = { n: 0, e: 1, s: 2, w: 3 };
   const FACE_ROT = { n: 0, e: Math.PI / 2, s: Math.PI, w: -Math.PI / 2 };
   function grammarOf(P, b) { const d = P.districts && P.districts[b.dist]; return d && d.look ? d.look.grammar : ""; }

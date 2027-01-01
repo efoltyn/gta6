@@ -130,7 +130,7 @@ const mats = src("src/world/materials.js");
 ok(!/asIsoDist\s*\(/.test(mats), "asphalt shader: no noise-isoline crack network (the curved lines)");
 ok(/float tar = seal \* \(1\.0 - smoothstep\(0\.035, 0\.07, jd\)\)/.test(mats), "asphalt shader: crack sealant follows the lane joints");
 const ts = src("src/world/textures_surface.js");
-const asphaltAuthor = ts.slice(ts.indexOf("    asphalt: {"), ts.indexOf("    roofing: {"));
+const asphaltAuthor = ts.slice(ts.indexOf("    asphalt: {"), ts.indexOf("    concrete: {"));
 ok(!/ridge\(/.test(asphaltAuthor), "baked asphalt map: no ridge-noise crack grooves");
 ok(/\(J\.a && \(J\.a\.grid \|\| J\.a\.kit\)\) \|\| \(J\.b && \(J\.b\.grid \|\| J\.b\.kit\)\)/.test(src("src/city/props.js")), "junction pass: no fan / curved kerb / patch over any street-kit crossing");
 ok(/stationize\(trimToKit\(S\.path\), STEP\)/.test(src("src/city/highways.js")), "highway decks: trimmed off street-kit surfaces (airport + military causeways ran 31-32 m over the grid)");

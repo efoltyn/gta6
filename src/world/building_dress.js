@@ -6,18 +6,15 @@
    things make one: its skin, and what a building's services need on it.
    Not a scatter pass: dishes, aerials and boxes strewn about are junk.
 
-   1. THE ROOF DECK (CBZ.roofDeckMaterial). A granulated modified-bitumen
-      cap sheet: 1 m rolls with torched side laps and staggered end laps and
-      mineral granule speckle (world/textures_surface.js "roofing", baked
-      once), projected in WORLD METRES so every roof carries the sheet at
-      real scale. On top of that, in-shader: repair patches, dirt
-      banked against the parapet, ponding stains with tide marks where
-      water sits after rain, and a per-building membrane family (grey cap
-      sheet, sun-faded light grey, tan granules, a newer dark re-roof). It
-      is the roof slab's OWN material (city/buildings.js passes it to the
+   1. THE ROOF DECK (CBZ.roofDeckMaterial). A cap sheet of 1 m rolls lapped
+      on lines of tar, or gravel on tar: repairs, silt where water stood,
+      dirt banked against the parapet, in world metres
+      (world/textures_surface.js ROOF_SHEET_GLSL, which its copy seen from
+      the air reads too), and close by the grains, the stones and the edge
+      of each roll stand up. Which roof a building has goes by its middle.
+      It is the roof slab's OWN material (city/buildings.js passes it to the
       slab lbox), so it costs no extra geometry, and it is a Standard
-      material so the low sun rakes across the laps like it does on the
-      promoted walls around it.
+      material so the low sun rakes across the laps.
 
    2. ROOF PLANT, PLACED LIKE A BUILDING SERVICES ENGINEER WOULD. Not a
       lattice. One pass per roof, AFTER elevators.js / roofloot.js /
@@ -55,134 +52,113 @@
   // =====================================================================
   //  1. THE ROOF DECK MATERIAL
   // =====================================================================
-  const DECK_TILE = 6.0;                      // metres per "roofing" tile (textures_surface.js)
-  /* WHICH MEMBRANE A ROOF WEARS, by its middle. Asked twice: on the GPU by the roof itself (below), and here by its copy that is
+  /* WHICH ROOF A BUILDING HAS, by its middle. Asked twice: on the GPU by the roof itself (below), and here by its copy that is
      seen from the air (city/metro_fabric.js deckOf). The sine hash this was is another number on every GPU, so the copy could
-     only guess, and a dark roof turned white on the way in. Whole numbers under 1024 and one fract say the same to both. */
-  const TINTS = [[0.46, 1, 1, 1], [0.70, 1.20, 1.19, 1.16], [0.86, 1.13, 1.03, 0.86], [2, 0.74, 0.74, 0.76]];
+     only guess, and a dark roof turned white on the way in. Whole numbers under 1024 and one fract say the same to both.
+     How light they are goes by the pavement below them: the grey of a cap sheet is under it, a new one is nearly black. All four
+     stood over it, and a town seen from the air was a field of white lids. */
+  const TINTS = [
+    [0.36, 0.66, 0.66, 0.65],       // grey cap sheet
+    [0.58, 1.06, 1.05, 1.02],       // one the sun has faded
+    [0.78, 0.84, 0.75, 0.61],       // gravel: the one that is tan, which is how the copy knows it
+    [2, 0.40, 0.41, 0.43],          // a newer dark re-roof
+  ];
   const kin = (v) => { const q = Math.floor(v * 0.5 + 0.137); return ((q % 1024) + 1024) % 1024; };
   CBZ.roofDeckTint = function (x, z) {
     const k = kin(x) * 0.6180340 + kin(z) * 0.7548777, f = k - Math.floor(k);
     for (const t of TINTS) if (f < t[0]) return t;
     return TINTS[0];
   };
-  let _deck = null;
+  const v3 = (t) => "vec3( " + t[1].toFixed(2) + ", " + t[2].toFixed(2) + ", " + t[3].toFixed(2) + " )";
+  const DECK_V = [
+    "#include <project_vertex>",
+    "  {",
+    "    vec3 rdW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;",
+    "    rdWU = vec3( rdW.xz, step( 0.5, normalize( mat3( modelMatrix ) * normal ).y ) );",
+    // the slab is a scaled unit box: local position x scale = metres from the slab's middle, and half the scale its half-extent
+    "    vec2 rdS = vec2( length( modelMatrix[0].xyz ), length( modelMatrix[2].xyz ) ), rdC0 = modelMatrix[3].xz;",
+    "    rdLH = vec4( position.xz * rdS, 0.5 * rdS );",
+    // (many roofs on one sheet, core/drawpack.js: each corner brings its own slab along)
+    "#ifdef DECK_SHEET\n    rdLH = aDeckL; rdC0 = aDeckC;\n#endif",
+    "    float rdK = fract( dot( mod( floor( rdC0 * 0.5 + 0.137 ), 1024.0 ), vec2( 0.6180340, 0.7548777 ) ) );",
+    "    rdTK = rdK < " + TINTS[0][0] + " ? vec4( " + v3(TINTS[0]) + ", 0.0 ) : rdK < " + TINTS[1][0] + " ? vec4( " + v3(TINTS[1]) + ", 0.0 )",
+    "      : rdK < " + TINTS[2][0] + " ? vec4( " + v3(TINTS[2]) + ", 1.0 ) : vec4( " + v3(TINTS[3]) + ", 0.0 );",
+    "  }",
+  ].join("\n");
+  const DECK_F = [
+    "#include <map_fragment>",
+    "  vec2 rdLean = vec2( 0.0 );",                                    // how the roof leans here (rise over run), in x and z
+    "  if ( rdWU.z > 0.5 ) {",
+    "    vec2 rdL = rdLH.xy, rdFw = max( fwidth( rdWU.xy ), vec2( 1e-4 ) );",
+    "    vec2 rdDx = dFdx( rdL ), rdDy = dFdy( rdL ); float rdF = sqrt( max( dot( rdDx, rdDx ), dot( rdDy, rdDy ) ) );",
+    "    vec3 rdC = diffuseColor.rgb * rdTK.rgb;",
+    // the boards under the sheet do not lie level: a slow swell that a low sun finds
+    "    float rdSw = 1.0 - smoothstep( 0.2, 0.8, rdF );",
+    "    if ( rdSw > 0.0 ) {",
+    "      vec2 i = floor( rdL * 1.3 ), u = rdL * 1.3 - i, s = u * u * ( 3.0 - 2.0 * u ), e = 6.0 * u * ( 1.0 - u );",
+    "      float a = rsH( i ), b = rsH( i + vec2( 1.0, 0.0 ) ), c = rsH( i + vec2( 0.0, 1.0 ) ), d = rsH( i + vec2( 1.0, 1.0 ) ), k = a - b - c + d;",
+    "      rdLean = e * vec2( b - a + k * s.y, c - a + k * s.x ) * 0.022 * rdSw;",
+    "    }",
+    "    if ( rdF < 0.02 ) {",
+    "      if ( rdTK.w > 0.5 ) {",
+    // ballast: stones of two centimetres, each a dome on the tar
+    "        float near = 1.0 - smoothstep( 0.005, 0.02, rdF ); vec2 q = vec2( rdL.x * 0.8 - rdL.y * 0.6, rdL.x * 0.6 + rdL.y * 0.8 ) / 0.021; q.x += 0.37 * floor( q.y ) + 0.25 * sin( q.y * 0.7 );",
+    "        vec2 i0 = floor( q - 0.5 ), at = vec2( 0.0 ); float best = 9.0, id = 0.0;",
+    "        for ( int j = 0; j < 4; j ++ ) {",
+    "          vec2 o = i0 + vec2( float( j & 1 ), float( j >> 1 ) ); float h = rsH( o + 5.0 ), h2 = fract( h * 91.7 );",
+    "          vec2 t = q - o - 0.5 - ( vec2( h, h2 ) - 0.5 ) * 0.8; float dd = dot( t, t ) * ( 0.6 + 1.3 * fract( h * 37.3 ) );",
+    "          if ( dd < best ) { best = dd; at = t; id = fract( h * 173.1 ); }",
+    "        }",
+    "        float up = 1.0 - smoothstep( 0.14, 0.50, best ); rsGrit = mix( 0.5, id, near );",
+    "        rdC *= mix( vec3( 1.0 ), ( 0.34 + 1.02 * up ) * ( 0.62 + 0.76 * id ) * mix( vec3( 1.10, 0.99, 0.88 ), vec3( 0.92, 1.01, 1.10 ), fract( id * 7.0 ) ), near );",
+    "        rdLean -= vec2( at.x * 0.8 + at.y * 0.6, at.y * 0.8 - at.x * 0.6 ) * 1.5 * up * near;",
+    "      } else {",
+    // mineral grains, and the clumps they lie in
+    "        float near = 1.0 - smoothstep( 0.0012, 0.0045, rdF ), h = rsH( floor( rdL / 0.0032 ) );",
+    "        rdC *= 1.0 + ( ( h - 0.5 ) * 0.60 + ( h > 0.94 ? 0.75 : 0.0 ) - 0.045 ) * near + ( rsN( rdL / 0.011 ) - 0.5 ) * 0.40 * ( 1.0 - smoothstep( 0.004, 0.018, rdF ) );",
+    "        rdLean += ( vec2( h, fract( h * 57.3 ) ) - 0.5 ) * 0.7 * near;",
+    "      }",
+    "    }",
+    "    rsSheet( rdC, rdWU.xy, rdFw, rdTK.w );",
+    // four millimetres up onto the next roll, and back down onto the deck behind its lap
+    "    rdLean.y += 0.45 * rsLap.x - 0.07 * smoothstep( 0.09, 0.11, rsLap.y ) * ( 1.0 - smoothstep( 0.15, 0.17, rsLap.y ) ) * ( 1.0 - smoothstep( 0.02, 0.08, rdFw.y ) );",
+    // DIRT BANKED AGAINST THE PARAPET: wind drops grit where the air stalls, water drains to the edges, and corners hold the most
+    "    vec2 rdE = rdLH.zw - abs( rdL );",
+    "    rdC *= mix( 0.66, 1.0, smoothstep( 0.02, 0.85, min( rdE.x, rdE.y ) ) ) * mix( 0.82, 1.0, smoothstep( 0.4, 1.9, max( rdE.x, rdE.y ) ) );",
+    "    diffuseColor.rgb = rdC;",
+    "  }",
+  ].join("\n");
+  let _deck = null, _sheet = null;
+  const dress = function (m, sheet) {
+    m._shared = true;
+    if (sheet) m.defines = Object.assign({}, m.defines, { DECK_SHEET: 1 });
+    m.onBeforeCompile = function (sh) {
+      sh.vertexShader = sh.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec4 rdLH;\nvarying vec4 rdTK;\nvarying vec3 rdWU;\n#ifdef DECK_SHEET\nattribute vec4 aDeckL;\nattribute vec2 aDeckC;\n#endif")
+        .replace("#include <project_vertex>", DECK_V);
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying vec4 rdLH;\nvarying vec4 rdTK;\nvarying vec3 rdWU;\n" + CBZ.ROOF_SHEET_GLSL)
+        .replace("#include <map_fragment>", DECK_F)
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n  roughnessFactor *= 1.0 - 0.22 * rsTar * ( 1.0 - rdTK.w );")
+        .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n  if ( rdWU.z > 0.5 ) normal = normalize( normal - ( viewMatrix * vec4( rdLean.x, 0.0, rdLean.y, 0.0 ) ).xyz );");
+    };
+    m.customProgramCacheKey = function () { return sheet ? "cbzRoofDeck3s" : "cbzRoofDeck3"; };
+    if (CBZ.gfxRegisterPbr) { try { CBZ.gfxRegisterPbr(m); } catch (e) { /* env optional */ } }
+    return m;
+  };
   CBZ.roofDeckMaterial = function () {
     if (_deck) return _deck;
-    const q = CBZ.qualityLevel == null ? 2 : CBZ.qualityLevel;
-    let maps = null;
-    try { maps = CBZ.surfaceMaps ? CBZ.surfaceMaps("roofing", { repeat: 1, res: q <= 1 ? 256 : 512 }) : null; } catch (e) { maps = null; }
-    const m = new THREE.MeshStandardMaterial({
-      // with the baked sheet the colour lives in the map; without it (tier 0,
-      // textures off) a mid grey membrane, never the old near-white slab
-      color: maps ? 0xffffff : 0x6f6c66,
-      vertexColors: true,                     // the slab's fake-AO shading (buildings.js shadeGeo)
-      roughness: 0.93, metalness: 0.0,
-      envMapIntensity: 0.5,
-    });
-    if (maps) {
-      m.map = maps.map;
-      m.normalMap = maps.normalMap;
-      m.normalScale.set(0.9, 0.9);
-      m.roughnessMap = maps.roughnessMap;
-    }
-    m._shared = true;
-    m.onBeforeCompile = function (sh) {
-      const v = sh.vertexShader, f = sh.fragmentShader;
-      if (v.indexOf("#include <project_vertex>") < 0 || f.indexOf("#include <map_fragment>") < 0
-        || f.indexOf("#include <roughnessmap_fragment>") < 0) return;
-      sh.vertexShader = v
-        .replace("#include <common>",
-          "#include <common>\nvarying vec4 rdLH;\nvarying vec4 rdTK;\nvarying float rdUpV;\n#ifdef DECK_SHEET\nattribute vec4 aDeckL;\nattribute vec2 aDeckC;\n#endif")
-        .replace("#include <project_vertex>",
-          "#include <project_vertex>\n" +
-          "  {\n" +
-          "    vec3 rdW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;\n" +
-          "    vec3 rdN = normalize( mat3( modelMatrix ) * normal );\n" +
-          "    rdUpV = step( 0.5, rdN.y );\n" +
-          // the slab is a scaled unit box: local position x scale = metres
-          // from the slab centre, and half the scale is the half-extent
-          "    vec2 rdS = vec2( length( modelMatrix[0].xyz ), length( modelMatrix[2].xyz ) );\n" +
-          "    rdLH = vec4( position.xz * rdS, 0.5 * rdS );\n    vec2 rdC0 = modelMatrix[3].xz;\n" +
-          // (many roofs on one sheet, core/drawpack.js: each corner brings its own slab along)
-          "#ifdef DECK_SHEET\n    rdLH = aDeckL; rdC0 = aDeckC;\n#endif\n" +
-          // ONE value per roof (its centre), so the membrane family is a
-          // property of the building, not a noise field across it
-          "    float rdK = fract( dot( mod( floor( rdC0 * 0.5 + 0.137 ), 1024.0 ), vec2( 0.6180340, 0.7548777 ) ) );\n" +
-          "    vec3 rdTint = rdK < 0.46 ? vec3( 1.0 )\n" +
-          "           : ( rdK < 0.70 ? vec3( 1.20, 1.19, 1.16 )\n" +          // sun-faded light grey cap sheet
-          "           : ( rdK < 0.86 ? vec3( 1.13, 1.03, 0.86 )\n" +          // tan granules
-          "           :                vec3( 0.74, 0.74, 0.76 ) ) );\n" +     // a newer dark re-roof
-          "    rdTK = vec4( rdTint, rdK );\n" +
-          "    vec3 rdA = abs( rdN );\n" +
-          "    vec2 rdUv = ( rdA.y > 0.5 ? rdW.xz : ( rdA.x > rdA.z ? rdW.zy : rdW.xy ) ) * " + (1 / DECK_TILE).toFixed(6) + ";\n" +
-          // (each picture is read by a coordinate of its own since three r15x. This wrote vUv, which nothing reads any more: one
-          // six-metre sheet was stretched over every roof, and its one-metre rolls were four)
-          "  #ifdef USE_MAP\n    vMapUv = rdUv;\n  #endif\n  #ifdef USE_NORMALMAP\n    vNormalMapUv = rdUv;\n  #endif\n  #ifdef USE_ROUGHNESSMAP\n    vRoughnessMapUv = rdUv;\n  #endif\n" +
-          "  }");
-      sh.fragmentShader = f
-        .replace("#include <common>",
-          "#include <common>\nvarying vec4 rdLH;\nvarying vec4 rdTK;\nvarying float rdUpV;\n" +
-          "float rdHash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453123 ); }\n" +
-          "float rdNoise( vec2 p ) {\n" +
-          "  vec2 i = floor( p ), u = fract( p ); u = u * u * ( 3.0 - 2.0 * u );\n" +
-          "  return mix( mix( rdHash( i ), rdHash( i + vec2( 1.0, 0.0 ) ), u.x ),\n" +
-          "              mix( rdHash( i + vec2( 0.0, 1.0 ) ), rdHash( i + vec2( 1.0, 1.0 ) ), u.x ), u.y );\n" +
-          "}\n" +
-          "float rdPond = 0.0;")
-        .replace("#include <map_fragment>",
-          "#include <map_fragment>\n" +
-          "  {\n" +
-          "    float rdUp = step( 0.5, rdUpV );\n" +
-          "    vec2 rdL = rdLH.xy, rdH = rdLH.zw;\n" +
-          "    vec3 rdTint = rdTK.rgb; float rdK = rdTK.w;\n" +
-          // local coords + a per-roof offset keep the noise inputs small
-          // (a sin-hash on raw world metres bands on mediump GPUs)
-          "    vec2 rdP = rdL + vec2( rdK * 71.0, rdK * 37.0 );\n" +
-          // DIRT BANKED AGAINST THE PARAPET: wind drops grit where the air
-          // stalls, water drains to the edges, so the last 0.8 m is darker
-          "    vec2 rdE = rdH - abs( rdL );\n" +
-          "    float rdEd = min( rdE.x, rdE.y );\n" +
-          "    float rdEdge = mix( 0.66, 1.0, smoothstep( 0.02, 0.85, rdEd ) );\n" +
-          "    rdEdge *= mix( 0.82, 1.0, smoothstep( 0.4, 1.9, max( rdE.x, rdE.y ) ) );\n" +   // corners hold the most
-          // PONDING: flat roofs are never flat; the low spots hold water,
-          // leave a darker silt stain and a crisp tide mark at its rim
-          "    float rdN1 = rdNoise( rdP * 0.21 ) * 0.62 + rdNoise( rdP * 0.57 + 11.0 ) * 0.38;\n" +
-          "    rdPond = smoothstep( 0.60, 0.74, rdN1 );\n" +
-          "    float rdRing = smoothstep( 0.57, 0.60, rdN1 ) - smoothstep( 0.60, 0.635, rdN1 );\n" +
-          "    float rdDirt = rdNoise( rdP * 1.7 ) * 0.10 + rdNoise( rdP * 0.09 ) * 0.10;\n" +
-          // REPAIR PATCHES: a torched-on square of newer, darker cap sheet
-          // with a black bitumen bead, in about one 4.5 m cell in five
-          "    vec2 rdC = floor( rdP / 4.5 );\n" +
-          "    float rdPatch = 1.0;\n" +
-          "    if ( rdHash( rdC + 3.7 ) < 0.22 ) {\n" +
-          "      vec2 rdSz = vec2( 0.35 + rdHash( rdC + 2.2 ) * 0.5, 0.25 + rdHash( rdC + 5.9 ) * 0.4 );\n" +
-          "      vec2 rdQ = abs( rdP - ( rdC * 4.5 + 0.9 + vec2( rdHash( rdC + 1.3 ), rdHash( rdC + 8.1 ) ) * 2.7 ) );\n" +
-          "      float rdM = min( rdSz.x - rdQ.x, rdSz.y - rdQ.y );\n" +
-          "      rdPatch = rdM < 0.0 ? 1.0 : ( rdM < 0.016 ? 0.42 : 0.80 );\n" +
-          "    }\n" +
-          "    vec3 rdMul = rdTint * rdEdge * rdPatch * mix( 1.0, 0.80, rdPond ) * ( 1.0 - rdRing * 0.12 ) * ( 0.92 + rdDirt );\n" +
-          "    diffuseColor.rgb *= mix( rdTint, rdMul, rdUp );\n" +
-          "    rdPond *= rdUp;\n" +
-          "  }")
-        .replace("#include <roughnessmap_fragment>",
-          "#include <roughnessmap_fragment>\n  roughnessFactor *= mix( 1.0, 0.72, rdPond );");
-    };
-    m.customProgramCacheKey = function () { return "cbzRoofDeck2" + (maps ? "m" : "p"); };
-    if (CBZ.gfxRegisterPbr) { try { CBZ.gfxRegisterPbr(m); } catch (e) { /* env optional */ } }
+    // (vertexColors: the slab's fake-AO shading, buildings.js shadeGeo)
+    const own = () => new THREE.MeshStandardMaterial({ color: 0x6f6c66, vertexColors: true, roughness: 0.93, metalness: 0.0, envMapIntensity: 0.5 });
+    _deck = dress(own(), false);
     // twenty roofs in a street, each a draw of its own for a dozen triangles: how they go on the packer's sheet
-    let sheet = null; const len = function (e, k) { return Math.hypot(e[k], e[k + 1], e[k + 2]); };
-    if (!maps) m.userData.stand = {
+    const len = function (e, k) { return Math.hypot(e[k], e[k + 1], e[k + 2]); };
+    _deck.userData.stand = {
       key: "deck", own: true, attrs: [["aDeckL", 4], ["aDeckC", 2]],
-      mat: function () {
-        if (sheet) return sheet; const st = m.userData.stand; m.userData.stand = null; sheet = m.clone(); m.userData.stand = st;
-        sheet.defines = Object.assign({}, m.defines, { DECK_SHEET: 1 }); sheet.onBeforeCompile = m.onBeforeCompile; sheet.customProgramCacheKey = function () { return "cbzRoofDeck2s" + (maps ? "m" : "p"); }; sheet._shared = true;
-        if (CBZ.gfxRegisterPbr) { try { CBZ.gfxRegisterPbr(sheet); } catch (e) {} } return sheet;
-      },
+      mat: function () { return _sheet || (_sheet = dress(own(), true)); },
       put: function (w, o, x, y, z, k) { const e = o.matrixWorld.elements, sx = len(e, 0), sz = len(e, 8); if (k) { w[0] = e[12]; w[1] = e[14]; } else { w[0] = x * sx; w[1] = z * sz; w[2] = 0.5 * sx; w[3] = 0.5 * sz; } },
     };
-    _deck = m;
-    return m;
+    return _deck;
   };
 
   // =====================================================================

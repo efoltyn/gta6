@@ -165,52 +165,6 @@
         out.q = 0.97 - grain * 0.13 - blotch * 0.06;
       },
     },
-    // ---- roofing: a granulated modified-bitumen cap sheet ----------------
-    // ONE tile = 6 m x 6 m of flat roof (city/building_dress.js projects it in
-    // world metres, so a 9 m motel roof and a 40 m tower roof carry the same
-    // real-scale sheet). Six 1 m rolls run along u; every roll is lapped by the
-    // next along a thin torched bitumen bead (the line that catches low sun),
-    // each roll has one staggered end lap, the rolls differ a touch in tone
-    // (two production batches).
-    // Mineral granules are per-pixel speckle, not smooth noise: that grain is
-    // what makes a roof read as a roof instead of a grey slab.
-    roofing: {
-      def: { roughness: 0.93, metalness: 0.0, normalScale: 0.9, repeat: 1 },
-      author: function (u, v, out) {
-        const ROWS = 6, TILE = 6;
-        const vv = v * ROWS, row = Math.floor(vv) % ROWS, fr = vv - Math.floor(vv);
-        // granules: per-texel white noise, 512 lattice (tiles at any bake res)
-        const g = lat(Math.floor(u * 512), Math.floor(v * 512), 512, 0x0f72);
-        const g2 = lat(Math.floor(u * 512) + 7, Math.floor(v * 512) + 3, 512, 0x0f7a);
-        let l = 0.44 + (g - 0.5) * 0.07;
-        if (g2 > 0.94) l += 0.11; else if (g2 < 0.05) l -= 0.12;
-        const mott = fbm(u, v, 3, 3, 0x0f74) - 0.5, fine = fbm(u, v, 18, 2, 0x0f75) - 0.5;
-        l += mott * 0.09 + fine * 0.05;
-        // the next roll lies ON this one's selvage from fr = 0.905, so the lap
-        // strip belongs to (and is toned like) the roll above it
-        const onTop = fr > 0.905 ? (row + 1) % ROWS : row;
-        l += (lat(onTop, 1, ROWS, 0x0f73) - 0.5) * 0.05;        // roll-to-roll batch tone
-        let h = 0.45 + (g - 0.5) * 0.18, q = 0.95 - (g2 > 0.94 ? 0.06 : 0);
-        // SIDE LAP: a crisp edge where the upper roll stops (fr = 0.905), and a
-        // soft drape where it comes back down onto the deck past the row line
-        if (fr > 0.905) h += 0.22;
-        else if (fr < 0.06) h += 0.22 * (1 - fr / 0.06);
-        const bead = Math.abs(fr - 0.905) * TILE / ROWS;          // metres from the lap edge
-        if (bead < 0.012) { l = 0.16 + (g - 0.5) * 0.04; q = 0.58; h += 0.10; }
-        else if (bead < 0.03 && fr < 0.905) l -= 0.05;            // bead shadow on the lower roll
-        // END LAP: one per roll, staggered along u
-        let du = u - lat(row, 0, ROWS, 0x0f71); du -= Math.round(du);
-        const duM = du * TILE;                                    // signed metres
-        if (duM > -0.075 && duM < 0.075) h += 0.18;
-        const eb = Math.abs(duM - 0.075);
-        if (eb < 0.012) { l = 0.16 + (g - 0.5) * 0.04; q = 0.58; h += 0.08; }
-        // (repair patches are laid in world space by the deck shader in
-        // world/building_dress.js, so they never repeat on a 6 m grid)
-        out.r = l * 1.03; out.g = l * 1.0; out.b = l * 0.95;
-        out.h = Math.min(1, h);
-        out.q = q;
-      },
-    },
     // ---- concrete: poured, pitted, water-stained -------------------------
     concrete: {
       def: { roughness: 0.90, metalness: 0.02, normalScale: 0.55, repeat: 4 },
@@ -1018,6 +972,69 @@
     if (CBZ.deviceClass === "phone" && CBZ.freeDataAfterUpload) CBZ.freeDataAfterUpload(t);
     return (_grainTex = t);
   };
+  /* WHAT LIES ON A FLAT ROOF, in world metres: read by the roof itself (world/building_dress.js) and by its copy seen from the air
+     (city/metro_fabric.js), so that nothing changes on the way in. It was a picture of six metres by six, which a phone did not
+     have: its roofs were one pale sheet, and the tar lines of the copy went out as the roof itself came.
+     Two roofs. CAP SHEET: rolls a metre wide and ten long, each lapped by the next on a line of tar, no two of one batch; where a
+     lap leaked somebody mopped tar over it. GRAVEL (g 1) on tar, blown thin in places. On both the squares of repairs, and the
+     low places where water stood and left its silt. Every line is the share of the pixel it covers, and goes over into its mean
+     before the pixel is as wide as what repeats.
+       c    the colour, linear; comes back with all of it on     f  how much roof a pixel takes, in x and in z
+       rsTar how much of the pixel is bare tar (it shines)       rsLap  the edge of a roll: the share of it, and how far beyond it
+       rsGrit  which stone of the gravel this is, 0 to 1, where they are seen one by one (the wind takes them one by one) */
+  CBZ.ROOF_SHEET_GLSL = [
+    "float rsTar = 0.0, rsGrit = 0.5; vec2 rsLap = vec2( 0.0, 0.5 );",
+    "float rsH( vec2 c ) { vec3 q = fract( mod( c.xyx, 1024.0 ) * vec3( 0.1031, 0.1030, 0.0973 ) ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }",
+    "float rsN( vec2 p ) {",
+    "  vec2 i = floor( p ), u = p - i; u = u * u * ( 3.0 - 2.0 * u );",
+    "  vec2 a = 50.0 * fract( vec2( i.x, i.x + 1.0 ) * 0.3183099 + 0.71 ), b = 50.0 * fract( vec2( i.y, i.y + 1.0 ) * 0.3183099 + 0.113 );",
+    "  vec4 h = fract( a.xyxy * b.xxyy * ( a.xyxy + b.xxyy ) );",
+    "  h.xy = mix( h.xy, h.zw, u.y ); return mix( h.x, h.y, u.x );",
+    "}",
+    // the share of a pixel f wide, d away, that a line w wide covers
+    "float rsL( float d, float w, float f ) { return clamp( ( w + f ) * 0.5 - abs( d ), 0.0, min( w, f ) ) / f; }",
+    "void rsSheet( inout vec3 c, vec2 p, vec2 f, float g ) {",
+    "  float fm = max( f.x, f.y ), tone = 1.0;",
+    // years of sun and rain
+    "  float pond = 0.20, ring = 0.0;",
+    "  if ( fm < 2.4 ) {",
+    "    float n1 = rsN( p * 0.21 ) * 0.62 + rsN( p * 0.57 + 11.0 ) * 0.38, e1 = 0.15 * fm;",
+    "    pond = mix( smoothstep( 0.57 - e1, 0.70 + e1, n1 ), 0.20, smoothstep( 0.8, 2.4, fm ) );",
+    "    ring = ( smoothstep( 0.535, 0.575, n1 ) - smoothstep( 0.575, 0.640, n1 ) ) * ( 1.0 - smoothstep( 0.10, 0.45, fm ) );",
+    "    if ( ring > 0.01 ) ring *= smoothstep( 0.35, 0.70, rsN( p * 0.37 + 5.0 ) );",
+    "  }",
+    "  if ( fm < 0.6 ) tone += ( rsN( p * 1.7 ) - 0.5 ) * 0.14 * ( 1.0 - smoothstep( 0.15, 0.6, fm ) );",
+    "  tone += ( rsN( p * 0.09 ) - 0.5 ) * 0.16 * ( 1.0 - smoothstep( 3.0, 9.0, fm ) );",
+    "  if ( g < 0.5 ) {",
+    // the rolls lie along x; a roll's edge is where r is whole, the next one on top from there on
+    "    float r = p.y + 0.095, row = floor( r ), d = r - row; rsLap.y = d; d -= step( 0.5, d );",
+    "    float e = p.x * 0.1 + rsH( vec2( row, 3.0 ) ), en = floor( e ), ed = e - en; ed = ( ed - step( 0.5, ed ) ) * 10.0;",
+    "    tone += ( ( rsH( vec2( row, 7.0 ) ) - 0.5 ) * 0.11 + ( rsH( vec2( row, en + 40.0 ) ) - 0.5 ) * 0.13 ) * ( 1.0 - smoothstep( 0.4, 1.2, f.y ) );",
+    "    float wob = f.x < 0.4 ? mix( rsN( vec2( p.x * 3.1, row * 5.0 ) ), 0.5, smoothstep( 0.1, 0.4, f.x ) ) : 0.5, w = 0.008 + 0.014 * wob, many = smoothstep( 0.35, 0.9, f.y );",
+    "    rsLap.x = rsL( d + 0.5 * w, w, f.y );",
+    "    float mop = step( rsH( vec2( row, 11.0 ) ), 0.28 );",
+    "    if ( mop > 0.5 ) mop = smoothstep( 0.50, 0.53 + 0.05 * f.x, rsN( vec2( p.x * 0.13, row * 3.7 ) ) ) * rsL( d + 0.01, 0.10 + 0.07 * wob, f.y );",
+    "    float end = rsL( ed, 0.014 + 0.11 * step( rsH( vec2( row, en + 90.0 ) ), 0.25 ), f.x ) * ( 1.0 - smoothstep( 0.5, 2.0, fm ) );",
+    "    rsTar = max( mix( rsLap.x, 0.015, many ), max( mix( mop, 0.018, many ), end ) );",
+    "  } else {",
+    "    float thin = rsN( p * vec2( 0.9, 1.3 ) ), blown = rsN( p * 4.1 );",
+    "    tone += ( blown - 0.5 ) * 0.16 * ( 1.0 - smoothstep( 0.06, 0.25, fm ) ) + ( thin - 0.5 ) * 0.14 * ( 1.0 - smoothstep( 0.3, 1.0, fm ) );",
+    "    if ( fm < 0.08 ) tone += ( rsN( p * 13.0 ) - 0.5 ) * 0.36 * ( 1.0 - smoothstep( 0.02, 0.08, fm ) );",
+    "    rsTar = mix( 0.55 * ( 1.0 - smoothstep( 0.13, 0.30, thin * 0.7 + blown * 0.3 + ( rsGrit - 0.5 ) * 0.5 ) ), 0.045, smoothstep( 0.2, 0.9, fm ) );",
+    "  }",
+    // a repair: a square of newer sheet in its own tar, in one cell of five
+    "  vec2 pc = floor( p / 4.5 );",
+    "  if ( fm < 2.0 && rsH( pc + 3.7 ) < 0.2 ) {",
+    "    vec2 sz = vec2( 0.35 + rsH( pc + 2.2 ) * 0.5, 0.25 + rsH( pc + 5.9 ) * 0.4 );",
+    "    vec2 q = abs( p - ( pc * 4.5 + 0.9 + vec2( rsH( pc + 1.3 ), rsH( pc + 8.1 ) ) * 2.7 ) );",
+    "    float m = min( sz.x - q.x, sz.y - q.y ), there = 1.0 - smoothstep( 0.8, 2.0, fm );",
+    "    tone *= 1.0 - 0.34 * there * clamp( m / fm + 0.5, 0.0, 1.0 ); rsTar = max( rsTar, 0.9 * there * rsL( m - 0.012, 0.045, fm ) );",
+    "  }",
+    "  c = mix( c * tone * ( 1.0 - 0.16 * ring ), vec3( 0.105, 0.098, 0.084 ) * max( 1.0, c.g * 5.2 ), 0.42 * pond );",
+    "  c = mix( c, vec3( 0.020, 0.019, 0.019 ), rsTar );",
+    "}",
+  ].join("\n");
+
   /* grassGrain(xz, dist) -> vec3( brightness x (mean 1), blade height, hue
      -0.5..0.5 ), read twice (the second read rotated 37 deg at 2.43x the
      size, switched by a 7 m noise, so no tile can be counted) and eased to
