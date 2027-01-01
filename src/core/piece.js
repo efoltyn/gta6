@@ -62,6 +62,14 @@
   CBZ.worldOf = worldOf;
   CBZ.sizeOf = function (o, V) { return o.isPiece !== true || o._f !== null ? o.scale : V.set(o._sx, o._sy, o._sz); };
   CBZ.placeOf = function (o, V) { return o.isPiece !== true || o._f !== null ? o.position : V.set(o._x, o._y, o._z); };
+  // (and the box round a house asks every wall of it: three's own, with the wall's numbers)
+  const _b = new THREE.Box3(), _bm = new THREE.Matrix4(), wholeBox = THREE.Box3.prototype.expandByObject;
+  THREE.Box3.prototype.expandByObject = function (o, precise) {
+    const g = o.geometry;
+    if (o.isPiece !== true || o._f !== null || precise === true || !g || o._ch && o._ch.length) return wholeBox.call(this, o, precise);
+    if (g.boundingBox === null) g.computeBoundingBox();
+    return this.union(_b.copy(g.boundingBox).applyMatrix4(worldOf(o, _bm)));
+  };
   CBZ.dataOf = function (o) { return o.isPiece === true ? o._ud : o.userData; };
   function full(p) {
     S.thin--; S.again++;
