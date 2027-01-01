@@ -1,0 +1,310 @@
+/* ============================================================
+   world/ground_relief.js — THE GROUND HAS A DEPTH AND A SHINE.
+
+   What every ground shader shares (asphalt, footway, lots, open land, sand, snow, a town's painted streets): stones and joints
+   with real relief, seen by parallax; a highlight that keeps its energy; water that fills the low places first. No picture, no
+   draw call, no program more: the text goes into the programs the grounds have anyway.
+
+     const GR = CBZ.groundRelief;              undefined with CONFIG.GROUND_RELIEF = false: every ground keeps its flat look
+     GR.dress(sh, ["stones", ...])             in an onBeforeCompile: uniforms, declarations, light. Then in <color_fragment>:
+       GR_BEGIN                                once, before anything below (a second time costs nothing)
+       grBed / grSoil / grCut / grPit / ...    each returns a tone of mean 1 and adds to grLean, grAO, grRg
+       grRain(...)                             last: wet, puddles
+     GR.key                                    goes into the program's cache key
+
+   DOWN FROM THE SURFACE, NEVER UP. The drawn surface is the one feet, tyres, paint and blood lie on: a stone's top is that
+   surface and everything else lies under it. So nothing floats, and nothing sinks in.
+
+   WHERE A POINT IS. Country coordinates run to +-8 km, where a 32-bit float steps by half a millimetre and its derivative is
+   noise. So a point is measured from the camera (the view position, turned into the world's axes), and only then set on a
+   lattice that repeats every 64 m. Every cell goes into 64 m a whole number of times, so the repeat has no seam.
+
+   EVERY STEP IS A FADE. grSee(size) is how much of a pattern of that size this pixel can still show: one below a third of a
+   cell per pixel, zero above one and two fifths, measured on the pixel's own long side
+   (and a little of its short one: along a flat sight a stone is still wide when it is no longer long). Depth, lean, shade and tone all go with it, and
+   what the lean loses goes into the roughness (grVr), so a far road has the shine of its stones and not their sparkle. Past
+   NEAR metres there is no relief at all and the ground is the one it was before.
+
+   Sources: Tatarchuk, Parallax Occlusion Mapping, SI3D 2006 (the march, the fade between levels); Renaldas Zioma, Optimizing
+   PBR for Mobile, SIGGRAPH 2015 (visibility and Fresnel in one division); Tokuyoshi and Kaplanyan, JCGT 2021 (lost slopes
+   become roughness); Lagarde, Water drop 2b and 3b, 2013 (water against a height field, what soaks darkens).
+============================================================ */
+(function () {
+  "use strict";
+  const CBZ = (window.CBZ = window.CBZ || {});
+  const THREE = window.THREE;
+  if (!THREE || !THREE.Vector3) return;
+  if (CBZ.CONFIG && CBZ.CONFIG.GROUND_RELIEF == null) CBZ.CONFIG.GROUND_RELIEF = true;
+  if (CBZ.CONFIG && CBZ.CONFIG.GROUND_RELIEF === false) return;
+
+  const NEAR = [8.5, 15];                                   // metres: whole relief, no relief
+  const WET = { value: 0 };                                 // systems/weather.js writes it: the coat and the grounds are wet by one number
+  const ZERO = { value: new THREE.Vector3() };
+
+  const CORE = `
+#define CBZ_GR 1
+uniform float uGrWet;
+uniform vec3 uGrShift;
+vec3 grR = vec3(0.0), grV = vec3(0.0, 1.0, 0.0);
+vec2 grP = vec2(0.0), grAx = vec2(0.0), grAy = vec2(0.0), grRay = vec2(0.0), grLean = vec2(0.0);
+float grDist = 0.0, grPl = 1.0, grNear = 0.0;
+float grAO = 1.0, grRg = 0.9, grF = 0.04, grVr = 0.0, grVs = 0.0, grPud = -1.0, grShine = 0.0, grE = 0.0;
+vec3 grTop = vec3(0.0, 1.0, 0.0);
+#define GR_BEGIN if (grDist <= 0.0) grBegin(vViewPosition, vNormal * mat3(viewMatrix));
+void grBegin(vec3 vp, vec3 n) {
+  mat3 toWorld = mat3(viewMatrix);
+  grR = -vp * toWorld;
+  grDist = max(length(grR), 0.01);
+  grV = -grR / grDist;
+  vec3 ax = dFdx(vp), ay = dFdy(vp);
+  grAx = -(ax * toWorld).xz; grAy = -(ay * toWorld).xz;
+  float la = length(ax), lb = length(ay), lo = max(min(la, lb), 1e-5);
+  grPl = max(max(la, lb), 1e-5); grPl *= pow(lo / grPl, 0.3);
+  grP = mod(cameraPosition.xz - uGrShift.xz, 64.0) + grR.xz;
+  n = normalize(n);
+  // how far the sight runs on over the ground for each metre it goes down into it
+  grRay = -grV.xz / max(dot(n, grV) / max(n.y, 0.35), 0.10);
+  grNear = (1.0 - smoothstep(${NEAR[0].toFixed(1)}, ${NEAR[1].toFixed(1)}, grDist)) * smoothstep(0.35, 0.65, n.y);
+}
+float grSee(float size) { return 1.0 - smoothstep(0.30, 1.40, grPl / size); }
+// how a value that varies over the ground runs (per metre), from its two screen derivatives
+vec2 grRun(float dx, float dy) {
+  float det = grAx.x * grAy.y - grAx.y * grAy.x;
+  det = abs(det) < 1e-9 ? 1e-9 : det;
+  return (dx * vec2(grAy.y, -grAy.x) + dy * vec2(-grAx.y, grAx.x)) / det;
+}
+// sine-free hashes (Hoskins); the lattice is wrapped by whoever asks
+float grH1(vec2 c) { vec3 q = fract(vec3(c.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+vec3 grH3(vec2 c) { vec3 q = fract(vec3(c.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
+// value noise and its slope (per cell), on a lattice that repeats after per cells
+vec3 grN3(vec2 p, float per) {
+  vec2 i = floor(p), f = p - i, u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f);
+  float a = grH1(mod(i, per)), b = grH1(mod(i + vec2(1.0, 0.0), per)), c = grH1(mod(i + vec2(0.0, 1.0), per)), d = grH1(mod(i + 1.0, per));
+  float k = a - b - c + d;
+  return vec3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, du * (vec2(b - a, c - a) + k * u.yx));
+}
+/* A CUT IN THE SURFACE (a joint, a crack, a milled groove), solved and not marched, so it is exact at a flat angle. s: metres
+   across it from its middle; g: the way s grows; w: half its width; d: its depth. x: how much of this pixel is the cut (a box
+   filter: the mean is kept however small it gets). y: metres down the sight gets. z: 1 where it ends on the far side. */
+vec3 grCut(float s, vec2 g, float w, float d) {
+  float f = max(abs(dot(grAx, g)) + abs(dot(grAy, g)), 1e-5);
+  float c = clamp(min(s + 0.5 * f, w) - max(s - 0.5 * f, -w), 0.0, f) / f;
+  float k = dot(grRay, g), z = (w - clamp(s, -w, w) * sign(k)) / max(abs(k), 1e-3);
+  return vec3(c, min(z, d), step(z, d));
+}
+// what it does to the light: shade by how deep it is for its width; the far side leans back at you. k: how much of all this
+void grSink(vec3 c, vec2 g, float w, float k) {
+  float a = c.x * k;
+  grAO *= mix(1.0, max(w / (w + 0.9 * c.y), 0.14), a);
+  grLean = mix(grLean, sign(dot(grRay, g)) * g * 1.1 * c.z, a);
+}
+// A SUNKEN RECTANGLE (a patch): p from its middle, h its half size. x: metres down the sight gets, yzw: 1 and the way of the side it ends on
+vec4 grPit(vec2 p, vec2 h, float d) {
+  vec2 sg = vec2(grRay.x < 0.0 ? -1.0 : 1.0, grRay.y < 0.0 ? -1.0 : 1.0);
+  vec2 t = (h - p * sg) / max(abs(grRay), vec2(1e-3));
+  float z = min(t.x, t.y);
+  return z < d ? vec4(max(z, 0.0), 1.0, t.x < t.y ? vec2(sg.x, 0.0) : vec2(0.0, sg.y)) : vec4(d, 0.0, 0.0, 0.0);
+}
+/* WHAT THE RAIN DOES. The field of broad dips is the coat's own (systems/weather.js), so both put the water in the same
+   places; within it the water stands up to a level, and the relief says what is above it: first the pits are full, then the
+   stones are islands, then it is a sheet. It dries the same way back. low: 0 the surface .. 1 the bottom; see: how far that can
+   be seen; dip: this place lies lower than the rest (a wheel path, a gutter); soak: how much it drinks. Returns a tone. */
+float grCn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(grH1(i), grH1(i + vec2(1.0, 0.0)), f.x), mix(grH1(i + vec2(0.0, 1.0)), grH1(i + vec2(1.0, 1.0)), f.x), f.y); }
+float grRain(float low, float see, float dip, float soak) {
+  float w = uGrWet;
+  if (w < 0.002) return 1.0;
+  vec2 q = cameraPosition.xz + grR.xz;
+  float lie = grCn(q * 0.21) * 0.55 + grCn(q * 0.63 + 7.0) * 0.30 + grCn(q * 2.1 + 3.0) * 0.15 + dip;
+  float lv = clamp((lie - 0.62 + 0.22 * w - 0.5 * (1.0 - smoothstep(0.0, 0.2, w))) / (0.12 + 0.04 * w), 0.0, 1.0);
+  grPud = mix(lv * lv * (3.0 - 2.0 * lv), smoothstep(-0.12, 0.12, lv * 1.24 - 1.12 + low), see);
+  grRg = mix(mix(grRg, min(grRg, 0.40), w * mix(0.55, 0.25 + 0.6 * low, see)), 0.07, grPud * w);
+  grF = mix(grF, 0.02, grPud * w);
+  grLean *= 1.0 - 0.97 * grPud * w;
+  grAO = mix(grAO, 1.0, 0.8 * grPud * w);
+  grVr *= 1.0 - grPud * w;
+  return 1.0 - soak * w * (low - 0.5) * see * (1.0 - grPud);
+}
+/* What of a light gets to the spot. A pit's shade holds back a low sun more than a high one (its occlusion stands for its horizon);
+   and rough ground throws shadows on itself as a low sun lengthens them (Smith's term for the slopes that are seen), which is
+   what its sunny sides take in over flat ground: the sum stays what falls on a flat road. */
+float grShade(float nl, vec3 l) {
+  float y = clamp(dot(grTop, l), 0.05, 1.0);
+  return clamp(nl + 2.0 * grAO * grAO - 1.0, 0.0, 1.0) * 2.0 / (1.0 + sqrt(1.0 + 2.0 * grVs * (1.0 / (y * y) - 1.0)));
+}
+// before the light: lean the normal, and take from the colour what the shine will give (so the sum is the colour it had)
+void grFace(inout vec3 normal, vec3 view, inout vec3 colour, bool own) {
+  grTop = normal;
+  normal = normalize(normal - mat3(viewMatrix) * vec3(grLean.x, 0.0, grLean.y));
+  grRg = clamp(sqrt(sqrt(grRg * grRg * grRg * grRg + min(grVr, 0.4))), 0.05, 1.0);
+  if (own && grShine > 0.0) {
+    float nv = clamp(dot(normal, view), 0.02, 1.0);
+    vec4 r = grRg * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+    float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+    // (rough ground stands in its own shade at a flat angle: a third of the edge reflection)
+    grE = grF * (-1.04 * a + r.z) + max(1.04 * a + r.w, 0.0) * mix(1.0, 0.3, smoothstep(0.35, 0.8, grRg));
+    colour *= 1.0 - grShine * min(0.5, grE / max(dot(colour, vec3(0.3333)), 0.01));
+  }
+}
+`;
+
+  /* STONES: one to a cell, turned and broken at random, each with a flat worn top and steep sides, standing in what holds them. Found
+     by looking at the four nearest cells; the sight is marched down to them in a few steps and the crossing solved between two. */
+  function march(name, height, steps) {
+    return `
+vec3 ${name}(vec2 p, float per, vec2 run) {          // p in cells; run: cells the sight crosses on the whole way down. xy the shift, z how deep (0..1)
+  float z = 0.0, pz = 0.0, d = 1.0 - ${height}, pd = d;
+  vec2 o = p;
+  for (int i = 0; i < ${steps}; i++) {
+    if (z >= d) break;
+    pz = z; pd = d; z += ${(1 / steps).toFixed(6)};
+    p = o + run * z; d = 1.0 - ${height};
+  }
+  float a = pd - pz, b = z - d;
+  z = mix(pz, z, clamp(a / max(a + b, 1e-4), 0.0, 1.0));
+  return vec3(run * z, z);
+}`;
+  }
+  const BED = [0.180, 0.625];                               // mean over the plane of (1 - up) and of up, each in its own shade
+  const STONES = `
+vec4 grChips(vec2 p, float per) {                      // x: height 0..1, yz: its slope per cell, w: which stone
+  vec2 b = floor(p - 0.5); vec4 o = vec4(0.0);
+  for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
+    vec2 c = b + vec2(float(i), float(j)); vec3 r = grH3(mod(c, per));
+    vec2 d = p - c - 0.20 - 0.6 * r.xy, u = r.yz - 0.497; u *= inversesqrt(dot(u, u));
+    vec2 q = vec2(dot(d, u), u.x * d.y - u.y * d.x), a = abs(q), s = vec2(q.x < 0.0 ? -1.0 : 1.0, q.y < 0.0 ? -1.0 : 1.0);
+    float n = fract(r.x * 5.0 + r.z * 3.0), big = 1.16 - 0.46 * n;           // a few big, many small, the small ones deeper in
+    vec2 k1 = vec2(1.45 + 0.5 * r.z, 0.75) * big, k2 = vec2(0.45, 1.70 + 0.9 * r.x) * big;
+    float e1 = dot(a, k1), e2 = dot(a, k2);
+    vec2 g = s * (e1 > e2 ? k1 : k2);
+    float e = max(e1, e2), side = step(0.62, e);
+    vec2 tilt = (r.xy - 0.5) * 0.36;
+    float h = 0.52 + 0.48 * n + dot(tilt, q) - 2.1 * max(e - 0.62, 0.0);
+    g = tilt - 2.1 * side * g;
+    if (h > o.x) o = vec4(min(h, 1.0), g.x * u.x - g.y * u.y, g.x * u.y + g.y * u.x, r.z);
+  }
+  return o;
+}
+${march("grToStone", "grChips(p, per).x", 6)}
+/* size: a cell (m, 64 over a whole number); deep: how far the stones stand out (m); k: how much of this there is here; bind: the tone of what
+   holds them against theirs; vary: how different they are from each other; sides: how wide the darker foot is.
+   low comes back: how deep this point lies, 0..1. */
+float grBed(float size, float deep, float k, float bind, float vary, out float low, out float who) {
+  float see = grSee(size) * k, rel = deep / size;
+  low = 0.5; who = 0.5;
+  float var = 0.16 * rel * rel * k * grNear; see *= grNear;
+  grVr += var * (1.0 - see * see); grVs += var * see * see;
+  if (see < 0.004) return 1.0;
+  float per = floor(64.0 / size + 0.5); vec2 q = grP / size;
+  // (pushed about by a slower noise, or the eye finds the lattice they are sown on)
+  q += 0.55 * (vec2(grN3(grP * 16.0 + 1.0, 1024.0).x, grN3(grP * 16.0 + 31.0, 1024.0).x) - 0.5) * (0.0625 / size);
+  vec3 m = grToStone(q, per, grRay * rel * see);
+  vec4 c = grChips(q + m.xy, per);
+  low = 1.0 - c.x; who = c.w;
+  float up = smoothstep(0.05, 0.45, c.x), ao = mix(0.68, 1.0, smoothstep(0.0, 0.6, c.x));
+  grLean += c.yz * (0.70 * rel * see);
+  grAO *= mix(1.0, ao, see);
+  // (the mean of stone and binder in their own shade)
+  float tone = mix(bind, 1.0 + vary * (c.w - 0.5), up) / (${BED[0].toFixed(3)} * bind + ${BED[1].toFixed(3)});
+  return mix(1.0, tone, see);
+}
+`;
+  /* EARTH: clods and crumbs, two sizes of the same noise ridged a little, with small stones pressed into it. */
+  const SOIL = `
+float grClodH(vec2 p, float per) { float a = grN3(p, per).x, b = grN3(p * 4.0 + 17.0, per * 4.0).x; return clamp(0.16 + 0.68 * a + 0.34 * (b - 0.5), 0.0, 1.0); }
+${march("grToClod", "grClodH(p, per)", 5)}
+float grSoil(float size, float deep, float k, out float low) {
+  float see = grSee(size * 0.5) * k * grNear, fine = grSee(size * 0.125) * see, rel = deep / size;
+  low = 0.5;
+  if (see < 0.004) return 1.0;
+  float per = 64.0 / size; vec2 q = grP / size;
+  vec3 m = grToClod(q, per, grRay * rel * see); q += m.xy;
+  vec3 a = grN3(q, per), b = grN3(q * 4.0 + 17.0, per * 4.0), c = grN3(q * 16.0 + 5.0, per * 16.0);
+  float h = 0.16 + 0.68 * a.x + 0.34 * (b.x - 0.5);
+  low = 1.0 - clamp(h, 0.0, 1.0);
+  grLean += (0.68 * a.yz + 1.36 * b.yz * mix(0.5, 1.0, fine) + 1.6 * c.yz * fine) * rel * see;
+  grAO *= mix(1.0, mix(0.66, 1.0, smoothstep(0.12, 0.72, h)), see);
+  return mix(1.0, (0.90 + 0.34 * (h - 0.5) + 0.22 * (c.x - 0.5) * fine) * 1.21, see);
+}
+`;
+
+  /* CONCRETE, close: the trowel's and the broom's unevenness, and here and there a pore where air was. k: how much of it is here. */
+  const CAST = `
+float grCast(float k) {
+  float sa = grSee(0.03125) * k, sb = grSee(0.0078125) * k;
+  if (sa * grNear < 0.004) return 1.0;
+  vec3 a = grN3(grP * 32.0 + 3.0, 2048.0), b = grN3(grP * 128.0 + 7.0, 8192.0);
+  grLean += (a.yz * (0.016 * sa) + b.yz * (0.050 * sb)) * grNear;
+  vec2 q = grP * 64.0, c = floor(q); vec3 r = grH3(mod(c, 4096.0)); float w = 0.12 + 0.16 * r.z;
+  float pore = step(0.93, fract(r.x * 7.0 + r.y * 3.0)) * (1.0 - smoothstep(w * 0.6, w, length(q - c - 0.5 - (r.xy - 0.5) * 0.4))) * grSee(0.0078125) * k * grNear;
+  grAO *= 1.0 - 0.30 * pore;
+  return 1.0 + (0.16 * sa * (a.x - 0.5) + 0.12 * sb * (b.x - 0.5)) * grNear - 0.20 * pore;
+}
+`;
+
+  const PARTS = { stones: STONES, soil: SOIL, cast: CAST };
+
+  // the light of a Lambert ground: the same sum, and the shine it never had
+  const LIT_LAMBERT = `
+void grLit(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight) {
+  float nl = saturate(dot(geometryNormal, directLight.direction));
+  vec3 e = nl * grShade(nl, directLight.direction) * directLight.color;
+  float s = 0.0;
+  if (grShine > 0.0) {
+    vec3 h = normalize(directLight.direction + geometryViewDir);
+    float nh = saturate(dot(geometryNormal, h)), lh = saturate(dot(directLight.direction, h));
+    float a = grRg * grRg, a2 = a * a, q = nh * nh * (a2 - 1.0) + 1.0;
+    s = grShine * grF * a2 / max(q * q * max(lh * lh, mix(0.10, 0.34, grRg)) * (grRg + 0.5) * 4.0, 1e-6);
+  }
+  reflectedLight.directDiffuse += e * (BRDF_Lambert(material.diffuseColor) + min(s, 60.0) * RECIPROCAL_PI);
+}
+#undef RE_Direct
+#define RE_Direct grLit
+`;
+  const LIT_STANDARD = `
+void grLit(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+  IncidentLight l = directLight;
+  l.color *= grShade(saturate(dot(geometryNormal, l.direction)), l.direction);
+  RE_Direct_Physical(l, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+}
+#undef RE_Direct
+#define RE_Direct grLit
+`;
+  // (the sky a wet street gives back is drawn by the weather's coat: here it is the dry sheen)
+  const SKY = `
+reflectedLight.indirectDiffuse *= grAO;
+#if defined( LAMBERT ) && NUM_HEMI_LIGHTS > 0
+if (grShine > 0.0) {
+  float grUp = smoothstep(-0.15, 0.55, dot(reflect(-geometryViewDir, geometryNormal), hemisphereLights[0].direction));
+  reflectedLight.indirectDiffuse += mix(hemisphereLights[0].groundColor, hemisphereLights[0].skyColor, grUp) * (RECIPROCAL_PI * grE * grShine * grAO * (1.0 - 0.8 * uGrWet));
+}
+#endif
+`;
+
+  const FS = {
+    common: "#include <common>", nrm: "#include <normal_fragment_maps>", end: "#include <lights_fragment_end>",
+    lam: "#include <lights_lambert_pars_fragment>", phy: "#include <lights_physical_pars_fragment>",
+  };
+  /* Call it LAST in a hook: the declarations go right under <common>, over everything that uses them, and a second call (a road's deck
+     under its asphalt) moves them up again and adds what is missing. */
+  const OPEN = "\n/*GR*/", SHUT = "/*RG*/\n";
+  function dress(sh, parts) {
+    let fs = sh.fragmentShader, decl = CORE;
+    const at = fs.indexOf(OPEN);
+    if (at >= 0) {
+      const end = fs.indexOf(SHUT, at);
+      decl = fs.slice(at + OPEN.length, end);
+      fs = fs.slice(0, at) + fs.slice(end + SHUT.length);
+    } else {
+      const lambert = fs.indexOf(FS.lam) >= 0;
+      fs = fs.replace(FS.nrm, FS.nrm + "\ngrFace(normal, normalize(vViewPosition), diffuseColor.rgb, " + lambert + ");")
+        .replace(FS.end, FS.end + SKY).replace(FS.lam, FS.lam + LIT_LAMBERT).replace(FS.phy, FS.phy + LIT_STANDARD);
+      sh.uniforms.uGrWet = WET;
+      sh.uniforms.uGrShift = CBZ.worldShift || ZERO;
+    }
+    for (const p of parts || []) if (decl.indexOf(PARTS[p]) < 0) decl += PARTS[p];
+    sh.fragmentShader = fs.replace(FS.common, FS.common + OPEN + decl + SHUT);
+    return sh;
+  }
+
+  CBZ.groundRelief = { key: "gr1", wet: WET, dress: dress, core: CORE, parts: PARTS, march: march, near: NEAR, bed: BED };
+})();

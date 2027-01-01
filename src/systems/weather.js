@@ -832,7 +832,8 @@
      on walls, which is the whole reason this reads as weather instead of a
      colour filter. Cost is a handful of fragment ops on big static surfaces
      and NOTHING at all while every scalar is zero (the branches early-out). */
-  const uSnow = { value: 0 }, uWet = { value: 0 };
+  // (the grounds' own relief is wet by the same number: world/ground_relief.js grRain)
+  const uSnow = { value: 0 }, uWet = CBZ.groundRelief ? CBZ.groundRelief.wet : { value: 0 };
   const uPool = { value: new THREE.Vector4(0, 0, 0, 0) };   // y, camX, camZ, radius
   const uSky = { value: new THREE.Vector4(0.55, 0.63, 0.72, 0) };  // sky rgb + clock
   /* ---- ASHFALL ON THE GROUND (2026-09-01) --------------------------------
@@ -901,6 +902,8 @@
     "    vec2 cbzPq = vCbzWP.xz;\n" +
     "    float cbzPn = cbzCn(cbzPq * 0.21) * 0.55 + cbzCn(cbzPq * 0.63 + 7.0) * 0.30 + cbzCn(cbzPq * 2.1 + 3.0) * 0.15;\n" +
     "    float cbzPud = smoothstep(0.62 - 0.22 * uCbzWetK, 0.74 - 0.18 * uCbzWetK, cbzPn);\n" +
+    // (a ground with relief has worked out where it stands between its stones)
+    "\n#ifdef CBZ_GR\n    if (grPud >= 0.0) cbzPud = grPud;\n#endif\n" +
     "    vec3 cbzWv = cameraPosition - vCbzWP; float cbzWd = length(cbzWv); cbzWv /= max(cbzWd, 1e-3);\n" +
     "    float cbzWf = pow(1.0 - clamp(cbzWv.y, 0.0, 1.0), 4.0);\n" +
     "    vec2 cbzRc = floor(cbzPq * 2.6), cbzRf = fract(cbzPq * 2.6) - 0.5;\n" +

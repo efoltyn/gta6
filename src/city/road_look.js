@@ -68,11 +68,16 @@
     "  float dist = distance(cameraPosition - uShift, vHw), px = dist * 0.0011;",
     "  float fine = 1.0 - smoothstep(14.0, 60.0, dist), mid = 1.0 - smoothstep(90.0, 320.0, dist);",
     "  vec3 c = diffuseColor.rgb;",
+    "#ifdef CBZ_GR",
+    // across the road and along it, as they run over the ground (world/ground_relief.js cuts its grooves by them)
+    "  vec2 gAcross = grRun(dFdx(vSec.x), dFdy(vSec.x)) * (vSec.x < 0.0 ? -1.0 : 1.0), gAlong = grRun(dFdx(s), dFdy(s));",
+    "#endif",
     "  if (uKind < 0.5) {",
     "    c *= (0.84 + 0.32 * hwN(w * 0.021 + 3.7)) * (0.95 + 0.10 * hwN(w * 0.13 + 9.1));",
     // the aggregate: asphaltDetail leaves it out on the lowest tier, which is
     // the phone's, and a road without it is a flat sheet
-    "#ifdef HW_GRAIN",
+    "#ifdef CBZ_GR",
+    "#elif defined(HW_GRAIN)",
     "    if (fine > 0.001) c *= 1.0 + fine * ((hwN(w * 8.0) - 0.5) * 0.24 + (hwN(w * 27.0 + 5.0) - 0.5) * 0.30);",
     "#elif ASPH_Q < 1",
     "    if (fine > 0.001) c *= 1.0 + fine * ((hwN(w * 8.0) - 0.5) * 0.24 + (hwN(w * 27.0 + 5.0) - 0.5) * 0.30);",
@@ -97,7 +102,15 @@
     // the seam between two passes of the paver, a hand beside the line; runs of it sealed with tar
     "        float jn = floor(o / vLane.y + 0.5), jd = abs(o - jn * vLane.y - 0.17 + (hwN(vec2(s * 0.22, jn + side)) - 0.5) * 0.05);",
     "        float seal = smoothstep(0.50, 0.58, hwN(vec2(s * 0.045, jn + side + 40.0)));",
-    "        c *= 1.0 - 0.45 * step(0.5, jn + step(0.01, vLane.x)) * mix(hwLine(jd, 0.010, px), hwLine(jd, 0.038, px), seal) * mid;",
+    "        float jk = step(0.5, jn + step(0.01, vLane.x)) * mid;",
+    "#ifdef CBZ_GR",
+    "        float jo = jk * (1.0 - seal) * grNear;",
+    "        if (jo > 0.001) {",
+    "          vec3 cj = grCut(o - jn * vLane.y - 0.17 + (hwN(vec2(s * 0.22, jn + side)) - 0.5) * 0.05, gAcross, 0.007, 0.015);",
+    "          jk *= mix(1.0, seal, grNear); c *= 1.0 - 0.62 * cj.x * jo; grSink(cj, gAcross, 0.007, jo);",
+    "        }",
+    "#endif",
+    "        c *= 1.0 - 0.45 * jk * mix(hwLine(jd, 0.010, px), hwLine(jd, 0.038, px), seal);",
     "      }",
     // cracks across the road, from one edge to somewhere: straight, never a curve
     "      float tf = 1.0 - smoothstep(50.0, 130.0, dist);",
@@ -105,7 +118,12 @@
     "        float ti = floor(s / 9.0), th = hwH(vec2(ti, 73.0));",
     "        float ts = (ti + 0.2 + 0.6 * fract(th * 91.0)) * 9.0 + (hwN(vec2(vSec.x * 0.5, ti)) - 0.5) * 0.24 + (hwN(vec2(vSec.x * 2.3, ti + 9.0)) - 0.5) * 0.08;",
     "        float to = step(vSec.x * sign(fract(th * 53.0) - 0.5), 12.0 * (fract(th * 29.0) * 1.6 - 0.6));",
-    "        c *= 1.0 - 0.48 * step(th, 0.6 * uAge) * to * hwLine(abs(s - ts), mix(0.009, 0.034, step(0.45, fract(th * 17.0))), px) * tf;",
+    "        float tk = step(th, 0.6 * uAge) * to * tf, tt = step(0.45, fract(th * 17.0));",
+    "#ifdef CBZ_GR",
+    "        float tn = tk * (1.0 - tt) * grNear;",
+    "        if (tn > 0.001) { float tw = 0.004 + 0.008 * hwN(w * 9.0); vec3 ct = grCut(s - ts, gAlong, tw, 0.018); tk *= mix(1.0, tt, grNear); c *= 1.0 - 0.62 * ct.x * tn; grSink(ct, gAlong, tw, tn); }",
+    "#endif",
+    "        c *= 1.0 - 0.48 * tk * hwLine(abs(s - ts), mix(0.009, 0.034, tt), px);",
     "      }",
     "    }",
     // the shoulder: another mix, never polished
@@ -114,19 +132,42 @@
     // milled rumble grooves, 0.3 m pitch; far off they are their mean
     "    float g = mix(step(0.5, fract(s / 0.3)), 0.5, smoothstep(18.0, 50.0, dist));",
     "    float rb = step(vSec.z + 0.3, lat) * step(lat, vSec.z + 0.7) + step(1.2, vSec.w) * step(vSec.w - 0.62, lat) * step(lat, vSec.w - 0.25);",
+    "#ifdef CBZ_GR",
+    // (close, they are what they are: troughs a hand wide, milled a centimetre and a half into the road)
+    "    float rn = rb * lit * grNear;",
+    "    if (rn > 0.001) { vec3 cr = grCut((fract(s / 0.3) - 0.75) * 0.3, gAlong, 0.075, 0.015); rb *= 1.0 - grNear; c *= 1.0 - rn * (0.34 * cr.x - 0.04); grSink(cr, gAlong, 0.045, rn); grAO *= 1.0 - 0.3 * rn * cr.x * (1.0 - smoothstep(0.0, 0.03, 0.075 - abs((fract(s / 0.3) - 0.75) * 0.3))); }",
+    "#endif",
     "    c *= 1.0 - rb * lit * (0.55 * g - 0.04);",
     // the edge: the asphalt breaks off into the gravel lying against it
     "    float e = vLane.w > 1.5 ? vLane.w - lat : 9.0;",
     "    if (e < 2.4 && lit > 0.5) {",
     "      float fr = hwN(w * 1.3) * 0.6 + hwN(w * 5.0) * 0.4;",
     "      vec3 grit = vec3(0.172, 0.156, 0.130) * mix(1.0, 0.62 + 0.76 * hwN(w * 11.0), fine);",
-    "      c = mix(c, grit, 0.40 * (1.0 - smoothstep(0.1, 1.7, e + (fr - 0.5) * 1.4)));",
-    "      c = mix(c, grit, 1.0 - smoothstep(-0.03, 0.05 + px, e - 0.34 * fr + 0.05));",
+    "      float gk = 1.0 - smoothstep(-0.03, 0.05 + px, e - 0.34 * fr + 0.05), gs = 0.40 * (1.0 - smoothstep(0.1, 1.7, e + (fr - 0.5) * 1.4));",
+    "#ifdef CBZ_GR",
+    // stones as big as a thumb lie deep beyond the edge, and loose ones have been dragged onto it
+    "      float gl, gw, gn = grNear * max(gk, gs * step(0.2, gs));",
+    "      if (gn > 0.001) { float gg = grBed(0.03125, 0.016, max(gk, 0.5 * gs), 0.70, 0.55, gl, gw); grit = mix(grit, vec3(0.172, 0.156, 0.130) * gg * mix(vec3(0.92, 0.97, 1.05), vec3(1.10, 1.0, 0.86), gw), grNear * max(grSee(0.03125), 0.35)); grRg = mix(grRg, 0.90, gk); }",
+    "#endif",
+    "      c = mix(c, grit, gs);",
+    "      c = mix(c, grit, gk);",
     "    }",
-    "    if (uKind < -0.5) c *= 1.0 - 0.25 * step(0.985, fract(s / 4.5));",          // concrete: slab joints
+    "    if (uKind < -0.5) {",                                                        // concrete: slab joints
+    "      float cj = step(0.985, fract(s / 4.5)) * 0.25;",
+    "#ifdef CBZ_GR",
+    "      if (grNear > 0.0) { vec3 cs = grCut((fract(s / 4.5 + 0.5075) - 0.5) * 4.5, gAlong, 0.009, 0.022); cj = mix(cj, 0.66 * cs.x, grNear); grSink(cs, gAlong, 0.009, grNear); c *= grCast(1.0); }",
+    "#endif",
+    "      c *= 1.0 - cj;",
+    "    }",
     "  } else {",                                                                     // dirt without the ground skin: ruts + gravel
     "    float rut = smoothstep(0.6, 0.0, abs(mod(lat, 3.6) - 2.7)) + smoothstep(0.6, 0.0, abs(mod(lat, 3.6) - 0.9));",
-    "    c *= (1.0 - 0.12 * min(rut, 1.0)) * (0.9 + 0.2 * hwH(floor(w * 7.0)));",
+    "    c *= 1.0 - 0.12 * min(rut, 1.0);",
+    "#ifdef CBZ_GR",
+    "    float dl, dg, dw; c *= grSoil(0.125, 0.014, 1.0, dl) * grBed(0.0625, 0.012, 0.30 * (1.0 - 0.7 * min(rut, 1.0)), 0.8, 0.6, dg, dw);",
+    "    grRg = 0.94; c *= grRain(dl, grSee(0.06) * grNear, 0.08 * min(rut, 1.0), 0.35);",
+    "#else",
+    "    c *= 0.9 + 0.2 * hwH(floor(w * 7.0));",
+    "#endif",
     "  }",
     "  diffuseColor.rgb = c;",
     "}",
@@ -135,7 +176,7 @@
   // kind: 0 asphalt, -1 concrete, 1 dirt. One program for every asphalt: age
   // and tone are uniforms.
   function deckMaterial(hex, kind, age) {
-    const m = new THREE.MeshLambertMaterial({ color: hex, vertexColors: true });
+    const m = new THREE.MeshLambertMaterial({ color: hex, vertexColors: true }), GR = CBZ.groundRelief;
     m.onBeforeCompile = function (sh) {
       if (!m._asphalt) sh.fragmentShader = "#define HW_GRAIN\n" + sh.fragmentShader;
       sh.uniforms.uKind = { value: kind };
@@ -146,9 +187,10 @@
         .replace("#include <project_vertex>", "#include <project_vertex>\nvSec = aSec; vLane = asphaltLane; vHw = (modelMatrix * vec4(transformed, 1.0)).xyz - uShift;");
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", "#include <common>\n" + FUNCS)
-        .replace("#include <color_fragment>", "#include <color_fragment>\n" + SURFACE);
+        .replace("#include <color_fragment>", "#include <color_fragment>\n" + (GR ? "GR_BEGIN\ngrShine = 1.0 - smoothstep(25.0, 60.0, grDist);\n" : "") + SURFACE);
+      if (GR) GR.dress(sh, ["stones", "cast", "soil"]);
     };
-    m.customProgramCacheKey = function () { return "roaddeck" + kind; };
+    m.customProgramCacheKey = function () { return "roaddeck" + kind + (GR ? GR.key : ""); };
     return m;
   }
   function make(kind) {
