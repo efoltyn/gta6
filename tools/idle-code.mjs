@@ -12,9 +12,9 @@
    all, and is made again if it is ever asked for. Nothing that lives in the closure moves: the same names, the same
    values.
 
-   The text is compiled by a direct eval, which is the one way to make code inside a closure that exists already. It
-   stands in a function of its own, called once a making: Safari keeps what an eval made with the function that
-   called it, and that one is rarely warm, so it goes too.
+   The text is compiled by a direct eval, which is the one way to make code inside a closure that exists already. Safari
+   keeps the first 64 texts of an eval with the function that called it, and that one lives as long as its file: nothing
+   put away ever went, until the texts were written so that it keeps none (0?0``: below, where the file's side is made).
 
    Which functions may stand like this is read from the code, not trusted to the list: no `arguments`,
    `super` or `new.target` of their own, no name from a block around them, and never called with `new`. */
