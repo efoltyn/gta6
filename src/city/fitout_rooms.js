@@ -1370,7 +1370,7 @@
      furniture; the book says what each room's floor is, where its rug lies, which finish its walls wear and what of its joinery is
      timber or stone, and all of it is laid here when the storey is fitted out:
 
-       rooms   ceilings { x0, z0, x1, z1, tint }      lights  { x, z, r, i }
+       rooms   ceilings { x0, z0, x1, z1, tint, m, y }  (top: where hung ceilings stop the walls)      lights  { x, z, r, i }
        floors  { x0, z0, x1, z1, k }   k a name in LAID, or a colour: that stone. A later one lies in an earlier one's place
        rugs    { x0, z0, x1, z1, field, border, bw }
        looks   { x0, z0, x1, z1, k }   k a name in WALLS (null: no finish there); wall the name for everywhere else
@@ -1394,7 +1394,7 @@
   for (const k in WALLS) { const W = WALLS[k]; W.cased = true; W.casingW = k === "desk" || k === "plant" || k === "service" ? 0.08 : 0.12; W.casingD = 0.05; }
   const LAID = {
     marble: { m: "marble", t: 0xe7e0d0, band: [0.34, 0x8d8270] }, ground: { m: "marble", t: 0xdad2c1 }, cabochon: { m: "cabochon", t: 0xf0e8d8, band: [0.3, 0x6f6a5c] }, lozenge: { m: "lozenge", t: 0xf2ece0, band: [0.3, 0x6f6a5c] },
-    parquet: { m: "parquet", t: 0xf2e6d6, band: [0.2, 0xa88664] }, tile: { m: "tile", t: 0xf6f6f2 }, terrazzo: { m: "terrazzo", t: 0xe6e5e0 }, vinyl: { m: "vinyl", t: 0xdcdad0 }, concrete: { m: "concrete", t: 0xc6c6c2 }, rubber: { m: "rubber", t: 0xffffff },
+    parquet: { m: "parquet", t: 0xf2e6d6, band: [0.2, 0xa88664] }, tile: { m: "tile", t: 0xf6f6f2 }, terrazzo: { m: "terrazzo", t: 0xe6e5e0 }, corridor: { m: "terrazzo", t: 0xe6e5e0, band: [0.26, 0x7c8690] }, vinyl: { m: "vinyl", t: 0xdcdad0 }, concrete: { m: "concrete", t: 0xc6c6c2 }, rubber: { m: "rubber", t: 0xffffff },
     // wall to wall, a small figure woven through it
     blue: { m: "carpet", t: 0x4d6596, fig: 0xa8976a }, red: { m: "carpet", t: 0x94403e, fig: 0xb39a62 }, green: { m: "carpet", t: 0x4a7558, fig: 0xaa9c68 }, sand: { m: "carpet", t: 0xb0a080, fig: 0x8a7350 }, grey: { m: "carpet", t: 0x7c8a9c, fig: 0x9aa4b0 }, navy: { m: "carpet", t: 0x46587c, fig: 0x8c97a8 },
   };
@@ -1478,7 +1478,9 @@
     });
     for (const r of joined(I.runs || [], S)) B.runs.push(r);
     const thick = (I.runs || []).length ? I.runs[0].t : 0.2;
-    roomWalls(B, S, WALLS[I.wall] || HALLWALL, looks, thick, thick + 0.03);
+    // (under a hung ceiling the walls are finished to it)
+    const up = function (w) { return w && I.top ? Object.assign({}, w, { top: I.top }) : w; }; for (const q of looks) q.wall = up(q.wall);
+    roomWalls(B, S, up(WALLS[I.wall] || HALLWALL), looks, thick, thick + 0.03);
     yield;
     // the joinery and the stone
     for (const w of I.wears || []) B.box(w.x, w.y, w.z, w.w, w.h, w.d, w.t, { mat: w.m, yaw: w.yaw || 0, faces: w.f, free: true, uv: w.uv });
@@ -1495,7 +1497,7 @@
     for (const f of I.furn || []) { yield; B.furn(f.n, f.x, f.z, f.yaw, f.o || undefined); }
     if (FP.wheel) for (const s of stars) FP.wheel(B, s.x, s.z, s.half, B.fy, s.cols || { light: 0xe9e0cc, dark: 0x7d6a4c, ground: 0xcfc4ae, ring: 0x5f6e62, line: 0xb89a5c, corner: 0xded5c3 });
     // the ceiling, and the light on all of it: each lamp in its own room
-    for (const r of I.rooms || []) B.plane(r.x0, r.z0, r.x1, r.z1, B.ceil - 0.012, r.m || "plaster", r.tint, { down: true, cell: low ? 1.35 : 1.5 });
+    for (const r of I.rooms || []) B.plane(r.x0, r.z0, r.x1, r.z1, r.y == null ? B.ceil - 0.012 : r.y, r.m || "plaster", r.tint, { down: true, cell: low ? 1.35 : 1.5 });
     const roomAt = function (x, z) { for (const r of looks) if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) return r; for (let i = floors.length - 1; i > 0; i--) { const f = floors[i]; if (x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1) return f; } return null; };
     for (const l of I.lights || []) { const r = roomAt(l.x, l.z); B.light(l.x, l.z, { kind: "none", r: l.r, i: l.i, rect: r ? { x0: r.x0 - 0.3, x1: r.x1 + 0.3, z0: r.z0 - 0.3, z1: r.z1 + 0.3 } : undefined }); }
   }
