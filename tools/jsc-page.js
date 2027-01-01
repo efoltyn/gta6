@@ -1,16 +1,22 @@
 /* THE GAME WITHOUT A BROWSER: enough of a page for a release package to load, build its world and play in jsc, Safari's
    engine on the command line. Nothing is drawn. tools/idle-code-list.mjs runs it.
 
-   jsc tools/jsc-page.js -- PACKAGE PAGE SECONDS SCENE OUT
-   plays SCENE (gate, walk, drive, fight) for so many seconds and writes to OUT how often each function and branch of a
-   counting package ran: {wins: windows of 40 frames, o: {key: [runs before play, runs in play, windows it ran in, most
-   frames of one window it ran in]}}. */
-const PKG=arguments[0].replace(/\/?$/,"/"),PAGE=arguments[1],SECS=+arguments[2]||20,MODE=arguments[3]||"";
+   jsc tools/jsc-page.js -- PACKAGE PAGE FRAMES SCENE OUT
+   plays SCENE (gate, walk, drive, fight) for so many frames and writes to OUT how often each function and branch of a
+   counting package ran: {frames, wins: windows of 40 frames, o: {key: [runs before play, runs in play, windows it ran in,
+   most frames of one window it ran in, most runs in one window]}}.
+
+   Time and chance only count here: a look at the clock is 0.02 ms, a frame 33. So a run says the same on any Mac, busy
+   or not. */
+{let s=12345;Math.random=()=>{s=Math.imul(s,1664525)+1013904223|0;return(s>>>0)/4294967296};const D=Date,t0=1.79e12;let k=0;globalThis.Date=class extends D{constructor(...a){a.length?super(...a):super(t0+(k+=1))}static now(){return t0+(k+=1)}}}
+globalThis.WeakRef=class{constructor(x){this.x=x}deref(){return this.x}};globalThis.FinalizationRegistry=class{register(){}unregister(){}};
+{const W=WebAssembly,mk=(b)=>b instanceof W.Module?b:new W.Module(b);W.compile=async(b)=>mk(b);W.instantiate=async(b,i)=>{const m=mk(b),x=new W.Instance(m,i);return b instanceof W.Module?x:{module:m,instance:x}};W.instantiateStreaming=W.compileStreaming=undefined}
+const PKG=arguments[0].replace(/\/?$/,"/"),PAGE=arguments[1],FRAMES=+arguments[2]||600;
 const G=globalThis,realTimeout=globalThis.setTimeout,T0=preciseTime();let skip=0;const noop=()=>{};
 const say=(...a)=>print(...a);
 const errs=new Map();const fail=(w,e)=>{const s=w+": "+(e&&e.message)+" @ "+String(e&&e.stack).split("\n").slice(0,3).join(" < ").slice(0,300);errs.set(s,(errs.get(s)||0)+1)};
 G.window=G;G.self=G;G.top=G;G.parent=G;
-const DET=!!G.DETERMINED;let tick=0;G.performance={now:DET?()=>(tick+=.02)+skip:()=>(preciseTime()-T0)*1000+skip,mark:noop,measure:noop,getEntriesByType:()=>[],getEntriesByName:()=>[],timeOrigin:1.7e12};
+let tick=0;G.performance={now:()=>(tick+=.02)+skip,mark:noop,measure:noop,getEntriesByType:()=>[],getEntriesByName:()=>[],timeOrigin:1.7e12};
 let tid=0,timers=[],raf=[];
 G.setTimeout=(f,ms=0,...a)=>{timers.push({id:++tid,at:performance.now()+(+ms||0),f:()=>typeof f==="function"?f(...a):0});return tid};
 G.clearTimeout=G.clearInterval=(id)=>{timers=timers.filter(t=>t.id!==id)};
@@ -94,29 +100,30 @@ let frames=0,worst=0;
 function turn(){ // one frame's worth
  drainMicrotasks();const now=performance.now();const due=timers.filter(t=>t.at<=now).sort((a,b)=>a.at-b.at);if(due.length){const s=new Set(due);timers=timers.filter(t=>!s.has(t));for(const t of due){try{t.f()}catch(e){fail("timer",e)}drainMicrotasks()}}
  const r=raf;raf=[];const t=performance.now();for(const q of r){try{q.f(t)}catch(e){fail("frame",e)}drainMicrotasks()}
- frames++;if(DET)skip+=33;else{const el=performance.now()-t;if(el<16)skip+=16-el}}
-G.turn=turn;G.runFor=(sec,until)=>{const e=preciseTime()+sec;const f=frames;while(preciseTime()<e&&!(until&&until()))turn();return frames-f};
+ frames++;skip+=33}
+G.turn=turn;G.runFor=(n,until)=>{const f=frames;while(frames-f<n&&!(until&&until()))turn();return frames-f};
 G.say=say;G.mem=mem;G.showErrs=(n=12)=>{for(const[k,v]of[...errs].sort((a,b)=>b[1]-a[1]).slice(0,n))say("  ",v,k)};G.fetched=fetched;
 G.tally=()=>{for(let i=0;i<2;i++)fullGC();const s=generateHeapSnapshot(),r={};for(let i=0;i<s.nodes.length;i+=4){const k=s.nodeClassNames[s.nodes[i+2]];(r[k]??=[0,0])[0]++;r[k][1]+=s.nodes[i+1]}return r};
 /* ---- the scene ---- */
 const SCENE=arguments[3]||"gate";
-const N=__cbzRuns.length;const last=new Uint32Array(N),act=new Uint16Array(N),most=new Uint8Array(N),share=new Uint8Array(N);let fr=0,wins=0;const seenIn=new Uint8Array(N);let built;
+const N=__cbzRuns.length,last=new Uint32Array(N),from=new Uint32Array(N),act=new Uint16Array(N),most=new Uint8Array(N),high=new Uint32Array(N),seenIn=new Uint16Array(N);let fr=0,wins=0,built;
 const look=(on)=>{for(let i=0;i<N;i++){const v=__cbzRuns[i];if(v!==last[i]){last[i]=v;if(on)act[i]++}}if(on)fr++};
-const close=()=>{if(fr>20)wins++;if(fr>20)for(let i=0;i<N;i++){if(act[i])seenIn[i]++;const p=Math.min(255,Math.ceil(act[i]*255/fr));if(p>share[i])share[i]=p;if(act[i]>most[i])most[i]=Math.min(255,act[i])}act.fill(0);fr=0};
+const close=()=>{if(fr>20){wins++;for(let i=0;i<N;i++)if(act[i]){seenIn[i]++;if(act[i]>most[i])most[i]=act[i];const n=last[i]-from[i];if(n>high[i])high[i]=n}}act.fill(0);fr=0;from.set(last)};
 const key=(code,down)=>{const e=new KeyboardEvent(down?"keydown":"keyup",{code,key:code.replace("Key","").toLowerCase(),target:document.body});document.dispatchEvent(e);G.dispatchEvent(e)};
 const mouse=(down)=>{const e=new MouseEvent(down?"mousedown":"mouseup",{button:0,clientX:422,clientY:195,target:document.getElementById("game")||document.body});document.dispatchEvent(e);G.dispatchEvent(e)};
-const run=(s)=>{const e=preciseTime()+s;let n=0;while(preciseTime()<e){turn();look(true);if(fr>=40)close()}if(fr>20)close()};
-const settle=(s)=>{const e=preciseTime()+s;while(preciseTime()<e)turn();look(false)};
-runFor(30,()=>CBZ.bootComplete);runFor(1);const C=CBZ;
-if(SCENE==="gate"||SCENE==="office"||SCENE==="fight")try{C.setCityOrigin("president")}catch(e){}
-document.getElementById("playBtn").click();runFor(70,()=>C.game.state==="playing"&&!C.loadScreen.up());
-built=__cbzRuns.slice();say(PAGE,SCENE,C.game.state,"up",C.loadScreen.up(),((preciseTime()-T0)).toFixed(1)+"s",mem());look(false);
-const P=C.player,at=(x,z)=>P.pos.set(x,(C.floorAt(x,z)||0)+.1,z),T=SECS;
-const T1=()=>say(SCENE,"at",P.pos.x|0,P.pos.y|0,P.pos.z|0,"peds",C.cityPeds.length,"hp",P.hp|0,C.game.state,"driving",!!P.driving);
-if(SCENE==="gate"){settle(1);run(T/3);at(800,-706);settle(5);run(T*2/3)}
-else if(SCENE==="fight"){at(800,-706);settle(5);try{C.cityEquip&&C.cityEquip("Pistol")}catch(e){fail("equip",e)}for(let i=0;i<T;i++){mouse(1);run(.5);mouse(0);if(i%4===0){key("KeyR",1);key("KeyR",0)}if(i%3===0)try{C.cityAirstrikeExplosion(P.pos.x+14+i,P.pos.z+10,{})}catch(e){fail("boom",e)}run(.5)}}
-else if(SCENE==="walk"){settle(1);key("KeyW",1);run(T/3);key("ShiftLeft",1);run(T/3);key("Space",1);run(.3);key("Space",0);run(T/3);key("KeyW",0)}
-else if(SCENE==="drive"){let c;const x=P.pos.x,z=P.pos.z;c=C.citySpawnOwnedCar(x+5,z,"Bison Stampede");C.cityEnterVehicle(c,{instant:true});settle(2);key("KeyW",1);run(T/2);key("KeyA",1);run(T/2);key("KeyA",0);key("KeyW",0)}
-T1();showErrs(8);
-close();const o={};let n=0;for(let i=0;i<N;i+=2){const m=Math.max(most[i],most[i+1]),v=__cbzRuns[i]+__cbzRuns[i+1],b=built[i]+built[i+1];if(v){o[i/2]=[b,v-b,Math.max(seenIn[i],seenIn[i+1]),m];n++}}
-writeFile(arguments[4],JSON.stringify({wins,o}));say("ran",n,"busy",Object.values(o).filter(v=>v[2]*2>wins).length,((preciseTime()-T0)).toFixed(0)+"s");quit();
+const run=(n)=>{while(n-->0){turn();look(true);if(fr>=40)close()}};
+const settle=(n)=>{runFor(n);look(false);from.set(last)};
+runFor(4000,()=>CBZ.bootComplete);runFor(60);const C=CBZ;
+if(SCENE==="gate"||SCENE==="fight")try{C.setCityOrigin("president")}catch(e){}
+document.getElementById("playBtn").click();runFor(9000,()=>C.game.state==="playing"&&!C.loadScreen.up());
+built=__cbzRuns.slice();say(PAGE,SCENE,C.game.state,"up",C.loadScreen.up(),"frames",frames,((preciseTime()-T0)).toFixed(1)+"s",mem());look(false);from.set(last);
+const P=C.player,at=(x,z)=>P.pos.set(x,(C.floorAt(x,z)||0)+.1,z),T=FRAMES;
+// (Gang City begins high up in a tower: down to the nearest man in the street)
+if(P.pos.y>60){let q=null,d=1e9;for(const p of C.cityPeds)if(p.pos&&p.pos.y<12){const e=Math.hypot(p.pos.x-P.pos.x,p.pos.z-P.pos.z);if(e<d){d=e;q=p}}if(q){P.pos.copy(q.pos);P.pos.x+=1.5}}
+if(SCENE==="gate"){settle(40);run(T/3);at(800,-706);settle(150);run(T*2/3)}
+else if(SCENE==="fight"){at(800,-706);settle(150);try{C.cityEquip&&C.cityEquip("Pistol")}catch(e){fail("equip",e)}for(let i=0;i<T/20;i++){mouse(1);run(10);mouse(0);if(i%4===0){key("KeyR",1);key("KeyR",0)}if(i%3===0)try{C.cityAirstrikeExplosion(P.pos.x+14+i,P.pos.z+10,{})}catch(e){fail("blast",e)}run(10)}}
+else if(SCENE==="walk"){settle(40);key("KeyW",1);run(T/3);key("ShiftLeft",1);run(T/3);key("Space",1);run(10);key("Space",0);run(T/3);key("KeyW",0)}
+else if(SCENE==="drive"){const x=P.pos.x,z=P.pos.z,c=C.citySpawnOwnedCar(x+5,z,"Bison Stampede");C.cityEnterVehicle(c,{instant:true});settle(60);key("KeyW",1);run(T/2);key("KeyA",1);run(T/2);key("KeyA",0);key("KeyW",0)}
+close();say(SCENE,"at",P.pos.x|0,P.pos.y|0,P.pos.z|0,"peds",C.cityPeds.length,"hp",P.hp|0,C.game.state,"driving",!!P.driving);showErrs(8);
+const o={};let n=0;for(let i=0;i<N;i+=2){const v=__cbzRuns[i]+__cbzRuns[i+1],b=built[i]+built[i+1];if(v){o[i/2]=[b,v-b,Math.max(seenIn[i],seenIn[i+1]),Math.max(most[i],most[i+1]),high[i]+high[i+1]];n++}}
+writeFile(arguments[4],JSON.stringify({frames:T,wins,o}));say("ran",n,((preciseTime()-T0)).toFixed(0)+"s");quit();
