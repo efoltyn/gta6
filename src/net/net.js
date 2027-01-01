@@ -68,7 +68,7 @@
   const BP_LIMIT = 64 * 1024;        // bytes queued-but-unsent before we shed snapshots
   net._bpDropped = 0;
   function bpShedable(obj) {
-    if (obj.t === "world" || obj.t === "state" || obj.t === "voice") return true;            // a raw snapshot, or a word already old
+    if (obj.t === "world" || obj.t === "state" || obj.t === "voice" || obj.e === "beasts") return true;            // a raw snapshot, or a word already old
     return obj.t === "ev" && obj.e === "to" && obj.d &&                 // a per-guest "to"-wrapped snapshot
       (obj.d.t === "world" || obj.d.t === "state");
   }
@@ -578,6 +578,7 @@
     if (P.dead) m.dead = 1;
     if (P.crouch) m.cr = 1;
     const sb = P._snowboard && CBZ.snowboardNet && CBZ.snowboardNet.said(); if (sb) { m.sb = sb; m.h = r100(CBZ.snowboardNet.facing()); }      // (tilted with the hill, his rig has no heading of its own to read)
+    const on = CBZ.cityMountSaid && CBZ.cityMountSaid(); if (on) m.h = r100(Math.PI / 2 - on.h);      // (in the saddle he looks where it goes; his own rig leans with it)
     const sh = CBZ.shieldNet && CBZ.shieldNet.said(); if (sh) m.sh = sh;      // (his riot shield, systems/shieldhand.js)
     if (net.cannotHear()) m.q = 1;      // (his sound is off: who talks near him writes it down for him, networds.js)
     if (CBZ.cardUp) m.ld = 1;           // (behind his loading card: where he will be, not yet there)

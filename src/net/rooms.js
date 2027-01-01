@@ -119,7 +119,7 @@
     let bpDropped = 0;
 
     function bpShedable(msg) {
-      if (msg.t === "world" || msg.t === "state" || msg.t === "voice") return true;
+      if (msg.t === "world" || msg.t === "state" || msg.t === "voice" || msg.e === "beasts") return true;
       return msg.t === "ev" && msg.e === "to" && msg.d &&
         (msg.d.t === "world" || msg.d.t === "state");
     }
@@ -787,6 +787,7 @@
     const c = s.charCodeAt(6);
     return (c === 115 && s.startsWith('{"t":"state"')) ||
            (c === 119 && s.startsWith('{"t":"world"')) ||
+           (c === 101 && s.startsWith('{"t":"ev","e":"beasts"')) ||
            (c === 118 && s.startsWith('{"t":"voice"'));
   };
   // The single player tracer can overtake other reliable messages. Keep

@@ -211,7 +211,20 @@
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
-  const rng = makeRng(0x5EED10);
+  let rng = makeRng(0x5EED10);              // (from its beginning again with every world: stockSteps)
+  let stocking = false;
+  /* WHO IT IS, the same on every machine (net/netbeasts.js): a world is stocked from a seed, so its
+     kind and the place it was born at name one animal wherever that world was built. */
+  const byKey = CBZ.wildlifeByKey = new Map();
+  function keyOf(sp, x, z) {
+    const w = sp.id + ":" + Math.round(x) + ":" + Math.round(z); let h = 0x811C9DC5;
+    for (let i = 0; i < w.length; i++) h = Math.imul(h ^ w.charCodeAt(i), 0x01000193);
+    return h >>> 0;
+  }
+  CBZ.wildlifeName = function (a, k) {      // (k: the name it has with somebody else; none: one of its own)
+    if (byKey.get(a.key) === a) byKey.delete(a.key);
+    a.key = k == null ? 4294967296 + Math.floor(Math.random() * 4294967296) : k; byKey.set(a.key, a);
+  };
 
   // live actor list — the hitscan hook in fpsmode.js scans this every shot.
   const animals = CBZ.cityWildlife = [];
@@ -733,8 +746,10 @@
       // as a legend and the ratchet would be measuring nothing.
       _bigOne: !!(TRAITS && TRAITS.isBigOne(sp, x, z)),
       _baseScale: s,                      // creature_combat's rest scale, seeded correctly
-      _horse: own,
+      _horse: own, key: keyOf(sp, x, z), roster: stocking,
     };
+    while (byKey.has(a.key)) a.key++;
+    byKey.set(a.key, a);
     // HUNGER starts spread across the population, deterministically, so the
     // world does not begin with every animal on the same stomach — the ocean
     // is meant to hold a fed shark drifting past a starving one on minute one.
@@ -1273,6 +1288,8 @@
     // SOMETHING HARD IN THE WAY (modes/shark_turtle.js: a shell turned into the teeth)
     const held = a.turnsBite ? a.turnsBite(a, hit, w) : null;
     if (held) return { head: false, down: false, dmg: 0, guarded: held };
+    // (another player's machine has it: what only happens to it here did not happen)
+    if (CBZ.beastMine && !CBZ.beastMine(a, w)) return { head: false, down: false, dmg: 0 };
     // same range falloff the human targets get (WILDLIFE_LIVE only — flag
     // off keeps the old flat multiply). Callers that pass a bare {damage:n}
     // (dogs, companions) have no hit.dist and skip the falloff.
@@ -1305,6 +1322,7 @@
       killAnimal(a, hit, w);
       return { head: !!(hit && hit.head), down: true, dmg: dmg };
     }
+    if (CBZ.beastHit) CBZ.beastHit(a, dmg, hit);
     if (a._seizing && CBZ.predatorStruck) { try { CBZ.predatorStruck(a, dmg / Math.max(1, a.maxHp || 100), !!(hit && hit.head)); } catch (e) {} }   // (it lets go of whom it holds)
     if (a.tamed && !a.ridden && !a.species.aquatic && LIVE() && !a.snake && CBZ.creatureFlinch) CBZ.creatureFlinch(a);
     // WOUNDED — predators charge, prey bolts. (A TAMED animal never turns on
@@ -1637,6 +1655,7 @@
   function killAnimal(a, hit, w) {
     a.dead = true; a.ko = 0; a.state = "dead"; a.hp = 0;
     a.skinnable = true; a.skinT = CARCASS_LINGER;
+    if (CBZ.beastDown) CBZ.beastDown(a, hit, w);
     // a dead shark stops being ticked, so its surface proxy must be told to go
     // down with it — otherwise the fin hangs on the water forever.
     if (CBZ.sharkFinDrop) { try { CBZ.sharkFinDrop(a); } catch (e) {} }
@@ -1744,7 +1763,7 @@
   // ============================================================
   function skin(a) {
     if (!a || !a.skinnable) return;
-    a.skinnable = false;
+    a.skinnable = false; if (CBZ.beastSkinned) CBZ.beastSkinned(a);
     const sp = a.species, econ = CBZ.cityEcon;
     registerPelts();                     // idempotent; the catalog must exist to grant into
     let peltName = sp.fur, pristine = false;
@@ -1792,6 +1811,7 @@
     const gi = animals.indexOf(a); if (gi >= 0) animals.splice(gi, 1);
     const ci = carcasses.indexOf(a); if (ci >= 0) carcasses.splice(ci, 1);
     leaveHerd(a);                                 // drop the stale member ref
+    if (byKey.get(a.key) === a) byKey.delete(a.key);
     if (CBZ.sharkFinDrop) { try { CBZ.sharkFinDrop(a); } catch (e) {} }   // idempotent
     if (a.group && a.group.parent) a.group.parent.remove(a.group);
   }
@@ -4360,7 +4380,7 @@
       if (a.external) continue;      // dogs: in the registry for the GUNS, driven by dogs.js
       dt = dtFrame;
       if (a._on && a._on.on) BW ? BW.back(a) : (a._on.on = false);
-      const own = !a.ridden && !a.tamed && !a._seizedBy && !a._jawHeld;
+      const own = !a.ridden && !a.tamed && !a._seizedBy && !a._jawHeld && !a._led;
       if (every && BW && own && grp.visible !== false && !a.dead) BW.note(a, every, every);
       if (far3 && P && own && !a.dead && !(a._flinchT > 0)) {
         const fx = grp.position.x - P.x, fz = grp.position.z - P.z;
@@ -4507,6 +4527,8 @@
          resting scale applyScale() just wrote (wildlife_traits.js owns it), so
          a frame that skips it cannot leave a body at the wrong size. */
       if (TRAITS && a._growP) TRAITS.tickGrow(a, dt);
+      // ---- LED: another player's machine has it, and it goes where that one says (net/netbeasts.js)
+      if (a._led && CBZ.beastLed(a, dt)) continue;
       // ---- TAMED / RIDDEN animals are driven by wildlife_tame.js ----------
       // (their position is set elsewhere; the gait layer keys off distance
       //  actually moved, so their legs animate for free.)
@@ -4954,7 +4976,7 @@
     if (!city || !city.root) return null;
     if (builtFor === city) return null;           // idempotent per world
     if (builtFor) despawnAll();                   // a different world: clear the old one
-    builtFor = city;
+    builtFor = city; rng = makeRng(0x5EED10); byKey.clear(); if (CBZ.beastTown) CBZ.beastTown();
     root = city.root;
     arena = city;                 // stash the arena for region lookups during build
     deriveField(city, opts);      // ..and take this world's ocean off it
@@ -5035,7 +5057,7 @@
         if (breedAcc >= BREED_EVERY) { breedAcc = 0; if (!(CBZ.net && CBZ.net.noSim && CBZ.net.noSim())) breed(); }
       });
     }
-    if (opts && opts.populate) opts.populate(); else yield* spawnAll();
+    stocking = true; try { if (opts && opts.populate) opts.populate(); else yield* spawnAll(); } finally { stocking = false; }
     recordCaps();                 // each herd's seeded size = its carrying capacity
     return arena;
   }
@@ -5058,7 +5080,7 @@
   CBZ.cityWildlifeSpawnAt = function (id, x, z, opts) {       // opts.horse: the horse it is (buildCtx)
     const sp = id && id.build ? id : (CBZ.WILDLIFE_SPECIES || {})[id];
     if (!sp || !root) return null;
-    return makeActor(sp, x, z, opts);
+    const a = makeActor(sp, x, z, opts); CBZ.wildlifeName(a); return a;
   };
   /* ..AND A SCHOOL, which is a different thing and not n calls to the line
      above. A herd is the object that owns the shared heading and centre the
@@ -5086,7 +5108,9 @@
     for (let i = 0; i < points.length; i++) {
       const p = points[i];
       if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
-      const a = makeActor(sp, p.x, p.z);
+      const k = keyOf(sp, p.x, p.z), had = byKey.get(k);
+      if (CBZ.beastGone && CBZ.beastGone(k)) continue;               // (it died in this town before I came near)
+      const a = had && !had.dead && had.species === sp ? had : makeActor(sp, p.x, p.z);      // (or it is here already, from another player's word)
       if (!a) continue;
       if (hr) joinHerd(a, hr);
       if (sp.biome !== "water") { const rg = CBZ.cityNearestRegion && CBZ.cityNearestRegion(ARENA(), p.x, p.z, 40); if (rg && rg.biome) a._biome = rg.biome; }      // (home is where it was put, not where its kind usually lives)
@@ -5329,6 +5353,11 @@
 
   // public: let other systems (dogs.js) read/kill wildlife.
   CBZ.cityWildlifeList = function () { return animals; };
+  // an animal that is moved from outside (net/netbeasts.js): put there, on its feet; and its body for this picture
+  CBZ.wildlifePut = function (a, x, z, h) { const p = a.group.position; p.x = x; p.z = z; p.y = footY(a, x, z); a.heading = a.faceH = h; faceAnimalHeading(a.group, h); };
+  CBZ.wildlifePose = function (a, dt) { if (LIVE()) { if (a.swim) animateSwim(a, dt); else gaitAnimate(a, dt); } };
+  CBZ.wildlifeShow = function (a) { if (a._lazyBody) fillBody(a); a.group.visible = true; if (LIVE()) setLiveMats(a, true); };
+  CBZ.wildlifeDie = killAnimal;
   CBZ.cityWildlifeSkin = skin;
   CBZ.cityWildlifeMotionStats = function () {
     const out = { livingLand: 0, visibleLand: 0, moving: 0, idle: 0, sideways: 0, worstAlignment: 1 };

@@ -4529,7 +4529,7 @@
   // on the player. Success is deliberately uncommon for dangerous wildlife and
   // establishes the same persistent tame relationship as feeding.
   function attemptMount(a) {
-    if (!a || a.dead || a.external || !rideDef(a.species) || a.grow != null) return false;
+    if (!a || a.dead || a.external || (a._led && a._led.own) || !rideDef(a.species) || a.grow != null) return false;
     if (ride.mount) { if (ride.mount === a) dismount(); return true; }
     // The world object is the iPad button. Aquatic actors are already difficult
     // to reach in a moving water column; tapping one mounts it immediately and
@@ -4701,6 +4701,42 @@
     return ride.head;
   };
 
+  // a rider with no saddle under him: his hips on the animal's back, wherever that is now
+  function sitOn(ch, V, grp, head, roll, pitch) {
+    const hs = (ch.group.userData && ch.group.userData.humanScale) || 1;
+    const hip = (ch.hipY || 0.95) * hs, at = grp.position;
+    seatV.set(V.x, V.y, 0).applyEuler(grp.rotation);
+    // Rotate ABOUT THE HIPS, not the feet. Merely pitching a feet-rooted
+    // human after placing it on the socket sweeps the pelvis off the animal
+    // during a dive/breach (the focused contract caught a 20 cm separation).
+    ch.group.rotation.set(roll, Math.PI / 2 - head, pitch);
+    riderHipV.set(0, hip, 0).applyEuler(ch.group.rotation);
+    ch._mountSocketX = at.x + seatV.x; ch._mountSocketY = at.y + seatV.y; ch._mountSocketZ = at.z + seatV.z;
+    ch.group.position.set(at.x + seatV.x - riderHipV.x, at.y + seatV.y - riderHipV.y, at.z + seatV.z - riderHipV.z);
+  }
+
+  /* ANOTHER PLAYER ON HIS MOUNT (net/netbeasts.js): the same saddle, the same way up and down, at the
+     place he says he is. o is kept by the caller from one picture to the next. */
+  CBZ.cityMountShow = function (o, a, ch, x, y, z, head, pace, dt) {
+    CBZ.wildlifeShow(a);
+    const ud = a.group.userData; if (!o.V || o.body !== ud.beast) { o.body = ud.beast; o.V = rideVisualSpec(a.species, a.group); }
+    const V = o.V; if (!V) return false;
+    const hip = (ch.hipY || 0.95) * ((ch.group.userData && ch.group.userData.humanScale) || 1);
+    a.group.position.set(x, V.aquatic ? y - V.y + hip : CBZ.wade ? CBZ.wade(a, x, z, y) : y, z); faceAnimal(a, head);
+    a.state = "wander"; CBZ.wildlifePose(a, dt);
+    if (!V.aquatic && CBZ.tack && CBZ.tack.horseOf(a.group)) {
+      if (!o.seat || o.seat.ch !== ch) { o.seat = CBZ.tack.sit(a.group, ch, "western"); if (o.seat && o.fresh) o.seat.up(1.7, true); }
+      if (o.seat) { if (o.leaving && o.seat.dir >= 0 && !o.seat.off) o.seat.down(1.35); o.seat.update(dt, { floor: a.group.position.y, urge: 0 }); return true; }
+    }
+    o.phase = (o.phase || 0) + dt * (pace > 0.3 ? 9 : 0.6);
+    ch.riding = { width: V.width, moving: pace > 0.3, airborne: false, phase: o.phase, speed: pace, aquatic: V.aquatic, attacking: false };
+    if (CBZ.animChar) CBZ.animChar(ch, pace, dt);
+    sitOn(ch, V, a.group, head, 0, 0);
+    return true;
+  };
+  // what the others are told of mine: who it is, which way it goes, and whether I am getting down
+  CBZ.cityMountSaid = function () { return ride.mount && !ride.mount.dead ? { a: ride.mount, h: ride.head, down: !!ride.leaving } : null; };
+
   // FINAL PRESENTATION OWNER. wildlife.js registers its numbered updater from
   // inside the landmass build, after loop.js's one-time updater sort, so its
   // nominal 47.1 actually runs at the tail of the updater array. An onUpdate
@@ -4793,21 +4829,7 @@
       if (S.off) dismount(); return;
     }
     if (ch && ch.group) {
-      const hs = (ch.group.userData && ch.group.userData.humanScale) || 1;
-      const hip = (ch.hipY || 0.95) * hs;
-      seatV.set(V.x, V.y, 0).applyEuler(a.group.rotation);
-      // Rotate ABOUT THE HIPS, not the feet. Merely pitching a feet-rooted
-      // human after placing it on the socket sweeps the pelvis off the animal
-      // during a dive/breach (the focused contract caught a 20 cm separation).
-      ch.group.rotation.x = W ? (W.roll + ride.attackRoll) * 0.42 : 0;
-      ch.group.rotation.y = Math.PI / 2 - ride.head;
-      ch.group.rotation.z = W ? (W.pitch + ride.attackPitch) * 0.58 : 0;
-      riderHipV.set(0, hip, 0).applyEuler(ch.group.rotation);
-      ch._mountSocketX = gx + seatV.x;
-      ch._mountSocketY = rootY + bob + seatV.y;
-      ch._mountSocketZ = gz + seatV.z;
-      const charY = rootY + bob + seatV.y - riderHipV.y;
-      ch.group.position.set(gx + seatV.x - riderHipV.x, charY, gz + seatV.z - riderHipV.z);
+      sitOn(ch, V, a.group, ride.head, W ? (W.roll + ride.attackRoll) * 0.42 : 0, W ? (W.pitch + ride.attackPitch) * 0.58 : 0);
       /* ---- THE LENS DOES NOT RIDE THE BITE ------------------------------
          P.pos.y is not where the rider is drawn — the rider is drawn above,
          glued to the animal with the full pose, and it should be. P.pos.y is
@@ -4917,7 +4939,7 @@
       const a = list[i];
       // carcasses/mount/dogs have their own flows. Aquatic life IS interactive
       // under ANIMALS_ALL_CONTROLLABLE — swim up to a dolphin and feed it.
-      if (a.dead || a.ridden || a.external || (a.species.aquatic && !ALLCTL())) continue;
+      if (a.dead || a.ridden || a.external || (a._led && a._led.own) || (a.species.aquatic && !ALLCTL())) continue;      // (led and owned: another player's)
       const dx = a.pos.x - px, dz = a.pos.z - pz, q = dx * dx + dz * dz;
       if (q < bd) { bd = q; best = a; }
     }

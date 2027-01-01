@@ -171,6 +171,7 @@
   function dropRig(R) {
     unseatRemote(R);
     if (R.board) CBZ.snowboardNet.off(R);
+    if (R.rode) CBZ.beastRideOff(R);
     if (R.armorForm) dressRemoteArmor(R, []);
     if (R.worn) { CBZ.cityWearItems(null, null, R.worn); R.worn = null; }
     if (R.group && R.group.parent) R.group.parent.remove(R.group);
@@ -711,7 +712,7 @@
   CBZ.netStrideAhead = function (ms) {
     for (const R of remotes.values()) {
       const a = R._strideAhead || (R._strideAhead = new THREE.Vector3()); a.set(0, 0, 0);
-      if (R.driving || !R._walkingFrame || R.netRag || R.lies || R.sb || !R.group) continue;
+      if (R.driving || !R._walkingFrame || R.netRag || R.lies || R.sb || R.rode || !R.group) continue;
       const s = R.way.peek(ms); if (!s) return false;
       a.set(s.x - R.group.position.x, s.y - R.group.position.y, s.z - R.group.position.z);
       if (a.lengthSq() > 4) a.set(0, 0, 0);
@@ -752,7 +753,7 @@
         R.group.position.set(s.x, s.y || 0, s.z);
         R.at = R.group.position;
         if (rides) { rides.ride(R, s, R.sb, dt); continue; }
-        R.group.rotation.y = s.h;
+        const mounted = !!CBZ.beastRide && CBZ.beastRide(R, s, dt); if (mounted) stride.set(0, 0, 0); else R.group.rotation.y = s.h;      // (on a horse: netbeasts.js)
         if (R.loading) continue;
         if (R.dead) {
           // he falls as he fell on his own machine (netseen.js "fall"); without a word of it, laid down
@@ -761,7 +762,7 @@
             try { R.netRag = !!CBZ.cityRagdollNet(R, F.p, F.d, F.f, F.z); } catch (e) {} R._deadPosed = R.netRag;
           }
           if (!R._deadPosed && performance.now() - R.deadAt > 220 && CBZ.bodyFall) { R.lies = !!CBZ.bodyFall.start(R, { dead: true, hold: true, force: 0 }); R._deadPosed = true; }
-        } else if (CBZ.animChar || (CBZ.gait && CBZ.gait.share)) {
+        } else if (!mounted && (CBZ.animChar || (CBZ.gait && CBZ.gait.share))) {
           const cam = CBZ.camera && CBZ.camera.position || (CBZ.player && CBZ.player.pos);
           const dx = cam ? s.x - cam.x : 0, dz = cam ? s.z - cam.z : 0;
           R.ch.crouch = R.crouch; R.ch.handsUp = !!R.handsUp;
