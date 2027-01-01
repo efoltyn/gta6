@@ -2245,7 +2245,7 @@
       let R;
       if (inPlaneHigh) R = -100;
       else if (insideOrEntry || breached) R = dy <= 8.5 ? Math.max(INTERIOR_R, 28) : -100;
-      else if (I.faces) R = dy <= 5.2 ? glassR : -100;            // (made whichever side he is on: he comes round the corner)
+      else if (I.faces) R = dy <= 5.2 ? glassR + (CBZ.roomIsGoal && CBZ.roomIsGoal(m._cbzInteriorBld) ? 12 : 0) : -100;            // (made whichever side he is on: he comes round the corner)
       else R = dy <= 5.2 ? 5.5 : -100;
       if (m._want) { if (d > R + (R < 0 ? 0 : 14)) { m._want = false; evictRoom(m); } }
       else if (d < R) m._want = true;
@@ -2347,7 +2347,8 @@
         d2 = dx * dx + dy * dy + dz * dz;
         if (fastDrive && d2 > 26 * 26) continue;
         _sp.center.copy(bs.center); _sp.radius = bs.radius * 1.3 + 8;
-        if (!_fr.intersectsSphere(_sp) || occOn && d2 > 18 * 18 && CBZ.isSphereOccluded(bs.center.x, bs.center.y, bs.center.z, bs.radius + 1.5) && !(CBZ.occ && CBZ.occ.indoors(bs.center.x, bs.center.y, bs.center.z))) d2 += 1e6;
+        if (CBZ.roomIsGoal && CBZ.roomIsGoal(m._cbzInteriorBld)) d2 = Math.min(d2, 1);      // (the house he is making for: before all others)
+        else if (!_fr.intersectsSphere(_sp) || occOn && d2 > 18 * 18 && CBZ.isSphereOccluded(bs.center.x, bs.center.y, bs.center.z, bs.radius + 1.5) && !(CBZ.occ && CBZ.occ.indoors(bs.center.x, bs.center.y, bs.center.z))) d2 += 1e6;
       }
       let rec = _rfPool[nCand];
       if (!rec) _rfPool[nCand] = rec = { m: null, d2: 0 };
@@ -2503,7 +2504,7 @@
      height. strict false is the old rule: inside the plan reach of either,
      and (minY) one of them at that height or over it. */
   function lazyDue(rec, top, px, py, pz, cx, cy, cz, flying, strict) {
-    const r2 = rec.r * rec.r;
+    const r = rec.r + (rec.minY == null && CBZ.roomIsGoal && CBZ.roomIsGoal(rec.b) ? 30 : 0), r2 = r * r;       // (he runs straight at it)
     const pIn = (px - rec.ox) * (px - rec.ox) + (pz - rec.oz) * (pz - rec.oz) <= r2;
     const cIn = (cx - rec.ox) * (cx - rec.ox) + (cz - rec.oz) * (cz - rec.oz) <= r2;
     if (!pIn && !cIn) return false;
@@ -2546,7 +2547,8 @@
       yield;
       // (its parcel went away meanwhile: the rest waits with it, and is done when it stands again)
       if (rec.gone || lazyDown(rec.b)) return false;
-      if (!lazyStands(g)) { rec.done = false; lazyQueue.push(rec); return false; }
+      // (or he is making for another one: it goes on from here when that stands)
+      if (rec.wait || !lazyStands(g)) { rec.wait = false; rec.done = false; lazyQueue.push(rec); return false; }
     }
     rec.had = rec.it = null;
     // (a furnisher's boxes do not know one another: a leaf's plate in the leaf's own face, a partition's end in the next one's.
@@ -2615,6 +2617,7 @@
   function lazyPace() {
     const rec = lazyWork && lazyWork.rec, P = CBZ.player && CBZ.player.pos, b = rec && rec.b, l = CBZ.stepLoad ? CBZ.stepLoad() : 0;
     if (!P || !b) return 2.5;
+    if (CBZ.roomIsGoal && CBZ.roomIsGoal(b)) return CBZ.roomPace(b, 99);
     const dx = Math.max(0, Math.abs(P.x - rec.ox) - (b.w || 16) / 2), dz = Math.max(0, Math.abs(P.z - rec.oz) - (b.d || 16) / 2);
     return dx * dx + dz * dz < 12 * 12 ? 4 : l > 1 ? 1.5 : l ? 2 : 3;
   }
@@ -2625,7 +2628,7 @@
       if (rec.done || (rec.root && curRoot && rec.root !== curRoot)) { lazyQueue.splice(i, 1); continue; }
       if (!b || !b.group || !b.group.parent || lazyDown(b)) continue;
       if (!lazyDue(rec, lazyTop(b), px, py, pz, cx, cy, cz, flying, true)) continue;
-      const d = Math.min((px - rec.ox) * (px - rec.ox) + (pz - rec.oz) * (pz - rec.oz), (cx - rec.ox) * (cx - rec.ox) + (cz - rec.oz) * (cz - rec.oz));
+      const d = CBZ.roomIsGoal && CBZ.roomIsGoal(b) && rec.minY == null ? -1 : Math.min((px - rec.ox) * (px - rec.ox) + (pz - rec.oz) * (pz - rec.oz), (cx - rec.ox) * (cx - rec.ox) + (cz - rec.oz) * (cz - rec.oz));
       if (d < bestD) { bestD = d; best = rec; }
     }
     return best;
@@ -2665,6 +2668,10 @@
         lazyQueue.splice(i, 1);
         lazyFurnish(rec);
         if (++built >= 2) break;
+      }
+      if (merge && lazyWork && CBZ.roomGoal && CBZ.roomGoal.b) {
+        const mine = CBZ.roomIsGoal(lazyWork.rec.b);
+        if (mine || lazyQueue.some(function (q) { return !q.done && q.minY == null && CBZ.roomIsGoal(q.b) && lazyStands(q.b.group) && !lazyDown(q.b) && lazyDue(q, lazyTop(q.b), px, py, pz, cx, cy, cz, flying, true); })) { lazyWork.job.first(0, -1); if (!mine) lazyWork.rec.wait = true; }
       }
       if (merge && !lazyWork) {
         const best = lazyNearest(px, py, pz, cx, cy, cz, flying, curRoot);

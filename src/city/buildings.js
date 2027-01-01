@@ -5433,6 +5433,33 @@
     return false;
   }
 
+  /* ITS GLASS WHILE THE ROOM IS NOT THERE. The windows of a shop are its painting until the room behind them is whole (city/
+     interiorlight.js THE VEIL); the pane in its door was clear from any distance, and one saw the bare shell through it, and the
+     shelves come. It is dark glass with the sky on it wherever the windows are a painting, and clears with them. */
+  let _doorDarkMat = null; const PANES = [];
+  function doorDarkMat() { if (!_doorDarkMat) { _doorDarkMat = doorVisionMat().clone(); _doorDarkMat.color.setHex(0x55666d); _doorDarkMat.emissive.setHex(0x0e171b); _doorDarkMat.opacity = 0.96; } return _doorDarkMat; }
+  function veilDoor(dr, v) {
+    if (dr._veil == null && dr.pane.material !== _doorVisionMat) { dr._veil = -1; return; }          // (somebody's own glass)
+    if (dr._veil === v || dr._veil === -1) return;
+    dr._veil = v; const a = doorVisionMat(), b = doorDarkMat(); let m = v < 0.01 ? a : v > 0.99 ? b : null;
+    if (m) { if (dr._vm) { PANES.push(dr._vm); dr._vm = null; } }
+    else { m = dr._vm || (dr._vm = PANES.pop() || a.clone()); m.opacity = a.opacity + (b.opacity - a.opacity) * v; m.color.copy(a.color).lerp(b.color, v); m.emissive.copy(a.emissive).lerp(b.emissive, v); }
+    dr.pane.material = m; if (dr.pane2) dr.pane2.material = m;
+  }
+  function veilWanted(dr, d2) {
+    const r = d2 < 64 * 64 && CBZ.roomAtDoor ? CBZ.roomAtDoor(dr) : d2 < 64 * 64 ? -1 : dr._room == null ? -1 : dr._room, c = CBZ.camera && CBZ.camera.position, V = CBZ.roomVeil; dr._room = r;
+    if (r < 0 || !V || !c) return 0;
+    return r === 0 ? 1 : Math.max(0, Math.min(1, (Math.hypot(c.x - dr.wx, c.z - dr.wz) - V.near) / (V.far - V.near)));
+  }
+  /* A SHOP'S DOOR IS HEAVY. Should the room behind it still want a few pieces when his hand is on it, the closer holds the leaf a
+     moment, as it does on a real one: never more than HEAVE seconds, and each step of it goes to the room. */
+  const HEAVE = 0.6;
+  function heavy(dr, dt) {
+    if (dr.open || dr.t > 0.001 || !(dr._heave < HEAVE) && dr._heave != null || CBZ.player.driving || !CBZ.roomAtDoor) return false;
+    const P = CBZ.player.pos; if ((P.x - dr.wx) * dr.inx + (P.z - dr.wz) * dr.inz > 0 || CBZ.roomAtDoor(dr) !== 0) return false;
+    dr._heave = (dr._heave || 0) + dt; CBZ.roomPress(dr); return true;
+  }
+
   // both leaves on their hinges at t open (past square only inwards: out there is a wall beside it), and what a blow adds
   function hingeAt(dr, a, b) { const k = dr.t * ((dr.swingSign || 1) < 0 ? -0.92 : 1); dr.pivot.rotation.y = k * dr.maxAng + a; if (dr.pivot2) dr.pivot2.rotation.y = k * dr.maxAng2 + b; }
   // proximity-driven auto-opener: open when the player, peds or cars approach
@@ -5479,6 +5506,10 @@
         }
       }
       if (flying) continue;
+      if (dr.pane) {
+        if (doLod) dr._veilTo = veilWanted(dr, d2);
+        const v = dr._veil, to = dr._veilTo; if (to != null && v !== to && v !== -1) veilDoor(dr, v == null || doLod && d2 > 56 * 56 ? to : to > v ? Math.min(to, v + dt / 0.7) : Math.max(to, v - dt / 0.7));
+      }
       const farFromPlayer = d2 > 1600;   // 40m: skip cold distant doors
       // (somebody with business inside is at it, errand.js: a shop's door opened for nobody unless you were within forty
       // metres, and a thief two streets off stood before the shut leaf until he gave it up)
@@ -5493,7 +5524,9 @@
         else if (CBZ.bodyDoors?.walksAt?.(CBZ.player)) CBZ.bodyDoors.rattle?.(dr,CBZ.player,null,dr.wx,dr.wz);
       }
       if (dr.home && dr.noAuto && !playerNear) dr.noAuto = false;
-      if (near) { dr.open = true; dr.hold = 1.8; if (dr.home && playerNear && !dr.noAuto && !(dr._playerLock && dr._playerLock(dr))) dr.stay = true; }
+      if (!playerNear && !dr.open) dr._heave = 0;
+      if (near && playerNear && heavy(dr, dt)) { /* in a moment */ }
+      else if (near) { dr.open = true; dr.hold = 1.8; if (dr.home && playerNear && !dr.noAuto && !(dr._playerLock && dr._playerLock(dr))) dr.stay = true; }
       else if (dr.stay) { /* left open */ }
       else if (dr.hold > 0) { dr.hold -= dt; if (dr.hold <= 0) dr.open = false; }
       if (dr.home && dr.stay !== dr._staySaid) { if (dr._staySaid != null && CBZ.doorwork) CBZ.doorwork.moved(dr, dr.stay); dr._staySaid = dr.stay; }      // (left open, or shut by hand: for the others too)

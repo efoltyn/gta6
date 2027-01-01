@@ -441,6 +441,24 @@
   };
   // the way he makes while a room is made (two and a half seconds of it)
   CBZ.roomLead = function () { var v = CBZ.sight ? Math.abs(CBZ.sight().speed || 0) : 0; return v > 26 ? 0 : v * 2.5; };
+  /* THE HOUSE HE IS MAKING FOR. A room is made by six hands (its boxes, its fit-out, its goods, its displays, its keeper, its
+     merged furniture), each with a line of its own, and each took the house that was nearest to him: along a street of shops
+     that is the one he walks past. And the fit-out, the longest of them, stood behind every walker's clothes and every car
+     until it was done, for it was never called forward (city/fitout.js make). city/fitout.js says four times a second which
+     street door he comes to first, by where he goes, where he looks when he stands, and where a braking car will stop; all
+     six ask here.
+       CBZ.roomGoal            { b, g, eta, press }: its record, its group, seconds to its door; press: he has his hand on it
+       CBZ.roomIsGoal(b)       is it this house
+       CBZ.roomRank(b, off)    its place in the line of pieces (core/loop.js first): -1 before all, 0, or null, where it is
+       CBZ.roomPace(b, off)    thousandths of a second it may have of a step */
+  var GOAL = CBZ.roomGoal = { b: null, g: null, eta: 1e9, press: 0 }, SOON = 14;
+  CBZ.roomIsGoal = function (b) { return !!(GOAL.b && b && (b === GOAL.b || GOAL.g && b.group === GOAL.g)); };
+  CBZ.roomRank = function (b, off) { return GOAL.b && GOAL.eta < SOON ? (CBZ.roomIsGoal(b) ? -1 : off < 26 ? 0 : null) : off < 9 ? -1 : off < 26 ? 0 : null; };
+  CBZ.roomPace = function (b, off) {
+    var l = CBZ.stepLoad ? CBZ.stepLoad() : 0, soon = GOAL.b && GOAL.eta < SOON;
+    if (soon && CBZ.roomIsGoal(b)) return GOAL.press > performance.now() ? 9 : GOAL.eta < 5 || off < 7 ? 6 : l > 1 ? 4 : 5;
+    return off < 7 && !soon ? 6 : l > 1 ? 1.2 : l ? 2 : 3.5;
+  };
   // whoever has a part in a room (goods, displays, a keeper): due(b, lot, k, L) -> 2 it is on its way, true it may come, false;
   // now(p, b, lot, k, L): he was set down at p, do it at once (city/fitout.js roomHere; b is null where no house is known)
   CBZ.roomParts = [];
