@@ -31,14 +31,15 @@
    SIGNALLING, AND WHAT IT COSTS. PeerJS's public cloud broker (0.peerjs.com,
    no account) is used ONLY to exchange the two SDP blobs that open the
    DataChannel. After that the game traffic is peer-to-peer and the broker is
-   out of the path — a room survives the broker going down; it just cannot
-   admit new players. That is the whole reason this is not "a free server":
-   there is no free server, there is a phone with a code on it.
+   out of the path — a room survives the broker going down. When it is down or
+   slow the same blobs go, encrypted, by two public MQTT brokers (spareWays),
+   so players still come in and back. That is the whole reason this is not "a
+   free server": there is no free server, there is a phone with a code on it.
 
    THE ROOM DIES WITH THE TAB. Not a bug and not fixable without a server:
    the relay IS that tab. Say it in the UI, do not pretend otherwise.
 
-   ICE. PeerJS defaults to Google's public STUN, which is enough for the
+   ICE. Google's and Cloudflare's public STUN, which is enough for the
    ordinary home/mobile NAT pair. Symmetric NAT on BOTH ends (some corporate
    and carrier-grade networks) needs a TURN relay, which nobody can give away
    for free — so the seam is `CBZ.iceServers` (set it in a page, or drop a
@@ -422,7 +423,9 @@
         if (Array.isArray(a) && a.length) return a;
       }
     } catch (e) {}
-    return null;                                  // PeerJS's own default STUN
+    // PeerJS's own list, and a second STUN server: without one that answers a phone never learns its outside address
+    try { return G.peerjs.util.defaultConfig.iceServers.concat({ urls: "stun:stun.cloudflare.com:3478" }); } catch (e) {}
+    return null;
   }
   function peerOpts() {
     const ice = iceServers();
@@ -461,6 +464,250 @@
       G.document.head.appendChild(s);
     });
     return peerLoading;
+  }
+
+  /* ========================================================== THE SPARE WAYS
+     PeerJS knows one broker. Here its signalling socket gets two more ways: public MQTT brokers
+     (the ones Trystero's MQTT strategy uses, github.com/dmotz/trystero), for the same offer,
+     answer and candidates. It is one PeerJS connection whichever way they came: a word heard
+     twice is dropped. The host listens on all; a guest turns to the spares when PeerJS's broker
+     has not brought an answer in SPARE_MS, or is gone. The name of the topic and the key are made
+     from the room code, so a broker sees neither code nor addresses in the clear; but a code is
+     four letters, and who tries all million of them reads it. */
+  const SPARES = ["wss://broker.emqx.io:8084/mqtt", "wss://broker.hivemq.com:8884/mqtt"];
+  const SPARE_MS = 2000, LINE_MS = 5000, CLAIM_MS = 1500, FIRST_MS = 3000;
+  const roomKeys = new Map();
+  function roomKey(code) {
+    if (!roomKeys.has(code)) roomKeys.set(code, (async function () {
+      const S = G.crypto.subtle, text = new TextEncoder();
+      const from = await S.importKey("raw", text.encode(code), "PBKDF2", false, ["deriveBits"]);
+      const root = new Uint8Array(await S.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: text.encode("cbz-room-1"), iterations: 600000 }, from, 256));
+      const part = function (n) { const b = new Uint8Array(33); b.set(root); b[32] = n; return S.digest("SHA-256", b); };
+      const name = Array.from(new Uint8Array(await part(1)).slice(0, 16), function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+      return { topic: "cbz/" + name + "/", key: await S.importKey("raw", await part(2), "AES-GCM", false, ["encrypt", "decrypt"]) };
+    })());
+    return roomKeys.get(code);
+  }
+
+  // One MQTT 3.1.1 line that hears one topic. is(true): it hears; is(false): it is over, said once.
+  function mqtt(url, topic, take, is) {
+    const ws = new G.WebSocket(url, "mqtt"), text = new TextEncoder();
+    let buf = new Uint8Array(0), ping = 0, pong = true, over = false;
+    const str = function (s) { const b = text.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
+    function put(head, ...parts) {
+      let n = 0; for (const p of parts) n += p.length;
+      const size = [head]; let l = n;
+      do { size.push(l > 127 ? l & 127 | 128 : l); l >>= 7; } while (l);
+      const out = new Uint8Array(size.length + n); out.set(size);
+      let at = size.length; for (const p of parts) { out.set(p, at); at += p.length; }
+      if (ws.readyState === 1) ws.send(out);
+    }
+    const line = { up: false, stop, say: function (to, bytes) { put(0x30, str(to), bytes); } };
+    function stop() {
+      if (over) return;
+      over = true; line.up = false; clearTimeout(limit); clearInterval(ping);
+      ws.onopen = ws.onmessage = ws.onclose = null; ws.close();
+    }
+    const end = function () { if (!over) { stop(); is(false); } };
+    const limit = setTimeout(end, LINE_MS);
+    ws.binaryType = "arraybuffer";
+    ws.onopen = function () { put(0x10, str("MQTT"), [4, 2, 0, 120], str("c" + newCode() + newCode() + newCode() + newCode())); };
+    ws.onclose = end;
+    ws.onmessage = function (e) {
+      if (!(e.data instanceof ArrayBuffer)) { end(); return; }
+      const all = new Uint8Array(buf.length + e.data.byteLength);
+      all.set(buf); all.set(new Uint8Array(e.data), buf.length); buf = all;
+      while (!over && buf.length > 1) {
+        let n = 0, at = 1, b = 128;
+        for (let k = 0; b & 128; k += 7) { if (k > 21) { end(); return; } if (at >= buf.length) return; b = buf[at++]; n |= (b & 127) << k; }
+        if (n > 65536) { end(); return; }
+        if (buf.length < at + n) return;
+        const kind = buf[0] >> 4, body = buf.slice(at, at + n); buf = buf.slice(at + n);
+        if (kind === 2) { if (body[1]) end(); else put(0x82, [0, 1], str(topic), [0]); }
+        else if (kind === 9) {
+          if (body[2] & 128) { end(); return; }
+          clearTimeout(limit); line.up = true;
+          ping = setInterval(function () { if (!pong) { end(); return; } pong = false; put(0xc0); }, 50000);
+          is(true);
+        }
+        else if (kind === 13) pong = true;
+        else if (kind === 3) take(body.slice(2 + (body[0] << 8 | body[1])));
+      }
+    };
+    return line;
+  }
+
+  function spareWays(p, code, asHost) {
+    const s = p.socket;
+    // (a broker of one's own stays the only one)
+    if (!s || !G.WebSocket || !(G.crypto && G.crypto.subtle) || G.CBZ && G.CBZ.peerServer) return p;
+    const MAIN = -1, room = "cbz-" + code, me = newCode() + newCode() + newCode();
+    const emit = s.emit.bind(s), start = s.start.bind(s), send = s.send.bind(s), close = s.close.bind(s);
+    let id = null, token, turn = 0;                     // (turn: what was begun before the last close counts no more)
+    let main = false, lost = false, told = false, asked = false, called = false, began = 0, wait = 0, tries = 0;
+    let keys = null, lines = [], trying = 0, lineWait = [], calling = Promise.resolve(), hearing = Promise.resolve();
+    const heard = new Map(), seen = new Map(), said = [], early = [];          // peer -> ways he came by; word -> when; {m, at, main}; {m, way}: come before the room was open
+    const later = function (fn, ms) { const t = turn; setTimeout(function () { if (t === turn) fn(); }, ms); };
+    const spare = function () { return lines.some(function (l) { return l && l.up; }); };
+    const message = function (m) { return emit("message", m); };
+    const open = function () {
+      if (told) return;
+      told = true; message({ type: "OPEN" });
+      for (const e of early.splice(0)) hear(e.m, e.way);
+    };
+
+    function whisper(way, to, m) {
+      const t = turn;
+      calling = calling.then(async function () {
+        if (t !== turn || !lines[way] || !lines[way].up) return;
+        const where = keys.topic + to, iv = G.crypto.getRandomValues(new Uint8Array(12)), text = new TextEncoder();
+        const shut = new Uint8Array(await G.crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: text.encode(where) }, keys.key, text.encode(JSON.stringify(m))));
+        const out = new Uint8Array(12 + shut.length); out.set(iv); out.set(shut, 12);
+        if (t === turn && lines[way] && lines[way].up) lines[way].say(where, out);
+      }).catch(function () {});
+    }
+    // PeerJS's broker is told a word once: a page of an older release takes a second offer for a new one.
+    function say(e, way) {
+      if (way !== MAIN) whisper(way, e.m.dst === room ? "h" : e.m.dst, { type: e.m.type, payload: e.m.payload, src: id });
+      else if (main && !e.main) { e.main = true; send(e.m); }
+    }
+    function again(to, way) {
+      const now = clock();
+      while (said.length && now - said[0].at > 30000) said.shift();
+      for (const e of said) if (!to || e.m.dst === to) say(e, way);
+    }
+    function hear(m, way) {
+      if (!told) { if (early.length < 200) early.push({ m, way }); return; }
+      const q = m.payload, from = m.src;
+      if (!q || typeof q !== "object" || typeof from !== "string") { if (way === MAIN) message(m); return; }
+      const word = from + "|" + m.type + "|" + q.connectionId + "|" + (q.candidate ? q.candidate.candidate + q.candidate.sdpMid : ""), now = clock();
+      let ways = heard.get(from); if (!ways) heard.set(from, ways = new Set());
+      const anew = !ways.has(way); ways.add(way);
+      for (const [w, t] of seen) { if (now - t < 60000) break; seen.delete(w); }
+      // (an offer said over: he has not heard the answer)
+      if (seen.has(word)) { if (asHost && (anew || m.type === "OFFER")) again(from, way); return; }
+      seen.set(word, now);
+      if (!asHost && m.type === "ANSWER") later(function () { dropLines(); }, 20000);      // (the last candidates are through by then)
+      message(m);
+    }
+    function dropLines() { const old = lines; lines = []; trying = 0; for (const l of old) if (l) l.stop(); }
+
+    // The host by a spare way asks first whether another holds the room. Of two who ask, one gives way.
+    function look() {
+      if (told || !spare()) return;
+      if (!asHost) { open(); return; }
+      const rest = lost ? 0 : FIRST_MS - (clock() - began);
+      if (rest > 0) { later(look, rest); return; }
+      if (asked) return;
+      asked = true;
+      for (let i = 0; i < lines.length; i++) whisper(i, "h", { type: "WHO", me });
+      later(function () { if (spare()) open(); else asked = false; }, CLAIM_MS);
+    }
+    function take(way, t, bytes) {
+      hearing = hearing.then(async function () {
+        if (t !== turn) return;
+        const text = new TextEncoder();
+        const m = JSON.parse(new TextDecoder().decode(await G.crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(0, 12), additionalData: text.encode(keys.topic + (asHost ? "h" : id)) }, keys.key, bytes.slice(12))));
+        if (t !== turn || !m) return;
+        if (m.type === "WHO") { if (asHost && m.me !== me && (told || asked && me < m.me)) whisper(way, "h", { type: "HELD", to: m.me }); }
+        else if (m.type === "HELD") { if (asHost && m.to === me && !told) message({ type: "ID-TAKEN" }); }
+        else if ((m.type === "OFFER" ? asHost : m.type === "ANSWER" ? !asHost : m.type === "CANDIDATE") && (asHost ? m.src !== room : m.src === room)) hear(m, way);
+      }).catch(function () {});                         // (not of this room, or broken)
+    }
+    function call() {
+      if (called) return;
+      called = true; trying = SPARES.length;
+      const t = turn;
+      roomKey(code).then(function (k) {
+        if (t !== turn) return;
+        if (!asHost && heard.size) { trying = 0; return; }
+        keys = k; for (let i = 0; i < SPARES.length; i++) dial(i);
+      }, function () { if (t === turn) { trying = 0; gone(); } });
+    }
+    function dial(i) {
+      const t = turn; let pending = true;
+      const settled = function () { if (pending) { pending = false; trying = Math.max(0, trying - 1); } };
+      const is = function (up) {
+        if (t !== turn) return;
+        settled();
+        if (up) {
+          lineWait[i] = 0;
+          if (asked && !told) whisper(i, "h", { type: "WHO", me });
+          look();
+          if (!asHost && !heard.size) again(null, i);
+          return;
+        }
+        lines[i] = null;
+        if (asHost) { const ms = lineWait[i] = Math.min(60000, (lineWait[i] || 4000) * 2); later(function () { trying++; dial(i); }, ms * (0.5 + Math.random() / 2)); }
+        gone();
+      };
+      try { lines[i] = mqtt(SPARES[i], keys.topic + (asHost ? "h" : id), function (b) { take(i, t, b); }, is); } catch (e) { later(function () { is(false); }, 0); }
+    }
+
+    // PeerJS hears that the broker is gone when no way is left and none is still being tried.
+    function gone() { if (lost && !trying && !spare()) emit("disconnected"); }
+    function away() {
+      main = false; lost = true; tries++; close();
+      if (!asHost && heard.size) return;                // (the two have met: nothing more is needed of it)
+      wait = Math.min(8000, wait ? wait * 2 : 500);
+      later(function () { if (spare() || trying) begin(); }, wait);
+      call(); look(); gone();
+    }
+    function begin() {
+      start(id, token); watch();
+    }
+    // The broker's line stands open and it says nothing: with a spare to go on by, it is dialled anew.
+    function watch() {
+      const n = ++tries;
+      (function look() { later(function () { if (n !== tries || main) return; if (spare()) away(); else look(); }, 6000 * Math.min(3, n)); })();
+    }
+    // "No such peer" from PeerJS's broker is not the last word while a spare way may still bring him.
+    let missing = false;
+    function absent(m) {
+      if (heard.has(m.src)) return;
+      if (asHost) { message(m); return; }
+      if (missing) return;
+      call();
+      const t0 = clock(); missing = true;
+      (function ask() {
+        if (heard.has(m.src)) { missing = false; return; }
+        if (trying || spare() && clock() - t0 < 1000) { later(ask, 250); return; }
+        missing = false; message(m);
+      })();
+    }
+
+    s.emit = function (type, m) {
+      if (type === "disconnected") { away(); return true; }
+      if (type !== "message" || !m) return emit(type, m);
+      if (m.type === "OPEN") { main = true; lost = false; wait = 0; open(); if (!heard.size) again(null, MAIN); }
+      else if (m.type === "ERROR") away();              // (full, or broken)
+      else if (m.type === "EXPIRE" || m.type === "LEAVE") absent(m);
+      else if (m.type === "OFFER" || m.type === "ANSWER" || m.type === "CANDIDATE") hear(m, MAIN);
+      else return message(m);
+      return true;
+    };
+    s.send = function (m) {
+      const e = { m, at: clock(), main: false }, ways = heard.get(m.dst);
+      said.push(e);
+      if (ways) { for (const w of ways) say(e, w); return; }
+      say(e, MAIN);
+      if (!asHost) for (let i = 0; i < lines.length; i++) say(e, i);
+    };
+    function enter() {
+      began = clock();
+      if (asHost) { call(); return; }
+      later(function () { if (!heard.size) call(); }, SPARE_MS);
+      for (let k = 1; k < 5; k++) later(function () { if (!heard.size) for (let i = 0; i < lines.length; i++) again(null, i); }, SPARE_MS + k * 3000);
+    }
+    s.start = function (name, tok) { id = name; token = tok; enter(); begin(); };
+    s.close = function () {
+      turn++; dropLines(); close(); early.length = 0;
+      main = lost = told = asked = called = missing = false; wait = 0;
+    };
+    if (p.id) {                                         // (PeerJS dialled as it was made)
+      id = p.id; token = p.options.token; enter(); watch();
+    }
+    return p;
   }
 
   /* ====================================================== THE SOCKET SHAPE
@@ -2330,7 +2577,7 @@
     function startHost(Peer, tries) {
       if (!code || tries) code = newCode();
       sock.code = code; sock.token = token;
-      const me = peer = new Peer("cbz-" + code, Object.assign(peerOpts(), { token: token }));
+      const me = peer = spareWays(new Peer("cbz-" + code, Object.assign(peerOpts(), { token: token })), code, true);
       const seats = new Map();
       let again = null, wait = 250;
       // The broker is asked again slowly: offline, every try fails in the same millisecond.
@@ -2426,8 +2673,8 @@
       function dial(first) {
         // PeerJS otherwise fetches a broker-assigned ID before opening its socket.
         // Guest IDs never need to be human-readable or survive a reconnect.
-        const id = G.crypto && G.crypto.randomUUID ? "guest-" + G.crypto.randomUUID() : undefined;
-        const p = new Peer(id, peerOpts());
+        const id = "guest-" + (G.crypto && G.crypto.randomUUID ? G.crypto.randomUUID() : newCode() + newCode() + newCode() + newCode() + newCode() + newCode());
+        const p = spareWays(new Peer(id, peerOpts()), code, false);
         let up = false, limit = 0;
         const it = { stop: function () { clearTimeout(limit); if (line === it) line = null; if (p !== peer) drop(p); } };
         const fail = function (why) {
