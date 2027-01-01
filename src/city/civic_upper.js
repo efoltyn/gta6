@@ -189,6 +189,12 @@
     const L = R.L;
     finish(L.P, L.a(-R.D / 2, 0), L.v(-R.D / 2, 0), L.a(R.D / 2, R.W), L.v(R.D / 2, R.W), mat || R.lk.room, tint == null ? R.lk.rtint : tint, o || { mod: 3.6, i: 0.55 });
   }
+  // a woven rug with its border (city/fitout_rooms.js), dr wide and df deep about (r, f): [field, border]
+  const RED = [0x7c3236, 0x2a2c3c], NAVY = [0x3a4c70, 0x7a6038];
+  function rug(L, r, f, dr, df, col) {
+    const F = L.P.F, xa = F.X(L.a(r - dr / 2, f - df / 2), L.v(r - dr / 2, f - df / 2)), xb = F.X(L.a(r + dr / 2, f + df / 2), L.v(r + dr / 2, f + df / 2)), za = F.Z(L.a(r - dr / 2, f - df / 2), L.v(r - dr / 2, f - df / 2)), zb = F.Z(L.a(r + dr / 2, f + df / 2), L.v(r + dr / 2, f + df / 2));
+    if (dr > 0.8 && df > 0.8 && CBZ.fitoutRooms && CBZ.fitoutRooms.rug) CBZ.fitoutRooms.rug(L.P.B, { x0: min(xa, xb), x1: max(xa, xb), z0: min(za, zb), z1: max(za, zb), field: col[0], border: col[1], bw: 0.26 }, L.P.B.holes());
+  }
   // the inside wall to stand tall things on: -1 the r = -D/2 wall, +1 the other, 0 neither
   function inner(R, far) {
     const cand = [];
@@ -219,7 +225,7 @@
     } else floorIn(R, exec ? "wood" : R.lk.room, exec ? 0xffffff : R.lk.rtint);
     const Wd = W - f0, fd = W - 1.75;
     if (exec) {
-      L.box(0, f0 + Wd * 0.55, 0.002, min(D - 1.2, 3.4), 0.012, min(Wd - 1.6, 4.2), judge ? 0x5a2a2e : 0x2f3f5a);     // the rug
+      rug(L, 0, f0 + Wd * 0.55, min(D - 1.2, 3.4), min(Wd - 1.6, 4.2), judge ? RED : NAVY);
       L.furn("bossDesk", 0, fd, 0, -1, { len: min(2.4, D - 1.6) });
       for (const e of [-0.75, 0.75]) L.furn("armchair", e, fd - 1.75, 0, 1, { tone: "exec" });
     } else {
@@ -710,7 +716,7 @@
     floorIn(R, "wood", 0xffffff, { mod: 3.4, color: 0xffe2b0, i: 0.55 });
     const bs = inner(R, true) || 1, G = L.at(-bs * D / 2, W / 2, bs, 0), hw = W / 2, cs = bs > 0 ? 1 : -1;
     // the desk end
-    G.box(0, D - 3.4, 0.002, min(5.2, W - 3), 0.012, 4.0, 0x5a2a2e);
+    rug(G, 0, D - 3.4, min(5.2, W - 3), 4.0, RED);
     G.furn("bossDesk", 0, D - 2.2, 0, -1, { len: 2.6 });
     for (const e of [-0.8, 0.8]) G.furn("armchair", e, D - 4.2, 0, 1, { tone: "exec" });
     K.seal(G.at(0, D - 0.05, 0, -1), 0, 2.2, 0.8);
@@ -718,7 +724,7 @@
     for (const e of [-1, 1]) if (hw - 2.6 > 1.6) K.bookcase(G.at(e * (2.6 + (hw - 2.9) / 2), D - 0.01, 0, -1), min(2.6, hw - 3.0), R.seed + e);
     // the sitting group in the middle
     const sf = D * 0.5;
-    G.box(0, sf, 0.002, 4.4, 0.012, 3.4, 0x2f3f5a);
+    rug(G, 0, sf, 4.4, 3.4, NAVY);
     G.furn("sofa", 0, sf + 1.2, 0, -1, { len: 2.4, tone: "exec" }); G.furn("coffee", 0, sf, 0, 1, { len: 1.3, deep: 0.7 });
     for (const e of [-1.7, 1.7]) G.furn("armchair", e, sf - 0.3, e < 0 ? 1 : -1, 0, { tone: "exec" });
     // the conference table at the gallery end
@@ -742,7 +748,7 @@
     for (let i = 0; i < 4; i++) K.fileCab(L.at(si * (D / 2 - 0.01), W - 1.6 + (i - 1.5) * 0.5 - 0.6, -si, 0), 0);
     L.furn("credenza", -si * (D / 2 - 1.4), W - 0.32, 0, -1, { len: 2.0 });
     L.furn("planter", -si * (D / 2 - 0.5), 0.6, 0, 1, { kind: "tree", s: 0.95 });
-    L.box(0, W / 2, 0.002, min(D - 1.6, 4.2), 0.012, min(W - 2.4, 5.0), 0x5a2a2e);
+    rug(L, 0, W / 2, min(D - 1.6, 4.2), min(W - 2.4, 5.0), RED);
   };
 
   function controlRoom(R) { floorIn(R, "carpet", 0x7f8a98, { mod: 3.6, i: 0.5 }); }
