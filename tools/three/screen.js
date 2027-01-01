@@ -60,11 +60,24 @@ export function screenContext( canvas, params ) {
 		bind( gl.DRAW_FRAMEBUFFER, draw );
 		if ( cut ) gl.enable( gl.SCISSOR_TEST );
 	}
-	function drawn() {
-		if ( renderer.getRenderTarget() !== null || gl.isContextLost() ) return;
+	function fit() {
 		if ( wide !== gl.drawingBufferWidth || high !== gl.drawingBufferHeight ) size();
-		if ( ! waiting ) { waiting = true; queueMicrotask( show ); }
 	}
+	function drawn() {
+		const target = renderer.getRenderTarget();
+		if ( ( target !== null && target.cityOpticsMain !== true ) || gl.isContextLost() ) return;
+		fit();
+		if ( target === null && ! waiting ) { waiting = true; queueMicrotask( show ); }
+	}
+	// The player's view may be drawn into a target first and shown through one triangle (core/city_optics.js). It needs
+	// its samples and its depth only until three resolves them into that target's textures, and the screen needs its own
+	// only from then on: the same buffers serve both. A second pair of them was 20 MB on a phone. three asks here for the
+	// framebuffer such a target is drawn in (tools/three/build.mjs); null: make your own.
+	gl.cbzShare = function ( target ) {
+		if ( target.cityOpticsMain !== true || target.samples !== 4 || target.textures.length !== 1 ) return null;
+		fit();
+		return target.width === wide && target.height === high ? own : null;
+	};
 
 	make();
 	canvas.addEventListener( 'webglcontextrestored', make );		// (before three's own, which begins by asking for the screen)
