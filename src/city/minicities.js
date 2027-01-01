@@ -313,7 +313,9 @@
           maxZ: sgn > 0 ? cz + Math.max(gridHz, hz) + 45 : Math.max(cz - gridHz, cz - hz) + 1,
         }];
     return { tpl: tpl, rect: rect, cfg: Object.assign({}, tpl, {
-      cx: cx, cz: cz, rng: rng, region: rect, gates: gates, keepClear: keepClear,
+      cx: cx, cz: cz, rng: rng, region: rect, gates: gates,
+      // (the ironworks' own street goes on out of the west end of Main Street, city/foundry_works.js: the church closed it, three metres before the gate and its name)
+      keepClear: place.id === "foundry" ? keepClear.concat({ minX: cx - Math.max(gridHx, hx) - 60, maxX: cx - Math.min(gridHx, hx) + 1, minZ: cz - 14, maxZ: cz + 14 }) : keepClear,
       name: tpl.name, district: place.id,
       // SIZE GRADIENT: a fresh skyline block (never a mutation of the shared
       // template — CITY_TEMPLATES is pure data every other consumer reads).

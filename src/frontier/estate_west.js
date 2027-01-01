@@ -223,7 +223,7 @@
     // ---- the road along the edge and down
     const line=F.vaneRoad();if(line.length){F.ribbon?.(A.root,[{pts:line.map(p=>[p.x,p.z]),half:3.6,land:1,fade0:2,fade1:1}],"avenue",1);
       const k=new O.Frame(A.root,0,0,0,0);let at=0;for(let i=1;i<line.length;i++){const a=line[i-1],b=line[i],d=Math.hypot(b.x-a.x,b.z-a.z)||1;at+=d;if(at<9)continue;at=0;const nx=(b.z-a.z)/d,nz=-(b.x-a.x)/d;for(const s of [-1,1]){const x=b.x+nx*s*5.2,z=b.z+nz*s*5.2,drop=F.height(b.x+nx*s*17,b.z+nz*s*17)-F.height(b.x,b.z);if(drop<-3.5){const y=F.height(x,z);k.box("white",x,y+.42,z,.28,.95,.28);k.box("red",x,y+.72,z,.3,.16,.3);k.solid(x-.16,x+.16,z-.16,z+.16,y,y+.9);}}}F.finishPaint(k,M,{});
-      const e={x:X+P.way.x1+1,z:Z-7.4};F.board?.(A,"VANE ROCK",2.2,.42,e.x,1.5,e.z,Math.PI/2,"#d6d8d2","#2b2f31");F.board?.(A,"UNDER WATER  18.30 - 5.30",3.4,.34,e.x,1.02,e.z,Math.PI/2,"#f0ece2","#7c2f28");const s=line[2],f=new O.Frame(A.root,0,0,0,0);for(const o of [-1,1]){
+      const e={x:X+P.way.x1+1,z:Z-7.4};F.board?.(A,"VANE ROCK",2.2,.42,e.x,1.5,e.z,Math.PI/2,"#d6d8d2","#2b2f31");F.board?.(A,"UNDER WATER  18.30 - 5.30",3.4,.34,e.x,1.02,e.z,Math.PI/2,"#f0ece2","#7c2f28");const s=line.slice(1).find(p=>F.roadGap(p.x+6,p.z)>13&&F.roadGap(p.x+8,p.z)>13)||line[2],f=new O.Frame(A.root,0,0,0,0);for(const o of [-1,1]){
         const x=s.x+6+o*1.35,top=F.height(s.x+6,s.z)+1.8,base=F.height(x,s.z+.08)-.14;
         f.box("wood",e.x-.07,.82,e.z+o*.92,.1,1.96,.1);
         f.box("wood",x,(base+top)/2,s.z+.08,.1,top-base,.1);

@@ -84,8 +84,10 @@
       K.solid(bx - .28, bx + .28, bz - .25, bz + .25, top, top + 1.4);
       P.pump = { x: h.x + bx, z: h.z + bz };
       F.finishPaint(K, { blue: L.paint(0x2f5a78), white: L.paint(0xe2ded2), red: L.paint(0xa8332a), dark: L.paint(0x24272a), plank: L.paint(0x7f6c52) }, { lamp: false });
-      // (beside the hut, not before it, so that nothing stands in front of the words)
-      if (F.sign) F.sign(A, h.x + q.dz * 5.4, h.z - q.dx * 5.4, Math.atan2(-q.dx, -q.dz), () => "BOATS", () => (F.towns[P.town] && F.towns[P.town].name || P.name) + " harbour", 2.6);
+      // (beside the hut, not before it, on the side where no house stands within twelve metres of the words; or not at all)
+      const lay = F.layoutOf(P.town), walls = lay ? lay.lots.concat(lay.dead || []) : [];
+      const s = [1, -1].find(s => { for (let a = 0; a <= 12; a += 2) for (const b of [-1.6, 0, 1.6]) { const x = h.x + s * q.dz * 5.4 - q.dx * a + q.dz * b, z = h.z - s * q.dx * 5.4 - q.dz * a - q.dx * b; if (walls.some(l => Math.abs(x - l.cx) < l.w / 2 + .4 && Math.abs(z - l.cz) < l.d / 2 + .4) || (!a && F.coast(x, z) < 1)) return false; } return true; });
+      if (F.sign && s) F.sign(A, h.x + s * q.dz * 5.4, h.z - s * q.dx * 5.4, Math.atan2(-q.dx, -q.dz), () => "BOATS", () => (F.towns[P.town] && F.towns[P.town].name || P.name) + " harbour", 2.6);
     }
   };
   F.marinaDesk = () => {

@@ -77,9 +77,10 @@
     // troughs, hay, the board by the highway
     for (const q of [[xm - 6, z0 + 3], [xm + 6, z0 + 3], [xm - 6, z1 - 3], [xm + 6, z1 - 3]]) { H.prop("stockTrough", { l: 3.2, w: 0.9 }, q[0], 0.06, q[1], 0); H.solid(q[0] - 1.6, q[1] - 0.45, q[0] + 1.6, q[1] + 0.45, 0.65); }
     { const hx = far + Math.sign(far - near) * 3.2; for (const o of [-6, -1.4]) { H.prop("bales", {}, hx, 0, zm + o, Math.PI / 2); H.solid(hx - 1, zm + o - 1.6, hx + 1, zm + o + 1.6, 1.4); } }
-    const bx = wx(T.half + 9), bz = zm - 22; for (const o of [-2.2, 2.2]) box(C.wood, bx, 2.0, bz + o, 0.2, 4.0, 0.2, 0); H.solid(bx - 0.15, bz - 2.4, bx + 0.15, bz + 2.4, 4); box(C.woodDk, bx, 3.05, bz, 0.1, 1.9, 5.2, 0);
+    // (before the highway's sound wall, CBZ.soundWallLat outside the shoulder: it stood behind it and nobody ever read it)
+    const bx = wx(T.half + (CBZ.soundWallLat || 5) - 0.9), bz = zm - 22; for (const o of [-2.2, 2.2]) box(C.wood, bx + vs * 0.15, 2.0, bz + o, 0.2, 4.0, 0.2, 0); H.solid(bx - 0.15, bz - 2.4, bx + 0.15, bz + 2.4, 4); box(C.woodDk, bx, 3.05, bz, 0.1, 1.9, 5.2, 0);
     H.flush("coyle-stockyard");
-    const W = []; for (const s of [-1, 1]) W.push({ t: "COYLE STOCKYARDS", x: bx + s * 0.07, y: 3.45, z: bz, r: s * Math.PI / 2, w: 4.9, h: 0.8, bg: "#5b2a1c", fg: "#f6e3b8" }, { t: "CATTLE & SHEEP  \u00b7  SALE THURSDAY", x: bx + s * 0.07, y: 2.55, z: bz, r: s * Math.PI / 2, w: 4.9, h: 0.6, bg: "#5b2a1c", fg: "#f6e3b8" });
+    const W = [], s = -vs; W.push({ t: "COYLE STOCKYARDS", x: bx + s * 0.07, y: 3.45, z: bz, r: s * Math.PI / 2, w: 4.9, h: 0.8, bg: "#5b2a1c", fg: "#f6e3b8" }, { t: "CATTLE & SHEEP  \u00b7  SALE THURSDAY", x: bx + s * 0.07, y: 2.55, z: bz, r: s * Math.PI / 2, w: 4.9, h: 0.6, bg: "#5b2a1c", fg: "#f6e3b8" });
     K.words(root, W, "coyle-stockyard-words");
     const I = 1.5; S.pens = [[x0 + I, xm - I, z0 + I + 2.5, zm - 1.6 - I, "cow", 4], [xm + I, x1 - I, z0 + I + 2.5, zm - 1.6 - I, "cow", 4], [x0 + I, xm - I, zm + 1.6 + I, z1 - I - 2.5, "sheep", 5], [xm + I, x1 - I, zm + 1.6 + I, z1 - I - 2.5, "cow", 3]];
     S.x = xm; S.z = zm; S.g = root; S.herd = S.herd.filter(function (q) { return q.a && !q.a.dead && q.a.group && q.a.group.parent; });

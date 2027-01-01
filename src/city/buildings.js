@@ -6240,7 +6240,7 @@
     // Without these a demolished building would leave ghost LOS blockers
     // (Raycaster hits meshes regardless of scene membership) and a phantom
     // swinging door. demolition reads b.losMeshes / b.doors to splice them.
-    const cols = [], plats = [], windows = [], losMeshes = [], doorRecs = [];
+    const cols = [], plats = [], windows = [], painted = [], losMeshes = [], doorRecs = [];
     const ixMin = -w / 2 + WT, ixMax = w / 2 - WT;
     const izMin = -d / 2 + WT, izMax = d / 2 - WT;
     // (opts.doorT: how far from the middle of its front the street door is, along x or z; a town shop's, src/frontier/towns.js)
@@ -7030,6 +7030,8 @@
           if (f.horiz) { m.position.set(t, y, o); m.rotation.y = f.out > 0 ? 0 : Math.PI; }
           else { m.position.set(o, y, t); m.rotation.y = f.out > 0 ? Math.PI / 2 : -Math.PI / 2; }
           m.receiveShadow = true; m.name = "wall-ad"; bgroup.add(m);
+          // (in the form of a window, for whoever hangs something on this wall: frontier/street.js)
+          painted.push(f.horiz ? { x: ox + t, y: y, z: oz + o, hw: w / 2, hh: h / 2, hd: 0.05 } : { x: ox + o, y: y, z: oz + t, hw: 0.05, hh: h / 2, hd: w / 2 });
         },
         seal: function (f, cy, r, kind, out) {
           if (!CBZ.civicSealTex || r < 0.4) return;
@@ -8348,7 +8350,7 @@
       isHouse: !!(opts.house || (dressedId && HOUSE_STYLES[dressedId])),
       roofKind: dressedId && (opts.house || HOUSE_STYLES[dressedId]) && CBZ.cityHouse ? CBZ.cityHouse.roofOf(dressedId, ox, oz) : (dressedId === "victorian" ? "mansard" : "flat"),
       skin,                                          // the visible wall skin per face (CBZ.citySkin)   // the FINAL wall colour/colourway (masonry overrides the caller's), so exterior dressers match the shell
-      boarded: !!opts.boarded, office: !!opts.office, parapetH: pp, roofCrown: crownRect, roofCrowned, openRoof, crownBoxes: crownBoxesOut, colliders: cols, platforms: plats, windows, losMeshes, doors: doorRecs,
+      boarded: !!opts.boarded, office: !!opts.office, parapetH: pp, roofCrown: crownRect, roofCrowned, openRoof, crownBoxes: crownBoxesOut, colliders: cols, platforms: plats, windows, painted, losMeshes, doors: doorRecs,
       // interiors furnish through this: their swatches are their own (o.raw), not the shell's grade
       lbox: function (lx, ly, lz, bw, bh, bd, col, o) { return lbox(lx, ly, lz, bw, bh, bd, col, Object.assign({ raw: true, within: true }, o || {})); }, FH,
       civicOrder: civicOrderRec,                    // bldCivicOrder's built front (building-local), or null

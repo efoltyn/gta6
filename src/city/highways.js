@@ -70,6 +70,28 @@
   let _pending = [];
   let _lateDone = false;
   CBZ.cityHighways = function () { return _highways; };
+  /* WHICH REGIONS A HIGHWAY IS WALLED OFF FROM (the sound walls in buildHighway, WALL_LAT outside the edge line, on the
+     side of a town less than WALL_REACH off, never on the town's own ground): a small town, not an airfield, whose
+     name also has "port" in it. CBZ.soundWallNear: may one stand at a point of that line (x, z), seen from the road at
+     (px, pz)? Whoever puts something up beside a highway asks this (frontier/places.js F.signSpot). */
+  const WALL_LAT = 5, WALL_REACH = 150;
+  function walledTown(r) {
+    if (!r || r.kind !== "rect" || r.underlay) return false;
+    if (/bridge|causeway|link|approach/i.test(r.name || "")) return false;
+    const area = (r.maxX - r.minX) * (r.maxZ - r.minZ), says = (r.subtitle || "") + " " + (r.name || "");
+    return area < 900 * 900 && !/airport|airfield/i.test(says) && /city|town|district|strip|flats|port|village|harbor/i.test(says);
+  }
+  function soundWallNear(towns, x, z, px, pz) {
+    for (const r of towns) if (x > r.minX - 6 && x < r.maxX + 6 && z > r.minZ - 6 && z < r.maxZ + 6) return false;   // never inside the town
+    for (const r of towns) {
+      const dx = Math.max(r.minX - x, 0, x - r.maxX), dz = Math.max(r.minZ - z, 0, z - r.maxZ);
+      // the town must lie on THIS side of the road
+      if (Math.hypot(dx, dz) < WALL_REACH && ((r.minX + r.maxX) / 2 - px) * (x - px) + ((r.minZ + r.maxZ) / 2 - pz) * (z - pz) > 0) return true;
+    }
+    return false;
+  }
+  CBZ.soundWallNear = function (towns, x, z, px, pz) { return soundWallNear(towns.filter(walledTown), x, z, px, pz); };
+  CBZ.soundWallLat = WALL_LAT;
 
   // ============================================================
   //  SMOOTH POLYLINE (highwaynet): fillet every interior corner into an arc
@@ -1025,12 +1047,7 @@
       return out;
     }
     // the towns a sound wall answers to, as registered when this was built
-    const towns = (!S.isDirt && S.lanesPerDir >= 2 && city && city.regions) ? city.regions.filter(function (r) {
-      if (!r || r.kind !== "rect" || r.underlay) return false;
-      if (/bridge|causeway|link|approach/i.test(r.name || "")) return false;
-      const area = (r.maxX - r.minX) * (r.maxZ - r.minZ);
-      return area < 900 * 900 && /city|town|district|strip|flats|port|village|harbor/i.test((r.subtitle || "") + " " + (r.name || ""));
-    }) : null;
+    const towns = (!S.isDirt && S.lanesPerDir >= 2 && city && city.regions) ? city.regions.filter(walledTown) : null;
 
     // the deck's vertex stations: every station, plus a point at each
     // junction box edge (walk() draws the deck on exactly these)
@@ -1532,7 +1549,7 @@
     // ---- SOUND WALLS near towns --------------------------------------------
     if (towns) {
       if (towns.length) {
-        const wallLat = half + 5;
+        const wallLat = half + WALL_LAT;
         // Pre-collect other highway segment bounding boxes + interchange ramp points so no
         // soundwall ever juts across a crossing highway, intersection corner, or flyover ramp.
         const otherSegs = [];
@@ -1571,16 +1588,7 @@
             const p = at(s, _atS);
             const x = p.x + p.nx * side * wallLat, z = p.z + p.nz * side * wallLat;
             if (inGap(s, side, false) || nearGapWall(s) || isCut(p, side) || waterSide(p, side) || nearOtherHwy(x, z)) return false;
-            for (const r of towns) {
-              if (x > r.minX - 6 && x < r.maxX + 6 && z > r.minZ - 6 && z < r.maxZ + 6) return false;   // never inside the town
-              const dx = Math.max(r.minX - x, 0, x - r.maxX), dz = Math.max(r.minZ - z, 0, z - r.maxZ);
-              if (Math.hypot(dx, dz) < 150) {
-                // the town must lie on THIS side of the road
-                const cx = (r.minX + r.maxX) / 2 - p.x, cz = (r.minZ + r.maxZ) / 2 - p.z;
-                if ((cx * p.nx + cz * p.nz) * side > 0) return true;
-              }
-            }
-            return false;
+            return soundWallNear(towns, x, z, p.x, p.z);
           };
           for (const run of runs) {
             for (const r of yield* runsSteps(near, st[run.i0].s + 6, st[run.i1].s - 6, 4)) {
@@ -2132,6 +2140,7 @@
      sign mesh: no draw call of its own. */
   const BEND_MAX_R = 700, BEND_MIN_TURN = 14 * Math.PI / 180;
   function bendChevrons() {
+    const up = [];      // (two curves meet: one board there, not two a car's length apart, each before the other)
     const POST = col(0x8d949b), BACK = col(0x4c5258);
     const uvL = drawPanel({ chevron: true, left: true }), uvR = drawPanel({ chevron: true });
     if (!uvL || !uvR) return 0;
@@ -2164,6 +2173,8 @@
           const s = s0 + (s1 - s0) * q / (k - 1);
           if (s < 4 || s > st[st.length - 1].s - 4) continue;
           const p = rec.at(s), x = p.x + p.nx * lat, z = p.z + p.nz * lat;
+          if (up.some(function (q) { return Math.hypot(q[0] - x, q[1] - z) < 12; })) continue;
+          up.push([x, z]);
           const y0 = S.heightAt ? S.heightAt(x, z) : 0;
           const A = gantryAcc();
           A.box(x, y0 + 1.05, z, p.tx, p.tz, 0.03, 1.05, 0.05, POST);      // (as deep as the board, not as its faces: it stood in their plane)
@@ -2183,11 +2194,12 @@
 
   /* THE LIMIT STANDS BESIDE THE ROAD. No highway had a single limit sign: the number was a badge on the
      screen. A plate on two posts on the driver's right, each way: just after a highway begins and every
-     1.3 km from there, never in the mouth of a road that joins. (roadrules.js posts the number.) */
+     1.3 km from there, never in the mouth of a road that joins, nor behind a direction board or in front of
+     one (frontier/places.js F.roadSigns). (roadrules.js posts the number.) */
   function limitSigns(city) {
     if (!CBZ.roadLimitOf) return 0;
     const uv = drawPanel({ limits: 1 }); if (!uv) return 0;
-    const POST = col(0x8d949b), BACK = col(0x9aa0a2), roads = (city && city.roads) || [], du = (uv.u1 - uv.u0) / LIMITS.length;
+    const POST = col(0x8d949b), BACK = col(0x9aa0a2), roads = (city && city.roads) || [], boards = CBZ.frontier && CBZ.frontier.roadSigns ? CBZ.frontier.roadSigns() : [], du = (uv.u1 - uv.u0) / LIMITS.length;
     const mouth = function (x, z, v) {
       for (const r of roads) { if (!r || r.bendLink || !!r.vertical === v) continue; const a = r.vertical ? z - r.z : x - r.x, b = r.vertical ? x - r.x : z - r.z; if (Math.abs(a) < r.len / 2 + 25 && Math.abs(b) < (r.w || 12) / 2 + 16) return true; }
       return false;
@@ -2200,7 +2212,7 @@
       if (L < 240) continue;
       for (const way of [1, -1]) for (let t = 90; t < L - 120; t += 1300) {
         let p = null;
-        for (let k = 0; k < 8 && !p; k++) { const s = way > 0 ? t + k * 22 : L - t - k * 22; if (s < 20 || s > L - 20) break; const q = rec.at(s); if (!mouth(q.x, q.z, Math.abs(q.tz) > Math.abs(q.tx))) p = q; }
+        for (let k = 0; k < 8 && !p; k++) { const s = way > 0 ? t + k * 22 : L - t - k * 22; if (s < 20 || s > L - 20) break; const q = rec.at(s); if (!mouth(q.x, q.z, Math.abs(q.tz) > Math.abs(q.tx)) && !boards.some(function (b) { return Math.hypot(b.x - q.x, b.z - q.z) < 55; })) p = q; }
         if (!p) continue;
         let on = null;
         for (const r of roads) if (r && !r.bendLink && Math.abs(p.x - r.x) <= (r.vertical ? (r.w || 12) / 2 + 3 : r.len / 2) && Math.abs(p.z - r.z) <= (r.vertical ? r.len / 2 : (r.w || 12) / 2 + 3)) { on = r; break; }

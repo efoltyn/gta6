@@ -166,6 +166,9 @@
       if (hi > roadY + (kind === "steel" ? 3.2 : 1.6) || lo < roadY - (kind === "steel" ? 4 : 1.6) || hi - lo > (kind === "steel" ? 2.6 : 1.1)) return why ? "slope" : null;
       for (const l of lots) if (Math.abs(x - l.cx) < (l.w || 20) / 2 + hw + 8 && Math.abs(z - l.cz) < ((l.d != null ? l.d : l.w) || 20) / 2 + hw + 8) return why ? "lot" : null;
       if (solid(x, z, hw + 2.5, 1.2)) return why ? "solid" : null;
+      // (a wood has no colliders out here: Frontier says where its trunks are)
+      const trunk = CBZ.frontier && CBZ.frontier.trunkNear;
+      if (trunk) for (let d = 0; d <= 100; d += 5) { const q = h.at(s + d * f), l2 = lat + (h.half * 0.45 - lat) * (d / 130); if (q && trunk(q.x + p.nx * n * l2, q.z + p.nz * n * l2, hw * (1 - d / 110) + 2.5)) return why ? "trees" : null; }
       // what the driver sees it past, over the last hundred metres
       // (a road sign too, on its two thin posts: a speed limit stood across half the motel's name)
       for (let d = 10; d <= 100; d += 4) { const q = h.at(s + d * f), l2 = lat + (h.half * 0.45 - lat) * (d / 130); if (solid(q.x + p.nx * n * l2, q.z + p.nz * n * l2, 2.6, 3.9)) return why ? "sight" : null; }

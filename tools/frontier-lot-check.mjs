@@ -143,7 +143,7 @@ hooks.forEach((fn) => fn(1 / 60));
 const mayor = F.towns[0].mayor;
 ok(F.towns.every((t) => !t.mayor || !(t.mayor._iopts || []).length), "a mayor has the card everybody has: nothing of his own on it");
 const tsz = zones.find((z) => z.id === "zone-town-sign"), paint = tsz && tsz.options[0];
-F.limitSigns = () => [{ i: 0, x: 40, z: -640 }, { i: 1, x: 2400, z: -640 }];
+F.roadSigns = () => [{ i: 0, x: 40, z: -640 }, { i: 1, x: 2400, z: -640 }];
 F.yours = () => [];
 ok(!!tsz && !tsz.find(40, -642), "his town's sign offers a stranger nothing");
 F.yours = () => [0];

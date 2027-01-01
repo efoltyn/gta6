@@ -17,15 +17,21 @@
     const m=new THREE.Mesh(box,mats.get(color));m.position.set(x,y,z);m.scale.set(w,h,d);
     parent.add(m);return m;
   }
-  function sign(A,x,z,yaw,title,sub,w=6){
+  // (one side says it: whoever comes from behind it is going the other way, and sees a plain back)
+  const PLATES=new Map();
+  function plate(w){
+    if(!PLATES.has(w)){const g=new THREE.BoxGeometry(w,w*.3125,.12),{uv,normal}=g.attributes;for(let i=0;i<uv.count;i++)if(normal.getZ(i)<.5)uv.setXY(i,.03,.5);PLATES.set(w,g);}
+    return PLATES.get(w);
+  }
+  function sign(A,x,z,yaw,title,sub,w=6,ground=null){
     const group=new THREE.Group();
     // A level board on two separate footings. The drawn ground lies below
     // walking height, and the verge can drop across the width of the sign.
-    const feet=[-.37,.37].map(k=>{
-      const dx=k*w,X=x+Math.cos(yaw)*dx,Z=z-Math.sin(yaw)*dx,h=F.height(X,Z);
+    const feet=[-.37,.37].map((k,n)=>{
+      const dx=k*w,X=x+Math.cos(yaw)*dx,Z=z-Math.sin(yaw)*dx,h=ground?ground[n+1]:F.height(X,Z);
       return {dx,h,base:Math.min(h,F.bedY&&h===0?F.bedY(X,Z):h)-.12};
     });
-    const y=Math.max(F.height(x,z),feet[0].h,feet[1].h);
+    const y=Math.max(ground?ground[0]:F.height(x,z),feet[0].h,feet[1].h);
     group.position.set(x,y,z);group.rotation.y=yaw;A.root.add(group);
     // Keep the slender supports while the board is still legible.
     for(const {dx,base} of feet)block(group,dx,(3.14+base-y)/2,0,.105,3.14+y-base,.105,0x738386).userData.packAll=true;
@@ -36,34 +42,85 @@
       ct.textAlign="center";ct.fillStyle="#f5ca70";ct.font="bold 27px Arial";ct.fillText(sub(),256,48,466);
       ct.fillStyle="white";ct.font="bold 62px Arial";ct.fillText(title(),256,122,470);
     },{name:"road sign"});tex.colorSpace=THREE.SRGBColorSpace;let said=sub()+"|"+title();
-    const board=new THREE.Mesh(new THREE.BoxGeometry(w,w*.3125,.12),new THREE.MeshBasicMaterial({map:tex}));
+    const board=new THREE.Mesh(plate(w),new THREE.MeshBasicMaterial({map:tex}));
     board.position.y=2.8;group.add(board);
     F.signs.push(()=>{const w=sub()+"|"+title();if(w===said)return;said=w;tex._cbzRelease();tex.needsUpdate=true;});
   }
   F.sign=sign;
-  /* THE SIGNS AT A TOWN'S LIMITS: where they stand and which way they face, as data (F.roads builds them from it, and
-     trees.js keeps the roadside wood out of the way of the sight along the road to each: a fir two metres past a board's
-     edge hid a third of it from a car a hundred metres off). x, z, yaw: the board; nx, nz: where its face looks; w: its width. */
-  F.limitSigns=()=>{
-    if(F._limits)return F._limits;
-    const out=[];
-    F.routes.forEach(([x,z,u,v],r)=>{
-      const axis=x===u,a=axis?z:x,b=axis?v:u,c=axis?x:z,start=Math.min(a,b),end=Math.max(a,b);
+  /* WHERE A SIGN STANDS BY A HIGHWAY: one rule for every board of the country, worked out as data before anything is built, so
+     that it is the same whatever has been streamed in. F.signSpot(n, t, way, o): a board for who drives along route n (F.way) in
+     the direction `way`, wanted t metres along. On his right, clear of the shoulder; where that is not free it slides back along
+     the verge, towards him, a few metres at a time, up to o.max; then the same on his left; and where there is no place it is
+     left out (null). Free: board and posts, with a margin, off every road, street, lot, yard, airfield and sound wall, on level
+     ground, dry, 45 m from the next sign, with nothing of that between it and the lane it is read from. */
+  const LATERAL=12.4,STEP=6,APART=45,inside=(q,x,z,m)=>Math.abs(x-q.x)<q.hx+m&&Math.abs(z-q.z)<q.hz+m;
+  let GROUNDS=null;
+  function grounds(){
+    if(GROUNDS)return GROUNDS;
+    const box=[],lanes=[],towns=[],put=(x,z,hx,hz)=>box.push({x,z,hx,hz});
+    F.places.forEach((_,i)=>{const L=F.hasLayout?.(i)&&F.layoutOf(i);if(!L)return;
+      for(const l of L.lots.concat(L.dead||[]))put(l.cx,l.cz,(l.w||12)/2,(l.d||l.w||12)/2);
+      for(const l of L.lanes)for(let k=0;k+1<l.pts.length;k++)lanes.push([...l.pts[k],...l.pts[k+1],l.half]);
+      towns.push({kind:"rect",name:name(i),...L.rect});});
+    for(const m of F.motels||(F.motels=F.motelSites()))put(m.x,m.z,16,16);
+    for(const m of F.crewLots||(F.crewLots=F.crewSites()))put(m.x,m.z,13,13);
+    for(const p of F.plots)put(p.x,p.z,25,25);for(const [x,z] of F.houseSites)put(x,z,20,20);
+    for(const [x,z] of Object.values(F.government)){put(x,z,90,110);put(x,(z-711)/2,14,Math.abs(z+711)/2);}      // (and the avenue up to each: capital.js)
+    return GROUNDS={box,lanes,towns};
+  }
+  F.signSpot=(n,t,way,o)=>{
+    const {box,lanes,towns}=grounds(),W=F.way(n),w=o.w||6,lat=LATERAL+w/2,taken=o.taken||[],
+      B=box.filter(q=>W.v?Math.abs(q.x-W.c)<q.hx+230&&Math.abs(q.z-t)<q.hz+450:Math.abs(q.z-W.c)<q.hz+230&&Math.abs(q.x-t)<q.hx+450),
+      street=(x,z,m)=>lanes.some(([a,b,c,d,half])=>{const e=half+m;if(x<Math.min(a,c)-e||x>Math.max(a,c)+e||z<Math.min(b,d)-e||z>Math.max(b,d)+e)return false;const u=c-a,v=d-b,k=Math.max(0,Math.min(1,((x-a)*u+(z-b)*v)/(u*u+v*v||1)));return Math.hypot(x-a-u*k,z-b-v*k)<e;}),
+      other=(x,z)=>F.routes.some((_,k)=>{if(k===n)return false;const q=F.way(k),s=q.v?z:x;return Math.max(Math.abs((q.v?x:z)-q.c-q.off(s)),q.lo-s,s-q.hi)<30;});
+    for(const side of [1,-1])for(let back=0;back<=(o.max||150);back+=STEP){
+      const s=t-way*back,at=(d,l)=>{const p=F.wayPoint(n,s-way*d);return{x:p.x-p.dz*way*side*l,z:p.z+p.dx*way*side*l,dx:p.dx,dz:p.dz};};
+      if(s<W.lo+20||s>W.hi-20)break;
+      const p=at(0,lat),far=at(70,0);if(p.dx*far.dx+p.dz*far.dz<.97)continue;
+      if(taken.some(q=>Math.hypot(q.x-p.x,q.z-p.z)<APART))continue;
+      let ok=true;
+      for(const e of [-1,-.5,0,.5,1]){
+        const q=at(0,lat+e*(w/2+.8));
+        if(F.roadGap(q.x,q.z)<11.4||other(q.x,q.z)||street(q.x,q.z,3.4)||B.some(b=>inside(b,q.x,q.z,1.6))||F.reservedAt(q.x,q.z,1.6)||F.coast(q.x,q.z)<9){ok=false;break;}
+      }
+      if(!ok)continue;
+      if([-8,0,8].some(d=>{const a=at(d,11+C.soundWallLat),m=at(d,0);return C.soundWallNear(towns,a.x,a.z,m.x,m.z);}))continue;
+      for(let d=10;d<=90&&ok;d+=5){const q=at(d,lat+(6-lat)*d/90);if(B.some(b=>inside(b,q.x,q.z,.8)))ok=false;}
+      if(!ok)continue;
+      // (the ground last, under the middle and the two feet, and handed on to who builds it: it is the dear question)
+      const m=at(0,0),nx=-p.dx*way,nz=-p.dz*way,ground=[0,-.37,.37].map(k=>F.height(p.x+nz*k*w,p.z-nx*k*w)),lo=Math.min(...ground),hi=Math.max(...ground);
+      if(hi-lo>1.2||Math.abs((hi+lo)/2-F.height(m.x,m.z))>1.5)continue;
+      return{r:n,t:s,way,x:p.x,z:p.z,yaw:Math.atan2(nx,nz),nx,nz,w,ground};
+    }
+    return null;
+  };
+  /* EVERY BOARD ON THE HIGHWAYS, in the order they choose their ground: what a turning needs just before it, the ways to
+     places, then the towns' limits. Who wants one says so while the scripts load (F.signWants: capital.js, airports.js):
+     { up: the route runs north-south, c: its line, t, way, w, max, title(), sub(spot) }. F.roads builds them from this list;
+     trees.js keeps the wood out of the sight along the road to each; city/highways.js its speed limits from behind them. */
+  F.roadSigns=()=>{
+    if(F._signs)return F._signs;
+    const out=F._signs=[],add=(n,q)=>{const s=n<0?null:F.signSpot(n,q.t,q.way,{...q,taken:out});if(s)out.push(Object.assign(s,q.i==null?{}:{i:q.i},{title:q.title,sub:()=>q.sub(s)}));},
+      on=q=>F.routes.findIndex((_,k)=>{const W=F.way(k);return W.v===q.up&&W.c===q.c&&q.t>W.lo&&q.t<W.hi;}),
+      km=(s,to)=>(Math.abs(to-s.t)/1000).toFixed(1)+" KM";
+    for(const q of (F.signWants||[]).flatMap(f=>f()).concat([
+      {up:true,c:-2400,t:-2300,way:-1,title:()=>"Fort Brandt",sub:()=>"←   MILITARY ROAD"},
+      {up:false,c:1900,t:2760,way:1,title:()=>name(5),sub:s=>"EAST    •    "+km(s,F.places[5][1])},
+      {up:true,c:0,t:-1040,way:-1,title:()=>name(2),sub:s=>"NORTH   •   "+km(s,F.places[2][2])},
+      {up:true,c:0,t:-400,way:1,title:()=>name(4),sub:s=>"SOUTH   •   "+km(s,F.places[4][2])}]))add(on(q),q);
+    F.routes.forEach((_,r)=>{
+      const W=F.way(r);
       F.places.forEach(([,cx,cz],i)=>{
-        if((axis?cx:cz)!==c)return;
-        const at=axis?cz:cx;
-        if(at<start||at>end)return;
-        const rad=i?54:axis?111:163;
-        for(const k of [-1,1]){
-          const t=at+k*(rad+75);
-          if(t<start||t>end)continue;
-          const yaw=axis?(k<0?Math.PI:0):k*Math.PI/2;
-          out.push({r,i,x:(axis?c:t)+(axis?k*15:0),z:(axis?t:c)+(axis?0:-k*15),yaw,nx:Math.round(Math.sin(yaw)),nz:Math.round(Math.cos(yaw)),w:6});
-        }
+        if((W.v?cx:cz)!==W.c)return;
+        const at=W.v?cz:cx;if(at<W.lo||at>W.hi)return;
+        // (the limit is where the town's own ground ends on that side of it, not a distance from its middle: half of them stood in its streets)
+        const L=F.hasLayout?.(i)&&F.layoutOf(i).rect,own=L?(W.v?[L.minZ,L.maxZ]:[L.minX,L.maxX]):[at,at],min=i?0:W.v?111:163,edge=[Math.min(own[0],at-min),Math.max(own[1],at+min)];      // (Juniper's blocks reach past its plan)
+        for(const k of [-1,1])add(r,{i,t:edge[k<0?0:1]+k*18,way:-k,max:260,title:()=>name(i),sub:()=>i===5?"OUTER ISLES":"TOWN LIMITS"});
       });
     });
-    return F._limits=out;
+    return out;
   };
+  F.limitSigns=()=>F._limits||(F._limits=F.roadSigns().filter(s=>s.i!=null));
   F.roads=A=>{
     const rng=C.seedStream("frontier-asphalt");
     for(const [ri,[x,z,u,v]] of F.routes.entries()){
@@ -103,17 +160,13 @@
         const rad=i?54:axis?111:163;
         // (a town that grows off the road does not stop it: the highway runs on past)
         if(!i||!F.hasLayout?.(i))cuts.push([at-rad,at+rad]);
-        for(const s of F.limitSigns())if(s.r===ri&&s.i===i)sign(A,s.x,s.z,s.yaw,()=>name(i),()=>i===5?"OUTER ISLES":"TOWN LIMITS");
       });
       for(const [l,r] of cuts.sort((p,q)=>p[0]-q[0])){run(start,l);start=r;}
       run(start,end);
     }
     // The island crossing is a road above open water.
     C.registerCityRegion(A,{name:"Lantern Strait Bridge",kind:"rect",road:true,bridge:true,minX:3400,maxX:4690,minZ:1890,maxZ:1910});
-    sign(A,-2420,-2325,0,()=>"Fort Brandt",()=>"←   MILITARY ROAD");
-    sign(A,2650,1884,Math.PI/2,()=>name(5),()=>"EAST    •    2.4 KM");
-    sign(A,16,-980,0,()=>name(2),()=>"NORTH   •   1.9 KM");
-    sign(A,-17,-400,Math.PI,()=>name(4),()=>"SOUTH   •   2.3 KM");
+    for(const s of F.roadSigns())sign(A,s.x,s.z,s.yaw,s.title,s.sub,s.w,s.ground);
   };
   function register(i){
     const rec=C.polity?.get(F.townId?F.townId(i):"frontier"+i);
@@ -234,7 +287,7 @@
         solid:(a0,a1,c0,c1,y0,y1)=>{const p=[a0,a1].flatMap(a=>[c0,c1].map(q=>[s.x+a*fz+q*fx,s.z-a*fx+q*fz])),X=p.map(v=>v[0]),Z=p.map(v=>v[1]);C.colliders?.push({minX:Math.min(...X),maxX:Math.max(...X),minZ:Math.min(...Z),maxZ:Math.max(...Z),y0,y1});}});
     }
     yield;F.firstStop?.(A,sign);                                                        // (first_hour.js)
-    yield;F.capital?.(A,sign);                                                          // (capital.js)
+    yield;F.capital?.(A);                                                               // (capital.js)
     yield;F.westEstate?.(A);                                                           // (estate_west.js)
     yield;F.southEstate?.(A);yield;F.sitesStand?.(A);                                                          // (estate_south.js)
     if(C.mansions&&C.mansions.frontier)yield* C.mansions.place(A,C.mansions.frontier); // (mansion_designs.js)

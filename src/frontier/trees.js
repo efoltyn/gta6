@@ -24,10 +24,10 @@
     return g;
   }
   const seeded=s=>()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};
-  /* THE SIGHT TO A SIGN. A board at a town's limit (places.js F.limitSigns) is read from the road a long way off, at a slant, and the
+  /* THE SIGHT TO A SIGN. A board by the highway (places.js F.roadSigns) is read from the road a long way off, at a slant, and the
      wood stands off the highway by 13 to 17 m: just past the board's edge, a fir hid its outer third. None stands in front of one,
      the width of the board and three metres more, for as far as one reads it. */
-  const sightOfSign=(x,z)=>{const L=F.limitSigns&&F.limitSigns();if(!L)return false;for(const s of L){const u=x-s.x,v=z-s.z;if(u*u+v*v>25600)continue;const a=u*s.nx+v*s.nz;if(a>-3&&a<150&&Math.abs(-u*s.nz+v*s.nx)<s.w/2+3.5)return true;}return false;};
+  const sightOfSign=(x,z)=>{for(const s of F.roadSigns?F.roadSigns():[]){const u=x-s.x,v=z-s.z;if(u*u+v*v>25600)continue;const a=u*s.nx+v*s.nz;if(a>-3&&a<150&&Math.abs(-u*s.nz+v*s.nx)<s.w/2+3.5)return true;}return false;};
   function trunk(T,r0,r1,h,col,lean){for(let i=0;i<5;i++){const a=i/5*6.2832,b=(i+1)/5*6.2832,l=lean||0,A=[Math.cos(a)*r0,0,Math.sin(a)*r0],B=[Math.cos(b)*r0,0,Math.sin(b)*r0],D=[Math.cos(a)*r1+l,h,Math.sin(a)*r1],E=[Math.cos(b)*r1+l,h,Math.sin(b)*r1];T.push([...A,...col],[...D,...col],[...B,...col],[...B,...col],[...D,...col],[...E,...col]);}}
   // Rosettes and sprays share their joints across faces. Index them once
   // when growing the species, not for each instance.
@@ -280,7 +280,9 @@ if(smoothstep(0.16,0.44,side)<fract(sin(dot(floor(vMapUv*vec2(46.0,110.0)),vec2(
      flickered through each other. Of any kind and out of any wood: the groves of the open land, life.js, stood first, and a town's
      wood and the range's grow between them) */
   const GROVES=new Map(),cell=v=>Math.floor(v/1.8),at=(a,b)=>(a+8192)*16384+b+8192,trunkBy=(G,p)=>{const a=cell(p.x),b=cell(p.z);for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){const q=G.get(at(a+i,b+j));if(q&&(q.x-p.x)**2+(q.z-p.z)**2<3.24)return true;}return false;};
-  const spaced=(L,own)=>L.filter(p=>{if(trunkBy(GROVES,p)||own!==GROVES&&trunkBy(own,p))return false;own.set(at(cell(p.x),cell(p.z)),p);return true;});
+  const spaced=(L,own)=>L.filter(p=>{if(sightOfSign(p.x,p.z)||trunkBy(GROVES,p)||own!==GROVES&&trunkBy(own,p))return false;own.set(at(cell(p.x),cell(p.z)),p);return true;});
+  // is there a tree of the open land's or a town's within r of (x, z)? A billboard stands where there is none (city/highwayboards.js)
+  F.trunkNear=(x,z,r)=>{const a=cell(x),b=cell(z),n=Math.ceil(r/1.8);for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++)for(const G of [GROVES,TRUNKS]){const q=G.get(at(a+i,b+j));if(q&&Math.hypot(q.x-x,q.z-z)<r)return true;}return false;};
   F.spaceGroves=woods=>{GROVES.clear();for(const k in woods)woods[k]=spaced(woods[k],GROVES);};
   F.highWoodSteps=function*(root){
     if(!F.woodAt)return 0;
@@ -307,14 +309,20 @@ if(smoothstep(0.16,0.44,side)<fract(sin(dot(floor(vMapUv*vec2(46.0,110.0)),vec2(
   F.treesFor=(root,i)=>{const it=F.treesForSteps(root,i);let r=it.next();while(!r.done)r=it.next();return r.value;};
   /* THE WOODS OF THE TOWNS, FROM AFAR: where their trees stand is asked while the world is built, and all of them stand in their
      far form. When a town's own are laid (treesForSteps, as one comes near) and in the scene, theirs give way within SWAP. */
-  const TOWNS=[];
+  const TOWNS=[],PLANS=[],TRUNKS=new Map();
+  // (planned before the billboards choose their ground, and let go of once the far form stands)
+  F.planWoodsSteps=function*(){
+    PLANS.length=0;TRUNKS.clear();if(!C.sightFade)return;
+    for(let i=0;i<F.places.length;i++){const P=PLANS[i]=yield*points(i);if(P)for(const L of [P.pts,P.rare])for(const p of L)TRUNKS.set(at(cell(p.x),cell(p.z)),p);yield;}
+  };
   F.farWoodsSteps=function*(A){
     TOWNS.length=0;if(!C.sightFade)return;
     for(let i=0;i<F.places.length;i++){
-      const P=yield*points(i);if(!P)continue;yield;const T={i,ready:{value:0},near:[],root:A.root};let any=false;
+      const P=i in PLANS?PLANS[i]:yield*points(i);delete PLANS[i];if(!P)continue;yield;const T={i,ready:{value:0},near:[],root:A.root};let any=false;
       for(const [k,L] of [[P.W.kind,P.pts],[P.W.rare&&P.W.rare.kind,P.rare]])if(k&&L.length&&pictured(k)){any=true;growFar(A.root,k,L,T.ready);}
       if(any)TOWNS.push(T);yield;
     }
+    TRUNKS.clear();
     if(!F._woodsTick){F._woodsTick=true;C.onAlways?.(94.07,dt=>{
       for(const T of TOWNS){let on=false;const m=T.near[0];if(m)for(let o=m.parent;o;o=o.parent)if(o===T.root){on=true;break;}
         T.ready.value=on?(C.openingShot?1:Math.min(1,T.ready.value+(dt||.016)*.4)):0;}});}      // (gone with their parcel: the far ones are whole in the same frame)

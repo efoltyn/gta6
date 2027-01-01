@@ -1001,6 +1001,7 @@
     if(level>=7)add("town landmarks",F.landmarks);
     add("finish",F.finish);
     if(level>=2&&F.marinaStand)add("marinas",F.marinaStand);                                           // (its boards need F.sign: finish)
+    if(level>=2&&F.planWoodsSteps)add("town woods",C.steps(F.planWoodsSteps));                        // (trees.js: where they will stand)
     // (after everything that stands: a board stands where nothing else does, city/highwayboards.js)
     if(level>=2)for(const b of legacy)if(String(b.bootKey||"").startsWith("lm:highwayboards.js"))add("billboards"+(b.order<0?" away":""),b.fn);
     if(level>=2&&F.farWoodsSteps)add("far woods",C.steps(F.farWoodsSteps));                          // (trees.js: every town's, to the end of the air)

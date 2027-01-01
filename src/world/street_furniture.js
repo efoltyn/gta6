@@ -822,6 +822,7 @@
       if (h < 0.10 && plateN < PLATE_MAX) {
         const sx = p.x + p.nx * 0.55, sz = p.z + p.nz * 0.55;
         if (!DK.free(sx, sz, { doorR: 3.4, ring: 1 })) return false;
+        if ((city._signalPoles || []).some(function (q) { return Math.abs(q.x - sx) < 1.6 && Math.abs(q.z - sz) < 1.6; })) return false;
         const pick = DK.h01(sx, sz, 0x4432);
         // parking regulation only: speed limits are placed per block, above
         const front = pick < 0.5 ? C_NOPARK : (pick < 0.72 ? C_TOW : (pick < 0.88 ? C_PARK : C_FIRELANE));

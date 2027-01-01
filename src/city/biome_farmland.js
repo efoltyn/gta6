@@ -1150,7 +1150,8 @@
     // walks to actually staff a counter with a vendor ped, and shops.js's
     // generic ped:vendor registry (interact.js) opens the buy menu off it. No
     // new vendor system invented — this is the existing one, reused.
-    const standX = ROAD_X + 14, standZ = MAXZ - 16, standW = 6, standD = 4;
+    // (past the market town's last lot, on the ground kept clear for the causeway: one of its shops stood 80 cm before the counter)
+    const standX = ROAD_X + 14, standZ = HAS_TOWN ? TOWN.maxZ + 4 : MAXZ - 16, standW = 6, standD = 4;
     // A real roadside stand (city/outskirts_kit.js) the farmer stands INSIDE,
     // behind the counter, with the produce tipped toward the road. It used
     // to be a solid cream box with three pastel slabs on it and the vendor
