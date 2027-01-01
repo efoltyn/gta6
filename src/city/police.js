@@ -61,6 +61,13 @@
   // and the target (matches combat.js BREACH_REACH; a cop only breaches glass it
   // could plausibly reach, so it never plinks distant storefronts).
   const BREACH_REACH = 16;
+  // what an officer's frame hands the tactics module and the law, one of each: they read it there and then, and keep none of it
+  const _losO = { range: 48, breachReach: BREACH_REACH, painted: false, targetY: 0, rng: null, target: null };
+  const _decO = { roe: null, dist: 0, sees: false, reason: "" };
+  const PEEK_O = { sideAmt: 4, peek: 0.15 };
+  const ROUTE_O = { canBreach: true, canRouteDoors: true, breachReach: BREACH_REACH, doorRange: 34, rng: null };
+  const BLIND_O = { period: 1.2, periodJitter: 0.8, sideAmt: 5, closeBias: 0.35, rng: null };
+  const SWEEP_O = { sweepRadMin: 6, sweepRadMax: 16, reachR: 3, rng: null };
   let frame = 0, maintainT = 0;
   let _s = 314159;
   function rng() { _s = (_s * 1103515245 + 12345) & 0x7fffffff; return _s / 0x7fffffff; }
@@ -4792,9 +4799,8 @@
         // re-confirm, the chopper beam as a "painted" sighting, and the brain's
         // memory.see() stamped on every confirmed look.
         const painted = isPlayer && CBZ.cityChopperPaints && CBZ.cityChopperPaints();
-        const losRes = AT.updateLOS(c, tx, tz, dt, {
-          range: 48, breachReach: BREACH_REACH, painted, targetY: (tgt.pos.y || 0) + (isPlayer ? 1.55 : 1.3), rng, target: tgt,
-        });
+        _losO.painted = painted; _losO.targetY = (tgt.pos.y || 0) + (isPlayer ? 1.55 : 1.3); _losO.rng = rng; _losO.target = tgt;
+        const losRes = AT.updateLOS(c, tx, tz, dt, _losO);
         if (isPlayer && losRes.sees) g.cityLastKnown = { x: tx, z: tz, t: CBZ.now };
         if (losRes.justLost) {
           c.curTarget = null; c.retarget = 0.4;
@@ -4884,7 +4890,8 @@
         } else if (c.sees || (c.lostT || 0) < 1.5) {
           // (losing him is the LOS/search code's call, never "fled" into the ladder)
           const st = isPlayer ? LAW.playerState(c, false) : LAW.pedState(tgt, c, false);
-          law = LAW.decide(c, tgt, dt, st, { roe, dist, sees: c.sees, reason: isPlayer ? (g.cityCrimeLabel || "wanted") : "offender" });
+          _decO.roe = roe; _decO.dist = dist; _decO.sees = c.sees; _decO.reason = isPlayer ? (g.cityCrimeLabel || "wanted") : "offender";
+          law = LAW.decide(c, tgt, dt, st, _decO);
           wantShoot = law.lethal || !!(isPlayer && CBZ.cityIsSniper && CBZ.cityIsSniper(c) && CBZ.cityPlayerHostage && CBZ.cityPlayerHostage());
         }
         // PROCEDURE: the gun leaves the belt when the stop calls for it — an
@@ -5009,7 +5016,7 @@
         // taking cover: sidestep perpendicular to the target, then peek back out
         // (shared cover-peek cycle — systems/aitactics.js)
         if (c._coverT > 0) {
-          const step = AT.coverPeek(c, dx, dz, dist, dt, { sideAmt: 4, peek: 0.15 });
+          const step = AT.coverPeek(c, dx, dz, dist, dt, PEEK_O);
           if (step) { stepTo(c, step.x, step.z, c.baseSpeed * 1.1, dt, near); continue; }
         }
 
@@ -5028,9 +5035,8 @@
         //      NPCs via squadai.js currently opt into neither (street fighters,
         //      not building-clearing officers).
         if (wantShoot) {
-          const detour = AT.breachOrRoute(c, tgt, tx, tz, dist, dt, {
-            canBreach: true, canRouteDoors: true, breachReach: BREACH_REACH, doorRange: 34, rng,
-          });
+          ROUTE_O.rng = rng;
+          const detour = AT.breachOrRoute(c, tgt, tx, tz, dist, dt, ROUTE_O);
           if (detour) {
             if (detour.kind === "breach") c.shootCD = Math.max(c.shootCD, 0.18);   // the breach round IS this beat's shot
             const spd = detour.kind === "breach" ? c.baseSpeed : c.baseSpeed * 1.05;
@@ -5042,7 +5048,8 @@
         // BLIND FLANK: "can't see them, work the corner" perpendicular dodge
         // (shared — systems/aitactics.js), flipping side every ~1.2-2.0s.
         if (wantShoot && !c.sees && dist < 42) {
-          const step = AT.blindFlank(c, dx, dz, dist, dt, { period: 1.2, periodJitter: 0.8, sideAmt: 5, closeBias: 0.35, rng });
+          BLIND_O.rng = rng;
+          const step = AT.blindFlank(c, dx, dz, dist, dt, BLIND_O);
           stepTo(c, step.x, step.z, c.baseSpeed * 1.05, dt, near);
           continue;
         }
@@ -5080,7 +5087,8 @@
         c.sees = false;
         if (!c.npcSearch && g.cityLastKnown) { const rx = g.cityLastKnown.x - c.pos.x, rz = g.cityLastKnown.z - c.pos.z; if (ring(c, rx, rz, Math.hypot(rx, rz), dt, near)) continue; }
         if (!c.searchGoal && g.cityLastKnown && !c.npcSearch) c.searchGoal = { x: g.cityLastKnown.x, z: g.cityLastKnown.z };
-        const step = AT.searchTick(c, dt, { sweepRadMin: 6, sweepRadMax: 16, reachR: 3, rng });
+        SWEEP_O.rng = rng;
+        const step = AT.searchTick(c, dt, SWEEP_O);
         if (step) stepTo(c, step.x, step.z, c.baseSpeed * (step.sweeping ? 0.7 : 1), dt, near);
         if (c.searchT <= 0) { c.searchGoal = null; c._sweepGoal = null; c.npcSearch = false; if (stars === 0 && !c.ambient) c.giveUp = true; }
         continue;

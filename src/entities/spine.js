@@ -195,28 +195,31 @@
      The top of the trousers under the hip joints (lx: how far out those are, 0 = not the trousers):
      [x, y, z, nx, ny, nz, how much of it is thigh]. */
   const cuts = new WeakMap();
+  // (a shape is cut in rooms that are kept; only the cut itself, to its size, is new)
+  const CI = [new Uint32Array(1024), new Uint32Array(1024), new Uint32Array(1024)], CD = [new Float32Array(7168), new Float32Array(9216), new Float32Array(7168)];
   function cutOf(geo, s, M, lx) {
     let by = cuts.get(geo);
     if (!by) cuts.set(geo, by = []);
     const m = M.elements;
-    for (let i = 0; i < by.length; i++) { const c = by[i]; if (c.y0 === s.y0 && c.y1 === s.y1 && c.sx === s.sx && c.lx === lx && c.m13 === m[13] && c.m0 === m[0] && c.m5 === m[5] && c.m12 === m[12] && c.m14 === m[14] && c.ver === geo.attributes.position.version) return c; }
-    const P = geo.attributes.position, Q = geo.attributes.normal, n = P.count, id = [], d = [], sid = [], sd = [], lid = [], ld = [];
+    for (let i = 0; i < by.length; i++) { const c = by[i]; if (c.y0 === s.y0 && c.y1 === s.y1 && c.sx === s.sx && c.lx === lx && c.m13 === m[13] && c.m0 === m[0] && c.m5 === m[5] && c.m12 === m[12] && c.m14 === m[14] && c.ver === geo.attributes.position.version) { if (i < by.length - 1) { for (let j = i + 1; j < by.length; j++) by[j - 1] = by[j]; by[by.length - 1] = c; } return c; } }      // (what was asked for last goes last: the first is the one that is given up)
+    const P = geo.attributes.position, Q = geo.attributes.normal;
     if (!P || !Q || !P.array || !Q.array) return null;
+    const n = P.count; if (CI[0].length < n) for (let i = 0; i < 3; i++) { CI[i] = new Uint32Array(n); CD[i] = new Float32Array(n * (i === 1 ? 9 : 7)); }
+    const id = CI[0], d = CD[0], sid = CI[1], sd = CD[1], lid = CI[2], ld = CD[2]; let ni = 0, ns = 0, nl = 0, a = 0;
     _I.copy(M).invert();
     for (let i = 0; i < n; i++) {
       _v.fromBufferAttribute(P, i).applyMatrix4(M);
       if (_v.y >= s.y1) {
         const x = Math.abs(_v.x), e = 1e-3, w = way(s, x, _v.y);
-        if (w > 0.01) { _w.fromBufferAttribute(Q, i).transformDirection(M); sid.push(i); sd.push(_v.x, _v.y, _v.z, _w.x, _w.y, _w.z, w, (way(s, x + e, _v.y) - w) / e * (_v.x < 0 ? -1 : 1), (way(s, x, _v.y + e) - w) / e); }
+        if (w > 0.01) { _w.fromBufferAttribute(Q, i).transformDirection(M); a = ns * 9; sid[ns++] = i; sd[a] = _v.x; sd[a + 1] = _v.y; sd[a + 2] = _v.z; sd[a + 3] = _w.x; sd[a + 4] = _w.y; sd[a + 5] = _w.z; sd[a + 6] = w; sd[a + 7] = (way(s, x + e, _v.y) - w) / e * (_v.x < 0 ? -1 : 1); sd[a + 8] = (way(s, x, _v.y + e) - w) / e; }
         continue;
       }
       _w.fromBufferAttribute(Q, i).transformDirection(M);
       const leg = lx ? up3(s.hy + 0.03 - _v.y, 0, 0.15) * up3(Math.abs(_v.x), 0.01, 0.55 * lx) : 0;
-      if (leg > 0.01) lid.push(i), ld.push(_v.x, _v.y, _v.z, _w.x, _w.y, _w.z, leg);
-      id.push(i); d.push(_v.x, _v.y, _v.z, _w.x, _w.y, _w.z, (_v.y - s.y0) / (s.y1 - s.y0) * N);
+      if (leg > 0.01) { a = nl * 7; lid[nl++] = i; ld[a] = _v.x; ld[a + 1] = _v.y; ld[a + 2] = _v.z; ld[a + 3] = _w.x; ld[a + 4] = _w.y; ld[a + 5] = _w.z; ld[a + 6] = leg; }
+      a = ni * 7; id[ni++] = i; d[a] = _v.x; d[a + 1] = _v.y; d[a + 2] = _v.z; d[a + 3] = _w.x; d[a + 4] = _w.y; d[a + 5] = _w.z; d[a + 6] = (_v.y - s.y0) / (s.y1 - s.y0) * N;
     }
-    const c = { y0: s.y0, y1: s.y1, sx: s.sx, lx: lx, lid: new Uint32Array(lid), ld: new Float32Array(ld), sid: new Uint32Array(sid), sd: new Float32Array(sd), m0: m[0], m5: m[5], m12: m[12], m13: m[13], m14: m[14], ver: P.version, id: new Uint16Array(n > 65535 ? 0 : id), d: new Float32Array(d), inv: _I.clone() };
-    if (n > 65535) c.id = new Uint32Array(id);
+    const c = { y0: s.y0, y1: s.y1, sx: s.sx, lx: lx, lid: lid.slice(0, nl), ld: ld.slice(0, nl * 7), sid: sid.slice(0, ns), sd: sd.slice(0, ns * 9), m0: m[0], m5: m[5], m12: m[12], m13: m[13], m14: m[14], ver: P.version, id: n > 65535 ? id.slice(0, ni) : new Uint16Array(id.subarray(0, ni)), d: d.slice(0, ni * 7), inv: _I.clone() };
     if (by.length > 7) by.shift();
     by.push(c);
     return c;
@@ -327,7 +330,7 @@
   function straight(s) {
     if (!s.bent) return;
     s.bent = false;
-    for (const p of s.parts) { putBack(p); free(p); if (p.o._wset && CBZ.woundRedraw) CBZ.woundRedraw(p.o); }
+    for (let i = 0; i < s.parts.length; i++) { const p = s.parts[i]; putBack(p); free(p); if (p.o._wset && CBZ.woundRedraw) CBZ.woundRedraw(p.o); }
     s.ch._tierN = (s.ch._tierN | 0) + 1;
   }
 

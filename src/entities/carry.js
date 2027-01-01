@@ -338,7 +338,13 @@
     end: [[0.623, 0.412, -0.0271, -0.0131, -0.0981, 0.0105], [0.556, 0.282, -0.0314, -0.0156, -0.1109, 0.0189]],
   };
   // (hands come in fiftieths, as in fistGrip: a street of people does not need a grip each)
-  const flatGrip = (S, s, b, lies) => { const g = flatOf(S, s, b, lies); return Array.isArray(g) ? clasp(...g) : g; };
+  // (known ones by one number, as the key of flatOf says it: hand, side and box in millimetres)
+  const KNOWN = new Map(), LIE = { face: 0, ear: 1, rim: 2, end: 3 };
+  function flatGrip(S, s, b, lies) {
+    const w = Math.round(b[0] * 1000), l = Math.round(b[1] * 1000), d = Math.round(b[2] * 1000), fits = w >= 0 && w < 1024 && l >= 0 && l < 1024 && d >= 0 && d < 1024;
+    const n = fits ? (((Math.round(S * 50) * 2 + (s > 0 ? 1 : 0)) * 4 + LIE[lies]) * 1024 + w) * 1048576 + l * 1024 + d : 0, was = fits ? KNOWN.get(n) : undefined; if (was) return was;
+    const g = flatOf(S, s, b, lies), G = Array.isArray(g) ? clasp(...g) : g; if (fits) KNOWN.set(n, G); return G;
+  }
   /* IS HIS HAND ON A TELEPHONE KNOWN YET? The first of a size of hand to take one was 50 to 100 ms in the step he took it out:
      its fingers are closed one at a time first, and he takes it out then, a second later at the most. */
   const flatJobs = new Map();
@@ -378,20 +384,35 @@
   /* AGAINST THE SIDE OF HIS HEAD: how a flat glass lies on the ear and the cheek of this very head, its upper end at
      the ear, its foot by the jaw. In metres from the neck's pivot, the head straight. */
   const LAID = new WeakMap();
+  // (the same head, the same glass, the same size of it: one number. A head new to this is measured in rooms that are kept)
+  let _seen = new Uint8Array(0), _near = new Float64Array(3072);
   function atEar(B, h, s) {
     const ch = B.ch, g = ch.head && ch.head.geometry, lm = CBZ.charHeadLandmarks && CBZ.charHeadLandmarks(ch); if (!g || !lm || !ch.neck) return null;
-    let K = LAID.get(g); if (!K) LAID.set(g, K = {}); const L = h.box[1], W = h.box[0], D = h.box[2], sc = ch.neck.scale, key = s + ":" + Math.round(sc.x * 1000 * lm.hk) + ":" + Math.round(D * 2000) + ":" + Math.round((h.cup || 0) * 2000); if (K[key]) return K[key];
-    const kx = sc.x * B.k, ky = sc.y * B.k, kz = sc.z * B.k, E = [Math.abs(lm.lobe[0]) * kx, (lm.lobe[1] + 0.050 * lm.hk) * ky, lm.lobe[2] * kz], P = g.attributes.position, ix = g.index, seen = new Uint8Array(P.count), V = [];
-    ch.head.updateMatrix(); for (let i = 0, n = ix ? ix.count : P.count; i < n; i++) { const j = ix ? ix.getX(i) : i; if (seen[j]) continue; seen[j] = 1; _a.fromBufferAttribute(P, j).applyMatrix4(ch.head.matrix); const x = _a.x * s * kx, y = _a.y * ky, z = _a.z * kz; if (x > 0.015 && y > E[1] - 0.17 && y < E[1] + 0.06) V.push(x, y, z); }
-    const up = 0.86, cu = Math.cos(up), su = Math.sin(up); let best = null;
+    let K = LAID.get(g); if (!K) LAID.set(g, K = new Map()); const L = h.box[1], W = h.box[0], D = h.box[2], sc = ch.neck.scale;
+    const key = (s > 0 ? 1 : 0) + 2 * (Math.round(sc.x * 1000 * lm.hk) + 16384 * (Math.round(D * 2000) + 16384 * Math.round((h.cup || 0) * 2000))), was = K.get(key); if (was) return was;
+    const kx = sc.x * B.k, ky = sc.y * B.k, kz = sc.z * B.k, E0 = Math.abs(lm.lobe[0]) * kx, E1 = (lm.lobe[1] + 0.050 * lm.hk) * ky, E2 = lm.lobe[2] * kz, P = g.attributes.position, ix = g.index;
+    if (_seen.length < P.count) _seen = new Uint8Array(P.count + 512); else _seen.fill(0, 0, P.count); if (_near.length < P.count * 3) _near = new Float64Array(P.count * 3 + 1536); const seen = _seen, V = _near; let nv = 0;
+    ch.head.updateMatrix(); for (let i = 0, n = ix ? ix.count : P.count; i < n; i++) { const j = ix ? ix.getX(i) : i; if (seen[j]) continue; seen[j] = 1; _a.fromBufferAttribute(P, j).applyMatrix4(ch.head.matrix); const x = _a.x * s * kx, y = _a.y * ky, z = _a.z * kz; if (x > 0.015 && y > E1 - 0.17 && y < E1 + 0.06) { V[nv] = x; V[nv + 1] = y; V[nv + 2] = z; nv += 3; } }
+    const up = 0.86, cu = Math.cos(up), su = Math.sin(up); let found = false, best = 0, m0 = 0, m1 = 0, m2 = 0, p0 = 0, p1 = 0, p2 = 0, q0 = 0, q1 = 0, q2 = 0;      // (the best: its middle m, out of his head p, up the glass q)
     for (let yaw = 0; yaw < 0.62; yaw += 0.05) for (let tip = -0.10; tip < 0.13; tip += 0.05) {
       // o out of his head, a up the glass to the ear, b across it; x is out to that side
-      const cy = Math.cos(yaw), sy = Math.sin(yaw), ct = Math.cos(tip), st = Math.sin(tip), o = [cy * ct, -st, sy * ct], a0 = [sy * cu, su, -cy * cu], ao = a0[0] * o[0] + a0[1] * o[1] + a0[2] * o[2], al = Math.sqrt(1 - ao * ao), a = [(a0[0] - o[0] * ao) / al, (a0[1] - o[1] * ao) / al, (a0[2] - o[2] * ao) / al], b = [o[1] * a[2] - o[2] * a[1], o[2] * a[0] - o[0] * a[2], o[0] * a[1] - o[1] * a[0]];
-      let far = -1; for (let i = 0; i < V.length; i += 3) { const x = V[i] - E[0], y = V[i + 1] - E[1], z = V[i + 2] - E[2], v = x * a[0] + y * a[1] + z * a[2], w = x * b[0] + y * b[1] + z * b[2]; if (v > 0.026 || v < 0.022 - L || w > W / 2 || w < -W / 2) continue; const q = x * o[0] + y * o[1] + z * o[2]; if (q > far) far = q; }
-      far += (h.cup || 0) - 0.004; const mid = [0, 1, 2].map((i) => E[i] + o[i] * (far + D / 2) - a[i] * (L / 2 - 0.024)), cost = mid[0] * 2 + (mid[0] - a[0] * L / 2) + Math.max(0, far) * 0.6; if (!best || cost < best.cost) best = { cost, mid, o, a };      // (an ear gives a little)
+      const cy = Math.cos(yaw), sy = Math.sin(yaw), ct = Math.cos(tip), st = Math.sin(tip), o0 = cy * ct, o1 = -st, o2 = sy * ct, e0 = sy * cu, e1 = su, e2 = -cy * cu, ao = e0 * o0 + e1 * o1 + e2 * o2, al = Math.sqrt(1 - ao * ao), a0 = (e0 - o0 * ao) / al, a1 = (e1 - o1 * ao) / al, a2 = (e2 - o2 * ao) / al, b0 = o1 * a2 - o2 * a1, b1 = o2 * a0 - o0 * a2, b2 = o0 * a1 - o1 * a0;
+      let far = -1; for (let i = 0; i < nv; i += 3) { const x = V[i] - E0, y = V[i + 1] - E1, z = V[i + 2] - E2, v = x * a0 + y * a1 + z * a2, w = x * b0 + y * b1 + z * b2; if (v > 0.026 || v < 0.022 - L || w > W / 2 || w < -W / 2) continue; const q = x * o0 + y * o1 + z * o2; if (q > far) far = q; }
+      far += (h.cup || 0) - 0.004; const r0 = E0 + o0 * (far + D / 2) - a0 * (L / 2 - 0.024), cost = r0 * 2 + (r0 - a0 * L / 2) + Math.max(0, far) * 0.6;      // (an ear gives a little)
+      if (!found || cost < best) { found = true; best = cost; m0 = r0; m1 = E1 + o1 * (far + D / 2) - a1 * (L / 2 - 0.024); m2 = E2 + o2 * (far + D / 2) - a2 * (L / 2 - 0.024); p0 = o0; p1 = o1; p2 = o2; q0 = a0; q1 = a1; q2 = a2; }
     }
-    const y = new V3(best.a[0] * s, best.a[1], best.a[2]), z = new V3(-best.o[0] * s, -best.o[1], -best.o[2]), q = new QT().setFromRotationMatrix(_m.makeBasis(new V3().crossVectors(y, z), y, z));
-    return (K[key] = { c: new V3(best.mid[0] * s, best.mid[1], best.mid[2]), q });
+    _b.set(q0 * s, q1, q2); _c.set(-p0 * s, -p1, -p2); const at = { c: new V3(m0 * s, m1, m2), q: new QT().setFromRotationMatrix(_m.makeBasis(_a.crossVectors(_b, _c), _b, _c)) };
+    K.set(key, at); return at;
+  }
+  /* THE HAND AT HIS EAR as HOLDS.ear has it, for whoever has it there already: he turns his head every picture, and the whole
+     hold was made again each time to read four rows of it. Filled in place (solveArm keeps none of it). */
+  const _EC = { p: [0, 0, 0], n: [0, 0, 0], f: [0, 0, 0], c: null, pose: "", e: [0, -0.68, 0.56], give: 0.85 }, _eq = new QT();
+  function earAgain(B, h, s) {
+    const A = atEar(B, h, s), N = B.ch.neck; if (!A) return null; N.updateMatrix(); N.matrix.decompose(_a, _q, _s);
+    _b.copy(A.c).applyQuaternion(_q).addScaledVector(_a, B.k).toArray(_EC.p); _eq.copy(_q).multiply(A.q);
+    const G = flatGrip(B.hand, s, h.box, "ear"); _eq.multiply(_q3.copy(G.q).invert());
+    _a.set(0, 1, 0).applyQuaternion(_eq).toArray(_EC.n); _a.set(0, 0, -1).applyQuaternion(_eq).toArray(_EC.f);
+    _EC.c = G.c; _EC.pose = G.pose; _EC.e[0] = s * 0.42; return _EC;
   }
   function mouth(B) { const ch = B.ch; if (!CBZ.charMouthAt || !ch.faceRest || !ch.neck) return [0, B.sh + 0.20, 0.12]; const x = ch.neck.rotation.x, y = ch.neck.rotation.y, z = ch.neck.rotation.z; ch.neck.rotation.set(0, 0, 0); CBZ.charMouthAt(ch, _c); ch.neck.rotation.set(x, y, z); ch.neck.updateMatrix(); return [_c.x * B.k, _c.y * B.k, _c.z * B.k]; }
 
@@ -635,8 +656,10 @@
   // what moves of him besides his joints because he holds something, for whoever draws a crowd by its joints (entities/pedinstance.js)
   const _moves = new Set();
   carry.joints = function (ch) {
-    _moves.clear(); if (ch._carry) for (const H of ch._carry) { _moves.add(H.obj); if (H.pen) _moves.add(H.pen); }
-    for (const k of ["la", "ra"]) if (ch._carryHome && ch._carryHome[k] || ch._carry && ch._carry.some((H) => H.on[k])) { const u = ch.parts[k].userData; _moves.add(u.cap); if (u.lower) _moves.add(u.lower); }
+    const L = ch._carry || NONE, home = ch._carryHome; _moves.clear(); let la = !!(home && home.la), ra = !!(home && home.ra);
+    for (let i = 0; i < L.length; i++) { const H = L[i]; _moves.add(H.obj); if (H.pen) _moves.add(H.pen); if (H.on.la) la = true; if (H.on.ra) ra = true; }
+    if (la) { const u = ch.parts.la.userData; _moves.add(u.cap); if (u.lower) _moves.add(u.lower); }
+    if (ra) { const u = ch.parts.ra.userData; _moves.add(u.cap); if (u.lower) _moves.add(u.lower); }
     return _moves;
   };
   // off his body, where it was in the world
@@ -1042,7 +1065,9 @@
   // he turns his head: it stays against it
   function toHead(ch, H) {
     const N = ch.neck, A = H.on[keyOf(H.side)], W = H.head, u = N.userData; if (!A || (Math.abs(W.q.dot(N.quaternion)) > 0.999995 && Math.abs((u.tiltX || 0) - W.look) + Math.abs((u.tiltZ || 0) - W.tilt) < 0.004)) return;
-    W.q.copy(N.quaternion); W.look = u.tiltX || 0; W.tilt = u.tiltZ || 0; const B = measure(ch), s = H.side === "l" ? 1 : -1, F = B && HOLDS[H.kind](B, H.h, s); if (F) solveArm(B, s, F[keyOf(H.side)], A);
+    W.q.copy(N.quaternion); W.look = u.tiltX || 0; W.tilt = u.tiltZ || 0; const B = measure(ch), s = H.side === "l" ? 1 : -1; if (!B) return;
+    const C = H.kind === "ear" ? earAgain(B, H.h, s) : null; if (C) { solveArm(B, s, C, A); return; }
+    const F = HOLDS[H.kind](B, H.h, s); if (F) solveArm(B, s, F[keyOf(H.side)], A);
   }
   /* Only the arms of it, at once and with nothing in them (the far crowd's picture of him: entities/crowdgpu.js).
      -> where the thing's middle would be, in the world */
