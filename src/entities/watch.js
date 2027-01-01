@@ -181,9 +181,10 @@
   const TILES = ["clear", "resin", "kid", "tactical", "smart", "field", "pilot", "steel", "steelBlack", "diver", "diverBlue", "police", "gmt", "chrono", "mesh", "moon", "tank", "twoTone", "gold", "goldDress", "repeater", "bluewater", "patek", "iced", "ap", "rm"];
   const STRAPS = ["brown", "black", "tan", "croc", "crocBrown", "nylon", "navy", "rubber", "resin", "mesh", "kid", "sport", "white", "clear", "grey", "suede"];
   const SHEET = { size: 2048, face: 320, cols: 5, strapX: 1608, strapW: 104, strapPitch: 110, strapH: 500, strapRows: 4 };
-  function faceUv(style) { const i = TILES.indexOf(style), S = STYLES[style], F = SHEET.face, half = S.R * (S.rt || 1.05); const cx = (i % SHEET.cols + 0.5) * F, cy = ((i / SHEET.cols | 0) + 0.5) * F, k = (F / 2 - 2) / half; return function (x, y) { return [(cx - y * k) / SHEET.size, 1 - (cy - x * k) / SHEET.size]; }; }
+  const _uv = [0, 0], _uv0 = [0, 0];      // (where on the sheet, for the corner being made: read at once)
+  function faceUv(style) { const i = TILES.indexOf(style), S = STYLES[style], F = SHEET.face, half = S.R * (S.rt || 1.05); const cx = (i % SHEET.cols + 0.5) * F, cy = ((i / SHEET.cols | 0) + 0.5) * F, k = (F / 2 - 2) / half; return function (x, y) { _uv[0] = (cx - y * k) / SHEET.size; _uv[1] = 1 - (cy - x * k) / SHEET.size; return _uv; }; }
   // across: -1 .. 1; along: 0 at the lugs .. 1 at the buckle
-  function strapUv(tile) { const i = Math.max(0, STRAPS.indexOf(tile)), x0 = SHEET.strapX + (i % 4) * SHEET.strapPitch, y0 = (i / 4 | 0) * (SHEET.strapH + 10) + 4; return function (a, l) { return [(x0 + 2 + (a * 0.5 + 0.5) * (SHEET.strapW - 4)) / SHEET.size, 1 - (y0 + 2 + Math.min(1, Math.max(0, l)) * (SHEET.strapH - 4)) / SHEET.size]; }; }
+  function strapUv(tile) { const i = Math.max(0, STRAPS.indexOf(tile)), x0 = SHEET.strapX + (i % 4) * SHEET.strapPitch, y0 = (i / 4 | 0) * (SHEET.strapH + 10) + 4; return function (a, l) { _uv[0] = (x0 + 2 + (a * 0.5 + 0.5) * (SHEET.strapW - 4)) / SHEET.size; _uv[1] = 1 - (y0 + 2 + Math.min(1, Math.max(0, l)) * (SHEET.strapH - 4)) / SHEET.size; return _uv; }; }
   // bling.js look key -> style
   const LOOK_STYLE = {
     watchSteel: "steel", watchSilver: "steel", watchGold: "gold", watchIced: "iced",
@@ -198,16 +199,24 @@
   function named(name, row) { const E = CBZ.cityEcon, it = row && row.blingLook ? row : E && E.ITEMS && E.ITEMS[name]; if (it && it.blingLook && styleKey(it.blingLook)) return styleKey(it.blingLook); for (const q of NAMED) if (q[0].test(name || "")) return q[1]; return "steel"; }
 
   /* ------------------------------------------------------------ geometry kit */
-  function Kit(fine) { this.p = []; this.c = []; this.x = []; this.u = []; this.slots = []; this.fine = fine !== false; this.uv = null; this.up = 0; this.turned = null;        // (up: how high all of it lies; turned: about +Z, [cos, sin])
+  /* The sheets a watch is laid out in (places, colours, finish, where on the sheet; and its triangles by slot) are kept from one to the
+     next: `finish` copies out what there is and hands them back. Two open at once: the second has its own. */
+  const SPARE = [];
+  function sheets(n) { return { most: n, p: new Float64Array(n * 3), c: new Uint8Array(n * 3), x: new Uint8Array(n * 4), u: new Float32Array(n * 2), lists: [] }; }
+  const byte = function (v) { return Math.max(0, Math.min(255, Math.round(v * 255))); };
+  function List() { this.a = new Int32Array(768); this.n = 0; }
+  List.prototype.tri = function (a, b, c) { if (this.n + 3 > this.a.length) { const o = new Int32Array(this.a.length * 2); o.set(this.a); this.a = o; } const A = this.a, n = this.n; A[n] = a; A[n + 1] = b; A[n + 2] = c; this.n = n + 3; };
+  function Kit(fine) { const q = this.sheets = SPARE.pop() || sheets(2048); this.p = q.p; this.n = 0; this.slots = []; this.fine = fine !== false; this.uv = null; this.up = 0; this.turned = null;        // (up: how high all of it lies; turned: about +Z, [cos, sin])
     this.of("steel"); }
   // what is made from here on is made of this; uv(x, y, z): where on the sheet, for what is painted
   Kit.prototype.of = function (name, uv, plain) { const f = FIN[name] || FIN.steel; this.col = plain != null ? lin(plain) : f[0]; this.fx = [f[1], f[2], f[3] ? 1 : 0, f[4] || 0]; if (uv !== undefined) this.uv = uv; return this; };
   Kit.prototype.v = function (x, y, z, uv) {
-    const t = this.turned; this.p.push(t ? x * t[0] - y * t[1] : x, t ? x * t[1] + y * t[0] : y, z + this.up); this.c.push(this.col[0], this.col[1], this.col[2]); this.x.push(this.fx[0], this.fx[1], this.fx[2], this.fx[3]);
-    const q = uv || (this.fx[2] && this.uv ? this.uv(x, y, z) : [0, 0]); this.u.push(q[0], q[1]);
-    return this.p.length / 3 - 1;
+    const t = this.turned, n = this.n++; let S = this.sheets; if (n === S.most) { const o = sheets(n * 2); o.p.set(S.p); o.c.set(S.c); o.x.set(S.x); o.u.set(S.u); o.lists = S.lists; this.sheets = S = o; this.p = o.p; }
+    const q = uv || (this.fx[2] && this.uv ? this.uv(x, y, z) : _uv0), i = n * 3, j = n * 4, c = this.col, f = this.fx; S.u[n * 2] = q[0]; S.u[n * 2 + 1] = q[1];
+    S.p[i] = t ? x * t[0] - y * t[1] : x; S.p[i + 1] = t ? x * t[1] + y * t[0] : y; S.p[i + 2] = z + this.up; S.c[i] = byte(c[0]); S.c[i + 1] = byte(c[1]); S.c[i + 2] = byte(c[2]); S.x[j] = byte(f[0]); S.x[j + 1] = byte(f[1]); S.x[j + 2] = byte(f[2]); S.x[j + 3] = byte(f[3]);
+    return n;
   };
-  Kit.prototype.list = function (slot) { return this.slots[slot] || (this.slots[slot] = []); };
+  Kit.prototype.list = function (slot) { let L = this.slots[slot]; if (!L) { L = this.slots[slot] = this.sheets.lists.pop() || new List(); L.n = 0; } return L; };
   // a quad a-b-c-d wound so its face normal agrees with (nx,ny,nz)
   Kit.prototype.quad = function (slot, a, b, c, d, nx, ny, nz) {
     const P = this.p, t = this.turned; if (t) { const n = nx * t[0] - ny * t[1]; ny = nx * t[1] + ny * t[0]; nx = n; }
@@ -219,8 +228,7 @@
       fx = vy * wz - vz * wy; fy = vz * wx - vx * wz; fz = vx * wy - vy * wx;
     }
     const L = this.list(slot);
-    if (fx * nx + fy * ny + fz * nz >= 0) L.push(a, b, c, a, c, d);
-    else L.push(a, d, c, a, c, b);
+    if (fx * nx + fy * ny + fz * nz >= 0) { L.tri(a, b, c); L.tri(a, c, d); } else { L.tri(a, d, c); L.tri(a, c, b); }
   };
   // box on an arbitrary right-handed basis: centre c, unit axes u v w, half sizes
   Kit.prototype.box = function (slot, c, u, v, w, hu, hv, hw) {
@@ -289,17 +297,16 @@
     };
     const cols = flat ? seg * 2 : seg;
     const angle = function (col) { return phase + (flat ? (((col >> 1) + (col & 1)) / seg) : (col / seg)) * TAU; };
-    const rings = [];
+    const from = this.n;      // (a ring after the other, `cols` corners each)
     for (let j = 0; j < profile.length; j++) {
-      const pr = profile[j], ids = [];
+      const pr = profile[j];
       for (let col = 0; col < cols; col++) {
         const th = angle(col), r = rad(th, pr);
-        ids.push(this.v(ox + Math.cos(th) * r, oy - Math.sin(th) * r, pr[1]));
+        this.v(ox + Math.cos(th) * r, oy - Math.sin(th) * r, pr[1]);
       }
-      rings.push(ids);
     }
     for (let j = 0; j + 1 < profile.length; j++) {
-      const A = rings[j], B = rings[j + 1];
+      const A = from + j * cols, B = A + cols;
       const dr = profile[j + 1][0] - profile[j][0], dz = profile[j + 1][1] - profile[j][1];
       if (Math.abs(dr) < 1e-12 && Math.abs(dz) < 1e-12) continue;   // the hard-edge duplicate
       for (let k = 0; k < seg; k++) {
@@ -308,28 +315,27 @@
         // intended normal: rotate the profile tangent (dr, dz) by -90° in (r, z)
         const nr = dz, nz = -dr;
         const rx = Math.cos(th), ry = -Math.sin(th);
-        this.quad(slot, A[c0], A[c1], B[c1], B[c0], rx * nr, ry * nr, nz);
+        this.quad(slot, A + c0, A + c1, B + c1, B + c0, rx * nr, ry * nr, nz);
       }
     }
   };
   /* a rounded block, as a watchmaker leaves one: centre c, right-handed unit axes u v w, half sizes; its top edges cut at 45 degrees
      by b (the cut in finish `cut`), its underside only if asked for */
   Kit.prototype.block = function (slot, c, u, v, w, hu, hv, hw, b, cut, under) {
-    const self = this, top = this.now(), at = function (a, d, e) { return self.v(c[0] + u[0] * a + v[0] * d + w[0] * e, c[1] + u[1] * a + v[1] * d + w[1] * e, c[2] + u[2] * a + v[2] * d + w[2] * e); };
-    const face = function (q, n) { const i = q.map(function (o) { return at(o[0], o[1], o[2]); }); self.quad(slot, i[0], i[1], i[2], i[3], n[0], n[1], n[2]); };
-    const mixN = function (a, s, k) { return [a[0] * s + w[0] * k, a[1] * s + w[1] * k, a[2] * s + w[2] * k]; };
-    face([[-hu + b, -hv + b, hw], [hu - b, -hv + b, hw], [hu - b, hv - b, hw], [-hu + b, hv - b, hw]], w);
+    const col = this.col, fx = this.fx, x = w[0], y = w[1], z = w[2], hb = hw - b, ub = hu - b, vb = hv - b;
+    const at = (a, d, e) => this.v(c[0] + u[0] * a + v[0] * d + w[0] * e, c[1] + u[1] * a + v[1] * d + w[1] * e, c[2] + u[2] * a + v[2] * d + w[2] * e);
+    this.quad(slot, at(-hu + b, -hv + b, hw), at(ub, -hv + b, hw), at(ub, vb, hw), at(-hu + b, vb, hw), x, y, z);
     if (cut) this.of(cut);
-    for (const s of [-1, 1]) {
+    for (let s = -1; s < 2; s += 2) {
       if (b > 0) {
-        face([[s * hu, -hv, hw - b], [s * hu, hv, hw - b], [s * (hu - b), hv - b, hw], [s * (hu - b), -hv + b, hw]], mixN(u, s, 1));
-        face([[-hu, s * hv, hw - b], [hu, s * hv, hw - b], [hu - b, s * (hv - b), hw], [-hu + b, s * (hv - b), hw]], mixN(v, s, 1));
+        this.quad(slot, at(s * hu, -hv, hb), at(s * hu, hv, hb), at(s * ub, vb, hw), at(s * ub, -hv + b, hw), u[0] * s + x, u[1] * s + y, u[2] * s + z);
+        this.quad(slot, at(-hu, s * hv, hb), at(hu, s * hv, hb), at(ub, s * vb, hw), at(-hu + b, s * vb, hw), v[0] * s + x, v[1] * s + y, v[2] * s + z);
       }
-      face([[s * hu, -hv, -hw], [s * hu, hv, -hw], [s * hu, hv, hw - b], [s * hu, -hv, hw - b]], mixN(u, s, 0));
-      face([[-hu, s * hv, -hw], [hu, s * hv, -hw], [hu, s * hv, hw - b], [-hu, s * hv, hw - b]], mixN(v, s, 0));
+      this.quad(slot, at(s * hu, -hv, -hw), at(s * hu, hv, -hw), at(s * hu, hv, hb), at(s * hu, -hv, hb), u[0] * s, u[1] * s, u[2] * s);
+      this.quad(slot, at(-hu, s * hv, -hw), at(hu, s * hv, -hw), at(hu, s * hv, hb), at(-hu, s * hv, hb), v[0] * s, v[1] * s, v[2] * s);
     }
-    if (under) face([[-hu, -hv, -hw], [hu, -hv, -hw], [hu, hv, -hw], [-hu, hv, -hw]], [-w[0], -w[1], -w[2]]);
-    this.back(top);
+    if (under) this.quad(slot, at(-hu, -hv, -hw), at(hu, -hv, -hw), at(hu, hv, -hw), at(-hu, hv, -hw), -x, -y, -z);
+    this.col = col; this.fx = fx;
   };
   Kit.prototype.now = function () { return [this.col, this.fx]; };
   Kit.prototype.back = function (s) { this.col = s[0]; this.fx = s[1]; };
@@ -349,16 +355,17 @@
   /* ONE DRAW, or two where part of it is glass-clear: the opaque slots, then the clear. userData.slots: where each slot's
      triangles are (tools/watch-check.mjs). names: what each slot is made of. */
   function finish(kit, names, glass) {
-    const g = new THREE.BufferGeometry(), idx = [], at = {}, isClear = function (s) { return !!names && names[s] === "clear"; };
-    const u8 = function (a) { const o = new Uint8Array(a.length); for (let i = 0; i < a.length; i++) o[i] = Math.max(0, Math.min(255, Math.round(a[i] * 255))); return o; };
-    g.setAttribute("position", new THREE.Float32BufferAttribute(kit.p, 3));
-    g.setAttribute("color", new THREE.BufferAttribute(u8(kit.c), 3, true)); g.setAttribute("wwFx", new THREE.BufferAttribute(u8(kit.x), 4, true)); g.setAttribute("uv", new THREE.Float32BufferAttribute(kit.u, 2));
-    for (const pass of glass ? [0, 1, 2] : [0, 1]) {
-      const start = idx.length;
-      for (let s = 0; s < kit.slots.length; s++) { const L = kit.slots[s]; if (!L || (s === glass ? 2 : isClear(s) ? 1 : 0) !== pass) continue; at[s] = { start: idx.length, count: L.length }; for (let i = 0; i < L.length; i++) idx.push(L[i]); }
-      if (idx.length > start) g.addGroup(start, idx.length - start, pass);
+    const g = new THREE.BufferGeometry(), at = {}, n = kit.n, S = kit.sheets, isClear = function (s) { return !!names && names[s] === "clear"; };
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(S.p.subarray(0, n * 3)), 3));
+    g.setAttribute("color", new THREE.BufferAttribute(S.c.slice(0, n * 3), 3, true)); g.setAttribute("wwFx", new THREE.BufferAttribute(S.x.slice(0, n * 4), 4, true)); g.setAttribute("uv", new THREE.BufferAttribute(S.u.slice(0, n * 2), 2));
+    let all = 0, m = 0; for (const L of kit.slots) if (L) all += L.n; const idx = n > 65535 ? new Uint32Array(all) : new Uint16Array(all);
+    for (let pass = 0; pass < (glass ? 3 : 2); pass++) {
+      const start = m;
+      for (let s = 0; s < kit.slots.length; s++) { const L = kit.slots[s]; if (!L || (s === glass ? 2 : isClear(s) ? 1 : 0) !== pass) continue; at[s] = { start: m, count: L.n }; for (let i = 0; i < L.n; i++) idx[m++] = L.a[i]; }
+      if (m > start) g.addGroup(start, m - start, pass);
     }
-    g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere(); g._shared = true; g.userData.slots = at;
+    for (const L of kit.slots) if (L) S.lists.push(L); kit.slots = []; kit.sheets = kit.p = null; if (SPARE.length < 2) SPARE.push(S);
+    g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals(); g.computeBoundingSphere(); g._shared = true; g.userData.slots = at;
     return g;
   }
 
@@ -625,14 +632,15 @@
      outer face, [across, how thick] from edge to edge */
   function band(k, P, lift, tFn, wFn, along, sec, f) {
     const N = P.N, slot = SL.strap, uv = f.uv || null, S5 = sec || [[-1, 1], [1, 1]]; k.of(f.f, null, f.plain);
-    const cols = S5.map(function (q) { const o = []; for (let i = 0; i < N; i++) { const l = along(i), t = lift + tFn(l) * q[1]; o.push(k.v(P.px[i] + P.nx[i] * t, wFn(l) * q[0], P.pz[i] + P.nz[i] * t, uv && uv(q[0], l))); } return o; });
-    const inn = [-1, 1].map(function (e) { const o = []; for (let i = 0; i < N; i++) { const l = along(i); o.push(k.v(P.px[i] + P.nx[i] * lift, wFn(l) * e, P.pz[i] + P.nz[i] * lift, uv && uv(e, l))); } return o; });
-    const edge = [-1, 1].map(function (e, q) { const o = [[], []]; for (let i = 0; i < N; i++) { const l = along(i), t = lift + tFn(l) * S5[q ? S5.length - 1 : 0][1]; o[0].push(k.v(P.px[i] + P.nx[i] * lift, wFn(l) * e, P.pz[i] + P.nz[i] * lift, uv && uv(e, l))); o[1].push(k.v(P.px[i] + P.nx[i] * t, wFn(l) * e, P.pz[i] + P.nz[i] * t, uv && uv(e * 0.98, l))); } return o; });
+    const row = (e, h, u) => { const at = k.n; for (let i = 0; i < N; i++) { const l = along(i), t = h ? lift + tFn(l) * h : lift; k.v(P.px[i] + P.nx[i] * t, wFn(l) * e, P.pz[i] + P.nz[i] * t, uv && uv(u, l)); } return at; };      // (N corners round the wrist: where they begin)
+    const C0 = k.n; for (const q of S5) row(q[0], q[1], q[0]);
+    const inn = k.n; row(-1, 0, -1); row(1, 0, 1);
+    const edge = k.n; for (let e = -1; e < 2; e += 2) { const h = S5[e > 0 ? S5.length - 1 : 0][1]; for (let i = 0; i < N; i++) { const l = along(i), t = lift + tFn(l) * h; k.v(P.px[i] + P.nx[i] * lift, wFn(l) * e, P.pz[i] + P.nz[i] * lift, uv && uv(e, l)); k.v(P.px[i] + P.nx[i] * t, wFn(l) * e, P.pz[i] + P.nz[i] * t, uv && uv(e * 0.98, l)); } }
     for (let i = 0; i < N; i++) {
       const j = (i + 1) % N, mx = P.nx[i] + P.nx[j], mz = P.nz[i] + P.nz[j]; if (hid(P, i) && hid(P, j)) continue;
-      for (let c = 0; c + 1 < cols.length; c++) k.quad(slot, cols[c][i], cols[c][j], cols[c + 1][j], cols[c + 1][i], mx, 0, mz);
-      if (k.fine) k.quad(slot, inn[0][i], inn[0][j], inn[1][j], inn[1][i], -mx, 0, -mz);
-      if (!k.tiny) for (let e = 0; e < 2; e++) k.quad(slot, edge[e][0][i], edge[e][0][j], edge[e][1][j], edge[e][1][i], 0, e ? 1 : -1, 0);
+      for (let c = 0; c + 1 < S5.length; c++) { const A = C0 + c * N, B = A + N; k.quad(slot, A + i, A + j, B + j, B + i, mx, 0, mz); }
+      if (k.fine) k.quad(slot, inn + i, inn + j, inn + N + j, inn + N + i, -mx, 0, -mz);
+      if (!k.tiny) for (let e = 0; e < 2; e++) { const A = edge + e * N * 2; k.quad(slot, A + i * 2, A + j * 2, A + j * 2 + 1, A + i * 2 + 1, 0, e ? 1 : -1, 0); }
     }
   }
   // a row of links: each its own bevelled block, laid along the loop from the lugs down both sides
@@ -702,7 +710,7 @@
   function handGeometries(style) {
     if (_handGeo[style]) return _handGeo[style];
     const S = STYLES[style], out = {};
-    for (const w of S.fourth ? ["hour", "minute", "second", "fourth"] : ["hour", "minute", "second"]) { const k = new Kit(); buildHands(k, style, w); if (!k.p.length) { k.v(0, 0, 0); k.list(0).push(0, 0, 0); } out[w] = finish(k); }
+    for (const w of S.fourth ? ["hour", "minute", "second", "fourth"] : ["hour", "minute", "second"]) { const k = new Kit(); buildHands(k, style, w); if (!k.n) { k.v(0, 0, 0); k.list(0).tri(0, 0, 0); } out[w] = finish(k); }
     const c = new Kit(); buildCrystal(c, S); out.crystal = finish(c);
     return (_handGeo[style] = out);
   }
@@ -800,16 +808,20 @@
      near the camera. Counted by the instances wearing it: the last one taken
      off gives it back (tools/probes/isles-leak.mjs found them piling up on
      the GPU as the street crowd turned over). */
-  const _strapUse = Object.create(null);
-  function strapTake(g) { const k = g && g._strapKey; if (k) _strapUse[k] = (_strapUse[k] | 0) + 1; return g; }
+  /* NOT AT ONCE, THOUGH: a watch comes off whoever is out of the picture or a step past VIS_D, so a look round a crowd took a dozen straps
+     off and cut the same ones again when it came back. The last ones taken off wait: LATE_N at most, LATE_S seconds. */
+  const _strapUse = Object.create(null), LATE = new Map(), LATE_N = 16, LATE_S = 45;
+  function strapDrop(k) { LATE.delete(k); const g = _strapGeo[k]; if (!g || _strapUse[k]) return; delete _strapGeo[k]; try { g.dispose(); } catch (e) {} }
+  function strapLate(now) { for (const q of LATE) { if (now - q[1] < LATE_S && LATE.size <= LATE_N) break; strapDrop(q[0]); } }      // (the longest off is the first)
+  function strapTake(g) { const k = g && g._strapKey; if (k) { LATE.delete(k); _strapUse[k] = (_strapUse[k] | 0) + 1; } return g; }
   function strapGive(inst) {
     const strap = inst && inst.children && inst.children[0];
     const g = strap && strap.geometry, k = g && g._strapKey;
     if (!k || !_strapUse[k]) return;
     if (--_strapUse[k] > 0) return;
     delete _strapUse[k];
-    if (_strapGeo[k] === g) delete _strapGeo[k];
-    try { g.dispose(); } catch (e) {}
+    if (_strapGeo[k] !== g) { try { g.dispose(); } catch (e) {} return; }
+    LATE.set(k, nowReal()); if (LATE.size > LATE_N) strapLate(nowReal());
   }
   /* ------------------------------------------------------------ an instance */
   function buildInstance(style, fit, fp) {
@@ -935,10 +947,10 @@
     for (let i = 0; i < pos.count; i++) {
       _v.fromBufferAttribute(pos, i);
       if (M) _v.applyMatrix4(M);
-      const c = [_v.x, _v.y, _v.z], key = Math.round(c[ax] * 1e5);
+      const h = ax ? ax > 1 ? _v.z : _v.y : _v.x, key = Math.round(h * 1e5);
       let L = lv.get(key);
-      if (!L) { L = { at: c[ax], pts: [] }; lv.set(key, L); }
-      L.pts.push(c[u], c[w]);
+      if (!L) { L = { at: h, pts: [] }; lv.set(key, L); }
+      L.pts.push(u ? u > 1 ? _v.z : _v.y : _v.x, w ? w > 1 ? _v.z : _v.y : _v.x);
     }
     const levels = Array.from(lv.values()).sort(function (a, b) { return a.at - b.at; });
     for (const L of levels) {
@@ -1024,6 +1036,7 @@
   function matOf(o) { const m = o && o.material; return Array.isArray(m) ? m[0] : m; }
   // (the shirt's own cuff, that looks out of a jacket's sleeve, wornkit cuffs: it is what lies on the watch then)
   function shirtOf(rig, fore) { const c = rig && rig._cuffs; if (c) for (const m of c) if (m.parent === fore && m.geometry.userData.limb) return m; return null; }
+  const SKINS = ["head", "hands"];
   function sleevedNow(rig, fore) {
     const m = matOf(fore);
     if (!m) return false;
@@ -1036,7 +1049,7 @@
     // the hand's — a glove the colour of the sleeve must not read as skin
     const sk = rig && rig.skinSlots;
     let live = null;
-    for (const slot of ["head", "hands"]) {
+    for (const slot of SKINS) {
       const sm = matOf(sk && sk[slot] && sk[slot][0]);
       if (sm && sm.color && (!sm.map || (CBZ.tattoo && CBZ.tattoo.isInk && CBZ.tattoo.isInk(sm)))) { live = sm.color.getHex(); break; }
     }
@@ -1377,6 +1390,7 @@
     }
     const pr = recOf(CBZ.playerChar);
     if (pr && !mounted.has(pr)) sync(pr, cam);
+    if (LATE.size && _frame % 60 === 0) strapLate(nowReal());
     const t = clockNow();
     mounted.forEach(function (r) { if (r.inst) tickInstance(r.inst, t); });
   }
@@ -1422,10 +1436,10 @@
     k.up = fit.b + CLEAR; buildHead(k, style);
     if (tiny) { /* (its hands are too thin to see) */ }
     else if (S.digital) { if (!far || !S.glow) { k.of(S.glow ? "white" : "ink"); lcdLayout(S).forEach(function (Q) { if (Q.d < 4 && SEG["1009"[Q.d]].indexOf(Q.name) < 0) return; const V = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (e) { const ty = Q.cy + Q.hy * e[1], tx = Q.cx + Q.hx * e[0] + ty * 0.12; return k.v(ty, -tx, dialZ(S) + 0.00012); }); k.quad(SL.marks, V[0], V[1], V[2], V[3], 0, 0, 1); }); } }
-    else for (const h of [["hour", (10 + 9 / 60) / 12], ["minute", 9 / 60], ["second", 36 / 60], ["fourth", 0.42]]) { const a = -h[1] * TAU; k.turned = [Math.cos(a), Math.sin(a)]; const at = k.p.length / 3; if (far && h[0] === "second") continue; buildHands(k, style, h[0], SL.marks); k.turned = null; if (S.sub && h[0] === "second") for (let i = at; i < k.p.length / 3; i++) k.p[i * 3] -= dialRad(S) * S.sub[0]; }
+    else for (const h of [["hour", (10 + 9 / 60) / 12], ["minute", 9 / 60], ["second", 36 / 60], ["fourth", 0.42]]) { const a = -h[1] * TAU; k.turned = [Math.cos(a), Math.sin(a)]; const at = k.n; if (far && h[0] === "second") continue; buildHands(k, style, h[0], SL.marks); k.turned = null; if (S.sub && h[0] === "second") for (let i = at; i < k.n; i++) k.p[i * 3] -= dialRad(S) * S.sub[0]; }
     if (!far) buildCrystal(k, S, 6);
-    let lo = 1e9; for (let i = 0; i < k.p.length; i += 3) { const x = k.p[i], y = k.p[i + 1], z = k.p[i + 2]; k.p[i] = -y; k.p[i + 1] = x * c + z * n; k.p[i + 2] = -x * n + z * c; lo = Math.min(lo, k.p[i + 1]); }
-    for (let i = 1; i < k.p.length; i += 3) k.p[i] -= lo;
+    let lo = 1e9; for (let i = 0; i < k.n * 3; i += 3) { const x = k.p[i], y = k.p[i + 1], z = k.p[i + 2]; k.p[i] = -y; k.p[i + 1] = x * c + z * n; k.p[i + 2] = -x * n + z * c; lo = Math.min(lo, k.p[i + 1]); }
+    for (let i = 1; i < k.n * 3; i += 3) k.p[i] -= lo;
     return (_shelf[key] = { geo: finish(k, S.m, 6), mat: [M.w, M.clear, M.crystal], style: style });
   }
   // the little pillow it is fastened round

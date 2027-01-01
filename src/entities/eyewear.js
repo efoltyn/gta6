@@ -259,7 +259,7 @@
     // the eyeball fills the open eye, and the lashes stand before it
     const E = K.eye, U = K.U, lash = [];
     for (let x = Math.floor(E[0] - E[3]); x <= E[0] + E[3]; x++) for (let y = Math.floor(E[1] - E[3]); y <= E[1] + E[3]; y++) { const q = E[3] * E[3] - (x - E[0]) * (x - E[0]) - (y - E[1]) * (y - E[1]); if (q > 0 && y >= y0 && y < y0 + H) onFront((y - y0) * (X1 + 1) + x, E[2] + Math.sqrt(q)); }
-    if (FC.lashes) { const p = FC.lashes(id).attributes.position; for (let i = 0; i < p.count; i++) if (p.getX(i) > 0) lash.push([p.getX(i) * U[0], (p.getY(i) + 0.30) * U[1], p.getZ(i) * U[2]]); }
+    if (FC.lashes) { const p = FC.lashes(id, true)[0]; for (let i = 0; i < p.length; i += 3) if (p[i] > 0) lash.push([p[i] * U[0], (p[i + 1] + 0.30) * U[1], p[i + 2] * U[2]]); }
     const get = (M, N, u, v) => { const a = Math.max(0, Math.min(N - 1.001, u)), b = Math.max(0, Math.min(H - 1.001, v - y0)), i = a | 0, j = b | 0, s = a - i, t = b - j, o = j * N + i, q0 = M[o], q1 = M[o + 1], q2 = M[o + N], q3 = M[o + N + 1]; if (Math.min(q0, q1, q2, q3) <= NONE) return Math.max(q0, q1, q2, q3); return lerp(lerp(q0, q1, s), lerp(q2, q3, s), t); };
     F = {
       key: k, id, form: K.form, U, eye: E, lash,
