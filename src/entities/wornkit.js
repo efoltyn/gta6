@@ -404,13 +404,16 @@
      over: a jacket is on, and it is ITS surface that counts (asked with a ray). */
   function clothOf(B) {
     if (B._cloth) return B._cloth;
-    const C = CBZ.humanChestCloth && CBZ.humanChestCloth(B.ch), S = B.S, m = B.m, cols = [];
+    const C = CBZ.humanChestCloth && CBZ.humanChestCloth(B.ch), S = B.S, m = B.m, cols = [], rings = C ? C.rings - C.first : 0, cloP = new Float64Array(C ? C.cols * rings * 3 : 0), cloN = new Float64Array(cloP.length), cloS = new Float64Array(cloP.length / 3);      // (a column: its n rings from o on; cloS how far down the cloth each is)
     if (C) {
       const p = C.g.attributes.position, n = C.g.attributes.normal;
       for (let c = 0; c < C.cols; c++) {
-        const L = { p: [], n: [], s: [0], th: 0 };
-        for (let r = C.first; r < C.rings; r++) { const i = r * C.cols + c, q = [p.getX(i), p.getY(i) + C.y, p.getZ(i)], k = L.p.length; if (k) L.s.push(L.s[k - 1] + Math.hypot(q[0] - L.p[k - 1][0], q[1] - L.p[k - 1][1], q[2] - L.p[k - 1][2])); L.p.push(q); L.n.push([n.getX(i), n.getY(i), n.getZ(i)]); if (L.s[k] > 0.62) break; }
-        L.th = Math.atan2(L.p[0][0], L.p[0][2] - S.nZc); if (!cols.some((o) => Math.abs(o.th - L.th) < 1e-3)) cols.push(L);
+        const o = c * rings; let k = 0;
+        for (let far = 0; k < rings && far <= 0.62; k++) {
+          const i = (C.first + k) * C.cols + c, j = (o + k) * 3; cloP[j] = p.getX(i); cloP[j + 1] = p.getY(i) + C.y; cloP[j + 2] = p.getZ(i); cloN[j] = n.getX(i); cloN[j + 1] = n.getY(i); cloN[j + 2] = n.getZ(i);
+          if (k) far += Math.hypot(cloP[j] - cloP[j - 3], cloP[j + 1] - cloP[j - 2], cloP[j + 2] - cloP[j - 1]); cloS[o + k] = far;
+        }
+        const th = Math.atan2(cloP[o * 3], cloP[o * 3 + 2] - S.nZc); if (!cols.some((q) => Math.abs(q.th - th) < 1e-3)) cols.push({ o, n: k, th });
       }
       cols.sort((a, b) => a.th - b.th);
     }
@@ -443,9 +446,10 @@
       }
     }
     // how far the jacket is from o along d (the last skin of it the ray leaves by), or -1
+    const next = (o, c, d) => (d > 0 ? ((c + 1) * SH - o) / d : d < 0 ? (c * SH - o) / d : Infinity) + -0.02;
     const out = (ox, oy, oz, x, y, z, max) => {
       let best = -1, T = -0.02; const ax = ox + x * T, ay = oy + y * T, az = oz + z * T; let cx = Math.floor(ax / SH), cy = Math.floor(ay / SH), cz = Math.floor(az / SH);
-      const next = (o, c, d) => (d > 0 ? ((c + 1) * SH - o) / d : d < 0 ? (c * SH - o) / d : Infinity) + T, sx = x > 0 ? 1 : -1, sy = y > 0 ? 1 : -1, sz = z > 0 ? 1 : -1, ux = x ? SH / Math.abs(x) : Infinity, uy = y ? SH / Math.abs(y) : Infinity, uz = z ? SH / Math.abs(z) : Infinity;
+      const sx = x > 0 ? 1 : -1, sy = y > 0 ? 1 : -1, sz = z > 0 ? 1 : -1, ux = x ? SH / Math.abs(x) : Infinity, uy = y ? SH / Math.abs(y) : Infinity, uz = z ? SH / Math.abs(z) : Infinity;
       let nx = next(ax, cx, x), ny = next(ay, cy, y), nz = next(az, cz, z);
       while (T < max) {
         for (let t0 = box.get(at3(cx, cy, cz)); t0; t0 = links[t0 - 1]) {
@@ -461,7 +465,7 @@
       return best;
     };
     const one = [0, 0, 0, 0, 0, 0], two = [0, 0, 0, 0, 0, 0];
-    const col = (L, s, a) => { let k = 0; while (k < L.s.length - 2 && L.s[k + 1] < s) k++; const t = Math.max(-0.5, Math.min(1, (s - L.s[k]) / (L.s[k + 1] - L.s[k] || 1))); for (let j = 0; j < 3; j++) { a[j] = lerp(L.p[k][j], L.p[k + 1][j], t); a[j + 3] = lerp(L.n[k][j], L.n[k + 1][j], cl01(t)); } return a; };
+    const col = (L, s, a) => { let k = L.o; const end = L.o + L.n - 2; while (k < end && cloS[k + 1] < s) k++; const t = Math.max(-0.5, Math.min(1, (s - cloS[k]) / (cloS[k + 1] - cloS[k] || 1))), u = cl01(t); for (let j = 0, q = k * 3; j < 3; j++, q++) { a[j] = lerp(cloP[q], cloP[q + 3], t); a[j + 3] = lerp(cloN[q], cloN[q + 3], u); } return a; };
     const at = (th, s, off, over) => {
       th = Math.atan2(Math.sin(th), Math.cos(th)); const n = cols.length; let k = 0; while (k < n && cols[k].th <= th) k++;
       const a = cols[(k + n - 1) % n], b = cols[k % n]; let w = b.th - a.th; if (w <= 0) w += TAU; let d = th - a.th; if (d < 0) d += TAU; const t = cl01(d / w), r = col(a, s, one), q = col(b, s, two); for (let j = 0; j < 6; j++) r[j] = lerp(r[j], q[j], t); const l = Math.hypot(r[3], r[4], r[5]) || 1;

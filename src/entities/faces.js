@@ -32,14 +32,14 @@
     return o;
   }
   const N = D.points, NP = N + 2, COUNT = [N, D.mid, D.far], TRI = D.tri.map((s) => new Uint16Array(bytes(s).buffer)), KIND = bytes(D.kind), SHUT = bytes(D.shut), FORM = {};
-  for (const f in D.form) FORM[f] = Float32Array.from(new Int16Array(bytes(D.form[f]).buffer), (v) => v / D.scale);
+  for (const f in D.form) { const s = new Int16Array(bytes(D.form[f]).buffer), P = FORM[f] = new Float32Array(s.length); for (let i = 0; i < s.length; i++) P[i] = s[i] / D.scale; }
   const M0 = FORM.m, MID = new Uint8Array(N); for (let i = 0; i < N; i++) MID[i] = M0[i * 3] === 0 ? 1 : 0;       // (points on the middle line are nobody's mirror)
   const _ch = {};
   function change(name) {
     if (_ch[name]) return _ch[name];
     const [k, s] = name === "blink" ? D.blink : D.shape[name] || D.does[name], b = bytes(s), nb = Math.ceil(NP / 8), idx = []; for (let i = 0; i < NP; i++) if (b[i >> 3] >> (i & 7) & 1) idx.push(i);
     const q = new Int8Array(b.buffer, nb), d = new Float32Array(idx.length * 3); for (let i = 0; i < d.length; i++) d[i] = q[i] * k;
-    return (_ch[name] = { idx: Uint16Array.from(idx), d });
+    return (_ch[name] = { idx: new Uint16Array(idx), d });
   }
   function add(P, name, w) { if (!w) return; const { idx, d } = change(name); for (let j = 0; j < idx.length; j++) { const o = idx[j] * 3; P[o] += d[j * 3] * w; P[o + 1] += d[j * 3 + 1] * w; P[o + 2] += d[j * 3 + 2] * w; } }
 
@@ -93,22 +93,23 @@
     const q = all ? 0 : 1, off = [n() * 1.0 * q, n() * 1.3 * q, n() * 0.6 * q, n() * 0.9 * q, n() * 1.0 * q];
     K = { id, P, eye, off, form: f, fem, kid, U: D.unit[f], seed: p.seed, years: p.years, weight: p.weight, paint: p.paint, her: HID[p.her] };
     // (sixteen kilobytes a face and some two hundred of them known: read when a head is cut, and packed in between, core/heldpack.js)
-    const kept = new THREE.BufferAttribute(P, 3); Object.defineProperty(K, "P", { get: () => kept.array });
+    const kept = new THREE.BufferAttribute(P, 3); Object.defineProperty(K, "P", { get: () => kept.array }); if (CBZ.putAway) CBZ.putAway({ attributes: { position: kept } });
     if (_who.size > 400) _who.clear(); _who.set(id, K); return K;
   }
   /* THE YEARS, where the measured old faces are too kind (theirs are of sixty, rested; hers least of all show it): the cheek comes
      down over the fold from the wing of the nose past the mouth, a second runs on to the jaw, and the jaw's line breaks before the
      chin. foldAt(x, y): how far a place is from the two lines, + on the cheek's side, and how much of the line is there. */
   const FOLD = [[18.5, 80], [26, 66], [33, 50], [36, 38]], MARIO = [[29.5, 40], [32.5, 30], [34, 18]];
-  function foldAt(L, x, y) {
+  function foldAt(L, x, y, out) {
     let best = 1e9, d = 0, w = 0, n = L.length - 1;
-    for (let i = 0; i < n; i++) { const [ax, ay] = L[i], dx = L[i + 1][0] - ax, dy = L[i + 1][1] - ay, l = Math.hypot(dx, dy), t = ((x - ax) * dx + (y - ay) * dy) / (l * l), c = cl(t), q = Math.hypot(x - ax - c * dx, y - ay - c * dy); if (q < best) { best = q; d = ((x - ax) * -dy + (y - ay) * dx) / l > 0 ? q : -q; const s = (i + c) / n; w = sm(s / 0.14) * sm((1 - s) / 0.30); } }
-    return [d, w];
+    for (let i = 0; i < n; i++) { const ax = L[i][0], ay = L[i][1], dx = L[i + 1][0] - ax, dy = L[i + 1][1] - ay, l = Math.hypot(dx, dy), t = ((x - ax) * dx + (y - ay) * dy) / (l * l), c = cl(t), q = Math.hypot(x - ax - c * dx, y - ay - c * dy); if (q < best) { best = q; d = ((x - ax) * -dy + (y - ay) * dx) / l > 0 ? q : -q; const s = (i + c) / n; w = sm(s / 0.14) * sm((1 - s) / 0.30); } }
+    out[0] = d; out[1] = w; return out;
   }
+  const _foldA = [0, 0], _foldB = [0, 0];
   function sag(P, k) {
     for (let v = 0; v < N; v++) {
       const x = M0[v * 3], y = M0[v * 3 + 1], z = M0[v * 3 + 2], o = v * 3; if (KIND[v] || z < 25 || y > 110 || y < -12) continue;
-      const [a, wa] = foldAt(FOLD, x, y), [b, wb] = foldAt(MARIO, x, y), over = a > 0 ? gs(a - 6.5, 5) * wa : 0, in1 = gs(a, 2.4) * wa, in2 = gs(b, 2.4) * wb, jowl = Math.exp(-((x - 45) / 13) * ((x - 45) / 13) - ((y - 14) / 13) * ((y - 14) / 13)), hollow = Math.exp(-((x - 52) / 14) * ((x - 52) / 14) - ((y - 62) / 16) * ((y - 62) / 16));
+      const A = foldAt(FOLD, x, y, _foldA), B = foldAt(MARIO, x, y, _foldB), a = A[0], wa = A[1], b = B[0], wb = B[1], over = a > 0 ? gs(a - 6.5, 5) * wa : 0, in1 = gs(a, 2.4) * wa, in2 = gs(b, 2.4) * wb, jowl = Math.exp(-((x - 45) / 13) * ((x - 45) / 13) - ((y - 14) / 13) * ((y - 14) / 13)), hollow = Math.exp(-((x - 52) / 14) * ((x - 52) / 14) - ((y - 62) / 16) * ((y - 62) / 16));
       P[o + 2] += k * (1.5 * over - 1.5 * in1 - 1.1 * in2 + 1.2 * jowl - 1.0 * hollow); P[o] += k * (0.5 * over + 2.2 * jowl - 1.4 * hollow) * (x > 6 ? 1 : 0); P[o + 1] += k * (-1.3 * over - 3.2 * jowl);
     }
   }
@@ -146,12 +147,13 @@
     if (_lay[g]) return _lay[g];
     const n = COUNT[g], left = new Int32Array(n); let nf = n; for (let v = 0; v < n; v++) left[v] = MID[v] ? v : nf++;
     const T = TRI[g], I = new Uint16Array(T.length * 2); for (let t = 0; t < T.length; t += 3) { I[t] = T[t]; I[t + 1] = T[t + 1]; I[t + 2] = T[t + 2]; const o = T.length + t; I[o] = left[T[t]]; I[o + 1] = left[T[t + 2]]; I[o + 2] = left[T[t + 1]]; }
-    const half = new Int32Array(nf), F = new Float32Array(nf * 3); for (let v = 0; v < n; v++) { half[v] = v; half[left[v]] = v; for (const [i, s] of [[left[v], -1], [v, 1]]) { F[i * 3] = s * M0[v * 3]; F[i * 3 + 1] = M0[v * 3 + 1]; F[i * 3 + 2] = M0[v * 3 + 2]; } }
-    const map = new Map(), src = [], uv = [], idx = new Uint16Array(I.length), A = CBZ.human && CBZ.human.headAtlas || { W: 128, H: 64, front: [0, 64], side: [64, 96], back: [96, 128], headV: 0.80 }, U = D.unit.m, plain = [100 / 128, 1 - 4 / 64];
+    const half = new Int32Array(nf), F = new Float32Array(nf * 3); for (let v = 0; v < n; v++) { half[v] = v; half[left[v]] = v; for (let e = 0; e < 2; e++) { const i = e ? v : left[v], s = e ? 1 : -1; F[i * 3] = s * M0[v * 3]; F[i * 3 + 1] = M0[v * 3 + 1]; F[i * 3 + 2] = M0[v * 3 + 2]; } }
+    const map = new Map(), src = [], uv = [], idx = new Uint16Array(I.length), A = CBZ.human && CBZ.human.headAtlas || { W: 128, H: 64, front: [0, 64], side: [64, 96], back: [96, 128], headV: 0.80 }, U = D.unit.m, plain = [100 / 128, 1 - 4 / 64], v = [0, 0, 0], k = [0, 0, 0], p = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
     for (let t = 0; t < I.length; t += 3) {
-      const v = [I[t], I[t + 1], I[t + 2]], p = v.map((i) => [F[i * 3], F[i * 3 + 1], F[i * 3 + 2]]), cx = (p[0][0] + p[1][0] + p[2][0]) / 3, cy = (p[0][1] + p[1][1] + p[2][1]) / 3, cz = (p[0][2] + p[1][2] + p[2][2]) / 3;
-      const k = v.map((i) => KIND[half[i]]), neck = k.some((q) => q === 2) || (cy < under(cz) && !k.some((q) => q === 1));
-      let f; if (k.some((q) => q === 1 || q === 3)) f = 3; else if (neck) f = 4 + ((Math.round(Math.atan2(cx, cz + 25) / (Math.PI / 2)) + 4) & 3); else { const an = Math.abs(Math.atan2(cx, cz)); f = cy > 226 || (cy < 6 && cz < 88) ? 3 : an < 0.86 ? 0 : an > 2.36 ? 2 : 1; }
+      for (let j = 0; j < 3; j++) { const i = v[j] = I[t + j], q = p[j]; q[0] = F[i * 3]; q[1] = F[i * 3 + 1]; q[2] = F[i * 3 + 2]; k[j] = KIND[half[i]]; }
+      const cx = (p[0][0] + p[1][0] + p[2][0]) / 3, cy = (p[0][1] + p[1][1] + p[2][1]) / 3, cz = (p[0][2] + p[1][2] + p[2][2]) / 3;
+      const has = (q) => k[0] === q || k[1] === q || k[2] === q, neck = has(2) || (cy < under(cz) && !has(1));
+      let f; if (has(1) || has(3)) f = 3; else if (neck) f = 4 + ((Math.round(Math.atan2(cx, cz + 25) / (Math.PI / 2)) + 4) & 3); else { const an = Math.abs(Math.atan2(cx, cz)); f = cy > 226 || (cy < 6 && cz < 88) ? 3 : an < 0.86 ? 0 : an > 2.36 ? 2 : 1; }
       for (let j = 0; j < 3; j++) {
         const key = v[j] * 8 + f; let o = map.get(key);
         if (o == null) {
@@ -163,7 +165,7 @@
         idx[t + j] = o;
       }
     }
-    return (_lay[g] = { g, n, nf, left, half, tri: I, src: Uint16Array.from(src), uv: Float32Array.from(uv), idx });
+    return (_lay[g] = { g, n, nf, left, half, tri: I, src: new Uint16Array(src), uv: new Float32Array(uv), idx });
   }
   // what leans to one side, as weights on the mean head: nose, chin, eye, brow, corner of the mouth
   const LEAN = [0, 1, 2, 3, 4].map(() => new Float32Array(N));
@@ -229,7 +231,7 @@
     for (let t = 0; t < I.length / 2; t += 3) { if (t % 600 === 0) yield;   // (the right half alone: the fields are the same for both)
       const a = I[t], b = I[t + 1], c = I[t + 2], ka = KIND[L.half[a]], kb = KIND[L.half[b]], kc = KIND[L.half[c]]; if (ka === 1 || (ka === 3 && kb === 3 && kc === 3) || ka === 2 || kb === 2 || kc === 2) continue;
       for (let f = 0; f < 5; f++) {
-        const [M, A, B, sg] = AXM[f], ma = Q[a * 3 + M] * sg, mb = Q[b * 3 + M] * sg, mc = Q[c * 3 + M] * sg; if (ma < 0.03 || mb < 0.03 || mc < 0.03) continue;
+        const X = AXM[f], M = X[0], A = X[1], B = X[2], sg = X[3], ma = Q[a * 3 + M] * sg, mb = Q[b * 3 + M] * sg, mc = Q[c * 3 + M] * sg; if (ma < 0.03 || mb < 0.03 || mc < 0.03) continue;
         const ax = (Q[a * 3 + A] / ma + 1) * S + GP, ay = (Q[a * 3 + B] / ma + 1) * S + GP, bx = (Q[b * 3 + A] / mb + 1) * S + GP, by = (Q[b * 3 + B] / mb + 1) * S + GP, cx = (Q[c * 3 + A] / mc + 1) * S + GP, cy = (Q[c * 3 + B] / mc + 1) * S + GP;
         const x0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx))), x1 = Math.min(GW - 1, Math.floor(Math.max(ax, bx, cx))), y0 = Math.max(0, Math.ceil(Math.min(ay, by, cy))), y1 = Math.min(GW - 1, Math.floor(Math.max(ay, by, cy))); if (x0 > x1 || y0 > y1) continue;
         const det = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay); if (Math.abs(det) < 1e-9) continue; const G = T[f];
@@ -548,7 +550,7 @@
     const m = moves(id), K = m.K, S = browPins(0, K.form, thickOf(K), 16, 4, 1.55), row = K.years > 1 ? 2 : K.fem || K.kid ? 1 : 0, uv = [], idx = [], o = [];
     const lay = ([F, Nr]) => { const P = new Float32Array(S.pins.length * 6), Q = new Float32Array(S.pins.length * 6); let i = 0; for (const s of [1, -1]) for (const k of S.pins) { onPin(k, s, F, Nr, m.L, o); P[i] = (o[0] + 0.45 * o[3]) / K.U[0]; P[i + 1] = (o[1] + 0.45 * o[4]) / K.U[1] - 0.30; P[i + 2] = (o[2] + 0.45 * o[5]) / K.U[2]; Q[i] = o[3]; Q[i + 1] = o[4]; Q[i + 2] = o[5]; i += 3; } return [P, Q]; };
     for (const s of [1, -1]) { const b = s > 0 ? 0 : S.pins.length; for (let i = 0; i < S.uv.length; i += 2) uv.push(0.01 + 0.98 * S.uv[i], 1 - (row + 0.97 - 0.94 * S.uv[i + 1]) / 4); for (let i = 0; i < S.nx; i++) for (let j = 0; j < S.ny; j++) { const a = b + i * (S.ny + 1) + j, c = a + S.ny + 1; if (s > 0) idx.push(a, c, a + 1, c, c + 1, a + 1); else idx.push(a, a + 1, c, c, a + 1, c + 1); } }
-    const rest = lay(m.rest); return moving(geometry(rest[0], rest[1], Float32Array.from(uv), Uint16Array.from(idx), null), rest, m.does.map(lay));
+    const rest = lay(m.rest); return moving(geometry(rest[0], rest[1], new Float32Array(uv), new Uint16Array(idx), null), rest, m.does.map(lay));
   }
   /* LASHES, and the shade the lid throws on the ball: two ribbons from the upper lid's edge, one out into the air, one down over the
      ball, and a short one under the eye. One picture (hairs(), its last row), one draw. */
@@ -572,7 +574,7 @@
     };
     if (still) return lay(m.rest, 0);
     for (let e = 0; e < 2; e++) { const V = [[K.fem ? 0.02 : 0.16, 0.46, 0.94], [1.10, 1.92], [K.fem ? 0.04 : 0.2, 0.94]]; let b = uv.length / 2; for (const R of V) { for (const v of R) for (let i = 0; i < n; i++) uv.push(0.01 + 0.98 * i / (n - 1), v <= 1 ? (v * 44) / 256 : (46 + (v - 1) * 16) / 256); for (let j = 0; j + 1 < R.length; j++) for (let i = 0; i + 1 < n; i++) { const a = b + j * n + i, c = a + n; idx.push(a, a + 1, c, a + 1, c + 1, c); } b += R.length * n; } }
-    const rest = lay(m.rest, 0); return moving(geometry(rest[0], rest[1], Float32Array.from(uv), Uint16Array.from(idx), null), rest, m.does.map((w, i) => lay(w, i + 1)));
+    const rest = lay(m.rest, 0); return moving(geometry(rest[0], rest[1], new Float32Array(uv), new Uint16Array(idx), null), rest, m.does.map((w, i) => lay(w, i + 1)));
   }
   /* THE HAIRS: one small picture, white on nothing, four rows from the top: a man's brow, a woman's, an old man's, and the lashes (their
      roots at the bottom) over a fade, which is the shade under the lid. */
@@ -607,7 +609,7 @@
     const A = [0, 0.05, 0.11, 0.18, 0.25, 0.32, 0.37, 0.44, 0.58, 0.78, 1.02, 1.30, 1.56], S = 26, P = [], Q = [], uv = [], idx = [], X = [], st = (a, b, v) => { v = Math.max(0, Math.min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); }; const R = (a) => 1 + 0.055 * Math.pow(Math.max(0, 1 - (a / 0.40) * (a / 0.40)), 1.4);
     for (let i = 0; i < A.length; i++) for (let j = 0; j <= S; j++) { const a = A[i], b = 2 * Math.PI * j / S, q = R(a), e = 0.01, dr = (R(a + e) - R(Math.max(0, a - e))) / (a ? 2 * e : e), sa = Math.sin(a), ca = Math.cos(a), nr = sa * q - (a ? dr * ca : 0), nz = ca * q + dr * sa, l = Math.hypot(nr, nz) || 1; P.push(q * sa * Math.cos(b), q * sa * Math.sin(b), q * ca); Q.push(nr / l * Math.cos(b), nr / l * Math.sin(b), nz / l); uv.push(0.5 + 0.5 * a / EYE_MAP * Math.cos(b), 0.5 + 0.5 * a / EYE_MAP * Math.sin(b)); const y = q * sa * Math.sin(b), x = Math.abs(q * sa * Math.cos(b)); X.push(Math.round(255 * Math.min(0.97, 0.85 * st(0.06, 0.36, y) + 0.18 * st(0.20, 0.36, -y) + 0.55 * st(0.42, 0.86, x))), 0, 0, 128); }
     for (let i = 0; i + 1 < A.length; i++) for (let j = 0; j < S; j++) { const a = i * (S + 1) + j, b = a + S + 1; if (i) idx.push(a, b, a + 1); idx.push(a + 1, b, b + 1); }
-    const g = geometry(Float32Array.from(P), Float32Array.from(Q), Float32Array.from(uv), Uint16Array.from(idx), null); g.setAttribute("bodyFx", attr(Uint8Array.from(X), 4, true)); return g;      // (x: the shade of the lids and the lashes over it)
+    const g = geometry(new Float32Array(P), new Float32Array(Q), new Float32Array(uv), new Uint16Array(idx), null); g.setAttribute("bodyFx", attr(new Uint8Array(X), 4, true)); return g;      // (x: the shade of the lids and the lashes over it)
   }
   // yaw to his left, pitch up, in radians; into `m` (a mesh's own matrix, in the space the head's mesh is in)
   // (back: millimetres it gives way to the lid)
@@ -651,7 +653,7 @@
       const b = P.length / 3, n = 9, m = 7; for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const t = i / n, a = Math.PI * (j / m), z = 95 - 46 * t, w = 15.5 * Math.pow(Math.sin(Math.PI * Math.min(0.5, 0.06 + 0.9 * t)), 0.6), x = Math.cos(a) * w, h = 34 + 7.5 * Math.pow(Math.sin(Math.min(1, 0.12 + t * 2.4) * Math.PI / 2), 0.8) * Math.sin(a) - 1.6 * gs(x, 2.6) * Math.sin(a) + 5 * t; P.push(x * sc / U[0], h / U[1] - 0.30, (z + dz) / U[2]); const l = Math.hypot(x / w, 1); Q.push(x / w / l, Math.max(0.2, Math.sin(a)) / l, 0.35 * (1 - t)); const k = 0.75 + 0.25 * Math.sin(a) - 0.35 * t; C.push(0.62 * k, 0.27 * k, 0.26 * k); X.push(deep(z), 0, 0, 146); }
       for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = b + i * (m + 1) + j, c = a + m + 1; idx.push(a, a + 1, c, a + 1, c + 1, c); }
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", attr(Float32Array.from(P), 3)); g.setAttribute("normal", attr(Float32Array.from(Q), 3)); g.setAttribute("color", attr(Float32Array.from(C), 3)); g.setAttribute("bodyFx", attr(Uint8Array.from(X), 4, true)); g.setIndex(attr(Uint16Array.from(idx), 1)); return g;
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", attr(new Float32Array(P), 3)); g.setAttribute("normal", attr(new Float32Array(Q), 3)); g.setAttribute("color", attr(new Float32Array(C), 3)); g.setAttribute("bodyFx", attr(new Uint8Array(X), 4, true)); g.setIndex(attr(new Uint16Array(idx), 1)); return g;
   }
   // how far forward this mouth is of the mean one's: his teeth stand that much farther out (head units)
   const teethZ = (K) => (K.P[D.seam[1][1] * 3 + 2] - M0[D.seam[1][1] * 3 + 2]) / K.U[2];
@@ -661,7 +663,7 @@
   function crowdEyes(light) {
     const A = [0, 0.16, 0.33, 0.37, 0.72, 1.15], S = 9, P = [], Q = [], C = [], X = [], idx = [], U = D.unit.m, iris = light ? [0.36, 0.42, 0.44] : [0.17, 0.105, 0.07], white = [0.63, 0.59, 0.55];
     for (const s of [1, -1]) { const b = P.length / 3; A.forEach((a, i) => { for (let j = 0; j < S; j++) { const t = 2 * Math.PI * j / S, x = Math.sin(a) * Math.cos(t), y = Math.sin(a) * Math.sin(t), z = Math.cos(a), c = i < 1 ? [0.02, 0.015, 0.015] : i < 2 ? iris.map((v) => v * 0.5) : i < 3 ? iris : white.map((v) => v * (i === 5 ? 0.62 : 1)); P.push((s * E0[0] + E0[3] * x) / U[0], (E0[3] * y - 0.11 * E0[3] * (i < 4 ? 1 : 0)) / U[1], E0[3] * z / U[2]); Q.push(x, y, z); C.push(c[0], c[1], c[2]); X.push(y > 0.18 ? 120 : 40, 0, 0, 148); } }); for (let i = 0; i + 1 < A.length; i++) for (let j = 0; j < S; j++) { const p = b + i * S + j, q = b + i * S + (j + 1) % S, u = p + S, v = q + S; if (i) idx.push(p, u, q); idx.push(q, u, v); } }
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", attr(Float32Array.from(P), 3)); g.setAttribute("normal", attr(Float32Array.from(Q), 3)); g.setAttribute("color", attr(Float32Array.from(C), 3)); g.setAttribute("bodyFx", attr(Uint8Array.from(X), 4, true)); g.setIndex(attr(Uint16Array.from(idx), 1)); g.computeBoundingBox(); g.computeBoundingSphere(); return g;
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", attr(new Float32Array(P), 3)); g.setAttribute("normal", attr(new Float32Array(Q), 3)); g.setAttribute("color", attr(new Float32Array(C), 3)); g.setAttribute("bodyFx", attr(new Uint8Array(X), 4, true)); g.setIndex(attr(new Uint16Array(idx), 1)); g.computeBoundingBox(); g.computeBoundingSphere(); return g;
   }
   function eyesAt(mesh, K) { const k = K.eye[3] / E0[3]; mesh.position.set(0, K.eye[1] / K.U[1] - 0.30, K.eye[2] / K.U[2]); mesh.scale.set(K.eye[0] / E0[0] * D.unit.m[0] / K.U[0], k, k * D.unit.m[2] / K.U[2]); }
   /* A BEARD, A MASK, made for a form's own head, carried onto one face: every corner goes as far as the skin under it does, at rest and in
@@ -683,12 +685,14 @@
   function underOf(base) {
     if (_und[base]) return _und[base];
     const own = base[base.length - 1], B = base === own ? FORM[own] : widest(own), T = TRI[0], n = 48, M = new Float32Array(T.length * 3), G = Array.from({ length: n * n }, () => []);
-    const row = (x, z) => Math.min(n - 1, Math.atan2(Math.abs(x), z) / Math.PI * n | 0), col = (x, y, z) => Math.min(n - 1, (Math.atan2(y, Math.hypot(x, z)) / Math.PI + 0.5) * n | 0);
+    const row = (x, z) => Math.min(n - 1, Math.atan2(Math.abs(x), z) / Math.PI * n | 0), col = (x, y, z) => Math.min(n - 1, (Math.atan2(y, Math.hypot(x, z)) / Math.PI + 0.5) * n | 0), c = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], m = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], X = [0, 0, 0], Y = [0, 0, 0];
     for (let t = 0; t < T.length; t += 3) {
       if (KIND[T[t]] === 1 || KIND[T[t]] === 3) continue;
-      const c = [0, 1, 2].map((k) => { const v = T[t + k] * 3; return [B[v], B[v + 1] - 90, B[v + 2] - 8]; }), m = [0, 1, 2].map((k) => { const p = c[(k + 1) % 3], q = c[(k + 2) % 3]; return [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]]; }), det = c[0][0] * m[0][0] + c[0][1] * m[0][1] + c[0][2] * m[0][2]; if (Math.abs(det) < 1) continue;
+      for (let k = 0; k < 3; k++) { const v = T[t + k] * 3, p = c[k]; p[0] = B[v]; p[1] = B[v + 1] - 90; p[2] = B[v + 2] - 8; X[k] = row(p[0], p[2]); Y[k] = col(p[0], p[1], p[2]); }
+      for (let k = 0; k < 3; k++) { const p = c[(k + 1) % 3], q = c[(k + 2) % 3], o = m[k]; o[0] = p[1] * q[2] - p[2] * q[1]; o[1] = p[2] * q[0] - p[0] * q[2]; o[2] = p[0] * q[1] - p[1] * q[0]; }
+      const det = c[0][0] * m[0][0] + c[0][1] * m[0][1] + c[0][2] * m[0][2]; if (Math.abs(det) < 1) continue;
       for (let k = 0; k < 9; k++) M[t * 3 + k] = m[k / 3 | 0][k % 3] / det;
-      const X = c.map((p) => row(p[0], p[2])), Y = c.map((p) => col(p[0], p[1], p[2])), x0 = Math.min(...X), x1 = Math.max(...X), pole = x1 - x0 > n / 2, y0 = pole && c[0][1] < 0 ? 0 : Math.max(0, Math.min(...Y) - 1), y1 = pole && c[0][1] > 0 ? n - 1 : Math.min(n - 1, Math.max(...Y) + 1);
+      const x0 = Math.min(X[0], X[1], X[2]), x1 = Math.max(X[0], X[1], X[2]), pole = x1 - x0 > n / 2, y0 = pole && c[0][1] < 0 ? 0 : Math.max(0, Math.min(Y[0], Y[1], Y[2]) - 1), y1 = pole && c[0][1] > 0 ? n - 1 : Math.min(n - 1, Math.max(Y[0], Y[1], Y[2]) + 1);
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) G[y * n + x].push(t);
     }
     const seen = new Uint32Array(T.length / 3); let ask = 0;          // (a triangle lies in many cells: tried once a question)
@@ -697,8 +701,9 @@
       const X = row(x, z), Y = col(x, y, z), l = Math.hypot(x, y, z) || 1, o = [0, 1, 0, 0, l]; let best = 1e9;
       for (let r = 0; r < 16 && best > 1e3; r++) for (let j = Math.max(0, Y - r); j <= Math.min(n - 1, Y + r); j++) for (let i = X - r, side = r && Math.abs(j - Y) !== r ? 2 * r : 1; i <= X + r; i += side) {      // (the rim of a square: whole rows above and below, two cells between)
         if (i < 0 || i >= n) continue;
-        for (const t of G[j * n + i]) {
-          if (seen[t / 3] === ask) continue; seen[t / 3] = ask;
+        const cell = G[j * n + i];
+        for (let u = 0; u < cell.length; u++) {
+          const t = cell[u]; if (seen[t / 3] === ask) continue; seen[t / 3] = ask;
           const q = t * 3, a = x * M[q] + y * M[q + 1] + z * M[q + 2], b = x * M[q + 3] + y * M[q + 4] + z * M[q + 5], c = x * M[q + 6] + y * M[q + 7] + z * M[q + 8], w = a + b + c; if (!(w > 1e-6)) continue;
           const past = -Math.min(a, b, c) / w, d = past > 1e-4 ? 1e3 + past * 1e3 : Math.abs(l / w - l); if (d >= best) continue;
           const A = Math.max(0, a), D = Math.max(0, b), C = Math.max(0, c), e = A + D + C; best = d; o[0] = t; o[1] = A / e; o[2] = D / e; o[3] = C / e; o[4] = past > 1e-4 ? 0 : l / w;

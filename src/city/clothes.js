@@ -49,6 +49,7 @@
      about four millimetres either way. A row is [top, bottom, where its columns begin]. */
   const W = 256, H = 256, W0 = W;
   const COLS = { front: [0, 72], back: [72, 104], side: [104, 120], cap: [120, 128] };
+  const _uvOut = [0, 0];      // where a corner lies on the paint: read at once by whoever asked
   const ROWS = { torso: [0, 176, 0], jacket: [0, 176, 128], arm: [176, 256, 0], leg: [176, 256, 128] };
   // a dot is round on the body: how many texels high for one across, by row and column
   const ROUND = { torso: { front: 1.15, back: 0.62, side: 0.95, cap: 1 }, jacket: { front: 1.15, back: 0.62, side: 0.95, cap: 1 }, arm: { front: 0.22, back: 0.42, side: 0.80, cap: 1 }, leg: { front: 0.24, back: 0.48, side: 0.90, cap: 1 } };
@@ -4098,7 +4099,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
       fn: function (face, u, v) {
         const col = COLS[face] || COLS.side, vv = rowInset(b0 + v * (b1 - b0), ry1 - ry0);
         const cw = col[1] - col[0], ux = Math.max(0.9, Math.min(cw - 0.9, u * cw));      // (never on a column's edge: the next one is another side of the coat, or its hole)
-        return [(row[2] + col[0] + ux) / W, 1 - (ry1 - vv * (ry1 - ry0)) / H];
+        _uvOut[0] = (row[2] + col[0] + ux) / W; _uvOut[1] = 1 - (ry1 - vv * (ry1 - ry0)) / H; return _uvOut;
       },
     };
     return p;
@@ -4156,7 +4157,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
         else if (both === 1 && face === "side" && x != null) u = Math.min(0.996, Math.max(0.004, Math.abs(x) / xr));
         const col = COLS[face] || COLS.side, vv = rowInset(b0 + v * (b1 - b0), ry1 - ry0);
         const cw = col[1] - col[0], ux = Math.max(0.9, Math.min(cw - 0.9, u * cw));      // (never on a column's edge: the next one is another side of the coat, or its hole)
-        return [(row[2] + col[0] + ux) / W, 1 - (ry1 - vv * (ry1 - ry0)) / H];
+        _uvOut[0] = (row[2] + col[0] + ux) / W; _uvOut[1] = 1 - (ry1 - vv * (ry1 - ry0)) / H; return _uvOut;
       },
     };
     return p;

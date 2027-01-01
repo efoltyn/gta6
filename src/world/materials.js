@@ -161,7 +161,12 @@
       "\t\tvec3 ht = vec3( 1.0 - hn.x * hn.x * ha, - hn.x, hb ) * hq.x + vec3( hb, - hn.z, 1.0 - hn.z * hn.z * ha ) * hq.y;\n" +
       "\t\tvHairT = vec4( normalize( " + turn("ht") + " + 1.0e-5 ), length( hq ) ); vHairUv = " + uv + "; }\n\t#endif\n";
   };
-  CBZ.skinRec = (shut, blood, shine) => [shut || 0, 0.5 + 0.5 * (blood || 0), 0.30, 0.13 + 0.105 * (shine || 0)].map((v) => Math.max(0, Math.min(255, Math.round(255 * v))));
+  // (out, o: the array it is for and where in it. A body asks for thousands of them while it is made)
+  const byteOf = (v) => Math.max(0, Math.min(255, Math.round(255 * v)));
+  CBZ.skinRec = (shut, blood, shine, out, o) => {
+    const r = out || [0, 0, 0, 0], i = o || 0;
+    r[i] = byteOf(shut || 0); r[i + 1] = byteOf(0.5 + 0.5 * (blood || 0)); r[i + 2] = byteOf(0.30); r[i + 3] = byteOf(0.13 + 0.105 * (shine || 0)); return r;
+  };
   const byte = (v) => v <= 0 ? 0 : v >= 1 ? 255 : (255 * v + 0.5) | 0;
   CBZ.handRec = (shut, blood, palm, shine, out, o) => {
     out[o] = byte(shut < 0.94 ? shut : 0.94); out[o + 1] = byte(0.5 + 0.5 * blood); out[o + 2] = byte(palm); out[o + 3] = byte(0.875 + 0.095 * (shine < -1 ? -1 : shine > 1 ? 1 : shine));
