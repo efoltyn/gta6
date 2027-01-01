@@ -28,6 +28,7 @@ import {transform, transformSync} from 'esbuild';
 import {GAMES,renderPortal,pictureOf} from './portal-view.mjs';
 import {CITY_FAR_TABLES,pruneHtmlForMode} from './mode-slices.mjs';
 import {bundlePage,cutsOf,joinable,CONSTANTS,STAYS} from './web-bundle.mjs';
+import {putAway,loopsAside,settle,counted,newNames,PAGE,COUNTER} from './idle-code.mjs';
 
 const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const args=process.argv.slice(2);
@@ -126,7 +127,8 @@ async function copyTree(rel){
     if(/\.(js|css)$/.test(r)&&!r.includes('/vendor/')){
       const result=await transform(readFileSync(from,'utf8'),{loader:r.endsWith('.css')?'css':'js',minifyWhitespace:true,minifySyntax:true,minifyIdentifiers:false,target:'safari15',legalComments:'eof'});
       writeFileSync(to,r.endsWith('.css')?result.code:plain(result.code,r));
-    }else copyFileSync(from,to);
+    }else if(/vendor\/three\.[\w.]+\.js$/.test(r)&&!has('--all-code'))writeFileSync(to,loopsAside(readFileSync(from,'utf8')));
+    else copyFileSync(from,to);
     files.push(r);
   }
 }
@@ -138,11 +140,15 @@ const shared=new Map(), compacted=new Map();let cuts=null;
 // What a closed script that passed the bundle join check may have changed: the constants of the page
 // (web-bundle.mjs, CONSTANTS), and in a long one the names of its locals. Never run the Safari lowering
 // pass here: it can hoist helpers to page scope. Worker source and code inspecting function text stay intact.
+// Functions the game is done with once the world stands are put away (idle-code.mjs, the list: idle-code.json).
+const idle=has('--all-code')||has('--count-runs')?{}:JSON.parse(readFileSync(path.join(ROOT,'tools/idle-code.json'),'utf8')), idleAt=new Map(Object.keys(idle).map((p,i)=>[p,i*1e4])), news=new Set();
+for(const f of readdirSync(path.join(ROOT,'src'),{recursive:true}))if(f.endsWith('.js')&&!f.startsWith('vendor'))newNames(readFileSync(path.join(ROOT,'src',f),'utf8'),news);
 function compact(p, read) {
   if (compacted.has(p)) return compacted.get(p);
   let js=read(p);
   if (js && !STAYS.test(js) && joinable(js)) {
-    const out=plain(transformSync(js,{loader:'js',target:'esnext',define:CONSTANTS,minifyIdentifiers:js.length>10000 && !/\btoString\b/.test(js),minifyWhitespace:true,legalComments:'eof'}).code,p);
+    const was=has('--count-runs')?counted(js,p):has('--all-code')?js:loopsAside(putAway(js,new Set(idle[p]),idleAt.get(p),news));
+    const out=plain(settle(transformSync(was,{loader:'js',target:'esnext',define:CONSTANTS,minifyIdentifiers:js.length>10000 && !/\btoString\b/.test(js),minifyWhitespace:true,legalComments:'eof'}).code),p);
     if (joinable(out)) js=out;
   }
   compacted.set(p,js);
@@ -175,7 +181,7 @@ function joined(game,html){
     html=html.replace('<head>', '<head>\n<link rel="preload" as="script" href="'+manifest[0]+'">');
   }
   const code=game.mode==='city' && !has('--no-compact') ? p=>compact(p,text) : text;
-  const r=bundlePage(html,game.slug,{cuts,code,put,shared});
+  const r=bundlePage(html,game.slug,{cuts,code,put,shared,page:has('--count-runs')?COUNTER:PAGE});
   bundleReport[game.slug]={scripts:r.tags,joined:r.joined,bundles:r.files.length,MB:+(r.files.reduce((n,f)=>n+text(f).length,0)/1e6).toFixed(1)};
   return r.html;
 }
@@ -224,6 +230,7 @@ if(!portal){
   put('index.html',recovery(renderPortal(GAMES,thumbFor)));
   put('action-gallery.html',readFileSync(path.join(source,'action-gallery.html')));
 }
+if(has('--count-runs'))put('code-runs.json',JSON.stringify(counted.keys));
 put('.nojekyll','');
 
 const entries=files.map(file=>{const b=readFileSync(path.join(output,file));return{file,bytes:b.length,sha256:createHash('sha256').update(b).digest('hex')};});
