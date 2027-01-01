@@ -276,7 +276,7 @@
     dropTargets();
     const depth = new T.DepthTexture(w,h,T.UnsignedIntType);
     const world = T.screenTarget(new T.WebGLRenderTarget(w,h,{depthTexture:depth, samples, stencilBuffer:false}));
-    world.cityOpticsMain = true;
+    world.cityOpticsMain = true;      // (in Safari it is drawn in the screen's own samples, and has none: tools/three/screen.js cbzShare)
     world.texture.name = "city camera color";
     const scale = Math.min(low ? .25 : .38, Math.sqrt((low ? 72000 : 282000)/(w*h)));
     const aw = Math.max(1,Math.ceil(w*scale)), ah = Math.max(1,Math.ceil(h*scale));
@@ -335,7 +335,7 @@
         !T.screenTarget || r.xr?.isPresenting || r.getRenderTarget() || C.game?.mode!=="city") return false;
     const now=performance.now(), q=C.qualityLevel ?? 2;
     if (C.cardUp) {
-      dropTargets();      // (nobody sees through it: twenty megabytes on a phone, at the very moment a world is loaded)
+      dropTargets();      // (nobody sees through it: five megabytes on a phone, at the very moment a world is loaded)
       if (q>0 || (C.qualityAuto && !C.qualityLocked && C.isMobileDevice)) {
         try { warm(r); } catch(err) {
           state.failed=true; release(); console.warn("[city optics] warm",err);

@@ -16,8 +16,10 @@
    minimap, HUD), nor a small one (under 512x512: those are often re-read as sources).
 
    Release only after capturing the pixels for later re-upload.
-   A canvas that is painted on again after that has
-   its size back first (THE PAINTER'S CANVAS, below).
+   A canvas that is painted on again after that, or copied from, has
+   its size and its picture back first (THE PAINTER'S CANVAS, below).
+   A phone does not wait for the upload: a picture nobody has drawn yet
+   is put by the same way (NOT DRAWN YET, below).
    ?cfg_TEX_FREE=0 turns it off.
 ============================================================ */
 (function () {
@@ -40,8 +42,10 @@
   const tracked = [];                 // WeakRef<CanvasTexture>
   const A = { tracked: 0, freed: 0, freedMB: 0, repaintedAfterFree: 0, names: [], lazyPainted: 0, lazyReleased: 0, capped: 0 };
 
+  // how many pixels are really here (one whose picture is put by says the size it will have again)
+  function pixelsIn(c) { const S = c._cbzSleep; return S && S.gone ? 1 : c.width * c.height; }
   function giveBack(c) {
-    if (!c || c.isConnected || !(c.width * c.height > 1)) return;
+    if (!c || c.isConnected || !(pixelsIn(c) > 1)) return;
     const S = c._cbzSleep, P = S && Object.getPrototypeOf(c);
     if (S) Object.setPrototypeOf(c, S.bc);                 // (one that sleeps, below, stays asleep)
     c.width = 1; c.height = 1;
@@ -79,8 +83,9 @@
      is still here, and the brush as he had it. What goes to the card is measured when it
      goes (cbzTexImage below), so his size and the card's need not be the same.
      One that wakes after it has been on the card is a BOARD from then on: it is not put to
-     sleep again. Whoever paints on top of what is there and has not touched it since the
-     card got it finds it blank: he says so beforehand (CBZ.texKeep). */
+     sleep again. Whoever paints on top of what was there finds it there: its pixels come out
+     of the pack (refill), and so they do for whoever copies from it (drawImage, a pattern);
+     it says the size it has for its painter all the while. */
   const BRUSH = ["fillStyle", "strokeStyle", "lineWidth", "lineCap", "lineJoin", "miterLimit", "lineDashOffset", "font", "textAlign", "textBaseline",
     "direction", "globalAlpha", "globalCompositeOperation", "shadowBlur", "shadowColor", "shadowOffsetX", "shadowOffsetY", "imageSmoothingEnabled", "imageSmoothingQuality"];
   function brushOf(x) { const b = {}; for (const k of BRUSH) b[k] = x[k]; return b; }
@@ -101,7 +106,8 @@
         const fn = d.value;
         Object.defineProperty(P, k, { configurable: true, value: function () { wake(this._cbzSleep ? this : this.canvas); return fn.apply(this, arguments); } });
       } else if (methods && d.set) {                      // (width, height: a painter who makes it anew)
-        Object.defineProperty(P, k, { configurable: true, get: d.get, set: function (v) { wake(this); d.set.call(this, v); } });
+        Object.defineProperty(P, k, { configurable: true, get: function () { const S = this._cbzSleep; return S && S.gone ? (k === "width" ? S.w : S.h) : d.get.call(this); },
+          set: function (v) { wake(this, true); d.set.call(this, v); } });
       }
     }
     asleepProtos.set(base, P);
@@ -113,16 +119,45 @@
     x = x || ctx2d(c);
     c._cbzSleep = { w: w, h: h, x: x, brush: brush || (x ? brushOf(x) : null), turn: turn || null, bx: x ? Object.getPrototypeOf(x) : null, bc: Object.getPrototypeOf(c) };
     if (x) { brushTo(x, c._cbzSleep.brush); Object.setPrototypeOf(x, asleepOf(x)); }
-    Object.setPrototypeOf(c, asleepOf(c, ["getContext", "width", "height"]));
+    Object.setPrototypeOf(c, asleepOf(c, ["getContext", "width", "height", "toDataURL", "toBlob"]));
   }
-  function wake(c) {
-    const S = c && c._cbzSleep; if (!S) return;
-    c._cbzSleep = null;
+  // (S.gone: { pixels, w, h }, its picture as it was packed, while the canvas itself is one pixel)
+  function refill(c) {
+    const S = c && c._cbzSleep, G = S && S.gone; if (!G) return;
+    const pc = Object.getPrototypeOf(c), x = S.x, px = x && Object.getPrototypeOf(x);
+    Object.setPrototypeOf(c, S.bc); if (x) Object.setPrototypeOf(x, S.bx);
+    const brush = x ? brushOf(x) : null;                   // (as he has it now: he may have taken another colour since)
+    S.gone = null; S.was = G;                              // (asleep still: until somebody paints, what was packed is what is there)
+    c.width = S.w; c.height = S.h;
+    if (x) {
+      try {
+        const im = new ImageData(G.pixels.array, G.w, G.h);
+        if (G.w === S.w && G.h === S.h) x.putImageData(im, 0, 0);
+        else { const q = document.createElement("canvas"); q.width = G.w; q.height = G.h; q.getContext("2d").putImageData(im, 0, 0); x.drawImage(q, 0, 0, G.w, G.h, 0, 0, S.w, S.h); giveBack(q); }
+        if (CBZ.held) CBZ.held.asItWas(G.pixels);
+      } catch (e) { console.warn("[texfree] refill", e); }
+      brushTo(x, brush);
+      Object.setPrototypeOf(x, px);
+    }
+    Object.setPrototypeOf(c, pc);
+    A.refilled = (A.refilled || 0) + 1;
+    const refs = c._cbzTexRefs || [];
+    for (let i = 0; i < refs.length; i++) { const t = refs[i].deref(); if (t && t._cbzFreed) { t._cbzFreed = false; t._cbzSeen = null; tracked.push(refs[i]); } }
+  }
+  // whoever copies from one that is put by has it whole
+  for (const X of [window.CanvasRenderingContext2D, window.OffscreenCanvasRenderingContext2D]) for (const k of ["drawImage", "createPattern"]) {
+    const fn = X && X.prototype && X.prototype[k]; if (typeof fn !== "function") continue;
+    X.prototype[k] = function (im) { if (im && im._cbzSleep && im._cbzSleep.gone) refill(im); return fn.apply(this, arguments); };
+  }
+  function wake(c, anew) {
+    if (!c || !c._cbzSleep) return;
+    if (!anew) refill(c);                                  // (anew: he sets its size, and that wipes it)
+    const S = c._cbzSleep; c._cbzSleep = null;
     Object.setPrototypeOf(c, S.bc); if (S.x) Object.setPrototypeOf(S.x, S.bx);
-    const x = S.x || c.getContext("2d"), had = c.width > 1 && c.height > 1, brush = x ? brushOf(x) : null;
+    const x = S.x || c.getContext("2d"), had = c.width > 1 && c.height > 1 && !(c.width === S.w && c.height === S.h), brush = x ? brushOf(x) : null;
     let old = null;
     if (had && x) { old = document.createElement("canvas"); old.width = c.width; old.height = c.height; const o = old.getContext("2d"); if (o) o.drawImage(c, 0, 0); else old = null; }
-    c.width = S.w; c.height = S.h;
+    if (c.width !== S.w || c.height !== S.h) { c.width = S.w; c.height = S.h; }
     if (x) {
       if (old) { x.drawImage(old, 0, 0, old.width, old.height, 0, 0, S.w, S.h); giveBack(old); }
       if (brush) brushTo(x, brush);
@@ -132,10 +167,12 @@
     const R = CBZ.renderer, refs = c._cbzTexRefs || [];
     for (let i = 0; i < refs.length; i++) {
       const t = refs[i].deref(); if (!t) continue;
-      const p = R && R.properties ? R.properties.get(t) : null, seen = t._cbzFreed || !!(p && p.__webglTexture);
+      const p = R && R.properties ? R.properties.get(t) : null, seen = t._cbzShown || !!(p && p.__webglTexture);
       if (seen) { c._cbzBoard = true; if (!c._cbzRead) c._cbzRead = "board"; }
-      t._cbzFreed = false;
+      if (t._cbzFreed) tracked.push(refs[i]);
+      t._cbzFreed = false; t._cbzSeen = null;
     }
+    c._cbzWoken = (c._cbzWoken | 0) + 1;
   }
   CBZ.canvasWake = wake;
   /* WHAT THREE UPLOADS (vendor/three.r187.js uploadTexture asks here): the texture's own
@@ -322,7 +359,7 @@
       get: desc.get,
       set: function (v) {
         // (a self-painting picture's .image paints it: not asked)
-        const c = v === true && this.isCanvasTexture && !this._cbzLazy && !this._cbzLive ? this.image : null, sized = c && typeof c.getContext === "function" && c.width * c.height > 1;
+        const c = v === true && this.isCanvasTexture && !this._cbzLazy && !this._cbzLive ? this.image : null, sized = c && typeof c.getContext === "function" && pixelsIn(c) > 1;
         if (v === true && this._cbzFreed && !sized) {
           /* NOBODY PAINTED (whoever paints wakes the canvas, above): a setting of the
              texture changed. The card keeps the picture it has. */
@@ -337,6 +374,9 @@
           if (this._cbzUpW && c._cbzTexRefs) { const d = cardDims(this); if (d && (d[0] !== this._cbzUpW || d[1] !== this._cbzUpH)) { this._cbzUpW = 0; this.dispose(); } }
         }
         desc.set.call(this, v);
+        // (another texture of a canvas whose picture is put by, a clone: it has the same pack)
+        const G = c && c._cbzSleep && c._cbzSleep.gone;
+        if (G) { trackCanvasRef(c, this); drop(this); this._cbzPack = { pixels: G.pixels, w: G.w, h: G.h, v: this.version }; this._cbzFreed = true; this._cbzW = G.w; this._cbzH = G.h; }
       },
     });
   }
@@ -344,20 +384,42 @@
   // Retain one lossless source per painted canvas. Self-painting textures
   // already have a recipe. Reuse the geometry packing worker for the rest.
   function snapshot(c, x, live) {
-    if (!x || !x.getImageData || !CBZ.held || !MOBILE) return false;
-    let pixels;
-    try { pixels = (c._cbzSleep?.bx || x).getImageData.call(x, 0, 0, c.width, c.height).data; }
-    catch (_) { return false; } // a cross-origin canvas has to stay intact
-    const h = { array: pixels, itemSize: 4, version: 0 };
-    if (!CBZ.held.after(h, true)) return false;
+    if (!x || !x.getImageData || !CBZ.held || !MOBILE) return null;
+    let G = c._cbzSleep && c._cbzSleep.was;                // (refilled for a reader and not painted on since: packed already)
+    if (!G) {
+      let pixels;
+      try { pixels = (c._cbzSleep?.bx || x).getImageData.call(x, 0, 0, c.width, c.height).data; }
+      catch (_) { return null; } // a cross-origin canvas has to stay intact
+      G = { pixels: { array: pixels, itemSize: 4, version: 0 }, w: c.width, h: c.height };
+      if (!CBZ.held.after(G.pixels, true)) return null;
+    } else CBZ.held.after(G.pixels, true);
     for (const t of live) {
       drop(t);
-      t._cbzPack = { pixels: h, w: c.width, h: c.height, v: t.version };
+      t._cbzPack = { pixels: G.pixels, w: G.w, h: G.h, v: t.version };
     }
-    return true;
+    return G;
   }
+  const onCard = (R, t) => { const p = R && R.properties ? R.properties.get(t) : null; return !!p && p.__version === t.version; };
+  // nobody has touched it for so long: two seconds for one the card has, UNDRAWN_S for one it has not
+  function rested(t, up, now) {
+    if (t._cbzSeen == null || t._cbzSeenV !== t.version || t._cbzSeenUp !== up) { t._cbzSeen = now; t._cbzSeenV = t.version; t._cbzSeenUp = up; return false; }
+    return now - t._cbzSeen >= (up ? STABLE_S : UNDRAWN_S);
+  }
+  /* NOT DRAWN YET. A sign on a shop four streets off, the flag in a room with its door shut, a face that was copied into
+     the crowd's page: painted as the world is built, and its canvas stood open until somebody drew it. At the White House
+     gate 133 of a phone's 231 canvases were such, 16.4 MB of 23.5 (heap of 1 Jan 2027: no card had ever asked for them).
+     One that has rested UNDRAWN_S in play is packed like one the card has, one every few frames, the largest first and
+     only when the card has nothing in hand; its first upload is made from the pack. One whose painter keeps coming back
+     is left open. */
+  const UNDRAWN_S = 10; let undrawn = [], putN = 0;
+  function putBy(R) {
+    const t = undrawn.pop()[1].deref(), c = t && !t._cbzFreed && !t._cbzKeep && canvasOf(t);
+    if (c && freeCanvasIfReady(c, R, performance.now() / 1000, false, null)) { A.undrawn = (A.undrawn || 0) + 1; A.undrawnMB = (A.undrawnMB || 0) + t._cbzW * t._cbzH * 4 / 1048576; }
+    else if (c && t._cbzPack == null && ++c._cbzTries > 2) c._cbzWoken = 9;      // (it cannot be read, or nothing packs here: not asked for ever)
+  }
+  const canvasOf = (t) => t._cbzCanvas ? t._cbzCanvas() : t.image;      // (a live board's .image makes one)
   function freeCanvasIfReady(c, R, now, forceNow, justUploaded) {
-    if (!c || typeof c.getContext !== "function" || c.isConnected || c._cbzBoard || c.width * c.height <= 1) return false;
+    if (!c || typeof c.getContext !== "function" || c.isConnected || c._cbzBoard || pixelsIn(c) <= 1) return false;
     const refs = c._cbzTexRefs;
     const live = [];
     if (refs && refs.length) {
@@ -378,23 +440,21 @@
       if (rt._cbzKeep) return false;
       if (rt === justUploaded) continue;
       if (rt._cbzFreed) continue;
-      const rp = R && R.properties ? R.properties.get(rt) : null;
-      if (!rp || rp.__version !== rt.version) { rt._cbzSeen = null; return false; }
-      if (!forceNow) {
-        if (rt._cbzSeen == null || rt._cbzSeenV !== rt.version) { rt._cbzSeen = now; rt._cbzSeenV = rt.version; return false; }
-        if (now - rt._cbzSeen < STABLE_S) return false;
-      }
+      const up = onCard(R, rt);
+      if (!up && (forceNow || !PHONE || !(rt.version > 0))) { rt._cbzSeen = null; return false; }
+      if (!forceNow && !rested(rt, up, now)) return false;
     }
 
     const w = c.width, h = c.height, S = c._cbzSleep, x = S ? S.x : ctx2d(c), turn = S ? S.turn : x && x.getTransform ? x.getTransform() : null, brush = x ? brushOf(x) : null;
-    if (!snapshot(c, x, live)) return false;
+    const G = snapshot(c, x, live); if (!G) { c._cbzTries = c._cbzTries | 0; return false; }
     const mb = w * h * 4 / 1048576, ow = S ? S.w : w, oh = S ? S.h : h;
     if (S) { c._cbzSleep = null; Object.setPrototypeOf(c, S.bc); if (S.x) Object.setPrototypeOf(S.x, S.bx); }
     c.width = 1; c.height = 1;
     sleep(c, ow, oh, x, brush, turn);
+    c._cbzSleep.gone = G;
     for (let i = 0; i < live.length; i++) {
       const rt = live[i];
-      rt._cbzW = w; rt._cbzH = h;
+      rt._cbzW = G.w; rt._cbzH = G.h;
       rt._cbzFreed = true;
     }
     A.freed++; A.freedMB += mb;
@@ -407,24 +467,27 @@
   function sweep(forceNow) {
     if (CFG.TEX_FREE === false) return;
     const R = CBZ.renderer; if (!R || !R.properties) return;
-    const now = performance.now() / 1000;
-    let w = 0;
+    const now = performance.now() / 1000, playing = PHONE && !CBZ.cardUp && CBZ.game && CBZ.game.state === "playing";
+    let w = 0; undrawn = [];
     for (let i = 0; i < tracked.length; i++) {
       const t = tracked[i].deref();
       if (!t || t._cbzFreed || t._cbzKeep) continue;   // gone, done, or live: drop the ref
       tracked[w++] = tracked[i];
-      const c = t.image;
-      if (!c || typeof c.getContext !== "function" || c.width * c.height <= 1) continue;
-      if (!t._cbzFreeSmall && !(c.width * c.height >= MIN_PX)) continue;
+      const c = canvasOf(t), n = c && typeof c.getContext === "function" ? pixelsIn(c) : 0;
+      if (n <= 1) continue;
+      if (!t._cbzFreeSmall && !(n >= MIN_PX)) continue;
       if (c.isConnected) continue;                  // on the page (HUD, minimap)
-      const p = R.properties.get(t);
-      if (!p || p.__version !== t.version) { t._cbzSeen = null; continue; }   // not uploaded, or stale
-      if (t._cbzSeen == null || t._cbzSeenV !== t.version) { t._cbzSeen = now; t._cbzSeenV = t.version; if (!forceNow) continue; }
-      if (!forceNow && now - t._cbzSeen < STABLE_S) continue;
+      const up = onCard(R, t);
+      if (!up) {                                    // not uploaded, or stale
+        if (!playing || !(t.version > 0) || c._cbzBoard || c._cbzWoken > 2) t._cbzSeen = null;
+        else if (rested(t, false, now)) undrawn.push([n, tracked[i]]);
+        continue;
+      }
+      if (t._cbzCanvas || !rested(t, true, now) && !forceNow) continue;      // (a live board that is shown is painted again any moment)
       // shared canvases: free once every live referencing texture has uploaded
       freeCanvasIfReady(c, R, now, !!forceNow, null);
     }
-    tracked.length = w;
+    tracked.length = w; undrawn.sort((a, b) => a[0] - b[0]);
   }
   CBZ.texFreeSweepNow = function () { sweep(true); return { freed: A.freed, freedMB: +A.freedMB.toFixed(1) }; };
 
@@ -598,6 +661,7 @@
   function whereAt(f) { let q = WAY[0]; for (let i = 0; i < WAY.length; i++) if (WAY[i][0] <= f) q = WAY[i]; return q; }      // (WAY: the eye every ten pictures of the last five seconds)
   const SH = { out: 0, outMB: 0, returned: 0, returnedMB: 0, back: 0, packed: 0, packMB: 0, tooRich: 0 };
   self.__cbzTexIn = function (t) {
+    t._cbzShown = true;
     if (t._cbzShelvedMB) { SH.returned++; SH.returnedMB += t._cbzShelvedMB; t._cbzShelvedMB = 0; }
     if (okWR && !t.isRenderTargetTexture && !t._cbzShelf) { t._cbzShelf = true; shelf.add(new WeakRef(t)); } const im = PHONE && t.source && t.source.data; if (im && im._cbzRest) { im._cbzRest = false; im._cbzUp = 0; } };
   /* A PHOTOGRAPH THE CARD HAS IS NOT KEPT OPEN HERE TOO. The browser decodes a picture to send it up and keeps it decoded
@@ -723,7 +787,7 @@
     gl.deleteBuffer(Q.buf);
   }
   /* WHAT LIES THERE LIES SMALL. A phone's card reads pictures of a quarter the size as they are (ASTC). One that has been on the card
-     for four seconds as it is now, and can be seen through nowhere, is read off it with all its smaller ones, made small by another
+     for four seconds as it is now, one that can be seen through as well, is read off it with all its smaller ones, made small by another
      thread (src/workers/astc.js, which sends back nothing that would be seen to differ) and put in its own place. One that is painted
      again goes up as it always did; the second time that happens it is left alone. */
   const ROOT = (function () { const s = document.currentScript && document.currentScript.src || ""; const i = s.lastIndexOf("src/core/"); return i > 0 ? s.slice(0, i) : ""; })();
@@ -851,6 +915,7 @@
     if (playSeconds - lastLook >= 2) look(R); else if ((asking || wait.length) && (turnN & 1)) put(R, gl);
     else if (small) stepSmall(R, gl);
     else if (big.length) { const t = big.pop()[1].deref(), p = t && usedOf(R, t); if (p && mayBeSmall(R, t, p, playSeconds)) askSmall(R, gl, t, p); }
+    if (undrawn.length && ++putN >= 8 && (!CBZ.cardFree || CBZ.cardFree() || putN > 60)) { putN = 0; putBy(R); }
   });
   CBZ.cardShelf = { counters: SH, stats: function () { return Object.assign({}, SH, { waiting: wait.length + (asking ? 1 : 0) }); }, look: function () { look(CBZ.renderer); }, warned: function () { short = true; lastLook = -9; }, pack: pack, unpackTo: unpackTo };
   /* CBZ.liveCanvas(w, h): A LIVE BOARD (a tally, a roster, a video wall) whose
@@ -870,9 +935,14 @@
      change, and when it is drawn it shows the facts of that moment. */
   CBZ.liveCanvas = function (w, h) {
     let cv = null, cc = null, painter = null, inPaint = false, dirty = false, painted = false;
-    const make = function () { if (!cv) { cv = document.createElement("canvas"); cv.width = w; cv.height = h; painted = false; } return cv; };
-    const tex = new Orig(undefined);        // not Watched: a live board is never swept
+    const tex = new Orig(undefined);        // not Watched: one that is shown is never swept
+    const make = function () {
+      if (!cv) { cv = document.createElement("canvas"); cv.width = w; cv.height = h; painted = false; if (PHONE && !painter && okWR) { trackCanvasRef(cv, tex); tracked.push(new WeakRef(tex)); } }
+      return cv;
+    };
     tex._cbzLive = true;
+    // (one painted by hand, not through paintWith, and not drawn yet is put by like any other)
+    tex._cbzCanvas = function () { return painter ? null : cv; };
     tex._cbzRelease = function () { if (cv) giveBack(cv); cv = null; cc = null; painted = false; };
     Object.defineProperty(tex, "image", {
       configurable: true, enumerable: true,
@@ -888,6 +958,7 @@
           // after the upload the canvas goes; the painter stays for the next one
           if (CFG.TEX_FREE !== false) tex._cbzDropAfter = true;
         }
+        if (cv && !(tex._cbzPack && tex._cbzPack.v === tex.version)) refill(cv);      // (put by, and its version has moved on)
         return make();
       },
       set: function (v) { if (v && typeof v.getContext === "function") { cv = v; cc = null; } },
@@ -1112,5 +1183,5 @@
     return { track: track, wear: wear, audit: audit, sweep: sweepLooks };
   })();
 
-  CBZ.texFreeAudit = function () { sweep(); return { tracked: tracked.length, created: A.tracked, freed: A.freed, freedMB: +A.freedMB.toFixed(1), lazyPainted: A.lazyPainted, lazyReleased: A.lazyReleased, looked: A.looked || 0, paintedWaiting: painted.size, repaintedAfterFree: A.repaintedAfterFree, sample: A.names.slice() }; };
+  CBZ.texFreeAudit = function () { sweep(); return { tracked: tracked.length, created: A.tracked, freed: A.freed, freedMB: +A.freedMB.toFixed(1), lazyPainted: A.lazyPainted, lazyReleased: A.lazyReleased, looked: A.looked || 0, undrawn: A.undrawn || 0, undrawnMB: +(A.undrawnMB || 0).toFixed(1), refilled: A.refilled || 0, paintedWaiting: painted.size, repaintedAfterFree: A.repaintedAfterFree, sample: A.names.slice() }; };
 })();
