@@ -1102,18 +1102,22 @@
   // ---- where you wake up, and which way you face ----
   // The NEAREST hospital to where you fell (the old code took the first one in
   // the lot list, wherever it was), a couple of metres OUT of its door rather
-  // than inside the door frame, facing the street.
+  // than inside the door frame, facing the street. One that fell, or stands
+  // where a warhead came down, takes nobody in: the next one that can does
+  // (he woke up in the middle of what killed the town, and it went on killing him).
+  const hot = function (x, z) { return !!(CBZ.radiationAt && CBZ.radiationAt(x, z)); };
   function nearestHospital(x, z) {
     const A = CBZ.city && CBZ.city.arena;
     if (!A || !A.lots) return null;
-    let best = null, bd = Infinity;
+    let best = null, bd = Infinity, any = null, ad = Infinity;
     for (let i = 0; i < A.lots.length; i++) {
       const l = A.lots[i];
       if (!l || l.kind !== "hospital" || !l.building || !l.building.door) continue;
       const d = l.building.door, dd = (d.x - x) * (d.x - x) + (d.z - z) * (d.z - z);
-      if (dd < bd) { bd = dd; best = l; }
+      if (dd < ad) { ad = dd; any = l; }
+      if (dd < bd && !l.demolished && !hot(d.x, d.z)) { bd = dd; best = l; }
     }
-    return best;
+    return best || any;
   }
   // unit vector from the lot's centre out through its door (door normals in
   // this codebase point both ways depending on the builder, so derive it)
@@ -1157,7 +1161,7 @@
     const A = CBZ.city.arena;
     let spot = A.spawn, atHome = false, out = null;
     const fx = P.pos.x, fz = P.pos.z;
-    if (g.citySpawnPoint) { spot = g.citySpawnPoint; atHome = true; }
+    if (g.citySpawnPoint && !hot(g.citySpawnPoint.x, g.citySpawnPoint.z)) { spot = g.citySpawnPoint; atHome = true; }
     else {
       const h = nearestHospital(fx, fz);
       if (h) {

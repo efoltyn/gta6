@@ -305,15 +305,20 @@
   }
   /* A HOUSE THAT FELL IS NOT THERE FROM AFAR EITHER, the rest of its street is. (One hole in one house took the far form of the
      whole street away.) What of the picture stands over its lot goes; its heap (city/demolition.js) is seen from anywhere. */
-  const FELL=new Map();      // lot -> [its middle, the triangles that went: where, what]
+  const FELL=new Map(),NEW=[];      // place -> [its middle, the triangles that went: where, what]; those that fell since it last looked
   function fall(){
     const S=C.structure,L=S&&S.allLots?S.allLots():[],D=C.cityDemolition;if(!W)return;
+    const at=W.m.geometry.attributes.position,P=at.array;if(!P)return;
     // (built again: what went of the picture is put back, also while its town is away)
-    for(const [id,q] of FELL)if(D&&D.ruined&&!D.ruined(q[0])){const at=W.m.geometry.attributes.position,P=at.array;if(P)for(let i=0;i<q[1].length;i++)P.set(q[2].subarray(i*9,i*9+9),q[1][i]);if(q[1].length)at.needsUpdate=true;FELL.delete(id);}
-    for(const l of L){const b=l&&l.building;if(!l||!l.demolished||!b||!(b.w>0)||D&&D.ruined&&!D.ruined(l))continue;const id=Math.round(l.cx)+","+Math.round(l.cz);if(FELL.has(id))continue;
-      const at=W.m.geometry.attributes.position,P=at.array;if(!P)continue;const went=[],kept=[],hw=b.w/2+1.2,hd=b.d/2+1.2;
-      for(let i=0;i<P.length;i+=9){const x=(P[i]+P[i+3]+P[i+6])/3-b.ox,z=(P[i+2]+P[i+5]+P[i+8])/3-b.oz;if(x>-hw&&x<hw&&z>-hd&&z<hd){went.push(i);for(let j=0;j<9;j++)kept.push(P[i+j]);for(let j=3;j<9;j++)P[i+j]=P[i+j%3];}}
-      FELL.set(id,[{cx:l.cx,cz:l.cz},went,Float32Array.from(kept)]);if(went.length)at.needsUpdate=true;}
+    FELL.forEach((q,id)=>{if(!D||!D.ruined||D.ruined(q[0]))return;const w=q[1],k=q[2];for(let i=0;i<w.length;i++)for(let j=0;j<9;j++)P[w[i]+j]=k[i*9+j];if(w.length)at.needsUpdate=true;FELL.delete(id);});
+    // (a house that fell before it was raised has its plan's box: city/structural.js boxOf. A whole town at once: forty-eight a look, all of them in one walk over the picture)
+    NEW.length=0;let x0=1/0,x1=-1/0,z0=1/0,z1=-1/0;
+    for(let i=0;i<L.length&&NEW.length<48;i++){const l=L[i];if(!l||!l.demolished||FELL.has(Math.round(l.cx)*1048576+Math.round(l.cz)))continue;const b=S.boxOf?S.boxOf(l):l.building;if(!b||!(b.w>0)||D&&D.ruined&&!D.ruined(l))continue;
+      const q={x:b.ox,z:b.oz,hw:b.w/2+1.2,hd:b.d/2+1.2,went:[]};NEW.push(q);x0=Math.min(x0,q.x-q.hw);x1=Math.max(x1,q.x+q.hw);z0=Math.min(z0,q.z-q.hd);z1=Math.max(z1,q.z+q.hd);FELL.set(Math.round(l.cx)*1048576+Math.round(l.cz),[{cx:l.cx,cz:l.cz},q,null]);}
+    if(!NEW.length)return;
+    for(let i=0;i<P.length;i+=9){const x=(P[i]+P[i+3]+P[i+6])/3,z=(P[i+2]+P[i+5]+P[i+8])/3;if(!(x>x0&&x<x1&&z>z0&&z<z1))continue;for(let k=0;k<NEW.length;k++){const q=NEW[k];if(Math.abs(x-q.x)<q.hw&&Math.abs(z-q.z)<q.hd){q.went.push(i);break;}}}
+    FELL.forEach(r=>{const q=r[1];if(r[2])return;const w=r[1]=Int32Array.from(q.went),k=r[2]=new Float32Array(w.length*9);for(let i=0;i<w.length;i++){for(let j=0;j<9;j++)k[i*9+j]=P[w[i]+j];for(let j=3;j<9;j++)P[w[i]+j]=P[w[i]+j%3];}if(w.length)at.needsUpdate=true;});
+    NEW.length=0;
   }
   function things(root,dt){
     const w=thingMesh(root);if(!w)return;let dirty=false;const look=(w.t-=dt)<=0;if(look){w.t=.25;fall();}

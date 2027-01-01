@@ -1248,7 +1248,7 @@
     let v = _fpMats.get(m);
     if (!v) {
       v = m.clone();
-      v.onBeforeCompile = m.onBeforeCompile; v.customProgramCacheKey = m.customProgramCacheKey;
+      if (m.defines) v.defines = Object.assign({}, m.defines); v.onBeforeCompile = m.onBeforeCompile; v.customProgramCacheKey = m.customProgramCacheKey;
       v.transparent = true; v.opacity = 1; v.depthWrite = true; v.depthTest = true;
       v._shared = true;
       _allMats.push(v);

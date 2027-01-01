@@ -1052,6 +1052,7 @@
     try { mat.userData = {}; twin = mat.clone(); } catch (e) { twin = null; } finally { mat.userData = ud; }
     if (!twin) { coatMat(mat); return; }
     twin.userData = Object.assign({}, ud);
+    if (mat.defines) twin.defines = Object.assign({}, mat.defines);      // (three's clone leaves them behind, and the hook below counts on them)
     twin.onBeforeCompile = mat.onBeforeCompile; twin.customProgramCacheKey = mat.customProgramCacheKey;
     if (!coatMat(twin, true)) { twin.dispose(); return; }
     const mesh = new THREE.Mesh(o.geometry, twin);

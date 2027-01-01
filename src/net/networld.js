@@ -1065,7 +1065,8 @@
     const end = Math.min(lots.length, lotCursor + 512);
     while (lotCursor < end && budget && waitingLots.size) {
       const lot = lots[lotCursor++], b = lot?.building;
-      if (!b?.group || b.group.userData?._cbzFreed) continue;
+      // (a house that is still a record falls as one; one going up waits until it stands: city/structural.js boxOf)
+      if (!b || !(S.hasShell(lot) || lot.job) || S.raising(lot)) continue;
       const key = Math.round(lot.cx) + "," + Math.round(lot.cz), row = waitingLots.get(key);
       if (!row) continue;
       budget--;

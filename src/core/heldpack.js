@@ -353,15 +353,18 @@
     if (h._cbzNoPack || h._cbzFresh || (h._cbzPkIndex && !h._cbzHeld)) return;
     if (!h._cbzGO && !h._cbzHeld) {
       const a = bare(h, key);
-      if (a && a.byteLength >= MIN) hang(h, key);
-      return;
+      if (!a || a.byteLength < MIN || !hang(h, key)) return;
+      // (out of sight, and made long enough ago that no builder is still at it: this look is the one, as it is for what lies on a
+      // shelf (others, below). To be met a second time first was a whole turn of the walk more with a street's arrays open)
+      if (!unseen || !(h._cbzBorn > 0) || young(h)) return;
+      h._cbzSeen = tick() - REST;
     }
     const a = h._cbzArr; if (!a || a.byteLength < MIN) return;
     if (h._cbzHv !== h.version) { h._cbzHv = h.version; h._cbzSeen = tick(); return; }           // (written since: it is somebody's work)
-    if (!unseen && !h._cbzOn && !h._cbzUploaded && !h._cbzPkIndex && tick() - (h._cbzSeen || 0) < 240) return;      // (in view and not drawn yet: its turn is next. One that has waited eight seconds for it stands behind something)
+    if (!unseen && !h._cbzOn && !h._cbzUploaded && !h._cbzPkIndex && rested(h._cbzSeen || 0) < 240) return;      // (in view and not drawn yet: its turn is next. One that has waited eight seconds for it stands behind something)
     // (whoever has been opened before is left open longer each time: with memory near its limit an array rests two seconds
     // only, and one a ray asks every three was opened and packed again all day)
-    if (tick() - (h._cbzSeen || 0) < (unseen ? rest : rest * 2) << (M.tight > 1 ? 0 : Math.min(4, h._cbzN | 0))) return;
+    if (rested(h._cbzSeen || 0) < (unseen ? rest : rest * 2) << (M.tight > 1 ? 0 : Math.min(4, h._cbzN | 0))) return;
     if (h._cbzAsk) return;
     h._cbzAsk = true; queue.push(h, st);
   }
@@ -389,9 +392,17 @@
      within sixteen; on 24 Dec 350 at the start and some 450 after 1,500 frames of walking. The page of single files holds
      114 MB of script text, the released one 27, and is so much smaller. What is on the card is exact, buffer by buffer. Near the limit (core/citystream.js asks) the farthest
      districts are let go first. */
-  const M = CBZ.memory = { mb: 0, arrays: 0, card: 0, things: 0, parked: 0, limit: 0, tight: 0, at: 0, base: 350, packed: 0, packedTo: 0 };          // (packed: what the packed ones would take open, and what they take)
+  const M = CBZ.memory = { mb: 0, arrays: 0, card: 0, things: 0, parked: 0, limit: 0, hard: 1e9, tight: 0, at: 0, base: 350, packed: 0, packedTo: 0 };          // (packed: what the packed ones would take open, and what they take)
   const THING = 1150;                  // bytes a scene object takes with its record (three's own object, weighed), before its arrays
   let turn = 0, sum = null, played = 0;                      // (played: frames of play so far)
+  /* A TURN TAKES SECONDS, NOT FRAMES. What may be packed, what may leave the card and the number itself all wait for the walk to come
+     round, once or twice. It went 128 to 400 things a frame, by the clock: in a dense town (52,000 of them) at 25 frames a second a
+     turn is five to sixteen seconds, and longer the slower the phone, so the one with the least time and the most to hold
+     was the last to let go (1 Jan 2027: thirty seconds over the limit by this count, and the page was closed). So a frame's
+     share is what it takes to be round in ROUND seconds, by the turn before, and the shorter memory is, the sooner. */
+  const ROUND = [10, 5, 2.5];
+  let gap = 1 / 60, walked = 0, wasWalked = 0, relievedAt = -1e9;      // (gap: seconds since the frame before; walked: things met in this turn)
+  const share = (all, least) => Math.max(least, Math.min(4000, Math.ceil(all * gap / ROUND[M.tight])));
   const FRAME_B = function () { const c = CBZ.renderer && CBZ.renderer.domElement; return c ? c.width * c.height * 36 : 0; };      // (the picture itself: colour and depth, four times over, and once to show)
   function count(h, live) {            // an array, once a turn
     // A parked mesh can share an attribute with a live one. Record every
@@ -447,9 +458,11 @@
     }
     putAt = 0; return true;
   }
-  // (a turn of the walk takes ten seconds: what is on the card is known all the while, and the sum is made again every second)
+  // (a turn of the walk takes ROUND seconds: what is on the card is known all the while, and the sum is made again every second)
   const TEXT = document.scripts && document.scripts.length > 300 ? 0 : -87;
   function weigh() {
+    // (a turn that has already met more than the whole of the last one: the number does not wait for its end to rise)
+    if (sum) { M.arrays = Math.max(M.arrays, (sum.js + Math.max(bornB, bornSum)) / 1048576); M.things = Math.max(M.things, sum.n); }
     M.base = 350 + TEXT + 120 * (1 - Math.exp(-played / 900)); M.card = (cardB + FRAME_B()) / 1048576 + (M.pictures || 0);
     M.mb = M.base + M.arrays + M.card + M.things * THING / 1048576; M.at = tick();
     if (CBZ.memoryWatch) try { CBZ.memoryWatch(M); } catch (e) {}
@@ -457,10 +470,10 @@
   function newTurn() {
     if (sum) {
       const px = CBZ.renderer && CBZ.renderer.info ? CBZ.renderer.info.memory.textures : 0;
-      M.arrays = (sum.js + (bornB || bornSum)) / 1048576; M.pictures = px * 0.3; M.things = sum.n; M.parked = sum.away; M.packed = sum.raw / 1048576; M.packedTo = sum.z / 1048576;
+      M.arrays = (sum.js + Math.max(bornB, bornSum)) / 1048576; M.pictures = px * 0.3; M.things = sum.n; M.parked = sum.away; M.packed = sum.raw / 1048576; M.packedTo = sum.z / 1048576;
       M.known = true; weigh();
     }
-    turn++; sum = { js: 0, n: 0, away: 0, raw: 0, z: 0 };
+    wasWalked = walked; walked = 0; turn++; sum = { js: 0, n: 0, away: 0, raw: 0, z: 0 };
     if (CBZ.scene) stack.push(CBZ.scene, false);
     const J = CBZ.streamJobs;
     if (J) for (const j of J) if (j.state === "parked" && j.objs) for (const it of j.objs) if (it.o && !it.o.parent) stack.push(it.o, 2);
@@ -482,13 +495,13 @@
      when anything was being built, and something is always being built: driven through a town (30 Dec 2026) it had not
      been round once after 1,200 frames. CBZ.memory said nought all that while, nothing was let go for memory, nothing
      was packed, and the page had passed eight hundred megabytes when it first said a number. So a frame's share is a
-     COUNT, whatever the clock says: least things of it, some thirty thousand in ten seconds of play. */
+     COUNT, whatever the clock says: least things of it, enough to be round in time (ROUND, above). */
   function walk(until, least) {
-    let n = 0;
-    while (n < 400) {
+    let n = 0; const most = Math.max(400, least);
+    while (n < most) {
       if (!stack.length) { newTurn(); if (!stack.length) return; if (n) return; }
       // (a body's own parts stand on a layer no lens looks at: entities/pedinstance.js draws them from its own pages)
-      const unseen0 = stack.pop(), o = stack.pop(), unseen = unseen0 || o.visible === false, dark = unseen || !(o.layers.mask & 1); n++; sum.n++; if (unseen0 === 2) sum.away++;
+      const unseen0 = stack.pop(), o = stack.pop(), unseen = unseen0 || o.visible === false, dark = unseen || !(o.layers.mask & 1); n++; walked++; sum.n++; if (unseen0 === 2) sum.away++;
       // (a hidden box of a house: its numbers are enough, core/piece.js)
       const slim = o.isPiece === true && unseen && CBZ.thinPiece(o); if (slim) sum.n -= 0.8;
       const rest = unseen0 === 2 || M.tight ? 60 : REST;          // (a parked district is nobody's to read)
@@ -714,13 +727,21 @@
   // history of active play so a five-second wait at 10 fps still lasts
   // five seconds. Only the first 900 frames need an earlier eligibility
   // check. The original policy handles older entries and single copies.
-  const playAt = new Float64Array(1024);
+  const PAST = 4095, playAt = new Float64Array(PAST + 1);
   let playMS = 0, lastPlay = -1;
+  /* HOW LONG AGO A FRAME WAS, in sixtieths of a second. The waits below were counted in frames by somebody who had sixty a second:
+     "fifteen seconds" were thirty-six on a phone that drew 25, and what nobody saw stayed on its card all that while. Never
+     fewer than the frames there were (behind the card the clock of play stands still). */
+  function rested(at) {
+    const n = tick() - at; if (!(n > 0) || n >= PAST || at < 0) return n;
+    return Math.max(n, (playMS - playAt[at & PAST]) * 0.06);
+  }
   function stamp(active) {
     const ms = performance.now();
-    if (active && lastPlay >= 0 && ms >= lastPlay && ms - lastPlay < 1000) playMS += ms - lastPlay;
+    gap = 1 / 60;
+    if (active && lastPlay >= 0 && ms >= lastPlay && ms - lastPlay < 1000) { playMS += ms - lastPlay; gap = Math.min(0.25, (ms - lastPlay) / 1000); }
     lastPlay = active ? ms : -1;
-    playAt[CARD.t & 1023] = playMS;
+    playAt[CARD.t & PAST] = playMS;
   }
   /* WHAT LOST ITS CORNERS, by name: { "position of batch-inert < downtown-quayside": times it was
      left out of a picture }. Said once on the console. The picture is drawn all the same
@@ -820,10 +841,10 @@
       if (!g._cbzBack && !(tick() - g._cbzBackAt < 1800) && CBZ.batchQueueEvict && !here(a) && g.attributes.position && g.attributes.position._cbzUploaded) { g._cbzBack = true; CBZ.batchQueueEvict(g, function () { const n = a._cbzOn; return !!n && tick() - n.at > 600; }, function () { g._cbzBack = false; if (d.a && CBZ.geoReuploadable(g)) { K.forget(g); flags(g); } }, function () { g._cbzBack = false; g._cbzBackAt = tick(); }); }      // (it did not come back, or somebody looked at it: again in half a minute)
       return false;
     }
-    const now = tick(), delay = twice ? duplicateAge : 300;
+    const delay = twice ? duplicateAge : 300;
     const index = g.index && g.index._cbzOn;
-    if (index && now - index.at < delay) return false;
-    for (const k in g.attributes) { const n = g.attributes[k]._cbzOn; if (n && now - n.at < delay) return false; }      // (corners it shares with one that is drawn)
+    if (index && rested(index.at) < delay) return false;
+    for (const k in g.attributes) { const n = g.attributes[k]._cbzOn; if (n && rested(n.at) < delay) return false; }      // (corners it shares with one that is drawn)
     return retire(g, K, twice);
   }
   function retire(g, K, twice) {
@@ -839,7 +860,7 @@
   function coldAttribute(a, g, cutoff) {
     if (!plain(a) || a.isInstancedBufferAttribute || a._cbzSheet || a._cbzPack || a._cbzPkIndex) return false;
     const d = a._cbzOn;
-    if (d && (d.o || d.g !== g || d.liveTurn >= turn - 1 || playAt[d.at & 1023] > cutoff)) return false;
+    if (d && (d.o || d.g !== g || d.liveTurn >= turn - 1 || playAt[d.at & PAST] > cutoff)) return false;
     if (a._cbzGO || a._cbzHeld) return !!(a._cbzArr?.byteLength || a._cbzZ?.n);
     return !!CBZ.rawArray(a)?.byteLength;
   }
@@ -848,7 +869,7 @@
     if (d.liveTurn >= turn - 1 || d.o || !g || !d.k?.forget || g._cbzBack) return false;
     const parked = g._cbzMet >= turn - 1;
     const cutoff = playMS - (parked ? (M.tight ? 7000 : 15000) : (M.tight ? 5000 : 10000));
-    if (playAt[d.at & 1023] > cutoff || !g.attributes?.position) return false;
+    if (playAt[d.at & PAST] > cutoff || !g.attributes?.position) return false;
     let own = g.index === d.a;
     if (g.index && !coldAttribute(g.index, g, cutoff)) return false;
     for (const k in g.attributes) {
@@ -866,14 +887,15 @@
     // At 15 FPS the old late-frame path checked 160 buffers per 12
     // frames. One pass over 9,000 buffers could take 45 seconds.
     const now = tick(), delay = M.tight ? 90 : 300;
-    const max = underLoad ? 3 : 6;
-    for (let n = Math.min(list.length, underLoad ? 128 : 160), off = 0; n > 0 && off < max && list.length; n--) {
+    const max = underLoad ? 3 : M.tight > 1 ? 16 : 6;
+    for (let n = Math.min(list.length, underLoad ? 128 : Math.max(160, M.tight ? Math.ceil(list.length * gap) : 0)), off = 0; n > 0 && off < max && list.length; n--) {
       if (at >= list.length) at = 0;
       const d = list[at];
       if (!d.a) { list[at] = list[list.length - 1]; list.pop(); continue; }
       at++;
       const idle = now - d.at;
-      if ((idle > delay && leave(d, idle, delay)) ||
+      const long = rested(d.at);
+      if ((long > delay && leave(d, long, delay)) ||
           (lastPlay >= 0 && idle > 0 && idle < 900 && coldCopy(d))) off++;
     }
   }
@@ -977,7 +999,9 @@
       const q = aside(o, g); let d = Math.abs(q);
       // (nobody will send it yet: it lies packed till then. Every street that was hung in waited here with its arrays open)
       if (d > 400 && (i + turn8) % 8 === 0) lookGeo(g, true, 120);
-      if (q < 0) { if (g._cbzNew !== true || d > 400) continue; d += 1000; }      // (new ones all round him, when those are done)
+      // (new ones all round him, when those are done. Not where memory is short: a town set up round a man who stands still went to the
+      // card whole, two thirds of it behind him, and what is near and behind him is the last to leave. As he turns it is in line)
+      if (q < 0) { if (g._cbzNew !== true || d > 400 || M.tight > 1) continue; d += 1000; }
       let up = true; for (let p = o; p; p = p.parent) if (!p.visible && !p._cbzScopeHidden && !(p._cbzFarcullHid && d < 150)) { up = false; break; }
       // (sent once and never drawn, a house stands before it: it left again, and is not sent every ten seconds)
       if (up && !(d > 60 && g._cbzNew !== true && g._cbzSent && tick() - g._cbzSent < 1800)) { g._cbzNear = d; next.push(g); }
@@ -1025,8 +1049,11 @@
     // (a piece of 32 KB is the least it can do, half a millisecond or more whatever time it is given: in a hard moment it
     // takes one step in three for all it has to do, unless half of what may wait is waiting; one in two when memory is short)
     // (behind the card there is time: the first round is done before he sees anything, and the number is known from the start)
-    if (play) walk(performance.now() + (CBZ.cardUp ? 6 : late ? 0.15 : 0.5), CBZ.cardUp ? 400 : 128);
-    if (play) others(CBZ.cardUp ? 400 : 200);      // (thirty thousand of them: round in five seconds)
+    if (play) walk(performance.now() + (CBZ.cardUp ? 6 : late ? 0.15 : 0.5), share(Math.max(walked, wasWalked), CBZ.cardUp ? 400 : 128));
+    if (play) others(share(born.length, CBZ.cardUp ? 400 : 200));      // (some thirty thousand of them)
+    /* WELL OVER THE LIMIT, NOBODY WAITS FOR THE PHONE TO SAY SO (relief, above). It says it late or not at all. One long frame;
+       again after ten seconds if it is still so. */
+    if (play && !CBZ.cardUp && M.tight > 1 && M.mb > M.hard + 40 && playMS - relievedAt > 10000) { relievedAt = playMS; S.overdue = (S.overdue || 0) + 1; relief(); }
     if (play && (M.tight || !late || !(waited % 12))) sweep(late);
     if (late && play && (helped || freshB < BACKLOG / 2) && (++waited % (M.tight ? 2 : 3))) return;
     if (!helped) work(t0 + (CBZ.cardUp ? 8 : late ? (M.tight ? 1 : 0.2) : M.tight ? 2.5 : fresh.length ? 1.6 : 1));

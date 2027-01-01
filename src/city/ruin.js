@@ -46,82 +46,144 @@
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.name = "ruin wall"; return t;
   }
   function mats() {
-    return MATS || (MATS = [new THREE.MeshLambertMaterial({ map: heapPic(), vertexColors: true, name: "ruin-rubble" }), new THREE.MeshLambertMaterial({ map: wallPic(), vertexColors: true, name: "ruin-parts" })]);
+    return MATS || (MATS = [new THREE.MeshLambertMaterial({ map: heapPic(), vertexColors: true, name: "ruin-rubble" }), new THREE.MeshLambertMaterial({ map: wallPic(), vertexColors: true, name: "ruin-parts" })], MATS.forEach(function (m) { m.color.setScalar(BRIGHT); }), MATS);
   }
   CBZ.ruinMats = mats;
-  function sink() {
-    const P = [], N = [], U = [], K = [];
-    const tri = function (a, b, c, n, ua, ub, uc, k) {
-      if (!n) { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2], X = uy * vz - uz * vy, Y = uz * vx - ux * vz, Z = ux * vy - uy * vx, l = Math.hypot(X, Y, Z) || 1; n = [X / l, Y / l, Z / l]; }
-      P.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); for (let i = 0; i < 3; i++) { N.push(n[0], n[1], n[2]); K.push(k[0], k[1], k[2]); } U.push(ua[0], ua[1], ub[0], ub[1], uc[0], uc[1]);
-    };
-    const quad = function (a, b, c, d, u0, v0, u1, v1, k) { tri(a, b, c, null, [u0, v0], [u1, v0], [u1, v1], k); tri(a, c, d, null, [u0, v0], [u1, v1], [u0, v1], k); };
-    return { P: P, N: N, U: U, K: K, tri: tri, quad: quad, geo: function () { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setAttribute("color", new THREE.Float32BufferAttribute(K, 3)); g.computeBoundingSphere(); return g; } };
-  }
-  // a prism of any outline, turned and set down: a slab, a joist, a bar
+  /* ONE BENCH, FLAT. A ruin was put together out of little lists, one to a corner, a colour, a pair of numbers: seventy
+     thousand of them a ruin and six milliseconds of a fast machine, several in one frame when a street comes down, and the
+     collector's heap grew by that much and stayed so. Everything is numbers in the same few arrays now, made once; the
+     finished piece takes a copy of its own length (a corner is 27 bytes: it was 44), and a ruin nobody has in the picture
+     is made in steps.
+     (a colour is kept as a share of BRIGHT, which the materials give back: the dust of a white house is over one) */
+  const BRIGHT = 1.25;
+  function Sink() { this.n = 0; this.P = new Float32Array(0); this.N = new Int8Array(0); this.U = new Float32Array(0); this.K = new Uint8Array(0); }
+  Sink.prototype.room = function (more) {
+    const need = this.n + more; if (need * 3 <= this.P.length) return; const c = Math.max(need, Math.ceil(this.P.length / 3 * 1.6), 6000);
+    for (const q of [["P", 3], ["N", 4], ["U", 2], ["K", 3]]) { const a = new this[q[0]].constructor(c * q[1]); a.set(this[q[0]]); this[q[0]] = a; }
+  };
+  const byte = function (v) { v = v / BRIGHT * 255 + .5; return v > 255 ? 255 : v; };
+  Sink.prototype.put = function (x, y, z, nx, ny, nz, u, v, r, g, b) {
+    const n = this.n++, i = n * 3, k = n * 4, P = this.P, N = this.N, K = this.K; P[i] = x; P[i + 1] = y; P[i + 2] = z; N[k] = Math.round(nx * 127); N[k + 1] = Math.round(ny * 127); N[k + 2] = Math.round(nz * 127);
+    this.U[n * 2] = u; this.U[n * 2 + 1] = v; K[i] = byte(r); K[i + 1] = byte(g); K[i + 2] = byte(b);
+  };
+  Sink.prototype.tri = function (ax, ay, az, bx, by, bz, cx, cy, cz, ua, va, ub, vb, uc, vc, r, g, b) {
+    const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az, X = uy * vz - uz * vy, Y = uz * vx - ux * vz, Z = ux * vy - uy * vx, l = Math.hypot(X, Y, Z) || 1, nx = X / l, ny = Y / l, nz = Z / l;
+    this.room(3); this.put(ax, ay, az, nx, ny, nz, ua, va, r, g, b); this.put(bx, by, bz, nx, ny, nz, ub, vb, r, g, b); this.put(cx, cy, cz, nx, ny, nz, uc, vc, r, g, b);
+  };
+  Sink.prototype.quad = function (ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, u0, v0, u1, v1, r, g, b) {
+    this.tri(ax, ay, az, bx, by, bz, cx, cy, cz, u0, v0, u1, v0, u1, v1, r, g, b); this.tri(ax, ay, az, cx, cy, cz, dx, dy, dz, u0, v0, u1, v1, u0, v1, r, g, b);
+  };
+  Sink.prototype.geo = function () {
+    const n = this.n, g = new THREE.BufferGeometry(), set = function (k, a, s, unit) { g.setAttribute(k, new THREE.BufferAttribute(a.slice(0, n * s), s, unit)); };
+    set("position", this.P, 3, false); set("normal", this.N, 4, true); set("uv", this.U, 2, false); set("color", this.K, 3, true); g.computeBoundingSphere(); return g;
+  };
+  Sink.prototype.start = function () { this.n = 0; return this; };
+  // a prism of any outline, turned and set down: a slab, a joist. L: its outline, n corners, two numbers each
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _v = new THREE.Vector3();
-  function prism(S, L, t, x, y, z, rx, ry, rz, k, edge) {
-    _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), _s); const at = function (u, v, w) { _v.set(u, v, w).applyMatrix4(_m); return [_v.x, _v.y, _v.z]; }, n = L.length, T = L.map(function (q) { return at(q[0], t / 2, q[1]); }), B = L.map(function (q) { return at(q[0], -t / 2, q[1]); }), uv = function (q) { return [q[0] * .5, q[1] * .5]; };
-    for (let i = 1; i + 1 < n; i++) { S.tri(T[0], T[i + 1], T[i], null, uv(L[0]), uv(L[i + 1]), uv(L[i]), k); S.tri(B[0], B[i], B[i + 1], null, uv(L[0]), uv(L[i]), uv(L[i + 1]), k.map(function (v) { return v * .7; })); }
-    for (let i = 0; i < n; i++) { const j = (i + 1) % n; S.quad(B[j], B[i], T[i], T[j], 0, 0, .5, .1, edge || k); }
-    return at;
+  const OL = new Float64Array(16), TOP = new Float64Array(24), BOT = new Float64Array(24), BAR = new Float64Array(12), V8 = new Float64Array(24);
+  const at3 = function (u, v, w, A, i) { _v.set(u, v, w).applyMatrix4(_m); A[i] = _v.x; A[i + 1] = _v.y; A[i + 2] = _v.z; };
+  function prism(S, L, n, t, x, y, z, rx, ry, rz, r, g, b, er, eg, eb) {
+    _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), _s); const T = TOP, B = BOT;
+    for (let i = 0; i < n; i++) { at3(L[i * 2], t / 2, L[i * 2 + 1], T, i * 3); at3(L[i * 2], -t / 2, L[i * 2 + 1], B, i * 3); }
+    for (let i = 1; i + 1 < n; i++) {
+      const p = i * 3, q = p + 3, u0 = L[0] * .5, v0 = L[1] * .5, u1 = L[i * 2] * .5, v1 = L[i * 2 + 1] * .5, u2 = L[i * 2 + 2] * .5, v2 = L[i * 2 + 3] * .5;
+      S.tri(T[0], T[1], T[2], T[q], T[q + 1], T[q + 2], T[p], T[p + 1], T[p + 2], u0, v0, u2, v2, u1, v1, r, g, b); S.tri(B[0], B[1], B[2], B[p], B[p + 1], B[p + 2], B[q], B[q + 1], B[q + 2], u0, v0, u1, v1, u2, v2, r * .7, g * .7, b * .7);
+    }
+    for (let i = 0; i < n; i++) { const p = i * 3, q = (i + 1) % n * 3; S.quad(B[q], B[q + 1], B[q + 2], B[p], B[p + 1], B[p + 2], T[p], T[p + 1], T[p + 2], T[q], T[q + 1], T[q + 2], 0, 0, .5, .1, er, eg, eb); }
   }
-  const bar = function (S, a, b, r, k) { const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l = Math.hypot(dx, dy, dz) || 1, h = Math.hypot(dx, dz) || 1e-6, sx = -dz / h * r, sz = dx / h * r, ux = -dx * dy / l / h * r, uy = h / l * r, uz = -dz * dy / l / h * r, C = [[sx + ux, uy, sz + uz], [ux - sx, uy, uz - sz], [-sx - ux, -uy, -sz - uz], [sx - ux, -uy, sz - uz]]; for (let i = 0; i < 4; i++) { const p = C[i], q = C[(i + 1) % 4]; S.quad([a[0] + p[0], a[1] + p[1], a[2] + p[2]], [a[0] + q[0], a[1] + q[1], a[2] + q[2]], [b[0] + q[0], b[1] + q[1], b[2] + q[2]], [b[0] + p[0], b[1] + p[1], b[2] + p[2]], 0, 0, .1, .1, k); } };
+  const IRON = [.24, .13, .08];
+  function bar(S, ax, ay, az, bx, by, bz, r) {
+    const dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.hypot(dx, dy, dz) || 1, h = Math.hypot(dx, dz) || 1e-6, sx = -dz / h * r, sz = dx / h * r, ux = -dx * dy / l / h * r, uy = h / l * r, uz = -dz * dy / l / h * r, C = BAR;
+    C[0] = sx + ux; C[1] = uy; C[2] = sz + uz; C[3] = ux - sx; C[4] = uy; C[5] = uz - sz; C[6] = -sx - ux; C[7] = -uy; C[8] = -sz - uz; C[9] = sx - ux; C[10] = -uy; C[11] = sz - uz;
+    for (let i = 0; i < 4; i++) { const p = i * 3, q = (i + 1) % 4 * 3; S.quad(ax + C[p], ay + C[p + 1], az + C[p + 2], ax + C[q], ay + C[q + 1], az + C[q + 2], bx + C[q], by + C[q + 1], bz + C[q + 2], bx + C[p], by + C[p + 1], bz + C[p + 2], 0, 0, .1, .1, IRON[0], IRON[1], IRON[2]); }
+  }
+  // (a lump is a box somebody has hit: its corners pushed about, twelve triangles)
+  const BOX = [0, 1, 3, 2, 5, 4, 6, 7, 4, 0, 2, 6, 1, 5, 7, 3, 2, 3, 7, 6, 4, 5, 1, 0];
+  const NET = 45 * 45 * 3, H = new Float64Array(NET), T = new Float64Array(NET), M = new Float64Array(NET), HS = new Float64Array(512), OPEN = new Float64Array(256), RUN = new Float64Array(256), TONE = new Float64Array(3);
+  const GS = new Sink(), WS = new Sink();
 
-  CBZ.ruinMesh = function (h) {
-    const R = rngOf(h.seed), G = sink(), W = sink(), stood = h.stood == null ? 1 : h.stood, wall = [h.wall.r, h.wall.g, h.wall.b], mid = (wall[0] + wall[1] + wall[2]) / 3, ST = Math.max(1, h.st || 1), FH = Math.min(4, h.fh || 3.2);
+  function* build(h) {
+    const R = rngOf(h.seed), G = GS.start(), W = WS.start(), stood = h.stood == null ? 1 : h.stood, wr = h.wall.r, wg = h.wall.g, wb = h.wall.b, mid = (wr + wg + wb) / 3, ST = Math.min(128, Math.max(1, h.st || 1)), FH = Math.min(4, h.fh || 3.2);
     // the heap's own colour: the house ground to powder, more grey than house
-    const dust = wall.map(function (v) { return (v * .42 + (.30 + mid * .42) * .58) * 1.28; }), O = [R() * 9, R() * 9, R() * 9, R() * 9];
-    const wob = function (x, z) { return Math.sin(x * .71 + O[0]) * Math.cos(z * .63 + O[1]) * .5 + Math.sin(x * 1.7 + z * .9 + O[2]) * .27 + Math.sin(z * 2.3 - x * 1.1 + O[3]) * .23; };
+    const grey = function (v) { return (v * .42 + (.30 + mid * .42) * .58) * 1.28; }, dr = grey(wr), dg = grey(wg), db = grey(wb), O0 = R() * 9, O1 = R() * 9, O2 = R() * 9, O3 = R() * 9;
+    const wob = function (x, z) { return Math.sin(x * .71 + O0) * Math.cos(z * .63 + O1) * .5 + Math.sin(x * 1.7 + z * .9 + O2) * .27 + Math.sin(z * 2.3 - x * 1.1 + O3) * .23; };
     const PROF = CBZ.ruinProfile, hgt = function (x, z) { const u = x / h.w, v = z / h.d, q = PROF(u, v); if (q <= 0) return -.05; const near = Math.max(Math.abs(x) / h.bw, Math.abs(z) / h.bd); return h.h * q * (.80 + .36 * wob(x, z)) + (near > .72 && near < 1 ? .35 * (near - .72) / .28 * Math.min(1.6, h.h) : 0) - .03; };
     // ---- the heap: a net of half metres, lumpy
-    const step = PHONE ? 1.3 : .8, nx = Math.max(8, Math.min(44, Math.ceil(h.w * 2 / step))), nz = Math.max(8, Math.min(44, Math.ceil(h.d * 2 / step))), H = [], T = [], M = [];
-    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const e = !i || !j || i === nx || j === nz, x = (i / nx * 2 - 1) * h.w + (e ? 0 : (R() - .5) * step * .7), z = (j / nz * 2 - 1) * h.d + (e ? 0 : (R() - .5) * step * .7), y = e ? -.08 : hgt(x, z) + (R() - .35) * .34 * Math.min(1, h.h / 1.6); H.push([x, y, z]); const burn = Math.max(0, Math.sin(x * .45 + O[3]) * Math.cos(z * .5 + O[0]) - .35) * 1.3, s = (R() < .16 ? .55 : .85 + .28 * R()) * (1 - Math.min(.72, burn)); M.push(dust.map(function (v) { return v * s; })); }
-    const at = function (i, j) { return Math.max(0, Math.min(nz, j)) * (nx + 1) + Math.max(0, Math.min(nx, i)); };
-    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const a = H[at(i - 1, j)], b = H[at(i + 1, j)], c = H[at(i, j - 1)], d = H[at(i, j + 1)], sx = (b[1] - a[1]) / Math.max(.2, b[0] - a[0]), sz = (d[1] - c[1]) / Math.max(.2, d[2] - c[2]), l = Math.hypot(sx, 1, sz); T.push([-sx / l, 1 / l, -sz / l]); }
-    // (the picture lies on a slope from the side the slope looks to: from above only, it ran down every steep one in streaks)
-    const put = function (k, side) { const p = H[k]; G.P.push(p[0], p[1], p[2]); G.N.push(T[k][0], T[k][1], T[k][2]); if (side === 1) G.U.push(p[2] / 3, p[1] / 3); else if (side === 2) G.U.push(p[0] / 3, p[1] / 3); else G.U.push(p[0] / 3, p[2] / 3); G.K.push(M[k][0], M[k][1], M[k][2]); };
-    const face = function (a, b, c) { const A = H[a], B = H[b], C = H[c], ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2], X = Math.abs(uy * vz - uz * vy), Y = Math.abs(uz * vx - ux * vz), Z = Math.abs(ux * vy - uy * vx), side = Y >= X && Y >= Z ? 0 : X > Z ? 1 : 2; put(a, side); put(b, side); put(c, side); };
-    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1); if (PROF((H[a][0] + H[d][0]) / 2 / h.w, (H[a][2] + H[d][2]) / 2 / h.d) < .012) continue; if ((i + j) % 2) { face(a, c, b); face(b, c, d); } else { face(a, c, d); face(a, d, b); } }
-    // ---- the lumps in it and what has rolled off
-    // (a lump is a box somebody has hit: its corners pushed about, twelve triangles)
-    const BOX = [[0, 1, 3, 2], [5, 4, 6, 7], [4, 0, 2, 6], [1, 5, 7, 3], [2, 3, 7, 6], [4, 5, 1, 0]];
-    const lump = function (x, y, z, s, k, flat) { _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set((R() - .5) * 1.4, R() * 6.28, (R() - .5) * 1.4)), _s.set(s, s * (flat || .5 + .5 * R()), s * (.6 + .6 * R()))); const V = []; for (let i = 0; i < 8; i++) { const q = .32 + .24 * R(); _v.set(i & 1 ? q : -q, i & 2 ? q : -q, i & 4 ? -q : q).applyMatrix4(_m); V.push([_v.x, _v.y, _v.z]); } _s.set(1, 1, 1); for (const f of BOX) for (let t = 0; t < 2; t++) { const a = V[f[0]], b = V[f[t + 1]], c = V[f[t + 2]]; W.tri(a, b, c, null, [a[0] * .5, a[1] * .5 + a[2] * .4], [b[0] * .5, b[1] * .5 + b[2] * .4], [c[0] * .5, c[1] * .5 + c[2] * .4], k); } };
-    const area = h.w * h.d * 4, tone = function () { const t = R(), s = .62 + .5 * R(); return t < .42 ? wall.map(function (v) { return v * s * .9; }) : t < .5 ? [.42 * s, .22 * s, .15 * s] : t < .56 ? [.1, .095, .09] : [.56 * s, .54 * s, .50 * s]; };
-    for (let n = Math.min(PHONE ? 70 : 340, area * .62 | 0); n-- > 0;) { const a = R() * 6.28, r = Math.sqrt(R()) * .94, x = Math.cos(a) * r * h.w, z = Math.sin(a) * r * h.d, s = .12 + .85 * Math.pow(R(), 2.8); lump(x, hgt(x, z) + s * .1, z, s, tone()); }
-    for (let n = PHONE ? 26 : 90; n-- > 0;) { const a = R() * 6.28, r = .92 + .45 * R() * R(), s = .05 + .16 * R() * R(); lump(Math.cos(a) * r * h.w, s * .3, Math.sin(a) * r * h.d, s, tone()); }
-    // ---- the floors, on each other
-    const slabs = Math.max(2, Math.min(PHONE ? 8 : 24, Math.round(area / 48 * (.7 + ST * .25)))), con = [.50, .49, .46];
-    for (let n = 0; n < slabs; n++) {
-      const x = (R() - .5) * h.bw * 1.5, z = (R() - .5) * h.bd * 1.5, a = 1.1 + R() * 1.7, b = .8 + R() * 1.2, m = 5 + (R() * 3 | 0), L = [], s = .7 + .4 * R(), k = con.map(function (v) { return v * s; }); for (let i = 0; i < m; i++) { const q = i / m * 6.28, f = .72 + .4 * R(); L.push([Math.cos(q) * a * f, Math.sin(q) * b * f]); }
-      const y = Math.max(.1, hgt(x, z)) + .15 + R() * .25, P = prism(W, L, .2, x, y, z, (R() - .5) * 1.1, R() * 6.28, (R() - .5) * 1.1, k, k.map(function (v) { return v * 1.15; }));
-      for (let i = 0; i < (PHONE ? 2 : 5); i++) { const e = L[(R() * m) | 0], c = P(e[0] * .9, 0, e[1] * .9), o = P(e[0] * (1.25 + .3 * R()), (R() - .5) * .3, e[1] * (1.25 + .3 * R())), t = [o[0] + (R() - .5) * .5, o[1] + (R() - .3) * .5, o[2] + (R() - .5) * .5]; bar(W, c, o, .014, [.24, .13, .08]); bar(W, o, t, .013, [.24, .13, .08]); }
+    const step = PHONE ? 1.3 : .8, nx = Math.max(8, Math.min(44, Math.ceil(h.w * 2 / step))), nz = Math.max(8, Math.min(44, Math.ceil(h.d * 2 / step)));
+    for (let j = 0, o = 0; j <= nz; j++) for (let i = 0; i <= nx; i++, o += 3) {
+      const e = !i || !j || i === nx || j === nz, x = (i / nx * 2 - 1) * h.w + (e ? 0 : (R() - .5) * step * .7), z = (j / nz * 2 - 1) * h.d + (e ? 0 : (R() - .5) * step * .7); H[o] = x; H[o + 1] = e ? -.08 : hgt(x, z) + (R() - .35) * .34 * Math.min(1, h.h / 1.6); H[o + 2] = z;
+      const burn = Math.max(0, Math.sin(x * .45 + O3) * Math.cos(z * .5 + O0) - .35) * 1.3, s = (R() < .16 ? .55 : .85 + .28 * R()) * (1 - Math.min(.72, burn)); M[o] = dr * s; M[o + 1] = dg * s; M[o + 2] = db * s;
     }
-    for (let n = Math.min(PHONE ? 6 : 18, 4 + area / 60 | 0); n-- > 0;) { const x = (R() - .5) * h.w * 1.4, z = (R() - .5) * h.d * 1.4, l = .8 + R() * 2.1, t = .06 + .04 * R(), burnt = R() < .45, s = .6 + .5 * R(), k = burnt ? [.07, .065, .06] : [.38 * s, .28 * s, .18 * s]; prism(W, [[-l, -t], [l * .93, -t * 1.2], [l, t * .3], [l * .9, t], [-l, t]], .16, x, hgt(x, z) + .1 + R() * .5, z, (R() - .5) * .5, R() * 6.28, (R() - .5) * 1.0, k); }
+    const at = function (i, j) { return (Math.max(0, Math.min(nz, j)) * (nx + 1) + Math.max(0, Math.min(nx, i))) * 3; };
+    for (let j = 0, o = 0; j <= nz; j++) for (let i = 0; i <= nx; i++, o += 3) { const a = at(i - 1, j), b = at(i + 1, j), c = at(i, j - 1), d = at(i, j + 1), sx = (H[b + 1] - H[a + 1]) / Math.max(.2, H[b] - H[a]), sz = (H[d + 1] - H[c + 1]) / Math.max(.2, H[d + 2] - H[c + 2]), l = Math.hypot(sx, 1, sz); T[o] = -sx / l; T[o + 1] = 1 / l; T[o + 2] = -sz / l; }
+    yield;
+    // (the picture lies on a slope from the side the slope looks to: from above only, it ran down every steep one in streaks)
+    const put = function (k, side) { const x = H[k], y = H[k + 1], z = H[k + 2]; G.put(x, y, z, T[k], T[k + 1], T[k + 2], (side === 1 ? z : x) / 3, (side ? y : z) / 3, M[k], M[k + 1], M[k + 2]); };
+    const face = function (a, b, c) { const ux = H[b] - H[a], uy = H[b + 1] - H[a + 1], uz = H[b + 2] - H[a + 2], vx = H[c] - H[a], vy = H[c + 1] - H[a + 1], vz = H[c + 2] - H[a + 2], X = Math.abs(uy * vz - uz * vy), Y = Math.abs(uz * vx - ux * vz), Z = Math.abs(ux * vy - uy * vx), side = Y >= X && Y >= Z ? 0 : X > Z ? 1 : 2; G.room(3); put(a, side); put(b, side); put(c, side); };
+    for (let j = 0; j < nz; j++) { for (let i = 0; i < nx; i++) { const a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1); if (PROF((H[a] + H[d]) / 2 / h.w, (H[a + 2] + H[d + 2]) / 2 / h.d) < .012) continue; if ((i + j) % 2) { face(a, c, b); face(b, c, d); } else { face(a, c, d); face(a, d, b); } } if (j % 12 === 11) yield; }
+    // ---- the lumps in it and what has rolled off
+    const lump = function (x, y, z, s) {
+      const a = (R() - .5) * 1.4, b = R() * 6.28, c = (R() - .5) * 1.4, sy = s * (.5 + .5 * R()), V = V8; _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(a, b, c)), _s.set(s, sy, s * (.6 + .6 * R()))); for (let i = 0; i < 8; i++) { const q = .32 + .24 * R(); at3(i & 1 ? q : -q, i & 2 ? q : -q, i & 4 ? -q : q, V, i * 3); } _s.set(1, 1, 1);
+      for (let f = 0; f < 24; f += 4) for (let t = 0; t < 2; t++) { const i = BOX[f] * 3, j = BOX[f + t + 1] * 3, k = BOX[f + t + 2] * 3; W.tri(V[i], V[i + 1], V[i + 2], V[j], V[j + 1], V[j + 2], V[k], V[k + 1], V[k + 2], V[i] * .5, V[i + 1] * .5 + V[i + 2] * .4, V[j] * .5, V[j + 1] * .5 + V[j + 2] * .4, V[k] * .5, V[k + 1] * .5 + V[k + 2] * .4, TONE[0], TONE[1], TONE[2]); }
+    };
+    const dye = function (r, g, b) { TONE[0] = r; TONE[1] = g; TONE[2] = b; }, area = h.w * h.d * 4, tone = function () { const t = R(), s = .62 + .5 * R(); if (t < .42) dye(wr * s * .9, wg * s * .9, wb * s * .9); else if (t < .5) dye(.42 * s, .22 * s, .15 * s); else if (t < .56) dye(.1, .095, .09); else dye(.56 * s, .54 * s, .50 * s); };
+    for (let n = Math.min(PHONE ? 70 : 340, area * .62 | 0); n-- > 0;) { const a = R() * 6.28, r = Math.sqrt(R()) * .94, x = Math.cos(a) * r * h.w, z = Math.sin(a) * r * h.d, s = .12 + .85 * Math.pow(R(), 2.8); tone(); lump(x, hgt(x, z) + s * .1, z, s); if (n % 24 === 0) yield; }
+    for (let n = PHONE ? 26 : 90; n-- > 0;) { const a = R() * 6.28, r = .92 + .45 * R() * R(), s = .05 + .16 * R() * R(); tone(); lump(Math.cos(a) * r * h.w, s * .3, Math.sin(a) * r * h.d, s); if (n % 24 === 0) yield; }
+    // ---- the floors, on each other
+    const slabs = Math.max(2, Math.min(PHONE ? 8 : 24, Math.round(area / 48 * (.7 + ST * .25)))), L = OL;
+    for (let n = 0; n < slabs; n++) {
+      const x = (R() - .5) * h.bw * 1.5, z = (R() - .5) * h.bd * 1.5, a = 1.1 + R() * 1.7, b = .8 + R() * 1.2, m = 5 + (R() * 3 | 0), s = .7 + .4 * R(), r = .50 * s, g = .49 * s, c = .46 * s; for (let i = 0; i < m; i++) { const q = i / m * 6.28, f = .72 + .4 * R(); L[i * 2] = Math.cos(q) * a * f; L[i * 2 + 1] = Math.sin(q) * b * f; }
+      const y = Math.max(.1, hgt(x, z)) + .15 + R() * .25, rx = (R() - .5) * 1.1, ry = R() * 6.28, rz = (R() - .5) * 1.1; prism(W, L, m, .2, x, y, z, rx, ry, rz, r, g, c, r * 1.15, g * 1.15, c * 1.15);
+      // (the iron out of its edge: from just inside it, out, and bent)
+      for (let i = 0; i < (PHONE ? 2 : 5); i++) { const e = (R() * m | 0) * 2, E = V8; at3(L[e] * .9, 0, L[e + 1] * .9, E, 0); const f = 1.25 + .3 * R(), up = (R() - .5) * .3; at3(L[e] * f, up, L[e + 1] * (1.25 + .3 * R()), E, 3); E[6] = E[3] + (R() - .5) * .5; E[7] = E[4] + (R() - .3) * .5; E[8] = E[5] + (R() - .5) * .5; bar(W, E[0], E[1], E[2], E[3], E[4], E[5], .014); bar(W, E[3], E[4], E[5], E[6], E[7], E[8], .013); }
+    }
+    yield;
+    for (let n = Math.min(PHONE ? 6 : 18, 4 + area / 60 | 0); n-- > 0;) {
+      const x = (R() - .5) * h.w * 1.4, z = (R() - .5) * h.d * 1.4, l = .8 + R() * 2.1, t = .06 + .04 * R(), burnt = R() < .45, s = .6 + .5 * R(), r = burnt ? .07 : .38 * s, g = burnt ? .065 : .28 * s, b = burnt ? .06 : .18 * s; L[0] = -l; L[1] = -t; L[2] = l * .93; L[3] = -t * 1.2; L[4] = l; L[5] = t * .3; L[6] = l * .9; L[7] = t; L[8] = -l; L[9] = t;
+      const y = hgt(x, z) + .1 + R() * .5, rx = (R() - .5) * .5, ry = R() * 6.28; prism(W, L, 5, .16, x, y, z, rx, ry, (R() - .5) * 1.0, r, g, b, r, g, b);
+    }
     // ---- the walls
     if (stood > .02) {
-      const t = .17, col = PHONE ? .8 : .42, soot = [.085, .08, .076], corner = [0, 1, 2, 3].map(function () { return R(); }), best = R() * 4 | 0; corner[best] = 1; corner[(best + 2) % 4] *= .5;
+      const t = .17, col = PHONE ? .8 : .42, corner = [R(), R(), R(), R()], best = R() * 4 | 0; corner[best] = 1; corner[(best + 2) % 4] *= .5;
       const sides = [[-1, 1, 1, 1, 0], [1, 1, 1, -1, 1], [1, -1, -1, -1, 2], [-1, -1, -1, 1, 3]];
       for (const q of sides) {
-        const ax = q[0] * h.bw, az = q[1] * h.bd, bx = q[2] * h.bw, bz = q[3] * h.bd, len = Math.hypot(bx - ax, bz - az), n = Math.max(6, Math.round(len / col)), tx = (bx - ax) / len, tz = (bz - az) / len, ox = -tz, oz = tx, c0 = corner[q[4]], c1 = corner[(q[4] + 1) % 4], top = Math.min(ST * FH, 9.5) * stood, bay = 2.7 + R() * .8, off = R() * 6;
-        const out = (ax + bx) * ox + (az + bz) * oz > 0 ? 1 : -1, hs = []; let last = -1;
-        for (let i = 0; i < n; i++) { const s = (i + .5) / n * len, e0 = Math.exp(-s / (len * .16 + 1)), e1 = Math.exp(-(len - s) / (len * .16 + 1)), f = c0 * c0 * e0 + c1 * c1 * e1; let y = top * f * (.9 + .2 * R()) + (.35 + .55 * (Math.sin(s * .8 + off) * .5 + .5)) * (.5 + .5 * R()) * stood + .15; if (last > 0) y = R() < .68 ? last + (y - last) * .16 : last + (y - last) * .8; last = y; hs.push(Math.max(.12, Math.round(y / .11) * .11)); }
+        yield;
+        const ax = q[0] * h.bw, az = q[1] * h.bd, bx = q[2] * h.bw, bz = q[3] * h.bd, len = Math.hypot(bx - ax, bz - az), n = Math.min(HS.length, Math.max(6, Math.round(len / col))), tx = (bx - ax) / len, tz = (bz - az) / len, ox = -tz, oz = tx, c0 = corner[q[4]], c1 = corner[(q[4] + 1) % 4], top = Math.min(ST * FH, 9.5) * stood, bay = 2.7 + R() * .8, off = R() * 6;
+        const out = (ax + bx) * ox + (az + bz) * oz > 0 ? 1 : -1, hs = HS, px = ox * out, pz = oz * out; let last = -1;
+        for (let i = 0; i < n; i++) { const s = (i + .5) / n * len, e0 = Math.exp(-s / (len * .16 + 1)), e1 = Math.exp(-(len - s) / (len * .16 + 1)), f = c0 * c0 * e0 + c1 * c1 * e1; let y = top * f * (.9 + .2 * R()) + (.35 + .55 * (Math.sin(s * .8 + off) * .5 + .5)) * (.5 + .5 * R()) * stood + .15; if (last > 0) y = R() < .68 ? last + (y - last) * .16 : last + (y - last) * .8; last = y; hs[i] = Math.max(.12, Math.round(y / .11) * .11); }
+        // four corners of a face, each so far along the wall, so far out of its middle, so high
+        const f = function (sa, da, ya, sb, db, yb, sc, dc, yc, sd, dd, yd, u0, v0, u1, v1, r, g, b) {
+          const Ax = ax + tx * sa + px * da, Az = az + tz * sa + pz * da, Bx = ax + tx * sb + px * db, Bz = az + tz * sb + pz * db, Cx = ax + tx * sc + px * dc, Cz = az + tz * sc + pz * dc, Dx = ax + tx * sd + px * dd, Dz = az + tz * sd + pz * dd;
+          if (out < 0) W.quad(Ax, ya, Az, Bx, yb, Bz, Cx, yc, Cz, Dx, yd, Dz, u0, v0, u1, v1, r, g, b); else W.quad(Bx, yb, Bz, Ax, ya, Az, Dx, yd, Dz, Cx, yc, Cz, u1, v0, u0, v1, r, g, b);
+        };
         for (let i = 0; i < n; i++) {
-          const s0 = i / n * len, s1 = (i + 1) / n * len, y1 = hs[i], open = [], u = ((s0 + s1) / 2 + off) % bay; if (u > bay * .28 && u < bay * .72) for (let f = 0; f < ST; f++) open.push([f * FH + .95, f * FH + 2.45]);
-          const p = function (s, d, y) { return [ax + tx * s + ox * d * out, y, az + tz * s + oz * d * out]; }, runs = []; let y = -.3; for (const o of open) { if (o[0] >= y1) break; runs.push([y, o[0]]); y = o[1]; } if (y < y1) runs.push([y, y1]);
-          for (const r of runs) {
-            const lo = r[0], hi = r[1], sm = Math.min(1, .5 + .13 * (hi - lo) + .2 * R()), k = wall.map(function (v) { return v * (.72 + .28 * sm); }), kk = [.47, .44, .39].map(function (v, i) { return v * (.45 + .55 * sm) * (hi > FH ? 1 : .8); }), br = [.40, .23, .17], f = function (a, b, c, d, u0, v0, u1, v1, col) { if (out < 0) W.quad(a, b, c, d, u0, v0, u1, v1, col); else W.quad(b, a, d, c, u1, v0, u0, v1, col); };
-            f(p(s1, t, lo), p(s0, t, lo), p(s0, t, hi), p(s1, t, hi), s1 * .5, lo * .5, s0 * .5, hi * .5, k); f(p(s0, -t, lo), p(s1, -t, lo), p(s1, -t, hi), p(s0, -t, hi), s0 * .5, lo * .5, s1 * .5, hi * .5, kk);
-            f(p(s0, -t, hi), p(s1, -t, hi), p(s1, t, hi), p(s0, t, hi), 0, 0, .2, .2, br); if (lo > 0) f(p(s0, t, lo), p(s1, t, lo), p(s1, -t, lo), p(s0, -t, lo), 0, 0, .2, .2, soot);
+          if (i % 12 === 11) yield;
+          const s0 = i / n * len, s1 = (i + 1) / n * len, y1 = hs[i], u = ((s0 + s1) / 2 + off) % bay; let no = 0; if (u > bay * .28 && u < bay * .72) for (let k = 0; k < ST; k++) { OPEN[no++] = k * FH + .95; OPEN[no++] = k * FH + 2.45; }
+          let nr = 0, y = -.3; for (let k = 0; k < no; k += 2) { if (OPEN[k] >= y1) break; RUN[nr++] = y; RUN[nr++] = OPEN[k]; y = OPEN[k + 1]; } if (y < y1) { RUN[nr++] = y; RUN[nr++] = y1; }
+          for (let a = 0; a < nr; a += 2) {
+            const lo = RUN[a], hi = RUN[a + 1], sm = Math.min(1, .5 + .13 * (hi - lo) + .2 * R()), k = .72 + .28 * sm, c = (.45 + .55 * sm) * (hi > FH ? 1 : .8);
+            f(s1, t, lo, s0, t, lo, s0, t, hi, s1, t, hi, s1 * .5, lo * .5, s0 * .5, hi * .5, wr * k, wg * k, wb * k); f(s0, -t, lo, s1, -t, lo, s1, -t, hi, s0, -t, hi, s0 * .5, lo * .5, s1 * .5, hi * .5, .47 * c, .44 * c, .39 * c);
+            f(s0, -t, hi, s1, -t, hi, s1, t, hi, s0, t, hi, 0, 0, .2, .2, .40, .23, .17); if (lo > 0) f(s0, t, lo, s1, t, lo, s1, -t, lo, s0, -t, lo, 0, 0, .2, .2, .085, .08, .076);
             // where the next piece is lower, or there is none: the broken edge
-            const edge = function (j, s, w) { const nb = j < 0 || j >= n ? 0 : hs[j]; if (nb >= hi - .02 && !open.length && (((s0 + s1) / 2 + off + (w > 0 ? len / n : -len / n)) % bay < bay * .28 || ((s0 + s1) / 2 + off + (w > 0 ? len / n : -len / n)) % bay > bay * .72)) return; if (w > 0) f(p(s, -t, lo), p(s, t, lo), p(s, t, hi), p(s, -t, hi), 0, lo * .5, .15, hi * .5, br); else f(p(s, t, lo), p(s, -t, lo), p(s, -t, hi), p(s, t, hi), 0, lo * .5, .15, hi * .5, br); };
-            edge(i + 1, s1, 1); edge(i - 1, s0, -1);
+            for (let w = 1; w > -2; w -= 2) {
+              const j = i + w, s = w > 0 ? s1 : s0, nb = j < 0 || j >= n ? 0 : hs[j], v = ((s0 + s1) / 2 + off + (w > 0 ? len / n : -len / n)) % bay; if (nb >= hi - .02 && !no && (v < bay * .28 || v > bay * .72)) continue;
+              f(s, -t * w, lo, s, t * w, lo, s, t * w, hi, s, -t * w, hi, 0, lo * .5, .15, hi * .5, .40, .23, .17);
+            }
           }
         }
       }
     }
     const g = new THREE.Group(), m = mats(); g.name = "ruin"; g.userData.dynamic = true; g.position.set(h.x, h.y, h.z); g.rotation.y = h.yaw;
-    [[G, m[0]], [W, m[1]]].forEach(function (q) { const o = new THREE.Mesh(q[0].geo(), q[1]); o.castShadow = o.receiveShadow = true; o.name = "ruin"; o.userData.dynamic = true; o.userData.drawDist = 1500; g.add(o); });
+    for (let i = 0; i < 2; i++) { yield; const o = new THREE.Mesh((i ? W : G).geo(), m[i]); o.castShadow = o.receiveShadow = true; o.name = "ruin"; o.userData.dynamic = true; o.userData.drawDist = 1500; g.add(o); }
     return g;
+  }
+  /* one ruin: now, or (ruinStep, null until it is done) so many milliseconds of it. One is on the bench at a time: another
+     that is wanted now takes it, and the one that lay there is begun again. */
+  let bench = null;
+  CBZ.ruinMesh = function (h) { bench = null; const it = build(h); let q = it.next(); while (!q.done) q = it.next(); return q.value; };
+  CBZ.ruinStep = function (h, ms) {
+    if (!bench || bench.h !== h) bench = { h: h, it: build(h) };
+    const t = performance.now(); let q; do q = bench.it.next(); while (!q.done && performance.now() - t < ms);
+    if (q.done) bench = null; return q.done ? q.value : null;
   };
 })();

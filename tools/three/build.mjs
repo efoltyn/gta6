@@ -402,6 +402,20 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
     "const colorSpace = ( _currentRenderTarget === null ) ? _this.outputColorSpace :",
     "const colorSpace = ( _currentRenderTarget === null || _currentRenderTarget.cbzScreen === true ) ? _this.outputColorSpace :", 1, "renderer: screen target colour space"],
 
+  // ---- THE PLAYER'S VIEW, DRAWN ASIDE, LIES IN THE SCREEN'S OWN SAMPLES (tools/three/screen.js cbzShare) ----
+  ["build/three.module.js",
+    "\t\t\tif ( ( renderTarget.samples > 0 ) && useMultisampledRTT( renderTarget ) === false ) {\n\n\t\t\t\trenderTargetProperties.__webglMultisampledFramebuffer = _gl.createFramebuffer();",
+    "\t\t\tconst shared = renderTarget.samples > 0 && _gl.cbzShare !== undefined ? _gl.cbzShare( renderTarget ) : null; // CBZ: the screen's\n\n\t\t\tif ( shared !== null ) {\n\n\t\t\t\trenderTargetProperties.__webglMultisampledFramebuffer = shared;\n\t\t\t\trenderTargetProperties.__cbzShared = true;\n\n\t\t\t} else if ( ( renderTarget.samples > 0 ) && useMultisampledRTT( renderTarget ) === false ) {\n\n\t\t\t\trenderTargetProperties.__webglMultisampledFramebuffer = _gl.createFramebuffer();", 1, "screen's samples: lent to a target"],
+  ["build/three.module.js",
+    "\t\t\tif ( renderTargetProperties.__webglMultisampledFramebuffer ) _gl.deleteFramebuffer(",
+    "\t\t\tif ( renderTargetProperties.__webglMultisampledFramebuffer && renderTargetProperties.__cbzShared !== true ) _gl.deleteFramebuffer(", 1, "screen's samples: not the target's to delete"],
+  // ---- A SHADOW MAP IS ITS DEPTH -----------------------------------------------
+  // Nobody reads the colour beside it, but a framebuffer of three's has one: a byte a texel is the least there is
+  // (four: as much again as the depth itself, 3 MB more on a phone and 12 at 2048).
+  ["build/three.module.js",
+    "shadow.map = new WebGLRenderTarget( _shadowMapSize.x, _shadowMapSize.y );",
+    "shadow.map = new WebGLRenderTarget( _shadowMapSize.x, _shadowMapSize.y, { format: RedFormat } );", 1, "shadow map: the colour nobody reads"],
+
   // ---- WHAT A PROGRAM HAS IT IS NOT TOLD AGAIN ------------------------------
   // Pictures are drawn a material after the other, and programs take turns: at each turn all lamps, sixteen
   // holes in the ground and the wet street's lights were flattened and sent to a program that had them from
