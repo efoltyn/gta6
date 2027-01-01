@@ -9,13 +9,14 @@
 
    CBZ.Piece is that box. To everybody it is a THREE.Mesh: instanceof, isMesh, its methods, its fields. But its place, size,
    turn, matrices and layer are made when somebody asks for one of them, and given back when it is hidden and nobody has asked
-   for ten seconds; between times there are its numbers. It is born as its numbers. What it was before is what it is again, to
+   for five seconds; between times there are its numbers. It is born as its numbers. What it was before is what it is again, to
    the bit: it is only given back if the matrices it has are those its numbers and its parent make, and nothing of its own
    hangs on it.
      new CBZ.Piece(geometry, material, x, y, z, sx, sy, sz)
      CBZ.worldOf(o, M)    where it stands, for whoever only wants to know that: o.matrixWorld of anything, and of a piece that
                           is numbers the same matrix, worked out into M. WHOEVER WALKS MANY WALLS ASKS THIS WAY (core/losgrid.js
                           read .matrixWorld of all of them at every rebuild, and all of them were full again)
+     CBZ.sizeOf(o, V), CBZ.placeOf(o, V)   its scale and its position in the same way: V holds them if it is only numbers
      CBZ.dataOf(o)        its userData if it has any (null: none), without making one
      CBZ.thinPiece(p, now)  core/heldpack.js, as it walks the scene: true if it is only numbers now
      CBZ.pieceStats       { made, thin, again }: how many were made, are numbers now, were asked for again
@@ -25,9 +26,10 @@
   "use strict";
   const CBZ = window.CBZ, THREE = window.THREE;
   if (!CBZ || !THREE || !THREE.Mesh || CBZ.Piece) return;
-  const REST = 600, OFTEN = 12;                    // frames unasked; times made again, and then it stays
+  const REST = 300, OFTEN = 12;                    // sixtieths of a second unasked; times made again, and then it stays
   const S = CBZ.pieceStats = { made: 0, thin: 0, again: 0 };
-  let tick = 0; if (CBZ.onAlways) CBZ.onAlways(0.02, function () { tick++; });
+  // (time, not frames: at fifteen of them a second six hundred were forty seconds, and a town's walls stood whole all that while)
+  let tick = 0; if (CBZ.onAlways) CBZ.onAlways(0.02, function () { tick = performance.now() * 0.06; });
   const EMPTY = Object.freeze([]), sample = new THREE.Object3D(), shared = sample.rotation._q === sample.quaternion;
   let ids = 1e9;                                   // (three counts its own from nought)
 
@@ -58,6 +60,8 @@
     return o.parent ? M.multiplyMatrices(o.parent.matrixWorld, M) : M;
   }
   CBZ.worldOf = worldOf;
+  CBZ.sizeOf = function (o, V) { return o.isPiece !== true || o._f !== null ? o.scale : V.set(o._sx, o._sy, o._sz); };
+  CBZ.placeOf = function (o, V) { return o.isPiece !== true || o._f !== null ? o.position : V.set(o._x, o._y, o._z); };
   CBZ.dataOf = function (o) { return o.isPiece === true ? o._ud : o.userData; };
   function full(p) {
     S.thin--; S.again++;

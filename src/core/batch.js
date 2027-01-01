@@ -1479,7 +1479,7 @@
           }
           const bb = g.boundingBox;
           if (bb && !bb.isEmpty()) {
-            _im.multiplyMatrices(rec.inv, m.matrixWorld);
+            _im.multiplyMatrices(rec.inv, CBZ.worldOf ? CBZ.worldOf(m, _im) : m.matrixWorld);
             let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
             for (let c = 0; c < 8; c++) {
               _iv.set(c & 1 ? bb.max.x : bb.min.x, c & 2 ? bb.max.y : bb.min.y, c & 4 ? bb.max.z : bb.min.z).applyMatrix4(_im);

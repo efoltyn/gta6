@@ -237,7 +237,7 @@
      measured spill pads every job's next run on every device. */
   const SPILL_UNKNOWN = CBZ.isMobileDevice ? 0 : 60;
   function spillOf(j) { return j.spill != null ? j.spill : SPILL_UNKNOWN; }
-  const _sb = window.THREE ? new window.THREE.Box3() : null, _gb = window.THREE ? new window.THREE.Box3() : null;
+  const _sb = window.THREE ? new window.THREE.Box3() : null, _gb = window.THREE ? new window.THREE.Box3() : null, _gm = window.THREE ? new window.THREE.Matrix4() : null;
   function measureSpill(job) {
     if (!_sb || !job.rect || !job.objs || !job.objs.length) return;
     _sb.makeEmpty();
@@ -249,7 +249,7 @@
         const g = c.geometry; if (!g) return;
         if (!g.boundingBox) { const p = g.attributes && g.attributes.position; if (!p || !p.array) return; try { g.computeBoundingBox(); } catch (e) { return; } }
         if (!g.boundingBox || g.boundingBox.isEmpty()) return;
-        _gb.copy(g.boundingBox).applyMatrix4(c.matrixWorld); _sb.union(_gb);
+        _gb.copy(g.boundingBox).applyMatrix4(CBZ.worldOf ? CBZ.worldOf(c, _gm) : c.matrixWorld); _sb.union(_gb);
       });
     }
     if (_sb.isEmpty()) { job.spill = 0; return; }
