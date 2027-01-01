@@ -534,12 +534,13 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
   // SHAPES THAT SHARE THEIR CORNERS (a street's cells of one kind: city/street_hardware.js). When one of them is let go its
   // buffers go, and the others were asked only whether the ATTRIBUTE is still the same: the one whose binding was current at that
   // moment had lost the buffer and was never bound to the new one. Now the buffer itself (core/heldpack.js _cbzOn) is compared.
+  // (Of several numbers in one buffer, `data` is what goes to the card and has the mark: smoke that had rested was drawn from the old one.)
   ["build/three.module.js",
     "\t\t\t\tif ( geometryAttribute && cachedAttribute.data !== geometryAttribute.data ) return true;",
-    "\t\t\t\tif ( geometryAttribute && ( cachedAttribute.data !== geometryAttribute.data || cachedAttribute.on !== geometryAttribute._cbzOn ) ) return true;", 1, "shared corners: is it still that buffer"],
+    "\t\t\t\tif ( geometryAttribute && ( cachedAttribute.data !== geometryAttribute.data || cachedAttribute.on !== ( geometryAttribute.data || geometryAttribute )._cbzOn ) ) return true;", 1, "shared corners: is it still that buffer"],
   ["build/three.module.js",
     "\t\t\t\tif ( attribute && attribute.data ) {\n\n\t\t\t\t\tdata.data = attribute.data;\n\n\t\t\t\t}",
-    "\t\t\t\tdata.on = attribute ? attribute._cbzOn : undefined;\n\n\t\t\t\tif ( attribute && attribute.data ) {\n\n\t\t\t\t\tdata.data = attribute.data;\n\n\t\t\t\t}", 1, "shared corners: which buffer"],
+    "\t\t\t\tdata.on = attribute ? ( attribute.data || attribute )._cbzOn : undefined;\n\n\t\t\t\tif ( attribute && attribute.data ) {\n\n\t\t\t\t\tdata.data = attribute.data;\n\n\t\t\t\t}", 1, "shared corners: which buffer"],
   ["build/three.module.js",
     "\t\t\tbindingStates.setup( object, material, program, geometry, index );\n\n\t\t\tlet attribute;",
     "\t\t\tif ( bindingStates.setup( object, material, program, geometry, index ) === false ) { if ( material.isMeshDepthMaterial !== true ) object._cbzOut = _cbzCard.t; return; } // CBZ: it lost its corners\n\n\t\t\tlet attribute;", 1, "lost arrays: the draw"],
