@@ -26,6 +26,9 @@
    HANDS UP. With soldiers in front of you who see you: they hold their fire,
    somebody comes, and you keep most of what you carry (city/wanted.js peaceful).
    Move, or draw, and it is off.
+   Before a gang the same button: who of them has you in his sights, or holds you
+   up, and what they do with you then is city/ladder.js (HANDS UP BEFORE A GANG).
+   The state's people come first.
 
    PUBLIC: CBZ.wayOut = { range(R, who), k(who), changed(), describe(), state() }
    Check: node tools/wayout-check.mjs
@@ -147,8 +150,21 @@
     const P = CBZ.player, K = CBZ.cityCops || []; let b = null, bd = 45;
     if (P && P.pos) for (let i = 0; i < K.length; i++) { const c = K[i]; if (!c || c.dead || !c.sees || !c.pos || c.ko > 0) continue; const d = hyp(c.pos.x, c.pos.z, P.pos.x, P.pos.z); if (d > 6 && d < bd) { bd = d; b = c; } }
     return b; }
+  // a gangster who is after you and sees you. (A guest in somebody's town: the man whose round just hit him, by the host's word)
+  function gangster() {
+    const N = CBZ.net; if (N && N.active && N.guest && N.guest()) { const b = N.hitBy, P = CBZ.player; return b && b.gangNet && !b.dead && b.pos && (CBZ.now || 0) - N.hitT < 8000 && hyp(b.pos.x, b.pos.z, P.pos.x, P.pos.z) < 45 ? b : null; }
+    const L = CBZ.cityLadder; return L && L.threat ? L.threat() : null;
+  }
+  function who() { return (after() ? facing() : null) || gangster(); }
+  function nameOf(s) { if (s.gangNet || s.gang) { const G = CBZ.cityGangById && CBZ.cityGangById(s.gang || s.gangNet); return G && G.name || ""; } return s.kind === "cop" ? "Police" : "Soldiers"; }
   function handsUp() {
     const P = CBZ.player; if (!P || UP || P.driving) return false;
+    const m = after() && facing() ? null : gangster();
+    if (m) {
+      const far = !!m.gangNet; if (!far && !CBZ.cityLadder.giveUp()) return false;
+      if (far && CBZ.cityHolster) CBZ.cityHolster(true);
+      UP = { x: P.pos.x, z: P.pos.z, t: 0, gang: true, far: far, ran: 0, pull: 0, clean: false }; if (CBZ.playerChar) CBZ.playerChar.handsUp = true; return true;
+    }
     UP = { x: P.pos.x, z: P.pos.z, t: 0 }; g._citySurrender = true; if (CBZ.playerChar) CBZ.playerChar.handsUp = true;
     const s = facing(); if (s && CBZ.citySay && s.group) safe(function () { CBZ.citySay(s, "Stay right there! Don't move!", null, 2.4); });
     return true;
@@ -158,21 +174,35 @@
      the soldiers (city/armyrealm.js cwHostile), officers and SWAT (city/police.js
      fireAt), guards and garrison (city/peds.js npcAttack), both helicopters
      (city/armyhunt.js air), and the police dog (city/dogs.js k9Brain). A gang asks
-     nobody. */
+     with "gang" (npcAttack, and the gun in the car: city/gangs.js drivebyVictim):
+     only hands that are up now, not the cuffs of somebody else's. */
   CBZ.cityGiveUp = handsUp;                 // (at a sheriff's desk as well: city/civic.js)
-  CBZ.cityHandsUp = function () { return !!UP || !!g.busted || !!g._citySurrender || !!(CBZ.cuffedPlayer && CBZ.cuffedPlayer.on && CBZ.cuffedPlayer.on()); };
+  CBZ.cityHandsUp = function (asks) { return !!UP || asks !== "gang" && ( !!g.busted || !!g._citySurrender || !!(CBZ.cuffedPlayer && CBZ.cuffedPlayer.on && CBZ.cuffedPlayer.on())); };
   // the same thing for the bar under the thumb (city/interactions.js); asked every frame, looked up four times a second
   const OFFER = { id: "army-hands-up", label: "Surrender", name: "", fn: function () { offT = -1; handsUp(); } };
   OFFER.alone = [OFFER];
   let offT = -1, offer_ = null;
   function offer() {
-    const P = CBZ.player; if (UP || g.busted || !after() || !P || P.dead || P.driving || (CBZ.cuffedPlayer && CBZ.cuffedPlayer.on && CBZ.cuffedPlayer.on())) return null;
-    if (CLOCK >= offT) { offT = CLOCK + 0.25; const s = facing(); offer_ = s ? OFFER : null; if (s) OFFER.name = s.kind === "cop" ? "Police" : "Soldiers"; }
+    const P = CBZ.player; if (UP || g.busted || !P || !P.pos || P.dead || P.driving || (CBZ.cuffedPlayer && CBZ.cuffedPlayer.on && CBZ.cuffedPlayer.on())) return null;
+    if (CLOCK >= offT) { offT = CLOCK + 0.25; const s = who(); offer_ = s ? OFFER : null; if (s) OFFER.name = nameOf(s); }
     return offer_;
   }
   function drop() { UP = null; g._citySurrender = false; if (CBZ.playerChar && !g.busted) CBZ.playerChar.handsUp = false; }
+  // before a gang: their side of it is city/ladder.js
+  function gangStep(dt) {
+    const P = CBZ.player, L = CBZ.cityLadder, K = CBZ.keys || {}; if (!P || P.dead || g.busted) { drop(); return; }
+    if (after() && (UP.lookT = (UP.lookT || 0) - dt) <= 0) { UP.lookT = 0.25; if (facing()) { if (!UP.far) L.handsOff(); drop(); handsUp(); return; } }      // (the police are here: theirs goes first)
+    const gun = !!(CBZ.cityHasGun && CBZ.cityHasGun()); if (!gun) UP.clean = true;
+    if ((P.speed || 0) > 0.6) UP.ran += P.speed * dt;
+    // (with his hands on you nothing you press moves you: pulling away is the key held down)
+    const pull = CBZ.verbs && CBZ.verbs.playerHeld && CBZ.verbs.playerHeld() && (K.w || K.a || K.s || K.d); UP.pull = pull ? UP.pull + dt : 0;
+    if (gun && UP.clean || P.driving || UP.ran > 1.6 || UP.pull > 0.35) { const far = UP.far; drop(); if (!far) L.broke(); return; }
+    UP.t += dt; if (UP.far ? UP.t > 25 : !L.held()) { drop(); return; }
+    if (CBZ.playerChar && !(P.speed > 1)) CBZ.playerChar.handsUp = true;
+  }
   function upStep(dt) {
     const P = CBZ.player; if (!UP) return;
+    if (UP.gang) { gangStep(dt); return; }
     if (!P || P.dead || g.busted || !after()) { drop(); return; }
     const gun = CBZ.isAimingWeapon && safe(function () { return CBZ.isAimingWeapon(); }, false);
     // RUNNING AWAY IS WHAT YOU DO, NOT WHAT IS DONE TO YOU. (P.speed is how fast you
@@ -191,8 +221,8 @@
   }
   function wire() {
     const I = CBZ.interactions; if (!I || !I.registerFixtures) return false;
-    I.registerFixtures({ id: "soldiers", kind: "soldiers", prio: 40, reach: function () { return 80; }, dot: function () { return 0.35; }, name: function () { const s = facing(); return s && s.kind === "cop" ? "Police" : "Soldiers"; },
-      list: function () { const s = after() && !UP ? facing() : null; return s ? [{ x: s.pos.x, z: s.pos.z, y: s.pos.y }] : null; },
+    I.registerFixtures({ id: "soldiers", kind: "soldiers", prio: 40, reach: function () { return 80; }, dot: function () { return 0.35; }, name: function () { const s = who(); return s ? nameOf(s) : ""; },
+      list: function () { const s = offer() ? who() : null; return s ? [{ x: s.pos.x, z: s.pos.z, y: s.pos.y }] : null; },
       verbs: [{ id: "army-hands-up", prio: 90, forceYes: true, label: "Surrender", canShow: function () { return !UP && !g.busted; }, onSelect: function () { handsUp(); } }] });
     return true;
   }
