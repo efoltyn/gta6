@@ -305,7 +305,7 @@
      built (net/netui.js go), half a minute on a phone: what was open, broken, emptied or down when
      he came, and what became of the town meanwhile, was said to a page without a street, and lost.
      It is kept in order and heard behind the loading card, before his first picture. */
-  const ABOUT = new Set(["fell", "glass", "goods", "till", "door", "doors", "frx"]), UNHEARD = [];
+  const ABOUT = new Set(["fell", "glass", "goods", "till", "door", "doors", "frx", "airin"]), UNHEARD = [];
   const raised = () => g.mode === "city" && (g.state === "playing" || g.state === "paused");
   net.on("welcome", () => { UNHEARD.length = 0; });
   net.on("_offline", () => { UNHEARD.length = 0; });

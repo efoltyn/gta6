@@ -847,6 +847,41 @@
     hearing++; try { if (!CBZ.standing.fell(row[0], row[1], row[2], row[3], v, hole)) lies(LATE, row); } finally { hearing--; }
   });
 
+  /* HIS AEROPLANE INTO A HOUSE. The bang is said like any other ("boom"); the hole in the outline of the machine, the floors
+     that burn, and whether the tower stands (city/structural.js airHit) were on his page alone. What is not built here takes it
+     as a record at once, and the hole when it is. Kept with the town for whoever comes later.
+       a row: x z of the lot, { the strike } */
+  const PLANES = [], HOLES = []; let holeT = 0;
+  const STRIKE = ["x", "y", "z", "dx", "dz", "v", "mass", "span", "fus", "tail", "roll", "fuel"];
+  const lotOf = function (q) { return lotsHere().find(function (l) { return Math.abs(l.cx - q[0]) < 0.6 && Math.abs(l.cz - q[1]) < 0.6; }); };
+  function saysPlane() {
+    const S = CBZ.structure; if (!S || !S.airHit || S.onStrike) return;
+    S.onStrike = function (lot, o) {
+      if (hearing || !inTown()) return; bindBlows(); const w = { cls: o.cls }; for (const k of STRIKE) if (Number.isFinite(o[k])) w[k] = r2(o[k]);
+      const row = [r2(lot.cx), r2(lot.cz), w]; PLANES.push(row); if (PLANES.length > 24) PLANES.shift(); say({ e: "airin", l: [row] });
+    };
+  }
+  if (CBZ.onAlways) CBZ.onAlways(0.43, saysPlane);
+  function strike(q, old) {
+    const S = CBZ.structure, l = S && S.airHit && lotOf(q); if (!l || l.demolished) return !!l; if (S.raising && S.raising(l)) return false;
+    hearing++; try { S.airHit(l, Object.assign({}, q[2], { told: true, old: old })); } finally { hearing--; } return !S.hasShell || S.hasShell(l);
+  }
+  net.onEv("airin", function (m) {
+    if (!inRoom() || m.id === net.id || m.to != null && m.to !== net.id || !Array.isArray(m.l)) return; bindBlows();
+    for (const q of m.l.slice(0, 24)) {
+      if (!Array.isArray(q) || !Number.isFinite(q[0]) || !Number.isFinite(q[1]) || !q[2] || typeof q[2].cls !== "string" || !STRIKE.slice(0, 5).every(function (k) { return Number.isFinite(q[2][k]); })) continue;
+      const w = { cls: q[2].cls }; for (const k of STRIKE) if (Number.isFinite(q[2][k])) w[k] = q[2][k];
+      const row = [q[0], q[1], w]; if (m.to != null && PLANES.some(function (p) { return p[0] === row[0] && p[1] === row[1] && p[2].y === w.y && p[2].v === w.v; })) continue;
+      PLANES.push(row); if (PLANES.length > 24) PLANES.shift(); if (!strike(row, m.to != null)) HOLES.push(row);
+    }
+  });
+  net.on("join", function (m) { bindBlows(); if (net.isHost() && inTown() && PLANES.length && m.id !== net.id) net.sendEv({ e: "airin", to: m.id, l: PLANES }); });
+  const noPlanes = function () { PLANES.length = HOLES.length = 0; }; fresh.push(noPlanes); asGuest(noPlanes);
+  if (CBZ.onAlways) CBZ.onAlways(46.375, function (dt) {
+    if (!HOLES.length || (holeT -= dt || 0.016) > 0 || !live()) return; holeT = 0.7;
+    for (let i = HOLES.length - 1; i >= 0; i--) if (strike(HOLES[i], true)) HOLES.splice(i, 1);
+  });
+
   /* A PANE THAT IS OUT IS OUT FOR EVERYBODY, also for him who was a mile off when it went and
      walks in by it an hour later, and for whoever joins. He who broke it says which (its middle,
      in centimetres); what only came of hearing somebody else's shot or blast is not said again. */

@@ -546,17 +546,24 @@
     CBZ.collapse.prepare(hit.lot.building, hit.y, (o && o.fus || 0) > 2.6 ? 6 : 1.5, 1, true);
     return { lot: hit.lot, t: hit.d / v };
   };
+  // (o.own: his own, and nobody else's page has it: S.onStrike(lot, o) tells them, net/netseen.js. o.told: theirs, told to
+  //  me; o.old: and long ago: the hole, without its fire)
+  S.onStrike = null;
   S.airHit = function (lot, o) {
-    if (!inCity() || !CBZ.collapse || !CBZ.collapse.air || !cuttable(lot)) return null;
-    const b = lot.building, q = Object.assign({}, o), rec = recFor(lot), FH = b.FH || 3.2, fl = Math.max(0, Math.floor((o.y - (b.gy || 0) - 0.2) / FH));
-    const r = CBZ.collapse.air(b, q); if (!r) return null;
+    if (!inCity() || !CBZ.collapse || !CBZ.collapse.air) return null;
+    if (o.own && lot && typeof S.onStrike === "function") { try { S.onStrike(lot, o); } catch (e) {} }
+    const here = cuttable(lot); if (!here && !(o.told && collapsible(lot))) return null;
+    const b = here ? lot.building : boxOf(lot), q = Object.assign({}, o), rec = recFor(lot), FH = b.FH || 3.2, fl = Math.max(0, Math.floor((o.y - (b.gy || 0) - 0.2) / FH));
+    const r = here ? CBZ.collapse.air(b, q) : null; if (here && !r) return null;
     const big = o.cls !== "small" && o.cls !== "heli", l = Math.hypot(o.dx, o.dz) || 1;
-    rec.cutMesh = true; if (o.byPlayer) rec.byPlayer = true;
+    if (here) rec.cutMesh = true; if (o.byPlayer) rec.byPlayer = true;
     /* WHETHER IT STANDS. A steel tower that takes an airliner stands, and burns. Whether the fire brings the part above down is
        settled by the place (every client the same), one in five, and not before the floors have burned for some minutes. */
     const again = !!rec.air;
     rec.air = { fl: fl, until: clock + (big ? 150 : 1e9), fall: clock + 170 + 130 * (CBZ.hash01 ? CBZ.hash01(b.oz, b.ox + fl, 0x5a1d) : 0.5), proof: !big || !again && (CBZ.hash01 ? CBZ.hash01(b.ox + fl, b.oz, 0x5a1c) : 0.5) > 0.2 };
-    rec.wound = { x: o.x, y: o.y, z: o.z, nx: o.dx / l, nz: o.dz / l, floor: fl, amount: 1e3, depth: Math.min(20, r.through * 0.6) };
+    if (o.old) rec.air.proof = true;
+    rec.wound = { x: o.x, y: o.y, z: o.z, nx: o.dx / l, nz: o.dz / l, floor: fl, amount: 1e3, depth: Math.min(20, (r ? r.through : Math.min(b.w, b.d)) * 0.6) };
+    if (!r || o.old) return null;
     const fuel = o.fuel != null ? o.fuel : 0;
     if (fuel > 20 || big) for (const k of big ? [0, 1, -1] : [0]) { ignite(rec, fl + k, { x: o.x + o.dx / l * 3, z: o.z + o.dz / l * 3, hot: true, exit: big ? r.exit : null }); }
     // what the wind takes out of an open floor: paper for a minute and more, a sheet of the front now and then

@@ -3220,7 +3220,7 @@
       try {
         struck = CBZ.cityAircraftStrike(craft, craft._airHit || { x: x, y: y, z: z, nx: impact && impact.nx, nz: impact && impact.nz },
           { group: craft.group, vx: craft.vx, vy: craft.vy, vz: craft.vz, speed: impactSpeed,
-            heading: craft.heading, byPlayer: true, heli: craft.kind === "heli", entryDrawn: false });
+            heading: craft.heading, byPlayer: true, own: true, heli: craft.kind === "heli", entryDrawn: false });
       } catch (e) { struck = null; }
     }
     if (water !== "ditch" && (!struck || !struck.strike)) {
