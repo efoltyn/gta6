@@ -1437,6 +1437,12 @@
     note("Stored " + entry.name + " in " + pl.name + " — it stays here!", 2.8);
     return entry;
   }
+  // the hangar's line for a machine that was out of it when the game was left: what stands there for it, and whose it is now
+  function airEntry(at) {
+    hydrate();
+    const e = state().storedAir.find(function (q) { return q.place === at.place && Math.abs(q.lx - at.lx) < 0.2 && Math.abs(q.lz - at.lz) < 0.2; });
+    return e ? { rec: liveAir.get(e) || null, keep: function (rec) { rec._storedAirEntry = e; liveAir.set(e, rec); } } : null;
+  }
   // Delivery helpers used by Carvana phone app (deliver straight into an owned garage/hangar)
   function pickFreeBay(pl, minDist) {
     const S = state();
@@ -1940,7 +1946,7 @@
     contentsNote: contentsNote, spots: spots,
     unit: unitOf, setDoor: setDoor, places: places,
     hangarPlaces: hangarPlaces, garagePlaces: garagePlaces,
-    captureCraft: captureCraft, deliverCar: deliverCar,
+    captureCraft: captureCraft, airEntry: airEntry, deliverCar: deliverCar,
     deliverArmor: deliverArmor, deliverAir: deliverAir,
     storeVehicleInHangar: storeVehicleInHangar,
     storedSummary: storedSummary, release: release,

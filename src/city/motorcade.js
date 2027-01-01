@@ -2167,6 +2167,7 @@
     // "Where to, sir?" from whoever you asked (the driver), the places on him
     ask: function (by) { return playerPresident() ? askWhere(by) : false; },
     helicopter: function () { return HELI.rec; },
+    standHelicopter: function () { return ensureHeli(); },      // now, not at the next look (playeraircraft.js: he was flying it when the game was left)
     // legacy verb (the old card's): a real ride now, never a teleport
     go: function (destId) {
       const d = destById(destId); if (!d) return { ok: false, why: "no such place" };

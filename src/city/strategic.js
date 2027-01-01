@@ -3189,6 +3189,7 @@
   CBZ.strategicBombDrop = dropPayload;
   CBZ.strategicPayloadCycle = cyclePayload;
   CBZ.strategicPayloadSelect = pickPayload;
+  CBZ.strategicPayloadLoad = function (k) { if (PAYLOADS.indexOf(k) >= 0) payload = k; };      // (as it was when the game was left: nothing is said)
   // The stations as the touch stores strip draws them: every store this jet
   // carries, in rack order, with what is left and which one is selected.
   CBZ.strategicStores = function () {

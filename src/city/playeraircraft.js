@@ -966,7 +966,8 @@
   // it falls back to the proven weaponised stand-in so blades never freeze
   // mid-air. Everything lives in the separate `stolenAir` slot so the owned
   // heli/Raptor singletons are untouched.
-  function spawnFlyableFromProp(rec) {
+  // back: he sat in it when the game was left (CBZ.airRestore): nobody is thrown out of a seat that was his
+  function spawnFlyableFromProp(rec, back) {
     if (!rec || !rec.pos || rec.destroyed) return null;
     const root = arenaRoot(); if (!root) return null;
     if (CBZ.player && CBZ.player._aircraft) return null;       // already airborne
@@ -990,7 +991,8 @@
     // ALIVE and panicked — cityVacateFlightDeck is the un-killed twin of
     // citySpillCabin, and a hijacking is not a death, so nothing is logged to
     // the killfeed. Idempotent: a second call finds the seats already empty.
-    if (CBZ.cityVacateFlightDeck) { try { CBZ.cityVacateFlightDeck(rec, { byPlayer: true }); } catch (e) {} }
+    if (back) { const cab = rec.group.userData.cabin; for (const s of cab && cab.seats || []) if (s.cockpit) s.reservedForNpc = false; }
+    if (CBZ.cityVacateFlightDeck) { try { CBZ.cityVacateFlightDeck(rec, { byPlayer: !back }); } catch (e) {} }
     // A base bird is not yours: hot, impounded when you leave it. One you OWN
     // (bought, kept in your hangar, flown in to you) is yours in the air too:
     // it was flying hot, and a stand-in airframe was impounded on the apron.
@@ -1149,6 +1151,188 @@
         else if (ud.rig.setGear) ud.rig.setGear(0);
       }
     }
+    return craft;
+  };
+
+  /* ============================================================
+     SAVED IN THE SEAT, AND BACK IN IT (city/origins.js Continue).
+     CBZ.airSnapshot() is the aircraft you sit in as plain data: which one it
+     is, whose, what is wrong with it, what it carries and every number the
+     flight steps hand from one frame to the next. CBZ.airRestore(that) puts
+     you back at its controls in the same instant of the same flight.
+     THE SAME ONE: where it stood when the world put it there is saved with it.
+     If one of its kind stands there now, that is the one that flies. If none
+     does yet (its base is not built, its stand is out of sight), one is built
+     where you are, and the one the world stands there later is taken away
+     again (lateTwin): there are never two of it.
+     ============================================================ */
+  const FLIGHT_KEPT = ["heading", "pitch", "roll", "vx", "vy", "vz", "speed", "airspeed", "throttle", "thr", "sag",
+    "yawRate", "bank", "vector", "_vtReverse", "hover", "rotorRate", "rotorSpin", "collective", "afterburner", "aoa", "stalled",
+    "onGround", "_down", "_flew", "_fallV", "_gearCmd", "told", "hot"];
+  const STORES_KEPT = ["ammo", "gun", "flares", "bombAmmo", "jdamAmmo", "clusterAmmo", "napalmAmmo", "nukeAmmo"];
+  const WOUND_KEPT = ["tail", "tr", "fuel", "fire", "idle", "noTail", "over"];
+  const plain = (v) => typeof v === "boolean" || Number.isFinite(v);
+  // which machine a record is: a unit file's, or one of city/airframes.js's
+  function airModel(rec) {
+    const ud = rec.group && rec.group.userData || {}, unit = rec.b2 ? "b2_spirit" : rec.unitId || ud.unitId || null;
+    if (unit) return { unit: unit, type: null };
+    const t = rec.airframeType || ud.airframe || null;
+    return { unit: null, type: t && t.slice(0, 4) === "heli" ? (t === "heli-vip" ? "vip" : "heli") : t };
+  }
+  function sameModel(rec, s) { const m = airModel(rec); return m.unit === (s.unit || null) && m.type === (s.type || null) && !!rec._motorcade === (s.role === "exec"); }
+  // on the world itself. (The one on a yacht's deck is numbered from the yacht.)
+  function inWorld(grp) {
+    for (let p = grp.parent; p; p = p.parent) if (p.position && (Math.abs(p.position.x) + Math.abs(p.position.y) + Math.abs(p.position.z) > 0.01 || Math.abs(p.rotation.y) > 1e-4)) return false;
+    return !!grp.parent;
+  }
+  CBZ.airSnapshot = function () {
+    const c = _aircraftFlying(), rec = c && c.sourceRec;
+    if (!c || c.destroyed || c.lost || c.slide || c.worldParked || !c.group || !inWorld(c.group)) return null;      // (coming apart, or on its belly: there is no flight to go back to)
+    const ud = c.group.userData, s = { v: 2, x: c.pos.x, y: c.pos.y, z: c.pos.z, hp: c.hp };
+    if (rec) {
+      if (rec.destroyed) return null;
+      Object.assign(s, airModel(rec)); if (!s.unit && !s.type) return null;
+      s.role = rec._motorcade ? "exec" : "prop"; s.name = rec.model && rec.model.name;
+      s.nation = rec.nation || null; s.owner = rec.owner || null; s.seed = rec.seed;
+      s.rec = { hot: !!rec.hot }; for (const k of ["owned", "reboard", "armed"]) if (rec[k] != null) s.rec[k] = !!rec[k];
+      if (ud.livery != null) s.livery = ud.livery;
+      // one with a walk-in cabin, its seats and its doors (city/island_airport.js), not the bare hull
+      s.cabin = !!(ud.cabin && ud.cabin.walk || ud.doorRig);
+      const h = c.home; s.home = { x: rec._stand0 ? rec._stand0.x : h ? h.x : c.pos.x, z: rec._stand0 ? rec._stand0.z : h ? h.z : c.pos.z, h: h ? h.h : c.heading };
+      if (rec._fromLine) s.line = rec._fromLine;
+      const e = rec._storedAirEntry; if (e) s.stored = { place: e.place, lx: e.lx, lz: e.lz };
+      if (rec._crewFlies) s.crew = true;
+    } else if (c === heli) { s.role = "heli"; s.unit = "ah64_apache"; }
+    else if (c === jet) { s.role = "jet"; s.unit = "f35"; }
+    else return null;
+    for (const k of FLIGHT_KEPT) if (plain(c[k])) s[k] = c[k];
+    for (const k of STORES_KEPT) if (Number.isFinite(c[k])) s[k] = c[k];
+    if (c.fuel) s.fuel = c.fuel.litres;
+    const rig = CBZ.airframes && CBZ.airframes.rig && CBZ.airframes.rig(c.group);
+    if (rig) { s.gear = rig.state.gear; s.flap = rig.state.flap; } else if (Number.isFinite(ud.gearDown)) s.gear = ud.gearDown;
+    const E = ud.airEngines; if (E) s.engines = { power: E.power, torque: E.torque, list: E.list.map(function (e) { return [e.n, e.egt, e.oil]; }) };
+    const W = c.wnd; if (W) { s.wnd = { eng: W.eng.slice(), wing: W.wing.slice() }; for (const k of WOUND_KEPT) if (plain(W[k])) s.wnd[k] = W[k]; }
+    if (c._b2 && CBZ.strategicPayloadReadout) s.payload = CBZ.strategicPayloadReadout().payload;
+    const f = c._auto; if (f) s.auto = { to: { x: f.to.x, y: f.to.y, z: f.to.z }, low: f.low, phase: f.phase, cruiseY: f.cruiseY, hold: f.hold, t: f.t };
+    s.view = { cockpit: !!(CBZ.cockpitViewActive && CBZ.cockpitViewActive()) }; if (CBZ.camTouchZoom) s.view.zoom = CBZ.camTouchZoom(0);
+    return s;
+  };
+  // the unit file it is built from, for whoever has to have it on the page first
+  CBZ.airNeeds = function (s) { return s && typeof s.unit === "string" ? s.unit : null; };
+
+  const _free = (r) => r && r.group && r.group.parent && !r.taken && !r.destroyed && !r._line && !r._ferry && !r._aiActive && (r.kind === "plane" || r.kind === "heli");
+  // the one that stands where it came from
+  function atHome(s) {
+    const K = CBZ.airportKit, all = new Set((CBZ.cityMilitaryVehicles || []).concat(K && K.records ? K.records() : []));      // (the airport's are entered in the registry a tick later)
+    let best = null, bd = 8;
+    for (const r of all) {
+      if (!_free(r) || !sameModel(r, s)) continue;
+      if (s.line) { if (r._fromLine === s.line) return r; continue; }
+      if (!s.home) { if (s.rec.hot === !!r.hot && !r.owned && (r.model && r.model.name) === s.name) return r; continue; }      // (a save from before the stand was kept)
+      const q = r._stand0 || r.pos, d = Math.hypot(q.x - s.home.x, q.z - s.home.z); if (d < bd) { bd = d; best = r; }
+    }
+    return best;
+  }
+  function buildAgain(s) {
+    const o = { hot: s.rec.hot, name: s.name, nation: s.nation || undefined, y: s.y, seed: s.seed, livery: s.livery };
+    if (s.unit) return CBZ.citySpawnMilitaryUnit && CBZ.milModels && CBZ.milModels.has && CBZ.milModels.has(s.unit) ? CBZ.citySpawnMilitaryUnit(s.unit, s.x, s.z, s.heading, o) : null;
+    const K = CBZ.airportKit, yaw = s.heading - Math.PI / 2;
+    if (s.cabin && K && K.boardable && (s.type === "bizjet" || s.type === "narrowbody" || s.type === "widebody")) {
+      const g0 = s.type === "bizjet" ? K.jet(s.x, s.z, yaw, s.livery) : K.airliner(s.x, s.z, yaw, s.livery, s.type); if (!g0) return null;
+      g0.position.y = s.y; K.boardable(g0, s.x, s.z, yaw, 18, 18, s.name); return K.record(g0);
+    }
+    o.civilAirframe = s.type;
+    return CBZ.citySpawnMilitaryUnit ? CBZ.citySpawnMilitaryUnit(s.type, s.x, s.z, s.heading, o) : null;
+  }
+  // the world has stood another of it where it came from
+  let twin = null, twinT = 0;
+  function takeAway(rec) {
+    const K = CBZ.airportKit;
+    detachPropCollider(rec); rec.taken = rec.destroyed = true; rec.reboard = false;
+    if (K && K.record && K.record(rec.group)) K.stow(rec); else if (CBZ.cityUnregisterMilitaryVehicle) CBZ.cityUnregisterMilitaryVehicle(rec);
+    rec.group.visible = false; if (rec.group.parent) rec.group.parent.remove(rec.group);
+  }
+  function lateTwin(dt) {
+    if (!twin || (twinT -= dt) > 0) return; twinT = 0.5;
+    if (twin.rec.destroyed) { twin = null; return; }
+    for (const r of CBZ.cityMilitaryVehicles || []) {
+      if (r === twin.rec || !_free(r) || r._storedAirEntry || !sameModel(r, twin.s)) continue;
+      const q = r._stand0 || r.pos; if (Math.hypot(q.x - twin.s.home.x, q.z - twin.s.home.z) < 8) { takeAway(r); twin = null; return; }
+    }
+  }
+  /* WHAT IT STOOD ON IS STILL UNDER IT (a ship's deck may have sailed). In the air: nothing to ask. */
+  function held(s) {
+    if (!s.onGround) return true;
+    const gy = floorY(s.x, s.z), top = CBZ.surfaceTopAt ? CBZ.surfaceTopAt(s.x, s.z, s.y + 0.15, 0.5) : gy, on = Math.max(gy, Number.isFinite(top) ? top : gy);
+    return s.y - on < 4 && !(on <= gy + 0.01 && openWaterAt(s.x, s.z));
+  }
+  // the rounds already gone are gone from the rails too
+  function sparing(craft) {
+    const ud = craft.group.userData, rig = ud.rig, gone = Math.max(0, craft.maxAmmo - craft.ammo), stores = rig && rig.state && rig.state.stores;
+    if (ud.b2Spend) { const B = rig && rig.state && rig.state.bays || []; for (let n = 20 - (craft.bombAmmo | 0) - (craft.jdamAmmo | 0) - B.reduce(function (q, b) { return q + b.next; }, 0); n > 0; n--) ud.b2Spend(); }
+    else if (rig && rig.spent) rig.spent(gone);
+    else if (Array.isArray(stores) && craft.maxAmmo === stores.length) stores.forEach(function (o, i) { o.visible = i >= gone; });
+  }
+  CBZ.airRestore = function (s) {
+    if (!s || _aircraftFlying() || !arenaRoot() || ![s.x, s.y, s.z, s.heading, s.hp].every(Number.isFinite)) return null;
+    if (!(s.v >= 2)) {      // a save from before the flight was kept whole: a stolen one, in the air
+      if (!(s.hp > 0)) return null;
+      const v = s.speed || 0, cp = Math.cos(s.pitch || 0);
+      s = Object.assign({}, s, { role: "prop", rec: { hot: true, owned: false, reboard: true }, hot: true, onGround: false, unit: s.unit || null, type: s.unit ? null : s.type,
+        airspeed: v, throttle: v, hover: !!s.unit && s.unit === "harrier" && v < 40, vx: Math.sin(s.heading) * cp * v, vy: Math.sin(s.pitch || 0) * v, vz: Math.cos(s.heading) * cp * v });
+      if (s.unit === "harrier") s.vector = s.hover ? 1 : 0;
+    }
+    if (!held(s)) return null;
+    let craft = null, rec = null, entry = null;
+    if (s.role === "heli") { if (!g.cityOwnsHeli) return null; if (!heli) heli = makeCraft("heli"); craft = heli; }
+    else if (s.role === "jet") { if (!s.hot && !g.cityOwnsJet) return null; if (!jet) jet = makeCraft("jet"); craft = jet; }
+    else {
+      if (!s.rec || !s.unit && !s.type) return null;
+      if (s.unit === "b2_spirit" && CBZ.strategicEnsureB2) CBZ.strategicEnsureB2();
+      if (s.role === "exec" && CBZ.motorcade && CBZ.motorcade.standHelicopter) CBZ.motorcade.standHelicopter();
+      entry = s.stored && CBZ.cityStorage && CBZ.cityStorage.airEntry ? CBZ.cityStorage.airEntry(s.stored) : null;
+      rec = entry && _free(entry.rec) ? entry.rec : atHome(s);
+      const made = !rec; if (made) rec = buildAgain(s); if (!rec) return null;
+      Object.assign(rec, s.rec); if (s.owner) rec.owner = s.owner; if (s.nation) rec.nation = s.nation; if (s.role === "exec") rec._motorcade = true;
+      craft = spawnFlyableFromProp(rec, true);
+      if (!craft) { if (made) takeAway(rec); return null; }
+      if (s.home) { rec._stand0 = { x: s.home.x, z: s.home.z }; craft.home = { x: s.home.x, z: s.home.z, h: s.home.h || 0 }; }
+      if (s.line) { rec._fromLine = s.line; if (CBZ.airline && CBZ.airline.gone) CBZ.airline.gone(s.line); }
+      else if (made && s.home && !entry) { twin = { rec: rec, s: s }; twinT = 0; }
+      if (entry) entry.keep(rec);
+    }
+    if (!craft) return null;
+    if (_aircraftFlying() !== craft) enterAircraft(craft);
+    const ud = craft.group.userData;
+    craft.pos.set(s.x, s.y, s.z);
+    for (const k of FLIGHT_KEPT) if (plain(s[k])) craft[k] = s[k];
+    if (!plain(s.thr)) craft.thr = null;
+    // on its wheels, or clear of the ground it was clear of
+    craft._roof = roofUnder(craft, s.y - restOf(craft));
+    const on = Math.max(floorY(s.x, s.z), craft._roof == null ? -1e9 : craft._roof) + restOf(craft);
+    if (s.onGround || craft.pos.y < on) craft.pos.y = on;
+    craft.hp = Math.min(craft.maxHp, s.hp);
+    for (const k of STORES_KEPT) if (Number.isFinite(s[k]) && Number.isFinite(craft[k])) craft[k] = Math.max(0, s[k]);
+    if (s.wnd && CBZ.airBreak && CBZ.airBreak.prep(craft.group, craft.modelYawOffset)) craft.wnd = Object.assign({ tail: 1, tr: 1, fuel: 0, fire: 0, idle: 0, tubes: [], jolt: 0 }, s.wnd, { eng: s.wnd.eng.slice(), wing: s.wnd.wing.slice() });
+    const E = enginesOf(craft);
+    if (s.engines) { E.list.forEach(function (e, i) { const q = s.engines.list[i]; if (q) { e.n = q[0]; e.egt = q[1]; e.oil = q[2]; } }); E.power = s.engines.power; E.torque = s.engines.torque || 0; E.fresh = false; E.at = CBZ.now || 0; }
+    sparing(craft);
+    if (craft._b2) { craft._b2Init = true; if (s.payload && CBZ.strategicPayloadLoad) CBZ.strategicPayloadLoad(s.payload); }      // (aboard already: no word of welcome)
+    craft.group.position.copy(craft.pos);
+    setCraftRotation(craft, craft.pitch, craft.heading, craft.roll);
+    const gear = Number.isFinite(s.gear) ? s.gear : gearTarget(craft, craft.pos.y - on, null), rig = CBZ.airframes && CBZ.airframes.rig && CBZ.airframes.rig(craft.group);
+    if (rig) { CBZ.airframes.poseGear(craft.group, gear); if (Number.isFinite(s.flap)) rig.state.flap = s.flap; }
+    else if (ud.rig) { if (ud.rig.settle) ud.rig.settle({ agl: craft.pos.y - on }); if (craft.kind !== "heli") { if (ud.setGear) ud.setGear(gear); else if (ud.rig.setGear) ud.rig.setGear(gear); } }
+    craft.gearDown = gear >= 0.99;
+    if (rec) rec._crewFlies = false;
+    if (s.auto && craft.kind === "heli") {
+      const back = function () { if (rec) rec._crewFlies = false; }, h = CBZ.airFlyTo({ to: s.auto.to, low: s.auto.low, onLanded: back, onFail: back });
+      if (h) { Object.assign(craft._auto, { phase: s.auto.phase, cruiseY: s.auto.cruiseY, hold: s.auto.hold, t: s.auto.t }); if (rec) rec._crewFlies = !!s.crew; }
+    }
+    if (craft.fuel && Number.isFinite(s.fuel)) craft.fuel.litres = Math.max(0, Math.min(craft.fuel.capacity, s.fuel));      // (after the autopilot: he fills her up)
+    const P = CBZ.player; P.pos.set(craft.pos.x, craft.pos.y, craft.pos.z); P.speed = craft.speed;
+    if (CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.position.copy(P.pos);
+    if (s.view) { if (CBZ.camTouchZoom && s.view.zoom > 0) CBZ.camTouchZoom(Math.log(s.view.zoom / CBZ.camTouchZoom(0)) / 0.06); if (CBZ.cockpitSetView) CBZ.cockpitSetView(!!s.view.cockpit); }
     return craft;
   };
 
@@ -4129,7 +4313,7 @@
   // ============================================================
   // a light watchdog: re-place/refresh when a city is (re)built or ownership
   // flips, and tear down the jet meshes if a flag drops. Runs cheap.
-  CBZ.onUpdate(13, function () {
+  CBZ.onUpdate(13, function (dt) {
     if (g.mode !== "city") {
       // another vehicle world flies its own parked craft: the readout stays
       // up while one of them is flown, and nothing below (Gang City's
@@ -4152,13 +4336,14 @@
       if (!jet) placeJet();
     }
     if (!_aircraftFlying()) hideHud();
+    lateTwin(dt || 0);
     wireRide();
   });
 
   function teardown() {
     const P = CBZ.player;
     for (const f of ferries) { if (f.craft) f.craft._ferry = null; if (f.rec) { f.rec._ferry = false; f.rec.taken = false; } }
-    ferries.length = 0; spinDown.length = 0;
+    ferries.length = 0; spinDown.length = 0; twin = null;
     if (P && P._aircraft) { P.driving = false; P._aircraft = null; }
     if (P && CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.visible = !P.dead;
     disposeGroup(heli && heli.group); heli = null;

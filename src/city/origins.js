@@ -336,10 +336,6 @@
   }
   // A seat is local to one world. The network host, missions and titled
   // garage vehicles all own their own bodies. Never conjure another copy.
-  const flightStores = ["ammo", "gun", "flares", "bombAmmo", "jdamAmmo", "clusterAmmo", "napalmAmmo", "nukeAmmo"];
-  const flyingUnit = id => id === "b2_spirit" || CBZ.isFighterUnit?.(id) ||
-    ["ah64_apache", "uh60_blackhawk", "a400m", "b52"].includes(id);
-  const civilType = id => ["heli", "vip", "bizjet", "narrowbody", "widebody", "turboprop"].includes(id);
   const localRun = () => !CBZ.net?.active && !CBZ.net?.joining && !CBZ.jailHost?.on && !CBZ.cityCampaignActive?.();
   function roadModel(car) {
     const name = car.name, econ = CBZ.cityEcon;
@@ -366,16 +362,8 @@
   }
   function snapshotSeat(P) {
     if (!P.driving || !localRun()) return;
-    const c = P._vehicle, f = P._aircraft;
-    if (f) {
-      const rec = f.sourceRec, unit = rec?.b2 ? "b2_spirit" : rec?.unitId;
-      if (!rec?.hot || rec.owned || rec.locked || rec.destroyed || rec.issuedTo || f.destroyed || !f.fromProp || f._auto ||
-          f.slide || f.onGround || !(f.hp > 0) || (!flyingUnit(unit) && !civilType(rec.airframeType))) return;
-      const air = { unit, type: rec.airframeType, name: rec.model?.name, hp: f.hp, fuel: f.fuel?.litres,
-        heading: f.heading, pitch: f.pitch, roll: f.roll, speed: f.kind === "heli" ? f.speed : f.airspeed, thr: f.thr };
-      for (const k of flightStores) if (Number.isFinite(f[k])) air[k] = f[k];
-      return { air };
-    }
+    const c = P._vehicle;
+    if (P._aircraft) { const air = CBZ.airSnapshot?.(); return air ? { air } : undefined; }      // (city/playeraircraft.js)
     // The doors automatically lock above 4 m/s. Once the driver owns the
     // seat that latch says nothing about whether the car can be resumed.
     if (!c?.player || c.dead || c._heldBy || c._exploded || c._husk || c._onFire || c.engineHp <= 0 ||
@@ -447,29 +435,33 @@
       CBZ.cityScrapCar?.(c);
       return false;
     }
-    if (!air || !CBZ.cityAirborneStart || !Number.isFinite(air.heading) || !Number.isFinite(air.speed) ||
-        !(air.hp > 0) || !(p.y > CBZ.floorAt(p.x, p.z) + 2)) return false;
-    const unit = flyingUnit(air.unit) ? air.unit : null, civil = civilType(air.type) ? air.type : null;
-    if (!unit && !civil) return false;
-    // Reuse the airframe from its home stand if it exists. A stolen plane
-    // stays hot and is impounded on exit. Never hijack another active flight.
-    if (unit === "b2_spirit") CBZ.strategicEnsureB2?.();
-    const fleet = (CBZ.cityMilitaryVehicles || []).filter(r => r.model?.name === air.name &&
-      (unit ? (r.b2 ? "b2_spirit" : r.unitId) === unit : r.airframeType === civil));
-    let rec = fleet.find(r => r.hot && !r.owned && !r.issuedTo && !r.locked && !r.taken && !r.destroyed && !r._ferry);
-    if (!fleet.length && (civil || (unit !== "b2_spirit" && CBZ.milModels?.has(unit)))) {
-      rec = CBZ.citySpawnMilitaryUnit?.(unit || civil, p.x, p.z, air.heading, {hot:true, name:air.name, civilAirframe:civil});
-    }
-    if (!rec) return false;
-    const f = CBZ.cityAirborneStart(rec,{here:true, x:p.x, z:p.z, alt:p.y, speed:air.speed,
-      pitch:air.pitch, heading:air.heading});
-    if (!f) return false;
-    f.hp = Math.min(f.hp,air.hp);
-    if (Number.isFinite(air.roll)) f.roll = air.roll;
-    if (Number.isFinite(air.thr)) f.thr = air.thr;
-    if (f.fuel && Number.isFinite(air.fuel)) f.fuel.litres = Math.max(0,Math.min(f.fuel.capacity,air.fuel));
-    for (const k of flightStores) if (Number.isFinite(air[k]) && Number.isFinite(f[k])) f[k] = Math.max(0,Math.min(f[k],air[k]));
+    if (!air || !CBZ.airRestore) return false;
+    // (a save from before the flight had a place of its own: his)
+    const craft = CBZ.airRestore(Number.isFinite(air.x) ? air : { ...air, x: p.x, y: p.y, z: p.z });
+    if (!craft) return false;
+    // he looks where he looked, not where a man looks who has just got in
+    if (CBZ.cam && Number.isFinite(p.yaw)) { CBZ.cam.yaw = p.yaw; if (Number.isFinite(p.pitch)) CBZ.cam.pitch = p.pitch; }
     return true;
+  }
+  /* NOTHING HOLDS HIM UP. The aircraft he was in cannot be had again (or he was a passenger, or under a parachute): he
+     stands on the nearest dry, open ground, never in the sea, in a wall or under the sky. */
+  function standSafe(pos) {
+    const dry = (x, z) => { const y = CBZ.floorAt?.(x, z); return Number.isFinite(y) && !CBZ.cityWaterAt?.(x, z) &&
+      Math.abs(CBZ.floorAt(x + 2, z) - y) < 1.2 && Math.abs(CBZ.floorAt(x, z + 2) - y) < 1.2; };
+    const from = { x: pos.x, z: pos.z }; let tries = 0;
+    for (let r = 0; r < 20000 && tries < 12; r = r < 40 ? r + 8 : r * 1.12) {
+      const n = r ? 16 : 1;
+      for (let i = 0; i < n && tries < 12; i++) {
+        const a = i / n * Math.PI * 2 + r, x = from.x + Math.sin(a) * r, z = from.z + Math.cos(a) * r;
+        if (!dry(x, z)) continue;
+        if (r > 60) CBZ.streamEnsurePoint?.(x, z, 60, 1500);
+        const q = { x, y: CBZ.floorAt(x, z), z }; tries++;
+        if (CBZ.collide?.(q, 0.6, q.y + 0.42, q.y + 1.8) || !dry(q.x, q.z)) continue;
+        pos.x = x; pos.z = z; pos.y = CBZ.groundAt?.(x, z, q.y + 0.3) ?? q.y;
+        return true;
+      }
+    }
+    return false;
   }
   let loadingUnit = null;
   CBZ.cityContinuePoint = function (game) {
@@ -478,12 +470,30 @@
     const picked = normOrigin(game.cityOrigin);
     if ((game.cityOriginPicked && normOrigin(w.origin) !== picked) ||
         (picked === "pilot" && (game.cityOriginPicked || game.cityOriginPlanePicked))) return null;
-    const unit = w.lastPos.seat?.air?.unit;
-    if (unit && unit !== loadingUnit && flyingUnit(unit) && localRun() && CBZ.milModels?.load && !CBZ.milModels.has(unit)) {
-      loadingUnit = unit;
-      CBZ.milModels.load([unit]).catch(() => { loadingUnit = null; });
-    }
+    bringUnit(w.lastPos);
     return w.lastPos;
+  };
+  // the file the aircraft he sat in is built from: asked for as soon as his place is known
+  function bringUnit(p) {
+    const unit = CBZ.airNeeds?.(p?.seat?.air);
+    if (!unit || !localRun() || !CBZ.milModels?.load || CBZ.milModels.has(unit)) return null;
+    if (unit !== loadingUnit) {
+      loadingUnit = unit;
+      const over = () => { if (loadingUnit === unit) loadingUnit = null; };
+      CBZ.milModels.load([unit]).then(over, over);
+    }
+    return unit;
+  }
+  // ...and waited for under the card (city/mode.js), or he falls out of the sky while it comes. Somebody who cannot
+  // wait runs the whole reset in one piece: the browser never has its turn, and nothing would ever arrive.
+  CBZ.cityContinueWait = function* (result) {
+    const unit = bringUnit(result?.resume); if (!unit) return;
+    let turned = false; const t0 = performance.now(); setTimeout(() => { turned = true; }, 0);
+    while (loadingUnit === unit && !CBZ.milModels.has(unit)) {
+      const t = performance.now() - t0;
+      if (t > 20000 || !turned && t > 600) return;
+      yield;
+    }
   };
   // the same life goes on in another ledger (a guest's, net/netnation.js): his place is kept in that one
   CBZ.cityContinueOn = function (was, w) { if (positioned === was) positioned = w; };
@@ -505,8 +515,8 @@
     if (P.driving) {
       try {
         w.lastPos.seat = snapshotSeat(P);
-        const at = P._vehicle?.pos;
-        if (w.lastPos.seat?.car && validPosition(at) && Number.isFinite(at.y)) {
+        const at = (P._aircraft || P._vehicle)?.pos;
+        if (w.lastPos.seat && validPosition(at) && Number.isFinite(at.y)) {
           w.lastPos.x = at.x; w.lastPos.y = at.y; w.lastPos.z = at.z;
         }
       } catch (e) { console.warn("[continue] vehicle", e); }
@@ -549,7 +559,8 @@
     if (result.resume.seat?.air) {
       try { if (restoreSeat(result.resume)) return; } catch (e) { console.warn("[continue] flight", e); }
     }
-    if (Number.isFinite(y) && (pos.y < y || pos.y - y > 0.46)) pos.y = y;
+    if ((result.resume.seat?.air || Number.isFinite(y) && pos.y - y > 6) && standSafe(pos));
+    else if (Number.isFinite(y) && (pos.y < y || pos.y - y > 0.46)) pos.y = y;
     if (result.resume.seat?.car) {
       try { if (restoreSeat(result.resume)) return; } catch (e) { console.warn("[continue] car", e); }
     }
