@@ -645,7 +645,9 @@
   // exactly `radius` is not re-counted as a contact on the next pass).
   // Centre INSIDE the box: out through the nearest face (min-penetration
   // axis), never along a degenerate zero-length normal.
-  function pushOut(x, z, radius, rr, c) {
+  const PQ = new Float64Array(4);        // pushOut's question: x, z, radius, rr (as arguments each was a boxed number, per box)
+  function pushOut(c) {
+    const x = PQ[0], z = PQ[1], radius = PQ[2], rr = PQ[3];
     let lx, lz, hw, hd, co = 1, si = 0, ori = false;
     if (c.yaw) {
       oriTrig(c); co = c._co; si = c._si; ori = true;
@@ -654,8 +656,9 @@
       lz = rx * si + rz * co;
       hw = c.hw; hd = c.hd;
     } else {
-      hw = (c.maxX - c.minX) * 0.5; hd = (c.maxZ - c.minZ) * 0.5;
-      lx = x - (c.minX + hw); lz = z - (c.minZ + hd);
+      const x0 = c.minX, z0 = c.minZ;
+      hw = (c.maxX - x0) * 0.5; hd = (c.maxZ - z0) * 0.5;
+      lx = x - (x0 + hw); lz = z - (z0 + hd);
     }
     const qx = lx < -hw ? -hw : (lx > hw ? hw : lx);
     const qz = lz < -hd ? -hd : (lz > hd ? hd : lz);
@@ -719,18 +722,21 @@
   });
   function carDimsOf(car) { return car._visualDims || car.dims || (car.group && car.group.userData && car.group.userData.vehicleDims) || null; }
   function carBaseY(car) { return (car.group && car.group.position ? car.group.position.y : (car.pos ? car.pos.y : 0)) || 0; }
-  function carBodyKind(car) {
-    const ud = car && car.group && car.group.userData;
-    const vis = ud && ud.carVisual;
-    const st = String((vis && vis.userData && vis.userData.partCtx && vis.userData.partCtx.style) || (ud && ud.carStyle) || "").toLowerCase();
+  // (what the three words below are read from. carProfile keeps the answer as long as they are the same words: every body near a
+  // car asks, every frame, and lowering them and a dozen patterns over them was most of what a street of parked cars cost)
+  function carWordStyle(car) { const ud = car.group && car.group.userData, vis = ud && ud.carVisual; return (vis && vis.userData && vis.userData.partCtx && vis.userData.partCtx.style) || (ud && ud.carStyle) || ""; }
+  function carWordBody(car) { const ud = car.group && car.group.userData; return car._bk || (ud && ud.bodyKind) || (car.model && car.model.body) || ""; }
+  function carWordName(car) { return (car.model && car.model.name) || ""; }
+  function carBodyKind(style, body, name) {
+    const st = String(style).toLowerCase();
     if (/motorcycle|bike/.test(st)) return "bike";
     if (/pickup/.test(st)) return "pickup";
     if (/cybertruck/.test(st)) return "cybertruck";
     if (/van|ambulance|firetruck|bearcat/.test(st)) return "van";
     if (/semi/.test(st)) return "semi";
-    const bk = String((car && car._bk) || (ud && ud.bodyKind) || (car && car.model && car.model.body) || "").toLowerCase();
+    const bk = String(body).toLowerCase();
     if (bk) return bk;
-    const nm = String((car && car.model && car.model.name) || "").toLowerCase();
+    const nm = String(name).toLowerCase();
     if (/\b(pickup|truck|f-?150|hilux|raptor|ram)\b/.test(nm)) return "pickup";
     if (/\b(suv|tahoe|rover|explorer|escalade|interceptor)\b/.test(nm)) return "suv";
     if (/\b(van|ambulance|fire|swat|bearcat)\b/.test(nm)) return "van";
@@ -753,9 +759,11 @@
     const d = carDimsOf(car);
     if (!d) return null;
     const ctx = carPartCtx(car);
-    const kind = carBodyKind(car);
+    const p = car._surfProf, wS = carWordStyle(car), wB = carWordBody(car), wN = carWordName(car);
+    let kind;
+    if (p && p._wS === wS && p._wB === wB && p._wN === wN) kind = p._wK;
+    else { kind = carBodyKind(wS, wB, wN); if (p) { p._wS = wS; p._wB = wB; p._wN = wN; p._wK = kind; } }
     const w = Math.max(0.6, +d.width || 2), l = Math.max(1.2, +d.length || 4.4), h = Math.max(0.6, +d.height || 1.5);
-    const p = car._surfProf;
     if (p && p._d === d && p._ctx === ctx && p._w === w && p._l === l && p._h === h && p._kind === kind) return p;
     const hw = w * 0.5, hl = l * 0.5;
     let zN = hl, zT = -hl, zCowl, zRoofF, zRoofR, zDeck;
@@ -818,7 +826,7 @@
       roofHw = hw * 0.82;
     }
     const out = {
-      _d: d, _ctx: ctx, _w: w, _l: l, _h: h, _kind: kind,
+      _d: d, _ctx: ctx, _w: w, _l: l, _h: h, _kind: kind, _wS: wS, _wB: wB, _wN: wN, _wK: kind,
       hw, hl, H: h, zN, zT, zCowl, zRoofF, zRoofR, zDeck,
       yNose, yCowl, yRoof, yDeck, yTail, roofHw, bed, bike, kind,
     };
@@ -1248,6 +1256,7 @@
     let moved = false;
     for (let pass = 0; pass < MAX_PASSES; pass++) {
       const x = pos.x, z = pos.z;
+      PQ[0] = x; PQ[1] = z; PQ[2] = radius; PQ[3] = rr;
       if (pass && (x - gx > slack || gx - x > slack || z - gz > slack || gz - z > slack)) {
         gx = x; gz = z; cols = gatherColliders(x, z, reach); nearN = -1;
         if (carsOn) carN = carsNear(pos, x, z, reach, skipCar);
@@ -1272,17 +1281,19 @@
               : (c.noStep ? (feetY - STEP_SOLID + tuck) : feetY);
             if (headY <= cY0 || effFeet >= c.y1) continue;
           } else if (feetY > 12 && feetY > openTop(c)) continue;
-          if (!(x >= c.minX - reach && x <= c.maxX + reach && z >= c.minZ - reach && z <= c.maxZ + reach)) continue;
+          // (each bound read off the box once: they are made in a hundred shapes, and a decimal read off one of many shapes is a new object)
+          const x0 = c.minX, x1 = c.maxX, z0 = c.minZ, z1 = c.maxZ;
+          if (!(x >= x0 - reach && x <= x1 + reach && z >= z0 - reach && z <= z1 + reach)) continue;
           if (nn < NEAR_MAX) _near[nn++] = c; else over = true;
-          if (!(x >= c.minX - radius && x <= c.maxX + radius && z >= c.minZ - radius && z <= c.maxZ + radius)) continue;
-          if (n < CT_MAX && pushOut(x, z, radius, rr, c)) { _ctC[n] = c; _ctD[n] = PH.d; _ctX[n] = PH.x; _ctZ[n] = PH.z; n++; }
+          if (!(x >= x0 - radius && x <= x1 + radius && z >= z0 - radius && z <= z1 + radius)) continue;
+          if (n < CT_MAX && pushOut(c)) { _ctC[n] = c; _ctD[n] = PH.d; _ctX[n] = PH.x; _ctZ[n] = PH.z; n++; }
         }
         nearN = over ? -1 : nn;
       } else {
         for (let i = 0; i < nearN; i++) {
           const c = _near[i];
           if (!(x >= c.minX - radius && x <= c.maxX + radius && z >= c.minZ - radius && z <= c.maxZ + radius)) continue;
-          if (n < CT_MAX && pushOut(x, z, radius, rr, c)) { _ctC[n] = c; _ctD[n] = PH.d; _ctX[n] = PH.x; _ctZ[n] = PH.z; n++; }
+          if (n < CT_MAX && pushOut(c)) { _ctC[n] = c; _ctD[n] = PH.d; _ctX[n] = PH.x; _ctZ[n] = PH.z; n++; }
         }
       }
       if (!n) break;
@@ -1324,7 +1335,8 @@
       }
       for (let i = from; i < n; i++) {
         // re-measured from where the earlier (deeper) pushes left the body
-        if (pushOut(pos.x, pos.z, radius, rr, _ctC[i])) { pos.x += PH.x; pos.z += PH.z; moved = true; }
+        PQ[0] = pos.x; PQ[1] = pos.z;
+        if (pushOut(_ctC[i])) { pos.x += PH.x; pos.z += PH.z; moved = true; }
       }
     }
     if (cols === _gather) _gather.length = 0;   // do not pin removed boxes in the scratch
@@ -3761,13 +3773,14 @@
     const prisonOn = !CBZ.prisonRoot || CBZ.prisonRoot.visible !== false;
     const lo = surfaceY + 0.14, hi = surfaceY + bodyH;
     const rr = r * r, B = boundsOf(b);
+    PQ[0] = x; PQ[1] = z; PQ[2] = r; PQ[3] = rr;
     for (let i = 0, q = 0; i < b.length; i++, q += 4) {
       if (B[q] > x + r || B[q + 1] < x - r || B[q + 2] > z + r || B[q + 3] < z - r) continue;
       const c = b[i];
       if ((c._city && !cityOn) || (c._prison && !prisonOn)) continue;
       if (c.y0 != null && (c.y1 <= lo || c.y0 >= hi)) continue;
       if (x < c.minX - r || x > c.maxX + r || z < c.minZ - r || z > c.maxZ + r) continue;
-      if (pushOut(x, z, r, rr, c)) return false;
+      if (pushOut(c)) return false;
     }
     return true;
   }

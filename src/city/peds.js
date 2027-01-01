@@ -1059,8 +1059,8 @@
     this.pause = this.phoneSprite = this.pos = this.poseAimBack = this.protectGang = this.protectedBy = this.rage = this.reactCD = this.reactivity =
     this.reportState = this.reportT = this.reportTarget = this.robbed = this.shootCD = this.skin = this.slice = this.snitch = this.speed =
     this.state = this.surrender = this.tag = this.target = this.tweakT = this.valuables = this.vendor = this.wealth = this.weapon = this.witnessSev =
-    this._awBank = this._bcAt = this._bcCap = this._bcCon = this._bcConT = this._bcDown = this._bcFresh = this._bcGoing = this._bcMass =
-    this._bcSess = this._bcSkip = this._bcT = this._bcVx = this._bcVz = this._bcWith = this._bcX = this._bcX0 = this._bcZ = this._bcZ0 = this._bf =
+    this._awBank = this._bcAt = this._bcCap = this._bcCon = this._bcDown = this._bcFresh = this._bcGoing = this._bcMass =
+    this._bcSess = this._bcSkip = this._bcS = this._bcVx = this._bcVz = this._bcWith = this._bf =
     this._contactGrudge = this._contactIndex = this._deathSeed = this._downBy = this._downT = this._gd = this._grNear = this._lastContact =
     this._phys = this._vb = this.needsPickup = this._brain = this._occupySrc = this._viaC = this._seenK = this._dormParent = this._dormant =
     this._dormAt = this._recK = this._dormOwned = this._ageNear = this.rampage = this.nameKnown = this._rigRel = this._blobSlot = this.relPlayer =

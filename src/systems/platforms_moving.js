@@ -362,15 +362,31 @@
   // in the rig's local frame and rotated back out. `feetY/headY` gate exactly
   // as they do in physics.js: omit both and every wall is full height, which
   // is the prison/jail call form and stays byte-identical.
+  /* WHO IS NOWHERE NEAR ONE, which is nearly everybody nearly always: asked with whole
+     numbers only. Every body in the world comes through here once or twice a frame, and the
+     distance to every boat, lift and cargo room was worked out for each of them. wallBox
+     holds, per rig with walls, how far its walls and a body of up to WALL_PAD metres
+     reach, rounded outward (boundRig, whenever its pose is read); the circle test below
+     still decides. */
+  const WALL_PAD = 2;
+  const wallRigs = [], wallBox = new Int32Array(MAX_RIGS * 4);
+  function boundRig(rig) {
+    const k = rig.wallK; if (k < 0) return;
+    const p = rig.pose, r = rig.r + WALL_PAD, q = k * 4;
+    wallBox[q] = Math.floor(p.x - r); wallBox[q + 1] = Math.ceil(p.x + r);
+    wallBox[q + 2] = Math.floor(p.z - r); wallBox[q + 3] = Math.ceil(p.z + r);
+  }
   CBZ.mpCollide = function (pos, radius, feetY, headY) {
     if (!CF.MOVING_PLATFORMS || !nWall || !activeMode()) return;
-    const ig = pos && pos._ignoreRig;
-    for (let i = 0; i < rigs.length; i++) {
-      const rig = rigs[i];
-      if (!rig.active || rig.detached || !rig.walls) continue;
+    const ig = pos && pos._ignoreRig, wide = !(radius <= WALL_PAD);
+    let x = pos.x, z = pos.z;
+    for (let i = 0, q = 0; i < nWall; i++, q += 4) {
+      if (!wide && (x < wallBox[q] || x > wallBox[q + 1] || z < wallBox[q + 2] || z > wallBox[q + 3])) continue;
+      const rig = wallRigs[i];
+      if (rig.detached) continue;
       if (ig && (ig === rig || ig === rig.handle || ig === rig.src)) continue;
       const p = rig.pose;
-      const dx = pos.x - p.x, dz = pos.z - p.z;
+      const dx = x - p.x, dz = z - p.z;
       const rr = rig.r + radius;
       if (dx * dx + dz * dz > rr * rr) continue;               // XZ broad reject
       let lx = dx * p.c - dz * p.s;
@@ -400,8 +416,8 @@
         }
       }
       if (pushed) {                                            // only write back if we actually moved it
-        pos.x = p.x + lx * p.c + lz * p.s;
-        pos.z = p.z - lx * p.s + lz * p.c;
+        pos.x = x = p.x + lx * p.c + lz * p.s;
+        pos.z = z = p.z - lx * p.s + lz * p.c;
       }
     }
   };
@@ -448,11 +464,10 @@
       if (cdx * cdx + cdz * cdz > 200 * 200) return;
     }
     const nearPeds = CBZ.cityPedsNear && CBZ.cityPedsNear();
-    const lists = [nearPeds || CBZ.cityPeds, CBZ.cityCops, CBZ.cityGangMembers];
     const r2 = rig.r2 + 4;
     let carried = false;
-    for (let li = 0; li < lists.length; li++) {
-      const L = lists[li];
+    for (let li = 0; li < 3; li++) {
+      const L = li === 0 ? nearPeds || CBZ.cityPeds : li === 1 ? CBZ.cityCops : CBZ.cityGangMembers;
       if (!L || !L.length) continue;
       for (let i = 0; i < L.length; i++) {
         const a = L[i];
@@ -543,6 +558,7 @@
       rig.detached = rig.obj3d && !rig.src.parent;
       if (rig.detached) continue;
       if (!readPose(rig, rig.pose)) copyPose(rig.prev, rig.pose);                     // bad parent: hold still
+      boundRig(rig);
     }
   }
 
@@ -664,11 +680,13 @@
 
   function recount() {
     nDeck = 0; nWall = 0; nLate = 0; nMarine = 0;
+    wallRigs.length = 0;
     for (let i = 0; i < rigs.length; i++) {
       const r = rigs[i];
+      r.wallK = -1;
       if (!r.active) continue;
       if (r.decks) nDeck++;
-      if (r.walls) nWall++;
+      if (r.walls) { r.wallK = nWall++; wallRigs.push(r); boundRig(r); }
       if (r.marine) nMarine++;
       else if (r.late) nLate++;
     }
@@ -799,6 +817,7 @@
       marine: spec.marine === true,
       r: r + 0.001, r2: (r + 0.001) * (r + 0.001),
       active: true, detached: false,
+      wallK: -1,                                   // his place in wallRigs (recount)
       pose: newPose(), prev: newPose(),
     };
     if (!readPose(rig, rig.pose)) return INERT;
