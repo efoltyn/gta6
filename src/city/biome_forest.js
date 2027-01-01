@@ -802,7 +802,7 @@
     }, function () {
     // ---- SUBCANOPY trees: a separate, lower storey beneath the detached roof.
     RN = roundTrees.length;
-    const roundTrunkGeo = CBZ.treeTrunkGeo({ rTop: 0.24, rBase: 0.38, h: 1, seg: 5, roots: 3, spread: 2.4, flare: 1.4, site: "forest" });
+    const roundTrunkGeo = CBZ.treeTrunkGeo({ rTop: 0.10, rBase: 0.38, h: 1, seg: 5, roots: 3, spread: 2.4, flare: 1.4, site: "forest" });
     const roundTrunkMat = trunkMat;
     roundTrunkInst = new THREE.InstancedMesh(roundTrunkGeo, roundTrunkMat, RN);
     // The subcanopy storey is the one you actually brush past, so it gets the
