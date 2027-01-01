@@ -28,7 +28,7 @@ import {transform, transformSync} from 'esbuild';
 import {GAMES,renderPortal,pictureOf} from './portal-view.mjs';
 import {CITY_FAR_TABLES,pruneHtmlForMode} from './mode-slices.mjs';
 import {bundlePage,cutsOf,joinable,CONSTANTS,STAYS} from './web-bundle.mjs';
-import {putAway,loopsAside,settle,counted,PAGE,COUNTER} from './idle-code.mjs';
+import {putAway,loopsAside,settle,counted,newNames,PAGE,COUNTER} from './idle-code.mjs';
 
 const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const args=process.argv.slice(2);
@@ -141,12 +141,13 @@ const shared=new Map(), compacted=new Map();let cuts=null;
 // (web-bundle.mjs, CONSTANTS), and in a long one the names of its locals. Never run the Safari lowering
 // pass here: it can hoist helpers to page scope. Worker source and code inspecting function text stay intact.
 // Functions the game is done with once the world stands are put away (idle-code.mjs, the list: idle-code.json).
-const idle=has('--all-code')||has('--count-runs')?{}:JSON.parse(readFileSync(path.join(ROOT,'tools/idle-code.json'),'utf8'));
+const idle=has('--all-code')||has('--count-runs')?{}:JSON.parse(readFileSync(path.join(ROOT,'tools/idle-code.json'),'utf8')), idleAt=new Map(Object.keys(idle).map((p,i)=>[p,i*1e4])), news=new Set();
+for(const f of readdirSync(path.join(ROOT,'src'),{recursive:true}))if(f.endsWith('.js')&&!f.startsWith('vendor'))newNames(readFileSync(path.join(ROOT,'src',f),'utf8'),news);
 function compact(p, read) {
   if (compacted.has(p)) return compacted.get(p);
   let js=read(p);
   if (js && !STAYS.test(js) && joinable(js)) {
-    const was=has('--count-runs')?counted(js,p):has('--all-code')?js:loopsAside(putAway(js,new Set(idle[p])));
+    const was=has('--count-runs')?counted(js,p):has('--all-code')?js:loopsAside(putAway(js,new Set(idle[p]),idleAt.get(p),news));
     const out=plain(settle(transformSync(was,{loader:'js',target:'esnext',define:CONSTANTS,minifyIdentifiers:js.length>10000 && !/\btoString\b/.test(js),minifyWhitespace:true,legalComments:'eof'}).code),p);
     if (joinable(out)) js=out;
   }
