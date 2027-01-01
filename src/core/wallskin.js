@@ -20,7 +20,7 @@ uniform vec3 wkAt;
 #endif
   bool wkUp = abs( vWkN.y ) > 0.6;
   vec2 wkT = wkUp ? vec2( 1.0, 0.0 ) : floor( vec2( vWkN.z, - vWkN.x ) / max( length( vWkN.xz ), 1e-6 ) * 4096.0 + 0.5 ) / 4096.0;
-  vWkA = vec4( wkT, dot( wkAt.xz, wkT ), wkK + ( wkUp ? 16.0 : 0.0 ) );
+  vWkA = wkUp ? vec4( 1.0, wkAt.z, wkAt.x, wkK + 16.0 ) : vec4( wkT, dot( wkAt.xz, wkT ), wkK );
 }
 `,F_HEAD=`varying vec3 vWkP;
 varying vec3 vWkN;
@@ -107,7 +107,7 @@ vec3 wkWall( vec3 base ) {
   int k = int( vWkA.w + 0.5 ); float dist = length( vViewPosition );
   bool flatOne = k > 15; if ( flatOne ) k -= 16;
 #ifndef WK_HOUSE
-  if ( k > 7 ) { k -= 8; if ( wkNight > 0.0 ) { vec3 fn = normalize( vWkN ); float s = dot( vWkP.xz, vWkA.xy ) + vWkA.z, pool = 0.5 + 0.5 * cos( s * 2.1 );
+  if ( k > 7 ) { k -= 8; if ( wkNight > 0.0 ) { vec3 fn = normalize( vWkN ); float s = ( flatOne ? vWkP.x : dot( vWkP.xz, vWkA.xy ) ) + vWkA.z, pool = 0.5 + 0.5 * cos( s * 2.1 );
     wkGlow = ( base * 0.72 + 0.03 ) * vec3( 1.0, 0.80, 0.54 ) * wkNight * ( 0.55 + 0.45 * pool ) * ( fn.y > 0.5 ? 0.12 : fn.y < -0.5 ? 1.2 : 1.0 ) * ( 1.0 - 0.8 * smoothstep( 250.0, 420.0, dist ) ); } }
 #endif
   if ( k == 0 ) return base;
@@ -115,13 +115,14 @@ vec3 wkWall( vec3 base ) {
   if ( k == 1 ) base = mix( base, vec3( 0.63, 0.60, 0.54 ), 0.088 ); else if ( k == 8 ) base = 0.90 * mix( base, base.bgr, 0.12 ) + vec3( 0.014, 0.013, 0.012 ) + 0.015 * base;
 #endif
   wkIs = true;
-  vec3 n = normalize( vWkN ), T = vec3( vWkA.x, 0.0, vWkA.y ), B = flatOne ? vec3( 0.0, 0.0, 1.0 ) : vec3( 0.0, 1.0, 0.0 );
+  vec3 n = normalize( vWkN ), T = flatOne ? vec3( 1.0, 0.0, 0.0 ) : vec3( vWkA.x, 0.0, vWkA.y ), B = flatOne ? vec3( 0.0, 0.0, 1.0 ) : vec3( 0.0, 1.0, 0.0 );
 #ifdef WK_HOUSE
   if ( ! flatOne ) B = cross( n, T );
   vec2 p = vec2( dot( vWkP, T ), dot( vWkP, B ) + vWkC.x );
 #else
   vec2 p = vec2( dot( vWkP, T ), dot( vWkP, B ) );
 #endif
+  vec2 from = vec2( vWkA.z, flatOne ? vWkA.y : 0.0 ); bool slab = k == 3 && flatOne, over = slab && n.y > 0.0;
   vec3 dx = dFdx( vViewPosition ), dy = dFdy( vViewPosition ); wkT = mat3( viewMatrix ) * T; wkB = mat3( viewMatrix ) * B;
   vec2 gx = vec2( dot( dx, wkT ), dot( dx, wkB ) ), gy = vec2( dot( dy, wkT ), dot( dy, wkB ) ), fw = abs( gx ) + abs( gy );
 #ifndef WK_HOUSE
@@ -133,15 +134,15 @@ vec3 wkWall( vec3 base ) {
   wkRough = k == 6 ? 0.42 : k == 1 ? 0.93 : k == 3 ? 0.9 : 0.84; wkMetal = k == 6 ? 0.55 : 0.0;
   if ( shut <= 0.0 ) return base;
   float lum = dot( base, vec3( 0.2126, 0.7152, 0.0722 ) ), near = 1.0 - smoothstep( 14.0, 40.0, dist );
-  vec4 blot = texture2D( wkTex, p * 0.037 + vec2( fract( vWkA.z * 0.037 ), 0.0 ) ); float cg = length( vec2( dFdx( blot.g ), dFdy( blot.g ) ) );
-  vec4 streak = texture2D( wkTex, vec2( p.x * 0.19 + fract( vWkA.z * 0.19 ) + 0.5 * sin( ( p.x + vWkA.z ) * 0.083 ), p.y * 0.043 ) + 0.37 + vec2( 0.14 * ( blot.g - 0.5 ), 0.045 * ( blot.r - 0.5 ) ) ); float rain = streak.g;
+  vec4 blot = texture2D( wkTex, p * 0.037 + fract( from * 0.037 ) ); float cg = length( vec2( dFdx( blot.g ), dFdy( blot.g ) ) );
+  vec4 streak = texture2D( wkTex, vec2( p.x * 0.19 + fract( vWkA.z * 0.19 ) + 0.5 * sin( ( p.x + vWkA.z ) * 0.083 ), p.y * 0.043 + fract( from.y * 0.043 ) ) + 0.37 + vec2( 0.14 * ( blot.g - 0.5 ), 0.045 * ( blot.r - 0.5 ) ) ); float rain = streak.g;
 #ifdef WK_LOW
   vec4 grain = 0.5 + ( vec4( streak.r, blot.r, streak.b, blot.a ) - 0.5 ) * 0.34;
 #else
   vec4 grain = vec4( 0.5 );
 #endif
   if ( near > 0.0 ) {
-    vec2 g = flatOne ? vec2( 1.7 ) : k == 8 ? vec2( 0.34, 0.58 ) : k == 2 ? vec2( 1.1, 2.3 ) : k == 3 ? vec2( 2.9, 0.43 ) : vec2( 1.7 ), at = p * g + vec2( fract( vWkA.z * g.x ), 0.0 );
+    vec2 g = slab ? vec2( 0.47 ) : flatOne ? vec2( 1.7 ) : k == 8 ? vec2( 0.34, 0.58 ) : k == 2 ? vec2( 1.1, 2.3 ) : k == 3 ? vec2( 2.9, 0.43 ) : vec2( 1.7 ), at = p * g + fract( from * g ); if ( slab ) { mat2 turn = mat2( 0.84, 0.54, - 0.54, 0.84 ) * 0.47; at = turn * p + fract( turn * from ) + 0.14 * blot.g; }
 #ifdef WK_LOW
     vec2 q = fw * g * 256.0; float l = log2( max( 0.35 * ( q.x + q.y ), 1e-3 ) ), fine = 1.0 - smoothstep( 1.0, 3.0, dist ); vec4 s = textureLod( wkTex, at, l ), m = vec4( 0.0 );
     if ( fine > 0.0 ) m = textureLod( wkTex, at.yx * 5.0 + 0.21, l + 2.3 ) - 0.5;
@@ -166,11 +167,15 @@ vec3 wkWall( vec3 base ) {
     else if ( k == 6 ) { per.y = 3.2; w.y = 0.0112; deep.y = 0.014; lift = 0.18; edge = 0.003; }
 #endif
   }
-  float y = p.y / per.y + lift, row = floor( y );
+#ifndef WK_HOUSE
+  else if ( over ) { per = vec2( 4.2 ); w = vec2( 0.005 ); deep = vec2( 0.012 ); edge = 0.003; lip = 0.001; }
+  else if ( slab ) { per = vec2( 2.4, 1.2 ); w = vec2( 0.005 ); deep = vec2( 0.002 ); edge = 0.004; }
+#endif
+  float bay = from.y / per.y, y = p.y / per.y + fract( bay ) + lift, row = floor( y ) + floor( bay );
 #ifdef WK_HOUSE
   if ( k == 1 && mod( row, 6.0 ) > 4.5 ) per.x = 0.1125; if ( k == 8 ) per.x = 0.34 + 0.22 * wkHash( vec2( row, 5.0 ) );
 #endif
-  float post = vWkA.z / per.x, x = p.x / per.x + fract( post ) + ( k == 3 || k == 8 ? wkHash( vec2( row, 8.0 ) ) : bond * mod( row, 2.0 ) );
+  float post = vWkA.z / per.x, x = p.x / per.x + fract( post ) + ( over ? 0.0 : k == 3 || k == 8 ? wkHash( vec2( row, 8.0 ) ) : bond * mod( row, 2.0 ) );
   vec2 id = vec2( w.x > 0.0 ? floor( x ) + floor( post ) : 0.0, w.y > 0.0 ? row : 0.0 );
   wkJf = max( fw * 1.3 / per, 1e-4 ); wkSee = 1.0 - smoothstep( 0.35, 0.85, max( wkJf.x, wkJf.y ) * 0.77 );
   float h = 0.5, h2 = 0.5; if ( wkSee > 0.0 ) { h = wkHash( id ); h2 = wkHash( id.yx + 7.3 ); }
@@ -239,6 +244,10 @@ vec3 wkWall( vec3 base ) {
     if ( dist < 9.0 ) { float s = vWkA.z / 0.11; vec2 u = p / 0.11 + vec2( fract( s ), 0.0 ), i = floor( u ) + vec2( floor( s ), 0.0 ); float a = wkHash( i + 3.7 ), b = wkHash( i.yx + 11.3 ), o = length( ( fract( u ) - 0.2 - 0.6 * vec2( a, b ) ) * 0.11 ), m = 0.0006 + 0.0032 * a * a;
       c *= 1.0 - 0.55 * ( 1.0 - smoothstep( m - wide, m + wide + 0.0004, o ) ) * min( 1.0, m / max( wide, 1e-4 ) ) * ( 1.0 - smoothstep( 4.0, 9.0, dist ) ); }
     wet = 0.34; rough = 0.6;
+  } else if ( slab ) {
+    c = base * ( 1.0 + wkSee * ( h - 0.5 ) * ( over ? 0.12 : 0.24 ) ) * ( 0.90 + 0.20 * grain.r ) * ( 1.0 + near * 0.28 * ( grain.g - 0.5 ) ) * ( 1.0 + 0.40 * ( blot.g - 0.5 ) ) * ( 1.0 - ( over ? 0.55 : 0.38 ) * max( open.x, open.y ) ); floorC = c; wet = 0.0; rough = over ? 0.20 : 0.34;
+    if ( over && dist < 60.0 ) { vec2 u = p / 1.7 + fract( from / 1.7 ), i = floor( u ) + floor( from / 1.7 ); float a = wkHash( i + 21.0 ), r = 0.06 + 2.4 * a;
+      if ( a < 0.15 ) c *= 1.0 - 0.34 * ( 1.0 - smoothstep( 20.0, 60.0, dist ) ) * ( 1.0 - smoothstep( 0.1 * r, r + wide, length( ( u - floor( u ) - 0.3 - 0.4 * vec2( wkHash( i.yx + 2.0 ), a * 6.0 ) ) * 1.7 ) + 2.0 * r * ( grain.g - 0.5 ) ) ); }
   } else if ( k == 4 || k == 5 ) {
     c = base * ( 1.0 + ( w.x + w.y > 0.0 ? wkSee : 0.0 ) * ( h - 0.5 ) * 0.09 ) * ( 0.95 + 0.10 * grain.r ); floorC = c * mix( 0.5, 0.76, wkDeep ); c = mix( c, floorC, bed + flank * ( 1.0 - wkDeep ) );
     wet = 0.24; rough = 0.3;
@@ -265,12 +274,12 @@ vec3 wkWall( vec3 base ) {
     c = base * ( 1.0 + mix( 0.12, 0.40, thrown ) * ( grain.r - 0.5 ) ) * ( 1.0 + near * 0.06 * ( grain.g - 0.5 ) ) * ( 1.0 - near * mix( 0.20, 0.50, thrown ) * smoothstep( 0.64, 0.90, grain.r ) ); slope += near * ( blot.ba - 0.5 ) * ( k == 10 ? 0.50 : mix( 0.24, 0.13, thrown ) ) * ( 1.0 - 0.6 * smoothstep( 5.0, 14.0, dist ) );
     wkRough = mix( 0.72, 0.94, thrown ); rough = mix( 0.34, 1.10, thrown ); wet = 0.32;
   }
-  if ( ( k == 7 || k == 3 || k == 10 ) && ! flatOne && dist < 80.0 ) {
+  if ( ( k == 7 || k == 3 || k == 10 ) && ( slab || ! flatOne ) && dist < 80.0 ) {
     float crack = near * smoothstep( 0.60, 0.76, rain ) * ( 1.0 - smoothstep( 0.3, 1.3, abs( blot.g - 0.47 + 0.005 * ( grain.g - 0.5 ) ) / max( cg, 1e-5 ) ) ) * min( 1.0, 0.0045 / max( wide, 1e-4 ) );
     c *= 1.0 - 0.50 * crack;
-    vec2 q = vec2( p.x + vWkA.z, p.y ) * vec2( 0.2326, 0.3226 ), i = floor( q ); float a = wkHash( i + 1.7 );
+    if ( ! slab ) { vec2 q = vec2( p.x + vWkA.z, p.y ) * vec2( 0.2326, 0.3226 ), i = floor( q ); float a = wkHash( i + 1.7 );
     if ( a < ( i.y < 0.5 ? 0.36 : 0.15 ) ) { float b = wkHash( i.yx + 5.1 ); vec2 d = ( abs( q - i - 0.5 - 0.14 * vec2( b - 0.5, 0.5 - b ) ) - vec2( 0.16 + 0.62 * a, 0.12 + 0.20 * b ) ) * vec2( 4.3, 3.1 );
-      coat = ( 1.0 - smoothstep( 40.0, 80.0, dist ) ) * ( 1.0 - smoothstep( - 0.03 - wide, 0.03 + wide, max( d.x, d.y ) + 0.04 * ( grain.g - 0.5 ) ) ); c *= 1.0 + coat * ( b < 0.55 ? - 0.10 : 0.09 ); wkRough -= 0.20 * coat; rough *= 1.0 - 0.45 * coat; }
+      coat = ( 1.0 - smoothstep( 40.0, 80.0, dist ) ) * ( 1.0 - smoothstep( - 0.03 - wide, 0.03 + wide, max( d.x, d.y ) + 0.04 * ( grain.g - 0.5 ) ) ); c *= 1.0 + coat * ( b < 0.55 ? - 0.10 : 0.09 ); wkRough -= 0.20 * coat; rough *= 1.0 - 0.45 * coat; } }
   }
   if ( j > 0.0 && wkDeep > 0.0 ) {
     float of = bed * clamp( dot( floorC, vec3( 0.2126, 0.7152, 0.0722 ) ) / max( dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ), 1e-4 ), 0.0, 1.0 / max( bed, 1e-4 ) );
@@ -278,7 +287,7 @@ vec3 wkWall( vec3 base ) {
   } else wkDeep = 0.0;
   float run = ( smoothstep( 0.40, 0.95, rain ) - 0.24 ) * ( 0.70 + 0.60 * smoothstep( 0.25, 0.80, blot.g ) ) * ( k == 7 || k == 3 || k == 10 ? 0.55 : 1.0 );
   if ( flatOne ) run = 0.0; run *= ( 1.0 - 0.8 * coat ) * mix( 0.55, 0.95, smoothstep( 4.0, 22.0, dist ) );
-  float damp = wkWet * smoothstep(-0.45, 0.25, n.y) * (0.32 + 0.68*rain), pool = damp * min( 1.0, j * 1.6 );
+  float damp = slab ? 0.0 : wkWet * smoothstep(-0.45, 0.25, n.y) * (0.32 + 0.68*rain), pool = damp * min( 1.0, j * 1.6 );
   wkRough = mix( clamp( wkRough + shut * ( k == 6 ? 0.06 : 0.17 ) * ( grain.g - 0.5 ), 0.20, 1.0 ), 0.30, 0.8 * shut * damp );
   wkRough = mix( wkRough, 0.24, pool * 0.85 );
   c *= 1.0 - wet * ( run * ( 0.7 + 0.6 * blot.r ) * vec3( 1.06, 1.0, 0.92 ) + 0.63 * damp ) - 0.22 * pool;
@@ -295,7 +304,7 @@ vec3 wkWall( vec3 base ) {
     c *= mix( vec3( 1.0 ), vec3( 0.66, 0.61, 0.54 ), sp * ( k == 6 ? 0.45 : 0.80 ) ) * ( 1.0 - 0.40 * exp( - y / 0.05 ) );
   }
 #endif
-  if ( n.y < - 0.6 ) c *= 0.66; else if ( n.y > 0.6 ) c *= vec3( 0.86, 0.85, 0.80 );
+  if ( slab ) ; else if ( n.y < - 0.6 ) c *= 0.66; else if ( n.y > 0.6 ) c *= vec3( 0.86, 0.85, 0.80 );
   c = max( c, vec3( 0.0 ) );
   vec2 relief = ( ( grain.ba - 0.5 ) * rough * ( 1.0 - 0.6 * pool ) - slope ) * ( 1.0 - 0.55 * damp );
   wkBump = ( wkT * relief.x + wkB * relief.y ) * ( k == 6 ? 1.0 - smoothstep( 60.0, 140.0, dist ) : near );
@@ -303,7 +312,7 @@ vec3 wkWall( vec3 base ) {
   wkBump += lean;
 #endif
   wkRough = sqrt( sqrt( wkRough * wkRough * wkRough * wkRough + ( k == 6 ? 0.006 : w.x + w.y > 0.0 ? 0.045 : 0.01 ) * smoothstep( 0.001, 0.012, wide ) ) );
-  wkShine = k == 6 ? 1.0 - smoothstep( 80.0, 260.0, dist ) : mix( 0.55, 1.0, damp ) * ( 1.0 - smoothstep( 25.0, 85.0, dist ) );
+  wkShine = k == 6 ? 1.0 - smoothstep( 80.0, 260.0, dist ) : mix( slab ? 0.2 : 0.55, 1.0, damp ) * ( 1.0 - smoothstep( 25.0, 85.0, dist ) );
   c = mix( base, c, shut ); wkF0 = mix( vec3( k == 1 ? 0.020 : 0.034 ), c, wkMetal );
 #ifdef LAMBERT
   if ( k == 6 ) c *= 1.0 - 0.55 * wkMetal * wkShine;
@@ -323,9 +332,9 @@ flat varying vec4 vWkA;
 flat varying vec3 vWkC;
 uniform vec3 wkAt;
 `,vert:`  { bool up = abs( hN.y ) > 0.6; vec2 t = up ? vec2( 1.0, 0.0 ) : floor( normalize( hT.xz ) * 4096.0 + 0.5 ) / 4096.0;
-    vWkP = hA * transformed + ( hO - wkAt ); vWkN = hN; vWkA = vec4( t, dot( wkAt.xz, t ), hK + ( up && hK > 0.5 ? 16.0 : 0.0 ) ); vWkC = vec3( dot( wkAt.xz, hB.xz ) + hY, hW, hZ ); }
+    vWkP = hA * transformed + ( hO - wkAt ); vWkN = hN; vWkA = vec4( t, dot( wkAt.xz, t ), hK ); if ( up ) { vWkA.y = wkAt.z; if ( hK > 0.5 ) vWkA.w += 16.0; } vWkC = vec3( dot( wkAt.xz, hB.xz ) + hY, hW, hZ ); }
 `,none:`vWkP = vec3( 0.0 ); vWkN = vec3( 0.0, 1.0, 0.0 ); vWkA = vec4( 0.0 ); vWkC = vec3( 0.0 );
 `,frag:function(sh,head,other){feed(sh),sh.fragmentShader=OURS(sh.fragmentShader.replace("void main() {",`#define WK_HOUSE
 `+head+`
 `+F_HEAD+"void main() {")).replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
-if ( vWkA.w > 0.5 ) { diffuseColor.rgb = wkWall( diffuseColor.rgb ); normal = normalize( normal + wkBump ); } else `+other)}};function wear(m,kind){const prev=OWN.call(m,"onBeforeCompile")?m.onBeforeCompile:null,key=OWN.call(m,"customProgramCacheKey")?m.customProgramCacheKey():"",fix=kind??-1;return m._cbzWallSkin=!0,m.onBeforeCompile=function(sh,r){prev&&prev.call(this,sh,r),patch(sh,fix)},m.customProgramCacheKey=function(){return key+"|wall8"+(LOW?"l":"")},m}const STAND={key:"wall",attrs:[],put:null,mat:function(){return this.made||(this.made=wear(new THREE.MeshLambertMaterial({color:16777215,vertexColors:!0})),this.made.name="walls that stand still",this.made._shared=!0),this.made}},mats=new Map;CBZ.wallSkin={KIND,LIT,night:function(n){NIGHT.value=n},stand:STAND,cover:COVER,wear,kindOf:function(m){return m&&m._cbzWK||0},mat:function(hex,kind,vc){const k=hex*32+(kind|0)*2+(vc?1:0);let m=mats.get(k);return m||(m=new THREE.MeshLambertMaterial({color:hex,vertexColors:!!vc}),m._shared=!0,m._cbzWK=kind|0,wear(m,kind|0),mats.set(k,m),m)}}})();
+if ( vWkA.w > 0.5 ) { diffuseColor.rgb = wkWall( diffuseColor.rgb ); normal = normalize( normal + wkBump ); } else `+other)}};function wear(m,kind){const prev=OWN.call(m,"onBeforeCompile")?m.onBeforeCompile:null,key=OWN.call(m,"customProgramCacheKey")?m.customProgramCacheKey():"",fix=kind??-1;return m._cbzWallSkin=!0,m.onBeforeCompile=function(sh,r){prev&&prev.call(this,sh,r),patch(sh,fix)},m.customProgramCacheKey=function(){return key+"|wall9"+(LOW?"l":"")},m}const STAND={key:"wall",attrs:[],put:null,mat:function(){return this.made||(this.made=wear(new THREE.MeshLambertMaterial({color:16777215,vertexColors:!0})),this.made.name="walls that stand still",this.made._shared=!0),this.made}},mats=new Map;CBZ.wallSkin={KIND,LIT,night:function(n){NIGHT.value=n},noise,stand:STAND,cover:COVER,wear,kindOf:function(m){return m&&m._cbzWK||0},mat:function(hex,kind,vc){const k=hex*32+(kind|0)*2+(vc?1:0);let m=mats.get(k);return m||(m=new THREE.MeshLambertMaterial({color:hex,vertexColors:!!vc}),m._shared=!0,m._cbzWK=kind|0,wear(m,kind|0),mats.set(k,m),m)}}})();

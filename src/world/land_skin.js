@@ -24,11 +24,6 @@
   // (a 7 m tile seen from a hill is wallpaper: it goes before its repeats can be counted)
   /* (A LOOK INTO THE NOISE COSTS THE SAME WHETHER IT IS SEEN OR NOT, and there were thirty-five of them in every pixel of ground: more than
      half of a frame in open country. Each is asked only where its answer shows: by the distance, by the slope, on snow alone.) */
-  if(eye<130.0){
-  float n1=1.0-smoothstep(25.0,130.0,eye), n2=1.0-smoothstep(12.0,60.0,eye);
-  vec4 g1=texture2D(uLandN,lp.xz/7.3), g2=eye<60.0?texture2D(uLandN,lp.xz/1.9+0.37):vec4(0.5);
-  diffuseColor.rgb*=1.0+mix((g1.r-0.5)*0.42*n1+((g2.b-0.5)*0.55+(g2.r-0.5)*0.25)*n2,(g1.r-0.5)*0.10*n1+(g2.b-0.5)*0.10*n2,white);
-  }
   // bare patches, dry washes, one hue into another: what is left to see from a hill or a plane
   float bare=smoothstep(0.52,0.74,m1.r*0.62+m2.r*0.38), wash=smoothstep(0.70,0.98,m2.g)*smoothstep(0.42,0.66,m1.r);
   vec3 wide=mix(vec3(0.86,0.94,0.90),vec3(1.14,1.05,0.92),m2.r)*(1.0+(m1.b-0.5)*0.12+bare*0.24-wash*0.13);
@@ -38,39 +33,56 @@
      thin on a rise, and from a plane are all one sees. The brush comes through the snow. */
   {
     float sand=smoothstep(1.12,1.42,diffuseColor.r/max(diffuseColor.g,0.001))*(1.0-white), grass=(1.0-sand)*(1.0-white);
+    // (grain of the earth, a step and a hand wide)
+    if(eye<130.0){
+      float n1=1.0-smoothstep(25.0,130.0,eye), n2=1.0-smoothstep(12.0,60.0,eye);
+      float g1=texture2D(uLandN,lp.xz/7.3).r-0.5; vec4 g2=eye<60.0?texture2D(uLandN,lp.xz/1.9+0.37)-0.5:vec4(0.0);
+      diffuseColor.rgb*=1.0+mix(g1*0.42*n1+(g2.b*0.55+g2.r*0.25)*n2,g1*0.10*n1+g2.b*0.10*n2,white);
+    }
     vec4 t1=vec4(0.5), t2=vec4(0.5);
     float close=1.0-smoothstep(18.0,75.0,eye), mid=1.0-smoothstep(60.0,240.0,eye);
     if(eye<240.0){
     t2=texture2D(uLandN,vec2(lp.x*0.8+lp.z*0.6,lp.z*0.8-lp.x*0.6)/11.0); if(eye<75.0)t1=texture2D(uLandN,lp.xz/3.1+0.61);
-    if(eye<26.0){vec4 t0=texture2D(uLandN,lp.xz/0.83+0.17); diffuseColor.rgb*=1.0+((t0.b-0.5)*0.95+(t0.r-0.5)*0.64)*(1.0-smoothstep(6.0,26.0,eye))*(1.0-0.75*white);}
-    float tuft=smoothstep(0.46,0.66,t1.r*0.55+t1.b*0.45+(t2.r-0.5)*0.5), gap=smoothstep(0.68,0.36,t2.r*0.7+t1.r*0.3);
+    if(eye<26.0){vec4 t0=texture2D(uLandN,lp.xz/0.83+0.17); diffuseColor.rgb*=1.0+((t0.b-0.5)*0.80+(t0.r-0.5)*0.54)*(1.0-smoothstep(6.0,26.0,eye))*(1.0-0.75*white);}
+    float tuft=smoothstep(0.38,0.72,t1.r*0.55+t1.b*0.45+(t2.r-0.5)*0.5), gap=smoothstep(0.68,0.36,t2.r*0.7+t1.r*0.3)*(1.0-0.75*tuft);
     // (dark ground has dark earth, and where it freezes it is grey: pale and ochre patches in it were camouflage)
     vec3 soil=mix(vec3(0.200,0.160,0.102),vec3(0.158,0.140,0.108),min(1.0,landSnow*1.6))*(0.8+0.4*t1.b)*clamp(0.20+5.5*dot(diffuseColor.rgb,vec3(0.3,0.6,0.1)),0.0,1.0);
     diffuseColor.rgb=mix(diffuseColor.rgb,soil,grass*gap*(0.42*close+0.16*mid)*(0.5+bare));
-    diffuseColor.rgb*=mix(vec3(1.0),mix(vec3(1.20,1.12,0.86),vec3(0.66,0.76,0.62),tuft),grass*(0.75*close+0.12*mid));
+    diffuseColor.rgb*=mix(vec3(1.0),mix(vec3(1.16,1.09,0.84),vec3(0.70,0.79,0.64),tuft),grass*(0.75*close+0.12*mid));
 #ifdef LAND_BLADES
     // its blades: the one painted sward every lawn has (textures_surface.js), grown long out here, and thin straw where the earth is dry
-    if(eye<150.0)diffuseColor.rgb*=mix(vec3(1.0),grassGrainTint(grassGrain(lp.xz*LAND_BLADES,eye*LAND_BLADES)),(1.0-white)*(0.35+0.65*grass*(1.0-0.5*gap))*(1.0-smoothstep(70.0,150.0,eye)));
+    // (at your feet they stand, below; the picture is the clumps and the dark between them)
+    float flat_=(1.0-white)*(0.35+0.65*grass*(1.0-0.5*gap))*(1.0-smoothstep(70.0,150.0,eye));
+#ifdef CBZ_GR
+    flat_*=1.0-0.25*grFar*grass;
+#endif
+    if(flat_>0.004)diffuseColor.rgb*=mix(vec3(1.0),grassGrainTint(grassGrain(lp.xz*LAND_BLADES,eye*LAND_BLADES)),flat_);
 #endif
 #ifdef CBZ_GR
     /* AT YOUR FEET IT HAS A DEPTH (world/ground_relief.js): clods and crumbs where the earth is open, the tussocks a sward stands in, and stones
        where water or wind took the earth from between them. Snow lies over it, sand has its own. */
-    if(grNear>0.003){
+    if(grFar>0.003){
       float open_=(1.0-white)*(1.0-cbzSandA), turf=grass*(1.0-0.75*gap), who=0.5;
-      diffuseColor.rgb*=grSoil(0.125,mix(0.020,0.030,turf),open_,grLow);
+      if(grNear>0.003)diffuseColor.rgb*=grSoil(0.125,mix(0.020,0.030,turf),open_*(1.0-smoothstep(0.5,0.9,turf)),grLow);
+      float gb=0.5; diffuseColor.rgb*=grBlades(open_*smoothstep(0.30,0.75,turf),mix(0.045,0.095,clamp(0.4*tuft+1.6*t2.g-0.5,0.0,1.0)),clamp(0.55+0.60*tuft-0.45*gap,0.0,1.0),gb);
+      if(grNear>0.003){
       float stony=open_*(1.0-smoothstep(0.0,0.5,cbzSandA))*0.8*smoothstep(0.35,1.20,bare*0.55+wash*0.5+sand*0.25+(t2.b-0.5)*0.6+(t1.r-0.5)*0.9)*(1.0-0.9*turf), st=0.0;
       if(stony>0.004){ st=grPebbles(0.0625,0.028,stony,who); diffuseColor.rgb=mix(diffuseColor.rgb,mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(0.34))),0.45)*mix(1.02,1.78,who),st); grLow*=1.0-st; }
       grRg=mix(0.95,0.72,st); grShine=grNear*open_*mix(0.20,0.14,turf);
+      }
     }
 #endif
     }
+#ifdef GR_FAR
+    grThru=0.34*grass;                                                       // (against a low sun a pasture glows, as far as one sees)
+#endif
     // brush: metre-wide near, then the stands of it. Thick where the big patches are dark
     float thick=smoothstep(0.62,0.30,m2.r*0.6+m1.r*0.4)*(1.0-0.55*sand);
     // (two grains laid over each other at an angle: where both are high there is a bush, by itself, and not a net of them)
     vec2 q1=vec2(lp.x*0.6-lp.z*0.8,lp.z*0.6+lp.x*0.8), q2=vec2(lp.x*0.92+lp.z*0.39,lp.z*0.92-lp.x*0.39); float th=0.66-0.13*thick;
     // (a third, fine one frays them: a bush has no outline. Without it they lay there like pieces of a jigsaw)
     float b1=0.0,b2=0.0,b3=0.0,fray=0.5; if(eye<900.0)fray=mix(texture2D(uLandN,q2/17.0+0.4).b,0.5,smoothstep(320.0,900.0,eye)); if(eye<460.0)b1=texture2D(uLandN,q1/143.0).b*0.5+texture2D(uLandN,q2/107.0+0.3).b*0.5; if(eye>110.0&&eye<1700.0)b2=texture2D(uLandN,q1/520.0+0.27).b*0.5+texture2D(uLandN,q2/390.0+0.6).b*0.5; if(eye>600.0)b3=texture2D(uLandN,q2/1410.0+0.4).b*0.5+texture2D(uLandN,q1/1090.0+0.1).b*0.5;
-    float k1=smoothstep(th-0.045,th+0.085,b1+(fray-0.5)*0.26)*(1.0-smoothstep(170.0,460.0,eye))*mix(0.42,1.0,smoothstep(${PHONE()?"80.0,170.0":"140.0,300.0"},eye)), k2=smoothstep(th-0.05,th+0.09,b2+(fray-0.5)*0.16)*smoothstep(110.0,380.0,eye)*(1.0-smoothstep(700.0,1700.0,eye)), k3=smoothstep(th-0.03,th+0.07,b3)*smoothstep(600.0,1500.0,eye);
+    float k1=smoothstep(th-0.045,th+0.085,b1+(fray-0.5)*0.26)*(1.0-smoothstep(170.0,460.0,eye))*mix(0.14+0.28*smoothstep(18.0,80.0,eye),1.0,smoothstep(${PHONE()?"80.0,170.0":"140.0,300.0"},eye)), k2=smoothstep(th-0.05,th+0.09,b2+(fray-0.5)*0.16)*smoothstep(110.0,380.0,eye)*(1.0-smoothstep(700.0,1700.0,eye)), k3=smoothstep(th-0.03,th+0.07,b3)*smoothstep(600.0,1500.0,eye);
     float brush=clamp(k1+k2*0.8+k3*0.55,0.0,0.92)*(1.0-cbzDry);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(0.36,0.52,0.12)))*vec3(1.16,1.02,0.58),grass*0.45);     // (rough pasture, not a lawn)
     diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(0.050,0.062,0.028),vec3(0.105,0.100,0.056),sand)*(0.45+0.6*t1.b+0.6*fray),brush*(1.0-0.40*white));
@@ -124,4 +136,4 @@ varying vec3 vLandN;
 `+blades+`
 `:"")+`// (a side is looked at from the way it faces: both ways only in between)
 vec4 landTwo(vec2 a,vec2 b,float w){return w<0.02?texture2D(uLandN,a):w>0.98?texture2D(uLandN,b):mix(texture2D(uLandN,a),texture2D(uLandN,b),w);}
-`+HOLE_AT+RUN_SNOW),C.groundRelief&&C.groundRelief.dress(sh,["stones","pebbles","soil"])}const noise=()=>TEX||(TEX=dataTex(bytes(),N,N,!1));C.landSkin={sample:S,noise,tex:dataTex,run,ask,LAY,LIGHT,WET,get GROUND(){return ground()},get key(){return"|land4"+(C.groundRelief?C.groundRelief.key:"")+(C.snowLook?"|"+C.snowLook.key:"")+(C.sandLook?"|"+C.sandLook.key:"")}}})(window.CBZ);
+`+HOLE_AT+RUN_SNOW),C.groundRelief&&C.groundRelief.dress(sh,["blades","stones","pebbles","soil"])}const noise=()=>TEX||(TEX=dataTex(bytes(),N,N,!1));C.landSkin={sample:S,noise,tex:dataTex,run,ask,LAY,LIGHT,WET,get GROUND(){return ground()},get key(){return"|land6"+(C.groundRelief?C.groundRelief.key:"")+(C.snowLook?"|"+C.snowLook.key:"")+(C.sandLook?"|"+C.sandLook.key:"")}}})(window.CBZ);
