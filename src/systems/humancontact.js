@@ -932,35 +932,53 @@
     return false;
   }
 
-  function measure(a, p) {
-    const t = a._bcT;
-    if (t == null || clock - t > STALE || clock - t <= 1e-6) { a._bcVx = 0; a._bcVz = 0; a._bcFresh = false; return; }
-    if (isPlayer(a)) { a._bcVx = PV.x; a._bcVz = PV.z; a._bcFresh = true; return; }
-    const el = clock - t;
-    let vx = (p.x - a._bcX) / el, vz = (p.z - a._bcZ) / el;
-    if (vx * vx + vz * vz > V_TELEPORT * V_TELEPORT) { vx = 0; vz = 0; a._bcFresh = false; }
-    else a._bcFresh = true;
-    a._bcVx = (a._bcVx || 0) * 0.35 + vx * 0.65;
-    a._bcVz = (a._bcVz || 0) * 0.35 + vz * 0.65;
+  /* WHAT THE PASS REMEMBERS OF A BODY from one pass to the next, in one block of plain
+     numbers: a decimal written into an actor's own field is a new little object every time
+     (the records start every field undefined), eight a body a pass. */
+  const ST_X = 0, ST_Z = 1, ST_T = 2, ST_X0 = 3, ST_Z0 = 4, ST_CON = 5;   // stamped x, z, when; where this pass found him; when last pressed on _bcCon
+  function stateBlock(a) {
+    const S = a._bcS = new Float64Array(6);
+    S[ST_T] = S[ST_CON] = -1e9; S[ST_X0] = S[ST_Z0] = NaN;
+    return S;
   }
-  function stamp(a, p) { a._bcX = p.x; a._bcZ = p.z; a._bcT = clock; }
+  // his velocity since the last stamp, into slot s of the pass
+  function measure(a, p, S, s) {
+    const t = S[ST_T];
+    let vx = 0, vz = 0, fresh = false;
+    if (clock - t > STALE || clock - t <= 1e-6) { /* nothing to measure from */ }
+    else if (isPlayer(a)) { vx = PV.x; vz = PV.z; fresh = true; }
+    else {
+      const el = clock - t;
+      vx = (p.x - S[ST_X]) / el; vz = (p.z - S[ST_Z]) / el;
+      if (vx * vx + vz * vz > V_TELEPORT * V_TELEPORT) { vx = 0; vz = 0; } else fresh = true;
+      vx = (a._bcVx || 0) * 0.35 + vx * 0.65;
+      vz = (a._bcVz || 0) * 0.35 + vz * 0.65;
+    }
+    if (a._bcVx !== vx) a._bcVx = vx;
+    if (a._bcVz !== vz) a._bcVz = vz;
+    a._bcFresh = fresh;
+    sVx[s] = vx; sVz[s] = vz; sFresh[s] = fresh ? 1 : 0;
+  }
 
   const _q = {}, _o = {};
-  function speedOf(a) { return Math.hypot(a._bcVx || 0, a._bcVz || 0); }
+  function speedOf(a) { const x = a._bcVx || 0, z = a._bcVz || 0; return Math.sqrt(x * x + z * z); }
   // he is walking, and straight at whoever stands along (x, z)
   function into(a, x, z) { const g = a.group; return !!g && (a.speed || 0) > 0.3 && Math.sin(g.rotation.y) * x + Math.cos(g.rotation.y) * z > 0.75; }
   function cooling(A, B) {
     return (A._bcWith === B && clock - A._bcAt < PAIR_CD) || (B._bcWith === A && clock - B._bcAt < PAIR_CD);
-  }
-  // the last pass found these two overlapping (one slot a body: the man he is pressed on)
-  function inContact(A, B) {
-    return (A._bcCon === B && clock - A._bcConT < 0.12) || (B._bcCon === A && clock - B._bcConT < 0.12);
   }
   function markPair(A, B) { A._bcWith = B; A._bcAt = clock; B._bcWith = A; B._bcAt = clock; }
 
   function swimming(a) {
     if (isPlayer(a)) return !!(CBZ.player && CBZ.player._swim);
     return !!(a.swim || (a.char && a.char.swimming));
+  }
+  // two slots have met along (G_X, G_Z): an impact if they are closing and have not just traded one
+  function meet(a, b, m) {
+    const nx = G[G_X], nz = G[G_Z];
+    if (!((sVx[a] - sVx[b]) * nx + (sVz[a] - sVz[b]) * nz > V_CLOSE_MIN)) return;
+    const A = sAct[a], B = sAct[b];
+    if (!cooling(A, B)) impact(A, B, nx, nz, m);
   }
   function impact(A, B, nx, nz, m) {
     if (cooling(A, B)) return;
@@ -1058,11 +1076,13 @@
      way you push: a man walking into you used to count as "moving", so you
      slid him backward across the yard at a jog. A man whose legs are going
      (the first beat of a fall) is pushed along by whoever is driving in. */
-  function plant(a, px, pz, self, vsPlayer) {
-    if (self) return 1;
-    if (a._bcGoing) return 0.5;
-    if (vsPlayer) return ((a._bcVx || 0) * px + (a._bcVz || 0) * pz) > 1.0 ? 1 : PLANT;
-    return speedOf(a) < 0.3 ? PLANT : 1;
+  // (PLANTED[plantOf(..)]: an index, not the factor itself. s: his slot in this pass)
+  const PLANTED = new Float64Array([1, 0.5, PLANT]);
+  function plantOf(a, s, sgn, self, vsPlayer) {
+    if (self) return 0;
+    if (a._bcGoing) return 1;
+    if (vsPlayer) return (sVx[s] * (sgn * G[G_X]) + sVz[s] * (sgn * G[G_Z])) > 1.0 ? 0 : 2;
+    return sVx[s] * sVx[s] + sVz[s] * sVz[s] < 0.3 * 0.3 ? 2 : 0;
   }
   /* LEANING ON A MAN. Walking into somebody and keeping the stick forward is
      not an impact (nothing closes fast): a quarter of a second of your weight on
@@ -1089,23 +1109,26 @@
   }
   /* SEEN COMING. (A, B) nearer than a couple of steps and closing: whoever has his face
      to it does something about it before it happens. */
-  const _fs2 = { x: 0, z: 0 };
-  function foresee(A, B, dx, dz) {
-    const vx = (A._bcVx || 0) - (B._bcVx || 0), vz = (A._bcVz || 0) - (B._bcVz || 0), v2 = vx * vx + vz * vz;
+  const _fs2 = { x: 0, z: 0 }, FS = new Float64Array(7);      // (FS: how the two of them stand to each other, seen from the first)
+  function foresee(a, b) {
+    const vx = sVx[a] - sVx[b], vz = sVz[a] - sVz[b], v2 = vx * vx + vz * vz;
     if (v2 < 2.2) return;                                       // (slower than 1.5 m/s there is all the time in the world)
+    const ap = sPos[a], bp = sPos[b], dx = bp.x - ap.x, dz = bp.z - ap.z;
     const v = Math.sqrt(v2), along = (dx * vx + dz * vz) / v, t = (along - 0.45) / v;
     if (!(t > 0.02 && t < (v > 3.2 ? 0.36 : 0.7))) return;
     const miss = (dx * vz - dz * vx) / v;                       // how wide of him the other goes past, signed
     if (Math.abs(miss) > 0.62) return;
-    ready(A, B, dx, dz, -vx / v, -vz / v, v, t, miss);
-    ready(B, A, -dx, -dz, vx / v, vz / v, v, t, miss);
+    FS[0] = dx; FS[1] = dz; FS[2] = -vx / v; FS[3] = -vz / v; FS[4] = v; FS[5] = t; FS[6] = miss;
+    ready(sAct[a], sAct[b], 1);
+    ready(sAct[b], sAct[a], -1);
   }
   // (ux, uz): the way the other is coming at him
-  function ready(a, by, dx, dz, ux, uz, v, t, miss) {
+  function ready(a, by, sgn) {
     if (a._remote || a._bcGoing || a._bcSess) return;
+    const dx = sgn * FS[0], dz = sgn * FS[1], ux = sgn * FS[2], uz = sgn * FS[3], v = FS[4], t = FS[5], miss = FS[6];
     const ch = rigFor(a), T = CBZ.jostle;
     if (!ch) return;
-    const run = speedOf(a), d = Math.hypot(dx, dz) || 1;
+    const run = speedOf(a), d = Math.sqrt(dx * dx + dz * dz) || 1;
     facingOf(a, _fs2);
     if ((_fs2.x * dx + _fs2.z * dz) / d < (run > 1 ? 0.2 : -0.1)) return;          // it is behind him
     if (v > 3.2 && t < 0.26 && T) {
@@ -1123,14 +1146,11 @@
     send(a, sx * go, sz * go);
     if (T) T.aside(ch, sx, sz, by, t + 0.35);
   }
-  function playerOf(m) { for (let i = 0; i < _live.length; i++) if (isPlayer(_live[i])) return _live[i]; return cityPlayer; }
+  function playerOf(m) { for (let s = 0; s < nSlot; s++) if (sLive[s] && sIsP[s]) return sAct[s]; return cityPlayer; }
   /* where the pair touches and how they are pushed apart */
   const TIGHT_MIN = 0.44, TIGHT_EASE = 0.6, WIDEST = 0.62;
-  function tightT(a) {
-    const ch = (isPlayer(a) && !a._remote) ? CBZ.playerChar : (a.char || a.ch);
-    if (ch && (ch.punchT > 0 || ch.kickT > 0)) a._bcTight = clock;
-    return a._bcTight != null ? clock - a._bcTight : 9;
-  }
+  // (mid-blow: stamped; a blow is thrown by a rig, so the crowd's card people never are)
+  function stampTight(a, ch) { if (ch.punchT > 0 || ch.kickT > 0) a._bcTight = clock; }
   // A marcher keeps the same shoulder width on changing from the 55 cm
   // crowd grid to a full rig. Police, attackers and held actors keep the
   // ordinary fighting clearance and planted mass.
@@ -1149,38 +1169,122 @@
      man of a pair is mid-blow (and for a moment after, easing back) it
      shrinks to the trunks' own depth and the part pass keeps what
      is actually solid apart. */
-  function pairGap(A, B, nx, nz, m) {
-    let min = gapOf(A, B, nx, nz, m);
-    if (passingBy(A, B, m)) min = Math.min(min,.615);
-    else if (m === "city" && A._mob && A._mob === B._mob && marcher(A) && marcher(B)) min = Math.min(min,.57);
-    if (min > TIGHT_MIN) {
-      const tg = Math.min(tightT(A), tightT(B));
-      if (tg < TIGHT_EASE) min = TIGHT_MIN + (min - TIGHT_MIN) * smooth01(tg / TIGHT_EASE);
-    }
-    return min;
+  /* THE PASS, BY SLOT. Everybody who may be touched has a number for the length of one pass
+     (nSlot of them), and what the pairs keep asking of a body stands in arrays under it:
+     in a crowd of two hundred a body is in fifty pairs, three sweeps over. Decimals go
+     between these functions through G, never as an argument or an answer: each one of
+     those was a small object, half a megabyte of them a frame at the White House gate. */
+  const sAct = [], sPos = [], sRig = [], sGrp = [], sSes = [], sSt = [];
+  let nSlot = 0, slotCap = 0;
+  let sLive, sIsP, sFresh, sCx, sCz, sNext, sVx, sVz, sGuard, sK, sHalf, sR, sMass, sYaw, sCos, sSin;
+  function slotRoom(n) {
+    if (n <= slotCap) return;
+    slotCap = Math.max(256, n * 2);
+    sLive = new Uint8Array(slotCap); sIsP = new Uint8Array(slotCap); sFresh = new Uint8Array(slotCap);
+    sCx = new Int32Array(slotCap); sCz = new Int32Array(slotCap); sNext = new Int32Array(slotCap);
+    sVx = new Float64Array(slotCap); sVz = new Float64Array(slotCap); sGuard = new Float64Array(slotCap);
+    sK = new Float64Array(slotCap); sHalf = new Float64Array(slotCap); sR = new Float64Array(slotCap); sMass = new Float64Array(slotCap);
+    sYaw = new Float64Array(slotCap); sCos = new Float64Array(slotCap); sSin = new Float64Array(slotCap);
   }
-  function separatePair(A, B, m, relax) {
-    const ap = posOf(A), bp = posOf(B); if (!ap || !bp) return;
+  // who stands in which cell: a chain per cell, in the order they were listed
+  const HEADS = 1024, cellHead = new Int32Array(HEADS);
+  function cellHash(cx, cz) { return (Math.imul(cx, 73856093) ^ Math.imul(cz, 19349663)) & (HEADS - 1); }
+  function slotOf(a, p, live) {
+    const s = nSlot++;
+    sAct[s] = a; sPos[s] = p; sLive[s] = live ? 1 : 0;
+    const pl = isPlayer(a); sIsP[s] = pl ? 1 : 0;
+    sRig[s] = (pl ? CBZ.playerChar : (a.char || a.ch)) || null;
+    sGrp[s] = (pl ? CBZ.playerChar && CBZ.playerChar.group : a._remote ? a._remote.group : a.group || (a.char && a.char.group)) || null;
+    sHalf[s] = -1; sMass[s] = -1; sYaw[s] = NaN;
+    return s;
+  }
+  // his build (the first time a pair asks): sHalf is the most of him there can be towards anybody
+  function buildOf(s) {
+    const a = sAct[s], k = a._bcK || (a._bcK = Math.cbrt(massOf(a) / REF_MASS));
+    sK[s] = k; sHalf[s] = k * HALF_W + (sIsP[s] ? eyes : 0); sR[s] = radiusOf(a);
+  }
+  const GAP_EYE = 1e-6, HD2 = HALF_D * HALF_D, HWD = HALF_W * HALF_W - HALF_D * HALF_D;
+  const G = new Float64Array(16);
+  const G_X = 0, G_Z = 1, G_OUT = 2, G_KA = 3, G_CA = 4, G_SA = 5, G_EA = 6, G_KB = 7, G_CB = 8, G_SB = 9, G_EB = 10, G_UP = 11, G_RING = 12, G_CAP = 13, G_TIGHT = 14;
+  function turnOf(s, o) {
+    const g = sGrp[s];
+    if (g === null) { G[o] = -0.23 * sK[s]; G[o + 3] = 0; return; }     // (no body to ask which way he stands: round)
+    const yaw = g.rotation.y;
+    if (sYaw[s] !== yaw) { sYaw[s] = yaw; sCos[s] = Math.cos(yaw); sSin[s] = Math.sin(yaw); }
+    G[o] = sK[s]; G[o + 1] = sCos[s]; G[o + 2] = sSin[s]; G[o + 3] = sIsP[s] ? eyes : 0;
+  }
+  // the gap of the pair G was laid out for, along (G_X, G_Z), into G_OUT
+  function gapAlong() {
+    const nx = G[G_X], nz = G[G_Z], kA = G[G_KA], kB = G[G_KB];
+    let near = -kA, hB = -kB;
+    if (kA >= 0) { const c = nx * G[G_CA] - nz * G[G_SA]; near = kA * Math.sqrt(HD2 + HWD * c * c) + G[G_EA]; }
+    if (kB >= 0) { const c = nx * G[G_CB] - nz * G[G_SB]; hB = kB * Math.sqrt(HD2 + HWD * c * c) + G[G_EB]; }
+    near += hB;
+    if (G[G_UP] > 0 && G[G_RING] > near) near += (G[G_RING] - near) * G[G_UP];
+    if (near > G[G_CAP]) near = G[G_CAP];
+    if (near > TIGHT_MIN && G[G_TIGHT] < 1) near = TIGHT_MIN + (near - TIGHT_MIN) * G[G_TIGHT];
+    G[G_OUT] = near;
+  }
+  function separatePair(a, b, m, relax) {
+    const ap = sPos[a], bp = sPos[b];
     let dx = bp.x - ap.x, dz = bp.z - ap.z;
     const d2 = dx * dx + dz * dz;
     if (relax && d2 > 1.2) return;
-    const dl = Math.sqrt(d2), pa = isPlayer(A), pb = isPlayer(B);
-    const passing = passingBy(A, B, m), inFight = Math.min(tightT(A), tightT(B)) < TIGHT_EASE;
-    let min = dl > 1e-4 ? pairGap(A, B, dx / dl, dz / dl, m) : pairGap(A, B, 1, 0, m);
-    let nx = 0, nz = 0, overlap = 0, found = false;
+    const A = sAct[a], B = sAct[b], cA = sRig[a], cB = sRig[b];
+    if (cA !== null) stampTight(A, cA);
+    if (cB !== null) stampTight(B, cB);
+    if (sHalf[a] < 0) buildOf(a);
+    if (sHalf[b] < 0) buildOf(b);
     // where they stood at the end of the last pass: already touching then =
     // a sustained contact (leaning, a press, a queue), not a new impact
-    const stamped = !relax && A._bcFresh && B._bcFresh && A._bcX != null && B._bcX != null;
-    const r0x = stamped ? B._bcX - A._bcX : 0, r0z = stamped ? B._bcZ - A._bcZ : 0;
-    const r02 = r0x * r0x + r0z * r0z, r0 = Math.sqrt(r02);
+    const stamped = !relax && sFresh[a] === 1 && sFresh[b] === 1, SA = sSt[a], SB = sSt[b];
+    const r0x = stamped ? SB[ST_X] - SA[ST_X] : 0, r0z = stamped ? SB[ST_Z] - SA[ST_Z] : 0;
+    const r02 = r0x * r0x + r0z * r0z;
+    // the last pass found these two overlapping (one slot a body: the man he is pressed on)
+    const pressed = stamped && ((A._bcCon === B && clock - SA[ST_CON] < 0.12) || (B._bcCon === A && clock - SB[ST_CON] < 0.12));
+    const up = Math.max(sGuard[a], sGuard[b]);
+    /* OUT OF REACH, the commonest answer by far: further apart than these two can ever touch,
+       whichever way they stand, all the way from where the last pass left them to here. */
+    let most = sHalf[a] + sHalf[b];
+    if (up > 0) most = Math.max(most, sR[a] + sR[b] + FIGHT_GAP);
+    most += 0.012 + GAP_EYE;
+    if (d2 > most * most) {
+      if (!stamped) return;
+      if (r02 > most * most && !(pressed && r0x * dx + r0z * dz < 0)) {
+        const ex = dx - r0x, ez = dz - r0z, L2 = ex * ex + ez * ez;
+        const t = L2 > 1e-10 ? clamp(-(r0x * ex + r0z * ez) / L2, 0, 1) : 0;
+        const cx = r0x + ex * t, cz = r0z + ez * t;
+        if (cx * cx + cz * cz > most * most) return;
+      }
+    }
+    const dl = Math.sqrt(d2), pa = sIsP[a] === 1, pb = sIsP[b] === 1;
+    const passing = passingBy(A, B, m);
+    const inFight = (A._bcTight != null && clock - A._bcTight < TIGHT_EASE) || (B._bcTight != null && clock - B._bcTight < TIGHT_EASE);
+    // what the gap is made of, once; then it is asked for along one line and another
+    turnOf(a, G_KA); turnOf(b, G_KB);
+    G[G_UP] = up;
+    if (up > 0) {
+      let ring = sR[a] + sR[b];
+      const he = pa ? B : pb ? A : null;
+      if (he && (m === "escape" || m === "city" || m === "archipelago") && fightingYou(he)) ring += FIGHT_GAP;
+      G[G_RING] = ring;
+    }
+    G[G_CAP] = passing ? .615 : m === "city" && A._mob && A._mob === B._mob && marcher(A) && marcher(B) ? .57 : Infinity;
+    G[G_TIGHT] = inFight ? smooth01(Math.min(A._bcTight != null ? clock - A._bcTight : 9, B._bcTight != null ? clock - B._bcTight : 9) / TIGHT_EASE) : 1;
+    if (dl > 1e-4) { G[G_X] = dx / dl; G[G_Z] = dz / dl; } else { G[G_X] = 1; G[G_Z] = 0; }
+    gapAlong();
+    let min = G[G_OUT];
+    let nx = 0, nz = 0, overlap = 0, found = false;
+    const r0 = Math.sqrt(r02);
     /* "Already touching" used to be a 5 cm band outside the contact distance.
        A sprint closes 10.7 cm a frame, so about half of all run-ins put the
        frame before contact inside that band, were read as a lean, and never
        became an impact at all: you bulldozed a standing man like a sled. A
        pair is touching when the last pass left them IN contact (it leaves a
        pair at exactly the gap it has that way round, or a soft pair inside it). */
-    const gap0 = stamped && r0 < 1.2 && r0 > 1e-4 ? pairGap(A, B, r0x / r0, r0z / r0, m) : min;
-    const touching = stamped && (inContact(A, B) || r0 < gap0 + 0.004);
+    let gap0 = min;
+    if (stamped && r0 < 1.2 && r0 > 1e-4) { G[G_X] = r0x / r0; G[G_Z] = r0z / r0; gapAlong(); gap0 = G[G_OUT]; }
+    const touching = stamped && (pressed || r0 < gap0 + 0.004);
     if (stamped && !touching) {
       /* SWEPT (CCD): the relative path r0 -> r1 since the last stamp. The
          first moment it reaches the gap is the real contact, and the normal
@@ -1197,17 +1301,17 @@
           const disc = b2 * b2 - L2 * (r02 - gap * gap);
           const t = disc >= 0 ? (-b2 - Math.sqrt(disc)) / L2 : clamp(-b2 / L2, 0, 1);
           if (!(t >= 0 && t <= 1)) { found = false; break; }
-          const cx = r0x + ex * t, cz = r0z + ez * t, cl = Math.hypot(cx, cz);
+          const cx = r0x + ex * t, cz = r0z + ez * t, cl = Math.sqrt(cx * cx + cz * cz);
           if (cl > 1e-4) { nx = cx / cl; nz = cz / cl; } else { nx = r0x / r0; nz = r0z / r0; }
-          const here = pairGap(A, B, nx, nz, m);
-          found = cl <= here + 0.012;
-          gap = here;
+          G[G_X] = nx; G[G_Z] = nz; gapAlong();
+          gap = G[G_OUT];
+          found = cl <= gap + 0.012;
           if (found || disc < 0) break;
         }
         if (found) {
           min = gap;
           const sN = dx * nx + dz * nz;
-          if (sN >= min) { impact(A, B, nx, nz, m); return; }   // a graze on the way past
+          if (sN >= min) { meet(a, b, m); return; }   // a graze on the way past
           if (d2 >= min * min || dx * r0x + dz * r0z < 0) crossings++;
           overlap = min - sN;
         }
@@ -1217,7 +1321,7 @@
       // they were touching and are now on each other's far side (a burst
       // of speed through a man already leaned on): back to the near side
       nx = r0x / r0; nz = r0z / r0;
-      min = pairGap(A, B, nx, nz, m);
+      G[G_X] = nx; G[G_Z] = nz; gapAlong(); min = G[G_OUT];
       overlap = min - (dx * nx + dz * nz);
       crossings++;
       found = true;
@@ -1230,13 +1334,16 @@
       } else d = Math.sqrt(d2);
       nx = dx / d; nz = dz / d; overlap = min - Math.min(d, min);
     }
+    G[G_X] = nx; G[G_Z] = nz;
     // an impact is a NEW contact; bodies already leaning on each other push
     // (below), they do not keep re-colliding every pass
-    if (!touching && !relax) impact(A, B, nx, nz, m);
+    if (!touching && !relax) { meet(a, b, m); G[G_X] = nx; G[G_Z] = nz; }
 
     // POSITIONAL: split by mass, a standing man planted
-    const mA = massOf(A) * plant(A, -nx, -nz, pa, pb);
-    const mB = massOf(B) * plant(B, nx, nz, pb, pa);
+    if (sMass[a] < 0) sMass[a] = massOf(A);
+    if (sMass[b] < 0) sMass[b] = massOf(B);
+    const mA = sMass[a] * PLANTED[plantOf(A, a, -1, pa, pb)];
+    const mB = sMass[b] * PLANTED[plantOf(B, b, 1, pb, pa)];
     let wA = mB / (mA + mB), wB = 1 - wA;
     const remote = A._remote || B._remote;
     if (remote) {
@@ -1262,7 +1369,7 @@
       const s = wA + wB; wA /= s; wB /= s;
       blocks++;
     }
-    if (overlap > 0) { A._bcCon = B; A._bcConT = clock; B._bcCon = A; B._bcConT = clock; }
+    if (overlap > 0) { A._bcCon = B; SA[ST_CON] = clock; B._bcCon = A; SB[ST_CON] = clock; }
     if (touching && !relax && overlap > 0 && !remote) {
       if (pa && !pb) press(B, nx, nz, m); else if (pb && !pa) press(A, -nx, -nz, m);
     }
@@ -1295,7 +1402,7 @@
        impact() is given once, on the first touch; away from you nobody looks ahead for people
        (peds.js, the near tier only), so two who met dead centre marched against each other,
        nose to nose, for as long as either had somewhere to go. */
-    if (!pa && !pb && !remote && !inFight && !relax && touching && overlap > 0 && passDt > 0 && into(A, nx, nz) && into(B, -nx, -nz)) {
+    if (!pa && !pb && !remote && !inFight && !relax && touching && overlap > 0 && passDt > 0 && (A.speed || 0) > 0.3 && (B.speed || 0) > 0.3 && into(A, nx, nz) && into(B, -nx, -nz)) {
       const k = 0.7 * Math.min(passDt, 0.1);
       ap.x -= nz * k; ap.z += nx * k; bp.x += nz * k; bp.z -= nx * k;
     }
@@ -1310,18 +1417,18 @@
      ============================================================ */
   const downed = [];
   let downGrid = null;
+  function takeDowned(a) {
+    if (!a || a.culled || a.inCar || a.collected || a._npcAttached) return;
+    const p = posOf(a), P = CBZ.player && CBZ.player.pos; if (!p) return;
+    if (P) { const dx = p.x - P.x, dz = p.z - P.z; if (dx * dx + dz * dz > 40 * 40) return; }   // cheap reject first
+    if (!lying(a)) return;
+    if (a._phys && a._phys.heldBy) return;
+    if (CBZ.verbs && CBZ.verbs.held) { try { if (CBZ.verbs.held(isPlayer(a) ? realPlayerActor() : a)) return; } catch (e) { /* no verbs */ } }
+    downed.push(a);
+  }
   function gatherDowned(m, list) {
     downed.length = 0;
-    const P = CBZ.player && CBZ.player.pos;
-    function take(a) {
-      if (!a || a.culled || a.inCar || a.collected || a._npcAttached) return;
-      const p = posOf(a); if (!p) return;
-      if (P) { const dx = p.x - P.x, dz = p.z - P.z; if (dx * dx + dz * dz > 40 * 40) return; }   // cheap reject first
-      if (!lying(a)) return;
-      if (a._phys && a._phys.heldBy) return;
-      if (CBZ.verbs && CBZ.verbs.held) { try { if (CBZ.verbs.held(isPlayer(a) ? realPlayerActor() : a)) return; } catch (e) { /* no verbs */ } }
-      downed.push(a);
-    }
+    const take = takeDowned;
     if (m === "city") {
       const L = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds, C = CBZ.cityCops, M = CBZ.cityMedics;
       if (L) for (let i = 0; i < L.length; i++) take(L[i]);
@@ -1425,7 +1532,7 @@
           // man is kept off: partPass. The line below is only for a pair the
           // part solver cannot take: no rig, or over its cap.)
           const dq = posOf(D), qx = dq.x - p.x, qz = dq.z - p.z, q2 = qx * qx + qz * qz;
-          const byParts = q2 < 4.4 && Math.abs((dq.y || 0) - (p.y || 0)) <= 1.2 && notePair(S, D, q2);
+          const byParts = q2 < 4.4 && Math.abs((dq.y || 0) - (p.y || 0)) <= 1.2 && (_nd[0] = q2, notePair(S, D));
           if (S._gnpOn === D || (isPlayer(S) && CBZ.player && CBZ.player._gnpOn === D)) continue;
           // the officer walking in to kneel on him (the same verb, still in
           // its approach) is going to him on purpose: never pushed off him
@@ -1476,7 +1583,7 @@
         if (!bp) continue;
         if (Math.abs((bp.y || 0) - (ap.y || 0)) > 1.2) continue;
         const dx = bp.x - ap.x, dz = bp.z - ap.z, d2 = dx * dx + dz * dz;
-        if (d2 < 2.2 * 2.2) notePair(A, B, d2);
+        if (d2 < 2.2 * 2.2) { _nd[0] = d2; notePair(A, B); }
       }
     }
   }
@@ -1658,7 +1765,7 @@
     return out.depth > 0;
   }
   // capsule i of A against capsule j of B: depth and the normal from B to A
-  const _cc = { depth: 0, nx: 0, ny: 0, nz: 0, bx: 0, by: 0, bz: 0, s: 0 };
+  const _cc = { depth: 0, nx: 0, ny: 0, nz: 0, bx: 0, by: 0, bz: 0, s: 0, rr: 0 };      // (the answer: a returned decimal is a new object)
   function capVsCap(fa, oa, fb, ob) {
     tests++;
     const p1x = fa[oa], p1y = fa[oa + 1], p1z = fa[oa + 2], d1x = fa[oa + 3] - p1x, d1y = fa[oa + 4] - p1y, d1z = fa[oa + 5] - p1z;
@@ -1685,7 +1792,6 @@
     const d = Math.sqrt(nx * nx + ny * ny + nz * nz), rr = fa[oa + 6] + fb[ob + 6];
     _cc.depth = rr - d; _cc.bx = qx; _cc.by = qy; _cc.bz = qz; _cc.s = s; _cc.rr = rr;
     if (d > 1e-5) { _cc.nx = nx / d; _cc.ny = ny / d; _cc.nz = nz / d; } else { _cc.nx = 0; _cc.ny = 1; _cc.nz = 0; }
-    return _cc.depth;
   }
 
   // ---- who is near whom (filled by resolve, used by partPass and the gait) ----
@@ -1696,7 +1802,9 @@
     if (ch._bpNf !== bpFrame) { ch._bpNf = bpFrame; ch._bpNn = 0; if (!ch._bpN) ch._bpN = [null, null, null, null]; }
     if (ch._bpNn < 4) ch._bpN[ch._bpNn++] = other;
   }
-  function notePair(A, B, d2) {
+  const _nd = new Float64Array(1);     // (how far apart, squared, is laid here before the call)
+  function notePair(A, B) {
+    const d2 = _nd[0];
     const ca = rigOf(A), cb = rigOf(B);
     if (!ca || !cb || ca === cb) return false;
     nearRig(ca, cb); nearRig(cb, ca);
@@ -1953,7 +2061,8 @@
       if (!((mx >> i) & 1)) continue;
       for (let j = 0; j < NP; j++) {
         if (!((my >> j) & 1)) continue;
-        const d = capVsCap(fa, i * ST, fb, j * ST);
+        capVsCap(fa, i * ST, fb, j * ST);
+        const d = _cc.depth;
         if (d > out.depth) {
           out.depth = d; out.i = i; out.j = j; out.nx = _cc.nx; out.ny = _cc.ny; out.nz = _cc.nz;
           out.s = _cc.s; out.qx = _cc.bx; out.qy = _cc.by; out.qz = _cc.bz; out.rb = fb[j * ST + 6]; out.rr = _cc.rr;
@@ -2562,21 +2671,24 @@
   // ---- SHARED CORPSE MULTI-PART COLLIDER QUERIES (used by bodyfall, ragdoll, pushables) ----
   const _corpseCache = [];
   let _corpseCacheFrame = -1;
+  const _corpseSeen = new Set();
+  function takeCorpse(a) {
+    if (!a || a.culled || a.inCar || a.collected || a._npcAttached) return;
+    if (!a.dead && !(a.ko > 0) && !(a._bf && a._bf.on)) return;
+    if (_corpseSeen.has(a)) return;
+    const g = a.group || (a.char && a.char.group);
+    if (!g || g.visible === false || !g.parent) return;
+    if (a._phys && a._phys.heldBy) return;
+    if (!rigOf(a)) return;
+    _corpseSeen.add(a);
+    _corpseCache.push(a);
+  }
   function refreshCorpseCache() {
     if (_corpseCacheFrame === bpFrame) return _corpseCache;
     _corpseCacheFrame = bpFrame;
     _corpseCache.length = 0;
-    const seen = new Set();
-    const take = function (a) {
-      if (!a || seen.has(a) || a.culled || a.inCar || a.collected || a._npcAttached) return;
-      if (!a.dead && !(a.ko > 0) && !(a._bf && a._bf.on)) return;
-      const g = a.group || (a.char && a.char.group);
-      if (!g || g.visible === false || !g.parent) return;
-      if (a._phys && a._phys.heldBy) return;
-      if (!rigOf(a)) return;
-      seen.add(a);
-      _corpseCache.push(a);
-    };
+    if (_corpseSeen.size) _corpseSeen.clear();
+    const take = takeCorpse;
     const m = mode();
     if (m === "city") {
       const L = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds;
@@ -2708,100 +2820,64 @@
   /* ============================================================
      THE PASS
      ============================================================ */
-  const _live = [], _grid = [], _ones = [];      // (_grid: whoever may be touched, _live: whose touching is asked for)
+  const _ones = [];      // (the players. sAct: whoever may be touched, sLive: whose touching is asked for)
   function nearOne(p) { for (let i = 0; i < _ones.length; i++) { const q = _ones[i]; if ((q.x - p.x) * (q.x - p.x) + (q.z - p.z) * (q.z - p.z) < 81) return true; } return false; }
-  function resolve(list, dt, opts) {
-    opts = opts || {};
-    const m = opts.mode || CBZ.game.mode;
-    clock += Math.max(0, dt || 0);
-    passDt = Math.max(0, dt || 0);
-    bpClamp = opts.clamp || null;
-    eyes = CBZ.fpsActive && CBZ.fpsActive() ? EYE_ROOM : 0;
-    hookNet();
-    let grid = grids[m];
-    if (!grid) grid = grids[m] = CBZ.makeGrid(opts.cell || CELL);
-    // standing bodies only: a man on the floor is stepped over (below), a man
-    // in somebody's hands belongs to the verb that holds him
-    _live.length = _grid.length = _ones.length = 0; for (let i = 0; i < list.length; i++) if (isPlayer(list[i]) || list[i]._remote) { const p = posOf(list[i]); if (p) _ones.push(p); }
-    for (let i = 0; i < list.length; i++) {
-      const a = list[i], p = posOf(a);
-      if (!p) continue;
-      a._bcSkip = false;
-      if (!a._remote && lying(a)) { a._bcDown = true; a._bcGoing = false; continue; }
-      a._bcDown = false;
-      // one of a crowd, out of any player's reach: the crowd keeps its own people a shoulder apart (city/mob.js), and two hundred of
-      // them pressed together were three thousand pairs a frame, three times over. Whoever else walks into him is still stopped by him
-      if (a._mob && m === "city" && !nearOne(p) && marcher(a)) { a._bcGoing = false; a._bcSess = null; measure(a, p); a._bcX0 = p.x; a._bcZ0 = p.z; a._contactIndex = 1e9; _grid.push(a); continue; }
-      a._bcGoing = !a._remote && going(a);
-      const S = a._remote ? null : sessionOf(a);
-      a._bcSess = S;
-      if (heldTarget(a, S)) {
-        a._bcSkip = true; a._bcFresh = false; a._bcDown = false;
-        // (he is the verb's to place, but his parts and his holder's are still
-        // tested, all but the arms that have hold of each other: partPass)
-        if (S.a && S.a !== a) notePair(a, S.a, 0);
-        continue;
-      }
-      measure(a, p);
-      const rig = rigFor(a), up = !!(rig && rig.fightStance) || (a.huntPlayer || 0) > 0;
-      if (up || a._bcGuard > 0) a._bcGuard = clamp((a._bcGuard || 0) + (up ? 2.4 : -2.4) * passDt, 0, 1);
-      a._bcX0 = p.x; a._bcZ0 = p.z;     // where this pass found him (the city clamp skips the unmoved)
-      a._contactIndex = _live.length;
-      _live.push(a); _grid.push(a);
-    }
-    grid.rebuild(_grid, posOf);
-    for (let i = 0; i < _live.length; i++) {
-      const A = _live[i], ap = posOf(A);
-      const gx = grid.cellIndex(ap.x), gz = grid.cellIndex(ap.z);
+  // (each sweep a function of its own: a rare branch in one of them does not throw the machine code of the others away)
+  function firstSweep(grid, m) {
+    for (let a = 0; a < nSlot; a++) {
+      if (!sLive[a]) continue;
+      const A = sAct[a], ap = sPos[a], ses = sSes[a], far = !!A._remote;
+      const gx = Math.floor(ap.x * grid) | 0, gz = Math.floor(ap.z * grid) | 0;
       for (let cx = gx - 1; cx <= gx + 1; cx++) for (let cz = gz - 1; cz <= gz + 1; cz++) {
-        const bucket = grid.bucket(cx, cz); if (!bucket) continue;
-        for (let k = 0; k < bucket.length; k++) {
-          const B = bucket[k];
-          if (B._contactIndex <= i) continue;
-          if (A._remote && B._remote) continue;
-          const bq = posOf(B);
+        for (let b = cellHead[cellHash(cx, cz)]; b >= 0; b = sNext[b]) {
+          if (sCx[b] !== cx || sCz[b] !== cz || (b <= a && sLive[b])) continue;
+          if (far && sAct[b]._remote) continue;
+          const bq = sPos[b];
           if (Math.abs((bq.y || 0) - (ap.y || 0)) > Y_BAND) continue;
           // near enough to touch: their PARTS are tested after the poses (partPass)
           const ndx = bq.x - ap.x, ndz = bq.z - ap.z, nd2 = ndx * ndx + ndz * ndz;
-          if (nd2 < NEAR * NEAR) notePair(A, B, nd2);
-          if (A._bcSess && A._bcSess === B._bcSess) continue;
-          if (nd2 < 16) foresee(A, B, ndx, ndz);
-          separatePair(A, B, m, false);
+          if (nd2 < NEAR * NEAR) { _nd[0] = nd2; notePair(A, sAct[b]); }
+          if (ses && ses === sSes[b]) continue;
+          if (nd2 < 16) foresee(a, b);
+          separatePair(a, b, m, false);
         }
       }
     }
-    /* RELAXATION: one pass cannot carry a push through a crowd (the man in
-       the middle is corrected against his first neighbour and then shoved
-       back into him by the second). Two more positional-only sweeps over the
-       same pairs let a press settle instead of compressing and buzzing. */
-    for (let it = 0; it < RELAX; it++) {
-      for (let i = 0; i < _live.length; i++) {
-        const A = _live[i], ap = posOf(A);
-        const gx = grid.cellIndex(ap.x), gz = grid.cellIndex(ap.z);
-        for (let cx = gx - 1; cx <= gx + 1; cx++) for (let cz = gz - 1; cz <= gz + 1; cz++) {
-          const bucket = grid.bucket(cx, cz); if (!bucket) continue;
-          for (let k = 0; k < bucket.length; k++) {
-            const B = bucket[k];
-            if (B._contactIndex <= i || (A._remote && B._remote)) continue;
-            if (A._bcSess && A._bcSess === B._bcSess) continue;
-            if (Math.abs((posOf(B).y || 0) - (ap.y || 0)) > Y_BAND) continue;
-            separatePair(A, B, m, true);
-          }
-        }
-      }
-    }
-    if (opts.clamp) for (let i = 0; i < _live.length; i++) if (!_live[i]._remote) opts.clamp(_live[i]);
-    /* YOUR BACK IS TO THE WALL: after the clamp put you back out of the wall,
-       close any residual on HIM (and on you only if he is pinned too); both
-       pinned, he slides sideways along the wall instead of into your lens. */
-    for (let i = 0; i < _live.length; i++) {
-      const P = _live[i]; if (!isPlayer(P)) continue;
-      const pp = posOf(P);
-      const gx = grid.cellIndex(pp.x), gz = grid.cellIndex(pp.z);
+  }
+  /* RELAXATION: one pass cannot carry a push through a crowd (the man in
+     the middle is corrected against his first neighbour and then shoved
+     back into him by the second). Two more positional-only sweeps over the
+     same pairs let a press settle instead of compressing and buzzing. */
+  function relaxSweep(grid, m) {
+    for (let a = 0; a < nSlot; a++) {
+      if (!sLive[a]) continue;
+      const ap = sPos[a], ses = sSes[a], far = !!sAct[a]._remote;
+      const gx = Math.floor(ap.x * grid) | 0, gz = Math.floor(ap.z * grid) | 0;
       for (let cx = gx - 1; cx <= gx + 1; cx++) for (let cz = gz - 1; cz <= gz + 1; cz++) {
-        const bucket = grid.bucket(cx, cz); if (!bucket) continue;
-        for (let k = 0; k < bucket.length; k++) {
-          const H = bucket[k]; if (H === P || isPlayer(H)) continue;
+        for (let b = cellHead[cellHash(cx, cz)]; b >= 0; b = sNext[b]) {
+          if (sCx[b] !== cx || sCz[b] !== cz || (b <= a && sLive[b])) continue;
+          const bq = sPos[b], rx = bq.x - ap.x, rz = bq.z - ap.z;
+          if (rx * rx + rz * rz > 1.2) continue;
+          if (far && sAct[b]._remote) continue;
+          if (ses && ses === sSes[b]) continue;
+          if (Math.abs((bq.y || 0) - (ap.y || 0)) > Y_BAND) continue;
+          separatePair(a, b, m, true);
+        }
+      }
+    }
+  }
+  /* YOUR BACK IS TO THE WALL: after the clamp put you back out of the wall,
+     close any residual on HIM (and on you only if he is pinned too); both
+     pinned, he slides sideways along the wall instead of into your lens. */
+  function offYourBack(grid, m, clampFn) {
+    for (let s = 0; s < nSlot; s++) {
+      if (!sLive[s] || !sIsP[s]) continue;
+      const P = sAct[s], pp = posOf(P);
+      const gx = Math.floor(pp.x * grid) | 0, gz = Math.floor(pp.z * grid) | 0;
+      for (let cx = gx - 1; cx <= gx + 1; cx++) for (let cz = gz - 1; cz <= gz + 1; cz++) {
+        for (let b = cellHead[cellHash(cx, cz)]; b >= 0; b = sNext[b]) {
+          if (sCx[b] !== cx || sCz[b] !== cz) continue;
+          const H = sAct[b]; if (H === P || sIsP[b]) continue;
           if (P._bcSess && P._bcSess === H._bcSess) continue;
           const hp = posOf(H);
           if (Math.abs((hp.y || 0) - (pp.y || 0)) > Y_BAND) continue;
@@ -2813,31 +2889,86 @@
           if (d < 1e-4) { dx = 1; dz = 0; d = 1; }
           if (H._remote) {                                   // his side is his: I give it all
             pp.x -= (dx / d) * (min - d) * 0.5; pp.z -= (dz / d) * (min - d) * 0.5;
-            if (opts.clamp) opts.clamp(P);
+            if (clampFn) clampFn(P);
             continue;
           }
           hp.x += (dx / d) * (min - d); hp.z += (dz / d) * (min - d);
-          if (opts.clamp) opts.clamp(H);
+          if (clampFn) clampFn(H);
           dx = hp.x - pp.x; dz = hp.z - pp.z; d = Math.hypot(dx, dz) || 1;
-          if (d < min) { pp.x -= (dx / d) * (min - d); pp.z -= (dz / d) * (min - d); if (opts.clamp) opts.clamp(P); }
+          if (d < min) { pp.x -= (dx / d) * (min - d); pp.z -= (dz / d) * (min - d); if (clampFn) clampFn(P); }
           dx = hp.x - pp.x; dz = hp.z - pp.z; d = Math.hypot(dx, dz) || 1;
           if (d < min - 0.02) {
             const need = Math.sqrt(Math.max(0, min * min - d * d)) + 0.01;
             const tx = -dz / d, tz = dx / d, hx0 = hp.x, hz0 = hp.z;
             hp.x = hx0 + tx * need; hp.z = hz0 + tz * need;
-            if (opts.clamp) opts.clamp(H);
+            if (clampFn) clampFn(H);
             if (Math.hypot(hp.x - pp.x, hp.z - pp.z) < min - 0.02) {
               hp.x = hx0 - tx * need; hp.z = hz0 - tz * need;
-              if (opts.clamp) opts.clamp(H);
+              if (clampFn) clampFn(H);
             }
           }
         }
       }
       break;
     }
+  }
+  function resolve(list, dt, opts) {
+    opts = opts || {};
+    const m = opts.mode || CBZ.game.mode;
+    clock += Math.max(0, dt || 0);
+    passDt = Math.max(0, dt || 0);
+    bpClamp = opts.clamp || null;
+    eyes = CBZ.fpsActive && CBZ.fpsActive() ? EYE_ROOM : 0;
+    hookNet();
+    let grid = grids[m];
+    if (!grid) grid = grids[m] = 1 / (opts.cell || CELL);           // (cells to the metre)
+    // standing bodies only: a man on the floor is stepped over (below), a man
+    // in somebody's hands belongs to the verb that holds him
+    const nWas = nSlot; let nLive = 0; nSlot = 0; _ones.length = 0; slotRoom(list.length);
+    for (let i = 0; i < list.length; i++) if (isPlayer(list[i]) || list[i]._remote) { const p = posOf(list[i]); if (p) _ones.push(p); }
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i], p = posOf(a);
+      if (!p) continue;
+      a._bcSkip = false;
+      if (!a._remote && lying(a)) { a._bcDown = true; a._bcGoing = false; continue; }
+      a._bcDown = false;
+      // one of a crowd, out of any player's reach: the crowd keeps its own people a shoulder apart (city/mob.js), and two hundred of
+      // them pressed together were three thousand pairs a frame, three times over. Whoever else walks into him is still stopped by him
+      if (a._mob && m === "city" && !nearOne(p) && marcher(a)) {
+        const S = a._bcS || stateBlock(a), s = slotOf(a, p, false);
+        a._bcGoing = false; a._bcSess = null; sSes[s] = null; sSt[s] = S; measure(a, p, S, s); S[ST_X0] = p.x; S[ST_Z0] = p.z; sGuard[s] = a._bcGuard || 0; a._contactIndex = 1e9; continue;
+      }
+      a._bcGoing = !a._remote && going(a);
+      const S = a._remote ? null : sessionOf(a);
+      a._bcSess = S;
+      if (heldTarget(a, S)) {
+        a._bcSkip = true; a._bcFresh = false; a._bcDown = false;
+        // (he is the verb's to place, but his parts and his holder's are still
+        // tested, all but the arms that have hold of each other: partPass)
+        if (S.a && S.a !== a) { _nd[0] = 0; notePair(a, S.a); }
+        continue;
+      }
+      const St = a._bcS || stateBlock(a), s = slotOf(a, p, true);
+      sSes[s] = S || null; sSt[s] = St; measure(a, p, St, s);
+      const rig = rigFor(a), up = !!(rig && rig.fightStance) || (a.huntPlayer || 0) > 0;
+      if (up || a._bcGuard > 0) a._bcGuard = clamp((a._bcGuard || 0) + (up ? 2.4 : -2.4) * passDt, 0, 1);
+      sGuard[s] = a._bcGuard || 0;
+      St[ST_X0] = p.x; St[ST_Z0] = p.z;     // where this pass found him (the city clamp skips the unmoved)
+      a._contactIndex = nLive++;
+    }
+    for (let s = nSlot; s < nWas; s++) { sAct[s] = sPos[s] = sRig[s] = sGrp[s] = sSes[s] = sSt[s] = null; }      // (hold nobody who has left)
+    cellHead.fill(-1);
+    for (let s = nSlot - 1; s >= 0; s--) {
+      const p = sPos[s], cx = sCx[s] = Math.floor(p.x * grid) | 0, cz = sCz[s] = Math.floor(p.z * grid) | 0, h = cellHash(cx, cz);
+      sNext[s] = cellHead[h]; cellHead[h] = s;
+    }
+    firstSweep(grid, m);
+    for (let it = 0; it < RELAX; it++) relaxSweep(grid, m);
+    if (opts.clamp) for (let s = 0; s < nSlot; s++) if (sLive[s] && !sAct[s]._remote) opts.clamp(sAct[s]);
+    offYourBack(grid, m, opts.clamp || null);
     if (opts.downed !== false) stepOver(list, m, dt, opts.clamp || null);
     selectPairs();
-    for (let i = 0; i < list.length; i++) { const a = list[i], p = posOf(a); if (p) stamp(a, p); }
+    for (let i = 0; i < list.length; i++) { const a = list[i], p = posOf(a); if (p) { const S = a._bcS || stateBlock(a); S[ST_X] = p.x; S[ST_Z] = p.z; S[ST_T] = clock; } }
   }
 
   /* ============================================================
@@ -2853,12 +2984,14 @@
        legal. Only a push can put someone into a wall; re-running the collider
        broadphase + region clamp for the whole standing crowd on every pass
        bought nothing. */
-    if (p.x === a._bcX0 && p.z === a._bcZ0) return;
+    const S = a._bcS; if (S && p.x === S[ST_X0] && p.z === S[ST_Z0]) return;
     if (CBZ.collide) CBZ.collide(p, radiusOf(a), p.y, (p.y || 0) + 1.7);
     if (p === CBZ.player.pos && CBZ.cityWaterAt && CBZ.cityWaterAt(p.x, p.z)) return;
     if (CBZ.city && CBZ.city.arena) CBZ.city.arena.clampToCity(p, radiusOf(a));
     if (a._mob && CBZ.mob && CBZ.mob.holdAtBoundary) CBZ.mob.holdAtBoundary(a);
   }
+  const _cityOpts = { mode: "city", clamp: null };
+  function cityListHas(a, n) { for (let i = 0; i < n; i++) if (cityList[i] === a) return true; return false; }
   const remoteEntries = new Map();
   const _rl = [];
   function remoteEntry(R) {
@@ -2908,7 +3041,7 @@
     if (!between) { cityAcc = 0; nearMarcher = false; }
     const noSim = !!(CBZ.net && CBZ.net.noSim && CBZ.net.noSim());
     const plPos = CBZ.player && CBZ.player.pos;
-    cityList.length = 0;
+    let nList = 0;                          // (written by index, cut once: emptied and pushed full again it grew a new store every pass)
     const roster = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds || [];
     for (let i = 0; i < roster.length; i++) {
       const p = roster[i];
@@ -2923,7 +3056,7 @@
       }
       if (noSim && plPos && p.pos) { const dx = p.pos.x - plPos.x, dz = p.pos.z - plPos.z; if (dx * dx + dz * dz > 100) continue; }
       if (!p.dead && !p.culled && !p.inCar && !p._traversal &&
-          !(CBZ.body && CBZ.body.busy(p))) cityList.push(p);
+          !(CBZ.body && CBZ.body.busy(p))) cityList[nList++] = p;
     }
     const cops = CBZ.cityCops || [];
     for (let i = 0; i < cops.length; i++) {
@@ -2931,28 +3064,30 @@
       if (!c || c.dead || c._traversal || inDoorMove(c) || (CBZ.body && CBZ.body.busy(c))) continue;
       if (between && plPos && c.pos && (Math.abs(c.pos.x-plPos.x)>2.5 || Math.abs(c.pos.z-plPos.z)>2.5)) continue;
       if (noSim && plPos && c.pos) { const dx = c.pos.x - plPos.x, dz = c.pos.z - plPos.z; if (dx * dx + dz * dz > 100) continue; }
-      cityList.push(c);
+      cityList[nList++] = c;
     }
     // Include MMA cage / ring opponents so they collide physically too
     if (CBZ.cityArenaCageTargets) {
       const cage = CBZ.cityArenaCageTargets();
       if (cage) for (let i = 0; i < cage.length; i++) {
         const a = cage[i];
-        if (a && !a.dead && a.pos && cityList.indexOf(a) < 0) cityList.push(a);
+        if (a && !a.dead && a.pos && !cityListHas(a, nList)) cityList[nList++] = a;
       }
     }
     if (!CBZ.player.dead && !CBZ.player._traversal && !inDoorMove(cityPlayer)) {
-      cityPlayer.pos = CBZ.player.pos; cityPlayer.r = CBZ.player.radius || 0.55; cityList.push(cityPlayer);
+      cityPlayer.pos = CBZ.player.pos; cityPlayer.r = CBZ.player.radius || 0.55; cityList[nList++] = cityPlayer;
     }
     if (CBZ.net && CBZ.net.active && CBZ.netRemoteList) {
       _rl.length = 0;
       CBZ.netRemoteList(_rl);
       for (let i = 0; i < _rl.length; i++) {
         const R = _rl[i];
-        if (R && R.pos && R.group && !R.dead && !R.driving) cityList.push(remoteEntry(R));
+        if (R && R.pos && R.group && !R.dead && !R.driving) cityList[nList++] = remoteEntry(R);
       }
     }
-    resolve(cityList, step, { mode: CBZ.game.mode, clamp: CBZ.game.mode === "city" ? clampCity : null });
+    cityList.length = nList;
+    _cityOpts.mode = CBZ.game.mode; _cityOpts.clamp = CBZ.game.mode === "city" ? clampCity : null;
+    resolve(cityList, step, _cityOpts);
   });
 
   /* the other half of a multiplayer impact: HE ran into ME */
