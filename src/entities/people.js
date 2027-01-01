@@ -1000,7 +1000,7 @@
         idx.push(id);
       }
     }
-    return { map: Uint32Array.from(outMap), uv: Float32Array.from(outUv), A: Float32Array.from(A), B: Float32Array.from(B), C: Float32Array.from(C), index: idx, Z: Uint8Array.from(outZ) };
+    return { map: new Uint32Array(outMap), uv: new Float32Array(outUv), A: new Float32Array(A), B: new Float32Array(B), C: new Float32Array(C), index: idx, Z: new Uint8Array(outZ) };
   }
 
   // ================================================================ normals
@@ -1637,7 +1637,7 @@
     bg.setAttribute("normal", new THREE.BufferAttribute(gather(nB, S.bodyMap), 3));
     bg.setAttribute("uv", S.body.uv);
     bg.setAttribute("skinIndex", S.body.skinIndex); bg.setAttribute("skinWeight", S.body.skinWeight);
-    bg.setIndex(new THREE.BufferAttribute(Uint16Array.from(keep), 1));
+    bg.setIndex(new THREE.BufferAttribute(new Uint16Array(keep), 1));
     bg.morphAttributes.position = S.body.morph;
     bg.morphTargetsRelative = true;
     const skinKey = skinFor(look, cast), sk = M.skins[skinKey];
@@ -1880,7 +1880,7 @@
     // how far a hat stands off the skull (crown, peak, brim) scales with the head
     P.hatKf = Math.max(0.35, Math.min(1.2, (mxx - mnx) / Math.max(0.05, bb.max.x - bb.min.x))) * 1.15;
     P.hatRp = headProfile(pp, P.hatCp);
-    P.hatRm = headProfile(Float32Array.from(mp), P.hatCm);
+    P.hatRm = headProfile(new Float32Array(mp), P.hatCm);
     P.hatBrestInv = new THREE.Matrix4().makeTranslation(...restPoint(P, "head").toArray()).invert();
     const anchor = new THREE.Group();
     anchor.name = "people-hat";

@@ -49,6 +49,7 @@
      about four millimetres either way. A row is [top, bottom, where its columns begin]. */
   const W = 256, H = 256, W0 = W;
   const COLS = { front: [0, 72], back: [72, 104], side: [104, 120], cap: [120, 128] };
+  const _uvOut = [0, 0];      // where a corner lies on the paint: read at once by whoever asked
   const ROWS = { torso: [0, 176, 0], jacket: [0, 176, 128], arm: [176, 256, 0], leg: [176, 256, 128] };
   // a dot is round on the body: how many texels high for one across, by row and column
   const ROUND = { torso: { front: 1.15, back: 0.62, side: 0.95, cap: 1 }, jacket: { front: 1.15, back: 0.62, side: 0.95, cap: 1 }, arm: { front: 0.22, back: 0.42, side: 0.80, cap: 1 }, leg: { front: 0.24, back: 0.48, side: 0.90, cap: 1 } };
@@ -4098,7 +4099,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
       fn: function (face, u, v) {
         const col = COLS[face] || COLS.side, vv = rowInset(b0 + v * (b1 - b0), ry1 - ry0);
         const cw = col[1] - col[0], ux = Math.max(0.9, Math.min(cw - 0.9, u * cw));      // (never on a column's edge: the next one is another side of the coat, or its hole)
-        return [(row[2] + col[0] + ux) / W, 1 - (ry1 - vv * (ry1 - ry0)) / H];
+        _uvOut[0] = (row[2] + col[0] + ux) / W; _uvOut[1] = 1 - (ry1 - vv * (ry1 - ry0)) / H; return _uvOut;
       },
     };
     return p;
@@ -4156,7 +4157,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
         else if (both === 1 && face === "side" && x != null) u = Math.min(0.996, Math.max(0.004, Math.abs(x) / xr));
         const col = COLS[face] || COLS.side, vv = rowInset(b0 + v * (b1 - b0), ry1 - ry0);
         const cw = col[1] - col[0], ux = Math.max(0.9, Math.min(cw - 0.9, u * cw));      // (never on a column's edge: the next one is another side of the coat, or its hole)
-        return [(row[2] + col[0] + ux) / W, 1 - (ry1 - vv * (ry1 - ry0)) / H];
+        _uvOut[0] = (row[2] + col[0] + ux) / W; _uvOut[1] = 1 - (ry1 - vv * (ry1 - ry0)) / H; return _uvOut;
       },
     };
     return p;
@@ -4527,7 +4528,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     const sm = ch._skirtMesh; if (!sm || !sm.visible) return;
     const own = sm.userData.own, base = own && sm.geometry === own.g ? own.base : sm.geometry.userData.lapOf || sm.geometry, K = base.userData.skirt, P = ch.parts, L = ch.low, B = ch.body;
     if (!K || !P || !L || !L.ll || !L.rl || base.attributes.position.count < K.rows * K.N) return;      // (a piece cut out of a skirt still carries its note, and has no rings to move)
-    const shared = (g) => { if (own) { sm.userData.pedInstSkip = false; own.g.dispose(); sm.userData.own = null; } if (sm.geometry !== g) sm.geometry = g; };
+    const shared = (g) => { if (own) { sm.userData.pedInstSkip = false; CBZ.human.clothOff(own.g); sm.userData.own = null; } if (sm.geometry !== g) sm.geometry = g; };
     // (near: every frame. As far as a stride shows: every third, each in her turn. Past that, and on a chair: one shape for all)
     const px = CBZ.rigEyePx ? CBZ.rigEyePx(ch) : 99, bx0 = B.rotation.x, sat = Math.max(P.ll.rotation.x, P.rl.rotation.x) - bx0 < (sm.geometry.userData.lapOf ? -0.6 : -0.8);
     if (sat && ch.torsoShape && ch.profile) { shared(skirtLap(base, ch)); return; }
@@ -4546,11 +4547,8 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     }
     let S = own;
     if (!S || S.base !== base) {
-      const g = new THREE.BufferGeometry(), n = base.attributes.position.count;
-      g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(base.attributes.position.array), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(base.attributes.normal.array), 3));
-      g.setAttribute("uv",base.attributes.uv); if (base.attributes.bodyFx) g.setAttribute("bodyFx", base.attributes.bodyFx);
-      g.setIndex(new THREE.BufferAttribute(base.index.array, 1)); g.boundingSphere = base.boundingSphere.clone(); g.boundingSphere.radius += 0.45;
-      if (S) S.g.dispose();
+      const g = CBZ.human.ownCloth(base, 0.45, ["position", "normal"]), n = base.attributes.position.count;
+      if (S) CBZ.human.clothOff(S.g);
       S = sm.userData.own = { g, base, out: new Float32Array(n), turn: ch.group ? ch.group.id % 3 : 0, dt: 0 };
     }
     if (sm.geometry !== S.g) { sm.geometry = S.g; sm.userData.pedInstSkip = true; }
@@ -4652,13 +4650,11 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     if (!own || own.base !== base) {
       // Skirt geometries can reference cached seated variants in userData.
       // Copy only the vertex buffers that this wearer will deform.
-      const g = new THREE.BufferGeometry();
-      for (const key in base.attributes) g.setAttribute(key, base.attributes[key].clone());
-      g.setIndex(base.index.clone());
-      g.boundingSphere = base.boundingSphere.clone(); g.boundingSphere.radius += 0.95;
-      if (own) own.g.dispose();
+      const g = CBZ.human.ownCloth(base, 0.95, ["position", "normal"]);
+      if (own) CBZ.human.clothOff(own.g);
       own = mesh.userData.own = {base, g, turn:0, dt:0, out:new Float32Array(low ? low.length : count)};
     }
+    CBZ.human.ownPart(own.g, "normal");      // (an apron that only swung has the garment's)
     mesh.geometry = own.g;
     mesh.userData.pedInstSkip = true;
     const p = own.g.attributes.position.array, q = base.attributes.position.array;
@@ -4784,7 +4780,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
       if (sm) {
         sm.visible = false;
         const own=sm.userData.own;
-        if (own) { sm.geometry=own.base; own.g.dispose(); sm.userData.own=null; sm.userData.pedInstSkip=false; }
+        if (own) { sm.geometry=own.base; CBZ.human.clothOff(own.g); sm.userData.own=null; sm.userData.pedInstSkip=false; }
       }
       return;
     }
@@ -4797,7 +4793,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
       host.add(sm);
       ch._skirtMesh = sm;
     }
-    if (sm.userData.own) { sm.userData.own.g.dispose(); sm.userData.own = null; }
+    if (sm.userData.own) { CBZ.human.clothOff(sm.userData.own.g); sm.userData.own = null; }
     sm.geometry = geo; sm.userData.pedInstSkip = false;
     sm.material = mat;
     sm.visible = true;

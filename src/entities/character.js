@@ -439,8 +439,8 @@
       // (side: which way the outer side of the limb lies, 1 or -1; unsaid, both halves are the mean of the two)
       mus: function (t, a, side) {
         let v = !cloth ? 0 : T.grown ? drape(kind, shorts, tee, legCut, t, a) * (boot ? 1 - sm01((t - 0.72) / 0.12) : 1) * (end && t > 0.5 ? end.fold * (end.flat ? sm01((end.z - t) / 0.05) : 1) : 1) : clothRelief(kind, shorts, t, a);
-        for (const m of M) {
-          const d = (t - m[0]) / (t < m[0] ? m[1] : m[2]);
+        for (let q = 0; q < M.length; q++) {
+          const m = M[q], d = (t - m[0]) / (t < m[0] ? m[1] : m[2]);
           if (d > 2.6 || d < -2.6) continue;
           const mid = m[3] < 0.01 || m[3] > 3.14, k = m[5] * Math.exp(-d * d);
           if (m[6] && side) v += k * lobe(a - m[3] * m[6] * side, m[4]);
@@ -460,6 +460,59 @@
   }
   const LIMB_FACE = ["front", "side", "back", "side"];     // quadrant -> clothes atlas column
   const LIMB_GEO = Object.create(null);
+  /* WORKED OUT WHEN SOMEBODY ASKS (core/batch.js _cbzMake), AND LET GO OF AGAIN. What follows from numbers that are kept
+     anyway is not kept beside them: make() writes it out at the first read, and a few seconds later the attribute stands
+     as it did before. Whoever writes into one and says so (needsUpdate) keeps what he wrote. */
+  const WORKED = []; let workedAt = 0;
+  function derived(count, size, make, from) {
+    const a = new THREE.BufferAttribute(undefined, size); a.count = count; a._cbzDelta = from;
+    a._cbzMake = function () { WORKED.push({ a, make: a._cbzMake, from: a._cbzDelta, v: a.version, at: clockMs() }); return make.call(a); };
+    return a;
+  }
+  function again(w) {
+    const a = w.a; if (a._cbzMake !== undefined) return true;
+    if (a.version !== w.v) return true;                                                     // (written to: it is his now)
+    if (a._cbzGO) return true; if (a._cbzFresh || a._cbzAsk) return false;                  // (the packer has it in hand)
+    // (nothing is held any more: whoever looks behind the door, _cbzHeld, looks for an array or a packed one, and a shape's triangles
+    // went with its corners for all who share them, core/drawpack.js INDEX: a hat could not be put on hair that had been let go of)
+    a.array = null; a._cbzHeld = a._cbzGone = false; a._cbzWas = null; a._cbzDelta = w.from; a._cbzMake = w.make; return true;
+  }
+  /* AND WHAT IS FINISHED IS PUT AWAY AT ONCE (core/heldpack.js): a corner takes a fifth to a third of its room packed, and opening
+     a whole coat again is a thirtieth of a millisecond. The packer waits till an array has lain unread for half a minute or so,
+     for it cannot know whether the one who made it is done. The one who made it knows. So whoever cuts a shape for a body
+     hands it in here when it is finished: it goes when the card has it, or after a second and a half if nobody draws it.
+     A crowd that walked into view stood there in open arrays, all of it, for the whole time it took to come. */
+  const AWAY = [], MET = typeof WeakSet === "function" ? new WeakSet() : null; let awayN = 0;
+  function putAway(g) {
+    if (!CBZ.isMobileDevice || !MET || !g || !g.attributes) return g;
+    const at = clockMs(), put = (a) => { if (a && a._cbzBorn && a.usage === 35044 && a._cbzMake === undefined && !a._cbzKeep && !MET.has(a)) { MET.add(a); AWAY.push(a, at); } };
+    for (const k in g.attributes) put(g.attributes[k]); put(g.index); put(g._midIx);
+    return g;
+  }
+  CBZ.putAway = putAway;
+  function awayStep() {
+    if (!AWAY.length || ++awayN & 7 || !CBZ.held || !CBZ.held.after) return; const now = clockMs(); let n = 0;
+    for (let i = 0; i < AWAY.length; i += 2) { const a = AWAY[i]; if (a._cbzUploaded || now - AWAY[i + 1] > 1500) CBZ.held.after(a, true); else { AWAY[n++] = a; AWAY[n++] = AWAY[i + 1]; } }
+    AWAY.length = n;
+  }
+  /* (places to a sixteen-thousandth of a unit, four hundredths of a millimetre on the drawn body: what stands behind that in a
+     float is noise, and noise does not pack) */
+  const evened = (P, n = 16384) => { for (let i = 0; i < P.length; i++) P[i] = Math.round(P[i] * n) / n; return P; };
+  // the same corners k times as large, worked out when asked for
+  function times() { const c = this._cbzDelta.of.array, k = this._cbzDelta.k, P = new Float32Array(c.length); for (let i = 0; i < c.length; i++) P[i] = c[i] * k; return P; }
+  const scaled = (A, k) => derived(A.count, 3, times, { of: A, k });
+  /* LISTS THAT SAY THE SAME ARE ONE LIST: a chest of one build has the triangles of any other with as many rings. */
+  const SAME = new Map();
+  function oneList(a) {
+    const A = a.array; let h = A.length; for (let i = 0; i < A.length; i++) h = Math.imul(h ^ A[i], 16777619); const key = A.BYTES_PER_ELEMENT + "|" + A.length + "|" + h, had = SAME.get(key), b = had && had.deref();
+    if (b) { const B = b.array; let i = 0; while (i < A.length && A[i] === B[i]) i++; if (i === A.length) return b; }
+    if (typeof WeakRef === "function") { if (SAME.size > 600) for (const [k, r] of SAME) if (!r.deref()) SAME.delete(k); SAME.set(key, new WeakRef(a)); } return a;
+  }
+  function letGo(a) { for (let i = WORKED.length - 1; i >= 0; i--) if (WORKED[i].a === a) { if (again(WORKED[i])) WORKED.splice(i, 1); return; } }
+  function letAllGo(age) {
+    const now = clockMs(); if (now - workedAt < 500 && age) return; workedAt = now; let n = 0;
+    for (const w of WORKED) if (now - w.at < age || !again(w)) WORKED[n++] = w; WORKED.length = n;
+  }
   // All cuts with the same number of rings and columns have one topology.
   // Faces and horizontal coordinates are also immutable, unlike heights.
   const LIMB_GRID = new Map();
@@ -576,7 +629,7 @@
     const split = (CBZ.tattoo && CBZ.tattoo.ARM_SPLIT) || 0.6;
     const vA = kind === "armUp" ? split : kind === "armLo" ? 1 - split : 1;
     const vB = kind === "armUp" ? 1 - split : 0;
-    const q = [0, 0, 0], u0 = [0, 0, 0], u1 = [0, 0, 0], v0 = [0, 0, 0], v1 = [0, 0, 0];
+    const q = [0, 0, 0], u0 = [0, 0, 0], u1 = [0, 0, 0], v0 = [0, 0, 0], v1 = [0, 0, 0], upper = /Up$/.test(kind), leg = /^leg/.test(kind), shortLeg = /horts/.test(variant);
     let o = 0;
     for (let i = 0; i < ps.length; i++) {
       const p = ps[i], apex = i === 0 || i === ps.length - 1;
@@ -600,9 +653,9 @@
           const l = Math.hypot(nx, ny, nz) || 1;
           // (a thigh tapers to the knee and a calf swells from it: lit from above, one was dark and
           // the other light at the very line they meet at. Toward a joint both are shaded upright.)
-          const jt = /Up$/.test(kind) ? sm01((p - 0.62) / 0.38) : 1 - sm01(p / 0.34), kj = p >= 0 && p <= 1 ? 1 - jt : p < 0 && sh.knee ? sm01(-p / 0.4) : 1;
+          const jt = upper ? sm01((p - 0.62) / 0.38) : 1 - sm01(p / 0.34), kj = p >= 0 && p <= 1 ? 1 - jt : p < 0 && sh.knee ? sm01(-p / 0.4) : 1;
           // (and nobody stands on a straight knee: each is shaded half way to where the other one points)
-          { const bend = (/^leg/.test(kind) ? 0.20 : -0.22) / 2 * (1 - kj) * (/Up$/.test(kind) ? 1 : -1), y2 = ny * kj - nz * bend / a, m = Math.hypot(nx, y2, nz) || 1; N[o * 3] = nx / m; N[o * 3 + 1] = y2 / m; N[o * 3 + 2] = nz / m; }
+          { const bend = (leg ? 0.20 : -0.22) / 2 * (1 - kj) * (upper ? 1 : -1), y2 = ny * kj - nz * bend / a, m = Math.hypot(nx, y2, nz) || 1; N[o * 3] = nx / m; N[o * 3 + 1] = y2 / m; N[o * 3 + 2] = nz / m; }
         }
         const uq = k / n;
         U[o * 2] = (f + uq) / 4; U[o * 2 + 1] = vB + vA * Math.min(1, Math.max(0, 1 + q[1]));
@@ -639,7 +692,7 @@
           occ = lerpN(occ + (sh.grown ? 0 : 0.22) * gss(t - 0.06, 0.10), 0.07 * sm01(-back), gss(t - 1, 0.08));
           red = cloth ? 0 : 0.13 * gss(t - 1, 0.09) * sm01(back);
           dry = 0.40 * gss(t - 0.96, 0.05) * sm01(1.6 * back - 0.4); hair = 0.09 * sm01((t - 0.45) / 0.3) * sm01((0.88 - t) / 0.1);
-          fold = cloth ? (/horts/.test(variant) ? 0.15 : 0.26) * gss(t - 0.98, 0.17) + (sh.grown ? 0 : 0.22) * gss(t - 0.02, 0.10) + 0.03 : 0;
+          fold = cloth ? (shortLeg ? 0.15 : 0.26) * gss(t - 0.98, 0.17) + (sh.grown ? 0 : 0.22) * gss(t - 0.02, 0.10) + 0.03 : 0;
         } else {
           occ = lerpN(occ, 0.07 * sm01(-back), gss(t, 0.08));
           red = cloth ? 0 : 0.13 * gss(t, 0.09) * sm01(back) + 0.06 * sm01((t - 0.88) / 0.1);
@@ -647,7 +700,7 @@
           fold = cloth ? 0.26 * gss(t - 0.03, 0.17) + 0.60 * gss(t - 0.93, 0.13) + 0.03 : 0;
         }
         if (open && p > 1) occ = p < 1.3 ? Math.min(occ, 0.1) : p < 1.6 ? 0.35 : 0.7;
-        if (skin) { D.set(CBZ.skinRec(Math.min(0.7, occ), red - (fur ? hair : 0), sh.grown ? -dry : 0), i * 4); continue; }
+        if (skin) { CBZ.skinRec(Math.min(0.7, occ), red - (fur ? hair : 0), sh.grown ? -dry : 0, D, i * 4); continue; }
         D[i * 4] = by(Math.min(0.7, occ)); D[i * 4 + 1] = by(red); D[i * 4 + 2] = by(fold); D[i * 4 + 3] = 128;
         // (what is sewn on it: which kind of end, and how far from the edge this is, a nine-hundredth of 4 bytes a metre)
         if (p >= zone) { D[i * 4 + 1] = E.code; D[i * 4 + 3] = Math.round(255 * (0.502 - (0.97 - 9 * Math.min(0.1, Math.max(0, t1 - t) * E.L)) / 4)); if (E.flat) D[i * 4 + 2] = 0; if (p <= 1) D[i * 4] = Math.round(D[i * 4] * 0.35); }
@@ -656,6 +709,7 @@
     }
     g.computeBoundingBox(); g.computeBoundingSphere();
     g.userData.limbFace = F; g.userData.limbU = Q; g.userData.limbShape = sh;   // (the WHOLE segment's: humanLimbHalfAt)
+    evened(P); g._limbKey = key.slice(2); putAway(g);
     g.name = "limb~" + key;
     g._shared = true;
     return (LIMB_GEO[key] = g);
@@ -780,52 +834,82 @@
       [spec.w, spec.d, spec.len, spec.y0, spec.boxH].map((x) => x.toFixed(4)).join(",") + "|" + (paint ? paint.key : "-") + (cut ? "|" + cut.join(",") : "") + (side ? "|" + side : "") + (skin ? "|skin" : "");
     let g = LIMB_GEO[key];
     if (g) return g;
-    const C = limbCanon(spec.kind, shp, lod, aq, cut, side, skin);
-    const sx = spec.w / 2, sy = spec.len, sz = spec.d / 2, y0 = spec.y0;
-    const cp = C.attributes.position.array, cn = C.attributes.normal.array, nv = cp.length / 3;
-    const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3);
-    for (let i = 0; i < nv; i++) {
-      P[i * 3] = cp[i * 3] * sx; P[i * 3 + 1] = cp[i * 3 + 1] * sy + y0; P[i * 3 + 2] = cp[i * 3 + 2] * sz;
-      const nx = cn[i * 3] / sx, ny = cn[i * 3 + 1] / sy, nz = cn[i * 3 + 2] / sz;
-      const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
-      N[i * 3] = nx / l; N[i * 3 + 1] = ny / l; N[i * 3 + 2] = nz / l;
-    }
+    const C = limbCanon(spec.kind, shp, lod, aq, cut, side, skin), A = C.attributes;
+    const sx = spec.w / 2, sy = spec.len, sz = spec.d / 2, y0 = spec.y0, as = { C, sx, sy, sz, y0 };
+    /* A LIMB IS FIVE NUMBERS. The same arm on two men is one shape stretched two ways, and that is how it is drawn
+       (pedinstance's _cbzUnit), in paint as well as bare: what is painted differs in where it lies on the cloth and in
+       nothing else. So its own corners are worked out when somebody asks for them (a bullet, a ray, a coat that is cut
+       to it) and let go of again (derived, above). */
+    const U = paint ? limbPrint(spec, lod, paint, C, key) : C;
     g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(P, 3));
-    g.setAttribute("normal", new THREE.BufferAttribute(N, 3));
-    if (paint) {
-      const U = new Float32Array(nv * 2), F = C.userData.limbFace, Q = C.userData.limbU, hb = spec.boxH / 2;
-      // THE END DOMES WEAR THE CLOTH, NOT THE ROW'S EDGE: a dome past the
-      // segment's top joint (the ball over the hip, the shoulder) takes the
-      // cloth a little way down the span — v clamped to the end itself is the
-      // waistband / sleeve-head line at best and the NEIGHBOURING garment row
-      // at worst (clothes.js rowInset).
-      const vTop = 1 - 0.07, H = C.userData.limbShape, vBot = lod < 2 && H.end && H.end.end ? 0.11 : 0.02,      // (a sleeve that ends over a shirt's cuff: what is painted for one from afar is not on it)
-        leg = /^leg/.test(spec.kind), hind = {};
-      if (leg) for (let i = 0, zb = {}; i < nv; i++) if (!(P[i * 3 + 2] >= zb[F[i]])) { zb[F[i]] = P[i * 3 + 2]; hind[F[i]] = Q[i] < 0.5 ? 0.03 : 0.97; }
-      for (let i = 0; i < nv; i++) {
-        const y = P[i * 3 + 1];
-        const v = y > y0 - 1e-5 ? vTop : Math.min(vTop, Math.max(vBot, (y + hb) / spec.boxH));
-        // (and a stripe down the leg stops at the knee's own round end: over it, it crossed the kneecap of everybody who sat down)
-        const end = leg && LIMB_FACE[F[i]] === "side" && (y > y0 + (C.userData.limbShape.knee && spec.kind === "legLo" ? 0.004 : 0.2) * sz || !(lod < 2 && H.open) && y < y0 - sy - 0.2 * sz);
-        const uv = paint.fn(LIMB_FACE[F[i]], end ? hind[F[i]] : Q[i], v);
-        U[i * 2] = uv[0]; U[i * 2 + 1] = uv[1];
-      }
-      g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
-    } else {
-      g.setAttribute("uv", C.attributes.uv);     // the canonical's own: pedinstance's pool samples the same
-      g._cbzUnit = { geo: C, L: new THREE.Matrix4().makeScale(sx, sy, sz).setPosition(0, y0, 0) };
-    }
+    g.setAttribute("position", derived(A.position.count, 3, limbPlaces, as));
+    g.setAttribute("normal", derived(A.position.count, 3, limbSlopes, as));
+    g.setAttribute("uv", U.attributes.uv);     // the shared shape's own: pedinstance's pool samples the same
+    g._cbzUnit = { geo: U, L: new THREE.Matrix4().makeScale(sx, sy, sz).setPosition(0, y0, 0) };
+    g._cbzFrom = C;
     g.setIndex(C.index);
-    g.setAttribute("bodyFx", C.attributes.bodyFx);
-    g.computeBoundingBox(); g.computeBoundingSphere();
+    g.setAttribute("bodyFx", A.bodyFx);
+    limbBounds(g, C, sx, sy, sz, y0);
     // the box this segment replaced, for everything that sizes itself off one
     g.parameters = { width: spec.w, height: spec.boxH, depth: spec.d };
     g.userData.limb = { rows: C.userData.limbShape.rows, shape: C.userData.limbShape, sx, sy, sz, y0 };
     g.name = "limb~" + spec.kind + "~" + spec.variant + "~" + lod;
     g._shared = true;
-    if (lod >= 2) kin(g, spec.kind + (cut ? " cut" : "") + (skin ? " skin" : "") + (paint ? "|" + paint.key : ""));
+    if (lod >= 2) { kin(g, spec.kind + (cut ? " cut" : "") + (skin ? " skin" : "") + (paint ? "|" + paint.key : "")); letGo(g.attributes.position); letGo(g.attributes.normal); }
     return (LIMB_GEO[key] = g);
+  }
+  function limbPlaces() {
+    const k = this._cbzDelta, c = k.C.attributes.position.array, P = new Float32Array(c.length);
+    for (let i = 0; i < c.length; i += 3) { P[i] = c[i] * k.sx; P[i + 1] = c[i + 1] * k.sy + k.y0; P[i + 2] = c[i + 2] * k.sz; }
+    return P;
+  }
+  function limbSlopes() {
+    const k = this._cbzDelta, c = k.C.attributes.normal.array, N = new Float32Array(c.length);
+    for (let i = 0; i < c.length; i += 3) {
+      const x = c[i] / k.sx, y = c[i + 1] / k.sy, z = c[i + 2] / k.sz, l = Math.sqrt(x * x + y * y + z * z) || 1;
+      N[i] = x / l; N[i + 1] = y / l; N[i + 2] = z / l;
+    }
+    return N;
+  }
+  // the box and the ball of those corners, without the corners
+  function limbBounds(g, C, sx, sy, sz, y0) {
+    if (!C.boundingBox) C.computeBoundingBox();
+    const r = Math.fround, a = C.boundingBox.min, b = C.boundingBox.max, B = g.boundingBox = new THREE.Box3(new THREE.Vector3(r(a.x * sx), r(a.y * sy + y0), r(a.z * sz)), new THREE.Vector3(r(b.x * sx), r(b.y * sy + y0), r(b.z * sz)));
+    const s = g.boundingSphere = new THREE.Sphere(), m = B.getCenter(s.center), c = C.attributes.position.array; let most = 0;
+    for (let i = 0; i < c.length; i += 3) { const x = r(c[i] * sx) - m.x, y = r(c[i + 1] * sy + y0) - m.y, z = r(c[i + 2] * sz) - m.z; most = Math.max(most, x * x + y * y + z * z); }
+    s.radius = Math.sqrt(most);
+  }
+  /* THE SHAPE IN ONE PAINT: where its corners lie on the cloth (paint.fn), and the shared shape for all the rest. Only
+     three ratios of a man's size come into that, and a two-thousandth of the cloth's length is less than one of its dots. */
+  function limbPrint(spec, lod, paint, C) {
+    const q = (x, n) => Math.round(x * n) / n, k = q(spec.len / spec.boxH, 2048), h = q((spec.y0 + spec.boxH / 2) / spec.boxH, 2048), d = q(spec.d / 2 / spec.len, 256);
+    const key = "P|" + C._limbKey + "|" + spec.kind + "|" + paint.key + "|" + k + "," + h + "," + d;
+    let g = LIMB_GEO[key]; if (g) { g._cbzWornAt = clockMs(); return g; }
+    g = new THREE.BufferGeometry(); for (const n in C.attributes) if (n !== "uv") g.setAttribute(n, C.attributes[n]);
+    g.setAttribute("uv", derived(C.attributes.position.count, 2, limbOnCloth, { C, k, h, d, kind: spec.kind, lod, fn: paint.fn })); g.setIndex(C.index);
+    g.boundingBox = C.boundingBox || (C.computeBoundingBox(), C.boundingBox).clone(); g.boundingSphere = C.boundingSphere || (C.computeBoundingSphere(), C.boundingSphere).clone();
+    g.name = "limb~" + spec.kind + "~print"; g._shared = true; g._cbzFrom = C;
+    return (LIMB_GEO[key] = g);
+  }
+  function limbOnCloth() {
+    const { C, k, h, d, kind, lod, fn } = this._cbzDelta, P = C.attributes.position.array, F = C.userData.limbFace, Q = C.userData.limbU, H = C.userData.limbShape, nv = P.length / 3, U = new Float32Array(nv * 2);
+    // THE END DOMES WEAR THE CLOTH, NOT THE ROW'S EDGE: a dome past the
+    // segment's top joint (the ball over the hip, the shoulder) takes the
+    // cloth a little way down the span — v clamped to the end itself is the
+    // waistband / sleeve-head line at best and the NEIGHBOURING garment row
+    // at worst (clothes.js rowInset).
+    const vTop = 1 - 0.07, vBot = lod < 2 && H.end && H.end.end ? 0.11 : 0.02,      // (a sleeve that ends over a shirt's cuff: what is painted for one from afar is not on it)
+      leg = /^leg/.test(kind), hind = {};
+    if (leg) for (let i = 0, zb = {}; i < nv; i++) if (!(P[i * 3 + 2] >= zb[F[i]])) { zb[F[i]] = P[i * 3 + 2]; hind[F[i]] = Q[i] < 0.5 ? 0.03 : 0.97; }
+    for (let i = 0; i < nv; i++) {
+      const y = P[i * 3 + 1];      // (in its own lengths, down from the joint)
+      const v = y > -1e-5 ? vTop : Math.min(vTop, Math.max(vBot, y * k + h));
+      // (and a stripe down the leg stops at the knee's own round end: over it, it crossed the kneecap of everybody who sat down)
+      const end = leg && LIMB_FACE[F[i]] === "side" && (y > (H.knee && kind === "legLo" ? 0.004 : 0.2) * d || !(lod < 2 && H.open) && y < -1 - 0.2 * d);
+      const uv = fn(LIMB_FACE[F[i]], end ? hind[F[i]] : Q[i], v);
+      U[i * 2] = uv[0]; U[i * 2 + 1] = uv[1];
+    }
+    return U;
   }
   // Real half-extents of a limb geometry at mesh-local height y: {hx, hz, cz}
   // (null for anything that is not a limb loft — callers keep their box maths).
@@ -1852,7 +1936,7 @@
   function shared(key, build) {
     let g = SHAPE[key];
     if (!g && ASK && HEAVY.test(key)) wantFirst(function () { shared(key, build); });
-    if (!g) { g = build(); g._shared = true; SHAPE[key] = g; }
+    if (!g) { g = build(); g._shared = true; SHAPE[key] = putAway(g); }
     g._cbzWornAt = performance.now();      // (asked for is as good as worn: what was cut for somebody lay unworn till all the rest of him was there, and was forgotten first: geoForget)
     return g;
   }
@@ -2430,19 +2514,19 @@
   const JAW_A0 = -1.34, JAW_A1 = 0.62, JAW_N = 44, JAW_CUTS = Object.create(null); let _jawTri = null;
   function jawCut(form, phi) {
     const key = form + phi; if (JAW_CUTS[key]) return JAW_CUTS[key];
-    const T = _jawTri || (_jawTri = new Uint16Array(FC.bytes(FD.tri[0]).buffer)), P = FC.FORM[form], U = FD.unit[form], n = JAW_CUTS[form] || (JAW_CUTS[form] = FC.normals(P, T, FC.N)), s = Math.sin(phi), c = Math.cos(phi), on = [0, 1, 2].map(() => [0, 0, 0, 0, 0]), E = [], out = [];
+    const T = _jawTri || (_jawTri = new Uint16Array(FC.bytes(FD.tri[0]).buffer)), P = FC.FORM[form], U = FD.unit[form], n = JAW_CUTS[form] || (JAW_CUTS[form] = FC.normals(P, T, FC.N)), s = Math.sin(phi), c = Math.cos(phi), on = [0, 1, 2].map(() => [0, 0, 0, 0, 0]), E = [], out = [], d = [0, 0, 0];
     const X = (v) => P[v * 3] / U[0], Z = (v) => P[v * 3 + 2] / U[2] - JAW_C[2], off = (v) => X(v) * c - Z(v) * s;
     for (let t = 0; t < T.length; t += 3) {
-      if (P[T[t] * 3 + 1] > 160) continue; const d = [off(T[t]), off(T[t + 1]), off(T[t + 2])]; if ((d[0] < 0) === (d[1] < 0) && (d[1] < 0) === (d[2] < 0)) continue; if (FC.KIND[T[t]] === 1 || FC.KIND[T[t]] === 3) continue; let k = 0;
-      for (let e = 0; e < 3; e++) { const i = e, j = (e + 1) % 3; if ((d[i] < 0) === (d[j] < 0)) continue; const f = d[i] / (d[i] - d[j]), a = T[t + i], b = T[t + j], q = on[k++], N3 = (o) => { const la = Math.hypot(n[a * 3], n[a * 3 + 1], n[a * 3 + 2]) || 1, lb = Math.hypot(n[b * 3], n[b * 3 + 1], n[b * 3 + 2]) || 1; return lerpN(n[a * 3 + o] / la, n[b * 3 + o] / lb, f); };
-        q[0] = lerpN(X(a), X(b), f) * s + lerpN(Z(a), Z(b), f) * c; q[1] = lerpN(P[a * 3 + 1], P[b * 3 + 1], f) / U[1] - JAW_C[1]; q[2] = N3(0); q[3] = N3(1); q[4] = N3(2); }
-      if (k === 2 && on[0][0] > 0.01 && on[1][0] > 0.01) E.push([on[0].slice(), on[1].slice()]);
+      if (P[T[t] * 3 + 1] > 160) continue; d[0] = off(T[t]); d[1] = off(T[t + 1]); d[2] = off(T[t + 2]); if ((d[0] < 0) === (d[1] < 0) && (d[1] < 0) === (d[2] < 0)) continue; if (FC.KIND[T[t]] === 1 || FC.KIND[T[t]] === 3) continue; let k = 0;
+      for (let e = 0; e < 3; e++) { const i = e, j = (e + 1) % 3; if ((d[i] < 0) === (d[j] < 0)) continue; const f = d[i] / (d[i] - d[j]), a = T[t + i], b = T[t + j], q = on[k++], la = Math.hypot(n[a * 3], n[a * 3 + 1], n[a * 3 + 2]) || 1, lb = Math.hypot(n[b * 3], n[b * 3 + 1], n[b * 3 + 2]) || 1;
+        q[0] = lerpN(X(a), X(b), f) * s + lerpN(Z(a), Z(b), f) * c; q[1] = lerpN(P[a * 3 + 1], P[b * 3 + 1], f) / U[1] - JAW_C[1]; for (let o = 0; o < 3; o++) q[2 + o] = lerpN(n[a * 3 + o] / la, n[b * 3 + o] / lb, f); }
+      if (k === 2 && on[0][0] > 0.01 && on[1][0] > 0.01) for (let e = 0; e < 2; e++) for (let o = 0; o < 5; o++) E.push(on[e][o]);      // (ten numbers a piece of the line)
     }
     for (let k = 0; k < JAW_N; k++) {
-      const th = lerpN(JAW_A0, JAW_A1, k / (JAW_N - 1)), ct = Math.cos(th), st = Math.sin(th); let far = 0, hit = null;
-      for (const [a, b] of E) { const da = a[0] * st - a[1] * ct, db = b[0] * st - b[1] * ct; if ((da < 0) === (db < 0)) continue; const f = da / (da - db), r = lerpN(a[0], b[0], f) * ct + lerpN(a[1], b[1], f) * st; if (r > far) { far = r; hit = [f, a, b]; } }
-      if (!hit) { out.push(out[k - 1] || null); continue; } const [f, a, b] = hit, r = far * ct;
-      out.push({ th, u: JAW_C[1] + far * st, p: [r * s * HM[0], (JAW_C[1] + far * st) * HM[1], (JAW_C[2] + r * c) * HM[2]], n: v3unit([lerpN(a[2], b[2], f), lerpN(a[3], b[3], f), lerpN(a[4], b[4], f)]) });
+      const th = lerpN(JAW_A0, JAW_A1, k / (JAW_N - 1)), ct = Math.cos(th), st = Math.sin(th); let far = 0, hit = -1, f = 0;
+      for (let e = 0; e < E.length; e += 10) { const da = E[e] * st - E[e + 1] * ct, db = E[e + 5] * st - E[e + 6] * ct; if ((da < 0) === (db < 0)) continue; const g = da / (da - db), r = lerpN(E[e], E[e + 5], g) * ct + lerpN(E[e + 1], E[e + 6], g) * st; if (r > far) { far = r; hit = e; f = g; } }
+      if (hit < 0) { out.push(out[k - 1] || null); continue; } const r = far * ct;
+      out.push({ th, u: JAW_C[1] + far * st, p: [r * s * HM[0], (JAW_C[1] + far * st) * HM[1], (JAW_C[2] + r * c) * HM[2]], n: hairUnit(lerpN(E[hit + 2], E[hit + 7], f), lerpN(E[hit + 3], E[hit + 8], f), lerpN(E[hit + 4], E[hit + 9], f)) });
     }
     return (JAW_CUTS[key] = out);
   }
@@ -2450,13 +2534,13 @@
     const W = S.phi || 1.72, half = BEARD_PHI.filter((p) => p < W - 0.03).concat([W]), PH = half.slice(1).reverse().map((p) => -p).concat(half);
     const col = (phi) => {
       const ap = Math.abs(phi), top = hairKeys(S.top, ap) + (ap > 0.4 && !S.phi ? 0.005 * vnoise(phi * 7, seed) : 0), low = hairKeys(S.low, ap), Q = jawCut(F.id, ap || 1e-4), P = [], N = [], L = [0], sg = phi < 0 ? -1 : 1;
-      const add = (a, b, f) => { const p = b ? v3mix(a.p, b.p, f) : a.p.slice(), n = b ? v3unit(v3mix(a.n, b.n, f)) : a.n.slice(); if (!ap) { p[0] = 0; n[0] = 0; } p[0] *= sg; n[0] *= sg; P.push(p); N.push(n); if (P.length > 1) L.push(L[L.length - 1] + v3len(p, P[P.length - 2])); };
+      const add = (a, b, f) => { const p = b ? v3mix(a.p, b.p, f) : a.p.slice(), n = b ? unitMix([0, 0, 0], a.n, b.n, f) : a.n.slice(); if (!ap) { p[0] = 0; n[0] = 0; } p[0] *= sg; n[0] *= sg; P.push(p); N.push(n); if (P.length > 1) L.push(L[L.length - 1] + v3len(p, P[P.length - 2])); };
       for (let k = 0; k < JAW_N; k++) { const a = Q[k], was = Q[k - 1]; if (!a || a.th < low) continue; if (!P.length && was) add(was, a, cl01((low - was.th) / (a.th - was.th || 1))); if (a.u > top) { if (was && P.length) add(was, a, cl01((top - was.u) / (a.u - was.u || 1))); break; } add(a); }
       if (P.length < 2) { P.push(P[0] ? P[0].slice() : [0, 0, 0]); N.push(N[0] ? N[0].slice() : [0, 0, 1]); L.push(1e-6); }
       return { P, N, L, tot: L[L.length - 1] || 1e-6 };
     }, cols = PH.map(col);
     const on = (c, s) => { const w = cl01(s) * c.tot, m = c.P.length - 1; let k = 1; while (k < m && c.L[k] < w) k++; const j = k - 1, f = cl01((w - c.L[j]) / (c.L[k] - c.L[j] || 1e-6)); return [v3mix(c.P[j], c.P[k], f), v3mix(c.N[j], c.N[k], f)]; };
-    return { PH, W, cols, on, half: (i) => col((PH[i] + PH[i + 1]) / 2), at: (phi, s) => { let i = 0; while (i < PH.length - 2 && PH[i + 1] < phi) i++; const f = cl01((phi - PH[i]) / (PH[i + 1] - PH[i])), a = on(cols[i], s), b = on(cols[i + 1], s); return [v3mix(a[0], b[0], f), v3unit(v3mix(a[1], b[1], f)), lerpN(cols[i].tot, cols[i + 1].tot, f)]; } };
+    return { PH, W, cols, on, half: (i) => col((PH[i] + PH[i + 1]) / 2), at: (phi, s) => { let i = 0; while (i < PH.length - 2 && PH[i + 1] < phi) i++; const f = cl01((phi - PH[i]) / (PH[i + 1] - PH[i])), a = on(cols[i], s), b = on(cols[i + 1], s); return [v3mix(a[0], b[0], f), unitMix([0, 0, 0], a[1], b[1], f), lerpN(cols[i].tot, cols[i + 1].tot, f)]; } };
   }
   /* how much of it grows at (phi, s), p the place: hard against the lip, out into the cheek hair by hair, up into the
      sideburn over three centimetres; thin on both sides of the tuft under the lip */
@@ -2467,7 +2551,7 @@
   }
   function beardGrowth(Y, K, S, far, coil) {
     // (far it ends where it is half grown, and is closed as far as that)
-    const rows = far ? [0.09, 0.29, 0.49, 0.71, 0.95] : BEARD_ROWS, R = rows.length, base = Y.P.length / 3, C = far ? K.cols.map((c, i) => i).filter((i) => Math.abs(K.PH[i]) < (S.phi ? K.W - 0.05 : 1.44) && !(i & 1)) : K.cols.map((c, i) => i); let u = 0, way = 1;
+    const rows = far ? [0.09, 0.29, 0.49, 0.71, 0.95] : BEARD_ROWS, R = rows.length, base = Y.n, C = far ? K.cols.map((c, i) => i).filter((i) => Math.abs(K.PH[i]) < (S.phi ? K.W - 0.05 : 1.44) && !(i & 1)) : K.cols.map((c, i) => i); let u = 0, way = 1;
     // (between two corners the jaw is rounder than the net: they are lifted by what that takes)
     const G = C.map((at) => rows.map((s) => K.on(K.cols[at], s))), up = new Float32Array(C.length * R), sag = (m, a, b, i, k) => { const h = v3dot(v3add(m, v3mix(a[0], b[0], 0.5), -1), a[1]); if (h > up[i]) up[i] = h; if (h > up[k]) up[k] = h; };
     for (let i = 0; i < C.length; i++) for (let j = 0; j + 1 < R; j++) sag(K.on(K.cols[C[i]], (rows[j] + rows[j + 1]) / 2)[0], G[i][j], G[i][j + 1], i * R + j, i * R + j + 1);
@@ -2502,7 +2586,7 @@
     const skin = (x, y) => { const z = faceZ(fk, x, y); return [z, _fz.n.slice()]; };
     // along the strip (a, 0 the middle .. 1 its end) and across it (v, 1 under the nose .. -1 at the lip), h thick over the skin
     const spot = (sg, a, v, h) => { const c = at(a), c0 = at(Math.max(0, a - 0.02)), c1 = at(Math.min(1, a + 0.02)), tx = c1[0] - c0[0], ty = c1[1] - c0[1], tl = Math.hypot(tx, ty) || 1, x = Math.max(0, c[0] - ty / tl * c[2] * v), y = c[1] + tx / tl * c[2] * v, [z, n] = skin(sg * x, y); return [[(sg * x + n[0] * h) * HM[0], (y + n[1] * h * 0.4) * HM[1], (z + n[2] * h) * HM[2]], hairUnit(n[0] / HM[0], n[1] / HM[1], n[2] / HM[2])]; };
-    const NT = far ? 5 : 8, NV = far ? 2 : 4, R = NV + 1, base = Y.P.length / 3, G = []; for (let i = -NT; i <= NT; i++) for (let j = 0; j < R; j++) { const v = 1 - 2 * j / NV, a = Math.abs(i) / NT; G.push(spot(i < 0 ? -1 : 1, Math.min(1, a + 0.06 * (1 - v) * sm01(a / 0.25) * (1 - a)) * (far ? 0.92 : 1), v * (far ? 0.8 : 1), 0.0022 + M.th * 0.42 * Math.sin(Math.PI * cl01(0.12 + 0.76 * j / NV)) * (1 - 0.72 * sm01((a - 0.42) / 0.40)))); }
+    const NT = far ? 5 : 8, NV = far ? 2 : 4, R = NV + 1, base = Y.n, G = []; for (let i = -NT; i <= NT; i++) for (let j = 0; j < R; j++) { const v = 1 - 2 * j / NV, a = Math.abs(i) / NT; G.push(spot(i < 0 ? -1 : 1, Math.min(1, a + 0.06 * (1 - v) * sm01(a / 0.25) * (1 - a)) * (far ? 0.92 : 1), v * (far ? 0.8 : 1), 0.0022 + M.th * 0.42 * Math.sin(Math.PI * cl01(0.12 + 0.76 * j / NV)) * (1 - 0.72 * sm01((a - 0.42) / 0.40)))); }
     for (let i = 0; i <= 2 * NT; i++) for (let j = 0; j < R; j++) { const k = i * R + j, a = Math.abs(i - NT) / NT, e = far ? (M.n ? 0 : 0.4) : Math.max([0.94, 0.22, 0, 0.12, 0.80][j], sm01((a - 0.72) / 0.28), 0.30 * (1 - sm01(a / 0.10))), t = v3add(G[i * R + Math.min(NV, j + 1)][0], G[i * R + Math.max(0, j - 1)][0], -1), o = G[(i < NT ? Math.max(0, i - 1) : Math.min(2 * NT, i + 1)) * R + j][0]; Y.put(G[k][0], G[k][1], coil ? 0.5 + (i - NT) * 0.044 : i * 0.10 - 0.3, j * (coil ? 0.062 : 0.035), M.n ? 0.3 : 0, 1 - (1 - thin) * (1 - e), v3add(t, v3add(o, G[k][0], -1), 0.5), coil ? COIL : CROPPED); }
     hairMesh(Y, base, 2 * NT + 1, R, far ? null : [2, 2]); if (far) return;
     for (let i = 0; i < 2 * M.n; i++) {
@@ -2727,12 +2811,11 @@
     let last = 0;
     for (let k = walkFrom(WALK_HAIR, ox, oy, oz, dx, dy, dz); k >= 0; k--) { const t = WALK_HAIR[k]; if (hairIn(ox + dx * t, oy + dy * t, oz + dz * t, ears)) { last = t; break; } }
     let lo = last, hi = last + 0.01;
-    const at = function (t) { const x = ox + dx * t, y = oy + dy * t, z = oz + dz * t, s = skullG(_hairHead, x, y, z, 0); return z < 0 && y < 0.24 && y > -0.05 ? Math.min(s, hairNeck(x, z)) : s; };
     if (!ears || !(hairEar(ox + dx * lo, oy + dy * lo, oz + dz * lo) || hairEar(ox + dx * hi, oy + dy * hi, oz + dz * hi))) {
       // (the skin itself is straight over a centimetre: two lines through it, where twelve halvings stood)
-      const a = at(lo), b = at(hi);
+      const a = hairSkinG(ox + dx * lo, oy + dy * lo, oz + dz * lo), b = hairSkinG(ox + dx * hi, oy + dy * hi, oz + dz * hi);
       if (a < 0 && b > 0) {
-        const m = lo + 0.01 * a / (a - b), c = at(m);
+        const m = lo + 0.01 * a / (a - b), c = hairSkinG(ox + dx * m, oy + dy * m, oz + dz * m);
         return c < 0 ? m + (hi - m) * c / (c - b) : lo + (m - lo) * a / (a - c);
       }
     }
@@ -2743,9 +2826,11 @@
     return (lo + hi) / 2;
   }
   const hairR = (d, ears) => hairReach(0, HAIR_CY, 0, d[0], d[1], d[2], ears);
+  function hairSkinG(x, y, z) { const s = skullG(_hairHead, x, y, z, 0); return z < 0 && y < 0.24 && y > -0.05 ? Math.min(s, hairNeck(x, z)) : s; }
   const hairRho = (a, y) => hairReach(0, y, 0, Math.sin(a), 0, Math.cos(a), true);
   function hairUnit(x, y, z) { const l = Math.sqrt(x * x + y * y + z * z) || 1e-9; return [x / l, y / l, z / l]; }
-  function hairDir(a, e) { const c = Math.cos(e); return [Math.sin(a) * c, Math.sin(e), Math.cos(a) * c]; }
+  // (o: three numbers to write into, for whoever is done with them before he asks again)
+  function hairDir(a, e, o) { const c = Math.cos(e), r = o || [0, 0, 0]; r[0] = Math.sin(a) * c; r[1] = Math.sin(e); r[2] = Math.cos(a) * c; return r; }
   function hairSlerp(d0, d1, v) {
     const dot = Math.max(-1, Math.min(1, d0[0] * d1[0] + d0[1] * d1[1] + d0[2] * d1[2]));
     const om = Math.acos(dot);
@@ -2793,7 +2878,7 @@
     // (halved until it is near and then drawn a line through: twenty halvings of a whole head, each with a walk to the
     // skin of its own, for every column of a haircut, were half of what a new head of hair took)
     let lo = -1.35, hi = 1.45, fl = 0, fh = 0;
-    const off = function (e) { const d = hairDir(a, e); return HAIR_CY + d[1] * hairR(d, false) - yh; };
+    const off = function (e) { const d = hairDir(a, e, _hwD); return HAIR_CY + d[1] * hairR(d, false) - yh; };
     for (let i = 0; i < 6; i++) { const e = (lo + hi) / 2, v = off(e); if (v < 0) { lo = e; fl = v; } else { hi = e; fh = v; } }
     if (!fl) fl = off(lo); if (!fh) fh = off(hi);
     for (let i = 0; i < 3 && fl < 0 && fh > 0; i++) { const e = lo + (hi - lo) * fl / (fl - fh), v = off(e); if (v < 0) { lo = e; fl = v; fh *= 0.5; } else { hi = e; fh = v; fl *= 0.5; } if (Math.abs(v) < 2e-5) return hairDir(a, e); }
@@ -2816,33 +2901,42 @@
   const v3add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], v3x = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], v3dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], v3unit = (a) => hairUnit(a[0], a[1], a[2]), v3mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], v3len = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   // (NAP: hair that coils, cut close; its coils are half as wide)
   const STRAND = 1, CROPPED = 0.66, COIL = 0.33, NAP = 0.16;
+  /* (ITS LISTS ARE USED AGAIN. Six lists grown number by number were three megabytes a haircut, all of it thrown away with
+     the last. _yarn: those of the one before, if nobody has swept them up yet; two cut at once have one each) */
+  let _yarn = null;
+  const longer = (a, n) => { if (n <= a.length) return a; const b = new a.constructor(Math.max(n, a.length * 2)); b.set(a); return b; };
   function hairYarn() {
-    const P = [], N = [], U = [], F = [], I = [], M = [], nets = [], by = (v) => v < 0 ? 0 : v > 1 ? 255 : Math.round(v * 255);
+    const old = _yarn && _yarn.deref(); _yarn = null;
+    const L = old || { P: new Float64Array(12288), N: new Float32Array(12288), U: new Float32Array(8192), F: new Uint8Array(16384), I: new Uint16Array(24576), M: new Uint16Array(8192) }, nets = [], by = (v) => v < 0 ? 0 : v > 1 ? 255 : Math.round(v * 255);
     return {
-      P, N, I, M, nets, locks: 0, tail: 0,      // (tail: the first corner that hangs from a tie; what comes before it grows out of the scalp)
+      L, n: 0, ni: 0, nm: 0, nets, locks: 0, tail: 0,      // (n corners, ni and nm numbers in the two lists of triangles)
+      // (tail: the first corner that hangs from a tie; what comes before it grows out of the scalp)
       // a corner: place and normal in metres, its place on the hair map, how deep in the hair, how thin it grows, the way it is combed, what grows
       put: function (p, n, u, v, deep, thin, t, kind) {
         let x = n[0] * HM[0], y = n[1] * HM[1], z = n[2] * HM[2], l = Math.sqrt(x * x + y * y + z * z) || 1; x /= l; y /= l; z /= l;
         let tx = t[0] / HM[0], ty = t[1] / HM[1], tz = t[2] / HM[2]; const k = tx * x + ty * y + tz * z, a = 1 / Math.max(1 + y, 0.02), b = -x * z * a; tx -= x * k; ty -= y * k; tz -= z * k;
         let q0 = tx * (1 - x * x * a) - ty * x + tz * b, q1 = tx * b - ty * z + tz * (1 - z * z * a); l = (Math.sqrt(q0 * q0 + q1 * q1) || 1) / kind; q0 /= l; q1 /= l;
-        P.push(p[0] / HM[0], p[1] / HM[1], p[2] / HM[2]); N.push(x, y, z); U.push(u, v); F.push(by(deep), by(thin), Math.max(0, Math.min(255, Math.round(127.5 + 127.5 * q0))), 128 + Math.round(63 * q1));
-        return P.length / 3 - 1;
+        const i = this.n++, i2 = i * 2, i3 = i * 3, i4 = i * 4; if (i4 + 4 > L.F.length || i3 + 3 > L.P.length) { L.P = longer(L.P, i3 + 3); L.N = longer(L.N, i3 + 3); L.U = longer(L.U, i2 + 2); L.F = longer(L.F, i4 + 4); }
+        const P = L.P, N = L.N, F = L.F; P[i3] = p[0] / HM[0]; P[i3 + 1] = p[1] / HM[1]; P[i3 + 2] = p[2] / HM[2]; N[i3] = x; N[i3 + 1] = y; N[i3 + 2] = z; L.U[i2] = u; L.U[i2 + 1] = v;
+        F[i4] = by(deep); F[i4 + 1] = by(thin); F[i4 + 2] = Math.max(0, Math.min(255, Math.round(127.5 + 127.5 * q0))); F[i4 + 3] = 128 + Math.round(63 * q1); return i;
       },
-      quad: function (a, b, c, d) { I.push(a, b, c, b, d, c); },
+      quad: function (a, b, c, d) { const k = this.ni, I = L.I = longer(L.I, k + 6); I[k] = a; I[k + 1] = b; I[k + 2] = c; I[k + 3] = b; I[k + 4] = d; I[k + 5] = c; this.ni = k + 6; },
       // (and of the middle tier, which draws the same corners by a shorter list: hairMid)
-      quadM: function (a, b, c, d) { M.push(a, b, c, b, d, c); },
+      quadM: function (a, b, c, d) { const k = this.nm, M = L.M = longer(L.M, k + 6); M[k] = a; M[k + 1] = b; M[k + 2] = c; M[k + 3] = b; M[k + 4] = d; M[k + 5] = c; this.nm = k + 6; },
       geo: function () {
-        const g = new THREE.BufferGeometry();
-        g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(N), 3)); g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(U), 2));
-        g.setAttribute("bodyFx", new THREE.BufferAttribute(new Uint8Array(F), 4, true)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(I), 1)); if (M.length) { g._midIx = new THREE.BufferAttribute(new Uint16Array(M), 1); g._nets = nets; } g._tail = this.tail; return g;
+        const g = new THREE.BufferGeometry(), n = this.n;
+        g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(L.P.subarray(0, n * 3)), 3)); g.setAttribute("normal", new THREE.BufferAttribute(L.N.slice(0, n * 3), 3)); g.setAttribute("uv", new THREE.BufferAttribute(evened(L.U.slice(0, n * 2)), 2));
+        g.setAttribute("bodyFx", new THREE.BufferAttribute(L.F.slice(0, n * 4), 4, true)); g.setIndex(new THREE.BufferAttribute(L.I.slice(0, this.ni), 1)); if (this.nm) { g._midIx = new THREE.BufferAttribute(L.M.slice(0, this.nm), 1); g._nets = nets; } g._tail = this.tail;
+        _yarn = typeof WeakRef === "function" ? new WeakRef(L) : null; return g;      // (and nothing more is put on this one)
       },
     };
   }
   // the nape as it is drawn: the head's solid is a finger's breadth thicker there. How far out of the middle of the skull, 0 for a miss
   function napeAt(F) {
     const id = F.id === "kid" ? "t" : F.id, P = FC.FORM[id], U = FD.unit[id], T = _jawTri || (_jawTri = new Uint16Array(FC.bytes(FD.tri[0]).buffer)), X = [], at = (v) => [P[v * 3] / U[0], P[v * 3 + 1] / U[1] - HAIR_CY, P[v * 3 + 2] / U[2]];
-    for (let t = 0; t < T.length; t += 3) { const y = P[T[t] * 3 + 1] / U[1], k = FC.KIND[T[t]]; if (y > 0.26 || P[T[t] * 3 + 2] > 0 || k === 1 || k === 3) continue; const a = at(T[t]), b = v3add(at(T[t + 1]), a, -1), c = v3add(at(T[t + 2]), a, -1); X.push([a, b, c]); }
-    return (d) => { let far = 0; for (const [a, b, c] of X) { const p = v3x(d, c), det = v3dot(b, p); if (Math.abs(det) < 1e-9) continue; const u = -v3dot(a, p) / det; if (u < 0 || u > 1) continue; const q = v3x(b, a), v = v3dot(d, q) / det; if (v < 0 || u + v > 1) continue; far = Math.max(far, v3dot(c, q) / det); } return far; };
+    for (let t = 0; t < T.length; t += 3) { const y = P[T[t] * 3 + 1] / U[1], k = FC.KIND[T[t]]; if (y > 0.26 || P[T[t] * 3 + 2] > 0 || k === 1 || k === 3) continue; const a = at(T[t]), b = v3add(at(T[t + 1]), a, -1), c = v3add(at(T[t + 2]), a, -1); const q = v3x(b, a); X.push(...a, ...b, ...c, ...q, v3dot(c, q)); }
+    const W = new Float64Array(X), d3 = (k, x, y, z) => W[k] * x + W[k + 1] * y + W[k + 2] * z;
+    return (d) => { const x = d[0], y = d[1], z = d[2]; let far = 0; for (let k = 0; k < W.length; k += 13) { const c0 = W[k + 6], c1 = W[k + 7], c2 = W[k + 8], p0 = y * c2 - z * c1, p1 = z * c0 - x * c2, p2 = x * c1 - y * c0, det = d3(k + 3, p0, p1, p2); if (Math.abs(det) < 1e-9) continue; const u = -d3(k, p0, p1, p2) / det; if (u < 0 || u > 1) continue; const v = d3(k + 9, x, y, z) / det; if (v < 0 || u + v > 1) continue; far = Math.max(far, W[k + 12] / det); } return far; };
   }
   // how far the bare skin is from the middle of the skull, by direction: felt out once a head, then read (to a fifth of a millimetre)
   const SKIN_NA = 33, SKIN_NE = 34, SKIN_E0 = -1.22, HAIR_SKIN = new Map(); let _hairSkin = null;
@@ -2851,7 +2945,7 @@
     if (!t) {
       HAIR_SKIN.set(_hairHead, t = new Float32Array(SKIN_NA * SKIN_NE)); const nape = napeAt(_hairHead);
       for (let i = 0; i < SKIN_NA; i++) for (let k = 0; k < SKIN_NE; k++) {
-        const az = i / (SKIN_NA - 1) * Math.PI, el = SKIN_E0 + (Math.PI / 2 - SKIN_E0) * k / (SKIN_NE - 1), d = hairDir(az, el); let r = k === SKIN_NE - 1 && i ? t[k] : hairR(d, false);
+        const az = i / (SKIN_NA - 1) * Math.PI, el = SKIN_E0 + (Math.PI / 2 - SKIN_E0) * k / (SKIN_NE - 1), d = hairDir(az, el, _hwD); let r = k === SKIN_NE - 1 && i ? t[k] : hairR(d, false);
         if (az > 1.85 && el < -0.36) { const n = nape(d); if (n > 0) r = Math.min(r, n + (_hairHead === HEAD_KID ? 0.004 : 0)); }
         t[i * SKIN_NE + k] = r;
       }
@@ -2865,11 +2959,17 @@
   }
   // the way out of the head along d, and the place `off` metres over the skin there
   const hairOut = (d) => hairUnit(d[0] / HM[0], d[1] / HM[1], d[2] / HM[2]);
-  function hairOver(d, off) { const r = skinR(d), x = d[0] / HM[0], y = d[1] / HM[1], z = d[2] / HM[2], l = Math.sqrt(x * x + y * y + z * z) || 1e-9; return [d[0] * r * HM[0] + x / l * off, HC[1] + d[1] * r * HM[1] + y / l * off, d[2] * r * HM[2] + z / l * off]; }
+  function hairOver(d, off, o) { const r = skinR(d), x = d[0] / HM[0], y = d[1] / HM[1], z = d[2] / HM[2], l = Math.sqrt(x * x + y * y + z * z) || 1e-9, q = o || [0, 0, 0]; q[0] = d[0] * r * HM[0] + x / l * off; q[1] = HC[1] + d[1] * r * HM[1] + y / l * off; q[2] = d[2] * r * HM[2] + z / l * off; return q; }
   // v3unit(v3mix(a, b, t)) and v3unit(v3add(a, b, k)) into o: hair asks for them by the hundred thousand while the first people are made
   function unitMix(o, a, b, t) { const x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, z = a[2] + (b[2] - a[2]) * t, l = Math.sqrt(x * x + y * y + z * z) || 1e-9; o[0] = x / l; o[1] = y / l; o[2] = z / l; return o; }
   function unitAdd(o, a, b, k) { const x = a[0] + b[0] * k, y = a[1] + b[1] * k, z = a[2] + b[2] * k, l = Math.sqrt(x * x + y * y + z * z) || 1e-9; o[0] = x / l; o[1] = y / l; o[2] = z / l; return o; }
   function setMix(o, a, b, t) { o[0] = a[0] + (b[0] - a[0]) * t; o[1] = a[1] + (b[1] - a[1]) * t; o[2] = a[2] + (b[2] - a[2]) * t; return o; }
+  function setAdd(o, a, b, k) { o[0] = a[0] + b[0] * k; o[1] = a[1] + b[1] * k; o[2] = a[2] + b[2] * k; return o; }
+  function setX(o, a, b) { const x = a[1] * b[2] - a[2] * b[1], y = a[2] * b[0] - a[0] * b[2], z = a[0] * b[1] - a[1] * b[0]; o[0] = x; o[1] = y; o[2] = z; return o; }
+  function setThree(o, x, y, z) { o[0] = x; o[1] = y; o[2] = z; return o; }
+  // out of the whole head of hair, bent toward the surface n makes there (kept: a new one)
+  function bentTo(out, n, l, k) { let x = n[0] / l, y = n[1] / l, z = n[2] / l; if (x * out[0] + y * out[1] + z * out[2] < 0) { x = -x; y = -y; z = -z; } return unitMix([0, 0, 0], out, setThree(n, x, y, z), k); }
+  const _hwD = [0, 0, 0], _hwA = [0, 0, 0], _hwB = [0, 0, 0], _hwC = [0, 0, 0], _hwN = [0, 0, 0], _hwT = [0, 0, 0];
   const _hv0 = [0, 0, 0], _hv1 = [0, 0, 0], _hvT = [0, 0, 0], _hvM = [0, 0, 0], _hvS = [0, 0, 0], _hvP = [0, 0, 0], _hvN = [0, 0, 0];
   // cropped hair and coils lie on one sheet drawn round the crown, 30 cm to the unit
   function hairSheet(d, k) { const c = Math.max(-1, Math.min(1, d[1] * 0.94 - d[2] * 0.34)), a = Math.acos(c) * 0.096 / 0.30 * (k || 1), x = d[0], z = d[2] * 0.94 + d[1] * 0.34, l = Math.hypot(x, z) || 1; return [0.5 + x / l * a, 0.5 + z / l * a]; }
@@ -2908,7 +3008,7 @@
       if (Math.abs(a - aP) < span && A.every((b) => Math.abs(b - a) > 0.05)) A.push(a);
     }
     A.sort((x, y) => x - y);
-    const cols = A.length - 1, D = [], AZ = [], len = [];
+    const cols = A.length - 1, D = [], AZ = [], len = [], skin = [];      // (skin: where each corner of the net is on the bare head)
     for (let j = 0; j <= cols; j++) {
       const a = A[j], aw = Math.atan2(Math.sin(a), Math.cos(a)), side = a < aP ? -1 : 1, q = o.root(Math.abs(a - aP) / Math.PI, side), d0 = hairUnit(q[0], q[1] - HAIR_CY, q[2]), d1 = hairlineDir(aw, line(Math.abs(aw), aw));
       AZ.push(aw);
@@ -2918,7 +3018,7 @@
       const path = o.path && o.path(d1, d0); if (path) dm = null;
       if (dm) { const l0 = Math.acos(Math.max(-1, Math.min(1, v3dot(d0, dm)))), l1 = Math.acos(Math.max(-1, Math.min(1, v3dot(dm, d1)))); vm = l0 / (l0 + l1 || 1); }
       let L = 0, was = null;
-      for (let i = 0; i < R; i++) { const v = rows[i], d = path ? path(v) : !dm ? hairSlerp(d0, d1, v) : v < vm ? hairSlerp(d0, dm, v / vm) : hairSlerp(dm, d1, (v - vm) / (1 - vm)); D.push(d); const p = hairOver(d, 0); if (was) L += v3len(p, was); was = p; }
+      for (let i = 0; i < R; i++) { const v = rows[i], d = path ? path(v) : !dm ? hairSlerp(d0, d1, v) : v < vm ? hairSlerp(d0, dm, v / vm) : hairSlerp(dm, d1, (v - vm) / (1 - vm)); D.push(d); const p = hairOver(d, 0); skin.push(p); if (was) L += v3len(p, was); was = p; }
       len.push(L);
     }
     const C = { A, AZ, D, R, rows, cols, len, aP, T: o.T, kind: o.kind, rise: o.rise || 0.03, gap: o.gap || 0, reach: o.reach || 1, span };
@@ -2935,15 +3035,14 @@
     };
     C.long = (c) => { const j = Math.max(0, Math.min(cols - 1, Math.floor(c))); return lerpN(len[j], len[j + 1], c - j); };
     // (the net is flat between its corners and the skull is not: what it dips there it is lifted)
-    const sag = C.sag = new Float32Array(D.length), skin = D.map((d) => hairOver(d, 0));
-    const dip = (a, b, k) => { const p = skin[a], q = skin[b], x = (p[0] + q[0]) / 2 / HM[0], y = ((p[1] + q[1]) / 2 - HC[1]) / HM[1], z = (p[2] + q[2]) / 2 / HM[2], l = Math.sqrt(x * x + y * y + z * z) || 1, h = (skinR([x / l, y / l, z / l]) - l) * 0.34 * k; if (h > sag[a]) sag[a] = h; if (h > sag[b]) sag[b] = h; };
+    const sag = C.sag = new Float32Array(D.length);
+    const dip = (a, b, k) => { const p = skin[a], q = skin[b], x = (p[0] + q[0]) / 2 / HM[0], y = ((p[1] + q[1]) / 2 - HC[1]) / HM[1], z = (p[2] + q[2]) / 2 / HM[2], l = Math.sqrt(x * x + y * y + z * z) || 1, h = (skinR(setThree(_hwD, x / l, y / l, z / l)) - l) * 0.34 * k; if (h > sag[a]) sag[a] = h; if (h > sag[b]) sag[b] = h; };
     for (let j = 0; j <= cols; j++) for (let i = 0; i < R; i++) { const a = j * R + i; if (i + 1 < R) dip(a, a + 1, 1); if (j < cols) { dip(a, a + R, 1); if (i + 1 < R) dip(a, a + R + 1, 0.8); } }
     // the normal of the whole head of hair: of the surface its height makes
     const Q = [], M = C.M = []; for (let j = 0; j <= cols; j++) for (let i = 0; i < R; i++) { const d = D[j * R + i], L = len[j]; Q.push(hairOver(d, o.T(d, AZ[j]) * C.up((1 - rows[i]) * L))); }
     for (let j = 0; j <= cols; j++) for (let i = 0; i < R; i++) {
-      const d = D[j * R + i], out = hairOut(d), jm = j ? j - 1 : o.span ? 0 : cols - 1, jp = j < cols ? j + 1 : o.span ? cols : 1, im = Math.max(0, i - 1), ip = Math.min(R - 1, i + 1), a = v3add(Q[jp * R + i], Q[jm * R + i], -1), b = v3add(Q[j * R + ip], Q[j * R + im], -1); let n = v3x(a, b); const l = Math.sqrt(v3dot(n, n));
-      if (l < 1e-9 || i === 0) { M.push(out); continue; } n = [n[0] / l, n[1] / l, n[2] / l]; if (v3dot(n, out) < 0) n = [-n[0], -n[1], -n[2]];
-      M.push(v3unit(v3mix(out, n, 0.65)));
+      const d = D[j * R + i], out = hairOut(d), jm = j ? j - 1 : o.span ? 0 : cols - 1, jp = j < cols ? j + 1 : o.span ? cols : 1, im = Math.max(0, i - 1), ip = Math.min(R - 1, i + 1), a = setAdd(_hwA, Q[jp * R + i], Q[jm * R + i], -1), b = setAdd(_hwB, Q[j * R + ip], Q[j * R + im], -1), n = setX(_hwN, a, b), l = Math.sqrt(v3dot(n, n));
+      M.push(l < 1e-9 || i === 0 ? out : bentTo(out, n, l, 0.65));
     }
     C.nor = (c, v) => { const j = Math.max(0, Math.min(cols - 1, Math.floor(c))), f = c - j; v = Math.min(1, Math.max(0, v)); let i = 0; while (i < R - 2 && rows[i + 1] <= v) i++; const g = (v - rows[i]) / (rows[i + 1] - rows[i]); return unitMix([0, 0, 0], setMix(_hv0, M[j * R + i], M[j * R + i + 1], g), setMix(_hv1, M[(j + 1) * R + i], M[(j + 1) * R + i + 1], g), f); };
     return C;
@@ -2954,12 +3053,12 @@
      feather, a closed shape. Its hairs run along the
      comb; coils run nowhere, and lie on the sheet round the crown. */
   function hairCap(Y, C, o) {
-    const R = C.R, rows = C.rows, base = Y.P.length / 3, kind = o.kind || C.kind || CROPPED, coils = kind === COIL || kind === NAP, un = coils ? 0.30 : 0.06, uv = coils ? 0.30 : 0.25;
+    const R = C.R, rows = C.rows, base = Y.n, kind = o.kind || C.kind || CROPPED, coils = kind === COIL || kind === NAP, un = coils ? 0.30 : 0.06, uv = coils ? 0.30 : 0.25;
     let u = 0, way = 1, low = 9;
     const was = [];
     for (let j = 0; j <= C.cols; j++) {
       const L = C.len[j], aw = C.AZ[j], fe = o.feather ? o.feather(Math.abs(aw)) : 0.012, part = C.part(C.A[j]);
-      if (j) { const w = v3len(hairOver(C.D[j * R + (R * 0.6 | 0)], 0), hairOver(C.D[(j - 1) * R + (R * 0.6 | 0)], 0)) / un; if (u + way * w > 1.5 || u + way * w < -0.5) way = -way; u += way * w; }
+      if (j) { const w = v3len(hairOver(C.D[j * R + (R * 0.6 | 0)], 0, _hwA), hairOver(C.D[(j - 1) * R + (R * 0.6 | 0)], 0, _hwB)) / un; if (u + way * w > 1.5 || u + way * w < -0.5) way = -way; u += way * w; }
       for (let i = 0; i < R; i++) {
         const v = rows[i], d = C.D[j * R + i], e = (1 - v) * L, T = C.T(d, aw), up = C.up(e, v * L, part), s = coils ? hairSheet(d, o.scale) : [u, v * L / uv];
         const dn = C.D[j * R + Math.min(R - 1, i + 1)], dp = C.D[j * R + Math.max(0, i - 1)];
@@ -2968,8 +3067,8 @@
         let p = hairOver(d, o.far && e < 0.002 ? -0.002 : Math.max(0.0006, T * up * (o.lie || 0.6)) + (o.lump ? o.lump(d) * up : 0) + C.sag[j * R + i] + 0.0004 + (o.off || 0));
         if (part && i === 0 && j > 0 && j < C.cols) p = v3add(p, v3unit(v3add(hairOver(C.D[j * R + 1], 0), hairOver(d, 0), -1)), C.gap * part);
         // (how near the skin the middle tier's longer steps come)
-        if (i > 1 && !(i & 1) && !o.far && o.mid === undefined) { const n = hairOut(C.D[j * R + i - 1]); low = Math.min(low, v3dot(v3add(v3mix(p, was[i - 2], 0.5), hairOver(C.D[j * R + i - 1], 0), -1), n)); } was[i] = p;
-        Y.put(p, C.M[j * R + i], s[0], s[1], (o.deep || 0) * (0.4 + 0.6 * up), thin, v3add(hairOver(dn, 0), hairOver(dp, 0), -1), typeof kind === "function" ? kind(d, aw, e) : kind);
+        if (i > 1 && !(i & 1) && !o.far && o.mid === undefined) { const n = hairOut(C.D[j * R + i - 1]); low = Math.min(low, v3dot(setAdd(_hwA, setMix(_hwA, p, was[i - 2], 0.5), hairOver(C.D[j * R + i - 1], 0, _hwB), -1), n)); } was[i] = p;
+        Y.put(p, C.M[j * R + i], s[0], s[1], (o.deep || 0) * (0.4 + 0.6 * up), thin, setAdd(_hwT, hairOver(dn, 0, _hwA), hairOver(dp, 0, _hwB), -1), typeof kind === "function" ? kind(d, aw, e) : kind);
       }
     }
     hairMesh(Y, base, C.cols + 1, R, o.mid === undefined && low < 0.0004 ? [1, 1] : o.mid);
@@ -2978,23 +3077,25 @@
   const hairSteps = (n, s) => { const o = []; for (let i = 0; i < n; i += s) o.push(i); if (o[o.length - 1] !== n - 1) o.push(n - 1); return o; };
   // a net of n columns of R corners each, wound to face out of the head. mid: every how many [columns, rows] the middle tier has of it, or which rows (null: none)
   function hairMesh(Y, base, n, R, mid) {
-    const P = Y.P, N = Y.N, I0 = Y.I.length, M0 = Y.M.length; let vote = 0;
+    const P = Y.L.P, N = Y.L.N, I0 = Y.ni, M0 = Y.nm; let vote = 0;
     const tri = (a, b, c) => { const A = a * 3, B = b * 3, D = c * 3, ux = P[B] - P[A], uy = P[B + 1] - P[A + 1], uz = P[B + 2] - P[A + 2], wx = P[D] - P[A], wy = P[D + 1] - P[A + 1], wz = P[D + 2] - P[A + 2]; return (uy * wz - uz * wy) * N[A] + (uz * wx - ux * wz) * N[A + 1] + (ux * wy - uy * wx) * N[A + 2]; };
     for (let j = 0; j + 1 < n; j++) for (let i = 0; i + 1 < R; i++) { const a = base + j * R + i; vote += tri(a, a + R, a + 1); }
     for (let j = 0; j + 1 < n; j++) for (let i = 0; i + 1 < R; i++) { const a = base + j * R + i; if (vote > 0) Y.quad(a, a + R, a + 1, a + R + 1); else Y.quad(a, a + 1, a + R, a + R + 1); }
     if (mid === null) return; const J = hairSteps(n, mid ? mid[0] : 1), K = mid && mid[1].length ? mid[1] : hairSteps(R, mid ? mid[1] : 2);
     for (let j = 0; j + 1 < J.length; j++) for (let i = 0; i + 1 < K.length; i++) { const a = base + J[j] * R + K[i], b = base + J[j + 1] * R + K[i], c = base + J[j] * R + K[i + 1], d = base + J[j + 1] * R + K[i + 1]; if (vote > 0) Y.quadM(a, b, c, d); else Y.quadM(a, c, b, d); }
-    Y.nets.push([I0, Y.I.length, M0, Y.M.length]);
+    Y.nets.push([I0, Y.ni, M0, Y.nm]);
   }
   // hair bends, it has no corners: a station more on the same curve wherever a lock turns by more than a few degrees.
   // at: where the ones it was given are in it
+  // (read by hairLock, and done with before the next lock: FINE the ones it puts in)
+  const FINE = [];
   function hairFine(P) {
-    const n = P.length, out = [], at = [], bend = [0]; let was = null;
+    const n = P.length, out = [], at = [], bend = [0]; let was = null, used = 0;
     for (let i = 0; i < n; i++) { const t = i + 1 < n ? unitAdd(i & 1 ? _hv1 : _hv0, P[i + 1].p, P[i].p, -1) : null; if (was && t) bend.push(1 - v3dot(was, t)); was = t; } bend.push(0);
     for (let i = 0; i < n; i++) {
       at.push(out.length); out.push(P[i]); if (i === n - 1 || Math.max(bend[i], bend[i + 1]) < 0.006) continue;
-      const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(n - 1, i + 2)], p = [0, 0, 0]; for (let e = 0; e < 3; e++) p[e] = (9 * (b.p[e] + c.p[e]) - a.p[e] - d.p[e]) / 16;
-      out.push({ p, n: unitAdd([0, 0, 0], b.n, c.n, 1), w: (b.w + c.w) / 2, deep: (b.deep + c.deep) / 2, thin: (b.thin + c.thin) / 2 });
+      const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(n - 1, i + 2)], q = FINE[used++] || (FINE[used - 1] = { p: [0, 0, 0], n: [0, 0, 0], w: 0, deep: 0, thin: 0 }); for (let e = 0; e < 3; e++) q.p[e] = (9 * (b.p[e] + c.p[e]) - a.p[e] - d.p[e]) / 16;
+      unitAdd(q.n, b.n, c.n, 1); q.w = (b.w + c.w) / 2; q.deep = (b.deep + c.deep) / 2; q.thin = (b.thin + c.thin) / 2; out.push(q);
     }
     return { out, at };
   }
@@ -3003,7 +3104,7 @@
      0 lies on the head, PI / 2 stands on edge), u where on the map it is cut
      from, kind, fine how many times finer than there */
   function hairLock(Y, pts, o) {
-    const fine = hairFine(pts); pts = fine.out; const n = pts.length, base = Y.P.length / 3, kind = o.kind || STRAND, un = (kind === COIL ? 0.30 : 0.06) / (o.fine || 1), uv = (kind === COIL ? 0.30 : 0.25) / (o.fine || 1), edge = o.edge || [0.5, 0.5], rnd = o.round == null ? 0.4 : o.round; let v = o.v0 || 0;
+    const fine = hairFine(pts); pts = fine.out; const n = pts.length, base = Y.n, kind = o.kind || STRAND, un = (kind === COIL ? 0.30 : 0.06) / (o.fine || 1), uv = (kind === COIL ? 0.30 : 0.25) / (o.fine || 1), edge = o.edge || [0.5, 0.5], rnd = o.round == null ? 0.4 : o.round; let v = o.v0 || 0;
     for (let i = 0; i < n; i++) {
       const q = pts[i], a = pts[Math.max(0, i - 1)].p, b = pts[Math.min(n - 1, i + 1)].p, t = unitAdd(_hvT, b, a, -1); if (i) v += v3len(q.p, pts[i - 1].p) / uv;
       const m = unitAdd(_hvM, q.n, t, -v3dot(q.n, t) * 0.8), s = _hvS, sx = m[1] * t[2] - m[2] * t[1], sy = m[2] * t[0] - m[0] * t[2], sz = m[0] * t[1] - m[1] * t[0], l = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1e-9; s[0] = sx / l; s[1] = sy / l; s[2] = sz / l;
@@ -3064,7 +3165,7 @@
       const q = i / K, v = o.v + way * o.long * q / L, c = C.at(o.a + (o.turn || 0) * q), d = C.dir(c, v), az = Math.atan2(d[0], d[2]);
       const off = C.T(d, az) * C.up(Math.max(0, (1 - v) * L), v * L, part) * lerpN(o.from == null ? 0.5 : o.from, o.to == null ? 1 : o.to, sm01(q * 1.6)) + (o.lift || 0) * q * q + 0.0012;
       let p = hairOver(d, off); const n = C.nor(c, v);
-      if (o.sway) { const s = v3unit(v3x(n, v3add(hairOver(C.dir(c, v + way * 0.05), 0), hairOver(d, 0), -1))); p = v3add(p, s, o.sway * Math.sin(ph + q * (o.wave || 3)) * sm01(q * 2)); }
+      if (o.sway) { const t = setX(_hwT, n, setAdd(_hwT, hairOver(C.dir(c, v + way * 0.05), 0, _hwA), hairOver(d, 0, _hwB), -1)), s = unitMix(_hwN, t, t, 0); p = setAdd(p, p, s, o.sway * Math.sin(ph + q * (o.wave || 3)) * sm01(q * 2)); }
       // (one that would lie across the ear, from the lines before it to those behind, ends above it)
       if (i && way > 0 && !C.tied && Math.abs(p[0]) > 0.19 * HM[0] && p[1] < (HAIR_EAR.y1 + 0.13) * HM[1]) { const b = pts[i - 1].p; if (b[1] - p[1] < 0.7 * Math.abs(p[2] - b[2])) break; }
       pts.push(lockAt(o, v > 0.9 ? hairOffEar(p) : p, n, q));
@@ -3159,8 +3260,8 @@
       }
     }
     // the place or the normal at (c, r), straight from line to line and round along them; d: which way it runs there
-    const at = (A, c, r, d) => {
-      const j = Math.max(0, Math.min(W - 2, Math.floor(c))), i = Math.max(0, Math.min(R - 2, Math.floor(r))), f = Math.max(0, Math.min(1, c - j)), g = r - i, o = j * R + i, q = [0, 0, 0], n3 = Math.min(R - 1, i + 2) - i;
+    const at = (A, c, r, d, q) => {
+      const j = Math.max(0, Math.min(W - 2, Math.floor(c))), i = Math.max(0, Math.min(R - 2, Math.floor(r))), f = Math.max(0, Math.min(1, c - j)), g = r - i, o = j * R + i, n3 = Math.min(R - 1, i + 2) - i;
       let k0 = 0, k1 = 1 - g, k2 = g, k3 = 0, e0 = 0, e1 = -1, e2 = 1, e3 = 0;
       if (g <= 1 && i > 0) { const g2 = g * g, g3 = g2 * g; k0 = 0.5 * (2 * g2 - g3 - g); k1 = 0.5 * (3 * g3 - 5 * g2 + 2); k2 = 0.5 * (4 * g2 - 3 * g3 + g); k3 = 0.5 * (g3 - g2); e0 = 2 * g - 1.5 * g2 - 0.5; e1 = 4.5 * g2 - 5 * g; e2 = 4 * g - 4.5 * g2 + 0.5; e3 = 1.5 * g2 - g; }
       const a = A[o], b = A[o + 1], z = i ? A[o - 1] : a, y = A[o + n3], a1 = A[o + R], b1 = A[o + R + 1], z1 = i ? A[o + R - 1] : a1, y1 = A[o + R + n3];
@@ -3168,18 +3269,18 @@
       return q;
     };
     for (let j = 0; j < W; j++) for (let i = 0; i < R; i++) {
-      const g = G[j * R + i], out = v3unit([g[0] / HM[0] / HM[0], (Math.max(g[1], HC[1]) - HC[1]) / HM[1] / HM[1], g[2] / HM[2] / HM[2]]), a = v3add(G[Math.min(W - 1, j + 1) * R + i], G[Math.max(0, j - 1) * R + i], -1), b = v3add(G[j * R + Math.min(R - 1, i + 1)], G[j * R + Math.max(0, i - 1)], -1); let n = v3x(a, b); const l = Math.sqrt(v3dot(n, n));
-      if (l < 1e-9 || i === 0) { M.push(out); continue; } n = [n[0] / l, n[1] / l, n[2] / l]; if (v3dot(n, out) < 0) n = [-n[0], -n[1], -n[2]]; M.push(v3unit(v3mix(out, n, 0.6)));
+      const g = G[j * R + i], out = v3unit([g[0] / HM[0] / HM[0], (Math.max(g[1], HC[1]) - HC[1]) / HM[1] / HM[1], g[2] / HM[2] / HM[2]]), a = setAdd(_hwA, G[Math.min(W - 1, j + 1) * R + i], G[Math.max(0, j - 1) * R + i], -1), b = setAdd(_hwB, G[j * R + Math.min(R - 1, i + 1)], G[j * R + Math.max(0, i - 1)], -1), n = setX(_hwN, a, b), l = Math.sqrt(v3dot(n, n));
+      M.push(l < 1e-9 || i === 0 ? out : bentTo(out, n, l, 0.6));
     }
     // place, normal and the way across at line c, corner r, between them and past the end
     const D = { W, N, R, R1 };
     D.spot = (c, r) => {
-      const t = [0, 0, 0], n = v3unit(at(M, c, Math.min(R - 1, r))), p = at(G, c, r, t), s = v3unit(v3x(n, t)); if (!o.wave) return [p, n, s];
-      const w = o.wave(c, p[1]); return [v3add(v3add(p, s, w[0]), n, w[1]), n, s];
+      const t = _hwT, n = at(M, c, Math.min(R - 1, r), null, [0, 0, 0]); unitMix(n, n, n, 0); const p = at(G, c, r, t, [0, 0, 0]), s = setX([0, 0, 0], n, t); unitMix(s, s, s, 0); if (!o.wave) return [p, n, s];
+      const w = o.wave(c, p[1]); setAdd(p, setAdd(p, p, s, w[0]), n, w[1]); return [p, n, s];
     };
     // the sheet itself: closed, thinning out where the locks take over
     D.sheet = function (Y, off, cut, deep, mid) {
-      const base = Y.P.length / 3, G2 = [], M2 = [], S = [], kind = o.kind || STRAND, un = kind === COIL ? 0.30 / o.scale : 0.06, uv = kind === COIL ? 0.30 / o.scale : 0.25; let u = 0, way = 1;
+      const base = Y.n, G2 = [], M2 = [], S = [], kind = o.kind || STRAND, un = kind === COIL ? 0.30 / o.scale : 0.06, uv = kind === COIL ? 0.30 / o.scale : 0.25; let u = 0, way = 1;
       for (let i = 0; i < R; i++) { S.push(i); if (!o.far && i < (o.wave ? R - 1 : R1)) S.push(i + 0.5); } const RR = S.length, last = S.map((r, i) => i).filter((i) => S[i] % 1 === 0), mids = hairSteps(R, 2).map((i) => last[i]), i1 = last[R1];
       for (let j = 0; j < W; j++) for (let i = 0; i < RR; i++) { const r = S[i], q = o.far ? [G[j * R + i], M[j * R + i]] : D.spot(j, r), p = q[0], n = r % 1 ? q[1] : M[j * R + r]; M2.push(n); G2.push(off ? v3add(p, n, off * Math.min(1, 0.5 + r * 0.5) + (o.lump ? o.lump(j, r) : 0)) : p); }
       for (let j = 0; j < W; j++) {
@@ -3188,7 +3289,7 @@
         for (let i = 0; i < RR; i++) {
           const k = j * RR + i, left = R - 1 - S[i]; if (i) v += v3len(G2[k], G2[k - 1]) / uv;
           const thin = o.far ? 0 : Math.max(cut || 0, i === 0 ? 0.55 : 0, left < 1 ? lerpN(1, 0.62, left) : left < 3 ? lerpN(0.62, 0, (left - 1) / 2) : 0, (j === 0 || j === W - 1) ? 0.5 : 0);
-          Y.put(G2[k], M2[k], u, v > 1.45 ? 1.45 : v, o.far ? o.farDeep || 0.22 : deep != null ? deep : o.deep == null ? 0.35 : o.deep, thin, v3add(G2[j * RR + Math.min(RR - 1, i + 1)], G2[j * RR + Math.max(0, i - 1)], -1), kind);
+          Y.put(G2[k], M2[k], u, v > 1.45 ? 1.45 : v, o.far ? o.farDeep || 0.22 : deep != null ? deep : o.deep == null ? 0.35 : o.deep, thin, setAdd(_hwT, G2[j * RR + Math.min(RR - 1, i + 1)], G2[j * RR + Math.max(0, i - 1)], -1), kind);
         }
       }
       hairMesh(Y, base, W, RR, mid === undefined && !o.far ? [1, mids] : mid);
@@ -3218,14 +3319,14 @@
   /* A ROPE of hair along pts (metres): r(s, i) its radius, seg sides, twist turns
      its strands wind round it, flat how thick it is to how wide. */
   function hairRope(Y, pts, r, o) {
-    const n = pts.length, seg = o.seg || 6, base = Y.P.length / 3, kind = o.kind || STRAND, un = kind === COIL ? 0.30 : 0.06, uv = kind === COIL ? 0.30 : 0.25; let up = o.up || null, v = o.v0 || 0, way = 1;
+    const n = pts.length, seg = o.seg || 6, base = Y.n, kind = o.kind || STRAND, un = kind === COIL ? 0.30 : 0.06, uv = kind === COIL ? 0.30 : 0.25; let up = o.up || null, v = o.v0 || 0, way = 1;
     for (let i = 0; i < n; i++) {
       const p = pts[i], t = v3unit(v3add(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)], -1)), s = i / (n - 1), dv = i ? v3len(p, pts[i - 1]) / uv : 0;
       if (v + way * dv > 1.45 || v + way * dv < -0.45) way = -way; v = Math.min(1.45, v + way * dv);      // (a rope longer than the map runs back over it)
       if (!up) up = Math.abs(t[0]) > 0.8 ? [0, 0, 1] : [1, 0, 0]; const A = v3unit(v3add(up, t, -v3dot(up, t))), B = v3x(t, A), R = r(s, i); up = A;
       for (let k = 0; k <= seg; k++) {
-        const f = 2 * Math.PI * k / seg + (o.turn || 0), x = Math.cos(f), y = Math.sin(f), out = v3unit([A[0] * x + B[0] * y, A[1] * x + B[1] * y, A[2] * x + B[2] * y]), tw = [-A[0] * y + B[0] * x, -A[1] * y + B[1] * x, -A[2] * y + B[2] * x];
-        Y.put([p[0] + (A[0] * x + B[0] * y * (o.flat || 1)) * R, p[1] + (A[1] * x + B[1] * y * (o.flat || 1)) * R, p[2] + (A[2] * x + B[2] * y * (o.flat || 1)) * R], out, (o.u || 0) + k / seg * 2 * Math.PI * R / un, v, typeof o.deep === "function" ? o.deep(s, i, k) : o.deep || 0, o.thin ? o.thin(s) : 0, v3add(t, tw, o.twist || 0), kind);
+        const f = 2 * Math.PI * k / seg + (o.turn || 0), x = Math.cos(f), y = Math.sin(f), out = setThree(_hwN, A[0] * x + B[0] * y, A[1] * x + B[1] * y, A[2] * x + B[2] * y), tw = setThree(_hwB, -A[0] * y + B[0] * x, -A[1] * y + B[1] * x, -A[2] * y + B[2] * x); unitMix(out, out, out, 0);
+        Y.put(setThree(_hwA, p[0] + (A[0] * x + B[0] * y * (o.flat || 1)) * R, p[1] + (A[1] * x + B[1] * y * (o.flat || 1)) * R, p[2] + (A[2] * x + B[2] * y * (o.flat || 1)) * R), out, (o.u || 0) + k / seg * 2 * Math.PI * R / un, v, typeof o.deep === "function" ? o.deep(s, i, k) : o.deep || 0, o.thin ? o.thin(s) : 0, setAdd(_hwT, t, tw, o.twist || 0), kind);
       }
     }
     for (let i = 0; i + 1 < n; i++) for (let k = 0; k < seg; k++) { const a = base + i * (seg + 1) + k; Y.quad(a, a + 1, a + seg + 1, a + seg + 2); }
@@ -3234,7 +3335,7 @@
   const hairPts = (axis, n) => hairPath(axis.map((p) => [p[0] * HM[0], p[1] * HM[1], p[2] * HM[2]]), n);
   // a gathered tail along axis (head units): a body, the locks round it that make it, a band at the tie. r(s) metres
   function hairTail(Y, axis, r, dice, o) {
-    Y.tail = Y.tail || Y.P.length / 3;
+    Y.tail = Y.tail || Y.n;
     const n = o.far ? 5 : 9, P = hairPts(axis, n); hairRope(Y, P, (s) => r(s) * (o.far ? 1 : 0.86), { seg: o.far ? 5 : 7, twist: 0.12, deep: o.far ? 0.22 : 0.4, flat: 0.86, thin: o.far ? null : (s) => sm01((s - 0.62) / 0.34) });
     const B = hairPts(axis, 21).slice(2, 5); hairRope(Y, B, (s) => r(0.14) * 1.04 + 0.0018 * Math.sin(Math.PI * s), { seg: o.far ? 5 : 8, deep: 0.9, flat: 0.95 });
     if (o.far) return;
@@ -3257,7 +3358,7 @@
     }
   }
   function hairTuft(Y, dice, p0, out, o, i, e) {
-    const p1 = v3add(p0, out, o.h * (e || 1) * dice(0.7, 1.25)), f = dice(0, 3.14), s0 = v3unit(v3x(out, [Math.cos(f), 0.2, Math.sin(f)])), base = Y.P.length / 3, w = o.w * dice(0.8, 1.2) / 2, u = dice(0, 1), v = dice(0, 1), k = o.scale || 1;
+    const p1 = v3add(p0, out, o.h * (e || 1) * dice(0.7, 1.25)), f = dice(0, 3.14), s0 = v3unit(v3x(out, [Math.cos(f), 0.2, Math.sin(f)])), base = Y.n, w = o.w * dice(0.8, 1.2) / 2, u = dice(0, 1), v = dice(0, 1), k = o.scale || 1;
     for (const [p, t, g] of [[p0, o.thin, 0], [p1, 0.93, 1]]) for (const x of [-1, 1]) Y.put(v3add(p, s0, x * w * (g ? 1.15 : 0.9)), v3unit(v3add(out, s0, x * 0.4)), u + x * w / 0.30 * k, v + g * o.h / 0.30 * k, g ? 0 : 0.3, t, out, o.kind || COIL);
     Y.quad(base, base + 1, base + 2, base + 3); if (i & 1) Y.quadM(base, base + 1, base + 2, base + 3);
   }
@@ -3584,7 +3685,7 @@
     for (let i = 0; i < 22; i++) { const a0 = dice(0, 6.28), l = dice(0.8, 2.0), h = dice(0.2, 1), rad = R + r * lerpN(0.95, 0.3, h), K2 = 6, P = [], O2 = { w: dice(0.006, 0.012), thin: 0.12, deep: 0.25, deepTip: 0, tip: 0.4, root: 0.25, u: dice(0, 1), roll: dice(-0.3, 0.3) }, off = dice(0.0005, 0.0025) + (i % 4 === 0 ? 0.004 * loose : 0); for (let q = 0; q <= K2; q++) { const a = a0 + l * q / K2, p = at(a, rad + off * (1 + q / K2), 0.007 + r * lerpN(0.2, 1.9, h)); P.push(lockAt(O2, p, v3unit(v3add(v3add(p, O, -1), n, -0.004)), q / K2)); } hairLock(Y, P, O2); }
   }
   // what locs and braids hang on
-  const hangRopes = (Y, far, root, long) => (Y.tail = Y.P.length / 3, hairDrape({ far, n: 12, front: 0.98, root, T: (d) => hairT(0.008, 0.007, 0.009, 0.007, d), partT: 0.15, hang: 0.004, end: (aa) => long ? -0.170 - 0.14 * sm01((aa - 1.0) / 1.4) : 0.060 - 0.21 * sm01((aa - 1.30) / 1.0), back: true, fall: 7 }));
+  const hangRopes = (Y, far, root, long) => (Y.tail = Y.n, hairDrape({ far, n: 12, front: 0.98, root, T: (d) => hairT(0.008, 0.007, 0.009, 0.007, d), partT: 0.15, hang: 0.004, end: (aa) => long ? -0.170 - 0.14 * sm01((aa - 1.0) / 1.4) : 0.060 - 0.21 * sm01((aa - 1.30) / 1.0), back: true, fall: 7 }));
   // three strands over and under: a rope whose waist wanders from side to side
   function plait(Y, pts, r, o) {
     const n = pts.length; hairRope(Y, pts.map((p, i) => { const t = v3unit(v3add(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)], -1)), u = o.up || hairUnit(p[0], 0, p[2]), s = v3unit(v3x(t, u)); return v3add(p, s, (i & 1 ? 1 : -1) * r * (o.weave || 0.24) * (o.start ? sm01(i / 3) : 1)); }), (s, i) => r * (1 + 0.12 * (i & 1)) * (1 - o.end * sm01((s - 0.86) / 0.14)) * (o.start ? lerpN(o.start, 1, sm01(s / 0.10)) : 1), { seg: o.seg || 5, mid: o.mid, flat: o.flat, u: o.u, twist: 0, deep: (s, i, k) => 0.10 + 0.30 * ((i + k) & 1) });
@@ -3600,7 +3701,7 @@
   }
   // a fringe to the brows, from the front of the crown down the forehead
   function hairFringe(Y, pr, far, dice) {
-    const N = far ? 6 : 12, VS = far ? [0, 0.4, 0.75, 1] : [0, 0.25, 0.48, 0.67, 0.82, 0.93, 1], R = VS.length, base = Y.P.length / 3, b = pr.root(0.40, 1), side = (u, v) => sm01((Math.abs(u) - 0.45) / 0.5) * (1 - sm01((v - 0.40) / 0.35)), d0 = hairUnit(b[0], b[1] - HAIR_CY, b[2]);
+    const N = far ? 6 : 12, VS = far ? [0, 0.4, 0.75, 1] : [0, 0.25, 0.48, 0.67, 0.82, 0.93, 1], R = VS.length, base = Y.n, b = pr.root(0.40, 1), side = (u, v) => sm01((Math.abs(u) - 0.45) / 0.5) * (1 - sm01((v - 0.40) / 0.35)), d0 = hairUnit(b[0], b[1] - HAIR_CY, b[2]);
     const at = (u, v, h) => { const a = u * 1.24, e = hairlineDir(a, 0.372 - 0.075 * Math.pow(Math.abs(u), 3)), d = v <= 1 ? hairSlerp(d0, e, v) : hairSlerp(d0, e, v), T = lerpN(0.0145, 0.0075, sm01((v - 0.35) / 0.65)) * (1 - 0.45 * sm01((Math.abs(u) - 0.8) / 0.2)); return [hairOver(d, T + h), v3unit(v3add(hairOut(d), [0, 1, 0], 0.15 * v)), d]; };
     for (let j = 0; j <= N; j++) for (let i = 0; i < R; i++) { const u = j / N * 2 - 1, q = at(u, VS[i], 0), n = at(u, Math.min(1, VS[i] + 0.05), 0)[0], p = at(u, Math.max(0, VS[i] - 0.05), 0)[0]; Y.put(q[0], q[1], j / N * 1.9 - 0.45, VS[i] * 0.5, far ? 0.15 : 0.35, far ? 0 : Math.max([0.8, 0.15, 0, 0, 0.1, 0.5, 1][i], side(u, VS[i]), j === 0 || j === N ? 0.7 : 0), v3add(n, p, -1), STRAND); }
     hairMesh(Y, base, N + 1, R); if (far) return;
@@ -3626,7 +3727,7 @@
   function hairMid(g, index) {
     const m = new THREE.BufferGeometry(); for (const k in g.attributes) m.setAttribute(k, g.attributes[k]);
     m.setIndex(index); m.morphAttributes = g.morphAttributes; m.morphTargetsRelative = g.morphTargetsRelative; m.userData = g.userData; m._shared = true; m.boundingBox = g.boundingBox; m.boundingSphere = g.boundingSphere; m._cbzFrom = g;
-    g.addEventListener("dispose", () => m.dispose()); return (g._cbzMid = m);
+    g.addEventListener("dispose", () => m.dispose()); return (g._cbzMid = putAway(m));
   }
   // the middle tier's list for hair pressed onto the scalp by a hat: there a net drawn in long steps would cut through the skin,
   // so its nets are drawn whole, and only the locks by the shorter list
@@ -3647,19 +3748,18 @@
     const id = HAIR_MAKE[styleId] ? styleId : HAIR_MAKE[String(styleId).replace("+", "")] ? String(styleId).replace("+", "") : "short", head = hairFor(S);
     const uk = "hairU|" + id + "|" + head + (far ? "|far" : ""), unit = CBZ.cutWhole(function* () {
       if (SHAPE[uk]) return SHAPE[uk]; yield;
-      const g = yield* hairCut(id, !!far, S); if (SHAPE[uk]) return SHAPE[uk]; g._shared = true; return (SHAPE[uk] = g);
+      const g = yield* hairCut(id, !!far, S); if (SHAPE[uk]) return SHAPE[uk]; g._shared = true; return (SHAPE[uk] = putAway(g));
     });
     hairFor(S);
     const yk = S < 0.53 && yoke ? "|" + [yoke.top, yoke.back, yoke.half, yoke.armX || 0, yoke.armY || 0, yoke.armR || 0].map((v) => v.toFixed(3)).join(",") : "";
     return shared("hair|" + id + "|" + S.toFixed(3) + (far ? "|far" : "") + yk, function () {
       // (a head's size moves its corners and nothing else about them)
-      const g = new THREE.BufferGeometry(), k = S / 0.60, U = unit.attributes, pos = U.position.clone(), P = pos.array;
+      const g = new THREE.BufferGeometry(), k = S / 0.60, U = unit.attributes, small = S < 0.53, pos = small ? U.position.clone() : scaled(U.position, k);
       g.setAttribute("position", pos); g.setAttribute("normal", U.normal); g.setAttribute("uv", U.uv); g.setAttribute("bodyFx", U.bodyFx); g.setIndex(unit.index);
-      if (S < 0.53) hairChildFit(g, S, yk ? yoke : null);
-      for (let i = 0; i < P.length; i++) P[i] *= k;
+      if (small) { hairChildFit(g, S, yk ? yoke : null); const P = pos.array; for (let i = 0; i < P.length; i++) P[i] *= k; evened(P); }
       const moves = far ? 0 : hairFollowMorph(g, k, yk ? yoke : null, unit._tail);
       const one = S >= 0.53 && !g.morphAttributes.position, M = unit._midIx ? hairMid(g, unit._midIx) : null;
-      FC.bounds(g, moves); if (M) { M.boundingBox = g.boundingBox; M.boundingSphere = g.boundingSphere; }
+      FC.bounds(g, moves); letGo(pos); if (M) { M.boundingBox = g.boundingBox; M.boundingSphere = g.boundingSphere; }
       // (that is the only thing between two grown people's cut: the crowd's sets draw the one shape, pedinstance.js _cbzUnit,
       // and a hat presses it once, headwear.js _cbzSize)
       if (S >= 0.53) { const L = new THREE.Matrix4().makeScale(k, k, k), mid = M && (unit._cbzMid || hairMid(unit, unit._midIx)); g._cbzSize = { geo: unit, L }; if (one) { g._cbzUnit = g._cbzSize; if (M) M._cbzUnit = { geo: mid, L }; } }
@@ -3759,11 +3859,11 @@
       if (y > top) top = y; if (!hangs && y < yT + 0.03 && hairHeadDist(x, y, z) > 0.035) hangs = true;
     }
     if (!hangs) return 0;
-    const T = [0, 1, 2, 3, 4, 5, 6, 7].map(() => new Float32Array(n * 3)), sl = Math.sin(SWAY.lift), cl = 1 - Math.cos(SWAY.lift);
+    const T = [0, 1, 2, 3, 4, 5, 6, 7].map(() => new Float32Array(n * 3)), sl = Math.sin(SWAY.lift), cl = 1 - Math.cos(SWAY.lift), TURNS = [-0.5, -1, 0.5, 1];
     for (let i = 0, j = 0; i < n; i++, j += 3) {
       const w = W[i]; if (!w) continue; const x = P[j], y = P[j + 1], z = P[j + 2];
       // a neck turned by a is turned back by -a * w; tipped back by b, forward by b * w
-      for (let h = 0; h < 4; h++) { const a = F.max * [-0.5, -1, 0.5, 1][h] * w, c = Math.cos(a), s = Math.sin(a), dx = c * x + s * z - x, dz = c * z - s * x - z; T[h][j] = dx; T[h][j + 2] = dz; far = Math.max(far, dx * dx + dz * dz); }
+      for (let h = 0; h < 4; h++) { const a = F.max * TURNS[h] * w, c = Math.cos(a), s = Math.sin(a), dx = c * x + s * z - x, dz = c * z - s * x - z; T[h][j] = dx; T[h][j + 2] = dz; far = Math.max(far, dx * dx + dz * dz); }
       // (the back of the head comes down as it tips: what hangs from it slides down the back by as much, and does not fold up at the nape)
       for (let h = 0; h < 2; h++) {
         const B = F.pitch * (h ? 1 : 0.5), c = Math.cos(B * w), s = Math.sin(B * w), C = Math.cos(B), S1 = Math.sin(B), dn = -w * ((1 - C) * 0.28 * k + S1 * Math.max(0, -z)), dy = c * y - s * z - y + dn * (C - 0.4 * S1), dz = s * y + c * z - z + dn * (S1 + 0.4 * C);
@@ -4296,7 +4396,7 @@
   /* A READING OF THE TABLE. It was a new record every time, filled by six functions: a hundred thousand of them to dress one
      man. `o`: the record to write into, for whoever is done with it before he reads again; without it a new one, to keep. */
   const ringRec = () => ({ y: 0, a: 0, zf: 0, zb: 0, zc: 0, n: 0, tw: 0 });
-  const _rNet = ringRec(), _rFeat = ringRec(), _rOf = ringRec(), _rNeck = ringRec(), _rPel = ringRec(), _rPelX = ringRec(), _rFit = ringRec(), _rFitP = ringRec(), _rOver = ringRec(), _rBody = ringRec(), _rSeam = ringRec();
+  const _rNet = ringRec(), _rFeat = ringRec(), _rOf = ringRec(), _rNeck = ringRec(), _rPel = ringRec(), _rPelX = ringRec(), _rFit = ringRec(), _rFitP = ringRec(), _rOver = ringRec(), _rBody = ringRec(), _rSeam = ringRec(), _rSurf = ringRec(), _rLine = ringRec(), _rLineP = ringRec();
   function ringTable(rows) {
     for (let i = 1; i < rows.length; i++) if (rows[i].y < rows[i - 1].y + 0.002) rows[i].y = rows[i - 1].y + 0.002;
     const ys = Float64Array.from(rows, (r) => r.y), n = ys.length, V = new Float64Array(n * 6), M = new Float64Array(n * 6), h = new Float64Array(n);
@@ -5584,19 +5684,20 @@
     }
   }
   const lapWide = (S) => (ax) => 1 - 0.5 * sm01((ax - 0.55 * S.W) / (0.35 * S.W));
+  const wornNow = (g) => { const t = clockMs(); for (; g; g = g._cbzFrom) g._cbzWornAt = t; };      // (and what it is made from)
   const torsoKey = (spec, lod, paint) => spec.key + "|" + (lod >= 2 ? 2 : 1) + "|" + (paint ? paint.key : "-");
   function torsoBake(spec, lod, paint) {
-    const g = TORSO_GEO[torsoKey(spec, lod, paint)]; if (g) { g._cbzWornAt = clockMs(); return g; }
+    const g = TORSO_GEO[torsoKey(spec, lod, paint)]; if (g) { wornNow(g); return torsoKin(g, spec, lod, paint); }
     // (a coat is 12 to 30 ms: whoever dresses him in pieces has it cut a few rings at a time, and begins again: ASK, CBZ.charTry)
     if (ASK) { const s = Object.assign({}, spec), f = function () { torsoBake(s, lod, paint); }; f.steps = function () { return torsoSteps(s, lod, paint); }; wantFirst(f); }
-    const it = torsoSteps(spec, lod, paint); let r; do r = it.next(); while (!r.done); return r.value; }
+    const it = torsoSteps(spec, lod, paint); let r; do r = it.next(); while (!r.done); return torsoKin(r.value, spec, lod, paint); }
   /* CUT A FEW RINGS AT A TIME, for whoever can wait a frame or two: a coat is 12 to 20 ms in one piece.
      Three milliseconds a frame shared by all, five during a mass promotion. -> true when it lies ready */
   const BAKES = new Map();
   let _cutAt = -1, _cutMs = 0;
   const cutLeft = (ms) => { const f = CBZ._matrixOwnStamp; if (f !== _cutAt) { _cutAt = f; _cutMs = 0; } return ms - _cutMs; };
   function torsoReady(spec, lod, paint, ms = 3) {
-    const key = torsoKey(spec, lod, paint); if (TORSO_GEO[key]) { TORSO_GEO[key]._cbzWornAt = clockMs(); BAKES.delete(key); return true; }
+    const key = torsoKey(spec, lod, paint); if (TORSO_GEO[key]) { wornNow(TORSO_GEO[key]); BAKES.delete(key); return true; }
     if (cutLeft(ms) <= 0) return false;
     let it = BAKES.get(key), at = key;
     if (!it) {
@@ -5609,6 +5710,7 @@
     }
     const t = performance.now(); let done = false;
     do done = it.next().done; while (!done && performance.now() - t < ms - _cutMs);
+    if (done && at === key) torsoKin(TORSO_GEO[key], spec, lod, paint);
     _cutMs += performance.now() - t; if (done) BAKES.delete(at);
     return done && at === key;
   }
@@ -5674,6 +5776,7 @@
   }
   function* torsoSteps(spec, lod, paint) {
     lod = lod >= 2 ? 2 : 1;
+    if (paint && paint !== CUT) return yield* torsoPrint(spec, lod, paint);
     const key = torsoKey(spec, lod, paint);
     let g = TORSO_GEO[key];
     if (g) return g;
@@ -5971,29 +6074,7 @@
     g.setAttribute("position", new THREE.BufferAttribute(Pp.slice(0, nUsed * 3), 3));
     g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nUsed * 3), 3));
     const U = new Float32Array(nUsed * 2);
-    // (a print goes round him: how far along the cloth from the middle, not how far to the side. On
-    // the flank, where the surface runs away from the eye, a sequin was a dash a hand long)
-    let along = null;
-    if (paint && paint.along) {
-      along = new Float32Array(nUsed); let edgeL = 0, edgeR = 0;
-      for (let a = 0, b; a < nUsed; a = b) {
-        for (b = a + 1; b < nUsed && Fc[b] === Fc[a] && Uq[b] > Uq[b - 1]; b++) { /* one ring's points on this side of him */ }
-        // (the flank goes on from the front's edge, forward or back round him)
-        const f = Fc[a], len = (i, j) => Math.hypot(Pp[i * 3] - Pp[j * 3], Pp[i * 3 + 2] - Pp[j * 3 + 2]);
-        if (f === 1) { along[a] = edgeR; for (let i = a + 1; i < b; i++) along[i] = along[i - 1] + len(i, i - 1); continue; }
-        if (f === 3) { along[b - 1] = edgeL; for (let i = b - 2; i >= a; i--) along[i] = along[i + 1] - len(i, i + 1); continue; }
-        let mid = a; for (let i = a; i < b; i++) if (Math.abs(Pp[i * 3]) < Math.abs(Pp[mid * 3])) mid = i;
-        along[mid] = Pp[mid * 3];
-        for (const s of [1, -1]) for (let i = mid + s; i >= a && i < b; i += s) { const dx = Pp[i * 3] - Pp[(i - s) * 3], dz = Pp[i * 3 + 2] - Pp[(i - s) * 3 + 2]; along[i] = along[i - s] + Math.sign(dx) * Math.hypot(dx, dz * 0.9); }
-        if (f === 0) { edgeL = along[a]; edgeR = along[b - 1]; }
-      }
-    }
-    for (let i = 0; i < nUsed; i++) {
-      // (x: the vertex's body-local x, for a painter that lays the FRONT out in
-      // body units rather than across the face — city/clothes.js tailoring)
-      if (paint) { const uv = paint.fn(TORSO_FACE[Fc[i]], Uq[i], Vq[i], along ? along[i] : Pp[i * 3]); U[i * 2] = uv[0]; U[i * 2 + 1] = uv[1]; }
-      else { U[i * 2] = Fc[i] < 4 ? (Fc[i] + Uq[i]) / 4 : Uq[i]; U[i * 2 + 1] = Vq[i]; }
-    }
+    for (let i = 0; i < nUsed; i++) { U[i * 2] = Fc[i] < 4 ? (Fc[i] + Uq[i]) / 4 : Uq[i]; U[i * 2 + 1] = Vq[i]; }      // (which side of him, and how far across it: torsoPrint reads it back)
     g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
     if (part !== "jacket") for (let i = 0; i < nl; i++) idx[ni++] = lining[i];
     const ixOf = (n) => new THREE.BufferAttribute(nUsed > 65535 ? idx.slice(0, n) : new Uint16Array(idx.subarray(0, n)), 1);
@@ -6112,16 +6193,61 @@
     if (!paint && (spec.skinny || (part === "collar" && spec.bare))) {
       // (the fillet under the neck starts as the neck itself)
       const D = g.attributes.bodyFx.array, C = part === "collar";
-      for (let i = 0; i < nUsed; i++) { const q = i * 4; D.set(CBZ.skinRec(C ? 0.35 * D[q] / 255 : Math.min(0.7, D[q] / 255), D[q + 1] / 255, 0), q); }
+      for (let i = 0; i < nUsed; i++) { const q = i * 4; CBZ.skinRec(C ? 0.35 * D[q] / 255 : Math.min(0.7, D[q] / 255), D[q + 1] / 255, 0, D, q); }
     }
+    evened(g.attributes.position.array);
     g.computeBoundingBox(); g.computeBoundingSphere();
     g.parameters = { width: box.w, height: box.h, depth: box.d };   // the box this part replaced
-    if (nl) g.setIndex(ixOf(ni));
-    g.userData.torso = { part, box, sk: skinK, origin: oy, face: Fc.slice(0, nUsed), u: Uq.slice(0, nUsed), v: Vq.slice(0, nUsed), rings: rings.length, nq };
+    g.setIndex(oneList(ixOf(ni)));
+    g.userData.torso = { part, box, sk: skinK, origin: oy, face: Fc.slice(0, nUsed), rings: rings.length, nq };
     g.name = "torso~" + part + "~" + lod;
-    g._shared = true;
-    if (lod >= 2) kin(g, part + (!paint && (spec.skinny || spec.bare) ? " skin" : "") + (paint ? "|" + paint.key : ""), KIN_TOL * 1.2);
+    g._shared = true; putAway(g);
     if (TORSO_GEO[key]) return TORSO_GEO[key];                     // (somebody could not wait for it)
+    return (TORSO_GEO[key] = g);
+  }
+  // far off, whose shape he is drawn with (kin): asked once, when somebody wears it
+  const torsoKin = (g, spec, lod, paint) => (lod < 2 || g._kinAsked ? g : kin(g, spec.part + (!paint && (spec.skinny || spec.bare) ? " skin" : "") + (paint ? "|" + paint.key : ""), KIN_TOL * 1.2));
+  /* ONE CUT, ALL ITS PRINTS. A shirt in five patterns was cut five times, and once more for the plain one that is kept for
+     when he takes it off: five sets of the same corners, here and on the card, each of them six to thirty milliseconds.
+     The paint says where a corner lies on the cloth and nothing else. So the plain cut is made once; a print is that cut,
+     the very arrays, with an uv of its own. (CUT: bare skin is lit as skin, a print on the same shape as cloth.) */
+  const CUT = { key: "+" }, cutOf = (spec) => (spec.skinny || (spec.part === "collar" && spec.bare) ? CUT : null);
+  function* torsoPrint(spec, lod, paint) {
+    const key = torsoKey(spec, lod, paint), base = cutOf(spec), ck = torsoKey(spec, lod, base);
+    if (TORSO_GEO[key]) return TORSO_GEO[key];
+    if (ASK) wantFirst(function () { torsoBake(spec, lod, paint); });
+    while (!TORSO_GEO[ck]) {      // (two prints begun at once go on with one cut between them)
+      let it = BAKES.get(ck); if (!it) BAKES.set(ck, it = torsoSteps(Object.assign({}, spec), lod, base));
+      while (!it.next().done) yield;
+      BAKES.delete(ck); yield;
+    }
+    const C = TORSO_GEO[ck], A = C.attributes, T = C.userData.torso, Fc = T.face, n = A.position.count, Pp = A.position.array, Q = A.uv.array, U = new Float32Array(n * 2);
+    const at = (i) => (Fc[i] < 4 ? Q[i * 2] * 4 - Fc[i] : Q[i * 2]);      // (how far across its side)
+    // (a print goes round him: how far along the cloth from the middle, not how far to the side. On
+    // the flank, where the surface runs away from the eye, a sequin was a dash a hand long)
+    let along = null;
+    if (paint.along) {
+      along = new Float32Array(n); let edgeL = 0, edgeR = 0;
+      for (let a = 0, b; a < n; a = b) {
+        for (b = a + 1; b < n && Fc[b] === Fc[a] && Q[b * 2] > Q[b * 2 - 2]; b++) { /* one ring's points on this side of him */ }
+        // (the flank goes on from the front's edge, forward or back round him)
+        const f = Fc[a], len = (i, j) => Math.hypot(Pp[i * 3] - Pp[j * 3], Pp[i * 3 + 2] - Pp[j * 3 + 2]);
+        if (f === 1) { along[a] = edgeR; for (let i = a + 1; i < b; i++) along[i] = along[i - 1] + len(i, i - 1); continue; }
+        if (f === 3) { along[b - 1] = edgeL; for (let i = b - 2; i >= a; i--) along[i] = along[i + 1] - len(i, i + 1); continue; }
+        let mid = a; for (let i = a; i < b; i++) if (Math.abs(Pp[i * 3]) < Math.abs(Pp[mid * 3])) mid = i;
+        along[mid] = Pp[mid * 3];
+        for (const s of [1, -1]) for (let i = mid + s; i >= a && i < b; i += s) { const dx = Pp[i * 3] - Pp[(i - s) * 3], dz = Pp[i * 3 + 2] - Pp[(i - s) * 3 + 2]; along[i] = along[i - s] + Math.sign(dx) * Math.hypot(dx, dz * 0.9); }
+        if (f === 0) { edgeL = along[a]; edgeR = along[b - 1]; }
+      }
+    }
+    // (x: the vertex's body-local x, for a painter that lays the FRONT out in
+    // body units rather than across the face — city/clothes.js tailoring)
+    for (let i = 0; i < n; i++) { const uv = paint.fn(TORSO_FACE[Fc[i]], at(i), Q[i * 2 + 1], along ? along[i] : Pp[i * 3]); U[i * 2] = uv[0]; U[i * 2 + 1] = uv[1]; }
+    const g = new THREE.BufferGeometry(); for (const k in A) g.setAttribute(k, k === "uv" ? new THREE.BufferAttribute(U, 2) : A[k]);
+    g.setIndex(C.index); for (const k in C.morphAttributes) g.morphAttributes[k] = C.morphAttributes[k].slice(); g.morphTargetsRelative = C.morphTargetsRelative;
+    g.boundingBox = C.boundingBox.clone(); g.boundingSphere = C.boundingSphere.clone(); g.parameters = C.parameters;
+    Object.assign(g.userData, C.userData); g.name = C.name; g._shared = true; g._cbzFrom = C; C._cbzWornAt = clockMs();
+    torsoKin(g, spec, lod, paint); putAway(g);
     return (TORSO_GEO[key] = g);
   }
   // over the shoulders' level a grown trunk, and what is worn on it, falls outward as the arm does
@@ -6330,7 +6456,7 @@
   function fleshKeep(key, L) { FLESH.made++; if (FLESH.lists.size > 120) FLESH.lists.delete(FLESH.lists.keys().next().value); FLESH.lists.set(key, L); return L; }
   // at rest the edge of a shirt is lit as the arm beside it. With the arm gone it has the slopes of its own cloth, measured off the faces as the first way leaves them
   function ownSlopes(L, g, share) {
-    const P0 = g.attributes.position.array, P = Float32Array.from(P0), N = g.attributes.normal.array, I = g.index.array, F = L.f, n = P.length / 3, key = new Int32Array(n), m = weld(P0, n, key), A = new Float32Array(m * 3), on = new Uint8Array(m), W = new Float32Array(L.i.length);
+    const P0 = g.attributes.position.array, P = new Float32Array(P0), N = g.attributes.normal.array, I = g.index.array, F = L.f, n = P.length / 3, key = new Int32Array(n), m = weld(P0, n, key), A = new Float32Array(m * 3), on = new Uint8Array(m), W = new Float32Array(L.i.length);
     for (let j = 0, o = 0; j < L.i.length; j++, o += 22) { const k = L.i[j] * 3; W[j] = share(F[o], F[o + 1]); P[k] += F[o + 10]; P[k + 1] += F[o + 11]; P[k + 2] += F[o + 12]; if (W[j] > 0) on[key[L.i[j]]] = 1; }
     for (let t = 0; t < I.length; t += 3) {
       const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3; if (!on[key[I[t]]] && !on[key[I[t + 1]]] && !on[key[I[t + 2]]]) continue;
@@ -6870,7 +6996,7 @@
   // The body's FRONT (side > 0) or BACK (side < 0) surface z at body-local
   // (x, y) — where a badge, a tie or a strap should sit.
   function torsoSurfaceZ(S, x, y, side) {
-    const R = S.full(y);
+    const R = S.full(y, _rSurf);
     return chestZ(S, R, Math.min(Math.abs(x), 0.999 * R.a), y, side < 0 ? -1 : 1);
   }
   /* CBZ.humanShellSpec(rig, kind, opts) — a garment/armour SHELL that follows
@@ -12436,10 +12562,11 @@
     // ---- the body's real section --------------------------------------------
     const gss = (x, s) => { x /= s; return x > 3.5 || x < -3.5 ? 0 : Math.exp(-x * x); };
     // radius of a superellipse ring {a, zf, zb, zc, n} along direction (dx, dz)
+    const _ray = [0, 0];
     function ringRay(R, dx, dz) {
       const b = dz >= 0 ? R.zf : R.zb, n = R.n || 2.5;
       const t = Math.pow(Math.pow(Math.abs(dx / R.a), n) + Math.pow(Math.abs(dz / b), n), -1 / n);
-      return [t * dx, (R.zc || 0) + t * dz];
+      _ray[0] = t * dx; _ray[1] = (R.zc || 0) + t * dz; return _ray;      // (read at once)
     }
     /* The body's outline at height y: 48 points round the waist from the
        front, the outermost of the chest column (with its own front/back relief
@@ -12450,22 +12577,21 @@
       // a body that measured its own section (people.js: the real, skinned
       // body under a uniform) answers for itself, a fresh 48-point list
       if (ch._section) return ch._section(y);
-      const S = ch.torsoShape, P = ch.profile, out = [];
+      const S = ch.torsoShape, P = ch.profile, out = []; let best = 0, bx = 0, bz = 0;
+      const take = (x, z) => { const r = Math.hypot(x, z); if (r > best) { best = r; bx = x; bz = z; } };
       for (let j = 0; j < NS; j++) {
-        const th = j / NS * Math.PI * 2, dx = Math.sin(th), dz = Math.cos(th);
-        let best = 0, bx = 0, bz = 0;
-        const take = (x, z) => { const r = Math.hypot(x, z); if (r > best) { best = r; bx = x; bz = z; } };
+        const th = j / NS * Math.PI * 2, dx = Math.sin(th), dz = Math.cos(th); best = bx = bz = 0;
         if (y >= S.base - 0.01 && y <= S.yN) {
-          const p = ringRay(S.at(y), dx, dz);
+          const p = ringRay(S.at(y, _rLine), dx, dz);
           let z = p[1];
           if (dz > 0.05 && ch.torsoFrontZ) z = Math.max(z, ch.torsoFrontZ(p[0], y));
           else if (dz < -0.05 && ch.torsoBackZ) z = Math.min(z, ch.torsoBackZ(p[0], y));
           take(p[0], z);
         }
         if (y >= S.pBot && y <= S.pTop + 0.005) {
-          const p = ringRay(S.pel(Math.min(y, S.pTop)), dx, dz);
+          const p = ringRay(S.pel(Math.min(y, S.pTop), _rLineP), dx, dz);
           let z = p[1];
-          if (S.hipZ) { const yh = Math.min(y, S.pTop); p[0] *= S.hipA(yh) / S.pel(yh).a; z = (dz < 0 ? -1 : 1) * S.hipZ(Math.abs(p[0]), yh, dz < 0 ? -1 : 1); }
+          if (S.hipZ) { const yh = Math.min(y, S.pTop); p[0] *= S.hipA(yh) / S.pel(yh, _rLineP).a; z = (dz < 0 ? -1 : 1) * S.hipZ(Math.abs(p[0]), yh, dz < 0 ? -1 : 1); }
           else if (dz < 0) z -= (S.glute || 0) * 0.16 * S.pd * gss(y - (S.hipY - 0.015 * S.pk), 0.055 * S.pk) * Math.pow(-dz, 0.8);
           take(p[0], z);
         }
@@ -12473,7 +12599,7 @@
           // the thighs: a circle round each hip joint (their outer extent does
           // not move when a leg swings — the swing is fore and aft)
           const r = P.legW / 2 + 0.01;
-          for (const sx of [-1, 1]) {
+          for (let sx = -1; sx < 2; sx += 2) {
             const cx = sx * P.hipX, px = cx * dx;                 // ray-circle, far root
             const disc = px * px - (cx * cx - r * r);
             if (disc >= 0) { const t = px + Math.sqrt(disc); if (t > 0) take(t * dx, t * dz); }
@@ -12494,14 +12620,15 @@
       }
       return acc;
     }
-    function samplesAt(list, th) {                             // outline point at any angle
+    const _sa = [0, 0], _sb = [0, 0], _sp = [0, 0];
+    function samplesAt(list, th, out) {                             // outline point at any angle
       const f = ((th / (Math.PI * 2)) % 1 + 1) % 1 * NS, j = Math.floor(f) % NS, k = (j + 1) % NS, w = f - Math.floor(f);
-      return [list[j][0] * (1 - w) + list[k][0] * w, list[j][1] * (1 - w) + list[k][1] * w];
+      const r = out || [0, 0]; r[0] = list[j][0] * (1 - w) + list[k][0] * w; r[1] = list[j][1] * (1 - w) + list[k][1] * w; return r;
     }
     function outNormal(list, th) {
-      const a = samplesAt(list, th - 0.06), b = samplesAt(list, th + 0.06);
+      const a = samplesAt(list, th - 0.06, _sa), b = samplesAt(list, th + 0.06, _sb);
       let nx = b[1] - a[1], nz = -(b[0] - a[0]);
-      const p = samplesAt(list, th);
+      const p = samplesAt(list, th, _sp);
       if (nx * p[0] + nz * p[1] < 0) { nx = -nx; nz = -nz; }
       const l = Math.hypot(nx, nz) || 1;
       return [nx / l, 0, nz / l];
@@ -13517,7 +13644,7 @@
      from was forgotten after 45 s on his head (11 when memory is short), though he held on to it all along; the next one with
      that hair had it cut, pressed under his hat and laid on his face again, and so had he when he turned his head.
      _cbzFrom: what a shape was made from */
-  function geoHold(g, seen) { for (; g; g = g._cbzFrom) { seen.add(g); if (g._cbzUnit) seen.add(g._cbzUnit.geo); if (g._cbzSize) seen.add(g._cbzSize.geo); } }       // (and whose shape he is drawn with: kin)
+  function geoHold(g, seen) { for (; g; g = g._cbzFrom) { seen.add(g); for (let u = g._cbzUnit && g._cbzUnit.geo; u; u = u._cbzFrom) seen.add(u); if (g._cbzSize) seen.add(g._cbzSize.geo); } }       // (and whose shape he is drawn with: kin)
   function geoSee(ch, seen) {
     if (ch && ch.group) ch.group.traverse(function (o) {
       if (!o.geometry) return; geoHold(o.geometry, seen); const u = o.userData;
@@ -13528,6 +13655,21 @@
     });
   }
   const shelves = CBZ.charShelves = function () { return [LIMB_GEO, SHAPE, TORSO_GEO].concat(CBZ.wornShelves || []); };
+  // off the card with it, but not with the corners it shares with one that stays (a print and its cut)
+  function disposeOwn(g, from) {
+    if (!from) { g.dispose(); return; }
+    const A = g.attributes, ix = g.index, own = {}; for (const k in A) if (A[k] !== from.attributes[k]) own[k] = A[k];
+    g.attributes = own; if (ix === from.index) g.index = null;
+    try { g.dispose(); } finally { g.attributes = A; g.index = ix; }
+  }
+  /* CLOTH THAT GOES WITH ONE WEARER'S LEGS (wornkit.js follow, city/clothes.js skirtFollow, drapePanel): where its corners are is his,
+     and which way they look once that is written (mine: the names of what he has of his own). The rest is the garment's: its triangles,
+     colours, weave. It was copied whole for every apron and coat that walked past. */
+  function ownCloth(base, grow, mine) {
+    const g = new THREE.BufferGeometry(); for (const k in base.attributes) g.setAttribute(k, base.attributes[k]); g.setIndex(base.index); g._cbzFrom = base; g.userData = base.userData; g.name = base.name;
+    for (const k of mine) ownPart(g, k); g.boundingSphere = base.boundingSphere.clone(); g.boundingSphere.radius += grow; return g;
+  }
+  function ownPart(g, k) { const a = g.attributes[k], b = g._cbzFrom.attributes[k]; if (a && a === b) { const c = new THREE.BufferAttribute(a.array.slice(), a.itemSize, a.normalized); g.setAttribute(k, c); return c; } return a; }
   function geoForget(seen) {
     const now = performance.now(), out = new Set();
     let n = 0;
@@ -13550,8 +13692,8 @@
     if (n) for (const E of NEAR_FACES.values()) for (const k in E.own) { const g = E.own[k]; if (!g._cbzFrom || !out.has(g._cbzFrom)) continue; if (k.startsWith("hair")) { delete E.own[k]; E.bytes = -1; g.dispose(); } else g._cbzFrom = null; }
     if (n) KIN.forEach(function (list) { let w = 0; for (let i = 0; i < list.length; i++) if (!out.has(list[i])) list[w++] = list[i]; list.length = w; });
     out.forEach(function (g) {
-      let gone = false; const A = g.attributes; const off = (a) => a._cbzGO && !a._cbzArr && !a._cbzZ; for (const k in A) if (off(A[k])) gone = true; if (g.index && off(g.index)) gone = true;
-      for (const q of [g._cbzTintGeo, g]) if (q) { if (gone) q._cbzNoDraw = true; q.dispose(); }
+      let gone = false; const A = g.attributes; const off = (a) => a._cbzGO && !a._cbzArr && !a._cbzZ && a._cbzMake === undefined; for (const k in A) if (off(A[k])) gone = true; if (g.index && off(g.index)) gone = true;
+      for (const q of [g._cbzTintGeo, g]) if (q) { if (gone) q._cbzNoDraw = true; disposeOwn(q, g._cbzFrom && !out.has(g._cbzFrom) ? g._cbzFrom : null); }
       g._cbzTintGeo = null;
     });
     return n;
@@ -13569,6 +13711,7 @@
   CBZ.charGeoTrimStep = geoTrimStep;
   if (typeof CBZ.onAlways === "function") CBZ.onAlways(97.6, function (dt) {
     facesTrim();                                       // (it was asked only when a face came or went: who stood still kept them all)
+    letAllGo(3000); awayStep();
     if (!CBZ.isMobileDevice || (CBZ.CONFIG && CBZ.CONFIG.PHONE_GEO_TRIM === false)) return;
     if (!_geoWalk && (_geoTrimT -= (dt || 0.016)) > 0) return;
     try { if (geoTrimStep(CBZ.memory && CBZ.memory.tight ? GEO_TRIM_RIGS * 2 : GEO_TRIM_RIGS)) _geoTrimT = GEO_TRIM_EVERY; } catch (e) { _geoWalk = null; _geoTrimT = GEO_TRIM_EVERY; }
@@ -13910,10 +14053,11 @@
     headAtlas: HEAD_ATLAS,
     hairStyles: () => Object.keys(HAIR_STYLES),
     hairInfo: (id) => HAIR_STYLES[id] || {},
+    ownCloth, ownPart, clothOff: (g) => disposeOwn(g, g._cbzFrom),
     beardFit,
     // HAIR FOLLOW: sync one hair mesh's morph influences to its neck's yaw now
     // (the renderer does it in onBeforeRender; tools call it after posing)
-    hairTier: hairTier, hairMid: hairMid, hairMidFlat: hairMidFlat, headShade: headShade,
+    scaled: scaled, letGo: letGo, evened: evened, hairTier: hairTier, hairMid: hairMid, hairMidFlat: hairMidFlat, headShade: headShade,
     hairFollow: hairFollowSync,
     hairFollowSpec: HAIR_FOLLOW,
     // THE NECK HAS A RANGE: the limits (radians), an in-place clamp for
