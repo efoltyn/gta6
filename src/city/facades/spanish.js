@@ -77,7 +77,7 @@
             wins: function (i) { const f = Math.round(N * 0.25), j = ((i - 0) % N + N) % N, F0 = N - f; const o = []; const dirs = [F0, F0 + (side > 0 ? 3 : -3)]; const at = dirs.indexOf(j); if (at === 0) o.push([1.2, 2.6, 0.42, 0.2], [FH + 0.9, FH + 2.3, 0.42, 0.2]); else if (at === 1) o.push([2.2, 3.4, 0.42, 0.2], [FH + 1.9, FH + 3.1, 0.42, 0.2]); if (o.length === 0 && Math.abs(j - F0) <= 5 || j === F0 || at === 1) o.push([top + 0.42, top + 1.05, 0.4, 0.2]); return o; }, nx: 1, ny: 3 });
         }
         for (const s of grand ? [-0.28, 0.2] : [0.25 * side]) { const cx = s * W, cc = -D * 0.62; S.chimney(cx, cc, plate, ry + 0.55, 1.0, 0.66, "stucco", body, { cap: body, pots: 0, band: false }); for (const e of [-0.36, 0, 0.36]) S.box(cx + e - 0.09, cx + e + 0.09, ry + 0.5, ry + 0.9, cc - 0.28, cc + 0.28, "stucco", body, "bt"); S.turn(cx, cc, 0, function () { S.gable(-0.58, 0.58, -0.4, 0.4, ry + 0.88, 0.3, "tile", tile, { over: 0.08, verge: 0.1, vergeB: 0.1, trim: tile, soffit: tile, board: 0.06, thick: 0.05 }); }); }
-        H.lamp(0, 2.35, ld * 0.45, 0.08); if (grand) S.ivy(L0 + 0.1, L0 + 1.8, 0.1, y1 + 0.3, ld + 0.01, 0xb0386a, [], 11);
+        H.lamp(0, 2.35, ld * 0.45, 0.08, FH - 0.05); if (grand) S.ivy(L0 + 0.1, L0 + 1.8, 0.1, y1 + 0.3, ld + 0.01, 0xb0386a, [], 11);
       });
       H.doorcase({ kind: "stone", col: stone, rise: grand ? 0.62 : 0.4, tymp: WOOD, lay: "plain" });
     },

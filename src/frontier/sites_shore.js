@@ -18,7 +18,7 @@
     K.cyl("stone",0,f/2,0,3.75,3.95,f,28);S.disc(0,0,3.8,f);K.solid(-2.7,2.7,-2.7,2.7,-.4,f-.1);
     const holes=[{i:[0],y0:f,y1:2.45,is:"open"},...[[7,5.7],[15,9.4],[6,13.2],[14,17]].map(([i,y])=>({i:[i],y0:y,y1:y+1.25,is:"win"}))],n=look.bands.length>1?7:1;
     for(let i=0;i<n;i++){const a=f+(TOP-f)*i/n,b=f+(TOP-f)*(i+1)/n,mine=[];for(const h of holes){const y0=Math.max(a,h.y0),y1=Math.min(b,h.y1);if(y1-y0>.02)mine.push(Object.assign({},h,{y0,y1}));}S.roundWall({k:look.bands[i%look.bands.length],in:"lime",x:0,z:0,r0:R(a),r1:R(b),y0:a,y1:b,t,n:N,holes:mine});}
-    S.hang(true,R(1.3)-.13,{c:0,w:.95,y0:f,y1:2.42,is:"door",hex:look.hexes[look.trim],label:"Lighthouse"},{});S.b("plain",-.7,.7,2.45,2.62,3.14,3.4);for(const s of [-1,1])S.b("plain",s*.6-.08,s*.6+.08,f,2.45,3.14,3.36);S.b("plain",-.9,.9,0,.15,3.7,4.3,2);
+    S.hang(true,R(1.3)-.13,{c:0,a:-.475,b:.475,w:.95,y0:f,y1:2.42,is:"door",hex:look.hexes[look.trim],label:"Lighthouse"},{});S.b("plain",-.7,.7,2.45,2.62,3.14,3.4);for(const s of [-1,1])S.b("plain",s*.6-.08,s*.6+.08,f,2.45,3.14,3.36);S.b("plain",-.9,.9,0,.15,3.7,4.3,2);
     S.board(0,2.95,R(2.95)+.02,1.0,.34,0,(x,W,h)=>T(x,"1871",W/2,h*.55,W*.9,h*.9,"#4a4438"),{clear:1});
     // ---- the stair, round an iron post
     const turns=108/28;K.cyl("iron",0,(TOP+f)/2,0,.14,.14,TOP-f,12);K.solid(-.13,.13,-.13,.13,f,TOP);
@@ -50,11 +50,12 @@
   }
   F.lighthouse=(A,town,at)=>{
     const x=town.x+at.x,z=town.z+at.z,S=new F.SiteHand(A,{id:"lighthouse",name:"The lighthouse",x,z,q:0});
-    build(S,LOOK[town.x>4000?1:0]);S.stand("lighthouse");
+    build(S,LOOK[town.x>4000?1:0]);S.stand("lighthouse").userData.together=true;      // (its doors, its rooms' light and its tower: one thing, core/slice.js)
     const b=new THREE.Group();b.position.set(x,TOP+1.7,z);b.name="lighthouse beam";b.userData.dynamic=true;b.visible=false;
     const mat=new THREE.MeshBasicMaterial({color:0xfff0cc,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false});
     for(const s of [0,PI]){const c=new THREE.CylinderGeometry(9,.5,170,14,1,true);c.rotateX(PI/2);c.translate(0,0,85);c.rotateY(s);const m=new THREE.Mesh(c,mat);m.frustumCulled=false;b.add(m);}
-    A.root.add(b);BEAMS.push({b,mat,A});
+    A.root.add(b);BEAMS.push({b,mat,A,x,z});
   };
-  if(C.onUpdate)C.onUpdate(41.95,dt=>{const n=C.nightAmount||0;for(let i=BEAMS.length-1;i>=0;i--){const q=BEAMS[i];if(!q.b.parent){BEAMS.splice(i,1);continue;}const on=n>.15&&C.city?.arena===q.A;if(q.b.visible!==on)q.b.visible=on;if(on){q.b.rotation.y+=dt*.52;q.mat.opacity=.055*Math.min(1,n*1.3);}}});
+  if(C.onUpdate)C.onUpdate(41.95,dt=>{const n=C.nightAmount||0;for(let i=BEAMS.length-1;i>=0;i--){const q=BEAMS[i];if(!q.b.parent){BEAMS.splice(i,1);continue;}const far=C.standsGlow?C.standsGlow(q.x,q.z):1,on=n>.15&&far>.01&&C.city?.arena===q.A;      // (no haze on it: it is out before its tower is)
+    if(q.b.visible!==on)q.b.visible=on;if(on){q.b.rotation.y+=dt*.52;q.mat.opacity=.055*far*Math.min(1,n*1.3);}}});
 })(window.CBZ);

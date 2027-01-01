@@ -157,13 +157,14 @@
     for(const [x,z] of D.stops||[]){F.shelter?.(A,x0+x,z0+z+Math.sign(z)*3.4,z<0?Math.PI:0,"RIVERGATE","COACH   "+(F.coachTimes?F.coachTimes("14:W",3):"10.15"));keep.push({x0:x0+x-4,x1:x0+x+4,z0:z0+z-6,z1:z0+z+1});}
     if(D.light){F.lighthouse?.(A,town,D.light);keep.push({x0:x0+D.light.x-6,x1:x0+D.light.x+11,z0:z0+D.light.z-6,z1:z0+D.light.z+6});}
     if(D.border){F.borderPost?.(A,town,D.border);keep.push({x0:x0+D.border.x-22,x1:x0+D.border.x+12,z0:z0-20,z1:z0+20},{x0:x0+D.border.x-10,x1:x0+D.border.x+3,z0:z0-D.border.half,z1:z0+D.border.half});}
-    if(D.wheel)F.bigWheel?.(A,town,D.wheel);
+    if(D.wheel)F.bigWheel?.(A,town,D.wheel,D.piers);
     if(D.strip)F.airstrip?.(A,town,D);
     if(D.sawmill){F.sawmill?.(A,town,D.sawmill);keep.push({x0:x0+D.sawmill.x-56,x1:x0+D.sawmill.x+56,z0:z0+D.sawmill.z-56,z1:z0+D.sawmill.z+56});}
     if(D.surplus){F.surplusYard?.(A,town,D.surplus);keep.push({x0:x0+D.surplus.x-23,x1:x0+D.surplus.x+23,z0:z0+D.surplus.z-17,z1:z0+D.surplus.z+17});}
     if(D.plinth){F.tankPlinth?.(A,x0+D.plinth.x,z0+D.plinth.z,D.plinth.ry);keep.push({x0:x0+D.plinth.x-6,x1:x0+D.plinth.x+6,z0:z0+D.plinth.z-6,z1:z0+D.plinth.z+6});}
     if(D.trail){F.trail?.(A,D.trail.map(p=>[x0+p[0],z0+p[1]]));const e=D.trail[D.trail.length-1];F.fenceCut?.(A,x0+e[0],z0+e[1]);}
-    if(D.port)F.port?.(A,town,D.port);
+    const one=(name,f)=>{if(C.standsTogether)C.standsTogether(A.root,name,f);else f();};               // (a trolley hangs from its crane, a chair from its cable: core/slice.js)
+    if(D.port)one("port of "+town.name,()=>F.port?.(A,town,D.port));
     if(D.prison)F.prison?.(A,town,D.prison);                                          // (its ground is one of the town's pads)
     if(D.ski){
       // Opposite the lift queue. Derive the normal from its two stations
@@ -173,7 +174,7 @@
         PARKED.push({x:x0+at[0]+dz*off,z:z0+at[1]-dx*off,face:Math.atan2(-dx,-dz),model,A,car:null});
         keep.push({x0:x0+at[0]-9,x1:x0+at[0]+9,z0:z0+at[1]-9,z1:z0+at[1]+9});
       }
-      F.skiHill?.(A,town,town.id);
+      one("ski hill of "+town.name,()=>F.skiHill?.(A,town,town.id));
     }
     F.forecourts?.(A,town,lay,PARKED);
     if(D.oil){F.oilField?.(A,town,D.oil,D.jacks,PARKED);keep.push({x0:x0+D.oil.x-69,x1:x0+D.oil.x+69,z0:z0+D.oil.z-69,z1:z0+D.oil.z+69});}

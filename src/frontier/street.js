@@ -342,7 +342,8 @@
     if(!idx.length)return null;const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));g.setAttribute("color",new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);g.computeBoundingSphere();
     const o=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,name:"frontier-wash"}));o.name=name;o.renderOrder=4;o.visible=false;o.userData.dynamic=true;root.add(o);WASH.push({o,x:cx/m,z:cz/m,far:far||700,n:-1});return o;
   };
-  if(C.onUpdate)C.onUpdate(41.88,()=>{if(!WASH.length)return;const n=Math.max(0,Math.min(1,((C.litAmount||0)-.15)/.6)),p=C.player&&C.player.pos;for(const w of WASH){const on=n>0&&!!p&&!(w.o.userData.off&&w.o.userData.off())&&Math.abs(p.x-w.x)<w.far&&Math.abs(p.z-w.z)<w.far;if(w.o.visible!==on)w.o.visible=on;if(on&&Math.abs(w.n-n)>.01){w.n=n;w.o.material.color.setScalar(n);}}});
+  // (and it is out before its wall is put away: from the air the light of a house hung there without the house. core/citystream.js standsGlow)
+  if(C.onUpdate)C.onUpdate(41.88,()=>{if(!WASH.length)return;const n=Math.max(0,Math.min(1,((C.litAmount||0)-.15)/.6)),p=C.player&&C.player.pos;for(const w of WASH){const on=n>0&&!!p&&!(w.o.userData.off&&w.o.userData.off())&&Math.abs(p.x-w.x)<w.far&&Math.abs(p.z-w.z)<w.far,k=on?n*(C.standsGlow?C.standsGlow(w.x,w.z,true):1):0;if(w.o.visible!==k>.005)w.o.visible=k>.005;if(on&&Math.abs(w.n-k)>.01){w.n=k;w.o.material.color.setScalar(k);}}});
   // a drum's fire, the mill's burner, the stack at the oil field: city/drumfire.js, which Gang City's drums burn with as well
   F.flamePixels=()=>C.drumFire.pixels();F.fireAt=(A,x,y,z,size)=>C.drumFire?C.drumFire.at(A.root,x,y,z,size):null;
 })(window.CBZ);

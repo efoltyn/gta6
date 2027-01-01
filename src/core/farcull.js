@@ -268,7 +268,7 @@
     // session, and it is exactly the pool that lights up after dusk.
     let cacheable = true;
     try {
-      if (o.userData && (o.userData.dynamic || o.userData.terrain)) { b.dynamic = true; }
+      if (o.userData && ((o.userData.dynamic && !o.userData.part) || o.userData.terrain)) { b.dynamic = true; }
       else if (o.name === "city-crowd") { b.dynamic = true; }
       else if (o.isInstancedMesh) {
         // an InstancedMesh's geometry sphere is ONE prototype at the object's
@@ -442,7 +442,7 @@
       const ch = sch[si];
       if (!ch || (!ch.isMesh && !ch.isGroup)) continue;
       const cud = ch.userData;
-      if (cud && (cud.terrain || cud.worldSurface || cud.unifiedSurface || cud.dynamic)) continue;
+      if (cud && (cud.terrain || cud.worldSurface || cud.unifiedSurface || (cud.dynamic && !cud.part))) continue;
       if (budgetObj && !bounds.has(ch)) {
         const cheapC = ch.isMesh && !ch.isInstancedMesh && ch.geometry && ch.geometry.boundingSphere;
         if (!cheapC) { if (budgetObj.left <= 0) continue; budgetObj.left--; }
@@ -600,7 +600,10 @@
       }
       const b = boundsFor(o);
       if (b.dynamic) continue;
-      if (o.position.x !== b.px || o.position.z !== b.pz) {
+      if (o.userData && o.userData.part && (o.position.x !== b.px || o.position.z !== b.pz)) {
+        // a gate that slides along its wall is where it is now, and as far away as the wall (core/slice.js userData.part)
+        b.x += o.position.x - b.px; b.z += o.position.z - b.pz; b.px = o.position.x; b.pz = o.position.z;
+      } else if (o.position.x !== b.px || o.position.z !== b.pz) {
         // it MOVED — an actor/vehicle, not static city. Blacklist forever and
         // hand visibility back if we were the ones who hid it.
         b.dynamic = true;

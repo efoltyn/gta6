@@ -98,7 +98,7 @@
     // the shaft with its steps, the pump astride it
     Q.prop("stoneWell", { r: 1.55 }, 11, 0); Q.solid(11, 0, 3.9, 3.9, 1.5); if (CBZ.platforms) for (const q of [[2.75, 0.22], [2.4, 0.44]]) { const p = Q.at(11, 0); CBZ.platforms.push({ minX: p.x - q[0], maxX: p.x + q[0], minZ: p.z - q[0], maxZ: p.z + q[0], top: q[1] }); } Q.prop("windPump", {}, 11, 0); for (const i of [-1, 1]) for (const j of [-1, 1]) Q.solid(11 + i * 2.35, j * 2.35, 0.34, 0.34, 5);
     { const g = new THREE.Group(), p = Q.at(9.45, 0), R = CBZ.propModel && CBZ.propModel("windRotor", {}); if (R) { const m = new THREE.Mesh(R, CBZ.propMaterial()); m.userData.moves = true; m.castShadow = true; m.name = "adars-well-sails"; g.add(m); }
-      g.name = "adars-well-rotor"; g.userData.dynamic = true; g.position.set(p.x, 9.55, p.z); g.rotation.y = Q.yaw; Q.root.add(g); MOVE.sails = g; MOVE.yaw = g.rotation.y; MOVE.x = p.x; MOVE.z = p.z; }
+      g.name = "adars-well-rotor"; g.userData.dynamic = g.userData.part = true; g.position.set(p.x, 9.55, p.z); g.rotation.y = Q.yaw; Q.root.add(g); MOVE.sails = g; MOVE.yaw = g.rotation.y; MOVE.x = p.x; MOVE.z = p.z; }
     // the cistern, the channel on its piers, the plots it runs down to
     Q.prop("stoneBasin", { w: 4.4, d: 6, h: 1.4 }, 18.4, 0); Q.solid(18.4, 0, 4.4, 6, 1.4); Q.box(C.woodDk, 14.8, 0, 1.52, 3.6, 0.06, 0.46); for (const e of [-1, 1]) Q.box(C.woodDk, 14.8, e * 0.23, 1.6, 3.6, 0.2, 0.05);
     Q.prop("stoneBasin", { w: 17, d: 0.9, h: 0.6, t: 0.22 }, 29.2, 0); Q.solid(29.2, 0, 17, 0.9, 0.6); for (let i = 0; i < 4; i++) for (const e of [-1, 1]) Q.prop("cropBed", { w: 3.5, d: Q.lite ? 8 : 11, kind: (i + (e > 0 ? 1 : 0)) % 3, n: i }, 23.4 + i * 4.3, e * 6.6);

@@ -57,9 +57,9 @@
     flatOff=0;for(const q of FLATS){const m=F.thriftFlat(q.o,eye)<1.5?0:q.was;if(q.o.layers.mask!==m)q.o.layers.mask=m;if(!m)flatOff++;}
   }
   const WORKS=[];let worksOff=0,worksA=null;
-  F.farOff=(x,z,r,things)=>{const M=[];for(const o of [].concat(things))if(o)o.traverse(q=>{if(q.isMesh)M.push({o:q,was:q.layers.mask});});WORKS.push({x,z,r:PHONE?r*.75:r,M,on:true});};
+  F.farOff=(x,z,r,things)=>{const M=[];for(const o of [].concat(things))if(o)o.traverse(q=>{if(q.isMesh)M.push({o:q,was:q.layers.mask});});const of=[];for(let o=M[0]&&M[0].o;o;o=o.parent)of.push(o);WORKS.push({x,z,r:PHONE?r*.75:r,M,of,on:true});};
   function works(A,eye){
-    if(A!==worksA){worksA=A;for(let i=WORKS.length-1;i>=0;i--){let o=WORKS[i].M[0]&&WORKS[i].M[0].o;while(o&&o!==A.root)o=o.parent;if(!o)WORKS.splice(i,1);}}      // (a new game: let go of the old world's)
+    if(A!==worksA){worksA=A;for(let i=WORKS.length-1;i>=0;i--)if(!WORKS[i].of.includes(A.root))WORKS.splice(i,1);}      // (a new game: let go of the old world's. Asked of where it was put up: what the streamer has put away hangs nowhere, and was forgotten here for good)
     worksOff=0;for(let i=WORKS.length-1;i>=0;i--){const w=WORKS[i];const on=Math.hypot(eye.x-w.x,eye.z-w.z)<w.r*(w.on?1.04:1);if(on!==w.on){w.on=on;for(const q of w.M)q.o.layers.mask=on?q.was:0;}if(!on)worksOff+=w.M.length;}}
   F.thriftStats=()=>({pieces,off,flats:FLATS.length,flatsOff:flatOff,works:WORKS.length,worksOff});
   let t=0;

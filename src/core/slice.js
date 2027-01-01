@@ -176,10 +176,30 @@
      group that stayed in the scene. The next thing built into that group (the
      lift, and the three floor slabs it cuts its shaft through) stood there
      with no building round it. OWNER (his iPhone): "this type of broken
-     building". */
-  function isHorizon(o) {
+     building".
+
+     AND SO IS WHATEVER STANDS AND HAS A MOVING PART. "Anything dynamic stays"
+     was meant for what walks and drives. It also kept the big wheel of Lantern
+     Key turning over the sea when its legs, its axle and its pier had been
+     parked, the trolleys of Southport's cranes, the chairs of Pinecrest's lift
+     and the light of a lighthouse's room, for which the lighthouse was opened
+     and its doors left (owner: "find the floating fucking Ferris wheel and
+     find all other instances of this"). Three words for it:
+       (none)              a group up to ONE metres across its middle with
+                           something still and something moving in it
+       userData.together   a group of any size: never opened, and streamed as
+                           one thing of its own, seen from the air as far as an
+                           airfield is (core/citystream.js). CBZ.standsTogether
+                           makes one of what a builder puts up
+       userData.part       something in the root that moves in its place (a gate
+                           that hangs on a wall): it goes by distance like the
+                           wall, here and in core/farcull.js */
+  const ONE = 60;
+  const moves = function (u) { return !!u.dynamic && !u.part; };
+  // it is seen from everywhere, or reaches to the horizon
+  function lasts(o) {
     const u = o.userData || {};
-    if (u.worldSurface || u.terrain || u.metroFar || u.farLod != null || u.dynamic) return true;
+    if (u.worldSurface || u.terrain || u.metroFar || u.farLod != null) return true;
     // SCENERY POOLS ARE HORIZON TOO (core/sight.js). An instanced wood, a
     // thicket or a scatter is a few MB of matrices and is seen from the air
     // kilometres past the keep circle; parked, it came back as a whole stand
@@ -189,6 +209,21 @@
     const m = Array.isArray(o.material) ? o.material[0] : o.material;
     return !!(m && (m.isShaderMaterial || (m.userData && m.userData._cbzFogScaled)));
   }
+  /* What `build` hangs in the root (or a list of what hangs there already) is
+     one thing, and comes and goes as one (see above). What lasts (ground, far forms) stays where it was put. Things
+     in the root lie in world metres, so the group itself lies at nought. */
+  CBZ.standsTogether = function (root, name, build) {
+    const had = typeof build === "function" ? new Set(root.children) : null;
+    const out = had ? build() : build;
+    const mine = (had ? root.children : build).filter(function (o) { return o && !(had && had.has(o)) && !lasts(o) && !(o.userData && o.userData.bld) && !CBZ.sliceCityPool(o); });
+    if (mine.length) {
+      const g = new window.THREE.Group();
+      g.name = name; g.userData.together = true;
+      for (const o of mine) g.add(o);
+      root.add(g); g.updateWorldMatrix(true, true);
+    }
+    return out;
+  };
   // a pool every building in the city writes into, for as long as the city stands
   CBZ.sliceCityPool = function (o) {
     const k = o.userData && o.userData.worldSpacePool;
@@ -206,16 +241,31 @@
     // LOCAL bounds (all near the origin): the downtown streets were parked
     // as "725 m away" (the same trap core/batch.js documents).
     root.updateWorldMatrix(true, true);
-    // world bounds of a subtree; null if it holds horizon (never removed
-    // whole), unless `all`: a building's bounds are everything in it
+    // world bounds of a subtree, in `box`; null if it holds horizon (never
+    // removed whole) or something that moves (`live`, and `still` says whether
+    // anything stands there with it), unless `all`: a building's bounds are
+    // everything in it
+    let horizon = false, live = false, still = false, house = false;
     function boundsOf(o, all) {
-      let horizon = false;
+      horizon = live = still = house = false;
       box.makeEmpty();
-      o.traverse(function (c) {
+      const walk = function (c, all) {
         if (horizon) return;
-        if (!all && isHorizon(c)) { horizon = true; return; }
+        if (c.userData && c.userData.part) all = true;        // (one thing, whatever moves in it)
+        if (!all) {
+          if (lasts(c)) { horizon = true; return; }
+          if (c !== o && c.userData && c.userData.bld) house = true;
+          // (where it is will do: what holds it up is round it)
+          if (moves(c.userData || {})) { live = true; box.expandByPoint(v.setFromMatrixPosition(c.matrixWorld)); return; }
+        }
+        measure(c);
+        const ch = c.children;
+        for (let i = 0; i < ch.length; i++) walk(ch[i], all);
+      };
+      const measure = function (c) {
         const g = c.geometry;
         if (!g || !(c.isMesh || c.isLine || c.isPoints)) return;
+        still = true;
         if (!g.boundingBox) { try { g.computeBoundingBox(); } catch (e) { return; } }
         if (!g.boundingBox || g.boundingBox.isEmpty()) return;
         if (c.isInstancedMesh) {
@@ -228,8 +278,9 @@
         }
         gb.copy(g.boundingBox).applyMatrix4(c.matrixWorld);
         box.union(gb);
-      });
-      return horizon ? null : box;
+      };
+      walk(o, all);
+      return horizon || live ? null : box;
     }
     function outside(b) {
       const cx = Math.max(b.min.x, Math.min(s.x, b.max.x)), cz = Math.max(b.min.z, Math.min(s.z, b.max.z));
@@ -250,12 +301,14 @@
       // a live body (an animal: userData.dynamic) is never opened: it moves,
       // so its parts were being parked one by one from under a group that
       // stayed and walked on without them (13.5k wildlife parts, measured)
-      if (o.userData && o.userData.dynamic) { stats.kept++; return; }
+      if (moves(o.userData || {})) { stats.kept++; return; }
       // the rooms behind the windows are ONE pool for the whole city, and it
       // grows as buildings are built (city/interiorlight.js): it always stands
       if (CBZ.sliceCityPool(o)) { stats.kept++; return; }
       const bld = o.userData && o.userData.bld;
-      const b = boundsOf(o, !!bld);
+      let one = !!(o.userData && o.userData.together);
+      let b = boundsOf(o, !!bld || one);
+      if (!b && live && still && !horizon && !house && Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) < 2 * ONE) { one = true; b = box; }
       if (b && b.isEmpty()) { stats.kept++; return; }
       if (b && outside(b)) {
         const job = take(o, b, bld);
@@ -263,7 +316,7 @@
         return;
       }
       if (bld) { stats.kept++; stays.add(o); if (!inside(b)) own(bld, null); return; }
-      if (b && inside(b)) { stats.kept++; return; }
+      if (one || (b && inside(b))) { stats.kept++; return; }
       // straddles the edge, or holds horizon somewhere inside: open it
       if (o.children && o.children.length && depth < 6) {
         stats.opened++;

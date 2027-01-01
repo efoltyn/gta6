@@ -39,7 +39,7 @@
     P.stacks.forEach(([x,z])=>{const n=7+Math.floor(H(x,z,5)*5);K.prop("lumber",{n,snow:1},x,0,z);K.solid(x-1.35,x+1.35,z-3.2,z+3.2,0,.18+n*.246);});
     {const [x,z]=P.loader;K.prop("logLoader",{snow:1},x,0,z,-Math.PI/2);K.solid(x-1.9,x+2.3,z-1.45,z+1.45,0,2.6);}
     P.trucks.forEach(([x,z],i)=>{K.prop("logTrailer",{n:i},x,0,z);K.solid(x-1.25,x+1.25,z-5.5,z+5.5,0,3.3);});
-    {const built=F.finishPaint(K,M,{ember:false,lamp:false});F.farOff?.(X,Z,1400,built);}      // (built first: an optional call does not even work out what it is handed)
+    {const built=F.finishPaint(K,M,{ember:false,lamp:false}),fire=FIRES[FIRES.length-1].f;C.standsTogether?.(A.root,"sawmill",[built,fire]);F.farOff?.(X,Z,1400,[built,fire]);}      // (built first: an optional call does not even work out what it is handed)
   };
   // ---- Coldwater
   F.surplusYard=(A,town,at)=>{

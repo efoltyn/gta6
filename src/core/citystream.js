@@ -1086,7 +1086,16 @@
     ? /island_military|fort adar|island_airport|airport_capeharbor|airside|airport_kit|airfield|airport-tower|airport-forecourt|airport-fence|speedway/
     : /island_military|fort adar|island_airport|airport_capeharbor|airside|airport_kit|airfield|airport-tower|airport-forecourt|airport-fence|speedway|gov site/;
   const AIR_LANDMARK_R = CBZ.isMobileDevice ? 1800 : 3400;
-  function isAirLandmark(j) { return !!(j && j.name && AIR_LANDMARK_RE.test(j.name)); }
+  // (and a pier with its cranes, a lighthouse, a ski lift: core/slice.js userData.together)
+  function isAirLandmark(j) { return !!(j && (j.air || (j.name && AIR_LANDMARK_RE.test(j.name)))); }
+  /* HOW FAR A THING STANDS THAT HAS NO FAR FORM: to where the fog closes, or from the air as far as a landmark is kept.
+     Whoever shines without haze (a flare, a beam) asks, and is out by then: CBZ.standsGlow(x, z) is 1 near by, 0 there.
+     (`plain`: it shines on an ordinary wall, which from the air is put away much sooner.) */
+  CBZ.standsTo = function (plain) { const S = CBZ.sight(), s = CBZ.slice; return S.airborne && s && s.stream ? Math.min(S.far, plain ? (CBZ.isMobileDevice ? 480 : 620) : AIR_LANDMARK_R) : S.far; };
+  CBZ.standsGlow = function (x, z, plain) {
+    const S = CBZ.sight(), R = CBZ.standsTo(plain), t = (Math.hypot(x - S.x, z - S.z, S.airborne ? S.y || 0 : 0) / R - 0.62) / 0.3;
+    return t <= 0 ? 1 : t >= 1 ? 0 : 1 - t * t * (3 - 2 * t);
+  };
   function airLandmarkInRange(j, ex, ez, ah, lead, pad) {
     const r = AIR_LANDMARK_R + (pad || 0), r2 = r * r;
     if (jobDist(j, ex, ez) <= r2) return true;
@@ -1925,6 +1934,7 @@
     const r = { minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z };
     let job;
     if (bld) { job = prunedJob("shell " + Math.round(bld.ox) + "," + Math.round(bld.oz), r); job.bld = bld; }
+    else if (o.userData && o.userData.together) { job = prunedJob("one thing " + o.name, r); job.air = true; }
     else if (r.maxX - r.minX > 400 || r.maxZ - r.minZ > 400) job = prunedJob("pruned wide " + (o.name || o.type), r);
     else {
       const k = Math.floor((r.minX + r.maxX) / 800) + "," + Math.floor((r.minZ + r.maxZ) / 800);

@@ -268,7 +268,7 @@
       for(let j=0;j<9;j+=3){N[o+j]=x*l;N[o+j+1]=y*l;N[o+j+2]=z*l;K[o+j]=((c>>10&31)/31)**2*65535;K[o+j+1]=((c>>5&31)/31)**2*65535;K[o+j+2]=((c&31)/31)**2*65535;I[(o+j)/3]=k;}}});
     const G=new THREE.BufferGeometry();G.setAttribute("position",new THREE.BufferAttribute(P,3));G.setAttribute("normal",new THREE.BufferAttribute(N,3,true));G.setAttribute("color",new THREE.BufferAttribute(K,3,true));G.setAttribute("aFarId",new THREE.BufferAttribute(I,1));G.computeBoundingSphere();
     const R=new Uint8Array(L.length*4),tex=new THREE.DataTexture(R,L.length,1,THREE.RGBAFormat,THREE.UnsignedByteType);tex.magFilter=tex.minFilter=THREE.NearestFilter;tex.generateMipmaps=false;tex.needsUpdate=true;
-    const m=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,name:"frontier-far-things"});F?.highAir?.(m,null,"frontier-far-things");C.sightFade(m,"far",{cover:true,readyMap:{map:{value:tex},size:{value:new THREE.Vector2(L.length,1)},attr:"aFarId"}});
+    const m=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,name:"frontier-far-things"});F?.highAir?.(m,null,"frontier-far-things-2",false,false,true);C.sightFade(m,"far",{cover:true,readyMap:{map:{value:tex},size:{value:new THREE.Vector2(L.length,1)},attr:"aFarId"}});
     if(W){W.m.geometry.dispose();}FELL.clear();
     at.push(n*3);W={m:new THREE.Mesh(G,F?m:[m]),at,R,tex,t:0,S:L.map(q=>({name:q[0],x:q[1],z:q[2],kind:/^(street|dead shop|town lot|gov site|place|the Kites|lm:.*)/.exec(q[0])[0],job:null,probe:null,main:q[0].startsWith("gov site"),ready:0,gone:false}))};
     W.m.name="what stands in the country";W.m.matrixAutoUpdate=false;W.m.userData.dynamic=true;W.m.raycast=()=>{};root.add(W.m);W.m.matrixWorld.copy(root.matrixWorld);return W;

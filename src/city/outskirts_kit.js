@@ -1615,11 +1615,12 @@
       F.box("conc", (hx0 + hx1) / 2, 0.05, 0, hx1 - hx0, 0.1, hz * 2);
       F.solid(hx0 - 0.3, hx1 + 0.3, -hz - 0.4, hz + 0.4, EH - 0.1, EH + RH + 0.1);
       // the winding drum on its frame, the engine and flywheel, a brake lever
-      F.cyl("ironDk", 14.2, 1.4, -1.0, 0.85, 0.85, 2.0, 20, Math.PI / 2);
+      F.cyl("ironDk", 14.2, 1.4, 0, 0.85, 0.85, 2.0, 20, Math.PI / 2);
       for (const s of [-1, 1]) { F.cyl("iron", 14.2, 1.4, s * 1.05, 1.0, 1.0, 0.1, 20, Math.PI / 2); F.box("timber", 14.2, 0.6, s * 1.25, 0.4, 1.2, 0.3); }
       for (let k = 0; k < 8; k++) F.cyl("cable", 14.2, 1.4, -0.95 + k * 0.25, 0.88, 0.88, 0.04, 20, Math.PI / 2);
       F.solid(13.2, 15.2, -1.4, 1.4, 0, 2.3);
       F.box("ironDk", 17.5, 0.7, -0.6, 2.0, 1.2, 1.0);
+      F.cyl("ironDk", 17.5, 1.2, 0.05, 0.07, 0.07, 0.5, 8, Math.PI / 2);
       F.cyl("iron", 17.5, 1.2, 0.2, 0.6, 0.6, 0.15, 18, Math.PI / 2);
       F.cyl("ironDk", 18.2, 2.2, -0.6, 0.15, 0.15, 2.8, 8);
       F.bar("iron", 15.8, 0.1, 1.6, 15.6, 1.4, 1.5, 0.05);

@@ -34,10 +34,12 @@
   const at=(root,x,y,z,size)=>{
     const L=looks(),k=size||1,q=L[Math.floor(H(x,z,0xf1a)*L.length)%L.length],f=new THREE.Mesh(flameGeo,q.m);f.position.set(x,y,z);f.scale.set(.66*k,.86*k,.66*k);f.rotation.y=H(x,z,0xf1b)*3;f.name="street fire";f.castShadow=false;f.userData.dynamic=true;f._k=k;root.add(f);FIRES.push(f);return f;
   };
+  // (the streamer has put it away with its ground, and brings it back with it: it stood still from then on)
+  const waits=f=>{const j=C.streamOwnerOf&&C.streamOwnerOf(f);return!!j&&j.state==="parked"&&!!C.streamJobs&&C.streamJobs.indexOf(j)>=0;};
   C.onUpdate&&C.onUpdate(41.9,dt=>{
     const p=C.player&&C.player.pos;if(!p||!FIRES.length||C.game.mode!=="city")return;clock+=dt;
     // (a fire goes with the ground it stood on)
-    if((gone-=dt)<=0){gone=3;for(let i=FIRES.length-1;i>=0;i--){let q=FIRES[i];while(q.parent)q=q.parent;if(q===FIRES[i]||C.scene&&q!==C.scene)FIRES.splice(i,1);}}
+    if((gone-=dt)<=0){gone=3;for(let i=FIRES.length-1;i>=0;i--){let q=FIRES[i];while(q.parent)q=q.parent;if((q===FIRES[i]||C.scene&&q!==C.scene)&&!waits(FIRES[i]))FIRES.splice(i,1);}}
     for(const q of LOOKS)q.t.offset.x=(Math.floor(clock*11+q.ph)%FN)/FN;
     for(const f of FIRES)if((f.getWorldPosition(W),Math.abs(p.x-W.x)+Math.abs(p.z-W.z)<90+60*f._k)){const k=f._k;f.scale.y=k*(.86+.10*Math.sin(clock*7.3+f.position.x)+.06*Math.sin(clock*13.1));f.rotation.y+=dt*.25;}
   });

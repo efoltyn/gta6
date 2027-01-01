@@ -54,7 +54,7 @@
     B.arms.length = 0; const bar = CBZ.propModel && CBZ.propModel("barrierArm", { len: 5.1 });
     for (const s of [-1, 1]) {      // (eastbound keeps the south lane, +z)
       const g = new THREE.Group(); g.position.set(X + s * 6.4, 1.05, Z + s * 5.4); g.rotation.y = s > 0 ? Math.PI : 0; if (bar) { const m = new THREE.Mesh(bar, CBZ.propMaterial()); m.userData.moves = true; m.castShadow = true; g.add(m); }
-      g.name = "border-bar"; g.userData.dynamic = true; root.add(g); B.arms.push({ g: g, x: X + s * 6.4, z: Z + s * 2.7, s: s, a: 0 });
+      g.name = "border-bar"; g.userData.dynamic = g.userData.part = true; root.add(g); B.arms.push({ g: g, x: X + s * 6.4, z: Z + s * 2.7, s: s, a: 0 });
     }
     B.g = B.arms[0].g; B.x = X; B.z = Z;
     K.words(root, [{ t: "KINGDOM OF KESH", x: X - 7.86, y: 5.86, z: Z, r: -Math.PI / 2, w: 9.6, h: 0.62, bg: "#14505a", fg: "#ffe2a0" }, { t: "REPUBLIC OF LIBERTY", x: X + 7.86, y: 5.86, z: Z, r: Math.PI / 2, w: 9.6, h: 0.62, bg: "#14505a" }, { t: "CUSTOMS HOUSE", x: X + 1, y: 3.55, z: Z - 15.42, r: 0, w: 5.2, h: 0.55, bg: "#14505a" }, { t: "ALL LORRIES STOP HERE", x: X - 9.2, y: 1.9, z: Z + 9.0, r: -Math.PI / 2, w: 2.8, h: 0.5, bg: "#d8cda8", fg: "#3a2a20" }], "kesh-border-words");

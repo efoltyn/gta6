@@ -41,7 +41,7 @@
     for(const o of [-.45,0,.45]){K.cyl(o?"rust":"steel",-39+o,.55,(P.rack[1]+7+31)/2,.14,.14,24-P.rack[1],10,Math.PI/2);}for(let z=P.rack[1]+10;z<30;z+=5){K.box("conc",-39,.19,z,1.5,.38,.35);K.box("steel",-39,.39,z,1.4,.05,.12);}
     // ---- the loading rack: a roof on posts, a walkway over the trucks, two arms
     { const [x,z]=P.rack;K.prop("loadingRack",null,x,0,z);for(const a of [-1,1])for(const b of [-1,1])K.solid(x+a*9.4-.3,x+a*9.4+.3,z+b*5-.3,z+b*5+.3,0,6);K.solid(x-1.15,x+1.15,z-1.35,z-.65,0,1.6);K.plat(x-.6,x+.6,z-5.1,z+5.1,4.15);
-      for(let i=0;i<8;i++)K.plat(x-.5,x+.5,z+5.1+i*.4,z+5.5+i*.4,4.12*(8-i)/9);for(const s of [-1,1]){K.box("lamp",x+s*5,5.62,z,3,.06,.3);K.box("steel",x+s*5,5.7,z,3.1,.1,.4);F.lightAt?.(A,X+x+s*5,5.6,Z+z,0);}
+      for(let i=0;i<8;i++)K.plat(x-.5,x+.5,z+5.1+i*.4,z+5.5+i*.4,4.12*(8-i)/9);for(const s of [-1,1]){K.box("lamp",x+s*5,5.62,z,3,.06,.3);K.box("steel",x+s*5,5.7,z,3.1,.1,.4);for(const e of [-1.2,1.2])K.box("steel",x+s*5+e,5.93,z,.05,.42,.05);F.lightAt?.(A,X+x+s*5,5.6,Z+z,0);}
       if(PARKED)for(const [tx,tz,ry] of P.trucks)PARKED.push({x:X+tx,z:Z+tz,face:ry,model:"Fuel Tanker",A,car:null,spawn:()=>C.spawnFuelTanker&&C.spawnFuelTanker(X+tx,Z+tz,ry,{})}); }
     // ---- three columns with their pipes, a control hut
     for(const [x,z,r,h] of P.columns){K.prop("column",{r,h},x,0,z);K.solid(x-r,x+r,z-r,z+r,0,h);K.solid(x-.45,x+.45,z+r,z+r+.45,0,3);K.box("lamp",x,h+1.6,z+r*.4,.3,.14,.2);}
@@ -51,7 +51,7 @@
     // ---- the fence, its gate in the north
     { const R=P.r-4,n=(x0,z0,x1,z1)=>F.wireFence(K,"steel",x0,z0,x1,z1,2.2);
       n(-R,-R,-9,-R);n(3,-R,R,-R);n(-R,R,R,R);n(-R,-R,-R,R);n(R,-R,R,R);K.box("yellow",-3,2.5,-R,12.4,.16,.16);for(const x of [-9,3]){K.box("yellow",x,1.3,-R,.3,2.6,.3);K.solid(x-.16,x+.16,-R-.16,-R+.16,0,2.6);}K.box("white",-13,1.45,-R-.1,3.5,.9,.05);F.board?.(A,"DANGER  NO NAKED FLAMES",3.4,.8,X-13,1.45,Z-R-.14,Math.PI,"#c9c4b4","#8f2417"); }
-    F.finishPaint(K,M,{lamp:false,beacon:false,chain:false});
+    const stands=F.finishPaint(K,M,{lamp:false,beacon:false,chain:false});
     // ---- the pumps: a frame that stands, a beam that nods, weights that turn
     const J=P.jacks.map(([x,z,r])=>[X+x,Z+z,r]).concat((jacks||[]).map(([x,z,r])=>[town.x+x,town.z+z,r])),N=J.length;
     const base=inst(A,"jackBase",null,N,"pump frames"),beam=inst(A,"jackBeam",null,N,"pump beams"),crank=inst(A,"jackCrank",null,N,"pump weights"),arms=inst(A,"jackPitman",null,N,"pump arms"),rod=inst(A,"jackRod",null,N,"pump rods");
@@ -59,9 +59,11 @@
       list.push({A,x,y:0,z,r:1.7,h:5.2,hp:70,scale:.62,leak:true,kind:"jack",blow(){W.off[i]=1;W.tip[i]=.55+.3*Math.sin(i*2.1);}}); });
     // ---- the fire at the top of the stack
     // (one fire from the ladder to the highway, the drawn flame every other fire out here is: it was three cones
-    //  that turned into a cloud of real fire at 260 m. No haze on it: you see a flare before you see its field.)
+    //  that turned into a cloud of real fire at 260 m. No haze on it, and it is out before the haze has its stack:
+    //  it burned in the white with nothing under it, and from the air with the stack put away)
     const fire=F.fireAt?F.fireAt(A,X,P.stack-.3,Z,7.4):null;
     if(fire){fire.name="flare";fire.material=fire.material.clone();fire.material.fog=false;fire.rotation.order="XZY";}      // (turned about itself first, then leaned by the wind)
+    C.standsTogether?.(A.root,"oil field",[stands,fire]);
     const W={A,X,Z,J,N,base,beam,crank,arms,rod,fire,off:new Uint8Array(N),tip:new Float32Array(N),t:0,light:C.bigFlame?C.bigFlame({x:X,y:P.stack+2,z:Z,r:190,c:0xff8a3c}):null};FIELDS.push(W);nod(W);for(const q of [base,beam,crank,arms,rod])q.computeBoundingSphere();
   };
   // The shaft turns; the arm from its pin (.75 m out) to the beam's tail (3 m back) is 2.84 m long, and that decides how the beam stands.
@@ -78,7 +80,7 @@
   C.onUpdate&&C.onUpdate(41.97,dt=>{
     if(C.game.mode!=="city")return;const p=C.player&&C.player.pos;if(!p)return;
     for(const W of FIELDS){
-      if(C.city?.arena!==W.A)continue;const d=Math.abs(p.x-W.X)+Math.abs(p.z-W.Z);if(d>2600)continue;
+      if(C.city?.arena!==W.A)continue;const d=Math.abs(p.x-W.X)+Math.abs(p.z-W.Z);if(W.fire){const k=C.standsGlow?C.standsGlow(W.X,W.Z):1;W.fire.visible=k>.01;W.fire.material.opacity=k;}if(d>2600)continue;
       W.t+=dt;const f=.86+.1*Math.sin(W.t*2.3)+.07*Math.sin(W.t*5.9+1)+.05*Math.sin(W.t*11.7);if(W.light)W.light.k=Math.min(1,f);
       const wind=C.windNow?C.windNow():null,lx=wind&&isFinite(wind.x)?wind.x*.05:.12,lz=wind&&isFinite(wind.z)?wind.z*.05:.05;
       if(W.fire){W.fire.rotation.x=lz;W.fire.rotation.z=-lx;}

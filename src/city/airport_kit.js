@@ -3560,7 +3560,10 @@
     dark.push(put(new THREE.BoxGeometry(0.9, 2.1, 0.1), 0, 1.05, 2.95));
     yield* apart([conc, dark, dome]);
     yield* merged(g, conc, P.concreteMat(0xd0ccc3), { cast: true });
-    yield* merged(g, dark, cmat(0x3a3f45), { cast: true });
+    // (the collar has the drum's and the dome's haze: in the street's own it was gone at 500 m and the dome hung over the drum)
+    const km = new THREE.MeshLambertMaterial({ color: 0x3a3f45 });
+    if (CBZ.terrainFogScale) CBZ.terrainFogScale(km, 0.10);
+    yield* merged(g, dark, km, { cast: true });
     // faceted: the panels read because the icosahedron is flat-shaded
     const dm = new THREE.MeshLambertMaterial({ color: 0x8c8d8a });
     if (CBZ.terrainFogScale) CBZ.terrainFogScale(dm, 0.10);
