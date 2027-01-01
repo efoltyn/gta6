@@ -48,7 +48,7 @@ uniform vec3 uGrShift;
 vec3 grR = vec3(0.0), grV = vec3(0.0, 1.0, 0.0);
 vec2 grP = vec2(0.0), grAx = vec2(0.0), grAy = vec2(0.0), grRay = vec2(0.0), grLean = vec2(0.0);
 float grDist = 0.0, grPl = 1.0, grNear = 0.0;
-float grAO = 1.0, grRg = 0.9, grF = 0.04, grVr = 0.0, grVs = 0.0, grPud = -1.0, grShine = 0.0, grE = 0.0;
+float grAO = 1.0, grRg = 0.9, grF = 0.04, grVr = 0.0, grVs = 0.0, grPud = -1.0, grShine = 0.0, grE = 0.0, grLow = 0.5;
 vec3 grTop = vec3(0.0, 1.0, 0.0);
 #define GR_BEGIN if (grDist <= 0.0) grBegin(vViewPosition, vNormal * mat3(viewMatrix));
 void grBegin(vec3 vp, vec3 n) {
@@ -114,7 +114,7 @@ float grRain(float low, float see, float dip, float soak) {
   float w = uGrWet;
   if (w < 0.002) return 1.0;
   vec2 q = cameraPosition.xz + grR.xz;
-  float lie = grCn(q * 0.21) * 0.55 + grCn(q * 0.63 + 7.0) * 0.30 + grCn(q * 2.1 + 3.0) * 0.15 + dip;
+  float lie = grCn(q * 0.21) * 0.55 + grCn(q * 0.63 + 7.0) * 0.30 + grCn(q * 2.1 + 3.0) * 0.15 + dip * grNear;
   float lv = clamp((lie - 0.62 + 0.22 * w - 0.5 * (1.0 - smoothstep(0.0, 0.2, w))) / (0.12 + 0.04 * w), 0.0, 1.0);
   grPud = mix(lv * lv * (3.0 - 2.0 * lv), smoothstep(-0.12, 0.12, lv * 1.24 - 1.12 + low), see);
   grRg = mix(mix(grRg, min(grRg, 0.40), w * mix(0.55, 0.25 + 0.6 * low, see)), 0.07, grPud * w);
@@ -166,7 +166,7 @@ vec3 ${name}(vec2 p, float per, vec2 run) {          // p in cells; run: cells t
   }
   const BED = [0.180, 0.625];                               // mean over the plane of (1 - up) and of up, each in its own shade
   const STONES = `
-vec4 grChips(vec2 p, float per) {                      // x: height 0..1, yz: its slope per cell, w: which stone
+vec4 grChips(vec2 p, float per) {                      // x: height 0..1, yz: its slope per cell, w: how tall a one (32 steps) and which (the fraction)
   vec2 b = floor(p - 0.5); vec4 o = vec4(0.0);
   for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
     vec2 c = b + vec2(float(i), float(j)); vec3 r = grH3(mod(c, per));
@@ -180,7 +180,7 @@ vec4 grChips(vec2 p, float per) {                      // x: height 0..1, yz: it
     vec2 tilt = (r.xy - 0.5) * 0.36;
     float h = 0.52 + 0.48 * n + dot(tilt, q) - 2.1 * max(e - 0.62, 0.0);
     g = tilt - 2.1 * side * g;
-    if (h > o.x) o = vec4(min(h, 1.0), g.x * u.x - g.y * u.y, g.x * u.y + g.y * u.x, r.z);
+    if (h > o.x) o = vec4(min(h, 1.0), g.x * u.x - g.y * u.y, g.x * u.y + g.y * u.x, floor(n * 31.99) + 0.99 * r.z);
   }
   return o;
 }
@@ -199,31 +199,49 @@ float grBed(float size, float deep, float k, float bind, float vary, out float l
   q += 0.55 * (vec2(grN3(grP * 16.0 + 1.0, 1024.0).x, grN3(grP * 16.0 + 31.0, 1024.0).x) - 0.5) * (0.0625 / size);
   vec3 m = grToStone(q, per, grRay * rel * see);
   vec4 c = grChips(q + m.xy, per);
-  low = 1.0 - c.x; who = c.w;
+  low = 1.0 - c.x; who = fract(c.w);
   float up = smoothstep(0.05, 0.45, c.x), ao = mix(0.68, 1.0, smoothstep(0.0, 0.6, c.x));
   grLean += c.yz * (0.70 * rel * see);
   grAO *= mix(1.0, ao, see);
   // (the mean of stone and binder in their own shade)
-  float tone = mix(bind, 1.0 + vary * (c.w - 0.5), up) / (${BED[0].toFixed(3)} * bind + ${BED[1].toFixed(3)});
+  float tone = mix(bind, 1.0 + vary * (who - 0.5), up) / (${BED[0].toFixed(3)} * bind + ${BED[1].toFixed(3)});
   return mix(1.0, tone, see);
 }
 `;
-  /* EARTH: clods and crumbs, two sizes of the same noise ridged a little, with small stones pressed into it. */
+  /* STONES IN EARTH: of the same stones only those that stand higher than the earth between them, a few (k small) or most of them (k 1),
+     and a little shade where they come out of it. How much of this pixel is stone; who: which. */
+  const PEBBLES = `
+float grPebbles(float size, float deep, float k, out float who) {
+  float see = grSee(size) * grNear, rel = deep / size;
+  who = 0.5;
+  if (see * k < 0.004) return 0.0;
+  vec2 q = grP / size + 0.55 * (vec2(grN3(grP * 8.0 + 3.0, 512.0).x, grN3(grP * 8.0 + 37.0, 512.0).x) - 0.5) * (0.125 / size);
+  float per = floor(64.0 / size + 0.5); vec3 m = grToStone(q, per, grRay * rel * see); vec4 c = grChips(q + m.xy, per);
+  float earth = mix(1.02, 0.30, k), over = c.x - earth, on = smoothstep(0.0, 0.10, over) * see; who = fract(c.w);
+  grLean = mix(grLean, c.yz * (0.8 * rel), on);
+  grAO *= 1.0 - 0.34 * smoothstep(-0.30, 0.0, over) * smoothstep(0.0, 0.10, 0.527 + 0.015 * floor(c.w) - earth) * (see - on);
+  return on;
+}
+`;
+  /* EARTH: clods and crumbs, three sizes of one noise. The lattice of the clods is turned by the triangle of three, four and five, that of
+     the crumbs by as much again: so turned they still close after 64 m, and no row of them runs with the world's axes. */
   const SOIL = `
-float grClodH(vec2 p, float per) { float a = grN3(p, per).x, b = grN3(p * 4.0 + 17.0, per * 4.0).x; return clamp(0.16 + 0.68 * a + 0.34 * (b - 0.5), 0.0, 1.0); }
+vec2 grTurn(vec2 p) { return vec2(4.0 * p.x - 3.0 * p.y, 3.0 * p.x + 4.0 * p.y); }
+vec2 grBack(vec2 g) { return vec2(4.0 * g.x + 3.0 * g.y, 4.0 * g.y - 3.0 * g.x); }
+float grClodH(vec2 p, float per) { float a = grN3(p, per).x, b = grN3(grTurn(p) + 0.37, per).x; return clamp(0.16 + 0.68 * a + 0.34 * (b - 0.5), 0.0, 1.0); }
 ${march("grToClod", "grClodH(p, per)", 5)}
 float grSoil(float size, float deep, float k, out float low) {
   float see = grSee(size * 0.5) * k * grNear, fine = grSee(size * 0.125) * see, rel = deep / size;
   low = 0.5;
   if (see < 0.004) return 1.0;
-  float per = 64.0 / size; vec2 q = grP / size;
-  vec3 m = grToClod(q, per, grRay * rel * see); q += m.xy;
-  vec3 a = grN3(q, per), b = grN3(q * 4.0 + 17.0, per * 4.0), c = grN3(q * 16.0 + 5.0, per * 16.0);
+  float per = floor(12.8 / size + 0.5); vec2 q = grTurn(grP) * (per / 64.0);
+  vec3 m = grToClod(q, per, grTurn(grRay) * (0.2 * rel * see)); q += m.xy;
+  vec3 a = grN3(q, per), b = grN3(grTurn(q) + 0.37, per), c = grN3(q * 16.0 + 5.0, per * 16.0);
   float h = 0.16 + 0.68 * a.x + 0.34 * (b.x - 0.5);
   low = 1.0 - clamp(h, 0.0, 1.0);
-  grLean += (0.68 * a.yz + 1.36 * b.yz * mix(0.5, 1.0, fine) + 1.6 * c.yz * fine) * rel * see;
+  grLean += grBack(0.68 * a.yz + 0.30 * grBack(b.yz) * mix(0.5, 1.0, fine) + 1.6 * c.yz * fine) * (0.2 * rel * see);
   grAO *= mix(1.0, mix(0.66, 1.0, smoothstep(0.12, 0.72, h)), see);
-  return mix(1.0, (0.90 + 0.34 * (h - 0.5) + 0.22 * (c.x - 0.5) * fine) * 1.21, see);
+  return mix(1.0, (0.90 + 0.34 * (h - 0.5) + 0.22 * (c.x - 0.5) * fine) * (1.19 + 0.40 * rel), see);
 }
 `;
 
@@ -241,7 +259,7 @@ float grCast(float k) {
 }
 `;
 
-  const PARTS = { stones: STONES, soil: SOIL, cast: CAST };
+  const PARTS = { stones: STONES, pebbles: PEBBLES, soil: SOIL, cast: CAST };
 
   // the light of a Lambert ground: the same sum, and the shine it never had
   const LIT_LAMBERT = `
@@ -281,7 +299,7 @@ if (grShine > 0.0) {
 `;
 
   const FS = {
-    common: "#include <common>", nrm: "#include <normal_fragment_maps>", end: "#include <lights_fragment_end>",
+    common: "#include <common>", nrm: "#include <emissivemap_fragment>", end: "#include <lights_fragment_end>",
     lam: "#include <lights_lambert_pars_fragment>", phy: "#include <lights_physical_pars_fragment>",
   };
   /* Call it LAST in a hook: the declarations go right under <common>, over everything that uses them, and a second call (a road's deck
@@ -296,7 +314,7 @@ if (grShine > 0.0) {
       fs = fs.slice(0, at) + fs.slice(end + SHUT.length);
     } else {
       const lambert = fs.indexOf(FS.lam) >= 0;
-      fs = fs.replace(FS.nrm, FS.nrm + "\ngrFace(normal, normalize(vViewPosition), diffuseColor.rgb, " + lambert + ");")
+      fs = fs.replace(FS.nrm, "grFace(normal, normalize(vViewPosition), diffuseColor.rgb, " + lambert + ");\n" + FS.nrm)      // (after whatever else leans the normal)
         .replace(FS.end, FS.end + SKY).replace(FS.lam, FS.lam + LIT_LAMBERT).replace(FS.phy, FS.phy + LIT_STANDARD);
       sh.uniforms.uGrWet = WET;
       sh.uniforms.uGrShift = CBZ.worldShift || ZERO;

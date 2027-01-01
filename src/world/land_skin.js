@@ -19,6 +19,7 @@
                             far into the desert it is) and leaves cbzSnowA, cbzSandA: how much snow, how much sand lies there
        .LAY                 the snow, the groomed run and the sand, over all of it. It asks for ln, which way the ground faces,
                             and leaves cbzDN: how they lean. Add it to the world normal
+       .WET                 (the end of LAY) what the rain does between the clods near by
        .LIGHT               after the lights: snow's own (blue shade, glitter, ice)                                              */
 (function(C){
   "use strict";
@@ -71,6 +72,9 @@
   cbzSandA=cbzDry*(1.0-white)*smoothstep(1.28,1.52,diffuseColor.r/max(diffuseColor.g,0.001));
 #endif
   cbzSnowA=white;
+#ifdef CBZ_GR
+  GR_BEGIN
+#endif
   if(cbzSandA<0.995){
   m1=texture2D(uLandN,lp.xz/57.0+0.13); m2=texture2D(uLandN,vec2(lp.x+lp.z*0.4,lp.z-lp.x*0.4)/211.0);
   // where snow lies: all of it far north, then with holes, then in patches, to an edge one can step over
@@ -110,6 +114,17 @@
     // its blades: the one painted sward every lawn has (textures_surface.js), grown long out here, and thin straw where the earth is dry
     if(eye<150.0)diffuseColor.rgb*=mix(vec3(1.0),grassGrainTint(grassGrain(lp.xz*LAND_BLADES,eye*LAND_BLADES)),(1.0-white)*(0.35+0.65*grass*(1.0-0.5*gap))*(1.0-smoothstep(70.0,150.0,eye)));
 #endif
+#ifdef CBZ_GR
+    /* AT YOUR FEET IT HAS A DEPTH (world/ground_relief.js): clods and crumbs where the earth is open, the tussocks a sward stands in, and stones
+       where water or wind took the earth from between them. Snow lies over it, sand has its own. */
+    if(grNear>0.003){
+      float open_=(1.0-white)*(1.0-cbzSandA), turf=grass*(1.0-0.75*gap), who=0.5;
+      diffuseColor.rgb*=grSoil(0.125,mix(0.020,0.030,turf),open_,grLow);
+      float stony=open_*(1.0-smoothstep(0.0,0.5,cbzSandA))*0.8*smoothstep(0.35,1.20,bare*0.55+wash*0.5+sand*0.25+(t2.b-0.5)*0.6+(t1.r-0.5)*0.9)*(1.0-0.9*turf), st=0.0;
+      if(stony>0.004){ st=grPebbles(0.0625,0.028,stony,who); diffuseColor.rgb=mix(diffuseColor.rgb,mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(0.34))),0.45)*mix(1.02,1.78,who),st); grLow*=1.0-st; }
+      grRg=mix(0.95,0.72,st); grShine=grNear*open_*mix(0.20,0.14,turf);
+    }
+#endif
     }
     // brush: metre-wide near, then the stands of it. Thick where the big patches are dark
     float thick=smoothstep(0.62,0.30,m2.r*0.6+m1.r*0.4)*(1.0-0.55*sand);
@@ -125,6 +140,12 @@
   }
   }
 `);
+  // (the rain stands between the clods, the stones, the ripples: world/ground_relief.js grRain)
+  const WET=`
+#ifdef CBZ_GR
+  if(grNear>0.003&&uGrWet>0.002)diffuseColor.rgb*=mix(1.0,grRain(grLow,grSee(0.0625)*grNear,0.0,0.30),1.0-cbzSnowA);
+#endif
+`;
   // (cbzForm: what is left of a mountain's sides from afar, its caller's)
   const LAY=`
 #ifdef CBZ_SNOW
@@ -135,7 +156,7 @@
 #ifdef LAND_SAND
   if(cbzSandA>0.005)cbzSand(diffuseColor.rgb,cbzDN,lp,ln,eye,cbzSandA,(1.0-smoothstep(0.03,0.13,length(ln.xz)/max(ln.y,0.2)))*(1.0-smoothstep(3.0,11.0,ly)));
 #endif
-`;
+`+WET;
   const LIGHT=`
 #ifdef CBZ_SNOW
 { vec3 sp=vec3(0.0); cbzSnowLight(reflectedLight.directDiffuse,reflectedLight.indirectDiffuse,sp,vLandW,normalize(vLandN),distance(cameraPosition-uShift,vLandW),cbzSnowA); }
@@ -181,7 +202,8 @@ void landRun(inout vec3 alb,inout vec3 dN,vec3 p,vec3 n,float eye){
       "#include <project_vertex>","\nvLandW=(modelMatrix*vec4(transformed,1.0)).xyz-uShift;\nvLandN=mat3(modelMatrix)*objectNormal;");
     sh.fragmentShader=put(sh.fragmentShader,"#include <common>","\n"+(sand?"#define LAND_SAND\n":"")+"float landShade=1.0, landRim=0.0, cbzSandA=0.0, cbzDry=0.0, cbzSnowA=0.0, cbzForm=1.0; vec3 cbzDN=vec3(0.0);\n"+(o.decl||"")+shift+"uniform sampler2D uLandN;\n"+(o.sun?"":"uniform vec3 uCbzHazeSun;\n")+"varying vec3 vLandW;\nvarying vec3 vLandN;\n"+(snow?snow.decl:"")+(sand?sand.decl:"")
       +(blades?"#define LAND_BLADES "+(o.blades||.6).toFixed(2)+"\n"+blades+"\n":"")+"// (a side is looked at from the way it faces: both ways only in between)\nvec4 landTwo(vec2 a,vec2 b,float w){return w<0.02?texture2D(uLandN,a):w>0.98?texture2D(uLandN,b):mix(texture2D(uLandN,a),texture2D(uLandN,b),w);}\n"+HOLE_AT+RUN_SNOW);
+    if(C.groundRelief)C.groundRelief.dress(sh,["stones","pebbles","soil"]);
   }
   const noise=()=>TEX||(TEX=dataTex(bytes(),N,N,false));
-  C.landSkin={sample:S,noise,tex:dataTex,run,ask,LAY,LIGHT,get GROUND(){return ground();},get key(){return"|land3"+(C.snowLook?"|"+C.snowLook.key:"")+(C.sandLook?"|"+C.sandLook.key:"");}};
+  C.landSkin={sample:S,noise,tex:dataTex,run,ask,LAY,LIGHT,WET,get GROUND(){return ground();},get key(){return"|land4"+(C.groundRelief?C.groundRelief.key:"")+(C.snowLook?"|"+C.snowLook.key:"")+(C.sandLook?"|"+C.sandLook.key:"");}};
 })(window.CBZ);

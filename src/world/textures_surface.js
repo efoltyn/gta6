@@ -1175,6 +1175,7 @@
           "  float rockW = smoothstep( uGndPar.x, uGndPar.y, slope + ( gndVn( xz / 7.0 ) - 0.5 ) * 0.12 );\n" +
           "  float sandW = ( 1.0 - grassW ) * ( 1.0 - smoothstep( uGndPar.z, uGndPar.w, vGndW.y ) );\n" +
           "  vec3 det = vec3( 1.0 );\n" +
+          "#ifdef CBZ_GR\n  GR_BEGIN\n#endif\n  float gndGrav = 0.0, gndSand = 0.0;\n" +
           "#ifdef GND_MAPS\n" +
           "  float fade = 1.0 - smoothstep( uGndFar * 0.35, uGndFar, vGndD );\n" +
           "  float w9 = gndVn( xz / 9.0 );\n" +
@@ -1204,7 +1205,7 @@
           "  float mott = 1.0 + uGndMix.y * ( 0.28 * ( m1 * 0.55 + m2 * 0.45 ) - 0.14 );\n" +
           "  base *= mix( vec3( mott ), turf, grassW * ( 1.0 - rockW ) );\n" +
           (DRY ? "  { vec2 off = abs( xz - uGndDry.xy ) / uGndDry.zw; float dry = ( 1.0 - smoothstep( 0.80, 1.0, max( off.x, off.y ) ) ) * ( 1.0 - smoothstep( 0.89, 0.97, gr ) ) * smoothstep( 0.74, 0.83, gr );\n" +
-          "    if ( dry > 0.004 ) { vec3 sn = normalize( vGndN ), sc = base; cbzSand( sc, cbzDN, vGndW, sn, vGndD, dry, ( 1.0 - smoothstep( 0.03, 0.13, length( sn.xz ) / max( sn.y, 0.2 ) ) ) * ( 1.0 - smoothstep( 3.0, 11.0, vGndW.y ) ) ); base = sc; det = mix( det, vec3( 1.0 ), dry ); } }\n" : "") +
+          "    if ( dry > 0.004 ) { vec3 sn = normalize( vGndN ), sc = base; cbzSand( sc, cbzDN, vGndW, sn, vGndD, dry, ( 1.0 - smoothstep( 0.03, 0.13, length( sn.xz ) / max( sn.y, 0.2 ) ) ) * ( 1.0 - smoothstep( 3.0, 11.0, vGndW.y ) ) ); base = sc; det = mix( det, vec3( 1.0 ), dry ); gndSand = dry; } }\n" : "") +
           // WHERE THE COUNTRY MEETS A ROAD (signed metres from the road
           // edge): a 2-3 m gravel shoulder with a frayed inner edge, then a
           // mown verge drier than the field and worn to soil in wheel-ruts
@@ -1225,11 +1226,23 @@
           "        vec3 vg = base * mix( vec3( 1.0 ), vec3( 1.22, 1.06, 0.70 ), 0.75 * grassW );\n" +
           "        vg = mix( vg, base * vec3( 1.40, 0.76, 0.58 ), rut * 0.7 * grassW );\n" +
           "        base = mix( base, vg, verge );\n" +
-          "        base = mix( base, gravel, grav );\n" +
+          "        base = mix( base, gravel, grav ); gndGrav = grav;\n" +
           "      }\n" +
           "    }\n" +
           "  }\n" +
           "  vec3 gOut = base * det;\n" +
+          // AT YOUR FEET (world/ground_relief.js): the tussocks of the turf, clods and a few stones in open earth, the chips of a shoulder
+          "#ifdef CBZ_GR\n" +
+          "  if ( grNear > 0.003 ) {\n" +
+          "    float open_ = ( 1.0 - rockW ) * ( 1.0 - gndSand ), sward = grassW * ( 1.0 - sandW ), who, low;\n" +
+          "    gOut *= grSoil( 0.125, mix( 0.016, 0.026, sward ), open_ * ( 1.0 - 0.85 * gndGrav ) * ( 1.0 - 0.6 * sandW ), low ); grLow = mix( low, grLow, gndSand );\n" +
+          "    float some = open_ * ( 1.0 - sward ) * ( 1.0 - sandW ) * ( 1.0 - gndGrav ) * 0.60 * smoothstep( 0.42, 0.85, 0.6 * tfN( vec2( 0.8 * xz.x - 0.6 * xz.y, 0.6 * xz.x + 0.8 * xz.y ) * 0.43 + 2.7 ) + 0.4 * tfN( xz * 1.9 ) );\n" +
+          "    if ( some > 0.004 ) { float st = grPebbles( 0.0625, 0.026, some, who ); gOut = mix( gOut, mix( gOut, vec3( dot( gOut, vec3( 0.34 ) ) ), 0.45 ) * mix( 1.02, 1.78, who ), st ); grLow *= 1.0 - st; }\n" +
+          "    if ( gndGrav > 0.004 ) { float bed = grBed( 0.03125, 0.016, gndGrav, 0.70, 0.55, low, who ); gOut *= bed * mix( vec3( 1.0 ), 1.12 * mix( vec3( 0.92, 0.97, 1.05 ), vec3( 1.10, 1.0, 0.86 ), who ), gndGrav * grNear * grSee( 0.03125 ) ); grLow = mix( grLow, low, gndGrav ); }\n" +
+          "    grRg = mix( 0.95, 0.86, max( gndGrav, gndSand ) ); grShine = max( grShine, grNear * open_ * mix( 0.20, 0.14, sward ) );\n" +
+          "    if ( uGrWet > 0.002 ) gOut *= grRain( grLow, grSee( 0.06 ) * grNear, 0.0, 0.30 );\n" +
+          "  }\n" +
+          "#endif\n" +
           // THE FAR CITY: where a metro stands, its own ground (streets,
           // blocks, lawns, lots, fields) replaces the country's; mipmapped,
           // so kilometres off it averages instead of shimmering. Its lawns
@@ -1248,8 +1261,9 @@
           "}")
         .replace("#include <normal_fragment_maps>", DRY ? "#include <normal_fragment_maps>\nnormal = normalize( normal + mat3( viewMatrix ) * cbzDN );" : "#include <normal_fragment_maps>")
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance += gndLamp;");
+      if (CBZ.groundRelief) CBZ.groundRelief.dress(sh, ["stones", "pebbles", "soil"]);
     };
-    mat.customProgramCacheKey = function () { return "cbzGroundSkin4" + (MAPS ? "m" : "p") + (SINGLE_TAP ? "s" : "d") + (DRY ? "|" + CBZ.sandLook.key : ""); };
+    mat.customProgramCacheKey = function () { return "cbzGroundSkin5" + (CBZ.groundRelief ? CBZ.groundRelief.key : "") + (MAPS ? "m" : "p") + (SINGLE_TAP ? "s" : "d") + (DRY ? "|" + CBZ.sandLook.key : ""); };
     return mat;
   };
 })();
