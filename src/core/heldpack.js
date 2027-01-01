@@ -798,7 +798,10 @@
     if (a._cbzSheet) return false;                                             // (core/drawpack.js: every set that moves has its places in it)
     if (o) {
       const own = a === o.instanceMatrix || a === o.instanceColor, seen = o._cbzMetV >= turn - 1;
-      if (past(o, idle)) {      // (one that still stands is not disposed of: whoever listens for that takes it for dead)
+      /* (A mesh that only ever borrows another's places and has given them back: world/water_planar.js. There is nothing of its own
+         to dispose of. It was disposed of all the same, and threw: from the first look at the sea on, every round of this stopped
+         there, the rest of that picture's work with it, and the buffer never went.) */
+      if (o.instanceMatrix && past(o, idle)) {      // (one that still stands is not disposed of: whoever listens for that takes it for dead)
         if (!seen) o.dispose(); else { if (CBZ.drawPack && CBZ.drawPack.let) CBZ.drawPack.let(o); if (d.a) K.loose(o); }
         if (d.a) K.remove(a); return true;
       }
