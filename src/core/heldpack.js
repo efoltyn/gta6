@@ -435,7 +435,7 @@
      megabytes of them, ten seconds into play, which the page never gave back). g: a shape, or a maker's list of shapes.
      (_cbzBorn is when an array was made, and the same below nought once it has been handed in) */
   const away = []; let awayN = 0;
-  function hand1(a) { if (a && a._cbzBorn > 0 && a.usage === STATIC && a._cbzMake === undefined && !a._cbzKeep && !a.isInterleavedBufferAttribute) { away.push(a, performance.now()); a._cbzBorn = -a._cbzBorn; } }
+  function hand1(a) { if (plain(a) && a._cbzBorn > 0) { away.push(a, performance.now()); a._cbzBorn = -a._cbzBorn; } }
   function putAway(g, deep) {
     if (!g || typeof g !== "object" || !CBZ.isMobileDevice || CFG.HELD_PACKED === false) return g;
     if (g.attributes) { for (const k in g.attributes) hand1(g.attributes[k]); hand1(g.index); hand1(g._midIx); }
@@ -446,7 +446,7 @@
   CBZ.putAway = (g) => putAway(g, 0);
   function awayStep() {
     if (!away.length || ++awayN & 7) return; const now = performance.now(); let n = 0;
-    for (let i = 0; i < away.length; i += 2) { const a = away[i]; if (a._cbzUploaded || now - away[i + 1] > 1500) after(a, true); else { away[n++] = a; away[n++] = away[i + 1]; } }
+    for (let i = 0; i < away.length; i += 2) { const a = away[i]; if (!plain(a)) continue; if (a._cbzUploaded || now - away[i + 1] > 1500) after(a, true); else { away[n++] = a; away[n++] = away[i + 1]; } }
     away.length = n;
   }
   const born = []; let bornAt = 0, bornB = 0, bornSum = 0;
