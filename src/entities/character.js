@@ -1220,19 +1220,18 @@
     if (!hold) _hq.premultiply(_hyq.setFromAxisAngle(_hY, side > 0 ? HAND_REST_YAW : -HAND_REST_YAW));
     m.quaternion.copy(_hq);
     m.position.set(0, fit.wristY, 0);
-    const sk = m._socket;
+    const sk = m.handSocket;
     if (!sk) return;
     if (hold) {
       CBZ.fpHands.gripCentre(pose, _hgc); if (side < 0) _hgc.x = -_hgc.x;
       _hgc.multiplyScalar(fit.s).applyQuaternion(_hq);
       sk.position.set(0, fit.wristY + _hgc.y, _hgc.z);
     } else sk.position.set(0, fit.socketY, fit.socketZ);
-    if (m._held) m._held.position.set(hold ? _hgc.x : 0.02, hold ? 0 : -0.03, hold ? 0 : 0.06);
+    if (m.handHeld) m.handHeld.position.set(hold ? _hgc.x : 0.02, hold ? 0 : -0.03, hold ? 0 : 0.06);
   }
   // (not userData: Object3D.copy JSON-clones that)
   function ownSockets(m, socket, held) {
-    Object.defineProperty(m, "_socket", { value: socket, writable: true, configurable: true, enumerable: false });
-    if (held) Object.defineProperty(m, "_held", { value: held, writable: true, configurable: true, enumerable: false });
+    m.handSocket = socket; m.handHeld = held;
   }
   function handKind(P, c) { return P.child ? "child" : c.age >= 60 ? "old" : P.fem ? "woman" : "man"; }
   function drawHand(m) {
@@ -4134,7 +4133,7 @@
     out.copy(q).multiply(_alS);
     return true;
   }
-  function armRoot(o) { return !!o._armBody && o.parent === o._armBody; }
+  function armRoot(o) { return !!o.armBody && o.parent === o.armBody; }
   // the drawn joints: Object3D.updateMatrix with the joint held to its range
   function shoulderUpdateMatrix() {
     // (_solved: city/ragdoll.js has this body, and its joints have a person's range already)
@@ -7355,7 +7354,7 @@
     // THE ARMS HAVE A RANGE: the drawn shoulder / elbow / wrist hold to it
     // (a shoulder only while it hangs on THIS body: a severed arm tumbles free)
     for (const a of [la, ra]) {
-      Object.defineProperty(a, "_armBody", { value: body, writable: true, configurable: true, enumerable: false });   // (not userData: Object3D.copy JSON-clones that)
+      a.armBody = body;   // (not userData: Object3D.copy JSON-clones that; a plain field: defined on the one arm, Safari gives it a map of its own)
       a.updateMatrix = shoulderUpdateMatrix;
       a.userData.low.updateMatrix = elbowUpdateMatrix;
       if (a.userData.cap) a.userData.cap.updateMatrix = wristUpdateMatrix;
