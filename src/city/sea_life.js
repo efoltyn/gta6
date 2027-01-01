@@ -14,6 +14,9 @@
               the more of it, the more sharks come, each from out of sight, and
               the ring they make is wildlife_shark.js's. When it is over they
               turn and swim off, and are freed out there. Every city.
+     JELLIES  they drift and pulse; the water a swimmer moves moves them; their
+              threads sting him; struck they are knocked away, shot they fold
+              and go down.
      BOTTOM   weed, kelp, coral, stones, jellyfish, crabs, a wreck here and
               there: pools round the lens, one material, drawn only where one
               looks into the water or is in it.
@@ -403,28 +406,113 @@
     }
     for (const k of ["weed", "kelp", "horn", "dome", "stone"]) { const im = P[k]; im.visible = im.count > 0; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; }
   }
-  // jellyfish: they hang in the water, open and close, rise on the stroke and drift with the current
-  const cur = { x: 0, z: 0 };
+  /* JELLYFISH: they hang in the water, open and close, rise on the stroke and
+     drift with the current. A body going past takes them along with its water.
+     Their threads sting what touches them (the bell does not): it costs him a
+     little, he snatches the limb back and is off them. For guns and fists each
+     is a record on CBZ.cityWildlife, as a crow is (world/wildnature.js). */
+  const cur = { x: 0, z: 0 }, LOW = 0.86;                                       // LOW: how far the threads hang, for a size of 1
+  const JELLY = { id: "jellyfish", name: "Jellyfish", rarity: "common", biome: "sea", hp: 14, spd: 0.1, danger: 0, scale: 0.5, respawn: false };
+  const STING = 7, STING_SFX = { volume: 0.3, pitch: 1.5 };
+  const him = { x: 0, z: 0, y: 0, vx: 0, vy: 0, vz: 0, on: false, in: false }, TIP = ["la", "ra", "ll", "rl"], hitP = { k: -1 };
+  let sore = 0, stings = 0, roll = 0;
+  function jellyRec(o) {
+    const g = new THREE.Group();                                                // (never drawn: it tells the guns where)
+    const r = { animal: true, external: true, kind: "jellyfish", species: JELLY, dead: false, hp: JELLY.hp, maxHp: JELLY.hp, ko: 0, escaped: false, state: "drift", alarm: 0, pos: { x: 0, y: 0, z: 0 }, group: g, _hitY: 1.05, _hitX: 0, _hitZ: 0 };
+    r.onShot = function (hit, w) {
+      if (r.dead) return { head: false, down: false, dmg: 0 };
+      const d = Math.max(1, Math.round((w && w.damage) || 10)), p = CBZ.player.pos;
+      let x = hit && hit.dir ? hit.dir.x : o.x - p.x, z = hit && hit.dir ? hit.dir.z : o.z - p.z; const l = hyp(x, z) || 1;
+      o.vx += x / l * 1.3; o.vz += z / l * 1.3; o.vy -= 0.2; o.hit = 1;
+      r.hp -= d; if (r.hp <= 0) { r.dead = true; r.state = "dead"; }
+      return { head: false, down: r.dead, dmg: d };
+    };
+    return r;
+  }
+  // where he is and how he goes through the water
+  function swimmer(dt) {
+    const P = CBZ.player, p = P && P.pos, ch = CBZ.playerChar;
+    him.in = !!(p && ch && ch.parts && ch.low && !P.dead && CBZ.citySwimming && CBZ.citySwimming());
+    if (!him.in) { him.on = false; return; }
+    const ok = him.on && dt > 0 && hyp(p.x - him.x, p.z - him.z) < 14 * dt + 0.05;
+    him.vx = ok ? (p.x - him.x) / dt : 0; him.vy = ok ? (p.y - him.y) / dt : 0; him.vz = ok ? (p.z - him.z) / dt : 0;
+    him.x = p.x; him.y = p.y; him.z = p.z; him.on = true;
+  }
+  // his limbs against one jellyfish: 0 nothing, 1 the bell, 2 the threads (hitP: with which limb)
+  function touches(o) {
+    const ch = CBZ.playerChar, w = o.w; let best = 0;
+    for (let i = 0; i < 9; i++) {
+      const j = i < 4 ? ch.low[TIP[i]] : i < 8 ? ch.parts[TIP[i - 4]] : ch.neck; if (!j) continue;
+      const e = j.matrixWorld.elements, l = i < 4 ? 0.28 : 0.05;                  // (below the elbow and the knee: the middle of the forearm, of the shin)
+      const x = e[12] - e[4] * l - o.x, y = e[13] - e[5] * l - o.y, z = e[14] - e[6] * l - o.z, r = 0.235 * w + 0.17;
+      if (x * x + z * z > r * r || y > 0.2 * w + 0.15 || y < -LOW * w - 0.1) continue;
+      const k = y < 0.16 * w ? 2 : 1; if (k > best) { best = k; hitP.k = i < 8 ? i & 3 : -1; }
+    }
+    return best;
+  }
+  function jelly(o, dt) {
+    if (o.hit > 0) o.hit = Math.max(0, o.hit - dt * 1.6);
+    if (him.in) {
+      const x = o.x - him.x, z = o.z - him.z, y = o.y - him.y - 0.9, d = Math.sqrt(x * x + y * y + z * z);
+      if (d < 2.6) {
+        const k = (1 - d / 2.6) * (1 - d / 2.6) * (x * him.vx + z * him.vz > 0 ? 0.8 : 3) * dt;      // (a little pushed ahead of him, and drawn along behind)
+        o.vx += him.vx * k; o.vz += him.vz * k; o.vy += Math.max(-1, Math.min(1, him.vy)) * k * 0.5;
+        const t = touches(o);
+        if (t) {
+          const l = hyp(x, z) || 1, nx = x / l, nz = z / l; o.vx += nx * 2.2 * dt; o.vz += nz * 2.2 * dt;
+          if (t === 2 && !o.rec.dead && !(sore > 0) && !(CBZ.game.invuln > 0) && !(CBZ.predatorSeized && CBZ.predatorSeized(CBZ.player))) {
+            sore = 2.2; stings++;
+            if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(STING, o.x, o.z, "stung by a jellyfish", false, null, true);
+            if (CBZ.citySwimShove) CBZ.citySwimShove(-nx * 1.9, 0.25, -nz * 1.9);
+            if (CBZ.citySwimFlinch) CBZ.citySwimFlinch(hitP.k);
+            if (CBZ.sfx) CBZ.sfx("hit", STING_SFX);
+          }
+        }
+      }
+    }
+    const f = Math.exp(-1.5 * dt); o.vx *= f; o.vy *= f; o.vz *= f;
+  }
   function drift(c, dt, t) {
-    const im = P.jelly; im.count = 0;
+    const im = P.jelly, W = CBZ.cityWildlife; im.count = 0;
+    swimmer(dt); if (sore > 0) sore -= dt;
+    const look = (++roll & 63) === 1;
     for (let i = 0; i < JN; i++) {
-      let o = jel[i]; if (!o) o = jel[i] = { x: 1e9, y: 0, z: 0, w: 0.7 + 1.1 * H(i, 1, 41), h: H(i, 2, 41) * 6.28, c: i % 3 };
-      const dx = o.x - c.x, dz = o.z - c.z;
+      let o = jel[i];
+      if (!o) { o = jel[i] = { x: 1e9, y: 0, z: 0, w: 0.7 + 1.1 * H(i, 1, 41), h: H(i, 2, 41) * 6.28, c: i % 3, vx: 0, vy: 0, vz: 0, hit: 0, sag: 0, lv: 1, top: 0, rec: null }; o.rec = jellyRec(o); }
+      if (look && W && W.length && W.indexOf(o.rec) < 0) W.push(o.rec);           // (a new world is a new list; an empty one is still to be stocked)
+      const dx = o.x - c.x, dz = o.z - c.z, g = o.rec.group;
       if (dx * dx + dz * dz > REACH * REACH) {                                      // (set down at the end of the pool, where it has no size yet)
         const a = H(i, (t * 7) | 0, 43) * 6.283, x = c.x + Math.cos(a) * REACH * 0.95, z = c.z + Math.sin(a) * REACH * 0.95, d = depthAt(x, z);
-        if (d < 3.5) { o.x = 1e9; continue; }
-        o.x = x; o.z = z; o.y = seaY() - 1.4 - H(i, (t * 3) | 0, 44) * Math.min(9, d - 2.4);
+        if (d < 3.5) { o.x = 1e9; g.visible = false; continue; }
+        o.x = x; o.z = z; 
+        // (every other one hangs just under the surface, where people swim: the threads are what one meets)
+        o.lv = i & 1 ? 1.4 + H(i, (t * 3) | 0, 44) * Math.min(9, d - 2.4) : 0.3 + 0.45 * H(i, (t * 3) | 0, 44); o.top = seaY(); o.y = o.top - o.lv;
+        o.vx = o.vy = o.vz = o.hit = o.sag = 0; o.rec.dead = false; o.rec.hp = JELLY.hp; o.rec.state = "drift";
       }
+      if (roll % JN === i) o.top = CBZ.citySeaHeightAt ? Math.min(seaY() + 0.2, CBZ.citySeaHeightAt(o.x, o.z)) : seaY();
+      const dead = o.rec.dead; if (dead) o.sag = Math.min(1, o.sag + dt / 1.6);
       if (CBZ.waterField.currentAt) CBZ.waterField.currentAt(o.x, o.z, t, cur);
-      const s = Math.sin(t * (1.9 - o.w * 0.5) + o.h), k = 1 + 0.16 * s;
-      o.x += (cur.x * 0.6 + Math.sin(o.h) * 0.05) * dt; o.z += (cur.z * 0.6 + Math.cos(o.h) * 0.05) * dt; o.y += (s < 0 ? 0.13 : -0.12) * dt * o.w;
-      o.y = Math.min(seaY() - 0.9, Math.max(bedY(o.x, o.z) + 1.2, o.y));
-      const n = im.count++; q4.setFromEuler(e3.set(0.16 * Math.sin(t * 0.3 + o.h), o.h, 0.16 * Math.cos(t * 0.25 + o.h)));
-      im.setMatrixAt(n, tmp.compose(v3.set(o.x, o.y, o.z), q4, s3.set(o.w * k, o.w * (1.12 - 0.12 * s), o.w * k)));
-      im.setColorAt(n, o.c === 0 ? col.setRGB(1, 0.62, 0.72) : o.c === 1 ? col.setRGB(0.75, 0.85, 1) : col.setRGB(1, 0.86, 0.66));
+      jelly(o, dt);
+      // alive it beats; struck it shuts tight for a moment; dead the bell folds in and it goes down to lie there
+      const beat = (1 - o.sag) * (1 - 0.7 * o.hit), s = Math.sin(t * (1.9 - o.w * 0.5) + o.h) * beat, k = (1 + 0.16 * s) * (1 - 0.28 * o.hit) * (1 - 0.34 * o.sag), bed = bedY(o.x, o.z);
+      const lie = dead && o.y < bed + 0.35 * o.w, still = lie ? 0 : 1;
+      o.x += (cur.x * 0.6 + Math.sin(o.h) * 0.05 + o.vx) * dt * still; o.z += (cur.z * 0.6 + Math.cos(o.h) * 0.05 + o.vz) * dt * still;
+      o.y += dead ? (lie ? 0 : (-0.42 * o.sag + o.vy) * dt) : ((s < 0 ? 0.13 : -0.13) * o.w * beat + (o.top - o.lv - o.y) * 0.12 + o.vy) * dt;
+      o.y = Math.min(o.top - 0.15 - 0.26 * o.w, Math.max(bed + (dead ? 0.3 * o.w : 1.2), o.y));
+      const n = im.count++;
+      q4.setFromEuler(e3.set(0.16 * Math.sin(t * 0.3 + o.h) * (1 - o.sag) + Math.max(-0.7, Math.min(0.7, o.vz * 0.45)) + 1.1 * o.sag, o.h, 0.16 * Math.cos(t * 0.25 + o.h) * (1 - o.sag) - Math.max(-0.7, Math.min(0.7, o.vx * 0.45)), "XZY")); e3.order = "XYZ";
+      im.setMatrixAt(n, tmp.compose(v3.set(o.x, o.y, o.z), q4, s3.set(o.w * k, o.w * (1.12 - 0.12 * s) * (1 - 0.3 * o.sag), o.w * k)));
+      const b = 1 - 0.35 * o.sag;
+      im.setColorAt(n, o.c === 0 ? col.setRGB(b, 0.62 * b, 0.72 * b) : o.c === 1 ? col.setRGB(0.75 * b, 0.85 * b, b) : col.setRGB(b, 0.86 * b, 0.66 * b));
+      g.visible = true; g.position.set(o.x, o.y + 0.1 * o.w - 1.05, o.z); o.rec.pos.x = o.x; o.rec.pos.y = o.y; o.rec.pos.z = o.z;
     }
     im.visible = im.count > 0; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true;
   }
+  // for a probe: the nearest living one set down here
+  CBZ.seaLifeJelly = function (x, y, z) {
+    let best = null, bd = Infinity; for (const o of jel) { const d = o.rec.dead ? 1e12 : hyp(o.x - x, o.z - z); if (d < bd) { bd = d; best = o; } }
+    if (best) { best.x = x; best.y = y; best.z = z; best.lv = Math.max(0.3, best.top - y); best.vx = best.vy = best.vz = 0; } return best;
+  };
   // crabs: on the sand at the water's edge and in the shallows; sideways, in starts, away from a foot
   function scuttle(c, dt, t) {
     const im = P.crab, pp = CBZ.player.pos; im.count = 0;
@@ -501,7 +589,7 @@
   });
   CBZ.onAlways(99.75, function (dt) {
     const c = CBZ.camera && CBZ.camera.position, ok = live() && !!c && c.y < 26 && near < REACH;
-    if (!ok) { if (root) root.visible = false; return; }
+    if (!ok) { if (root && root.visible) { root.visible = false; him.on = false; for (const o of jel) o.rec.group.visible = false; } return; }
     if (!P) { if (!making) making = build(); making.next(); return; }
     if (root.parent !== CBZ.city.arena.root) { CBZ.city.arena.root.add(root); wrecks = null; }
     root.visible = true;
@@ -517,7 +605,7 @@
   CBZ.seaLifeAudit = function () {
     const by = {}; for (const a of CBZ.cityWildlife || []) if (a.species && a.species.aquatic && !a.dead) by[a.species.id] = (by[a.species.id] || 0) + 1;
     const inst = {}; if (P) for (const k in P) inst[k] = P[k].count;
-    return { blood: +B.v.toFixed(2), want: wanted(), dry: B.dry, by: by, n: Object.assign({}, N), near: near, bottom: inst, wrecks: wrecks };
+    return { blood: +B.v.toFixed(2), want: wanted(), dry: B.dry, by: by, n: Object.assign({}, N), near: near, bottom: inst, wrecks: wrecks, stings: stings };
   };
   CBZ.seaLifeShapes = SHAPES;
 })();

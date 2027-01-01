@@ -1168,6 +1168,7 @@
   function onState(a, ns) {
     const s = a._shark; if (!s) return;
     s.state = ns || "cruise";
+    if (ns === "rush") s.below = a.species && a.species.id === "great_white_shark" && Math.random() < 0.35;
     const d = a.swimDepth || 2.5;
     s.diveWant = d * diveMul(s.state);
     if (s.state === "vanish") s.diveWant = d * (s.meg ? 22 : 9);
@@ -1549,11 +1550,14 @@
   // How deep is this shark's quarry, right now, below the live surface?
   // Returns null when there is no quarry or it has no height — the two cases
   // where the old waterline-relative table is still the only answer available.
+  const _qd = { depth: 0, y: 0, x: 0, z: 0, surf: 0, man: false };      // (one answer at a time: nobody keeps it)
   function quarryDepthOf(a, t) {
     const qp = quarryOf(a);
     if (!qp || qp.y == null) return null;
     const qs = surfaceAt(qp.x, qp.z, t);
-    return { depth: Math.max(0, qs - qp.y), y: qp.y, x: qp.x, z: qp.z, surf: qs };
+    const T = a._hunt._fightTarget;
+    _qd.depth = Math.max(0, qs - qp.y); _qd.y = qp.y; _qd.x = qp.x; _qd.z = qp.z; _qd.surf = qs; _qd.man = T === CBZ.player || !!(T.char && T.char.group);
+    return _qd;
   }
 
   /* THE STAGING DEPTH, per frame. See §THE ASCENT's table comment: the number
@@ -1580,6 +1584,15 @@
     const mul = underMul(s, s.state);
     if (mul == null) return;              // cruise / vanish / disengage: waterline states
     if (!q) return;
+    /* ON A PERSON AT THE SURFACE IT RIDES HIGH. His pos is his feet, so the
+       law above hung a great white four metres down under a sea nobody can
+       see into from a swimmer's height (world/water_spec.js), and he was
+       bitten by something that had never been there. Its fin is out on the
+       ring and it comes in along the top, back awash; now and then a kind
+       that leaps comes from underneath instead and goes up through it. */
+    if (q.man && q.depth < 2.6) {
+      if (s.state !== "rush" || !s.below) { s.diveWant = draft * 0.95 + (s.state === "circle" || s.state === "scent" ? RING_DEEP[Math.min(4, s.slot || 0)] : 0); return; }
+    }
     s.diveWant = q.depth + draft * mul + (s.state === "circle" || s.state === "scent" ? RING_DEEP[Math.min(4, s.slot || 0)] : 0);
   }
 
