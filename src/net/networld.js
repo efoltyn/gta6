@@ -490,8 +490,6 @@
   });
 
   // The host makes remote players REAL to the NPC world beyond bullets:
-  //  - a remote driver's car mows down peds in its path (their car isn't in
-  //    our collision sim, so do the one check that matters: fast car vs body)
   //  - a remote player holding someone in their sights can make them surrender
   //    (the same hands-up read the local player gets)
   function hostRemoteInteractions() {
@@ -500,34 +498,37 @@
     const remotes = CBZ.netRemoteList(_remotes);
     for (const R of remotes) {
       if (R.dead) continue;
-      // ---- mow-down ----
-      // Aircraft share the remote vehicle track. Car impacts ignore
-      // height, so an overflight must never become a street collision.
-      if (R.driving && !R.fly && R.carWay.last()) {
-        const c = R.carWay.last();
-        const v = Math.abs(c.v || 0);
-        if (v > 7) {
-          const dirx = -Math.sin(c.h), dirz = -Math.cos(c.h);
-          for (const p of CBZ.cityPeds || []) {
-            if (p.dead || p.ko > 0) continue;
-            const dx = p.pos.x - c.x, dz = p.pos.z - c.z;
-            if (dx * dx + dz * dz > 6.5) continue;
-            if (CBZ.cityKillPed) CBZ.cityKillPed(p, { byPlayer:false, fromX: c.x - dirx * 2, fromZ: c.z - dirz * 2, force: Math.min(11, v * 0.55), fling: 4 }, "run down");
-            CBZ.netOffense?.(R,70,"hit-and-run",c.x,c.z);
-          }
-          for (const cop of CBZ.cityCops || []) {
-            if (cop.dead) continue;
-            const dx = cop.pos.x - c.x, dz = cop.pos.z - c.z;
-            if (dx * dx + dz * dz > 6.5) continue;
-            if (CBZ.cityHurtCop) CBZ.cityHurtCop(cop, Math.min(160, v * 7), { byPlayer:false, attacker:R, fromX: c.x, fromZ: c.z });
-            CBZ.netOffense?.(R,110,cop.dead?"_copkill":"assault-officer",c.x,c.z,!cop.dead);
-          }
-        }
-      }
       // As with local aim, the muzzle covers one visible person, after a dwell.
       if (R.aim || R._gunpointFocus) CBZ.cityRemoteGunpoint?.(R);
     }
   }
+
+  /* WHO IS HIT BY MY CAR I SEE MYSELF. The host looked, ten times a second, who stood within two and a half metres of the
+     last place he had heard of: somebody on the pavement beside the car was killed, at any speed over 25 km/h always, and
+     the one before the bumper stood in the bonnet until word came back. Now the driver's machine holds the car's own shape
+     against everybody in his sight, in every picture; he goes down at once, and the host, who is told, says what it cost him. */
+  if (CBZ.onAlways) CBZ.onAlways(46.32, function () {
+    const Pl = CBZ.player, car = Pl && Pl.driving && Pl._vehicle, CS = CBZ.carStrike;
+    if (!net.guest() || g.mode !== "city" || !car || !CS || CBZ.cityPaxAboard && CBZ.cityPaxAboard(car)) return;
+    const v = Math.abs(car.v || 0), now = performance.now(); if (v < 2.8) return;
+    for (const [nid, P] of pup.peds) {
+      if (P.dead || P.ko || P.netRag || P.ride || !P.group.visible || P.hitAt > now - 850) continue;
+      const dx = P.pos.x - car.pos.x, dz = P.pos.z - car.pos.z; if (dx * dx + dz * dz > 81) continue;
+      const hit = CS.hit(car, P, v); if (!hit) continue;
+      P.hitAt = now; net.sendEv({ e: "ran", to: net.hostId, nid: nid, k: P.netKind === "cop" ? "cop" : undefined, v: r2(v) });
+      P.ko = 1; P.koAt = now;
+      if (CS.strike(P, car, hit, v)) P.netRag = true;
+      else { CS.cheapLoss(car); P.lies = !!(CBZ.bodyFall && CBZ.bodyFall.start(P, { dirX: Math.sin(car.heading || 0), dirZ: Math.cos(car.heading || 0), ko: true, hold: true, force: v })); }
+    }
+  });
+  net.onEv("ran", function (m) {
+    const R = net.isHost() && CBZ.netRemoteActor ? CBZ.netRemoteActor(m.id) : null, car = R && R.driving && R._carProxy; if (!car || R.dead || !CBZ.cityCarStruck) return;
+    const a = (m.k === "cop" ? CBZ.cityCops : CBZ.cityPeds || []).find(function (q) { return q.nid === m.nid; }); if (!a || a.dead || a.ko > 0) return;
+    const last = R.carWay.last(), v = Math.min(+m.v || 0, Math.abs(last ? last.v : 0) + 12), dx = a.pos.x - car.pos.x, dz = a.pos.z - car.pos.z; if (!(v > 2) || dx * dx + dz * dz > 400) return;
+    const dead = CBZ.cityCarStruck(car, a, v, R);
+    if (m.k === "cop") CBZ.netOffense?.(R, 110, dead ? "_copkill" : "assault-officer", a.pos.x, a.pos.z, !dead);
+    else CBZ.netOffense?.(R, dead ? 70 : 28, dead ? "hit-and-run" : "vehicular-assault", a.pos.x, a.pos.z);
+  });
 
   // The reliable town packet brings the host's names and flags to a late
   // joiner. Further edits are separate reliable events, never world rows.
@@ -1107,6 +1108,7 @@
       earlyFalls.set(nid, {m, until: performance.now() + 900});
       return;
     }
+    if (P.netRag && P._ragSlot != null && P.hitAt > performance.now() - 2000) { P.dead = true; if (m.sd != null) P._deathSeed = m.sd; return; }      // (he is down already, off my own bumper)
     playFall(P, m);
   });
   function playFall(P, m) {

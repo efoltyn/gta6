@@ -10205,6 +10205,24 @@
     if (harm > 42 && CBZ.morgueWounded) { try { CBZ.morgueWounded(p); } catch (e) {} }
   }
 
+  /* A PLAYER'S CAR HAS HIT SOMEBODY, as he says himself (net/networld.js "ran"): the same price as for anybody at
+     a wheel, and the same body against the same car, where that car stands here. */
+  CBZ.cityCarStruck = function (car, p, vmag, by) {
+    const CS = CBZ.carStrike, hit = CS ? CS.hit(car, p, vmag) : null, harm = pedHarm(p, vmag), cop = p.kind === "cop" || (CBZ.cityCops || []).indexOf(p) >= 0;
+    const imp = { fromX: car.pos.x, fromZ: car.pos.z, force: 8 + vmag * 0.35, fling: 4 + vmag * 0.3, car: car, strike: !!hit, attacker: by || null, byPlayer: false };
+    if (p._mobAgent != null) CBZ.mob?.carContact?.(p, p.pos.x, p.pos.z, false);
+    if (cop) { if (CBZ.cityHurtCop) CBZ.cityHurtCop(p, harm, imp); if (!p.dead) p.ko = Math.max(p.ko || 0, 2.2 + harm * 0.11); }
+    else if (harm >= (p.hp == null ? 100 : p.hp)) { if (CBZ.cityKillPed) CBZ.cityKillPed(p, imp, "run over"); }
+    else {
+      pedHurt(p, harm); p.ko = Math.max(p.ko || 0, 2.2 + vmag * 0.2);
+      p.alarmed = Math.max(p.alarmed || 0, 6); p.fear = Math.min(10, (p.fear || 0) + 3);
+      if (by) { p.mem = by; if ((p.aggr || 0) >= 0.58) { p.rage = by; p.state = "fight"; } }
+    }
+    const struck = !!hit && CS.strike(p, car, hit, vmag);
+    if (!struck && !p.dead && CBZ.body) CBZ.body.hit(p, { fromX: car.pos.x, fromZ: car.pos.z, force: 5 + vmag * 0.45, knockdown: true });
+    return p.dead;
+  };
+
   const _pBody = { pos: null, radius: 0.38 };
   /* any moving car against the people near it — for cars this file does not
      step (a Bullring stock car runs on the racing model, city/speedway_race.js) */
