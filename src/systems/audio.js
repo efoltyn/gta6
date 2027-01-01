@@ -1349,9 +1349,22 @@
     return r;
   }
 
+  /* A sound made while the phone holds the sound back (a call, another app) has
+     no end: its clock stands, and its parts stay until it runs again. So none is
+     made, but for the moment a press takes to start it. */
+  let heldSince = 0;
+  function awake() {
+    if (ctx.state === "running") { heldSince = 0; return true; }
+    if (ctx.state === "closed") return false;
+    ctx.resume();
+    const now = performance.now();
+    if (!heldSince) heldSince = now;
+    return now - heldSince < 700;
+  }
+
   function sfx(name, opts) {
     if (!ctx || !sfxBus) return null;
-    if (ctx.state !== "running" && ctx.state !== "closed") ctx.resume();
+    if (!awake()) return null;
     const gun = GUNS[name] || null;
     const horn = name === "horn";
     const entry = gun || horn ? null : BANK[name];
@@ -1538,7 +1551,7 @@
   const npcOpts = { force: true, ghost: true, volume: 1, dist: null, far: false }; // copied before adding source direction
   function gunVoice(weapon, dist, x, z, suppressed) {
     if (!ctx || !sfxBus) return null;
-    if (ctx.state !== "running" && ctx.state !== "closed") ctx.resume();
+    if (!awake()) return null;
     const name = voiceFor(weapon);
     const gun = GUNS[name];
     const entry = gun || BANK[name];
@@ -1674,7 +1687,7 @@
      volume. One crowd at a time: a second call inside 1.2 s is gated. */
   function crowdVoice(opts) {
     if (!ctx || !sfxBus) return false;
-    if (ctx.state === "suspended") ctx.resume();
+    if (!awake()) return false;
     opts = opts || {};
     const row = auditRow("crowd");
     row.req++;
