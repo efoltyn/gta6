@@ -2876,11 +2876,12 @@
     yield;
     // a hat holds the hair still: no follow morphs on the compressed copy
     // (character.js hairFollowSync then keeps every influence at 0)
-    for (const n in src.attributes) out.setAttribute(n, n === "position" ? src.attributes.position.clone() : src.attributes[n]);
+    for (const n in src.attributes) out.setAttribute(n, n !== "position" ? src.attributes[n] : pressed ? CBZ.human.scaled(src.attributes.position, unit.L.elements[0]) : src.attributes.position.clone());
     out.setIndex(src.index); out.userData = Object.assign({}, geo.userData, { on: null }); out._shared = true;      // (on: which skin each corner lies on, faces.js carry)
-    if (pressed) out.attributes.position.applyMatrix4(unit.L); else { const on = +wide === 1 && !cut._few ? "+" + form : form, p = out.attributes.position; yield* pressHair(p, cover, form, k, tails, on, !wide); yield* offSkin(cut, p, cover, form, k, tails, on, !wide); if (cover.sky && cover.band && !cover.slice && !cut._few) { yield* cover.sky(true); yield; shadeHair(out, cover, form, k); } }
+    if (!pressed) { const on = +wide === 1 && !cut._few ? "+" + form : form, p = out.attributes.position; yield* pressHair(p, cover, form, k, tails, on, !wide); yield* offSkin(cut, p, cover, form, k, tails, on, !wide); if (cover.sky && cover.band && !cover.slice && !cut._few) { yield* cover.sky(true); yield; shadeHair(out, cover, form, k); } }
     yield; if (HAIR_GEO[ck]) return HAIR_GEO[ck];               // (somebody could not wait for it)
-    FC.bounds(out);
+    if (!pressed) CBZ.human.evened(out.attributes.position.array);
+    FC.bounds(out); if (pressed) CBZ.human.letGo(out.attributes.position); CBZ.putAway(out);
     // (its middle tier draws the same corners by a shorter list: character.js hairMid)
     const mid = src._cbzMid ? CBZ.human.hairMid(out, src._cbzMid.index) : null;
     if (pressed) { out._cbzUnit = { geo: pressed, L: unit.L }; if (mid) mid._cbzUnit = { geo: pressed._cbzMid || pressed, L: unit.L }; }

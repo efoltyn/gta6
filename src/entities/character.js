@@ -460,6 +460,57 @@
   }
   const LIMB_FACE = ["front", "side", "back", "side"];     // quadrant -> clothes atlas column
   const LIMB_GEO = Object.create(null);
+  /* WORKED OUT WHEN SOMEBODY ASKS (core/batch.js _cbzMake), AND LET GO OF AGAIN. What follows from numbers that are kept
+     anyway is not kept beside them: make() writes it out at the first read, and a few seconds later the attribute stands
+     as it did before. Whoever writes into one and says so (needsUpdate) keeps what he wrote. */
+  const WORKED = []; let workedAt = 0;
+  function derived(count, size, make, from) {
+    const a = new THREE.BufferAttribute(undefined, size); a.count = count; a._cbzDelta = from;
+    a._cbzMake = function () { WORKED.push({ a, make: a._cbzMake, from: a._cbzDelta, v: a.version, at: clockMs() }); return make.call(a); };
+    return a;
+  }
+  function again(w) {
+    const a = w.a; if (a._cbzMake !== undefined) return true;
+    if (a.version !== w.v) return true;                                                     // (written to: it is his now)
+    if (a._cbzFresh || a._cbzAsk) return false;                                             // (the packer has it in hand)
+    a.array = null; a._cbzDelta = w.from; a._cbzMake = w.make; return true;
+  }
+  /* AND WHAT IS FINISHED IS PUT AWAY AT ONCE (core/heldpack.js): a corner takes a fifth to a third of its room packed, and opening
+     a whole coat again is a thirtieth of a millisecond. The packer waits till an array has lain unread for half a minute or so,
+     for it cannot know whether the one who made it is done. The one who made it knows. So whoever cuts a shape for a body
+     hands it in here when it is finished: it goes when the card has it, or after a second and a half if nobody draws it.
+     A crowd that walked into view stood there in open arrays, all of it, for the whole time it took to come. */
+  const AWAY = [], MET = typeof WeakSet === "function" ? new WeakSet() : null; let awayN = 0;
+  function putAway(g) {
+    if (!CBZ.isMobileDevice || !MET || !g || !g.attributes) return g;
+    const at = clockMs(), put = (a) => { if (a && a._cbzBorn && a.usage === 35044 && a._cbzMake === undefined && !a._cbzKeep && !MET.has(a)) { MET.add(a); AWAY.push(a, at); } };
+    for (const k in g.attributes) put(g.attributes[k]); put(g.index); put(g._midIx);
+    return g;
+  }
+  CBZ.putAway = putAway;
+  function awayStep() {
+    if (!AWAY.length || ++awayN & 7 || !CBZ.held || !CBZ.held.after) return; const now = clockMs(); let n = 0;
+    for (let i = 0; i < AWAY.length; i += 2) { const a = AWAY[i]; if (a._cbzUploaded || now - AWAY[i + 1] > 1500) CBZ.held.after(a, true); else { AWAY[n++] = a; AWAY[n++] = AWAY[i + 1]; } }
+    AWAY.length = n;
+  }
+  /* (places to a sixteen-thousandth of a unit, four hundredths of a millimetre on the drawn body: what stands behind that in a
+     float is noise, and noise does not pack) */
+  const evened = (P, n = 16384) => { for (let i = 0; i < P.length; i++) P[i] = Math.round(P[i] * n) / n; return P; };
+  // the same corners k times as large, worked out when asked for
+  function times() { const c = this._cbzDelta.of.array, k = this._cbzDelta.k, P = new Float32Array(c.length); for (let i = 0; i < c.length; i++) P[i] = c[i] * k; return P; }
+  const scaled = (A, k) => derived(A.count, 3, times, { of: A, k });
+  /* LISTS THAT SAY THE SAME ARE ONE LIST: a chest of one build has the triangles of any other with as many rings. */
+  const SAME = new Map();
+  function oneList(a) {
+    const A = a.array; let h = A.length; for (let i = 0; i < A.length; i++) h = Math.imul(h ^ A[i], 16777619); const key = A.BYTES_PER_ELEMENT + "|" + A.length + "|" + h, had = SAME.get(key), b = had && had.deref();
+    if (b) { const B = b.array; let i = 0; while (i < A.length && A[i] === B[i]) i++; if (i === A.length) return b; }
+    if (typeof WeakRef === "function") { if (SAME.size > 600) for (const [k, r] of SAME) if (!r.deref()) SAME.delete(k); SAME.set(key, new WeakRef(a)); } return a;
+  }
+  function letGo(a) { for (let i = WORKED.length - 1; i >= 0; i--) if (WORKED[i].a === a) { if (again(WORKED[i])) WORKED.splice(i, 1); return; } }
+  function letAllGo(age) {
+    const now = clockMs(); if (now - workedAt < 500 && age) return; workedAt = now; let n = 0;
+    for (const w of WORKED) if (now - w.at < age || !again(w)) WORKED[n++] = w; WORKED.length = n;
+  }
   // All cuts with the same number of rings and columns have one topology.
   // Faces and horizontal coordinates are also immutable, unlike heights.
   const LIMB_GRID = new Map();
@@ -656,6 +707,7 @@
     }
     g.computeBoundingBox(); g.computeBoundingSphere();
     g.userData.limbFace = F; g.userData.limbU = Q; g.userData.limbShape = sh;   // (the WHOLE segment's: humanLimbHalfAt)
+    evened(P); g._limbKey = key.slice(2); putAway(g);
     g.name = "limb~" + key;
     g._shared = true;
     return (LIMB_GEO[key] = g);
@@ -780,52 +832,82 @@
       [spec.w, spec.d, spec.len, spec.y0, spec.boxH].map((x) => x.toFixed(4)).join(",") + "|" + (paint ? paint.key : "-") + (cut ? "|" + cut.join(",") : "") + (side ? "|" + side : "") + (skin ? "|skin" : "");
     let g = LIMB_GEO[key];
     if (g) return g;
-    const C = limbCanon(spec.kind, shp, lod, aq, cut, side, skin);
-    const sx = spec.w / 2, sy = spec.len, sz = spec.d / 2, y0 = spec.y0;
-    const cp = C.attributes.position.array, cn = C.attributes.normal.array, nv = cp.length / 3;
-    const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3);
-    for (let i = 0; i < nv; i++) {
-      P[i * 3] = cp[i * 3] * sx; P[i * 3 + 1] = cp[i * 3 + 1] * sy + y0; P[i * 3 + 2] = cp[i * 3 + 2] * sz;
-      const nx = cn[i * 3] / sx, ny = cn[i * 3 + 1] / sy, nz = cn[i * 3 + 2] / sz;
-      const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
-      N[i * 3] = nx / l; N[i * 3 + 1] = ny / l; N[i * 3 + 2] = nz / l;
-    }
+    const C = limbCanon(spec.kind, shp, lod, aq, cut, side, skin), A = C.attributes;
+    const sx = spec.w / 2, sy = spec.len, sz = spec.d / 2, y0 = spec.y0, as = { C, sx, sy, sz, y0 };
+    /* A LIMB IS FIVE NUMBERS. The same arm on two men is one shape stretched two ways, and that is how it is drawn
+       (pedinstance's _cbzUnit), in paint as well as bare: what is painted differs in where it lies on the cloth and in
+       nothing else. So its own corners are worked out when somebody asks for them (a bullet, a ray, a coat that is cut
+       to it) and let go of again (derived, above). */
+    const U = paint ? limbPrint(spec, lod, paint, C, key) : C;
     g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(P, 3));
-    g.setAttribute("normal", new THREE.BufferAttribute(N, 3));
-    if (paint) {
-      const U = new Float32Array(nv * 2), F = C.userData.limbFace, Q = C.userData.limbU, hb = spec.boxH / 2;
-      // THE END DOMES WEAR THE CLOTH, NOT THE ROW'S EDGE: a dome past the
-      // segment's top joint (the ball over the hip, the shoulder) takes the
-      // cloth a little way down the span — v clamped to the end itself is the
-      // waistband / sleeve-head line at best and the NEIGHBOURING garment row
-      // at worst (clothes.js rowInset).
-      const vTop = 1 - 0.07, H = C.userData.limbShape, vBot = lod < 2 && H.end && H.end.end ? 0.11 : 0.02,      // (a sleeve that ends over a shirt's cuff: what is painted for one from afar is not on it)
-        leg = /^leg/.test(spec.kind), hind = {};
-      if (leg) for (let i = 0, zb = {}; i < nv; i++) if (!(P[i * 3 + 2] >= zb[F[i]])) { zb[F[i]] = P[i * 3 + 2]; hind[F[i]] = Q[i] < 0.5 ? 0.03 : 0.97; }
-      for (let i = 0; i < nv; i++) {
-        const y = P[i * 3 + 1];
-        const v = y > y0 - 1e-5 ? vTop : Math.min(vTop, Math.max(vBot, (y + hb) / spec.boxH));
-        // (and a stripe down the leg stops at the knee's own round end: over it, it crossed the kneecap of everybody who sat down)
-        const end = leg && LIMB_FACE[F[i]] === "side" && (y > y0 + (C.userData.limbShape.knee && spec.kind === "legLo" ? 0.004 : 0.2) * sz || !(lod < 2 && H.open) && y < y0 - sy - 0.2 * sz);
-        const uv = paint.fn(LIMB_FACE[F[i]], end ? hind[F[i]] : Q[i], v);
-        U[i * 2] = uv[0]; U[i * 2 + 1] = uv[1];
-      }
-      g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
-    } else {
-      g.setAttribute("uv", C.attributes.uv);     // the canonical's own: pedinstance's pool samples the same
-      g._cbzUnit = { geo: C, L: new THREE.Matrix4().makeScale(sx, sy, sz).setPosition(0, y0, 0) };
-    }
+    g.setAttribute("position", derived(A.position.count, 3, limbPlaces, as));
+    g.setAttribute("normal", derived(A.position.count, 3, limbSlopes, as));
+    g.setAttribute("uv", U.attributes.uv);     // the shared shape's own: pedinstance's pool samples the same
+    g._cbzUnit = { geo: U, L: new THREE.Matrix4().makeScale(sx, sy, sz).setPosition(0, y0, 0) };
+    g._cbzFrom = C;
     g.setIndex(C.index);
-    g.setAttribute("bodyFx", C.attributes.bodyFx);
-    g.computeBoundingBox(); g.computeBoundingSphere();
+    g.setAttribute("bodyFx", A.bodyFx);
+    limbBounds(g, C, sx, sy, sz, y0);
     // the box this segment replaced, for everything that sizes itself off one
     g.parameters = { width: spec.w, height: spec.boxH, depth: spec.d };
     g.userData.limb = { rows: C.userData.limbShape.rows, shape: C.userData.limbShape, sx, sy, sz, y0 };
     g.name = "limb~" + spec.kind + "~" + spec.variant + "~" + lod;
     g._shared = true;
-    if (lod >= 2) kin(g, spec.kind + (cut ? " cut" : "") + (skin ? " skin" : "") + (paint ? "|" + paint.key : ""));
+    if (lod >= 2) { kin(g, spec.kind + (cut ? " cut" : "") + (skin ? " skin" : "") + (paint ? "|" + paint.key : "")); letGo(g.attributes.position); letGo(g.attributes.normal); }
     return (LIMB_GEO[key] = g);
+  }
+  function limbPlaces() {
+    const k = this._cbzDelta, c = k.C.attributes.position.array, P = new Float32Array(c.length);
+    for (let i = 0; i < c.length; i += 3) { P[i] = c[i] * k.sx; P[i + 1] = c[i + 1] * k.sy + k.y0; P[i + 2] = c[i + 2] * k.sz; }
+    return P;
+  }
+  function limbSlopes() {
+    const k = this._cbzDelta, c = k.C.attributes.normal.array, N = new Float32Array(c.length);
+    for (let i = 0; i < c.length; i += 3) {
+      const x = c[i] / k.sx, y = c[i + 1] / k.sy, z = c[i + 2] / k.sz, l = Math.sqrt(x * x + y * y + z * z) || 1;
+      N[i] = x / l; N[i + 1] = y / l; N[i + 2] = z / l;
+    }
+    return N;
+  }
+  // the box and the ball of those corners, without the corners
+  function limbBounds(g, C, sx, sy, sz, y0) {
+    if (!C.boundingBox) C.computeBoundingBox();
+    const r = Math.fround, a = C.boundingBox.min, b = C.boundingBox.max, B = g.boundingBox = new THREE.Box3(new THREE.Vector3(r(a.x * sx), r(a.y * sy + y0), r(a.z * sz)), new THREE.Vector3(r(b.x * sx), r(b.y * sy + y0), r(b.z * sz)));
+    const s = g.boundingSphere = new THREE.Sphere(), m = B.getCenter(s.center), c = C.attributes.position.array; let most = 0;
+    for (let i = 0; i < c.length; i += 3) { const x = r(c[i] * sx) - m.x, y = r(c[i + 1] * sy + y0) - m.y, z = r(c[i + 2] * sz) - m.z; most = Math.max(most, x * x + y * y + z * z); }
+    s.radius = Math.sqrt(most);
+  }
+  /* THE SHAPE IN ONE PAINT: where its corners lie on the cloth (paint.fn), and the shared shape for all the rest. Only
+     three ratios of a man's size come into that, and a two-thousandth of the cloth's length is less than one of its dots. */
+  function limbPrint(spec, lod, paint, C) {
+    const q = (x, n) => Math.round(x * n) / n, k = q(spec.len / spec.boxH, 2048), h = q((spec.y0 + spec.boxH / 2) / spec.boxH, 2048), d = q(spec.d / 2 / spec.len, 256);
+    const key = "P|" + C._limbKey + "|" + spec.kind + "|" + paint.key + "|" + k + "," + h + "," + d;
+    let g = LIMB_GEO[key]; if (g) { g._cbzWornAt = clockMs(); return g; }
+    g = new THREE.BufferGeometry(); for (const n in C.attributes) if (n !== "uv") g.setAttribute(n, C.attributes[n]);
+    g.setAttribute("uv", derived(C.attributes.position.count, 2, limbOnCloth, { C, k, h, d, kind: spec.kind, lod, fn: paint.fn })); g.setIndex(C.index);
+    g.boundingBox = C.boundingBox || (C.computeBoundingBox(), C.boundingBox).clone(); g.boundingSphere = C.boundingSphere || (C.computeBoundingSphere(), C.boundingSphere).clone();
+    g.name = "limb~" + spec.kind + "~print"; g._shared = true; g._cbzFrom = C;
+    return (LIMB_GEO[key] = g);
+  }
+  function limbOnCloth() {
+    const { C, k, h, d, kind, lod, fn } = this._cbzDelta, P = C.attributes.position.array, F = C.userData.limbFace, Q = C.userData.limbU, H = C.userData.limbShape, nv = P.length / 3, U = new Float32Array(nv * 2);
+    // THE END DOMES WEAR THE CLOTH, NOT THE ROW'S EDGE: a dome past the
+    // segment's top joint (the ball over the hip, the shoulder) takes the
+    // cloth a little way down the span — v clamped to the end itself is the
+    // waistband / sleeve-head line at best and the NEIGHBOURING garment row
+    // at worst (clothes.js rowInset).
+    const vTop = 1 - 0.07, vBot = lod < 2 && H.end && H.end.end ? 0.11 : 0.02,      // (a sleeve that ends over a shirt's cuff: what is painted for one from afar is not on it)
+      leg = /^leg/.test(kind), hind = {};
+    if (leg) for (let i = 0, zb = {}; i < nv; i++) if (!(P[i * 3 + 2] >= zb[F[i]])) { zb[F[i]] = P[i * 3 + 2]; hind[F[i]] = Q[i] < 0.5 ? 0.03 : 0.97; }
+    for (let i = 0; i < nv; i++) {
+      const y = P[i * 3 + 1];      // (in its own lengths, down from the joint)
+      const v = y > -1e-5 ? vTop : Math.min(vTop, Math.max(vBot, y * k + h));
+      // (and a stripe down the leg stops at the knee's own round end: over it, it crossed the kneecap of everybody who sat down)
+      const end = leg && LIMB_FACE[F[i]] === "side" && (y > (H.knee && kind === "legLo" ? 0.004 : 0.2) * d || !(lod < 2 && H.open) && y < -1 - 0.2 * d);
+      const uv = fn(LIMB_FACE[F[i]], end ? hind[F[i]] : Q[i], v);
+      U[i * 2] = uv[0]; U[i * 2 + 1] = uv[1];
+    }
+    return U;
   }
   // Real half-extents of a limb geometry at mesh-local height y: {hx, hz, cz}
   // (null for anything that is not a limb loft — callers keep their box maths).
@@ -1852,7 +1934,7 @@
   function shared(key, build) {
     let g = SHAPE[key];
     if (!g && ASK && HEAVY.test(key)) wantFirst(function () { shared(key, build); });
-    if (!g) { g = build(); g._shared = true; SHAPE[key] = g; }
+    if (!g) { g = build(); g._shared = true; SHAPE[key] = putAway(g); }
     g._cbzWornAt = performance.now();      // (asked for is as good as worn: what was cut for somebody lay unworn till all the rest of him was there, and was forgotten first: geoForget)
     return g;
   }
@@ -2833,7 +2915,7 @@
       quadM: function (a, b, c, d) { M.push(a, b, c, b, d, c); },
       geo: function () {
         const g = new THREE.BufferGeometry();
-        g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(N), 3)); g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(U), 2));
+        g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(N), 3)); g.setAttribute("uv", new THREE.BufferAttribute(evened(new Float32Array(U)), 2));
         g.setAttribute("bodyFx", new THREE.BufferAttribute(new Uint8Array(F), 4, true)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(I), 1)); if (M.length) { g._midIx = new THREE.BufferAttribute(new Uint16Array(M), 1); g._nets = nets; } g._tail = this.tail; return g;
       },
     };
@@ -3626,7 +3708,7 @@
   function hairMid(g, index) {
     const m = new THREE.BufferGeometry(); for (const k in g.attributes) m.setAttribute(k, g.attributes[k]);
     m.setIndex(index); m.morphAttributes = g.morphAttributes; m.morphTargetsRelative = g.morphTargetsRelative; m.userData = g.userData; m._shared = true; m.boundingBox = g.boundingBox; m.boundingSphere = g.boundingSphere; m._cbzFrom = g;
-    g.addEventListener("dispose", () => m.dispose()); return (g._cbzMid = m);
+    g.addEventListener("dispose", () => m.dispose()); return (g._cbzMid = putAway(m));
   }
   // the middle tier's list for hair pressed onto the scalp by a hat: there a net drawn in long steps would cut through the skin,
   // so its nets are drawn whole, and only the locks by the shorter list
@@ -3647,19 +3729,18 @@
     const id = HAIR_MAKE[styleId] ? styleId : HAIR_MAKE[String(styleId).replace("+", "")] ? String(styleId).replace("+", "") : "short", head = hairFor(S);
     const uk = "hairU|" + id + "|" + head + (far ? "|far" : ""), unit = CBZ.cutWhole(function* () {
       if (SHAPE[uk]) return SHAPE[uk]; yield;
-      const g = yield* hairCut(id, !!far, S); if (SHAPE[uk]) return SHAPE[uk]; g._shared = true; return (SHAPE[uk] = g);
+      const g = yield* hairCut(id, !!far, S); if (SHAPE[uk]) return SHAPE[uk]; g._shared = true; return (SHAPE[uk] = putAway(g));
     });
     hairFor(S);
     const yk = S < 0.53 && yoke ? "|" + [yoke.top, yoke.back, yoke.half, yoke.armX || 0, yoke.armY || 0, yoke.armR || 0].map((v) => v.toFixed(3)).join(",") : "";
     return shared("hair|" + id + "|" + S.toFixed(3) + (far ? "|far" : "") + yk, function () {
       // (a head's size moves its corners and nothing else about them)
-      const g = new THREE.BufferGeometry(), k = S / 0.60, U = unit.attributes, pos = U.position.clone(), P = pos.array;
+      const g = new THREE.BufferGeometry(), k = S / 0.60, U = unit.attributes, small = S < 0.53, pos = small ? U.position.clone() : scaled(U.position, k);
       g.setAttribute("position", pos); g.setAttribute("normal", U.normal); g.setAttribute("uv", U.uv); g.setAttribute("bodyFx", U.bodyFx); g.setIndex(unit.index);
-      if (S < 0.53) hairChildFit(g, S, yk ? yoke : null);
-      for (let i = 0; i < P.length; i++) P[i] *= k;
+      if (small) { hairChildFit(g, S, yk ? yoke : null); const P = pos.array; for (let i = 0; i < P.length; i++) P[i] *= k; evened(P); }
       const moves = far ? 0 : hairFollowMorph(g, k, yk ? yoke : null, unit._tail);
       const one = S >= 0.53 && !g.morphAttributes.position, M = unit._midIx ? hairMid(g, unit._midIx) : null;
-      FC.bounds(g, moves); if (M) { M.boundingBox = g.boundingBox; M.boundingSphere = g.boundingSphere; }
+      FC.bounds(g, moves); letGo(pos); if (M) { M.boundingBox = g.boundingBox; M.boundingSphere = g.boundingSphere; }
       // (that is the only thing between two grown people's cut: the crowd's sets draw the one shape, pedinstance.js _cbzUnit,
       // and a hat presses it once, headwear.js _cbzSize)
       if (S >= 0.53) { const L = new THREE.Matrix4().makeScale(k, k, k), mid = M && (unit._cbzMid || hairMid(unit, unit._midIx)); g._cbzSize = { geo: unit, L }; if (one) { g._cbzUnit = g._cbzSize; if (M) M._cbzUnit = { geo: mid, L }; } }
@@ -5584,19 +5665,20 @@
     }
   }
   const lapWide = (S) => (ax) => 1 - 0.5 * sm01((ax - 0.55 * S.W) / (0.35 * S.W));
+  const wornNow = (g) => { const t = clockMs(); for (; g; g = g._cbzFrom) g._cbzWornAt = t; };      // (and what it is made from)
   const torsoKey = (spec, lod, paint) => spec.key + "|" + (lod >= 2 ? 2 : 1) + "|" + (paint ? paint.key : "-");
   function torsoBake(spec, lod, paint) {
-    const g = TORSO_GEO[torsoKey(spec, lod, paint)]; if (g) { g._cbzWornAt = clockMs(); return g; }
+    const g = TORSO_GEO[torsoKey(spec, lod, paint)]; if (g) { wornNow(g); return torsoKin(g, spec, lod, paint); }
     // (a coat is 12 to 30 ms: whoever dresses him in pieces has it cut a few rings at a time, and begins again: ASK, CBZ.charTry)
     if (ASK) { const s = Object.assign({}, spec), f = function () { torsoBake(s, lod, paint); }; f.steps = function () { return torsoSteps(s, lod, paint); }; wantFirst(f); }
-    const it = torsoSteps(spec, lod, paint); let r; do r = it.next(); while (!r.done); return r.value; }
+    const it = torsoSteps(spec, lod, paint); let r; do r = it.next(); while (!r.done); return torsoKin(r.value, spec, lod, paint); }
   /* CUT A FEW RINGS AT A TIME, for whoever can wait a frame or two: a coat is 12 to 20 ms in one piece.
      Three milliseconds a frame shared by all, five during a mass promotion. -> true when it lies ready */
   const BAKES = new Map();
   let _cutAt = -1, _cutMs = 0;
   const cutLeft = (ms) => { const f = CBZ._matrixOwnStamp; if (f !== _cutAt) { _cutAt = f; _cutMs = 0; } return ms - _cutMs; };
   function torsoReady(spec, lod, paint, ms = 3) {
-    const key = torsoKey(spec, lod, paint); if (TORSO_GEO[key]) { TORSO_GEO[key]._cbzWornAt = clockMs(); BAKES.delete(key); return true; }
+    const key = torsoKey(spec, lod, paint); if (TORSO_GEO[key]) { wornNow(TORSO_GEO[key]); BAKES.delete(key); return true; }
     if (cutLeft(ms) <= 0) return false;
     let it = BAKES.get(key), at = key;
     if (!it) {
@@ -5609,6 +5691,7 @@
     }
     const t = performance.now(); let done = false;
     do done = it.next().done; while (!done && performance.now() - t < ms - _cutMs);
+    if (done && at === key) torsoKin(TORSO_GEO[key], spec, lod, paint);
     _cutMs += performance.now() - t; if (done) BAKES.delete(at);
     return done && at === key;
   }
@@ -5674,6 +5757,7 @@
   }
   function* torsoSteps(spec, lod, paint) {
     lod = lod >= 2 ? 2 : 1;
+    if (paint && paint !== CUT) return yield* torsoPrint(spec, lod, paint);
     const key = torsoKey(spec, lod, paint);
     let g = TORSO_GEO[key];
     if (g) return g;
@@ -5971,29 +6055,7 @@
     g.setAttribute("position", new THREE.BufferAttribute(Pp.slice(0, nUsed * 3), 3));
     g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nUsed * 3), 3));
     const U = new Float32Array(nUsed * 2);
-    // (a print goes round him: how far along the cloth from the middle, not how far to the side. On
-    // the flank, where the surface runs away from the eye, a sequin was a dash a hand long)
-    let along = null;
-    if (paint && paint.along) {
-      along = new Float32Array(nUsed); let edgeL = 0, edgeR = 0;
-      for (let a = 0, b; a < nUsed; a = b) {
-        for (b = a + 1; b < nUsed && Fc[b] === Fc[a] && Uq[b] > Uq[b - 1]; b++) { /* one ring's points on this side of him */ }
-        // (the flank goes on from the front's edge, forward or back round him)
-        const f = Fc[a], len = (i, j) => Math.hypot(Pp[i * 3] - Pp[j * 3], Pp[i * 3 + 2] - Pp[j * 3 + 2]);
-        if (f === 1) { along[a] = edgeR; for (let i = a + 1; i < b; i++) along[i] = along[i - 1] + len(i, i - 1); continue; }
-        if (f === 3) { along[b - 1] = edgeL; for (let i = b - 2; i >= a; i--) along[i] = along[i + 1] - len(i, i + 1); continue; }
-        let mid = a; for (let i = a; i < b; i++) if (Math.abs(Pp[i * 3]) < Math.abs(Pp[mid * 3])) mid = i;
-        along[mid] = Pp[mid * 3];
-        for (const s of [1, -1]) for (let i = mid + s; i >= a && i < b; i += s) { const dx = Pp[i * 3] - Pp[(i - s) * 3], dz = Pp[i * 3 + 2] - Pp[(i - s) * 3 + 2]; along[i] = along[i - s] + Math.sign(dx) * Math.hypot(dx, dz * 0.9); }
-        if (f === 0) { edgeL = along[a]; edgeR = along[b - 1]; }
-      }
-    }
-    for (let i = 0; i < nUsed; i++) {
-      // (x: the vertex's body-local x, for a painter that lays the FRONT out in
-      // body units rather than across the face — city/clothes.js tailoring)
-      if (paint) { const uv = paint.fn(TORSO_FACE[Fc[i]], Uq[i], Vq[i], along ? along[i] : Pp[i * 3]); U[i * 2] = uv[0]; U[i * 2 + 1] = uv[1]; }
-      else { U[i * 2] = Fc[i] < 4 ? (Fc[i] + Uq[i]) / 4 : Uq[i]; U[i * 2 + 1] = Vq[i]; }
-    }
+    for (let i = 0; i < nUsed; i++) { U[i * 2] = Fc[i] < 4 ? (Fc[i] + Uq[i]) / 4 : Uq[i]; U[i * 2 + 1] = Vq[i]; }      // (which side of him, and how far across it: torsoPrint reads it back)
     g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
     if (part !== "jacket") for (let i = 0; i < nl; i++) idx[ni++] = lining[i];
     const ixOf = (n) => new THREE.BufferAttribute(nUsed > 65535 ? idx.slice(0, n) : new Uint16Array(idx.subarray(0, n)), 1);
@@ -6114,14 +6176,59 @@
       const D = g.attributes.bodyFx.array, C = part === "collar";
       for (let i = 0; i < nUsed; i++) { const q = i * 4; D.set(CBZ.skinRec(C ? 0.35 * D[q] / 255 : Math.min(0.7, D[q] / 255), D[q + 1] / 255, 0), q); }
     }
+    evened(g.attributes.position.array);
     g.computeBoundingBox(); g.computeBoundingSphere();
     g.parameters = { width: box.w, height: box.h, depth: box.d };   // the box this part replaced
-    if (nl) g.setIndex(ixOf(ni));
-    g.userData.torso = { part, box, sk: skinK, origin: oy, face: Fc.slice(0, nUsed), u: Uq.slice(0, nUsed), v: Vq.slice(0, nUsed), rings: rings.length, nq };
+    g.setIndex(oneList(ixOf(ni)));
+    g.userData.torso = { part, box, sk: skinK, origin: oy, face: Fc.slice(0, nUsed), rings: rings.length, nq };
     g.name = "torso~" + part + "~" + lod;
-    g._shared = true;
-    if (lod >= 2) kin(g, part + (!paint && (spec.skinny || spec.bare) ? " skin" : "") + (paint ? "|" + paint.key : ""), KIN_TOL * 1.2);
+    g._shared = true; putAway(g);
     if (TORSO_GEO[key]) return TORSO_GEO[key];                     // (somebody could not wait for it)
+    return (TORSO_GEO[key] = g);
+  }
+  // far off, whose shape he is drawn with (kin): asked once, when somebody wears it
+  const torsoKin = (g, spec, lod, paint) => (lod < 2 || g._kinAsked ? g : kin(g, spec.part + (!paint && (spec.skinny || spec.bare) ? " skin" : "") + (paint ? "|" + paint.key : ""), KIN_TOL * 1.2));
+  /* ONE CUT, ALL ITS PRINTS. A shirt in five patterns was cut five times, and once more for the plain one that is kept for
+     when he takes it off: five sets of the same corners, here and on the card, each of them six to thirty milliseconds.
+     The paint says where a corner lies on the cloth and nothing else. So the plain cut is made once; a print is that cut,
+     the very arrays, with an uv of its own. (CUT: bare skin is lit as skin, a print on the same shape as cloth.) */
+  const CUT = { key: "+" }, cutOf = (spec) => (spec.skinny || (spec.part === "collar" && spec.bare) ? CUT : null);
+  function* torsoPrint(spec, lod, paint) {
+    const key = torsoKey(spec, lod, paint), base = cutOf(spec), ck = torsoKey(spec, lod, base);
+    if (TORSO_GEO[key]) return TORSO_GEO[key];
+    if (ASK) wantFirst(function () { torsoBake(spec, lod, paint); });
+    while (!TORSO_GEO[ck]) {      // (two prints begun at once go on with one cut between them)
+      let it = BAKES.get(ck); if (!it) BAKES.set(ck, it = torsoSteps(Object.assign({}, spec), lod, base));
+      while (!it.next().done) yield;
+      BAKES.delete(ck); yield;
+    }
+    const C = TORSO_GEO[ck], A = C.attributes, T = C.userData.torso, Fc = T.face, n = A.position.count, Pp = A.position.array, Q = A.uv.array, U = new Float32Array(n * 2);
+    const at = (i) => (Fc[i] < 4 ? Q[i * 2] * 4 - Fc[i] : Q[i * 2]);      // (how far across its side)
+    // (a print goes round him: how far along the cloth from the middle, not how far to the side. On
+    // the flank, where the surface runs away from the eye, a sequin was a dash a hand long)
+    let along = null;
+    if (paint.along) {
+      along = new Float32Array(n); let edgeL = 0, edgeR = 0;
+      for (let a = 0, b; a < n; a = b) {
+        for (b = a + 1; b < n && Fc[b] === Fc[a] && Q[b * 2] > Q[b * 2 - 2]; b++) { /* one ring's points on this side of him */ }
+        // (the flank goes on from the front's edge, forward or back round him)
+        const f = Fc[a], len = (i, j) => Math.hypot(Pp[i * 3] - Pp[j * 3], Pp[i * 3 + 2] - Pp[j * 3 + 2]);
+        if (f === 1) { along[a] = edgeR; for (let i = a + 1; i < b; i++) along[i] = along[i - 1] + len(i, i - 1); continue; }
+        if (f === 3) { along[b - 1] = edgeL; for (let i = b - 2; i >= a; i--) along[i] = along[i + 1] - len(i, i + 1); continue; }
+        let mid = a; for (let i = a; i < b; i++) if (Math.abs(Pp[i * 3]) < Math.abs(Pp[mid * 3])) mid = i;
+        along[mid] = Pp[mid * 3];
+        for (const s of [1, -1]) for (let i = mid + s; i >= a && i < b; i += s) { const dx = Pp[i * 3] - Pp[(i - s) * 3], dz = Pp[i * 3 + 2] - Pp[(i - s) * 3 + 2]; along[i] = along[i - s] + Math.sign(dx) * Math.hypot(dx, dz * 0.9); }
+        if (f === 0) { edgeL = along[a]; edgeR = along[b - 1]; }
+      }
+    }
+    // (x: the vertex's body-local x, for a painter that lays the FRONT out in
+    // body units rather than across the face — city/clothes.js tailoring)
+    for (let i = 0; i < n; i++) { const uv = paint.fn(TORSO_FACE[Fc[i]], at(i), Q[i * 2 + 1], along ? along[i] : Pp[i * 3]); U[i * 2] = uv[0]; U[i * 2 + 1] = uv[1]; }
+    const g = new THREE.BufferGeometry(); for (const k in A) g.setAttribute(k, k === "uv" ? new THREE.BufferAttribute(U, 2) : A[k]);
+    g.setIndex(C.index); for (const k in C.morphAttributes) g.morphAttributes[k] = C.morphAttributes[k].slice(); g.morphTargetsRelative = C.morphTargetsRelative;
+    g.boundingBox = C.boundingBox.clone(); g.boundingSphere = C.boundingSphere.clone(); g.parameters = C.parameters;
+    Object.assign(g.userData, C.userData); g.name = C.name; g._shared = true; g._cbzFrom = C; C._cbzWornAt = clockMs();
+    torsoKin(g, spec, lod, paint); putAway(g);
     return (TORSO_GEO[key] = g);
   }
   // over the shoulders' level a grown trunk, and what is worn on it, falls outward as the arm does
@@ -13517,7 +13624,7 @@
      from was forgotten after 45 s on his head (11 when memory is short), though he held on to it all along; the next one with
      that hair had it cut, pressed under his hat and laid on his face again, and so had he when he turned his head.
      _cbzFrom: what a shape was made from */
-  function geoHold(g, seen) { for (; g; g = g._cbzFrom) { seen.add(g); if (g._cbzUnit) seen.add(g._cbzUnit.geo); if (g._cbzSize) seen.add(g._cbzSize.geo); } }       // (and whose shape he is drawn with: kin)
+  function geoHold(g, seen) { for (; g; g = g._cbzFrom) { seen.add(g); for (let u = g._cbzUnit && g._cbzUnit.geo; u; u = u._cbzFrom) seen.add(u); if (g._cbzSize) seen.add(g._cbzSize.geo); } }       // (and whose shape he is drawn with: kin)
   function geoSee(ch, seen) {
     if (ch && ch.group) ch.group.traverse(function (o) {
       if (!o.geometry) return; geoHold(o.geometry, seen); const u = o.userData;
@@ -13528,6 +13635,13 @@
     });
   }
   const shelves = CBZ.charShelves = function () { return [LIMB_GEO, SHAPE, TORSO_GEO].concat(CBZ.wornShelves || []); };
+  // off the card with it, but not with the corners it shares with one that stays (a print and its cut)
+  function disposeOwn(g, from) {
+    if (!from) { g.dispose(); return; }
+    const A = g.attributes, ix = g.index, own = {}; for (const k in A) if (A[k] !== from.attributes[k]) own[k] = A[k];
+    g.attributes = own; if (ix === from.index) g.index = null;
+    try { g.dispose(); } finally { g.attributes = A; g.index = ix; }
+  }
   function geoForget(seen) {
     const now = performance.now(), out = new Set();
     let n = 0;
@@ -13550,8 +13664,8 @@
     if (n) for (const E of NEAR_FACES.values()) for (const k in E.own) { const g = E.own[k]; if (!g._cbzFrom || !out.has(g._cbzFrom)) continue; if (k.startsWith("hair")) { delete E.own[k]; E.bytes = -1; g.dispose(); } else g._cbzFrom = null; }
     if (n) KIN.forEach(function (list) { let w = 0; for (let i = 0; i < list.length; i++) if (!out.has(list[i])) list[w++] = list[i]; list.length = w; });
     out.forEach(function (g) {
-      let gone = false; const A = g.attributes; const off = (a) => a._cbzGO && !a._cbzArr && !a._cbzZ; for (const k in A) if (off(A[k])) gone = true; if (g.index && off(g.index)) gone = true;
-      for (const q of [g._cbzTintGeo, g]) if (q) { if (gone) q._cbzNoDraw = true; q.dispose(); }
+      let gone = false; const A = g.attributes; const off = (a) => a._cbzGO && !a._cbzArr && !a._cbzZ && a._cbzMake === undefined; for (const k in A) if (off(A[k])) gone = true; if (g.index && off(g.index)) gone = true;
+      for (const q of [g._cbzTintGeo, g]) if (q) { if (gone) q._cbzNoDraw = true; disposeOwn(q, g._cbzFrom && !out.has(g._cbzFrom) ? g._cbzFrom : null); }
       g._cbzTintGeo = null;
     });
     return n;
@@ -13569,6 +13683,7 @@
   CBZ.charGeoTrimStep = geoTrimStep;
   if (typeof CBZ.onAlways === "function") CBZ.onAlways(97.6, function (dt) {
     facesTrim();                                       // (it was asked only when a face came or went: who stood still kept them all)
+    letAllGo(3000); awayStep();
     if (!CBZ.isMobileDevice || (CBZ.CONFIG && CBZ.CONFIG.PHONE_GEO_TRIM === false)) return;
     if (!_geoWalk && (_geoTrimT -= (dt || 0.016)) > 0) return;
     try { if (geoTrimStep(CBZ.memory && CBZ.memory.tight ? GEO_TRIM_RIGS * 2 : GEO_TRIM_RIGS)) _geoTrimT = GEO_TRIM_EVERY; } catch (e) { _geoWalk = null; _geoTrimT = GEO_TRIM_EVERY; }
@@ -13913,7 +14028,7 @@
     beardFit,
     // HAIR FOLLOW: sync one hair mesh's morph influences to its neck's yaw now
     // (the renderer does it in onBeforeRender; tools call it after posing)
-    hairTier: hairTier, hairMid: hairMid, hairMidFlat: hairMidFlat, headShade: headShade,
+    scaled: scaled, letGo: letGo, evened: evened, hairTier: hairTier, hairMid: hairMid, hairMidFlat: hairMidFlat, headShade: headShade,
     hairFollow: hairFollowSync,
     hairFollowSpec: HAIR_FOLLOW,
     // THE NECK HAS A RANGE: the limits (radians), an in-place clamp for
