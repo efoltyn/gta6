@@ -29,6 +29,7 @@ import {GAMES,renderPortal,pictureOf} from './portal-view.mjs';
 import {CITY_FAR_TABLES,pruneHtmlForMode} from './mode-slices.mjs';
 import {bundlePage,cutsOf,joinable,CONSTANTS,STAYS} from './web-bundle.mjs';
 import {putAway,loopsAside,settle,counted,newNames,PAGE,COUNTER} from './idle-code.mjs';
+import {lift} from './idle-lift.mjs';
 
 const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const args=process.argv.slice(2);
@@ -140,15 +141,23 @@ const shared=new Map(), compacted=new Map();let cuts=null;
 // What a closed script that passed the bundle join check may have changed: the constants of the page
 // (web-bundle.mjs, CONSTANTS), and in a long one the names of its locals. Never run the Safari lowering
 // pass here: it can hoist helpers to page scope. Worker source and code inspecting function text stay intact.
-// Functions the game is done with once the world stands are put away (idle-code.mjs, the list: idle-code.json).
-const idle=has('--all-code')||has('--count-runs')?{}:JSON.parse(readFileSync(path.join(ROOT,'tools/idle-code.json'),'utf8')), idleAt=new Map(Object.keys(idle).map((p,i)=>[p,i*1e4])), news=new Set();
+// Functions the game is done with once the world stands are put away (idle-code.mjs, the list: idle-code.json), and
+// what one of them leaves behind is made outside it (idle-lift.mjs).
+const idle=has('--all-code')||has('--count-runs')?{}:JSON.parse(readFileSync(path.join(ROOT,'tools/idle-code.json'),'utf8')), news=new Set();
 for(const f of readdirSync(path.join(ROOT,'src'),{recursive:true}))if(f.endsWith('.js')&&!f.startsWith('vendor'))newNames(readFileSync(path.join(ROOT,'src',f),'utf8'),news);
+let texts=0;
+function away(js,p){
+  if(has('--count-runs'))return counted(lift(js),p);
+  if(has('--all-code'))return js;
+  if(!idle[p])return loopsAside(js);
+  const o=putAway(lift(js),new Set(idle[p]),texts,news); texts=putAway.next;
+  return loopsAside(o);
+}
 function compact(p, read) {
   if (compacted.has(p)) return compacted.get(p);
   let js=read(p);
   if (js && !STAYS.test(js) && joinable(js)) {
-    const was=has('--count-runs')?counted(js,p):has('--all-code')?js:loopsAside(putAway(js,new Set(idle[p]),idleAt.get(p),news));
-    const out=plain(settle(transformSync(was,{loader:'js',target:'esnext',define:CONSTANTS,minifyIdentifiers:js.length>10000 && !/\btoString\b/.test(js),minifyWhitespace:true,legalComments:'eof'}).code),p);
+    const out=plain(settle(transformSync(away(js,p),{loader:'js',target:'esnext',define:CONSTANTS,minifyIdentifiers:js.length>10000 && !/\btoString\b/.test(js),minifyWhitespace:true,legalComments:'eof'}).code),p);
     if (joinable(out)) js=out;
   }
   compacted.set(p,js);
