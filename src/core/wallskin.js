@@ -20,6 +20,22 @@
    EVERY PATTERN GOES TO ITS OWN MEAN, not to noise: a joint is a box filter over the pixel's own footprint, a brick's tone fades
    as bricks go under two pixels, and bricks are darkened by what their joints add. Past FAR metres nothing is left but the
    paint, which is what the building's far copy wears.
+
+   THE JOINTS ARE DEEP, and no ray is marched to say so. On a phone a pixel is 10 mm wide at five metres, as wide as the joint
+   itself: a ray a pixel would be a throw of dice. But a joint is a slot with straight sides, so what stands where is known:
+   seen from the side its floor slides under one edge (by the depth times the slope of the look) and as much of the other side
+   comes out; the sun leaves a band of the floor dark (the depth times the slope of the light). Floor, side and lit floor are
+   three strips, and a strip under a pixel is two floors and two fracts (wkSpan: Quilez' filtered grid). So the depth, the sight
+   line and the shadow are exact when a joint is ten pixels wide and right on the average when it is a fifth of one.
+     to 9 m all of it, gone by 15; the worn edges as a slope to 40; courses and tones by the footprint; to 180-320 the weather.
+
+   WHAT THE LIGHT FINDS. wkRough, wkMetal and the reflectance go to three's own physical shading where a tier has it
+   (core/gfx.js). A phone's walls are Lambert: wkDirect and wkSky give them the same highlight from sun and lamps (GGX, in
+   Zioma's form for phones) and the sky's (Karis' fit for the table, the two colours of the hemisphere light for a sky).
+
+   SIX KILOMETRES OUT a float has half a millimetre left. So the shader never sees a place, only how far it is from a corner
+   post near the eye (wkAt, every 64 m), and the post's own place in the bond, which is the same for a whole wall. A wall's
+   direction is a whole number of 4096ths for the same reason: the product is then exact.
 ============================================================ */
 (function () {
   "use strict";
@@ -29,8 +45,12 @@
   if (CBZ.CONFIG && CBZ.CONFIG.WALL_SKIN == null) CBZ.CONFIG.WALL_SKIN = true;
   if (CBZ.CONFIG && CBZ.CONFIG.WALL_SKIN === false) return;
 
-  const LIT = 8, NIGHT = { value: 0 }, WET = { value: 0 };
-  CBZ.onAlways?.(92.1, () => { WET.value = CBZ.weather?.wetness || 0; });
+  const LIT = 8, NIGHT = { value: 0 }, WET = { value: 0 }, POST = { value: new THREE.Vector3() };
+  CBZ.onAlways?.(92.1, () => {
+    WET.value = CBZ.weather?.wetness || 0;
+    const c = CBZ.camera && CBZ.camera.position, a = POST.value;
+    if (c && (Math.abs(c.x - a.x) > 48 || Math.abs(c.z - a.z) > 48)) a.set(Math.round(c.x / 64) * 64, 0, Math.round(c.z / 64) * 64);
+  });
   const KIND = { none: 0, brick: 1, ashlar: 2, concrete: 3, pier: 4, band: 5, metal: 6, render: 7 };
   const LOW = CBZ.deviceClass === "phone";
   const OWN = Object.prototype.hasOwnProperty;
@@ -71,121 +91,204 @@
   }
   const TEX = { value: null };
 
-  const V_HEAD = "varying vec3 vWkP;\nvarying vec3 vWkN;\nflat varying float vWkK;\nuniform float wkFix;\n";
+  // vWkA: the wall's own direction (x and z of T), how far along it the post stands, and the kind (16 more: it lies flat)
+  const V_HEAD = "varying vec3 vWkP;\nvarying vec3 vWkN;\nflat varying vec4 vWkA;\nuniform float wkFix;\nuniform vec3 wkAt;\n";
   const V_BODY =
     "\n{\n#ifdef USE_INSTANCING\n  mat4 wkM = modelMatrix * instanceMatrix;\n#else\n  mat4 wkM = modelMatrix;\n#endif\n" +
-    "  vWkP = ( wkM * vec4( transformed, 1.0 ) ).xyz;\n" +
+    "  vWkP = mat3( wkM ) * transformed + ( wkM[3].xyz - wkAt );\n" +
     "  vWkN = normal;\n  vWkN.x /= max( dot( wkM[0].xyz, wkM[0].xyz ), 1e-9 ); vWkN.y /= max( dot( wkM[1].xyz, wkM[1].xyz ), 1e-9 ); vWkN.z /= max( dot( wkM[2].xyz, wkM[2].xyz ), 1e-9 );\n  vWkN = normalize( mat3( wkM ) * vWkN );\n" +
-    "  vWkK = wkFix;\n#if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )\n" +
-    "  if ( wkFix < 0.0 ) { vec3 wkB = mod( floor( color.rgb * 255.0 + 0.5 ), vec3( 2.0, 2.0, 4.0 ) ); vWkK = wkB.r + 2.0 * wkB.g + 4.0 * wkB.b; }\n#endif\n}\n";
+    "  float wkK = wkFix;\n#if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )\n" +
+    "  if ( wkFix < 0.0 ) { vec3 wkB = mod( floor( color.rgb * 255.0 + 0.5 ), vec3( 2.0, 2.0, 4.0 ) ); wkK = wkB.r + 2.0 * wkB.g + 4.0 * wkB.b; }\n#endif\n" +
+    "  bool wkUp = abs( vWkN.y ) > 0.6;\n" +
+    "  vec2 wkT = wkUp ? vec2( 1.0, 0.0 ) : floor( vec2( vWkN.z, - vWkN.x ) / max( length( vWkN.xz ), 1e-6 ) * 4096.0 + 0.5 ) / 4096.0;\n" +
+    "  vWkA = vec4( wkT, dot( wkAt.xz, wkT ), wkK + ( wkUp ? 16.0 : 0.0 ) );\n}\n";
 
-  // joints(x, w, f): how much of a pixel f wide at x (a cell is 1 long, its joint the first w of it) is joint
-  const F_HEAD = "varying vec3 vWkP;\nvarying vec3 vWkN;\nflat varying float vWkK;\nuniform sampler2D wkTex;\n" + (LOW ? "#define WK_LOW\n" : "") +
-    "uniform float wkNight;\nuniform float wkWet;\nvec3 wkGlow = vec3( 0.0 );\nvec3 wkBump = vec3( 0.0 );\nfloat wkRough = 0.86;\nfloat wkMetal = 0.0;\n" +
-    "float wkJoint( float x, float w, float f ) { f = max( f, 1e-4 ); float a = x - 0.5 * f; a -= floor( a ); float b = a + f; return clamp( ( floor( b ) * w + min( fract( b ), w ) - min( a, w ) ) / f, 0.0, 1.0 ); }\n" +
+  const F_HEAD = "varying vec3 vWkP;\nvarying vec3 vWkN;\nflat varying vec4 vWkA;\nuniform sampler2D wkTex;\n" + (LOW ? "#define WK_LOW\n" : "") +
+    "uniform float wkNight;\nuniform float wkWet;\n" +
+    "bool wkIs = false;\nvec3 wkGlow = vec3( 0.0 );\nvec3 wkBump = vec3( 0.0 );\nvec3 wkF0 = vec3( 0.04 );\nfloat wkRough = 0.86;\nfloat wkMetal = 0.0;\n" +
+    // how much of a highlight, how much of the depth, what of the open sky a joint sees
+    "float wkShine = 0.0;\nfloat wkDeep = 0.0;\nfloat wkAo = 1.0;\n" +
+    // the joints under this pixel (x the upright ones, y the beds), in cells: place, width, shift by the sight line, footprint, depth, share of floor seen, how far to trust it
+    "vec2 wkJx = vec2( 0.0 ), wkJw = vec2( 0.0 ), wkJs = vec2( 0.0 ), wkJf = vec2( 1.0 ), wkJd = vec2( 0.0 ), wkJm = vec2( 0.0 );\nfloat wkSee = 1.0;\n" +
+    // .. and what of the pixel's light comes from their floors and from their sides (signed: which way the side looks); the wall's frame, seen from the eye
+    "vec2 wkFloor = vec2( 0.0 ), wkSide = vec2( 0.0 );\nvec3 wkT, wkB, wkN;\n" +
+    // how much of a pixel f wide at x is strip: the first w of every cell
+    "vec2 wkSpan( const in vec2 x, const in vec2 w, const in vec2 f ) { vec2 a = x - 0.5 * f; a -= floor( a ); vec2 b = a + f; return clamp( ( floor( b ) * w + min( fract( b ), w ) - min( a, w ) ) / f, 0.0, 1.0 ); }\n" +
     "float wkHash( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1130 ) ); float q = dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y + q ) * ( p.x * 17.0 + q ) ); }\n" +
-    // the two edges of a joint: the wall falls into it over e metres and comes out of it again (y metres into the cell, the joint its first j)
-    "float wkEdge( float y, float len, float j, float e ) { float d = min( y, len - y ); return smoothstep( 0.0, e, d ) - smoothstep( 0.0, e, abs( y - j ) ); }\n" +
+    // how far a worn edge has dropped (1: all of it) at x; e: how wide the wear is, in cells
+    "vec2 wkWorn( const in vec2 x, const in vec2 e ) { vec2 z = x - 0.5 * wkJw; z = 1.0 - clamp( ( abs( z - floor( z + 0.5 ) ) - 0.5 * wkJw ) / e, 0.0, 1.0 ); return z * z; }\n" +
+    // what a joint's floor and side take of a light in direction L, beside the face's own n.l
+    "float wkRelief( const in vec3 L, const in float nl ) {\n" +
+    "  vec3 l = vec3( dot( L, wkT ), dot( L, wkB ), dot( L, wkN ) );\n" +
+    "  float take = nl * ( 1.0 - wkFloor.x - wkFloor.y - abs( wkSide.x ) - abs( wkSide.y ) );\n" +
+    "  if ( l.z > 0.0 ) {\n" +
+    "    vec2 t = clamp( l.xy / max( l.z, 0.04 ), - 8.0, 8.0 ) * wkJd, a = max( - min( t, 0.0 ) - wkJs, 0.0 ), w = max( min( wkJw, wkJw - max( t, 0.0 ) - wkJs ) - a, 0.0 );\n" +
+    "    take += l.z * dot( wkFloor, clamp( mix( w, wkSpan( wkJx - a, w, wkJf ), wkSee ) / max( wkJm, 1e-4 ), 0.0, 1.0 ) );\n" +
+    "    take += dot( max( wkSide * l.xy, 0.0 ), min( wkJw / max( abs( t ), 1e-5 ), 1.0 ) );\n  }\n" +
+    "  return mix( nl, take, min( 1.0, wkDeep * 4.0 ) );\n}\n" +
+
+    "#ifdef LAMBERT\n" +
+    "void wkDirect( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {\n" +
+    "  vec3 L = directLight.direction; float nl = saturate( dot( geometryNormal, L ) );\n" +
+    "  if ( wkDeep > 0.0 ) nl = wkRelief( L, nl );\n" +
+    "  vec3 back = material.diffuseColor;\n" +
+    "  if ( wkShine > 0.0 && nl > 0.0 && directLight.color.g > 0.0 ) {\n" +
+    "    vec3 h = normalize( L + geometryViewDir ); float nh = saturate( dot( geometryNormal, h ) ), lh = saturate( dot( L, h ) ), a = wkRough * wkRough, a2 = a * a, d = nh * nh * ( a2 - 1.0 ) + 1.0001, s = a2 / ( d * d * max( 0.1, lh * lh ) * ( 4.0 * a + 2.0 ) );\n" +
+    "    back += wkF0 * ( wkShine * s / ( 1.0 + 0.2 * s ) );\n  }\n" +
+    "  reflectedLight.directDiffuse += directLight.color * nl * RECIPROCAL_PI * back;\n}\n" +
+    "#undef RE_Direct\n#define RE_Direct wkDirect\n" +
+    // what the wall mirrors: the sky from above the roofs across the street, the street below them
+    "void wkSky( const in vec3 n, const in vec3 v, inout ReflectedLight r ) {\n" +
+    "  r.indirectDiffuse *= wkAo;\n" +
+    "#if NUM_HEMI_LIGHTS > 0\n" +
+    "  if ( wkShine > 0.0 ) {\n" +
+    "    float nv = saturate( dot( n, v ) ), up = dot( reflect( - v, n ), viewMatrix[ 1 ].xyz );\n" +
+    "    vec4 k = wkRough * vec4( - 1.0, - 0.0275, - 0.572, 0.022 ) + vec4( 1.0, 0.0425, 1.04, - 0.04 );\n" +
+    "    vec2 ab = vec2( - 1.04, 1.04 ) * ( min( k.x * k.x, exp2( - 9.28 * nv ) ) * k.x + k.y ) + k.zw;\n" +
+    "    vec3 e = clamp( wkF0 * ab.x + ab.y, 0.0, 1.0 ) * wkShine;\n" +
+    "    r.directDiffuse *= 1.0 - e; r.indirectDiffuse *= 1.0 - e;\n" +
+    "    r.indirectDiffuse += e * wkAo * RECIPROCAL_PI * mix( 0.62 * hemisphereLights[ 0 ].groundColor, hemisphereLights[ 0 ].skyColor, smoothstep( - 0.05 - 0.4 * wkRough, 0.50 + 0.4 * wkRough, up ) );\n" +
+    "  }\n#endif\n}\n" +
+    "#endif\n" +
+    "#ifdef STANDARD\n" +
+    "void wkDirect( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {\n" +
+    "  IncidentLight l = directLight;\n" +
+    "  if ( wkDeep > 0.0 ) { float nl = saturate( dot( geometryNormal, l.direction ) ); l.color *= min( wkRelief( l.direction, nl ) / max( nl, 0.02 ), 3.0 ); }\n" +
+    "  RE_Direct_Physical( l, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );\n}\n" +
+    "#undef RE_Direct\n#define RE_Direct wkDirect\n" +
+    "void wkSky( const in vec3 n, const in vec3 v, inout ReflectedLight r ) { r.indirectDiffuse *= wkAo; r.indirectSpecular *= wkAo; }\n" +
+    "#endif\n" +
+
     "vec3 wkWall( vec3 base ) {\n" +
-    "  int k = int( vWkK + 0.5 ); float dist = length( vViewPosition );\n" +
+    "  int k = int( vWkA.w + 0.5 ); float dist = length( vViewPosition );\n" +
+    "  bool flatOne = k > 15; if ( flatOne ) k -= 16;\n" +
     // floodlights: from below, a pool each three metres
-    "  if ( k > 7 ) { k -= 8; if ( wkNight > 0.0 ) { vec3 fn = normalize( vWkN ); float s = dot( vWkP.xz, vec2( fn.z, - fn.x ) ), pool = 0.5 + 0.5 * cos( s * 2.1 );\n" +
+    "  if ( k > 7 ) { k -= 8; if ( wkNight > 0.0 ) { vec3 fn = normalize( vWkN ); float s = dot( vWkP.xz, vWkA.xy ) + vWkA.z, pool = 0.5 + 0.5 * cos( s * 2.1 );\n" +
     "    wkGlow = ( base * 0.72 + 0.03 ) * vec3( 1.0, 0.80, 0.54 ) * wkNight * ( 0.55 + 0.45 * pool ) * ( fn.y > 0.5 ? 0.12 : fn.y < -0.5 ? 1.2 : 1.0 ) * ( 1.0 - 0.8 * smoothstep( 250.0, 420.0, dist ) ); } }\n" +
     "  if ( k == 0 ) return base;\n" +
-    "  vec3 n = normalize( vWkN );\n" +
-    "  bool flatOne = abs( n.y ) > 0.6;\n" +
-    "  vec3 T = flatOne ? vec3( 1.0, 0.0, 0.0 ) : normalize( vec3( n.z, 0.0, - n.x ) ), B = flatOne ? vec3( 0.0, 0.0, 1.0 ) : vec3( 0.0, 1.0, 0.0 );\n" +
+    "  wkIs = true;\n" +
+    "  vec3 n = normalize( vWkN ), T = vec3( vWkA.x, 0.0, vWkA.y ), B = flatOne ? vec3( 0.0, 0.0, 1.0 ) : vec3( 0.0, 1.0, 0.0 );\n" +
     "  vec2 p = vec2( dot( vWkP, T ), dot( vWkP, B ) );\n" +
-    // (the footprint from what lies before the eye: a street six kilometres from the origin has no millimetres left in vWkP)
-    "  vec3 dx = dFdx( vViewPosition ), dy = dFdy( vViewPosition ), vT = mat3( viewMatrix ) * T, vB = mat3( viewMatrix ) * B;\n" +
-    "  vec2 fw = vec2( abs( dot( dx, vT ) ) + abs( dot( dy, vT ) ), abs( dot( dx, vB ) ) + abs( dot( dy, vB ) ) );\n" +
-    "  float shut = 1.0 - smoothstep( 180.0, 320.0, dist );\n" +
+    "  vec3 dx = dFdx( vViewPosition ), dy = dFdy( vViewPosition ); wkT = mat3( viewMatrix ) * T; wkB = mat3( viewMatrix ) * B;\n" +
+    "  vec2 gx = vec2( dot( dx, wkT ), dot( dx, wkB ) ), gy = vec2( dot( dy, wkT ), dot( dy, wkB ) ), fw = abs( gx ) + abs( gy );\n" +
+    "  float wide = max( fw.x, fw.y ), shut = 1.0 - smoothstep( 180.0, 320.0, dist );\n" +
     "  wkRough = k == 6 ? 0.42 : k == 1 ? 0.93 : k == 3 ? 0.9 : 0.84; wkMetal = k == 6 ? 0.55 : 0.0;\n" +
     "  if ( shut <= 0.0 ) return base;\n" +
-    "  float lum = dot( base, vec3( 0.2126, 0.7152, 0.0722 ) );\n" +
-    "  vec3 c = base; vec2 slope = vec2( 0.0 );\n" +
-    "  float nearJ = 1.0 - smoothstep( 0.002, 0.007, max( fw.x, fw.y ) );\n" +
-    "  float wet = 0.0, rough = 0.0;\n" +
-    "  vec4 blot = texture2D( wkTex, p * 0.037 );\n" +
-    "  vec4 streak = texture2D( wkTex, vec2( p.x * 0.19, p.y * 0.017 ) + 0.37 ); float rain = streak.g;\n" +
-    // On phones reuse the runoff and blotch maps for grain and slopes.
-    "#ifndef WK_LOW\n  vec4 grain = texture2D( wkTex, p * 1.7 );\n#else\n  vec4 grain = 0.5 + (vec4(streak.r, blot.r, streak.b, blot.a) - 0.5) * 0.34;\n#endif\n" +
+    "  float lum = dot( base, vec3( 0.2126, 0.7152, 0.0722 ) ), near = 1.0 - smoothstep( 14.0, 40.0, dist );\n" +
+    "  vec4 blot = texture2D( wkTex, p * 0.037 + vec2( fract( vWkA.z * 0.037 ), 0.0 ) );\n" +
+    "  vec4 streak = texture2D( wkTex, vec2( p.x * 0.19 + fract( vWkA.z * 0.19 ), p.y * 0.017 ) + 0.37 ); float rain = streak.g;\n" +
+    // THE GRAIN: clay and sand are even, stone lies in beds, a board leaves its own long fibres. Far off a phone makes do with the two it has read.
+    "#ifdef WK_LOW\n  vec4 grain = 0.5 + ( vec4( streak.r, blot.r, streak.b, blot.a ) - 0.5 ) * 0.34;\n#else\n  vec4 grain = vec4( 0.5 );\n#endif\n" +
+    "  if ( near > 0.0 ) {\n" +
+    "    vec2 g = flatOne ? vec2( 1.7 ) : k == 2 ? vec2( 1.1, 2.3 ) : k == 3 ? vec2( 2.9, 0.43 ) : vec2( 1.7 ), at = p * g + vec2( fract( vWkA.z * g.x ), 0.0 );\n" +
+    // (its own level: a branch has no slopes to ask. Within arm's length once more, five times finer: the sand itself)
+    "#ifdef WK_LOW\n    vec2 q = fw * g * 256.0; float l = log2( max( 0.35 * ( q.x + q.y ), 1e-3 ) ), fine = 1.0 - smoothstep( 1.0, 3.0, dist ); vec4 s = textureLod( wkTex, at, l ), m = vec4( 0.0 );\n" +
+    "    if ( fine > 0.0 ) m = textureLod( wkTex, at.yx * 5.0 + 0.21, l + 2.3 ) - 0.5;\n" +
+    "#else\n    float fine = 1.0 - smoothstep( 2.5, 7.0, dist ); vec4 s = textureGrad( wkTex, at, gx * g, gy * g ), m = vec4( 0.0 );\n" +
+    "    if ( fine > 0.0 ) m = textureGrad( wkTex, at.yx * 5.0 + 0.21, gx.yx * g.yx * 5.0, gy.yx * g.yx * 5.0 ) - 0.5;\n" +
+    "#endif\n    s += vec4( m.r, 0.0, m.a, m.b ) * vec4( 0.6, 0.0, 0.8, 0.8 ) * fine;\n    s.ba = 0.5 + ( s.ba - 0.5 ) * g / max( g.x, g.y ); s.g = 0.5 + ( s.g - 0.5 ) * ( 1.0 - smoothstep( 5.0, 16.0, dist ) ); grain = mix( grain, s, near );\n  }\n" +
+
+    // WHERE THE JOINTS RUN, in metres: how often, how wide, how deep
+    "  vec2 per = vec2( 64.0 ), w = vec2( 0.0 ), deep = vec2( 0.0 ); float bond = 0.0, lift = 0.0, edge = 0.005;\n" +
+    "  if ( ! flatOne ) {\n" +
+    "    if ( k == 1 ) { per = vec2( 0.225, 0.075 ); w = vec2( 0.010 ); deep = vec2( 0.0045 ); bond = 0.5; edge = 0.0045; }\n" +       // BRICK, stretcher bond: 215 x 65 mm in 10 mm of raked mortar
+    "    else if ( k == 2 ) { per = vec2( 0.95, 0.42 ); w = vec2( 0.007 ); deep = vec2( 0.005 ); bond = 0.5; }\n" +                       // ASHLAR: courses of 0.42 m, blocks of 0.95, joints a finger-nail wide
+    "    else if ( k == 3 ) { per = vec2( 0.15, 1.2 ); w = vec2( 0.004, 0.012 ); deep = vec2( 0.0015, 0.006 ); edge = 0.004; }\n" +       // CONCRETE as it left the shutter: lifts of 1.2 m, boards of 0.15
+    "    else if ( k == 4 ) { per.y = 0.62; w.y = 0.0059; deep.y = 0.007; }\n" +                                                         // CAST AND CARVED STONE: a pier is laid in drums (its beds only)
+    "    else if ( k == 5 ) { per.x = 1.24; w.x = 0.0068; deep.x = 0.007; }\n" +                                                         // .. a band butted end to end
+    "    else if ( k == 6 ) { per.y = 3.2; w.y = 0.0112; deep.y = 0.014; lift = 0.18; edge = 0.003; }\n" +                               // SHEET METAL: a stack joint a storey
+    "  }\n" +
+    "  float post = vWkA.z / per.x, y = p.y / per.y + lift, row = floor( y ), x = p.x / per.x + fract( post ) + ( k == 3 ? wkHash( vec2( row, 5.0 ) ) : bond * mod( row, 2.0 ) );\n" +
+    "  vec2 id = vec2( w.x > 0.0 ? floor( x ) + floor( post ) : 0.0, w.y > 0.0 ? row : 0.0 );\n" +
+    "  wkJf = max( fw * 1.3 / per, 1e-4 ); wkSee = 1.0 - smoothstep( 0.35, 0.85, max( wkJf.x, wkJf.y ) * 0.77 );\n" +
+    "  float h = 0.5, h2 = 0.5; if ( wkSee > 0.0 ) { h = wkHash( id ); h2 = wkHash( id.yx + 7.3 ); }\n" +
+
+    // WHAT OF THE PIXEL IS FACE, FLOOR AND SIDE. The stone is ragged along its edges and here and there a piece is out of it.
+    "  vec2 open = vec2( 0.0 ), slope = vec2( 0.0 ); float j = 0.0, bed = 0.0, flank = 0.0, worn = 0.0;\n" +
+    "  if ( w.x + w.y > 0.0 ) {\n" +
+    "    float chip = k == 6 ? 0.0 : near * smoothstep( 0.66, 0.88, 0.4 * grain.r + 0.6 * grain.g ), rag = near * ( grain.r - 0.5 ) * ( k == 6 ? 0.0 : k == 1 ? 0.0026 : 0.0012 );\n" +
+    "    vec2 on = step( 1e-5, w ), r = max( on * rag, - 0.35 * w );\n" +
+    "    wkJw = ( w + 2.0 * r ) / per; wkJx = vec2( x, y ) + r / per;\n" +
+    "    wkDeep = 1.0 - smoothstep( 9.0, 15.0, dist );\n" +
+    "    open = wkJw; if ( wkSee > 0.0 ) open = mix( wkJw, wkSpan( wkJx, wkJw, wkJf ), wkSee ); wkJm = open;\n" +
+    "    if ( wkDeep > 0.0 ) {\n" +
+    "      wkN = mat3( viewMatrix ) * n; vec3 v = vViewPosition / dist;\n" +
+    "      wkJd = deep * wkDeep / per; wkJs = clamp( - vec2( dot( v, wkT ), dot( v, wkB ) ) / max( dot( v, wkN ), 0.12 ) * wkJd, - wkJw, wkJw );\n" +
+    "      vec2 seen = wkJw - abs( wkJs ); wkJm = min( open, mix( seen, wkSpan( wkJx - max( - wkJs, 0.0 ), seen, wkJf ), wkSee ) );\n" +
+    "    }\n" +
+    "    float past = 1.0 - open.y; wkFloor = vec2( past * wkJm.x, wkJm.y ); wkSide = vec2( past * ( open.x - wkJm.x ), open.y - wkJm.y );\n" +
+    "    bed = wkFloor.x + wkFloor.y; flank = wkSide.x + wkSide.y; j = bed + flank; wkSide *= - sign( wkJs );\n" +
+    "    if ( near * wkSee > 0.0 ) { vec2 e = edge * ( 1.0 + 1.6 * chip ) / per, a = on * wkWorn( wkJx - 0.5 * wkJf, e ), b = on * wkWorn( wkJx + 0.5 * wkJf, e ); worn = near * wkSee * 0.5 * max( a.x + b.x, a.y + b.y ) * ( 0.08 + 0.22 * chip );\n" +
+    "      slope = near * wkSee * 0.0024 * ( 1.0 + 1.2 * chip ) * ( a - b ) / ( wkJf * per ) * ( 1.0 - smoothstep( 0.2, 0.6, wkJf ) ); }\n" +
+    "  }\n" +
+
+    "  vec3 c = base, floorC = base; float wet = 0.26, rough = 0.4;\n" +
     "  if ( k == 1 && ! flatOne ) {\n" +
-    // BRICK, stretcher bond: 215 x 65 mm in 10 mm of mortar
-    "    float row = floor( p.y / 0.075 ), u = p.x / 0.225 + 0.5 * mod( row, 2.0 );\n" +
-    "    vec2 f = fw / vec2( 0.225, 0.075 ), id = vec2( floor( u ), row );\n" +
-    "    float see = 1.0 - smoothstep( 0.35, 0.8, max( f.x, f.y ) );\n" +
-    "    float jh = mix( 0.1333, wkJoint( p.y / 0.075, 0.1333, f.y * 1.3 ), see ), jv = mix( 0.0444, wkJoint( u, 0.0444, f.x * 1.3 ), see ), j = jh + jv - jh * jv;\n" +
-    "    float h = wkHash( id ), h2 = wkHash( id.yx + 7.3 );\n" +
     "    vec3 mortar = mix( vec3( 1.0, 0.92, 0.80 ) * clamp( 0.07 + lum * 1.15, 0.05, 0.36 ), base, 0.35 );\n" +
     "    vec3 br = max( ( base - 0.171 * mortar ) / 0.829, base * 0.45 );\n" +
-    "    br *= 1.0 + see * ( ( h - 0.5 ) * 0.42 - step( 0.93, h2 ) * 0.34 + 0.02 ) * ( 1.0 - 0.55 * smoothstep( 0.15, 0.55, lum ) );\n" +
-    "    br.r *= 1.0 + see * ( h2 - 0.5 ) * 0.16;\n" +
-    "    br *= 0.90 + 0.20 * grain.r;\n" +
-    "    float y = fract( p.y / 0.075 ) * 0.075, x = fract( u ) * 0.225;\n" +
-    "    mortar *= 1.0 - nearJ * 0.45 * smoothstep( 0.002, 0.010, y ) * step( y, 0.0102 );\n" +      // (the brick above throws its shadow into the bed)
-    "    c = mix( br, mortar, j );\n" +
-    "    slope = nearJ * 0.9 * vec2( wkEdge( x, 0.225, 0.010, 0.0035 ) * ( 1.0 - jh ), wkEdge( y, 0.075, 0.010, 0.0035 ) );\n" +
-    "    wkRough = mix(0.82 + 0.12*h, 0.98, j);\n" +
-    "    wet = 0.16; rough = 0.55;\n" +
+    "    br *= 1.0 + wkSee * ( ( h - 0.5 ) * 0.42 - step( 0.93, h2 ) * 0.34 + 0.02 ) * ( 1.0 - 0.55 * smoothstep( 0.15, 0.55, lum ) );\n" +
+    "    br.r *= 1.0 + wkSee * ( h2 - 0.5 ) * 0.16;\n" +
+    "    br *= ( 0.90 + 0.20 * grain.r ) * ( 1.0 + near * 0.34 * ( grain.g - 0.5 ) ) * ( 1.0 + worn );\n" +
+    "    mortar *= 1.0 + near * 0.5 * ( grain.r - 0.5 );\n" +
+    "    c = mix( br, mortar, bed ); floorC = mortar;\n" +
+    "    slope += near * wkSee * 0.05 * vec2( h - 0.5, h2 - 0.5 );\n" +                 // (no two bricks are laid in one plane)
+    "    wkRough = mix( 0.88 + 0.12 * wkSee * ( h - 0.5 ), 0.98, j );\n" +
+    "    wet = 0.16; rough = 0.34;\n" +
     "  } else if ( k == 2 && ! flatOne ) {\n" +
-    // ASHLAR: courses of 0.42 m, blocks of 0.95, joints a finger-nail wide
-    "    float row = floor( p.y / 0.42 ), u = p.x / 0.95 + 0.5 * mod( row, 2.0 );\n" +
-    "    vec2 f = fw / vec2( 0.95, 0.42 ), id = vec2( floor( u ), row );\n" +
-    "    float see = 1.0 - smoothstep( 0.4, 1.0, max( f.x, f.y ) ), h = wkHash( id ), h2 = wkHash( id.yx + 3.1 );\n" +
-    "    float jh = wkJoint( p.y / 0.42, 0.0167, f.y ), jv = wkJoint( u, 0.0074, f.x ), j = max( jh, jv );\n" +
-    "    c = base * ( 1.0 + see * ( h - 0.5 ) * 0.15 ) * mix( vec3( 1.0 ), vec3( 1.04, 1.0, 0.93 ), see * ( h2 - 0.3 ) );\n" +
-    "    c *= ( 0.95 + 0.10 * grain.r ) * ( 1.0 - 0.52 * j );\n" +
-    "    float y = fract( p.y / 0.42 ) * 0.42, x = fract( u ) * 0.95;\n" +
-    "    slope = nearJ * 0.8 * vec2( wkEdge( x, 0.95, 0.007, 0.005 ), wkEdge( y, 0.42, 0.007, 0.005 ) );\n" +
-    "    wkRough = mix(0.72 + 0.11*h, 0.95, j);\n" +
-    "    wet = 0.24; rough = 0.35;\n" +
+    "    c = base * ( 1.0 + wkSee * ( h - 0.5 ) * 0.15 ) * mix( vec3( 1.0 ), vec3( 1.04, 1.0, 0.93 ), wkSee * ( h2 - 0.3 ) ) * ( 0.95 + 0.10 * grain.r ) * ( 1.0 + near * 0.16 * ( grain.g - 0.5 ) ) * ( 1.0 + worn );\n" +
+    "    floorC = c * mix( 0.48, 0.74, wkDeep ); c = mix( c, floorC, bed + flank * ( 1.0 - wkDeep ) );\n" +
+    "    slope += near * wkSee * 0.025 * vec2( h - 0.5, h2 - 0.5 );\n" +
+    "    wkRough = mix( 0.775 + 0.11 * wkSee * ( h - 0.5 ), 0.95, j );\n" +
+    "    wet = 0.24; rough = 0.24;\n" +
     "  } else if ( k == 3 && ! flatOne ) {\n" +
-    // CONCRETE as it left the shutter: lifts of 1.2 m, boards of 0.15, four ties to a panel, air holes
-    "    vec2 f = fw / vec2( 0.15, 1.2 ); float lift = floor( p.y / 1.2 ), bd = floor( p.x / 0.15 + wkHash( vec2( lift, 5.0 ) ) );\n" +
-    "    float see = 1.0 - smoothstep( 0.5, 1.2, f.x );\n" +
-    "    float jh = wkJoint( p.y / 1.2, 0.010, f.y ), jv = wkJoint( p.x / 0.15 + wkHash( vec2( lift, 5.0 ) ), 0.027, f.x ) * see;\n" +
-    "    c = base * ( 1.0 + see * ( wkHash( vec2( bd, lift ) ) - 0.5 ) * 0.13 + ( wkHash( vec2( lift, floor( p.x / 2.4 ) ) ) - 0.5 ) * 0.09 );\n" +
-    "    c *= ( 0.94 + 0.12 * grain.r ) * ( 1.0 - 0.42 * jh ) * ( 1.0 - 0.18 * jv );\n" +
-    "    vec2 q = vec2( fract( p.x / 1.2 + 0.25 ) - 0.5, fract( p.y / 1.2 + 0.25 ) - 0.5 ) * 1.2; q = abs( abs( q ) - 0.3 );\n" +
-    "    float r = length( q ), e = max( fw.x, fw.y ); c *= 1.0 - 0.6 * (1.0 - smoothstep( 0.012 - 0.2 * e, 0.016 + e, r )) * ( 1.0 - smoothstep( 0.012, 0.05, e ) );\n" +
-    "    c *= 1.0 - nearJ * 0.35 * smoothstep( 0.80, 0.9, grain.r );\n" +
-    "    slope = nearJ * vec2( 0.35 * wkEdge( fract( p.x / 0.15 + wkHash( vec2( lift, 5.0 ) ) ) * 0.15, 0.15, 0.004, 0.003 ), 0.8 * wkEdge( fract( p.y / 1.2 ) * 1.2, 1.2, 0.012, 0.006 ) );\n" +
+    "    c = base * ( 1.0 + wkSee * ( h - 0.5 ) * 0.13 + ( wkHash( vec2( row, floor( ( p.x + vWkA.z ) / 2.4 ) ) ) - 0.5 ) * 0.09 ) * ( 0.94 + 0.12 * grain.r );\n" +
+    "    c *= ( 1.0 - mix( 0.42, 0.20, wkDeep ) * open.y ) * ( 1.0 - 0.18 * open.x ); floorC = c;\n" +
+    "    slope.x += near * wkSee * 0.035 * ( h2 - 0.5 );\n" +
+    // four ties to a panel: a cone 20 mm deep, grouted at the bottom. Its floor slides under the near rim, its far wall comes out.
+    "    vec2 q = vec2( fract( ( p.x + vWkA.z ) / 1.2 + 0.25 ) - 0.5, fract( y + 0.25 ) - 0.5 ) * 1.2, s = sign( q ); q = ( abs( q ) - 0.3 ) * s;\n" +
+    "    float r = length( q ), hole = ( 1.0 - smoothstep( 0.012 - 0.2 * wide, 0.016 + wide, r ) ) * ( 1.0 - smoothstep( 0.012, 0.05, wide ) );\n" +
+    "    if ( hole > 0.0 ) {\n" +
+    "      float low = 1.0 - wkDeep; if ( wkDeep > 0.0 ) { vec3 v = vViewPosition / dist; vec2 o = q - vec2( dot( v, wkT ), dot( v, wkB ) ) / max( dot( v, wkN ), 0.2 ) * 0.020 * wkDeep; low = mix( low, 1.0, 1.0 - smoothstep( 0.0105 - 0.4 * wide, 0.0115 + 0.8 * wide, length( o ) ) ); }\n" +
+    "      c *= 1.0 - hole * mix( 0.30, 0.66, low ); slope += hole * ( 1.0 - low ) * 1.5 * q / max( r, 1e-3 );\n    }\n" +
+    // air that stayed against the board: a hole of 2 to 5 mm in one hand's breadth of two
+    "    if ( dist < 9.0 ) { float s = vWkA.z / 0.11; vec2 u = p / 0.11 + vec2( fract( s ), 0.0 ), i = floor( u ) + vec2( floor( s ), 0.0 ); float a = wkHash( i + 3.7 ), b = wkHash( i.yx + 11.3 ), o = length( ( fract( u ) - 0.2 - 0.6 * vec2( a, b ) ) * 0.11 ), m = 0.0006 + 0.0032 * a * a;\n" +
+    "      c *= 1.0 - 0.55 * ( 1.0 - smoothstep( m - wide, m + wide + 0.0004, o ) ) * min( 1.0, m / max( wide, 1e-4 ) ) * ( 1.0 - smoothstep( 4.0, 9.0, dist ) ); }\n" +
     "    wet = 0.34; rough = 0.6;\n" +
     "  } else if ( k == 4 || k == 5 ) {\n" +
-    // CAST AND CARVED STONE: a pier is laid in drums (its beds only), a band butted end to end
-    "    float a = k == 4 ? p.y / 0.62 : p.x / 1.24, f = k == 4 ? fw.y / 0.62 : fw.x / 1.24, j = flatOne ? 0.0 : wkJoint( a, k == 4 ? 0.0095 : 0.0055, f );\n" +
-    "    float see = 1.0 - smoothstep( 0.4, 1.0, f );\n" +
-    "    c = base * ( 1.0 + see * ( wkHash( vec2( floor( a ), k == 4 ? 1.0 : 2.0 ) ) - 0.5 ) * 0.09 ) * ( 0.95 + 0.10 * grain.r ) * ( 1.0 - 0.5 * j );\n" +
-    "    slope = nearJ * 0.7 * ( k == 4 ? vec2( 0.0, wkEdge( fract( a ) * 0.62, 0.62, 0.006, 0.005 ) ) : vec2( wkEdge( fract( a ) * 1.24, 1.24, 0.007, 0.005 ), 0.0 ) );\n" +
-    "    if ( flatOne ) slope = vec2( 0.0 );\n" +
+    "    c = base * ( 1.0 + ( flatOne ? 0.0 : wkSee ) * ( h - 0.5 ) * 0.09 ) * ( 0.95 + 0.10 * grain.r ); floorC = c * mix( 0.5, 0.76, wkDeep ); c = mix( c, floorC, bed + flank * ( 1.0 - wkDeep ) );\n" +
     "    wet = 0.24; rough = 0.3;\n" +
     "  } else if ( k == 6 ) {\n" +
-    // SHEET METAL: a stack joint a storey; no sheet is quite flat, so what it mirrors (sky above, street below) wavers
-    // The seals and oxide film scatter more and conduct less than the
-    // sheet. Both masks and the slow bow of the sheet share existing taps.
-    "    float joint = flatOne ? 0.0 : wkJoint( p.y / 3.2 + 0.18, 0.0035, fw.y / 3.2 );\n" +
+    // No sheet is quite flat, so what it mirrors (sky above, street below) wavers. The seals and oxide film scatter more and
+    // conduct less than the sheet. Both masks and the slow bow of the sheet share existing taps.
     "    float oxide = smoothstep(0.61, 0.92, 0.54*blot.g + 0.46*rain);\n" +
-    "    float film = max(joint, oxide);\n" +
-    "    wkRough = mix(wkRough, mix(0.32 + 0.12*blot.r, 0.79, film), shut);\n" +
-    "    wkMetal = mix(wkMetal, 0.65 * (1.0 - film), shut);\n" +
-    "    c = base * (0.97 + 0.06*grain.r) * (1.0 - 0.55*joint - 0.06*oxide); wet = 0.10; rough = 0.05;\n" +
-    "    slope = (blot.ba - 0.5) * 0.055;\n" +
-    "#ifndef STANDARD\n" +
-    "    { vec3 ev = normalize( vWkP - cameraPosition ), rr = reflect( ev, n ); float cs = 1.0 - abs( dot( ev, n ) );\n" +
-    "      float up = rr.y + 0.09 * sin( p.x * 4.1 + 2.0 * sin( p.y * 1.3 ) ) * ( 1.0 - smoothstep( 0.1, 0.4, max( fw.x, fw.y ) ) );\n" +
-    "      c *= 0.80 + 0.40 * smoothstep( -0.25, 0.70, up ); c += ( 0.10 + 0.25 * base ) * cs * cs * cs * cs; }\n" +
-    "#endif\n" +
+    "    float film = max(j, oxide);\n" +
+    "    wkRough = mix(wkRough, mix(0.40 + 0.10*blot.r, 0.72, film), shut);\n" +
+    "    wkMetal = mix(wkMetal, 0.65 * (1.0 - 0.7 * film), shut);\n" +
+    "    c = base * (0.97 + 0.06*grain.r) * (1.0 - mix( 0.55, 0.35, wkDeep )*j - 0.06*oxide); floorC = c; wet = 0.10; rough = 0.025;\n" +
+    "    float X = p.x + vWkA.z, bow = X * 1.7 + 0.8 * sin( X * 0.73 ) + 6.2832 * wkHash( vec2( row, 9.0 ) );\n" +
+    "    slope += ( blot.ba - 0.5 ) * 0.022 + ( 1.0 - smoothstep( 0.1, 0.5, wide ) ) * ( flatOne ? vec2( 0.006 ) : vec2( 0.012 * cos( bow ), 0.016 * sin( bow ) + 0.030 * ( y - row - 0.5 ) ) );\n" +
+    // pop rivets on both sides of the seam, a hand apart
+    "    if ( near > 0.0 && ! flatOne ) { float s = ( y - floor( y + 0.5 ) ) * 3.2 - 0.0056, show = near * ( 1.0 - smoothstep( 0.003, 0.009, wide ) );\n" +
+    "      if ( abs( s ) < 0.045 && show > 0.0 ) { vec2 q = vec2( ( fract( ( p.x + vWkA.z ) / 0.18 ) - 0.5 ) * 0.18, abs( s ) - 0.027 ); float r = length( q ) / 0.0055, head = 1.0 - smoothstep( 0.85, 1.05, r );\n" +
+    "        slope -= show * head * 1.1 * vec2( q.x, q.y * ( s < 0.0 ? - 1.0 : 1.0 ) ) / 0.0055; c *= 1.0 - show * 0.35 * ( smoothstep( 0.85, 1.05, r ) - smoothstep( 1.05, 1.8, r ) ); } }\n" +
     "  } else {\n" +
-    "    c = base * ( 0.95 + 0.10 * grain.r ); wet = 0.26; rough = 0.4;\n" +
+    "    c = base * ( 0.95 + 0.10 * grain.r ); slope += near * ( blot.ba - 0.5 ) * 0.10;\n" +
     "  }\n" +
+
+    // whose light it is: the floor's share of the tone, the sides' (a pixel with neither asks nothing more of its lamps)
+    "  if ( j > 0.0 && wkDeep > 0.0 ) {\n" +
+    "    float of = bed * clamp( dot( floorC, vec3( 0.2126, 0.7152, 0.0722 ) ) / max( dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ), 1e-4 ), 0.0, 1.0 / max( bed, 1e-4 ) );\n" +
+    "    wkFloor *= of / max( bed, 1e-4 ); wkSide *= ( 1.0 - of ) / max( 1.0 - bed, 1e-4 ); wkAo = 1.0 - wkDeep * ( 0.34 * of + 0.34 * flank );\n" +
+    "  } else wkDeep = 0.0;\n" +
+
     // THE WEATHER. Rain runs down in tongues, blotches lie under it, what faces down keeps its soot, what faces up its dust
     "  float run = smoothstep( 0.52, 0.86, rain ) - 0.24;\n" +
     "  if ( flatOne ) run = 0.0; run *= mix( 0.45, 1.0, smoothstep( 4.0, 30.0, dist ) );\n" +
-    // Rain darkens porous walls in streaks. Downward faces stay sheltered.
-    "  float damp = wkWet * smoothstep(-0.45, 0.25, n.y) * (0.32 + 0.68*rain);\n" +
-    "  wkRough = clamp(wkRough + shut * (0.17*(grain.g - 0.5) - 0.30*damp), 0.20, 1.0);\n" +
-    "  c *= 1.0 - wet * (run * (0.7 + 0.6 * blot.r) + 0.63 * damp);\n" +
+    // Rain darkens porous walls in streaks. Downward faces stay sheltered. Water stands on the beds and runs down in the joints: a film that hides the sand
+    "  float damp = wkWet * smoothstep(-0.45, 0.25, n.y) * (0.32 + 0.68*rain), pool = damp * min( 1.0, j * 1.6 );\n" +
+    "  wkRough = mix( clamp( wkRough + shut * ( k == 6 ? 0.06 : 0.17 ) * ( grain.g - 0.5 ), 0.20, 1.0 ), 0.30, 0.8 * shut * damp );\n" +
+    "  wkRough = mix( wkRough, 0.24, pool * 0.85 );\n" +
+    "  c *= 1.0 - wet * (run * (0.7 + 0.6 * blot.r) + 0.63 * damp) - 0.22 * pool;\n  c *= 1.0 - ( k == 6 ? 0.0 : k == 1 || k == 3 ? 0.40 : 0.30 ) * damp * ( 1.0 - smoothstep( 40.0, 160.0, dist ) );\n" +
     "  c *= 1.0 + ( blot.g - 0.5 ) * ( k == 6 ? 0.05 : 0.20 );\n" +
     // the foot of a wall (the city's streets lie at 0): what the pavement splashes up, in tongues, and the dark line it stands in
     "  if ( ! flatOne && vWkP.y > - 0.06 && vWkP.y < 1.4 ) {\n" +
@@ -193,25 +296,33 @@
     "    c *= mix( vec3( 1.0 ), vec3( 0.66, 0.61, 0.54 ), sp * ( k == 6 ? 0.45 : 0.80 ) ) * ( 1.0 - 0.40 * exp( - y / 0.05 ) );\n" +
     "  }\n" +
     "  if ( n.y < - 0.6 ) c *= 0.66; else if ( n.y > 0.6 ) c *= vec3( 0.86, 0.85, 0.80 );\n" +
-    "  vec2 relief = (grain.ba - 0.5) * rough - slope;\n" +
-    "  wkBump = (T * relief.x + B * relief.y) * (1.0 - 0.40*damp) * (1.0 - smoothstep(14.0, 40.0, dist));\n" +
-    "  return mix( base, max( c, vec3( 0.0 ) ), shut );\n" +
+    "  c = max( c, vec3( 0.0 ) );\n" +
+
+    "  vec2 relief = ( ( grain.ba - 0.5 ) * rough * ( 1.0 - 0.6 * pool ) - slope ) * ( 1.0 - 0.55 * damp );\n" +
+    "  wkBump = ( wkT * relief.x + wkB * relief.y ) * ( k == 6 ? 1.0 - smoothstep( 60.0, 140.0, dist ) : near );\n" +
+    // what a pixel cannot show of the worn edges it scatters: no edge sparkles
+    "  wkRough = sqrt( sqrt( wkRough * wkRough * wkRough * wkRough + ( k == 6 ? 0.006 : w.x + w.y > 0.0 ? 0.045 : 0.01 ) * smoothstep( 0.001, 0.012, wide ) ) );\n" +
+    "  wkShine = k == 6 ? 1.0 - smoothstep( 80.0, 260.0, dist ) : 1.0 - smoothstep( 25.0, 85.0, dist );\n" +
+    "  c = mix( base, c, shut ); wkF0 = mix( vec3( k == 1 ? 0.020 : 0.034 ), c, wkMetal );\n" +
+    "#ifdef LAMBERT\n  if ( k == 6 ) c *= 1.0 - 0.55 * wkMetal * wkShine;\n#endif\n" +
+    "  return c;\n" +
     "}\n";
 
   function patch(sh, fix) {
     const v = sh.vertexShader, f = sh.fragmentShader;
     if (v.indexOf("#include <project_vertex>") < 0 || f.indexOf("#include <color_fragment>") < 0 || f.indexOf("#include <normal_fragment_maps>") < 0 && f.indexOf("#include <normal_fragment_begin>") < 0) return;
     if (!TEX.value) TEX.value = noise();
-    sh.uniforms.wkTex = TEX; sh.uniforms.wkFix = { value: fix }; sh.uniforms.wkNight = NIGHT; sh.uniforms.wkWet = WET;
+    sh.uniforms.wkTex = TEX; sh.uniforms.wkFix = { value: fix }; sh.uniforms.wkNight = NIGHT; sh.uniforms.wkWet = WET; sh.uniforms.wkAt = POST;
     sh.vertexShader = v.replace("#include <common>", "#include <common>\n" + V_HEAD).replace("#include <project_vertex>", "#include <project_vertex>" + V_BODY);
     const at = f.indexOf("#include <normal_fragment_maps>") >= 0 ? "#include <normal_fragment_maps>" : "#include <normal_fragment_begin>";
     // (vViewPosition is declared after common: the wall's own functions go where main begins)
     sh.fragmentShader = f.replace("void main() {", F_HEAD + "void main() {")
       .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb = wkWall( diffuseColor.rgb );")
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += wkGlow;")
-      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nif ( vWkK > 0.5 ) roughnessFactor = wkRough;")
-      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nif ( vWkK > 0.5 ) metalnessFactor = wkMetal;")
-      .replace(at, at + "\nif ( vWkK > 0.5 ) normal = normalize( normal + mat3( viewMatrix ) * wkBump );");
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nif ( wkIs ) roughnessFactor = wkRough;")
+      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nif ( wkIs ) metalnessFactor = wkMetal;")
+      .replace("#include <aomap_fragment>", "#include <aomap_fragment>\nif ( wkIs ) wkSky( normal, normalize( vViewPosition ), reflectedLight );")
+      .replace(at, at + "\nif ( wkIs ) normal = normalize( normal + wkBump );");
   }
 
   function wear(m, kind) {
@@ -219,7 +330,7 @@
     const fix = kind == null ? -1 : kind;
     m._cbzWallSkin = true;
     m.onBeforeCompile = function (sh, r) { if (prev) prev.call(this, sh, r); patch(sh, fix); };
-    m.customProgramCacheKey = function () { return key + "|wall4" + (LOW ? "l" : ""); };
+    m.customProgramCacheKey = function () { return key + "|wall5" + (LOW ? "l" : ""); };
     return m;
   }
 
