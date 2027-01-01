@@ -2787,8 +2787,8 @@
       hex = s.faces[f];
     }
     if (hex == null) return null;
-    const tex = s.masonry && CBZ.masonryMat ? CBZ.masonryMat(s.masonry) : null;
-    return CBZ.debris.skinMat(hex, s.pattern, s.kind, tex);
+    const own = s.masonry && CBZ.masonryMat ? CBZ.masonryMat(s.masonry) : null;
+    return CBZ.debris.skinMat(hex, s.pattern, s.kind, own && (own.userData.debrisSkin || own));
   };
   // Is this the building's shell-wall paint (the tint the skin covers)?
   CBZ.cityIsShellMat = function (b, m) {

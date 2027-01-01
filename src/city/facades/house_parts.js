@@ -140,8 +140,14 @@
     }
     return pts;
   }
-  function Mesh3(lite, beside) {
+  /* DRESSED STONE. What a grammar calls "stone" (F.faced(ctx, colour, "stone")) among these pieces is drawn by core/wallskin.js: lintels and
+     sills each one stone, what is longer butted end to end. The same corners, in a mesh of their own till the house is merged with its
+     neighbours (core/batch.js: a mesh says what it is made of). An upright piece leans the normals of its corners LEAN to its upper and its
+     lower edge: that is how the material knows where the edges are, and it stands them up again. */
+  const LEAN = 0.25, LONG = 2.4;
+  function Mesh3(lite, beside, stone) {
     const P = [], N = [], C = [], X = [], R = [];                  // (R: the boxes, and the sheets that are no box's, for apart)
+    const K = [], E = [];                                          // (a corner's material, 0 paint; how far up its stone it is, -1..1)
     let boxed = false;
     const grade = function (h) { return CBZ.cityGradeHex ? CBZ.cityGradeHex(h) : h; };
     const M = { count: function () { return X.length / 3; } };
@@ -163,6 +169,13 @@
         const q = pts[i], kk = k == null ? 1 : typeof k === "number" ? k : k[i];
         P.push(q[0], q[1], q[2]); N.push(nx, ny, nz); C.push(Math.min(1, r * kk), Math.min(1, gg * kk), Math.min(1, b * kk));
       }
+      const WK = ny > -0.6 && stone && stone(col);                 // (an underside is in the dark)
+      if (WK) {
+        let lo = 1e9, hi = -1e9, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+        for (const q of pts) { lo = Math.min(lo, q[1]); hi = Math.max(hi, q[1]); x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[2]); z1 = Math.max(z1, q[2]); }
+        const k0 = Math.hypot(x1 - x0, z1 - z0) > LONG ? WK.band : WK.pier, up = Math.abs(ny) < 1e-3;
+        for (const q of pts) { K.push(k0); E.push(up ? 2 * (q[1] - lo) / (hi - lo) - 1 : 0); }
+      } else for (let i = 0; i < pts.length; i++) { K.push(0); E.push(0); }
       for (let i = 1; i < pts.length - 1; i++) { if (flip > 0) X.push(i0, i0 + i, i0 + i + 1); else X.push(i0, i0 + i + 1, i0 + i); }
       if (!boxed && Math.max(Math.abs(nx), Math.abs(ny), Math.abs(nz)) > 0.999) {
         const b6 = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9]; for (const q of pts) for (let a = 0; a < 3; a++) { b6[a * 2] = Math.min(b6[a * 2], q[a]); b6[a * 2 + 1] = Math.max(b6[a * 2 + 1], q[a]); }
@@ -185,7 +198,7 @@
       for (let i = 0; i < seg; i++) {
         const t = i / seg * Math.PI * 2, c = Math.cos(t), s = Math.sin(t), n = [v[0] * c + w[0] * s, v[1] * c + w[1] * s, v[2] * c + w[2] * s];
         P.push(a[0] + n[0] * ra, a[1] + n[1] * ra, a[2] + n[2] * ra, b[0] + n[0] * rb, b[1] + n[1] * rb, b[2] + n[2] * rb);
-        N.push(n[0], n[1], n[2], n[0], n[1], n[2]); C.push(cr, cg, cb, cr, cg, cb);
+        N.push(n[0], n[1], n[2], n[0], n[1], n[2]); C.push(cr, cg, cb, cr, cg, cb); K.push(0, 0); E.push(0, 0);
         const p = i0 + i * 2, q = i0 + ((i + 1) % seg) * 2;
         X.push(p, q, p + 1, q, q + 1, p + 1);
       }
@@ -216,14 +229,26 @@
     };
     // boards: [x, y, z, w, h, d, colour] of the house's boxes, drawn by another hand (city/buildings.js lbox)
     M.geometry = function (boards) {
-      const T = window.THREE, G = new T.BufferGeometry(), n = P.length / 3, own = R.length;
+      const own = R.length;
       for (const r of boards || []) R.push(null, [r[0] - r[3] / 2, r[0] + r[3] / 2, r[1] - r[4] / 2, r[1] + r[4] / 2, r[2] - r[5] / 2, r[2] + r[5] / 2], 0, 0, r[6]);
       if (CBZ.facadeOpenings) CBZ.facadeOpenings.apart(R);                                         // (no box's face in the plane of another's, or of a sheet or board of the house)
       M.stands = function () { return CBZ.facadeOpenings ? CBZ.facadeOpenings.standing(R, own) : []; };      // (every piece as it stands now, a box each)
-      G.setAttribute("position", new T.BufferAttribute(new Float32Array(P), 3));
-      G.setAttribute("normal", new T.BufferAttribute(new Float32Array(N), 3));
-      G.setAttribute("color", new T.BufferAttribute(new Float32Array(C), 3));
-      G.setIndex(new T.BufferAttribute(n > 65535 ? new Uint32Array(X) : new Uint16Array(X), 1));
+      return [0].concat(K.some(Boolean) ? Array.from(new Set(K)).filter(Boolean).sort() : []).map(function (k) { return { kind: k, geo: only(k) }; }).filter(function (q) { return q.geo; });
+    };
+    // the pieces of one material
+    const only = function (k) {
+      const T = window.THREE, G = new T.BufferGeometry(), at = new Int32Array(K.length), p = [], m = [], c = [], x = []; let n = 0;
+      for (let i = 0; i < K.length; i++) {
+        if (K[i] !== k) continue;
+        const a = i * 3, e = E[i] * LEAN, l = Math.hypot(1, e); at[i] = n++;
+        p.push(P[a], P[a + 1], P[a + 2]); m.push(N[a] / l, (N[a + 1] + e) / l, N[a + 2] / l); c.push(C[a], C[a + 1], C[a + 2]);
+      }
+      for (let i = 0; i < X.length; i++) if (K[X[i]] === k) x.push(at[X[i]]);
+      if (!x.length) return null;
+      G.setAttribute("position", new T.BufferAttribute(new Float32Array(p), 3));
+      G.setAttribute("normal", new T.BufferAttribute(new Float32Array(m), 3));
+      G.setAttribute("color", new T.BufferAttribute(new Float32Array(c), 3));
+      G.setIndex(new T.BufferAttribute(n > 65535 ? new Uint32Array(x) : new Uint16Array(x), 1));
       return G;
     };
     return M;
@@ -309,7 +334,7 @@
     const emit = typeof ctx.lbox === "function" ? ctx.lbox : ctx.dbox;
     const SK = CBZ.houseSkin;
     H.free = !!(ctx.late && ctx.part && ctx.crown && SK && !ctx.grid);
-    const mesh = H.mesh = H.free ? Mesh3(ctx.lite, ctx.beside) : null;
+    const mesh = H.mesh = H.free ? Mesh3(ctx.lite, ctx.beside, CBZ.wallSkin ? function (col) { return ctx.__faced && ctx.__faced[col] === "stone" ? CBZ.wallSkin.KIND : null; } : null) : null;
     // how this house is kept: 0 painted last spring .. 3 let go
     // (money keeps a house painted, and on a poor street one in seven still is)
     H.wear = (function (h) {
@@ -342,13 +367,13 @@
       const ox = ctx.ox, oz = ctx.oz;
       let host = ctx.group || null;
       if (mesh.count()) {
-        const m = ctx.part(mesh.geometry(ctx.boards ? ctx.boards() : null), 0xffffff, 0, 0, 0);
-        if (ctx.stands) ctx.stands(mesh.stands());
-        if (m) {
-          m.material = CBZ.cmat ? CBZ.cmat(0xffffff, { vc: true }) : m.material;
+        for (const q of mesh.geometry(ctx.boards ? ctx.boards() : null)) {
+          const m = ctx.part(q.geo, 0xffffff, 0, 0, 0); if (!m) continue;
+          m.material = q.kind ? CBZ.wallSkin.mat(0xffffff, q.kind, true) : CBZ.cmat ? CBZ.cmat(0xffffff, { vc: true }) : m.material;
           if (!m.material.vertexColors) m.material = HP.vcMat();
-          m.name = "house-shell"; m.castShadow = !!H.casts; host = m.parent;
+          m.name = q.kind ? "house-stone" : "house-shell"; m.castShadow = !!H.casts; host = m.parent;
         }
+        if (ctx.stands) ctx.stands(mesh.stands());
       }
       if (!host) return;
       const oy = ctx.oy || 0, W = function (p) { return [p[0] + ox, p[1] + oy, p[2] + oz]; }, MAT = SK.MAT;

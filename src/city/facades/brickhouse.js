@@ -51,6 +51,7 @@
       const rubbed = HP.mix(brick, 0xc98a6a, 0.35);       // rubbed-brick arches
       const trim = H.aged(H.pick(0xb102, TRIM), 0.8);
       const stone = HP.mix(0xd6cfbf, H.base, 0.08);
+      for (const c of [stone, HP.shade(stone, 0.95)]) F.faced(ctx, c, "stone");
       const door = H.aged(H.pick(0xb103, DOOR), 0.6);
       const slate = H.pick(0xb104, SLATE);
       const shutCol = H.hash(0xb105) < 0.5 ? 0x22302a : 0x24262a;
