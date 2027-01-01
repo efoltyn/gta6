@@ -1281,7 +1281,7 @@
       back: function (hex, g) { return put(hex, g, "back"); },
       backGlow: function (hex, g, ei) { return put(hex, g, "backglow:" + (ei == null ? 0.7 : ei)); },
       box: function (hex, w, h, d, x, y, z, ry, rz, rx) { return put(hex, bx(w, h, d, x, y, z, ry, rz, rx), ""); },
-      // cut stone (core/wallskin.js): "pier", laid in drums; "band", butted end to end
+      // cut stone (core/wallskin.js KIND)
       cut: function (hex, g, kind) { return put(hex, g, CBZ.wallSkin ? "cut:" + kind : ""); },
       flush: function (name) { return toEnd(this.flushSteps(name)); },
       flushSteps: function* (name) {
@@ -1846,8 +1846,11 @@
       const t = -L / 2 + 0.8 + i * (L - 1.6) / (n - 1), u = s * (D / 2 - 0.6);
       pts.push({ x: cx + (alongX ? t : u), y: g0, z: cz + (alongX ? u : t) });
     }
-    const column = columnGeo(R, H), part = function (hex, w, h, d, x, y, z) { pen.cut(hex, bx(w, h, d, x, y, z), "band"); };
-    for (const p of pts) pen.cut(STONE, column.clone().translate(p.x, p.y, p.z), "pier");
+    // (cut stone, as the two blocks are: the columns in drums, the beams butted end to end. Columns with their corners shared, in
+    // with the buildings' own stone: no draw of their own)
+    const WS = CBZ.wallSkin, U = THREE.BufferGeometryUtils, whole = columnGeo(R, H), column = U && U.mergeVertices ? U.mergeVertices(whole) : whole, drum = WS ? WS.mat(STONE, WS.KIND.pier) : cm(STONE);
+    for (const p of pts) { const m = new THREE.Mesh(column, drum); m.name = "civic-colonnade-columns"; m._cbzExterior = m.castShadow = m.receiveShadow = true; m.position.set(p.x, p.y, p.z); host.group.add(m); }
+    const part = function (hex, w, h, d, x, y, z) { pen.cut(hex, bx(w, h, d, x, y, z), "band"); };
     for (const p of pts) phys.solid(p.x - 1.36 * R, p.x + 1.36 * R, p.z - 1.36 * R, p.z + 1.36 * R, 0, g0 + 3);
     const E = g0 + H;
     const ww = alongX ? L : D, dd = alongX ? D : L;
@@ -1857,6 +1860,7 @@
     // overhang +0.5 m ONLY on the open transverse facades.
     part(CAP, alongX ? ww : ww + 0.5, 0.3, alongX ? dd + 0.5 : dd, cx, E + 0.85, cz);
     part(STONED, ww - 0.3, 0.05, dd - 0.3, cx, E - 0.02, cz);          // the soffit's shadow line
+    for (let i = 0; i < n; i++) { const t = -L / 2 + 0.8 + i * (L - 1.6) / (n - 1); part(STONE, alongX ? 0.42 : D - 1.2, 0.28, alongX ? D - 1.2 : 0.42, cx + (alongX ? t : 0), E - 0.17, cz + (alongX ? 0 : t)); }      // the beams from column to column: bays, from below
     for (const s of [-1, 1]) {
       part(CAP, alongX ? L : 0.3, 0.7, alongX ? 0.3 : L, cx + (alongX ? 0 : s * (dd / 2 + 0.1)), E + 1.35, cz + (alongX ? s * (dd / 2 + 0.1) : 0));
     }

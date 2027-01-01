@@ -2842,6 +2842,7 @@
         const q = F.p(alongU ? u : u + s * (w / 2 - 0.35), alongU ? v + s * (w / 2 - 0.35) : v);
         pts.push(q);
       }
+      F.box(u, 3.12, v, alongU ? 0.3 : w - 0.7, 0.17, alongU ? w - 0.7 : 0.3, M.stone, { cast: false, skin: "band" });      // a beam from column to column: the roof is in bays from below
     }
     // (carved stone, a column in drums, a beam in butted lengths, as the house's own walls are: they go in with those, no draw of their own)
     const WS = CBZ.wallSkin, cut = WS ? WS.mat(M.marble, WS.KIND.pier) : cm(M.marble);
@@ -7041,23 +7042,27 @@
         const out = CBZ.interiorProgram(alt, rect, ctx);
         return (out && out.anchors) ? out.anchors : [];
       }
-      // the floor covering + the ceiling strip are the SHELL, not the layout —
+      // the floor, the walls' finish and the lamps are the kit's ("greatroom"):
       // roomFurnish places furniture and deliberately draws no room.
-      if (CBZ.interiorShell) CBZ.interiorShell(rect, ctx);
-      const sub = carveRoom(bld, k, room, ctx);
-      CBZ.roomFurnish(sub.rect, prog, {
-        box: bld.lbox, ox: bld.ox, oz: bld.oz,
-        // buildings.js's own aisle/stair/lift-chase predicate, in the same
-        // building-local space as the rect. Without it the planner furnishes
-        // the stairwell and the doorway.
-        clear: bld.clearFloorPoint || null,
-        door: sub.door,
-        // determinism: the layout is a pure function of (rect, seed), and the
-        // seed is the building's own origin — never Math.random, never a draw
-        // on a shared stream.
-        seed: (Math.round(bld.ox) * 401) ^ (Math.round(bld.oz) * 733) ^ (k * 97),
-        tone: "exec",
-      });
+      ctx.opts.room = function () {
+        const sub = carveRoom(bld, k, room, ctx);
+        CBZ.roomFurnish(sub.rect, prog, {
+          box: bld.lbox, ox: bld.ox, oz: bld.oz,
+          // buildings.js's own aisle/stair/lift-chase predicate, in the same
+          // building-local space as the rect. Without it the planner furnishes
+          // the stairwell and the doorway.
+          clear: bld.clearFloorPoint || null,
+          door: sub.door,
+          // determinism: the layout is a pure function of (rect, seed), and the
+          // seed is the building's own origin — never Math.random, never a draw
+          // on a shared stream.
+          seed: (Math.round(bld.ox) * 401) ^ (Math.round(bld.oz) * 733) ^ (k * 97),
+          tone: "exec",
+        });
+        return sub.rect;
+      };
+      CBZ.interiorProgram("greatroom", rect, ctx);
+      ctx.opts.room = null;
       return [];
     }
     const out = yield* CBZ.interiorProgramSteps(name, rect, ctx);

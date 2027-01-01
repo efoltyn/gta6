@@ -581,10 +581,19 @@
   const WALLSEE = { cast: false, solid: true, los: true, inner: true };
   const WALL_TALLY = { solid: 0, doors: 0 };
 
+  // A wall of a floor that keeps a book (plainFloor, below) goes in it, to be finished with the rest, and runs to the shell's own
+  // walls: the rect a room is planned in stops 0.4 m short of them, and the wall did too.
+  function booked(h, y, axis, at, lo, hi, gap, gapW, wallH) {
+    if (!CV_FIT.plain || !CV_FIT.h || CV_FIT.h.b !== h.b) return [lo, hi];
+    const S = CV_FIT.rooms[0], a = S[axis + "0"], b = S[axis + "1"]; if (lo - a < 0.6) lo = a; if (b - hi < 0.6) hi = b;
+    CV_FIT.runs.push({ axis: axis, at: at, t: PWT, lo: lo, hi: hi, top: y + wallH, gaps: gap > lo && gap < hi ? [{ c: gap, w: gapW, h: wallH - 0.36 }] : [] });
+    return [lo, hi];
+  }
+
   // a SOLID partition along X at fixed z with ONE doorway + lintel over it.
   function wallX(h, y, z, x0, x1, gapX, gapW, wallH) {
     gapW = gapW || 1.8;
-    const lo = Math.min(x0, x1), hi = Math.max(x0, x1);
+    const E = booked(h, y, "x", z, Math.min(x0, x1), Math.max(x0, x1), gapX, gapW, wallH), lo = E[0], hi = E[1];
     const segs = (gapX > lo && gapX < hi) ? [[lo, gapX - gapW / 2], [gapX + gapW / 2, hi]] : [[lo, hi]];
     for (let i = 0; i < segs.length; i++) {
       const s0 = segs[i][0], s1 = segs[i][1];
@@ -600,7 +609,7 @@
   // the same partition running along Z at fixed x (the ±x-door twin).
   function wallZ(h, y, x, z0, z1, gapZ, gapW, wallH) {
     gapW = gapW || 1.8;
-    const lo = Math.min(z0, z1), hi = Math.max(z0, z1);
+    const E = booked(h, y, "z", x, Math.min(z0, z1), Math.max(z0, z1), gapZ, gapW, wallH), lo = E[0], hi = E[1];
     const segs = (gapZ > lo && gapZ < hi) ? [[lo, gapZ - gapW / 2], [gapZ + gapW / 2, hi]] : [[lo, hi]];
     for (let i = 0; i < segs.length; i++) {
       const s0 = segs[i][0], s1 = segs[i][1];
@@ -2693,7 +2702,7 @@
   //  the locker, one deep in the corner with the long angle.
   // ========================================================================
   function progCheckpoint(r, h, opts) {
-    shell(h, r);
+    shell(h, r, false, 0);
     const A = approach(r, h, opts);
     const anchors = [];
     const dep = A.depth, span = A.span;
@@ -2760,7 +2769,7 @@
   // ========================================================================
   const BUNK_PITCH = 2.2;
   function progQuarters(r, h, opts) {
-    shell(h, r);
+    shell(h, r, false, 0);
     const A = approach(r, h, opts);
     const anchors = [];
     const dep = A.depth, span = A.span;
@@ -2812,7 +2821,7 @@
   //  desk and standing on the divider doorway.
   // ========================================================================
   function progBossSuite(r, h, opts) {
-    shell(h, r);
+    shell(h, r, false, 0);
     const A = approach(r, h, opts);
     const anchors = [];
     const dep = A.depth, span = A.span, y = r.y, wallH = wallHeight(h, y);
@@ -2825,6 +2834,7 @@
     // you can see straight through the home into the office
     const dgap = twoRoom ? A.lat(A.gapLat, 1.4) : 0;
     if (twoRoom) A.divider(dv, dgap, 1.9, wallH);
+    if (twoRoom) { bookRoom(A, -50, dv - PWT / 2, "parquet", "sitting"); bookRoom(A, dv + PWT / 2, 50, "navy", "director"); }
 
     /* ---------------- THE HOME (near half) ------------------------------- */
     const homeEnd = twoRoom ? dv : dep;
@@ -2862,7 +2872,7 @@
       }
       // the living end: rug, sofa facing the divider, low table, wall screen
       const sd = Math.max(td + 2.4, homeEnd - 3.2);
-      A.obox(A.at(sd + 0.6, -half + 1.9), 0.011, Math.min(4.0, span * 0.5), 0.016, Math.min(3.2, homeEnd * 0.34), P.rug, { pad: 0.7 });
+      bookRug(A, sd + 0.6, -half + 1.9, Math.min(3.2, homeEnd * 0.34), Math.min(4.0, span * 0.5), 0x7a5a44, 0x3c2c22);
       const sp = A.at(sd, -half + 1.9);
       const FK2 = CBZ.furnish || null;
       const fo2 = { box: h.b.lbox, ox: h.ox, oz: h.oz, tone: "warm" };
@@ -3661,7 +3671,7 @@
     const A0 = approach(r, h, opts);
     const dep0 = A0.depth, span0 = A0.span;
     if (!(dep0 >= SEC_ROOM_D + 5.5 && span0 >= 8.0)) return securityControl(r, h, opts, false);
-    shell(h, r);
+    shell(h, r, false, 0);
     const y = r.y, wallH = wallHeight(h, y);
     const SH = CBZ.interiorShellRect ? CBZ.interiorShellRect(h.b) : null;
     // the walled band: depth [D0, far wall], lateral [-RW/2, RW/2] about the centreline
@@ -3732,7 +3742,7 @@
     return { anchors: anchors };
   }
   function securityControl(r, h, opts, noShell) {
-    if (!noShell) shell(h, r, true);
+    if (!noShell) shell(h, r, true, 0);
     const A = approach(r, h, opts);
     const anchors = [];
     const y = r.y;
@@ -8491,13 +8501,13 @@
     return { anchors: anchors, fit: cvBook() };
   }
   // the book as the fit-out takes it: without the building and the lists only the planning needs
-  function cvBook() { const o = {}; for (const k in CV_FIT) if (k !== "h" && k !== "glow" && k !== "doors" && !(Array.isArray(CV_FIT[k]) && !CV_FIT[k].length)) o[k] = CV_FIT[k]; return o; }
+  function cvBook() { const o = {}; for (const k in CV_FIT) if (k !== "h" && k !== "glow" && k !== "doors" && k !== "plain" && !(Array.isArray(CV_FIT[k]) && !CV_FIT[k].length)) o[k] = CV_FIT[k]; return o; }
   let CIVIC_FIT = false;
   function armCivicFit() {
     if (CIVIC_FIT || !CBZ.fitoutPlan) return;
     CIVIC_FIT = true;
     const plan = function (B) { return CBZ.fitoutRooms.storey(B, B.info); };
-    for (const name of CIVIC_NAMES.concat(Object.keys(FEDERAL_PROGRAMS))) { CBZ.fitoutPlan(name, plan); if (CBZ.fitoutTrueColour) CBZ.fitoutTrueColour[name] = 1; }
+    for (const name of CIVIC_NAMES.concat(Object.keys(FEDERAL_PROGRAMS), Object.keys(PLAIN_PROGRAMS))) { CBZ.fitoutPlan(name, plan); if (CBZ.fitoutTrueColour) CBZ.fitoutTrueColour[name] = 1; }
   }
 
   // a reserved rect (stair core, its landing, a lift) or the front door's aisle
@@ -9971,14 +9981,60 @@
   };
   const CIVIC_NAMES = Object.keys(CIVIC_PROGRAMS);
 
+  /* A FLOOR OF THE KIT THAT IS SOMEWHERE (a guard post, a barrack room, the suite on the top of a ministry or a tower): the
+     furniture is its program's own; the floor, the walls, the ceiling and the lamps are the fit-out's, by the same book. */
+  function bookRoom(A, d0, d1, k, wall) {
+    if (!CV_FIT || CV_FIT.h !== A.h) return;
+    const p = A.at(d0, -50), q = A.at(d1, 50), S = CV_FIT.rooms[0], x0 = Math.max(S.x0, Math.min(p.x, q.x)), x1 = Math.min(S.x1, Math.max(p.x, q.x)), z0 = Math.max(S.z0, Math.min(p.z, q.z)), z1 = Math.min(S.z1, Math.max(p.z, q.z));
+    CV_FIT.floors.push({ x0: x0, x1: x1, z0: z0, z1: z1, k: k }); CV_FIT.looks.push({ x0: x0, x1: x1, z0: z0, z1: z1, k: wall });
+  }
+  function bookRug(A, d, l, deep, across, field, border) {
+    const c = A.at(d, l), w = (A.along ? deep : across) / 2, e = (A.along ? across : deep) / 2;
+    if (CV_FIT && CV_FIT.h === A.h && inRect(A.r, c.x, c.z, 0.12)) CV_FIT.rugs.push({ x0: Math.max(c.x - w, A.r.x0), x1: Math.min(c.x + w, A.r.x1), z0: Math.max(c.z - e, A.r.z0), z1: Math.min(c.z + e, A.r.z1), field: field, border: border, bw: 0.2 });
+  }
+  function plainFloor(room, ground, wall, lamp) {
+    return function (r, h, opts) {
+      cvFitStart(r, h, { ground: ground, wall: wall, plain: 1 }); if (lamp === "panel") CV_FIT.rooms[0].m = "ceiling";
+      const out = room(r, h, opts), S = CV_FIT.rooms[0];
+      const over = CV_FIT.looks.length === 1 ? CV_FIT.looks[0] : null;      // (one room in a hall: the hall's own lamps stop at it)
+      for (const c of CV_FIT.looks.length > 1 ? CV_FIT.looks : over ? [S, over] : [S]) {
+        const step = Math.max(lamp === "panel" ? 3.6 : 3.2, Math.sqrt((c.x1 - c.x0) * (c.z1 - c.z0) / (lamp === "panel" ? 56 : 32)));      // (a hall has larger bays, not a hundred lamps)
+        const nx = Math.max(1, Math.round((c.x1 - c.x0) / step)), nz = Math.max(1, Math.round((c.z1 - c.z0) / step));
+        for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+          const x = c.x0 + (i + 0.5) * (c.x1 - c.x0) / nx, z = c.z0 + (j + 0.5) * (c.z1 - c.z0) / nz;
+          if (c === S && over && x > over.x0 - 0.4 && x < over.x1 + 0.4 && z > over.z0 - 0.4 && z < over.z1 + 0.4) continue;
+          if (cvFree(h, r, x, z, 0.3)) CV_FIT.lights.push({ x: x, z: z, r: step * 1.55, i: 0.55, kind: lamp, lit: (i + j) % 2 === 0 || nx * nz < 3 });
+        }
+      }
+      CV_FIT.plain = 0;
+      if (out) out.fit = cvBook();
+      return out;
+    };
+  }
+  // a hall with one room walled off in it, which the caller lays out himself (city/govcomplex.js "room:"). opts.room() draws them and hands back the room's rect
+  function progGreatRoom(r, h, opts) {
+    shell(h, r, false, 0);
+    const q = opts && opts.room ? opts.room() : null, S = CV_FIT.rooms[0];
+    if (q && (q.x1 - q.x0 < (S.x1 - S.x0) * 0.9 || q.z1 - q.z0 < (S.z1 - S.z0) * 0.9)) {
+      const c = { k: "parquet" }; for (const e of ["x0", "x1", "z0", "z1"]) c[e] = Math.abs(q[e] - S[e]) < 0.6 ? S[e] : q[e];
+      CV_FIT.floors.push(c); CV_FIT.looks.push(Object.assign({}, c, { k: "drawing" }));
+      CV_FIT.rugs.push({ x0: cx(c) - 1.5, x1: cx(c) + 1.5, z0: cz(c) - 1.1, z1: cz(c) + 1.1, field: 0x7a5a44, border: 0x3c2c22, bw: 0.2 });
+    }
+    return { anchors: [] };
+  }
+  const PLAIN_PROGRAMS = {
+    checkpoint: plainFloor(progCheckpoint, "vinyl", "service", "panel"), quarters: plainFloor(progQuarters, "vinyl", "desk", "panel"), bosssuite: plainFloor(progBossSuite, "parquet", "director", "dome"), greatroom: plainFloor(progGreatRoom, "marble", "house", "dome"),
+    securityroom: plainFloor(progSecurityRoom, "grey", "desk", "panel"),
+  };
+
   // ---- dispatch -----------------------------------------------------------
   const PROGRAMS = {
     empty: progEmpty, deskfarm: progDeskFarm, meeting: progMeeting, storage: progStorage.steps, lobby: progLobby,
-    checkpoint: progCheckpoint, quarters: progQuarters, bosssuite: progBossSuite,
-    residential: progResidential, breakroom: progBreakroom, securityroom: progSecurityRoom,
+    residential: progResidential, breakroom: progBreakroom,
     statehall: progStateHall, stateresidence: progStateResidence, stateprivate: progStatePrivate,
     cabinetroom: progCabinetRoom, ovaloffice: progOvalOffice,
   };
+  Object.assign(PROGRAMS, PLAIN_PROGRAMS);
   Object.assign(PROGRAMS, FEDERAL_PROGRAMS);   // the federal rooms (section above)
   Object.assign(PROGRAMS, CIVIC_PROGRAMS);     // the legislature, City Hall, the Governor's house
   const PROG_TALLY = Object.create(null);

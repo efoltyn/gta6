@@ -1400,21 +1400,26 @@
       const mat = o.mat || "plaster", tint = o.tint == null ? 0xe9e4da : o.tint;
       const seg = function seg(a, c2, ya, yb) {
         if (c2 - a < 0.02 || yb - ya < 0.02) return;
-        // a partition that runs into the lift chase / stair core / its landing
-        // stops at it (the core's own wall closes the gap) instead of being
-        // dropped whole by box()'s core guard
+        // a partition that runs into the lift chase or the stair core ends at its wall, at a landing short of it, instead of being
+        // dropped whole by box()'s core guard; one that passes beside the core stands whole, and the slot between them is closed
         for (const L of [SHAFTS, MOUTHS]) for (let i = 0; i < L.length; i++) {
-          const R = L[i];
-          const c0 = axis === "x" ? R.z0 : R.x0, c1 = axis === "x" ? R.z1 : R.x1;
-          const r0 = axis === "x" ? R.x0 : R.z0, r1 = axis === "x" ? R.x1 : R.z1;
-          if (at + t / 2 <= c0 || at - t / 2 >= c1 || c2 <= r0 || a >= r1) continue;
+          const R = L[i], k = L === SHAFTS ? 0.1 : 0;
+          const c0 = (axis === "x" ? R.z0 : R.x0) + k, c1 = (axis === "x" ? R.z1 : R.x1) - k;
+          const r0 = (axis === "x" ? R.x0 : R.z0) + k, r1 = (axis === "x" ? R.x1 : R.z1) - k;
+          const s0 = at - t / 2, s1 = at + t / 2;
+          if (c2 <= r0 || a >= r1) continue;
+          if (s1 <= c0 || s0 >= c1) {
+            const off = s1 <= c0 ? c0 - s1 : s0 - c1, m = s1 <= c0 ? (c0 + s1) / 2 : (c1 + s0) / 2; if (!k || off > 0.15 || off < 0.004) continue;
+            for (const e of [r0 - a > 0.02 ? r0 + 0.07 : null, c2 - r1 > 0.02 ? r1 - 0.07 : null]) if (e != null) { if (axis === "x") box(e, (ya + yb) / 2, m, 0.04, yb - ya, off + 0.004, tint, { mat: mat, free: true }); else box(m, (ya + yb) / 2, e, off + 0.004, yb - ya, 0.04, tint, { mat: mat, free: true }); }
+            continue;
+          }
           seg(a, Math.min(c2, r0), ya, yb);
           seg(Math.max(a, r1), c2, ya, yb);
           return;
         }
         const mid = (a + c2) / 2, cy = (ya + yb) / 2;
-        if (axis === "x") box(mid, cy, at, c2 - a, yb - ya, t, tint, { mat: mat, solid: ya < y0 + 1.8 });
-        else box(at, cy, mid, t, yb - ya, c2 - a, tint, { mat: mat, solid: ya < y0 + 1.8 });
+        if (axis === "x") box(mid, cy, at, c2 - a, yb - ya, t, tint, { mat: mat, solid: ya < y0 + 1.8, free: true });
+        else box(at, cy, mid, t, yb - ya, c2 - a, tint, { mat: mat, solid: ya < y0 + 1.8, free: true });
       };
       for (let i = 0; i < gaps.length; i++) {
         const g = gaps[i], g0 = Math.max(lo, g.c - g.w / 2), g1 = Math.min(hi, g.c + g.w / 2);
@@ -1576,6 +1581,12 @@
         let segs = [[Math.min(f[2], f[3]), Math.max(f[2], f[3])]];
         if (o.only) { if (!on(o.only)) continue; segs = [[Math.max(segs[0][0], a(o.only) - 0.12), Math.min(segs[0][1], d(o.only) + 0.12)]]; }
         for (const R of o.skip || []) { if (!on(R)) continue; const nx = []; for (const g of segs) { if (g[1] <= a(R) || g[0] >= d(R)) nx.push(g); else { if (a(R) - g[0] > 0.05) nx.push([g[0], a(R)]); if (g[1] - d(R) > 0.05) nx.push([d(R), g[1]]); } } segs = nx; }
+        // (a partition beside the core hides the wall behind it; one that passes its corner is where the next wall of it ends)
+        for (const r of runs) {
+          const lo = r.at - r.t / 2, hi = r.at + r.t / 2;
+          if (r.axis === f[0]) { const off = f[4] > 0 ? lo - f[1] : f[1] - hi; if (off < -0.02 || off > 0.15) continue; const nx = []; for (const g of segs) { if (g[1] <= r.lo || g[0] >= r.hi) nx.push(g); else { if (r.lo - g[0] > 0.05) nx.push([g[0], r.lo]); if (g[1] - r.hi > 0.05) nx.push([r.hi, g[1]]); } } segs = nx; }
+          else if (f[1] > r.lo && f[1] < r.hi) for (const g of segs) { if (Math.abs(g[0] - Math.min(f[2], f[3])) < 0.02 && g[0] - hi > 0 && g[0] - hi < 0.15) g[0] = hi; if (Math.abs(g[1] - Math.max(f[2], f[3])) < 0.02 && lo - g[1] > 0 && lo - g[1] < 0.15) g[1] = lo; }
+        }
         for (const g of segs) if (g[1] - g[0] > 0.05) finishFace(f[0], f[1], g[0], g[1], f[4], f[5], W);
       }
     };
@@ -1584,10 +1595,10 @@
       const X = r.axis === "x", past = function (v, s) { return Math.abs(v - (s < 0 ? r.lo : r.hi)) < 0.002 && !runs.some(function (q) { return q !== r && q.axis === r.axis && Math.abs(q.at - r.at) < 0.002 && Math.abs(q.t - r.t) < 0.002 && Math.abs((s < 0 ? q.hi : q.lo) - v) < 0.002; }) ? v + s * 0.017 : v; };
       let segs = [[past(Math.min(from, to), -1), past(Math.max(from, to), 1)]];
       for (const R of SHAFTS.concat(MOUTHS)) {                               // where wall() stopped the partition at the core, its finish stops
-        const c0 = X ? R.z0 : R.x0, c1 = X ? R.z1 : R.x1, r0 = X ? R.x0 : R.z0, r1 = X ? R.x1 : R.z1; if (r.at + r.t / 2 <= c0 || r.at - r.t / 2 >= c1) continue;
+        const k = SHAFTS.indexOf(R) < 0 ? 0 : 0.1, c0 = (X ? R.z0 : R.x0) + k, c1 = (X ? R.z1 : R.x1) - k, r0 = (X ? R.x0 : R.z0) + k, r1 = (X ? R.x1 : R.z1) - k; if (r.at + r.t / 2 <= c0 || r.at - r.t / 2 >= c1) continue;
         const nx = []; for (const g of segs) { if (g[1] <= r0 || g[0] >= r1) nx.push(g); else { if (r0 - g[0] > 0.05) nx.push([g[0], r0]); if (g[1] - r1 > 0.05) nx.push([r1, g[1]]); } } segs = nx;
       }
-      for (const g of segs) finishFace(r.axis, r.at + side * r.t / 2, g[0], g[1], side, r.gaps.map(function (g) { const q = [g.c - g.w / 2, g.c + g.w / 2, y0 - 1, y0 + (g.h || 2.1)]; q.bare = !o.cased; return q; }), Object.assign({}, o, { top: Math.min(r.top, ceil) }));
+      for (const g of segs) finishFace(r.axis, r.at + side * r.t / 2, g[0], g[1], side, r.gaps.map(function (g) { const q = [g.c - g.w / 2, g.c + g.w / 2, y0 - 1, y0 + (g.h || 2.1)]; q.bare = !o.cased; return q; }), Object.assign({}, o, { top: Math.min(r.top, ceil), free: true }));      // (cut clear of the cores above)
     };
     // A SKIN: paint a thin finish panel over an existing (eager) wall face,
     // offset `off` into the room. side = +1/-1 (which way the room is).

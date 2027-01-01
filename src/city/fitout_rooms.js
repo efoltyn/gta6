@@ -1511,7 +1511,7 @@
     // the ceiling, and the light on all of it: each lamp in its own room
     for (const r of I.rooms || []) B.plane(r.x0, r.z0, r.x1, r.z1, r.y == null ? B.ceil - 0.012 : r.y, r.m || "plaster", r.tint, { down: true, cell: low ? 1.35 : 1.5 });
     const roomAt = function (x, z) { for (const r of looks) if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) return r; for (let i = floors.length - 1; i > 0; i--) { const f = floors[i]; if (x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1) return f; } return null; };
-    for (const l of I.lights || []) { const r = roomAt(l.x, l.z); B.light(l.x, l.z, { kind: "none", r: l.r, i: l.i, rect: r ? { x0: r.x0 - 0.3, x1: r.x1 + 0.3, z0: r.z0 - 0.3, z1: r.z1 + 0.3 } : undefined }); }
+    for (const l of I.lights || []) { const r = roomAt(l.x, l.z); if (l.lit === false) B.fixture(l.x, l.z, { kind: l.kind }); else B.light(l.x, l.z, { kind: l.kind || "none", r: l.r, i: l.i, rect: r ? { x0: r.x0 - 0.3, x1: r.x1 + 0.3, z0: r.z0 - 0.3, z1: r.z1 + 0.3 } : undefined }); }
   }
   // a ring round a point: flat in the floor (y0 alone), or a beam round a rotunda with its two faces and its soffit
   function ringOf(B, g) {
