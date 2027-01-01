@@ -832,6 +832,13 @@
     const b = Array.isArray(m.by) ? m.by : null, name = b ? net.cleanName(b[0], 40) : "";
     let by = shot?.by || (b && b[2] > 0 && CBZ.netPuppetByNid ? CBZ.netPuppetByNid(b[2]) : null);
     if (by && by.pos && !shot && Math.hypot(by.pos.x - CBZ.player.pos.x, by.pos.z - CBZ.player.pos.z) > 60) by = null;
+    // A ROUND STOPS AT MY WALLS. A phone that is host has no houses round a guest who is far off (core/citystream.js), and its police
+    // shot through them; and who has just stepped behind a corner here still stands before it there. (A wall he leans on counts as his: city/los.js.)
+    const P = CBZ.player, B = by && by.pos && !by.driving ? by.pos : null;
+    if (B && P && P.pos && !P.driving && !P.dead && /gunned|shot|street/.test(m.reason || "gunned") && CBZ.clearLineOfFire && Math.hypot(B.x - P.pos.x, B.z - P.pos.z) > 3) {
+      const y = (B.y || 0) + 1.4, mine = P.pos.y || 0;
+      if (!CBZ.clearLineOfFire(B.x, y, B.z, P.pos.x, mine + 1.55, P.pos.z) && !CBZ.clearLineOfFire(B.x, y, B.z, P.pos.x, mine + 1, P.pos.z)) return;
+    }
     if (by && by.pos) { net.hitBy = by; net.hitT = CBZ.now || 0; }      // (somebody to put your hands up to: city/wayout.js)
     if (by && name) { by._whoName = name; by._whoWhat = b[1] ? net.cleanName(b[1], 40) : ""; }
     if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(m.dmg, m.fx, m.fz, m.reason || "gunned down", false, by || name || null, !!m.nl, shot?.hit);

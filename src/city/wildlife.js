@@ -5110,7 +5110,7 @@
       if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
       const k = keyOf(sp, p.x, p.z), had = byKey.get(k);
       if (CBZ.beastGone && CBZ.beastGone(k)) continue;               // (it died in this town before I came near)
-      const a = had && !had.dead && had.species === sp ? had : makeActor(sp, p.x, p.z);      // (or it is here already, from another player's word)
+      const a = had && had._made && !had.dead && had.species === sp ? had : makeActor(sp, p.x, p.z);      // (or it is here already, from another player's word)
       if (!a) continue;
       if (hr) joinHerd(a, hr);
       if (sp.biome !== "water") { const rg = CBZ.cityNearestRegion && CBZ.cityNearestRegion(ARENA(), p.x, p.z, 40); if (rg && rg.biome) a._biome = rg.biome; }      // (home is where it was put, not where its kind usually lives)
