@@ -184,7 +184,7 @@
     "  if ( shut <= 0.0 ) return base;\n" +
     "  float lum = dot( base, vec3( 0.2126, 0.7152, 0.0722 ) ), near = 1.0 - smoothstep( 14.0, 40.0, dist );\n" +
     "  vec4 blot = texture2D( wkTex, p * 0.037 + vec2( fract( vWkA.z * 0.037 ), 0.0 ) ); float cg = length( vec2( dFdx( blot.g ), dFdy( blot.g ) ) );\n" +
-    "  vec4 streak = texture2D( wkTex, vec2( p.x * 0.19 + fract( vWkA.z * 0.19 ) + 0.5 * sin( ( p.x + vWkA.z ) * 0.083 ), p.y * 0.043 ) + 0.37 ); float rain = streak.g;\n" +
+    "  vec4 streak = texture2D( wkTex, vec2( p.x * 0.19 + fract( vWkA.z * 0.19 ) + 0.5 * sin( ( p.x + vWkA.z ) * 0.083 ), p.y * 0.043 ) + 0.37 + vec2( 0.14 * ( blot.g - 0.5 ), 0.045 * ( blot.r - 0.5 ) ) ); float rain = streak.g;\n" +
     // THE GRAIN: clay and sand are even, stone lies in beds, a board leaves its own long fibres. Far off a phone makes do with the two it has read.
     "#ifdef WK_LOW\n  vec4 grain = 0.5 + ( vec4( streak.r, blot.r, streak.b, blot.a ) - 0.5 ) * 0.34;\n#else\n  vec4 grain = vec4( 0.5 );\n#endif\n" +
     "  if ( near > 0.0 ) {\n" +
@@ -321,8 +321,8 @@
     "  }\n" +
     // what a plain coat shows with the years: hair cracks, and where it was made good or painted over, which takes the light otherwise
     "  if ( ( k == 7 || k == 3 || k == 10 ) && ! flatOne && dist < 80.0 ) {\n" +
-    "    float crack = near * smoothstep( 0.46, 0.62, rain ) * ( 1.0 - smoothstep( 0.3, 1.3, abs( blot.g - 0.47 + 0.005 * ( grain.g - 0.5 ) ) / max( cg, 1e-5 ) ) ) * min( 1.0, 0.0045 / max( wide, 1e-4 ) );\n" +
-    "    c *= 1.0 - 0.72 * crack;\n" +
+    "    float crack = near * smoothstep( 0.60, 0.76, rain ) * ( 1.0 - smoothstep( 0.3, 1.3, abs( blot.g - 0.47 + 0.005 * ( grain.g - 0.5 ) ) / max( cg, 1e-5 ) ) ) * min( 1.0, 0.0045 / max( wide, 1e-4 ) );\n" +
+    "    c *= 1.0 - 0.50 * crack;\n" +
     "    vec2 q = vec2( p.x + vWkA.z, p.y ) * vec2( 0.2326, 0.3226 ), i = floor( q ); float a = wkHash( i + 1.7 );\n" +
     "    if ( a < ( i.y < 0.5 ? 0.36 : 0.15 ) ) { float b = wkHash( i.yx + 5.1 ); vec2 d = ( abs( q - i - 0.5 - 0.14 * vec2( b - 0.5, 0.5 - b ) ) - vec2( 0.16 + 0.62 * a, 0.12 + 0.20 * b ) ) * vec2( 4.3, 3.1 );\n" +
     "      coat = ( 1.0 - smoothstep( 40.0, 80.0, dist ) ) * ( 1.0 - smoothstep( - 0.03 - wide, 0.03 + wide, max( d.x, d.y ) + 0.04 * ( grain.g - 0.5 ) ) ); c *= 1.0 + coat * ( b < 0.55 ? - 0.10 : 0.09 ); wkRough -= 0.20 * coat; rough *= 1.0 - 0.45 * coat; }\n" +
@@ -335,7 +335,7 @@
     "  } else wkDeep = 0.0;\n" +
 
     // THE WEATHER. Rain runs down in tongues, blotches lie under it, what faces down keeps its soot, what faces up its dust
-    "  float run = ( smoothstep( 0.52, 0.86, rain ) - 0.24 ) * ( 0.35 + 1.3 * smoothstep( 0.35, 0.70, blot.g ) );\n" +
+    "  float run = ( smoothstep( 0.40, 0.95, rain ) - 0.24 ) * ( 0.70 + 0.60 * smoothstep( 0.25, 0.80, blot.g ) ) * ( k == 7 || k == 3 || k == 10 ? 0.55 : 1.0 );\n" +
     "  if ( flatOne ) run = 0.0; run *= ( 1.0 - 0.8 * coat ) * mix( 0.55, 0.95, smoothstep( 4.0, 22.0, dist ) );\n" +
     // Rain darkens porous walls in streaks. Downward faces stay sheltered. Water stands on the beds and runs down in the joints: a film that hides the sand
     "  float damp = wkWet * smoothstep(-0.45, 0.25, n.y) * (0.32 + 0.68*rain), pool = damp * min( 1.0, j * 1.6 );\n" +
@@ -411,7 +411,7 @@
     const fix = kind == null ? -1 : kind;
     m._cbzWallSkin = true;
     m.onBeforeCompile = function (sh, r) { if (prev) prev.call(this, sh, r); patch(sh, fix); };
-    m.customProgramCacheKey = function () { return key + "|wall7" + (LOW ? "l" : ""); };
+    m.customProgramCacheKey = function () { return key + "|wall8" + (LOW ? "l" : ""); };
     return m;
   }
 
