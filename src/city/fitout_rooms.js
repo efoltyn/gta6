@@ -520,8 +520,8 @@
     for (let i = 0; i < n; i++) { const q = Math.abs(Math.floor(salt * 3 + i * 5)) % 8, u = Math.max(0, 1 - w) * (((salt * 0.37 + i * 0.61) % 1 + 1) % 1); put(-L / 2 + (i + 0.5) * w, y + h / 2, w, h, [u, 1 - (q + 1) / 8 + 0.001, u + Math.min(1, w), 1 - (q + 1) / 8 + 0.125 * h / 0.35 - 0.001]); }
     return true;
   }
-  function books(P, B, L, y, z, clear, salt) {
-    if ((phone() || y > 1.72 || y < 0.3) && printedBooks(L - 0.02, y, clear, salt, function (x, ym, w, h, uv) { P.sheet(x, ym, z + 0.085, w, h, "spines", uv); })) return;
+  function books(P, B, L, y, z, clear, salt, flat) {
+    if ((flat || phone() || y > 1.72 || y < 0.3) && printedBooks(L - 0.02, y, clear, salt, function (x, ym, w, h, uv) { P.sheet(x, ym, z + 0.085, w, h, "spines", uv); })) return;
     const C = [0x7a2a24, 0x24405a, 0x2f5a3a, 0xc8a860, 0xe6dcc4, 0x4a2a4a, 0x1f2226, 0xb8602a, 0x5a7a8a, 0x8a8070, 0xd8d0b8, 0x6a4a2a];
     let x = -L / 2 + 0.01, i = 0;
     while (x < L / 2 - 0.05) { const h0 = B.h(i * 1.3, salt, 0x52b), t = phone() ? 0.05 + h0 * 0.04 : 0.02 + h0 * 0.032, h = Math.min(clear - 0.03, 0.19 + 0.1 * B.h(i, salt * 3, 0x52c)), d = 0.14 + 0.05 * h0, c = C[Math.floor(B.h(i * 2.7, salt, 0x52d) * C.length) % C.length];
@@ -677,7 +677,7 @@
     ropes: { w: 2.4, d: 0.3, draw: function (B, F, P, w) { hang(B, P, w, 0.95, 1.25, 0x8a6440, ["coil", "block", "coil", "hook", "lamp"]); } },
     sacks: { w: 2.4, d: 0.6, draw: function (B, F, P, w) { for (let i = 0; i < 4; i++) for (let r = 0; r < 5 - (i % 2); r++) { const x = -w / 2 + 0.3 + i * 0.6; P.box(x + (r % 2 ? 0.02 : -0.02), r * 0.14, 0.3, 0.52, 0.13, 0.4, [0xd8c49a, 0xe8e0cc, 0xb89a68, 0xd0b888][(i + r) % 4]); P.box(x, r * 0.14 + 0.03, 0.502, 0.3, 0.07, 0.004, [0x2f5a34, 0xa03024, 0x24405a][i % 3]); } P.solid(-w / 2, w / 2, 0, 0.55, 0.7); } },
   };
-  function bookcase(B, P, w, H, salt) { shelving(P, w, H, 0.32, Math.max(5, Math.round(H / 0.36)), { base: 0.12, col: 0x7a4e30, mat: "wood", back: 0x4a2e1c }, function (Q, L, i, y, clear, d, b) { books(Q, B, L, y, 0.18, clear, salt + i * 11 + b * 5); }); }
+  function bookcase(B, P, w, H, salt, flat) { shelving(P, w, H, 0.32, Math.max(5, Math.round(H / 0.36)), { base: 0.12, col: 0x7a4e30, mat: "wood", back: 0x4a2e1c }, function (Q, L, i, y, clear, d, b) { books(Q, B, L, y, 0.18, clear, salt + i * 11 + b * 5, flat); }); }
   // a board hung with the trade's own things
   function hang(B, P, w, yb, h, col, kinds) {
     P.box(0, yb, 0.02, w, h, 0.02, col); P.box(0, yb - 0.02, 0.03, w + 0.04, 0.03, 0.04, 0x4a3626); P.box(0, yb + h, 0.03, w + 0.04, 0.03, 0.04, 0x4a3626);
@@ -1330,6 +1330,169 @@
     for (const r of B.runs.slice()) if (r.t > 0.09 && r.top > B.ceil - 0.4) for (const s of [1, -1]) B.lining.run(r, s, r.lo, r.hi, L.wall);
   }
 
+  /* THE WALLS OF A FLOOR OF ROOMS: the shell's from inside, and both faces of every partition, each in the finish of the room it
+     faces, W wherever it faces none of them. S the shell's inner faces; a room { x0, x1, z0, z1, wall: its finish (null: whoever stood
+     the room has done its walls), part: the finish of its partitions where that is another, near: how far past its edge it still is }.
+     T how thick the partitions are; short: a stretch no longer than that which faces no room lies inside a crossing partition. */
+  function roomWalls(B, S, W, rooms, T, short) {
+    if (!B.lining) return; T = T || 0.12;
+    const at = function (x, z) { for (const r of rooms) { const m = r.near || 0; if (x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m) return r; } return null; };
+    const part = function (r) { return !r ? W : r.part === undefined ? r.wall : r.part; };
+    B.lining(Object.assign({ skip: rooms.map(function (r) { return { x0: r.x0 - 0.02, x1: r.x1 + 0.02, z0: r.z0 - 0.02, z1: r.z1 + 0.02 }; }) }, W));
+    const bare = rooms.filter(function (r) { return r.wall === null; });
+    for (const r of rooms) {
+      const fin = r.wall; if (!fin) continue;
+      for (const f of [["0", S.z0, "z0", "x"], ["1", S.z1, "z1", "x"], ["2", S.x0, "x0", "z"], ["3", S.x1, "x1", "z"]]) {
+        if (Math.abs(r[f[2]] - f[1]) > 0.15) continue;
+        const skip = f[3] === "x" ? [{ x0: -999, x1: r.x0 - 0.001, z0: -999, z1: 999 }, { x0: r.x1 + 0.001, x1: 999, z0: -999, z1: 999 }] : [{ z0: -999, z1: r.z0 - 0.001, x0: -999, x1: 999 }, { z0: r.z1 + 0.001, z1: 999, x0: -999, x1: 999 }];
+        B.lining(Object.assign({ sides: f[0], skip: skip.concat(bare) }, fin));
+      }
+      B.lining.core(Object.assign({ only: r }, fin));
+    }
+    // a partition's face belongs to the room a point just off it stands in
+    for (const q of B.runs) for (const side of [1, -1]) {
+      const c = q.at + side * (q.t / 2 + 0.2), pts = [q.lo, q.hi];
+      if (q.axis === "x" ? (c < S.z0 || c > S.z1) : (c < S.x0 || c > S.x1)) continue;
+      for (const r of rooms) for (const e of q.axis === "x" ? [r.x0, r.x1] : [r.z0, r.z1]) for (const k of [e, e - T, e + T]) if (k > q.lo + 0.02 && k < q.hi - 0.02) pts.push(k);
+      pts.sort(function (a, d) { return a - d; });
+      let from = null, cur = null;
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const m = (pts[i] + pts[i + 1]) / 2, r = q.axis === "x" ? at(m, c) : at(c, m), fin = short && !r && pts[i + 1] - pts[i] < short ? null : part(r);
+        if (fin !== cur) { if (cur) B.lining.run(q, side, from, pts[i], cur); from = pts[i]; cur = fin; }
+      }
+      if (cur) B.lining.run(q, side, from, q.hi, cur);
+    }
+  }
+
+  /* A STOREY OF A SEAT OF GOVERNMENT, FINISHED FROM ITS PLAN'S OWN BOOK (city/interior_programs.js: the legislature, City Hall, the
+     Governor's house, the agencies; city/gov_rooms.js, gov_federal.js). What stands there from the start is the walls, the doors and the
+     furniture; the book says what each room's floor is, where its rug lies, which finish its walls wear and what of its joinery is
+     timber or stone, and all of it is laid here when the storey is fitted out:
+
+       rooms   ceilings { x0, z0, x1, z1, tint }      lights  { x, z, r, i }
+       floors  { x0, z0, x1, z1, k }   k a name in LAID, or a colour: that stone. A later one lies in an earlier one's place
+       rugs    { x0, z0, x1, z1, field, border, bw }
+       looks   { x0, z0, x1, z1, k }   k a name in WALLS (null: no finish there); wall the name for everywhere else
+       runs    the partitions, as B.runs       wears   boxes { m, t, x, y, z, w, h, d, yaw, f } a finish over what stands
+       rounds  columns { x, z, y, h, r }, rings { x, z, r0, r1 } in the floor (with y0, y1: a beam), stars { x, z, half }
+       cases   bookcases { x, z, nx, nz, w, h } by the middle of their backs       furn  pieces { n, x, z, yaw, o } of city/furniture.js
+       ground  the floor between all of them */
+  const BOARD = 0x7c4e30, BOARDD = 0x4e3220, HALLWALL = { tint: 0xe4dbc6, dado: { h: 1.1, mat: "marble", tint: 0xd2c8b6, cap: 0xb09a72 }, skirt: 0x4e463c, skirtH: 0.16, casing: 0x62432c, crown: 0xf2ecdd, crownH: 0.17 };
+  const joinery = function (tint, h) { return { tint: tint, dado: { h: h || 1.0, mat: "veneer", tint: BOARD, cap: BOARDD }, skirt: 0x3c2618, skirtH: 0.15, casing: 0x5a3a24, crown: 0xf0e9d8, crownH: 0.15 }; };
+  const painted = function (tint) { return { tint: tint, dado: { h: 0.9, mat: "plaster", tint: 0xeee9dc, cap: 0xf3efe5 }, skirt: 0xf1ede3, skirtH: 0.16, casing: 0xf3efe5, crown: 0xf6f3ea, crownH: 0.14 }; };
+  const WALLS = {
+    hall: HALLWALL, office: joinery(0xd9d2be), clerks: joinery(0xddd8c8, 0.9), library: joinery(0xb7bd9f), hearing: joinery(0xd6c9a8, 1.1), leader: joinery(0xbcc4b2, 1.1),
+    senate: joinery(0xd8c6a2, 1.1), assembly: joinery(0xc9cdb2, 1.1), drawing: painted(0xc9d2c4), dining: painted(0xc98f7c), study: joinery(0x9fae9a), bedroom: painted(0xd3d9dc), sitting: painted(0xe0d3b4), house: painted(0xe6dec8),
+    bath: { tint: 0xe4e8e4, dado: { h: 1.5, mat: "subway", tint: 0xf2f4f2, cap: 0xdfe3e0 }, casing: 0xf3efe5 }, service: { tint: 0xe2dfd4, skirt: 0x6a665e, casing: 0x8a7a64 },
+    agency: { tint: 0xdedcd4, dado: { h: 1.02, mat: "marble", tint: 0xc4c6ca, cap: 0x2a3a58 }, skirt: 0x2a3038, skirtH: 0.13, casing: 0x4a4e56, crown: 0xf2f1ec, crownH: 0.1 },
+    desk: { tint: 0xdcdcd6, dado: { h: 0.92, mat: "plaster", tint: 0xa9b3bb, cap: 0x5a636c }, skirt: 0x2e343b, casing: 0x4a4e56 },
+    director: { tint: 0xd2cfc2, dado: { h: 1.05, mat: "veneer", tint: 0x6e4830, cap: 0x3c271a }, skirt: 0x2e1f16, skirtH: 0.14, casing: 0x4a3020, crown: 0xf0ede4, crownH: 0.12 },
+    plant: { tint: 0xd0d0ca, skirt: 0x54585c, casing: 0x54585c },
+  };
+  // a wide doorway of a public building has a wide architrave, deep enough for the rail and the skirting to die into it
+  for (const k in WALLS) { const W = WALLS[k]; W.cased = true; W.casingW = k === "desk" || k === "plant" || k === "service" ? 0.08 : 0.12; W.casingD = 0.05; }
+  const LAID = {
+    marble: { m: "marble", t: 0xe7e0d0, band: [0.34, 0x8d8270] }, ground: { m: "marble", t: 0xdad2c1 }, cabochon: { m: "cabochon", t: 0xf0e8d8, band: [0.3, 0x6f6a5c] }, lozenge: { m: "lozenge", t: 0xf2ece0, band: [0.3, 0x6f6a5c] },
+    parquet: { m: "parquet", t: 0xf2e6d6, band: [0.2, 0xa88664] }, tile: { m: "tile", t: 0xf6f6f2 }, terrazzo: { m: "terrazzo", t: 0xe6e5e0 }, vinyl: { m: "vinyl", t: 0xdcdad0 }, concrete: { m: "concrete", t: 0xc6c6c2 }, rubber: { m: "rubber", t: 0xffffff },
+    // wall to wall, a small figure woven through it
+    blue: { m: "carpet", t: 0x4d6596, fig: 0xa8976a }, red: { m: "carpet", t: 0x94403e, fig: 0xb39a62 }, green: { m: "carpet", t: 0x4a7558, fig: 0xaa9c68 }, sand: { m: "carpet", t: 0xb0a080, fig: 0x8a7350 }, grey: { m: "carpet", t: 0x7c8a9c, fig: 0x9aa4b0 }, navy: { m: "carpet", t: 0x46587c, fig: 0x8c97a8 },
+  };
+  function hexMix(a, b, t) { const q = function (s) { return Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t); }; return q(16) << 16 | q(8) << 8 | q(0); }
+  const meets = function (a, b) { return a.x0 < b.x1 - 0.001 && a.x1 > b.x0 + 0.001 && a.z0 < b.z1 - 0.001 && a.z1 > b.z0 + 0.001; };
+  // the figure of a carpet: a lozenge at every step of the weave and a dot between them, only where the piece has room for it
+  function figure(B, key, pieces, y, col, step) {
+    const P = [], x0 = Math.min.apply(null, pieces.map(function (p) { return p.x0; })), z0 = Math.min.apply(null, pieces.map(function (p) { return p.z0; })), x1 = Math.max.apply(null, pieces.map(function (p) { return p.x1; })), z1 = Math.max.apply(null, pieces.map(function (p) { return p.z1; }));
+    const nx = Math.max(1, Math.round((x1 - x0) / step)), nz = Math.max(1, Math.round((z1 - z0) / step)), dx = (x1 - x0) / nx, dz = (z1 - z0) / nz;
+    const put = function (x, z, r) { if (pieces.some(function (p) { return x - r > p.x0 && x + r < p.x1 && z - r > p.z0 && z + r < p.z1; })) P.push(x, z, r); };
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { put(x0 + (i + 0.5) * dx, z0 + (j + 0.5) * dz, 0.085); if (i && j) put(x0 + i * dx, z0 + j * dz, 0.045); }
+    if (!P.length) return;
+    const bk = B.bucket(key), c = B.paint(col), sc = (CBZ.FITOUT_TEX_SCALE || {})[key] || 2;
+    const fn = function () {
+      for (let i = 0; i < P.length; i += 3) {
+        const x = P[i], z = P[i + 1], r = P[i + 2], n = bk.pos.length / 3;
+        for (const q of [[x, z - r], [x - r, z], [x, z + r], [x + r, z]]) { bk.pos.push(q[0], y, q[1]); bk.nor.push(0, 1, 0); bk.col.push(c[0], c[1], c[2]); bk.uv.push((q[0] + B.ox) / sc, -(q[1] + B.oz) / sc); }
+        bk.idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
+      }
+    }; fn.w = P.length / 3 * 2; fn.s = 9; B.later.push(fn);
+  }
+  // a rug: a bound edge, the border, a pale guard line, the field with its figure. It lies on the floor, a finger thick
+  function carpetOf(B, R, H) {
+    const y = B.fy + 0.012, deep = function (c) { return hexMix(c, 0x1a1410, 0.18); }, field = deep(R.field), edge = deep(R.border), line = hexMix(R.border, 0xf0e6cc, 0.55), dark = hexMix(field, 0x120c0a, 0.45), cell = phone() ? 1.7 : 1.2, open = { holes: H, cell: cell };
+    let q = { x0: R.x0, x1: R.x1, z0: R.z0, z1: R.z1 };
+    const ring = function (w, c) {
+      const i = { x0: q.x0 + w, x1: q.x1 - w, z0: q.z0 + w, z1: q.z1 - w }; if (i.x1 - i.x0 < 0.2 || i.z1 - i.z0 < 0.2) return;
+      B.plane(q.x0, q.z0, q.x1, i.z0, y, "rug", c, open); B.plane(q.x0, i.z1, q.x1, q.z1, y, "rug", c, open); B.plane(q.x0, i.z0, i.x0, i.z1, y, "rug", c, open); B.plane(i.x1, i.z0, q.x1, i.z1, y, "rug", c, open); q = i;
+    };
+    const w = Math.max(0.08, R.bw == null ? 0.3 : R.bw); ring(0.035, dark); ring(w * 0.72, edge); ring(0.03, line); ring(w * 0.2, dark); ring(0.02, line);
+    const pcs = B.cut(q.x0, q.z0, q.x1, q.z1, H); for (const p of pcs) B.plane(p.x0, p.z0, p.x1, p.z1, y, "rug", field, { holes: [], cell: cell });
+    if (q.x1 - q.x0 > 1 && q.z1 - q.z0 > 1) figure(B, "rug", pcs, y + 0.002, hexMix(field, R.border, 0.62), phone() ? 1.1 : 0.72);
+    if (!H.some(function (h) { return meets(h, R); })) B.box((R.x0 + R.x1) / 2, y - 0.006, (R.z0 + R.z1) / 2, R.x1 - R.x0, 0.012, R.z1 - R.z0, dark, { mat: "rug", faces: 51, free: true });
+  }
+  function* storey(B, I) {
+    const b = B.b, wt = b.wt != null ? b.wt : 0.4, S = { x0: -b.w / 2 + wt, x1: b.w / 2 - wt, z0: -b.d / 2 + wt, z1: b.d / 2 - wt }, low = phone();
+    B.most = low ? 60000 : 130000;          // (a whole storey of a public building: thirty rooms, not one)
+    // (a floor runs under its skirting: 2 cm into a partition, to the face of the shell)
+    const under0 = function (f) { const q = { x0: f.x0 - 0.02, x1: f.x1 + 0.02, z0: f.z0 - 0.02, z1: f.z1 + 0.02, k: f.k }; for (const e of ["x0", "x1", "z0", "z1"]) if (Math.abs(q[e] - S[e]) < 0.16) q[e] = S[e]; return q; };
+    const floors = [Object.assign({ k: I.ground || "ground" }, S)].concat((I.floors || []).map(under0)), rugs = I.rugs || [], holes = B.holes();
+    // what is laid: every piece cut round what lies in its place
+    const named = function (k) { return typeof k === "string" ? LAID[k] || LAID.ground : { m: "marble", t: k }; };
+    const stars = I.stars || [], squares = stars.map(function (q) { return { x0: q.x - q.half, x1: q.x + q.half, z0: q.z - q.half, z1: q.z + q.half }; }), under = rugs.map(function (r) { return { x0: r.x0 + 0.02, x1: r.x1 - 0.02, z0: r.z0 + 0.02, z1: r.z1 - 0.02 }; }).concat(squares);
+    floors.forEach(function (f, i) {
+      const K = named(f.k), over = holes.concat(floors.slice(i + 1).filter(function (q) { return meets(q, f); }), under.filter(function (q) { return meets(q, f); }));
+      const lay = function (x0, z0, x1, z1, tint) { const out = B.cut(x0, z0, x1, z1, over); for (const p of out) { const w = Math.min(p.x1 - p.x0, p.z1 - p.z0); if (w > 0.01) B.plane(p.x0, p.z0, p.x1, p.z1, B.fy, K.m, tint, { holes: [], cell: w < 0.5 ? 4 : low ? 1.35 : 1.5 }); } return out; };
+      let q = f; const g = K.band;
+      if (g && f.x1 - f.x0 > 2.2 && f.z1 - f.z0 > 2.2) {
+        const n = { x0: f.x0 + g[0], x1: f.x1 - g[0], z0: f.z0 + g[0], z1: f.z1 - g[0] };
+        lay(f.x0, f.z0, f.x1, n.z0, g[1]); lay(f.x0, n.z1, f.x1, f.z1, g[1]); lay(f.x0, n.z0, n.x0, n.z1, g[1]); lay(n.x1, n.z0, f.x1, n.z1, g[1]); q = n;
+      }
+      const out = lay(q.x0, q.z0, q.x1, q.z1, K.t);
+      if (K.fig != null && out.length) figure(B, K.m, out, B.fy + 0.002, hexMix(K.t, K.fig, 0.7), low ? 1.35 : 0.9);
+    });
+    for (const r of rugs) carpetOf(B, r, holes.concat(squares));
+    yield;
+    // the walls
+    const looks = (I.looks || []).map(function (r) {
+      // (a room's edge is the face of its partition; where it is the shell, the shell's)
+      const q = { x0: r.x0 - 0.02, x1: r.x1 + 0.02, z0: r.z0 - 0.02, z1: r.z1 + 0.02, wall: r.k ? WALLS[r.k] || HALLWALL : null };
+      for (const e of ["x0", "x1", "z0", "z1"]) if (Math.abs(q[e] - S[e]) < 0.16) q[e] = S[e];
+      return q;
+    });
+    for (const r of I.runs || []) B.runs.push({ axis: r.axis, at: r.at, t: r.t, lo: r.lo, hi: r.hi, gaps: r.gaps, top: r.top });
+    const thick = (I.runs || []).length ? I.runs[0].t : 0.2;
+    roomWalls(B, S, WALLS[I.wall] || HALLWALL, looks, thick, thick + 0.03);
+    yield;
+    // the joinery and the stone
+    for (const w of I.wears || []) B.box(w.x, w.y, w.z, w.w, w.h, w.d, w.t, { mat: w.m, yaw: w.yaw || 0, faces: w.f, free: true, uv: w.uv });
+    const FP = CBZ.fitoutProps || {}, cyl = low ? 14 : 22;
+    for (const c of I.columns || []) {
+      const r = c.r, T = c.t == null ? 0xe9e3d6 : c.t, D = c.d == null ? 0xb5aa98 : c.d, q = { mat: "stone", free: true }, turn = function (y, h, dia, tp, f) { B.box(c.x, c.y + y + h / 2, c.z, dia, h, dia, T, { mat: "stone", free: true, shape: "cyl", seg: cyl, taper: tp || 1, faces: f == null ? 3 : f }); }, H = c.h, cap = r * 0.95;
+      B.box(c.x, c.y + r * 0.25, c.z, r * 2.7, r * 0.5, r * 2.7, D, Object.assign({ faces: 55 }, q)); turn(r * 0.5, r * 0.22, r * 2.5, 1, 7); turn(r * 0.72, r * 0.16, r * 2.2, 1.06, 7);
+      turn(r * 0.88, H - r * 0.88 - cap, r * 1.72, 1.163); turn(H - cap, r * 0.12, r * 1.95, 1, 15); turn(H - cap + r * 0.12, r * 0.38, r * 2.55, 0.7, 7); B.box(c.x, c.y + H - r * 0.225, c.z, r * 2.8, r * 0.45, r * 2.8, T, q);
+    }
+    for (const g of I.rings || []) ringOf(B, g);
+    yield;
+    // the books, and what nobody has a post at
+    (I.cases || []).forEach(function (c, i) { const F = { ax: 1, az: 0, nx: 0, nz: 1, x: function (u) { return u; }, z: function (u, v) { return v; }, rect: function (x0, z0, x1, z1) { return { x0: x0, z0: z0, x1: x1, z1: z1 }; }, box: function (Q, u, v, yb, du, h, dv, col, o) { return Q.box(u, yb + h / 2, v, du, h, dv, col, o); } }; B.whole(function () { bookcase(B, Piece(B, F, c.x, c.z, Math.round(c.nx), Math.round(c.nz)), c.w, c.h - 0.06, 3 + i * 7, I.cases.length > 10); }); });
+    for (const f of I.furn || []) { yield; B.furn(f.n, f.x, f.z, f.yaw, f.o || undefined); }
+    if (FP.wheel) for (const s of stars) FP.wheel(B, s.x, s.z, s.half, B.fy, s.cols || { light: 0xe9e0cc, dark: 0x7d6a4c, ground: 0xcfc4ae, ring: 0x5f6e62, line: 0xb89a5c, corner: 0xded5c3 });
+    // the ceiling, and the light on all of it: each lamp in its own room
+    for (const r of I.rooms || []) B.plane(r.x0, r.z0, r.x1, r.z1, B.ceil - 0.012, r.m || "plaster", r.tint, { down: true, cell: low ? 1.35 : 1.5 });
+    const roomAt = function (x, z) { for (const r of looks) if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) return r; for (let i = floors.length - 1; i > 0; i--) { const f = floors[i]; if (x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1) return f; } return null; };
+    for (const l of I.lights || []) { const r = roomAt(l.x, l.z); B.light(l.x, l.z, { kind: "none", r: l.r, i: l.i, rect: r ? { x0: r.x0 - 0.3, x1: r.x1 + 0.3, z0: r.z0 - 0.3, z1: r.z1 + 0.3 } : undefined }); }
+  }
+  // a ring round a point: flat in the floor (y0 alone), or a beam round a rotunda with its two faces and its soffit
+  function ringOf(B, g) {
+    const n = phone() ? 40 : 64, yf = B.fy + 0.003, key = g.m || "stone", bk = B.bucket(key), c = B.paint(g.t), sc = (CBZ.FITOUT_TEX_SCALE || {})[key] || 2, flat = g.y1 == null;
+    const fn = function () {
+      const strip = function (at, nrm) { const o = bk.pos.length / 3; for (let i = 0; i <= n; i++) { const a = i / n * 2 * Math.PI, C = Math.cos(a), Z = Math.sin(a), q = at(C, Z, a), m = nrm(C, Z); for (const p of q) { bk.pos.push(p[0], p[1], p[2]); bk.nor.push(m[0], m[1], m[2]); bk.col.push(c[0], c[1], c[2]); bk.uv.push(p[3] / sc, p[4] / sc); } } for (let i = 0; i < n; i++) { const a = o + i * 2; bk.idx.push(a, a + 1, a + 3, a, a + 3, a + 2); } };
+      const P = function (r, C, Z, y, u, v) { return [g.x + C * r, y, g.z + Z * r, u, v]; };
+      if (flat) return strip(function (C, Z) { const a = P(g.r0, C, Z, yf), d = P(g.r1, C, Z, yf); return [a, d].reverse().map(function (p) { p[3] = p[0] + B.ox; p[4] = -(p[2] + B.oz); return p; }); }, function () { return [0, 1, 0]; });
+      strip(function (C, Z, a) { return [P(g.r1, C, Z, g.y1, a * g.r1, g.y1), P(g.r1, C, Z, g.y0, a * g.r1, g.y0)]; }, function (C, Z) { return [C, 0, Z]; });
+      strip(function (C, Z, a) { return [P(g.r0, C, Z, g.y0, a * g.r0, g.y0), P(g.r0, C, Z, g.y1, a * g.r0, g.y1)]; }, function (C, Z) { return [-C, 0, -Z]; });
+      strip(function (C, Z) { return [P(g.r0, C, Z, g.y0), P(g.r1, C, Z, g.y0)].reverse().map(function (p) { p[3] = p[0] + B.ox; p[4] = p[2] + B.oz; return p; }).reverse(); }, function () { return [0, -1, 0]; });
+    }; fn.w = n * (flat ? 2 : 6); fn.s = 9; B.later.push(fn);
+  }
+
   /* HOW ITS SHELVES ARE LAID (city/storegoods.js PROFILE's own fields), by form. */
   const SHOPLIKE = { walls: [-1, 1], wallStart: 3.4, lanes: 2, cooler: 4, coffee: false }, GOODS = {
     corner: { walls: [-1, 1], wallStart: 3.4, lanes: 2, cooler: 5, coffee: true }, grocer: SHOPLIKE, dutyfree: { walls: [1], wallStart: 3.4, lanes: 1, cooler: 0, coffee: false }, liquor: { walls: [1], wallStart: 3.4, lanes: 1, cooler: 5, coffee: false },
@@ -1344,5 +1507,5 @@
   const RETAIL = { lumber: 1, corner: 1, grocer: 1, liquor: 1, news: 1, dutyfree: 1, produce: 1, butcher: 1, fishmonger: 1, bakery: 1, deli: 1, books: 1, outfitter: 1, blasting: 1 };       // no kitchen pass, a stockroom beside the counter
 
   CBZ.fitoutRooms = { formOf: formOf, look: look, ceiling: ceiling, counter: counter, LOOKS: LOOKS, room: function (f) { return ROOMS[f] || null; }, nameOf: nameOf,
-    goodsProfile: function (lot, kind) { let T = null; try { T = lot && CBZ.shopTrade && CBZ.shopTrade(lot, kind); } catch (e) { /* a lot with no sign */ } return (T && T.id === "outdoors" && GOODS.outdoors) || GOODS[formOf(lot, kind)] || null; }, retail: function (f) { return !!RETAIL[f]; }, civic: function (k) { return CIVIC[k] || null; }, civicCeiling: civicCeiling, civicWalls: civicWalls, notices: notices, parts: function (f) { return PARTS[f] || null; }, chairOf: function (f) { return CHAIR[f] || null; }, walls: walls, arts: arts, ART: ART, page: page, UVR: UVR, hallPage: hallPage, signUV: signUV, HUV: HUV, books: books, printedBooks: printedBooks };
+    goodsProfile: function (lot, kind) { let T = null; try { T = lot && CBZ.shopTrade && CBZ.shopTrade(lot, kind); } catch (e) { /* a lot with no sign */ } return (T && T.id === "outdoors" && GOODS.outdoors) || GOODS[formOf(lot, kind)] || null; }, retail: function (f) { return !!RETAIL[f]; }, civic: function (k) { return CIVIC[k] || null; }, civicCeiling: civicCeiling, civicWalls: civicWalls, roomWalls: roomWalls, storey: storey, notices: notices, parts: function (f) { return PARTS[f] || null; }, chairOf: function (f) { return CHAIR[f] || null; }, walls: walls, arts: arts, ART: ART, page: page, UVR: UVR, hallPage: hallPage, signUV: signUV, HUV: HUV, books: books, printedBooks: printedBooks };
 })();

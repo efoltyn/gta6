@@ -253,7 +253,7 @@
     leather: 0x5a2a22, leatherG: 0x2f4a3a, leatherK: 0x23262b,
     marble: 0xe4dfd2, marbleD: 0xb9b2a2, marbleV: 0x6c7a70, bronze: 0x6b5a3a, bronzeL: 0x86724a,
     steel: 0x9aa2aa, steelD: 0x5d646c, dark: 0x22262b, rubber: 0x15181c, cream: 0xf2ede1,
-    white: 0xf4f2ec, chrome: 0xc8ced4, tile: 0xdfe3e0, tileD: 0xb8c0bd, water: 0x9fc6d6,
+    white: 0xf4f2ec, chrome: 0xc8ced4, water: 0x9fc6d6,
     flame: 0xfff0c8, lamp: 0xffe2b0, screen: 0x7fb6d8, green: 0x2bd65a, red: 0x7a2c2e,
   };
   function shade(hex, f) {
@@ -758,14 +758,9 @@
      ROOMS the civic kit did not have. Each is dressed in its own frame from
      its door, like the kit's own.
      ================================================================ */
-  function tiled(R, a, b2) {
-    R.floor(0, R.dep, -R.half, R.half, a);
-    for (let d = 0.3; d < R.dep - 0.3; d += 1.2) for (let l = -R.half + 0.3 + ((Math.round(d / 0.6) % 2) ? 0.6 : 0); l < R.half - 0.6; l += 1.2)
-      R.box(d + 0.3, l + 0.3, 0.012, 0.004, 0.6, 0.6, b2);
-  }
   function roomKitchen(K, h, rect, door, anchors) {
-    const R = K.cvRoom(h, rect, door); if (!R) return;
-    tiled(R, C.tile, C.tileD);
+    const R = K.cvRoom(h, rect, door, "bath"); if (!R) return;
+    R.floor(0, R.dep, -R.half, R.half, "tile");
     // the range in the middle of the far wall, units either side of it, the sink run on one side wall, the cold store on the other
     const P0 = wallPen(R, "d", R.wd, 0, -1);
     range(K, R, P0, R.ceil);
@@ -782,16 +777,16 @@
     R.anchor(anchors, R.dep * 0.5 + 0.1, -1.1, R.faceL(1), "clerk", null);
   }
   function roomPantry(K, h, rect, door) {
-    const R = K.cvRoom(h, rect, door); if (!R) return;
-    tiled(R, C.tile, C.tileD);
+    const R = K.cvRoom(h, rect, door, "service"); if (!R) return;
+    R.floor(0, R.dep, -R.half, R.half, "tile");
     const n = Math.max(1, Math.floor((2 * R.half - 0.6) / 2.0));
     for (let i = 0; i < n; i++) rack(K, R, wallPen(R, "d", R.wd, -R.half + 0.3 + (i + 0.5) * (2 * R.half - 0.6) / n, -1), (2 * R.half - 0.6) / n - 0.15);
     if (R.dep > 3.4) for (const s of [-1, 1]) rack(K, R, wallPen(R, "l", s * R.wl, R.dep * 0.5 - 0.4, -s), Math.min(2.2, R.dep - 2.6));
     R.light(R.dep * 0.5, 0, R.ceil - 0.06, 0.06, 0.3, 1.2, K.CV.day, 0.6);
   }
   function roomServery(K, h, rect, door) {
-    const R = K.cvRoom(h, rect, door); if (!R) return;
-    tiled(R, C.tile, C.tileD);
+    const R = K.cvRoom(h, rect, door, "bath"); if (!R) return;
+    R.floor(0, R.dep, -R.half, R.half, "tile");
     const len = Math.max(1.8, R.dep - 2.4);
     for (const s of [-1, 1]) units(K, R, wallPen(R, "l", s * R.wl, R.dep * 0.5 + 0.3, -s), len, { wall: true, sink: s < 0 ? 0.6 : null, body: 0x5b6b5a, top: 0xeeeae2 });
     // plates and glasses on the worktops
@@ -799,19 +794,19 @@
     R.light(R.dep * 0.5, 0, R.ceil - 0.06, 0.06, 0.3, 1.4, K.CV.day, 0.6);
   }
   function roomBath(K, h, rect, door) {
-    const R = K.cvRoom(h, rect, door); if (!R) return;
-    tiled(R, 0xe6e4dc, 0xcfd6d4);
+    const R = K.cvRoom(h, rect, door, "bath"); if (!R) return;
+    R.floor(0, R.dep, -R.half, R.half, "tile");
     tub(K, R, wallPen(R, "d", R.wd, 0, -1));
     vanity(K, R, wallPen(R, "l", -R.wl, Math.min(R.dep - 2.2, R.dep * 0.45), 1), Math.min(1.8, Math.max(1.0, R.dep - 2.6)));
     wc(K, R, wallPen(R, "l", R.wl, Math.min(R.dep - 1.9, R.dep * 0.5), -1));
     towelRail(K, R, wallPen(R, "l", R.wl, Math.min(R.dep - 3.0, R.dep * 0.5 - 1.1), -1));
-    R.box(R.dep * 0.45, 0, 0.012, 0.012, 0.7, 1.0, 0xe9e2d2);                     // a bath mat
+    R.wear(R.dep * 0.45, 0, 0.024, 0.016, 0.7, 1.0, ["carpet", 0xd8d0be]);          // a bath mat
     R.light(R.dep * 0.5, 0, R.ceil - 0.06, 0.06, 0.5, 0.5, K.CV.day, 0.65);
   }
   // the guests' cloakroom: coats along one wall, two closets behind partitions, basins and a mirror
   function roomWash(K, h, rect, door) {
-    const R = K.cvRoom(h, rect, door); if (!R) return;
-    tiled(R, 0xe6e4dc, 0x6c7a70);
+    const R = K.cvRoom(h, rect, door, "bath"); if (!R) return;
+    R.floor(0, R.dep, -R.half, R.half, "cabochon");
     const cw = 1.1, n = Math.max(1, Math.min(3, Math.floor((2 * R.half - 0.4) / (cw + 0.05)) - 1));
     // closets across the far wall: partition, a door leaf ajar, the pan
     for (let i = 0; i < n; i++) {
@@ -826,7 +821,7 @@
     R.light(R.dep * 0.4, 0, R.ceil - 0.06, 0.06, 0.5, 0.5, K.CV.day, 0.65);
   }
   function roomDressing(K, h, rect, door) {
-    const R = K.cvRoom(h, rect, door); if (!R) return;
+    const R = K.cvRoom(h, rect, door, "bedroom"); if (!R) return;
     R.floor(0, R.dep, -R.half, R.half, K.CV.oak);
     R.rug(0.8, R.dep - 0.8, -R.half + 0.9, R.half - 0.9, 0x6a5a4a, K.CV.sand, 0.2);
     for (const s of [-1, 1]) for (let d = 1.3; d < R.dep - 0.9; d += 1.7) R.piece("wardrobe", d, s * (R.half - 0.4), R.faceL(-s), { len: 1.6, tone: "warm", solid: true });
@@ -840,9 +835,7 @@
   function roomHall(K, h, rect, door, anchors, o) {
     const R = K.cvRoom(h, rect, door); if (!R) return;
     o = o || {};
-    R.floor(0, R.dep, -R.half, R.half, K.CV.marble);
-    for (let d = 0.6; d < R.dep - 1.2; d += 1.2) for (let l = -R.half + 0.6; l < R.half - 1.2; l += 1.2)
-      if ((Math.round(d / 1.2) + Math.round(l / 1.2)) % 2) R.box(d + 0.6, l + 0.6, K.CV_INLAY - 0.004, 0.004, 0.42, 0.42, K.CV.marbleV);
+    R.floor(0, R.dep, -R.half, R.half, "cabochon");
     R.rug(0.6, R.dep - 0.6, -1.1, 1.1, K.CV.red, K.CV.gold, 0.14);
     for (const s of [-1, 1]) {
       const l = s * (R.half - 0.32), dd = R.dep * 0.3;
@@ -872,7 +865,7 @@
   }
   // the staff hall round the back stair: a table and chairs, lockers, a key board; nothing in the way of the stair
   function roomStaff(K, h, rect, door) {
-    const R = K.cvRoom(h, rect, door); if (!R) return;
+    const R = K.cvRoom(h, rect, door, "service"); if (!R) return;
     const t = R.piece("table", Math.min(3.2, R.dep * 0.3), 0, R.faceIn, { len: 1.6, deep: 0.9, seats: 4, tone: "warm", solid: true }, 0.9);
     for (let i = 0; i < 3; i++) R.piece("locker", 0.5, -R.half + 0.5 + i * 0.5, R.faceOut, { tone: "cool", solid: true }, 0.4);
     R.light(Math.min(3.2, R.dep * 0.3), 0, R.ceil - 0.06, 0.06, 0.4, 1.2, K.CV.day, 0.6);
@@ -911,6 +904,7 @@
       cu = Math.min(cu, Math.min(Math.abs(a.l), Math.abs(b2.l)));
       cd = Math.min(cd, Math.min(a.d, b2.d));
     }
+    K.book().wall = "house";
     const anchors = [];
     const dA = Math.round((dK - dF) * 0.39 * 10) / 10 + dF, dB = dA + 2.6;   // the cross hall
     const lS = Math.max(9.5, Math.min(lMax - 6.5, cu - 2.6));                  // the service side's inner wall
@@ -945,7 +939,7 @@
     yield;
     roomStaff(K, h, rect(dB, dK, lS, lMax), F.door(dB, L((lS + lMax) / 2), 1));
     {
-      const fl = function (d0, d1, u0, u1) { if (d1 - d0 > 0.3 && u1 - u0 > 0.3) F.floor(d0, d1, Math.min(L(u0), L(u1)), Math.max(L(u0), L(u1)), 0xcfc8b8, K.CV_INLAY); };
+      const fl = function (d0, d1, u0, u1) { if (d1 - d0 > 0.3 && u1 - u0 > 0.3) F.floor(d0, d1, Math.min(L(u0), L(u1)), Math.max(L(u0), L(u1)), "terrazzo"); };
       fl(dA + 0.1, Math.min(dK - 0.05, cd - 0.25), lS + 0.1, lMax - 0.05);
       fl(Math.min(dK - 0.05, cd - 0.25), dK - 0.05, lS + 0.1, Math.min(lMax - 0.05, cu - 0.3));
     }
@@ -1076,6 +1070,9 @@
     P.box(wood, a, y0 + hh - 0.07, f + sgn * (dep / 2 + 0.01), len + 0.02, 0.07, 0.024);
     for (let i = 0; i < n; i++) P.box(woodL, a - len / 2 + w * (i + 0.5), y0 + 0.17, ff, w - 0.16, hh - 0.32, 0.014);
   }
+  // a finish over what a pen drew (the civic kit's floor book): [texture, tint], in the piece's own frame
+  function wear(K, Q, m, a, y0, f, w, hh, d, faces) { K.wear(m, Q.wx(a, f), Q.y + y0 + hh / 2, Q.wz(a, f), w, hh, d, Q.yaw, faces); }
+  const MARBLE = ["marble", 0xe7e0d0], STONE = ["marble", 0xb3a995], TIMBER = ["veneer", 0x6a4329];
   function chamberFloor(K, h, F, P, house, HT, anchors) {
     const CV = K.CV, b = h.b, y = F.y;
     const NT = 6, RISE = 0.16, DEP = 1.3;
@@ -1085,7 +1082,7 @@
     const dirX = function (a) { return Math.cos(a) * F.A.tx - Math.sin(a) * F.A.nx; };
     const dirZ = function (a) { return Math.cos(a) * F.A.tz - Math.sin(a) * F.A.nz; };
     const NS = 14, dA = Math.PI / NS, aisles = [Math.PI / 4, Math.PI / 2, 3 * Math.PI / 4];
-    const carpet = house === "senate" ? CV.red : CV.green, cloth = HT.cloth;
+    const carpet = house === "senate" ? CV.red : CV.green, cloth = HT.cloth, PILE = house === "senate" ? [["carpet", 0x8a3c3a], ["carpet", 0x94403e]] : [["carpet", 0x456d52], ["carpet", 0x4a7558]];
     let nSeat = 0;
     // every member's seat, building-local, for whoever fills the house (city/transfer.js seats Congress in them)
     const seats = (b._civicSeats = []);
@@ -1098,6 +1095,7 @@
         const Q = pen(b, cx, y, cz, Math.atan2(-tz, tx));          // a = along the tier, f = toward the well
         Q.box(shade(carpet, k % 2 ? 1 : 0.94), 0, 0, 0, 2 * half, top, DEP);
         Q.box(C.walnut, 0, top - 0.05, DEP / 2 - 0.03, 2 * half, 0.052, 0.07);     // the nosing on its front edge
+        wear(K, Q, PILE[k % 2], 0, top - 0.02, -0.035, 2 * half, 0.02 + (s % 2) * 0.002, DEP - 0.08, 4); wear(K, Q, PILE[k % 2], 0, top - RISE, 0, 2 * half - 0.01, RISE - 0.05, DEP, 16);
         // the walk surface: the facet exactly
         const ex = Math.abs(tx) * half + Math.abs(ux) * DEP / 2, ez = Math.abs(tz) * half + Math.abs(uz) * DEP / 2;
         const pl = { minX: h.ox + cx - ex, maxX: h.ox + cx + ex, minZ: h.oz + cz - ez, maxZ: h.oz + cz + ez, top: y + top,
@@ -1149,11 +1147,12 @@
       for (let i = 1; i < nT; i++) {
         const top = (nT - i) * RISE, d1 = dS - (i - 1) * go + (i === 1 ? 0.3 : 0), d0 = dS - i * go;
         F.box((d0 + d1) / 2, 0, 0, top, 1.9, d1 - d0, shade(carpet, 0.94));
+        F.wear((d0 + d1) / 2 + 0.03, 0, top - 0.02, 0.02, 1.88, d1 - d0 - 0.06, PILE[1], "top"); F.wear((d0 + d1) / 2, 0, top - RISE, RISE - 0.05, 1.88, d1 - d0, PILE[1], "front");
         F.box(d0 + 0.029, 0, top - 0.05, 0.052, 1.912, 0.07, C.walnut);      // (the nosing, 6 mm out over the riser and its sides)
         F.walkRect(d0, d1, -0.95, 0.95, top);
         // a solid stepped balustrade down each side, a brass rail on it
         for (const s of [-1, 1]) {
-          F.box(d0 + go / 2, s * 1.0, 0, top + 0.9, 0.1, go, C.walnut, { solid: true });
+          F.box(d0 + go / 2, s * 1.0, 0, top + 0.9, 0.1, go, C.walnut, { solid: true, wear: TIMBER });
           F.box(d0 + go / 2, s * 1.0, top + 0.9, 0.04, 0.14, go + 0.02, C.brass);
         }
       }
@@ -1179,10 +1178,12 @@
     const RP = penAt(F, dB, 0, F.faceIn, 0);                  // a = across, f = out from the back wall
     // the clerks' level and its end steps
     RP.box(CV.marble, 0, 0, fC / 2, 2 * hw1, 0.30, fC);
+    wear(K, RP, MARBLE, 0, 0, fC / 2, 2 * hw1, 0.30, fC - 0.01, 4 | 16); wear(K, RP, STONE, 0, 0.30, 0.95, 2 * hw2, 0.30, 1.9, 4 | 16);
     RP.box(CV.marbleD, 0, 0.25, fC + 0.02, 2 * hw1 + 0.04, 0.05, 0.05);
     F.walkRect(d1, dB, -hw1, hw1, 0.30);
     for (const s of [-1, 1]) {
       RP.box(CV.marble, s * (hw1 + 0.4), 0, fC / 2, 0.8, 0.15, fC);
+      wear(K, RP, MARBLE, s * (hw1 + 0.4), 0, fC / 2, 0.8, 0.15, fC, 1 | 2 | 4 | 16); wear(K, RP, MARBLE, s * (hw2 + 0.35), 0.30, 0.95, 0.7, 0.15, 1.9, 1 | 2 | 4 | 16);
       F.walkRect(d1, dB, s * hw1, s * (hw1 + 0.8), 0.15);
     }
     // the presiding officer's platform and its steps
@@ -1241,6 +1242,7 @@
     const HC = Math.max(3.2, Math.min(5.4, H2 - 3.4)), ky = HC / 4.7, yb = 0.60;
     const aw = hw2 + 1.75;
     RP.box(CV.marbleD, 0, 0.30, 0.07, 2 * aw + 0.5, HC + 0.30, 0.14);
+    wear(K, RP, STONE, 0, 0.30, 0.07, 2 * aw + 0.5, HC + 0.30, 0.14, 1 | 2 | 16); wear(K, RP, MARBLE, 0, yb + HC, 0.5, 2 * aw + 0.9, 0.42, 1.0);
     for (const s of [-1, 1]) for (const e of [0.5, 1.45]) {
       const a = s * (hw2 + e);
       // each column on its own pedestal, up from the clerks' level to the platform's height
@@ -1287,7 +1289,7 @@
      their papers and talk out of the public's hearing. Coats along the far
      wall, pigeonholes, a sitting group, a writing table. */
   function roomCloak(K, h, rect, door, anchors, o) {
-    const R = K.cvRoom(h, rect, door); if (!R) return;
+    const R = K.cvRoom(h, rect, door, "clerks"); if (!R) return;
     o = o || {};
     const CV = K.CV;
     R.floor(0, R.dep, -R.half, R.half, o.carpet || CV.blue);

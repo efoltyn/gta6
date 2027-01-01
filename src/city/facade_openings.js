@@ -1632,6 +1632,7 @@
         const A = f * 14; let m = 0;
         for (let j = 0; j < live.length; j++) {
           const g = live[j], B = g * 14; if (F[B + 5] <= F[A + 4] - TOUCH) continue; live[m++] = g;
+          if (F[B + 6] - F[A + 7] > TOUCH * 1.5 || F[A + 6] - F[B + 7] > TOUCH * 1.5) continue;      // (clear of each other the other way: most of a hall's floor is)
           const one = seam(A, B); if (one) { if (one > 1) two.push([f, g]); else if (first(f) !== first(g)) wall.set(first(f), first(g)); if (!mates.has(f)) mates.set(f, []); if (!mates.has(g)) mates.set(g, []); mates.get(f).push(g); mates.get(g).push(f); continue; }
           if (F[B + 9] === F[A + 9] || Math.min(F[A + 5], F[B + 5]) - Math.max(F[A + 4], F[B + 4]) <= LAP || Math.min(F[A + 7], F[B + 7]) - Math.max(F[A + 6], F[B + 6]) <= LAP || Math.abs(F[A + 3] - F[B + 3]) >= REACH || wide(A, B) <= LAP) continue;
           if (!near.has(f)) near.set(f, []); if (!near.has(g)) near.set(g, []); near.get(f).push(g); near.get(g).push(f);

@@ -1088,7 +1088,7 @@
       part(function () {
       const c = paint(pic || color == null ? 0xffffff : color);      // (a picture has its own light)
       const sc = bk.tex ? (o.uv || TEX_SCALE[key] || 2) : 1;
-      const mask = o.faces == null ? 63 & ~hidden(y, hh) : o.faces;
+      const mask = o.faces == null ? 63 & ~hidden(y, hh) & ~(o.back || 0) : o.faces;      // (o.back: what stands against a wall)
       for (let f = 0; f < 6; f++) {
         if (!(mask & (1 << f))) continue;
         const F = FACES[f];
@@ -1491,8 +1491,8 @@
       };
       const bar = function (a, c, ya, yb, out, tint) {                       // a moulding: proud of the wall by `out`
         if (c - a < 0.02) return;
-        const m = at + side * out / 2;
-        if (X) box((a + c) / 2, (ya + yb) / 2, m, c - a, yb - ya, out, tint, { free: o.free }); else box(m, (ya + yb) / 2, (a + c) / 2, out, yb - ya, c - a, tint, { free: o.free });
+        const m = at + side * out / 2, oo = { free: o.free, back: X ? (side > 0 ? 32 : 16) : (side > 0 ? 2 : 1) };
+        if (X) box((a + c) / 2, (ya + yb) / 2, m, c - a, yb - ya, out, tint, oo); else box(m, (ya + yb) / 2, (a + c) / 2, out, yb - ya, c - a, tint, oo);
       };
       let sk = null, rl = null;                                              // running skirting / rail, broken at the doors and windows
       const flush = function (r, fn) { if (r) fn(r[0], r[1]); return null; };
@@ -1517,17 +1517,17 @@
         const ch = o.crownH || 0.09;
         bar(lo, hi, top - ch, top, 0.03, o.crown); bar(lo, hi, top - ch * 0.5, top, 0.06, o.crown); bar(lo, hi, top - ch * 0.18, top, 0.085, o.crown);
       }
-      // each opening cased: a 7 cm architrave on the face, the reveal painted behind it, and a sill board under a window
+      // each opening cased: a 7 cm architrave (o.casingW wide, o.casingD deep) on the face, the reveal painted behind it, and a sill board under a window
       if (o.casing != null) for (const h of H) {
-        const a = Math.max(lo, h[0]), c = Math.min(hi, h[1]), y1 = Math.min(h[3], top - 0.02), low = h[2] < fy + 0.12, ya = low ? fy : h[2], w2 = 0.07;
+        const a = Math.max(lo, h[0]), c = Math.min(hi, h[1]), y1 = Math.min(h[3], top - 0.02), low = h[2] < fy + 0.12, ya = low ? fy : h[2], w2 = o.casingW || 0.07, d2 = o.casingD || 0.03;
         if (c - a < 0.3 || y1 - ya < 0.3 || h.bare) continue;
         const flat = function (u0, u1, v0, v1, z0, z1) {                     // z0..z1 off the wall face into the room (negative: into the reveal)
           const mz = at + side * (z0 + z1) / 2, dz = Math.abs(z1 - z0), sees = { free: o.free, faces: 63 - (X ? (side > 0 ? 32 : 16) : (side > 0 ? 2 : 1)) };      // (never its back: in a window that lies a hair behind the pane, and drew a line down it from the street)
           if (X) box((u0 + u1) / 2, (v0 + v1) / 2, mz, u1 - u0, v1 - v0, dz, o.casing, sees); else box(mz, (v0 + v1) / 2, (u0 + u1) / 2, dz, v1 - v0, u1 - u0, o.casing, sees);
         };
-        if (h[0] > lo - 0.01) { flat(a - w2, a, ya, y1 + w2, 0, 0.03); flat(a, a + 0.012, ya, y1, -0.09, 0.02); }
-        if (h[1] < hi + 0.01) { flat(c, c + w2, ya, y1 + w2, 0, 0.03); flat(c - 0.012, c, ya, y1, -0.09, 0.02); }
-        flat(a, c, y1, y1 + w2, 0, 0.03); flat(a, c, y1 - 0.012, y1, -0.09, 0.02);
+        if (h[0] > lo - 0.01) { flat(a - w2, a, ya, y1 + w2, 0, d2); flat(a, a + 0.012, ya, y1, -0.09, 0.02); }
+        if (h[1] < hi + 0.01) { flat(c, c + w2, ya, y1 + w2, 0, d2); flat(c - 0.012, c, ya, y1, -0.09, 0.02); }
+        flat(a, c, y1, y1 + w2, 0, d2); flat(a, c, y1 - 0.012, y1, -0.09, 0.02);
         if (!low) { flat(a - w2 - 0.02, c + w2 + 0.02, ya - 0.03, ya, -0.09, 0.065); flat(a - w2, c + w2, ya - 0.09, ya - 0.03, 0, 0.022); }
       }
     }
@@ -1587,7 +1587,7 @@
         const c0 = X ? R.z0 : R.x0, c1 = X ? R.z1 : R.x1, r0 = X ? R.x0 : R.z0, r1 = X ? R.x1 : R.z1; if (r.at + r.t / 2 <= c0 || r.at - r.t / 2 >= c1) continue;
         const nx = []; for (const g of segs) { if (g[1] <= r0 || g[0] >= r1) nx.push(g); else { if (r0 - g[0] > 0.05) nx.push([g[0], r0]); if (g[1] - r1 > 0.05) nx.push([r1, g[1]]); } } segs = nx;
       }
-      for (const g of segs) finishFace(r.axis, r.at + side * r.t / 2, g[0], g[1], side, r.gaps.map(function (g) { const q = [g.c - g.w / 2, g.c + g.w / 2, y0 - 1, y0 + (g.h || 2.1)]; q.bare = true; return q; }), Object.assign({}, o, { top: Math.min(r.top, ceil) }));
+      for (const g of segs) finishFace(r.axis, r.at + side * r.t / 2, g[0], g[1], side, r.gaps.map(function (g) { const q = [g.c - g.w / 2, g.c + g.w / 2, y0 - 1, y0 + (g.h || 2.1)]; q.bare = !o.cased; return q; }), Object.assign({}, o, { top: Math.min(r.top, ceil) }));
     };
     // A SKIN: paint a thin finish panel over an existing (eager) wall face,
     // offset `off` into the room. side = +1/-1 (which way the room is).
@@ -1805,7 +1805,7 @@
       // a mesh the caller made (a venue's painted boards), freed with the floor; a screen of any size (S.big: metres it is watched from)
       own: function (m) { if (m) { FG.add(m); extra.push(m); } return m; },
       screen: function (S) { screens.push(S); }, whole: function (fn) { const was = whole; whole = true; try { return fn(); } finally { whole = was; } }, light: light, lamp: lamp, furn: furn, solid: solid, loose: loose,
-      shade: shade, lining: lining, runs: runs,
+      shade: shade, lining: lining, runs: runs, cut: cutRects,
       unitDoor: function (rec) {
         const D = CBZ.cityUnitDoors;
         if (!D || !D.add || !rec) return null;
@@ -2122,7 +2122,7 @@
       }
       if (long()) { yield; t0 = performance.now(); }
       const SH = B.rooms.length && CBZ.roomShade ? CBZ.roomShade.begin(B.rooms, B.windows()) : null;      // (a planner that says where its rooms are gets the light of each)
-      const occ = SH ? null : shadeGrid(BODIES, IN, fy, ceil);
+      const occ = SH ? null : yield* shadeGrid(BODIES, IN, fy, ceil, ms);
       if (long()) { yield; t0 = performance.now(); }
       const meshes = [], lit = binLights(lights), amb = floor.info && floor.info.amb != null ? floor.info.amb : AMB_OF[floor.prog] || AMB, small = !!CBZ.isMobileDevice;
       for (const key in buckets) {
@@ -2167,7 +2167,7 @@
         if (long()) { yield; t0 = performance.now(); }
       }
       if (long()) { yield; t0 = performance.now(); }
-      if (!SH && meshes.length > 1) { const sm = floorShade(BODIES, IN, fy, HOLES); if (sm) { g.add(sm); meshes.push(sm); } }
+      if (!SH && meshes.length > 1) { const sm = yield* floorShade(BODIES, IN, fy, HOLES, ms); t0 = performance.now(); if (sm) { g.add(sm); meshes.push(sm); } }
       BODIES.length = 0;
       if (long()) { yield; t0 = performance.now(); }
       // the televisions' glass (one material to a channel; city/television.js
@@ -2294,22 +2294,23 @@
      out along it and across it, how much of its sky is taken. Beyond the walls, the floor and the ceiling everything is full. A thin
      board counts as the whole of the cell it crosses: it hides what is behind it as well as a thick one. */
   const GH = CBZ.isMobileDevice ? 0.3 : 0.25;
-  function shadeGrid(L, IN, fy, ceil) {
+  function* shadeGrid(L, IN, fy, ceil, ms) {
     const nx = Math.max(1, Math.ceil((IN.x1 - IN.x0) / GH)), ny = Math.max(1, Math.ceil((ceil - fy) / GH)), nz = Math.max(1, Math.ceil((IN.z1 - IN.z0) / GH));
     if (nx * ny * nz > 1.5e6) return null;
     const g = new Uint8Array(nx * ny * nz), H = { g: g, nx: nx, ny: ny, nz: nz, x0: IN.x0, y0: fy, z0: IN.z0 };
     const part = function (a, b, i) { const lo = Math.max(a, i * GH), hi = Math.min(b, (i + 1) * GH), t = hi - lo; return t <= 0 ? 0 : Math.min(1, b - a < GH ? t / Math.min(b - a, GH) * Math.min(1, (b - a) / 0.03) : t / GH); };
+    const pz = new Float64Array(nz); let t0 = performance.now();
     for (let q = 0; q < L.length; q += 7) {
+      if (q % 448 === 441 && performance.now() - t0 > ms) { yield; t0 = performance.now(); }
       const x0 = L[q] - IN.x0, x1 = L[q + 1] - IN.x0, y0 = L[q + 2] - fy, y1 = L[q + 3] - fy, z0 = L[q + 4] - IN.z0, z1 = L[q + 5] - IN.z0, k = L[q + 6] * 255;
       const thinX = x1 - x0 < 0.2, thinY = y1 - y0 < 0.2, thinZ = z1 - z0 < 0.2;
       if (thinX + thinY + thinZ > 1) continue;                              // a leg, a rail, a bottle: it shades nothing a cell can hold
+      const l0 = Math.max(0, Math.floor(z0 / GH)), l1 = Math.min(nz - 1, Math.floor(z1 / GH)); for (let l = l0; l <= l1; l++) pz[l] = part(z0, z1, l);
       for (let i = Math.max(0, Math.floor(x0 / GH)); i <= Math.min(nx - 1, Math.floor(x1 / GH)); i++) {
         const a = part(x0, x1, i); if (!a) continue;
         for (let j = Math.max(0, Math.floor(y0 / GH)); j <= Math.min(ny - 1, Math.floor(y1 / GH)); j++) {
           const b = a * part(y0, y1, j); if (!b) continue;
-          for (let l = Math.max(0, Math.floor(z0 / GH)); l <= Math.min(nz - 1, Math.floor(z1 / GH)); l++) {
-            const w = b * part(z0, z1, l) * k, o = (i * ny + j) * nz + l, v = g[o] + w; g[o] = v > 255 ? 255 : v;
-          }
+          for (let l = l0, o = (i * ny + j) * nz + l0; l <= l1; l++, o++) { const v = g[o] + b * pz[l] * k; g[o] = v > 255 ? 255 : v; }
         }
       }
     }
@@ -2334,11 +2335,12 @@
   /* THE SHADE ON THE FLOOR, as a picture of its own laid over it: ten centimetres a point, so a table's foot, a counter's kick and
      the run of the walls each sit in their own dark (a floor cut into metre squares can hold none of that). Low things give a tight
      edge, a table top a wide soft one. One draw a floor. */
-  function floorShade(L, IN, fy, holes) {
+  function* floorShade(L, IN, fy, holes, ms) {
     const W = IN.x1 - IN.x0, D = IN.z1 - IN.z0, R = Math.max(CBZ.isMobileDevice ? 0.16 : 0.09, W / 300, D / 300);
     const nx = Math.max(4, Math.ceil(W / R)), nz = Math.max(4, Math.ceil(D / R)), n = nx * nz;
-    let lo = new Float32Array(n), hi = new Float32Array(n);
+    let lo = new Float32Array(n), hi = new Float32Array(n), t0 = performance.now(); const long = function () { return performance.now() - t0 > ms; };
     for (let q = 0; q < L.length; q += 7) {
+      if (q % 896 === 889 && long()) { yield; t0 = performance.now(); }
       const yb = L[q + 2] - fy, yt = L[q + 3] - fy; if (yb > 1.5 || yt < 0.05) continue;
       const x0 = (L[q] - IN.x0) / R, x1 = (L[q + 1] - IN.x0) / R, z0 = (L[q + 4] - IN.z0) / R, z1 = (L[q + 5] - IN.z0) / R;
       const kl = yb < 0.12 ? L[q + 6] : 0, kh = (1 - yb / 1.6) * L[q + 6] * Math.min(1, yt / 0.5);
@@ -2359,7 +2361,9 @@
       }
       return src;
     };
-    lo = blur(lo, Math.max(1, Math.round(0.1 / R)), 1); hi = blur(hi, Math.max(1, Math.round(0.3 / R)), 0.7);
+    if (long()) { yield; t0 = performance.now(); }
+    lo = blur(lo, Math.max(1, Math.round(0.1 / R)), 1); if (long()) { yield; t0 = performance.now(); }
+    hi = blur(hi, Math.max(1, Math.round(0.3 / R)), 0.7); if (long()) { yield; t0 = performance.now(); }
     const px = new Uint8Array(n * 2);
     for (let i = 0; i < nx; i++) for (let l = 0; l < nz; l++) {
       const o = i * nz + l, a = 1 - (1 - 0.66 * Math.min(1, lo[o])) * (1 - 0.62 * Math.min(1, hi[o]));
@@ -2935,6 +2939,9 @@
         const k = kp + (d & 1 ? (d + 1) / 2 : -d / 2);
         if (k >= 0 && s.floors[k] && !s.live[k] && !(JOB && JOB.s === s && JOB.k === k)) { next = { s: s, k: k }; break; }
       }
+      // (and what this storey looks down into through a well in its floor)
+      const sees = inside && !still && !next && s.floors[kp] && s.floors[kp].info && s.floors[kp].info.sees;
+      if (sees) for (const k of sees) if (s.floors[k] && !s.live[k] && !(JOB && JOB.s === s && JOB.k === k)) { next = { s: s, k: k }; break; }
       if (!still && !next && !inside && s.eye < 14 && Math.max(ey, py) - (s.wy || 0) > floorTopOf(s.b, 1)) {
         const k = floorIndexOf(s.b, Math.max(ey, py) - 1.2 - (s.wy || 0));
         if (k > 0 && s.floors[k] && !s.live[k] && !(JOB && JOB.s === s && JOB.k === k)) next = { s: s, k: k };
