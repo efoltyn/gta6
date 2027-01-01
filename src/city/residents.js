@@ -310,7 +310,7 @@
   function thin(W) {
     if (W.fallen.length <= 200) return;
     const k = W.fallen.findIndex(function (o) { return o.k === "b"; }), o = W.fallen.splice(Math.max(0, k), 1)[0];
-    if (o.k === "b") for (const h of AT.get(cell(o.x, o.z)) || []) for (let i = 0; i < h.n; i++) if (hit(o, h, i)) bury(h, i);
+    if (o.k === "b") for (const h of AT.get(cell(o.x, o.z)) || []) if (h.kind !== "room") for (let i = 0; i < h.n; i++) if (hit(o, h, i)) bury(h, i);      // (an inn has other guests by then)
   }
   function reap(e, L) { const it = reapSteps(e, L); let q = it.next(); while (!q.done) q = it.next(); return q.value; }
   function* reapSteps(e, L) {

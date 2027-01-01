@@ -331,7 +331,8 @@
   const ruinSeen = function (h) { return !CBZ.sightCanSee || CBZ.sightCanSee(h.x, h.y + h.h, h.z, Math.max(h.w, h.d) + 3); };
   function heapDraw() {
     const M = heapMeshes(); if (!M) return;
-    let f = 0, p = 0, d = 0;
+    let f = 0, p = 0, d = 0, own = 0;
+    HEAPS.forEach(function (h) { if (h.lumpy) own++; });      // (which of the two heaps one is, it stays: it was whoever stood first in the list, and changed with every one that left it)
     HEAPS.forEach(function (h) {
       // the nearest are ruins, each its own (city/ruin.js); the rest are heaps
       if (CBZ.ruinMesh && h.fine) {
@@ -339,7 +340,7 @@
         // stays a heap for as long as it is looked at)
         if (h.mesh && h.mesh.parent && h.mesh.parent !== M.root) scrap(h);
         if (!h.mesh && !h.plain && h.k > 0.12 && ruinSeen(h)) h.mesh = CBZ.ruinMesh(h);
-        if (!h.mesh) { if (h.to) OWED.add(h); } else { h.plain = false; OWED.delete(h); if (h.mesh.parent !== M.root) M.root.add(h.mesh); }
+        if (!h.mesh) { if (h.to) OWED.add(h); } else { h.plain = false; h.lumpy = null; OWED.delete(h); if (h.mesh.parent !== M.root) M.root.add(h.mesh); }
       }
       if (CBZ.ruinMesh && h.fine && (h.mesh || (h.k <= 0.12 && !h.plain))) {
         if (!h.mesh) return;
@@ -347,7 +348,8 @@
         if (d < HEAP_MAX) { M.L[2].setMatrixAt(d, _hm.compose(_hp.set(h.x, h.y + 0.022 + (d % 7) * 0.002, h.z), _hq.setFromAxisAngle(_hy, h.yaw), _hs.set(h.w * 2 * 2.1 * (0.55 + 0.45 * e), 1, h.d * 2 * 2.1 * (0.55 + 0.45 * e)))); M.L[2].setColorAt(d++, _hc.setHex(0x6f6a62).lerp(h.col, 0.2)); }
         return;
       }
-      const im = f < HEAP_FINE ? M.L[0] : M.L[1], i = f < HEAP_FINE ? f++ : p++;
+      if (h.lumpy == null && (h.lumpy = own < HEAP_FINE)) own++;
+      const im = h.lumpy ? M.L[0] : M.L[1], i = h.lumpy ? f++ : p++;
       if (i >= HEAP_MAX || d >= HEAP_MAX) return;
       h.plain = true;
       const k = h.k, e = k * k * (3 - 2 * k);
