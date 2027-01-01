@@ -1955,7 +1955,7 @@
     if (fromNet) target.dead = true;          // the host's word is law — the rag ev beats the snapshot row
     else if (!target.dead && !live) return false;   // the living only by a car strike or a throw
     const ch = charOf(target);
-    if (!ch || !ch.parts || !target.group || target.inCar) return false;
+    if (!ch || !ch.parts || !target.group || target.inCar || target._npcAttached) return false;      // (out of the seat first: cityUnseat)
     const cam = CBZ.camera && CBZ.camera.position;
     if (cam && !target.isPlayer && !fromNet) { // host gated by ITS camera already; guests trust the ev
       const gdx = target.pos.x - cam.x, gdz = target.pos.z - cam.z;
@@ -2940,6 +2940,7 @@
     if (!target.group && target.actor) target = target.actor;
     if (!target.group) return false;
     if (!target.isPlayer && !target.dead) return false;   // only DOWNED bodies wake this way
+    if (target._npcAttached) return false;                // (dead in a seat: the round marks him there, bodyfall.js corpseHit)
     const imp = Math.max(1, force || 6);
     // a body still solving (or asleep) and already ours → re-kick + un-sleep in place
     let s = target._ragSlot != null ? slots[target._ragSlot] : null;

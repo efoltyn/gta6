@@ -688,6 +688,7 @@
     frostGlass(e);
   };
 
+  CBZ.carCharMat = charMat;             // (who sat in it: vehicles.js makeHusk)
   CBZ.cityCarBurnOut = function (car, opts) {
     if (car && car._proxy && CBZ.cityWakeCar) CBZ.cityWakeCar(car);   // a proxied car (carinstances.js) takes its dents as its real self
     if (dead || !car || !car.group) return false;

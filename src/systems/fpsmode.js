@@ -3813,7 +3813,7 @@
   function lyingBodyEntry(origin, dir, a, maxT, forceWorld) {
     const ch = a.char;
     if (!ch || !ch.head || !ch.parts || !ch.parts.ll || !ch.parts.rl) return -1;
-    const gp = a.group.position;
+    const gp = a._npcAttached && a.pos ? a.pos : a.group.position;
     // cheap reject: a prop-lying rig has its root at its FEET so the head sits ~1.8 m away
     if (sphereEntry(origin, dir, gp.x, (gp.y || 0) + 0.4, gp.z, 2.4, maxT) < 0) return -1;
     if (forceWorld !== false) a.group.updateMatrixWorld(true);
@@ -3850,7 +3850,7 @@
     const ch = a.char;
     const g = a.group;
     if (!g || g.visible === false || !g.parent) return -1;
-    const gp = g.position;
+    const gp = a._npcAttached && a.pos ? a.pos : g.position;      // (in a seat his group stands in the car's own metres)
     let cx = gp.x, cy = (gp.y || 0) + 0.35, cz = gp.z;
     const rpts = CBZ.ragdollPoints ? CBZ.ragdollPoints(a) : null;
     if (rpts && rpts.length >= 15) {
@@ -3945,6 +3945,17 @@
     };
   }
 
+  // who sits behind the door it came through: painted, real, or dead there already
+  function throughDoor(door, w, o, d, done) {
+    const c = door.car, mine = (a) => !!a && (a.inCar === c || a._occCar === c || a._riding === c);
+    const s = CBZ.carSeatRay ? CBZ.carSeatRay(c, o.x, o.y, o.z, d.x, d.y, d.z, door.tIn, door.tOut) : null;
+    let hit = findActorHit(o, d, door.tOut, w, false); if (hit && !mine(hit.actor)) hit = null;
+    if (s && (!hit || s.t < hit.dist)) hit = { actor: null, seat: { car: c, seat: s.seat, dist: s.t, head: s.head }, occupant: true, dist: s.t, head: s.head, point: o.clone().addScaledVector(d, s.t) };
+    if (!hit) { hit = findCorpseHit(o, d, door.tOut, null); if (hit && !mine(hit.corpse)) hit = null; }
+    if (!hit) return null;
+    hit.thru = PEN_DMG_MUL; hit.door = door;
+    return done(hit);
+  }
   /* `reach` (optional) is how far THIS trace looks, in metres. It exists
      because a flown bullet resolves one frame-length SEGMENT at a time — the
      weapon's whole `range` is the wrong question for a 15 m step — and it
@@ -3964,13 +3975,20 @@
     // the far glass to the next thing, or into the seats/floor/roof where it
     // stops. Under the beltline and through the roof the panel still eats it.
     let carHit = findCarHit(eye, dir, maxT);
-    let carGlass = null, seatHit = null, panelCar = null;
+    let carGlass = null, seatHit = null, panelCar = null, door = null;
     if (outSlot) outSlot.carGlass.length = 0;
     for (let k = 0; carHit && k < 3; k++) {
       const bare = CBZ.carOpenRay ? CBZ.carOpenRay(carHit.car, eye, dir, carHit.dist, maxT) : undefined;      // (a motorcycle, a boat: its metal, not the box round it)
       if (bare === null) { carHit = findCarHit(eye, dir, maxT, carHit.dist + 0.01); continue; }
       if (bare !== undefined) { carHit.dist = bare; maxT = Math.max(0.02, bare - 0.01); break; }
       const gp = CBZ.carGlassRay ? CBZ.carGlassRay(carHit.car, eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, carHit.dist) : null;
+      // A DOOR IS THIN SHEET: a full-bore round goes on through it, spent (the rule of
+      // every thin wall, PENETRATION below); a pistol's, a pellet, stays in it
+      if (!gp && !outSlot && doResolve && !w.pellets && !w.nonlethal && !w.melee && caliber(w) >= PEN_MIN_CAL && CBZ.carDoorRay) {
+        const q = CBZ.carDoorRay(carHit.car, eye.x, eye.y, eye.z, dir.x, dir.y, dir.z);
+        // (a flown round asks a step at a time: who sits behind the sheet is asked now, past the end of the step)
+        if (q) door = { car: carHit.car, dist: carHit.dist, normal: carHit.normal, tIn: Math.max(q.tIn, carHit.dist), tOut: wall ? Math.min(q.tOut, maxT) : q.tOut };
+      }
       if (!gp || gp.tIn >= maxT) { maxT = Math.max(0.1, carHit.dist - 0.04); panelCar = carHit.car; break; }
       if (!carGlass) carGlass = outSlot ? outSlot.carGlass : [];
       carGlass.push({
@@ -3981,7 +3999,7 @@
       });
       const inEnd = Math.min(gp.tOut, maxT);
       if (!seatHit && CBZ.carSeatRay) {
-        const s = CBZ.carSeatRay(carHit.car, eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, gp.tIn, inEnd);
+        const s = CBZ.carSeatRay(carHit.car, eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, gp.tIn, wall || outSlot ? inEnd : gp.tOut);      // (to the far side of the cabin: the next step of a flown round begins inside it, and asks nobody)
         if (s) seatHit = { car: carHit.car, seat: s.seat, dist: s.t, head: s.head };
       }
       if (!gp.through) {
@@ -4000,7 +4018,8 @@
     // a seated body's spheres can bulge a few cm past the door skin: someone
     // sitting in the car whose panel stopped this round is behind that panel
     if (hit && hit.actor && panelCar && (hit.actor.inCar === panelCar || hit.actor._riding === panelCar)) hit = null;
-    if (seatHit && seatHit.dist < maxT && (!hit || seatHit.dist < hit.dist)) {
+    if (!hit && !seatHit && door) { const h = throughDoor(door, w, eye, dir, done); if (h) return h; }
+    if (seatHit && (seatHit.dist < maxT || !wall && !outSlot) && (!hit || seatHit.dist < hit.dist)) {
       if (outSlot) {
         const R = outSlot.res;
         R.actor = null; R.crowdRow = null; R.seat = seatHit; R.occupant = true; R.car = null; R.carInside = false; R.normal = null;
@@ -4460,6 +4479,8 @@
         const wasPropLying = !!(a._propLie || a._propBed || (a.char && a.char.lying));
         if (!shotLiving(a, hit, w, shotDir, cal)) CBZ.body && CBZ.body.hit(a, { fromX: fx, fromZ: fz, dir: dir, force: force * (hit.head ? 1.2 : 1) });
         if (a._protUnit) CBZ.cityGuardShot?.(a);
+        // hit at the wheel, or beside it, and alive: he brakes and is out of the door, or puts his foot down (vehicles.js)
+        if (a._occCar && a._npcAttached && CBZ.carDriverShock) CBZ.carDriverShock(a._occCar, null, { x: fx, z: fz }, true);
         // A surviving sunbather / sleeper smoothly rolls up via propWake instead
         // of popping instantaneously to standing or surrendering flat on a towel.
         if (wasPropLying) {
@@ -4917,12 +4938,25 @@
     if (stop == null) return hit;
     return { heldByGlass: true, point: o.clone().addScaledVector(d, stop), dist: stop, carGlass: hit.carGlass };
   }
+  function panelStruck(car, point, normal, dist, w, shotDir, cal, acc) {
+    if (CBZ.cityDamageCar) CBZ.cityDamageCar(car, (w.pellets ? 1.7 : 4.2) * cal, { byPlayer: true, crumple: cal >= 1.0, point: point, normal: normal, dir: shotDir, cal: cal });
+    if (CBZ.bulletImpact) {
+      CBZ.bulletImpact(point, normal, { kind: "spark", power: cal });
+      if (dist < 45) CBZ.bulletImpact(point, normal, { kind: "chip", power: cal * 0.8, color: car.color });
+    }
+    if (CBZ.bulletHole && car.group) CBZ.bulletHole(point, normal, { size: 0.12 + cal * 0.1, parent: car.group, dist: dist, car: true, dir: shotDir });
+    carShudder(car, cal);
+    if (acc.carThud < 0) acc.carThud = dist;
+  }
   function landRound(w, hit, shotDir, origin, cal, acc, segReach) {
       // the car windows this round went in (and out) through, then the person
       // in the seat it reached: a blob seat becomes its real body right here,
       // so the round lands on somebody who can bleed and die at the wheel.
       const cgRes = stampCarGlass(hit, shotDir, origin, segReach != null ? segReach : hit.dist, w, cal);
       if (cgRes && cgRes.length) hit._carGlassRes = cgRes;
+      if (hit.door) {                          // and the hole in the door it came through
+        const D = hit.door; panelStruck(D.car, origin.clone().addScaledVector(shotDir, D.dist), D.normal, D.dist, w, shotDir, cal, acc);
+      }
       if (hit.seat && !hit.actor) {
         const who = CBZ.carSeatTake ? CBZ.carSeatTake(hit.seat.car, hit.seat.seat) : null;
         if (who) hit.actor = who;
@@ -5029,15 +5063,7 @@
         // CALIBER vs SHEET METAL: real engine damage (rifle rounds punch panels
         // ~2x harder than a 9mm; heavy rounds also dent), a panel shudder, paint
         // chips in THIS car's coat, and a persistent hole that RIDES the panel.
-        const car = hit.car;
-        if (CBZ.cityDamageCar) CBZ.cityDamageCar(car, (w.pellets ? 1.7 : 4.2) * cal, { byPlayer: true, crumple: cal >= 1.0, point: hit.point, normal: hit.normal, dir: shotDir, cal: cal });
-        if (CBZ.bulletImpact) {
-          CBZ.bulletImpact(hit.point, hit.normal, { kind: "spark", power: cal });
-          if (hit.dist < 45) CBZ.bulletImpact(hit.point, hit.normal, { kind: "chip", power: cal * 0.8, color: car.color });
-        }
-        if (CBZ.bulletHole && car.group) CBZ.bulletHole(hit.point, hit.normal, { size: 0.12 + cal * 0.1, parent: car.group, dist: hit.dist, car: true, dir: shotDir });
-        carShudder(car, cal);
-        if (acc.carThud < 0) acc.carThud = hit.dist;
+        panelStruck(hit.car, hit.point, hit.normal, hit.dist, w, shotDir, cal, acc);
       } else if (visibleStrike(w, hit, shotDir, origin, cal, acc)) {
         // the round stopped in a surface you can SEE (systems/surfacehit.js):
         // street, footway, kerb, lot, paving, a bench, a bin, a wall. Its mark,

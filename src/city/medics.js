@@ -525,6 +525,7 @@
       if (m.state === "carry") {
         if (!m.unit) { dropBody(m); m.state = "leave"; m.t = 0; continue; }
         if (!b || b.culled || b.collected) { dropBody(m); m.state = "walk"; m.t = 0; continue; }
+        if (b._occCar && CBZ.carLiftOut) CBZ.carLiftOut(b);      // (out of the seat he died in)
         m.t += dt;
         const r = vanRear(m.unit);
         const dx = r.x - m.pos.x, dz = r.z - m.pos.z;
@@ -569,6 +570,7 @@
       }
 
       if (m.state === "lift") {
+        if (b && b._occCar && CBZ.carLiftOut) CBZ.carLiftOut(b);
         // LEGACY lift (no ambulance): raise the body as if onto a stretcher.
         m.t += dt;
         if (CBZ.animChar) CBZ.animChar(m.char, 0, dt);
