@@ -429,6 +429,13 @@
     net.sendEv({ e: "wornArmor", k });
     sentArmor = k;
   });
+  // his hands are up (city/wayout.js): one word when they go up, one when they come down. The host's gangsters hold for it (city/peds.js npcAttack)
+  let sentHands = false;
+  net.onEv?.("hands", function (m) { if (g.mode === "city" && m.id !== net.id && net.players.has(m.id)) getR(m.id).handsUp = !!m.k; });
+  CBZ.onAlways?.(52.18, function () {
+    if (!net.active || g.mode !== "city" || !net.players.size) { sentHands = false; return; }
+    const k = !!(CBZ.cityHandsUp && CBZ.cityHandsUp("gang")) && !CBZ.player.dead; if (k !== sentHands) { net.sendEv({ e: "hands", k: k ? 1 : 0 }); sentHands = k; }
+  });
   let lastWardrobe = -1, lastLook = "";
   // his watch, his shades, his chain, his hat and his shoes, by their names (city/bling.js)
   net.onEv?.("wears", function (m) {
@@ -443,7 +450,7 @@
     const w = CBZ.cityWornItems(), key = JSON.stringify(w); if (!w.length || key === sentWears) return;
     net.sendEv({ e: "wears", w }); sentWears = key;
   });
-  function resendWardrobe() { sentArmor = -1; lastWardrobe = -1; lastLook = ""; sentWears = "[0,0,0,0,0,0,0,0,0,0]"; }
+  function resendWardrobe() { sentArmor = -1; sentHands = false; lastWardrobe = -1; lastLook = ""; sentWears = "[0,0,0,0,0,0,0,0,0,0]"; }
   net.on("join", resendWardrobe);
   net.on("welcome", resendWardrobe);
   net.onEv?.("wardrobe", function (m) {
@@ -757,7 +764,7 @@
         } else if (CBZ.animChar || (CBZ.gait && CBZ.gait.share)) {
           const cam = CBZ.camera && CBZ.camera.position || (CBZ.player && CBZ.player.pos);
           const dx = cam ? s.x - cam.x : 0, dz = cam ? s.z - cam.z : 0;
-          R.ch.crouch = R.crouch;
+          R.ch.crouch = R.crouch; R.ch.handsUp = !!R.handsUp;
           // Crossing back inside 20 m must give the borrowed stride back.
           // share(false) blends from that pose and replants both feet here.
           // His legs keep to the ground he covers here, not to the pace he sent (networld.js, the same rule).

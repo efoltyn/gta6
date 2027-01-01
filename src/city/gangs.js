@@ -2046,7 +2046,8 @@
     // hunting the player (reprisal) — only if reasonably close to the route
     if (db.huntPlayer && PA && P && !P.dead) {
       const dx = P.pos.x - cx, dz = P.pos.z - cz;
-      if (dx * dx + dz * dz < 24 * 24) return PA;
+      // (your hands are up, or they just let you walk: the gun in the car knows it too)
+      if (dx * dx + dz * dz < 24 * 24) return CBZ.cityHandsUp && CBZ.cityHandsUp("gang") || CBZ.cityGangLets && CBZ.cityGangLets(db.gang.id) ? null : PA;
     }
     // otherwise spray a rival gangster
     let best = null, bd = 22 * 22;
@@ -2561,6 +2562,8 @@
       // cityKillPed, which no longer bumps it); a body nobody saw drop rattles
       // them (morale, standing) but points them at nobody, so a clean hit stays
       // clean and his colours can be worn.
+      // (and it is counted: what you did decides what your hands in the air are worth, city/ladder.js judge)
+      if (w || own) { const day = CBZ.worldDay ? CBZ.worldDay() : 0; gang.hisDead = (gang.hisDead || 0) + 1; gang.hisDay = day; if (wasBoss) gang.hisBoss = day; }
       if (w || own) gang.provoke = Math.min(1, gang.provoke + (gang.playerFriendly ? 0.5 : 1));
       if (own) {
         if (wasBoss) { /* killing your own boss = the takeover path below owns it */ }
@@ -3413,6 +3416,7 @@
         treasury: Math.round(gang.treasury || 0),
         standing: Math.round(gang.standing || 0),
         hostility: Math.round((gang.hostility || 0) * 100) / 100,
+        his: gang.hisDead || gang.hisBoss != null ? [gang.hisDead | 0, gang.hisDay || 0, gang.hisBoss != null ? gang.hisBoss : null] : undefined,
         recruitPool: gang.recruitPool | 0,
         rosterCap: gang.rosterCap | 0,
         peakTurf: gang.peakTurf | 0,
@@ -3593,6 +3597,7 @@
       gang.treasury = rec.treasury || 0;
       gang.standing = rec.standing || 0;
       gang.hostility = rec.hostility || 0;
+      const his = rec.his || []; gang.hisDead = his[0] || 0; gang.hisDay = his[1] || 0; gang.hisBoss = his[2] != null ? his[2] : null;
       gang.provoke = 0;
       if (!bled) gang.recruitPool = rec.recruitPool | 0;
       if (rec.rosterCap) gang.rosterCap = rec.rosterCap;

@@ -5603,6 +5603,16 @@
     if (colleagues(att, tgt) || own === "house" || (own && att.armed)) { if (att.mem === tgt) att.mem = null; if (att.rage === tgt) { att.rage = null; if (att.state === "fight") att.state = "idle"; } att.attackCD = 0.5; return; }
     // your hands are up: whoever carries the state's gun keeps it on you, silent (city/wayout.js)
     if (tgt.isPlayer && !tgt.netHurt && CBZ.cityHandsUp && CBZ.cityHandsUp() && (stateMan(att) || att.kind === "security")) { if (att.armed && CBZ.actorAimAt) CBZ.actorAimAt(att, tgt); att.attackCD = 0.3; return; }
+    // a gang does the same, and city/ladder.js has what comes after (another player in this town: they look at him for a while, and let him be)
+    if (att.gang && tgt.isPlayer && !att._nightJob && !att._beats && !att._jumpIn) {
+      const far = !!tgt.netHurt;
+      if (far ? tgt.char && tgt.char.handsUp : CBZ.cityHandsUp && CBZ.cityHandsUp("gang")) {
+        if (att.armed && CBZ.actorAimAt) CBZ.actorAimAt(att, tgt); att.attackCD = 0.3;
+        if (far && (att._upN = (att._upN || 0) + 1) > 26) { att._upN = 0; if (att.rage === tgt) att.rage = null; if (att.mem === tgt) att.mem = null; att.state = "walk"; }
+        return;
+      }
+      if (far) att._upN = 0;
+    }
     // AN ORDINARY MAN'S PISTOL STAYS ON HIS BELT in a quarrel: fear or blood, or fists (city/brain_city.js fistsOnly)
     if (att.armed && !tgt.armoredTruck && CBZ.cityBrain && CBZ.cityBrain.fistsOnly && CBZ.cityBrain.fistsOnly(att, tgt) && !att.rage) { att.attackCD = 0.4; return; }
     const dx = att.pos.x - tgt.pos.x, dz = att.pos.z - tgt.pos.z;
@@ -7544,7 +7554,7 @@
       let ctx = null, bias = 0;
       // (a) TURF. A crew you have already crossed, on ground they own.
       const hood = ped.gang && CBZ.cityGangOf ? CBZ.cityGangOf(px, pz) : null;      // (the crew itself, not its name: the two were compared, and no crew ever stood on its own ground)
-      if (hood && hood.id === ped.gang) {
+      if (hood && hood.id === ped.gang && !(CBZ.cityGangLets && CBZ.cityGangLets(ped.gang))) {
         const prov = CBZ.cityGangProvoked ? CBZ.cityGangProvoked(ped.gang) : 0;
         const stand = CBZ.cityGangStanding ? CBZ.cityGangStanding(ped.gang) : 0;
         if (prov > 0.35 || stand < -10) { ctx = "turf"; bias = Math.min(0.12, prov * 0.1); }
@@ -8146,11 +8156,12 @@
     /* AT WAR THEY SEE EACH OTHER ACROSS THE STREET. A corner's eye is twelve metres; a firing line stands eight to fourteen from the door,
        so the men of both sides stood in view of each other and did nothing. */
     const G = ped.guard, R2 = 13 * 13, rec = CBZ.cityGangById ? CBZ.cityGangById(ped.gang) : null, war = ped.raidT > 0 || !!(rec && rec.warRemain > 0), eye = war ? 30 : 12;
-    if (ped.raidT > 0 && ped.raidGang === "player" && !CBZ.player.dead && Math.hypot(px - ped.pos.x, pz - ped.pos.z) < 22 && !(CBZ.cityDisguiseFriend && CBZ.cityDisguiseFriend(ped))) return CBZ.city.playerActor;      // it is his they came for
+    const let_ = !!(CBZ.cityGangLets && CBZ.cityGangLets(ped.gang));      // (they told him to walk: city/ladder.js)
+    if (!let_ && ped.raidT > 0 && ped.raidGang === "player" && !CBZ.player.dead && Math.hypot(px - ped.pos.x, pz - ped.pos.z) < 22 && !(CBZ.cityDisguiseFriend && CBZ.cityDisguiseFriend(ped))) return CBZ.city.playerActor;      // it is his they came for
     // the player, if hot/armed/provoked the gang, standing in turf
     const dP = (px - G.x) * (px - G.x) + (pz - G.z) * (pz - G.z);
     const prov = CBZ.cityGangProvoked ? CBZ.cityGangProvoked(ped.gang) : 0;
-    if (!CBZ.player.dead && dP < R2 && (prov > 0.4 || (playerArmed && (CBZ.game.wanted | 0) >= 1)) &&
+    if (!let_ && !CBZ.player.dead && dP < R2 && (prov > 0.4 || (playerArmed && (CBZ.game.wanted | 0) >= 1)) &&
         !(CBZ.cityDisguiseFriend && CBZ.cityDisguiseFriend(ped))) {   // in his colours: one of us
       if ((ped._rallyT || 0) <= 0) { rallyGang(ped, CBZ.city.playerActor, 0.35 + prov * 0.5); ped._rallyT = 6; }
       return CBZ.city.playerActor;
@@ -8180,7 +8191,7 @@
   function standDown(ped) { if (ped._twPose) { ped._twPose = false; ped.poseAimBack = false; } }
   function turfOn(ped, gang) {
     const G = ped.guard, P = CBZ.player;
-    if (!G || P.dead) return false;
+    if (!G || P.dead || CBZ.cityGangLets && CBZ.cityGangLets(ped.gang)) return false;
     const playerArmed = !!(CBZ.cityHasGun && CBZ.cityHasGun());
     const host = gangHostility(ped);
     const gdx = P.pos.x - G.x, gdz = P.pos.z - G.z;

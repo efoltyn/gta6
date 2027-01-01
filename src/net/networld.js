@@ -77,7 +77,7 @@
   function pedMeta(p, isCop) {
     return {
       l: lookOf(p) || undefined, g: p.weapon || undefined, mb: p._mob && CBZ.mobNet ? CBZ.mobNet.tag(p) : undefined,      // (one of a crowd: which, and which one of it)
-      ride: p._netRide,
+      ride: p._netRide, gg: p.gang || undefined,
       rs: CBZ.riotShield && CBZ.riotShield.of(p) ? CBZ.riotShield.of(p).S.kind : undefined,
       i: p.nid, nm: isCop ? (CBZ.cityBadgeName && CBZ.cityBadgeName(p) || p.name || "Officer") : (p.name || "Citizen"),
       o: p.outfit != null ? p.outfit : 0x555a66, s: p.skin != null ? p.skin : 0xba8b6f,
@@ -821,7 +821,7 @@
   function makePedPuppet(nid, info, ch) {
     const cop = !!info.c;
     const P = {
-      nid, unseen: !!info.nw && !CBZ.cardUp, ride: info.ride, netKind: cop ? "cop" : "ped", kind: cop ? "cop" : "civilian", swat: !!(cop && info.sw),
+      nid, gangNet: info.gg || null, unseen: !!info.nw && !CBZ.cardUp, ride: info.ride, netKind: cop ? "cop" : "ped", kind: cop ? "cop" : "civilian", swat: !!(cop && info.sw),
       name: info.nm, char: ch, ch, group: ch.group, pos: ch.group.position,
       hp: 100, dead: false, ko: 0, way: net.track("body"), look: info.l, _deadPosed: false, weapon: info.g || null, armed: false,
     };
