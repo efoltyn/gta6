@@ -4,7 +4,7 @@ varying vec3 vBN;
 varying vec3 vBV;
 varying vec3 vBW;`).replace("#include <project_vertex>",`#include <project_vertex>
   vBT = position.y;
-  vBN = normalize(normalMatrix * normal);
+  vBN = normalize(transpose(inverse(mat3(modelViewMatrix))) * normal);
   vBV = -mvPosition.xyz;
   vBW = (modelMatrix * vec4(position, 1.0)).xyz;`),shader.fragmentShader=shader.fragmentShader.replace("#include <common>",`#include <common>
 uniform float uBeamTime;
