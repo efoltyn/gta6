@@ -166,9 +166,17 @@
      Flip false (or `?cfg_DEMO_LANDMARKS=0`) to restore the old exemption. */
   if (CBZ.CONFIG.DEMO_LANDMARKS == null) CBZ.CONFIG.DEMO_LANDMARKS = true;
 
+  /* A HOUSE THAT IS STILL A RECORD comes down as one (city/structural.js boxOf
+     says why, and what these three are): its heap lies there, and its parcel
+     never raises it until the calendar has built it again. */
+  const ST = function () { return CBZ.structure || null; };
+  function boxOf(lot) { const S = ST(); return S && S.boxOf && S.boxOf(lot) || lot.building; }
+  function hasShell(lot) { const S = ST(); return S && S.hasShell ? S.hasShell(lot) : !!(lot && lot.building && lot.building.group); }
+  function raising(lot) { const S = ST(); return !!(S && S.raising && S.raising(lot)); }
+
   function eligible(lot) {
     const b = lot && lot.building;
-    if (!b || !b.group || !b.colliders || !b.colliders.length) return false;
+    if (!b || !(hasShell(lot) ? b.colliders && b.colliders.length : lot.job && ST() && ST().boxOf(lot)) || raising(lot)) return false;
     if (b.storeys > maxStoreys()) return false;              // landmark tier (live read — see maxStoreys)
     if (!CBZ.CONFIG.DEMO_LANDMARKS && (b.helipad || b.hangar)) return false;
     if (lot.kind === "park") return false;
@@ -404,16 +412,22 @@
   /* A TOWN THE STREAMER LET GO AND BUILT AGAIN (core/citystream.js) had its
      fallen houses back, whole, on their own rubble. The record knows the place:
      the new house on it comes down again before anyone is near. */
-  let relinkT = 0;
+  let relinkT = 0, relinkOf = null;
+  const late = [], again = new Set();
   function relink(dt) {
     if ((relinkT -= dt) > 0) return; relinkT = 1;
+    // (a saved or a told ruin whose house was half up when the word came)
+    for (let i = late.length - 1; i >= 0; i--) { const q = late[i]; if (raising(q.lot)) continue; late.splice(i, 1); D.applyOne(q.row, q.lot); }
+    again.forEach(function (j) { if (j.state !== "building") { again.delete(j); CBZ.streamAgain && CBZ.streamAgain(j); } });
     let L = null, n = 0;
+    const all = allLots(), same = all === relinkOf; relinkOf = all;
     ledger.forEach(function (rec) {
-      const b = rec.lot && rec.lot.building, g = b && b.group;
-      if (n > 3 || !b || (g && !(g.userData && g.userData._cbzFreed))) return;
+      const b = rec.lot && rec.lot.building;
+      // (a house of a parcel: its lot stays the same lot for as long as the list does, and the parcel asks whether it is down)
+      if (n > 3 || !b || hasShell(rec.lot) || (same && rec.lot.job)) return;
       if (!L) {
         L = new Map();
-        for (const l of allLots()) if (eligible(l) && !l.building.group.userData?._cbzFreed && !l.demolished) L.set(keyOf(l), l);
+        for (const l of all) if (!l.demolished && eligible(l)) L.set(keyOf(l), l);
       }
       const l = L.get(rec.k); if (!l || l === rec.lot && l.building === b) return;
       n++;
@@ -421,10 +435,11 @@
       if (rec.propGroup) clearPhaseProps(rec);
       destroy(l, { quiet: true, silent: true, at: rec.at, held: rec.held });
     });
+    if (n > 3) relinkOf = null;
   }
 
   function buildRubble(rec) {
-    const lot = rec.lot, b = lot.building, g = new THREE.Group();
+    const lot = rec.lot, b = boxOf(lot), g = new THREE.Group();
     const W = Math.max(2, b.w - 1.2), Dp = Math.max(2, b.d - 1.2);
     const peak = Math.min(3.6, 1.0 + b.storeys * 0.35);
     // The tier LATCHES here, at build time, and is deliberately never
@@ -523,7 +538,7 @@
   CBZ.siteBarrier = function (col) { const g = new THREE.Group(); barrier(g, 0, 0, true, col != null ? col : 0xd9480f); return g; };
 
   function buildCleared(rec) {
-    const lot = rec.lot, b = lot.building, g = new THREE.Group();
+    const lot = rec.lot, b = boxOf(lot), g = new THREE.Group();
     const rng = lotRng(lot, 0xc1ea);
     // graded gravel pad where the pile was
     box(g, b.ox, 0.06, b.oz, b.w - 0.8, 0.12, b.d - 0.8, 0x54585c);
@@ -599,7 +614,7 @@
     return _padMat;
   }
   function buildPad(rec) {
-    const lot = rec.lot, b = lot.building, g = new THREE.Group();
+    const lot = rec.lot, b = boxOf(lot), g = new THREE.Group();
     const W = Math.max(2, b.w + 0.6), Dd = Math.max(2, b.d + 0.6);
     const geo = new THREE.BoxGeometry(W, 0.1, Dd);
     // UVs in metres / 3 so one joint tile == one 3 m build cell on the top face
@@ -623,7 +638,7 @@
      with the columns of the next standing out of its slab. The scaffold is one to four bays of one size to a piece, so that a street of
      sites is a handful of geometries; from far off, or with half a city down, each piece is its plain form, posts to the ground. */
   function buildScaffold(rec) {
-    const lot = rec.lot, b = lot.building, g = new THREE.Group(), BAY = 2.4, LIFT = 2, DEEP = 1.2;
+    const lot = rec.lot, b = boxOf(lot), g = new THREE.Group(), BAY = 2.4, LIFT = 2, DEEP = 1.2;
     const lifts = Math.max(1, Math.min(5, Math.floor((Math.min(b.h * 0.75, b.FH * 3.2) - 0.6) / LIFT))), whole = ledger.size <= RUBBLE_DETAIL_CAP;
     if (CBZ.propLOD) for (let s = 0; s < 4; s++) {
       const horiz = s < 2, sign = s % 2 ? 1 : -1, off = (horiz ? b.d : b.w) / 2 - 0.5, turn = horiz ? (sign > 0 ? 0 : Math.PI) : sign * Math.PI / 2;
@@ -821,7 +836,7 @@
     const A = arena();
     if (!A || !A.root) { if (anim && oldGroup) disposeGroup(oldGroup); return; }
     if (phase === 4 && CBZ.collapse && CBZ.collapse.clearNear) {
-      const bb = rec.lot.building;
+      const bb = boxOf(rec.lot);
       try { CBZ.collapse.clearNear(bb.ox, bb.oz, Math.max(bb.w, bb.d) * 0.72); } catch (e) {}
     }
     const built = phase === 1 ? buildRubble(rec) : phase === 2 ? buildCleared(rec) : phase === 3 ? buildScaffold(rec) : phase === 4 ? buildPad(rec) : null;
@@ -837,7 +852,7 @@
     }
     if (anim && (oldGroup || built)) {
       startTween({
-        rec: rec, building: rec.lot.building, from: fromPhase, to: phase,
+        rec: rec, building: boxOf(rec.lot), from: fromPhase, to: phase,
         outGroup: oldGroup, inGroup: built ? built.group : null,
         outMode: fromPhase === 1 ? "flat" : "v",    // rubble is the only pile-shaped phase
       });
@@ -894,12 +909,8 @@
   }
 
   // ---- collapse / rebuild --------------------------------------------------
-  function destroy(lot, opts) {
-    opts = opts || {};
-    if (!CBZ.CONFIG.CITY_DEMOLITION) return false;
-    if (!eligible(lot) || ledger.has(keyOf(lot))) return false;
-    const b = lot.building;
-
+  // the shell that stands on it goes: out of the picture, out of the collision, out of the way of eyes
+  function takeDown(b) {
     // 1) the batched shell: merged copies off, shared-buffer slices zeroed,
     //    and world-space pools (facade-trim window frames/sills, masonry veneer,
     //    interior glow, glass teeth, rooftop billboards) cleared cleanly
@@ -975,6 +986,13 @@
       }
       if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     }
+  }
+  function destroy(lot, opts) {
+    opts = opts || {};
+    if (!CBZ.CONFIG.CITY_DEMOLITION) return false;
+    if (!eligible(lot) || ledger.has(keyOf(lot))) return false;
+    const b = lot.building;
+    if (hasShell(lot)) takeDown(b);
     // 4) the lot's obligations pause while it's a hole in the ground
     lot.demolished = true;
     b._tornDown = true;
@@ -999,6 +1017,7 @@
 
     // 5) collapse FX at the moment it happens (skipped for save/net replays)
     if (!opts.quiet) {
+      const b = boxOf(lot);
       try {
         if (CBZ.cityScorch) CBZ.cityScorch(b.ox, b.oz, Math.max(b.w, b.d) * 0.55);
         if (CBZ.cityChunk) {
@@ -1026,10 +1045,13 @@
      whole to whoever looks from afar (its heap goes, its far form stands
      again: healed), and the house itself is put back when the town is. Both
      used to be put back at once, and a dozen boxes of a house that was not
-     there stood on the lot. */
+     there stood on the lot.
+       Bare: its parcel was raised while the house was down, and left it out.
+     The parcel is raised once more, with it: when nobody is looking, and its
+     scaffold stands until then. */
   function townOf(rec) {
-    const g = rec.lot && rec.lot.building && rec.lot.building.group, A = arena(), root = A && A.root;
-    if (!g || (g.userData && g.userData._cbzFreed)) return "gone";
+    const lot = rec.lot, g = lot && lot.building && lot.building.group, A = arena(), root = A && A.root;
+    if (!g || (g.userData && g.userData._cbzFreed)) return lot && lot.job && lot.job.state !== "queued" ? "bare" : "gone";
     if (!root) return "here";
     for (let p = g, n = 0; p && n < 16; p = p.parent, n++) if (p === root) return "here";
     return "away";
@@ -1037,6 +1059,22 @@
   // is there still a ruin to be seen on it (city/metro.js, frontier/far_forms.js ask for the far form)
   D.ruined = function (lot) { const r = lot && ledger.get(keyOf(lot)); return !!r && !r.healed; };
   D.healed = function (lot) { const r = lot && ledger.get(keyOf(lot)); return !!r && !!r.healed; };
+  function raiseAgain(lot) {
+    const j = lot.job; if (!j) return false; if (j.state === "queued") return true;
+    if (j.state === "building") { again.add(j); return true; }
+    return !!CBZ.streamAgain && CBZ.streamAgain(j);
+  }
+  D.raise = raiseAgain;
+  // (one parcel after the other: a whole town has one birthday)
+  let coming = null, comingAt = 0;
+  const waits = function (j) { return !!coming && coming !== j && coming.state !== "queued" && (coming.freed | 0) === comingAt; };
+  // may a parcel be let go of and raised again now: nobody is in it, or by it, or has it in the picture
+  function unseen(j) {
+    if (j.state === "parked") return true;
+    const r = j.rect, P = CBZ.player && CBZ.player.pos; if (j.state !== "built" || !r || !P) return false;
+    if (Math.hypot(Math.max(r.minX - P.x, 0, P.x - r.maxX), Math.max(r.minZ - P.z, 0, P.z - r.maxZ)) < 30) return false;
+    return !(CBZ.sightCanSee && CBZ.sightCanSee((r.minX + r.maxX) / 2, 6, (r.minZ + r.maxZ) / 2, Math.hypot(r.maxX - r.minX, r.maxZ - r.minZ) / 2));
+  }
   function rebuild(rec, opts) {
     opts = opts || {};
     const lot = rec.lot, b = lot.building;
@@ -1065,6 +1103,13 @@
     // whatever of the cut building still stood goes, and the pooled trim and
     // veneer the cut took over come back with the shell
     if (CBZ.collapse && CBZ.collapse.forget) { try { CBZ.collapse.forget(b); } catch (e) {} }
+    if (hasShell(lot)) putBack(b); else raiseAgain(lot);
+    if (b.home && b.home._demoListed != null) { b.home.listed = b.home._demoListed; b.home._demoListed = null; }
+    if (retire) startTween({ rec: null, building: boxOf(lot), from: 3, to: -1, outGroup: retire, inGroup: null, outMode: "v" });
+    if (typeof D.onEvent === "function" && !opts.silent) try { D.onEvent({ t: "rebuild", x: Math.round(lot.cx), z: Math.round(lot.cz) }); } catch (e) {}
+  }
+  // ... and stands there again
+  function putBack(b) {
     if (CBZ.batchShowGroup) CBZ.batchShowGroup(b.group);
     if (CBZ.showBuildingWorldPools) CBZ.showBuildingWorldPools(b);
     b.group.visible = true;
@@ -1099,9 +1144,6 @@
       }
     } finally { reSetsEnd(owned); }
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
-    if (b.home && b.home._demoListed != null) { b.home.listed = b.home._demoListed; b.home._demoListed = null; }
-    if (retire) startTween({ rec: null, building: b, from: 3, to: -1, outGroup: retire, inGroup: null, outMode: "v" });
-    if (typeof D.onEvent === "function" && !opts.silent) try { D.onEvent({ t: "rebuild", x: Math.round(lot.cx), z: Math.round(lot.cz) }); } catch (e) {}
   }
 
   // (in Frontier any war of the sixteen will do: src/frontier/town_arms.js)
@@ -1128,7 +1170,7 @@
   // ---- ticking: phase advancement (cheap — ledger is tiny, early-out when 0) --
   const _tickRecs = [];
   CBZ.onUpdate(34.5, function (dt) {
-    if (CBZ.game && CBZ.game.mode === "city") { stepHeaps(Math.min(0.1, +dt || 0.016)); if (ledger.size) relink(+dt || 0.016); }
+    if (CBZ.game && CBZ.game.mode === "city") { stepHeaps(Math.min(0.1, +dt || 0.016)); if (ledger.size || late.length || again.size) relink(+dt || 0.016); }
     if (!CBZ.game || CBZ.game.mode !== "city") {
       /* MODE-EXIT SEAM — the tween leak. rebuild() at the `retire` line starts
          an exit tween for the scaffold, and setPhase() starts one on every
@@ -1171,7 +1213,12 @@
       for (let i = 0; i < _tickRecs.length; i++) {
         const rec = _tickRecs[i];
         if (!rec.held && now - rec.at >= T_REBUILT) {
-          const w = townOf(rec);
+          let w = townOf(rec);
+          if (w === "bare") {
+            const j = rec.lot.job;
+            if (waits(j) || !unseen(j) || !raiseAgain(rec.lot)) { if (!rec.healed) setPhase(rec, phaseFor(rec)); continue; }
+            coming = j; comingAt = j.freed | 0; w = "gone";
+          }
           if (w === "here") rebuild(rec);
           else if (w === "gone") {
             // (its town is built anew: the house on it is raised whole, and is for sale again if it was)
@@ -1223,10 +1270,11 @@
       // Older saves use a small tolerance around the original address.
       let bd = 3;
       for (const l of allLots()) {
-        if (!eligible(l) || l.building.group.userData?._cbzFreed) continue;
+        if (!raising(l) && !eligible(l)) continue;
         const d = Math.hypot(l.cx - row.x, l.cz - row.z);
         if (d <= bd) { bd = d; lot = l; }
       }
+      if (raising(lot)) { late.push({ row: row, lot: lot }); return true; }      // (half up at this moment: as soon as it stands)
     }
     return !!lot && destroy(lot, { quiet: true, silent: true, at: row.at, held: !!row.h });
   };
@@ -1295,9 +1343,11 @@
     if (!rec) return false;
     // A remote rebuild can precede the return of the town. Let the normal
     // calendar re-seat parked colliders only once the house is present.
-    if (townOf(rec) !== "here") {
+    const w = townOf(rec);
+    if (w !== "here") {
       rec.held = false;
       rec.at = (CBZ.paceTime ? CBZ.paceTime() : 0) - T_REBUILT - 0.01;
+      if (w === "bare") return true;      // (its parcel stands here without it: the calendar has it raised when nobody is looking)
       rec.healed = true;
       clearPhaseProps(rec);
       CBZ.ruins.drop(rec.k, false);

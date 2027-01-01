@@ -2049,8 +2049,8 @@
     if (!A || !A.lots) return;
     _lotHits.length = 0;
     for (let i = 0; i < A.lots.length; i++) {
-      const lot = A.lots[i], b = lot.building;
-      if (!b || lot.demolished) continue;
+      const lot = A.lots[i], b = lot.demolished ? null : CBZ.structure.boxOf(lot);
+      if (!b) continue;
       const dx = Math.max(0, Math.abs(b.ox - t.x) - b.w * 0.5);
       const dz = Math.max(0, Math.abs(b.oz - t.z) - b.d * 0.5);
       const d = Math.hypot(dx, dz);
@@ -2068,7 +2068,7 @@
       _lotHits.length = cap;
     }
     for (let i = 0; i < _lotHits.length; i += 2) {
-      const lot = _lotHits[i], d = _lotHits[i + 1], b = lot.building;
+      const lot = _lotHits[i], d = _lotHits[i + 1], b = CBZ.structure.boxOf(lot);
       // the gust at the footprint's nearest point to the axis
       const px = Math.max(b.ox - b.w * 0.5, Math.min(b.ox + b.w * 0.5, t.x));
       const pz = Math.max(b.oz - b.d * 0.5, Math.min(b.oz + b.d * 0.5, t.z));

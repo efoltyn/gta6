@@ -247,11 +247,6 @@
   const stoodAt = function (o) { return CBZ.worldOf ? CBZ.worldOf(o, _mw) : o.matrixWorld; }, dataOf = function (o) { return CBZ.dataOf ? CBZ.dataOf(o) : o.userData; };      // (core/piece.js: the walls stay their numbers)
   const _sz = HAS3 ? new THREE.Vector3() : null;
   const _n3 = HAS3 ? new THREE.Matrix3() : null;
-  let paneUnit = null;                // a pooled (instanced) pane is read through a unit box
-  function paneGeo() {
-    if (!paneUnit) { paneUnit = new THREE.BoxGeometry(1, 1, 1); paneUnit._shared = true; }
-    return paneUnit;
-  }
   function isGlass(m) {
     if (!m) return false;
     if (m.transparent && m.opacity < 0.9) return true;
@@ -294,21 +289,22 @@
      metre inside the footprint and is not a floor plate) are left out: they
      cannot be seen during a fall and would only cost draw calls. A carved
      wall (`_breached`) is left out too: its remnants stand in for it.
-     Returns [{geo, mat, m (building-local), cx, cy, cz, vol, slab, glass}]. */
-  function gatherSolids(desc) {
+     Each is told to weigh(mat, vol, slab, glass): all that is asked is what it
+     is made of (pickMats), and a matrix and a record for every pane of a tower
+     were made to name one wall. */
+  function gatherSolids(desc, weigh) {
     const grp = desc.group;
-    if (!HAS3 || !grp || !grp.isObject3D) return null;
+    if (!HAS3 || !grp || !grp.isObject3D) return;
     const solids = new Set(desc.solids || []);
-    const ox = desc.ox, oy = desc.gy || 0, oz = desc.oz;
+    const ox = desc.ox, oz = desc.oz;
     const hw = Math.max(1, desc.w || 10) / 2, hd = Math.max(1, desc.d || 10) / 2;
-    const out = [];
     // THE SKIN, not the shell: a perimeter wall under a facade skin is read in
     // the skin's material (buildings.js CBZ.citySkin, per face), so the shell
     // that falls and every piece cut from it wear the brick / ashlar / stucco
     // that was on screen, not the shell's hidden base tint.
     const bld = (grp.userData && grp.userData.bld) || null;
     const skinnable = !!(bld && CBZ.citySkin && CBZ.cityIsShellMat);
-    try { grp.updateWorldMatrix(true, true); } catch (e) { return null; }
+    try { grp.updateWorldMatrix(true, true); } catch (e) { return; }
     grp.traverse(function (o) {
       if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh) return;
       const geo = o.geometry;
@@ -324,13 +320,11 @@
       _bb.copy(geo.boundingBox).applyMatrix4(W);
       _bb.getSize(_sz);
       const cx = (_bb.min.x + _bb.max.x) / 2 - ox, cz = (_bb.min.z + _bb.max.z) / 2 - oz;
-      const cy = (_bb.min.y + _bb.max.y) / 2 - oy;
       if (Math.abs(cx) > hw + 3 || Math.abs(cz) > hd + 3) return;      // yard dressing
       const slab = _sz.x >= hw * 1.2 && _sz.z >= hd * 1.2 && _sz.y < 1.2;
       const IN = 1.2;
       if (!slab && _bb.min.x - ox > -hw + IN && _bb.max.x - ox < hw - IN
           && _bb.min.z - oz > -hd + IN && _bb.max.z - oz < hd - IN) return;   // interior
-      const m = new THREE.Matrix4().makeTranslation(-ox, -oy, -oz).multiply(W);
       const glass = isGlass(mats[0]);
       let mat = o.material;
       if (skinnable && !slab && !glass && CBZ.cityIsShellMat(bld, mat)) {
@@ -338,36 +332,32 @@
         try { sk = CBZ.citySkin(bld, cx + ox, cz + oz); } catch (e) { sk = null; }
         if (sk) mat = sk;
       }
-      out.push({ geo: geo, mat: mat, m: m, cx: cx, cy: cy, cz: cz,
-        sx: _sz.x, sy: _sz.y, sz: _sz.z,
-        vol: Math.max(1e-4, _sz.x * _sz.y * _sz.z), slab: slab, glass: glass });
+      weigh(mat, Math.max(1e-4, _sz.x * _sz.y * _sz.z), slab, glass);
     });
     for (const gp of desc.panes || []) {
       if (!gp || gp.shattered || gp.mesh || !(gp.hw > 0) || !(gp.hh > 0)) continue;
       const mat = (gp.proxy && gp.proxy.material) || (gp.pool && gp.pool.material);
       if (!mat) continue;
-      const sx = gp.hw * 2, sy = gp.hh * 2, sz = Math.max(gp.hd || 0, 0.006) * 2;
-      const m = new THREE.Matrix4().makeScale(sx, sy, sz).setPosition(gp.x - ox, gp.y - oy, gp.z - oz);
-      out.push({ geo: paneGeo(), mat: mat, m: m, cx: gp.x - ox, cy: gp.y - oy, cz: gp.z - oz,
-        vol: sx * sy * sz, slab: false, glass: true });
+      weigh(mat, gp.hw * gp.hh * Math.max(gp.hd || 0, 0.006) * 8, false, true);
     }
-    return out.length >= 4 ? out : null;
   }
 
   /* WHICH MATERIALS IS IT MADE OF — the wall (the biggest opaque non-slab
      material by volume), the floor plates, and the glass. Shared with
      demolition.js's rubble mound so the mound on the lot is the same stuff
      that was standing on it. Cached on the record. */
-  function pickMats(items) {
+  function pickMats(desc) {
     const vol = new Map();
-    let glass = null, glassV = 0, slabM = null, slabV = 0;
-    for (const it of items) {
-      const m = Array.isArray(it.mat) ? it.mat[0] : it.mat;
-      if (!m) continue;
-      if (it.glass) { if (it.vol > glassV) { glassV = it.vol; glass = m; } continue; }
-      if (it.slab) { if (it.vol > slabV) { slabV = it.vol; slabM = m; } continue; }
-      vol.set(m, (vol.get(m) || 0) + it.vol);
-    }
+    let glass = null, glassV = 0, slabM = null, slabV = 0, n = 0;
+    gatherSolids(desc, function (mat, v, isSlab, isGlazed) {
+      n++;
+      const m = Array.isArray(mat) ? mat[0] : mat;
+      if (!m) return;
+      if (isGlazed) { if (v > glassV) { glassV = v; glass = m; } return; }
+      if (isSlab) { if (v > slabV) { slabV = v; slabM = m; } return; }
+      vol.set(m, (vol.get(m) || 0) + v);
+    });
+    if (n < 4) return null;
     let wall = null, best = 0;
     vol.forEach(function (v, m) { if (v > best) { best = v; wall = m; } });
     return { wall: wall || slabM, slab: slabM || wall, glass: glass };
@@ -375,9 +365,8 @@
   C.materialsOf = function (b) {
     if (!b) return null;
     if (b._debrisMats) return b._debrisMats;
-    const items = gatherSolids({ group: b.group, solids: b.losMeshes, panes: b.windows,
+    const r = pickMats({ group: b.group, solids: b.losMeshes, panes: b.windows,
       ox: b.ox, oz: b.oz, gy: 0, w: b.w, d: b.d });
-    const r = items ? pickMats(items) : null;
     if (r && r.wall) b._debrisMats = r;
     return r;
   };

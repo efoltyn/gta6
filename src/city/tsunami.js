@@ -83,7 +83,7 @@
   function blocksNear(cx, cz, half) {
     const A = CBZ.city && CBZ.city.arena, out = [];
     for (const lot of (A && A.lots) || []) {
-      const b = lot && lot.building;
+      const b = lot && (CBZ.structure && CBZ.structure.boxOf ? CBZ.structure.boxOf(lot) : lot.building);
       if (!b || !(b.w > 0) || !(b.d > 0) || Math.abs(b.ox - cx) > half + 30 || Math.abs(b.oz - cz) > half + 30) continue;
       out.push({ x: b.ox, z: b.oz, w: b.w, d: b.d, yaw: b.yaw || 0, h: b.h, fallen: !!lot.demolished, ref: lot });
     }
@@ -546,7 +546,7 @@
     if (ev.structCd > 0 || !CBZ.structure || !CBZ.structure.hit) return;
     ev.structCd = 0.9;
     for (const B of ev.F.blocks) {
-      const lot = B.ref, b = lot && lot.building;
+      const lot = B.ref, b = lot && (CBZ.structure.boxOf ? CBZ.structure.boxOf(lot) : lot.building);
       if (!b || B.fallen || lot.demolished || lot._tsuSwept) continue;
       const st = b.storeys != null ? b.storeys : Math.max(1, Math.round((b.h || 6) / 3.2));
       if (st > 2 || !(B.hNow > 2) || !(B.hv2Now > 14)) continue;
