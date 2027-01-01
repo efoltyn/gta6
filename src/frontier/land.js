@@ -133,7 +133,11 @@ ${L.LAY}}`+(F.farRoadsGLSL||"");                                                
 
      AND ONLY THE RANGE STANDS OUT OF IT. The rule was by height alone: the two mesas behind Mesa Verde (sixty metres, in the middle of
      the desert) kept their caps when the ground round them, and their own feet, had gone white: two dark blocks hung in the fog. What
-     stands outside the belt has the haze of the ground at the same distance, however high it is. */
+     stands outside the belt has the haze of the ground at the same distance, however high it is.
+
+     NOR DOES WHAT STANDS ON IT OUTLAST IT (`lim`). The far forms of the country's towers (far_forms.js things) thinned by kilometres and had
+     no end: where the ground and the houses round them had gone into the haze (LIM) the smelter's chimney and the grain elevator were still
+     half clear, standing on nothing. Off the belt they go with the ground. */
   const FOGC=()=>(THREE.ShaderChunk.fog_fragment||"").indexOf("vec3 cbzFogCol")>=0?"cbzFogCol":"fogColor";
   const AIR=4300,CLEAR=.92,BELT=1150,axis=(x,z)=>Math.max(Math.abs(z+2380+310*Math.sin(x/770)+180*Math.cos(x/350)),Math.abs(x+195)-1825),LIM={value:1400},SEEN={value:680},LOW_AIR={value:{x:1600,y:1}};let clock=false;F.lowAir=LOW_AIR;
   const axisGL=v=>`max(abs(${v}.z+2380.0+310.0*sin(${v}.x/770.0)+180.0*cos(${v}.x/350.0)),abs(${v}.x+195.0)-1825.0)`;                  // (axis, for the card)
@@ -146,20 +150,20 @@ ${L.LAY}}`+(F.farRoadsGLSL||"");                                                
      AND SO HAS THE GREEN LAND (LOW_AIR). A phone's haze closed over the meadow at 480 m and the mountain's foot stood in it: a white bank ran
      along under every summit, with the lowest firs as white cut-outs on it. The low ground and all that grows on it thin by kilometres
      now too. When the weather draws the fog in, it is the fog's again, and under water it is the water's. */
-  F.highAir=(m,own,key,seen,land)=>{
+  F.highAir=(m,own,key,seen,land,lim)=>{
     if(!clock){clock=true;C.aerialHaze?.(new THREE.MeshBasicMaterial());C.onAlways?.(94.05,range);}          // (the first starts the tick that keeps the air's colour by the hour)
-    m.userData.air=(y,d,x,z)=>{const off=sm(BELT-300,BELT,axis(x,z)),h=sm(8,90,off>0?mix(y,Math.min(y,8),off):y);return{clear:h*CLEAR,air:1-Math.exp(-d/AIR),gone:land?sm(LIM.value-450,LIM.value-50,d)*(1-sm(45,62,y)*(1-off))*off:0,out:seen?sm(.82,.98,d/SEEN.value):0};};m.userData._cbzHaze=true;
+    m.userData.air=(y,d,x,z)=>{const off=sm(BELT-300,BELT,axis(x,z)),h=sm(8,90,off>0?mix(y,Math.min(y,8),off):y);return{clear:h*CLEAR,air:1-Math.exp(-d/AIR),gone:land?sm(LIM.value-450,LIM.value-50,d)*(1-sm(45,62,y)*(1-off))*off:lim?sm(LIM.value-450,LIM.value-50,d)*off:0,out:seen?sm(.82,.98,d/SEEN.value):0};};m.userData._cbzHaze=true;
     m.onBeforeCompile=sh=>{
       const U=C.aerialHazeUniforms||{};sh.uniforms.uCbzHazeCol=U.uCbzHazeCol||{value:new THREE.Color(.22,.26,.33)};sh.uniforms.uCbzHazeSun=U.uCbzHazeSun||{value:new THREE.Vector3(0,.96,-.28)};
       if(sh.vertexShader.indexOf("#include <fog_vertex>")>=0&&sh.fragmentShader.indexOf("#include <tonemapping_fragment>")>=0&&sh.fragmentShader.indexOf("#include <fog_fragment>")>=0){
-        sh.uniforms.uShift=C.worldShift||{value:new THREE.Vector3()};sh.vertexShader="varying vec2 vHighAir;\nuniform vec3 uShift;\n"+sh.vertexShader.replace("#include <fog_vertex>",`#include <fog_vertex>
+        sh.uniforms.uShift=C.worldShift||{value:new THREE.Vector3()};sh.vertexShader=(lim?"varying float vOffBelt;\n":"")+"varying vec2 vHighAir;\nuniform vec3 uShift;\n"+sh.vertexShader.replace("#include <fog_vertex>",`#include <fog_vertex>
 { float eyeY=-dot(viewMatrix[1].xyz,viewMatrix[3].xyz); vec3 aw=cameraPosition-uShift+mvPosition.xyz*mat3(viewMatrix);
-  float ah=eyeY<-0.4?-999.0:dot(mvPosition.xyz,viewMatrix[1].xyz)+eyeY; vHighAir=vec2(mix(ah,min(ah,8.0),smoothstep(${BELT-300}.0,${BELT}.0,${axisGL("aw")})),length(mvPosition.xyz)); }`);
-        if(land)sh.uniforms.uLim=LIM;sh.uniforms.uSeen=SEEN;sh.uniforms.uLowAir=LOW_AIR;const dith=seen&&C.SIGHT_DITHER_GLSL;
+  float ah=eyeY<-0.4?-999.0:dot(mvPosition.xyz,viewMatrix[1].xyz)+eyeY; vHighAir=vec2(mix(ah,min(ah,8.0),smoothstep(${BELT-300}.0,${BELT}.0,${axisGL("aw")})),length(mvPosition.xyz));${lim?` vOffBelt=smoothstep(${BELT-300}.0,${BELT}.0,${axisGL("aw")});`:""} }`);
+        if(land||lim)sh.uniforms.uLim=LIM;sh.uniforms.uSeen=SEEN;sh.uniforms.uLowAir=LOW_AIR;const dith=seen&&C.SIGHT_DITHER_GLSL;
         /* the smoke one stands in (systems/smokeair.js) comes last: mixing the unfogged colour back in took it off again, and in the dust of a
            fallen house the road and the sky were gone while every tree and the whole lawn stood there in the sun */
         const smk=!!C.smokeAirGLSL;
-        sh.fragmentShader=(smk?"#define CBZ_SMK_LAST 1\n":"")+"varying vec2 vHighAir;\nuniform vec3 uCbzHazeCol;\nuniform vec2 uLowAir;\n"+(land?"uniform float uLim;\n":"")+(dith?"uniform float uSeen;\n"+dith+"\n":"")+sh.fragmentShader.replace("#include <clipping_planes_fragment>",dith?"#include <clipping_planes_fragment>\nif(cbzDither(gl_FragCoord.xy)<smoothstep(0.82,0.98,vHighAir.y/uSeen))discard;":"#include <clipping_planes_fragment>").replace("#include <tonemapping_fragment>",`float highAir=smoothstep(8.0,90.0,vHighAir.x);
+        sh.fragmentShader=(smk?"#define CBZ_SMK_LAST 1\n":"")+"varying vec2 vHighAir;\nuniform vec3 uCbzHazeCol;\nuniform vec2 uLowAir;\n"+(land||lim?"uniform float uLim;\n":"")+(lim?"varying float vOffBelt;\n":"")+(dith?"uniform float uSeen;\n"+dith+"\n":"")+sh.fragmentShader.replace("#include <clipping_planes_fragment>",dith?"#include <clipping_planes_fragment>\nif(cbzDither(gl_FragCoord.xy)<smoothstep(0.82,0.98,vHighAir.y/uSeen))discard;":"#include <clipping_planes_fragment>").replace("#include <tonemapping_fragment>",`float highAir=smoothstep(8.0,90.0,vHighAir.x);
 gl_FragColor.rgb=mix(gl_FragColor.rgb,uCbzHazeCol,1.0-exp(-vHighAir.y/${AIR}.0));
 #include <tonemapping_fragment>`).replace("#include <fog_fragment>",`vec3 highOwn=gl_FragColor.rgb;
 #include <fog_fragment>
@@ -171,6 +175,9 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,highOwn,highAir*${CLEAR});`+(land?`
 ${C.sandLook?`if(cbzDry>0.002){ vec4 dryAir=cbzAirMix(vHighAir.y,cbzDry); gl_FragColor.rgb=mix(mix(highOwn,${FOGC()},dryAir.y),gl_FragColor.rgb,dryAir.x); }`:""}
 float offBelt=smoothstep(${BELT-300}.0,${BELT}.0,${axisGL("vLandW")});
 gl_FragColor.rgb=mix(gl_FragColor.rgb,${FOGC()},smoothstep(uLim-450.0,uLim-50.0,vHighAir.y)*mix(1.0-smoothstep(45.0,62.0,vLandW.y),1.0,offBelt)*offBelt);
+#endif`:lim?`
+#ifdef USE_FOG
+gl_FragColor.rgb=mix(gl_FragColor.rgb,${FOGC()},smoothstep(uLim-450.0,uLim-50.0,vHighAir.y)*vOffBelt);
 #endif`:"")+(smk?"\n#if defined( USE_FOG ) || defined( CBZ_SMK )\ncbzSmokeIn( gl_FragColor, cbzFogV, 0.0 );\n#endif":""));
       }
       own&&own(sh);

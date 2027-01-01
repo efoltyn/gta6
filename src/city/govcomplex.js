@@ -3883,7 +3883,7 @@
     for (const s of [-1, 1]) {
       const lm = new THREE.Mesh(bg(0.34, 0.12, 0.06), lampMat);
       lm.position.set(ax, 2.35, az + s * 0.33);
-      lm.castShadow = false; lm.userData.dynamic = true;
+      lm.castShadow = false; lm.userData.dynamic = lm.userData.part = true;      // (core/slice.js)
       root.add(lm);
     }
     // rope stanchions either side of the arch, back to the rail and the wall
@@ -4002,7 +4002,7 @@
     ck.flush(root, "gov-checkpoint");
     const arm = new THREE.Group();
     arm.position.set(divX, armY, armZ);
-    arm.userData.dynamic = true;
+    arm.userData.dynamic = arm.userData.part = true;
     const white = cm(0xeeeeea), red = cm(M.red);
     const shaft = new THREE.Mesh(bg(armL, 0.12, 0.12), white);
     shaft.position.set(-armL / 2 - 0.2, 0, 0); shaft.userData.dynamic = true; arm.add(shaft);

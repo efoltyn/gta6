@@ -76,7 +76,7 @@
         if (steps[2][0] < hs - 0.1) { const cw = hs - steps[2][0], L = X - steps[2][0], Q = cw; const f = [[-L, B + steps[2][0]], [L, g - steps[2][0]]]; S.balustrade([[f[0][0] + 0.2, f[1][1] - 0.2], [f[1][0] - 0.2, f[1][1] - 0.2], [f[1][0] - 0.2, f[0][1] + 0.2], [f[0][0] + 0.2, f[0][1] + 0.2]], ry, 0.85, white, { closed: true, bay: 2 }); H.cupola(0, (B + g) / 2, ry + 0.05, Math.min(2.8, Q * 1.4), { col: white, roofCol: roof, n: 4, square: true, h: 1.7, spire: 1.0, roofLay: lr, sink: 0.2, nx: 3, ny: 3 }); }
         const y1 = plate + (0.55 + 1.5) * pit * 0.72; for (const x of W > 12 ? [-W * 0.3, 0, W * 0.3] : W > 8 ? [-W * 0.24, W * 0.24] : [0]) { H.dormer(x, y1, g - 1.5, { w: 1.35, h: 1.45, back: 2.6, trim: white, lay: "clap", col: body, roof: [lr, roof], pitch: 0.6, arch: isle ? 0 : 0.24, nx: 2, ny: 3 }); if (grand && back) { S.at2(-1, function () { H.dormer(x, y1, -B - 1.5, { w: 1.35, h: 1.45, back: 2.6, trim: white, lay: "clap", col: body, roof: [lr, roof], pitch: 0.6, nx: 2, ny: 3 }); }); } }
         for (const s of grand ? [-1, 1] : [1]) S.chimney(s * W * 0.3, -D * 0.5, plate + 1, ry + (grand ? 1.7 : 1.1), 1.05, 0.7, "brick", 0x9a5f4a, { cap: 0xcdbfa6, pots: 2 });
-        if (!S.low) for (const x of [-W * 0.3, W * 0.3]) H.lamp(x, 2.6, g * 0.5, 0.08);
+        if (!S.low) for (const x of [-W * 0.3, W * 0.3]) H.lamp(x, 2.6, g * 0.5, 0.08, FH - 0.1);
       });
       H.doorcase({ kind: grand ? "aedicule" : "plain", col: white, side: true, transom: 0.34, w: 0.16, pw: 0.26, ent: 0.2, lamps: true, ped: grand ? "flat" : null });
     },

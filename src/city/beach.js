@@ -1394,7 +1394,7 @@
       for (const sz of [-1, 1]) part(dockGrp, 0, 1.95, sz * 2.56, DW, 0.90, 0.12, 0xd9d2bd);
 
       const gwGrp = new THREE.Group();
-      gwGrp.userData.dynamic = true;
+      gwGrp.userData.dynamic = gwGrp.userData.part = true;
       root.add(gwGrp);
       part(gwGrp, 0, -0.05, 0, GW_L, 0.10, GW_W, WOOD_B);
       for (const sz of [-1, 1]) {

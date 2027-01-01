@@ -1364,7 +1364,7 @@
     const x0 = X ? Math.min(x, ex) : x - w / 2, x1 = X ? Math.max(x, ex) : x + w / 2, z0 = X ? z - w / 2 : Math.min(z, ez), z1 = X ? z + w / 2 : Math.max(z, ez);
     G.box("planks", col, x0, x1, y - 0.12, y, z0, z1, X ? { skip: "", turn: 1 } : { skip: "" }); this.plat(x0, x1, z0, z1, y);
     if (this.far) return;
-    for (let i = 0; i <= L / 3.2; i++) for (const s of [-1, 1]) { const u = i * 3.2, px = X ? x + n[0] * u : x + s * w / 2, pz = X ? z + s * w / 2 : z + n[1] * u, t = y + (i % 2 ? 0.75 : 0.1); G.lathe("paint", 0x5b4a36, px, pz, [[0.16, -3.4], [0.14, t], [0.02, t + 0.03]], 8); if (i % 3 === 1 && s > 0) this.lamp(px, y + 0.95, pz, 0.18, 0.22, { cap: 0x23272a }); }
+    for (let i = 0; i <= L / 3.2; i++) for (const s of [-1, 1]) { const u = i * 3.2, px = X ? x + n[0] * u : x + s * w / 2, pz = X ? z + s * w / 2 : z + n[1] * u, lit = i % 3 === 1 && s > 0, t = y + (i % 2 || lit ? 0.75 : 0.1); G.lathe("paint", 0x5b4a36, px, pz, [[0.16, -3.4], [0.14, t], [0.02, t + 0.03]], 8); if (lit) this.lamp(px, y + 0.95, pz, 0.18, 0.22, { cap: 0x23272a }); }
   };
 
   /* ==================== WHAT ONE SITS ON OUT OF DOORS ==================== */

@@ -78,7 +78,7 @@
       const m=new THREE.Mesh(T.arm.geo,T.arm.mat),w=K.w(GX,s*11.9);m.position.set(w[0],1.12,w[1]);m.rotation.order="YXZ";m.rotation.y=ry+s*Math.PI/2;m.castShadow=true;m.name="border arm";m.userData.dynamic=true;m.userData.drawDist=700;A.root.add(m);
       P.arms.push({g:m,s,y0:m.rotation.y,col:K.solid(GX-.15,GX+.15,s<0?-11.9:0,s<0?0:11.9,.7,1.4),a:0,want:0,broke:0});
     }
-    C.markCollidersDirty?.();POSTS.push(P);return P;
+    C.standsTogether?.(A.root,"border crossing",[grp,...P.arms.map(a=>a.g)]);C.markCollidersDirty?.();POSTS.push(P);return P;
   }
   F.borderStands=C.steps(function*(A){for(const q of F.lands?F.lands.cross:[]){post(A,q.x,q.z,q.dx,q.dz,q.a,q.b);yield;}});
 

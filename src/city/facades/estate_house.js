@@ -136,7 +136,8 @@
       if (T.cheeks) for (const t of T.cheeks) H.solid(t[0], t[1], y0, t[4], t[2], t[3]);
       return T;
     };
-    H.lamp = function (a, b, c, r) { if (ctx.lamp && !EK.lite) { const p = S.world(a, b, c); ctx.lamp(p[0], p[1], p[2], r || 0.055, LAMP); } };
+    // (on a rod from the ceiling, `to`: the globe hung in the air of the porch)
+    H.lamp = function (a, b, c, r, to) { if (ctx.lamp && !EK.lite) { const p = S.world(a, b, c); ctx.lamp(p[0], p[1], p[2], r || 0.055, LAMP); S.rod([a, b, c], [a, to || b + 0.8, c], 0.014, 5, "plain", 0x2b2c2e); } };
 
     // ---- ROOFS of the main house (rect: other than its own walls), standing on the plate y
     const RECT = [-W / 2 - SK, W / 2 + SK, -D - SK, SK];
