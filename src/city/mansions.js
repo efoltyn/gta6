@@ -1570,7 +1570,9 @@
   }
   // a window from afar: by day the grey of a room behind glass, as the house itself shows it; by night lit (k)
   const paneTone = (m, k) => m.color.setRGB(0.1 + k, 0.1 + 0.68 * k, 0.106 + 0.34 * k).multiplyScalar(LOUD);
-  const FAR_WALL = () => { const m = new T.MeshLambertMaterial({ vertexColors: true, name: "mansion-far" }); m.color.setScalar(LOUD); return m; }, FAR_LIT = () => { const m = new T.MeshBasicMaterial({ vertexColors: true, name: "mansion-far-panes" }); paneTone(m, 0); return m; };
+  // (it stands among the town's far houses and in their air, city/metro_fabric.js: in the street's haze it was a solid white cut-out before them from the sea)
+  const farAir = (m) => { if (C.terrainFogScale) C.terrainFogScale(m, 0.10); const F = C.FRONTIER && C.frontier; if (F && F.valleyHaze) F.valleyHaze(m); return m; };
+  const FAR_WALL = () => { const m = new T.MeshLambertMaterial({ vertexColors: true, name: "mansion-far" }); m.color.setScalar(LOUD); return farAir(m); }, FAR_LIT = () => { const m = new T.MeshBasicMaterial({ vertexColors: true, name: "mansion-far-panes" }); paneTone(m, 0); return farAir(m); };
   const PANES = []; let litK = -1;
   function* farStand(rec) {
     const o = yield* farSteps(rec), S = C.farStand.open("mansion:" + rec.id), root = rec.A.root, E = rec.farE;
