@@ -21,15 +21,16 @@
 import { createHash } from "node:crypto";
 import { parseAst } from "rollup/parseAst";
 
-/* Seconds between sweeps: a function goes after one to two turns without a call. Shorter while the world is built:
-   machine code does not move, so what the game compiles as it starts to play lies wherever there was room. With the
-   builders of the first half still there it lay behind them, in the part of Safari's code pool that is far from the
-   rest, where each jump needs a record of its own (WebKit, ExecutableAllocator.cpp: 112 MB a region). */
-const TURN = 30, BUILDING = 4;
+/* Seconds between sweeps: a function goes after one to two turns without a call. TURN in play; BUILDING while the load
+   screen is up and for AFTER seconds more. Machine code does not move, so what the game compiles as it starts to play
+   lies wherever there was room: with the builders still there that was behind them, in the part of Safari's code pool
+   that is far from the rest, where each jump needs a record of its own (WebKit, ExecutableAllocator.cpp: 112 MB a
+   region). */
+const TURN = 30, BUILDING = 3, AFTER = 15;
 const MIN = 400;                                // letters; a helper shorter than this is copied to the ones put away that call it
 const FN = /^(?:FunctionDeclaration|FunctionExpression|ArrowFunctionExpression)$/;
 const EVAL = "__cbzEval";                       // (the minifier must not see an eval: it would leave every name of the file long)
-export const PAGE = `<script>(function(w){var L=w.__cbzIdle=[],n=0,was=false;setInterval(function(){var l=w.CBZ&&w.CBZ.loadScreen,up=!!(l&&l.up&&l.up());n++;if(was===up&&n<(up?${BUILDING}:${TURN}))return;n=0;was=up;for(var i=0;i<L.length;i++)L[i]()},1e3)})(window)</script>`;
+export const PAGE = `<script>(function(w){var L=w.__cbzIdle=[],at=0,end=0;setInterval(function(){var t=performance.now(),l=w.CBZ&&w.CBZ.loadScreen;if(!end||l&&l.up&&l.up())end=t+${AFTER}e3;if(t-at<(t<end?${BUILDING}e3:${TURN}e3))return;at=t;for(var i=0;i<L.length;i++)L[i]()},500)})(window)</script>`;
 
 const kids = (n, f) => { for (const k in n) { const v = n[k]; if (Array.isArray(v)) { for (const x of v) if (x && typeof x.type === "string") f(x, k); } else if (v && typeof v.type === "string") f(v, k); } };
 const ids = (p, out = []) => {                   // the names a pattern makes
@@ -47,23 +48,23 @@ const ids = (p, out = []) => {                   // the names a pattern makes
 const STAND = 420, WEIGHS = { CallExpression: 140, NewExpression: 177, MemberExpression: 115, BinaryExpression: 150, AssignmentExpression: 60, UpdateExpression: 60, LogicalExpression: 69, ConditionalExpression: 69, IfStatement: 69, ObjectExpression: 300, ArrayExpression: 69, UnaryExpression: 36, TemplateLiteral: 200, ForStatement: 60, ForOfStatement: 600, ForInStatement: 400 };
 const weight = (n, all) => { let w = 0; const go = (q) => { if (FN.test(q.type)) { w += 110; if (!all) return; } w += WEIGHS[q.type] || 0; kids(q, go); }; kids(n, go); return w; };
 
-// every place that reads, calls or sets a name, and what the name is there: [{id, call, write, fn, b: {at, fn, kind, decl, sets}}]
-// (fn: the scope of the function it stands in)
+// every place that reads, calls or sets a name, and what the name is there: [{id, call, write, fn, b: {at, fn, kind, decl, sets, ready}}]
+// (fn: the scope of the function it stands in; ready: from where in the text it has its value)
 function places(ast) {
   const scope = (up, fn, node) => ({ up, fn, node, names: new Map() });
   const page = scope(null, true, { type: "Program", body: ast.body }), uses = [];
 
-  const put = (s, name, kind, decl) => {
+  const put = (s, name, kind, decl, ready = -1) => {
     const b = s.names.get(name);
     if (b) { b.kind = "many"; return b; }
-    const n = { at: s, name, kind, sets: 0, decl }; s.names.set(name, n); return n;
+    const n = { at: s, name, kind, sets: 0, decl, ready }; s.names.set(name, n); return n;
   };
   // what a block or a body declares, known before anything in it is read
   const lexical = (list, s, body) => {
     for (const n of list) {
       if (n.type === "FunctionDeclaration") put(s, n.id.name, body ? "once" : "block", n);
-      else if (n.type === "ClassDeclaration") put(s, n.id.name, "block");
-      else if (n.type === "VariableDeclaration" && n.kind !== "var") for (const d of n.declarations) for (const id of ids(d.id)) put(s, id.name, body ? "once" : "block", n);
+      else if (n.type === "ClassDeclaration") put(s, n.id.name, "block", undefined, n.end);
+      else if (n.type === "VariableDeclaration" && n.kind !== "var") for (const d of n.declarations) for (const id of ids(d.id)) put(s, id.name, body ? "once" : "block", n, d.end);
     }
   };
   const hoisted = (n, s, top) => {            // every var below, not into other functions; functions in blocks of sloppy code reach out too
@@ -174,20 +175,37 @@ export function standing(code) {
 }
 
 /* Functions whose text somebody reads. three.js knows a changed shader by the text of its onBeforeCompile: two of
-   those must never read the same, nor one of them read new. Everything inside them stays too. */
-const TEXT = /^(?:onBeforeCompile|customProgramCacheKey)$/;
+   those must never read the same, nor one of them read new; and city/carinstances.js looks in it for a word. Everything
+   inside them stays too. A hook comes there by many ways (a choice of three, a maker of hooks, a variable, a helper in
+   another file), so whatever speaks of a shader's text is one, however it gets there. */
+const TEXT = /^(?:onBeforeCompile|customProgramCacheKey)$/, SHADER = /^(?:vertexShader|fragmentShader)$/;
 function toldOf(ast) {
-  const names = new Set(), told = new Set(), all = [];
-  const say = (n) => { if (!n) return; if (FN.test(n.type)) told.add(n); else if (n.type === "Identifier") names.add(n.name); else if (n.type === "MemberExpression" && !n.computed) names.add(n.property.name); };
-  const walk = (n, up, slot) => {
-    if (FN.test(n.type)) all.push([n, n.id?.name || (up.type === "VariableDeclarator" ? up.id.name : up.type === "AssignmentExpression" ? up.left.property?.name || up.left.name : up.type === "Property" && slot === "value" ? up.key.name || up.key.value : "")]);
+  const names = new Set(), told = new Set(), all = [], vars = [];
+  const say = (n) => {
+    if (!n) return;
+    if (FN.test(n.type)) told.add(n);
+    else if (n.type === "Identifier") names.add(n.name);
+    else if (n.type === "MemberExpression") { if (!n.computed) names.add(n.property.name); }
+    else if (n.type === "ConditionalExpression") { say(n.consequent); say(n.alternate); }
+    else if (n.type === "LogicalExpression") { say(n.left); say(n.right); }
+    else if (n.type === "AssignmentExpression") say(n.right);
+    else if (n.type === "SequenceExpression") say(n.expressions.at(-1));
+    else if (n.type === "CallExpression") say(n.callee);      // (a maker of hooks: what it makes stands in it)
+  };
+  const walk = (n, up, slot, over) => {
+    if (FN.test(n.type)) { over = over.concat(n); all.push([n, n.id?.name || (up.type === "VariableDeclarator" ? up.id.name : up.type === "AssignmentExpression" ? up.left.property?.name || up.left.name : up.type === "Property" && slot === "value" ? up.key.name || up.key.value : "")]); }
     if (n.type === "AssignmentExpression" && TEXT.test(n.left.property?.name)) say(n.right);
     else if (n.type === "Property" && TEXT.test(n.key.name)) say(n.value);
     else if (n.type === "MemberExpression" && n.property.name === "toString") say(n.object);
+    else if (n.type === "MemberExpression" && SHADER.test(n.property.name) && over.length) told.add(over.at(-1));
     else if (n.type === "CallExpression" && n.callee.name === "String") say(n.arguments[0]);
-    kids(n, (q, k) => walk(q, n, k));
+    else if (n.type === "CallExpression" && n.arguments.some((q) => q.type === "Literal" && TEXT.test(q.value))) n.arguments.forEach(say);
+    if (n.type === "VariableDeclarator" && n.id.type === "Identifier" && n.init) vars.push([n.id.name, n.init]);
+    else if (n.type === "AssignmentExpression" && n.left.type === "Identifier") vars.push([n.left.name, n.right]);
+    kids(n, (q, k) => walk(q, n, k, over));
   };
-  walk(ast, ast, "");
+  walk(ast, ast, "", []);
+  for (let was = -1; was !== names.size;) { was = names.size; for (const [name, v] of vars) if (names.has(name)) say(v); }
   for (const [n, name] of all) if (names.has(name)) told.add(n);
   return told;
 }
@@ -298,11 +316,11 @@ function parts(code, out, all, made, told, least = 2 * STAND) {
       if (q === n && !b.at.fn && fun) return null;                                // a function that calls itself by its own name
       if (q.start >= n.start && q.end <= n.end) continue;                         // its own
       if (q === mod || q.type === "Program") continue;                            // the module's, the page's
-      if (seq && b.decl?.type === "VariableDeclaration" && b.decl.start >= n.start && first.get(b) >= n.start) continue;
+      if (seq && b.decl?.type === "VariableDeclaration" && b.decl.start >= n.start && b.decl.end <= n.end && first.get(b) >= n.start) continue;
       if (b.name === "arguments" || b.kind === "many" && b.sets > 1) return null;
-      if (!fun && b.decl && b.decl.type !== "FunctionDeclaration" && b.decl.start >= n.start) return null;
+      if (!fun && b.ready > n.start) return null;
       const inner = u.fn.node.start >= n.start && u.fn.node.end <= n.end;         // read by a function the branch makes
-      if (fun && b.decl?.type === "VariableDeclaration" && b !== named.get(n) && b.decl.end > climb(fnOf(home.up), when, b.fn)) return null;
+      if (fun && b !== named.get(n) && b.ready > climb(fnOf(home.up), when, b.fn)) return null;
       const once = b.sets <= 1;
       if (u.write) { if (inner || b.fn !== u.fn || inside.has(b)) return null; writes.add(b.name); }
       else if (!once && (inner || b.fn !== u.fn || inside.get(b)?.set)) return null;
