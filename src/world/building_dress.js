@@ -74,7 +74,7 @@
     "#include <project_vertex>",
     "  {",
     "    vec3 rdW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;",
-    "    rdWU = vec3( rdW.xz, step( 0.5, normalize( mat3( modelMatrix ) * normal ).y ) );",
+    "    float rdN = normalize( mat3( modelMatrix ) * normal ).y; rdWU = vec3( rdW.xz, step( 0.5, rdN ) - step( 0.5, - rdN ) );",
     // the slab is a scaled unit box: local position x scale = metres from the slab's middle, and half the scale its half-extent
     "    vec2 rdS = vec2( length( modelMatrix[0].xyz ), length( modelMatrix[2].xyz ) ), rdC0 = modelMatrix[3].xz;",
     "    rdLH = vec4( position.xz * rdS, 0.5 * rdS );",
@@ -126,6 +126,11 @@
     "    vec2 rdE = rdLH.zw - abs( rdL );",
     "    rdC *= mix( 0.66, 1.0, smoothstep( 0.02, 0.85, min( rdE.x, rdE.y ) ) ) * mix( 0.82, 1.0, smoothstep( 0.4, 1.9, max( rdE.x, rdE.y ) ) );",
     "    diffuseColor.rgb = rdC;",
+    // from below it is the ceiling of whoever has not hung one: concrete as it left the sheets it was poured on, like the floors under it (core/wallskin.js)
+    "  } else if ( rdWU.z < -0.5 ) {",
+    "    vec2 q = rdWU.xy / vec2( 2.4, 1.2 ), w = fwidth( rdWU.xy ) * 1.3 + 1e-4; q.x += rsH( vec2( floor( q.y ), 8.0 ) );",
+    "    vec2 i = floor( q ), e = min( q - i, 1.0 - q + i ) * vec2( 2.4, 1.2 ), j = clamp( ( min( e + 0.5 * w, 0.0025 ) - max( e - 0.5 * w, -0.0025 ) ) / w, 0.0, 1.0 ); float f = max( w.x, w.y ), see = 1.0 - smoothstep( 0.3, 0.9, f );",
+    "    diffuseColor.rgb *= ( 1.0 + see * ( rsH( i ) - 0.5 ) * 0.24 ) * ( 1.0 - 0.38 * max( j.x, j.y ) ) * ( 1.0 + ( rsN( rdWU.xy * 0.55 ) - 0.5 ) * 0.22 * see + ( rsN( rdWU.xy * 9.0 ) - 0.5 ) * 0.14 * ( 1.0 - smoothstep( 0.03, 0.12, f ) ) );",
     "  }",
   ].join("\n");
   let _deck = null, _sheet = null;
@@ -142,7 +147,7 @@
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n  roughnessFactor *= 1.0 - 0.22 * rsTar * ( 1.0 - rdTK.w );")
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n  if ( rdWU.z > 0.5 ) normal = normalize( normal - ( viewMatrix * vec4( rdLean.x, 0.0, rdLean.y, 0.0 ) ).xyz );");
     };
-    m.customProgramCacheKey = function () { return sheet ? "cbzRoofDeck3s" : "cbzRoofDeck3"; };
+    m.customProgramCacheKey = function () { return sheet ? "cbzRoofDeck4s" : "cbzRoofDeck4"; };
     if (CBZ.gfxRegisterPbr) { try { CBZ.gfxRegisterPbr(m); } catch (e) { /* env optional */ } }
     return m;
   };

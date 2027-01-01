@@ -2238,7 +2238,7 @@
   CBZ.STAIR_CORE = { t: 0.09, doorHalf: CORE_DOORHALF, doorH: CORE_DOORH };
   const CORE_BULK_H = 2.7;     // stair bulkhead: clear height over the roof
   const ROOF_DOORHALF = 0.5;   // the roof door: one 1.0 m leaf
-  const COREC = { tread: 0x8b929b, riser: 0x5d646d, soffit: 0x7a818a, land: 0xb9bec6, rail: RAILC, lamp: 0xeef2ff };
+  const COREC = { tread: 0x8b929b, riser: 0x5d646d, soffit: 0x7a818a, land: 0xb8b5ad, rail: RAILC, lamp: 0xeef2ff };
 
   function coreOf(b) {
     if (!b) return null;

@@ -785,7 +785,7 @@
     // the relief in that light: what leans to it is the lighter for it
     "\tif (dot(from, from) > 1e-8) { vec3 L = normalize(from); tone *= clamp(1.0 + 0.8 * dot(M - N, L) / max(dot(N, L), 0.35), 0.55, 1.5); }\n" +
     // A CLOTH stands up: seen along it, its ends catch the light; trodden, it lies this way and that
-    "\tif (uFitF.z > 0.0) tone *= 1.0 + uFitF.z * (0.55 * pow(1.0 - nv, 3.0) + 0.30 * slow.g + 0.35 * fine.r);\n" +
+    "\tif (uFitF.z > 0.0) tone *= 1.0 + uFitF.z * (0.55 * pow(1.0 - nv, 3.0) + 0.20 * slow.g + 0.35 * fine.r);\n" +
     "\tdiffuseColor.rgb *= tone;\n#ifdef FIT_LOOSE\n\tdiffuseColor.rgb *= 0.76;\n#endif\n}\n";
   /* A HOUSE WITH NO LIGHT ON (city/household.js, systems/nightsight.js): up to
      fourteen boxes (x0 z0 x1 z1, and floor and lid: a flat or a room is dark, the one

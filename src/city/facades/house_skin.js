@@ -183,7 +183,7 @@
       sh.fragmentShader = sh.fragmentShader.replace("void main() {", GLSL + "\nvoid main() {")
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n\t" + call);
     };
-    m.customProgramCacheKey = function () { return "house-skin-" + (CBZ.wallSkin ? "9w8" : "8"); };
+    m.customProgramCacheKey = function () { return "house-skin-" + (CBZ.wallSkin ? "9w9" : "8"); };
     return (MATERIAL = CBZ.softEdge ? (CBZ.softEdge(m), m) : m);
   }
 
