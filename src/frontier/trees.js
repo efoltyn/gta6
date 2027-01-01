@@ -78,22 +78,28 @@
     return indexed(core);
   }
   const LOW={sage:1};                       // (ground cover: no shadow, nothing to walk into)
+  // a dead cottonwood: what is left of a tree that was grown (world/vegetation.js grow), stem, limbs and a few forks, each tapering out of the last
   function dead(){
-    const T=[],r=seeded(5),limb=(a,b,w,c)=>{const d=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],L=Math.hypot(...d),u=Math.abs(d[1])/L>.9?[1,0,0]:[-d[2]/Math.hypot(d[0],d[2]),0,d[0]/Math.hypot(d[0],d[2])],v=[(d[1]*u[2]-d[2]*u[1])/L,(d[2]*u[0]-d[0]*u[2])/L,(d[0]*u[1]-d[1]*u[0])/L],at=(p,k,s)=>[0,1,2].map(q=>p[q]+(u[q]*Math.cos(k*2.0944)+v[q]*Math.sin(k*2.0944))*s);
-      for(let k=0;k<3;k++)T.push([...at(a,k,w),...c],[...at(b,k,w*.45),...c],[...at(a,k+1,w),...c],[...at(a,k+1,w),...c],[...at(b,k,w*.45),...c],[...at(b,k+1,w*.45),...c]);};
-    const c=[.150,.128,.105];let p=[0,0,0];for(let i=0;i<4;i++){const q=[p[0]+(r()-.5)*.08,p[1]+.2,p[2]+(r()-.5)*.08];limb(p,q,.034-.006*i,c);if(i)for(let k=0;k<2;k++){const a=r()*6.28,L=.20+r()*.16,e=[q[0]+Math.cos(a)*L,q[1]+.10+r()*.12,q[2]+Math.sin(a)*L];limb(q,e,.014,c);const f=a+(r()-.5)*1.6;limb(e,[e[0]+Math.cos(f)*.12,e[1]+.09,e[2]+Math.sin(f)*.12],.008,c);}p=q;}
-    return build(T);
+    const V=C.vegetationKit,S=V.grow({seed:0x6005,h:1,rBase:.044,rMid:.031,rTop:.007,flare:.03,rings:[-.02,.05,.46,1],sway:.05,kick:.30,limbs:4,lo:.36,hi:.78,wide:1.05,steep:.62,len:.56,share:.70,gnarl:.36,lift:.10}),L=[];let n=4;
+    for(const b of S.b)if(!b.level)L.push({S,b,sides:4,around:1,metres:1});else if(b.level===1)L.push({S,b,pick:[0,2,3],sides:3,around:1,metres:1});else if(n-->0)L.push({S,b,pick:[0,2],sides:3,around:1,metres:1});
+    const g=V.timber(L,y=>.128*(.80+.34*Math.min(1,Math.max(0,y))));g.deleteAttribute("uv");
+    const c=g.attributes.color;for(let i=0;i<c.count;i++)c.setXYZ(i,c.getX(i),c.getX(i)*.855,c.getX(i)*.70);      // (bark long gone: grey, paler where the sun has been at it)
+    return g;
   }
   // a coconut palm: a trunk with a lean to it, a crown of fronds that droop
   function palm(){
     const T=[],r=seeded(19),c=[.180,.142,.098];let p=[0,0,0],w=.030;
     for(let i=0;i<6;i++){const q=[p[0]+.014+i*.006,p[1]+.155,p[2]+.004*i],v=w*.90;for(let k=0;k<6;k++){const a=k/6*6.2832,b=(k+1)/6*6.2832,A=[p[0]+Math.cos(a)*w,p[1],p[2]+Math.sin(a)*w],B=[p[0]+Math.cos(b)*w,p[1],p[2]+Math.sin(b)*w],D=[q[0]+Math.cos(a)*v,q[1],q[2]+Math.sin(a)*v],E=[q[0]+Math.cos(b)*v,q[1],q[2]+Math.sin(b)*v],d=i%2?c:c.map(x=>x*.82);T.push([...A,...d],[...D,...d],[...B,...d],[...B,...d],[...D,...d],[...E,...d]);}p=q;w=v;}
-    const N=C.deviceClass==="phone"?9:12;
+    /* a frond is a rib that arches over, and a comb of blades off both its sides: each blade leaves the rib by a broad foot that meets
+       the next one's, points on toward the tip and hangs, the longest a third of the way out */
+    const N=C.deviceClass==="phone"?9:12,M=8;
     for(let f=0;f<N;f++){
-      const a=f/N*6.2832+r()*.3,L=.36+.09*r(),ca=Math.cos(a),sa=Math.sin(a);let q=[p[0],p[1],p[2]],h=.10+.12*r()-(f%3===0?.12:0);
-      for(let k=0;k<4;k++){const st=L/4,n=[q[0]+ca*st,q[1]+h*st*2.2,q[2]+sa*st],w0=.062*(1-Math.abs(k-1.2)/3.6),w1=k===3?0:.062*(1-Math.abs(k-.2)/3.6),g=k%2?1:.86,d=[.070*g,.150*g,.046*g],e=[.098*g,.185*g,.058*g];
-        for(const s of [-1,1]){const A=[...q],B=[q[0]-sa*w0*s,q[1]-.030,q[2]+ca*w0*s],D=[...n],E=[n[0]-sa*w1*s,n[1]-.030,n[2]+ca*w1*s];T.push([...A,...e],[...B,...d],[...D,...e],[...D,...e],[...B,...d],[...E,...d]);}
-        q=n;h-=.30;}
+      const a=f/N*6.2832+r()*.3,L=.41+.10*r(),ca=Math.cos(a),sa=Math.sin(a),low=f%3===0?.34:0,h=.26+.34*r()-low,hang=2.05+.45*r()-low*.5,st=L/M;let q=[p[0],p[1],p[2]];
+      for(let k=0;k<M;k++){
+        const u=(k+.5)/M,e=h-hang*Math.pow(u,1.25),n=[q[0]+ca*Math.cos(e)*st,q[1]+Math.sin(e)*st,q[2]+sa*Math.cos(e)*st],w=.128*Math.sin(Math.PI*Math.min(1,.17+u*.80))+.014,g=.74+.34*u,A=[...q,.074*g,.140*g,.046*g],D=[...n,.086*g,.160*g,.050*g];
+        for(const s of [-1,1])T.push(A,D,[n[0]-sa*w*.86*s+ca*w*.50*Math.cos(e),n[1]-w*(.42+.20*r()),n[2]+ca*w*.86*s+sa*w*.50*Math.cos(e),.118*g,.205*g,.062*g]);
+        q=n;
+      }
     }
     for(let i=0;i<4;i++){const a=i*1.57,x=p[0]+Math.cos(a)*.03,z=p[2]+Math.sin(a)*.03,y=p[1]-.03,s=.022,k=[.16,.105,.05];T.push([x,y+s,z,...k],[x+s,y-s,z,...k],[x-s*.5,y-s,z+s,...k],[x,y+s,z,...k],[x-s*.5,y-s,z+s,...k],[x-s*.5,y-s,z-s,...k]);}
     return build(T);
