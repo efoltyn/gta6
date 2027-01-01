@@ -161,9 +161,9 @@
     const trunkOf = function (rTop, rBase, roots, spread) {
       return CBZ.treeTrunkGeo({ rTop: rTop, rBase: rBase, h: 1, seg: 5, roots: roots, rootSeg: 3, spread: spread, site: "wildnature" });
     };
-    const trunkConGeo = trunkOf(0.16, 0.34, 3, 2.3), coniferCrownGeo = CBZ.treeCrownGeo({ tiers: 3, r: 0.62, h: 1.18, site: "wildnature" });
-    const trunkBroadGeo = trunkOf(0.22, 0.40, 4, 2.4), broadCrownGeo = CBZ.treeCrownGeo({ r: 0.51, h: 0.84, y0: 0.13, site: "wildnature", seed: 1 });
-    const trunkBirchGeo = trunkOf(0.17, 0.26, 3, 2.2), birchCrownGeo = CBZ.treeCrownGeo({ r: 0.44, h: 0.86, y0: 0.13, site: "wildnature", seed: 2, n: 3, cards: 5 });
+    const trunkConGeo = trunkOf(0.05, 0.34, 3, 2.3), coniferCrownGeo = CBZ.treeCrownGeo({ tiers: 3, r: 0.62, h: 1.18, site: "wildnature" });
+    const trunkBroadGeo = trunkOf(0.12, 0.40, 4, 2.4), broadCrownGeo = CBZ.treeCrownGeo({ r: 0.51, h: 0.84, y0: 0.13, site: "wildnature", seed: 1 });
+    const trunkBirchGeo = trunkOf(0.08, 0.26, 3, 2.2), birchCrownGeo = CBZ.treeCrownGeo({ r: 0.44, h: 0.86, y0: 0.13, site: "wildnature", seed: 2, n: 3, cards: 5 });
 
     // SNAG (4th species) — a bare, gnarled dead/burned trunk with a couple of
     // stub branches baked into ONE geo (still a single instanced draw call,
