@@ -169,7 +169,7 @@ const PATCHES = [
   // that hundreds of things get writes it here and builds the file again.
   ["build/three.core.js",
     "\t\tthis.pivot = null;\n",
-    "\t\t" + ["_cbzStaleWorld", "_cbzSt", "_cbzStN", "_rb", "_pinst", "_pinstSkip", "_cbzAsk", "_cbzScopeHidden", "_cbzFarcullHid", "_cbzFogHid", "_cbzMatrixOwnedFrame", "_cbzWalk",
+    "\t\tthis.mvM = this.nmM = this.upV = this.anL = this.uuS = undefined; // CBZ: what is made when it is asked for\n\t\t" + ["_cbzStaleWorld", "_cbzSt", "_cbzStN", "_rb", "_pinst", "_pinstSkip", "_cbzAsk", "_cbzScopeHidden", "_cbzFarcullHid", "_cbzFogHid", "_cbzMatrixOwnedFrame", "_cbzWalk",
       "_cbzHiddenBin", "_cbzPk", "_cbzMet", "_cbzMetV", "_cbzTicket", "_cbzLinked", "_losInner", "_losN", "_losB", "_losJ", "_columnHead", "_cbzPelvRig", "_wantCast", "_cellC", "_cellBox", "_cbzView", "_cbzFog", "_cbzSafe", "_cbzUpdO", "_cbzUpdF", "_cbzDispO", "_cbzFlipCW", "_cbzInList", "_cbzOut", "_cbzOutWas", "_cbzOutN", "_cbzTry", "_cbzPlain", "_cbzPlainOf", "_cbzMatrixAlways", "_cbzSubtreeFrozen", "_cbzOnStand", "_cbzInstancedAll", "_cbzPut"].map((k) => "this." + k + " = ").join("") + "undefined;\n", 1, "Object3D: one shape"],
   ["build/three.core.js",
     "\t\tthis._normalizationScale = array !== undefined ? getNormalizationScale( array ) : undefined;\n",
@@ -235,10 +235,10 @@ const PATCHES = [
   // (a copy read the lazy `up` and `animations` of what it copied and so made both, on both)
   ["build/three.core.js",
     "\t\tthis.up.copy( source.up );\n",
-    "\t\tif ( Object.prototype.hasOwnProperty.call( source, 'up' ) ) this.up.copy( source.up );\n", 1, "Object3D: a copy keeps up lazy"],
+    "\t\tif ( source.upV !== undefined ) this.up.copy( source.up );\n", 1, "Object3D: a copy keeps up lazy"],
   ["build/three.core.js",
     "\t\tthis.animations = source.animations.slice();\n",
-    "\t\tif ( Object.prototype.hasOwnProperty.call( source, 'animations' ) && source.animations.length > 0 ) this.animations = source.animations.slice();\n", 1, "Object3D: a copy keeps animations lazy"],
+    "\t\tif ( source.anL !== undefined && source.animations.length > 0 ) this.animations = source.animations.slice();\n", 1, "Object3D: a copy keeps animations lazy"],
   // ---- the lean Object3D (r128 vendor patch 26b79386, ported) -------------
   // Phones: the city builds ~10^5 Object3Ds. modelViewMatrix, normalMatrix,
   // up, animations and uuid are made on first use instead of per object, and
@@ -266,17 +266,16 @@ const PATCHES = [
 /* CBZ: the lean Object3D's lazy members (tools/three/build.mjs) */
 function _cbzEulerCb() { this._q.setFromEuler( this, false ); }
 function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
+// (each is kept in a field the maker has laid out. Defined on the one thing that asked, as it was until 1 Jan 2027, the field
+// gave that thing a map of its own: past sixty-four fields Safari gives up sharing them, and every mesh that was ever drawn
+// weighed 1.9 KB more and was, to whoever reads its fields, of a kind by itself.)
 ( function ( P ) {
-	function L( k, make, writable ) {
-		Object.defineProperty( P, k, { configurable: true,
-			get: function () { const v = make(); Object.defineProperty( this, k, writable ? { value: v, writable: true, enumerable: true, configurable: true } : { value: v } ); return v; },
-			set: function ( v ) { Object.defineProperty( this, k, { value: v, writable: true, enumerable: true, configurable: true } ); } } );
-	}
-	L( 'modelViewMatrix', function () { return new Matrix4(); }, false );
-	L( 'normalMatrix', function () { return new Matrix3(); }, false );
-	L( 'up', function () { return Object3D.DEFAULT_UP.clone(); }, true );
-	L( 'animations', function () { return []; }, true );
-	L( 'uuid', generateUUID, true );
+	const own = function ( k, get, set ) { Object.defineProperty( P, k, { configurable: true, get: get, set: set } ); };
+	own( 'modelViewMatrix', function () { const v = this.mvM; return v !== undefined ? v : ( this.mvM = new Matrix4() ); }, function ( v ) { this.mvM = v; } );
+	own( 'normalMatrix', function () { const v = this.nmM; return v !== undefined ? v : ( this.nmM = new Matrix3() ); }, function ( v ) { this.nmM = v; } );
+	own( 'up', function () { const v = this.upV; return v !== undefined ? v : ( this.upV = Object3D.DEFAULT_UP.clone() ); }, function ( v ) { this.upV = v; } );
+	own( 'animations', function () { const v = this.anL; return v !== undefined ? v : ( this.anL = [] ); }, function ( v ) { this.anL = v; } );
+	own( 'uuid', function () { const v = this.uuS; return v !== undefined ? v : ( this.uuS = generateUUID() ); }, function ( v ) { this.uuS = v; } );
 } )( Object3D.prototype );`, 1, "Object3D: lazy member accessors"],
   ["build/three.core.js",
     "\t\tObject.defineProperty( this, 'id', { value: _id$1 ++ } );\n\n\t\t/**\n\t\t * The UUID of the geometry.\n\t\t *\n\t\t * @type {string}\n\t\t * @readonly\n\t\t */\n\t\tthis.uuid = generateUUID();\n",

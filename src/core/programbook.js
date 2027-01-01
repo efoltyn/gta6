@@ -313,13 +313,20 @@
     } catch (e) { S.err = String(e && e.message || e); }
   }
 
+  const textOf = function (join, i) { return function () { return [join(i * 2), join(i * 2 + 1)]; }; };      // (made out here: it holds nothing of the file)
   /* ---- a shipped book: { world, lines: [..], rows: [[number, first, runs of v, runs of f, seconds of play it was first asked at (-1: before)], ..] }; runs: first line, how many, first line, how many .. ---- */
   async function shipped(forDump) {
     if (SHIPPED.indexOf(WORLD) < 0 || typeof fetch === "undefined") return [];
     try { if (!forDump && localStorage.getItem("cbz.book.stale." + WORLD) === EDITION) return []; } catch (e) {}
     try {
-      const J = await (await fetch("assets/programs/" + WORLD + ".json?v=" + EDITION)).json(), L = J.lines, join = function (a) { const o = []; for (let i = 0; i < a.length; i += 2) for (let k = 0; k < a[i + 1]; k++) o.push(L[a[i] + k]); return o.join("\n"); };
-      return J.rows.map(function (w, i) { return { n: w[0], first: w[1], at: i, s: w[4] == null ? -1 : w[4], text: function () { return [join(w[2]), join(w[3])]; } }; });
+      const J = await (await fetch("assets/programs/" + WORLD + ".json?v=" + EDITION)).json(), L = J.lines, R = J.rows;
+      // (the runs of all rows in one row of numbers: as lists of their own, as the file has them, they were 11 MB while one entered a city)
+      const ends = new Uint32Array(R.length * 2 + 1); let n = 0;
+      for (let i = 0; i < R.length; i++) { ends[i * 2 + 1] = n += R[i][2].length; ends[i * 2 + 2] = n += R[i][3].length; }
+      const runs = L.length < 65536 ? new Uint16Array(n) : new Uint32Array(n);
+      for (let i = 0; i < R.length; i++) { runs.set(R[i][2], ends[i * 2]); runs.set(R[i][3], ends[i * 2 + 1]); }
+      const join = function (k) { const o = []; for (let i = ends[k]; i < ends[k + 1]; i += 2) for (let q = 0; q < runs[i + 1]; q++) o.push(L[runs[i] + q]); return o.join("\n"); };
+      return R.map(function (w, i) { return { n: w[0], first: w[1], at: i, s: w[4] == null ? -1 : w[4], text: textOf(join, i) }; });
     } catch (e) { S.err = String(e && e.message || e); return []; }
   }
   (async function begin() {
