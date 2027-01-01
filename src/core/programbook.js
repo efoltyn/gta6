@@ -64,7 +64,7 @@
   if (typeof location !== "undefined" && /[?&]cfg_PROGRAM_BOOK=(0|false)\b/.test(location.search || "")) return;
   const SHIPPED = ["city_frontier_phone", "city_-_phone", "city_frontier_desktop", "city_-_desktop", /*shipped*/];                                    // (written by tools/program-book.mjs)
   let r = null, gl = null, KHR = null;
-  const DONE = 0x91B1, MOST = 480, STRIKES = 6, SOON = 60, PHONE = !!CBZ.isMobileDevice, EDITION = "202701011712", LET_MS = PHONE ? 150000 : 300000;
+  const DONE = 0x91B1, MOST = 480, STRIKES = 6, SOON = 60, PHONE = !!CBZ.isMobileDevice, EDITION = "202701011811", LET_MS = PHONE ? 150000 : 300000;
   const now = function () { return performance.now(); };
 
   /* ---- which world: what is played, not what the page is called ---- */
