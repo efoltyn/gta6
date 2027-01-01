@@ -778,7 +778,7 @@
           // what it has broken so far (crashphys.js breakParts): lamps, wheels, the bonnet, the glass
           if (car._parts) word.q = { p: car._parts, h: car.engineHp == null ? 100 : Math.round(car.engineHp), f: car._flats | 0 };
           if (id.nid && energy > 4) { const L = car._dents || (car._dents = []); L.push(word); if (L.length > 8) L.shift(); }      // (for whoever sees this car later)
-          net.sendEv(Object.assign({ e: "dent" }, id, word));
+          const d = Object.assign({ e: "dent" }, id, word); if (id.nid && net.isHost()) net.toSeers(id.nid, d); else net.sendEv(d);
         }
       }
       return f.apply(this, arguments);
@@ -1021,7 +1021,7 @@
       if (!hearing && live() && net.isHost() && net.players.size && a && a.nid && (a.dead || a.ko > 0 || o && o.dead)) {
         const q = {}; for (const k of FALL) { const v = o && o[k], t = typeof v; if (t === "number" ? isFinite(v) : t === "string" || v === true) q[k] = t === "number" ? r2(v) : v; }
         const gr = a.group, p = gr ? gr.position : a.pos, r = f.apply(this, arguments);
-        if (r) net.sendEv({ e: "down", nid: a.nid, o: q, sd: a._deathSeed, h: gr ? r2(gr.rotation.y) : 0, p: [r2(p.x), r2(p.y), r2(p.z)] });
+        if (r) net.toSeers(a.nid, { e: "down", nid: a.nid, o: q, sd: a._deathSeed, h: gr ? r2(gr.rotation.y) : 0, p: [r2(p.x), r2(p.y), r2(p.z)] });
         return r;
       }
       return f.apply(this, arguments);

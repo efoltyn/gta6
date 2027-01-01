@@ -129,7 +129,7 @@
     function send(p, msg) {
       if (bpShedable(msg) && buffered(p) > BP_LIMIT) { bpDropped++; return; }
       try {
-        if (msg.t === "world" && p.conn.sendWorld) p.conn.sendWorld(msg);
+        if (msg.t === "world" && p.conn.sendWorld) { if (p.conn.sendWorld(msg) === false) bpDropped++; }      // (networld.js says it again)
         else if (p.conn.sendObj) p.conn.sendObj(msg);
         else p.conn.send(JSON.stringify(msg));
       } catch (e) {}
@@ -2084,7 +2084,7 @@
       if (queuedWorld) flushState();
       if (P.two() && q && q.readyState === "open" && G.CBZ.netQuick !== false &&
           G.CBZ.net?.tune?.worldBytes !== false && G.CBZ.net?.tune?.worldRows !== false) {
-        if (q.bufferedAmount > (batchUntil && performance.now() < batchUntil ? 1500 : 12288)) return;
+        if (q.bufferedAmount > (batchUntil && performance.now() < batchUntil ? 1500 : 12288)) return false;
         const data = packRows(msg, G.CBZ.net?.tune?.rowHistory === false ? null : history, false, c.metadata.worldFine === 1);
         if (data) {
           if (poses && pending.length && !queuedWorld && data.length <= 740 &&
@@ -2291,7 +2291,7 @@
         if (no && P.named) P.named(no);
         if (again) { synced = false; raw("$a" + got); }
         else for (const k of ["stateBytes", "eventBytes", "duelBytes", "rideBytes", "stateGroup"]) if (P[k]) port[k] = P[k];
-        if (P.sendWorld) port.sendWorld = function (m) { if (!away()) P.sendWorld(m); };
+        if (P.sendWorld) port.sendWorld = function (m) { return away() ? false : P.sendWorld(m); };
       },
       // (his number in the room: what the hand says of him bears it)
       named: function (id) { no = id; if (P && P.named) P.named(id); },

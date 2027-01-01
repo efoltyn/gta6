@@ -134,12 +134,15 @@
   const HIS = new Map(), ITS = new Map(), smoking = new Set(); let turn = 0, mySaid = "null", since = 0;
   function forget() { HIS.clear(); ITS.clear(); smoking.clear(); mySaid = "null"; turn++; }
   for (const w of ["welcome", "_offline", "_clearPuppets"]) net.on(w, forget);
-  for (const w of ["join", "host"]) net.on(w, function () { mySaid = "null"; turn++; });      // (said again, for him who has just come)
+  for (const w of ["join", "host"]) net.on(w, function () { mySaid = "null"; if (!net.hasFeat("to")) turn++; });      // (said again, for him who has just come)
   net.on("leave", function (m) { HIS.delete(m.id); });
   function put(map, k, w) { w = w && typeof w === "object" ? w : {}; map.set(k, { w, key: JSON.stringify(w) }); }
+  // (a car of the host's comes with its wear and goes with it, networld.js "meta"; in between every change is told to those who have it)
+  net.wearNow = function (car) { return others(car) ? null : wearOf(car); };
+  net.carWorse = function (nid, w, gone) { if (gone || !w && !ITS.has(nid)) ITS.delete(nid); else put(ITS, nid, w); };
   net.onEv("wear", function (m) {
     if (!inTown() || !net.players.has(m.id)) return;
-    if (m.c) put(HIS, m.id, m.w); else if (m.id === net.hostId && Array.isArray(m.l)) for (const q of m.l) if (Array.isArray(q) && Number.isSafeInteger(q[0])) put(ITS, q[0], q[1]);
+    if (m.c) put(HIS, m.id, m.w); else if (m.id === net.hostId && Array.isArray(m.l)) for (const q of m.l) if (Array.isArray(q) && Number.isSafeInteger(q[0]) && (!net.carLook || net.carLook(q[0]))) put(ITS, q[0], q[1]);
   });
   C.onAlways(46.41, function (dt) {
     if (!inTown() || g.state !== "playing" && g.state !== "paused") return; wrapGlass();
@@ -154,7 +157,8 @@
           if (!q.nid || q === c || q.engineHp == null && !q._flats && !q._parts && !q.dead && !q._smoking && !q.bulletproof && !(C.carGlass && C.carGlass.stateOf(q))) continue;
           const w = wearOf(q), k = turn + JSON.stringify(w); if (q._wearSaid === k || !w && q._wearSaid === undefined) continue; q._wearSaid = k; L.push([q.nid, w]);
         }
-        for (let i = 0; i < L.length; i += 40) net.sendEv({ e: "wear", l: L.slice(i, i + 40) });
+        if (!net.hasFeat("to")) for (let i = 0; i < L.length; i += 40) net.sendEv({ e: "wear", l: L.slice(i, i + 40) });
+        else if (L.length) for (const id of net.players.keys()) { const l = L.filter(function (q) { return net.sees(id, q[0]); }); for (let i = 0; i < l.length; i += 40) net.sendEv({ e: "wear", to: id, l: l.slice(i, i + 40) }); }
       }
     }
     HIS.forEach(function (q, id) { const R = C.netRemoteActor(id); if (R && R.driving && !R.fly && R._carProxy) lay(R._carProxy, q); });

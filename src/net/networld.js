@@ -106,7 +106,7 @@
     }
     return mask;
   }
-  function carMeta(c) { const m = { i: c.nid, m: net.carModel(c.model), p: net.carPaint(c) }; if (c._dents) m.d = c._dents; if (c._carBomb) m.b=1; if (c._netDriven) m.a=1; if (c.armoredTruck) m.cab = armoredSeats(c); return m; }      // (a: somebody drives it)
+  function carMeta(c) { const m = { i: c.nid, m: net.carModel(c.model), p: net.carPaint(c) }; if (c._dents) m.d = c._dents; if (c._carBomb) m.b=1; if (c._netDriven) m.a=1; if (c.armoredTruck) m.cab = armoredSeats(c); const w = net.wearNow && net.wearNow(c); if (w) m.w = w; return m; }      // (a: somebody drives it)
 
   function fullMeta() {
     const m = { e: "meta", peds: [], cars: [], gone: [] };
@@ -223,6 +223,13 @@
     return false;
   };
   const scope = new Map();   // guest id -> Map(nid -> 0 (in) | grace-start ms)
+  /* WHAT BECOMES OF ONE OF MINE goes to those who have him on their street. Who comes on him later has it with
+     his looks ("meta") and his row. (A war three kilometres off was told to every telephone, fall by fall.) */
+  net.sees = function (gid, nid) { const ents = scope.get(gid); return !!ents && ents.has(nid); };
+  net.toSeers = function (nid, m) {
+    if (!net.hasFeat("to")) { net.sendEv(m); return; }
+    for (const [gid, ents] of scope) if (ents.has(nid) && net.players.has(gid)) net.sendEv(Object.assign({}, m, { to: gid }));
+  };
   const _forced = new Set(); // nids pinned in scope for the guest being served
 
   // ---- DELTA SNAPSHOTS (CBZ.netDelta, default ON; set false to revert) --------
@@ -286,6 +293,13 @@
     return out;
   }
   CBZ._netDeltaRows = deltaRows;   // test hook (tools/test-net-delta.js)
+  // His line was full and the picture was thrown away (rooms.js sendWorld): what it said is said with the next
+  // one. (It counted as told: who had stopped or died in it did so two seconds later.)
+  function tellRows(gid, sm, m) {
+    const line = net.ws && net.ws._relay, n = line && line.dropped ? line.dropped() : 0;
+    net.sendTo(gid, m);
+    if (line && line.dropped && line.dropped() !== n) for (const l of [m.pd, m.cp, m.cr]) for (const r of l) { const s = sm.get(r[0]); if (s) s.len = 0; }
+  }
 
   function metaCiv(p) { return pedMeta(p, false); }
   function metaCop(p) { return pedMeta(p, true); }
@@ -369,6 +383,8 @@
     for (const [gid] of net.players) {
       const R = CBZ.netRemoteActor ? CBZ.netRemoteActor(gid) : null;
       if (!R) continue; // no state from them yet (loading/title) — nothing to scope around
+      // (his phone is asleep: who came and went in his street meanwhile is settled when he wakes, not kept for him name by name)
+      if (R.heardAt && performance.now() - R.heardAt > 2500) continue;
       let gx, gz;
       const at = R.driving && R.carWay.last() || R.way.last();
       if (!at) continue;
@@ -406,7 +422,7 @@
       const pdD = deltaRows(pd, sm, now), cpD = deltaRows(cp, sm, now), crD = deltaRows(cr, sm, now);
       // meta first so a fresh puppet spawns dressed, then the (delta'd) rows
       if (mp.length || mc.length || gone.length) net.sendTo(gid, { t: "ev", e: "meta", peds: mp, cars: mc, gone });
-      net.sendTo(gid, Object.assign({ t: "world", n: Math.round(now), pd: pdD, cp: cpD, cr: crD, w: g.wanted | 0 }, sky));
+      tellRows(gid, sm, Object.assign({ t: "world", n: Math.round(now), pd: pdD, cp: cpD, cr: crD, w: g.wanted | 0 }, sky));
     }
   }
 
@@ -749,7 +765,7 @@
   CBZ.netRagEmit = function (a, p, d, imp, zone) {
     if (!net.isHost() || !a || !a.nid) return;
     const g0 = a.group && a.group.position;
-    net.sendEv({ e: "rag", id: a.nid, nid: a.nid, p: p ? pack3(p, _rp) : 0, d: d ? pack3(d, _rd) : 0, imp: r2(imp), sd: a._deathSeed, h: a.group ? r2(a.group.rotation.y) : null, at: g0 ? [r2(g0.x), r2(g0.y), r2(g0.z)] : 0, z: zone || 0 });
+    net.toSeers(a.nid, { e: "rag", nid: a.nid, p: p ? pack3(p, _rp) : 0, d: d ? pack3(d, _rd) : 0, imp: r2(imp), sd: a._deathSeed, h: a.group ? r2(a.group.rotation.y) : null, at: g0 ? [r2(g0.x), r2(g0.y), r2(g0.z)] : 0, z: zone || 0 });
   };
 
   // every fresh wall hole on the host replicates (cityFracture lands in
@@ -792,7 +808,8 @@
   if (CBZ.cityMakePed) { const make = CBZ.cityMakePed; CBZ.cityMakePed = function () { return net.noSim() ? null : make.apply(this, arguments); }; }
   const pup = { peds: new Map(), cars: new Map() }; // nid -> puppet
   const pedInfo = new Map(); // nid -> meta {nm,o,s,c,sw}
-  const carInfo = new Map(); // nid -> {m: model, p: paint, d: dents}
+  const carInfo = new Map(); // nid -> {m: model, p: paint, d: dents, w: wear}
+  const carRows = new Map(); // nid -> the last place of a car I have not been told the looks of
 
   function* dressSteps(ch, look) {
     if (!look || !CBZ.cityRecolorRig) return;
@@ -966,7 +983,7 @@
   function clearAllPuppets() {
     for (const nid of [...pup.peds.keys()]) dropPedPuppet(nid);
     for (const nid of [...pup.cars.keys()]) dropCarPuppet(nid);
-    pedInfo.clear(); carInfo.clear(); waiting.clear(); SPARE.length = 0; if (making) { making.job.drop(); making = null; }
+    pedInfo.clear(); carInfo.clear(); carRows.clear(); waiting.clear(); SPARE.length = 0; if (making) { making.job.drop(); making = null; }
     lastReap = resumeUntil = lastArrival = 0; worldClock = null; newest = -Infinity;
     earlyFalls.clear();
   }
@@ -983,7 +1000,9 @@
       if (P) { if (!P.dead && !(was && same(was.l, p.l))) dress(P.ch, p.l); P.look = p.l; P.weapon = p.g || null; }        // (he has changed his clothes)
     }
     for (const c of m.cars || []) {
-      carInfo.set(c.i, c); const C = pup.cars.get(c.i); if (!C || C.car) continue;
+      carInfo.set(c.i, c); if (net.carWorse) net.carWorse(c.i, c.w);
+      const r = carRows.get(c.i); if (r) { carRows.delete(c.i); if (performance.now() - r.since < 5000) receiveWorld({ n: r.n, cr: [r] }, false, true); }
+      const C = pup.cars.get(c.i); if (!C || C.car) continue;
       const reseat = C._netArmoredSeats !== c.cab;
       if (reseat) C._netArmoredSeats = c.cab;
       if (C.ai === !!c.a && !reseat) continue;
@@ -993,7 +1012,11 @@
         else if (!reseat || !CBZ.carOccupancyReseat(C)) awayCar(C);
       }
     }
-    for (const nid of m.gone || []) { waiting.delete(nid); earlyFalls.delete(nid); dropPedPuppet(nid); dropCarPuppet(nid); }
+    // (and who he was goes with him: the host says it again when he comes back. Kept, it was every face and every car of an evening)
+    for (const nid of m.gone || []) {
+      waiting.delete(nid); earlyFalls.delete(nid); dropPedPuppet(nid); dropCarPuppet(nid);
+      pedInfo.delete(nid); carInfo.delete(nid); carRows.delete(nid); if (net.carWorse) net.carWorse(nid, null, true);
+    }
   });
 
   // all puppets with a live group (alive + dead) for instanced rendering
@@ -1212,8 +1235,11 @@
   const _camFwd = new THREE.Vector3();
   let _puppetFrame = 0, lastReap = 0;
   function nearestWaiting() {
-    const P0 = CBZ.player.pos; let near = null, nd = 1e18;
+    // (his place comes by the quick line, who he is by the sure one: nobody is made before that is known, or he
+    //  would have a stranger's body for good)
+    const now = performance.now(), P0 = CBZ.player.pos; let near = null, nd = 1e18;
     for (const r of waiting.values()) {
+      if (!pedInfo.has(r[0]) && now - r.since < 5000) continue;
       const dx = r[1] - P0.x, dz = r[2] - P0.z, d = dx * dx + dz * dz;
       if (d < nd) { nd = d; near = r; }
     }
@@ -1261,7 +1287,7 @@
       const P = pup.peds.get(nid);
       if (!P) {
         const prev = waiting.get(nid);
-        if ((!late || prev) && !superseded(prev, n)) { r.n = n; waiting.set(nid, r); }
+        if ((!late || prev) && !superseded(prev, n)) { r.n = n; r.since = prev ? prev.since : now; waiting.set(nid, r); }
         continue;
       }
       if (superseded(P.way.last(), n)) continue;
@@ -1276,14 +1302,15 @@
     // A reliable scope exit may already have removed a missing actor.
     if (m.t === "world" && worldClock && worldOf === net.hostId) receiveWorld(m, true);
   });
-  function receiveWorld(m, late) {
+  // (held: a car's row that waited for its looks: no word of its own)
+  function receiveWorld(m, late, held) {
     if (!net.guest() || g.mode !== "city") return;
     const now = performance.now();
     if (!worldClock || worldOf !== net.hostId) {
       if (worldClock) earlyFalls.clear();
       worldClock = net.clock(); worldOf = net.hostId; newest = -Infinity; lastArrival = resumeUntil = 0;
     }
-    const fresh = !late && (m.n > newest || m.n <= newest - 5000);
+    const fresh = !late && !held && (m.n > newest || m.n <= newest - 5000);
     if (fresh) {
       worldClock.heard(m.n); newest = m.n;
       // A stalled phone resumes with a backlog of disjoint deltas. Give
@@ -1300,6 +1327,8 @@
       let C = pup.cars.get(nid);
       if (!C) {
         if (late) continue;
+        if (!carInfo.has(nid)) { r.n = m.n; r.since = carRows.get(nid)?.since || now; carRows.set(nid, r); if (now - r.since < 5000) continue; }      // (which car it is comes by the sure line)
+        carRows.delete(nid);
         C = adoptCar(nid, r) || makeCarPuppet(nid);
         if (!C) continue;
         if (!C.car) { C.group.position.set(r[1], r[5] || 0, r[2]); C.group.rotation.y = r[3] || 0; C.heading = r[3] || 0; C.v = r[4] || 0; }
