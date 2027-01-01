@@ -2056,7 +2056,8 @@
   const FREE_DIST = CBZ.deviceClass === "phone" ? 75 : 700;             // ... and free it outright this far past it
   /* A PHONE NEAR ITS LIMIT LETS GO, FARTHEST FIRST. Safari closes the page between
      1,000 and 1,500 MB, without a word; core/heldpack.js adds up what the world holds
-     every few seconds (CBZ.memory.mb) and asks here.
+     every few seconds (CBZ.memory.mb) and asks here. The shorter it is, the faster it
+     goes round to look (ROUND there); forty over tight 2 it clears at once (relief).
        tight 1 (from 550 MB)   little is kept past the keep circle for the way back,
                                and what nobody reads is packed at once: nobody can see
                                the difference, so it begins early;
@@ -2069,7 +2070,7 @@
   const past = (d) => { const t = CBZ.memory && CBZ.memory.tight || 0; return t > 1 ? Math.min(d, d === HYST ? 8 : 14) : t ? Math.min(d, d === HYST ? 24 : 40) : d; };      // (at 1 still enough that a street is not parked and set up again by a man who walks to and fro)
   CBZ.memoryWatch = function (M) {
     if (!CBZ.isMobileDevice || CFG.MEMORY_WATCH === false) { M.tight = 0; return; }
-    M.limit = LIMIT;
+    M.limit = LIMIT; M.hard = HARD;
     const was = M.tight, up = M.mb > HARD ? 2 : M.mb > LIMIT - 10 ? 1 : 0, down = M.mb < LIMIT - 50 ? 0 : M.mb < HARD - 50 ? 1 : 2;
     M.tight = up > was ? up : Math.min(was, down);
     if (M.tight !== was) { const L = CBZ.streamStats.tight || (CBZ.streamStats.tight = []); L.push([Math.round(M.mb), was, M.tight]); if (L.length > 24) L.shift(); }
