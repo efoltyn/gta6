@@ -1821,6 +1821,8 @@
       let A = null; try { A = CBZ.campaignUI && CBZ.campaignUI.replies ? CBZ.campaignUI.replies() : null; } catch (e) { A = null; }
       if (A && A.labels && A.labels.length) { handsDockOff(); return; }
     }
+    // (his hands are up and a crew has him: there is nobody to rob, recruit or join)
+    if (!inHands && CBZ.cityLadder && CBZ.cityLadder.held && CBZ.cityLadder.held()) { handsDockOff(); return; }
     // (whoever asks him something comes before any thing; whoever only stands there with his trade, or a body on the ground,
     // when he is nearer to where he looks. A small thing waits till nobody is left)
     const fists = (P._fighting || 0) > 0, thing = !P.driving && !fists ? thingNear() : null, body = thing ? bodyVerbsFor(null) : null;

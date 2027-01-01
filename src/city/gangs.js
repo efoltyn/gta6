@@ -3076,6 +3076,8 @@
       const R = m.rage;
       const raging = !!(R && !R.dead && (!R.gang || R.gang !== gang.id));
       if (!raging && !(m._wRole && m._wT > 0)) { if (m._wRole) clearWarRole(m); continue; }
+      // (one who holds a man with his hands up, or beats him, is no soldier short of rounds: city/ladder.js. He "ran dry" and took cover)
+      if (m._beats || m._ladder && m._ladder.kind === "hands") { if (m._wRole) clearWarRole(m); continue; }
       (fighters || (fighters = [])).push(m);
       sx += m.pos.x; sz += m.pos.z;
       if (!foeKey && m.raidGang) foeKey = m.raidGang;    // raiders know their mark en route
