@@ -366,6 +366,9 @@
     else { dx = g.x - (o.fromX != null ? o.fromX : g.x); dz = g.z - (o.fromZ != null ? o.fromZ : g.z); }
     const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
     const f = o.force != null ? o.force : 4;
+    // HELD IN A SEAT (a car, a cabin) nothing here may move him: his root is in the car's own
+    // metres. He is jolted where he sits (entities/npclife.js) and stays in it, alive or dead.
+    if (a._npcAttached && !a.isPlayer) { a._seatJolt = Math.min(1, 0.35 + f * 0.05); a._seatJX = dx; a._seatJZ = dz; flashHead(a); return; }
     p.fl = Math.max(p.fl, 0.32); p.fdx = dx; p.fdz = dz;
     p.settle = 0;                                  // any hit wakes a settled body
     // shock = reaction energy that drives the limb flail; bigger hits ring more

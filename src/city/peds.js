@@ -4525,7 +4525,7 @@
       CBZ.vitals.tase(ped, 6, { dirX: ped.pos.x - fromX, dirZ: ped.pos.z - fromZ, power: 0.6 });
       ped.ko = Math.max(ped.ko || 0, 6.5);
     } else {
-      ped.ko = Math.max(ped.ko || 0, 12);
+      if (!(seated && CBZ.carSeatDown && CBZ.carSeatDown(ped, 12, { fromX, fromZ }))) ped.ko = Math.max(ped.ko || 0, 12);
       // a plane-seated body's group is PARENT-LOCAL — the knockdown lie-flat
       // writes world coords onto it and teleports the rig (see cityKillPed's
       // seated gate); a tased passenger just slumps unconscious where they sit.
@@ -4784,6 +4784,8 @@
     if (imp && imp.attacker && typeof imp.attacker === "object" && !imp.attacker.isPlayer) {
       imp.attacker.bodies = (imp.attacker.bodies | 0) + 1;
     }
+    // in a car he dies in his seat, whoever put him there, and dressed (vehicles.js)
+    if (ped.inCar && ped.inCar.group && !ped._asRow && CBZ.carKeepSeat) { try { CBZ.carKeepSeat(ped); } catch (e) {} }
     const wasArmed = !!ped.armed, asRow = !!ped._asRow;      // (asRow: nobody sees him fall, there is no body: dieAsRow)
     ped.dead = true; ped.deadT = 0; ped.hp = 0;
     if (ped.armoredGuard && ped.inCar?.armoredTruck) {

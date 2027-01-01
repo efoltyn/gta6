@@ -279,6 +279,13 @@
       else if (CBZ.player) CBZ.player.stun = Math.max(CBZ.player.stun || 0, Math.min(pSecs, 3));
       return;
     }
+    /* IN A SEAT HE HAS NO FLOOR. The fall is made for a man on his feet: it put a driver's
+       legs out from under him and pushed his root along the road, and his root hangs in
+       the car. In a car he sinks where he sits (vehicles.js carSeatDown, npclife.js). */
+    if (koMode() && (a._npcAttached || a.inCar)) {
+      if (CBZ.carSeatDown && CBZ.carSeatDown(a, secs, o)) return;
+      if (a._npcAttached) { a.ko = Math.max(a.ko || 0, secs); return; }
+    }
     const hh = hook("hold");
     if (hh) { try { if (hh(a, secs, o) !== false) return; } catch (e) { /* game hook */ } }
     if (o.fall === false) { if (koMode()) a.ko = Math.max(a.ko || 0, secs); return; }
@@ -308,6 +315,7 @@
     // the player comes round through the tick's one playerDown(false) call
     if (isPlayer(a)) return;
     // the game that laid him down through hold() lets him up the same way
+    if (a._npcAttached) { a.ko = 0; return; }      // (he sits up: npclife.js)
     const hr = hook("rise");
     if (hr) { try { if (hr(a) !== false) return; } catch (e) { /* game hook */ } }
     const V = CBZ.verbs;
@@ -1168,7 +1176,7 @@
       if (R.stumbleT <= 0) {
         R.stumbleT = 1.3 + rng() * 2.2;
         const V = CBZ.verbs, ch = rigOf(a);
-        if (V && V.react && ch && !(ch.fall && ch.fall.on) && !isPlayer(a)) {
+        if (V && V.react && ch && !a._npcAttached && !(ch.fall && ch.fall.on) && !isPlayer(a)) {
           const ang = rng() * Math.PI * 2;
           try { V.react(a, { zone: "body", reaction: "stagger", stagger: true, power: 0.25 + 0.3 * (R.groggyT / K.GROGGY), dir: { x: Math.sin(ang), z: Math.cos(ang) } }); } catch (e) { /* no rig */ }
         }

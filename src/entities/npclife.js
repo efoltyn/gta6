@@ -333,7 +333,9 @@
     actor.pos = actor.group.position;
     actor._npcAttached = null;
     actor._parked = !!rec.oldParked;
-    actor.group.visible = rec.oldVisible !== false;
+    // (the dead are seen whatever he was before he sat down: a claimed man had been culled far off, a thief hid as he took the wheel)
+    actor.group.visible = rec.oldVisible !== false || !!actor.dead;
+    actor._seatDown = null; actor._seatJolt = 0;
     if (actor.char) { actor.char.sitting = false; actor.char.seatRef = null; }
     if (!actor.dead) {
       actor.state = opts.state || rec.oldState || "walk";
@@ -512,6 +514,38 @@
     }
   }
 
+  // which way he goes over: along the blow (x, z in the world), held by what is beside his seat
+  function slumpOf(actor, rec, x, z, head, was) {
+    const inCar = !!(rec.anchor && (rec.anchor.seatKind === "car" || rec.anchor.kind === "car"));
+    const o = { driver: inCar && !(actor._occSeat && actor._occSeat.slot !== "driver") };
+    // the door beside this seat: the seat's own side of the car (+x = the
+    // body's left, the car's left too: both face +z); a middle seat has none
+    const ax = rec.anchor && +rec.anchor.x;
+    if (ax && Math.abs(ax) > 0.2) o.door = ax > 0 ? 1 : -1;
+    if (x || z) {
+      const v = new THREE.Vector3(x || 0, 0, z || 0);
+      if (actor.group.getWorldQuaternion) v.applyQuaternion(actor.group.getWorldQuaternion(new THREE.Quaternion()).invert());
+      v.y = 0;
+      const l = Math.hypot(v.x, v.z) || 1;
+      o.push = { x: v.x / l, z: v.z / l };
+      o.head = !!head;
+    } else if (was) { o.push = was.o.push; o.head = was.o.head; }      // (he bled out as he hung there)
+    return { seed: was ? was.seed : Math.random() * 9 + 1, o };
+  }
+  // the third of a second it takes him to go over: where he ends is set anew each step and he is drawn on the way to it
+  function sinking(actor, dt) {
+    const ch = actor.char, S = actor._seatDown; if (!ch || !S || !ch._ease || !CBZ.rigEaseStep || !CBZ.charSeatSlump) return;
+    CBZ.charSeatSlump(ch, S.seed, S.o);
+    CBZ.rigEaseStep(ch, actor.group, dt || 0);
+  }
+  // a round into a man held in a seat: he is thrown along it against the belt and comes back (grapple.js hit)
+  function jolt(actor, a, dt) {
+    const k = actor._seatJolt, y = a.yaw || 0, pw = actor.group.parent && actor.group.parent.matrixWorld.elements;
+    actor._seatJolt = Math.max(0, k - dt * 3.2);
+    const h = (pw ? Math.atan2(pw[8], pw[10]) : 0) + y, s = Math.sin(h), c = Math.cos(h), x = actor._seatJX || 0, z = actor._seatJZ || 0, w = 0.16 * k * k;
+    actor.group.rotation.set((a.pitch || 0) + (x * s + z * c) * w, y, (a.roll || 0) - (x * c - z * s) * w);
+  }
+
   function syncAttached(actor, dt, idx, posed) {
     // asleep under the phone population budget (city/peds.js): the rig is off
     // its seat and actor.pos must stay the world point it was put down at
@@ -553,25 +587,13 @@
         // the shove of the killing round, in the seated body's own frame, and
         // whether that body was at a wheel: the slump goes where it was pushed
         // (only one seat of a car has a wheel in front of it)
-        const inCar = !!(rec.anchor && (rec.anchor.seatKind === "car" || rec.anchor.kind === "car"));
-        const opts = { driver: inCar && !(actor._occSeat && actor._occSeat.slot !== "driver") };
-        // the door beside this seat: the seat's own side of the car (+x = the
-        // body's left, the car's left too: both face +z); a middle seat has none
-        const ax = rec.anchor && +rec.anchor.x;
-        if (ax && Math.abs(ax) > 0.2) opts.door = ax > 0 ? 1 : -1;
-        const dp = actor._deathPush;
-        if (dp && (dp.x || dp.z)) {
-          const q = actor.group.getWorldQuaternion ? actor.group.getWorldQuaternion(new THREE.Quaternion()) : null;
-          const v = new THREE.Vector3(dp.x, 0, dp.z);
-          if (q) v.applyQuaternion(q.invert());
-          v.y = 0;
-          const l = Math.hypot(v.x, v.z) || 1;
-          opts.push = { x: v.x / l, z: v.z / l };
-          opts.head = !!dp.head;
-        }
-        const lies = CBZ.charSeatSlump ? CBZ.charSeatSlump(actor.char, Math.random() * 9 + 1, opts) : null;
+        const dp = actor._deathPush, was = actor._seatDown;
+        const S = actor._seatDown = slumpOf(actor, rec, dp && dp.x, dp && dp.z, dp && dp.head, was);
+        if (CBZ.rigEase) { try { CBZ.rigEase(actor.char, actor.group); } catch (_) {} }      // he goes over, he is not put there
+        const lies = CBZ.charSeatSlump ? CBZ.charSeatSlump(actor.char, S.seed, S.o) : null;
         if (lies && lies.wheel && actor._occCar && CBZ.carHornLean) CBZ.carHornLean(actor._occCar, actor);
       }
+      sinking(actor, dt);
       return;
     }
     /* ---- THE SEAT IS RE-ASSERTED, NOT SET ONCE ---------------------------
@@ -606,6 +628,7 @@
       if (rec.seatScale && actor.group.scale.x !== rec.seatScale) actor.group.scale.setScalar(rec.seatScale);
       if (actor.group.rotation && actor.group.rotation.set) {
         actor.group.rotation.set(a.pitch || 0, a.yaw || 0, a.roll || 0);
+        if (actor._seatJolt > 0) jolt(actor, a, dt || 0);
       } else if (actor.group.rotation) actor.group.rotation.y = a.yaw || 0;
     }
     const P = CBZ.player && CBZ.player.pos, cam = CBZ.camera && CBZ.camera.position;
@@ -648,7 +671,16 @@
         actor.char.seatRef = rec.carRef;
         actor._poseHeld = false;
       }
-      if (!posed && CBZ.animChar && vis) {
+      // OUT COLD, OR SHOT AND PAST HOLDING HIMSELF UP: he sinks in his seat as the dead do, and sits up again if he comes round
+      if (rec.carPose && actor.ko > 0 && vis && CBZ.charSeatSlump && !(actor.tasedT > 0)) {
+        if (!actor._seatDown) {
+          const S = actor._seatDown = slumpOf(actor, rec, actor._seatJX, actor._seatJZ, false, null);
+          if (CBZ.rigEase) { try { CBZ.rigEase(actor.char, actor.group); } catch (_) {} }
+          CBZ.charSeatSlump(actor.char, S.seed, S.o);
+        }
+        sinking(actor, dt);
+      } else if (!posed && CBZ.animChar && vis) {
+        if (actor._seatDown) { actor._seatDown = null; if (CBZ.rigEase) { try { CBZ.rigEase(actor.char, actor.group); } catch (_) {} } }
         if (farFromEye) {
           actor._nlAnimBank = (actor._nlAnimBank || 0) + (dt || 0);
           if (((_nlFrame + (idx || 0)) % 3) === 0) {

@@ -1033,6 +1033,9 @@
   function acquire(c, mover) {
     if (!c || c._proxy || c._sleep || !c.group || !c.pos || !ready()) return false;
     if (c._proxyRetry && frame < c._proxyRetry) return false;       // refused or invalidated recently
+    // NOBODY IS PUT AWAY WITH HIS CAR. A parked one was not asked who sits in it: the driver you had
+    // shot was hidden with the real car the moment it had rolled out, and the pools drew it empty.
+    if (!mover && (c._occRigged || (c.occ && c.occ.rigs > 0) || c._leaving)) { c._proxyRetry = frame + 30; return false; }
     if (mover && moverRefused(c, carDist2(c))) { c._proxyRetry = frame + 30; return false; }
     const grp = c.group;
     if ((!mover && grp.visible === false) || !grp.parent) return false;
