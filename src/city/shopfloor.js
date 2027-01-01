@@ -667,7 +667,7 @@
       first: function (rank) { if (J) J.first(0, rank); },
       drop: function () { if (J) J.drop(); try { it.return(); } catch (e) {} S.making = null; if (S.cols) S.cols.length = 0; },
     };
-    if (!now && CBZ.inPieces) J = CBZ.inPieces(it, { name: "shop", near: true, ms: function () { const l = CBZ.stepLoad ? CBZ.stepLoad() : 0; return S.off < 7 ? 6 : l > 1 ? 1.2 : l ? 2 : 3.5; } });
+    if (!now && CBZ.inPieces) J = CBZ.inPieces(it, { name: "shop", near: true, ms: function () { return CBZ.roomPace ? CBZ.roomPace(S.lot && S.lot.building, S.off) : 4; } });
     else while (!it.next().done) { /* at once */ }
   }
   function wall(S, c) {
@@ -682,7 +682,7 @@
     S.off = CBZ.houseOff ? CBZ.houseOff(shell ? b : null, shell ? b.ox : S.cx, shell ? b.oz : S.cz) : 0;
     /* (it is in the line of pieces with every officer, clerk and rifle of the street, and he walked into bare shelves: the shop
        he comes to goes before those, and the one at whose door he is before everything) */
-    if (S.making && S.off < 26) S.making.first(S.off < 9 ? -1 : 0);
+    if (S.making && CBZ.roomRank) { const r = CBZ.roomRank(b, S.off); if (r != null) S.making.first(r); }
     return S.off < FAR + 2 ? 2 : S.off < FAR + 8 + (CBZ.roomLead ? CBZ.roomLead() : 0) && !fly ? 1 : 0;
   }
   // (city/fitout.js asks whoever has a part in a room before it clears the glass, and has it done at once when he is set
@@ -691,7 +691,7 @@
     const all = typeof list === "function" ? list : function () { return list; };
     const of = function (S, b) { const h = S.lot && S.lot.building; return !!(h && b && (h === b || h.group && h.group === b.group)); };
     if (CBZ.roomPart) CBZ.roomPart(function (b) {
-      for (const S of all()) if (of(S, b)) return S.making ? 2 : !S.dressed && !S.dead;
+      for (const S of all()) if (of(S, b)) return S.making ? 2 : !S.dead && (!S.dressed || !!CBZ.groupLinked && !CBZ.groupLinked(S.group));
       return false;
     }, function (p, b, lot, k) {
       if (k > 0) return;

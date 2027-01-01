@@ -84,6 +84,7 @@
      windows thins, unstocked when it is back. A phone built one, 28 m off, whole, and drew only the nearest one's goods from
      26 m: one saw the shelves fill up. Metres from the shell. */
   const VEIL = CBZ.roomVeil || { near: 26, far: 34 };
+  const goal = function (b) { return !!(CBZ.roomIsGoal && CBZ.roomIsGoal(b)); };        // (the shop he is making for: city/interiorlight.js)
   const LIVE_R = VEIL.far + 10, SHOW_R = VEIL.far + 2;
   const MAX_LIVE = isLow ? 5 : 6;    // never more than this many stores standing at once
   const REACH = 2.6;                 // arm's length at the shelf
@@ -1539,7 +1540,7 @@
     plan.built = true;
   }
   function buildPlan(plan) { dropWork(plan); const it = planSteps(plan); while (!it.next().done) { /* at once */ } }
-  let work = null;                       // the store in hand: { plan, J }
+  let work = null, lead = null;          // the store in hand: { plan, J }; the one he comes to
   function dropWork(plan) {
     const w = work; if (!w || plan && w.plan !== plan) return;
     work = null; w.J.drop(); if (!w.plan.built && w.plan.group) { w.plan.built = true; w.plan.meshes = []; w.plan.group.traverse(function (o) { if (o.isMesh) w.plan.meshes.push(o); }); teardownPlan(w.plan); }
@@ -1607,7 +1608,7 @@
     const off = function (p, x, z) { const b = p.lot && p.lot.building || {}, a = p._island ? 0 : 1; return a && !b.frameYaw ? Math.hypot(Math.max(0, Math.abs(x - p.cx) - (b.w || 16) / 2), Math.max(0, Math.abs(z - p.cz) - (b.d || 16) / 2)) : Math.max(0, Math.hypot(x - p.cx, z - p.cz) - Math.min(b.w || 16, b.d || 16) / 2); };
     if (lateJ) {                                                      // (and of those not planned yet, the one he comes to is next)
       let i = -1, bd = 60;
-      for (let k = 0; k < LATE.length; k++) { const d = Math.hypot(LATE[k].cx - px, LATE[k].cz - pz); if (d < bd) { bd = d; i = k; } }
+      for (let k = 0; k < LATE.length; k++) { const d = goal(LATE[k].building) ? 0 : Math.hypot(LATE[k].cx - px, LATE[k].cz - pz); if (d < bd) { bd = d; i = k; } }
       if (i >= 0) { if (i > 0) LATE.unshift(LATE.splice(i, 1)[0]); lateJ.first(0, bd < 24 ? -1 : 0); }
     }
     const near = [], quick = Math.hypot(vx, vz) > 26 || P._aircraft && P.pos.y > 20;
@@ -1617,14 +1618,15 @@
       if (Math.abs(p.cx - px) > 180 || Math.abs(p.cz - pz) > 180) continue;
       const d = p.off = E ? Math.min(off(p, px, pz), Math.hypot(off(p, E.x, E.z), Math.max(0, E.y - (P.pos.y || 0) - 9))) : off(p, px, pz);
       const s2 = quick ? d : Math.min(d, off(p, px + vx * 2.5, pz + vz * 2.5) + 6, off(p, px + vx * 1.2, pz + vz * 1.2) + 3);
-      if (s2 > (p.built ? LIVE_R + 10 : quick ? -1 : LIVE_R) || isPlanDown(p)) continue;
+      if (s2 < LIVE_R) p.early = false; else if (goal(p.lot.building)) p.early = true;        // (he runs straight at it: begun from afar, and kept till he is there)
+      if (s2 > (p.early ? VEIL.far + 51 : p.built ? LIVE_R + 10 : quick ? -1 : LIVE_R) || isPlanDown(p)) continue;
       near.push([s2, p]);
     }
-    near.sort(function (a, b) { return a[0] - b[0]; });
+    near.sort(function (a, b) { return (goal(b[1].lot.building) ? 1 : 0) - (goal(a[1].lot.building) ? 1 : 0) || a[0] - b[0]; });      // (the one he is making for, then the nearest)
     if (near.length > MAX_LIVE) near.length = MAX_LIVE;
-    const want = near.map(function (r) { return r[1]; });
+    const want = near.map(function (r) { return r[1]; }); lead = want[0] || null;
     const day = today();
-    if (work && near.length && near[0][1].off < 26) work.J.first(0, near[0][1].off < 9 ? -1 : 0);      // (the store he comes to is before the street's officers and clerks; another in hand is got out of its way)
+    if (work && near.length) { const r = CBZ.roomRank ? CBZ.roomRank(near[0][1].lot.building, near[0][1].off) : null; if (r != null) work.J.first(0, r); }      // (the store he comes to is before the street's officers and clerks; another in hand is got out of its way)
     if (work && (work.J.done || want.indexOf(work.plan) < 0)) { if (work.J.done) work = null; else dropWork(); }
     for (let i = 0; i < PLANS.length; i++) {
       const p = PLANS[i];
@@ -1647,7 +1649,7 @@
     }
     if (!work) for (let i = 0; i < near.length; i++) {
       const p = near[i][1]; if (p.built) continue;
-      if (CBZ.inPieces) work = { plan: p, J: CBZ.inPieces(planSteps(p), { name: "shelves", near: true, ms: function () { const l = CBZ.stepLoad ? CBZ.stepLoad() : 0; return p.off < 7 ? 6 : l > 1 ? 1.2 : l ? 2 : 3.5; } }) };
+      if (CBZ.inPieces) work = { plan: p, J: CBZ.inPieces(planSteps(p), { name: "shelves", near: true, ms: function () { const q = lead && goal(lead.lot.building) ? lead : p; return CBZ.roomPace ? CBZ.roomPace(q.lot.building, q.off) : 4; } }) };
       else buildPlan(p);
       break;
     }
@@ -1668,10 +1670,24 @@
       if (p.built && p.group) { p.group.visible = true; if (S.live.indexOf(p) < 0) S.live.push(p); }
     }
   });
+  /* ITS ARTICLES, A PIECE AT A TIME, for whoever is about to ask where its shelves stand (city/fitout.js, before it plans the room:
+     CBZ.storeGoodsRects planned the whole store in that one step, every article of a trade nobody had seen yet modelled in it). */
+  CBZ.storeGoodsAhead = function* (b) {
+    const i = b && b.group ? LATE.findIndex(function (l) { return l.building && l.building.group === b.group; }) : -1; if (i < 0) return;
+    const lot = LATE[i]; LATE.splice(i, 1); let done = false;
+    try {
+      for (const n of stockOf(lot)) { if (CBZ.itemAssetBakeSteps) try { yield* CBZ.itemAssetBakeSteps(n, { lod: 0.5 }); } catch (err) { /* it has no model: protoOf says so */ } yield; protoOf(n); yield; }
+      done = true; planNow(lot);
+    } finally { if (!done) { LATE.unshift(lot); lateOn(); } }        // (let go of half way: it waits in the line again)
+  };
   function dueAt(b) {
+    // (a shop still in the line is no shop without goods: its glass cleared on bare walls, and the shelves came after)
+    for (let i = 0; i < LATE.length; i++) { const h = LATE[i].building; if (h && (h === b || h.group && h.group === b.group)) return 2; }
+    for (const l of SHOELESS) { const h = l.building; if (h && (h === b || h.group && h.group === b.group)) return true; }        // (its shoes are still on the way)
     for (let i = 0; i < PLANS.length; i++) {
-      const p = PLANS[i], h = p.lot && p.lot.building; if (!h || h !== b && h.group !== b.group || p.built || isPlanDown(p)) continue;
-      return p.off == null ? true : p.off < LIVE_R + 10 ? 2 : false;
+      const p = PLANS[i], h = p.lot && p.lot.building; if (!h || h !== b && h.group !== b.group || isPlanDown(p)) continue;
+      if (p.built) { if (CBZ.groupLinked && !CBZ.groupLinked(p.group)) return true; continue; }
+      return p.off == null ? true : p.off < LIVE_R + 10 || p.early ? 2 : false;
     }
     return false;
   }

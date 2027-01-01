@@ -3016,7 +3016,7 @@
   /* HIS SHOPKEEPER IS CUT BETWEEN TWO STEPS. A new face, a cut of hair or a coat nobody wore yet was 30 to 60 ms in the step you came
      near the shop. The first thing missing for him is cut in pieces; the round asks again until he can be made of what is there. */
   let _vendCut = null;
-  function vendorLater(q) { _vendCut = CBZ.inPieces(q.steps ? q.steps() : (function* () { q(); })(), { name: "a shopkeeper" }); }
+  function vendorLater(q) { _vendCut = CBZ.inPieces(q.steps ? q.steps() : (function* () { q(); })(), { name: "a shopkeeper", near: true }); }
   function postVendor(lot, now) {                       // (now: he was set down in the shop this moment, and the man stands there already: all of him in this step)
     const b = lot.building, vs = b && b.vendorSpot; if (!vs) return null;
     // the Ammu-Nation gunsmith (and the security firm, and the law) keep a gun behind the
@@ -4343,6 +4343,8 @@
       // a bar's busiest hours are after dark, a front desk never shuts
       const openNow = CBZ.cityShopOpenNow ? CBZ.cityShopOpenNow(lot) : (open || lot.kind === "gas" || lot.kind === "lodging");
       const want = openNow && d2 <= VEND_IN2;
+      // (he is making for this shop: whoever is being cut now is done at once, and its keeper is next)
+      if (want && !b.vendor && _vendCut && !_vendCut.done && CBZ.roomIsGoal && CBZ.roomIsGoal(b)) _vendCut.first(0, -1);
       // (he is shutting up, on his way home, or coming in at his door: nobody posts him or takes him away meanwhile)
       if (CBZ.shopNight && CBZ.shopNight.busy(lot)) continue;
       const v = b.vendor;

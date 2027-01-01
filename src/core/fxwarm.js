@@ -749,6 +749,24 @@
     return t.ok;
   };
 
+  /* ALL THAT HANGS IN THIS GROUP: is every program of it linked? (A room whose glass clears before is a room with its shelves
+     left out of the picture.) Asked for by CBZ.readySteps; here each is only asked after, until the last one is there. */
+  const GROUPS = new WeakMap();
+  CBZ.groupLinked = function (root) {
+    if (!root || !root.traverse || !CBZ.programTicketsEnabled()) return true;
+    let L = GROUPS.get(root);
+    if (!L) {
+      const had = new Set(); GROUPS.set(root, L = []);
+      root.traverse(function (o) {
+        const m = o.material; if (!o.isMesh || !m || !m.isMaterial) return;
+        const k = progSig(m, variantOf(o)); if (had.has(k)) return; had.add(k);
+        const t = CBZ.programTicket(o); if (t) L.push(t);
+      });
+    }
+    while (L.length && CBZ.programLinked(L[L.length - 1])) L.pop();
+    return !L.length;
+  };
+
   /* THE SUN'S SHADOW, SWITCHED WITHOUT A STANDSTILL (core/quality.js). Whether the
      sun casts is in EVERY program's key (numDirLightShadows, shadowMapEnabled), and a
      phone that runs well switches it on by itself some seconds into play (tier 0 to 1).
@@ -1289,7 +1307,7 @@
       const p = CBZ.player;
       if (!p?._aircraft && !p?.driving && /^(unit:|airbreak|airfire|flak-tracers|launcher-skins|fort-nets|armour-plate|coolant-film|airbag|fuel-spill|crash-parts|car-flame|engine-bay)/.test(s.id)) return false;
       if (!p?._boat && !p?.swimming && /^(water-fx|sea-bottom)$/.test(s.id)) return false;
-      if (CBZ.memory.tight > 1 && /^(collapse|ruins|blizzard|snowpack|fitout)$/.test(s.id)) return false;
+      if (CBZ.memory.tight > 1 && /^(collapse|ruins|blizzard|snowpack)$/.test(s.id)) return false;
     }
     const d = s.def;
     let ok = true;
@@ -1762,7 +1780,9 @@
     sets.push({ id: "car-bodies", order: 1, upload: false, ready: cars, live: count, make: from("cityCarTemplates") });
     sets.push({ id: "car-pools", order: 2, upload: false, ready: cars, live: count, make: from("carInstancesWarmObjects") });
     sets.push({ id: "water-fx", order: 60, upload: false, ready: city, make: from("waterFxWarmObjects") });
-    sets.push({ id: "fitout", order: 61, upload: false, ready: city, make: from("fitoutWarmObjects") });
+    // (and not left out where memory is short: every room draws with these half dozen programs. Left out, they were linked while he
+    // stood in the door of the first shop)
+    sets.push({ id: "fitout", order: 12, upload: false, ready: city, make: from("fitoutWarmObjects") });
     sets.push({ id: "phone-combat-extras", order: 62, upload: false, ready: city, make: function () {
       const mats = [
         new THREE.MeshPhysicalMaterial({ color: 0x888888, clearcoat: 0.5, roughness: 0.3 }),
