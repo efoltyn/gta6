@@ -7116,6 +7116,8 @@
   // is this cut building's own drawing up (city/metro.js: else its far copy stands)
   C.shown = function (grp) { const S = byGroup.get(grp); return !!(S && S.swapped && !S.disposed && S.root && S.root.parent && S.root.visible); };
   // how much of it still stands, 0..1 (its heap is no bigger than what has come down)
+  // has a building a cut made of it: standing, falling or lying there
+  C.holds = function (grp) { return byGroup.has(grp); };
   C.left = function (grp) { const S = byGroup.get(grp); return S && !S.disposed && S.swapped ? Math.max(0, Math.min(1, S.standingMass / Math.max(1e-6, S.totalMass))) : 0; };
   // is there a wall at this place of it (city/roomfire.js: no soot on air)
   C.wallStands = function (grp, x, y, z) {

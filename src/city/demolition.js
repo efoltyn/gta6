@@ -263,6 +263,7 @@
      the dust on the ground.
      ============================================================ */
   const HEAPS = new Map(), HEAP_MAX = 640, HEAP_FINE = CBZ.deviceClass === "phone" ? 14 : 40;
+  let fines = 0;
   let HM = null;
   const heapProf = function (u, v) { const r = Math.hypot(u, v) , q = Math.max(Math.abs(u), Math.abs(v)), k = Math.min(1, 0.55 * r + 0.45 * q); return Math.pow(Math.max(0, 1 - Math.pow(k, 2.1)), 0.85); };
   function heapGeo(fine) {
@@ -329,11 +330,11 @@
   CBZ.ruinProfile = heapProf;
   function heapDraw() {
     const M = heapMeshes(); if (!M) return;
-    let f = 0, p = 0, d = 0, n = 0;
+    let f = 0, p = 0, d = 0;
     HEAPS.forEach(function (h) {
-      // the first forty are ruins, each its own (city/ruin.js); the rest are heaps
-      if (CBZ.ruinMesh && (h.mesh || n < HEAP_FINE)) {
-        n++; if (h.mesh && h.mesh.parent !== M.root) scrap(h); if (!h.mesh) M.root.add(h.mesh = CBZ.ruinMesh(h));
+      // the nearest are ruins, each its own (city/ruin.js); the rest are heaps
+      if (CBZ.ruinMesh && h.fine) {
+        if (h.mesh && h.mesh.parent !== M.root) scrap(h); if (!h.mesh) M.root.add(h.mesh = CBZ.ruinMesh(h));
         const e = h.k * h.k * (3 - 2 * h.k); h.mesh.scale.set(0.8 + 0.2 * e, Math.max(0.02, e), 0.8 + 0.2 * e); h.mesh.updateMatrixWorld(true);
         if (d < HEAP_MAX) { M.L[2].setMatrixAt(d, _hm.compose(_hp.set(h.x, h.y + 0.022 + (d % 7) * 0.002, h.z), _hq.setFromAxisAngle(_hy, h.yaw), _hs.set(h.w * 2 * 2.1 * (0.55 + 0.45 * e), 1, h.d * 2 * 2.1 * (0.55 + 0.45 * e)))); M.L[2].setColorAt(d++, _hc.setHex(0x6f6a62).lerp(h.col, 0.2)); }
         return;
@@ -376,17 +377,18 @@
       let wall = b.skin && b.skin.hex != null ? b.skin.hex : b.wallColor != null ? b.wallColor : 0x8b8f94;
       try { const m = rubbleMats(b)[0].material; if (m && m.color && !(b.skin && b.skin.hex != null) && !m.map) wall = m.color.getHex(); } catch (e) {}
       h = { x: b.ox, z: b.oz, y: b.gy || b.oy || (CBZ.floorAt ? (+CBZ.floorAt(b.ox + b.w * 0.75, b.oz, 2) || 0) : 0), w: b.w * 0.5 + 1.6 + Math.min(4, H * 0.05), d: b.d * 0.5 + 1.6 + Math.min(4, H * 0.05),
-        h: Math.max(0.7, Math.min(7.5, (0.19 * H + 0.45) * (0.9 + 0.25 * hash))), yaw: b.yaw || (b.group && b.group.rotation ? b.group.rotation.y : 0) || 0, turn: hash < 0.5 ? 0 : Math.PI, k: slow ? 0 : 1, to: 1, key: key, b: b,
+        h: Math.max(0.7, Math.min(7.5, (0.19 * H + 0.45) * (0.9 + 0.25 * hash))), yaw: b.yaw || (b.group && b.group.rotation ? b.group.rotation.y : 0) || 0, turn: hash < 0.5 ? 0 : Math.PI, k: slow ? 0 : 1, to: 1, key: key, b: b, fine: fines < HEAP_FINE,
         col: new THREE.Color(typeof wall === "number" ? wall : 0x8b8f94).lerp(new THREE.Color(0x9a958c), 0.22), plats: null,
         // what city/ruin.js builds from. (What came down in front of him has its own pieces and its own stump: no walls out of nothing)
         wall: new THREE.Color(typeof wall === "number" ? wall : 0x8b8f94), bw: b.w * 0.5, bd: b.d * 0.5, st: st, fh: b.FH || H / st, seed: CBZ.hashN ? CBZ.hashN(Math.round(b.ox), Math.round(b.oz), 77) : 77, stood: slow ? 0.16 : 1 };
+      if (h.fine) fines++;
       HEAPS.set(key, h); heapsMoving.add(h); heapDirty = true;
       return h;
     },
     drop: function (key, slow) {
       const h = HEAPS.get(key); if (!h) return;
       heapSteps(h, false);
-      if (slow) { h.to = 0; heapsMoving.add(h); } else { scrap(h); HEAPS.delete(key); heapsMoving.delete(h); }
+      if (slow) { h.to = 0; heapsMoving.add(h); } else { scrap(h); if (h.fine) fines--; HEAPS.delete(key); heapsMoving.delete(h); }
       heapDirty = true;
     },
     at: function (x, z) { let r = null; HEAPS.forEach(function (h) { if (Math.abs(x - h.x) < h.w && Math.abs(z - h.z) < h.d) r = h; }); return r; },
@@ -400,7 +402,7 @@
       const lim = h.to && h.k < 1 && CBZ.collapse && CBZ.collapse.left ? 1 - CBZ.collapse.left(h.b.group) : 1;
       if (h.to && h.k >= lim && lim < 1) return;
       h.k += Math.sign(h.to - h.k) * dt / (h.to ? 5 : 3);
-      if (h.to ? h.k >= 1 : h.k <= 0) { h.k = h.to; heapsMoving.delete(h); if (h.to) heapSteps(h, true); else { scrap(h); HEAPS.delete(h.key); } }
+      if (h.to ? h.k >= 1 : h.k <= 0) { h.k = h.to; heapsMoving.delete(h); if (h.to) heapSteps(h, true); else { scrap(h); if (h.fine) fines--; HEAPS.delete(h.key); } }
     });
     heapDirty = false;
     heapDraw();
@@ -436,6 +438,43 @@
       destroy(l, { quiet: true, silent: true, at: rec.at, held: rec.held });
     });
     if (n > 3) relinkOf = null;
+    clearOut(); nearRuins();
+  }
+  /* WHAT IS LEFT OF A FALLEN HOUSE IS ITS HEAP. The house itself, every wall,
+     door, pane and chair of it, lay hidden in its parcel beside the heap until
+     the day it is built again, a quarter of an hour on: a town that was bombed
+     with somebody in it weighed what it had weighed whole, and its rubble on
+     top. A parcel whose houses are all down is let go of, as soon as nobody has
+     it in the picture and nothing cut from it stands or falls there any more;
+     raised again it leaves them out, and on their day they are built new. */
+  function clearOut() {
+    const C = CBZ.collapse; let n = 0;
+    ledger.forEach(function (rec) {
+      const j = rec.lot && rec.lot.job;
+      if (n > 1 || !j || !j.lots || !hasShell(rec.lot) || !CBZ.streamAgain || !unseen(j)) return;
+      for (const l of j.lots) {
+        const r = l.demolished && ledger.get(keyOf(l)); if (!r || r.held || r._tw) return;
+        if (C && C.holds && l.building.group && C.holds(l.building.group)) return;
+      }
+      if (CBZ.streamAgain(j)) n++;
+    });
+  }
+  /* THE RUINS NEAREST TO HIM ARE THE RUINS. So many have their own walls,
+     floors and joists (city/ruin.js), the rest are heaps; it was the first that
+     fell, wherever, and when one of them was cleared away the next in the list
+     turned from a heap into a ruin before his eyes. One a second changes
+     places, and both out of the picture. */
+  const ruinSeen = function (h) { return !CBZ.sightCanSee || CBZ.sightCanSee(h.x, h.y + h.h, h.z, Math.max(h.w, h.d) + 3); };
+  function nearRuins() {
+    const P = CBZ.camera && CBZ.camera.position; if (!P || !CBZ.ruinMesh || HEAPS.size <= fines && fines <= HEAP_FINE) return;
+    let a = null, da = 280, z = null, dz = 0;
+    HEAPS.forEach(function (h) {
+      const d = Math.hypot(h.x - P.x, h.z - P.z);
+      if (h.fine ? d > dz && !ruinSeen(h) : d < da && h.to && h.k >= 1 && !ruinSeen(h)) { if (h.fine) { z = h; dz = d; } else { a = h; da = d; } }
+    });
+    if (!a || fines >= HEAP_FINE && (!z || dz < da * 1.3 + 15)) return;
+    if (fines >= HEAP_FINE) { scrap(z); z.fine = false; fines--; }
+    a.fine = true; fines++; heapDirty = true;
   }
 
   function buildRubble(rec) {

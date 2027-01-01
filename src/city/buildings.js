@@ -12364,6 +12364,7 @@
         return function () { try { fn(); } catch (e) { console.error("[home cell " + k + "]", e); } };
       }), { name: "homes " + k });
       // (its houses can fall before they are raised: city/structural.js boxOf. Not one that somebody else has built on since)
+      if (job) job.lots = c.lots;
       if (job) for (const l of c.lots) if (l.kind === "tower") Object.defineProperty(l, "job", { value: job, writable: true, configurable: true });
     });
 

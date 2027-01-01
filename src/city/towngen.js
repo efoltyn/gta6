@@ -1770,6 +1770,7 @@
       const job = !CBZ.sliceAt ? null : CBZ.sliceAt(q.rect, fns[0], { name: "town lot " + (cfg.name || ""), gen: steps, see: q.lots.some(function (pl) { return pl.lotRec.building && pl.lotRec.building.fuelStation; }) });      // (a filling station has no far copy: it stands out to the haze)
       if (!CBZ.sliceAt) for (const f of fns) f();
       // (whose parcel it is: a house that is down is never raised, and comes down before it ever was: city/structural.js boxOf)
+      if (job && !q.lots.some(function (pl) { return pl.lotRec.building && pl.lotRec.building.fuelStation; })) job.lots = q.lots.map(function (pl) { return pl.lotRec; });
       for (const pl of q.lots) { pl.lateShell = true; if (job && !(pl.lotRec.building && pl.lotRec.building.fuelStation)) Object.defineProperty(pl.lotRec, "job", { value: job, writable: true, configurable: true }); }
     }
 
