@@ -991,14 +991,14 @@
      `defines`) was: whoever walked past was drawn in the colour of his number, pale, a red shirt pink, and it was live for a
      night (looks/r112/tone.jpg). So nothing is taken on trust: every field of a material that is not as three makes it, and that
      whoever asks here does not carry over himself (below), keeps its thing to itself; and so does a word in `defines`. */
-  const CARRIED = new Set(["uuid", "name", "type", "version", "userData", "color", "emissive", "emissiveIntensity", "map", "side", "vertexColors", "opacity", "transparent", "depthWrite", "visible", "_alphaTest", "alphaTest"]);
+  const CARRIED = new Set(["uuid", "name", "type", "version", "userData", "color", "emissive", "emissiveIntensity", "map", "side", "vertexColors", "opacity", "transparent", "depthWrite", "visible", "_alphaTest", "alphaTest", "shadowSide", "alphaToCoverage", "shininess", "roughness", "metalness", "specularMap", "envMap"]);
   const IDLE = /^(blend(Src|Dst|Equation|Color|Alpha)|stencil(Func|Ref|Fail|ZFail|ZPass|FuncMask)|stencilWriteMask|polygonOffset(Factor|Units)|(reflectivity|refractionRatio|combine|envMap(Rotation|Intensity)|specularIntensity)$|(lightMap|aoMap)Intensity|bumpScale|normal(MapType|Scale)|displacement(Scale|Bias)|wireframeLine|clip(Shadows|Intersection)|forceSinglePass|allowOverride|gradientMap$|_listeners$)/;
   const MADE = new Map();
   function oddField(m) {
-    let L = MADE.get(m.type); if (!L) { const d = m.isMeshBasicMaterial ? new THREE.MeshBasicMaterial() : new THREE.MeshLambertMaterial(); MADE.set(m.type, L = Object.keys(d).filter((k) => !CARRIED.has(k) && !IDLE.test(k) && (d[k] === null || typeof d[k] !== "object")).map((k) => [k, d[k]])); }
+    let L = MADE.get(m.type); if (!L) { const d = new THREE[m.isMeshBasicMaterial || m.isMeshPhongMaterial || m.type === "MeshStandardMaterial" ? m.type : "MeshLambertMaterial"](); MADE.set(m.type, L = Object.keys(d).filter((k) => !CARRIED.has(k) && !IDLE.test(k) && (d[k] === null || typeof d[k] !== "object")).map((k) => [k, d[k]])); }
     for (let i = 0; i < L.length; i++) if (m[L[i][0]] !== L[i][1]) return L[i][0]; return null;
   }
-  const words = (m) => { let n = 0; if (m.defines) for (const k in m.defines) n += k === "CBZ_LOOK" ? 1 : k === "CBZ_HAIR" ? 2 : k === "CBZ_SOFT" ? 0 : 64; return n; };      // (1 the look, 3 hair)
+  const words = (m) => { let n = 0; if (m.defines) for (const k in m.defines) n += k === "CBZ_LOOK" ? 1 : k === "CBZ_HAIR" ? 2 : k === "CBZ_SOFT" || k === "STANDARD" ? 0 : 64; return n; };      // (1 the look, 3 hair)
   const glows = (m) => m.emissiveIntensity > 0 && !!m.emissive && (m.emissive.r > 0 || m.emissive.g > 0 || m.emissive.b > 0);
   const kindOfMat = (m) => { if (!m || Array.isArray(m)) return null; const k = m.userData && m.userData.stand; return k ? typeof k.mat === "function" ? k : null : plainMat(m) ? (glows(m) ? GLOW : PLAIN) : null; };
   function plainMat(m) {
@@ -1154,7 +1154,7 @@
   const SOON = [];
   function soonOne(o) {
     const g = o.geometry; if (!g || !wanted()) return false;
-    if (o.isInstancedMesh) { if (!LETS() || !g.attributes.normal || listOf(o, o._cbzPk || (o._cbzLk || (o._cbzLk = {}))) === null) return false; const n = (g.index ? g.index.count : g.attributes.position.count) / 3; if (n > SHAPE_MAX) return false; SOON.push(o); return true; }
+    if (o.isInstancedMesh) { if (!LETS() || !g.attributes.normal || listOf(o, o._cbzPk || (o._cbzLk || (o._cbzLk = {}))) === null) return false; const n = (g.index ? g.index.count : g.attributes.position.count) / 3; if (n > (o.userData.pedPool ? PED_MAX : SHAPE_MAX)) return false; SOON.push(o); return true; }
     if (!STAND() || !mayStand(o, g)) return false; if (o._cbzSt === undefined) standing(o, g); return true;
   }
   function takeSoon(until) {
@@ -1247,11 +1247,19 @@
      Another camera draws the pools themselves. ?cfg_DRAW_PACK_LETS=0: every pool draws itself. 
      (It was off in 61: people who walk stood there paler than they are, a red shirt pink, until a list carried the word of their
      material: oddField, words, above. Looked at again close, by day and night: looks/r113/tone1.jpg.) */
-  // Smaller packets improve rejection on curved limbs. The phone shape
-  // texture still tops out at 12 MiB (16,384 packets of eight triangles).
-  const LET = CBZ.deviceClass === "phone" ? 8 : 16, LV = LET * 3, LW = 1536, LROWS = 128, LMAX = 16384, SHAPE_MAX = 3000;
+  // Smaller packets improve rejection on curved limbs.
+  /* A CORNER LIES THERE ONCE. Every triangle had its three corners written out, 96 bytes a triangle, so those 12 MiB were 131,000
+     triangles: thirty dressed people. Seventy-five are half a million, and three quarters of their parts were drawn one by one
+     behind a full table, 400 draws and 900 KB of corners and places a picture (people-weight, 1 Jan 2027, counted over a stand-in card). A shape is
+     its packets now, 24 numbers of sixteen bits each that say which corner, and after them its corners (shapeOf: one texel, or two).
+     Sixteen smooth triangles share nine corners: a sixth of the room.
+       LCELL  what room is given out in, six texels
+       LMAX   how many cells at the most, 24 MiB: as many as a row can name. What finds no room is drawn from buffers of its own, and
+              those are three times the size: the table grows by need (table, below), it is no saving to stop it */
+  const LET = CBZ.deviceClass === "phone" ? 8 : 16, LV = LET * 3, LW = 1536, LROWS = 128, LCELL = 6, LMAX = 262144, SHAPE_MAX = 3000, PED_MAX = 12000;      // (a person's chest or coat close by is four to six thousand triangles, and every one of them was a draw of its own)
   const LT = { tex: { value: null }, rows: 0, n: 0, by: new WeakMap(), sets: new Map(), used: [], id: 0, lets: 0, all: [], holes: [], ms: 0, msAt: -1 };
   const LOOK_L = { position: 1, normal: 1, color: 1, uv: 1, bodyFx: 1 };
+  const woven = (m, A) => !!m.specularMap && m.isMeshLambertMaterial === true && !m.alphaMap && !!A.hatFab && !!A.hatSm;      // (a hat's cloth and seams: entities/headwear.js installFabric)
   const soft = (m) => !!(m && m.defines && m.defines.CBZ_SOFT !== undefined);        // (it dissolves before its distance ends, core/sight.js: on a list the row says where that is)
   // the name of the list it belongs to, or null
   function listOf(im, rec) {
@@ -1286,29 +1294,30 @@
     rec._lkDW = m.depthWrite; rec._lkV = m.visible; rec._lkC = m.vertexColors; rec._lkF = m.fog;
     rec._lkRO = im.renderOrder; rec._lkL = im.layers.mask; rec._lkBR = im.onBeforeRender;
     rec._lkDRS = dr.start; rec._lkDRC = dr.count;
-    const isLam = !!m.isMeshLambertMaterial, isBas = !!m.isMeshBasicMaterial;
-    if (!isLam && !isBas) { rec._lkPerm = true; return null; }
+    // (what people wear shines too, a badge, a holster, a helmet: a list for each shine)
+    const isLam = !!m.isMeshLambertMaterial, isBas = !!m.isMeshBasicMaterial, ped = im.userData.pedPool === true, shine = !ped ? "" : m.isMeshPhongMaterial ? "P" + m.specular.getHex() + "," + m.shininess : m.type === "MeshStandardMaterial" ? "M" + m.roughness + "," + m.metalness + (m.envMap ? m.envMap.uuid + m.envMapIntensity : "") : "";
+    if (!isLam && !isBas && !shine) { rec._lkPerm = true; return null; }
     const A = g.attributes;
     if (im.morphTexture || g._cbzHalf || !A.normal || (g.morphAttributes.position && g.morphAttributes.position.length)) { rec._lkPerm = true; return null; }
     if (im.renderOrder || im.layers.mask !== 1 || im.onBeforeRender !== NOOP || dr.start || dr.count !== Infinity) return null;
     if (m.transparent || m.opacity !== 1 || m.side === 1 || m.polygonOffset || !m.fog || m.flatShading || m.wireframe || !m.depthTest || !m.depthWrite || !m.colorWrite || !m.visible || m.stencilWrite || m.blending !== 1 || !m.toneMapped || m.alphaHash || m.alphaToCoverage && !m._cbzHair || m.clippingPlanes || m.dithering) return null;
-    const own = OWN.call(m, "onBeforeCompile") || OWN.call(m, "customProgramCacheKey"), pin = A.pinUv;
+    const own = OWN.call(m, "onBeforeCompile") || OWN.call(m, "customProgramCacheKey"), pin = A.pinUv, hat = ped && !m.map && woven(m, A);
     const page = own && pin && pin.isInstancedBufferAttribute && !!m.map && OWN.call(m, "customProgramCacheKey") && m.customProgramCacheKey() === "pedinst-page";
     if (page && !isLam) { rec._lkPerm = true; return null; }
     if (own && !page) { if (m.map || !pin || !pin.isInstancedBufferAttribute) rec._lkPerm = true; return null; }
     if (!page && (atVal > 0 || m.map)) return null;
-    for (let i = 1; i < PICS.length; i++) if (m[PICS[i]]) return null;
-    for (const k in A) if (!LOOK_L[k] && !(k === "pinUv" && page)) { rec._lkPerm = true; return null; }
+    for (let i = 1; i < PICS.length; i++) if (m[PICS[i]] && !(shine && PICS[i] === "envMap") && !(hat && PICS[i] === "specularMap")) return null;
+    for (const k in A) if (!LOOK_L[k] && !(k === "pinUv" && page) && !(hat && (k === "hatFab" || k === "hatSm"))) { rec._lkPerm = true; return null; }
     const w = words(m);
-    if (w > 3 || w === 2 || (w && !isLam)) { rec._lkPerm = true; return null; }
+    if (w > 3 || w === 2 || (w && isBas) || (w > 1 && !isLam)) { rec._lkPerm = true; return null; }
     if (oddField(m)) return null;
-    return (rec._lk = (soft(m) ? "S" : "") + (m.side === 2 ? "2" : "1") + (w ? (w === 3 ? "H" : "L") : "") + (page ? "p" + m.map.uuid + "|" + atVal : ""));
+    return (rec._lk = shine + (soft(m) ? "S" : "") + (m.side === 2 ? "2" : "1") + (m.shadowSide === null ? "" : "b" + m.shadowSide) + (w ? (w === 3 ? "H" : "L") : "") + (page ? "p" + m.map.uuid + "|" + atVal : "") + (hat ? "h" + m.specularMap.uuid : ""));
   }
   /* A PICTURE THAT IS NEW TO THE CARD GOES THERE WHOLE. Three makes room for it and then sends the ranges that were named, if any
      were: when the table had grown and another shape joined it in the same picture, that one was all the card got, and every
      older shape was gone. Ranges are named only once the card has it (onUpdate), and no more after it was taken away.
      What nobody has drawn for half a minute gives its place to the next. */
-  const LROOM = CBZ.deviceClass === "phone" ? 256 : 1024;      // rows of it from the first (8,192 phone / 16,384 desktop packets): it grew by doubling, in the middle of play, and each time went up whole
+  const LROOM = CBZ.deviceClass === "phone" ? 256 : 1024;      // rows of it from the first (6 MB phone / 24 MB desktop): it grew by doubling, in the middle of play, and each time went up whole
   /* THE TABLE LIES ON THE CARD AND NOWHERE ELSE: it was kept here as well, twelve megabytes, only to be sent again when it grew. A new
      shape is written straight into its rows; a table that is too small is copied into a larger one by the card. */
   function table(r, old, rows) {
@@ -1320,18 +1329,18 @@
     }
     return T;
   }
-  // the numbers of k packets into their rows, from packet `at` on
+  // the numbers of k cells into their rows, from cell `at` on
   function writeShape(at, k, d) {
-    const R = CBZ.renderer, gl = SH.gl, h = R.properties.get(LT.tex.value).__webglTexture, st = R.state, a0 = at * LV * 2, e = (at + k) * LV * 2; if (!h) return false;
+    const R = CBZ.renderer, gl = SH.gl, h = R.properties.get(LT.tex.value).__webglTexture, st = R.state, a0 = at * LCELL, e = (at + k) * LCELL; if (!h) return false;
     st.bindTexture(gl.TEXTURE_2D, h); st.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); st.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); st.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); st.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     for (let a = a0; a < e;) { const x = a % LW, y = Math.floor(a / LW), all = x === 0 && e - a >= LW, w = all ? LW : Math.min(LW - x, e - a), H = all ? Math.floor((e - a) / LW) : 1; gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, H, gl.RGBA_INTEGER, gl.UNSIGNED_INT, d.subarray((a - a0) * 4, (a - a0 + w * H) * 4)); a += w * H; }
-    st.unbindTexture(); S.bytes += k * LV * 32; return true;
+    st.unbindTexture(); S.bytes += k * LCELL * 16; return true;
   }
   /* WHO IS NOT DRAWN ANY MORE GIVES HIS PLACE BACK. The table used to be thrown away whole when it was full, and in the next picture
      every shape in sight was written again and the whole of it sent: 236 ms and 94 (Juniper, 24 Dec 2026). */
   function letsFree(at) {
-    const old = at || (LT.n > LROOM * LW / LV / 2 * 0.7 ? 480 : 1800);      // (nearly full: sooner, or it doubles for two towns at once)
-    let n = 0; for (const s of LT.all) { if (V.frame - s.seen <= old) { LT.all[n++] = s; continue; } s.dead = true; const i = s.L.indexOf(s); if (i >= 0) s.L.splice(i, 1); LT.holes.push([s.at, s.k]); }
+    const old = at || (LT.n > LROOM * LW / LCELL * 0.7 ? 480 : 1800);      // (nearly full: sooner, or it doubles for two towns at once)
+    let n = 0; for (const s of LT.all) { if (V.frame - s.seen <= old) { LT.all[n++] = s; continue; } s.dead = true; const i = s.L.indexOf(s); if (i >= 0) s.L.splice(i, 1); LT.holes.push([s.at, s.c]); }
     if (n === LT.all.length) return; LT.all.length = n; const H = LT.holes.sort((a, b) => a[0] - b[0]); let w = 0;
     for (let i = 1; i < H.length; i++) if (H[w][0] + H[w][1] === H[i][0]) H[w][1] += H[i][1]; else H[++w] = H[i];
     H.length = w + 1; if (H[w][0] + H[w][1] === LT.n) LT.n = H.pop()[0];
@@ -1357,7 +1366,7 @@
   // pending worker request must never split a free slot or grow the table.
   function roomForShape(k) {
     const at = letsAt(k, false);
-    if ((at < 0 || (LT.rows && (at + k) * LV * 2 > LT.rows * LW)) &&
+    if ((at < 0 || (LT.rows && (at + k) * LCELL > LT.rows * LW)) &&
         V.frame - (LT.freeAt ?? -99) > 60) {
       LT.freeAt = V.frame;
       letsFree(120);
@@ -1376,17 +1385,18 @@
   // triangle corner. Bin the *actual winding* of opaque body triangles once,
   // while the packet table is being written. Keep the source geometry, UVs,
   // physics, and the order of the corners within a triangle intact.
+  // tri: three corners each, put in order here; floats: where the corners are.
   const facesOn = () => CBZ.deviceClass === "phone" && CBZ.CONFIG?.DRAW_PACK_FACING !== false;
-  function facePackets(data, floats, count) {
+  function facePackets(tri, floats, count) {
     // Six cube faces, four by four cells each. Thin and degenerate faces go
     // in a separate cell, never culled. Scratch is shared by all shapes.
     const cells = pad("cell", Uint8Array, count), bins = pad("bins", Uint16Array, 97);
-    const planes = pad("planes", Float32Array, count * 4), tmp = pad("corners", Uint32Array, count * 24);
+    const planes = pad("planes", Float32Array, count * 4), tmp = pad("corners", Uint32Array, count * 3);
     bins.fill(0, 0, 97);
     for (let i = 0; i < count; i++) {
-      const o = i * 24, x = floats[o], y = floats[o+1], z = floats[o+2];
-      const ax = floats[o+8]-x, ay = floats[o+9]-y, az = floats[o+10]-z;
-      const bx = floats[o+16]-x, by = floats[o+17]-y, bz = floats[o+18]-z;
+      const o = tri[i*3] * 3, q = tri[i*3+1] * 3, r = tri[i*3+2] * 3, x = floats[o], y = floats[o+1], z = floats[o+2];
+      const ax = floats[q]-x, ay = floats[q+1]-y, az = floats[q+2]-z;
+      const bx = floats[r]-x, by = floats[r+1]-y, bz = floats[r+2]-z;
       const nx = ay*bz-az*by, ny = az*bx-ax*bz, nz = ax*by-ay*bx;
       const a = Math.abs(nx), b = Math.abs(ny), c = Math.abs(nz), m = Math.max(a,b,c);
       let id = 96;
@@ -1415,14 +1425,14 @@
     }
     for (let i = 0; i < count; i++) {
       const dst = bins[cells[i]]++, o = ((dst / LET)|0) * 7, h = i * 4;
-      for (let j = 0; j < 24; j++) tmp[dst*24+j] = data[i*24+j];
+      for (let j = 0; j < 3; j++) tmp[dst*3+j] = tri[i*3+j];
       for (let j = 0; j < 3; j++) {
         const l = o + j*2, f = planes[h+j];
         bounds[l] = Math.min(bounds[l], f); bounds[l+1] = Math.max(bounds[l+1], f);
       }
       bounds[o+6] = Math.max(bounds[o+6], planes[h+3]);
     }
-    data.set(tmp.subarray(0, count*24));
+    tri.set(tmp.subarray(0, count*3));
     return bounds;
   }
 
@@ -1434,7 +1444,7 @@
     const i0 = g*n-h*m, i1 = h*l-f*n, i2 = f*m-g*l, det = a*i0+b*i1+c*i2;
     const X = eye.x-d[o+3], Y = eye.y-d[o+7], Z = eye.z-d[o+11];
     if (!(det > 1e-10) || X*X+Y*Y+Z*Z < 4) {
-      for (let i = 0; i < s.k; i++) { e[w++] = s.at+i; e[w++] = row; }
+      for (let i = 0; i < s.k; i++) { e[w++] = i; e[w++] = row; }
       return w;
     }
     const x = (X*i0+Y*(c*m-b*n)+Z*(b*h-c*g))/det;
@@ -1444,65 +1454,117 @@
     const edge = -0.003 - 0.02*Math.sqrt(x*x+y*y+z*z), p = s.faces;
     for (let j = 0, k = 0; j < s.k; j++, k += 7) {
       if (x*p[k+ix]+y*p[k+iy]+z*p[k+iz]+p[k+6] < edge) continue;
-      e[w++] = s.at+j; e[w++] = row;
+      e[w++] = j; e[w++] = row;
     }
     return w;
   }
-  // where its shape lies among the shapes; undefined: not now, null: never. Two times four whole numbers a corner: where it is (floats), its
-  // normal (three bytes); what the look reads of it (world/materials.js bodyFx, four bytes; none: 255), its place on a picture
-  // (two of sixteen bits, -0.5 to 1.5; s.wide: it has some beyond that, and joins nobody who wears one), its colour (three of sixteen)
+  /* where its shape lies among the shapes; undefined: not now, null: never.
+       at, c   its first cell, and how many: first its packets, then its corners
+       k       its packets
+       size    how its corners are written, as the card is told (r4.w of its row): 1 if in two texels, and how far it reaches
+     A corner that is plain white (whoever takes his colour from his row: all of a body and its clothes) is one texel: where it is, in
+     32,768ths of the first power of two the shape stays under (a chest: 0.04 mm), which way it looks, folded into an eight-sided
+     square, what the look reads of it (world/materials.js bodyFx; none: 255), its place on a picture (two of sixteen bits, -0.5 to
+     1.5; wide: it has some beyond that, and joins nobody who wears one). One that has a colour of its own is two: where it is in
+     floats, its normal in three bytes, those same two, its colour in three of sixteen bits. A hat's is three: how much of each weave it
+     is and how it stands to a seam as well, and its place on the weave in floats, which goes round sixty times. Hair lies on its
+     picture from -8 to 8. */
+  const OCT = [0, 0];
+  function octOf(x, y, z) {
+    const l = Math.abs(x) + Math.abs(y) + Math.abs(z) || 1; x /= l; y /= l; if (z < 0) { const q = x; x = (1 - Math.abs(y)) * (q < 0 ? -1 : 1); y = (1 - Math.abs(q)) * (y < 0 ? -1 : 1); }
+    OCT[0] = (x + 1) * 127.5; OCT[1] = (y + 1) * 127.5; return l;
+  }
+  // (of the four that lie round it the one that looks most nearly the same way)
+  function oct16(x, y, z) {
+    octOf(x, y, z); const u0 = Math.floor(OCT[0]), v0 = Math.floor(OCT[1]); let best = -9, r = 0;
+    for (let i = 0; i < 4; i++) {
+      const u = Math.min(255, u0 + (i & 1)), v = Math.min(255, v0 + (i >> 1)); let a = u / 127.5 - 1, b = v / 127.5 - 1; const c = 1 - Math.abs(a) - Math.abs(b), t = Math.max(-c, 0); a += a < 0 ? t : -t; b += b < 0 ? t : -t;
+      const d = (a * x + b * y + c * z) / Math.sqrt(a * a + b * b + c * c); if (d > best) { best = d; r = u | v << 8; }
+    }
+    return r;
+  }
   function shapeOf(g, m, ahead, ped) {
-    const A = g.attributes, P = A.position, X = g.index, C = m.vertexColors && A.color || null, U = A.uv || null, F = A.bodyFx || null; let L = LT.by.get(P); if (!L) LT.by.set(P, L = []);
-    for (let i = 0; i < L.length; i++) { const s = L[i]; if (s.X === X && s.U === U && s.F === F && (s.C === C || s.white && C && /~tint/.test(g.name || ""))) { if (s.pv !== P.version) return null; s.seen = V.frame; return s.no || s.wide && m.map ? null : s; } }
-    const s = { X: X, C: C, U: U, F: F, pv: P.version, at: 0, k: 0, white: true, no: false, wide: false }, nt = (X ? X.count : P.count) / 3 | 0;
-    if (nt > SHAPE_MAX || nt < 1) { s.no = true; L.push(s); return null; }
+    const A = g.attributes, P = A.position, X = g.index, C = m.vertexColors && A.color || null, U = A.uv || null, F = A.bodyFx || null, hair = m._cbzHair === true, hat = woven(m, A), drawn = !!m.map || hair; let L = LT.by.get(P), s = null; if (!L) LT.by.set(P, L = []);
+    for (let i = 0; i < L.length; i++) { const q = L[i]; if (q.X === X && q.U === U && q.F === F && q.hair === hair && q.hat === hat && (q.C === C || q.white && C && /~tint/.test(g.name || ""))) { if (q.pv !== P.version) return null; if (q.at < 0) { s = q; break; } q.seen = V.frame; return q.no || q.wide && drawn ? null : q; } }
+    const nt = (X ? X.count : P.count) / 3 | 0, nc = nt * 3;
+    if (!s) { s = { X: X, C: C, U: U, F: F, hair: hair, hat: hat, pv: P.version, at: -1, k: Math.ceil(nt / LET), c: 0, size: 0, white: true, no: false, wide: false }; if (nt > (ped ? PED_MAX : SHAPE_MAX) || nt < 1) { s.no = true; s.at = 0; L.push(s); return null; } }
     if (!SH.gl || !cardList() || !CBZ.renderer.initTexture) return undefined;      // (there is no card yet)
     /* THREE MILLISECONDS OF NEW SHAPES A PICTURE. A town that comes into view has hundreds; who waits is drawn as himself. */
     if (LT.msAt !== V.frame) { LT.msAt = V.frame; LT.ms = 0; } if (LT.ms > 3 && !CBZ.cardUp) return undefined;
-    s.k = Math.ceil(nt / LET);
-    if (!roomForShape(s.k)) { S.tableMiss++; return null; }
+    // (c: it was written out before, and there was no room: it is not opened again until there is)
+    if (!roomForShape(s.c || Math.ceil((s.k * LV / 8 + Math.min(P.count, nc) * 0.5) / LCELL))) { S.tableMiss++; return null; }
     if (ahead) {
       let all = true;
-      for (const a of [P, A.normal, X, C, U, F]) if (!want(a)) all = false;
+      for (const a of hat ? [P, A.normal, X, C, U, F, A.hatFab, A.hatSm] : [P, A.normal, X, C, U, F]) if (!want(a)) all = false;
       if (!all) return undefined;
     }
     const t0 = performance.now();
     const p = forShape(P,0), n = forShape(A.normal,1), x = forShape(X,2);
-    const c = forShape(C,3), u = forShape(U,4), f = forShape(F,5);
-    if (!p || !n || X && !x || C && !c || U && !u || F && !f) return undefined;
-    s.at = letsAt(s.k, true);
-    if (s.at < 0) return null;
-    s.seen = V.frame; s.L = L; L.push(s); LT.all.push(s); const need = Math.ceil(LT.n * LV * 2 / LW), T0 = LT.tex.value;
+    const c = forShape(C,3), u = forShape(U,4), f = forShape(F,5), wv = hat ? held(A.hatFab) : null, sm = hat ? held(A.hatSm) : null;
+    if (!p || !n || X && !x || C && !c || U && !u || F && !f || hat && (!wv || !sm || !u)) return undefined;
+    const up = unit(P, p), un = unit(A.normal, n), zp = P.itemSize, zn = A.normal.itemSize, uc = C ? unit(C, c) : 1, zc = C ? C.itemSize : 3, uu = U ? unit(U, u) : 1, zu = U ? U.itemSize : 2, uf = F ? unit(F, f) * 255 : 1, zf = F ? F.itemSize : 4, b8 = (v) => Math.max(0, Math.min(255, Math.round((v + 1) * 127.5))), b16 = (v) => Math.max(0, Math.min(65535, Math.round(v * 65535))), by = (v) => Math.max(0, Math.min(255, Math.round(v * uf))), u0 = hair ? 8 : 0.5, u1 = hair ? 16 : 2, at = (v) => { v = (v + u0) / u1; if (!(v >= 0 && v <= 1)) s.wide = true; return b16(v); };
+    let most = 0; s.white = true; for (let i = 0; i < nc; i++) { const v = x ? x[i] : i, q = v * zp, w = v * zc; most = Math.max(most, Math.abs(p[q]), Math.abs(p[q + 1]), Math.abs(p[q + 2])); if (C && (c[w] * uc < 0.999 || c[w + 1] * uc < 0.999 || c[w + 2] * uc < 0.999)) s.white = false; } most *= up;
+    let ex = -7; while (ex < 9 && !(most <= 2 ** ex * 32767 / 32768)) ex++;
+    const one = s.white && ex < 9 && !hat, Z = one ? 4 : hat ? 12 : 8, vs = Math.ceil(s.k * LV / 2 / Z), step = 32768 / 2 ** ex, b15 = (v) => Math.round(v * up * step) + 32768;      // (vs: where its corners begin, counted in corners)
+    const d = pad("sh", Uint32Array, (vs + Math.min(P.count, nc) + 3) * Z + LCELL * 4), df = new Float32Array(d.buffer), tri = pad("tri", Uint32Array, nc), got = pad("got", Uint32Array, P.count), same = x ? null : pad("same", Uint32Array, 32768), pos = pad("pos", Float32Array, (vs + Math.min(P.count, nc) + 1) * 3); let nv = 0, o = vs * Z;
+    got.fill(0, 0, P.count); if (same) same.fill(0);
+    for (let i = 0; i < nc; i++) {
+      const v = x ? x[i] : i; if (got[v]) { tri[i] = vs + got[v] - 1; continue; }
+      const a = v * zp, b = v * zn, w = (vs + nv) * 3; pos[w] = p[a] * up; pos[w + 1] = p[a + 1] * up; pos[w + 2] = p[a + 2] * up;
+      const fx = F && zf > 3 ? by(f[v * zf]) | by(f[v * zf + 1]) << 8 | by(f[v * zf + 2]) << 16 | by(f[v * zf + 3]) << 24 : 255 << 24, uv = U && !hat ? at(u[v * zu] * uu) | at(u[v * zu + 1] * uu) << 16 : 0;
+      if (one) { d[o] = b15(p[a]) | b15(p[a + 1]) << 16; d[o + 1] = b15(p[a + 2]) | oct16(n[b], n[b + 1], n[b + 2]) << 16; d[o + 2] = fx; d[o + 3] = uv; }
+      else {
+        const e = v * zc; df[o] = pos[w]; df[o + 1] = pos[w + 1]; df[o + 2] = pos[w + 2]; d[o + 3] = b8(n[b] * un) | b8(n[b + 1] * un) << 8 | b8(n[b + 2] * un) << 16; d[o + 4] = fx; d[o + 5] = uv;
+        d[o + 6] = C ? b16(c[e] * uc) | b16(c[e + 1] * uc) << 16 : 0xffffffff; d[o + 7] = C ? b16(c[e + 2] * uc) : 65535;
+        if (hat) { const q = v * 4; df[o + 5] = u[v * zu] * uu; df[o + 11] = u[v * zu + 1] * uu; d[o + 8] = wv[q] | wv[q + 1] << 8 | wv[q + 2] << 16 | wv[q + 3] << 24; d[o + 9] = sm[q] & 65535 | sm[q + 1] << 16; d[o + 10] = sm[q + 2] & 65535 | sm[q + 3] << 16; }
+      }
+      // (cut without an index, every triangle on its own: a corner that is there already, number for number, is that corner)
+      if (same) {
+        let h = 0; for (let j = 0; j < Z; j++) h = Math.imul(h ^ d[o + j], 0x9E3779B1) ^ h >>> 15; h = (h ^ h >>> 13) & 32767;
+        for (; same[h]; h = h + 1 & 32767) { const q = (vs + same[h] - 1) * Z; let j = 0; while (j < Z && d[q + j] === d[o + j]) j++; if (j === Z) break; }
+        if (same[h]) { tri[i] = vs + same[h] - 1; continue; } same[h] = nv + 1;
+      }
+      got[v] = ++nv; tri[i] = vs + nv - 1; o += Z;
+    }
+    if (!s.c) { s.L = L; L.push(s); } s.c = Math.ceil((vs + nv) * Z / 4 / LCELL); s.size = one ? ex + 7 << 1 : 1;
+    s.at = roomForShape(s.c) ? letsAt(s.c, true) : -1; if (s.at < 0) { S.tableMiss++; return null; }
+    s.seen = V.frame; LT.all.push(s); const need = Math.ceil(LT.n * LCELL / LW), T0 = LT.tex.value;
     if (need > LT.rows) {
       const r = Math.max(LROOM, Math.ceil(need / 64) * 64); const T1 = table(r, T0, LT.rows); LT.rows = r; LT.tex.value = T1; if (T0) T0.dispose();
     }
-    const d = pad("sh", Uint32Array, s.k * LV * 8), df = new Float32Array(d.buffer), up = unit(P, p), un = unit(A.normal, n), zp = P.itemSize, zn = A.normal.itemSize, uc = C ? unit(C, c) : 1, zc = C ? C.itemSize : 3, uu = U ? unit(U, u) : 1, zu = U ? U.itemSize : 2, uf = F ? unit(F, f) * 255 : 1, zf = F ? F.itemSize : 4, b8 = (v) => Math.max(0, Math.min(255, Math.round((v + 1) * 127.5))), b16 = (v) => Math.max(0, Math.min(65535, Math.round(v * 65535))), by = (v) => Math.max(0, Math.min(255, Math.round(v * uf))), at = (v) => { if (!(v >= -0.5 && v <= 1.5)) s.wide = true; return b16((v + 0.5) / 2); }; let o = 0;
-    const o0 = o;
-    for (let i = 0; i < nt * 3; i++, o += 8) {
-      const v = x ? x[i] : i; df[o] = p[v * zp] * up; df[o + 1] = p[v * zp + 1] * up; df[o + 2] = p[v * zp + 2] * up; d[o + 3] = b8(n[v * zn] * un) | b8(n[v * zn + 1] * un) << 8 | b8(n[v * zn + 2] * un) << 16;
-      let r = 1, gg = 1, bb = 1; if (C) { r = c[v * zc] * uc; gg = c[v * zc + 1] * uc; bb = c[v * zc + 2] * uc; if (r < 0.999 || gg < 0.999 || bb < 0.999) s.white = false; }
-      d[o + 4] = F && zf > 3 ? by(f[v * zf]) | by(f[v * zf + 1]) << 8 | by(f[v * zf + 2]) << 16 | by(f[v * zf + 3]) << 24 : 255 << 24; d[o + 5] = U ? at(u[v * zu] * uu) | at(u[v * zu + 1] * uu) << 16 : 0; d[o + 6] = b16(r) | b16(gg) << 16; d[o + 7] = b16(bb);
-    }
-    for (const e = s.k * LV * 8; o < e; o += 8) { d[o] = d[o0]; d[o + 1] = d[o0 + 1]; d[o + 2] = d[o0 + 2]; d[o + 3] = d[o + 4] = d[o + 5] = d[o + 6] = d[o + 7] = 0; }      // (the rest of the last packet: triangles of no size)
-    if (ped && m.side === THREE.FrontSide && nt >= LET * 2 && facesOn()) s.faces = facePackets(d, df, nt);
-    writeShape(s.at, s.k, d);
-    LT.ms += performance.now() - t0; return s.wide && m.map ? null : s;
+    if (ped && m.side === THREE.FrontSide && nt >= LET * 2 && facesOn()) s.faces = facePackets(tri, pos, nt);
+    d.fill(0, 0, vs * Z); d.fill(0, o, s.c * LCELL * 4); for (let i = 0, e = s.k * LV; i < e; i++) d[i >> 1] |= (i < nc ? tri[i] : vs) << (i & 1) * 16;      // (the rest of the last packet: triangles of no size)
+    writeShape(s.at, s.c, d);
+    LT.ms += performance.now() - t0; return s.wide && drawn ? null : s;
   }
   const LET_PARS = "attribute float aV;\nattribute vec2 aLet;\nuniform highp usampler2D uShapes;\nuniform highp sampler2D uRows;\n";
-  const LET_GET = "int lk = int( aLet.x + 0.5 ) * " + LV + " + int( aV + 0.5 ), lr = int( aLet.y + 0.5 ); ivec2 lp = ivec2( ( lk % " + LW / 2 + " ) * 2, lk / " + LW / 2 + " ), lq = ivec2( ( lr % " + LROWS + " ) * 6, lr / " + LROWS + " );\n" +
-    "uvec4 l0 = texelFetch( uShapes, lp, 0 ), l1 = texelFetch( uShapes, lp + ivec2( 1, 0 ), 0 ); vec3 lv = uintBitsToFloat( l0.xyz ); vec4 r0 = texelFetch( uRows, lq, 0 ), r1 = texelFetch( uRows, lq + ivec2( 1, 0 ), 0 ), r2 = texelFetch( uRows, lq + ivec2( 2, 0 ), 0 );\n";
-  const LET_COLOR = "vec4 r3 = texelFetch( uRows, lq + ivec2( 3, 0 ), 0 ), r4 = texelFetch( uRows, lq + ivec2( 4, 0 ), 0 ); vec3 lc = vec3( float( l1.z & 65535u ), float( l1.z >> 16 ), float( l1.w & 65535u ) ) / 65535.0; vTint = r3.rgb * lc; vGlow = r4.rgb * mix( vec3( 1.0 ), lc, r4.w );\n";
-  const LET_LOOK = () => "#ifdef CBZ_LOOK\n{ vec4 lf = vec4( float( l1.x & 255u ), float( ( l1.x >> 8 ) & 255u ), float( ( l1.x >> 16 ) & 255u ), float( l1.x >> 24 ) ) / 255.0;\n" +
+  /* r4.w of its row, a whole number: bit 0 it is Basic, bit 1 its corners are two texels, bits 2 to 5 how far it reaches (two to
+     that less 7), from 6 on the cell it begins at. Then which corner: the packets' numbers, two in each of a texel's four.
+       lv where it is, ln which way it looks, lf the look's four, lu its place on a picture, lc its colour */
+  const LET_GET = "int lk = int( aLet.x + 0.5 ) * " + LV + " + int( aV + 0.5 ), lr = int( aLet.y + 0.5 ); ivec2 lq = ivec2( ( lr % " + LROWS + " ) * 6, lr / " + LROWS + " );\n" +
+    "vec4 r4 = texelFetch( uRows, lq + ivec2( 4, 0 ), 0 ); int lw = int( r4.w + 0.5 ), l = ( lw >> 6 ) * " + LCELL + ", lt = l + ( lk >> 3 ); bool lb = ( lw & 2 ) != 0;\n" +
+    "uvec4 li = texelFetch( uShapes, ivec2( lt % " + LW + ", lt / " + LW + " ), 0 ); uint lh = ( lk & 4 ) == 0 ? ( ( lk & 2 ) == 0 ? li.x : li.y ) : ( ( lk & 2 ) == 0 ? li.z : li.w );\n" +
+    "#ifdef CBZ_LETS_HAT\nconst int lstep = 3;\n#else\nint lstep = lb ? 2 : 1;\n#endif\nlt = l + int( ( lk & 1 ) == 0 ? lh & 65535u : lh >> 16 ) * lstep; ivec2 lp = ivec2( lt % " + LW + ", lt / " + LW + " );\n" +
+    "uvec4 l0 = texelFetch( uShapes, lp, 0 ); uvec2 lz = l0.zw; vec3 lv, ln, lc = vec3( 1.0 );\n" +
+    "if ( lb ) { uvec4 l1 = texelFetch( uShapes, lp + ivec2( 1, 0 ), 0 ); lz = l1.xy; lv = uintBitsToFloat( l0.xyz ); ln = vec3( float( l0.w & 255u ), float( ( l0.w >> 8 ) & 255u ), float( ( l0.w >> 16 ) & 255u ) ) / 127.5 - 1.0; lc = vec3( float( l1.z & 65535u ), float( l1.z >> 16 ), float( l1.w & 65535u ) ) / 65535.0; }\n" +
+    "else { lv = ( vec3( float( l0.x & 65535u ), float( l0.x >> 16 ), float( l0.y & 65535u ) ) - 32768.0 ) * uintBitsToFloat( uint( ( ( lw >> 2 ) & 15 ) + 105 ) << 23 );\n" +
+    "ln.xy = vec2( float( ( l0.y >> 16 ) & 255u ), float( l0.y >> 24 ) ) / 127.5 - 1.0; ln.z = 1.0 - abs( ln.x ) - abs( ln.y ); float le = max( - ln.z, 0.0 ); ln.x += ln.x < 0.0 ? le : - le; ln.y += ln.y < 0.0 ? le : - le; ln = normalize( ln ); }\n" +
+    "vec4 lf = vec4( float( lz.x & 255u ), float( ( lz.x >> 8 ) & 255u ), float( ( lz.x >> 16 ) & 255u ), float( lz.x >> 24 ) ) / 255.0; vec2 lu = vec2( float( lz.y & 65535u ), float( lz.y >> 16 ) )\n#ifdef CBZ_HAIR\n / 4095.9375 - 8.0;\n#else\n / 32767.5 - 0.5;\n#endif\n" +
+    "vec4 r0 = texelFetch( uRows, lq, 0 ), r1 = texelFetch( uRows, lq + ivec2( 1, 0 ), 0 ), r2 = texelFetch( uRows, lq + ivec2( 2, 0 ), 0 );\n";
+  const LET_COLOR = "vec4 r3 = texelFetch( uRows, lq + ivec2( 3, 0 ), 0 ); vTint = r3.rgb * lc; vGlow = r4.rgb * mix( vec3( 1.0 ), lc, float( lw & 1 ) );\n";
+  const LET_LOOK = () => "#ifdef CBZ_LOOK\n{\n" +
     (CBZ.lookVertex ? CBZ.lookVertex("lf", "vec3 cbzS = vec3( length( vec3( r0.x, r1.x, r2.x ) ), length( vec3( r0.y, r1.y, r2.y ) ), length( vec3( r0.z, r1.z, r2.z ) ) );\n", "lv",
-      "vec3( float( l0.w & 255u ), float( ( l0.w >> 8 ) & 255u ), float( ( l0.w >> 16 ) & 255u ) ) / 127.5 - 1.0", (t) => "mat3( modelViewMatrix ) * vec3( dot( r0.xyz, " + t + " ), dot( r1.xyz, " + t + " ), dot( r2.xyz, " + t + " ) )", "vec2( float( l1.y & 65535u ), float( l1.y >> 16 ) ) / 32767.5 - 0.5") : "") + "}\n#endif\n";
-  const LET_NORMAL = "vec3 ln = vec3( float( l0.w & 255u ), float( ( l0.w >> 8 ) & 255u ), float( ( l0.w >> 16 ) & 255u ) ) / 127.5 - 1.0, la = vec3( r0.x, r1.x, r2.x ), lb = vec3( r0.y, r1.y, r2.y ), le = vec3( r0.z, r1.z, r2.z );\n" +
-    "ln /= vec3( dot( la, la ), dot( lb, lb ), dot( le, le ) ); vec3 objectNormal = la * ln.x + lb * ln.y + le * ln.z;\n";
+      "ln", (t) => "mat3( modelViewMatrix ) * vec3( dot( r0.xyz, " + t + " ), dot( r1.xyz, " + t + " ), dot( r2.xyz, " + t + " ) )", "lu") : "") + "}\n#endif\n";
+  const LET_NORMAL = "vec3 la = vec3( r0.x, r1.x, r2.x ), ld = vec3( r0.y, r1.y, r2.y ), lg = vec3( r0.z, r1.z, r2.z );\n" +
+    "vec3 lm = ln / vec3( dot( la, la ), dot( ld, ld ), dot( lg, lg ) ); vec3 objectNormal = la * lm.x + ld * lm.y + lg * lm.z;\n";
   const LET_POS = "vec3 transformed = vec3( dot( r0, vec4( lv, 1.0 ) ), dot( r1, vec4( lv, 1.0 ) ), dot( r2, vec4( lv, 1.0 ) ) );\n";
   const WARM_MAP = new THREE.Texture(); WARM_MAP.colorSpace = THREE.SRGBColorSpace;
   function letMesh(m0, rows, cast, recv) {
-    const page = m0.map || null, m = new THREE.MeshLambertMaterial({ side: m0.side, map: page, alphaTest: page ? m0.alphaTest : 0 });
+    const page = m0.map || null, m = new THREE[m0.isMeshPhongMaterial || m0.type === "MeshStandardMaterial" ? m0.type : "MeshLambertMaterial"]({ side: m0.side, shadowSide: m0.shadowSide == null ? null : m0.shadowSide, map: page, alphaTest: page ? m0.alphaTest : 0 });
     m.name = "many shapes"; m._shared = true; m.userData.cbzInstanceBounded = "in its box";
+    if (m.isMeshPhongMaterial) { m.specular.copy(m0.specular); m.shininess = m0.shininess; } else if (m.isMeshStandardMaterial) { m.roughness = m0.roughness; m.metalness = m0.metalness; m.envMap = m0.envMap; m.envMapIntensity = m0.envMapIntensity; m.envMapRotation.copy(m0.envMapRotation); }
     const w = words(m0), sf = soft(m0);
+    if (m0.specularMap) { m.specularMap = m0.specularMap; m.defines = Object.assign({}, m.defines, { CBZ_LETS_HAT: "" }); }
     if (sf) m.defines = Object.assign({}, m.defines, { CBZ_SOFT: "", CBZ_SOFT_OWN: "" });
     if (w) {
       m.defines = Object.assign({}, m.defines, m0.defines); m._cbzLook = true;
@@ -1516,19 +1578,19 @@
     m.onBeforeCompile = function (sh) {
       sh.uniforms.uShapes = LT.tex; sh.uniforms.uRows = rows;
       sh.vertexShader = LET_PARS + "varying vec3 vTint, vGlow;\n" + sh.vertexShader
-        .replace("#include <uv_vertex>", LET_GET + LET_COLOR + "#include <uv_vertex>\n#ifdef USE_MAP\n{ vec4 r5 = texelFetch( uRows, lq + ivec2( 5, 0 ), 0 ); vMapUv = ( mapTransform * vec3( vec2( float( l1.y & 65535u ), float( l1.y >> 16 ) ) / 32767.5 - 0.5, 1.0 ) ).xy * r5.zw + r5.xy; }\n#endif")
-        .replace("#include <color_vertex>", "#include <color_vertex>\n" + LET_LOOK())      // (asked when it is built: world/materials.js comes after this file)
+        .replace("#include <uv_vertex>", LET_GET + LET_COLOR + "#include <uv_vertex>\n#ifdef CBZ_LETS_HAT\nuvec4 l2 = texelFetch( uShapes, lp + ivec2( 2, 0 ), 0 ); vSpecularMapUv = ( specularMapTransform * vec3( uintBitsToFloat( uvec2( lz.y, l2.w ) ), 1.0 ) ).xy;\n#endif\n#ifdef USE_MAP\n{ vec4 r5 = texelFetch( uRows, lq + ivec2( 5, 0 ), 0 ); vMapUv = ( mapTransform * vec3( lu, 1.0 ) ).xy * r5.zw + r5.xy; }\n#endif")
+        .replace("#include <color_vertex>", "#include <color_vertex>\n#ifdef CBZ_LETS_HAT\nvHatFab = vec4( float( l2.x & 255u ), float( ( l2.x >> 8 ) & 255u ), float( ( l2.x >> 16 ) & 255u ), 255.0 - float( l2.x >> 24 ) ) / 255.0; { ivec2 lq2 = ivec2( l2.yz ); vHatSm = vec4( float( ( lq2.x << 16 ) >> 16 ), float( lq2.x >> 16 ), float( ( lq2.y << 16 ) >> 16 ), float( lq2.y >> 16 ) ) * 0.01; }\n#endif\n" + LET_LOOK())      // (asked when it is built: world/materials.js comes after this file)
        
         .replace("#include <beginnormal_vertex>", LET_NORMAL).replace("#include <begin_vertex>", LET_POS);
       if (sf) sh.vertexShader = sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n" + CBZ.softGlsl("vec3( r0.w, r1.w, r2.w )", "r3.w"));
       sh.fragmentShader = "varying vec3 vTint, vGlow;\n" + sh.fragmentShader.replace("#include <color_fragment>", "diffuseColor.rgb *= vTint;\n#include <color_fragment>").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow;");
     };
-    m.customProgramCacheKey = function () { return "cbz-lets-4" + (sf ? "s" : ""); };
+    m.customProgramCacheKey = function () { return "cbz-lets-5" + (sf ? "s" : ""); };
     const g = new THREE.InstancedBufferGeometry(), v = new Float32Array(LV); for (let i = 0; i < LV; i++) v[i] = i;
     g.setAttribute("aV", new THREE.BufferAttribute(v, 1)); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(LV * 3), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(LV * 4), 4, true)); g.instanceCount = 0;      // (nobody reads it; but three draws a thing without normals in facets, and so everything round out of a list was)
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); g.boundingBox = new THREE.Box3(new THREE.Vector3(-1e6, -1e6, -1e6), new THREE.Vector3(1e6, 1e6, 1e6));
     const mesh = new THREE.Mesh(g, m); mesh.name = "many shapes"; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.raycast = function () {}; mesh.castShadow = false; mesh.receiveShadow = recv; mesh.userData.dynamic = true;
-    if (cast) { const q = new THREE.MeshDepthMaterial({ side: m0.side }); q.onBeforeCompile = function (sh) { sh.uniforms.uShapes = LT.tex; sh.uniforms.uRows = rows; sh.vertexShader = LET_PARS + sh.vertexShader.replace("#include <uv_vertex>", LET_GET + "#include <uv_vertex>").replace("#include <begin_vertex>", LET_POS); }; q.customProgramCacheKey = function () { return "cbz-lets-depth-3"; }; mesh.customDepthMaterial = q; }
+    if (cast) { const q = new THREE.MeshDepthMaterial({ side: m0.side }); if (m0.specularMap) q.defines = { CBZ_LETS_HAT: "" }; q.onBeforeCompile = function (sh) { sh.uniforms.uShapes = LT.tex; sh.uniforms.uRows = rows; sh.vertexShader = LET_PARS + sh.vertexShader.replace("#include <uv_vertex>", LET_GET + "#include <uv_vertex>").replace("#include <begin_vertex>", LET_POS); }; q.customProgramCacheKey = function () { return "cbz-lets-depth-4"; }; mesh.customDepthMaterial = q; }
     return mesh;
   }
   function letSet(rec, key, im, moving) {
@@ -1574,7 +1636,7 @@
           const q = rec.pk[j] * 16, o = r * 24; let M = a, z = q; if (W) { _m4.fromArray(a, q).premultiply(W); M = _m4.elements; z = 0; }
           const u = rec.pk[j] * cs, cr = ca ? ca[u] * cu : 1, cg = ca ? ca[u + 1] * cu : 1, cb = ca ? ca[u + 2] * cu : 1, on = basic ? 0 : 1;
           const r12 = m.color.r * cr * on, r13 = m.color.g * cg * on, r14 = m.color.b * cb * on;
-          const r16 = ec ? ec.r * ei * (basic ? cr : 1) : 0, r17 = ec ? ec.g * ei * (basic ? cg : 1) : 0, r18 = ec ? ec.b * ei * (basic ? cb : 1) : 0, r19 = basic ? 1 : 0;
+          const r16 = ec ? ec.r * ei * (basic ? cr : 1) : 0, r17 = ec ? ec.g * ei * (basic ? cg : 1) : 0, r18 = ec ? ec.b * ei * (basic ? cb : 1) : 0, r19 = s.at * 64 + s.size * 2 + (basic ? 1 : 0);
           if (!newTex) {
             const p0 = d[o], p1 = d[o + 1], p2 = d[o + 2], p3 = d[o + 3], p4 = d[o + 4], p5 = d[o + 5], p6 = d[o + 6], p7 = d[o + 7], p8 = d[o + 8], p9 = d[o + 9], p10 = d[o + 10], p11 = d[o + 11];
             const p12 = d[o + 12], p13 = d[o + 13], p14 = d[o + 14], p15 = d[o + 15], p16 = d[o + 16], p17 = d[o + 17], p18 = d[o + 18], p19 = d[o + 19];
@@ -1591,7 +1653,7 @@
             if (pa) { const t = rec.pk[j] * 4; d[o + 20] = pa[t]; d[o + 21] = pa[t + 1]; d[o + 22] = pa[t + 2]; d[o + 23] = pa[t + 3]; }
           }
           if (cameraDependent && s.faces && im.userData.pedPool) w = facingPackets(s, d, o, e, w, r, V);
-          else for (let k = 0; k < s.k; k++) { e[w++] = s.at + k; e[w++] = r; }
+          else for (let k = 0; k < s.k; k++) { e[w++] = k; e[w++] = r; }
         }
       }
       g.instanceCount = Z.live = w / 2; LT.lets += Z.live; S.backFaces += (nl-Z.live)*LET;
@@ -1641,9 +1703,9 @@
     }
     if (!letsOn()) return L;
     const K = { CBZ_LOOK: "" }, H = { CBZ_LOOK: "", CBZ_HAIR: "" };
-    for (const m of [{ side: 0 }, { side: 2 }, { side: 0, defines: { CBZ_SOFT: "" } }, { side: 0, map: WARM_MAP, alphaTest: 0.5 }, { side: 0, defines: K }, { side: 2, defines: K }, { side: 2, defines: H }, { side: 0, map: WARM_MAP, alphaTest: 0.5, defines: K }, { side: 0, map: WARM_MAP, defines: K }]) {
-      L.push(letMesh(Object.assign({ map: null, alphaTest: 0 }, m), { value: null }, false, false));
-      const lm = letMesh(Object.assign({ map: null, alphaTest: 0 }, m), { value: null }, true, true);
+    for (const m of [{ side: 0 }, { side: 2 }, { side: 0, defines: { CBZ_SOFT: "" } }, { side: 0, map: WARM_MAP, alphaTest: 0.5 }, { side: 0, defines: K }, { side: 2, defines: K }, { side: 2, shadowSide: 1, defines: H }, { side: 0, map: WARM_MAP, alphaTest: 0.5, defines: K }, { side: 0, map: WARM_MAP, defines: K }, { side: 0, specularMap: WARM_MAP, defines: K }, Object.assign(new THREE.MeshPhongMaterial(), { side: 0 })]) {
+      const like = m.isMaterial ? m : Object.assign({ map: null, alphaTest: 0 }, m); L.push(letMesh(like, { value: null }, false, false));
+      const lm = letMesh(like, { value: null }, true, true);
       lm.castShadow = true;
       L.push(lm);
     }
@@ -1971,7 +2033,7 @@
     const key = V.lets ? listOf(im, rec) : null;
     if (key !== null) {
       const A = g.attributes, cs = rec.shp;
-      if (cs && !cs.dead && rec.shpG === g && rec.shpM === mat && cs.pv === A.position.version && cs.X === g.index && cs.U === (A.uv || null) && cs.F === (A.bodyFx || null) && cs.C === (mat.vertexColors && A.color || null) && !(cs.wide && mat.map)) { cs.seen = V.frame; shp = cs; }
+      if (cs && !cs.dead && rec.shpG === g && rec.shpM === mat && cs.pv === A.position.version && cs.X === g.index && cs.U === (A.uv || null) && cs.F === (A.bodyFx || null) && cs.C === (mat.vertexColors && A.color || null) && !(cs.wide && (mat.map || mat._cbzHair))) { cs.seen = V.frame; shp = cs; }
       else { shp = shapeOf(g, mat, false, im.userData.pedPool); rec.shp = shp || null; rec.shpG = g; rec.shpM = mat; }
       if (shp && cnt * shp.k * LET < (STAND_U32 ? 3200000 : 960000)) { Z = letSet(rec, key, im, isHot); if (!ready(Z)) Z = null; }
     }
