@@ -3119,7 +3119,8 @@
         p._spawnHidden = false; p._hidT = 0; p.group.visible = true;
         CBZ.npcLife?.syncAttached?.(p, .25);
       }
-      const want = (on || c._burntIn) && !st.gone && (!p || !!(!p.dead && p._spawnHidden && !p.group?.visible));
+      const want = (on || !!c._burntIn) && !st.gone && (!p ||       // (true or false: three.js draws a body whose `visible` is undefined, and every parked car had its people in it)
+         !!(!p.dead && p._spawnHidden && !p.group?.visible));
       if (want && on && !st.blob && c._occUnmade) seatBody(c, st);
       if (!st.blob) continue;
       if (st.blob.visible !== want) st.blob.visible = want;
