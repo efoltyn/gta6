@@ -3953,7 +3953,7 @@
     if (s && (!hit || s.t < hit.dist)) hit = { actor: null, seat: { car: c, seat: s.seat, dist: s.t, head: s.head }, occupant: true, dist: s.t, head: s.head, point: o.clone().addScaledVector(d, s.t) };
     if (!hit) { hit = findCorpseHit(o, d, door.tOut, null); if (hit && !mine(hit.corpse)) hit = null; }
     if (!hit) return null;
-    hit.thru = PEN_DMG_MUL; hit.door = door;
+    hit.thru = 0.8; hit.door = door;      // (two sheets of a millimetre take little off a rifle's round: at a wall's 0.45 six of them in the chest let him drive on)
     return done(hit);
   }
   /* `reach` (optional) is how far THIS trace looks, in metres. It exists
