@@ -61,7 +61,7 @@ uniform vec2 uSandAir;
 float cbzSdH( vec2 p ) { p = mod( p, 289.0 ); vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
 float cbzSdN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( cbzSdH( i ), cbzSdH( i + vec2( 1.0, 0.0 ) ), f.x ), mix( cbzSdH( i + vec2( 0.0, 1.0 ) ), cbzSdH( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }
 #ifdef CBZ_GR
-float cbzSdAO = 1.0, cbzSdLow = 0.5;
+float cbzSdAO = 1.0, cbzSdLow = 0.5; vec2 cbzSdRun = vec2( 0.0 );
 // how high a ripple stands at q, 0..1: its slope a quarter of a wave up the wind (a wave's slope runs a quarter ahead of it, and only the slope is kept)
 float cbzSdUp( vec2 q, vec2 dx, vec2 dy ) { return clamp( 0.5 + 1.3 * ( textureGrad( uSandT, ( q - vec2( 0.030, 0.0 ) ) / ${TILE.toFixed(1)}, dx, dy ).r - 0.5 ), 0.0, 1.0 ); }
 #endif
@@ -242,11 +242,32 @@ vec4 cbzAirMix( float eye, float amount ) { return vec4( 1.0 - amount * uSandAir
 uniform sampler2D uSandF;
 // how much of p is walked over, 0..1: people keep to their ways, the wind has the rest to itself
 float cbzTrodden( vec2 p ) { return smoothstep( 0.22, 0.58, cbzSdN( p * 0.11 ) * 0.65 + cbzSdN( p * 0.53 + 7.7 ) * 0.35 ); }
+#ifdef CBZ_GR
+// (how deep it is trodden there, 0..1 of three centimetres: the third byte is its height against its neighbourhood)
+float cbzTrodD( vec2 p, vec2 k, vec2 dx, vec2 dy ) {
+  const mat2 M = mat2( 0.6, 0.8, -0.8, 0.6 );
+  float d = k.x * ( 0.80 - textureGrad( uSandF, p / 4.0, dx / 4.0, dy / 4.0 ).z ); if ( k.y > 0.02 ) d += k.y * ( 0.80 - textureGrad( uSandF, M * p / 5.3 + 0.37, M * dx / 5.3, M * dy / 5.3 ).z ); return clamp( d * 2.1, 0.0, 1.0 );
+}
+#endif
 // c: its colour, shaded (the bottom of a pit is in its own shade); given back: the slope. amount 0..1; fp: metres a pixel covers
 vec2 cbzSandTrod( inout vec3 c, vec2 p, float fp, float amount ) {
   float far = 1.0 - smoothstep( 0.03, 0.13, fp ); if ( far <= 0.0 ) return vec2( 0.0 );
-  vec3 a = texture2D( uSandF, p / 4.0 ).xyz, b = texture2D( uSandF, mat2( 0.6, 0.8, -0.8, 0.6 ) * p / 5.3 + 0.37 ).xyz;
   float k1 = amount, k2 = k1 * smoothstep( 0.35, 0.65, cbzSdN( p * 2.3 - 3.1 ) * 0.4 + cbzSdN( p * 0.53 + 7.7 ) * 0.6 ); k1 *= 1.0 - 0.75 * k2;
+#ifdef CBZ_GR
+  // a rim hides the pit behind it: down the sight in four steps, and the crossing between the last two (its caller has said GR_BEGIN)
+  vec2 dx = grAx, dy = grAy; if ( grDist <= 0.0 ) { dx = dFdx( p ); dy = dFdy( p ); }
+  float gs = far * grNear * grSee( 0.10 ) * smoothstep( 0.02, 0.15, amount );   // (gone before the slopes are)
+  cbzSdRun = vec2( 0.0 );
+  if ( gs > 0.003 ) {
+    vec2 ry = grRay * ( 0.030 * gs ), kk = vec2( k1, k2 ); float z = 0.0, pz = 0.0, d = cbzTrodD( p, kk, dx, dy ), pd = d;
+    for ( int i = 0; i < 4; i++ ) { if ( z >= d ) break; pz = z; pd = d; z += 0.25; d = cbzTrodD( p + ry * z, kk, dx, dy ); }
+    float up = pd - pz, un = z - d; z = mix( pz, z, clamp( up / max( up + un, 1e-4 ), 0.0, 1.0 ) ); cbzSdRun = ry * z; p += cbzSdRun;
+    cbzSdLow = 0.5 + 0.9 * ( z - 0.35 ) * gs * min( 1.0, 2.0 * amount ); cbzSdAO *= 1.0 - 0.20 * z * gs; c *= 1.0 + 0.055 * amount * gs;
+  }
+  mat2 M = mat2( 0.6, 0.8, -0.8, 0.6 ); vec3 a = textureGrad( uSandF, p / 4.0, dx / 4.0, dy / 4.0 ).xyz, b = textureGrad( uSandF, M * p / 5.3 + 0.37, M * dx / 5.3, M * dy / 5.3 ).xyz;
+#else
+  vec3 a = texture2D( uSandF, p / 4.0 ).xyz, b = texture2D( uSandF, mat2( 0.6, 0.8, -0.8, 0.6 ) * p / 5.3 + 0.37 ).xyz;
+#endif
   c *= 1.0 + far * 0.95 * ( ( a.z - 0.667 ) * k1 + ( b.z - 0.667 ) * k2 );
   return far * ( ( a.xy * 2.0 - 1.0 ) * k1 + mat2( 0.6, -0.8, 0.8, 0.6 ) * ( b.xy * 2.0 - 1.0 ) * k2 );
 }
