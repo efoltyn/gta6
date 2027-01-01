@@ -367,8 +367,9 @@ const PATCHES = [
     "\t\tthis.isInstancedMesh = true;\n",
     "\t\tthis.frustumCulled = false; // CBZ: r128 default (core/instcull.js owns pool culling)\n", 1, "InstancedMesh: frustumCulled false"],
   // (what the game hangs on pools and on nothing else: see "one shape for every thing of a kind". 16 of 16, out of line)
+  // (not _cbzFrustumCulled: core/instcull.js keeps the owner's frustumCulled in it, so it is there already, with its answer, when this runs)
   ["build/three.core.js", { of: "class InstancedMesh extends", text: "\n\t\tfor ( let i = 0; i < count; i ++ ) {\n\n\t\t\tthis.setMatrixAt( i, _identity );\n" },
-    "\n\t\t" + ["_cbzFrustumCulled", "_cbzMet", "_cbzMetV", "_cbzPk", "_cbzOnStand", "_cbzView", "_cbzUpdO", "_cbzUpdF", "_cbzDispO", "_cbzInstancedAll"].map((k) => "this." + k + " = ").join("") + "undefined;\n\n\t\tfor ( let i = 0; i < count; i ++ ) {\n\n\t\t\tthis.setMatrixAt( i, _identity );\n", 1, "InstancedMesh: one shape"],
+    "\n\t\t" + ["_cbzMet", "_cbzMetV", "_cbzPk", "_cbzOnStand", "_cbzView", "_cbzUpdO", "_cbzUpdF", "_cbzDispO", "_cbzInstancedAll"].map((k) => "this." + k + " = ").join("") + "undefined;\n\n\t\tfor ( let i = 0; i < count; i ++ ) {\n\n\t\t\tthis.setMatrixAt( i, _identity );\n", 1, "InstancedMesh: one shape"],
   ["build/three.core.js", "class InstancedMesh extends Mesh {\n", "class InstancedMesh extends Mesh {\n\n\tstatic {\n\n\t\tObject.defineProperties( this.prototype, { isInstancedMesh: { value: true, writable: true } } );\n\n\t}\n", 1, "InstancedMesh: once, on the class"],
 
   // ---- Box3.setFromObject / expandByObject measure GEOMETRY (r128) --------
