@@ -423,7 +423,8 @@
     if (!evictQ.length && !cur) return;
     if (CBZ.isMobileDevice) {
       if (_evCooldown > 0) { _evCooldown--; return; }
-      if (dt > 0.04) return;
+      // (a slow frame waits, but not where memory is short: a phone at 24 frames a second never gave one back)
+      if (dt > 0.04 && !(CBZ.memory && CBZ.memory.tight > 1)) return;
     }
     const R = CBZ.renderer, gl = R && R.getContext && R.getContext();
     if (!gl || typeof WebGL2RenderingContext === "undefined" || !(gl instanceof WebGL2RenderingContext)) { evictQ.length = 0; cur = null; return; }
