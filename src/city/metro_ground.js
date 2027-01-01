@@ -3055,13 +3055,7 @@
     "float mgN(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);",
     "  return mix(mix(mgH(i), mgH(i + vec2(1.0, 0.0)), u.x), mix(mgH(i + vec2(0.0, 1.0)), mgH(i + vec2(1.0, 1.0)), u.x), u.y); }",
     /* AT YOUR FEET EACH OF THEM HAS A DEPTH (world/ground_relief.js): joints are grooves, ballast is stones, soil is clods, a field is
-       ridged. mgJ: two ways of joints, s metres from the nearest either way; what is painted for them from afar gives way to it. */
-    "#ifdef CBZ_GR",
-    "float mgJ(vec2 s, float w, float d) {",
-    "  vec3 a = grCut(s.x, vec2(1.0, 0.0), w, d), b = grCut(s.y, vec2(0.0, 1.0), w, d);",
-    "  vec2 ar = (1.0 - smoothstep(vec2(w), vec2(w + 0.012), abs(s))) * (grNear * grSee(0.012)); grLean += sign(s) * ar * 0.8;",
-    "  grSink(a, vec2(1.0, 0.0), w, grNear); grSink(b, vec2(0.0, 1.0), w, grNear); grLow = mix(0.5, 1.0, max(a.x, b.x)); return max(a.x, b.x); }",
-    "#endif",
+       ridged; what is painted for them from afar gives way to it. */
     "vec3 mgSurface(vec3 base) {",
     "  float k = vMgK.x; float pr = vMgK.y; vec2 p = vMgW.xz;",
     "  float fine = 1.0 - smoothstep(18.0, 75.0, vMgD); float mid = 1.0 - smoothstep(70.0, 420.0, vMgD);",
@@ -3090,7 +3084,7 @@
     "    t = 0.90 + 0.14 * mgN(p * 0.17) + fine * (mgH(floor(p * 11.0)) - 0.5) * 0.10;",
     "    t *= 1.0 - 0.45 * (1.0 - smoothstep(0.012, 0.035, jd)) * mid * (1.0 - gr);",
     "#ifdef CBZ_GR",
-    "    if (gr > 0.003) { vec2 js = (fract(p / 4.5 + 0.5) - 0.5) * 4.5; float jk = mgJ(js, 0.007, 0.018); t *= (1.0 - 0.5 * jk * gr) * grCast(1.0 - jk); }",
+    "    if (gr > 0.003) { vec2 js = (fract(p / 4.5 + 0.5) - 0.5) * 4.5; float jk = grJoints(js, vec2(1.0, 0.0), vec2(0.0, 1.0), 0.007, 0.018, 0.012, 0.8); t *= (1.0 - 0.5 * jk * gr) * grCast(1.0 - jk); }",
     "#endif",
     "    t *= 1.0 - 0.18 * smoothstep(0.55, 0.85, mgN(p * 0.09 + 5.0));",
     "  } else if (k < 2.5) {",                            // DIRT
@@ -3113,7 +3107,7 @@
     "    float g1 = mgH(floor(p * 13.0)); float g2 = mgH(floor(p * 5.0 + 3.0));",
     "    t = mix(0.9 + 0.2 * mgN(p * 0.5), 0.62 + 0.75 * g1 * g1 + 0.1 * g2, fine * 0.9);",
     "#ifdef CBZ_GR",
-    "    if (gr > 0.003) { float sk = gr * grSee(0.0625), bed = grBed(0.0625, 0.034, 1.0, 0.50, 0.70, grLow, who); t = mix(t, (0.9 + 0.2 * mgN(p * 0.5)) * bed * 1.10, sk); col *= mix(vec3(1.0), mix(vec3(0.94, 0.98, 1.05), vec3(1.08, 1.0, 0.88), who), sk); }",
+    "    if (gr > 0.003) { float sk = gr * grSee(0.0625), bed = grBed(0.0625, 0.034, 1.0, 0.50, 0.70, grLow, who); t = mix(t, (0.9 + 0.2 * mgN(p * 0.5)) * bed, sk); col *= mix(vec3(1.0), mix(vec3(0.94, 0.98, 1.05), vec3(1.08, 1.0, 0.88), who), sk); }",
     "#endif",
     "  } else if (k < 5.5) {",                            // CAST CONCRETE (walls, decks, piers)
     "    float al = vMgW.x + vMgW.z; float pj = abs(fract(al / 6.0 + 0.5) - 0.5) * 6.0;",
@@ -3134,7 +3128,7 @@
     "    vec2 g = abs(fract(p / 1.8 + 0.5) - 0.5) * 1.8; float jd = min(g.x, g.y);",
     "    t = (0.85 + 0.2 * mgN(p * 1.3)) * (1.0 - 0.5 * (1.0 - smoothstep(0.01, 0.03, jd)) * mid * (1.0 - gr));",
     "#ifdef CBZ_GR",
-    "    if (gr > 0.003) { vec2 js = (fract(p / 1.8 + 0.5) - 0.5) * 1.8; t *= 1.0 - 0.6 * gr * mgJ(js, 0.008, 0.020); }",
+    "    if (gr > 0.003) { vec2 js = (fract(p / 1.8 + 0.5) - 0.5) * 1.8; t *= 1.0 - 0.6 * gr * grJoints(js, vec2(1.0, 0.0), vec2(0.0, 1.0), 0.008, 0.020, 0.012, 0.8); }",
     "#endif",
     "  }",
     "#ifdef CBZ_GR",
@@ -3160,7 +3154,7 @@
         .replace("#include <common>", "#include <common>\n" + TURF() + "\n" + GRAIN() + "\n" + MG_FUNCS)
         .replace("#include <color_fragment>", "#ifdef CBZ_GR\n  GR_BEGIN\n#endif\n#ifdef USE_COLOR\n  diffuseColor.rgb *= mgSurface(vColor.rgb * vColor.rgb);\n#else\n  diffuseColor.rgb *= mgSurface(vec3(0.5));\n#endif")
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\nif (abs(vMgK.x - 7.0) < 0.5) totalEmissiveRadiance += vec3(1.0, 0.78, 0.5) * uMgNight * 3.0;");
-      if (CBZ && CBZ.groundRelief) CBZ.groundRelief.dress(sh, ["stones", "pebbles", "soil", "cast"]);
+      if (CBZ && CBZ.groundRelief) CBZ.groundRelief.dress(sh, ["stones", "pebbles", "soil", "cast", "joints"]);
     };
     m.customProgramCacheKey = function () { return "metroGround4" + (CBZ && CBZ.groundRelief ? CBZ.groundRelief.key : ""); };
     if (CBZ && CBZ.terrainFogScale) CBZ.terrainFogScale(m, 0.10);

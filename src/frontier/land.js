@@ -439,6 +439,75 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${FOGC()},smoothstep(uLim-450.0,uLim-50.0,
      is laid when one comes near it, a few rows of its streets a frame (places.js,
      core/citystream.js). The plain names run to the end, as they always did. */
   const all=it=>{let r=it.next();while(!r.done)r=it.next();return r.value;};
+  /* AT YOUR FEET A STREET HAS A DEPTH (world/ground_relief.js). Its picture has a point every five centimetres; within some ten metres
+     what each kind is made of stands in it: chips in the asphalt, kerb stones and slabs with open joints between them, setts worn round,
+     clods and ruts, gravel. One program for every kind: uStA is how wide and long the picture is (m), where its middle lies and the
+     kind; uStH half the street's width. The rain wets it too: these lie on the land as glass does, and the weather's coat leaves
+     whatever is transparent alone, so they stayed dry in every rain. */
+  const MADE={avenue:0,slum:1,country:2,tarmac:3,setts:4,snow:5,dirt:6,lane:6,trodden:7,gravel:8,marl:9,terrace:10,slabs:11,lawn:12,marks:13};
+  const STREET_NEAR=`
+#ifdef CBZ_GR
+GR_BEGIN
+{
+  float k=uStA.w+0.5; vec2 q=vMapUv*uStA.xy-vec2(uStA.z,0.0), dx=dFdx(q), dy=dFdy(q);
+  float e=abs(q.x)-uStH, low=0.5, who=0.5, t=1.0; bool flag=k>10.0&&k<12.0;
+  grShine=(k<5.0||flag||k>13.0)?1.0-smoothstep(25.0,60.0,grDist):0.25*grNear; grRg=k<5.0||k>13.0?0.80:flag?(k<11.0?0.62:0.82):0.94;
+  if(grNear>0.003){
+    vec2 ga=grRun(dx.x,dy.x), gb=grRun(dx.y,dy.y), la=vec2(max(length(ga),0.05),max(length(gb),0.05)); ga/=la.x; gb/=la.y;
+    float st=0.0, soil=0.0, bed=0.0, conc=0.0, some=0.0, rut=0.0, lum=dot(diffuseColor.rgb,vec3(0.34));
+    vec2 s=vec2(9.0); float w=0.006, deep=0.015, worn=0.010, steep=0.8;
+    if(k<2.0){                                    // a city street: asphalt, a kerb of granite a hand wide, slabs behind it
+      float walk=smoothstep(-0.012,0.012,e); st=1.0-walk; conc=walk; grRg=mix(grRg,0.84,walk);
+      if(e>-0.05){
+        float sg=sign(q.x), f=e-1.35*floor(e/1.35+0.5), far=e-0.24; s.x=e<0.12?e:(far<0.5?far:f); s.x*=sg;
+        s.y=e<0.24?(fract(q.y/1.2+0.5)-0.5)*1.2:(fract(q.y/1.5+0.5)-0.5)*1.5; if(e<0.0)s.y=9.0;
+      }
+    }else if(k<4.0){ st=1.0; bed=k<3.0?smoothstep(-0.32,0.05,e):0.0; st-=bed; }
+    else if(k<5.0){                            // (cut by hand: no side is straight, each is worn round and sits a little askew)
+      vec2 n=vec2(grN3(grP*10.0+1.0,640.0).x,grN3(grP*10.0+31.0,640.0).x)-0.5, u=q+n*0.022; float row=floor(u.y/0.1875), c=u.x/0.29+0.5*mod(row,2.0); vec3 h=grH3(vec2(floor(c),row)+40.0);
+      s=vec2((fract(c+0.5)-0.5)*0.29,(fract(u.y/0.1875+0.5)-0.5)*0.1875); w=0.0055+0.006*h.z; deep=0.020; worn=0.055; steep=0.30; conc=1.0; grRg=0.60;
+      grLean+=((h.x-0.5)*ga+(h.y-0.5)*gb)*(0.13*grNear); t*=1.0+(h.z-0.5)*0.22*grNear; }
+    else if(k<8.0){ soil=k<6.0?0.6:1.0; some=k<6.0?0.0:k<7.0?0.32:0.10; if(k<7.0){ float c=uStH>4.0?uStH*0.5:0.0, d=abs(abs(abs(q.x)-c)-0.78), u=clamp((0.55-d)/0.45,0.0,1.0); rut=u*u*(3.0-2.0*u);
+        grLean+=ga*(sign(q.x)*sign(abs(q.x)-c)*sign(abs(abs(q.x)-c)-0.78)*0.035*6.0*u*(1.0-u)/0.45*grNear); } }
+    else if(k<10.0){ bed=1.0; }
+    else if(k<11.0){ float row=floor(q.y/0.75); s=vec2((fract(q.x/1.5+0.5*mod(row,2.0)+0.5)-0.5)*1.5,(fract(q.y/0.75+0.5)-0.5)*0.75); w=0.003; deep=0.008; worn=0.005; conc=0.5; }
+    else if(k<12.0){ s=vec2((fract(q.x*0.5+0.5)-0.5)*2.0,(fract(q.y/3.0+0.5)-0.5)*3.0); w=0.007; deep=0.02; conc=1.0; }
+    else if(k<13.0){ soil=1.0; }
+    else { float u=fract(vMapUv.x)*6.0; st=u<2.0?0.6:u<4.0?0.0:1.0; some=u>=2.0&&u<4.0?0.9:0.0; }
+    if(s.x<8.0||s.y<8.0)t*=1.0-(k>4.0&&k<5.0?0.20:0.45)*grNear*grJoints(s/la,ga,gb,w,deep,worn,steep);
+    // (what the picture shows as tar and filler is smooth: no stone stands out of it)
+    if(st>0.004){ t*=grBed(0.0208333,0.0048,st*(k<13.0?smoothstep(0.014,0.040,lum):1.0),k<13.0?0.92:0.97,k<13.0?0.90:0.25,low,who); grLow=mix(grLow,low,st); }
+    if(conc>0.004)t*=grCast(conc);
+    if(soil>0.004){ t*=grSoil(0.125,k<6.0?0.013:k<8.0?0.020:0.024,soil*(1.0-0.45*rut),low); grLow=low; }
+    if(bed>0.004){ float chip=k>9.0?0.0208333:0.03125; t*=grBed(chip,chip*0.52,bed,k>9.0?0.86:0.70,0.50,low,who); grLow=mix(grLow,low,bed); diffuseColor.rgb*=mix(vec3(1.0),mix(vec3(0.94,0.98,1.05),vec3(1.08,1.0,0.88),who),bed*grNear*grSee(chip)); grRg=mix(grRg,0.84,bed); }
+    if(some>0.004){ float p=grPebbles(0.0625,0.024,some*(1.0-0.8*rut),who); diffuseColor.rgb=mix(diffuseColor.rgb,mix(diffuseColor.rgb,vec3(lum),0.5)*mix(0.95,1.70,who),p); grLow*=1.0-p; }
+    grLow=mix(grLow,1.0,0.3*rut);
+    diffuseColor.rgb*=t;
+  }
+  diffuseColor.rgb*=grRain(grLow,grSee(k<5.0?0.03:0.06)*grNear,0.0,0.28);
+}
+#endif
+`;
+  // (the same sum as the coat's, systems/weather.js COAT_FS: what soaks darkens, what stands gives back the sky)
+  const STREET_WET=`
+#ifdef CBZ_GR
+if(uGrWet>0.001){
+  float pu=max(grPud,0.0), up=pow(1.0-clamp(grV.y,0.0,1.0),4.0); gl_FragColor.rgb*=1.0-0.46*uGrWet*smoothstep(0.0,0.16,dot(gl_FragColor.rgb,vec3(0.333)));
+  vec2 rq=(cameraPosition.xz+grR.xz)*2.6, rc=floor(rq), rf=fract(rq)-0.5; float rh=grH1(rc), rt=fract(uCbzSky.w*1.35+rh), ring=smoothstep(0.055,0.0,abs(length(rf+(rh-0.5)*0.5)-rt*0.42))*(1.0-rt)*(1.0-smoothstep(9.0,22.0,grDist));
+  gl_FragColor.rgb=mix(gl_FragColor.rgb*(1.0-0.22*pu*uGrWet),uCbzSky.rgb,clamp((0.10+0.90*pu)*uGrWet*(0.03+0.72*up)+ring*pu*0.22*uGrWet,0.0,0.8));
+}
+#endif
+`;
+  function dressStreet(m,kind,half,TW,L,flat){
+    const GR=C.groundRelief;if(!GR||MADE[kind]==null)return m;
+    const A={value:new THREE.Vector4(TW,L,flat?0:TW/2,MADE[kind])},H={value:half==null?1e3:half},sky=C.weatherCoatU?C.weatherCoatU.sky:{value:new THREE.Vector4(.55,.63,.72,0)};
+    m.onBeforeCompile=sh=>{
+      Object.assign(sh.uniforms,{uStA:A,uStH:H,uCbzSky:sky});
+      sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\nuniform vec4 uStA;\nuniform float uStH;\nuniform vec4 uCbzSky;").replace("#include <color_fragment>",()=>"#include <color_fragment>"+STREET_NEAR).replace("#include <opaque_fragment>",()=>"#include <opaque_fragment>"+STREET_WET);
+      GR.dress(sh,["stones","pebbles","soil","cast","joints"]);
+    };
+    m.customProgramCacheKey=()=>"frontier-street-1"+GR.key;return m;
+  }
   F.streetSkinSteps=(kind,half)=>skinSteps(kind,half);
   F.streetSkin=(kind,half)=>SKINS[kind+"|"+(half||0)]||all(skinSteps(kind,half));
   // Bound the disk budget even if a player visits every town. Slots are
@@ -479,7 +548,7 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${FOGC()},smoothstep(uLim-450.0,uLim-50.0,
       if(sig)C.bakePut(id,sig,{pixels:d});
     }
     const m=new THREE.MeshLambertMaterial({map:dataTex(d,w,h,true),vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:kind==="marks"?-8:flat?-1:-2,polygonOffsetUnits:kind==="marks"?-16:flat?-2:-4});      // (marks: over a highway's deck and its paint, and what joins it to the street, city/road_look.js layer)
-    m.name="frontier-"+key;m._shared=true;return SKINS[key]=m;             // (shared: a town that is let go does not take the paint of the others with it)
+    m.name="frontier-"+key;m._shared=true;dressStreet(m,kind,half,TW,L,flat);return SKINS[key]=m;             // (shared: a town that is let go does not take the paint of the others with it)
   }
   function geo(pos,uv,al,idx,rgb){
     const g=new THREE.BufferGeometry(),n=pos.length/3,c=new Float32Array(n*4).fill(1),nr=new Float32Array(n*3);
@@ -732,7 +801,7 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${FOGC()},smoothstep(uLim-450.0,uLim-50.0,
     if(!idx.length)return;yield;const skin=yield* skinSteps(kind);add(root,geo(pos,uv,al,idx),skin,"ground "+kind,0);yield;
   }
   F.layGround={all,ribbon:ribbonSteps,patch:patchSteps,joints,corners:cornerSteps,marks:marksSteps};
-  F._landTest={S,soft,PAINT,o,get LAND_GLSL(){return land();}};
+  F._landTest={S,soft,PAINT,o,dressStreet,edge,LEN,get LAND_GLSL(){return land();}};
 })(window.CBZ);
 /* A drawn town's ground: its streets, the yard every building stands in, the
    path from each door (towns.js layout; called by places.js with the town). */

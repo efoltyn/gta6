@@ -1238,7 +1238,7 @@
           "    gOut *= grSoil( 0.125, mix( 0.016, 0.026, sward ), open_ * ( 1.0 - 0.85 * gndGrav ) * ( 1.0 - 0.6 * sandW ), low ); grLow = mix( low, grLow, gndSand );\n" +
           "    float some = open_ * ( 1.0 - sward ) * ( 1.0 - sandW ) * ( 1.0 - gndGrav ) * 0.60 * smoothstep( 0.42, 0.85, 0.6 * tfN( vec2( 0.8 * xz.x - 0.6 * xz.y, 0.6 * xz.x + 0.8 * xz.y ) * 0.43 + 2.7 ) + 0.4 * tfN( xz * 1.9 ) );\n" +
           "    if ( some > 0.004 ) { float st = grPebbles( 0.0625, 0.026, some, who ); gOut = mix( gOut, mix( gOut, vec3( dot( gOut, vec3( 0.34 ) ) ), 0.45 ) * mix( 1.02, 1.78, who ), st ); grLow *= 1.0 - st; }\n" +
-          "    if ( gndGrav > 0.004 ) { float bed = grBed( 0.03125, 0.016, gndGrav, 0.70, 0.55, low, who ); gOut *= bed * mix( vec3( 1.0 ), 1.12 * mix( vec3( 0.92, 0.97, 1.05 ), vec3( 1.10, 1.0, 0.86 ), who ), gndGrav * grNear * grSee( 0.03125 ) ); grLow = mix( grLow, low, gndGrav ); }\n" +
+          "    if ( gndGrav > 0.004 ) { float bed = grBed( 0.03125, 0.016, gndGrav, 0.70, 0.55, low, who ); gOut *= bed * mix( vec3( 1.0 ), mix( vec3( 0.92, 0.97, 1.05 ), vec3( 1.10, 1.0, 0.86 ), who ), gndGrav * grNear * grSee( 0.03125 ) ); grLow = mix( grLow, low, gndGrav ); }\n" +
           "    grRg = mix( 0.95, 0.86, max( gndGrav, gndSand ) ); grShine = max( grShine, grNear * open_ * mix( 0.20, 0.14, sward ) );\n" +
           "    if ( uGrWet > 0.002 ) gOut *= grRain( grLow, grSee( 0.06 ) * grNear, 0.0, 0.30 );\n" +
           "  }\n" +

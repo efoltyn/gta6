@@ -716,6 +716,7 @@
     "  float m13 = cgNoise( xz / 13.0 + 5.3 ), m41 = cgNoise( xz / 41.0 + 1.7 );",
     "  float kT = smoothstep( 0.3, 0.7, n9 );",
     "#ifdef CBZ_GR",
+    "  float cgEven = 1.0;",
     // close: where the line of sight really ends, in five steps and the crossing between the last two
     "  if ( grNear > 0.0 ) {",
     "    cgW = cgSp; cgWc = max( 0.0, 1.0 - cgSp.r - cgSp.g - cgSp.b - cgSp.a ); cgSide = kT;",
@@ -728,7 +729,9 @@
     "    float e = max( 0.008, grPl ); d = cgDown( xz );",
     "    vec2 g = ( d - vec2( cgDown( xz + vec2( e, 0.0 ) ), cgDown( xz + vec2( 0.0, e ) ) ) ) / e;",
     "    grLean += g * grNear; grVs += 0.5 * dot( g, g ) * grNear;",
-    "    grAO *= 1.0 - 0.35 * grNear * smoothstep( 0.25, 1.0, d / max( deep, 1e-4 ) );",
+    // (lit as much as it ever was: what lies lower than the most is darker by what the rest is lighter)
+    "    float lie = smoothstep( 0.25, 1.0, d / max( deep, 1e-4 ) ), most = dot( cgW, vec4( 0.65, 0.52, 0.59, 0.39 ) ) + cgWc * 0.06;",
+    "    grAO *= 1.0 - 0.35 * grNear * max( lie - most, 0.0 ); cgEven = 1.0 + grNear * ( 0.045 + 0.30 * ( most - lie ) );",
     "  }",
     "#endif",
     "  vec4 t1 = cgTap( uCgT1, xz / 1.8, kT, cgX / 1.8, cgY / 1.8 );",
@@ -803,7 +806,7 @@
     "    float kc = bc * grNear, kp = bw.w * grNear * grSee( 0.05 );",
     "    if ( kc > 0.01 ) { vec2 s = ( fract( pq / 1.5 + 0.5 ) - 0.5 ) * 1.5; vec3 a = grCut( s.x, wx, 0.005, 0.014 ), b = grCut( s.y, wz, 0.005, 0.014 ); col *= 1.0 - 0.25 * max( a.x, b.x ) * kc; grSink( a, wx, 0.005, kc ); grSink( b, wz, 0.005, kc ); cgL = max( cgL, max( a.x, b.x ) * bc ); }",
     "    if ( kp > 0.01 ) { vec2 q = pq / 1.6 * vec2( 8.0, 16.0 ); q.x += 0.5 * mod( floor( q.y ), 2.0 ); vec2 s = ( fract( q + 0.5 ) - 0.5 ) * vec2( 0.2, 0.1 ); vec3 a = grCut( s.x, wx, 0.0022, 0.009 ), b = grCut( s.y, wz, 0.0022, 0.009 ); col *= 1.0 - 0.45 * max( a.x, b.x ) * kp; grSink( a, wx, 0.0022, kp ); grSink( b, wz, 0.0022, kp ); cgL = max( cgL, max( a.x, b.x ) * bw.w ); }",
-    "    col *= grCast( bc + 0.6 * bw.w ) * grBed( 0.0208333, 0.0042, bw.z, 0.92, 0.8, cgQ, cgI ) * grBed( 0.03125, 0.011, bw.y * ( 0.12 + 0.38 * cgMo.a ), 0.95, 0.45, cgQ, cgI );",
+    "    col *= cgEven * grCast( bc + 0.6 * bw.w ) * grBed( 0.0208333, 0.0042, bw.z, 0.92, 0.8, cgQ, cgI ) * grBed( 0.03125, 0.011, bw.y * ( 0.12 + 0.38 * cgMo.a ), 0.95, 0.45, cgQ, cgI );",
     "  }",
     "  float wetK = uGrWet;",
     "  grRg = mix( bw.x * 1.0 + bw.y * 0.96 + bw.z * 0.84 + bw.w * 0.76 + bc * 0.88, 0.94, weed ) + gr * 0.05;",

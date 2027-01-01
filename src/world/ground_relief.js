@@ -203,8 +203,8 @@ float grBed(float size, float deep, float k, float bind, float vary, out float l
   float up = smoothstep(0.05, 0.45, c.x), ao = mix(0.68, 1.0, smoothstep(0.0, 0.6, c.x));
   grLean += c.yz * (0.70 * rel * see);
   grAO *= mix(1.0, ao, see);
-  // (the mean of stone and binder in their own shade)
-  float tone = mix(bind, 1.0 + vary * (who - 0.5), up) / (${BED[0].toFixed(3)} * bind + ${BED[1].toFixed(3)});
+  // (the mean of stone and binder in their own shade; of deep ones one sees more of the sides)
+  float tone = mix(bind, 1.0 + vary * (who - 0.5), up) / (${BED[0].toFixed(3)} * bind + ${BED[1].toFixed(3)}) * (1.0 + 0.6 * max(rel - 0.25, 0.0));
   return mix(1.0, tone, see);
 }
 `;
@@ -259,7 +259,20 @@ float grCast(float k) {
 }
 `;
 
-  const PARTS = { stones: STONES, pebbles: PEBBLES, soil: SOIL, cast: CAST };
+  /* JOINTS TWO WAYS. s: metres from the nearest joint, either way; ga, gb: the ways they grow; w, d: half its width, its depth; worn:
+     how far the arris is rounded off (m), and steep: how much there. How much of this pixel is joint; the water lies in it (grLow). */
+  const JOINTS = `
+float grJoints(vec2 s, vec2 ga, vec2 gb, float w, float d, float worn, float steep) {
+  vec3 a = grCut(s.x, ga, w, d), b = grCut(s.y, gb, w, d);
+  vec2 ar = (1.0 - smoothstep(vec2(w), vec2(w + worn), abs(s))) * (grNear * grSee(worn) * steep);
+  grLean += sign(s.x) * ar.x * ga + sign(s.y) * ar.y * gb;
+  grSink(a, ga, w, grNear); grSink(b, gb, w, grNear);
+  float c = max(a.x, b.x); grLow = mix(grLow, 1.0, max(c, 0.5 * max(ar.x, ar.y)));
+  return c;
+}
+`;
+
+  const PARTS = { stones: STONES, pebbles: PEBBLES, soil: SOIL, cast: CAST, joints: JOINTS };
 
   // the light of a Lambert ground: the same sum, and the shine it never had
   const LIT_LAMBERT = `
