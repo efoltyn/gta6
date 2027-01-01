@@ -1581,10 +1581,14 @@
     "  t *= 0.975 + 0.05 * asNoise(p / 4.3 + 9.1);",
     "#ifdef CBZ_GR",
     // THE GRAIN, three sizes between a stone and a stride, each gone as the pixel outgrows it. The stones themselves come last.
-    "  vec3 gA = grN3(grP * 2.0 + 3.0, 128.0), gB = grN3(grP * 8.0 + 5.0, 512.0), gC = grN3(grP * 32.0 + 9.0, 2048.0);",
-    "  float sA = grSee(0.5), sB = grSee(0.125), sC = grSee(0.03125), gTar = 0.0, gDip = 0.0, gBare = 0.0;",
-    "  t *= 1.0 + 0.12 * sA * (gA.x - 0.5) + 0.26 * sB * (gB.x - 0.5) + 0.30 * sC * (gC.x - 0.5);",
-    "  grLean += (gB.yz * (0.020 * sB) + gC.yz * (0.050 * sC)) * grNear;",
+    "  vec3 gB = vec3(0.5, 0.0, 0.0), gC = gB; float gTar = 0.0, gDip = 0.0, gBare = 0.0;",
+    "  if (grPl < 0.3) {",
+    "    float sA = 1.0 - smoothstep(0.10, 0.30, grPl), sB = grSee(0.125), sC = grSee(0.03125), gA = grN3(grP * 2.0 + 3.0, 128.0).x;",
+    "    if (sB > 0.0) gB = grN3(grP * 8.0 + 5.0, 512.0);",
+    "    if (sC > 0.0) gC = grN3(grP * 32.0 + 9.0, 2048.0);",
+    "    t *= 1.0 + 0.12 * sA * (gA - 0.5) + 0.26 * sB * (gB.x - 0.5) + 0.30 * sC * (gC.x - 0.5);",
+    "    grLean += (gB.yz * (0.020 * sB) + gC.yz * (0.050 * sC)) * grNear;",
+    "  }",
     "#elif defined(ASPH_AGGREGATE)",
     // One metre per repeat. Mipmaps integrate small stones at grazing
     // angles. The same tyre polish, tar, and puddles subdue relief below.

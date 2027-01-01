@@ -505,7 +505,7 @@ if(uGrWet>0.001)gl_FragColor.rgb=cbzWater(gl_FragColor.rgb,grV,grDist,cameraPosi
       sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\nuniform vec4 uStA;\nuniform float uStH;\n"+(W?"uniform vec4 uCbzSky;\n"+W.waterGLSL("grH1"):"")).replace("#include <color_fragment>",()=>"#include <color_fragment>"+STREET_NEAR).replace("#include <opaque_fragment>",()=>"#include <opaque_fragment>"+(W?STREET_WET:""));
       GR.dress(sh,["stones","pebbles","soil","cast","joints"]);
     };
-    m.customProgramCacheKey=()=>"frontier-street-2"+GR.key;return m;
+    m.customProgramCacheKey=()=>"frontier-street-3"+GR.key;return m;
   }
   F.streetSkinSteps=(kind,half)=>skinSteps(kind,half);
   F.streetSkin=(kind,half)=>SKINS[kind+"|"+(half||0)]||all(skinSteps(kind,half));

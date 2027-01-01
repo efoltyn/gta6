@@ -841,34 +841,65 @@
      sky.js paints them (CBZ.skyMirror), so a puddle is never lighter than what
      it gives back, and under a storm it is slate. In a street the sight that
      leaves a puddle low does not get to the sky, it ends on a wall: how high
-     what stands round the eye goes up, in eight directions, is felt out by one
-     ray a frame (skylineTick), and under that line the water shows a third of
-     the light. And the rain falling into it: small rings, each where a drop
-     fell and never there again, for the few metres in which one sees any.
+     what stands round the eye goes up is felt out by one ray a frame
+     (skylineTick), and under that line the water shows a third of the light.
+     And the rain falling into it: small rings, each where a drop fell and never
+     there again, for the few metres in which one sees any.
        uCbzDomL  rgb the sky at the horizon, w how hard it rains
        uCbzDomT  rgb the sky overhead
-       uCbzHorA/B  the sine of how high it goes up, from +x round by +z */
+       uCbzFar   rgb the sky as far ground gives it back
+       uCbzHor   the sine of how high it goes up over every direction: its mean,
+                 and once and twice round (cos, sin; cos, and sin in uCbzFar.w) */
   const SKYM = CBZ.skyMirror || (CBZ.skyMirror = { low: new THREE.Vector4(0.3, 0.34, 0.38, 0), top: new THREE.Vector4(0.12, 0.14, 0.17, 0), live: false });
-  const uDom = { uCbzDomL: { value: SKYM.low }, uCbzDomT: { value: SKYM.top }, uCbzHorA: { value: new THREE.Vector4() }, uCbzHorB: { value: new THREE.Vector4() } };
-  const WATER = CBZ.groundRelief ? CBZ.groundRelief.water : { level: 0.67, dry: 0.14, band: 0.08 };
-  // c the lit ground, v the way to the eye, d how far that is, p where it lies, pud how much of it is water. hash: the shader's own vec2 -> 0..1
-  const WATER_GLSL = function (hash) { return "uniform vec4 uCbzDomL;\nuniform vec4 uCbzDomT;\nuniform vec4 uCbzHorA;\nuniform vec4 uCbzHorB;\n" +
-    "float cbzHor(int i) { i = i & 7; return i < 4 ? uCbzHorA[i] : uCbzHorB[i - 4]; }\n" +
+  const uDom = { uCbzDomL: { value: SKYM.low }, uCbzDomT: { value: SKYM.top }, uCbzFar: { value: new THREE.Vector4(0.28, 0.32, 0.36, 0) }, uCbzHor: { value: new THREE.Vector4() } };
+  const WATER = CBZ.groundRelief ? CBZ.groundRelief.water : { level: 0.67, dry: 0.14, band: 0.08, far: 0.278, tile: 80, field: { value: null }, at: { value: 1.3 } };
+  const num = (v) => v.toFixed(4);
+  /* WHERE THE HOLLOWS LIE is one small picture, made when the first rain begins
+     (fieldTick): three sizes of soft noise over eighty metres, one look a pixel.
+     It was worked out in every wet pixel, twelve hashes each, as far as one
+     could see, and a street in the rain cost a fifth of the frame. */
+  const N = 512;
+  let fieldRow = 0, fieldD = null;
+  function fieldTick() {
+    if (!fieldD) fieldD = new Uint8Array(N * N);
+    const grid = (n, salt) => { const v = new Float32Array((n + 1) * (n + 1)); for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const h = Math.sin((i % n) * 127.1 + (j % n) * 311.7 + salt) * 43758.5453; v[j * (n + 1) + i] = h - Math.floor(h); } return [n, v]; };
+    const L = fieldTick.L || (fieldTick.L = [[0.55, grid(17, 2.11)], [0.30, grid(50, 7.1)], [0.15, grid(168, 13.7)]]);
+    for (const end = Math.min(N, fieldRow + 24); fieldRow < end; fieldRow++) for (let x = 0; x < N; x++) {
+      let s = 0;
+      for (let k = 0; k < 3; k++) {
+        const n = L[k][1][0], v = L[k][1][1], u = (x + 0.5) / N * n, w = (fieldRow + 0.5) / N * n, i = u | 0, j = (w | 0) * (n + 1) + i, a = u - i, b = w - (w | 0), f = a * a * (3 - 2 * a), g = b * b * (3 - 2 * b);
+        s += L[k][0] * (v[j] + (v[j + 1] - v[j]) * f + (v[j + n + 1] - v[j] + (v[j] - v[j + 1] - v[j + n + 1] + v[j + n + 2]) * f) * g);
+      }
+      fieldD[fieldRow * N + x] = Math.round(s * 255);
+    }
+    if (fieldRow < N) return;
+    const t = new THREE.DataTexture(fieldD, N, N, THREE.RedFormat, THREE.UnsignedByteType);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.unpackAlignment = 1; t.name = "where water stands";
+    t.onUpdate = function () { CBZ.packImage?.(t); };
+    t.needsUpdate = true; t._shared = true; WATER.field.value = t; fieldD = fieldTick.L = null;
+  }
+  /* c the lit ground, v the way to the eye, d how far that is, p where it lies, pud how much of it is water. hash: the shader's own vec2 -> 0..1.
+     What only is wet gives a breath of the sky back at a flat angle. The sky by its height, the houses' edge and the rings are worked out
+     where water stands and is near enough to show them. */
+  const WATER_GLSL = function (hash) { return "uniform vec4 uCbzDomL;\nuniform vec4 uCbzDomT;\nuniform vec4 uCbzFar;\nuniform vec4 uCbzHor;\n" +
     "vec3 cbzWater(vec3 c, vec3 v, float d, vec2 p, float pud, float w) {\n" +
     // (rain keeps it moving: at a flat angle one sees the little slopes that lean towards one, and they mirror less, and from higher up)
-    "  float y = clamp(v.y, 0.0, 1.0), f = min(0.02 + 0.98 * pow(1.0 - y, 5.0), 0.66);\n" +
-    "  float a = (abs(v.x) + abs(v.z) < 1e-4 ? 0.0 : atan(-v.z, -v.x)) * 1.2732395 + 8.0; int i = int(a);\n" +
-    // (and no two houses are of a height)
-    "  vec2 e = vec2(floor(a * 5.0), 17.0);\n" +
-    "  float h = mix(cbzHor(i), cbzHor(i + 1), a - float(i)) * mix(0.70 + 0.5 * " + hash + "(e), 0.70 + 0.5 * " + hash + "(e + vec2(1.0, 0.0)), smoothstep(0.3, 0.7, a * 5.0 - e.x));\n" +
-    "  vec3 s = mix(uCbzDomL.rgb, uCbzDomT.rgb, smoothstep(0.0, 0.50, y + 0.10)) * (1.0 - 0.65 * smoothstep(0.0, 0.12, h) * (1.0 - smoothstep(h - 0.10, h + 0.10, y)));\n" +
-    "  float k = f * mix(0.06, 1.0, pud) * w, s0 = 0.0, r = pud * w * uCbzDomL.w * (1.0 - smoothstep(3.5, 8.0, d));\n" +
-    "  if (r > 0.01) {\n" +
+    "  float y = clamp(v.y, 0.0, 1.0), q = 1.0 - y, f = q * q; f = min(0.02 + 0.98 * f * f * q, 0.66);\n" +
+    "  float k = f * (0.06 + 0.94 * pud) * w;\n" +
+    "  if (k < 0.002) return c;\n" +
+    "  float h = uCbzHor.x - uCbzHor.y * v.x - uCbzHor.z * v.z + uCbzHor.w * (v.x * v.x - v.z * v.z) + uCbzFar.w * v.x * v.z;\n" +
+    "  if (pud < 0.02 || d > 60.0) return mix(c, uCbzFar.rgb * (1.0 - 0.65 * smoothstep(0.0, 0.12, h)), k);\n" +
+    // (and no two houses are of a height: forty pieces of the round)
+    "  vec2 e = abs(v.xz); float a = (v.z > 0.0 ? 30.0 : 10.0) + (v.z > 0.0 ? -10.0 : 10.0) * v.x / max(e.x + e.y, 1e-4); e = vec2(floor(a), 17.0);\n" +
+    "  h *= mix(0.70 + 0.5 * " + hash + "(e), 0.70 + 0.5 * " + hash + "(vec2(mod(e.x + 1.0, 40.0), e.y)), smoothstep(0.3, 0.7, a - e.x));\n" +
+    "  c = mix(c, mix(uCbzDomL.rgb, uCbzDomT.rgb, smoothstep(0.0, 0.50, y + 0.10)) * (1.0 - 0.65 * smoothstep(0.0, 0.12, h) * (1.0 - smoothstep(h - 0.10, h + 0.10, y))), k);\n" +
+    "  float r = pud * w * uCbzDomL.w;\n" +
+    "  if (d < 8.0 && r > 0.01) {\n" +
     "    vec2 q = p * 2.6, g = floor(q); float t = uCbzSky.w * 1.25 + " + hash + "(g), n = floor(t); t -= n; n = mod(n, 61.0);\n" +
     "    vec2 o = vec2(" + hash + "(g + n * vec2(7.0, 3.0)), " + hash + "(g + n * vec2(2.0, 11.0) + 31.0));\n" +
-    "    s0 = 0.035 * r * step(fract(o.x * 7.0 + o.y * 3.0), 0.45) * smoothstep(0.05, 0.0, abs(length(q - g - 0.5 - (o - 0.5) * 0.4) - t * 0.28)) * (1.0 - t);\n" +
+    "    c += uCbzDomL.rgb * (0.035 * r * (1.0 - smoothstep(3.5, 8.0, d)) * step(fract(o.x * 7.0 + o.y * 3.0), 0.45) * smoothstep(0.05, 0.0, abs(length(q - g - 0.5 - (o - 0.5) * 0.4) - t * 0.28)) * (1.0 - t));\n" +
     "  }\n" +
-    "  return mix(c, s, k) + uCbzDomL.rgb * s0;\n}\n"; };
+    "  return c;\n}\n"; };
   /* ---- ASHFALL ON THE GROUND (2026-09-01) --------------------------------
      OWNER'S COMPLAINT, photographed: the volcano's deposit was a LEOPARD
      PRINT — hundreds of near-identical grey amoebas at partial coverage
@@ -923,6 +954,7 @@
      surface (systems/flashflood.js draws it from the routed field), so the
      old front-plane crest/foam/mud terms that lived here are gone. */
   const COAT_FS =
+    "if (uCbzOn > uCbzDry) {\n" +
     "float cbzUp = vCbzUp * vCbzUp;\n" +
     /* A WET STREET IS DARK, AND THERE ARE HOLES IN IT. Rain darkens everything
        it soaks and mirrors nothing there; where the ground dips water stands,
@@ -931,24 +963,22 @@
        so its highlights stayed bright, and knows where the water stands between
        its stones (world/ground_relief.js grRain): the same field, the same level. */
     "if (uCbzWetK > 0.001) {\n" +
-    "  float cbzPud = -1.0;\n#ifdef CBZ_GR\n  cbzPud = grPud;\n#endif\n" +
+    "  float cbzPud = -1.0, cbzWd = 0.0; vec3 cbzWv = vec3(0.0);\n#ifdef CBZ_GR\n  cbzPud = grPud; cbzWv = grV; cbzWd = grDist;\n#endif\n" +
     "  bool cbzOwn = cbzPud >= 0.0;\n" +
+    "  vec2 cbzPq = vCbzWP.xz, cbzPx = dFdx(cbzPq), cbzPy = dFdy(cbzPq);\n" +
     // (what is dark already, wet turf, wet tar, cannot soak much darker)
-    "  if (!cbzOwn) gl_FragColor.rgb *= 1.0 - 0.46 * uCbzWetK * cbzUp * smoothstep(0.0, 0.16, dot(gl_FragColor.rgb, vec3(0.333)));\n" +
+    "  if (!cbzOwn && vCbzUp > 0.02) gl_FragColor.rgb *= 1.0 - 0.46 * uCbzWetK * cbzUp * smoothstep(0.0, 0.16, dot(gl_FragColor.rgb, vec3(0.333)));\n" +
     "  if (vCbzUp > 0.86) {\n" +
-    "    vec2 cbzPq = vCbzWP.xz;\n" +
-    "    vec3 cbzWv = cameraPosition - vCbzWP; float cbzWd = length(cbzWv); cbzWv /= max(cbzWd, 1e-3);\n" +
-    "    float cbzWf = pow(1.0 - clamp(cbzWv.y, 0.0, 1.0), 4.0);\n" +
+    "    if (cbzWd <= 0.0) { cbzWv = cameraPosition - vCbzWP; cbzWd = max(length(cbzWv), 1e-3); cbzWv /= cbzWd; }\n" +
     "    if (!cbzOwn) {\n" +
-    "      float cbzLv = " + WATER.level.toFixed(3) + " + " + WATER.dry.toFixed(3) + " * (1.0 - uCbzWetK) + 0.5 * (1.0 - smoothstep(0.0, 0.2, uCbzWetK)), cbzPf = smoothstep(40.0, 110.0, cbzWd);\n" +
-    "      if (cbzPf < 1.0) cbzPud = smoothstep(cbzLv, cbzLv + " + WATER.band.toFixed(3) + ", cbzCn(cbzPq * 0.21) * 0.55 + cbzCn(cbzPq * 0.63 + 7.0) * 0.30 + cbzCn(cbzPq * 2.1 + 3.0) * 0.15);\n" +
-    // (too far to tell one hollow from the next: their share of the ground)
-    "      cbzPud = mix(max(cbzPud, 0.0), 1.0 / (1.0 + exp((cbzLv + " + (WATER.band / 2).toFixed(3) + " - 0.5) / 0.085)), cbzPf) * smoothstep(0.930, 0.985, vCbzUp);\n" +
-    "      gl_FragColor.rgb *= 1.0 - 0.3 * cbzPud * uCbzWetK;\n" +
+    // (half way between how long a pixel is on the ground and how wide; too far to tell one hollow from the next: their share of it)
+    "      float cbzPl = sqrt(sqrt(dot(cbzPx, cbzPx) * dot(cbzPy, cbzPy))), cbzPf = " + num(WATER.far) + " * smoothstep(0.27, 1.20, cbzPl);\n" +
+    "      cbzPud = clamp((textureLod(uCbzField, cbzPq * " + num(1 / WATER.tile) + ", log2(max(cbzPl * " + num(512 / WATER.tile) + ", 1.0))).r - uCbzLevel + cbzPf) / (" + num(WATER.band) + " + 2.0 * cbzPf), 0.0, 1.0);\n" +
+    "      if (cbzPud > 0.0) { cbzPud *= cbzPud * (3.0 - 2.0 * cbzPud) * smoothstep(0.930, 0.985, vCbzUp); gl_FragColor.rgb *= 1.0 - 0.3 * cbzPud * uCbzWetK; }\n" +
     "    }\n" +
     "    gl_FragColor.rgb = cbzWater(gl_FragColor.rgb, cbzWv, cbzWd, cbzPq, cbzPud, uCbzWetK);\n" +
     "    if (uCbzMirN > 0.5 && cbzWd < 90.0) {\n" +
-    "      float cbzMl = max(length(cbzWv.xz), 0.02);\n" +
+    "      float cbzMl = max(length(cbzWv.xz), 0.02), cbzWf = 1.0 - clamp(cbzWv.y, 0.0, 1.0); cbzWf *= cbzWf; cbzWf *= cbzWf;\n" +
     "      vec2 cbzMf = -cbzWv.xz / cbzMl; float cbzMt = cbzWv.y / cbzMl;\n" +      // on past this spot, and how fast the mirrored sight line climbs
     "      float cbzMs = mix(0.30, 0.06, cbzPud);\n" +                                // twice how far the film's facets lean
     "      vec3 cbzMg = vec3(0.0);\n" +
@@ -1057,122 +1087,140 @@
     // what keeps a buried road distinguishable from a buried lawn
     "    gl_FragColor.rgb = max(mix(cbzAdust, cbzAcol, min(0.94, cbzAg * cbzAg * (3.0 - 2.0 * cbzAg))), vec3(0.0));\n" +
     "  }\n" +
-    "}\n";
+    "}\n}\n";
 
-  // EVERY COATED MATERIAL IS A SHADER RECOMPILE, and a storm that recompiles a
-  // thousand of them on the frame it starts is a freeze. So the sweep is
-  // bounded twice: only genuinely LARGE surfaces qualify (the ground plate, the
-  // road fields, the merged static batches, big facades — the things weather
-  // visibly lands on), and never more than COAT_MAX of them. Everything else
-  // still gets the fog/sky it always had.
-  // MEASURED, not guessed: at radius 20 the sweep found 355 materials in the
-  // gang city and the recompile burst wedged a headless renderer for minutes.
-  // At 34 it keeps what weather actually lands on — the ground plate, the road
-  // fields, the merged static batches, the big roofs — and drops the individual
-  // facades, which are vertical and therefore contribute nothing anyway.
-  const COAT_MIN_R = 34;     // metres of bounding radius to be worth coating
-  const COAT_MAX = 220;      // hard ceiling on recompiles
-  const coatQueue = [];      // [material, a mesh that wears it] found but not yet patched
-  /* THE STREET MUST NOT GO MISSING WHEN IT STARTS TO RAIN. A material that takes
-     the coat is a new program, and the game's frames leave out whatever is drawn
-     with a program the driver is still linking (core/fxwarm.js, NEVER WAIT FOR A
-     LINK): so for as long as each link took, the road, the pavement and the
-     ground plate were simply not drawn, and you stood over the night sky. A twin
-     of each material goes to the driver first, in the coat, on the same
-     geometry; the one on the street changes over when the twin's program is
-     ready, and finds it there. */
-  const coatTwins = [], coatWorn = [];      // { mat, twin, t }; [twin, when its material changed over]
-  function coatAhead(rec, now) {
-    const mat = rec[0], o = rec[1];
-    if (!CBZ.shaderQueue || !CBZ.renderer || !CBZ.renderer.properties || !o || !o.geometry) { coatMat(mat); return; }
-    let twin = null;
-    const ud = mat.userData;
-    try { mat.userData = {}; twin = mat.clone(); } catch (e) { twin = null; } finally { mat.userData = ud; }
-    if (!twin) { coatMat(mat); return; }
-    twin.userData = Object.assign({}, ud);
-    twin.onBeforeCompile = mat.onBeforeCompile; twin.customProgramCacheKey = mat.customProgramCacheKey;
-    if (!coatMat(twin, true)) { twin.dispose(); return; }
-    const mesh = new THREE.Mesh(o.geometry, twin);
-    mesh.receiveShadow = o.receiveShadow; mesh.castShadow = false;
-    let sent = null;
-    try { sent = CBZ.shaderQueue(mesh, { full: true }); } catch (e) { sent = null; }
-    if (!sent) { twin.dispose(); coatMat(mat); return; }
-    // (objects 0: a program like this one is already on its way for another material)
-    coatTwins.push({ mat: mat, twin: twin, t: now, wait: sent.objects ? 8 : 1.5 });
+  /* ---- WHO WEARS IT, AND FROM WHEN ----------------------------------------
+     FROM BEFORE HE IS LINKED, and never another program when the sky turns. The
+     coat used to be put on at the first drop: some sixty materials became sixty
+     more programs beside the dry ones, a hundred megabytes of them in the very
+     minute it began to rain, and a phone's page ends at two gigabytes.
+     So three asks here (tools/three/build.mjs, getProgram) whenever it works out
+     which program a thing is drawn with, and the coat is woven into the text
+     then, last of all hooks. A program has it for everyone who shares it or for
+     no one (KINDS: core/fxwarm.js CBZ.programKind): two texts of one kind would
+     be two programs. Whether the weather lies on a thing is a number of its own
+     material (uCbzOn), so the small things that share a wall's program stay as
+     they are, and in dry weather every pixel pays one comparison.
+       WHAT is large outdoor ground: the ground plate, the roads, the merged
+     batches, the big roofs, from COAT_MIN_R metres of bounding radius; and what
+     its author says is ground (userData.coat; userData.noCoat: never). Never a
+     person, never the sea, which has its own shader and its own idea of white. */
+  const COAT_MIN_R = 34;
+  const uDry = { value: 2 };                // over every uCbzOn while there is no weather
+  const WORN = new WeakMap();               // material -> { value: 1 }, its own uCbzOn: the weather lies on it
+  const OFF = { value: 0 };
+  // the kinds of program that have the coat in them: as fxwarm tells them apart before anything is linked, and by three's own key
+  const KINDS = new Set();
+  const BARE = new Map(), BAREAS = new WeakMap();      // kind -> who was linked without it (weakly); and as what each was
+  let worn = 0;
+  /* The first large one of a kind comes after small ones of it were linked: they change over with it, and the dry program goes
+     with the last of them. One that is not being drawn would hold it for as long as he is hidden: after ten seconds three
+     forgets what it drew him with (that is all dispose does to a material), and he comes back as any new one does. */
+  const LATE = []; let lateAt = 0;
+  const kindOf = (m, o) => CBZ.programKind ? CBZ.programKind(m, o) : "";      // (disaster.html has no fxwarm: there three's key says it all)
+  function newKind(k) {
+    if (!k || KINDS.has(k)) return;
+    KINDS.add(k);
+    const L = BARE.get(k); if (!L) return;
+    BARE.delete(k);
+    for (const r of L) { const m = r.deref(); if (m) { BAREAS.delete(m); m.needsUpdate = true; LATE.push(r); } }
+    lateAt = performance.now() + 10000;
   }
-  function twinReady(tw) {
-    let ps = null;
-    try { ps = CBZ.renderer.properties.get(tw.twin).programs; } catch (e) { return true; }
-    if (!ps || !ps.size) return false;
-    let ok = true;
-    ps.forEach(function (p) { if (p && p.cbzLinked !== true && p.isReady && p.isReady() !== true) ok = false; });
-    return ok;
+  function lateGo() {
+    lateAt = 0; const R = CBZ.renderer, P = R && R.properties; if (!P) return;
+    for (const r of LATE.splice(0)) {
+      const m = r.deref(), q = m && P.has(m) ? P.get(m) : null; if (!q || !q.programs || q.cbzWaits) continue;
+      let dry = q.__version !== m.version; q.programs.forEach((p) => { if (p.cbzCoat) dry = false; });
+      if (dry) { m.dispose(); continue; }
+      // (drawn since, but not again in this way, a list's or a single one's)
+      if (R.cbzLetGo) q.programs.forEach((p, k) => {
+        if (p.cbzCoat || p === q.currentProgram || !KINDS.has(k)) return;
+        q.programs.delete(k); q.programVariants.clear(); if (q.cbzKinds && q.cbzKinds.get(p.cbzKind) === p) q.cbzKinds.delete(p.cbzKind);
+        R.cbzLetGo(p);
+      });
+    }
+    if (CBZ.letPrograms && CBZ.letPrograms((p) => p.cbzCoat !== true && KINDS.has(p.cacheKey))) lateAt = performance.now() + 10000;
   }
-  const coated = [];         // materials carrying the uniforms
-  let coatScanned = false;
-
-  function coatMat(mat, born) {
-    if (!mat || mat.isShaderMaterial || mat.isRawShaderMaterial) return false;
-    if (mat.transparent || mat.userData && mat.userData._cbzCoat) return false;
-    const prev = mat.onBeforeCompile;
-    // r128 keys the program cache on onBeforeCompile.toString() — and OUR
-    // source is identical for every material, so without a key that carries
-    // the PREVIOUS hook, a plain material would silently reuse the compiled
-    // program of one that had also been fog-scaled or day-tinted.
-    // (and the name it had: two hooks can be one source text. In the first rain the country's ground took the asphalt's program)
-    const prevSrc = prev ? String(prev) : "none", had = Object.prototype.hasOwnProperty.call(mat, "customProgramCacheKey") ? mat.customProgramCacheKey : null;
-    mat.onBeforeCompile = function (sh) {
-      if (prev) prev.call(this, sh);
-      let vs = sh.vertexShader;
-      if (vs.indexOf("#include <fog_vertex>") < 0) return;   // unknown shader: leave it alone
-      let fs = sh.fragmentShader;
-      const anchor = fs.indexOf("#include <tonemapping_fragment>") >= 0
-        ? "#include <tonemapping_fragment>"
-        : (fs.indexOf("#include <fog_fragment>") >= 0 ? "#include <fog_fragment>" : null);
-      if (!anchor) return;
-      sh.uniforms.uCbzSnowK = uSnow;
-      sh.uniforms.uCbzWetK = uWet;
-      sh.uniforms.uCbzPool = uPool;
-      sh.uniforms.uCbzSky = uSky; Object.assign(sh.uniforms, uDom);
-      sh.uniforms.uCbzAshP = uAshP;
-      sh.uniforms.uCbzAshK = uAshK;
-      sh.uniforms.uCbzPlas = uPlas;
-      sh.uniforms.uCbzMirN = uMirN; sh.uniforms.uCbzMirP = uMirP; sh.uniforms.uCbzMirC = uMirC;
-      sh.vertexShader = "varying vec3 vCbzWP;\nvarying float vCbzUp;\n" + vs.replace(
-        "#include <fog_vertex>",
-        "vCbzWP = (modelMatrix * vec4(transformed, 1.0)).xyz;\n" +
+  function bare(m, k) {
+    let was = BAREAS.get(m); if (!was) BAREAS.set(m, was = new Set()); else if (was.has(k)) return;
+    was.add(k); let L = BARE.get(k); if (!L) BARE.set(k, L = []); L.push(new WeakRef(m));
+  }
+  const canWear = (m) => !!m && !!(m.isMeshLambertMaterial || m.isMeshStandardMaterial || m.isMeshPhongMaterial || m.isMeshBasicMaterial || m.isMeshToonMaterial);
+  function isGround(o) {
+    if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || !o.material || o === CBZ.citySea) return false;
+    const ud = o.userData, g = o.geometry, a = g && g.attributes;
+    // (all cars, and all small shapes, in one draw: that sphere is the whole world and no one's size)
+    if (ud && (ud.waterSurface || ud.noCoat) || o.material._cbzCarSheet || g.isInstancedBufferGeometry || !a || !a.normal || !a.position) return false;
+    /* `userData.coat` is the author's OPT-IN: the disaster island's outlying
+       hills (bounding radius 16-23 m against a 34 m bar) are TERRAIN, and a
+       size cannot know that. Measured: a blizzard whitened the sea-level plate
+       and the refuge cone and left three green hills in a white island. */
+    if (ud && ud.coat) return true;
+    if (!g.boundingSphere) { const p = a.position; if (p._cbzHeld || p._cbzGO || !p.array) return false; try { g.computeBoundingSphere(); } catch (e) { return false; } }
+    return !!g.boundingSphere && g.boundingSphere.radius * Math.max(Math.abs(o.scale.x), Math.abs(o.scale.z)) >= COAT_MIN_R;
+  }
+  function wear(m) {
+    if (!canWear(m) || m.transparent || WORN.has(m)) return;      // (a roof that is faded out later keeps its snow)
+    WORN.set(m, { value: 1 }); worn++;
+    // (drawn already without it: its program goes on drawing it until the new one is linked, and then it goes)
+    const R = CBZ.renderer, q = R && R.properties && R.properties.has(m) ? R.properties.get(m) : null;
+    if (!q || !q.programs || !q.programs.size) return;
+    if (q.uniforms && q.uniforms.uCbzOn) { q.uniforms.uCbzOn = WORN.get(m); q.uniformsList = q._cbzULV = null; }
+    for (const p of q.programs.values()) if (!p.cbzCoat) { m.needsUpdate = true; return; }
+  }
+  // told of everything that is about to be linked, before any of it is (core/fxwarm.js)
+  const weatherSees = CBZ.weatherSees = function (o) {
+    if (CFG.WEATHER_SURFACE_COAT === false || !isGround(o)) return;
+    const ms = o.material;
+    if (Array.isArray(ms)) { for (const m of ms) { wear(m); if (WORN.has(m)) newKind(kindOf(m, o)); } }
+    else { wear(ms); if (WORN.has(ms)) newKind(kindOf(ms, o)); }
+  };
+  CBZ.weatherKind = (k) => KINDS.has(k);
+  window.__cbzWeather = {
+    wears: function (m, o, key) {
+      if (!canWear(m) || CFG.WEATHER_SURFACE_COAT === false) return false;
+      if (!WORN.has(m)) weatherSees(o);
+      if (KINDS.has(key)) return true;
+      const was = BAREAS.get(m); if (was && was.has(key) && !WORN.has(m)) return false;
+      const k = kindOf(m, o);
+      if (WORN.has(m) || KINDS.has(k)) { newKind(k); newKind(key); return true; }
+      if (typeof WeakRef === "function") { if (k) bare(m, k); bare(m, key); }
+      return false;
+    },
+    weave: function (m, sh) {
+      const U = sh.uniforms, vs = sh.vertexShader, fs = sh.fragmentShader, at = ["#include <tonemapping_fragment>", "#include <fog_fragment>"].find((t) => fs.indexOf(t) >= 0);
+      if (vs.indexOf("#include <fog_vertex>") < 0 || !at) return;      // unknown shader: leave it alone
+      U.uCbzOn = WORN.get(m) || OFF; U.uCbzDry = uDry;
+      U.uCbzSnowK = uSnow; U.uCbzWetK = uWet; U.uCbzPool = uPool; U.uCbzSky = uSky; U.uCbzAshP = uAshP; U.uCbzAshK = uAshK; U.uCbzPlas = uPlas;
+      U.uCbzMirN = uMirN; U.uCbzMirP = uMirP; U.uCbzMirC = uMirC; U.uCbzField = WATER.field; U.uCbzLevel = WATER.at; Object.assign(U, uDom);
+      sh.vertexShader = "varying vec3 vCbzWP;\nvarying float vCbzUp;\n" + vs.replace("#include <fog_vertex>",
         // the raw `normal` ATTRIBUTE, not `objectNormal`: MeshBasicMaterial's
         // vertex program never includes <beginnormal_vertex>, so objectNormal
         // does not exist there — and city/biome_snow.js's whole massif is
         // Basic. The attribute is declared in every non-raw shader prefix.
-        "vec3 cbzN = mat3(modelMatrix) * normal;\n" +
+        "{ vec4 cbzQ = vec4(transformed, 1.0); vec3 cbzN = normal;\n#ifdef USE_INSTANCING\n  cbzQ = instanceMatrix * cbzQ; cbzN = mat3(instanceMatrix) * cbzN;\n#endif\n" +
+        "  vCbzWP = (modelMatrix * cbzQ).xyz; cbzN = mat3(modelMatrix) * cbzN;\n" +
         // a zero-length normal (a collapsed quad, a degenerate batch vertex)
         // must not normalize() into NaN: Apple GPUs carry the NaN through
         // every mix() below into the pixel, where desktop ones flush it
-        "vCbzUp = clamp(cbzN.y / max(length(cbzN), 1e-5), 0.0, 1.0);\n" +
-        "#include <fog_vertex>");
-      sh.fragmentShader = "uniform float uCbzSnowK;\nuniform float uCbzWetK;\n" +
+        "  vCbzUp = clamp(cbzN.y / max(length(cbzN), 1e-5), 0.0, 1.0); }\n#include <fog_vertex>");
+      sh.fragmentShader = "uniform float uCbzOn;\nuniform float uCbzDry;\nuniform float uCbzSnowK;\nuniform float uCbzWetK;\n" +
         "uniform vec4 uCbzPool;\nuniform vec4 uCbzSky;\n" +
         "uniform vec4 uCbzAshP;\nuniform vec4 uCbzAshK;\nuniform vec3 uCbzPlas;\n" +
         "uniform float uCbzMirN;\nuniform vec4 uCbzMirP[" + MIR + "];\nuniform vec4 uCbzMirC[" + MIR + "];\n" +
+        // (a ground with a relief has asked for the picture of the hollows itself)
+        (fs.indexOf("uniform sampler2D uCbzField;") < 0 ? "uniform sampler2D uCbzField;\nuniform float uCbzLevel;\n" : "") +
         "varying vec3 vCbzWP;\nvarying float vCbzUp;\n" +
         "float cbzCh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\n" +
         "float cbzCn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(cbzCh(i), cbzCh(i + vec2(1.0, 0.0)), f.x), mix(cbzCh(i + vec2(0.0, 1.0)), cbzCh(i + vec2(1.0, 1.0)), f.x), f.y); }\n" +
         WATER_GLSL("cbzCh") +
-        fs.replace(anchor, COAT_FS + anchor);
-    };
-    mat.customProgramCacheKey = function () { return "cbzCoat2|" + (had ? had.call(mat) + "|" : "") + prevSrc; };
-    mat.needsUpdate = true;
-    mat.userData = mat.userData || {};
-    mat.userData._cbzCoat = 1;
-    if (!born) coated.push(mat);          // COAT_MAX is a ceiling on RECOMPILES: a material born coated costs none
-    return true;
-  }
+        fs.replace(at, () => COAT_FS + at);
+    },
+  };
 
-  // a material born with the coat on it: nothing recompiles when the weather
-  // turns, so nothing blinks (world/disaster_arena.js: the island's shells,
-  // whose roofs are far under COAT_MIN_R and stood bare in a blizzard)
-  CBZ.weatherCoat = function (mat) { return CFG.WEATHER_SURFACE_COAT === false ? false : coatMat(mat, true); };
+  // whoever builds ground out of pieces no larger than a house says so himself
+  // (world/disaster_arena.js: the island's shells, whose roofs stood bare in a blizzard)
+  CBZ.weatherCoat = function (mat) { if (CFG.WEATHER_SURFACE_COAT === false || !canWear(mat)) return false; wear(mat); return true; };
   // the sky the coat is lit by and the snow lying (systems/snowpack.js draws the
   // same snow with a depth), and the walls the wind plasters
   CBZ.weatherCoatU = { sky: uSky, snow: uSnow, water: uDom, waterGLSL: WATER_GLSL };      // (water: for what the coat does not reach, frontier/land.js its streets)
@@ -1221,49 +1269,14 @@
     return true;
   };
 
-  // ONE scan of the live scene, the first time weather actually has something
-  // to put on the ground. Candidates are BIG static surfaces — the ground
-  // plate, the road fields, merged building/prop batches, the island's hills —
-  // never a character rig (a person is not a surface snow lies on) and never
-  // the sea (it has its own shader and its own idea of white).
+  /* THE NET. Everything large was seen before it was linked; this is one look
+     over the world when the weather begins (and again in another world), for
+     what has grown since or came by another way. */
+  let coatScanned = false;
   function coatScan() {
     if (coatScanned || CFG.WEATHER_SURFACE_COAT === false) return;
     coatScanned = true;
-    if (!scene || !scene.traverse) return;
-    const seen = new Set();
-    scene.traverse(function (o) {
-      // instanced batches carry their transform in instanceMatrix, which the
-      // injected modelMatrix maths cannot see — their waterline would be wrong
-      if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || !o.material) return;
-      if (o === CBZ.citySea) return;
-      const ud = o.userData;
-      if (ud && (ud.waterSurface || ud.noCoat)) return;
-      const g = o.geometry;
-      if (!g) return;
-      if (!g.attributes || !g.attributes.normal || !g.attributes.position) return;
-      if (!g.boundingSphere) { try { g.computeBoundingSphere(); } catch (e) { return; } }
-      const bs = g.boundingSphere;
-      // `userData.coat` is the author's OPT-IN, and it is the twin of the
-      // `noCoat` opt-out three lines up: this is ground, coat it whatever size
-      // it is. COAT_MIN_R exists to keep a scan of a whole city off ten
-      // thousand small props, and it is exactly right for that — but it has no
-      // way to know that the disaster island's outlying hills (bounding radius
-      // 16-23 m against a 34 m bar) are TERRAIN. Measured: a blizzard whitened
-      // the sea-level plate and the central refuge cone and left three green
-      // hills standing in the middle of a white island. A size heuristic
-      // cannot answer "is this the ground"; the file that built it can.
-      const forced = !!(ud && ud.coat);
-      if (!forced && (!bs || !(bs.radius * Math.max(Math.abs(o.scale.x), Math.abs(o.scale.z)) >= COAT_MIN_R))) return;
-      const ms = Array.isArray(o.material) ? o.material : [o.material];
-      for (let i = 0; i < ms.length; i++) {
-        const m = ms[i];
-        if (!m || seen.has(m.uuid)) continue;
-        seen.add(m.uuid);
-        if (m.userData && m.userData._cbzCoat) continue;
-        if (coated.length + coatQueue.length >= COAT_MAX) return;
-        coatQueue.push([m, o]);
-      }
-    });
+    if (scene && scene.traverse) scene.traverse(weatherSees);
   }
 
   function coatTick(dt) {
@@ -1271,20 +1284,11 @@
     // ...ash included: a volcano is the one event that puts something on the
     // ground without a drop of rain, and without this line the coat was never
     // scanned at all in an eruption-only session.
-    if (!coatScanned && (wetLook > 0.004 || cover > 0.004 || pool > 0.004 || ash.amount > 0.004)) coatScan();
-    // patched a FEW at a time: a material recompiles on needsUpdate, and
-    // recompiling four hundred of them on one frame is a visible stall.
-    const nowS = (CBZ.now || 0) * 0.001;
-    for (let n = 0; n < 3 && coatQueue.length && coatTwins.length < 12; n++) coatAhead(coatQueue.pop(), nowS);
-    for (let i = coatTwins.length - 1, done = 0; i >= 0 && done < 3; i--) {
-      const tw = coatTwins[i];
-      if (!(nowS - tw.t > tw.wait) && !twinReady(tw)) continue;
-      coatTwins.splice(i, 1); done++;
-      coatMat(tw.mat); coatWorn.push([tw.twin, nowS]);
-    }
-    // the twin goes once the street has drawn with its program (let go first, the program would go with it)
-    while (coatWorn.length && nowS - coatWorn[0][1] > 5) coatWorn.shift()[0].dispose();
-
+    const on = wetLook > 0.001 || cover > 0.001 || pool > 0.001 || ash.amount > 0.001;
+    uDry.value = on ? 0.5 : 2;
+    if (on) coatScan();
+    if (wetLook > 0.001 && !WATER.field.value) fieldTick();
+    WATER.at.value = WATER.level + WATER.dry * (1 - wetLook) + 0.5 * (1 - sstep(0, 0.2, wetLook));
     uWet.value = wetLook;
     uSnow.value = cover;
     if (ash.amount > ashPeakSeen) ashPeakSeen = ash.amount;
@@ -1311,6 +1315,8 @@
       (CBZ.now || 0) * 0.001);
     SKYM.low.w = clamp01(intensity * (1 - snowMix));
     if (!SKYM.live && fc) { SKYM.low.set(fc.r * 0.85, fc.g * 0.85, fc.b * 0.85, SKYM.low.w); SKYM.top.set(fc.r * 0.4, fc.g * 0.4, fc.b * 0.42, 0); }      // (a page without core/sky.js)
+    const lo = SKYM.low, hi = SKYM.top, F = uDom.uCbzFar.value;
+    F.x = lo.x + (hi.x - lo.x) * 0.14; F.y = lo.y + (hi.y - lo.y) * 0.14; F.z = lo.z + (hi.z - lo.z) * 0.14;
     if (wetLook > 0.05) skylineTick(dt);
   }
   /* HOW HIGH WHAT STANDS ROUND THE EYE GOES UP: one short ray a frame, at four, twelve, twenty-seven and forty-five degrees in each
@@ -1318,15 +1324,19 @@
      comes in slowly, so walking past a gap between two houses opens it in the water as it opens in the street. */
   const LINE_UP = [0.07, 0.21, 0.45, 0.71], LINE_IS = [0, 0.13, 0.33, 0.58, 0.85], lineAt = new Float32Array(8), lineWas = new Float32Array(8);
   let lineI = 0, lineN = 0;
+  const sstep = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
   function skylineTick(dt) {
     const c = cam && cam.position; if (!c || !CBZ.camClearDist) return;
     const s = LINE_UP[lineN], a = lineI * Math.PI / 4, h = Math.sqrt(1 - s * s), far = Math.min(90, 34 / s), x = Math.cos(a) * h, z = Math.sin(a) * h;
     const hit = CBZ.camClearDist(c.x, c.y, c.z, c.x + x * far, c.y + s * far, c.z + z * far, 0.02) < far - 0.1;
     if (hit && lineN < 3) lineN++; else { lineWas[lineI] = LINE_IS[hit ? 4 : lineN]; lineI = (lineI + 1) & 7; lineN = 0; }
-    const k = Math.min(1, dt * 2.5), A = uDom.uCbzHorA.value, B = uDom.uCbzHorB.value;
+    const k = Math.min(1, dt * 2.5), H = uDom.uCbzHor.value;
     // (straight down a street the ray finds nothing, and yet there is only a slit of sky there: an open way is half as high as what stands beside it)
     for (let i = 0; i < 8; i++) lineAt[i] += (Math.max(lineWas[i], 0.5 * Math.max(lineWas[(i + 1) & 7], lineWas[(i + 7) & 7])) - lineAt[i]) * k;
-    A.set(lineAt[0], lineAt[1], lineAt[2], lineAt[3]); B.set(lineAt[4], lineAt[5], lineAt[6], lineAt[7]);
+    // (a street is open two ways and shut two ways: its mean, once round and twice round say as much as the eight)
+    let m = 0, c1 = 0, s1 = 0, c2 = 0, s2 = 0;
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, v = lineAt[i]; m += v / 8; c1 += v * Math.cos(a) / 4; s1 += v * Math.sin(a) / 4; c2 += v * Math.cos(2 * a) / 4; s2 += v * Math.sin(2 * a) / 4; }
+    H.set(m, c1, s1, c2); uDom.uCbzFar.value.w = 2 * s2;
   }
 
   /* ---- WHAT THE WATER DOES TO YOU ----------------------------------------
@@ -1533,13 +1543,14 @@
   // adjust hemi AFTER daynight has written its baseline this frame.
   CBZ.onAlways(90, function (dt) {
     if (!dt || dt <= 0) return;
+    if (lateAt && performance.now() > lateAt) lateGo();
 
     // WEATHER OUTLIVES ITSELF NOW: puddles have to drain and snow has to melt
     // long after the last drop fell, so the dark path may only close when the
     // GROUND is dry too — otherwise a storm would leave the streets flooded
     // for the rest of the session.
     const groundLive = pool > 0.0005 || cover > 0.0005 || wetLook > 0.0005 || settleT > 0 ||
-      drv.pool > 0.0005 || drv.cover >= 0 || coatQueue.length > 0 ||
+      drv.pool > 0.0005 || drv.cover >= 0 ||
       // the ash blanket is ground state too: skipping the tick while it is
       // still standing would freeze the veil on the island for the rest of
       // the match instead of letting it erode.
@@ -1681,7 +1692,6 @@
     if (CBZ.groundWaterForget) CBZ.groundWaterForget();
     // a new mode is a new WORLD: the survival island's ground did not exist
     // when the city was scanned, so the sweep has to be allowed to run again.
-    // Already-coated materials are skipped by their own _cbzCoat tag.
     coatScanned = false;
   });
 
@@ -1754,8 +1764,7 @@
       ashVeilPeak: +ashPeakSeen.toFixed(3),
       ashReach: Math.round(ash.reach),
       wetness: +wetLook.toFixed(3),
-      coatedMaterials: coated.length,
-      coatPending: coatQueue.length,
+      coatedMaterials: worn,
       shinKnockdowns: shinKnockdowns,
       carsFloated: carsFloated,
       electrocutions: electrocutions,

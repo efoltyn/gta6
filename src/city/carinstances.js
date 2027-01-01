@@ -121,13 +121,13 @@
   }
 
   /* ---- what may be drawn instanced ------------------------------------ */
-  // An onBeforeCompile that reads modelMatrix (weather's surface coat, the
-  // world detail shader) would see the POOL's matrix, not the car's.
+  // An onBeforeCompile that reads modelMatrix (the world detail shader) would
+  // see the POOL's matrix, not the car's.
   function hookSafe(m) {
     let ok = safeHook.get(m);
     if (ok !== undefined) return ok;
-    ok = !(m.userData && m.userData._cbzCoat);
-    if (ok && m.onBeforeCompile) ok = String(m.onBeforeCompile).indexOf("modelMatrix") < 0;
+    ok = true;
+    if (m.onBeforeCompile) ok = String(m.onBeforeCompile).indexOf("modelMatrix") < 0;
     safeHook.set(m, ok);
     return ok;
   }

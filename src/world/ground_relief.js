@@ -41,17 +41,21 @@
   const WET = { value: 0 };                                 // systems/weather.js writes it: the coat and the grounds are wet by one number
   const ZERO = { value: new THREE.Vector3() };
   /* where water stands: how high the field of broad dips must go for it in full rain (half of all ground lies over 0.50, a fifth over
-     0.62, a twelfth over 0.70), how much higher while it is only damp, and over what span a hollow fills. The coat reads the same. */
-  const WATER = { level: 0.67, dry: 0.14, band: 0.08 };
+     0.62, a twelfth over 0.70), how much higher while it is only damp, and over what span a hollow fills; far: how much that span is
+     widened where a pixel holds many hollows, so that their share of the ground is left. The field is a picture of tile metres
+     (field: systems/weather.js makes it when it first rains, and sets at, the level of this minute). The coat reads the same. */
+  const WATER = { level: 0.67, dry: 0.14, band: 0.08, far: 0.278, tile: 80, field: { value: null }, at: { value: 1.3 } };
 
   const CORE = `
 #define CBZ_GR 1
 uniform float uGrWet;
 uniform vec3 uGrShift;
+uniform sampler2D uCbzField;
+uniform float uCbzLevel;
 vec3 grR = vec3(0.0), grV = vec3(0.0, 1.0, 0.0);
 vec2 grP = vec2(0.0), grAx = vec2(0.0), grAy = vec2(0.0), grRay = vec2(0.0), grLean = vec2(0.0);
 float grDist = 0.0, grPl = 1.0, grNear = 0.0;
-float grAO = 1.0, grRg = 0.9, grF = 0.04, grVr = 0.0, grVs = 0.0, grPud = -1.0, grShine = 0.0, grE = 0.0, grLow = 0.5, grFlat = 1.0;
+float grAO = 1.0, grRg = 0.9, grF = 0.04, grVr = 0.0, grVs = 0.0, grPud = -1.0, grFld = 0.0, grShine = 0.0, grE = 0.0, grLow = 0.5, grFlat = 1.0;
 vec3 grTop = vec3(0.0, 1.0, 0.0);
 // (three declares no vNormal under FLAT_SHADED, which it also sets by itself for a shape without normals: there it is the face's own)
 #ifdef FLAT_SHADED
@@ -70,10 +74,11 @@ void grBegin(vec3 vp, vec3 n) {
   grPl = max(max(la, lb), 1e-5); grPl *= pow(lo / grPl, 0.3);
   grP = mod(cameraPosition.xz - uGrShift.xz, 64.0) + grR.xz;
   n /= max(length(n), 1e-20);
+  grFlat = smoothstep(0.930, 0.985, n.y);                                    // (water runs off a slope)
+  if (grDist >= ${NEAR[1].toFixed(1)}) return;
+  grNear = (1.0 - smoothstep(${NEAR[0].toFixed(1)}, ${NEAR[1].toFixed(1)}, grDist)) * smoothstep(0.35, 0.65, n.y);
   // how far the sight runs on over the ground for each metre it goes down into it
   grRay = -grV.xz / max(dot(n, grV) / max(n.y, 0.35), 0.10);
-  grNear = (1.0 - smoothstep(${NEAR[0].toFixed(1)}, ${NEAR[1].toFixed(1)}, grDist)) * smoothstep(0.35, 0.65, n.y);
-  grFlat = smoothstep(0.930, 0.985, n.y);                                    // (water runs off a slope)
 }
 float grSee(float size) { return 1.0 - smoothstep(0.30, 1.40, grPl / size); }
 // how a value that varies over the ground runs (per metre), from its two screen derivatives
@@ -122,26 +127,26 @@ vec4 grPit(vec2 p, vec2 h, float d) {
    low: 0 the surface .. 1 the bottom; see: how far that can be seen; dip: how much lower than the rest this place lies (a wheel path
    .05, a gutter .17); soak: how much more the deep parts drink; dark: what share of its colour the ground loses (grSoak knows one by
    the colour). Returns the tone. A second layer that asks too moves the water and does not darken twice. */
-float grCn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(grH1(i), grH1(i + vec2(1.0, 0.0)), f.x), mix(grH1(i + vec2(0.0, 1.0)), grH1(i + vec2(1.0, 1.0)), f.x), f.y); }
 float grSoak(vec3 c) { return mix(0.14, 0.45, smoothstep(0.02, 0.14, dot(c, vec3(0.3333)))); }
 // how much of it is a sward, by its colour: that drinks the rain and lets it through, and no water stands on it (a dip of -.14)
 float grSward(vec3 c) { return smoothstep(0.90, 1.20, c.g / max(c.r, 1e-3)) * smoothstep(1.05, 1.50, c.g / max(c.b, 1e-3)); }
 float grRain(float low, float see, float dip, float soak, float dark) {
   float w = uGrWet;
   if (w < 0.002) return 1.0;
+  // (one look at the picture of the hollows, however many layers ask)
   if (grPud >= 0.0) dark = 0.0;
-  // (the field and its level are the coat's own, WATER_AT there; a hollow too small for the pixel is its share of water)
-  float level = ${WATER.level} + ${WATER.dry} * (1.0 - w) + 0.5 * (1.0 - smoothstep(0.0, 0.2, w)) - dip, far = grSee(1.6), lv = 0.0;
-  if (far > 0.0) {
-    vec2 q = cameraPosition.xz + grR.xz;
-    lv = clamp((grCn(q * 0.21) * 0.55 + grCn(q * 0.63 + 7.0) * 0.30 + grCn(q * 2.1 + 3.0) * 0.15 - level) / ${WATER.band}, 0.0, 1.0);
+  else grFld = textureLod(uCbzField, (cameraPosition.xz + grR.xz) * ${(1 / WATER.tile).toFixed(4)}, log2(max(grPl * ${(512 / WATER.tile).toFixed(1)}, 1.0))).r;
+  float v = ${WATER.far} * smoothstep(0.48, 2.24, grPl), lv = clamp((grFld + dip - uCbzLevel + v) / (${WATER.band} + 2.0 * v), 0.0, 1.0);
+  grPud = 0.0;
+  grRg = mix(grRg, min(grRg, 0.40), w * mix(0.55, 0.25 + 0.6 * low, see));
+  if (lv > 0.0) {
+    grPud = lv * lv * (3.0 - 2.0 * lv);
+    if (see > 0.0) grPud = mix(grPud, smoothstep(-0.12, 0.12, lv * 1.24 - 1.12 + low), see);
+    grPud *= grFlat;
+    float k = grPud * w;
+    grRg = mix(grRg, 0.07, k); grF = mix(grF, 0.02, k); grAO = mix(grAO, 1.0, 0.8 * k); grVr *= 1.0 - k; grLean *= 1.0 - 0.97 * k;
   }
-  grPud = mix(1.0 / (1.0 + exp((level + ${(WATER.band / 2).toFixed(3)} - 0.5) / 0.085)), mix(lv * lv * (3.0 - 2.0 * lv), smoothstep(-0.12, 0.12, lv * 1.24 - 1.12 + low), see), far) * grFlat;
-  grRg = mix(mix(grRg, min(grRg, 0.40), w * mix(0.55, 0.25 + 0.6 * low, see)), 0.07, grPud * w);
-  grF = mix(grF, 0.02, grPud * w);
-  grLean *= 1.0 - 0.97 * grPud * w;
-  grAO = mix(grAO, 1.0, 0.8 * grPud * w);
-  grVr *= 1.0 - grPud * w;
+  if (see <= 0.0) return 1.0 - dark * w;
   return (1.0 - dark * w) * (1.0 - soak * w * (low - 0.5) * see * (1.0 - grPud));
 }
 /* What of a light gets to the spot. A pit's shade holds back a low sun more than a high one (its occlusion stands for its horizon);
@@ -154,8 +159,11 @@ float grShade(float nl, vec3 l) {
 // before the light: lean the normal, and take from the colour what the shine will give (so the sum is the colour it had)
 void grFace(inout vec3 normal, vec3 view, inout vec3 colour, bool own) {
   grTop = normal;
-  normal = normalize(normal - mat3(viewMatrix) * vec3(grLean.x, 0.0, grLean.y));
-  grRg = clamp(sqrt(sqrt(grRg * grRg * grRg * grRg + min(grVr, 0.4))), 0.05, 1.0);
+  if (grNear > 0.0) {
+    normal = normalize(normal - mat3(viewMatrix) * vec3(grLean.x, 0.0, grLean.y));
+    grRg = sqrt(sqrt(grRg * grRg * grRg * grRg + min(grVr, 0.4)));
+  }
+  grRg = clamp(grRg, 0.05, 1.0);
   // (the shine goes one way and what it takes is missed all round: dry rough ground, its back to the sun, was a quarter darker than it
   // is, out to where the shine ends. So rough ground trades little of it, the less the farther, and smooth and wet ground all)
   grShine *= mix(mix(0.18, 0.34, grNear), 1.0, 1.0 - smoothstep(0.35, 0.70, grRg));
@@ -356,6 +364,7 @@ if (grShine > 0.0) {
       fs = fs.replace(FS.nrm, "grFace(normal, normalize(vViewPosition), diffuseColor.rgb, " + lambert + ");\n" + FS.nrm)      // (after whatever else leans the normal)
         .replace(FS.end, FS.end + SKY).replace(FS.lam, FS.lam + LIT_LAMBERT).replace(FS.phy, FS.phy + LIT_STANDARD);
       sh.uniforms.uGrWet = WET;
+      sh.uniforms.uCbzField = WATER.field; sh.uniforms.uCbzLevel = WATER.at;
       sh.uniforms.uGrShift = CBZ.worldShift || ZERO;
     }
     for (const p of parts || []) if (decl.indexOf(PARTS[p]) < 0) decl += PARTS[p];
@@ -363,5 +372,5 @@ if (grShine > 0.0) {
     return sh;
   }
 
-  CBZ.groundRelief = { key: "gr2", wet: WET, water: WATER, dress: dress, core: CORE, parts: PARTS, march: march, near: NEAR, bed: BED };
+  CBZ.groundRelief = { key: "gr3", wet: WET, water: WATER, dress: dress, core: CORE, parts: PARTS, march: march, near: NEAR, bed: BED };
 })();
