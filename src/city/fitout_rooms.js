@@ -516,7 +516,7 @@
   }
   // put(x, y, w, h, uv): a sheet of the caller's, x along the board from its middle
   function printedBooks(L, y, clear, salt, put) {
-    if (!spines()) return false; const n = Math.max(1, Math.ceil(L / 1.0)), w = L / n, h = Math.min(clear, 0.35);
+    if (!spines()) return false; const n = Math.max(1, Math.ceil(L / 1.15)), w = L / n, h = Math.min(clear, 0.35);
     for (let i = 0; i < n; i++) { const q = Math.abs(Math.floor(salt * 3 + i * 5)) % 8, u = Math.max(0, 1 - w) * (((salt * 0.37 + i * 0.61) % 1 + 1) % 1); put(-L / 2 + (i + 0.5) * w, y + h / 2, w, h, [u, 1 - (q + 1) / 8 + 0.001, u + Math.min(1, w), 1 - (q + 1) / 8 + 0.125 * h / 0.35 - 0.001]); }
     return true;
   }
@@ -532,12 +532,14 @@
   }
   // a shelf case against a wall: origin at the wall's face, z out of it. fill(i, y, clear) dresses each board
   function shelving(P, L, H, D, n, o, fill) {
-    const y0 = o.base || 0.1, C = o.col, M = o.mat ? { mat: o.mat } : null, st = (H - y0 - 0.04) / n;
-    if (!o.open) P.box(0, 0, 0.012, L, H, 0.02, o.back == null ? C : o.back, M);
-    for (const e of [-1, 1]) P.box(e * (L / 2 - 0.015), 0, D / 2, 0.03, H, D, C, M);
-    const bays = Math.max(1, Math.round(L / 1.1)); for (let i = 1; i < bays; i++) P.box(-L / 2 + i * L / bays, 0, D / 2, 0.022, H, D - 0.02, C, M);
-    P.box(0, H - 0.035, D / 2, L + 0.04, 0.05, D + 0.03, C, M); P.box(0, 0, D / 2 - 0.02, L - 0.02, 0.08, D - 0.04, 0x241f1b);
-    for (let i = 0; i < n; i++) { const y = y0 + i * st, d = o.step ? D - i * o.step : D; P.box(0, y - 0.022, d / 2 + 0.005, L - 0.05, 0.022, d - 0.02, o.shelf == null ? C : o.shelf, M);
+    // (each board by the sides that show: the back by its front, a post by its edge and its two faces, a board by its edge, and its top or its
+    //  underside as it lies lower or higher than the eye)
+    const y0 = o.base || 0.1, C = o.col, st = (H - y0 - 0.04) / n, see = function (m, mat) { const q = P.sides ? { faces: P.sides(m), one: true } : {}; if (mat !== false && o.mat) q.mat = o.mat; return q; };
+    if (!o.open) P.box(0, 0, 0.012, L, H, 0.02, o.back == null ? C : o.back, see(16));
+    for (const e of [-1, 1]) P.box(e * (L / 2 - 0.015), 0, D / 2, 0.03, H, D, C, see(o.open ? 51 : 19));
+    const bays = Math.max(1, Math.round(L / 1.1)); for (let i = 1; i < bays; i++) P.box(-L / 2 + i * L / bays, 0, D / 2, 0.022, H, D - 0.02, C, see(o.open ? 51 : 19));
+    P.box(0, H - 0.035, D / 2, L + 0.04, 0.05, D + 0.03, C, see((H < 1.9 ? 31 : 27) | (o.open ? 32 : 0))); P.box(0, 0, D / 2 - 0.02, L - 0.02, 0.08, D - 0.04, 0x241f1b, see(o.open ? 48 : 16, false));
+    for (let i = 0; i < n; i++) { const y = y0 + i * st, d = o.step ? D - i * o.step : D; P.box(0, y - 0.022, d / 2 + 0.005, L - 0.05, 0.022, d - 0.02, o.shelf == null ? C : o.shelf, see((o.open ? 48 : 16) | (y < 1.75 ? 4 : 0) | (y > 0.85 ? 8 : 0)));
       for (let b = 0; b < bays; b++) { const Q = shift(P, -L / 2 + (b + 0.5) * L / bays); fill(Q, L / bays - 0.05, i, y, st - 0.022, d, b); } }
     P.solid(-L / 2, L / 2, 0, D, H);
   }
@@ -545,7 +547,7 @@
     dz = dz || 0; return { box: function (x, y, z, w, h, d, c, o) { return P.box(x + dx, y, z + dz, w, h, d, c, o); }, cyl: function (x, y, z, r, h, c, o) { return P.cyl(x + dx, y, z + dz, r, h, c, o); }, rod: function (x, y, z, l, r, a, c, s) { return P.rod(x + dx, y, z + dz, l, r, a, c, s); },
       bar: function (x0, y0, z0, x1, y1, z1, t, c, o) { return P.bar(x0 + dx, y0, z0 + dz, x1 + dx, y1, z1 + dz, t, c, o); }, sheet: function (x, y, z, w, h, i, u, o) { return P.sheet(x + dx, y, z + dz, w, h, i, u, o); }, ball: function (x, y, z, r, c, o) { return P.ball(x + dx, y, z + dz, r, c, o); },
       body: function (L, c, o) { return P.body(L.map(function (r) { return o && o.up ? [r[0], r[1] + dx, r[2] + dz, r[3], r[4]] : [r[0] + dx, r[1], r[2] + dz, r[3], r[4]]; }), c, o); }, drape: function (p, a, b, c, o) { return P.drape(p.map(function (q) { return [q[0] + dx, q[1] + dz]; }), a, b, c, o); },
-      solid: function (x0, x1, z0, z1, h) { return P.solid(x0 + dx, x1 + dx, z0 + dz, z1 + dz, h); }, u: function (x, z) { return P.u(x + dx, z + dz); }, v: function (x, z) { return P.v(x + dx, z + dz); } };
+      sides: P.sides, solid: function (x0, x1, z0, z1, h) { return P.solid(x0 + dx, x1 + dx, z0 + dz, z1 + dz, h); }, u: function (x, z) { return P.u(x + dx, z + dz); }, v: function (x, z) { return P.v(x + dx, z + dz); } };
   }
 
   /* ---------------------------------------------------------- THE GLASS CASES
@@ -1324,9 +1326,13 @@
     const L = CIVIC[kind]; if (!L) return false; const W = R.x1 - R.x0, D = R.z1 - R.z0, small = W * D < 16, lamp = o && (o.color != null || o.i != null) && !small ? Object.assign({}, L.lamp, { color: o.color == null ? L.lamp.color : o.color, i: o.i == null ? L.lamp.i : o.i }) : L.lamp;
     ceiling(B, R, { ceil: small && L.ceil[0] === "open" ? ["plaster", 0xf0eee6] : L.ceil, lamp: small ? { kind: L.ceil[0] === "tbar" ? "panel" : "dome", module: 3.2, r: 4.0, i: 0.55, color: lamp.color } : lamp }, []); return true;
   }
+  // the partitions of this storey that stood before it was fitted out (interior_programs.js CBZ.stoodWall) are among its walls
+  function stood(B) {
+    for (const r of CBZ.stoodWalls ? CBZ.stoodWalls(B.b) : []) if (r.top > B.fy + 1.8 && r.top < B.ceil + 0.3 && B.runs.indexOf(r) < 0) { r.cased = true; B.runs.push(r); }
+  }
   // ...and its walls: the shell's from inside, and both faces of every partition that goes up to the ceiling
   function civicWalls(B, kind) {
-    const L = CIVIC[kind]; if (!L || !B.lining) return; B.lining(L.wall);
+    const L = CIVIC[kind]; if (!L || !B.lining) return; stood(B); B.lining(L.wall);
     for (const r of B.runs.slice()) if (r.t > 0.09 && r.top > B.ceil - 0.4) for (const s of [1, -1]) B.lining.run(r, s, r.lo, r.hi, L.wall);
   }
 
@@ -1414,11 +1420,11 @@
   function hexMix(a, b, t) { const q = function (s) { return Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t); }; return q(16) << 16 | q(8) << 8 | q(0); }
   const meets = function (a, b) { return a.x0 < b.x1 - 0.001 && a.x1 > b.x0 + 0.001 && a.z0 < b.z1 - 0.001 && a.z1 > b.z0 + 0.001; };
   // the figure of a carpet: a lozenge at every step of the weave and a dot between them, only where the piece has room for it
-  function figure(B, key, pieces, y, col, step) {
-    const P = [], x0 = Math.min.apply(null, pieces.map(function (p) { return p.x0; })), z0 = Math.min.apply(null, pieces.map(function (p) { return p.z0; })), x1 = Math.max.apply(null, pieces.map(function (p) { return p.x1; })), z1 = Math.max.apply(null, pieces.map(function (p) { return p.z1; }));
+  function figure(B, key, pieces, y, col, step, grow) {
+    const k = grow || 1, P = [], x0 = Math.min.apply(null, pieces.map(function (p) { return p.x0; })), z0 = Math.min.apply(null, pieces.map(function (p) { return p.z0; })), x1 = Math.max.apply(null, pieces.map(function (p) { return p.x1; })), z1 = Math.max.apply(null, pieces.map(function (p) { return p.z1; }));
     const nx = Math.max(1, Math.round((x1 - x0) / step)), nz = Math.max(1, Math.round((z1 - z0) / step)), dx = (x1 - x0) / nx, dz = (z1 - z0) / nz;
     const put = function (x, z, r) { if (pieces.some(function (p) { return x - r > p.x0 && x + r < p.x1 && z - r > p.z0 && z + r < p.z1; })) P.push(x, z, r); };
-    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { put(x0 + (i + 0.5) * dx, z0 + (j + 0.5) * dz, 0.085); if (i && j) put(x0 + i * dx, z0 + j * dz, 0.045); }
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { put(x0 + (i + 0.5) * dx, z0 + (j + 0.5) * dz, 0.085 * k); if (i && j) put(x0 + i * dx, z0 + j * dz, 0.045 * k); }
     if (!P.length) return;
     const bk = B.bucket(key), c = B.paint(col), sc = (CBZ.FITOUT_TEX_SCALE || {})[key] || 2;
     const fn = function () {
@@ -1431,15 +1437,16 @@
   }
   // a rug: a bound edge, the border, a pale guard line, the field with its figure. It lies on the floor, a finger thick
   function carpetOf(B, R, H) {
-    const y = B.fy + 0.012, deep = function (c) { return hexMix(c, 0x1a1410, 0.18); }, field = deep(R.field), edge = deep(R.border), line = hexMix(R.border, 0xf0e6cc, 0.55), dark = hexMix(field, 0x120c0a, 0.45), cell = phone() ? 1.7 : 1.2, open = { holes: H, cell: cell };
+    const y = B.fy + 0.012, deep = function (c) { return hexMix(c, 0x1a1410, 0.18); }, field = deep(R.field), edge = deep(R.border), line = hexMix(R.border, 0xf0e6cc, 0.55), dark = hexMix(field, 0x120c0a, 0.45), cell = phone() ? 1.7 : 1.2, open = { holes: H, cell: cell }, fine = { holes: H, cell: phone() ? 3.4 : 1.2 }, grow = Math.max(1, Math.min(1.7, Math.sqrt((R.x1 - R.x0) * (R.z1 - R.z0) / 32)));
     let q = { x0: R.x0, x1: R.x1, z0: R.z0, z1: R.z1 };
     const ring = function (w, c) {
       const i = { x0: q.x0 + w, x1: q.x1 - w, z0: q.z0 + w, z1: q.z1 - w }; if (i.x1 - i.x0 < 0.2 || i.z1 - i.z0 < 0.2) return;
-      B.plane(q.x0, q.z0, q.x1, i.z0, y, "rug", c, open); B.plane(q.x0, i.z1, q.x1, q.z1, y, "rug", c, open); B.plane(q.x0, i.z0, i.x0, i.z1, y, "rug", c, open); B.plane(i.x1, i.z0, q.x1, i.z1, y, "rug", c, open); q = i;
+      const long = w < 0.1 ? fine : open;
+      B.plane(q.x0, q.z0, q.x1, i.z0, y, "rug", c, long); B.plane(q.x0, i.z1, q.x1, q.z1, y, "rug", c, long); B.plane(q.x0, i.z0, i.x0, i.z1, y, "rug", c, long); B.plane(i.x1, i.z0, q.x1, i.z1, y, "rug", c, long); q = i;
     };
     const w = Math.max(0.08, R.bw == null ? 0.3 : R.bw); ring(0.035, dark); ring(w * 0.72, edge); ring(0.03, line); ring(w * 0.2, dark); ring(0.02, line);
     const pcs = B.cut(q.x0, q.z0, q.x1, q.z1, H); for (const p of pcs) B.plane(p.x0, p.z0, p.x1, p.z1, y, "rug", field, { holes: [], cell: cell });
-    if (q.x1 - q.x0 > 1 && q.z1 - q.z0 > 1) figure(B, "rug", pcs, y + 0.002, hexMix(field, R.border, 0.62), phone() ? 1.1 : 0.72);
+    if (q.x1 - q.x0 > 1 && q.z1 - q.z0 > 1) figure(B, "rug", pcs, y + 0.002, hexMix(field, R.border, 0.62), (phone() ? 1.1 : 0.72) * grow, grow);
     if (!H.some(function (h) { return meets(h, R); })) B.box((R.x0 + R.x1) / 2, y - 0.006, (R.z0 + R.z1) / 2, R.x1 - R.x0, 0.012, R.z1 - R.z0, dark, { mat: "rug", faces: 51, free: true });
   }
   /* the partitions as whole walls. A plan files a wall room by room, and each piece stops in the middle of the one it meets: pieces in
@@ -1464,13 +1471,13 @@
   function painting(B, p, k) {
     const FP = CBZ.fitoutProps, FK = CBZ.forms, CP = CBZ.cityPictures, f = FP.pen(B, p.x, p.z, Math.atan2(p.nx, p.nz), { y: 0, free: true }), R = Math.min(0.11, p.w * 0.085), w = p.w - 2 * R - 0.03, h = p.h - 2 * R - 0.03, L = Math.min(0.8, p.w * 0.5), top = p.y + p.h / 2;
     f.form(FK.panel(p.w, p.h, 0.07, { rail: R, deep: 0.04, bev: R * 0.55, open: true }), 0, p.y, 0.016, 0xc39a4c);
-    f.form(FK.panel(w + 0.034, h + 0.034, 0.026, { rail: 0.018, deep: 0.006, bev: 0.008, open: true }), 0, p.y, 0.018, 0x7d5c2a);
-    if (!B.decalWall(CP.id, p.x + p.nx * 0.028, p.y, p.z + p.nz * 0.028, w, h, p.nx, p.nz, 0.6, CP.hang(k, w, h))) f(0, p.y, 0.026, w, h, 0.008, 0x3a3026, { faces: 16 });
+    for (const e of [-1, 1]) { f(e * (w / 2 + 0.008), p.y, 0.036, 0.022, h + 0.034, 0.012, 0x7d5c2a, { faces: 16 | (e < 0 ? 1 : 2) }); f(0, p.y + e * (h / 2 + 0.008), 0.036, w, 0.022, 0.012, 0x7d5c2a, { faces: 16 }); }
+    if (!B.decalWall(CP.id, p.x + p.nx * 0.028, p.y, p.z + p.nz * 0.028, w, h, p.nx, p.nz, phone() ? 1.2 : 0.6, CP.hang(k, w, h))) f(0, p.y, 0.026, w, h, 0.008, 0x3a3026, { faces: 16 });
     f(0, top + 0.055, 0.08, 0.02, 0.02, 0.15, 0xb8914a, { faces: 55 }); f(0, top + 0.07, 0.165, L, 0.035, 0.06, 0xb8914a); f(0, top + 0.05, 0.165, L - 0.04, 0.006, 0.042, 0xfff0cc, { glow: true, faces: 8 });
   }
   function* storey(B, I) {
     const b = B.b, wt = b.wt != null ? b.wt : 0.4, S = { x0: -b.w / 2 + wt, x1: b.w / 2 - wt, z0: -b.d / 2 + wt, z1: b.d / 2 - wt }, low = phone();
-    B.most = low ? 60000 : 130000;          // (a whole storey of a public building: thirty rooms, not one)
+    B.most = low ? 72000 : 130000;          // (a whole storey of a public building: thirty rooms, not one)
     // (a floor runs under its skirting: 2 cm into a partition, to the face of the shell)
     const under0 = function (f) { const q = { x0: f.x0 - 0.02, x1: f.x1 + 0.02, z0: f.z0 - 0.02, z1: f.z1 + 0.02, k: f.k }; for (const e of ["x0", "x1", "z0", "z1"]) if (Math.abs(q[e] - S[e]) < 0.16) q[e] = S[e]; return q; };
     const floors = [Object.assign({ k: I.ground || "ground" }, S)].concat((I.floors || []).map(under0)), rugs = I.rugs || [], holes = B.holes();
@@ -1479,14 +1486,14 @@
     const stars = I.stars || [], squares = stars.map(function (q) { return { x0: q.x - q.half, x1: q.x + q.half, z0: q.z - q.half, z1: q.z + q.half }; }), under = rugs.map(function (r) { return { x0: r.x0 + 0.02, x1: r.x1 - 0.02, z0: r.z0 + 0.02, z1: r.z1 - 0.02 }; }).concat(squares);
     floors.forEach(function (f, i) {
       const K = named(f.k), over = holes.concat(floors.slice(i + 1).filter(function (q) { return meets(q, f); }), under.filter(function (q) { return meets(q, f); }));
-      const lay = function (x0, z0, x1, z1, tint) { const out = B.cut(x0, z0, x1, z1, over); for (const p of out) { const w = Math.min(p.x1 - p.x0, p.z1 - p.z0); if (w > 0.01) B.plane(p.x0, p.z0, p.x1, p.z1, B.fy, K.m, tint, { holes: [], cell: w < 0.5 ? 4 : low ? 1.35 : 1.5 }); } return out; };
+      const lay = function (x0, z0, x1, z1, tint) { const out = B.cut(x0, z0, x1, z1, over); for (const p of out) { const w = Math.min(p.x1 - p.x0, p.z1 - p.z0); if (w > 0.01) B.plane(p.x0, p.z0, p.x1, p.z1, B.fy, K.m, tint, { holes: [], cell: w < 0.5 ? 4 : low ? 1.6 : 1.5 }); } return out; };
       let q = f; const g = K.band;
       if (g && f.x1 - f.x0 > 2.2 && f.z1 - f.z0 > 2.2) {
         const n = { x0: f.x0 + g[0], x1: f.x1 - g[0], z0: f.z0 + g[0], z1: f.z1 - g[0] };
         lay(f.x0, f.z0, f.x1, n.z0, g[1]); lay(f.x0, n.z1, f.x1, f.z1, g[1]); lay(f.x0, n.z0, n.x0, n.z1, g[1]); lay(n.x1, n.z0, f.x1, n.z1, g[1]); q = n;
       }
       const out = lay(q.x0, q.z0, q.x1, q.z1, K.t);
-      if (K.fig != null && out.length) figure(B, K.m, out, B.fy + 0.002, hexMix(K.t, K.fig, 0.7), low ? 1.35 : 0.9);
+      if (K.fig != null && out.length) figure(B, K.m, out, B.fy + 0.002, hexMix(K.t, K.fig, 0.7), low ? 1.6 : 0.9, low ? 1.15 : 1);
     });
     for (const r of rugs) carpetOf(B, r, holes.concat(squares));
     yield;
@@ -1499,6 +1506,14 @@
     });
     for (const r of joined(I.runs || [], S)) B.runs.push(r);
     const thick = (I.runs || []).length ? I.runs[0].t : 0.2;
+    // the rooms with a wall on every side of them: what stands against it shows nobody its back (B.walled: city/fitout.js seenOnly)
+    const shut = function (q, e) {
+      const X = e === "z0" || e === "z1"; if (Math.abs(q[e] - S[e]) < 0.03) return true;
+      const a = X ? q.x0 : q.z0, d = X ? q.x1 : q.z1; let n = 0;
+      for (const r of B.runs) if (r.axis === (X ? "x" : "z") && Math.abs(r.at - q[e]) < r.t / 2 + 0.06) n += Math.max(0, Math.min(d, r.hi) - Math.max(a, r.lo));
+      return n > (d - a) * 0.95;
+    };
+    for (const q of looks) if (["x0", "x1", "z0", "z1"].every(function (e) { return shut(q, e); })) B.walled.push(q);
     // (under a hung ceiling the walls are finished to it)
     const up = function (w) { return w && I.top ? Object.assign({}, w, { top: I.top }) : w; }; for (const q of looks) q.wall = up(q.wall);
     roomWalls(B, S, up(WALLS[I.wall] || HALLWALL), looks, thick, thick + 0.03);
@@ -1508,18 +1523,22 @@
     const FP = CBZ.fitoutProps || {}, cyl = low ? 14 : 22;
     for (const c of I.columns || []) {
       const r = c.r, T = c.t == null ? 0xe9e3d6 : c.t, D = c.d == null ? 0xb5aa98 : c.d, q = { mat: "stone", free: true }, turn = function (y, h, dia, tp, f) { B.box(c.x, c.y + y + h / 2, c.z, dia, h, dia, T, { mat: "stone", free: true, shape: "cyl", seg: cyl, taper: tp || 1, faces: f == null ? 3 : f }); }, H = c.h, cap = r * 0.95;
-      B.box(c.x, c.y + r * 0.25, c.z, r * 2.7, r * 0.5, r * 2.7, D, Object.assign({ faces: 55 }, q)); turn(r * 0.5, r * 0.22, r * 2.5, 1, 7); turn(r * 0.72, r * 0.16, r * 2.2, 1.06, 7);
-      turn(r * 0.88, H - r * 0.88 - cap, r * 1.72, 1.163); turn(H - cap, r * 0.12, r * 1.95, 1, 15); turn(H - cap + r * 0.12, r * 0.38, r * 2.55, 0.7, 7); B.box(c.x, c.y + H - r * 0.225, c.z, r * 2.8, r * 0.45, r * 2.8, T, q);
+      B.box(c.x, c.y + r * 0.25, c.z, r * 2.7, r * 0.5, r * 2.7, D, Object.assign({ faces: 55 }, q)); if (low) { turn(r * 0.5, r * 0.22, r * 2.26, 1.11); turn(r * 0.72, r * 0.16, r * 2.02, 1.12); } else { turn(r * 0.5, r * 0.22, r * 2.5, 1, 7); turn(r * 0.72, r * 0.16, r * 2.2, 1.06, 7); }
+      turn(r * 0.88, H - r * 0.88 - cap, r * 1.72, 1.163); turn(H - cap, r * 0.12, r * 1.95, 1, 8); turn(H - cap + r * 0.12, r * 0.38, r * 2.55, 0.7); B.box(c.x, c.y + H - r * 0.225, c.z, r * 2.8, r * 0.45, r * 2.8, T, q);
     }
     for (const g of I.rings || []) ringOf(B, g);
     yield;
     // the books, and what nobody has a post at
     (I.cases || []).forEach(function (c, i) { const F = { ax: 1, az: 0, nx: 0, nz: 1, x: function (u) { return u; }, z: function (u, v) { return v; }, rect: function (x0, z0, x1, z1) { return { x0: x0, z0: z0, x1: x1, z1: z1 }; }, box: function (Q, u, v, yb, du, h, dv, col, o) { return Q.box(u, yb + h / 2, v, du, h, dv, col, o); } }; B.whole(function () { bookcase(B, Piece(B, F, c.x, c.z, Math.round(c.nx), Math.round(c.nz)), c.w, c.h - 0.06, 3 + i * 7, I.cases.length > 10); }); });
-    if (I.pics && CBZ.cityPictures && CBZ.fitoutProps) { yield* CBZ.cityPictures.ready(); const n = [(B.floor.k | 0) * 2, (B.floor.k | 0) * 2]; for (const p of I.pics) painting(B, p, n[p.h > p.w * 0.95 ? 0 : 1]++); }
+    if (I.pics && CBZ.cityPictures && CBZ.fitoutProps) { yield* CBZ.cityPictures.ready(); const n = [(B.floor.k | 0) * 2, (B.floor.k | 0) * 2]; 
+      // (nothing hangs behind a bookcase)
+      const behind = function (p) { return (I.cases || []).some(function (c) { return c.nx * p.nx + c.nz * p.nz > 0.9 && Math.abs((p.x - c.x) * c.nx + (p.z - c.z) * c.nz) < 0.3 && Math.abs((p.x - c.x) * c.nz - (p.z - c.z) * c.nx) < (c.w + p.w) / 2 && p.y - p.h / 2 < c.h; }); };
+      for (const p of I.pics) if (!behind(p)) painting(B, p, n[p.h > p.w * 0.95 ? 0 : 1]++);
+    }
     for (const f of I.furn || []) { yield; B.furn(f.n, f.x, f.z, f.yaw, f.o || undefined); }
     if (FP.wheel) for (const s of stars) FP.wheel(B, s.x, s.z, s.half, B.fy, s.cols || { light: 0xe9e0cc, dark: 0x7d6a4c, ground: 0xcfc4ae, ring: 0x5f6e62, line: 0xb89a5c, corner: 0xded5c3 });
     // the ceiling, and the light on all of it: each lamp in its own room
-    for (const r of I.rooms || []) B.plane(r.x0, r.z0, r.x1, r.z1, r.y == null ? B.ceil - 0.012 : r.y, r.m || "plaster", r.tint, { down: true, cell: low ? 1.35 : 1.5 });
+    for (const r of I.rooms || []) B.plane(r.x0, r.z0, r.x1, r.z1, r.y == null ? B.ceil - 0.012 : r.y, r.m || "plaster", r.tint, { down: true, cell: low ? 1.7 : 1.5 });
     const roomAt = function (x, z) { for (const r of looks) if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) return r; for (let i = floors.length - 1; i > 0; i--) { const f = floors[i]; if (x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1) return f; } return null; };
     for (const l of I.lights || []) { const r = roomAt(l.x, l.z); if (l.lit === false) B.fixture(l.x, l.z, { kind: l.kind }); else B.light(l.x, l.z, { kind: l.kind || "none", r: l.r, i: l.i, rect: r ? { x0: r.x0 - 0.3, x1: r.x1 + 0.3, z0: r.z0 - 0.3, z1: r.z1 + 0.3 } : undefined }); }
   }
@@ -1550,5 +1569,5 @@
   const RETAIL = { lumber: 1, corner: 1, grocer: 1, liquor: 1, news: 1, dutyfree: 1, produce: 1, butcher: 1, fishmonger: 1, bakery: 1, deli: 1, books: 1, outfitter: 1, blasting: 1 };       // no kitchen pass, a stockroom beside the counter
 
   CBZ.fitoutRooms = { formOf: formOf, look: look, ceiling: ceiling, counter: counter, LOOKS: LOOKS, room: function (f) { return ROOMS[f] || null; }, nameOf: nameOf,
-    goodsProfile: function (lot, kind) { let T = null; try { T = lot && CBZ.shopTrade && CBZ.shopTrade(lot, kind); } catch (e) { /* a lot with no sign */ } return (T && T.id === "outdoors" && GOODS.outdoors) || GOODS[formOf(lot, kind)] || null; }, retail: function (f) { return !!RETAIL[f]; }, civic: function (k) { return CIVIC[k] || null; }, civicCeiling: civicCeiling, civicWalls: civicWalls, rug: carpetOf, hallOf: hallOf, hexesOf: hexesOf, roomWalls: roomWalls, storey: storey, notices: notices, parts: function (f) { return PARTS[f] || null; }, chairOf: function (f) { return CHAIR[f] || null; }, walls: walls, arts: arts, ART: ART, page: page, UVR: UVR, hallPage: hallPage, signUV: signUV, HUV: HUV, books: books, printedBooks: printedBooks };
+    goodsProfile: function (lot, kind) { let T = null; try { T = lot && CBZ.shopTrade && CBZ.shopTrade(lot, kind); } catch (e) { /* a lot with no sign */ } return (T && T.id === "outdoors" && GOODS.outdoors) || GOODS[formOf(lot, kind)] || null; }, retail: function (f) { return !!RETAIL[f]; }, civic: function (k) { return CIVIC[k] || null; }, civicCeiling: civicCeiling, civicWalls: civicWalls, rug: carpetOf, hallOf: hallOf, stood: stood, hexesOf: hexesOf, roomWalls: roomWalls, storey: storey, notices: notices, parts: function (f) { return PARTS[f] || null; }, chairOf: function (f) { return CHAIR[f] || null; }, walls: walls, arts: arts, ART: ART, page: page, UVR: UVR, hallPage: hallPage, signUV: signUV, HUV: HUV, books: books, printedBooks: printedBooks };
 })();

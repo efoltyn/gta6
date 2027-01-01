@@ -526,7 +526,7 @@
     const F = CBZ.furnish;
     const yaw = Math.atan2(fx, fz);
     if (F && F.taskChair) {
-      try { return F.taskChair(x, y, z, yaw, { box: h.b.lbox, ox: h.ox, oz: h.oz, oy: 0, tone: TASK_TONE, loose: looseOf(h) }); }
+      try { return F.taskChair(x, y, z, yaw, { box: boxOf(h), ox: h.ox, oz: h.oz, oy: 0, tone: TASK_TONE, loose: looseOf(h) }); }
       catch (e) {}
     }
     // no kit: a static, SOLID pad and back
@@ -545,6 +545,13 @@
     const b = h && h.b;
     if (!b || !b.group || !b.group.isObject3D || !Array.isArray(b.colliders)) return null;
     return { parent: b.group, ledger: b.colliders, mode: "city" };
+  }
+  /* WHAT FURNITURE IS DRAWN THROUGH. The building's own box takes a colour for light, not for paint (city/fitout.js TRUE_COLOUR): a
+     leaf's green came out of it as mint and brown leather as pink. Where a floor is finished from its book, its walls, floors and
+     rugs give their colours as they are seen, and what stands on them does the same (CBZ.furnishSeen, city/furniture.js). */
+  function boxOf(h) {
+    const b = h.b; if (!CBZ.furnishSeen || CV_FIT.h !== h) return b.lbox;
+    return h._seenBox || (h._seenBox = CBZ.furnishSeen(function () { return b.lbox.apply(b, arguments); }));
   }
   // rect containment — programs that place relative to a DOOR (lobby) can
   // aim outside a small plate; hosts without clearFloorPoint get no bounds
@@ -584,11 +591,19 @@
   // A wall of a floor that keeps a book (plainFloor, below) goes in it, to be finished with the rest, and runs to the shell's own
   // walls: the rect a room is planned in stops 0.4 m short of them, and the wall did too.
   function booked(h, y, axis, at, lo, hi, gap, gapW, wallH) {
+    const gaps = gap > lo && gap < hi ? [{ c: gap, w: gapW, h: wallH - 0.36 }] : [];
+    if (!CV_FIT.h || CV_FIT.h.b !== h.b) CBZ.stoodWall(h.b, { axis: axis, at: at, t: PWT, lo: lo, hi: hi, top: y + wallH, gaps: gaps });
     if (!CV_FIT.plain || !CV_FIT.h || CV_FIT.h.b !== h.b) return [lo, hi];
     const S = CV_FIT.rooms[0], a = S[axis + "0"], b = S[axis + "1"]; if (lo - a < 0.6) lo = a; if (b - hi < 0.6) hi = b;
-    CV_FIT.runs.push({ axis: axis, at: at, t: PWT, lo: lo, hi: hi, top: y + wallH, gaps: gap > lo && gap < hi ? [{ c: gap, w: gapW, h: wallH - 0.36 }] : [] });
+    CV_FIT.runs.push({ axis: axis, at: at, t: PWT, lo: lo, hi: hi, top: y + wallH, gaps: gaps });
     return [lo, hi];
   }
+
+  /* A PARTITION THAT STANDS FROM THE START, IN A STOREY WHOSE ROOMS ARE FITTED OUT LATER (the guards' room upstairs in City Hall,
+     the wall before its back office, city/buildings.js), is written down with the house: whoever finishes the walls of that storey
+     finishes this one with them (city/fitout_rooms.js). A wall { axis, at, t, lo, hi, gaps, top }, as the fit-out's own. */
+  CBZ.stoodWall = function (b, r) { const u = (b && b.group && b.group.userData) || b; if (u) (u.stoodWalls || (u.stoodWalls = [])).push(r); };
+  CBZ.stoodWalls = function (b) { const u = (b && b.group && b.group.userData) || b; return (u && u.stoodWalls) || []; };
 
   // a SOLID partition along X at fixed z with ONE doorway + lintel over it.
   function wallX(h, y, z, x0, x1, gapX, gapW, wallH) {
@@ -1876,7 +1891,7 @@
       if (!CBZ.furnish || !CBZ.furnish.chair) return false;
       if (!inRect(r, x, z, 0.6) || !h.clear(x, z, 0.6)) return false;
       if (CBZ.hash01 && CBZ.hash01(h.ox + k, h.oz, 0x0E13) >= 0.34) return false;
-      try { CBZ.furnish.chair(x, y, z, yaw, { box: h.b.lbox, ox: h.ox, oz: h.oz, loose: looseOf(h) }); } catch (e) { return false; }
+      try { CBZ.furnish.chair(x, y, z, yaw, { box: boxOf(h), ox: h.ox, oz: h.oz, loose: looseOf(h) }); } catch (e) { return false; }
       return true;
     }
     // a deterministic offset inside the room, so two floors of the same shell
@@ -2000,7 +2015,7 @@
       KIT.glassPartition(h.b.lbox, "z", fx, cz0, fz, y, H, null, { building: h.b });
       const F = CBZ.furnish;
       if (F && F.desk) {
-        const fo = { box: h.b.lbox, ox: h.ox, oz: h.oz, tone: "exec" };
+        const fo = { box: boxOf(h), ox: h.ox, oz: h.oz, tone: "exec" };
         // his desk in the middle of the room, facing the door (the glass)
         const dx = cx0 + sx * MW * 0.5, dz = cz0 + sz * MD * 0.42;
         try { F.desk(dx, y, dz, Math.atan2(0, sz), Object.assign({ len: 1.8, deep: 0.85 }, fo)); } catch (e) {}
@@ -2008,7 +2023,7 @@
           try { F.chair(dx + s * 0.55, y, dz + sz * 1.25, Math.atan2(0, -sz), fo); } catch (e) {}
         }
         if (F.credenza) { try { F.credenza(dx, y, cz0 + sz * 0.3, Math.atan2(0, sz), Object.assign({ len: 1.8, h: 0.72, deep: 0.45 }, fo)); } catch (e) {} }
-        if (F.planter) { try { F.planter(cx0 + sx * 0.45, y, fz - sz * 0.5, 0, { box: h.b.lbox, ox: h.ox, oz: h.oz, kind: "tree", s: 1.0 }); } catch (e) {} }
+        if (F.planter) { try { F.planter(cx0 + sx * 0.45, y, fz - sz * 0.5, 0, { box: boxOf(h), ox: h.ox, oz: h.oz, kind: "tree", s: 1.0 }); } catch (e) {} }
       }
       return R;
     }
@@ -2202,7 +2217,7 @@
     // round a low table, off the line to the boardroom door
     let lounge = null;
     if (board && CBZ.furnish && CBZ.furnish.sofa) {
-      const FK = CBZ.furnish, fo = { box: h.b.lbox, ox: h.ox, oz: h.oz, tone: "cool" };
+      const FK = CBZ.furnish, fo = { box: boxOf(h), ox: h.ox, oz: h.oz, tone: "cool" };
       const fwd = alongX ? din.nx : din.nz;
       const frontF = alongX ? (fwd > 0 ? board.x0 : board.x1) : (fwd > 0 ? board.z0 : board.z1);
       const latC = alongX ? (board.z0 + board.z1) / 2 : (board.x0 + board.x1) / 2;
@@ -2250,8 +2265,8 @@
         // open steel shelving stocked with files and cartons (city/office_kit.js)
         if (CBZ.officeKit) {
           const o = { w: RACK_SEG, d: 0.6, v: (Math.imul(i + 3, 7) + Math.round(z * 3)) & 3 };
-          yield* CBZ.officeKit.rackbay.steps(!!h.b.lbox.seen, o);                    // (the first of each kind is made a part at a time)
-          CBZ.officeKit.rackbay(h.b.lbox, x, y, zc2, 1, 0, o);
+          yield* CBZ.officeKit.rackbay.steps(!!boxOf(h).seen, o);                    // (the first of each kind is made a part at a time)
+          CBZ.officeKit.rackbay(boxOf(h), x, y, zc2, 1, 0, o);
         }
         // INTERIOR_LOOT_V1: an archive bay you can actually go through. Thinned
         // hard — a rack floor is 80 bays and every one of them paying is a chore.
@@ -2603,7 +2618,7 @@
       const pp = at(2.0, s * 2.6);
       if (!inRect(r, pp.x, pp.z, 0.5) || !h.clear(pp.x, pp.z, 0.7)) continue;
       if (CBZ.furnish && CBZ.furnish.planter) {
-        try { CBZ.furnish.planter(pp.x, y, pp.z, 0, { box: h.b.lbox, ox: h.ox, oz: h.oz, kind: "tree", s: 1.0 }); } catch (e) {}
+        try { CBZ.furnish.planter(pp.x, y, pp.z, 0, { box: boxOf(h), ox: h.ox, oz: h.oz, kind: "tree", s: 1.0 }); } catch (e) {}
       }
     }
     return { anchors: anchors, fit: { featureWall: featureWall } };
@@ -2846,7 +2861,7 @@
       // aprons, seats that register themselves). It was a slab on a block with
       // four two-box chairs round it.
       const FK = CBZ.furnish || null;
-      const fo = { box: h.b.lbox, ox: h.ox, oz: h.oz, tone: "warm" };
+      const fo = { box: boxOf(h), ox: h.ox, oz: h.oz, tone: "warm" };
       const tableOk = inRect(r, tp.x, tp.z, 0.6) && h.clear(tp.x, tp.z, 0.55);
       if (tableOk && FK && FK.table) {
         // its long side runs with the way in, so the chairs face across it
@@ -2875,7 +2890,7 @@
       bookRug(A, sd + 0.6, -half + 1.9, Math.min(3.2, homeEnd * 0.34), Math.min(4.0, span * 0.5), 0x7a5a44, 0x3c2c22);
       const sp = A.at(sd, -half + 1.9);
       const FK2 = CBZ.furnish || null;
-      const fo2 = { box: h.b.lbox, ox: h.ox, oz: h.oz, tone: "warm" };
+      const fo2 = { box: boxOf(h), ox: h.ox, oz: h.oz, tone: "warm" };
       if (FK2 && FK2.sofa && inRect(r, sp.x, sp.z, 0.6) && h.clear(sp.x, sp.z, 0.6)) {
         // the kit's sofa (feet, three cushions, arms, its own seats) and coffee table
         FK2.sofa(sp.x, y, sp.z, A.faceOut, Object.assign({ len: 2.4 }, fo2));
@@ -2970,7 +2985,7 @@
     // chair, three boxes of "aquarium", a grey cube of "safe" and three gold
     // planks hung half a metre off the wall.
     const FK3 = CBZ.furnish || null, OK3 = CBZ.officeKit || null;
-    const fo3 = { box: h.b.lbox, ox: h.ox, oz: h.oz, tone: "exec" };
+    const fo3 = { box: boxOf(h), ox: h.ox, oz: h.oz, tone: "exec" };
     // the far wall's real face (the furnishing rect stops 0.4 m short of it)
     const SH3 = CBZ.interiorShellRect ? CBZ.interiorShellRect(h.b) : null;
     let farD = dep + 0.4;
@@ -2998,7 +3013,7 @@
     // THE AQUARIUM — the one prop you remember the room by, on its cabinet
     // against the far wall, glowing across the desk at night.
     { const ad = Math.min(dep - 0.3, farD - 0.3), ap = A.at(ad, half - 1.4);
-      if (OK3 && inRect(r, ap.x, ap.z, -0.3) && h.clear(ap.x, ap.z, 0.5)) OK3.aquarium(h.b.lbox, ap.x, y, ap.z, -A.nx, -A.nz, { len: 2.0, solid: true });
+      if (OK3 && inRect(r, ap.x, ap.z, -0.3) && h.clear(ap.x, ap.z, 0.5)) OK3.aquarium(boxOf(h), ap.x, y, ap.z, -A.nx, -A.nz, { len: 2.0, solid: true });
       else if (!OK3 && A.obox(ap, 0.4, 2.1, 0.8, 0.55, P.wood, { pad: 0.5 })) {
         A.obox(ap, 1.32, 2.0, 1.0, 0.5, P.water, { emissive: P.water, ei: 0.6, pad: 0.5 });
         A.obox(ap, 1.86, 2.1, 0.08, 0.55, P.steel, { pad: 0.5 });
@@ -3027,7 +3042,7 @@
     // three pictures ON the far wall, over the desk
     for (let i = -1; i <= 1; i++) {
       const pp = A.at(farD - 0.005, i * 1.5);
-      if (OK3) OK3.picture(h.b.lbox, pp.x, y, pp.z, -A.nx, -A.nz, { w: 0.7, h: 0.5, yb: 1.85, art: ["art0", "art3", "art2"][i + 1] });
+      if (OK3) OK3.picture(boxOf(h), pp.x, y, pp.z, -A.nx, -A.nz, { w: 0.7, h: 0.5, yb: 1.85, art: ["art0", "art3", "art2"][i + 1] });
       else A.obox(A.at(dep - 0.34, i * 1.5), 2.0, 0.62, 0.46, 0.05, P.gold, { pad: 0.35 });
     }
     // one warm lamp over the desk, one over the aquarium
@@ -3190,7 +3205,7 @@
         let rb = null;
         try {
           rb = CBZ.furnish.bed(fp.bed.x, y, fp.bed.z, fp.bed.yaw,
-            { box: h.b.lbox, ox: h.ox, oz: h.oz, two: pairIn(h, U, fp), len: fp.bed.len, wide: fp.bed.wide, tone: fp.bed.tone || null });
+            { box: boxOf(h), ox: h.ox, oz: h.oz, two: pairIn(h, U, fp), len: fp.bed.len, wide: fp.bed.wide, tone: fp.bed.tone || null });
         } catch (e) { rb = null; }
         if (rb && rb.beds) for (let q = 0; q < rb.beds.length; q++) beds.push(rb.beds[q]);
         if (rb && rb.beds && rb.beds[0]) { U.bedRec = rb.beds[0]; U.bedRecs = rb.beds.slice(); }
@@ -3487,7 +3502,7 @@
             let rb2 = null;
             try {
               rb2 = CBZ.furnish.bed(plan.bed.x, y, plan.bed.z, plan.bed.yaw,
-                { box: h.b.lbox, ox: h.ox, oz: h.oz, two: pairIn(h, U, plan), len: plan.bed.len, wide: plan.bed.wide, tone: plan.bed.tone || null });
+                { box: boxOf(h), ox: h.ox, oz: h.oz, two: pairIn(h, U, plan), len: plan.bed.len, wide: plan.bed.wide, tone: plan.bed.tone || null });
             } catch (e) { rb2 = null; }
             if (rb2 && rb2.beds) for (let q = 0; q < rb2.beds.length; q++) beds.push(rb2.beds[q]);
             if (rb2 && rb2.beds && rb2.beds[0]) { U.bedRec = rb2.beds[0]; U.bedRecs = rb2.beds.slice(); }
@@ -3603,7 +3618,7 @@
       let p = null;
       try {
         p = CBZ.roomFurnish({ x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y: y }, "breakroom", {
-          box: h.b.lbox, ox: h.ox, oz: h.oz, clear: h.b.clearFloorPoint || null,
+          box: boxOf(h), ox: h.ox, oz: h.oz, clear: h.b.clearFloorPoint || null,
           door: { x: dp.x, z: dp.z }, inset: 0.1,
           seed: (Math.round(h.ox) * 401) ^ (Math.round(h.oz) * 733),
           tone: (opts && opts.tone) || "cool",
@@ -3625,7 +3640,7 @@
     const vendingLat = A.lat(A.span / 2 - 1.2, 1.0);
     const v = A.at(vendingD, vendingLat);
     if (inRect(r, v.x, v.z, 0.12) && h.clear(v.x, v.z, 0.5)) {
-      if (CBZ.officeKit) CBZ.officeKit.vending(h.b.lbox, v.x, y, v.z, -A.nx, -A.nz, { solid: true });
+      if (CBZ.officeKit) CBZ.officeKit.vending(boxOf(h), v.x, y, v.z, -A.nx, -A.nz, { solid: true });
       else A.obox(v, 0.9, 0.9, 1.8, 0.7, P.steel, { pad: 0.5 });
     }
     return { anchors: [] };
@@ -3656,7 +3671,7 @@
   function kitAt(r, h, A, name, d, l, to, o) {
     const K = CBZ.officeKit, p = A.at(d, l), s = to === "out" || to === "-" ? -1 : 1, lat = to === "+" || to === "-";
     if (!K || !K[name] || !inRect(r, p.x, p.z, o && o.edge != null ? o.edge : 0.3) || (o && o.free && !h.clear(p.x, p.z, o.free))) return false;
-    try { return !!K[name](h.b.lbox, p.x, r.y + ((o && o.up) || 0), p.z, s * (lat ? A.tx : A.nx), s * (lat ? A.tz : A.nz), Object.assign({ solid: true }, o || {})); } catch (e) { return false; }
+    try { return !!K[name](boxOf(h), p.x, r.y + ((o && o.up) || 0), p.z, s * (lat ? A.tx : A.nx), s * (lat ? A.tz : A.nz), Object.assign({ solid: true }, o || {})); } catch (e) { return false; }
   }
   // the two screens of a watch console standing at (d, l), facing the wall ahead: live camera channels
   function consoleFeeds(h, A, y, d, l, chans) {
@@ -3730,13 +3745,13 @@
       for (let i = 0; i < 4; i++) {
         const lp = A0.at(D0 - 1.2 - i * 1.35, latL);
         if (inRect(r, lp.x, lp.z, -0.2) && h.clear(lp.x, lp.z, 0.35))
-          FK.locker(lp.x, y, lp.z, faceL, { box: h.b.lbox, ox: h.ox, oz: h.oz, n: 3 });
+          FK.locker(lp.x, y, lp.z, faceL, { box: boxOf(h), ox: h.ox, oz: h.oz, n: 3 });
       }
     }
     if (FK && FK.table) {
       const tp = A0.at(Math.min(4.0, D0 * 0.35), -span0 / 2 + 2.6);
       if (inRect(r, tp.x, tp.z, 1.0) && h.clear(tp.x, tp.z, 1.2))
-        FK.table(tp.x, y, tp.z, Math.atan2(A0.tx, A0.tz), { box: h.b.lbox, ox: h.ox, oz: h.oz, len: 2.4, deep: 1.0, seats: 6, tone: "cool" });
+        FK.table(tp.x, y, tp.z, Math.atan2(A0.tx, A0.tz), { box: boxOf(h), ox: h.ox, oz: h.oz, len: 2.4, deep: 1.0, seats: 6, tone: "cool" });
     }
     const anchors = (outC.anchors || []).concat((outD && outD.anchors) || []);
     return { anchors: anchors };
@@ -3844,7 +3859,7 @@
     if (span >= bankW + 1.9 && KIT) {
       for (const side of [-1, 1]) {
         const rp = A.at(wallD - 0.42, side * (bankW / 2 + 0.68));
-        KIT.serverRack(h.b.lbox, rp.x, y, rp.z, -A.nx, -A.nz, { d: 0.8, solid: true, seed: 0.21 + side * 0.13 });
+        KIT.serverRack(boxOf(h), rp.x, y, rp.z, -A.nx, -A.nz, { d: 0.8, solid: true, seed: 0.21 + side * 0.13 });
       }
     } else if (span >= bankW + 1.9) {
       for (const side of [-1, 1]) {
@@ -3866,7 +3881,7 @@
         if (KIT) {
           // its back to the side wall, its open front to the aisle
           if (inRect(r, rp.x, rp.z, 0.12) && h.clear(rp.x, rp.z, 0.35))
-            KIT.serverRack(h.b.lbox, rp.x, y, rp.z, -A.tx, -A.tz, { d: 0.82, solid: true, seed: 0.55 + i * 0.17 });
+            KIT.serverRack(boxOf(h), rp.x, y, rp.z, -A.tx, -A.tz, { d: 0.82, solid: true, seed: 0.55 + i * 0.17 });
         } else if (A.obox(rp, 1.08, 0.76, 2.16, 0.84, P.bezel, { solid: true, pad: 0.35 })) {
           // Glowing drive-bay LED strips on the inward-facing front of each rack
           const lp = A.at(rd, rackLat - 0.40);
@@ -7950,14 +7965,14 @@
       if (typeof fn !== "function") return null;
       const p = A.at(d, l);
       if (!inRect(r, p.x, p.z, 0.6) || !h.clear(p.x, p.z, 0.5) || doorBlocked(h, r.y, p.x, p.z, 0.9)) return null;
-      const oo = Object.assign({ tone: "exec", solid: true }, o || {}, { box: h.b.lbox, ox: h.ox, oz: h.oz, oy: 0, lot: null });
+      const oo = Object.assign({ tone: "exec", solid: true }, o || {}, { box: boxOf(h), ox: h.ox, oz: h.oz, oy: 0, lot: null });
       try { return name === "lamp" ? fn(p.x, r.y, p.z, oo) : fn(p.x, r.y, p.z, yaw || 0, oo); } catch (e) { return null; }
     }
     const kit = function (name, d, l, to, o) { return kitAt(r, h, A, name, d, l, to, o); };
     function planter(d, l, s) {
       const p = A.at(d, l);
       if (!CBZ.furnish || !CBZ.furnish.planter || !inRect(r, p.x, p.z, 0.6) || !h.clear(p.x, p.z, 0.6) || doorBlocked(h, r.y, p.x, p.z, 0.4)) return;
-      try { CBZ.furnish.planter(p.x, r.y, p.z, 0, { box: h.b.lbox, ox: h.ox, oz: h.oz, kind: "tree", s: s || 1.0 }); } catch (e) {}
+      try { CBZ.furnish.planter(p.x, r.y, p.z, 0, { box: boxOf(h), ox: h.ox, oz: h.oz, kind: "tree", s: s || 1.0 }); } catch (e) {}
     }
     // an anchor straight off a furnish seat record (world coords in, lx/lz out)
     function seatAnchor(list, s, kind) {
@@ -8325,7 +8340,7 @@
   let _fedKit = null;
   function fedKit() {
     return _fedKit || (_fedKit = {
-      shell: shell, approach: approach, fedFrame: fedFrame, lamp: function (x, z, r, i) { CV_FIT.lights.push({ x: x, z: z, r: r, i: i }); }, anchorAt: anchorAt, taskChair: taskChair,
+      shell: shell, approach: approach, fedFrame: fedFrame, boxOf: boxOf, lamp: function (x, z, r, i) { CV_FIT.lights.push({ x: x, z: z, r: r, i: i }); }, anchorAt: anchorAt, taskChair: taskChair,
       inRect: inRect, floorIndexOf: floorIndexOf, ceilingStrip: ceilingStrip, freeDoor: freeDoor, freeDoorway: freeDoorway,
       P: P, FED: FED, PWT: PWT, cx: cx, cz: cz,
       rooms: {
@@ -8434,7 +8449,7 @@
       CV: CV, CV_LEATHER: CV_LEATHER, CV_HOUSE: CV_HOUSE, CIVIC: CIVIC,
       cvFrame: cvFrame, cvRoom: cvRoom, cvGlow: cvGlow, cvFree: cvFree, cvDoorClear: cvDoorClear, cvCore: cvCore,
       cvWalk: cvWalk, cvSolid: cvSolid, cvPiece: cvPiece, cvGlazed: cvGlazed, rectHits: rectHits, cvMat: cvMat,
-      shell: shell, liveStaff: liveStaff, mergeCivic: mergeCivic, orient: orient,
+      shell: shell, liveStaff: liveStaff, mergeCivic: mergeCivic, orient: orient, boxOf: boxOf,
       fitLight: function (x, z, r, i) { CV_FIT.lights.push({ x: x, z: z, r: r, i: i }); },
       book: function () { return CV_FIT; }, wear: cvWear,
       rooms: {
@@ -8459,6 +8474,7 @@
     const q = R || { x0: r.x0 - 0.4, x1: r.x1 + 0.4, z0: r.z0 - 0.4, z1: r.z1 + 0.4 };
     CV_FIT = Object.assign({ rooms: [{ x0: q.x0, z0: q.z0, x1: q.x1, z1: q.z1, tint: 0xf3efe6 }], lights: [], floors: [], rugs: [], looks: [], runs: [], wears: [], rings: [], stars: [], columns: [], cases: [], pics: [], furn: [],
       h: h, glow: new Map(), doors: [] }, o || {});
+    if (CBZ.govRooms && CBZ.govRooms.finished && h.b) CBZ.govRooms.finished(h.b);
     armCivicFit();
   }
   // a finish over something that stands there: [texture, tint], its box (building-local centre) and the faces of it that show
@@ -8574,7 +8590,7 @@
   function cvPiece(name, h, y, x, z, yaw, opts) {
     const F = CBZ.furnish, fn = F && F[name];
     if (typeof fn !== "function") return null;
-    const o = Object.assign({ loose: looseOf(h) }, opts || {}, { box: h.b.lbox, ox: h.ox, oz: h.oz, oy: 0, lot: null });
+    const o = Object.assign({ loose: looseOf(h) }, opts || {}, { box: boxOf(h), ox: h.ox, oz: h.oz, oy: 0, lot: null });
     try { return name === "lamp" ? fn(x, y, z, o) : fn(x, y, z, yaw || 0, o); } catch (e) { return null; }
   }
   const CV_LEATHER = { cloth: CV.leather, wood: CV.walnut, frame: 0x2a2f37, linen: CV.cream };

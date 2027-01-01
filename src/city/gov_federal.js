@@ -320,7 +320,7 @@
         const p = A.at(d, l), m = (o && o.m != null) ? o.m : 0.3;
         if (!(p.x > rect.x0 + m && p.x < rect.x1 - m && p.z > rect.z0 + m && p.z < rect.z1 - m)) return null;
         if (!h.clear(p.x, p.z, 0.35) || doorKept(h, PF.y, p.x, p.z, (o && o.keep != null) ? o.keep : 0.45)) return null;
-        const oo = Object.assign({ tone: "cool", solid: true }, o || {}, { box: h.b.lbox, ox: h.ox, oz: h.oz, oy: 0, lot: null });
+        const oo = Object.assign({ tone: "cool", solid: true }, o || {}, { box: K.boxOf(h), ox: h.ox, oz: h.oz, oy: 0, lot: null });
         try { return Fn(p.x, PF.y, p.z, yaw || 0, oo); } catch (err) { return null; }
       },
       seat: function (pc, i, kind) { if (pc && pc.seats && pc.seats[i || 0]) F.seatAnchor(anchors, pc.seats[i || 0], kind); },
@@ -449,7 +449,7 @@
       const n = Math.max(1, Math.min(4, Math.floor((2 * C.half - 1.4) / 0.75)));
       if (OK && OK.serverRack) for (let i = 0; i < n; i++) {
         const p = C.A.at(C.dep - 1.2, -(n - 1) * 0.375 + i * 0.75);
-        try { OK.serverRack(C.h.b.lbox, p.x, C.y, p.z, -C.A.nx, -C.A.nz, { solid: true }); } catch (e) {}
+        try { OK.serverRack(K.boxOf(C.h), p.x, C.y, p.z, -C.A.nx, -C.A.nz, { solid: true }); } catch (e) {}
       }
       stood(C, C.sd > 0 ? "e" : "w", "chiller", C.dep * 0.45, 0.02);
       C.light(C.dep / 2, 0, Math.min(3, C.dep - 2), 0.16);
@@ -479,7 +479,7 @@
       if (OK && OK.vending) {
         const p = C.A.at(1.0, -C.sd * (C.half - 0.5));
         if (C.h.clear(p.x, p.z, 0.4) && !doorKept(C.h, C.y, p.x, p.z, 0.5)) {
-          try { OK.vending(C.h.b.lbox, p.x, C.y, p.z, C.sd * C.A.tx, C.sd * C.A.tz, { solid: true }); } catch (e) {}
+          try { OK.vending(K.boxOf(C.h), p.x, C.y, p.z, C.sd * C.A.tx, C.sd * C.A.tz, { solid: true }); } catch (e) {}
         }
       }
       const tb = C.put("table", C.dep * 0.5, -C.sd * Math.min(1.2, C.half - 1.6), C.yS, { len: 1.5, deep: 0.85, seats: 4 });
@@ -677,7 +677,7 @@
       if (!atFacade) continue;
       const q = lat ? PF.at(dm + wid / 2 - 0.55, u + (end ? -0.7 : 0.7)) : PF.at(u + (end ? -0.7 : 0.7), tm + wid / 2 - 0.55);
       if (!PF.h.clear(q.x, q.z, 0.4) || doorKept(PF.h, PF.y, q.x, q.z, 0.3)) continue;
-      try { F2.planter(q.x, PF.y, q.z, 0, { box: PF.h.b.lbox, ox: PF.h.ox, oz: PF.h.oz, kind: "tree", s: 0.9 }); } catch (e) {}
+      try { F2.planter(q.x, PF.y, q.z, 0, { box: K.boxOf(PF.h), ox: PF.h.ox, oz: PF.h.oz, kind: "tree", s: 0.9 }); } catch (e) {}
     }
   }
   function dressStair(PF, R, anchors) {
@@ -691,7 +691,7 @@
       F.B(PF.at(dm + 1.9, R.t0 + 0.12), 1.05, 0.012, 1.0, 0.8, P.worktop, { edge: -0.3, print: "plan" });
       const q = PF.at(d1 - 0.6, (t0 + t1) / 2);
       if (CBZ.furnish && CBZ.furnish.planter && PF.h.clear(q.x, q.z, 0.4)) {
-        try { CBZ.furnish.planter(q.x, PF.y, q.z, 0, { box: PF.h.b.lbox, ox: PF.h.ox, oz: PF.h.oz, kind: "tree", s: 1.0 }); } catch (e) {}
+        try { CBZ.furnish.planter(q.x, PF.y, q.z, 0, { box: K.boxOf(PF.h), ox: PF.h.ox, oz: PF.h.oz, kind: "tree", s: 1.0 }); } catch (e) {}
       }
       lightAt(PF, PF.at(dm, (t0 + t1) / 2), Math.min(3, d1 - d0 - 1), 0.16);
       // the post that watches the way up

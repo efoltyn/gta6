@@ -842,8 +842,10 @@
     P.furn("bench", fe * (Ti - 0.32), c1 - 0.95, -fe, 0, { len: 1.6 });
     P.furn("planter", fe > 0 ? Ti - 0.45 : 1.05 - Ti, fe > 0 ? c1 + 0.45 : c1 - 0.45, 0, -1, { kind: "tree", s: 0.9 });
     { const Dn = P.at(cR + T / 2 + 0.01, c1 + min(1.2, (Q.S.v0 - c1) * 0.5), 1, 0);
-      Dn.box(0, 0.02, 1.15, 0.9, 0.9, 0.04, 0x2a2f37); Dn.box(0, 0.045, 1.93, 0.8, 0.08, 0.006, C.brass);
-      for (let i = 0; i < 5; i++) { Dn.box(-0.1, 0.045, 1.25 + i * 0.13, 0.5, 0.07, 0.006, 0xe8e4d8); Dn.box(0.3, 0.045, 1.25 + i * 0.13, 0.14, 0.07, 0.006, 0xc9c4b6); } }
+      // (the rooms of this very storey, in printed strips: as little boxes they were the first thing a phone left out, and an empty board hung here)
+      const seen = {}, names = X.fl.front.concat(X.fl.back).map(function (r) { return r[0]; }).filter(function (n) { const S = CBZ.fitoutRooms && CBZ.fitoutRooms.signUV; return S && S(n) && !seen[n] && (seen[n] = 1); }).slice(0, 7), h0 = names.length * 0.13 + 0.24;
+      Dn.box(0, 0.02, 1.98 - h0, 0.78, h0 + 0.04, 0.04, 0x5d4330); Dn.sign(0, 0.0425, 1.91, 0.7, 0.14, "directory");
+      names.forEach(function (n, i) { Dn.sign(0, 0.0425, 1.76 - i * 0.13, 0.7, 0.115, n); }); }
     K.bin(P, cR + 0.5, c1 - 0.4);
     { const Ex = P.at(cR - 0.6, c1 - T / 2 - 0.01, 0, -1); Ex.cyl(0, 0.09, 0.55, 0.15, 0.46, C.red, { seg: 10 }); Ex.cyl(0, 0.09, 1.01, 0.05, 0.08, 0x1c1d20, { seg: 8 }); Ex.box(0, 0.02, 0.5, 0.2, 0.62, 0.02, 0xe8e4d8); }
     void F;

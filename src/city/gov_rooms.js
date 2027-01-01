@@ -42,11 +42,16 @@
      One open bucket per building: pieces append triangles with a colour,
      flush() (called by the civic kit at the end of a program) makes the mesh. */
   const OPEN = new WeakMap();
+  /* THE COLOURS OF THIS PALETTE ARE THE ONES MEANT. The renderer takes a hex for light: walnut came out as pine, oxblood leather as
+     pink, brass as cream, beside walls and rugs that are as they are written (city/fitout_rooms.js). What a finished floor is
+     furnished with is turned the same way (CBZ.furnishSeen has it for the bought furniture); whoever else draws with this pen in a
+     light of his own (city/presidency.js) gives the light he wants, as before. */
+  const FINISHED = new WeakSet(), LIN = new Float32Array(256); for (let i = 0; i < 256; i++) { const c = i / 255; LIN[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
   let _mat = null;
   function mat() { return _mat || (_mat = new T.MeshLambertMaterial({ vertexColors: true })); }
   function bucket(b) {
     let k = OPEN.get(b);
-    if (!k) { k = { p: new Float32Array(9216), n: new Float32Array(9216), c: new Float32Array(9216), at: 0, r: [], inst: Object.create(null) }; OPEN.set(b, k); }
+    if (!k) { k = { p: new Float32Array(9216), n: new Float32Array(9216), c: new Float32Array(9216), at: 0, r: [], inst: Object.create(null), seen: FINISHED.has(b) }; OPEN.set(b, k); }
     return k;
   }
   function toGeo(k) {
@@ -91,7 +96,7 @@
   const PREFAB = Object.create(null);
   function prefab(key, build) {
     if (PREFAB[key]) return PREFAB[key];
-    const tmp = {};
+    const tmp = {}; FINISHED.add(tmp);
     build(pen(tmp, 0, 0, 0, 0));
     const g = toGeo(OPEN.get(tmp));
     OPEN.delete(tmp);
@@ -146,7 +151,7 @@
   function emit(k, geo, hex, m4) {
     const N0 = geo.attributes.position.count, A = geo.attributes.position.array, B = geo.attributes.normal.array, e = m4.elements;
     _nm.getNormalMatrix(m4);
-    const q = _nm.elements, r = ((hex >> 16) & 255) / 255, g = ((hex >> 8) & 255) / 255, b = (hex & 255) / 255;
+    const q = _nm.elements, R = (hex >> 16) & 255, G = (hex >> 8) & 255, B0 = hex & 255, r = k.seen ? LIN[R] : R / 255, g = k.seen ? LIN[G] : G / 255, b = k.seen ? LIN[B0] : B0 / 255;
     room(k, N0 * 3);
     const P = k.p, N = k.n, C = k.c; let o = k.at;
     for (let i = 0, j = 0; i < N0; i++, j += 3, o += 3) {
@@ -1506,7 +1511,7 @@ function strokes(c, n, x0, x1, y0, y1, len, wid, cols, al, k0) { c.lineCap = "ro
 
   CBZ.govRooms = {
     ready: true,
-    flush: flush, pen: pen, penAt: penAt, prefab: prefab, place: place, placeAt: placeAt, C: C, shade: shade,
+    flush: flush, finished: function (b) { FINISHED.add(b); }, pen: pen, penAt: penAt, prefab: prefab, place: place, placeAt: placeAt, C: C, shade: shade,
     chandelier: chandelier, bench: bench, bust: bust, torchere: torchere,
     ropeSquare: ropeSquare, screening: screening, detector: detector, xray: xray, seal: seal,
     memberDesk: memberDesk, lectern: lectern, residence: residence,

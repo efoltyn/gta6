@@ -52,6 +52,13 @@
         const du = Math.abs(ru) * w + Math.abs(fu) * d, dv = Math.abs(rv) * w + Math.abs(fv) * d;
         return F.box(B, P.u(x, z), P.v(x, z), B.fy + yb, du, h, dv, col, o);
       },
+      // the sides of one of its boxes, named as the piece stands (1 its right, 2 its left, 4 up, 8 down, 16 its front, 32 its back), as the building counts them
+      sides: function (m) {
+        if (F.ax == null) return 63;
+        let out = m & 12;
+        for (const q of [[1, ru, rv], [2, -ru, -rv], [16, fu, fv], [32, -fu, -fv]]) { if (!(m & q[0])) continue; const x = q[1] * F.ax + q[2] * F.nx, z = q[1] * F.az + q[2] * F.nz; out |= x > 0.9 ? 1 : x < -0.9 ? 2 : z > 0.9 ? 16 : z < -0.9 ? 32 : 51; }
+        return out;
+      },
       cyl: function (x, yb, z, r, h, col, o) {
         return P.box(x, yb, z, 2 * r, h, 2 * r, col, Object.assign({ shape: "cyl", seg: 10 }, o || {}));
       },
@@ -75,7 +82,7 @@
       sheet: function (x, y, z, w, h, id, uvr, o) {
         if (!B.decalWall || F.ax == null) return false;
         const cu = P.u(x, z), cv = P.v(x, z), k = o && o.back ? -1 : 1;
-        return B.decalWall(id, F.x(cu, cv), B.fy + y, F.z(cu, cv), w, h, k * (fu * F.ax + fv * F.nx), k * (fu * F.az + fv * F.nz), 0.8, uvr);
+        return B.decalWall(id, F.x(cu, cv), B.fy + y, F.z(cu, cv), w, h, k * (fu * F.ax + fv * F.nx), k * (fu * F.az + fv * F.nz), CBZ.deviceClass === "phone" ? 1.2 : 0.8, uvr);
       },
       // a bar between two points of the piece
       bar: function (x0, y0, z0, x1, y1, z1, t, col, o) {
