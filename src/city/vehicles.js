@@ -9218,7 +9218,7 @@
   /* ---- THE PEOPLE IN IT. crashphys.js inside() says how each fares, by his belt,
      his seat, the side that was hit and how far the door came in. You put your
      belt on once you are under way: jump in and floor it and you have none. */
-  const BELT_T = 7, _iw = { belt: true, bag: false, rear: false, face: null, near: false, intr: 0, rolls: 0, hole: false, u: 0 }, _io = {};
+  const BELT_T = 2.5, CRASH_ONE = 1.6, YOURS = 0.45, _iw = { belt: true, bag: false, rear: false, face: null, near: false, intr: 0, rolls: 0, hole: false, u: 0 }, _io = {};
   // two wheels: no belt, no bag, no cage; he goes over the bars
   const onTwoWheels = (car) => bodyKind(car) === "motorcycle" || !!(car._playerCarFeel && car._playerCarFeel.twoWheel);
   function fare(car, b, face, fold, row, side, z, belt, u, rolls) {
@@ -9231,12 +9231,21 @@
   }
   function hurtInside(car, b, face, fold, rolls) {
     if (!canHurtDriver()) return;
-    const S = playerSeatOf(car), o = fare(car, b, face, fold, (S && S.row) || 0, S ? S.side || 0 : 1, (S && S.z) || 0, (car._beltT || 0) > BELT_T, carHash(car.pos.x, car.pos.z, 911), rolls), out = o.out, dmg = Math.round(o.harm);
-    /* `harm` is out of a hundred, for anybody. You have two hundred in the city and take six tenths
-       of what is dealt (death.js CITY_DR): a wall at forty cost you a fifteenth of yourself and was
-       healed before the car had stopped. A car costs you now what it costs the man beside you, and
-       it takes a while to stop aching. (Two wheels: as it was, he is thrown clear and pays on the road.) */
-    const P = CBZ.player, k = g.mode === "city" && !onTwoWheels(car) ? (P.maxHp || 200) / 100 / 0.6 : 1;
+    const S = playerSeatOf(car), o = fare(car, b, face, fold, (S && S.row) || 0, S ? S.side || 0 : 1, (S && S.z) || 0, (car._beltT || 0) > BELT_T, carHash(car.pos.x, car.pos.z, 911), rolls), out = o.out;
+    /* `harm` is out of a hundred, for anybody; you have two hundred in the city and take six tenths of
+       what is dealt (death.js CITY_DR). You drive into more in an hour than he does in his life, so a car
+       costs you YOURS of what it costs the man beside you: belted, a wall at 60 km/h is a tenth of you, at
+       110 half, and from about 145 you do not get out. A CRASH IS ONE CRASH: the car comes off the wall
+       into the lamp and back, and each of them was charged in full. Within CRASH_ONE only what a later knock
+       has over the worst so far is added. (Two wheels: as it was, he is thrown clear and pays on the road.) */
+    const P = CBZ.player, bike = g.mode !== "city" || onTwoWheels(car), now = (CBZ.now || performance.now()) / 1000, k = bike ? 1 : (P.maxHp || 200) / 100 / 0.6;
+    let harm = o.harm;
+    if (!bike) {
+      harm *= YOURS;
+      const was = car._crashT != null && now - car._crashT < CRASH_ONE ? car._crashPaid || 0 : 0;
+      car._crashT = now; car._crashPaid = Math.max(was, harm); harm = Math.max(0, harm - was);
+    }
+    const dmg = Math.round(harm);
     if (dmg >= 6) hurtDriver(Math.round(dmg * k), car.pos.x, car.pos.z, rolls ? "rolled the car" : face === "under" ? "came down hard" : "car crash", false, null, dmg < 100);
     if (dmg >= 6 && !P.dead) P._hurtT = Math.max(P._hurtT || 0, Math.min(18, 3.5 + dmg * 0.22));
     if (out && !CBZ.player.dead) throwYou(car, out, b);
