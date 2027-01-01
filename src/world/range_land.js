@@ -274,8 +274,12 @@ void rockAt(vec3 p,float bed,float s,vec2 o,float wx,float up,float k,inout vec3
 #ifdef LAND_SAND
     if(cbzSandA>0.005)cbzSand(diffuseColor.rgb,cbzDN,lp,N,eye,cbzSandA,0.0);
 #endif
+`+L.WET+`
   }
-`+(host.same?"  sn=mix(sn,cbzSnowA,hem*(1.0-rk)); soil=(1.0-rk)*(1.0-sn)*(1.0-sc);\n":"")+`  float duff=soil*smoothstep(0.10,0.55,rb.g);                                    // (under trees: needles and shade)
+`+(host.same?"  sn=mix(sn,cbzSnowA,hem*(1.0-rk)); soil=(1.0-rk)*(1.0-sn)*(1.0-sc);\n":"")+`#ifdef CBZ_GR
+  grLean*=soil; grAO=mix(1.0,grAO,soil); grShine*=soil;
+#endif
+  float duff=soil*smoothstep(0.10,0.55,rb.g);                                    // (under trees: needles and shade)
   vec3 base=mix(diffuseColor.rgb,${V3(.034,.036,.021)}*(0.7+0.7*k3.r),duff*0.72);
   float band=texture2D(uLandN,vec2(0.37+(lp.x+lp.z)*0.0004,bed/118.0)).r;
   vec3 rock=mix(${V3(.062,.062,.066)},${V3(.236,.220,.196)},smoothstep(0.24,0.64,band*0.42+k2.r*0.32+k1.r*0.14+rel.y*0.40));

@@ -377,9 +377,10 @@
   const SIGS = new Map();
   function texSig(t) { return t ? "T" + (t.colorSpace || "") + (t.isCubeTexture ? "c" : "") + (t.mapping | 0) + (t.channel ? "u" + t.channel : "") : "-"; }
   function progSig(m, bits) {
+    // (one side or both: one program, tools/three/build.mjs)
     let k = m.type + "|" + bits + "|" + (m.vertexColors ? 1 : 0) + (m.fog ? 1 : 0) + (m.flatShading ? 1 : 0) + (m.transparent ? 1 : 0) +
       (m.alphaTest > 0 ? 1 : 0) + (m.alphaHash ? 1 : 0) + (m.dithering ? 1 : 0) + (m.premultipliedAlpha ? 1 : 0) + (m.toneMapped === false ? 0 : 1) +
-      (m.skinning ? 1 : 0) + (m.morphTargets ? 1 : 0) + (m.morphNormals ? 1 : 0) + (m.wireframe ? 1 : 0) + "|" + m.side + "|" + m.blending + "|" + (m.precision || "") +
+      (m.skinning ? 1 : 0) + (m.morphTargets ? 1 : 0) + (m.morphNormals ? 1 : 0) + (m.wireframe ? 1 : 0) + "|" + (m.side === 1 ? 1 : 0) + "|" + m.blending + "|" + (m.precision || "") +
       "|" + texSig(m.map) + texSig(m.alphaMap) + texSig(m.emissiveMap) + texSig(m.normalMap) + texSig(m.bumpMap) + texSig(m.envMap) +
       texSig(m.lightMap) + texSig(m.aoMap) + texSig(m.specularMap) + texSig(m.displacementMap) + texSig(m.roughnessMap) + texSig(m.metalnessMap) +
       texSig(m.clearcoatMap) + texSig(m.clearcoatNormalMap) + texSig(m.clearcoatRoughnessMap) + texSig(m.transmissionMap) + texSig(m.gradientMap) +
@@ -390,10 +391,22 @@
     if (m.onBeforeCompile && m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) k += "|B" + String(m.onBeforeCompile).length + ":" + String(m.onBeforeCompile).slice(0, 64);
     return k;
   }
+  // which program this draws with, in a word (systems/weather.js: who shares one wears the coat together)
+  CBZ.programKind = (m, o) => progSig(m, variantOf(o));
+  /* WHAT THE WEATHER LIES ON SAYS SO FIRST. Its program has the weather in it from the start (systems/weather.js), and so has
+     that of whoever shares it: the large things of a walk are told before the first of any kind is linked. The whole world is
+     gone through like that only behind the card (eight thousandths of a second); in play what streams in is, by its roots, and
+     whoever is missed says so when he is first drawn. */
+  let toldAt = 0;
+  function tellWeather(list) {
+    if (!CBZ.weatherSees) return;
+    for (const o of list) { if (!o) continue; if (o === CBZ.scene) { if (!CBZ.cardUp || frameNo < toldAt) continue; toldAt = frameNo + 30; } o.traverse(CBZ.weatherSees); }
+  }
   function freshProgram(m, variant) {
     let sigSeen = SIGS.get(lightSig);
     if (!sigSeen) SIGS.set(lightSig, sigSeen = new Set());
-    const k = progSig(m, variant);
+    let k = progSig(m, variant);
+    if (CBZ.weatherKind && CBZ.weatherKind(k)) k += "|coat";
     if (sigSeen.has(k)) return false;
     sigSeen.add(k);
     return true;
@@ -632,6 +645,7 @@
       for (let i = 0; i < k.length; i++) visit(k[i]);
     }
     const list = Array.isArray(roots) ? roots : [roots || sc];
+    tellWeather(list);
     for (let i = 0; i < list.length; i++) if (list[i]) visit(list[i]);
     rep.objects = reps.length;
     rep.badMaterials = bad;
@@ -721,7 +735,8 @@
     if (!LAZY || !KHR || !r || !r.isWebGLRenderer || !r.properties || !sc || !cam || !m || !m.isMaterial || !o.geometry) return null;
     if (CBZ.CONFIG && (CBZ.CONFIG.RENDER_FRAMES === false || CBZ.CONFIG.SHADER_DEFER === false)) return null;
     if (!cachedLights) queue([], { full: true });
-    const k = lightSig + "#" + progSig(m, variantOf(o));
+    if (CBZ.weatherSees) CBZ.weatherSees(o);
+    const s = progSig(m, variantOf(o)), k = lightSig + "#" + s + (CBZ.weatherKind && CBZ.weatherKind(s) ? "|coat" : "");
     let t = TICKETS.get(k);
     if (t && (!t.p || t.p.program)) return t;                // (a program nobody wore any more was taken down: asked for again)
     t = { p: null, ok: false, at: -1 }; TICKETS.set(k, t);
@@ -737,7 +752,7 @@
     return t;
   };
   CBZ.programLinked = function (t, really) {
-    if (!t || t.ok || !t.p) return true;
+    if (!t || t.ok || !t.p || !t.p.program) return true;
     if (!really) {
       if (CBZ.renderer.cbzDeferUnlinked !== true) return true;      // (when nothing is left out, whoever draws it waits for it)
       if (t.at === frameNo) return false;
@@ -1176,7 +1191,7 @@
            streamer frees; the walker, which asks once a kind, still believed it
            was there, and the next parcel's was built by a draw. (One wearer more:
            a few hundred programs is what a run holds anyway.) */
-        p.usedTimes++;
+        p.usedTimes++; p.cbzHeld = true;
         const e = { p: p, ph: ph, frame: frameNo, t: Math.round(performance.now()), set: asking && pumpSet ? pumpSet.id : "",
           held: ph === "draw" && KHR && r.cbzDeferUnlinked === true && (r.getRenderTarget() === null || r.getRenderTarget().cityOpticsMain === true) };
         if (stacks) {
@@ -1191,6 +1206,14 @@
     };
   }
   watchPrograms();
+
+  /* ...but not when it has been replaced: of a kind that wears the weather now (systems/weather.js) nobody will ask for the dry
+     program again. It is let go of when it is linked or nobody's, and ends with the last who draws with it. */
+  CBZ.letPrograms = function (gone) {
+    const r = CBZ.renderer, arr = r && r.info && r.info.programs; let left = 0; if (!arr || !r.cbzLetGo) return 0;
+    for (const p of arr.slice()) if (p.cbzHeld && gone(p)) { if (p.cbzLinked === true || p.usedTimes === 1) { p.cbzHeld = false; r.cbzLetGo(p); } else left++; }
+    return left;
+  };
 
   // A restored renderer owns a new program list. Discard pending GPU queries
   // before polling resumes, including tickets still held by streaming clients.
@@ -1424,6 +1447,7 @@
     for (let i = PUMP.flight.length - 1; i >= 0; i--) {
       const f = PUMP.flight[i];
       let done = false;
+      if (!f.p.program) { PUMP.flight.splice(i, 1); continue; }      // (let go of)
       if (KHR) { try { done = f.p.isReady() === true; } catch (e) { done = true; } }
       else done = frameNo - f.at >= L.wait;
       if (done) { PUMP.flight.splice(i, 1); PUMP.touch.push(f.p); }
@@ -1432,7 +1456,7 @@
     if (netActive && t1 - budgetStart >= budgetMs) return;
     // touch: the first-use questions, asked of a program that is already linked
     for (n = 0; n < L.touch && PUMP.touch.length; n++) {
-      const p = PUMP.touch.shift();
+      const p = PUMP.touch.shift(); if (!p.program) continue;
       try { p.getUniforms(); if (p.getAttributes) p.getAttributes(); p.cbzLinked = true; } catch (e) {}
       if (netActive && performance.now() - budgetStart >= budgetMs) break;
     }

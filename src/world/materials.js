@@ -1402,7 +1402,7 @@
     if (opts.aggregate && CBZ.CONFIG.GFX_ROAD_DETAIL) {
       // The street kit has metre coordinates and its own lane wear shader.
       // A single packed sample replaces the old canvas normal/roughness pair.
-      m._aggregateMap = finishMap(true);
+      m._aggregateMap = CBZ.groundRelief ? true : finishMap(true);
       m.metalness = 0;
     } else if (CBZ.CONFIG.GFX_ROAD_DETAIL && CBZ.surfaceApply) {
       CBZ.surfaceApply(m, "asphalt", {
@@ -1451,7 +1451,9 @@
       // instead of overwriting .color outright, so callers that pass a
       // custom `opts.color` (a different asphalt shade) still darken
       // proportionally rather than all converging on one grey.
-      m.color.copy(m._roadBase).multiplyScalar(k);
+      // (asphalt with a relief darkens in its own shader, by the number the rest of the street is wet by: world/ground_relief.js)
+      const own = !!(CBZ.groundRelief && m._asphalt);
+      m.color.copy(m._roadBase).multiplyScalar(own ? 1 : k);
       m.roughness = rough;
       m.metalness = m._aggregateMap ? 0 : metal; // a film of water is dielectric
       // Standing water FILLS the aggregate. A wet road is physically smoother
@@ -1463,8 +1465,9 @@
         const ns = m._roadNormalScale * (DRY_RELIEF + (0.05 - DRY_RELIEF) * wetK);
         m.normalScale.set(ns, ns);
       }
-      // A wet surface reflects the sky far harder than a dry one.
-      if ("envMapIntensity" in m) m.envMapIntensity = DRY_ENV + wetK * (WET_ENV - DRY_ENV);
+      // A wet surface reflects the sky far harder than a dry one. (With a relief it is the water standing on it that does, and it
+      // mirrors the sky there is: systems/weather.js cbzWater. This picture is of a clear day.)
+      if ("envMapIntensity" in m) m.envMapIntensity = own ? DRY_ENV : DRY_ENV + wetK * (WET_ENV - DRY_ENV);
       if (!m.envMap && CBZ.ENV) { m.envMap = CBZ.ENV; m.needsUpdate = true; } // backfill if carfx's env built later
     }
     roadMats.length = w;
@@ -1529,6 +1532,11 @@
      single stones at a walker's feet).
      ============================================================ */
   const ASPH_FUNCS = [
+    "#ifdef STANDARD",
+    "#define ASPH_BASER roughness",
+    "#else",
+    "#define ASPH_BASER 0.88",
+    "#endif",
     "varying vec3 vAsW;",
     "varying float vAsD;",
     "uniform float uAsphWet;",
@@ -1558,11 +1566,12 @@
     "    vec2 dd = r - mr; float d2 = dot(dd, dd); if (d2 > 0.00001) md = min(md, dot(0.5 * (mr + r), dd * inversesqrt(max(d2, 1e-6)))); }",
     "  return md; }",
     "#endif",
-    // one rectangle per cell: x = inside, y = seam line, z = a per-patch hash
-    "vec3 asPatch(vec2 p, vec2 cell, vec2 szA, vec2 szB, float prob, float salt) {",
+    // one rectangle per cell: x = inside, y = seam line, z = a per-patch hash; box = p from its middle, half its size
+    "vec3 asPatch(vec2 p, vec2 cell, vec2 szA, vec2 szB, float prob, float salt, out vec4 box) {",
     "  vec2 c = floor(p / cell); float has = step(asHash(c + salt), prob);",
     "  vec2 sz = mix(szA, szB, asHash2(c + salt + 3.1));",
     "  vec2 ctr = (c + 0.5) * cell + (asHash2(c + salt + 7.7) - 0.5) * max(cell - sz, vec2(0.0));",
+    "  box = vec4(p - ctr, 0.5 * sz);",
     "  vec2 d = abs(p - ctr) - 0.5 * sz; float m = max(d.x, d.y);",
     "  return vec3(has * step(m, 0.0), has * (1.0 - smoothstep(0.018, 0.05, abs(m))), asHash(c + salt + 1.3)); }",
     "vec3 asphaltSurface(out float rough) {",
@@ -1575,7 +1584,17 @@
     "  float t = 1.0; rough = 1.0; vec3 tint = vec3(1.0);",
     "  t *= 0.95 + 0.10 * asNoise(p / 21.0 + 3.7);",
     "  t *= 0.975 + 0.05 * asNoise(p / 4.3 + 9.1);",
-    "#ifdef ASPH_AGGREGATE",
+    "#ifdef CBZ_GR",
+    // THE GRAIN, three sizes between a stone and a stride, each gone as the pixel outgrows it. The stones themselves come last.
+    "  vec3 gB = vec3(0.5, 0.0, 0.0), gC = gB; float gTar = 0.0, gDip = 0.0, gBare = 0.0;",
+    "  if (grPl < 0.3) {",
+    "    float sA = 1.0 - smoothstep(0.10, 0.30, grPl), sB = grSee(0.125), sC = grSee(0.03125), gA = grN3(grP * 2.0 + 3.0, 128.0).x;",
+    "    if (sB > 0.0) gB = grN3(grP * 8.0 + 5.0, 512.0);",
+    "    if (sC > 0.0) gC = grN3(grP * 32.0 + 9.0, 2048.0);",
+    "    t *= 1.0 + 0.12 * sA * (gA - 0.5) + 0.26 * sB * (gB.x - 0.5) + 0.30 * sC * (gC.x - 0.5);",
+    "    grLean += (gB.yz * (0.020 * sB) + gC.yz * (0.050 * sC)) * grNear;",
+    "  }",
+    "#elif defined(ASPH_AGGREGATE)",
     // One metre per repeat. Mipmaps integrate small stones at grazing
     // angles. The same tyre polish, tar, and puddles subdue relief below.
     "  vec2 aggDx = dFdx(p), aggDy = dFdy(p);",
@@ -1599,16 +1618,31 @@
     "  if (nearK > 0.001) t *= 1.0 + nearK * ((asHash(floor(p * 26.0)) - 0.5) * 0.22);",
     "#endif",
     // ---- patches: big old overlays, then the fresh utility cuts over them
-    "  vec3 pb = asPatch(p, vec2(41.0, 27.0), vec2(7.0, 4.0), vec2(19.0, 10.0), 0.30 * ASPH_PATCHY, 29.0);",
-    "  vec3 pa = asPatch(p, vec2(13.0, 8.0), vec2(1.1, 0.8), vec2(4.6, 2.6), 0.34 * ASPH_PATCHY, 11.0);",
+    "  vec4 asBox;",
+    "  vec3 pb = asPatch(p, vec2(41.0, 27.0), vec2(7.0, 4.0), vec2(19.0, 10.0), 0.30 * ASPH_PATCHY, 29.0, asBox);",
+    "  vec3 pa = asPatch(p, vec2(13.0, 8.0), vec2(1.1, 0.8), vec2(4.6, 2.6), 0.34 * ASPH_PATCHY, 11.0, asBox);",
     "  float oldLight = step(0.55, pb.z);",
     "  t *= mix(1.0, mix(0.93, 1.07, oldLight), pb.x);",
     "  tint = mix(tint, vec3(1.03, 1.0, 0.95), pb.x * oldLight);",
     "  t *= mix(1.0, mix(0.70, 0.84, pa.z), pa.x);",
     "  tint = mix(tint, vec3(0.96, 0.98, 1.04), pa.x);",
     "  rough *= 1.0 - 0.10 * pa.x;",
+    "#ifdef CBZ_GR",
+    "  gDip = 0.03 * pa.x;",
+    "#endif",
     "  float seam = max(pa.y, pb.y * 0.7) * mid;",
     "  t *= 1.0 - 0.40 * seam; rough *= 1.0 - 0.35 * seam;",
+    "#ifdef CBZ_GR",
+    // a cut that was filled has sunk since: its floor lies lower, and the side you look at stands up from it
+    "  gTar = seam * 0.8;",
+    "  if (grNear > 0.0 && pa.x > 0.5) {",
+    "    vec4 pit = grPit(asBox.xy * ASPH_SCALE, asBox.zw * ASPH_SCALE, 0.009 * grNear);",
+    "    vec2 rim = asBox.zw * ASPH_SCALE - abs(asBox.xy * ASPH_SCALE);",
+    "    float side = pit.y * grNear;",
+    "    t *= 1.0 - 0.25 * side; grLean = mix(grLean, pit.zw * 1.3, side); gTar = max(gTar * (1.0 - side), side * 0.9);",
+    "    grAO *= 1.0 - 0.45 * grNear * exp(-min(rim.x, rim.y) / 0.012);",
+    "  }",
+    "#endif",
     // ---- cracks. OWNER (2026-09-30): "roads have fake curved lines going
     // through": never draw the contour of a noise field as a crack, it is a
     // closed loop. And never a net over the whole road: cells metres across
@@ -1630,12 +1664,14 @@
     "      blk = bmask * (1.0 - smoothstep(bw, bw * 1.8, bd)) * (0.004 / bw) * blkFade;",
     "    }",
     "  }",
+    "#ifndef CBZ_GR",
     "  if (uAsphWet > 0.05 && mid > 0.001) {",
     "    float pudN = asNoise(p / 9.5 + 4.2) * 0.65 + asNoise(p / 3.1 + 11.7) * 0.35;",
     "    float pud = smoothstep(0.68 - 0.16 * uAsphWet, 0.78 - 0.14 * uAsphWet, pudN) * mid;",
     "    rough = mix(rough, 0.08, pud * uAsphWet * 0.85);",
     "    t *= 1.0 - 0.18 * pud * uAsphWet;",
     "  }",
+    "#endif",
     "#else",
     "  float blk = 0.0;",
     "#endif",
@@ -1664,9 +1700,22 @@
     "  float jd = abs(ja - ASPH_LANEW * floor(ja / ASPH_LANEW + 0.5));",
     "  float jmask = lw * ASPH_CRACKY * smoothstep(0.38, 0.6, asNoise(p / 7.0 + 71.0));",
     "  float jc = jmask * (1.0 - smoothstep(wEff, wEff * 1.8, jd)) * wK * mid;",
+    "#ifdef CBZ_GR",
+    // the open joint is a groove as wide as a finger, seen down to where the sight meets its far side
+    "  vec2 gU = grRun(dFdx(vAsLane.x), dFdy(vAsLane.x)) * (vAsLane.x < 0.0 ? -1.0 : 1.0);",
+    "  float jOpen = jmask * mid * grNear;",
+    "  if (jOpen > 0.001) {",
+    "    float jw = 0.0045 + 0.005 * gB.x; vec3 cj = grCut(ja - ASPH_LANEW * floor(ja / ASPH_LANEW + 0.5), gU, jw, 0.014);",
+    "    float jSeal = 1.0 - smoothstep(0.52, 0.60, asNoise(p / 17.0 + 5.0)) * min(lw * ASPH_CRACKY, 1.0);",
+    "    jc *= 1.0 - grNear; t *= 1.0 - 0.62 * cj.x * jOpen * jSeal; grSink(cj, gU, jw, jOpen * jSeal); gBare = max(gBare, cj.x * jOpen * jSeal);",
+    "  }",
+    "#endif",
     "  float seal = lw * ASPH_CRACKY * smoothstep(0.52, 0.60, asNoise(p / 17.0 + 5.0));",
     "  float tar = seal * (1.0 - smoothstep(0.035, 0.07, jd)) * mid;",
     "  t *= 1.0 - 0.5 * jc * (1.0 - seal) - 0.3 * tar; rough *= 1.0 - 0.4 * tar;",
+    "#ifdef CBZ_GR",
+    "  gTar = max(gTar, tar); gDip = max(gDip, 0.055 * pol);",
+    "#endif",
     "  float ke = vAsLane.y;",
     "#if ASPH_GUTTER > 0",
     "  float gw = ASPH_GUTTERW;",
@@ -1688,6 +1737,13 @@
     "        float hw = mix(0.005, 0.030, tarX), hE = max(hw, vAsD * 0.0011);",
     "        float reach = 1.0 - smoothstep(-0.4, 0.4, abs(vAsLane.x) - 2.5 - 9.0 * fract(r2.x * 7.0));",
     "        float cx = (1.0 - smoothstep(hE * 0.8, hE * 1.7, abs(sD - wob))) * min(1.0, hw / hE + 0.10) * reach * ax * mid * (1.0 - pa.x);",
+    "#ifdef CBZ_GR",
+    "        float cOpen = (1.0 - tarX) * reach * ax * mid * (1.0 - pa.x) * grNear; gTar = max(gTar, tarX * cx);",
+    "        if (cOpen > 0.001) {",
+    "          vec2 gs = alongZ ? vec2(0.0, 1.0) : vec2(1.0, 0.0); float cw = 0.004 + 0.007 * gB.x; vec3 cc = grCut(sD - wob, gs, cw, 0.016);",
+    "          cx *= 1.0 - cOpen; t *= 1.0 - 0.62 * cc.x * cOpen; grSink(cc, gs, cw, cOpen); gBare = max(gBare, cc.x * cOpen);",
+    "        }",
+    "#endif",
     "        t *= 1.0 - mix(0.55, 0.42, tarX) * cx; rough *= 1.0 - 0.40 * tarX * cx;",
     "      } else {",
     "        float tw = abs(sD) - 0.40;",
@@ -1701,6 +1757,31 @@
     "  t *= 1.0 - 0.24 * grime * (0.55 + 0.45 * asNoise(p * 0.9 + 8.0));",
     "#endif",
     "#endif",
+    "#ifdef CBZ_GR",
+    /* THE STONES STAND IN THE BINDER: 20 mm a cell, their tops the surface a tyre rolls on and the black between them up to 5 mm
+       down. Where wheels run they are worn flat and polished, in tar there are none. */
+    "  float gK = 1.0 - gTar;",
+    "#if defined(ASPH_LANES) && ASPH_GUTTER > 0",
+    "  gK *= 1.0 - pan;",
+    "#endif",
+    "#ifdef ASPH_LANES",
+    "  float gPol = min(pol, 1.0);",
+    "#else",
+    "  float gPol = 0.35; gDip += 0.02;",
+    "#endif",
+    "  float gLow, gWho; gK *= 1.0 - gBare;",
+    "  t *= grBed(0.0208333, 0.0050 * (1.0 - 0.45 * gPol), gK, 0.92, 0.90, gLow, gWho);",
+    "  float gS = grSee(0.0208333) * grNear * gK;",
+    // each stone its own shine: the worn ones catch the light, the tar is glossy when it is clean
+    "  float gR = ASPH_BASER * max(rough, 1.0 - 0.22);",
+    "  grRg = mix(gR, gR * mix(0.84 + 0.24 * gWho - 0.10 * gPol, 0.98, smoothstep(0.35, 0.75, gLow)), gS);",
+    "  grRg = mix(grRg, 0.74, 0.8 * gTar * grNear);",
+    // (the water runs to the kerb and stands there, longest and deepest)
+    "#if defined(ASPH_LANES) && ASPH_GUTTER > 0",
+    "  gDip += 0.17 * lw * (1.0 - smoothstep(0.35 * gw, gw + 0.20, ke));",
+    "#endif",
+    "  float gWet = grRain(mix(0.5, gLow, gS), gS, gDip, 0.30, 0.66); t *= gWet;",
+    "#endif",
     "  vec3 col = vec3(0.068, 0.067, 0.066) * ASPH_TONE * t * tint;",
     "#if defined(ASPH_LANES) && ASPH_GUTTER > 0",
     "  vec3 panCol = vec3(0.215, 0.208, 0.196) * (0.84 + 0.22 * asNoise(p * 0.8 + 21.0));",
@@ -1710,11 +1791,26 @@
     "  panCol *= 1.0 - 0.38 * (1.0 - smoothstep(0.0, 0.16, ke)) * (0.6 + 0.4 * asNoise(p * 1.3));",   // silt at the kerb root
     // transverse pan joints every 3 m (x+z runs along either street axis)
     "  float pjd = abs(fract((vAsW.x + vAsW.z) / 3.0 + 0.5) - 0.5) * 3.0;",
-    "  panCol *= 1.0 - 0.35 * (1.0 - smoothstep(0.008, 0.022, pjd)) * mid;",
     "  float lip = 1.0 - smoothstep(0.008, 0.024, abs(ke - gw));",               // the pan / asphalt joint
+    "#ifdef CBZ_GR",
+    "  float pNear = grNear * step(abs(ke - gw), gw + 0.05);",
+    "  if (pNear > 0.0) {",
+    "    vec2 gs = vAsLane.z > 0.0 ? vec2(0.0, 1.0) : vec2(1.0, 0.0), gk = grRun(dFdx(ke), dFdy(ke));",
+    "    vec3 cp = grCut((fract((vAsW.x + vAsW.z) / 3.0 + 0.5) - 0.5) * 3.0, gs, 0.0055, 0.016), cl = grCut(ke - gw, gk, 0.0065, 0.014);",
+    "    panCol *= (1.0 - 0.62 * cp.x * pNear) * grCast(pan * pNear); grSink(cp, gs, 0.0055, pan * pNear); grSink(cl, gk, 0.0065, pNear);",
+    "    pjd = mix(pjd, 1.0, pNear); lip = mix(lip, 1.25 * cl.x, pNear);",
+    "  }",
+    "#endif",
+    "  panCol *= 1.0 - 0.35 * (1.0 - smoothstep(0.008, 0.022, pjd)) * mid;",
+    "#ifdef CBZ_GR",
+    "  panCol *= 1.0 - 0.45 * uGrWet;",
+    "#endif",
     "  col = mix(col, panCol, pan);",
     "  col *= 1.0 - 0.45 * lip * mid;",
     "  rough = mix(rough, 1.0, pan);",
+    "#ifdef CBZ_GR",
+    "  grRg = mix(grRg, max(ASPH_BASER, 0.35), pan * (1.0 - uGrWet * max(grPud, 0.0)));",
+    "#endif",
     "#ifdef ASPH_AGGREGATE",
     "  asSlope *= 1.0 - 0.85 * pan;",
     "#endif",
@@ -1745,7 +1841,7 @@
       median: lanes && lanes.median != null ? +lanes.median : 0,
       gutter: lanes && opts.gutter ? +opts.gutter : 0,
     };
-    const aggregate = material._aggregateMap;
+    const GR = CBZ.groundRelief, aggregate = GR ? null : material._aggregateMap;      // (with relief the stones are worked out, and no picture of them is read)
     material._asphalt = o;
     material._asphaltQ = asphaltQ();
     function defines() {
@@ -1780,7 +1876,7 @@
           "#ifdef ASPH_LANES\nvAsLane = asphaltLane;\n#endif");
       let fs = D + sh.fragmentShader
         .replace("#include <common>", "#include <common>\n" + ASPH_FUNCS)
-        .replace("#include <color_fragment>", "#include <color_fragment>\nfloat asRough = 1.0;\ndiffuseColor.rgb *= asphaltSurface(asRough);");
+        .replace("#include <color_fragment>", "#include <color_fragment>\nfloat asRough = 1.0;\n" + (GR ? "GR_BEGIN\ngrShine = 1.0 - smoothstep(25.0, 60.0, grDist);\n" : "") + "diffuseColor.rgb *= asphaltSurface(asRough);");
       if (fs.indexOf("#include <roughnessmap_fragment>") >= 0) {
         fs = fs.replace("#include <roughnessmap_fragment>",
           // DRY ASPHALT IS NEVER A MIRROR. asRough (polish, tar, oil, seams)
@@ -1791,7 +1887,10 @@
           // roughness - 0.20 keeps the dry lobe >= 0.72: ~8 deg wide, 68x,
           // the broad glare real dry asphalt has. Wet puddles drop the floor
           // smoothly down to 0.05 so rain puddles pool realistically on Tiers 3-4.
-          "#include <roughnessmap_fragment>\nroughnessFactor = clamp(max(roughnessFactor * asRough, roughnessFactor - mix(0.20, 0.27, uAsphWet)), 0.04, 1.0);");
+          "#include <roughnessmap_fragment>\nroughnessFactor = clamp(max(roughnessFactor * asRough, roughnessFactor - mix(0.20, 0.27, uAsphWet)), 0.04, 1.0);" +
+          // (near, every stone its own; in the rain the puddles further out too)
+          (GR ? "\nroughnessFactor = grRg = mix(roughnessFactor, grRg, max(grNear, uGrWet * (1.0 - smoothstep(40.0, 90.0, grDist))));" : ""));
+        if (GR) fs = fs.replace("#include <lights_physical_fragment>", "roughnessFactor = grRg;\n#include <lights_physical_fragment>");
       }
       if (aggregate) {
         sh.uniforms.asAggregate = { value: aggregate };
@@ -1806,11 +1905,12 @@
       // it is the glare a real one has. (`roughness`: the material's own, 0.92 dry and 0.4 in the rain, on every device.)
       fs = fs.replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\nmaterial.specularF90 *= mix(1.0, 0.3, smoothstep(0.4, 0.85, roughness));");
       sh.fragmentShader = fs;
+      if (GR) GR.dress(sh, ["stones", "cast"]);
     };
     const prevKey = material.customProgramCacheKey;
     material.customProgramCacheKey = function () {
       const base = prevKey ? prevKey.call(this) : "";
-      return base + (aggregate ? "|aggregate:" : "|asph2:") + material._asphaltQ + ":" + [o.scale, o.crack, o.patch, o.tone, o.ox, o.oz,
+      return base + (GR ? "|asph" + GR.key + ":" : aggregate ? "|aggregate:" : "|asph2:") + material._asphaltQ + ":" + [o.scale, o.crack, o.patch, o.tone, o.ox, o.oz,
         lanes ? 1 : 0, o.laneW, o.nLanes, o.median, o.gutter].join(",");
     };
     material.needsUpdate = true;

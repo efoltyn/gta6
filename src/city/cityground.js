@@ -665,10 +665,24 @@
     "uniform float uCgWet;",
     NOISE_GLSL,
     // organic anti-tile: a second read rotated 37 deg at 0.61x, switched by a slow noise
-    "vec4 cgTap( sampler2D m, vec2 uv, float k ) {",
-    "  vec4 a = texture2D( m, uv );",
-    "  vec4 b = texture2D( m, mat2( 0.8, -0.6, 0.6, 0.8 ) * uv * 0.61 + vec2( 0.37, 0.71 ) );",
+    // (dx, dy: how the uv runs over the screen before parallax moved it, or the mips would jump wherever the relief does)
+    "const mat2 cgTurn = mat2( 0.8, -0.6, 0.6, 0.8 );",
+    "vec4 cgTap( sampler2D m, vec2 uv, float k, vec2 dx, vec2 dy ) {",
+    "  vec4 a = textureGrad( m, uv, dx, dy );",
+    "  vec4 b = textureGrad( m, cgTurn * uv * 0.61 + vec2( 0.37, 0.71 ), cgTurn * dx * 0.61, cgTurn * dy * 0.61 );",
     "  return mix( a, b, k ); }",
+    "#ifdef CBZ_GR",
+    /* THE HEIGHT THE SIGHT IS MARCHED THROUGH: the maps' own, each as deep as that ground is (turf 30 mm, soil 14, tar 5, pavers 9, poured
+       concrete 6), read at the mip the pixel wants, and only for what is there. cgW: turf, soil, tar, pavers; cgWc: concrete. */
+    "vec4 cgW = vec4( 0.0 ); float cgWc = 0.0, cgLod = 0.0, cgSide = 0.0;",
+    "float cgDown( vec2 p ) {",
+    "  float h = 0.0;",
+    "  if ( cgW.x + cgW.y > 0.02 ) { vec2 u = p / 1.8; vec4 t = textureLod( uCgT1, cgSide > 0.5 ? cgTurn * u * 0.61 + vec2( 0.37, 0.71 ) : u, cgLod ); h += cgW.x * 0.030 * ( 1.0 - t.y ) + cgW.y * 0.014 * ( 1.0 - t.w ); }",
+    "  if ( cgW.z > 0.02 ) { vec2 u = p / 2.4; h += cgW.z * 0.005 * ( 1.0 - textureLod( uCgT2, cgSide > 0.5 ? u : cgTurn * u * 0.61 + vec2( 0.37, 0.71 ), cgLod ).y ); }",
+    "  if ( cgW.w > 0.02 ) h += cgW.w * 0.009 * ( 1.0 - textureLod( uCgT3, p / 1.6, cgLod ).w );",
+    "  if ( cgWc > 0.02 ) h += cgWc * 0.006 * ( 1.0 - textureLod( uCgT3, p / 3.0, cgLod ).y );",
+    "  return h; }",
+    "#endif",
     // Mikkelsen's derivative bump (three's perturbNormalArb, renamed: it only
     // exists under USE_BUMPMAP)
     "vec3 cgPerturb( vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float fd ) {",
@@ -688,6 +702,12 @@
     "  vec2 xz = vCgW.xz;",
     "  float cgDist = length( vViewPosition );",
     "  vec2 suv = ( xz - uCgRect.xy ) * uCgRect.zw;",
+    "#ifdef CBZ_GR",
+    "  GR_BEGIN",
+    "  vec2 cgX = grAx, cgY = grAy;",
+    "#else",
+    "  vec2 cgX = dFdx( xz ), cgY = dFdy( xz );",
+    "#endif",
     // the splat frays at the scale of a blade (6 cm grain, ~9 cm reach)
     "  vec2 jit = vec2( cgNoise( xz * 7.0 ), cgNoise( xz * 7.0 + 31.7 ) ) - 0.5;",
     "  vec4 cgSp = texture2D( uCgS, suv + jit * 0.09 * uCgRect.zw );",
@@ -695,10 +715,29 @@
     "  float n9 = cgNoise( xz / 9.0 );",
     "  float m13 = cgNoise( xz / 13.0 + 5.3 ), m41 = cgNoise( xz / 41.0 + 1.7 );",
     "  float kT = smoothstep( 0.3, 0.7, n9 );",
-    "  vec4 t1 = cgTap( uCgT1, xz / 1.8, kT );",
-    "  vec4 t2 = cgTap( uCgT2, xz / 2.4, 1.0 - kT );",
-    "  vec4 tc = texture2D( uCgT3, xz / 3.0 );",
-    "  vec4 tp = texture2D( uCgT3, xz / 1.6 );",
+    "#ifdef CBZ_GR",
+    "  float cgEven = 1.0;",
+    // close: where the line of sight really ends, in five steps and the crossing between the last two
+    "  if ( grNear > 0.0 ) {",
+    "    cgW = cgSp; cgWc = max( 0.0, 1.0 - cgSp.r - cgSp.g - cgSp.b - cgSp.a ); cgSide = kT;",
+    "    cgLod = max( 0.0, log2( grPl * CG_TEXELS ) );",
+    "    float deep = dot( cgW, vec4( 0.030, 0.014, 0.005, 0.009 ) ) + cgWc * 0.006, z = 0.0, pz = 0.0, d = cgDown( xz ), pd = d;",
+    "    vec2 run = grRay * grNear;",
+    "    for ( int i = 0; i < 5; i ++ ) { if ( z >= d ) break; pz = z; pd = d; z += deep * 0.2; d = cgDown( xz + run * z ); }",
+    "    float a0 = pd - pz; z = mix( pz, z, clamp( a0 / max( a0 + z - d, 1e-6 ), 0.0, 1.0 ) );",
+    "    xz += run * z;",
+    "    float e = max( 0.008, grPl ); d = cgDown( xz );",
+    "    vec2 g = ( d - vec2( cgDown( xz + vec2( e, 0.0 ) ), cgDown( xz + vec2( 0.0, e ) ) ) ) / e;",
+    "    grLean += g * grNear; grVs += 0.5 * dot( g, g ) * grNear;",
+    // (lit as much as it ever was: what lies lower than the most is darker by what the rest is lighter)
+    "    float lie = smoothstep( 0.25, 1.0, d / max( deep, 1e-4 ) ), most = dot( cgW, vec4( 0.65, 0.52, 0.59, 0.39 ) ) + cgWc * 0.06;",
+    "    grAO *= 1.0 - 0.35 * grNear * max( lie - most, 0.0 ); cgEven = 1.0 + grNear * ( 0.045 + 0.30 * ( most - lie ) );",
+    "  }",
+    "#endif",
+    "  vec4 t1 = cgTap( uCgT1, xz / 1.8, kT, cgX / 1.8, cgY / 1.8 );",
+    "  vec4 t2 = cgTap( uCgT2, xz / 2.4, 1.0 - kT, cgX / 2.4, cgY / 2.4 );",
+    "  vec4 tc = textureGrad( uCgT3, xz / 3.0, cgX / 3.0, cgY / 3.0 );",
+    "  vec4 tp = textureGrad( uCgT3, xz / 1.6, cgX / 1.6, cgY / 1.6 );",
     // wear takes the lawn down to soil in patches, never in a smooth fade
     "  float wearN = cgMo.b * ( 0.55 + 0.9 * cgNoise( xz / 2.3 + 9.1 ) );",
     "  float bald = smoothstep( 0.55, 0.85, wearN + ( 0.5 - t1.y ) * 0.25 );",
@@ -758,16 +797,44 @@
     "  col *= 1.0 + 0.1 * ( m13 - 0.5 ) + 0.08 * ( m41 - 0.5 );",
     // rain: paving darkens and puddles in its lows; soil and turf darken less
     "  float paved = bw.z + bw.w + bc;",
+    "#ifdef CBZ_GR",
+    /* (what the maps are too coarse for: the joints of slabs and pavers as grooves, concrete's pores, stones in the tar and grit on
+        bare soil; then the rain, which fills the lows of whatever this is) */
+    "  float cgL = 1.0 - h01, cgQ, cgI;",
+    "  if ( grNear > 0.0 ) {",
+    "    vec2 wx = vec2( 1.0, 0.0 ), wz = vec2( 0.0, 1.0 ), pq = vCgW.xz;",
+    "    float kc = bc * grNear, kp = bw.w * grNear * grSee( 0.05 );",
+    "    if ( kc > 0.01 ) { vec2 s = ( fract( pq / 1.5 + 0.5 ) - 0.5 ) * 1.5; vec3 a = grCut( s.x, wx, 0.005, 0.014 ), b = grCut( s.y, wz, 0.005, 0.014 ); col *= 1.0 - 0.25 * max( a.x, b.x ) * kc; grSink( a, wx, 0.005, kc ); grSink( b, wz, 0.005, kc ); cgL = max( cgL, max( a.x, b.x ) * bc ); }",
+    "    if ( kp > 0.01 ) { vec2 q = pq / 1.6 * vec2( 8.0, 16.0 ); q.x += 0.5 * mod( floor( q.y ), 2.0 ); vec2 s = ( fract( q + 0.5 ) - 0.5 ) * vec2( 0.2, 0.1 ); vec3 a = grCut( s.x, wx, 0.0022, 0.009 ), b = grCut( s.y, wz, 0.0022, 0.009 ); col *= 1.0 - 0.45 * max( a.x, b.x ) * kp; grSink( a, wx, 0.0022, kp ); grSink( b, wz, 0.0022, kp ); cgL = max( cgL, max( a.x, b.x ) * bw.w ); }",
+    "    col *= cgEven * grCast( bc + 0.6 * bw.w ) * grBed( 0.0208333, 0.0042, bw.z, 0.92, 0.8, cgQ, cgI ) * grBed( 0.03125, 0.011, bw.y * ( 0.12 + 0.38 * cgMo.a ), 0.95, 0.45, cgQ, cgI );",
+    "  }",
+    "  float wetK = uGrWet;",
+    "  grRg = mix( bw.x * 1.0 + bw.y * 0.96 + bw.z * 0.84 + bw.w * 0.76 + bc * 0.88, 0.94, weed ) + gr * 0.05;",
+    "  grRg = mix( grRg, 0.46, 0.6 * wetK * paved );",
+    "  col *= grRain( cgL, grNear, -0.02 - 0.10 * bw.x + 0.06 * bw.z, 0.15, 0.20 * bw.x + 0.42 * bw.y + 0.58 * bw.z + 0.44 * ( bw.w + bc ) );",
+    "  grPud = max( grPud, 0.0 ) * ( 1.0 - 0.85 * bw.x );",
+    "  float pud = grPud * wetK * ( paved + 0.7 * bw.y );",
+    "  grPud = pud / max( wetK, 0.01 );",
+    "#else",
+    "  float wetK = uCgWet;",
     "  float pud = uCgWet * paved * smoothstep( 0.6, 0.8, cgNoise( xz / 2.7 + 7.0 ) * 0.7 + ( 1.0 - h01 ) * 0.3 );",
-    "  col *= 1.0 - uCgWet * ( 0.3 * paved + 0.2 * ( 1.0 - paved ) ) - 0.22 * pud;",
+    "  col *= 1.0 - wetK * ( 0.3 * paved + 0.2 * ( 1.0 - paved ) ) - 0.22 * pud;",
+    "#endif",
     "  diffuseColor.rgb *= col;",
+    "#ifdef CBZ_GR",
+    "  cgRough = clamp( grRg, 0.05, 1.0 );",
+    "#else",
     "  float rgh = bw.x * 1.0 + bw.y * 0.96 + bw.z * 0.84 + bw.w * 0.76 + bc * 0.88;",
     "  rgh = mix( rgh, 0.94, weed ) + gr * 0.05;",
     "  rgh = mix( rgh, 0.42, uCgWet * paved );",
     "  cgRough = clamp( mix( rgh, 0.08, pud ), 0.05, 1.0 );",
+    "#endif",
     // relief, in metres: blades 2 cm, pebbles 8 mm, bevels 7 mm, joints 6 mm
     "  float ht = bw.x * t1.y * 0.02 + bw.y * t1.w * 0.008 + bw.z * t2.y * 0.004 + bw.w * tp.w * 0.007 + bc * tc.y * 0.006;",
     "  cgHt = ht * ( 1.0 - smoothstep( 10.0, 48.0, cgDist ) ) * ( 1.0 - pud );",
+    "#ifdef CBZ_GR",
+    "  cgHt *= 1.0 - grNear;",                                     // (near, the slope comes with the march)
+    "#endif",
     "}",
   ].join("\n");
 
@@ -874,6 +941,7 @@
       uCgWet: wetU,
     };
     mat.userData.cityGround = true;
+    const GR = CBZ.groundRelief;
     mat.onBeforeCompile = function (sh) {
       const vs = sh.vertexShader, fs = sh.fragmentShader;
       if (vs.indexOf("#include <project_vertex>") < 0 || fs.indexOf("#include <color_fragment>") < 0 ||
@@ -883,22 +951,73 @@
         .replace("#include <common>", "#include <common>\nvarying vec3 vCgW;")
         .replace("#include <project_vertex>", "#include <project_vertex>\nvCgW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;");
       sh.fragmentShader = fs
-        .replace("#include <common>", "#include <common>\n" + GROUND_PARS)
+        .replace("#include <common>", "#include <common>\n#define CG_TEXELS " + (TEX / 1.8).toFixed(2) + "\n" + GROUND_PARS)
         .replace("#include <color_fragment>", "#include <color_fragment>\n" + GROUND_MAIN)
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = cgRough;")
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" +
           "normal = cgPerturb( - vViewPosition, normal, vec2( dFdx( cgHt ), dFdy( cgHt ) ), faceDirection );");
+      if (GR) {
+        GR.dress(sh, ["stones", "cast"]);
+        sh.fragmentShader = sh.fragmentShader.replace("#include <lights_physical_fragment>", "roughnessFactor = grRg;\n#include <lights_physical_fragment>");
+      }
     };
     // terrainFogScale wraps onBeforeCompile with a generic closure whose
     // source every fog-scaled material shares: the program key must be ours.
-    mat.customProgramCacheKey = function () { return "cbzCityGround3"; };
+    mat.customProgramCacheKey = function () { return "cbzCityGround4" + (GR ? GR.key : ""); };
     return mat;
   }
 
   /* dressPaving(material) — world-space breakup for a tiled Lambert paving
      material (the footway). Call BEFORE terrainFogScale (it chains). */
-  function dressPaving(mat) {
+  /* CLOSE, THE SLABS ARE SLABS (world/ground_relief.js). The picture's joint is a dark stripe three texels wide: near, the picture is read
+     a little inside each slab instead, and the joint is the groove it stands for: a finger wide, its arrises rounded and here and
+     there broken off, seen down to where the sight meets the far side. Each slab lies a hair out of level with its neighbours, and
+     one in six has cracked across. Water lies in the joints and in the hollows first. kerb 1: granite kerb stones, which are metre
+     lengths with joints one way only. One program for both. */
+  const PAVING_NEAR = `
+  float cgNear = 0.0;
+#if defined( USE_MAP ) && defined( CBZ_GR )
+  GR_BEGIN
+  grShine = 1.0 - smoothstep( 25.0, 60.0, grDist );
+  grRg = mix( 0.86, 0.72, uCgKerb );
+  cgNear = grNear;
+  float cgLow = 0.5;
+  if ( cgNear > 0.0 ) {
+    vec2 su = vec2( vMapUv.x * 4.0, vMapUv.y ), dx = dFdx( su ), dy = dFdy( su );
+    vec2 ga = grRun( dx.x, dy.x ), gb = grRun( dx.y, dy.y );
+    vec2 la = vec2( max( length( ga ), 0.05 ), max( length( gb ), 0.05 ) ); ga /= la.x; gb /= la.y;          // slabs a metre, and the way
+    vec2 id = floor( su ), f = su - id, one = 1.0 - vec2( 0.0, uCgKerb );
+    vec2 fi = mix( f, clamp( f, 0.024, 0.976 ), one );
+    vec3 inner = textureGrad( map, ( id + fi ) * vec2( 0.25, 1.0 ), dFdx( vMapUv ), dFdy( vMapUv ) ).rgb;
+    diffuseColor.rgb *= mix( vec3( 1.0 ), inner / max( sampledDiffuseColor.rgb, vec3( 0.02 ) ), cgNear );
+    vec3 w8 = grN3( grP * 8.0 + 11.0, 512.0 ), w2 = grN3( grP * 2.0 + 23.0, 128.0 ), h = grH3( id + vec2( 19.0, 7.0 ) );
+    float hw = 0.0045 + 0.0035 * w8.x, dk = 0.0;
+    vec2 s = ( f - step( 0.5, f ) ) / la;                                                                     // metres to the nearest joint, either way
+    vec3 ca = grCut( s.x, ga, hw, 0.016 ), cb = grCut( s.y, gb, hw, 0.016 );
+    // the arris: worn round over a centimetre, and in places a flake has come off one side of it
+    vec2 flake = smoothstep( vec2( 0.60 ), vec2( 0.80 ), vec2( cgNoise( vec2( id.x * 7.0 + step( 0.0, s.x ), vCgW.x + vCgW.z ) * vec2( 1.0, 9.0 ) ), cgNoise( vec2( id.y * 5.0 + step( 0.0, s.y ) + 40.0, vCgW.x + vCgW.z ) * vec2( 1.0, 9.0 ) ) ) );
+    vec2 ar = 1.0 - smoothstep( vec2( hw ), hw + 0.010 + 0.030 * flake * w8.x, abs( s ) ); ar *= one * cgNear * grSee( 0.010 );
+    grLean += ( sign( s.x ) * ga * ar.x * ( 0.9 - 0.5 * flake.x ) + sign( s.y ) * gb * ar.y * ( 0.9 - 0.5 * flake.y ) );
+    grAO *= 1.0 - 0.14 * max( ar.x, ar.y );
+    diffuseColor.rgb *= 1.0 + 0.16 * max( ar.x * flake.x, ar.y * flake.y );
+    grLean += ( h.xy - 0.5 ) * 0.022 * cgNear + w2.yz * 0.004 * cgNear;
+    dk = ca.x; grSink( ca, ga, hw, cgNear );
+    dk = max( dk, cb.x * one.y ); grSink( cb, gb, hw, cgNear * one.y );
+    float has = step( 0.84, h.z ) * one.y * cgNear;
+    if ( has > 0.0 ) {
+      float run = ( f.x - 0.28 - 0.44 * h.x ) / la.x + ( w2.x - 0.5 ) * 0.34 + ( w8.x - 0.5 ) * 0.07;
+      vec3 cc = grCut( run, ga, 0.0016 + 0.0022 * w8.x, 0.012 ); dk = max( dk, cc.x ); grSink( cc, ga, 0.003, has );
+    }
+    diffuseColor.rgb *= ( 1.0 - 0.50 * dk * cgNear ) * grCast( 1.0 - dk );
+    cgLow = clamp( 0.5 + 1.1 * ( w2.x - 0.5 ) + 0.5 * ( w8.x - 0.5 ) + dk, 0.0, 1.0 );
+  }
+  diffuseColor.rgb *= grRain( cgLow, cgNear, -0.03, 0.22, 0.44 );
+#endif
+`;
+  function dressPaving(mat, kerb) {
     if (!mat || mat.userData && mat.userData.cityPaving) return mat;
+    const GR = CBZ.groundRelief;
+    if (kerb && !GR) return mat;
     mat.userData = mat.userData || {};
     mat.userData.cityPaving = true;
     const prev = mat.onBeforeCompile;
@@ -906,12 +1025,13 @@
       if (prev) prev.call(this, sh);
       if (sh.vertexShader.indexOf("#include <project_vertex>") < 0 || sh.fragmentShader.indexOf("#include <color_fragment>") < 0) return;
       sh.uniforms.uCgWet = wetU;
+      sh.uniforms.uCgKerb = { value: kerb ? 1 : 0 };
       sh.vertexShader = sh.vertexShader
         .replace("#include <common>", "#include <common>\nvarying vec3 vCgW;")
         .replace("#include <project_vertex>", "#include <project_vertex>\nvCgW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;");
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying vec3 vCgW;\nuniform float uCgWet;\n" + NOISE_GLSL)
-        .replace("#include <color_fragment>", "#include <color_fragment>\n{\n" +
+        .replace("#include <common>", "#include <common>\nvarying vec3 vCgW;\nuniform float uCgWet;\nuniform float uCgKerb;\n" + NOISE_GLSL)
+        .replace("#include <color_fragment>", "#include <color_fragment>\n{\n" + PAVING_NEAR +
           "  vec2 xz = vCgW.xz;\n" +
           "  float m13 = cgNoise( xz / 13.0 + 5.3 ), m41 = cgNoise( xz / 41.0 + 1.7 );\n" +
           "  float k = 1.0 + 0.09 * ( m13 - 0.5 ) + 0.07 * ( m41 - 0.5 );\n" +
@@ -923,11 +1043,12 @@
           "  vec2 gf = fract( xz / 0.22 ) - 0.5 + ( vec2( cgHash( gc + 7.0 ), cgHash( gc + 13.0 ) ) - 0.5 ) * 0.5;\n" +
           "  float gum = step( 0.93, cgHash( gc + 41.0 ) ) * ( 1.0 - smoothstep( 0.07, 0.17, length( gf ) ) );\n" +
           "  k *= 1.0 - 0.16 * blot - 0.3 * gum;\n" +
-          "  k *= 1.0 - uCgWet * 0.3;\n" +
-          "  diffuseColor.rgb *= k;\n" +
+          (GR ? "" : "  k *= 1.0 - uCgWet * 0.3;\n") +
+          "  diffuseColor.rgb *= mix( k, 1.0, uCgKerb );\n" +
           "}");
+      if (GR) GR.dress(sh, ["cast"]);
     };
-    mat.customProgramCacheKey = function () { return "cbzCityPaving1"; };
+    mat.customProgramCacheKey = function () { return "cbzCityPaving2" + (GR ? GR.key : ""); };
     mat.needsUpdate = true;
     return mat;
   }

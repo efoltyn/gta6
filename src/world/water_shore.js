@@ -650,13 +650,26 @@
     "void cbzShoreSand(vec3 wp, float eye, float fp, float rip, float tread, float under, vec2 e, out vec3 mul, out vec2 sl) {",
     "  vec2 p = wp.xz, dx = dFdx(p), dy = dFdy(p); float tk = tread * cbzTrodden(p), here = rip * (1.0 - 0.85 * tk) * smoothstep(0.25, 0.6, cbzSdN(p * 0.19 + 3.3));",
     "  mul = vec3(1.0 + 0.10 * (cbzSdN(p * 0.11) - 0.5) + 0.07 * (texture2D(uSandT, wp.zx / 83.0 + 0.2).b - 0.5));",
+    // (in relief: a foot's pit first, and the ripples on its floor; grDist is 0 for a material without it)
+    "#ifdef CBZ_GR",
+    "  cbzSdAO = 1.0; cbzSdLow = 0.5; sl = cbzSandTrod(mul, p, fp, (0.22 + 0.78 * tk) * max(tread, 0.25)); wp.xz += cbzSdRun; float ao = cbzSdAO, lo = cbzSdLow;",
+    "  sl += cbzSandLie(mul, wp, vec3(0.0, 1.0, 0.0), eye, texture2D(uSandT, p / 710.0).b, 0.0, 0.0, here * (1.0 - under)); cbzSdAO *= ao; cbzSdLow = clamp(0.6 * cbzSdLow + lo - 0.3, 0.0, 1.0);",
+    "  if (under > 0.0) sl += cbzBedRipples(wp.xz, e, dx, dy) * (0.9 * here * under * (1.0 - smoothstep(0.03, 0.13, fp)));",
+    "#else",
     "  sl = cbzSandLie(mul, wp, vec3(0.0, 1.0, 0.0), eye, texture2D(uSandT, p / 710.0).b, 0.0, 0.0, here * (1.0 - under));",
     "  if (under > 0.0) sl += cbzBedRipples(p, e, dx, dy) * (0.9 * here * under * (1.0 - smoothstep(0.03, 0.13, fp)));",
     "  sl += cbzSandTrod(mul, p, fp, (0.22 + 0.78 * tk) * max(tread, 0.25));",
+    "#endif",
     "}",
+    /* what it gives the light, over whatever ground lies under it. k: how much of it is sand; dry: 0 where the sea has just been, which
+       has a shine of its own */
+    "#ifdef CBZ_GR",
+    "void cbzShoreLay(float k, float dry) { grAO = mix(grAO, mix(1.0, cbzSdAO, 0.3 + 0.7 * dry), k); grLow = mix(grLow, cbzSdLow, k); grLean *= 1.0 - k; grRg = mix(grRg, 0.88, k); grShine = mix(grShine, 0.30 * grNear * dry, k); }",
+    "#endif",
     "#endif",
   ].join("\n");
   const sandGLSL = function () { return CBZ.sandLook.decl + CBZ.sandLook.trod().glsl + SHORE_SAND; };
+  const begin = CBZ.groundRelief ? "GR_BEGIN\n{" : "{", relief = function (sh) { if (CBZ.groundRelief) CBZ.groundRelief.dress(sh, []); }, grKey = CBZ.groundRelief ? CBZ.groundRelief.key : "";
   const sandUniforms = function (u) { return CBZ.sandLook.ready, Object.assign(u, CBZ.sandLook.uniforms, CBZ.sandLook.trod().uniforms); };
 
   /* THE WRACK (2.2 m): what the sea leaves at the top of its reach. R the order
@@ -852,7 +865,7 @@
       uWrack: { value: CBZ.shoreWrack() },
       uSandK: { value: new THREE.Vector4(opts.ripple == null ? 0.7 : opts.ripple, opts.tread == null ? 0.8 : opts.tread, opts.wrack == null ? 1 : opts.wrack, opts.bed == null ? 1 : opts.bed) },
     });
-    chain(mat, "cbzShore6" + CBZ.sandLook.key + (mixed ? "m" : "") + (strip ? "s" : "") + (co ? co.join() : ""), function (sh) {
+    chain(mat, "cbzShore7" + CBZ.sandLook.key + grKey + (mixed ? "m" : "") + (strip ? "s" : "") + (co ? co.join() : ""), function (sh) {
       Object.assign(sh.uniforms, CBZ.waterLightUniforms(), U, own);
       sh.vertexShader = sh.vertexShader
         .replace("#include <common>", "#include <common>\nvarying vec3 vShW;" + (strip ? "\nattribute vec3 iTile;\n" + CBZ.shoreGLSL() + "\nvec3 shT;\nuniform float uShoreY;" : ""))
@@ -873,7 +886,7 @@
           CBZ.waterShadeBaseGLSL() + "\n" + CBZ.shoreGLSL() + "\n" + sandGLSL() + "\n" + SWASH_GLSL + "\n" +
           "float shK = 0.0, shFilm = 0.0, shWet = 0.0, shFoam = 0.0, shFp = 0.01, shUp = 0.0; vec2 shSl = vec2(0.0);")
         .replace("#include <alphamap_fragment>", [
-          "{",
+          begin,
           "  vec4 F = cbzShoreAt(vShW.xz); float ex = cbzShEx;",
           "  shUp = (vShW.y - uShoreY) / uShoreW.w;",
           co ? "  shK = F.x < 900.0 ? 1.0 - smoothstep(" + gn(co[0]) + ", " + gn(co[1]) + ", -F.x) : 0.0; diffuseColor.rgb = mix(diffuseColor.rgb, uShSand, shK);\n  if (shK > 0.002) {" : "  shK = 1.0; {",
@@ -910,6 +923,11 @@
           "  float mk = 1.0 - smoothstep(-0.25, 0.0, gy - uShoreMark); shWet = max(shWet, mk); damp = max(damp, mk);",
           "  float under = smoothstep(0.0, -1.5, shUp), soak = max(damp * 0.72, shWet);",
           "  vec3 mul; cbzShoreSand(vShW, shD, shFp, uSandK.x * mix(1.0 - 0.95 * max(shWet, damp * 0.8), 0.5, under), uSandK.y * (1.0 - damp), under, normalize(F.yz + vec2(0.35, 0.1)), mul, shSl);",
+          "#ifdef CBZ_GR",
+          "  cbzShoreLay(shK, 1.0 - max(soak, under));",
+          // (rain stands in the pits, where the sea is not)
+          "  if (uGrWet > 0.002) { diffuseColor.rgb *= grRain(grLow, grNear * shK * (1.0 - shWet), -0.04, 0.25, grSoak(diffuseColor.rgb) * (1.0 - max(soak, under))); grPud *= 1.0 - max(shWet, under); }",
+          "#endif",
           "  mul = mix(mul, vec3(1.0) + (mul - 1.0) * 0.45, soak);",
           "  shSl *= mix(1.0, 0.16, shWet * (1.0 - under)) * shK;",
           // water in the pores: darker and a little redder, and the grain goes quiet
@@ -965,6 +983,7 @@
           "}",
           "#include <tonemapping_fragment>",
         ].join("\n"));
+      relief(sh);
     });
     return mat;
   };
@@ -1103,7 +1122,7 @@
   const NOB = new THREE.Vector4(0, 0, 1, 1);
   CBZ.shoreLand = function (mat, opts) {
     const S0 = (opts && opts.sand) || [0.4, 0.33, 0.23], own = sandUniforms({ uShSand: { value: new THREE.Vector3(S0[0], S0[1], S0[2]) } });
-    chain(mat, "cbzCoast3" + CBZ.sandLook.key, function (sh) {
+    chain(mat, "cbzCoast4" + CBZ.sandLook.key + grKey, function (sh) {
       Object.assign(sh.uniforms, U, strips, FAR, own, { uPixAng: CBZ.waterLightUniforms().uPixAng });
       sh.vertexShader = sh.vertexShader
         .replace("#include <common>", "#include <common>\nvarying vec3 vShW;")
@@ -1112,7 +1131,7 @@
         .replace("#include <common>", "#include <common>\nvarying vec3 vShW;\nuniform float uPixAng;\nuniform vec4 uStripB;\nuniform vec3 uShSand;\nuniform sampler2D uSeaLandMask;\nuniform vec4 uSeaLandBounds;\nuniform float uSeaRamp;\n" +
           CBZ.shoreGLSL() + "\n" + sandGLSL() + "\nvec2 shSl = vec2(0.0);")
         .replace("#include <alphamap_fragment>", [
-          "{",
+          begin,
           "  vec2 p = vShW.xz; vec4 F = cbzShoreAt(p); float bk = cbzShBk;",
           "  if (F.x > 900.0) {",
           "    vec2 uv = (p - uSeaLandBounds.xy) / max(vec2(1.0), uSeaLandBounds.zw - uSeaLandBounds.xy);",
@@ -1127,11 +1146,15 @@
           "    float k = bk * (1.0 - smoothstep(n - aw, n + aw, w * 1.4 - 0.2));",
           "    vec3 mul; cbzShoreSand(vShW, D, fp, 0.6, 0.45, 0.0, vec2(1.0, 0.0), mul, shSl);",
           "    diffuseColor.rgb = mix(diffuseColor.rgb, uShSand * mul, k); shSl *= k;",
+          "#ifdef CBZ_GR",
+          "    cbzShoreLay(k, 1.0);",
+          "#endif",
           "  }",
           "}",
           "#include <alphamap_fragment>",
         ].join("\n"))
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n  normal = normalize(normal + (viewMatrix * vec4(-shSl.x, 0.0, -shSl.y, 0.0)).xyz);");
+      relief(sh);
     });
     return mat;
   };

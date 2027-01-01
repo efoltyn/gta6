@@ -3054,10 +3054,18 @@
     "float mgH(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }",
     "float mgN(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);",
     "  return mix(mix(mgH(i), mgH(i + vec2(1.0, 0.0)), u.x), mix(mgH(i + vec2(0.0, 1.0)), mgH(i + vec2(1.0, 1.0)), u.x), u.y); }",
+    /* AT YOUR FEET EACH OF THEM HAS A DEPTH (world/ground_relief.js): joints are grooves, ballast is stones, soil is clods, a field is
+       ridged; what is painted for them from afar gives way to it. */
     "vec3 mgSurface(vec3 base) {",
     "  float k = vMgK.x; float pr = vMgK.y; vec2 p = vMgW.xz;",
     "  float fine = 1.0 - smoothstep(18.0, 75.0, vMgD); float mid = 1.0 - smoothstep(70.0, 420.0, vMgD);",
     "  float t = 1.0; vec3 col = base;",
+    "#ifdef CBZ_GR",
+    "  float gr = grNear, who = 0.5; bool flat_ = k < 4.5 || k > 8.5;",
+    "  if (gr > 0.003 && flat_) { grShine = gr * (k > 0.5 && k < 1.5 ? 0.8 : 0.2); grRg = k > 0.5 && k < 1.5 ? 0.84 : 0.94; }",
+    "#else",
+    "  const float gr = 0.0;",
+    "#endif",
     // (read outside the branch below, so its mips stay right at a lawn's edge)
     "  vec3 gg = grassGrainTint(grassGrain(p, vMgD));",
     // LAWN: THE TURF (world/textures_surface.js groundTurf: the same grass
@@ -3068,22 +3076,39 @@
     "  if (k < 0.5) {",
     "    col = col * groundTurf(p, vMgD, pr < 1.5 ? 0.35 : 1.0) * gg;",
     "    if (pr < 1.5) { float ax = pr > 0.5 ? p.y : p.x; float band = step(0.5, fract(ax * 0.2273)); t *= 1.0 + 0.10 * (band - 0.5) * mid; }",
+    "#ifdef CBZ_GR",
+    "    t *= grSoil(0.125, 0.024, 1.0, grLow);",
+    "#endif",
     "  } else if (k < 1.5) {",                            // PAVING: 4.5 m slabs, joints, stains
     "    vec2 g = abs(fract(p / 4.5 + 0.5) - 0.5) * 4.5; float jd = min(g.x, g.y);",
     "    t = 0.90 + 0.14 * mgN(p * 0.17) + fine * (mgH(floor(p * 11.0)) - 0.5) * 0.10;",
-    "    t *= 1.0 - 0.45 * (1.0 - smoothstep(0.012, 0.035, jd)) * mid;",
+    "    t *= 1.0 - 0.45 * (1.0 - smoothstep(0.012, 0.035, jd)) * mid * (1.0 - gr);",
+    "#ifdef CBZ_GR",
+    "    if (gr > 0.003) { vec2 js = (fract(p / 4.5 + 0.5) - 0.5) * 4.5; float jk = grJoints(js, vec2(1.0, 0.0), vec2(0.0, 1.0), 0.007, 0.018, 0.012, 0.8); t *= (1.0 - 0.5 * jk * gr) * grCast(1.0 - jk); }",
+    "#endif",
     "    t *= 1.0 - 0.18 * smoothstep(0.55, 0.85, mgN(p * 0.09 + 5.0));",
     "  } else if (k < 2.5) {",                            // DIRT
-    "    t = 0.82 + 0.28 * mgN(p * 0.33) + fine * (mgH(floor(p * 18.0)) - 0.5) * 0.25;",
+    "    t = 0.82 + 0.28 * mgN(p * 0.33) + fine * (mgH(floor(p * 18.0)) - 0.5) * 0.25 * (1.0 - gr);",
+    "#ifdef CBZ_GR",
+    "    if (gr > 0.003) { t *= grSoil(0.125, 0.020, 1.0, grLow); float st = grPebbles(0.0625, 0.026, 0.55 * smoothstep(0.45, 0.85, 0.6 * mgN(p * 0.53 + p.yx * 0.31) + 0.4 * mgN(p * 1.9)), who);",
+    "      col = mix(col, mix(col, vec3(dot(col, vec3(0.34))), 0.45) * mix(1.02, 1.78, who), st); grLow *= 1.0 - st; }",
+    "#endif",
     "  } else if (k < 3.5) {",                            // CROP ROWS over soil
     "    float ax = pr > 0.5 ? p.y : p.x; float f = fract(ax / 0.9);",
     "    float row = smoothstep(0.12, 0.30, f) * (1.0 - smoothstep(0.62, 0.80, f));",
     "    row = mix(row, 0.62, smoothstep(30.0, 140.0, vMgD));",
     "    col = mix(vec3(0.085, 0.06, 0.04), base, row);",
+    "#ifdef CBZ_GR",
+    "    if (gr > 0.003) { float u = clamp((f - 0.12) / 0.18, 0.0, 1.0), v = clamp((f - 0.62) / 0.18, 0.0, 1.0), sl = 0.045 / 0.162 * 6.0 * (u * (1.0 - u) - v * (1.0 - v)) * gr * grSee(0.30);",
+    "      grLean += pr > 0.5 ? vec2(0.0, sl) : vec2(sl, 0.0); grAO *= mix(1.0, 0.86, (1.0 - row) * gr); col *= (1.0 + 0.06 * gr) * grSoil(0.125, 0.026, 1.0, grLow); grLow = mix(0.5 + 0.5 * grLow, 0.35 * grLow, row); }",
+    "#endif",
     "    t = 0.84 + 0.26 * mgN(p * 0.027 + 9.0) + 0.1 * (mgN(p * 0.4) - 0.5);",
     "  } else if (k < 4.5) {",                            // BALLAST / GRAVEL
     "    float g1 = mgH(floor(p * 13.0)); float g2 = mgH(floor(p * 5.0 + 3.0));",
     "    t = mix(0.9 + 0.2 * mgN(p * 0.5), 0.62 + 0.75 * g1 * g1 + 0.1 * g2, fine * 0.9);",
+    "#ifdef CBZ_GR",
+    "    if (gr > 0.003) { float sk = gr * grSee(0.0625), bed = grBed(0.0625, 0.034, 1.0, 0.50, 0.70, grLow, who); t = mix(t, (0.9 + 0.2 * mgN(p * 0.5)) * bed, sk); col *= mix(vec3(1.0), mix(vec3(0.94, 0.98, 1.05), vec3(1.08, 1.0, 0.88), who), sk); }",
+    "#endif",
     "  } else if (k < 5.5) {",                            // CAST CONCRETE (walls, decks, piers)
     "    float al = vMgW.x + vMgW.z; float pj = abs(fract(al / 6.0 + 0.5) - 0.5) * 6.0;",
     "    t = 0.88 + 0.16 * mgN(vec2(al * 0.35, vMgW.y * 0.6));",
@@ -3101,8 +3126,14 @@
     "    t *= 1.0 - 0.45 * (1.0 - smoothstep(0.03, 0.08, pj)) * mid;",
     "  } else {",                                          // RUBBER CROSSING PANELS (1.8 m)
     "    vec2 g = abs(fract(p / 1.8 + 0.5) - 0.5) * 1.8; float jd = min(g.x, g.y);",
-    "    t = (0.85 + 0.2 * mgN(p * 1.3)) * (1.0 - 0.5 * (1.0 - smoothstep(0.01, 0.03, jd)) * mid);",
+    "    t = (0.85 + 0.2 * mgN(p * 1.3)) * (1.0 - 0.5 * (1.0 - smoothstep(0.01, 0.03, jd)) * mid * (1.0 - gr));",
+    "#ifdef CBZ_GR",
+    "    if (gr > 0.003) { vec2 js = (fract(p / 1.8 + 0.5) - 0.5) * 1.8; t *= 1.0 - 0.6 * gr * grJoints(js, vec2(1.0, 0.0), vec2(0.0, 1.0), 0.008, 0.020, 0.012, 0.8); }",
+    "#endif",
     "  }",
+    "#ifdef CBZ_GR",
+    "  if (flat_ && uGrWet > 0.002) t *= grRain(grLow, grSee(0.06) * gr, k > 0.5 && k < 1.5 ? -0.03 : -0.14 * grSward(col), 0.30, grSoak(col * t));",
+    "#endif",
     "  return col * t; }",
   ].join("\n");
   function groundMaterial(THREE, factor, units) {
@@ -3121,10 +3152,11 @@
           "  mgW = modelMatrix * mgW; vMgW = mgW.xyz; vMgK = gk; vMgD = -mvPosition.z; }");
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", "#include <common>\n" + TURF() + "\n" + GRAIN() + "\n" + MG_FUNCS)
-        .replace("#include <color_fragment>", "#ifdef USE_COLOR\n  diffuseColor.rgb *= mgSurface(vColor.rgb * vColor.rgb);\n#else\n  diffuseColor.rgb *= mgSurface(vec3(0.5));\n#endif")
+        .replace("#include <color_fragment>", "#ifdef CBZ_GR\n  GR_BEGIN\n#endif\n#ifdef USE_COLOR\n  diffuseColor.rgb *= mgSurface(vColor.rgb * vColor.rgb);\n#else\n  diffuseColor.rgb *= mgSurface(vec3(0.5));\n#endif")
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\nif (abs(vMgK.x - 7.0) < 0.5) totalEmissiveRadiance += vec3(1.0, 0.78, 0.5) * uMgNight * 3.0;");
+      if (CBZ && CBZ.groundRelief) CBZ.groundRelief.dress(sh, ["stones", "pebbles", "soil", "cast", "joints"]);
     };
-    m.customProgramCacheKey = function () { return "metroGround3"; };
+    m.customProgramCacheKey = function () { return "metroGround4" + (CBZ && CBZ.groundRelief ? CBZ.groundRelief.key : ""); };
     if (CBZ && CBZ.terrainFogScale) CBZ.terrainFogScale(m, 0.10);
     return m;
   }

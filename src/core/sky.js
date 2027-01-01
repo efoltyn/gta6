@@ -872,6 +872,19 @@
     altY = hi ? Math.max(0, cy) : 0;   // metres above mean sea level
   }
 
+  /* THE SKY IN A PUDDLE: the painted sky and the deck over it, low down and overhead, in the numbers they are drawn with (and the
+     lightning in them), for the water on the ground: systems/weather.js cbzWater. */
+  const MIRROR = CBZ.skyMirror || (CBZ.skyMirror = { low: new THREE.Vector4(), top: new THREE.Vector4(), live: false });
+  function looked(c, wl) { c = clamp01(c); return c + (c * (0.1091 + c * (2.0307 + c * (-6.4759 + c * (9.4101 - 4.0739 * c)))) - c) * wl; }      // (the dome's cbzLookSky)
+  function lowSky(fog, mid, top, low, wl, f) { const k = frame.stormK; return fog * 0.65 + 0.35 * (looked(mid, wl) * (1 - k) + (top * 0.35 + low * 0.65) * 0.95 * k) + f; }
+  function highSky(mid, zen, t, top, low, wl, f) { const k = frame.stormK; return looked((mid * 0.4 + zen * 0.6) * t, wl) * (1 - k) + (top * 0.85 + low * 0.15) * 0.95 * k + f; }
+  function waterSky(t, fog, f) {
+    const T = deckU.dkTop.value, L = deckU.dkLow.value, wl = deckGpu ? clamp01(fin(CBZ.worldLook, 0)) : 0;
+    MIRROR.live = true;
+    MIRROR.low.set(lowSky(fog.r, _mid.r * t.r, T.r, L.r, wl, f), lowSky(fog.g, _mid.g * t.g, T.g, L.g, wl, f), lowSky(fog.b, _mid.b * t.b, T.b, L.b, wl, f), MIRROR.low.w);
+    MIRROR.top.set(highSky(_mid.r, _zen.r, t.r, T.r, L.r, wl, f), highSky(_mid.g, _zen.g, t.g, T.g, L.g, wl, f), highSky(_mid.b, _zen.b, t.b, T.b, L.b, wl, f), 0);
+  }
+
   function skyFrame(dt) {
     syncRig();
 
@@ -1057,6 +1070,9 @@
     // (frame.glowU is computed above the storm block, where the deck needs it)
 
     _tintWrote.copy(tint);
+
+    // ---- what water gives back of it (systems/weather.js cbzWater) --
+    waterSky(tint, fogNow, 0.07 * Math.min(2, fl));
 
     // ---- the dome's shader ------------------------------------------
     if (deckGpu) {

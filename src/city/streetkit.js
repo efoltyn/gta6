@@ -768,7 +768,7 @@
     const tactMat = new THREE.MeshLambertMaterial({ map: tactTex, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -5 });
     // the 6 m footway canvas repeats its stains; city/cityground.js lays
     // world-space blots, gum and a 13/41 m mottle over it (and rain)
-    if (CBZ.cityGround && CBZ.cityGround.dressPaving) CBZ.cityGround.dressPaving(footMat);
+    if (CBZ.cityGround && CBZ.cityGround.dressPaving) { CBZ.cityGround.dressPaving(footMat); CBZ.cityGround.dressPaving(kerbMat, true); }      // (the granite kerb: the same program)
     function paintMat(r, g, b) {
       const m = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 });      // (over the covers in the road, which are a millimetre under it)
       m.color.setRGB(r, g, b);                   // LINEAR paint albedo, set explicitly
