@@ -80,6 +80,7 @@
   if (CBZ.CONFIG.AERIAL_FOG_MELT == null) CBZ.CONFIG.AERIAL_FOG_MELT = true;
 
   function glslF(v, d) { return (+v).toFixed(d == null ? 4 : d); }
+  function glslV(a) { return "vec" + a.length + "( " + a.map(function (v) { return glslF(v, 9); }).join(", ") + " )"; }
 
   /* ---------------- 1. tone mapping + film grade -----------------------
      three (r128 and still r187) ships an empty `vec3 CustomToneMapping( vec3 color ) { return color; }`
@@ -94,6 +95,20 @@
   const GRADE_PIVOT = 0.18, GRADE_CONTRAST = 1.075, GRADE_SAT = 1.14;
   const GRADE_GAIN = [1.025, 1.005, 0.982];
   const GRADE_LIFT = [0.0015, 0.0032, 0.0072];
+  /* THE DAYLIGHT PRINT (CBZ.setDayPrint; core/gfx.js, the city's days only).
+     Measured through the curve above, a colour typed as a hex and lit by the
+     noon sun (light about 2): sand 241 of 255, white paint 252, the day's haze
+     230: one pale field, because a hex goes to the lamps as linear light and
+     loses its colour on the way. Two things, both 0 at night and in every
+     other game (and then the numbers above are all there is):
+       cbzCurve  how far the curve's five numbers go over to CURVE_DAY: the same
+                 blacks, a longer way up to white (sand 230, white paint 241, haze 217)
+       cbzVib    colour given back before the curve, most to what is pale,
+                 none to what is already strong (neon, a red sign) or grey.
+                 A person has none of it: CBZ_LOOK has put skin and cloth
+                 right already (world/materials.js). */
+  const CURVE = [0.0245786, 0.000090537, 0.983729, 0.4329510, 0.238081];          // the ACES fit
+  const CURVE_DAY = [0.01241, 0.000034, 1.078564, 0.750735, 0.178201];
   (function installToneMap() {
     if (!CBZ.CONFIG.RENDER_TONEMAP_V1) return;
     if (!THREE.ACESFilmicToneMapping) return;
@@ -122,9 +137,11 @@
     const custom = [
       "uniform float cbzLiftCut;",
       "uniform float cbzRod;",
+      "uniform float cbzCurve;",
+      "uniform float cbzVib;",
       "uniform vec4 cbzGrade;",
       "vec3 CustomToneMapping( vec3 color ) {",
-      // --- ACES, verbatim from three's own implementation (r128) ---
+      // --- ACES, three's own (r128), its fit sliding to CURVE_DAY ---
       "  const mat3 CBZ_ACESIn = mat3(",
       "    0.59719, 0.07600, 0.02840,",
       "    0.35458, 0.90834, 0.13383,",
@@ -134,8 +151,16 @@
       "    -0.53108,  1.10813, -0.07276,",
       "    -0.07367, -0.00605,  1.07602 );",
       "  color *= toneMappingExposure / 0.6;",
+      "  #ifndef CBZ_LOOK",
+      "  if ( cbzVib > 0.0 ) {",
+      "    float cbzMx = max( color.r, max( color.g, color.b ) ), cbzMn = min( color.r, min( color.g, color.b ) );",
+      "    color = max( mix( vec3( dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ) ), color, 1.0 + cbzVib * cbzMn / max( cbzMx, 1e-4 ) ), vec3( 0.0 ) );",
+      "  }",
+      "  #endif",
       "  color = CBZ_ACESIn * color;",
-      "  color = RRTAndODTFit( color );",
+      "  vec3 cbzA = mix( " + glslV(CURVE.slice(0, 3)) + ", " + glslV(CURVE_DAY.slice(0, 3)) + ", cbzCurve );",
+      "  vec2 cbzB = mix( " + glslV(CURVE.slice(3)) + ", " + glslV(CURVE_DAY.slice(3)) + ", cbzCurve );",
+      "  color = ( color * ( color + cbzA.x ) - cbzA.y ) / ( color * ( cbzA.z * color + cbzB.x ) + cbzB.y );",
       "  color = CBZ_ACESOut * color;",
       "  color = saturate( color );",
       // --- the grade ---
@@ -147,9 +172,11 @@
       "  color = color * vec3( " + GAIN.map(function (v) { return glslF(v); }).join(", ") + " )",
       "        + vec3( " + LIFT.map(function (v) { return glslF(v); }).join(", ") + " ) * ( 1.0 - cbzLiftCut );",
       // 1-LSB interleaved gradient noise dithering (eliminates 8-bit sky/fog banding
-      // without lifting pure black on blackout frames)
+      // without lifting pure black on blackout frames). It is added to linear
+      // light and the sRGB encode comes after: one step of the screen is 1/13 of
+      // that at black and 2.3 times it at white, which is what the fraction follows
       "  float cbzIgn = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );",
-      "  color += ( cbzIgn - 0.5 ) * ( 1.0 / 255.0 ) * mix( 0.075, 1.0, saturate( cbzLum * 4.0 ) );",
+      "  color += ( cbzIgn - 0.5 ) * ( 1.0 / 255.0 ) * ( 0.077 + 3.43 * cbzLum / ( cbzLum + 0.56 ) );",
       "  return saturate( color );",
       "}",
     ].join("\n");
@@ -447,7 +474,7 @@
       "#endif\n";
     THREE.ShaderChunk.fog_pars_fragment = parsF +
       "\n#ifdef USE_FOG\n  varying float cbzFogY;\n  varying float cbzFogRaw;\n" +
-       "  varying vec3 cbzFogV;\n  uniform float cbzUwAniso;\n  uniform float cbzUwSil;\n  uniform vec4 cbzUwLit;\n  uniform vec4 cbzFarAir;\n  uniform vec4 cbzFogU;\n  uniform float cbzCityAir;\n#endif\n";
+       "  varying vec3 cbzFogV;\n  uniform float cbzUwAniso;\n  uniform float cbzUwSil;\n  uniform vec4 cbzUwLit;\n  uniform vec4 cbzFarAir;\n  uniform vec4 cbzFogU;\n  uniform vec4 cbzSunAir;\n  uniform vec4 cbzSunDir;\n  uniform float cbzCityAir;\n#endif\n";
 
     const H = Math.max(1, +CBZ.CONFIG.RENDER_FOG_HEIGHT || 110);
     fogHeightH = H;
@@ -734,6 +761,14 @@
       body.push(
         "  #ifdef TONE_MAPPING",
         "    vec3 cbzFogCol = cbzFogU.rgb;",
+        // THE HAZE TOWARD A LOW SUN IS LIT BY IT (CBZ.setDayPrint): cbzSunAir.rgb
+        // is the colour of the air right under the sun, .w how much of it there is.
+        // By the direction alone, and core/sky.js gives the dome's horizon the
+        // very same mix, so the seam between the two stays exact all the way round.
+        "    if ( cbzSunAir.w > 0.0 ) {",
+        "      float cbzMu = max( dot( cbzFogV, mat3( viewMatrix ) * cbzSunDir.xyz ) / max( cbzFogLen, 1e-4 ), 0.0 ); cbzMu *= cbzMu;",
+        "      cbzFogCol = mix( cbzFogCol, cbzSunAir.rgb, cbzMu * cbzMu * cbzSunAir.w );",
+        "    }",
         "  #else",
         "    vec3 cbzFogCol = linearToOutputTexel( vec4( fogColor, 1.0 ) ).rgb;",
         "  #endif"
@@ -924,7 +959,7 @@
   };
   const q = function (v, lo, hi, step) { v = +v; if (!Number.isFinite(v)) v = 0; v = v < lo ? lo : (v > hi ? hi : v); return Math.round(v / step) * step; };
   if (!WEBGL) {
-    CBZ.setFogAniso = CBZ.setWaterLight = CBZ.setFarAir = CBZ.setBlackLevel = CBZ.setWorldLook = CBZ.setGrade = CBZ.setDrain = CBZ.setNightEye = CBZ.setRoomLight = CBZ.setFlameLight = CBZ.setSkyTwice = function () {};
+    CBZ.setFogAniso = CBZ.setWaterLight = CBZ.setFarAir = CBZ.setBlackLevel = CBZ.setWorldLook = CBZ.setGrade = CBZ.setDrain = CBZ.setNightEye = CBZ.setRoomLight = CBZ.setFlameLight = CBZ.setSkyTwice = CBZ.setDayPrint = function () {};
   } else {
     // 0.65 keeps the look-up multiplier at or above 0.35, which is the clamp
     // Kd/c -> 1 needs; 2.5 is a downward range of 1/3.5 of the level one,
@@ -1008,32 +1043,43 @@
     // print itself. A CSS filter on the canvas costs a phone a second full screen a frame.
     CBZ.setDrain = function (k) { drain = q(k, 0, 1, 0.1); print(); };
 
-    // Hoisted frame-constant fog colour + aerial melt uniform (cbzFogU)
-    const fogU = programUniforms({ cbzFogU: 4 });
-    const _fogCamPos = new THREE.Vector3();
-    function rrtOdt(v) { return (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081); }
+    /* CBZ.setDayPrint(curve, vib, low, dir, tint) — the daylight print
+       (installToneMap's cbzCurve and cbzVib, 0..1 each) and the haze toward a
+       low sun: `low` 0..1 how much, `dir` where the sun's disc stands, `tint`
+       its light. core/gfx.js is its one caller, every frame; all zeros outside
+       the city's day. */
+    const day = programUniforms({ cbzCurve: 1, cbzVib: 1 });
+    let curCurve = 0, curVib = 0, sunLow = 0;
+    const sunDir = new THREE.Vector3(), sunTint = new THREE.Color(), curve5 = CURVE.slice();
+    CBZ.setDayPrint = function (curve, vib, low, dir, tint) {
+      curCurve = q(curve, 0, 1, 0.11); curVib = q(vib, 0, 1, 0.14);       // (five steps each, two counts of the screen at most)
+      if (fogGradeActive) for (let i = 0; i < 5; i++) curve5[i] = CURVE[i] + (CURVE_DAY[i] - CURVE[i]) * curCurve;
+      day(curCurve, curVib);
+      sunLow = dir && tint ? q(low, 0, 1, 0.02) : 0;
+      if (sunLow > 0) { sunDir.copy(dir); sunTint.copy(tint); }
+    };
+
+    // Frame-constant fog colour + aerial melt (cbzFogU), and the air under a low
+    // sun (cbzSunAir, cbzSunDir): worked out here once, not in every point
+    const fogU = programUniforms({ cbzFogU: 4, cbzSunAir: 4, cbzSunDir: 4 });
+    const _fogCamPos = new THREE.Vector3(), _fogC = [0, 0, 0], _airC = [0, 0, 0];
     function linToSRGB(c) { return c < 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055; }
     function clamp01(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
     function smooth01(e0, e1, x) { const t = clamp01((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); }
-    function updateFogUniform(scene, camera) {
-      let camY = 0;
-      if (camera) {
-        if (camera.parent) { camera.getWorldPosition(_fogCamPos); camY = _fogCamPos.y; }
-        else if (camera.position) camY = camera.position.y;
-      }
-      const air = q(1 - Math.exp(-Math.max(camY, 0) / (2 * fogHeightH)), 0, 1, 0.002);
-      const f = scene && scene.fog;
-      if (!f || !f.color) { fogU(0, 0, 0, air); return; }
+    function fit(v) { return (v * (v + curve5[0]) - curve5[1]) / (v * (curve5[2] * v + curve5[3]) + curve5[4]); }
+    // what the screen shows of a linear colour: installToneMap's function and the encode, number for number
+    function shown(r, g, b, out) {
       const expScale = (renderer.toneMappingExposure || 1) / 0.6;
-      const lr = f.color.r * expScale, lg = f.color.g * expScale, lb = f.color.b * expScale;
+      r *= expScale; g *= expScale; b *= expScale;
+      if (fogGradeActive && curVib > 0) {
+        const l = r * 0.2126 + g * 0.7152 + b * 0.0722, s = 1 + curVib * Math.min(r, g, b) / Math.max(r, g, b, 1e-4);
+        r = Math.max(0, l + (r - l) * s); g = Math.max(0, l + (g - l) * s); b = Math.max(0, l + (b - l) * s);
+      }
       // ACES input matrix (column-major in GLSL mat3 -> row-dot here)
-      const ir = 0.59719 * lr + 0.35458 * lg + 0.04823 * lb;
-      const ig = 0.07600 * lr + 0.90834 * lg + 0.01566 * lb;
-      const ib = 0.02840 * lr + 0.13383 * lg + 0.83777 * lb;
-      const ar = rrtOdt(ir), ag = rrtOdt(ig), ab = rrtOdt(ib);
-      let r = clamp01(1.60475 * ar - 0.53108 * ag - 0.07367 * ab);
-      let g = clamp01(-0.10208 * ar + 1.10813 * ag - 0.00605 * ab);
-      let b = clamp01(-0.00327 * ar - 0.07276 * ag + 1.07602 * ab);
+      const ar = fit(0.59719 * r + 0.35458 * g + 0.04823 * b), ag = fit(0.07600 * r + 0.90834 * g + 0.01566 * b), ab = fit(0.02840 * r + 0.13383 * g + 0.83777 * b);
+      r = clamp01(1.60475 * ar - 0.53108 * ag - 0.07367 * ab);
+      g = clamp01(-0.10208 * ar + 1.10813 * ag - 0.00605 * ab);
+      b = clamp01(-0.00327 * ar - 0.07276 * ag + 1.07602 * ab);
       if (fogGradeActive) {
         r = Math.pow(Math.max(r / GRADE_PIVOT, 1e-5), GRADE_CONTRAST) * GRADE_PIVOT;
         g = Math.pow(Math.max(g / GRADE_PIVOT, 1e-5), GRADE_CONTRAST) * GRADE_PIVOT;
@@ -1055,7 +1101,24 @@
         g = clamp01(g * GRADE_GAIN[1] + GRADE_LIFT[1] * liftK);
         b = clamp01(b * GRADE_GAIN[2] + GRADE_LIFT[2] * liftK);
       }
-      fogU(q(linToSRGB(r), 0, 1, 0.001), q(linToSRGB(g), 0, 1, 0.001), q(linToSRGB(b), 0, 1, 0.001), air);
+      out[0] = q(linToSRGB(r), 0, 1, 0.001); out[1] = q(linToSRGB(g), 0, 1, 0.001); out[2] = q(linToSRGB(b), 0, 1, 0.001);
+      return out;
+    }
+    function updateFogUniform(scene, camera) {
+      let camY = 0;
+      if (camera) {
+        if (camera.parent) { camera.getWorldPosition(_fogCamPos); camY = _fogCamPos.y; }
+        else if (camera.position) camY = camera.position.y;
+      }
+      const air = q(1 - Math.exp(-Math.max(camY, 0) / (2 * fogHeightH)), 0, 1, 0.002);
+      const f = scene && scene.fog;
+      if (!f || !f.color) { fogU(0, 0, 0, air, 0, 0, 0, 0, 0, 0, 0, 0); return; }
+      const F = shown(f.color.r, f.color.g, f.color.b, _fogC);
+      if (sunLow > 0 && scene === CBZ.scene) {
+        const A = shown(0.30 * f.color.r + 0.60 * sunTint.r, 0.30 * f.color.g + 0.60 * sunTint.g, 0.30 * f.color.b + 0.60 * sunTint.b, _airC);
+        // (steps of 0.02: a new number is written into every program, and the sun takes ten seconds to go that far)
+        fogU(F[0], F[1], F[2], air, q(A[0], 0, 1, 0.004), q(A[1], 0, 1, 0.004), q(A[2], 0, 1, 0.004), sunLow, q(sunDir.x, -1, 1, 0.02), q(sunDir.y, -1, 1, 0.02), q(sunDir.z, -1, 1, 0.02), 0);
+      } else fogU(F[0], F[1], F[2], air, 0, 0, 0, 0, 0, 0, 0, 0);
     }
     const _origRenderFog = renderer.render.bind(renderer);
     renderer.render = function (scene, camera) {

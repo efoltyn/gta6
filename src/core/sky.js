@@ -402,6 +402,20 @@
         diffuseColor.rgb = mix( diffuseColor.rgb, dkFog, dkUp <= 0.0 ? dkOn : bd * bd * dkOn );
       }
     }`;
+  /* THE HORIZON UNDER A LOW SUN. The fog band below covers the burn with one and
+     the same haze all the way round, sun or no sun. So the haze itself is lit
+     toward the sun, in the land's fog (core/renderer.js installFog, where the
+     same lines stand) and here, as far up as the band goes: at the horizon and
+     under it both are the same colour for the same direction. */
+  const SUN_AIR = `
+    #ifdef TONE_MAPPING
+    if ( cbzSunAir.w > 0.0 ) {
+      vec3 dkW = normalize( dkDir );
+      float cbzMu = max( dot( dkW, cbzSunDir.xyz ), 0.0 ); cbzMu *= cbzMu;
+      float dkLowK = 1.0 - smoothstep( 0.0, dkBand, dkW.y );
+      gl_FragColor.rgb = mix( gl_FragColor.rgb, cbzSunAir.rgb, cbzMu * cbzMu * cbzSunAir.w * dkLowK * dkLowK );
+    }
+    #endif`;
   const deckGpu = !!(CBZ.renderer && CBZ.renderer.isWebGLRenderer);
   if (deckGpu) {
     dome.material.onBeforeCompile = function (sh) {
@@ -409,11 +423,13 @@
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 dkDir;")
         .replace("#include <begin_vertex>", "#include <begin_vertex>\n\tdkDir = position;");
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 dkDir;\n" +
+        "uniform vec4 cbzSunAir;\nuniform vec4 cbzSunDir;\n" +      // (core/renderer.js setDayPrint fills them in)
         "uniform sampler2D dkTex;\nuniform vec4 dkA, dkB, dkC;\nuniform vec3 dkTop, dkLow, dkFog;\nuniform float dkBand;\n" +
         "vec3 cbzLookSky( vec3 c ) { c = clamp( c, 0.0, 1.0 ); return c * ( 0.1091 + c * ( 2.0307 + c * ( -6.4759 + c * ( 9.4101 - 4.0739 * c ) ) ) ); }")
-        .replace("#include <color_fragment>", "#include <color_fragment>\n" + DECK_FRAG);
+        .replace("#include <color_fragment>", "#include <color_fragment>\n" + DECK_FRAG)
+        .replace("#include <fog_fragment>", "#include <fog_fragment>\n" + SUN_AIR);
     };
-    dome.material.customProgramCacheKey = function () { return "cbz-sky-deck-3"; };
+    dome.material.customProgramCacheKey = function () { return "cbz-sky-deck-4"; };
     dome.material.needsUpdate = true;
   }
 

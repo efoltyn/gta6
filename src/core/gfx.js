@@ -598,6 +598,27 @@
     EYE.rough = 0.72 * N; EYE.back = pl.roof ? 0 : 3 * N;          // a lamp on a road, on paint, on a sign (core/renderer.js cbzLampOn); under a roof a white door is only paint
   }
 
+  /* THE DAYLIGHT PRINT (core/renderer.js CBZ.setDayPrint), the city's days only.
+       curve  the longer way up to white, by the open day's own share
+              (core/lights.js cityDay): none in the twilight, little under cloud
+       vib    colour given back to what is pale, while the sun is up
+       low    the haze lit by a low sun: from sunset to some 25 degrees, and
+              gone before the moon takes the key (its tint is then the moon's)
+     Under a roof the first two go: a room's light is a third of the street's,
+     nothing in it is bleached, and a cream wall turned olive. Night has none
+     of the three. */
+  const PRINT = { curve: 0.55, vib: 0.70, low: 0.85 };
+  const _disc = new THREE.Vector3();
+  function ramp(a, b, x) { const k = clamp01((x - a) / (b - a)); return k * k * (3 - 2 * k); }
+  function dayPrint(pl) {
+    const up = Number.isFinite(CBZ.sunHeight) ? CBZ.sunHeight : 1, open = 1 - pl.cloud;
+    const wet = !!(CBZ.cityCameraSubmerged && CBZ.cityCameraSubmerged());
+    const low = wet ? 0 : ramp(-0.034, 0.03, up) * (1 - ramp(0.18, 0.42, up)) * open * open;
+    const a = Number.isFinite(CBZ.sunAngle) ? CBZ.sunAngle : 1.1;
+    _disc.set(Math.cos(a) * 80, Math.sin(a) * 95, -10).normalize();      // (where core/sky.js draws the sun)
+    CBZ.setDayPrint(PRINT.curve * pl.day * (1 - 0.7 * pl.cloud), PRINT.vib * ramp(-0.02, 0.25, up) * (1 - pl.inside) * (1 - 0.3 * pl.cloud), PRINT.low * low, _disc, CBZ.sunTint);
+  }
+
   CBZ.onAlways(94.5, function (dt) {
     const rig = CBZ.lightRig;
     const g = CBZ.game;
@@ -645,6 +666,7 @@
     if (cityOn) cityEye(dt, rig.place);
     else { EYE.box = null; EYE.lamps = 0; EYE.dark = 0; EYE.r = EYE.g = EYE.b = EYE.r0 = EYE.r1 = EYE.cut = EYE.rod = EYE.black = EYE.rough = EYE.back = 0; }
     if (CBZ.setNightEye) CBZ.setNightEye(EYE.r, EYE.g, EYE.b, EYE.r0, EYE.r1, EYE.cut, EYE.rod, EYE.rough, EYE.back);
+    if (CBZ.setDayPrint) { if (cityOn) dayPrint(rig.place); else CBZ.setDayPrint(0, 0, 0); }
     if (CBZ.setRoomLight) CBZ.setRoomLight(EYE.box, ROOM_LIT[0] * EYE.lamps, ROOM_LIT[1] * EYE.lamps, ROOM_LIT[2] * EYE.lamps, EYE.box && EYE.box === EYE.peeked ? EYE.also : null);
     if (CBZ.setBlackLevel) CBZ.setBlackLevel(Math.max(+CBZ.skyCut || 0, EYE.black));
 
