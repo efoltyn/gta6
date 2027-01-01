@@ -1423,13 +1423,13 @@
       us.sort(function (a, b2) { return a - b2; });
       const lay = function (a, c, ya, yb, mat, tint, uv) {
         if (c - a < 0.012 || yb - ya < 0.012) return;
-        const oo = { mat: mat === "flat" ? null : mat || "plaster", faces: face, uv: uv };
+        const oo = { mat: mat === "flat" ? null : mat || "plaster", faces: face, uv: uv, free: o.free };
         if (X) box((a + c) / 2, (ya + yb) / 2, off, c - a, yb - ya, 0.01, tint, oo); else box(off, (ya + yb) / 2, (a + c) / 2, 0.01, yb - ya, c - a, tint, oo);
       };
       const bar = function (a, c, ya, yb, out, tint) {                       // a moulding: proud of the wall by `out`
         if (c - a < 0.02) return;
         const m = at + side * out / 2;
-        if (X) box((a + c) / 2, (ya + yb) / 2, m, c - a, yb - ya, out, tint); else box(m, (ya + yb) / 2, (a + c) / 2, out, yb - ya, c - a, tint);
+        if (X) box((a + c) / 2, (ya + yb) / 2, m, c - a, yb - ya, out, tint, { free: o.free }); else box(m, (ya + yb) / 2, (a + c) / 2, out, yb - ya, c - a, tint, { free: o.free });
       };
       let sk = null, rl = null;                                              // running skirting / rail, broken at the doors and windows
       const flush = function (r, fn) { if (r) fn(r[0], r[1]); return null; };
@@ -1459,7 +1459,7 @@
         const a = Math.max(lo, h[0]), c = Math.min(hi, h[1]), y1 = Math.min(h[3], top - 0.02), low = h[2] < fy + 0.12, ya = low ? fy : h[2], w2 = 0.07;
         if (c - a < 0.3 || y1 - ya < 0.3 || h.bare) continue;
         const flat = function (u0, u1, v0, v1, z0, z1) {                     // z0..z1 off the wall face into the room (negative: into the reveal)
-          const mz = at + side * (z0 + z1) / 2, dz = Math.abs(z1 - z0), sees = { faces: 63 - (X ? (side > 0 ? 32 : 16) : (side > 0 ? 2 : 1)) };      // (never its back: in a window that lies a hair behind the pane, and drew a line down it from the street)
+          const mz = at + side * (z0 + z1) / 2, dz = Math.abs(z1 - z0), sees = { free: o.free, faces: 63 - (X ? (side > 0 ? 32 : 16) : (side > 0 ? 2 : 1)) };      // (never its back: in a window that lies a hair behind the pane, and drew a line down it from the street)
           if (X) box((u0 + u1) / 2, (v0 + v1) / 2, mz, u1 - u0, v1 - v0, dz, o.casing, sees); else box(mz, (v0 + v1) / 2, (u0 + u1) / 2, dz, v1 - v0, u1 - u0, o.casing, sees);
         };
         if (h[0] > lo - 0.01) { flat(a - w2, a, ya, y1 + w2, 0, 0.03); flat(a, a + 0.012, ya, y1, -0.09, 0.02); }
@@ -1475,23 +1475,47 @@
       o = o || {};
       const wt = b.wt != null ? b.wt : 0.4, hx = b.w / 2 - wt, hz = b.d / 2 - wt, HO = b.holes;
       if (!HO) return false;
-      const ya = y0 - 0.5, yb = ceil + 0.4;
+      const ya = y0 - 0.5, yb = ceil + 0.4, core = coreFaces(), W = Object.assign({}, o, { free: true });      // (every run below is cut clear of the shafts)
       for (let f = 0; f < 4; f++) {
         if (o.sides && o.sides.indexOf(String(f)) < 0) continue;
         const X = f < 2, at = f === 0 ? -hz : f === 1 ? hz : f === 2 ? -hx : hx, side = f === 0 || f === 2 ? 1 : -1, L = X ? hx : hz;
         const holes = [];
         for (const h of HO) if (h.s === f && h.y1 > fy + 0.05 && h.y0 < ceil - 0.05 && h.y1 > ya && h.y0 < yb) { const q = [h.a0, h.a1, h.y0, h.y1]; q.bare = !!h.bare; holes.push(q); }
-        // cut at the core: its own wall closes the gap
+        // cut at the cores; at the stair's, where its wall stands
         let segs = [[-L, L]];
-        for (const R of SHAFTS.concat(MOUTHS, o.skip || [])) {
+        for (const R of (core ? SHAFTS.filter(function (q) { return q !== core.shaft; }).concat(core.rect) : SHAFTS).concat(o.skip || [])) {
           const c0 = X ? R.z0 : R.x0, c1 = X ? R.z1 : R.x1, r0 = X ? R.x0 : R.z0, r1 = X ? R.x1 : R.z1;
           if (at < c0 - 0.03 || at > c1 + 0.03) continue;
           const nx = []; for (const g of segs) { if (g[1] <= r0 || g[0] >= r1) nx.push(g); else { if (r0 - g[0] > 0.05) nx.push([g[0], r0]); if (g[1] - r1 > 0.05) nx.push([r1, g[1]]); } } segs = nx;
         }
-        for (const g of segs) finishFace(X ? "x" : "z", at, g[0], g[1], side, holes, o);
+        for (const g of segs) finishFace(X ? "x" : "z", at, g[0], g[1], side, holes, W);
       }
+      if (!o.sides) lining.core(o);
       return true;
     }
+    /* THE STAIR CORE IN THE ROOM: city/elevators.js stands two walls of it there, the long one and the one with the doorway. They
+       take the room's finish like any other wall of it. (They were one flat dark steel in every shop with a floor over it: a
+       cut-out with a door in it.) { rect: where its walls end, shaft: its entry in SHAFTS, faces: [axis, at, from, to, side, hole] } */
+    function coreFaces() {
+      const P = b.stairPlan, S = CBZ.STAIR_CORE, n = Array.isArray(b.floorTops) ? b.floorTops.length - 1 : b.storeys | 0;
+      if (!P || !P.pt || !S || n < 2 || b._stairCoreFailed || floor.k >= n) return null;
+      const i = (b.shaftRects || []).indexOf(P.rect); if (i < 0) return null;
+      const s = P.side, e = S.t + 0.017, p = P.pt(P.D0 - S.t, P.L0 - s * e), q = P.pt(P.D0 - S.t, P.L1), u = P.pt(P.D0 - e, P.L0 - s * S.t), v = P.pt(P.D1, P.L0 - s * S.t), h = P.pt(P.D0, P.latMid), A = P.along, c = A ? h.z : h.x;
+      return { rect: P.rect2(P.D0 - S.t, P.D1, P.L0 - s * S.t, P.L1), shaft: SHAFTS.find(function (R) { return Math.abs(R.x0 + 0.1 - P.rect.x0) < 1e-6 && Math.abs(R.x1 - 0.1 - P.rect.x1) < 1e-6 && Math.abs(R.z0 + 0.1 - P.rect.z0) < 1e-6 && Math.abs(R.z1 - 0.1 - P.rect.z1) < 1e-6; }),
+        faces: [[A ? "z" : "x", A ? p.x : p.z, A ? p.z : p.x, A ? q.z : q.x, (A ? P.nx : P.nz) > 0 ? -1 : 1, [[c - S.doorHalf, c + S.doorHalf, y0 - 1, y0 + S.doorH]]], [A ? "x" : "z", A ? u.z : u.x, A ? u.x : u.z, A ? v.x : v.z, s * (A ? P.tz : P.tx) > 0 ? -1 : 1, []]] };
+    }
+    // o.only: no more of them than faces that room;  o.skip: nothing that faces those
+    lining.core = function (o) {
+      const C = coreFaces(); if (!C) return;
+      const W = Object.assign({}, o, { free: true, casing: o.casing != null ? o.casing : o.skirt != null ? o.skirt : 0xe9e5dc });
+      for (const f of C.faces) {
+        const X = f[0] === "x", c = f[1] + f[4] * 0.2, on = function (R) { return X ? c > R.z0 && c < R.z1 : c > R.x0 && c < R.x1; }, a = function (R) { return X ? R.x0 : R.z0; }, d = function (R) { return X ? R.x1 : R.z1; };
+        let segs = [[Math.min(f[2], f[3]), Math.max(f[2], f[3])]];
+        if (o.only) { if (!on(o.only)) continue; segs = [[Math.max(segs[0][0], a(o.only) - 0.12), Math.min(segs[0][1], d(o.only) + 0.12)]]; }
+        for (const R of o.skip || []) { if (!on(R)) continue; const nx = []; for (const g of segs) { if (g[1] <= a(R) || g[0] >= d(R)) nx.push(g); else { if (a(R) - g[0] > 0.05) nx.push([g[0], a(R)]); if (g[1] - d(R) > 0.05) nx.push([d(R), g[1]]); } } segs = nx; }
+        for (const g of segs) if (g[1] - g[0] > 0.05) finishFace(f[0], f[1], g[0], g[1], f[4], f[5], W);
+      }
+    };
     // the same finish on a partition's face: r = one of B.runs, side +1/-1 (a skin's thickness past an end where the partition ends: round a corner it meets the other face's. Where another goes on in its line, or it takes another finish, edge to edge)
     lining.run = function (r, side, from, to, o) {
       const X = r.axis === "x", past = function (v, s) { return Math.abs(v - (s < 0 ? r.lo : r.hi)) < 0.002 && !runs.some(function (q) { return q !== r && q.axis === r.axis && Math.abs(q.at - r.at) < 0.002 && Math.abs(q.t - r.t) < 0.002 && Math.abs((s < 0 ? q.hi : q.lo) - v) < 0.002; }) ? v + s * 0.017 : v; };
