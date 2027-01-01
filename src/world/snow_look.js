@@ -19,6 +19,14 @@ vec3 cbzSnN( vec2 q ) {
   float a = cbzSnH( k ), b = cbzSnH( k + ivec2( 1, 0 ) ), c = cbzSnH( k + ivec2( 0, 1 ) ), e = cbzSnH( k + ivec2( 1, 1 ) ), m = a - b - c + e;
   return vec3( a + ( b - a ) * u.x + ( c - a ) * u.y + m * u.x * u.y, d.x * ( b - a + m * u.y ), d.y * ( c - a + m * u.x ) );
 }
+#ifdef CBZ_GR
+// how high the snow stands at w, in metres, of the forms a metre across: the hollows and the tongues of the crust (cbzSnow draws their light)
+float cbzSnUp( vec2 w, float drift, float pack ) {
+  vec3 n = cbzSnN( w / vec2( 1.55, 0.95 ) + vec2( 21.7, 4.1 ) + 0.55 * drift ); float h = ( 0.030 + 0.0225 * n.x ) * n.x;
+  if ( pack > 0.02 ) { float t = clamp( ( cbzSnN( vec2( w.x / 2.6 + 0.8 * n.x, w.y / 0.62 ) + vec2( 11.3, 0.3 ) ).x - 0.40 ) / 0.26, 0.0, 1.0 ); h += 0.052 * pack * t * t * ( 3.0 - 2.0 * t ); }
+  return h;
+}
+#endif
 /* alb: linear. dN: added to the world normal. groom: 1 on a groomed run. */
 void cbzSnow( inout vec3 alb, inout vec3 dN, vec3 wp, vec3 wn, float eye, float amount, float groom ) {
   vec2 p = wp.xz, w = vec2( ${WX.toFixed(3)} * p.x + ${WZ.toFixed(3)} * p.y, ${WX.toFixed(3)} * p.y - ${WZ.toFixed(3)} * p.x );      // along the wind, across it
@@ -49,6 +57,15 @@ void cbzSnow( inout vec3 alb, inout vec3 dN, vec3 wp, vec3 wn, float eye, float 
       // the hand's breadth between: hollows and lips a metre apart
       float q = 1.0 - smoothstep( 0.07, 0.30, px );
       if ( q > 0.01 ) {
+#ifdef CBZ_GR
+        // near by a lip stands before the hollow behind it (world/ground_relief.js; the caller has said GR_BEGIN)
+        if ( grNear > 0.003 ) {
+          float top = 0.040 + 0.040 * pack, z = 0.0, pz = 0.0, dz = top - cbzSnUp( w, d.x, pack ), pd = dz;
+          vec2 ry = vec2( ${WX.toFixed(3)} * grRay.x + ${WZ.toFixed(3)} * grRay.y, ${WX.toFixed(3)} * grRay.y - ${WZ.toFixed(3)} * grRay.x ) * grNear;
+          for ( int i = 0; i < 4; i++ ) { if ( z >= dz ) break; pz = z; pd = dz; z += 0.25 * top; dz = top - cbzSnUp( w + ry * z, d.x, pack ); }
+          float up = pd - pz, un = z - dz; w += ry * mix( pz, z, clamp( up / max( up + un, 1e-5 ), 0.0, 1.0 ) );
+        }
+#endif
         vec3 n = cbzSnN( w / vec2( 1.55, 0.95 ) + vec2( 21.7, 4.1 ) + 0.55 * d.x );
         vec2 ng = n.yz * vec2( 1.0 / 1.55, 1.0 / 0.95 ) * ( 0.030 + 0.045 * n.x );
         ng.x *= ng.x < 0.0 ? 1.8 : 0.8;
@@ -68,8 +85,19 @@ void cbzSnow( inout vec3 alb, inout vec3 dN, vec3 wp, vec3 wn, float eye, float 
           g += vec2( cos( ph ) + 0.35 * cos( 2.0 * ph + 0.9 ), 0.5 * cos( ph ) * n.z ) * 0.070 * m;
         }
       }
-${PHONE?"":`      float cr = 1.0 - smoothstep( 0.006, 0.022, px );
-      if ( cr > 0.01 ) g += cbzSnN( p / 0.045 + 7.0 * d.x ).yz * 0.050 * cr * ( 1.0 - 0.5 * pack );        // the crumb of it`}
+#ifdef CBZ_GR
+      // the crumb of it: lumps of two inches, and the grains they are frozen of
+      if ( grNear > 0.003 ) {
+        vec3 a1 = grN3( vec2( 4.0 * grP.x - 3.0 * grP.y, 3.0 * grP.x + 4.0 * grP.y ) * 4.0, 256.0 ), a2 = grN3( grP * 64.0 + 5.0, 4096.0 ); float s1 = grNear * grSee( 0.05 ) * ( 1.0 - 0.55 * pack ) * ( 0.25 + 1.1 * d.x ), s2 = grNear * grSee( 0.015625 );
+        vec2 cg = vec2( 0.8 * a1.y + 0.6 * a1.z, 0.8 * a1.z - 0.6 * a1.y ) * ( 0.11 * s1 ) + a2.yz * ( 0.11 * s2 );
+        g += vec2( ${WX.toFixed(3)} * cg.x + ${WZ.toFixed(3)} * cg.y, ${WX.toFixed(3)} * cg.y - ${WZ.toFixed(3)} * cg.x ); ao -= 0.20 * ( 0.5 - a1.x ) * s1 + 0.16 * ( 0.5 - a2.x ) * s2;
+      }
+${PHONE?`#endif
+`:`#else
+      float cr = 1.0 - smoothstep( 0.006, 0.022, px );
+      if ( cr > 0.01 ) g += cbzSnN( p / 0.045 + 7.0 * d.x ).yz * 0.050 * cr * ( 1.0 - 0.5 * pack );        // the crumb of it
+#endif
+`}
     }
     // (light goes from grain to grain in it and comes out less from a hollow: with no sun on it that is all there is to see it by)
     white *= mix( vec3( 1.0 ), vec3( 0.955, 0.965, 0.975 ), pack ) * mix( vec3( 1.0 ), vec3( 0.90, 0.945, 1.0 ), clamp( ( 1.0 - ao ) * 1.5, 0.0, 1.0 ) );
@@ -129,4 +157,4 @@ void cbzSnowLight( inout vec3 direct, inout vec3 indirect, inout vec3 spec, vec3
   }
 }
 #endif
-`};function soft(c,x,y,z,nx,ny,nz,dist,amount,groom2){const a=amount??1,slope=Math.acos(Math.max(0,Math.min(1,ny))),f=firmAt(x,z,y,slope,groom2>.5),ice=sm(.9,.995,f),k=groom2>.5?0:sm(.35,.7,f),W=[.43,.455,.485],P=[.955,.965,.975],I=[.29,.36,.42];for(let i=0;i<3;i++){const w=W[i]*(1+(P[i]-1)*k);c[i]+=(w+(I[i]-w)*ice-c[i])*a}}const runs={};function groom(name,R){const P=R.pts,h=R.half,X=P.map(p=>p[0]),Z=P.map(p=>p[1]);runs[name]={P,h,minX:Math.min(...X)-h,maxX:Math.max(...X)+h,minZ:Math.min(...Z)-h,maxZ:Math.max(...Z)+h}}function onRun(x,z){for(const k in runs){const r=runs[k],P=r.P;if(!(x<r.minX||x>r.maxX||z<r.minZ||z>r.maxZ))for(let i=0;i+1<P.length;i++){const a=P[i],b=P[i+1],u=b[0]-a[0],v=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*u+(z-a[1])*v)/(u*u+v*v||1)));if(Math.hypot(x-a[0]-u*t,z-a[1]-v*t)<r.h)return!0}}return!1}CBZ.snowLook={key:"snow3",get decl(){return decl()},get uniforms(){return hook(),CBZ.worldShift&&(U.uSnShift=CBZ.worldShift),U},soft,wind,firmAt,noise:N,groom,onRun}})();
+`};function soft(c,x,y,z,nx,ny,nz,dist,amount,groom2){const a=amount??1,slope=Math.acos(Math.max(0,Math.min(1,ny))),f=firmAt(x,z,y,slope,groom2>.5),ice=sm(.9,.995,f),k=groom2>.5?0:sm(.35,.7,f),W=[.43,.455,.485],P=[.955,.965,.975],I=[.29,.36,.42];for(let i=0;i<3;i++){const w=W[i]*(1+(P[i]-1)*k);c[i]+=(w+(I[i]-w)*ice-c[i])*a}}const runs={};function groom(name,R){const P=R.pts,h=R.half,X=P.map(p=>p[0]),Z=P.map(p=>p[1]);runs[name]={P,h,minX:Math.min(...X)-h,maxX:Math.max(...X)+h,minZ:Math.min(...Z)-h,maxZ:Math.max(...Z)+h}}function onRun(x,z){for(const k in runs){const r=runs[k],P=r.P;if(!(x<r.minX||x>r.maxX||z<r.minZ||z>r.maxZ))for(let i=0;i+1<P.length;i++){const a=P[i],b=P[i+1],u=b[0]-a[0],v=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*u+(z-a[1])*v)/(u*u+v*v||1)));if(Math.hypot(x-a[0]-u*t,z-a[1]-v*t)<r.h)return!0}}return!1}CBZ.snowLook={key:"snow4",get decl(){return decl()},get uniforms(){return hook(),CBZ.worldShift&&(U.uSnShift=CBZ.worldShift),U},soft,wind,firmAt,noise:N,groom,onRun}})();

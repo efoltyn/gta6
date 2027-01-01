@@ -5,6 +5,11 @@ uniform sampler2D uSandT;
 uniform vec2 uSandAir;
 float cbzSdH( vec2 p ) { p = mod( p, 289.0 ); vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
 float cbzSdN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( cbzSdH( i ), cbzSdH( i + vec2( 1.0, 0.0 ) ), f.x ), mix( cbzSdH( i + vec2( 0.0, 1.0 ) ), cbzSdH( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }
+#ifdef CBZ_GR
+float cbzSdAO = 1.0, cbzSdLow = 0.5; vec2 cbzSdRun = vec2( 0.0 );
+// how high a ripple stands at q, 0..1: its slope a quarter of a wave up the wind (a wave's slope runs a quarter ahead of it, and only the slope is kept)
+float cbzSdUp( vec2 q, vec2 dx, vec2 dy ) { return clamp( 0.5 + 1.3 * ( textureGrad( uSandT, ( q - vec2( 0.030, 0.0 ) ) / ${4.8.toFixed(1)}, dx, dy ).r - 0.5 ), 0.0, 1.0 ); }
+#endif
 // the ragged line where it ends, against grass or stone: 0..1
 float cbzFray( vec2 p ) { return cbzSdN( p * 0.45 ) * 0.45 + cbzSdN( p * 2.1 ) * 0.35 + cbzSdN( p * 9.0 ) * 0.20; }
 /* how it lies. c: its colour, shaded by grain and ripple; given back: the slope they add to the ground, east and south
@@ -21,11 +26,32 @@ vec2 cbzSandLie( inout vec3 c, vec3 wp, vec3 n, float eye, float broad, float sl
   float k = ( 1.0 - 2.0 * slip ) * ( 1.0 - 0.9 * stony ) * rip; vec2 q = vec2( dot( wp.xz, ${W2} ) + broad * 26.0, dot( wp.xz, ${X2} ) );
   vec4 a = texture2D( uSandT, vec2( q.x + q.y * 0.07, q.y ) / 15.7 + 0.37 ); c *= 1.0 + ( a.b - 0.5 ) * 0.30 * stony * ( 1.0 - smoothstep( 45.0, 95.0, eye ) ); vec2 r = ( a.rg - 0.5 ) * 0.20 * ( 1.0 - smoothstep( 45.0, 95.0, eye ) );
   if ( eye < 40.0 ) {
-    vec4 b = texture2D( uSandT, q / ${4.8.toFixed(1)} ); float rk = ( 0.55 + 0.45 * a.b ) * ( 1.0 - smoothstep( 14.0, 40.0, eye ) ); r += ( b.rg - 0.5 ) * 0.38 * rk;
+#ifdef CBZ_GR
+    // (its caller has said GR_BEGIN; who has not gets no relief)
+    vec2 gx = vec2( dot( grAx, ${W2} ), dot( grAx, ${X2} ) ), gy = vec2( dot( grAy, ${W2} ), dot( grAy, ${X2} ) ); if ( grDist <= 0.0 ) { gx = dFdx( q ); gy = dFdy( q ); }
+    float gs = grNear * k * grSee( 0.06 ); cbzSdAO = 1.0; cbzSdLow = 0.5;
+    if ( gs > 0.003 ) {
+      // a crest hides the lee behind it: down the sight in four steps, and the crossing between the last two
+      vec2 ry = vec2( dot( grRay, ${W2} ), dot( grRay, ${X2} ) ) * ( 0.010 * gs ), tx = gx / ${4.8.toFixed(1)}, ty = gy / ${4.8.toFixed(1)}; float z = 0.0, pz = 0.0, d = 1.0 - cbzSdUp( q, tx, ty ), pd = d;
+      for ( int i = 0; i < 4; i++ ) { if ( z >= d ) break; pz = z; pd = d; z += 0.25; d = 1.0 - cbzSdUp( q + ry * z, tx, ty ); }
+      float up = pd - pz, un = z - d; z = mix( pz, z, clamp( up / max( up + un, 1e-4 ), 0.0, 1.0 ) ); q += ry * z;
+      cbzSdLow = mix( 0.5, z, gs ); cbzSdAO = 1.0 - 0.11 * z * gs; c *= 1.0 + ( 0.13 - 0.16 * z ) * gs;
+    }
+    vec4 b = textureGrad( uSandT, q / ${4.8.toFixed(1)}, gx / ${4.8.toFixed(1)}, gy / ${4.8.toFixed(1)} );
+#else
+    vec4 b = texture2D( uSandT, q / ${4.8.toFixed(1)} );
+#endif
+    float rk = ( 0.55 + 0.45 * a.b ) * ( 1.0 - smoothstep( 14.0, 40.0, eye ) ); r += ( b.rg - 0.5 ) * 0.38 * rk;
     c *= 1.0 + ( b.r - 0.5 ) * 0.17 * rk * k;      // (coarse pale grain on the ripple's back, fine dark dust in its lee: seen without a sun too)
     c *= 1.0 + ( b.a - 0.5 ) * mix( 0.16, 0.7, stony ) * ( 1.0 - smoothstep( 3.0, 12.0, eye ) );
     // the grains themselves
-    if ( eye < 9.0 ) { float gk = 1.0 - smoothstep( 1.5, 9.0, eye ); vec4 d = texture2D( uSandT, q / ${.83.toFixed(2)} + 0.4 ); c *= 1.0 + ( d.a - 0.5 ) * 0.44 * gk; c *= 1.0 - 0.45 * smoothstep( 0.93, 0.98, d.a ) * gk; }
+    if ( eye < 9.0 ) { float gk = 1.0 - smoothstep( 1.5, 9.0, eye ); 
+#ifdef CBZ_GR
+      vec4 d = textureGrad( uSandT, q / ${.83.toFixed(2)} + 0.4, gx / ${.83.toFixed(2)}, gy / ${.83.toFixed(2)} );
+#else
+      vec4 d = texture2D( uSandT, q / ${.83.toFixed(2)} + 0.4 );
+#endif
+      c *= 1.0 + ( d.a - 0.5 ) * 0.44 * gk; c *= 1.0 - 0.45 * smoothstep( 0.93, 0.98, d.a ) * gk; }
   }
   return ( ${W2} * r.x + ${X2} * r.y ) * k;
 }
@@ -38,6 +64,9 @@ void cbzSand( inout vec3 alb, inout vec3 dN, vec3 wp, vec3 wn, float eye, float 
   vec3 c = mix( mix( ${v3(RED)}, ${v3(PALE)}, pale ), ${v3(GRAVEL)}, stony * 0.85 ) * ( 1.0 + mid * mix( 0.07, 0.22, stony ) );
   vec2 g = cbzSandLie( c, wp, wn, eye, broad, slip, stony, 1.0 );
   alb = mix( alb, c, amount ); dN -= vec3( g.x, 0.0, g.y ) * amount;
+#ifdef CBZ_GR
+  if ( eye < 40.0 && slip <= 0.5 ) { grAO = mix( grAO, cbzSdAO, amount ); grLow = mix( grLow, cbzSdLow, amount ); grLean *= 1.0 - amount; grRg = mix( grRg, 0.88, amount ); grShine = mix( grShine, 0.30 * grNear, amount ); }
+#endif
 }
 // a grain's own face that throws the sun back, one in a hundred. fp: metres a pixel covers; H: halfway between the eye and the sun
 float cbzSandGlint( vec2 p, float fp, vec3 H ) {
@@ -63,15 +92,27 @@ varying float vSandD;
 `:""),at=own?"#include <alphamap_fragment>":"#include <color_fragment>";sh.vertexShader=vary+(o.hor?`attribute vec4 aHor;
 `:"")+(o.weight&&!own?`attribute vec4 aSand;
 `:"")+sh.vertexShader.replace("#include <project_vertex>",`#include <project_vertex>
-vSandP = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vSandN = mat3( modelMatrix ) * objectNormal; vSandD = length( mvPosition.xyz );`+(o.hor?" vHor = aHor.xy;":"")+(o.weight&&!own?" vSandW = aSand.x;":""));const lay="cbzSandK = "+(own?"clamp( "+o.weight+", 0.0, 1.0 )":o.weight?"vSandW":"1.0")+`;
-{ vec3 sn = normalize( vSandN ), sc = diffuseColor.rgb; if ( cbzSandK > 0.002 ) { cbzSand( sc, cbzDN, vSandP, sn, vSandD, 1.0, ( 1.0 - smoothstep( 0.03, 0.13, length( sn.xz ) / max( sn.y, 0.2 ) ) ) * ( 1.0 - smoothstep( `+low[0].toFixed(1)+", "+low[1].toFixed(1)+", vSandP.y ) ) ); diffuseColor.rgb = mix( diffuseColor.rgb, sc"+(o.tone?" * ( "+o.tone+" )":"")+", cbzSandK ); cbzDN *= cbzSandK; } }";sh.fragmentShader=sh.fragmentShader.replace("#include <common>",`#include <common>
+vSandP = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vSandN = mat3( modelMatrix ) * objectNormal; vSandD = length( mvPosition.xyz );`+(o.hor?" vHor = aHor.xy;":"")+(o.weight&&!own?" vSandW = aSand.x;":""));const lay=`
+#ifdef CBZ_GR
+GR_BEGIN
+#endif
+cbzSandK = `+(own?"clamp( "+o.weight+", 0.0, 1.0 )":o.weight?"vSandW":"1.0")+`;
+{ vec3 sn = normalize( vSandN ), sc = diffuseColor.rgb; if ( cbzSandK > 0.002 ) { cbzSand( sc, cbzDN, vSandP, sn, vSandD, 1.0, ( 1.0 - smoothstep( 0.03, 0.13, length( sn.xz ) / max( sn.y, 0.2 ) ) ) * ( 1.0 - smoothstep( `+low[0].toFixed(1)+", "+low[1].toFixed(1)+", vSandP.y ) ) ); diffuseColor.rgb = mix( diffuseColor.rgb, sc"+(o.tone?" * ( "+o.tone+" )":"")+`, cbzSandK ); cbzDN *= cbzSandK;
+#ifdef CBZ_GR
+grAO = mix( 1.0, grAO, cbzSandK ); grShine *= cbzSandK;
+#endif
+}
+#ifdef CBZ_GR
+if ( uGrWet > 0.002 ) diffuseColor.rgb *= grRain( grLow, grNear * cbzSandK, 0.0, 0.25, grSoak( diffuseColor.rgb ) );
+#endif
+}`;sh.fragmentShader=sh.fragmentShader.replace("#include <common>",`#include <common>
 `+vary+decl+`
 vec3 cbzDN = vec3( 0.0 ); float cbzSandK = 0.0;`).replace(at,own?lay+`
 `+at:at+`
 `+lay).replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
 normal = normalize( normal + mat3( viewMatrix ) * cbzDN );`).replace("#include <opaque_fragment>",GLINT),o.come&&(sh.uniforms.uCome=o.come,sh.fragmentShader=`uniform float uCome;
 `+C.SIGHT_DITHER_GLSL+sh.fragmentShader.replace("#include <clipping_planes_fragment>",`#include <clipping_planes_fragment>
-if ( cbzDither( gl_FragCoord.xy ) >= uCome ) discard;`)),o.hor&&(sh.fragmentShader=shaded(sh.fragmentShader,"vHor"))};const key="cbzSandSkin|"+C.sandLook.key+(o.hor?"h":"")+(o.weight?own?o.weight:"w":"")+(o.tone||"")+low.join()+(o.come?"c":"")+"|"+was;return m.customProgramCacheKey=()=>key,m.needsUpdate=!0,m}const shaded=(fs,hor)=>fs.replace("#include <lights_fragment_begin>",()=>THREE.ShaderChunk.lights_fragment_begin.replace("getDirectionalLightInfo( directionalLight, directLight );",`getDirectionalLightInfo( directionalLight, directLight );
+if ( cbzDither( gl_FragCoord.xy ) >= uCome ) discard;`)),o.hor&&(sh.fragmentShader=shaded(sh.fragmentShader,"vHor")),C.groundRelief&&C.groundRelief.dress(sh,[])};const key="cbzSandSkin|"+C.sandLook.key+(C.groundRelief?C.groundRelief.key:"")+(o.hor?"h":"")+(o.weight?own?o.weight:"w":"")+(o.tone||"")+low.join()+(o.come?"c":"")+"|"+was;return m.customProgramCacheKey=()=>key,m.needsUpdate=!0,m}const shaded=(fs,hor)=>fs.replace("#include <lights_fragment_begin>",()=>THREE.ShaderChunk.lights_fragment_begin.replace("getDirectionalLightInfo( directionalLight, directLight );",`getDirectionalLightInfo( directionalLight, directLight );
 #if UNROLLED_LOOP_INDEX == 0
 directLight.color *= cbzDuneShade( `+hor+`.xy, inverseTransformDirection( directLight.direction, viewMatrix ) );
 #endif`)),TAU=PI*2,dice=(x,y,k)=>{let h=imul(x|0,374761393)+imul(y|0,668265263)+imul(k|0,1442695041)|0;return h=imul(h^h>>>13,1274126177),h^=h>>>16,(h>>>0)/4294967296};function tile(data,n,name){const t=new THREE.DataTexture(data,n,n,THREE.RGBAFormat);return t.wrapS=t.wrapT=THREE.RepeatWrapping,t.magFilter=THREE.LinearFilter,t.minFilter=THREE.LinearMipmapLinearFilter,t.generateMipmaps=!0,t.anisotropy=C.deviceClass==="phone"?2:6,t.name=name,t.needsUpdate=!0,!C.keepTextures&&C.deviceClass==="phone"&&C.freeDataAfterUpload&&C.freeDataAfterUpload(t),t}function relief(h,n,px,k,sky,name,put){const M=n-1,D=new Uint8Array(n*n*4),enc=v=>max(0,min(255,Math.round(127.5+v*127.5/k))),R=max(2,Math.round(sky/px)),a=new Float32Array(n*n),b=new Float32Array(n*n);for(let y=0;y<n;y++){let q=0;for(let x=-R;x<=R;x++)q+=h[y*n+(x&M)];for(let x=0;x<n;x++)a[y*n+x]=q/(2*R+1),q+=h[y*n+(x+R+1&M)]-h[y*n+(x-R&M)]}for(let x=0;x<n;x++){let q=0;for(let y=-R;y<=R;y++)q+=a[(y&M)*n+x];for(let y=0;y<n;y++)b[y*n+x]=q/(2*R+1),q+=a[(y+R+1&M)*n+x]-a[(y-R&M)*n+x]}for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=y*n+x;D[i*4]=enc((h[y*n+(x+1&M)]-h[y*n+(x+M&M)])/(2*px)),D[i*4+1]=enc((h[(y+1&M)*n+x]-h[(y+M&M)*n+x])/(2*px)),D[i*4+2]=max(0,min(255,Math.round(170+85*Math.tanh((h[i]-b[i])/sky*7)))),D[i*4+3]=255}if(put)for(let i=0;i<n*n;i++)put(D,i);return tile(D,n,name)}function lumps(h,n,per,amp,seed){const g=new Float32Array(per*per),W=new Float32Array(n),I=new Int32Array(n);for(let i=0;i<per*per;i++)g[i]=dice(i,seed,40)-.5;for(let x=0;x<n;x++){const u=x/n*per,a=u-floor(u);I[x]=floor(u),W[x]=a*a*(3-2*a)}for(let y=0;y<n;y++){const j=I[y]*per,j1=(I[y]+1)%per*per,f=W[y];for(let x=0;x<n;x++){const i=I[x],i1=(i+1)%per,w=W[x],t=g[j+i]*(1-w)+g[j+i1]*w,u=g[j1+i]*(1-w)+g[j1+i1]*w;h[y*n+x]+=amp*(t+(u-t)*f)}}}let TROD=null,BARE=null;function trod(){if(TROD)return TROD;const n=C.deviceClass==="phone"?256:512,M=n-1,px=4/n,h=new Float32Array(n*n),w=new Float32Array(n*n);let seed=0;const rnd=()=>dice(++seed,5,31);lumps(h,n,9,.034,1),lumps(h,n,19,.026,2),lumps(h,n,43,.012,3),lumps(w,n,23,.9,5),lumps(w,n,53,.9,6),lumps(w,n,117,.6,7);const foot=(cx,cy,a,age,deep)=>{const L=(.125+.035*rnd())/px,B=(.058+.05*age)/px,c=cos(a),z=Math.sin(a),R=Math.ceil(L*2),dep=deep*(1-.6*age),soft2=.42+.5*age,side=(rnd()-.5)*.9,rough=.35+.45*age;for(let v=-R;v<=R;v++)for(let u=-R;u<=R;u++){const p=(u*c+v*z)/L,q=(-u*z+v*c)/(B*(1+.18*p));let e=sqrt(p*p*p*p*.6+p*p*.4+q*q);if(e>2.4)continue;const i=(Math.round(cy)+v&M)*n+(Math.round(cx)+u&M);e*=1+w[i]*rough;const in1=1-sm(1-soft2,1+soft2,e),low=-dep*(.8+.2*cos(p*6)),rim=dep*.42*exp(-(e-1.45)*(e-1.45)*4)*max(0,1-.5*p+side*q);h[i]+=(low-h[i]*.7)*in1+rim*(1-in1)}};for(let k=0;k<210;k++)foot(rnd()*n,rnd()*n,rnd()*TAU,.45+.55*rnd(),.052);for(let k=0;k<9;k++){let x=rnd()*n,y=rnd()*n,a=rnd()*TAU;const age=.5*rnd(),m=4+floor(rnd()*4),st=(.62+.16*rnd())/px;for(let i=0;i<m;i++){const o=(i&1?1:-1)*.085/px;foot(x-Math.sin(a)*o,y+cos(a)*o,a+(i&1?.12:-.12),age,.04),x+=cos(a)*st,y+=Math.sin(a)*st,a+=(rnd()-.5)*.14}}return lumps(h,n,97,.004,4),TROD={uniforms:{uSandF:{value:relief(h,n,px,1,.12,"sand-trod")}},glsl:`
@@ -80,11 +121,32 @@ directLight.color *= cbzDuneShade( `+hor+`.xy, inverseTransformDirection( direct
 uniform sampler2D uSandF;
 // how much of p is walked over, 0..1: people keep to their ways, the wind has the rest to itself
 float cbzTrodden( vec2 p ) { return smoothstep( 0.22, 0.58, cbzSdN( p * 0.11 ) * 0.65 + cbzSdN( p * 0.53 + 7.7 ) * 0.35 ); }
+#ifdef CBZ_GR
+// (how deep it is trodden there, 0..1 of three centimetres: the third byte is its height against its neighbourhood)
+float cbzTrodD( vec2 p, vec2 k, vec2 dx, vec2 dy ) {
+  const mat2 M = mat2( 0.6, 0.8, -0.8, 0.6 );
+  float d = k.x * ( 0.80 - textureGrad( uSandF, p / 4.0, dx / 4.0, dy / 4.0 ).z ); if ( k.y > 0.02 ) d += k.y * ( 0.80 - textureGrad( uSandF, M * p / 5.3 + 0.37, M * dx / 5.3, M * dy / 5.3 ).z ); return clamp( d * 2.1, 0.0, 1.0 );
+}
+#endif
 // c: its colour, shaded (the bottom of a pit is in its own shade); given back: the slope. amount 0..1; fp: metres a pixel covers
 vec2 cbzSandTrod( inout vec3 c, vec2 p, float fp, float amount ) {
   float far = 1.0 - smoothstep( 0.03, 0.13, fp ); if ( far <= 0.0 ) return vec2( 0.0 );
-  vec3 a = texture2D( uSandF, p / 4.0 ).xyz, b = texture2D( uSandF, mat2( 0.6, 0.8, -0.8, 0.6 ) * p / 5.3 + 0.37 ).xyz;
   float k1 = amount, k2 = k1 * smoothstep( 0.35, 0.65, cbzSdN( p * 2.3 - 3.1 ) * 0.4 + cbzSdN( p * 0.53 + 7.7 ) * 0.6 ); k1 *= 1.0 - 0.75 * k2;
+#ifdef CBZ_GR
+  // a rim hides the pit behind it: down the sight in four steps, and the crossing between the last two (its caller has said GR_BEGIN)
+  vec2 dx = grAx, dy = grAy; if ( grDist <= 0.0 ) { dx = dFdx( p ); dy = dFdy( p ); }
+  float gs = far * grNear * grSee( 0.10 ) * smoothstep( 0.02, 0.15, amount );   // (gone before the slopes are)
+  cbzSdRun = vec2( 0.0 );
+  if ( gs > 0.003 ) {
+    vec2 ry = grRay * ( 0.030 * gs ), kk = vec2( k1, k2 ); float z = 0.0, pz = 0.0, d = cbzTrodD( p, kk, dx, dy ), pd = d;
+    for ( int i = 0; i < 4; i++ ) { if ( z >= d ) break; pz = z; pd = d; z += 0.25; d = cbzTrodD( p + ry * z, kk, dx, dy ); }
+    float up = pd - pz, un = z - d; z = mix( pz, z, clamp( up / max( up + un, 1e-4 ), 0.0, 1.0 ) ); cbzSdRun = ry * z; p += cbzSdRun;
+    cbzSdLow = 0.5 + 0.9 * ( z - 0.35 ) * gs * min( 1.0, 2.0 * amount ); cbzSdAO *= 1.0 - 0.20 * z * gs; c *= 1.0 + 0.055 * amount * gs;
+  }
+  mat2 M = mat2( 0.6, 0.8, -0.8, 0.6 ); vec3 a = textureGrad( uSandF, p / 4.0, dx / 4.0, dy / 4.0 ).xyz, b = textureGrad( uSandF, M * p / 5.3 + 0.37, M * dx / 5.3, M * dy / 5.3 ).xyz;
+#else
+  vec3 a = texture2D( uSandF, p / 4.0 ).xyz, b = texture2D( uSandF, mat2( 0.6, 0.8, -0.8, 0.6 ) * p / 5.3 + 0.37 ).xyz;
+#endif
   c *= 1.0 + far * 0.95 * ( ( a.z - 0.667 ) * k1 + ( b.z - 0.667 ) * k2 );
   return far * ( ( a.xy * 2.0 - 1.0 ) * k1 + mat2( 0.6, -0.8, 0.8, 0.6 ) * ( b.xy * 2.0 - 1.0 ) * k2 );
 }
@@ -138,4 +200,4 @@ vec3 cbzBare( inout vec3 alb, vec3 wp, float up, vec3 dx, vec3 dy ) {
   alb *= mul; tilt.xz = sl; return tilt;
 }
 #endif
-`}}C.sandLook={key:"sand3",decl,soft,bytes,trod,bare,dress,shaded,tile,dice,noise,WIND,colours:{PALE,RED,GRAVEL},uniforms,get ready(){return uniforms.uSandT.value=tex(),!0},wind(fogFar){const u=uniforms.uSandAir.value;u.x=max(1100,1.6*(fogFar||0)),u.y=sm(230,420,fogFar||680)},shade:(hor,L)=>sm(-.035,.03,L[1]/max(Math.hypot(L[0],L[2]),.001)-(L[0]>0?hor[0]:hor[1])),air:eye=>1-exp(-Math.pow(eye/uniforms.uSandAir.value.x,1.6))}})(window.CBZ||(window.CBZ={}));
+`}}C.sandLook={key:"sand4",decl,soft,bytes,trod,bare,dress,shaded,tile,dice,noise,WIND,colours:{PALE,RED,GRAVEL},uniforms,get ready(){return uniforms.uSandT.value=tex(),!0},wind(fogFar){const u=uniforms.uSandAir.value;u.x=max(1100,1.6*(fogFar||0)),u.y=sm(230,420,fogFar||680)},shade:(hor,L)=>sm(-.035,.03,L[1]/max(Math.hypot(L[0],L[2]),.001)-(L[0]>0?hor[0]:hor[1])),air:eye=>1-exp(-Math.pow(eye/uniforms.uSandAir.value.x,1.6))}})(window.CBZ||(window.CBZ={}));
