@@ -136,6 +136,9 @@ void grFace(inout vec3 normal, vec3 view, inout vec3 colour, bool own) {
   grTop = normal;
   normal = normalize(normal - mat3(viewMatrix) * vec3(grLean.x, 0.0, grLean.y));
   grRg = clamp(sqrt(sqrt(grRg * grRg * grRg * grRg + min(grVr, 0.4))), 0.05, 1.0);
+  // (the shine goes one way and what it takes is missed all round: dry rough ground, its back to the sun, was a quarter darker than it
+  // is, out to where the shine ends. So rough ground trades little of it, the less the farther, and smooth and wet ground all)
+  grShine *= mix(mix(0.18, 0.34, grNear), 1.0, 1.0 - smoothstep(0.35, 0.70, grRg));
   if (own && grShine > 0.0) {
     float nv = clamp(dot(normal, view), 0.02, 1.0);
     vec4 r = grRg * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);

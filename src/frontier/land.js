@@ -451,13 +451,13 @@ GR_BEGIN
 {
   float k=uStA.w+0.5; vec2 q=vMapUv*uStA.xy-vec2(uStA.z,0.0), dx=dFdx(q), dy=dFdy(q);
   float e=abs(q.x)-uStH, low=0.5, who=0.5, t=1.0; bool flag=k>10.0&&k<12.0;
-  grShine=(k<5.0||flag||k>13.0)?1.0-smoothstep(25.0,60.0,grDist):0.25*grNear; grRg=k<5.0||k>13.0?0.80:flag?(k<11.0?0.62:0.82):0.94;
+  grShine=(k<5.0||flag||k>13.0)?1.0-smoothstep(25.0,60.0,grDist):0.25*grNear; grRg=k>4.0&&k<5.0?0.66:k<4.0||k>13.0?0.80:flag?(k<11.0?0.62:0.82):0.94;
   if(grNear>0.003){
     vec2 ga=grRun(dx.x,dy.x), gb=grRun(dx.y,dy.y), la=vec2(max(length(ga),0.05),max(length(gb),0.05)); ga/=la.x; gb/=la.y;
     float st=0.0, soil=0.0, bed=0.0, conc=0.0, some=0.0, rut=0.0, lum=dot(diffuseColor.rgb,vec3(0.34));
     vec2 s=vec2(9.0); float w=0.006, deep=0.015, worn=0.010, steep=0.8;
     if(k<2.0){                                    // a city street: asphalt, a kerb of granite a hand wide, slabs behind it
-      float walk=smoothstep(-0.012,0.012,e); st=1.0-walk; conc=walk; grRg=mix(grRg,0.84,walk);
+      float walk=smoothstep(-0.012,0.012,e); st=1.0-walk; conc=walk; grRg=mix(grRg,0.84,walk*grNear);
       if(e>-0.05){
         float sg=sign(q.x), f=e-1.35*floor(e/1.35+0.5), far=e-0.24; s.x=e<0.12?e:(far<0.5?far:f); s.x*=sg;
         s.y=e<0.24?(fract(q.y/1.2+0.5)-0.5)*1.2:(fract(q.y/1.5+0.5)-0.5)*1.5; if(e<0.0)s.y=9.0;
@@ -465,8 +465,8 @@ GR_BEGIN
     }else if(k<4.0){ st=1.0; bed=k<3.0?smoothstep(-0.32,0.05,e):0.0; st-=bed; }
     else if(k<5.0){                            // (cut by hand: no side is straight, each is worn round and sits a little askew)
       vec2 n=vec2(grN3(grP*10.0+1.0,640.0).x,grN3(grP*10.0+31.0,640.0).x)-0.5, u=q+n*0.022; float row=floor(u.y/0.1875), c=u.x/0.29+0.5*mod(row,2.0); vec3 h=grH3(vec2(floor(c),row)+40.0);
-      s=vec2((fract(c+0.5)-0.5)*0.29,(fract(u.y/0.1875+0.5)-0.5)*0.1875); w=0.0055+0.006*h.z; deep=0.020; worn=0.055; steep=0.30; conc=1.0; grRg=0.60;
-      grLean+=((h.x-0.5)*ga+(h.y-0.5)*gb)*(0.13*grNear); t*=1.0+(h.z-0.5)*0.22*grNear; }
+      s=vec2((fract(c+0.5)-0.5)*0.29,(fract(u.y/0.1875+0.5)-0.5)*0.1875); w=0.005+0.005*h.z; deep=0.018; worn=0.050; steep=0.22; conc=1.0;
+      grLean+=((h.x-0.5)*ga+(h.y-0.5)*gb)*(0.10*grNear); t*=1.0+((h.z-0.5)*0.22+0.12)*grNear; }
     else if(k<8.0){ soil=k<6.0?0.6:1.0; some=k<6.0?0.0:k<7.0?0.32:0.10; if(k<7.0){ float c=uStH>4.0?uStH*0.5:0.0, d=abs(abs(abs(q.x)-c)-0.78), u=clamp((0.55-d)/0.45,0.0,1.0); rut=u*u*(3.0-2.0*u);
         grLean+=ga*(sign(q.x)*sign(abs(q.x)-c)*sign(abs(abs(q.x)-c)-0.78)*0.035*6.0*u*(1.0-u)/0.45*grNear); } }
     else if(k<10.0){ bed=1.0; }
@@ -479,7 +479,7 @@ GR_BEGIN
     if(st>0.004){ t*=grBed(0.0208333,0.0048,st*(k<13.0?smoothstep(0.014,0.040,lum):1.0),k<13.0?0.92:0.97,k<13.0?0.90:0.25,low,who); grLow=mix(grLow,low,st); }
     if(conc>0.004)t*=grCast(conc);
     if(soil>0.004){ t*=grSoil(0.125,k<6.0?0.013:k<8.0?0.020:0.024,soil*(1.0-0.45*rut),low); grLow=low; }
-    if(bed>0.004){ float chip=k>9.0?0.0208333:0.03125; t*=grBed(chip,chip*0.52,bed,k>9.0?0.86:0.70,0.50,low,who); grLow=mix(grLow,low,bed); diffuseColor.rgb*=mix(vec3(1.0),mix(vec3(0.94,0.98,1.05),vec3(1.08,1.0,0.88),who),bed*grNear*grSee(chip)); grRg=mix(grRg,0.84,bed); }
+    if(bed>0.004){ float chip=k>9.0?0.0208333:0.03125; t*=grBed(chip,chip*0.52,bed,k>9.0?0.86:0.70,0.50,low,who); grLow=mix(grLow,low,bed); diffuseColor.rgb*=mix(vec3(1.0),mix(vec3(0.94,0.98,1.05),vec3(1.08,1.0,0.88),who),bed*grNear*grSee(chip)); grRg=mix(grRg,0.84,bed*grNear); }
     if(some>0.004){ float p=grPebbles(0.0625,0.024,some*(1.0-0.8*rut),who); diffuseColor.rgb=mix(diffuseColor.rgb,mix(diffuseColor.rgb,vec3(lum),0.5)*mix(0.95,1.70,who),p); grLow*=1.0-p; }
     grLow=mix(grLow,1.0,0.3*rut);
     diffuseColor.rgb*=t;
