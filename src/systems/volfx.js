@@ -1555,7 +1555,20 @@
     age: new Float32Array(CLOD_CAP), life: new Float32Array(CLOD_CAP), fl: new Float32Array(CLOD_CAP),
     w: new Float32Array(CLOD_CAP), r: new Float32Array(CLOD_CAP), g: new Float32Array(CLOD_CAP), b: new Float32Array(CLOD_CAP),
     hot: new Float32Array(CLOD_CAP), landed: new Uint8Array(CLOD_CAP),
+    trail: new Float32Array(CLOD_CAP),                     // metres flown since it last left dust behind it; -1: too small to
   };
+  /* THE BIG LUMPS DRAW LINES. Every picture of a charge going off in the ground shows them: fingers of dust that arc out
+     of the cloud, each with a lump of earth at its tip that is still shedding. A burning one draws smoke. */
+  const TRAILS = CBZ.deviceClass === "phone" ? 6 : 14, TRAIL_T = 1.1;
+  const _tr = { x: 0, y: 0, z: 0, n: 1, r: 0.03, vx: 0, vy: 0, vz: 0, vr: 0.25, life: 1, size: 0.1, grow: 0.5, drag: 2, buoy: -0.12, turb: 0.5, op: 0.4, temp: 0, rgb: [0, 0, 0], fin: 0.03, ground: 0 };
+  function shed(i) {
+    const GP = CBZ.gpuParticles; if (!GP) return;
+    const w = cl.w[i], hot = cl.hot[i], k = 1 - cl.age[i] / TRAIL_T, c = _tr.rgb;
+    _tr.x = cl.x[i]; _tr.y = cl.y[i]; _tr.z = cl.z[i]; _tr.vx = cl.vx[i] * 0.1; _tr.vy = cl.vy[i] * 0.1; _tr.vz = cl.vz[i] * 0.1;
+    _tr.size = 0.09 + 0.6 * w; _tr.grow = 0.34 + 1.5 * w; _tr.life = 0.8 + 0.9 * k; _tr.op = 0.5 * k; _tr.temp = hot ? 0.9 * k : 0; _tr.ground = cl.fl[i];
+    c[0] = hot ? 0.06 : Math.min(0.6, cl.r[i] * 2.1); c[1] = hot ? 0.055 : Math.min(0.6, cl.g[i] * 2.1); c[2] = hot ? 0.05 : Math.min(0.6, cl.b[i] * 2.1);
+    GP.emit("dust", _tr);
+  }
   let clodMesh = null, clodGeo = null;
   function buildClods() {
     if (clodMesh || failed) return clodMesh;
@@ -1648,7 +1661,7 @@
     const speed = o.speed || 30, size = o.size || 0.4, cone = o.cone == null ? 0.55 : o.cone;
     const gy = o.floorY != null ? o.floorY : floorAt(x, z, y + 0.5);
     const c = o.col || [0.32, 0.28, 0.24], n0 = o.nrm || null;
-    let made = 0;
+    let made = 0, trails = TRAILS;
     for (let k = 0; k < count; k++) {
       let i;
       if (cl.n < CLOD_CAP) i = cl.n++;
@@ -1676,6 +1689,7 @@
       const sh = 0.55 + 0.45 * rng();
       cl.r[i] = c[0] * sh * 0.46; cl.g[i] = c[1] * sh * 0.44; cl.b[i] = c[2] * sh * 0.42;
       cl.hot[i] = rng() < (o.hot || 0) ? 1 : 0; cl.landed[i] = 0;
+      cl.trail[i] = trails > 0 && big > 0.2 ? (trails--, 0) : -1;
       made++;
     }
     clodMesh.visible = true;
@@ -1691,7 +1705,7 @@
         cl.x[w] = cl.x[i]; cl.y[w] = cl.y[i]; cl.z[w] = cl.z[i];
         cl.vx[w] = cl.vx[i]; cl.vy[w] = cl.vy[i]; cl.vz[w] = cl.vz[i];
         cl.age[w] = cl.age[i]; cl.life[w] = cl.life[i]; cl.fl[w] = cl.fl[i]; cl.w[w] = cl.w[i];
-        cl.r[w] = cl.r[i]; cl.g[w] = cl.g[i]; cl.b[w] = cl.b[i]; cl.hot[w] = cl.hot[i]; cl.landed[w] = cl.landed[i];
+        cl.r[w] = cl.r[i]; cl.g[w] = cl.g[i]; cl.b[w] = cl.b[i]; cl.hot[w] = cl.hot[i]; cl.landed[w] = cl.landed[i]; cl.trail[w] = cl.trail[i];
       }
       w++;
     }
@@ -1706,6 +1720,11 @@
         const k = Math.max(0, 1 - (0.012 / Math.max(0.05, cl.w[i])) * sp * dt);
         cl.vx[i] *= k; cl.vz[i] *= k; cl.vy[i] = cl.vy[i] * k - 9.81 * dt;
         cl.x[i] += cl.vx[i] * dt; cl.y[i] += cl.vy[i] * dt; cl.z[i] += cl.vz[i] * dt;
+        if (cl.trail[i] >= 0) {
+          cl.trail[i] += sp * dt;
+          if (cl.age[i] >= TRAIL_T) cl.trail[i] = -1;
+          else if (cl.trail[i] > 0.7 + 1.5 * cl.w[i]) { cl.trail[i] = 0; shed(i); }
+        }
         const lie = cl.fl[i] + 0.3 * cl.w[i];
         if (cl.y[i] < lie && cl.vy[i] < 0) { cl.y[i] = lie; cl.landed[i] = 1; cl.life[i] = cl.age[i] + 6 + 5 * rng(); }
       }

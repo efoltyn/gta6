@@ -199,6 +199,8 @@
      its own WebGL picture and the compute engine's. GP.emit works either way.
      Extra EMIT fields this backend reads (all optional):
        color   authored hex, instead of tone       op    opacity 0..1
+       rgb     [r, g, b] linear, the same
+       fin     seconds until it is all there (0.35; what a hit throws out is there at once: 0.03)
        lie     true: a flame that lies along its velocity (a burning thing that flies)
        ground  the floor under it (else CBZ.floorAt) up   0..1, how flat it lies
      ============================================================ */
@@ -212,7 +214,7 @@
       fire: { pool: "glow", drag: 1.4, buoy: 7, turb: 0.35, op: 0.9, tone: 0, life: 0.9, size: 0.8, grow: null, temp: 1 },
       spark: { pool: "glow", drag: 0.35, buoy: -7, turb: 0.3, op: 1, tone: 1, life: 1.6, size: 0.07, grow: 0.03, temp: 1 },
     };
-    const CAP = { puff: PHONE ? 700 : TABLET ? 1300 : 3600, glow: PHONE ? 800 : TABLET ? 1500 : 4200 };
+    const CAP = { puff: PHONE ? 1000 : TABLET ? 1300 : 3600, glow: PHONE ? 800 : TABLET ? 1500 : 4200 };
     GP.cap = CAP;
     const uni = {
       uT: { value: 0 }, uWind: { value: new THREE.Vector3() },
@@ -255,6 +257,8 @@
           vec2 dir = dl > 0.01 ? d2 / dl : vec2( 0.0, 1.0 );
           float ln = a3.w > 0.5 ? 1.0 + min( dl * 0.9, 9.0 ) : 1.0;
           vec4 mvPosition = mv0;
+          // (a spark is never thinner than a dot of the screen: a hair of light came and went between the pixels)
+          if ( a3.w > 0.5 ) sz = max( sz, 0.0011 * clamp( -mv0.z, 0.0, 60.0 ) );
           // a tongue of flame stands along its own rise, taller than it is wide
           if ( a3.w <= 0.1 ) { dir = normalize( dir + vec2( 0.0, 1.2 ) ); ln = 1.55; }
           // (o.lie: torn off by the wind of its own way, it lies along its flight)
@@ -269,7 +273,7 @@
           vWp = vec4( p + vec3( off, 0.0 ) * mat3( viewMatrix ) + ( fract( sd * vec3( 17.0, 31.0, 47.0 ) ) - 0.5 ) * vec3( 0.4, 0.7, 0.4 ) / wf, wf );
         #endif
         vUv = ( position.xy * 0.5 + 0.5 ) * 0.5 + 0.5 * vec2( floor( fract( sd * 7.3 ) * 2.0 ), floor( fract( sd * 13.7 ) * 2.0 ) );
-        float fin = smoothstep( 0.0, min( 0.25, 0.35 / life ), u );
+        float fin = smoothstep( 0.0, clamp( a5.w / life, 0.001, 0.25 ), ( age + 0.016 ) / life );
         vC = vec4( a4.rgb, a5.y * fin );
         // how near the floor this pixel is, for the soft cut where it meets it
         float hy = ( viewMatrix[ 1 ].y * ( mvPosition.y - ( viewMatrix * vec4( p, 1.0 ) ).y ) ) + p.y - a5.x;
@@ -338,9 +342,11 @@
           if ( vd.y > 0.03 ) nA += vd.y * texture2D( uNz, wq.xz + vec2( 0.0, 0.61 ) ).r;
           #endif
           vec2 sl = vec2( dFdx( nA ), dFdy( nA ) ) / max( vec2( length( dFdx( wq ) ), length( dFdy( wq ) ) ), vec2( 1e-5 ) );
-          float er = vK.x * 0.16 + vK.x * vK.x * 0.62, lump = nA * 0.66 + t.g * 0.34;
-          float d = smoothstep( er, er + 0.85, max( 0.0, 1.0 - rr ) * max( 0.0, 1.0 - rr ) * ( 0.12 + 1.9 * lump ) );
-          float a = d * vC.a * ( 1.0 - smoothstep( 0.38, 1.0, vK.x ) ) * smoothstep( -0.15, 0.75, vK.z );
+          // it goes by being EATEN, from the thin places in: the cut climbs and hardens, so an old cloud is rags with air
+          // between them. (It used to go by turning transparent: a whole ball that faded out where it stood.)
+          float er = vK.x * 0.16 + vK.x * vK.x, lump = nA * 0.66 + t.g * 0.34;
+          float d = smoothstep( er, er + mix( 0.85, 0.45, smoothstep( 0.15, 0.8, vK.x ) ), max( 0.0, 1.0 - rr ) * max( 0.0, 1.0 - rr ) * ( 0.12 + 1.9 * lump ) );
+          float a = d * vC.a * ( 1.0 - smoothstep( 0.44, 1.0, vK.x ) ) * smoothstep( -0.15, 0.75, vK.z );
           if ( a < 0.006 ) discard;
           vec2 n2 = ( t.ba * 2.0 - 1.0 ) * 0.30;
           n2 = vec2( n2.x * vRot.x - n2.y * vRot.y, n2.x * vRot.y + n2.y * vRot.x );
@@ -415,23 +421,25 @@
     GP.emit = function (look, o) {
       const D = DEF[look] || DEF.smoke, P = pool(D.pool);
       if (!P || !o) return 0;
-      const v = function (k) { return o[k] != null ? +o[k] : D[k]; };
       const sc = CBZ.qScale ? CBZ.qScale(0.5, 1) : 1;
       const want = Math.max(1, Math.round((o.n || 1) * (o.n > 2 ? sc : 1)));
       const n = Math.min(want, P.n >> 1);
-      const life = v("life"), lr = o.lifeR != null ? +o.lifeR : 0.3, size = v("size"), grow = o.grow != null ? +o.grow : D.grow != null ? D.grow : size * 0.55;
-      const drag = v("drag"), buoy = v("buoy"), turb = v("turb"), op = v("op"), temp = o.temp != null ? +o.temp : (D.temp || 0);
+      const life = (o.life != null ? +o.life : D.life), lr = o.lifeR != null ? +o.lifeR : 0.3, size = (o.size != null ? +o.size : D.size), grow = o.grow != null ? +o.grow : D.grow != null ? D.grow : size * 0.55;
+      const drag = (o.drag != null ? +o.drag : D.drag), buoy = (o.buoy != null ? +o.buoy : D.buoy), turb = (o.turb != null ? +o.turb : D.turb), op = (o.op != null ? +o.op : D.op), temp = o.temp != null ? +o.temp : (D.temp || 0);
       const vx = o.vx || 0, vy = o.vy || 0, vz = o.vz || 0, vr = o.vr || 0, r = o.r || 0, ru = o.rUp != null ? +o.rUp : 1;
-      if (o.color != null) {
-        _c.setHex(o.color); if (CBZ.lookColor) CBZ.lookColor(_c);
+      let cr = 1, cg = 1, cb = 1;
+      if (o.color != null || o.rgb) {
+        if (o.rgb) { cr = o.rgb[0]; cg = o.rgb[1]; cb = o.rgb[2]; }
+        else { _c.setHex(o.color); if (CBZ.lookColor) CBZ.lookColor(_c); cr = _c.r; cg = _c.g; cb = _c.b; }
         // crushed masonry is grey-tan whatever the wall was painted: a white
         // house or a green one threw a white or a green cloud
         // (o.wet: spray and snow, which ARE white)
-        const l = _c.r * 0.3 + _c.g * 0.59 + _c.b * 0.11, k = l > 0.34 ? (0.34 + (l - 0.34) * 0.3) / l : 1;
-        if (!o.wet) _c.setRGB((_c.r * 0.55 + l * 0.47) * k, (_c.g * 0.55 + l * 0.445) * k, (_c.b * 0.55 + l * 0.41) * k);
+        if (!o.wet) {
+          const l = cr * 0.3 + cg * 0.59 + cb * 0.11, k = l > 0.34 ? (0.34 + (l - 0.34) * 0.3) / l : 1;
+          cr = (cr * 0.55 + l * 0.47) * k; cg = (cg * 0.55 + l * 0.445) * k; cb = (cb * 0.55 + l * 0.41) * k;
+        }
       }
-      else if (D.pool === "glow") _c.setRGB(1, 1, 1);
-      else { const t = v("tone"), l = t < 0.5 ? 0.62 + (0.22 - 0.62) * (t / 0.5) : 0.22 + (0.012 - 0.22) * ((t - 0.5) / 0.5); _c.setRGB(l, l * 0.98, l * 0.95); }
+      else if (D.pool !== "glow") { const t = o.tone != null ? +o.tone : D.tone; cr = t < 0.5 ? 0.62 + (0.22 - 0.62) * (t / 0.5) : 0.22 + (0.012 - 0.22) * ((t - 0.5) / 0.5); cg = cr * 0.98; cb = cr * 0.95; }
       let gy = o.ground;
       if (gy == null) { try { gy = CBZ.floorAt ? CBZ.floorAt(o.x, o.z) : 0; } catch (e) { gy = 0; } }
       if (!Number.isFinite(gy)) gy = -1e4;
@@ -443,7 +451,7 @@
         const S = HS[h];
         if (gy < S.gy - 1 && size + grow > S.r * 0.35 && (o.x - S.x) * (o.x - S.x) + (o.z - S.z) * (o.z - S.z) < S.r * S.r * 1.3) { gy = S.gy; break; }
       }
-      const flat = o.up != null ? +o.up : 1, spark = look === "spark" ? 1 : o.lie ? 0.3 : 0;
+      const flat = o.up != null ? +o.up : 1, fin = o.fin != null ? +o.fin : 0.35, spark = look === "spark" ? 1 : o.lie ? 0.3 : 0;
       if (P.head + n > P.n) { P.wrap = true; }
       const a = P.data;
       if (P.head < P.lo) P.lo = P.head;
@@ -459,8 +467,8 @@
         a[k + 4] = vx + Math.cos(wa) * ws * wv; a[k + 5] = vy + wz * wv * ru; a[k + 6] = vz + Math.sin(wa) * ws * wv; a[k + 7] = L;
         a[k + 8] = size * sv; a[k + 9] = grow * sv; a[k + 10] = R(); a[k + 11] = temp;
         a[k + 12] = drag; a[k + 13] = buoy; a[k + 14] = turb; a[k + 15] = spark;
-        a[k + 16] = _c.r * tn; a[k + 17] = _c.g * tn; a[k + 18] = _c.b * tn; a[k + 19] = 0;
-        a[k + 20] = gy; a[k + 21] = op * (0.8 + R() * 0.4); a[k + 22] = flat; a[k + 23] = 0;
+        a[k + 16] = cr * tn; a[k + 17] = cg * tn; a[k + 18] = cb * tn; a[k + 19] = 0;
+        a[k + 20] = gy; a[k + 21] = op * (0.8 + R() * 0.4); a[k + 22] = flat; a[k + 23] = fin;
         const end = a[k + 3] + L; if (end > P.until) P.until = end;
       }
       P.emitted += n;
@@ -476,6 +484,8 @@
     };
     GP.stats = function () { const p = {}; for (const k in pools) p[k] = { max: pools[k].n, emitted: pools[k].emitted, live: pools[k].until > T }; return { on: false, gl: true, pools: p, computeMs: 0 }; };
     CBZ.onAlways(95.5, function (dt) {
+      // (a slice page has no fxwarm: its two pools are built and linked on its first frame, drawn with nothing in them)
+      if (CBZ.micro && !pools.puff) { if (pool("puff")) pools.puff.m.visible = pool("glow").m.visible = true; return; }
       T += Math.min(0.1, dt || 0);
       let any = false;
       for (const k in pools) {
@@ -503,8 +513,9 @@
   }
 
   const R0 = CBZ.renderer;
-  if (CBZ.CONFIG.GPU_PARTICLES === false || !R0) return;
-  if (R0.isWebGLRenderer) { webgl(); return; }
+  if (CBZ.CONFIG.GPU_PARTICLES === false || !R0 && !CBZ.micro) return;
+  // (a slice page boots its renderer, a WebGL one, after its files: core/microboot.js)
+  if (!R0 || R0.isWebGLRenderer) { webgl(); return; }
   if (!R0.isWebGPURenderer || !TSL) return;
 
   const {

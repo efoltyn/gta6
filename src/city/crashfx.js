@@ -284,7 +284,7 @@
   let _rs = 78451;
   function rng() { _rs = (_rs * 1103515245 + 12345) & 0x7fffffff; return _rs / 0x7fffffff; }
 
-  const bursts = [], scorches = [];
+  const scorches = [];
   // B5: scratch reused by applyBlastDamage's piece-damage pass below (no
   // per-blast allocation) — a Set to dedupe pieceIds across the multiple
   // AABB colliders one piece can register (doorframe = 3), an Array for
@@ -295,7 +295,7 @@
 
   // TRUE-WORLD ground sample: where wreckage actually comes to rest (rooftops,
   // raised terrain, breaches), not a flat hardcoded y. Falls back to 0.
-  function floorAt(x, z) { return CBZ.floorAt ? CBZ.floorAt(x, z) : 0; }
+  function floorAt(x, z, y) { return CBZ.floorAt ? CBZ.floorAt(x, z, y) : 0; }      // y: who asks stands this high (a deck is his floor)
   function decalGroundY(x, z, refY) {
     const A = CBZ.city && CBZ.city.arena;
     let g = NaN;
@@ -375,145 +375,50 @@
   const RUIN_FRAME_CAP = 10;
   const ruinStats = { events: 0, pieces: 0, bars: 0 };
 
-  // ---- POOLED point-burst ring (CBZ.fxPool, default ON) ----------------------
-  // THE EXPLOSION ALLOCATION SPIKE: the old pointBurst minted a fresh
-  // Float32Array×2 + BufferGeometry + BufferAttribute + PointsMaterial + Points
-  // on EVERY call (≈6 per blast, more for airstrikes/wall-ruins) and dispose()'d
-  // them all on expiry — a rocket impact = a GC bomb that hitched the frame on
-  // the weak Mac. Fix (research: three.js object pooling + DynamicDrawUsage +
-  // setDrawRange — utsubo tip #39 "pool bullets/particles", joshmarinacci
-  // particle recycling, threejs docs setDrawRange/setUsage): a fixed RING of
-  // preallocated Points. Each slot owns ONE BufferGeometry whose position
-  // attribute is sized to BURST_MAX particles + marked DynamicDrawUsage, a CPU
-  // velocity scratch array, and ONE reusable PointsMaterial. A burst just writes
-  // its particles into the slot's buffers, sets the per-burst look (color/size/
-  // opacity/blending) on the reused material, setDrawRange(0,count) so only the
-  // live particles draw, and flags needsUpdate. ZERO per-blast allocation, ZERO
-  // dispose churn — the look/counts/motion are byte-identical to before.
-  //
-  // BURST_MAX covers the largest single pointBurst the game ever fires (airstrike
-  // sparks ≈ round(40 * P), P≤4.6 ⇒ ~184) with headroom so nothing is truncated.
-  // RING_CAP covers a multi-blast / sprint-through-crowd burst (cityExplosion ≈6
-  // bursts, airstrike ≈3, wall-ruin ≈2, plus impact splats) so live bursts are
-  // never stolen mid-flight; on overrun the oldest slot is reused — exactly the
-  // permanence the old path got from expiry, just without the allocation.
-  const BURST_MAX = 256, RING_CAP = 48;
-  const burstPool = [];   // preallocated Points — fully prebuilt at load (see the
-                          // FIRST-BLAST PREWARM block at the bottom of this file),
-                          // so no slot is ever minted mid-fight
-  let burstRing = 0;      // next slot to (re)use
-  /* A POINT IS A SQUARE unless something says otherwise: a PointsMaterial
-     with no map rasterises every particle as a hard-edged screen square, so
-     every blast's sparks and every wall-ruin's dust spray was a spray of
-     confetti tiles (2026-10-31). One shared 32 px soft round sprite: a hot
-     pin-point core for the additive sparks, a soft shoulder that reads as a
-     grain of dust under normal blending. Built once, on first use. */
-  let burstDotTex = null;
-  function burstDot() {
-    if (burstDotTex) return burstDotTex;
-    try {
-      const S = 32, c = document.createElement("canvas"); c.width = c.height = S;
-      const g = c.getContext("2d"), r = S / 2, gr = g.createRadialGradient(r, r, 0, r, r, r);
-      gr.addColorStop(0.0, "rgba(255,255,255,1)");
-      gr.addColorStop(0.35, "rgba(255,255,255,0.85)");
-      gr.addColorStop(0.7, "rgba(255,255,255,0.25)");
-      gr.addColorStop(1.0, "rgba(255,255,255,0)");
-      g.fillStyle = gr; g.fillRect(0, 0, S, S);
-      burstDotTex = new THREE.CanvasTexture(c);
-    } catch (e) { burstDotTex = null; }
-    return burstDotTex;
-  }
-  function makeBurstSlot() {
-    const pos = new Float32Array(BURST_MAX * 3);
-    const attr = new THREE.BufferAttribute(pos, 3);
-    if (attr.setUsage) attr.setUsage(THREE.DynamicDrawUsage); else attr.dynamic = true;
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", attr);
-    geo.setDrawRange(0, 0);
-    const mat = new THREE.PointsMaterial({
-      size: 0.1, transparent: true, opacity: 0, map: burstDot(),
-      depthWrite: false, blending: THREE.AdditiveBlending,
-    });
-    const mesh = new THREE.Points(geo, mat);
-    mesh.renderOrder = 8;
-    // these transient blast bursts always pop at the action: skip frustum culling
-    // so a REUSED geometry whose computed bounds shrank can never wrongly vanish.
-    mesh.frustumCulled = false;
-    mesh.visible = false;
-    scene.add(mesh);
-    // velocity scratch lives on the slot too — reused, never reallocated.
-    const slot = { mesh, geo, attr, mat, pos, vel: new Float32Array(BURST_MAX * 3), live: null };
-    return slot;
-  }
-  // pull a slot out of the ring, evicting whatever burst was riding it (the
-  // evicted burst is dropped from the active list — same as the old expiry).
-  function acquireBurstSlot() {
-    let slot = burstPool[burstRing];
-    if (!slot) { slot = burstPool[burstRing] = makeBurstSlot(); }
-    burstRing = (burstRing + 1) % RING_CAP;
-    if (slot.live) {                       // evict the previous rider, if any
-      const idx = bursts.indexOf(slot.live);
-      if (idx >= 0) bursts.splice(idx, 1);
-      slot.live = null;
+  /* A BURST: what flies off a hit. Hot bits are the one spark ribbon (systems/volfx.js: streaks that arc, bounce and
+     cool), dust is the one particle engine's (systems/gpufx.js): it leaves fast and low, and the air stops it
+     within a couple of metres. y0 seats it at the height of the hit, else it is the street's. */
+  const _bu = { x: 0, y: 0, z: 0, n: 1, r: 0.4, rUp: 0.4, vy: 0, vr: 0, life: 1, size: 0.14, grow: 1, color: 0, op: 0.4, drag: 2.6, buoy: -0.25, fin: 0.05, ground: undefined };
+  const _bs = { speed: 1, life: 0.5, r: 0.3, floorY: undefined };
+  /* THE FOOT OF IT. The blast sweeps the ground before the cloud gets there: low jets of dust, no two as long, that go out
+     faster than the eye follows and are stopped by the air a few metres on. R0: the fireball's radius; on a slope each
+     jet follows the ground it runs over. */
+  const _ft = { x: 0, y: 0, z: 0, n: 1, r: 0.1, vx: 0, vy: 0, vz: 0, vr: 0.4, life: 1, size: 0.3, grow: 1, drag: 3.4, buoy: -0.1, turb: 0.6, op: 0.5, rgb: null, up: 0.7, fin: 0.03, ground: 0 };
+  const _fh = { hit: false, t: 0 }, _fo = { filter: function (c) { return !c._car; } };       // (it runs under a car)
+  function sweepGround(x, gy, z, R0, tone, k) {
+    const GP = CBZ.gpuParticles; if (!GP) return;
+    const phone = CBZ.deviceClass === "phone", rays = phone ? 9 : 15, per = phone ? 2 : 3, sq = Math.sqrt(R0);
+    _ft.rgb = tone; _ft.op = Math.min(0.62, 0.4 * k);
+    for (let i = 0; i < rays; i++) {
+      const a = (i + Math.random() * 0.9) / rays * 6.2832, c = Math.cos(a), s = Math.sin(a);
+      let v = (9 + 11 * Math.random()) * sq;
+      // a wall stops it
+      if (CBZ.rayColliders && CBZ.rayColliders(x, gy + 0.5, z, c, 0, s, v / 3.4 + R0 * 0.35, _fh, _fo)) v = (_fh.t - R0 * 0.7) * 3.4;
+      if (v < 3) continue;
+      const far = v / 3.4;
+      const g1 = floorAt(x + c * far, z + s * far, gy + 1), dy = g1 - gy;
+      if (Math.abs(dy) > far * 0.7) continue;                       // (a bank or an edge: it does not run there)
+      for (let j = 0; j < per; j++) {                                // the tip, and what it drags behind it
+        const q = 1 - j / per * 0.75;
+        _ft.x = x + c * R0 * 0.35; _ft.z = z + s * R0 * 0.35; _ft.y = gy + 0.12 * R0;
+        _ft.vx = c * v * q; _ft.vz = s * v * q; _ft.vy = (dy / far) * v * q + 0.5 * Math.random();
+        _ft.size = 0.16 * R0; _ft.grow = (0.5 + 0.35 * Math.random()) * R0 * (0.7 + 0.3 * (1 - q)); _ft.life = 1.2 + 0.9 * Math.random(); _ft.ground = Math.min(gy, g1);
+        GP.emit("dust", _ft);
+      }
     }
-    return slot;
   }
-
-  // y0 (optional) seats the burst at an impact HEIGHT (rocket on a tower face)
-  // instead of the default street level.
   function pointBurst(x, z, count, color, size, speed, life, dust, y0) {
-    if (count > BURST_MAX) count = BURST_MAX;   // never overrun the pooled buffer
-    const baseY = y0 != null ? y0 : floorAt(x, z) + 0.35;
-    const pooled = CBZ.fxPool !== false;
-    // pooled path reuses the slot's preallocated buffers; the fallback (flag off)
-    // allocates exactly as before so behavior degrades to today byte-for-byte.
-    let pos, vel, slot = null, geo = null, mat = null, mesh = null;
-    if (pooled) {
-      slot = acquireBurstSlot();
-      pos = slot.pos; vel = slot.vel;
-    } else {
-      pos = new Float32Array(count * 3);
-      vel = new Float32Array(count * 3);
+    const gy = floorAt(x, z, y0), y = y0 != null ? y0 : gy + 0.35;
+    if (!dust) {
+      if (!CBZ.volfx) return;
+      _bs.speed = speed * 1.15; _bs.life = life; _bs.floorY = Math.min(gy, y);
+      CBZ.volfx.sparks(x, y + 0.2, z, Math.min(64, count), _bs);
+      return;
     }
-    for (let i = 0; i < count; i++) {
-      const o = i * 3, a = rng() * Math.PI * 2;
-      const sp = speed * (0.35 + rng() * 0.8);
-      pos[o] = x + (rng() - 0.5) * 0.8;
-      pos[o + 1] = baseY + rng() * (dust ? 0.5 : 1.0);
-      pos[o + 2] = z + (rng() - 0.5) * 0.8;
-      vel[o] = Math.cos(a) * sp;
-      vel[o + 1] = (dust ? 0.9 : 2.5) + rng() * (dust ? 1.7 : 4.5);
-      vel[o + 2] = Math.sin(a) * sp;
-    }
-    const op0 = dust ? 0.5 : 0.95;
-    const blend = dust ? THREE.NormalBlending : THREE.AdditiveBlending;
-    if (pooled) {
-      // re-dress the reused material + buffer for this burst's exact look/count
-      mat = slot.mat; geo = slot.geo; mesh = slot.mesh;
-      mat.color.set(color); mat.size = size * 1.35; mat.opacity = op0; mat.blending = blend;
-      mat.needsUpdate = true;            // blending swap needs a program recompile flag
-      geo.setDrawRange(0, count);
-      // bound the per-frame GPU upload to the LIVE particles only (the buffer is
-      // BURST_MAX long but only `count` matter) — three honours the update range.
-      slot.attr.clearUpdateRanges(); slot.attr.addUpdateRange(0, count * 3);
-      slot.attr.needsUpdate = true;      // upload the freshly-written positions
-      mesh.visible = true;
-    } else {
-      geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-      mat = new THREE.PointsMaterial({
-        color, size, transparent: true, opacity: op0, map: burstDot(),
-        depthWrite: false, blending: blend,
-      });
-      mesh = new THREE.Points(geo, mat);
-      mesh.renderOrder = 8;
-      scene.add(mesh);
-    }
-    // n = LIVE byte-length so the shared updater steps only the real particles
-    // (a pooled buffer is BURST_MAX long but only `count` are alive this burst).
-    const b = { mesh, geo, mat, pos, vel, t: 0, life, dust: !!dust, op0, n: count * 3, slot };
-    if (slot) slot.live = b;
-    bursts.push(b);
+    const GP = CBZ.gpuParticles; if (!GP) return;
+    _bu.x = x; _bu.y = y + 0.15; _bu.z = z; _bu.n = Math.max(2, Math.min(12, Math.round(count * 0.24)));
+    _bu.ground = gy; _bu.vy = 0.9; _bu.vr = speed * 1.2; _bu.life = life * 1.7; _bu.size = size * 0.3; _bu.grow = size * 1.9; _bu.color = color;
+    GP.emit("dust", _bu);
   }
 
   // adopt an already-built mesh (a hood torn off a crashed car) into the shared
@@ -616,8 +521,8 @@
   // peaks well below this ceiling; the cap only engages when many persistent
   // emitters overlap, where allocating another SpriteMaterial is less useful
   // than keeping the renderer alive.
-  const PUFF_CAP = 384;
-  let puffPool = [], puffTex = null, smokeTex = null;
+  const PUFF_CAP = 200;
+  let puffPool = [], puffTex = null;
   function makePuffTexture() {
     const c = document.createElement("canvas"); c.width = c.height = 64;
     const ctx = c.getContext("2d"), r = 32, g = ctx.createRadialGradient(r, r, 0, r, r, r);
@@ -628,43 +533,27 @@
     ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
     const t = new THREE.Texture(c); t.needsUpdate = true; return freeAfterUpload(t);
   }
-  // Lumpy smoke texture: several overlapping soft blobs so rising smoke reads as
-  // billowing cloud rather than a clean dot. Sampled with alpha blending.
-  function makeSmokeTexture() {
-    const c = document.createElement("canvas"); c.width = c.height = 64;
-    const ctx = c.getContext("2d");
-    for (let i = 0; i < 7; i++) {
-      const px = 16 + rng() * 32, py = 16 + rng() * 32, rr = 10 + rng() * 16;
-      const g = ctx.createRadialGradient(px, py, 0, px, py, rr);
-      g.addColorStop(0, "rgba(255,255,255," + (0.45 + rng() * 0.35) + ")");
-      g.addColorStop(1, "rgba(255,255,255,0)");
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, rr, 0, 6.2832); ctx.fill();
-    }
-    const t = new THREE.Texture(c); t.needsUpdate = true; return freeAfterUpload(t);
-  }
   // The RPG's soft fire/smoke masks are the shared blast visual language.
   // Large composers can reuse the textures in bounded instanced fields rather
   // than approximating smoke with solid geometry or baking a silhouette card.
   CBZ.cityBlastPuffAssets = function () {
     if (!puffTex) puffTex = makePuffTexture();
-    if (!smokeTex) smokeTex = makeSmokeTexture();
     blastTexReady();
-    return { flame: puffTex, smoke: smokeTex, fireTex: fireTex, smokeB: smokeB };
+    return { flame: puffTex, fireTex: fireTex, smokeB: smokeB };
   };
-  function getPuff(additive, smoke, tex) {
+  function getPuff(additive, tex) {
     if (!puffTex) puffTex = makePuffTexture();
-    if (smoke && !smokeTex) smokeTex = makeSmokeTexture();
     let p = puffPool.pop();
     if (!p) {
       if (puffs.length >= PUFF_CAP) return null;
       const m = new THREE.SpriteMaterial({ map: puffTex, depthWrite: false, depthTest: true, transparent: true, opacity: 0 });
-      p = new THREE.Sprite(m); p.renderOrder = 9; scene.add(p);
+      p = new THREE.Sprite(m); scene.add(p);
     }
-    const wantMap = tex || (smoke ? smokeTex : puffTex);
+    const wantMap = tex || puffTex;
     if (p.material.map !== wantMap) { p.material.map = wantMap; p.material.needsUpdate = true; } // rebind sampler on swap
     p.material.blending = additive ? THREE.AdditiveBlending : THREE.NormalBlending;
-    // smoke sits behind the rolling fireball body, which sits behind the hot cores
-    p.renderOrder = smoke ? 6 : (additive ? 9 : 8);
+    // the rolling fireball body sits behind the hot cores
+    p.renderOrder = additive ? 9 : 8;
     p.visible = true; return p;
   }
   // THE ROLLING BODY's ramp (normal-blended, dark-edged puffs): it starts as
@@ -701,34 +590,51 @@
   // shove and debris; time does not stop for it. Those stay; the freeze is gone.
   if (CBZ.CONFIG.FX_BLAST_FIRSTFRAME == null) CBZ.CONFIG.FX_BLAST_FIRSTFRAME = true;
   function firstFrameOn() { return CBZ.CONFIG.FX_BLAST_FIRSTFRAME !== false; }
-  /* A puff is one pooled sprite with a small motion law. The original fields
-     (base, pop, life, maxOp, spin, vx/vy/vz, shade, smoke, delay) behave exactly as before;
-     the explosion added the ones below, all optional:
+  /* A puff of FLAME is one pooled sprite with a small motion law; a puff of SMOKE or DUST (o.smoke) is a particle of the
+     one engine (smokePuff below). Every field is optional:
+       base, pop  how wide at birth and at the end (m)      life, delay (s)      maxOp   opacity      spin
+       vx,vy,vz   velocity
        tex        a specific sprite texture (the billow variants)
        body       a normal-blended fireball puff (dark-edged, BODY ramp)
-       drag       per-second velocity loss (smoke default 0.5 on x/z, else 0)
+       drag       per-second velocity loss (smoke default 0.5, else 0)
        buoy       upward acceleration (smoke default 0.6, else 0)
        grav       downward acceleration (embers)
-       capY       above this height the puff stops rising and spreads (mushroom)
-       rx,rz      the outward direction it spreads in above capY
-       wx,wz      wind drift, m/s
+       capY       above this height the puff stops rising
+       wx,wz      wind drift of a flame, m/s (smoke goes with the engine's wind)
        tone       [r,g,b] soot colour (else grey `shade`)
        noHeat     smoke that never glowed (dust)
        fin        smoke fade-in fraction of life (default 0.25) */
+  /* SMOKE WAS A PICTURE ON A CARD: one of three, each with its own material and its own draw, as bright as its tint
+     whatever shone on it, and it went by turning transparent. It is the engine's now: lit by the sun and the sky, its
+     lumps the air's own, glowing in its folds while it is new, eaten away to wisps; all of it one draw.
+     The height the old motion law reached over the life is kept, as a rise that slows while the smoke mixes with air. */
+  const _sm = { x: 0, y: 0, z: 0, n: 1, r: 0, vx: 0, vy: 0, vz: 0, life: 1, lifeR: 0.08, size: 1, grow: 1, drag: 0.5, buoy: 0, turb: 0.8, op: 0.5, temp: 0, tone: 0.5, rgb: [0, 0, 0], wet: false, fin: 0.3, delay: 0, ground: undefined };
+  function smokePuff(x, y, z, o) {
+    const GP = CBZ.gpuParticles; if (!GP) return false;
+    const L = o.life, k = Math.max(0.25, o.drag != null ? o.drag : 0.5), vy = o.vy || 0, e = (1 - Math.exp(-k * L)) / k;
+    let H = (vy + 0.5 * (o.buoy != null ? o.buoy : 0.6) * L) * L * 0.8;
+    if (o.capY != null) H = Math.min(H, Math.max(0, o.capY - y) + o.pop * 0.5);
+    _sm.x = x; _sm.y = y; _sm.z = z; _sm.vx = o.vx || 0; _sm.vy = vy; _sm.vz = o.vz || 0;
+    _sm.life = L * 1.15; _sm.drag = k; _sm.buoy = k * (H - vy * e) / Math.max(0.05, L - e);
+    _sm.size = o.base * 0.56; _sm.grow = o.pop * 0.56;
+    _sm.op = Math.min(0.95, (o.maxOp == null ? 1 : o.maxOp) * 1.15); _sm.temp = o.noHeat ? 0 : 0.8;
+    _sm.fin = (o.fin == null ? 0.25 : o.fin) * L; _sm.delay = o.delay || 0;
+    _sm.ground = floorAt(x, z, y);
+    const t = o.tone, c = _sm.rgb, g = Math.min(0.62, o.shade == null ? 0.16 : o.shade);
+    c[0] = t ? t[0] : g; c[1] = t ? t[1] : g * 0.98; c[2] = t ? t[2] : g * 0.95; _sm.wet = !t;
+    return GP.emit("smoke", _sm) > 0;
+  }
   function spawnPuff(x, y, z, o) {
-    const p = getPuff(o.additive !== false, o.smoke, o.tex || null);
+    if (o.smoke) return smokePuff(x, y, z, o);
+    const p = getPuff(o.additive !== false, o.tex || null);
     if (!p) return false;
     p.position.set(x, y, z); p.material.rotation = rng() * 6.2832;
     p.scale.set(o.base, o.base, 1); p.material.opacity = 0; p.visible = (o.delay || 0) <= 0;
-    const fin = o.fin == null ? 0.25 : o.fin;
-    // FIRST-FRAME TRUTH — see the flag block above. Delayed puffs (the
-    // deliberate smoke staging) keep their opacity-0 birth.
+    // FIRST-FRAME TRUTH — see the flag block above. Delayed puffs keep their opacity-0 birth.
     if (firstFrameOn() && (o.delay || 0) <= 0 && o.life > 0) {
       const t0 = Math.min(0.999, (1 / 60) / o.life);
       const mo = o.maxOp == null ? 1 : o.maxOp;
-      if (o.smoke) {
-        p.material.opacity = Math.max(0, (t0 < fin ? t0 / fin : 1) * mo);
-      } else if (o.body) {
+      if (o.body) {
         p.material.opacity = Math.max(0, (t0 < 0.06 ? t0 / 0.06 : 1) * mo);
         rampBody(p.material.color, t0);
       } else {
@@ -736,35 +642,18 @@
         rampColor(p.material.color, t0);
       }
     }
-    const shade = o.shade == null ? 0.16 : o.shade;
-    const tone = o.tone || null;
     puffs.push({
       s: p, age: -(o.delay || 0), life: o.life, base: o.base, pop: o.pop,
       x: x, y: y, z: z, vx: o.vx || 0, vy: o.vy || 0, vz: o.vz || 0,
       spin: o.spin || 0, rot: p.material.rotation,
-      smoke: !!o.smoke, body: !!o.body, maxOp: o.maxOp == null ? 1 : o.maxOp,
-      // smoke fades from charred-orange to its soot tone as it cools
-      tr: tone ? tone[0] : shade, tg: tone ? tone[1] : shade, tb: tone ? tone[2] : shade,
-      drag: o.drag != null ? o.drag : (o.smoke ? 0.5 : 0),
-      buoy: o.buoy != null ? o.buoy : (o.smoke ? 0.6 : 0),
-      grav: o.grav || 0, capY: o.capY != null ? o.capY : null,
-      rx: o.rx || 0, rz: o.rz || 0, wx: o.wx || 0, wz: o.wz || 0,
-      noHeat: !!o.noHeat, fin: fin,
+      body: !!o.body, maxOp: o.maxOp == null ? 1 : o.maxOp,
+      drag: o.drag || 0, buoy: o.buoy || 0, grav: o.grav || 0, capY: o.capY != null ? o.capY : null,
+      wx: o.wx || 0, wz: o.wz || 0,
     });
     return true;
   }
-  // SMOKE IS LIT. A sprite is unlit, so a pale puff was the brightest white in
-  // the frame at midnight and under an ash cloud alike: it takes the light that
-  // is falling (sun and sky, 1 on a clear noon in any mode).
-  function smokeLight() {
-    const S = CBZ.sun, H = CBZ.hemi;
-    if (!S || !H) return 1;
-    const k = ((S.color.r + S.color.g + S.color.b) / 3 * S.intensity * 0.45 + (H.color.r + H.color.g + H.color.b) / 3 * H.intensity) / 1.08;
-    return Math.max(0.06, Math.min(1, k)) * (CBZ.worldLook > 0 ? 0.62 : 1);
-  }
   function updatePuffs(dt) {
     if (!puffs.length) return;
-    const L = smokeLight();
     for (let i = puffs.length - 1; i >= 0; i--) {
       const p = puffs[i]; p.age += dt;
       if (p.age < 0) continue;                 // still in its spawn delay
@@ -774,55 +663,34 @@
       const sc = p.base + (p.pop - p.base) * easeOutCubic(t);
       p.s.scale.set(sc, sc, 1);
       if (p.spin) { p.rot += p.spin * dt; p.s.material.rotation = p.rot; }
-      if (p.smoke) {
-        // negative gravity: smoke rises, drifts, and slows as it expands/cools
-        p.vy += p.buoy * dt;
-        const k = Math.max(0, 1 - p.drag * dt);
-        p.vx *= k; p.vz *= k;
-        if (p.capY !== null && p.y > p.capY) {
-          // the column's head: rising stalls and the smoke rolls outward
-          p.vy *= Math.max(0, 1 - 1.6 * dt);
-          p.vx += p.rx * 1.5 * dt; p.vz += p.rz * 1.5 * dt;
-        }
+      if (p.drag) { const k = Math.max(0, 1 - p.drag * dt); p.vx *= k; p.vy *= k; p.vz *= k; }
+      if (p.buoy || p.grav) p.vy += (p.buoy - p.grav) * dt;
+      if (p.capY !== null && p.y > p.capY && p.vy > 0) p.vy *= Math.max(0, 1 - 2.5 * dt);
+      if (p.vx || p.vy || p.vz || p.wx || p.wz) {
         p.x += (p.vx + p.wx) * dt; p.y += p.vy * dt; p.z += (p.vz + p.wz) * dt;
         p.s.position.set(p.x, p.y, p.z);
-        // first instant glows hot from the dying fireball, then darkens to soot
-        const heat = p.noHeat ? 0 : Math.max(0, 1 - t * 4);
-        p.s.material.color.setRGB(p.tr * L + heat * 0.55, p.tg * L + heat * 0.18, p.tb * L);
-        // smoke fades IN then slowly OUT (lingers)
-        const fade = t < p.fin ? t / p.fin : 1 - (t - p.fin) / (1 - p.fin);
-        p.s.material.opacity = Math.max(0, fade * p.maxOp);
+      }
+      if (p.body) {
+        // the rolling fireball: snaps in, holds while it climbs, then thins
+        // as the soot puffs spawned behind it take over
+        p.s.material.opacity = Math.max(0, (t < 0.06 ? t / 0.06 : (t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45)) * p.maxOp);
+        rampBody(p.s.material.color, t);
       } else {
-        if (p.drag) { const k = Math.max(0, 1 - p.drag * dt); p.vx *= k; p.vy *= k; p.vz *= k; }
-        if (p.buoy || p.grav) p.vy += (p.buoy - p.grav) * dt;
-        if (p.capY !== null && p.y > p.capY && p.vy > 0) p.vy *= Math.max(0, 1 - 2.5 * dt);
-        if (p.vx || p.vy || p.vz || p.wx || p.wz) {
-          p.x += (p.vx + p.wx) * dt; p.y += p.vy * dt; p.z += (p.vz + p.wz) * dt;
-          p.s.position.set(p.x, p.y, p.z);
-        }
-        if (p.body) {
-          // the rolling fireball: snaps in, holds while it climbs, then thins
-          // as the soot puffs spawned behind it take over
-          p.s.material.opacity = Math.max(0, (t < 0.06 ? t / 0.06 : (t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45)) * p.maxOp);
-          rampBody(p.s.material.color, t);
-        } else {
-          // flame puffs ramp white->yellow->orange->red
-          p.s.material.opacity = Math.max(0, (t < 0.1 ? t / 0.1 : 1 - (t - 0.1) / 0.9) * p.maxOp);
-          rampColor(p.s.material.color, t);
-        }
+        // flame puffs ramp white->yellow->orange->red
+        p.s.material.opacity = Math.max(0, (t < 0.1 ? t / 0.1 : 1 - (t - 0.1) / 0.9) * p.maxOp);
+        rampColor(p.s.material.color, t);
       }
     }
   }
 
   // a breath of cigarette smoke (entities/poses.js smoke): one small pale puff of the same pool
   CBZ.breathSmoke = function (x, y, z, dx, dz) {
-    blastTexReady();
-    spawnPuff(x, y, z, { additive: false, smoke: true, tex: smokeB[0] || null, base: 0.05, pop: 0.42 + rng() * 0.2, life: 1.5 + rng() * 0.7, maxOp: 0.20, noHeat: true, fin: 0.18, shade: 0.86, spin: (rng() - 0.5) * 0.6, vx: (dx || 0) * 0.45, vy: 0.10, vz: (dz || 0) * 0.45, buoy: 0.12 });
+    spawnPuff(x, y, z, { smoke: true, base: 0.05, pop: 0.42 + rng() * 0.2, life: 1.5 + rng() * 0.7, maxOp: 0.20, noHeat: true, fin: 0.18, shade: 0.86, vx: (dx || 0) * 0.45, vy: 0.10, vz: (dz || 0) * 0.45, buoy: 0.12 });
   };
 
   // A bounded reusable wreck plume for aircraft modules. Several callers have
   // long feature-detected this hook; defining it here keeps those crashes on
-  // the same pooled smoke sprites as explosions instead of silently doing
+  // the same smoke as explosions instead of silently doing
   // nothing. Each call is capped at six smoke puffs (plus two short flame licks
   // when opts.flame is set) and every one of them returns to puffPool.
   CBZ.cityCrashSmoke = function (x, y, z, opts) {
@@ -837,30 +705,26 @@
     const col = !!opts.column;
     // opts.low: smoke that is colder than the air (a gas canister's): it comes out hard, lies on the ground and goes off along it with the wind
     const low = !!opts.low;
-    let wx = 1.5, wz = 0.75;
-    if (CBZ.weatherWind) {
-      try { const w = CBZ.weatherWind(); if (w && Number.isFinite(w.x + w.z)) { const l = Math.hypot(w.x, w.z) || 1, sp = Math.max(0.8, Math.min(3, (+w.speed || 0) * 0.3)); wx = w.x / l * sp; wz = w.z / l * sp; } } catch (e) {}
-    }
     blastTexReady();
     for (let i = 0; i < count; i++) {
       const a = rng() * 6.2832, drift = 0.25 + rng() * 0.5;
       if (low) {
         const sp = 0.9 + rng() * 1.5;
-        spawnPuff(x + (rng() - 0.5) * 0.3, cy + 0.15 + rng() * 0.25, z + (rng() - 0.5) * 0.3, { additive: false, smoke: true, tex: smokeB[i % 3] || null, base: 0.35 * scale, pop: (2.4 + rng() * 1.8) * scale,
-          life: 6.5 + rng() * 4, maxOp: 0.5, wx: wx * 0.75, wz: wz * 0.75, noHeat: true, fin: 0.05, buoy: 0.035, drag: 0.9, tone: opts.tone || [0.86, 0.86, 0.79], spin: (rng() - 0.5) * 0.6,
+        spawnPuff(x + (rng() - 0.5) * 0.3, cy + 0.15 + rng() * 0.25, z + (rng() - 0.5) * 0.3, { smoke: true, base: 0.35 * scale, pop: (2.4 + rng() * 1.8) * scale,
+          life: 6.5 + rng() * 4, maxOp: 0.5, noHeat: true, fin: 0.05, buoy: 0.035, drag: 0.9, tone: opts.tone || [0.86, 0.86, 0.79],
           vx: Math.cos(a) * sp, vy: 0.25 + rng() * 0.45, vz: Math.sin(a) * sp, delay: i * 0.06 });
         continue;
       }
       spawnPuff(x + (rng() - 0.5) * 1.5 * scale,
         cy + 0.3 + rng() * 0.8 * scale,
         z + (rng() - 0.5) * 1.5 * scale, {
-          additive: false, smoke: true, tex: smokeB[i % 3] || null, base: 1.15 * scale,
+          smoke: true, base: 1.15 * scale,
           pop: (col ? 6.2 + rng() * 3 : 4.2 + rng() * 2.2) * scale,
           life: col ? 8 + rng() * 4 : 3.6 + rng() * 2.2, maxOp: col ? 0.58 : 0.42,
-          wx: wx, wz: wz, noHeat: !opts.flame, fin: col ? 0.10 : 0.22,
+          noHeat: !opts.flame, fin: col ? 0.10 : 0.22,
           buoy: col ? 0.35 : undefined, drag: col ? 0.3 : undefined,
           // opts.shade: a caller's own grey (tear gas is near-white, 0.75+)
-          shade: opts.shade != null ? Math.max(0, Math.min(1, +opts.shade)) + rng() * 0.05 : 0.065 + rng() * 0.045, spin: (rng() - 0.5),
+          shade: opts.shade != null ? Math.max(0, Math.min(1, +opts.shade)) + rng() * 0.05 : 0.065 + rng() * 0.045,
           vx: Math.cos(a) * drift, vy: col ? 2.6 + rng() * 1.2 : 1.2 + rng() * 1.0,
           vz: Math.sin(a) * drift, delay: i * 0.08 + rng() * 0.1,
         });
@@ -904,8 +768,6 @@
     pointBurst(x, z, Math.max(1, Math.round((catastrophic ? 30 : (hard ? 18 : 6)) * fxq)), 0xfff0c0, 0.1, 4 + speed * 0.25, catastrophic ? 0.45 : 0.32, false);
     // kicked-up dust
     pointBurst(x, z, Math.max(1, Math.round((catastrophic ? 34 : (hard ? 22 : 8)) * fxq)), 0x8b8175, catastrophic ? 0.44 : 0.3, 1 + speed * 0.07, catastrophic ? 0.9 : 0.62, true);
-    // shattered GLASS — pale blue-white shimmering shards (additive twinkle)
-    if (hard) pointBurst(x, z, Math.max(1, Math.round((catastrophic ? 30 : 16) * fxq)), 0xcfe6ff, 0.09, 3 + speed * 0.16, catastrophic ? 0.8 : 0.6, false);
     if (hard) {
       // debris pool keeps its full cap; only the per-event spawn rides the tier
       if (CBZ.debris) {
@@ -916,14 +778,14 @@
       }
       addScuff(x, z, catastrophic ? 3 : 1.4, catastrophic ? 9 : 5);   // a scuff/skid stain even on a hard (non-fatal) wall hit
       if (catastrophic) {
-        const cAtt = PURE.shakeAtten(camDist(x, floorAt(x, z) + 0.7, z), 24);
+        const cy0 = floorAt(x, z) + 0.9, cAtt = PURE.shakeAtten(camDist(x, cy0, z), 24);
         if (CBZ.shake && cAtt > 0.03) CBZ.shake(1.6 * cAtt);
         // (no flames: a wreck burns when its petrol has found a spark, city/carfluids.js, and then it is a real fire)
         for (let i = 0; i < 4; i++) {
           const a = rng() * 6.2832, dr = 0.3 + rng() * 0.5;
-          spawnPuff(x + (rng() - 0.5) * 1.2, 0.9 + rng() * 0.5, z + (rng() - 0.5) * 1.2,
-            { additive: false, smoke: true, base: 1.2, pop: 4 + rng() * 2,
-              life: 2.4 + rng() * 1.4, maxOp: 0.34, shade: 0.15, spin: (rng() - 0.5),
+          spawnPuff(x + (rng() - 0.5) * 1.2, cy0 + rng() * 0.5, z + (rng() - 0.5) * 1.2,
+            { smoke: true, base: 1.2, pop: 4 + rng() * 2,
+              life: 2.4 + rng() * 1.4, maxOp: 0.34, shade: 0.15,
               vx: Math.cos(a) * dr, vy: 1.0 + rng() * 0.6, vz: Math.sin(a) * dr,
               delay: 0.15 + rng() * 0.3 });
         }
@@ -1603,6 +1465,7 @@
         const gOff = isWallHit ? 0.85 : 0;
         V.glare(x + (nrmV ? nrmV.x * gOff : 0), cy + R0 * 0.32, z + (nrmV ? nrmV.z * gOff : 0), { r: gRad, peak: gPeak, hold: gHold, tau: gTau, col: gCol });
       }
+      if (!airburst && !o.elevated && !isWallHit && K.dust > 0) sweepGround(x, gy, z, R0, dustTone, K.dust);
       // Flying 3D clods/grit/burning shards on ALL ground & wall blasts — sells
       // physical impact & replaces the old fake flat beige dust-sprite pancake!
       if (V.clods && !o.cutMesh && !airburst && (K.frag > 0.25 || isFuel || isAircraft || isCar)) {
@@ -1672,12 +1535,12 @@
     for (let i = 0; i < nSoot; i++) {
       const a = rng() * 6.2832, rr = (0.4 + rng() * 0.9) * P, sp = 0.8 + rng() * 1.4;
       spawnPuff(x + Math.cos(a) * rr + bx * 0.25, cy + (0.8 + rng() * 1.2) * P * K.rise, z + Math.sin(a) * rr + bz * 0.25, {
-        smoke: true, additive: false, tex: smokeB[i % 3],
+        smoke: true,
         base: 1.4 * P, pop: (4.8 + rng() * 3) * P * Math.sqrt(K.smoke), life: 7 + rng() * 5,
-        maxOp: 0.62, tone: K.tone, spin: (rng() - 0.5) * 0.7,
+        maxOp: 0.62, tone: K.tone,
         vx: Math.cos(a) * sp, vy: (1.8 + rng() * 1.2) * K.rise, vz: Math.sin(a) * sp,
         drag: 0.6, buoy: 0.45, capY: o.elevated ? null : gy + (9 + 5 * P) * K.rise,
-        rx: Math.cos(a), rz: Math.sin(a), wx: wx, wz: wz, fin: 0.12,
+        fin: 0.12,
         delay: 0.3 + rng() * 0.5,
       });
     }
@@ -1688,11 +1551,11 @@
       for (let i = 0; i < nDust; i++) {
         const a = (i / nDust) * 6.2832 + rng() * 0.4, sp = (9 + rng() * 6) * sq;
         spawnPuff(x + Math.cos(a) * 0.8, gy + 0.35 + rng() * 0.3, z + Math.sin(a) * 0.8, {
-          smoke: true, additive: false, tex: smokeB[i % 3],
+          smoke: true,
           base: 0.8, pop: (3.2 + rng() * 2) * sq * K.dust, life: 1.8 + rng() * 1.3,
-          maxOp: 0.42, tone: dt0, noHeat: true, spin: (rng() - 0.5),
+          maxOp: 0.42, tone: dt0, noHeat: true,
           vx: Math.cos(a) * sp, vy: 0.3 + rng() * 0.5, vz: Math.sin(a) * sp,
-          drag: 2.6, buoy: 0.12, wx: wx * 0.5, wz: wz * 0.5, fin: 0.08,
+          drag: 2.6, buoy: 0.12, fin: 0.08,
           delay: 0.02 + rng() * 0.04,
         });
       }
@@ -1813,14 +1676,14 @@
     for (let i = 0; i < 2; i++) {
       const ox = (rng() - 0.5) * 0.9 * scale, oy = (rng() - 0.5) * 0.6 * scale, oz = (rng() - 0.5) * 0.9 * scale;
       spawnPuff(x + ox, y + oy, z + oz, {
-        smoke: true, additive: false, tex: smokeB[(rng() * 3) | 0],
+        smoke: true,
         base: (0.85 + rng() * 0.35) * scale, pop: (3.6 + rng() * 2.2) * scale,
         life: 3.4 + rng() * 1.8, maxOp: 0.72,
-        tone: [0.045, 0.042, 0.040], noHeat: false, spin: (rng() - 0.5) * 1.4,
+        tone: [0.045, 0.042, 0.040], noHeat: false,
         vx: (vx || 0) * 0.22 + (rng() - 0.5) * 1.4,
         vy: Math.max(-1.5, (vy || 0) * 0.15) + 0.8 + rng() * 0.8,
         vz: (vz || 0) * 0.22 + (rng() - 0.5) * 1.4,
-        drag: 0.85, buoy: 0.45, wx: W.x * 0.65, wz: W.z * 0.65, fin: 0.06,
+        drag: 0.85, buoy: 0.45, fin: 0.06,
       });
     }
     // Visible orange-gold burning engine flame licking off the spinning fuselage
@@ -2018,13 +1881,12 @@
       if (camDist(c.x, c.gy, c.z) > 260) continue;
       const cool = 1 - c.t / c.dur, a = rng() * 6.2832;
       spawnPuff(c.x + Math.cos(a) * 0.55 * c.str, c.gy + 0.9 + rng() * 0.6, c.z + Math.sin(a) * 0.55 * c.str, {
-        smoke: true, additive: false, tex: smokeB[(rng() * 3) | 0],
+        smoke: true,
         base: 0.95 * c.str, pop: (4.2 + rng() * 2.8) * c.str * (0.65 + 0.35 * cool), life: 8 + rng() * 4,
         maxOp: 0.52 * (0.25 + 0.75 * cool), tone: c.tone, noHeat: c.t > 1.2,
-        spin: (rng() - 0.5) * 0.65,
         vx: Math.cos(a) * 0.35, vy: 2.5 + rng() * 1.0 * c.str, vz: Math.sin(a) * 0.35,
-        drag: 0.38, buoy: 0.18, capY: c.capY, rx: Math.cos(a), rz: Math.sin(a),
-        wx: W.x, wz: W.z, fin: 0.14,
+        drag: 0.38, buoy: 0.18, capY: c.capY,
+        fin: 0.14,
       });
     }
     // the fire nearest the lens gets the pooled light, flickering with it
@@ -2050,11 +1912,11 @@
       if (f.sacc <= 0) {
         f.sacc = (0.55 + rng() * 0.4) / rate;
         spawnPuff(f.x, f.y + 0.6 * s, f.z, {
-          smoke: true, additive: false, tex: smokeB[(rng() * 3) | 0],
+          smoke: true,
           base: 0.6 * s, pop: (2.4 + rng() * 1.6) * s, life: 4 + rng() * 2.4,
-          maxOp: 0.36 * k, tone: PURE.KINDS.car.tone, spin: (rng() - 0.5) * 0.6,
+          maxOp: 0.36 * k, tone: PURE.KINDS.car.tone,
           vx: (rng() - 0.5) * 0.3, vy: 1.3 + rng() * 0.6, vz: (rng() - 0.5) * 0.3,
-          buoy: 0.35, wx: W.x, wz: W.z, fin: 0.15,
+          buoy: 0.35, fin: 0.15,
         });
       }
     }
@@ -2656,8 +2518,7 @@
   //      cityBlastWall's own note (1) already diagnosed and deleted from its
   //      path — woundScorch quietly reintroduced it one function over.
   //  (b) addBlastWound — the 60–90 s wall smoke emitter. Every puff it spawns is
-  //      the LUMPY smoke sprite (makeSmokeTexture draws SEVEN overlapping soft
-  //      blobs), seated 0.6 m off the face at shade 0.12–0.16 (near-black), at
+  //      a smoke puff seated 0.6 m off the face at shade 0.12–0.16 (near-black), at
   //      ~2/s with a 3.6–5.2 s life — so roughly EIGHT dark blurry blobs hang
   //      against the glass continuously for a minute and a half, replenished as
   //      fast as they die. Sprites are camera-facing, so the cluster reads as
@@ -2722,16 +2583,15 @@
     // pale concrete dust sheeting down the face below the wound, staggered so
     // it visibly CASCADES instead of appearing all at once
     blastTexReady();
-    const Wf = windNow();
     const drop = Math.min(Math.max(2, y - 0.5), 14);
     const nd = Math.round(4 + 2.5 * power);
     for (let i = 0; i < nd; i++) {
       const f = i / nd;
       spawnPuff(x + tx * (rng() - 0.5) * 2 + nx * 0.5, y - f * drop, z + tz * (rng() - 0.5) * 2 + nz * 0.5, {
-        additive: false, smoke: true, tex: smokeB[i % 3], noHeat: true,
+        smoke: true, noHeat: true,
         base: 0.9, pop: 2.6 + rng() * 1.8,
         life: 1.5 + rng() * 0.8, maxOp: 0.26, tone: DUST_WALL, fin: 0.14,
-        spin: (rng() - 0.5), buoy: -0.08, drag: 0.75, wx: Wf.x * 0.4, wz: Wf.z * 0.4,
+        buoy: -0.08, drag: 0.75,
         vx: nx * 0.7 + tx * (rng() - 0.5), vy: -(1.5 + rng() * 2.2), vz: nz * 0.7 + tz * (rng() - 0.5),
         delay: f * 0.45 + rng() * 0.08,
       });
@@ -2898,15 +2758,14 @@
     // (5) a concrete DUST CLOUD punching out of the wound + a low billow that
     //     rolls down to the heap (never glowing orange or floating upward!)
     blastTexReady();
-    const Wr = windNow();
     pointBurst(x, z, Math.round(22 + 14 * power), 0xa39a8c, 0.5, 3.5 + power * 1.2, 1.2, true, y);
     for (let i = 0; i < Math.round(3 + power * 2); i++) {
       const sp = 1.2 + rng() * 1.6;
       spawnPuff(x + nx * (0.4 + rng() * 0.6), y + (rng() - 0.4) * width * 0.5, z + nz * (0.4 + rng() * 0.6), {
-        additive: false, smoke: true, tex: smokeB[i % 3], noHeat: true,
+        smoke: true, noHeat: true,
         base: 1.1, pop: Math.min(5.2, (2.6 + rng() * 1.8) * Math.sqrt(power)),
         life: 1.7 + rng() * 1.0, maxOp: 0.26, tone: DUST_WALL, fin: 0.14,
-        spin: (rng() - 0.5), buoy: -0.05, drag: 0.8, wx: Wr.x * 0.45, wz: Wr.z * 0.45,
+        buoy: -0.05, drag: 0.8,
         vx: nx * sp + (rng() - 0.5), vy: 0.1 + rng() * 0.4, vz: nz * sp + (rng() - 0.5),
         delay: rng() * 0.2,
       });
@@ -2916,10 +2775,10 @@
     for (let i = 0; i < Math.round(3 + power * 1.5); i++) {
       const f = rng();
       spawnPuff(x + (rng() - 0.5) * width + nx * 0.5, top - f * drop, z + (rng() - 0.5) * width + nz * 0.5, {
-        additive: false, smoke: true, tex: smokeB[i % 3], noHeat: true,
+        smoke: true, noHeat: true,
         base: 0.9, pop: 2.6 + rng() * 1.6,
         life: 1.4 + rng() * 0.8, maxOp: 0.25, tone: DUST_WALL, fin: 0.14,
-        spin: (rng() - 0.5), buoy: -0.08, drag: 0.75, wx: Wr.x * 0.4, wz: Wr.z * 0.4,
+        buoy: -0.08, drag: 0.75,
         vx: nx * 0.5, vy: -(1.4 + rng() * 1.8), vz: nz * 0.5,
         delay: f * 0.45,
       });
@@ -2933,7 +2792,7 @@
   // ---- CBZ.cityDustKick — a cheap pooled DUST CLOUD at a blast seat ----------
   // The generic "breath of pulverized debris" a detonation kicks up off the deck,
   // exposed so fracture.js's debris-burst (CBZ.cityFracture(pos,r,dir)) and any
-  // other caller can drop a dust pop without owning the puff/point-burst pools.
+  // other caller can drop a dust pop without owning the pools.
   // WHY: shrapnel + a scorch alone read dry; the dust is what sells "concrete
   // just shattered here". Pooled (pointBurst ring + spawnPuff pool), so it's
   // draw-call-cheap and can't flood; power scales the volume. Headless-safe.
@@ -2996,17 +2855,16 @@
     // CONSERVATION OF MATTER). The dust column below is DUST, not debris — a
     // blast really does make it out of nothing you can pick up — and stays.
     blastTexReady();
-    const Wh = windNow();
     const drop = Math.min(Math.max(3, top - 0.5), 26);   // extend the cascade to the wound HEIGHT
     const nCol = Math.round(5 + power * 2.5);
     for (let i = 0; i < nCol; i++) {
       const f = i / nCol;                                 // staggered top→bottom
       spawnPuff(x + (rng() - 0.5) * width * 1.2 + nx * 0.5, top - f * drop,
         z + (rng() - 0.5) * width * 1.2 + nz * 0.5, {
-          additive: false, smoke: true, tex: smokeB[i % 3], noHeat: true,
+          smoke: true, noHeat: true,
           base: 1.0, pop: Math.min(5.8, (2.6 + rng() * 1.8) * Math.sqrt(power)),
           life: 1.6 + rng() * 1.0, maxOp: 0.26, tone: DUST_WALL, fin: 0.14,
-          spin: (rng() - 0.5), buoy: -0.08, drag: 0.75, wx: Wh.x * 0.45, wz: Wh.z * 0.45,
+          buoy: -0.08, drag: 0.75,
           vx: nx * 0.6 + (rng() - 0.5), vy: -(1.5 + rng() * 2.2), vz: nz * 0.6 + (rng() - 0.5),
           delay: f * 0.5 + rng() * 0.08,
         });
@@ -3134,15 +2992,14 @@
     if (!carved) rubbleHeap(faceX, faceZ, fnx, fnz, (1.6 + width * 0.4) * 1.2, 1.1 + power * 0.25, Math.round(20 + width * 3), faceMat);
     // (4) a dust PALL rolling off the collapsing section
     blastTexReady();
-    const Wc = windNow();
     pointBurst(faceX, faceZ, Math.round(24 + 16 * power), 0xa39a8c, 0.6, 2.4 + power, 1.5, true, woundY);
     for (let i = 0; i < Math.round(4 + power * 2); i++) {
       const sp = 1.4 + rng() * 2.0;
       spawnPuff(faceX + fnx * (0.4 + rng()), woundY + (rng() - 0.3) * width, faceZ + fnz * (0.4 + rng()), {
-        additive: false, smoke: true, tex: smokeB[i % 3], noHeat: true,
+        smoke: true, noHeat: true,
         base: 1.3, pop: Math.min(6.2, (3.0 + rng() * 2.0) * Math.sqrt(power)),
         life: 2.2 + rng() * 1.2, maxOp: 0.26, tone: DUST_WALL, fin: 0.14,
-        spin: (rng() - 0.5), buoy: -0.04, drag: 0.75, wx: Wc.x * 0.45, wz: Wc.z * 0.45,
+        buoy: -0.04, drag: 0.75,
         vx: fnx * sp + (rng() - 0.5), vy: 0.3 + rng() * 0.6, vz: fnz * sp + (rng() - 0.5),
         delay: rng() * 0.25,
       });
@@ -3152,10 +3009,10 @@
     for (let i = 0; i < Math.round(5 + power * 2); i++) {
       const f = rng();
       spawnPuff(faceX + (rng() - 0.5) * width + fnx * 0.5, top - f * drop, faceZ + (rng() - 0.5) * width + fnz * 0.5, {
-        additive: false, smoke: true, tex: smokeB[i % 3], noHeat: true,
+        smoke: true, noHeat: true,
         base: 1.0, pop: 2.8 + rng() * 1.8,
         life: 1.5 + rng() * 0.9, maxOp: 0.25, tone: DUST_WALL, fin: 0.14,
-        spin: (rng() - 0.5), buoy: -0.08, drag: 0.75, wx: Wc.x * 0.4, wz: Wc.z * 0.4,
+        buoy: -0.08, drag: 0.75,
         vx: fnx * 0.5, vy: -(1.5 + rng() * 2.0), vz: fnz * 0.5,
         delay: f * 0.5,
       });
@@ -3333,9 +3190,8 @@
       w.acc = 0.45 + rng() * 0.35;
       const cool = 1 - w.t / w.dur;
       spawnPuff(w.x + w.nx * 0.6 + (rng() - 0.5) * 0.5, w.y + 0.3, w.z + w.nz * 0.6 + (rng() - 0.5) * 0.5, {
-        additive: false, smoke: true, base: 0.9, pop: (3.2 + rng() * 2.2) * (0.55 + 0.45 * cool),
+        smoke: true, base: 0.9, pop: (3.2 + rng() * 2.2) * (0.55 + 0.45 * cool),
         life: 3.6 + rng() * 1.6, maxOp: 0.32 * (0.45 + 0.55 * cool), shade: 0.12 + rng() * 0.04,
-        spin: (rng() - 0.5) * 0.8,
         vx: w.nx * (0.5 + rng() * 0.4) + (rng() - 0.5) * 0.3,
         vy: 1.1 + rng() * 0.8,
         vz: w.nz * (0.5 + rng() * 0.4) + (rng() - 0.5) * 0.3,
@@ -3347,32 +3203,6 @@
     }
     // the flash light, the queued crater marks, the smoke columns, the fires
     stepAftermath(dt);
-    const grav = (CBZ.TUNE && CBZ.TUNE.gravity) || 22;
-    for (let i = bursts.length - 1; i >= 0; i--) {
-      const b = bursts[i]; b.t += dt;
-      // step ONLY the live particles. n = count*3 for a pooled slot (its buffer
-      // is BURST_MAX long but only `count` are alive) and the full length for the
-      // legacy per-blast path — identical motion to before in both cases.
-      const n = b.n != null ? b.n : b.pos.length;
-      for (let j = 0; j < n; j += 3) {
-        b.vel[j + 1] -= grav * (b.dust ? 0.16 : 0.65) * dt;
-        b.pos[j] += b.vel[j] * dt; b.pos[j + 1] += b.vel[j + 1] * dt; b.pos[j + 2] += b.vel[j + 2] * dt;
-      }
-      b.geo.attributes.position.needsUpdate = true;
-      b.mat.opacity = Math.max(0, (b.op0 != null ? b.op0 : (b.dust ? 0.5 : 0.95)) * (1 - b.t / b.life));
-      if (b.t >= b.life) {
-        if (b.slot) {
-          // POOLED: just retire the slot for reuse — no scene churn, no dispose,
-          // no GC. (If the slot was already re-acquired by a later burst its
-          // .live points elsewhere; only clear it if it still references us.)
-          b.mesh.visible = false; b.geo.setDrawRange(0, 0);
-          if (b.slot.live === b) b.slot.live = null;
-        } else {
-          scene.remove(b.mesh); b.geo.dispose(); b.mat.dispose();
-        }
-        bursts.splice(i, 1);
-      }
-    }
     for (let i = scorches.length - 1; i >= 0; i--) {
       const s = scorches[i]; s.t += dt;
       if (s.t < 0.25) s.mat.opacity = (s.t / 0.25) * 0.9;          // snap in with the blast
@@ -3382,35 +3212,19 @@
   });
 
   // ---- FIRST-BLAST PREWARM (the owner-filmed rocket freeze, part 1) ---------
-  // Everything here used to be minted LAZILY on the FIRST blast of a session:
-  // four canvas textures (scorch/splat/puff/smoke), the whole pooled point-burst
-  // ring, and ~a hundred fireball/smoke sprites — all in the impact frame, and
-  // (worse) all with r128 shader programs that only compile the first time an
-  // object actually RENDERS (invisible pools never compile). On an iPad that
-  // stacked canvas rasterisation + allocation + several synchronous
-  // compileShader/linkProgram calls into one frame: the "sometimes it takes SO
-  // LONG" hitch — 'sometimes' because it is exactly ONCE per session, on the
-  // first rocket/explosion. Build ALL of it at load instead; core/fxwarm.js
-  // then compiles the programs during the play-start transition so the first
-  // real blast hits fully warm caches. NOTE the eager texture bakes consume the
-  // module rng in a FIXED order at init — every client advances the stream
-  // identically, so cross-client FX determinism is preserved (it only shifts
-  // relative to older builds, which is fine: streams are per-version).
+  // Canvas textures and the flame sprites a blast needs are made at load, not in
+  // the impact frame; core/fxwarm.js then links their programs during the
+  // play-start transition. The eager bakes consume the module rng in a FIXED
+  // order at init, so every client advances the stream identically.
   scorchTex = makeScorchTexture();
   puffTex = makePuffTexture();
-  smokeTex = makeSmokeTexture();
-  for (let i = 0; i < RING_CAP; i++) if (!burstPool[i]) burstPool[i] = makeBurstSlot();
-  // seed the fireball/smoke sprite pool with enough bodies for a full rocket
-  // blast (fireball+smoke+embers layers peak around this count) — same shape
-  // getPuff() builds, parked invisible exactly like updatePuffs() retires them.
-  // the one explosion peaks around 110-190 sprites (flash + cores + body +
-  // soot + dust + embers) plus the columns and fires it leaves, so the pool
-  // is seeded for that instead of letting the first blast mint materials
+  // the sprite pool: flames only (a blast whose volume could not be had draws up
+  // to ~70 of them, flash, cores, body and embers; licks elsewhere a handful)
   blastTexReady();
   ensureMarks();
   ensureSoot();
   flashPool.init();          // the ONE PointLight, in the scene from load, intensity 0
-  for (let i = 0; i < 180; i++) {
+  for (let i = 0; i < 72; i++) {
     const m = new THREE.SpriteMaterial({ map: puffTex, depthWrite: false, depthTest: true, transparent: true, opacity: 0 });
     const p = new THREE.Sprite(m);
     p.renderOrder = 9; p.visible = false;
@@ -3449,7 +3263,7 @@
   // (already downrange, not the outward normal); power ~0.5 (a spent round
   // barely breaking daylight) .. 3 (an airframe leaving a room-sized hole).
   // Pure composition on the pools this file already owns — chunk pool +
-  // CBZ.debris chips, the pooled sprite puffs, the pooled point-burst ring —
+  // CBZ.debris chips, the particle engine's dust and sparks —
   // so it adds no pool, no draw call class, and cannot flood. Headless-safe.
   // ============================================================
   CBZ.cityEjectaCone = function (x, y, z, nx, nz, power, opts) {
@@ -3488,7 +3302,6 @@
 
     // ---- (3) pulverised SLAB DUST chasing the jet: pale, directed
     blastTexReady();
-    const We = windNow();
     pointBurst(x + ax * 0.8, z + az * 0.8, Math.max(1, Math.round((14 + 12 * P) * fxq)),
       0xa39a8c, 0.46, 3 + P * 1.4, 1.2, true, y0);
     const nd = Math.round(2 + P * 2);
@@ -3498,10 +3311,10 @@
       const dz = az * Math.cos(a) + tz * Math.sin(a);
       const sp = 1.6 + rng() * 2.2 * P;
       spawnPuff(x + dx * (0.8 + rng() * 1.6), y0 + (rng() - 0.35) * 1.4, z + dz * (0.8 + rng() * 1.6), {
-        additive: false, smoke: true, tex: smokeB[i % 3], noHeat: true,
+        smoke: true, noHeat: true,
         base: 1.0, pop: Math.min(5.2, (2.4 + rng() * 1.8) * Math.sqrt(P)),
         life: 1.5 + rng() * 1.0, maxOp: 0.25, tone: DUST_WALL, fin: 0.14,
-        spin: (rng() - 0.5), buoy: -0.04, drag: 0.8, wx: We.x * 0.45, wz: We.z * 0.45,
+        buoy: -0.04, drag: 0.8,
         vx: dx * sp, vy: 0.15 + rng() * 0.5, vz: dz * sp,
         delay: rng() * 0.2,
       });
@@ -3643,8 +3456,7 @@
     make: function () {
       const A = CBZ.cityBlastPuffAssets(), puff = function (t) { return CBZ.warmStandIn(new THREE.SpriteMaterial({ map: t, depthWrite: false, depthTest: true, transparent: true, opacity: 0 }), "", "s"); };
       if (!scorchTex) scorchTex = makeScorchTexture();
-      return [A.flame, A.smoke].concat(A.fireTex, A.smokeB).map(puff).concat([
-        CBZ.warmStandIn(new THREE.PointsMaterial({ size: 0.1, transparent: true, opacity: 0, map: burstDot(), depthWrite: false, blending: THREE.AdditiveBlending }), "", "p"),
+      return [A.flame].concat(A.fireTex, A.smokeB).map(puff).concat([
         CBZ.warmStandIn(new THREE.MeshBasicMaterial({ map: scorchTex, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), "nu")]);
     } });
 })();

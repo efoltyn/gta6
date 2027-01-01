@@ -848,8 +848,8 @@
              "violent draws out of. Cheap because it is pooled, so a salvo " +
              "cannot flood the frame",
       needs: ["look", "water"],
-      files: ["systems/fx.js", "systems/debris.js"],
-      publishes: ["fx", "debris"],
+      files: ["systems/fx.js", "systems/gpufx.js", "systems/debris.js"],
+      publishes: ["fx", "gpuParticles", "debris"],
     },
     weather: {
       gives: "rain and snow that fall round the lens, the ground wet or white " +
