@@ -369,6 +369,7 @@
   S.STAGE = STAGE;
   S.onStage = null;                  // fn(rec, stage) — mission/HUD seam
   S.onCollapse = null;               // fn({x, z, lot, by, storeys}) — mission seam
+  S.onFall = null;                   // fn(lot, floor, wound, controlled) — it cannot stand, and begins to fall (net/networld.js)
 
   function arena() { return CBZ.city && (CBZ.city.arena || CBZ.city); }
   function inCity() { return CBZ.game && CBZ.game.mode === "city"; }
@@ -1527,6 +1528,7 @@
     if (rec.stage >= STAGE.COLLAPSING) return;
     rec.stage = STAGE.COLLAPSING; rec.t = 0;
     const b = rec.b, lot = rec.lot;
+    if (!rec.told) { rec.told = true; if (typeof S.onFall === "function") { try { S.onFall(lot, initFloor || 0, rec.wound, !!rec.controlled); } catch (e) {} } }
     getOut(rec);
     if (CBZ.roomFire) CBZ.roomFire.clear(b);
 
@@ -1669,6 +1671,22 @@
     beginCollapse(rec, 0);
     return true;
   };
+
+  /* IT FALLS ON ANOTHER PLAYER'S SCREEN, so it falls here (net/networld.js "falls"), from the same floor and the same way.
+     true: it is down or on its way; false: no such house can fall. */
+  S.fall = function (lot, floor, nx, nz, controlled) {
+    if (!lot || !lot.building) return false;
+    if (lot.demolished) return true;
+    const rec = recFor(lot), b = rec.b;
+    if (rec.stage >= STAGE.COLLAPSING) return true;
+    if (!collapsible(lot)) return false;
+    rec.told = true; if (controlled) rec.controlled = true;
+    floor = Math.max(0, Math.min(rec.floors.length - 1, floor | 0));
+    if ((nx || nz) && !rec.wound) rec.wound = { x: b.ox - nx * b.w / 2, y: (b.gy || 0) + (floor + 0.5) * (b.FH || 3.2), z: b.oz - nz * b.d / 2, nx: nx, nz: nz, floor: floor, amount: rec.cap, depth: 1 };
+    beginCollapse(rec, floor);
+    return true;
+  };
+  S.falling = function (lot) { const rec = lot && ledger.get(lot); return !!rec && rec.stage === STAGE.COLLAPSING; };
 
   /* THE SHELL is city/collapse.js's (section 3). The real building's
      geometry is MERGED into shared static buffers by core/batch.js, so moving

@@ -285,11 +285,12 @@
       });
     }
   }
-  function restore(e) {
+  function restore(e, anew) {
     if (e.state === "dead") return;
     const S = CBZ.structure, D = CBZ.cityDemolition;
     if (e.lot) {
-      // the rubble and the rebuild calendar let go of it first
+      // the rubble and the rebuild calendar let go of it first (with others in the town it is a ruin for them still)
+      if (!anew && D && D.has && D.has(e.lot) && CBZ.net && CBZ.net.ruinAway) { try { CBZ.net.ruinAway(e.lot); } catch (err) {} }
       try { if (D && D.has && D.has(e.lot) && D.rebuildAt) D.rebuildAt({ x: e.lot.cx, z: e.lot.cz }); } catch (err) {}
       try { if (S && S.forgetLot) S.forgetLot(e.lot); } catch (err) {}
       if (S && S.extraLots) { const k = S.extraLots.indexOf(e.lot); if (k >= 0) S.extraLots.splice(k, 1); }
@@ -310,7 +311,7 @@
   MP.restore = restore;
   MP.restoreAll = function () {
     while (queue.length) { const e = queue.pop(); e.state = "dead"; byB.delete(e.b); }
-    for (let i = live.length - 1; i >= 0; i--) restore(live[i]);
+    for (let i = live.length - 1; i >= 0; i--) restore(live[i], true);
   };
   // a world rebuild: the old shells went with the old root; only the plans'
   // cut sets and the ledger's lot list are left to clear

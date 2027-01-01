@@ -554,6 +554,7 @@
     const T = {};
     try { T.f = CBZ.cityFracture && CBZ.cityFracture.serialize ? CBZ.cityFracture.serialize() : null; } catch (e) {}
     try { T.d = CBZ.cityDemolition && CBZ.cityDemolition.serialize ? CBZ.cityDemolition.serialize() : null; } catch (e) {}
+    if (T.d) for (const q of waitingLots.values()) if (Number.isFinite(q.at)) T.d.list.push({ x: q.x, z: q.z, at: q.at, h: q.h ? 1 : undefined });       // (a ruin where I have no street myself)
     try { T.s = CBZ.structure && CBZ.structure.serialize ? CBZ.structure.serialize() : null; } catch (e) {}
     T.b = net.houseBlows ? net.houseBlows() : null;
     return T;
@@ -1048,11 +1049,11 @@
   // A reliable town or teardown can arrive before the guest has a shell.
   // Coalesce by the host ledger key. A later rebuild cancels an unseen hit.
   const waitingLots = new Map(), MAX_WAITING_LOTS = 2048;
-  let town = null, lotArena, lotWorld, lotCursor = 0, nextLots = 0;
+  let town = null, entering = false, lotArena, lotWorld, nextLots = 0, lotsOf = null, byLot = null;
   function clearLots() {
     waitingLots.clear();
-    lotArena = lotWorld = null;
-    lotCursor = nextLots = 0;
+    lotArena = lotWorld = lotsOf = byLot = null;
+    nextLots = 0;
   }
   function address(m) {
     return Number.isFinite(m?.x) && Number.isFinite(m?.z) ? Math.round(m.x) + "," + Math.round(m.z) : null;
@@ -1061,10 +1062,35 @@
     if (!key) return;
     waitingLots.delete(key);
     if (waitingLots.size >= MAX_WAITING_LOTS) waitingLots.delete(waitingLots.keys().next().value);
-    waitingLots.set(key, row);
+    waitingLots.set(key, row); nextLots = 0;
   }
   function waitForRuin(m) {
-    if (Number.isFinite(m?.at)) waitForLot(address(m), { x: m.x, z: m.z, at: m.at, h: m.h === 1 });
+    if (Number.isFinite(m?.at)) waitForLot(address(m), { x: m.x, z: m.z, at: m.at, h: m.h === 1, t: performance.now() });
+  }
+  // a ruin in a far quarter that is put back into its tile because I have gone: it is a ruin again when I am back
+  net.ruinAway = function (lot) {
+    const D = CBZ.cityDemolition; if (!net.active || !D?.serialize) return; const key = address({ x: lot.cx, z: lot.cz });
+    for (const r of D.serialize().list) if (address(r) === key) waitForRuin(r);
+  };
+  function lotBy(key) {
+    const L = CBZ.structure.allLots();
+    if (L !== lotsOf) { lotsOf = L; byLot = new Map(); for (const l of L) byLot.set(Math.round(l.cx) + "," + Math.round(l.cz), l); }
+    return byLot.get(key);
+  }
+  /* A house of the far quarters is drawn with its whole tile until something happens to it
+     (city/metro_promote.js): it is made one of its own first, when he is near enough to see it. */
+  function ofTile(row) {
+    const M = CBZ.metroPromote, P = CBZ.player?.pos; if (row.asked || !M?.at || !P || Math.hypot(row.x - P.x, row.z - P.z) > 1800) return;
+    row.asked = true; const r = M.at(row.x, 2, row.z, 1); if (r) M.request(r);
+  }
+  function lotTakes(lot, row) {
+    const S = CBZ.structure, D = CBZ.cityDemolition;
+    if (D.has(lot)) return true;
+    if (row.k) return lot.demolished || S.applyRow(row, lot);
+    if (row.falls) { if (row.h) D.hold?.(lot, true); S.fall(lot, row.f, row.nx, row.nz, row.c); return true; }
+    // (he sees it come down still: its heap is laid when it lies)
+    if (S.falling?.(lot) && performance.now() - row.t < 30000) return false;
+    return D.expired(row) || D.applyOne(row, lot);
   }
   function applyLots() {
     if (!waitingLots.size || performance.now() < nextLots) return;
@@ -1072,41 +1098,66 @@
     if ((lotArena && lotArena !== A) || (lotWorld && lotWorld !== g.townRun)) { clearLots(); return; }
     if (!A || !D || !S?.allLots) return;
     lotArena = A; lotWorld = g.townRun;
-    const lots = S.allLots();
-    // Slice large towns over frames. Revisit missing lots even when a builder
-    // fills a placeholder in place and the list itself never changes.
-    let budget = 4;
-    const end = Math.min(lots.length, lotCursor + 512);
-    while (lotCursor < end && budget && waitingLots.size) {
-      const lot = lots[lotCursor++], b = lot?.building;
+    let budget = 4;                        // (a fallen town over some frames, not in one)
+    for (const [key, row] of waitingLots) {
+      const lot = lotBy(key);
+      if (!lot) { if (!row.k) ofTile(row); continue; }
       // (a house that is still a record falls as one; one going up waits until it stands: city/structural.js boxOf)
-      if (!b || !(S.hasShell(lot) || lot.job) || S.raising(lot)) continue;
-      const key = Math.round(lot.cx) + "," + Math.round(lot.cz), row = waitingLots.get(key);
-      if (!row) continue;
-      budget--;
-      try {
-        if (D.has(lot) || (row.k ? lot.demolished || S.applyRow(row, lot) :
-            D.expired(row) || D.applyOne(row, lot))) waitingLots.delete(key);
-      } catch (e) { waitingLots.delete(key); console.error("[net] lot", e); }
+      if (!lot.building || !(S.hasShell(lot) || lot.job) || S.raising(lot)) continue;
+      try { if (!lotTakes(lot, row)) continue; } catch (e) { console.error("[net] lot", e); }
+      waitingLots.delete(key);
+      if (!--budget) return;
     }
-    if (!waitingLots.size) clearLots();
-    else if (lotCursor >= lots.length) { lotCursor = 0; nextLots = performance.now() + 500; }
+    if (!waitingLots.size) clearLots(); else nextLots = performance.now() + 500;
   }
+  /* A HOUSE THAT GOES, GOES FOR EVERYBODY. Each page weighs the blows it hears of by itself, and a
+     fire or a storm besides; the first to find that a house cannot stand says so as it begins to
+     fall, and it falls on all of them, from the same floor and the same way. (Only the host said so,
+     and only when it lay: what a guest brought down stood on for the host, and a guest saw a house
+     there in one picture and a heap in the next.) That it is a ruin, and since when, and when it
+     stands again is the host's word still: "bldx", "bldr".
+       a row: x z of the lot, the floor, the way of the blow nx nz, 1 its owner's | 2 a contractor's */
+  let falls = [];
+  function hookFalls() {
+    const S = CBZ.structure; if (!S || S.onFall) return;
+    S.onFall = function (lot, fl, w, tight) {
+      if (!net.active || !net.players.size || g.mode !== "city") return;
+      falls.push([Math.round(lot.cx), Math.round(lot.cz), fl | 0, w ? r2(w.nx) : 0, w ? r2(w.nz) : 0, (lot._plotHold ? 1 : 0) | (tight ? 2 : 0)]);
+    };
+  }
+  net.onEv("falls", function (m) {
+    if (!net.active || g.mode !== "city" || !Array.isArray(m.l) || m.id !== net.hostId && !net.players.has(m.id)) return;
+    for (const q of m.l.slice(0, 600)) if (Array.isArray(q) && q.length === 6 && q.every(Number.isFinite)) {
+      const row = { x: q[0], z: q[1], falls: true, f: q[2], nx: q[3], nz: q[4], h: q[5] & 1, c: q[5] & 2, t: performance.now() };
+      waitForLot(address(row), row);
+    }
+  });
   net.onEv("town", function (m) {
     if (!net.guest() || m.id !== net.hostId) return;
     clearLots();
     town = m;
+    if (entering) { entering = false; m.whole = true; }
     if (Array.isArray(m.s?.r)) for (const row of m.s.r) {
       if (typeof row?.k === "string") waitForLot(row.k, row);
     }
     if (m.d?.v === 1 && Array.isArray(m.d.list)) for (const row of m.d.list) waitForRuin(row);
     receiveCountries(m);
   });
+  net.on("welcome", function () { entering = net.guest(); falls.length = 0; });
+  // (what I had brought down in my own town stands in his)
+  function standsHere(T) {
+    const D = CBZ.cityDemolition, his = new Set(); if (!D?.serialize || T.d?.v !== 1 || !Array.isArray(T.d.list)) return;
+    for (const r of T.d.list) his.add(address(r));
+    for (const r of D.serialize().list) if (!r.h && !his.has(address(r))) D.rebuildAt(r);
+  }
   if (CBZ.onAlways) CBZ.onAlways(46.31, function () {
-    if (!(town || waitingLots.size) || !net.guest() || g.mode !== "city" || g.state !== "playing") return;
+    hookFalls();
+    if (falls.length && net.active) net.sendEv({ e: "falls", l: falls.splice(0, 600) });
+    if (!(town || waitingLots.size) || !net.active || g.mode !== "city" || g.state !== "playing" && (town || g.state !== "paused")) return;
     if (town) {
       const T = town; town = null;
       if (T.p != null && CBZ.paceTime) CBZ.paceTime(T.p);
+      if (T.whole) try { standsHere(T); } catch (e) { console.error("[net] town", e); }
       try { if (T.f && CBZ.cityFracture) CBZ.cityFracture.apply(T.f); } catch (e) { console.error("[net] town", e); }
       try { if (T.b && T.b.length) net.houseStrike(T.b); } catch (e) { console.error("[net] town", e); }
     }
