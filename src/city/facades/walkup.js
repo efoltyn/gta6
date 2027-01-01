@@ -92,6 +92,7 @@
       const base = is("tenement") ? HP.mix(H.pick(0xd003, BROWN), wall, 0.15) : is("buff") ? LIME : is("render") ? HP.shade(wall, 0.8) : is("brownstone") ? HP.shade(wall, 0.9) : wall;
       const baseMat = is("render") ? "stucco" : is("postwar") ? "brick" : "stone";
       const stone = H.aged(is("tenement") ? (H.hash(0xd004) < 0.5 ? base : LIME) : is("brownstone") ? HP.mix(HP.shade(wall, 1.12), 0x8a7a6a, 0.3) : is("render") ? HP.mix(wall, 0xe8e2d2, 0.6) : is("postwar") ? CEMENT : LIME, 0.7);
+      for (const c of [stone, HP.shade(stone, 0.95)]) F.faced(ctx, c, "stone");
       const tin = old ? H.aged(H.pick(0xd005, TIN), 0.6) : stone, door = H.pick(0xd006, DOOR);
       const raised = !is("postwar") && ST > 2;                         // the ground storey is of other stuff
       const parTop = rTop + (ctx.pp != null ? ctx.pp : 0.8), WT = (ctx.WT || 0.4) + 0.1;      // (the shell carries its walls that far over the roof and copes them: this laps over)

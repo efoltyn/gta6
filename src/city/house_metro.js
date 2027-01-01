@@ -568,6 +568,7 @@
         const wood = S.mode === "wood", brick = S.mode === "brick", v = H.hash(0x4e1);
         const mat = brick ? "brick" : !wood ? "stucco" : v < 0.62 ? "lap" : v < 0.84 ? "shake" : "batten", top = S.base - 0.02;
         const stone = nearHex(brick ? 0xb9b2a4 : 0x9a968c), found = brick ? wall : stone;
+        if (brick) F.faced(ctx, stone, "stone");
         H.publish({ body: S.wall, trim: S.trim, roof: S.roof, flat: false, mat: mat, wear: H.wear });
         const FD = 0.34;
         H.foundation(holes, { top: FD, proj: SK + (wood ? 0.02 : 0.03), skin: SK, col: found, mat: brick ? "brick" : v < 0.3 ? "stone" : "block", ledge: brick ? stone : null, vents: S.st < 3 });
