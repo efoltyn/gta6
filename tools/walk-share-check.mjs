@@ -16,7 +16,7 @@ CBZ.playerChar = null;
 // ---- list -------------------------------------------------------------------
 {
   const src = readFileSync(new URL("../src/entities/character.js", import.meta.url), "utf8");
-  const i = src.indexOf("  function animCharBody(ch, speed, dt) {"), body = src.slice(i, src.indexOf("\n  }\n", i));
+  const i = src.indexOf("  function animCharBody(ch, speed, dt) {"), body = src.slice(i, src.indexOf("\n  }\n", src.indexOf("  function gaitPose(ch, speed, dt, J) {", i)));      // (animCharBody, wholePose, gaitPose)
   const HARMLESS = {
     parts: 1, body: 1, neck: 1, model: 1, group: 1, low: 1, sockets: 1, profile: 1, metric: 1, feet: 1, skinSlots: 1, rig: 1,             // what he is made of
     lean: 1, sway: 1, bob: 1, breath: 1, phase: 1, headYaw: 1, gait: 1, armOutZ: 1,                    // the walk's own state, or in the key

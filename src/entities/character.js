@@ -6885,29 +6885,29 @@
      sooner or later stand here from the start, empty; that reads the same as not there.
      A new field needs no place here to work; one that many bodies get belongs here. */
   function Rig() {
-    this._aa = this._ab = this._abSpd = this._aimHold = this._animAt = this._armCarry = this._armGear = this._armGearZ = this._armP = this._armT =
+    this._aa = this._ab = this._aimHold = this._animAt = this._armCarry = this._armGear = this._armGearZ = this._armP = this._armT =
     this._armV = this._armW = this._autoLod = this._badTeeth = this._bareNeck = this._topOpen = this._bladeNeck = this._bodyVol = this._bp = this._bpLp = this._bpN =
-    this._bpNf = this._bpNn = this._cb = this._cbY = this._clothFitDone = this._clothesKey = this._clothesMat = this._combatKit = this._compMeshes =
+    this._bpNf = this._bpNn = this._cbY = this._clothFitDone = this._clothesKey = this._clothesMat = this._combatKit = this._compMeshes =
     this._compRecipe = this._detailKit = this._detailShades = this._dutyKit = this._earAt = this._earK = this._fa = this._faceActor = this._faceIx =
-    this._faceOrphan = this._faceOv = this._facePoseP = this._faceReg = this._ffY = this._fitOn = this._fw = this._gFeetNow = this._gFootW =
+    this._faceOrphan = this._faceOv = this._facePoseP = this._faceReg = this._ffY = this._fitOn = this._fw = this._gFeetNow =
     this._gG = this._gHeel0 = this._gHeel1 = this._gOn = this._gSt = this._gTurn0 = this._gTurn1 = this._gloved = this._groom0 = this._groomed =
-    this._gv = this._gvN = this._handAt = this._hipCompX = this._hipCompY = this._hipCompZ = this._hpName = this._hpOn = this._hpT = this._hurt =
+    this._gv = this._gvN = this._handAt = this._hpName = this._hpOn = this._hpT = this._hurt =
     this._hw = this._ikUsed = this._inkFor = this._inkProfile = this._jacketMesh = this._legRootsMoved = this._legacySeat = this._limp =
     this._lodExt = this._lookNeck = this._mD = this._mFt = this._mFtS = this._mFtV = this._mK = this._mMr = this._mMv = this._mMx = this._mMy =
     this._mMz = this._mNeckK = this._mOwn = this._mPas = this._mPl = this._mPnx = this._mPny = this._mSwingN = this._mYawP = this._mdt =
-    this._mountK = this._pelv = this._pelvR = this._pelvRd = this._pelvT = this._pelvYaw = this._planted = this._prevYaw = this._proneB =
+    this._mountK = this._pelv = this._planted = this._prevYaw =
     this._proneFast = this._pubT = this._px = this._pxAt = this._rNx = this._rNy = this._rNz = this._readyAt = this._sCovK = this._sPeek =
     this._seatShinScaled = this._seatSol = this._seatSunk = this._shotR = this._skirtMesh = this._sleeveHeads = this._stA = this._stGo = this._stHf =
     this._stHk = this._stT = this._stanceNk = this._sy = this._tierAt = this._tierWait = this._tierN = this._traverseRecover = this._vzS = this._wornKit = this._wt =
     this._wtAt = this._wtL = this._wtN = this._wtO = this._wtS = this._ww = this.ageYears = this.armWear = this.bakeLight = this.band = this.blockT =
-    this.bob = this.body = this.breath = this.child = this.crouch = this.detail = this.dodgeT = this.face = this.faceNodes = this.faceRest =
+    this.bob = this.body = this.child = this.crouch = this.detail = this.dodgeT = this.face = this.faceNodes = this.faceRest =
     this.fall = this.feet = this.fightStance = this.footStep = this.gait = this.group = this.handFit = this.handsUp = this.head = this.headForm =
     this.headYaw = this.hipY = this.hitReact = this.kickAim = this.kickDur = this.kickKind = this.kickLandP = this.kickLeg = this.kickT =
-    this.kneelB = this.landPose = this.lean = this.limp = this.limpSpeedMul = this.lodReady = this.look = this.low = this.lying = this.metric =
-    this.model = this.mouthIn = this.neck = this.parts = this.personId = this.phase = this.physique = this.pose = this.postureSink = this.profile =
+    this.kneelB = this.landPose = this.limp = this.limpSpeedMul = this.lodReady = this.look = this.low = this.lying = this.metric =
+    this.model = this.mouthIn = this.neck = this.parts = this.personId = this.physique = this.pose = this.postureSink = this.profile =
     this.pronePose = this.punchAim = this.punchArm = this.punchDur = this.punchKind = this.punchLandP = this.punchLevel = this.punchT =
     this.seatBlend = this.seatLean = this.seatRef = this.setHandLod = this.setHandPose = this.sitting = this.skinSlots = this.skinTone =
-    this.slidePose = this.sockets = this.stanceZ = this.standSide = this.standWay = this.stature = this.stoop = this.surrender = this.sway =
+    this.slidePose = this.sockets = this.stanceZ = this.standSide = this.standWay = this.stature = this.stoop = this.surrender =
     this.torsoBackZ = this.torsoFrontZ = this.torsoShape = this.traversePose = this.typing = this.winded = this._armTuck = this._bpId = this._ffOf =
     this._ffQ = this._ragDim = this._lookWear = this._lookWR = this.working = this._ease = this._tellK = this.driveSteer = this._say = this._slingAt =
     this._temper = this._adsNeck = this._armorArmBase = this._bandana = this._cig = this._clothesIso = this._drag = this._gDip =
@@ -6922,7 +6922,11 @@
     this._wornLoad = this._carry = this._carryHome = this._carryM = this._carryLook = this._nod = this.loadLean = this.loadTip = this.heritage = this.ink = this.koT = this.leanAt = this.leanTilt = this.legGone = this.legHurt = this.mount = this.reachAmt =
     this.reachArm = this.reachDur = this.reachHigh = this.reachKind = this.reachSide = this.reachT = this.reachTarget = this.selfDrawn =
     this.soldier = this.staggerT = this.taserT = this.windup = this.yardCar = this._blow = this._inkBy =
-    this._ws = this._wsR = this._wsWho = this._hsY = this._hsT = this._jyD = this._turnTo = this._slip = this.loadKg = this.loadSide = this.loadFore = this._jos = this._sqK = this._flesh = undefined;
+    this._ws = this._wsR = this._wsWho = this.loadKg = this.loadSide = this.loadFore = this._jos = this._sqK = this._flesh = undefined;
+    // (and the numbers every step writes start as numbers: in a field that began empty Chrome's engine makes an object for
+    // each. Nobody asks whether one of these is there, only how much it is)
+    this._cb = this._hipCompX = this._hipCompY = this._hipCompZ = this._pelvR = this._pelvRd = this._pelvT = this._pelvYaw = this._proneB = this._abSpd =
+    this._gFootW = this._hsY = this._hsT = this._jyD = this._turnTo = this._slip = this.phase = this.breath = this.lean = this.sway = 0;
   }
   Object.defineProperties(Rig.prototype, {
     // THE ARMS HANG CLEAR OF WHAT IS WORN (CBZ.humanArmGear): the idle carry is
@@ -10062,11 +10066,6 @@
     // flags before any branch reads them (entities/soldier.js)
     if (CBZ.soldier) CBZ.soldier.pre(ch, dt);
     beginCharacterHipFrame(ch);
-    const moving = speed > 0.2;
-    const walkRef = (CBZ.TUNE && CBZ.TUNE.walkSpeed) || 6.4;
-    const norm = Math.min(speed / walkRef, 1);          // 0..1 stand→brisk
-    const run2 = clamp01((speed - walkRef) / (walkRef * 0.7)); // run layer (full at a jog)
-    const run3 = clamp01((speed - walkRef * 1.7) / (walkRef * 1.5)); // sprint layer (jog -> flat out)
     ch.breath += dt;
     const J = ch.low || {};
 
@@ -10074,12 +10073,20 @@
     // every early-return branch so it always decays once pronePose clears.
     ch._proneB = damp(ch._proneB || 0, ch.pronePose ? 1 : 0, ch._proneFast ? 16 : 9, dt);
 
+    if (!wholePose(ch, speed, dt, J)) gaitPose(ch, speed, dt, J);
+  }
+  /* IN TWO PARTS, FOR THE ENGINE'S SAKE. This was one function of two thousand lines, and
+     Chrome's engine compiles none that long: it was read line by line for every body in
+     every picture, with a little object made for every number on the way (3 kB a body).
+     wholePose is whoever does something that has all of him (true: it has posed him),
+     gaitPose everybody who stands and walks. */
+  function wholePose(ch, speed, dt, J) {
     // A falling/chuting body is neither a walk nor a jump animation. The
     // bailout owner publishes the state; this shared rig owns the joints.
     if (ch.skydiving) {
       ch._ab = "skydiving"; ch._aa = "(body branch)";
       applySkydiverPose(ch, ch.skydiving, dt);
-      return;
+      return true;
     }
 
     // ---- MOUNTED RIDER: hips planted, thighs wrapped, shins hanging -------
@@ -10089,7 +10096,7 @@
     // occupying the same place, not one body carried by another.
     if (ch.riding) {
       ch._ab = "riding"; ch._aa = "(body branch)";
-      if (ch.riding.own) { lockCharacterHips(ch); return; }          // on a horse: city/tack.js has him, stirrups, reins and all
+      if (ch.riding.own) { lockCharacterHips(ch); return true; }          // on a horse: city/tack.js has him, stirrups, reins and all
       const rr = ch.riding, sr = 18;
       const hs = (ch.group && ch.group.userData && ch.group.userData.humanScale) || 1;
       const pf = ch.profile;
@@ -10161,7 +10168,7 @@
         ch.neck.rotation.z = damp(ch.neck.rotation.z, -beat * 0.02, sr, dt);
       }
       lockCharacterHips(ch);
-      return;                         // the mount pose owns the whole rig
+      return true;                         // the mount pose owns the whole rig
     }
 
     /* ---- ASLEEP: the pose a bed has never had ----------------------------
@@ -10309,7 +10316,7 @@
       ch.bob = ch.body.position.y; ch.lean = ch.body.rotation.x; ch.sway = ch.body.rotation.z;
       ch._stanceNk = 1;
       lockCharacterHips(ch);
-      return;   // the sleep pose owns the whole rig
+      return true;   // the sleep pose owns the whole rig
     }
 
     /* ---- ONE KNEE DOWN (CBZ.moves.kneel) ----------------------------------
@@ -10396,7 +10403,7 @@
       if (CBZ.soldier) CBZ.soldier.kneel(ch, dt, J, kb, jolt);       // a man with a gun on that knee, a man hit on it (entities/soldier.js)
       ch._stanceNk = 1;
       lockCharacterHips(ch);
-      return;   // the kneel owns the whole rig
+      return true;   // the kneel owns the whole rig
     }
 
     // ---- SEATED (office-jobs): full-rig pose that OWNS the body ----
@@ -10674,7 +10681,7 @@
         if (ch.neck) { ch.neck.rotation.x = damp(ch.neck.rotation.x, neckX, sr, dt); ch.neck.rotation.z = damp(ch.neck.rotation.z, 0, sr, dt); }
         const sat = ch.sitPose && CBZ.charPoses && CBZ.charPoses[ch.sitPose]; if (sat) sat(ch, dt);        // (what he does with his hands sitting there: city/supper.js)
         lockCharacterHips(ch);
-        return;   // seated pose owns the whole rig
+        return true;   // seated pose owns the whole rig
       }
       ch.body.position.y = damp(ch.body.position.y, -0.6, sr, dt);     // hips drop into the chair
       ch.body.rotation.x = damp(ch.body.rotation.x, 0.14, sr, dt);     // slight working lean
@@ -10699,7 +10706,7 @@
       setElbow(J.la, -0.72 - tw, sr); setElbow(J.ra, -0.72 + tw, sr);
       if (ch.neck) { ch.neck.rotation.x = damp(ch.neck.rotation.x, ch.typing ? 0.11 : 0.04, sr, dt); ch.neck.rotation.z = damp(ch.neck.rotation.z, 0, sr, dt); }
       lockCharacterHips(ch);
-      return;   // seated pose owns the whole rig
+      return true;   // seated pose owns the whole rig
     }
     // seat-sink blend-out: the V2 chair sit above owns model.position.y/z while
     // seated and nothing else ever writes those channels — recover them here (a
@@ -11072,7 +11079,7 @@
         // person has (what is DRAWN was already held to it)
         clampArm(ch);
       }
-      return;
+      return true;
     }
     if (ch._planted) {
       // the move is over: the palms come off whatever they were on
@@ -11212,7 +11219,7 @@
         ch.sway = ch.body.rotation.z;
         ch._stanceNk = 1;
         lockCharacterHips(ch);
-        return;
+        return true;
       }
     }
 
@@ -11300,7 +11307,7 @@
       ch.sway = ch.body.rotation.z;
       ch._stanceNk = 1;
       lockCharacterHips(ch);
-      return;
+      return true;
     }
 
     // ---- STANCE POSES (physics.js stance machine sets slidePose/pronePose
@@ -11334,7 +11341,7 @@
       ch.bob = ch.body.position.y; ch.lean = ch.body.rotation.x; ch.sway = ch.body.rotation.z;
       ch._stanceNk = 1;
       lockCharacterHips(ch);
-      return;   // the slide owns the whole rig
+      return true;   // the slide owns the whole rig
     }
     if (ch.pronePose) {
       ch._ab = "prone"; ch._aa = "(body branch)";
@@ -11394,8 +11401,16 @@
       ch.bob = ch.body.position.y; ch.lean = ch.body.rotation.x; ch.sway = ch.body.rotation.z;
       ch._stanceNk = 1;
       lockCharacterHips(ch);
-      return;   // prone owns the whole rig
+      return true;   // prone owns the whole rig
     }
+    return false;
+  }
+  function gaitPose(ch, speed, dt, J) {
+    const moving = speed > 0.2;
+    const walkRef = (CBZ.TUNE && CBZ.TUNE.walkSpeed) || 6.4;
+    const norm = Math.min(speed / walkRef, 1);          // 0..1 stand→brisk
+    const run2 = clamp01((speed - walkRef) / (walkRef * 0.7)); // run layer (full at a jog)
+    const run3 = clamp01((speed - walkRef * 1.7) / (walkRef * 1.5)); // sprint layer (jog -> flat out)
     // stance blend-out: the branches above own the neck while active and
     // nothing in the locomotion path below ever writes it — recover it here
     // (a few frames of damp) so an exited slide/prone can't park the chin.
