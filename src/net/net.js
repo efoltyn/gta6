@@ -217,11 +217,11 @@
       net.serverWorld = null;
       net.players.clear();
       net.joining = null;
-      emit(net._handlers, "_offline", { was: was });
-      if (!was || net.leaving) return;
-      const gone = sock.room && sock.gone;
       // (his page was loaded again: his people are with us in a moment. Otherwise the town is mine from here)
-      if (guest && gone !== "new") ownTown();
+      const gone = sock.room && sock.gone, mine = was && !net.leaving && guest && gone !== "new";
+      emit(net._handlers, "_offline", { was: was, mine: mine });
+      if (!was || net.leaving) return;
+      if (mine) ownTown();
       last.was = sock.seat || null;
       if (gone) comeBack(sock.code, gone, others.filter(function (id) { return id !== hosted && id < me; }).length);
       else if (CBZ.city && CBZ.city.note) CBZ.city.note("You are on your own now", 4);
@@ -379,8 +379,8 @@
     }
   }
 
-  // Promoted to sim-host mid-session (the old host left): the world reboots
-  // around the players — fresh population, everyone keeps their position.
+  // Promoted to sim-host mid-session (the old host left): the town goes on round
+  // whoever holds it now, everyone keeps their position.
   function becomeHost() {
     if (g.mode !== "city" || g.state === "title") return;
     ownTown();
@@ -392,12 +392,13 @@
     if (c) c._persist = true;
     try { f(); } catch (e) { console.error("[net] town", e); } finally { if (c) c._persist = was; }
   }
-  // the people and the cars are mine: the ones I was shown go, and my own town fills
+  // the people and the cars are mine: the ones in my sight as they are (networld.js takeStreet), the others my own
   function ownTown() {
     if (g.mode !== "city" || g.state === "title") return;
-    emit(net._handlers, "_clearPuppets", {});
+    emit(net._handlers, "_clearPuppets", { mine: true });
     const c = CBZ.player && CBZ.player._vehicle; if (c) c._netOwned = false;
-    keepSeat(function () { if (CBZ.cityPopulate) CBZ.cityPopulate(); });
+    keepSeat(function () { if (CBZ.cityPopulate) CBZ.cityPopulate(net.streetKept && net.streetKept()); });
+    if (net.takeStreet) net.takeStreet();
   }
   // and the other way: another's people walk here now
   function leaveTown() {

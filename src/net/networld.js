@@ -980,7 +980,62 @@
     if (C && !C.car && !C._deferred) { C._proxy = false; CBZ.cityShedCar(C); }
     if (C && C.group && C.group.parent) C.group.parent.remove(C.group);
   }
-  function clearAllPuppets() {
+  /* THE STREET STAYS WHEN ITS HOLDER GOES. The town was made anew when it changed hands, every time his telephone
+     had been in his pocket for three seconds: everybody in the street was gone in one picture and the cars with
+     them. Whoever is in my sight or round me is mine from now on, as he is: his body, his clothes, his gun, his
+     way; who lies dead lies there until nobody sees it. The cars at the kerb were mine all along. */
+  const KEPT = { people: [], cars: [] }, LYING = [];
+  const inView = function (q, by, far) {
+    const P0 = CBZ.player.pos, d2 = (q.x - P0.x) * (q.x - P0.x) + (q.z - P0.z) * (q.z - P0.z);
+    return d2 < by * by || d2 < far * far && !!CBZ.npcTransitionSafe && !CBZ.npcTransitionSafe(q.x, q.z, { minDistance: by, maxDistance: far, y: (q.y || 0) + 1.05, own: true });
+  };
+  function keepStreet() {
+    for (const [nid, P] of pup.peds) {
+      if (!P.group.visible || P.ride || P.mb || !inView(P.pos, 30, 130)) continue;
+      if (P.dead || P.ko || P.lies || P.netRag) LYING.push(P);
+      else if (P.netKind === "cop" || !P.look || !P.look.l) continue;
+      else KEPT.people.push(P);
+      pup.peds.delete(nid);
+    }
+    for (const [nid, C] of pup.cars) {
+      if (C.car) { C.car._netNid = 0; pup.cars.delete(nid); }
+      else if (!C.dead && CBZ.cityTakeCar && inView(C.pos, 60, 380)) { KEPT.cars.push(C); pup.cars.delete(nid); }
+    }
+  }
+  net.streetKept = function () { return { people: KEPT.people.length, cars: KEPT.cars.length }; };
+  net.takeStreet = function () {
+    const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root, at = new THREE.Vector3();
+    for (const C of KEPT.cars.splice(0)) {
+      delete C.nid; delete C._netCar; delete C.way; delete C.lastSeen; delete C._farBody;
+      try { CBZ.cityTakeCar(C); } catch (e) { console.error("[net] car kept", e); if (C.group.parent) C.group.parent.remove(C.group); }
+    }
+    for (const P of KEPT.people.splice(0)) {
+      const L = P.look, h = P.group.rotation.y; at.copy(P.pos); let p = null;
+      try {
+        p = CBZ.cityMakePed(at.x, at.z, CBZ.seedStream("kept" + P.nid + P.name), {
+          _postRig: { body: P.ch, seed: L.s != null ? L.s : undefined }, asHeIs: true, allowVisibleSpawn: true, name: P.name, gender: L.l.build === "f" ? "f" : "m",
+          age: L.l.age, hp: P.hp > 0 ? P.hp : 100, armed: P.armed, weapon: P.weapon || undefined, skin: L.l.skin, outfit: L.l.torso,
+        });
+      } catch (e) { console.error("[net] kept", e); }
+      if (!p) { if (P.group.parent) P.group.parent.remove(P.group); continue; }
+      if (p.hp < 100) p.maxHp = 100;
+      p._made = { look: L.l, seed: L.s }; p._weaponProp = P._weaponProp; p._weaponPropId = P._weaponPropId;
+      p.pos.copy(at); p.group.rotation.y = h; p.speed = P.pace || 0; p.target.set(at.x + Math.sin(h) * 14, 0, at.z + Math.cos(h) * 14);
+      if (root && p.group.parent !== root) root.add(p.group);
+      CBZ.cityPeds.push(p);
+    }
+  };
+  if (CBZ.onAlways) CBZ.onAlways(46.2, function (dt) {
+    for (let i = LYING.length - 1; i >= 0; i--) {
+      const P = LYING[i];
+      if (P.netRag && P._ragSlot != null) continue;
+      if (CBZ.bodyFall && CBZ.bodyFall.active(P)) CBZ.bodyFall.tick(P, dt);
+      if (g.mode === "city" && inView(P.pos, 24, 130)) continue;
+      LYING.splice(i, 1); if (CBZ.woundsForget) CBZ.woundsForget(P); if (P.group.parent) P.group.parent.remove(P.group);
+    }
+  });
+  function clearAllPuppets(m) {
+    if (m && m.mine && g.mode === "city" && g.state !== "title") keepStreet();
     for (const nid of [...pup.peds.keys()]) dropPedPuppet(nid);
     for (const nid of [...pup.cars.keys()]) dropCarPuppet(nid);
     pedInfo.clear(); carInfo.clear(); carRows.clear(); waiting.clear(); SPARE.length = 0; if (making) { making.job.drop(); making = null; }

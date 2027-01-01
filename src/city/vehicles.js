@@ -4400,6 +4400,23 @@
     return c;
   }
 
+  /* A CAR THAT IS IN THE STREET ALREADY becomes one of mine as it stands (net/networld.js takeStreet: whoever
+     held the town is gone): the same body, the same crew, on down the road it is on. */
+  CBZ.cityTakeCar = function (c) {
+    const prof = vehicleProfile(c.model, c._bk), run = !!c.ai && !c.dead, v = Math.max(0, c.v || 0);
+    const as = carRecord({
+      vertical: Math.abs(Math.cos(c.heading || 0)) > 0.7, vx: 0, vz: 0, color: c.color != null ? c.color : c.model ? c.model.color : 0x3c6fd6, stolen: false, player: false,
+      lane: 0, road: null, dirSign: 1, dead: false, driver: { aggr: 0.3 }, pullover: 0, ranRedCD: 0, turnCD: 2, npcWanted: 0, npcDriver: null, dwell: 0, stopT: 0,
+      roadRageTarget: null, roadRageT: 0, playerHitCD: 0, _bk: null, dims: Object.assign({}, DEFER_DIMS), mass: prof.mass, repair: prof.repair,
+    });
+    for (const k in as) if (c[k] === undefined) c[k] = as[k];
+    c.ai = run; c._rush = false; c.baseV = run ? Math.max(8, v) : 0; c.reckless = false;
+    CBZ.cityCars.push(c);
+    if (run && !snapCarToRoad(c)) CBZ.cityRouteDrive(c, { mode: "rejoin", topV: c.baseV });
+    if (c._deferred) CBZ.carNeedsBody(c);
+    return c;
+  };
+
   // Lightweight inspection hooks used by the vehicle audit/gallery tools.
   CBZ.cityVehicleBodyKind = modelBodyKind;
   // multiplayer: net code spawns real local cars (ownership transfer on enter/exit)
@@ -4450,9 +4467,12 @@
     // arm is the original body verbatim — one-line revert, and the only thing
     // that runs if roadrules.js is absent.
     if (CBZ.roadPickUsed) CBZ.roadPickUsed("vehicles:spawnCityTraffic");
+    // (in play, when a town changes hands: none of them where he is looking)
+    const seen = g.state === "playing" && !CBZ.cardUp && CBZ.npcTransitionSafe ? function (q) { return !CBZ.npcTransitionSafe(q.x, q.z, { minDistance: 60, maxDistance: 420, occlusion: true }); } : null;
     for (let i = 0; i < n; i++) {
       let r, x, z, lane, laneIdx, dirSign, heading;
-      const spot = CBZ.roadPick ? CBZ.roadPick({ rng: rng, tries: 10, spread: 90 }) : null;
+      let spot = CBZ.roadPick ? CBZ.roadPick({ rng: rng, tries: 10, spread: 90 }) : null;
+      if (seen) { for (let t = 0; t < 6 && spot && seen(spot); t++) spot = CBZ.roadPick({ rng: rng, tries: 10, spread: 90 }); if (!spot || seen(spot)) continue; }
       if (spot) {
         r = spot.road; x = spot.x; z = spot.z;
         lane = spot.lane; laneIdx = spot.laneIdx; dirSign = spot.dirSign; heading = spot.heading;
