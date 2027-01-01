@@ -2705,7 +2705,7 @@
       HWI[part].push(item);
       if (c) c.own.push({ part: part, i: HWI[part].length - 1 });
     }
-    const allPoles = [];
+    const allPoles = city._signalPoles = [];      // (street_furniture.js hangs no plate into their heads)
     // |lateral offset| of every lane centre for travel in the +dir direction,
     // read from the road record (avenues carry a median, streets do not).
     function laneCentres(vertical, line) {
@@ -3807,7 +3807,7 @@
         // back lane: no bus runs down a 7 m lane)
         if ((F.ave && H1(0x61) < 0.45) || (!F.ave && busy && F.h >= 5 && H1(0x62) < 0.1)) {
           // a shelter needs the lot pad behind the footway to carry the walk
-          const p = tryAt(L * 0.5, 0.95, 1.6, 4, 3.4);
+          const p = tryAt(L * 0.5, 0.95, 2.3, 4, 3.4);      // (2.3: no lamp post either before the poster on its end)
           if (p) {
             // Shelter back glass sits ~0.65 m behind centre; only probe 1.15 m
             // behind centre so 1.5 m downtown setbacks can still carry shelters.

@@ -39,9 +39,12 @@
     const p=F.lawPlan(i),q=p&&p.car;if(!q)return;const d=p.lot.door,s=Math.sin(q.face),c=Math.cos(q.face),o=(d.nx*c-d.nz*s)<0?-1:1,at=(a,b)=>[q.x+s*a+c*o*b,q.z+c*a-s*o*b];      // (a along the kerb, b out into the street)
     const paved=F.layoutOf(i).lanes.some(l=>l.name===p.lot.street);
     if(paved){const line=(a,b,w,l)=>{const [x,z]=at(a,b);K.box("clA",x-x0,.076,z-z0,w,.012,l,q.face);};line(0,1.22,.1,6.1);line(3,.02,2.5,.1);line(-3,.02,2.5,.1);}
-    const far=a=>{const [x,z]=at(a,-1.75);return Math.hypot(x-d.x,z-d.z);},[x,z]=at(far(3.3)>far(-3.3)?3.3:-3.3,-1.75),t=/POLICE/i.test(p.name)?"POLICE":"SHERIFF",f=Math.atan2(c*o,-s*o);
-    K.cyl("steel",x-x0,1.15,z-z0,.03,.03,2.3,8);K.solid(x-x0-.05,x-x0+.05,z-z0-.05,z-z0+.05,0,2.3);
-    F.board&&F.board(A,t+" ONLY",.62,.3,x+c*o*.04,2.08,z-s*o*.04,f,"#f2f0ea","#1d3a7a");
+    const lay=F.layoutOf(i),far=a=>{const [x,z]=at(a,-1.75);return Math.hypot(x-d.x,z-d.z);},
+      // (the pole: at the end of the bay away from the door, as far back as it takes to be off every street and out of every house)
+      clear=([x,z])=>F.roadGap(x,z)>11.4&&!lay.lots.concat(lay.dead).some(l=>Math.abs(x-l.cx)<l.w/2&&Math.abs(z-l.cz)<l.d/2)&&!lay.lanes.some(l=>l.pts.some((p,k)=>{if(!k)return false;const a=l.pts[k-1],u=p[0]-a[0],v=p[1]-a[1],m=Math.max(0,Math.min(1,((x-a[0])*u+(z-a[1])*v)/(u*u+v*v||1)));return Math.hypot(x-a[0]-u*m,z-a[1]-v*m)<l.half+.3;})),
+      end=far(3.3)>far(-3.3)?3.3:-3.3,pole=[end,-end].flatMap(a=>[1.75,2.1,2.5,3,3.6,4.3].map(b=>at(a,-b))).find(clear),t=/POLICE/i.test(p.name)?"POLICE":"SHERIFF",f=Math.atan2(c*o,-s*o);
+    if(pole){const [x,z]=pole;K.cyl("steel",x-x0,1.15,z-z0,.03,.03,2.3,8);K.solid(x-x0-.05,x-x0+.05,z-z0-.05,z-z0+.05,0,2.3);
+      F.board&&F.board(A,t+" ONLY",.62,.3,x+c*o*.04,2.08,z-s*o*.04,f,"#f2f0ea","#1d3a7a");}
     // three posts on the kerb line keep a bumper off the pavement
     if(paved&&C.wallFix)for(const a of [-1.9,0,1.9]){const [x,z]=at(a,-1.6);C.wallFix.hang(K.root,"bollard",x,.03,z,c*o,-s*o);K.solid(x-x0-.09,x-x0+.09,z-z0-.09,z-z0+.09,0,1.05);}
   };

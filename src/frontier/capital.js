@@ -6,7 +6,7 @@
    the Capitol, the names on the map (life.js F.destinations), light up the
    walls after dark and behind the windows.
 
-     F.capital(A, sign)   places.js calls it once                                        */
+     F.capital(A)         places.js calls it once                                        */
 (function(C){
   "use strict";
   const F=C&&C.frontier;if(!F||!window.THREE)return;
@@ -37,16 +37,16 @@
     }
     return null;
   };
-  F.capital=(A,sign)=>{
+  // boards on the highway for the Capitol, west of Juniper (places.js F.roadSigns). (Nobody puts up a sign for the White House.)
+  (F.signWants||(F.signWants=[])).push(()=>SITES.filter(s=>!s.east).flatMap(s=>{const q={up:false,c:HWY,w:7,title:()=>s.name};return[
+    {...q,t:s.x-70,way:1,sub:()=>"NEXT LEFT"},{...q,t:s.x+70,way:-1,sub:()=>"NEXT RIGHT"},{...q,t:-262,way:-1,sub:p=>"WEST   •   "+(Math.abs(p.t-s.x)/1000).toFixed(1)+" KM"}];}));
+  F.capital=A=>{
     const O=C.outskirts,L=O&&O.Frame&&O.mats();
     for(const s of SITES){
       const x=s.x,z0=HWY-11,z1=s.gate+1;s.A=A;
       // ---- the avenue: the drive itself is a deck like any other (city/govcomplex.js linkRoad), its mouth city/road_joins.js's
       if(L){const K=new O.Frame(A.root,0,0,0,0),D=[];for(let i=0;i<5;i++)for(const e of [-1,1]){const lx=x+e*9.9,lz=z0-7-i*((z0-z1-12)/4);K.cyl("iron",lx,.35,lz,.17,.26,.7,10);K.cyl("iron",lx,2.5,lz,.06,.095,3.8,8);K.cyl("lamp",lx,4.55,lz,.2,.15,.5,6);K.cyl("iron",lx,4.93,lz,.03,.26,.28,6);K.solid(lx-.22,lx+.22,lz-.22,lz+.22,0,4.4);F.lightAt?.(A,lx,4.6,lz,0);D.push({x:lx-e*1.2,z:lz,r:6.2,k:.42,c:[1,.74,.46]});}
         F.finishPaint(K,{iron:L.paint(0x24282c),lamp:L.glow(0xffe6b8,1.2)},{lamp:false});F.wash?.(A.root,s.name+" avenue",[],D,600);}
-      // ---- boards on the highway for the Capitol, west of Juniper. (Nobody puts up a sign for the White House.)
-      if(sign&&!s.east){sign(A,-262,HWY-16,Math.PI/2,()=>s.name,()=>"WEST   •   "+((Math.abs(x)-260)/1000).toFixed(1)+" KM",7);
-        sign(A,x-70,HWY+16,Math.PI/2,()=>s.name,()=>"NEXT LEFT",7);sign(A,x+70,HWY-16,Math.PI/2,()=>s.name,()=>"NEXT RIGHT",7);}
     }
     if(C.markCollidersDirty)C.markCollidersDirty();
   };

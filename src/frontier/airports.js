@@ -106,16 +106,15 @@
     vClimb:80,vTerm:84,vCruise:96,vFaf:66,vApp:56,bank:28,ahead:7,taxi:12,stand:190,fare:60,farePerM:.05,period:SOLVED&&SOLVED.period});
   const records=()=>{for(const a of L){a.spec.rec=C.airfieldRecord(a.spec);a.ap=a.spec.rec.ap;a.ap.busy=true;}C.airlineNet=F.airlineNet();};
   F.airportRecords=records;
+  // the board at each turning, for both ways along the highway (places.js F.roadSigns)
+  (F.signWants||(F.signWants=[])).push(()=>L.filter(a=>!a.q.short).flatMap(a=>{const t=W(a.q,a.q.link,275),up=Math.abs(Math.sin(a.q.yaw))>.5;
+    return[-1,1].map(s=>({up,c:a.q.road,t:(up?t.z:t.x)+s*60,way:-s,title:()=>"Airport",sub:()=>a.q.city.toUpperCase()}));}));
   F.airfieldsStand=C.steps(function*(A){
     if(!C.airfieldRecord||!C.buildAirfield)return;records();C.airfieldDressAsRaised?.(A);if(C.airline)try{yield* C.airline.bootSteps(A);}catch(e){console.error("[airline]",e);}
     for(const a of L){
       const up=function*(){const ap=yield* C.stepped(C.buildAirfield,C,[A,a.spec]);yield;if(!ap)return;if(C.airsideField)yield* C.stepped(C.airsideField,C,[A,ap]);(C.fortsWhole||(C.fortsWhole={}))[a.id]=ap.group;};
       // (the name says what it is to core/citystream.js: from the air a field is begun at 1800 m, and has its seconds to be made in)
       if(!C.slice)yield* up();else C.sliceAt({...a.rect},()=>{const it=up();while(!it.next().done);},{name:"airfield "+a.id,defer:true,see:false,gen:up});
-      if(a.q.short){yield;continue;}
-      const t=W(a.q,a.q.link,275),n=a.q.road,h=!(Math.abs(Math.sin(a.q.yaw))>.5);
-      // the board at the turning, for both ways along the highway
-      if(F.sign)for(const s of [-1,1])h?F.sign(A,t.x+s*60,n+(s>0?-15:15),s>0?Math.PI/2:-Math.PI/2,()=>"Airport",()=>a.q.city.toUpperCase()):F.sign(A,n+(s>0?15:-15),t.z+s*60,s>0?0:Math.PI,()=>"Airport",()=>a.q.city.toUpperCase());
       yield;
     }
   });
