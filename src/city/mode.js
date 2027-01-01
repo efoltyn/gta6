@@ -1337,6 +1337,7 @@
       if (CBZ.slice && CBZ.slice.stream && CBZ.streamTick) {
         try { while (!CBZ.streamTick(true, 60)) yield; } catch (e) { console.error("[stream first tick]", e); }
       }
+      if (resume && CBZ.cityContinueWait) yield* CBZ.cityContinueWait(originResult);
       if (resume && (!CBZ.slice || CBZ.slice.stream)) CBZ.cityContinueSettle?.(originResult);
       // the spawned run (peds, traffic, the first streamed tick): its new
       // programs link now, not inside the first frame (core/fxwarm.js)

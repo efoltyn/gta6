@@ -739,6 +739,8 @@
       settle: function () { R.seeded = false; tick(R, true, 0, null); },
       muzzleWorld: function (out, shot) { return muzzle(R, out, shot); },
       fire: function (shot) { fire(R, shot); },
+      // so many Hellfires are gone already (the game was left in the air)
+      spent: function (n) { const z = new THREE.Matrix4().makeScale(0, 0, 0); for (R.hfShot = 0; R.hfShot < Math.min(n, HF_N); R.hfShot++) { const im = R.hf[R.hfShot & 1]; im.setMatrixAt(R.hfShot >> 1, z); im.instanceMatrix.needsUpdate = true; } },
       // the rails and pods loaded again (a host's rearm: landed at its pad)
       rearm: function () {
         R.hfShot = 0; R.hyShot = 0;

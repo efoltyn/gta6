@@ -467,7 +467,7 @@ defs = [0, 1, 2, 3, 4, 5].map(function (i) { return { loop: i % 2 ? [A[1].id, A[
   /* ==============================================================
      THE BODY: near enough to be looked at, it is the real aeroplane
      ============================================================== */
-  let ticket = null, far = null, rideL = null;
+  let ticket = null, far = null, rideL = null, missing = null;
   const phone = function () { return CBZ.deviceClass === "phone"; };
   function reach() { const S = CBZ.sight ? CBZ.sight() : null; return phone() ? 430 : Math.min(900, (S && S.detail) || 900); }
   let making = null;
@@ -634,7 +634,7 @@ defs = [0, 1, 2, 3, 4, 5].map(function (i) { return { loop: i % 2 ? [A[1].id, A[
 
   // the airline has lost this aeroplane; the hull is somebody else's now. In a day it has another.
   function lose(s, why) {
-    const L = s.line || s; if (!L.rec) return; leave(L); unhitch(L); L.rec._line = null; L.rec._underway = false; L.own = L.turn = null; L.held = false; L.want = null; L.rec = null; L.on = false; L.stair = L.stairs = 0; L.door = null; L.out = T + Math.max(PERIOD, 24 * sph());
+    const L = s.line || s; if (!L.rec) return; leave(L); unhitch(L); L.rec._line = null; L.rec._fromLine = L.id; L.rec._underway = false; L.own = L.turn = null; L.held = false; L.want = null; L.rec = null; L.on = false; L.stair = L.stairs = 0; L.door = null; L.out = T + Math.max(PERIOD, 24 * sph());
     if (ticket && ticket.line === L) { note("Flight " + ticket.flight + " is cancelled. Your fare is refunded.", 4); if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(ticket.price); ticket = null; CBZ.airlineTicket = null; }
   }
   function lost(L) {
@@ -684,6 +684,7 @@ defs = [0, 1, 2, 3, 4, 5].map(function (i) { return { loop: i % 2 ? [A[1].id, A[
     if (dt > 0.25) dt = 0.25;                            // (a stall does not throw an aeroplane)
     let ride = null; if (CBZ.cabinRider) for (const L of LINES) if (L.rec && CBZ.cabinRider(L.rec)) ride = L;
     tickClock(dt, !!ride);
+    if (missing) { const L = LINES.find(function (q) { return q.id === missing; }); missing = null; if (L && !L.rec) L.out = T + Math.max(PERIOD, 24 * sph()); }
     const P = CBZ.player, cam = CBZ.camera ? CBZ.camera.position : P.pos, R = reach();
     for (const L of LINES) {
       if (L.out) { if (T < L.out) continue; poseAt(L, T, L.pose); if (Math.hypot(L.pose.x - cam.x, L.pose.z - cam.z) < R * 2 || L.pose.ph !== PH.air) continue; L.out = 0; }
@@ -749,6 +750,7 @@ defs = [0, 1, 2, 3, 4, 5].map(function (i) { return { loop: i % 2 ? [A[1].id, A[
     // nobody flies it any more: it falls
     drop: function (L) { const p = L.pose, r = L.rec; if (!r || p.ph !== PH.air) return false; FALL.push({ line: null, rec: r, grp: r.group, t: 0, vy: Math.sin(p.p) * p.v, spd: p.v, pitch: p.p, bank: p.b, roll: 0.12, smoke: 1e9, phase: "falling" }); lose(L, "down"); return true; },
     bootSteps: function* (A) { cityRef = A; coming = null; yield* bootSteps(); },          // (with the world, under its card: frontier/airports.js)
+    gone: function (id) { missing = id; },               // (he had taken that one when the game was left: playeraircraft.js airRestore)
     clash: clash, uses: uses, lineUp: function (d, p) { const R = lineUp(d, p); PERIOD = R.period; return R; },
   };
 

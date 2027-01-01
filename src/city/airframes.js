@@ -2624,6 +2624,7 @@
     rig.inner = inner;
     root.name = "airframe:" + id;
     root.userData.airframe = rig.id;
+    if (colours != null) root.userData.livery = colours;
     Object.defineProperty(root.userData, "_af", { value: rig, enumerable: false, writable: true, configurable: true });
     root.userData.aircraftDims = Object.assign({}, T.meta.dims);
     root.userData.flightKind = FLIGHT_KIND[type] || null;

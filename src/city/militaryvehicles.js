@@ -56,6 +56,7 @@
     if (!rec || !rec.group) return rec || null;
     if (rec.pos == null) rec.pos = rec.group.position;        // pos IS the group's live position
     if (rec.heading == null) rec.heading = rec.group.rotation.y || 0;
+    if (!rec._stand0) rec._stand0 = { x: rec.pos.x, z: rec.pos.z };      // where the world put it (playeraircraft.js: which one it is, after a save)
     if (rec.taken == null) rec.taken = false;
     if (rec.hot == null) rec.hot = true;                      // every base machine is hot the moment you take it
     if (rec.footW == null) rec.footW = 3;
@@ -1963,7 +1964,7 @@
       modelYawOffset: 0, groundOffset: 0,
       aircraftDims: made.aircraftDims || null,
       footW: made.footW || 3, footL: made.footL || 5,
-      taken: false, destroyed: false, hot: !!opts.hot, reboard: true, owned: !opts.hot, nation: opts.nation || null,
+      taken: false, destroyed: false, hot: !!opts.hot, reboard: true, owned: !opts.hot, nation: opts.nation || null, seed: opts.seed || Math.abs(Math.round(x * 7 + z * 13)) || 1,
     };
     if (made.unitId === "ah64_apache") rec.attackHeli = true;
     if (made.unitId === "a400m") {
@@ -1995,14 +1996,14 @@
         // A civilian purchase must stay civilian regardless of load order.
         const build = AB && (type === "vip" ? AB.vip : AB.civil);
         if (build) {
-          try { grp = build({ name: name, pilot: false }); } catch (e) { grp = null; }
+          try { grp = build({ name: name, pilot: false, livery: opts.livery }); } catch (e) { grp = null; }
         }
         if (!grp && CBZ.airframes && CBZ.airframes.build) {
-          try { grp = CBZ.airframes.build("heli", { variant: type === "vip" ? "vip" : "civil" }); } catch (e) { grp = null; }
+          try { grp = CBZ.airframes.build("heli", { variant: type === "vip" ? "vip" : "civil", livery: opts.livery }); } catch (e) { grp = null; }
         }
       } else if (CBZ.airframes && CBZ.airframes.build) {
         yawOff = -Math.PI / 2;
-        try { grp = CBZ.airframes.build(type, { noseX: true }); } catch (e) { grp = null; }
+        try { grp = CBZ.airframes.build(type, { noseX: true, livery: opts.livery }); } catch (e) { grp = null; }
       }
       if (!grp) return null;
       const belly = isHeli ? ((grp.userData && +grp.userData.belly) || 1.2) : 0;
@@ -2029,17 +2030,17 @@
       if (opts.onReady) { try { opts.onReady(rec); } catch (e) {} }
       return rec;
     }
-    const M = CBZ.milModels;
+    const M = CBZ.milModels, seed = opts.seed || Math.abs(Math.round(x * 7 + z * 13)) || 1;
     if (!M) return null;
     if (M.has && M.has(unitId)) {
       let made = opts.made || null;       // (put together beforehand, in pieces: frontier/town_bases.js park)
-      if (!made) try { made = M.build(unitId, { seed: Math.abs(Math.round(x * 7 + z * 13)) || 1, nation: opts.nation }); } catch (e) { made = null; }
+      if (!made) try { made = M.build(unitId, { seed: seed, nation: opts.nation }); } catch (e) { made = null; }
       return makeUnitRec(made, x, z, heading, opts);
     }
     if (M.load) {
       M.load([unitId]).then(function () {
         if (!M.has || !M.has(unitId)) return;
-        const o = { seed: Math.abs(Math.round(x * 7 + z * 13)) || 1, nation: opts.nation };
+        const o = { seed: seed, nation: opts.nation };
         const put = function () {
           let made = null;
           try { made = M.build(unitId, o); } catch (e) { made = null; }
