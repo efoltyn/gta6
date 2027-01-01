@@ -3241,11 +3241,23 @@
      Pulverised material off whatever broke, in its own colour, drawn by the
      game's one particle engine (systems/gpufx.js): lit, billowing puffs that
      roll, thin into wisps and drift off on the wind. */
+  /* (o.jet: the powder out of a bullet's hole. It leaves along o.dir at metres a second and the air stops it within half
+     a metre; loose ground throws more of it, higher, and it falls back) */
+  const _jt = { x: 0, y: 0, z: 0, n: 1, r: 0.012, vx: 0, vy: 0, vz: 0, vr: 0, life: 0.6, size: 0.025, grow: 0.2, color: 0, op: 0.55, drag: 6, buoy: 0.1, turb: 0.5, fin: 0.02 };
   function dust(x, y, z, o) {
     const GP = CBZ.gpuParticles; if (!GP) return;
     o = o || {};
     const k = K(o.kind);
     const P = Math.max(0.15, Math.min(3, o.power == null ? 1 : o.power)), sP = Math.sqrt(P);
+    if (o.jet) {
+      const loose = o.kind === "dirt" || o.kind === "sand" || o.kind === "snow", v = (loose ? 6 : 4.6) * sP, d = o.dir;
+      _jt.x = x; _jt.y = y; _jt.z = z; _jt.n = PHONE ? 3 : 5;
+      _jt.vx = d ? d.x * v : 0; _jt.vy = d ? d.y * v : v; _jt.vz = d ? d.z * v : 0; _jt.vr = v * 0.3;
+      _jt.life = loose ? 0.95 : 0.7; _jt.grow = (loose ? 0.3 : 0.2) * (0.6 + 0.6 * P); _jt.buoy = loose ? -2.4 : 0.15;
+      _jt.color = o.color != null ? o.color : (k.dust != null ? k.dust : 0xa09a90);
+      GP.emit("dust", _jt);
+      return;
+    }
     const R = o.radius || 0.8, life = o.life > 0 ? o.life : 1, d = o.dir;
     GP.emit("dust", {
       x: x, y: y + R * 0.2, z: z, n: Math.round((PHONE ? 2.5 : TABLET ? 3.5 : 5) * P * (o.scale || 1)) + 1, r: R * 0.7, rUp: 0.5,
@@ -4142,7 +4154,7 @@
     if (k.glass) {
       spawnGlints(x, y, z, { color: color != null ? color : 0xeafaff, count: Math.max(4, Math.round(n * 0.9)), dir, power: power * 0.85, spread: o.spread || 0.28, owner: o.owner });
     } else if (o.dust !== false && k.dust != null) {
-      dust(x, y, z, { color: o.dustColor != null ? o.dustColor : (color != null ? new THREE.Color(k.dust).lerp(new THREE.Color(color), 0.3).getHex() : k.dust), power: power * 0.7, radius: o.radius || 0.6, dir,
+      dust(x, y, z, { color: o.dustColor != null ? o.dustColor : (color != null ? new THREE.Color(k.dust).lerp(new THREE.Color(color), 0.3).getHex() : k.dust), power: power * 0.7, radius: o.radius || 0.6, dir, kind, jet: o.jet,
         life: o.dustLife, scale: o.dustScale, grow: o.dustGrow });
     }
     return got;

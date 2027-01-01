@@ -144,40 +144,31 @@
     return miss < 3.4 ? 1 - miss / 3.4 : 0;
   }
 
-  // ---- pooled muzzle-flash sprites (hot incandescent core + optical star bloom) ----
+  // ---- pooled muzzle-flash sprites: a ball of burning gas ----
+  /* POWDER GAS STILL BURNING has no rays: it is a torn, lopsided ball, white where it is densest, orange where it thins.
+     Soft lobes thrown unevenly round the middle, so turned to another angle each shot it is another flash. */
+  function gasBall(x, cx, cy, R) {
+    let q = 48271;
+    const r1 = function () { q = (q * 16807) % 2147483647; return q / 2147483647; };
+    const lobe = function (d, a, r, col, al) {
+      const px = cx + Math.cos(a) * d, py = cy + Math.sin(a) * d, g = x.createRadialGradient(px, py, 0, px, py, r);
+      g.addColorStop(0, "rgba(" + col + "," + al + ")"); g.addColorStop(0.45, "rgba(" + col + "," + al * 0.45 + ")"); g.addColorStop(1, "rgba(" + col + ",0)");
+      x.fillStyle = g; x.fillRect(px - r, py - r, r * 2, r * 2);
+    };
+    x.save(); x.globalCompositeOperation = "lighter";
+    lobe(0, 0, R, "255,104,24", 0.3);
+    for (let i = 0; i < 64; i++) {
+      const a = r1() * 6.2832, out = 0.62 + 0.38 * Math.sin(a * 3 + 0.7) * Math.cos(a - 1.1);      // further out on some sides than on others
+      const d = R * 0.86 * Math.sqrt(r1()) * out, r = Math.min(R - d, R * (0.1 + 0.17 * r1()));
+      lobe(d, a, r, d > R * 0.42 ? "255,84,14" : "255,150,46", 0.44 * (1 - 0.5 * d / R));
+    }
+    for (let i = 0; i < 8; i++) lobe(R * 0.22 * r1(), r1() * 6.2832, R * (0.1 + 0.14 * r1()), "255,232,180", 0.42);
+    x.restore();
+  }
   let flashTex = null;
   function makeFlashTex() {
     const c = document.createElement("canvas"); c.width = c.height = 128;
-    const x = c.getContext("2d");
-    // Soft outer molten-orange halo
-    const g = x.createRadialGradient(64, 64, 0, 64, 64, 62);
-    g.addColorStop(0.0, "rgba(255,254,235,1)");
-    g.addColorStop(0.16, "rgba(255,228,135,0.92)");
-    g.addColorStop(0.38, "rgba(255,148,38,0.48)");
-    g.addColorStop(0.68, "rgba(235,72,12,0.14)");
-    g.addColorStop(1.0, "rgba(180,35,0,0)");
-    x.fillStyle = g; x.fillRect(0, 0, 128, 128);
-    // Crisp subtle 6-ray star glint
-    x.save();
-    x.translate(64, 64);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI + (i % 2) * 0.08;
-      const len = i % 2 === 0 ? 54 : 38;
-      x.save();
-      x.rotate(a);
-      const rg = x.createLinearGradient(-len, 0, len, 0);
-      rg.addColorStop(0.0, "rgba(255,110,18,0)");
-      rg.addColorStop(0.32, "rgba(255,175,55,0.28)");
-      rg.addColorStop(0.5, "rgba(255,250,215,0.72)");
-      rg.addColorStop(0.68, "rgba(255,175,55,0.28)");
-      rg.addColorStop(1.0, "rgba(255,110,18,0)");
-      x.fillStyle = rg;
-      x.beginPath();
-      x.moveTo(-len, 0); x.lineTo(0, -3.5); x.lineTo(len, 0); x.lineTo(0, 3.5);
-      x.closePath(); x.fill();
-      x.restore();
-    }
-    x.restore();
+    gasBall(c.getContext("2d"), 64, 64, 62);
     const tex = new THREE.CanvasTexture(c);
     return (CBZ.freeCanvasAfterUpload ? CBZ.freeCanvasAfterUpload(tex) : tex);
   }
@@ -236,8 +227,8 @@
   /* ---- THE FLASH HAS A REAL FIREARM SILHOUETTE.
      Instead of a smooth LatheGeometry cone, each flash is ONE InstancedMesh
      instance built from 5 intersecting flame cards (3 longitudinal flame-jet +
-     compensator side-vent cards around the bore + 2 tilted crown starburst
-     cards at the muzzle), rolled randomly around the bore per shot so every
+     compensator side-vent cards around the bore + 2 tilted cards of burning
+     gas at the muzzle), rolled randomly around the bore per shot so every
      round in a burst has a distinct, jagged, incandescent flame silhouette.
      opts.dir is the bore (a unit vector); without it the flash is the core. ---- */
   const PL_CAP = 64;
@@ -260,7 +251,7 @@
   function makePlumeTex() {
     // 256x128 two-panel atlas:
     //   LEFT  (0..128):   longitudinal jagged flame jet + compensator side vents
-    //   RIGHT (128..256): front-facing 6-petal spiky starburst crown
+    //   RIGHT (128..256): the ball of burning gas at the muzzle, seen from in front
     // CanvasTexture flipY=true -> bottom (y=128) is UV v=0 (muzzle crown), top (y=0) is UV v=1 (flame tip).
     const c = document.createElement("canvas"); c.width = 256; c.height = 128;
     const x = c.getContext("2d");
@@ -331,39 +322,8 @@
     }
     x.restore();
 
-    // ---- RIGHT PANEL: Front-facing 6-petal spiky starburst crown ----
-    x.save();
-    x.beginPath(); x.rect(130, 2, 124, 124); x.clip();
-    const rcx = 192, rcy = 64;
-    // 6 main asymmetric jagged petals + 6 secondary short needles
-    const petals = [
-      [0.08, 54, 10.5], [1.12, 48, 9.5], [2.06, 56, 10.5],
-      [3.18, 46, 9.2], [4.22, 53, 10.2], [5.28, 49, 9.6],
-      [0.60, 31, 6.2], [1.60, 34, 6.5], [2.62, 29, 5.8],
-      [3.68, 33, 6.4], [4.74, 30, 6.0], [5.78, 32, 6.2],
-    ];
-    for (let i = 0; i < petals.length; i++) {
-      const a = petals[i][0], r = petals[i][1], w = petals[i][2];
-      tongue(rcx, rcy, rcx + Math.cos(a) * r, rcy + Math.sin(a) * r, w, 0.7, i < 6 ? 1.0 : 0.75);
-    }
-    // Blazing core
-    const rg = x.createRadialGradient(rcx, rcy, 1, rcx, rcy, 24);
-    rg.addColorStop(0.0, "rgba(255,255,245,1)");
-    rg.addColorStop(0.32, "rgba(255,228,125,0.92)");
-    rg.addColorStop(0.68, "rgba(255,122,22,0.42)");
-    rg.addColorStop(1.0, "rgba(255,55,0,0)");
-    x.fillStyle = rg; x.beginPath(); x.arc(rcx, rcy, 24, 0, Math.PI * 2); x.fill();
-    // Radial spark flecks
-    for (let i = 0; i < 12; i++) {
-      const a = i * 0.52 + 0.25, r0 = 32 + (i % 3) * 8, r1 = r0 + 7 + (i % 2) * 5;
-      x.strokeStyle = i % 2 ? "rgba(255,244,195,0.9)" : "rgba(255,182,62,0.8)";
-      x.lineWidth = 1.4;
-      x.beginPath();
-      x.moveTo(rcx + Math.cos(a) * r0, rcy + Math.sin(a) * r0);
-      x.lineTo(rcx + Math.cos(a) * r1, rcy + Math.sin(a) * r1);
-      x.stroke();
-    }
-    x.restore();
+    // ---- RIGHT PANEL: the same gas seen from in front ----
+    gasBall(x, 192, 64, 61);
 
     const tex = new THREE.CanvasTexture(c);
     tex.wrapS = THREE.ClampToEdgeWrapping;
@@ -389,7 +349,7 @@
         0.01, 0.02, 0.49, 0.98
       );
     }
-    // 2 tilted front-facing starburst crown cards near barrel tip, mapped to RIGHT atlas panel
+    // 2 tilted front-facing cards of burning gas near the barrel tip, mapped to RIGHT atlas panel
     const cr = 0.95;
     pushQuad(
       -cr, 0.03 - 0.03, -cr,   cr, 0.03 + 0.03, -cr,
@@ -424,6 +384,18 @@
     return plMesh;
   }
   const _plC = new THREE.Color(), _plQ = new THREE.Quaternion(), _plSpinQ = new THREE.Quaternion(), _plS = new THREE.Vector3(), _plP = new THREE.Vector3(), _plD = new THREE.Vector3(), _plM = new THREE.Matrix4();
+
+  /* THE GAS BEHIND THE FLASH: it leaves with the round and the air stops it within a metre, a pale curl that thins at
+     once. A particle of the one engine (systems/gpufx.js). dir: the bore, a unit vector. */
+  const _mg = { x: 0, y: 0, z: 0, n: 2, r: 0.015, vx: 0, vy: 0, vz: 0, vr: 0.5, life: 0.75, size: 0.03, grow: 0.2, drag: 7, buoy: 1.4, turb: 0.5, op: 0.2, tone: 0.06, fin: 0.02 };
+  CBZ.muzzleGas = function (pos, dir, base) {
+    const GP = CBZ.gpuParticles, cam = CBZ.camera && CBZ.camera.position; if (!GP || !cam) return;
+    const dx = pos.x - cam.x, dy = pos.y - cam.y, dz = pos.z - cam.z;
+    if (dx * dx + dy * dy + dz * dz > 24 * 24) return;
+    _mg.x = pos.x + dir.x * 0.1; _mg.y = pos.y + dir.y * 0.1; _mg.z = pos.z + dir.z * 0.1;
+    _mg.vx = dir.x * 5.5; _mg.vy = dir.y * 5.5; _mg.vz = dir.z * 5.5; _mg.grow = Math.min(0.34, 0.1 + 0.16 * base);
+    GP.emit("smoke", _mg);
+  };
 
   CBZ.muzzleFlash = function (pos, opts) {
     opts = opts || {};
@@ -484,26 +456,7 @@
         plLife[i] = plMax[i] = life * 0.92;
         M.instanceMatrix.needsUpdate = true;
         if (M.instanceColor) M.instanceColor.needsUpdate = true;
-        // Subtle propellant smoke puff off the barrel on close-up shots
-        const cam = CBZ.camera && CBZ.camera.position;
-        if (cam && puffTex && puffs.length) {
-          const cdx = _plP.x - cam.x, cdy = _plP.y - cam.y, cdz = _plP.z - cam.z;
-          if (cdx * cdx + cdy * cdy + cdz * cdz < 24 * 24) {
-            const pf = puffs[puffIdx]; puffIdx = (puffIdx + 1) % puffs.length;
-            pf.spr.material.map = puffTex;
-            pf.spr.material.color.setHex(0xd8d3c8);
-            pf.spr.material.blending = THREE.NormalBlending;
-            pf.spr.position.set(_plP.x + _plD.x * 0.14, _plP.y + _plD.y * 0.14, _plP.z + _plD.z * 0.14);
-            const ps = Math.min(0.26, 0.10 + base * 0.14);
-            pf.spr.scale.set(ps, ps, ps);
-            pf.spr.material.opacity = 0.22;
-            pf.spr.visible = true;
-            pf.life = pf.max = 0.28;
-            pf.grow = 3.2;
-            pf.peak = 0.22;
-            pf.vx = _plD.x * 1.1; pf.vy = 0.55 + _plD.y * 0.4; pf.vz = _plD.z * 1.1;
-          }
-        }
+        CBZ.muzzleGas(_plP, _plD, base);
       }
     }
     return s;
@@ -1117,68 +1070,20 @@
     return { liveFlashes: liveFlashes.length, activePlumes: activePlumes, zombiePlumes: zombiePlumes };
   };
 
-  // ---- JUICY bullet impacts: a short-lived burst of debris streaks that fly
-  // out along the surface normal (GTA/Max-Payne style stretched billboards),
-  // plus a flat scorch puff. Pooled, additive sparks + soft dust. Drive with
-  // CBZ.bulletImpact(pos, normal, {kind, power}). kind: "spark" (metal/stone,
-  // bright orange sparks) | "dust" (concrete/dirt, brown puff) | "wood".
-  const _v0 = new THREE.Vector3();
-  const _v1 = new THREE.Vector3();
+  /* ---- WHAT A ROUND KNOCKS OFF: CBZ.bulletImpact(pos, normal, {kind, power, ...}).
+     Metal: sparks that fan off the plate, arc and die on the ground, a speck of white heat, a curl of grey. Anything
+     else: chips of itself (systems/debris.js) and a jet of its own powder straight out of the hole. All of it particles
+     of the one engine (systems/gpufx.js), two draws whatever is being shot at.
+     kind: "spark" (metal/unknown) | "dust" (concrete/dirt) | "wood" | "chip" (car paint). */
   const _vn = new THREE.Vector3();
-  const _vt = new THREE.Vector3();
-  const _vb = new THREE.Vector3();
   const UP = new THREE.Vector3(0, 1, 0);
 
-  function makeSparkTex() {
-    const c = document.createElement("canvas"); c.width = c.height = 32;
-    const x = c.getContext("2d");
-    const g = x.createRadialGradient(16, 16, 0, 16, 16, 16);
-    g.addColorStop(0, "rgba(255,255,235,1)");
-    g.addColorStop(0.4, "rgba(255,196,96,0.9)");
-    g.addColorStop(1, "rgba(180,60,10,0)");
-    x.fillStyle = g; x.fillRect(0, 0, 32, 32);
-    return new THREE.CanvasTexture(c);
-  }
-  function makePuffTex() {
-    const c = document.createElement("canvas"); c.width = c.height = 64;
-    const x = c.getContext("2d");
-    const g = x.createRadialGradient(32, 32, 1, 32, 32, 31);
-    g.addColorStop(0, "rgba(220,210,190,0.9)");
-    g.addColorStop(0.5, "rgba(150,135,110,0.5)");
-    g.addColorStop(1, "rgba(120,105,80,0)");
-    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
-    return new THREE.CanvasTexture(c);
-  }
-  let sparkTex = null, puffTex = null;
-
-  // streak particles (thin stretched boxes) for flying sparks/debris
-  const streakGeo = new THREE.BoxGeometry(1, 1, 1);
-  const streaks = [];
-  let streakIdx = 0;
-  for (let i = 0; i < 56; i++) {
-    const m = new THREE.Mesh(streakGeo, new THREE.MeshBasicMaterial({
-      color: 0xffc864, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending,
-    }));
-    m.visible = false; m.frustumCulled = false; m.renderOrder = 9;
-    m.name = "gunfx-streak"; m.userData.fx = true;       // (a transient impact spark: probes skip it)
-    scene.add(m);
-    streaks.push({ mesh: m, vel: new THREE.Vector3(), life: 0, max: 0.001, grav: 0, len: 0, w: 0 });
-  }
-  // flat scorch/dust puffs that bloom and fade at the impact point
-  const puffs = [];
-  let puffIdx = 0;
-  for (let i = 0; i < 16; i++) {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({
-      transparent: true, opacity: 0, depthWrite: false, depthTest: true,
-    }));
-    s.visible = false; s.renderOrder = 8;
-    scene.add(s);
-    puffs.push({ spr: s, life: 0, max: 0.001, grow: 1, peak: 0.75, vx: 0, vy: 0, vz: 0 });
-  }
+  const _is = { x: 0, y: 0, z: 0, n: 1, r: 0.01, vx: 0, vy: 0, vz: 0, vr: 0, life: 0.3, lifeR: 0.5, size: 0.011, grow: 0.004, drag: 1.2, buoy: -11.8, turb: 0, fin: 0.01 };
+  const _ih = { x: 0, y: 0, z: 0, n: 1, life: 0.06, lifeR: 0, size: 0.04, grow: 0.02, drag: 1, buoy: 0, turb: 0, fin: 0.005 };
+  const _ic = { x: 0, y: 0, z: 0, n: 1, r: 0.01, vx: 0, vy: 0, vz: 0, vr: 0.2, life: 0.6, size: 0.02, grow: 0.15, drag: 4, buoy: 0.6, turb: 0.4, op: 0.26, tone: 0.3, color: undefined, fin: 0.02 };
 
   CBZ.bulletImpact = function (pos, normal, opts) {
     opts = opts || {};
-    if (!sparkTex) { sparkTex = makeSparkTex(); puffTex = makePuffTex(); }
     const kind = opts.kind || "spark";
     const power = opts.power != null ? opts.power : 1;
     _vn.set(normal ? normal.x : 0, normal ? normal.y : 1, normal ? normal.z : 0);
@@ -1188,11 +1093,6 @@
     // raycast plane sits at y≈0.085) must kick its debris UP off the asphalt,
     // not sideways along it.
     if (!opts.exact && pos.y < 0.2 && Math.abs(_vn.y) < 0.5) _vn.set(_vn.x * 0.3, 1, _vn.z * 0.3).normalize();
-    // tangent basis on the surface for cone-spread debris
-    _vt.crossVectors(_vn, UP);
-    if (_vt.lengthSq() < 1e-5) _vt.set(1, 0, 0); else _vt.normalize();
-    _vb.crossVectors(_vn, _vt).normalize();
-
     /* THE SURFACE THROWS ITSELF. When the caller knows what the round hit
        (opts.material, the struck mesh's own material, and opts.color, its
        real colour at the hit), the burst is chips + dust of that material:
@@ -1235,66 +1135,33 @@
           D.chips(px, py, pz, { kind: "plastic", color: opts.color, count: Math.min(8, 2 + Math.round(3 * power)),
             dir: _vn, power: 0.6 + 0.3 * power, size: 0.022, spread: 0.2, dust: false });
         } else {
-          /* A BULLET'S WORTH. A round chips a few grains off a surface and kicks
-             a short puff; it does not lift a cloud. This used to throw 35 mm
-             grit (spread to ~9 cm lumps) and a 0.3-0.45 m dust source whose
-             motes swelled to ~1.5 m and hung for 2-3 s: per pistol round, a
-             brown fog over the street that read as a shadow, not a hit. */
+          /* A BULLET'S WORTH: a few grains, and the powder of the hole as a jet that leaves at metres a second, stops
+             within half of one and is gone inside a second (debris.js dust, o.jet). Nothing hangs in the street. */
           D.chips(px, py, pz, { kind: surf, material: mat || undefined,
             color: opts.color != null ? opts.color : (mat ? undefined : (kind === "dust" ? 0xc8b48c : undefined)),
             count: Math.min(8, 3 + Math.round(2.5 * power)), dir: _vn, power: 0.5 + 0.35 * power,
             size: 0.011, spread: 0.3,
-            radius: 0.05 + 0.03 * power, dustLife: 0.32, dustScale: 0.55, dustGrow: 0.45 });
+            jet: true });
         }
         return;
       }
     }
-    const dust = kind === "dust" || kind === "wood";
-    // "chip" without CBZ.debris on the page: solid flecks in the car's coat
-    const chip = kind === "chip";
-    const baseColor = opts.color != null ? opts.color
-      : (kind === "wood" ? 0xb98b50 : dust ? 0xc8b48c : 0xffc864);
-    // power is the round's CALIBER dial: an AK burst chews visibly harder than 9mm
-    const count = Math.min(12, Math.round((dust ? 4 : chip ? 5 : 6) * power) + 2);
-    for (let i = 0; i < count; i++) {
-      const p = streaks[streakIdx];
-      streakIdx = (streakIdx + 1) % streaks.length;
-      // ricochet cone hugging the normal, with random tangential scatter
-      const a = rng() * Math.PI * 2;
-      const spread = 0.35 + rng() * 0.75;
-      const speed = (dust ? 2.2 : chip ? 3.4 : 5.5) + rng() * (dust ? 2.5 : chip ? 3 : 7) * power;
-      p.vel.copy(_vn).multiplyScalar(0.6 + rng() * 0.5)
-        .addScaledVector(_vt, Math.cos(a) * spread)
-        .addScaledVector(_vb, Math.sin(a) * spread)
-        .normalize().multiplyScalar(speed);
-      p.mesh.position.copy(pos).addScaledVector(_vn, 0.02);
-      p.mesh.material.color.setHex(baseColor);
-      p.mesh.material.opacity = dust ? 0.7 : 1;
-      p.mesh.material.blending = (dust || chip) ? THREE.NormalBlending : THREE.AdditiveBlending;
-      p.len = dust ? 0.05 : chip ? 0.09 : (0.14 + rng() * 0.22);
-      p.w = dust ? 0.05 : chip ? 0.032 : 0.018;
-      p.grav = dust ? 1.5 : chip ? 11 : 16;
-      p.life = dust ? (0.16 + rng() * 0.12) : chip ? (0.13 + rng() * 0.1) : (0.1 + rng() * 0.14);
-      p.max = p.life;
-      p.mesh.visible = true;
+    const GP = CBZ.gpuParticles; if (!GP) return;
+    const x = pos.x + _vn.x * 0.03, y = pos.y + _vn.y * 0.03, z = pos.z + _vn.z * 0.03;
+    const soft = kind === "dust" || kind === "wood" || kind === "chip";        // (a page without CBZ.debris: its powder alone)
+    if (!soft) {
+      _is.x = _ih.x = x; _is.y = _ih.y = y; _is.z = _ih.z = z;
+      // power is the round's CALIBER dial: an AK burst chews visibly harder than 9mm
+      const v = 2.6 + 1.2 * power;
+      _is.n = Math.min(14, 4 + Math.round(4 * power)); _is.vx = _vn.x * v; _is.vy = _vn.y * v + 0.6; _is.vz = _vn.z * v; _is.vr = 3.2 + 1.6 * power;
+      _ih.size = 0.03 + 0.014 * power;
+      GP.emit("spark", _is); GP.emit("spark", _ih);
     }
-    // a flat puff at the surface (chips kick a small grey paint-powder puff)
-    const soft = dust || chip;
-    const f = puffs[puffIdx];
-    puffIdx = (puffIdx + 1) % puffs.length;
-    f.spr.material.map = soft ? puffTex : sparkTex;
-    f.spr.material.color.setHex(dust ? 0xffffff : chip ? 0xb9b9b9 : 0xffd28c);
-    f.spr.material.blending = soft ? THREE.NormalBlending : THREE.AdditiveBlending;
-    f.spr.position.copy(pos).addScaledVector(_vn, 0.03);
-    const s0 = (dust ? 0.28 : chip ? 0.18 : 0.2) * (0.8 + power * 0.4);
-    f.spr.scale.set(s0, s0, s0);
-    f.spr.material.opacity = dust ? 0.75 : chip ? 0.6 : 1;
-    f.spr.visible = true;
-    f.life = soft ? 0.22 : 0.1;
-    f.max = f.life;
-    f.grow = dust ? 4.5 : chip ? 3.5 : 2;
-    f.peak = dust ? 0.75 : chip ? 0.6 : 1;
-    f.vx = f.vy = f.vz = 0;
+    _ic.x = x; _ic.y = y; _ic.z = z; _ic.n = soft ? 2 : 1;
+    const u = soft ? 3 : 1.3;
+    _ic.vx = _vn.x * u; _ic.vy = _vn.y * u + 0.2; _ic.vz = _vn.z * u; _ic.op = soft ? 0.5 : 0.26;
+    _ic.color = !soft ? undefined : opts.color != null ? opts.color : kind === "wood" ? 0xb98b50 : kind === "chip" ? 0xb9b9b9 : 0xc8b48c;
+    GP.emit("dust", _ic);
   };
 
   // ---- PERSISTENT BULLET HOLES — the world REMEMBERS the firefight ---------
@@ -2451,39 +2318,6 @@
         f.actor = null;
       }
     }
-    // bullet-impact streaks: integrate velocity + gravity, stretch along motion
-    for (let i = 0; i < streaks.length; i++) {
-      const p = streaks[i];
-      if (p.life <= 0) continue;
-      p.life -= dt;
-      if (p.life <= 0) { p.mesh.visible = false; continue; }
-      p.vel.y -= p.grav * dt;
-      p.mesh.position.addScaledVector(p.vel, dt);
-      const sp = p.vel.length();
-      if (sp > 0.01) {
-        _v0.copy(p.vel).multiplyScalar(1 / sp);
-        p.mesh.quaternion.setFromUnitVectors(UP, _v0);
-      }
-      p.mesh.scale.set(p.w, p.len + Math.min(0.4, sp * 0.012), p.w);
-      p.mesh.material.opacity = Math.max(0, p.life / p.max) * (p.grav > 5 ? 1 : 0.7);
-    }
-    for (let i = 0; i < puffs.length; i++) {
-      const f = puffs[i];
-      if (f.life <= 0) continue;
-      f.life -= dt;
-      if (f.life <= 0) { f.spr.visible = false; continue; }
-      if (f.vx || f.vy || f.vz) {
-        f.spr.position.x += f.vx * dt;
-        f.spr.position.y += f.vy * dt;
-        f.spr.position.z += f.vz * dt;
-        const drag = Math.max(0, 1 - 3.5 * dt);
-        f.vx *= drag; f.vz *= drag;
-      }
-      const k = 1 + f.grow * dt;
-      f.spr.scale.multiplyScalar(k);
-      const pk = f.peak != null ? f.peak : (f.spr.material.blending === THREE.NormalBlending ? 0.75 : 1);
-      f.spr.material.opacity = Math.max(0, f.life / f.max) * pk;
-    }
   });
 
   /* ---- TRACER ROUNDS IN FLIGHT: CBZ.tracerStreak(x0,y0,z0, x1,y1,z1, opts)
@@ -2813,27 +2647,12 @@
     }
   });
 
-  // ---- FIRST-SHOT PREWARM (same de-spike as crashfx's first-blast block) ----
-  // The tracer Line, the muzzle-flash sprite and the impact textures were all
-  // minted lazily on the FIRST shot of a session — and r128 only compiles a
-  // material's shader program the first time an object using it actually
-  // renders, so the first trigger pull paid canvas bakes + allocations + a
-  // LineBasicMaterial/SpriteMaterial program compile inside one frame. Build
-  // them at load instead (visible=false, exactly the shape the pools recycle
-  // into); core/fxwarm.js compiles their programs during the play-start
-  // transition, so the first shot of the session hits warm caches.
-  flashTex = makeFlashTex();
+  // ---- FIRST-SHOT PREWARM ----
+  // The flash sprite, the plume and the holes are built at load (visible=false,
+  // the shape the pools recycle); core/fxwarm.js links their programs during
+  // the play-start transition, so the first shot of a session finds them ready.
+  CBZ.gunFlashTex = flashTex = makeFlashTex();      // (the first-person gun's flash is the same gas: systems/fpsmode.js)
   plumeTex = makePlumeTex();
-  sparkTex = makeSparkTex();
-  puffTex = makePuffTex();
-  // the impact-puff sprites above were built map-LESS (their map used to arrive
-  // with the first bulletImpact, without needsUpdate). That only worked because
-  // their first render happened after that assignment; with the play-start
-  // renderer.compile() pass (core/fxwarm.js) their program would be frozen in
-  // the no-map variant — r128 only re-keys a program on needsUpdate. Seat the
-  // map NOW so the material carries one from birth and every later swap at
-  // bulletImpact is texture↔texture (uniform rebind, never a program change).
-  for (let i = 0; i < puffs.length; i++) puffs[i].spr.material.map = puffTex;
   // the hole atlas + its one InstancedMesh: painted and parented at load, so
   // the first pock of the session is a setMatrixAt, not a canvas bake.
   try { ensureHoles(); } catch (e) { /* headless: built lazily on first hole */ }
