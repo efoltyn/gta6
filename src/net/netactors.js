@@ -348,7 +348,7 @@
     CBZ.playLog?.packet();
     if (g.mode !== "city") return;
     const R = getR(m.id);
-    if (R.loading && !m.ld) R.way.clear();                 // (he is in: from here on)
+    if (R.loading && !m.ld) { R.way.clear(); net.came?.(m.id); }                 // (he is in: from here on)
     R.loading = !!m.ld;
     R.clock.heard(m.n);
     const heard = R.heardAt = performance.now();

@@ -549,14 +549,28 @@
 
   // full meta for late joiners (legacy servers only — with feat "to" the
   // scoped pass hands them meta entity-by-entity as things enter their world)
-  net.on("join", function (m) {
-    if (!net.isHost()) return;
-    // the town as it has become: its holes, and what has fallen down (city/fracture.js, demolition.js: what a save keeps)
-    const T = { e: "town", to: m.id, p: CBZ.paceTime ? CBZ.paceTime() : undefined };
+  // the town as it has become: its holes, and what has fallen down (city/fracture.js, demolition.js: what a save keeps)
+  function townNow() {
+    const T = {};
     try { T.f = CBZ.cityFracture && CBZ.cityFracture.serialize ? CBZ.cityFracture.serialize() : null; } catch (e) {}
     try { T.d = CBZ.cityDemolition && CBZ.cityDemolition.serialize ? CBZ.cityDemolition.serialize() : null; } catch (e) {}
     try { T.s = CBZ.structure && CBZ.structure.serialize ? CBZ.structure.serialize() : null; } catch (e) {}
     T.b = net.houseBlows ? net.houseBlows() : null;
+    return T;
+  }
+  /* He is told at the door, so that his houses are right before his first picture, and once more
+     when his card is gone, if anything fell or was hit while his own town was being raised. */
+  const toldTown = new Map();              // id -> what he was told at the door
+  net.came = function (id) {
+    const was = toldTown.get(id); if (!net.isHost() || was === undefined) return;
+    toldTown.delete(id); const T = townNow(); if (JSON.stringify(T) === was) return;
+    T.e = "town"; T.to = id; T.p = CBZ.paceTime ? CBZ.paceTime() : undefined; net.sendEv(T);
+  };
+  for (const w of ["leave", "welcome", "_offline"]) net.on(w, function (m) { if (w === "leave") toldTown.delete(m.id); else toldTown.clear(); });
+  net.on("join", function (m) {
+    if (!net.isHost()) return;
+    const T = townNow(); toldTown.set(m.id, JSON.stringify(T));
+    T.e = "town"; T.to = m.id; T.p = CBZ.paceTime ? CBZ.paceTime() : undefined;
     if (CBZ.countrySetup?.snapshot && g.mode === "city") {
       T.countries = CBZ.countrySetup.snapshot();
       if (net.players.size === 1) sentCountries = JSON.stringify(T.countries);

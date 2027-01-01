@@ -301,6 +301,18 @@
   // (from here on nobody brings him back: he goes himself, or was put out)
   net.disconnect = function () { net.leaving = true; if (net.ws) try { net.ws.close(); } catch (e) {} };
 
+  /* WHO IS STILL RAISING HIS TOWN hears of it when it stands. The line is laid while the world is
+     built (net/netui.js go), half a minute on a phone: what was open, broken, emptied or down when
+     he came, and what became of the town meanwhile, was said to a page without a street, and lost.
+     It is kept in order and heard behind the loading card, before his first picture. */
+  const ABOUT = new Set(["fell", "glass", "goods", "till", "door", "doors", "frx"]), UNHEARD = [];
+  const raised = () => g.mode === "city" && (g.state === "playing" || g.state === "paused");
+  net.on("welcome", () => { UNHEARD.length = 0; });
+  net.on("_offline", () => { UNHEARD.length = 0; });
+  if (CBZ.onAlways) CBZ.onAlways(0.42, function () {
+    if (UNHEARD.length && raised()) for (const m of UNHEARD.splice(0)) emit(net._evHandlers, m.e, m);
+  });
+
   const lastN = new Map();
   function handle(m, opts) {
     switch (m.t) {
@@ -359,7 +371,9 @@
       }
       case "chat": emit(net._handlers, "chat", m); break;
       case "sys": emit(net._handlers, "sys", m); break;
-      case "ev": emit(net._evHandlers, m.e, m); break;
+      case "ev":
+        if (ABOUT.has(m.e) && !raised()) { if (UNHEARD.push(m) > 2000) UNHEARD.shift(); break; }
+        emit(net._evHandlers, m.e, m); break;
       // anything newer (persistence loads etc.) reaches net.on(type, fn) directly
       default: emit(net._handlers, m.t, m); break;
     }
