@@ -195,7 +195,7 @@ if(smoothstep(0.16,0.44,side)<fract(sin(dot(floor(vMapUv*vec2(46.0,110.0)),vec2(
       const m=new THREE.InstancedMesh(geo,MAT,a.length);
       a.forEach((p,i)=>{const s=C.hash01?C.hash01(p.x,p.z,0x51):.5;q.position.set(p.x,p.y-(LOW[kind]?.04:.02*p.h+.15),p.z);q.rotation.set((s-.5)*(kind==="palm"?.16:.05),s*6.28,(s*7%1-.5)*.05);q.scale.set(p.h*wide*(.86+.3*(s*3%1)),p.h,p.h*wide*(.86+.3*(s*3%1)));q.updateMatrix();m.setMatrixAt(i,q.matrix);const t=p.tint==null?1:p.tint;m.setColorAt(i,c.setRGB(t,t,t));});
       m.name=name;m.userData.tree=kind;if(!LOW[kind]){STAND.push(hold(m));if(DOWN.size)a.forEach((p,i)=>{const D=DOWN.get(spot(p.x,p.z));if(D){m.getMatrixAt(i,TM);m.setMatrixAt(i,lie(TM,D));}});}
-      out.push(m);m.computeBoundingSphere();m.castShadow=!LOW[kind]&&C.deviceClass!=="phone"&&name!=="Frontier wood"&&!/far$/.test(name);root.add(m);
+      out.push(m);m.computeBoundingSphere();m.castShadow=!LOW[kind]&&C.deviceClass!=="phone"&&name!=="Frontier wood"&&!/far$/.test(name);root.add(m);if(C.putAway)C.putAway(m);
     }
     return out;
   }

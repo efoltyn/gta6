@@ -333,8 +333,9 @@
   const goPend = [];
   function goUploaded() { const p = this._cbzPrevCb; if (p) p.apply(this, arguments); goPend.push(this); }
   CBZ.gpuOnlyAttrs = function (g, names) {
-    if (!g || !g.attributes || !goGL()) return 0;
+    if (!g || !g.attributes) return 0;
     if (CBZ.putAway) CBZ.putAway(g);                 // (whoever gives them to the card has finished the shape)
+    if (!goGL()) return 0;
     let n = 0;
     for (const k of names) {
       const a = k === "index" ? g.index : g.attributes[k];
