@@ -285,7 +285,7 @@
         this.pts.frustumCulled = false;
         this.pts.matrixAutoUpdate = false;
         this.pts.renderOrder = 6;
-        this.pts.raycast = function () {};          // never a bullet / LOS target
+        this.pts.raycast = CBZ.noRay;          // never a bullet / LOS target
         this.pts.userData.terrain = true;           // core/farcull + batch.js leave it alone
         this.pts.userData.noBatch = true;
       } else this.pts.geometry = this.geo;

@@ -163,7 +163,7 @@ if(smoothstep(0.16,0.44,side)<fract(sin(dot(floor(vMapUv*vec2(46.0,110.0)),vec2(
   }
   // (no graphics to paint a picture with, as in a check: only the near ones are laid)
   const pictured=kind=>TALL[kind]&&C.sightFade&&!!picture(kind);
-  function growFar(root,kind,points,ready,wood){const L=lay(root,kind,picture(kind).g,farStuff(kind,ready||ALL,wood),points,1700,"Frontier "+(wood?"wood":kind)+", far");for(const m of L){m.castShadow=false;m.userData.dynamic=true;m.raycast=()=>{};}return L;}
+  function growFar(root,kind,points,ready,wood){const L=lay(root,kind,picture(kind).g,farStuff(kind,ready||ALL,wood),points,1700,"Frontier "+(wood?"wood":kind)+", far");for(const m of L){m.castShadow=false;m.userData.dynamic=true;m.raycast=CBZ.noRay;}return L;}
   F.grow=(root,kind,points,opt)=>{
     if(!points.length)return 0;
     if(pictured(kind)){

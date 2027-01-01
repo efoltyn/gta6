@@ -284,7 +284,7 @@
   function bags(ap) {
     const TH = window.THREE; if (!TH) return; const n = L.length; if (!cases) {
       if (!n) return; const q = CBZ.itemAssetBaked && CBZ.itemAssetBaked(null, null, null, { kind: "suitcase", up: 1, hex: 0xffffff, lod: 0.35 }); if (!q) return;
-      const m = new TH.InstancedMesh(q.geometry, q.material, MOST + 24); m.name = "airport cases"; m.frustumCulled = false; m.castShadow = !SMALL; m.userData.dynamic = true; m.raycast = function () {}; cases = { m: m, o: new TH.Object3D(), c: new TH.Color() }; cases.o.rotation.order = "YXZ";
+      const m = new TH.InstancedMesh(q.geometry, q.material, MOST + 24); m.name = "airport cases"; m.frustumCulled = false; m.castShadow = !SMALL; m.userData.dynamic = true; m.raycast = CBZ.noRay; cases = { m: m, o: new TH.Object3D(), c: new TH.Color() }; cases.o.rotation.order = "YXZ";
     }
     const root = CBZ.city.arena.root, cam = CBZ.camera && CBZ.camera.position; if (cases.m.parent !== root) root.add(cases.m); let k = 0; const o = cases.o, had = own; own = 0;
     for (const t of L) {

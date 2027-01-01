@@ -1773,9 +1773,6 @@
     this.geometry = b;
     try { T.Mesh.prototype.raycast.call(this, ray, hits); } finally { this.geometry = g; }
   }
-  /* (one for all, out here: made inside the pass it held the pass's whole book, every blocker and geometry of the town as it then
-     stood, the dead ones too, for as long as one sign kept it: 25 MB in Gang City) */
-  const noHit = function () {};
   CBZ.freeStaticArrays = CBZ.steps(function* (root, opts) {
     if (!root || (CBZ.CONFIG && CBZ.CONFIG.FREE_STATIC_ARRAYS === false)) return 0;
     const allMerged = !!(opts && opts.merged);
@@ -1809,8 +1806,8 @@
               if (gpuOnly) {
                 if (!g.boundingSphere) g.computeBoundingSphere();
                 if (!g.boundingBox) g.computeBoundingBox();
-                g.computeBoundingSphere = g.computeBoundingBox = noHit;
-                o.raycast = noHit;
+                g.computeBoundingSphere = g.computeBoundingBox = CBZ.noRay;
+                o.raycast = CBZ.noRay;
                 const ix = g.index;
                 if (ix && !ix._cbzGO && hasArray(ix)) { if (ix._cbzUploaded && onCard(ix)) dropArray.call(ix); else ix.onUpload(dropArray); }
               }
@@ -1871,7 +1868,7 @@
           if (a.name && DECOR_RE.test(a.name)) { isDecor = true; break; }
         }
         if (!u.terrain && !u.bld && !pu.bld && !(losSet && losSet.has(o)) && isDecor && !(isRef ? isRef(o) : colRefSet && colRefSet.has(o))) {
-          o.raycast = noHit;
+          o.raycast = CBZ.noRay;
           n += CBZ.gpuOnlyAttrs(g, ["position", "normal", "color", "uv", "uv2", "index"]);
         } else {
           n += CBZ.gpuOnlyAttrs(g, ["normal", "color", "uv", "uv2"]);

@@ -152,7 +152,7 @@
   const BAG = [[0.1, 0.1, 0.11], [0.45, 0.1, 0.09], [0.16, 0.2, 0.3], [0.5, 0.42, 0.3], [0.72, 0.72, 0.7]];
   function build() {
     if (P) return P; const g = new THREE.BufferGeometry(), n = PAPER * 12; g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-    const m = new THREE.MeshLambertMaterial({ vertexColors: true }); m._shared = true; m.name = "airfire-paper"; P = { m: new THREE.Mesh(g, m), L: [], next: 0, live: 0 }; P.m.name = "aircraft-paper"; P.m.frustumCulled = false; P.m.visible = false; P.m.userData.dynamic = true; P.m.userData.noHit = true; P.m.raycast = function () {}; for (let i = 0; i < PAPER; i++) P.L.push(null); return P;
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true }); m._shared = true; m.name = "airfire-paper"; P = { m: new THREE.Mesh(g, m), L: [], next: 0, live: 0 }; P.m.name = "aircraft-paper"; P.m.frustumCulled = false; P.m.visible = false; P.m.userData.dynamic = true; P.m.userData.noHit = true; P.m.raycast = CBZ.noRay; for (let i = 0; i < PAPER; i++) P.L.push(null); return P;
   }
   (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "airfire", order: 47, make: function () { return [build().m]; } });
   function loose(o) {

@@ -730,7 +730,7 @@
     if (!K.mesh) {
       const m = K.mesh = new THREE.SkinnedMesh(g, K.mat); m.name = K.name; m.renderOrder = K.ro; m.frustumCulled = false; m.castShadow = m.receiveShadow = false;
       m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);        // (given, never worked out: working it out walks every bone, and a freed one is null)
-      m.matrixAutoUpdate = false; m.raycast = function () {}; m.bind(skeleton(), new THREE.Matrix4());
+      m.matrixAutoUpdate = false; m.raycast = CBZ.noRay; m.bind(skeleton(), new THREE.Matrix4());
     } else {
       g.setDrawRange(old.drawRange.start, old.drawRange.count);
       K.mesh.geometry = g;
@@ -1415,7 +1415,7 @@
     if (!h || !h.isMesh || h.userData._red || !h.geometry.attributes.position) return;
     if (RED.length >= RED_MAX) redOff(RED.shift());
     const m = new THREE.Mesh(handRed(h.geometry), MAT_RING); m._for = h.geometry; m.name = "hand-blood"; m.renderOrder = RO_RING; m.castShadow = m.receiveShadow = false;
-    m.userData.pedInstSkip = true; m.raycast = function () {}; m.onBeforeRender = followHand; h.add(m); h.userData._red = m; RED.push(m);
+    m.userData.pedInstSkip = true; m.raycast = CBZ.noRay; m.onBeforeRender = followHand; h.add(m); h.userData._red = m; RED.push(m);
   };
   function redForget(ch) {
     for (let i = RED.length - 1; i >= 0; i--) {

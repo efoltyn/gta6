@@ -533,7 +533,7 @@
     const mat = funnelMat();
     const vol = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat);
     vol.name = "tw-volume"; vol.frustumCulled = false; vol.renderOrder = 3;
-    vol.castShadow = vol.receiveShadow = false; vol.raycast = function () {};
+    vol.castShadow = vol.receiveShadow = false; vol.raycast = CBZ.noRay;
     vol.userData.noHit = true;
     grp.add(vol);
     // what it has picked up so far: starts as the ground it formed over

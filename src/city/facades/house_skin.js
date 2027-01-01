@@ -372,7 +372,7 @@
     im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true;
     im._cbzCellSphere = im.boundingSphere = new THREE.Sphere(new THREE.Vector3((B[0] + B[1]) / 2, (B[2] + B[3]) / 2, (B[4] + B[5]) / 2), Math.hypot(B[1] - B[0], B[3] - B[2], B[5] - B[4]) / 2 + 0.01);
     im.name = "house-skin"; im.castShadow = false; im.receiveShadow = true; im.frustumCulled = true;
-    im.raycast = function () {};                    // (what is hit is the wall behind it)
+    im.raycast = CBZ.noRay;                    // (what is hit is the wall behind it)
     return im;
   }
   function flush() {

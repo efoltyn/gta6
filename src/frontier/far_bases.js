@@ -84,7 +84,7 @@
   F.farBases=A=>{
     if(!window.THREE)return[];
     if(!MAT){MAT=new THREE.MeshLambertMaterial({vertexColors:true,polygonOffset:true,polygonOffsetFactor:.5,polygonOffsetUnits:4});MAT.name="far-bases";if(F.valleyHaze)F.valleyHaze(MAT);}      // (the land is pushed back by 1 and 8: land.js landSkin)
-    L=forts().map(f=>{const m=new THREE.Mesh(shape(f),MAT);m.name="far base, "+f.id;m.position.set(f.X,0,f.Z);m.rotation.y=f.yaw||0;m.receiveShadow=false;m.castShadow=false;m.userData.terrain=true;m.raycast=()=>{};m.matrixAutoUpdate=false;m.updateMatrix();A.root.add(m);return{m,f,A};});
+    L=forts().map(f=>{const m=new THREE.Mesh(shape(f),MAT);m.name="far base, "+f.id;m.position.set(f.X,0,f.Z);m.rotation.y=f.yaw||0;m.receiveShadow=false;m.castShadow=false;m.userData.terrain=true;m.raycast=CBZ.noRay;m.matrixAutoUpdate=false;m.updateMatrix();A.root.add(m);return{m,f,A};});
     return L;
   };
   // the real one says itself when it is whole (C.fortsWhole: fort_adar.js, city/island_military.js), and stands if it hangs in this world

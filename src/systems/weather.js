@@ -332,7 +332,7 @@
   });
   const fall = new THREE.Mesh(fallGeo, fallMat);
   fall.frustumCulled = false; fall.renderOrder = 8; fall.visible = false; fall.name = "weather-fall";
-  fall.matrixAutoUpdate = false; fall.raycast = function () {};
+  fall.matrixAutoUpdate = false; fall.raycast = CBZ.noRay;
   scene.add(fall);
 
   /* WHERE IT LANDS. A crown of spray where a drop hits the ground round you:
@@ -382,7 +382,7 @@
     transparent: true, depthWrite: false, fog: true,
   }));
   splash.frustumCulled = false; splash.renderOrder = 8; splash.visible = false; splash.name = "weather-splash";
-  splash.matrixAutoUpdate = false; splash.raycast = function () {};
+  splash.matrixAutoUpdate = false; splash.raycast = CBZ.noRay;
   scene.add(splash);
   let splHead = 0, sheetT = 0;
   const _look = new THREE.Vector3();

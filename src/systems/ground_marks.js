@@ -426,7 +426,7 @@ void main() {
     if (CBZ.groundMaskAttach) CBZ.groundMaskAttach(mat);                 // (a hole in the street takes the marks on it too)
     mat._shared = true; U = mat.uniforms;
     mesh = new THREE.Mesh(geo, mat); mesh.name = "ground marks"; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.renderOrder = 2; mesh.receiveShadow = true; mesh.castShadow = false;
-    mesh.userData.dynamic = mesh.userData.noBatch = true; mesh.raycast = function () {}; mesh.visible = false; CBZ.scene.add(mesh);
+    mesh.userData.dynamic = mesh.userData.noBatch = true; mesh.raycast = CBZ.noRay; mesh.visible = false; CBZ.scene.add(mesh);
     return true;
   }
   (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "ground-marks", order: 8, upload: true,
