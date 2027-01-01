@@ -2261,6 +2261,12 @@
   function nkRadR() { const T = rings(); return T ? T.rad500 : NK.RAD_R; }
   const nks = [];                                    // concurrent live nuke resolutions (multi-city strikes)
   const radZones = [];                               // {x,z,r,until}
+  // is the ground here still hot? (city/death.js: nobody is patched up there)
+  CBZ.radiationAt = function (x, z) {
+    const now = CBZ.paceTime ? CBZ.paceTime() : 0;
+    for (const zn of radZones) if (now <= zn.until && Math.hypot(x - zn.x, z - zn.z) < zn.r + 60) return true;
+    return false;
+  };
 
   /* ---- THE MUSHROOM CLOUD IS NOT HERE ANY MORE.
      It was ~70 lines of bespoke geometry, three module-shared materials and a
