@@ -728,7 +728,7 @@
      Each board and each tile lies a hair out of level, so a light breaks at the joints; the joint is sunk and dull. Under a pixel
      or two all of it goes to its mean. */
   const FIN = {
-    flat: [0.46, 0.5, 0, 0.05, 0.004], loose: [0.42, 0.5, 0, 0.05, 0.004],
+    flat: [0.46, 0.12, 0, 0.05, 0.004], loose: [0.42, 0.12, 0, 0.05, 0.004],      // (painted things, seats, leaves: more than this and a red chair under ten lamps is pink)
     plaster: [0.66, 0.35, 0, 0.09, 0.010], paint: [0.36, 0.8, 0, 0.06, 0.012], ceiling: [0.95, 0, 0, 0.2, 0.01], tin: [0.4, 0.8, 0, 0.05, 0.02], bead: [0.4, 0.8, 0, 0.05, 0.004, 3, 8, 0, 0.0015, 0.006, 0.010, 0.3],
     wood: [0.33, 0.85, 0, 0.05, 0.005, 3, 16, 0, 0.0012, 0.016, 0.022, 0.5], parquet: [0.31, 0.85, 0, 0.05, 0.005, 5, 20, 20, 0.0009, 0.016, 0.014, 0.5], plank: [0.62, 0.6, 0, 0.12, 0.01, 3, 12, 0, 0.004, 0.03, 0.03, 0.6],
     veneer: [0.30, 0.9, 0, 0.04, 0.005], grain: [0.40, 0.7, 0, 0.06, 0.004],

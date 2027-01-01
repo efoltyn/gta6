@@ -1693,6 +1693,15 @@
       EMAT[key] = m;
       return m;
     }
+    // A DRIVE IS THE STREET'S ASPHALT. It wore a library picture that a phone goes without: the President's drive and every
+    // government car park were one flat dark sheet there.
+    if (kind === "asphalt" && CBZ.asphaltDetail) {
+      m = CBZ.roadMat ? CBZ.roadMat({ color: 0xffffff }) : new THREE.MeshLambertMaterial({ color: 0xffffff });
+      CBZ.asphaltDetail(m, { scale: 1, crackiness: 0.7, patchiness: 0.6 });
+      if (useTier != null) applyTierOffset(m, useTier);
+      m._shared = true; m.name = "estate-" + key;
+      return (EMAT[key] = m);
+    }
     try {
       const pbr = !!(CBZ.pbrMaterialsOn && CBZ.pbrMaterialsOn());
       // THE AUTHORED COLOURS ARE sRGB DISPLAY HEXES; decoded to reflectance
