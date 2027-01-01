@@ -126,7 +126,7 @@
     if(grFar>0.003){
       float open_=(1.0-white)*(1.0-cbzSandA), turf=grass*(1.0-0.75*gap), who=0.5;
       if(grNear>0.003)diffuseColor.rgb*=grSoil(0.125,mix(0.020,0.030,turf),open_*(1.0-smoothstep(0.5,0.9,turf)),grLow);
-      float gb=0.5; diffuseColor.rgb*=grBlades(open_*smoothstep(0.0,0.35,turf),0.080,clamp(0.50+0.65*tuft-0.45*gap,0.0,1.0),gb);
+      float gb=0.5; diffuseColor.rgb*=grBlades(open_*smoothstep(0.0,0.35,turf),0.080,clamp(0.50+0.65*tuft-0.45*gap,0.0,1.0),4.0,gb);
       if(grNear>0.003){
       float stony=open_*(1.0-smoothstep(0.0,0.5,cbzSandA))*0.8*smoothstep(0.35,1.20,bare*0.55+wash*0.5+sand*0.25+(t2.b-0.5)*0.6+(t1.r-0.5)*0.9)*(1.0-0.9*turf), st=0.0;
       if(stony>0.004){ st=grPebbles(0.0625,0.028,stony,who); diffuseColor.rgb=mix(diffuseColor.rgb,mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(0.34))),0.45)*mix(1.02,1.78,who),st); grLow*=1.0-st; }

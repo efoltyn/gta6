@@ -1223,7 +1223,9 @@
           "#endif\n" +
           // THE GRASS GRAIN on the grass, on every tier (its own ease to the
           // mean; read outside any branch, so its mips stay right at an edge)
-          "  det *= mix( vec3( 1.0 ), grassGrainTint( grassGrain( xz, vGndD ) ), grassW * ( 1.0 - sandW ) * ( 1.0 - rockW ) );\n" +
+          // (near, the blades themselves stand there, below)
+          "#ifdef GR_FAR\n  float gndFlat = 1.0 - grFar;\n#else\n  const float gndFlat = 1.0;\n#endif\n" +
+          "  det *= mix( vec3( 1.0 ), grassGrainTint( grassGrain( xz, vGndD ) ), grassW * ( 1.0 - sandW ) * ( 1.0 - rockW ) * gndFlat );\n" +
           // exposed rock: the vertex's own brightness, desaturated to stone
           "  float vl = dot( vc, vec3( 0.2126, 0.7152, 0.0722 ) );\n" +
           "  vec3 stone = vec3( vl ) * vec3( 1.08, 1.0, 0.90 ) * 1.25;\n" +
@@ -1263,9 +1265,12 @@
           "  vec3 gOut = base * det;\n" +
           // AT YOUR FEET (world/ground_relief.js): the tussocks of the turf, clods and a few stones in open earth, the chips of a shoulder
           "#ifdef CBZ_GR\n" +
+          "  float open_ = ( 1.0 - rockW ) * ( 1.0 - gndSand ), sward = grassW * ( 1.0 - sandW ), who, low = 0.5;\n" +
+          "  grThru = 0.34 * sward * open_ * ( 1.0 - gndGrav );\n" +
+          // (a kept lawn is short and close; a field stands taller, and thin in places)
+          "  if ( grFar > 0.003 && grThru > 0.002 ) gOut *= grBlades( sward * open_ * ( 1.0 - gndGrav ), mix( 0.040, 0.075, uGndWear ), 1.0 - uGndWear * 0.75 * smoothstep( 0.35, 0.85, 0.7 * tfN( xz * 0.55 + 3.7 ) + 0.3 * m1 ), mix( 2.0, 4.0, step( 0.5, uGndWear ) ), grLow );\n" +
           "  if ( grNear > 0.003 ) {\n" +
-          "    float open_ = ( 1.0 - rockW ) * ( 1.0 - gndSand ), sward = grassW * ( 1.0 - sandW ), who, low;\n" +
-          "    gOut *= grSoil( 0.125, mix( 0.016, 0.026, sward ), open_ * ( 1.0 - 0.85 * gndGrav ) * ( 1.0 - 0.6 * sandW ), low ); grLow = mix( low, grLow, gndSand );\n" +
+          "    gOut *= grSoil( 0.125, 0.016, open_ * ( 1.0 - 0.85 * gndGrav ) * ( 1.0 - 0.6 * sandW ) * ( 1.0 - smoothstep( 0.5, 0.9, sward ) ), low ); grLow = mix( mix( low, grLow, sward ), grLow, gndSand );\n" +
           "    float some = open_ * ( 1.0 - sward ) * ( 1.0 - sandW ) * ( 1.0 - gndGrav ) * 0.60 * smoothstep( 0.42, 0.85, 0.6 * tfN( vec2( 0.8 * xz.x - 0.6 * xz.y, 0.6 * xz.x + 0.8 * xz.y ) * 0.43 + 2.7 ) + 0.4 * tfN( xz * 1.9 ) );\n" +
           "    if ( some > 0.004 ) { float st = grPebbles( 0.0625, 0.026, some, who ); gOut = mix( gOut, mix( gOut, vec3( dot( gOut, vec3( 0.34 ) ) ), 0.45 ) * mix( 1.02, 1.78, who ), st ); grLow *= 1.0 - st; }\n" +
           "    if ( gndGrav > 0.004 ) { float bed = grBed( 0.03125, 0.016, gndGrav, 0.70, 0.55, low, who ); gOut *= bed * mix( vec3( 1.0 ), mix( vec3( 0.92, 0.97, 1.05 ), vec3( 1.10, 1.0, 0.86 ), who ), gndGrav * grNear * grSee( 0.03125 ) ); grLow = mix( grLow, low, gndGrav ); }\n" +
@@ -1291,9 +1296,9 @@
           "}")
         .replace("#include <normal_fragment_maps>", DRY ? "#include <normal_fragment_maps>\nnormal = normalize( normal + mat3( viewMatrix ) * cbzDN );" : "#include <normal_fragment_maps>")
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance += gndLamp;");
-      if (CBZ.groundRelief) CBZ.groundRelief.dress(sh, ["stones", "pebbles", "soil"]);
+      if (CBZ.groundRelief) CBZ.groundRelief.dress(sh, ["blades", "stones", "pebbles", "soil"]);
     };
-    mat.customProgramCacheKey = function () { return "cbzGroundSkin5" + (CBZ.groundRelief ? CBZ.groundRelief.key : "") + (MAPS ? "m" : "p") + (SINGLE_TAP ? "s" : "d") + (DRY ? "|" + CBZ.sandLook.key : ""); };
+    mat.customProgramCacheKey = function () { return "cbzGroundSkin6" + (CBZ.groundRelief ? CBZ.groundRelief.key : "") + (MAPS ? "m" : "p") + (SINGLE_TAP ? "s" : "d") + (DRY ? "|" + CBZ.sandLook.key : ""); };
     return mat;
   };
 })();

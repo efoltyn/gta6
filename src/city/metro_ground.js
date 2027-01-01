@@ -3074,10 +3074,13 @@
     // THE GRASS GRAIN (its blades and tufts, also mean 1) and the park's
     // mow stripes (zero-mean, gone by 420 m)
     "  if (k < 0.5) {",
-    "    col = col * groundTurf(p, vMgD, pr < 1.5 ? 0.35 : 1.0) * gg;",
+    "    col = col * groundTurf(p, vMgD, pr < 1.5 ? 0.35 : 1.0);",
     "    if (pr < 1.5) { float ax = pr > 0.5 ? p.y : p.x; float band = step(0.5, fract(ax * 0.2273)); t *= 1.0 + 0.10 * (band - 0.5) * mid; }",
-    "#ifdef CBZ_GR",
-    "    t *= grSoil(0.125, 0.024, 1.0, grLow);",
+    "#ifdef GR_FAR",
+    // (near by it stands: short and close where it is mown, longer and thin in places where it is not)
+    "    grThru = 0.34; col *= mix(gg, vec3(1.0), grFar) * (pr < 1.5 ? grBlades(1.0, 0.040, 1.0, 2.0, grLow) : grBlades(1.0, 0.075, 1.0 - 0.75 * smoothstep(0.35, 0.85, mgN(p * 0.55 + 3.7)), 4.0, grLow));",
+    "#else",
+    "    col *= gg;",
     "#endif",
     "  } else if (k < 1.5) {",                            // PAVING: 4.5 m slabs, joints, stains
     "    vec2 g = abs(fract(p / 4.5 + 0.5) - 0.5) * 4.5; float jd = min(g.x, g.y);",
@@ -3154,9 +3157,9 @@
         .replace("#include <common>", "#include <common>\n" + TURF() + "\n" + GRAIN() + "\n" + MG_FUNCS)
         .replace("#include <color_fragment>", "#ifdef CBZ_GR\n  GR_BEGIN\n#endif\n#ifdef USE_COLOR\n  diffuseColor.rgb *= mgSurface(vColor.rgb * vColor.rgb);\n#else\n  diffuseColor.rgb *= mgSurface(vec3(0.5));\n#endif")
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\nif (abs(vMgK.x - 7.0) < 0.5) totalEmissiveRadiance += vec3(1.0, 0.78, 0.5) * uMgNight * 3.0;");
-      if (CBZ && CBZ.groundRelief) CBZ.groundRelief.dress(sh, ["stones", "pebbles", "soil", "cast", "joints"]);
+      if (CBZ && CBZ.groundRelief) CBZ.groundRelief.dress(sh, ["blades", "stones", "pebbles", "soil", "cast", "joints"]);
     };
-    m.customProgramCacheKey = function () { return "metroGround4" + (CBZ && CBZ.groundRelief ? CBZ.groundRelief.key : ""); };
+    m.customProgramCacheKey = function () { return "metroGround5" + (CBZ && CBZ.groundRelief ? CBZ.groundRelief.key : ""); };
     if (CBZ && CBZ.terrainFogScale) CBZ.terrainFogScale(m, 0.10);
     return m;
   }

@@ -95,6 +95,8 @@ vec2 grRun(float dx, float dy) {
 // sine-free hashes (Hoskins); the lattice is wrapped by whoever asks
 float grH1(vec2 c) { vec3 q = fract(vec3(c.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec3 grH3(vec2 c) { vec3 q = fract(vec3(c.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
+// turned by the triangle of three, four and five (and five times as large): so turned a lattice still closes after 64 m
+vec2 grTurn(vec2 p) { return vec2(4.0 * p.x - 3.0 * p.y, 3.0 * p.x + 4.0 * p.y); }
 // value noise and its slope (per cell), on a lattice that repeats after per cells
 vec3 grN3(vec2 p, float per) {
   vec2 i = floor(p), f = p - i, u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f);
@@ -262,7 +264,6 @@ float grPebbles(float size, float deep, float k, out float who) {
   /* EARTH: clods and crumbs, three sizes of one noise. The lattice of the clods is turned by the triangle of three, four and five, that of
      the crumbs by as much again: so turned they still close after 64 m, and no row of them runs with the world's axes. */
   const SOIL = `
-vec2 grTurn(vec2 p) { return vec2(4.0 * p.x - 3.0 * p.y, 3.0 * p.x + 4.0 * p.y); }
 vec2 grBack(vec2 g) { return vec2(4.0 * g.x + 3.0 * g.y, 4.0 * g.y - 3.0 * g.x); }
 float grClodH(vec2 p, float per) { float a = grN3(p, per).x, b = grN3(grTurn(p) + 0.37, per).x; return clamp(0.16 + 0.68 * a + 0.34 * (b - 0.5), 0.0, 1.0); }
 ${march("grToClod", "grClodH(p, per)", 3)}
@@ -319,7 +320,8 @@ uniform sampler2D uGrassGrain;
 #endif
 float grThru = 0.0;
 vec3 grStand(vec2 lie, float tall, float full, float wide, out float deep) {       // wide: 1 blades, 4 the tufts they make from afar
-  vec2 r = (grRay + lie) * (tall * 32.0 / wide), q = grP * (32.0 / wide); float per = 2048.0 / wide;
+  // (a plane every 33 mm, along neither axis of the world and never quite straight, or a mown lawn shows its rows)
+  vec2 r = grTurn(grRay + lie) * (tall * 6.0 / wide), q = (grTurn(grP) * 6.0 + 1.1 * lie) / wide; float per = 384.0 / wide;
   vec2 st = vec2(r.x < 0.0 ? -1.0 : 1.0, r.y < 0.0 ? -1.0 : 1.0), go = st / max(abs(r), vec2(1e-3)), id = floor(q) + step(0.0, st);
   vec2 n = vec2(grH1(vec2(mod(id.x, per), 3.0)), grH1(vec2(mod(id.y, per), 11.0))), t = (id + 0.7 * n - 0.35 - q) * go;
   float rows = float(textureSize(uGrassGrain, 0).y) / 64.0, lod = log2(max(min(length(grAx), length(grAy)) * 800.0 / wide, 1.0)), left = 1.0, thin = min(0.25 * lod, 0.8), air = mix(0.46, 0.08, full), high = mix(1.9, 1.0, full);
@@ -328,7 +330,7 @@ vec3 grStand(vec2 lie, float tall, float full, float wide, out float deep) {    
     bool a = t.x < t.y; float z = a ? t.x : t.y, m = a ? n.x : n.y;
     if (z >= 1.0 || left < 0.04) break;
     vec2 h = q + r * z; float y = min((1.0 - z) * high, 1.0);
-    float s = textureLod(uGrassGrain, vec2((a ? h.y : h.x) / (rows * 2.56) + m * 7.3, (floor(m * 97.0) + 0.012 + 0.976 * y) / rows), lod).a;
+    float s = textureLod(uGrassGrain, vec2((a ? h.y : h.x) / (rows * 2.4) + m * 7.3, (floor(m * 97.0) + 0.012 + 0.976 * y) / rows), lod).a;
     float c = smoothstep(air, air + 0.28, s) * left;
     s = mix(s, max(s, 0.66), thin);                                          // (a blade a pixel cannot hold is thinner there, not darker)
     sum += c * (0.50 + 0.60 * y) * s * mix(vec3(0.84, 1.0, 0.76), vec3(1.16, 1.04, 0.74), s);
@@ -338,12 +340,12 @@ vec3 grStand(vec2 lie, float tall, float full, float wide, out float deep) {    
   }
   // (and under them the sward from above, as it is painted: short blades and thatch)
   vec3 g = textureLod(uGrassGrain, (grP + grRay * tall) * 0.625, max(lod - 1.0, 0.0)).rgb;
-  sum += left * (0.11 + 0.30 * g.r) * vec3(1.0, 0.96, 0.72); deep += left;
+  sum += left * (0.15 + 0.23 * g.r) * vec3(1.0, 0.96, 0.72); deep += left;
   return sum * vec3(3.60, 3.68, 4.70) / (1.0 + 0.10 * full);
 }
-vec3 grBlades(float k, float tall, float full, out float low) {
+vec3 grBlades(float k, float tall, float full, float wide, out float low) {      // wide: how broad its tufts are (2 a mown lawn, 4 a pasture)
   // (upright things are as wide from afar as they are near by: what a pixel spans across the sight says when it loses them, not along it)
-  float px = min(length(grAx), length(grAy)), near_ = (1.0 - smoothstep(0.004, 0.011, px)) * grFar * k, far_ = (1.0 - smoothstep(0.012, 0.035, px)) * grFar * k - near_;
+  float px = min(length(grAx), length(grAy)), near_ = (1.0 - smoothstep(0.004, 0.011, px)) * grFar * k, far_ = max((1.0 - smoothstep(0.003 * wide, 0.009 * wide, px)) * grFar * k - near_, 0.0);
   low = 0.5; vec3 tone = vec3(1.0);
   if (near_ + far_ < 0.004) return tone;
   // (each tussock lies over its own way: seen from above its blades show their length)
@@ -351,13 +353,19 @@ vec3 grBlades(float k, float tall, float full, out float low) {
   grLean += 0.2 * (near_ + far_) * lie;
   float d = 0.5;
   if (near_ > 0.004) { tone += near_ * (grStand(lie, tall, full, 1.0, d) - 1.0); low = mix(low, d, near_); }
-  if (far_ > 0.004) { tone += far_ * (grStand(lie, 1.3 * tall, full, 4.0, d) - 1.0); low = mix(low, d, far_); }
+  if (far_ > 0.004) { tone += far_ * (grStand(lie, 1.3 * tall, full, wide, d) - 1.0); low = mix(low, d, far_); }
   return tone;
 }
 `;
 
   const PARTS = { blades: BLADES, stones: STONES, pebbles: PEBBLES, soil: SOIL, cast: CAST, joints: JOINTS };
 
+  const THRU = `#ifdef GR_FAR
+  // (against the light a blade glows: it lets through what it does not take)
+  float thru = saturate(-dot(geometryViewDir, directLight.direction));
+  reflectedLight.directDiffuse += grThru * thru * thru * directLight.color * material.diffuseColor * vec3(1.15, 1.20, 0.60) * RECIPROCAL_PI;
+#endif
+`;
   // the light of a Lambert ground: the same sum, and the shine it never had
   const LIT_LAMBERT = `
 void grLit(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight) {
@@ -370,12 +378,7 @@ void grLit(const in IncidentLight directLight, const in vec3 geometryPosition, c
     float a = grRg * grRg, a2 = a * a, q = nh * nh * (a2 - 1.0) + 1.0;
     s = grShine * grF * a2 / max(q * q * max(lh * lh, mix(0.10, 0.34, grRg)) * (grRg + 0.5) * 4.0, 1e-6);
   }
-#ifdef GR_FAR
-  // (against the light a blade glows: it lets through what it does not take)
-  float thru = saturate(-dot(geometryViewDir, directLight.direction));
-  reflectedLight.directDiffuse += grThru * thru * thru * directLight.color * material.diffuseColor * vec3(1.15, 1.20, 0.60) * RECIPROCAL_PI;
-#endif
-  reflectedLight.directDiffuse += e * (BRDF_Lambert(material.diffuseColor) + min(s, 60.0) * RECIPROCAL_PI);
+${THRU}  reflectedLight.directDiffuse += e * (BRDF_Lambert(material.diffuseColor) + min(s, 60.0) * RECIPROCAL_PI);
 }
 #undef RE_Direct
 #define RE_Direct grLit
@@ -385,7 +388,7 @@ void grLit(const in IncidentLight directLight, const in vec3 geometryPosition, c
   IncidentLight l = directLight;
   l.color *= grShade(saturate(dot(geometryNormal, l.direction)), l.direction);
   RE_Direct_Physical(l, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
-}
+${THRU}}
 #undef RE_Direct
 #define RE_Direct grLit
 `;
