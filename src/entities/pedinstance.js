@@ -259,9 +259,10 @@
       t = new THREE.BufferGeometry();
       for (const name in g.attributes) t.setAttribute(name, g.attributes[name]);
       if (g.index) t.setIndex(g.index);
-      const white = new Uint8Array(g.attributes.position.count * 3);
-      white.fill(255);
-      t.setAttribute("color", new THREE.BufferAttribute(white, 3, true));
+      // (white is written out when a card asks for it: a shape that lies in the table, core/drawpack.js shapeOf, never does)
+      const white = new THREE.BufferAttribute(undefined, 3, true); white.count = g.attributes.position.count; white._cbzWhite = true;
+      white._cbzMake = function () { return new Uint8Array(this.count * 3).fill(255); };
+      t.setAttribute("color", white);
       t.name = (g.name || "pedinst") + "~tint";
       t._shared = true;            // the rig teardown sweeps must never dispose it
     } catch (e) { t = g; }         // degrade-safe: worst case is today's behaviour

@@ -4527,7 +4527,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     const sm = ch._skirtMesh; if (!sm || !sm.visible) return;
     const own = sm.userData.own, base = own && sm.geometry === own.g ? own.base : sm.geometry.userData.lapOf || sm.geometry, K = base.userData.skirt, P = ch.parts, L = ch.low, B = ch.body;
     if (!K || !P || !L || !L.ll || !L.rl || base.attributes.position.count < K.rows * K.N) return;      // (a piece cut out of a skirt still carries its note, and has no rings to move)
-    const shared = (g) => { if (own) { sm.userData.pedInstSkip = false; own.g.dispose(); sm.userData.own = null; } if (sm.geometry !== g) sm.geometry = g; };
+    const shared = (g) => { if (own) { sm.userData.pedInstSkip = false; CBZ.human.clothOff(own.g); sm.userData.own = null; } if (sm.geometry !== g) sm.geometry = g; };
     // (near: every frame. As far as a stride shows: every third, each in her turn. Past that, and on a chair: one shape for all)
     const px = CBZ.rigEyePx ? CBZ.rigEyePx(ch) : 99, bx0 = B.rotation.x, sat = Math.max(P.ll.rotation.x, P.rl.rotation.x) - bx0 < (sm.geometry.userData.lapOf ? -0.6 : -0.8);
     if (sat && ch.torsoShape && ch.profile) { shared(skirtLap(base, ch)); return; }
@@ -4546,11 +4546,8 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     }
     let S = own;
     if (!S || S.base !== base) {
-      const g = new THREE.BufferGeometry(), n = base.attributes.position.count;
-      g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(base.attributes.position.array), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(base.attributes.normal.array), 3));
-      g.setAttribute("uv",base.attributes.uv); if (base.attributes.bodyFx) g.setAttribute("bodyFx", base.attributes.bodyFx);
-      g.setIndex(new THREE.BufferAttribute(base.index.array, 1)); g.boundingSphere = base.boundingSphere.clone(); g.boundingSphere.radius += 0.45;
-      if (S) S.g.dispose();
+      const g = CBZ.human.ownCloth(base, 0.45, ["position", "normal"]), n = base.attributes.position.count;
+      if (S) CBZ.human.clothOff(S.g);
       S = sm.userData.own = { g, base, out: new Float32Array(n), turn: ch.group ? ch.group.id % 3 : 0, dt: 0 };
     }
     if (sm.geometry !== S.g) { sm.geometry = S.g; sm.userData.pedInstSkip = true; }
@@ -4652,13 +4649,11 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     if (!own || own.base !== base) {
       // Skirt geometries can reference cached seated variants in userData.
       // Copy only the vertex buffers that this wearer will deform.
-      const g = new THREE.BufferGeometry();
-      for (const key in base.attributes) g.setAttribute(key, base.attributes[key].clone());
-      g.setIndex(base.index.clone());
-      g.boundingSphere = base.boundingSphere.clone(); g.boundingSphere.radius += 0.95;
-      if (own) own.g.dispose();
+      const g = CBZ.human.ownCloth(base, 0.95, ["position", "normal"]);
+      if (own) CBZ.human.clothOff(own.g);
       own = mesh.userData.own = {base, g, turn:0, dt:0, out:new Float32Array(low ? low.length : count)};
     }
+    CBZ.human.ownPart(own.g, "normal");      // (an apron that only swung has the garment's)
     mesh.geometry = own.g;
     mesh.userData.pedInstSkip = true;
     const p = own.g.attributes.position.array, q = base.attributes.position.array;
@@ -4784,7 +4779,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
       if (sm) {
         sm.visible = false;
         const own=sm.userData.own;
-        if (own) { sm.geometry=own.base; own.g.dispose(); sm.userData.own=null; sm.userData.pedInstSkip=false; }
+        if (own) { sm.geometry=own.base; CBZ.human.clothOff(own.g); sm.userData.own=null; sm.userData.pedInstSkip=false; }
       }
       return;
     }
@@ -4797,7 +4792,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
       host.add(sm);
       ch._skirtMesh = sm;
     }
-    if (sm.userData.own) { sm.userData.own.g.dispose(); sm.userData.own = null; }
+    if (sm.userData.own) { CBZ.human.clothOff(sm.userData.own.g); sm.userData.own = null; }
     sm.geometry = geo; sm.userData.pedInstSkip = false;
     sm.material = mat;
     sm.visible = true;

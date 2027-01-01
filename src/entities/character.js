@@ -13642,6 +13642,14 @@
     g.attributes = own; if (ix === from.index) g.index = null;
     try { g.dispose(); } finally { g.attributes = A; g.index = ix; }
   }
+  /* CLOTH THAT GOES WITH ONE WEARER'S LEGS (wornkit.js follow, city/clothes.js skirtFollow, drapePanel): where its corners are is his,
+     and which way they look once that is written (mine: the names of what he has of his own). The rest is the garment's: its triangles,
+     colours, weave. It was copied whole for every apron and coat that walked past. */
+  function ownCloth(base, grow, mine) {
+    const g = new THREE.BufferGeometry(); for (const k in base.attributes) g.setAttribute(k, base.attributes[k]); g.setIndex(base.index); g._cbzFrom = base; g.userData = base.userData; g.name = base.name;
+    for (const k of mine) ownPart(g, k); g.boundingSphere = base.boundingSphere.clone(); g.boundingSphere.radius += grow; return g;
+  }
+  function ownPart(g, k) { const a = g.attributes[k], b = g._cbzFrom.attributes[k]; if (a && a === b) { const c = new THREE.BufferAttribute(a.array.slice(), a.itemSize, a.normalized); g.setAttribute(k, c); return c; } return a; }
   function geoForget(seen) {
     const now = performance.now(), out = new Set();
     let n = 0;
@@ -14025,6 +14033,7 @@
     headAtlas: HEAD_ATLAS,
     hairStyles: () => Object.keys(HAIR_STYLES),
     hairInfo: (id) => HAIR_STYLES[id] || {},
+    ownCloth, ownPart, clothOff: (g) => disposeOwn(g, g._cbzFrom),
     beardFit,
     // HAIR FOLLOW: sync one hair mesh's morph influences to its neck's yaw now
     // (the renderer does it in onBeforeRender; tools call it after posing)

@@ -1183,7 +1183,7 @@ jabot: { tint: true, build(M, B) { const m = B.m, C = clothOf(B); if (!C.ok) ret
      skirtFollow, the same two rounds): at its height it is at least as far out as what
      is stretched round both the legs. Near bodies only; the rest is drawn as one crowd. */
   const _hip = [0, 1].map(() => ({ hx: 0, hy: 0, hz: 0, kx: 0, ky: 0, kz: 0, ax: 0, ay: 0, az: 0, flex: 0, fall: 0 })), _v = new THREE.Vector3(), _qi = new THREE.Quaternion(), _ql = new THREE.Quaternion();
-  function stiff(o) { const w = o && o.userData.own; if (!w) return; if (o.geometry === w.g) o.geometry = w.base; w.g.dispose(); o.userData.own = null; o.userData.pedInstSkip = false; }
+  function stiff(o) { const w = o && o.userData.own; if (!w) return; if (o.geometry === w.g) o.geometry = w.base; CBZ.human.clothOff(w.g); o.userData.own = null; o.userData.pedInstSkip = false; }
   function follow(ch, dt) {
     const o = ch && ch._wornKit; if (!o || !o.visible) return;
     const own = o.userData.own, base = own && o.geometry === own.g ? own.base : o.geometry, low = base.userData.low, P = ch.parts, L = ch.low, B = ch.body;
@@ -1200,7 +1200,7 @@ jabot: { tint: true, build(M, B) { const m = B.m, C = clothOf(B); if (!C.ok) ret
     const over = ch._skirtMesh && ch._skirtMesh.visible ? 0.036 : 0, still = !over && Math.abs(_hip[0].flex) < 0.05 && Math.abs(_hip[1].flex) < 0.05;      // (over a skirt that the legs push out: outside that)
     if (still && !own) return;
     let W = own;
-    if (!W || W.base !== base) { const g = base.clone(); g.morphAttributes = {}; g._shared = false; g.boundingSphere = base.boundingSphere.clone(); g.boundingSphere.radius += 0.45; if (W) W.g.dispose(); W = o.userData.own = { g, base, out: new Float32Array(low.length) }; }
+    if (!W || W.base !== base) { const g = CBZ.human.ownCloth(base, 0.45, ["position"]); if (W) CBZ.human.clothOff(W.g); W = o.userData.own = { g, base, out: new Float32Array(low.length) }; }
     if (o.geometry !== W.g) { o.geometry = W.g; o.userData.pedInstSkip = true; }
     // Drop lighting belonged to the folded coat, including its upper seams.
     if (W.dropAge != null) {

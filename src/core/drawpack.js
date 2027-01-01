@@ -1484,7 +1484,7 @@
     return r;
   }
   function shapeOf(g, m, ahead, ped) {
-    const A = g.attributes, P = A.position, X = g.index, C = m.vertexColors && A.color || null, U = A.uv || null, F = A.bodyFx || null, hair = m._cbzHair === true, hat = woven(m, A), drawn = !!m.map || hair; let L = LT.by.get(P), s = null; if (!L) LT.by.set(P, L = []);
+    const A = g.attributes, P = A.position, X = g.index, C = m.vertexColors && A.color && !A.color._cbzWhite && A.color || null, U = A.uv || null, F = A.bodyFx || null, hair = m._cbzHair === true, hat = woven(m, A), drawn = !!m.map || hair; let L = LT.by.get(P), s = null; if (!L) LT.by.set(P, L = []);
     for (let i = 0; i < L.length; i++) { const q = L[i]; if (q.X === X && q.U === U && q.F === F && q.hair === hair && q.hat === hat && (q.C === C || q.white && C && /~tint/.test(g.name || ""))) { if (q.pv !== P.version) return null; if (q.at < 0) { s = q; break; } q.seen = V.frame; return q.no || q.wide && drawn ? null : q; } }
     const nt = (X ? X.count : P.count) / 3 | 0, nc = nt * 3;
     if (!s) { s = { X: X, C: C, U: U, F: F, hair: hair, hat: hat, pv: P.version, at: -1, k: Math.ceil(nt / LET), c: 0, size: 0, white: true, no: false, wide: false }; if (nt > (ped ? PED_MAX : SHAPE_MAX) || nt < 1) { s.no = true; s.at = 0; L.push(s); return null; } }
@@ -1534,7 +1534,7 @@
     }
     if (ped && m.side === THREE.FrontSide && nt >= LET * 2 && facesOn()) s.faces = facePackets(tri, pos, nt);
     d.fill(0, 0, vs * Z); d.fill(0, o, s.c * LCELL * 4); for (let i = 0, e = s.k * LV; i < e; i++) d[i >> 1] |= (i < nc ? tri[i] : vs) << (i & 1) * 16;      // (the rest of the last packet: triangles of no size)
-    writeShape(s.at, s.c, d);
+    writeShape(s.at, s.c, d); if (ped && CBZ.putAway) CBZ.putAway(g);      // (the card has all of it in the table: its arrays need not stand open)
     LT.ms += performance.now() - t0; return s.wide && drawn ? null : s;
   }
   const LET_PARS = "attribute float aV;\nattribute vec2 aLet;\nuniform highp usampler2D uShapes;\nuniform highp sampler2D uRows;\n";
