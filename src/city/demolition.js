@@ -328,19 +328,28 @@
   const _hm = window.THREE ? new THREE.Matrix4() : null, _hq = window.THREE ? new THREE.Quaternion() : null, _hp = window.THREE ? new THREE.Vector3() : null, _hs = window.THREE ? new THREE.Vector3() : null, _hc = window.THREE ? new THREE.Color() : null, _hy = window.THREE ? new THREE.Vector3(0, 1, 0) : null;
   function scrap(h) { if (!h.mesh) return; if (h.mesh.parent) h.mesh.parent.remove(h.mesh); h.mesh.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); h.mesh = null; }
   CBZ.ruinProfile = heapProf;
+  const ruinSeen = function (h) { return !CBZ.sightCanSee || CBZ.sightCanSee(h.x, h.y + h.h, h.z, Math.max(h.w, h.d) + 3); };
   function heapDraw() {
     const M = heapMeshes(); if (!M) return;
     let f = 0, p = 0, d = 0;
     HEAPS.forEach(function (h) {
       // the nearest are ruins, each its own (city/ruin.js); the rest are heaps
       if (CBZ.ruinMesh && h.fine) {
-        if (h.mesh && h.mesh.parent !== M.root) scrap(h); if (!h.mesh) M.root.add(h.mesh = CBZ.ruinMesh(h));
+        // (made in steps, stepHeaps below; at once where one would see it come up without. One that lies there as a heap
+        // stays a heap for as long as it is looked at)
+        if (h.mesh && h.mesh.parent && h.mesh.parent !== M.root) scrap(h);
+        if (!h.mesh && !h.plain && h.k > 0.12 && ruinSeen(h)) h.mesh = CBZ.ruinMesh(h);
+        if (!h.mesh) { if (h.to) OWED.add(h); } else { h.plain = false; OWED.delete(h); if (h.mesh.parent !== M.root) M.root.add(h.mesh); }
+      }
+      if (CBZ.ruinMesh && h.fine && (h.mesh || (h.k <= 0.12 && !h.plain))) {
+        if (!h.mesh) return;
         const e = h.k * h.k * (3 - 2 * h.k); h.mesh.scale.set(0.8 + 0.2 * e, Math.max(0.02, e), 0.8 + 0.2 * e); h.mesh.updateMatrixWorld(true);
         if (d < HEAP_MAX) { M.L[2].setMatrixAt(d, _hm.compose(_hp.set(h.x, h.y + 0.022 + (d % 7) * 0.002, h.z), _hq.setFromAxisAngle(_hy, h.yaw), _hs.set(h.w * 2 * 2.1 * (0.55 + 0.45 * e), 1, h.d * 2 * 2.1 * (0.55 + 0.45 * e)))); M.L[2].setColorAt(d++, _hc.setHex(0x6f6a62).lerp(h.col, 0.2)); }
         return;
       }
       const im = f < HEAP_FINE ? M.L[0] : M.L[1], i = f < HEAP_FINE ? f++ : p++;
       if (i >= HEAP_MAX || d >= HEAP_MAX) return;
+      h.plain = true;
       const k = h.k, e = k * k * (3 - 2 * k);
       _hq.setFromAxisAngle(_hy, h.yaw + h.turn);
       im.setMatrixAt(i, _hm.compose(_hp.set(h.x, h.y, h.z), _hq, _hs.set(h.w * (0.72 + 0.28 * e), Math.max(0.02, h.h * e), h.d * (0.72 + 0.28 * e))));
@@ -364,7 +373,7 @@
     }
     if (CBZ.platformAddMany) CBZ.platformAddMany(h.plats); else { for (const p of h.plats) A.push(p); if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty(); }
   }
-  const heapsMoving = new Set();
+  const heapsMoving = new Set(), OWED = new Set();      // (OWED: ruins that have no walls yet)
   let heapDirty = false;
   CBZ.ruins = {
     /* b came down: its heap, growing (slow) or there (a save, a lot nobody saw fall) */
@@ -397,6 +406,12 @@
   };
   function stepHeaps(dt) {
     if (HM && HM.root !== (arena() || {}).root && HEAPS.size) heapDirty = true;
+    if (OWED.size) for (const h of OWED) {
+      if (!h.fine || h.mesh || !h.to || HEAPS.get(h.key) !== h) { OWED.delete(h); continue; }
+      if (h.plain && ruinSeen(h)) continue;
+      const m = CBZ.ruinStep(h, 1); if (m) { h.mesh = m; heapDirty = true; }
+      break;
+    }
     if (!heapsMoving.size && !heapDirty) return;
     heapsMoving.forEach(function (h) {
       const lim = h.to && h.k < 1 && CBZ.collapse && CBZ.collapse.left ? 1 - CBZ.collapse.left(h.b.group) : 1;
@@ -464,7 +479,6 @@
      fell, wherever, and when one of them was cleared away the next in the list
      turned from a heap into a ruin before his eyes. One a second changes
      places, and both out of the picture. */
-  const ruinSeen = function (h) { return !CBZ.sightCanSee || CBZ.sightCanSee(h.x, h.y + h.h, h.z, Math.max(h.w, h.d) + 3); };
   function nearRuins() {
     const P = CBZ.camera && CBZ.camera.position; if (!P || !CBZ.ruinMesh || HEAPS.size <= fines && fines <= HEAP_FINE) return;
     let a = null, da = 280, z = null, dz = 0;

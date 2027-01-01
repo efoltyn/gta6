@@ -1820,7 +1820,7 @@
 
   /* ---- the ground impact + handoff to demolition.js ---------------------- */
   function finishCollapse(rec, snap) {
-    const b = rec.b, lot = rec.lot;
+    const b = rec.b, lot = rec.lot, bare = !hasShell(lot);
     if (snap) hideReal(rec, true);              // the un-animated path still has to clear the block
 
     if (!snap) killInside(rec, false);
@@ -1853,7 +1853,7 @@
     // Post to the city event bus so panic/police/news react to a building
     // coming down the same way they react to any other atrocity.
     try {
-      if (CBZ.cityEvent) CBZ.cityEvent("explosion", { x: b.ox, z: b.oz, panic: 60, damage: 40, collapse: true, storeys: b.storeys | 0 }, { silent: true, noWanted: !rec.byPlayer });
+      if (CBZ.cityEvent) CBZ.cityEvent("explosion", { x: b.ox, z: b.oz, panic: 60, damage: 40, collapse: true, storeys: b.storeys | 0 }, { silent: true, noWanted: !rec.byPlayer, throttle: bare ? 3000 : 0 });      // (a town far off is one piece of news, not three hundred)
     } catch (e) {}
   }
 
