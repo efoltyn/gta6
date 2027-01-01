@@ -319,42 +319,49 @@ float grJoints(vec2 s, vec2 ga, vec2 gb, float w, float d, float worn, float ste
 uniform sampler2D uGrassGrain;
 #endif
 float grThru = 0.0;
-vec3 grStand(vec2 lie, float tall, float full, float wide, out float deep) {       // wide: 1 blades, 4 the tufts they make from afar
+vec3 grStand(vec2 lie, float tall, float full, float wide, out float deep) {       // wide: 1 blades, 2 and 4 the tufts they make from afar
   // (a plane every 33 mm, along neither axis of the world and never quite straight, or a mown lawn shows its rows)
   vec2 r = grTurn(grRay + lie) * (tall * 6.0 / wide), q = (grTurn(grP) * 6.0 + 1.1 * lie) / wide; float per = 384.0 / wide;
-  vec2 st = vec2(r.x < 0.0 ? -1.0 : 1.0, r.y < 0.0 ? -1.0 : 1.0), go = st / max(abs(r), vec2(1e-3)), id = floor(q) + step(0.0, st);
+  float high = mix(1.9, 1.0, full);                                          // (thin grass is short too: above it is nothing to go through)
+  vec2 st = vec2(r.x < 0.0 ? -1.0 : 1.0, r.y < 0.0 ? -1.0 : 1.0), go = st / max(abs(r), vec2(1e-3)), id = floor(q + r * max(1.0 - 1.18 / high, 0.0)) + step(0.0, st);
   vec2 n = vec2(grH1(vec2(mod(id.x, per), 3.0)), grH1(vec2(mod(id.y, per), 11.0))), t = (id + 0.7 * n - 0.35 - q) * go;
-  float rows = float(textureSize(uGrassGrain, 0).y) / 64.0, lod = log2(max(min(length(grAx), length(grAy)) * 800.0 / wide, 1.0)), left = 1.0, thin = min(0.25 * lod, 0.8), air = mix(0.46, 0.08, full), high = mix(1.9, 1.0, full);
+  float rows = float(textureSize(uGrassGrain, 0).y) / 64.0, lod = log2(max(min(length(grAx), length(grAy)) * 800.0 / wide, 1.0)), left = 1.0, thin = min(0.25 * lod, 0.8), air = mix(0.46, 0.08, full);
   vec3 sum = vec3(0.0); deep = 0.0;
   for (int i = 0; i < 8; i++) {
     bool a = t.x < t.y; float z = a ? t.x : t.y, m = a ? n.x : n.y;
     if (z >= 1.0 || left < 0.04) break;
-    vec2 h = q + r * z; float y = min((1.0 - z) * high, 1.0);
+    // (each plane is of its own height and its own green, or all tips end in one line and all catch the light alike)
+    vec2 h = q + r * z; float y = min((1.0 - z) * high * (0.85 + 0.75 * fract(m * 41.0)), 1.0);
     float s = textureLod(uGrassGrain, vec2((a ? h.y : h.x) / (rows * 2.4) + m * 7.3, (floor(m * 97.0) + 0.012 + 0.976 * y) / rows), lod).a;
-    float c = smoothstep(air, air + 0.28, s) * left;
-    s = mix(s, max(s, 0.66), thin);                                          // (a blade a pixel cannot hold is thinner there, not darker)
-    sum += c * (0.50 + 0.60 * y) * s * mix(vec3(0.84, 1.0, 0.76), vec3(1.16, 1.04, 0.74), s);
+    float c = z < 0.0 ? 0.0 : smoothstep(air, air + 0.28, s) * left;         // (one that stands behind the eye's way in is not on it)
+    s = mix(s, max(s, 0.58), thin);                                          // (a blade a pixel cannot hold is thinner there, not darker)
+    sum += c * (0.12 + 0.14 * (1.0 - z) + 0.45 * s * s) * (0.75 + 0.50 * fract(m * 17.0)) * mix(vec3(0.90, 1.0, 0.84), vec3(1.10, 1.02, 0.84), s);
     deep += c * z; left -= c;
     if (a) { id.x += st.x; n.x = grH1(vec2(mod(id.x, per), 3.0)); t.x = (id.x + 0.7 * n.x - 0.35 - q.x) * go.x; }
     else { id.y += st.y; n.y = grH1(vec2(mod(id.y, per), 11.0)); t.y = (id.y + 0.7 * n.y - 0.35 - q.y) * go.y; }
   }
-  // (and under them the sward from above, as it is painted: short blades and thatch)
-  vec3 g = textureLod(uGrassGrain, (grP + grRay * tall) * 0.625, max(lod - 1.0, 0.0)).rgb;
-  sum += left * (0.15 + 0.23 * g.r) * vec3(1.0, 0.96, 0.72); deep += left;
-  return sum * vec3(3.60, 3.68, 4.70) / (1.0 + 0.10 * full);
+  // (and under them the sward from above, as it is painted: short blades, thatch, and the dark between. Along the ground the sight is lost among
+  // the blades before it gets there)
+  float g = textureLod(uGrassGrain, (grP + grRay * tall) * 0.625, max(lod - 1.0, 0.0)).r;
+  sum += left * (min(t.x, t.y) < 1.0 ? 0.21 : 0.06 + 0.55 * g * g) * vec3(1.0, 0.97, 0.80); deep += left;
+  return sum * vec3(5.55, 5.60, 6.60) / (1.0 + 0.24 * full);
 }
-vec3 grBlades(float k, float tall, float full, float wide, out float low) {      // wide: how broad its tufts are (2 a mown lawn, 4 a pasture)
-  // (upright things are as wide from afar as they are near by: what a pixel spans across the sight says when it loses them, not along it)
-  float px = min(length(grAx), length(grAy)), near_ = (1.0 - smoothstep(0.004, 0.011, px)) * grFar * k, far_ = max((1.0 - smoothstep(0.003 * wide, 0.009 * wide, px)) * grFar * k - near_, 0.0);
+vec3 grBlades(float k, float tall, float full, out float low) {
+  // (upright things are as wide from afar as they are near by: what a pixel spans across the sight says when it loses them, not along it.
+  // Blades, then twos, then fours, each as soon as a pixel holds no finer)
+  float px = min(length(grAx), length(grAy)), at = clamp(log2(px / 0.0032), 0.0, 2.0), o = floor(at), f = smoothstep(0.55, 1.0, at - o);
+  // (what is mown short is close and even, and stands up)
+  float long_ = smoothstep(0.040, 0.075, tall);
+  k *= grFar * (1.0 - smoothstep(0.012, 0.040, px)) * (0.55 + 0.45 * long_);
   low = 0.5; vec3 tone = vec3(1.0);
-  if (near_ + far_ < 0.004) return tone;
+  if (k < 0.004) return tone;
   // (each tussock lies over its own way: seen from above its blades show their length)
-  vec2 lie = 1.7 * vec2(grN3(grP * 4.0 + 3.0, 256.0).x, grN3(grP * 4.0 + 41.0, 256.0).x) - vec2(0.62, 0.98);
-  grLean += 0.2 * (near_ + far_) * lie;
-  float d = 0.5;
-  if (near_ > 0.004) { tone += near_ * (grStand(lie, tall, full, 1.0, d) - 1.0); low = mix(low, d, near_); }
-  if (far_ > 0.004) { tone += far_ * (grStand(lie, 1.3 * tall, full, wide, d) - 1.0); low = mix(low, d, far_); }
-  return tone;
+  vec2 lie = (0.45 + 0.55 * long_) * (2.3 * vec2(grN3(grP * 4.0 + 3.0, 256.0).x, grN3(grP * 4.0 + 41.0, 256.0).x) - vec2(0.90, 1.25));
+  grLean += 0.2 * k * lie;
+  float d = 0.5, w = exp2(o), e = 0.5; tone = grStand(lie, tall, full, w, d);
+  if (f > 0.004) { tone = mix(tone, grStand(lie, tall, full, 2.0 * w, e), f); d = mix(d, e, f); }
+  low = mix(0.5, d, k);
+  return mix(vec3(1.0), tone, k);
 }
 `;
 
@@ -436,5 +443,5 @@ if (grShine > 0.0) {
     return sh;
   }
 
-  CBZ.groundRelief = { key: "gr4", wet: WET, water: WATER, dress: dress, core: CORE, parts: PARTS, march: march, near: NEAR, bed: BED };
+  CBZ.groundRelief = { key: "gr5", wet: WET, water: WATER, dress: dress, core: CORE, parts: PARTS, march: march, near: NEAR, bed: BED };
 })();

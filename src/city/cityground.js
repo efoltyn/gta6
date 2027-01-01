@@ -761,8 +761,8 @@
     "  float cgBlade = 0.3 + 1.4 * t1.x, kept = ( 1.0 - smoothstep( 0.07, 0.16, cgMo.b ) );",
     "#ifdef GR_FAR",
     // (near, the lawn stands: close and short where it is kept, longer and thin where nobody mows)
-    "  float cgQ0 = 0.5; cG *= mix( cgBlade, 1.0, grFar ); grThru = 0.34 * bw.x;",
-    "  if ( bw.x * grFar > 0.004 ) cG *= grBlades( 1.0, mix( 0.070, 0.040, kept ), 1.0 - ( 1.0 - kept ) * clamp( 0.7 * dry + 0.5 * cgMo.b, 0.0, 0.9 ), 2.0, cgQ0 );",
+    "  float cgQ0 = 0.5; cG *= mix( cgBlade, 1.0, 0.3 * grFar ); grThru = 0.34 * bw.x;",
+    "  if ( bw.x * grFar > 0.004 ) cG *= grBlades( 1.0, mix( 0.070, 0.040, kept ), 1.0 - ( 1.0 - kept ) * clamp( 0.7 * dry + 0.5 * cgMo.b, 0.0, 0.9 ), cgQ0 );",
     "#else",
     "  cG *= cgBlade;",
     "#endif",
@@ -971,7 +971,7 @@
     };
     // terrainFogScale wraps onBeforeCompile with a generic closure whose
     // source every fog-scaled material shares: the program key must be ours.
-    mat.customProgramCacheKey = function () { return "cbzCityGround5" + (GR ? GR.key : ""); };
+    mat.customProgramCacheKey = function () { return "cbzCityGround6" + (GR ? GR.key : ""); };
     return mat;
   }
 

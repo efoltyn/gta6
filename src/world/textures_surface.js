@@ -933,11 +933,13 @@
       }
     }
     for (let row = 0; row < N / R; row++) {
-      // the undergrowth first: short, dark, many; then the blades, the light ones over the dark; a few thin stalks with an ear
-      const m = N / 256;
-      for (let i = 0; i < 46 * m; i++) stem(row, rnd() * N, 8 + rnd() * 16, (rnd() - 0.5) * 22, rnd() * 0.5, 0.9 + rnd() * 0.5, 0.42 + rnd() * 0.16, false);
-      for (let i = 0; i < 30 * m; i++) { const t = i / (30 * m), tall = 20 + rnd() * 30; stem(row, rnd() * N, tall, (rnd() - 0.5) * tall * 1.1, rnd() * rnd() * 0.6, 1.0 + rnd() * 0.9, 0.48 + 0.42 * t + rnd() * 0.10, false); }
-      for (let i = 0; i < 3 * m; i++) { const tall = 46 + rnd() * 15; stem(row, rnd() * N, tall, (rnd() - 0.5) * 22, 0, 0.55, 0.9 + rnd() * 0.1, rnd() < 0.6); }
+      // in tufts with air between them: the undergrowth first, short and dark; then the blades, close to one another in tone and only one
+      // in eight a light one; a few thin stalks with an ear
+      const m = N / 256, at = []; for (let i = 0; i < 15 * m; i++) at.push([rnd() * N, 3 + rnd() * 9, 0.6 + rnd() * 0.5]);
+      const spot = function () { const q = at[(rnd() * at.length) | 0]; return [q[0] + (rnd() + rnd() - 1) * q[1] * 1.6, q[2]]; };
+      for (let i = 0; i < 84 * m; i++) { const q = spot(); stem(row, q[0], (8 + rnd() * 18) * q[1], (rnd() - 0.5) * 24, rnd() * 0.5, 0.9 + rnd() * 0.5, 0.40 + rnd() * 0.16, false); }
+      for (let i = 0; i < 62 * m; i++) { const q = spot(), tall = (20 + 36 * rnd()) * q[1]; stem(row, q[0], tall, (rnd() - 0.5) * tall * 1.4, rnd() * rnd() * 0.6, 0.8 + rnd() * 0.9, rnd() < 0.13 ? 0.84 + rnd() * 0.16 : 0.48 + rnd() * 0.24, false); }
+      for (let i = 0; i < 2 * m; i++) { const tall = 46 + rnd() * 15; stem(row, rnd() * N, tall, (rnd() - 0.5) * 22, 0, 0.55, 0.8 + rnd() * 0.1, rnd() < 0.6); }
     }
     return A;
   }
@@ -946,7 +948,7 @@
   CBZ.grassGrainBytes = function (N) {
     N = N || 512;
     if (_grainBytes[N]) return _grainBytes[N];
-    const sig = CBZ.bakeSig ? CBZ.bakeSig("grain2:" + N) : null;
+    const sig = CBZ.bakeSig ? CBZ.bakeSig("grain3:" + N) : null;
     const hit = sig && CBZ.bakeGet ? CBZ.bakeGet("grass-grain", sig) : null;
     if (hit && hit.T && hit.T.length === N * N * 4) return (_grainBytes[N] = hit.T);
     const F = grassGrainFields(N), side = grassSide(N), T = new Uint8Array(N * N * 4);
@@ -1240,8 +1242,8 @@
           "#endif\n" +
           // THE GRASS GRAIN on the grass, on every tier (its own ease to the
           // mean; read outside any branch, so its mips stay right at an edge)
-          // (near, the blades themselves stand there, below)
-          "#ifdef GR_FAR\n  float gndFlat = 1.0 - grFar;\n#else\n  const float gndFlat = 1.0;\n#endif\n" +
+          // (near, the blades themselves stand in it, below)
+          "#ifdef GR_FAR\n  float gndFlat = 1.0 - 0.3 * grFar;\n#else\n  const float gndFlat = 1.0;\n#endif\n" +
           "  det *= mix( vec3( 1.0 ), grassGrainTint( grassGrain( xz, vGndD ) ), grassW * ( 1.0 - sandW ) * ( 1.0 - rockW ) * gndFlat );\n" +
           // exposed rock: the vertex's own brightness, desaturated to stone
           "  float vl = dot( vc, vec3( 0.2126, 0.7152, 0.0722 ) );\n" +
@@ -1285,7 +1287,10 @@
           "  float open_ = ( 1.0 - rockW ) * ( 1.0 - gndSand ), sward = grassW * ( 1.0 - sandW ), who, low = 0.5;\n" +
           "  grThru = 0.34 * sward * open_ * ( 1.0 - gndGrav );\n" +
           // (a kept lawn is short and close; a field stands taller, and thin in places)
-          "  if ( grFar > 0.003 && grThru > 0.002 ) gOut *= grBlades( sward * open_ * ( 1.0 - gndGrav ), mix( 0.040, 0.075, uGndWear ), 1.0 - uGndWear * 0.75 * smoothstep( 0.35, 0.85, 0.7 * tfN( xz * 0.55 + 3.7 ) + 0.3 * m1 ), mix( 2.0, 4.0, step( 0.5, uGndWear ) ), grLow );\n" +
+          "  if ( grFar > 0.003 && grThru > 0.002 ) gOut *= grBlades( sward * open_ * ( 1.0 - gndGrav ), mix( 0.040, 0.075, uGndWear ), 1.0 - uGndWear * 0.75 * smoothstep( 0.35, 0.85, 0.7 * tfN( xz * 0.55 + 3.7 ) + 0.3 * m1 ), grLow );\n" +
+          // (and a kept one shows the mower's passes, 1.4 m wide, the blades leaning one way then back: lighter and darker by turns)
+          "  float mown = sward * open_ * ( 1.0 - smoothstep( 0.2, 0.4, uGndWear ) ) * ( 1.0 - smoothstep( 60.0, 240.0, vGndD ) );\n" +
+          "  if ( mown > 0.003 ) gOut *= 1.0 + ( smoothstep( -0.3, 0.3, sin( xz.x * 2.244 ) ) - 0.5 ) * mown * vec3( 0.13, 0.10, 0.06 );\n" +
           "  if ( grNear > 0.003 ) {\n" +
           "    gOut *= grSoil( 0.125, 0.016, open_ * ( 1.0 - 0.85 * gndGrav ) * ( 1.0 - 0.6 * sandW ) * ( 1.0 - smoothstep( 0.5, 0.9, sward ) ), low ); grLow = mix( mix( low, grLow, sward ), grLow, gndSand );\n" +
           "    float some = open_ * ( 1.0 - sward ) * ( 1.0 - sandW ) * ( 1.0 - gndGrav ) * 0.60 * smoothstep( 0.42, 0.85, 0.6 * tfN( vec2( 0.8 * xz.x - 0.6 * xz.y, 0.6 * xz.x + 0.8 * xz.y ) * 0.43 + 2.7 ) + 0.4 * tfN( xz * 1.9 ) );\n" +
@@ -1315,7 +1320,7 @@
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance += gndLamp;");
       if (CBZ.groundRelief) CBZ.groundRelief.dress(sh, ["blades", "stones", "pebbles", "soil"]);
     };
-    mat.customProgramCacheKey = function () { return "cbzGroundSkin6" + (CBZ.groundRelief ? CBZ.groundRelief.key : "") + (MAPS ? "m" : "p") + (SINGLE_TAP ? "s" : "d") + (DRY ? "|" + CBZ.sandLook.key : ""); };
+    mat.customProgramCacheKey = function () { return "cbzGroundSkin7" + (CBZ.groundRelief ? CBZ.groundRelief.key : "") + (MAPS ? "m" : "p") + (SINGLE_TAP ? "s" : "d") + (DRY ? "|" + CBZ.sandLook.key : ""); };
     return mat;
   };
 })();

@@ -3078,7 +3078,7 @@
     "    if (pr < 1.5) { float ax = pr > 0.5 ? p.y : p.x; float band = step(0.5, fract(ax * 0.2273)); t *= 1.0 + 0.10 * (band - 0.5) * mid; }",
     "#ifdef GR_FAR",
     // (near by it stands: short and close where it is mown, longer and thin in places where it is not)
-    "    grThru = 0.34; col *= mix(gg, vec3(1.0), grFar) * (pr < 1.5 ? grBlades(1.0, 0.040, 1.0, 2.0, grLow) : grBlades(1.0, 0.075, 1.0 - 0.75 * smoothstep(0.35, 0.85, mgN(p * 0.55 + 3.7)), 4.0, grLow));",
+    "    grThru = 0.34; col *= mix(gg, vec3(1.0), 0.3 * grFar) * (pr < 1.5 ? grBlades(1.0, 0.040, 1.0, grLow) : grBlades(1.0, 0.075, 1.0 - 0.75 * smoothstep(0.35, 0.85, mgN(p * 0.55 + 3.7)), grLow));",
     "#else",
     "    col *= gg;",
     "#endif",
@@ -3159,7 +3159,7 @@
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\nif (abs(vMgK.x - 7.0) < 0.5) totalEmissiveRadiance += vec3(1.0, 0.78, 0.5) * uMgNight * 3.0;");
       if (CBZ && CBZ.groundRelief) CBZ.groundRelief.dress(sh, ["blades", "stones", "pebbles", "soil", "cast", "joints"]);
     };
-    m.customProgramCacheKey = function () { return "metroGround5" + (CBZ && CBZ.groundRelief ? CBZ.groundRelief.key : ""); };
+    m.customProgramCacheKey = function () { return "metroGround6" + (CBZ && CBZ.groundRelief ? CBZ.groundRelief.key : ""); };
     if (CBZ && CBZ.terrainFogScale) CBZ.terrainFogScale(m, 0.10);
     return m;
   }
