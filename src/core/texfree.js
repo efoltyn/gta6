@@ -787,7 +787,7 @@
     gl.deleteBuffer(Q.buf);
   }
   /* WHAT LIES THERE LIES SMALL. A phone's card reads pictures of a quarter the size as they are (ASTC). One that has been on the card
-     for four seconds as it is now, and can be seen through nowhere, is read off it with all its smaller ones, made small by another
+     for four seconds as it is now, one that can be seen through as well, is read off it with all its smaller ones, made small by another
      thread (src/workers/astc.js, which sends back nothing that would be seen to differ) and put in its own place. One that is painted
      again goes up as it always did; the second time that happens it is left alone. */
   const ROOT = (function () { const s = document.currentScript && document.currentScript.src || ""; const i = s.lastIndexOf("src/core/"); return i > 0 ? s.slice(0, i) : ""; })();
