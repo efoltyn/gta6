@@ -957,18 +957,48 @@
     for (let i = 0; i < N * N; i++) { L[i] = Math.min(1, L[i] * kL); P[i] = Math.max(0, Math.min(1, P[i] + dP)); }
     return { L: L, H: H, P: P };
   }
-  // the packed bytes (R brightness, G height, B hue), baked once per version
+  /* THE SAME SWARD FROM THE SIDE, in the byte that was left over: strips of blades standing 64 texels (80 mm) tall, one over the other,
+     each as long as the picture is wide. world/ground_relief.js grBlades stands them in the ground. 0 is air; above it, how light the
+     blade is (its edge runs down to nothing, which draws its dark rim and lets the mips thin it out). */
+  function grassSide(N) {
+    const A = new Float32Array(N * N), R = 64;
+    let rs = 0x51de;
+    const rnd = function () { rs = (Math.imul(rs, 1664525) + 1013904223) >>> 0; return rs / 4294967296; };
+    function stem(row, x0, tall, lean, curl, wid, tone, ear) {
+      const n = Math.ceil(tall * 1.6 + Math.abs(lean) * 1.6);
+      for (let i = 0; i <= n; i++) {
+        const t = i / n, y = tall * t * (1 - curl * t * t), x = x0 + lean * t * t;
+        let w = wid * (1 - 0.82 * t * t) * (0.75 + 0.5 * Math.min(1, t * 4));
+        if (ear && t > 0.72) w = 0.5 + 1.3 * Math.sin((t - 0.72) / 0.28 * 3.1416);
+        const yi = Math.floor(y); if (yi < 0 || yi > R - 2) continue;                  // (the strip's top row stays air)
+        for (let q = Math.floor(x - w - 1); q <= Math.ceil(x + w + 1); q++) {
+          const c = Math.max(0, Math.min(1, w + 0.5 - Math.abs(q - x))); if (c <= 0) continue;
+          const k = (row * R + yi) * N + (q & (N - 1)), l = tone * (1 - 0.22 * Math.max(0, (q - x) / (w + 0.5)));
+          A[k] = Math.max(A[k] * (1 - c), A[k] + (l - A[k]) * c);
+        }
+      }
+    }
+    for (let row = 0; row < N / R; row++) {
+      // the undergrowth first: short, dark, many; then the blades, the light ones over the dark; a few thin stalks with an ear
+      const m = N / 256;
+      for (let i = 0; i < 46 * m; i++) stem(row, rnd() * N, 8 + rnd() * 16, (rnd() - 0.5) * 22, rnd() * 0.5, 0.9 + rnd() * 0.5, 0.42 + rnd() * 0.16, false);
+      for (let i = 0; i < 30 * m; i++) { const t = i / (30 * m), tall = 20 + rnd() * 30; stem(row, rnd() * N, tall, (rnd() - 0.5) * tall * 1.1, rnd() * rnd() * 0.6, 1.0 + rnd() * 0.9, 0.48 + 0.42 * t + rnd() * 0.10, false); }
+      for (let i = 0; i < 3 * m; i++) { const tall = 46 + rnd() * 15; stem(row, rnd() * N, tall, (rnd() - 0.5) * 22, 0, 0.55, 0.9 + rnd() * 0.1, rnd() < 0.6); }
+    }
+    return A;
+  }
+  // the packed bytes (R brightness, G height, B hue, A the side view), baked once per version
   const _grainBytes = {};
   CBZ.grassGrainBytes = function (N) {
     N = N || 512;
     if (_grainBytes[N]) return _grainBytes[N];
-    const sig = CBZ.bakeSig ? CBZ.bakeSig("grain:" + N) : null;
+    const sig = CBZ.bakeSig ? CBZ.bakeSig("grain2:" + N) : null;
     const hit = sig && CBZ.bakeGet ? CBZ.bakeGet("grass-grain", sig) : null;
     if (hit && hit.T && hit.T.length === N * N * 4) return (_grainBytes[N] = hit.T);
-    const F = grassGrainFields(N), T = new Uint8Array(N * N * 4);
+    const F = grassGrainFields(N), side = grassSide(N), T = new Uint8Array(N * N * 4);
     for (let i = 0; i < N * N; i++) {
       T[i * 4] = Math.round(F.L[i] * 255); T[i * 4 + 1] = Math.round(clamp01(F.H[i]) * 255);
-      T[i * 4 + 2] = Math.round(F.P[i] * 255); T[i * 4 + 3] = 255;
+      T[i * 4 + 2] = Math.round(F.P[i] * 255); T[i * 4 + 3] = Math.round(side[i] * 255);
     }
     if (sig && CBZ.bakePut) CBZ.bakePut("grass-grain", sig, { T: T });
     return (_grainBytes[N] = T);
@@ -995,7 +1025,7 @@
      grazing far field calm). grassGrainTint(g) is the multiplier for a
      lawn's colour. Consumers bind uGrassGrain to CBZ.grassGrain(). */
   CBZ.GRASS_GRAIN_GLSL = [
-    "uniform sampler2D uGrassGrain;",
+    "#ifndef GG_TEX\n#define GG_TEX\nuniform sampler2D uGrassGrain;\n#endif",
     "float ggH( vec2 p ) { p = mod( p, 289.0 ); vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }",
     "float ggN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );",
     "  return mix( mix( ggH( i ), ggH( i + vec2( 1.0, 0.0 ) ), f.x ), mix( ggH( i + vec2( 0.0, 1.0 ) ), ggH( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }",

@@ -54,7 +54,7 @@ uniform sampler2D uCbzField;
 uniform float uCbzLevel;
 vec3 grR = vec3(0.0), grV = vec3(0.0, 1.0, 0.0);
 vec2 grP = vec2(0.0), grAx = vec2(0.0), grAy = vec2(0.0), grRay = vec2(0.0), grLean = vec2(0.0);
-float grDist = 0.0, grPl = 1.0, grNear = 0.0;
+float grDist = 0.0, grPl = 1.0, grNear = 0.0, grFar = 0.0;
 float grAO = 1.0, grRg = 0.9, grF = 0.04, grVr = 0.0, grVs = 0.0, grPud = -1.0, grFld = 0.0, grShine = 0.0, grE = 0.0, grLow = 0.5, grFlat = 1.0;
 vec3 grTop = vec3(0.0, 1.0, 0.0);
 // (three declares no vNormal under FLAT_SHADED, which it also sets by itself for a shape without normals: there it is the face's own)
@@ -75,7 +75,12 @@ void grBegin(vec3 vp, vec3 n) {
   grP = mod(cameraPosition.xz - uGrShift.xz, 64.0) + grR.xz;
   n /= max(length(n), 1e-20);
   grFlat = smoothstep(0.930, 0.985, n.y);                                    // (water runs off a slope)
+#ifdef GR_FAR
+  if (grDist >= GR_FAR) return;
+  grFar = (1.0 - smoothstep(0.5 * GR_FAR, GR_FAR, grDist)) * smoothstep(0.35, 0.65, n.y);
+#else
   if (grDist >= ${NEAR[1].toFixed(1)}) return;
+#endif
   grNear = (1.0 - smoothstep(${NEAR[0].toFixed(1)}, ${NEAR[1].toFixed(1)}, grDist)) * smoothstep(0.35, 0.65, n.y);
   // how far the sight runs on over the ground for each metre it goes down into it
   grRay = -grV.xz / max(dot(n, grV) / max(n.y, 0.35), 0.10);
@@ -260,7 +265,7 @@ float grPebbles(float size, float deep, float k, out float who) {
 vec2 grTurn(vec2 p) { return vec2(4.0 * p.x - 3.0 * p.y, 3.0 * p.x + 4.0 * p.y); }
 vec2 grBack(vec2 g) { return vec2(4.0 * g.x + 3.0 * g.y, 4.0 * g.y - 3.0 * g.x); }
 float grClodH(vec2 p, float per) { float a = grN3(p, per).x, b = grN3(grTurn(p) + 0.37, per).x; return clamp(0.16 + 0.68 * a + 0.34 * (b - 0.5), 0.0, 1.0); }
-${march("grToClod", "grClodH(p, per)", 5)}
+${march("grToClod", "grClodH(p, per)", 3)}
 float grSoil(float size, float deep, float k, out float low) {
   float see = grSee(size * 0.5) * k * grNear, fine = grSee(size * 0.125) * see, rel = deep / size;
   low = 0.5;
@@ -271,7 +276,7 @@ float grSoil(float size, float deep, float k, out float low) {
   float h = 0.16 + 0.68 * a.x + 0.34 * (b.x - 0.5);
   low = 1.0 - clamp(h, 0.0, 1.0);
   grLean += grBack(0.68 * a.yz + 0.30 * grBack(b.yz) * mix(0.5, 1.0, fine) + 1.6 * c.yz * fine) * (0.2 * rel * see);
-  grAO *= mix(1.0, mix(0.66, 1.0, smoothstep(0.12, 0.72, h)), see);
+  grAO *= mix(1.0, mix(0.84, 1.0, smoothstep(0.12, 0.72, h)), see);
   return mix(1.0, (0.90 + 0.34 * (h - 0.5) + 0.22 * (c.x - 0.5) * fine) * (1.19 + 0.40 * rel), see);
 }
 `;
@@ -303,7 +308,55 @@ float grJoints(vec2 s, vec2 ga, vec2 gb, float w, float d, float worn, float ste
 }
 `;
 
-  const PARTS = { stones: STONES, pebbles: PEBBLES, soil: SOIL, cast: CAST, joints: JOINTS };
+  /* A SWARD STANDS. Strips of blades seen from the side (the alpha of textures_surface.js's sward picture, 80 mm a strip) stand in the
+     ground on two sets of upright planes, one each way, and the sight goes down through them from the tips, plane by plane, until
+     it is lost in them: blades before blades, upright whichever way one looks, dark at the roots. (Habel, Wimmer and Jeschke, Instant
+     Animated Grass, 2007.) k: how much of this there is here; tall: metres; full: 0 thin, short and old .. 1 thick. It returns the colour over the mean one. */
+  const BLADES = `
+#ifndef GG_TEX
+#define GG_TEX
+uniform sampler2D uGrassGrain;
+#endif
+float grThru = 0.0;
+vec3 grStand(vec2 lie, float tall, float full, float wide, out float deep) {       // wide: 1 blades, 4 the tufts they make from afar
+  vec2 r = (grRay + lie) * (tall * 32.0 / wide), q = grP * (32.0 / wide); float per = 2048.0 / wide;
+  vec2 st = vec2(r.x < 0.0 ? -1.0 : 1.0, r.y < 0.0 ? -1.0 : 1.0), go = st / max(abs(r), vec2(1e-3)), id = floor(q) + step(0.0, st);
+  vec2 n = vec2(grH1(vec2(mod(id.x, per), 3.0)), grH1(vec2(mod(id.y, per), 11.0))), t = (id + 0.7 * n - 0.35 - q) * go;
+  float rows = float(textureSize(uGrassGrain, 0).y) / 64.0, lod = log2(max(min(length(grAx), length(grAy)) * 800.0 / wide, 1.0)), left = 1.0, thin = min(0.25 * lod, 0.8), air = mix(0.46, 0.08, full), high = mix(1.9, 1.0, full);
+  vec3 sum = vec3(0.0); deep = 0.0;
+  for (int i = 0; i < 8; i++) {
+    bool a = t.x < t.y; float z = a ? t.x : t.y, m = a ? n.x : n.y;
+    if (z >= 1.0 || left < 0.04) break;
+    vec2 h = q + r * z; float y = min((1.0 - z) * high, 1.0);
+    float s = textureLod(uGrassGrain, vec2((a ? h.y : h.x) / (rows * 2.56) + m * 7.3, (floor(m * 97.0) + 0.012 + 0.976 * y) / rows), lod).a;
+    float c = smoothstep(air, air + 0.28, s) * left;
+    s = mix(s, max(s, 0.66), thin);                                          // (a blade a pixel cannot hold is thinner there, not darker)
+    sum += c * (0.50 + 0.60 * y) * s * mix(vec3(0.84, 1.0, 0.76), vec3(1.16, 1.04, 0.74), s);
+    deep += c * z; left -= c;
+    if (a) { id.x += st.x; n.x = grH1(vec2(mod(id.x, per), 3.0)); t.x = (id.x + 0.7 * n.x - 0.35 - q.x) * go.x; }
+    else { id.y += st.y; n.y = grH1(vec2(mod(id.y, per), 11.0)); t.y = (id.y + 0.7 * n.y - 0.35 - q.y) * go.y; }
+  }
+  // (and under them the sward from above, as it is painted: short blades and thatch)
+  vec3 g = textureLod(uGrassGrain, (grP + grRay * tall) * 0.625, max(lod - 1.0, 0.0)).rgb;
+  sum += left * (0.11 + 0.30 * g.r) * vec3(1.0, 0.96, 0.72); deep += left;
+  return sum * vec3(3.60, 3.68, 4.70) / (1.0 + 0.10 * full);
+}
+vec3 grBlades(float k, float tall, float full, out float low) {
+  // (upright things are as wide from afar as they are near by: what a pixel spans across the sight says when it loses them, not along it)
+  float px = min(length(grAx), length(grAy)), near_ = (1.0 - smoothstep(0.004, 0.011, px)) * grFar * k, far_ = (1.0 - smoothstep(0.012, 0.035, px)) * grFar * k - near_;
+  low = 0.5; vec3 tone = vec3(1.0);
+  if (near_ + far_ < 0.004) return tone;
+  // (each tussock lies over its own way: seen from above its blades show their length)
+  vec2 lie = 1.7 * vec2(grN3(grP * 4.0 + 3.0, 256.0).x, grN3(grP * 4.0 + 41.0, 256.0).x) - vec2(0.62, 0.98);
+  grLean += 0.2 * (near_ + far_) * lie;
+  float d = 0.5;
+  if (near_ > 0.004) { tone += near_ * (grStand(lie, tall, full, 1.0, d) - 1.0); low = mix(low, d, near_); }
+  if (far_ > 0.004) { tone += far_ * (grStand(lie, 1.3 * tall, full, 4.0, d) - 1.0); low = mix(low, d, far_); }
+  return tone;
+}
+`;
+
+  const PARTS = { blades: BLADES, stones: STONES, pebbles: PEBBLES, soil: SOIL, cast: CAST, joints: JOINTS };
 
   // the light of a Lambert ground: the same sum, and the shine it never had
   const LIT_LAMBERT = `
@@ -317,6 +370,11 @@ void grLit(const in IncidentLight directLight, const in vec3 geometryPosition, c
     float a = grRg * grRg, a2 = a * a, q = nh * nh * (a2 - 1.0) + 1.0;
     s = grShine * grF * a2 / max(q * q * max(lh * lh, mix(0.10, 0.34, grRg)) * (grRg + 0.5) * 4.0, 1e-6);
   }
+#ifdef GR_FAR
+  // (against the light a blade glows: it lets through what it does not take)
+  float thru = saturate(-dot(geometryViewDir, directLight.direction));
+  reflectedLight.directDiffuse += grThru * thru * thru * directLight.color * material.diffuseColor * vec3(1.15, 1.20, 0.60) * RECIPROCAL_PI;
+#endif
   reflectedLight.directDiffuse += e * (BRDF_Lambert(material.diffuseColor) + min(s, 60.0) * RECIPROCAL_PI);
 }
 #undef RE_Direct
@@ -368,9 +426,12 @@ if (grShine > 0.0) {
       sh.uniforms.uGrShift = CBZ.worldShift || ZERO;
     }
     for (const p of parts || []) if (decl.indexOf(PARTS[p]) < 0) decl += PARTS[p];
+    if (decl.indexOf(BLADES) >= 0) sh.uniforms.uGrassGrain = { value: CBZ.grassGrain() };
+    // (a sward is a relief farther out than stones are)
+    if (decl.indexOf(BLADES) >= 0 && decl.indexOf("#define GR_FAR") < 0) decl = "\n#define GR_FAR 40.0" + decl;
     sh.fragmentShader = fs.replace(FS.common, FS.common + OPEN + decl + SHUT);
     return sh;
   }
 
-  CBZ.groundRelief = { key: "gr3", wet: WET, water: WATER, dress: dress, core: CORE, parts: PARTS, march: march, near: NEAR, bed: BED };
+  CBZ.groundRelief = { key: "gr4", wet: WET, water: WATER, dress: dress, core: CORE, parts: PARTS, march: march, near: NEAR, bed: BED };
 })();
