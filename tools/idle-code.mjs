@@ -206,7 +206,8 @@ function toldOf(ast) {
   };
   walk(ast, ast, "", []);
   for (let was = -1; was !== names.size;) { was = names.size; for (const [name, v] of vars) if (names.has(name)) say(v); }
-  for (const [n, name] of all) if (names.has(name)) told.add(n);
+  // (and city/mansions.js looks in the text of a house's plan, in whatever file it is, for the cloths it names)
+  for (const [n, name] of all) if (names.has(name) || name === "build" && n.generator) told.add(n);
   return told;
 }
 const newsOf = (ast) => { const made = new Set(); const go = (n) => { if (n.type === "NewExpression") { const c = n.callee; made.add(c.type === "MemberExpression" ? c.property.name : c.name); } kids(n, go); }; go(ast); return made; };
