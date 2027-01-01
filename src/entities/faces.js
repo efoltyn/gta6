@@ -177,8 +177,8 @@
     }
     return F;
   }
-  function normals(F, I, nf) {
-    const A = new Float32Array(nf * 3);
+  function normals(F, I, nf, out) {
+    const A = out || new Float32Array(nf * 3); if (out) A.fill(0);
     for (let t = 0; t < I.length; t += 3) {
       const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3, ux = F[b] - F[a], uy = F[b + 1] - F[a + 1], uz = F[b + 2] - F[a + 2], vx = F[c] - F[a], vy = F[c + 1] - F[a + 1], vz = F[c + 2] - F[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
       A[a] += x; A[a + 1] += y; A[a + 2] += z; A[b] += x; A[b + 1] += y; A[b + 2] += z; A[c] += x; A[c + 1] += y; A[c + 2] += z;
@@ -340,10 +340,10 @@
     return _seam[v];
   }
   function record(K, L, shade, far) {
-    const B = base(), U = K.U, f = K.form, st = shade & 7, grown = shade >> 3 & 3, top = shade >> 5 & 7, tone = 0.14 / 3 * (shade >> 8), hard = st === 2 || st === 3 || st === 6, hood = st === 3, scar = st === 5 || st === 6, lined = Math.max(st === 4 ? 0.8 : 0, K.years > 1 ? 0.84 : K.years ? (K.fem ? 0.22 : 0.36) : 0), R = new Uint8Array(L.src.length * 4), done = new Map();
+    const B = base(), U = K.U, f = K.form, st = shade & 7, grown = shade >> 3 & 3, top = shade >> 5 & 7, tone = 0.14 / 3 * (shade >> 8), hard = st === 2 || st === 3 || st === 6, hood = st === 3, scar = st === 5 || st === 6, lined = Math.max(st === 4 ? 0.8 : 0, K.years > 1 ? 0.84 : K.years ? (K.fem ? 0.22 : 0.36) : 0), R = new Uint8Array(L.src.length * 4), done = new Int32Array(L.nf).fill(-1);
     const [ex, ey] = [M0[N * 3], M0[N * 3 + 1]], man = f === "m", stub = man ? (grown > 1 ? 0.95 : grown ? 0.72 : st === 1 ? 0.42 : st === 0 || st >= 4 ? 0.10 : 0.42) : 0, by = (t) => Math.max(0, Math.min(255, Math.round(255 * t))), spots = K.years < 2 && K.seed < 61 && { white: 5, easteuro: 6, mixed: 7 }[K.her] ? (K.seed % { white: 5, easteuro: 6, mixed: 7 }[K.her] === 0 ? 0.6 + 0.4 * (K.seed & 1) : 0) : 0;
     for (let i = 0; i < L.src.length; i++) {
-      const F = L.src[i], v = L.half[F], side = F === v ? 1 : -1, q = scar ? F : v, had = done.get(q); if (had != null) { for (let a = 0; a < 4; a++) R[i * 4 + a] = R[had * 4 + a]; continue; } done.set(q, i);
+      const F = L.src[i], v = L.half[F], side = F === v ? 1 : -1, q = scar ? F : v, had = done[q]; if (had >= 0) { for (let a = 0; a < 4; a++) R[i * 4 + a] = R[had * 4 + a]; continue; } done[q] = i;
       const x = M0[v * 3], y = M0[v * 3 + 1], z = M0[v * 3 + 2], u = y / U[1], ux = x / U[0], uz = z / U[2], k = KIND[v], front = sm((z - 30) / 25), e = B.eyeD[v]; let shut = B.shut[v], blood = B.blood[v], hair = 0, shine = B.shine[v], dry = 0, lip = B.lip[v] - (far && !k ? 0.16 : 0);
       if (K.fem) { blood *= 1.18; shine *= 0.8; } if (K.kid) { blood *= 1.25; shine *= 0.6; }
       if (hooks.scalp && k !== 1 && y > 40) hair = 0.70 * hooks.scalp(f, ux, u, uz, k === 3, top);
@@ -429,10 +429,12 @@
   let _mv = [];
   function moves(id) {
     let m = _mv.find((q) => q.id === id); if (m) return m;
-    const K = solve(id), L = layout(0), at = (F) => [F, normals(F, L.tri, L.nf)], F = whole(K.P, L, K.off); m = { id, K, L, rest: at(F), does: [] };
-    for (const k of DO) { const W = wayOf(K, k), F1 = F.slice(); for (let j = 0; j < W.idx.length; j++) { const v = W.idx[j]; if (v >= N) continue; const l = L.left[v] * 3, o = v * 3, x = W.d[j * 3], y = W.d[j * 3 + 1], z = W.d[j * 3 + 2]; if (l !== o) { F1[l] -= x; F1[l + 1] += y; F1[l + 2] += z; F1[o] += x; } F1[o + 1] += y; F1[o + 2] += z; } m.does.push(at(F1)); }
-    _mv.push(m); if (_mv.length > 2) _mv.shift(); return m;
+    // (in the arrays of the one before the last: a face and all it does is a megabyte laid out, and whoever asked for that one is done with it)
+    const K = solve(id), L = layout(0), old = _mv.length > 1 ? _mv.shift() : null, F = whole(K.P, L, K.off, old && old.rest[0]); m = { id, K, L, rest: [F, normals(F, L.tri, L.nf, old && old.rest[1])], does: [] };
+    for (let q = 0; q < DO.length; q++) { const W = wayOf(K, DO[q]), was = old && old.does[q], F1 = was ? was[0] : new Float32Array(F.length); F1.set(F); for (let j = 0; j < W.idx.length; j++) { const v = W.idx[j]; if (v >= N) continue; const l = L.left[v] * 3, o = v * 3, x = W.d[j * 3], y = W.d[j * 3 + 1], z = W.d[j * 3 + 2]; if (l !== o) { F1[l] -= x; F1[l + 1] += y; F1[l + 2] += z; F1[o] += x; } F1[o + 1] += y; F1[o + 2] += z; } m.does.push([F1, normals(F1, L.tri, L.nf, was && was[1])]); }
+    _mv.push(m); return m;
   }
+  function restOf(id) { const K = solve(id), L = layout(0), F = whole(K.P, L, K.off); return { id, K, L, rest: [F, normals(F, L.tri, L.nf)] }; }
   function geometry(P, Q, uv, idx, R) {
     const g = new THREE.BufferGeometry(); g.setAttribute("position", attr(P, 3)); g.setAttribute("normal", attr(Q, 3)); g.setAttribute("uv", attr(uv, 2)); if (R) g.setAttribute("bodyFx", attr(R, 4, true)); g.setIndex(attr(idx, 1)); return g;
   }
@@ -477,27 +479,30 @@
   }
   // rest: [P, Q]; ways: the same for each of DO. The neck's three come first in every moving part, so one influence is one thing everywhere; its two for a turn stand last, on the skin alone
   const PACKED = CBZ.deviceClass === "phone", delta = PACKED ? headDelta : (a) => attr(a, 3);
+  // what is only laid out to be packed by `delta` is written into the same few arrays every time (slot: which of them), all noughts
+  const _tmp = []; function room(slot, n) { if (!PACKED) return new Float32Array(n); let a = _tmp[slot]; if (!a || a.length < n) a = _tmp[slot] = new Float32Array(Math.ceil(n * 1.25)); const v = a.subarray(0, n); v.fill(0); return v; }
   const SKULL = new THREE.Sphere(new THREE.Vector3(0, -0.12, 0.02), 0.62);
   function moving(g, rest, ways, neck, turn) {
     const n = rest[0].length;
-    const zero = delta(new Float32Array(n)), mp = neck || [zero, zero, zero], mn = [zero, zero, zero];
+    const zero = delta(room(0, n)), mp = neck || [zero, zero, zero], mn = [zero, zero, zero];
     const sub = (a, b) => { for (let i = 0; i < n; i++) a[i] -= b[i]; return delta(a); };
     for (const w of ways) { mp.push(sub(w[0], rest[0])); mn.push(sub(w[1], rest[1])); }
     if (turn) for (const t of turn) { mp.push(delta(t[0])); mn.push(delta(t[1])); }
     if (!g.boundingSphere) g.boundingSphere = SKULL.clone();      // (three measures what has none, and reads every expression in full for it: brows and lashes come and go with the head)
     g.morphTargetsRelative = true; g.morphAttributes.position = mp; g.morphAttributes.normal = mn; return g;
   }
+  // (lent: in `room`, for whoever packs them at once)
   // the neck's three: how far each point under the chin goes with a nod, a tilt, a lift; its base stays in the body. on(i): it is the neck's
-  function nods(P, on) { const n = P.length / 3; return [0, 1, 2].map((a) => { const d = new Float32Array(n * 3); for (let i = 0; i < n; i++) if (!on || on(i)) d[i * 3 + a] = Math.max(0, -0.30 - P[i * 3 + 1]); return d; }); }
+  function nods(P, on, lent) { const n = P.length / 3; return [0, 1, 2].map((a) => { const d = lent ? room(1 + a, n * 3) : new Float32Array(n * 3); for (let i = 0; i < n; i++) if (!on || on(i)) d[i * 3 + a] = Math.max(0, -0.30 - P[i * 3 + 1]); return d; }); }
   /* A NECK TWISTS. Its foot is seated in the collar, behind the axis the head turns on: a neck that turned whole swung out through
      the shirt by three centimetres. From the hairline and the under side of the jaw down to the neckline each point is turned back by
      more of the head's turn: these two, worth cos - 1 and sin of it (character.js neckWeights). (w * w on the first: halfway round, the
      straight way between two places runs inside the round one, and the neck would be wrung thin.) */
-  function twist(P, Q, U) {
-    const n = P.length / 3, c = [new Float32Array(n * 3), new Float32Array(n * 3)], s = [new Float32Array(n * 3), new Float32Array(n * 3)], k = U[2] / U[0];      // (the head is drawn narrower than it is deep)
+  function twist(P, Q, U, lent) {
+    const n = P.length / 3, a = (i) => lent ? room(i, n * 3) : new Float32Array(n * 3), c = [a(1), a(2)], s = [a(3), a(4)], k = U[2] / U[0];      // (the head is drawn narrower than it is deep)
     for (let i = 0; i < n; i++) {
       const o = i * 3, t = Math.max(0, Math.min(1.4, (P[o + 2] + 0.236) / 0.347)), top = -0.22 - 0.077 * t, w = sm((top - P[o + 1]) / (0.10 - 0.007 * t)); if (w <= 0) continue;
-      [P, Q].forEach((A, q) => { const r = q ? 1 / k : k; c[q][o] = w * w * A[o]; c[q][o + 2] = w * w * A[o + 2]; s[q][o] = -w * A[o + 2] * r; s[q][o + 2] = w * A[o] / r; });
+      for (let q = 0; q < 2; q++) { const A = q ? Q : P, r = q ? 1 / k : k; c[q][o] = w * w * A[o]; c[q][o + 2] = w * w * A[o + 2]; s[q][o] = -w * A[o + 2] * r; s[q][o + 2] = w * A[o] / r; }
     }
     return [c, s];
   }
@@ -511,9 +516,9 @@
     const g = GRADE[tier], L = layout(g);
     if (!g) {
       const m = moves(id), K = m.K, c = (w) => corners(w[0], w[1], L, K.U), rest = c(m.rest), G = geometry(rest[0], rest[1], L.uv, L.idx, record(K, L, shade | 0));      // (the same places on the picture, the same corners in every head: one array, a buffer each)
-      const neck = nods(rest[0], (i) => KIND[L.half[L.src[i]]] === 2).map(delta);
+      const neck = nods(rest[0], (i) => KIND[L.half[L.src[i]]] === 2, true).map(delta);
       G.attributes.uv._cbzNoPack = G.index._cbzNoPack = true;
-      moving(G, rest, PACKED ? headWays(m) : m.does.map(c), neck, twist(rest[0], rest[1], K.U));
+      moving(G, rest, PACKED ? headWays(m) : m.does.map(c), neck, twist(rest[0], rest[1], K.U, true));
       return boxed(G);
     }
     const K = solve(id), P = K.P.slice(), [a0, b0] = look & 1 ? [0, 0] : lidRest(K); for (const [k, w] of [["shut", look & 1 ? 1 : 0], ["half", Math.min(1, a0 * 2)], ["squint", b0], ["jaw", look & 2 ? 0.55 : 0], ["fear", look & 2 ? 0.6 : 0]]) if (w) { const W = wayOf(K, k); for (let j = 0; j < W.idx.length; j++) { const v = W.idx[j]; if (v < N) for (let a = 0; a < 3; a++) P[v * 3 + a] += W.d[j * 3 + a] * w; } }
@@ -547,23 +552,25 @@
   }
   /* LASHES, and the shade the lid throws on the ball: two ribbons from the upper lid's edge, one out into the air, one down over the
      ball, and a short one under the eye. One picture (hairs(), its last row), one draw. */
-  function lashes(id) {
-    const m = moves(id), K = m.K, E = lidEdge(), n = E.xs.length, [ex, ey, ez, r] = K.eye, out = (K.fem ? (K.paint ? 8.6 : 7.2) : K.kid ? 6.4 : 5.4) * (0.92 + 0.16 * ((K.seed * 37 % 64) / 63)), uv = [], idx = [], o = [];
+  // (still: where they are at rest and nothing else, for entities/eyewear.js: [places, directions])
+  function lashes(id, still) {
+    const m = still && !_mv.some((q) => q.id === id) ? restOf(id) : moves(id), K = m.K, E = lidEdge(), n = E.xs.length, [ex, ey, ez, r] = K.eye, out = (K.fem ? (K.paint ? 8.6 : 7.2) : K.kid ? 6.4 : 5.4) * (0.92 + 0.16 * ((K.seed * 37 % 64) / 63)), uv = [], idx = [], o = [];
     // how far down the lid is in each of DO: what stands out from it turns with it
     const turn = [0].concat(DO.map((k) => (k === "half" ? 0.35 : k === "shut" ? 1 : 0)));
     const lay = (w, wi) => {
-      const [F, Nr] = w, P = [], Q = [], put = (x, y, z, a, b, c) => { P.push(x / K.U[0], y / K.U[1] - 0.30, z / K.U[2]); Q.push(a, b, c); }, off = (s, q) => { const cx = s * ex, cy = ey + s * K.off[2], dx = q[0] - cx, dy = q[1] - cy, dz = q[2] - ez, l = Math.hypot(dx, dy, dz) || 1, k = Math.max(l, r + 0.35) / l; return [cx + dx * k, cy + dy * k, ez + dz * k]; };
-      for (const s of [1, -1]) {
-        const top = E.up.map((k) => onPin(k, s, F, Nr, m.L, o).slice()), rim = E.rim.map((k) => onPin(k, s, F, Nr, m.L, o).slice()), low = E.low.map((k) => onPin(k, s, F, Nr, m.L, o).slice());
+      const F = w[0], Nr = w[1], P = new Float32Array(n * 42), Q = new Float32Array(n * 42); let e = 0; const put = (x, y, z, a, b, c) => { P[e] = x / K.U[0]; P[e + 1] = y / K.U[1] - 0.30; P[e + 2] = z / K.U[2]; Q[e] = a; Q[e + 1] = b; Q[e + 2] = c; e += 3; };
+      for (let s = 1; s > -2; s -= 2) {
+        const cx = s * ex, cy = ey + s * K.off[2];
         for (let j = 0; j < 3; j++) for (let i = 0; i < n; i++) {                                           // out: the root, the bend, the tip
-          const t = i / (n - 1), T = top[i], len = out * (0.42 + 0.58 * Math.sin(Math.PI * cl(0.12 + 0.70 * t))) * [0, 0.55, 1][j], d = turn[wi], side = lerp(-0.25, 0.75, t) * s, up = lerp([0.10, 0.10, 0.52][j], [-0.62, -0.62, -0.42][j], d), l = 1 / Math.hypot(side, up, 0.85);
+          const t = i / (n - 1), T = onPin(E.up[i], s, F, Nr, m.L, o), len = out * (0.42 + 0.58 * Math.sin(Math.PI * cl(0.12 + 0.70 * t))) * (j ? j > 1 ? 1 : 0.55 : 0), d = turn[wi], side = lerp(-0.25, 0.75, t) * s, up = lerp(j > 1 ? 0.52 : 0.10, j > 1 ? -0.42 : -0.62, d), l = 1 / Math.hypot(side, up, 0.85);
           put(T[0] + side * l * len, T[1] + up * l * len, T[2] + 0.85 * l * len + 0.2, T[3] * 0.4, 0.8, 0.45);
         }
-        for (let j = 0; j < 2; j++) for (let i = 0; i < n; i++) { const R = rim[i], dn = j ? lerp(4.6, 0.6, turn[wi]) * (0.55 + 0.45 * Math.sin(Math.PI * (0.08 + 0.84 * i / (n - 1)))) : -0.5, q = off(s, [R[0], R[1] - dn, ez + Math.sqrt(Math.max(4, r * r - (R[0] - s * ex) ** 2 - (R[1] - dn - ey) ** 2))]); put(q[0], q[1], q[2], 0, 0.3, 0.95); }
-        for (let j = 0; j < 2; j++) for (let i = 0; i < n; i++) { const t = i / (n - 1), T = low[i], len = out * 0.42 * (0.3 + 0.7 * t) * j; put(T[0] + s * lerp(-0.1, 0.6, t) * len, T[1] - 0.62 * len, T[2] + 0.6 * len + 0.15, 0, 0.2, 0.95); }
+        for (let j = 0; j < 2; j++) for (let i = 0; i < n; i++) { const R = onPin(E.rim[i], s, F, Nr, m.L, o), dn = j ? lerp(4.6, 0.6, turn[wi]) * (0.55 + 0.45 * Math.sin(Math.PI * (0.08 + 0.84 * i / (n - 1)))) : -0.5, dx = R[0] - cx, dy = R[1] - dn - cy, dz = ez + Math.sqrt(Math.max(4, r * r - (R[0] - s * ex) ** 2 - (R[1] - dn - ey) ** 2)) - ez, l = Math.hypot(dx, dy, dz) || 1, k = Math.max(l, r + 0.35) / l; put(cx + dx * k, cy + dy * k, ez + dz * k, 0, 0.3, 0.95); }      // (never into the ball)
+        for (let j = 0; j < 2; j++) for (let i = 0; i < n; i++) { const t = i / (n - 1), T = onPin(E.low[i], s, F, Nr, m.L, o), len = out * 0.42 * (0.3 + 0.7 * t) * j; put(T[0] + s * lerp(-0.1, 0.6, t) * len, T[1] - 0.62 * len, T[2] + 0.6 * len + 0.15, 0, 0.2, 0.95); }
       }
-      return [Float32Array.from(P), Float32Array.from(Q)];
+      return [P, Q];
     };
+    if (still) return lay(m.rest, 0);
     for (let e = 0; e < 2; e++) { const V = [[K.fem ? 0.02 : 0.16, 0.46, 0.94], [1.10, 1.92], [K.fem ? 0.04 : 0.2, 0.94]]; let b = uv.length / 2; for (const R of V) { for (const v of R) for (let i = 0; i < n; i++) uv.push(0.01 + 0.98 * i / (n - 1), v <= 1 ? (v * 44) / 256 : (46 + (v - 1) * 16) / 256); for (let j = 0; j + 1 < R.length; j++) for (let i = 0; i + 1 < n; i++) { const a = b + j * n + i, c = a + n; idx.push(a, a + 1, c, a + 1, c + 1, c); } b += R.length * n; } }
     const rest = lay(m.rest, 0); return moving(geometry(rest[0], rest[1], Float32Array.from(uv), Uint16Array.from(idx), null), rest, m.does.map((w, i) => lay(w, i + 1)));
   }
@@ -716,10 +723,11 @@
     // (which skin each corner lies on is looked for once a shape: a head of long hair under a hat took a tenth of a second)
     if (!g.userData.on) { const steps = () => bindSteps(g, form, loose), whole = () => { const it = steps(); while (!it.next().done); }; if (CBZ.cutFirst) CBZ.cutFirst(whole, steps); whole(); }
     const own = form[form.length - 1], K = solve(id), U = D.unit[own], B = form === own ? FORM[own] : widest(own), T = TRI[0], p = g.attributes.position, n = p.count, bind = g.userData.on;
-    const E = whole(K.P, layout(0), K.off), F = whole(B, layout(0), null), L = layout(0).left, P = new Float32Array(n * 3), go = (D1, scale) => { const A = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const right = p.getX(i) >= 0; for (let k = 0; k < 3; k++) { const v = bind[i * 6 + k], w = bind[i * 6 + 3 + k], o = (right ? v : L[v]) * 3; A[i * 3] += w * D1[o] / scale[0]; A[i * 3 + 1] += w * D1[o + 1] / scale[1]; A[i * 3 + 2] += w * D1[o + 2] / scale[2]; } } return A; };
-    const D0 = new Float32Array(E.length); for (let i = 0; i < D0.length; i++) D0[i] = E[i] - F[i]; const A = go(D0, K.U); for (let i = 0; i < n; i++) { P[i * 3] = p.getX(i) + A[i * 3]; P[i * 3 + 1] = p.getY(i) + A[i * 3 + 1]; P[i * 3 + 2] = p.getZ(i) + A[i * 3 + 2]; }
+    // (five sheets the size of a head, lent: nothing in here stops halfway)
+    const nf3 = layout(0).nf * 3, E = whole(K.P, layout(0), K.off, room(1, nf3)), F = whole(B, layout(0), null, room(2, nf3)), L = layout(0).left, P = new Float32Array(n * 3), go = (D1, scale) => { const A = room(4, n * 3); for (let i = 0; i < n; i++) { const right = p.getX(i) >= 0; for (let k = 0; k < 3; k++) { const v = bind[i * 6 + k], w = bind[i * 6 + 3 + k], o = (right ? v : L[v]) * 3; A[i * 3] += w * D1[o] / scale[0]; A[i * 3 + 1] += w * D1[o + 1] / scale[1]; A[i * 3 + 2] += w * D1[o + 2] / scale[2]; } } return A; };
+    const D0 = room(3, nf3); for (let i = 0; i < D0.length; i++) D0[i] = E[i] - F[i]; const A = go(D0, K.U); for (let i = 0; i < n; i++) { P[i * 3] = p.getX(i) + A[i * 3]; P[i * 3 + 1] = p.getY(i) + A[i * 3 + 1]; P[i * 3 + 2] = p.getZ(i) + A[i * 3 + 2]; }
     const G = new THREE.BufferGeometry(); for (const k in g.attributes) if (k !== "position") G.setAttribute(k, g.attributes[k]); G.setAttribute("position", attr(P, 3)); G.setIndex(g.index); G.userData = Object.assign({}, g.userData);
-    if (alive) { G.morphTargetsRelative = true; G.morphAttributes.position = CARRY.map((k) => { const q = change(k), D1 = new Float32Array(E.length); for (let j = 0; j < q.idx.length; j++) { const v = q.idx[j]; if (v >= N) continue; const l = L[v] * 3, o = v * 3; D1[l] = -q.d[j * 3]; D1[l + 1] = q.d[j * 3 + 1]; D1[l + 2] = q.d[j * 3 + 2]; D1[o] = MID[v] ? 0 : q.d[j * 3]; D1[o + 1] = q.d[j * 3 + 1]; D1[o + 2] = q.d[j * 3 + 2]; } return delta(go(D1, K.U)); }); }
+    if (alive) { G.morphTargetsRelative = true; G.morphAttributes.position = CARRY.map((k) => { const q = change(k), D1 = room(3, nf3); for (let j = 0; j < q.idx.length; j++) { const v = q.idx[j]; if (v >= N) continue; const l = L[v] * 3, o = v * 3; D1[l] = -q.d[j * 3]; D1[l + 1] = q.d[j * 3 + 1]; D1[l + 2] = q.d[j * 3 + 2]; D1[o] = MID[v] ? 0 : q.d[j * 3]; D1[o + 1] = q.d[j * 3 + 1]; D1[o + 2] = q.d[j * 3 + 2]; } return delta(go(D1, K.U)); }); }
     return bounds(G, alive ? 0.08 : 0);
   }
   // the jaw open by w (1 all the way): what hangs on it, as a matrix in the head's units
