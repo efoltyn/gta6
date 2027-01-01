@@ -1355,9 +1355,10 @@
       if (q.axis === "x" ? (c < S.z0 || c > S.z1) : (c < S.x0 || c > S.x1)) continue;
       for (const r of rooms) for (const e of q.axis === "x" ? [r.x0, r.x1] : [r.z0, r.z1]) for (const k of [e, e - T, e + T]) if (k > q.lo + 0.02 && k < q.hi - 0.02) pts.push(k);
       pts.sort(function (a, d) { return a - d; });
+      const of = function (i) { const m = (pts[i] + pts[i + 1]) / 2, r = q.axis === "x" ? at(m, c) : at(c, m); return short && !r && pts[i + 1] - pts[i] < short ? undefined : part(r); };      // (undefined: the head of a cross wall, or a corner: as the wall beside it)
       let from = null, cur = null;
       for (let i = 0; i + 1 < pts.length; i++) {
-        const m = (pts[i] + pts[i + 1]) / 2, r = q.axis === "x" ? at(m, c) : at(c, m), fin = short && !r && pts[i + 1] - pts[i] < short ? null : part(r);
+        let fin = of(i); if (fin === undefined) { fin = cur; for (let j = i + 1; !fin && j + 1 < pts.length; j++) fin = of(j) || null; }
         if (fin !== cur) { if (cur) B.lining.run(q, side, from, pts[i], cur); from = pts[i]; cur = fin; }
       }
       if (cur) B.lining.run(q, side, from, q.hi, cur);
@@ -1428,6 +1429,24 @@
     if (q.x1 - q.x0 > 1 && q.z1 - q.z0 > 1) figure(B, "rug", pcs, y + 0.002, hexMix(field, R.border, 0.62), phone() ? 1.1 : 0.72);
     if (!H.some(function (h) { return meets(h, R); })) B.box((R.x0 + R.x1) / 2, y - 0.006, (R.z0 + R.z1) / 2, R.x1 - R.x0, 0.012, R.z1 - R.z0, dark, { mat: "rug", faces: 51, free: true });
   }
+  /* the partitions as whole walls. A plan files a wall room by room, and each piece stops in the middle of the one it meets: pieces in
+     one line become one (the hand's breadth between them, where a cross wall stands behind, showed bare down a whole corridor), and an
+     end that turns a corner goes on to the other wall's far face, so the corner is closed from outside. */
+  function joined(list, S) {
+    const near = function (a, b, d) { return Math.abs(a - b) < d; }, out = [];
+    const L = list.map(function (r) { return { axis: r.axis, at: r.at, t: r.t, lo: r.lo, hi: r.hi, gaps: (r.gaps || []).slice(), top: r.top }; }).sort(function (a, b) { return a.lo - b.lo; });
+    for (const r of L) {
+      const q = out.find(function (o) { return o.axis === r.axis && near(o.at, r.at, 0.02) && near(o.t, r.t, 0.01) && near(o.top, r.top, 0.05) && r.lo - o.hi < r.t * 1.8; });
+      if (q) { q.hi = Math.max(q.hi, r.hi); q.gaps = q.gaps.concat(r.gaps); } else out.push(r);
+    }
+    for (const r of out) r.end = [r.lo, r.hi];
+    for (const r of out) for (const s of [0, 1]) {
+      const e = r.end[s], X = r.axis === "x"; if (near(e, X ? (s ? S.x1 : S.x0) : (s ? S.z1 : S.z0), 0.2)) continue;
+      const w = out.find(function (q) { return q.axis !== r.axis && near(q.at, e, q.t * 0.8) && r.at > q.end[0] - q.t && r.at < q.end[1] + q.t; });
+      if (w) { const to = w.at + (s ? 1 : -1) * (w.t / 2); if (s) r.hi = Math.max(r.hi, to); else r.lo = Math.min(r.lo, to); }
+    }
+    return out;
+  }
   function* storey(B, I) {
     const b = B.b, wt = b.wt != null ? b.wt : 0.4, S = { x0: -b.w / 2 + wt, x1: b.w / 2 - wt, z0: -b.d / 2 + wt, z1: b.d / 2 - wt }, low = phone();
     B.most = low ? 60000 : 130000;          // (a whole storey of a public building: thirty rooms, not one)
@@ -1457,7 +1476,7 @@
       for (const e of ["x0", "x1", "z0", "z1"]) if (Math.abs(q[e] - S[e]) < 0.16) q[e] = S[e];
       return q;
     });
-    for (const r of I.runs || []) B.runs.push({ axis: r.axis, at: r.at, t: r.t, lo: r.lo, hi: r.hi, gaps: r.gaps, top: r.top });
+    for (const r of joined(I.runs || [], S)) B.runs.push(r);
     const thick = (I.runs || []).length ? I.runs[0].t : 0.2;
     roomWalls(B, S, WALLS[I.wall] || HALLWALL, looks, thick, thick + 0.03);
     yield;
