@@ -562,7 +562,7 @@
      as few ranges as it lies in.
      What stands still keeps its own buffer, as before. */
   const LINE = 24, GAP = 48;                   // numbers a place; places between two ranges that are cheaper sent along than apart
-  const SH = { buf: null, arr: null, cap: 0, end: 0, holes: [], recs: new Set(), wet: [], need: 0, on: false };
+  const SH = { buf: null, arr: null, cap: 0, end: 0, holes: [], recs: new Set(), wet: new Float64Array(256), wets: 0, need: 0, on: false };
   function sheetFits(rec, im) {
     if (!SH.on) return false;
     const q = im.instanceMatrix, c = im.instanceColor;
@@ -616,21 +616,24 @@
     const cap = Math.max(1024, Math.ceil((SH.end + need) * 1.5)), arr = new Float32Array(cap * LINE), old = SH.buf;
     if (SH.arr) arr.set(SH.arr.subarray(0, SH.end * LINE));
     SH.buf = new THREE.InstancedInterleavedBuffer(arr, LINE, 1); SH.buf.setUsage(THREE.DynamicDrawUsage); SH.buf._cbzSheet = true;
-    SH.arr = arr; SH.cap = cap; SH.wet.length = 0;
+    SH.arr = arr; SH.cap = cap; SH.wets = 0;
     for (const q of SH.recs) views(q, q.im);
     if (old) cardList().remove(old);
   }
   const cardList = () => self.__cbzGLAttr && self.__cbzGLAttr.get(SH.gl) || null;
   function flush() {
-    const W = SH.wet, K = W.length ? cardList() : null; if (!K) return;
+    const n = SH.wets, K = n ? cardList() : null; if (!K) return;
     const on = K.get(SH.buf), gl = SH.gl; if (!on || !on.buffer) return;        // (not on the card yet: it goes up whole when it is first asked for)
-    W.sort((a, b) => a[0] - b[0]);
-    let a = W[0][0], b = W[0][1];
+    const W = n > 1 ? SH.wet.subarray(0, n).sort() : SH.wet;      // (by where they begin)
+    let a = Math.floor(W[0] / WET), b = W[0] % WET;
     gl.bindBuffer(gl.ARRAY_BUFFER, on.buffer);
-    const send = () => { gl.bufferSubData(gl.ARRAY_BUFFER, a * LINE * 4, SH.arr, a * LINE, (b - a) * LINE); S.bytes += (b - a) * LINE * 4; S.repacks++; };
-    for (let i = 1; i < W.length; i++) { if (W[i][0] <= b + GAP) { if (W[i][1] > b) b = W[i][1]; } else { send(); a = W[i][0]; b = W[i][1]; } }
-    send(); W.length = 0;
+    for (let i = 1; i < n; i++) { const from = Math.floor(W[i] / WET), to = W[i] % WET; if (from <= b + GAP) { if (to > b) b = to; } else { sendLines(gl, a, b); a = from; b = to; } }
+    sendLines(gl, a, b); SH.wets = 0;
   }
+  function sendLines(gl, a, b) { gl.bufferSubData(gl.ARRAY_BUFFER, a * LINE * 4, SH.arr, a * LINE, (b - a) * LINE); S.bytes += (b - a) * LINE * 4; S.repacks++; }
+  // (lines a to b of the sheet were written: both in one number, so that a frame of them is no garbage)
+  const WET = 67108864;
+  function wet(a, b) { if (SH.wets === SH.wet.length) { const q = new Float64Array(SH.wets * 2); q.set(SH.wet); SH.wet = q; } SH.wet[SH.wets++] = a * WET + b; }
 
   // what a pool carries per instance besides three's own two (a pinned picture, a tile): the same picks, in the same order
   function extras(rec, im, pick, n) {
@@ -684,7 +687,7 @@
      round him was kept in the main index in every picture for its sake, behind him too, with all its faces, and asked again
      each time. What throws a shadow has an index of its own now: what stands within the sun's frame and CAST_M more, all
      sides of it, gathered again when he has gone that far; it is put in only while the shadow is drawn. */
-  const CAST = [], CAST_M = 12; let castOn = new Uint8Array(1024);
+  const CAST = [], CAST_M = 12; let castN = 0; let castOn = new Uint8Array(1024);
   function castIndex(rec) {
     const C = rec.C, sum = rec.attr.version; if (rec.s && rec.sver === sum && rec.ssr === V.sr && Math.hypot(rec.ssx - V.sx, rec.ssz - V.sz) < CAST_M * 0.8) return rec.s;
     if (castOn.length < C.n) castOn = new Uint8Array(C.n * 2); let n = 0; const b = C.b, at = C.at;
@@ -696,11 +699,11 @@
   }
   function shadowed(draw, self, args) {
     const M = CBZ.renderer.shadowMap;
-    if (!V.on || !V.sun || !(M.needsUpdate || M.autoUpdate)) { CAST.length = 0; return draw.apply(self, args); }
+    if (!V.on || !V.sun || !(M.needsUpdate || M.autoUpdate)) { castN = 0; return draw.apply(self, args); }
     const was = [], prevStandF = globalThis.__cbzStandF;
     V.shadow = true; globalThis.__cbzStandF = -1;
-    for (let i = 0; i < CAST.length; i += 3) { const rec = CAST[i], g = CAST[i + 1]; if (!rec.C || g._cbzPk !== rec) continue; was.push(g, g.index, g.drawRange.count); g.index = castIndex(rec); g.drawRange.count = rec.sk; }
-    CAST.length = 0; const parts = sheetsCast(was); listsCast(was, parts);
+    for (let i = 0; i < castN; i += 3) { const rec = CAST[i], g = CAST[i + 1]; if (!rec.C || g._cbzPk !== rec) continue; was.push(g, g.index, g.drawRange.count); g.index = castIndex(rec); g.drawRange.count = rec.sk; }
+    CAST.length = castN; castN = 0; const parts = sheetsCast(was); listsCast(was, parts);
     try { return draw.apply(self, args); } finally { V.shadow = false; globalThis.__cbzStandF = prevStandF; for (let i = 0; i < was.length; i += 3) { was[i].index = was[i + 1]; was[i].drawRange.count = was[i + 2]; } for (let i = 0; i < parts.length; i++) parts[i].castShadow = true; for (const P of PG.all) P.mesh.castShadow = false; LT.sets.forEach((Z) => { Z.mesh.castShadow = false; }); }
   }
   // the sheets throw the shadows of what stands on them: one draw for each, and none for the parts
@@ -765,7 +768,7 @@
     if (same || !w) { rec.k = w; return w; }      // (the same ones, as they were: the buffer stands)
     if (!rec.pk || rec.pk.length < w) rec.pk = new Uint32Array(Math.ceil(w * 1.4)); for (let i = 0; i < w; i++) rec.pk[i] = P[i];
     const col = im.instanceColor, ca = col && col.array, cs = col ? col.itemSize : 0;
-    if (list) { rec.xv = 0; if (rec.x) for (const k of rec.x) rec.xv += im.geometry.attributes[k].version; rec.cv = col ? col.version : -1; rec.k = w; rec.lv = ++LT.id; return w; }      // (the picks are all it takes)
+    if (list) { rec.xv = 0; if (rec.x) for (let j = 0; j < rec.x.length; j++) rec.xv += im.geometry.attributes[rec.x[j]].version; rec.cv = col ? col.version : -1; rec.k = w; rec.lv = ++LT.id; return w; }      // (the picks are all it takes)
     if (sheetFits(rec, im) && onSheet(rec, im, w)) {
       const d = SH.arr, X = rec.x, G = im.geometry.attributes;
       for (let v = 0, t = rec.at * LINE; v < w; v++, t += LINE) {
@@ -773,8 +776,8 @@
         if (ca) { const u = P[v] * cs; for (let e = 0; e < cs; e++) d[t + 16 + e] = ca[u + e]; }
         if (X) for (let j = 0, o = t + 20; j < X.length; j++) { const q = G[X[j]], z = q.itemSize, u = P[v] * z, f = q.array; for (let e = 0; e < z; e++) d[o++] = f[u + e]; }
       }
-      if (X) { rec.xv = 0; for (const k of X) rec.xv += G[k].version; }
-      SH.wet.push([rec.at, rec.at + w]); rec.seen = V.frame;
+      if (X) { rec.xv = 0; for (let j = 0; j < X.length; j++) rec.xv += G[X[j]].version; }
+      wet(rec.at, rec.at + w); rec.seen = V.frame;
       rec.cv = col ? col.version : -1; rec.k = w;
       return w;
     }
@@ -929,11 +932,11 @@
     if (PL.asked !== V.frame) { PL.asked = V.frame; plainNews(); if (PL.epoch !== V.epoch) { PL.epoch = V.epoch; plainGather(); } }
     if (!q.n) { S.skipped++; return true; }
     S.pools++; S.sent += q.n * tris(im.geometry);
-    swapped.push(0, im, im.instanceMatrix, im.instanceColor, 0); im.instanceMatrix = q.m; im.instanceColor = q.c; im.count = q.n; halve(im.geometry); q.drawn = V.frame;
+    swap(0, im, im.instanceMatrix, im.instanceColor, 0); im.instanceMatrix = q.m; im.instanceColor = q.c; im.count = q.n; halve(im.geometry); q.drawn = V.frame;
     return false;
   }
   // (a box is sent by its first three sides, CBZ.shape)
-  function halve(g) { if (g._cbzHalf) { swapped.push(3, g, 0, 0, 0); g.drawRange.count = g._cbzHalf; } }
+  function halve(g) { if (g._cbzHalf) { swap(3, g, 0, 0, 0); g.drawRange.count = g._cbzHalf; } }
 
   /* ---- what may be divided ------------------------------------------------- */
   // (a shader that moves its corners can put them anywhere: core/instcull.js reads it for that)
@@ -1533,20 +1536,20 @@
     if (was && was.key === key && was.moving === moving && was.cast === cast && was.recv === recv && LT.sets.get(was.name) === was) return was;      // (as in the last picture)
     const name = key + (moving ? "m" : "s") + (cast ? "c" : "") + (recv ? "r" : ""); let Z = LT.sets.get(name); if (Z) return (rec.zs = Z);
     const rows = { value: null }, mesh = letMesh(im.material, rows, cast, recv), g = mesh.geometry;
-    rec.zs = Z = { name: name, key: key, moving: moving, recv: recv, mesh: mesh, g: g, rows: rows, d: null, h: 0, a: null, cast: cast, born: V.frame, sig: 0, list: [], used: V.frame }; mesh.userData.packLets = Z; LT.sets.set(name, Z); CBZ.scene.add(mesh); return Z;
+    rec.zs = Z = { name: name, key: key, moving: moving, recv: recv, mesh: mesh, g: g, rows: rows, d: null, h: 0, a: null, cast: cast, born: V.frame, sig: 0, list: [], n: 0, used: V.frame }; mesh.userData.packLets = Z; LT.sets.set(name, Z); CBZ.scene.add(mesh); return Z;
   }
   // (a list that is new in this picture was not there when three went through the scene: he draws himself once more)
   function ready(Z) { if (Z.mesh.parent !== CBZ.scene) { CBZ.scene.add(Z.mesh); Z.born = V.frame; } Z.used = V.frame; return Z.born < V.frame && Z.no !== V.frame && linked(Z.mesh); }      // (nor one that was passed over in this picture as idle)
   function letPicks(rec) { const on = rec.C.on, of = rec.of, N = rec.n; if (!rec.pk || rec.pk.length < rec.want) rec.pk = new Uint32Array(Math.ceil(rec.want * 1.4) + 8); let w = 0; for (let i = 0; i < N; i++) { const c = of[i]; if (c >= 0 && on[c]) rec.pk[w++] = i; } rec.k = w; rec.lv = ++LT.id; }
-  function onList(im, rec, Z, s) { rec.ls = s; im.geometry._cbzListed = true; Z.used = V.frame; if (Z.at !== V.frame) { Z.at = V.frame; Z.list.length = 0; } rec.Z = Z; Z.list.push(im, rec); }
+  function onList(im, rec, Z, s) { rec.ls = s; im.geometry._cbzListed = true; Z.used = V.frame; if (Z.at !== V.frame) { Z.at = V.frame; Z.n = 0; } rec.Z = Z; Z.list[Z.n++] = im; Z.list[Z.n++] = rec; }      // (its length is set in lists, below)
   // when everything has been asked: the lists of this picture
   function lists() {
     LT.lets = S.backFaces = S.crowdFaces = 0;
     LT.sets.forEach((Z) => {
       // An inactive batch is reusable, its previous meshes are not. Release
       // them on the very first missed view instead of holding them for 3600 frames.
-      const L = Z.at === V.frame ? Z.list : null, g = Z.g;
-      if (!L || !L.length) { Z.list.length = 0; g.instanceCount = 0; Z.sig = -1; Z.live = undefined; return; }
+      const L = Z.at === V.frame ? Z.list : null, g = Z.g; if (L && L.length !== Z.n) L.length = Z.n;
+      if (!L || !L.length) { Z.list.length = Z.n = 0; g.instanceCount = 0; Z.sig = -1; Z.live = undefined; return; }
       const cull = !Z.cast && Z.mesh.material.side === THREE.FrontSide && V.cam.isPerspectiveCamera && facesOn();
       let cameraDependent = false;
       let sig = L.length, ni = 0, nl = 0; for (let i = 0; i < L.length; i += 2) { const r = L[i + 1], m = L[i].material, k = m.isMeshBasicMaterial ? 0 : m.emissiveIntensity; sig = (Math.imul(sig, 31) + ((CBZ.endOf ? CBZ.endOf(L[i]) : 0) * 256 | 0) + r.lv * 7 + r.k + r.ls.at * 3 + (m.color.r * 5 + m.color.g * 7 + m.color.b * 11 + (k ? (m.emissive.r * 13 + m.emissive.g * 17 + m.emissive.b * 19) * k : 0)) * 65536) | 0; ni += r.k; nl += r.k * r.ls.k;
@@ -1712,7 +1715,10 @@
   };
 
   /* ---- the renderer asks: false = draw it (as handed back), true = leave it out */
-  const swapped = [];
+  // (five places each. The list keeps its room from one picture to the next: emptied with length = 0 and filled again it was
+  // twenty kilobytes of garbage a picture; the places past swappedN hold nothing)
+  const swapped = []; let swappedN = 0;
+  function swap(kind, a, b, c, d) { const n = swappedN; swapped[n] = kind; swapped[n + 1] = a; swapped[n + 2] = b; swapped[n + 3] = c; swapped[n + 4] = d; swappedN = n + 5; }
   let poolMs = 0;      // (this frame's, on pools)
   /* A MERGED MESH LETS GO OF ITS ARRAYS WHEN THE GPU HAS THEM (core/batch.js,
      a phone's memory), and that is the first time it is drawn by anybody: the
@@ -1800,7 +1806,7 @@
       if (u.packIn && u.packIn.parent === o.parent) { S.skipped++; return true; }      // (one mesh stands for it here)
       if (u.packSelf) {
         const r = u.packSelf(V, o); if (u.waterSurface) CBZ.seaShown = r !== 0; if (r === 0) { S.skipped++; return true; }
-        if (r) { swapped.push(1, g, X, r); g.index = r.i; g.drawRange.count = r.k; S.sent += r.k / 3; if (r.new) { r.new = false; S.bytes += r.k * r.i.array.BYTES_PER_ELEMENT; S.repacks++; } }
+        if (r) { swap(1, g, X, r, 0); g.index = r.i; g.drawRange.count = r.k; S.sent += r.k / 3; if (r.new) { r.new = false; S.bytes += r.k * r.i.array.BYTES_PER_ELEMENT; S.repacks++; } }
         return false;
       }
     }
@@ -1833,11 +1839,11 @@
     const mat = o.material;
     S.meshes++; S.whole += n / 3; V.limit = reach; V.flim = foggy(mat) ? V.fog : 1e9;
     const turned = !!rec.D && mat && mat.isMaterial === true && mat.side === 0 && CBZ.CONFIG.DRAW_PACK_FACES !== false; if (turned !== rec.C.f) { rec.C.f = turned; rec.k = -1; rec.epoch = -1; }
-    if (V.sun && o.castShadow) CAST.push(rec, g, X);
+    if (V.sun && o.castShadow) { CAST[castN++] = rec; CAST[castN++] = g; CAST[castN++] = X; }
     onHand(rec); if (!choose(rec, false)) { S.skipped++; return true; }
     if (rec.k < 0) gatherIndex(rec);
     S.sent += rec.k / 3;
-    swapped.push(1, g, rec.attr, rec);
+    swap(1, g, rec.attr, rec, 0);
     g.index = rec.i; g.drawRange.count = rec.k;
     return false;
   }
@@ -2000,10 +2006,10 @@
     }
     if (Z) { S.sent += rec.k * rec.tri; onList(im, rec, Z, shp); return true; }
     S.sent += rec.k * rec.tri;
-    swapped.push(0, im, M, im.instanceColor, cnt);
+    swap(0, im, M, im.instanceColor, cnt);
     im.instanceMatrix = rec.m; if (im.instanceColor) im.instanceColor = rec.c; im.count = rec.k;
     halve(g);
-    if (rx) { g._cbzPoolOf = im; const A = g.attributes; for (let xi = 0; xi < rx.length; xi++) { const k = rx[xi]; swapped.push(2, A, k, A[k], rec); A[k] = rec["x_" + k]; } }
+    if (rx) { g._cbzPoolOf = im; const A = g.attributes; for (let xi = 0; xi < rx.length; xi++) { const k = rx[xi]; swap(2, A, k, A[k], rec); A[k] = rec["x_" + k]; } }
     return false;
   }
   const tris = (g) => (g._cbzHalf || (g.index ? g.index.count : g.attributes.position.count)) / 3;
@@ -2015,13 +2021,15 @@
   function gone(e) { const o = e.target; letGo(o); if (o.geometry && o.geometry._cbzPoolOf === o) o.geometry._cbzPoolOf = null; }
 
   function putBack() {
-    for (let i = 0; i < swapped.length;) {
-      if (swapped[i] === 0) { const im = swapped[i + 1]; im.instanceMatrix = swapped[i + 2]; im.instanceColor = swapped[i + 3]; im.count = swapped[i + 4]; i += 5; }
-      else if (swapped[i] === 2) { swapped[i + 1][swapped[i + 2]] = swapped[i + 3]; i += 5; }
-      else if (swapped[i] === 3) { swapped[i + 1].drawRange.count = Infinity; i += 5; }
-      else { const g = swapped[i + 1]; g.index = swapped[i + 2]; g.drawRange.count = Infinity; i += 4; }
+    for (let i = 0; i < swappedN; i += 5) {
+      const kind = swapped[i];
+      if (kind === 0) { const im = swapped[i + 1]; im.instanceMatrix = swapped[i + 2]; im.instanceColor = swapped[i + 3]; im.count = swapped[i + 4]; }
+      else if (kind === 2) swapped[i + 1][swapped[i + 2]] = swapped[i + 3];
+      else if (kind === 3) swapped[i + 1].drawRange.count = Infinity;
+      else { const g = swapped[i + 1]; g.index = swapped[i + 2]; g.drawRange.count = Infinity; }
     }
-    swapped.length = 0;
+    for (let i = 0; i < swappedN; i++) swapped[i] = null;
+    swappedN = 0;
   }
 
   /* ---- one frame ------------------------------------------------------------ */
@@ -2134,7 +2142,7 @@
     function frame(scene, cam, args) {
       if (V.on || scene !== CBZ.scene || !begin(cam)) {
         if (!V.on) { self.__cbzPackActive = phone() || PG.all.length > 0 || LT.sets.size > 0; return draw.apply(this, args); }
-        const keep = swapped.slice(), c = V.cam, prevStandF = globalThis.__cbzStandF; putBack(); V.on = false; globalThis.__cbzStandF = -1; self.__cbzPackActive = true;
+        const keep = swapped.slice(0, swappedN), c = V.cam, prevStandF = globalThis.__cbzStandF; putBack(); V.on = false; globalThis.__cbzStandF = -1; self.__cbzPackActive = true;
         try { return draw.apply(this, args); } finally { V.on = true; V.cam = c; globalThis.__cbzStandF = prevStandF; again(keep); }
       }
       self.__cbzPackActive = true;
@@ -2142,12 +2150,13 @@
     }
   }
   function again(L) {
-    for (let i = 0; i < L.length;) {
-      if (L[i] === 3) { L[i + 1].drawRange.count = L[i + 1]._cbzHalf; for (let j = 0; j < 5; j++) swapped.push(L[i + j]); i += 5; }
-      else if (L[i] === 0 && L[i + 1].userData.packPlain) { const im = L[i + 1], q = im.userData.packPlain; im.instanceMatrix = q.m; im.instanceColor = q.c; im.count = q.n; for (let j = 0; j < 5; j++) swapped.push(L[i + j]); i += 5; }
-      else if (L[i] === 0) { const im = L[i + 1], rec = im._cbzPk; im.instanceMatrix = rec.m; if (im.instanceColor) im.instanceColor = rec.c; im.count = rec.k; for (let j = 0; j < 5; j++) swapped.push(L[i + j]); i += 5; }
-      else if (L[i] === 2) { L[i + 1][L[i + 2]] = L[i + 4]["x_" + L[i + 2]]; for (let j = 0; j < 5; j++) swapped.push(L[i + j]); i += 5; }
-      else { const g = L[i + 1], rec = L[i + 3]; if (rec.i) { g.index = rec.i; g.drawRange.count = rec.k; for (let j = 0; j < 4; j++) swapped.push(L[i + j]); } i += 4; }
+    for (let i = 0; i < L.length; i += 5) {
+      if (L[i] === 3) L[i + 1].drawRange.count = L[i + 1]._cbzHalf;
+      else if (L[i] === 0 && L[i + 1].userData.packPlain) { const im = L[i + 1], q = im.userData.packPlain; im.instanceMatrix = q.m; im.instanceColor = q.c; im.count = q.n; }
+      else if (L[i] === 0) { const im = L[i + 1], rec = im._cbzPk; im.instanceMatrix = rec.m; if (im.instanceColor) im.instanceColor = rec.c; im.count = rec.k; }
+      else if (L[i] === 2) L[i + 1][L[i + 2]] = L[i + 4]["x_" + L[i + 2]];
+      else { const g = L[i + 1], rec = L[i + 3]; if (!rec.i) continue; g.index = rec.i; g.drawRange.count = rec.k; }
+      swap(L[i], L[i + 1], L[i + 2], L[i + 3], L[i + 4]);
     }
   }
   wrap(CBZ.renderer);

@@ -1596,27 +1596,26 @@
       r._allQAt = r.qAt;
       return false;
     }
-    const st = _allStack; st.length = 0;
+    const st = _allStack; let n = 0;
     const c0 = g.children;
-    for (let i = 0; i < c0.length; i++) st.push(c0[i]);
+    for (let i = 0; i < c0.length; i++) st[n++] = c0[i];
     let ok = true;
-    while (st.length) {
-      const o = st.pop();
+    while (n) {
+      const o = st[--n];
       if (o.visible === false) continue;
       if ((o.isMesh || o.isLine || o.isPoints || o.isSprite || o.isLight || o.isLOD) && (o.layers.mask & ~HIDE_MASK) !== 0) {
         ok = false; break;
       }
       const ch = o.children;
-      for (let i = 0; i < ch.length; i++) st.push(ch[i]);
+      for (let i = 0; i < ch.length; i++) st[n++] = ch[i];
     }
     g._cbzInstancedAll = ok;
     r._allQAt = r.qAt;
     return ok;
   }
   function walk(rig, g) {
-    const st = _stack;
-    _parts.length = 0;
-    let hasOtherLayer0 = false, n = 0;      // (n: how many wait on the pile; it keeps its room, and the next body writes over it)
+    const st = _stack, N = rig.q;
+    let hasOtherLayer0 = false, n = 0, np = 0, nq = 0;      // (n: how many wait on the pile; it keeps its room, and the next body writes over it)
     const c0 = g.children;
     for (let i = 0; i < c0.length; i++) st[n++] = c0[i];
     while (n) {
@@ -1638,16 +1637,18 @@
         if (rig.light) { if (o.layers.mask === 1) o.layers.mask = HIDE_MASK; continue; }
         if (o.layers.mask === HIDE_MASK) o.layers.mask = 1;
       }
-      if (o.isMesh) _parts.push(o);
+      if (o.isMesh) _parts[np++] = o;
       else if ((o.isLine || o.isPoints || o.isSprite || o.isLight || o.isLOD) && (o.layers.mask & ~HIDE_MASK) !== 0) hasOtherLayer0 = true;
-      if (rig.q) rig.q.push(o);
+      if (N) N[nq++] = o;
       const ch = o.children;
       for (let i = 0; i < ch.length; i++) st[n++] = ch[i];
     }
+    // (written over and cut to length, never emptied first: an emptied list gives its room away)
+    _parts.length = np; if (N) N.length = nq;
     placeRig(rig, hasOtherLayer0);
-    if (rig.q) {
+    if (N) {
       // (his parts came off the stack in the order the nodes did)
-      let k = 0; const N = rig.q, Q = rig.qr;
+      let k = 0; const Q = rig.qr;
       Q.length = N.length;
       for (let i = 0; i < N.length; i++) Q[i] = N[i].isMesh ? _parts[k++] : undefined;
       rig.qAt = rig.selfDrawn ? -1 : stamp;
@@ -1689,7 +1690,7 @@
     // (a plain group with a joint hanging in it is on the way to that joint)
     for (let i = n - 1; i >= 0; i--) if (moves[i]) { const p = at.get(N[i].parent); if (p !== undefined) moves[p] = 1; }
     const M = rig.mv || (rig.mv = []), P = rig.rd || (rig.rd = []), B = rig.rb || (rig.rb = []);
-    M.length = P.length = B.length = 0;
+    let nm = 0, np = 0;
     if (!rig.rel || rig.rel.length < n * 12) rig.rel = new Float32Array(n * 12 + 48);
     const A = rig.rel;
     // from a part down to its joint: the local matrices between them (the walk's
@@ -1697,7 +1698,7 @@
     _down.length = n;
     for (let i = 0, k = 0, sp = 0; i < n; i++) {
       const o = N[i], rec = Q[i];
-      if (moves[i]) { M.push(o); _down[i] = null; if (!rec) continue; }
+      if (moves[i]) { M[nm++] = o; _down[i] = null; if (!rec) continue; }
       else {
         const p = at.get(o.parent), up = p === undefined ? null : _down[p];
         _down[i] = up ? (_spare[sp] || (_spare[sp] = new THREE.Matrix4())).multiplyMatrices(up, o.matrix) : o.matrix;
@@ -1710,8 +1711,9 @@
       const e = _rel.elements, q = k * 12;
       A[q] = e[0]; A[q + 1] = e[1]; A[q + 2] = e[2]; A[q + 3] = e[4]; A[q + 4] = e[5]; A[q + 5] = e[6];
       A[q + 6] = e[8]; A[q + 7] = e[9]; A[q + 8] = e[10]; A[q + 9] = e[12]; A[q + 10] = e[13]; A[q + 11] = e[14];
-      P.push(rec); B.push(b); k++;
+      P[k] = rec; B[k] = b; k++; np = k;
     }
+    M.length = nm; P.length = B.length = np;
     seats(rig);
     return true;
   }
@@ -2029,13 +2031,13 @@
   function placeRig(rig, hasOtherLayer0) {
     let whole = true, stamped = 0, anyAsk = false;
     const parts = _parts, n = parts.length, loose = rig.loose, all = _all;
-    loose.length = 0;
+    let nl = 0;
     all.length = n;
     for (let i = 0; i < n; i++) {
       const part = parts[i];
       all[i] = part;
       const rec = claim(rig, part);
-      if (rec === null) loose.push(part);                 // draws itself, always (a head with a bending neck)
+      if (rec === null) loose[nl++] = part;                // draws itself, always (a head with a bending neck)
       parts[i] = rec;                                     // the mesh is rec.mesh from here on
       if (rec === false) whole = false;                   // poolable, but no pool would take it
       else if (rec) {
@@ -2044,6 +2046,7 @@
         else if (rec.pool && rec.pool.ask) anyAsk = true;
       }
     }
+    loose.length = nl;
     // every record this rig holds was reached this frame: sweepRig has
     // nothing to park or reap, so it can skip the second pass over them
     if (stamped === rig.recs.length) rig.clean = stamp;
@@ -2278,7 +2281,7 @@
       r.light = !!a.char && a.char._tierAt === 2;
       const calm = a._poseHeld != null && a.char;
       if (!(calm && r.q && r.qAt > 0 && stamp - r.qAt < (a.dead ? QUICK_DEAD : QUICK) && r._tierN === tierN && !isFresh && quickWalk(r, a.char))) {
-        if (calm) { r.q = r.q || []; r.qr = r.qr || []; r.q.length = 0; } else r.q = null;
+        if (calm) { r.q = r.q || []; r.qr = r.qr || []; } else r.q = null;
         walk(r, g);
       } else {
         r.late = false;
@@ -2413,6 +2416,17 @@
     if (p.free.length) closeUp(p);
     uploadPool(p);
   }
+  /* The first n numbers of a set's own buffer go up. Three empties the list of
+     what to send after every upload, and the next one made it a new list: three
+     sets of numbers a pool, hundreds of pools, fifty kilobytes of garbage a
+     picture. These buffers keep their one range, said again each time
+     (nobody but this file writes them). */
+  function keepRange() {}
+  function sendFirst(a, n) {
+    if (a.clearUpdateRanges !== keepRange) { a.clearUpdateRanges(); a.addUpdateRange(0, n); a.clearUpdateRanges = keepRange; }
+    else { const r = a.updateRanges[0]; r.start = 0; r.count = n; }
+    a.needsUpdate = true;
+  }
   function uploadPool(p) {
     if (!p.mesh) return;
     const hasLive = p.unparked > 0 && p.next > 0;
@@ -2468,18 +2482,15 @@
     // After closeUp the complete live range is [0, next).
     if (p.mDirty) {
       const a = p.mesh.instanceMatrix;
-      a.clearUpdateRanges(); a.addUpdateRange(0, p.next * 16);
-      a.needsUpdate = true; p.mDirty = false;
+      sendFirst(a, p.next * 16); p.mDirty = false;
     }
     if (p.uDirty && p.uv) {
       const u = p.uv;
-      u.clearUpdateRanges(); u.addUpdateRange(0, p.next * 4);
-      u.needsUpdate = true; p.uDirty = false;
+      sendFirst(u, p.next * 4); p.uDirty = false;
     }
     if (p.cDirty && p.mesh.instanceColor) {
       const c = p.mesh.instanceColor;
-      c.clearUpdateRanges(); c.addUpdateRange(0, p.next * 3);
-      c.needsUpdate = true; p.cDirty = false;
+      sendFirst(c, p.next * 3); p.cDirty = false;
     }
     // Tight world-sphere frustum cull for ped pools so behind-camera peds don't
     // submit invisible InstancedMesh draws. On shadow-update frames keep

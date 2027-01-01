@@ -115,6 +115,10 @@
   let _pgUsedN = 0, _pgQid = 1;
   let _pgNext = new Int32Array(256);
   function _pedVec(p) { return p.pos; }
+  // what a person's frame hands on, one of each (nobody they are handed to keeps them)
+  const _seeO = { minDistance: 0, maxDistance: 1e9, y: 0, occlusion: true }, _hdO = { weapon: null }, _ndO = { ped: null, y: 0 };
+  const FILM1 = { both: false }, FILM2 = { both: true };
+  function seeOpts(p, occ) { _seeO.y = (p.pos.y || 0) + 1.05; _seeO.occlusion = occ; return _seeO; }
   function rebuildPedGrid() {
     if (!_pedGrid && CBZ.makeGrid) _pedGrid = true;
     // No spatialgrid.js → no index → every consumer must stay on its linear
@@ -124,7 +128,7 @@
     if (!_pedGrid) return;
     for (let i = 0; i < _pgUsedN; i++) _pgHead[_pgUsed[i]] = -1;
     _pgUsedN = 0;
-    _pedGridList.length = 0;
+    let gn = 0;                    // (the lists are written over, not emptied: an emptied array drops its store and grows it again, every frame)
     const peds = CBZ.cityPeds;
     const pLen = peds.length;
     if (_pgNext.length < pLen) _pgNext = new Int32Array(Math.max(pLen + 128, _pgNext.length * 2));
@@ -132,8 +136,8 @@
       for (let i = 0; i < pLen; i++) {
         const p = peds[i];
         if (!p || p.dead || p.inCar || p._parked || p._dormant || p.enterT > 0 || !p.pos) continue;
-        const idx = _pedGridList.length;
-        _pedGridList.push(p);
+        const idx = gn++;
+        _pedGridList[idx] = p;
         const cx = Math.floor(p.pos.x * PG_INV) | 0;
         const cz = Math.floor(p.pos.z * PG_INV) | 0;
         const k = ((Math.imul(cx, 73856093) ^ Math.imul(cz, 19349663)) >>> 0) & PG_MASK;
@@ -142,18 +146,18 @@
         _pgNext[idx] = prev;
         _pgHead[k] = idx;
       }
+      if (_pedGridList.length !== gn) _pedGridList.length = gn;
       return;
     }
-    _rageList.length = 0;
-    _gangList.length = 0;
+    let rn = 0, bn = 0;
     for (let i = 0; i < pLen; i++) {
       const p = peds[i];
       if (!p || p._parked || p._dormant || !p.pos) continue;
       p._gi = i;                     // cityPeds order — the tie-break a linear scan got for free
-      const idx = _pedGridList.length;
-      _pedGridList.push(p);          // EVERY body: consumers filter, the index does not
-      if (p.rage) _rageList.push(p);
-      if (p.kind === "gang") _gangList.push(p);
+      const idx = gn++;
+      _pedGridList[idx] = p;         // EVERY body: consumers filter, the index does not
+      if (p.rage) _rageList[rn++] = p;
+      if (p.kind === "gang") _gangList[bn++] = p;
       const cx = Math.floor(p.pos.x * PG_INV) | 0;
       const cz = Math.floor(p.pos.z * PG_INV) | 0;
       const k = ((Math.imul(cx, 73856093) ^ Math.imul(cz, 19349663)) >>> 0) & PG_MASK;
@@ -162,6 +166,9 @@
       _pgNext[idx] = prev;
       _pgHead[k] = idx;
     }
+    if (_pedGridList.length !== gn) _pedGridList.length = gn;
+    if (_rageList.length !== rn) _rageList.length = rn;
+    if (_gangList.length !== bn) _gangList.length = bn;
   }
   // How many cells each side cover a radius query. A cell spans [CELL*g,
   // CELL*g+CELL), so visiting g-C..g+C guarantees CELL*C metres of coverage in
@@ -175,8 +182,10 @@
   // doctrine. Candidate counts are single digits to low tens, so the insertion
   // is cheaper than any allocation-bearing sort. Returns false when there is no
   // index (caller falls back to its linear scan).
+  // Written over, never emptied: HOW MANY THERE ARE IS buf.n (what lies past it
+  // is left from an earlier, longer answer).
   function _collect(buf, x, z, radius, margin) {
-    buf.length = 0;
+    let n = buf.n = 0;
     if (!_pedGrid) return false;
     const C = _cellR(radius, margin);
     const gx = Math.floor(x * PG_INV) | 0, gz = Math.floor(z * PG_INV) | 0;
@@ -190,13 +199,13 @@
       while (idx >= 0) {
         const p = _pedGridList[idx];
         idx = _pgNext[idx];
-        let at = buf.length;
-        buf.push(p);
+        let at = n++;
         while (at > 0 && buf[at - 1]._gi > p._gi) { buf[at] = buf[at - 1]; at--; }
         buf[at] = p;
       }
     }
-    _audit.candidatesVisited += buf.length;
+    buf.n = n;
+    _audit.candidatesVisited += n;
     return true;
   }
   // ---- the lootable-corpse list ----------------------------------------------
@@ -2977,6 +2986,10 @@
       });
     }
     CBZ.cityPeds.length = 0;
+    _pedGridList.length = _rageList.length = _gangList.length = 0;
+    _scanBuf.length = _scanBuf.n = _vNearBuf.length = _vNearBuf.n = _gpBuf.length = _gpBuf.n = 0;
+    for (let i = 0; i < _pgUsedN; i++) _pgHead[_pgUsed[i]] = -1;      // (and the index points at nobody)
+    _pgUsedN = 0;
     _corpseClear();            // the roster is gone; so is every body on it
     _coverList.length = 0; gunpointFocus = gpPick.ped = null; gunpointTime = 0;
     CBZ.citySalvage?.clear();
@@ -5808,7 +5821,7 @@
     const sx = self.pos.x, sz = self.pos.z;
     if (_scanOn && maxd <= NA_GRID_R && _collect(_scanBuf, sx, sz, maxd, SCAN_MARGIN)) {
       _audit.gridRoutedCalls++;
-      for (let i = 0; i < _scanBuf.length; i++) {
+      for (let i = 0; i < _scanBuf.n; i++) {
         const p = _scanBuf[i];
         if (p === self || p.dead) continue;
         if (!test(p, self)) continue;
@@ -8411,12 +8424,11 @@
     const peds = CBZ.cityPeds || [];
     const r2 = r * r;
     if (_collect(_vNearBuf, x, z, r, 0)) {
-      for (let i = 0; i < _vNearBuf.length; i++) {
+      for (let i = 0; i < _vNearBuf.n; i++) {
         const p = _vNearBuf[i];
         const dx = p.pos.x - x, dz = p.pos.z - z;
         if (!p.dead && dx * dx + dz * dz < r2) out.push(p);
       }
-      _vNearBuf.length = 0;
       return out;
     }
     for (let i = 0; i < peds.length; i++) {
@@ -8637,7 +8649,7 @@
       _clearGunpointPoses(); return;
     }
     const grid = _scanOn && _collect(_gpBuf, P.pos.x, P.pos.z, 11, 0);
-    if (grid) _audit.gridRoutedCalls++;
+    if (grid) { _gpBuf.length = _gpBuf.n; _audit.gridRoutedCalls++; }
     else { _audit.linearFallbackCalls++; _audit.linearVisited += CBZ.cityPeds.length; }
     const ray = CBZ.playerAimDir?.(gpDir), len = ray ? Math.hypot(ray.x, ray.z) : 0;
     const yaw = CBZ.cam?.yaw || 0;
@@ -9063,7 +9075,7 @@
     // handful of compares and buys smooth footwork.
     if (st === "fight" && ped.rage && !ped.rage.dead) {
       const d = Math.hypot(ped.rage.pos.x - ped.pos.x, ped.rage.pos.z - ped.pos.z);
-      const hostageHold = !!(CBZ.cityHostageDeters && CBZ.cityHostageDeters(ped, ped.rage, { weapon: ped.weapon }));
+      const hostageHold = !!(CBZ.cityHostageDeters && CBZ.cityHostageDeters(ped, ped.rage, (_hdO.weapon = ped.weapon, _hdO)));
       if (hostageHold && (ped.armed || g.cityHostage || (CBZ.cityHasGun && CBZ.cityHasGun()))) {
         if (ped.path) ped.path = null;
         if (ped.armed && CBZ.actorAimAt) CBZ.actorAimAt(ped, ped.rage);
@@ -9171,7 +9183,7 @@
 
     // loot pickup (tied hands can't scoop a gun off the pavement)
     if (st === "loot" && !ped.restraint) {
-      const di = nearestDrop(ped.pos.x, ped.pos.z, 1.85, { ped: ped, y: ped.pos.y });
+      const di = nearestDrop(ped.pos.x, ped.pos.z, 1.85, (_ndO.ped = ped, _ndO.y = ped.pos.y, _ndO));
       if (di >= 0) { pedTakeDrop(ped, di); ped.state = "walk"; }
     }
 
@@ -9835,7 +9847,7 @@
       const occFast = d2 > 40 * 40 && CBZ.isSphereOccluded && CBZ.isSphereOccluded(p.pos.x, (p.pos.y || 0) + 1.05, p.pos.z, 1.35);
       // (who sits in an aeroplane has a hull about him, as long as you are not in there with him. Half a cabin was never shown:
       // whoever was on the side you came from was in your view)
-      const ok = occFast || _cutT > 0 || p._aircraftCabin && !(CBZ.cityCabinAboard && CBZ.cityCabinAboard()) || !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(p.pos.x, p.pos.z, { minDistance: 0, maxDistance: 1e9, y: (p.pos.y || 0) + 1.05, occlusion: d2 > 40 * 40 });
+      const ok = occFast || _cutT > 0 || p._aircraftCabin && !(CBZ.cityCabinAboard && CBZ.cityCabinAboard()) || !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(p.pos.x, p.pos.z, seeOpts(p, d2 > 40 * 40));
       if (ok) {
         p._spawnHidden = false; p._hidT = 0;
         if (CBZ.npcRevealStats) CBZ.npcRevealStats.revealed++;
@@ -9855,7 +9867,7 @@
       const dx = p.pos.x - cx, dy = (p.pos.y || 0) - cy, dz = p.pos.z - cz;
       const d2 = dx * dx + dy * dy + dz * dz;
       const occFast = d2 > 40 * 40 && CBZ.isSphereOccluded && CBZ.isSphereOccluded(p.pos.x, (p.pos.y || 0) + 1.05, p.pos.z, 1.35);
-      if (occFast || !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(p.pos.x, p.pos.z, { minDistance: 0, maxDistance: 1e9, y: (p.pos.y || 0) + 1.05, occlusion: d2 > 40 * 40 })) {
+      if (occFast || !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(p.pos.x, p.pos.z, seeOpts(p, d2 > 40 * 40))) {
         p.group.visible = true;
       } else if (_cutT > 0 || d2 >= fadeD2 && (plain || CBZ.rigFadeIn && CBZ.rigFadeIn(p)) || (p._hidT = (p._hidT || 0) + 0.2) > 2) {
         p.group.visible = true; p._hidT = 0;
@@ -10438,7 +10450,7 @@
             // Use occlusion-aware visibility test so peds hidden behind skyscrapers
             // at 110-200 m release cleanly while genuinely unobstructed peds in POV stay drawn.
             p._seenK = CBZ.npcTransitionSafe
-              ? !CBZ.npcTransitionSafe(p.pos.x, p.pos.z, { minDistance: 0, maxDistance: 1e9, y: (p.pos.y || 0) + 1.05, occlusion: true })
+              ? !CBZ.npcTransitionSafe(p.pos.x, p.pos.z, seeOpts(p, true))
               : (!CBZ.sightCanSee || CBZ.sightCanSee(p.pos.x, p.pos.y + 1, p.pos.z, 1));
           }
           vis = p._seenK !== false;
@@ -10639,7 +10651,7 @@
               if (J.ra) J.ra.rotation.x = -0.02;             // arm straight to the fingertip
               if (ch.neck) ch.neck.rotation.z = 0;           // head up, talking to the officer
             }
-          } else if (p.state === "film" && ch.parts.la) CBZ.carry.phone(ch, "film", { both: roleHash(p, 0x5f11) < 0.45 });
+          } else if (p.state === "film" && ch.parts.la) CBZ.carry.phone(ch, "film", roleHash(p, 0x5f11) < 0.45 ? FILM2 : FILM1);
           if (_wet > 0 && d2 < 70 * 70) brolly(p, ch);
           if (p._role === "busker" && p._stage && d2 < 55 * 55) busks(p, ch);
         }

@@ -611,7 +611,8 @@
      second crowd used to take every body from the first (3000 against 3000 stood
      there as 240 against 2160). */
   function rivalsOf(m, r) { return MOBS.filter(function (o) { return o && o !== m && !o.gone && o.support !== m.support && o.stage !== "disperse" && Math.hypot(o.at.x - m.at.x, o.at.z - m.at.z) < (r || 260); }); }
-  function shareOf(m) { let t = m.total; const L = rivalsOf(m); for (let i = 0; i < L.length; i++) t += L[i].total; return L.length ? clamp(m.total / t, 0.12, 0.88) : m.part; }
+  // (asked at every step while more of them come: rivalsOf's own rule, and no list made of it)
+  function shareOf(m) { let t = m.total, n = 0; for (let i = 0; i < MOBS.length; i++) { const o = MOBS[i]; if (o && o !== m && !o.gone && o.support !== m.support && o.stage !== "disperse" && Math.hypot(o.at.x - m.at.x, o.at.z - m.at.z) < 260) { t += o.total; n++; } } return n ? clamp(m.total / t, 0.12, 0.88) : m.part; }
   /* WHERE A SECOND CROWD STANDS: down the street from the first, on either hand
      (`along`: the way the street runs), near enough to see their faces and far
      enough not to be among them, where there is room for so many. */
@@ -1774,23 +1775,24 @@
     const h = h01(v, stepN, 152) < 0.8 ? near(m, ax[v], az[v], 6, v) : -1; if (h >= 0) { aact[h] = ACT.pull; awho[h] = a; atim[h] = 2 + 2.5 * h01(h, stepN, 153); ahs[h] = 0; }
   }
   // the pace he has in it (0: he is on the spot; -1: it is over)
+  function over(i) { aact[i] = 0; awho[i] = -1; ahs[i] = 0; return -1; }
   function grapple(i, dt) {
-    const v = awho[i], T = ST.clock(), over = function () { aact[i] = 0; awho[i] = -1; ahs[i] = 0; return -1; };
-    if (v < 0 || S.life[v] !== ST.ALIVE || arig[i] >= 0) return over();
+    const v = awho[i], T = ST.clock();
+    if (v < 0 || S.life[v] !== ST.ALIVE || arig[i] >= 0) return over(i);
     if (aact[i] === ACT.pin) {
-      if (!S.kd[v] || S.kd[v] === 2 || atim[i] <= 0) { if (S.kd[v] === 1) S.nextT[v] = Math.min(S.nextT[v], T + 0.8); return over(); }
+      if (!S.kd[v] || S.kd[v] === 2 || atim[i] <= 0) { if (S.kd[v] === 1) S.nextT[v] = Math.min(S.nextT[v], T + 0.8); return over(i); }
       // over his hips: he lies with his head the way he fell
       const back = S.clip[v] === CL.fallBack ? -1 : 1, hx = Math.sin(S.yaw[v]) * back, hz = Math.cos(S.yaw[v]) * back, px = S.x[v] + hx * 0.55, pz = S.z[v] + hz * 0.55, d = Math.hypot(px - ax[i], pz - az[i]);
       atx[i] = px; atz[i] = pz; if (d > 0.35 && !ahs[i]) return 3.2;
       if (!ahs[i]) { ahs[i] = 1; aonce[i] = T; } atx[i] = ax[i]; atz[i] = az[i]; ahd[i] = Math.atan2(hx, hz); return 0;
     }
     // the friend: both hands on the one who kneels there, and he goes over sideways
-    if (aact[v] !== ACT.pin || !ahs[v]) { if (aact[v] !== ACT.pin || atim[i] < -4) return over(); }
+    if (aact[v] !== ACT.pin || !ahs[v]) { if (aact[v] !== ACT.pin || atim[i] < -4) return over(i); }
     const dx = ax[v] - ax[i], dz = az[v] - az[i], d = Math.hypot(dx, dz) || 1; ahd[i] = Math.atan2(dx, dz);
     if (d > 0.85) { atx[i] = ax[v] - dx / d * 0.7; atz[i] = az[v] - dz / d * 0.7; return 3.6; }
     atx[i] = ax[i]; atz[i] = az[i];
     if (!ahs[i]) { ahs[i] = 1; atim[i] = 0.7 + h01(i, stepN, 154); }
-    if (atim[i] <= 0) { const w = awho[v]; aact[v] = 0; awho[v] = -1; ahs[v] = 0; ST.knock(v, { fromX: ax[i], fromZ: az[i], lie: 0.2 + h01(v, stepN, 155) }); if (w >= 0 && S.kd[w] === 1) S.nextT[w] = Math.min(S.nextT[w], T + 0.6); return over(); }
+    if (atim[i] <= 0) { const w = awho[v]; aact[v] = 0; awho[v] = -1; ahs[v] = 0; ST.knock(v, { fromX: ax[i], fromZ: az[i], lie: 0.2 + h01(v, stepN, 155) }); if (w >= 0 && S.kd[w] === 1) S.nextT[w] = Math.min(S.nextT[w], T + 0.6); return over(i); }
     return 0;
   }
   function felled(m, c) {
@@ -2143,10 +2145,13 @@
     }
   }
   function letBe(i) { const v = awho[i]; awho[i] = -1; ahs[i] = 0; aact[i] = 0; if (v >= 0 && S.life[v] === ST.HURT) { S.vx[v] = S.vz[v] = 0; S.nextT[v] = Math.min(S.nextT[v], ST.clock() + 3); } }
-  const _fl = { x: 0, z: 0 };
+  const _fl = { x: 0, z: 0 }, _from = { x: 0, z: 0 };
+  // where what frightens him is (read at once, never kept): his own fright first, then the crowd's
+  function fromAt(x, z) { _from.x = x; _from.z = z; return _from; }
+  function scareAt(i, m) { return S.panicT[i] > 0 ? fromAt(S.fleeX[i], S.fleeZ[i]) : m.fleeFrom || fromAt(m.alarmX, m.alarmZ); }
   function helping(i, m, dt) {
     const v = awho[i]; if (v < 0 || S.life[v] !== ST.HURT || !m.G || S.grp[v] !== m.G.ix) { letBe(i); return 0; }
-    const T = ST.clock(), f = m.fleeFrom || (m.alarm > 0 ? { x: m.alarmX, z: m.alarmZ } : null); let ux = ax[i] - S.x[v], uz = az[i] - S.z[v], d = Math.hypot(ux, uz) || 1; ux /= d; uz /= d;
+    const T = ST.clock(), f = m.fleeFrom || (m.alarm > 0 ? fromAt(m.alarmX, m.alarmZ) : null); let ux = ax[i] - S.x[v], uz = az[i] - S.z[v], d = Math.hypot(ux, uz) || 1; ux /= d; uz /= d;
     if (ahs[i] === 0) {
       if (atim[i] <= 0) { letBe(i); return 0; }
       S.kd[v] = 1; S.nextT[v] = Math.max(S.nextT[v], T + 2);                       // (he sees somebody coming, and stays where he is)
@@ -2311,7 +2316,7 @@
       if (aact[i] === ACT.wait || aact[i] === ACT.cover) {
         if (aside[i] === 1) { if (atim[i] <= 0) aact[i] = 0; }
         else if (atim[i] <= 0) {
-          const f = S.panicT[i] > 0 ? { x: S.fleeX[i], z: S.fleeZ[i] } : m.fleeFrom || { x: m.alarmX, z: m.alarmZ };
+          const f = scareAt(i, m);
           aact[i] = 0;
           ST.flee(i, f.x, f.z, (8 + h01(i, stepN, 53) * 7) * (m.scareT > 0 ? SCARE[m.mood].run : 1));
           aact[i] = ACT.flee; atim[i] = S.panicT[i];
@@ -2395,7 +2400,7 @@
         // sight contagion, crowd-sized)
         if (nf && aside[i] === 0 && m.alarm > 0.05 && (aact[i] === 0 || aact[i] === ACT.push || aact[i] === ACT.cheer || aact[i] === ACT.ring) &&
             h01(i, stepN, 61) < m.alarm * 0.16 * nf * (ddt / dt)) {
-          const f = m.fleeFrom || { x: m.alarmX, z: m.alarmZ };
+          const f = m.fleeFrom || fromAt(m.alarmX, m.alarmZ);
           ST.flee(i, f.x, f.z, 3 + m.alarm * 7 + h01(i, stepN, 62) * 3);
         }
       }
@@ -2480,7 +2485,7 @@
         ahd[i] += clamp(Math.atan2(Math.sin(turn),Math.cos(turn)), -5*ddt, 5*ddt);
       } else if (sp > 0.15) ahd[i] = Math.atan2(avx[i], avz[i]);
       else if (aact[i] === ACT.ring && m.fight) ahd[i] = Math.atan2(m.fight.x - ax[i], m.fight.z - az[i]) + (m.him && m.him.guard ? Math.PI : 0);
-      else if ((aact[i] === ACT.wait || aact[i] === ACT.cover) && (S.panicT[i] > 0 || m.fleeFrom || m.alarm > 0)) { const f = S.panicT[i] > 0 ? { x: S.fleeX[i], z: S.fleeZ[i] } : m.fleeFrom || { x: m.alarmX, z: m.alarmZ }; ahd[i] += (((Math.atan2(f.x - ax[i], f.z - az[i]) - ahd[i] + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, ddt * (3 + 3 * h01(i, 9, 118))); }
+      else if ((aact[i] === ACT.wait || aact[i] === ACT.cover) && (S.panicT[i] > 0 || m.fleeFrom || m.alarm > 0)) { const f = scareAt(i, m); ahd[i] += (((Math.atan2(f.x - ax[i], f.z - az[i]) - ahd[i] + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, ddt * (3 + 3 * h01(i, 9, 118))); }
       else if (m.stage === "rally" || m.hold || (m.bar && m.stage === "confront")) { const want = faceOf(i, m); ahd[i] += (((want - ahd[i] + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, ddt * 2); }
       else if (L && aside[i] === 0) ahd[i] = Math.atan2(-L.nx, -L.nz);
       aph[i] += ddt * (sp > 0.15 ? sp * (sp > RUN_AT ? GAIT.run : aact[i] === ACT.flee && GAS.length && S.panicT[i] <= 0 ? GAIT.cough : walkOf(i).radPerM) : 0);     // the baked stride: feet do not skate
@@ -3372,8 +3377,8 @@
     r.next = m.t + 0.38; r.onFoot = out;
     const armed = !!CBZ.cityHasGun?.();
     const chase = out && !(m.scareT > 0 || m.flinchT > 0) && !keepOut(m, P.x, P.z).moved;
-    let on = 0;
-    const can = [];
+    let on = 0, nc = 0;
+    const can = _can; nearN = 0;
     for (let k = 0; k < m.agents.length; k++) {
       const i = m.agents[k];
       if (amob[i] !== m.slot || aside[i] || S.life[i] !== ST.ALIVE || aact[i] === ACT.inside) continue;
@@ -3387,10 +3392,11 @@
       // The people who chose to run stay out of the fight. The brave
       // get clear of a moving bumper too, then turn on the driver on exit.
       if (chase && roadRole[i] === 2 && dist < RAM_R && Math.abs(ay[i] - (P.y || 0)) < 1.3 &&
-          !(q && (q._hoBy || q.state === "fight")) && (!armed || (atrait[i] & TR_BRAVE))) can.push({ i, d: dist });
+          !(q && (q._hoBy || q.state === "fight")) && (!armed || (atrait[i] & TR_BRAVE))) can[nc++] = nearOne(i, dist);
     }
+    trim(can, nc);
     if (!can.length) return;
-    can.sort((a,b) => a.d - b.d);
+    can.sort(byD);
     const add = Math.min(justOut ? 3 : 2, (armed ? 2 : RAM_MEN) - on);
     if (add > 0) setOn(can, add, PA, justOut ? RAGE : null);
   }
@@ -3417,7 +3423,7 @@
     if (pl.dead || m.t < m.ram.go || Math.hypot(P.x - m.centroid.x, P.z - m.centroid.z) > knot(m) + RAM_R) return;
     const first = !m.ram.out; m.ram.out = 1; m.ram.go = m.t + 1.2;
     const armed = !!(CBZ.cityHasGun && CBZ.cityHasGun()), men = armed ? 2 : RAM_MEN;
-    let on = 0; const can = [];
+    let on = 0, nc = 0; const can = _can; nearN = 0;
     m.fight = m.fight || { x: P.x, z: P.z }; m.fight.x = P.x; m.fight.z = P.z; m.fightT = m.t; m.fightAg = PA;
     for (let k = 0; k < m.agents.length; k++) {
       const i = m.agents[k]; if (amob[i] !== m.slot || aside[i] !== 0 || S.life[i] !== ST.ALIVE || aact[i] === ACT.inside) continue;
@@ -3426,14 +3432,14 @@
       if (q && (lying(q) || q.restraint)) continue;
       if (q && q.rage === PA) { on++; continue; }
       if (aact[i] === ACT.flee || S.panicT[i] > 0 || q && (q.state === "flee" || q.rage || q._hoBy)) continue;
-      if (!keepOut(m, P.x, P.z).moved && goesFor(m, i)) { can.push({ i: i, d: d }); continue; }
+      if (!keepOut(m, P.x, P.z).moved && goesFor(m, i)) { can[nc++] = nearOne(i, d); continue; }
       if (!first) continue;
       // the timid go, the nearest first; the rest stand off and look at him
       if (m.ram.n ? d < 7 || h01(i, stepN, 121) < 0.35 : d < 5 && h01(i, stepN, 121) < 0.6) {
         ST.flee(i, P.x, P.z, 4 + h01(i, stepN, 122) * 5);
       } else { aact[i] = ACT.ring; atim[i] = 8 + h01(i, stepN, 123) * 8; }
     }
-    can.sort(function (a, b) { return a.d - b.d; });
+    trim(can, nc).sort(byD);
     const roof = !armed && (P.y || 0) > floorAt(P.x, P.z) + 1.1;      // (he has climbed up on it: they stand round it, and what is to hand goes up at him)
     setOn(can, Math.min((roof ? Math.min(4, men) : men) - on, first ? 3 : 2), PA, m.ram.n ? RAGE : NOSED);
     if (!roof) return;
@@ -3441,6 +3447,13 @@
     for (let k = can.length - 1; k >= 0; k--) { const i = can[k].i, q = rigPed(i); if (can[k].d < 3.5 || (q && (q.rage || q._pubProp))) continue; aact[i] = ACT.throw; atim[i] = 1.2; throwAt(i, m, P); break; }
   }
   // so many of these go for him with their hands, the first of them saying why
+  /* The lists of who is near him (tickHim, tickRam): a record per person, used again the next time. They live as long as
+     the call that asked for them: each of those starts the count again, and none of them runs inside another. */
+  const NEAR_ = []; let nearN = 0;
+  function nearOne(i, d) { const e = NEAR_[nearN] || (NEAR_[nearN] = { i: 0, d: 0 }); nearN++; e.i = i; e.d = d; return e; }
+  function byD(a, b) { return a.d - b.d; }
+  const _L = [], _can = [], _hands = [];
+  function trim(L, n) { if (L.length !== n) L.length = n; return L; }
   function setOn(can, add, who, words) {
     let n = 0;
     for (let k = 0; k < can.length && n < add; k++) {
@@ -3491,24 +3504,25 @@
     const P = player(), pl = CBZ.player, PA = CBZ.city && CBZ.city.playerActor;
     const on = !!(P && PA && pl && !pl.dead && !pl.driving && inCity() && heIs());
     let foes = 0;                                                  // people against him, at arm's length of a word
-    const hands = [];                                              // whoever of them is at him
+    const hands = _hands; let nh = 0; nearN = 0;                                              // whoever of them is at him
     let wall = 0; for (let k = 0; k < MOBS.length; k++) { const m = MOBS[k]; if (m && m.support && m.him && m.him.guard) wall = 1; }      // (his own stand round him: fewer get through)
     for (let mi = 0; mi < MOBS.length; mi++) {
       const m = MOBS[mi]; if (!m || m.far || m.support || roadHot(m)) continue;
       const near = on && !m.gone && m.stage !== "disperse" && m.stage !== "inside" && !(m.scareT > 0) && Math.hypot(P.x - m.centroid.x, P.z - m.centroid.z) < knot(m) + SEE_R;
       if (!near) { if (m.him) { m.him.heat -= el * 0.04; if (m.him.heat <= 0 || !on) m.him = null; } continue; }
-      const L = [], can = []; let atHim = 0, close = 0;
+      const L = _L, can = _can; let atHim = 0, close = 0, nl = 0, nc = 0;
       for (let k = 0; k < m.agents.length; k++) {
         const i = m.agents[k]; if (amob[i] !== m.slot || aside[i] !== 0 || S.life[i] !== ST.ALIVE || aact[i] === ACT.inside || aact[i] === ACT.flee) continue;
         const d = Math.hypot(ax[i] - P.x, az[i] - P.z); if (d > SEE_R) continue;
         const q = rigPed(i);
-        if (q && q.rage === PA) { atHim++; hands.push(q); continue; }
+        if (q && q.rage === PA) { atHim++; hands[nh++] = q; continue; }
         if (q && q.rage && q._hoBy) { atHim++; continue; }           // (one of his men has him: he is one of those who are at him all the same)
         if (q && (lying(q) || q.restraint || q.rage)) continue;
-        L.push({ i: i, d: d }); if (d < 6) close++;
+        L[nl++] = nearOne(i, d); if (d < 6) close++;
       }
+      trim(L, nl);
       if (!L.length && !atHim) continue;
-      L.sort(function (a, b) { return a.d - b.d; });
+      L.sort(byD);
       foes += L.length + atHim;
       const H = m.him || (m.him = { t: m.t, heat: 0, sayT: m.t + 0.5, hitT: m.t + 2.5 + 3 * (1 - m.anger), thrT: m.t + 4, known: false });
       H.heat = clamp(H.heat + el * (close > 3 ? 0.025 + m.anger * 0.05 : 0.008), 0, 1);
@@ -3521,8 +3535,9 @@
         // word of it goes from the ones beside him outward
         if (m.t - H.t < L[k].d * 0.12) continue;
         aact[i] = ACT.ring; atim[i] = 2 + h01(i, stepN, 131) * 2;
-        if (!holds(arole[i]) && arole[i] !== ROLE.leader && atmp[i] + ((atrait[i] & TR_BRAVE) ? 0.25 : 0) + H.heat * 0.5 + m.anger * 0.4 > 0.95) can.push(L[k]);
+        if (!holds(arole[i]) && arole[i] !== ROLE.leader && atmp[i] + ((atrait[i] & TR_BRAVE) ? 0.25 : 0) + H.heat * 0.5 + m.anger * 0.4 > 0.95) can[nc++] = L[k];
       }
+      trim(can, nc);
       if (m.t > H.sayT) {
         const c = L[(h01(stepN, L.length, 132) * Math.min(8, L.length)) | 0], q = c && (rigPed(c.i) || null);
         if (q) { const T = CBZ.removal && CBZ.removal.state && CBZ.removal.state(), W = !H.known ? ITSHIM : T && (T.dead | 0) + (T.cops | 0) > 0 ? BLOOD : m.yell || YELL; H.known = true; say(q, shout(H, W, h01(c.i, stepN, 133)), "#ffd6c8", 1.9); H.sayT = m.t + 2 + h01(stepN, 2, 134) * 3.5 * (1 - 0.5 * m.anger); }
@@ -3541,6 +3556,7 @@
         H.thrT = m.t + 1.5 + 3 * (1 - m.anger);
       }
     }
+    trim(hands, nh);
     // HIS OWN PEOPLE
     for (let mi = 0; mi < MOBS.length; mi++) {
       const m = MOBS[mi]; if (!m || m.far || !m.support || roadHot(m)) continue;
@@ -3553,13 +3569,13 @@
         q._forHim = false; q.rage = null; if (q.state === "fight" || q.state === "confront") q.state = "walk";
       }
       if (!near) { m.him = null; continue; }
-      const H = m.him || (m.him = { t: m.t, heat: 0, sayT: m.t + 0.8, n: 0 }), L = [];
+      const H = m.him || (m.him = { t: m.t, heat: 0, sayT: m.t + 0.8, n: 0 }), L = _L; let nl = 0;
       for (let k = 0; k < m.agents.length; k++) {
         const i = m.agents[k]; if (amob[i] !== m.slot || aside[i] !== 0 || S.life[i] !== ST.ALIVE || aact[i] === ACT.inside || aact[i] === ACT.flee) continue;
         const d = Math.hypot(ax[i] - P.x, az[i] - P.z), q = rigPed(i); if (d > knot(m) + reach || (q && (lying(q) || q.restraint || q.rage))) continue;
-        L.push({ i: i, d: d });
+        L[nl++] = nearOne(i, d);
       }
-      L.sort(function (a, b) { return a.d - b.d; });
+      trim(L, nl).sort(byD);
       H.guard = guard > 0; m.fight = m.fight || { x: P.x, z: P.z }; m.fight.x = P.x; m.fight.z = P.z; m.fightT = m.t; m.fightAg = PA;
       if (guard) { let fx = 0, fz = 0, n = 0; for (let k = 0; k < MOBS.length; k++) { const o = MOBS[k]; if (o && !o.support && o.him) { fx += o.centroid.x - P.x; fz += o.centroid.z - P.z; n++; } } if (n) H.dir = Math.atan2(fx, fz); }
       const N = Math.min(L.length, guard ? HIM_MEN * 2 + 4 : 14);
