@@ -2471,7 +2471,7 @@
   function progLobby(r, h, opts) {
     const floorK = floorIndexOf(r, h);
     if (h.floorK == null) h.floorK = floorK;
-    shell(h, r);
+    shell(h, r, false, 0);
     const anchors = [];
     const din = (opts && opts.door && opts.door.nx != null) ? opts.door : (h.b && h.b.localDoor) || null;
     if (opts && opts.flavor === "residential") {

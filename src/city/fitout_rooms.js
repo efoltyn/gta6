@@ -1330,6 +1330,18 @@
     for (const r of B.runs.slice()) if (r.t > 0.09 && r.top > B.ceil - 0.4) for (const s of [1, -1]) B.lining.run(r, s, r.lo, r.hi, L.wall);
   }
 
+  /* THE HALL OF A PUBLIC BUILDING UNDER ANOTHER PLAN. Somebody holds the building and stands a lobby in it (city/occupy.js: City Hall, in a
+     world with bodies to spare for it): the hall's walls stay the building's own. This is the kind it was declared as first, or null. */
+  function hallOf(B) { for (const q of B.floor.extra || []) if (q.info && CIVIC[q.info.kind] && (q.prog === "shop" || q.prog === "civicroom")) return q.info.kind; return null; }
+  // a finish in the hexes this plan's colours are given in (fitout.js TRUE_COLOUR: a plan not named there gives light, not paint)
+  function hexesOf(B, W) {
+    if (!W || (CBZ.fitoutTrueColour || {})[B.floor.prog]) return W;
+    const c = function (h) { let n = 0; for (const s of [16, 8, 0]) { const v = ((h >> s) & 255) / 255; n |= Math.round(255 * (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4))) << s; } return n; }, o = Object.assign({}, W);
+    for (const k of ["tint", "skirt", "casing", "crown"]) if (o[k] != null) o[k] = c(o[k]);
+    if (o.dado) { o.dado = Object.assign({}, o.dado); for (const k of ["tint", "cap"]) if (o.dado[k] != null) o.dado[k] = c(o.dado[k]); }
+    return o;
+  }
+
   /* THE WALLS OF A FLOOR OF ROOMS: the shell's from inside, and both faces of every partition, each in the finish of the room it
      faces, W wherever it faces none of them. S the shell's inner faces; a room { x0, x1, z0, z1, wall: its finish (null: whoever stood
      the room has done its walls), part: the finish of its partitions where that is another, near: how far past its edge it still is }.
@@ -1528,5 +1540,5 @@
   const RETAIL = { lumber: 1, corner: 1, grocer: 1, liquor: 1, news: 1, dutyfree: 1, produce: 1, butcher: 1, fishmonger: 1, bakery: 1, deli: 1, books: 1, outfitter: 1, blasting: 1 };       // no kitchen pass, a stockroom beside the counter
 
   CBZ.fitoutRooms = { formOf: formOf, look: look, ceiling: ceiling, counter: counter, LOOKS: LOOKS, room: function (f) { return ROOMS[f] || null; }, nameOf: nameOf,
-    goodsProfile: function (lot, kind) { let T = null; try { T = lot && CBZ.shopTrade && CBZ.shopTrade(lot, kind); } catch (e) { /* a lot with no sign */ } return (T && T.id === "outdoors" && GOODS.outdoors) || GOODS[formOf(lot, kind)] || null; }, retail: function (f) { return !!RETAIL[f]; }, civic: function (k) { return CIVIC[k] || null; }, civicCeiling: civicCeiling, civicWalls: civicWalls, roomWalls: roomWalls, storey: storey, notices: notices, parts: function (f) { return PARTS[f] || null; }, chairOf: function (f) { return CHAIR[f] || null; }, walls: walls, arts: arts, ART: ART, page: page, UVR: UVR, hallPage: hallPage, signUV: signUV, HUV: HUV, books: books, printedBooks: printedBooks };
+    goodsProfile: function (lot, kind) { let T = null; try { T = lot && CBZ.shopTrade && CBZ.shopTrade(lot, kind); } catch (e) { /* a lot with no sign */ } return (T && T.id === "outdoors" && GOODS.outdoors) || GOODS[formOf(lot, kind)] || null; }, retail: function (f) { return !!RETAIL[f]; }, civic: function (k) { return CIVIC[k] || null; }, civicCeiling: civicCeiling, civicWalls: civicWalls, hallOf: hallOf, hexesOf: hexesOf, roomWalls: roomWalls, storey: storey, notices: notices, parts: function (f) { return PARTS[f] || null; }, chairOf: function (f) { return CHAIR[f] || null; }, walls: walls, arts: arts, ART: ART, page: page, UVR: UVR, hallPage: hallPage, signUV: signUV, HUV: HUV, books: books, printedBooks: printedBooks };
 })();

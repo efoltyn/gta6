@@ -745,6 +745,8 @@
     L.box(0, W / 2, 0.002, min(D - 1.6, 4.2), 0.012, min(W - 2.4, 5.0), 0x5a2a2e);
   };
 
+  function controlRoom(R) { floorIn(R, "carpet", 0x7f8a98, { mod: 3.6, i: 0.5 }); }
+
   /* A ROOM'S CONTEXT, for a furnisher above. q: { ac (its centre on a), vWall
      (the wall its door is in), dir (+1: the room runs deeper from that wall,
      -1: toward the street), W, D, doorA, xl, xr, lk, o, kind, seed }. */
@@ -797,11 +799,11 @@
       // the plate beside the door, on the corridor's face
       plate(P.at(R.doorA - (R.doorW / 2 + 0.3), vWall - dir * (T / 2), 0, -dir), R.kind === "security" ? 0x6b1f24 : 0x2a2f37, R.kind);
       if (R.doorW > 1.5 && !(R.kind === "agency" || R.o.open)) K.doubleDoors(P, R.doorA, vWall, R.doorW, dir, lk.leaf);
-      if (R.kind === "security") continue;                         // interior_programs.js's own room, stood at world build
       const ctx = roomCtx(P, F, B, { ac: R.ac, vWall: vWall, dir: dir, W: W, D: D, doorA: R.doorA, lk: lk, o: R.o, kind: R.kind,
         seed: (salt * 17 + i * 5 + k * 3) | 0,
         xl: dir > 0 ? R.a0 <= -Ti + 0.3 : R.a1 >= Ti - 0.3, xr: dir > 0 ? R.a1 >= Ti - 0.3 : R.a0 <= -Ti + 0.3 });
-      const fn = ROOMS[R.kind] || ROOMS.office;
+      // (the control room's furniture is interior_programs.js's own, stood at world build: here its floor, its ceiling and its lamps)
+      const fn = R.kind === "security" ? controlRoom : ROOMS[R.kind] || ROOMS.office;
       try { fn(ctx); } catch (e) { if (window.console) console.warn("[civic upper] room " + R.kind, e); }
     }
     return list;

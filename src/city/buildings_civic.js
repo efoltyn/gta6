@@ -1281,6 +1281,8 @@
       back: function (hex, g) { return put(hex, g, "back"); },
       backGlow: function (hex, g, ei) { return put(hex, g, "backglow:" + (ei == null ? 0.7 : ei)); },
       box: function (hex, w, h, d, x, y, z, ry, rz, rx) { return put(hex, bx(w, h, d, x, y, z, ry, rz, rx), ""); },
+      // cut stone (core/wallskin.js): "pier", laid in drums; "band", butted end to end
+      cut: function (hex, g, kind) { return put(hex, g, CBZ.wallSkin ? "cut:" + kind : ""); },
       flush: function (name) { return toEnd(this.flushSteps(name)); },
       flushSteps: function* (name) {
         const out = [];
@@ -1290,12 +1292,13 @@
           let mat;
           if (L.kind === "back") mat = backMat(L.hex);
           else if (L.kind.indexOf("backglow:") === 0) mat = backMat(L.hex, L.hex, +L.kind.slice(9));
+          else if (L.kind.indexOf("cut:") === 0) mat = CBZ.wallSkin.mat(L.hex, CBZ.wallSkin.KIND[L.kind.slice(4)]);
           else if (L.kind.indexOf("glow:") === 0) mat = cm(L.hex, { emissive: L.hex, ei: +L.kind.slice(5) });
           else mat = cm(L.hex);
           const m = new THREE.Mesh(geo, mat);
           m.name = name || "civic-monument";
           m._cbzExterior = true;
-          m.castShadow = L.kind === "" && geo.boundingSphere && geo.boundingSphere.radius > 1.5;
+          m.castShadow = (L.kind === "" || L.kind.indexOf("cut:") === 0) && geo.boundingSphere && geo.boundingSphere.radius > 1.5;
           m.receiveShadow = L.kind.indexOf("glow") < 0;
           m.matrixAutoUpdate = false; m.updateMatrix();
           b.group.add(m);
@@ -1843,18 +1846,19 @@
       const t = -L / 2 + 0.8 + i * (L - 1.6) / (n - 1), u = s * (D / 2 - 0.6);
       pts.push({ x: cx + (alongX ? t : u), y: g0, z: cz + (alongX ? u : t) });
     }
-    instances(host, columnGeo(R, H), STONE, pts, "civic-colonnade-columns");
+    const column = columnGeo(R, H), part = function (hex, w, h, d, x, y, z) { pen.cut(hex, bx(w, h, d, x, y, z), "band"); };
+    for (const p of pts) pen.cut(STONE, column.clone().translate(p.x, p.y, p.z), "pier");
     for (const p of pts) phys.solid(p.x - 1.36 * R, p.x + 1.36 * R, p.z - 1.36 * R, p.z + 1.36 * R, 0, g0 + 3);
     const E = g0 + H;
     const ww = alongX ? L : D, dd = alongX ? D : L;
-    pen.box(STONE, ww, 0.7, dd, cx, E + 0.35, cz);
+    part(STONE, ww, 0.7, dd, cx, E + 0.35, cz);
     // Keep the cornice and parapet flush along the abutting long axis (x0..x1
     // or z0..z1) so they never stab into adjacent Capitol wings' 2nd-floor windows;
     // overhang +0.5 m ONLY on the open transverse facades.
-    pen.box(CAP, alongX ? ww : ww + 0.5, 0.3, alongX ? dd + 0.5 : dd, cx, E + 0.85, cz);
-    pen.box(STONED, ww - 0.3, 0.05, dd - 0.3, cx, E - 0.02, cz);          // the soffit's shadow line
+    part(CAP, alongX ? ww : ww + 0.5, 0.3, alongX ? dd + 0.5 : dd, cx, E + 0.85, cz);
+    part(STONED, ww - 0.3, 0.05, dd - 0.3, cx, E - 0.02, cz);          // the soffit's shadow line
     for (const s of [-1, 1]) {
-      pen.box(CAP, alongX ? L : 0.3, 0.7, alongX ? 0.3 : L, cx + (alongX ? 0 : s * (dd / 2 + 0.1)), E + 1.35, cz + (alongX ? s * (dd / 2 + 0.1) : 0));
+      part(CAP, alongX ? L : 0.3, 0.7, alongX ? 0.3 : L, cx + (alongX ? 0 : s * (dd / 2 + 0.1)), E + 1.35, cz + (alongX ? s * (dd / 2 + 0.1) : 0));
     }
     pen.box(0xa9a397, ww, g0, dd, cx, g0 / 2, cz);
     pen.flush("civic-colonnade");

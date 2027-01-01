@@ -336,7 +336,7 @@
   // free to merge it into the city-wide static bucket.
   function box(root, x, y, z, w, h, d, hex, opts) {
     opts = opts || {};
-    const m = new THREE.Mesh(bg(w, h, d), cm(hex, opts.matOpts));
+    const m = new THREE.Mesh(bg(w, h, d), opts.skin && CBZ.wallSkin ? CBZ.wallSkin.mat(hex, CBZ.wallSkin.KIND[opts.skin]) : cm(hex, opts.matOpts));      // (skin: cut stone, core/wallskin.js)
     m.position.set(x, y, z);
     if (opts.rotY) m.rotation.y = opts.rotY;
     m.castShadow = opts.cast !== false;
@@ -2843,11 +2843,12 @@
         pts.push(q);
       }
     }
-    repeat(F.root, _colG, M.marble, pts, function () { return 0; });
-    for (const q of pts) col(q.x, q.z, 0.6, 0.6, 0, 3.2);
+    // (carved stone, a column in drums, a beam in butted lengths, as the house's own walls are: they go in with those, no draw of their own)
+    const WS = CBZ.wallSkin, cut = WS ? WS.mat(M.marble, WS.KIND.pier) : cm(M.marble);
+    for (const q of pts) { const m = new THREE.Mesh(_colG, cut); m.position.set(q.x, 0, q.z); m.castShadow = m.receiveShadow = true; F.root.add(m); col(q.x, q.z, 0.6, 0.6, 0, 3.2); }
     const um = (a[0] + b[0]) / 2, vm = (a[1] + b[1]) / 2;
-    F.box(um, 3.36, vm, alongU ? len + 0.8 : w + 0.2, 0.32, alongU ? w + 0.2 : len + 0.8, M.stone);          // architrave + roof
-    F.box(um, 3.6, vm, alongU ? len + 1.1 : w + 0.5, 0.16, alongU ? w + 0.5 : len + 1.1, M.stoneD, { cast: false }); // cornice
+    F.box(um, 3.36, vm, alongU ? len + 0.8 : w + 0.2, 0.32, alongU ? w + 0.2 : len + 0.8, M.stone, { skin: "band" });          // architrave + roof
+    F.box(um, 3.6, vm, alongU ? len + 1.1 : w + 0.5, 0.16, alongU ? w + 0.5 : len + 1.1, M.stoneD, { cast: false, skin: "band" }); // cornice
     // a lantern on a short rod under the roof every other bay, the first by the door
     if (!_hangG) _hangG = mergeGeos([new THREE.BoxGeometry(0.04, 0.2, 0.04).translate(0, 3.1, 0), new THREE.CylinderGeometry(0.02, 0.23, 0.16, 6).translate(0, 2.96, 0), new THREE.CylinderGeometry(0.17, 0.15, 0.04, 6).translate(0, 2.36, 0)]);
     const L = [], m = Math.max(1, Math.floor((len - 2) / 6.2) + 1);

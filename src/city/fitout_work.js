@@ -969,6 +969,9 @@
       skip: function (x, z) { for (let i = 0; i < pend.length; i++) if (Math.abs(x - pend[i].x) < 1.6 && Math.abs(z - pend[i].z) < 1.6) return true; return false; },
     });
     officeExtras(B, S, occ, { copier: false, cooler: false, plants: true, maxPlants: isRes ? 1 : 2 });
+    // (City Hall with the government in it is City Hall still: its stone and its plaster, the washrooms' own inside them)
+    const FR = CBZ.fitoutRooms, hall = !isRes && FR && FR.hallOf ? FR.hallOf(B) : null;
+    if (hall) FR.roomWalls(B, S, FR.hexesOf(B, FR.civic(hall).wall), rooms.map(function (q) { return { x0: q.x0, x1: q.x1, z0: q.z0, z1: q.z1, wall: null }; }));
   }
 
   function planBreakroom(B) {
