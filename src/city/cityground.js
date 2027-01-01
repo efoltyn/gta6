@@ -811,14 +811,15 @@
     "  float wetK = uGrWet;",
     "  grRg = mix( bw.x * 1.0 + bw.y * 0.96 + bw.z * 0.84 + bw.w * 0.76 + bc * 0.88, 0.94, weed ) + gr * 0.05;",
     "  grRg = mix( grRg, 0.46, 0.6 * wetK * paved );",
-    "  col *= grRain( cgL, grNear, -0.03 - 0.10 * bw.x, 0.15 );",
+    "  col *= grRain( cgL, grNear, -0.02 - 0.10 * bw.x + 0.06 * bw.z, 0.15, 0.20 * bw.x + 0.42 * bw.y + 0.58 * bw.z + 0.44 * ( bw.w + bc ) );",
     "  grPud = max( grPud, 0.0 ) * ( 1.0 - 0.85 * bw.x );",
     "  float pud = grPud * wetK * ( paved + 0.7 * bw.y );",
+    "  grPud = pud / max( wetK, 0.01 );",
     "#else",
     "  float wetK = uCgWet;",
     "  float pud = uCgWet * paved * smoothstep( 0.6, 0.8, cgNoise( xz / 2.7 + 7.0 ) * 0.7 + ( 1.0 - h01 ) * 0.3 );",
-    "#endif",
     "  col *= 1.0 - wetK * ( 0.3 * paved + 0.2 * ( 1.0 - paved ) ) - 0.22 * pud;",
+    "#endif",
     "  diffuseColor.rgb *= col;",
     "#ifdef CBZ_GR",
     "  cgRough = clamp( grRg, 0.05, 1.0 );",
@@ -1010,7 +1011,7 @@
     diffuseColor.rgb *= ( 1.0 - 0.50 * dk * cgNear ) * grCast( 1.0 - dk );
     cgLow = clamp( 0.5 + 1.1 * ( w2.x - 0.5 ) + 0.5 * ( w8.x - 0.5 ) + dk, 0.0, 1.0 );
   }
-  diffuseColor.rgb *= grRain( cgLow, cgNear, -0.03, 0.22 );
+  diffuseColor.rgb *= grRain( cgLow, cgNear, -0.03, 0.22, 0.44 );
 #endif
 `;
   function dressPaving(mat, kerb) {
@@ -1042,7 +1043,7 @@
           "  vec2 gf = fract( xz / 0.22 ) - 0.5 + ( vec2( cgHash( gc + 7.0 ), cgHash( gc + 13.0 ) ) - 0.5 ) * 0.5;\n" +
           "  float gum = step( 0.93, cgHash( gc + 41.0 ) ) * ( 1.0 - smoothstep( 0.07, 0.17, length( gf ) ) );\n" +
           "  k *= 1.0 - 0.16 * blot - 0.3 * gum;\n" +
-          "  k *= 1.0 - uCgWet * 0.3;\n" +
+          (GR ? "" : "  k *= 1.0 - uCgWet * 0.3;\n") +
           "  diffuseColor.rgb *= mix( k, 1.0, uCgKerb );\n" +
           "}");
       if (GR) GR.dress(sh, ["cast"]);

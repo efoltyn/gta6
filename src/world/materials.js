@@ -1446,7 +1446,9 @@
       // instead of overwriting .color outright, so callers that pass a
       // custom `opts.color` (a different asphalt shade) still darken
       // proportionally rather than all converging on one grey.
-      m.color.copy(m._roadBase).multiplyScalar(k);
+      // (asphalt with a relief darkens in its own shader, by the number the rest of the street is wet by: world/ground_relief.js)
+      const own = !!(CBZ.groundRelief && m._asphalt);
+      m.color.copy(m._roadBase).multiplyScalar(own ? 1 : k);
       m.roughness = rough;
       m.metalness = m._aggregateMap ? 0 : metal; // a film of water is dielectric
       // Standing water FILLS the aggregate. A wet road is physically smoother
@@ -1458,8 +1460,9 @@
         const ns = m._roadNormalScale * (DRY_RELIEF + (0.05 - DRY_RELIEF) * wetK);
         m.normalScale.set(ns, ns);
       }
-      // A wet surface reflects the sky far harder than a dry one.
-      if ("envMapIntensity" in m) m.envMapIntensity = DRY_ENV + wetK * (WET_ENV - DRY_ENV);
+      // A wet surface reflects the sky far harder than a dry one. (With a relief it is the water standing on it that does, and it
+      // mirrors the sky there is: systems/weather.js cbzWater. This picture is of a clear day.)
+      if ("envMapIntensity" in m) m.envMapIntensity = own ? DRY_ENV : DRY_ENV + wetK * (WET_ENV - DRY_ENV);
       if (!m.envMap && CBZ.ENV) { m.envMap = CBZ.ENV; m.needsUpdate = true; } // backfill if carfx's env built later
     }
     roadMats.length = w;
@@ -1615,6 +1618,9 @@
     "  t *= mix(1.0, mix(0.70, 0.84, pa.z), pa.x);",
     "  tint = mix(tint, vec3(0.96, 0.98, 1.04), pa.x);",
     "  rough *= 1.0 - 0.10 * pa.x;",
+    "#ifdef CBZ_GR",
+    "  gDip = 0.03 * pa.x;",
+    "#endif",
     "  float seam = max(pa.y, pb.y * 0.7) * mid;",
     "  t *= 1.0 - 0.40 * seam; rough *= 1.0 - 0.35 * seam;",
     "#ifdef CBZ_GR",
@@ -1626,7 +1632,6 @@
     "    float side = pit.y * grNear;",
     "    t *= 1.0 - 0.25 * side; grLean = mix(grLean, pit.zw * 1.3, side); gTar = max(gTar * (1.0 - side), side * 0.9);",
     "    grAO *= 1.0 - 0.45 * grNear * exp(-min(rim.x, rim.y) / 0.012);",
-    "    gDip = 0.05;",
     "  }",
     "#endif",
     // ---- cracks. OWNER (2026-09-30): "roads have fake curved lines going
@@ -1650,12 +1655,14 @@
     "      blk = bmask * (1.0 - smoothstep(bw, bw * 1.8, bd)) * (0.004 / bw) * blkFade;",
     "    }",
     "  }",
+    "#ifndef CBZ_GR",
     "  if (uAsphWet > 0.05 && mid > 0.001) {",
     "    float pudN = asNoise(p / 9.5 + 4.2) * 0.65 + asNoise(p / 3.1 + 11.7) * 0.35;",
     "    float pud = smoothstep(0.68 - 0.16 * uAsphWet, 0.78 - 0.14 * uAsphWet, pudN) * mid;",
     "    rough = mix(rough, 0.08, pud * uAsphWet * 0.85);",
     "    t *= 1.0 - 0.18 * pud * uAsphWet;",
     "  }",
+    "#endif",
     "#else",
     "  float blk = 0.0;",
     "#endif",
@@ -1698,7 +1705,7 @@
     "  float tar = seal * (1.0 - smoothstep(0.035, 0.07, jd)) * mid;",
     "  t *= 1.0 - 0.5 * jc * (1.0 - seal) - 0.3 * tar; rough *= 1.0 - 0.4 * tar;",
     "#ifdef CBZ_GR",
-    "  gTar = max(gTar, tar); gDip = max(gDip, 0.045 * pol);",
+    "  gTar = max(gTar, tar); gDip = max(gDip, 0.055 * pol);",
     "#endif",
     "  float ke = vAsLane.y;",
     "#if ASPH_GUTTER > 0",
@@ -1751,7 +1758,7 @@
     "#ifdef ASPH_LANES",
     "  float gPol = min(pol, 1.0);",
     "#else",
-    "  float gPol = 0.35;",
+    "  float gPol = 0.35; gDip += 0.02;",
     "#endif",
     "  float gLow, gWho; gK *= 1.0 - gBare;",
     "  t *= grBed(0.0208333, 0.0050 * (1.0 - 0.45 * gPol), gK, 0.92, 0.90, gLow, gWho);",
@@ -1760,7 +1767,11 @@
     "  float gR = ASPH_BASER * max(rough, 1.0 - 0.22);",
     "  grRg = mix(gR, gR * mix(0.84 + 0.24 * gWho - 0.10 * gPol, 0.98, smoothstep(0.35, 0.75, gLow)), gS);",
     "  grRg = mix(grRg, 0.74, 0.8 * gTar * grNear);",
-    "  t *= grRain(mix(0.5, gLow, gS), gS, gDip, 0.30);",
+    // (the water runs to the kerb and stands there, longest and deepest)
+    "#if defined(ASPH_LANES) && ASPH_GUTTER > 0",
+    "  gDip += 0.17 * lw * (1.0 - smoothstep(0.35 * gw, gw + 0.20, ke));",
+    "#endif",
+    "  float gWet = grRain(mix(0.5, gLow, gS), gS, gDip, 0.30, 0.66); t *= gWet;",
     "#endif",
     "  vec3 col = vec3(0.068, 0.067, 0.066) * ASPH_TONE * t * tint;",
     "#if defined(ASPH_LANES) && ASPH_GUTTER > 0",
@@ -1782,6 +1793,9 @@
     "  }",
     "#endif",
     "  panCol *= 1.0 - 0.35 * (1.0 - smoothstep(0.008, 0.022, pjd)) * mid;",
+    "#ifdef CBZ_GR",
+    "  panCol *= 1.0 - 0.45 * uGrWet;",
+    "#endif",
     "  col = mix(col, panCol, pan);",
     "  col *= 1.0 - 0.45 * lip * mid;",
     "  rough = mix(rough, 1.0, pan);",

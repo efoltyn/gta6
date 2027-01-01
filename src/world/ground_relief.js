@@ -9,7 +9,7 @@
      GR.dress(sh, ["stones", ...])             in an onBeforeCompile: uniforms, declarations, light. Then in <color_fragment>:
        GR_BEGIN                                once, before anything below (a second time costs nothing)
        grBed / grSoil / grCut / grPit / ...    each returns a tone of mean 1 and adds to grLean, grAO, grRg
-       grRain(...)                             last: wet, puddles
+       grRain(...)                             last, at every distance: wet, puddles (the coat leaves its own out where this was called)
      GR.key                                    goes into the program's cache key
 
    DOWN FROM THE SURFACE, NEVER UP. The drawn surface is the one feet, tyres, paint and blood lie on: a stone's top is that
@@ -40,6 +40,9 @@
   const NEAR = [8.5, 15];                                   // metres: whole relief, no relief
   const WET = { value: 0 };                                 // systems/weather.js writes it: the coat and the grounds are wet by one number
   const ZERO = { value: new THREE.Vector3() };
+  /* where water stands: how high the field of broad dips must go for it in full rain (half of all ground lies over 0.50, a fifth over
+     0.62, a twelfth over 0.70), how much higher while it is only damp, and over what span a hollow fills. The coat reads the same. */
+  const WATER = { level: 0.67, dry: 0.14, band: 0.08 };
 
   const CORE = `
 #define CBZ_GR 1
@@ -48,9 +51,14 @@ uniform vec3 uGrShift;
 vec3 grR = vec3(0.0), grV = vec3(0.0, 1.0, 0.0);
 vec2 grP = vec2(0.0), grAx = vec2(0.0), grAy = vec2(0.0), grRay = vec2(0.0), grLean = vec2(0.0);
 float grDist = 0.0, grPl = 1.0, grNear = 0.0;
-float grAO = 1.0, grRg = 0.9, grF = 0.04, grVr = 0.0, grVs = 0.0, grPud = -1.0, grShine = 0.0, grE = 0.0, grLow = 0.5;
+float grAO = 1.0, grRg = 0.9, grF = 0.04, grVr = 0.0, grVs = 0.0, grPud = -1.0, grShine = 0.0, grE = 0.0, grLow = 0.5, grFlat = 1.0;
 vec3 grTop = vec3(0.0, 1.0, 0.0);
+// (three declares no vNormal under FLAT_SHADED, which it also sets by itself for a shape without normals: there it is the face's own)
+#ifdef FLAT_SHADED
+#define GR_BEGIN if (grDist <= 0.0) grBegin(vViewPosition, cross(dFdx(vViewPosition), dFdy(vViewPosition)) * mat3(viewMatrix));
+#else
 #define GR_BEGIN if (grDist <= 0.0) grBegin(vViewPosition, vNormal * mat3(viewMatrix));
+#endif
 void grBegin(vec3 vp, vec3 n) {
   mat3 toWorld = mat3(viewMatrix);
   grR = -vp * toWorld;
@@ -61,10 +69,11 @@ void grBegin(vec3 vp, vec3 n) {
   float la = length(ax), lb = length(ay), lo = max(min(la, lb), 1e-5);
   grPl = max(max(la, lb), 1e-5); grPl *= pow(lo / grPl, 0.3);
   grP = mod(cameraPosition.xz - uGrShift.xz, 64.0) + grR.xz;
-  n = normalize(n);
+  n /= max(length(n), 1e-20);
   // how far the sight runs on over the ground for each metre it goes down into it
   grRay = -grV.xz / max(dot(n, grV) / max(n.y, 0.35), 0.10);
   grNear = (1.0 - smoothstep(${NEAR[0].toFixed(1)}, ${NEAR[1].toFixed(1)}, grDist)) * smoothstep(0.35, 0.65, n.y);
+  grFlat = smoothstep(0.930, 0.985, n.y);                                    // (water runs off a slope)
 }
 float grSee(float size) { return 1.0 - smoothstep(0.30, 1.40, grPl / size); }
 // how a value that varies over the ground runs (per metre), from its two screen derivatives
@@ -105,24 +114,35 @@ vec4 grPit(vec2 p, vec2 h, float d) {
   float z = min(t.x, t.y);
   return z < d ? vec4(max(z, 0.0), 1.0, t.x < t.y ? vec2(sg.x, 0.0) : vec2(0.0, sg.y)) : vec4(d, 0.0, 0.0, 0.0);
 }
-/* WHAT THE RAIN DOES. The field of broad dips is the coat's own (systems/weather.js), so both put the water in the same
-   places; within it the water stands up to a level, and the relief says what is above it: first the pits are full, then the
-   stones are islands, then it is a sheet. It dries the same way back. low: 0 the surface .. 1 the bottom; see: how far that can
-   be seen; dip: this place lies lower than the rest (a wheel path, a gutter); soak: how much it drinks. Returns a tone. */
+/* WHAT THE RAIN DOES, and it is two things. WET ground is DARK: the light is caught in the film and goes round in the pores, and what
+   comes back is near black on a road. It does not give back the sky, or a street in the rain is a sheet of ice. STANDING water does,
+   and there is little of it: a hollow here and there, the wheel paths, the gutter. Within a hollow the relief says what is still above
+   the level: first the pits are full, then the stones are islands, then it is a sheet; and it dries the same way back. What it
+   mirrors is the coat's work (systems/weather.js cbzMirror), which finds here (grPud) where it stands.
+   low: 0 the surface .. 1 the bottom; see: how far that can be seen; dip: how much lower than the rest this place lies (a wheel path
+   .05, a gutter .17); soak: how much more the deep parts drink; dark: what share of its colour the ground loses (grSoak knows one by
+   the colour). Returns the tone. A second layer that asks too moves the water and does not darken twice. */
 float grCn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(grH1(i), grH1(i + vec2(1.0, 0.0)), f.x), mix(grH1(i + vec2(0.0, 1.0)), grH1(i + vec2(1.0, 1.0)), f.x), f.y); }
-float grRain(float low, float see, float dip, float soak) {
+float grSoak(vec3 c) { return mix(0.14, 0.45, smoothstep(0.02, 0.14, dot(c, vec3(0.3333)))); }
+// how much of it is a sward, by its colour: that drinks the rain and lets it through, and no water stands on it (a dip of -.14)
+float grSward(vec3 c) { return smoothstep(0.90, 1.20, c.g / max(c.r, 1e-3)) * smoothstep(1.05, 1.50, c.g / max(c.b, 1e-3)); }
+float grRain(float low, float see, float dip, float soak, float dark) {
   float w = uGrWet;
   if (w < 0.002) return 1.0;
-  vec2 q = cameraPosition.xz + grR.xz;
-  float lie = grCn(q * 0.21) * 0.55 + grCn(q * 0.63 + 7.0) * 0.30 + grCn(q * 2.1 + 3.0) * 0.15 + dip * grNear;
-  float lv = clamp((lie - 0.62 + 0.22 * w - 0.5 * (1.0 - smoothstep(0.0, 0.2, w))) / (0.12 + 0.04 * w), 0.0, 1.0);
-  grPud = mix(lv * lv * (3.0 - 2.0 * lv), smoothstep(-0.12, 0.12, lv * 1.24 - 1.12 + low), see);
+  if (grPud >= 0.0) dark = 0.0;
+  // (the field and its level are the coat's own, WATER_AT there; a hollow too small for the pixel is its share of water)
+  float level = ${WATER.level} + ${WATER.dry} * (1.0 - w) + 0.5 * (1.0 - smoothstep(0.0, 0.2, w)) - dip, far = grSee(1.6), lv = 0.0;
+  if (far > 0.0) {
+    vec2 q = cameraPosition.xz + grR.xz;
+    lv = clamp((grCn(q * 0.21) * 0.55 + grCn(q * 0.63 + 7.0) * 0.30 + grCn(q * 2.1 + 3.0) * 0.15 - level) / ${WATER.band}, 0.0, 1.0);
+  }
+  grPud = mix(1.0 / (1.0 + exp((level + ${(WATER.band / 2).toFixed(3)} - 0.5) / 0.085)), mix(lv * lv * (3.0 - 2.0 * lv), smoothstep(-0.12, 0.12, lv * 1.24 - 1.12 + low), see), far) * grFlat;
   grRg = mix(mix(grRg, min(grRg, 0.40), w * mix(0.55, 0.25 + 0.6 * low, see)), 0.07, grPud * w);
   grF = mix(grF, 0.02, grPud * w);
   grLean *= 1.0 - 0.97 * grPud * w;
   grAO = mix(grAO, 1.0, 0.8 * grPud * w);
   grVr *= 1.0 - grPud * w;
-  return 1.0 - soak * w * (low - 0.5) * see * (1.0 - grPud);
+  return (1.0 - dark * w) * (1.0 - soak * w * (low - 0.5) * see * (1.0 - grPud));
 }
 /* What of a light gets to the spot. A pit's shade holds back a low sun more than a high one (its occlusion stands for its horizon);
    and rough ground throws shadows on itself as a low sun lengthens them (Smith's term for the slopes that are seen), which is
@@ -303,9 +323,12 @@ void grLit(const in IncidentLight directLight, const in vec3 geometryPosition, c
 #undef RE_Direct
 #define RE_Direct grLit
 `;
-  // (the sky a wet street gives back is drawn by the weather's coat: here it is the dry sheen)
+  // (the sky a wet street gives back is drawn by the weather's coat: here it is the dry sheen, and a dry day's picture of the sky goes as it gets wet)
   const SKY = `
 reflectedLight.indirectDiffuse *= grAO;
+#ifdef STANDARD
+reflectedLight.indirectSpecular *= 1.0 - 0.94 * uGrWet;
+#endif
 #if defined( LAMBERT ) && NUM_HEMI_LIGHTS > 0
 if (grShine > 0.0) {
   float grUp = smoothstep(-0.15, 0.55, dot(reflect(-geometryViewDir, geometryNormal), hemisphereLights[0].direction));
@@ -340,5 +363,5 @@ if (grShine > 0.0) {
     return sh;
   }
 
-  CBZ.groundRelief = { key: "gr1", wet: WET, dress: dress, core: CORE, parts: PARTS, march: march, near: NEAR, bed: BED };
+  CBZ.groundRelief = { key: "gr2", wet: WET, water: WATER, dress: dress, core: CORE, parts: PARTS, march: march, near: NEAR, bed: BED };
 })();

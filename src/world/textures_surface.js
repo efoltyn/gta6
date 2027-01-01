@@ -1240,7 +1240,6 @@
           "    if ( some > 0.004 ) { float st = grPebbles( 0.0625, 0.026, some, who ); gOut = mix( gOut, mix( gOut, vec3( dot( gOut, vec3( 0.34 ) ) ), 0.45 ) * mix( 1.02, 1.78, who ), st ); grLow *= 1.0 - st; }\n" +
           "    if ( gndGrav > 0.004 ) { float bed = grBed( 0.03125, 0.016, gndGrav, 0.70, 0.55, low, who ); gOut *= bed * mix( vec3( 1.0 ), mix( vec3( 0.92, 0.97, 1.05 ), vec3( 1.10, 1.0, 0.86 ), who ), gndGrav * grNear * grSee( 0.03125 ) ); grLow = mix( grLow, low, gndGrav ); }\n" +
           "    grRg = mix( 0.95, 0.86, max( gndGrav, gndSand ) ); grShine = max( grShine, grNear * open_ * mix( 0.20, 0.14, sward ) );\n" +
-          "    if ( uGrWet > 0.002 ) gOut *= grRain( grLow, grSee( 0.06 ) * grNear, 0.0, 0.30 );\n" +
           "  }\n" +
           "#endif\n" +
           // THE FAR CITY: where a metro stands, its own ground (streets,
@@ -1257,6 +1256,7 @@
           "    gOut = mix( gOut, cc, cw );\n" +
           "    gndLamp = vec3( 1.0, 0.62, 0.26 ) * smoothstep( 0.55, 1.0, cm.a ) * uGndNight * 0.55;\n" +
           "  }\n" +
+          "#ifdef CBZ_GR\n  if ( uGrWet > 0.002 ) gOut *= grRain( grLow, grSee( 0.06 ) * grNear, -0.14 * grSward( gOut ), 0.30, grSoak( gOut ) );\n#endif\n" +
           "  diffuseColor.rgb = gOut;\n" +
           "}")
         .replace("#include <normal_fragment_maps>", DRY ? "#include <normal_fragment_maps>\nnormal = normalize( normal + mat3( viewMatrix ) * cbzDN );" : "#include <normal_fragment_maps>")

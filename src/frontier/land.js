@@ -452,12 +452,15 @@ GR_BEGIN
   float k=uStA.w+0.5; vec2 q=vMapUv*uStA.xy-vec2(uStA.z,0.0), dx=dFdx(q), dy=dFdy(q);
   float e=abs(q.x)-uStH, low=0.5, who=0.5, t=1.0; bool flag=k>10.0&&k<12.0;
   grShine=(k<5.0||flag||k>13.0)?1.0-smoothstep(25.0,60.0,grDist):0.25*grNear; grRg=k>4.0&&k<5.0?0.66:k<4.0||k>13.0?0.80:flag?(k<11.0?0.62:0.82):0.94;
+  // the wheel ruts of a track; how dark the rain makes it, and where it stands: along the kerb, in the ruts
+  float c=uStH>4.0?uStH*0.5:0.0, d=abs(abs(abs(q.x)-c)-0.78), u=k>5.0&&k<7.0?clamp((0.55-d)/0.45,0.0,1.0):0.0, rut=u*u*(3.0-2.0*u), walk=k<2.0?smoothstep(-0.012,0.012,e):0.0;
+  float dark=mix(k<4.0?0.62:k<5.0||k>13.0?0.50:grSoak(diffuseColor.rgb),0.44,walk), dip=k<2.0?mix(0.03+0.17*(1.0-smoothstep(0.15,0.75,-e)),-0.03,walk):k<4.0?0.03:0.10*rut-0.14*grSward(diffuseColor.rgb);
   if(grNear>0.003){
     vec2 ga=grRun(dx.x,dy.x), gb=grRun(dx.y,dy.y), la=vec2(max(length(ga),0.05),max(length(gb),0.05)); ga/=la.x; gb/=la.y;
-    float st=0.0, soil=0.0, bed=0.0, conc=0.0, some=0.0, rut=0.0, lum=dot(diffuseColor.rgb,vec3(0.34));
+    float st=0.0, soil=0.0, bed=0.0, conc=0.0, some=0.0, lum=dot(diffuseColor.rgb,vec3(0.34));
     vec2 s=vec2(9.0); float w=0.006, deep=0.015, worn=0.010, steep=0.8;
     if(k<2.0){                                    // a city street: asphalt, a kerb of granite a hand wide, slabs behind it
-      float walk=smoothstep(-0.012,0.012,e); st=1.0-walk; conc=walk; grRg=mix(grRg,0.84,walk*grNear);
+      st=1.0-walk; conc=walk; grRg=mix(grRg,0.84,walk*grNear);
       if(e>-0.05){
         float sg=sign(q.x), f=e-1.35*floor(e/1.35+0.5), far=e-0.24; s.x=e<0.12?e:(far<0.5?far:f); s.x*=sg;
         s.y=e<0.24?(fract(q.y/1.2+0.5)-0.5)*1.2:(fract(q.y/1.5+0.5)-0.5)*1.5; if(e<0.0)s.y=9.0;
@@ -467,7 +470,7 @@ GR_BEGIN
       vec2 n=vec2(grN3(grP*10.0+1.0,640.0).x,grN3(grP*10.0+31.0,640.0).x)-0.5, u=q+n*0.022; float row=floor(u.y/0.1875), c=u.x/0.29+0.5*mod(row,2.0); vec3 h=grH3(vec2(floor(c),row)+40.0);
       s=vec2((fract(c+0.5)-0.5)*0.29,(fract(u.y/0.1875+0.5)-0.5)*0.1875); w=0.005+0.005*h.z; deep=0.018; worn=0.050; steep=0.22; conc=1.0;
       grLean+=((h.x-0.5)*ga+(h.y-0.5)*gb)*(0.10*grNear); t*=1.0+((h.z-0.5)*0.22+0.12)*grNear; }
-    else if(k<8.0){ soil=k<6.0?0.6:1.0; some=k<6.0?0.0:k<7.0?0.32:0.10; if(k<7.0){ float c=uStH>4.0?uStH*0.5:0.0, d=abs(abs(abs(q.x)-c)-0.78), u=clamp((0.55-d)/0.45,0.0,1.0); rut=u*u*(3.0-2.0*u);
+    else if(k<8.0){ soil=k<6.0?0.6:1.0; some=k<6.0?0.0:k<7.0?0.32:0.10; if(k<7.0){
         grLean+=ga*(sign(q.x)*sign(abs(q.x)-c)*sign(abs(abs(q.x)-c)-0.78)*0.035*6.0*u*(1.0-u)/0.45*grNear); } }
     else if(k<10.0){ bed=1.0; }
     else if(k<11.0){ float row=floor(q.y/0.75); s=vec2((fract(q.x/1.5+0.5*mod(row,2.0)+0.5)-0.5)*1.5,(fract(q.y/0.75+0.5)-0.5)*0.75); w=0.003; deep=0.008; worn=0.005; conc=0.5; }
@@ -484,29 +487,25 @@ GR_BEGIN
     grLow=mix(grLow,1.0,0.3*rut);
     diffuseColor.rgb*=t;
   }
-  diffuseColor.rgb*=grRain(grLow,grSee(k<5.0?0.03:0.06)*grNear,0.0,0.28);
+  diffuseColor.rgb*=grRain(grLow,grSee(k<5.0?0.03:0.06)*grNear,dip,0.28,dark);
 }
 #endif
 `;
-  // (the same sum as the coat's, systems/weather.js COAT_FS: what soaks darkens, what stands gives back the sky)
+  // (the coat's own water, systems/weather.js cbzWater: what soaks has darkened above, what stands gives back what lies over it)
   const STREET_WET=`
 #ifdef CBZ_GR
-if(uGrWet>0.001){
-  float pu=max(grPud,0.0), up=pow(1.0-clamp(grV.y,0.0,1.0),4.0); gl_FragColor.rgb*=1.0-0.46*uGrWet*smoothstep(0.0,0.16,dot(gl_FragColor.rgb,vec3(0.333)));
-  vec2 rq=(cameraPosition.xz+grR.xz)*2.6, rc=floor(rq), rf=fract(rq)-0.5; float rh=grH1(rc), rt=fract(uCbzSky.w*1.35+rh), ring=smoothstep(0.055,0.0,abs(length(rf+(rh-0.5)*0.5)-rt*0.42))*(1.0-rt)*(1.0-smoothstep(9.0,22.0,grDist));
-  gl_FragColor.rgb=mix(gl_FragColor.rgb*(1.0-0.22*pu*uGrWet),uCbzSky.rgb,clamp((0.10+0.90*pu)*uGrWet*(0.03+0.72*up)+ring*pu*0.22*uGrWet,0.0,0.8));
-}
+if(uGrWet>0.001)gl_FragColor.rgb=cbzWater(gl_FragColor.rgb,grV,grDist,cameraPosition.xz+grR.xz,max(grPud,0.0),uGrWet);
 #endif
 `;
   function dressStreet(m,kind,half,TW,L,flat){
     const GR=C.groundRelief;if(!GR||MADE[kind]==null)return m;
-    const A={value:new THREE.Vector4(TW,L,flat?0:TW/2,MADE[kind])},H={value:half==null?1e3:half},sky=C.weatherCoatU?C.weatherCoatU.sky:{value:new THREE.Vector4(.55,.63,.72,0)};
+    const A={value:new THREE.Vector4(TW,L,flat?0:TW/2,MADE[kind])},H={value:half==null?1e3:half},W=C.weatherCoatU;
     m.onBeforeCompile=sh=>{
-      Object.assign(sh.uniforms,{uStA:A,uStH:H,uCbzSky:sky});
-      sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\nuniform vec4 uStA;\nuniform float uStH;\nuniform vec4 uCbzSky;").replace("#include <color_fragment>",()=>"#include <color_fragment>"+STREET_NEAR).replace("#include <opaque_fragment>",()=>"#include <opaque_fragment>"+STREET_WET);
+      Object.assign(sh.uniforms,{uStA:A,uStH:H},W&&{uCbzSky:W.sky},W&&W.water);
+      sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\nuniform vec4 uStA;\nuniform float uStH;\n"+(W?"uniform vec4 uCbzSky;\n"+W.waterGLSL("grH1"):"")).replace("#include <color_fragment>",()=>"#include <color_fragment>"+STREET_NEAR).replace("#include <opaque_fragment>",()=>"#include <opaque_fragment>"+(W?STREET_WET:""));
       GR.dress(sh,["stones","pebbles","soil","cast","joints"]);
     };
-    m.customProgramCacheKey=()=>"frontier-street-1"+GR.key;return m;
+    m.customProgramCacheKey=()=>"frontier-street-2"+GR.key;return m;
   }
   F.streetSkinSteps=(kind,half)=>skinSteps(kind,half);
   F.streetSkin=(kind,half)=>SKINS[kind+"|"+(half||0)]||all(skinSteps(kind,half));

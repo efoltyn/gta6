@@ -3132,7 +3132,7 @@
     "#endif",
     "  }",
     "#ifdef CBZ_GR",
-    "  if (flat_ && uGrWet > 0.002) t *= grRain(grLow, grSee(0.06) * gr, 0.0, 0.30);",
+    "  if (flat_ && uGrWet > 0.002) t *= grRain(grLow, grSee(0.06) * gr, k > 0.5 && k < 1.5 ? -0.03 : -0.14 * grSward(col), 0.30, grSoak(col * t));",
     "#endif",
     "  return col * t; }",
   ].join("\n");

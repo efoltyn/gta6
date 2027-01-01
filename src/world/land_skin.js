@@ -143,7 +143,7 @@
   // (the rain stands between the clods, the stones, the ripples: world/ground_relief.js grRain)
   const WET=`
 #ifdef CBZ_GR
-  if(grNear>0.003&&uGrWet>0.002)diffuseColor.rgb*=mix(1.0,grRain(grLow,grSee(0.0625)*grNear,0.0,0.30),1.0-cbzSnowA);
+  if(uGrWet>0.002){ diffuseColor.rgb*=mix(1.0,grRain(grLow,grSee(0.0625)*grNear,-0.14*grSward(diffuseColor.rgb),0.30,grSoak(diffuseColor.rgb)),1.0-cbzSnowA); grPud*=1.0-cbzSnowA; }
 #endif
 `;
   // (cbzForm: what is left of a mountain's sides from afar, its caller's)

@@ -836,6 +836,39 @@
   const uSnow = { value: 0 }, uWet = CBZ.groundRelief ? CBZ.groundRelief.wet : { value: 0 };
   const uPool = { value: new THREE.Vector4(0, 0, 0, 0) };   // y, camX, camZ, radius
   const uSky = { value: new THREE.Vector4(0.55, 0.63, 0.72, 0) };  // sky rgb + clock
+  /* ---- WHAT STANDING WATER MIRRORS ---------------------------------------
+     The sky of this very picture: its light low down and overhead, as core/
+     sky.js paints them (CBZ.skyMirror), so a puddle is never lighter than what
+     it gives back, and under a storm it is slate. In a street the sight that
+     leaves a puddle low does not get to the sky, it ends on a wall: how high
+     what stands round the eye goes up, in eight directions, is felt out by one
+     ray a frame (skylineTick), and under that line the water shows a third of
+     the light. And the rain falling into it: small rings, each where a drop
+     fell and never there again, for the few metres in which one sees any.
+       uCbzDomL  rgb the sky at the horizon, w how hard it rains
+       uCbzDomT  rgb the sky overhead
+       uCbzHorA/B  the sine of how high it goes up, from +x round by +z */
+  const SKYM = CBZ.skyMirror || (CBZ.skyMirror = { low: new THREE.Vector4(0.3, 0.34, 0.38, 0), top: new THREE.Vector4(0.12, 0.14, 0.17, 0), live: false });
+  const uDom = { uCbzDomL: { value: SKYM.low }, uCbzDomT: { value: SKYM.top }, uCbzHorA: { value: new THREE.Vector4() }, uCbzHorB: { value: new THREE.Vector4() } };
+  const WATER = CBZ.groundRelief ? CBZ.groundRelief.water : { level: 0.67, dry: 0.14, band: 0.08 };
+  // c the lit ground, v the way to the eye, d how far that is, p where it lies, pud how much of it is water. hash: the shader's own vec2 -> 0..1
+  const WATER_GLSL = function (hash) { return "uniform vec4 uCbzDomL;\nuniform vec4 uCbzDomT;\nuniform vec4 uCbzHorA;\nuniform vec4 uCbzHorB;\n" +
+    "float cbzHor(int i) { i = i & 7; return i < 4 ? uCbzHorA[i] : uCbzHorB[i - 4]; }\n" +
+    "vec3 cbzWater(vec3 c, vec3 v, float d, vec2 p, float pud, float w) {\n" +
+    // (rain keeps it moving: at a flat angle one sees the little slopes that lean towards one, and they mirror less, and from higher up)
+    "  float y = clamp(v.y, 0.0, 1.0), f = min(0.02 + 0.98 * pow(1.0 - y, 5.0), 0.66);\n" +
+    "  float a = (abs(v.x) + abs(v.z) < 1e-4 ? 0.0 : atan(-v.z, -v.x)) * 1.2732395 + 8.0; int i = int(a);\n" +
+    // (and no two houses are of a height)
+    "  vec2 e = vec2(floor(a * 5.0), 17.0);\n" +
+    "  float h = mix(cbzHor(i), cbzHor(i + 1), a - float(i)) * mix(0.70 + 0.5 * " + hash + "(e), 0.70 + 0.5 * " + hash + "(e + vec2(1.0, 0.0)), smoothstep(0.3, 0.7, a * 5.0 - e.x));\n" +
+    "  vec3 s = mix(uCbzDomL.rgb, uCbzDomT.rgb, smoothstep(0.0, 0.50, y + 0.10)) * (1.0 - 0.65 * smoothstep(0.0, 0.12, h) * (1.0 - smoothstep(h - 0.10, h + 0.10, y)));\n" +
+    "  float k = f * mix(0.06, 1.0, pud) * w, s0 = 0.0, r = pud * w * uCbzDomL.w * (1.0 - smoothstep(3.5, 8.0, d));\n" +
+    "  if (r > 0.01) {\n" +
+    "    vec2 q = p * 2.6, g = floor(q); float t = uCbzSky.w * 1.25 + " + hash + "(g), n = floor(t); t -= n; n = mod(n, 61.0);\n" +
+    "    vec2 o = vec2(" + hash + "(g + n * vec2(7.0, 3.0)), " + hash + "(g + n * vec2(2.0, 11.0) + 31.0));\n" +
+    "    s0 = 0.035 * r * step(fract(o.x * 7.0 + o.y * 3.0), 0.45) * smoothstep(0.05, 0.0, abs(length(q - g - 0.5 - (o - 0.5) * 0.4) - t * 0.28)) * (1.0 - t);\n" +
+    "  }\n" +
+    "  return mix(c, s, k) + uCbzDomL.rgb * s0;\n}\n"; };
   /* ---- ASHFALL ON THE GROUND (2026-09-01) --------------------------------
      OWNER'S COMPLAINT, photographed: the volcano's deposit was a LEOPARD
      PRINT — hundreds of near-identical grey amoebas at partial coverage
@@ -891,27 +924,29 @@
      old front-plane crest/foam/mud terms that lived here are gone. */
   const COAT_FS =
     "float cbzUp = vCbzUp * vCbzUp;\n" +
-    /* A WET STREET IS A DARK MIRROR WITH HOLES IN IT. Rain darkens everything
-       it soaks; where the ground dips it stands in films and puddles, and
-       those give back the sky at a glancing angle and nothing straight down.
-       Rings from the drops run across them. */
+    /* A WET STREET IS DARK, AND THERE ARE HOLES IN IT. Rain darkens everything
+       it soaks and mirrors nothing there; where the ground dips water stands,
+       and that gives back what lies over it at a glancing angle (cbzWater).
+       A ground with a relief has darkened itself before its light fell on it,
+       so its highlights stayed bright, and knows where the water stands between
+       its stones (world/ground_relief.js grRain): the same field, the same level. */
     "if (uCbzWetK > 0.001) {\n" +
+    "  float cbzPud = -1.0;\n#ifdef CBZ_GR\n  cbzPud = grPud;\n#endif\n" +
+    "  bool cbzOwn = cbzPud >= 0.0;\n" +
     // (what is dark already, wet turf, wet tar, cannot soak much darker)
-    "  gl_FragColor.rgb *= 1.0 - 0.46 * uCbzWetK * cbzUp * smoothstep(0.0, 0.16, dot(gl_FragColor.rgb, vec3(0.333)));\n" +
+    "  if (!cbzOwn) gl_FragColor.rgb *= 1.0 - 0.46 * uCbzWetK * cbzUp * smoothstep(0.0, 0.16, dot(gl_FragColor.rgb, vec3(0.333)));\n" +
     "  if (vCbzUp > 0.86) {\n" +
     "    vec2 cbzPq = vCbzWP.xz;\n" +
-    "    float cbzPn = cbzCn(cbzPq * 0.21) * 0.55 + cbzCn(cbzPq * 0.63 + 7.0) * 0.30 + cbzCn(cbzPq * 2.1 + 3.0) * 0.15;\n" +
-    "    float cbzPud = smoothstep(0.62 - 0.22 * uCbzWetK, 0.74 - 0.18 * uCbzWetK, cbzPn);\n" +
-    // (a ground with relief has worked out where it stands between its stones)
-    "\n#ifdef CBZ_GR\n    if (grPud >= 0.0) cbzPud = grPud;\n#endif\n" +
     "    vec3 cbzWv = cameraPosition - vCbzWP; float cbzWd = length(cbzWv); cbzWv /= max(cbzWd, 1e-3);\n" +
     "    float cbzWf = pow(1.0 - clamp(cbzWv.y, 0.0, 1.0), 4.0);\n" +
-    "    vec2 cbzRc = floor(cbzPq * 2.6), cbzRf = fract(cbzPq * 2.6) - 0.5;\n" +
-    "    float cbzRh = fract(sin(dot(cbzRc, vec2(127.1, 311.7))) * 43758.5453);\n" +
-    "    float cbzRt = fract(uCbzSky.w * 1.35 + cbzRh);\n" +
-    "    float cbzRing = smoothstep(0.055, 0.0, abs(length(cbzRf + (cbzRh - 0.5) * 0.5) - cbzRt * 0.42)) * (1.0 - cbzRt) * (1.0 - smoothstep(9.0, 22.0, cbzWd));\n" +
-    "    float cbzWm = (0.10 + 0.90 * cbzPud) * uCbzWetK;\n" +
-    "    gl_FragColor.rgb = mix(gl_FragColor.rgb * (1.0 - 0.22 * cbzPud * uCbzWetK), uCbzSky.rgb, clamp(cbzWm * (0.03 + 0.72 * cbzWf) + cbzRing * cbzPud * 0.22 * uCbzWetK, 0.0, 0.8));\n" +
+    "    if (!cbzOwn) {\n" +
+    "      float cbzLv = " + WATER.level.toFixed(3) + " + " + WATER.dry.toFixed(3) + " * (1.0 - uCbzWetK) + 0.5 * (1.0 - smoothstep(0.0, 0.2, uCbzWetK)), cbzPf = smoothstep(40.0, 110.0, cbzWd);\n" +
+    "      if (cbzPf < 1.0) cbzPud = smoothstep(cbzLv, cbzLv + " + WATER.band.toFixed(3) + ", cbzCn(cbzPq * 0.21) * 0.55 + cbzCn(cbzPq * 0.63 + 7.0) * 0.30 + cbzCn(cbzPq * 2.1 + 3.0) * 0.15);\n" +
+    // (too far to tell one hollow from the next: their share of the ground)
+    "      cbzPud = mix(max(cbzPud, 0.0), 1.0 / (1.0 + exp((cbzLv + " + (WATER.band / 2).toFixed(3) + " - 0.5) / 0.085)), cbzPf) * smoothstep(0.930, 0.985, vCbzUp);\n" +
+    "      gl_FragColor.rgb *= 1.0 - 0.3 * cbzPud * uCbzWetK;\n" +
+    "    }\n" +
+    "    gl_FragColor.rgb = cbzWater(gl_FragColor.rgb, cbzWv, cbzWd, cbzPq, cbzPud, uCbzWetK);\n" +
     "    if (uCbzMirN > 0.5 && cbzWd < 90.0) {\n" +
     "      float cbzMl = max(length(cbzWv.xz), 0.02);\n" +
     "      vec2 cbzMf = -cbzWv.xz / cbzMl; float cbzMt = cbzWv.y / cbzMl;\n" +      // on past this spot, and how fast the mirrored sight line climbs
@@ -1098,7 +1133,7 @@
       sh.uniforms.uCbzSnowK = uSnow;
       sh.uniforms.uCbzWetK = uWet;
       sh.uniforms.uCbzPool = uPool;
-      sh.uniforms.uCbzSky = uSky;
+      sh.uniforms.uCbzSky = uSky; Object.assign(sh.uniforms, uDom);
       sh.uniforms.uCbzAshP = uAshP;
       sh.uniforms.uCbzAshK = uAshK;
       sh.uniforms.uCbzPlas = uPlas;
@@ -1123,9 +1158,10 @@
         "varying vec3 vCbzWP;\nvarying float vCbzUp;\n" +
         "float cbzCh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\n" +
         "float cbzCn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(cbzCh(i), cbzCh(i + vec2(1.0, 0.0)), f.x), mix(cbzCh(i + vec2(0.0, 1.0)), cbzCh(i + vec2(1.0, 1.0)), f.x), f.y); }\n" +
+        WATER_GLSL("cbzCh") +
         fs.replace(anchor, COAT_FS + anchor);
     };
-    mat.customProgramCacheKey = function () { return "cbzCoat|" + (had ? had.call(mat) + "|" : "") + prevSrc; };
+    mat.customProgramCacheKey = function () { return "cbzCoat2|" + (had ? had.call(mat) + "|" : "") + prevSrc; };
     mat.needsUpdate = true;
     mat.userData = mat.userData || {};
     mat.userData._cbzCoat = 1;
@@ -1139,7 +1175,7 @@
   CBZ.weatherCoat = function (mat) { return CFG.WEATHER_SURFACE_COAT === false ? false : coatMat(mat, true); };
   // the sky the coat is lit by and the snow lying (systems/snowpack.js draws the
   // same snow with a depth), and the walls the wind plasters
-  CBZ.weatherCoatU = { sky: uSky, snow: uSnow };
+  CBZ.weatherCoatU = { sky: uSky, snow: uSnow, water: uDom, waterGLSL: WATER_GLSL };      // (water: for what the coat does not reach, frontier/land.js its streets)
   CBZ.weatherPlaster = function (wx, wz, k) { uPlas.value.set(wx, wz, clamp01(k)); };
 
   /* A TREE IN THE WEATHER. The trees draw as instances, which the coat above
@@ -1273,6 +1309,24 @@
     if (CBZ.worldLook > 0 && CBZ.islandFog) fc = CBZ.islandFog;
     uSky.value.set(fc ? fc.r * 1.05 : 0.55, fc ? fc.g * 1.05 : 0.63, fc ? fc.b * 1.08 : 0.72,
       (CBZ.now || 0) * 0.001);
+    SKYM.low.w = clamp01(intensity * (1 - snowMix));
+    if (!SKYM.live && fc) { SKYM.low.set(fc.r * 0.85, fc.g * 0.85, fc.b * 0.85, SKYM.low.w); SKYM.top.set(fc.r * 0.4, fc.g * 0.4, fc.b * 0.42, 0); }      // (a page without core/sky.js)
+    if (wetLook > 0.05) skylineTick(dt);
+  }
+  /* HOW HIGH WHAT STANDS ROUND THE EYE GOES UP: one short ray a frame, at four, twelve, twenty-seven and forty-five degrees in each
+     of eight directions, by the camera's own measure (systems/camera.js clearDist). All of them round once a second; what they find
+     comes in slowly, so walking past a gap between two houses opens it in the water as it opens in the street. */
+  const LINE_UP = [0.07, 0.21, 0.45, 0.71], LINE_IS = [0, 0.13, 0.33, 0.58, 0.85], lineAt = new Float32Array(8), lineWas = new Float32Array(8);
+  let lineI = 0, lineN = 0;
+  function skylineTick(dt) {
+    const c = cam && cam.position; if (!c || !CBZ.camClearDist) return;
+    const s = LINE_UP[lineN], a = lineI * Math.PI / 4, h = Math.sqrt(1 - s * s), far = Math.min(90, 34 / s), x = Math.cos(a) * h, z = Math.sin(a) * h;
+    const hit = CBZ.camClearDist(c.x, c.y, c.z, c.x + x * far, c.y + s * far, c.z + z * far, 0.02) < far - 0.1;
+    if (hit && lineN < 3) lineN++; else { lineWas[lineI] = LINE_IS[hit ? 4 : lineN]; lineI = (lineI + 1) & 7; lineN = 0; }
+    const k = Math.min(1, dt * 2.5), A = uDom.uCbzHorA.value, B = uDom.uCbzHorB.value;
+    // (straight down a street the ray finds nothing, and yet there is only a slit of sky there: an open way is half as high as what stands beside it)
+    for (let i = 0; i < 8; i++) lineAt[i] += (Math.max(lineWas[i], 0.5 * Math.max(lineWas[(i + 1) & 7], lineWas[(i + 7) & 7])) - lineAt[i]) * k;
+    A.set(lineAt[0], lineAt[1], lineAt[2], lineAt[3]); B.set(lineAt[4], lineAt[5], lineAt[6], lineAt[7]);
   }
 
   /* ---- WHAT THE WATER DOES TO YOU ----------------------------------------

@@ -926,7 +926,7 @@
           "#ifdef CBZ_GR",
           "  cbzShoreLay(shK, 1.0 - max(soak, under));",
           // (rain stands in the pits, where the sea is not)
-          "  if (grNear > 0.003 && uGrWet > 0.002) { float rn = shK * (1.0 - shWet); mul *= mix(1.0, grRain(grLow, grNear, -0.06, 0.25), rn); grPud = max(grPud, 0.0) * rn; }",
+          "  if (uGrWet > 0.002) { diffuseColor.rgb *= grRain(grLow, grNear * shK * (1.0 - shWet), -0.04, 0.25, grSoak(diffuseColor.rgb) * (1.0 - max(soak, under))); grPud *= 1.0 - max(shWet, under); }",
           "#endif",
           "  mul = mix(mul, vec3(1.0) + (mul - 1.0) * 0.45, soak);",
           "  shSl *= mix(1.0, 0.16, shWet * (1.0 - under)) * shK;",
