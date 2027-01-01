@@ -304,9 +304,17 @@
   }
   /* What it killed is written down at once (e); who that was, how many and their names is read off the homes, and a
      homes' list of nine thousand is read over some frames (jobs, below). So only what came BEFORE it is asked. */
+  /* (every one of the living is asked of every line of it: two hundred lines. The oldest went when one more came, and a
+     bomb on a town brings a line for every house that falls after it: the bomb's own line went, and the town it had
+     killed was alive again. The oldest house leaves the list now, and its dead are in the graves, each by himself) */
+  function thin(W) {
+    if (W.fallen.length <= 200) return;
+    const k = W.fallen.findIndex(function (o) { return o.k === "b"; }), o = W.fallen.splice(Math.max(0, k), 1)[0];
+    if (o.k === "b") for (const h of AT.get(cell(o.x, o.z)) || []) if (h.kind !== "room") for (let i = 0; i < h.n; i++) if (hit(o, h, i)) bury(h, i);      // (an inn has other guests by then)
+  }
   function reap(e, L) { const it = reapSteps(e, L); let q = it.next(); while (!q.done) q = it.next(); return q.value; }
   function* reapSteps(e, L) {
-    const now = book(), W = { graves: now.graves, fallen: now.fallen.slice() }; let seen = 0; now.fallen.push(e); if (now.fallen.length > 200) now.fallen.shift();
+    const now = book(), W = { graves: now.graves, fallen: now.fallen.slice() }; let seen = 0; now.fallen.push(e); thin(now);
     const B = bodies(), met = CBZ.game.cityNeighbours || {}, top = [], hr = e.h, day = e.d; let dead = 0, hurt = 0, out = 0, population = 0, town = null, td = 1e18; const by = {};
     const downs = W.fallen.filter(function (o) { return o.k === "b"; }); let away = null;      // (of twenty-four people, how many are out at this hour)
     const note = function (h, i, d) {

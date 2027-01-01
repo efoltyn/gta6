@@ -1921,14 +1921,15 @@
     const pend = burstQ.length - burstQi;
     if (pend > burstWork.maxPending) burstWork.maxPending = pend;
   }
-  const _waveHits = [];
-  function byCamD(a, b) { return a.cd - b.cd; }
+  /* (the so many nearest, kept in order as the list is read. Every pane inside the circle was a record of its own, sorted:
+     a blast over a town has all its windows in it, for the sixty that break, and a nuclear one asks ring by ring) */
+  const NEAREST = 140, _nearPane = new Array(NEAREST).fill(null), _nearD = new Float64Array(NEAREST);
   CBZ.cityShatter = function (x, z, r, opts) {
     opts = opts || {};
     const r2 = r * r; let n = 0, near = null;
     // an explosion's panes all wait for the next frames (see the note above)
     const paced = !!opts.blast && CBZ.CONFIG.BLAST_GLASS_PACE !== false && !!CBZ.game && CBZ.game.mode === "city" && CBZ.game.state === "playing";
-    const cam = CBZ.camera ? CBZ.camera.position : null, wave = !!opts.blast;
+    const cam = CBZ.camera ? CBZ.camera.position : null, wave = !!opts.blast, most = wave ? (CBZ.deviceClass === "phone" ? 60 : NEAREST) : 51;
     /* THE NEAREST ONES, WHICHEVER FLOOR. It took the first fifty of the city's list inside the circle: at a tower those were
        forty floors of one corner, and the windows beside the hole stood there whole. (opts.y: how high it went off. Toward the
        rim of its reach a pane holds here and there.) */
@@ -1939,20 +1940,21 @@
       if (wave && gp.hw > 0.9) { const d0 = Math.sqrt(dd), near = Math.max(0, d0 - gp.hw * 0.85); dd = near * near; }
       if (opts.y != null) { const dy = Math.max(0, Math.abs(gp.y - opts.y) - (wave ? gp.hh || 0 : 0)); dd += dy * dy; if (dd > r2) continue; }
       if (wave && dd > r2 * 0.45 && Math.random() < (Math.sqrt(dd / r2) - 0.67) * 2.2) continue;
-      _waveHits.push({ gp: gp, hit: null, cd: dd });
+      if (n === most && dd >= _nearD[n - 1]) continue;
+      let k = n < most ? n++ : n - 1;
+      for (; k > 0 && _nearD[k - 1] > dd; k--) { _nearD[k] = _nearD[k - 1]; _nearPane[k] = _nearPane[k - 1]; }
+      _nearD[k] = dd; _nearPane[k] = gp;
     }
-    if (_waveHits.length > 1) _waveHits.sort(byCamD);
-    n = Math.min(_waveHits.length, wave ? (CBZ.deviceClass === "phone" ? 60 : 140) : 51);
-    if (n) near = _waveHits[0].gp;
+    if (n) near = _nearPane[0];
     // (its shards are made of those he sees best; the others go as splinters, and their teeth stay)
     let whole = CBZ.deviceClass === "phone" ? 7 : 18;
     for (let i = 0; i < n; i++) {
-      const gp = _waveHits[i].gp, d = Math.sqrt(_waveHits[i].cd) || 1, fall = Math.max(0.35, 1.6 - d / Math.max(1, r)), ph = Math.hypot(gp.x - x, gp.z - z) || 1;
+      const gp = _nearPane[i], d = Math.sqrt(_nearD[i]) || 1, fall = Math.max(0.35, 1.6 - d / Math.max(1, r)), ph = Math.hypot(gp.x - x, gp.z - z) || 1;
       const seen = cam ? (gp.x - cam.x) * (gp.x - cam.x) + (gp.z - cam.z) * (gp.z - cam.z) < 3600 : true;
       const hit = { x: gp.x, y: gp.y, z: gp.z, dx: (gp.x - x) / ph, dz: (gp.z - z) / ph, power: Math.min(2.2, fall * (opts.power || 1.2)), mass: i >= 4, wave: wave, bits: wave && !(seen && whole-- > 0) };
       if (!paced && i < BURST_NOW) burstPane(gp, hit); else queueBurst(gp, hit);
     }
-    _waveHits.length = 0;
+    _nearPane.fill(null);
     if (n > 0 && opts.directPlayer && near) playPlayerGlass(near);
     // a hard impact (big radius shatter = a car ploughing a storefront) also
     // knocks a couple of concrete chunks off and leaves no scorch — just rubble.
@@ -11460,11 +11462,13 @@
     function homeCell(lot, fn) {
       const k = Math.floor(lot.cx / HOME_CELL) + "," + Math.floor(lot.cz / HOME_CELL);
       let c = homeCells.get(k);
-      if (!c) homeCells.set(k, c = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity, fns: [] });
+      if (!c) homeCells.set(k, c = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity, fns: [], lots: [] });
+      c.lots.push(lot);
       c.minX = Math.min(c.minX, lot.cx - lot.w / 2); c.maxX = Math.max(c.maxX, lot.cx + lot.w / 2);
       c.minZ = Math.min(c.minZ, lot.cz - lot.d / 2); c.maxZ = Math.max(c.maxZ, lot.cz + lot.d / 2);
       c.fns.push(function () {
         if (isBuildingDown(lot, lot && lot.building)) return;
+        if (CBZ.structure && CBZ.structure.condemned && CBZ.structure.condemned(lot)) return;
         fn();
       });
     }
@@ -12356,9 +12360,12 @@
     // (core/citystream.js): one block a step, so a 200 ms cell is spread over
     // the frames while it is still past the fog, and joins the scene whole
     homeCells.forEach(function (c, k) {
-      CBZ.sliceAt({ minX: c.minX, maxX: c.maxX, minZ: c.minZ, maxZ: c.maxZ }, c.fns.map(function (fn) {
+      const job = CBZ.sliceAt({ minX: c.minX, maxX: c.maxX, minZ: c.minZ, maxZ: c.maxZ }, c.fns.map(function (fn) {
         return function () { try { fn(); } catch (e) { console.error("[home cell " + k + "]", e); } };
       }), { name: "homes " + k });
+      // (its houses can fall before they are raised: city/structural.js boxOf. Not one that somebody else has built on since)
+      if (job) job.lots = c.lots;
+      if (job) for (const l of c.lots) if (l.kind === "tower") Object.defineProperty(l, "job", { value: job, writable: true, configurable: true });
     });
 
     // OWNERSHIP POST-PASS: give EVERY building an owner (shop→business,

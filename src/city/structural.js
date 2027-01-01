@@ -124,6 +124,48 @@
     return 12 + storeysOf(b) * 7 + planOf(b) / 26;
   }
 
+  /* A HOUSE IS A HOUSE BEFORE ITS SHELL STANDS. In a streamed world most of the
+     ledger's lots are a record only: a name, a door, its storeys, and the parcel
+     job (lot.job, core/citystream.js) that raises the shell when somebody comes
+     near. Such a record has no ox, no oz and no h, and a shop's has no w or d:
+     every distance taken from one was NaN, and NaN passed for "in reach" and for
+     "amount zero" alike. A nuclear weapon dropped from an aeroplane, with nothing
+     built below, therefore hurt no house of the town under it; whoever respawned
+     there had the whole town, rooms and furniture, raised round him, intact. (And
+     a ring wave anywhere put its damage on every unbuilt house in the country.)
+       boxOf     what stands on a lot or will, in the shell's own words: the record
+                 itself once it has had a shell, else the box its parcel will fill.
+                 null: nobody has said what comes there
+       hasShell  its shell is there now: to be cut, hidden, walked round in
+       raising   its parcel is being put up at this moment, a piece a frame: what
+                 is to happen to it waits until it stands
+     What falls without a shell falls as a record: its heap lies there, the parcel
+     leaves the lot out (city/towngen.js buildShell), and no wall, room or cut of
+     it is ever made. */
+  const PLANS = new WeakMap();
+  function boxOf(lot) {
+    const b = lot && lot.building;
+    if (!b) return null;
+    if (Number.isFinite(b.ox) && Number.isFinite(b.oz) && b.w > 0 && b.d > 0) return b;
+    if (!lot.job || hasShell(lot)) return null;
+    let q = PLANS.get(b);
+    if (q) return q;
+    if (!lot.demolished && lot.job.state !== "queued" && lot.job.state !== "building") return null;      // (its parcel stands, and left it empty)
+    const F = b.far || {}, st = storeysOf(b), FH = +b.FH > 0 ? +b.FH : +F.fh > 0 ? +F.fh : 3.2;
+    const num = function (v, e) { return Number.isFinite(v) ? v : e; };
+    q = { plan: true, ox: num(b.x, lot.cx), oz: num(b.z, lot.cz), w: b.w > 0 ? b.w : lot.w, d: b.d > 0 ? b.d : lot.d,
+      h: b.h > 0 ? b.h : st * FH, storeys: st, FH: FH, oy: lot.street && lot.street.yLot || 0,
+      wallColor: F.color != null ? F.color : b.farWall, masonry: F.masonry || null, isHouse: !!(F.isHouse || b.isHouse) };
+    if (!Number.isFinite(q.ox) || !Number.isFinite(q.oz) || !(q.w > 0) || !(q.d > 0)) return null;
+    PLANS.set(b, q);
+    return q;
+  }
+  function hasShell(lot) {
+    const g = lot && lot.building && lot.building.group;
+    return !!g && !(g.userData && g.userData._cbzFreed);
+  }
+  const raising = function (lot) { return !!(lot && lot.job && lot.job.state === "building"); };
+
   const STAGE = { INTACT: 0, SCARRED: 1, WOUNDED: 2, BURNING: 3, CRITICAL: 4, COLLAPSING: 5, RUBBLE: 6 };
   // Stage thresholds as a fraction of capacity. Wide bands on purpose: most
   // hits should visibly move the building without condemning it.
@@ -322,6 +364,7 @@
   let deferredSweepHead = 0, deferredSweepCount = 0;
   const deferredByWave = new Map();       // waveId -> Set<lot>, prevents re-queue while pending
   const S = (CBZ.structure = {});
+  S.boxOf = boxOf; S.hasShell = hasShell; S.raising = raising;
   S.storeysOf = storeysOf;      // probes ask "what does the ledger think this is"
   S.STAGE = STAGE;
   S.onStage = null;                  // fn(rec, stage) — mission/HUD seam
@@ -364,7 +407,8 @@
     // condemned a lot anyway we would batch-hide a building nobody will ever
     // lay rubble for or rebuild — a permanent invisible hole. Mirror the gate.
     if (!CBZ.CONFIG.CITY_DEMOLITION) return false;
-    if (!b || !b.group || !b.colliders || !b.colliders.length) return false;
+    // (its shell, or the parcel that will raise one: see boxOf)
+    if (!b || !(hasShell(lot) ? b.colliders && b.colliders.length : lot.job && boxOf(lot))) return false;
     if (b.storeys > maxCollapseStoreys()) return false;      // landmark tier, per demolition.js's own gate
     // Mirrors demolition.js's DEMO_LANDMARKS gate exactly. Same reason as the
     // storey cap above: this predicate and demolition's `eligible()` MUST agree
@@ -377,6 +421,9 @@
     if (CBZ.cityDemolition && CBZ.cityDemolition.has && CBZ.cityDemolition.has(lot)) return false;
     return true;
   }
+  // ... and there is a shell of it to be cut (a wall opened, a slice taken out, a machine through it)
+  const stands = function (lot) { return hasShell(lot) && !raising(lot); };
+  const cuttable = function (lot) { return collapsible(lot) && stands(lot); };
 
   /* ============================================================
      LOT RESOLUTION — "what did this hit?"
@@ -429,14 +476,8 @@
     margin = margin == null ? 3 : margin;
     let best = null, bd = 1e9;
     for (let i = 0; i < LL.length; i++) {
-      const lot = LL[i], b = lot.building;
-      if (!b || lot.demolished) continue;
-      /* NaN IS NOT A DISTANCE. With an incomplete footprint `d` comes out NaN,
-         and NaN passes BOTH guards below (`NaN > margin` is false, `NaN >= bd`
-         is false), so a stub becomes `best` and poisons `bd` for the rest of
-         the loop. Excluding such lots outright was worse — MEASURED, it made
-         lotAt return null for a tower that has a perfectly good record — so
-         the fix is narrow: a non-finite distance simply does not compete. */
+      const lot = LL[i], b = lot.demolished ? null : boxOf(lot);
+      if (!b) continue;
       const t = turned(b, x - b.ox, z - b.oz), dx = Math.max(0, Math.abs(t.x) - b.w / 2), dz = Math.max(0, Math.abs(t.z) - b.d / 2);
       const d = Math.hypot(dx, dz);
       if (!(d >= 0) || d > margin || d >= bd) continue;
@@ -466,11 +507,11 @@
   S.impactSurface = function (x, y, z, W, opts) {
     if (!inCity() || !CBZ.CONFIG.COLLAPSE_V2 || !CBZ.collapse || !CBZ.blastLaw) return null;
     const lot = opts.lot || lotAt(x, z, 0.85);
-    if (!collapsible(lot)) {
+    if (!cuttable(lot)) {
       // A travelling player can be in a streamed district the host has never
       // visited. Retain the host's own impact parameters only for an absent
       // shell. A local refusal (landmark, demolition, etc.) remains final.
-      if (!lot?.building?.group && !lot?.demolished && !lot?.building?._tornDown)
+      if (!hasShell(lot) && !lot?.demolished && !lot?.building?._tornDown)
         CBZ.net?.missingSurface?.(x, y, z, W, opts);
       return null;
     }
@@ -490,7 +531,7 @@
   S.aimAt = function (x, y, z, dx, dy, dz, reach) {
     if (!inCity() || !CBZ.collapse || !CBZ.collapse.prepare) return null;
     const h = wayTo(x, y, z, dx, dy, dz, reach || 300, 0), best = h && h.lot;
-    if (best && collapsible(best)) CBZ.collapse.prepare(best.building, h.y, 2);
+    if (best && cuttable(best)) CBZ.collapse.prepare(best.building, h.y, 2);
     return best;
   };
 
@@ -500,12 +541,12 @@
   S.airAhead = function (x, y, z, dx, dy, dz, o) {
     if (!inCity() || !CBZ.collapse || !CBZ.collapse.prepare) return null;
     const v = Math.max(20, o && o.v || 80), hit = wayTo(x, y, z, dx, dy, dz, v * 3.5, Math.min(6, (o && o.fus || 3) * 0.6));
-    if (!hit || !collapsible(hit.lot)) return null;
+    if (!hit || !cuttable(hit.lot)) return null;
     CBZ.collapse.prepare(hit.lot.building, hit.y, (o && o.fus || 0) > 2.6 ? 6 : 1.5, 1, true);
     return { lot: hit.lot, t: hit.d / v };
   };
   S.airHit = function (lot, o) {
-    if (!inCity() || !CBZ.collapse || !CBZ.collapse.air || !collapsible(lot)) return null;
+    if (!inCity() || !CBZ.collapse || !CBZ.collapse.air || !cuttable(lot)) return null;
     const b = lot.building, q = Object.assign({}, o), rec = recFor(lot), FH = b.FH || 3.2, fl = Math.max(0, Math.floor((o.y - (b.gy || 0) - 0.2) / FH));
     const r = CBZ.collapse.air(b, q); if (!r) return null;
     const big = o.cls !== "small" && o.cls !== "heli", l = Math.hypot(o.dx, o.dz) || 1;
@@ -531,7 +572,7 @@
   function wayTo(x, y, z, dx, dy, dz, reach, fat) {
     const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l; let best = null, bt = reach; const LL = allLots();
     for (let i = 0; i < LL.length; i++) {
-      const b = LL[i].building; if (!b || !b.group || LL[i].demolished) continue;
+      const b = LL[i].building; if (!b || LL[i].demolished || !hasShell(LL[i])) continue;
       const hw = (b.w || 10) / 2 + fat, hd = (b.d || 10) / 2 + fat; let ox = b.ox - x, oz = b.oz - z, ux = dx, uz = dz;
       if (ox * dx + oz * dz < -hw - hd || Math.abs(ox * dz - oz * dx) > hw + hd) continue;
       if (b.frameYaw) { let t = turned(b, ox, oz); ox = t.x; oz = t.z; t = turned(b, dx, dz); ux = t.x; uz = t.z; }
@@ -547,7 +588,7 @@
   S.ram = function (x, y, z, dx, dz, o) {
     if (!inCity() || !CBZ.collapse || !CBZ.collapse.ram) return 0;
     const lot = lotAt(x + dx * 0.4, z + dz * 0.4, 0.9);
-    if (!lot || !collapsible(lot) || o.only && !o.only._cbzS && lot.building.colliders.indexOf(o.only) < 0) return 0;      // (only: a low thing, if it is a part of that house and not a planter before it)
+    if (!lot || !cuttable(lot) || o.only && !o.only._cbzS && lot.building.colliders.indexOf(o.only) < 0) return 0;      // (only: a low thing, if it is a part of that house and not a planter before it)
     const k = CBZ.collapse.ram(lot.building, { x: x, y: y, z: z }, dx, dz, { w: o.w, h: o.h, mass: o.mass / 1000, v: Math.abs(o.v), push: o.push, F: o.F, E: o.E, out: o.out });
     if (k == null) return -1;
     if (!(k > 0) || k === 1) return k;
@@ -567,10 +608,11 @@
     // immune to every future blast.
     if (rec && rec.stage >= STAGE.RUBBLE && !lot.demolished) { ledger.delete(lot); rec = null; }
     if (rec) return rec;
-    const b = lot.building;
+    const own = lot.building, b = boxOf(lot) || own;
     const n = Math.max(1, storeysOf(b));   // never 1-because-undefined: see capacityOf
     rec = {
-      lot: lot, b: b, key: Math.round(lot.cx) + "," + Math.round(lot.cz),
+      // (b: the box of the plan until the shell stands, the shell's own record from then on)
+      lot: lot, get b() { return own === lot.building && boxOf(lot) || own; }, key: Math.round(lot.cx) + "," + Math.round(lot.cz),
       dmg: 0, cap: capacityOf(b), stage: STAGE.INTACT,
       floors: new Float32Array(n).fill(1),
       fires: [], fireDmg: 0, sever: 0, yield: null,
@@ -811,7 +853,7 @@
     if (gutted && gutted.length) {
       gutted.sort(function (a, c) { return c.frac - a.frac; });
       for (let i = 0; i < gutted.length && i < 3; i++) ignite(rec, gutted[i].f);
-      if (!rec.cutMesh) gutBeat(rec, gutted, x, y, z, opts);
+      if (!rec.cutMesh && hasShell(lot)) gutBeat(rec, gutted, x, y, z, opts);
     }
 
     // ---- PENETRATION EXIT ------------------------------------------------
@@ -853,7 +895,7 @@
     const primary = opts.lot || lotAt(x, z, opts.pen > 0 ? 6 : Math.max(3, Math.min(gR, 8)));
     let out = null;
     if (primary && primary.building) {
-      const b = primary.building;
+      const b = boxOf(primary) || primary.building;
       const d = footDist(b, x, z);
       const fall = d <= 0.5 ? 1 : Math.pow(Math.max(0, 1 - d / Math.max(1, gR)), 2);
       // the width the blast has to cut across: perpendicular to travel when
@@ -875,8 +917,8 @@
     if (guts && A) {
       const LL = allLots();
       for (let i = 0; i < LL.length; i++) {
-        const lot = LL[i], b = lot.building;
-        if (!b || lot === primary || lot.demolished) continue;
+        const lot = LL[i], b = lot === primary || lot.demolished ? null : boxOf(lot);
+        if (!b) continue;
         if (y > (b.h || 12) + 4) continue;
         const d = footDist(b, x, z);
         if (!(d < gR)) continue;
@@ -928,7 +970,7 @@
      queued in shared batches and drained at a fixed per-frame budget.
      ============================================================ */
   function applySweptLot(lot, x, z, amount, opts) {
-    const b = lot && lot.building;
+    const b = boxOf(lot);
     if (!b || lot.demolished) return false;
     if (opts.waveId) {
       const rec0 = ledger.get(lot);
@@ -969,8 +1011,8 @@
     if (!inCity() || !(radius > 0)) return [];
     const out = [], LL = allLots();
     for (let i = 0; i < LL.length; i++) {
-      const lot = LL[i], b = lot && lot.building;
-      if (!b || lot.demolished) continue;
+      const lot = LL[i], b = lot && !lot.demolished ? boxOf(lot) : null;
+      if (!b) continue;
       if (y != null && y > b.h + 4) continue;
       const d = Math.hypot(b.ox - x, b.oz - z);
       const half = Math.max(b.w, b.d) * 0.5;
@@ -996,8 +1038,8 @@
       if (!pending) { pending = new Set(); deferredByWave.set(opts.waveId, pending); }
     }
     for (let i = 0; i < LL.length; i++) {
-      const lot = LL[i], b = lot.building;
-      if (!b || lot.demolished) continue;
+      const lot = LL[i], b = lot.demolished ? null : boxOf(lot);
+      if (!b) continue;
       const d = Math.hypot(b.ox - x, b.oz - z);
       // the footprint straddles the front if the ring passes anywhere through it
       const half = Math.max(b.w, b.d) * 0.5;
@@ -1156,8 +1198,8 @@
     const reach = 3 + H * 0.16, LL = allLots();
     let n = 0;
     for (let i = 0; i < LL.length && n < 6; i++) {
-      const l = LL[i], q = l.building;
-      if (!q || l === rec.lot || l.demolished || Math.abs(q.ox - b.ox) > R + reach + 40 || Math.abs(q.oz - b.oz) > R + reach + 40) continue;
+      const l = LL[i], q = l === rec.lot || l.demolished ? null : boxOf(l);
+      if (!q || Math.abs(q.ox - b.ox) > R + reach + 40 || Math.abs(q.oz - b.oz) > R + reach + 40) continue;
       const d = footDist(b, q.ox, q.oz) - Math.min(q.w || 10, q.d || 10) / 2;
       if (d > reach) continue;
       n++;
@@ -1270,7 +1312,7 @@
 
   function stageBeat(rec, stage) {
     const b = rec.b, w = rec.wound;
-    if (!w || rec.cutMesh) return;
+    if (!w || rec.cutMesh || !hasShell(rec.lot)) return;      // (no wall there to be opened)
     /* ---- THE STANDING BUILDING HAS TO LOOK HIT ---------------------------
        "All stages of destruction." Every stage below COLLAPSING used to be
        pure FX: a puff of debris, a sound, and then the building went back to
@@ -1328,6 +1370,9 @@
      above and below it (fire climbs faster than it falls, which is both true
      and the more dramatic read).
      ============================================================ */
+  // its windows burn where there are windows, and as many storeys at a time as one can look at; the smoke and the harm are the ledger's
+  const ROOMS = CBZ.deviceClass === "phone" ? 24 : 90;
+  function roomOf(rec, floor, seat) { return CBZ.roomFire && hasShell(rec.lot) && !raising(rec.lot) && CBZ.roomFire.floors().length < ROOMS ? CBZ.roomFire.floor(rec.b, floor, seat) : null; }
   // at: { x, z where in the storey, hot: burning fuel, exit }
   function ignite(rec, floor, at) {
     const nF = rec.floors.length;
@@ -1336,7 +1381,7 @@
     if (rec.fires.length >= 8) return;               // bounded: a tower shows at most 8 burning floors
     if (rec.spent && rec.spent[floor]) return;       // (there is nothing left in it to burn)
     const w = rec.wound, seat = at || (w && Math.abs(w.floor - floor) < 3 ? { x: w.x, z: w.z } : {});
-    rec.fires.push({ f: floor, t: 0, spread: 0, at: seat, room: CBZ.roomFire ? CBZ.roomFire.floor(rec.b, floor, seat) : null });
+    rec.fires.push({ f: floor, t: 0, spread: 0, at: seat, room: roomOf(rec, floor, seat) });
     if (!burningRecs.has(rec)) { getOut(rec); if (clock - sirenAt > 25 && CBZ.cityDispatchEmergencyAt) { sirenAt = clock; embers.push({ x: rec.b.ox, y: 0, z: rec.b.oz, t: 0.1, at: 14, call: true }); } }
     burningRecs.add(rec);
     if (rec.stage < STAGE.BURNING) { rec.stage = STAGE.BURNING; rec.t = 0; if (typeof S.onStage === "function") { try { S.onStage(rec, rec.stage); } catch (e) {} } }
@@ -1415,6 +1460,7 @@
       for (let i = rec.fires.length - 1; i >= 0; i--) {
         const f = rec.fires[i];
         f.t += step; f.spread += step;
+        if (!f.room) f.room = roomOf(rec, f.f, f.at);
         if (f.t >= FIRE_LIFE) { rec.fires.splice(i, 1); (rec.spent || (rec.spent = {}))[f.f] = true; if (f.alone && !rec.fires.length && rec.stage === STAGE.BURNING) rec.stage = f.was; continue; }
         // integrity drain on the burning floor — this is the mechanism that
         // eventually trips loadPathFailure() and fells the tower.
@@ -1495,7 +1541,8 @@
     // budget the old hand-rolled nuke used to enforce with its own "2 lots per
     // frame" loop before that loop was (correctly) deleted as duplication.
     // The budget belongs HERE, once, for every condemnation source.
-    if (!CBZ.collapse || !CBZ.CONFIG.COLLAPSE_V2 || collapsing.length >= maxCollapses()) {
+    // (a house that is a record falls as one, and one being put up falls when it stands: both by the queue)
+    if (!CBZ.collapse || !CBZ.CONFIG.COLLAPSE_V2 || collapsing.length >= maxCollapses() || !stands(lot)) {
       if (!condemnedSet.has(rec)) { condemnedSet.add(rec); condemned.push(rec); }
       return;
     }
@@ -1700,7 +1747,7 @@
   function hideReal(rec, isSnap) {
     const b = rec.b;
     const lot = rec.lot || null;
-    try {
+    if (hasShell(lot)) try {
       if (CBZ.batchHideGroup) CBZ.batchHideGroup(b.group);
       if (CBZ.hideBuildingWorldPools) CBZ.hideBuildingWorldPools(b);
       b.group.visible = false;
@@ -1773,7 +1820,7 @@
 
   /* ---- the ground impact + handoff to demolition.js ---------------------- */
   function finishCollapse(rec, snap) {
-    const b = rec.b, lot = rec.lot;
+    const b = rec.b, lot = rec.lot, bare = !hasShell(lot);
     if (snap) hideReal(rec, true);              // the un-animated path still has to clear the block
 
     if (!snap) killInside(rec, false);
@@ -1806,7 +1853,7 @@
     // Post to the city event bus so panic/police/news react to a building
     // coming down the same way they react to any other atrocity.
     try {
-      if (CBZ.cityEvent) CBZ.cityEvent("explosion", { x: b.ox, z: b.oz, panic: 60, damage: 40, collapse: true, storeys: b.storeys | 0 }, { silent: true, noWanted: !rec.byPlayer });
+      if (CBZ.cityEvent) CBZ.cityEvent("explosion", { x: b.ox, z: b.oz, panic: 60, damage: 40, collapse: true, storeys: b.storeys | 0 }, { silent: true, noWanted: !rec.byPlayer, throttle: bare ? 3000 : 0 });      // (a town far off is one piece of news, not three hundred)
     } catch (e) {}
   }
 
@@ -1890,30 +1937,39 @@
     const t0 = mob ? performance.now() : 0;
     let done = 0;
     const cam = CBZ.camera && CBZ.camera.position;
-    while (budget-- > 0 && condemned.length) {
+    while (budget > 0 && condemned.length) {
       if (mob && done >= 1 && performance.now() - t0 >= 2.5) break;
       // Select only the next visible-priority record. The old implementation
       // sorted the ENTIRE queue every frame, then shift() moved every remaining
       // element for each removal. A nuke made that O(frames*N log N). A bounded
       // nearest scan is O(budget*N), uses squared distance, and swap-removes in
       // O(1). Same nearest-first result, no repeated global reorder.
-      let best = condemned.length - 1;
-      if (cam && condemned.length > 1) {
-        let bd = Infinity;
-        for (let i = 0; i < condemned.length; i++) {
-          const r = condemned[i], dx = r.b.ox - cam.x, dz = r.b.oz - cam.z;
-          const d2 = dx * dx + dz * dz;
-          if (d2 < bd) { bd = d2; best = i; }
+      // (one whose parcel is half up waits until it stands; and one he is looking at waits its turn to fall, for a while,
+      //  before it is taken for a heap from one frame to the next)
+      const busy = collapsing.length >= maxCollapses();
+      let best = -1, bd = Infinity;
+      for (let i = 0; i < condemned.length; i++) {
+        const r = condemned[i];
+        if (raising(r.lot)) continue;
+        if (!cam) { best = i; break; }
+        const b = r.b, dx = b.ox - cam.x, dz = b.oz - cam.z, d2 = dx * dx + dz * dz;
+        if (best >= 0 && d2 >= bd) continue;
+        if (busy && d2 < 9e4 && hasShell(r.lot) && CBZ.sightCanSee && CBZ.sightCanSee(b.ox, (b.h || 6) / 2, b.oz, Math.max(b.w, b.d) / 2)) {
+          if (!(r.turn >= 0)) r.turn = clock + 40;
+          if (clock < r.turn) continue;
         }
+        bd = d2; best = i;
       }
+      if (best < 0) break;
       const rec = condemned[best];
       condemned[best] = condemned[condemned.length - 1];
       condemned.pop();
       condemnedSet.delete(rec);                      // keep the membership mirror in lockstep
       if (!rec || rec.stage === STAGE.RUBBLE) continue;
+      budget -= hasShell(rec.lot) ? 1 : 0.34;      // (a record: a heap, and nothing to take down)
       // Promote back to the animated path if a slot has opened since — the
       // spectacle is free when the budget allows it.
-      if (collapsing.length < maxCollapses()) {
+      if (CBZ.collapse && CBZ.CONFIG.COLLAPSE_V2 && collapsing.length < maxCollapses() && hasShell(rec.lot)) {
         rec.stage = STAGE.CRITICAL;                  // let beginCollapse re-enter cleanly
         beginCollapse(rec, rec.wound ? rec.wound.floor : 0);
       } else {
@@ -1940,7 +1996,7 @@
      ============================================================ */
   S.state = function (lot) {
     const rec = ledger.get(lot);
-    if (!rec) return { stage: 0, dmg: 0, cap: lot && lot.building ? capacityOf(lot.building) : 0, fires: 0 };
+    if (!rec) return { stage: 0, dmg: 0, cap: lot && lot.building ? capacityOf(boxOf(lot) || lot.building) : 0, fires: 0 };
     return {
       stage: rec.stage, dmg: +rec.dmg.toFixed(2), cap: +rec.cap.toFixed(2),
       frac: +(rec.dmg / rec.cap).toFixed(3), fires: rec.fires.length,
@@ -2005,6 +2061,8 @@
     });
     return out;
   };
+  // it has been condemned and its turn has not come: nobody raises it in the meantime (city/towngen.js, city/buildings.js)
+  S.condemned = function (lot) { const rec = ledger.get(lot); return !!rec && rec.stage === STAGE.COLLAPSING && condemnedSet.has(rec); };
   S.collapsingCount = function () { return collapsing.length; };
   S.damagedCount = function () { return ledger.size; };
   S.list = function () {
@@ -2035,6 +2093,8 @@
     collapsing.length = 0;
     try { if (CBZ.collapse) CBZ.collapse.reset(); } catch (e) {}
     // queued-but-untouched condemnations never ran hideReal, so they just drop
+    // (one its parcel has left out on that account is raised after all)
+    for (const r of condemned) if (!hasShell(r.lot) && CBZ.cityDemolition && CBZ.cityDemolition.raise) CBZ.cityDemolition.raise(r.lot);
     condemned.length = 0;
     condemnedSet.clear();
     deferredSweeps.length = 0;

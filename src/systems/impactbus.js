@@ -1280,7 +1280,8 @@
       } catch (e) {}
     }
     if (CBZ.structure && CBZ.structure.radialTargets) {
-      try { w.structures = CBZ.structure.radialTargets(x, y, z,
+      // (from the ground up, whatever roof it went off on: a fireball of 126 m does not pass over the house beside it)
+      try { w.structures = CBZ.structure.radialTargets(x, y == null ? null : Math.min(y, 6), z,
         Math.max(w.structR, w.thermal)) || []; } catch (e) { w.structures = []; }
       for (let i = 0; i < w.structures.length; i++) {
         w.structures[i].at = nuclearShockArrival(w.structures[i].d, fireR);

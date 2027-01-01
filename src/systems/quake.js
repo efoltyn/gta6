@@ -141,7 +141,7 @@
   function boxOf(t) {
     if (!t) return null;
     if (t.building) {
-      const b = t.building;
+      const b = CBZ.structure && CBZ.structure.boxOf && CBZ.structure.boxOf(t) || t.building;
       if (!b) return null;
       return { x: b.ox, z: b.oz, w: b.w, d: b.d, h: Math.max(3, (b.storeys || 1) * (b.FH || 3.2)), lot: t, rec: null, group: b.group };
     }
@@ -2762,8 +2762,8 @@
     const lots = [];
     for (let i = 0; i < arena.lots.length; i++) {
       const L = arena.lots[i];
-      if (!L || !L.building || L.demolished) continue;
-      if (Math.hypot(L.building.ox - x, L.building.oz - z) > R) continue;
+      const b = L && !L.demolished && CBZ.structure ? CBZ.structure.boxOf(L) : null;
+      if (!b || Math.hypot(b.ox - x, b.oz - z) > R) continue;
       lots.push(L);
     }
     const cars = (CBZ.cityCars || []).filter(function (c) { return c && c.pos && !c.driver && Math.hypot(c.pos.x - x, c.pos.z - z) < R * 0.6; }).slice(0, PHONE ? 16 : 40);
@@ -2776,7 +2776,7 @@
       hooks: {
         damage: function (L, ds) {
           if (!CBZ.structure || !CBZ.structure.hit) return;
-          const b = L.building;
+          const b = CBZ.structure.boxOf(L) || L.building;
           try { CBZ.structure.hit(b.ox, 1.5, b.oz, [0, 6, 14, 26, 0][ds] || 0, { kind: "quake", lot: L, sudden: true }); } catch (e) {}
         },
       },
