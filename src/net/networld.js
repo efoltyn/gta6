@@ -1296,6 +1296,8 @@
   net.on("host", function () { eyeT = -1e9; });
   const PUP_BACK_D2 = 18 * 18, PUP_KO_SETTLED_D2 = 58 * 58, PUP_SHARE_D2 = 12 * 12;
   const CAR_HIDE_D2 = 400 * 400, CAR_SHOW_D2 = 380 * 380;      // (past what the host tells of: whoever is told of is drawn)
+  // (whoever walks off while I look after him stays until I look away, or until the host speaks of him no more: city/peds.js `held`)
+  const watched = function (P, q, now) { if (!(now < P.heldT)) { if (!inView(q, 0, 260)) return false; P.heldT = now + 250; } return true; };
   const _camFwd = new THREE.Vector3();
   let _puppetFrame = 0, lastReap = 0;
   function nearestWaiting() {
@@ -1452,7 +1454,7 @@
         if (qd2 >= PUP_SHOW_D2) { P.unseen = false; continue; }      // (he walks in from out there)
         if (P.unseen && !P.dead && !P.firedAt && !CBZ.cardUp && CBZ.npcTransitionSafe && !CBZ.npcTransitionSafe(q.x, q.z, { minDistance: 0, maxDistance: 1e9, y: (q.y || 0) + 1.05, occlusion: qd2 > 1600 })) continue;
         P.unseen = false; P.group.visible = true;
-      } else if (qd2 > PUP_HIDE_D2) {
+      } else if (qd2 > PUP_HIDE_D2 && !watched(P, q, now)) {
         P.group.visible = false;
         continue;
       }
@@ -1476,7 +1478,7 @@
       if (!s) continue;
       P.group.position.set(s.x, s.y, s.z);
       const dx = s.x - cx, dz = s.z - cz, d2 = dx * dx + dz * dz;
-      if (d2 > PUP_HIDE_D2) { P.group.visible = false; continue; }
+      if (d2 > PUP_HIDE_D2 && !watched(P, s, now)) { P.group.visible = false; continue; }
       if (!P.dead) {
         P.group.rotation.y = s.h;
         const firing = !!(P.armed && P.firedAt && now - P.firedAt < 1600);
