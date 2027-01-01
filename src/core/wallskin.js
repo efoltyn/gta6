@@ -426,6 +426,7 @@
     KIND: KIND,
     LIT: LIT,
     night: function (n) { NIGHT.value = n; },
+    noise: noise,                            // (the rooms' surfaces read the same sheet: city/fitout.js)
     stand: STAND,
     cover: COVER,
     wear: wear,
