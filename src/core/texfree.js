@@ -834,7 +834,7 @@
         if (z) { drop(t); t._cbzPack = { z: z, w: d[0], h: d[1], v: t.version }; SH.packed++; SH.packMB += z.length * 4 / 1048576; } else t._cbzRich = t.version;
       }
       if (!hand) try {
-        hand = new Worker(ROOT + "src/workers/astc.js?v=p111");
+        hand = new Worker(ROOT + "src/workers/astc.js?v=p118");
         hand.onmessage = function (e) { if (small && small.id === e.data.id) small.got = e.data.got || null; };
         hand.onerror = function () { noHand = true; hand = null; small = null; };
       } catch (e) { noHand = true; small = null; return; }
