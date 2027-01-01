@@ -185,8 +185,8 @@
          off, and the animation is `punchKind:"stab"` (entities/character.js) —
          a chambered piston, not a swing;
        · it OPENS people: `melee:"blade"` makes wounds.js draw the slit instead
-         of the bruise, and vitals.wound opens a bleed that gore.js bleeds
-         (and spurts, if it found an artery). Both of those have been in this engine for
+         of the bruise, and vitals.wound opens a bleed that gore.js bleeds.
+         Both of those have been in this engine for
          months with nothing in the prison able to reach them;
        · you cannot forearm-block a point the way you can block a fist, so the
          block roll drops from 0.16 to 0.06;
