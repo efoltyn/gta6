@@ -472,8 +472,10 @@
   function again(w) {
     const a = w.a; if (a._cbzMake !== undefined) return true;
     if (a.version !== w.v) return true;                                                     // (written to: it is his now)
-    if (a._cbzFresh || a._cbzAsk) return false;                                             // (the packer has it in hand)
-    a.array = null; a._cbzDelta = w.from; a._cbzMake = w.make; return true;
+    if (a._cbzGO) return true; if (a._cbzFresh || a._cbzAsk) return false;                  // (the packer has it in hand)
+    // (nothing is held any more: whoever looks behind the door, _cbzHeld, looks for an array or a packed one, and a shape's triangles
+    // went with its corners for all who share them, core/drawpack.js INDEX: a hat could not be put on hair that had been let go of)
+    a.array = null; a._cbzHeld = a._cbzGone = false; a._cbzWas = null; a._cbzDelta = w.from; a._cbzMake = w.make; return true;
   }
   /* AND WHAT IS FINISHED IS PUT AWAY AT ONCE (core/heldpack.js): a corner takes a fifth to a third of its room packed, and opening
      a whole coat again is a thirtieth of a millisecond. The packer waits till an array has lain unread for half a minute or so,
