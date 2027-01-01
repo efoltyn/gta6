@@ -106,12 +106,25 @@ letting somebody find out.
 PeerJS's public broker (`0.peerjs.com`, no account) is used only to exchange
 the two SDP blobs that open the DataChannel. After that the traffic is
 peer-to-peer and the broker is out of the path: a live room survives the broker
-going down, it just cannot admit new players.
+going down.
+
+When that broker is down, slow or blocked, the same offer, answer and candidates
+go by two public MQTT brokers (`broker.emqx.io`, `broker.hivemq.com`; `spareWays`
+in `rooms.js`). The host listens there all the time; a guest turns to them only
+when PeerJS's broker has brought no answer in two seconds. They are test brokers
+with no promise of service. They see both ends' IP address (as any server does),
+a topic name and encrypted words: topic and key come from the room code. A code
+is four letters, so somebody who tries all million of them can read those words
+(IP addresses and the guest's seat key). Both ends need this version for the
+spare ways; with an older one they still meet by PeerJS's broker.
+`CBZ.peerServer` (a broker of one's own) turns the spare ways off.
 
 ### NAT, and when you need TURN
 
-The default ICE config is PeerJS's, which is Google's public STUN. That covers
-the ordinary cases:
+The default ICE config is PeerJS's, which is Google's public STUN, with
+Cloudflare's beside it. PeerJS's list also names its own two shared TURN servers
+(`eu-0` and `us-0.turn.peerjs.com`): nobody promises that they answer, so do not
+count on them. That covers the ordinary cases:
 
 | both ends | works on STUN alone |
 |---|---|
@@ -142,7 +155,7 @@ CBZ.iceServers = [{ urls: "turn:turn.example.com:3478", username: "u", credentia
 ```
 
 `rooms.js` reads `CBZ.iceServers` first, then the meta tag, then falls back to
-PeerJS's default. Handing it a list REPLACES the default STUN entirely, which
+the default. Handing it a list REPLACES the default STUN entirely, which
 is what you want when you are paying for TURN. Talking needs none of its own: a
 voice goes over the line the game is played on (`src/net/netvoice.js`).
 
