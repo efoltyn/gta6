@@ -14,8 +14,9 @@
               player has tamed is his, wherever it stands. Whom nobody sees is not
               spoken of.
      beast    what happens to one, said once: d a wound, x it is dead (and l, all
-              that are, for who comes later), s it is skinned, q who is that?, b its
-              body (a player's own horse, one born here)
+              that are, for who comes later), s it is skinned, g it is taken away
+              (into a stable), q who is that?, b its body (a player's own horse,
+              one born here)
      mount    who sits on which, and whether he is getting down
 ============================================================ */
 (function () {
@@ -60,9 +61,11 @@
   };
   CBZ.beastSkinned = function (a) { if (a.key != null) { if (dead.has(a.key)) bury(a.key, 2); say({ k: a.key, s: 1 }); } };
 
+  CBZ.beastAway = function (a) { if (a.key != null && !a.dead && !a._quit && !dead.has(a.key) && !(a.species && a.species.aquatic)) say({ k: a.key, g: 1 }); };      // (its owner has put it away: it did not die)
+
   const V = function (p) { return Array.isArray(p) && p.length === 3 && p.every(Number.isFinite) ? { x: p[0], y: p[1], z: p[2] } : null; };
   const near = function (a) { return !!CBZ.player && d2(CBZ.player.pos, a.pos) < NEAR; };
-  const drop = function (a) { a.tamed = a.ridden = false; return !!CBZ.cityWildlifeFree && CBZ.cityWildlifeFree(a); };
+  const drop = function (a) { a.tamed = a.ridden = false; hearing++; try { return !!CBZ.cityWildlifeFree && CBZ.cityWildlifeFree(a); } finally { hearing--; } };      // (mine only: nobody is told)
   // it died with somebody else: here it falls, or if I am not there it is simply no more
   function dies(a, m) {
     const L = a._led; if (L && L.rider) off(L.rider); a._led = null;
@@ -92,6 +95,7 @@
     const a = live() ? named(m.k) : null;
     if (m.x) { bury(m.k, 1); if (a && !a.dead) dies(a, m); }
     else if (m.s) { bury(m.k, 2); if (a && a.dead && a.skinnable) { a.skinnable = false; a.skinned = true; a.skinT = Math.min(a.skinT, 14); } }
+    else if (m.g) { if (a && !a.dead && !own(a)) a._quit = true; }              // (it goes when nobody here looks at it)
     else if (m.d > 0) { if (a && !a.dead) wounded(a, m); }
     else if (m.q) {
       if (a && !a.dead) { const p = a.group.position; say({ to: m.id, k: m.k, b: [a.species.id, r2(p.x), r2(p.z), r2(a.heading), a._sizeMul * (a._growMul || 1), a.grow == null ? 1 : r2(a.grow), a._horse || 0] }); }
@@ -106,7 +110,7 @@
     let L = a._led;
     if (!L) { if (CBZ.wildlifeCalm) CBZ.wildlifeCalm(a); L = a._led = { id: 0, way: null, t: 0, own: false, s: "wander", lies: 0, hit: -1, style: null, rider: null }; }
     if (L.id !== id) { L.id = id; L.way = net.track("body"); }
-    L.own = his; return L;
+    L.own = his; a._hush = 0; return L;
   }
   const heard = new Map();                 // who -> the time on his newest word
   net.onEv("beasts", function (m) {
@@ -156,7 +160,9 @@
   let about = [], aboutT = 0, rowT = 0, first = 0;
   function rows(now) {
     for (const a of about) {
-      const p = a.group.position; a._due = false; if (a.dead || a._led && !own(a) || a.ridden || !mine(a)) continue;
+      const p = a.group.position; a._due = false; if (a.dead || a._quit || a._led && !own(a) || a.ridden) continue;
+      // (it is another's, who is nearer, and he says nothing of it: he has none there. After four seconds I speak for it, and he asks who that is)
+      if (mine(a)) a._hush = 0; else { if (!a._hush) a._hush = now; if (now - a._hush < 4000) continue; }
       const S = a._said || (a._said = { x: 1e9, z: 0, h: 0, s: 0, t: 0, v: 0 }), ms = now - S.t, h = a.faceH == null ? a.heading : a.faceH;
       const hit = a._atkAnim >= 0 ? Math.floor(a._atkAnim * 20) + 1 : 0, does = Math.max(0, DOES.indexOf(a.state)) + (a._rest ? 10 : 0), gone = Math.hypot(p.x - S.x, p.z - S.z);
       if (ms < 900 && gone < 0.05 && Math.abs(turn(S.h, h)) < 0.05 && does === S.s && !hit && !S.v) continue;
@@ -203,7 +209,8 @@
     if ((orphanT += wdt) > 1) {
       orphanT = 0;
       for (const k of dead.keys()) { const a = named(k); if (a && !a.dead && !own(a) && !seen(a)) { a._led = null; drop(a); } }          // (it died before this country was laid here)
-      for (const a of all().slice()) if (a._made && !a._led && !a.dead && !(a.tamed || a.ridden) && !net.players.has(a._made) && !seen(a)) CBZ.cityWildlifeFree(a);      // (its master has gone, and nobody looks)
+      for (const a of all().slice()) if (a._quit && !a.dead && !own(a) && !seen(a)) { a._led = null; drop(a); }
+      for (const a of all().slice()) if (a._made && !a._led && !a.dead && !(a.tamed || a.ridden) && !net.players.has(a._made) && !seen(a)) drop(a);      // (its master has gone, and nobody looks)
     }
     if (!others.length || g.state !== "playing") return;
     if ((aboutT += wdt) > 0.5) { aboutT = 0; about = all().filter(function (a) { if (a.dead || a.external || a.key == null || !a.species || a.species.aquatic) return false; for (const R of others) if (d2(a.pos, R.at) < FAR * 1.2) return true; return false; }); }

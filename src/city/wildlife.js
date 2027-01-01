@@ -5123,6 +5123,7 @@
      its own geometry given back. Nothing that somebody holds, rides or owns. */
   CBZ.cityWildlifeFree = function (a) {
     if (!a || !a.group || a.ridden || a.tamed || a._seizing || a._seizedBy || a._jawHeld || a._mpRoll) return false;
+    if (CBZ.beastAway) CBZ.beastAway(a);      // (net/netbeasts.js: the other players' copy goes too)
     a.group.traverse(function (o) { const g = o.geometry; if (g && g.dispose && !g._shared && !(g.userData && g.userData._shared)) g.dispose(); });
     removeCarcass(a);
     a._despawned = true; a.dead = true;
