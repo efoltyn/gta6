@@ -2688,7 +2688,7 @@
     if (!any) { W.set(hat, g); return g; }
     o = new THREE.BufferGeometry(); for (const k in g.attributes) o.setAttribute(k, k === "position" ? new THREE.BufferAttribute(P, 3) : g.attributes[k]);
     o.setIndex(g.index); o.morphTargetsRelative = g.morphTargetsRelative; for (const k in g.morphAttributes) o.morphAttributes[k] = g.morphAttributes[k];
-    o.boundingBox = g.boundingBox; o.boundingSphere = g.boundingSphere; o._shared = g._shared; o.name = g.name; o.userData = g.userData;
+    o.boundingBox = g.boundingBox; o.boundingSphere = g.boundingSphere; o._shared = g._shared; o.name = g.name; o.userData = g.userData; o._cbzFrom = g;      // (character.js geoHold)
     W.set(hat, o); return o;
   }
   // (besides the straps: the kinds whose cloth or shell comes down over a beard)
@@ -2839,27 +2839,25 @@
   }
 
   /* ---- HAIR UNDER THE HAT ---------------------------------------------- */
-  const HAIR_CACHE = new WeakMap();
+  // (by the cut, the hat and the head. One shelf, and what nobody wears any more goes from it: character.js geoForget. They hung on
+  //  the cut they were made from, for as long as anybody wore that under whatever hat)
+  const HAIR_GEO = Object.create(null); let COVERS = 0;
+  (CBZ.wornShelves || (CBZ.wornShelves = [])).push(HAIR_GEO);
   /* (a grown person's cut is one shape at every size of head: it is pressed once, and sized, character.js _cbzSize; its strands
      keep the light they had. wide: 1, for a crowd: onto the widest head, as its hats are; 2, for cloth that lies on the crowd's own
      faces, and for far hair, too coarse to go round the widest temples under a hat: onto the mean head in there, and clear of the
      widest from the edge down; 0: onto the mean one, from which hairOnFace carries it to one man's own) */
-  const hairKey = (form, k, tails, wide) => (+wide || "") + form + "|" + k.toFixed(4) + (tails ? "|t" : "");
+  const hairKey = (geo, cover, form, k, tails, wide) => geo.uuid + "|" + (cover._n || (cover._n = ++COVERS)) + "|" + (+wide || "") + form + "|" + k.toFixed(4) + (tails ? "|t" : "");
   function compressHair(geo, cover, form, k, tails, wide) {
     if (!geo || !cover) return geo;
-    const byCover = HAIR_CACHE.get(geo), had = byCover && byCover.get(cover), it = had && had[hairKey(form, k, tails, wide)]; if (it) return it;
+    const it = HAIR_GEO[hairKey(geo, cover, form, k, tails, wide)]; if (it) { it._cbzWornAt = performance.now(); return it; }
     if (CBZ.cutFirst) CBZ.cutFirst(() => compressHair(geo, cover, form, k, tails, wide), () => compressSteps(geo, cover, form, k, tails, wide));      // (a piece of its own: character.js faceSoon)
     return toEnd(compressSteps(geo, cover, form, k, tails, wide));
   }
   // (the same with pauses: a woman's long hair under a hat is 40 to 60 ms on this machine)
   function* compressSteps(geo, cover, form, k, tails, wide) {
     if (!geo || !cover) return geo;
-    let byCover = HAIR_CACHE.get(geo);
-    if (!byCover) HAIR_CACHE.set(geo, byCover = new Map());
-    const ck = hairKey(form, k, tails, wide);
-    let perForm = byCover.get(cover);
-    if (!perForm) byCover.set(cover, perForm = Object.create(null));
-    if (perForm[ck]) return perForm[ck];
+    const ck = hairKey(geo, cover, form, k, tails, wide); if (HAIR_GEO[ck]) return HAIR_GEO[ck];
     if (cover.shell && !cover.slice) { cover.shell(tails); yield; shutIn(cover.shell(tails)); yield; }
     const unit = geo._cbzSize, pressed = unit ? yield* compressSteps(unit.geo, cover, form, 1, tails, wide) : null, cut = pressed ? null : cutForHat(geo, cover, k, tails), src = pressed || cut, out = new THREE.BufferGeometry();
     yield;
@@ -2868,12 +2866,12 @@
     for (const n in src.attributes) out.setAttribute(n, n === "position" ? src.attributes.position.clone() : src.attributes[n]);
     out.setIndex(src.index); out.userData = Object.assign({}, geo.userData, { on: null }); out._shared = true;      // (on: which skin each corner lies on, faces.js carry)
     if (pressed) out.attributes.position.applyMatrix4(unit.L); else { const on = +wide === 1 && !cut._few ? "+" + form : form, p = out.attributes.position; yield* pressHair(p, cover, form, k, tails, on, !wide); yield* offSkin(cut, p, cover, form, k, tails, on, !wide); if (cover.sky && cover.band && !cover.slice && !cut._few) { yield* cover.sky(true); yield; shadeHair(out, cover, form, k); } }
-    yield; if (perForm[ck]) return perForm[ck];                 // (somebody could not wait for it)
+    yield; if (HAIR_GEO[ck]) return HAIR_GEO[ck];               // (somebody could not wait for it)
     FC.bounds(out);
     // (its middle tier draws the same corners by a shorter list: character.js hairMid)
     const mid = src._cbzMid ? CBZ.human.hairMid(out, src._cbzMid.index) : null;
     if (pressed) { out._cbzUnit = { geo: pressed, L: unit.L }; if (mid) mid._cbzUnit = { geo: pressed._cbzMid || pressed, L: unit.L }; }
-    return (perForm[ck] = out);
+    out._cbzFrom = geo; return (HAIR_GEO[ck] = out);
   }
   /* THE HAIR A HAT SHUTS IN IS NOT DRAWN. shutIn: the directions in which the hat lies over the hair, and for 19 degrees round
      them too, so all that one can look in at, under an edge of it or through an opening, stays */
@@ -3066,7 +3064,7 @@
       let u = g; if (!U && Math.abs(k - 1) > 1e-6) { u = HAIR_UNIT.get(g); if (!u) { u = g.clone(); u.attributes.position.array.forEach((v, i, a) => { a[i] = v / k; }); HAIR_UNIT.set(g, u); } }
       const o = FC.carry(u, form, R.id, false, 26), P = o.attributes.position.array; if (k !== 1) for (let i = 0; i < P.length; i++) P[i] *= k;
       for (const n in g.attributes) if (n !== "position") o.setAttribute(n, g.attributes[n]);
-      o.setIndex(g.index); FC.bounds(o);
+      o.setIndex(g.index); FC.bounds(o); o._cbzFrom = g;
       if (g._cbzMid && CBZ.human.hairMid) CBZ.human.hairMid(o, g._cbzMid.index);
       return o;
     });
@@ -3137,7 +3135,7 @@
         pair = far ? { near: base.near, far: g } : { near: g, far: base.far };
       }
       if (ahead !== undefined) continue;
-      ud.hairLods = pair;
+      ud.hairLods = pair; if (!far) { const g = pair.near; if (!g._cbzFace) ud.hairCrowd = g; }      // (what he goes back to when you look away: character.js geoSee)
       m.geometry = far ? pair.far : (rig._hairMid && pair.near._cbzMid) || pair.near;
     }
     if (ahead !== undefined) return;

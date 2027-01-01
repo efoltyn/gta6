@@ -1852,6 +1852,7 @@
     let g = SHAPE[key];
     if (!g && ASK && HEAVY.test(key)) wantFirst(function () { shared(key, build); });
     if (!g) { g = build(); g._shared = true; SHAPE[key] = g; }
+    g._cbzWornAt = performance.now();      // (asked for is as good as worn: what was cut for somebody lay unworn till all the rest of him was there, and was forgotten first: geoForget)
     return g;
   }
   // sm01 (smoothstep) is the hoisted one the swim pose uses, further down.
@@ -2120,7 +2121,7 @@
   const PHONE = CBZ.deviceClass === "phone", NEAR_FACES = new Map(), FACES_DRAWN = PHONE ? 14 : 40, FACE_BYTES = (PHONE ? 44 : 96) * 1048576, clockMs = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
   let faceLook = 0;
   function nearFace(id) {
-    let E = NEAR_FACES.get(id); if (E) return E;
+    let E = NEAR_FACES.get(id); if (E) { E.seen = clockMs(); return E; }      // (being made for somebody is being seen: a face whose turn in the queue came late was the longest unseen, was let go of half done, and begun again)
     if (ASK && !ASK.face) wantFirst(function () { nearFace(id).skin(0); });
     E = { id, K: FC.solve(id), seen: clockMs(), drawn: false, bytes: -1, own: {}, get(k, make) {
         if (E.own[k]) return E.own[k];
@@ -2505,12 +2506,13 @@
     });
   }
   // the same on one man's face
-  function beardOn(style, form, tier, id, alive) { const b = beardGeometry(style, form, tier), g = FC.carry(b, form, id, alive); if (b._midIx) hairMid(g, b._midIx); return g; }
+  function beardOn(style, form, tier, id, alive) { const b = beardGeometry(style, form, tier), g = FC.carry(b, form, id, alive); g._cbzFrom = b; if (b._midIx) hairMid(g, b._midIx); return g; }
   function beardFit(rig, preview = false) {
     const R = rig.faceRest, m = rig.skinSlots && rig.skinSlots.beard && rig.skinSlots.beard[0]; if (!m || !R || !R.beard || !m.geometry || !m.geometry._shared) return;
     let g = R.near && !R.mid ? nearFace(R.id).beard(R.beard) : crowdBeard(R.beard, R.id, R.form, R.near ? 2 : 1); if (rig._hairMid && g._cbzMid) g = g._cbzMid;
     if (rig._hw && CBZ.headwear) g = CBZ.headwear.beardUnder(rig, g);      // (a chin strap lies in it)
     if (preview) return;
+    if (R.near && !g._cbzFace && !(g._cbzFrom && g._cbzFrom._cbzFace)) m.userData.hairCrowd = g;
     if (m.geometry !== g) { m.geometry = g; m.updateMorphTargets(); if (!g.morphAttributes.position) m.morphTargetInfluences = undefined; }
     if (beardNear(R.beard)) showNow(m, !!R.near && !R.mid && !rig._hairMid && !m.userData._cbzDetailSuppressed);
   }
@@ -3602,7 +3604,7 @@
      same corners by a shorter list, a third of the triangles (hairTier). */
   function hairMid(g, index) {
     const m = new THREE.BufferGeometry(); for (const k in g.attributes) m.setAttribute(k, g.attributes[k]);
-    m.setIndex(index); m.morphAttributes = g.morphAttributes; m.morphTargetsRelative = g.morphTargetsRelative; m.userData = g.userData; m._shared = true; m.boundingBox = g.boundingBox; m.boundingSphere = g.boundingSphere;
+    m.setIndex(index); m.morphAttributes = g.morphAttributes; m.morphTargetsRelative = g.morphTargetsRelative; m.userData = g.userData; m._shared = true; m.boundingBox = g.boundingBox; m.boundingSphere = g.boundingSphere; m._cbzFrom = g;
     g.addEventListener("dispose", () => m.dispose()); return (g._cbzMid = m);
   }
   // the middle tier's list for hair pressed onto the scalp by a hat: there a net drawn in long steps would cut through the skin,
@@ -5536,7 +5538,7 @@
   const lapWide = (S) => (ax) => 1 - 0.5 * sm01((ax - 0.55 * S.W) / (0.35 * S.W));
   const torsoKey = (spec, lod, paint) => spec.key + "|" + (lod >= 2 ? 2 : 1) + "|" + (paint ? paint.key : "-");
   function torsoBake(spec, lod, paint) {
-    const g = TORSO_GEO[torsoKey(spec, lod, paint)]; if (g) return g;
+    const g = TORSO_GEO[torsoKey(spec, lod, paint)]; if (g) { g._cbzWornAt = clockMs(); return g; }
     // (a coat is 12 to 30 ms: whoever dresses him in pieces has it cut a few rings at a time, and begins again: ASK, CBZ.charTry)
     if (ASK) { const s = Object.assign({}, spec), f = function () { torsoBake(s, lod, paint); }; f.steps = function () { return torsoSteps(s, lod, paint); }; wantFirst(f); }
     const it = torsoSteps(spec, lod, paint); let r; do r = it.next(); while (!r.done); return r.value; }
@@ -5546,19 +5548,21 @@
   let _cutAt = -1, _cutMs = 0;
   const cutLeft = (ms) => { const f = CBZ._matrixOwnStamp; if (f !== _cutAt) { _cutAt = f; _cutMs = 0; } return ms - _cutMs; };
   function torsoReady(spec, lod, paint, ms = 3) {
-    const key = torsoKey(spec, lod, paint); if (TORSO_GEO[key]) { BAKES.delete(key); return true; }
+    const key = torsoKey(spec, lod, paint); if (TORSO_GEO[key]) { TORSO_GEO[key]._cbzWornAt = clockMs(); BAKES.delete(key); return true; }
     if (cutLeft(ms) <= 0) return false;
-    let it = BAKES.get(key);
+    let it = BAKES.get(key), at = key;
     if (!it) {
-      // A new crowd crossing the camera mustn't cancel every partial coat.
+      // A new crowd crossing the camera mustn't cancel every partial coat: with as many begun as may
+      // be, the oldest is finished first. (It was thrown away: turning round before a crowd changes
+      // who is nearest, and the same coats were begun again and again.)
+      for (const k of BAKES.keys()) { if (BAKES.size < 24) break; if (TORSO_GEO[k]) BAKES.delete(k); else { at = k; it = BAKES.get(k); break; } }
       // Snapshot the mutable skin/garment selection while the work yields.
-      if (BAKES.size >= 24) BAKES.delete(BAKES.keys().next().value);
-      BAKES.set(key, it = torsoSteps(Object.assign({}, spec), lod, paint));
+      if (!it) BAKES.set(key, it = torsoSteps(Object.assign({}, spec), lod, paint));
     }
     const t = performance.now(); let done = false;
     do done = it.next().done; while (!done && performance.now() - t < ms - _cutMs);
-    _cutMs += performance.now() - t; if (done) BAKES.delete(key);
-    return done;
+    _cutMs += performance.now() - t; if (done) BAKES.delete(at);
+    return done && at === key;
   }
   /* THE ARMHOLE OF A GROWN MAN'S JACKET is a clean edge that lies on the sleeve, as his shirt's
      does (armhole): front and back run out to it, the flank goes in under the arm. (A child's is
@@ -13409,11 +13413,28 @@
      kept, never that anybody loses what he wears. */
   const GEO_TRIM_EVERY = 10, GEO_IDLE = 45000, GEO_TRIM_RIGS = 2;
   let _geoTrimT = 0, _geoWalk = null;
-  function geoSee(ch, seen) { if (ch && ch.group) ch.group.traverse(function (o) { const g = o.geometry; if (g) { seen.add(g); if (g._cbzUnit) seen.add(g._cbzUnit.geo); } }); }       // (and whose shape he is drawn with: kin)
+  /* WHAT HE WEARS IS MORE THAN WHAT IS DRAWN. A phone draws most hair by its middle tier's list, and hair under a hat is a
+     pressed copy; a beard is cut once and carried onto each face. Only the drawn one was seen here, so the cut it was made
+     from was forgotten after 45 s on his head (11 when memory is short), though he held on to it all along; the next one with
+     that hair had it cut, pressed under his hat and laid on his face again, and so had he when he turned his head.
+     _cbzFrom: what a shape was made from */
+  function geoHold(g, seen) { for (; g; g = g._cbzFrom) { seen.add(g); if (g._cbzUnit) seen.add(g._cbzUnit.geo); if (g._cbzSize) seen.add(g._cbzSize.geo); } }       // (and whose shape he is drawn with: kin)
+  function geoSee(ch, seen) {
+    if (ch && ch.group) ch.group.traverse(function (o) {
+      if (!o.geometry) return; geoHold(o.geometry, seen); const u = o.userData;
+      if (u.hairLods) { geoHold(u.hairLods.near, seen); geoHold(u.hairLods.far, seen); }
+      if (u.hairLods0) { geoHold(u.hairLods0.near, seen); geoHold(u.hairLods0.far, seen); }      // (his own, for when the hat comes off)
+      if (u.hairCrowd) geoHold(u.hairCrowd, seen);                                                // (and what he had on in the crowd's head, near you: he has it again whenever you look away)
+      if (u._cbzFlat && u._cbzFlat.g) geoHold(u._cbzFlat.g, seen);                                // (the part unpainted, under his clothes)
+    });
+  }
   const shelves = CBZ.charShelves = function () { return [LIMB_GEO, SHAPE, TORSO_GEO].concat(CBZ.wornShelves || []); };
   function geoForget(seen) {
     const now = performance.now(), out = new Set();
     let n = 0;
+    // (and what the faces that were lately seen were made from: whoever you turned your back on wears the crowd's head, and his own
+    // is asked for as you turn round again, with the beard and the pressed hair that lie on it)
+    for (const E of NEAR_FACES.values()) if (now - E.seen < GEO_IDLE) for (const k in E.own) geoHold(E.own[k], seen);
     shelves().forEach(function (C) {
       for (const k in C) {
         const g = C[k];
@@ -13426,6 +13447,8 @@
         if (now - g._cbzWornAt > (CBZ.CONFIG.PHONE_GEO_IDLE || (CBZ.memory && CBZ.memory.tight ? GEO_IDLE / 4 : GEO_IDLE))) { delete C[k]; n++; out.add(g); }
       }
     });
+    // (hair laid on one face is known by the pressed cut it was made from: without that nobody can ask for it again)
+    if (n) for (const E of NEAR_FACES.values()) for (const k in E.own) { const g = E.own[k]; if (!g._cbzFrom || !out.has(g._cbzFrom)) continue; if (k.startsWith("hair")) { delete E.own[k]; E.bytes = -1; g.dispose(); } else g._cbzFrom = null; }
     if (n) KIN.forEach(function (list) { let w = 0; for (let i = 0; i < list.length; i++) if (!out.has(list[i])) list[w++] = list[i]; list.length = w; });
     out.forEach(function (g) {
       let gone = false; const A = g.attributes; const off = (a) => a._cbzGO && !a._cbzArr && !a._cbzZ; for (const k in A) if (off(A[k])) gone = true; if (g.index && off(g.index)) gone = true;
