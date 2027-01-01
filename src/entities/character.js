@@ -478,7 +478,7 @@
     a.array = null; a._cbzHeld = a._cbzGone = false; a._cbzWas = null; a._cbzDelta = w.from; a._cbzMake = w.make; return true;
   }
   // (what is finished is put away at once: core/heldpack.js)
-  const putAway = CBZ.putAway || ((g) => g);
+  const putAway = CBZ.putAway || (CBZ.putAway = (g) => g);      // (a page without the packer: nothing is put away)
   /* (places to a sixteen-thousandth of a unit, four hundredths of a millimetre on the drawn body: what stands behind that in a
      float is noise, and noise does not pack) */
   const evened = (P, n = 16384) => { for (let i = 0; i < P.length; i++) P[i] = Math.round(P[i] * n) / n; return P; };
