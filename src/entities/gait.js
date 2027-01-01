@@ -78,6 +78,13 @@
   const sstep = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
   const ease = (t) => { t = clamp01(t); return t * t * (3 - 2 * t); };
   const frac = (x) => x - Math.floor(x);
+  /* Math.hypot of two, to the last bit (checked against both engines), without what it costs: it takes any number
+     of numbers, so each call makes a list of them, and each of them an object. */
+  function hypot2(a, b) {
+    a = Math.abs(a); b = Math.abs(b);
+    const m = a > b ? a : b; if (!(m > 0) || m === Infinity) return m === Infinity || a === b ? m : NaN;
+    a /= m; b /= m; return Math.sqrt(a * a + b * b) * m;
+  }
   function wrap(a) { a = (a + PI) % TAU; if (a < 0) a += TAU; return a - PI; }
   function damp(cur, target, rate, dt) { return cur + (target - cur) * (1 - Math.exp(-rate * dt)); }
 
@@ -146,7 +153,7 @@
     // bounding step sooner than a forward walk would break into a run)
     const tr = 2.1 + 0.5 * crouch + 0.6 * aim + 0.5 * lat - 0.4 * back;
     let wRun = sstep(tr, tr + 0.6, vr);
-    if (o.wr0 != null) wRun = o.wr0 + (wRun - o.wr0) * o.wrK;         // (a walk turns into a run over a step, not inside a frame of one)
+    if (o.wr0 != null && is(o.wr0)) wRun = o.wr0 + (wRun - o.wr0) * o.wrK;         // (a walk turns into a run over a step, not inside a frame of one)
     // natural cadence (steps/s on the reference leg)
     const vw = Math.min(vr, 2.6);
     const fWalk = 0.88 + 0.89 * vw - 0.112 * vw * vw;
@@ -277,22 +284,33 @@
     return g;
   }
 
-  /* ---- PER-RIG STATE ------------------------------------------------------- */
+  /* ---- PER-RIG STATE -------------------------------------------------------
+     A NUMBER THAT IS NOT KNOWN YET IS NaN HERE, NOT null (is(v): it is known). A field
+     that has held null is a box for anything, and Chrome's engine then makes a new little
+     object for every number put in it: 190 people at a gate were megabytes of those a
+     second. And every field stands here from the start, so all bodies' records are of one
+     shape. (F.gy0: Infinity, the floor there not asked yet; NaN, asked and none.) */
+  const is = (v) => v === v;
   function footRec() {
     return { sw: false, u: 0, ur: 3, dur: 0.3, x: 0, y: 0, z: 0, yaw: 0,
       ax: 0, ay: 0, az: 0, sx: 0, sy: 0, sz: 0, syaw: 0, spsi: 0, tx: 0, ty: 0, tz: 0, tyaw: 0,
-      tyOk: false, ex: 0, ey: 0, ez: 0, tyL: null, kx: 0, kz: 0, psi: 0, psiW: 0, idle: false, tw: 0, gy: null, cl0: null, pcl: null, over: false,
-      cx: 0, cz: 0, cyaw: 0, psL: 0 };                       // this frame's contact (a planted foot turned on its ball)
+      tyOk: false, ex: 0, ey: 0, ez: 0, tyL: NaN, kx: 0, kz: 0, psi: 0, psiW: 0, idle: false, tw: 0, gy: NaN, cl0: NaN, pcl: NaN, over: false,
+      cx: 0, cz: 0, cyaw: 0, psL: 0,                         // this frame's contact (a planted foot turned on its ball)
+      hx: NaN, hz: NaN, kn: NaN, klo: 0.1, th: NaN, ab: NaN, knAt: -1, turnAt: -1, turnX: NaN, turnZ: NaN, top: NaN, psT: NaN, gy0: Infinity, py0: NaN,
+      tsx: 0, tsz: 0, lx: 0, ly: 0, lz: 0, fl: 0, travelX: 0, travelZ: 0, stopped: false, bp: false, tyAsk: false };
   }
   function state(ch) {
     let G = ch._gv;
     if (!G) {
       G = ch._gv = {
-        px: null, pz: null, py: 0, pyaw: 0, vx: 0, vz: 0, v: 0, vf: 0, acc: 0, yawRate: 0, bend: 0,
+        px: NaN, pz: NaN, py: 0, pyaw: 0, vx: 0, vz: 0, v: 0, vf: 0, acc: 0, yawRate: 0, bend: 0,
         tread: false, still: 0, ox: 0, oz: 0, carried: false, grad: 0,
         moving: false, init: false, w: 0, drop: 0, shx: 0, shy: 0, restT: 0,
         jx: 0, jz: 0, jy: 0, jxv: 0, jzv: 0, jyv: 0, jOn: false, acL: 0, acS: 0, vl0: 0, vs0: 0,
         lat: 0, back: 0, aim: 0, aimK: 0, M: mix(0, null, {}),
+        clk: NaN, dtB: 0, dtN: 0, cT: 0, hy: 0, hill: 0, gR: 0, gN: 0, load: 0, tl: 0, tlag: 0, tdp: 0, lag: 0, wk: 0, look: 0, pivot: 0,
+        ry: NaN, ry0: 0, rv: 0, rf: 0, re: 0, dip: 0, dropV: 0, shxT: 0, skx: NaN, skz: NaN, sinkTo: 0, sunk: 0,
+        wg: 0, wx: 0, wy: 0, wz: 0, wt: 0, stair: false, sees: false, slope: false, far: false, adopt: false,
         feet: [footRec(), footRec()],
       };
     }
@@ -327,10 +345,11 @@
   }
   // A DRUNK HAS NO UPRIGHT: his trunk wanders off it, slowly and never twice the same, and his way goes after it
   // (entities/moves.js). -1..1, + his head toward -X; the walk's own `reel`
-  let _reelT = 0;
+  // (the numbers this file keeps between its functions, in a record: a `let` up here is a box too)
+  const _n = { reelT: 0, clock: 0, sink: 0, nz: 0, nyaw: 0, wallGap: 0, cH: 1, sH: 0 };
   function reelOf(ch) {
     const R = ch.gait && ch.gait.reel; if (!R) return 0;
-    _reelT = clock + (ch._wsR || 0) * 40; return R * (0.62 * Math.sin(_reelT * 1.55) + 0.38 * Math.sin(_reelT * 2.63 + 1.3));
+    _n.reelT = _n.clock + (ch._wsR || 0) * 40; return R * (0.62 * Math.sin(_n.reelT * 1.55) + 0.38 * Math.sin(_n.reelT * 2.63 + 1.3));
   }
   function balance(ch, G, dt) {
     // (a start and a stop as the root did them: a walk's 3 m/s2 is ~7 degrees)
@@ -343,7 +362,7 @@
     if (!G.jOn && !sl) return;
     G.jOn = true;
     const W2 = SWAY_W * SWAY_W, D = 2 * SWAY_Z * SWAY_W, n = dt > 0.024 ? 3 : 1, h = Math.min(dt, 0.08) / n;
-    const tx = clamp(G.acL * (G.acL > 0 ? 0.045 : 0.036), -0.14, 0.16) + (rl ? 0.05 * ch.gait.reel + 0.10 * Math.sin(_reelT * 1.13 + 2) : 0), tz = clamp(-G.acS * 0.022, -0.09, 0.09) + 0.17 * rl;
+    const tx = clamp(G.acL * (G.acL > 0 ? 0.045 : 0.036), -0.14, 0.16) + (rl ? 0.05 * ch.gait.reel + 0.10 * Math.sin(_n.reelT * 1.13 + 2) : 0), tz = clamp(-G.acS * 0.022, -0.09, 0.09) + 0.17 * rl;
     if (rl) sp -= 0.22 * rl;
     for (let i = 0; i < n; i++) {
       G.jxv += ((tx - G.jx) * W2 - G.jxv * D) * h; G.jx += G.jxv * h;
@@ -366,20 +385,19 @@
      frame, he was a man running at thirty metres a second, and his feet were sent
      three metres ahead of him and his legs after them, for a quarter of a second:
      everybody who ran past you. (Sim time, not the wall's: slow motion is no gap.) */
-  let clock = 0;
-  if (CBZ.onUpdate) CBZ.onUpdate(0.04, function (dt) { if (dt > 0) clock += dt; });
+  if (CBZ.onUpdate) CBZ.onUpdate(0.04, function (dt) { if (dt > 0) _n.clock += dt; });
   function pre(ch, speed, dt) {
     const g = ch && ch.group;
     if (!g) return speed;
     const G = state(ch);
-    const gone = G.clk != null && dt > 0 ? clock - G.clk : 0, away = gone > 1.6 * dt + 0.001;
-    G.clk = clock;
+    const gone = is(G.clk) && dt > 0 ? _n.clock - G.clk : 0, away = gone > 1.6 * dt + 0.001;
+    G.clk = _n.clock;
     const seen = dt; if (away) dt = gone;                // (every rate below is over the time that passed)
     // back out last frame's shift of the hips (post's weight shift / reach drop)
     if (ch.body && (G.shx || G.shy)) { ch.body.position.x -= G.shx; ch.body.position.y -= G.shy; }
     G.shx = G.shy = 0;
     const x = g.position.x, z = g.position.z, y = g.position.y, yaw = g.rotation.y;
-    if (G.px == null || !(dt > 0)) {
+    if (!is(G.px) || !(dt > 0)) {
       G.px = x; G.pz = z; G.py = y; G.pyaw = yaw;
       return speed;
     }
@@ -394,13 +412,14 @@
         G.init = false; dx = dz = 0; G.vx = G.vz = G.bend = 0;
       } else {
         const px = speed > 0.2 ? G.vx * dt : 0, pz = speed > 0.2 ? G.vz * dt : 0;
-        for (const F of G.feet) {
+        for (let i = 0; i < 2; i++) {
+          const F = G.feet[i];
           F.x += dx - px; F.z += dz - pz;
           F.sx += dx - px; F.sz += dz - pz;
           F.tx += dx - px; F.tz += dz - pz;
           F.ax += dx - px; F.az += dz - pz;
           F.tyOk = false;
-          if (F.hx != null) { F.hx += dx - px; F.hz += dz - pz; }
+          if (is(F.hx)) { F.hx += dx - px; F.hz += dz - pz; }
         }
         dx = px; dz = pz;
       }
@@ -430,7 +449,7 @@
       // the direction a baked clip walks in (local), default straight ahead
       const gd = ch.gaitDir;
       const lx = gd ? gd.x || 0 : 0, lz = gd ? (gd.z == null ? 1 : gd.z) : 1;
-      const ll = Math.hypot(lx, lz) || 1;
+      const ll = hypot2(lx, lz) || 1;
       const c = Math.cos(yaw), s = Math.sin(yaw);
       vx = (lx * c + lz * s) / ll * told; vz = (-lx * s + lz * c) / ll * told;
       G.ox += vx * dt; G.oz += vz * dt;
@@ -463,7 +482,7 @@
       Math.atan2(vx*G.vz - vz*G.vx, vx*G.vx + vz*G.vz) * k / dt : 0;
     G.bend = damp(G.bend, clamp(bend, -9, 9), 18, dt);
     G.vx += (vx - G.vx) * k; G.vz += (vz - G.vz) * k;
-    const v = Math.hypot(G.vx, G.vz);
+    const v = hypot2(G.vx, G.vz);
     // the share of the motion that is forward / sideways / backward (body frame)
     /* THE HIPS TURN TOWARD THE TRAVEL. Nobody side-shuffles at a walk: a man
        moving sideways while he faces (a rifle on a target) turns his pelvis
@@ -522,12 +541,12 @@
     mo.lat = G.lat; mo.back = G.back; mo.grad = G.grad;
     if (gg) { mo.T = gg.T * gg.s; mo.S = gg.S * gg.s; mo.ha = gg.ha * gg.s; mo.hb = gg.hb * gg.s; }
     const st = ch.gait || WALK0, ld = G.load = loadK(ch);
-    mo.step = (st.step || 1) * (1 - 0.24 * ld); mo.toes = st.toes; mo.soft = (st.soft || 0) + (st.stanceKnee || 0) * 0.5 + 0.08 * ld + 0.3 * clamp(-G.hill - 0.04, 0, 0.5); mo.clear = st.clear; mo.bounce = (st.bounce || 1) * (1 - 0.3 * ld);
+    mo.step = (st.step || 1) * (1 - 0.24 * ld); mo.toes = st.toes || 0; mo.soft = (st.soft || 0) + (st.stanceKnee || 0) * 0.5 + 0.08 * ld + 0.3 * clamp(-G.hill - 0.04, 0, 0.5); mo.clear = st.clear || 0; mo.bounce = (st.bounce || 1) * (1 - 0.3 * ld);
     // (as long as this stair's treads are, once he has set a foot on two of them; and a
     // little quicker while his feet are behind him, slower while they are ahead)
     if (!G.stair) G.tl = 0;
     mo.tread = G.stair ? (G.tl || 0.30) * clamp(1 + (G.tlag || 0) * 0.9, 0.70, 1.12) : 0;
-    mo.wr0 = G.moving && !away ? G.M.wRun : null; mo.wrK = 1 - Math.exp(-11 * dt);
+    mo.wr0 = G.moving && !away ? G.M.wRun : NaN; mo.wrK = 1 - Math.exp(-11 * dt);
     G.M = mix(eff, mo, G.M);
     // STARTING: the first step is taken by the foot that is further behind,
     // at once (the phase is set so that leg is at the start of its swing)
@@ -547,7 +566,7 @@
            one lifted "at two thirds of its swing", fifteen centimetres further on. */
         const i = F0.sw ? 0 : 1, F = i ? F1 : F0;
         ch.phase = (TD[i] + G.M.duty + (1 - G.M.duty) * Math.min(0.98, F.u)) * TAU;
-        if (F.idle) { F.idle = false; F.stopped = false; F.cl0 = G.M.duty; F.pcl = null; F.hx = null; }
+        if (F.idle) { F.idle = false; F.stopped = false; F.cl0 = G.M.duty; F.pcl = NaN; F.hx = NaN; }
       }
     }
     if (movingNow && ch._ws === undefined) know(ch);
@@ -653,7 +672,6 @@
   /* SAND AND SNOW GIVE. The floor a foot is asked down to is the ground less what he goes into it where he is (city/groundgrip.js
      sink: a finger's breadth on a packed dune, five or six on a fresh slip face and in powder): the shoe is cut by the ground, the
      hips come down with it, and the print lies round it. One number a body, asked every half metre he goes and eased. */
-  let _sink = 0;
   function sinkOf(ch, G, dt) {
     const p = ch.group.position, R = CBZ.ground, g = CBZ.game; if (!R || !R.sink || !g || g.mode !== "city" || G.tread || ch === learner) return (G.sunk = 0);      // (the walks lent out are learnt on firm ground)
     if (!(abs2(p.x - G.skx, p.z - G.skz) < 0.25)) { G.skx = p.x; G.skz = p.z; G.sinkTo = R.sink(p.x, p.z, p.y); }
@@ -662,7 +680,7 @@
   function abs2(a, b) { return a * a + b * b; }
   function groundY(x, z, fromY) {
     const M = CBZ.moves;
-    if (M && M.ground) { const y = M.ground(x, z, fromY); if (y != null) return y - _sink; }
+    if (M && M.ground) { const y = M.ground(x, z, fromY); if (y != null) return y - _n.sink; }
     return null;
   }
 
@@ -698,6 +716,8 @@
     out.z = (lz - (m ? m.position.z : 0)) / s;
     return out;
   }
+  // foot F's ankle -> model. (The record goes in and not its three numbers: a number handed from one function to another is a box too)
+  function ankleModel(ch, G, F, out) { return toModel(ch, G, F.ax, F.ay, F.az, out); }
   // model -> world (metres)
   function toWorld(ch, G, mx, my, mz, out) {
     const g = ch.group, m = ch.model, s = geo(ch).s;
@@ -776,7 +796,7 @@
         const e = (i ? ch.parts.rl : ch.parts.ll).userData.foot.matrixWorld.elements;
         // (only a foot that is near the body and near the floor: a pose that
         // has it somewhere else is not a foot to stand on)
-        if (Math.hypot(e[12] - grp.position.x, e[14] - grp.position.z) < 0.7 * g.Lw && e[13] - grp.position.y < 0.35 * g.Lw) { F.x = e[12]; F.z = e[14]; }
+        if (hypot2(e[12] - grp.position.x, e[14] - grp.position.z) < 0.7 * g.Lw && e[13] - grp.position.y < 0.35 * g.Lw) { F.x = e[12]; F.z = e[14]; }
       }
       if (!G.tread && CBZ.bodyParts && CBZ.bodyParts.near(ch) && CBZ.bodyParts.footSpot(ch, F.x, grp.position.y, F.z, yaw + R.toe, _bs)) { F.x = _bs.x; F.z = _bs.z; }
       const gy = G.tread ? null : groundY(F.x, F.z, grp.position.y + 0.6);
@@ -794,7 +814,7 @@
      one): his feet are where that moment of the stride has them, one on the ground under
      or behind him and the other on its way, not side by side under a walking man. */
   function strideInit(ch, G, g) {
-    const M = G.M, v = Math.hypot(G.vx, G.vz);
+    const M = G.M, v = hypot2(G.vx, G.vz);
     if (!(v > 0.25) || !(M.fc > 0.1) || G.lat > 0.4 || G.back > 0.4) return;
     const hx = G.vx / v, hz = G.vz / v, c = frac((ch.phase || 0) / TAU), y0 = ch.group.position.y;
     for (let i = 0; i < 2; i++) {
@@ -805,23 +825,23 @@
       F.y = gy != null && Math.abs(gy - y0) < 0.6 ? gy : y0;
       const psi = air ? lerp(0.85 * Math.min(1, M.psiLO), M.psiLO, M.wRun) : stancePsi(M, cl / DU, 1);
       ankleFrom(g, F.x, F.y, F.z, F.yaw, psi, _ank); F.ax = _ank.x; F.ay = _ank.y; F.az = _ank.z; F.psi = psi;
-      if (air) { F.kn = lerp(0.6, KR[0], M.wRun); liftFoot(F, (1 - DU) / M.fc, psi); F.cl0 = DU; F.u = u; F.kn = null; }
+      if (air) { F.kn = lerp(0.6, KR[0], M.wRun); liftFoot(F, (1 - DU) / M.fc, psi); F.cl0 = DU; F.u = u; F.kn = NaN; }
     }
   }
 
   function liftFoot(F, dur, psi) {
     F.sw = true; F.u = 0; F.dur = Math.max(0.12, dur); F.klo = F.kn || 0.1;
     F.sx = F.ax; F.sy = F.ay; F.sz = F.az; F.syaw = F.yaw; F.spsi = psi;
-    F.hx = null; F.stopped = false;
-    F.tyOk = false; F.gy = null; F.gy0 = undefined; F.over = false; F.bp = false; F.top = null; F.tsx = 0; F.tsz = 0; F.tyAsk = false;
-    F.ex = F.ey = F.ez = 0; F.tyL = null;
+    F.hx = NaN; F.stopped = false;
+    F.tyOk = false; F.gy = NaN; F.gy0 = Infinity; F.over = false; F.bp = false; F.top = NaN; F.tsx = 0; F.tsz = 0; F.tyAsk = false;
+    F.ex = F.ey = F.ez = 0; F.tyL = NaN;
   }
 
   /* HE SEES THE STAIR. It was a stair to him once he had climbed two treads of it:
      the first two were taken as a man trips up them. Asked once a step, when a foot
      leaves the ground: two treads, one behind the other, in the metre ahead. */
   function seesStair(ch, G) {
-    const v = Math.hypot(G.vx, G.vz), g = ch.group; if (v < 0.25 || G.back > 0.5 || G.M.wRun > 0.4 || G.tread) return false;
+    const v = hypot2(G.vx, G.vz), g = ch.group; if (v < 0.25 || G.back > 0.5 || G.M.wRun > 0.4 || G.tread) return false;
     const hx = G.vx / v, hz = G.vz / v, y0 = g.position.y; let last = null, n = 0, way = 0, flat = 0, lo = 9, hi = -9; G.slope = false;
     for (let d = 0.10; d < 1.0; d += 0.11) {
       const q = groundY(g.position.x + hx * d, g.position.z + hz * d, (last != null ? last : y0) + 0.6); if (q == null) return false;
@@ -860,7 +880,7 @@
     // (braking, he is slower by the time it lands and gets less far until then)
     let go = G.moving ? tRem : 0;
     if (G.acc < -0.4 && G.moving && G.back < 0.5) {
-      const v0 = Math.max(0.05, Math.hypot(G.vx, G.vz)), a = Math.min(8, -G.acc), t = Math.min(tRem, v0 / a);
+      const v0 = Math.max(0.05, hypot2(G.vx, G.vz)), a = Math.min(8, -G.acc), t = Math.min(tRem, v0 / a);
       go = t - 0.5 * a * t * t / v0; ahead *= clamp01(1 - a * tRem / v0);
     }
     // Integrate the tangent to touchdown as a circular arc. The smoothed
@@ -893,18 +913,18 @@
        Past the middle of the swing the spot may still move on, not back (as far
        as he can stand on it: a foot's length in front of him), and a man who has
        stopped puts it down there and brings the other one up to it. */
-    if (F.u > 0.5 && F.hx != null && !F.bp && (!F.idle || F.stopped)) {
+    if (F.u > 0.5 && is(F.hx) && !F.bp && (!F.idle || F.stopped)) {
       if (F.idle) { tx = F.hx; tz = F.hz; }
       else {
-        const vl = Math.hypot(G.vx, G.vz), hx = vl > 0.25 ? G.vx / vl : s, hz = vl > 0.25 ? G.vz / vl : c;
+        const vl = hypot2(G.vx, G.vz), hx = vl > 0.25 ? G.vx / vl : s, hz = vl > 0.25 ? G.vz / vl : c;
         const back = (F.hx - tx) * hx + (F.hz - tz) * hz, lead = (tx - grp.position.x - G.ox - G.vx * go) * hx + (tz - grp.position.z - G.oz - G.vz * go) * hz;
         const k = Math.min(back, 0.15 * g.Lw - lead);
         if (k > 0) { tx += hx * k; tz += hz * k; }
       }
     }
     // (and it does not jump: whoever is nudged as his foot comes down puts it down there)
-    if (F.u > 0.5 && F.hx != null && !F.bp && G.dtN > 0) {
-      const ex = tx - F.hx, ez = tz - F.hz, d = Math.hypot(ex, ez), m = (0.6 + 9 * (1 - F.u)) * G.dtN;
+    if (F.u > 0.5 && is(F.hx) && !F.bp && G.dtN > 0) {
+      const ex = tx - F.hx, ez = tz - F.hz, d = hypot2(ex, ez), m = (0.6 + 9 * (1 - F.u)) * G.dtN;
       if (d > m && d < 0.6) { tx = F.hx + ex * m / d; tz = F.hz + ez * m / d; }
     }
     F.hx = tx; F.hz = tz;
@@ -922,12 +942,12 @@
        standing man's foot) and moved to the nearest floor where the sole is
        in nobody; the stride comes out shorter, longer or wider by that. */
     const BP = G.tread ? null : CBZ.bodyParts;
-    if (BP && BP.near(ch) && BP.footSpot(ch, tx, F.gy != null ? F.gy : grp.position.y, tz, yawP + toe, _bs)) { tx = _bs.x; tz = _bs.z; F.bp = true; }
+    if (BP && BP.near(ch) && BP.footSpot(ch, tx, is(F.gy) ? F.gy : grp.position.y, tz, yawP + toe, _bs)) { tx = _bs.x; tz = _bs.z; F.bp = true; }
     // (the landing's move onto one tread, decided once a step below; on a stair as he lifts
     // the foot, and looked at once more on its way down)
     if (F.tyOk === 1 && F.u > 0.5) F.tyOk = false;
     // (the tread he chose stays where it is: braking, his landing ran back from it onto the floor he was leaving)
-    const held = G.stair && F.tyAsk && !F.idle && Math.hypot(F.kx - tx, F.kz - tz) < 0.62 * g.Lw;
+    const held = G.stair && F.tyAsk && !F.idle && hypot2(F.kx - tx, F.kz - tz) < 0.62 * g.Lw;
     if (held) { F.tsx = F.kx - tx; F.tsz = F.kz - tz; }
     const wsx = F.tsx || 0, wsz = F.tsz || 0;
     if (held || F.tyOk) { tx += wsx; tz += wsz; }
@@ -1001,7 +1021,7 @@
           }
         }
       }
-      F.gy = gy != null && Math.abs(gy - grp.position.y) < 0.7 ? gy : null;
+      F.gy = gy != null && Math.abs(gy - grp.position.y) < 0.7 ? gy : NaN;
       F.tx = F.kx = tx; F.tz = F.kz = tz;
       if (G.stair && gy != null && !F.idle) {
         const hx = Math.sin(yawP), hz = Math.cos(yawP), up = Math.abs(gy - O.y), run = Math.abs((tx - O.x) * hx + (tz - O.z) * hz);
@@ -1016,16 +1036,16 @@
        slope read off a root that had just stepped down a slab edge put a
        level-floor landing 20 cm under the floor, and the foot cut through
        the floor for the first half of the swing. */
-    if (!F.tyOk && F.gy0 === undefined) {
+    if (!F.tyOk && F.gy0 === Infinity) {
       const q = G.tread ? null : groundY(tx, tz, grp.position.y + 0.6);
-      F.gy0 = q != null && Math.abs(q - grp.position.y) < 0.7 ? q : null;
+      F.gy0 = q != null && Math.abs(q - grp.position.y) < 0.7 ? q : NaN;
     }
-    F.ty = F.gy != null ? F.gy : F.gy0 != null ? F.gy0 : grp.position.y + G.grad * along;
+    F.ty = is(F.gy) ? F.gy : is(F.gy0) && F.gy0 !== Infinity ? F.gy0 : grp.position.y + G.grad * along;
     /* WHAT HE FINDS OUT ON THE WAY IS SPREAD OVER THE REST OF THE STEP. The tread was
        asked half way through the swing, and the frame it was known the landing was a
        step higher and a hand further back: the ankle went up 17 cm in that frame, the
        knee 25 degrees, on every stair. */
-    if (F.tyL != null) F.ey += F.tyL - F.ty;
+    if (is(F.tyL)) F.ey += F.tyL - F.ty;
     F.ex += wsx - F.tsx; F.ez += wsz - F.tsz; F.tyL = F.ty;
     const q = G.dtN > 0 ? Math.max(0, 1 - G.dtN / Math.max(G.dtN, 0.5 * tRem)) : 1;
     F.ex *= q; F.ey *= q; F.ez *= q;
@@ -1048,7 +1068,7 @@
     return p * dir;
   }
   function swingPsi(M, F, u, dir, walk) {
-    const mid = -0.10 * dir, to = F.idle ? 0 : F.psT != null ? F.psT : tdPsi(M, dir);
+    const mid = -0.10 * dir, to = F.idle ? 0 : is(F.psT) ? F.psT : tdPsi(M, dir);
     const r = u < 0.4 ? lerp(F.spsi, mid, ease(u / 0.4)) : lerp(mid, to, ease((u - 0.4) / 0.6));
     return walk > 0 ? lerp(r, F.spsi * along(WP, u) + to * along(WT, u), walk) : r;
   }
@@ -1106,15 +1126,14 @@
   // how far the hips must come down for foot i's ankle to be in the straight
   // leg's reach (model units; <= 0: it reaches). _nz: the ankle's fore/aft
   // from its hip (model frame, - = behind)
-  let _nz = 0, _nyaw = 0;
   function needOf(ch, G, g, i, F, ahead) {
-    if (ahead) toModel(ch, G, F.lx, F.ly, F.lz, _p); else toModel(ch, G, F.ax, F.ay, F.az, _p);
+    if (ahead) toModel(ch, G, F.lx, F.ly, F.lz, _p); else ankleModel(ch, G, F, _p);
     const tx = _p.x - _hip[i].x, ty = _p.y - _hip[i].y, tz = _p.z - _hip[i].z;
     const R = g.dmax * g.dmax - tx * tx - tz * tz;
     // (along the FOOT's heading: rolling up on the toe only brings the ankle
     // toward a hip that is ahead of the foot the way the foot points)
-    const fa = (F.sw ? F.yaw : F.cyaw) - _nyaw;
-    _nz = tx * Math.sin(fa) + tz * Math.cos(fa);
+    const fa = (F.sw ? F.yaw : F.cyaw) - _n.nyaw;
+    _n.nz = tx * Math.sin(fa) + tz * Math.cos(fa);
     return R > 0 ? -ty - Math.sqrt(R) : -ty - 0.05;
   }
   /* THE BODY RISES, IT IS NOT PUT UP. The root takes a kerb or a tread in the
@@ -1134,20 +1153,20 @@
      time the foot in the air is down: up over the leg he stands on, down on it. */
   function treadY(G) {
     const A = G.feet[0], B = G.feet[1];
-    if (!G.stair || !G.moving || G.M.wRun > 0.5 || A.idle || B.idle || (A.sw && B.sw)) return null;
+    if (!G.stair || !G.moving || G.M.wRun > 0.5 || A.idle || B.idle || (A.sw && B.sw)) return NaN;
     const F = A.sw ? A : B.sw ? B : null, O = F === A ? B : A;
     if (!F) return Math.min(A.y, B.y);
-    const a = Math.min(F.y, O.y), b = F.ty != null && F.tyL != null ? Math.min(O.y, F.tyL) : a;
+    const a = Math.min(F.y, O.y), b = is(F.tyL) ? Math.min(O.y, F.tyL) : a;
     // (down: he is let down the last of it by the leg he lands on)
     return lerp(a, clamp(b, a - 0.26, a + 0.26), ease(F.u) * (b < a ? 0.74 : 1));
   }
   function risen(G, y, dt) {
-    const yT = dt > 0 && G.init && G.ry != null ? treadY(G) : null;
-    if (yT != null && Math.abs(yT - y) < 0.42 && Math.abs(yT - G.ry) < 0.42) {
+    const yT = dt > 0 && G.init && is(G.ry) ? treadY(G) : NaN;
+    if (Math.abs(yT - y) < 0.42 && Math.abs(yT - G.ry) < 0.42) {
       const r = damp(G.ry, yT, 14, dt); G.rv = (r - G.ry) / dt; G.rf = damp(G.rf, G.rv, 6, dt); G.ry = r; G.ry0 = y; G.re = y - r;
       return y - r;
     }
-    if (G.ry == null || !G.init || Math.abs(y - G.ry) > 0.45 || !(dt > 0)) { if (!(dt > 0) && G.ry != null && Math.abs(y - G.ry) <= 0.45) return clamp(y - G.ry, -0.10, 0.24); G.ry = G.ry0 = y; G.rv = G.rf = 0; return 0; }
+    if (!is(G.ry) || !G.init || Math.abs(y - G.ry) > 0.45 || !(dt > 0)) { if (!(dt > 0) && is(G.ry) && Math.abs(y - G.ry) <= 0.45) return clamp(y - G.ry, -0.10, 0.24); G.ry = G.ry0 = y; G.rv = G.rf = 0; return 0; }
     G.rf = damp(G.rf, (y - G.ry0) / dt, 2.2, dt); G.ry0 = y;
     let e = y - G.ry;
     if (Math.abs(e) < 1e-5 && Math.abs(G.rv) < 1e-4 && Math.abs(G.rf) < 1e-4) { G.ry = y; G.rv = G.rf = 0; return 0; }
@@ -1174,9 +1193,8 @@
   // (a door may have opened meanwhile), and one beside a wall as ever.
   const ASK_ON = 1.5;
   const end = {}, hit = {}, wallCandidates = [];
-  let wallGap = 0;
   function nearWall(G, p, radius) {
-    wallGap = 0;
+    _n.wallGap = 0;
     if (!CBZ.queryCollidersInto) return true;
     if (G.wg > radius && CBZ.now - G.wt < 500 && CBZ.now >= G.wt && Math.abs(p.y - G.wy) < 0.2) {
       const mx = p.x - G.wx, mz = p.z - G.wz, d = G.wg - radius; if (mx * mx + mz * mz < d * d) return false;
@@ -1191,11 +1209,11 @@
       if (d2 < g2) g2 = d2;
       if (dx <= radius && dz <= radius && !(c.y1 <= p.y)) found = true;
     }
-    wallGap = Math.sqrt(g2) - 0.002;
-    G.wg = Math.min(wallGap, radius + ASK_ON); G.wx = p.x; G.wy = p.y; G.wz = p.z; G.wt = CBZ.now;
+    _n.wallGap = Math.sqrt(g2) - 0.002;
+    G.wg = Math.min(_n.wallGap, radius + ASK_ON); G.wx = p.x; G.wy = p.y; G.wz = p.z; G.wt = CBZ.now;
     return found;
   }
-  const outOfReach = (o, r) => { const x = end.x-o.x, z = end.z-o.z, d = wallGap-r; return d > 0 && x*x + z*z < d*d; };
+  const outOfReach = (o, r) => { const x = end.x-o.x, z = end.z-o.z, d = _n.wallGap-r; return d > 0 && x*x + z*z < d*d; };
   function clearWall(origin, F, g) {
     const yaw = F.sw ? F.yaw : F.cyaw;
     const x = Math.sin(yaw), z = Math.cos(yaw), r = g.W * g.s * 0.54;
@@ -1214,7 +1232,7 @@
   // A high knee can reach past a safe toe. Shorten that stride and
   // fold the shin back enough to preserve the ankle's landing height.
   function clearKnee(ch, leg, low, g) {
-    if ((g.T + g.hipX + 0.25 + g.W*0.55) * g.s < wallGap) return;      // (a knee is a thigh from its hip)
+    if ((g.T + g.hipX + 0.25 + g.W*0.55) * g.s < _n.wallGap) return;      // (a knee is a thigh from its hip)
     low.updateWorldMatrix(true, false);
     const e = low.matrixWorld.elements, origin = ch.group.position;
     end.x = e[12]; end.z = e[14];
@@ -1231,7 +1249,7 @@
     const k = low.rotation.x;
     const drop = (g.T + g.S*Math.cos(k))*Math.cos(r.z)*Math.cos(r.x) - g.S*Math.sin(k)*Math.sin(r.x);
     const a = Math.cos(th)*Math.cos(ab), b = Math.sin(th);
-    const bend = Math.acos(clamp((drop-g.T*a)/(g.S*Math.hypot(a,b)), -1, 1)) - Math.atan2(b,a);
+    const bend = Math.acos(clamp((drop-g.T*a)/(g.S*hypot2(a,b)), -1, 1)) - Math.atan2(b,a);
     r.set(th, r.y, ab);
     low.rotation.x = clamp(bend, 0, LEG_LIMITS.knee);
   }
@@ -1243,7 +1261,7 @@
     if (CBZ.game?.mode !== "city") return;
     const g = geo(ch);
     if (!g) return;
-    const rootY = ch.group.position.y; _sink = 0;
+    const rootY = ch.group.position.y; _n.sink = 0;
     for (let li = 0; li < 2; li++) {
       const leg = li ? ch.parts.rl : ch.parts.ll, low = leg.userData.low, foot = leg.userData.foot;
       if (!low || !foot) continue;
@@ -1333,15 +1351,14 @@
   // (made once, not for every body in every step: each closure here cost a box for all it looks at)
   const FLEX = [-0.35, 0.7];
   function dutyOf(M, i, hurtI, lsev) { return hurtI < 0 ? M.duty : i === hurtI ? M.duty * (1 - 0.30 * lsev) : Math.min(0.86, M.duty * (1 + 0.14 * lsev)); }
-  // the leg solved to _p, in the hips' yawed frame (cH, sH: that yaw)
-  function ikTo(i, g, cH, sH) {
-    const tx = _p.x - _hip[i].x, ty = _p.y - _hip[i].y, tz = _p.z - _hip[i].z;
+  // the leg solved to _p, in the hips' yawed frame (_n.cH, _n.sH: that yaw)
+  function ikTo(i, g) {
+    const cH = _n.cH, sH = _n.sH, tx = _p.x - _hip[i].x, ty = _p.y - _hip[i].y, tz = _p.z - _hip[i].z;
     legIK(tx * cH - tz * sH, ty, tx * sH + tz * cH, g.T, g.S, _ik);
   }
   // the planted foot pitched to `to` about its contact, and the leg solved to it again
-  function rollOn(ch, G, g, F, i, to, cH, sH) {
-    F.psi = to; ankleFrom(g, F.cx, F.y, F.cz, F.cyaw, to, _ank); F.ax = _ank.x; F.ay = _ank.y; F.az = _ank.z;
-    toModel(ch, G, F.ax, F.ay, F.az, _p); ikTo(i, g, cH, sH); return to;
+  function rollOn(ch, G, g, F, i, to) {
+    rollTo(g, F, to); ankleModel(ch, G, F, _p); ikTo(i, g); return to;
   }
   // how far the line hip-ankle lies off the thigh when the knee is bent by k
   function ankleLine(g, k) { return Math.atan2(g.S * Math.sin(k), g.T + g.S * Math.cos(k)); }
@@ -1379,9 +1396,9 @@
     if (want === 0 && G.w < 0.02) G.w = 0;
     const W0 = G.w;
     if (W0 <= 0) {
-      G.init = false; G.ry = null; G.drop = 0; ch._gFootW = 0; ch._gFeetNow = false;
-      for (const k of LEGS) {
-        const leg = ch.parts[k];
+      G.init = false; G.ry = NaN; G.drop = 0; ch._gFootW = 0; ch._gFeetNow = false;
+      for (let i = 0; i < 2; i++) {
+        const leg = ch.parts[LEGS[i]];
         if (leg && leg.rotation.order !== "XYZ") { leg.rotation.y = 0; leg.rotation.order = "XYZ"; }
       }
       return;
@@ -1391,7 +1408,7 @@
     const mel = ch.kickT > 0 || (ch.footStep && ch.footStep.on) || ch._mountK > 0 || (ch._mStep && ch._mStep.on);
     if (mel) G.adopt = true;
     else if (G.adopt) { G.adopt = false; G.init = false; }
-    _sink = sinkOf(ch, G, dt);
+    _n.sink = sinkOf(ch, G, dt);
     if (!G.init) plantInit(ch, G, g);
     const M = G.M, yaw = grp.rotation.y;
     const c = frac((ch.phase || 0) / TAU);
@@ -1414,13 +1431,13 @@
       const DU = i ? duty1 : duty0;
       if (moving) {
         const cl = frac(c - TD[i]);
-        const wrapped = F.pcl != null && cl + 0.5 < F.pcl;    // the cycle came round: touchdown is due
+        const wrapped = cl + 0.5 < F.pcl;    // the cycle came round: touchdown is due
         F.pcl = cl;
         const inStance = cl < DU;
         if (F.sw) {
           if (F.idle) { F.u += dt / F.dur; }   // (dt 0: no progress)
           else {
-            const u = wrapped ? 1 : clamp01((cl - F.cl0) / Math.max(0.05, 1 - F.cl0));
+            const u = wrapped ? 1 : clamp01((cl - (F.cl0 || 0)) / Math.max(0.05, 1 - (F.cl0 || 0)));
             const nu = Math.max(F.u, u);
             if (dt > 0) F.ur = (nu - F.u) / dt || F.ur;
             F.u = nu;
@@ -1456,17 +1473,17 @@
       } else if (F.sw) {
         // stopping mid-swing: the foot finishes its step, where it was going if it was nearly there
         if (!F.idle) F.stopped = F.u > 0.5;
-        F.idle = true; F.pcl = null;
+        F.idle = true; F.pcl = NaN;
         F.u += dt * Math.max(F.ur || 0, 1 / 0.32);
         if (F.u >= 1) touchdown(ch, G, g, F, i);
-      } else F.pcl = null;
+      } else F.pcl = NaN;
     }
 
     let lag = 0;
     if (moving && !G.stair && M.sweep > 0.1 && G.lat < 0.5 && G.back < 0.5) {
-      const v = Math.hypot(G.vx, G.vz) || 1, hx = G.vx / v, hz = G.vz / v;
+      const v = hypot2(G.vx, G.vz) || 1, hx = G.vx / v, hz = G.vz / v;
       for (let i = 0; i < 2; i++) {
-        const F = G.feet[i]; if (F.sw || F.idle || F.pcl == null) continue;
+        const F = G.feet[i]; if (F.sw || F.idle || !is(F.pcl)) continue;
         const e = (M.share - F.pcl / (i ? duty1 : duty0)) - ((F.x - grp.position.x - G.ox) * hx + (F.z - grp.position.z - G.oz) * hz) / M.sweep;
         if (Math.abs(e) > Math.abs(lag)) lag = e;
       }
@@ -1490,9 +1507,9 @@
           let nx = grp.position.x + G.ox + R.lat * cy + R.fore * sy, nz = grp.position.z + G.oz - R.lat * sy + R.fore * cy;
           // (where it would be put down: beside a body that lies on its rest spot, not stepping at it for ever)
           if (!G.tread && CBZ.bodyParts && CBZ.bodyParts.near(ch) && CBZ.bodyParts.footSpot(ch, nx, grp.position.y, nz, yH + R.toe, _bs)) { nx = _bs.x; nz = _bs.z; }
-          let off = Math.hypot(F.x - nx, F.z - nz) / (0.085 * g.Lw / 0.665);
+          let off = hypot2(F.x - nx, F.z - nz) / (0.085 * g.Lw / 0.665);
           // (a man who has pulled up stands as he came to stand, one foot half a step in front: he does not take it back)
-          if (!stance && !ch._wtS && (F.x - nx) * sy + (F.z - nz) * cy > 0.72 * Math.hypot(F.x - nx, F.z - nz)) {
+          if (!stance && !ch._wtS && (F.x - nx) * sy + (F.z - nz) * cy > 0.72 * hypot2(F.x - nx, F.z - nz)) {
             const O = G.feet[1 - i];
             if (Math.abs((O.x - grp.position.x - G.ox) * sy + (O.z - grp.position.z - G.oz) * cy) < 0.10) off *= 0.42;
           }
@@ -1516,7 +1533,7 @@
     for (let i = 0; i < 2; i++) {
       const F = G.feet[i];
       if (F.sw) {
-        const tRem = F.idle ? (1 - F.u) * F.dur : (1 - F.u) * (1 - (F.cl0 != null ? F.cl0 : M.duty)) / Math.max(0.2, M.fc * catchUp(G));
+        const tRem = F.idle ? (1 - F.u) * F.dur : (1 - F.u) * (1 - (is(F.cl0) ? F.cl0 : M.duty)) / Math.max(0.2, M.fc * catchUp(G));
         swingTarget(ch, G, g, i, F, tRem);
         /* UP A STAIR HE LANDS ON THE BALL OF HIS FOOT. The knee is far out over the
            tread and no ankle folds that far, so the heel stands up the moment there
@@ -1549,7 +1566,7 @@
         /* ...AND OVER WHOEVER IS LYING IN THE WAY: the top of any body
            under the foot's path (looked up once a swing, a little after it
            leaves) is cleared by the sole, a step over him, not through. */
-        if (F.top == null && F.u > 0.08) {
+        if (!is(F.top) && F.u > 0.08) {
           F.top = 0;
           const BPs = G.tread ? null : CBZ.bodyParts;
           if (BPs && BPs.near(ch)) {
@@ -1615,7 +1632,7 @@
            is asked again and a foot found inside it is stood on top of it.
            (Only up, and only to a step above the root: a foot planted on a
            lower tread stays on its tread, and a table top is not a floor.) */
-        if (!G.tread && (F.py0 == null || Math.abs(grp.position.y - F.py0) > 0.02)) {
+        if (!G.tread && (!is(F.py0) || Math.abs(grp.position.y - F.py0) > 0.02)) {
           F.py0 = grp.position.y;
           const gy = groundY(F.x, F.z, grp.position.y + 0.6);
           if (gy != null && gy > F.y + 0.005 && gy <= grp.position.y + 0.25) F.y = gy;
@@ -1644,7 +1661,7 @@
         // Reaching for a rapidly moving target can put the whole step into
         // the last two samples. Limit the ankle path before solving the
         // knee, keeping the contact height for the stance and floor checks.
-        if (dt > 0 && F.turnAt === ch._gvN && F.turnX != null) {
+        if (dt > 0 && F.turnAt === ch._gvN && is(F.turnX)) {
           const vx = x - F.turnX, vz = z - F.turnZ;
           const len2 = vx*vx + vz*vz, maxStep = dt * (4 + Math.min(G.v, 8) * 1.23);
           if (len2 > maxStep * maxStep) {
@@ -1666,20 +1683,20 @@
     const walls = CBZ.game?.mode === "city" && CBZ.sweepCircle && want && !G.tread &&
       (ch === CBZ.playerChar || !cam || grp.position.distanceToSquared(cam) < 24 * 24) &&
       nearWall(G, grp.position, g.Lw + g.D*g.s + 0.35);
-    if (walls) for (const F of G.feet) clearWall(grp.position, F, g);
+    if (walls) for (let i = 0; i < 2; i++) clearWall(grp.position, G.feet[i], g);
 
     // ---- the hips come down as far as the planted legs need ----
     // (any travel: a side-step's and a backpedal's trailing foot comes up on
     // its toe like a walk's, where the foot points the way the hips went)
     const canRoll = true;
-    _nyaw = yaw;
+    _n.nyaw = yaw;
     // the weight over the stance foot (sideways), metres -> model units
     let shift = 0;
     if (!G.carried) {
       let n = 0, sx = 0, on = 0; const wt = moving ? 0 : ch._wt || 0, own = wt < 0 ? 0 : 1;
       for (let i = 0; i < 2; i++) {
         if (G.feet[i].sw) continue;
-        toModel(ch, G, G.feet[i].ax, G.feet[i].ay, G.feet[i].az, _q);
+        ankleModel(ch, G, G.feet[i], _q);
         sx += _q.x; n++; if (i === own) on = _q.x;
       }
       let tgt = n ? (sx / n) * (n === 1 ? lerp(0.30, 0.10, M.wRun) : 0.12) * (1 - 0.5 * G.aimK) : 0;
@@ -1695,7 +1712,7 @@
       const leg = i ? ch.parts.rl : ch.parts.ll;
       _hip[i].x = leg.position.x + shW; _hip[i].y = leg.position.y; _hip[i].z = leg.position.z;
     }
-    let low0 = ((G.tread || G.carried ? (G.ry = null, 0) : risen(G, grp.position.y, dt)) + _sink) / g.s * W0;
+    let low0 = ((G.tread || G.carried ? (G.ry = NaN, 0) : risen(G, grp.position.y, dt)) + _n.sink) / g.s * W0;
     if (ch._gDip > 0 || G.dip > 0) {                 // (a blow has his knees give: systems/reactions.js kneesGive)
       const d = ch._gDip > 0 ? (g.T + g.S) * (1 - Math.cos(0.5 * Math.min(1.6, ch._gDip + 0.15))) : 0;
       G.dip = damp(G.dip || 0, d, d > (G.dip || 0) ? 26 : 14, dt); if (!d && G.dip < 0.001) G.dip = 0;
@@ -1753,7 +1770,7 @@
         }
       }
       // (the planted foot furthest behind the hip, flat or already rolling up)
-      if (canRoll && !F.idle && F.psi >= 0 && _nz < -0.10 * g.hipY && dn > rollN) {
+      if (canRoll && !F.idle && F.psi >= 0 && _n.nz < -0.10 * g.hipY && dn > rollN) {
         if (rollI >= 0) need = Math.max(need, rollN);
         rollI = i; rollN = dn;
         continue;
@@ -1798,7 +1815,7 @@
       if (dn > 0) need = Math.max(need, dn);
     }
     // (on the level no foot is worth a squat, walking or running: past that it comes away, on its toe. Level is as deep as he goes into sand or snow)
-    const lay = grp.position.y - _sink, level = !G.stair && Math.abs(G.grad) < 0.12 && Math.abs(G.feet[0].y - lay) < 0.06 && Math.abs(G.feet[1].y - lay) < 0.06;
+    const lay = grp.position.y - _n.sink, level = !G.stair && Math.abs(G.grad) < 0.12 && Math.abs(G.feet[0].y - lay) < 0.06 && Math.abs(G.feet[1].y - lay) < 0.06;
     need = Math.min(need, g.hipY * (level && moving ? 0.06 : 0.45));
     // (he is let down, never dropped: 0.8 m/s, as a man going down on a bent knee)
     // (and sets off and stops as a weight does: it went from nothing to 0.8 m/s in one picture)
@@ -1815,12 +1832,12 @@
 
     // ---- solve the legs (in the hips' yawed frame) ----
     ch._gvN = (ch._gvN | 0) + 1;
-    const HY = G.hy || 0, cH = Math.cos(HY), sH = Math.sin(HY);
+    const HY = G.hy || 0; _n.cH = Math.cos(HY); _n.sH = Math.sin(HY);
     for (let i = 0; i < 2; i++) {
       const F = G.feet[i], leg = i ? ch.parts.rl : ch.parts.ll, low = leg.userData.low;
       let psi = F.psi;
-      toModel(ch, G, F.ax, F.ay, F.az, _p);
-      ikTo(i, g, cH, sH);
+      ankleModel(ch, G, F, _p);
+      ikTo(i, g);
       /* THE ANKLE DECIDES THE ROLL. A planted foot's pitch must be one the
          ankle can make over this shin (the shoe's own range: a work boot
          barely flexes): when the shin leans past it the HEEL HAS TO RISE (late
@@ -1843,17 +1860,17 @@
           const lo = shin + dorsi + 0.012, hi = shin + plant + (F.psL > 0 ? 0.24 : 0) - 0.012;
           const want = lo > hi ? (lo + hi) / 2 : clamp(psi, lo, hi);
           if (Math.abs(want - psi) < 1e-4) break;
-          psi = rollOn(ch, G, g, F, i, want, cH, sH);
+          psi = rollOn(ch, G, g, F, i, want);
         }
-        if (!G.stair) G.tdp = 0; else if (moving && !F.idle && F.pcl != null && F.pcl < 0.06) G.tdp = psi;
-        if (moving && !F.idle && dir > 0 && alongK > 0.6 && F.pcl != null) {
+        if (!G.stair) G.tdp = 0; else if (moving && !F.idle && F.pcl < 0.06) G.tdp = psi;
+        if (moving && !F.idle && dir > 0 && alongK > 0.6 && is(F.pcl)) {
           const least = stanceKnee(M, clamp01(F.pcl / (i ? duty1 : duty0))) * alongK;
           if (_ik.k < least && _p.z < _hip[i].z) {
             // (up on his toe as far as an ankle pushes off over a shin that leans that far: ~60 degrees at a walk)
             const ln = Math.atan2(g.S * Math.sin(_ik.k), g.T + g.S * Math.cos(_ik.k));
             let lo = psi, hi = Math.max(psi, clamp(_ik.th + ln + plant + 0.12, plant + 0.30, 1.10));
-            psi = rollOn(ch, G, g, F, i, hi, cH, sH);
-            if (_ik.k > least) { for (let it = 0; it < 7; it++) { const mid = (lo + hi) * 0.5; psi = rollOn(ch, G, g, F, i, mid, cH, sH); if (_ik.k < least) lo = mid; else hi = mid; } psi = rollOn(ch, G, g, F, i, hi, cH, sH); }
+            psi = rollOn(ch, G, g, F, i, hi);
+            if (_ik.k > least) { for (let it = 0; it < 7; it++) { const mid = (lo + hi) * 0.5; psi = rollOn(ch, G, g, F, i, mid); if (_ik.k < least) lo = mid; else hi = mid; } psi = rollOn(ch, G, g, F, i, hi); }
             // (as far up on his toe as a foot goes and the leg still at a stretch: it leaves now, he does not hang on it)
             else if (_ik.k < 0.75 * least && F.pcl > 0.82 * (i ? duty1 : duty0)) F.over = true;
           }
@@ -1862,7 +1879,7 @@
           const hold = Math.min(F.kn || 0, least) * (1 - M.wRun);
           if (_ik.k < hold - 0.002 && F.pcl > 0.6 * (i ? duty1 : duty0) && _p.z < _hip[i].z) {
             const tx = _p.x - _hip[i].x, ty = _p.y - _hip[i].y, tz = _p.z - _hip[i].z, f = reachAt(g, hold) / Math.max(1e-6, Math.sqrt(tx * tx + ty * ty + tz * tz));
-            _p.x = _hip[i].x + tx * f; _p.y = _hip[i].y + ty * f; _p.z = _hip[i].z + tz * f; ikTo(i, g, cH, sH);
+            _p.x = _hip[i].x + tx * f; _p.y = _hip[i].y + ty * f; _p.z = _hip[i].z + tz * f; ikTo(i, g);
             toWorld(ch, G, _p.x, _p.y, _p.z, _q); F.ax = _q.x; F.ay = _q.y; F.az = _q.z; F.over = true;
           }
         }
@@ -1872,23 +1889,23 @@
         const tx = _p.x - _hip[i].x, ty = _p.y - _hip[i].y, tz = _p.z - _hip[i].z, d = Math.sqrt(tx * tx + ty * ty + tz * tz);
         // (a walker's shin swings out and is caught before the knee is straight: it is, as the heel comes down)
         const least = (lerp(F.klo, swingKnee(F.u), ease(F.u / 0.40)) * wR + Math.max((F.klo - 0.07) * (1 - ease(F.u / 0.35)), 0.19 * (1 - ease((F.u - 0.76) / 0.24))) * (1 - wR)) * alongK + 0.07, k2 = more(_ik.k, least, F.u < 0.5 ? 0.14 * wR + 0.02 : 0.14 * (1 - 0.8 * ease((F.u - 0.76) / 0.24) * (1 - wR)));
-        if (k2 > _ik.k + 1e-4) { const f = reachAt(g, k2) / Math.max(d, 1e-6); _p.x = _hip[i].x + tx * f; _p.y = _hip[i].y + ty * f; _p.z = _hip[i].z + tz * f; ikTo(i, g, cH, sH); }
+        if (k2 > _ik.k + 1e-4) { const f = reachAt(g, k2) / Math.max(d, 1e-6); _p.x = _hip[i].x + tx * f; _p.y = _hip[i].y + ty * f; _p.z = _hip[i].z + tz * f; ikTo(i, g); }
       }
       let th = clamp(_ik.th, -LEG_LIMITS.flex, LEG_LIMITS.ext);
-      const fresh = F.kn != null && dt > 0 && dt < 0.12 && F.knAt === ch._gvN - 1;
+      const fresh = is(F.kn) && dt > 0 && dt < 0.12 && F.knAt === ch._gvN - 1;
       /* A THIGH AT THE END OF ITS RANGE STAYS AT THAT END. A foot somewhere no leg
          goes to (up behind him, for the frames until it is picked up and put down)
          asks for an angle the other side of straight up, and one frame's answer
          was "all the way back", the next one's "all the way forward": a hundred
          and sixty degrees apart. He keeps the end he is at. */
-      if (fresh && F.th != null && (_ik.th > LEG_LIMITS.ext || _ik.th < -LEG_LIMITS.flex)) {
+      if (fresh && is(F.th) && (_ik.th > LEG_LIMITS.ext || _ik.th < -LEG_LIMITS.flex)) {
         const back = Math.abs(wrap(_ik.th - LEG_LIMITS.ext)) + (F.th > -0.79 ? 0 : 0.7), fore = Math.abs(wrap(_ik.th + LEG_LIMITS.flex)) + (F.th > -0.79 ? 0.7 : 0);
         th = back < fore ? LEG_LIMITS.ext : -LEG_LIMITS.flex;
       }
       let ab = clamp(_ik.ph * SIDE[i], -LEG_LIMITS.add, LEG_LIMITS.abd) * SIDE[i];
       // A short-radius reversal can flip the requested abduction in a
       // single sample, even though the knee and forward swing have limits.
-      if (pivot && fresh && F.ab != null) ab = clamp(ab, F.ab - 13 * dt, F.ab + 13 * dt);
+      if (pivot && fresh && is(F.ab)) ab = clamp(ab, F.ab - 13 * dt, F.ab + 13 * dt);
       F.ab = ab;
       let kn = clamp(_ik.k, 0, LEG_LIMITS.knee);
       /* A KNEE HAS A TOP SPEED. A leg at full stretch is a corner of the solve:
@@ -1906,7 +1923,7 @@
       }
       // (and a hip its own: a sprinter's thigh goes ~14 rad/s, this is twice that)
       const thighStep = 28 * dt;
-      if (fresh && F.th != null) th = clamp(th, F.th - thighStep, F.th + thighStep);
+      if (fresh && is(F.th)) th = clamp(th, F.th - thighStep, F.th + thighStep);
       F.kn = kn; F.knAt = ch._gvN; F.th = th;
       // the hip's yaw is outermost (about the vertical at the joint): YXZ.
       // With no yaw the two orders are the same rotation, so a writer that
@@ -2008,7 +2025,7 @@
     if (!G) return;
     if (ch.body && (G.shx || G.shy)) { ch.body.position.x -= G.shx; ch.body.position.y -= G.shy; }
     G.shx = G.shy = 0;
-    G.init = false; G.px = null; G.vx = 0; G.vz = 0; G.v = 0; G.vf = 0; G.pivot = G.bend = G.yawRate = 0;
+    G.init = false; G.px = NaN; G.vx = 0; G.vz = 0; G.v = 0; G.vf = 0; G.pivot = G.bend = G.yawRate = 0;
     G.still = 0; G.tread = false; G.ox = 0; G.oz = 0; G.moving = false; G.drop = 0; G.far = false;
   }
 
@@ -2185,7 +2202,7 @@
     const W = ch._walk, T = W.L;
     // (taken up, or another's at the same pace: out of the pose he is in)
     if (!W.on || W.of !== T && W.sp === W.ofSp) {
-      W.from = keep(ch, W, ch._gv || W); W.left = TAKE_T; W.on = true; reset(ch);
+      W.from = keep(ch, W, ch._gv || W, W.from); W.left = TAKE_T; W.on = true; reset(ch);
       if (ch._hsY && ch.neck) ch.neck.rotation.y -= ch._hsY;
       ch._hsY = ch._jyD = 0;
     }
@@ -2222,8 +2239,9 @@
     return false;
   }
   // a pose, off the joints: each turn both ways it is written down, and where the hips are carried
-  function keep(ch, W, G) {
-    const N = W.nodes, a = new Float32Array(N.length * 8 + 7), b = ch.body.position; let k = 0;
+  // (into: the sheet he wrote his last one on. A walk's own poses are kept for good, each on its own)
+  function keep(ch, W, G, into) {
+    const N = W.nodes, a = into && into.length === N.length * 8 + 7 ? into : new Float32Array(N.length * 8 + 7), b = ch.body.position; let k = 0;
     for (let n = 0; n < N.length; n++) {
       const q = N[n].quaternion, r = N[n].rotation;
       a[k++] = q.x; a[k++] = q.y; a[k++] = q.z; a[k++] = q.w; a[k++] = r.x; a[k++] = r.y; a[k++] = r.z; a[k++] = r.order === "YXZ" ? 1 : 0;

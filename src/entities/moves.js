@@ -69,6 +69,12 @@
   if (!CBZ) return;
 
   const PI = Math.PI, TAU = PI * 2;
+  // Math.hypot of two, to the last bit, without the list it makes of them each time (entities/gait.js hypot2)
+  function hypot2(a, b) {
+    a = Math.abs(a); b = Math.abs(b);
+    const m = a > b ? a : b; if (!(m > 0) || m === Infinity) return m === Infinity || a === b ? m : NaN;
+    a /= m; b /= m; return Math.sqrt(a * a + b * b) * m;
+  }
   function wrap(a) { a = (a + PI) % TAU; if (a < 0) a += TAU; return a - PI; }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function damp(cur, target, rate, dt) { return cur + (target - cur) * (1 - Math.exp(-rate * dt)); }
@@ -214,7 +220,7 @@
       if (w2 > 0.2 && d < 2.2) {
         const t = -(rx * wx + rz * wz) / w2;
         if (t > -0.05 && t < 0.75) {
-          const cx = rx + wx * t, cz = rz + wz * t, side = cx * rgx + cz * rgz, k = clamp((R + 0.20 - Math.hypot(cx, cz)) / 0.30, 0, 1) * clamp((0.75 - t) / 0.3, 0, 1);
+          const cx = rx + wx * t, cz = rz + wz * t, side = cx * rgx + cz * rgz, k = clamp((R + 0.20 - hypot2(cx, cz)) / 0.30, 0, 1) * clamp((0.75 - t) / 0.3, 0, 1);
           if (k > Math.abs(_av.slip)) _av.slip = side >= 0 ? k : -k;
         }
       }
@@ -318,7 +324,7 @@
        posed, stood where he was told) still had the speed it was put down with, and was at a full walk in his first picture. */
     const now0 = CBZ.now || 0, gap = (now0 - (m.at || now0)) / 1000;
     if (gap > dt * 2.5 + 0.06) {
-      const gx = m.lx != null ? pos.x - m.lx : 0, gz = m.lx != null ? pos.z - m.lz : 0, g = Math.hypot(gx, gz) / gap, k = g > 0.05 && g < 9 ? 1 / gap : 0;
+      const gx = m.lx != null ? pos.x - m.lx : 0, gz = m.lx != null ? pos.z - m.lz : 0, g = hypot2(gx, gz) / gap, k = g > 0.05 && g < 9 ? 1 / gap : 0;
       m.vx = gx * k; m.vz = gz * k; m.speed = k ? g : 0; m.ex = null; m.wx = m.wz = 0; m.ldt = gap;
     }
     m.radius = radius; m.at = now0;
@@ -360,18 +366,18 @@
     }
 
     const vffX = o.vffX || 0, vffZ = o.vffZ || 0;
-    const vff = Math.hypot(vffX, vffZ);
+    const vff = hypot2(vffX, vffZ);
     let dx = tx - pos.x, dz = tz - pos.z;
-    const dist = Math.hypot(dx, dz);
+    const dist = hypot2(dx, dz);
 
     // ---- arrival latch (hysteresis) --------------------------------------
     if (m.offT > 0) m.offT -= dt;
     if (m.arrived) {
-      const moved = m.gx == null ? 0 : Math.hypot(tx - m.gx, tz - m.gz);
+      const moved = m.gx == null ? 0 : hypot2(tx - m.gx, tz - m.gz);
       // (a point on the way is nobody's place: whoever stood within a step of the first of them never set out)
       if (vff > 0.25 || dist > stop + (m.offT > 0 ? 1.6 : REARM) || moved > REARM || (o.leg && speedMax > 0.05 && dist > 0.12)) m.arrived = false;
     }
-    if (!m.arrived && !o.leg && vff < 0.25 && dist <= stop && Math.hypot(m.vx, m.vz) < 0.6) {
+    if (!m.arrived && !o.leg && vff < 0.25 && dist <= stop && hypot2(m.vx, m.vz) < 0.6) {
       m.arrived = true; m.gx = tx; m.gz = tz;
     }
 
@@ -440,9 +446,9 @@
       // feed-forward (formations): his velocity plus our correction
       if (vff > 0) {
         wx += vffX; wz += vffZ;
-        const wl = Math.hypot(wx, wz), cap = Math.max(speedMax, vff * 1.25);
+        const wl = hypot2(wx, wz), cap = Math.max(speedMax, vff * 1.25);
         if (wl > cap) { wx *= cap / wl; wz *= cap / wl; }
-        want = Math.hypot(wx, wz);
+        want = hypot2(wx, wz);
         if (want > 1e-4) { hx = wx / want; hz = wz / want; }
       }
       // ---- local avoidance ------------------------------------------------
@@ -457,7 +463,7 @@
       if (lod === 0 && (m.avD || m.ax || m.az)) {
         const c = Math.cos(m.avD), q = Math.sin(m.avD);
         let nx = hx * c - hz * q + m.ax, nz = hz * c + hx * q + m.az;
-        const nl = Math.hypot(nx, nz);
+        const nl = hypot2(nx, nz);
         if (nl > 1e-4) { nx /= nl; nz /= nl; wx = nx * want; wz = nz * want; }
       }
     } else if (vff > 0) {
@@ -465,7 +471,7 @@
     }
 
     // ---- facing: bounded yaw rate ---------------------------------------
-    const vNow = Math.hypot(m.vx, m.vz);
+    const vNow = hypot2(m.vx, m.vz);
     let faceWant;
     if (o.face != null) faceWant = o.face;
     else if (want > 0.05) {
@@ -513,7 +519,7 @@
     // SENT OFF BY SOMEBODY (push): his feet are busy catching it, his own errand waits
     let kx = 0, kz = 0;
     if (m.kx || m.kz) {
-      const k = Math.hypot(m.kx, m.kz), left = Math.max(0, k - CATCH * dt) / k, will = 1 - clamp(k / 0.9, 0, 1);
+      const k = hypot2(m.kx, m.kz), left = Math.max(0, k - CATCH * dt) / k, will = 1 - clamp(k / 0.9, 0, 1);
       kx = m.kx * dt; kz = m.kz * dt; m.kx *= left; m.kz *= left;
       if (k < 0.05) m.kx = m.kz = 0;
       wx *= will; wz *= will; wantG *= will; m.restT = 0; m.stuckT = 0;
@@ -529,9 +535,9 @@
     m.qx = wx; m.qz = wz;
     // ---- velocity with acceleration limits --------------------------------
     let ex = wx - m.vx, ez = wz - m.vz;
-    const el = Math.hypot(ex, ez);
+    const el = hypot2(ex, ez);
     if (el > 1e-6) {
-      const wl = Math.hypot(wx, wz);
+      const wl = hypot2(wx, wz);
       // speeding up along the way we already go uses accel; turning/stopping uses decel (a bit harder)
       const speedingUp = wl > vNow && (m.vx * wx + m.vz * wz) >= 0.7 * vNow * wl;
       const cap = (lod >= 2 ? 3 : 1) * (speedingUp ? accel : decel * 1.6) * dt;
@@ -577,7 +583,7 @@
         if (into < 0) { m.vx -= nx * into; m.vz -= nz * into; }
       }
     }
-    m.speed = Math.hypot(m.vx, m.vz); m.ex = pos.x; m.ez = pos.z;
+    m.speed = hypot2(m.vx, m.vz); m.ex = pos.x; m.ez = pos.z;
 
     // ---- stuck recovery ---------------------------------------------------
     const trying = !m.arrived && wantG > 0.3 && dist > stop + 0.5 && (m.speed > wantG * 0.5 || m.blk > 0);
@@ -590,7 +596,7 @@
         // one side per episode (committed, never see-sawing), each retry longer
         // (the side that what holds him leaves open; square on to it, by who he is)
         if (m.stuckN === 0) {
-          const sd = (dist > 1e-4 ? (m.wz * dx - m.wx * dz) / dist : 0), wl = Math.hypot(m.wx, m.wz);
+          const sd = (dist > 1e-4 ? (m.wz * dx - m.wx * dz) / dist : 0), wl = hypot2(m.wx, m.wz);
           m.detourS = Math.abs(sd) > 0.15 * wl && wl > 0.1 ? (sd > 0 ? 1 : -1) : (m.id & 1) ? 1 : -1;
         }
         else if (m.stuckN === 4) m.detourS = -m.detourS;   // that side is a dead end: try the other
@@ -610,7 +616,7 @@
   function push(m, vx, vz) {
     if (!m || !((CBZ.now || 0) - m.at < 90)) return false;
     // (his own way into it is gone too: he does not walk on through the man who stopped him)
-    const v = Math.hypot(vx, vz), into = v > 1e-6 ? (m.vx * vx + m.vz * vz) / v : 0;
+    const v = hypot2(vx, vz), into = v > 1e-6 ? (m.vx * vx + m.vz * vz) / v : 0;
     if (into < 0) { const k = Math.min(-into, v) / v; m.vx += vx * k; m.vz += vz * k; vx -= vx * k; vz -= vz * k; }
     m.kx += vx; m.kz += vz;
     if (m.arrived) m.offT = 2.5 + (m.id * 0.37) % 2.5;
@@ -704,7 +710,7 @@
     let c = 0;
     for (let i = 0; i < asg.length; i++) {
       const j = asg[i]; if (j < 0) continue;
-      const p = spotOf(members[i], getPos); c += Math.hypot(p.x - slots[j].x, p.z - slots[j].z);
+      const p = spotOf(members[i], getPos); c += hypot2(p.x - slots[j].x, p.z - slots[j].z);
     }
     return c;
   }
@@ -718,7 +724,7 @@
         const p = spotOf(members[i], getPos);
         for (let j = 0; j < slots.length; j++) {
           if (used[j]) continue;
-          const d = Math.hypot(p.x - slots[j].x, p.z - slots[j].z);
+          const d = hypot2(p.x - slots[j].x, p.z - slots[j].z);
           if (d < bd) { bd = d; bi = i; bj = j; }
         }
       }
@@ -747,7 +753,7 @@
       update(px, pz, pyaw, dt) {
         if (!(dt > 0)) return F;
         F.t += dt;
-        if (F.px == null || Math.hypot(px - F.px, pz - F.pz) > 8) {
+        if (F.px == null || hypot2(px - F.px, pz - F.pz) > 8) {
           F.px = px; F.pz = pz; F.vx = F.vz = 0;
           if (F.h == null) F.h = pyaw || 0;
         }
@@ -755,7 +761,7 @@
         F.px = px; F.pz = pz;
         // smoothed principal velocity (a footstep wobble is not a heading)
         F.vx = damp(F.vx, ivx, 5, dt); F.vz = damp(F.vz, ivz, 5, dt);
-        F.speed = Math.hypot(F.vx, F.vz);
+        F.speed = hypot2(F.vx, F.vz);
         F.moving = F.moving ? F.speed > 0.25 : F.speed > 0.5;
         // frame heading follows TRAVEL at a bounded rate; at rest it eases to
         // where he faces, slowly (a man turning on the spot does not spin his detail)
@@ -844,7 +850,7 @@
     // the grade under his last stride or so (step reads it: a stair, not a kerb)
     const m = a && a._mv;
     if (m) {
-      const run = m.gx0 == null ? 0 : Math.hypot(pos.x - m.gx0, pos.z - m.gz0), rise = m.gy0 == null ? 0 : g - m.gy0;
+      const run = m.gx0 == null ? 0 : hypot2(pos.x - m.gx0, pos.z - m.gz0), rise = m.gy0 == null ? 0 : g - m.gy0;
       if (run > 1 || Math.abs(rise) > 1) { m.gR = m.gN = 0; }
       else if (run > 1e-4) { const k = Math.exp(-run / 0.70); m.gR = (m.gR || 0) * k + rise; m.gN = (m.gN || 0) * k + run; }
       m.gx0 = pos.x; m.gz0 = pos.z; m.gy0 = g;
