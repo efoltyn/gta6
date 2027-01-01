@@ -1889,10 +1889,11 @@
     const iLo = Math.min(4, Math.floor(mag)), fRow = mag - iLo;
     const rLo = EF[iLo], rHi = EF[iLo + 1];
     const lerpRow = function (k) { return rLo[k] + (rHi[k] - rLo[k]) * fRow; };
-    const vmaxR = lerpRow("vmax") * (0.95 + rng() * 0.10);
-    const coreR = lerpRow("R")    * (0.80 + rng() * 0.45);
-    const fwdR  = lerpRow("fwd")  * (0.78 + rng() * 0.50);
+    let vmaxR = lerpRow("vmax") * (0.95 + rng() * 0.10);
+    let coreR = lerpRow("R")    * (0.80 + rng() * 0.45);
+    let fwdR  = lerpRow("fwd")  * (0.78 + rng() * 0.50);
     let   lifeR = lerpRow("life") * (0.70 + rng() * 0.75);
+    if (opts.as) { vmaxR = opts.as.vmax; coreR = opts.as.R; fwdR = opts.as.fwd; lifeR = opts.as.life; }        // (the same one on another machine: T.hear)
     if (opts.capLife != null) lifeR = (+opts.capLife) * (0.55 + 0.45 * Math.min(1, lifeR / 94));
     let ef = 0;
     while (ef < 5 && vmaxR >= EF_EDGES[ef]) ef++;
@@ -1907,7 +1908,7 @@
     const world = opts.arena || islandBridge();
     if (world) lastWorld = world;
     const t = {
-      id: ++idSeq,
+      id: opts.as ? opts.as.id : ++idSeq,
       x: +x, z: +z, ef: ef, mag: +mag.toFixed(2),
       wedge: Math.max(0, Math.min(1, (mag - 1.2) / 2.8)),
       R: coreR, vmax: vmaxR, wmax: vmaxR * LIFT_MUL,
@@ -1917,7 +1918,7 @@
       fvx: Math.cos(heading) * fwd, fvz: Math.sin(heading) * fwd,
       life: opts.life != null ? +opts.life : lifeR,
       age: 0, spin: 0, k: 0, s0: 1, rope: 0,
-      wrap: 0.55 + 0.45 * rng(),                       // how rain-wrapped this storm is
+      wrap: opts.as ? opts.as.wrap : 0.55 + 0.45 * rng(),                       // how rain-wrapped this storm is
       // nobody is to blame for the weather (a non-null `by` makes the
       // structural ledger credit the player with every collapse)
       by: opts.by || null,
@@ -1971,6 +1972,25 @@
     return true;
   };
   T.clear = function () { while (live.length) retire(live[live.length - 1], true); };
+  /* ONE STORM FOR A WHOLE ROOM (net/netcrowd.js). Its size, its pace and its way are told once a second
+     by whoever holds the town; every machine draws it and feels it for itself. Each used to roll its own:
+     one player ran from a storm that the other did not see, and it took down houses in one town only. */
+  T.word = function () {
+    const r = (v) => Math.round(v * 1000) / 1000;
+    return live.map((t) => ({ id: t.id, x: r(t.x), z: r(t.z), h: r(t.heading), age: r(t.age), trav: r(t.trav || 0), mag: t.mag, R: r(t.R), vmax: r(t.vmax), fwd: r(t.fwd), life: r(t.life), wrap: r(t.wrap) }));
+  };
+  T.hear = function (list) {
+    for (let i = live.length - 1; i >= 0; i--) if (!list.some((w) => w.id === live[i].id)) retire(live[i], false);
+    for (const w of list) {
+      let t = live.find((q) => q.id === w.id);
+      if (!t) {
+        idSeq = Math.max(idSeq, w.id | 0); lastDay = CBZ.dayCount ? CBZ.dayCount() | 0 : 0;
+        t = T.spawn({ mag: w.mag, x: w.x, z: w.z, heading: w.h, as: w, by: null }); if (!t) continue;
+        t.age = w.age; t.trav = w.trav;
+      }
+      t.off = { x: w.x - t.x, z: w.z - t.z, h: w.h - t.heading, age: w.age - t.age, trav: w.trav - (t.trav || 0) };
+    }
+  };
 
   function retire(t, hard) {
     const i = live.indexOf(t);
@@ -1996,6 +2016,11 @@
      ============================================================ */
   function move(t, dt) {
     const w = h01(t.x, t.z, 0x7043);
+    if (t.off) {                                       // (where it really is: taken up within the second)
+      const k = Math.min(1, dt * 3);
+      t.x += t.off.x * k; t.z += t.off.z * k; t.heading += t.off.h * k; t.age += t.off.age * k; t.trav = (t.trav || 0) + t.off.trav * k;
+      for (const q in t.off) t.off[q] *= 1 - k;
+    }
     t.heading += (w - 0.5) * 0.55 * dt;
     t.trav = (t.trav || 0) + t.fwd * dt;
     const surge = 1 + 0.35 * Math.sin(t.trav * 0.045 + t.id * 2.1) * Math.sin(t.trav * 0.011 + 1.3);
@@ -2339,7 +2364,7 @@
   function director() {
     if (!CBZ.CONFIG.TORNADO_CITY || !CBZ.CONFIG.TORNADO_WEATHER) return;
     if (live.length) return;
-    if (!CBZ.game || CBZ.game.mode !== "city") return;
+    if (!CBZ.game || CBZ.game.mode !== "city" || CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return;      // (a guest is told: T.hear)
     const w = CBZ.weather;
     if (!w || !(w.intensity >= STORM_MIN)) return;
     const day = CBZ.dayCount ? (CBZ.dayCount() | 0) : 0;

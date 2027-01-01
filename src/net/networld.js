@@ -106,7 +106,7 @@
     }
     return mask;
   }
-  function carMeta(c) { const m = { i: c.nid, m: net.carModel(c.model), p: net.carPaint(c) }; if (c._dents) m.d = c._dents; if (c._carBomb) m.b=1; if (c._netDriven) m.a=1; if (c.armoredTruck) m.cab = armoredSeats(c); return m; }      // (a: somebody drives it)
+  function carMeta(c) { const m = { i: c.nid, m: net.carModel(c.model), p: net.carPaint(c) }; if (c._dents) m.d = c._dents; if (c._carBomb) m.b=1; if (c._netDriven) m.a=1; if (c.armoredTruck) m.cab = armoredSeats(c); const w = net.wearNow && net.wearNow(c); if (w) m.w = w; return m; }      // (a: somebody drives it)
 
   function fullMeta() {
     const m = { e: "meta", peds: [], cars: [], gone: [] };
@@ -223,6 +223,13 @@
     return false;
   };
   const scope = new Map();   // guest id -> Map(nid -> 0 (in) | grace-start ms)
+  /* WHAT BECOMES OF ONE OF MINE goes to those who have him on their street. Who comes on him later has it with
+     his looks ("meta") and his row. (A war three kilometres off was told to every telephone, fall by fall.) */
+  net.sees = function (gid, nid) { const ents = scope.get(gid); return !!ents && ents.has(nid); };
+  net.toSeers = function (nid, m) {
+    if (!net.hasFeat("to")) { net.sendEv(m); return; }
+    for (const [gid, ents] of scope) if (ents.has(nid) && net.players.has(gid)) net.sendEv(Object.assign({}, m, { to: gid }));
+  };
   const _forced = new Set(); // nids pinned in scope for the guest being served
 
   // ---- DELTA SNAPSHOTS (CBZ.netDelta, default ON; set false to revert) --------
@@ -286,6 +293,13 @@
     return out;
   }
   CBZ._netDeltaRows = deltaRows;   // test hook (tools/test-net-delta.js)
+  // His line was full and the picture was thrown away (rooms.js sendWorld): what it said is said with the next
+  // one. (It counted as told: who had stopped or died in it did so two seconds later.)
+  function tellRows(gid, sm, m) {
+    const line = net.ws && net.ws._relay, n = line && line.dropped ? line.dropped() : 0;
+    net.sendTo(gid, m);
+    if (line && line.dropped && line.dropped() !== n) for (const l of [m.pd, m.cp, m.cr]) for (const r of l) { const s = sm.get(r[0]); if (s) s.len = 0; }
+  }
 
   function metaCiv(p) { return pedMeta(p, false); }
   function metaCop(p) { return pedMeta(p, true); }
@@ -369,6 +383,8 @@
     for (const [gid] of net.players) {
       const R = CBZ.netRemoteActor ? CBZ.netRemoteActor(gid) : null;
       if (!R) continue; // no state from them yet (loading/title) — nothing to scope around
+      // (his phone is asleep: who came and went in his street meanwhile is settled when he wakes, not kept for him name by name)
+      if (R.heardAt && performance.now() - R.heardAt > 2500) continue;
       let gx, gz;
       const at = R.driving && R.carWay.last() || R.way.last();
       if (!at) continue;
@@ -406,7 +422,7 @@
       const pdD = deltaRows(pd, sm, now), cpD = deltaRows(cp, sm, now), crD = deltaRows(cr, sm, now);
       // meta first so a fresh puppet spawns dressed, then the (delta'd) rows
       if (mp.length || mc.length || gone.length) net.sendTo(gid, { t: "ev", e: "meta", peds: mp, cars: mc, gone });
-      net.sendTo(gid, Object.assign({ t: "world", n: Math.round(now), pd: pdD, cp: cpD, cr: crD, w: g.wanted | 0 }, sky));
+      tellRows(gid, sm, Object.assign({ t: "world", n: Math.round(now), pd: pdD, cp: cpD, cr: crD, w: g.wanted | 0 }, sky));
     }
   }
 
@@ -474,8 +490,6 @@
   });
 
   // The host makes remote players REAL to the NPC world beyond bullets:
-  //  - a remote driver's car mows down peds in its path (their car isn't in
-  //    our collision sim, so do the one check that matters: fast car vs body)
   //  - a remote player holding someone in their sights can make them surrender
   //    (the same hands-up read the local player gets)
   function hostRemoteInteractions() {
@@ -484,34 +498,37 @@
     const remotes = CBZ.netRemoteList(_remotes);
     for (const R of remotes) {
       if (R.dead) continue;
-      // ---- mow-down ----
-      // Aircraft share the remote vehicle track. Car impacts ignore
-      // height, so an overflight must never become a street collision.
-      if (R.driving && !R.fly && R.carWay.last()) {
-        const c = R.carWay.last();
-        const v = Math.abs(c.v || 0);
-        if (v > 7) {
-          const dirx = -Math.sin(c.h), dirz = -Math.cos(c.h);
-          for (const p of CBZ.cityPeds || []) {
-            if (p.dead || p.ko > 0) continue;
-            const dx = p.pos.x - c.x, dz = p.pos.z - c.z;
-            if (dx * dx + dz * dz > 6.5) continue;
-            if (CBZ.cityKillPed) CBZ.cityKillPed(p, { byPlayer:false, fromX: c.x - dirx * 2, fromZ: c.z - dirz * 2, force: Math.min(11, v * 0.55), fling: 4 }, "run down");
-            CBZ.netOffense?.(R,70,"hit-and-run",c.x,c.z);
-          }
-          for (const cop of CBZ.cityCops || []) {
-            if (cop.dead) continue;
-            const dx = cop.pos.x - c.x, dz = cop.pos.z - c.z;
-            if (dx * dx + dz * dz > 6.5) continue;
-            if (CBZ.cityHurtCop) CBZ.cityHurtCop(cop, Math.min(160, v * 7), { byPlayer:false, attacker:R, fromX: c.x, fromZ: c.z });
-            CBZ.netOffense?.(R,110,cop.dead?"_copkill":"assault-officer",c.x,c.z,!cop.dead);
-          }
-        }
-      }
       // As with local aim, the muzzle covers one visible person, after a dwell.
       if (R.aim || R._gunpointFocus) CBZ.cityRemoteGunpoint?.(R);
     }
   }
+
+  /* WHO IS HIT BY MY CAR I SEE MYSELF. The host looked, ten times a second, who stood within two and a half metres of the
+     last place he had heard of: somebody on the pavement beside the car was killed, at any speed over 25 km/h always, and
+     the one before the bumper stood in the bonnet until word came back. Now the driver's machine holds the car's own shape
+     against everybody in his sight, in every picture; he goes down at once, and the host, who is told, says what it cost him. */
+  if (CBZ.onAlways) CBZ.onAlways(46.32, function () {
+    const Pl = CBZ.player, car = Pl && Pl.driving && Pl._vehicle, CS = CBZ.carStrike;
+    if (!net.guest() || g.mode !== "city" || !car || !CS || CBZ.cityPaxAboard && CBZ.cityPaxAboard(car)) return;
+    const v = Math.abs(car.v || 0), now = performance.now(); if (v < 2.8) return;
+    for (const [nid, P] of pup.peds) {
+      if (P.dead || P.ko || P.netRag || P.ride || !P.group.visible || P.hitAt > now - 850) continue;
+      const dx = P.pos.x - car.pos.x, dz = P.pos.z - car.pos.z; if (dx * dx + dz * dz > 81) continue;
+      const hit = CS.hit(car, P, v); if (!hit) continue;
+      P.hitAt = now; net.sendEv({ e: "ran", to: net.hostId, nid: nid, k: P.netKind === "cop" ? "cop" : undefined, v: r2(v) });
+      P.ko = 1; P.koAt = now;
+      if (CS.strike(P, car, hit, v)) P.netRag = true;
+      else { CS.cheapLoss(car); P.lies = !!(CBZ.bodyFall && CBZ.bodyFall.start(P, { dirX: Math.sin(car.heading || 0), dirZ: Math.cos(car.heading || 0), ko: true, hold: true, force: v })); }
+    }
+  });
+  net.onEv("ran", function (m) {
+    const R = net.isHost() && CBZ.netRemoteActor ? CBZ.netRemoteActor(m.id) : null, car = R && R.driving && R._carProxy; if (!car || R.dead || !CBZ.cityCarStruck) return;
+    const a = (m.k === "cop" ? CBZ.cityCops : CBZ.cityPeds || []).find(function (q) { return q.nid === m.nid; }); if (!a || a.dead || a.ko > 0) return;
+    const last = R.carWay.last(), v = Math.min(+m.v || 0, Math.abs(last ? last.v : 0) + 12), dx = a.pos.x - car.pos.x, dz = a.pos.z - car.pos.z; if (!(v > 2) || dx * dx + dz * dz > 400) return;
+    const dead = CBZ.cityCarStruck(car, a, v, R);
+    if (m.k === "cop") CBZ.netOffense?.(R, 110, dead ? "_copkill" : "assault-officer", a.pos.x, a.pos.z, !dead);
+    else CBZ.netOffense?.(R, dead ? 70 : 28, dead ? "hit-and-run" : "vehicular-assault", a.pos.x, a.pos.z);
+  });
 
   // The reliable town packet brings the host's names and flags to a late
   // joiner. Further edits are separate reliable events, never world rows.
@@ -549,14 +566,29 @@
 
   // full meta for late joiners (legacy servers only — with feat "to" the
   // scoped pass hands them meta entity-by-entity as things enter their world)
-  net.on("join", function (m) {
-    if (!net.isHost()) return;
-    // the town as it has become: its holes, and what has fallen down (city/fracture.js, demolition.js: what a save keeps)
-    const T = { e: "town", to: m.id, p: CBZ.paceTime ? CBZ.paceTime() : undefined };
+  // the town as it has become: its holes, and what has fallen down (city/fracture.js, demolition.js: what a save keeps)
+  function townNow() {
+    const T = {};
     try { T.f = CBZ.cityFracture && CBZ.cityFracture.serialize ? CBZ.cityFracture.serialize() : null; } catch (e) {}
     try { T.d = CBZ.cityDemolition && CBZ.cityDemolition.serialize ? CBZ.cityDemolition.serialize() : null; } catch (e) {}
+    if (T.d) for (const q of waitingLots.values()) if (Number.isFinite(q.at)) T.d.list.push({ x: q.x, z: q.z, at: q.at, h: q.h ? 1 : undefined });       // (a ruin where I have no street myself)
     try { T.s = CBZ.structure && CBZ.structure.serialize ? CBZ.structure.serialize() : null; } catch (e) {}
     T.b = net.houseBlows ? net.houseBlows() : null;
+    return T;
+  }
+  /* He is told at the door, so that his houses are right before his first picture, and once more
+     when his card is gone, if anything fell or was hit while his own town was being raised. */
+  const toldTown = new Map();              // id -> what he was told at the door
+  net.came = function (id) {
+    const was = toldTown.get(id); if (!net.isHost() || was === undefined) return;
+    toldTown.delete(id); const T = townNow(); if (JSON.stringify(T) === was) return;
+    T.e = "town"; T.to = id; T.p = CBZ.paceTime ? CBZ.paceTime() : undefined; net.sendEv(T);
+  };
+  for (const w of ["leave", "welcome", "_offline"]) net.on(w, function (m) { if (w === "leave") toldTown.delete(m.id); else toldTown.clear(); });
+  net.on("join", function (m) {
+    if (!net.isHost()) return;
+    const T = townNow(); toldTown.set(m.id, JSON.stringify(T));
+    T.e = "town"; T.to = m.id; T.p = CBZ.paceTime ? CBZ.paceTime() : undefined;
     if (CBZ.countrySetup?.snapshot && g.mode === "city") {
       T.countries = CBZ.countrySetup.snapshot();
       if (net.players.size === 1) sentCountries = JSON.stringify(T.countries);
@@ -681,7 +713,7 @@
     }
     // The driver can be outside while the new driver is still stepping in.
     // Do not send the car to a different client between those two frames.
-    if (!car || car.player || car.npcDriver || car.dead || CBZ.boarding?.playerCar?.() === car || CBZ.pullOut?.busy?.(car)) {
+    if (!car || car.player || car.npcDriver && (m.have || !CBZ.cityPullOccupant) || car.dead || CBZ.boarding?.playerCar?.() === car || CBZ.pullOut?.busy?.(car)) {
       net.sendEv({ e: "carDeny", to: m.id, nid: m.nid });
       return;
     }
@@ -691,6 +723,13 @@
         CBZ.carBomb.start(car);
       net.sendEv({e:"carDeny",to:m.id,nid:m.nid,disabled:true});
       return;
+    }
+    // Somebody sits in it: he is pulled out at his own door, as by anybody but the player here, and does what he would do.
+    // (With a man at the wheel it was "Someone beat you to that car"; with one behind the glass he was gone with the car.)
+    if (!m.have && CBZ.cityPullOccupant && (car.npcDriver || CBZ.carOccupied && CBZ.carOccupied(car))) {
+      const R = CBZ.netRemoteActor?.(m.id), out = R ? CBZ.cityPullOccupant(car, "driver", R, { all: true }) : [];
+      if (car.npcDriver) { net.sendEv({ e: "carDeny", to: m.id, nid: m.nid, disabled: true }); return; }
+      if (out.length) CBZ.netOffense?.(R, 120, "carjacking", car.pos.x, car.pos.z, true);
     }
     if (car.armoredTruck) {
       const record = CBZ.cityArmored.snapshot(car);
@@ -734,7 +773,7 @@
   CBZ.netRagEmit = function (a, p, d, imp, zone) {
     if (!net.isHost() || !a || !a.nid) return;
     const g0 = a.group && a.group.position;
-    net.sendEv({ e: "rag", id: a.nid, nid: a.nid, p: p ? pack3(p, _rp) : 0, d: d ? pack3(d, _rd) : 0, imp: r2(imp), sd: a._deathSeed, h: a.group ? r2(a.group.rotation.y) : null, at: g0 ? [r2(g0.x), r2(g0.y), r2(g0.z)] : 0, z: zone || 0 });
+    net.toSeers(a.nid, { e: "rag", nid: a.nid, p: p ? pack3(p, _rp) : 0, d: d ? pack3(d, _rd) : 0, imp: r2(imp), sd: a._deathSeed, h: a.group ? r2(a.group.rotation.y) : null, at: g0 ? [r2(g0.x), r2(g0.y), r2(g0.z)] : 0, z: zone || 0 });
   };
 
   // every fresh wall hole on the host replicates (cityFracture lands in
@@ -777,7 +816,8 @@
   if (CBZ.cityMakePed) { const make = CBZ.cityMakePed; CBZ.cityMakePed = function () { return net.noSim() ? null : make.apply(this, arguments); }; }
   const pup = { peds: new Map(), cars: new Map() }; // nid -> puppet
   const pedInfo = new Map(); // nid -> meta {nm,o,s,c,sw}
-  const carInfo = new Map(); // nid -> {m: model, p: paint, d: dents}
+  const carInfo = new Map(); // nid -> {m: model, p: paint, d: dents, w: wear}
+  const carRows = new Map(); // nid -> the last place of a car I have not been told the looks of
 
   function* dressSteps(ch, look) {
     if (!look || !CBZ.cityRecolorRig) return;
@@ -948,10 +988,65 @@
     if (C && !C.car && !C._deferred) { C._proxy = false; CBZ.cityShedCar(C); }
     if (C && C.group && C.group.parent) C.group.parent.remove(C.group);
   }
-  function clearAllPuppets() {
+  /* THE STREET STAYS WHEN ITS HOLDER GOES. The town was made anew when it changed hands, every time his telephone
+     had been in his pocket for three seconds: everybody in the street was gone in one picture and the cars with
+     them. Whoever is in my sight or round me is mine from now on, as he is: his body, his clothes, his gun, his
+     way; who lies dead lies there until nobody sees it. The cars at the kerb were mine all along. */
+  const KEPT = { people: [], cars: [] }, LYING = [];
+  const inView = function (q, by, far) {
+    const P0 = CBZ.player.pos, d2 = (q.x - P0.x) * (q.x - P0.x) + (q.z - P0.z) * (q.z - P0.z);
+    return d2 < by * by || d2 < far * far && !!CBZ.npcTransitionSafe && !CBZ.npcTransitionSafe(q.x, q.z, { minDistance: by, maxDistance: far, y: (q.y || 0) + 1.05, own: true });
+  };
+  function keepStreet() {
+    for (const [nid, P] of pup.peds) {
+      if (!P.group.visible || P.ride || P.mb || !inView(P.pos, 30, 130)) continue;
+      if (P.dead || P.ko || P.lies || P.netRag) LYING.push(P);
+      else if (P.netKind === "cop" || !P.look || !P.look.l) continue;
+      else KEPT.people.push(P);
+      pup.peds.delete(nid);
+    }
+    for (const [nid, C] of pup.cars) {
+      if (C.car) { C.car._netNid = 0; pup.cars.delete(nid); }
+      else if (!C.dead && CBZ.cityTakeCar && inView(C.pos, 60, 380)) { KEPT.cars.push(C); pup.cars.delete(nid); }
+    }
+  }
+  net.streetKept = function () { return { people: KEPT.people.length, cars: KEPT.cars.length }; };
+  net.takeStreet = function () {
+    const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root, at = new THREE.Vector3();
+    for (const C of KEPT.cars.splice(0)) {
+      delete C.nid; delete C._netCar; delete C.way; delete C.lastSeen; delete C._farBody;
+      try { CBZ.cityTakeCar(C); } catch (e) { console.error("[net] car kept", e); if (C.group.parent) C.group.parent.remove(C.group); }
+    }
+    for (const P of KEPT.people.splice(0)) {
+      const L = P.look, h = P.group.rotation.y; at.copy(P.pos); let p = null;
+      try {
+        p = CBZ.cityMakePed(at.x, at.z, CBZ.seedStream("kept" + P.nid + P.name), {
+          _postRig: { body: P.ch, seed: L.s != null ? L.s : undefined }, asHeIs: true, allowVisibleSpawn: true, name: P.name, gender: L.l.build === "f" ? "f" : "m",
+          age: L.l.age, hp: P.hp > 0 ? P.hp : 100, armed: P.armed, weapon: P.weapon || undefined, skin: L.l.skin, outfit: L.l.torso,
+        });
+      } catch (e) { console.error("[net] kept", e); }
+      if (!p) { if (P.group.parent) P.group.parent.remove(P.group); continue; }
+      if (p.hp < 100) p.maxHp = 100;
+      p._made = { look: L.l, seed: L.s }; p._weaponProp = P._weaponProp; p._weaponPropId = P._weaponPropId;
+      p.pos.copy(at); p.group.rotation.y = h; p.speed = P.pace || 0; p.target.set(at.x + Math.sin(h) * 14, 0, at.z + Math.cos(h) * 14);
+      if (root && p.group.parent !== root) root.add(p.group);
+      CBZ.cityPeds.push(p);
+    }
+  };
+  if (CBZ.onAlways) CBZ.onAlways(46.2, function (dt) {
+    for (let i = LYING.length - 1; i >= 0; i--) {
+      const P = LYING[i];
+      if (P.netRag && P._ragSlot != null) continue;
+      if (CBZ.bodyFall && CBZ.bodyFall.active(P)) CBZ.bodyFall.tick(P, dt);
+      if (g.mode === "city" && inView(P.pos, 24, 130)) continue;
+      LYING.splice(i, 1); if (CBZ.woundsForget) CBZ.woundsForget(P); if (P.group.parent) P.group.parent.remove(P.group);
+    }
+  });
+  function clearAllPuppets(m) {
+    if (m && m.mine && g.mode === "city" && g.state !== "title") keepStreet();
     for (const nid of [...pup.peds.keys()]) dropPedPuppet(nid);
     for (const nid of [...pup.cars.keys()]) dropCarPuppet(nid);
-    pedInfo.clear(); carInfo.clear(); waiting.clear(); SPARE.length = 0; if (making) { making.job.drop(); making = null; }
+    pedInfo.clear(); carInfo.clear(); carRows.clear(); waiting.clear(); SPARE.length = 0; if (making) { making.job.drop(); making = null; }
     lastReap = resumeUntil = lastArrival = 0; worldClock = null; newest = -Infinity;
     earlyFalls.clear();
   }
@@ -968,7 +1063,9 @@
       if (P) { if (!P.dead && !(was && same(was.l, p.l))) dress(P.ch, p.l); P.look = p.l; P.weapon = p.g || null; }        // (he has changed his clothes)
     }
     for (const c of m.cars || []) {
-      carInfo.set(c.i, c); const C = pup.cars.get(c.i); if (!C || C.car) continue;
+      carInfo.set(c.i, c); if (net.carWorse) net.carWorse(c.i, c.w);
+      const r = carRows.get(c.i); if (r) { carRows.delete(c.i); if (performance.now() - r.since < 5000) receiveWorld({ n: r.n, cr: [r] }, false, true); }
+      const C = pup.cars.get(c.i); if (!C || C.car) continue;
       const reseat = C._netArmoredSeats !== c.cab;
       if (reseat) C._netArmoredSeats = c.cab;
       if (C.ai === !!c.a && !reseat) continue;
@@ -978,7 +1075,11 @@
         else if (!reseat || !CBZ.carOccupancyReseat(C)) awayCar(C);
       }
     }
-    for (const nid of m.gone || []) { waiting.delete(nid); earlyFalls.delete(nid); dropPedPuppet(nid); dropCarPuppet(nid); }
+    // (and who he was goes with him: the host says it again when he comes back. Kept, it was every face and every car of an evening)
+    for (const nid of m.gone || []) {
+      waiting.delete(nid); earlyFalls.delete(nid); dropPedPuppet(nid); dropCarPuppet(nid);
+      pedInfo.delete(nid); carInfo.delete(nid); carRows.delete(nid); if (net.carWorse) net.carWorse(nid, null, true);
+    }
   });
 
   // all puppets with a live group (alive + dead) for instanced rendering
@@ -1014,6 +1115,7 @@
       earlyFalls.set(nid, {m, until: performance.now() + 900});
       return;
     }
+    if (P.netRag && P._ragSlot != null && P.hitAt > performance.now() - 2000) { P.dead = true; if (m.sd != null) P._deathSeed = m.sd; return; }      // (he is down already, off my own bumper)
     playFall(P, m);
   });
   function playFall(P, m) {
@@ -1034,11 +1136,11 @@
   // A reliable town or teardown can arrive before the guest has a shell.
   // Coalesce by the host ledger key. A later rebuild cancels an unseen hit.
   const waitingLots = new Map(), MAX_WAITING_LOTS = 2048;
-  let town = null, lotArena, lotWorld, lotCursor = 0, nextLots = 0;
+  let town = null, entering = false, lotArena, lotWorld, nextLots = 0, lotsOf = null, byLot = null;
   function clearLots() {
     waitingLots.clear();
-    lotArena = lotWorld = null;
-    lotCursor = nextLots = 0;
+    lotArena = lotWorld = lotsOf = byLot = null;
+    nextLots = 0;
   }
   function address(m) {
     return Number.isFinite(m?.x) && Number.isFinite(m?.z) ? Math.round(m.x) + "," + Math.round(m.z) : null;
@@ -1047,10 +1149,35 @@
     if (!key) return;
     waitingLots.delete(key);
     if (waitingLots.size >= MAX_WAITING_LOTS) waitingLots.delete(waitingLots.keys().next().value);
-    waitingLots.set(key, row);
+    waitingLots.set(key, row); nextLots = 0;
   }
   function waitForRuin(m) {
-    if (Number.isFinite(m?.at)) waitForLot(address(m), { x: m.x, z: m.z, at: m.at, h: m.h === 1 });
+    if (Number.isFinite(m?.at)) waitForLot(address(m), { x: m.x, z: m.z, at: m.at, h: m.h === 1, t: performance.now() });
+  }
+  // a ruin in a far quarter that is put back into its tile because I have gone: it is a ruin again when I am back
+  net.ruinAway = function (lot) {
+    const D = CBZ.cityDemolition; if (!net.active || !D?.serialize) return; const key = address({ x: lot.cx, z: lot.cz });
+    for (const r of D.serialize().list) if (address(r) === key) waitForRuin(r);
+  };
+  function lotBy(key) {
+    const L = CBZ.structure.allLots();
+    if (L !== lotsOf) { lotsOf = L; byLot = new Map(); for (const l of L) byLot.set(Math.round(l.cx) + "," + Math.round(l.cz), l); }
+    return byLot.get(key);
+  }
+  /* A house of the far quarters is drawn with its whole tile until something happens to it
+     (city/metro_promote.js): it is made one of its own first, when he is near enough to see it. */
+  function ofTile(row) {
+    const M = CBZ.metroPromote, P = CBZ.player?.pos; if (row.asked || !M?.at || !P || Math.hypot(row.x - P.x, row.z - P.z) > 1800) return;
+    row.asked = true; const r = M.at(row.x, 2, row.z, 1); if (r) M.request(r);
+  }
+  function lotTakes(lot, row) {
+    const S = CBZ.structure, D = CBZ.cityDemolition;
+    if (D.has(lot)) return true;
+    if (row.k) return lot.demolished || S.applyRow(row, lot);
+    if (row.falls) { if (row.h) D.hold?.(lot, true); S.fall(lot, row.f, row.nx, row.nz, row.c); return true; }
+    // (he sees it come down still: its heap is laid when it lies)
+    if (S.falling?.(lot) && performance.now() - row.t < 30000) return false;
+    return D.expired(row) || D.applyOne(row, lot);
   }
   function applyLots() {
     if (!waitingLots.size || performance.now() < nextLots) return;
@@ -1058,41 +1185,66 @@
     if ((lotArena && lotArena !== A) || (lotWorld && lotWorld !== g.townRun)) { clearLots(); return; }
     if (!A || !D || !S?.allLots) return;
     lotArena = A; lotWorld = g.townRun;
-    const lots = S.allLots();
-    // Slice large towns over frames. Revisit missing lots even when a builder
-    // fills a placeholder in place and the list itself never changes.
-    let budget = 4;
-    const end = Math.min(lots.length, lotCursor + 512);
-    while (lotCursor < end && budget && waitingLots.size) {
-      const lot = lots[lotCursor++], b = lot?.building;
+    let budget = 4;                        // (a fallen town over some frames, not in one)
+    for (const [key, row] of waitingLots) {
+      const lot = lotBy(key);
+      if (!lot) { if (!row.k) ofTile(row); continue; }
       // (a house that is still a record falls as one; one going up waits until it stands: city/structural.js boxOf)
-      if (!b || !(S.hasShell(lot) || lot.job) || S.raising(lot)) continue;
-      const key = Math.round(lot.cx) + "," + Math.round(lot.cz), row = waitingLots.get(key);
-      if (!row) continue;
-      budget--;
-      try {
-        if (D.has(lot) || (row.k ? lot.demolished || S.applyRow(row, lot) :
-            D.expired(row) || D.applyOne(row, lot))) waitingLots.delete(key);
-      } catch (e) { waitingLots.delete(key); console.error("[net] lot", e); }
+      if (!lot.building || !(S.hasShell(lot) || lot.job) || S.raising(lot)) continue;
+      try { if (!lotTakes(lot, row)) continue; } catch (e) { console.error("[net] lot", e); }
+      waitingLots.delete(key);
+      if (!--budget) return;
     }
-    if (!waitingLots.size) clearLots();
-    else if (lotCursor >= lots.length) { lotCursor = 0; nextLots = performance.now() + 500; }
+    if (!waitingLots.size) clearLots(); else nextLots = performance.now() + 500;
   }
+  /* A HOUSE THAT GOES, GOES FOR EVERYBODY. Each page weighs the blows it hears of by itself, and a
+     fire or a storm besides; the first to find that a house cannot stand says so as it begins to
+     fall, and it falls on all of them, from the same floor and the same way. (Only the host said so,
+     and only when it lay: what a guest brought down stood on for the host, and a guest saw a house
+     there in one picture and a heap in the next.) That it is a ruin, and since when, and when it
+     stands again is the host's word still: "bldx", "bldr".
+       a row: x z of the lot, the floor, the way of the blow nx nz, 1 its owner's | 2 a contractor's */
+  let falls = [];
+  function hookFalls() {
+    const S = CBZ.structure; if (!S || S.onFall) return;
+    S.onFall = function (lot, fl, w, tight) {
+      if (!net.active || !net.players.size || g.mode !== "city") return;
+      falls.push([Math.round(lot.cx), Math.round(lot.cz), fl | 0, w ? r2(w.nx) : 0, w ? r2(w.nz) : 0, (lot._plotHold ? 1 : 0) | (tight ? 2 : 0)]);
+    };
+  }
+  net.onEv("falls", function (m) {
+    if (!net.active || g.mode !== "city" || !Array.isArray(m.l) || m.id !== net.hostId && !net.players.has(m.id)) return;
+    for (const q of m.l.slice(0, 600)) if (Array.isArray(q) && q.length === 6 && q.every(Number.isFinite)) {
+      const row = { x: q[0], z: q[1], falls: true, f: q[2], nx: q[3], nz: q[4], h: q[5] & 1, c: q[5] & 2, t: performance.now() };
+      waitForLot(address(row), row);
+    }
+  });
   net.onEv("town", function (m) {
     if (!net.guest() || m.id !== net.hostId) return;
     clearLots();
     town = m;
+    if (entering) { entering = false; m.whole = true; }
     if (Array.isArray(m.s?.r)) for (const row of m.s.r) {
       if (typeof row?.k === "string") waitForLot(row.k, row);
     }
     if (m.d?.v === 1 && Array.isArray(m.d.list)) for (const row of m.d.list) waitForRuin(row);
     receiveCountries(m);
   });
+  net.on("welcome", function () { entering = net.guest(); falls.length = 0; });
+  // (what I had brought down in my own town stands in his)
+  function standsHere(T) {
+    const D = CBZ.cityDemolition, his = new Set(); if (!D?.serialize || T.d?.v !== 1 || !Array.isArray(T.d.list)) return;
+    for (const r of T.d.list) his.add(address(r));
+    for (const r of D.serialize().list) if (!r.h && !his.has(address(r))) D.rebuildAt(r);
+  }
   if (CBZ.onAlways) CBZ.onAlways(46.31, function () {
-    if (!(town || waitingLots.size) || !net.guest() || g.mode !== "city" || g.state !== "playing") return;
+    hookFalls();
+    if (falls.length && net.active) net.sendEv({ e: "falls", l: falls.splice(0, 600) });
+    if (!(town || waitingLots.size) || !net.active || g.mode !== "city" || g.state !== "playing" && (town || g.state !== "paused")) return;
     if (town) {
       const T = town; town = null;
       if (T.p != null && CBZ.paceTime) CBZ.paceTime(T.p);
+      if (T.whole) try { standsHere(T); } catch (e) { console.error("[net] town", e); }
       try { if (T.f && CBZ.cityFracture) CBZ.cityFracture.apply(T.f); } catch (e) { console.error("[net] town", e); }
       try { if (T.b && T.b.length) net.houseStrike(T.b); } catch (e) { console.error("[net] town", e); }
     }
@@ -1144,11 +1296,16 @@
   net.on("host", function () { eyeT = -1e9; });
   const PUP_BACK_D2 = 18 * 18, PUP_KO_SETTLED_D2 = 58 * 58, PUP_SHARE_D2 = 12 * 12;
   const CAR_HIDE_D2 = 400 * 400, CAR_SHOW_D2 = 380 * 380;      // (past what the host tells of: whoever is told of is drawn)
+  // (whoever walks off while I look after him stays until I look away, or until the host speaks of him no more: city/peds.js `held`)
+  const watched = function (P, q, now) { if (!(now < P.heldT)) { if (!inView(q, 0, 260)) return false; P.heldT = now + 250; } return true; };
   const _camFwd = new THREE.Vector3();
   let _puppetFrame = 0, lastReap = 0;
   function nearestWaiting() {
-    const P0 = CBZ.player.pos; let near = null, nd = 1e18;
+    // (his place comes by the quick line, who he is by the sure one: nobody is made before that is known, or he
+    //  would have a stranger's body for good)
+    const now = performance.now(), P0 = CBZ.player.pos; let near = null, nd = 1e18;
     for (const r of waiting.values()) {
+      if (!pedInfo.has(r[0]) && now - r.since < 5000) continue;
       const dx = r[1] - P0.x, dz = r[2] - P0.z, d = dx * dx + dz * dz;
       if (d < nd) { nd = d; near = r; }
     }
@@ -1196,7 +1353,7 @@
       const P = pup.peds.get(nid);
       if (!P) {
         const prev = waiting.get(nid);
-        if ((!late || prev) && !superseded(prev, n)) { r.n = n; waiting.set(nid, r); }
+        if ((!late || prev) && !superseded(prev, n)) { r.n = n; r.since = prev ? prev.since : now; waiting.set(nid, r); }
         continue;
       }
       if (superseded(P.way.last(), n)) continue;
@@ -1211,14 +1368,15 @@
     // A reliable scope exit may already have removed a missing actor.
     if (m.t === "world" && worldClock && worldOf === net.hostId) receiveWorld(m, true);
   });
-  function receiveWorld(m, late) {
+  // (held: a car's row that waited for its looks: no word of its own)
+  function receiveWorld(m, late, held) {
     if (!net.guest() || g.mode !== "city") return;
     const now = performance.now();
     if (!worldClock || worldOf !== net.hostId) {
       if (worldClock) earlyFalls.clear();
       worldClock = net.clock(); worldOf = net.hostId; newest = -Infinity; lastArrival = resumeUntil = 0;
     }
-    const fresh = !late && (m.n > newest || m.n <= newest - 5000);
+    const fresh = !late && !held && (m.n > newest || m.n <= newest - 5000);
     if (fresh) {
       worldClock.heard(m.n); newest = m.n;
       // A stalled phone resumes with a backlog of disjoint deltas. Give
@@ -1235,6 +1393,8 @@
       let C = pup.cars.get(nid);
       if (!C) {
         if (late) continue;
+        if (!carInfo.has(nid)) { r.n = m.n; r.since = carRows.get(nid)?.since || now; carRows.set(nid, r); if (now - r.since < 5000) continue; }      // (which car it is comes by the sure line)
+        carRows.delete(nid);
         C = adoptCar(nid, r) || makeCarPuppet(nid);
         if (!C) continue;
         if (!C.car) { C.group.position.set(r[1], r[5] || 0, r[2]); C.group.rotation.y = r[3] || 0; C.heading = r[3] || 0; C.v = r[4] || 0; }
@@ -1294,7 +1454,7 @@
         if (qd2 >= PUP_SHOW_D2) { P.unseen = false; continue; }      // (he walks in from out there)
         if (P.unseen && !P.dead && !P.firedAt && !CBZ.cardUp && CBZ.npcTransitionSafe && !CBZ.npcTransitionSafe(q.x, q.z, { minDistance: 0, maxDistance: 1e9, y: (q.y || 0) + 1.05, occlusion: qd2 > 1600 })) continue;
         P.unseen = false; P.group.visible = true;
-      } else if (qd2 > PUP_HIDE_D2) {
+      } else if (qd2 > PUP_HIDE_D2 && !watched(P, q, now)) {
         P.group.visible = false;
         continue;
       }
@@ -1318,7 +1478,7 @@
       if (!s) continue;
       P.group.position.set(s.x, s.y, s.z);
       const dx = s.x - cx, dz = s.z - cz, d2 = dx * dx + dz * dz;
-      if (d2 > PUP_HIDE_D2) { P.group.visible = false; continue; }
+      if (d2 > PUP_HIDE_D2 && !watched(P, s, now)) { P.group.visible = false; continue; }
       if (!P.dead) {
         P.group.rotation.y = s.h;
         const firing = !!(P.armed && P.firedAt && now - P.firedAt < 1600);

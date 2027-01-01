@@ -4400,6 +4400,23 @@
     return c;
   }
 
+  /* A CAR THAT IS IN THE STREET ALREADY becomes one of mine as it stands (net/networld.js takeStreet: whoever
+     held the town is gone): the same body, the same crew, on down the road it is on. */
+  CBZ.cityTakeCar = function (c) {
+    const prof = vehicleProfile(c.model, c._bk), run = !!c.ai && !c.dead, v = Math.max(0, c.v || 0);
+    const as = carRecord({
+      vertical: Math.abs(Math.cos(c.heading || 0)) > 0.7, vx: 0, vz: 0, color: c.color != null ? c.color : c.model ? c.model.color : 0x3c6fd6, stolen: false, player: false,
+      lane: 0, road: null, dirSign: 1, dead: false, driver: { aggr: 0.3 }, pullover: 0, ranRedCD: 0, turnCD: 2, npcWanted: 0, npcDriver: null, dwell: 0, stopT: 0,
+      roadRageTarget: null, roadRageT: 0, playerHitCD: 0, _bk: null, dims: Object.assign({}, DEFER_DIMS), mass: prof.mass, repair: prof.repair,
+    });
+    for (const k in as) if (c[k] === undefined) c[k] = as[k];
+    c.ai = run; c._rush = false; c.baseV = run ? Math.max(8, v) : 0; c.reckless = false;
+    CBZ.cityCars.push(c);
+    if (run && !snapCarToRoad(c)) CBZ.cityRouteDrive(c, { mode: "rejoin", topV: c.baseV });
+    if (c._deferred) CBZ.carNeedsBody(c);
+    return c;
+  };
+
   // Lightweight inspection hooks used by the vehicle audit/gallery tools.
   CBZ.cityVehicleBodyKind = modelBodyKind;
   // multiplayer: net code spawns real local cars (ownership transfer on enter/exit)
@@ -4450,9 +4467,12 @@
     // arm is the original body verbatim — one-line revert, and the only thing
     // that runs if roadrules.js is absent.
     if (CBZ.roadPickUsed) CBZ.roadPickUsed("vehicles:spawnCityTraffic");
+    // (in play, when a town changes hands: none of them where he is looking)
+    const seen = g.state === "playing" && !CBZ.cardUp && CBZ.npcTransitionSafe ? function (q) { return !CBZ.npcTransitionSafe(q.x, q.z, { minDistance: 60, maxDistance: 420, occlusion: true }); } : null;
     for (let i = 0; i < n; i++) {
       let r, x, z, lane, laneIdx, dirSign, heading;
-      const spot = CBZ.roadPick ? CBZ.roadPick({ rng: rng, tries: 10, spread: 90 }) : null;
+      let spot = CBZ.roadPick ? CBZ.roadPick({ rng: rng, tries: 10, spread: 90 }) : null;
+      if (seen) { for (let t = 0; t < 6 && spot && seen(spot); t++) spot = CBZ.roadPick({ rng: rng, tries: 10, spread: 90 }); if (!spot || seen(spot)) continue; }
       if (spot) {
         r = spot.road; x = spot.x; z = spot.z;
         lane = spot.lane; laneIdx = spot.laneIdx; dirSign = spot.dirSign; heading = spot.heading;
@@ -10184,6 +10204,24 @@
     p.hp = Math.max(1, (p.hp == null ? 100 : p.hp) - harm); p.ko = Math.max(p.ko || 0, 2.2 + harm * 0.11);
     if (harm > 42 && CBZ.morgueWounded) { try { CBZ.morgueWounded(p); } catch (e) {} }
   }
+
+  /* A PLAYER'S CAR HAS HIT SOMEBODY, as he says himself (net/networld.js "ran"): the same price as for anybody at
+     a wheel, and the same body against the same car, where that car stands here. */
+  CBZ.cityCarStruck = function (car, p, vmag, by) {
+    const CS = CBZ.carStrike, hit = CS ? CS.hit(car, p, vmag) : null, harm = pedHarm(p, vmag), cop = p.kind === "cop" || (CBZ.cityCops || []).indexOf(p) >= 0;
+    const imp = { fromX: car.pos.x, fromZ: car.pos.z, force: 8 + vmag * 0.35, fling: 4 + vmag * 0.3, car: car, strike: !!hit, attacker: by || null, byPlayer: false };
+    if (p._mobAgent != null) CBZ.mob?.carContact?.(p, p.pos.x, p.pos.z, false);
+    if (cop) { if (CBZ.cityHurtCop) CBZ.cityHurtCop(p, harm, imp); if (!p.dead) p.ko = Math.max(p.ko || 0, 2.2 + harm * 0.11); }
+    else if (harm >= (p.hp == null ? 100 : p.hp)) { if (CBZ.cityKillPed) CBZ.cityKillPed(p, imp, "run over"); }
+    else {
+      pedHurt(p, harm); p.ko = Math.max(p.ko || 0, 2.2 + vmag * 0.2);
+      p.alarmed = Math.max(p.alarmed || 0, 6); p.fear = Math.min(10, (p.fear || 0) + 3);
+      if (by) { p.mem = by; if ((p.aggr || 0) >= 0.58) { p.rage = by; p.state = "fight"; } }
+    }
+    const struck = !!hit && CS.strike(p, car, hit, vmag);
+    if (!struck && !p.dead && CBZ.body) CBZ.body.hit(p, { fromX: car.pos.x, fromZ: car.pos.z, force: 5 + vmag * 0.45, knockdown: true });
+    return p.dead;
+  };
 
   const _pBody = { pos: null, radius: 0.38 };
   /* any moving car against the people near it — for cars this file does not

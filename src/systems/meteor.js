@@ -307,9 +307,10 @@
   }
   function glowMat(add) {
     const m = new THREE.MeshBasicMaterial(Object.assign({ color: 0xffffff, opacity: 0.95 }, add));
+    // (an unlit material is given no normalMatrix: tools/three/build.mjs)
     m.onBeforeCompile = function (sh) {
       sh.vertexShader = "varying vec3 vGlowN;\nvarying vec3 vGlowV;\n" + sh.vertexShader.replace("#include <project_vertex>",
-        "#include <project_vertex>\n  vGlowN = normalize(normalMatrix * normal);\n  vGlowV = normalize(-mvPosition.xyz);");
+        "#include <project_vertex>\n  vGlowN = normalize(transpose(inverse(mat3(modelViewMatrix))) * normal);\n  vGlowV = normalize(-mvPosition.xyz);");
       sh.fragmentShader = "varying vec3 vGlowN;\nvarying vec3 vGlowV;\n" + sh.fragmentShader.replace("#include <color_fragment>",
         "#include <color_fragment>\n  diffuseColor.a *= pow(max(dot(normalize(vGlowN), normalize(vGlowV)), 0.0), 2.4);");
     };

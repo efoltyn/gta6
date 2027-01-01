@@ -865,13 +865,14 @@
   const trafficHere = function (A) { return CBZ.slice && CBZ.sliceTrafficCount ? CBZ.sliceTrafficCount(A, CBZ.CITY.traffic) : CBZ.CITY.traffic; };
   /* The host of the room is gone and the town is his who stayed (net/net.js ownTown): people and
      cars as at a start, he himself and the state of the markets as they were. */
-  CBZ.cityPopulate = function () {
+  // (kept: how many people and cars of his street he brings along, so many fewer are made)
+  CBZ.cityPopulate = function (kept) {
     const A = city.arena; if (!A) return;
     const books = ["market", "econState", "npcEcon", "corps", "stocks", "forex"].filter(function (k) { return CBZ[k] && CBZ[k].serialize && CBZ[k].apply; });
-    const kept = books.map(function (k) { return JSON.stringify(CBZ[k].serialize()); });
-    if (CBZ.spawnCityPeds && campaignLayerObserved("peds") && downtownHere(A)) CBZ.spawnCityPeds(CBZ.CITY.peds);
-    books.forEach(function (k, i) { if (kept[i]) CBZ[k].apply(JSON.parse(kept[i])); });
-    if (CBZ.spawnCityTraffic && campaignLayerObserved("traffic")) CBZ.spawnCityTraffic(trafficHere(A));
+    const sums = books.map(function (k) { return JSON.stringify(CBZ[k].serialize()); });
+    if (CBZ.spawnCityPeds && campaignLayerObserved("peds") && downtownHere(A)) CBZ.spawnCityPeds(Math.max(0, CBZ.CITY.peds - (kept ? kept.people : 0)));
+    books.forEach(function (k, i) { if (sums[i]) CBZ[k].apply(JSON.parse(sums[i])); });
+    if (CBZ.spawnCityTraffic && campaignLayerObserved("traffic")) CBZ.spawnCityTraffic(Math.max(0, trafficHere(A) - (kept ? kept.cars : 0)));
   };
 
   /* THE WORLD PUT IN ORDER, once it is built and before anybody walks in it: merged,

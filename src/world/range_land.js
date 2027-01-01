@@ -172,7 +172,10 @@
       if(!(j&31))yield;
     }
     // how high the land stands in the way, to eight sides
-    const far=[1,2,3,5,8,12,18,26,38,56,80],low=(i,j)=>i<0||j<0||i>W20||j>D20?0:H[j*4*NX+i*4];
+    // (the survey holds the range alone and is 0 beside it: there the country's own height stands, or every hill at the hem is a cliff and throws a shadow)
+    const L=new Float32Array((W20+1)*(D20+1));
+    for(let j=0;j<=D20;j++){for(let i=0;i<=W20;i++)L[j*(W20+1)+i]=H[j*4*NX+i*4]||host.height(G.x0+i*20,G.z0+j*20);if(!(j&7))yield;}
+    const far=[1,2,3,5,8,12,18,26,38,56,80],low=(i,j)=>i<0||j<0||i>W20||j>D20?0:L[j*(W20+1)+i];
     // Every origin is an integer grid point. These 88 offsets round the
     // same way at every origin, in all eight compass directions.
     const rays=Array.from({length:8},(_,q)=>{

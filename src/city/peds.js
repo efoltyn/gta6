@@ -1432,7 +1432,8 @@
     // alone fifteen men of a crew were one man), kept in the record for every
     // later re-dress (outfits.js pedSeed). No draw on the random stream.
     let fitSeed = (castSkin ^ outfit) | 0; for (let i = 0; i < nm.length; i++) fitSeed = (Math.imul(fitSeed, 31) + nm.charCodeAt(i)) | 0;
-    if (CBZ.cityOutfitFor && CBZ.cityRecolorRig) {
+    // (opts.asHeIs: he is there already and has his clothes on, net/networld.js takeStreet)
+    if (CBZ.cityOutfitFor && CBZ.cityRecolorRig && !opts.asHeIs) {
       // age/band ride along so the wardrobe can refuse to put a four-year-old
       // in a tailored suit or a hi-vis work vest. Absent = adult, as before.
       const cast = CBZ.cityOutfitFor({ archetype, affluent, job: opts.job, nation: opts.nation, rank: opts.milRank, gang: opts.gang, isBoss: opts.isBoss, crewRank: opts.crewRank, vendor: opts.vendor, rng: r, seed: fitSeed, sex: gender, age: ageYears, band: (ch && ch.band) || "adult", shirt: outfit }), fit = named && named.colors ? named : cast;
@@ -1548,7 +1549,7 @@
       job = AFFLUENT_JOBS[Math.abs((castSkin ^ outfit) | 0) % AFFLUENT_JOBS.length];
     }
     let jobRecast = false;
-    if (job === "between jobs" && !opts.gang && !opts.vendor &&
+    if (job === "between jobs" && !opts.gang && !opts.vendor && !opts.asHeIs &&
         (traits.archetype || opts.archetype || "resident") === "resident" && r() < 0.85) {
       job = JOB_RECAST[(r() * JOB_RECAST.length) | 0];
       jobRecast = true;
