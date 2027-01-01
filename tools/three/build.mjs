@@ -158,32 +158,37 @@ const PATCHES = [
   ["build/three.module.js",
     "function setValueM4Array( gl, v ) {\n\n\tconst data = flatten( v, this.size, 16 );\n\n\tgl.uniformMatrix4fv( this.addr, false, data );\n\n}",
     "function setValueM4Array( gl, v ) { // CBZ: cache unchanged shadow/matrix arrays (skips ~90% of Y9 uniformMatrix4fv IPC)\n\tconst data = flatten( v, this.size, 16 );\n\tlet c = this._cbzM4;\n\tif ( c !== undefined && c.length === data.length ) {\n\t\tlet same = true;\n\t\tfor ( let i = 0, l = data.length; i < l; i ++ ) { if ( c[ i ] !== data[ i ] ) { same = false; break; } }\n\t\tif ( same ) return;\n\t} else {\n\t\tc = this._cbzM4 = new Float32Array( data.length );\n\t}\n\tc.set( data );\n\tgl.uniformMatrix4fv( this.addr, false, data );\n}", 1, "setValueM4Array: cache unchanged matrix arrays"],
-  // ---- ONE SHAPE FOR EVERY THING OF A KIND ---------------------------------
+  // ---- ONE SHAPE FOR EVERY THING OF A KIND, AND NO WIDER THAN IT NEEDS TO BE --------
   // What the game hangs on a node, a geometry or an attribute later on stands here from
   // the start, empty. An engine keeps one map per set of fields and the order they came in;
   // the 31,000 meshes of a street were of 109 such shapes, their geometries of 290, the
   // attributes of 98 (looks/r107/shapes, 2026-12-23), and to read a field of things of many
-  // shapes takes ten to two hundred times what it takes with one (city/peds.js Ped). Every
-  // walk of the scene pays that, the game's and three's own. Data only: a method somebody
-  // puts on ONE thing (raycast, onBeforeRender) still makes a shape. Whoever adds a field
-  // that hundreds of things get writes it here and builds the file again.
+  // shapes takes ten to two hundred times what it takes with one (city/peds.js Ped).
+  // But a place costs eight bytes in every one of them, used or not. Counted in both worlds on
+  // 1 Jan 2027 (47,000 nodes, 72,000 attributes, 19,000 geometries in Gang City): half of the
+  // places were used by fewer than one thing in a hundred. So: what one in twenty or more has is
+  // laid out here; what only pools have, in the pool's own maker (InstancedMesh, below); what is rare
+  // is written when it is needed. Safari gives a thing room in steps: 18, 26, 30, 38, 52 or 64 fields
+  // (160, 224, 256, 320, 432, 608 bytes), and the lists below fill such a step to the end: count before
+  // you add one (name, parent, place and so on count too). What is the same for nearly all of
+  // them stands once, on the class.
   ["build/three.core.js",
     "\t\tthis.pivot = null;\n",
-    "\t\tthis.mvM = this.nmM = this.upV = this.anL = this.uuS = undefined; // CBZ: what is made when it is asked for\n\t\t" + ["_cbzStaleWorld", "_cbzSt", "_cbzStN", "_rb", "_pinst", "_pinstSkip", "_cbzAsk", "_cbzScopeHidden", "_cbzFarcullHid", "_cbzFogHid", "_cbzMatrixOwnedFrame", "_cbzWalk",
-      "_cbzHiddenBin", "_cbzPk", "_cbzMet", "_cbzMetV", "_cbzTicket", "_cbzLinked", "_losInner", "_losN", "_losB", "_losJ", "_columnHead", "_cbzPelvRig", "_wantCast", "_cellC", "_cellBox", "_cbzView", "_cbzFog", "_cbzSafe", "_cbzUpdO", "_cbzUpdF", "_cbzDispO", "_cbzFlipCW", "_cbzInList", "_cbzOut", "_cbzOutWas", "_cbzOutN", "_cbzTry", "_cbzPlain", "_cbzPlainOf", "_cbzMatrixAlways", "_cbzSubtreeFrozen", "_cbzOnStand", "_cbzInstancedAll", "_cbzPut"].map((k) => "this." + k + " = ").join("") + "undefined;\n", 1, "Object3D: one shape"],
+    // (38 of 38, with a mesh's geometry and material)
+    "\t\t" + ["mvM", "nmM", "_rb", "_cbzPut", "_cbzStaleWorld", "_cbzInList", "_pinst", "_cbzSt", "_losN", "_losB", "_losJ", "_cbzFlipCW", "_cbzOut", "_cbzSubtreeFrozen", "_cbzFarcullHid", "_cbzScopeHidden", "_cbzFog"].map((k) => "this." + k + " = ").join("") + "undefined;\n", 1, "Object3D: one shape"],
   ["build/three.core.js",
     "\t\tthis._normalizationScale = array !== undefined ? getNormalizationScale( array ) : undefined;\n",
-    "\t\tthis._normalizationScale = array !== undefined ? getNormalizationScale( array ) : undefined;\n\t\t" + ["_cbzSeen", "_cbzUploadCb", "_cbzUploaded", "_cbzGone", "_cbzGO", "_cbzPrevCb", "_cbzOn", "_cbzTurn",
-      "_cbzBytes", "_cbzHv", "_cbzHeld", "_cbzDrop", "_cbzZ", "_cbzFresh", "_cbzWas", "_cbzQ", "_cbzQn", "_cbzSheet", "_cbzKeep", "_cbzPack", "_cbzBuf", "_cbzNoPack", "_cbzPkIndex", "_cbzAsk", "_cbzN",
-      "_cbzBO", "_cbzAK", "_cbzBD", "_cbzDir"].map((k) => "this." + k + " = ").join("") + "undefined;\n", 1, "BufferAttribute: one shape"],
+    // (18 of 18)
+    "\t\tthis._normalizationScale = array !== undefined ? getNormalizationScale( array ) : undefined;\n\t\t" + ["_cbzSeen", "_cbzUploaded", "_cbzOn", "_cbzTurn", "_cbzBytes", "_cbzHv", "_cbzHeld", "_cbzZ", "_cbzWas", "_cbzN", "_cbzDir", "_cbzBorn"].map((k) => "this." + k + " = ").join("") + "undefined;\n" +
+      // (core/heldpack.js: every array of corners is known to it from its birth, wherever it hangs)
+      "\t\tif ( BufferAttribute.cbzBorn !== undefined && array !== undefined && array.byteLength > 2047 ) BufferAttribute.cbzBorn( this );\n", 1, "BufferAttribute: one shape, and a register of the large ones"],
   ["build/three.core.js",
     { of: "class InterleavedBuffer {", text: "\t\tthis.uuid = generateUUID();\n" },
     "\t\tthis.uuid = generateUUID();\n\t\tthis._cbzBO = this._cbzAK = this._cbzBD = undefined;\n", 1, "InterleavedBuffer: one shape (WebGLAttributes slot)"],
   ["build/three.core.js",
     "\t\tthis._transformed = false;\n",
-    "\t\tthis._transformed = false;\n\t\t" + ["parameters", "_listeners", "_shared", "_cbzProto", "_cbzQuantized", "_cbzMet", "_cbzMetV", "_cbzFreed", "_cbzPinL", "_cbzStands", "_evictable", "_cbzTintGeo", "_kinAsked", "_cbzUnit",
-      "_cbzNoDraw", "_cbzGOSharedDone", "_cbzPkRaw", "_cbzPk", "_cbzPackNo", "_cbzPoolOf", "_cbzKitPacked", "_furnShape", "_cbzHalf", "_cbzSheet", "_cbzRoofShared", "_carLodSrc", "_cbzWornAt", "_losPacks", "_cbzAttrVer", "_cbzUpdO", "_cbzUpdF", "_cbzListed", "_cbzMoves",
-      "_cbzVaoP", "_cbzVaoS", "_cbzVaoGen"].map((k) => "this." + k + " = ").join("") + "undefined;\n", 1, "BufferGeometry: one shape"],
+    // (25 of 26: a box writes its type besides)
+    "\t\t" + ["parameters", "_listeners", "_shared", "_cbzAttrVer", "_cbzMet", "_cbzMetV", "_cbzMetO", "_cbzWornAt", "_cbzProto", "_cbzFrom", "_cbzUnit", "_cbzQuantized", "_cbzStands", "_cbzNoDraw", "_kinAsked"].map((k) => "this." + k + " = ").join("") + "undefined;\n", 1, "BufferGeometry: one shape"],
   ["build/three.core.js",
     "\tsetAttribute( name, attribute ) {\n\n\t\tthis.attributes[ name ] = attribute;\n",
     "\tsetAttribute( name, attribute ) {\n\n\t\tthis.attributes[ name ] = attribute;\n\t\tthis._cbzAttrVer = ( this._cbzAttrVer | 0 ) + 1; // CBZ: VAO fast-path version\n\t\tif ( BufferAttribute.cbzDirs === true && attribute ) { // CBZ: a normal, and nothing but a normal\n\n\t\t\tif ( name === 'normal' ) { if ( attribute._cbzDir === undefined && attribute.isBufferAttribute === true && attribute.isInstancedBufferAttribute !== true && attribute.itemSize === 3 ) attribute._cbzDir = 1; }\n\t\t\telse if ( name === 'position' && attribute.isBufferAttribute === true ) attribute._cbzDir = 0;\n\n\t\t}\n", 1, "BufferGeometry.setAttribute: bump _cbzAttrVer, know a normal"],
@@ -197,9 +202,9 @@ const PATCHES = [
   // the three big classes make themselves, and the parent's methods are still in their line
   // (instanceof too). And ten fields that nearly every mesh has at the same value stand once, on the
   // class; whoever sets one has his own. The list of changed ranges is made with the first range.
-  ...[["Object3D", "isObject3D: { value: true, writable: true }, matrixWorldAutoUpdate: { value: true, writable: true }, customDepthMaterial: { value: undefined, writable: true }, customDistanceMaterial: { value: undefined, writable: true }, static: { value: false, writable: true }, pivot: { value: null, writable: true }"],
-    ["BufferAttribute", "isBufferAttribute: { value: true, writable: true }, updateRanges: { value: Object.freeze( [] ), writable: true }, _cbzMake: { value: undefined, writable: true }, array: { configurable: true, enumerable: true, get() { return this._cbzMake === undefined ? this._cbzArr : ( this.array = this._cbzMake() ); }, set( v ) { if ( this._cbzMake !== undefined ) this._cbzMake = this._cbzDelta = undefined; this._cbzArr = v; } }"],
-    ["BufferGeometry", ""]].map(([c, own]) => ["build/three.core.js",
+  ...[["Object3D", "isObject3D: { value: true, writable: true }, matrixWorldAutoUpdate: { value: true, writable: true }, customDepthMaterial: { value: undefined, writable: true }, customDistanceMaterial: { value: undefined, writable: true }, static: { value: false, writable: true }, pivot: { value: null, writable: true }, type: { value: 'Object3D', writable: true }"],
+    ["BufferAttribute", "isBufferAttribute: { value: true, writable: true }, name: { value: '', writable: true }, usage: { value: StaticDrawUsage, writable: true }, gpuType: { value: FloatType, writable: true }, id: { configurable: true, get() { const v = this.idN; return v !== undefined ? v : ( this.idN = _id$2 ++ ); } }, updateRanges: { value: Object.freeze( [] ), writable: true }, _cbzMake: { value: undefined, writable: true }, array: { configurable: true, enumerable: true, get() { return this._cbzMake === undefined ? this._cbzArr : ( this.array = this._cbzMake() ); }, set( v ) { if ( this._cbzMake !== undefined ) this._cbzMake = this._cbzDelta = undefined; this._cbzArr = v; } }"],
+    ["BufferGeometry", "isBufferGeometry: { value: true, writable: true }, type: { value: 'BufferGeometry', writable: true }, indirect: { value: null, writable: true }, indirectOffset: { value: 0, writable: true }, morphTargetsRelative: { value: false, writable: true }, _transformed: { value: false, writable: true }"]].map(([c, own]) => ["build/three.core.js",
     `class ${c} extends EventDispatcher {\n`,
     `class ${c} { // CBZ: its own maker, EventDispatcher's line\n\n\tstatic {\n\n\t\tObject.setPrototypeOf( this.prototype, EventDispatcher.prototype );\n\t\tObject.defineProperties( this.prototype, { ${own} } );\n\n\t}\n`, 1, c + ": makes itself"]),
   ["build/three.core.js", { of: "class Object3D {", text: "\t\tsuper();\n" }, "", 1, "Object3D: no parent to call"],
@@ -209,8 +214,28 @@ const PATCHES = [
   // (packed, or on the card alone). _cbzMake: the array is made at its first read. An accessor on every
   // attribute was a cell of its own for each of them.
   ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.array = array;\n" }, "\t\tthis._cbzArr = array;\n", 1, "BufferAttribute: array is on the class"],
-  // (core/heldpack.js: every array of corners is known to it from its birth, wherever it hangs)
-  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.count = array !== undefined ? array.length / itemSize : 0;\n" }, "\t\tthis.count = array !== undefined ? array.length / itemSize : 0;\n\t\tif ( BufferAttribute.cbzBorn !== undefined && array !== undefined && array.byteLength > 2047 ) BufferAttribute.cbzBorn( this );\n", 1, "BufferAttribute: a register of the large ones"],
+  // (its number is for the WebGPU renderer, which asks; its kind of numbers, its use and its name are nearly always the same)
+  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tObject.defineProperty( this, 'id', { value: _id$2 ++ } );\n" }, "", 1, "BufferAttribute: a number when it is asked for"],
+  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.name = '';\n" }, "", 1, "BufferAttribute: once, on the class"],
+  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.usage = StaticDrawUsage;\n" }, "", 1, "BufferAttribute: once, on the class"],
+  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.gpuType = FloatType;\n" }, "", 1, "BufferAttribute: once, on the class"],
+  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.name = source.name;\n" }, "\t\tif ( this.name !== source.name ) this.name = source.name;\n", 1, "BufferAttribute: a copy keeps the class's"],
+  ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.usage = source.usage;\n\t\tthis.gpuType = source.gpuType;\n" }, "\t\tif ( this.usage !== source.usage ) this.usage = source.usage;\n\t\tif ( this.gpuType !== source.gpuType ) this.gpuType = source.gpuType;\n", 1, "BufferAttribute: a copy keeps the class's"],
+  ["build/three.core.js", { of: "class InstancedBufferAttribute extends", text: "\t\tthis.isInstancedBufferAttribute = true;\n" }, "", 1, "InstancedBufferAttribute: once, on the class"],
+  ["build/three.core.js", { of: "class InstancedBufferAttribute extends", text: "\t\tthis.meshPerAttribute = meshPerAttribute;\n" }, "\t\tif ( meshPerAttribute !== 1 ) this.meshPerAttribute = meshPerAttribute;\n", 1, "InstancedBufferAttribute: once, on the class"],
+  ["build/three.core.js", { of: "class InstancedBufferAttribute extends", text: "\t\tthis.meshPerAttribute = source.meshPerAttribute;\n" }, "\t\tif ( this.meshPerAttribute !== source.meshPerAttribute ) this.meshPerAttribute = source.meshPerAttribute;\n", 1, "InstancedBufferAttribute: a copy keeps the class's"],
+  ["build/three.core.js", "class InstancedBufferAttribute extends BufferAttribute {\n", "class InstancedBufferAttribute extends BufferAttribute {\n\n\tstatic {\n\n\t\tObject.defineProperties( this.prototype, { isInstancedBufferAttribute: { value: true, writable: true }, meshPerAttribute: { value: 1, writable: true } } );\n\n\t}\n", 1, "InstancedBufferAttribute: once, on the class"],
+  ["build/three.core.js", { of: "class BufferGeometry {", text: "\t\tthis.isBufferGeometry = true;\n" }, "", 1, "BufferGeometry: once, on the class"],
+  ["build/three.core.js", { of: "class BufferGeometry {", text: "\t\tthis.type = 'BufferGeometry';\n" }, "", 1, "BufferGeometry: once, on the class"],
+  ["build/three.core.js", { of: "class BufferGeometry {", text: "\t\tthis.indirect = null;\n" }, "", 1, "BufferGeometry: once, on the class"],
+  ["build/three.core.js", { of: "class BufferGeometry {", text: "\t\tthis.indirectOffset = 0;\n" }, "", 1, "BufferGeometry: once, on the class"],
+  ["build/three.core.js", { of: "class BufferGeometry {", text: "\t\tthis.morphTargetsRelative = false;\n" }, "", 1, "BufferGeometry: once, on the class"],
+  ["build/three.core.js", { of: "class BufferGeometry {", text: "\t\tthis._transformed = source._transformed;\n" }, "\t\tif ( this._transformed !== source._transformed ) this._transformed = source._transformed;\n", 1, "BufferGeometry: a copy keeps the class's"],
+  ["build/three.core.js", { of: "class Object3D {", text: "\t\tthis.type = 'Object3D';\n" }, "", 1, "Object3D: once, on the class"],
+  ["build/three.core.js", { of: "class Mesh extends", text: "\t\tthis.type = 'Mesh';\n" }, "", 1, "Mesh: once, on the class"],
+  ["build/three.core.js", { of: "class Group extends", text: "\t\tthis.isGroup = true;\n" }, "", 1, "Group: once, on the class"],
+  ["build/three.core.js", { of: "class Group extends", text: "\t\tthis.type = 'Group';\n" }, "", 1, "Group: once, on the class"],
+  ["build/three.core.js", "class Group extends Object3D {\n", "class Group extends Object3D {\n\n\tstatic {\n\n\t\tObject.defineProperties( this.prototype, { isGroup: { value: true, writable: true }, type: { value: 'Group', writable: true } } );\n\n\t}\n", 1, "Group: once, on the class"],
   ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.updateRanges = [];\n" }, "", 1, "BufferAttribute: the list of ranges is made with the first"],
   ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.updateRanges.push( { start, count } );\n" }, "\t\tif ( Object.isFrozen( this.updateRanges ) ) this.updateRanges = [];\n\t\tconst list = this.updateRanges, one = list.length === 0 ? this._cbzRange : undefined;\n\t\tif ( one !== undefined ) { one.start = start; one.count = count; list.push( one ); }\n\t\telse list.push( { start, count } );\n", 1, "BufferAttribute: the list of ranges is made with the first, and its first range is used again"],
   ["build/three.core.js", { of: "class BufferAttribute {", text: "\t\tthis.updateRanges.length = 0;\n" }, "\t\tif ( this.updateRanges.length > 0 ) { this._cbzRange = this.updateRanges[ 0 ]; this.updateRanges.length = 0; }\n", 1, "BufferAttribute: the list of ranges is made with the first, and its first range is used again"],
@@ -222,7 +247,7 @@ const PATCHES = [
   ["build/three.core.js", { of: "class Mesh extends", text: "\n\t\tthis.morphTargetInfluences = undefined;\n" }, "\n", 1, "Mesh: once, on the class"],
   ["build/three.core.js", { of: "class Mesh extends", text: "\t\t\tthis.morphTargetInfluences = undefined;\n" }, "\t\t\tif ( this.morphTargetInfluences !== undefined ) this.morphTargetInfluences = undefined;\n", 1, "Mesh: a copy keeps the class's"],
   ["build/three.core.js", { of: "class Mesh extends", text: "\t\tthis.count = 1;\n" }, "", 1, "Mesh: once, on the class"],
-  ["build/three.core.js", "class Mesh extends Object3D {\n", "class Mesh extends Object3D {\n\n\tstatic {\n\n\t\tObject.defineProperties( this.prototype, { isMesh: { value: true, writable: true }, morphTargetDictionary: { value: undefined, writable: true }, morphTargetInfluences: { value: undefined, writable: true }, count: { value: 1, writable: true } } );\n\n\t}\n", 1, "Mesh: once, on the class"],
+  ["build/three.core.js", "class Mesh extends Object3D {\n", "class Mesh extends Object3D {\n\n\tstatic {\n\n\t\tObject.defineProperties( this.prototype, { isMesh: { value: true, writable: true }, type: { value: 'Mesh', writable: true }, morphTargetDictionary: { value: undefined, writable: true }, morphTargetInfluences: { value: undefined, writable: true }, count: { value: 1, writable: true } } );\n\n\t}\n", 1, "Mesh: once, on the class"],
   ["build/three.core.js", "\t\tthis.isObject3D = true;\n", "", 1, "Object3D: once, on the class"],
   ["build/three.core.js", "\t\tthis.matrixWorldAutoUpdate = Object3D.DEFAULT_MATRIX_WORLD_AUTO_UPDATE; // checked by the renderer\n", "", 1, "Object3D: once, on the class"],
   ["build/three.core.js", "\t\tthis.customDepthMaterial = undefined;\n", "", 1, "Object3D: once, on the class"],
@@ -253,7 +278,22 @@ const PATCHES = [
     "", 1, "Object3D: lazy up"],
   ["build/three.core.js",
     "\t\tfunction onRotationChange() {\n\n\t\t\tquaternion.setFromEuler( rotation, false );\n\n\t\t}\n\n\t\tfunction onQuaternionChange() {\n\n\t\t\trotation.setFromQuaternion( quaternion, undefined, false );\n\n\t\t}\n\n\t\trotation._onChange( onRotationChange );\n\t\tquaternion._onChange( onQuaternionChange );",
-    "\t\trotation._q = quaternion; rotation._onChangeCallback = _cbzEulerCb;\n\t\tquaternion._e = rotation; quaternion._onChangeCallback = _cbzQuatCb;", 1, "Object3D: shared rotation callbacks"],
+    "\t\trotation._q = quaternion; quaternion._e = rotation;", 1, "Object3D: shared rotation callbacks"],
+  // (Safari keeps a list written out in numbers once for everybody and copies it at the first change, into twice the room
+  // it needs: sixteen numbers lay in 320 bytes, and a city has 120,000 such lists. A list made of two asked-for numbers is
+  // its own from the start, in 160.)
+  ["build/three.core.js", { of: "class Matrix4 {", text: "\t\tthis.elements = [\n\n\t\t\t1, 0, 0, 0,\n\t\t\t0, 1, 0, 0,\n\t\t\t0, 0, 1, 0,\n\t\t\t0, 0, 0, 1\n\n\t\t];\n" }, "\t\tthis.elements = _cbzSixteen( 1, 0 );\n", 1, "Matrix4: a list of its own"],
+  ["build/three.core.js", { of: "class Matrix3 {", text: "\t\tthis.elements = [\n\n\t\t\t1, 0, 0,\n\t\t\t0, 1, 0,\n\t\t\t0, 0, 1\n\n\t\t];\n" }, "\t\tthis.elements = _cbzNine( 1, 0 );\n", 1, "Matrix3: a list of its own"],
+  ["build/three.core.js", "class Matrix3 {\n", "function _cbzNine( o, z ) { return [ o, z, z, z, o, z, z, z, o ]; }\nfunction _cbzSixteen( o, z ) { return [ o, z, z, z, z, o, z, z, z, z, o, z, z, z, z, o ]; }\n\nclass Matrix3 {\n", 1, "Matrix4: a list of its own"],
+  // (a turn that belongs to a thing knows its other half by that one field; two fields more were a store of their own for each)
+  ["build/three.core.js", { of: "class Euler {", text: "\t\tthis._order = order;\n\n\t}\n" }, "\t\tthis._order = order;\n\t\tthis._q = undefined;\n\n\t}\n", 1, "Euler: one shape"],
+  ["build/three.core.js", { of: "class Euler {", text: "\t\tthis.isEuler = true;\n" }, "", 1, "Euler: once, on the class"],
+  ["build/three.core.js", { of: "class Euler {", text: "\t_onChangeCallback() {}\n" }, "\t_onChangeCallback() { if ( this._q !== undefined ) this._q.setFromEuler( this, false ); }\n", 1, "Euler: turns its other half"],
+  ["build/three.core.js", { of: "class Quaternion {", text: "\t\tthis._w = w;\n\n\t}\n" }, "\t\tthis._w = w;\n\t\tthis._e = undefined;\n\n\t}\n", 1, "Quaternion: one shape"],
+  ["build/three.core.js", { of: "class Quaternion {", text: "\t\tthis.isQuaternion = true;\n" }, "", 1, "Quaternion: once, on the class"],
+  ["build/three.core.js", { of: "class Quaternion {", text: "\t_onChangeCallback() {}\n" }, "\t_onChangeCallback() { if ( this._e !== undefined ) this._e.setFromQuaternion( this, undefined, false ); }\n", 1, "Quaternion: turns its other half"],
+  ["build/three.core.js", "class Euler {\n", "class Euler {\n\n\tstatic {\n\n\t\tObject.defineProperty( this.prototype, 'isEuler', { value: true, writable: true } );\n\n\t}\n", 1, "Euler: once, on the class"],
+  ["build/three.core.js", "class Quaternion {\n", "class Quaternion {\n\n\tstatic {\n\n\t\tObject.defineProperty( this.prototype, 'isQuaternion', { value: true, writable: true } );\n\n\t}\n", 1, "Quaternion: once, on the class"],
   ["build/three.core.js",
     /\t\t\t\tvalue: scale\n\t\t\t\},\n[\s\S]*?\t\t\t\tvalue: new Matrix3\(\)\n\t\t\t\}\n/,
     "\t\t\t\tvalue: scale\n\t\t\t}\n", 1, "Object3D: lazy modelViewMatrix/normalMatrix"],
@@ -264,8 +304,6 @@ const PATCHES = [
     "Object3D.DEFAULT_UP = /*@__PURE__*/ new Vector3( 0, 1, 0 );",
     `Object3D.DEFAULT_UP = /*@__PURE__*/ new Vector3( 0, 1, 0 );
 /* CBZ: the lean Object3D's lazy members (tools/three/build.mjs) */
-function _cbzEulerCb() { this._q.setFromEuler( this, false ); }
-function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
 // (each is kept in a field the maker has laid out. Defined on the one thing that asked, as it was until 1 Jan 2027, the field
 // gave that thing a map of its own: past sixty-four fields Safari gives up sharing them, and every mesh that was ever drawn
 // weighed 1.9 KB more and was, to whoever reads its fields, of a kind by itself.)
@@ -327,7 +365,11 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
   // core/instcull.js culls the ones it can bound exactly.
   ["build/three.core.js",
     "\t\tthis.isInstancedMesh = true;\n",
-    "\t\tthis.isInstancedMesh = true;\n\t\tthis.frustumCulled = false; // CBZ: r128 default (core/instcull.js owns pool culling)\n", 1, "InstancedMesh: frustumCulled false"],
+    "\t\tthis.frustumCulled = false; // CBZ: r128 default (core/instcull.js owns pool culling)\n", 1, "InstancedMesh: frustumCulled false"],
+  // (what the game hangs on pools and on nothing else: see "one shape for every thing of a kind". 16 of 16, out of line)
+  ["build/three.core.js", { of: "class InstancedMesh extends", text: "\n\t\tfor ( let i = 0; i < count; i ++ ) {\n\n\t\t\tthis.setMatrixAt( i, _identity );\n" },
+    "\n\t\t" + ["_cbzFrustumCulled", "_cbzMet", "_cbzMetV", "_cbzPk", "_cbzOnStand", "_cbzView", "_cbzUpdO", "_cbzUpdF", "_cbzDispO", "_cbzInstancedAll"].map((k) => "this." + k + " = ").join("") + "undefined;\n\n\t\tfor ( let i = 0; i < count; i ++ ) {\n\n\t\t\tthis.setMatrixAt( i, _identity );\n", 1, "InstancedMesh: one shape"],
+  ["build/three.core.js", "class InstancedMesh extends Mesh {\n", "class InstancedMesh extends Mesh {\n\n\tstatic {\n\n\t\tObject.defineProperties( this.prototype, { isInstancedMesh: { value: true, writable: true } } );\n\n\t}\n", 1, "InstancedMesh: once, on the class"],
 
   // ---- Box3.setFromObject / expandByObject measure GEOMETRY (r128) --------
   // r187 boxes an InstancedMesh by the union of every instance and a

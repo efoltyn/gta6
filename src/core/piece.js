@@ -28,7 +28,7 @@
   const REST = 600, OFTEN = 12;                    // frames unasked; times made again, and then it stays
   const S = CBZ.pieceStats = { made: 0, thin: 0, again: 0 };
   let tick = 0; if (CBZ.onAlways) CBZ.onAlways(0.02, function () { tick++; });
-  const EMPTY = Object.freeze([]), sample = new THREE.Object3D(), turnQ = sample.rotation._onChangeCallback, turnE = sample.quaternion._onChangeCallback, shared = sample.rotation._q === sample.quaternion;
+  const EMPTY = Object.freeze([]), sample = new THREE.Object3D(), shared = sample.rotation._q === sample.quaternion;
   let ids = 1e9;                                   // (three counts its own from nought)
 
   function Piece(geometry, material, x, y, z, sx, sy, sz) {
@@ -43,7 +43,7 @@
     this.t = tick;
     this.position = new THREE.Vector3(p._x, p._y, p._z); this.scale = new THREE.Vector3(p._sx, p._sy, p._sz);
     const q = this.quaternion = new THREE.Quaternion(), e = this.rotation = new THREE.Euler();
-    if (shared) { e._q = q; q._e = e; e._onChangeCallback = turnQ; q._onChangeCallback = turnE; }
+    if (shared) { e._q = q; q._e = e; }
     else { e._onChange(function () { q.setFromEuler(e, false); }); q._onChange(function () { e.setFromQuaternion(q, undefined, false); }); }
     if (p._q) q.set(p._q[0], p._q[1], p._q[2], p._q[3]);
     this.matrix = new THREE.Matrix4(); this.matrixWorld = new THREE.Matrix4(); this.layers = new THREE.Layers();
