@@ -106,7 +106,7 @@
     }
     return mask;
   }
-  function carMeta(c) { const m = { i: c.nid, m: net.carModel(c.model), p: net.carPaint(c) }; if (c._dents) m.d = c._dents; if (c._carBomb) m.b=1; if (c._netDriven) m.a=1; if (c.armoredTruck) m.cab = armoredSeats(c); const w = net.wearNow && net.wearNow(c); if (w) m.w = w; return m; }      // (a: somebody drives it)
+  function carMeta(c) { const m = { i: c.nid, m: net.carModel(c.model), p: net.carPaint(c) }; if (c._dents) m.d = c._dents; if (c._carBomb) m.b=1; if (c._netDriven) m.a=1; if (c._netGone) m.g=c._netGone; if (c.armoredTruck) m.cab = armoredSeats(c); const w = net.wearNow && net.wearNow(c); if (w) m.w = w; return m; }      // (a: somebody drives it)
 
   function fullMeta() {
     const m = { e: "meta", peds: [], cars: [], gone: [] };
@@ -166,13 +166,19 @@
   const changedCars = [];                   // whose driver has got in or out
   const changed = [];                       // who wears something else than when he was last told of
 
+  // its painted people are in it: it drives, or its crew stands by in it (a patrol at the kerb), or they have not got out of the wreck yet
+  function manned(c) {
+    return !c._drvOut && (!!(c.ai && (c.road || c._routeDrive) && !c.abandoned) ||
+      !!(c._crewIn || c._leaving) && c._left !== "all" && (!c.occ || c.occ.seats.some(function (s) { return !s.gone; })));
+  }
   function packCarsInto(rows) {
     for (const c of CBZ.cityCars || []) {
       if (!c.nid || c.dead || inPlayerCar(c)) continue;                  // (the host's own driven car rides its state stream)
       const cab = c.armoredTruck ? armoredSeats(c) : undefined;
-      const a = cab == null ? !!(c.ai && (c.road || c._routeDrive) && !c.abandoned && !c._drvOut) : !!cab;
-      if (a !== !!c._netDriven || cab !== c._netSentCab) {
-        c._netDriven = a;
+      const a = cab == null ? manned(c) : !!cab;
+      let gone = ""; if (a && c.occ) for (const s of c.occ.seats) if (s.gone) gone += (gone ? "," : "") + s.slot;      // (who has got out of it: there he sat again)
+      if (a !== !!c._netDriven || cab !== c._netSentCab || gone !== (c._netGone || "")) {
+        c._netDriven = a; c._netGone = gone;
         if (cab !== c._netSentCab) c._netSentCab = cab;
         changedCars.push(c);
       }
@@ -881,13 +887,15 @@
      built a second before it is seen, the nearest first, one a picture, and goes when it is far off again. */
   const carNotes = CBZ.netCarNotes = [];
   let carsBuilt = 0;
+  // which of its painted people are not in it (vehicles.js materializeCar)
+  const leftOf = function (I) { return !I.a ? "all" : I.g ? I.g.split(",") : null; };
   function makeCarPuppet(nid) {
     const I = carInfo.get(nid) || {}, root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
     if (!root || !CBZ.cityMaterializeCar) return null;
     const model = net.carModelOf ? net.carModelOf(I.m) : I.m || null, grp = new THREE.Group();
     grp.visible = false; if (I.p != null) grp.userData.paintHex = I.p; root.add(grp);
     const C = {
-      nid, group: grp, pos: grp.position, heading: 0, v: 0, model: model || null, color: I.p, ai: !!I.a, _left: I.a ? null : "all",
+      nid, group: grp, pos: grp.position, heading: 0, v: 0, model: model || null, color: I.p, ai: !!I.a, _left: leftOf(I), _netGone: I.g,
       _netArmoredSeats: I.cab,
       _rush: true, _deferred: true, _patrolCar: !!model && model.livery === "police", _emergency: !!model && /ambulance|firetruck/.test(model.detailStyle || ""),
       _proxy: false, _proxyRec: null, way: net.track("car"), lastSeen: performance.now(), _netCar: { n: nid },
@@ -1056,10 +1064,14 @@
       carInfo.set(c.i, c); if (net.carWorse) net.carWorse(c.i, c.w);
       const r = carRows.get(c.i); if (r) { carRows.delete(c.i); if (performance.now() - r.since < 5000) receiveWorld({ n: r.n, cr: [r] }, false, true); }
       const C = pup.cars.get(c.i); if (!C || C.car) continue;
+      if (C._netGone !== c.g) {
+        C._netGone = c.g; C._left = leftOf(c);
+        if (c.g && C.occ) { for (const s of C.occ.seats) if (C._left.indexOf(s.slot) >= 0) s.gone = true; CBZ.carSeatsShow?.(C); }
+      }
       const reseat = C._netArmoredSeats !== c.cab;
       if (reseat) C._netArmoredSeats = c.cab;
       if (C.ai === !!c.a && !reseat) continue;
-      C.ai = !!c.a; C._left = c.a ? null : "all";
+      C.ai = !!c.a; C._left = leftOf(c);
       if (!C._deferred) {
         if (!c.a) CBZ.carOccupancyClear(C);
         else if (!reseat || !CBZ.carOccupancyReseat(C)) awayCar(C);
