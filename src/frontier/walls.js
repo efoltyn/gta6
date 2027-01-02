@@ -147,7 +147,7 @@
     for(const q of S){const st=q.n<up?hit.has(q.n)?"hit":"up":q.n<up+5?"post":"";if(!st)continue;any=1;piece(M,W,k,q,st,q.n%27===13?side(q):1);}
     if(!any)return null;const g=new THREE.Group(),a=M.geo(),b=W.geo();g.name="border wall";if(a){const m=new THREE.Mesh(a,mat(k));m.castShadow=m.receiveShadow=true;m.name="border wall";m.userData.drawDist=FAR;g.add(m);}if(b){const m=new THREE.Mesh(b,wireMat());m.name="border wire";m.userData.drawDist=420;g.add(m);}
     g.userData.dynamic=true;(C.city&&C.city.arena&&C.city.arena.root||C.scene).add(g);g.updateMatrixWorld(true);return g;}
-  const drop=e=>{solid(e,false);if(e.g){e.g.removeFromParent();e.g.traverse(m=>m.geometry&&m.geometry.dispose());}};
+  const drop=e=>{if(e.job){e.job.off();e.job=null;}solid(e,false);if(e.g){e.g.removeFromParent();e.g.traverse(m=>m.geometry&&m.geometry.dispose());}};
   // solid where somebody is near: a piece lies at any angle, a wall of the engine does not, so it is short ones in a row
   function solid(e,on){
     if(!!e.cols===!!on)return;const L=C.colliders;if(!L)return;if(!on){C.colliderRemoveMany(e.cols);e.cols=null;return;}
@@ -155,20 +155,36 @@
       for(let k=0;k<n;k++){const a=k/n,b=(k+1)/n,x=q.x+(q.u-q.x)*a,z=q.z+(q.v-q.z)*a,u=q.x+(q.u-q.x)*b,v=q.z+(q.v-q.z)*b;const c={minX:min(x,u)-t,maxX:max(x,u)+t,minZ:min(z,v)-t,maxZ:max(z,v)+t,y0:q.lo-1.5,y1:q.hi+D.h+.8,noCam:true,borderWall:true,of};e.cols.push(c);}}
     C.colliderAddMany(e.cols);}
   // somebody has driven through the piece a box of it belongs to (city/standing.js): its boxes go at once, its picture a frame later
-  function fell(of,x,z){const e=of.e,a=e.key,q=book()&&book()[a];if(!q||e.hit.has(of.q.n))return 0;(q.hit||(q.hit=[])).push(of.q.n);e.hit.add(of.q.n);
+  function fell(of,x,z){const e=of.e,a=e.key,q=book()&&book()[a];if(!q||e.hit.has(of.q.n))return 0;(q.hit||(q.hit=[])).push(of.q.n);e.hit.add(of.q.n);BROKE.add(a+":"+of.q.n);
     if(e.cols){const out=e.cols.filter(c=>c.of===of);C.colliderRemoveMany(out);e.cols=e.cols.filter(c=>c.of!==of);}
     touch();acc=9;if(C.cityDustKick)safe(()=>C.cityDustKick(x,F.height(x,z)+2,z,1.6));return 1;}
-  let due=[],acc=0,ROOT=null;
+  let due=[],acc=0,ROOT=null,KNOWN=null;const BROKE=new Set();                                 // BROKE: "by>to:n" of a piece knocked out just now
+  /* IT CHANGES WHERE NOBODY SEES IT. A day's building, mending or razing waits for that (core/sight.js), picture and boxes together;
+     what is knocked out of it goes at once, that is something breaking. The spot asked about is the changed pieces, not the whole run. */
+  const state=(n,up,hit)=>n<up?hit.has(n)?2:1:n<up+5?3:0;
+  const broken=(S,e,hit)=>e&&e.g?S.filter(s=>hit.has(s.n)&&BROKE.has(e.key+":"+s.n)&&state(s.n,e.up,e.was)===1):[];
+  function changed(S,e,up,hit){                                                                 // the spot that changes, or null
+    let a=1e9,b=-1e9,c=1e9,d=-1e9,lo=1e9,hi=-1e9;
+    for(const s of S){const o=e&&e.g?state(s.n,e.up,e.was):0,n=state(s.n,up,hit);if(o===n)continue;a=min(a,s.x,s.u);b=max(b,s.x,s.u);c=min(c,s.z,s.v);d=max(d,s.z,s.v);lo=min(lo,s.lo);hi=max(hi,s.hi);}
+    return b<a?null:{x:(a+b)/2,z:(c+d)/2,y:lo,r:hypot(b-a,d-c)/2,h:hi-lo+11};}
+  function put(d,id,k,r,up,hit,by,sig){
+    const e=LIVE.get(id);if(e)drop(e);const g=raise(id,k,r.S,up,hit,by,sig),n={g,k,S:r.S,up,hit,was:new Set(hit),sig,cols:null,job:null,x:r.x,z:r.z,key:id.split(":")[0]};for(const s of r.S)BROKE.delete(n.key+":"+s.n);LIVE.set(id,n);solid(n,d<430);}
   function look(){
-    const W=book(),p=C.camera&&C.camera.position,A=C.city&&C.city.arena;if(!W||!p||!pairs())return;if(A!==ROOT){ROOT=A;for(const e of LIVE.values())drop(e);LIVE.clear();}
+    const W=book(),p=C.camera&&C.camera.position,A=C.city&&C.city.arena;if(!W||!p||!pairs())return;if(A!==ROOT){ROOT=A;KNOWN=null;for(const e of LIVE.values())drop(e);LIVE.clear();}
     const keepIt=new Set();due=[];
     for(const key in W){const [i,b]=both(key),q=W[key],S=cut(i,b),up=Math.ceil(S.length*max(0,q.d)),hit=new Set(q.hit||[]),k=kind(i);
       if(!S.runs){const R=S.slice().sort((p,q)=>p.x-q.x||p.z-q.z),cell={};for(const s of R){const c=floor(s.x/240)+"_"+floor(s.z/240);(cell[c]||(cell[c]=[])).push(s);}S.runs=Object.keys(cell).map(c=>({c,S:cell[c],x:cell[c].reduce((a,s)=>a+s.x,0)/cell[c].length,z:cell[c].reduce((a,s)=>a+s.z,0)/cell[c].length}));}
-      for(const r of S.runs){const id=key+":"+r.c,d=hypot(r.x-p.x,r.z-p.z);if(d>FAR+250)continue;keepIt.add(id);const n=r.S.filter(s=>s.n<up+5).length,sig=n+"/"+r.S.filter(s=>s.n<up).length+"/"+r.S.filter(s=>hit.has(s.n)).map(s=>s.n);const e=LIVE.get(id);if(!e||e.sig!==sig)due.push([d,id,k,r,up,hit,i,sig]);else solid(e,d<430);}}
-    for(const [id,e] of LIVE)if(!keepIt.has(id)){drop(e);LIVE.delete(id);}
+      for(const r of S.runs){const id=key+":"+r.c,d=hypot(r.x-p.x,r.z-p.z);if(d>FAR+250)continue;keepIt.add(id);const n=r.S.filter(s=>s.n<up+5).length,sig=n+"/"+r.S.filter(s=>s.n<up).length+"/"+r.S.filter(s=>hit.has(s.n)).map(s=>s.n);const e=LIVE.get(id);if(e&&e.job&&(e.job.done||e.want!==sig)){e.job.off();e.job=null;}
+        if(e&&(e.sig===sig||e.job))solid(e,d<430);
+        if(!e||(e.sig!==sig&&!e.job))due.push([d,id,k,r,up,hit,i,sig,!e&&!!KNOWN&&!KNOWN.has(key)]);}}
+    for(const [id,e] of LIVE)if(!keepIt.has(id)){
+      const gone=()=>{drop(e);if(LIVE.get(id)===e)LIVE.delete(id);};
+      if(W[e.key]||!e.g||!C.unseen)gone();else if(e.want!=="gone"||!e.job){if(e.job)e.job.off();e.want="gone";const j=C.unseen(e.g,gone);e.job=j.done?null:j;}
+      if(LIVE.get(id)===e)solid(e,hypot(e.x-p.x,e.z-p.z)<430);}      // (pulled down: not before your eyes, and solid till then. Out of range: at once)
+    KNOWN=new Set(Object.keys(W));
     due.sort((a,b)=>a[0]-b[0]);}
   function strike(x,z,r){
-    const W=book();let n=0;if(!W||!GRID)return 0;for(const key in W){const [i,b]=both(key),q=W[key],S=cut(i,b),up=S.length*q.d;for(const s of S){if(s.n>=up||(q.hit||[]).includes(s.n))continue;const l=max(1,hypot(s.u-s.x,s.v-s.z)),t=max(0,min(1,((x-s.x)*(s.u-s.x)+(z-s.z)*(s.v-s.z))/l/l));if(hypot(s.x+(s.u-s.x)*t-x,s.z+(s.v-s.z)*t-z)<r){(q.hit||(q.hit=[])).push(s.n);n++;}}}
+    const W=book();let n=0;if(!W||!GRID)return 0;for(const key in W){const [i,b]=both(key),q=W[key],S=cut(i,b),up=S.length*q.d;for(const s of S){if(s.n>=up||(q.hit||[]).includes(s.n))continue;const l=max(1,hypot(s.u-s.x,s.v-s.z)),t=max(0,min(1,((x-s.x)*(s.u-s.x)+(z-s.z)*(s.v-s.z))/l/l));if(hypot(s.x+(s.u-s.x)*t-x,s.z+(s.v-s.z)*t-z)<r){(q.hit||(q.hit=[])).push(s.n);BROKE.add(key+":"+s.n);n++;}}}
     if(n){touch();acc=9;if(C.cityDustKick)safe(()=>C.cityDustKick(x,F.height(x,z)+2,z,1.6));}return n;}
   API._live=LIVE;API._look=look;API.fell=fell;
   /* the standing piece nearest to (x, z), as somebody at the foot of it sees it: { s, key, kind, by, to, d, x, z (on its middle line),
@@ -181,6 +197,11 @@
     if(!C.FRONTIER)return;
     if(C.game&&C.game.mode!=="city")return;if(!hooked&&C.cityExplosion){hooked=1;const was=C.cityExplosion;C.cityExplosion=function(x,z,o){const v=was.apply(this,arguments),w=o&&o.power||1;if(!(o&&(o.noDamage||o.airburst))&&w>=.8&&(!(o&&o.y>0)||o.y<F.height(x,z)+13))strike(x,z,1.6+2.2*w);return v;};}
     if((acc+=dt||0)>1){acc=0;look();}
-    if(due.length){const [d,id,k,r,up,hit,by,sig]=due.shift(),e=LIVE.get(id);if(e)drop(e);const g=raise(id,k,r.S,up,hit,by,sig),n={g,k,S:r.S,up,hit,sig,cols:null,key:id.split(":")[0]};LIVE.set(id,n);solid(n,d<430);}
+    if(due.length){const [d,id,k,r,up,hit,by,sig,fresh]=due.shift(),e=LIVE.get(id),out=C.unseen?broken(r.S,e,hit):[];
+      // (what was knocked out goes now and alone; what a day changed in the same run is asked about by the next look)
+      if(out.length){const was=new Set(e.was);for(const s of out)was.add(s.n);put(d,id,k,r,e.up,was,by,changed(r.S,{g:1,up:e.up,was},up,hit)?"part":sig);return;}
+      const q=(e||fresh)&&C.unseen?changed(r.S,e,up,hit):null,go=()=>put(d,id,k,r,up,hit,by,sig);
+      // (a run that only comes into range is put up at once; one newly ordered waits, and is not solid till it stands)
+      if(!q)go();else{const w=e||{g:null,k,S:r.S,up:0,hit:new Set(),was:new Set(),sig:"",cols:null,job:null,key:id.split(":")[0]};LIVE.set(id,w);w.want=sig;const j=C.unseen(q,go);if(!j.done)w.job=j;}}
   });
 })(window.CBZ);

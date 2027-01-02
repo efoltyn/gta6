@@ -1286,11 +1286,14 @@
     const m = A.ROAD || 18, inside = (x, z) => x > A.minX - m && x < A.maxX + m && z > A.minZ - m && z < A.maxZ + m, cam = CBZ.camera && CBZ.camera.position; let H = null, hd = KM, best = null, bs = 1e9;
     if (kind === "ambulance") for (const S of [A.shopLots, A.lots]) for (const l of S || []) if (l && l.kind === "hospital" && !l.demolished && l.building) { const d = Math.hypot(l.cx - tx, l.cz - tz); if (d < hd) { hd = d; H = l; } }
     for (const r of A.roads) {
-      if (!r || r.elevated || !(r.len >= 60) || (CBZ.roadOpen && !CBZ.roadOpen(r))) continue; const lim = r.len / 2 - 6, c = r.vertical ? tz - r.z : tx - r.x, L = H ? [r.vertical ? H.cz - r.z : H.cx - r.x] : [c - 260, c + 260, 0];
+      if (!r || r.elevated || !(r.len >= 60) || (CBZ.roadOpen && !CBZ.roadOpen(r))) continue; const lim = r.len / 2 - 6, c = r.vertical ? tz - r.z : tx - r.x, h0 = H ? (r.vertical ? H.cz - r.z : H.cx - r.x) : 0, L = H ? [h0, h0 + 14, h0 - 14, h0 + 30, h0 - 30] : [c - 260, c + 260, 0];
       for (let s of L) {
         s = Math.max(-lim, Math.min(lim, s)); const x = r.vertical ? r.x : r.x + s, z = r.vertical ? r.z + s : r.z; if (!inside(x, z)) continue; const d = Math.hypot(x - tx, z - tz); if (d < (H ? 40 : 120)) continue;
         if (cam && CBZ.roadInView && Math.hypot(x - cam.x, z - cam.z) < 160 && CBZ.roadInView(x, z)) continue;
-        const k = H ? Math.hypot(x - H.cx, z - H.cz) : Math.abs(d - 260); if (k >= bs) continue; bs = k; const dir = c >= s ? 1 : -1, lane = laneOffset(r, dir, 0); best = { road: r, dir: dir, sx: r.vertical ? r.x + lane : x, sz: r.vertical ? z : r.z + lane };
+        const k = H ? Math.hypot(x - H.cx, z - H.cz) : Math.abs(d - 260); if (k >= bs) continue; const dir = c >= s ? 1 : -1, lane = laneOffset(r, dir, 0);
+        // (whoever left his car at the hospital's kerb: it stood behind it with the siren on and never left)
+        const X = r.vertical ? r.x + lane : x, Z = r.vertical ? z : r.z + lane; if ((CBZ.cityCars || []).some((q) => q.pos && !q.dead && Math.abs(r.vertical ? q.pos.x - X : q.pos.z - Z) < 2.8 && Math.abs(r.vertical ? q.pos.z - Z : q.pos.x - X) < 10)) continue;
+        bs = k; best = { road: r, dir: dir, sx: r.vertical ? r.x + lane : x, sz: r.vertical ? z : r.z + lane };
       }
     }
     return best;
@@ -1400,6 +1403,13 @@
   // as this file does. Nobody outside owns the lifecycle; despawnEmergency
   // still does.
   CBZ.cityEmergencyUnits = function () { return emg; };
+  // a unit somebody else drives for a while (city/rescue.js: you are lying in it); given back, it drives off as after any call
+  CBZ.cityEmergencyLend = function (e, on) {
+    if (!e || e.dead) return;
+    e._lent = !!on; if (on) return;
+    const i = stolenEmg.indexOf(e); if (i < 0) return;
+    stolenEmg.splice(i, 1); e.ai = false; e._routeDrive = null; e.npcDriver = null; e.road = null; e.target = null; e.state = "leave"; e.t = 0; emg.push(e);
+  };
   CBZ.cityEmergencyParked = function () { return parked; };
 
   function incidentTarget(kind, x, z, opts) {
@@ -1445,6 +1455,8 @@
     if (!e) return null;
     if (e.target) e.target._emgClaimed = false;
     e.target = target; e.tx = x; e.tz = z; e.state = "drive"; e.t = 0; e.stuckT = 0;
+    // (one called from across town needs the time for the way: it turned back after 28 s, and nobody came)
+    e.give = Math.max(e.give || 0, 14 + Math.hypot(e.pos.x - x, e.pos.z - z) / 6);
     return e;
   };
 
@@ -1839,7 +1851,7 @@
       // STOLEN (player grabbed it, or it got jacked flagged): hand the wheel to
       // vehicles.js for good — release the scene claim so another unit can
       // respond, and stop steering/parking/despawning it from here.
-      if (e.player || e.stolen) {
+      if (e.player || e.stolen || e._lent) {
         if (e.target) { e.target._emgClaimed = false; e.target = null; }
         e.road = null;   // the dispatch lane is ours, not the lane keeper's: vehicles.js owns it now
         stolenEmg.push(e);

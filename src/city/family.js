@@ -581,7 +581,10 @@
         const angry = (CBZ.cityGangs || []).find((x) => x && !x.isPlayer && !x.playerFriendly && (x.hostility || 0) >= 2 && x.hq);
         if (mine && angry && P && !P.dead) {
           const ped = mine.members.find((m) => !m.dead && !m.kidnapped);
-          if (ped) startKidnap(ped, angry);
+          // (she is not taken out of your sight line, nor three men put down in it: people's own rule, and a moment later again)
+          const see = CBZ.npcTransitionSafe;
+          if (ped && see && !(see(ped.pos.x, ped.pos.z) && see(angry.hq.x + 4, angry.hq.z + 4))) kidnapCD = 6;
+          else if (ped) startKidnap(ped, angry);
         }
       }
     } else {

@@ -327,6 +327,7 @@
   function disposeStore(S) {
     if (!S || S.dead) return;
     if (S.making) S.making.drop();
+    for (const cs of S.cases) if (cs.job) { cs.job.off(); cs.job = null; }
     S.dead = true;
     const i = STORES.indexOf(S); if (i >= 0) STORES.splice(i, 1);
     for (const p of S.panes) if (CBZ.islandGlass) CBZ.islandGlass.remove(p);
@@ -478,6 +479,7 @@
   function piecesLeft(cs) { let n = 0; for (const p of cs.pieces) if (!p.taken) n++; return n; }
   function caseEmptied(cs) { cs.restockT = RESTOCK * (0.9 + Math.random() * 0.3); }
   function restock(cs) {
+    if (cs.job) { cs.job.off(); cs.job = null; }
     cs.restockT = 0; cs.smashed = cs.charged = cs._taking = false;
     mendPane(cs.store, cs);
     for (const p of cs.pieces) {
@@ -919,7 +921,11 @@
       if (cs.pane && cs.pane.shattered && !cs.smashed) { cs.smashed = true; startAlarm(S, cs); }
       // a full city re-glaze (new run) restored the pane under us → fresh store
       if (cs.smashed && cs.pane && !cs.pane.shattered) restock(cs);
-      if (cs.restockT > 0) { cs.restockT -= dt; if (cs.restockT <= 0) restock(cs); }
+      if (cs.restockT > 0) {
+        cs.restockT -= dt;
+        // new glass and new stock only where nobody sees the case (core/sight.js)
+        if (cs.restockT <= 0) { if (!CBZ.unseen) restock(cs); else if (!cs.job) { const j = CBZ.unseen({ x: cs.x, z: cs.z, y: S.FY, r: 0.8, h: 2.2 }, function () { if (!S.dead) restock(cs); }); if (!j.done) cs.job = j; } }
+      }
     }
     if (S.alarmT > 0) S.alarmT -= dt;
     const near = S.dressed && far > 1;

@@ -211,7 +211,7 @@
     if (!personal()) return;
     const saved = [];
     for (const a of C.cityWildlife || []) {
-      if (!a.tamed || a.stableId || a.dead || !a.pos || !a.species || !personal(a) || (a.external && !isDog(a))) continue;
+      if (!a.tamed || a.stableId || a._stableTrial || a.dead || !a.pos || !a.species || !personal(a) || (a.external && !isDog(a))) continue;
       if (!a._careId) a._careId = nextId++;
       saved.push({ id: a._careId, species: a.species.id, breed: isDog(a) ? a.breed : undefined, seed: a._dogSeed,
         name: name(a), health: a.hp / a.maxHp, hunger: a.hunger ?? .25, loyalty: a.loyalty,
@@ -233,13 +233,21 @@
       typeof r.species === "string" && Number.isFinite(r.x) && Number.isFinite(r.z)) : [];
     for (const r of pending) nextId = Math.max(nextId, r.id + 1);
   }
-  function restore() {
+  let askIn = 0;
+  const waited = new WeakMap();
+  function restore(dt) {
     if (!pending.length || !personal() || !C.player?.pos || !C.cityWildlife) return;
     const r = pending[0];
     if (C.cityWildlife.some(a => a.tamed && !a.dead && a._careId === r.id)) {
       pending.shift(); return;
     }
     if (!r.breed && C.WILDLIFE_SPECIES && !C.WILDLIFE_SPECIES[r.species]) { pending.shift(); return; }
+    // not before his eyes; one that has to wait goes to the back, so the others are not held up
+    if (C.unseen) {
+      if ((askIn -= dt || 0) > 0) return;
+      const w = waited.get(r) || 0;
+      if (!C.unseen({ x: r.x, z: r.z, r: .7, h: 1.4, waited: w })) { askIn = .25; waited.set(r, w + .25 * pending.length); pending.push(pending.shift()); return; }
+    }
     const a = r.breed ? C.citySpawnDog?.({ x: r.x, z: r.z, role: "pet", breed: r.breed, seed: r.seed, name: r.name, tamed: true })
       : C.cityWildlifeSpawnAt?.(r.species, r.x, r.z);
     if (!a) return;
@@ -263,7 +271,8 @@
     }
     a.hp = a.maxHp * clamp(r.health);
   }
-  C.onUpdate?.(54, restore);
+  // (in the first pictures after the card all of them: whoever lay beside him when he left lies there)
+  C.onUpdate?.(54, dt => { restore(dt); if (C.openingShot) for (let i = 0; i < 12 && pending.length; i++) restore(dt); });
   C.animalFeedChoice = choice;
   C.animalFeedTarget = target;
   C.animalFeed = offer;

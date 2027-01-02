@@ -344,12 +344,19 @@
 
   function despawn(rec) {
     if (!rec) return;
+    if (rec._retire) rec._retire.off();
     releaseCrew(rec);
     if (rec._floatH) { try { rec._floatH.release(); } catch (e) {} rec._floatH = null; }
     if (rec.group && rec.group.parent) rec.group.parent.remove(rec.group);
     const i = craft.indexOf(rec);
     if (i >= 0) craft.splice(i, 1);
     rec.dead = true;
+  }
+  // a wreck leaves the water only where nobody sees it go (core/sight.js)
+  function retire(rec) {
+    if (rec._retire) return;
+    if (!CBZ.unseen) return despawn(rec);
+    rec._retire = CBZ.unseen(rec.group, function () { despawn(rec); });
   }
   function despawnAll() { dropFalling(); while (craft.length) despawn(craft[craft.length - 1]); }
 
@@ -2550,7 +2557,7 @@
         sinkPitch: (h01(rec.pos.x, rec.pos.z) < 0.5 ? -1 : 1) * 0.5,
         heading: function () { return rec.heading; },
         kind: "boat",
-        onSettle: function () { despawn(rec); },
+        onSettle: function () { retire(rec); },
       });
     }
     rec._sinkT = 60;
@@ -3141,7 +3148,7 @@
         // water_float owns the transform from here; we only time it out so a
         // wreck that drifted onto dry land still leaves.
         rec._sinkT -= dt;
-        if (rec._sinkT <= 0) despawn(rec);
+        if (rec._sinkT <= 0) retire(rec);
         continue;
       }
 
@@ -3164,7 +3171,7 @@
       if (rec._holed) rec._swamp = num(rec._swamp, 0) + dt * 0.35;
       if (rec._capsized) {
         rec._wreckT = num(rec._wreckT, 0) + dt;
-        if (rec._wreckT > 90) { despawn(rec); continue; }   // and the fleet restocks it
+        if (rec._wreckT > 90) { retire(rec); if (!rec.group.parent) continue; }      // and then the fleet restocks it
       }
       /* SHE MAY GO OVER A BEAT AFTER THE HIT. water_stability.js integrates a
          real roll, so a hull pushed past its angle of vanishing stability

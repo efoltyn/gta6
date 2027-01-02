@@ -345,6 +345,8 @@
   P.onChange(function (c) { if (!c || !c.plot || !/^(buy|sell|load)$/.test(c.type)) return; for (const e of E.values()) if (e.land === c.plot.lot) { e.mine = c.type !== "sell"; if (!e.mine && e.men && e.men.length) dismiss(e); if (e.q.p >= 1) keys(e); } });
   // ---- it stands
   function finish(e, fresh) {
+    // (built while he watches: the mixer, the barrow and the steel stay till he is not looking)
+    const G = e.site; if (fresh && G && C.unseen) { e.site = null; C.unseen(G, () => { if (G.parent) G.parent.remove(G); }); }
     closeSite(e); if (e.job && e.job.state === "parked") { C.streamOwnUnpark(e.job); rooms(e, false); }
     const R = rootOf(); if (R) (R.userData.shells || (R.userData.shells = [])).push(e.b);
     e.q.p = 1; e.lot.building = e.b; const S = C.structure; if (S && S.extraLots && S.extraLots.indexOf(e.lot) < 0) S.extraLots.push(e.lot); C.markCollidersDirty && C.markCollidersDirty();

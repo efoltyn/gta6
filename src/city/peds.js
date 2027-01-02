@@ -4360,7 +4360,8 @@
       const lot = shops[(_vendScan + k) % n];
       const b = lot && lot.building; if (!b || !b.vendorSpot) continue;
       if (isVendorHostDown(lot, b)) {
-        if (b.vendor && !b.vendor.dead) { removeVendor(b.vendor); b.vendor = null; }
+        // (a shop that burns: city/getout.js walks him out of it, he is not taken from behind his counter)
+        if (b.vendor && !b.vendor.dead && !(CBZ.getOut && CBZ.getOut.on(lot))) { removeVendor(b.vendor); b.vendor = null; }
         continue;
       }
       const vs = b.vendorSpot;

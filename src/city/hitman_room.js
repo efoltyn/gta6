@@ -1458,12 +1458,14 @@
     const rz = camP ? camP.z : (pl && pl.pos ? pl.pos.z : 1e9);
     const dist3d = Math.hypot(rx - B.ox, ry - (B.gy || 0), rz - B.oz);
     const far = !pl || !pl.pos || dist3d > 52;
-    if (B.group && B.group.visible !== !far) B.group.visible = !far;
-    if (B._farHid !== far) {
-      B._farHid = far;
+    // the room is the bay's door and window too (the motel's stand-in is gone): it goes only when a door is too small to see
+    const gone = dist3d > Math.max(52, CBZ.sightTo ? CBZ.sightTo(2, 2) : 0), small = dist3d > Math.max(52, CBZ.sightTo ? CBZ.sightTo(0.6, 2) : 0);
+    if (B.group && B.group.visible !== !gone) B.group.visible = !gone;
+    if (B._farHid !== small) {
+      B._farHid = small;
       const parts = [B.board && B.board.g, B.tv && B.tv.mesh, B.phone && B.phone.g];
       for (const k in B.deliveries) if (B.deliveries[k] && B.deliveries[k].g) parts.push(B.deliveries[k].g);
-      for (let i = 0; i < parts.length; i++) if (parts[i]) parts[i].visible = !far;
+      for (let i = 0; i < parts.length; i++) if (parts[i]) parts[i].visible = !small;
     }
 
     // enter / leave

@@ -334,29 +334,39 @@
     return grp;
   }
   function clearMarker() { if (S.marker) { root().remove(S.marker); S.marker = null; } }
+  function release(a) {
+    if (!a) return;
+    a._cineActor = false; a._campaignAnchor = null;
+    if (a.dead) return;
+    if (a._cineSeated) {
+      // they leave with the car: park the rig far off-map and let the ped
+      // pool's normal distance recycling reclaim it (campaign pattern —
+      // actors are released back to the world, never spliced from cityPeds).
+      a.pos.set(a.pos.x, 0, a.pos.z + 4000); if (CBZ.bodyTeleported) CBZ.bodyTeleported(a);
+      if (a.group) { a.group.position.copy(a.pos); a.group.visible = false; }
+      a._cineSeated = null; a.pause = 9999;
+    } else {
+      a.pause = 0.2; a.state = "walk";   // walks off like any released extra
+    }
+  }
   function teardown() {
     clearMarker();
     for (const p of S.props) { if (p.parent) p.parent.remove(p); }
     S.props.length = 0;
-    for (const a of S.actors) {
-      if (!a) continue;
-      a._cineActor = false; a._campaignAnchor = null;
-      if (a.dead) continue;
-      if (a._cineSeated) {
-        // they leave with the car: park the rig far off-map and let the ped
-        // pool's normal distance recycling reclaim it (campaign pattern —
-        // actors are released back to the world, never spliced from cityPeds).
-        a.pos.set(a.pos.x, 0, a.pos.z + 4000); if (CBZ.bodyTeleported) CBZ.bodyTeleported(a);
-        if (a.group) { a.group.position.copy(a.pos); a.group.visible = false; }
-        a._cineSeated = null; a.pause = 9999;
-      } else {
-        a.pause = 0.2; a.state = "walk";   // walks off like any released extra
-      }
-    }
+    for (const a of S.actors) release(a);
     S.actors.length = 0;
     for (const id of S.zones) { try { CBZ.interactions && CBZ.interactions.unregister(id); } catch (e) {} }
     S.zones.length = 0;
     rideCtx = null;
+  }
+
+  // after the ride: whoever stands walks off at once; the set, and whoever sits in the car, go one by one
+  // where nobody sees them go. true: nothing is left.
+  function clearSet() {
+    const un = function (o) { return !CBZ.unseen || CBZ.unseen(o); };
+    for (let i = S.props.length - 1; i >= 0; i--) { const p = S.props[i]; if (!un(p)) continue; if (p.parent) p.parent.remove(p); S.props.splice(i, 1); }
+    for (let i = S.actors.length - 1; i >= 0; i--) { const a = S.actors[i]; if (a && !a.dead && a._cineSeated && a.group && !un(a.group)) continue; release(a); S.actors.splice(i, 1); }
+    return !S.props.length && !S.actors.length;
   }
 
   // ---- persistence: ride the campaign flags (they survive save/load) ------
@@ -424,6 +434,7 @@
     // update has re-grounded it — without this the seated cast pops up
     // through the roof between frames.
     ped._cineSeatAt = { x: w.x, z: w.z };
+    ped._cineSeat = seat;
     ped._cineSeatYaw = car.heading;
   }
 
@@ -434,6 +445,8 @@
   function stageOffice() {
     const anchor = pickAnchor(60, 220) || pickAnchor(20, 400);
     if (!anchor) return false;
+    // the set and the men on it do not come up in front of him (asked again each second)
+    if (CBZ.unseen && !CBZ.unseen({ x: anchor.x, z: anchor.z, r: 5, h: 3.4 })) return false;
     const fy = floorY(anchor.x, anchor.z);
     // the set opens toward the street: local +Z maps onto the door→street
     // direction, so cameras/actors authored in local space stay composed no
@@ -503,7 +516,11 @@
       { // hold in first person while he settles back
         dur: 3.4, hideRig: true, track: true,
         cam() { const e = playerEyes(); return { pos: e, look: bossHead }; },
-        enter() { say(ctx.boss, "Relax. I want you EMPLOYED, not in the harbor."); },
+        enter() {
+          say(ctx.boss, "Relax. I want you EMPLOYED, not in the harbor.");
+          // his car pulls up out front while your back is to the street (every shot after this one looks inward too)
+          if (!rideCtx) stageRide(ctx.anchor.x, ctx.anchor.z, W(0, 0, 14));
+        },
       },
       { // pull back out to third person; the offer lands
         dur: 3.6, cut: true, hideRig: false,
@@ -522,11 +539,11 @@
   //  SCENE 2 — THE RIDE (front seat kills you; back seat passes the test)
   // =================================================================
   let rideCtx = null;
-  function stageRide(nearX, nearZ) {
+  function stageRide(nearX, nearZ, at) {
     if (!CBZ.cityMakeCar) return false;
     // park the car on open ground a short walk away
     const ang = (CBZ.hash01 ? CBZ.hash01(nearX, nearZ, 99) : 0.3) * Math.PI * 2;
-    const cx = nearX + Math.cos(ang) * 10, cz = nearZ + Math.sin(ang) * 10;
+    const cx = at ? at.x : nearX + Math.cos(ang) * 10, cz = at ? at.z : nearZ + Math.sin(ang) * 10;
     const model = CBZ.cityEcon && CBZ.cityEcon.carByName ? (CBZ.cityEcon.carByName("Executive") || null) : null;
     let car = null;
     try { car = CBZ.cityMakeCar(cx, cz, ang + Math.PI / 2, false, model, 0); } catch (e) { car = null; }
@@ -641,16 +658,17 @@
       { // CUT: first person from the BACK bench — watching the front seat
         dur: 2.6, cut: true, hideRig: true,
         cam: () => carCamera(car, -0.42, 1.2, -0.78, 0.1, 1.0, 0.9),
-      },
-      { // the one more they were waiting on takes the FRONT — your seat
-        dur: 3.0, hideRig: true,
-        cam: () => carCamera(car, -0.42, 1.2, -0.78, -0.42, 1.05, 0.42),
+        // he is in your seat on the cut: this lens never moves off it again
         enter(ctx) {
           const w = seatWorld(car, seatLocal.frontP);
           ctx.shadow = spawnActor("a stranger", w.x, w.z, { archetype: "professional", armed: true });
           if (ctx.shadow) seatRig(ctx.shadow, car, seatLocal.frontP);
-          say(driver, "Huh. Suit yourself.");
         },
+      },
+      { // the one more they were waiting on takes the FRONT — your seat
+        dur: 3.0, hideRig: true,
+        cam: () => carCamera(car, -0.42, 1.2, -0.78, -0.42, 1.05, 0.42),
+        enter() { say(driver, "Huh. Suit yourself."); },
       },
       { // the shooter turns; the muzzle rests on the seat-back. a long beat.
         dur: 2.8, hideRig: true,
@@ -684,12 +702,17 @@
     teardownSoon();
   }
   let teardownT = 0;
-  function teardownSoon() { teardownT = 8; }
+  function teardownSoon() {
+    teardownT = 8;
+    // the ride is over now, however long its things stay
+    for (const id of S.zones) { try { CBZ.interactions && CBZ.interactions.unregister(id); } catch (e) {} }
+    S.zones.length = 0; rideCtx = null; clearMarker();
+  }
 
   // ---- triggers ---------------------------------------------------------------
   let checkT = 0;
   CBZ.onUpdate(14.6, function (dt) {
-    if (teardownT > 0) { teardownT -= dt; if (teardownT <= 0) teardown(); }
+    if (teardownT > 0) { teardownT -= dt; if (teardownT <= 0) { if (clearSet()) teardown(); else teardownT = 1; } }
     // HOLD THE MARKS: scene actors are cast, not simulated — panic, goals and
     // crowd promotion must not walk them off the set (campaign.js does the
     // same for its own casts in presentCampaign).
@@ -701,6 +724,12 @@
         // the ped update re-grounds rigs to the floor every frame — sink the
         // seated ones back into the bench after it (this runs later at 14.6)
         if (a._cineSeatAt && a.group) {
+          // the car leaves with him in it, not from under him
+          const car = a._cineSeated;
+          if (car.pos && !car.dead && a._cineSeat) {
+            const w = seatWorld(car, a._cineSeat);
+            if (Math.hypot(w.x - a._cineSeatAt.x, w.z - a._cineSeatAt.z) > 0.01) { a._cineSeatAt = { x: w.x, z: w.z }; a._cineSeatYaw = car.heading; }
+          }
           a.pos.set(a._cineSeatAt.x, -0.62, a._cineSeatAt.z); if (CBZ.bodyTeleported) CBZ.bodyTeleported(a);
           a.group.position.set(a._cineSeatAt.x, -0.62, a._cineSeatAt.z);
           a.group.rotation.y = a._cineSeatYaw || 0;
@@ -733,10 +762,13 @@
         clearMarker();
         startScene(officeSteps(officeCtx), officeCtx, function (aborted) {
           const ctx = officeCtx; officeCtx = null;
-          if (aborted) { teardown(); return; }   // died/left mid-scene → summons re-stages later
+          if (aborted) {                         // died/left mid-scene → summons re-stages later, with a car of its own
+            if (rideCtx) { rideCtx.car._cineLocked = false; rideCtx.car.abandoned = true; }
+            teardown(); return;
+          }
           f.cineOfficeDone = true;
           if (CBZ.cityWorldCommit) { try { CBZ.cityWorldCommit(); } catch (e) {} }
-          if (ctx) stageRide(ctx.anchor.x, ctx.anchor.z + 6);
+          if (ctx && !rideCtx) stageRide(ctx.anchor.x, ctx.anchor.z + 6);
         });
       }
     }

@@ -165,6 +165,8 @@
   function manGap(k, gap) {
     const P = plan();
     if (!P || !CBZ.citySpawnCop) return null;
+    // officers and plank come only where nobody looks; the 3 s tick asks again
+    if (CBZ.unseen && !CBZ.unseen({ x: P.x, z: gap.z, r: GAP_HALF - 2, h: 2 })) return null;
     const post = { k: k, z: gap.z, cops: [], barrier: null };
     const slots = [
       { x: P.x - 2.2, z: gap.z - 4.5 },
@@ -182,11 +184,13 @@
       c._borderPost = true;
       post.cops.push(c);
     }
-    if (LIVE.group) {
+    // (re-manned: its plank is still across the gap)
+    post.barrier = LIVE.group && LIVE.group.children.find(function (m) { return m.userData.gap === k; }) || null;
+    if (LIVE.group && !post.barrier) {
       const floorY = CBZ.floorAt ? CBZ.floorAt(P.x, gap.z) : 0;
       const plank = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.3, GAP_HALF * 2 - 4), cmat(0xd8452f));
       plank.position.set(P.x, floorY + 0.9, gap.z);
-      LIVE.group.add(plank);
+      plank.userData.gap = k; LIVE.group.add(plank);
       post.barrier = plank;                     // visual only — the road stays passable, the POST watches it
     }
     LIVE.posts.push(post);
@@ -207,6 +211,8 @@
     }
     const addedCols = LIVE.meshes.length;
     for (let i = LIVE.meshes.length; i < S.built && i < P.segs.length; i++) {
+      // a section does not rise while somebody watches (paid and counted already)
+      if (CBZ.unseen && !CBZ.unseen({ x: P.x, z: P.segs[i].z, r: SEG_LEN / 2, h: SEG_H + 0.5 })) break;
       const rec = segMesh(i, P.segs[i]);
       if (rec) {
         LIVE.meshes.push(rec);
@@ -344,7 +350,9 @@
       if ((rec.treasury || 0) < SEG_COST) break;
       rec.treasury -= SEG_COST; S.spentTotal += SEG_COST;
       delete S.breached[m.i];
-      repairSeg(m);
+      // (the rubble stays until nobody sees it go; not if the wall was torn down or blown again meanwhile)
+      const put = function () { if (LIVE.meshes[m.i] === m && !S.breached[m.i]) repairSeg(m); };
+      if (CBZ.unseen) CBZ.unseen({ x: P.x, z: m.z, r: SEG_LEN / 2, h: m.h + 0.5 }, put); else put();
       budgetSegs--;
     }
     // 2. extension
@@ -437,7 +445,9 @@
     if (syncT > 0) return;
     syncT = 3.0;
     const S = st();
-    if (S.ordered && (!LIVE.group || LIVE.builtFor !== arenaRoot() || LIVE.meshes.length < Math.min(S.built, 9999))) syncMeshes();
+    const P = S.ordered && plan();                 // (a post refused because it was watched is asked again)
+    const unmanned = P && S.built >= Math.ceil(P.segs.length / 2) && LIVE.posts.length < P.gaps.length;
+    if (S.ordered && (!LIVE.group || LIVE.builtFor !== arenaRoot() || LIVE.meshes.length < Math.min(S.built, 9999) || unmanned)) syncMeshes();
   });
 
   function serialize() {

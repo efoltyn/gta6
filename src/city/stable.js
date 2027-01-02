@@ -280,10 +280,18 @@
   /* HE COMES WHEN YOU WHISTLE, from as far as he can hear it, which is further the better he knows you.
      Sent for by phone he comes in a trailer, wherever he is. Returns the line that says so. */
   const HEARS = (h) => 60 + 340 * h.state.bond;
-  function farSpot(d) {
+  // a horse is never put down, moved or taken away where somebody can see it (core/sight.js)
+  const hid = (what) => !CBZ.unseen || CBZ.unseen(what);
+  const hidAt = (x, z) => hid({ x, z, r: 1.4, h: 2 });
+  function farSpot(d) {                               // clear ground d off that nobody sees, or null
     const P = CBZ.player.pos, yaw = CBZ.cam ? CBZ.cam.yaw || 0 : 0;
-    for (const off of [0, .6, -.6, 1.2, -1.2, 2, -2, 3.14]) { const x = P.x + Math.sin(yaw + off) * d, z = P.z + Math.cos(yaw + off) * d; if (clear(x, z, 1.4)) return { x, z }; }
-    return { x: P.x + Math.sin(yaw) * d, z: P.z + Math.cos(yaw) * d };
+    for (const off of [0, .6, -.6, 1.2, -1.2, 2, -2, 3.14]) { const x = P.x + Math.sin(yaw + off) * d, z = P.z + Math.cos(yaw + off) * d; if (clear(x, z, 1.4) && hidAt(x, z)) return { x, z }; }
+    return null;
+  }
+  // called from far off, he is brought nearer only when neither end of it is seen; else he comes on his own legs
+  function hurry(a) {
+    const P = CBZ.player.pos; if (a.ridden || Math.hypot(a.pos.x - P.x, a.pos.z - P.z) <= 70 || !hid(a.group)) return;
+    const s = farSpot(48); if (s) { a.pos.x = s.x; a.pos.z = s.z; }
   }
   const _probe = { x: 0, z: 0 };
   function clear(x, z, r) {                           // dry ground with nothing on it
@@ -297,8 +305,10 @@
     for (const h of owned()) { if (h.where !== "out" || !h.at) continue; const a = actorOf(h.id), d = Math.hypot((a ? a.pos.x : h.at.x) - P.x, (a ? a.pos.z : h.at.z) - P.z); if (d < bd) { bd = d; best = h; } }
     if (!best) return null; if (CBZ.horseSound) CBZ.horseSound.whistle(P.x, P.z);
     if (bd > HEARS(best) || best.wild > .3) return bd > HEARS(best) ? best.name + " can't hear you." : best.name + " looks up, and stays where " + (best.sex === "mare" ? "she" : "he") + " is.";
-    const a = actorOf(best.id) || build(best, best.at.x, best.at.z); if (!a) return null;
-    if (bd > 70) { const s = farSpot(48); a.pos.x = s.x; a.pos.z = s.z; }
+    let a = actorOf(best.id);
+    if (!a && !hidAt(best.at.x, best.at.z)) { if (!coming.some((c) => c.id === best.id)) coming.push({ id: best.id, t: 0, own: true }); near(best, .01); return best.name + " is coming."; }      // (not put down where you look: he comes from another side)
+    if (!a) a = build(best, best.at.x, best.at.z); if (!a) return null;
+    hurry(a);
     a.stay = false; a.sitCmd = false; a.goTo = null; a.state = "wander"; a._called = 30; near(best, .01);
     return best.name + " is coming.";
   }
@@ -376,7 +386,9 @@
     note(h.name + " is dead. " + (h.age > 0 ? h.age + " years old." : ""), 5); keep();
   }
 
-  const NEAR = 320, FAR = 400; let slow = 0;
+  /* HE IS THERE BEFORE HE COULD BE MADE OUT, and stays till he cannot be any more: as far as two metres and a half are two points
+     tall. Nearer than that without a body (you were set down here) he waits until nobody sees the spot. */
+  const NEAR = () => Math.max(320, Math.min(900, CBZ.sightTo ? CBZ.sightTo(2.4, 2) : 320)), WAIT = new Map(); let slow = 0;
   if (CBZ.onUpdate) CBZ.onUpdate(54.3, function (dt) {
     if (g.mode !== "city" || !CBZ.player || !CBZ.player.pos) return;
     slow -= dt; const now = slow <= 0; if (now) { slow = .5; for (const a of CBZ.cityWildlife || []) if (a.tamed && !a.stableId && !a._stableTrial && !a.dead && a.species && a.species.id === "horse" && !a.remote) claim(a); }
@@ -385,21 +397,31 @@
     const P = CBZ.player.pos;
     // the one you caught yourself gets its papers when you are both standing still
     for (const h of owned()) if (h._unnamed) { const a = LIVE.get(h.id); if (!a || a.dead) { delete h._unnamed; continue; } if (a.ridden || !CBZ.horsePapers || (CBZ.hmHold && CBZ.hmHold.isOpen && CBZ.hmHold.isOpen()) || Math.hypot(a.pos.x - P.x, a.pos.z - P.z) > 6) continue; if ((h._unnamed -= .5) <= 0) { delete h._unnamed; CBZ.horsePapers.open(h.id, { fresh: true }); } }
-    for (let i = coming.length - 1; i >= 0; i--) if ((coming[i].t -= .5) <= 0) { const c = coming.splice(i, 1)[0], h = get(c.id), s = farSpot(30); if (h) { unbuild(h); const a = bringOut(c.id, s.x, s.z); if (a) { a.stay = false; a._called = 20; note(h.name + " is here.", 3); } } }
+    for (let i = coming.length - 1; i >= 0; i--) if ((coming[i].t -= .5) <= 0) {
+      const c = coming[i], h = get(c.id); if (!h) { coming.splice(i, 1); continue; }
+      let a = actorOf(c.id);
+      if (a && !hid(a.group)) { coming.splice(i, 1); a.stay = false; a._called = 30; continue; }   // (he is in sight: he comes himself)
+      const s = farSpot(48); if (!s) continue;                                                     // (every way is watched: asked again)
+      coming.splice(i, 1); unbuild(h); a = bringOut(c.id, s.x, s.z); if (a) { a.stay = false; a._called = 20; if (!c.own) note(h.name + " is here.", 3); }
+    }
+    const far0 = NEAR();
     for (const h of owned().slice()) {
       const a = LIVE.get(h.id);
       if (a && (a.dead || a.hp <= 0) && !a._despawned) { died(h); continue; }
       if (a && CBZ.tack && (CBZ.tack.horseOf(a.group) || null) !== a._tackRig) dressActor(h);      // (an animal's body is made when you come near, and again each time: its saddle goes on then)
       if (a && !a._despawned) {
         const hp = cl(a.hp / Math.max(1, a.maxHp)); if (hp < h.state.hp - .02) { h.hurt = cl(Math.max(h.hurt || 0, (1 - hp) * .8)); h.state.hp = hp; } else a.hp = a.maxHp * Math.max(.05, h.state.hp);
-        if (a._called) { a._called = Math.max(0, a._called - .5); if (Math.hypot(a.pos.x - P.x, a.pos.z - P.z) < 4.5) a._called = 0; if (!a._called) a.stay = true; }      // (he has come: he stands)
+        if (a._called) { hurry(a); const d = Math.hypot(a.pos.x - P.x, a.pos.z - P.z); a._called = d < 4.5 ? 0 : Math.max(0, a._called - (d > 70 ? .1 : .5)); if (!a._called) a.stay = true; }      // (he has come: he stands)
         if (h.where === "out") h.at = { x: Math.round(a.pos.x * 10) / 10, z: Math.round(a.pos.z * 10) / 10 };
-        if (!a.ridden && Math.hypot(a.pos.x - P.x, a.pos.z - P.z) > FAR) unbuild(h);
-      } else if (h.where === "out" && h.at && Math.hypot(h.at.x - P.x, h.at.z - P.z) < NEAR) build(h, h.at.x, h.at.z);
+        if (!a.ridden && Math.hypot(a.pos.x - P.x, a.pos.z - P.z) > far0 + 80 && hid(a.group)) unbuild(h);
+      } else if (h.where === "out" && h.at) {
+        const d = Math.hypot(h.at.x - P.x, h.at.z - P.z); if (d >= far0) { WAIT.delete(h.id); continue; }
+        const w = WAIT.get(h.id) || 0; if (d > far0 - 60 || hid({ x: h.at.x, z: h.at.z, r: 1.4, h: 2, waited: w })) { WAIT.delete(h.id); build(h, h.at.x, h.at.z); } else WAIT.set(h.id, w + .5);
+      }
     }
   });
   // another life, another save: none of these bodies is yours
-  function forget() { for (const a of LIVE.values()) { a.tamed = false; if (CBZ.cityWildlifeFree) CBZ.cityWildlifeFree(a); } LIVE.clear(); ridden = null; coming.length = 0; }
+  function forget() { for (const a of LIVE.values()) { a.tamed = false; if (CBZ.cityWildlifeFree) CBZ.cityWildlifeFree(a); } LIVE.clear(); WAIT.clear(); ridden = null; coming.length = 0; }
   if (CBZ.onReset) CBZ.onReset(forget);
 
   /* WHERE THEY CAN STAND: { id, name, stalls, x, z }, told by whoever keeps the place */

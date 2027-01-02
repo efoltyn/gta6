@@ -209,14 +209,17 @@
     if (R) return { ok: false, line: "People are already waiting for you." }; const s = r.spot; if (!s) return { ok: false, line: "There's nowhere to hold a rally here." };
     if (CLOCK < (q.nextRally || 0)) return { ok: false, line: "Give people a few minutes to get home first." };
     const { x, z, yaw } = ground(s), size = round(18 + max(0, r.pct - 20) * 0.8 + (r.rec.kind === "country" ? 60 : 0));
-    const m = lectern(); if (m) { m.position.set(x, CBZ.floorAt ? CBZ.floorAt(x, z) || 0 : 0, z); m.rotation.y = yaw; (CBZ.city.arena && CBZ.city.arena.root || CBZ.scene).add(m); }
-    R = { x, z, yaw, mesh: m, t: 0, held: 0, q, size, mob: null, wait: 240 };
+    const m = lectern(); if (m) { m.position.set(x, CBZ.floorAt ? CBZ.floorAt(x, z) || 0 : 0, z); m.rotation.y = yaw; }
+    // (it is stood there when nobody is looking at the spot: the rally does not wait for it)
+    const up = m && CBZ.unseen(m, () => (CBZ.city.arena && CBZ.city.arena.root || CBZ.scene).add(m));
+    R = { x, z, yaw, mesh: m, up, t: 0, held: 0, q, size, mob: null, wait: 240 };
     pinAt(x, z, "Your rally"); return { ok: true, line: "You're all set. The podium's in front of city hall, and I'll have people there by the time you get there." };
   }
   const pinAt = (x, z, l) => { const M = CBZ.fullMap; if (M && M.setWaypoint) safe(() => M.setWaypoint(x, z, l)); };
   const TALK = ["Everybody in this town works hard. You deserve a leader who works as hard as you do!", "They make decisions behind closed doors. I'm out here talking to you!", "You've all seen how bad the roads are. I'm going to fix them!", "I'm not going to make big promises. But when you call me, I'll pick up the phone.", "Election day's coming. Go vote, and bring everybody you know!"];
   function stopRally(quiet) {
-    if (!R) return; const q = R; R = null; if (q.mob && CBZ.mob) safe(() => CBZ.mob.disperse(q.mob, false)); const m = q.mesh; if (m) setTimeout(() => { if (m.parent) m.parent.remove(m); }, quiet ? 0 : 45000);
+    if (!R) return; const q = R; R = null; if (q.mob && CBZ.mob) safe(() => CBZ.mob.disperse(q.mob, false)); const m = q.mesh; if (!m) return; q.up.off();
+    const out = () => CBZ.unseen(m, () => { if (m.parent) m.parent.remove(m); }); if (quiet) out(); else setTimeout(out, 45000);     // (and it goes when nobody sees it go)
   }
   function tickRally(dt) {
     const p = P(); if (!p || !p.pos) return; const d = hyp(p.pos.x - R.x, p.pos.z - R.z);
@@ -370,8 +373,9 @@
     if (R) tickRally(dt);
     if ((slow -= dt) > 0) return; slow = 0.5;
     if (!built) build(); const p = P(); if (!p || !p.pos) return; if (WAITS.size) for (const f of [...WAITS.values()]) f();
+    const see = min(CBZ.sightTo(3.6, 2), CBZ.sight().reach);      // (a board stands, and shows, from as far as it can be made out: no farther than the haze)
     for (const b of BOARDS) {
-      const d = hyp(b.x - p.pos.x, b.z - p.pos.z); if (!b.mesh && d < 420) stand(b); if (!b.mesh) continue; b.mesh.visible = d < 480;
+      const d = hyp(b.x - p.pos.x, b.z - p.pos.z); if (!b.mesh && d < max(420, see)) stand(b); if (!b.mesh) continue; b.mesh.visible = d < max(480, see + 60);
       if (d < 60 && b.ver !== VER) { b.ver = VER; if (b.tex) { if (b.tex._cbzRelease) b.tex._cbzRelease(); b.tex.needsUpdate = true; } }
     }
     const q = (C || OLD) && now() ? camp() : null; if (C && !q) { if (!now()) end(); return; } if (!q) return;

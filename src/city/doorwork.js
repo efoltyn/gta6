@@ -434,7 +434,7 @@
     }
     if ((slow -= dt || 0.016) > 0) return; slow = 0.5;
     const P = C.player && C.player.pos;
-    for (let i = LIVE.length - 1; i >= 0; i--) { const d = LIVE[i], x = street(d) ? d.wx : d.x, z = street(d) ? d.wz : d.z; if ((street(d) ? !d._kicked : !d.forced) && now() - d._broken.at > 5 && (!P || hyp(P.x - x, P.z - z) > 26)) mend(d); }
+    for (let i = LIVE.length - 1; i >= 0; i--) { const d = LIVE[i], x = street(d) ? d.wx : d.x, z = street(d) ? d.wz : d.z; if ((street(d) ? !d._kicked : !d.forced) && now() - d._broken.at > 5 && (!P || hyp(P.x - x, P.z - z) > 26) && (!C.unseen || C.unseen({ x: x, z: z, y: street(d) ? d.doorY : d.floorY, r: 3, h: 2.6 }))) mend(d); }
     again();
   });
 

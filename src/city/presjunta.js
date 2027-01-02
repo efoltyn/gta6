@@ -48,10 +48,10 @@
   function radio(t) { if (CBZ.speech && CBZ.speech.phone) safe(function () { CBZ.speech.phone(t, { secs: 3.4 }); }); }
 
   // ---- the lorries, on the way the President's column comes home on ---------------------------------------
-  function way(s) {
+  function way(s, from_) {
     const G = CBZ.roadGraph, K = CBZ.motorcade.kit, gx = s.gate.x, gz = s.gate.z, L = s.layout, stop = Math.max(s.cz + 57, (L && isFinite(L.barrierZ) ? L.barrierZ : s.cz + 40) + 9), B = CBZ._militaryBase, from = B && (B.gate || B.center) || { x: gx, z: gz + 900 };
     let road = null; const R = safe(function () { return K.roadRoute(from, { x: gx - 2.5, z: gz + 6 }); }, null);
-    if (R && R.pts && R.pts.length > 1) { const P = safe(function () { return G.path(R.pts, R.radii); }, null), e = P && G.pathAt(P, P.len); if (P && P.len > 60 && Math.hypot(e.x - gx, e.z - gz) < 40) { road = []; for (let q = Math.max(0, P.len - FROM); q < P.len - 6; q += 12) { const a = G.pathAt(P, q); road.push({ x: a.x, z: a.z }); } } }
+    if (R && R.pts && R.pts.length > 1) { const P = safe(function () { return G.path(R.pts, R.radii); }, null), e = P && G.pathAt(P, P.len); if (P && P.len > 60 && Math.hypot(e.x - gx, e.z - gz) < 40) { road = []; for (let q = Math.max(0, P.len - (from_ || FROM)); q < P.len - 6; q += 12) { const a = G.pathAt(P, q); road.push({ x: a.x, z: a.z }); } } }
     if (!road) { road = []; for (let q = 180; q > 10; q -= 30) road.push({ x: gx - 2.5, z: gz + q }); }
     const pts = road.concat([{ x: gx - 2.5, z: gz + 0.5 }, { x: gx - 2.5, z: gz - 8 }, { x: gx - 2.5, z: stop }]), P = G.path(pts, pts.map(function (_, i) { return i && i < pts.length - 1 ? 7 : 0; }));
     return { P: P, gate: G.projectS(P, gx - 2.5, gz), len: P.len };
@@ -117,7 +117,17 @@
   function start(o) {
     if (!can()) return false; const s = site(), W = way(s); if (!W || !W.P) return false; o = o || {};
     Object.assign(J, { on: true, run: (J.run | 0) + 1, phase: "call", each: o.each || (phone() ? 8 : 12), site: s, W: W, t: 0, v: V_ROAD, cars: [], men: [], pool: [], left: 0, general: o.general || { name: "The General" }, done: o.done || null, gated: false, asked: false, gives: false, askT: 0, how: null, kind: null, turned: 0, log: [], overT: 0, ss: inst("ss"), told: false });
-    prepare(); if (haveLorry()) setOut(); return true;
+    prepare(); J.lookT = 0; J.ways = {}; if (haveLorry() && outOfSight()) setOut(); return true;
+  }
+  /* THE LORRIES COME INTO THE WORLD WHERE NOBODY SEES IT: on the usual stretch of road, or if he is watching that,
+     further back towards the fort. Watching both, they wait till he looks away. */
+  function outOfSight() {
+    if (!CBZ.unseen) return true;
+    for (const from of [FROM, FROM * 2.5, FROM * 4]) {
+      const W = J.ways[from] || (J.ways[from] = from === FROM ? J.W : way(J.site, from)); if (!W || !W.P) continue;
+      if ([0, GAP].every(function (s) { const q = CBZ.roadGraph.pathAt(W.P, s); return CBZ.unseen({ x: q.x, z: q.z, r: 3.5, h: 3.1, waited: J.t }); })) { J.W = W; return true; }
+    }
+    return false;
   }
   function setOut() {
     const W = J.W, each = J.each; J.phase = "road"; J.s = GAP;
@@ -154,7 +164,7 @@
     if (J.phase === "over") { J.overT += dt; if (J.done && (J.overT > J.tellT || !him() && !(CBZ.player && CBZ.player.dead))) report(); if (J.overT > 75) stop(); return; }
     if (J.phase !== "house" && !him()) { finish(CBZ.player && CBZ.player.dead ? "success" : "partial", "before they came"); return; }
     if (J.phase !== "house" && CBZ.presStorm.ready) CBZ.presStorm.ready();          // (the ways through the house, one a second, while they are on the road)
-    if (J.phase === "call") { if (haveLorry()) setOut(); else if (J.t > 8) onFoot(); return; }
+    if (J.phase === "call") { if (haveLorry()) { if (J.t >= J.lookT) { J.lookT = J.t + 0.5; if (outOfSight()) setOut(); } } else if (J.t > 8) onFoot(); return; }
     if (J.phase === "road") drive(dt); else unload(dt);
   }
   // whoever is left goes when nobody looks; the lorries stay where they were left, like any car

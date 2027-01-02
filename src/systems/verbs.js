@@ -269,6 +269,12 @@
   for (let i = 0; i < CP.length; i++) CPI[CP[i]] = i;
   V.CONTACTS = CP;
 
+  /* WHERE HIS JOINTS ARE NOW, seen or not. updateMatrixWorld leaves a body that is not drawn with the matrices it had last
+     (core/matrixskip.js), and yours is not drawn when the camera is close. Carried through a low door he was measured where
+     he hung instead of at the origin, was to be held at (0, 0, 0), and every second frame threw the two of them ten metres
+     across the house. */
+  const world = function (o) { if (CBZ.rigWorld) CBZ.rigWorld(o); else o.updateMatrixWorld(true); };
+
   // Local coordinates (model units) of every point in its joint frame, built
   // once per rig from ITS profile. [frame, x, y, z] per point.
   function localTable(ch) {
@@ -386,7 +392,7 @@
     const T = localTable(ch), j = i * 4;
     const fr = frameOf(ch, T[j]);
     if (!fr) return null;
-    if (!fresh) ch.group.updateMatrixWorld(true);
+    if (!fresh) world(ch.group);
     return out.set(T[j + 1], T[j + 2], T[j + 3]).applyMatrix4(fr.matrixWorld);
   }
   // every point, into a reused object of Vector3s
@@ -397,7 +403,7 @@
       out = ch._vc = {};
       for (let i = 0; i < CP.length; i++) out[CP[i]] = new THREE.Vector3();
     }
-    ch.group.updateMatrixWorld(true);
+    world(ch.group);
     const T = localTable(ch);
     for (let i = 0; i < CP.length; i++) {
       const j = i * 4, fr = frameOf(ch, T[j]);
@@ -571,7 +577,7 @@
     low.rotation.x += (th - low.rotation.x) * kk;
     low.rotation.y += (0 - low.rotation.y) * kk;
     low.rotation.z += (0 - low.rotation.z) * kk;
-    part.updateMatrixWorld(true);
+    world(part);
   }
 
   /* ============================================================
@@ -792,7 +798,7 @@
   function rootToHips(B) {
     const g = B.ch.group, P = B.ch.parts;
     if (!P || !P.ll || !P.rl || Math.cos(g.rotation.x) * Math.cos(g.rotation.z) > 0.7) { uprightGroup(B); return; }
-    g.updateMatrixWorld(true); P.ll.getWorldPosition(_kh).add(P.rl.getWorldPosition(_kh2)).multiplyScalar(0.5);
+    world(g); P.ll.getWorldPosition(_kh).add(P.rl.getWorldPosition(_kh2)).multiplyScalar(0.5);
     const x = _kh.x, y = _kh.y, z = _kh.z;
     if (CBZ.rigEase) CBZ.rigEase(B.ch, g);
     // (the pose he was held in goes with the hands: let fade after them, it was written over his fall every frame
@@ -808,7 +814,7 @@
   function rootToHeels(B) {
     const ch = B.ch, g = ch && ch.group, f = ch && ch.fall, P = ch && ch.parts;
     if (!g || !f || !f.on || !P || !P.ll || !P.rl || !ch.head || Math.cos(g.rotation.x) * Math.cos(g.rotation.z) < 0.7) return false;
-    g.updateMatrixWorld(true); P.ll.getWorldPosition(_kh).add(P.rl.getWorldPosition(_kh2)).multiplyScalar(0.5);
+    world(g); P.ll.getWorldPosition(_kh).add(P.rl.getWorldPosition(_kh2)).multiplyScalar(0.5);
     ch.head.getWorldPosition(_kh2).sub(_kh);
     const l = Math.hypot(_kh2.x, _kh2.z); if (l < 0.35) return false;               // (kneeling, or sat up: he is not lying)
     const hx = _kh2.x / l, hz = _kh2.z / l, x = _kh.x - hx * B.hipY, z = _kh.z - hz * B.hipY, y = groundY(_kh.x, _kh.z, _kh.y + 0.3);
@@ -838,7 +844,7 @@
     if (lying && !B.isPlayer && layDown(a, B, dur)) return;
     if (typeof V.knockdown === "function" && V.knockdown !== ownKnock && B.ch) {
       try {
-        if (lying) g0.updateMatrixWorld(true);
+        if (lying) world(g0);
         const lie = lying ? (g0.matrixWorld.elements[9] > 0 ? "back" : "face") : undefined;      // (chest up or chest down, as he lies)
         if (lying) rootToHips(B);
         // (thrown, tackled, set down: he has had the wind knocked out of him, he is not out cold.
@@ -870,7 +876,7 @@
   function layDown(a, B, dur) {
     const BF = CBZ.bodyFall, ch = B.ch, g = ch && ch.group, P = ch && ch.parts;
     if (!BF || !BF.start || !g || !P || !P.ll || !P.rl || !ch.head || !CBZ.body || !CBZ.body.phys || !grappleSteps(a)) return false;
-    g.updateMatrixWorld(true);
+    world(g);
     P.ll.getWorldPosition(_kh).add(P.rl.getWorldPosition(_kh2)).multiplyScalar(0.5);
     ch.head.getWorldPosition(_kh2).sub(_kh);
     const l = Math.hypot(_kh2.x, _kh2.z); if (l < 0.3) return false;
@@ -1310,7 +1316,7 @@
     enter(S, ph) {
       if (ph !== "align") return;
       // the pocket nearest to the hand
-      S.T.ch.group.updateMatrixWorld(true); S.A.ch.group.updateMatrixWorld(true);
+      world(S.T.ch.group); world(S.A.ch.group);
       contactPoint(S.A.ch, "shoulderTopR", _r2, true); let bd = 1e9;
       for (const n of ["seatL", "seatR", "pocketL", "pocketR"]) { contactPoint(S.T.ch, n, _r0, true); const d = _r0.distanceTo(_r2); if (d < bd) { bd = d; S.pocket = n; } }
       S.off = { x: S.A.pos.x - S.T.pos.x, z: S.A.pos.z - S.T.pos.z };
@@ -2570,7 +2576,7 @@
       S.x0.pitch = 0;
       if (g && S.wasDown) {
         // a body on the ground: read how far over it is from the rig itself
-        g.updateMatrixWorld(true);
+        world(g);
         const e = g.matrixWorld.elements;
         S.x0.pitch = -Math.acos(Math.max(-1, Math.min(1, e[5])));
       }
@@ -2879,7 +2885,7 @@
     def.hands(S);
     // (the bodies are posed: what is reached for lies where it lies now)
     if (S.rob || def.aim) {
-      A.ch.group.updateMatrixWorld(true); T.ch.group.updateMatrixWorld(true);
+      world(A.ch.group); world(T.ch.group);
       if (S.rob) robAim(S); else def.aim(S);
       if (S.done) return;
     }
@@ -2903,8 +2909,8 @@
       if (!(def.onExplicit & (4 << h)) && S.handsT[h] && S.kT[h] >= 0.999) S.onT[h] = true;
     }
     if (S.tFree) { S.onA[0] = S.onA[1] = S.onT[0] = S.onT[1] = false; }
-    A.ch.group.updateMatrixWorld(true);
-    T.ch.group.updateMatrixWorld(true);
+    world(A.ch.group);
+    world(T.ch.group);
     for (let h = 0; h < 2; h++) {
       const name = S.handsA[h], w = S.wA[h];
       S.resA[h] = -1;
@@ -2958,7 +2964,7 @@
       }
     }
     if (S.handsT[0] || S.handsT[1] || S.wT[0] > 0 || S.wT[1] > 0) {
-      A.ch.group.updateMatrixWorld(true);
+      world(A.ch.group);
       for (let h = 0; h < 2; h++) {
         const name = S.handsT[h], w = S.wT[h];
         S.resT[h] = -1;
@@ -3323,7 +3329,7 @@
          the next update, as before). */
       const gp0 = T.ch.group.position, gx0 = gp0.x, gy0 = gp0.y, gz0 = gp0.z;
       gp0.set(0, 0, 0);
-      T.ch.group.updateMatrixWorld(true);
+      world(T.ch.group);
       gp0.set(gx0, gy0, gz0);
       contactPoint(T.ch, o.anchor, _C, true);
       /* THE FIREMAN CARRY, FROM THE TWO BODIES. The table put the front of
@@ -3391,7 +3397,7 @@
          load is drawn in toward that shoulder by, so the hands close on his
          thighs for every body type. */
       if (S.def.reachHold && CBZ.charArmTo && CBZ.charArmTo.span) {
-        A.ch.group.updateMatrixWorld(true);
+        world(A.ch.group);
         for (let h = 0; h < 2; h++) {
           const name = S.handsA[h], part = h === 0 ? A.ch.parts.la : A.ch.parts.ra;
           if (!name || !part || !contactPoint(T.ch, name, _R, true)) continue;
@@ -3485,6 +3491,9 @@
       _holdO.radius = o.anchor ? 0.15 : T.radius * 0.85;
       _holdO.feet = o.ground || o.drag ? 0.2 : 0.42;
       _holdO.height = o.ground || o.drag ? 0.7 : 1.7;
+      // (ACROSS A SHOULDER he lies: as thick as a body, not as tall as one. He was swept standing up there, from two metres to
+      // three and a half, and no door has room for that: whoever carried somebody stood before the lintel and got no further)
+      if (o.anchor && o.anchorK > 0) { _holdO.feet = lerp(0.42, -0.2, o.anchorK); _holdO.height = lerp(1.7, 0.3, o.anchorK); }
       _holdO.clear = !o.anchor && !o.ground;
       CBZ.bodyMove(_R, x - T.pos.x, 0, z - T.pos.z, _holdO);
       const ddx = _R.x - x, ddz = _R.z - z;
@@ -3929,8 +3938,8 @@
     }
     vp.write(A.ch, dt);
     // the hand
-    A.ch.group.updateMatrixWorld(true);
-    T.ch.group.updateMatrixWorld(true);
+    world(A.ch.group);
+    world(T.ch.group);
     if (contactPoint(T.ch, R.hand, _aH, true)) {
       setHand(A.ch, R.arm, R.ground ? "plant" : "grip");
       handTo(A.ch, R.arm, _aH, smooth(R.k));

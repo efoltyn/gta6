@@ -1402,7 +1402,8 @@
         if (DRESSED.indexOf(d) < 0) DRESSED.push(d);
         // If the player just bought this flat while on/near the floor, swap
         // the plain unit plate to the glowing YOUR APT plate immediately.
-        if (d.pivot && d._plaqueMeta && !!d._ownedBadge !== isOwnedHomeDoor(d)) {
+        // (not while he is looking at the old one: asked again on the next tick)
+        if (d.pivot && d._plaqueMeta && !!d._ownedBadge !== isOwnedHomeDoor(d) && (!CBZ.unseen || CBZ.unseen({ x: d.x, z: d.z, y: d.floorY + 1.3, r: 0.25, h: 0.25 }))) {
           attachDoorPlaque(d, d.pivot, d._plaqueMeta.L, d._plaqueMeta.H, d._plaqueMeta.hf, d._plaqueMeta.mYaw);
         }
       }
