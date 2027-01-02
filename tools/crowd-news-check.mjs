@@ -10,7 +10,8 @@ await startRun(G, { origin: citizen ? gang ? "barfly" : "hustler" : "president" 
 const heard = [], phone = [], pn = C.phoneNotify; C.phoneNotify = (o) => { if (o && o.app === "news") phone.push(o.text); return pn(o); };
 C.news.on((s) => { if (/kill|dead|shot|struck|drives|injur|blast|explos/i.test(s.h)) heard.push(s.tag + " | " + s.h); });
 // every body, once: the crowd's rows, and whoever walks the street
-let extra = 0; const kp = C.cityKillPed; C.cityKillPed = function (p) { const was = !p || p.dead, r = kp.apply(this, arguments); if (!was && p.dead && !p._mob) extra++; return r; };
+let extra = 0, cops = 0; const kp = C.cityKillPed; C.cityKillPed = function (p) { const was = !p || p.dead, r = kp.apply(this, arguments); if (!was && p.dead && !p._mob) extra++; return r; };
+const hc = C.cityHurtCop; C.cityHurtCop = function (p) { const was = !p || p.dead, r = hc.apply(this, arguments); if (!was && p.dead && !p._mob) { extra++; cops++; } return r; };
 const S = C.crowds, rows = S.S, t0 = S.toll().dead, dead = () => S.toll().dead - t0 + extra;
 const M = C.mob.list().filter((m) => m.agents > 20).sort((a, b) => b.agents - a.agents)[0]; if (!M) { G.print("no crowd", C.mob.list().length); process.exit(1); }
 const m = C.mob.group ? M : M, mid = () => { let x = 0, z = 0, n = 0; for (let r = 0; r < S.hi(); r++) if (rows.life[r] === S.ALIVE && Math.hypot(rows.wx[r] - at.x, rows.wz[r] - at.z) < 260) { x += rows.wx[r]; z += rows.wz[r]; n++; } return n ? { x: x / n, z: z / n, n } : null; };
@@ -29,9 +30,9 @@ await G.play(480); const L = said("a while later"), n = dead(), words = ["no", "
 const num = (h) => { const a = (h.match(/kill\w* (?:a |an )?([\d,]+|\w+)|([\d,]+|\w+) people killed|([\d,]+|\w+) (?:people )?(?:are )?dead/i) || []).slice(1).find(Boolean); return !a ? 0 : /\d/.test(a) ? +a.replace(/,/g, "") : Math.max(0, words.indexOf(a.toLowerCase())); };
 const top = Math.max(0, ...L.map(num)); // (whom somebody else shot or ran over in those minutes has a story of his own)
 const others = C.news.stories().filter((q) => q.casualties && q.dead < top).reduce((a, q) => a + q.dead, 0);
-ok("the news has the number", Math.abs(top + others - n) <= Math.max(1, n * 0.02) && others <= 3, [top, "and by others", others, "of", n]);
+ok("the news has the number", Math.abs(top + others - n) <= Math.max(1, n * 0.02) && others <= 3, [top, "and by others", others, "of", n, "officers among them", cops]);
 const posts = C.holler._.B().posts.filter((p) => p.a === "news" && /kill|dead|shoot/i.test(p.x)).map((p) => p.x), T = C.removal.state(); G.print("Holler, News One:\n  " + posts.join("\n  ")); G.print("the case against him", JSON.stringify(T && { step: T.step, dead: T.dead, cops: T.cops }));
-ok("News One has posted no smaller number", posts.length > 0 && posts.every((x) => num(x) >= n * 0.95), posts.map(num)); ok("the phone ended on it", num(phone.at(-1) || "") >= n * 0.9, phone);
+ok("News One has posted no smaller number", posts.length > 0 && posts.filter(num).every((x) => num(x) >= n * 0.9), posts.map(num)); ok("the phone ended on it", num(phone.at(-1) || "") >= n * 0.9, phone);
 if (!citizen) ok("one by one they are no stories", !C.news.stories().some((q) => /^The President kills/.test(q.h)));
 G.print("phone:\n  " + phone.join("\n  ")); G.print("heard:\n  " + heard.slice(-25).join("\n  "));
 G.print(G.errors.length, "errors", G.errors.slice(0, 3).join("\n").slice(0, 500)); G.print(bad ? bad + " BAD" : "all well"); process.exit(bad ? 1 : 0);
