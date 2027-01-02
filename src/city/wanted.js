@@ -222,15 +222,13 @@
         && info.stars <= lastReport.stars;
       lastReport = { t: CBZ.now, x: x, z: z, stars: info.stars };
       g.heat = 0; g.wanted = 0; g.cityCopTarget = 0; g.cityCrimeLabel = null;
-      if (CBZ.presidency && CBZ.presidency.onPresidentialCrime) {
-        try {
-          CBZ.presidency.onPresidentialCrime({
-            type: opts.type, label: info.label, stars: info.stars, sev: sev,
-            kill: !!info.kill, copKill: opts.type === "_copkill", x: x, z: z, sameEvent: sameEvent,
-          });
-        } catch (e) {}
-      }
-      if (CBZ.cityEvent) CBZ.cityEvent("crime-reported", { crime: info.label, severity: sev, panic: Math.min(8, info.stars * 1.4), wantedPeak: 0 }, { silent: true, noWanted: true });
+      // (Congress, the paper and the polls hear of it in the next frames, not in the one of the shot)
+      const act = { type: opts.type, label: info.label, stars: info.stars, sev: sev, kill: !!info.kill, copKill: opts.type === "_copkill", x: x, z: z, sameEvent: sameEvent };
+      const told = function () {
+        if (CBZ.presidency && CBZ.presidency.onPresidentialCrime) { try { CBZ.presidency.onPresidentialCrime(act); } catch (e) {} }
+        if (CBZ.cityEvent) CBZ.cityEvent("crime-reported", { crime: info.label, severity: sev, panic: Math.min(8, info.stars * 1.4), wantedPeak: 0 }, { silent: true, noWanted: true });
+      };
+      if (!(CBZ.impact && CBZ.impact.later && CBZ.impact.later("crime.office", told))) told();
       if (CBZ.cityHudDirty) CBZ.cityHudDirty();
       return;
     }

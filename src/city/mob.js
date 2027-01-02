@@ -3173,7 +3173,9 @@
     for (let mi = 0; mi < MOBS.length; mi++) {
       const m = MOBS[mi]; if (!m || m.gone || (own === m.id && m.mood >= 2)) continue;
       const d = Math.hypot(m.centroid.x - x, m.centroid.z - z) - knot(m);
-      if (d < (loud || 60)) stampede(m, x, z);
+      // (they start a beat after the bang whatever happens: a crowd of a hundred is set running in the next frame)
+      const run = function () { stampede(m, x, z); };
+      if (d < (loud || 60) && !(CBZ.impact && CBZ.impact.later && CBZ.impact.later("mob.shot", run))) run();
     }
   }
   // THE EARS: every round in the city is a tracer (gunfx), every bang goes
