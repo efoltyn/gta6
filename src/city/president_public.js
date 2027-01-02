@@ -2320,9 +2320,9 @@
     }
     if (v < LANE + 0.4) m.via = null;                    // (via: the place on the line whose way he is on)
     const f = m.via;
-    if (f && f !== to) { if (Math.abs(u - f.up) > 0.4) go(f.up, V(f.hx, f.hz)); else go(f.up, LANE); }
+    if (f && f !== to) { if (Math.abs(u - f.up) > 0.4 && v > V(f.hx, f.hz) - 0.5) go(f.up, V(f.hx, f.hz)); else go(f.up, LANE); }
     else if (line && Math.abs(v - tv) < 0.4) { m.via = to; go(tu, tv); }
-    else if (Math.abs(u - to.up) < (f ? 0.8 : 0.4)) { if (line) m.via = to; go(to.up, tv); }
+    else if (f || Math.abs(u - to.up) < 0.4) { if (line) m.via = to; go(to.up, tv); }
     else go(u + clamp(to.up - u, -6, 6), LANE);
   }
   /* ONE MAN OF THEM: to a rack, it in his hand, over to its place, down. He hangs it from his fist by a picket, its foot just off the ground. */
