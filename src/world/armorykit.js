@@ -91,18 +91,23 @@
     let s = by.get(key); if (!s) by.set(key, s = { cast: false, kinds: kinds.map(function (a) { return a && { size: a.itemSize, normalized: a.normalized }; }), rows: kinds.map(function (a) { return a || flat ? new CBZ.Row(a ? a.array.constructor : Float32Array) : null; }) });
     if (flat && !s.kinds[2]) s.kinds[2] = { size: 3, normalized: false };
     if (o && o.cast) s.cast = true;
-    const n = I ? I.count : P.count, nm = m4 ? TURNED.getNormalMatrix(m4) : null, v = PUT, p = s.rows[0], q = s.rows[1], c = s.rows[2];
+    const n = I ? I.count : P.count, nm = m4 ? TURNED.getNormalMatrix(m4) : null, v = PUT, p = s.rows[0], q = s.rows[1], c = s.rows[2], A = C && C.array, w = C && C.itemSize;
     for (let i = 0; i < n; i++) {
       const k = I ? I.getX(i) : i;
-      v.fromBufferAttribute(P, k); if (m4) v.applyMatrix4(m4); put(p, P, v.x, v.y, v.z);
-      v.fromBufferAttribute(N, k); if (nm) v.applyNormalMatrix(nm); put(q, N, v.x, v.y, v.z);
+      v.fromBufferAttribute(P, k); if (m4) v.applyMatrix4(m4); put(p, P, k);
+      v.fromBufferAttribute(N, k); if (nm) v.applyNormalMatrix(nm); put(q, N, k);
       if (flat) c.push(flat.r, flat.g, flat.b);
-      else if (C) { const a = C.array, w = C.itemSize, b = k * w; if (w === 4) c.push(a[b], a[b + 1], a[b + 2], a[b + 3]); else c.push(a[b], a[b + 1], a[b + 2]); }
+      else if (C) { const b = k * w; if (w === 4) c.push(A[b], A[b + 1], A[b + 2], A[b + 3]); else c.push(A[b], A[b + 1], A[b + 2]); }
     }
     if (own) own.dispose();
     return this;
   };
-  const put = function (row, a, x, y, z) { if (a.normalized) { const f = THREE.MathUtils.normalize, A = a.array; row.push(f(x, A), f(y, A), f(z, A)); } else row.push(x, y, z); };
+  // PUT, in the measure of a (bytes, or floats); the fourth number that a packed normal has beside its three goes along as it is
+  const put = function (row, a, k) {
+    let x = PUT.x, y = PUT.y, z = PUT.z; const A = a.array;
+    if (a.normalized) { const f = THREE.MathUtils.normalize; x = f(x, A); y = f(y, A); z = f(z, A); }
+    if (a.itemSize === 4) row.push(x, y, z, A[k * 4 + 3]); else row.push(x, y, z);
+  };
   Bin.prototype.flush = function (parent) {
     const out = [];
     this.sets.forEach(function (by, mat) { by.forEach(function (s) {
