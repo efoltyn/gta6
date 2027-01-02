@@ -463,10 +463,13 @@
   // (the two loops on their own: in one piece with the rest of it the engine never kept good code for them)
   function sumOf(a) { const n = a.length; let h = n; for (let i = 0; i < n; i++) h = Math.imul(h ^ a[i], 16777619); return h; }
   function alike(a, b) { const n = a.length; if (b.length !== n) return false; for (let i = 0; i < n; i++) if (a[i] !== b[i]) return false; return true; }
+  // (who is gone is looked for when the list has doubled since. It was whenever there were more than 2048, and a crowd has more that
+  // are all still there: each new list walked through every one of them, 175 KB of garbage and a tenth of a millisecond a time)
+  let sweepAt = 2048; const leftBehind = (r, k) => { if (!r.deref()) same.delete(k); };
   function one(a) {
     const h = sumOf(a), ref = same.get(h), was = ref && ref.deref();
     if (was && alike(a, was)) return was;
-    if (same.size > 2048) for (const [k, r] of same) if (!r.deref()) same.delete(k);
+    if (same.size > sweepAt) { same.forEach(leftBehind); sweepAt = Math.max(2048, same.size * 2); }
     same.set(h, new WeakRef(a)); return a;
   }
   function headDelta(a) {

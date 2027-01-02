@@ -486,11 +486,11 @@
   function times() { const c = this._cbzDelta.of.array, k = this._cbzDelta.k, P = new Float32Array(c.length); for (let i = 0; i < c.length; i++) P[i] = c[i] * k; return P; }
   const scaled = (A, k) => derived(A.count, 3, times, { of: A, k });
   /* LISTS THAT SAY THE SAME ARE ONE LIST: a chest of one build has the triangles of any other with as many rings. */
-  const SAME = new Map();
+  const SAME = new Map(); let sameSweep = 600;
   function oneList(a) {
     const A = a.array; let h = A.length; for (let i = 0; i < A.length; i++) h = Math.imul(h ^ A[i], 16777619); const key = A.BYTES_PER_ELEMENT + "|" + A.length + "|" + h, had = SAME.get(key), b = had && had.deref();
     if (b) { const B = b.array; let i = 0; while (i < A.length && A[i] === B[i]) i++; if (i === A.length) return b; }
-    if (typeof WeakRef === "function") { if (SAME.size > 600) for (const [k, r] of SAME) if (!r.deref()) SAME.delete(k); SAME.set(key, new WeakRef(a)); } return a;
+    if (typeof WeakRef === "function") { if (SAME.size > sameSweep) { SAME.forEach((r, k) => { if (!r.deref()) SAME.delete(k); }); sameSweep = Math.max(600, SAME.size * 2); } SAME.set(key, new WeakRef(a)); } return a;
   }
   function letGo(a) { for (let i = WORKED.length - 1; i >= 0; i--) if (WORKED[i].a === a) { if (again(WORKED[i])) WORKED.splice(i, 1); return; } }
   function letAllGo(age) {
