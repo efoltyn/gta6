@@ -100,7 +100,7 @@
   let leverGeo = null, leverMat = null;
   function lever(b) {
     if (!leverGeo) { leverGeo = new THREE.BoxGeometry(0.012, 0.07, 0.003); leverGeo._shared = true; leverMat = new THREE.MeshLambertMaterial({ color: 0x7b8076 }); leverMat._shared = true; }
-    const m = new THREE.Mesh(leverGeo, leverMat); m.position.set(b.x, b.y, b.z); if (CBZ.scene) CBZ.scene.add(m); if (bits.length > 5) { const o = bits.shift(); if (o.mesh.parent) o.mesh.parent.remove(o.mesh); }
+    const m = new THREE.Mesh(leverGeo, leverMat); m.position.set(b.x, b.y, b.z); if (CBZ.scene) CBZ.scene.add(m); CBZ.unseenThin(bits, 5, (o) => ({ x: o.x, y: o.y, z: o.z, r: 0.05, h: 0.05 }), (o) => { if (o.mesh.parent) o.mesh.parent.remove(o.mesh); }, 30);
     const a = Math.atan2(b.vx, b.vz) + 1.2 + rnd(); bits.push({ kind: "bit", x: b.x, y: b.y + 0.05, z: b.z, vx: b.vx * 0.35 + Math.sin(a) * 2, vy: b.vy * 0.4 + 2.6, vz: b.vz * 0.35 + Math.cos(a) * 2, r: R.bit, drag: 9, w: 24, ux: 1, uy: 0, uz: 0, t: 0, mesh: m });
     sound("shell", b, 0.3, 2.1);
   }

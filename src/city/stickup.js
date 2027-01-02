@@ -892,10 +892,10 @@
     if (el + 0.001 < lastElapsed) { J = null; scene = null; drive = null; HITS.clear(); seenBags.clear(); OWED.clear(); }
     lastElapsed = el;
 
-    // ---- the ruined bundles fade from the street ----
+    // ---- the ruined bundles, swept up once nobody looks ----
     for (let i = WADS.length - 1; i >= 0; i--) {
       const w = WADS[i]; w.t -= dt;
-      if (w.t <= 0 || !w.grp.parent) { if (w.grp.parent) w.grp.parent.remove(w.grp); if (w.grp.dispose) w.grp.dispose(); WADS.splice(i, 1); }
+      if (!w.grp.parent || w.t <= 0 && CBZ.unseenAge(w, w.grp)) { if (w.grp.parent) w.grp.parent.remove(w.grp); if (w.grp.dispose) w.grp.dispose(); WADS.splice(i, 1); }
     }
     if (pour) { pourAt(pour.f, 1 - Math.exp(-2.4 * dt)); if ((pour.t -= dt) <= 0) { pour.f.gone = true; pour = null; } }
 

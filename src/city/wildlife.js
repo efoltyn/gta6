@@ -1808,7 +1808,7 @@
     // the fresh pelt goes straight ON you — hood and mantle (city/pelts.js;
     // degrade-safe: no pelts module, no change).
     if (CBZ.peltOnSkin) { try { CBZ.peltOnSkin(sp, peltName); } catch (e) {} }
-    // leave a "skinned" husk that fades shortly.
+    // what is left of it lies there a little longer
     a.skinT = Math.min(a.skinT, 14);
     a.skinned = true;
   }
@@ -4514,9 +4514,8 @@
         }
         if (grp.visible !== false && !a.snake && !sp.aquatic) gaitAnimate(a, dt);        // (slack bones, and out of the ground)
         a.skinT -= dt;
-        if (a.skinT <= 0) { removeCarcass(a); i--; continue; }
-        // gently sink a skinned husk before it's culled.
-        if (a.skinned && a.skinT < 6) grp.position.y -= dt * 0.05;
+        // (it lies there until nobody looks: it sank into the grass and was gone before your eyes)
+        if (a.skinT <= 0 && (carcasses.length > 40 && a === carcasses[0] || CBZ.unseenAge(a, { x: grp.position.x, y: grp.position.y, z: grp.position.z, r: 1.4, h: 1 }))) { removeCarcass(a); i--; }
         continue;
       }
       // ---- BABIES grow up: born tiny (a scaled-down copy of the adult — cute

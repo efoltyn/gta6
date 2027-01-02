@@ -1446,7 +1446,7 @@ poolMat = new THREE.MeshPhongMaterial({ map: t, transparent: true, depthWrite: f
     _q2.setFromAxisAngle(_up, p.dx || p.dz ? Math.atan2(p.dx, p.dz) : hash(z, 1, x) * 6.28);
     m.quaternion.copy(_q1).multiply(_q2);
     ((CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene).add(m);
-    pools.push(p); while (pools.length > POOLS) { const o = pools.shift(); if (o.mesh.parent) o.mesh.parent.remove(o.mesh); }
+    pools.push(p); CBZ.unseenThin(pools, POOLS, (o) => o.mesh, (o) => { if (o.mesh.parent) o.mesh.parent.remove(o.mesh); }, 20);
     grow(p, 0);
     return p;
   }

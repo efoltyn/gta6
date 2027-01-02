@@ -4326,7 +4326,7 @@
       const sl = shops[i], sb = sl && sl.building;
       if (!sl || !sb) continue;
       if ((lot && sl === lot) || sameB(sb, b) || sameB(sb, realB) || isVendorHostDown(sl, sb)) {
-        if (sb.vendor && !sb.vendor.dead) { removeVendor(sb.vendor); sb.vendor = null; }
+        if (sb.vendor && !sb.vendor.dead) { CBZ.cityDespawnPed(sb.vendor); sb.vendor = null; }      // (he walks off, if you see him)
       }
     }
   });
@@ -4374,7 +4374,7 @@
       const b = lot && lot.building; if (!b || !b.vendorSpot) continue;
       if (isVendorHostDown(lot, b)) {
         // (a shop that burns: city/getout.js walks him out of it, he is not taken from behind his counter)
-        if (b.vendor && !b.vendor.dead && !(CBZ.getOut && CBZ.getOut.on(lot))) { removeVendor(b.vendor); b.vendor = null; }
+        if (b.vendor && !b.vendor.dead && !(CBZ.getOut && CBZ.getOut.on(lot))) { CBZ.cityDespawnPed(b.vendor); b.vendor = null; }
         continue;
       }
       const vs = b.vendorSpot;
@@ -9986,7 +9986,7 @@
   // what of it is still about once he is not there to play it: gone, or lying there for s seconds
   function pitchOver(K, s) {
     const C = CBZ.carry, i = PITCHES.indexOf(K); if (i >= 0) PITCHES.splice(i, 1);
-    for (const o of [K.shut, K.open, K.guitar]) { const ch = o && C.who(o); if (ch) C.drop(ch, o, { leave: true }); if (!o || !o.parent) continue; if (s && !ch) C.leave(o, s); else o.parent.remove(o); }
+    for (const o of [K.shut, K.open, K.guitar]) { const ch = o && C.who(o); if (ch) C.drop(ch, o, { leave: true }); if (!o || !o.parent) continue; if (!ch) C.leave(o, s || 1); else o.parent.remove(o); }
   }
   function pitches(dt) {
     if (!PITCHES.length || (_pitchT -= dt) > 0) return; _pitchT = 1; const me = CBZ.player && CBZ.player.pos; if (!me) return;

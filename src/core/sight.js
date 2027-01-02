@@ -407,7 +407,7 @@
   let _now = 0, _nth = 0;
   CBZ.unseenAge = function (rec, what) {
     if (rec._goAt > _now) return false;
-    if (rec._goT0 == null) rec._goT0 = _now;
+    if (rec._goT0 == null || _now - rec._goAt > 5) rec._goT0 = _now;
     rec._goAt = _now + 0.45 + (_nth++ % 5) * 0.05;
     return nobodySees(spotOf(what), Math.min(20, _now - rec._goT0));
   };

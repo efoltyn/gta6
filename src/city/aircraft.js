@@ -3206,7 +3206,7 @@
     // kill: the aircraft goes into the same ballistic fall arc a dead engine
     // does. This is the whole reason the crew is real bodies in real seats
     // rather than mesh silhouettes.
-    if (heli && !heli.downed && heli.phase !== "spool" && crewLost(heli, "Pilot")) {
+    if (heli && !heli.downed && heli.phase !== "spool" && heli.phase !== "stood" && crewLost(heli, "Pilot")) {
       if (CBZ.cityFlavor) CBZ.cityFlavor("The gunship's pilot is down, it's going in!", "#ff8b6b");
       downHeli();
       fallHeli(dt);
@@ -4064,7 +4064,7 @@
     for (let i = 0; i < jets.length; i++) {
       const j = jets[i];
       if (!j || j.downed || !j.pos) continue;
-      if (j.phase === "board" || j.phase === "spool" || j.phase === "taxi" || j.phase === "lineup" || j.phase === "taxiHome") continue;
+      if (j.phase === "board" || j.phase === "spool" || j.phase === "taxi" || j.phase === "lineup" || j.phase === "taxiHome" || j.phase === "stood") continue;
       const dx = j.pos.x - px, dy = j.pos.y - py, dz = j.pos.z - pz;
       out.jets.push({
         id: i, x: j.pos.x, y: j.pos.y, z: j.pos.z,
@@ -4076,7 +4076,7 @@
         label: j.sourceRec?.model?.name || "F-35",
       });
     }
-    if (heli && !heli.downed && heli.pos && heli.phase !== "board" && heli.phase !== "spool") {
+    if (heli && !heli.downed && heli.pos && heli.phase !== "board" && heli.phase !== "spool" && heli.phase !== "stood") {
       const dx = heli.pos.x - px, dy = heli.pos.y - py, dz = heli.pos.z - pz;
       out.helis.push({
         kind: "gunship", x: heli.pos.x, y: heli.pos.y, z: heli.pos.z,
