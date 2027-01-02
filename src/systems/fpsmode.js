@@ -3840,9 +3840,64 @@
   // (head, torso, pelvis, arms, legs, hands, shoes) in EVERY mode — city,
   // prison, survival, warlord — so aiming at a lying corpse's head, chest,
   // arms or legs lands the bullet hole EXACTLY where the crosshair aimed!
-  const _corpseRay = new THREE.Raycaster();
+  const _corpseRay = new THREE.Raycaster(), _corpseHits = [];
   _corpseRay.layers.enableAll();
-  const _corpseHits = [];
+  const _bpS = new THREE.Sphere(), _bpR = new THREE.Ray(), _bpM = new THREE.Matrix4(), _bpV = new THREE.Vector3(), _bpAt = new THREE.Vector3(), POSED = new WeakMap();
+  // the corners of a panel: as they lie, or with the face he makes put in (kept until he makes another one); null: ask the library
+  function cornersOf(m) {
+    const g = m.geometry, a = g.attributes.position, W = m.morphTargetInfluences, T = g.morphAttributes && g.morphAttributes.position;
+    if (!a || a.isInterleavedBufferAttribute || a.normalized || a.itemSize !== 3 || m.isSkinnedMesh || Array.isArray(m.material) || m.raycast !== THREE.Mesh.prototype.raycast) return null;
+    const A = a.array; if (!A || !T || !W || !W.some((w) => w !== 0)) return A || null;
+    const had = POSED.get(m), n = T.length; if (had && had.A === A && had.ver === a.version && had.n === n && had.W.every((w, i) => w === W[i])) return had.P;
+    const P = new Float64Array(a.count * 3), rel = g.morphTargetsRelative, on = [];
+    for (let k = 0; k < n; k++) if (W[k] !== 0) { const q = T[k]; const whole = !q.normalized ? 0 : q.array instanceof Int16Array ? 32767 : q.array instanceof Int8Array ? 127 : -1; if (q.isInterleavedBufferAttribute || !q.array || whole < 0) return null; on.push(W[k], q.array, whole); }
+    for (let i = 0; i < P.length; i++) {
+      const v = A[i]; let add = 0;
+      for (let k = 0; k < on.length; k += 3) { let d = on[k + 1][i]; if (on[k + 2]) d = Math.max(d / on[k + 2], -1); add += (rel ? d : d - v) * on[k]; }
+      P[i] = v + add;
+    }
+    POSED.set(m, { A: A, ver: a.version, n: n, W: W.slice(), P: P });
+    return P;
+  }
+  /* ONE PANEL OF A BODY UNDER THE LINE. -> how far to the nearest place on it (and _bpAt), or -1. The library's own sums in their
+     own order (Mesh.raycast, Ray.intersectTriangle), on the rows of numbers as they lie. It asked every row anew for every corner
+     and made an object of every hit: 2 ms a body, and a picture of a fight draws three such lines past everybody who lies there. */
+  function panelRay(m, origin, dir, near, far) {
+    const g = m.geometry, P = cornersOf(m);
+    if (!P) {
+      _corpseRay.ray.origin.copy(origin); _corpseRay.ray.direction.copy(dir); _corpseRay.near = near; _corpseRay.far = far; _corpseHits.length = 0;
+      _corpseRay.intersectObject(m, false, _corpseHits);
+      const h = _corpseHits[0]; _corpseHits.length = 0; if (!h) return -1;
+      _bpAt.copy(h.point); return h.distance;
+    }
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    _bpS.copy(g.boundingSphere).applyMatrix4(m.matrixWorld);
+    _bpR.origin.copy(origin); _bpR.direction.copy(dir); _bpR.recast(near);
+    if (!_bpS.containsPoint(_bpR.origin) && (_bpR.intersectSphere(_bpS, _bpV) === null || _bpR.origin.distanceToSquared(_bpV) > (far - near) * (far - near))) return -1;
+    _bpR.origin.copy(origin); _bpR.direction.copy(dir); _bpR.applyMatrix4(_bpM.copy(m.matrixWorld).invert());
+    if (g.boundingBox && !_bpR.intersectsBox(g.boundingBox)) return -1;
+    // the axis it runs along most, and the other two
+    const o = _bpR.origin, d = _bpR.direction, D = [d.x, d.y, d.z], O = [o.x, o.y, o.z], ax = Math.abs(d.x), ay = Math.abs(d.y), az = Math.abs(d.z);
+    const c = ax >= ay && ax >= az ? 0 : ay >= az ? 1 : 2, turn = c === 1 ? [2, 0] : c === 0 ? [1, 2] : [0, 1], a = D[c] >= 0 ? turn[0] : turn[1], b = D[c] >= 0 ? turn[1] : turn[0], T = D[c];
+    if (T === 0) return -1;
+    const G = D[a] / T, Q = D[b] / T, k = 1 / T, Oa = O[a], Ob = O[b], Oc = O[c];
+    const side = m.material.side, cull = side !== THREE.DoubleSide, back = side === THREE.BackSide, I = g.index ? g.index.array : null, R = g.drawRange;
+    const end = Math.min(I ? g.index.count : g.attributes.position.count, R.start + R.count);
+    let best = Infinity, dist = -1;
+    for (let t = Math.max(0, R.start); t < end; t += 3) {
+      const i1 = (I ? I[t + 1] : t + 1) * 3; let i0 = (I ? I[t] : t) * 3, i2 = (I ? I[t + 2] : t + 2) * 3; if (back) { const q = i0; i0 = i2; i2 = q; }
+      const F = P[i0 + c] - Oc, B = P[i1 + c] - Oc, C = P[i2 + c] - Oc;
+      const x0 = P[i0 + a] - Oa - G * F, y0 = P[i0 + b] - Ob - Q * F, x1 = P[i1 + a] - Oa - G * B, y1 = P[i1 + b] - Ob - Q * B, x2 = P[i2 + a] - Oa - G * C, y2 = P[i2 + b] - Ob - Q * C;
+      const u = x2 * y1 - y2 * x1, v = x0 * y2 - y0 * x2, w = x1 * y0 - y1 * x0;
+      if (cull ? u < 0 || v < 0 || w < 0 : (u < 0 || v < 0 || w < 0) && (u > 0 || v > 0 || w > 0)) continue;
+      const H = u + v + w; if (H === 0) continue;
+      const s = k * (u * F + v * B + w * C); if (H > 0 ? s < 0 : s > 0) continue;
+      const at = s / H; if (!(at < best)) continue;
+      const l = origin.distanceTo(_bpV.copy(o).addScaledVector(d, at).applyMatrix4(m.matrixWorld)); if (l < near || l > far) continue;
+      best = at; dist = l; _bpAt.copy(_bpV);
+    }
+    return dist;
+  }
   const _corpsePartSlots = ["head", "torso", "pelvis", "arms", "armsLower", "legs", "legsLower", "hands", "shoes"];
   let _corpsePart = null;
   let _corpsePoint = null;
@@ -3867,11 +3922,7 @@
       return lyingBodyEntry(origin, dir, a, maxT);
     }
     g.updateMatrixWorld(true);
-    _corpseRay.ray.origin.copy(origin);
-    _corpseRay.ray.direction.copy(dir);
-    _corpseRay.near = 0.01;
-    _corpseRay.far = maxT;
-    _corpseHits.length = 0;
+    let best = Infinity, on = null, at = null;
     for (let s = 0; s < _corpsePartSlots.length; s++) {
       const name = _corpsePartSlots[s];
       if (name === "head" && a._decapped) continue;
@@ -3883,11 +3934,12 @@
         let vis = true;
         for (let q = m; q && q !== g; q = q.parent) { if (q.visible === false) { vis = false; break; } }
         if (!vis) continue;
-        // Intersect ONLY this rig part's own geometry (recursive=false skips child wound decals!)
-        _corpseRay.intersectObject(m, false, _corpseHits);
+        // Intersect ONLY this rig part's own geometry, never the wound decals it carries
+        const d = panelRay(m, origin, dir, 0.01, Math.min(maxT, best));
+        if (d >= 0 && d < best) { best = d; on = m; at = (at || new THREE.Vector3()).copy(_bpAt); }
       }
     }
-    if (!_corpseHits.length) {
+    if (!on) {
       // Fallback for Blender/skinned people or missing skinSlot panels
       if (ch._people) {
         _corpsePart = null; _corpsePoint = null;
@@ -3895,14 +3947,10 @@
       }
       return -1;
     }
-    if (_corpseHits.length > 1) _corpseHits.sort((x, y) => x.distance - y.distance);
-    const hit = _corpseHits[0];
-    _corpseHits.length = 0;
-    if (!hit || hit.distance > maxT) return -1;
-    _corpsePart = hit.object;
-    _corpsePoint = hit.point.clone();
-    _corpseHead = !!(S.head && S.head.indexOf(hit.object) >= 0);
-    return hit.distance;
+    _corpsePart = on;
+    _corpsePoint = at;
+    _corpseHead = !!(S.head && S.head.indexOf(on) >= 0);
+    return best;
   }
   const _cpSeen = new Set();
   let _cpOrigin = null, _cpDir = null, _cpBest = null, _cpBestDist = 0, _cpBestHead = false, _cpBestPart = null, _cpBestPoint = null;
