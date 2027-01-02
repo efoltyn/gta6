@@ -2158,10 +2158,11 @@
     "gaitDir", "_verbWalk", "_mountGo", "_mStep", "_mOwn", "_traverseRecover", "_proneFast", "limp", "stoop", "loadKg", "loadSide", "loadFore", "loadLean", "loadTip"];
   const BUSY = ["fall", "hitReact", "footStep", "gHit", "_hurt", "_jos"];                                       // (records that say `on`)
   /* (asked of everybody in every picture, so it is written out from the two lists: a name taken out of a list is looked up
-     anew in every man it is read from) */
-  const noted = new Function("ch", "w", PLAIN.map((k, i) => "w[" + i + "]=ch." + k).join(";"));
-  const asNoted = new Function("ch", "w", "return " + PLAIN.map((k, i) => "ch." + k + "===w[" + i + "]").join("&&"));
-  const notBusy = new Function("ch", "let r;" + BUSY.map((k) => "r=ch." + k + ";if(r&&r.on)return false;").join("") + "return true");
+     anew in every man it is read from. Where a page may not make functions, by the lists) */
+  const made = (args, body, other) => { try { return new Function(...args, body); } catch (e) { return other; } };
+  const noted = made(["ch", "w"], PLAIN.map((k, i) => "w[" + i + "]=ch." + k).join(";"), (ch, w) => { for (let i = 0; i < PLAIN.length; i++) w[i] = ch[PLAIN[i]]; });
+  const asNoted = made(["ch", "w"], "return " + PLAIN.map((k, i) => "ch." + k + "===w[" + i + "]").join("&&"), (ch, w) => PLAIN.every((k, i) => ch[k] === w[i]));
+  const notBusy = made(["ch"], "let r;" + BUSY.map((k) => "r=ch." + k + ";if(r&&r.on)return false;").join("") + "return true", (ch) => !BUSY.some((k) => ch[k] && ch[k].on));
   const idOf = (gk) => { if (!_walkIds.has(gk)) _walkIds.set(gk, ++_walkId); return _walkIds.get(gk); };
   function keyOf(ch, gk) { return (ch.headForm || "m") + (ch._wornLoad ? "~" + ch._wornLoad.id : "") + "|" + idOf(gk) + "|" + Math.round((ch.armOutZ || 0) * 50) + "|" + Math.round((ch.armWear || 0) * 50) + "|"; }
   function walkOf(ch) {
