@@ -86,6 +86,14 @@
   // what is on his back and between his limbs while he is not falling
   function dressed(ch) { const K = kit(); if (!K || !ch) return; const g = CBZ.game || {}, w = suited(), p = g.mode === "city" && (F.active || w && (owns("Wingsuit") || w) || g.cityPackOn && owns("Parachute")); if (p || ch._bailoutHarness) K.rig(ch, !!p); if (w || ch._wingsuit) K.wings(ch, w && g.mode === "city"); }
 
+  /* HIT WHILE HE FALLS (a blast, a blow) he is pushed along, and goes on falling. Given to the body solver instead, physics.js
+     called him grounded, 400 metres up: the landing below took that for the street and killed him on it. */
+  function shoved(v) {
+    if (!F.active) return false; const P = CBZ.player, h = P._phys;
+    if (v) { F.vx += v.vx || 0; F.vz += v.vz || 0; P.vy += v.vy || 0; }
+    if (h) { h.air = false; h.down = 0; h.vx = h.vy = h.vz = h.kx = h.kz = 0; h._downEl = 0; } return true;
+  }
+
   // seat: a rocket under it. It throws him clear of her, up, and the parachute opens by itself
   function beginFall(from, seat, keep) {
     const P = CBZ.player, g = CBZ.game || {}, ch = CBZ.playerChar; if (!P) return;
@@ -94,6 +102,7 @@
       F.yaw = from.heading || 0; F.vx = (from.vx || 0) * 0.85; F.vz = (from.vz || 0) * 0.85; P.vy = min(0, (from.vy || 0) * 0.8);
       if (seat) { P.pos.y += 2.4; P.vy = clamp((from.vy || 0) * 0.35, -24, 14) + 24; F.vx *= 0.6; F.vz *= 0.6; }
     } else { F.yaw = CBZ.cam ? CBZ.cam.yaw + PI : 0; const v = keep || {}; F.vx = v.x || 0; F.vz = v.z || 0; }
+    shoved(null);                                          // (what hit him in the seat does not throw him now)
     P.grounded = false; P._chuteTouchVy = 0; P._fallPeak = max(0, -(P.vy || 0));
     // the suit he owns goes on for the jump
     if (!seat && !suited() && owns("Wingsuit") && CBZ.cityWearOutfit) { g._suitOver = g.cityOutfitId; try { CBZ.cityWearOutfit("wingsuit", { silent: true }); } catch (e) {} }
@@ -373,10 +382,11 @@
     const overWater = !!(CBZ.cityWaterAt && CBZ.cityWaterAt(P.pos.x, P.pos.z)), seaY = overWater ? (CBZ.citySeaHeightAt ? CBZ.citySeaHeightAt(P.pos.x, P.pos.z) : (CBZ.waterSeaY ? CBZ.waterSeaY() : -0.48)) : -0.48;
     const surfY = surfaceAt(P.pos.x, P.pos.z, P.pos.y + 0.45), openWater = overWater && surfY <= max(seaY + 0.5, 0.25);
     if (CBZ.CONFIG.BAILOUT_WATER_LANDING !== false && openWater && P.pos.y <= max(seaY + 0.45, 0.12)) { const sink = min(prevVy || -(P._chuteTouchVy || 0) || 0, -2.5); endFall(false); P.grounded = false; P.vy = sink; return; }
+    if (P._ragOn) { endFall(false); return; }              // (the body solver has him: he lands when his body does, and is charged for it there)
     const solid = P.grounded && !(openWater && P.pos.y <= 0.15);
     if (F.t > 0.15 && (solid || (!openWater && P.pos.y <= surfY + 0.08))) {
       // (belly first in the suit the ground takes the speed forward as well)
-      const hung = F.phase === "canopy", hit = max(-prevVy, P._chuteTouchVy || 0, P._fallPeak || 0, hung ? 0 : hypot(F.vx, F.vz) * 0.65); if (!(P.pos.y > surfY && P.pos.y <= surfY + 0.1)) P.pos.y = surfY;
+      const hung = F.phase === "canopy", hit = max(-prevVy, P._chuteTouchVy || 0, P._fallPeak || 0, hung ? 0 : hypot(F.vx, F.vz) * 0.65); if (!solid || P.pos.y < surfY) P.pos.y = surfY;      // (on a deck that moves he stays where physics.js stood him)
       endFall(true);
       if (hit > (hung ? 10 : 11)) {
         const dead = hit >= 24; if (g.mode !== "city" && CBZ.hurtWorldPlayer) { try { CBZ.hurtWorldPlayer(dead ? 9999 : max(8, ((hit - 9) / 15) * 120), P.pos.x, P.pos.z, "fell without a parachute"); } catch (e) {} }
@@ -404,5 +414,5 @@
 
   CBZ.cityChutePrompt = function () { return (F.active && F.phase === "freefall" && F.left > 0) ? "Deploy chute" : null; };
   CBZ.bailoutAudit = function () { return { ghosts: ghosts.length, falling: !!F.active, phase: F.phase || null, suit: F.suit, speed: F.speed, left: F.left, bank: F.bank, cl: F.cl, vf: F.vf }; };
-  CBZ.cityJump = { wear: wear, worn: function (name) { return /wing/i.test(name) ? suited() : !!(CBZ.game && CBZ.game.cityPackOn); }, begin: beginFall };
+  CBZ.cityJump = { wear: wear, worn: function (name) { return /wing/i.test(name) ? suited() : !!(CBZ.game && CBZ.game.cityPackOn); }, begin: beginFall, shoved: shoved };
 })();

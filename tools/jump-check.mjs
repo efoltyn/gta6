@@ -75,6 +75,10 @@ async function play(world) {
   r = await run(async () => { J.own("Wingsuit", 1); J.jump(70); const P = CBZ.player; const s0 = CBZ.cityJump.worn("Wingsuit"); await J.run(() => !J.st(), 20); return { s0, dead: P.dead, hp: P.hp }; });
   ok(r.s0 && (r.dead || r.hp < 150), "who does not pull hits the ground", `hp ${Math.round(r.hp)}`);
 
+  // hit in the seat or in the air, he was "grounded" up there, and killed by a street 400 metres below him
+  r = await run(async () => { J.own("Wingsuit", 0); await J.stand(); const P = CBZ.player, out = []; for (const [air, when] of [[true, 0], [true, 1.5], [false, 1.5]]) { const hit = () => Object.assign(P._phys = P._phys || {}, { air, down: air ? 0 : 1.5, vx: 4, vy: 3, vz: 0, spin: 1, kx: 0, kz: 0, fl: 0 }); if (!when) hit(); J.jump(400); if (when) { await J.run(() => false, when); hit(); } await J.run(() => false, 1.5); out.push({ agl: Math.round(J.agl()), hp: Math.round(P.hp), dead: P.dead }); } CBZ.cityChuteDeploy(); await J.run(() => J.st() && J.st().opening >= 1, 6); CBZ.playerThrow({ vx: 5, vy: 3, vz: 0 }); await J.run(() => false, 0.5); out.push({ agl: Math.round(J.agl()), hp: Math.round(P.hp), dead: P.dead }); return out; });
+  ok(r.every((q) => q.agl > 60 && q.hp > 195 && !q.dead), "knocked about in the air, he goes on falling", JSON.stringify(r));
+
   const fr = await run(() => J.frames); console.log(`     ${world}: ${fr} frames in ${((Date.now() - t00) / 1000).toFixed(0)} s`);
   ok(!errs.length, "no errors", errs.slice(0, 3).join(" | ") || null);
   await p.context().close();
