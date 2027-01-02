@@ -292,26 +292,32 @@
      nobody makes a new one. What a known name holds is looked at every time.) */
   // (nor at those that hold a function, a number or a word, nine in ten of them: none of these is a list a moment later. What is empty may be.)
   let allNames = null, allNamesAt = -1e9;
+  // (the same names as last time are the same list)
   function listsNow(part) {
-    const now = performance.now(), out = [];
+    const now = performance.now(), was = listNames || [];
     if (!part || CBZ.cardUp || !allNames || now - allNamesAt > 1000) {
       const may = []; for (const k of Object.keys(CBZ)) { const v = CBZ[k]; if (v == null || typeof v === "object") may.push(k); }
       allNames = may; allNamesAt = now;
     }
-    for (const k of allNames) if (Array.isArray(CBZ[k]) && !OWN_BUSES[k]) out.push(k);
-    listNamesAt = now; return out;
+    let n = 0, out = null;
+    for (const k of allNames) if (Array.isArray(CBZ[k]) && !OWN_BUSES[k]) { if (!out && was[n] !== k) out = was.slice(0, n); if (out) out.push(k); n++; }
+    listNamesAt = now; return out || (n === was.length ? was : was.slice(0, n));
   }
-  function busList(quiet, part) {
-    const out = [];
+  // every shared list once: fn(list, name)
+  const met = new WeakMap(), arenaNames = {}; let round = 0;
+  function eachList(quiet, part, fn) {
     if (!whole && (!quiet || !listNames || performance.now() - listNamesAt > 1000)) listNames = listsNow(part);
-    const had = new Set();
-    const add = function (arr, name) { if (Array.isArray(arr) && !had.has(arr) && Object.isExtensible(arr)) had.add(arr), out.push({ arr: arr, name: name, n: arr.length }); };
+    const now = ++round, add = function (arr, name) { if (!Array.isArray(arr) || met.get(arr) === now || !Object.isExtensible(arr)) return; met.set(arr, now); fn(arr, name); };
     for (const k of listNames) add(CBZ[k], k);
     const A = CBZ.city && CBZ.city.arena;
-    if (A) for (const k of Object.keys(A)) { const v = A[k]; if (Array.isArray(v)) add(v, "arena." + k); }
+    if (A) for (const k of Object.keys(A)) { const v = A[k]; if (Array.isArray(v)) add(v, arenaNames[k] || (arenaNames[k] = "arena." + k)); }
     for (const m of moduleBuses) add(m, m._busName);
-    return out;
   }
+  /* (WHAT A CAPTURE NOTES IT WRITES OVER WHAT THE LAST ONE NOTED, one book for each that runs inside another. Sixty times a second it
+     made two copies of all that stands at the top of the world, a set of them and a record for every list: twenty megabytes of that
+     lay about, not yet collected, at Frontier's highest point.) */
+  const books = []; let deep = 0;
+  function noteDown(to, from) { const n = from.length; for (let i = 0; i < n; i++) to[i] = from[i]; return n; }
   function dropItems(arr, items) {
     if (!arr || !items || !items.length) return;
     const drop = new Set(items);
@@ -340,12 +346,14 @@
     // building itself, slipped under it: in no job, so never merged (277 draws for
     // one shop), and never freed with its parcel.
     // (a copy of the list, and compared place by place: they are the same up to where something was added or taken out)
-    const had = root ? root.children.slice() : null, hadS = scene ? scene.children.slice() : null;
+    const B = books[deep] || (books[deep] = { root: [], scene: [], arr: [], name: [], n: [] }); deep++;
+    const had = root ? noteDown(B.root, root.children) : 0, hadS = scene ? noteDown(B.scene, scene.children) : 0;
     const C = CBZ.colliders || [], F = CBZ.platforms || [], c0 = C.length, p0 = F.length;
     const cEnd = C.slice(-64), pEnd = F.slice(-64);
     // the broadphase grid was current before the job: index only what it appends
     const gridWas = !!(CBZ.colliderGridInSync && CBZ.colliderGridInSync()), lastCol = c0 ? CBZ.colliders[c0 - 1] : null;
-    const buses = busList(opt && opt.quiet, opt && opt.noPre), was = listNames;
+    let lists = 0; eachList(opt && opt.quiet, opt && opt.noPre, function (arr, name) { B.arr[lists] = arr; B.name[lists] = name; B.n[lists++] = arr.length; });
+    const was = listNames;
     const marks = busHooks.map(function (h) { try { return h.mark(); } catch (e) { return null; } });
     const t0 = performance.now();
     // (core/texfree.js stamps every canvas / data texture born meanwhile as this job's)
@@ -357,25 +365,29 @@
     const R = { ms: performance.now() - t0, bus: [], data: [], hooks: [], objs: [], cols: null, plats: null };
     busHooks.forEach(function (h, i) { if (marks[i] == null) return; try { const items = h.since(marks[i]); if (items && items.length) R.hooks.push({ h: h, items: items }); } catch (e) {} });
     // (a list that was made by this very job is not among them: a country's first filling station made CBZ.fuelStations, and stayed on it)
-    if (!(opt && opt.quiet)) { const known = new Set(buses.map(function (b) { return b.arr; })); const names = listsNow(opt && opt.noPost), old = new Set(was); for (const k of names) { const v = CBZ[k]; if (v.length && !old.has(k) && !known.has(v) && Object.isExtensible(v)) buses.push({ arr: v, name: k, n: 0 }); }
+    if (!(opt && opt.quiet)) { const names = listsNow(opt && opt.noPost);
+      if (names !== was) { const known = new Set(B.arr), old = new Set(was); for (const k of names) { const v = CBZ[k]; if (v.length && !old.has(k) && !known.has(v) && Object.isExtensible(v)) { B.arr[lists] = v; B.name[lists] = k; B.n[lists++] = 0; } } }
       listNames = names; if (!whole) { whole = true; queueMicrotask(breath); } }
-    for (const b of buses) {
-      if (b.arr.length <= b.n) continue;
-      const items = b.arr.slice(b.n);
-      (DATA_BUSES[b.name] || DATA_BUSES[b.name.replace(/^arena\./, "")] ? R.data : R.bus).push({ arr: b.arr, items: items });
+    for (let i = 0; i < lists; i++) {
+      const arr = B.arr[i], name = B.name[i]; if (arr.length <= B.n[i]) continue;
+      (DATA_BUSES[name] || DATA_BUSES[name.replace(/^arena\./, "")] ? R.data : R.bus).push({ arr: arr, items: arr.slice(B.n[i]) });
     }
-    if (root) for (const o of newOnes(root.children, had)) if (!CBZ.sliceCityPool(o)) R.objs.push({ o: o, parent: root });
-    if (scene) for (const o of newOnes(scene.children, hadS)) if (o !== root) R.objs.push({ o: o, parent: scene });
+    if (root) for (const o of newOnes(root.children, B.root, had)) if (!CBZ.sliceCityPool(o)) R.objs.push({ o: o, parent: root });
+    if (scene) for (const o of newOnes(scene.children, B.scene, hadS)) if (o !== root) R.objs.push({ o: o, parent: scene });
+    B.root.fill(null, 0, had); B.scene.fill(null, 0, hadS); B.arr.fill(null, 0, lists); deep--;
     R.cols = since(CBZ.colliders || [], c0, cEnd);
     R.plats = since(CBZ.platforms || [], p0, pEnd);
     if (gridWas && R.cols.length && CBZ.colliderIndexAppended && (c0 === 0 || CBZ.colliders[c0 - 1] === lastCol)) CBZ.colliderIndexAppended(c0);
     return R;
   }
-  // which of `now` were not in `was`, in their order
-  function newOnes(now, was) {
-    let p = 0; const n = Math.min(now.length, was.length); while (p < n && now[p] === was[p]) p++;
-    if (p === was.length) return now.slice(p);
-    const old = new Set(was.slice(p)); return now.slice(p).filter(function (o) { return !old.has(o); });
+  // which of `now` were not among the n of `was`, in their order. (What has stayed stands in the order it stood in: both are walked
+  // side by side, and only what was taken out or has moved is looked for)
+  function newOnes(now, was, n) {
+    let j = 0, gone = null;
+    for (let i = 0; i < n; i++) if (was[i] === now[j]) j++; else (gone || (gone = [])).push(was[i]);
+    const late = now.slice(j); if (!gone || !late.length) return late;
+    if (gone.length > 16) gone = new Set(gone);
+    return late.filter(function (o) { return gone.has ? !gone.has(o) : gone.indexOf(o) < 0; });
   }
   // what a list has got since it was n long and ended in `end`: a builder that takes an old wall out (a stair that
   // opens the roof) moves the count, and as many of the walls it put up were nobody's
@@ -555,7 +567,7 @@
      (CBZ.streamAgain). One that is never freed (noFree) stays on the list: it cannot be raised twice. */
   function runInBoot(job, root) {
     const had = root ? root.children.slice() : null;
-    runCaptured(job); job.bootTops = root ? newOnes(root.children, had) : [];
+    runCaptured(job); job.bootTops = root ? newOnes(root.children, had, had.length) : [];
   }
   let bootDropped = false;
   function dropBoot() {
@@ -688,8 +700,8 @@
       const b = x.b || x.bld || x.building || (x.lot && x.lot.building);
       return !!(b && isFreed(b.group));
     };
-    const all = busList(); for (const k in OWN_BUSES) if (Array.isArray(CBZ[k])) all.push({ arr: CBZ[k], name: k });
-    for (const q of all) { let n = 0; for (let i = 0; i < q.arr.length; i++) if (dead(q.arr[i])) n++; if (n) out.push([q.name, n, q.arr.length]); }
+    const ask = function (arr, name) { let n = 0; for (let i = 0; i < arr.length; i++) if (dead(arr[i])) n++; if (n) out.push([name, n, arr.length]); };
+    eachList(false, false, ask); for (const k in OWN_BUSES) if (Array.isArray(CBZ[k])) ask(CBZ[k], k);
     return out.sort(function (a, b) { return b[1] - a[1]; });
   };
 
@@ -874,10 +886,10 @@
       const G = CBZ.cityGlassRecs; if (G) { let w = 0; for (let i = 0; i < G.length; i++) if (!within(G[i].x, G[i].z)) G[w++] = G[i]; if (w < G.length) G.length = w; }
     }
     // (and no list keeps a piece itself: a pool of panes made a frame after its room was, on no parcel's list)
-    if (B.freed) for (const q of busList(true)) {
-      const L = q.arr, gone = moduleBuses.indexOf(L) >= 0 ? deadEntry : isFreed; let w = 0; while (w < L.length && !gone(L[w])) w++;      // (a list handed in by its file holds records of pieces: those too)
+    if (B.freed) eachList(true, false, function (L) {
+      const gone = moduleBuses.indexOf(L) >= 0 ? deadEntry : isFreed; let w = 0; while (w < L.length && !gone(L[w])) w++;      // (a list handed in by its file holds records of pieces: those too)
       if (w < L.length) { for (let i = w; i < L.length; i++) if (!gone(L[i])) L[w++] = L[i]; L.length = w; }
-    }
+    });
     // (a lot may hold a record of its own of the house that stood on it: that one too, once)
     if (B.freed) { const A = CBZ.city && CBZ.city.arena, met = new Set(); if (A) for (const k of ["lots", "shopLots", "homeLots", "abandonedLots", "emptyLots"]) for (const l of A[k] || []) {
       const b = l && l.building; if (!b || met.has(b) || b._cbzLoose === b.group || !isFreed(b.group)) continue; met.add(b);
@@ -1226,7 +1238,7 @@
   const KEEP_OUT = { lot: 1, city: 1, arena: 1, owner: 1, group: 1, vendor: 1, keeper: 1, gang: 1, staff: 1, parent: 1, resident: 1, residents: 1 };
   function dead(v) { return !!v && typeof v === "object" && (isFreed(v) || v.isPiece === true && isFreed(v) || isFreed(v.ref) || isFreed(v.mesh) || isFreed(v.pool) || isFreed(v.leaf) || isFreed(v.pivot) || isFreed(v.group) || isFreed(v.obj) || isFreed(v.o)); }
   const deadEntry = (v) => isFreed(v) || !!v && typeof v === "object" && (isFreed(v.m) || isFreed(v.mesh) || isFreed(v.root) || isFreed(v.group) || isFreed(v.pivot));
-  const PLAIN = Object.prototype;
+  const PLAIN = Object.prototype, getter = PLAIN.__lookupGetter__;      // (asked of every field of a house: a descriptor each was four megabytes a town)
   // (two of its own functions hold the whole of its building site: whoever finds none asks no further; and of its roof's
   // hundred and seventy boxes only the highest is ever asked for again, by its far copy)
   function bareRecord(b) {
@@ -1240,7 +1252,7 @@
     const go = function (r, depth) {
       for (const k of Object.keys(r)) {
         if (KEEP_OUT[k] || --budget < 0) continue;
-        const d = Object.getOwnPropertyDescriptor(r, k), v = d && !d.get ? d.value : null;
+        const v = getter.call(r, k) ? null : r[k];
         if (!v || typeof v !== "object" || seen.has(v) || v.isObject3D || v.isMaterial || v.isTexture || v.isBufferGeometry || ArrayBuffer.isView(v)) continue;
         seen.add(v);
         if (Array.isArray(v)) {
@@ -1604,6 +1616,7 @@
     const it = job._settleIt[job._settleStep];
     let r; if (job._settleStep === 0) withBlockers(job, function () { r = it.next(); }); else r = it.next();
     if (!r.done) return false;
+    job._settleIt[job._settleStep] = null;                     // (done with: it still has the whole merge in its hands)
     if (++job._settleStep < 2) return false;
     job._settleIt = null;
     return true;
