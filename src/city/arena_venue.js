@@ -972,7 +972,7 @@ CBZ.arenaVenue = {
         var sides = ["xp", "zp", "xn", "zn"];
         var spans = [];
         for (var si = 0; si < sides.length; si++) {
-          var cur = null;
+          let cur = null;
           runStraight(sides[si], d, 0.25, function (s) {
             if (railGap(s, 0, aisles)) { cur = null; return; }
             var lo = s.key - s.len / 2, hi = s.key + s.len / 2;
