@@ -650,7 +650,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      television.js: every set in the game, its channel, its sound, switching it
      over; channels.js, programmes.js: what is on. Before world/lounge.js (the prison dayroom
      set) and every city/ room that hangs a TV. -->
-<script src="src/city/newsroom.js?v=p104+motion1226+command1226+speed2"></script>
+<script src="src/city/newsroom.js?v=groups0102+motion1226+command1226+speed2"></script>
 <script src="src/city/aerial.js?v=tv1223d+motion1226"></script>
 <script src="src/city/newsstudio.js?v=real1228+gov3"></script>
 <script src="src/city/television.js?v=p110"></script>
@@ -785,14 +785,14 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/entities/verbposes.js?v=shake1232+motion1226"></script>
 <!-- a hurt man's own hands (ribs, a sling, on his knees), and hands on a litter -->
 <script src="src/entities/hurtposes.js?v=real1227"></script>
-<script src="src/entities/meleeposes.js?v=shake1233+motion1226+speed2"></script>
+<script src="src/entities/meleeposes.js?v=groups0102+motion1226+speed2"></script>
 <script src="src/entities/officerbody.js?v=p105"></script>
 <script src="src/systems/verbs_strike.js?v=law1230+beach1207+fall1208+mem1220e+career1226+shops1226+motion1226+speed2"></script>
 <script src="src/systems/wrestle.js?v=robhand"></script>
 <script src="src/entities/riflefight.js?v=h2h1225"></script>
 <script src="src/entities/bladefight.js?v=war1225f"></script>
 <script src="src/systems/melee.js?v=real1228+fall1208"></script>
-<script src="src/systems/bodyfall.js?v=shake1234+beach1207+fall1208+reach1212+corpse1213"></script>
+<script src="src/systems/bodyfall.js?v=groups0102+beach1207+fall1208+reach1212+corpse1213"></script>
 <!-- CBZ.leave: PEOPLE WALK OUT, NOBODY VANISHES. Every game's "his part is over"
      (a staffer, an aide, the dismissed, a crowd going home) walks him out by a
      door or away from the camera and takes him off the world only when nobody
@@ -805,7 +805,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- CBZ.eyes: how a hurt body sees. No red screen anywhere: near death the
      a light red rim, grey colour and a heartbeat; the view never closes while alive (lids are for the dead). -->
 <script src="src/systems/eyes.js?v=p111+blood1224"></script>
-<script src="src/systems/vitals.js?v=p115+fall1208+corpse1213b+blood1225a"></script>
+<script src="src/systems/vitals.js?v=groups0102+fall1208+corpse1213b+blood1225a"></script>
 <script src="src/systems/verbs_pickup.js?v=robhand+arms1208+motion1226"></script>
 <!-- A BODY AT A JOB (CBZ.verbs.work): both hands and the stance, for as long as
      it takes: a dial, a handwheel, a shelf of money into a bag. -->
@@ -1080,7 +1080,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      thread cannot repaint during that). Must load BEFORE state.js, which
      shows it, and before the city modules that call CBZ.bootStep(). -->
 <script src="src/systems/bootprogress.js?v=real1227b+career1226"></script>
-<script src="src/systems/state.js?v=p105+net1224+stories1226+career1226+freedom1226+liftoff1+speed2+log1+trace2"></script>
+<script src="src/systems/state.js?v=groups0102+net1224+stories1226+career1226+freedom1226+liftoff1+speed2+log1+trace2"></script>
 <!-- AN APP GETS INTERRUPTED AND A TAB DOES NOT. WKWebView drops the WebGL
      context under memory pressure and hands it back later; three.js rebuilds
      its own GL resources, but nothing told the GAME, so a hundred survivors
@@ -2049,7 +2049,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/systems/shieldhand.js?v=shield1227"></script>
 <script src="src/city/buses.js?v=20261230k"></script>
 <script src="src/city/kill_replay.js?v=replay1228+dispatch1226+encounters1229"></script>
-<script src="src/city/ragdoll.js?v=p115+corpse1213+mem1220e+career1226+motion1226+encounters1229+rally1230+trace2+rally31"></script>
+<script src="src/city/ragdoll.js?v=groups0102+corpse1213+mem1220e+career1226+motion1226+encounters1229+rally1230+trace2+rally31"></script>
 <script src="src/city/carstrike.js?v=land1230+chop1222+reentry1"></script>
 <!-- why-chain storefronts (walk-in, contextual prompts; loaded after their econ/clothes/zillow deps, before core/loop.js + main.js) -->
 <!-- WHAT A BANK IS FURNISHED WITH (city/bank_fitout.js, CBZ.bankKit): queue posts
@@ -2226,7 +2226,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      same game. Loads after interactions/interact (registers its verbs), after
      shops (cityTill is the only money source) and after gangs/turf (it steers
      crews and feeds zone control). Flag: RACKET_V1. -->
-<script src="src/city/racket.js?v=talk1231+encounters1229"></script>
+<script src="src/city/racket.js?v=groups0102+encounters1229"></script>
 <!-- one errand walker, the people who buy, and the one who robs (needs shops.js's ledger and racket.js's book) -->
 <script src="src/city/errand.js?v=smoke1224c"></script>
 <!-- in at his own door and out of it, on his own feet (city/homeward.js) -->
@@ -2419,12 +2419,12 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      always-updater is in the sort -->
 <!-- projected decals: blood cut out of the struck mesh's own triangles (cars) -->
 <script src="src/systems/surfacedecal.js?v=fc1228"></script>
-<script src="src/systems/gore.js?v=p107+corpse1213b+fix1214+mem1220e+mem1220l+blood1224b+sea1224f+blood1225a+reentry1"></script>
+<script src="src/systems/gore.js?v=groups0102+corpse1213b+fix1214+mem1220e+mem1220l+blood1224b+sea1224f+blood1225a+reentry1"></script>
 <!-- the attackers' teeth (systems/dentition.js): every family's dental arch
      from real anatomy, or the attacker's own built body; wounds.js strikes
      each tooth against the bitten body. Before wounds.js. -->
 <script src="src/systems/dentition.js?v=bite1122b"></script>
-<script src="src/systems/wounds.js?v=p108+corpse1213+limbwrap1213+blood1225a+saf1230+duel1231"></script>
+<script src="src/systems/wounds.js?v=groups0102+corpse1213+limbwrap1213+blood1225a+saf1230+duel1231"></script>
 <!-- BLOOD IS EARNED — the disaster island's trauma ledger + cause table.
      Owner-filmed: gore fired on EVERY survival death (a man who FROZE SOLID
      sprayed arterial red) and never for the violent, physical, player-caused
@@ -2838,9 +2838,9 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      jail's transport). AFTER govcomplex.js (reads CBZ.govComplexes); every
      other read is feature-detected and lazily retried.
      Revert with ?cfg_PRESIDENCY_V1=0. -->
-<script src="src/city/politics.js?v=cause1231+pop1209+city1213"></script>
+<script src="src/city/politics.js?v=groups0102+pop1209+city1213"></script>
 <!-- the movements in the street: who they are, what each wants, how they dress, and what he promised them (city/causes.js) -->
-<script src="src/city/causes.js?v=cause1231"></script>
+<script src="src/city/causes.js?v=groups0102"></script>
 <!-- how he is put out of office: hearing, House, Senate, or his own cabinet; about twenty minutes (city/removal.js) -->
 <script src="src/city/removal.js?v=case1231"></script>
 <!-- THE PRESIDENT'S WORLD (2026-09-27 rework) — no HUD strip, no mission
@@ -2852,7 +2852,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      the Mansion when the republic falls. Security (the detail, the gate
      checkpoint, counter-snipers, the panic protocol) lives in protection.js. -->
 <script src="src/city/desk_handset.js?v=1"></script>
-<script src="src/city/president_office.js?v=cause1231+odoor1222b+citysound1+career1226+motion1226+liftoff1+speed2+court3"></script>
+<script src="src/city/president_office.js?v=groups0102+odoor1222b+citysound1+career1226+motion1226+liftoff1+speed2+court3"></script>
 <script src="src/city/motorcade.js?v=p115+gov3+career1226+pole1229+pane1230+rider1231"></script>
 <!-- THE PRESIDENT'S PEOPLE: the office comes staffed; Dismiss is on the
      person (or "I need your resignation" by phone) and costs news, approval,
@@ -2860,7 +2860,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      Staff fills a chair with two names (loyal or good); refusals feed
      loyalty, loyalty feeds the coup. After presidency.js,
      president_office.js, protection.js, motorcade.js. -->
-<script src="src/city/president_staff.js?v=cause1231"></script>
+<script src="src/city/president_staff.js?v=groups0102"></script>
 <!-- who comes when the President calls, whether, and what is said: read by
      phone_apps.js (the question), president_office.js (the walk), president_staff.js -->
 <script src="src/city/president_meet.js?v=talk1231+phone1226+career1226+command1226+liftoff1"></script>
@@ -2880,7 +2880,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      president/*.js world files itself, under ITS OWN ?v= below: bump it when
      any of them changes. -->
 <script src="src/city/president_book.js?v=office2"></script>
-<script src="src/city/president_storm.js?v=riot1231+r26a"></script>
+<script src="src/city/president_storm.js?v=groups0102+r26a"></script>
 <script src="src/city/prestunnel.js?v=thmb1223+war1222zi"></script>
 <script src="src/city/presjunta.js?v=talk1231"></script>
 <script src="src/city/president_dock.js?v=talk1231+vp1221+career1226"></script>
@@ -2914,9 +2914,9 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- a street lamp lights the wall behind it: one mesh for all of them (city/lampwall.js) -->
 <script src="src/city/lampwall.js?v=real1227"></script>
 <script src="src/city/perimeter.js?v=riot1231+speed2"></script>
-<script src="src/city/president_public.js?v=riot1231+speed2+coup1229+pole1229+pane1230"></script>
+<script src="src/city/president_public.js?v=groups0102+speed2+coup1229+pole1229+pane1230"></script>
 <!-- two crowds who want the opposite of each other, face to face before the gate, and him to choose (city/standoff.js) -->
-<script src="src/city/standoff.js?v=riot1231"></script>
+<script src="src/city/standoff.js?v=groups0102"></script>
 <script src="src/city/president_show.js?v=cause1231"></script>
 <!-- THE COUNTRY TURNS ON ITS PRESIDENT, AND YOU SEE IT COMING (city/dissent.js):
      unrest, an organised movement with a leader, generals meeting, troops
@@ -2929,7 +2929,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      breaches. The one mass crowd for every political crowd (the gate protest,
      a rally the President calls, the Capitol march): everybody in it is a whole
      person, so many as the device carries. -->
-<script src="src/city/mob.js?v=p115+acoustic1225+turn1226+career1226+shops1226+speed2+reentry1+pole1229+guard1229+pane1230+rally1230b+witness1230+rally31"></script>
+<script src="src/city/mob.js?v=groups0102+acoustic1225+turn1226+career1226+shops1226+speed2+reentry1+pole1229+guard1229+pane1230+rally1230b+witness1230+rally31"></script>
 <script src="src/net/netcrowd.js?v=p122"></script>
 <script src="src/net/netbeasts.js?v=truth1"></script>
 <!-- one set of countries for everybody in the room, and what two players agree on -->
@@ -2948,7 +2948,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- THE NATIONAL ADDRESS (city/address.js): the address order puts the
      President on every TV (newsroom.js live feed); 3 to 5 statements, verb x
      target off the real world, each one a CBZ.politics.act. After politics.js. -->
-<script src="src/city/address.js?v=cause1231+big1222"></script>
+<script src="src/city/address.js?v=groups0102+big1222"></script>
 <!-- THE HOUSE AT WORK (the President game only; every file returns at once
      without it): its people as bodies, and what they do all day. -->
 <script src="src/city/presrun.js?v=talk1231+visit1222b"></script>
@@ -3252,7 +3252,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/frontier/outcry.js?v=talk1231"></script>
 <script src="src/frontier/borderwatch.js?v=talk1231"></script>
 <!-- whoever sits down at the desk has the country (src/city/takeover.js) -->
-<script src="src/city/takeover.js?v=talk1231"></script>
+<script src="src/city/takeover.js?v=groups0102"></script>
 <script src="src/frontier/landings.js?v=talk1231"></script>
 <!-- the ones in his own house: a court, an officer, a guard, a minister (src/city/insiders.js); and Juniper's man on the phone -->
 <script src="src/city/insiders.js?v=talk1231"></script>

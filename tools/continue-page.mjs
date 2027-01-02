@@ -1,6 +1,6 @@
 /* IS THE CROWD STANDING WHEN THE CARD LIFTS? In a real page: a President's game is saved, the page is loaded again, Continue is
    pressed, and who stands outside is counted in the frame the loading card goes and for some seconds after it.
-     node tools/continue-page.mjs <outdir> [origin] [page.html]                     (software rendering: minutes, not seconds) */
+     node tools/continue-page.mjs <outdir> [origin] ["index.html?frontier=1"]                  (software rendering: minutes, not seconds) */
 import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import { createRequire } from "node:module";
 const pw = createRequire(import.meta.url)("playwright"), OUT = process.argv[2], origin = process.argv[3] || "president", file = process.argv[4] || "index.html", ROOT = process.cwd(); fs.mkdirSync(OUT, { recursive: true });
 const TYPE = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp" };
