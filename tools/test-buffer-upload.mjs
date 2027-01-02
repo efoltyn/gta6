@@ -17,7 +17,7 @@ const C = globalThis.CBZ = {
 };
 for (const file of ["instcull", "batch", "heldpack"]) {
   Function("window", "self", "document", "THREE", "setInterval", "Worker", "addEventListener",
-    readFileSync("src/core/" + file + ".js", "utf8"))({ CBZ: C, THREE: T }, globalThis, {}, T, () => {}, undefined, () => {});
+    readFileSync("src/core/" + file + ".js", "utf8").replace("CBZ.held = { stats:", "CBZ.weak = (h, b) => { const s = h._cbzZ; zR[s] = b ? new WeakRef(b) : null; if (b) zOff[s] = 0; }; CBZ.early = (h, b) => { if (b) readies.set(h._cbzZ, { b: b, at: 0 }); else readies.delete(h._cbzZ); }; CBZ.held = { stats:"))({ CBZ: C, THREE: T }, globalThis, {}, T, () => {}, undefined, () => {});
 }
 const card = globalThis.__cbzCard, K = globalThis.__cbzGLAttr.get(gl);
 const { stats } = C.held;
@@ -36,7 +36,6 @@ function currentAttr(array) {
   if (array instanceof Int16Array) return "normal";
   throw Error(array.constructor.name);
 }
-const cold = { deref: () => undefined };
 const attrs = g => [...Object.values(g.attributes), g.index];
 function fixture(count, id) {
   const g = new T.BufferGeometry(), snapshots = {};
@@ -70,13 +69,13 @@ function measure(useScratch) {
   for (let n = 0; n < 4; n++) {
     for (const g of geometries) for (const a of attrs(g)) {
       assert.ok(a._cbzZ);
-      a._cbzZ.r = cold;
+      C.weak(a);
     }
     renderer.render(scene, camera);
     assert.equal(renderer.info.render.calls, geometries.length);
     for (const g of geometries) {
       for (const a of attrs(g)) {
-        assert.equal(K.get(a).size, a.count * a.itemSize * a._cbzZ.T.BYTES_PER_ELEMENT);
+        assert.equal(K.get(a).size, C.held.size(a)[0]);
         assert.equal(a._cbzUploaded, true);
         assert.equal(a._cbzArr, null);
       }
@@ -101,8 +100,7 @@ console.log({ normal, borrowed });
 // itself request mutable data, and an edited version must upload normally.
 const g = geometries[0], a = g.attributes.position;
 const source = new Float32Array(expected.get(g).position.buffer);
-a._cbzZ.r = new WeakRef(source.buffer);
-a._cbzZ.o = 0;
+C.weak(a, source.buffer);
 source[17] = -37;
 assert.equal(upload(a), undefined);
 card.g = g;
@@ -131,9 +129,9 @@ for (const flag of ["_cbzCuts", "_cbzPkIndex", "_cbzQ", "_cbzQn", "_cbzKeep"]) {
 ix.setUsage(T.DynamicDrawUsage);
 assert.equal(upload(ix), undefined);
 ix.setUsage(T.StaticDrawUsage);
-ix._cbzZ.ready = expected.get(g).index.buffer;
+C.early(ix, expected.get(g).index.buffer);
 assert.equal(upload(ix), undefined);
-ix._cbzZ.ready = null;
+C.early(ix);
 C.CONFIG.HELD_PACKED = false;
 assert.equal(upload(ix), undefined);
 C.CONFIG.HELD_PACKED = true;
@@ -147,7 +145,7 @@ assert.deepEqual(ix.array.slice(6, 12), new Uint16Array(6));
 const large = fixture(90000, 26);
 C.held.all(scene, true);
 const pos = large.attributes.position;
-pos._cbzZ.r = cold;
+C.weak(pos);
 assert.equal(upload(pos), undefined);
 card.g = large;
 K.update(pos, gl.ARRAY_BUFFER);

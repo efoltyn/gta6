@@ -2057,15 +2057,15 @@
      1,000 and 1,500 MB, without a word; core/heldpack.js adds up what the world holds
      every few seconds (CBZ.memory.mb) and asks here. The shorter it is, the faster it
      goes round to look (ROUND there); forty over tight 2 it clears at once (relief).
-       tight 1 (from 550 MB)   little is kept past the keep circle for the way back,
+       tight 1 (from 515 MB)   little is kept past the keep circle for the way back,
                                and what nobody reads is packed at once: nobody can see
                                the difference, so it begins early;
-       tight 2 (from 740 MB)   nothing past the keep circle waits for the way back, and
+       tight 2 (from 700 MB)   nothing past the keep circle waits for the way back, and
                                what is behind you leaves the card sooner.
      Neither is to be seen. (At 2 the haze used to close in by a quarter: the country came
      out of the grey nearer to you than before. That is not a way to save memory: 30 Dec 2026.)
      Each lets go again a good way under where it began, so that it does not swing. */
-  const LIMIT = 560, HARD = 740;
+  const LIMIT = 525, HARD = 700;      // (each some forty less since the packed shapes take half the room: what was saved there is to stay free, 1 Jan 2027)
   const past = (d) => { const t = CBZ.memory && CBZ.memory.tight || 0; return t > 1 ? Math.min(d, d === HYST ? 8 : 14) : t ? Math.min(d, d === HYST ? 24 : 40) : d; };      // (at 1 still enough that a street is not parked and set up again by a man who walks to and fro)
   CBZ.memoryWatch = function (M) {
     if (!CBZ.isMobileDevice || CFG.MEMORY_WATCH === false) { M.tight = 0; return; }

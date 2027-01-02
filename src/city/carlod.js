@@ -685,6 +685,7 @@
       d._carLodSrc = job.geo;
       if (job.geo._cbzFar) d._cbzFar = job.geo._cbzFar;    // the cabin's far cut rides the twin (playercars.js)
       d.name = "car-lod";
+      if (CBZ.putAway) CBZ.putAway(d);
       // readers that size a part off its geometry (vehicles.js flat tyre, crashdeform popWheel:
       // parameters.radiusTop) must read the same numbers off the twin
       if (job.geo.parameters) d.parameters = job.geo.parameters;
@@ -793,12 +794,17 @@
     while (inflight < MAX_INFLIGHT && jobs.length && sent++ < PER_PUMP) {
       const job = jobs.shift();
       if (job.it) { jobs.unshift(job); work(BUDGET_MS); return; }   // a main-thread job already half done: finish it there
+      // what lies packed is opened for the copy alone, and shut again when the copy is made (core/heldpack.js asItWas)
+      const shut = [];
+      for (const k in job.geo.attributes) { const a = job.geo.attributes[k]; if (a && a._cbzZ) shut.push(a); }
+      if (job.geo.index && job.geo.index._cbzZ) shut.push(job.geo.index);
       const pg = plainGeo(job.geo);
       if (!pg) { finish(job, null); continue; }
       job.id = ++jobSeq;
       inFlight.set(job.id, job); inflight++;
       try { w.postMessage({ id: job.id, geo: pg, eps: EPS / Math.max(1e-3, job.s), opt: job.tex ? null : { ignore: ["uv", "uv2"] } }); }
       catch (err) { inFlight.delete(job.id); inflight--; jobs.unshift(job); failWorker(); return; }
+      if (CBZ.held) for (let i = 0; i < shut.length; i++) CBZ.held.asItWas(shut[i]);
     }
   }
 

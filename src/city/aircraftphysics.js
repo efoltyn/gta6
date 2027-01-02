@@ -494,9 +494,12 @@
     if (onGround) {
       v -= 0.4 * dt;                               // rolling friction
       if (tIn < 0) v -= C.gacc * 0.6 * dt / mass;         // wheel brakes on throttle-down
+      else if (tIn === 0 && st.thr < 0.02) v -= C.gacc * 0.3 * dt / mass;      // the lever at idle: the automatic brakes, half as hard as his feet
       if (tIn <= 0 && v < 0.6) v = 0;              // parked stays parked
     } else if (tIn < 0 && st.thr <= 0) {
-      v -= C.gacc * 0.2 * dt;                      // speed brakes: keep holding THR- at idle
+      // speed brakes: keep holding THR- at idle. Plates in the wind: twice the speed, four times the pull (they were the
+      // same at any speed, and a fighter took a minute and eight kilometres to get down to landing speed)
+      v -= (C.gacc * 0.3 + C.dragK * (C.corner ? 3.2 : 1.2) * v * v) * dt / mass;
     }
     v = Math.max(0, Math.min(C.vmax * 1.05, v));
 
@@ -554,7 +557,7 @@
     // the nosewheel.
     let yawRate = 0;
     if (!onGround && v > minSpeed) {
-      const pull = pIn > 0 ? pIn * C.pitchRate * 0.6 * Math.abs(sr) : 0;
+      const pull = pIn > 0 ? pIn * C.pitchRate * 0.9 * Math.abs(sr) : 0;
       // the rudder: a flat yaw, weaker than the class's own bank turn
       yawRate = -(C.turnK * sr + pull * Math.sign(sr)) - yIn * C.turnK * (C.corner ? .8 : .4);
       // A TURN HAS A PRICE, AND A SPEED IT LIKES BEST (a row that names them: the
@@ -563,7 +566,7 @@
       // or slower it comes round wider. Whoever turns hard for long is slow, and
       // slow is where the other one wants him.
       if (C.corner) {
-        const c = v / C.corner; yawRate *= C.cornerK * (c < 1 ? Math.max(0.3, c) : Math.pow(c, -0.35));      // (below it, what the wing can pull falls with the speed; it used to keep two thirds of it standing still)
+        const c = v / C.corner; yawRate *= C.cornerK * (c < 1 ? Math.max(0.42, Math.pow(c, 0.75)) : Math.pow(c, -0.35));      // (below it, what the wing can pull falls with the speed; it used to keep two thirds of it standing still)
         const load = yawRate / (C.turnK * 1.58);      // (1 = the hardest turn there is)
         st.airspeed = v = Math.max(C.vminfly, v - C.turnBleed * load * load * dt);
       } else {
@@ -572,7 +575,7 @@
         // grow quadratically. Blend in 30% to keep a wider cruise turn while
         // preserving the advantage of slowing down and shedding payload.
         const agility = Math.min(1, (2.15 * C.vstall) / v);
-        yawRate *= (.7 + .3 * agility) / Math.sqrt(mass);
+        yawRate *= 1.2 * (.7 + .3 * agility) / Math.sqrt(mass);
       }
     } else if (onGround && v > 0.5) {
       /* THE NOSEWHEEL. It turned by 0.9 * v / vr: at every speed the same circle, sixty metres round for a fighter, with

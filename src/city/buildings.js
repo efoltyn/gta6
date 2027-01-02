@@ -379,9 +379,10 @@
      (Frontier, 24 Dec 2026). Each thing that waits knows whose it is (CBZ._texOwner, core/citystream.js capture), or whose house
      it hangs on; every parcel gets pools of its own, and they are handed to it (streamGive). */
   const ownerNow = () => { const j = CBZ._texOwner; return j && typeof j.state === "string" && j.rect ? j : null; };
+  const paneOwners = new Map();      // (whose a waiting pane is; not a field on it: it is wanted only until its pool is made)
   function eachOwner(batch, make) {
     const by = new Map();
-    for (const r of batch) { const j = r._own || (CBZ.streamOwnerOf && r._grp ? CBZ.streamOwnerOf(r._grp) : null); let a = by.get(j); if (!a) by.set(j, a = []); a.push(r); r._own = null; }
+    for (const r of batch) { const j = r._own || paneOwners.get(r) || (CBZ.streamOwnerOf && r._grp ? CBZ.streamOwnerOf(r._grp) : null); let a = by.get(j); if (!a) by.set(j, a = []); a.push(r); if (r._own) r._own = null; paneOwners.delete(r); }
     by.forEach(function (recs, j) { if (j && j.state === "queued" && !j._acc && j !== CBZ._texOwner) return; make(recs, j); });      // (its parcel has gone meanwhile: nobody needs them)
   }
   function give(im, j) { if (j && j !== CBZ._texOwner && CBZ.streamGive) CBZ.streamGive(j, im); }
@@ -1285,12 +1286,18 @@
   Object.defineProperty(GlassRef.prototype, "material", { get: function () { return _refMat || (_refMat = glassMat()); } });
   Object.defineProperty(GlassRef.prototype, "userData", { get: function () { return GLASS_REF_UD; } });
   const GLASS_REF_UD = Object.freeze({});
+  // one tag for all the panes of a building: nothing is written on it and nobody tells two apart (25,000 were made for 160 groups)
+  const glassRefs = new WeakMap();
+  function glassRefOf(group) { let r = glassRefs.get(group); if (!r) glassRefs.set(group, r = new GlassRef(group)); return r; }
   /* A PANE'S RECORD. There are 23,000 of them in Gang City, and thirty fields in each, of which two in three said the same in
      nearly every pane: clear, whole, square to the street, unlit. Those stand once, on the class; a pane has its own where it
      differs (the garbage collector walks what is there, 24 Dec 2026). */
   function Pane(x, y, z, hw, hh, hd) { this.x = x; this.y = y; this.z = z; this.hw = hw; this.hh = hh; this.hd = hd; this.win = null; this.pool = null; this.inst = -1; this.col = null; this._grp = null; }
   Object.assign(Pane.prototype, { mesh: null, litPool: null, litId: -1, lit: false, tint: 0, kind: "clear", frontageRole: "", glassStyle: "plate", hp: 1, maxHp: 1, yaw: 0, yc: 1, ys: 0, shattered: false });
   Object.defineProperty(Pane.prototype, "span", { get: function () { return Math.max(this.hw, this.hd); } });
+  // (the stand-in is its collider's: a field of its own took every solid pane past the twelve it holds without a second store.
+  // Releasing a pane nulls its col, so the setter has nothing to do)
+  Object.defineProperty(Pane.prototype, "proxy", { get: function () { const r = this.col && this.col.ref; return r && r.isGlassRef ? r : null; }, set: function () {} });
   function addCityGlass(group, lx, ly, lz, pw, ph, pd, ox, oz, o, list) {
     o = o || {};
     // OWNER RULE: no gray windows. The "reflective" mirror panes read as flat
@@ -1353,8 +1360,7 @@
            drew, raycast or measured the old invisible proxy Mesh, and there
            were ~10.5k of them (an Object3D apiece, measured on the phone).
            A plain tag carries exactly what is read. */
-        const m = new GlassRef(group);
-        rec.proxy = m;
+        const m = glassRefOf(group);
         const c = { minX: ox + lx - pw / 2, maxX: ox + lx + pw / 2, minZ: oz + lz - pd / 2, maxZ: oz + lz + pd / 2, ref: m, y0: ly - ph / 2, y1: ly + ph / 2 };
         CBZ.colliders.push(c); rec.col = c; c.pane = rec;
       } else {
@@ -1364,7 +1370,8 @@
         if ((hsh - Math.floor(hsh)) < 0.15) rec.lit = true;
       }
       rec._grp = group;
-      rec._own = ownerNow(); pendingGlass.push(rec);
+      const own = ownerNow(); if (own) paneOwners.set(rec, own);
+      pendingGlass.push(rec);
     }
     cityGlass.push(rec); if (list) list.push(rec);
     return rec.mesh;
@@ -2221,8 +2228,9 @@
           else if (CBZ.colliders.indexOf(gp.col) === -1) CBZ.colliders.push(gp.col);
         }
       }
-      gp.cracked = false;
-      if (gp.maxHp != null) gp.hp = gp.maxHp;
+      // (written only where it differs: writing what a pane already says gave every pane two fields and a second store for them)
+      if (gp.cracked) gp.cracked = false;
+      if (gp.maxHp != null && gp.hp !== gp.maxHp) gp.hp = gp.maxHp;
     }
     crackedPanes.length = 0;   // a re-glazed city holds no half-broken panes
     // every broken window's painted room comes back, every dark room goes,
@@ -2287,6 +2295,7 @@
     if (pendingGlass.length) pendingGlass = pendingGlass.filter(function (r) { return !dead.has(r); });
     let cols = false;
     dead.forEach(function (gp) {
+      paneOwners.delete(gp);
       if (gp.teethIds || (gp.win && (gp.win.room || gp.win.fit))) dropHole(gp);
       if (gp.win && gp.win.entry) { const k = winOpenings.indexOf(gp.win.entry); if (k >= 0) winOpenings.splice(k, 1); gp.win.entry = null; }
       // (colliderRemove keeps the broadphase grid in step; a bare splice needs a rebuild)
@@ -2407,7 +2416,7 @@
       shattered: false, col: null,
     };
     if (o.solid) {
-      const m = new GlassRef(group);
+      const m = glassRefOf(group);
       rec.proxy = m;
       let c;
       if (yaw && CBZ.orientedCollider) {

@@ -1088,6 +1088,7 @@
     geo = yield* mergeTransformed(parts);
     if (_mergeCache.has(key)) return _mergeCache.get(key);      // (somebody could not wait, and made it meanwhile)
     geo._shared = true;
+    if (CBZ.putAway) CBZ.putAway(geo);
     _mergeCache.set(key, geo);
     return geo;
   }
@@ -1281,6 +1282,7 @@
     geo.setAttribute("cbzEmis", new THREE.BufferAttribute(emi, 3));
     if (geo.attributes.uv) geo.deleteAttribute("uv");   // untextured parts only: the uv was never read
     geo._shared = true;
+    if (CBZ.putAway) CBZ.putAway(geo);
     _vcGeoCache.set(key, geo);
     return geo;
   }
@@ -8076,7 +8078,7 @@
      top, m/s; pull(v), m/s2 with the foot down; brake, m/s2. The same chassis numbers you drive on. */
   CBZ.cityCarPerf = function (car) {
     const k = car.group && car.group.userData && car.group.userData.carStyle; if (car._perf && car._perf.k === k) return car._perf;
-    const D = carDynamics(car, CBZ.cityFeelFor ? CBZ.cityFeelFor(k) : null), e = 0.30 * D.accel; return (car._perf = { k: k, top: D.top, engine: e, brake: Math.min(9.5, 0.34 * D.brake), pull: function (v) { return e * Math.max(0, 1 - 0.8 * v / D.top) * (v >= D.top ? 0 : 1); } });
+    const D = carDynamics(car, CBZ.cityFeelFor ? CBZ.cityFeelFor(k) : null), e = 0.30 * D.accel; return (car._perf = { k: k, top: D.top, engine: e, brake: Math.min(10, 0.40 * D.brake), pull: function (v) { return e * Math.max(0, 1 - 0.8 * v / D.top) * (v >= D.top ? 0 : 1); } });
   };
   const NO_DIMS = { width: 2, length: 4.4, wheelbase: 2.7 };
   function vehicleDims(car) {

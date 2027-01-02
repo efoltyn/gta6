@@ -70,7 +70,7 @@
     if (g.boundingBox === null) g.computeBoundingBox();
     return this.union(_b.copy(g.boundingBox).applyMatrix4(worldOf(o, _bm)));
   };
-  CBZ.dataOf = function (o) { return o.isPiece === true ? o._ud : o.userData; };
+  CBZ.dataOf = function (o) { return o.isPiece === true ? o._ud : o.udV || null; };
   function full(p) {
     S.thin--; S.again++;
     if (CBZ.pieceWho) { const k = String(new Error().stack).split("\n").slice(2, 7).map(function (l) { const m = l.match(/([\w.$]*) ?\(?[^ (]*\/([\w-]+\.js)[^:]*:(\d+)/); return m ? m[1] + " " + m[2] + ":" + m[3] : ""; }).filter(function (x) { return x && x.indexOf("piece.js") < 0; }).slice(0, 4).join(" < "); CBZ.pieceWho[k] = (CBZ.pieceWho[k] || 0) + 1; }      // (tools: CBZ.pieceWho = {} says who asks)
@@ -94,6 +94,9 @@
   own("matrixWorld", function () { const f = this._f || full(this); f.t = tick; return f.matrixWorld; }, function (v) { const f = this._f || full(this); f.t = tick; f.matrixWorld = v; });
   own("layers", function () { const f = this._f || full(this); f.t = tick; return f.layers; }, function (v) { const f = this._f || full(this); f.t = tick; f.layers = v; });
   Object.defineProperty(P, "userData", { configurable: true, get: function () { return this._ud || (this._ud = {}); }, set: function (v) { this._ud = v; } });
+  // (the same two names three.js keeps them under, for whoever reads without making: a piece answers with what it has)
+  Object.defineProperty(P, "udV", { configurable: true, get: function () { return this._ud === null ? undefined : this._ud; }, set: function (v) { this._ud = v; } });
+  Object.defineProperty(P, "layV", { configurable: true, get: function () { return this._f === null ? undefined : this._f.layers; } });
   Object.defineProperty(P, "children", { configurable: true, get: function () { return this._ch || EMPTY; }, set: function (v) { this._ch = v; } });
   Object.defineProperty(P, "id", { configurable: true, get: function () { const v = ids++; Object.defineProperty(this, "id", { value: v }); return v; } });
   for (const k of ["add", "attach"]) say(k, function () { if (!this._ch) this._ch = []; return O[k].apply(this, arguments); });      // (asked by name: core/matrixskip.js and others hang their own before it)
