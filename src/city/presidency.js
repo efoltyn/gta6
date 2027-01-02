@@ -4655,8 +4655,11 @@
       const ret = orig.apply(this, arguments);
       // THE ACT: a death the President caused (his hand or his order), or a
       // notable death anyone caused, is priced and told by city/politics.js
+      // (in the next frames: who saw it, and what it does to him, is not owed in the one of the shot)
       if (!was && ped && ped.dead && CBZ.politics && CBZ.politics.onDeath) {
-        try { CBZ.politics.onDeath(ped, { byPlayer: ped._presByPlayer, attacker: imp && imp.attacker, cause: ped._presCause }); } catch (e) {}
+        const info = { byPlayer: ped._presByPlayer, attacker: imp && imp.attacker, cause: ped._presCause };
+        const tell = function () { try { CBZ.politics.onDeath(ped, info); } catch (e) {} };
+        if (!(CBZ.impact && CBZ.impact.later && CBZ.impact.later("death.office", tell))) tell();
       }
       return ret;
     };

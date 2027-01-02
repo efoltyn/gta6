@@ -2594,17 +2594,39 @@
 
   /* EVERYBODY IS MEASURED BEFORE HE NEEDS IT, one a frame, while he is walking
      about: his size does not change, and a blast asked for thirty people's in
-     the one frame that had no time for it. */
-  let _mi = 0, _ml = 0;
+     the one frame that had no time for it. A phone in a full street never has
+     the time, and the first man shot there was measured as he was hit (6 ms of
+     that frame): with a gun out, every fourth frame the nearest to you who is
+     not measured yet, however full it is. */
+  let _mi = 0, _ml = 0, _mw = 0;
+  const ofWhom = (k) => (k === 0 ? CBZ.bots : k === 1 ? CBZ.cityPeds : CBZ.cityCops);
+  const unmeasured = function (a) {
+    const ch = a && a.char;
+    if (!ch || a.dead || !ch.body || !ch.parts || !ch.low || !ch.neck || !ch.parts.ll || !a.group || !a.group.parent || a.group.visible === false) return false;
+    return !(ch._ragDim && ch._ragDim.key === bodyKey(ch));
+  };
   function measureAhead() {
-    if ((CBZ.frameWorkMs || 0) > 12) return;
+    if ((CBZ.frameWorkMs || 0) > 12) {
+      const P = CBZ.player && CBZ.player.pos;
+      if (!P || !(CBZ.playerArmed && CBZ.playerArmed()) || ++_mw & 3) return;
+      let who = null, near = 45 * 45;
+      for (let k = 0; k < 3; k++) {
+        const L = ofWhom(k);
+        for (let i = 0; L && i < L.length; i++) {
+          const p = L[i] && L[i].pos, d = p ? (p.x - P.x) * (p.x - P.x) + (p.z - P.z) * (p.z - P.z) : 1e9;
+          if (d < near && unmeasured(L[i])) { near = d; who = L[i]; }
+        }
+      }
+      if (who) measure(who.char);
+      return;
+    }
     for (let tries = 0; tries < 6; tries++) {
-      const L = _ml === 0 ? CBZ.bots : _ml === 1 ? CBZ.cityPeds : CBZ.cityCops;
+      const L = ofWhom(_ml);
       if (!L || _mi >= L.length) { _mi = 0; _ml = (_ml + 1) % 3; continue; }
-      const a = L[_mi++], ch = a && a.char;
-      if (!ch || ch._ragDim || a.dead || !ch.parts || !ch.low || !ch.neck || !ch.parts.ll || !a.group || !a.group.parent || a.group.visible === false) continue;
+      const a = L[_mi++];
+      if (!unmeasured(a)) continue;
       a.group.updateMatrixWorld(true);
-      measure(ch);
+      measure(a.char);
       return;
     }
   }

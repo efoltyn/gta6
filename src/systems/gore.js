@@ -7403,21 +7403,25 @@
      (soakMat): reach metres down from it, further in some places than others, in
      runs. list: [geometry, its matrix, ...] */
   function soakOn(list, reach, seed, cx, cz) {
-    const P = [], C = [], s = seed % 83, K = [], X = [];
+    const P = [], C = [], s = seed % 83, most = reach * 3.55;
     for (let l = 0; l < list.length; l += 2) {
       const g = list[l], e = list[l + 1].elements, D = g._d, p = g.attributes.position, N = g.attributes.normal, I = g.index && g.index.array; if (!D || !I || !N) continue;
-      K.length = X.length = 0;
-      const ns = 1 / (Math.hypot(e[0], e[1], e[2]) || 1);
+      const ns = 1 / (Math.hypot(e[0], e[1], e[2]) || 1), K = new Float64Array(p.count);
+      // (most of a head lies farther from the cut than any run reaches: no noise is asked there)
       for (let i = 0; i < p.count; i++) {
-        const x = p.getX(i), y = p.getY(i), z = p.getZ(i), nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i);
+        if (!(D[i] < most)) continue;
+        const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
         const wx = e[0] * x + e[4] * y + e[8] * z + e[12], wy = e[1] * x + e[5] * y + e[9] * z + e[13], wz = e[2] * x + e[6] * y + e[10] * z + e[14], l2 = Math.hypot(wx - cx, wz - cz) || 1, ca = (wx - cx) / l2, sa = (wz - cz) / l2;
         const r = reach * (0.20 + 0.75 * ldNoise(ca * 1.7 + 9 + s, sa * 1.7 + 9, 103) + 2.6 * Math.pow(ldNoise(ca * 11 + 29, sa * 11 + 29 + s, 107), 4));
-        K.push((1 - sst(0.35, 1, D[i] / r)) * (0.72 + 0.4 * ldNoise(wx * 40 + 50, (wy + wz) * 40 + 50, 109)));
-        X.push(wx + (e[0] * nx + e[4] * ny + e[8] * nz) * ns * 0.0022, wy + (e[1] * nx + e[5] * ny + e[9] * nz) * ns * 0.0022, wz + (e[2] * nx + e[6] * ny + e[10] * nz) * ns * 0.0022);
+        if (D[i] < r) K[i] = (1 - sst(0.35, 1, D[i] / r)) * (0.72 + 0.4 * ldNoise(wx * 40 + 50, (wy + wz) * 40 + 50, 109));
       }
       for (let t = 0; t < I.length; t += 3) {
         if (K[I[t]] + K[I[t + 1]] + K[I[t + 2]] < 0.04) continue;
-        for (let c = 0; c < 3; c++) { const i = I[t + c], k = Math.min(1, K[i]); P.push(X[i * 3], X[i * 3 + 1], X[i * 3 + 2]); C.push(1 - k * 0.62, 1 - k * 0.955, 1 - k * 0.955); }
+        for (let c = 0; c < 3; c++) {
+          const i = I[t + c], k = Math.min(1, K[i]), x = p.getX(i), y = p.getY(i), z = p.getZ(i), nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i);
+          P.push(e[0] * x + e[4] * y + e[8] * z + e[12] + (e[0] * nx + e[4] * ny + e[8] * nz) * ns * 0.0022, e[1] * x + e[5] * y + e[9] * z + e[13] + (e[1] * nx + e[5] * ny + e[9] * nz) * ns * 0.0022, e[2] * x + e[6] * y + e[10] * z + e[14] + (e[2] * nx + e[6] * ny + e[10] * nz) * ns * 0.0022);
+          C.push(1 - k * 0.62, 1 - k * 0.955, 1 - k * 0.955);
+        }
       }
     }
     if (!P.length) return null;
