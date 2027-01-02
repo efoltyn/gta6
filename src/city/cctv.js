@@ -1502,7 +1502,7 @@
     const cp = Math.cos(pitch), sp = Math.sin(pitch);
     feedCam.position.set(p.x, p.y, p.z);
     feedCam.lookAt(p.x + Math.sin(yaw) * cp, p.y + sp, p.z + Math.cos(yaw) * cp);
-    const far = cam.interior ? Math.min(160, feedFar()) : feedFar();
+    const far = cam.far || (cam.interior ? Math.min(160, feedFar()) : feedFar());
     const fov = cam.fov || FOV_DEFAULT;
     const asp = aspect || (RT_W / RT_H);
     if (feedCam.far !== far || feedCam.fov !== fov || Math.abs(feedCam.aspect - asp) > 0.001) {
@@ -1511,7 +1511,7 @@
     }
     const renderer = CBZ.renderer;
     const prevTarget = renderer.getRenderTarget();
-    const prevAuto = renderer.shadowMap ? renderer.shadowMap.autoUpdate : true;
+    const prevAuto = renderer.shadowMap ? renderer.shadowMap.autoUpdate : true, prevNeeds = renderer.shadowMap ? renderer.shadowMap.needsUpdate : false;
     const prevAutoClear = renderer.autoClear;
     const camVis = camRoot ? camRoot.visible : false, feedVis = feedRoot ? feedRoot.visible : false;
     if (camRoot) camRoot.visible = false;
@@ -1523,7 +1523,7 @@
         if (ch && ch.visible) { ch.visible = false; hiddenCamKids.push(ch); }
       }
     }
-    if (renderer.shadowMap) renderer.shadowMap.autoUpdate = false;
+    if (renderer.shadowMap) renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false;
     auHidden = 0;
     let ok = false;
     // the dome of the sky stands farther out than this picture reaches: behind the houses is the haze of the hour, not black
@@ -1533,7 +1533,8 @@
       const aroot = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
       if (aroot) auHidden = scopeApply(aroot);
       renderer.setRenderTarget(target);
-      renderer.render(CBZ.scene, feedCam);
+      const shoot = function () { renderer.render(CBZ.scene, feedCam); };
+      if (!cam.interior && CBZ.crowds && CBZ.crowds.film) CBZ.crowds.film(feedCam, target.height, shoot); else shoot();
       scopeRestore();
       if (capScene && !cam.plain) {                       // (a telephone's own picture has nothing written on it)
         drawCaption(cam);
@@ -1549,7 +1550,7 @@
       scopeRestore();
       renderer.autoClear = prevAutoClear;
       renderer.setRenderTarget(prevTarget || null);
-      if (renderer.shadowMap) renderer.shadowMap.autoUpdate = prevAuto;
+      if (renderer.shadowMap) { renderer.shadowMap.autoUpdate = prevAuto; renderer.shadowMap.needsUpdate = prevNeeds; }
       if (camRoot) camRoot.visible = camVis;
       if (feedRoot) feedRoot.visible = feedVis;
       for (let i = 0; i < hiddenCamKids.length; i++) hiddenCamKids[i].visible = true;
@@ -1557,6 +1558,9 @@
     if (ok) auRenders++;
     return ok;
   }
+
+  // {pos, aimYaw, aimPitch, fov, far, plain}: one picture of the world as it stands, into a target of the caller's own
+  CBZ.cctvFilm = renderCamToTarget;
 
   function renderChannel(ch) {
     if (!rts || !rts[ch]) return false;

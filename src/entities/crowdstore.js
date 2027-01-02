@@ -1753,7 +1753,7 @@
   // layer instance -> row, for the cut that is being written
   const LROW = new Int32Array(CAP);
   let TAP = null;                 // tools/smooth-page.js: told of every row as it is cut (what the GPU carries on from), null in play
-  function cut(G, cam) {
+  function cut(G, cam, px) {
     const CG = CBZ.crowdGPU;
     if (!CG || !CG.layer) { undrawn(G); return 0; }
     if (!G.layer) {
@@ -1814,7 +1814,7 @@
       const li = L.add(x, _y[r], z, yaw, lk, _clip[r], ph, rate, _scale[r], vx, vz, _gear[r], turn, r, how, _girth[r]);
       if (li >= 0) { LROW[li] = r; if (TAP) TAP(r, G, x, z, yaw, vx, vz, turn); }
     }
-    L.commit(cam && cam.isCamera ? cam : null);
+    L.commit(cam && cam.isCamera ? cam : null, px);
     // who the GPU actually drew this cut: what they hold is drawn with them, never before them
     const sh = L.shown, nl = L.count ? L.count() : 0;
     if (sh) for (let li = 0; li < nl; li++) if (sh[li]) { S.drawn[LROW[li]] = 1; G.seenT = CLOCK; }
@@ -1822,6 +1822,19 @@
     const c = camPos(); if (c) { G.cutX = c.x; G.cutZ = c.z; }
     if (CBZ.camera && CBZ.camera.fov) G.cutFov = CBZ.camera.fov;
     return rows.length;
+  }
+  /* A SECOND CAMERA. What a layer holds is cut for the player's eye: whoever is behind him is not in it. So whoever takes a
+     picture from somewhere else has the crowds near his lens cut for him, and then again for the player. */
+  const _fv = new THREE.Vector3(), _filmed = [];
+  function film(cam, px, draw) {
+    cam.updateMatrixWorld(); _fv.setFromMatrixPosition(cam.matrixWorld); _filmed.length = 0;
+    const far = cam.far * cam.far;
+    for (const G of GROUPS) {
+      if (!G || G.frame || G.gone || G.whole || !G.shown || !G.rows.length || hiddenUp(G)) continue;
+      for (let k = 0; k < G.rows.length; k += 8) { const r = G.rows[k], x = S.wx[r] - _fv.x, z = S.wz[r] - _fv.z; if (x * x + z * z < far) { _filmed.push(G); break; } }
+    }
+    try { for (const G of _filmed) cut(G, cam, px); return draw(); }
+    finally { for (const G of _filmed) cut(G, null); }
   }
   let rr0 = 0;
   function cutAll() {
@@ -1924,7 +1937,7 @@
   CBZ.crowds = {
     S: S, FREE: FREE, ALIVE: ALIVE, HURT: HURT, DEAD: DEAD, CLIP: CLIP,
     cap: function () { return CAP; }, device: DEVICE, make: make, clock: time, hi: function () { return hi; }, live: function () { return live; }, room: function () { return nFree; },
-    group: group, aff: aff, affOf: function (i) { return AFFS[i] || null; }, clip: clipIx,
+    film: film, group: group, aff: aff, affOf: function (i) { return AFFS[i] || null; }, clip: clipIx,
     blast: blast, ring: ring, nuke: nuke, ray: ray, shoot: shoot, runOver: runOver, pays: true, willBrake: willBrake, panic: panic, noteDead: noteDead,
     // run row r from (x, z) for `secs` without telling its owner (the owner's
     // own scatter: city/mob.js), counted for the stampede like any runner
