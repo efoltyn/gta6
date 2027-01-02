@@ -786,14 +786,27 @@
     }
   };
 
+  // A machine of his comes to its base only while nobody sees that spot (it used to stand there all at once, bought from the phone or back after a wreck)
+  const due = { heli: null, jet: null };
+  function awaitBase(kind, x, y, z, place) {
+    if (!CBZ.unseen) { place(true); return; }
+    if (!due[kind] || due[kind].done) due[kind] = CBZ.unseen({ x: x, y: y, z: z, r: 9, h: 5 }, function () { if (g.mode === "city") place(true); });
+  }
   // park the helicopter on the rooftop helipad
-  function placeHeli() {
-    if (!g.cityOwnsHeli) { if (heli) { disposeGroup(heli.group); heli = null; } return; }
+  function placeHeli(clear) {
+    if (!g.cityOwnsHeli) { if (heli) { dropUnseen(heli.group); heli = null; } return; }
     const t = tower(); const pad = t && t.helipad;
     if (!pad) { return; }                   // no pad yet — try again on the next heal pass
-    if (!heli) { heli = makeCraft("heli"); if (!heli) return; }
+    const px = pad.x, pz = pad.z, sy = pad.y != null ? pad.y : floorY(px, pz);
+    const fresh = !heli;
+    if (fresh) {
+      if (!(CBZ.milModels && CBZ.milModels.has && CBZ.milModels.has("attackHeli"))) { wantUnit("attackHeli"); return; }
+      if (clear !== true) { awaitBase("heli", px, sy, pz, placeHeli); return; }
+      heli = makeCraft("heli"); if (!heli) return;
+    }
     if (_aircraftFlying() === heli) return; // don't yank it out from under the pilot
-    const px = pad.x, pz = pad.z;
+    // left somewhere else: it is not fetched home while he can see it go or arrive
+    if (!fresh && CBZ.unseen && Math.hypot(heli.pos.x - px, heli.pos.z - pz) > 3 && !(CBZ.unseen(heli.group) && CBZ.unseen({ x: px, y: sy, z: pz, r: 9, h: 5 }))) return;
     const py = (pad.y != null ? pad.y : floorY(px, pz)) + (heli.groundOffset != null ? heli.groundOffset : heli.belly);
     heli.pos.set(px, py, pz); heli._roof = pad.y ?? null; heli.onGround = true;
     heli.heading = 0; heli.pitch = 0; heli.roll = 0;
@@ -803,12 +816,18 @@
   }
 
   // base the F-35 on the deck hangar
-  function placeJet() {
-    if (!g.cityOwnsJet) { if (jet) { disposeGroup(jet.group); jet = null; } return; }
+  function placeJet(clear) {
+    if (!g.cityOwnsJet) { if (jet) { dropUnseen(jet.group); jet = null; } return; }
     const t = tower(); const h = t && t.hangar;
     if (!h) { return; }
-    if (!jet) { jet = makeCraft("jet"); if (!jet) return; }
+    const fresh = !jet;
+    if (fresh) {
+      if (!f35Ready()) { wantF35(); return; }
+      if (clear !== true) { awaitBase("jet", h.x, h.y != null ? h.y : floorY(h.x, h.z), h.z, placeJet); return; }
+      jet = makeCraft("jet"); if (!jet) return;
+    }
     if (_aircraftFlying() === jet) return;
+    if (!fresh && CBZ.unseen && Math.hypot(jet.pos.x - h.x, jet.pos.z - h.z) > 3 && !(CBZ.unseen(jet.group) && CBZ.unseen({ x: h.x, y: h.y, z: h.z, r: 9, h: 5 }))) return;
     // the jet stands in the tower's double-height bay, nose to the hangar
     // door (city/buildings.js makeMegaTower publishes the heading), wheels on
     // the deck's own surface
@@ -822,6 +841,12 @@
     jet.airspeed = 0; jet.thr = null; jet.sag = 0; jet.onGround = true;
     setCraftRotation(jet, 0, hh, 0);
     if (RESUPPLY_AT_BASE) { jet.gun = GUN_ROUNDS; jet.flares = FLARE_BURSTS; jet.ammo = jet.maxAmmo; jet.hp = jet.maxHp; rearmRig(jet); if (jet.fuel) jet.fuel.litres = jet.fuel.capacity; }
+  }
+
+  // sold or lost: it leaves when nobody is looking at it
+  function dropUnseen(obj) {
+    if (CBZ.unseen && obj && obj.parent) CBZ.unseen(obj, function () { disposeGroup(obj); });
+    else disposeGroup(obj);
   }
 
   // the airframe's own stores back on their racks (the F-35's AMRAAMs)
@@ -4344,6 +4369,7 @@
     const P = CBZ.player;
     for (const f of ferries) { if (f.craft) f.craft._ferry = null; if (f.rec) { f.rec._ferry = false; f.rec.taken = false; } }
     ferries.length = 0; spinDown.length = 0; twin = null;
+    for (const k in due) { if (due[k]) due[k].off(); due[k] = null; }
     if (P && P._aircraft) { P.driving = false; P._aircraft = null; }
     if (P && CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.visible = !P.dead;
     disposeGroup(heli && heli.group); heli = null;

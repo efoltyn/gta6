@@ -3973,7 +3973,10 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
       ferrariTemplate = gltf.scene.children[0] || gltf.scene;
       markFerrariShared(ferrariTemplate);
       ferrariLoading = false;
-      if (active && active.detailStyle === "ferrari") attach(active, "ferrari");
+      // only onto a car with no body of its own: over a unified one it changed the car he was looking at, seconds
+      // after the key (and stepping out then took the overlay off with nothing under it)
+      const ud = active && active.group && active.group.userData;
+      if (active && active.detailStyle === "ferrari" && !(ud && ud.carVisual)) attach(active, "ferrari");
     }, undefined, function (err) {
       ferrariLoading = false;
       console.warn("[player car] Ferrari mesh unavailable; using lightweight sports fallback.", err);
@@ -4177,7 +4180,6 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
       });
       grp.remove(old);
     }
-    if (style === "ferrari") preloadFerrari();
     const visual = makeProcedural(style, car.color, car.model);
     grp.add(visual);
     ud.carVisual = visual; ud.carStyle = style;

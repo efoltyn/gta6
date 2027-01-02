@@ -646,6 +646,9 @@
       const kerb = !f.kerbDone && CBZ.CONFIG.AIRSIDE_KERB !== false && f.routes.kerb, fire = !f.fireDone && f.ap.fire && f.ap.fire.bays;
       if (!kerb && !fire) continue;
       const G = f.ap.group; if (G && !G.parent) continue;                  // (it is still being raised, or put away)
+      // (they are stood there only where no eye is: asked every thirtieth frame)
+      if ((f.askIn = (f.askIn || 0) - 1) > 0) continue;
+      f.askIn = 30; f.waitT = (f.waitT || 0) + 0.5;
       // (the two fire engines are built a piece at a time first: together a quarter of a second on a phone)
       const steps = fire && CBZ.inPieces && !CBZ.cardUp && CBZ.carStyleBuilders && CBZ.carStyleBuilders.firetruck && CBZ.carStyleBuilders.firetruck.steps;
       if (steps && !f.engines) f.engines = CBZ.inPieces((function* () { const a = yield* steps(); yield; return [a, yield* steps()]; })(), { name: "crash tenders" });
@@ -657,12 +660,15 @@
   });
   function late(f) {
       if (!f.kerbDone && CBZ.CONFIG.AIRSIDE_KERB !== false) {
-        f.kerbDone = true;
-        const r = f.routes.kerb;
+        const r = f.routes.kerb, put = f.kerbPut || (f.kerbPut = []);
+        let owed = 0;
         if (r) {
           const NCARS = 4;
           for (let i = 0; i < NCARS; i++) {
+            if (put[i]) continue;
             const p = routePoint(r, routeLen(r) * (i / NCARS));
+            if (CBZ.unseen && !CBZ.unseen({ x: p.x, z: p.z, r: 2.5, h: 2, waited: f.waitT || 0 })) { owed++; continue; }
+            put[i] = true;
             const wantTaxi = h01(p.x, p.z, 5601) < 0.5;
             let rec = null;
             try { rec = CBZ.cityAddParkedCar(p.x, p.z, p.heading, wantTaxi ? { modelName: "Taxi", seated: true } : { seated: true }); } catch (e) { rec = null; }
@@ -680,13 +686,15 @@
             });
           }
         }
+        f.kerbDone = !owed;
       }
       if (!f.fireDone && f.ap.fire && f.ap.fire.bays && CBZ.cityRegisterVehicle && !(f.engines && !f.engines.done)) {
         const root = CBZ.city.arena.root;
-        let n = 0;
+        let n = 0, owed = 0;
         for (const b of f.ap.fire.bays) {
           if (!b.open || n >= 2) continue;
           if (b._tender) { n++; continue; }
+          if (CBZ.unseen && !CBZ.unseen({ x: b.x, z: b.z, r: 5, h: 3.5, waited: f.waitT || 0 })) { n++; owed++; continue; }
           b._tender = true; n++;
           const rig = BODY.crashTender(f.engines ? f.engines.value && f.engines.value.shift() : null);
           rig.grp.position.set(b.x, 0, b.z);
@@ -696,7 +704,7 @@
           if (u) u.released = false;
           if (f.engines) return;               // (one a picture)
         }
-        f.fireDone = true; f.engines = null;
+        if (!owed) { f.fireDone = true; f.engines = null; }
       }
   }
 

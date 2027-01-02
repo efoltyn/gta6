@@ -427,6 +427,7 @@
     attr.needsUpdate=true;
   }
   // after every pool has said what it draws itself this frame (city/carinstances.js, 999.5)
+  // (herds until a beast is two points long, as a car is: at 240 m they all went out in sight)
   // (from the air too. None of it was drawn there: the motels came at three hundred metres and every car on a street at a
   // hundred and fifteen, eleven points long, out of nothing. A car goes when it is two points long, and over that height there
   // are none; the motels stand to the end of the air)
@@ -436,7 +437,7 @@
     const A=C.city&&C.city.arena,V=C.sight&&C.sight(),on=!!(A&&A.root&&V&&g.mode==="city"),low=on&&(!V.airborne||V.y<TWO(4.6));live=low;
     if(!on){if(M)M.visible=false;if(L)L.visible=false;for(const k of KIND.values())if(k)k.im.visible=false;if(W)W.m.visible=false;return;}
     if(W)W.m.visible=true;if(low)cars(A.root,V,Math.min(.1,dt||.016));else{if(M)M.visible=false;if(C.carForms){C.carForms.begin();C.carForms.end();}}
-    if(!F&&C.farThings)things(A.root,Math.min(.1,dt||.016));if(F){motels(A.root,V);things(A.root,Math.min(.1,dt||.016));if(low&&(!V.airborne||V.y<240))herd(A.root,V,Math.min(.1,dt||.016));else for(const k of KIND.values())if(k)k.im.visible=false;}
+    if(!F&&C.farThings)things(A.root,Math.min(.1,dt||.016));if(F){motels(A.root,V);things(A.root,Math.min(.1,dt||.016));if(low&&(!V.airborne||V.y<Math.max(240,TWO(2))))herd(A.root,V,Math.min(.1,dt||.016));else for(const k of KIND.values())if(k)k.im.visible=false;}
   });
   C.farForms={has,can,full,airR:()=>Math.min(C.sight().far+14,TWO(4.6)),knows:c=>rowOf(c)>=0,own,things:()=>W&&W.S.map(q=>[q.name,q.ready,q.gone]),stats:()=>({motels:L&&L.visible?L.count:0,cars:live?shown:0,held:live?held:0,places:PLACES,tris:live?shown*TRI:0,herds:[...KIND].map(([k,q])=>k+" "+(q?q.n+" of "+(q.im.geometry.index||q.im.geometry.attributes.position).count/3+" tris":"-"))}),form,cars,motels,still};
 })(window.CBZ);

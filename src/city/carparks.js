@@ -93,7 +93,7 @@
     const L = {
       id: rec.id, x0: x0 - 3, x1: x1 + 3, z0: z0 - 3, z1: z1 + 3, door: door, bays: rec.stalls.length,
       pick: keep.slice(0, cap).map(function (p) { return p.s; }),
-      on: false, next: 0, cars: [], root: null, kind: rec.kind || "lot",
+      on: false, todo: [], wait: 0, cars: [], root: null, kind: rec.kind || "lot",
     };
     lots.push(L);
     return L;
@@ -119,12 +119,21 @@
     if (c.crumple || (c.engineHp != null && c.engineHp < 100) || c.occ && (c.occ.rigs || c.occ.jacked)) return false;
     return Math.hypot(c.pos.x - s.x, c.pos.z - s.z) < 1.5;
   }
+  // no car comes into a bay or leaves one while somebody can see it (core/sight.js)
+  const ASKS = 8;                        // bays asked about per tick (it casts rays)
+  function hidden(s) { return !CBZ.unseen || CBZ.unseen({ x: s.x, y: s.y, z: s.z, r: 2.4, h: 1.6 }); }
   function release(L) {
-    for (const e of L.cars) {
-      if (untouched(e.c, e.s) && CBZ.cityScrapCar) { try { CBZ.cityScrapCar(e.c); } catch (err) {} }
+    for (let n = Math.min(ASKS, L.cars.length); n > 0; n--) {
+      const e = L.cars.shift();
+      if (untouched(e.c, e.s) && CBZ.cityScrapCar) {
+        if (!hidden(e.bay)) { L.cars.push(e); continue; }              // (he sees it: it stays, asked again)
+        try { CBZ.cityScrapCar(e.c); } catch (err) {}
+        L.todo.push(e.bay);
+      }
+      live--;
     }
-    live -= L.cars.length; if (live < 0) live = 0;
-    L.cars.length = 0; L.on = false; L.next = 0;
+    if (live < 0) live = 0;
+    if (!L.cars.length) L.on = false;
   }
   function park(L, s) {
     const hx = s.x + (s.y || 0) * 7.1;                              // (a deck above is another bay)
@@ -146,7 +155,7 @@
       c.pos.y = s.y; c._terrY = s.y;
       if (c.group) c.group.position.y = s.y;
     }
-    L.cars.push({ c: c, s: { x: x, z: z } });
+    L.cars.push({ c: c, s: { x: x, z: z }, bay: s });
     live++;
   }
   let _t = 0;
@@ -160,7 +169,7 @@
     const root = CBZ.city.arena.root;
     const E = eye(); if (!E) return;
     // a rebuilt world: every lot starts again (cityAddParkedCar purged the old fixtures)
-    for (const L of lots) if (L.on && L.root !== root) { L.cars.length = 0; L.on = false; L.next = 0; }
+    for (const L of lots) if (L.on && L.root !== root) { L.cars.length = 0; L.on = false; }
     live = 0;
     for (const L of lots) live += L.cars.length;
     let best = null, bd = 1e9;
@@ -169,13 +178,20 @@
       const dh = rectDist(L, E.x, E.z);
       const d = alt > 40 ? Math.hypot(dh, alt) : dh;
       if (L.on && d > FILL_OUT) { release(L); continue; }
-      if (!L.on && d < FILL_IN) { L.on = true; L.root = root; L.next = 0; }
-      if (L.on && L.next < L.pick.length && d < bd) { bd = d; best = L; }
+      if (!L.on && d < FILL_IN) { L.on = true; L.root = root; L.todo = L.pick.slice(); L.wait = 0; }
+      if (L.wait > 0) L.wait -= 0.25;
+      else if (L.on && L.todo.length && d < bd) { bd = d; best = L; }
     }
     if (!best) return;
     const P = CBZ.player;
     const budget = (P && P.driving && Math.abs(P.speed || 0) > 10) ? 1 : PER_TICK;
-    for (let k = 0; k < budget && best.next < best.pick.length && live < TOTAL_CAP; k++) park(best, best.pick[best.next++]);
+    let put = 0;
+    for (let n = Math.min(ASKS, best.todo.length); n > 0 && put < budget && live < TOTAL_CAP; n--) {
+      const s = best.todo.shift();
+      if (!hidden(s)) { best.todo.push(s); continue; }                   // (in view: later)
+      park(best, s); put++;
+    }
+    if (!put) best.wait = 1;                                             // (all in view: another lot's turn)
   }
   if (CBZ.onUpdate) CBZ.onUpdate(55.47, tick);
 

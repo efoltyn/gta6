@@ -2601,6 +2601,7 @@
     if (cells.size) restampCells(cells);
     if (isFinite(x0)) disturb(x0 - 0.3, x1 + 0.3, z0 - 0.3, z1 + 0.3);
   }
+  let _fwd = null;
   // Too much frozen rubble: drop the oldest, preferring pieces out of view.
   function evictStatic() {
     if (staticCount <= STATIC_CAP) return;
@@ -2609,7 +2610,13 @@
     // out-of-view first, then oldest: the camera test is taken once per piece
     // here, not twice per comparison inside the sort (this runs every frame a
     // stream of rubble keeps the cap exceeded)
-    for (const bk of buckets.values()) for (const q of bk.parts) if (!q.perm) { q.far = camD2(q.x, q.z) > 3600 ? 1 : 0; cand.push(q); }
+    // behind the eye goes first, then far off: 60 m straight ahead is in plain view
+    const eye = CBZ.camera, f = eye && eye.getWorldDirection ? eye.getWorldDirection(_fwd || (_fwd = new THREE.Vector3())) : null;
+    for (const bk of buckets.values()) for (const q of bk.parts) if (!q.perm) {
+      const d2 = camD2(q.x, q.z);          // (well behind: looking steeply down, what is a little behind is in the picture)
+      q.far = f && d2 > 64 && (q.x - eye.position.x) * f.x + (q.z - eye.position.z) * f.z < -0.35 * Math.sqrt(d2) ? 2 : d2 > 22500 ? 1 : 0;
+      cand.push(q);
+    }
     cand.sort((a, b) => b.far - a.far || a.t - b.t);
     const drop = new Set();
     for (const q of cand) { if (want-- <= 0) break; drop.add(q.id); }

@@ -91,7 +91,7 @@
   const grey = function () { return C ? Math.min(1, (W().day - C.day) / 160 + (hour() < 6 ? 0.4 : 0)) : 0; };
   function* watch() {
     const R = room(), c = C; if (!R || !R.lead || !R.desks.length) return; const sh = shift(), rn = c.run = (c.run | 0) + 1;
-    for (const j of JOBS) { const A = CC.hire({ key: "watch:" + sh + ":" + j.key + ":" + (PG.key || ""), title: j.title, job: "military officer", archetype: "military", wealth: 0.6 }); A.j = j; A.chair = j.desk != null ? R.desks[j.desk] : null; if (j.desk != null && !A.chair) continue; c.all.push(A); report(A, c, rn); }
+    for (const j of JOBS) { const A = CC.hire({ key: "watch:" + sh + ":" + j.key + ":" + (PG.key || ""), title: j.title, job: "military officer", archetype: "military", wealth: 0.6 }); A.j = j; A.chair = j.desk != null ? R.desks[j.desk] : null; if (j.desk != null && !A.chair) continue; c.all.push(A); if (A.chair && CC.unseen({ x: A.chair.x, y: R.y, z: A.chair.z })) lay(A, c); report(A, c, rn); }      // (her file and her telephone lie there before she comes)
     let inn = false, talk = 6;
     while (c === C) {
       yield 0.4; const now = inside();
@@ -107,17 +107,20 @@
       yield i * 0.8; const spot = A.chair ? { x: A.chair.x, y: R.y, z: A.chair.z, face: A.chair.face } : A.j.key === "lead" ? R.lead : R.post, here = CC.unseen(R.c) && CC.unseen(spot);
       if (!(yield* CC.comeS(A, here ? [spot].concat(R.from) : R.from, 48))) return;
       if (!here && A.chair) CC.carry(A.p, "folder:manila"); else if (!here) CC.carry(A.p, A.j.key === "lead" ? "folder" : "mug");
-      if (A.chair) { if (yield* CC.sitS(A, A.chair, { table: R.top, instant: here && CC.unseen(spot) })) { CC.drop(A.p); lay(A, c); } } else { yield* CC.walkS(A, spot, { speed: 2.0 }); if (A.j.key === "legs") CC.drop(A.p); if (spot.face != null) CC.turn(A, spot.face); }
+      if (A.chair) { if (yield* CC.sitS(A, A.chair, { table: R.top, instant: here && CC.unseen(spot) })) { CC.drop(A.p); lay(A, c, !CC.unseen(spot)); } } else { yield* CC.walkS(A, spot, { speed: 2.0 }); if (A.j.key === "legs") CC.drop(A.p); if (spot.face != null) CC.turn(A, spot.face); }
     }, { name: "watch:" + A.j.key, keep: function () { return c === C && c.run === rn && CC.quiet(); } });
   }
   const front = function (s, d, l) { return CC.off(s, d, l, room().top); };
   // her place at the table: the open file, the telephone
-  function lay(A, c) { if (A.props) return; const s = A.chair; A.props = [CC.put("open", front(s, 0.60, 0.05), s.face + Math.PI), CC.put("phone", front(s, 0.66, -0.36), s.face + Math.PI), CC.put("handset", Object.assign(front(s, 0.66, -0.36), { y: room().top + 0.055 }), s.face + Math.PI)]; A.props[2].rotation.set(-Math.PI / 2, 0, s.face + Math.PI, "YXZ"); c.left.push.apply(c.left, A.props); }
-  function pickUp(A) { if (!A.props || !CC.fit(A) || A.st !== "sit") return false; A.props[2].visible = false; CC.sfx("click", A.p.pos, 0.35); CC.carry(A.p, "handset"); return true; }
-  function hangUp(A) { if (CC.live(A) && CC.holding(A.p) === "handset") { CC.drop(A.p); CC.sfx("click", A.p.pos, 0.3); } if (A.props) A.props[2].visible = true; if (A.st === "sit") CC.pose(A, "presWrite"); }
+  // (`brought`: she sat down before his eyes: only the file she carried in)
+  function lay(A, c, brought) { if (A.props) return; const s = A.chair, file = CC.put("open", front(s, 0.60, 0.05), s.face + Math.PI); if (brought) { A.props = [file]; c.left.push(file); return; }
+    A.props = [file, CC.put("phone", front(s, 0.66, -0.36), s.face + Math.PI), CC.put("handset", Object.assign(front(s, 0.66, -0.36), { y: room().top + 0.055 }), s.face + Math.PI)]; A.props[2].rotation.set(-Math.PI / 2, 0, s.face + Math.PI, "YXZ"); c.left.push.apply(c.left, A.props); }
+  function pickUp(A) { if (!A.props || !A.props[2] || !CC.fit(A) || A.st !== "sit") return false; A.props[2].visible = false; CC.sfx("click", A.p.pos, 0.35); CC.carry(A.p, "handset"); return true; }
+  function hangUp(A) { if (CC.live(A) && CC.holding(A.p) === "handset") { CC.drop(A.p); CC.sfx("click", A.p.pos, 0.3); } if (A.props && A.props[2]) A.props[2].visible = true; if (A.st === "sit") CC.pose(A, "presWrite"); }
   // what a crisis leaves on a table
   function clutter(c) {
     if (c.n >= (LIGHT ? 4 : 9)) return; const R = room(), T = R.src, k = c.n++, a = (((k * 0.618) % 1) - 0.5) * T.len * 0.72, b = (k % 2 ? 1 : -1) * (0.20 + ((k * 0.37) % 1) * 0.16), q = T.spot(a, b); if (Math.hypot(q.x - T.spot(T.len / 2 - 2, 0).x, q.z - T.spot(T.len / 2 - 2, 0).z) < 0.8) return;
+    if (!CBZ.unseen({ x: q.x, y: R.top, z: q.z, r: 0.15, h: 0.15 })) return;      // (nothing turns up on a table somebody is looking at)
     c.left.push(CC.put(k % 3 === 1 ? "mug" : k % 3 === 2 ? "paper" : "shut", { x: q.x, y: R.top, z: q.z }, k * 1.9));
   }
   function* rise(c) {
@@ -159,13 +162,13 @@
     if (!res.ok) { CC.say(spk, res.why === "refused" ? "No, sir. I'm not going to do that." : res.why === "have" ? "That's already done, sir." : X.no || "I can't do that today, sir."); yield 2.4; return; }
     CC.say(spk, res.pending ? X.wait || X.yes : X.yes); if (PS && PS.nudge) { try { const hawk = (me().cab.general || {}).hawk || 0.5; PS.nudge("general", (r === "a") === (hawk > 0.5) ? 2 : -2); } catch (e) {} } yield 1.4;
     // it goes out: a hand to the telephone, the runner on his feet
-    const T = c.all.find(function (A) { return A.props && CC.fit(A) && A.st === "sit"; }); if (T && pickUp(T)) { yield 1.1; CC.say(T, X.act.type === "peace" ? "Get me their foreign ministry." : X.act.type === "posture" ? "This is the Situation Room. I have orders from the President." : "Put me through to the duty desk."); yield 3.4; hangUp(T); } clutter(c);
+    const T = c.all.find(function (A) { return A.props && A.props[2] && CC.fit(A) && A.st === "sit"; }); if (T && pickUp(T)) { yield 1.1; CC.say(T, X.act.type === "peace" ? "Get me their foreign ministry." : X.act.type === "posture" ? "This is the Situation Room. I have orders from the President." : "Put me through to the duty desk."); yield 3.4; hangUp(T); } clutter(c);
   }
   const side = function (A, q) { const f = CC.fwd(A.p), dx = q.x - A.p.pos.x, dz = q.z - A.p.pos.z; return dx * f.z - dz * f.x > 0 ? "l" : "r"; };
 
   /* SOMETHING COMES IN: a telephone, a pencil, a red folder across the room, his voice. */
   function* wire(ev, c) {
-    const R = room(), L = at("lead"), T = pick(c.all.filter(function (A) { return A.props && CC.fit(A) && A.st === "sit"; }).concat([null])) || c.all.find(function (A) { return A.props && CC.fit(A) && A.st === "sit"; }), G = at("legs"); if (!L) return;
+    const R = room(), L = at("lead"), T = pick(c.all.filter(function (A) { return A.props && A.props[2] && CC.fit(A) && A.st === "sit"; }).concat([null])) || c.all.find(function (A) { return A.props && A.props[2] && CC.fit(A) && A.st === "sit"; }), G = at("legs"); if (!L) return;
     if (T && pickUp(T)) {
       yield 1.4; CC.say(T, pick(["Say again. Slowly.", "Go ahead, I'm writing.", "Who confirmed it?", "How many?"])); yield 2.4; hangUp(T); yield 1.4;
       if (G && G.st === "stand") {
@@ -201,7 +204,7 @@
   function closed(c) {
     c.run = (c.run | 0) + 1;
     for (const A of c.all) { if (!A.p) continue; hangUp(A); if (A.st === "sit") CC.stand(A); A.pace = CC.quiet() ? null : 2.7; CC.go(A, "watch"); } if (c.asking) CC.hush(); c.asking = false;
-    const L = c.left.splice(0); c.n = 0; c.all = []; for (const m of L) CC.free(m);
+    const L = c.left.splice(0); c.n = 0; c.all = []; for (const m of L) CBZ.unseen(m, function () { CC.free(m); });
   }
 
   // ================================================================ YOU ARE WANTED

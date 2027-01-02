@@ -3876,6 +3876,11 @@
     if (CLOCK - DROPS.physT >= 1) { DROPS.physT = CLOCK; DROPS.physN = 0; }
     return DROPS.physN < (_runnerDrop ? PHYS_PER_S >> 1 : PHYS_PER_S);
   }
+  // (a board on the ground is taken up only out of the picture, and not at his heels: he turns round and it is gone)
+  function inView(p) {
+    const c = CBZ.camera && CBZ.camera.position; if (!c) return false;
+    return Math.hypot(p.x - c.x, p.z - c.z) < 25 || !!(CBZ.sightCanSee && CBZ.sightCanSee(p.x, p.y, p.z, 0.8));
+  }
   function loosen(pr, vx, vz) {
     const parent = pr.parent;
     if (!parent) return false;
@@ -3913,7 +3918,10 @@
     pr.rotation.set(-Math.PI / 2, yaw, 0, "YXZ");
     pr.userData._laidT = CLOCK;
     LAID.push(pr);
-    if (LAID.length > 64) { const o = LAID.shift(); if (o.parent) o.parent.remove(o); }
+    if (LAID.length > 64) {               // (the oldest nobody looks at; all in the picture: more lie, up to 200)
+      let k = 0; while (k < LAID.length && inView(LAID[k].position)) k++;
+      if (k < LAID.length || LAID.length > 200) { const o = LAID.splice(k < LAID.length ? k : 0, 1)[0]; if (o.parent) o.parent.remove(o); }
+    }
     DROPS.laid++;
     return true;
   }
@@ -3954,12 +3962,10 @@
     if (trimT < 2) return;
     trimT = 0;
     if (DROPS.phys && CBZ.debris && CBZ.debris.trim) { try { CBZ.debris.trim("crowd-prop", DROP_KEEP, DROP_TTL); } catch (e) {} }
-    const cam = CBZ.camera && CBZ.camera.position;
     for (let k = LAID.length - 1; k >= 0; k--) {
       const o = LAID[k];
       const old = CLOCK - (o.userData._laidT || 0) > DROP_TTL;
-      const away = !cam || Math.hypot(o.position.x - cam.x, o.position.z - cam.z) > 40;
-      if (!o.parent || (old && away)) { if (o.parent) o.parent.remove(o); LAID.splice(k, 1); }
+      if (!o.parent || (old && !inView(o.position))) { if (o.parent) o.parent.remove(o); LAID.splice(k, 1); }
     }
   }
 
@@ -4311,7 +4317,7 @@
     const P = R_.parts;
     if (!fallenTtl) fallenTtl = (ST.audit && ST.audit().bodyTtl) || 600;
     const ttl = fallenTtl;
-    while (FALLEN.length && CLOCK - FALLEN[0].t > ttl) FALLEN.shift();
+    while (FALLEN.length && CLOCK - FALLEN[0].t > ttl && !inView(FALLEN[0])) FALLEN.shift();
     for (let k = 0; k < FALLEN.length; k++) {
       const f = FALLEN[k];
       const dx = f.x - cx, dz = f.z - cz;

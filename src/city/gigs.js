@@ -510,14 +510,26 @@
   }
   function dropPassenger(gig, point) {
     const p = gig.passenger; if (!p) return;
-    if (gig.passengerCar) CBZ.carSeats?.releaseRef(gig.passengerCar, p);
+    const car = gig.passengerCar, S = CBZ.carSeats, seated = !!p._npcAttached;
+    const sat = car && S?.seatOf?.(car, p), door = sat && S.of(car)?.doors.find((d) => d.seats.includes(sat));
+    if (car) S?.releaseRef(car, p);
     const root = (arena() && arena().root) || CBZ.scene;
     if (p._npcAttached && CBZ.npcLife) CBZ.npcLife.detach(p, { parent: root, state: "walk" });
     p.inCar = null; p.controlled = false;
     p._gigRider = false; p.pause = 0; p.state = "walk"; p.seekPlayer = false;
-    point = point || (gig.passengerCar && gig.passengerCar.pos) || playerPos();
-    if (p.pos) p.pos.set(point.x, 0, point.z);
-    if (p.group) { p.group.position.set(point.x, 0, point.z); p.group.visible = true; }
+    // he gets out at his own door and walks from there; one still on the pavement stays where he stands
+    // (he was put straight at the address, or into the middle of the car, before your eyes)
+    if (seated) {
+      const at = door ? S.doorWorld(car, { x: door.x + Math.sign(door.x) * 0.85, zc: door.zc }) : (car && car.pos) || playerPos();
+      const y = CBZ.floorAt ? +CBZ.floorAt(at.x, at.z, (car && car.pos && car.pos.y || 0) + 1) || 0 : 0;
+      if (p.pos) p.pos.set(at.x, y, at.z);
+      if (p.group) p.group.position.set(at.x, y, at.z);
+      const to = point || at, off = () => { if (!p.dead && p.state !== "flee") p.target?.set?.(to.x, 0, to.z); };
+      // (near by one sees him open it and climb out: city/boarding.js)
+      let climbs = false; try { climbs = !!(door && CBZ.boardingAlight && CBZ.boardingAlight(p, car, sat, { leaveOpen: false, exit: { x: at.x, y: y, z: at.z }, onDone: off, onAbort: off })); } catch (e) {}
+      if (!climbs) off();
+    }
+    if (p.group) p.group.visible = true;
     gig.passengerCar = null;
   }
 

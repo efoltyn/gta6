@@ -1230,7 +1230,13 @@
     if (!crew.length) { r.remove(G); return null; } FAR.out[q.n] = true; return { rec: rec, pilot: crew[0].actor, crew: crew, home: Object.assign({}, rec._aiHome) };
   }
   // it is home again, or it is not coming home
-  function farBack(rec, crashed) { const n = rec._far.n; delete FAR.out[n]; if (crashed) { FAR.lost[n] = CBZ.worldDay ? CBZ.worldDay() | 0 : 0; return; } if (rec.group && rec.group.parent) rec.group.parent.remove(rec.group); if (CBZ.disposeTree) { try { CBZ.disposeTree(rec.group); } catch (e) {} } }
+  function farBack(rec, crashed) { const n = rec._far.n; if (crashed) { delete FAR.out[n]; FAR.lost[n] = CBZ.worldDay ? CBZ.worldDay() | 0 : 0; return; }
+    // it stands on its pad until nobody sees the pad; the stand is not given out again before that
+    const G = rec.group, away = function () { delete FAR.out[n]; if (G.parent) G.parent.remove(G); if (CBZ.disposeTree) { try { CBZ.disposeTree(G); } catch (e) {} } };
+    if (!G) { delete FAR.out[n]; return; } const H = rec._aiHome; if (Math.abs(G.position.y - H.y) < 0.6) G.position.y = H.y;
+    // (the fort has been built meanwhile, and its own machine of that kind stands on the same spot: one of the two is enough)
+    const twin = (CBZ.cityMilitaryVehicles || []).some(function (v) { return v !== rec && v.unitId === rec.unitId && !v.taken && !v.destroyed && v.group && v.group.parent && Math.hypot(v.group.position.x - H.x, v.group.position.z - H.z) < 3; });
+    if (twin || !CBZ.unseen) away(); else CBZ.unseen(G, away); }
 
   function claimMilitary(kind) {
     const rec = parkedMilitary(kind); if (!rec) return farClaim(kind);
@@ -1326,7 +1332,9 @@
         p.pause = 0; p.rage = null; p.targetActor = null;
       }
     }
-    if (rec && rec._far) { if (!crashed) list.forEach(function (p) { if (p && !p.dead && CBZ.cityUnpostNpc) { try { CBZ.cityUnpostNpc(p); } catch (e) {} } }); farBack(rec, !!crashed); }
+    // (the far stand's men walk off and are taken away unseen: systems/leave.js)
+    const unpost = function (p) { if (CBZ.cityUnpostNpc) { try { CBZ.cityUnpostNpc(p); } catch (e) {} } };
+    if (rec && rec._far) { if (!crashed) list.forEach(function (p) { if (!p || p.dead) return; if (CBZ.leave && p.pos) CBZ.leave.go(p, { tag: "fort:far", remove: unpost }); else unpost(p); }); farBack(rec, !!crashed); }
     else if (rec && CBZ.cityReleaseMilitaryVehicle) CBZ.cityReleaseMilitaryVehicle(rec, !!crashed);
     craft.pilot = null;
     if (craft.crew) craft.crew.length = 0;

@@ -154,7 +154,7 @@
   // in front of a desk, or at its end
   const atDesk = function (s, d) { return CC.clear([CC.off(s, d), CC.off(s, d - 0.03, 0.48), CC.off(s, d - 0.03, -0.48), CC.off(s, 0.18, 1.0), CC.off(s, 0.18, -1.0)], s.y); };
   // a paper that lies there a while, and has been filed the next time you look
-  const clearLater = function (m, secs) { if (m) CC.run(function* () { yield secs; }, { name: "filed", off: function () { CC.free(m); } }); };
+  const clearLater = function (m, secs) { if (m) CC.run(function* () { yield secs; }, { name: "filed", off: function () { CBZ.unseen(m, function () { CC.free(m); }); } }); };
   // a paper from one to another at his desk: he looks up, takes it, one word
   function* deliver(A, B) {
     const s = B.seat0, q = atDesk(s, 1.5);
@@ -192,32 +192,37 @@
     if (CC.unseen(spot)) { const e = CBZ.propEntryPoint ? CBZ.propEntryPoint(s) : null; if (CC.come(A, { x: e && e.ok ? e.x : s.x, y: s.y, z: e && e.ok ? e.z : s.z, face: s.face }, { force: true })) { yield* CC.sitS(A, s, { instant: true, table: topY(s) }); dress(A); return; } }
     if (day1 && CC.near(spot, 16)) return;
     if (!R.out || !CC.come(A, [{ x: R.lobby.x, y: R.lobby.y, z: R.lobby.z }, R.out])) return;
-    CC.carry(A.p, hour() < 11 ? "mug" : "folder"); if (yield* CC.sitS(A, s, { table: topY(s) })) dress(A); CC.drop(A.p);
+    const mug = hour() < 11; CC.carry(A.p, mug ? "mug" : "folder"); if (yield* CC.sitS(A, s, { table: topY(s) })) dress(A, mug ? 1 : 0); CC.drop(A.p);
   }
-  // what lies on his own desk while he is there
-  function dress(A) {
-    if (A.desk) return; const s = A.seat0, F = { x: Math.sin(s.face), z: Math.cos(s.face) }, y = topY(s); A.desk = [];
-    A.desk.push(CC.put("open", { x: s.x + F.x * 0.62, y: y, z: s.z + F.z * 0.62 }, s.face + Math.PI)); const k = h(A.name + "mug") < 0.5 ? 1 : -1; A.desk.push(CC.put("mug", { x: s.x + F.x * 0.66 + F.z * 0.42 * k, y: y, z: s.z + F.z * 0.66 - F.x * 0.42 * k }, rnd() * 6));
+  // what lies on his own desk while he is there: 0 the file, 1 the mug. Before somebody's eyes only the one he carried in (`brought`)
+  function dress(A, brought) {
+    const s = A.seat0, F = { x: Math.sin(s.face), z: Math.cos(s.face) }, y = topY(s), D = A.desk || (A.desk = [null, null]), all = brought == null || CC.unseen(s), k = h(A.name + "mug") < 0.5 ? 1 : -1;
+    if (!D[0] && (all || brought === 0)) D[0] = CC.put("open", { x: s.x + F.x * 0.62, y: y, z: s.z + F.z * 0.62 }, s.face + Math.PI);
+    if (!D[1] && (all || brought === 1)) D[1] = CC.put("mug", { x: s.x + F.x * 0.66 + F.z * 0.42 * k, y: y, z: s.z + F.z * 0.66 - F.x * 0.42 * k }, rnd() * 6);
   }
   function clear(A) { if (A.desk) for (const m of A.desk) CC.free(m); A.desk = null; }
+  // (his things stay on the desk while somebody could see them go)
+  function tidy(A) { if (A.desk && CC.unseen(A.seat0)) clear(A); }
 
   function* life(A) {
     A.seat0 = R.seat[A.j.key]; if (!A.seat0) return;
     while (true) {
       yield 1 + rnd(); A.tired = tiredOf(A); A.pace = A.tired > 0.75 ? 1.35 : 1.65;
-      if (A.gone && A.desk && CC.unseen(A.seat0)) clear(A);
+      if (A.gone) tidy(A);
+      // and are there before he is, where nobody sees them come
+      else if (!(A.desk && A.desk[0] && A.desk[1]) && !A.lent && !A.leaving && !A.busy && hours(A) && CC.unseen(A.seat0)) dress(A);
       if (A.gone && TEAM[A.j.key] !== A) return;
       if (A.gone || A.lent) { if (A.lent && (A.lentT = (A.lentT || 0) + 1.5) > 110) A.lent = false; continue; }
-      if (!CC.live(A)) { A.st = "off"; clear(A); if (hours(A) && CC.near(A.seat0, 46, 9)) yield* arrive(A); else yield 3; continue; }
+      if (!CC.live(A)) { A.st = "off"; if (!hours(A)) tidy(A); if (hours(A) && CC.near(A.seat0, 46, 9)) yield* arrive(A); else yield 3; continue; }
       if (!CC.fit(A)) { yield 2; continue; }
-      if (!CC.near(A.p.pos, 74, 14) && CC.vanish(A)) { clear(A); continue; }
+      if (!CC.near(A.p.pos, 74, 14) && CC.vanish(A)) { tidy(A); continue; }
       if (A.busy) continue;
       // the day is over
       if (!hours(A) && !(A.j.key === "runner" && (IN.length || CC.busy()))) { yield* homeward(A); continue; }
       if (A.j.key === "runner" && !(CBZ.presSign && CBZ.presSign.on()) && (IN.length || (OUT.length && (idleSign -= 1.5) <= 0 && CC.here() && !CC.busy()))) { const T = CC.run(paper, { name: "paper", keep: function () { return CC.quiet(); } }); yield [function () { return T.done; }, 150]; if (!T.done) T.stop("slow"); continue; }
       if (A.j.key === "runner" && CBZ.presSign && CC.here() && CC.quiet()) { const law = CBZ.presSign.due(); if (law) { const T = CC.run(function () { return about(A, law); }, { name: "about", keep: function () { return CC.quiet(); }, off: function () { if (A.busy === "about") A.busy = null; } }); yield [function () { return T.done; }, 120]; if (!T.done) T.stop("slow"); continue; } }
       if (A.quit && CC.here() && !CC.busy() && CC.quiet() && IN.length === 0) { yield* resign(A); continue; }
-      if (A.st !== "sit") { CC.drop(A.p); if (!(yield* CC.sitS(A, A.seat0, { table: topY(A.seat0) }))) yield 4; else dress(A); continue; }
+      if (A.st !== "sit") { CC.drop(A.p); if (!(yield* CC.sitS(A, A.seat0, { table: topY(A.seat0) }))) yield 4; continue; }
       // at his work, and now and then not
       const p = pick(A.j.pose); CC.pose(A, A.tired > 0.8 && rnd() < 0.5 ? "presChin" : p); yield 5 + rnd() * 9;
       if (!CC.fit(A) || A.busy || !CC.quiet() || !CC.near(A.p.pos, 40, 9)) continue;
@@ -239,7 +244,7 @@
     try { yield* CC.standS(A); CC.carry(A.p, "folder:manila"); B.busy = "paper"; yield* deliver(A, B); } finally { A.busy = null; B.busy = null; if (CC.live(A)) CC.drop(A.p); }
   }
   function* homeward(A) {
-    A.busy = "home"; if (A.st === "sit") { CC.pulse(A, "presTug", 0.6); yield 0.5; yield* CC.standS(A); } clear(A);
+    A.busy = "home"; if (A.st === "sit") { CC.pulse(A, "presTug", 0.6); yield 0.5; yield* CC.standS(A); } tidy(A);
     if (CC.near(A.p.pos, 9)) { CC.turn(A, CBZ.player.pos); yield 0.4; CC.say(A, A.tired > 0.7 ? "Good night, sir. Get some sleep." : "Good night, Mr. President."); yield 1.8; }
     A.busy = null; CC.go(A, "wing"); yield 6;
   }
@@ -370,7 +375,7 @@
     team(); if ((wT -= 1) <= 0) { wT = 4; weigh(); }
     for (const k in TEAM) {
       const A = TEAM[k];
-      if (A.gone && !CC.live(A) && today() >= A.back) { clear(A); TEAM[k] = fresh(A.j, (A.n | 0) + 1); if (RUN[k] && !RUN[k].done) RUN[k].stop("replaced"); RUN[k] = null; }
+      if (A.gone && !CC.live(A) && today() >= A.back) { tidy(A); TEAM[k] = fresh(A.j, (A.n | 0) + 1); TEAM[k].desk = A.desk; A.desk = null; if (RUN[k] && !RUN[k].done) RUN[k].stop("replaced"); RUN[k] = null; }
       if (!RUN[k] || RUN[k].done) { const B = TEAM[k]; if (CC.near(R.oval, 60, 12) || CC.live(B)) RUN[k] = CC.run(function* () { yield* life(B); yield 5; }, { name: "life:" + k, off: function () { B.busy = null; } }); }
     }
     // nothing waits for ever on somebody's arm

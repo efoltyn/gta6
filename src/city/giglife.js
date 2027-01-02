@@ -294,7 +294,8 @@
     const spawned = !!fare._gigFareSpawned;
     fare._gigFareSpawned = false;
     if (CBZ.npcLife) {
-      if (spawned && CBZ.npcLife.destroyCity) {
+      // (a fare made for the ride goes with it only unseen; watched, he gets out and walks off)
+      if (spawned && CBZ.npcLife.destroyCity && (!CBZ.leave || CBZ.leave.unseen(car.pos))) {
         CBZ.npcLife.destroyCity(fare);
         car._gigFare = null;
         return;
@@ -303,17 +304,20 @@
     }
     fare.inCar = null; fare.controlled = false; fare._gigPassenger = false;
     if (!fare.dead && fare.group && car.pos) {
-      fare.group.position.set(car.pos.x - 1.7, 0, car.pos.z);
+      const h = car.heading || 0;                   // (on the kerb, behind the driver)
+      fare.group.position.set(car.pos.x - Math.cos(h) * 1.7 - Math.sin(h) * 1.1, 0, car.pos.z + Math.sin(h) * 1.7 - Math.cos(h) * 1.1);
       fare.pos = fare.group.position;
       if (fare.target && fare.target.copy) fare.target.copy(fare.pos);
       fare.state = "walk"; fare.pause = Math.max(fare.pause || 0, 0.5);
+      if (spawned && CBZ.leave && CBZ.npcLife) CBZ.leave.go(fare, { tag: "gig-fare", remove: (f) => CBZ.npcLife.destroyCity(f) });
     }
     car._gigFare = null;
   }
   function clearProp(car) {
     releaseFareActor(car);
     if (car && car._gigProp) {
-      if (car._gigProp.parent) car._gigProp.parent.remove(car._gigProp);
+      const box = car._gigProp, take = () => { if (box.parent) box.parent.remove(box); };
+      if (CBZ.unseen) CBZ.unseen(box, take); else take();      // not out of a watched back window
       car._gigProp = null;
     }
   }

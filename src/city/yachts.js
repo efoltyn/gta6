@@ -2403,7 +2403,7 @@
     if (!anchorage.length) registerAnchorage(CBZ.city.arena);
     if (!anchorage.length) return;                  // retry next tick
     bigNoFit = 0;                                   // this pass, not the history
-    let placed = 0;
+    let placed = 0, watched = false;
     for (let i = 0; i < BIGS.length; i++) {
       const key = BIGS[i];
       let already = false;
@@ -2420,8 +2420,11 @@
         if (!berth || (b.loa * b.beam) < (berth.loa * berth.beam)) berth = b;
       }
       if (!berth) { bigNoFit++; continue; }
+      // (a retry runs in play: she drops anchor only where nobody is looking)
+      if (CBZ.unseen && !CBZ.unseen({ x: berth.x, y: CBZ.SEA_Y != null ? CBZ.SEA_Y : -0.48, z: berth.z, r: rec.spec.loa / 2, h: rec.spec.loa / 5 })) { watched = true; continue; }
       if (place(key, rec, berth.x, berth.z, berth.heading, berth)) placed++;
     }
+    if (watched) bigTries--;                        // being looked at is not a failed try
     if (placed >= BIGS.length) bigsDone = true;
   }
 
@@ -2713,7 +2716,16 @@
   function helideckSoon(g) {
     const AF = CBZ.airframes, L = CBZ.farStand && CBZ.farStand.later;
     if (!L || !AF || !AF.templateSteps || CBZ.cardUp || !g.pads || !g.pads.length) { fitHelideck(g); return; }
-    L((function* () { yield* AF.templateSteps("heli-vip"); yield; if (g.car && !g.car.dead && g.car.group && g.car.group.parent) fitHelideck(g); })());
+    L((function* () { yield* AF.templateSteps("heli-vip"); yield; landHelideck(g); })());
+  }
+  // (cut in play, she settles on her pad when nobody is looking at it; the asked spot goes where the ship goes)
+  function landHelideck(g) {
+    const ok = function () { return GARAGES.indexOf(g) >= 0 && g.car && !g.car.dead && g.car.group && g.car.group.parent; };
+    if (!ok()) return;
+    if (!CBZ.unseen) { fitHelideck(g); return; }
+    const pad = g.pads.length > 1 ? g.pads[1] : g.pads[0], v = new window.THREE.Vector3();
+    const at = function () { return g.car && g.car.group ? g.car.group.localToWorld(v.set(pad.x, pad.y, pad.z)) : v; };
+    CBZ.unseen({ get x() { return at().x; }, get y() { return at().y; }, get z() { return at().z; }, r: 7, h: 4 }, function () { if (ok()) fitHelideck(g); });
   }
   function fitHelideck(g) {
     if (C.YACHT_HELIDECK === false || C.YACHT_HELI_PARKED === false) return;

@@ -1181,10 +1181,29 @@
     if (car && car._lockupRec === rec) { car._lockupRec = null; car._persist = !!car._lockupWasPersist; }
     _dirty = true;
   }
+  /* NOT BEFORE HIS EYES (core/sight.js). The ticks below ask again, every 0.8 s; whoever waits says how long, so that
+     in the end it is enough that he looks the other way, in the lock-up with it or not. */
+  const waits = new WeakMap();
+  function seenAt(rec, w, r, h) {
+    if (!CBZ.unseen) return false;
+    const t = waits.get(rec) || 0;
+    if (CBZ.unseen({ x: w.x, z: w.z, r: r, h: h, waited: t })) { waits.delete(rec); return false; }
+    waits.set(rec, t + 0.8); return true;
+  }
+  // a model that is still to be fetched first: what came when it was there came into being in its bay, looked at or not
+  const fetched = {};
+  function modelHere(id) {
+    const M = CBZ.milModels; if (!id || !M || !M.has || !M.load || M.has(id)) return true;
+    const now = CBZ.now || 0; if (fetched[id] != null && now - fetched[id] < 20000) return false;
+    fetched[id] = now; try { const q = M.load([id]); if (q && q.catch) q.catch(function () {}); } catch (e) {}
+    return false;
+  }
   function putBody(rec, pl) {
     if (!CBZ.citySpawnOwnedCar || !CBZ.cityCars) return null;
     const w = toWorld(pl, rec.lx, rec.lz), h = headIn(pl) + (rec.lh || 0);
     for (const c of CBZ.cityCars) if (c && !c.dead && c.pos && Math.hypot(c.pos.x - w.x, c.pos.z - w.z) < 2) return null;   // something stands there
+    // (bought over the phone, or you drive up to it: it is in its bay once nobody sees the bay; carTick asks again)
+    if (seenAt(rec, w, 2.6, 1.8)) return null;
     /* NOBODY IS SITTING IN IT. vehicles.js decides a crew for every car it
        makes and, when the camera is close, seats real people in it on the
        spot, before the caller can say the car is parked; a body put back
@@ -1304,6 +1323,7 @@
     if (!CBZ.citySpawnMilitaryUnit || !entry || !pl || liveArmor.get(entry) || armorSpawning.has(entry)) return;
     const w = toWorld(pl, entry.lx || 0, entry.lz || 0);
     const h = headIn(pl) + (entry.lh || 0);
+    if (!modelHere(entry.unitId) || seenAt(entry, w, 5, 3)) return;          // (heavyTick asks again)
     armorSpawning.add(entry);
     const rec = CBZ.citySpawnMilitaryUnit(entry.unitId, w.x, w.z, h, {
       hot: false, name: entry.name,
@@ -1318,6 +1338,7 @@
     if (!CBZ.citySpawnMilitaryUnit || !entry || !pl || liveAir.get(entry) || airSpawning.has(entry)) return;
     const w = toWorld(pl, entry.lx || 0, entry.lz || 0);
     const h = headIn(pl) + (entry.lh || 0);
+    if (!entry.airframeType && !modelHere(entry.unitId || "f35") || seenAt(entry, w, 9, 5)) return;          // (heavyTick asks again)
     airSpawning.add(entry);
     const opts = {
       hot: false, name: entry.name,
@@ -1867,7 +1888,7 @@
   // ============================================================
   //  THE TICK
   // ============================================================
-  let slowT = 0, _stPhase = 0;
+  let slowT = 0, _stPhase = 0, _opened = false;
   CBZ.onUpdate(13.5, function (dt) {
     if (g.mode !== "city" || !arenaRoot()) return;
     dt = dt || 0.016;
@@ -1875,6 +1896,8 @@
     wire();
     if (!ensureUnits()) return;
     doorsTick(dt);
+    // (the first picture after the card: what stands in a garage he begins beside is simply there)
+    if (!CBZ.openingShot) _opened = false; else if (!_opened) { _opened = true; carTick(); heavyTick(); }
     slowT -= dt;
     if (slowT > 0) return;
     const step = 0.16 - slowT; slowT = 0.16;

@@ -867,6 +867,7 @@
   function hookExecTrigger() {
     if (_execHooked || !CBZ.onUpdate) return;
     _execHooked = true;
+    let tick = 0;
     const near = function () {
       if (!_pendingExec.length) return;
       const g = CBZ.game;
@@ -874,11 +875,16 @@
       const P = CBZ.player;
       if (!P || !P.pos) return;
       const px = P.pos.x, py = P.pos.y, pz = P.pos.z;
+      tick++;
       for (let i = _pendingExec.length - 1; i >= 0; i--) {
         const rec = _pendingExec[i];
         if (rec.done || !rec.b || !rec.b.group || !rec.b.group.parent || isExecHostDown(rec.b, rec.lot)) { _pendingExec.splice(i, 1); continue; }
         const hdP = Math.hypot(px - rec.ox, pz - rec.oz);
-        if (py > 45 && hdP < 120) {
+        // the floor is furnished as he comes up inside the tower (in the lift); from outside, through
+        // its glass, only while nobody sees that storey (asked every few frames)
+        const inside = Math.abs(px - rec.ox) < rec.W / 2 && Math.abs(pz - rec.oz) < rec.D / 2;
+        if (py > 45 && (inside || (hdP < 120 && (tick % 12 === 0 || !g || g.state !== "playing" || CBZ.cardUp) &&
+            (!CBZ.unseen || CBZ.unseen({ x: rec.ox, y: rec.Y, z: rec.oz, r: Math.max(rec.W, rec.D) / 2, h: 4 }))))) {
           _pendingExec.splice(i, 1);
           rec.build();
         }

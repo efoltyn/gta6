@@ -1114,6 +1114,14 @@
   // is there still a ruin to be seen on it (city/metro.js, frontier/far_forms.js ask for the far form)
   D.ruined = function (lot) { const r = lot && ledger.get(keyOf(lot)); return !!r && !r.healed; };
   D.healed = function (lot) { const r = lot && ledger.get(keyOf(lot)); return !!r && !!r.healed; };
+  // does nobody see this lot? (rays are cast: the calendar asks about every thirtieth frame, not every one)
+  function unwatched(rec) {
+    if (!CBZ.unseen) return true;
+    if ((rec.askIn = (rec.askIn || 0) - 1) > 0) return false;
+    rec.askIn = 24 + (ledger.size > 1 ? Math.abs(Math.round(rec.lot.cx + rec.lot.cz)) % 13 : 0);      // (a whole district is not asked in one frame)
+    const b = boxOf(rec.lot);
+    return CBZ.unseen({ x: b.ox, z: b.oz, r: Math.hypot(b.w, b.d) / 2, h: b.h });
+  }
   function raiseAgain(lot) {
     const j = lot.job; if (!j) return false; if (j.state === "queued") return true;
     if (j.state === "building") { again.add(j); return true; }
@@ -1262,11 +1270,19 @@
     // it. A frame of pure phase ticking must not pay an O(colliders) Set build,
     // and this ticker runs every frame for as long as any rubble exists.
     let healed = 0;
-    for (let i = 0; i < _tickRecs.length; i++) { const rec = _tickRecs[i]; if (!rec.held && now - rec.at >= T_REBUILT) healed++; }
+    // what the calendar changes (heap, cleared lot, scaffold, the house again) changes only where nobody looks
+    for (let i = 0; i < _tickRecs.length; i++) {
+      const rec = _tickRecs[i], due = !rec.held && now - rec.at >= T_REBUILT;
+      // (healed: from afar it is whole already, and the house itself comes at once with its town, or there is a hole where it was seen)
+      const change = due ? !rec.healed : rec.phase !== 0 && phaseFor(rec) !== rec.phase;
+      rec.waits = change && !unwatched(rec);
+      if (due && !rec.waits) healed++;
+    }
     const owned = (healed > 1 && fastPurge()) ? reSetsBegin() : false;
     try {
       for (let i = 0; i < _tickRecs.length; i++) {
         const rec = _tickRecs[i];
+        if (rec.waits) continue;
         if (!rec.held && now - rec.at >= T_REBUILT) {
           let w = townOf(rec);
           if (w === "bare") {

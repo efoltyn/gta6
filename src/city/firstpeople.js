@@ -111,7 +111,8 @@
      One of them speaks at a time, whoever is nearest. */
   function company(defs) {
     const MEN = {}; let T = null, lookT = 0;
-    const out = function (m, home) { if (home) off(m.p); else if (CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(m.p); }, 0); delete MEN[m.id]; if (T === m) T = null; };
+    // (home, or anybody still in sight: he walks off; only an unseen one is simply struck off)
+    const out = function (m, home) { if (home || !unseen(m.p.pos)) off(m.p); else if (CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(m.p); }, 0); delete MEN[m.id]; if (T === m) T = null; };
     function put(id, D) {
       const a = D.at(); if (!a) return; const o = { k: id, seed: id + ":" + D.name, name: D.name, gender: D.g, age: D.age, outfit: D.wears, aggr: D.tough ? 0.8 : 0.2, wealth: D.wealth || 0.5, hp: D.tough ? 140 : 100, floorY: a.floorY }; let p = null;
       a.q.y = a.q.y == null ? floor(a.q.x, a.q.z) : a.q.y; if (a.w) p = bring(a.q, a.w, a.b, o); else if (unseen(a.q)) p = person(a.q, o); else if (a.way && unseen(a.way[0]) && hyp(a.way[0], P().pos) > 3) { p = person(a.way[0], o); if (p) p._via = { x: a.way[1].x, z: a.way[1].z, t: 0 }; }
@@ -130,7 +131,8 @@
       const m = T; return m.D.ask().filter(function (r) { return !m.used[r[0]]; }).slice(0, 3).map(function (r, i) { return { id: "say-" + m.id + "-" + i, label: r[0], fn: function () { m.used[r[0]] = 1; const L = r[2] ? r[2](m) : null; lines(m, Array.isArray(L) ? L : r[1] ? [].concat(r[1]) : []); } }; });
     } });
     return { men: MEN, talking: function () { return T ? T.id : ""; }, clear: function () { for (const id in MEN) out(MEN[id]); }, tick: function (dt) {
-      for (const id in MEN) { if (hyp(MEN[id].q, P().pos) > (MEN[id].D.near || 95) + 45) out(MEN[id]); else man(MEN[id], dt); } if ((lookT -= dt) > 0) return; lookT = 0.5;
+      for (const id in MEN) { const m = MEN[id]; if (hyp(m.q, P().pos) > (m.D.near || 95) + 45 && (m.askT = (m.askT || 0) - dt) <= 0) { m.askT = 0.4; if (unseen(m.p.pos)) { out(m); continue; } } man(m, dt); }      // (far off he stands there until nobody sees him)
+      if ((lookT -= dt) > 0) return; lookT = 0.5;
       for (const id in defs) { const D = defs[id]; if (MEN[id] || !D.here()) continue; const a = D.at(); if (a && hyp(a.q, P().pos) < (D.near || 95)) { put(id, D); break; } } } };
   }
   // a place round q nobody is looking at (or, behind the curtain, one in front of him)

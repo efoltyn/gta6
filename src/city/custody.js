@@ -1690,8 +1690,13 @@
     let x = f.outX != null ? f.outX : f.x, z = f.outZ != null ? f.outZ : f.z;
     if ((x == null || z == null) && o.at) { x = o.at.x; z = o.at.z; }
     if (x != null && z != null && CBZ.cityPostNpc && o.body !== false) {
-      const p = safe(function () { return CBZ.cityPostNpc(x + 3, z + 9, personOptions(r, false)); });
-      if (p) { identify(p, r); r.body = true; }
+      // he steps out where nobody watches him come; he is free already
+      const out = r.status, post = function () {
+        if (r.status !== out || g.mode !== "city" || get(r.id) !== r) return;          // (taken in again, or another life's book)
+        const p = safe(function () { return CBZ.cityPostNpc(x + 3, z + 9, personOptions(r, false)); });
+        if (p) { identify(p, r); r.body = true; }
+      };
+      if (CBZ.unseen) CBZ.unseen({ x: x + 3, z: z + 9, r: 0.5, h: 1.8 }, post); else post();
     }
     return r;
   }
@@ -1771,7 +1776,8 @@
       const d = hyp(P.pos.x, P.pos.z, f.x, f.z);
       if (f.id === "redbluff") { if (d < 25) delete VISITS[k]; continue; }
       if (!v.body && d < 25) seat(v);
-      else if (v.body && d > 80) {
+      // (far is not unseen: he stays in his cell while it can be looked into)
+      else if (v.body && d > 80 && (d > DRAW_R || (v.ask = (v.ask || 0) - dt) <= 0 && (v.ask = 0.3, hidden(v.body.pos.x, v.body.pos.z, 40)))) {
         endVisit(k);
       }
     }

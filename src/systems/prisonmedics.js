@@ -275,7 +275,7 @@
   }
   function seen(n) {
     const c = CBZ.camera && CBZ.camera.position; if (!c) return;
-    const p = posOf(n), d = Math.hypot(p.x - c.x, p.z - c.z), r = CBZ.qScale ? CBZ.qScale(40, 80) : 60;
+    const p = posOf(n), d = Math.hypot(p.x - c.x, p.z - c.z), r = CBZ.sightTo ? CBZ.sightTo(1.8, 2) : 250;      // (at 40 m two men blinked out from under a litter)
     const v = d < r; if (n.group.visible !== v) { n.group.visible = v; n._rigOn = v; }
   }
   // a point beside him: walk to it, then turn to (fx, fz). True once there and turned.
@@ -906,7 +906,9 @@
     const G = L.gone; if (!G) return;
     const c = CBZ.player && CBZ.player.pos; G.t += dt;
     const far = !c || (Math.hypot(c.x - L.x, c.z - L.z) > 14 && !(c.x > 25 && c.x < 43 && c.z > 87 && c.z < 105));
-    if (!(far && G.t > 14)) return;
+    if (!(far && G.t > 14) || G.t < (G.ask || 0)) return;
+    G.ask = G.t + 0.5;
+    if (CBZ.unseen && !(CBZ.unseen({ x: L.x, z: L.z, r: 1.2, h: 0.8 }) && CBZ.unseen({ x: RACK.x, z: RACK.z, r: 1, h: 1.8 }))) return;      // (14 m off is in plain view through the door)
     const a = G.a; L.gone = null; L.on = null;
     a._borne = "gone"; a.escaped = true; a.group.visible = false; if (a._phys) a._phys.heldBy = null;
     toRack();

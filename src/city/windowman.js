@@ -76,9 +76,12 @@
     const A = CBZ.city && CBZ.city.arena; if (A && A._lightCandidates) { M.lamp = { x: w.x - w.nx * 1.3, y: y0 + 2.2, z: w.z - w.nz * 1.3, kind: "lamp", ref: { broken: false } }; A._lightCandidates.push(M.lamp); }
   }
   function goes(outLight) {
-    const m = M; M = null; if (!m) return; if (m.G) { if (m.G.parent) m.G.parent.remove(m.G); m.G.traverse && m.G.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); } const A = CBZ.city && CBZ.city.arena, C = A && A._lightCandidates, i = C ? C.indexOf(m.lamp) : -1; if (i >= 0) C.splice(i, 1);
-    if (!m.p.dead && CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(m.p); }, 0); if (outLight) { M0 = m; M0.till = night(); } else pull(m, false);          // (his light is out for the rest of the night: the pane stays empty)
+    const m = M; M = null; if (!m) return;
+    const strike = function () { if (m.G) { if (m.G.parent) m.G.parent.remove(m.G); m.G.traverse && m.G.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); } const A = CBZ.city && CBZ.city.arena, C = A && A._lightCandidates, i = C ? C.indexOf(m.lamp) : -1; if (i >= 0) C.splice(i, 1); if (!outLight) pull(m, false); };
+    if (m.p.dead) CBZ.unseen(spot(m), strike); else strike();          // (shot at his window: the room he lies in does not blink out)
+    if (!m.p.dead && CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(m.p); }, 0); if (outLight) { M0 = m; M0.till = night(); }          // (his light is out for the rest of the night: the pane stays empty)
   }
+  const spot = function (m) { return { x: m.w.x, y: m.y0, z: m.w.z, r: 1.4, h: 2.6 }; };
   let M0 = null;                                             // whose light went out: his pane stays dark till morning
 
   /* ---- what he sees */
@@ -96,7 +99,7 @@
   }
   function watch(dt, P) {
     const m = M, p = m.p; m.t += dt; if (p.dead) { const r = m.saw; if (r) { r.st = "closed"; save(); } goes(false); return; }
-    if (hyp(m.w, P) > KEEP || !dark() && !m.stay || CBZ.fitoutLiveOn && CBZ.fitoutLiveOn(m.f.b, m.f.k)) { goes(false); return; }
+    if (CBZ.fitoutLiveOn && CBZ.fitoutLiveOn(m.f.b, m.f.k) || (hyp(m.w, P) > KEEP || !dark() && !m.stay) && CBZ.unseen(spot(m))) { goes(false); return; }      // (far off or morning: once nobody sees the window)
     const r = m.saw; if (!r) return;
     if (m.calls) {
       if (m.t > 1.4 && !m.said) { m.said = 1; safe(function () { return CBZ.speech.say(p, "I saw that! I'm calling the police!", { secs: 3, force: true, ear: 60 }); }, 0); }
@@ -110,7 +113,7 @@
   // she stands down there asking, and he is at his window tonight
   function calls(c) {
     if (M && !M.p.dead && M.saw && M.saw.c === c.id) return M.p; const r = L.filter(function (q) { return q.c === c.id && q.st === "saw" && q.w; })[0]; if (!r || CBZ.cityNeighbours && CBZ.cityNeighbours.gone(r.id)) return null;
-    const HH = CBZ.household, f = HH && HH.flats ? HH.flats().filter(function (q) { return q.id === r.id; })[0] : null; if (!f) return null; if (M) goes(false); if (M0) { pull(M0, false); M0 = null; }
+    const HH = CBZ.household, f = HH && HH.flats ? HH.flats().filter(function (q) { return q.id === r.id; })[0] : null; if (!f) return null; if (M0) { pull(M0, false); M0 = null; } if (M) goes(M.id !== f.id && !M.p.dead);      // (somebody else stands at his: he steps back and his light goes out)
     appears({ f: f, w: r.w }); if (!M) return null; M.saw = r; M.calls = false; M.stay = 14; r.st = "told"; save(); return M.p;        // (a light goes on up there, and he is at his window)
   }
   let inside = false;

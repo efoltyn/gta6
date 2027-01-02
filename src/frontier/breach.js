@@ -41,11 +41,14 @@
     const ax=q.x+q.nx*(q.t+OUT),az=q.z+q.nz*(q.t+OUT),bx=q.x-q.nx*(q.t+OUT),bz=q.z-q.nz*(q.t+OUT),g=F.height,ya=g(ax,az),yb=g(bx,bz),ym=g(q.x,q.z);
     if(!flat(ax,az)||!flat(bx,bz)||abs(ya-yb)>3.4||abs(ya-ym)>2.4||abs(yb-ym)>2.4)return null;if(TUN.some(b=>hypot(b.q.x-q.x,b.q.z-q.z)<4.5))return null;
     const b=C.burrow({ax,az,bx,bz,low:q.s.lo,deep:3.75,under:q.t*2+1,done:done||0,ground:g});if(!b)return null;b.q=q;b.day=day();b.root=C.city&&C.city.arena;TUN.push(b);if(done)litter(b);return b;}
-  const fill=b=>{if(b.junk){b.junk.removeFromParent();b.junk.traverse(m=>m.geometry&&m.geometry.dispose());}b.close();const i=TUN.indexOf(b);if(i>=0)TUN.splice(i,1);if(JOB&&JOB.b===b)JOB=null;};
+  const fill=b=>{if(b.later)for(const j of b.later)j.off();if(b.junk){b.junk.removeFromParent();b.junk.traverse(m=>m.geometry&&m.geometry.dispose());}b.close();const i=TUN.indexOf(b);if(i>=0)TUN.splice(i,1);if(JOB&&JOB.b===b)JOB=null;};
   // what lies about at the mouth of an old one: planks that lay over it, a bucket, a rope
   function litter(b){mats();const g=b.junk=new THREE.Group(),wood=litter.w||(litter.w=new THREE.MeshLambertMaterial({color:0x7a6348,name:"old boards"})),tin=litter.t||(litter.t=new THREE.MeshLambertMaterial({color:0x6f7678,side:THREE.DoubleSide,name:"bucket"})),put=(geo,m,s,d,y,ry,rz)=>{const p=b.at(s,d),o=new THREE.Mesh(geo,m);o.position.set(p[0],F.height(p[0],p[1])+y,p[1]);o.rotation.set(rz||0,ry,0);o.castShadow=true;g.add(o);};
     for(const e of [0,1])for(let k=0;k<3;k++)put(new THREE.BoxGeometry(.2,.035,1.7+.4*H(k,b.L,7)),wood,e?b.L+1.1+k*.32:-1.3-k*.3,(e?-1:1)*(2.3+k*.12),.04+k*.03,H(k,e,8)*2.4,0);
-    put(new THREE.CylinderGeometry(.16,.12,.3,14,1,true),tin,-1.2,1.35,.15,0,0);put(new THREE.CylinderGeometry(.12,.12,.02,14),tin,-1.2,1.35,.02,0,0);g.userData.dynamic=true;g.name="left at the tunnel";root().add(g);g.updateMatrixWorld(true);}
+    put(new THREE.CylinderGeometry(.16,.12,.3,14,1,true),tin,-1.2,1.35,.15,0,0);put(new THREE.CylinderGeometry(.12,.12,.02,14),tin,-1.2,1.35,.02,0,0);g.userData.dynamic=true;g.name="left at the tunnel";
+    // each end's heap lies down only when nobody can see that end
+    const ends=[new THREE.Group(),new THREE.Group()];for(const o of g.children.slice())ends[hypot(o.position.x-b.at(0)[0],o.position.z-b.at(0)[1])<hypot(o.position.x-b.at(b.L)[0],o.position.z-b.at(b.L)[1])?0:1].add(o);
+    root().add(g);b.later=ends.map(e=>{e.updateMatrixWorld(true);return C.unseen(e,()=>{g.add(e);e.updateMatrixWorld(true);});});}
 
   /* THE MAN WITH THE SPADE. One turn of it: into the earth, his weight on it, up, and away over his shoulder's side. The points are his
      own (right, up, ahead): where the grip of it is and where its blade is; both hands are put on the shaft, the back bends to it */
@@ -98,13 +101,15 @@
 
   // ================================================================ theirs: one in every few hundred metres of a wall, and it is found one day
   const OLD=new Map();
+  // both mouths of a hole under this piece of wall: one is not opened or filled in while somebody looks
+  const spot=q=>({x:q.x,z:q.z,r:q.t+OUT+1,h:1});
   function theirs(){
     const p=C.player&&C.player.pos;if(!p)return;const A=C.city&&C.city.arena;
     for(const L of [LAD.slice(),TUN.slice()])for(const e of L)if(e.root!==A||!W.standing(e.q.key,e.q.s.n)){e.g?down(e):fill(e);}
-    for(const l of LAD.slice())if(day()-l.day>1&&hypot(l.q.x-p.x,l.q.z-p.z)>60)down(l);for(const b of TUN.slice())if(!b.old&&day()-b.day>3&&hypot(b.q.x-p.x,b.q.z-p.z)>60)fill(b);
+    for(const l of LAD.slice())if(day()-l.day>1&&hypot(l.q.x-p.x,l.q.z-p.z)>60&&C.unseen(l.g))down(l);for(const b of TUN.slice())if(!b.old&&day()-b.day>3&&hypot(b.q.x-p.x,b.q.z-p.z)>60&&C.unseen(spot(b.q)))fill(b);
     const want=new Set();for(const w of W.lines()){const key=w.by+">"+w.to,S=W.cut(w.by,w.to),wk=floor((day()+H(w.by,w.to,0x7a1)*9)/9);for(let n=20;n<S.length;n+=60){const i=n+floor(H(n+w.by*31,w.to+wk*7,0x7a2)*40);if(H(n*3+wk,w.by*17+w.to,0x7a3)>.42||!S[i]||i%27===13||!W.standing(key,i))continue;const s=S[i],x=(s.x+s.u)/2,z=(s.z+s.v)/2;if(hypot(x-p.x,z-p.z)>230)continue;const id=key+":"+i;want.add(id);
-        const o=OLD.get(id);if(o&&(o===1||TUN.includes(o)))continue;const l=hypot(s.u-s.x,s.v-s.z),q=W.near(x-(s.v-s.z)/l*1.2,z+(s.u-s.x)/l*1.2,2.6);if(!q)continue;const b=tunnel(q,1);if(b)b.old=true;OLD.set(id,b||1);}}
-    for(const [id,b] of OLD)if(!want.has(id)&&(b===1||hypot(b.q.x-p.x,b.q.z-p.z)>260)){if(b!==1&&TUN.includes(b))fill(b);OLD.delete(id);}}
+        const o=OLD.get(id);if(o&&(o===1||TUN.includes(o)))continue;const l=hypot(s.u-s.x,s.v-s.z),q=W.near(x-(s.v-s.z)/l*1.2,z+(s.u-s.x)/l*1.2,2.6);if(!q||!C.unseen(spot(q)))continue;const b=tunnel(q,1);if(b)b.old=true;OLD.set(id,b||1);}}
+    for(const [id,b] of OLD)if(!want.has(id)&&(b===1||hypot(b.q.x-p.x,b.q.z-p.z)>260)){if(b!==1&&TUN.includes(b)){if(!C.unseen(spot(b.q)))continue;fill(b);}OLD.delete(id);}}
   let wired=false,acc=0;
   F.breach={ladder,down,tunnel,fill,dig,leave,get digging(){return JOB;},ladders:LAD,tunnels:TUN};
   C.onUpdate&&C.onUpdate(41.995,dt=>{if(!own())return;if(!wired&&F.fixtures&&C.interactions&&C.interactions.registerFixtures){wired=true;F.fixtures(WORDS);}if((acc+=dt||0)>1.5){acc=0;theirs();}

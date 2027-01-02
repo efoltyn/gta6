@@ -259,7 +259,7 @@
   }
   function body(p) {
     p.v = V(); p.w = V(); p.t = 0; p.still = 0; p.rest = false; p.down = false; p.smoke = 0; p.site = null; p.air = true; pieces.push(p); stats.made++;
-    while (pieces.length > CAP.pieces) { let best = -1, bd = -1; for (let i = 0; i < pieces.length; i++) { const q = pieces[i], d = far(q.g.position) + (seen(q.g.position, 6) ? 0 : 1e5) - q.h.length() * 6; if (q !== p && d > bd) { bd = d; best = i; } } if (best < 0) break; free(pieces[best]); }
+    while (pieces.length > CAP.pieces) { let best = -1, bd = -1; for (let i = 0; i < pieces.length; i++) { const q = pieces[i], d = far(q.g.position) + (seen(q.g.position, 6) ? 0 : 1e5) - q.h.length() * 6; if (q !== p && d > bd) { bd = d; best = i; } } if (best < 0 || bd < 5e4 && pieces.length <= CAP.pieces * 1.5) break; free(pieces[best]); }       // (one in the picture stays, up to half again as many)
     return p;
   }
   function far(q) { const c = cam(); return Math.hypot(q.x - c.x, q.y - c.y, q.z - c.z); }

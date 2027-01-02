@@ -1733,7 +1733,7 @@
         const q = carPoint(sc, 2.2, -0.9);
         unseat(o.ref, q.x, q.z);
         if (f) { const k = f.crew.indexOf(o.ref); if (k >= 0) f.crew.splice(k, 1); }
-        unpost(o.ref);
+        MC.dismiss.push({ p: o.ref, car: sc });        // he has got out in front of you: he walks off (tickDismiss)
       }
     }
     let seated = false;
@@ -1873,6 +1873,11 @@
     const r = HELI.rec;
     return !!(r && !r.destroyed && Array.isArray(CBZ.cityMilitaryVehicles) && CBZ.cityMilitaryVehicles.indexOf(r) >= 0);
   }
+  // may it be taken off the pad: nobody sees it (or it is in somebody's hands, or its world is gone)
+  function heliUnwatched() {
+    const r = HELI.rec;
+    return !r || r.taken || !r.pos || HELI.forArena !== arena() || !CBZ.unseen || CBZ.unseen({ x: r.pos.x, y: r.pos.y, z: r.pos.z, r: 8, h: 5 });
+  }
   function dropHeli() {
     const r = HELI.rec;
     HELI.rec = null; HELI.forArena = null; HELI.forSites = null;
@@ -1911,6 +1916,8 @@
     }
     // lost (shot down, crashed): the replacement is on the pad, put down unseen
     if (HELI.rec && fresh && pad && !unseen(pad.x, pad.z)) return false;
+    // the first one too: made President in sight of the pad, no helicopter grows out of it
+    if (pad && CBZ.unseen && !CBZ.unseen({ x: pad.x, z: pad.z, r: 8, h: 5 })) return false;
     if (HELI.rec) dropHeli();
     return buildHeli();
   }
@@ -2018,10 +2025,10 @@
     if (stale() && MC.where !== "none") teardown(true);
     if (pres.kind === "vacant" || !site) {
       if (!RUN && MC.where !== "none") teardown(false);
-      if (HELI.rec) dropHeli();
+      if (HELI.rec && heliUnwatched()) dropHeli();
       return;
     }
-    if (pres.kind === "player") ensureHeli(); else if (HELI.rec && !HELI.rec.taken) dropHeli();
+    if (pres.kind === "player") ensureHeli(); else if (HELI.rec && !HELI.rec.taken && heliUnwatched()) dropHeli();
     const P = CBZ.player, pp = P && P.pos;
     // the parked column is staged while the estate can be seen (core/sight.js,
     // from the EYE), not 500 m from the body: from a heli or the far end of

@@ -333,7 +333,10 @@
   function drop(o, x, y, z, vx, vy, vz, floor, secs) {
     const B = OB(); (CBZ.prisonRoot || CBZ.scene).add(o); o.position.set(x, y, z); o.scale.setScalar(1);
     litter.push({ o: o, vx: vx || 0, vy: vy || 0, vz: vz || 0, f: floor || 0, t: secs || 60, rx: 3 + Math.random() * 5, rz: 2 + Math.random() * 4, down: false, rest: o.userData.rest || 0.036 });
-    if (litter.length > 14) { const L = litter.shift(); if (B && L.o.userData.kind) B.give(L.o); else if (L.o.parent) L.o.parent.remove(L.o); }
+    if (litter.length > 14) {                          // too many: the oldest that nobody sees, and only far over the count the oldest of all
+      let i = CBZ.unseen ? litter.findIndex(function (L) { const p = L.o.position; return L.down && CBZ.unseen({ x: p.x, y: p.y, z: p.z, r: 0.15, h: 0.2 }); }) : 0; if (i < 0 && litter.length > 40) i = 0;
+      if (i >= 0) { const L = litter.splice(i, 1)[0]; if (B && L.o.userData.kind) B.give(L.o); else if (L.o.parent) L.o.parent.remove(L.o); }
+    }
   }
   // whatever lies within r of here is cleared up
   function tidy(x, z, r) {
@@ -357,7 +360,8 @@
           o.position.y = L.f + L.rest; if (CBZ.worldSfx) CBZ.worldSfx(o.userData.sfx || "thud", o.position.x, o.position.z, { ref: 5, volume: 0.45, gap: 0.08 });
           if (L.vy < -1.6) { L.vy *= -0.24; L.vx *= 0.4; L.vz *= 0.4; L.rx *= 0.3; L.rz *= 0.3; } else { L.down = true; o.rotation.x = o.userData.flat ? 0 : Math.PI / 2; o.rotation.z = o.userData.flat ? 0 : o.rotation.z; }
         }
-      } else if (L.t <= 0 && p && Math.hypot(p.x - o.position.x, p.z - o.position.z) > 22) { litter.splice(i, 1); const B = OB(); if (B && o.userData.kind) B.give(o); else if (o.parent) o.parent.remove(o); }
+      } else if (L.t <= 0 && p && Math.hypot(p.x - o.position.x, p.z - o.position.z) > 22 && (L.ask = (L.ask || 0) - dt) <= 0 &&
+        (L.ask = 1, !CBZ.unseen || CBZ.unseen({ x: o.position.x, y: o.position.y, z: o.position.z, r: 0.15, h: 0.2 }))) { litter.splice(i, 1); const B = OB(); if (B && o.userData.kind) B.give(o); else if (o.parent) o.parent.remove(o); }      // (far is not enough: nobody sees it go)
     }
   }
 

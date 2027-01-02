@@ -4531,6 +4531,9 @@
       sp.group.updateMatrixWorld(true);
       _inV3.set(sp.lx || 0, sp.ly != null ? sp.ly : 0.18, sp.lz || 0);
       sp.group.localToWorld(_inV3);
+      // (in play a car, a blown-up one's successor too, is put on its pad only while nobody sees the pad)
+      if (play && CBZ.unseen) { const now = CBZ.now || 0; sp.askedAt = sp.askedAt || now; if (!CBZ.unseen({ x: _inV3.x, y: _inV3.y, z: _inV3.z, r: 2.6, h: 1.8, waited: (now - sp.askedAt) / 1000 })) continue; }
+      sp.askedAt = 0;
       const gy = (sp.group.rotation && sp.group.rotation.y) || 0;
       const wh = (sp.ang || 0) + gy;
       let c = null;
