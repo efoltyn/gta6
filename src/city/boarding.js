@@ -1841,6 +1841,8 @@
       if (!nd) return null;
       seat = nd.seat; door = nd.door;
     }
+    // (beside a dead man, or one who is out cold, nobody sits down: whoever wants the car has him out first)
+    if (seat && !seat.isDriver && !npc && jackable(car)) { seat = m.byId.driver; door = m.byDoor[seat.doorId] || door; }
     if (!seat || seat.isDriver) return { mode: "drive", seat: m.byId.driver || null, door: door };
     /* ALONE, BY WHICHEVER DOOR, HE DRIVES. On a phone one taps the car, not a door: whoever stood on its right got the
        passenger's seat of an empty car and two buttons, View and Take the wheel, and no pedals. SEAT is still there for who
@@ -1885,6 +1887,7 @@
   CBZ.cityDoorEnter = function () {
     const car = doorCar;
     if (!car || car.dead || !CBZ.cityEnterVehicle) return false;
+    if (car._netCar) return CBZ.netTakeCar(car);
     return CBZ.cityEnterVehicle(car) !== false;
   };
   /* WHICH CAR. The door you are standing at, not the car whose CENTRE is
@@ -1893,7 +1896,7 @@
      then found no door in range and showed nothing at all (or pinned the
      verb on the wrong car). Every stopped car within reach offers its own
      door; the nearest DOOR wins. */
-  const _dwT = { x: 0, y: 0, z: 0 };
+  const _dwT = { x: 0, y: 0, z: 0 }, hosts = [];
   CBZ.onThirdDriving(33.3, function () {
     doorCar = null;
     // (the city's pin: the islands pin their own "Drive" on the car, world/island_vehicles.js)
@@ -1902,16 +1905,17 @@
     if (!P || P.dead || P.driving || P._aircraft || P._doorArc) return;
     const S = CBZ.carSeats, list = CBZ.cityCars;
     if (!S || !list) return;
-    let car = null, pick = null, d2 = 3.2 * 3.2;
-    for (let i = 0; i < list.length; i++) {
-      const c = list[i];
-      if (!c || c.player || c.dead || c._cineLocked || !c.pos) continue;
+    let car = null, pick = null, d2 = 3.2 * 3.2; hosts.length = 0;
+    if (CBZ.netPuppetCars && CBZ.net && CBZ.net.guest && CBZ.net.guest()) CBZ.netPuppetCars(hosts);      // (somebody else's town: his cars are in no list of mine)
+    for (let i = 0; i < list.length + hosts.length; i++) {
+      const c = list[i] || hosts[i - list.length];
+      if (!c || c._deferred && c._netCar || c.player || c.dead || c._cineLocked || !c.pos) continue;
       if (Math.abs((c.pos.y || 0) - (P.pos.y || 0)) > 2.35) continue;
       const cx = c.pos.x - P.pos.x, cz = c.pos.z - P.pos.z;
       if (cx * cx + cz * cz > 49) continue;
       // a car still rolling offers no door (the pull-out's own speed rule)
       if (CBZ.pullOut ? CBZ.pullOut.speedOf(c) > CBZ.pullOut.MAX_V : Math.abs(c.v || 0) > 2.4) continue;
-      const pk = choosePlayerSeat(c, null);
+      const pk = c._netCar ? hostsSeat(c) : choosePlayerSeat(c, null);
       if (!pk || !pk.door) continue;
       S.doorWorld(c, pk.door, _dwT);
       const dx = _dwT.x - P.pos.x, dz = _dwT.z - P.pos.z;
@@ -1923,11 +1927,13 @@
     doorCar = car; driverDoor = pick.mode === "drive";
     CBZ.prisonPrompt("car-door", "@cityDoorEnter", verb, { at: _dw, d2: d2, key: "F", city: true });
   });
-  function jackable(car) {
-    if (CBZ.pullOut && CBZ.pullOut.occupantOf) return !!CBZ.pullOut.occupantOf(car, "driver");
-    const o = CBZ.carSeats && CBZ.carSeats.occupant(car, "driver");
-    return !!((o && o.kind === "npc") || car.npcDriver);
+  // one of the host's: he gives the whole car, so every door is the wheel
+  function hostsSeat(c) {
+    const S = CBZ.carSeats, m = S.of(c), nd = m && S.nearestDoor(c, CBZ.player.pos.x, CBZ.player.pos.z, function () { return true; });
+    return nd ? { mode: "drive", seat: m.byId.driver || null, door: nd.door } : null;
   }
+  // (somebody is at the wheel, alive or dead: the seats' own answer, the one the glass shows)
+  function jackable(car) { const p = CBZ.carSeats && CBZ.carSeats.sitter(car, "driver"); return !!p && p !== "player"; }
   // the prompt census (systems/interactions.js prisonPromptAudit) counts this site
   (CBZ._prisonPromptSites || (CBZ._prisonPromptSites = [])).push(
     { id: "car-door", act: "@cityDoorEnter", was: "no prompt at all: E on a car always took the driver's seat" }
@@ -1973,6 +1979,7 @@
         return true;
       }
       if (CBZ.cuffedPlayer && CBZ.cuffedPlayer.on()) return false;
+      if (car._netNid && CBZ.netTakeCar && jackable(car)) return CBZ.netTakeCar(car);      // (the man in it is the host's)
       if (car._sleep || car._proxy || car._deferred) CBZ.cityWakeCar?.(car);
       const self = this, args = arguments;
       const pick = choosePlayerSeat(car, opts);
