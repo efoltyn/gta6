@@ -35,6 +35,7 @@
      perception.sees(obs, target, opts)  .seesPoint(obs, x, y, z, opts)
      perception.awareness(obs, target, dt, opts) -> 0..1 (>=1 SPOTTED)
      perception.noise(x, z, loudness_m, kind, source) -> listeners reached
+       + .noiseOf(the same) -> ev  + .hears(ev, b): one brain of near() asked at a time
      perception.blind(actor)  .addBlind(fn)  .setOcclusion(fn, + game?)  .setLight(fn)
        awareness opts.reason 0 = seen but no reason to care: the meter still drains
      + perception.occluded(ox,oy,oz, tx,ty,tz)  + perception.NOISE (default radii by kind)
@@ -50,6 +51,7 @@
 
      social.faction(a)  .setAttitude(fa, fb, v)  .attitude(a, b)  .clique(a)
      social.cliqueMates(a, radius)  social.crime(kind, x, z, perp, severity, opts)
+       + social.crimeOf(the same) -> ev  + social.witness(ev, b): one brain of near() asked at a time
      social.onReport(game, fn) -> unsubscribe   social.retaliate(victim, aggressor, harm)
      + social.silence(witness, how) (alias cancelReport)  + social.pending()
      + social.fileNow(witness)  + social.holdReport(witness)  + social.accuse(w, perp, kind, sev, opts)
@@ -651,24 +653,28 @@
   /* HEARING — gungame's noise(): everyone inside the radius hears it, and the
      nearest/newest sound wins the slot. Walls halve the radius. */
   const NOISE = { gunshot: 48, explosion: 120, scream: 22, fight: 12, footstep: 5, glass: 16, alarm: 60, shout: 18, crash: 30 };
-  function noise(x, z, loud, kind, source) {
+  /* A noise (noiseOf) and one pair of ears (hears): noise() asks everybody at once, and behind a wall or not is a ray for each.
+     A whole street is asked some at a time (city/brain_city.js, NEWS). */
+  function noiseOf(x, z, loud, kind, source) {
     if (loud == null) loud = NOISE[kind] || 15;
-    const maxR = loud * 1.5;
-    const list = near(x, z, maxR, _noiseBuf);
-    const t = now();
+    return { x: x, z: z, loud: loud, kind: kind, source: source, R: loud * 1.5, t: now() };
+  }
+  function hears(ev, b) {
+    const a = b.actor, x = ev.x, z = ev.z, loud = ev.loud;
+    if (a === ev.source || a.dead || a.ko > 0) return false;
+    if (a.asleep && loud < 40) return false;            // only a real bang wakes a sleeper
+    const r = loud * (b.arch.hearMul || 1);
+    const dx = ax(a) - x, dz = az(a) - z;
+    const d = Math.sqrt(dx * dx + dz * dz);
+    if (d > r) return false;
+    if (d > r * 0.5 && occluded(x, 1.2, z, ax(a), ay(a) + 1.5, az(a), b.game)) return false;   // through a wall: half range
+    hear(a, x, z, ev.kind, ev.source, d, ev.t);
+    return true;
+  }
+  function noise(x, z, loud, kind, source) {
+    const ev = noiseOf(x, z, loud, kind, source), list = near(x, z, ev.R, _noiseBuf);
     let n = 0;
-    for (let i = 0; i < list.length; i++) {
-      const b = list[i], a = b.actor;
-      if (a === source || a.dead || a.ko > 0) continue;
-      if (a.asleep && loud < 40) continue;            // only a real bang wakes a sleeper
-      const r = loud * (b.arch.hearMul || 1);
-      const dx = ax(a) - x, dz = az(a) - z;
-      const d = Math.sqrt(dx * dx + dz * dz);
-      if (d > r) continue;
-      if (d > r * 0.5 && occluded(x, 1.2, z, ax(a), ay(a) + 1.5, az(a), b.game)) continue;   // through a wall: half range
-      hear(a, x, z, kind, source, d, t);
-      n++;
-    }
+    for (let i = 0; i < list.length; i++) if (hears(ev, list[i])) n++;
     list.length = 0;      // (nobody is held till the next bang)
     return n;
   }
@@ -684,7 +690,7 @@
   }
 
   const perception = {
-    sees: sees, seesPoint: seesPoint, awareness: awareness, noise: noise, blind: blind,
+    sees: sees, seesPoint: seesPoint, awareness: awareness, noise: noise, noiseOf: noiseOf, hears: hears, blind: blind,
     occluded: occluded, NOISE: NOISE,
     spotted: function (obs, target) { const b = obs && obs._brain; const r = b ? seenRec(b, target, false) : null; return !!(r && r.aware >= 1); },
     addBlind: function (fn) { if (typeof fn === "function" && blindFns.indexOf(fn) < 0) blindFns.push(fn); return function () { const i = blindFns.indexOf(fn); if (i >= 0) blindFns.splice(i, 1); }; },
@@ -943,76 +949,82 @@
     for (let i = 0; i < RESP.length; i++) { r -= _wW[i]; if (r <= 0) return RESP[i]; }
     return "ignore";
   }
-  function crime(kind, x, z, perp, severity, opts) {
+  /* A crime (crimeOf) and one pair of eyes (witness: true if it is news to him and he is one now). crime() asks everybody at once;
+     a whole street is asked some at a time (city/brain_city.js, NEWS). opts are the crime's own: nobody may use them again
+     while people are still being asked. */
+  function crimeOf(kind, x, z, perp, severity, opts) {
     opts = opts || {};
     const sev = clamp01(severity == null ? 0.5 : severity);
     // an unknown kind makes the noise its violence makes (shouts, screams)
     const loud = opts.loud != null ? opts.loud : (LOUD[kind] != null ? LOUD[kind] : Math.round(sev * 14));
     const sight = opts.sightRange != null ? opts.sightRange : 30;
-    const R = Math.max(sight, loud * 1.5);
-    const list = near(x, z, R, _wit);
-    const t = now();
-    const perpIsPlayer = perp && factionOf(perp) === "player";
-    // the crime's own fields ride every report it produces (one copy per crime,
-    // because callers reuse their opts object)
-    let snap = null;
-    let n = 0;
-    for (let i = 0; i < list.length; i++) {
-      const b = list[i], a = b.actor;
-      if (a === perp || blind(a)) continue;
-      const d = Math.hypot(ax(a) - x, az(a) - z);
-      let saw = d <= sight && seesPoint(a, x, opts.y || 0, z, { range: Math.min(sight, b.arch.viewDist * 1.5) });
-      if (!saw && a === opts.victim) saw = true;
-      let heardIt = false;
-      if (!saw && loud > 0) {
-        const r = loud * (b.arch.hearMul || 1);
-        heardIt = d <= r && (d <= r * 0.5 || !occluded(x, 1.2, z, ax(a), ay(a) + 1.5, az(a), b.game));
-      }
-      if (!saw && !heardIt) continue;
-      if (!snap) { snap = {}; for (const k in opts) snap[k] = opts[k]; }
-      // a witness who only HEARD it knows where, not who
-      const w = witnessRec(b);
-      if (w.reportAt != null && !w.reported && w.severity > sev) continue;   // keeps the WORST thing they saw
-      // THE NEXT BLOW OF THE SAME FIGHT IS THE SAME CRIME. Every blow asked every
-      // witness again what he does about it, and the die ran out for all of them:
-      // by the tenth a man who had stood and watched had run, filmed and phoned.
-      if (w.kind === kind && w.response && !w.cancelled && (w.saw || !saw) && (!saw || w.perp === perp) && t - (w.last || w.t) < 10 && t >= w.t && a !== opts.victim) { w.last = t; continue; }
-      w.last = t;
-      w.kind = kind; w.x = x; w.z = z; w.perp = saw ? perp : null; w.severity = sev; w.t = t;
-      w.saw = saw; w.cancelled = false; w.reported = false; w.game = opts.game || null; w.opts = snap;
-      w.response = a === opts.victim ? (b.personality.courage > 0.6 ? "intervene" : "flee") : pickWitness(b, sev, d, perp);
-      if (perp && saw) memSee(a, perp);
-      hear(a, x, z, kind, perp, d, t);
-      // who phones it in, and when
-      let pr = w.response === "report" ? 1 : w.response === "film" ? 0.5 : w.response === "flee" ? 0.35
-        : w.response === "intervene" ? (isAuthority(b) ? 1 : 0.25) : w.response === "cower" ? 0.1 : 0;
-      if (a === opts.victim) pr = Math.max(pr, 0.8);
-      if (perpIsPlayer) pr *= 1 - rep.get(b.faction).fear * 0.6;
-      if (opts.noReport || attitude(a, perp) > 0.5) pr = 0;
-      // the game's own say on who talks (a snitch trait, the yard's code, a
-      // neighbourhood): a multiplier, per game or global
-      if (pr > 0) {
-        const bf = (b.game != null && BIAS[b.game]) || BIAS["*"];
-        if (bf) {
-          _cInfo.kind = kind; _cInfo.x = x; _cInfo.z = z; _cInfo.perp = perp; _cInfo.severity = sev; _cInfo.opts = snap; _cInfo.saw = saw;
-          const m = +bf(a, _cInfo);
-          if (m >= 0) pr *= m;
-        }
-      }
-      if (pr > 0 && rng() < Math.min(1, pr)) {
-        const delay = isAuthority(b) ? 0.6 + rng() * 1.2                   // a radio
-          : w.response === "flee" ? 6 + rng() * 6                           // once they're clear
-            : 3 + rng() * 6;                                                // dialling / walking to a cop
-        w.reportAt = t + (opts.instant ? 0 : delay);
-        if (pending.indexOf(b) < 0) pending.push(b);
-        // a reporter with an officer in sight walks up to him (city peds'
-        // beginReport); otherwise it is a phone call from where he stands
-        w.toAuth = isAuthority(b) ? null : nearestAuthority(ax(a), az(a), 40, b);
-      } else { w.reportAt = null; w.toAuth = null; }
-      // a witnessed killing frightens the whole street a little more of you
-      if (perpIsPlayer && sev >= 0.7) rep.get(b.faction).fear = clamp01(rep.get(b.faction).fear + 0.01);
-      n++;
+    return { kind: kind, x: x, z: z, perp: perp, sev: sev, loud: loud, sight: sight, R: Math.max(sight, loud * 1.5), t: now(), opts: opts,
+      byPlayer: !!perp && factionOf(perp) === "player",
+      snap: null };                // the crime's own fields ride every report it produces (one copy per crime, because callers reuse their opts object)
+  }
+  function witness(ev, b) {
+    const a = b.actor, kind = ev.kind, x = ev.x, z = ev.z, perp = ev.perp, sev = ev.sev, loud = ev.loud, sight = ev.sight, opts = ev.opts, t = ev.t;
+    if (a === perp || blind(a)) return false;
+    // (he saw this man do this a moment ago: what he makes of it is settled, below, and needs no look through the town again)
+    const had = b.witness;
+    if (had && had.saw && had.kind === kind && had.response && !had.cancelled && had.perp === perp && t - (had.last || had.t) < 10 && t >= had.t && a !== opts.victim) { had.last = t; return false; }
+    const d = Math.hypot(ax(a) - x, az(a) - z);
+    let saw = d <= sight && seesPoint(a, x, opts.y || 0, z, { range: Math.min(sight, b.arch.viewDist * 1.5) });
+    if (!saw && a === opts.victim) saw = true;
+    let heardIt = false;
+    if (!saw && loud > 0) {
+      const r = loud * (b.arch.hearMul || 1);
+      heardIt = d <= r && (d <= r * 0.5 || !occluded(x, 1.2, z, ax(a), ay(a) + 1.5, az(a), b.game));
     }
+    if (!saw && !heardIt) return false;
+    if (!ev.snap) { ev.snap = {}; for (const k in opts) ev.snap[k] = opts[k]; }
+    // a witness who only HEARD it knows where, not who
+    const w = witnessRec(b);
+    if (w.reportAt != null && !w.reported && w.severity > sev) return false;   // keeps the WORST thing they saw
+    // THE NEXT BLOW OF THE SAME FIGHT IS THE SAME CRIME. Every blow asked every
+    // witness again what he does about it, and the die ran out for all of them:
+    // by the tenth a man who had stood and watched had run, filmed and phoned.
+    if (w.kind === kind && w.response && !w.cancelled && (w.saw || !saw) && (!saw || w.perp === perp) && t - (w.last || w.t) < 10 && t >= w.t && a !== opts.victim) { w.last = t; return false; }
+    w.last = t;
+    w.kind = kind; w.x = x; w.z = z; w.perp = saw ? perp : null; w.severity = sev; w.t = t;
+    w.saw = saw; w.cancelled = false; w.reported = false; w.game = opts.game || null; w.opts = ev.snap;
+    w.response = a === opts.victim ? (b.personality.courage > 0.6 ? "intervene" : "flee") : pickWitness(b, sev, d, perp);
+    if (perp && saw) memSee(a, perp);
+    hear(a, x, z, kind, perp, d, t);
+    // who phones it in, and when
+    let pr = w.response === "report" ? 1 : w.response === "film" ? 0.5 : w.response === "flee" ? 0.35
+      : w.response === "intervene" ? (isAuthority(b) ? 1 : 0.25) : w.response === "cower" ? 0.1 : 0;
+    if (a === opts.victim) pr = Math.max(pr, 0.8);
+    if (ev.byPlayer) pr *= 1 - rep.get(b.faction).fear * 0.6;
+    if (opts.noReport || attitude(a, perp) > 0.5) pr = 0;
+    // the game's own say on who talks (a snitch trait, the yard's code, a
+    // neighbourhood): a multiplier, per game or global
+    if (pr > 0) {
+      const bf = (b.game != null && BIAS[b.game]) || BIAS["*"];
+      if (bf) {
+        _cInfo.kind = kind; _cInfo.x = x; _cInfo.z = z; _cInfo.perp = perp; _cInfo.severity = sev; _cInfo.opts = ev.snap; _cInfo.saw = saw;
+        const m = +bf(a, _cInfo);
+        if (m >= 0) pr *= m;
+      }
+    }
+    if (pr > 0 && rng() < Math.min(1, pr)) {
+      const delay = isAuthority(b) ? 0.6 + rng() * 1.2                   // a radio
+        : w.response === "flee" ? 6 + rng() * 6                           // once they're clear
+          : 3 + rng() * 6;                                                // dialling / walking to a cop
+      w.reportAt = t + (opts.instant ? 0 : delay);
+      if (pending.indexOf(b) < 0) pending.push(b);
+      // a reporter with an officer in sight walks up to him (city peds'
+      // beginReport); otherwise it is a phone call from where he stands
+      w.toAuth = isAuthority(b) ? null : nearestAuthority(ax(a), az(a), 40, b);
+    } else { w.reportAt = null; w.toAuth = null; }
+    // a witnessed killing frightens the whole street a little more of you
+    if (ev.byPlayer && sev >= 0.7) rep.get(b.faction).fear = clamp01(rep.get(b.faction).fear + 0.01);
+    return true;
+  }
+  function crime(kind, x, z, perp, severity, opts) {
+    const ev = crimeOf(kind, x, z, perp, severity, opts), list = near(x, z, ev.R, _wit);
+    let n = 0;
+    for (let i = 0; i < list.length; i++) if (witness(ev, list[i])) n++;
     return n;
   }
   function witnessRec(b) {
@@ -1178,7 +1190,7 @@
     faction: function (a) { return factionOf(a); },
     setAttitude: setAttitude, attitude: attitude,
     clique: function (a) { return a && a._brain ? a._brain.clique : null; },
-    cliqueMates: cliqueMates, crime: crime, onReport: onReport, retaliate: retaliate,
+    cliqueMates: cliqueMates, crime: crime, crimeOf: crimeOf, witness: witness, onReport: onReport, retaliate: retaliate,
     silence: silence, cancelReport: silence, fileNow: fileNow, holdReport: holdReport, accuse: accuse,
     setReportBias: setReportBias, setLeader: setLeader, leader: function (c) { return LEADERS[c] || null; },
     pending: function () { return pending.length; },

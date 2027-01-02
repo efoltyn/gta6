@@ -216,17 +216,18 @@
     if (CBZ.deviceClass === "phone" && cur && P && (P.driving || P._aircraft)) return;
     const drivingFast = !hot && P && (((CBZ.sight && CBZ.sight().speed) || 0) > 6 || (P.veh && Math.abs(P.veh.speed || P.veh.v || 0) > 6));
     if (drivingFast) return;
+    // (the grids first: somebody waits for them, and until the new index is done the old one answers)
+    if (wanted.length && stepGrids(hot ? SLICE_MS : 0.6)) return;
     if (building) { stepBuild(hot ? SLICE_MS : 0.6); return; }
-    if (gridQueue) { stepGrids(hot ? SLICE_MS : 0.6); return; }
     // (two minutes without a shot, half a minute when memory is short: the list lets go of what it names, and the grids go with it)
-    if (cur && t - lastShotT > (CBZ.memory && CBZ.memory.tight ? 30 : 120) && !building) { cur = null; gridQueue = null; triGrids = new WeakMap(); STAMPS = new Uint32Array(0); return; }
+    if (cur && t - lastShotT > (CBZ.memory && CBZ.memory.tight ? 30 : 120) && !building) { cur = null; wanted = []; triGrids = new WeakMap(); STAMPS = new Uint32Array(0); return; }
     if (!cur) { if (hot && CBZ.scene && CBZ.game && CBZ.game.state === "playing") startBuild(); return; }
     if (hot && (t - cur.t > REFRESH || (P && P.pos && Math.max(Math.abs(P.pos.x - cur.x), Math.abs(P.pos.z - cur.z)) > REACH * 0.5))) startBuild();
   };
   if (CBZ.onAlways) CBZ.onAlways(54, tickFn);
   CBZ.surfaceIndexReset = function () { cur = null; next = null; stack = null; skipRoots = null; building = false; pendInst = null; };
   // tools / tests: build the whole index now
-  CBZ.surfaceIndexBuildNow = function () { startBuild(); while (building) stepBuild(1e9); stepGrids(1e9); return cur ? cur.n : 0; };
+  CBZ.surfaceIndexBuildNow = function () { startBuild(); while (building) stepBuild(1e9); while (wanted.length) stepGrids(1e9); return cur ? cur.n : 0; };
 
   // ---- narrowphase ------------------------------------------------------
   // per-geometry triangle grid in LOCAL space over the two widest axes
@@ -303,8 +304,9 @@
     while (!J.ready) stepJob(J, 1e9);
     return J;
   }
-  // the background: grids for every big mesh in the index, ahead of any shot
-  let gridQueue = null, gridQi = 0;
+  // the background: grids made ahead of any shot, for what the eye rests on (surfaceAhead), for what a patient query met,
+  // and off the phone for every big mesh in the index
+  let wanted = [];
   function queueGrids(ix) {
     const seen = new Set(), q = [];
     const add = function (e) {
@@ -321,19 +323,24 @@
     };
     for (let i = 0; i < ix.big.length; i++) add(ix.big[i]);
     ix.cells.forEach(function (a) { for (let i = 0; i < a.length; i++) add(a[i]); });
-    gridQueue = q; gridQi = 0;
+    wanted = q;
   }
+  const trisOf = (g) => ((g.index ? g.index.count : g.attributes.position.count) / 3) | 0;
+  // true: it worked at one
   function stepGrids(ms) {
-    const t0 = performance.now();
-    while (gridQueue && gridQi < gridQueue.length) {
-      const g = gridQueue[gridQi];
-      if (g.attributes && g.attributes.position && folded(g)) { if (!(g._gridWait > 90)) { g._gridWait = (g._gridWait | 0) + 1; return; } }
-      if (!g.attributes || !g.attributes.position || !bindGeo(g)) { gridQi++; continue; }
-      const J = jobOf(g);
-      while (!J.ready) { stepJob(J, CBZ.isMobileDevice ? 3000 : 20000); if (performance.now() - t0 > ms) return; }
-      gridQi++;
+    const t0 = performance.now(); let did = false;
+    for (let n = wanted.length; n > 0; n--) {
+      const g = wanted[0], here = g.attributes && g.attributes.position;
+      // (its corners are being opened on the other thread: the next one meanwhile)
+      if (here && folded(g) && (g._gridWait = (g._gridWait | 0) + 1) <= 90) { wanted.push(wanted.shift()); continue; }
+      if (here && bindGeo(g) && trisOf(g) > BIG_TRIS) {
+        const J = jobOf(g); did = true;
+        while (!J.ready) { stepJob(J, CBZ.isMobileDevice ? 3000 : 20000); if (performance.now() - t0 > ms) return true; }
+      }
+      g._gridWait = 0; wanted.shift();
+      if (performance.now() - t0 > ms) return true;
     }
-    gridQueue = null;
+    return did;
   }
 
   const _inv = new THREE.Matrix4(), _lo = new THREE.Vector3(), _ld = new THREE.Vector3();
@@ -423,7 +430,7 @@
      caller has the plain wall behind it) and leaves it on the list; the grid is made a
      slice a frame, and from then on every round finds it. Your own shot never waits. */
   let soft = false;
-  function wantGrid(g) { if (!gridQueue) { gridQueue = []; gridQi = 0; } if (gridQueue.indexOf(g, gridQi) < 0) gridQueue.push(g); }
+  function wantGrid(g) { if (wanted.indexOf(g) < 0) wanted.push(g); }
   function testEntry(ent, far) {
     const o = ent.o;
     const g = o.geometry;
@@ -522,9 +529,8 @@
     for (let d = 0; p && d < 64; d++) { if (p.visible === false) return false; if (p === CBZ.scene) return true; p = p.parent; }
     return false;
   }
-  function slabHit(ent, ox, oy, oz, dx, dy, dz, far) {
+  function slabHit(ent, ox, oy, oz, dx, dy, dz, far, pad) {
     let tmin = 0, tmax = far, t1, t2, s;
-    const pad = 0.02;
     if (Math.abs(dx) < 1e-12) { if (ox < ent.minX - pad || ox > ent.maxX + pad) return false; }
     else { t1 = (ent.minX - pad - ox) / dx; t2 = (ent.maxX + pad - ox) / dx; if (t1 > t2) { s = t1; t1 = t2; t2 = s; } if (t1 > tmin) tmin = t1; if (t2 < tmax) tmax = t2; if (tmin > tmax) return false; }
     if (Math.abs(dy) < 1e-12) { if (oy < ent.minY - pad || oy > ent.maxY + pad) return false; }
@@ -539,27 +545,22 @@
   function consider(ent, far) {
     if (ent.stamp === qStamp) return;
     ent.stamp = qStamp; prof.ent++;
-    if (!slabHit(ent, WOX, WOY, WOZ, WDX, WDY, WDZ, haveBest ? best.distance : far)) return;
+    if (!slabHit(ent, WOX, WOY, WOZ, WDX, WDY, WDZ, haveBest ? best.distance : far, 0.02)) return;
     prof.slab++;
     if (!stillThere(ent)) return;
     testEntry(ent, far);
   }
 
-  /* THE QUERY. Returns the pooled `best` or null. */
-  // (patient: a mesh without a grid is passed over, and gets one: see SOMEBODY ELSE'S ROUND)
-  CBZ.surfaceHit = function (ox, oy, oz, dx, dy, dz, far, patient) {
-    soft = !!patient; CBZ.surfaceHit.passed = false;
-    lastShotT = nowS();
-    if (!cur) { CBZ.surfaceHit.passed = true; if (!building) startBuild(); return null; }   // first shot of a session: the index is on its way
+  // the line from now on: to everybody it may meet in turn, the nearest cells first
+  function along(ox, oy, oz, dx, dy, dz, far, each) {
     const l = Math.hypot(dx, dy, dz);
-    if (!(l > 1e-9) || !(far > 0)) return null;
     WOX = ox; WOY = oy; WOZ = oz;
     WDX = dx / l; WDY = dy / l; WDZ = dz / l;
     _O.set(WOX, WOY, WOZ); _D.set(WDX, WDY, WDZ);
     haveBest = false;
     qStamp = (qStamp + 1) >>> 0;
     const big = cur.big;
-    for (let i = 0; i < big.length; i++) consider(big[i], far);
+    for (let i = 0; i < big.length; i++) each(big[i], far);
     // DDA over the XZ cells the segment crosses (cells nearest first)
     const adx = Math.abs(WDX), adz = Math.abs(WDZ);
     let cx = Math.floor(ox / CELL), cz = Math.floor(oz / CELL);
@@ -570,12 +571,42 @@
     let t = 0, guard = 0;
     while (t <= far && guard++ < 512) {
       const a = cur.cells.get(key(cx, cz));
-      if (a) for (let i = 0; i < a.length; i++) consider(a[i], far);
+      if (a) for (let i = 0; i < a.length; i++) each(a[i], far);
       const tn = Math.min(tmx, tmz);
       if (haveBest && best.distance <= tn) break;     // nothing in a later cell can be nearer
       if (tmx < tmz) { t = tmx; tmx += tdx; cx += sx; } else { t = tmz; tmz += tdz; cz += sz; }
     }
+  }
+
+  /* THE QUERY. Returns the pooled `best` or null. */
+  // (patient: a mesh without a grid is passed over, and gets one: see SOMEBODY ELSE'S ROUND)
+  CBZ.surfaceHit = function (ox, oy, oz, dx, dy, dz, far, patient) {
+    soft = !!patient; CBZ.surfaceHit.passed = false;
+    lastShotT = nowS();
+    if (!cur) { CBZ.surfaceHit.passed = true; if (!building) startBuild(); return null; }   // first shot of a session: the index is on its way
+    if (!(Math.hypot(dx, dy, dz) > 1e-9) || !(far > 0)) return null;
+    along(ox, oy, oz, dx, dy, dz, far, consider);
     return haveBest ? best : null;
+  };
+
+  /* THE EYE GOES BEFORE THE ROUND. Your own shot never waits, so it made every grid that was not there: up to 6 ms at
+     the trigger. With a gun out, whatever lies on the line of sight (within a step of it) is asked for now, and made a
+     slice a frame. Only boxes are looked at here. */
+  const AHEAD = 0.6;
+  function askFor(ent, far) {
+    if (ent.stamp === qStamp) return;
+    ent.stamp = qStamp;
+    const g = ent.o.geometry;
+    if (!g || !g.attributes || !g.attributes.position || !slabHit(ent, WOX, WOY, WOZ, WDX, WDY, WDZ, far, AHEAD)) return;
+    if (onCard(g.attributes.position) || onCard(g.index) || !stillThere(ent)) return;
+    if (folded(g)) { wantGrid(g); return; }
+    const J = trisOf(g) > BIG_TRIS ? triGrids.get(g) : null;
+    if (trisOf(g) > BIG_TRIS && !(J && J.ready && J.ver === g.attributes.position.version)) wantGrid(g);
+  }
+  CBZ.surfaceAhead = function (o, d, far) {
+    lastShotT = nowS();
+    if (!cur) { if (!building) startBuild(); return; }
+    along(o.x, o.y, o.z, d.x, d.y, d.z, Math.min(far, REACH), askFor);
   };
   /* ---- what the struck surface IS ------------------------------------------
      surfaceHitColor: the real colour at the hit (material x vertex colour x

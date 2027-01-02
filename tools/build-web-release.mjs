@@ -146,6 +146,8 @@ const shared=new Map(), compacted=new Map();let cuts=null;
 // pass here: it can hoist helpers to page scope. Worker source and code inspecting function text stay intact.
 // Functions the game is done with once the world stands are put away (idle-code.mjs, the list: idle-code.json), and
 // what one of them leaves behind is made outside it (idle-lift.mjs).
+// and what a shot needs is made ready again while a gun is out (ready-code.json).
+const ready=JSON.parse(readFileSync(path.join(ROOT,'tools/ready-code.json'),'utf8'));
 const idle=has('--all-code')||has('--count-runs')?{}:JSON.parse(readFileSync(path.join(ROOT,'tools/idle-code.json'),'utf8')), news=new Set();
 for(const f of readdirSync(path.join(ROOT,'src'),{recursive:true}))if(f.endsWith('.js')&&!f.startsWith('vendor'))newNames(readFileSync(path.join(ROOT,'src',f),'utf8'),news);
 let texts=0;
@@ -153,7 +155,7 @@ function away(js,p){
   if(has('--count-runs'))return counted(lift(js),p);
   if(has('--all-code'))return js;
   if(!idle[p])return plainVars(loopsAside(js));
-  const o=putAway(lift(js),new Set(idle[p]),texts,news); texts=putAway.next;
+  const o=putAway(lift(js),new Set(idle[p]),texts,news,undefined,ready[p]); texts=putAway.next;
   return plainVars(loopsAside(o));
 }
 function compact(p, read) {
