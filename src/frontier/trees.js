@@ -279,11 +279,12 @@ if(smoothstep(0.16,0.44,side)<fract(sin(dot(floor(vMapUv*vec2(46.0,110.0)),vec2(
   /* (no trunk within 1.8 m of another: what a jittered row now and then puts there is one tree twice, bough in bough, and its boughs
      flickered through each other. Of any kind and out of any wood: the groves of the open land, life.js, stood first, and a town's
      wood and the range's grow between them) */
-  const GROVES=new Map(),cell=v=>Math.floor(v/1.8),at=(a,b)=>(a+8192)*16384+b+8192,trunkBy=(G,p)=>{const a=cell(p.x),b=cell(p.z);for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){const q=G.get(at(a+i,b+j));if(q&&(q.x-p.x)**2+(q.z-p.z)**2<3.24)return true;}return false;};
+  let GROVES=new Map();
+  const cell=v=>Math.floor(v/1.8),at=(a,b)=>(a+8192)*16384+b+8192,trunkBy=(G,p)=>{const a=cell(p.x),b=cell(p.z);for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){const q=G.get(at(a+i,b+j));if(q&&(q.x-p.x)**2+(q.z-p.z)**2<3.24)return true;}return false;};
   const spaced=(L,own)=>L.filter(p=>{if(sightOfSign(p.x,p.z)||trunkBy(GROVES,p)||own!==GROVES&&trunkBy(own,p))return false;own.set(at(cell(p.x),cell(p.z)),p);return true;});
   // is there a tree of the open land's or a town's within r of (x, z)? A billboard stands where there is none (city/highwayboards.js)
   F.trunkNear=(x,z,r)=>{const a=cell(x),b=cell(z),n=Math.ceil(r/1.8);for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++)for(const G of [GROVES,TRUNKS]){const q=G.get(at(a+i,b+j));if(q&&Math.hypot(q.x-x,q.z-z)<r)return true;}return false;};
-  F.spaceGroves=woods=>{GROVES.clear();for(const k in woods)woods[k]=spaced(woods[k],GROVES);};
+  F.spaceGroves=woods=>{GROVES=new Map();for(const k in woods)woods[k]=spaced(woods[k],GROVES);if(C.packMap)GROVES=C.packMap(GROVES);};
   F.highWoodSteps=function*(root){
     if(!F.woodAt)return 0;
     const phone=C.deviceClass==="phone",step=phone?13:11,H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,pts={fir:[],firSnow:[]},lifts=[];

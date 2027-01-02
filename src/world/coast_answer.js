@@ -445,9 +445,10 @@
   // ============================================================
   const ANSWER = { patrol: null, hunter: null };
   const UNI = {
-    patrol: function (r, skin, hairs) { return { build: r() < 0.3 ? "f" : "m", skin: skin, hair: hairs[(r() * hairs.length) | 0], torso: 0x23405e, collar: 0x23405e, arms: 0x23405e, waist: 0x23405e, legs: 0x2b2f35, shoes: 0x1a1a1a, hat: "cap", hatColor: 0x23405e, cloth: 0x23405e }; },
-    hunter: function (r, skin, hairs) { const c = [0x5a4a2f, 0x3f4a3a, 0x6a3326][(r() * 3) | 0]; return { build: "m", skin: skin, hair: [0x8d8a84, 0x5b4a3a, 0xb5b2ab][(r() * 3) | 0], beard: "full", torso: c, collar: 0x2a2a28, arms: c, waist: 0xb07a1f, legs: 0xb07a1f, shoes: 0x23221f, hat: r() < 0.6 ? "cap" : undefined, hatColor: 0x2c3a44, cloth: c }; },
-    guard: function (r, skin, hairs) { const f = r() < 0.4, red = 0xc0221c; return { build: f ? "f" : "m", skin: skin, hair: hairs[(r() * hairs.length) | 0], arms: skin, collar: skin, torso: f ? red : skin, waist: f ? red : skin, legs: f ? skin : red, pelvis: red, shins: skin, shoes: skin, hat: "cap", hatColor: red, cloth: red, wear: "lifeguard" }; },
+    // (who: somebody, his build, skin, hair and face: entities/survivorbot.js. The job gives him its clothes and nothing else)
+    patrol: function (r, who) { return Object.assign({}, who, { torso: 0x23405e, collar: 0x23405e, arms: 0x23405e, waist: 0x23405e, legs: 0x2b2f35, shoes: 0x1a1a1a, hat: "cap", hatColor: 0x23405e, cloth: 0x23405e }); },
+    hunter: function (r, who) { const c = [0x5a4a2f, 0x3f4a3a, 0x6a3326][(r() * 3) | 0]; return Object.assign({}, who, { torso: c, collar: 0x2a2a28, arms: c, waist: 0xb07a1f, legs: 0xb07a1f, shoes: 0x23221f, hat: r() < 0.6 ? "cap" : undefined, hatColor: 0x2c3a44, cloth: c }, who.build === "f" ? null : { beard: "full", hair: [0x8d8a84, 0x5b4a3a, 0xb5b2ab][(r() * 3) | 0] }); },
+    guard: function (r, who) { const f = who.build === "f", skin = who.skin, red = 0xc0221c; return Object.assign({}, who, { arms: skin, collar: skin, torso: f ? red : skin, waist: f ? red : skin, legs: f ? skin : red, pelvis: red, shins: skin, shoes: skin, hat: "cap", hatColor: red, cloth: red, wear: "lifeguard" }); },
   };
   BD.dressed = function (who, fn) {                          // spawn somebody in the clothes of the job
     const keep = CBZ.beachSwimwear; CBZ.beachSwimwear = UNI[who];

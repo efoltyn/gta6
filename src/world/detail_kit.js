@@ -910,6 +910,8 @@
       // point just outside a wall still finds that wall's bucket.
       bucket(OR.grid, r, r.minX - 2, r.maxX + 2, r.minZ - 2, r.maxZ + 2, OR.cell);
     }
+    // (the three are whole: nothing is filed after this)
+    if (CBZ.packMap) { OR.rgrid = CBZ.packMap(OR.rgrid); OR.dgrid = CBZ.packMap(OR.dgrid); OR.grid = CBZ.packMap(OR.grid); }
     // everything props.js already placed + everything WE place, so two passes
     // never stack two props on one square metre
     OR.props = new Map();

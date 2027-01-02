@@ -160,10 +160,11 @@
     const nx = [], nz = [], adj = [];
     function node(x, z) { nx.push(x); nz.push(z); adj.push([]); return nx.length - 1; }
     function edge(a, b, w, si) { adj[a].push(b, w, si); adj[b].push(a, w, si); }
-    const grid = new Map();
+    let grid = new Map();
     for (let i = 0; i < segs.length; i++) {
       cellsOf(segs[i], 4, function (k) { let a = grid.get(k); if (!a) grid.set(k, (a = [])); a.push(i); });
     }
+    if (CBZ.packMap) grid = CBZ.packMap(grid);          // (only asked from here on)
     for (let i = 0; i < segs.length; i++) {
       const sg = segs[i];
       sg.na = sg.prev ? sg.prev.nb : node(sg.ax, sg.az); sg.nb = node(sg.bx, sg.bz);          // (the chords of one line share their points)
