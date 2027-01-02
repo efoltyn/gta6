@@ -1723,7 +1723,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
 <script src="src/world/basekit.js?v=alive0102+sites3+step1220+mem1220b"></script>
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
-<script src="src/city/army.js?v=p138+career1226+dispatch1226+shops1226+aviation1226+wing1226+gallery1+convoy1229+coup1229"></script>
+<script src="src/city/army.js?v=p140+career1226+dispatch1226+shops1226+aviation1226+wing1226+gallery1+convoy1229+coup1229"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=20261230k+career1226+wing1226+marks1227+coup1229"></script>
 <script src="src/city/technicalcrew.js?v=convoy1229"></script>
@@ -1840,7 +1840,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      arena_fights.js is the FIGHT SURFACES + sim. Both only run at world build,
      so either order works — keep them adjacent, still landmass order 40. -->
 <script src="src/city/arena_venue.js?v=p133+gnd1209+freedom1226"></script>
-<script src="src/city/arena_fights.js?v=p138+sites3+gnd1209+mem1220c+mem1220e+freedom1226"></script>
+<script src="src/city/arena_fights.js?v=p140+sites3+gnd1209+mem1220c+mem1220e+freedom1226"></script>
 <!-- street hardware kit: signal/lamp prototypes + the additive road light
      pools. Pure builders, no placement; props.js (next) places them. -->
 <script src="src/city/street_hardware.js?v=case1230+career1226"></script>
@@ -2216,7 +2216,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/motelnight.js?v=p131"></script>
 <script src="src/city/motelwindow.js?v=r49c"></script>
 <!-- somebody at the door at two in the night (city/motelcaller.js) -->
-<script src="src/city/motelcaller.js?v=doors1229"></script>
+<script src="src/city/motelcaller.js?v=p140"></script>
 <!-- your own flat at night, and the door you chose (city/homedoor.js) -->
 <script src="src/city/homedoor.js?v=crewdoc"></script>
 <!-- the people in the flats, who stay the same and remember (city/neighbours.js) -->
@@ -2317,7 +2317,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/systems/airline.js?v=p127+air24+ride2+dawn1+hall2+known1+brk1224+q1+q2+q3+q4+q5+career1226+encounters1229"></script>
 <script src="src/city/ticketing.js?v=rel761225+air24+career1226"></script>
 <script src="src/city/airport_life.js?v=p131+hall2+known1-arr2+career1226"></script>
-<script src="src/city/hijack.js?v=p131+ride2+career1226"></script>
+<script src="src/city/hijack.js?v=p140+ride2+career1226"></script>
 <!-- HIGHWAY CHECKPOINTS. Permanent policed shoulders, as opposed to the
      dynamic roadblock police.js already stages across your lane at 3 stars.
      The officers run police.js's OWN posted-officer brain (c._post) and the
@@ -2358,8 +2358,8 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- the trunk: a lid that opens, a body that rides in it (restrain.js's stow puts him there) -->
 <script src="src/city/cartrunk.js?v=real1228+encounters1229"></script>
 <script src="src/city/carthings.js?v=p131+encounters1229"></script>
-<script src="src/city/custody.js?v=p131+gangvans1208+jail4+career1226+encounters1229"></script>
-<script src="src/city/combat.js?v=crewdoc+floors1209+glass1213+fix1214+acoustic1225+career1226+range1226+motion1226+speed2"></script>
+<script src="src/city/custody.js?v=p140+gangvans1208+jail4+career1226+encounters1229"></script>
+<script src="src/city/combat.js?v=p140+floors1209+glass1213+fix1214+acoustic1225+career1226+range1226+motion1226+speed2"></script>
 <!-- B7 — RESOURCES: harvest nodes (needs CBZ.assets/placement/CBZ.CITY
      already loaded, and CBZ.cityEcon's Wood/Stone/Scrap/Hatchet/Pickaxe
      entries above). Loads right after city/combat.js, whose lightAttack/
@@ -2414,8 +2414,8 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/tackshop.js?v=horse1226"></script>
 <script src="src/city/westernwear.js?v=horse1226"></script>
 <!-- THE WESTERN STORE: horses for sale and for adoption (horsetrade.js), the building, its pens and the county yard (outfitter.js), what is on its shelves (outfitter_goods.js). -->
-<script src="src/city/horsetrade.js?v=p131"></script>
-<script src="src/city/outfitter.js?v=p104"></script>
+<script src="src/city/horsetrade.js?v=p140"></script>
+<script src="src/city/outfitter.js?v=p140"></script>
 <script src="src/city/outfitter_goods.js?v=real1227c"></script>
 <!-- A STABLE AT YOUR HOUSE (homestable.js): ordered at the address post, stood where the lot has room; your horses look out of it. -->
 <script src="src/city/homestable.js?v=p139"></script>
@@ -2520,7 +2520,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- WHAT KIND OF PLACE A SHOP IS (city/fitout_rooms.js): "food" is a chowder house, a corner store and a gelato counter alike. The trade off the
      lot, and that trade's floor, ceiling, walls, lamps, counter and set pieces, for fitout_work.js planShop. -->
 <script src="src/city/fitout_rooms.js?v=p128"></script>
-<script src="src/city/fitout_gang.js?v=crewdoc+hd3b+mem1220b"></script>
+<script src="src/city/fitout_gang.js?v=p140+hd3b+mem1220b"></script>
 <script src="src/city/family.js?v=p131"></script>
 <script src="src/city/swim.js?v=p115+gnd1209+city1213+sea1224f+deck1224+freedom1226"></script>
 <!-- TSUNAMI. The whole event is one number — the sea-level surge in
@@ -2551,7 +2551,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/gangops.js?v=r42b"></script>
 <!-- sims-overhaul wave 1: drivable military hardware + smart team combat (self-contained, self-registering via CBZ.interactions) -->
 <!-- city/ammotruck.js: the truck with the crane that loads a launcher again (city/unitmodels.js builds it) -->
-<script src="src/city/ammotruck.js?v=mis1224c"></script>
+<script src="src/city/ammotruck.js?v=p140"></script>
 <script src="src/city/militaryvehicles.js?v=p115+brk1224+career1226+aviation1226+raids1226+command1226"></script>
 <!-- STRATEGIC LAYER part 2 — the B-2 (registers into the militaryvehicles
      seam above), the bunker-buster and the nuke. Conventional blasts use the
@@ -2579,8 +2579,8 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      junction, planned from the zoning field; metro.js streams it through the fabric tiles. -->
 <script src="src/city/countryside.js?v=wm2a+bld1122f+bld1122g+l3d3rd"></script>
 <!-- THE PRECINCT'S LOT (city/precinct_site.js): the world plan's police station site paved, its yard fenced, claimed after the boroughs plan (order 44). -->
-<script src="src/city/jail_desk.js?v=flick1230"></script>
-<script src="src/city/jail_visits.js?v=talk1231"></script>
+<script src="src/city/jail_desk.js?v=p140"></script>
+<script src="src/city/jail_visits.js?v=p140"></script>
 <script src="src/city/doorwork.js?v=p131"></script>
 <script src="src/city/door_attempt.js?v=doors1229"></script>
 <script src="src/city/door_contact.js?v=doors1229"></script>
@@ -2699,7 +2699,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      Steward / Deckhand / Engineer), so a vessel with a bridge has somebody on
      it. After marina/boatyard (berths), aircraft (the helideck), vehicles
      (registration), citystaff (posts) and wildlife (the sea it sails on). -->
-<script src="src/city/yachts.js?v=p131+city1213+slice1224+career1226+harbor1226+raids1226"></script>
+<script src="src/city/yachts.js?v=p140+city1213+slice1224+career1226+harbor1226+raids1226"></script>
 <script src="src/city/seacrew.js?v=yacht1+raids1226+freedom1226"></script>
 <script src="src/city/armor.js?v=talk1231+shops1226"></script>
 <script src="src/city/whitehouse_armoury.js?v=arm0102"></script>
@@ -2714,7 +2714,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/pelts.js?v=anim1224"></script>
 <!-- 4d-4. GIG + CRIMINAL ECONOMY: player gig loops + own-a-company + NPC drivers -->
 <script src="src/city/gigs.js?v=p131+rider1231"></script>
-<script src="src/city/giglife.js?v=p131+civ3+rider1231"></script>
+<script src="src/city/giglife.js?v=p140+civ3+rider1231"></script>
 <script src="src/city/hud.js?v=doors1229+word1222+aptflow1209+bagbody1210+lands1224+street1226+motion1226"></script>
 <!-- drinking/tipsy system (a sibling agent's file — provides CBZ.cityDrink;
      loads after shops.js/hud so it can hook the same HUD/economy surface) -->
@@ -2789,7 +2789,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/hitman.js?v=talk1231"></script>
 <script src="src/city/dossier.js?v=inworld1"></script>
 <script src="src/city/hitman_fallout.js?v=talk1231"></script>
-<script src="src/city/agency.js?v=p131+civ3"></script>
+<script src="src/city/agency.js?v=p140+civ3"></script>
 <!-- AUTHORED HITMAN JOBS (one file each, registered with CBZ.hitmanJobs in
      city/hitman.js; delivered by the burner, the envelope and the folder).
      sawyou: the man on the pavement looks up your scope, draws a hand across
@@ -2822,7 +2822,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- Canonical story layer: the diegetic phone mounts first, then the campaign
      director drives the rooftop arrest, prison choice and contract chain. -->
 <script src="src/city/campaign_ui.js?v=perf1224h"></script>
-<script src="src/city/campaign.js?v=p131&frontier1220+aviation1226+liftoff1"></script>
+<script src="src/city/campaign.js?v=p140&frontier1220+aviation1226+liftoff1"></script>
 <script src="src/city/cinematics.js?v=p131+acoustic1225"></script>
 <script src="src/systems/humancontact.js?v=p136+fall1208+arms1208+corpse1213-forget-nb20+career1226+speed2"></script>
 <!-- THE ONE ROAD ROUTER (systems/roadgraph.js): the motorcade, the map arrows
@@ -3075,7 +3075,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- city/handsoff.js: CBZ.handsOff, somebody has his hands on the man they
      guard: hands first, a warning, then guns (protection.js asks it every frame). -->
 <script src="src/city/handsoff.js?v=hands1230"></script>
-<script src="src/city/protection.js?v=settle0102+acoustic1225+motion1226+encounters1229+coup1229"></script>
+<script src="src/city/protection.js?v=p140+acoustic1225+motion1226+encounters1229+coup1229"></script>
 <script src="src/city/officials.js?v=p127+pop1209+motion1226"></script>
 <script src="src/city/approval.js?v=talk1231"></script>
 <script src="src/city/elections.js?v=p127"></script>
@@ -3256,7 +3256,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      COMBINE's GUN MOUNT, the chop shop and the army use the same), then their
      pickups, the checkpoint, the chase, the radio and the grudge. -->
 <script src="src/city/gunmount.js?v=p131"></script>
-<script src="src/city/militantroad.js?v=p131+freedom1226"></script>
+<script src="src/city/militantroad.js?v=p140+freedom1226"></script>
 <!-- ...and what a camp has: the money, the arms, the fuel, the mast, somebody in the
      cage; what bombs, bullets and you can do to it, and what the days bring back. -->
 <script src="src/city/militantdeeds.js?v=r49c-nb18"></script>
@@ -3360,7 +3360,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      checkpoint, counter-snipers, the panic protocol) lives in protection.js. -->
 <script src="src/city/desk_handset.js?v=1"></script>
 <script src="src/city/president_office.js?v=crewdoc+odoor1222b+citysound1+career1226+motion1226+liftoff1+speed2+court3"></script>
-<script src="src/city/motorcade.js?v=p131+gov3+career1226+pole1229+pane1230+rider1231"></script>
+<script src="src/city/motorcade.js?v=p140+gov3+career1226+pole1229+pane1230+rider1231"></script>
 <!-- city/rescue.js: you are hurt and not alone. Whoever is yours ties it off, and if it is
      serious carries you to a car, an ambulance or a helicopter, and into the hospital. -->
 <script src="src/city/rescue.js?v=crewdoc"></script>
@@ -3392,7 +3392,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/president_book.js?v=office2"></script>
 <script src="src/city/president_storm.js?v=p127+r26a"></script>
 <script src="src/city/prestunnel.js?v=p131+war1222zi"></script>
-<script src="src/city/presjunta.js?v=p131"></script>
+<script src="src/city/presjunta.js?v=p140"></script>
 <script src="src/city/president_dock.js?v=talk1231+vp1221+career1226"></script>
 <script src="src/city/president_game.js?v=real1227b+liftoff1"></script>
 <!-- THE COMMANDER IN CHIEF (city/warroom.js): war / peace / airstrike / nuke
@@ -3424,7 +3424,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- a street lamp lights the wall behind it: one mesh for all of them (city/lampwall.js) -->
 <script src="src/city/lampwall.js?v=real1227"></script>
 <script src="src/city/perimeter.js?v=riot1231+speed2"></script>
-<script src="src/city/president_public.js?v=settle0102+speed2+coup1229+pole1229+pane1230"></script>
+<script src="src/city/president_public.js?v=p140+speed2+coup1229+pole1229+pane1230"></script>
 <script src="src/city/president_home.js?v=home0102"></script>
 <!-- two crowds who want the opposite of each other, face to face before the gate, and him to choose (city/standoff.js) -->
 <script src="src/city/standoff.js?v=p127"></script>
@@ -3472,7 +3472,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/president_presser.js?v=talk1231"></script>
 <script src="src/city/president_sitroom.js?v=p131"></script>
 <script src="src/city/president_household.js?v=real1227"></script>
-<script src="src/city/presrun.js?v=talk1231+visit1222b"></script>
+<script src="src/city/presrun.js?v=p140+visit1222b"></script>
 <!-- THE TRANSFER OF POWER (city/transfer.js): election night on every TV, the
      held count, concede or refuse, the Capitol march and breach, the Guard's
      decision, seized / convicted / certified. After elections.js. -->
@@ -3530,7 +3530,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      (after every city system they facade: interactions, worldmap, economy) -->
 <script src="src/core/packages.js?v=p128&frontier1220+net1224"></script>
 <script src="src/games/casino.js?v=p139"></script>
-<script src="src/games/ocean.js?v=perf1226b"></script>
+<script src="src/games/ocean.js?v=p140"></script>
 <!-- games/warband.js DELETED 2026-07-29. OWNER: "the whole war band code — it
      was a dumb idea, but it's really what this whole game's point is: get
      enough people recruited, or get enough money, or enough guns, or somehow
@@ -3572,7 +3572,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- WHAT FURNISHES A SHIP'S CABIN, for city/yachts.js and water_hulls.js. -->
 <script src="src/world/cabinkit.js?v=1"></script>
 <script src="src/world/water_hulls.js?v=flick1230+slice1224+harbor1226+raids1226+freedom1226"></script>
-<script src="src/city/naval.js?v=p131+gallery1+coup1229"></script>
+<script src="src/city/naval.js?v=p140+gallery1+coup1229"></script>
 <script src="src/city/marine_police.js?v=raids1226+dawn1226+gallery1"></script>
 <script src="src/city/yacht_raid.js?v=raids1226+freedom1226+gallery1"></script>
 <script src="src/city/ferry_hull.js?v=gauges1227"></script>
