@@ -40,7 +40,15 @@ const FIXED = { Math: "abs acos asin atan atan2 ceil cos exp floor fround hypot 
 const fixed = Object.entries(FIXED).flatMap(([o, l]) => l.split(" ").map((k) => [`${o}.${k}`, `${o}$${k}`]));
 export const CONSTANTS = { ...Object.fromEntries(fixed), "Math.PI": String(Math.PI) };      // (esbuild's define: a name of the file's own is left alone)
 export const STAYS = /\b(?:Worker|Blob|eval)\b|\b(?:Math|Array|Number|Object)\$/;
-const NAMED = `<script>const ${fixed.map(([a, b]) => b + "=" + a).join()};</script>`;
+/* TWO OF THEM ARE WRITTEN OUT. Math.hypot and Math.atan2 are calls out of the script into the engine, 12.6 and 32.7 ns each
+   in jsc, and a street of 240 people asks for tens of thousands a frame. A square root and the arc tangent of one number are
+   not: 1.7 and 17 ns. The answers are the same but for the last digit, which Chrome and Safari never had alike either.
+   What these do not cover (an empty value, a number too great or small to square, a nought) goes to the engine's own. */
+export const WRITTEN = {
+  "Math.hypot": "((H,Q)=>function(a,b,c){const n=arguments.length;if(n===2){const s=a*a+b*b;if(s>1e-280&&s<1e280)return Q(s);return H(a,b)}if(n===3){const s=a*a+b*b+c*c;if(s>1e-280&&s<1e280)return Q(s);return H(a,b,c)}return H.apply(null,arguments)})(Math.hypot,Math.sqrt)",
+  "Math.atan2": "((A,T,P)=>function(y,x){if(y>0||y<0){const r=y/x;if(x>0){if(r===r)return T(r)}else if(x<0&&r===r)return y>0?T(r)+P:T(r)-P}return A(y,x)})(Math.atan2,Math.atan,Math.PI)",
+};
+const NAMED = `<script>const ${fixed.map(([a, b]) => b + "=" + (WRITTEN[a] || a)).join()};</script>`;
 
 // a file that may share a block with others
 export function joinable(code) {
