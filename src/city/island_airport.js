@@ -460,8 +460,10 @@
     const car = id && !a.dead && !(a.ko > 0) && !opts.door && !opts.keepPose && opts.x != null && a.pos && Math.hypot(opts.x - a.pos.x, opts.z - a.pos.z) > 0.6 && CBZ.boardingAlight && CBZ.unseen && !CBZ.unseen({ x: a.pos.x, y: a.pos.y || 0, z: a.pos.z, r: 1.5, h: 1.8 })
       ? (CBZ.cityCars || []).find(function (c) { return c && c.group && !c.dead && (c.group === rc.parent || c.group.userData.carVisual === rc.parent); }) : null;
     let left = false;
-    const NL = CBZ.npcLife;
+    const NL = CBZ.npcLife, shown = !!(a.group && a.group.visible);
     try { if (NL && NL.detach) left = !!NL.detach(a, { state: opts.state || (a.dead ? "dead" : "walk") }); } catch (e) {}
+    // (the detach gives him back the look he had before he sat down: a driver made hidden got out as nobody)
+    if (shown && a.group && !a.group.visible) { a._spawnHidden = false; a._hidT = 0; a.group.visible = true; }
     if (opts.x != null && opts.z != null && a.pos && a.pos.set) {
       const gy = opts.y != null ? opts.y
         : (opts.ground !== false && CBZ.floorAt ? (+CBZ.floorAt(opts.x, opts.z) || 0) : (a.pos.y || 0));

@@ -1471,6 +1471,7 @@
      seven metres from the lens, in view on either side of it, and was taken
      out of the world. What the camera passes, a post, a fence, a car, hides
      nobody, and nor does a pillar he comes out from behind a step later.) */
+  let _occRay = null;
   const _occHit = {}, _occMan = [0, 1.65, 0, 0.95, 0.34, 1.3, -0.34, 1.3];
   function _occFilter(c) {
     if (c._car || c.isFence || c.fencePanel || c.fence || c.gate || c.isGlass || c.pane || c.noLook) return false;
@@ -1489,6 +1490,17 @@
       if (L < 0.3) return false;
       // stop 0.35 m short of the body: the wall he leans on does not hide him
       if (!CBZ.rayColliders(cx, cy, cz, dx / L, dy / L, dz / L, L - 0.35, _occHit, _occOpts)) return false;
+    }
+    /* A COLLIDER IS WHAT STOPS A BODY, NOT WHAT STOPS AN EYE. A shop window and the pane of a bus shelter carry no mark that says
+       glass: the clerk behind the one and the mayor under the other were "hidden" twenty metres off in plain view. So whoever
+       the colliders hide is asked for once more among the things that are drawn (core/losgrid.js: nothing see-through cuts it). */
+    const T = CBZ.losCut && CBZ.losBlockers && CBZ.losBlockers.length && typeof THREE !== "undefined" ? THREE : null;
+    if (!T) return true;
+    const R = _occRay || (_occRay = new T.Raycaster());
+    for (let i = 0; i < 8; i += 2) {
+      const o = _occMan[i] / A, dx = ax - az * o, dy = footY + _occMan[i + 1] - cy, dz = az + ax * o, L = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      R.ray.origin.set(cx, cy, cz); R.ray.direction.set(dx / L, dy / L, dz / L); R.near = 0; R.far = L - 0.35;
+      if (!CBZ.losCut(R)) return false;
     }
     return true;
   };
