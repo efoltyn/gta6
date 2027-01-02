@@ -81,7 +81,7 @@
       if(!q._renner){if(q._cried)continue;q._cried=1;say(q,q._rennerStaff==="cook"?"You! Out of my kitchen!":"There's somebody in the house!");L.look=60;if(++L.cries>1||gun)P.alarm(q);else L.lastSeen={x:p.pos.x,z:p.pos.z};continue;}
       if(gun||L.shownOut>0||zone==="count"||/count|upstairs|den|guns/.test(zone)){P.alarm(q);return;}
       if(men.some(m=>m._ladder))continue;
-      if(C.cityLadder)C.cityLadder.begin(q,"trespass",{armed:true,lines:LINES,inside:()=>!F.rennerMay(F.rennerZone(p.pos.x,p.pos.y||0,p.pos.z),L.pass&&L.pass.kind,P.now()),outDir:()=>{const x=P.x+W.x1+8-p.pos.x,z=P.z+P.gate.z-p.pos.z,l=Math.hypot(x,z)||1;return{x:x/l,z:z/l};},
+      if(C.cityLadder)C.cityLadder.begin(q,"trespass",{armed:true,lines:LINES,inside:()=>!F.rennerMay(F.rennerZone(p.pos.x,p.pos.y||0,p.pos.z),L.pass&&L.pass.kind,P.now()),
         onAct:(m,r)=>{L.shownOut=(L.shownOut||0)+1;L.grace=16;P.openGate(14);if(armed()||r&&r.act==="shoot"||L.shownOut>1){P.alarm(m,"Enough!");return true;}return false;},onEnd:()=>{L.shownOut=(L.shownOut||0)+1;P.openGate(12);}});
       else P.alarm(q);
       return;

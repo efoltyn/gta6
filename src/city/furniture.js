@@ -179,7 +179,7 @@
     // THE GREENS + CLAY. The only new buckets in this file, and they replace
     // three different hand-rolled plant palettes (fitout_plans, fitout_work,
     // the exec floor) that each minted their own.
-    leaf:    0x3f7a45, leaf2: 0x2f6338, leaf3: 0x5a8f4a, trunk: 0x5a4632,
+    leaf:    0x37703f, leaf2: 0x2f6338, leaf3: 0x3e7039, trunk: 0x5a4632,
     pot:     0x3a3a3c, soil: 0x3b2c20, clay: 0x9a5a3c,
   };
   // tone variants — each value is itself an existing bucket, never a new hex.
@@ -570,7 +570,7 @@
     const pad = p.col("cloth"), frame = P.bezel, D = shapesOn();
     if (D) for (let i = 0; i < 5; i++) {
       const a = i * 1.2566 + 0.3, c = Math.cos(a), s = Math.sin(a);
-      p.geo(0, 0, 0, FK.tube("tcs" + i, [[c * 0.03, 0.085, s * 0.03, 0.022], [c * 0.16, 0.075, s * 0.16, 0.018], [c * 0.29, 0.056, s * 0.29, 0.013]].filter(function (q, j) { return !FK.low || j !== 1; }), 0.018, { seg: 5, open: FK.low }), frame);
+      p.geo(0, 0, 0, FK.tube("tcs" + i, [[c * 0.03, 0.085, s * 0.03, 0.022], [c * 0.16, 0.075, s * 0.16, 0.018], [c * 0.29, 0.056, s * 0.29, 0.013]].filter(function (q, j) { return !FK.low || j !== 1; }), 0.018, { seg: FK.low ? 4 : 5, open: FK.low }), frame);
       p.put(c * 0.285, 0, s * 0.285, 0.048, 0.05, 0.048, 0x0c0e11, { round: 0.02 });
     } else { p.put(0, 0.03, 0, 0.62, 0.03, 0.06, frame); p.put(0, 0.03, 0, 0.06, 0.03, 0.62, frame); }
     p.put(0, 0.07, 0, 0.05, 0.27, 0.05, P.shelf, D ? { cyl: 1 } : null);       // gas lift
@@ -581,7 +581,7 @@
       p.geo(0, 0, 0, FK.tube("tcst", [[0, 0.35, -0.12], [0, 0.35, -0.25], [0, 0.42, -0.3], [0, 0.72, -0.305]].slice(FK.low ? 1 : 0), 0.017, { seg: 6, open: FK.low }), frame);
       p.geo(0, 0.56, -0.262, FK.pose(FK.shape({ soft: 0.026, crown: 0.012 }, 0.45, 0.44, 0.07), -0.1, 0, 0), pad, cl({ solid: true, band: [0, 1.0] }));
       for (let a = -1; a <= 1; a += 2) {
-        p.geo(0, 0, 0, FK.tube("tca" + a, [[a * 0.16, 0.35, -0.03], [a * 0.265, 0.37, -0.03], [a * 0.275, 0.6, -0.02]], 0.012, { seg: 6, open: FK.low }), frame);
+        p.geo(0, 0, 0, FK.tube("tca" + a, [[a * 0.16, 0.35, -0.03], [a * 0.265, 0.37, -0.03], [a * 0.275, 0.6, -0.02]], 0.012, { seg: FK.low ? 4 : 6, open: FK.low }), frame);
         p.put(a * 0.275, 0.6, 0.0, 0.065, 0.03, 0.26, frame, { round: 0.013 });
       }
     } else p.put(0, 0.5, -0.27, 0.46, 0.46, 0.06, pad, { solid: true, band: [0, 0.96] });
@@ -1378,20 +1378,23 @@ const hi = function (fwd, w, up) { return [fwd, w, up - lh, { x: (up + lh) / 2 -
     const s = Math.max(0.3, opts.s != null ? +opts.s : 1);
     const tree = opts.kind === "tree";
     const p = pen("planter", x, y, z, yaw, opts);
-    const potC = opts.pot != null ? opts.pot : P.pot;
+    /* A LEAF IS THE SAME GREEN IN EVERY ROOM. A host takes a colour for light unless it says otherwise (.seen, .meant): under lamps
+       the leaves came out mint, all but white, in one lobby, and a good green on the landing above it. */
+    const meant = opts.box && (opts.box.seen || opts.box.meant), ink = function (c) { return meant ? c : asSeen(c); };
+    const potC = opts.pot != null ? opts.pot : P.pot, soilC = ink(P.soil), trunkC = ink(P.trunk);
     const h = function (i, k) { return CBZ.hash01 ? CBZ.hash01(x * 3.1 + i * 1.7, z * 2.3 - i * 0.9, 0x91A + k) : ((i * 0.618 + k * 0.31) % 1); };
     const pw = (tree ? 0.42 : 0.26) * Math.min(1.2, s), ph = (tree ? 0.44 : 0.28) * Math.min(1.2, s);
     // the pot: turned, foot to rolled rim, the soil a little down inside it, over the drum that is solid
     p.put(0, 0.004, 0, pw * 0.64, ph * 0.9, pw * 0.64, potC, { solid: true, colH: ph * 0.92, cyl: 1 });
     const T0 = pot(pw, ph), soilTop = ph * 0.94;
-    if (!(p.form(0, 0, 0, 0.03, T0.clay, potC) && p.form(0, 0, 0, 0.034, T0.soil, P.soil))) {      // (a host that only knows boxes)
-      p.put(0, ph * 0.1, 0, pw, ph * 0.8, pw, potC); p.put(0, ph * 0.9, 0, pw + 0.03, ph * 0.03, pw + 0.03, potC); p.put(0, ph * 0.93, 0, pw - 0.03, ph * 0.01, pw - 0.03, P.soil);
+    if (!(p.form(0, 0, 0, 0.03, T0.clay, potC) && p.form(0, 0, 0, 0.034, T0.soil, soilC))) {      // (a host that only knows boxes)
+      p.put(0, ph * 0.1, 0, pw, ph * 0.8, pw, potC); p.put(0, ph * 0.9, 0, pw + 0.03, ph * 0.03, pw + 0.03, potC); p.put(0, ph * 0.93, 0, pw - 0.03, ph * 0.01, pw - 0.03, soilC);
     }
     const y0 = soilTop;                                   // the stems and the trunk stand ON the soil
-    const greens = [P.leaf, P.leaf2, P.leaf3];
+    const greens = [P.leaf, P.leaf2, P.leaf3].map(ink);
     if (!tree) {
       const T = snake(Math.floor(h(1, 1) * 3), s), g = greens[Math.floor(h(0, 1) * 3) % 3];
-      if (!(p.form(0, y0 - 0.01, 0, 0.03, T.leaf, g) && p.form(0, y0 - 0.01, 0, 0.034, T.edge, 0xb9b766))) {
+      if (!(p.form(0, y0 - 0.01, 0, 0.03, T.leaf, g) && p.form(0, y0 - 0.01, 0, 0.034, T.edge, ink(0xb9b766)))) {
         // (a host that only knows boxes)
         for (let i = 0; i < 9; i++) { const a = i * 2.39996, r = (0.02 + (i % 3) * 0.035) * s, bh = (0.38 + 0.45 * h(i, 1)) * s, bw = 0.06 * s; p.put(Math.cos(a) * r, y0, Math.sin(a) * r, i & 1 ? bw : 0.012, bh, i & 1 ? 0.012 : bw, greens[i % 3]); }
       }
@@ -1401,12 +1404,12 @@ const hi = function (fwd, w, up) { return [fwd, w, up - lh, { x: (up + lh) / 2 -
     /* THE TREE IS ONE THING: a stem, limbs that leave it, twigs of leaves that hang on the limbs (ficus(), above). It was a stick with
        flat green squares standing free in the air round it (the Oval Office, either side of the fireplace). ONE GREEN a tree. */
     const green = greens[Math.floor(h(0, 9) * 3) % 3], v = Math.floor(h(1, 9) * 4), T = ficus(v, s);
-    if (!(p.form(0, y0 - 0.02, 0, 0.03, T.wood, P.trunk) && p.form(0, y0 - 0.02, 0, 0.034, T.leaf, green))) {
+    if (!(p.form(0, y0 - 0.02, 0, 0.03, T.wood, trunkC) && p.form(0, y0 - 0.02, 0, 0.034, T.leaf, green))) {
       // (a host that only knows boxes: the same tree out of them, every leaf laid across its limb)
-      p.put(0, y0, 0, 0.035, TH * 0.9, 0.035, P.trunk);
+      p.put(0, y0, 0, 0.035, TH * 0.9, 0.035, trunkC);
       for (let i = 0; i < 9; i++) {
         const ly = y0 + TH * (0.38 + 0.065 * i), L = (0.5 - Math.abs(i - 3) * 0.05) * s, a = i & 1;
-        p.put(0, ly, 0, a ? L : 0.014, 0.014, a ? 0.014 : L, P.trunk);
+        p.put(0, ly, 0, a ? L : 0.014, 0.014, a ? 0.014 : L, trunkC);
         for (const e of [-1, 0, 1]) p.put(a ? e * L * 0.42 : 0, ly - 0.05 * s, a ? 0 : e * L * 0.42, a ? 0.2 * s : 0.24 * s, 0.1 * s, a ? 0.24 * s : 0.2 * s, green);
       }
     }
@@ -1530,14 +1533,14 @@ const hi = function (fwd, w, up) { return [fwd, w, up - lh, { x: (up + lh) / 2 -
       const L = opts && opts.loose;
       const PB = CBZ.pushables;
       if (!L || !L.parent || opts.noAnchor || !PB || !PB.piece || CBZ.CONFIG.FURNISH_LOOSE === false) return fn(x, y, z, yaw, opts);
-      const key = "furnish:" + name + "|" + toneKey(opts.tone) + "|" + (opts.frameCol != null ? opts.frameCol : "") + "|" + (opts.style || "") + "|" + (det() ? 1 : 0) + (shapesOn() ? "s" : "");
+      const key = "furnish:" + name + "|" + toneKey(opts.tone) + "|" + (opts.frameCol != null ? opts.frameCol : "") + "|" + (opts.style || "") + "|" + (det() ? 1 : 0) + (shapesOn() ? "s" : "") + (opts.box && opts.box.seen ? "|seen" : ""), seen = !!(opts.box && opts.box.seen);
       // the anchors and the contract at the real spot, drawing nothing
       const rec = fn(x, y, z, yaw, Object.assign({}, opts, { box: NOBOX, solid: false, loose: null, _parts: null }));
       const seat = rec && rec.seats && rec.seats[0];
       const pr = PB.piece({
         key: key,
         build: function (box) {
-          fn(0, 0, 0, 0, { box: function (bx, by, bz, w, h, d, col, oo) { box(bx, by, bz, w, h, d, col, oo && oo.furnShape); return null; },
+          fn(0, 0, 0, 0, { box: function (bx, by, bz, w, h, d, col, oo) { box(bx, by, bz, w, h, d, seen ? asSeen(col) : col, oo && oo.furnShape); return null; },
             solid: false, tone: opts.tone, frameCol: opts.frameCol, style: opts.style, noAnchor: true });
         },
         parent: L.parent, material: L.material || null,
@@ -1554,6 +1557,17 @@ const hi = function (fwd, w, up) { return [fwd, w, up - lh, { x: (up + lh) / 2 -
     };
   }
   for (const k in LOOSE) F[k] = makeLoose(k, F[k]);
+
+  /* A HOST WHOSE COLOURS ARE THE ONES MEANT. Every swatch here is a hex the renderer takes for light: a dark one comes out a good deal
+     paler than it is written, which the homes were tuned by eye to. A room whose walls and floor are given as they are seen wants its
+     furniture so as well: the same pieces, through this box (box.seen: city/office_kit.js knows it too). What shines keeps its light. */
+  const SEENC = window.THREE ? new window.THREE.Color() : null, asSeen = function (hex) { return SEENC ? SEENC.setHex(hex >>> 0).convertSRGBToLinear().getHex() : hex; };
+  CBZ.furnishSeen = function (box) {
+    if (!box || box.seen) return box;
+    const f = function (x, y, z, w, h, d, col, o) { return box(x, y, z, w, h, d, o && o.emissive != null ? col : asSeen(col), o); };
+    f.seen = true;
+    return f;
+  };
 
   CBZ.furnish = F;
 })();

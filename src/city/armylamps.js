@@ -43,7 +43,7 @@
   function build() {
     if (lens) return true; if (!THREE || !THREE.Sprite || !CBZ.scene || typeof document === "undefined" || !CBZ.softBeamMaterial || !CBZ.unitBeamGeometry || !CBZ.softPoolMaterial) return false;
     glare = glareTex(); lens = []; shafts = [];
-    const add = function (m, o) { m.visible = false; m.frustumCulled = false; m.renderOrder = o; m.userData.mover = true; m.raycast = function () {}; CBZ.scene.add(m); return m; };
+    const add = function (m, o) { m.visible = false; m.frustumCulled = false; m.renderOrder = o; m.userData.mover = true; m.raycast = CBZ.noRay; CBZ.scene.add(m); return m; };
     for (let i = 0; i < MOST * 2 + 1; i++) lens.push(add(new THREE.Sprite(new THREE.SpriteMaterial({ map: glare, color: 0xfff3dc, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })), 4));
     for (let i = 0; i < MOST; i++) shafts.push(add(new THREE.Mesh(CBZ.unitBeamGeometry(0.22), CBZ.softBeamMaterial(0xfff0cf, 0)), 3));      // the light in the air before a truck
     cone = add(new THREE.Mesh(CBZ.unitBeamGeometry(0.012), CBZ.softBeamMaterial(0xeef4ff, 0)), 3); pool = add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), CBZ.softPoolMaterial(0xeef4ff, 0)), 2);

@@ -617,7 +617,7 @@
       const H = target ? target.height : (renderer.domElement ? renderer.domElement.height : 720);
       const up = measure(camera, H, frame);
       if (!target) eyeK = eyeOf(H, renderer.domElement);
-      if (!target && CBZ.pedInstanceView) CBZ.pedInstanceView(camera, up);
+      if ((!target || target.filmsPeople) && CBZ.pedInstanceView) CBZ.pedInstanceView(camera, up);
     };
   }
 

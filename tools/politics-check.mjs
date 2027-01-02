@@ -137,7 +137,7 @@ tick(3);   // NEWS ONE wires itself to the bus on its first poll
 // ---- 1. approval IS the groups ------------------------------------------------------
 Po._ensure();
 const groups = Po.groups();
-ok(groups.length === 9 && ["com", "soc", "dem", "rep", "ana", "nazi", "nat", "fas", "mon"].every((k) => groups.some((g) => g.id === k)), "nine ideological groups: " + groups.map((g) => g.name).join(", "));
+ok(groups.length === 10 && ["com", "soc", "dem", "lib", "rep", "ana", "nazi", "nat", "fas", "mon"].every((k) => groups.some((g) => g.id === k)), "ten ideological groups: " + groups.map((g) => g.name).join(", "));
 const pop = Po._state().pop, sumPeople = groups.reduce((a, g) => a + g.people, 0);
 ok(Math.abs(sumPeople - pop) <= 8, "their people sum to the country: " + sumPeople + " of " + pop);
 const wavg = groups.reduce((a, g) => a + g.share * g.loyalty, 0);

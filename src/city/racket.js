@@ -1534,11 +1534,12 @@
     if (b && b.v === 1) { _blob = b; _needApply = true; }
     else _blob = null;
   }
+  let _applyN = 0;
   function maybeApply() {
     if (!_needApply) return;
     const A = arena();
-    if (!A || !A.lots || !A.lots.length) return;   // wait for the world
-    _needApply = false;
+    if (!A || !A.lots || !A.lots.length || !(CBZ.cityGangs || []).length && (CBZ.citySpawnBusy && CBZ.citySpawnBusy() || ++_applyN < 600)) return;   // wait for the world, and for the crews whose stores they are
+    _needApply = false; _applyN = 0;
     const b = _blob;
     if (!b || b.v !== 1 || (b.seed >>> 0) !== (CBZ.WORLD_SEED >>> 0)) return;
     state.clear(); stateArena = A;

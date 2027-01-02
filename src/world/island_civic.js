@@ -363,12 +363,10 @@
     const LD = CBZ.cityLadder;
     H.inside = inside;
     if (gd && LD && LD.begin && !H.case && inside && CBZ.playerArmed && CBZ.playerArmed() && !LD.of(gd)) {
-      const out = { x: -Math.sin(F.yaw), z: -Math.cos(F.yaw) };
       let e = null;
       try {
         e = LD.begin(gd, "security", {
           inside: function () { return !!(H.inside && CBZ.playerArmed && CBZ.playerArmed()); },
-          outDir: function () { return out; },
           // at the end of it he calls it in, and does what a guard does
           onAct: function () { if (CBZ.cityAddStars) { try { CBZ.cityAddStars(1, "armed in the town hall"); } catch (err) {} } return false; },
           onEnd: function () { H.case = false; },

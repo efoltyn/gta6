@@ -211,7 +211,7 @@
     const next = function (I) {
       let r;
       try { r = I.next(); } catch (e) { if (it === I) it = null; throw e; }
-      if (r.done) { last = r.value; if (it === I) it = null; }
+      if (r.done) { last = r.value; if (it === I) it = null; if (CBZ.putAway) CBZ.putAway(last); }
       return r.done;
     };
     const run = function () { const I = it || (it = gen()); while (!next(I)); return last; };

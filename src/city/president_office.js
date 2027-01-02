@@ -3155,7 +3155,31 @@
     });
     return pickOf(out, d, 3);
   }
+  /* THE PILE HE LEFT IS THE PILE HE COMES BACK TO. A folder is a thing with two answers in it and cannot be written down; which
+     ones lay there unsigned can, and whoever made them makes the same again (the day's own here, the politics' in politics.js).
+     Without it a Continue dealt him a new pile, and a bill that had been on the desk was gone and held up Congress for good. */
+  const openIdsNow = function () { return M.folders.filter(function (f) { return f.state === "closed" || f.state === "open"; }).map(function (f) { return String(f.m.id); }); };
+  let BACK = null;
+  const kept = CBZ.cityKeep ? CBZ.cityKeep("desk", function () {
+    return BACK || { v: 1, round: M.folderDay, open: openIdsNow(), counts: M.counts, base: M.base, flags: M.flags, morning: [M.morningDay, M.chiefDay, M.approvalMorning], decisions: M.decisions };
+  }) : function () {};
+  function deskIn() {
+    const v = kept(); if (v === undefined) return;
+    for (const f of M.folders) dropFolder(f);
+    M.folders = []; M.folderDay = -1; M.counts = { attacks: 0, protests: 0 }; M.missed.length = 0; M.decisions = 0;
+    BACK = v && v.v === 1 ? v : null; if (!BACK) return;
+    M.later.length = 0;                               // (nobody is sworn in again, or welcomed)
+    M.counts = v.counts; M.flags = v.flags || {}; M.base = v.base; M.morningDay = v.morning[0]; M.chiefDay = v.morning[1]; M.approvalMorning = v.morning[2]; M.decisions = v.decisions | 0;
+  }
+  function pileIn() {
+    const v = BACK, d = day();
+    if (v.round === round()) M.folderDay = v.round;
+    if (v.round === round()) for (const gen of [crisisFolder, secFolder, ecoFolder, peopleFolder]) { let m = null; try { m = gen(+((v.open.find(function (q) { return /^f:\w+:\d+$/.test(q); }) || "").split(":")[2] || d)); } catch (e) {} if (m && v.open.indexOf(String(m.id)) >= 0) { m.via = "folder"; m.expires = 1e9; offer(m); } }
+    BACK = null;
+    if (CBZ.politics && CBZ.politics.again) CBZ.politics.again(v.open);
+  }
   function pickOf(list, d, salt) {
+    if (BACK) return list.find(function (m) { return BACK.open.indexOf(String(m.id)) >= 0; }) || null;
     if (!list.length) return null;
     return list[Math.floor(h01(d * 7.13, salt, 5501) * list.length) % list.length];
   }
@@ -3189,6 +3213,7 @@
     };
   }
   function issueFolders() {
+    if (BACK && seated()) pileIn();
     const rd = round(), d = day();
     if (M.folderDay === rd) return;
     closeFolderDay();
@@ -3781,6 +3806,7 @@
     }
     wasCity = true;
     if (g.state !== "playing") return;
+    deskIn();
     if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim() && !seated() && !WALKERS.length && !CARS.length && !ROOM.root) return;
     dt = Math.min(0.1, dt || 0);
     CLOCK += dt;

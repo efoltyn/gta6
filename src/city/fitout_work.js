@@ -969,6 +969,10 @@
       skip: function (x, z) { for (let i = 0; i < pend.length; i++) if (Math.abs(x - pend[i].x) < 1.6 && Math.abs(z - pend[i].z) < 1.6) return true; return false; },
     });
     officeExtras(B, S, occ, { copier: false, cooler: false, plants: true, maxPlants: isRes ? 1 : 2 });
+    // (City Hall with the government in it is City Hall still: its stone and its plaster, the washrooms' own inside them)
+    const FR = CBZ.fitoutRooms, hall = !isRes && FR && FR.hallOf ? FR.hallOf(B) : null;
+    if (hall) FR.stood(B);
+    if (hall) FR.roomWalls(B, S, FR.hexesOf(B, FR.civic(hall).wall), rooms.map(function (q) { return { x0: q.x0, x1: q.x1, z0: q.z0, z1: q.z1, wall: null }; }));
   }
 
   function planBreakroom(B) {
@@ -1458,33 +1462,10 @@
   /* THE WALLS. The shell's plaster from inside, and both faces of every partition: the shop's finish on whatever faces the shop, the
      back rooms' plain paint on whatever faces them. */
   function shopFinishes(B, S, LK, rooms) {
-    if (!B.lining) return;
-    const RM = CBZ.fitoutRooms, W = LK.wall, PLAIN = { tint: 0xdedace, skirt: 0x6a665e }, BACK = RM && RM.look("backroom") ? RM.look("backroom").wall : PLAIN;
-    const wallOf = function (r) { return !r ? W : r.look === undefined ? PLAIN : r.look === "shop" ? W : r.look === "back" ? BACK : null; };
-    const at = function (x, z) { for (const r of rooms) if (inRect(r, x, z, r.look === undefined ? -T - 0.02 : 0)) return r; return null; };
-    B.lining(Object.assign({ skip: rooms.map(function (r) { return grow(r, 0.02); }) }, W));
-    for (let i = 0; i < rooms.length; i++) {
-      const r = rooms[i], fin = wallOf(r); if (!fin) continue;
-      for (const f of [["0", S.z0, "z0", "x"], ["1", S.z1, "z1", "x"], ["2", S.x0, "x0", "z"], ["3", S.x1, "x1", "z"]]) {
-        if (Math.abs(r[f[2]] - f[1]) > 0.15) continue;
-        const skip = f[3] === "x" ? [{ x0: -999, x1: r.x0 - 0.001, z0: -999, z1: 999 }, { x0: r.x1 + 0.001, x1: 999, z0: -999, z1: 999 }] : [{ z0: -999, z1: r.z0 - 0.001, x0: -999, x1: 999 }, { z0: r.z1 + 0.001, z1: 999, x0: -999, x1: 999 }];
-        B.lining(Object.assign({ sides: f[0], skip: skip }, fin));
-      }
-      B.lining.core(Object.assign({ only: r }, fin));
-    }
-    // a partition's face belongs to the room a point just off it stands in
-    for (const q of B.runs) for (const side of [1, -1]) {
-      const c = q.at + side * (q.t / 2 + 0.2), pts = [q.lo, q.hi];
-      if (q.axis === "x" ? (c < S.z0 || c > S.z1) : (c < S.x0 || c > S.x1)) continue;
-      for (const r of rooms) for (const e of q.axis === "x" ? [r.x0, r.x1] : [r.z0, r.z1]) for (const k of [e, e - T, e + T]) if (k > q.lo + 0.02 && k < q.hi - 0.02) pts.push(k);
-      pts.sort(function (a, d) { return a - d; });
-      let from = null, cur = null;
-      for (let i = 0; i + 1 < pts.length; i++) {
-        const m = (pts[i] + pts[i + 1]) / 2, r = q.axis === "x" ? at(m, c) : at(c, m), fin = r && r.look === undefined ? null : wallOf(r);      // (a stockroom's partition was painted when it was stood)
-        if (fin !== cur) { if (cur) B.lining.run(q, side, from, pts[i], cur); from = pts[i]; cur = fin; }
-      }
-      if (cur) B.lining.run(q, side, from, q.hi, cur);
-    }
+    const RM = CBZ.fitoutRooms; if (!B.lining || !RM) return;
+    const W = LK.wall, PLAIN = { tint: 0xdedace, skirt: 0x6a665e }, BACK = RM.look("backroom") ? RM.look("backroom").wall : PLAIN;
+    // (a room with no look of its own, a stockroom: its partitions were painted when they were stood)
+    RM.roomWalls(B, S, W, rooms.map(function (r) { const own = r.look === undefined, w = own ? PLAIN : r.look === "shop" ? W : r.look === "back" ? BACK : null; return { x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, wall: w, part: own ? null : w, near: own ? T + 0.02 : 0 }; }), T);
   }
 
   function planShop(B) {
@@ -1618,6 +1599,7 @@
     if (!NO_FLOOR[kind]) floorPlane(B, SR, f[0], f[1]);
     if (LK) {
       const BR = builtRooms(B, F, kind, wt, Ti, Bi), zones = BR ? BR.rooms : []; if (BR) for (const q of BR.runs) B.runs.push(q);
+      RM.tenantWalls(B);
       // a trade whose room is parted by walls of its own (the ward's bays) puts them up before the walls are finished
       parts = !planned && RM.parts(form) ? RM.parts(form)(B, F, { wt: wt, Ti: Ti, Bi: Bi, K: K ? { cIn: cIn, cLat: cLat, hIn: hIn, hLat: hLat } : null, free: function (R) { return rectFree(B, occ, R, 0.04) && !inAnyRect(extraRooms, R); }, take: function (R) { occ.add(R); } }) : null;
       shopFinishes(B, S, LK, zones.concat(extraRooms));

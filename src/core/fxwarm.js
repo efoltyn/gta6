@@ -305,7 +305,7 @@
         const m = o.material; if (!m || !m.isMaterial || !(o.isMesh || o.isSprite) || o.isInstancedMesh || o.isSkinnedMesh || !o.geometry || !o.geometry.attributes.position) return;
         const k = progSig(m, variantOf(o)) + "|" + m.depthTest + m.depthWrite + m.colorWrite; if (had.has(k)) return; had.add(k);
         const q = o.isSprite ? new THREE.Sprite(m) : new THREE.Mesh(o.geometry, m);
-        q.name = "drawn ahead"; q.frustumCulled = q.matrixAutoUpdate = q.castShadow = false; q.receiveShadow = o.receiveShadow; q.renderOrder = o.renderOrder; q.userData.packAll = true; q.raycast = function () {};
+        q.name = "drawn ahead"; q.frustumCulled = q.matrixAutoUpdate = q.castShadow = false; q.receiveShadow = o.receiveShadow; q.renderOrder = o.renderOrder; q.userData.packAll = true; q.raycast = CBZ.noRay;
         out.push(q);
       });
     }
@@ -1415,7 +1415,7 @@
       else if (o.isSkinnedMesh) { if (!o.skeleton) return null; q = new THREE.SkinnedMesh(mg, m); q.bind(o.skeleton, new THREE.Matrix4()); }
       else if (o.isPoints) q = new THREE.Points(mg, m); else if (o.isLineSegments) q = new THREE.LineSegments(mg, m); else if (o.isMesh) q = new THREE.Mesh(mg, m); else return null;
     }
-    q.name = "drawn ahead"; q.frustumCulled = q.matrixAutoUpdate = q.castShadow = false; q.receiveShadow = o.receiveShadow; q.renderOrder = o.renderOrder; q.userData.packAll = true; q.userData.noBatch = true; q.raycast = function () {};
+    q.name = "drawn ahead"; q.frustumCulled = q.matrixAutoUpdate = q.castShadow = false; q.receiveShadow = o.receiveShadow; q.renderOrder = o.renderOrder; q.userData.packAll = true; q.userData.noBatch = true; q.raycast = CBZ.noRay;
     return q;
   }
   // one more of them; false: all of the set have been in a picture

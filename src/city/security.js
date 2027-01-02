@@ -162,16 +162,18 @@
       const dx = actor.pos.x - guard.pos.x, dz = actor.pos.z - guard.pos.z, d2 = dx * dx + dz * dz;
       if (d2 < bd) best = actor;
     }
+    // he is shooting, here: that is an answer already
+    if (!best && actor && !actor.dead && !hands && guard.protectLot && !own(guard, actor) && CBZ.cityLaw?.recentPlayerFire?.() && Math.hypot(actor.pos.x - guard.pos.x, actor.pos.z - guard.pos.z) < 18 && Math.abs((actor.pos.y || 0) - (guard.pos.y || 0)) < 8) best = actor;
     // A GUN AT HIS DOOR (not wanted, just carrying it out in the open): a shop
     // guard asks first, the demand ladder ("security", CBZ.brain.demand,
     // city/ladder.js): "Sir. Put the gun away." -> "Put it away. Now." ->
     // "Drop the gun!" -> he opens fire. Put it away (or walk on) and it is
-    // over. Point it at him and the ladder skips to the end.
+    // over. Point it at him, or fire it, and the ladder skips to the end.
     if (!best && actor && !actor.dead && !paid && !hands && guard.protectLot && !guard._ladder && CBZ.cityLadder &&
         (guard._askedAt || -1e9) < tNow - 20 && CBZ.cityHasGun && CBZ.cityHasGun() && !(CBZ.player && CBZ.player.driving)) {
       const dx = actor.pos.x - guard.pos.x, dz = actor.pos.z - guard.pos.z;
       const hot = (CBZ.game.wanted | 0) >= 1, near = hot ? 14 : 8;      // (somebody they are looking for already: from further off, and not "sir")
-      if (dx * dx + dz * dz < near * near) {
+      if (dx * dx + dz * dz < near * near && Math.abs((actor.pos.y || 0) - (guard.pos.y || 0)) < 3) {
         guard._askedAt = tNow;
         CBZ.cityLadder.begin(guard, "security", {
           startArmed: false, armed: !!guard.armed,

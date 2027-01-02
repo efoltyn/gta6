@@ -55,10 +55,11 @@
          that slides without being painted again (o.strip).
    The TV material then samples the target just drawn.
 
-   THE WORLD IS NEVER DRAWN A SECOND TIME FOR A SCREEN IN IT. A field camera on a
-   kerb did, some times a second, and the wall behind the desk once for each light:
-   a whole frame more each time, and into a target the card waits for every program
-   that is not linked (seconds). Both are drawn places now.
+   THE FIELD CAMERA (film()). What is happening where the player is, is filmed: the
+   world as it stands, through the lens city/cctv.js films with (only what that lens
+   can see, the crowds cut for it), a few times a second into a small target of its
+   own. Whatever is not linked yet is left out of it for a moment, as on the screen.
+   A place too far off to be standing is still a drawn map.
 
    WHO DECIDES WHEN: city/television.js. This file never ticks on its own.
 
@@ -853,7 +854,7 @@
       const ch = S.anchor && S.anchor.ch, H = CBZ.human;
       if (ch) { ch.group.visible = true; try { if (H.faceLod) H.faceLod(ch, true); if (H.faceMid) H.faceMid(ch, false); } catch (e) {} }     // (the lens is close: the near face)
       const ask = CBZ.shaderAskScene || function () { return function () { return true; }; };
-      S.strip.visible = true; linked = [ask(S.scene, S.cam, S.rtA), ask(S.ov, S.ovCam, S.rtA), ask(S.un, S.ovCam, S.rtA)]; S.strip.visible = false;
+      linked = [ask(S.scene, S.cam, S.rtA), kit];
       return false;
     }
     for (const f of linked) if (!f()) return false;
@@ -869,12 +870,21 @@
     for (const k of Object.keys(STANDS)) { const f = once(function () { return !STANDS[k] || stand(k, true); }); while (!f()) yield; }
     idle();
   }
-  function* pieces() {
-      S.scene = new THREE.Scene();
-      S.scene.name = "newsone-studio";
-      S.scene.background = new THREE.Color(0x05080f);
-      S.cam = new THREE.PerspectiveCamera(VFOV, RW / RH, 0.1, 40);
-      S.scene.add(S.cam);                         // facial.js reads its matrixWorld
+  /* THE PICTURE ITSELF, without the studio: the targets, the overlay, the field camera's two windows. What is filmed where it
+     happens needs no anchor and no desk, so it is on every set, whether or not the studio was ever built. */
+  let kitAsk = null;
+  function kit() {
+    if (S.kit) return true;
+    if (S.failed || !ok()) return false;
+    if (!kitAsk) {
+      makeKit(); const ask = CBZ.shaderAskScene || function () { return function () { return true; }; };
+      S.strip.visible = S.inset.visible = true; kitAsk = [ask(S.ov, S.ovCam, S.rtA), ask(S.un, S.ovCam, S.rtA)];
+      S.unQ.material = S.fiMat; kitAsk.push(ask(S.un, S.ovCam, S.rtA)); S.unQ.material = S.unMat; S.strip.visible = S.inset.visible = false; return false;
+    }
+    for (const f of kitAsk) if (!f()) return false;
+    return (S.kit = true);
+  }
+  function makeKit() {
       const opts = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat };
       S.rtA = new THREE.WebGLRenderTarget(RW, RH, opts);
       S.rtB = new THREE.WebGLRenderTarget(RW, RH, opts);
@@ -895,8 +905,18 @@
       S.stripMat = new THREE.MeshBasicMaterial({ map: none, depthTest: false, depthWrite: false }); S.stripMat.toneMapped = false;
       S.strip = new THREE.Mesh(q.geometry.clone(), S.stripMat); S.strip.geometry.scale(0.5, 0.5, 1); S.strip.frustumCulled = false; S.strip.renderOrder = 1; S.strip.visible = false; S.ov.add(S.strip);
       // and what is behind it all, when that is a canvas
+      S.fiMat = new THREE.MeshBasicMaterial({ map: none, depthTest: false, depthWrite: false }); S.fiMat.toneMapped = false; if (THREE.screenTargetMap) THREE.screenTargetMap(S.fiMat);
+      S.inset = new THREE.Mesh(S.strip.geometry.clone(), S.fiMat); S.inset.frustumCulled = false; S.inset.renderOrder = 0; S.inset.visible = false; S.ov.add(S.inset);
       S.un = new THREE.Scene(); S.unMat = new THREE.MeshBasicMaterial({ map: none, depthTest: false, depthWrite: false }); S.unMat.toneMapped = false;
-      const uq = new THREE.Mesh(q.geometry, S.unMat); uq.frustumCulled = false; S.un.add(uq);
+      const uq = new THREE.Mesh(q.geometry, S.unMat); uq.frustumCulled = false; S.un.add(uq); S.unQ = uq;
+  }
+  function* pieces() {
+      S.scene = new THREE.Scene();
+      S.scene.name = "newsone-studio";
+      S.scene.background = new THREE.Color(0x05080f);
+      S.cam = new THREE.PerspectiveCamera(VFOV, RW / RH, 0.1, 40);
+      S.scene.add(S.cam);                         // facial.js reads its matrixWorld
+      if (!S.ov) makeKit();
       yield;
       // the set is built round whichever anchor is on shift first
       const first = yield* anchorPieces(shiftNow());
@@ -1079,10 +1099,23 @@
   /* ---- ONE PICTURE ------------------------------------------------------ */
   let _clock = 0;
   function now() { return (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now(); }
-  function quad(tex) { S.unMat.map = tex; return S.un; }
+  function quad(tex) { const f = !!S.rtF && tex === S.rtF.texture; if (f) S.fiMat.map = tex; else S.unMat.map = tex; S.unQ.material = f ? S.fiMat : S.unMat; return S.un; }
+  // cam: where the camera stands and looks (city/cctv.js cctvFilm) -> is there a picture?
+  function film(cam) {
+    if (!kit() || !CBZ.cctvFilm) return false;
+    if (!S.rtF) {
+      const w = CBZ.deviceClass === "phone" ? 480 : RW;
+      S.rtF = new THREE.WebGLRenderTarget(w, w * 9 / 16, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat });
+      S.rtF.texture.generateMipmaps = false; if (THREE.screenTarget) THREE.screenTarget(S.rtF);
+      S.rtF.filmsPeople = true;                    // (whoever is behind the player is in it: systems/facial.js, entities/pedinstance.js)
+      S.rtF.cityOpticsMain = true;                 // (nobody waits for a program that is not linked: tools/three/build.mjs)
+    }
+    const t0 = now(), ok = CBZ.cctvFilm(cam, S.rtF, 16 / 9), ms = now() - t0;
+    S.filmMs = S.filmMs ? S.filmMs * 0.8 + ms * 0.2 : ms; S.films = (S.films || 0) + 1; return ok;
+  }
   function render(shot, overlay, dt, o) {
-    if (!ok() || !build()) return null;
     o = o || {};
+    if (!ok() || !(shot === "anchor" || o.stand ? build() : kit())) return null;
     const R = CBZ.renderer;
     dt = Math.min(0.4, Math.max(0, dt || 0));
     _clock += dt;
@@ -1121,7 +1154,7 @@
         if (info) { S.calls = info.calls - c0; S.tris = info.triangles - n0; }
         R.toneMappingExposure = prevExp;
       } else if (o.under) {
-        R.render(quad(o.under), S.ovCam);
+        R.render(quad(o.under === "film" ? S.rtF.texture : o.under), S.ovCam);
       } else {
         R.clear(true, true, false);
       }
@@ -1140,6 +1173,13 @@
           S.stripMat.map = st.tex;
           S.strip.position.set((st.x + st.w / 2) / RW * 2 - 1, 1 - (st.y + st.h / 2) / RH * 2, 0); S.strip.scale.set(st.w / RW * 2, st.h / RH * 2, 1);
           st.tex.repeat.set(st.w / st.long, 1); st.tex.offset.set(st.at / st.long, 0);
+        }
+        // the field camera's picture beside the anchor, in the window the overlay leaves for it
+        const n = S.rtF && o.inset; S.inset.visible = !!n;
+        if (n) {
+          S.fiMat.map = S.rtF.texture; const k = n.w / n.h / (16 / 9), uv = S.inset.geometry.attributes.uv;
+          if (S.insetK !== k) { S.insetK = k; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) < 0.5 ? 0.5 - k / 2 : 0.5 + k / 2); uv.needsUpdate = true; }
+          S.inset.position.set((n.x + n.w / 2) / RW * 2 - 1, 1 - (n.y + n.h / 2) / RH * 2, 0); S.inset.scale.set(n.w / RW * 2, n.h / RH * 2, 1);
         }
         R.render(S.ov, S.ovCam);
       }
@@ -1164,9 +1204,9 @@
 
   CBZ.newsStudio = {
     ok: ok,
-    render: render,
+    render: render, film: film, filmMs: function () { return S.filmMs || 0; },
     idle: idle,
-    prepare: prepare,
+    prepare: prepare, kit: kit,
     say: say,
     talking: talking,
     framing: function (k) { if (k && k !== S.framing && (k === "desk" || k === "close")) { S.framing = k; aim(); } return S.framing; },
@@ -1176,7 +1216,7 @@
       return {
         built: S.built, failed: S.failed, why: S.why, shift: S.shift, framing: S.framing,
         anchors: Object.keys(S.anchors), ready: !!S.ready, renders: S.renders,
-        msStudio: +S.ms.toFixed(2), msLast: +S.msLast.toFixed(2), target: RW + "x" + RH + " x2",
+        films: S.films || 0, msFilm: +(S.filmMs || 0).toFixed(2), msStudio: +S.ms.toFixed(2), msLast: +S.msLast.toFixed(2), target: RW + "x" + RH + " x2",
         studioMeshes: S.scene ? (function () { let n = 0; S.scene.traverse(function (o) { if (o.isMesh && o.visible) n++; }); return n; })() : 0,
         // the last studio picture, as the renderer counted it, and the set alone
         drawCalls: S.calls, triangles: S.tris, setMeshes: S.setMeshes, setTriangles: Math.round(S.setTris),

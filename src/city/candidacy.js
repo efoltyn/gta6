@@ -51,11 +51,9 @@
                   run has to be earned rather than bought.
 
    THE SIX BEATS
-   1. FILING (CBZ.cityRun.file), from the board outside a hall
-      (city/running.js) or a clerk's window: the vote is called that minute. Real money, a real seat off
-      CBZ.polity.list(), and only a seat you could plausibly contest: one
-      whose jurisdiction chain contains the ground you are standing on, or
-      ground your crew actually holds (turf.js zones). Monarchies are never
+   1. FILING (CBZ.cityRun.file), by saying so in a post
+      (city/running.js announce): the vote is called that minute. It costs
+      nothing, from anywhere, for any seat there is. Monarchies are never
       on the list — elections.js's tickOffice() refuses to call a ballot for
       a crown, so offering one would be a lie.
    2. ASKING (canSign/sign), one person at a time. The
@@ -121,13 +119,6 @@
   // ============================================================
   const CAMPAIGN_ID = "campaign";
 
-  // filing fee by office KIND (elections.js's own kind axis:
-  // mayor 7d / governor 14d / president 28d). A mayoral run is affordable
-  // mid-game; a presidency is a late-game project.
-  /* THE FEE is what a beginner can bring together, and a donor pays it gladly (city/nation.js). There is no petition: twelve
-     signatures had to be begged together before anybody was told there was a race, and hardly a player ever saw a ballot.
-     Whoever puts his name down is on the paper, and the talking to people is the campaign itself. */
-  const KIND_FEE = CBZ.FRONTIER ? { city: 0, state: 4000, federal: 4000, senate: 4000, country: 20000 } : { city: 2500, state: 15000, federal: 15000, senate: 15000, country: 60000 };
   const ASK_PAYS = 1, ASK_MOST = 12;                 // what one person who says yes is worth, and how many of them count
 
   const SIG_LIFE_DAYS = 4;        // a signature is per-RUN, not forever
@@ -400,7 +391,6 @@
     }
     return out;
   }
-  function feeFor(rec) { const f = rec && KIND_FEE[rec.kind]; return f != null ? f : KIND_FEE.city; }
 
   function offices(only) {
     if (!CFG.GOV_CANDIDACY) return [];
@@ -421,7 +411,6 @@
       // no entry means elections.js does not run a ballot for this seat (a
       // monarchy, or a record with no office). Do not offer what cannot happen.
       if (!o) continue;
-      const fee = feeFor(rec);
       const holderName = rec.office.holder
         ? (isPlayerSid(rec.office.holder) ? playerName()
           : (CBZ.officials && CBZ.officials.identityOf ? CBZ.officials.identityOf(rec.office.holder).name : "Someone"))
@@ -430,19 +419,17 @@
       if (isPlayerSid(rec.office.holder)) {
         canFile = false; why = "You already hold this seat, so you're on the ballot automatically.";
       } else if (st.filed && st.officeId === rec.id) {
-        canFile = false; why = "You've already filed here.";
+        canFile = false; why = "You're already on the ballot.";
       } else if (st.filed) {
         const other = polity() ? polity().get(st.officeId) : null;
         canFile = false; why = "You're already running for " + titleOf(other) + " of " + ((other && other.name) || "another seat") + ".";
-      } else if (!CBZ.city || !CBZ.city.canAfford || !CBZ.city.canAfford(fee)) {
-        canFile = false; why = "The filing fee is " + money(fee) + ".";
       } else if (E.suspended && E.suspended(rec.govType)) {
         canFile = false; why = "There aren't any elections here anymore.";
       }
       rows.push({
         id: rec.id, rec: rec, title: titleOf(rec), name: rec.name,
         holder: holderName, termDay: rec.office.termDay, daysLeft: o.daysLeft,
-        phase: o.phase, fee: fee, canFile: canFile, why: why,
+        phase: o.phase, canFile: canFile, why: why,
       });
     }
     return rows;
@@ -459,9 +446,6 @@
     for (let i = 0; i < rows.length; i++) if (rows[i].id === officeId) { row = rows[i]; break; }
     if (!row) return { ok: false, why: "Nobody votes for that seat." };
     if (!row.canFile) return { ok: false, why: row.why };
-    if (row.fee > 0 && (!CBZ.city || !CBZ.city.spend || !CBZ.city.spend(row.fee))) {
-      return { ok: false, why: "You can't afford the " + money(row.fee) + " filing fee." };
-    }
     // A NEW RUN IS A NEW RUN. Signatures, endorsements, hooks, momentum and
     // fraud from a previous campaign are spent — carrying them forward would
     // make the second run a save-scum of the first. Only the tally survives.
@@ -471,13 +455,12 @@
     const st = state();
     st.wins = wins; st.runs = runs;
     st.filed = true; st.officeId = row.id; st.filedDay = worldDay();
-    noteSpend(row.fee, "filing fee");
     joinCampaign();
     const called = elections().ask(row.id);
-    if (!called.ok) { g.cityRun = blank(); if (row.fee > 0 && CBZ.city && CBZ.city.addCash) CBZ.city.addCash(row.fee); return { ok: false, why: called.why }; }
+    if (!called.ok) { g.cityRun = blank(); return { ok: false, why: called.why }; }
     st.certified = true; st.onBallot = true;
     feed(playerName() + " is running for " + row.title + (row.rec.kind === "senate" ? "" : " of " + row.name) + ".", "#8fc1ff");
-    return { ok: true, why: "", officeId: row.id, fee: row.fee };
+    return { ok: true, why: "", officeId: row.id };
   }
 
   function unpledge() {
@@ -506,7 +489,7 @@
   // Machine Boss promises the whole thing.
   function pledgePlatform(tax, police) {
     const st = state();
-    if (!live()) return { ok: false, why: "You need to file to run before you pick a platform." };
+    if (!live()) return { ok: false, why: "You're not running for anything yet." };
     const lim = platformLimit();
     st.platform.tax = clamp(-lim, lim, +tax || 0);
     st.platform.police = clamp(-lim, lim, +police || 0);
@@ -1510,7 +1493,7 @@
   CBZ.cityRun = {
     state: state,
     live: live,
-    offices: offices, feeFor: feeFor,
+    offices: offices,
     file: file,
     swearIn: swearIn,
     withdraw: withdraw,

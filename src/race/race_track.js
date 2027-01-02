@@ -199,6 +199,8 @@
     g.computeBoundingSphere();
     g.computeBoundingBox();
     if (mob && CB && CB.gpuOnlyAttrs) CB.gpuOnlyAttrs(g, uv ? ["normal", "uv", "color"] : ["normal", "color"]);
+    // (asked once: the lists it was drawn in are let go, for whoever drew on it still knows it. Twelve megabytes of the speedway)
+    this.P = this.N = this.UV = this.C = this.I = null;
     return g;
   };
 

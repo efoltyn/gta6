@@ -59,7 +59,7 @@ transformed*=1.0-smoothstep(${(REACH*.5).toFixed(1)},${REACH.toFixed(1)},distanc
 #endif`);
         sh.fragmentShader=sh.fragmentShader.replace("#include <normal_fragment_begin>",THREE.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing\s*\?\s*1\.0\s*:\s*-\s*1\.0/,"1.0"));F.inHillShade?.(sh);},"frontier-brush-5",true);   // (a card's back is lit as its front: it is one round bush)
      mat.userData.cbzInstanceBounded=true;
-      const m=new THREE.InstancedMesh(g,mat,MOST);m.count=0;m.frustumCulled=false;m.castShadow=false;m.receiveShadow=true;m.name="Frontier brush";m.userData.dynamic=m.userData.noBatch=true;m.raycast=()=>{};m.setColorAt(0,col.setRGB(1,1,1));m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);m.instanceColor.setUsage(THREE.DynamicDrawUsage);root.add(m);return m;});
+      const m=new THREE.InstancedMesh(g,mat,MOST);m.count=0;m.frustumCulled=false;m.castShadow=false;m.receiveShadow=true;m.name="Frontier brush";m.userData.dynamic=m.userData.noBatch=true;m.raycast=CBZ.noRay;m.setColorAt(0,col.setRGB(1,1,1));m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);m.instanceColor.setUsage(THREE.DynamicDrawUsage);root.add(m);return m;});
   }
   // on something a town was given to stand there (street.js F.putDown): a bush grew through the basin of Rivergate's fountain
   const put=(x,z,pad)=>{for(const k in F.putDown||{})for(const q of F.putDown[k]){const a=q.x-x,b=q.z-z,r=q.r+pad;if(a<r&&a>-r&&a*a+b*b<r*r)return true;}return false;};

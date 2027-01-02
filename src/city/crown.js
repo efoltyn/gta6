@@ -655,6 +655,7 @@
   // seeding never touches regimes state. Cheap no-op once allSeeded.
   CBZ.onUpdate(46.13, function () {
     const gm = CBZ.game; if (!gm || gm.mode !== "city") return;
+    hydrateFromLedger();          // (a life that goes on has its houses: they were founded a second time first, with a second consort and three more children)
     ensureInit();
     if (g.crownWorld.allSeeded) return;
     try { seedAllHouses(); } catch (e) {}

@@ -235,7 +235,7 @@
       // schedule.js:196-208) doesn't evict the very page we just gave a reason
       // to matter.
       e.rel.s = 1;
-      e.seen = Date.now();
+      e.seen = CBZ.cityNpcLedger.now();
     }
     stampVendettaFlag(relSid);
   }

@@ -506,19 +506,27 @@
     _rq[0] = aw * bx + ax * bw + ay * bz - az * by; _rq[1] = aw * by - ax * bz + ay * bw + az * bx;
     _rq[2] = aw * bz + ax * by - ay * bx + az * bw; _rq[3] = aw * bw - ax * bx - ay * by - az * bz;
   }
-  // The floor can rotate the head before velocity damping gets a turn.
-  // Resist just the change relative to the chest in this substep. Share
-  // the correction by inertia and reconnect the joint before final contact.
-  function braceNeck(s, amount) {
+  /* A DEAD NECK IS STILL SINEW: the head turns on the chest only so fast, and
+     slower to the side than it nods. It is the lightest thing on the longest
+     lever, and the floor, or its own chin at the end of a nod, threw it from one
+     shoulder to the other in a few frames. What is over the rate in this substep
+     is given back, shared by inertia. (A living man who was thrown holds his own:
+     `amount` of whatever the floor did to it.) */
+  const NECK_NOD = 4, NECK_SIDE = 1.5;                         // rad/s
+  function holdNeck(s, h, amount) {
     relQuat(s.ro, TRK, HED);
     const tx = _rq[0], ty = _rq[1], tz = _rq[2], tw = _rq[3];
     relQuat(s.r, TRK, HED);
     const qx = _rq[0], qy = _rq[1], qz = _rq[2], qw = _rq[3];
-    const k = (tw * qw + tx * qx + ty * qy + tz * qz < 0 ? -2 : 2) * amount;
-    turn(s.r, TRK, (qw * tx - tw * qx - ty * qz + tz * qy) * k,
-      (qw * ty - tw * qy - tz * qx + tx * qz) * k, (qw * tz - tw * qz - tx * qy + ty * qx) * k);
+    const k = tw * qw + tx * qx + ty * qy + tz * qz < 0 ? -2 : 2;
+    const ex = (qw * tx - tw * qx - ty * qz + tz * qy) * k, ey = (qw * ty - tw * qy - tz * qx + tx * qz) * k, ez = (qw * tz - tw * qz - tx * qy + ty * qx) * k;
+    const nod = Math.abs(ex), side = Math.hypot(ey, ez);
+    const a = s.live ? amount : Math.max(amount, nod > NECK_NOD * h ? 1 - NECK_NOD * h / nod : 0), b = s.live ? amount : Math.max(amount, side > NECK_SIDE * h ? 1 - NECK_SIDE * h / side : 0);
+    if (a < 0.02 && b < 0.02) return false;
+    turn(s.r, TRK, ex * a, ey * b, ez * b);
     bend(s, TRK, HED, O[0], O[1], O[2], 0, 0);
     pinJoint(s, 0);
+    return true;
   }
   const clampA = (a) => (a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a);
   /* THE RANGE OF EACH JOINT, on the drawn body's own axes (a limb hangs down its
@@ -1440,8 +1448,14 @@
       }
       // After the first upper-body contact the shoulders briefly lift
       // between bounces, even while the limbs are still on the ground.
-      if (brace && (s.onT || (s.floorT && s.onN))) braceNeck(s, brace);
-      floorPush(s, h); if (s.nW) wallPush(s, h);             // the floor and the walls have the last word: what the joints just moved, they grip
+      /* The floor and the walls have the last word: what the joints just moved, they grip. (What they do to the head
+         the neck hands on to the shoulders, so the two are asked in turn until they agree.) */
+      const nk = brace && (s.onT || (s.floorT && s.onN)) ? brace : 0;
+      for (let it = 0; it < 6; it++) {
+        const held = !pin && holdNeck(s, h, it ? 0 : nk);
+        if (it && !held) break;
+        floorPush(s, h); if (s.nW) wallPush(s, h);
+      }
       if (settle > 0) {
         // lying down: what is left of the motion goes, a little more every substep
         for (let c = 0; c < 30; c++) x[c] += (xo[c] - x[c]) * settle;
@@ -2801,6 +2815,7 @@
   CBZ.playerBody = ME;
   CBZ.playerThrow = function (vel) {
     if (!CBZ.player || !CBZ.playerChar) return false;
+    if (!CBZ.player.dead && CBZ.cityJump && CBZ.cityJump.shoved(vel)) return true;      // (falling already, under a parachute or not: it pushes him)
     ME._deathSeed = null;
     return flung(ME, start(ME, null, null, 1, false, !CBZ.player.dead, true, vel));
   };

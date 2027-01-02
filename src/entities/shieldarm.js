@@ -69,7 +69,7 @@
     const i = LYING.findIndex((L) => L.obj === obj); if (i >= 0) LYING.splice(i, 1);
     if (CBZ.carry && CBZ.carry.of(ch, "l")) CBZ.carry.drop(ch, "l");
     let from = null; if (obj.parent && obj.parent !== ch.body && !o.now) { obj.updateWorldMatrix(true, false); ch.body.updateWorldMatrix(true, false); from = { p: new V3(), q: new QT(), k: 0 }; _m2.copy(ch.body.matrixWorld).invert().multiply(obj.matrixWorld).decompose(from.p, from.q, _g); }
-    if (obj.parent !== ch.body) { obj.removeFromParent(); ch.body.add(obj); } obj.visible = true;
+    obj.userData.noBodyVolume = true; if (obj.parent !== ch.body) { obj.removeFromParent(); ch.body.add(obj); } obj.visible = true;      // (what he holds is none of his own width, as with everything carried: carry.js)
     const H = { ch, obj, S, K: S.K, up: o.up ? 1 : 0, want: !!o.up, slung: !!o.sling, back: o.sling ? 1 : 0, k: o.now ? 1 : 0, gun: 0, cr: 0, run: 0, br: 0, rt: 0, P: new Float64Array(5), A: solved(), key: 1e9, kick: new Float64Array(6), yaw0: null, turn: 0, lean: 0, own: a, far: false, from, hid: false, lay: -1, t: 0, solveN: 0 };
     ch._rsh = H; LIVE.push(H); if (ch.setHandPose && !H.slung) ch.setHandPose("l", CBZ.fpHands && CBZ.carry && CBZ.carry.measure(ch) ? poseOf(CBZ.carry.measure(ch)) : "grip"); arms(ch, 0, 0); return H;
   };

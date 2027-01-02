@@ -189,6 +189,12 @@
     const L = R.L;
     finish(L.P, L.a(-R.D / 2, 0), L.v(-R.D / 2, 0), L.a(R.D / 2, R.W), L.v(R.D / 2, R.W), mat || R.lk.room, tint == null ? R.lk.rtint : tint, o || { mod: 3.6, i: 0.55 });
   }
+  // a woven rug with its border (city/fitout_rooms.js), dr wide and df deep about (r, f): [field, border]
+  const RED = [0x7c3236, 0x2a2c3c], NAVY = [0x3a4c70, 0x7a6038];
+  function rug(L, r, f, dr, df, col) {
+    const F = L.P.F, xa = F.X(L.a(r - dr / 2, f - df / 2), L.v(r - dr / 2, f - df / 2)), xb = F.X(L.a(r + dr / 2, f + df / 2), L.v(r + dr / 2, f + df / 2)), za = F.Z(L.a(r - dr / 2, f - df / 2), L.v(r - dr / 2, f - df / 2)), zb = F.Z(L.a(r + dr / 2, f + df / 2), L.v(r + dr / 2, f + df / 2));
+    if (dr > 0.8 && df > 0.8 && CBZ.fitoutRooms && CBZ.fitoutRooms.rug) CBZ.fitoutRooms.rug(L.P.B, { x0: min(xa, xb), x1: max(xa, xb), z0: min(za, zb), z1: max(za, zb), field: col[0], border: col[1], bw: 0.26 }, L.P.B.holes());
+  }
   // the inside wall to stand tall things on: -1 the r = -D/2 wall, +1 the other, 0 neither
   function inner(R, far) {
     const cand = [];
@@ -219,7 +225,7 @@
     } else floorIn(R, exec ? "wood" : R.lk.room, exec ? 0xffffff : R.lk.rtint);
     const Wd = W - f0, fd = W - 1.75;
     if (exec) {
-      L.box(0, f0 + Wd * 0.55, 0.002, min(D - 1.2, 3.4), 0.012, min(Wd - 1.6, 4.2), judge ? 0x5a2a2e : 0x2f3f5a);     // the rug
+      rug(L, 0, f0 + Wd * 0.55, min(D - 1.2, 3.4), min(Wd - 1.6, 4.2), judge ? RED : NAVY);
       L.furn("bossDesk", 0, fd, 0, -1, { len: min(2.4, D - 1.6) });
       for (const e of [-0.75, 0.75]) L.furn("armchair", e, fd - 1.75, 0, 1, { tone: "exec" });
     } else {
@@ -710,7 +716,7 @@
     floorIn(R, "wood", 0xffffff, { mod: 3.4, color: 0xffe2b0, i: 0.55 });
     const bs = inner(R, true) || 1, G = L.at(-bs * D / 2, W / 2, bs, 0), hw = W / 2, cs = bs > 0 ? 1 : -1;
     // the desk end
-    G.box(0, D - 3.4, 0.002, min(5.2, W - 3), 0.012, 4.0, 0x5a2a2e);
+    rug(G, 0, D - 3.4, min(5.2, W - 3), 4.0, RED);
     G.furn("bossDesk", 0, D - 2.2, 0, -1, { len: 2.6 });
     for (const e of [-0.8, 0.8]) G.furn("armchair", e, D - 4.2, 0, 1, { tone: "exec" });
     K.seal(G.at(0, D - 0.05, 0, -1), 0, 2.2, 0.8);
@@ -718,7 +724,7 @@
     for (const e of [-1, 1]) if (hw - 2.6 > 1.6) K.bookcase(G.at(e * (2.6 + (hw - 2.9) / 2), D - 0.01, 0, -1), min(2.6, hw - 3.0), R.seed + e);
     // the sitting group in the middle
     const sf = D * 0.5;
-    G.box(0, sf, 0.002, 4.4, 0.012, 3.4, 0x2f3f5a);
+    rug(G, 0, sf, 4.4, 3.4, NAVY);
     G.furn("sofa", 0, sf + 1.2, 0, -1, { len: 2.4, tone: "exec" }); G.furn("coffee", 0, sf, 0, 1, { len: 1.3, deep: 0.7 });
     for (const e of [-1.7, 1.7]) G.furn("armchair", e, sf - 0.3, e < 0 ? 1 : -1, 0, { tone: "exec" });
     // the conference table at the gallery end
@@ -742,8 +748,10 @@
     for (let i = 0; i < 4; i++) K.fileCab(L.at(si * (D / 2 - 0.01), W - 1.6 + (i - 1.5) * 0.5 - 0.6, -si, 0), 0);
     L.furn("credenza", -si * (D / 2 - 1.4), W - 0.32, 0, -1, { len: 2.0 });
     L.furn("planter", -si * (D / 2 - 0.5), 0.6, 0, 1, { kind: "tree", s: 0.95 });
-    L.box(0, W / 2, 0.002, min(D - 1.6, 4.2), 0.012, min(W - 2.4, 5.0), 0x5a2a2e);
+    rug(L, 0, W / 2, min(D - 1.6, 4.2), min(W - 2.4, 5.0), RED);
   };
+
+  function controlRoom(R) { floorIn(R, "carpet", 0x7f8a98, { mod: 3.6, i: 0.5 }); }
 
   /* A ROOM'S CONTEXT, for a furnisher above. q: { ac (its centre on a), vWall
      (the wall its door is in), dir (+1: the room runs deeper from that wall,
@@ -797,11 +805,11 @@
       // the plate beside the door, on the corridor's face
       plate(P.at(R.doorA - (R.doorW / 2 + 0.3), vWall - dir * (T / 2), 0, -dir), R.kind === "security" ? 0x6b1f24 : 0x2a2f37, R.kind);
       if (R.doorW > 1.5 && !(R.kind === "agency" || R.o.open)) K.doubleDoors(P, R.doorA, vWall, R.doorW, dir, lk.leaf);
-      if (R.kind === "security") continue;                         // interior_programs.js's own room, stood at world build
       const ctx = roomCtx(P, F, B, { ac: R.ac, vWall: vWall, dir: dir, W: W, D: D, doorA: R.doorA, lk: lk, o: R.o, kind: R.kind,
         seed: (salt * 17 + i * 5 + k * 3) | 0,
         xl: dir > 0 ? R.a0 <= -Ti + 0.3 : R.a1 >= Ti - 0.3, xr: dir > 0 ? R.a1 >= Ti - 0.3 : R.a0 <= -Ti + 0.3 });
-      const fn = ROOMS[R.kind] || ROOMS.office;
+      // (the control room's furniture is interior_programs.js's own, stood at world build: here its floor, its ceiling and its lamps)
+      const fn = R.kind === "security" ? controlRoom : ROOMS[R.kind] || ROOMS.office;
       try { fn(ctx); } catch (e) { if (window.console) console.warn("[civic upper] room " + R.kind, e); }
     }
     return list;
@@ -834,8 +842,10 @@
     P.furn("bench", fe * (Ti - 0.32), c1 - 0.95, -fe, 0, { len: 1.6 });
     P.furn("planter", fe > 0 ? Ti - 0.45 : 1.05 - Ti, fe > 0 ? c1 + 0.45 : c1 - 0.45, 0, -1, { kind: "tree", s: 0.9 });
     { const Dn = P.at(cR + T / 2 + 0.01, c1 + min(1.2, (Q.S.v0 - c1) * 0.5), 1, 0);
-      Dn.box(0, 0.02, 1.15, 0.9, 0.9, 0.04, 0x2a2f37); Dn.box(0, 0.045, 1.93, 0.8, 0.08, 0.006, C.brass);
-      for (let i = 0; i < 5; i++) { Dn.box(-0.1, 0.045, 1.25 + i * 0.13, 0.5, 0.07, 0.006, 0xe8e4d8); Dn.box(0.3, 0.045, 1.25 + i * 0.13, 0.14, 0.07, 0.006, 0xc9c4b6); } }
+      // (the rooms of this very storey, in printed strips: as little boxes they were the first thing a phone left out, and an empty board hung here)
+      const seen = {}, names = X.fl.front.concat(X.fl.back).map(function (r) { return r[0]; }).filter(function (n) { const S = CBZ.fitoutRooms && CBZ.fitoutRooms.signUV; return S && S(n) && !seen[n] && (seen[n] = 1); }).slice(0, 7), h0 = names.length * 0.13 + 0.24;
+      Dn.box(0, 0.02, 1.98 - h0, 0.78, h0 + 0.04, 0.04, 0x5d4330); Dn.sign(0, 0.0425, 1.91, 0.7, 0.14, "directory");
+      names.forEach(function (n, i) { Dn.sign(0, 0.0425, 1.76 - i * 0.13, 0.7, 0.115, n); }); }
     K.bin(P, cR + 0.5, c1 - 0.4);
     { const Ex = P.at(cR - 0.6, c1 - T / 2 - 0.01, 0, -1); Ex.cyl(0, 0.09, 0.55, 0.15, 0.46, C.red, { seg: 10 }); Ex.cyl(0, 0.09, 1.01, 0.05, 0.08, 0x1c1d20, { seg: 8 }); Ex.box(0, 0.02, 0.5, 0.2, 0.62, 0.02, 0xe8e4d8); }
     void F;
@@ -860,10 +870,10 @@
     const back = spansOf(X.fl.back, -Ti, cR);
     for (const R of back) {
       if (R.kind !== "security" || !CBZ.interiorProgram) continue;
-      const p = local(R.a0 + T, ln.c1 + T), q = local(R.a1 - T, Bi - 0.05), d = local(R.a0 + 1.3, ln.c1);
+      const p = local(R.a0 + T, ln.c1 + T), q = local(R.a1 - T, Bi - 0.05), d = local(R.a0 + 1.3, ln.c1), e = local(R.a0 + T / 2, ln.c1 + T / 2), g = local(R.a1 - T / 2, Bi);
       try {
         CBZ.interiorProgram("securityroom", { x0: min(p.x, q.x), x1: max(p.x, q.x), z0: min(p.z, q.z), z1: max(p.z, q.z), y: y },
-          { b: b, opts: { door: { x: d.x, z: d.z, nx: F.inx, nz: F.inz } } });
+          { b: b, opts: { door: { x: d.x, z: d.z, nx: F.inx, nz: F.inz }, walls: { x0: min(e.x, g.x), x1: max(e.x, g.x), z0: min(e.z, g.z), z1: max(e.z, g.z) } } });
       } catch (e) { if (window.console) console.warn("[civic upper] security room", e); }
     }
     // City Hall is held by the government (city/occupy.js): its agents stand
