@@ -787,31 +787,39 @@
      search is over. (A house is 190 to 290 pieces. With 160 for the most, asked before every
      search, 29 of 35 searches in a street of Gang City went through all twelve thousand.) */
   const SHUT_IN = 2400, NO_NEARER = 260;
-  const _sq = new Int32Array(SHUT_IN + 40), _ss = new Set();
+  const _sq = new Int32Array(SHUT_IN + 40); let _sm = null;            // (what it has come to, in order, and a mark on each of them)
   function shutIn(goal, start) {
     const CN = cnx, N = nx;
-    let qh = 0, qt = 0; _ss.clear(); _ss.add(goal); _sq[qt++] = goal;
-    while (qh < qt) {
-      if (qt >= SHUT_IN) return false;
-      const cur = _sq[qh++], c = cur >> 2, q = cur & 3, cj = c % CN, ck = (c / CN) | 0;
+    if (!_sm || _sm.length !== CN * cnz * 4 + 256) _sm = new Uint8Array(CN * cnz * 4 + 256);
+    let qh = 0, qt = 0, shut = true; _sm[goal] = 1; _sq[qt++] = goal;
+    walk: while (qh < qt) {
+      if (qt >= SHUT_IN) { shut = false; break; }
+      const cur = _sq[qh++], c = cur >> 2, q = cur & 3, cj = c % CN, ck = (c / CN) | 0, whole = coarse[c] === 2;
       for (let d = 0; d < 12; d += 3) {                                   // (a corner to corner step needs both its sides, so the four sides say it all)
         const dj = DIRS[d], dk = DIRS[d + 1], nj = cj + dj, nk = ck + dk;
-        if (nj < 0 || nj >= CN || nk < 0 || nk >= CN) return false;       // (it goes on past the window: nobody knows)
+        if (nj < 0 || nj >= CN || nk < 0 || nk >= CN) { shut = false; break walk; }       // (it goes on past the window: nobody knows)
         const nc = nk * CN + nj;
         if (coarse[nc] === 1) continue;
+        if (whole && coarse[nc] === 2) {                                  // (open ground to open ground, most of a street: one piece to one piece)
+          const n = nc * 4;
+          if (n === start) { shut = false; break walk; }
+          if (_sm[n] === 0) { _sm[n] = 1; _sq[qt++] = n; }
+          continue;
+        }
         for (let t = 0; t < COARSE; t++) {
           const x = dj ? (dj > 0 ? cj * COARSE + COARSE - 1 : cj * COARSE) : cj * COARSE + t, z = dj ? ck * COARSE + t : (dk > 0 ? ck * COARSE + COARSE - 1 : ck * COARSE);
           if (x >= N || z >= N || x + dj >= N || z + dk >= N) continue;
           const a = z * N + x, b = (z + dk) * N + x + dj;
           if (blocked[a] || ccomp[a] !== q || blocked[b]) continue;
           const n = nc * 4 + ccomp[b];
-          if (n === start) return false;
-          if (_ss.has(n) || qt >= _sq.length) continue;
-          _ss.add(n); _sq[qt++] = n;
+          if (n === start) { shut = false; break walk; }
+          if (_sm[n] !== 0) continue;
+          _sm[n] = 1; _sq[qt++] = n;
         }
       }
     }
-    return true;
+    for (let i = 0; i < qt; i++) _sm[_sq[i]] = 0;
+    return shut;
   }
   function pieceSearch(start, goal) {
     const CN = cnx, N = nx;
