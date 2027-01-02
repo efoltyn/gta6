@@ -417,20 +417,18 @@
   }
 
   // ---- geometry accumulators ----------------------------------------------
-  function Acc() { this.p = []; this.n = []; }
+  function Acc() { this.p = new CBZ.Row(Float32Array); this.n = new CBZ.Row(Float32Array); }
   Acc.prototype.tri = function (a, b, c, na, nb, nc) {
-    this.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
-    if (na) this.n.push(na[0], na[1], na[2], nb[0], nb[1], nb[2], nc[0], nc[1], nc[2]);
-    else {
-      const f = faceN(a, b, c);
-      this.n.push(f[0], f[1], f[2], f[0], f[1], f[2], f[0], f[1], f[2]);
-    }
+    if (!na) na = nb = nc = faceN(a, b, c);
+    this.p.push(a[0], a[1], a[2], b[0], b[1], b[2]); this.p.push(c[0], c[1], c[2]);
+    this.n.push(na[0], na[1], na[2], nb[0], nb[1], nb[2]); this.n.push(nc[0], nc[1], nc[2]);
   };
   Acc.prototype.geo = function () {
     if (!this.p.length) return null;
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(this.p, 3));
-    g.setAttribute("normal", new THREE.Float32BufferAttribute(this.n, 3));
+    g.setAttribute("position", new THREE.Float32BufferAttribute(this.p.all(), 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(this.n.all(), 3));
+    this.p.over(); this.n.over();
     g.computeBoundingSphere();
     return g;
   };
@@ -1116,7 +1114,9 @@
       if (!src.p.length) continue;
       const start = acc.glass.p.length / 3;
       const count = src.p.length / 3;
-      for (let j = 0; j < src.p.length; j++) { acc.glass.p.push(src.p[j]); acc.glass.n.push(src.n[j]); }
+      const P = src.p.all(), N = src.n.all();
+      for (let j = 0; j < P.length; j += 3) { acc.glass.p.push(P[j], P[j + 1], P[j + 2]); acc.glass.n.push(N[j], N[j + 1], N[j + 2]); }
+      src.p.over(); src.n.over();
       glassRanges[k] = [start, count];
     }
 
@@ -1177,20 +1177,20 @@
     const zN = SH.zN, zT = SH.zT, zF = SH.zF, zR = SH.zR, Ra = SH.Ra;
     const OFF = 0.0025, SEAM = 0.007;
     const sideX = sideXOf;
-    const h = 0.01;
+    const h = 0.01, work = [];      // (work: a section read at once and written over by the next)
     const sw = (x, z, y) => S.sweep ? S.sweep(Math.abs(x), z, y) : 0;
     function topPt(x, z) {
-      const y = upperY(sec(z), x);
-      const dx = (upperY(sec(z), x + h) - upperY(sec(z), x - h)) / (2 * h);
-      const dz = (upperY(sec(z + h), x) - upperY(sec(z - h), x)) / (2 * h);
+      const s = sec(z, work), y = upperY(s, x);
+      const dx = (upperY(s, x + h) - upperY(s, x - h)) / (2 * h);
+      const dz = (upperY(sec(z + h, work), x) - upperY(sec(z - h, work), x)) / (2 * h);
       const n = [-dx, 1, -dz], l = Math.hypot(n[0], n[1], n[2]);
       return { p: [x, y, z + sw(x, z, y)], n: [n[0] / l, n[1] / l, n[2] / l] };
     }
     function sidePt(side, y, z) {
-      const x = sideX(sec(z), y);
+      const s = sec(z, work), x = sideX(s, y);
       if (x < 0) return null;
-      const xy = (sideX(sec(z), y + h) - sideX(sec(z), y - h)) / (2 * h);
-      const xz = (sideX(sec(z + h), y) - sideX(sec(z - h), y)) / (2 * h);
+      const xy = (sideX(s, y + h) - sideX(s, y - h)) / (2 * h);
+      const xz = (sideX(sec(z + h, work), y) - sideX(sec(z - h, work), y)) / (2 * h);
       const n = [side, -xy, -xz], l = Math.hypot(n[0], n[1], n[2]);
       return { p: [side * x, y, z + sw(x, z, y)], n: [n[0] / l, n[1] / l, n[2] / l] };
     }
@@ -1463,7 +1463,7 @@
     for (let i = 0; i < nx; i++) xs.push(xHi * i / (nx - 1));
     for (let j = 0; j < ny; j++) ys.push(lerp(yLo, yHi, j / (ny - 1)));
     // (the tip and the nineteen places of the march are the same for every point: worked out once, not ten thousand times)
-    const tip = sec(zTip).pts, march = [];
+    const tip = sec(zTip).pts, march = [], work = [];      // (work: a section that is asked once, written over by the next: ten thousand of them a car)
     for (let t = 0.03; t <= 0.55; t += 0.03) march.push(sec(zTip - end * t).pts);
     for (let j = 0; j < ny; j++) {
       if (j) yield;
@@ -1481,7 +1481,7 @@
         if (hi < 0) { row.push(null); own.push(null); continue; }
         for (let it = 0; it < 18; it++) {
           const m = (lo + hi) / 2;
-          if (inSection(sec(zTip - end * m).pts, xs[i], ys[j])) hi = m; else lo = m;
+          if (inSection(sec(zTip - end * m, work).pts, xs[i], ys[j])) hi = m; else lo = m;
         }
         const z1 = zTip - end * hi; own.push(+z1.toFixed(4)); row.push(+(z1 + (bow ? bow(xs[i], z1, ys[j]) : 0)).toFixed(4));
       }

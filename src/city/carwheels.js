@@ -77,7 +77,7 @@
   };
 
   // ---- a tiny triangle accumulator: position / normal / colour / uv -------
-  function Acc() { this.p = []; this.n = []; this.c = []; this.u = []; }
+  function Acc() { const F = Float32Array, Row = CBZ.Row; this.p = new Row(F); this.n = new Row(F); this.c = new Row(F); this.u = new Row(F); }
   // one triangle; winding is FIXED to agree with the supplied normals, so no
   // builder below has to get clockwise-vs-counter right by hand.
   Acc.prototype.tri = function (a, b, c, na, nb, nc, col, ch) {
@@ -87,8 +87,8 @@
     const sx = na[0] + nb[0] + nc[0], sy = na[1] + nb[1] + nc[1], sz = na[2] + nb[2] + nc[2];
     if (gx * sx + gy * sy + gz * sz < 0) { let t = b; b = c; c = t; t = nb; nb = nc; nc = t; }
     const u = (ch + 0.5) / RAMP_W;
-    this.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
-    this.n.push(na[0], na[1], na[2], nb[0], nb[1], nb[2], nc[0], nc[1], nc[2]);
+    this.p.push(a[0], a[1], a[2], b[0], b[1], b[2]); this.p.push(c[0], c[1], c[2]);
+    this.n.push(na[0], na[1], na[2], nb[0], nb[1], nb[2]); this.n.push(nc[0], nc[1], nc[2]);
     for (let i = 0; i < 3; i++) { this.c.push(col[0], col[1], col[2]); this.u.push(u, 0.5); }
   };
   Acc.prototype.quadFlat = function (a, b, c, d, out, col, ch) {
@@ -104,10 +104,8 @@
   };
   Acc.prototype.geometry = function (radius, width) {
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(this.p, 3));
-    g.setAttribute("normal", new THREE.Float32BufferAttribute(this.n, 3));
-    g.setAttribute("color", new THREE.Float32BufferAttribute(this.c, 3));
-    g.setAttribute("uv", new THREE.Float32BufferAttribute(this.u, 2));
+    const put = function (name, r, k) { g.setAttribute(name, new THREE.Float32BufferAttribute(r.all(), k)); r.over(); };
+    put("position", this.p, 3); put("normal", this.n, 3); put("color", this.c, 3); put("uv", this.u, 2);
     g.computeBoundingSphere();
     g.computeBoundingBox();
     if (radius != null) g.parameters = { radiusTop: radius, radiusBottom: radius, height: width };
@@ -613,8 +611,9 @@
       for (let i = 0; i < m; i++) acc.tri(cc, ring[k][i], ring[k][(i + 1) % m], nrm, nrm, nrm, col, 0);
     });
     geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(acc.p, 3));
-    geo.setAttribute("normal", new THREE.Float32BufferAttribute(acc.n, 3));
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(acc.p.all(), 3));
+    geo.setAttribute("normal", new THREE.Float32BufferAttribute(acc.n.all(), 3));
+    for (const r of [acc.p, acc.n, acc.c, acc.u]) r.over();
     // into the car frame: the same lay-down rotation the wheel gets
     geo.applyMatrix4(new THREE.Matrix4().makeRotationZ(-sd * Math.PI / 2));
     geo.computeBoundingSphere();

@@ -70,49 +70,68 @@
     if (!g.attributes.normal) g.computeVertexNormals();
     return g;
   }
+  /* A part goes straight into the long rows of its material (config.js CBZ.Row), turned to its place: every box of a rack was
+     four geometries on the way to the one that is drawn. */
+  const PUT = new THREE.Vector3(), TURNED = new THREE.Matrix3();
   function Bin() { this.sets = new Map(); }
   Bin.prototype.add = function (geo, mat, m4, o) {
     if (!geo || !mat) return this;
-    const vcol = !!mat.vertexColors;
-    const g = clean(geo, vcol);
-    if (vcol && !g.attributes.color) return this;
-    if (m4) g.applyMatrix4(m4);
-    let s = this.sets.get(mat);
-    if (!s) { s = { mat: mat, geos: [], cast: false }; this.sets.set(mat, s); }
+    const C = mat.vertexColors ? geo.attributes.color : null;
+    if (mat.vertexColors && !C) return this;
+    return this._put(geo, mat, m4, o, C, null);
+  };
+  // flat: one colour for all of it
+  Bin.prototype._put = function (geo, mat, m4, o, C, flat) {
+    let own = null; const loose = function (a) { return a && !a.isInterleavedBufferAttribute; };
+    if (!loose(geo.attributes.position) || !loose(geo.attributes.normal) || C && !loose(C)) geo = own = clean(geo, !!C);      // (without normals it gets those of its faces; numbers laid in one another are taken apart)
+    if (own && C) C = own.attributes.color;
+    const P = geo.attributes.position, N = geo.attributes.normal, I = geo.index, kinds = [P, N, C];
+    // (a set keeps the kinds of number its parts come in: a gun's bytes are not mixed with a box's floats)
+    const key = kinds.map(function (a) { return a ? a.array.constructor.name + a.itemSize + (a.normalized ? "n" : "") : flat ? "Float32Array3" : ""; }).join();
+    let by = this.sets.get(mat); if (!by) this.sets.set(mat, by = new Map());
+    let s = by.get(key); if (!s) by.set(key, s = { cast: false, kinds: kinds.map(function (a) { return a && { size: a.itemSize, normalized: a.normalized }; }), rows: kinds.map(function (a) { return a || flat ? new CBZ.Row(a ? a.array.constructor : Float32Array) : null; }) });
+    if (flat && !s.kinds[2]) s.kinds[2] = { size: 3, normalized: false };
     if (o && o.cast) s.cast = true;
-    s.geos.push(g);
+    const n = I ? I.count : P.count, nm = m4 ? TURNED.getNormalMatrix(m4) : null, v = PUT, p = s.rows[0], q = s.rows[1], c = s.rows[2], A = C && C.array, w = C && C.itemSize;
+    for (let i = 0; i < n; i++) {
+      const k = I ? I.getX(i) : i;
+      v.fromBufferAttribute(P, k); if (m4) v.applyMatrix4(m4); put(p, P, k);
+      v.fromBufferAttribute(N, k); if (nm) v.applyNormalMatrix(nm); put(q, N, k);
+      if (flat) c.push(flat.r, flat.g, flat.b);
+      else if (C) { const b = k * w; if (w === 4) c.push(A[b], A[b + 1], A[b + 2], A[b + 3]); else c.push(A[b], A[b + 1], A[b + 2]); }
+    }
+    if (own) own.dispose();
     return this;
   };
+  // PUT, in the measure of a (bytes, or floats); the fourth number that a packed normal has beside its three goes along as it is
+  const put = function (row, a, k) {
+    let x = PUT.x, y = PUT.y, z = PUT.z; const A = a.array;
+    if (a.normalized) { const f = THREE.MathUtils.normalize; x = f(x, A); y = f(y, A); z = f(z, A); }
+    if (a.itemSize === 4) row.push(x, y, z, A[k * 4 + 3]); else row.push(x, y, z);
+  };
   Bin.prototype.flush = function (parent) {
-    const BGU = THREE.BufferGeometryUtils, out = [];
-    this.sets.forEach(function (s) {
-      if (!s.geos.length) return;
-      const geo = s.geos.length === 1 ? s.geos[0] : (BGU && BGU.mergeBufferGeometries ? BGU.mergeBufferGeometries(s.geos, false) : null);
-      if (!geo) return;
-      if (s.geos.length > 1) for (const q of s.geos) q.dispose();
+    const out = [];
+    this.sets.forEach(function (by, mat) { by.forEach(function (s) {
+      if (!s.rows[0].length) return;
+      const geo = new THREE.BufferGeometry();
+      ["position", "normal", "color"].forEach(function (name, i) {
+        const r = s.rows[i], k = s.kinds[i]; if (!r) return;
+        geo.setAttribute(name, new THREE.BufferAttribute(r.all().slice(), k.size, k.normalized)); r.over();
+      });
       geo.computeBoundingSphere();
-      const m = new THREE.Mesh(geo, s.mat);
-      m.castShadow = s.cast && !s.mat.transparent;
-      m.receiveShadow = !s.mat.transparent;
-      if (s.mat.transparent) m.renderOrder = 2;
+      const m = new THREE.Mesh(geo, mat);
+      m.castShadow = s.cast && !mat.transparent;
+      m.receiveShadow = !mat.transparent;
+      if (mat.transparent) m.renderOrder = 2;
       m.userData.debrisKind = "metal";
       if (parent) parent.add(m);
       out.push(m);
-    });
+    }); });
     this.sets.clear();
     return out;
   };
   // a geometry in one flat colour into the vertex-colour set
-  function vc(bin, geo, color, m4, o) {
-    let g = geo.index ? geo.toNonIndexed() : geo;
-    if (g !== geo) geo.dispose();
-    const n = g.attributes.position.count, c = new THREE.Color(color), a = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
-    g.setAttribute("color", new THREE.BufferAttribute(a, 3));
-    bin.add(g, vcMat(), m4, o);
-    g.dispose();
-    return bin;
-  }
+  function vc(bin, geo, color, m4, o) { bin._put(geo, vcMat(), m4, o, null, new THREE.Color(color)); geo.dispose(); return bin; }
   // a local-frame painter over one placement matrix
   function Pen(bin, m4, cast) { this.b = bin; this.m = m4; this.cast = !!cast; }
   Pen.prototype.box = function (x, y, z, w, h, d, col, rx, ry, rz) {

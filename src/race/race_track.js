@@ -99,6 +99,8 @@
     out.set(this.a.subarray(0, this.n), at);
     return out;
   };
+  // done with: its pieces are given back now, not at the next collection
+  Row.prototype.over = function () { for (const p of this.full.concat(this.a)) if (p.buffer.transfer) p.buffer.transfer(0); this.full.length = 0; };
   const i8 = (v) => Math.max(-127, Math.min(127, Math.round(v * 127)));
   const u8 = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
   const UV_AT = [0, 0];                // (_uv's answer, read at once)
@@ -221,6 +223,7 @@
     g.computeBoundingBox();
     if (mob && CB && CB.gpuOnlyAttrs) CB.gpuOnlyAttrs(g, uv ? ["normal", "uv", "color"] : ["normal", "color"]);
     // (asked once: the lists it was drawn in are let go, for whoever drew on it still knows it. Twelve megabytes of the speedway)
+    for (const r of [this.P, this.N, this.UV, this.C, this.I]) r.over();
     this.P = this.N = this.UV = this.C = this.I = null;
     return g;
   };

@@ -281,7 +281,7 @@
      (a far-LOD skull vertex inside the near skull, an eye socket's floor can
      never touch a hat), deduplicated, with their direction and bin. */
   function* outerPts(M, pts) {
-    const seen = new Set(), out = [];
+    const seen = new Set(), out = new CBZ.Row(Float32Array);
     for (let i = 0; i < pts.length; i += 3) {
       if (i % 9000 === 8997) yield;
       const x = pts[i], y = pts[i + 1], z = pts[i + 2];
@@ -293,7 +293,7 @@
       const k = Math.min(XE - 1, Math.max(0, (c[1] / SE * XE) | 0)) * XA + Math.min(XA - 1, (c[0] / SA * XA) | 0);
       out.push((x - HC[0]) / r, (y - HC[1]) / r, (z - HC[2]) / r, r, k);
     }
-    return new Float32Array(out);
+    const all = new Float32Array(out.all()); out.over(); return all;
   }
   function* exactSteps(P, M, margin) {
     const pts = BODY_PTS.get(M), C0 = coarseOf(M), still = P.still || null;
@@ -304,9 +304,10 @@
     for (let pass = 0; pass < 3; pass++) {
       // bin every hat triangle that could reach the head by the directions it spans
       // (cell: the last triangle put in each, cellNext: the one before it there. Ten thousand little lists a hat otherwise)
-      const cell = new Int32Array(BA * BE).fill(-1), cellTri = [], cellNext = [], tris = [];
-      for (const role of roles) {
-        const part = P.map[role], p = part.p, ix = part.ix, nv = p.length / 3;
+      // (tris: whose it is, by its place among the roles, and where its three corners are)
+      const cell = new Int32Array(BA * BE).fill(-1), triR = new CBZ.Row(Int32Array), nextR = new CBZ.Row(Int32Array), trisR = new CBZ.Row(Int32Array);
+      for (let ro = 0; ro < roles.length; ro++) {
+        const part = P.map[roles[ro]], p = part.p, ix = part.ix, nv = p.length / 3;
         const U = new Float32Array(nv), W = new Float32Array(nv), R = new Float32Array(nv), CB = new Float32Array(nv);
         for (let v = 0; v < nv; v++) {
           const c = cellOf(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]);
@@ -319,8 +320,8 @@
           const ed = Math.max(Math.abs(R[va] - R[vb]), Math.abs(R[vb] - R[vc]), Math.abs(R[vc] - R[va]),
             Math.hypot(p[va * 3] - p[vb * 3], p[va * 3 + 1] - p[vb * 3 + 1], p[va * 3 + 2] - p[vb * 3 + 2]));
           if (ed < 0.06 && r0 - ed * ed / (4 * Math.max(0.1, r0)) > Math.max(CB[va], CB[vb], CB[vc]) + margin) continue;
-          const id = tris.length;
-          tris.push(part, va * 3, vb * 3, vc * 3);
+          const id = trisR.length;
+          trisR.push(ro, va * 3, vb * 3, vc * 3);
           const ua = U[va], ub = U[vb], uc = U[vc];
           let e0 = Math.min(W[va], W[vb], W[vc]), e1 = Math.max(W[va], W[vb], W[vc]);
           let a0 = Math.min(ua, ub, uc), a1 = Math.max(ua, ub, uc);
@@ -329,11 +330,13 @@
           for (let j = Math.max(0, Math.floor(e0) - 1); j <= Math.min(BE - 1, Math.floor(e1) + 1); j++)
             for (let ii = Math.floor(a0) - 1; ii <= Math.floor(a1) + 1; ii++) {
               const k = j * BA + ((ii % BA) + BA) % BA;
-              cellNext.push(cell[k]); cell[k] = cellTri.length; cellTri.push(id);
+              nextR.push(cell[k]); cell[k] = triR.length; triR.push(id);
             }
         }
+        CBZ.giveBack(U, W, R, CB);
       }
-      if (!tris.length) break;
+      if (!trisR.length) break;
+      const cellTri = triR.all(), cellNext = nextR.all(), tris = trisR.all(), parts = roles.map((role) => P.map[role]);
       const push = new Map();
       const A = [0, 0, 0], B = [0, 0, 0], C = [0, 0, 0];
       yield;
@@ -344,7 +347,7 @@
         const dx = pts[i], dy = pts[i + 1], dz = pts[i + 2], r = pts[i + 3];
         if (still && still(HC[0] + dx * r, HC[1] + dy * r, HC[2] + dz * r)) continue;
         for (let q = first; q >= 0; q = cellNext[q]) {
-          rays++; const id = cellTri[q], part = tris[id], p = part.p, ia = tris[id + 1], ib = tris[id + 2], ic = tris[id + 3];
+          rays++; const id = cellTri[q], p = parts[tris[id]].p, ia = tris[id + 1], ib = tris[id + 2], ic = tris[id + 3];
           A[0] = p[ia]; A[1] = p[ia + 1]; A[2] = p[ia + 2]; B[0] = p[ib]; B[1] = p[ib + 1]; B[2] = p[ib + 2]; C[0] = p[ic]; C[1] = p[ic + 1]; C[2] = p[ic + 2];
           const t = rayTri(dx, dy, dz, A, B, C);
           if (t <= 0 || t >= r + margin) continue;
@@ -355,6 +358,7 @@
           }
         }
       }
+      triR.over(); nextR.over(); trisR.over();
       if (!push.size) break;
       for (const role of roles) {
         const p = P.map[role].p;

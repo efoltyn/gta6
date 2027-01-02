@@ -2174,6 +2174,26 @@
   const Handle = function (it) { this.it = it; };
   Handle.prototype = { next: through("next"), return: through("return"), throw: through("throw"), [Symbol.iterator]: function () { return this; } };
   Object.defineProperty(Object.getPrototypeOf(Object.getPrototypeOf((function* () {})())), Symbol.iterator, { configurable: true, writable: true, value: function () { return new Handle(this); } });
+  /* A LONG ROW OF NUMBERS that grows: the corners of a floor, a sheet, a house. As an ordinary list such a row is made again and
+     again while it grows, eight bytes a number, and all of it waits for the next collection. The room a row stands in is handed
+     on to the next one as bare bytes (a row lays its own kind over them), and is nobody's when none comes: it is held weakly.
+     Paint, uv and indices need no doubles; places and normals that faces are compared by do.
+       new CBZ.Row(Float64Array)   .push(up to six)   .length   .all(): the numbers, a view, valid until the next push
+       .over(): done with, its room given back now. What is to last is copied out first
+     CBZ.giveBack(a, b, ...)  the same for typed arrays nobody else holds (an empty place, or one that is gone already, is passed over): gone now, not at the next collection */
+  let spare = new WeakRef([]);
+  const spares = function () { let r = spare.deref(); if (!r) spare = new WeakRef(r = []); return r; };
+  const gone = CBZ.giveBack = function () { for (let i = 0; i < arguments.length; i++) { const a = arguments[i]; if (a && a.buffer.transfer && a.buffer.byteLength) a.buffer.transfer(0); } };
+  const Row = CBZ.Row = function (Kind) { this.Kind = Kind; this.a = null; this.length = 0; };
+  Row.prototype.push = function (p, q, r, s, t, u) {
+    const n = this.length, k = arguments.length;
+    if (this.a === null) this.a = new this.Kind(spares().pop() || new ArrayBuffer(12000));
+    if (n + 6 > this.a.length) { const was = this.a; this.a = new this.Kind(was.length * 2); this.a.set(was); gone(was); }
+    const a = this.a; a[n] = p; a[n + 1] = q; a[n + 2] = r; a[n + 3] = s; a[n + 4] = t; a[n + 5] = u;
+    return (this.length = n + k);
+  };
+  Row.prototype.all = function () { return this.a ? this.a.subarray(0, this.length) : []; };
+  Row.prototype.over = function () { const r = this.a && this.a.byteLength <= 1600000 ? spares() : null; if (r && r.length < 24) r.push(this.a.buffer); else if (this.a) gone(this.a); this.a = null; this.length = 0; };
   // when a long loop should yield: true after five milliseconds, or ms; pacer(true) when it goes on
   CBZ.pacer = function (ms) { ms = ms || 5; let due = performance.now() + ms; return function (on) { const t = performance.now(); if (!on && t < due) return false; due = t + ms; return true; }; };
   CBZ.stepped = function* (fn, self, args) { return fn.steps ? yield* fn.steps.apply(self, args || []) : fn.apply(self, args || []); };

@@ -848,13 +848,13 @@
     let c = Math.max(CAP * 2, 65536); while (c < n) c *= 2;
     const p = new Float32Array(c * 3), nr = new Int8Array(c * 4), ac = new Uint8Array(c * 4), ag = new Uint8Array(c * 4),
       ap = new Uint8Array(c * 4), au = new Int16Array(c * 4);
-    if (POS) { p.set(POS); nr.set(NRM); ac.set(AC); ag.set(AG); ap.set(AP); au.set(AU); }
+    if (POS) { p.set(POS); nr.set(NRM); ac.set(AC); ag.set(AG); ap.set(AP); au.set(AU); CBZ.giveBack(POS, NRM, AC, AG, AP, AU); }
     POS = p; NRM = nr; AC = ac; AG = ag; AP = ap; AU = au; CAP = c;
-    if (FID) { const f = new Uint16Array(c); f.set(FID.subarray(0, Math.min(FID.length, c))); FID = f; }
+    if (FID) { const f = new Uint16Array(c); f.set(FID.subarray(0, Math.min(FID.length, c))); CBZ.giveBack(FID); FID = f; }
   }
   function growI(n) {
     let c = Math.max(ICAP * 2, 131072); while (c < n) c *= 2;
-    const ix = new Uint32Array(c); if (IDX) ix.set(IDX); IDX = ix; ICAP = c;
+    const ix = new Uint32Array(c); if (IDX) ix.set(IDX); CBZ.giveBack(IDX); IDX = ix; ICAP = c;
   }
   function need(v, i) { if (nv + v > CAP) growV(nv + v); if (ni + i > ICAP) growI(ni + i); }
 
@@ -1014,7 +1014,7 @@
     let c = Math.max(WCAP * 2, 8192);
     while (c < WN + n) c *= 2;
     const p = new Float32Array(c * 3), a = new Uint8Array(c * 4), b = new Uint8Array(c * 4);
-    if (WP) { p.set(WP.subarray(0, WN * 3)); a.set(WA.subarray(0, WN * 4)); b.set(WB.subarray(0, WN * 4)); }
+    if (WP) { p.set(WP.subarray(0, WN * 3)); a.set(WA.subarray(0, WN * 4)); b.set(WB.subarray(0, WN * 4)); CBZ.giveBack(WP, WA, WB); }
     WP = p; WA = a; WB = b; WCAP = c;
   }
   const f32 = Math.fround;
@@ -4032,7 +4032,7 @@
     const stations = J.kit ? [] : tile.stations;
     FAR = J.far;
     IDS = !!J.ids;
-    if (IDS && (!FID || FID.length < CAP)) { const f = new Uint16Array(Math.max(CAP, 65536)); if (FID) f.set(FID.subarray(0, Math.min(FID.length, f.length))); FID = f; }
+    if (IDS && (!FID || FID.length < CAP)) { const f = new Uint16Array(Math.max(CAP, 65536)); if (FID) { f.set(FID.subarray(0, Math.min(FID.length, f.length))); CBZ.giveBack(FID); } FID = f; }
     try {
       if (J.kit) {
         // a facade cell: one building at a time, resumable inside it
@@ -4559,6 +4559,7 @@
   function trim() {
     cancelTrim();
     if (JOB) return;
+    CBZ.giveBack(POS, NRM, AC, AG, AP, AU, IDX, FID, WP, WA, WB);
     POS = NRM = AC = AG = AP = AU = IDX = FID = null; CAP = ICAP = 0;
     WP = WA = WB = null; WCAP = 0; WN = 0;
     _varPlans.forEach(function (P) { if (P && P.__mfVar) delete P.__mfVar; });

@@ -222,8 +222,9 @@
     const c = raw(CBZ.roadLook.paint[name]);
     return k == null ? c : [c[0] * k, c[1] * k, c[2] * k];
   }
-  function Acc(withSec) { this.R = []; this.p = []; this.n = []; this.c = [];      // (R: its boxes, for apart)
-    this.sec = withSec ? [] : null; this.lane = withSec ? [] : null; }
+  function Acc(withSec) { const Row = CBZ.Row; this.R = []; this.p = new Row(Float64Array); this.n = new Row(Float64Array); this.c = new Row(Uint8Array);      // (R: its boxes, for apart)
+    this.sec = withSec ? new Row(Float32Array) : null; this.lane = withSec ? new Row(Float32Array) : null; }
+  const byte = function (v) { return Math.max(0, Math.min(255, Math.round(v * 255))); };
   const WHITE3 = [1, 1, 1];
   // (shadeB, shadeC: the colours at b and c where they are not a's)
   Acc.prototype.tri = function (a, b, c, color, up, sa, sb, sc, lane, shadeB, shadeC) {
@@ -234,13 +235,12 @@
     const L = Math.hypot(nx, ny, nz);
     if (L < 1e-9) return;
     nx /= L; ny /= L; nz /= L;
-    this.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
-    this.n.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
+    this.p.push(a[0], a[1], a[2], b[0], b[1], b[2]); this.p.push(c[0], c[1], c[2]);
+    this.n.push(nx, ny, nz, nx, ny, nz); this.n.push(nx, ny, nz);
     const cc = color || WHITE3, cb = shadeB || cc, cd = shadeC || cc;
-    this.c.push(cc[0], cc[1], cc[2], cb[0], cb[1], cb[2], cd[0], cd[1], cd[2]);
+    for (const k of [cc, cb, cd]) this.c.push(byte(k[0]), byte(k[1]), byte(k[2]));
     if (this.sec) {
-      this.sec.push(sa[0], sa[1], sa[2], sa[3], sb[0], sb[1], sb[2], sb[3], sc[0], sc[1], sc[2], sc[3]);
-      this.lane.push(lane[0], lane[1], lane[2], lane[3], lane[0], lane[1], lane[2], lane[3], lane[0], lane[1], lane[2], lane[3]);
+      for (const k of [sa, sb, sc]) { this.sec.push(k[0], k[1], k[2], k[3]); this.lane.push(lane[0], lane[1], lane[2], lane[3]); }
     }
   };
   Acc.prototype.quad = function (a, b, c, d, color, up) { this.tri(a, b, c, color, up); this.tri(a, c, d, color, up); };
@@ -261,11 +261,10 @@
   Acc.prototype.mesh = function (mat) { const it = this.meshSteps(mat); let r = it.next(); while (!r.done) r = it.next(); return r.value; };
   Acc.prototype.meshSteps = function* (mat) {
     if (!this.p.length) return null;
+    const pSrc = this.p.all(), nSrc = this.n.all(), cSrc = this.c.all();
     // no face of one box in the plane of another's (city/facade_openings.js)
-    if (this.R.length > 3 && CBZ.facadeOpenings) { const L = []; for (let i = 0; i < this.R.length; i += 3) L.push(this.p, this.n, this.R[i], this.R[i + 1], this.R[i + 2]); yield* CBZ.facadeOpenings.apartSteps(L, false, function () { return true; }); }
-    const pSrc = this.p, nSrc = this.n, cSrc = this.c;
-    const secSrc = this.sec, laneSrc = this.lane;
-    const hasSec = !!secSrc;
+    if (this.R.length > 3 && CBZ.facadeOpenings) { const L = []; for (let i = 0; i < this.R.length; i += 3) L.push(pSrc, nSrc, this.R[i], this.R[i + 1], this.R[i + 2]); yield* CBZ.facadeOpenings.apartSteps(L, false, function () { return true; }); }
+    const hasSec = !!this.sec, secSrc = hasSec ? this.sec.all() : null, laneSrc = hasSec ? this.lane.all() : null;
     const nv = (pSrc.length / 3) | 0;
     // Deduplicate identical vertices into an indexed Uint16 (or Uint32 if >65535)
     // mesh with Int8 normalized normals and Uint8 normalized colors.
@@ -286,9 +285,7 @@
       const nx = Math.max(-127, Math.min(127, Math.round(nSrc[i3] * 127)));
       const ny = Math.max(-127, Math.min(127, Math.round(nSrc[i3 + 1] * 127)));
       const nz = Math.max(-127, Math.min(127, Math.round(nSrc[i3 + 2] * 127)));
-      const r = Math.max(0, Math.min(255, Math.round(cSrc[i3] * 255)));
-      const gg = Math.max(0, Math.min(255, Math.round(cSrc[i3 + 1] * 255)));
-      const b = Math.max(0, Math.min(255, Math.round(cSrc[i3 + 2] * 255)));
+      const r = cSrc[i3], gg = cSrc[i3 + 1], b = cSrc[i3 + 2];
       const qx = Math.round(x * 1000), qy = Math.round(y * 1000), qz = Math.round(z * 1000);
       const h = Math.imul(qx, 73856093) ^ Math.imul(qy, 19349663) ^ Math.imul(qz, 83492791);
       const slot = (h ^ (h >>> 16)) & (head.length - 1);
@@ -334,11 +331,9 @@
     if (CBZ.gpuOnlyAttrs) {
       CBZ.gpuOnlyAttrs(g, hasSec ? ["normal", "color", "aSec", "asphaltLane"] : ["normal", "color"]);
     }
-    // the plain-number arrays are copied into the attributes above: drop them
-    // (a highway record's closures keep its chunk accumulators reachable, and
-    // these JS arrays were 113 MB of live heap across the continent)
-    this.p = []; this.n = []; this.c = [];
-    if (this.sec) { this.sec = []; this.lane = []; }
+    // the rows are copied into the attributes above: given back (a highway record's closures keep its chunks' accumulators reachable)
+    for (const r of [this.p, this.n, this.c, this.sec, this.lane]) if (r) r.over();
+    for (const a of [head, next, source, uP, uN, uC, uSec, uLane, unique <= 65535 ? idxArr : null]) if (a && a.buffer.transfer) a.buffer.transfer(0);
     const m = new THREE.Mesh(g, mat);
     m.matrixAutoUpdate = false; m.updateMatrix();
     m.userData.hwy = true;            // batch-exempt: custom shader / polygonOffset survive
