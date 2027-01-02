@@ -2066,7 +2066,7 @@
 
     const P = CBZ.player;
     // Proximity visibility gate for indoor elevator shafts/alcoves/doors:
-    // the rooftop masonry penthouse (lift-penthouse) stays visible on the skyline,
+    // the rooftop masonry penthouse (roofHouses) stays visible on the skyline,
     // while indoor cab rooms & buttons hide past 42 m outside the building edge.
     if (P && P.pos && (_liftVisT -= dt) <= 0) liftsSeen(P);
     // door animation + collider gate (cheap: only moves while a target differs)
