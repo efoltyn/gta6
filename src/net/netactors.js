@@ -86,7 +86,7 @@
     const title = CBZ.givenTitle ? CBZ.givenTitle.of(R.id) : ""; if (R.tag && R.tagT !== title) dropTag(R);
     if (!R.tag) {
       R.tagT = title;
-      const mk = function (m, order) { const s = new THREE.Sprite(m); s.renderOrder = order; s.name = "player name"; s.raycast = function () {}; return s; };
+      const mk = function (m, order) { const s = new THREE.Sprite(m); s.renderOrder = order; s.name = "player name"; s.raycast = CBZ.noRay; return s; };
       R.tag = mk(nameSheet(net.cleanName(R.name), "#ffffff", title), 5); R.tag.center.set(0.5, 0);
       R.sign = mk(loudSheet(0), 5); R.tagH = null;
     }
@@ -158,7 +158,7 @@
     }
     unseatRemote(R);
     const place = CBZ.carSeatPlacement(car, slot);
-    if (!place || place.anchor.carSeat !== slot || car.seatOcc?.[slot]) return;
+    if (!place || place.anchor.carSeat !== slot || CBZ.carSeats.occupant(car, slot)) return;
     if (!R.group) buildRig(R);
     if (!CBZ.carSeats.claim(car, slot, CBZ.carSeats.remoteOccupant(R.id, R))) return;
     if (!CBZ.npcLife.attach(R, place.parent, place.anchor)) {

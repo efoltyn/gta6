@@ -38,6 +38,7 @@
   const MIN = 2048;                    // bytes: under this the paper weighs more than the present
   const CHUNK = 32768;                 // bytes packed in one go
   const REST = 600;                    // frames unread before an unseen array is packed
+  const STATIC = 35044;
   const S = { packed: 0, opened: 0, openMs: 0, packMs: 0, inHand: 0, readied: 0 };
 
   /* ---- the packing: bytes seen before are named by how far back they stand --- */
@@ -356,7 +357,7 @@
       if (!a || a.byteLength < MIN || !hang(h, key)) return;
       // (out of sight, and made long enough ago that no builder is still at it: this look is the one, as it is for what lies on a
       // shelf (others, below). To be met a second time first was a whole turn of the walk more with a street's arrays open)
-      if (!unseen || !(h._cbzBorn > 0) || young(h)) return;
+      if (!unseen || !h._cbzBorn || young(h)) return;
       h._cbzSeen = tick() - REST;
     }
     const a = h._cbzArr; if (!a || a.byteLength < MIN) return;
@@ -372,7 +373,6 @@
   // joins the sheet. Asked now and then: the first time its door is hung, then it is packed when nobody has come through it)
   // (key: whoever keeps an array of his own under another name, city/crashdeform.js the shape a car had before its dents)
   function rest(a, st, key) { if (on()) look(a, key || "array", st, true, 120); }
-  const STATIC = 35044;
   const plain = (a) => a && !a.isInterleavedBufferAttribute && a.usage === STATIC && !a._cbzKeep && !a._cbzMake;
   function lookGeo(g, unseen, rest) {
     const A = g.attributes;
@@ -426,7 +426,29 @@
   /* (YOUNG ones are left alone. A builder that works in steps may hold the array in his own hand from one step to the next and
      go on writing into it; what was packed in between would come back as it was when he had half of it. Ten seconds is
      longer than any of them takes over one shape; behind the card, where they have the whole frame, two are.) */
-  const young = (a) => performance.now() - a._cbzBorn < (CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing" ? 2000 : 10000);
+  const young = (a) => a._cbzBorn > 0 && performance.now() - a._cbzBorn < (CBZ.cardUp || !CBZ.game || CBZ.game.state !== "playing" ? 2000 : 10000);
+  /* WHAT IS FINISHED IS PUT AWAY AT ONCE. A corner takes a fifth to a third of its room packed, and opening a whole coat again is a
+     thirtieth of a millisecond. The packer waits till an array has lain unread for half a minute or so, for it cannot know whether
+     the one who made it is done. The one who made it knows. So whoever cuts a shape hands it in here when it is finished: it goes
+     when the card has it, or after a second and a half if nobody draws it. A crowd that walked into view stood there in open
+     arrays, all of it, for the whole time it took to come; and so did every street, parcel and machine (1 Jan 2027: a hundred
+     megabytes of them, ten seconds into play, which the page never gave back). g: a shape, or a maker's list of shapes.
+     (_cbzBorn is when an array was made, and the same below nought once it has been handed in) */
+  const away = []; let awayN = 0;
+  function hand1(a) { if (plain(a) && a._cbzBorn > 0) { away.push(a, performance.now()); a._cbzBorn = -a._cbzBorn; } }
+  function putAway(g, deep) {
+    if (!g || typeof g !== "object" || !CBZ.isMobileDevice || CFG.HELD_PACKED === false) return g;
+    if (g.attributes) { for (const k in g.attributes) hand1(g.attributes[k]); hand1(g.index); hand1(g._midIx); }
+    else if (g.isObject3D) g.traverse(function (o) { if (o.geometry) putAway(o.geometry); if (o.isInstancedMesh) { hand1(o.instanceMatrix); hand1(o.instanceColor); } });
+    else if (!(deep > 2)) { const P = Object.getPrototypeOf(g); if (P === Array.prototype || P === Object.prototype || P === null) for (const k in g) putAway(g[k], (deep | 0) + 1); }
+    return g;
+  }
+  CBZ.putAway = (g) => putAway(g, 0);
+  function awayStep() {
+    if (!away.length || ++awayN & 7) return; const now = performance.now(); let n = 0;
+    for (let i = 0; i < away.length; i += 2) { const a = away[i]; if (!plain(a)) continue; if (a._cbzUploaded || now - away[i + 1] > 1500) after(a, true); else { away[n++] = a; away[n++] = away[i + 1]; } }
+    away.length = n;
+  }
   const born = []; let bornAt = 0, bornB = 0, bornSum = 0;
   if (CBZ.isMobileDevice && typeof WeakRef === "function" && window.THREE) { THREE.BufferAttribute.cbzDirs = true; THREE.BufferAttribute.cbzBorn = function (a) { S.geometryBytes += a.array.byteLength; a._cbzBorn = performance.now(); born.push(new WeakRef(a)); }; }
   function others(n) {
@@ -1035,6 +1057,7 @@
       stamp(CBZ.game?.state === "playing" && !CBZ.cardUp && !CBZ.loopHold && !document.hidden);
     }
     for (let i = 0; i < was.length; i++) was[i]._cbzWas = null; was.length = 0;
+    awayStep();
     const play = !!CBZ.game && CBZ.game.state === "playing"; if (back.length) takeBack(); if (!play && !fresh.length && !job) return;
     const t0 = performance.now(), late = (dt > 0.045 || (CBZ.stepLoad && CBZ.stepLoad() > 0)) && M.tight < 2 && !CBZ.cardUp;      // (packing can wait for a quieter moment: core/loop.js stepLoad)
     if (readies.size) trimReady();
@@ -1044,12 +1067,16 @@
       S.preparedBytes += S.bufferBytes - before;
       askOpen(); nearby();
     }
+    // (until the first round is done the number is not known, and that is when a phone comes to hold the most: as if it were near the
+    // limit, which is where both worlds are. The number then says what it is)
+    if (play && !M.known && !M.tight && CFG.MEMORY_WATCH !== false) M.tight = 1;
     if (play) { played++; if (M.known && played % 60 === 0) weigh(); }
-    const helped = !job && hire() !== null; if (helped && dueToSend()) sendOff(CBZ.cardUp ? 4e6 : late ? 6e5 : 1.5e6);
+    // (a long frame sends as much as a short one: it sent a third, and at ten frames a second thirty megabytes stood in line)
+    const helped = !job && hire() !== null; if (helped && dueToSend()) sendOff(CBZ.cardUp ? 4e6 : 1.5e6);
     // (a piece of 32 KB is the least it can do, half a millisecond or more whatever time it is given: in a hard moment it
     // takes one step in three for all it has to do, unless half of what may wait is waiting; one in two when memory is short)
     // (behind the card there is time: the first round is done before he sees anything, and the number is known from the start)
-    if (play) walk(performance.now() + (CBZ.cardUp ? 6 : late ? 0.15 : 0.5), share(Math.max(walked, wasWalked), CBZ.cardUp ? 400 : 128));
+    if (play) walk(performance.now() + (CBZ.cardUp ? 6 : late ? 0.15 : 0.5), share(Math.max(walked, wasWalked), CBZ.cardUp ? 1600 : M.known ? 128 : 400));
     if (play) others(share(born.length, CBZ.cardUp ? 400 : 200));      // (some thirty thousand of them)
     /* WELL OVER THE LIMIT, NOBODY WAITS FOR THE PHONE TO SAY SO (relief, above). It says it late or not at all. One long frame;
        again after ten seconds if it is still so. */

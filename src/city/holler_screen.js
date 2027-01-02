@@ -218,12 +218,25 @@
     new: function () {
       const h = H(), t = ui.typed("holler:new"), im = h.pic(), will = t.v.length > 3 ? h.preview(t.v) : ""; const send = function (x) { const q = h.write(x != null ? x : t.v); if (!q.ok) { if (q.why) say(q.why); return; } ui.drop("holler:new"); ui.stop(); S.stack.length = 0; S.tab = "all"; show("home"); ui.scrollTo(0); if (q.post) { S.stack.push(["home", null]); show("post", q.post.id); } };
       ui.list(TOP, [function (y) { head(58, y + 44, 28, h.by("you")); F(30, "500"); const s = t.v + (t.on && ui.clock() % 1 < 0.5 ? "|" : ""), L = s ? ui.lines(s, W - 134, 9) : []; if (!t.v) T("What is happening?", 104 + (t.on ? 6 : 0), y + 44, DIM); L.forEach(function (l, i) { T(l, 104, y + 44 + i * 40); }); const hh = Math.max(190, L.length * 40 + 60); ui.hit(88, y, W - 88, hh, function () { ui.type({ key: "holler:new", ph: "What is happening?", max: 280, send: send, keep: true }); }, true, "Write"); if (t.v.length > 200) { F(20, "600"); T(String(280 - t.v.length), W - 28, y + hh - 12, t.v.length > 270 ? RED : DIM, "right"); } return hh; },
-        // whoever rules: what they will do when they read it
-        will ? function (y) { box(24, y, W - 48, 64, 16, "rgba(61,139,255,.16)", "rgba(61,139,255,.5)"); F(23, "700"); T(ui.lines("Order: " + will, W - 90, 1)[0] || "", 44, y + 33); return 80; } : pad(0),
+        // an order, or a run for office: what comes of it when it is posted
+        will ? function (y) { box(24, y, W - 48, 64, 16, "rgba(61,139,255,.16)", "rgba(61,139,255,.5)"); F(23, "700"); T(ui.lines(will, W - 90, 1)[0] || "", 44, y + 33); return 80; } : pad(0),
+        t.v ? pad(0) : function (y) { const B = race(function (x) { ui.type({ key: "holler:new", ph: "What is happening?", max: 280, send: send, keep: true, fill: x }); }); return B.length ? pills(B, 24, y + 6, W - 48, { clip: true }) + 20 : 0; },
         im ? function (y) { const w = W - 48, ph = Math.round(w * 0.72); c.save(); ui.rr(24, y, w, ph, 20); c.clip(); const k = Math.max(w / im.width, ph / im.height), sw = w / k, sh = ph / k; c.drawImage(im, (im.width - sw) / 2, (im.height - sh) / 2, sw, sh, 24, y, w, ph); c.restore(); return ph + 14; } : pad(0),
         function (y) { return pills([{ label: "Take photo", fn: function () { shoot(false); } }, { label: "Take selfie", fn: function () { shoot(true); } }].concat(im ? [{ label: "Remove", fn: function () { h.picture(null); } }] : []), 24, y + 6, W - 48, { clip: true }) + 26; },
-        function (y) { c.fillStyle = LINE; c.fillRect(0, y, W, 2); return pills([{ label: "Go live", red: 1, fn: function () { live(); } }], 24, y + 18, W - 48, { clip: true, min: W - 48, h: 58 }) + 40; }, pad(ui.wide ? 10 : 100)], ui.wide ? function (i) { return i < 3 ? 0 : 1; } : null);
+        function (y) { c.fillStyle = LINE; c.fillRect(0, y, W, 2); return pills([{ label: "Go live", red: 1, fn: function () { live(); } }], 24, y + 18, W - 48, { clip: true, min: W - 48, h: 58 }) + 40; }, pad(ui.wide ? 10 : 100)], ui.wide ? function (i) { return i < 4 ? 0 : 1; } : null);
       bar("New post", { label: "Post", off: !t.v.trim() && !im, fn: function () { send(); } }); tabs();
+    },
+    // ads for his campaign: as much as he wants to pay
+    ads: function () {
+      const R = CBZ.running, r = R && R.now(); if (!r) { ui.list(TOP, [dead("You're not running for anything.")]); bar("Ads"); tabs(); return; }
+      const have = Math.floor(CBZ.game.cash || 0), t = ui.typed("holler:ads"), n = Math.round(+String(t.v).replace(/[^0-9.]/g, "") || 0), $ = function (v) { return "$" + Math.round(v).toLocaleString("en-US"); }, gain = n ? R.adPoints(n) : 0;
+      const buy = function () { const o = R.advertise(n); if (!o.ok) { say(o.why); return; } ui.drop("holler:ads"); ui.stop(); say("Your ads are up. You're at " + o.pct + "%."); };
+      const fact = function (a, b) { return function (y) { F(25, "600"); T(a, 28, y + 30, DIM); F(27, "800"); T(b, W - 28, y + 30, INK, "right"); return 58; }; };
+      ui.list(TOP, [fact("Your vote right now", r.pct + "%"), fact("Votes are counted", r.when || "Soon"), fact("Spent on ads", $(R.spent())), fact("You have", $(have)),
+        function (y) { ui.field(24, y + 10, W - 48, { key: "holler:ads", ph: "How much?", max: 12, keep: true, send: buy }); return 84; },
+        function (y) { const L = [500, 5000, 50000].filter(function (v) { return v < have; }).concat(have > 0 ? [have] : []); return pills(L.map(function (v) { return { label: v === have ? "All of it" : $(v), on: n === v, fn: function () { ui.type({ key: "holler:ads", ph: "How much?", max: 12, keep: true, send: buy, fill: String(v) }); } }; }), 24, y + 4, W - 48, { clip: true }) + 22; },
+        n ? function (y) { F(23, "600"); T(n > have ? "You don't have that much." : gain < 0.5 ? "Hardly anybody will see it." : "Worth about " + Math.round(gain) + (Math.round(gain) === 1 ? " point" : " points") + " in the vote.", 28, y + 24, n > have ? RED : INK); return 54; } : pad(0), pad(100)], null);
+      bar("Ads", { label: "Buy", off: !n || n > have, fn: buy }); tabs();
     },
     // his own; or a friend's, by the name in S.id
     live: function () {
@@ -240,6 +253,11 @@
   };
   // who they are, behind a number
   function list(what, title) { const L = H().people(what, S.id); ui.list(TOP, (L.length ? L.map(person) : [dead("Nobody.")]).concat([pad(100)])); bar(title); tabs(); }
+  // the posts of somebody who runs for office, or could
+  function race(fill) {
+    const R = CBZ.running; if (!R || !R.announce) return []; const r = R.now(); if (r && !r.sitting) return [{ label: "Ask for votes", fn: function () { fill("Vote for me! "); } }, { label: "Buy ads", fn: function () { go("ads"); } }, { label: "Drop out", red: 1, fn: function () { fill("I'm dropping out of the race."); } }];
+    return ["president", "governor", "mayor"].map(function (w) { const x = "I'm running for " + w + "."; const a = R.announce(x, false); return a && /^You run/.test(a.say) ? { label: "Run for " + w, fn: function () { fill(x); } } : null; }).filter(Boolean);
+  }
   const lives = function () { return CBZ.netPhone && CBZ.netPhone.on() ? CBZ.netPhone.lives() : []; }, write = function (id) { ui.stop(); if (CBZ.messages) ui.go("thread", CBZ.messages.canon(id)); };
   function live() { if (H().live().on || H().goLive()) go("live"); else say("Not now."); }
   function draw(u) {

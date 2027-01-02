@@ -293,6 +293,6 @@
       if(L.ruler&&L.ruler.dead&&!L.shot){L.shot=true;if(F.rulerDead)safe(()=>F.rulerDead.fall(L.i,"in the bunker",L.ruler));}}
     if((acc+=dt||0)<1)return;acc=0;register();called();const A=C.city&&C.city.arena;if(!A)return;if(A!==ROOT){ROOT=A;if(DUE&&DUE.J)DUE.J.drop();DUE=null;if(API.live)drop(API.live);}
     const eye=C.quad&&C.quad.eye();let best=-1,bd=330;for(let i=0;i<F.bases.length;i++){const b=F.bases[i],q=book()[i];if(!b||!b.size||!q||q.d<.35)continue;const s=SITE(b),e=b.at(s[0]+20,s[1]),k=min(hypot(e.x-p.x,e.z-p.z),eye?hypot(e.x-eye.x,e.z-eye.z)+110:1e9)-(API.live&&API.live.i===i?90:0);if(k<bd){bd=k;best=i;}}
-    if(API.live&&API.live.i!==best)drop(API.live);if(DUE&&(DUE.i!==best||API.live)){DUE.J.drop();DUE=null;}if(best>=0&&!API.live){if(!DUE)begin(best);if(DUE&&bd<60)DUE.J.finish();}if(API.live){const L=API.live;people(L);}
+    /* the mound does not go while it is looked at; another base that wants its place takes it at once */if(API.live&&API.live.i!==best&&(best>=0||C.unseen(Object.assign(API.live.at(16,0),{y:API.live.y0,r:18,h:7}))))drop(API.live);if(DUE&&(DUE.i!==best||API.live)){DUE.J.drop();DUE=null;}if(best>=0&&!API.live){if(!DUE)begin(best);if(DUE&&bd<60)DUE.J.finish();}if(API.live){const L=API.live;people(L);}
   });
 })(window.CBZ);

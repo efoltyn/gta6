@@ -155,7 +155,8 @@
     const G = fit(T.who); if (!G) return; c._fit = G.clone(); f.add(c._fit); T.b.forEach((e, k) => { if (e.gone) return; const m = model(e), q = SPOT[T.who][k]; if (!m || !q) return; m.position.set(q[0], q[1] + 0.004, q[2]); m.rotation.y = q[3]; f.add(m); e.mesh = m; });
   }
   function vansNear(dt) {
-    const P = CBZ.player; vanOne = null; if ((vanT -= dt) <= 0) { vanT = 0.3; const L = CBZ.cityCars || [], old = vans; vans = []; for (let i = 0; i < L.length; i++) { const c = L[i]; if (!c || !c.model || c.model.body !== "van" || !c.pos || !P || !P.pos) continue; const d = Math.hypot(c.pos.x - P.pos.x, c.pos.z - P.pos.z); if (d < 16 && of(c)) vans.push(c); } for (const c of old) if (vans.indexOf(c) < 0) furnish(c, false); }
+    // (what stands in an open van is there as far off as it can be made out, not from 16 m)
+    const P = CBZ.player; vanOne = null; if ((vanT -= dt) <= 0) { vanT = 0.3; const L = CBZ.cityCars || [], old = vans; vans = []; for (let i = 0; i < L.length; i++) { const c = L[i]; if (!c || !c.model || c.model.body !== "van" || !c.pos || !P || !P.pos) continue; const d = Math.hypot(c.pos.x - P.pos.x, c.pos.z - P.pos.z); if (d < (CBZ.sightTo ? Math.max(16, CBZ.sightTo(0.5)) : 60) && of(c)) vans.push(c); } for (const c of old) if (vans.indexOf(c) < 0) furnish(c, false); }
     for (const c of vans) { const h = hold(c); if (!h || h.inert) continue; furnish(c, h.rampT > 0.02); if (!P || P.dead || P.driving || P._aircraft || P._doorArc || h.rampT < 0.95 || !CBZ.prisonPrompt || CBZ.cashBags && CBZ.cashBags.carried && CBZ.cashBags.carried()) continue; const T = c._things, f = frame(c); let best = null, bd = 2.1 * 2.1; f.updateWorldMatrix(true, false); for (const e of T.b) { if (e.gone || !e.mesh) continue; vec.copy(e.mesh.position).applyMatrix4(f.matrixWorld); const d = (vec.x - P.pos.x) ** 2 + (vec.z - P.pos.z) ** 2; if (d < bd && Math.abs(vec.y - (P.pos.y || 0)) < 1.6) { bd = d; best = e; pin.x = vec.x; pin.y = vec.y + 0.35; pin.z = vec.z; } } if (!best) continue; vanOf = c; vanOne = best; CBZ.prisonPrompt("van-thing", "@cityVanTake", "Take " + word(best), { at: pin, d2: Math.max(0.2, bd * 0.3), key: "e", bind: true, city: true }); return; }
   }
   CBZ.cityVanTake = () => !!(vanOne && vanOf) && take(vanOf, vanOf._things.b, vanOne);
@@ -169,7 +170,8 @@
   }
   function swing(c, F, dt) {
     if (F.t === F.want) return; F.t = F.want > F.t ? Math.min(1, F.t + dt / 0.35) : Math.max(0, F.t - dt / 0.3); const e = F.t * F.t * (3 - 2 * F.t); F.P.rotation.x = -1.42 * e; F.G.visible = F.t > 0; const T = c._things; if (!T) return;
-    if (F.t > 0.5) T.v.forEach((q, k) => { if (q.gone || q.mesh) return; const m = model(q); if (!m) return; const z = m.userData.size, big = Math.max(z.x, z.z); if (big > 0.30) m.scale.setScalar(0.30 / big); m.position.set(k ? -0.08 : 0.04, 0.010, -0.080); m.rotation.y = 0.25; F.G.add(m); q.mesh = m; }); else if (F.want === 0) T.v.forEach((q) => { if (q.mesh) { q.mesh.parent && q.mesh.parent.remove(q.mesh); q.mesh = null; } });
+    // (they lie on the flap's inside and come out of the dash with it, and go back in with it)
+    if (F.t > 0) T.v.forEach((q, k) => { if (q.gone || q.mesh) return; const m = model(q); if (!m) return; const z = m.userData.size, big = Math.max(z.x, z.z); if (big > 0.30) m.scale.setScalar(0.30 / big); m.position.set(k ? -0.08 : 0.04, 0.081, 0.005); m.rotation.set(Math.PI / 2, 0.25, 0); F.P.add(m); q.mesh = m; }); else T.v.forEach((q) => { if (q.mesh) { q.mesh.parent && q.mesh.parent.remove(q.mesh); q.mesh = null; } });
   }
   let inCar = null;
   CBZ.cityGloveBox = function () {

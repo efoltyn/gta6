@@ -599,7 +599,7 @@
     if (CBZ.isMobileDevice && !rec.baked) mesh.visible = false;
     // the quad a ray would meet is not where the shader draws it, and a tree
     // past the impostor range is nothing a bullet or a camera test should hit
-    mesh.raycast = function () {};
+    mesh.raycast = CBZ.noRay;
     let used = 0;
     return {
       mesh: mesh,

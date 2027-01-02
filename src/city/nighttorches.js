@@ -106,7 +106,7 @@
       const flare = new THREE.Sprite(new THREE.SpriteMaterial({ map: glare(), color: 0xf2f7ff, transparent: true, opacity: 0,
         blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
       cone.renderOrder = 3; pool.renderOrder = 2; flare.renderOrder = 4;
-      for (const m of [cone, pool, flare]) { m.visible = false; m.frustumCulled = false; m.userData.mover = true; m.raycast = function () {}; CBZ.scene.add(m); }
+      for (const m of [cone, pool, flare]) { m.visible = false; m.frustumCulled = false; m.userData.mover = true; m.raycast = CBZ.noRay; CBZ.scene.add(m); }
       const S = {
         who: null, kind: null, k: 0, out: 0, cone: cone, pool: pool, flare: flare, torch: null,
         yaw: 0, pitch: -0.25, look: 0, rest: 0, met: 0, cast: 0, len: 10, side: 1,

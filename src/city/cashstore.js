@@ -102,7 +102,7 @@
   const REACH_DOCK = 16.0;     // "unload here" — a truck's length from the dock
   const REACH_RACK = 2.4;      // an arm and a step from a place on the racks
   const REACH_SAFE = 3.6;      // standing at a home safe
-  const HOME_NEAR = 60;        // how close before a home safe is built/visible
+  const HOME_NEAR = 160;       // how close before a home safe is built/visible (far enough that it is not seen arriving through a window)
 
   function money(n) { n = Math.round(n || 0); return (n < 0 ? "-$" : "$") + Math.abs(n).toLocaleString("en-US"); }
   function note(m, s) { if (CBZ.city && CBZ.city.note) CBZ.city.note(m, s); }

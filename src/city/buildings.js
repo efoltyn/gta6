@@ -6610,6 +6610,7 @@
     const numWant = [];
     const fit = function (kind, lx, ly, lz, nx, nz, o) { if (CBZ.wallFix) CBZ.wallFix.fit(bgroup, kind, ox + lx, ly, oz + lz, nx, nz, o, fixRecs, ox, oz); };
     const fix = function (kind, lx, ly, lz, nx, nz, o) { if (o && o.flat) numWant.push([lx, ly, lz, { x: nx, z: nz }, kind, 0.2, o]); else fit(kind, lx, ly, lz, nx, nz, o); };
+    const _hk = new THREE.Vector3(), _hp = new THREE.Vector3();
     function hangNumbers() {
       const LISTS = [structBoxes, veneerRecs, roundRecs, trimLocal, decoFixed];
       for (const q of numWant) {
@@ -6629,8 +6630,9 @@
         // (a lantern, a bell pull, anything small and round hung by the door is a mesh of its own and in none of the lists)
         for (const m of bgroup.children) {
           const g = m.isMesh && !m.isInstancedMesh && m.geometry; if (!g || !g.attributes.position || g.attributes.position.count > 400) continue;
-          if (!g.boundingBox) g.computeBoundingBox(); const B = g.boundingBox, k = m.scale, w = (B.max.x - B.min.x) * k.x, h = (B.max.y - B.min.y) * k.y, d = (B.max.z - B.min.z) * k.z; if (!(Math.max(w, h, d) < 1.2)) continue;
-          take([m.position.x + B.min.x * k.x, m.position.x + B.max.x * k.x, m.position.y + B.min.y * k.y, m.position.y + B.max.y * k.y, m.position.z + B.min.z * k.z, m.position.z + B.max.z * k.z], no);
+          if (!g.boundingBox) g.computeBoundingBox(); const B = g.boundingBox, k = CBZ.sizeOf ? CBZ.sizeOf(m, _hk) : m.scale, w = (B.max.x - B.min.x) * k.x, h = (B.max.y - B.min.y) * k.y, d = (B.max.z - B.min.z) * k.z; if (!(Math.max(w, h, d) < 1.2)) continue;
+          const at = CBZ.placeOf ? CBZ.placeOf(m, _hp) : m.position;
+          take([at.x + B.min.x * k.x, at.x + B.max.x * k.x, at.y + B.min.y * k.y, at.y + B.max.y * k.y, at.z + B.min.z * k.z, at.z + B.max.z * k.z], no);
         }
         // the outermost face at a spot, through everything that hangs together from the wall out; what stands off it (a post, an awning) is in front
         const face = function (t, yy) {
@@ -8299,6 +8301,7 @@
       // ran across it goes as well (reach)
       if (backDoor) holes.push({ s: backDoor.s, t0: backDoor.t - DOORW / 2, t1: backDoor.t + DOORW / 2, y0: -1, y1: DOORH, reach: 1.2 });
       for (const f of kitLate) f(holes);
+      kitLate.length = 0;                          // (each holds the whole of the grammar's drawing board)
       if (kitRecs.length) yield* paced(FO.cutRecsSteps(kitRecs, holes, { w: w, d: d, wt: WT, isGlass: kitIsGlass }, late), pace);
       /* A HOUSE'S PAINTED PANES. What stands proud of the wall (a bay, a turret, a
          dormer, a gable's attic window) is a box in the glass colour with nothing

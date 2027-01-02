@@ -227,9 +227,7 @@
       const p = HOLD[i], ch = chOf(p);
       if (!ch || !ch._ph) { HOLD.splice(i, 1); continue; }
       if (p.dead || p.ko > 0 || p._recycled || !p.group || !p.group.parent) {
-        const fell = p.dead && p.pos ? { x: p.pos.x + 0.4, y: (p.pos.y || 0) + 0.01, z: p.pos.z + 0.2 } : null, b = ch._ph.base;
-        drop(p);
-        if (fell && (b === "folder" || b === "stack")) { const m = put("shut", fell, 0.7); LITTER.push({ m: m, t: 90 }); }
+        if ((p.dead || p.ko > 0) && p.group && p.group.parent) spill(p); else drop(p);
         continue;
       }
       if (ch._ph.pose && !ch.pose && !ch.sitting) ch.pose = ch._ph.pose;           // (something else had his arms a moment)
@@ -237,6 +235,16 @@
     }
   }
   const LITTER = [];
+  // he is down: what he had lies beside him until nobody looks (it does not blink out of his hand)
+  function spill(p) {
+    const ch = chOf(p), C = ch && ch._ph; if (!C) return;
+    if (!p.pos || C.base === "handset") { drop(p); return; }
+    const at = { x: p.pos.x + 0.4, y: (p.pos.y || 0) + 0.01, z: p.pos.z + 0.2 };
+    let m = drop(p, true);
+    if (C.base === "folder" || C.base === "stack") { free(m); m = put("shut", at, 0.7); }
+    else { root().add(m); m.position.set(at.x, at.y, at.z); m.rotation.set(C.base === "rake" ? Math.PI / 2 : 0, 0.7, 0); m.scale.setScalar(1); }
+    LITTER.push({ m: m, t: 90 });
+  }
   // a mug stands upright in the fist that has it
   function handProp(ch, mesh) {
     if (!CBZ.charGripAt || !CBZ.charGripAt(ch, "r", _w)) return;
@@ -426,7 +434,7 @@
   function unpost(p) { try { if (CBZ.cityUnpostNpc) { CBZ.cityUnpostNpc(p); return; } } catch (e) {} try { if (p.group && p.group.parent) p.group.parent.remove(p.group); } catch (e) {} }
   // out of the world, where nobody sees it (true: gone)
   function vanish(A, force) {
-    const p = A.p; if (!p) return true; if (p.dead) { release(A); return true; }
+    const p = A.p; if (!p) return true; if (p.dead) { spill(p); release(A); return true; }
     if (!force && !unseen(p.pos)) return false;
     if (CBZ.propSeatRelease) { try { CBZ.propSeatRelease(p); } catch (e) {} }
     const O = PO(); if (O && O.walkCancel) O.walkCancel(p);
@@ -510,7 +518,7 @@
     for (let i = LIST.length - 1; i >= 0; i--) {
       const A = LIST[i], p = A.p;
       if (!p || p._recycled || !p.group || (!p.group.parent && !p._dormant)) { if (p) drop(p); LIST.splice(i, 1); A.p = null; A.st = "off"; continue; }
-      if (p.dead) { if (A.mine) A.dead = true; const cb = A.died; release(A); if (cb) { try { cb(p); } catch (e) {} } continue; }
+      if (p.dead) { if (A.mine) A.dead = true; const cb = A.died; spill(p); release(A); if (cb) { try { cb(p); } catch (e) {} } continue; }
       if (p._dormant) whole(p);
       // (his hands find the table once he is down: measured on his way there they would reach through it)
       if (A.sitP && (A.sitT -= dt) <= 0) { const ch = chOf(p); if (A.st === "sit" && ch) ch.sitPose = A.sitP; A.sitP = null; }

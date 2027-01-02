@@ -136,7 +136,6 @@
         read: null,       // the live library read {sid, id, t, need}
         recIdx: 0,        // courthouse: which office in the city→state→country chain
         gangIdx: 0,       // federal: which crew the informant desk is naming
-        officeIdx: 0,     // annex: which office on cityRun's ballot list
         tax: 0, police: 0,  // annex: the platform sliders, -1..1
         paidDay: -1,      // post office: last day the paycheque was drawn
         informed: {},     // federal: gangId -> day you last sold them out
@@ -761,34 +760,8 @@
   // ============================================================
   //  CITY HALL ANNEX — the door into politics
   // ============================================================
-  function offices() {
-    const R = run();
-    if (!R || !R.offices) return null;
-    try { return R.offices() || []; } catch (e) { return null; }
-  }
-  function pickedOffice() {
-    const o = offices();
-    if (!o || !o.length) return null;
-    return o[st().officeIdx % o.length];
-  }
-  function fileForOffice() {
-    if (!screened("cityannex")) return;
-    const R = run();
-    if (!R || !R.file) { say("You can't file right now.", 2.4); return; }
-    const x = pickedOffice();
-    if (!x) { say("Nothing is up for election right now.", 2.4); return; }
-    let r = null;
-    try { r = CBZ.running ? CBZ.running.signs(x.id) : R.file(x.id); } catch (e) { r = null; }
-    if (!r || !r.ok) { if (!r || r.why) note(r ? r.why : "The filing is refused.", 3); return; }
-    repaint();
-  }
-  // the seats one can run for, the smallest first; behind the first two the higher ones
-  function seats() {
-    const all = offices() || [], L = all.slice().sort(function (a, b) { return (b.canFile ? 1 : 0) - (a.canFile ? 1 : 0) || (a.fee || 0) - (b.fee || 0); });
-    const row = function (x) { return { id: "seat-" + x.id, label: (x.title || "Office") + (x.fee ? " " + fmt$(x.fee) : ""), fn: function () { st().officeIdx = all.indexOf(x); fileForOffice(); } }; };
-    const page = function (q) { return q.length <= 3 ? q.map(row) : q.slice(0, 2).map(row).concat([{ id: "seat-up", label: "Higher office", next: function () { return page(q.slice(2)); } }]); };
-    return page(L);
-  }
+  // nobody signs up at a window: you say you are running, in a post (city/running.js)
+  function howToRun() { say("You don't need a form. Just post that you're running, and you're on the ballot.", 3.5); }
 
   // ---- THE PLATFORM: two −1..1 sliders, said in plain language ------------
   const TAX_STEPS = [
@@ -922,7 +895,7 @@
     courthouse:  { verb: "See clerk", sub: "pay your fine · court records · pardons" },
     federal:     { verb: "Sign in", sub: "informant desk · no weapons past the arch" },
     library:     { verb: "Ask at desk",   sub: "the archives · the voter rolls · free" },
-    cityannex:   { verb: "Talk to clerk", sub: "file for office · declare a platform" },
+    cityannex:   { verb: "Talk to clerk", sub: "running for office · declare a platform" },
     postoffice:  { verb: "Talk to clerk",        sub: "delivery runs · collect your mail" },
     dmv:         { verb: "Take a ticket",                sub: "title a vehicle · and then wait" },
     firestation: { verb: "Talk to watch",      sub: "sign on for a call" },
@@ -971,7 +944,7 @@
         if (seat) s.push({ key: "u", label: "Post Guard", fn: federalRequest });
         return s;
       }
-      case "cityannex": return [{ key: "f", label: "Run for office", fn: (offices() || []).length ? null : fileForOffice, next: (offices() || []).length ? seats : null }, { key: "p", label: "Platform", fn: null, next: platform }];
+      case "cityannex": return [{ key: "f", label: "Run for office", fn: howToRun }, { key: "p", label: "Platform", fn: null, next: platform }];
       case "firestation":
         return [{ key: "s", label: callLabel(), fn: signOn, note: "binds to a REAL live fire or says no" }];
       default:

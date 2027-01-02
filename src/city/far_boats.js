@@ -74,7 +74,7 @@
     g.setAttribute("aSoft", new THREE.InstancedBufferAttribute(new Float32Array(cap), 1)); g.attributes.aSoft.setUsage(THREE.DynamicDrawUsage);
     const im = new THREE.InstancedMesh(g, material(), cap);
     im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.name = "boats far off: " + k; im.count = 0; im.visible = false;
-    im.frustumCulled = false; im.matrixAutoUpdate = false; im.castShadow = im.receiveShadow = false; im.userData.dynamic = true; im.raycast = function () {};
+    im.frustumCulled = false; im.matrixAutoUpdate = false; im.castShadow = im.receiveShadow = false; im.userData.dynamic = true; im.raycast = CBZ.noRay;
     root.add(im);
     pools.set(k, p = { im: im, cap: cap, list: [] });
     return p;

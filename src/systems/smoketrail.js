@@ -149,7 +149,7 @@
     mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.name = "smokeTrails";
     mesh.visible = false;
     mesh.userData.noHit = true; mesh.userData.transient = true;
-    mesh.raycast = function () {};
+    mesh.raycast = CBZ.noRay;
     if (parent) parent.add(mesh);
     const tr = [];
     for (let t = 0; t < NT; t++) {

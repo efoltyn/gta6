@@ -5460,12 +5460,17 @@
      (a vehicle needs the arena's root, which a landmass build does not have
      yet), once per world. */
   const TANKER_SPOTS = {};
-  if (CBZ.onUpdate) CBZ.onUpdate(55.31, function () {
+  let tankerT = 0;
+  if (CBZ.onUpdate) CBZ.onUpdate(55.31, function (dt) {
     if (!CBZ.game || CBZ.game.mode !== "city" || !CBZ.city || !CBZ.city.arena || !CBZ.city.arena.root || !CBZ.spawnFuelTanker) return;
+    if ((tankerT -= dt || 0.016) > 0) return;
+    tankerT = 0.5;
     const root = CBZ.city.arena.root;
     for (const id in TANKER_SPOTS) {
       const t = TANKER_SPOTS[id];
       if (t.root === root) continue;
+      // (a field dressed late, or a new world, while he looks: the tanker is parked when he is not)
+      if (CBZ.unseen && !CBZ.unseen({ x: t.x, z: t.z, r: 5, h: 3.4 })) continue;
       t.root = root;
       try { t.car = CBZ.spawnFuelTanker(t.x, t.z, t.heading, {}); } catch (e) { t.car = null; }
     }

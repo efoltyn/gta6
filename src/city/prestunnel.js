@@ -86,9 +86,11 @@
   function cupboard() {
     const q = find(), A = root(); if (T.cup || !q || !A || !THREE) return; const G = new THREE.Group(), W = 1.3, D = 0.5, HH = 2.12, wood = 0x4b2f1c, dk = 0x3a2415, L = [[-W / 2, HH / 2, 0, 0.05, HH, D, wood], [W / 2, HH / 2, 0, 0.05, HH, D, wood], [0, HH, 0, W + 0.12, 0.07, D + 0.06, dk], [0, 0.05, 0, W, 0.1, D, dk], [0, HH / 2, -D / 2 + 0.03, W, HH, 0.02, 0x050505]];
     ladder(L, 0, -D / 2 + 0.09, 0, 0.1, HH - 0.1); G.add(boxes(L)); const leaf = function (e) { const g = new THREE.Group(); g.position.set(e * W / 2, 0, D / 2); const m = boxes([[-e * W / 4, HH / 2 + 0.03, 0, W / 2 - 0.01, HH - 0.16, 0.035, wood], [-e * W / 4, HH * 0.72, 0.02, W / 2 - 0.16, 0.62, 0.012, dk], [-e * W / 4, HH * 0.3, 0.02, W / 2 - 0.16, 0.72, 0.012, dk], [-e * (W / 2 - 0.07), HH / 2, 0.035, 0.03, 0.03, 0.03, 0xb48a3c]]); g.add(m); G.add(g); return g; };
-    const a = leaf(-1), b = leaf(1); G.position.set(q.x + q.nx * (D / 2 + 0.02), q.y, q.z + q.nz * (D / 2 + 0.02)); G.rotation.y = Math.atan2(q.nx, q.nz); G.name = "way-out-cupboard"; A.add(G);
-    let col = null; if (CBZ.colliders && CBZ.orientedCollider) { col = CBZ.orientedCollider(G.position.x, G.position.z, W / 2, D / 2, G.rotation.y, q.y, q.y + HH); if (col) { col.tag = "way-out"; CBZ.colliders.push(col); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
-    T.cup = { G: G, a: a, b: b, col: col };
+    const a = leaf(-1), b = leaf(1); G.position.set(q.x + q.nx * (D / 2 + 0.02), q.y, q.z + q.nz * (D / 2 + 0.02)); G.rotation.y = Math.atan2(q.nx, q.nz); G.name = "way-out-cupboard";
+    const C = T.cup = { G: G, a: a, b: b, col: null };
+    // (it comes to its wall only while nobody sees that wall; picture and collider together)
+    const stand = function () { if (T.cup !== C || root() !== A) return; A.add(G); if (CBZ.colliders && CBZ.orientedCollider) { const col = C.col = CBZ.orientedCollider(G.position.x, G.position.z, W / 2, D / 2, G.rotation.y, q.y, q.y + HH); if (col) { col.tag = "way-out"; CBZ.colliders.push(col); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } } };
+    if (CBZ.unseen) CBZ.unseen(G, stand); else stand();
   }
 
   /* THE LOCK-UP: outside the wall, about LEN metres off, on bare flat ground that is no road, no water, nobody's house. */
@@ -105,12 +107,20 @@
   }
   function hut(at, yaw) {
     const A = root(), G = new THREE.Group(), br = 0x7d5a48, L = [[-2.3, 1.3, 0, 0.22, 2.6, 7, br], [2.3, 1.3, 0, 0.22, 2.6, 7, br], [0, 1.3, -3.4, 4.4, 2.6, 0.22, br], [0, 2.68, 0, 5, 0.16, 7.4, 0x55524c], [0, 2.4, 3.42, 4.4, 0.36, 0.14, 0x7f868c], [0, 0.03, 0, 4.4, 0.06, 6.8, 0x77736b], [-1.55, 0.075, -2.6, 0.9, 0.03, 0.9, 0x35322e]];
-    ladder(L, -1.55, -2.95, 0, 0.05, 0.9); G.add(boxes(L)); G.children[0].castShadow = true; G.position.set(at.x, at.y, at.z); G.rotation.y = yaw; G.name = "way-out-lockup"; A.add(G);
-    const c = Math.cos(yaw), s = Math.sin(yaw), w = function (x, z) { return { x: at.x + x * c + z * s, z: at.z - x * s + z * c }; }, cols = []; if (CBZ.orientedCollider && CBZ.colliders) for (const b of [[-2.3, 0, 0.11, 3.5], [2.3, 0, 0.11, 3.5], [0, -3.4, 2.2, 0.11]]) { const p = w(b[0], b[1]), k = CBZ.orientedCollider(p.x, p.z, b[2], b[3], yaw, at.y, at.y + 2.6); if (k) { cols.push(k); CBZ.colliders.push(k); } } if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
-    // whoever stands there steps aside (nobody sees it: he is in the house, a wall and a hundred metres away)
+    ladder(L, -1.55, -2.95, 0, 0.05, 0.9); G.add(boxes(L)); G.children[0].castShadow = true; G.position.set(at.x, at.y, at.z); G.rotation.y = yaw; G.name = "way-out-lockup";
+    const c = Math.cos(yaw), s = Math.sin(yaw), w = function (x, z) { return { x: at.x + x * c + z * s, z: at.z - x * s + z * c }; }, cols = []; if (CBZ.orientedCollider && CBZ.colliders) for (const b of [[-2.3, 0, 0.11, 3.5], [2.3, 0, 0.11, 3.5], [0, -3.4, 2.2, 0.11]]) { const p = w(b[0], b[1]), k = CBZ.orientedCollider(p.x, p.z, b[2], b[3], yaw, at.y, at.y + 2.6); if (k) cols.push(k); }
+    const H1 = T.hut = { G: G, cols: cols, car: null, x: at.x, z: at.z, y: at.y, yaw: yaw, hatch: w(-1.55, -2.6), stand: w(-1.4, -1.5), raise: null };
+    /* The lock-up, its walls and its car come when nobody can see the plot; should somebody be looking all the while he is
+       on the ladder, then behind the black of climbing out (up()). */
+    H1.raise = function () {
+    H1.raise = null; if (T.hut !== H1 || root() !== A) return; A.add(G); for (const k of cols) CBZ.colliders.push(k); if (cols.length && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    // (whoever stands there steps aside, unseen with the rest)
     for (const q of CBZ.cityPeds || []) if (q && q.pos && Math.hypot(q.pos.x - at.x, q.pos.z - at.z) < 6.5 && Math.abs((q.pos.y || 0) - at.y) < 3) { const a = Math.atan2(q.pos.x - at.x, q.pos.z - at.z) || 1; q.pos.x = at.x + Math.sin(a) * 8.5; q.pos.z = at.z + Math.cos(a) * 8.5; q.path = null; q.moveOrder = null; if (q.target && q.target.set) q.target.set(q.pos.x, 0, q.pos.z); }
     let car = null; const E = CBZ.cityEcon, p = w(0.45, 0.35); if (CBZ.cityMakeCar) { const m = E && E.carByName ? E.carByName("Bison Vista") || null : null; car = safe(function () { return CBZ.cityMakeCar(p.x, p.z, yaw, false, m ? Object.assign({}, m, { color: 0x6f7470 }) : null, 0.7, 0x6f7470); }, null); if (car) { car.road = null; car.ai = false; car.parked = true; car.stolen = false; car.owned = true; car.persist = true; car.v = 0; } }
-    T.hut = { G: G, cols: cols, car: car, x: at.x, z: at.z, y: at.y, yaw: yaw, hatch: w(-1.55, -2.6), stand: w(-1.4, -1.5) }; return T.hut;
+    H1.car = car;
+    };
+    if (CBZ.unseen) CBZ.unseen(G, function () { if (H1.raise) H1.raise(); }); else H1.raise();
+    return H1;
   }
 
   // ---- the tunnel itself -------------------------------------------------------------------------------------
@@ -197,7 +207,7 @@
   function up(where) {                                              // "house" | "lockup"
     if (!T.in || T.busy) return false;
     veil(function () {
-      T.in = false; if (where === "lockup") { const h = T.hut; if (h.car && h.car._deferred && CBZ.cityMaterializeCar) safe(function () { CBZ.cityMaterializeCar(h.car); });        /* (a phone had not built it yet, and on a slow one never does) */ put(h.stand.x, h.y + 0.08, h.stand.z, h.yaw); T.out = true; T.outT = T.t; if (his()) radio(st() ? "You're outside the wall, sir. They're still turning your house over." : "You're outside the wall, sir."); } else { const q = T.spot; put(q.front.x, q.y + 0.02, q.front.z, Math.atan2(q.nx, q.nz)); T.want = 1; }
+      T.in = false; if (where === "lockup") { const h = T.hut; if (h.raise) h.raise(); if (h.car && h.car._deferred && CBZ.cityMaterializeCar) safe(function () { CBZ.cityMaterializeCar(h.car); });        /* (a phone had not built it yet, and on a slow one never does) */ put(h.stand.x, h.y + 0.08, h.stand.z, h.yaw); T.out = true; T.outT = T.t; if (his()) radio(st() ? "You're outside the wall, sir. They're still turning your house over." : "You're outside the wall, sir."); } else { const q = T.spot; put(q.front.x, q.y + 0.02, q.front.z, Math.atan2(q.nx, q.nz)); T.want = 1; }
       if (where !== "lockup") home(0); else for (let i = T.with.length - 1; i >= 0; i--) { const w = T.with[i], h = T.hut; if (w.p.dead) continue; floor(w.p, h.stand.x + (i ? 0.9 : -0.6), h.stand.z + 0.7 * (i + 1), 0); if (w.p !== T.vp) { free(w.p); T.with.splice(i, 1); } }       // (his guard is the detail's again; she stays with him)
     });
     return true;
@@ -256,7 +266,7 @@
       options: [{ id: "way-out-open", slot: "e", prio: 40, campaignSafe: true, canShow: function () { return T.want < 1; }, label: "Open the cupboard", onSelect: function () { open(); } }, { id: "way-out-down", slot: "e", prio: 41, campaignSafe: true, canShow: function () { return T.want >= 1 && !held(); }, label: "Climb down", onSelect: function () { down(); } }] });
     I.registerZone({ id: "way-out-ends", kind: "wayout", radius: 2, prio: 40, thumb: "armed", driving: false, find: function () { if (!T.in || T.busy || !T.tun) return null; const s = sOf(p0()); T.end = s < 1.6 ? "house" : s > T.tun.len - 1.6 ? "lockup" : null; if (!T.end) return null; const q = at(T.end === "house" ? 0 : T.tun.len); return { x: q.x, y: Y + 1.2, z: q.z }; },
       options: [{ id: "way-out-up", slot: "e", prio: 40, campaignSafe: true, canShow: function () { return !!T.end; }, label: function () { return T.end === "lockup" ? "Climb out" : "Climb back up"; }, onSelect: function () { up(T.end); } }] });
-    I.registerZone({ id: "way-out-hatch", kind: "wayout", radius: 1.6, prio: 30, thumb: "armed", driving: false, find: function (x, z) { const h = T.hut; return h && !T.in && !T.busy && Math.hypot(h.hatch.x - x, h.hatch.z - z) < 1.6 ? { x: h.hatch.x, y: h.y + 0.4, z: h.hatch.z } : null; },
+    I.registerZone({ id: "way-out-hatch", kind: "wayout", radius: 1.6, prio: 30, thumb: "armed", driving: false, find: function (x, z) { const h = T.hut; return h && h.G.parent && !T.in && !T.busy && Math.hypot(h.hatch.x - x, h.hatch.z - z) < 1.6 ? { x: h.hatch.x, y: h.y + 0.4, z: h.hatch.z } : null; },
       options: [{ id: "way-out-back", slot: "e", prio: 30, campaignSafe: true, canShow: function () { return true; }, label: "Climb down", onSelect: function () { if (!build()) return; veil(function () { const q = at(T.tun.len - 0.2); put(q.x, Y + 0.02, q.z, Math.atan2(-q.ux, -q.uz)); T.in = true; T.out = false; }); } }] });
   }
   function open() { if (T.want < 1) { T.want = 1; if (CBZ.sfxAt && T.spot) safe(function () { CBZ.sfxAt("door_open", T.spot.x, T.spot.z, { vol: 0.4 }); }); } }

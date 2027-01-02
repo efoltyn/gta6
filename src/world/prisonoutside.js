@@ -613,6 +613,8 @@
     if ((S.buildT -= dt) > 0) return;
     S.buildT = PHONE ? 0.6 : 0.25;
     const spot = S.queue.pop();
+    // not onto a bay somebody is looking at: it goes to the back of the line and is asked again
+    if (!CBZ.unseen({ x: spot.x, z: spot.z, r: 2.6, h: 1.7 })) { S.queue.unshift(spot); return; }
     const car = standCar(spot);
     if (car) S.cars.push({ car: car, spot: spot });
   }

@@ -1036,7 +1036,8 @@
         const bk = Math.atan2(PL.fz, PL.fx) + Math.PI + slotAngle(pet);
         const wr = 7 + bulk * 1.6;
         const wx = P.x + Math.cos(bk) * wr, wz = P.z + Math.sin(bk) * wr;
-        if (!CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(wx, wz, { minDistance: 5 })) {
+        // (both ends: nor may it vanish from where you are watching it run)
+        if ((!CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(wx, wz, { minDistance: 5 })) && (!CBZ.unseen || CBZ.unseen({ x: pos.x, y: pos.y, z: pos.z, r: 1.2, h: 1.8 }))) {
           pos.x = wx; pos.z = wz; pos.y = groundY(wx, wz);
           pet._gpx = wx; pet._gpz = wz; pet.prevX = wx; pet.prevZ = wz;
           faceAnimal(pet, Math.atan2(P.z - wz, P.x - wx));

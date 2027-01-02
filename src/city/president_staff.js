@@ -366,7 +366,7 @@
   }
   // the ideology is said only where it matters (not for the mainstream)
   // (the Chief's own chair and the podium are not policy posts: no label)
-  const IDEO_WORD = { com: "communist", soc: "socialist", ana: "anarchist", nazi: "neo-Nazi", nat: "nationalist", fas: "fascist", mon: "monarchist" };
+  const IDEO_WORD = { com: "communist", soc: "socialist", lib: "libertarian", ana: "anarchist", nazi: "neo-Nazi", nat: "nationalist", fas: "fascist", mon: "monarchist" };
   function nomineeLine(nm) {
     const matters = nm.role !== "chief" && nm.role !== "press";
     const said = function (c, word) {

@@ -151,7 +151,7 @@
         .replace("#include <project_vertex>","#include <project_vertex>\n{vec4 cq=projectionMatrix*vec4(mvPosition.xy,min(mvPosition.z+.35,-.2),1.);gl_Position.z=cq.z/cq.w*gl_Position.w;}");
       s.fragmentShader="varying vec3 vCar,vLamp;varying float vSoft;\n"+C.SIGHT_DITHER_GLSL+s.fragmentShader.replace("#include <clipping_planes_fragment>","#include <clipping_planes_fragment>\nif(vSoft<.999&&cbzDither(gl_FragCoord.xy)>=vSoft)discard;").replace("#include <color_fragment>","diffuseColor.rgb=vCar;").replace("#include <emissivemap_fragment>","totalEmissiveRadiance+=vLamp;");};
     m.customProgramCacheKey=()=>"far-cars-5";
-    M=new THREE.InstancedMesh(G,m,PLACES);M.instanceMatrix.setUsage(THREE.DynamicDrawUsage);M.name="cars down the road";M.frustumCulled=false;M.matrixAutoUpdate=false;M.userData.dynamic=true;M.count=0;M.visible=false;M.raycast=()=>{};root.add(M);M.matrixWorld.copy(root.matrixWorld);   // (the country may stand shifted: jail.js)
+    M=new THREE.InstancedMesh(G,m,PLACES);M.instanceMatrix.setUsage(THREE.DynamicDrawUsage);M.name="cars down the road";M.frustumCulled=false;M.matrixAutoUpdate=false;M.userData.dynamic=true;M.count=0;M.visible=false;M.raycast=CBZ.noRay;root.add(M);M.matrixWorld.copy(root.matrixWorld);   // (the country may stand shifted: jail.js)
     return M;
   }
   let MAT=null,pass=0,shown=0,held=0,_ffFrame=0,_carsAllFar=false,_herdAllFar=false;const NONE=[],IN=[],OUT=[],pv=new THREE.Matrix4(),near=(a,b)=>a._farD-b._farD;
@@ -235,7 +235,7 @@
     const G=new THREE.BufferGeometry();G.setAttribute("position",new THREE.BufferAttribute(new Float32Array(P),3));G.setAttribute("normal",new THREE.BufferAttribute(new Int8Array(N),3,true));G.setAttribute("color",new THREE.BufferAttribute(new Uint8Array(K),3,true));G.setAttribute("aGlow",new THREE.BufferAttribute(new Uint8Array(Gw),3,true));
     const m=new THREE.MeshLambertMaterial({vertexColors:true,name:"frontier-far-motels"});NT={value:0};
     m.onBeforeCompile=s=>{s.uniforms.uLit=NT;s.vertexShader="attribute vec3 aGlow;varying vec3 vGlow;\n"+s.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvGlow=aGlow;");s.fragmentShader="uniform float uLit;varying vec3 vGlow;\n"+s.fragmentShader.replace("#include <emissivemap_fragment>","#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vGlow*(.06+.7*uLit);");};m.customProgramCacheKey=()=>"frontier-far-motels";
-    L=new THREE.InstancedMesh(G,m,F.motels.length);L.name="motels down the road";L.frustumCulled=false;L.matrixAutoUpdate=false;L.userData.dynamic=true;L.count=0;L.visible=false;L.raycast=()=>{};root.add(L);L.matrixWorld.copy(root.matrixWorld);return L;
+    L=new THREE.InstancedMesh(G,m,F.motels.length);L.name="motels down the road";L.frustumCulled=false;L.matrixAutoUpdate=false;L.userData.dynamic=true;L.count=0;L.visible=false;L.raycast=CBZ.noRay;root.add(L);L.matrixWorld.copy(root.matrixWorld);return L;
   }
   const stands=(o,root)=>{for(;o;o=o.parent){if(!o.visible)return false;if(o===root)return true;}return false;};
   let wasHash = 0, wasN = -1;
@@ -271,7 +271,7 @@
     const m=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,name:"frontier-far-things"});F?.highAir?.(m,null,"frontier-far-things-2",false,false,true);C.sightFade(m,"far",{cover:true,readyMap:{map:{value:tex},size:{value:new THREE.Vector2(L.length,1)},attr:"aFarId"}});
     if(W){W.m.geometry.dispose();}FELL.clear();
     at.push(n*3);W={m:new THREE.Mesh(G,F?m:[m]),at,R,tex,t:0,S:L.map(q=>({name:q[0],x:q[1],z:q[2],kind:/^(street|dead shop|town lot|gov site|place|the Kites|lm:.*)/.exec(q[0])[0],job:null,probe:null,main:q[0].startsWith("gov site"),ready:0,gone:false}))};
-    W.m.name="what stands in the country";W.m.matrixAutoUpdate=false;W.m.userData.dynamic=true;W.m.raycast=()=>{};root.add(W.m);W.m.matrixWorld.copy(root.matrixWorld);return W;
+    W.m.name="what stands in the country";W.m.matrixAutoUpdate=false;W.m.userData.dynamic=true;W.m.raycast=CBZ.noRay;root.add(W.m);W.m.matrixWorld.copy(root.matrixWorld);return W;
   }
   // (a seat of government goes by its main house, the highest: its lawn is seen farther than the house is, and with the lawn there and the
   //  house put away neither drew the Capitol's dome from two hundred metres to six hundred)
@@ -377,7 +377,7 @@
   function makeHerdKind(key,root,body){
     const T=body.userData.farOf;
     const im=T?new THREE.InstancedMesh(walker(T),walkMat(T.mat&&T.mat.map),POOL):new THREE.InstancedMesh(still(body),HM||(HM=new THREE.MeshLambertMaterial({vertexColors:true,name:"frontier-far-herd"})),POOL);
-    im.name="a herd down the road";im.frustumCulled=false;im.userData.dynamic=true;im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);im.count=0;im.raycast=()=>{};root.add(im);
+    im.name="a herd down the road";im.frustumCulled=false;im.userData.dynamic=true;im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);im.count=0;im.raycast=CBZ.noRay;root.add(im);
     const k={im,n:0,chg:true,go:im.geometry.attributes.aGo||null,st:im.geometry.userData.stride};
     KIND.set(key,k);return k;
   }
@@ -427,6 +427,7 @@
     attr.needsUpdate=true;
   }
   // after every pool has said what it draws itself this frame (city/carinstances.js, 999.5)
+  // (herds until a beast is two points long, as a car is: at 240 m they all went out in sight)
   // (from the air too. None of it was drawn there: the motels came at three hundred metres and every car on a street at a
   // hundred and fifteen, eleven points long, out of nothing. A car goes when it is two points long, and over that height there
   // are none; the motels stand to the end of the air)
@@ -436,7 +437,7 @@
     const A=C.city&&C.city.arena,V=C.sight&&C.sight(),on=!!(A&&A.root&&V&&g.mode==="city"),low=on&&(!V.airborne||V.y<TWO(4.6));live=low;
     if(!on){if(M)M.visible=false;if(L)L.visible=false;for(const k of KIND.values())if(k)k.im.visible=false;if(W)W.m.visible=false;return;}
     if(W)W.m.visible=true;if(low)cars(A.root,V,Math.min(.1,dt||.016));else{if(M)M.visible=false;if(C.carForms){C.carForms.begin();C.carForms.end();}}
-    if(!F&&C.farThings)things(A.root,Math.min(.1,dt||.016));if(F){motels(A.root,V);things(A.root,Math.min(.1,dt||.016));if(low&&(!V.airborne||V.y<240))herd(A.root,V,Math.min(.1,dt||.016));else for(const k of KIND.values())if(k)k.im.visible=false;}
+    if(!F&&C.farThings)things(A.root,Math.min(.1,dt||.016));if(F){motels(A.root,V);things(A.root,Math.min(.1,dt||.016));if(low&&(!V.airborne||V.y<Math.max(240,TWO(2))))herd(A.root,V,Math.min(.1,dt||.016));else for(const k of KIND.values())if(k)k.im.visible=false;}
   });
   C.farForms={has,can,full,airR:()=>Math.min(C.sight().far+14,TWO(4.6)),knows:c=>rowOf(c)>=0,own,things:()=>W&&W.S.map(q=>[q.name,q.ready,q.gone]),stats:()=>({motels:L&&L.visible?L.count:0,cars:live?shown:0,held:live?held:0,places:PLACES,tris:live?shown*TRI:0,herds:[...KIND].map(([k,q])=>k+" "+(q?q.n+" of "+(q.im.geometry.index||q.im.geometry.attributes.position).count/3+" tris":"-"))}),form,cars,motels,still};
 })(window.CBZ);

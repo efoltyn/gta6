@@ -995,7 +995,7 @@ CBZ.addLandmass(function(city){
       var lm=CBZ.mat||mat;
       function add(geos,m){ if(!geos.length)return; var mesh=new THREE.Mesh(BGU.mergeBufferGeometries(geos),m);
         mesh.matrixAutoUpdate=false; mesh.updateMatrix(); mesh.name="ironjaw-perimeter"; root.add(mesh);
-        for(var g=0;g<geos.length;g++)geos[g].dispose(); }
+        for(var g=0;g<geos.length;g++)geos[g].dispose(); geos.length=0; }
       yield; add(post,lm(0x9aa0a6)); add(rail,lm(0x9aa0a6));
       yield; add(skin,new THREE.MeshLambertMaterial({color:0x8a9096,transparent:true,opacity:0.28,side:THREE.DoubleSide,depthWrite:false}));
       siteInfo.fencePanels=panels; siteInfo.gates=4;
@@ -1178,7 +1178,7 @@ CBZ.addLandmass(function(city){
         mesh.castShadow=!!cast; mesh.receiveShadow=true;
         mesh.matrixAutoUpdate=false; mesh.updateMatrix(); mesh.name="ironjaw-car-parks";
         root.add(mesh);
-        for(var i=0;i<geos.length;i++)geos[i].dispose();
+        for(var i=0;i<geos.length;i++)geos[i].dispose(); geos.length=0;
       }
       function decalMat(hex,factor,units){
         var m=lm(hex).clone();
@@ -2018,6 +2018,28 @@ var RING=CBZ.arenaRing={
 
 // ============================================================ PLAYER v CAGE
 var pfight=null;
+/* WHOEVER FOUGHT STAYS WHERE HE ENDED UP until nobody can see the floor he is on: he never goes out in
+   view. The next bout in the same place clears what is still there. */
+var leftCage=[], leftPit=[];
+function leaveFloor(list,who){
+  var g=who&&who.group;
+  if(!g||!g.parent)return;
+  function gone(){ if(g.parent)g.parent.remove(g); }
+  if(!CBZ.unseen){ gone(); return; }
+  var J=CBZ.unseen(g,gone);
+  if(!J.done)list.push({g:g,J:J,who:who});
+}
+// (whoever still stands there is not a statue)
+function tickLeft(dt){
+  for(var i=leftCage.length-1;i>=0;i--){ if(!leftCage[i].g.parent)leftCage.splice(i,1); else anim(leftCage[i].who,0,dt); }
+  for(i=leftPit.length-1;i>=0;i--){ var L=leftPit[i], w=L.who;
+    if(!L.g.parent)leftPit.splice(i,1);
+    else if(!w.dead&&CBZ.creatureEndAttack&&!L.calm){ L.calm=true; try{CBZ.creatureEndAttack(w);}catch(e){} } }
+}
+function clearFloor(list){
+  for(var i=0;i<list.length;i++){ list[i].J.off(); if(list[i].g.parent)list[i].g.parent.remove(list[i].g); }
+  list.length=0;
+}
 function startCageFight(){
   if(pfight){ note("You're already in a bout.",2); return; }
   if(!arenaRoot||typeof CBZ.makeCharacter!=="function"){ note("The card is closed tonight.",3); return; }
@@ -2028,6 +2050,7 @@ function startCageFight(){
   var who=CBZ.somebody?CBZ.somebody("fighter|"+card.name,{name:card.name,fem:false,age:[21,37],duty:true}):{skin:0xba8b6f,hair:0x2a2018};
   var opp=CBZ.makeCharacter(Object.assign({legs:0x111111,torso:0x40342a,collar:0x40342a,arms:0x40342a,shoes:0x222222,physique:"athletic"},who));
   opp.group.position.set(cx+rad*0.7,cy,cz);
+  clearFloor(leftCage);
   arenaRoot.add(opp.group);
   // Put the player ON the deck, not through it: the cage mat is a real
   // platform, and physics only adopts a platform within STEP_UP of the feet
@@ -2052,7 +2075,7 @@ function startCageFight(){
 function endCageFight(){
   if(!pfight)return;
   cageTargets.length=0;
-  if(arenaRoot&&pfight.opp)arenaRoot.remove(pfight.opp.group);
+  if(pfight.opp)leaveFloor(leftCage,pfight.opp);
   pfight=null;
   board("IRONJAW ARENA","FIGHT NIGHT","BOXING / MMA / BEAST PIT");
 }
@@ -2207,6 +2230,7 @@ function startWildPit(){
   var A=spawnBeast(pool[i1],PX-PIT_FIGHT*0.6,PZ), B=spawnBeast(pool[i2],PX+PIT_FIGHT*0.6,PZ);
   if(!A||!B){ if(A)arenaRoot.remove(A.group); if(B)arenaRoot.remove(B.group);
     note("The beasts refused the pit.",3); return; }
+  clearFloor(leftPit);
   var P0=pitBout={a:A,b:B,kind:"wild",done:false,over:0,held:0};
   board("THE BEAST PIT",prettySpecies(A.species).toUpperCase()+"  vs  "+prettySpecies(B.species).toUpperCase(),
         "both @1.88");
@@ -2240,6 +2264,7 @@ function startPetPit(){
   if(!pool.length){ note("No wild challenger available.",3); return; }
   var wild=spawnBeast(pool[(Math.random()*pool.length)|0],PX+PIT_FIGHT*0.6,PZ);
   if(!wild){ note("No wild challenger available.",3); return; }
+  clearFloor(leftPit);
   pet.group.position.set(PX-PIT_FIGHT*0.6,PITY,PZ);
   // shadow actor: the bout never permanently harms your pet
   var wrap={group:pet.group,pos:pet.group.position,hp:140,maxHp:140,dead:false,
@@ -2280,10 +2305,8 @@ function finishPit(w,l){
 }
 function endPit(){
   var P=pitBout; if(!P)return;
-  if(arenaRoot){
-    if(P.a&&!P.a.isPet&&P.a.group)arenaRoot.remove(P.a.group);
-    if(P.b&&!P.b.isPet&&P.b.group)arenaRoot.remove(P.b.group);
-  }
+  if(P.a&&!P.a.isPet)leaveFloor(leftPit,P.a);
+  if(P.b&&!P.b.isPet)leaveFloor(leftPit,P.b);
   if(P.a&&P.a.isPet)P.a.group.rotation.z=0;
   pitBout=null; pitBet=null;
   if(!pfight&&!RING.event)board("IRONJAW ARENA","FIGHT NIGHT","BOXING / MMA / BEAST PIT");
@@ -2630,6 +2653,7 @@ CBZ.onUpdate(40,function(dt){
   // crowd by distance, and repaint the jumbotron when the card changed.
   if(venue&&venue.tick)venue.tick(Math.hypot(pp.x-CX,pp.z-CZ),dt);
   tickPanic(dt,pp);
+  if(leftCage.length||leftPit.length)tickLeft(dt);
   // player cage bout: only exists after [I] at the cage
   if(pfight)tickCage(dt,pp);
   // pit bout: only exists after [J]/[I] at the pit; frozen if you wander far

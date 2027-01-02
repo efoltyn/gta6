@@ -294,7 +294,7 @@
   function busy(l) { const r = R.get(l); return !!r && !!(r.up || r.man || !r.shut && l.building.vendor && !open(l)); }
   function scan(A) {
     const P = you(); if (!P) return;
-    for (const r of Array.from(R.values())) if (r.lot.demolished || !keeps(r.lot) || !(Math.abs(r.lot.cx - P.x) < FAR && Math.abs(r.lot.cz - P.z) < FAR)) forget(r);
+    for (const r of Array.from(R.values())) if (r.lot.demolished || !keeps(r.lot) || !(Math.abs(r.lot.cx - P.x) < FAR && Math.abs(r.lot.cz - P.z) < FAR) && !(r.man && r.man.pos && !unseen(r.man.pos)) && !(r.up && r.up.pos && !unseen(r.up.pos))) forget(r);      // (a man you can still see is not taken off the street: asked again on the next round)
     for (const l of A.shopLots || []) if (l && Math.abs(l.cx - P.x) < NEAR && Math.abs(l.cz - P.z) < NEAR && !R.has(l) && keeps(l)) record(l);
   }
   function morning(r) {                                            // he found it so

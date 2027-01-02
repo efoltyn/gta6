@@ -32,7 +32,7 @@
     if(!f){C.airUnpark(c);return false;}
     g.cash-=PRICE;if(C.cityHudDirty)C.cityHudDirty();V={is:"coming",c,f,to,w,t:0,rung:false,shot:0};if(C.sfx)C.sfx("key");return true;
   }
-  function over(gone){const v=V;V=null;sound(null);if(v&&gone&&v.c&&craftOf()!==v.c&&!v.c.destroyed)C.airUnpark(v.c);}
+  function over(gone){const v=V;V=null;if(v&&gone&&v.c&&craftOf()!==v.c&&!v.c.destroyed)C.airUnpark(v.c);}
   // it is seen from the wall on. The doors shut and the men are driven in; the officers look up, and he is let alone till he is aboard
   function seen(){
     if(V.rung)return;V.rung=true;if(C.lockdown&&C.lockdown.begin)try{C.lockdown.begin("escape",{hunt:false});}catch(e){}
@@ -54,20 +54,6 @@
       const h=[[0,0],[9,0],[-9,0],[0,9],[0,-9]].map(q=>F.height(x+q[0],z+q[1])),lo=Math.min(...h),hi=Math.max(...h);if(hi-lo>1.6)continue;const t=top(a,{x,z}),c=t*3+d*.1+(hi-lo)*20;if(!best||c<best.c)best={x,z,y:h[0],c,t};}
     if(!best)best={x:a.x,z:J.z+240,y:0,t:0};return{x:best.x-(on?J.x:0),z:best.z-(on?J.z:0),y:best.y,up:height(best.t)};
   }
-  /* WHAT ONE HEARS OF IT. Nothing in the game had a rotor's sound: a loop of air chopped eleven times a second (two blades),
-     the slap on top of it, quieter and duller the farther it is. */
-  let S=null;
-  function sound(c){
-    const X=C.getAudioCtx&&C.getAudioCtx(),bus=C.audioLoopBus&&C.audioLoopBus();if(!X||!bus){return;}
-    if(!c){if(S){const q=S;S=null;try{q.gain.gain.setTargetAtTime(0,X.currentTime,.3);q.src.stop(X.currentTime+1.5);}catch(e){}}return;}
-    if(!S)try{
-      const n=Math.floor(X.sampleRate*8/11),b=X.createBuffer(1,n,X.sampleRate),d=b.getChannelData(0);let seed=77,lo=0;
-      for(let i=0;i<n;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const w=seed/2147483648-1,p=(i/n*8)%1,chop=Math.exp(-p*7);lo+=(w-lo)*.18;d[i]=lo*(.35+1.5*chop)+Math.sin(p*38)*Math.exp(-p*16)*.5;}
-      const src=X.createBufferSource(),f=X.createBiquadFilter(),gain=X.createGain();src.buffer=b;src.loop=true;f.type="lowpass";gain.gain.value=0;src.connect(f);f.connect(gain);gain.connect(bus);src.start();S={src,f,gain};
-    }catch(e){return;}
-    const p=C.camera?C.camera.position:C.player.pos,d=Math.hypot(c.pos.x-p.x,c.pos.y-p.y,c.pos.z-p.z),t=X.currentTime,r=Math.max(0,Math.min(1.15,(c.rotorRate||0)/28));
-    S.gain.gain.setTargetAtTime(r<.05?0:.55*Math.min(1,28/(28+d*.28)),t,.15);S.f.frequency.setTargetAtTime(500+5200/(1+d/70),t,.2);S.src.playbackRate.setTargetAtTime(Math.max(.2,r),t,.2);
-  }
   function tick(dt){
     if(busy>0)busy-=dt;if(!V)return;const c=V.c,me=craftOf()===c;V.t+=dt;
     if(c.destroyed){over(false);return;}
@@ -82,7 +68,7 @@
   }
   C.jailHeliCall=()=>call();C.jailHeliBoard=()=>!!(V&&V.is==="waits"&&C.airBoard(V.c));
   C.onUpdate(40.65,dt=>{
-    if(!V&&!(H()&&H().on))return;tick(dt);sound(V?V.c:null);if(!H().on||g.state!=="playing"||!C.prisonPrompt)return;const p=C.player.pos;if(C.player.dead||C.player.driving)return;
+    if(!V&&!(H()&&H().on))return;tick(dt);if(!H().on||g.state!=="playing"||!C.prisonPrompt)return;const p=C.player.pos;if(C.player.dead||C.player.driving)return;
     if(!V&&(g.cash||0)>=PRICE){const d=(p.x-PHONE.x)**2+(p.z-PHONE.z)**2;if(d<4&&p.y<1.5)C.prisonPrompt("jail-heli","@jailHeliCall","Call pilot $"+PRICE.toLocaleString("en-US"),{at:{x:PHONE.x,y:1.12,z:17.35},key:"q",bind:true,d2:d+.01,noReach:true});}
     if(V&&V.is==="waits"){const c=V.c,d=Math.hypot(c.pos.x-p.x,c.pos.z-p.z);if(d<5)C.prisonPrompt("jail-heli-in","@jailHeliBoard","Board",{at:{x:c.pos.x,y:c.pos.y+.4,z:c.pos.z},key:"f",bind:true,d2:Math.max(.01,(d-2)**2),noReach:true});}
   });

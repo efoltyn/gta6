@@ -95,9 +95,10 @@
       B.t -= dt; if (B.t <= 0) { B.t = 0.2; for (const a of B.arms) { a.want = 0; const near = function (p) { return p && Math.abs(p.x - a.x) < 17 && Math.abs(p.z - a.z) < 3.4; }; if (near(P.pos)) a.want = 1; else for (const c of CBZ.cityCars || []) if (c && !c.dead && near(c.pos)) { a.want = 1; break; } } }
       for (const a of B.arms) { const w = (a.want || 0) * 1.35; if (Math.abs(a.a - w) > 0.001) { a.a += Math.max(-dt * 1.1, Math.min(dt * 1.6, w - a.a)); a.g.rotation.set(-a.a, a.s > 0 ? Math.PI : 0, 0, "YXZ"); a.g.updateMatrix(); } }
     }
-    // the beasts in their pens: put there when somebody comes, and a rail is a rail to them
-    if (S.pens && S.g && Math.abs(P.pos.x - S.x) < 150 && Math.abs(P.pos.z - S.z) < 150) {
-      if (!S.herd.length && CBZ.cityWildlifeSpawnHerd && CBZ.WILDLIFE_SPECIES) for (const p of S.pens) { const pts = []; for (let i = 0; i < p[5]; i++) pts.push({ x: p[0] + (p[1] - p[0]) * ((i * 0.37 + 0.15) % 1), z: p[2] + (p[3] - p[2]) * ((i * 0.61 + 0.2) % 1) }); let made = []; try { made = CBZ.cityWildlifeSpawnHerd(p[4], pts) || []; } catch (e) { S.pens = null; return; } for (const a of made) S.herd.push({ a: a, p: p }); }
+    // the beasts in their pens: put there when somebody comes, while they are still far too small to be seen arriving (at
+    // 150 m he watched seventeen of them appear); how far they are drawn is wildlife.js's. A rail is a rail to them
+    if (S.pens && S.g && Math.abs(P.pos.x - S.x) < 700 && Math.abs(P.pos.z - S.z) < 700) {
+      if (!S.herd.length && CBZ.cityWildlifeSpawnHerd && CBZ.WILDLIFE_SPECIES) for (const p of S.pens) { const pts = []; for (let i = 0; i < p[5]; i++) pts.push({ x: p[0] + (p[1] - p[0]) * ((i * 0.37 + 0.15) % 1), z: p[2] + (p[3] - p[2]) * ((i * 0.61 + 0.2) % 1) }); let made = []; try { made = CBZ.cityWildlifeSpawnHerd(p[4], pts) || []; } catch (e) { S.pens = null; return; } const far = Math.hypot(P.pos.x - S.x, P.pos.z - S.z) > 420; for (const a of made) { if (far && a.group) a.group.visible = false; S.herd.push({ a: a, p: p }); } }
       for (const q of S.herd) { const a = q.a, p = q.p; if (!a || a.dead || !a.pos) continue; const x = Math.max(p[0], Math.min(p[1], a.pos.x)), z = Math.max(p[2], Math.min(p[3], a.pos.z)); if (x !== a.pos.x || z !== a.pos.z) { a.pos.x = x; a.pos.z = z; if (a.home) { a.home.x = (p[0] + p[1]) / 2; a.home.z = (p[2] + p[3]) / 2; } } }
     }
   });

@@ -537,7 +537,7 @@
       groups: Array.isArray(spec.groups) ? spec.groups.slice(0, 8) : [], groupCount: [],
       color: spec.color || null, slogans: (spec.slogans || ["HEAR US"]).slice(0, 6).map(function (s) { return String(s).toUpperCase().slice(0, 22); }),
       chants: null, flag: spec.flag || null, violent: clamp(+spec.violent || 0, 0, 1), anger: clamp(spec.anger != null ? +spec.anger : 0.4, 0, 1),
-      seed: (h01(SEQ, size, 3) * 1e9) | 0, agents: [], pressure: 0, frontContacts: 0, quiet: !!spec.quiet, line: null, inside: 0, door: spec.door || null,
+      seed: spec.seed | 0 || (h01(SEQ, size, 3) * 1e9) | 0, agents: [], pressure: 0, frontContacts: 0, quiet: !!spec.quiet, line: null, inside: 0, door: spec.door || null,
       insideAt: spec.insideAt || null, hold: !!spec.hold, chantT: 2 + rng() * 2, voiceT: 0.5, chantPulse: 0, chantT0: 0,
       alarm: 0, alarmX: spec.at.x, alarmZ: spec.at.z, fleeFrom: null, stampT: -1e9, fight: null, fightT: -1e9, fightAg: null, hoodT: 0, sayT: 0,
       coarse: false, centroid: { x: spec.at.x, z: spec.at.z }, gone: false, events: [], width: spec.width || 16,
@@ -549,7 +549,7 @@
     m.lost = []; m.bodies = null; m.spec = spec;
     // WHO THEY ARE (city/causes.js): their name, how they dress, what they carry and what they yell. Without it: his supporters, or protesters
     m.cause = spec.cause || null; m.name = spec.name || null; m.low = spec.low || null; m.wants = spec.wants || null; m.kit = spec.kit || null; m.flags = spec.flags || null; m.nation = spec.nation != null ? +spec.nation : 0.5; m.yell = spec.yell || null; m.cheer = spec.cheer || null; m.warm = !!spec.warm; m.board = m.support;
-    if (spec.far) { m.far = true; m.id = spec.far.id; m.seed = spec.far.seed; m.bodies = new Map(); }
+    if (spec.far) { m.far = !spec.far.mine; m.id = spec.far.id; m.seed = spec.far.seed; m.bodies = new Map(); }
     if (spec.arrive && spec.arrive.secs > 0) { m.arrS = +spec.arrive.secs; m.first = Math.min(size, Math.max(4, spec.arrive.first | 0 || 40)); m.size = m.first; }
     m.aspect = clamp(+spec.aspect || 1, 0.5, 3); m.itch = spec.itch > 0 ? +spec.itch : 0.0044;
     m.part = clamp(+spec.share || 1, 0.12, 1); m.throng = !!spec.throng; m.bow = spec.bow || null;
@@ -582,7 +582,7 @@
     m.cap = capOf(m);
     m.nLead = Math.max(2, Math.min(12, Math.round(m.cap * 0.004)));
     if (m.kit && m.kit.ranks) formUp(m);
-    if (m.far) { take(m, spec.far.now); const n = Math.min(spec.far.now[7], room()), lost = new Set(spec.far.lost || []); while (m.born < n) { const k = m.born++; if (!lost.has(k) && !person(m, k, null)) break; } m.born = spec.far.now[7]; settle(m); }
+    if (spec.far) { take(m, spec.far.now); const n = Math.min(spec.far.now[7], room()), lost = new Set(spec.far.lost || []); while (m.born < n) { const k = m.born++; if (!lost.has(k) && !person(m, k, null)) break; } m.born = spec.far.now[7]; settle(m); }
     else if (!m.arrS) {
       if (room() < m.cap && ST.make) ST.make(m.cap, m.G);
       if (room() < m.cap) reclaim(m.cap, m);
@@ -1633,7 +1633,8 @@
         if (!freeToFight(a) || !freeToFight(b) || a.support === b.support || a.clash || b.clash || gapOf(a, b) > FACE_GAP) continue;
         const c = { a: a, b: b, t: 0, on: false, x: 0, z: 0, nx: 0, nz: 1, half: 8, lossA: 0, lossB: 0, thrA: 1, thrB: 2, down: 0 };
         a.clash = b.clash = c; CLASH.push(c); front(c);
-        for (const m of [a, b]) { m.foeN = 0; m.heart = 0.35 + 0.65 * m.anger; m.men0 = m.agents.length; }
+        for (const m of [a, b]) { m.foeN = 0; m.heart = m.was ? m.was.heart : 0.35 + 0.65 * m.anger; m.men0 = m.was ? m.was.men0 : m.agents.length; }
+        if (a.was && b.was) { c.on = a.was.on; c.t = a.was.ct; } a.was = b.was = null;
         note(a, "facing", { foe: b.id });
       }
     }
@@ -2782,7 +2783,7 @@
     }
     if (!ped) return false;
     ped.staffPost = null;
-    ped._mob = m.id; ped._mobAgent = i;
+    ped._mob = m.id; ped._mobAgent = i; if (!cop) ped._cause = m.cause;
     if (!cop && agun[i]) { ped.armed = true; ped.weapon = GUNS[agun[i]]; ped.ammo = aammo[i] || 12; ped._holstered = false; if (CBZ.syncActorWeapon) { try { CBZ.syncActorWeapon(ped); } catch (e) {} } }
     // the friends he came with are his clique (city/brain_city.js reads it)
     if (!cop) ped.cliqueId = m.id + ":" + afr[i];
@@ -3700,7 +3701,9 @@
     buildRigs();
     if (surge) buildRest = Math.min(0.09, buildRest + (msNow() - started) * 0.008);
   }
+  const REFUSED = new Set();      // (behind the card: no body to be had for him, and he is not what it waits for)
   function whoIsNear() {
+    if (REFUSED.size && !CBZ.cardUp) REFUSED.clear();
     const far = bodyR(), out = (far + STAY) * (far + STAY), city = inCity() && !!CBZ.cityPostNpc && !!player(), tgt = orderTarget();
     CN = BK = 0;
     for (let k = 0; k < RIGS.length; k++) {
@@ -3713,7 +3716,7 @@
       const M = MOBS[mi];
       if (!M || M.far || Math.sqrt(near2(M.centroid.x, M.centroid.z)) > far + M.knotR * 2 + 120) continue;
       for (let k = 0; k < M.agents.length; k++) {
-        const i = M.agents[k]; if (arig[i] >= 0 || amob[i] !== mi || S.life[i] !== ST.ALIVE) continue;
+        const i = M.agents[k]; if (arig[i] >= 0 || amob[i] !== mi || S.life[i] !== ST.ALIVE || REFUSED.size && REFUSED.has(i)) continue;
         const d2 = near2(ax[i], az[i]); if (d2 < far * far) CAND[CN++] = Math.round(d2 * 4) * ROWBITS + i;
       }
     }
@@ -3735,7 +3738,7 @@
       if (J.it.return) J.it.return();
     }
     if (BK >= CN) return;
-    const t0 = msNow(), ms = CBZ.cardUp ? 30 : 3;
+    const t0 = msNow(), ms = CBZ.cardUp ? 110 : 3;
     while (BK < CN) {
       const i = CAND[BK++] % ROWBITS;
       if (arig[i] >= 0 || amob[i] < 0 || S.life[i] !== ST.ALIVE) continue;
@@ -3748,7 +3751,7 @@
         PREP = { i, army, side: aside[i], mob: MOBS[amob[i]], it: CBZ.cityPostNpc.steps(ax[i], az[i], army ? guardOptions(i) : personOptions(i), (ch) => extras(i, ch)) };
         return;
       }
-      makeRig(i);
+      if (!makeRig(i) && CBZ.cardUp) REFUSED.add(i);
       if (msNow() - t0 > ms) return;
     }
   }
@@ -3873,6 +3876,11 @@
     if (CLOCK - DROPS.physT >= 1) { DROPS.physT = CLOCK; DROPS.physN = 0; }
     return DROPS.physN < (_runnerDrop ? PHYS_PER_S >> 1 : PHYS_PER_S);
   }
+  // (a board on the ground is taken up only out of the picture, and not at his heels: he turns round and it is gone)
+  function inView(p) {
+    const c = CBZ.camera && CBZ.camera.position; if (!c) return false;
+    return Math.hypot(p.x - c.x, p.z - c.z) < 25 || !!(CBZ.sightCanSee && CBZ.sightCanSee(p.x, p.y, p.z, 0.8));
+  }
   function loosen(pr, vx, vz) {
     const parent = pr.parent;
     if (!parent) return false;
@@ -3910,7 +3918,10 @@
     pr.rotation.set(-Math.PI / 2, yaw, 0, "YXZ");
     pr.userData._laidT = CLOCK;
     LAID.push(pr);
-    if (LAID.length > 64) { const o = LAID.shift(); if (o.parent) o.parent.remove(o); }
+    if (LAID.length > 64) {               // (the oldest nobody looks at; all in the picture: more lie, up to 200)
+      let k = 0; while (k < LAID.length && inView(LAID[k].position)) k++;
+      if (k < LAID.length || LAID.length > 200) { const o = LAID.splice(k < LAID.length ? k : 0, 1)[0]; if (o.parent) o.parent.remove(o); }
+    }
     DROPS.laid++;
     return true;
   }
@@ -3951,12 +3962,10 @@
     if (trimT < 2) return;
     trimT = 0;
     if (DROPS.phys && CBZ.debris && CBZ.debris.trim) { try { CBZ.debris.trim("crowd-prop", DROP_KEEP, DROP_TTL); } catch (e) {} }
-    const cam = CBZ.camera && CBZ.camera.position;
     for (let k = LAID.length - 1; k >= 0; k--) {
       const o = LAID[k];
       const old = CLOCK - (o.userData._laidT || 0) > DROP_TTL;
-      const away = !cam || Math.hypot(o.position.x - cam.x, o.position.z - cam.z) > 40;
-      if (!o.parent || (old && away)) { if (o.parent) o.parent.remove(o); LAID.splice(k, 1); }
+      if (!o.parent || (old && !inView(o.position))) { if (o.parent) o.parent.remove(o); LAID.splice(k, 1); }
     }
   }
 
@@ -4308,7 +4317,7 @@
     const P = R_.parts;
     if (!fallenTtl) fallenTtl = (ST.audit && ST.audit().bodyTtl) || 600;
     const ttl = fallenTtl;
-    while (FALLEN.length && CLOCK - FALLEN[0].t > ttl) FALLEN.shift();
+    while (FALLEN.length && CLOCK - FALLEN[0].t > ttl && !inView(FALLEN[0])) FALLEN.shift();
     for (let k = 0; k < FALLEN.length; k++) {
       const f = FALLEN[k];
       const dx = f.x - cx, dz = f.z - cz;
@@ -4487,6 +4496,38 @@
       else if (arole[i] === ROLE.torch && props.torch) props.torch(P); else if (arole[i] === ROLE.leader && props.bullhorn) props.bullhorn(P);
     } catch (e) { console.error("[crowd] body", e); }
   }
+  /* PUT DOWN AND PICKED UP AGAIN (a saved life, city/president_public.js). The same account another player gets of a crowd, and
+     on top of it what only its owner knows: what it has suffered and how long it has stood there. restore() makes it
+     his again: the same people in the same places, without those who fell or went home, none of them walking in. */
+  const KEPT = ["t", "slain", "dead", "hurt", "copsDown", "copsDead", "gunDead", "cameN", "itch", "rise", "jolt", "waitT", "inletN", "heart", "men0", "slainBy", "overrun"];
+  function saveMob(id) {
+    const m = mobById(id); if (!m || m.far || m.stage === "disperse") return null;
+    const w = NET.whole(id), own = {}; KEPT.forEach(function (k) { const v = m[k]; if (v != null && typeof v !== "object") own[k] = typeof v === "number" ? R3(v) : v; });
+    own.on = !!(m.clash && m.clash.on); own.ct = m.clash ? R1(m.clash.t) : 0; w.own = own; w.l.forEach(function (L) { const q = lineById(L.id); L.n = standing(q); L.no = q.no; L.gas = q.gas; });
+    return JSON.parse(JSON.stringify(w));
+  }
+  function restoreMob(w, o) {
+    if (!w || !w.f || !w.f.far || mobById(w.f.far.id)) return null;
+    const num = function (s) { return +String(s).replace(/\D/g, "") || 0; }; SEQ = Math.max(SEQ, num(w.f.far.id)); w.l.forEach(function (L) { SEQ = Math.max(SEQ, num(L.id)); });
+    // (whoever had run through the gate stands before it again with nothing left in his way)
+    const far = w.f.far, a = far.now; if (a[0] === 3 || a[0] === 4) a[0] = 2; a[19] &= ~1;
+    TOLD++;
+    try {
+      const id = form(Object.assign({}, w.f, { arrive: null, here: true, bar: w.f.bar ? Object.assign({}, w.f.bar, o && o.bar) : null, far: Object.assign({ mine: true }, far) })), m = id && mobById(id); if (!m) return null;
+      Object.assign(m, w.own); m.was = { heart: w.own.heart, men0: w.own.men0, on: w.own.on, ct: w.own.ct }; m.lost = (far.lost || []).slice(); delete m.spec.far;
+      if (w.r) m.route = w.r; if (w.y) { m.yardO = w.y; m.yard = yardOf(w.y); }
+      for (const l of w.l) if (!l.broken && l.n > 0) { const L = lineById(line(id, l)); if (L) { L.apart = l.apart; L.no = l.no; m.lineN = Math.max(m.lineN | 0, l.no); } }
+      take(m, a); settle(m);
+      for (const i of m.agents) if (ashuf[i] < 1e8) ashuf[i] = m.t + 3 + h01(aord[i], m.seed, 45) * 14;
+      return id;
+    } finally { TOLD--; }
+  }
+  // a world is put away: nobody of them walks home
+  function dropAll() { for (let i = 0; i < MOBS.length; i++) if (MOBS[i] && !MOBS[i].far) endMob(MOBS[i]); }
+  // behind the loading card: is somebody near him still without a body of his own (systems/state.js CBZ.cardWaits)
+  function coming() { return !!CBZ.cardUp && inCity() && !(CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) && (BK < CN || !!PREP); }
+  (CBZ.cardWaits = CBZ.cardWaits || []).push(coming);
+
   Object.assign(NET, {
     list: function () { return MOBS.filter(function (m) { return m && !m.far; }).map(function (m) { return m.id; }); },
     now: function (id) { const m = mobById(id); return m ? now_(m) : null; },
@@ -4750,6 +4791,7 @@
     },
     // how many whole people the crowds stand there with: the street gives way for them (city/streetlife.js)
     bodies: function () { return rigCount(false) + rigCount(true); },
+    save: saveMob, restore: restoreMob, dropAll: dropAll, coming: coming,
     group: function (id) { const m = mobById(id); return m ? m.G : null; },
     budget: function () { return Object.assign({ device: DEVICE, cap: CAP }, BUD); },
     audit: function () {

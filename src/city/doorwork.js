@@ -133,7 +133,7 @@
     _m.compose(_p.set(x, y, z), _q, _s);
     if (onLeaf) shutFrame(l, _m2); else { l.pv.parent.updateWorldMatrix(true, false); _m2.copy(l.pv.parent.matrixWorld); }
     _m.premultiply(_m2.invert()); const sc = o.scale.clone(); _m.decompose(o.position, o.quaternion, o.scale); o.scale.copy(sc);
-    o.userData.mover = o.userData.transient = o.userData.noHit = true; o.castShadow = false; o.receiveShadow = true; o.raycast = function () {};
+    o.userData.mover = o.userData.transient = o.userData.noHit = true; o.castShadow = false; o.receiveShadow = true; o.raycast = CBZ.noRay;
     (onLeaf ? l.pv : l.pv.parent).add(o); (l.d._doorBits || (l.d._doorBits = [])).push(o); return o;
   }
 
@@ -434,7 +434,7 @@
     }
     if ((slow -= dt || 0.016) > 0) return; slow = 0.5;
     const P = C.player && C.player.pos;
-    for (let i = LIVE.length - 1; i >= 0; i--) { const d = LIVE[i], x = street(d) ? d.wx : d.x, z = street(d) ? d.wz : d.z; if ((street(d) ? !d._kicked : !d.forced) && now() - d._broken.at > 5 && (!P || hyp(P.x - x, P.z - z) > 26)) mend(d); }
+    for (let i = LIVE.length - 1; i >= 0; i--) { const d = LIVE[i], x = street(d) ? d.wx : d.x, z = street(d) ? d.wz : d.z; if ((street(d) ? !d._kicked : !d.forced) && now() - d._broken.at > 5 && (!P || hyp(P.x - x, P.z - z) > 26) && (!C.unseen || C.unseen({ x: x, z: z, y: street(d) ? d.doorY : d.floorY, r: 3, h: 2.6 }))) mend(d); }
     again();
   });
 

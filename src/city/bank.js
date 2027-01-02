@@ -3930,8 +3930,9 @@
     for (let i = 0; i < SAFES.length; i++) {
       const sf = SAFES[i];
       const far = Math.abs(sf.x - px) > 60 || Math.abs(sf.z - pz) > 60;
-      if (!sf.open) { if (far && sf.works && !(sf.job && !sf.job.done)) CBZ.boltwork.shut(sf); continue; }
-      if (sf.opening > 0 || t - sf.openT < 1 || !far) continue;
+      const unseen = function () { return !CBZ.unseen || CBZ.unseen({ x: sf.fx, y: sf.floorY, z: sf.fz, r: 0.8, h: 1.6 }); };
+      if (!sf.open) { if (far && sf.works && !(sf.job && !sf.job.done) && unseen()) CBZ.boltwork.shut(sf); continue; }
+      if (sf.opening > 0 || t - sf.openT < 1 || !far || !unseen()) continue;
       sf.open = sf.breached = false; sf.hp = sf.hp0;
       CBZ.boltwork.shut(sf);
     }

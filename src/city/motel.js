@@ -817,6 +817,7 @@
         if (own && own.geos) own.geos.push(geo);
         start = end;
       }
+      list.length = 0;                       // (a build that is over still holds what it went through)
     }
     this.by = {};
     return made;
@@ -2593,7 +2594,7 @@
     const S = CBZ.sight ? CBZ.sight() : null, from = S ? S.far + 60 : 200, late = !!(S && M._tended && d < S.far - 40);
     if (d > from) return;
     M._tended = true;
-    if (late && !CBZ.sightMayStand(M.x, M.z, 18)) return;
+    if (late && !CBZ.unseen({ x: M.x, z: M.z, r: 18 })) return;
     const A = arena();
     if (!CBZ.cityAddParkedCar || !CBZ.cityCars || !A || A.root !== M.root || A.kerbParked == null) return;
     for (const c of CBZ.cityCars) if (c && c._motelParked === M.name && c._arenaRoot === A.root) return;

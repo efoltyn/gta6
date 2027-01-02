@@ -1599,6 +1599,7 @@
     if (!NO_FLOOR[kind]) floorPlane(B, SR, f[0], f[1]);
     if (LK) {
       const BR = builtRooms(B, F, kind, wt, Ti, Bi), zones = BR ? BR.rooms : []; if (BR) for (const q of BR.runs) B.runs.push(q);
+      RM.tenantWalls(B);
       // a trade whose room is parted by walls of its own (the ward's bays) puts them up before the walls are finished
       parts = !planned && RM.parts(form) ? RM.parts(form)(B, F, { wt: wt, Ti: Ti, Bi: Bi, K: K ? { cIn: cIn, cLat: cLat, hIn: hIn, hLat: hLat } : null, free: function (R) { return rectFree(B, occ, R, 0.04) && !inAnyRect(extraRooms, R); }, take: function (R) { occ.add(R); } }) : null;
       shopFinishes(B, S, LK, zones.concat(extraRooms));

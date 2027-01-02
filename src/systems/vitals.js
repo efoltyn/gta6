@@ -150,7 +150,7 @@
         tasedT: 0, collapsed: false, critical: false, riseT: 0, critDownT: -1, colDownT: -1, colCD: 0, critUsedT: 0,
         dead: false, lastHitT: -1e9,
         riddle: 0, riddleT: 0, band: null, wraps: [], faceHits: 0, faceT: 0,
-        cause: "", by: null, live: false, holdKo: false,
+        cause: "", by: null, live: false, holdKo: false, care: 0, careT: 0,
       };
     }
     return R;
@@ -853,8 +853,22 @@
     if (isPlayer(B.medic) && B.roll) addRolls(-1);
     addWrap(R, b, !B.roll);
     // a man who was down and is no longer pouring gets up in a while
-    if (R.critical && stands(R) && rateOf(R) < 0.004) { R.critical = false; R.critDownT = -1; R.riseT = isPlayer(R.a) ? 1.2 : 6; }
+    if (R.critical && stands(R) && rateOf(R) < 0.004 && R.care !== 2) { R.critical = false; R.critDownT = -1; R.riseT = isPlayer(R.a) ? 1.2 : 6; }
   }
+
+  /* SOMEBODY HAS HIM (city/rescue.js, said again every frame: it runs out by
+     itself half a second after the last time). 1 = they are on their way: the
+     clocks that would put him on his feet wait for them (his own push does
+     not). 2 = they are at him, hands on the holes: he loses a quarter of what
+     he did, he does not go under, and wrapped he stays lying until they let him
+     up. 3 = he is being carried or sits in their car: the same, and nothing
+     about him says "down" any more, for the body is theirs. */
+  VT.care = function (a, k) {
+    const R = k ? of(a) : peek(a); if (!R || R.dead) return;
+    R.care = k | 0; R.careT = 0.5; if (k) wake(R);
+    if (k === 3) { R.critical = R.collapsed = false; R.koT = R.riseT = 0; R.critDownT = R.colDownT = -1; R.colCD = Math.max(R.colCD, 1); }
+  };
+  VT.inCare = function (a) { const R = peek(a); return R && R.careT > 0 ? R.care : 0; };
 
   /* A FULL DRESSING (a medkit, a hospital, a night in bed): every open hole
      wrapped at once, and some of the blood made back. No hands-on time: the
@@ -877,7 +891,7 @@
     }
     if (R.leg && !R.leg.splint && legMul(R) < 1) { R.leg.mul = Math.max(R.leg.mul, 0.78); R.leg.splint = true; n++; }
     if (o.blood) R.blood = Math.min(1, R.blood + o.blood);
-    if (R.critical && stands(R) && rateOf(R) < 0.004) { R.critical = false; R.riseT = isPlayer(a) ? 1.5 : 6; }
+    if (R.critical && stands(R) && rateOf(R) < 0.004 && R.care !== 2) { R.critical = false; R.riseT = isPlayer(a) ? 1.5 : 6; }
     wake(R);
     return n;
   };
@@ -1068,7 +1082,7 @@
     let r = 0;
     const isDead = R.dead || deadOf(a);
     if (isDead) died(R);
-    const press = isDead ? 1 : pressure(R);
+    const press = isDead ? 1 : pressure(R), held = !isDead && R.care > 1 ? 0.25 : 1;
     const heart = isDead ? agonal(R) : 1;
     // A dead body drains from its finite ~5 L blood supply; flow tapers off
     // smoothly near empty and stops completely once out of blood.
@@ -1085,7 +1099,7 @@
         R.bleeds.splice(i, 1);
         continue;
       }
-      const v = b.rate * (1 - b.band) * press * now;
+      const v = b.rate * (1 - b.band) * press * now * held;
       r += v;
       const gw = b.gw || goreOf(R, b);
       if (gw) gw.mlps = v * K.BLOOD_ML;
@@ -1095,6 +1109,7 @@
       return r;
     }
     R.blood -= r * dt;
+    if (held < 1) R.blood = Math.max(R.blood, Math.min(K.BLOOD_COLLAPSE, K.BLOOD_DEAD + 0.02));
     const regenRate = isPlayer(a) ? (r < 0.0008 ? K.REGEN * 12 : 0) : (r < 0.0004 ? K.REGEN : 0);
     if (regenRate > 0 && R.blood < 1) R.blood = Math.min(1, R.blood + regenRate * dt);
     return r;
@@ -1123,11 +1138,13 @@
     const openPlayer = pl && mode() !== "escape";
     if (R.colCD > 0) R.colCD = Math.max(0, R.colCD - dt);
     if (R.critUsedT > 0) R.critUsedT = Math.max(0, R.critUsedT - dt);
+    if (R.careT > 0 && (R.careT -= dt) <= 0) R.care = R.careT = 0;
+    const waits = R.care > 0 ? 0 : dt;            // (somebody is coming, or has him: VT.care)
     // bled out
     if (R.blood < K.BLOOD_DEAD) { kill(a, R.cause === "stabbed" ? "stabbed" : "bled out", { by: R.by }); return true; }
     // blood collapse: unconscious, and held there until the blood comes back
     // (for the player in open modes, a brief collapse beat so blood loss can't softlock them for minutes)
-    if (!R.collapsed && R.blood < K.BLOOD_COLLAPSE && !(openPlayer && R.colCD > 0)) {
+    if (!R.collapsed && R.blood < K.BLOOD_COLLAPSE && R.care < 2 && !(openPlayer && R.colCD > 0)) {
       R.collapsed = true; markDown(R);
       if (R.band) cancel(R);
       if (openPlayer) { R.colDownT = 2.8; fallDown(a, 2.8, _bo, false); }
@@ -1135,7 +1152,7 @@
     } else if (R.collapsed) {
       if (openPlayer) {
         if (R.colDownT < 0) R.colDownT = 2.8;
-        R.colDownT -= dt;
+        R.colDownT -= waits;
         if (R.colDownT <= 0 || (R.blood > K.BLOOD_WAKE && r < 0.001)) {
           R.collapsed = false; R.colDownT = -1; R.colCD = 14;
           if (!(R.koT > 0) && !R.critical) { getUp(a); R.groggyT = 4; }
@@ -1160,13 +1177,13 @@
     // critical in open modes: short knockdown beat, then let the player scramble up (still bleeding/low HP)
     if (openPlayer && R.critical) {
       if (R.critDownT < 0) R.critDownT = 2.5;
-      R.critDownT -= dt;
+      R.critDownT -= waits;
       if (R.critDownT <= 0) { R.critical = false; R.critDownT = -1; R.riseT = 0; R.groggyT = 4; }
     }
     // critical but the bleeding has stopped on its own (clotted, or every hole
     // too small to wrap): nothing left to bandage, so nothing would ever lift
     // the flag. He gets himself up in a while, the same as a wrapped man.
-    if (R.critical && stands(R) && !R.band && r < 0.0012 && !R.collapsed && !(R.koT > 0)) { R.critical = false; R.critDownT = -1; R.riseT = pl ? 1.2 : 6; }
+    if (R.critical && R.care !== 2 && stands(R) && !R.band && r < 0.0012 && !R.collapsed && !(R.koT > 0)) { R.critical = false; R.critDownT = -1; R.riseT = pl ? 1.2 : 6; }
     // critical and wrapped: he gets himself up after a while
     if (R.riseT > 0) { R.riseT -= dt; if (R.riseT <= 0 && !R.collapsed && !(R.koT > 0) && !R.critical) { getUp(a); R.groggyT = pl ? 4 : K.GROGGY; } }
     // groggy: a stumble now and then
@@ -1221,7 +1238,7 @@
       }
       if (down && CBZ.player && !hook("playerDown")) CBZ.player.stun = Math.max(CBZ.player.stun || 0, 0.3);
     }
-    return r > 0.0002 || R.koT > 0 || R.collapsed || R.critical || R.groggyT > 0 || R.tasedT > 0 || !!R.band || !!R.medicOf ||
+    return R.care > 0 || r > 0.0002 || R.koT > 0 || R.collapsed || R.critical || R.groggyT > 0 || R.tasedT > 0 || !!R.band || !!R.medicOf ||
       R.blood < 1 || R.daze > 0.01 || R.riseT > 0 || R.colCD > 0 || R.critUsedT > 0 || R.bleeds.length > 0;
   }
   // active get-up input from physics.js (holding Space/WASD speeds up player recovery)
@@ -1234,6 +1251,7 @@
     const R = peek(a);
     if (!R || R.dead || deadOf(a)) return false;
     let moved = false;
+    if (R.care === 2) extraDt *= 0.5;            // (a hand on his chest: he has to mean it)
     if (R.koT > 0) { R.koT = Math.max(0.001, R.koT - extraDt); moved = true; }
     if (R.riseT > 0) { R.riseT = Math.max(0.001, R.riseT - extraDt); moved = true; }
     if (mode() !== "escape") {

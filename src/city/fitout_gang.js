@@ -3681,9 +3681,8 @@
         // draws the police after it (one raid at a time, a long cool-down)
         if (d2 < 200 * 200) {
           if (warAtLot(lot)) rec.warSeenT = RAIDS.clock;
-          else if (rec.warSeenT != null && RAIDS.clock - rec.warSeenT < 20 && RAIDS.coolT <= 0 && !RAIDS.list.length) {
-            rec.warSeenT = null;
-            if (startRaid(lot, "war")) RAIDS.coolT = RAID_COOL;
+          else if (rec.warSeenT != null && RAIDS.clock - rec.warSeenT < 90 && RAIDS.coolT <= 0 && !RAIDS.list.length) {
+            if (startRaid(lot, "war")) { rec.warSeenT = null; RAIDS.coolT = RAID_COOL; }
           }
         }
         // walked well away: whatever was up is over, they go back to work
@@ -3819,7 +3818,7 @@
     const men = houseMen(lot);
     if (!men.length) return null;
     const gy = (b.group && b.group.position ? b.group.position.y : 0) || 0;
-    const team = [];
+    const team = [], spots = [];
     const spawn = function (x, z, back) {
       const c = CBZ.citySpawnCop(x, z, true);
       if (!c) return;
@@ -3833,14 +3832,17 @@
     const ex = d.x - nx * 7.4, ez = d.z - nz * 7.4;                  // b.door is 1.6 m in from the wall
     for (let i = 0; i < 4; i++) {
       const s = (i & 1) ? 1 : -1, back = (i >> 1) * 1.8;
-      spawn(ex + tx * s * 2.0 - nx * back, ez + tz * s * 2.0 - nz * back, false);
+      spots.push([ex + tx * s * 2.0 - nx * back, ez + tz * s * 2.0 - nz * back, false]);
     }
     // two on the back door, in the yard behind it
     const bd = b.backDoor;
     if (bd) {
       const bx = b.ox + bd.x - bd.nx * 2.6, bz = b.oz + bd.z - bd.nz * 2.6, btx = -bd.nz, btz = bd.nx;
-      for (const s of [-1, 1]) spawn(bx + btx * s * 1.7, bz + btz * s * 1.7, true);
+      for (const s of [-1, 1]) spots.push([bx + btx * s * 1.7, bz + btz * s * 1.7, true]);
     }
+    // no officer comes into being where somebody can see him (config.js npcMintSafe): the crew's beat asks again
+    if (CBZ.npcMintSafe && !spots.every(function (q) { return CBZ.npcMintSafe(q[0], q[1]); })) return null;
+    for (const q of spots) spawn(q[0], q[1], q[2]);
     if (!team.length) return null;
     for (let i = 0; i < men.length; i++) warrant(men[i]);
     // the house hears the door go in

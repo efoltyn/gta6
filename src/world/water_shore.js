@@ -1081,7 +1081,7 @@
     mesh.name = "shore-strip";
     if (CBZ.waterCausticsApply) CBZ.waterCausticsApply(mesh);
     mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false; mesh.renderOrder = -9;
-    mesh.matrixAutoUpdate = false; mesh.raycast = function () {};
+    mesh.matrixAutoUpdate = false; mesh.raycast = CBZ.noRay;
     mesh.userData.terrain = mesh.userData.dynamic = true;
     o.parent.add(mesh);
     let k = 0, sx = NaN, sz = NaN, ver = -1, ex = 0, ez = 0;

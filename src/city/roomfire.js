@@ -148,7 +148,7 @@
     const m = new THREE.ShaderMaterial({ uniforms: Object.assign({}, THREE.UniformsUtils.clone(THREE.UniformsLib.fog), U), vertexShader: VERT, fragmentShader: FRAG,
       transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
-    const o = new THREE.Mesh(g, m); o.name = "roomfire"; o.frustumCulled = false; o.visible = false; o.renderOrder = 7; o.matrixAutoUpdate = false; o.raycast = function () {}; CBZ.scene.add(o);
+    const o = new THREE.Mesh(g, m); o.name = "roomfire"; o.frustumCulled = false; o.visible = false; o.renderOrder = 7; o.matrixAutoUpdate = false; o.raycast = CBZ.noRay; CBZ.scene.add(o);
     M = { o: o, g: g, D: D, ib: ib };
     return M;
   }

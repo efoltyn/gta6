@@ -259,7 +259,7 @@
   }
   function body(p) {
     p.v = V(); p.w = V(); p.t = 0; p.still = 0; p.rest = false; p.down = false; p.smoke = 0; p.site = null; p.air = true; pieces.push(p); stats.made++;
-    while (pieces.length > CAP.pieces) { let best = -1, bd = -1; for (let i = 0; i < pieces.length; i++) { const q = pieces[i], d = far(q.g.position) + (seen(q.g.position, 6) ? 0 : 1e5) - q.h.length() * 6; if (q !== p && d > bd) { bd = d; best = i; } } if (best < 0) break; free(pieces[best]); }
+    while (pieces.length > CAP.pieces) { let best = -1, bd = -1; for (let i = 0; i < pieces.length; i++) { const q = pieces[i], d = far(q.g.position) + (seen(q.g.position, 6) ? 0 : 1e5) - q.h.length() * 6; if (q !== p && d > bd) { bd = d; best = i; } } if (best < 0 || bd < 5e4 && pieces.length <= CAP.pieces * 1.5) break; free(pieces[best]); }       // (one in the picture stays, up to half again as many)
     return p;
   }
   function far(q) { const c = cam(); return Math.hypot(q.x - c.x, q.y - c.y, q.z - c.z); }
@@ -454,7 +454,7 @@
   }
   // all the marks on one mesh are one mesh, its child
   function marks(L) { let n = 0, o = 0; for (const m of L) n += m.pos.length; if (!n) return null; const g = new THREE.BufferGeometry(), P = new Float32Array(n), N = new Float32Array(n), U = new Float32Array(n / 3 * 2); for (const m of L) { P.set(m.pos, o); N.set(m.nor, o); U.set(m.uv, o / 3 * 2); o += m.pos.length; } g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.BufferAttribute(U, 2)); g.computeBoundingSphere(); return g; }
-  function hang(R, g, on) { const M = new THREE.Mesh(g, WOUND); M.name = "aircraft-mark"; M.userData.noHit = true; M.raycast = function () {}; M.renderOrder = 2; M.castShadow = false; M.matrixAutoUpdate = false; M.matrixWorld.copy(on.matrixWorld); M.matrixWorldNeedsUpdate = true; on.add(M); return M; }
+  function hang(R, g, on) { const M = new THREE.Mesh(g, WOUND); M.name = "aircraft-mark"; M.userData.noHit = true; M.raycast = CBZ.noRay; M.renderOrder = 2; M.castShadow = false; M.matrixAutoUpdate = false; M.matrixWorld.copy(on.matrixWorld); M.matrixWorldNeedsUpdate = true; on.add(M); return M; }
   function redo(R, q) { const K = q.mk; if (K.m) { if (K.m.parent) K.m.parent.remove(K.m); K.m.geometry.dispose(); K.m = null; } const g = marks(K.L); if (g) K.m = hang(R, g, q.o); }
   function wipe(R) { for (const q of R.list) if (q.mk) { q.mk.L.length = 0; redo(R, q); q.mk = null; } R.nh = 0; }
   // which triangles of a mesh's marks lie wholly on these sections (or, all the others: wholly off them)

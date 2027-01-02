@@ -5,7 +5,7 @@
    say who they were: "rival crowds". A crowd is somebody. It is communists
    who want the rich taxed and the big companies taken over, and across the
    road from them monarchists who want this President to be king and a wall
-   on the border. This file is that: for each of the country's nine groups
+   on the border. This file is that: for each of the country's ten groups
    (city/politics.js) what it asks a President for, what is on its signs,
    what it shouts, and how it comes dressed.
 
@@ -40,7 +40,11 @@
   const day = function () { return CBZ.paceTime ? CBZ.paceTime() : 0; };
   const cap = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
   // the term's own book (politics.js keeps it with the save and burns it with the term)
-  const book = function () { const P = Pol(), S = P && P._ensure ? safe(function () { return P._ensure(); }, null) : null; return S ? S.causes || (S.causes = { given: {}, owed: [], seen: [], crown: null }) : { given: {}, owed: [], seen: [], crown: null }; };
+  // (somebody else's term has one too, kept beside it: who has stood in that street already)
+  const blank = function () { return { given: {}, owed: [], seen: [], crown: null }; }; let THEIRS = null;
+  const keptStreet = CBZ.cityKeep ? CBZ.cityKeep("street", function () { return THEIRS; }) : function () {};
+  const ours = function () { const P = Pol(); return P && P._ensure ? safe(function () { return P._ensure(); }, null) : null; };
+  const book = function () { const v = keptStreet(); if (v !== undefined) THEIRS = v; const S = ours(); return S ? S.causes || (S.causes = blank()) : THEIRS || (THEIRS = blank()); };
   const news = function (h, sub) { const p = Pz(); if (p && p.emit) safe(function () { p.emit("act", { verb: "cause", headline: h, sub: sub || "", news: true, by: "self", count: 1, reactions: [] }); }); };
   const press = function (key) { const p = Pz(); return p && p.press ? safe(function () { return p.press(key); }, null) || { ok: false, why: "" } : { ok: false, why: "" }; };
   let _B = null, _Bt = -1e9;                                       // (what he may order now: asked once a second, not once a want)
@@ -70,6 +74,8 @@
       run: function () { const w = CBZ.cityWorldEnsure ? safe(function () { return CBZ.cityWorldEnsure(); }, null) : null; if (w && w.politics) w.politics.emergencyPowers = 0; return policy({ liberty: 0.25, press: 0.1 }, "President signs order to protect elections"); } },
     nonazi: { over: "the neo-Nazis", what: "neo-Nazi groups banned", plea: "Ban the Nazis.", label: "Ban Nazis", say: "Those groups are banned, starting today.", no: "I'm not banning anybody.", signs: ["BAN THE NAZIS", "NEVER AGAIN"], done: function () { return banned("nazi"); }, run: function () { return signs("ban", "nazi"); } },
     nocom: { over: "the communists", what: "communists banned", plea: "Ban the communists.", label: "Ban communists", say: "The Communists are banned, starting today.", no: "You don't get banned for what you think.", signs: ["BAN THE COMMUNISTS", "REDS OUT"], done: function () { return banned("com"); }, run: function () { return signs("ban", "com"); } },
+    nospy: { over: "the government listening in", what: "an end to the spying", plea: "Stop listening to our phones.", label: "End spying", say: "As of today, nobody in this government listens to your phone without a judge.", no: "The Agency does its job, and it keeps you safe.", signs: ["STOP SPYING ON US", "MY PHONE IS MINE"], once: true,
+      run: function () { const P = Pol(); if (P && P.instNudge) P.instNudge("cia", -4); return policy({ surveillance: -0.3, liberty: 0.1 }, "President signs order to end phone surveillance", "Agents will need a judge's order from now on"); } },
     cut: { over: "their taxes", what: "lower taxes", plea: "Cut our taxes.", label: "Cut taxes", say: "I'm cutting your taxes. It's your money.", no: "We need that money. Taxes stay where they are.", signs: ["CUT OUR TAXES", "WE PAY ENOUGH"], can: function () { return button("taxdown"); }, run: function () { return press("taxdown"); } },
     army: { over: "soldiers' pay", what: "more money for the army", plea: "Give our soldiers a raise.", label: "Pay army", say: "Our soldiers are getting a raise, and they've earned it.", no: "The army has enough money.", signs: ["BACK OUR TROOPS", "PAY OUR SOLDIERS"], run: function () { const r = signs("raisepay", "army"); if (r && r.ok) policy({ military: 0.15 }, null); return r; } },
     nocops: { over: "the police", what: "the police gone", plea: "Get rid of the police.", label: "Cut police", say: "I'm cutting the police budget, and I'm cutting it today.", no: "We're not getting rid of the police.", signs: ["NO MORE POLICE", "WHO DO YOU CALL? US"], run: function () { const r = signs("cutpay", "police"); if (r && r.ok) policy({ police: -0.2, liberty: 0.1 }, null); return r; } },
@@ -86,10 +92,10 @@
     const W = WANTS[id], B = book(), t = B.given[id]; if (!W) return false;
     if (t != null && (W.once || day() - t < 8)) return false;
     if (W.done && safe(W.done, false)) return false;
-    return !W.can || !!safe(W.can, false);
+    return !W.can || !ours() || !!safe(W.can, false);         // (what somebody else may order is not for your buttons to say)
   }
 
-  // ---------------------------------------------------------------- the nine of them
+  // ---------------------------------------------------------------- the ten of them
   /* kit: {part (0..1 of them), cut (city/clothes.js PAINT.trade), trim, worn, shirt, pants, hat (city/mob.js HATS: 1 cap, 2 knitted, 5 crown, 6 beret), hatc} the ones in uniform,
           `ranks`: they stand in rows and come in step
      else shirt / cap (0..1): how many of the others wear the colour; hat: what is on their heads more often than not
@@ -104,6 +110,9 @@
     dem: { color: 0x1f4fa8, wants: ["peace", "vote", "care", "nonazi"], shirt: 0.3, cap: 0.25, flags: ["#1f4fa8"], nation: 0.75,
       yell: ["We vote! That's how this works!", "Listen to the people!", "I brought my kids to see this!", "Nobody's above the law!", "Do the right thing!"], back: "I'm with the Democrats on this one. This is a democracy, and it's going to stay one.",
       cheer: ["Yes! That's what I'm talking about!", "Thank you! Thank you!", "That's my President!"] },
+    lib: { color: 0xd9a51e, wants: ["cut", "nospy", "peace"], shirt: 0.35, cap: 0.3, hat: 1, hatc: 0xd9a51e, flags: ["#d9a51e"], nation: 0.45,
+      yell: ["Keep your hands off my stuff!", "I need a permit to fix my own porch!", "It's my life! Stay out of it!", "You already take a third of it!", "Who asked you to read my mail?"], back: "I'm with the libertarians on this one. You don't need us watching you, and you don't need us in your wallet.",
+      cheer: ["Yes! Just leave us alone!", "Did a President really just say that?", "That's it! That's all we want!"] },
     rep: { color: 0xb3262c, wants: ["cut", "wall"], shirt: 0.25, cap: 0.6, hat: 1, flags: ["#b3262c"], nation: 0.8,
       yell: ["It's our money!", "I can't afford to keep my store open!", "Cut the spending!", "Leave us alone and let us work!", "What about the border?"], back: "I'm with the Republicans on this one. You earned that money, and you should keep it.",
       cheer: ["That's right!", "Now you're talking!", "Finally somebody gets it!"] },

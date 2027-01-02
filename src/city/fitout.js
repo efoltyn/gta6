@@ -1626,6 +1626,8 @@
         const nx = []; for (const g of segs) { if (g[1] <= r0 || g[0] >= r1) nx.push(g); else { if (r0 - g[0] > 0.05) nx.push([g[0], r0]); if (g[1] - r1 > 0.05) nx.push([r1, g[1]]); } } segs = nx;
       }
       for (const g of segs) finishFace(r.axis, r.at + side * r.t / 2, g[0], g[1], side, r.gaps.map(function (g) { const q = [g.c - g.w / 2, g.c + g.w / 2, y0 - 1, y0 + (g.h || 2.1)]; q.bare = !(o.cased || r.cased); return q; }), Object.assign({}, o, { top: Math.min(r.top, ceil), free: true }));      // (cut clear of the cores above)
+      // (r.ends, 1 its start, 2 its end: one that stands free in the room, finished once, with the face of side 1)
+      if (r.ends && side > 0) for (const g of segs) for (const e of [0, 1]) if (r.ends & (1 << e) && Math.abs(g[e] - (e ? r.hi : r.lo)) < 0.02) finishFace(X ? "z" : "x", e ? r.hi : r.lo, r.at - r.t / 2 - 0.017, r.at + r.t / 2 + 0.017, e ? 1 : -1, [], Object.assign({}, o, { top: Math.min(r.top, ceil), free: true }));
     };
     // A SKIN: paint a thin finish panel over an existing (eager) wall face,
     // offset `off` into the room. side = +1/-1 (which way the room is).

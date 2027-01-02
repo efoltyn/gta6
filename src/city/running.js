@@ -1,12 +1,13 @@
 /* ============================================================
    city/running.js: RUNNING FOR OFFICE, in the street.
 
-   A race used to be begun by talking: "Run for mayor" was a button on the mayor. It is a thing that stands somewhere now,
-   like the gun on the gun shop's wall:
+   You run by saying so. "I'm running for president", posted on Holler, is the whole of it: from anywhere, for nothing, and
+   you are on the ballot that minute (announce(), which city/holler.js asks about every post). "I'm dropping out" ends it.
+   Money buys one thing, ads, and as much of them as you care to pay for (advertise()).
 
      THE BOARD    posts, a little roof, papers behind them. One stands before every town hall, one at the Capitol and one at
-                  the White House gate. A sheet for each office: who sits there, who is after it, the hour of the count. The
-                  sheet you stand before is the one you put your name on. There is nothing else to choose
+                  the White House gate. A sheet for each office: who sits there, who is after it, the hour of the count.
+                  It is read, and nothing is signed on it
      THE PEOPLE   anybody can be asked for his vote, and answers for reasons of his own (city/candidacy.js verdict)
      THE FACE     any billboard takes your picture for the time you are running (city/adboard.js); so does the other one's
      THE STEPS    a lectern before the hall and whoever comes to hear you (city/mob.js). Shots end it, as they would
@@ -15,8 +16,8 @@
    Two kinds of count, one campaign: a town of Frontier's puts up hands in the street (src/frontier/chair.js), every other
    seat is a ballot (city/elections.js). Both are pushed through boost(), in the same points.
 
-     CBZ.running     { now() -> the race he is in, or null; run(id), quit(), boost(n, line, key), on(ped), askVote(ped),
-                       face(), ad(), done(rec, won, why), boards }
+     CBZ.running     { now() -> the race he is in, or null; announce(text, go), run(id), quit(), boost(n, line, key),
+                       advertise(dollars), adPoints(dollars), on(ped), askVote(ped), face(), ad(), done(rec, won, why), boards }
 ============================================================ */
 (function () {
   "use strict";
@@ -28,7 +29,7 @@
   const mine = r => !!(r && r.office && r.office.holder === ((CBZ.officials && CBZ.officials.PLAYER_SID) || "player"));
   const title = r => safe(() => CBZ.officials.titleFor(r), "Mayor"), nameOf = sid => safe(() => CBZ.officials.identityOf(sid).name, "") || "";
   /* HIS NAME. Every list, headline and ballot asked CBZ.cityPlayerName() and there was no such thing: he was "You" on his own
-     poster. In a room he has one already; alone he writes it, with the pen, the first time he signs anything (askName). */
+     poster. In a room he has one already; alone he writes it, the first time he runs for anything (askName). */
   const KEY = "CBZ_NET_NAME", ls = v => { try { if (v != null) localStorage.setItem(KEY, v); return localStorage.getItem(KEY) || ""; } catch (e) { return ""; } };
   const named = () => String(g.playerName || CBZ.net && CBZ.net.active && CBZ.net.name || ls() || "").trim();
   CBZ.cityPlayerName = () => named() || null;
@@ -36,7 +37,7 @@
   function askName() {
     if (named() || typeof window.prompt !== "function" || CBZ.net && CBZ.net.active) return true;
     const free = () => { if (CBZ.keys) for (const k in CBZ.keys) CBZ.keys[k] = false; }; if (document.exitPointerLock) safe(() => document.exitPointerLock()); free();
-    let n = null; try { n = window.prompt("Sign your name", ""); } catch (e) { return true; } free(); if (n == null) return false;
+    let n = null; try { n = window.prompt("What's your name? It goes on the ballot.", ""); } catch (e) { return true; } free(); if (n == null) return false;
     n = n.replace(/[<>&"]/g, "").replace(/\s+/g, " ").trim().slice(0, 24); if (n) { g.playerName = n; ls(n); } return true;
   }
   const note = (t, s) => { if (CBZ.city && CBZ.city.note) CBZ.city.note(t, s || 2.6); };
@@ -58,7 +59,13 @@
 
   // ============================================================ the camp: what he has done in this race, thrown away with it
   let C = null, CLOCK = 0;
-  const camp = () => { const r = now(); if (!r) return null; if (!C || C.id !== r.id) C = { id: r.id, asks: 0, posters: 0, rallies: 0, ads: 0, dirt: 0, boards: [], theirs: [], t: 0 }; return C; };
+  const KEPT = ["asks", "posters", "rallies", "spent", "attack", "dirt", "stand"];
+  const camp = () => {
+    const r = now(); if (!r) return null; if (C && C.id === r.id) return C; C = { id: r.id, asks: 0, posters: 0, rallies: 0, spent: 0, attack: 0, dirt: 0, stand: 0, boards: [], theirs: [], t: CLOCK };
+    // (taken up again after Continue: what he had done and paid for, and his face back on as many boards)
+    if (OLD && OLD.id === r.id) { for (const k of KEPT) C[k] = OLD[k] || 0; C.up = OLD.up || 0; } OLD = null; return C;
+  };
+  let OLD = null; const kept = CBZ.cityKeep ? CBZ.cityKeep("bid", () => C ? KEPT.reduce((o, k) => (o[k] = C[k], o), { id: C.id, up: C.boards.length || C.up || 0 }) : OLD) : () => undefined;
   // so many points of a hundred in the count, whoever counts
   function boost(n, line, key) {
     const r = now(); if (!r || !n) return false;
@@ -68,7 +75,7 @@
   function canRun(id) {
     const r = rec(id); if (!r || !r.office) return { ok: false, why: "That office doesn't exist." };
     if (mine(r)) return { ok: false, why: "You already have that job." };
-    const o = now(); if (o && !o.sitting) return { ok: false, why: o.id === id ? "You're already on the ballot." : "You can only run in one race at a time. You're already running for " + WORD[o.rec.kind] + "." };
+    const o = now(); if (o && !o.sitting) return { ok: false, why: o.id === id ? "You're already on the ballot." : "You're already running for " + WORD[o.rec.kind] + ". Drop out of that first." };
     return { ok: true };
   }
   function run(id) {
@@ -79,8 +86,25 @@
     pen(); dirty(); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); say(r);
     return { ok: true };
   }
-  // with his own hand: here, or at a clerk's window (city/civic.js, games/government.js)
-  function signs(id) { const c = canRun(id); if (!c.ok) return c; return askName() ? run(id) : { ok: false, why: "" }; }
+  /* HE SAYS SO. What a post means for an election: null (nothing), or { say: what it will do } and, with `go`, { ok, why }.
+     Which seat: the office he names, of the place he names, or else of the place he is in. */
+  const RUN = /(?:^ running for|\b(?:(?:i am|i'?m|i will|i'?ll|i) (?:\w+ )?(?:be )?(?:going to |gonna )?(?:running|run)(?: \w+)? (?:for|as)|(?:elect|vote)(?: for)? me(?: for| as| to be)?|my campaign for|me for|i want to be|i'?m your next|make me)) (?:\w+ ){0,3}?(president|presidency|white house|mayor|governor|senate|senator)\b/;
+  const OUT = /\b(?:i am|i'?m) (?:dropping out|not (?:going to run|gonna run|running)|no longer running|out of the (?:race|election)|pulling out|withdrawing|ending my campaign)|\bi (?:quit|drop out|withdraw|give up) (?:\w+ ){0,3}(?:race|campaign|election)\b|\bi (?:drop out|withdraw) *$/;
+  const KIND = { president: "country", presidency: "country", "white house": "country", mayor: "city", governor: "state", senate: "senate", senator: "senate" };
+  function seat(t, kind) {
+    const PO = CBZ.polity, L = PO.list(kind).filter(r => r.office), named = L.find(r => t.indexOf(" " + String(r.name).toLowerCase() + " ") >= 0); if (named) return named;
+    if (kind === "country") return rec("republic"); const p = P() && P().pos; if (!p) return null; let at = PO.of(p.x, p.z), d = 1e9; if (at && at.kind !== "city") at = null;
+    if (!at) for (const r of PO.list("city")) { const q = r.rect; if (!q) continue; const e = hyp(max(0, abs(q.cx - p.x) - q.hx), max(0, abs(q.cz - p.z) - q.hz)); if (e < d) { d = e; at = r; } }
+    if (!at || kind === "city") return at; const s = PO.stateOf(at.id); return s && (kind === "senate" ? rec("senate:" + s.id) : s);
+  }
+  const forWhat = r => r.kind === "senate" ? "the Senate" : WORD[r.kind] + (r.kind === "country" ? "" : " of " + r.name);
+  function announce(text, go) {
+    const t = " " + String(text || "").toLowerCase().replace(/[’`]/g, "'").replace(/[^a-z0-9'?]+/g, " ").trim() + " "; if (!city() || t.indexOf("?") >= 0 || !CBZ.polity) return null; const n = now();
+    if (OUT.test(t)) { if (!n || n.sitting) return null; if (!go) return { say: "You drop out of the race for " + forWhat(n.rec) }; const was = n.id; quit(); return now() && now().id === was ? { ok: false, why: "You can't drop out right now." } : { ok: true }; }
+    const m = /\b(?:not|never|don't|won't)\b/.test(t) ? null : RUN.exec(t); if (!m) return null; const r = seat(t, KIND[m[1]]); if (!r || mine(r) || n && n.id === r.id) return null;
+    const c = canRun(r.id); if (!go) return { say: c.ok ? "You run for " + forWhat(r) : c.why }; if (!c.ok) return c;
+    return askName() ? run(r.id) : { ok: false, why: "" };
+  }
   // the news has it before he is home, and the man whose chair it is has read it
   function say(r) {
     const n = now(); if (!n) return;
@@ -147,8 +171,18 @@
     const a = his ? poster(r.rivalName || "The Mayor", WORD[r.rec.kind].toUpperCase(), faceOf(r.rivalSid, r.rival), RED, 1) : ad();
     if (!a || !CBZ.cityAdPut(b, a)) return false; b.campaign = his ? "rival" : "me"; (his ? q.theirs : q.boards).push(b); return true;
   }
-  function plaster(b) { const q = camp(); if (!q || !put(b, q)) return false; q.posters++; if (q.posters <= 5) boost(2.5, "There are signs with his face on them all over the road into town.", "poster" + (q.posters > 1 ? q.posters : "")); return true; }
   const near = (n, x, z, reach) => (CBZ.cityAdBoards || []).filter(b => !b.lease && !b.campaign && b.kind !== "shelter" && hyp(b.x - x, b.z - z) < reach).sort((a, b) => hyp(a.x - x, a.z - z) - hyp(b.x - x, b.z - z)).slice(0, n);
+  /* ADS: any sum, as often as he likes. Every dollar counts and the next one a little less; a whole country costs more to reach than
+     a town. They are up where people see them: billboards near the count, and his last post in front of strangers. */
+  const SCALE = { city: 1500, state: 4000, federal: 4000, senate: 4000, country: 20000 }, scale = r => (SCALE[r.kind] || 4000) * (F() ? 1 : 2);
+  const adPoints = n => { const r = now(), q = camp(); return r && q && n > 0 ? 6 * Math.log2((scale(r.rec) + q.spent + n) / (scale(r.rec) + q.spent)) : 0; };
+  function advertise(n) {
+    n = round(+n || 0); const r = now(), q = camp(); if (!r || !q) return { ok: false, why: "You're not running for anything." }; if (n < 1) return { ok: false, why: "How much?" };
+    if (!(CBZ.city && CBZ.city.spend && CBZ.city.spend(n))) return { ok: false, why: "You don't have " + money(n) + "." };
+    const pts = adPoints(n); q.spent += n; const s = r.spot || P().pos, want = min(12, round(2 * Math.log2(1 + q.spent / scale(r.rec)) + 0.5)) - q.boards.length, up = want > 0 ? near(want, s.x, s.z, r.kind === "town" ? 1400 : 5000).filter(b => put(b, q)).length : 0; q.posters += up;
+    if (r.kind === "town") F().favor(r.i, round(6 * Math.log2(1 + q.spent / scale(r.rec)) * 1.6), "I see his ads everywhere.", "run:ads"); else CBZ.cityRun.momentumGain(pts);
+    if (CBZ.holler && CBZ.holler.promote) safe(() => CBZ.holler.promote(round(40 * pts))); dirty(); return { ok: true, pts, up, pct: (now() || r).pct };
+  }
   function end() { if (!C) return; for (const b of C.boards.concat(C.theirs)) if (b.campaign) { b.campaign = null; if (!b.lease) safe(() => CBZ.cityAdTakeDown(b)); } if (CBZ.cityAdCampaignOver) CBZ.cityAdCampaignOver(); stopRally(true); C = null; dirty(); }
 
   // ============================================================ the steps: a lectern, a crowd, and he has to say it himself
@@ -175,14 +209,17 @@
     if (R) return { ok: false, line: "People are already waiting for you." }; const s = r.spot; if (!s) return { ok: false, line: "There's nowhere to hold a rally here." };
     if (CLOCK < (q.nextRally || 0)) return { ok: false, line: "Give people a few minutes to get home first." };
     const { x, z, yaw } = ground(s), size = round(18 + max(0, r.pct - 20) * 0.8 + (r.rec.kind === "country" ? 60 : 0));
-    const m = lectern(); if (m) { m.position.set(x, CBZ.floorAt ? CBZ.floorAt(x, z) || 0 : 0, z); m.rotation.y = yaw; (CBZ.city.arena && CBZ.city.arena.root || CBZ.scene).add(m); }
-    R = { x, z, yaw, mesh: m, t: 0, held: 0, q, size, mob: null, wait: 240 };
+    const m = lectern(); if (m) { m.position.set(x, CBZ.floorAt ? CBZ.floorAt(x, z) || 0 : 0, z); m.rotation.y = yaw; }
+    // (it is stood there when nobody is looking at the spot: the rally does not wait for it)
+    const up = m && CBZ.unseen(m, () => (CBZ.city.arena && CBZ.city.arena.root || CBZ.scene).add(m));
+    R = { x, z, yaw, mesh: m, up, t: 0, held: 0, q, size, mob: null, wait: 240 };
     pinAt(x, z, "Your rally"); return { ok: true, line: "You're all set. The podium's in front of city hall, and I'll have people there by the time you get there." };
   }
   const pinAt = (x, z, l) => { const M = CBZ.fullMap; if (M && M.setWaypoint) safe(() => M.setWaypoint(x, z, l)); };
   const TALK = ["Everybody in this town works hard. You deserve a leader who works as hard as you do!", "They make decisions behind closed doors. I'm out here talking to you!", "You've all seen how bad the roads are. I'm going to fix them!", "I'm not going to make big promises. But when you call me, I'll pick up the phone.", "Election day's coming. Go vote, and bring everybody you know!"];
   function stopRally(quiet) {
-    if (!R) return; const q = R; R = null; if (q.mob && CBZ.mob) safe(() => CBZ.mob.disperse(q.mob, false)); const m = q.mesh; if (m) setTimeout(() => { if (m.parent) m.parent.remove(m); }, quiet ? 0 : 45000);
+    if (!R) return; const q = R; R = null; if (q.mob && CBZ.mob) safe(() => CBZ.mob.disperse(q.mob, false)); const m = q.mesh; if (!m) return; q.up.off();
+    const out = () => CBZ.unseen(m, () => { if (m.parent) m.parent.remove(m); }); if (quiet) out(); else setTimeout(out, 45000);     // (and it goes when nobody sees it go)
   }
   function tickRally(dt) {
     const p = P(); if (!p || !p.pos) return; const d = hyp(p.pos.x - R.x, p.pos.z - R.z);
@@ -202,6 +239,8 @@
   // ============================================================ Nora Quill
   const NORA = "camp:nora";
   const FEE = r => r && r.kind === "city" ? 1 : 3;
+  // (what he can pay, from a little to everything he has)
+  function adChoices() { const have = Math.floor(g.cash || 0), L = [500, 2500, 10000, 50000, 250000].filter(n => n < have).slice(-3); if (have > 0) L.push(have); return L.map(n => ({ label: money(n), run: () => { const o = advertise(n); return o.ok ? { ok: true, line: (o.up ? "Your face is on " + o.up + (o.up > 1 ? " more billboards" : " more billboard") + ", and the ads are running. " : "The ads are running. ") + "You're at " + o.pct + " percent.", choices: choices() } : { ok: false, line: o.why }; } })); }
   /* WHAT HE STANDS FOR is asked once, and it goes on everything: a ballot weighs it town by town (elections.js platformDot),
      and a town that counts hands has a mind of its own about it. */
   const STAND = [["Lower taxes", -0.5, 0, 1, "He says he'll cut our taxes."], ["More police", 0, 0.5, 2, "He says he'll put more police on the road at night."], ["Tax the rich", 0.5, 0, 3, "He says he's going to tax the rich."]];
@@ -213,12 +252,11 @@
   function choices() {
     const r = now(), q = camp(); if (!r || !q) return [];
     if (!q.stand && !r.sitting) return STAND.map((S, k) => ({ label: S[0], run: () => { const o = stand_(k); o.choices = choices(); return o; } }));
-    const k = FEE(r.rec), at = P().pos, L = [];
+    const k = FEE(r.rec), L = [];
     const buy = (n, f) => () => { if (!(CBZ.city && CBZ.city.spend && CBZ.city.spend(n))) return { ok: false, line: "That's " + money(n) + ", and you don't have enough." }; return f(); };
     if (!R && CLOCK >= (q.nextRally || 0) && r.spot) L.push({ label: "Hold rally", run: () => rally() });
-    const s = r.spot || at, B = near(3, s.x, s.z, 1400);
-    if (B.length && q.posters < 5) L.push({ label: "Buy boards " + money(120 * B.length * k), run: buy(120 * B.length * k, () => { const n = B.filter(plaster).length; return { ok: true, line: n > 1 ? "Your face is on " + n + " of them. They're putting them up now." : "I put one up. The rest were taken." }; }) });
-    if (!q.ads) L.push({ label: "Attack ad " + money(400 * k), run: buy(400 * k, () => { q.ads = 1; boost(5, (r.rivalName || "The other one") + "? I heard something about him on the radio.", "ad"); if (CBZ.cityFeed) CBZ.cityFeed("Paid for by friends of " + me() + ": what does " + (r.rivalName || "the mayor") + " even do all day?", "#ffd166"); return { ok: true, line: "It'll be on the air within the hour. It's pretty harsh." }; }) });
+    if ((g.cash || 0) >= 1) L.push({ label: "Buy ads", run: () => ({ ok: true, line: "How much do you want to spend?" + (q.spent ? " You've spent " + money(q.spent) + " so far." : ""), choices: adChoices() }) });
+    if (!q.attack) L.push({ label: "Attack ad " + money(400 * k), run: buy(400 * k, () => { q.attack = 1; boost(5, (r.rivalName || "The other one") + "? I heard something about him on the radio.", "ad"); if (CBZ.cityFeed) CBZ.cityFeed("Paid for by friends of " + me() + ": what does " + (r.rivalName || "the mayor") + " even do all day?", "#ffd166"); return { ok: true, line: "It'll be on the air within the hour. It's pretty harsh." }; }) });
     if (!q.dirt) L.push({ label: "Dig up dirt " + money(900 * k), run: buy(900 * k, () => { q.dirt = 1; const hit = H(String(r.rivalName).length * 17, String(r.id).length, (CBZ.worldDay ? CBZ.worldDay() : 0) + 5) > 0.42;
       if (hit) { boost(8, "Did you see where the money for the bridge went?", "dirt"); if (CBZ.cityFeed) CBZ.cityFeed("" + (r.rivalName || "the mayor") + " was paid twice for the same bridge, documents show", "#ff9a5e"); return { ok: true, line: "I found something. He got paid twice for the same bridge. I've sent it to every reporter I know." }; }
       boost(-2, "He's paying people to dig through his opponent's trash.", "bins"); return { ok: true, line: "I didn't find anything. And now they know we were looking." }; }) });
@@ -227,7 +265,7 @@
   }
   const q_ = () => { const q = camp(); return q && q.stand; };
   function noraSays() {
-    const r = now(); if (!r) return "You need to sign up to run first. Then call me.";
+    const r = now(); if (!r) return "You're not running for anything. Post that you are, and then call me.";
     if (!q_() && !r.sitting) return "What do you want the signs to say? Keep it short.";
     const p = r.pct, w = r.rec.kind === "city" ? r.rec.name : r.rec.kind === "country" ? "the country" : r.rec.name;
     return (p >= 58 ? "You're ahead in " + w + ". " + p + " percent. Just don't do anything crazy and you've got this." : p >= 47 ? "It's close. " + p + " percent, " + (r.rivalName ? "and " + r.rivalName + " has the rest" : "and that could change") + "." : "You're behind. " + p + " percent. You need to get out there and meet people.") + " Count: " + (r.when || "soon") + ".";
@@ -273,19 +311,18 @@
     x.save(); x.translate(X + w / 2, Y + h / 2); x.rotate((H(seed, 3, 9) - 0.5) * 0.02); x.translate(-w / 2, -h / 2);
     x.fillStyle = "rgba(0,0,0,.28)"; x.fillRect(5, 7, w, h); x.fillStyle = "#f2ecdc"; x.fillRect(0, 0, w, h); x.fillStyle = "#1d3a6b"; x.fillRect(0, 0, w, h * 0.17);
     x.textAlign = "center"; x.textBaseline = "middle"; x.fillStyle = "#fff"; fit(x, HEAD(r).toUpperCase(), w * 0.92, h * 0.1); x.fillText(HEAD(r).toUpperCase(), w / 2, h * 0.09);
-    const pic = (c, nm, cx, py, pw, empty) => {
-      const ph = pw * 304 / 256; x.fillStyle = empty ? "#fffdf5" : "#cfd6df"; x.fillRect(cx - pw / 2, py, pw, ph); if (c) x.drawImage(c, c.width * 0.16, c.height * 0.05, c.width * 0.68, c.height * 0.68, cx - pw / 2, py, pw, ph);
-      x.strokeStyle = empty ? "#9a2a2a" : "#3a3f47"; x.lineWidth = empty ? 3 : 2; if (empty) x.setLineDash([9, 7]); x.strokeRect(cx - pw / 2, py, pw, ph); x.setLineDash([]);
-      if (empty) { x.fillStyle = "#9a2a2a"; x.font = "900 " + round(pw * 0.17) + "px " + FONT; x.fillText("YOUR", cx, py + ph * 0.36); x.fillText("NAME", cx, py + ph * 0.52); x.fillText("HERE", cx, py + ph * 0.68); }
+    const pic = (c, nm, cx, py, pw) => {
+      const ph = pw * 304 / 256; x.fillStyle = "#cfd6df"; x.fillRect(cx - pw / 2, py, pw, ph); if (c) x.drawImage(c, c.width * 0.16, c.height * 0.05, c.width * 0.68, c.height * 0.68, cx - pw / 2, py, pw, ph);
+      x.strokeStyle = "#3a3f47"; x.lineWidth = 2; x.strokeRect(cx - pw / 2, py, pw, ph);
       x.fillStyle = "#1b1d21"; fit(x, nm, pw * 1.12, h * 0.062, 700); x.fillText(nm, cx, py + ph + h * 0.05);
     };
     const pw = w * 0.4, L = [], sid = r.office && r.office.holder, i = townOf(r), f = F(), man = i >= 0 ? f.chair.mayor(i) : null;
     const holder = i >= 0 && !mine(r) ? { n: man ? man.name : f.mayors && f.mayors[i] && (f.mayors[i].name || f.mayors[i][0]) || nameOf(sid) || "Nobody", c: man ? faceOf(null, man) : null } : mine(r) ? { n: me(), c: face() } : sid ? { n: nameOf(sid), c: faceOf(sid) } : null;
-    if (holder) L.push(holder); if (my && !mine(r)) L.push({ n: me(), c: face() }); else if (!mine(r)) L.push({ e: 1, n: "Next" });
+    if (holder) L.push(holder); if (my && !mine(r)) L.push({ n: me(), c: face() });
     const none = CBZ.elections && CBZ.elections.suspended && CBZ.elections.suspended(r.govType) || r.govType === "monarchy";
     if (none) L.length = holder ? 1 : 0;
-    L.slice(0, 2).forEach((o, k, a) => pic(o.c, o.e ? "" : o.n, a.length > 1 ? w * (k ? 0.74 : 0.26) : w / 2, h * 0.22, pw, o.e));
-    x.fillStyle = "#1b1d21"; const foot = none ? "NO VOTES ARE HELD" : race ? "COUNT: " + String(race.when).toUpperCase() : "ELECTION OPEN"; fit(x, foot, w * 0.92, h * 0.092); x.fillText(foot, w / 2, h * 0.89);
+    L.slice(0, 2).forEach((o, k, a) => pic(o.c, o.n, a.length > 1 ? w * (k ? 0.74 : 0.26) : w / 2, h * 0.22, pw));
+    x.fillStyle = "#1b1d21"; const foot = none ? "NO VOTES ARE HELD" : race ? "COUNT: " + String(race.when).toUpperCase() : holder ? "IN OFFICE" : "NOBODY IN OFFICE"; fit(x, foot, w * 0.92, h * 0.092); x.fillText(foot, w / 2, h * 0.89);
     x.fillStyle = "#b7302c"; x.beginPath(); x.arc(w / 2, 0, 7, 0, 7); x.fill(); x.restore();
   }
   const rivalRace = r => { const L = CBZ.elections && CBZ.elections.openRaces ? safe(() => CBZ.elections.openRaces(), []) : []; const q = L && L.find(o => o.id === r.id && o.phase === "campaign"); return q ? { when: q.daysLeft > 0 ? "in " + max(1, round(q.daysLeft * 1.25)) + " hours" : "today" } : null; };
@@ -326,41 +363,26 @@
     const X = Object.values(CBZ.govComplexes || {});
     for (const k of ["capitol", "execmansion", "governor"]) { const c = X.find(q => q && q.id === k), G = c && c.gate; if (!G || G.x == null) continue; const dx = G.x - c.cx, dz = G.z - c.cz, nx = abs(dx) > abs(dz) ? Math.sign(dx) : 0, nz = nx ? 0 : Math.sign(dz) || 1, st = S(((CBZ.polity.of(c.cx, c.cz) || rec("libertyville")) || {}).id); place(k === "capitol" ? ["republic", st[1]] : k === "governor" ? [st[0]] : ["republic"], G.x + nx * 5, G.z + nz * 5, nx, nz, 9); }
   }
-  // which sheet he stands before
-  function sheetAt(px, pz) {
-    for (const b of BOARDS) { const dx = px - b.x, dz = pz - b.z, d = dx * b.nx + dz * b.nz, s = dx * b.nz - dz * b.nx; if (!b.mesh || d < 0.15 || d > 2.6 || abs(s) > W / 2 + 0.5) continue; const k = max(0, min(b.ids.length - 1, Math.floor((s / W + 0.5) * b.ids.length))); return { b, id: b.ids[k], x: b.x, z: b.z, y: b.y }; }
-    return null;
-  }
   function pen() { if (CBZ.sfx) CBZ.sfx("paper"); }
-  const HIT = { b: null, id: "", x: 0, z: 0, y: 0 };                       // (one object: the card keeps its target by identity)
-  let zoned = false;
-  function zone() {
-    if (zoned || !CBZ.interactions || !CBZ.interactions.registerZone) return; zoned = true;
-    CBZ.interactions.describe("election", t => { const r = t && rec(t.id); return { label: r ? cap(HEAD(r).toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase()).replace(/ Of /g, " of ").replace(/ For /g, " for ")) : "Election", note: "" }; });
-    CBZ.interactions.registerZone({ id: "zone-election", thumb: true, near: 2.6, kind: "election", prio: 14, driving: false,
-      find: (px, pz) => { if (!city()) return null; const h = sheetAt(px, pz); return h ? Object.assign(HIT, h) : null; },
-      options: [
-        { id: "election-run", slot: "e", canShow: t => { const r = t && rec(t.id), n = now(); return !!r && !mine(r) && !(n && n.id === t.id); }, label: t => { const r = t && rec(t.id), fee = r && r.kind !== "city" || !F() ? safe(() => CBZ.cityRun.feeFor(r), 0) : 0; return "Run for " + WORD[(r || {}).kind || "city"] + (fee ? " " + money(fee) : ""); }, onSelect: t => { const o = t && signs(t.id); if (o && !o.ok && o.why) note(o.why, 3); } },
-        { id: "election-quit", slot: "e", canShow: t => { const n = now(); return !!(t && n && n.id === t.id && !n.sitting); }, label: "Take name down", onSelect: () => quit() },
-      ] });
-  }
 
   // ============================================================ the tick
   let slow = 0;
   CBZ.onUpdate(38.64, dt => {
-    if (!city()) return; CLOCK += dt; if (!zoned) zone();
+    if (!city()) return; CLOCK += dt; const was = kept(); if (was !== undefined) { end(); OLD = was; }
     for (let i = LATER.length - 1; i >= 0; i--) if (CLOCK >= LATER[i].at) { const f = LATER.splice(i, 1)[0].f; safe(f); }
     if (R) tickRally(dt);
     if ((slow -= dt) > 0) return; slow = 0.5;
     if (!built) build(); const p = P(); if (!p || !p.pos) return; if (WAITS.size) for (const f of [...WAITS.values()]) f();
+    const see = min(CBZ.sightTo(3.6, 2), CBZ.sight().reach);      // (a board stands, and shows, from as far as it can be made out: no farther than the haze)
     for (const b of BOARDS) {
-      const d = hyp(b.x - p.pos.x, b.z - p.pos.z); if (!b.mesh && d < 420) stand(b); if (!b.mesh) continue; b.mesh.visible = d < 480;
+      const d = hyp(b.x - p.pos.x, b.z - p.pos.z); if (!b.mesh && d < max(420, see)) stand(b); if (!b.mesh) continue; b.mesh.visible = d < max(480, see + 60);
       if (d < 60 && b.ver !== VER) { b.ver = VER; if (b.tex) { if (b.tex._cbzRelease) b.tex._cbzRelease(); b.tex.needsUpdate = true; } }
     }
-    const q = C && now() ? camp() : null; if (C && !q) { if (!now()) end(); return; } if (!q) return;
+    const q = (C || OLD) && now() ? camp() : null; if (C && !q) { if (!now()) end(); return; } if (!q) return;
+    if (q.up) { const s = now().spot || p.pos; near(q.up, s.x, s.z, 5000).forEach(b => put(b, q)); q.up = 0; }
     if (q.call && CLOCK > q.call) { q.call = 0; firstCall(q); }
     // the other one has boards too: one after a while, a second when it is close
     if (!q.theirs.length && CLOCK > q.t + 50 || q.theirs.length === 1 && CLOCK > q.t + 170) { const r = now(), s = r && r.spot || p.pos, b = near(6, s.x, s.z, 1600)[q.theirs.length ? 4 : 2]; if (b && hyp(b.x - p.pos.x, b.z - p.pos.z) > 60) put(b, q, true); else if (!b) q.theirs.push({}); }
   });
-  CBZ.running = { now, run, signs, quit, canRun, boost, on, askVote, face, ad, plaster, done, rally, boards: BOARDS, _nora: () => ({ line: noraSays(), choices: choices() }), _rally: () => R, sheetAt, faceOf, reset() { end(); for (const b of BOARDS) { if (b.mesh && b.mesh.parent) b.mesh.parent.remove(b.mesh); const L = CBZ.colliders, k = L ? L.indexOf(b.col) : -1; if (k >= 0) L.splice(k, 1); } BOARDS.length = 0; built = false; } };
+  CBZ.running = { now, announce, run, quit, canRun, boost, advertise, adPoints, spent: () => C ? C.spent : 0, on, askVote, face, ad, done, rally, boards: BOARDS, _nora: () => ({ line: noraSays(), choices: choices() }), _rally: () => R, faceOf, reset() { end(); for (const b of BOARDS) { if (b.mesh && b.mesh.parent) b.mesh.parent.remove(b.mesh); const L = CBZ.colliders, k = L ? L.indexOf(b.col) : -1; if (k >= 0) L.splice(k, 1); } BOARDS.length = 0; built = false; } };
 })();

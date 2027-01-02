@@ -63,6 +63,9 @@
   function dist(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
   function unseen(x, z) { return !CBZ.leave || CBZ.leave.unseen({ x: x, y: MC.ground(x, z), z: z }); }
 
+  // the trucks themselves (unseen() is the rule for people: past two hundred metres nobody draws them, a truck is drawn much farther)
+  function hidden(g) { return !CBZ.unseen || g.trucks.every(function (t) { const c = t.car; return !c || CBZ.unseen({ x: c.pos.x, y: c.pos.y, z: c.pos.z, r: 2.9, h: 2.4 }); }); }
+
   // is he one of ours (this group's camp, or a camp it has no quarrel with today)
   function ours(g, a) { return !!a && a.organization === K.ORG && !(a._kite && a._kite !== g.id && CBZ.militantDeeds && CBZ.militantDeeds.feud(g.id, a._kite)); }
 
@@ -221,7 +224,7 @@
       if (!c.player && !c._yours) { if (c.group && c.group.parent) c.group.parent.remove(c.group); const i = CBZ.cityCars ? CBZ.cityCars.indexOf(c) : -1; if (i >= 0) CBZ.cityCars.splice(i, 1); c.dead = true; c.ai = false; c.npcDriver = null; }
       t.car = null;
     });
-    if (g.props) { if (g.props.parent) g.props.parent.remove(g.props); g.props = null; }
+    dropProps(g);
     backInCamp(g); g.board = null; g.real = false; g.toll = null; g.due = null;
   }
   function realise(g) {
@@ -248,9 +251,19 @@
     if (!g.props && MC.drum && window.THREE) {                              // drums and tyres where the lane narrows
       const THREE = window.THREE, m = MC.mats(), G = new THREE.Group(); G.name = "kites-block";
       [[1.2, -9, 0], [-1.6, 20, 1], [5.2, -7, 1], [-5.6, 18, 0]].forEach(function (q, i) { const o = new THREE.Mesh(q[2] ? MC.tyres() : MC.drum(i ? 0x7a3a2b : 0x4c5a52), m.solid), x = b.x + r.x * q[0] + u.x * q[1], z = b.z + r.z * q[0] + u.z * q[1]; o.position.set(x, MC.ground(x, z), z); o.rotation.y = i * 1.3; o.castShadow = true; G.add(o); });
+      // (the trucks may drive up while you watch: each drum is set out only where nobody sees it come)
       (CBZ.city.root || CBZ.scene).add(G); g.props = G;
+      G.userData.jobs = G.children.slice().map(function (o) { G.remove(o); return CBZ.unseen(o, function () { G.add(o); }); });
     }
     g.set = true;
+  }
+  // the drums go as they came: one by one, where nobody looks
+  function dropProps(g) {
+    const G = g.props; if (!G) return; g.props = null;
+    const gone = function () { if (!G.children.length && G.parent) G.parent.remove(G); };
+    (G.userData.jobs || []).forEach(function (j) { j.off(); });
+    gone();
+    G.children.slice().forEach(function (o) { CBZ.unseen(o, function () { G.remove(o); gone(); }); });
   }
   function flagger(g) { const M = g.men || []; for (let i = 0; i < M.length; i++) if (M[i] && !M[i].dead) return M[i]; for (const t of g.trucks) for (const p of t.crew) if (!p.dead && !p._npcAttached) return p; return null; }
   function ask() { const c = (CBZ.game && CBZ.game.cash) || 0; return Math.max(100, Math.min(3000, Math.round(c * 0.18 / 10) * 10)); }
@@ -338,7 +351,8 @@
       let best = null, bs = -1e9;                                                  // the road 500 to 1100 m on, the way you are going
       K.roads().forEach(function (L) { const n = lengthOf(L); for (let s = 0; s < n; s += 40) { const q = along(L, s, 0), e = Math.hypot(q.x - P.x, q.z - P.z); if (e < 500 || e > 1100) continue; const k = Math.cos(wrap(Math.atan2(q.x - P.x, q.z - P.z) - h)) * 500 - Math.hypot(q.x - o.x, q.z - o.z) * 0.25; if (k > bs) { bs = k; best = q; } } });
       if (!best) return;
-      if (o.real) { if (Math.hypot(o.x - P.x, o.z - P.z) < 260) { hostile(o, g.foe, "called"); return; } fold(o); }
+      // (trucks you can see are not whisked up the road: they come after you instead. In camp nobody sits in them: launch() sees to that)
+      if (o.real) { if (Math.hypot(o.x - P.x, o.z - P.z) < 260 || !hidden(o)) { if (o.state !== "home") hostile(o, g.foe, "called"); return; } fold(o); }
       o.cut = { x: best.x, z: best.z, h: best.face }; o.state = "cut"; o.set = false; o.t = 0; event("radio", { from: g.id, to: o.id, d: Math.round(d) });
     });
   }
@@ -499,8 +513,9 @@
       if (w === "patrol" && w !== g.state && !routeSoon(g)) w = g.state;
       if (w !== g.state) {
         // out there and near you: everybody back into the trucks first, then on to the next thing
+        // (in camp the trucks stand without a crew: they leave it while nobody sees them, and are met on the road)
         if (g.real && g.state !== "home") { g.state = "back"; g.next = w; g.set = false; g.toll = null; }
-        else if (!g.real || dist(P, g) > 200) { if (g.real) fold(g); g.state = w; g.set = false; g.men = null; if (w === "patrol") { g.s = 0; routeOf(g); g.trucks.forEach(function (t) { t.s = 0; }); } }
+        else if (!g.real || dist(P, g) > 200 && hidden(g)) { if (g.real) fold(g); g.state = w; g.set = false; g.men = null; if (w === "patrol") { g.s = 0; routeOf(g); g.trucks.forEach(function (t) { t.s = 0; }); } }
       }
       raid(g, P);
     }
@@ -512,7 +527,7 @@
     else { const q = g.state === "cut" ? g.cut : g.state === "back" ? (g.next === "block" && g.block || c) : { x: g.sx, z: g.sz }, d = Math.hypot(q.x - g.x, q.z - g.z), v = g.state === "back" ? 13 : 19; if (d > 6) { g.h = Math.atan2(q.x - g.x, q.z - g.z); g.x += Math.sin(g.h) * Math.min(d, v * dt); g.z += Math.cos(g.h) * Math.min(d, v * dt); } else if (g.state === "back") { g.state = g.next || "home"; g.next = null; } else if (g.state === "cut" && (g.t += dt) > 150) { g.state = "back"; } else if (g.state === "raid" || g.state === "hunt" || g.state === "seek") { if ((g.t += dt) > 60) calm(g); } }
     const d = dist(P, g);
     if (!g.real && d < NEAR() && !(g.state === "home" && !c.place)) { if (d > NEAR() * SHY || unseen(g.x, g.z)) realise(g); }
-    else if (g.real && d > FAR() && g.trucks.every(function (t) { return !t.car || dist(P, t.car.pos) > FAR() - 40 && unseen(t.car.pos.x, t.car.pos.z); })) { fold(g); return; }
+    else if (g.real && d > FAR() && g.trucks.every(function (t) { return !t.car || dist(P, t.car.pos) > FAR() - 40; }) && hidden(g)) { fold(g); return; }
     if (!g.real) return;
     if (g.due && g.due.length && (!g.due[0].alive || g.due[0].car || ahead(g, g.due[0]))) { const t = g.due.shift(); if (t.alive && t.men > 0 && !t.car && mint(g, t) && g.set && (g.state === "block" || g.state === "cut")) setBlock(g, true); }
     // on foot they are seen from as far as they see you (a phone draws nobody past fifty metres who is not marked: peds.js)
@@ -533,7 +548,7 @@
       });
       watch(g, P); return;
     }
-    if (g.props && g.state !== "block" && g.state !== "cut" && unseen(g.props.children[0].position.x, g.props.children[0].position.z)) { if (g.props.parent) g.props.parent.remove(g.props); g.props = null; }
+    if (g.props && g.state !== "block" && g.state !== "cut") dropProps(g);
     if (g.state === "back" && g.next === "patrol") {
       if (g.trucks.filter(function (t) { return !t.car || t.gone || boarded(g, t); }).length < g.trucks.length) return;
       const L = routeOf(g); g.trucks.forEach(function (t) { if (!t.car) return; let b = 0, bd = 1e9; for (let s = 0; s < g.len; s += 10) { const q = along(L, s, 0), d = Math.hypot(q.x - t.car.pos.x, q.z - t.car.pos.z); if (d < bd) { bd = d; b = s; } } t.s = b; }); g.s = g.trucks.find(function (t) { return t.car; }).s; g.state = "patrol"; g.next = null; g.men = null; return;

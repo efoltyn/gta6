@@ -70,7 +70,7 @@
   }
   function show(g, sig, L) {
     const top = new THREE.Group(), hid = []; top.name = "stood"; top.scale.setScalar(R);
-    L.forEach(function (q) { const m = new THREE.Mesh(q.g, q.mat); m.name = "stood:" + (q.mat.map ? "picture" : "flat"); m.userData._fleetCast = q.cast; m.castShadow = q.cast && g.userData._fleetSh !== false; m.receiveShadow = true; m.renderOrder = q.order; m.raycast = function () {}; top.add(m); });      // (a ray still finds its real parts)
+    L.forEach(function (q) { const m = new THREE.Mesh(q.g, q.mat); m.name = "stood:" + (q.mat.map ? "picture" : "flat"); m.userData._fleetCast = q.cast; m.castShadow = q.cast && g.userData._fleetSh !== false; m.receiveShadow = true; m.renderOrder = q.order; m.raycast = CBZ.noRay; top.add(m); });      // (a ray still finds its real parts)
     g.children.forEach(function (c) { if (c.visible) { hid.push(c); c.visible = false; } }); g.add(top); top.updateMatrixWorld(true); g.userData.stood = { top: top, hid: hid, sig: sig }; SHAPES[sig].use++;
   }
   function wake(g) {

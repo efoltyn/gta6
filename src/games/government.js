@@ -22,9 +22,8 @@
                    thing he asked for, show him the file.
      THE REPORTER  tells you ONE rumour at a time; you confirm it or ask
                    about somebody else.
-     THE CLERK     behind his barred window tells you ONE office at a time
-                   (city/candidacy.js owns every rule); you file, and the
-                   stamped declaration is a sheet in your hands.
+     THE CLERK     behind his barred window has your papers once you are
+                   running (city/running.js), and can take you off them.
      THE BOARD     the council roll on the wall behind the bench: stances,
                    then each vote as it is called, then the result.
      THE CLOCK     a dial beside the board; its hand reaches the top at the
@@ -257,8 +256,7 @@
      still works alone:
        city/statecraft.js (CBZ.gov)    — if YOU hold this jurisdiction's seat,
                                          you are the chair, not a lobbyist.
-       city/candidacy.js (CBZ.cityRun) — the clerk's window in the lobby is
-                                         where a run for office is filed, and
+       city/candidacy.js (CBZ.cityRun) — the run you are on, and
                                          a bill passed mid-campaign is real
                                          momentum in the real tally.
        city/library research           — dirt dug in the archives arrives here
@@ -679,13 +677,12 @@
   ];
 
   /* ================= THE CLERK'S WINDOW ===================================
-     The door INTO elected politics. Which office, what it costs and why you
-     cannot yet all belong to city/candidacy.js: the clerk only reads its rows
-     out, one office at a time, and takes the filing. A stamped declaration
-     is a sheet in your hands. If you already HOLD a seat, a proclamation of
+     Nobody signs up here: you run by posting that you are
+     (city/running.js). The clerk has the papers of a run that is on, and
+     takes a name off them. If you already HOLD a seat, a proclamation of
      doctrine (city/regimes.js) is filed at this window too.
      ---------------------------------------------------------------------- */
-  const CP = { i: -1, list: [], at: 0 };
+  const CP = { list: [], at: 0 };
   function runApi() { return (CBZ.cityRun && CBZ.cityRun.offices) ? CBZ.cityRun : null; }
   function filed() { const st = runState(); return !!(st && st.filed); }
   function officeRows() {
@@ -694,27 +691,10 @@
     if (now - CP.at > 800) { CP.at = now; try { CP.list = R.offices() || []; } catch (e) { CP.list = []; } }
     return CP.list;
   }
-  function pitched() { const l = officeRows(); return CP.i >= 0 && l.length ? l[CP.i % l.length] : null; }
   function officeName(o) { return (o.title || "Office") + " of " + (o.name || o.id); }
-  function clerkPitch() {
-    const o = pitched();
-    if (!o) { say(V.clerk, "No seat is open."); return; }
-    const ok = o.canFile !== false;
-    sayLines(V.clerk, [officeName(o) + ".", ok
-      ? (o.fee ? fmt(o.fee) + ", and your" : "Your") + " name goes on the board outside. They count today."
-      : (o.why || "You can't file for that one.")]);
-  }
   function clerkGreets() {
     if (!runApi()) return say(V.clerk, "The window is closed.");
-    say(V.clerk, filed() ? "Your papers are on file." : "Filing for office?");
-  }
-  function clerkFile() {
-    const R = runApi(), o = pitched(); if (!R || !o) return;
-    let r = null; try { r = CBZ.running ? CBZ.running.signs(o.id) : R.file(o.id); } catch (e) { r = null; }
-    if (!r || r.ok === false) { if (!r || r.why) say(V.clerk, (r && r.why) || "I can't take that filing."); return; }
-    CP.i = -1; CP.at = 0;
-    say(V.clerk, "Filed. It's on the board outside by now.");
-    handed(V.clerk, function () { filingPaper(o); }, "card");
+    say(V.clerk, filed() ? "Your papers are on file." : "Thinking about running for office?");
   }
   // the declaration: what the clerk stamped, and where the run stands
   function filingPaper(o) {
@@ -739,7 +719,7 @@
   function clerkWithdraw() {
     const R = runApi(); if (!R) return;
     let r = null; try { r = R.withdraw(); } catch (e) { r = null; }
-    say(V.clerk, r && r.ok ? "Withdrawn. The fee stays here." : ((r && r.why) || "I can't pull those papers."));
+    say(V.clerk, r && r.ok ? "Okay, you're off the ballot." : ((r && r.why) || "I can't pull those papers."));
     CP.at = 0;
   }
   function heldSeat() { const h = (CBZ.regimeHeldByPlayer && CBZ.regimeHeldByPlayer()) || []; return h.length ? h[0] : null; }
@@ -759,14 +739,8 @@
   }
   function clerkAsks() {
     const asks = [
-      { id: "file", harm: true, label: function () { const o = pitched(); return "File " + fmt((o && o.fee) || 0); },
-        show: function () { const o = pitched(); return !!runApi() && !filed() && !!o && o.canFile !== false; }, run: clerkFile },
       { id: "ask", label: function () { return "Ask about running"; },
-        show: function () { return !!runApi() && !filed() && !pitched(); },
-        run: function () { CP.at = 0; CP.i = officeRows().length ? 0 : -1; if (CP.i < 0) say(V.clerk, "No seat is open."); else clerkPitch(); } },
-      { id: "next", label: function () { return "Next office"; },
-        show: function () { return !!runApi() && !filed() && !!pitched() && officeRows().length > 1; },
-        run: function () { CP.i = (CP.i + 1) % officeRows().length; clerkPitch(); } },
+        show: function () { return !!runApi() && !filed(); }, run: function () { say(V.clerk, "You don't need me for that. Post that you're running, and you're on the ballot. It doesn't cost anything."); } },
       { id: "mine", label: function () { return "Read filing"; },
         show: function () { return !!runApi() && filed(); }, run: function () { say(V.clerk, "Here is where it stands."); filingPaper(null); } },
       { id: "withdraw", bad: true, label: function () { return "Withdraw"; },
@@ -1312,6 +1286,15 @@
     o.clerk = { x: S * Math.min(o.hx - 1.6, 6.4), z: o.hz + 2.5 };
     return o;
   }
+  /* THE PARTITION BEFORE THE RECORDS IS A WALL OF THE HOUSE, as B.runs has them (city/fitout_rooms.js stood): whoever finishes the
+     hall's walls finishes this one with them, its two ends as well, whether the chamber stands already or is still to come. */
+  const PART_T = 0.25;
+  CBZ.councilWall = function (lot) {
+    const b = lot && lot._gamePkg === "government" && lot.building; if (!b) return null;
+    const o = siteRoom({ lot: lot }), across = Math.abs(o.s) > 0.5, bx = lot.cx - (b.ox || 0), bz = lot.cz - (b.oz || 0);
+    const at = function (z) { return across ? bx + o.cx + o.partX * o.c + z * o.s : bz + o.cz - o.partX * o.s + z * o.c; }, p = at(o.partZ0), q = at(o.partZ1);
+    return { axis: across ? "x" : "z", at: across ? bz + o.cz - o.partX * o.s : bx + o.cx + o.partX * o.c, t: PART_T, lo: Math.min(p, q), hi: Math.max(p, q), top: o.fy + o.clear + 0.24, gaps: [], ends: 3 };
+  };
 
   /* ======================= THE FURNITURE ==================================
      Real furniture in real metres on the merged store fixture kit
@@ -1403,7 +1386,7 @@
   function dressChamber(ctx, R) {
     const K = CBZ.storeFixtureKit;
     if (!K) return;
-    const k = K.create();
+    const k = K.create({ seen: true });              // (its colours are the ones meant: oxblood was pink and walnut was sand)
     const mob = !!CBZ.isMobileDevice;
     const W = 0x4a3826, WD = 0x2e2216, BR = 0xc9a24a, LEA = 0x5a1a1e, LEAd = 0x3a0e12;
     const S = L.S, BL = L.BL, bz = L.zBench;
@@ -1474,17 +1457,9 @@
     k.box(0.32, 1.12, -0.2, 0.12, 0.03, 0.12, WD, "gloss");                  // the gavel block
     k.cyl(0.32, 1.165, -0.2, 0.028, 0.028, 0.11, WD, "gloss", 0, 0, Math.PI / 2, 10);   // gavel head
     k.cyl(0.32, 1.16, -0.09, 0.01, 0.012, 0.2, 0x553f2a, "gloss", Math.PI / 2, 0, 0, 8);
-    // ---- the records side: a partition (plaster over a wood dado) -----------
-    {
-      const len = L.partZ1 - L.partZ0, ph = Math.min(2.6, L.clear - 0.05);
-      k.frame(L.partX, 0, (L.partZ0 + L.partZ1) / 2, 0);
-      k.box(0, ph / 2, 0, 0.25, ph, len, 0xb8b0a0);
-      for (const e of [-1, 1]) {
-        k.box(e * 0.13, 0.5, 0, 0.012, 1.0, len, W, "gloss");
-        k.box(e * 0.135, 1.0, 0, 0.02, 0.05, len, WD, "gloss");
-        k.box(e * 0.135, 0.06, 0, 0.02, 0.12, len, WD, "gloss");
-      }
-    }
+    // ---- the records side: a partition. Its stone, its plaster and its mouldings are the hall's own (councilWall, above) ----
+    k.frame(L.partX, 0, (L.partZ0 + L.partZ1) / 2, 0);
+    k.box(0, L.clear / 2, 0, PART_T, L.clear, L.partZ1 - L.partZ0, 0xe6e1d5);
     // the records desk against it: a clerk's standing desk, the gift register
     // open on its slope, a brass lamp (the page you tear out is its own mesh)
     k.frame(L.reg.x, 0, L.reg.z, S * Math.PI / 2);                           // local +z = where you stand
@@ -1640,7 +1615,7 @@
       },
     };
     for (const id in L.sup) {
-      const p = L.sup[id], k = K.create(), grp = new THREE.Group();
+      const p = L.sup[id], k = K.create({ seen: true }), grp = new THREE.Group();
       grp.name = "want-" + id;
       k.frame(0, 0, 0, 0);
       make[id](k);
@@ -1911,7 +1886,7 @@
   CBZ.games.register({
     id: "government",
     title: "CITY HALL AFTER DARK",
-    venue: { lotKind: "cityhall" },
+    venue: { lotKind: "cityhall", walls: true },
     build: build,
     steps: steps,
     update: function (ctx, dt) {

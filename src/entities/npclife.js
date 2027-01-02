@@ -190,9 +190,20 @@
     return null;
   }
 
+  // WHO HANGS ON WHAT: the bodies by what they are hung on (a cabin, a deck). city/carseats.js asks it who sits in a car, so that
+  // nobody who seats somebody has to tell it
+  function unride(actor) {
+    const on = actor && actor._rideOn, L = on && on._riders, k = L ? L.indexOf(actor) : -1;
+    if (k >= 0) { L.splice(k, 1); if (!L.length) on._riders = null; } if (on) actor._rideOn = null;
+  }
+  function ride(actor, parent) { unride(actor); if (parent._riders) parent._riders.push(actor); else parent._riders = [actor]; actor._rideOn = parent; }
+  const ridersOf = function (parent) { return parent._riders || null; };
+  // (he is there now: his body hangs on it, and the morgue has not had him)
+  const rides = function (a, parent) { return !!(a._npcAttached && a._npcAttached.parent === parent && a.group && a.group.parent === parent && !a.culled && !a.collected); };
   function removeAttached(actor) {
     const i = attached.indexOf(actor);
     if (i >= 0) attached.splice(i, 1);
+    unride(actor);
   }
 
   function worldPose(group) {
@@ -217,11 +228,7 @@
     // still be in this chair during extraction or after its owner dies.
     // Reject a second attachment before disturbing either pose.
     if (typeof anchor.carSeat === "string") {
-      for (const rider of attached) {
-        const other = rider._npcAttached;
-        if (rider !== actor && other?.parent === parent && rider.group?.parent === parent &&
-            other.anchor?.carSeat === anchor.carSeat) return false;
-      }
+      for (const rider of ridersOf(parent) || []) if (rider !== actor && rides(rider, parent) && rider._npcAttached.anchor?.carSeat === anchor.carSeat) return false;
     }
     if (actor._npcAttached) detach(actor, { parent: cityRoot() });
     const group = actor.group;
@@ -301,6 +308,7 @@
     }
     actor._seatSlumped = false;   // fresh claim: the one-shot death slump re-arms
     if (attached.indexOf(actor) < 0) attached.push(actor);
+    ride(actor, parent);
     syncAttached(actor, 0, undefined, actor._npcAttached.carPose);
     return true;
   }
@@ -883,7 +891,7 @@
     }
     for (let i = attached.length - 1; i >= 0; i--) {
       const a = attached[i];
-      if (a) { a._npcAttached = null; a._aircraftCabin = null; }
+      if (a) { a._npcAttached = null; a._aircraftCabin = null; unride(a); }
     }
     attached.length = 0;
     assignedCabins.length = 0;
@@ -971,7 +979,7 @@
     spawnCity: spawnCity,
     claimCity: claimCity,
     draftableCity: draftableCity, placed: placed,
-    attach: attach,
+    attach: attach, ridersOf: ridersOf, rides: rides,
     detach: detach,
     release: release,
     destroyCity: destroyCity,

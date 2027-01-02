@@ -284,7 +284,7 @@
   function bags(ap) {
     const TH = window.THREE; if (!TH) return; const n = L.length; if (!cases) {
       if (!n) return; const q = CBZ.itemAssetBaked && CBZ.itemAssetBaked(null, null, null, { kind: "suitcase", up: 1, hex: 0xffffff, lod: 0.35 }); if (!q) return;
-      const m = new TH.InstancedMesh(q.geometry, q.material, MOST + 24); m.name = "airport cases"; m.frustumCulled = false; m.castShadow = !SMALL; m.userData.dynamic = true; m.raycast = function () {}; cases = { m: m, o: new TH.Object3D(), c: new TH.Color() }; cases.o.rotation.order = "YXZ";
+      const m = new TH.InstancedMesh(q.geometry, q.material, MOST + 24); m.name = "airport cases"; m.frustumCulled = false; m.castShadow = !SMALL; m.userData.dynamic = true; m.raycast = CBZ.noRay; cases = { m: m, o: new TH.Object3D(), c: new TH.Color() }; cases.o.rotation.order = "YXZ";
     }
     const root = CBZ.city.arena.root, cam = CBZ.camera && CBZ.camera.position; if (cases.m.parent !== root) root.add(cases.m); let k = 0; const o = cases.o, had = own; own = 0;
     for (const t of L) {
@@ -568,7 +568,8 @@
     if (!g || g.mode !== "city" || g.state !== "playing" || !CBZ.airports || !CBZ.airline || !CBZ.city || !CBZ.city.arena) return;
     const P = CBZ.player; if (!P || !P.pos) return; wire();
     let ap = null, bd = AP ? NEAR + 60 : NEAR; for (const a of CBZ.airports) { if (!a.plan || !a.terminal || !a.group || !a.group.parent) continue; const c = a.toWorld((a.plan.x0 + a.plan.x1) / 2, (a.plan.z0 + a.plan.z1) / 2), d = hyp(c.x - P.pos.x, c.z - P.pos.z); if (d < bd) { bd = d; ap = a; } }
-    if (ap !== AP) { if (AP?._signals) AP._signals.mesh.visible = false; for (const t of L.slice()) if (t.ap !== ap) drop(t); AP = ap; S.lz = null; S.alarm = S.pass = S.bribed = S.refused = false;
+    if (ap !== AP) { if (AP?._signals) AP._signals.mesh.visible = false; for (const t of L.slice()) if (t.ap !== ap) { if (unseen(t.p.pos.x, t.p.pos.z) || !(CBZ.leave && CBZ.leave.go)) drop(t); else { drop(t, true); if (t.own) CBZ.leave.go(t.p, { tag: "airport" }); else if (CBZ.npcLife && CBZ.npcLife.release) CBZ.npcLife.release(t.p); } }      // (in sight: who was made for the hall walks away, who came from the street is of the street again)
+      AP = ap; S.lz = null; S.alarm = S.pass = S.bribed = S.refused = false;
       S.cleared = null; S.lane = -1; S.raised = S.push = S.queueT = S.scan = S.gatePush = S.said = 0; wait = 0; }
     if (!ap) {
       // (what they keep is never lost: whoever is far from every airport, and not in the air, has it again)
@@ -576,7 +577,7 @@
     }
     guards(ap); you(ap, dt); lamps(ap); if (!ap.busy && !ap.waitSeats) return;
     // somebody shoots, or is shot at: they are people again
-    for (let i = L.length - 1; i >= 0; i--) { const t = L[i], p = t.p; if (p.dead) { drop(t); continue; } if (p.culled || !p.group || !p.group.parent) { drop(t, true); continue; } if (!calm(p)) { drop(t, true); if (p.alarmed > 1 || p.state === "flee") wait = Math.max(wait, 20); continue; } try { step(t, dt); } catch (e) { console.error("[airport life]", t.st, e); drop(t, true); } }
+    for (let i = L.length - 1; i >= 0; i--) { const t = L[i], p = t.p; if (p.dead) { drop(t, true); continue; } if (p.culled || !p.group || !p.group.parent) { drop(t, true); continue; } if (!calm(p)) { drop(t, true); if (p.alarmed > 1 || p.state === "flee") wait = Math.max(wait, 20); continue; } try { step(t, dt); } catch (e) { console.error("[airport life]", t.st, e); drop(t, true); } }
     if ((acc += dt) > 0.35) {
       acc = 0; if (wait > 0) wait -= 0.35; else { landed(ap); const full = L.filter(function (t) { return t.dep || t.loaf; }).length, idle = L.filter(function (t) { return t.loaf; }).length, hall = ap.toLocal(P.pos.x, P.pos.z).lz > ap.plan.zb;
         // (where you are there are more of them: in the hall by day, in the lounge behind the arches)

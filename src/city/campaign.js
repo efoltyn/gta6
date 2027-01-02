@@ -88,6 +88,7 @@
     markerTarget: null,
     markerPoint: null,
     helicopter: null,
+    relay: null,
     pad: null,
     swat: [],
     victims: [],
@@ -282,10 +283,13 @@
     if (R.marker) disposeProp(R.marker);
     R.marker = null; R.markerTarget = null; R.markerPoint = null;
     const flight = R.helicopter && R.helicopter.userData.airframe;
-    if (flight && CBZ.airframes) CBZ.airframes.dispose(flight);
-    for (let i = 0; i < R.props.length; i++) disposeProp(R.props[i]);
-    if (flight && flight.parent) flight.parent.remove(flight);
+    for (let i = 0; i < R.props.length; i++) {
+      if (R.props[i] === R.helicopter && g.mode === "city") AWAY.push({ h: R.helicopter, flight: flight, t: 0, ask: 0 });
+      else retireProp(R.props[i], R.props[i] === R.helicopter ? flight : null);
+    }
     R.props.length = 0;
+    const ph = state().phase;
+    if (R.relay && ph !== PHASE.SPY_INSERTION && ph !== PHASE.SPY_INTEL) { retireProp(R.relay); R.relay = null; }
     for (let i = 0; i < R.actors.length; i++) releaseActor(R.actors[i]);
     R.actors.length = 0;
     R.target = null; R.helicopter = null; R.pad = null;
@@ -305,6 +309,30 @@
     A.root.add(obj);
     R.props.push(obj);
     return obj;
+  }
+
+  // a set or a case is put down only where nobody can see it come (no rule of the mission waits for the picture)
+  function standProp(obj) {
+    const A = arena();
+    if (!obj || !A || !A.root) return obj;
+    obj.userData.transient = true;
+    R.props.push(obj);
+    if (CBZ.unseen) obj.userData.coming = CBZ.unseen(obj, function () { if (active() && R.props.indexOf(obj) >= 0) A.root.add(obj); });
+    else A.root.add(obj);
+    return obj;
+  }
+
+  // A job ends with him standing at it: the set, the case stay until nobody can see them go (the helicopter flies off).
+  // Leaving the city takes them at once.
+  function retireProp(obj, flight) {
+    if (obj.userData.coming) obj.userData.coming.off();
+    const go = function () {
+      if (flight && CBZ.airframes) CBZ.airframes.dispose(flight);
+      disposeProp(obj);
+      if (flight && flight.parent) flight.parent.remove(flight);
+    };
+    if (CBZ.unseen && obj.parent && g.mode === "city") CBZ.unseen(obj, go);
+    else go();
   }
 
   function box(group, x, y, z, w, h, d, color) {
@@ -349,19 +377,42 @@
     return group;
   }
 
-  function landHelicopter(dt, duration, height) {
-    const h = R.helicopter, ud = h.userData;
-    const t = Math.min(1, R.t / duration), eased = t * t * (3 - 2 * t);
-    h.position.set(R.pad.x, R.pad.y + height * (1 - eased), R.pad.z);
-    const spin = 1 - Math.min(0.5, Math.max(0, R.t - duration) * 0.16);
+  function turnHelicopter(h, spin, landing, door, dt) {
+    const ud = h.userData;
     if (ud.airframe) {
-      CBZ.airframes.animate(ud.airframe, { rotor: spin, running: true, landing: t < 1, lights: "on" }, dt);
-      CBZ.airframes.poseDoor(ud.airframe, "PAX", Math.max(0, Math.min(1, (R.t - duration + 0.42) / 0.42)));
+      CBZ.airframes.animate(ud.airframe, { rotor: spin, running: true, landing: landing, lights: "on" }, dt);
+      CBZ.airframes.poseDoor(ud.airframe, "PAX", Math.max(0, Math.min(1, door)));
     } else {
       if (ud.rotor) ud.rotor.rotation.y += dt * 28 * spin;
       if (ud.trotor) ud.trotor.rotation.x += dt * 28 * 5.6 * spin;
     }
+  }
+  function landHelicopter(dt, duration, height) {
+    const h = R.helicopter;
+    const t = Math.min(1, R.t / duration), eased = t * t * (3 - 2 * t);
+    h.position.set(R.pad.x, R.pad.y + height * (1 - eased), R.pad.z);
+    turnHelicopter(h, 1 - Math.min(0.5, Math.max(0, R.t - duration) * 0.16), t < 1, (R.t - duration + 0.42) / 0.42, dt);
     return t >= 1;
+  }
+  // IT LEAVES THE WAY IT CAME: the door shuts, up, its nose down and off, and it is taken away where nobody can see it
+  const AWAY = [];
+  function helicoptersLeave(dt) {
+    for (let i = AWAY.length - 1; i >= 0; i--) {
+      const a = AWAY[i], h = a.h; a.t += dt;
+      let gone = g.mode !== "city" || !h.parent;
+      if (!gone && (a.ask -= dt) <= 0) { a.ask = 0.4; gone = !CBZ.unseen || CBZ.unseen(h); }
+      if (gone) {
+        AWAY.splice(i, 1);
+        if (a.flight && CBZ.airframes) CBZ.airframes.dispose(a.flight);
+        disposeProp(h);
+        if (a.flight && a.flight.parent) a.flight.parent.remove(a.flight);
+        continue;
+      }
+      const up = Math.min(8, Math.max(0, a.t - 0.8) * 2.5), v = Math.min(45, Math.max(0, a.t - 4) * 6), yaw = h.rotation.y;
+      h.position.x += Math.sin(yaw) * v * dt; h.position.y += up * dt; h.position.z += Math.cos(yaw) * v * dt;
+      h.rotation.x = Math.min(0.16, v * 0.01);
+      turnHelicopter(h, 1, false, 1 - a.t / 0.6, dt);
+    }
   }
 
   function helipad() {
@@ -610,7 +661,7 @@
       lamp.position.set(x, 3.5, -1.8); group.add(lamp);
     });
     group.position.set(anchor.x, gy, anchor.z);
-    addProp(group);
+    standProp(group);
     return group;
   }
 
@@ -991,6 +1042,7 @@
       objectives: [{ id: "insert", text: "Complete the helicopter insertion", done: false }],
     });
     notify("personal", "WARDEN", "No gunfire at the drop. I need the manifest more than I need another body.");
+    relayCase();
   }
 
   function tickSpyInsertion(dt) {
@@ -1003,6 +1055,26 @@
     activatePhase(true);
   }
 
+  function relayPoint() {
+    const point = { x: -160 + _AIRW.dx, z: -20 + _AIRW.dz };   // the taxiway connector beacon
+    point.y = floorY(point.x, point.z);
+    return point;
+  }
+  // the case he is to copy lies there from the landing on, before he comes near it; cleanupRuntime takes it when that is done
+  function relayCase() {
+    const root = arena() && arena().root, old = R.relay;
+    if (!root) return;
+    if (old && old.userData.root === root && (old.parent || !old.userData.coming.done)) return;
+    if (old) retireProp(old);
+    const relay = R.relay = new THREE.Group(), point = relayPoint();
+    box(relay, 0, 0.28, 0, 1.35, 0.5, 0.9, 0x171c22);
+    box(relay, 0, 0.56, -0.12, 1.05, 0.08, 0.55, 0x56b6b1);
+    box(relay, 0.48, 0.68, -0.12, 0.08, 0.14, 0.08, 0xffc766);
+    relay.position.set(point.x, point.y, point.z);
+    relay.userData.transient = true; relay.userData.root = root;
+    relay.userData.coming = CBZ.unseen(relay, function () { if (active() && R.relay === relay) root.add(relay); });
+  }
+
   function stageSpyIntel() {
     const c = state();
     if (c.flags.spyIntel) {
@@ -1011,15 +1083,8 @@
       return;
     }
     R.kind = "spy_intel";
-    const point = { x: -160 + _AIRW.dx, z: -20 + _AIRW.dz };   // the taxiway connector beacon
-    point.y = floorY(point.x, point.z);
-    R.intelPoint = point;
-    const relay = new THREE.Group();
-    box(relay, 0, 0.28, 0, 1.35, 0.5, 0.9, 0x171c22);
-    box(relay, 0, 0.56, -0.12, 1.05, 0.08, 0.55, 0x56b6b1);
-    box(relay, 0.48, 0.68, -0.12, 0.08, 0.14, 0.08, 0xffc766);
-    relay.position.set(point.x, point.y, point.z);
-    addProp(relay);
+    const point = R.intelPoint = relayPoint();
+    relayCase();
     makeMarker(null, point, 0x82d7ff);
     setMission({
       id: "quiet-channel",
@@ -2237,5 +2302,6 @@
   // ENDLESS free time (CFG.CAMPAIGN_AMBIENT_SCENES) and stay silent through
   // every scripted beat. CITY_SCENE_DIRECTOR itself remains the master switch.
   if (CBZ.onUpdate) CBZ.onUpdate(36.85, update);
+  if (CBZ.onUpdate) CBZ.onUpdate(36.86, helicoptersLeave);
   if (CBZ.onUpdate) CBZ.onUpdate(99.1, presentCampaign);
 })();

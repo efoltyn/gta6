@@ -89,7 +89,7 @@
     quad([(mouths[0][0] + mouths[mouths.length - 1][0]) / 2, mouths[0][1], mouths[0][2]], 0, 2, 0);
     mouths.forEach((m, b) => { for (let i = 0; i < N; i++) quad(m, i / N, 0, b); }); mouths.forEach((m, b) => { for (let i = 0; i < HEART; i++) quad(m, 1 - i / (HEART - 1), 1, b); });     // (the hearts last: on top of the stream)
     const g = new THREE.BufferGeometry(), put = (n, a, s) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), s)); put("position", P, 3); put("aC", C, 2); put("aI", I, 1); put("aK", K, 1); put("aB", B, 1); g.setIndex(X); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(mouths[0][0], mouths[0][1], mouths[0][2] - LONG / 2), LONG + 1.5);
-    const mat = material().clone(), o = new THREE.Mesh(g, mat); mat.name = "car-flame"; o.name = "car_flame"; o.visible = false; o.castShadow = o.receiveShadow = false; o.renderOrder = 8; o.raycast = function () {}; o.userData.noHit = true; o.userData.dynamic = true; o.userData.carFlame = true;
+    const mat = material().clone(), o = new THREE.Mesh(g, mat); mat.name = "car-flame"; o.name = "car_flame"; o.visible = false; o.castShadow = o.receiveShadow = false; o.renderOrder = 8; o.raycast = CBZ.noRay; o.userData.noHit = true; o.userData.dynamic = true; o.userData.carFlame = true;
     return o;
   }
   function set(o, l, r, dt, y) {

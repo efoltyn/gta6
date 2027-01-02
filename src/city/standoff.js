@@ -89,6 +89,8 @@
     return start(null, null, { here: P.endedAt == null && T - P.tookT < k.sec(12) });
   }
 
+  // (kept with the life: president_public.js gateSave)
+  const keepNext = function (v, who) { if (who !== undefined) { next = v == null ? null : v; of = who; } return next; };
   // one is on its way within minutes: whoever only wants to talk about what he inherited can wait for it
   const soon = function (T, h) { const k = K(); return next != null && of === k.prot.pres && next - T < k.sec(150) && h > 7.5 && h < 19 && !k.curfew() && !(CBZ.removal && CBZ.removal.on && safe(CBZ.removal.on, false)) && !!C().pair(0); };
 
@@ -195,6 +197,11 @@
     m.stance(id, false, false); m.turnTo(id, T); m.temper(id, { top: top("gate"), rise: 0.0026 });
     k.says("d:turn", "The " + A.low + " have the street to themselves now, sir. They've turned around, and they're looking at us."); news(A.name + " turn to face the White House", wanted(A.id));
   }
+  // SOMEBODY ELSE'S GATE: he backs whoever governs with him, and if both of them do, or neither, he wants them gone
+  function theirs(d) {
+    const P = CBZ.politics, v = P && P.coalition ? safe(function () { return P.coalition(); }, null) : null, a = !!v && v.ids.indexOf(d.gate) >= 0, b = !!v && v.ids.indexOf(d.across) >= 0, s = a === b ? "none" : a ? "gate" : "across";
+    pick(s); if (s !== "none") { d.gave = "theirs"; d.homeT = K().now() + K().sec(90); } news(s === "none" ? "President asks both crowds at the White House to go home" : "President backs the " + who(s).low + " outside the White House", s === "none" ? "" : "The " + who(other(s)).low + " are furious");
+  }
   function tick(ms, T, dt) {
     const d = D(), k = K(), m = M(); if (!d) return; const P = k.prot, g = ms, r = P.rival ? m.get(P.rival) : null;
     if (d.lines && d.lines.length && !P.speech && T >= (d.lineT || 0)) { const q = d.lines.shift(); d.lineT = T + k.sec(4); k.says(q[0], q[1]); }
@@ -203,6 +210,7 @@
     if (d.turned) { if ((d.tt = (d.tt || 0) - dt) <= 0) { d.tt = 1; m.temper(P.mob, { top: top("gate") }); } return; }
     if ((d.tt = (d.tt || 0) - dt) <= 0) { d.tt = 1; m.temper(P.mob, { top: top("gate") }); if (P.rival) m.temper(P.rival, { top: top("across") }); }
     const G = here(g), R = here(r);
+    if (!k.home() && !d.pick && d.both && T > d.askAt + k.sec(25)) theirs(d);
     if (!d.both && G && R && g.size > g.total * 0.7 && r.size > r.total * 0.7) { d.both = true; d.askAt = T + k.sec(d.asked ? 0 : 5); }
     // (in the office she comes in and shows it to him from the balcony: city/president_show.js. Otherwise, and if he would not look, she asks)
     if (d.both && !d.pick && !d.asked && T >= d.askAt && k.home() && !P.speech) { const SH = CBZ.presidentShow, s = SH && SH.state ? SH.state() : null; d.askAt = T + k.sec(3);
@@ -243,7 +251,7 @@
     const A = C().get(W.id); k.came(id, n, A, W.what); return id;
   }
 
-  CBZ.standoff = { start: start, due: due, soon: soon, tick: tick, pick: pick, give: give, clear: clear, beats: beats, ways: ways, keep: keep, heir: heir, reason: reason, spec: spec, asks: asks,
+  CBZ.standoff = { start: start, due: due, keepNext: keepNext, soon: soon, tick: tick, pick: pick, give: give, clear: clear, beats: beats, ways: ways, keep: keep, heir: heir, reason: reason, spec: spec, asks: asks,
     on: function () { return !!D(); }, side: function (s) { return who(s); }, names: function () { const d = D(); return d && d.across ? [who("gate"), who("across")] : null; },
     state: function () { const d = D(); return d ? Object.assign({}, d, { left: get("gate"), right: get("across") }) : null; }, _next: function (v) { if (v != null) { next = v; of = K().prot.pres; } return next; } };
 })();
