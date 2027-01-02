@@ -688,7 +688,7 @@
     // (the cabin fit is npclife's: detach hands the body back at its own size)
     if (ped._npcAttached && CBZ.cityUnseat) {
       // the ONE sanctioned exit — a detach at the door, not a shove
-      try { CBZ.cityUnseat(ped, { x: w.x, z: w.z, y: gy, ground: true, state: "walk" }); } catch (e) {}
+      try { CBZ.cityUnseat(ped, { x: w.x, z: w.z, y: gy, ground: true, door: true, state: "walk" }); } catch (e) {}
     } else if (w) {
       place(ped, w.x, gy, w.z, true);
     }

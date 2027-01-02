@@ -1714,7 +1714,7 @@
           if (CBZ.animChar && cop.char) CBZ.animChar(cop.char, m.gs, dt);
         }
       }
-      if (clear || sc.t > 5) {
+      if (clear || sc.t > 5 && (!CBZ.unseen || CBZ.unseen(cop.pos)) || sc.t > 30) {
         if (!clear && cop && !cop.dead) {                // still in the doorway: out he steps
           cop.pos.x = cell.front.x; cop.pos.z = cell.front.z;
           if (cop.group) cop.group.position.set(cop.pos.x, cop.pos.y || 0, cop.pos.z);

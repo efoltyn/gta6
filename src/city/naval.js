@@ -681,7 +681,7 @@
       if(living(a)&&!a._npcAttached)L.push(a);
       else if(!a.dead&&a.group?.parent&&a._npcAttached){C.npcLife?.detach?.(a,{state:"walk"});C.cityDespawnPed?.(a);}
     }
-    const t=q.tank;if(t){t._navalMission=false;if(t._heldBy&&living(t)&&!q.landed)t.group.removeFromParent();}
+    const t=q.tank;if(t){t._navalMission=false;if(t._heldBy&&living(t)&&!q.landed)q.scrap=t;}          // (it never left the boat: it goes with her, unseen)
     RETIRED.push(q);
     q.war.done?.(winner,{team:L.filter(a=>a._navalSide==="landing"),beach:L.filter(a=>a._navalSide==="shore"),tank:living(t)&&!t._heldBy?t:null,r:q.r});
   }

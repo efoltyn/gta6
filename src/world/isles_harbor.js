@@ -328,8 +328,10 @@
       yield* step(0.3, function (u) { H.l.w = H.r.w = 1 - u; H.lean = 0.46 * (1 - u); });
     } finally { M.hold(ch, null); G.settle(it); if (lob) intoWater(T2, lob); }
   }
-  // six will lie in it; the rest go in the cold store under the awning when more come
-  function intoWater(T2, m) { const n = T2.in.length % 6; if (T2.in.length >= 6) { const o = T2.in.shift(); if (o.parent) o.parent.remove(o); } m.position.set(T2.x + (n % 3 - 1) * 0.125, T2.y, T2.z + (n > 2 ? 0.09 : -0.09)); m.rotation.set(0, n * 1.7 + 0.4, 0); T2.in.push(m); snd("splash", T2.x, T2.z, 0.3); }
+  // six lie side by side in it, three deep; past that the undermost goes (nobody sees that one)
+  function intoWater(T2, m) {
+    if (T2.in.length >= 18) { const o = T2.in.shift(); if (o.parent) o.parent.remove(o); } const k = T2.n = T2.in.length ? (T2.n | 0) + 1 : 0, n = k % 6;
+    m.position.set(T2.x + (n % 3 - 1) * 0.125, T2.y + Math.min(2, k / 6 | 0) * 0.035, T2.z + (n > 2 ? 0.09 : -0.09)); m.rotation.set(0, n * 1.7 + 0.4 + (k / 6 | 0) * 0.5, 0); T2.in.push(m); snd("splash", T2.x, T2.z, 0.3); }
   function emptyTub() { for (const m of Q.tub.in) if (m.parent) m.parent.remove(m); Q.tub.in.length = 0; }
   function* pull(p, t, to) {
     yield* L.walk(p, t.st.x + 0.2, t.st.z + 0.72, { stop: 0.2, face: Math.PI }); p.ped.char.pose = "table"; snd("cloth", t.st.x, t.st.z);
@@ -760,8 +762,9 @@
       b.h += Math.sin((CBZ.now || 0) / 5200) * 0.0016; b.v = 0; const d = Math.hypot(P.pos.x - b.x, P.pos.z - b.z); if (p.ped && p.ped._npcAttached && !p.ped.dead) { const ch = p.ped.char; if (d < 260 && d > 10) ch.pose = "isleWave"; else if (ch.pose === "isleWave") ch.pose = null; const a = p.ped._npcAttached.anchor; a.yaw = wrap(Math.atan2(P.pos.x - b.x, P.pos.z - b.z) - b.h); if (d < 90 && !T.hail) { T.hail = 1; L.say(p, "Here! Over here!", { ear: 110, act: "greet" }); } if (V && d < 11 && Math.abs(V.v || 0) < 3.4) { T.on = V; l.st = "tow"; L.say(p, "Engine is dead. Take my line!", { act: "tell", ear: 30 }); L.sfx("whoosh"); } }
     }
     ride(b, dt); l.x = +b.x.toFixed(1); l.z = +b.z.toFixed(1);
-    if (l.st === "home" && !T.it && !near(b.x, b.z, 120)) { b.group.parent && b.group.parent.remove(b.group); T = null; }
-    else if (l.st !== "home" && !T.on && !T.it && !near(b.x, b.z, 700)) { if (p.ped) L.letGone(p); p.held = false; b.group.parent && b.group.parent.remove(b.group); T = null; }
+    const off = function (r) { return !near(b.x, b.z, r) && (!b.group.parent || !CBZ.unseen || CBZ.unseenAge(T, b.group)); };
+    if (l.st === "home" && !T.it && off(120)) { b.group.parent && b.group.parent.remove(b.group); T = null; }
+    else if (l.st !== "home" && !T.on && !T.it && off(700)) { if (p.ped) L.letGone(p); p.held = false; b.group.parent && b.group.parent.remove(b.group); T = null; }
   }
   const _ra = new THREE.Vector3(), _rb = new THREE.Vector3();
   function rope(b, x, y, z, d, len) {
@@ -797,6 +800,7 @@
     Q.bought.clear(); for (const it of Q.over) if (!it.held && it.own === "stall") G.remove(it); Q.over.length = 0; emptyTub(); for (const t of Q.tarps) cover(t);
   }
   let slow = 0;
+  const unwatched = function (q, r) { return !near(q.x, q.z, r) && (!CBZ.unseen || CBZ.unseen({ x: q.x, y: Q.stall.ty - 0.8, z: q.z, r: 4, h: 2.4 })); };
   CBZ.onUpdate(46.73, function (dt) {
     if (!Q || !L.arena() || L.arena() !== Q.A || g.state !== "playing") return;
     dt = Math.min(dt || 0, 0.1); Q.t += dt;
@@ -806,10 +810,10 @@
     if (gale()) L.state().blew = +L.days().toFixed(2);                       // (the morning after it is when somebody has not come home)
     if (Q.board && near(Q.board.position.x, Q.board.position.z, 40)) write(); jobsTick();
     // overnight, under the tarps or while you are away from it, the stall is stocked and cleared
-    const d = Math.floor(L.days()); if (marketDay !== d && (!near(Q.stall.x, Q.stall.z, 40) || (Q.shut && Q.tarps.every(function (t) { return t.k > 0.98; })))) { marketDay = d; restock(); }
+    const d = Math.floor(L.days()); if (marketDay !== d && (unwatched(Q.stall, 40) || (Q.shut && Q.tarps.every(function (t) { return t.k > 0.98; })))) { marketDay = d; restock(); }
     // nobody came to lift the tarp or draw it
-    const h = L.hour(), open = h >= OPEN[0] && h < OPEN[1]; if (Q.shut === open && !near(Q.stall.x, Q.stall.z, 60)) { Q.shut = !open; for (const t of Q.tarps) { t.k = open ? 0 : 1; cover(t); } }
-    if (Q.night && !Q.night.p.ped && !near(Q.jetty.x, Q.jetty.z, 60)) { Q.night.pile.clear(); Q.night = null; }
+    const h = L.hour(), open = h >= OPEN[0] && h < OPEN[1]; if (Q.shut === open && unwatched(Q.stall, 60)) { Q.shut = !open; for (const t of Q.tarps) { t.k = open ? 0 : 1; cover(t); } }
+    if (Q.night && !Q.night.p.ped && unwatched(Q.jetty, 60)) { Q.night.pile.clear(); Q.night = null; }
   });
   function gone() {
     if (!Q) return; if (Q.cols.length && CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(Q.cols); for (const p of L.persons()) { p.held = p.in = p.raid = false; if (p.hm && p.hm.parent) p.hm.parent.remove(p.hm); p.hm = null; p.seatG = null; p.pt = null; }

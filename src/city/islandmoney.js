@@ -1609,7 +1609,17 @@
       R.t += dt;
       if (R.phase === "walk") {
         const d = driverDoor(car), dist = Math.hypot(ped.pos.x - d.x, ped.pos.z - d.z);
-        if (dist < 1.3 || (R.t > 25 && unseen(ped.pos.x, ped.pos.y, ped.pos.z) && unseen(d.x, car.pos.y, d.z))) {
+        const hid = unseen(ped.pos.x, ped.pos.y, ped.pos.z) && unseen(d.x, car.pos.y, d.z);
+        // looked at, he gets in by its door (city/boarding.js) and the seat is his when he sits in it
+        if (ped._cbzArc) continue;
+        const sat = !!(ped._cbzSeat && ped._cbzSeat.veh === car);
+        if (!sat && dist < 6 && !hid && (R.doors | 0) < 2 && CBZ.boarding && CBZ.boarding.board) {
+          R.doors = (R.doors | 0) + 1; ped.path = null; let goes = false;
+          try { goes = !!CBZ.boarding.board(ped, car, { slot: "driver", role: "driver" }); } catch (e) { goes = false; }
+          if (goes) continue;
+        }
+        if (sat || dist < 1.3 || (R.t > 25 && hid)) {
+          ped._cbzSeat = null;
           const seat = CBZ.carSeatPlacement ? CBZ.carSeatPlacement(car, "driver") : null;
           let ok = false;
           if (seat && CBZ.npcLife && CBZ.npcLife.attach) { try { ok = !!CBZ.npcLife.attach(ped, seat.parent, seat.anchor); } catch (e) { ok = false; } }

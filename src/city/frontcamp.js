@@ -153,17 +153,19 @@
   }
   function look() {
     const w = war(), P = you();
-    if (!w || !P || w.ended) { if (K && (!P || d2(P, K) > 420)) down(); return; }
+    // (struck only where nobody sees its tents go)
+    const off = function () { return !CBZ.unseen || CBZ.unseen({ x: K.x, z: K.z, r: 8, h: 5 }); };
+    if (!w || !P || w.ended) { if (K && (!P || d2(P, K) > 420 && off())) down(); return; }
     if (K) {
-      if (K.war !== w) { down(); return; }
-      const d = d2(P, K); if (d > SEE + 250) { down(); return; }
+      if (K.war !== w) { if (off()) down(); return; }
+      const d = d2(P, K); if (d > SEE + 250 && off()) { down(); return; }
       if (d < PEOPLE && !K.people) fill(); else if (d > PEOPLE + 80 && K.people && !(K.team && K.team.man)) empty();
       // the front has gone on: strike it where nobody sees
-      if (d > 520 && (K.moveT = (K.moveT || 0) - 0.25) <= 0) { K.moveT = 5; const n = place(w); if (n && d2(n, K) > 260) down(); }
+      if (d > 520 && (K.moveT = (K.moveT || 0) - 0.25) <= 0) { K.moveT = 5; const n = place(w); if (n && d2(n, K) > 260 && off()) down(); }
       return;
     }
     const F = CBZ.frontline, q = F && F.placeOf ? F.placeOf(w, me(), F.HOLD_BACK) : null; if (!q || d2(P, q) > SEE) return;
-    if ((T - (look.t || -9)) < 2) return; look.t = T; const n = place(w); if (n) K = build(w, n);
+    if ((T - (look.t || -9)) < 2) return; look.t = T; const n = place(w); if (n && (!CBZ.unseen || CBZ.unseen({ x: n.x, z: n.z, r: 8, h: 5 }))) K = build(w, n);
   }
   function step(dt) { T += dt; acc += dt; if (acc >= 0.25) { acc = 0; if (!CBZ.game || CBZ.game.mode !== "city") { if (K) down(); } else look(); } if (K && K.people) { team(dt); if (K && K.people) medic(dt); } }
   if (CBZ.onUpdate) CBZ.onUpdate(46.45, step);

@@ -339,7 +339,7 @@
   const _ax = new V3(), _up = new V3(0, 1, 0), _dq = new QT();
   function stepShards(dt) {
     for (const R of SHARDS) {
-      if (!R || !R.m.visible) continue; R.t += dt; if (!R.on) { if (R.t > 90) R.m.visible = false; continue; } const m = R.m; R.v.y -= 9.8 * dt; m.position.addScaledVector(R.v, dt); const w = R.w.length(); if (w > 0.01) m.quaternion.premultiply(_dq.setFromAxisAngle(_ax.copy(R.w).multiplyScalar(1 / w), w * dt));
+      if (!R || !R.m.visible) continue; R.t += dt; if (!R.on) { if (R.t > 90 && CBZ.unseenAge(R, R.m)) R.m.visible = false; continue; } const m = R.m; R.v.y -= 9.8 * dt; m.position.addScaledVector(R.v, dt); const w = R.w.length(); if (w > 0.01) m.quaternion.premultiply(_dq.setFromAxisAngle(_ax.copy(R.w).multiplyScalar(1 / w), w * dt));
       const y = floorAt(m.position.x, m.position.z, m.position.y + 0.3) + R.lies, r = R.hits ? 0 : 0.05; if (m.position.y > y + r) continue;
       if (!R.hits && CBZ.worldSfx && next % 3 === 0) CBZ.worldSfx("glass", m.position.x, m.position.z, { y, volume: 0.14, pitch: 1.7 });
       R.hits++; m.position.y = Math.max(m.position.y, y); if (R.v.y < 0) R.v.y *= -0.22; R.v.x *= 0.5; R.v.z *= 0.5; R.w.multiplyScalar(0.35);
@@ -354,7 +354,7 @@
   };
   function fall(o, v, a) {
     const S = RS.rec(o), yaw = Math.atan2(_g.set(0, 0, 1).applyQuaternion(o.quaternion).x, _g.z), sp = (v && v.speed) || 0, L = { obj: o, S, v: new V3((v && v.x) || Math.sin(yaw) * (0.4 + sp * 0.3), (v && v.y) || 0, (v && v.z) || Math.cos(yaw) * (0.4 + sp * 0.3)), t: 0, on: true, yaw, q0: o.quaternion.clone(), tip: 0, w: 0, hits: 0, from: a };
-    L.fl = floorAt(o.position.x, o.position.z, o.position.y); L.lean = leanAt(o.position, yaw, L); LYING.push(L); if (LYING.length > 14) { const q = LYING.shift(); q.obj.removeFromParent(); } return o;
+    L.fl = floorAt(o.position.x, o.position.z, o.position.y); L.lean = leanAt(o.position, yaw, L); LYING.push(L); CBZ.unseenThin(LYING, 14, (q) => q.obj.parent && q.obj, (q) => q.obj.removeFromParent()); return o;
   }
   // out of the hands of somebody who was only drawn (a crowd's far officer): upright at x y z, let go of
   RS.fall = function (obj, root, x, y, z, yaw, v) { obj.removeFromParent(); root.add(obj); obj.position.set(x, y, z); obj.quaternion.setFromAxisAngle(Yax, yaw || 0); obj.scale.setScalar(1); return fall(obj, v, null); };

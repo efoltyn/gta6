@@ -51,6 +51,9 @@
                                     turn away and back and he is still walking
        opts.onGone fn(body, info)   info = { walked, t, throughDoorAt, inView }
        opts.tag    string           who sent him (audit)
+     CBZ.leave.later(body, remove) -> bool    the last line under every removal
+                                    (below): true = he is in view, so he walks
+                                    off and `remove` runs once nobody sees him
      CBZ.leave.unseen(pos [, opts]) -> bool   the visibility rule on its own
      CBZ.leave.seen(pos)            -> { onScreen, occluded, dist }
      CBZ.leave.busy(body)           -> bool   is he on his way out
@@ -197,6 +200,20 @@
     if (drive) { const w = route[0]; try { r.walk(b, w.x, w.z); } catch (e) {} }
     return r;
   }
+  /* THE LAST LINE UNDER EVERY REMOVAL (city/occupy.js cityUnpostNpc, city/peds.js cityDespawnPed, entities/npclife.js destroyCity).
+     A hundred files let a man go when THEIR part was over, by a clock, an hour or a distance, and he blinked out in front of the
+     player. Whoever is alive, drawn and seen this moment is not taken: he walks off, or stays in the seat or the bed he is in,
+     and is gone once nobody sees him. Not asked: behind the loading card, and of somebody made in this very step. */
+  let goes = null;      // (who is being taken out right now: `remove` comes by here again)
+  function drawn(o) { for (; o; o = o.parent) { if (!o.visible) return false; if (o.isScene) return true; } return false; }
+  function later(b, remove) {
+    const G = CBZ.game, p = posOf(b);
+    if (!b || b.dead || b === goes || !p || !b.group || CBZ.cardUp || !G || G.state !== "playing") return false;
+    const in_ = b._npcAttached, far = in_ && in_.carPose ? 70 : 0;      // (who sits in a car is made out through its glass so far)
+    if (CBZ.isMadeNow && CBZ.isMadeNow(b) || !drawn(b.group) || unseen(p, { far: far })) return false;
+    if (!rec(b)) { b.rage = null; go(b, { tag: "gone", remove: remove, far: far, drive: !(in_ || b._propSeat || b._propBed || b.restraint) }); }
+    return true;
+  }
   function rec(b) { return b && b._leaving && LIVE.indexOf(b._leaving) >= 0 ? b._leaving : null; }
   function cancel(b) {
     const r = rec(b);
@@ -209,8 +226,9 @@
   function finish(r, inView) {
     const b = r.b;
     const info = { walked: Math.round(r.walked * 10) / 10, t: Math.round(r.t * 100) / 100, throughDoorAt: r.throughDoorAt, inView: !!inView, tag: r.tag };
+    const was = goes; goes = b;
     try { r.remove(b); } catch (e) {}
-    b._leaving = null;
+    goes = was; b._leaving = null;
     removed++;
     if (inView) removedInView++;
     lastInfo = info;
@@ -275,7 +293,7 @@
   if (CBZ.onUpdate) CBZ.onUpdate(36.6, tick);
 
   CBZ.leave = {
-    go: go, cancel: cancel, unseen: unseen, seen: seen, tick: tick,
+    go: go, later: later, cancel: cancel, unseen: unseen, seen: seen, tick: tick,
     busy: function (b) { return !!rec(b); },
     walking: function () { return LIVE.map(function (r) { return r.b; }); },
     // a mode reset: the people walking out go with the world

@@ -1344,7 +1344,7 @@
   function isleSweep() {
     if (!onIsles() || !CBZ.islandTownForeign) return;
     const A = arenaW();
-    const seenAt = function (p) { return !!(p && CBZ.sightCanSee && CBZ.sightCanSee(p.x, (p.y || 0) + 1, p.z, 3)); };
+    const seenAt = function (p) { return !!(p && CBZ.unseen && !CBZ.unseen({ x: p.x, y: p.y || 0, z: p.z, r: 3 })); };
     const cops = CBZ.cityCops;
     for (let i = cops.length - 1; i >= 0; i--) {
       const c = cops[i];
@@ -2056,7 +2056,7 @@
     crashKillPilot(ix, wallHit ? ground : surf, iz);
     // Preserve the charred broken helicopter fuselage on the ground/roof instead of vanishing!
     const wreckGrp = c.group;
-    if (!wallHit && wreckGrp && CBZ.spawnHeliWreck) {
+    if (wreckGrp && (wallHit ? CBZ.airBreak : CBZ.spawnHeliWreck)) {
       const cn = wreckGrp.userData && wreckGrp.userData._crewNode;
       if (cn) {
         for (let i = cn.children.length - 1; i >= 0; i--) {
@@ -2068,7 +2068,11 @@
       }
       const AW = arenaW();
       c.group = null; // hand ownership to crashfx wreck pool before despawnChopper()
-      try { CBZ.spawnHeliWreck(wreckGrp, ix, surf, iz, { heading: wreckGrp.rotation.y, parent: AW && AW.root }); } catch (e) {}
+      try {
+        // (on a wall it breaks up and comes down in pieces: it was gone in its fireball)
+        if (wallHit) { if (!CBZ.airBreak.crash(wreckGrp, { x: ix, y: iy, z: iz, vx: (c.vx || 0) * 0.2, vy: c.vy || 0, vz: (c.vz || 0) * 0.2 })) c.group = wreckGrp; }
+        else CBZ.spawnHeliWreck(wreckGrp, ix, surf, iz, { heading: wreckGrp.rotation.y, parent: AW && AW.root });
+      } catch (e) {}
     }
     chopperRebuildT = 45 + Math.random() * 30;   // the force takes a while to field a replacement airframe
     despawnChopper();                            // pilot already detached/dead → release no-ops
@@ -2211,6 +2215,8 @@
       if (chopper.searchlight) chopper.searchlight.setVisible(false);
       else { chopper.pool.visible = false; chopper.cone.visible = false; }
       chopper.launchCeilY = null;
+      // (down again: the crew sit in it until nobody looks)
+      if (stars < 3 && chopper.crew && chopper.crew.length && (!CBZ.unseen || CBZ.unseen(chopper.group))) releaseChopperPilot();
       // AIR SUPPORT IS A CAPTAIN'S CALL (COP_LADDER). No captain alive, no bird
       // — the airframe sits on its pad through the whole chase. Once she IS up
       // the flight is hers to finish: the phases below are deliberately NOT
@@ -2257,7 +2263,7 @@
       return;
     }
     if (chopper.phase === "spool") {
-      if (stars < 3 || g.state !== "playing") { chopper.phase = "idle"; releaseChopperPilot(); return; }
+      if (stars < 3 || g.state !== "playing") { chopper.phase = "idle"; return; }
       chopper.launchT -= dt;
       const k = 1 - Math.max(0, chopper.launchT) / 4.5;
       chopper.rotor.rotation.y += dt * (3 + k * 37);
@@ -2306,7 +2312,7 @@
         chopper.group.rotation.y = lerpAngle(chopper.group.rotation.y, chopper.heading, 1 - Math.pow(0.01, dt));
         chopper.group.rotation.z += (0 - chopper.group.rotation.z) * Math.min(1, dt * 2.5);
         chopper.rotor.rotation.y += dt * 40;
-        if (rd < 0.8 && Math.abs(chopper.pos.y - chopper.homeY) < 0.35) { chopper.phase = "idle"; releaseChopperPilot(); }
+        if (rd < 0.8 && Math.abs(chopper.pos.y - chopper.homeY) < 0.35) chopper.phase = "idle";
         return;
       }
     }
@@ -3090,8 +3096,11 @@
     const gz = van.pos.z + bz * back + pz * side;
     const gy = CBZ.floorAt ? (+CBZ.floorAt(gx, gz, (van.pos.y || 0) + 0.5) || 0) : (van.pos.y || 0);
     cop._swatPassenger = null; cop._swatDriver = false; cop.inCar = false;
-    cop.pos.set(gx, gy, gz); if (CBZ.bodyTeleported) CBZ.bodyTeleported(cop);
-    cop.group.visible = true; cop.state = "fight"; cop.pause = 0.18;
+    cop.state = "fight"; cop.pause = 0.18;
+    // out by a door of the cab; set down behind the van only where the door has nobody near enough to watch it
+    const S = CBZ.carSeats && CBZ.carSeats.of(van), s = S && S.seats[i % S.seats.length], out = function () { cop._exitingCar = false; };
+    let door = false; if (s && CBZ.boardingAlight) { cop.pos.copy(van.pos); cop.group.visible = true; cop._exitingCar = true; try { door = !!CBZ.boardingAlight(cop, van, s.id, { hurry: true, leaveOpen: true, onDone: out, onAbort: out }); } catch (e) { door = false; } }
+    if (!door) { out(); cop.pos.set(gx, gy, gz); if (CBZ.bodyTeleported) CBZ.bodyTeleported(cop); cop.group.visible = true; }
     cop.shootCD = Math.max(cop.shootCD || 0, 0.30 + rng() * 0.25);
     cop.curTarget = cop._fugitiveId!=null ? cop._fugitive : CBZ.city && CBZ.city.playerActor; cop.sees = false;
     if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(cop);
@@ -3240,7 +3249,10 @@
         const team = v._swatTeam || [];
         let exited = false;
         while (v._swatDeployIdx < team.length) {
-          const first = Math.max(0, team.findIndex((q) => q && q._sheet)), n = v._swatDeployIdx++, idx = n === 0 ? first : n <= first ? n - 1 : n;      // (the shield goes first)
+          const first = Math.max(0, team.findIndex((q) => q && q._sheet)), n = v._swatDeployIdx, idx = n === 0 ? first : n <= first ? n - 1 : n;      // (the shield goes first)
+          // (that door has a man in it still)
+          if (team.some((q, k) => q && q._exitingCar && !q.dead && (k & 1) === (idx & 1)) && (v._swatDoorT = (v._swatDoorT || 0) + 0.15) < 4) { v._swatDeployT = 0.15; return; }
+          v._swatDoorT = 0; v._swatDeployIdx++;
           if (deployOneSwat(v, idx)) {
             if (n === 0 && CBZ.sfxAt) CBZ.sfxAt("door_open", v.pos.x, v.pos.z);
             exited = true;
@@ -3755,7 +3767,7 @@
       cop = st.ped;
       if (CBZ.carSeats && CBZ.carSeats.release) { try { CBZ.carSeats.release(car, item.slot); } catch (e) {} }
       if (cop._npcAttached && CBZ.cityUnseat) {
-        try { CBZ.cityUnseat(cop, { x: x, z: z, y: gy, state: "walk" }); } catch (e) {}
+        try { CBZ.cityUnseat(cop, { x: x, z: z, y: gy, door: true, state: "walk" }); } catch (e) {}
       }
       cop._inUnitSeat = null; CBZ.carSeatLeft(car, st, cop);
     } else {
@@ -4293,10 +4305,8 @@
       { const AW = arenaW(); if (AW) AW.clampToCity(c.pos, 1.2); }
       c.group.position.set(c.pos.x, 0, c.pos.z);
       c.group.rotation.y = c.heading;
-      // keep rolling until clear of the PLAYER's eyes — never despawn on camera
-      // (after 8 s a car out of sight may go; one still in view rolls on)
-      if (RB.leaveT > 0 || (Math.hypot(c.pos.x - CBZ.player.pos.x, c.pos.z - CBZ.player.pos.z) < 80 &&
-          (RB.leaveT > -8 || (CBZ.leave && !CBZ.leave.unseen(c.pos))))) rolling = true;
+      // keep rolling until nobody sees it (past 80 m it used to go in plain view)
+      if (RB.leaveT > 0 || (CBZ.unseen && !CBZ.unseen({ x: c.pos.x, y: c.pos.y || 0, z: c.pos.z, r: 2.6, h: 1.8, waited: Math.min(20, -RB.leaveT) }))) rolling = true;
     }
     if (!rolling) rbPark();
   }

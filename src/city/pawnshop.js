@@ -1049,7 +1049,7 @@
       }
       return;
     }
-    for (const s of S.goods) if (s.sold) { s.restockT -= dt; if (s.restockT <= 0) setSold(s, false); }
+    for (const s of S.goods) if (s.sold) { s.restockT -= dt; if (s.restockT <= 0 && (!CBZ.unseenAge || CBZ.unseenAge(s, { x: s.x, y: s.y, z: s.z, r: 0.4, h: 0.4 }))) setSold(s, false); }
     const dx = P.pos.x - S.cx, dz = P.pos.z - S.cz, d2 = dx * dx + dz * dz;
     const far = SF().range(S);
     if (!S.dressed && far) dress(S);

@@ -22,7 +22,7 @@
   const CBZ = typeof window !== "undefined" && window.CBZ;
   if (!CBZ || CBZ.warHome) return;
   const WARN = 27, PLAIN = 48, AFTER = 13, LONGEST = 116, NOTE = 9;       // s: before they are sent (to a President; to anybody else, who has nobody to push him down a stair); after the last bomb; at most; the even note
-  const REACH = 150, OUT = 18;                               // m: whose residents run; nobody is taken in at a door nearer you than this
+  const REACH = 150;                                         // m: whose residents run
   const R = { phase: "none", t: 0, bombT: null, n: 0, raided: false, war: null, hid: [], run: [] };
   let acc = 0, pushT = 0;
 
@@ -55,23 +55,27 @@
   }
   function drop(p) { if (p.moveOrder && p.moveOrder._sir) p.moveOrder = null; }
   function running() {
-    const now = CBZ.now || 0, cam = CBZ.camera && CBZ.camera.position;
+    const now = CBZ.now || 0;
     for (let i = R.run.length - 1; i >= 0; i--) {
       const q = R.run[i], p = q.p; if (p.dead || p._parked || p.rage || p.controlled || p.restraint) { drop(p); R.run.splice(i, 1); continue; }
       p.moveOrder = { _sir: true, x: q.d.x, z: q.d.z, speed: q.v, stop: 0.5, face: null, t: now };
       if (Math.hypot(q.d.x - p.pos.x, q.d.z - p.pos.z) > 1.7) continue;
-      // in at the door: nobody is taken away in front of your eyes
-      if (!cam || Math.hypot(cam.x - p.pos.x, cam.z - p.pos.z) > OUT || CBZ.leave && CBZ.leave.unseen && safe(function () { return CBZ.leave.unseen(p.pos); }, false)) { drop(p); p._parked = true; p.group.visible = false; R.hid.push(q); R.run.splice(i, 1); }
+      // in at the door, and through it: he is off the street once he stands behind it and nobody sees him
+      drop(p); R.run.splice(i, 1);
+      const nx = q.d.nx || 0, nz = q.d.nz || 0, w = war();
+      const inside = function (b) { if (!w || R.phase === "clear") return; b._parked = true; b.group.visible = false; R.hid.push(q); };
+      if (CBZ.leave && CBZ.leave.go) CBZ.leave.go(p, { route: [{ x: q.d.x, z: q.d.z, door: true }, { x: q.d.x + nx * 2.6, z: q.d.z + nz * 2.6 }], remove: inside, tag: "warhome" }); else inside(p);
     }
   }
   // out again, a few at a time, each at his own door, and never out of nothing in front of you
   function comeOut() {
-    const cam = CBZ.camera && CBZ.camera.position; let n = 0;
+    let n = 0;
     for (let i = R.hid.length - 1; i >= 0 && n < 2; i--) {
       const q = R.hid[i], p = q.p, nx = q.d.nx || 0, nz = q.d.nz || 0, s = (i % 3 - 1) * 0.6; if (p.dead) { R.hid.splice(i, 1); continue; }
-      if (cam && Math.hypot(cam.x - q.d.x, cam.z - q.d.z) < OUT && !(CBZ.leave && CBZ.leave.unseen && safe(function () { return CBZ.leave.unseen({ x: q.d.x, y: p.pos.y, z: q.d.z }); }, false))) continue;
+      // (before the door or, if that is looked at, a step behind it: he comes out of it)
+      const at = [-1.1, 2.2].map(function (m) { return { x: q.d.x + nx * m + nz * s, y: p.pos.y, z: q.d.z + nz * m - nx * s }; }).filter(function (c) { return !CBZ.unseen || CBZ.unseen(c); })[0]; if (!at) continue;
       R.hid.splice(i, 1); n++; p._parked = false; p.group.visible = true;                                                        // (n points into the room)
-      p.pos.x = q.d.x - nx * 1.1 + nz * s; p.pos.z = q.d.z - nz * 1.1 - nx * s; if (CBZ.bodyTeleported) safe(function () { CBZ.bodyTeleported(p); });
+      p.pos.x = at.x; p.pos.z = at.z; if (CBZ.bodyTeleported) safe(function () { CBZ.bodyTeleported(p); });
       if (p.group.position !== p.pos) p.group.position.copy(p.pos); if (p.target && p.target.set) p.target.set(p.pos.x - nx * 6, 0, p.pos.z - nz * 6);
     }
   }

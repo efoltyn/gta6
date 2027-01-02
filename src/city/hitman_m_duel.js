@@ -432,14 +432,15 @@
   function end(M, hard) {
     if (LIVE && LIVE.M === M) LIVE = null;
     try { if (M.weapon && M.savedRange != null) M.weapon.range = M.savedRange; } catch (e) {}
-    killGroup(M.rifle); killGroup(M.decoy); killGroup(M.kit);
+    for (const q of [M.rifle, M.decoy, M.kit]) if (q && q.parent && !hard && CBZ.unseen) CBZ.unseen(q, function () { killGroup(q); }); else killGroup(q);
     for (const s of [M.glint, M.flash, M.dGlint]) { if (s) { if (s.parent) s.parent.remove(s); if (s.material) s.material.dispose(); } }
     for (let i = 0; i < M.brass.length; i++) { const b = M.brass[i]; if (b.parent) b.parent.remove(b); if (b.geometry) b.geometry.dispose(); }
     M.brass.length = 0;
     const p = M.ped;
     if (p) {
       p._hitMark = false; p._hmJob = null;
-      if (!p.dead) { p.controlled = false; if (CBZ.cityFloorPed) { try { CBZ.cityFloorPed(p, 0); } catch (e) {} } removeNow(p); }
+      const off = function (b) { if (CBZ.cityFloorPed) { try { CBZ.cityFloorPed(b, 0); } catch (e) {} } removeNow(b); };
+      if (!p.dead) { p.controlled = false; if (!hard && CBZ.leave && p.group && p.group.parent) CBZ.leave.go(p, { tag: "hitman:duel", drive: false, remove: off }); else off(p); }
     }
   }
 

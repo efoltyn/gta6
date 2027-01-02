@@ -145,7 +145,7 @@
   }
   // it is somebody else's now, or a wreck: it goes its own way, and the base gets another one tomorrow
   function lose() { const t = L.man; L.lostDay = CBZ.dayCount ? CBZ.dayCount() : 0; L.car._lorry = false; if (t) { if (t.inCar === L.car && !t.dead) out(t); else { if (t._squad) { t._squad.drive = false; t._squad.phase = null; } L.man = null; } } L.old = L.car; L.car = null; L.state = "none"; L.lost = true; }
-  function drop() { const K = kit(), c = L.car; if (L.man) { L.man._parked = false; if (L.man._squad) L.man._squad.drive = false; } if (c && !c.player) { const i = CBZ.cityCars ? CBZ.cityCars.indexOf(c) : -1; if (i >= 0) CBZ.cityCars.splice(i, 1); if (c.group && c.group.parent) c.group.parent.remove(c.group); } L.car = L.man = L.P = L.paths = null; L.state = "none"; L.lost = false; }
+  function drop() { const K = kit(), c = L.car; if (L.man) { L.man._parked = false; if (L.man._squad) L.man._squad.drive = false; } if (c && !c.player && CBZ.cityScrapCar) CBZ.cityScrapCar(c); L.car = L.man = L.P = L.paths = null; L.state = "none"; L.lost = false; }
 
   function tick(dt) {
     const g = CBZ.game, B = base(); if (!g || g.mode !== "city") return; if (L.base !== B) { if (L.base) drop(); L.base = B; } if (!B || !B.plan) return;

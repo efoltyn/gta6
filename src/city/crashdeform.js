@@ -124,7 +124,7 @@
 
   // scratch (no per-impact allocation beyond the one-time rest snapshots)
   let _inv = null, _pt = null, _dir = null, _gInv = null, _gp = null, _wp = null, _wq = null;
-  let _fwd = null, _vel = null;   // eviction off-screen test + directional-crumple scratch
+  let _vel = null;   // directional-crumple scratch
   const deadTailMats = new Map();
   const deadHeadMats = new Map();   // live headlight material -> smashed-dark counterpart
   const frostMats = new WeakMap();      // glass material -> crazed/frosted counterpart
@@ -134,7 +134,7 @@
       _inv = new THREE.Matrix4(); _gInv = new THREE.Matrix4();
       _pt = new THREE.Vector3(); _dir = new THREE.Vector3(); _gp = new THREE.Vector3();
       _wp = new THREE.Vector3(); _wq = new THREE.Quaternion();
-      _fwd = new THREE.Vector3(); _vel = new THREE.Vector3();
+      _vel = new THREE.Vector3();
     } catch (e) { dead = true; return false; }
     return true;
   }
@@ -179,16 +179,8 @@
   // dot-product test against camera forward (no full frustum math needed —
   // we only need "definitely off-screen" to prefer it for eviction).
   function offScreen(e) {
-    const cam = CBZ.camera;
     const ep = entPos(e);
-    if (!cam || !cam.position || !ep || !_fwd) return false;
-    const dx = ep.x - cam.position.x, dz = ep.z - cam.position.z;
-    const d = Math.hypot(dx, dz);
-    if (d < 1e-3) return false;
-    // camera forward in the XZ plane (three.js looks down -Z by default)
-    _fwd.set(0, 0, -1).applyQuaternion(cam.quaternion);
-    const dot = (dx / d) * _fwd.x + (dz / d) * _fwd.z;
-    return dot < 0.2;   // well outside the forward cone → off-screen-ish
+    return !!ep && !!CBZ.unseen && CBZ.unseen({ x: ep.x, y: ep.y || 0, z: ep.z, r: 2.6, h: 1.6 });
   }
   // pick the eviction victim: prefer farthest-from-camera / off-screen pieces
   // (the same "evict what the player can't see" rule crashfx's recycleChunk
@@ -236,7 +228,8 @@
     // settle any fades that finished while we weren't ticking (e.g. several
     // impacts land in the same frame) before counting toward the cap
     for (let i = fading.length - 1; i >= 0; i--) if (fading[i].fadeT >= FADE_T) { release(fading[i], false); fading.splice(i, 1); }
-    if (damaged.length - fading.length >= MAX_CARS()) startFade(evictPick());   // distance-aware eviction, faded not snapped
+    // one too many: the dents of one nobody sees are beaten out. All in the picture: half as many again may stand there
+    for (let k = damaged.length - fading.length - MAX_CARS(); k >= 0; k--) { const v = evictPick(); if (!v || v.fading || k < MAX_CARS() / 2 && !offScreen(v)) break; startFade(v); }
     const e = {
       car, meshes: null, glass: null,
       front: 0, rear: 0, sideL: 0, sideR: 0, total: 0,

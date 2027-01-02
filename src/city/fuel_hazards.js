@@ -308,10 +308,7 @@
         return p;
       }
     }
-    if (puddles.length >= MAX_PUDDLES) {
-      const old = puddles.shift(); if (old) dropGlow(old);
-      if (old && old.mesh && old.mesh.parent) old.mesh.parent.remove(old.mesh);
-    }
+    CBZ.unseenThin(puddles, MAX_PUDDLES - 1, (p) => p.mesh, (p) => { dropGlow(p); if (p.mesh && p.mesh.parent) p.mesh.parent.remove(p.mesh); }, MAX_PUDDLES + 40);
     const mesh = new THREE.Mesh(_puddleGeo, _oilMat);
     const r0 = Math.min(targetR, opts.startR != null ? opts.startR : 0.45);
     mesh.position.set(x, gy + 0.018 + (puddles.length % 5) * 0.0015, z);
@@ -410,8 +407,10 @@
     m.userData.decal = true;
     m.userData.noHit = true;
     m.userData.goreDecal = true;
-    parent.add(m);
+    parent.add(m); burnt.push(m);
+    CBZ.unseenThin(burnt, 60, (q) => q.parent && q, (q) => { if (q.parent) q.parent.remove(q); });
   }
+  const burnt = [];
 
   /* ============================================================
      3. IGNITING PUDDLES & PROPAGATING FIRE TRAILS

@@ -717,7 +717,7 @@
         source: "gungame-death", sound: "shell", corpseCollision: true,
       });
       drops.push(prop); b._dropped = prop;
-      while (drops.length > DROP_CAP) disposeDrop(drops.shift());
+      CBZ.unseenThin(drops, DROP_CAP, function (o) { return o.parent && o; }, disposeDrop);
     } catch (e) { console.error("[gungame drop]", e); }
   }
   function disposeDrop(prop) {

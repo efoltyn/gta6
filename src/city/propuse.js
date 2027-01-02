@@ -729,18 +729,27 @@
   // a body already posed somewhere else gets up from it before claiming anew
   function freeFromPosture(M, actor) {
     const p = M.posture ? M.posture(actor) : "stand";
-    if (p !== "stand" && p !== "crouch") M.stand(actor, { instant: true });
+    if (p === "stand" || p === "crouch") return true;
+    if (watched(actor)) { CBZ.propStand(actor); return false; }      // (seen: first he gets up; whoever wants him there asks again)
+    M.stand(actor, { instant: true }); return true;
   }
 
   // ---- SIT / STAND ------------------------------------------------------------
   // actor = CBZ.player or any NPC (a peds.js ped, a prison actor, a package
   // body). opts.instant = no sequence (force-exits, restores, spawns).
+  /* AN NPC WHO IS LOOKED AT sits down, lies down and gets up like anybody, whatever the caller asked for: "instant" had
+     him in the chair, in the bed or on his feet in one frame, from across the room. Too far to walk there and seen:
+     false, he stays where he is. */
+  function watched(a, at) {
+    if (a === CBZ.player || !CBZ.unseen || a.dead || a.ko > 0 || a._parked || a._spawnHidden || !a.pos || !a.group || !a.group.parent) return false;
+    return !CBZ.unseen({ x: a.pos.x, y: a.pos.y || 0, z: a.pos.z, r: 0.6, h: 1.8 }) || !!at && !CBZ.unseen({ x: at.x, y: at.y || 0, z: at.z, r: 0.8, h: 1.5 });
+  }
+  const snap = function (a, at) { const q = a.pos; return !q || Math.hypot(q.x - at.x, q.z - at.z) > 0.9 || Math.abs((q.y || 0) - (at.y || 0)) > 1.2; };
   CBZ.propSit = function (actor, seat, opts) {
     if (!on() || !actor || !seat || !isFree(seat)) return false;
     if (actor.dead || (actor.ko | 0) > 0 || actor.driving) return false;
     const M = CBZ.moves;
-    if (!M || !M.sit || M.busy(actor)) return false;
-    freeFromPosture(M, actor);
+    if (!M || !M.sit || M.busy(actor) || !freeFromPosture(M, actor)) return false;
     CBZ.propSeatRelease(actor);
     actor._propLie = false;
     seat.occupant = actor;                 // the CLAIM is instant; only the body takes time
@@ -757,9 +766,10 @@
       // an unregistered seat belongs to a moving host (an airliner row): no walk-in
       instant: !!(opts && opts.instant) || !seat._reg,
     };
+    const eyes = seat._reg && watched(actor, seat); if (eyes) o.instant = false;
     if (M.sit(actor, seat, o)) return true;
     o.instant = true;                      // too far to walk honestly: the caller wants him seated now
-    if (M.sit(actor, seat, o)) return true;
+    if (!(eyes && snap(actor, seat)) && M.sit(actor, seat, o)) return true;
     CBZ.propSeatRelease(actor);
     return false;
   };
@@ -771,7 +781,7 @@
     if (had) actor._deskAnchor = null;     // only clear OUR anchor, never an office desk claim
     if (actor !== CBZ.player && actor.state === "sit") actor.state = "walk";
     const M = CBZ.moves;
-    if (M && M.stand) M.stand(actor, opts && opts.instant ? { instant: true } : null);
+    if (M && M.stand) M.stand(actor, opts && opts.instant && !(had && watched(actor)) ? { instant: true } : null);
     if (actor === CBZ.player && opts && opts.instant) CBZ.player.stun = 0;
   };
 
@@ -914,8 +924,7 @@
     if (!on() || !actor || !bed || !isFree(bed)) return false;
     if (actor.dead || (actor.ko | 0) > 0 || actor.driving) return false;
     const M = CBZ.moves;
-    if (!M || !M.lie || M.busy(actor)) return false;
-    freeFromPosture(M, actor);
+    if (!M || !M.lie || M.busy(actor) || !freeFromPosture(M, actor)) return false;
     CBZ.propSeatRelease(actor);
     bed.occupant = actor;
     markClaimed(bed);
@@ -933,15 +942,17 @@
     // after (CBZ.propRestNight, the isles' "Sleep")
     const lieOnly = !!(opts && opts.lieOnly);
     const o = { onDone: isP ? (lieOnly ? null : bedDown) : bedNpcDone, onAbort: lostBody, instant: !!(opts && opts.instant) || !bed._reg };
+    const eyes = bed._reg && watched(actor, bed); if (eyes) o.instant = false;
     if (M.lie(actor, bed, o)) return true;
     o.instant = true;
-    if (M.lie(actor, bed, o)) return true;
+    if (!(eyes && snap(actor, bed)) && M.lie(actor, bed, o)) return true;
     CBZ.propSeatRelease(actor);
     actor._propLie = false;
     return false;
   };
   CBZ.propWake = function (actor, opts) {
     if (!actor || (actor._bedfast && !actor.dead && actor._propBed)) return;        // (he cannot get up: city/hospital.js lets him go first)
+    const had = actor._propSeat || actor._propBed;
     CBZ.propSeatRelease(actor);
     actor._propLie = false;
     if (actor !== CBZ.player) {
@@ -949,7 +960,7 @@
       if (actor.state === "sit") actor.state = "walk";
     }
     const M = CBZ.moves;
-    if (M && M.stand) M.stand(actor, opts && opts.instant ? { instant: true } : null);
+    if (M && M.stand) M.stand(actor, opts && opts.instant && !(had && watched(actor)) ? { instant: true } : null);
     if (actor === CBZ.player && opts && opts.instant) CBZ.player.stun = 0;
   };
   /* ---- THE BED HALF OF THE ONE-LINE NPC VERB -----------------------------

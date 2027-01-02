@@ -174,11 +174,11 @@
       cigM = new THREE.MeshLambertMaterial({ vertexColors: true }); cigM._shared = true; embG = new THREE.SphereGeometry(r * 1.02, 7, 4); embG._shared = true; embM = new THREE.MeshBasicMaterial({ color: 0xff5a1c }); embM._shared = true;
     }
     const root = new THREE.Group(), body = new THREE.Mesh(cigG, cigM), ember = new THREE.Mesh(embG, embM); body.name = "cigarette"; ember.name = "ember"; ember.position.y = CIG.L - 0.002; body.castShadow = ember.castShadow = false; root.add(body, ember); root.userData.hold = CIG.HOLD;
-    if (!CBZ.carry(ch, root, { side: "r", onDrop: function (o) { if (o.parent) o.parent.remove(o); return true; } })) return null;
+    if (!CBZ.carry(ch, root, { side: "r" })) return null;
     return (ch._cig = { root: root, ember: ember, n: null });
   }
-  // (animChar: he does something else with that hand)
-  CBZ.cigOut = function (ch) { const c = ch && ch._cig; if (!c) return; ch._cig = null; if (CBZ.carry.has(ch, c.root)) CBZ.carry.drop(ch, c.root, { leave: true }); if (c.root.parent) c.root.parent.remove(c.root); };
+  // (animChar: he does something else with that hand, and lets it fall)
+  CBZ.cigOut = function (ch) { const c = ch && ch._cig; if (!c) return; ch._cig = null; if (c.root.visible && CBZ.carry.has(ch, c.root) && CBZ.unseen && !CBZ.unseen(ch.group)) { CBZ.carry.spill(ch, null, c.root); return; } if (CBZ.carry.has(ch, c.root)) CBZ.carry.drop(ch, c.root, { leave: true }); if (c.root.parent) c.root.parent.remove(c.root); };
   // the body's own measures (rig units, body frame)
   function M(ch) {
     const S = ch.torsoShape, P = ch.profile || {};

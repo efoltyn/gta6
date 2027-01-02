@@ -115,7 +115,8 @@
 
   // ---- it flies --------------------------------------------------------------------------------
   function launch() {
-    const f = fort(); if (!f) return;
+    const f = fort(), M = CBZ.milModels; if (!f || CBZ.unseen && !CBZ.unseen({ x: f.x, z: f.z, r: 11, h: 5 })) return;
+    if (!model && !loading && M && M.load) { loading = true; safe(function () { M.load(["mq9_reaper"]).then(function () { model = true; }); }); }
     D = { kind: "drone", phase: "out", pos: { x: f.x, y: ground(f.x, f.z) + 4, z: f.z }, h: 0, roll: 0, a: null, c: null, hp: 45, downed: false, radius: 4.5, group: null, vy: 0,
       hurt: function (n) { if (!D || D.downed) return; D.hp -= n || 0; if (D.hp <= 0) { D.downed = true; D.phase = "down"; D.vy = 0; const B = books(); if (B) B.lost++; if (CBZ.city && CBZ.city.note) CBZ.city.note("The drone is down.", 2.6); } } };
     EXTRA.push(D);
@@ -132,10 +133,11 @@
       D.vy -= 9.8 * dt; D.pos.y += D.vy * dt; D.pos.x += Math.sin(D.h) * V * 0.6 * dt; D.pos.z += Math.cos(D.h) * V * 0.6 * dt; D.h += 0.8 * dt; D.roll += 1.9 * dt; D.pitch = Math.min(0.9, (D.pitch || 0) + 0.35 * dt);
       if ((D.smokeT = (D.smokeT || 0) - dt) <= 0) { D.smokeT = 0.08; if (CBZ.cityCrashSmoke) safe(function () { CBZ.cityCrashSmoke(D.pos.x, D.pos.y, D.pos.z); }); }
       const y = ground(D.pos.x, D.pos.z), top = CBZ.airspace && CBZ.airspace.topNear ? safe(function () { return CBZ.airspace.topNear(D.pos.x, D.pos.z, 4); }, 0) : 0;
-      if (D.pos.y <= Math.max(y, top) + 1) { const p = D.pos; if (CBZ.cityAirWreck) safe(function () { CBZ.cityAirWreck(p.x, Math.max(y, top) + 1, p.z, top > y + 1); }); end(); waitT = AGAIN; }
+      if (D.pos.y <= Math.max(y, top) + 1) { const p = D.pos, G = D.group; if (G && CBZ.airBreak && safe(function () { return CBZ.airBreak.crash(G, { x: p.x, y: Math.max(y, top) + 1, z: p.z, vx: Math.sin(D.h) * V * 0.6, vy: D.vy, vz: Math.cos(D.h) * V * 0.6 }); }, null)) D.group = null;      // (its pieces lie there: city/airbreak.js)
+        if (CBZ.cityAirWreck) safe(function () { CBZ.cityAirWreck(p.x, Math.max(y, top) + 1, p.z, top > y + 1); }); end(); waitT = AGAIN; }
       return;
     }
-    if (D.phase === "home") { const f = fort(); if (!f) { end(); return; } toward(f.x, f.z, dt); const d = hyp(D.pos.x, D.pos.z, f.x, f.z); climb(d < 900 ? ground(f.x, f.z) + 6 + d * 0.12 : height(D.pos.x, D.pos.z), dt); if (d < 140) end(); return; }
+    if (D.phase === "home") { const f = fort(); if (!f) { end(); return; } toward(f.x, f.z, dt); climb(height(D.pos.x, D.pos.z), dt); if (hyp(D.pos.x, D.pos.z, f.x, f.z) < 900 && (!D.group || !CBZ.unseen || CBZ.unseenAge(D, D.group))) end(); return; }      // (round over the fort until nobody sees it: it went out like a lamp at a hundred and forty metres)
     const to = goal(); if (!to) return;
     if (!D.c) D.c = { x: to.x, z: to.z };
     // the middle of its circle goes where you were last seen, no faster than it flies

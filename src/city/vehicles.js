@@ -2847,17 +2847,8 @@
     return S ? seatPlacement(c, S) : null;
   }
   function occDraftOk(p, c) {
-    if (!CBZ.npcLife || !CBZ.npcLife.draftableCity) return false;
-    if (!CBZ.npcLife.draftableCity(p)) return false;
-    // NEVER LET THE PLAYER SEE A BODY LEAVE THE PAVEMENT. giglife.js's
-    // safeFareDraft is the shipped rule and this is it: far away is always
-    // fine, near is only fine behind the camera.
-    const P = CBZ.player; if (!P || !P.pos) return true;
-    const dx = p.pos.x - P.pos.x, dz = p.pos.z - P.pos.z, d2 = dx * dx + dz * dz;
-    if (d2 > 90 * 90) return true;
-    if (d2 < 40 * 40) return false;
-    const yaw = CBZ.cam ? CBZ.cam.yaw : 0, d = Math.sqrt(d2) || 1;
-    return (Math.sin(yaw) * (dx / d) + Math.cos(yaw) * (dz / d)) < -0.15;
+    // (nobody is seen to leave the pavement: draftableCity asks core/sight.js)
+    return !!(CBZ.npcLife && CBZ.npcLife.draftableCity && CBZ.npcLife.draftableCity(p));
   }
   // SEAT ONE REAL BODY. Exported (CBZ.carOccupancySeat) because gangs.js seats
   // a drive-by crew into the same record — a crew rides in SEATS, not in a
@@ -2993,8 +2984,8 @@
   function occHome(p) {
     const A = CBZ.city && CBZ.city.arena, unseen = function (q) { return !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(q.x, q.z, { minDistance: 24, maxDistance: 1e9, occlusion: true }); };
     let q = p._occFrom; p._occFrom = null; if (!p.pos || p.dead) return;
-    for (let i = 0; i < 8 && !(q && unseen(q)) && A && A.randomSidewalkPoint; i++) q = A.randomSidewalkPoint();
-    if (!q) return;
+    for (let i = 0; i < 24 && !(q && unseen(q)) && A && A.randomSidewalkPoint; i++) q = A.randomSidewalkPoint();
+    if (!q || !unseen(q)) { if (CBZ.npcLife.destroyCity) CBZ.npcLife.destroyCity(p); return; }      // (nowhere: he walks off from here, or is gone if nobody sees him)
     p.pos.set(q.x, q.y || 0, q.z); p.path = null; if (p.target && p.target.set) p.target.set(q.x, 0, q.z);
     if (CBZ.bodyTeleported) CBZ.bodyTeleported(p);
   }
@@ -4314,7 +4305,7 @@
     }
   }
   Car.prototype = Object.prototype;
-  function carRecord(o) { const c = new Car(); for (const k in o) c[k] = o[k]; return c; }
+  function carRecord(o) { const c = new Car(); for (const k in o) c[k] = o[k]; return CBZ.madeNow ? CBZ.madeNow(c) : c; }
   // `paint`: a hex to build the body in, null for the model's own colour,
   // undefined for a street car's paint (streetPaint above)
   // (asNote: on any device a note in the book first, for one of the many on a full highway: city/traffic.js rush)
@@ -4739,7 +4730,31 @@
     if (n) { try { rebuildCarGrid(); } catch (e) {} }
     return n;
   };
-  CBZ.cityScrapCar = function (car) {
+  /* A CAR SOMEBODY SEES DOES NOT GO BEFORE HIS EYES. Whoever was done with one (a delivery, a convoy that was over, a car just
+     sold) took it out by a clock or a distance, and it blinked out at the kerb. It stands there, or drives on as it did, until
+     nobody sees it; taken or bought by him meanwhile, it is his. (made in this very step, or drawn nowhere: gone at once) */
+  function seenCar(car, anywhere) {
+    if (!anywhere && g.mode !== "city" || g.state !== "playing" || CBZ.cardUp || !CBZ.unseen || !car.pos || CBZ.isMadeNow && CBZ.isMadeNow(car)) return false;
+    let o = car.group;
+    if (car._deferred || car._shed) { if (!(CBZ.farForms && CBZ.farForms.has(car))) return false; }
+    else if (!car._proxy) for (; !o || !o.isScene; o = o.parent) if (!o || !o.visible) return false;
+    return !CBZ.unseen({ x: car.pos.x, y: car.pos.y || 0, z: car.pos.z, r: car.dims ? car.dims.length / 2 : 2.4, h: 1.6 });
+  }
+  const goingCars = new WeakSet();      // (not a field of the car's: core/sight.js madeNow says why)
+  CBZ.cityCarGoing = (car) => goingCars.has(car);
+  CBZ.cityCarGone = function (car, out) {
+    if (!car || goingCars.has(car)) return !!car;
+    if (car.player || !seenCar(car)) { out(car); return true; }
+    const owned = car.owned, stolen = car.stolen;
+    goingCars.add(car);
+    CBZ.unseen({ get x() { return car.pos.x; }, get y() { return car.pos.y || 0; }, get z() { return car.pos.z; }, r: car.dims ? car.dims.length / 2 : 2.4, h: 1.6 }, function () {
+      goingCars.delete(car);
+      if (!car.player && !(car.owned && !owned) && !(car.stolen && !stolen)) out(car);
+    });
+    return true;
+  };
+  CBZ.cityScrapCar = function (car) { return !!car && !car._scrapped && CBZ.cityCarGone(car, scrapCar); };
+  function scrapCar(car) {
     // (one that has no body gets none now, only to lose it: a tenth of a second)
     if (car && (car._deferred || car._shed)) { if (car._proxy && CBZ.carInstances) CBZ.carInstances.release(car); leaveSleep(car); } else wakeCar(car);
     if (!car || car._scrapped) return false;
@@ -4773,7 +4788,7 @@
       });
     }
     return true;
-  };
+  }
 
   // ---- CUSTOM-VISUAL VEHICLE REGISTRATION ---------------------------------
   // Turn an already-built THREE.Group (emergency truck, farm tractor) into a
@@ -5607,7 +5622,7 @@
     const wasSeated = !!(p.group && (p._npcAttached || p._occCar === c));
     const exitAt = { x: spot.x, z: spot.z, y: gy };
     if (p._npcAttached && CBZ.cityUnseat) {
-      try { CBZ.cityUnseat(p, { x: spot.x, z: spot.z, y: gy, state: p.dead ? "dead" : (opts.state || "walk") }); } catch (e) {}
+      try { CBZ.cityUnseat(p, { x: spot.x, z: spot.z, y: gy, door: true, state: p.dead ? "dead" : (opts.state || "walk") }); } catch (e) {}
     } else if (p.pos && p.pos.set) {
       p.pos.set(spot.x, gy, spot.z);
       if (p.group) { p.group.position.copy(p.pos); p.group.visible = !p._spawnHidden; }
@@ -6022,7 +6037,7 @@
     const spot = occDoorSpot(car, S && S.side < 0 ? -1 : 1, S ? S.row : 0, null, id);
     const gy = doorGround(car, spot.x, spot.z), attached = !!ped._npcAttached;
     if (attached && CBZ.cityUnseat) {
-      try { CBZ.cityUnseat(ped, { x: spot.x, z: spot.z, y: gy, state: ped.dead ? "dead" : "walk" }); } catch (e) {}
+      try { CBZ.cityUnseat(ped, { x: spot.x, z: spot.z, y: gy, door: true, state: ped.dead ? "dead" : "walk" }); } catch (e) {}
     } else {
       ped.pos.set(spot.x, gy, spot.z);
       if (ped.group) { ped.group.position.copy(ped.pos); ped.group.visible = !ped._spawnHidden; }
@@ -7036,24 +7051,25 @@
      of its own — it seats the wreck on the ground, asks crashdeform for the
      look, and turns the record into scenery.
 
-     BUDGET: hard cap on live husks (oldest goes first, and it goes by the
-     ordinary disposal path), plus a lifetime, plus a "not while you are
-     watching" gate on the despawn. The cap is also what protects the ambient
+     BUDGET: a cap on live husks (the oldest nobody sees goes first; only at
+     twice the cap the farthest goes whoever looks), plus a lifetime, and it
+     goes only once nobody sees it. The cap is also what protects the ambient
      TRAFFIC POOL — traffic.js recycles far cars to keep the streets busy, and
      a husk is a car it can never recycle, so an uncapped graveyard would
      quietly empty the city.
      ============================================================ */
   const HUSK_MAX = 10;                       // live burnt-out wrecks
   const HUSK_LIFE = 165;                     // seconds before it is allowed to go
-  const HUSK_HARD = 420;                     // ...and the age at which it goes regardless
   const husks = [];
   function makeHusk(car) {
     if (!car || !car.group || !car.group.parent) return false;
     if (car._husk) return true;
-    // oldest first — reuses the ordinary teardown, so a retired husk is
-    // disposed exactly the way an exploded car always was
+    // the oldest nobody sees, by the ordinary teardown. (It was the oldest, seen or not: the eleventh car to burn
+    // in a street took the first out of it before your eyes.)
     while (husks.length >= HUSK_MAX) {
-      const old = husks.shift();
+      let i = husks.findIndex((h) => !h || h._reap || !seenCar(h, true));
+      if (i < 0) { if (husks.length < 2 * HUSK_MAX) break; i = 0; for (let k = 1; k < husks.length; k++) if (camD2(husks[k]) > camD2(husks[i])) i = k; }
+      const old = husks.splice(i, 1)[0];
       if (old && !old._reap) disposeCar(old);
     }
     car._husk = true;
@@ -7086,9 +7102,7 @@
     return true;
   }
   // Ticked from the SAME order-38 pass that already owns the reaper, so this
-  // adds no updater. A husk only leaves when it is old, out of sight and far
-  // enough away that its disappearance cannot be witnessed — with a hard
-  // ceiling so a wreck parked in the player's driveway still eventually goes.
+  // adds no updater. A husk only leaves when it is old and nobody sees it.
   // one that burnt out in somebody else's hands
   CBZ.cityCarHusk = function (car) { if (!car || car._husk) return; wakeCar(car); car.dead = car._exploded = true; car._onFire = car._smoking = false; if (!makeHusk(car)) disposeCar(car); };
   const HUSK_SMOULDER = 34;                  // seconds a fresh hulk keeps seeping
@@ -7106,11 +7120,7 @@
       }
     }
     if (car._huskT < HUSK_LIFE) return;
-    // 160 u is deliberately PAST the 150 u group-visibility cull the traffic
-    // loop applies, so a husk that retires here was provably not being drawn.
-    // Cheaper and quieter than CBZ.npcTransitionSafe, which would also pump
-    // the shared crowd-spawn guard counters that another audit is pinned on.
-    if (car._huskT < HUSK_HARD && nearCam(car, 160)) return;
+    if (seenCar(car, true)) { car._huskT = HUSK_LIFE - 1; return; }      // (asked again in a second)
     const i = husks.indexOf(car);
     if (i >= 0) husks.splice(i, 1);
     disposeCar(car);
@@ -7181,6 +7191,7 @@
       for (let i = all.length - 1; i >= 0; i--) if (all[i]._reap) all.splice(i, 1);
     }
   });
+  function camD2(car) { const cm = CBZ.camera.position, dx = car.pos.x - cm.x, dz = car.pos.z - cm.z; return dx * dx + dz * dz; }
   function nearCam(car, r) {
     const cm = CBZ.camera.position, dx = car.pos.x - cm.x, dz = car.pos.z - cm.z;
     return dx * dx + dz * dz < r * r;

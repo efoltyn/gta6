@@ -1701,6 +1701,7 @@
       }
       if (ped.armed && !ped._tailorJ && CBZ.gunSoon) CBZ.gunSoon(ped);
     }
+    if (CBZ.madeNow) CBZ.madeNow(ped);
     return ped;
   }
   // Spread a cold actor across updates. A retry must see the same face, build,
@@ -3109,7 +3110,12 @@
       if (o.material) { const m = o.material; if (Array.isArray(m)) m.forEach((x) => x && !x._shared && !x._cbzClothKey && x.dispose && x.dispose()); else if (!m._shared && !m._cbzClothKey && m.dispose) m.dispose(); }
     });
   };
-  CBZ.cityDespawnPed = removeVendor;
+  // (for everybody else: one in view walks off first, and a body in view lies where it lies until the corpse law takes it)
+  CBZ.cityDespawnPed = function (ped) {
+    if (!ped || CBZ.leave && CBZ.leave.later(ped, CBZ.cityDespawnPed)) return;
+    if (ped.dead && !ped.culled && !ped.collected && g.state === "playing" && !CBZ.cardUp && CBZ.cityPeds.indexOf(ped) >= 0 && CBZ.corpseMayReap && !CBZ.corpseMayReap(ped)) return;
+    removeVendor(ped);
+  };
   CBZ.cityPostVendor = postVendor;      // (city/shopnight.js: the keeper who comes in at his door, the one who comes down the stairs)
 
   /* ---- THE PHONE POPULATION BUDGET: the crowd nobody can see sleeps ------
@@ -4321,7 +4327,7 @@
       const sl = shops[i], sb = sl && sl.building;
       if (!sl || !sb) continue;
       if ((lot && sl === lot) || sameB(sb, b) || sameB(sb, realB) || isVendorHostDown(sl, sb)) {
-        if (sb.vendor && !sb.vendor.dead) { removeVendor(sb.vendor); sb.vendor = null; }
+        if (sb.vendor && !sb.vendor.dead) { CBZ.cityDespawnPed(sb.vendor); sb.vendor = null; }      // (he walks off, if you see him)
       }
     }
   });
@@ -4369,7 +4375,7 @@
       const b = lot && lot.building; if (!b || !b.vendorSpot) continue;
       if (isVendorHostDown(lot, b)) {
         // (a shop that burns: city/getout.js walks him out of it, he is not taken from behind his counter)
-        if (b.vendor && !b.vendor.dead && !(CBZ.getOut && CBZ.getOut.on(lot))) { removeVendor(b.vendor); b.vendor = null; }
+        if (b.vendor && !b.vendor.dead && !(CBZ.getOut && CBZ.getOut.on(lot))) { CBZ.cityDespawnPed(b.vendor); b.vendor = null; }
         continue;
       }
       const vs = b.vendorSpot;
@@ -4391,16 +4397,18 @@
         // a vendor you shot and put on the floor (alive, bleeding) is still
         // there when the shop shuts: he gets up or he dies, he never vanishes
         if (CBZ.vitals && CBZ.vitals.state && CBZ.vitals.state(v) !== "ok") continue;
-        // (systems/leave.js's rule: off the screen, behind a wall, or past
-        // the farthest a watched rig is still drawn)
-        const gone = CBZ.leave ? CBZ.leave.unseen(v.pos || vs) : vendorPlaceSafe(vs.x, vs.z);
         // THE COUNTER CAME AFTER HIM. A town's shop is a record long before its shell stands, and the keeper was posted
         // where the record thought his counter would be: when the shell came, with its own plan, he stood in the middle
         // of it to the belt, for as long as he lived. He goes behind it while nobody looks.
-        if (gone && v._vsX != null && Math.hypot(v._vsX - vs.x, v._vsZ - vs.z) > 0.25 && !v.rage && Math.hypot(v.pos.x - v._vsX, v.pos.z - v._vsZ) < 0.8) {
+        const aside = v._vsX != null && Math.hypot(v._vsX - vs.x, v._vsZ - vs.z) > 0.25 && !v.rage && Math.hypot(v.pos.x - v._vsX, v.pos.z - v._vsZ) < 0.8;
+        // (who stays where he is is not asked about: a dozen keepers a frame were, each with his lines of sight)
+        const shuts = !(openNow && d2 <= VEND_KEEP2); if (!aside && !shuts) continue;
+        // (systems/leave.js's rule: off the screen, behind a wall, or past the farthest a watched rig is still drawn)
+        if (!(CBZ.leave ? CBZ.leave.unseen(v.pos || vs) : vendorPlaceSafe(vs.x, vs.z))) continue;
+        if (aside) {
           v.pos.x = v._vsX = vs.x; v.pos.z = v._vsZ = vs.z; v.group.rotation.y = vs.face; if (v._mv && CBZ.moves && CBZ.moves.reset) CBZ.moves.reset(v._mv, v.pos); if (CBZ.bodyTeleported) CBZ.bodyTeleported(v);
         }
-        if (!(openNow && d2 <= VEND_KEEP2) && gone) { removeVendor(v); b.vendor = null; }
+        if (shuts) { removeVendor(v); b.vendor = null; }
         continue;
       }
       if (want && posted < VEND_POST_BUDGET && !(_vendCut && !_vendCut.done) && vendorPlaceSafe(vs.x, vs.z)) {
@@ -6660,7 +6668,7 @@
          strictly stronger than a yaw cone. A refused warp simply retries. */
       if (d > 60 && !P.driving && !P._aircraft) {
         const wx = P.pos.x + 3, wz = P.pos.z;
-        const safe = CBZ.npcTransitionSafe ? CBZ.npcTransitionSafe(wx, wz) : true;
+        const safe = (CBZ.npcTransitionSafe ? CBZ.npcTransitionSafe(wx, wz) : true) && (!CBZ.unseen || CBZ.unseen(ped.pos));
         if (safe) { ped.pos.set(wx, 0, wz); if (CBZ.bodyTeleported) CBZ.bodyTeleported(ped); }
       }
       if (d > 4.5) { const fp = companionFollowPoint(ped, P); ped.target.set(fp.x, 0, fp.z); }
@@ -9981,7 +9989,7 @@
   // what of it is still about once he is not there to play it: gone, or lying there for s seconds
   function pitchOver(K, s) {
     const C = CBZ.carry, i = PITCHES.indexOf(K); if (i >= 0) PITCHES.splice(i, 1);
-    for (const o of [K.shut, K.open, K.guitar]) { const ch = o && C.who(o); if (ch) C.drop(ch, o, { leave: true }); if (!o || !o.parent) continue; if (s && !ch) C.leave(o, s); else o.parent.remove(o); }
+    for (const o of [K.shut, K.open, K.guitar]) { const ch = o && C.who(o); if (ch) C.drop(ch, o, { leave: true }); if (!o || !o.parent) continue; if (!ch) C.leave(o, s || 1); else o.parent.remove(o); }
   }
   function pitches(dt) {
     if (!PITCHES.length || (_pitchT -= dt) > 0) return; _pitchT = 1; const me = CBZ.player && CBZ.player.pos; if (!me) return;
@@ -10825,7 +10833,8 @@
       // cityDropHeld answers "the owner of this drop is still on the ground";
       // when he is collected (or culled) the drop resumes its normal 30 s life
       // from that moment. Degrade-safe: no morgue.js → the old flat 30 s.
-      if (d.t > 30 && !(CBZ.cityDropHeld && CBZ.cityDropHeld(d))) removeDrop(i);
+      // And never while one looks at it (core/sight.js); sixty of them lying about is the limit.
+      if (d.t > 30 && !(CBZ.cityDropHeld && CBZ.cityDropHeld(d))) { if (CBZ.cityDrops.length > 60 && i < 20 || CBZ.unseenAge(d, { x: d.x, y: d.y, z: d.z, r: 0.5, h: 0.3 })) removeDrop(i); }
       else if (d.t > 30) d.t = 29;
     }
   });

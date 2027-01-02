@@ -1140,6 +1140,7 @@
     const m = r.vertical ? r.z : r.x, h = r.len / 2;
     return [Math.max(-h, r.deckLo != null ? r.deckLo - m : -h) + pad, Math.min(h, r.deckHi != null ? r.deckHi - m : h) - pad];
   }
+  const unseenCar = (x, z, y) => !CBZ.unseen || CBZ.unseen({ x: x, z: z, y: y, r: 3.6, h: 2.8 });
   function roadApproach(A, tx, tz) {
     if (!CBZ.roadsNear) return null;
     const list = CBZ.roadsNear(tx, tz, 140, _emgNear);
@@ -1154,14 +1155,13 @@
     }
     if (!best || bd > 140) return null;
     const r = best, ta = r.vertical ? tz - r.z : tx - r.x, span = deckSpan(r, 4), on = function (a) { return Math.max(span[0], Math.min(span[1], a)); };
-    // start 150 m back on whichever side has the road for it (the longer side)
-    let sa = on(ta + (ta > 0 ? -150 : 150));
-    // never materialise in plain view of the player: take the other side
-    const cam = CBZ.camera && CBZ.camera.position;
-    if (cam && CBZ.roadInView) {
-      const px = r.vertical ? r.x : r.x + sa, pz = r.vertical ? r.z + sa : r.z;
-      if (Math.hypot(px - cam.x, pz - cam.z) < 140 && CBZ.roadInView(px, pz)) sa = on(ta + (ta > 0 ? 150 : -150));
+    // start 150 m back on whichever side has the road for it (the longer side), further back or on the other where one sees that
+    let sa = null;
+    for (const d of [150, -150, 230, -230, 320, -320, 450, -450]) {
+      const s = on(ta - Math.sign(ta || 1) * d); if (Math.abs(s - ta) < 60) continue;
+      if (unseenCar(r.vertical ? r.x : r.x + s, r.vertical ? r.z + s : r.z)) { sa = s; break; }
     }
+    if (sa == null) return false;                     // (all of the road lies before his eyes: the next call)
     const dir = ta >= sa ? 1 : -1;
     const lane = laneOffset(r, dir, 0);
     return { road: r, dir: dir, along: ta,
@@ -1225,8 +1225,7 @@
     const dir = ga >= sa ? 1 : -1, lane = laneOffset(r0, dir, 0);
     const sx = r0.vertical ? r0.x + lane : r0.x + sa, sz = r0.vertical ? r0.z + sa : r0.z + lane;
     // a truck does not appear out of nothing in front of you
-    const cam = CBZ.camera && CBZ.camera.position;
-    if (cam && CBZ.roadInView && Math.hypot(sx - cam.x, sz - cam.z) < 140 && CBZ.roadInView(sx, sz)) return null;
+    if (!unseenCar(sx, sz)) return null;
     return { road: r0, dir: dir, sx: sx, sz: sz, route: route };
   }
 
@@ -1283,14 +1282,13 @@
      the grid (that is what steers it), and never into being before your eyes. */
   const KM = 1000;
   function downtownStart(A, kind, tx, tz) {
-    const m = A.ROAD || 18, inside = (x, z) => x > A.minX - m && x < A.maxX + m && z > A.minZ - m && z < A.maxZ + m, cam = CBZ.camera && CBZ.camera.position; let H = null, hd = KM, best = null, bs = 1e9;
+    const m = A.ROAD || 18, inside = (x, z) => x > A.minX - m && x < A.maxX + m && z > A.minZ - m && z < A.maxZ + m; let H = null, hd = KM, best = null, bs = 1e9;
     if (kind === "ambulance") for (const S of [A.shopLots, A.lots]) for (const l of S || []) if (l && l.kind === "hospital" && !l.demolished && l.building) { const d = Math.hypot(l.cx - tx, l.cz - tz); if (d < hd) { hd = d; H = l; } }
     for (const r of A.roads) {
       if (!r || r.elevated || !(r.len >= 60) || (CBZ.roadOpen && !CBZ.roadOpen(r))) continue; const lim = r.len / 2 - 6, c = r.vertical ? tz - r.z : tx - r.x, h0 = H ? (r.vertical ? H.cz - r.z : H.cx - r.x) : 0, L = H ? [h0, h0 + 14, h0 - 14, h0 + 30, h0 - 30] : [c - 260, c + 260, 0];
       for (let s of L) {
         s = Math.max(-lim, Math.min(lim, s)); const x = r.vertical ? r.x : r.x + s, z = r.vertical ? r.z + s : r.z; if (!inside(x, z)) continue; const d = Math.hypot(x - tx, z - tz); if (d < (H ? 40 : 120)) continue;
-        if (cam && CBZ.roadInView && Math.hypot(x - cam.x, z - cam.z) < 160 && CBZ.roadInView(x, z)) continue;
-        const k = H ? Math.hypot(x - H.cx, z - H.cz) : Math.abs(d - 260); if (k >= bs) continue; const dir = c >= s ? 1 : -1, lane = laneOffset(r, dir, 0);
+        const k = H ? Math.hypot(x - H.cx, z - H.cz) : Math.abs(d - 260); if (k >= bs || !unseenCar(x, z)) continue; const dir = c >= s ? 1 : -1, lane = laneOffset(r, dir, 0);
         // (whoever left his car at the hospital's kerb: it stood behind it with the siren on and never left)
         const X = r.vertical ? r.x + lane : x, Z = r.vertical ? z : r.z + lane; if ((CBZ.cityCars || []).some((q) => q.pos && !q.dead && Math.abs(r.vertical ? q.pos.x - X : q.pos.z - Z) < 2.8 && Math.abs(r.vertical ? q.pos.z - Z : q.pos.x - X) < 10)) continue;
         bs = k; best = { road: r, dir: dir, sx: r.vertical ? r.x + lane : x, sz: r.vertical ? z : r.z + lane };
@@ -1305,7 +1303,7 @@
     // the islands: the unit standing at the station drives out first
     if (isle) {
       const u = takeParked(A, kind);
-      if (u) { if (rollOut(u, A, tx, tz)) return u; despawnEmergency(u); }
+      if (u) { if (rollOut(u, A, tx, tz)) return u; u._parkedUnit = true; parked.push(u); }      // (no road there from its bay: it stands)
     }
     // DOWNTOWN: the engine standing in Engine Co. 7's bay (city/firehouse.js)
     // is the one that answers. It leaves from the street in front of its door
@@ -1317,8 +1315,7 @@
         if (!u._firehouse || u.kind !== kind || u.dead || u._reap || u.player || u.stolen || !u.group || !u.group.parent) continue;
         const X = CBZ.cityFirehouseExit(u);
         if (!X) break;
-        const cam = CBZ.camera && CBZ.camera.position;
-        if (cam && Math.hypot(u.pos.x - cam.x, u.pos.z - cam.z) < 140 && CBZ.roadInView && (CBZ.roadInView(u.pos.x, u.pos.z) || CBZ.roadInView(X.x, X.z))) break;
+        if (!unseenCar(u.pos.x, u.pos.z) || !unseenCar(X.x, X.z)) break;
         parked.splice(i, 1); u._parkedUnit = false;
         u.pos.x = X.x; u.pos.z = X.z; u.heading = X.heading;
         if (u.group) { u.group.position.x = X.x; u.group.position.z = X.z; }
@@ -1328,7 +1325,7 @@
       }
     }
     const ap = isle ? (stationStart(A, kind, tx, tz) || roadApproach(A, tx, tz)) : offDowntown(A, tx, tz) ? roadApproach(A, tx, tz) : null;
-    if (isle && !ap) return null;                 // no road reaches it: nobody drives through the houses
+    if (isle && !ap || ap === false) return null;  // no road reaches it: nobody drives through the houses
     // downtown: off the avenue nearest its hospital, or two streets away
     const dt = ap ? null : downtownStart(A, kind, tx, tz), r = ap ? ap.road : dt ? dt.road : A.roads[(Math.random() * A.roads.length) | 0];
     const dir = ap ? ap.dir : dt ? dt.dir : (Math.random() < 0.5 ? 1 : -1);
@@ -1926,12 +1923,10 @@
           e.tx = rr.vertical ? rr.x : rr.x + e.roadDir * rr.len / 2;
           e.tz = rr.vertical ? rr.z + e.roadDir * rr.len / 2 : rr.z;
           steerEmergency(e, dt, A);
-          const cam = CBZ.camera.position;
-          // gone only where the camera cannot see it (core/sight.js), not at 175 m
-          const far = Math.hypot(e.pos.x - cam.x, e.pos.z - cam.z) > 175 && !(CBZ.sightCanSee && CBZ.sightCanSee(e.pos.x, (e.pos.y || 0) + 1.5, e.pos.z, 5));
+          // gone only where nobody sees it (core/sight.js), not at 175 m
           const pa = rr.vertical ? e.pos.z - rr.z : e.pos.x - rr.x;
           const sp = deckSpan(rr, 8), atEnd = e.roadDir > 0 ? pa > sp[1] : pa < sp[0];
-          if (far || ((atEnd || e.stuckT > 3 || e.t > 20) && !(CBZ.roadInView && CBZ.roadInView(e.pos.x, e.pos.z)))) {
+          if ((atEnd || e.stuckT > 3 || e.t > 12) && !(e.askT > e.t) && (e.askT = e.t + 0.5, unseenCar(e.pos.x, e.pos.z, e.pos.y))) {
             if (e.target) e.target._emgClaimed = false; despawnEmergency(e); emg.splice(i, 1); continue;
           }
           emgCollide(e, dt);
@@ -1952,7 +1947,11 @@
         const outZ = e.pos.z < A.minZ - 14 || e.pos.z > A.maxZ + 14;
         // stuckT: clampToCity pins the truck at the rim, so "wedged at the edge"
         // is the real despawn cue out there (plus the old timeout)
-        if (outX || outZ || e.t > 14 || e.stuckT > 3) { if (e.target) e.target._emgClaimed = false; despawnEmergency(e); emg.splice(i, 1); continue; }
+        if (outX || outZ || e.t > 14 || e.stuckT > 3) {
+          if (e.target) e.target._emgClaimed = false;
+          // (an ambulance was gone at the kerb before one's eyes fourteen seconds after it had loaded: on, or it stands, until nobody sees it)
+          if (!(e.askT > e.t) && (e.askT = e.t + 0.5, unseenCar(e.pos.x, e.pos.z, e.pos.y))) { despawnEmergency(e); emg.splice(i, 1); continue; }
+        }
       }
 
       emgCollide(e, dt);   // solid to the player, on foot or behind the wheel

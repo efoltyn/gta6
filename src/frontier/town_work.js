@@ -62,7 +62,10 @@
   const V=blank(VISIT?16:7),MODELS=["Kotori Pip","Bison Vista","Bison Vista","Kotori Kaze","Bison Frontier","Bison Rampart"],PAINT=[0x7a2f2a,0x2f4a63,0xb9b8b0,0x2c2e31,0x55624a,0x9a8a68];
   const take=(m,small,at)=>{const b=m.char&&box(++V.n,small),A=C.city&&C.city.arena;if(!b)return;if(at&&A)C.carry.put(b,A.root,at.x,F.height(at.x,at.z)+.95,at.z,m.group?m.group.rotation.y:0);if(C.carry(m.char,b,{keep:true}))V.box=b;else if(b.parent)b.parent.remove(b);};
   function put(m){
-    const b=V.box;if(!b)return;V.box=null;const D=V.job&&(V.job.drop||V.job.door),A=C.city&&C.city.arena;if(VISIT||!D||!A||V.phase!=="carry"){const ch=C.carry.who(b);if(ch)C.carry.drop(ch,b,{leave:true});if(b.parent)b.parent.remove(b);return;}
+    const b=V.box;if(!b)return;V.box=null;const D=V.job&&(V.job.drop||V.job.door),A=C.city&&C.city.arena;if(VISIT||!D||!A||V.phase!=="carry"){const ch=C.carry.who(b),c=V.car,g=c&&c.group;if(!ch){if(b.parent)b.parent.remove(b);return;}
+      /* into the car, if he stands at it; else he goes off with it in his arms. (It was gone out of them) */
+      if(g&&m&&hyp(m.pos.x-c.pos.x,m.pos.z-c.pos.z)<4){C.carry.drop(ch,b,{leave:true});const l=(c.dims&&c.dims.length||4.4)/2;C.carry.put(b,g,0,.42,.75-l,0);}
+      else if(!C.unseen||C.unseen(b)){C.carry.drop(ch,b,{leave:true});if(b.parent)b.parent.remove(b);}else if(upset(m))C.carry.spill(ch,null,b);return;}
     const k=V.stack.length,x=D.x-D.nx*.55-D.nz*(.62+.52*(k%2)),z=D.z-D.nz*.55+D.nx*(.62+.52*(k%2)),y=k>1?V.stack[k-2].position.y+V.stack[k-2].userData.h:F.height(x,z),yaw=Math.atan2(D.nx,D.nz)+Math.PI/2+(H(k,V.n,7)-.5)*.3;
     b.name="a box at the door";V.stack.push(b);if(!(m&&!m.dead&&C.verbs&&C.verbs.putDown&&C.verbs.putDown(m,b,{x,y,z,yaw,root:A.root},{carry:true})))C.carry.put(b,A.root,x,y,z,yaw);
   }
@@ -76,7 +79,7 @@
     const c=C.cityAddParkedCar(c0.x,c0.z,c0.face,{modelName:VISIT?MODELS[(H(j.x,V.n*3.3,0xa5)*MODELS.length)|0]:"Bison Hauler",color:VISIT?PAINT[(H(V.n,j.z,0xa6)*PAINT.length)|0]:[0xe6e3da,0x3f6b57,0x8d3b2e,0x35506e,0xc9a23a][(H(j.x,j.z,0xa3)*5)|0],force:true});if(!c||!c.pos)return;c._persist=true;
     // (it never stands where it is made, a street corner with traffic: it drives from its first moment. Far off nobody
     // needs a man at the wheel, a phone has no cabin for him there; crew() puts him in when there is one)
-    const old=V.stack.splice(0);if(F.keepBoxes&&!VISIT)F.keepBoxes(old);else for(const b of old)if(b.parent)b.parent.remove(b);c._crewIn=true;      /* (what is in them, and at whose door they stay: city/nightgoods.js) */
+    const old=V.stack.splice(0);if(F.keepBoxes&&!VISIT)F.keepBoxes(old);else for(const b of old)C.carry.leave(b,1);c._crewIn=true;      /* (what is in them, and at whose door they stay: city/nightgoods.js) */
     Object.assign(V,{car:c,man:null,two:null,pair:VISIT&&H(V.n*5.1+j.z,j.x,0xa7)<.55,buys:VISIT&&/food|store|hardware|clothing|electronics|pharmacy|pawn/.test(j.lot.pick.shopKind)&&H(V.n*7.3+j.x,j.z,0xa8)<.6,job:j,town:i,phase:"go",why:"",t:0,trip:0,last:j.name,still:0,warned:false,ask:1.2,px:c.pos.x,pz:c.pos.z,trips:2+((H(j.x,V.n,0xa4)*3)|0)});F.streetDrive(c,V.town,{x:j.x,z:j.z,via:j.via},10,1.6);
   }
   const hire=(x,z)=>{const m=C.cityPostNpc(x,z,VISIT?{src:"a visitor",archetype:"resident",kind:"civilian",aggr:.15,wealth:.35+.4*H(V.n,x,0xa9)}:{src:"the van",job:"delivery driver",archetype:"laborer",kind:"civilian",outfit:"coveralls",aggr:.25,wealth:.3});if(m)m.controlled=true;return m;};

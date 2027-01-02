@@ -112,7 +112,7 @@ DW.def(function () {
     const mesh = m.mesh(DW.mat.plain); mesh.castShadow = false; w.root.add(mesh); mesh.updateMatrixWorld(true); const T = { o, w, mesh, tris: mesh.geometry.index.count, cut: false, A: w.W(...o.a, new V3()), Bb: w.W(...o.b, new V3()), D: w.W(...o.d, new V3()) }; T.u = T.Bb.clone().sub(T.A); T.v = T.D.clone().sub(T.A); T.lu = T.u.length(); T.lv = T.v.length(); T.n = new V3().crossVectors(T.u, T.v).normalize(); T.u.normalize(); T.v.normalize(); return T;
   }
   function netStep(T, dt) {
-    if (T.cut) { if (T.mesh.visible) { T.drop = (T.drop || 0) + dt; T.mesh.position.y -= dt * 0.5 * Math.min(1, T.drop); T.mesh.scale.y = Math.max(0.12, 1 - T.drop * 0.3); if (T.drop > 4) T.mesh.visible = false; } return; }
+    if (T.cut) { if (T.mesh.visible) { T.drop = (T.drop || 0) + dt; if (T.drop < 4) T.mesh.position.y -= dt * 0.5 * Math.min(1, T.drop); T.mesh.scale.y = Math.max(0.12, 1 - T.drop * 0.3); if (T.drop > 4 && (!CBZ.unseen || CBZ.unseen(T.mesh))) T.mesh.visible = false; } return; }
     if (me.mode !== "swim" || J.caught) return; _a.copy(me.p).sub(T.A); const h = _a.dot(T.n), u = _a.dot(T.u), v = _a.dot(T.v); if (Math.abs(h) > 0.42 || u < 0 || v < 0 || u > T.lu || v > T.lv) return;
     // come at it slowly and it only leans on you; charge it and it has you
     const vn = Math.abs(me.v.dot(T.n)); if (vn > 0.85 || (T.lean || 0) > 1.6) { J.caught = { T, left: 3.2, t: 0 }; T.lean = 0; me.fear = Math.min(1, me.fear + 0.22); me.jolt = 0.5; S.thud(me.p, 0.2); } else { T.lean = (T.lean || 0) + dt * (vn > 0.2 ? 1 : 0.2); me.p.addScaledVector(T.n, Math.sign(h || 1) * (0.42 - Math.abs(h)) * ez(6, dt)); const s = me.v.dot(T.n); if (s * h < 0) me.v.addScaledVector(T.n, -s * 0.9); }

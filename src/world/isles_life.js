@@ -48,6 +48,7 @@
   function near(x, z, r) { const P = CBZ.player && CBZ.player.pos; return !!P && (P.x - x) * (P.x - x) + (P.z - z) * (P.z - z) < r * r; }
   function dist(x, z) { const P = CBZ.player.pos; return Math.hypot(P.x - x, P.z - z); }
   function unseen(x, y, z) { return !CBZ.leave || !CBZ.leave.unseen || CBZ.leave.unseen({ x: x, y: y, z: z }); }
+  function hidden(x, y, z) { return !CBZ.unseen || CBZ.unseen({ x: x, y: y, z: z, r: 3, h: 2 }); }      // (a hull, a stack)
   function pay(n) {
     n = Math.round(n); if (n <= 0) return true;
     if ((g.cash | 0) < n) return false;
@@ -675,13 +676,13 @@
         // (taken off the water by the game is not lost: a new start, an island put away. She was seen to go down, or she is where she was)
         if (CBZ.cityCars.indexOf(c) < 0) { emptyDeck(); B.car = null; B.dressed = false; if (B.sunk) lostHer(); }
         // left lying off, and you somewhere else: a harbor sends somebody out for an empty boat, and that is paid for
-        else if (!B.sunk && CBZ.player._vehicle !== c && Math.hypot(c.pos.x - A.center.x, c.pos.z - A.center.z) > A.radius + 330 && !near(c.pos.x, c.pos.z, 300) && !near(site(A).x, site(A).wz, 60)) broughtIn(c, A);
+        else if (!B.sunk && CBZ.player._vehicle !== c && Math.hypot(c.pos.x - A.center.x, c.pos.z - A.center.z) > A.radius + 330 && !near(c.pos.x, c.pos.z, 60) && hidden(c.pos.x, c.pos.y, c.pos.z) && hidden(site(A).x, 0, site(A).wz)) broughtIn(c, A);
         else if (B.sunk) { if (!near(c.pos.x, c.pos.z, 60)) { try { CBZ.cityScrapCar(c); } catch (e) {} lostHer(); } }
         else if (S.owed > 0 && S.due != null && days() > S.due && A.id === HOME && CBZ.player._vehicle !== c && !near(c.pos.x, c.pos.z, 45) && !near(B.x, B.z, 45) && unseen(B.x, 2, B.z)) seize();
       } else if (S.boat.st === "sea" && S.boat.island === A.id) putAfloat();
       if (S.boat.st === "hole" && !B.model && A.id === HOME && unseen(B.x, 2, B.z)) hoistOnStand();
       // boards that walked off are made up again when nobody looks
-      if (B.rack && B.model && S.boat.boards < BOARDS && !near(site(A).stackX, site(A).stackZ, 24)) { let n = 0; for (const it of B.rack) if (!it.gone && it.own === "timber") n++; if (n < BOARDS - S.boat.boards) refill(A); }
+      if (B.rack && B.model && S.boat.boards < BOARDS && hidden(site(A).stackX, site(A).top, site(A).stackZ)) { let n = 0; for (const it of B.rack) if (!it.gone && it.own === "timber") n++; if (n < BOARDS - S.boat.boards) refill(A); }
     }
   });
   function refill(A) { const L = site(A); for (let i = 0; i < 4; i++) { let has = false; for (const q of B.rack) if (!q.gone && q.own === "timber" && Math.abs(q.z - (L.stackZ - 0.28 + i * 0.185)) < 0.05) has = true; if (!has) B.rack.push(G.item("board", { x: L.stackX, y: L.top + 0.345, z: L.stackZ - 0.28 + i * 0.185, own: "timber", use: useBoard })); } rackTops(); }

@@ -138,7 +138,7 @@
       // it burns, it is his, there is nobody at the wheel, or somebody is out of it already
       if(c.dead||c.player){if(R.men.length)meet(R,"car");else{if(c.dead)missing(R);finish("stopped");}return;}
       if(R.men.length&&(!up(R.men[0])||R.men.some(m=>!m.dead&&!m._walks&&!sits(m,c)))){meet(R,"shot");return;}
-      if(c._routeDrive&&R.phase==="road")R.s=c._routeDrive.s||R.s;if(d<75)man_(R);
+      if(c._routeDrive&&R.phase==="road")R.s=c._routeDrive.s||R.s;if(d<75||d<160&&!R.men.length&&!R.tried&&!c._deferred&&C.unseen(c.group))man_(R);
       if(d>540&&F.vehicleHidden(c)){if(C.cityScrapCar)C.cityScrapCar(c);R.car=null;const M=R.men;R.men=[];R.tried=false;if(M.length&&C.cityGangRelease){R.n=Math.max(1,M.filter(m=>!m.dead).length);C.cityGangRelease(M);}if(R.phase==="street")R.s=R.len;R.phase="far";R.at=0;return;}
       if(R.phase==="road"&&!R.by&&R.len-R.s<26&&F.streetDrive){R.phase="street";R.at=0;const b=L.building,q=b&&b.door||L.door||{x:L.cx,z:L.cz};c._routeDrive=null;F.streetDrive(c,R.town,{x:q.x+(q.nx||0)*7,z:q.z+(q.nz||0)*7},11,12);return;}
       const there=R.phase==="road"?R.len-R.s<3&&v<1:hyp(c.pos.x-L.cx,c.pos.z-L.cz)<32&&v<.8||R.at>70;if(there){F.roadmen.stop(c);R.phase="out";R.at=0;man_(R);if(!R.men.length&&!R.tried)R.phase="wait";return;}

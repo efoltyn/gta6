@@ -312,11 +312,11 @@ return mix(1.,.84+.32*bn(vec2(u*34.,v*2.2))*.7+.32*bn(vec2(u*2.2,v*34.))*.3,fd(m
     for(let k=LATER.length-1;k>=0;k--)if((LATER[k].t-=dt)<=0){const q=LATER.splice(k,1)[0];safe(q.f);}
     arming();if(HUM&&C.heavyVoice){const p=you();if(p)C.heavyVoice.bed("generator",.8,hyp(p.x-HUM.x,p.z-HUM.z,p.y||0),1.02);}
     acc+=dt;if(acc<.25)return;const s=acc;acc=0;if(!C.game||C.game.mode!=="city")return;hook();open_();const p0=you(),eye=C.quad&&C.quad.eye?C.quad.eye():null,p=p0&&eye||p0;if(!p)return;let b=null,bd=1e9;      // (what he looks at through a drone is there as well: systems/quadcopter.js)
-    for(const q of B){if(!q)continue;const d=hyp(max(0,abs(p.x-q.x)-q.plot.hx),max(0,abs(p.z-q.z)-q.plot.hz));q.d=d;if(d<bd){bd=d;b=q;}if(q.cols&&d>520)solidOff(q);else if(!q.cols&&d<420&&q.size)solidOn(q);if(q.recs.length&&d>330)clear(q);if(q.gunRoot&&(d>900||!q.size||q.gunRoot.parent!==ROOT))disarm(q);else if(!q.fl&&d<620&&q.size)arm(q);if(q.board&&d>900)unboard(q);else if(d<700&&q.size)board(q);}
+    for(const q of B){if(!q)continue;const d=hyp(max(0,abs(p.x-q.x)-q.plot.hx),max(0,abs(p.z-q.z)-q.plot.hz));q.d=d;if(d<bd){bd=d;b=q;}if(q.cols&&d>520)solidOff(q);else if(!q.cols&&d<420&&q.size)solidOn(q);if(q.recs.length&&d>330&&(d>1100||!q.recs.some(r=>r.r&&!C.unseen({x:r.x,z:r.z,r:6,h:4}))))clear(q);if(q.gunRoot&&(d>900||!q.size||q.gunRoot.parent!==ROOT))disarm(q);else if(!q.fl&&d<620&&q.size)arm(q);if(q.board&&d>900)unboard(q);else if(d<700&&q.size)board(q);}
     HUM=null;if(b&&b.size&&bd<160){const m=b.size>1?1:0,j=m?14:10;if(!has(b.hurt[m],j))HUM=m?b.at(121,63):b.at(48.9,22.2);}
-    if((slow-=s)<=0){slow=2;for(const q of B)if(q&&(q.size===0||q.d>q.most*160||!F.realm))lay(q);}
+    if((slow-=s)<=0){slow=2;for(const q of B)if(q&&(q.size===0||!F.realm||q.d>q.most*160&&C.unseen({x:q.x,z:q.z,y:0,r:hyp(q.plot.hx,q.plot.hz),h:12})))lay(q);}      // (its tents and lorries were fewer all at once, five hundred metres down the road)
     // (one flag a step, the nearest first: sixteen countries' cloth painted at once stood a tenth of a second)
-    {let w=null;for(const q of B)if(q&&q.size&&!flown(q)&&(!w||q.d<w.d))w=q;if(w)flag(w);}
+    {let w=null;for(const q of B)if(q&&q.size&&!flown(q)&&(!w||q.d<w.d)&&(!q.flag||q.flag.parent!==ROOT||C.unseen(Object.assign(q.at(29,40),{y:0,r:2,h:12}))))w=q;if(w)flag(w);}
     closed(s);for(const q of B)if(q&&q.men&&(q.d>780||!q.size))unman(q);if(b&&b.size&&bd<900)ready(b);if(b&&b.size&&bd<650)man(b);if(b&&bd<900&&C.army&&C.army.load&&!C.army.ready&&!step.asked){step.asked=true;safe(()=>C.army.load());}
     if(b&&b.size&&bd<480&&(p.y||0)<260)G.stand(b);else if(G.a&&G.a.b.d>560)G.leave();if(b&&b.size&&bd<200){park(b,p,s);}if(b&&p===p0)G.watch(b,p,s);
     const d=today();if(d!==last){last=d;for(const q of B)if(q){if(q.goneDay&&d-q.goneDay>2){q.gone=[0,0,0];q.goneDay=0;}if(q.d>420)mend(q);}}

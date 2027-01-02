@@ -464,7 +464,7 @@
     }
     if (sw.stadium.root !== F.root || (dist > Math.max(DROP_R, fieldR + 600) && !inRace)) { dropField(); return; }
     const S = F.ses;
-    const carsVis = inRace || (sw.stadium.shown && dist < 380);
+    const carsVis = inRace || (sw.stadium.shown && (dist < 380 || !!SG && SG.y > 12 && dist < SG.reach));      // (from the air one looks over the stands)
     for (const fc of F.cars) { if (fc.visual.group.visible !== carsVis) fc.visual.group.visible = carsVis; }
     if (S.me && !inRace) playerLeft();
     // THE RACER'S START: in his car on the grid, not beside it

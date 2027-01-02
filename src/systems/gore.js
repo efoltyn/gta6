@@ -2051,13 +2051,15 @@
     }
     rm(s.m);
   }
+  // out of the picture, and not at his heels; or `far` metres off
+  function offLens(p, far) { const d2 = dist2Cam(p.x, p.z); return d2 > far * far || d2 > 100 && !!CBZ.sightCanSee && !CBZ.sightCanSee(p.x, p.y, p.z, 1); }
   // full: the patch with the least blood left goes (never the freshest)
   function recycleFarSlick() {
     let worst = -1, least = Infinity;
     for (let i = 0; i < splats.length; i++) {
       const s = splats[i];
       if (!s.water) continue;
-      const v = (s.L || 0) - (dist2Cam(s.m.position.x, s.m.position.z) > 60 * 60 ? 1 : 0);
+      const v = (s.L || 0) - (offLens(s.m.position, 60) ? 1 : 0);
       if (v < least) { least = v; worst = i; }
     }
     if (worst >= 0) { freeSlick(splats[worst]); splats.splice(worst, 1); }
@@ -2608,7 +2610,7 @@
       const w = walls[i], p = w && w.m && w.m.position;
       const d2 = p ? dist2Cam(p.x, p.z) : 1e9;
       // Strongly prefer marks far from the camera (> 36 m); tie-break by oldest
-      const score = (d2 > 36 * 36 ? d2 + 1e6 : d2) + (w.t || 0) * 10;
+      const score = (p && offLens(p, 1e6) ? d2 + 1e7 : d2 > 36 * 36 ? d2 + 1e6 : d2) + (w.t || 0) * 10;
       if (score > bestScore) { bestScore = score; worst = i; }
     }
     ldRelease(walls[worst]);
@@ -4179,17 +4181,16 @@
   // OLDEST gib that has LANDED and is FAR from the lens — never a fresh, in-air,
   // or on-screen piece (the GTA pattern: things vanish only off-camera).
   function recycleFarGib() {
-    let far = 55 * 55;
+    let k = -1, kd = -1;
     for (let i = 0; i < bits.length; i++) {
       const b = bits[i];
       if (b.kind !== "gib" || !b.landed) continue;
-      if (dist2Cam(b.m.position.x, b.m.position.z) > far) { rm(b.m); bits.splice(i, 1); return true; }
+      if (offLens(b.m.position, 90)) { k = i; break; }
+      // all of them in the picture: the farthest
+      const d = dist2Cam(b.m.position.x, b.m.position.z); if (d > kd) { kd = d; k = i; }
     }
-    // none far → drop the literal oldest LANDED gib so we never pop one in-flight
-    for (let i = 0; i < bits.length; i++) {
-      if (bits[i].kind === "gib" && bits[i].landed) { rm(bits[i].m); bits.splice(i, 1); return true; }
-    }
-    return false;
+    if (k < 0) return false;
+    rm(bits[k].m); bits.splice(k, 1); return true;
   }
 
   /* spawnBit — a SOLID piece in flight: a torn chunk (explosions only), a
@@ -4261,7 +4262,7 @@
       const s = splats[i];
       if (slotted && (s.slot == null || s.slot < 0)) continue;
       if (any < 0) any = i;
-      const far = dist2Cam(s.m.position.x, s.m.position.z) > 50 * 50;
+      const far = offLens(s.m.position, 90);
       if (far && !s.isCorpsePool) return i;
       if (far && s.isCorpsePool && farCorpse < 0) farCorpse = i;
       if (s.land !== "wet") { const g = s.grow || 0; if (g < minR * 0.8) { minR = g; drop = i; } }
@@ -6317,8 +6318,9 @@
     const rain = W && W.raining ? Math.max(0, (W.intensity || 0) * (1 - (W.snow || 0))) : 0;
     for (let i = vehRecs.length - 1; i >= 0; i--) {
       const r = vehRecs[i];
-      r.t += dt;
       if (refShown(r.root) < 0) { vdDrop(i); continue; }
+      // (the clock of its fading stands still while he looks at the car)
+      if (r.t < r.hold || !r.car || !r.car.pos || offLens(r.car.pos, 70)) r.t += dt;
       // RAIN rinses a car (a few tens of seconds in a downpour); SPEED thins
       // a wet film off the paint, never what has already dried on
       const c = r.car;
@@ -8945,7 +8947,8 @@
       // ROOM SHOOTOUT PERSISTENCE: keep layered blood pools on floors inside
       // 36 m from fading out while the player is still in the room/scene
       // (still washes away normally if flooded/swashed/buried).
-      if (!s.water && s.washT !== -1 && s.t > s.hold * 0.5 && s.m && dist2Cam(s.m.position.x, s.m.position.z) < 36 * 36) {
+      // (and as far as 90 m while it is in the picture)
+      if (!s.water && s.washT !== -1 && s.t > s.hold * 0.5 && s.m && (dist2Cam(s.m.position.x, s.m.position.z) < 36 * 36 || !offLens(s.m.position, 90))) {
         // Hold dried stain indefinitely while nearby; fade clock resumes when you leave
       } else {
         s.t += sd;
@@ -9091,7 +9094,7 @@
       }
       if (w.due != null) wd = Math.max(dt, plumeClock - w.at);
       w.at = plumeClock; w.due = plumeClock + 0.1 + Math.random() * 0.05;
-      if (w.t > w.hold * 0.5 && w.m && dist2Cam(w.m.position.x, w.m.position.z) < 36 * 36) {
+      if (w.t > w.hold * 0.5 && w.m && (dist2Cam(w.m.position.x, w.m.position.z) < 36 * 36 || !offLens(w.m.position, 90))) {
         // Hold dried wall splatter/drip indefinitely while nearby
       } else {
         w.t += wd;
@@ -9128,7 +9131,10 @@
   function track(rec) {
     if (!rec) return;
     tracks.push(rec);
-    if (tracks.length > TRK_MAX) { const o = tracks.shift(), k = splats.indexOf(o); if (k >= 0) { freeSlick(o); splats.splice(k, 1); } }
+    if (tracks.length > TRK_MAX) {      // (the oldest out of the picture; all in it: the oldest)
+      let n = 0; while (n < 24 && tracks[n].m && !offLens(tracks[n].m.position, 60)) n++;
+      const o = tracks.splice(n < 24 ? n : 0, 1)[0], k = splats.indexOf(o); if (k >= 0) { freeSlick(o); splats.splice(k, 1); }
+    }
   }
   function tread(a) {
     const p = bodyPos(a); if (!p) return;

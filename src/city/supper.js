@@ -89,10 +89,14 @@
     p.position.y = 0.008; e.position.y = 0.014; e.scale.set(1, 0.42, 1); w.position.set(Math.cos(f) * 0.17, 0.05, -Math.sin(f) * 0.17); G.add(p, e, w); G.position.set(x, R.y + 0.742, z); G.userData.food = e; const A = CBZ.city && CBZ.city.arena; if (A && A.root) A.root.add(G); return G;
   }
 
+  // the table is laid, a plate to every chair, where nobody looks at it, and cleared the same way
+  function lay(s) { const T = S, go = function () { if (S === T && !T.laid.get(s)) T.laid.set(s, plate(s)); }; if (CBZ.unseen) CBZ.unseen({ x: s.x, y: R.y + 0.7, z: s.z, r: 0.8, h: 0.3 }, go); else go(); }
+  function lift(G, now) { const off = function () { if (G.parent) G.parent.remove(G); }; if (now || !CBZ.unseen) off(); else CBZ.unseen(G, off); }
+
   /* ---- they come down */
   function open(lot) {
-    const r = room(lot); if (!r) return; const L = who(lot); S = { lot: lot, n: night(), at: [], cook: false, acts: null, act: null, i: 0, t: 0, eaten: new Set(), you: null, quiet: 0, log: [] };
-    const free = r.seats.filter(function (q) { return !q.occupant; }); for (let i = 0; i < L.length && i < free.length - 1; i++) S.at.push({ who: L[i], seat: free[(i * 2 + (i >= Math.ceil(free.length / 2) ? 1 : 0)) % free.length], p: null, plate: null, st: "wait" });
+    const r = room(lot); if (!r) return; const L = who(lot); S = { lot: lot, n: night(), at: [], cook: false, acts: null, act: null, i: 0, t: 0, eaten: new Set(), you: null, quiet: 0, log: [], laid: new Map() }; r.seats.forEach(lay);
+    const free = r.seats.filter(function (q) { return !q.occupant; }); for (let i = 0; i < L.length && i < free.length - 1; i++) S.at.push({ who: L[i], seat: free[(i * 2 + (i >= Math.ceil(free.length / 2) ? 1 : 0)) % free.length], p: null, st: "wait" });
     const seen = new Set(); for (const q of S.at) { if (seen.has(q.seat)) q.seat = free.filter(function (x) { return !seen.has(x); })[0]; seen.add(q.seat); }
   }
   function come(q) {
@@ -100,14 +104,14 @@
     const p = safe(function () { return CBZ.cityPostNpc(from.x, from.z, { src: "supper", job: "guest", archetype: "resident", kind: "civilian", gender: q.who.g, name: q.who.n, floorY: r.y, aggr: 0.2 + q.who.old * 0.3, wealth: 0.3, rng: CBZ.seedStream ? CBZ.seedStream(q.who.s) : undefined, age: q.who.old > 0.6 ? 55 + Math.round(q.who.old * 20) : undefined }); }, null); if (!p) return;
     p._allowForcedReveal = true; p.controlled = true; p.path = null; p._supper = q; q.p = p; if (sit) seated(q); else { q.st = "walk"; q.way = [r.hall, r.inside, { x: (q.seat.x * 2 + r.inside.x) / 3, z: (q.seat.z * 2 + r.inside.z) / 3 }]; q.t = 0; }
   }
-  function seated(q) { q.st = safe(function () { return CBZ.propSit && CBZ.propSit(q.p, q.seat, { instant: q.st !== "walk" }); }, false) ? "sit" : "stand"; q.p.controlled = true; if (!q.plate) q.plate = plate(q.seat); if (q.p.char) { q.p.char._sup = hash(q.seat.x, q.seat.z, 0x8a4) * 5; } }
+  function seated(q) { q.st = safe(function () { return CBZ.propSit && CBZ.propSit(q.p, q.seat, { instant: q.st !== "walk" }); }, false) ? "sit" : "stand"; q.p.controlled = true; if (q.p.char) { q.p.char._sup = hash(q.seat.x, q.seat.z, 0x8a4) * 5; } }
   const eats = function (q, yes) { const ch = q.p && q.p.char; if (ch) ch.sitPose = yes && q.st === "sit" && !S.eaten.has(q) ? "supper" : null; };
   function walk(q, dt) {
     const p = q.p, to = q.way[0]; q.t += dt; if (hyp(p.pos, to) < 0.35 || q.t > 9) { q.way.shift(); q.t = 0; if (!q.way.length) { if (q.st === "walk") seated(q); else q.st = "out"; } return; }
     p.controlled = true; p.path = null; p.state = "walk"; p.moveOrder = { x: to.x, z: to.z, speed: 1.25, stop: 0.2, leg: true, t: CBZ.now || 1 };
   }
-  function gone(q) { const p = q.p; if (q.plate && q.plate.parent) q.plate.parent.remove(q.plate); q.plate = null; q.p = null; if (!p || p.dead) return; if (p.char) p.char.sitPose = null; p._supper = null; p.controlled = false; if (p._propSeat && CBZ.propStand) safe(function () { CBZ.propStand(p); }, 0); if (CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(p); }, 0); }
-  function clear() { if (!S) return; for (const q of S.at) gone(q); if (S.you && S.you.plate && S.you.plate.parent) S.you.plate.parent.remove(S.you.plate); S = null; }
+  function gone(q) { const p = q.p; q.p = null; if (!p || p.dead) return; if (p.char) p.char.sitPose = null; p._supper = null; p.controlled = false; if (p._propSeat && CBZ.propStand) safe(function () { CBZ.propStand(p); }, 0); if (CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(p); }, 0); }
+  function clear() { if (!S) return; for (const q of S.at) gone(q); for (const G of S.laid.values()) lift(G, S.lot.demolished || g.mode !== "city"); S = null; }
 
   /* ---- what is said, and by whom */
   const say = function (p, line, secs) { if (!p || p.dead) return; S.log.push(first(p.name) + ": " + line); safe(function () { return CBZ.speech.say(p, line, { secs: secs || Math.max(2.4, line.length * 0.06), ear: 11, force: S.sat }); }, 0); };
@@ -139,7 +143,7 @@
   function rise(q, e) { S.up = { q: q, e: e, t: 0, ph: "up" }; eats(q, false); say(q.p, "I'm not hungry.", 2.6); }
   function up(dt) {
     const U = S.up, q = U.q, p = q.p; U.t += dt; if (!p || p.dead || p.ko > 0) { S.up = null; return; } if (p.char && CBZ.faceMood) CBZ.faceMood(p.char, "fear", 1, 500);
-    if (U.ph === "up" && U.t > 3.2) { U.ph = "go"; q.st = "leave"; if (q.plate) q.plate.userData.left = true; q.way = [R.inside, R.hall, R.far]; q.t = 0; p.char.sitPose = null; if (CBZ.propStand) safe(function () { CBZ.propStand(p); }, 0); p.controlled = true; return; }
+    if (U.ph === "up" && U.t > 3.2) { U.ph = "go"; q.st = "leave"; q.way = [R.inside, R.hall, R.far]; q.t = 0; p.char.sitPose = null; if (CBZ.propStand) safe(function () { CBZ.propStand(p); }, 0); p.controlled = true; return; }
     if (U.ph === "sits") { S.up = null; S.i++; S.t = -2; S.j = 0; return; }
     if (U.ph === "go" && q.st === "out") { U.ph = "rings"; U.t = 0; }
     if (U.ph === "rings" && U.t > 9) { U.ph = "done"; S.up = null; S.i++; S.t = -1; S.j = 0; const M = MM(), c = U.e.c; if (M) { if (M.told && c.st === "open") safe(function () { M.told(c); }, 0); if (M.accuse) M.accuse(M.charge ? M.charge(c) : "murder", { x: R.lot.building.door.x, z: R.lot.building.door.z }); if (M.cleared) safe(function () { M.cleared(c); }, 0); } if (p && unseen(p.pos)) gone(q); }
@@ -164,7 +168,7 @@
     const P = CBZ.player, s = P._propSeat, at = s && R.seats.indexOf(s) >= 0; S.sat = !!at; if (!at) { if (S.you && !S.you.full) S.you.t = 0; return; } if (!S.you) S.you = { t: 0, plate: null, asked: false };
     const Y = S.you, v = S.lot.building.vendor; Y.t += dt; if (Y.no || Y.full) return; if (Y.t < 1.6) return;
     if (!Y.plate) {
-      const L = CBZ.cityLodgingRental ? safe(CBZ.cityLodgingRental, null) : null, hers = !!(L && L.lot === S.lot); if (!hers) { const C = CBZ.city; if (!C || !C.spend || !C.spend(PRICE)) { Y.no = true; say(v, "No money, no plate."); return; } if (v) v.cash = (v.cash | 0) + PRICE; say(v, "That's eight, for who doesn't sleep here."); } Y.plate = plate(s); return;
+      const L = CBZ.cityLodgingRental ? safe(CBZ.cityLodgingRental, null) : null, hers = !!(L && L.lot === S.lot); if (!hers) { const C = CBZ.city; if (!C || !C.spend || !C.spend(PRICE)) { Y.no = true; say(v, "No money, no plate."); return; } if (v) v.cash = (v.cash | 0) + PRICE; say(v, "That's eight, for who doesn't sleep here."); } Y.plate = S.laid.get(s); if (!Y.plate) S.laid.set(s, Y.plate = plate(s)); return;
     }
     if (Y.t > 3.4) { Y.full = true; const E = CBZ.cityEcon; if (E && E.add && CBZ.cityEat) { E.add("Supper", 1); if (!CBZ.cityEat("Supper")) E.take("Supper", 1); } if (Y.plate.userData.food) Y.plate.userData.food.scale.multiplyScalar(0.55); }
   }

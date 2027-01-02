@@ -265,8 +265,9 @@
     // (stay: it stands there for somebody who clears it away himself: letGo)
     if (o.stay) { b.obj = obj; b.o.woke = function (q, first) { if (first) join(b, obj); }; return b; }
     join(b, obj); TAKEN.push(r);
-    b.o.rest = function () { if (o.rest) o.rest(b, obj); }; if (TAKEN.length > (PHONE ? 14 : 48)) drop(TAKEN[0]); return b;
+    b.o.rest = function () { if (o.rest) o.rest(b, obj); }; CBZ.unseenThin(TAKEN, PHONE ? 14 : 48, lies, drop); return b;
   }
+  const lies = function (r) { const b = r.b, s = Math.max(b.hx, b.size || 0, 0.3); return r.obj.parent && { x: b.x, y: b.y - Math.min(s, 0.5), z: b.z, r: s, h: 1 }; };      // (for core/sight.js)
   function letGo(b) { if (!b || b.dead) return; remove(b); if (b.obj && b.obj.parent) b.obj.parent.remove(b.obj); }
   function drop(r) { const i = TAKEN.indexOf(r); if (i >= 0) TAKEN.splice(i, 1); remove(r.b); if (r.obj.parent) r.obj.parent.remove(r.obj); }
   /* ---- A BOOM ACROSS A ROAD: boom(o): it stands on its post, a driver who comes at it faster than a walk has it off at the
@@ -282,8 +283,8 @@
   let tidyT = 0;
   function tidy(dt) {
     if ((tidyT -= dt) > 0) return; tidyT = 1; const C = CBZ.camera && CBZ.camera.position; if (!C) return;
-    for (const r of BOOMS) if (r.t > 0 && (r.t += 1) > 240 && !r.b.awake && Math.hypot(C.x - r.b.x, C.z - r.b.z) > 170) { const p = r.o.at(); if (Math.hypot(C.x - p.x, C.z - p.z) < 170) continue; r.t = 0; r.back(); r.b.o.draw = null; reset(r.b); if (r.o.mended) r.o.mended(); }
-    for (let i = TAKEN.length - 1; i >= 0; i--) { const r = TAKEN[i]; if (!r.b.awake && (r.t += 1) > 150 && Math.hypot(C.x - r.b.x, C.z - r.b.z) > 90) drop(r); }
+    for (const r of BOOMS) if (r.t > 0 && (r.t += 1) > 240 && !r.b.awake && Math.hypot(C.x - r.b.x, C.z - r.b.z) > 60) { const p = r.o.at(); if (!CBZ.unseen({ x: r.b.x, y: r.b.y - 0.5, z: r.b.z, r: r.o.len / 2, h: 1 }) || !CBZ.unseen({ x: p.x, y: p.y - 0.5, z: p.z, r: r.o.len, h: 1 })) continue; r.t = 0; r.back(); r.b.o.draw = null; reset(r.b); if (r.o.mended) r.o.mended(); }
+    for (let i = TAKEN.length - 1; i >= 0; i--) { const r = TAKEN[i]; if (!r.b.awake && (r.t += 1) > 150 && Math.hypot(C.x - r.b.x, C.z - r.b.z) > 40 && CBZ.unseenAge(r, lies(r) || r.b)) drop(r); }
   }
   function reaches(b, w) {      // is any of its points inside the ground the car goes over in this frame (and a hand more)
     const S = w.S, s = Math.sin(w.h), c = Math.cos(w.h), back = w.go; for (let i = 0; i < b.n; i++) { const p = b.p, R = b.R, k = i * 3, x = b.x + R[0] * p[k] + R[1] * p[k + 1] + R[2] * p[k + 2] - w.x, y = b.y + R[3] * p[k] + R[4] * p[k + 1] + R[5] * p[k + 2] - w.y, z = b.z + R[6] * p[k] + R[7] * p[k + 1] + R[8] * p[k + 2] - w.z, lx = x * c - z * s, lz = x * s + z * c; if (Math.abs(lx) < S.hw + 0.12 && lz < S.zf + back + 0.12 && lz > S.zr - back - 0.12 && y < S.top && y > -0.5) return true; } return false;

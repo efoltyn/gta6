@@ -95,7 +95,7 @@
   /* o: { by, i, n, done(how) } an aeroplane comes in from the edge of sight, eight men go out over the field, and up to the house */
   function drop(o){
     if(P||!C.airWound||!C.airWound.jump||!C.milModels||!F.soldier||!F.seats[o.i])return false;const z=zone(o.i);if(!z)return false;
-    const p=pp(),s=p&&(p.x-z.x)*Math.sin(z.h)+(p.z-z.z)*Math.cos(z.h)>0?-1:1,h=s>0?z.h:z.h+Math.PI,n=Math.min(8,o.n||8),L=2300;      // (over his head, not into his face: from behind the place to him)
+    const p=pp(),s=p&&(p.x-z.x)*Math.sin(z.h)+(p.z-z.z)*Math.cos(z.h)>0?-1:1,h=s>0?z.h:z.h+Math.PI,n=Math.min(8,o.n||8),L=Math.max(2300,Math.min(7000,(C.sight?C.sight().reach:0)+500));      // (over his head, not into his face: from behind the place to him)
     P={o,z,h,n,d:-L,men:[],out:0,jumped:0,t:0,pos:{x:0,y:0,z:0},group:null,hp:420,radius:12,kind:"lift",base:(F.height?Math.max(0,F.height(z.x,z.z)):0)+ALT,land:0,
       hurt(k){if(!P||P.dead)return;P.hp-=k||0;if(P.hp<=0){P.dead=1;P.vy=0;}}};
     EXTRA.push(P);C.milModels.load(["a400m"]).catch(()=>{});return true;
@@ -110,8 +110,8 @@
     for(let k=q.out;k<q.men.length;k++){const m=q.men[k];m.pos.x=q.pos.x;m.pos.z=q.pos.z;m.pos.y=q.pos.y;m.group.position.set(q.pos.x,q.pos.y,q.pos.z);m.group.visible=false;}
     if(!q.dead&&q.out<q.men.length&&q.d>-half+q.out*GAP*V){const m=q.men[q.out],side=q.out%2?-1:1;q.out++;m.controlled=false;C.airWound.jump(m,q.pos.x+cs*side*3.4-sn*9,q.pos.y+1.6,q.pos.z-sn*side*3.4-cs*9,sn*V*.55+cs*side*2,-1,cs*V*.55-sn*side*2);q.last=q.t;}
     if(q.group){q.group.position.set(q.pos.x,q.pos.y,q.pos.z);q.group.rotation.y=q.h;q.group.rotation.z=q.dead?Math.min(1.2,(q.roll=(q.roll||0)+dt*.3)):0;q.group.rotation.x=q.dead?.35:0;const u=q.group.userData.unitDrive;if(q.veh&&q.veh.actx)q.veh.actx.doors=q.out<q.n&&q.d>-half-260&&q.d<half+60?1:0;if(u)safe(()=>u({thr:.8,speed:V,agl:q.pos.y,vy:0},dt));}
-    if(q.dead){if((q.sm=(q.sm||0)-dt)<=0){q.sm=.08;if(C.cityCrashSmoke)safe(()=>C.cityCrashSmoke(q.pos.x,q.pos.y,q.pos.z));}if(q.pos.y<4){if(C.cityAirWreck)safe(()=>C.cityAirWreck(q.pos.x,2,q.pos.z,false));for(const m of q.men.slice(q.out))safe(()=>C.cityDespawnPed(m));q.men=q.men.slice(0,q.out);strip(q);q.gone=1;}}
-    else if(q.d>2500&&!q.gone){strip(q);q.gone=1;for(const m of q.men.slice(q.out))safe(()=>C.cityDespawnPed(m));q.men=q.men.slice(0,q.out);}
+    if(q.dead){if((q.sm=(q.sm||0)-dt)<=0){q.sm=.08;if(C.cityCrashSmoke)safe(()=>C.cityCrashSmoke(q.pos.x,q.pos.y,q.pos.z));}if(q.pos.y<4){const G=q.group;if(G&&C.airBreak&&safe(()=>C.airBreak.crash(G,{x:q.pos.x,y:2,z:q.pos.z,vx:sn*V,vy:q.vy,vz:cs*V}),null))q.group=null;if(C.cityAirWreck)safe(()=>C.cityAirWreck(q.pos.x,2,q.pos.z,false));for(const m of q.men.slice(q.out))safe(()=>C.cityDespawnPed(m));q.men=q.men.slice(0,q.out);strip(q);q.gone=1;}}
+    else if(q.d>2500&&!q.gone&&(q.d>9000||!q.group||C.unseenAge(q,{x:q.pos.x,y:q.pos.y-5,z:q.pos.z,r:22,h:13}))){strip(q);q.gone=1;for(const m of q.men.slice(q.out))safe(()=>C.cityDespawnPed(m));q.men=q.men.slice(0,q.out);}
     // on the ground: they look round for each other, then for the house
     for(const m of q.men)if(!m._chute&&!m._down&&!m.dead){m._down=1;if(C.cityErrand){C.cityErrand.hold(m);C.cityErrand.stand(m);}}
     const L=q.men.filter(m=>!m.dead);if(q.last&&!q.landed&&q.out>=q.men.length&&(L.every(m=>m._down)||q.t-q.last>60)){q.landed=q.t;}

@@ -2643,8 +2643,8 @@
       if (ped && !ped.dead) {
         if (ent.build === "guest") { ent.ped = null; if (CBZ.cityUnpostNpc) CBZ.cityUnpostNpc(ped); return; }      // (he came out of his house in this body, and it was his alone)
         if (CBZ.cityPedStash) { try { CBZ.cityPedStash(ped); } catch (e) {} }
-        if (ped._propSeat && CBZ.propStand) CBZ.propStand(ped, { instant: true });
-        ped._parked = true; ped._spawnHidden = false; ped.group.visible = false; ped.moveOrder = null;
+        ped._parked = true; if (ped._propSeat && CBZ.propStand) CBZ.propStand(ped, { instant: true });
+        ped._spawnHidden = false; ped.group.visible = false; ped.moveOrder = null;
         ped.pos.set(PARK, 0, PARK); if (ped.target) ped.target.set(PARK, 0, PARK); if (CBZ.bodyTeleported) CBZ.bodyTeleported(ped);
         ped.rage = null; ped.mem = null; ped.state = "walk"; ped.path = null; ped.finalGoal = null;
         ped.cliqueId = null; ped.friends = null; ped._streetRow = -1;

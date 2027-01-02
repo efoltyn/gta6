@@ -114,13 +114,13 @@
   // ---- let go: it loses its air, comes down over whatever is there and lies in folds
   const LOOSE = [];
   function drop(g, v) {
-    if (!g || !g.parent) return; const q = g.userData.last || {}; LOOSE.push({ g: g, t: 0, vx: v && v.x || 0, vy: v && v.y || 0, vz: v && v.z || 0, held: !!(v && v.held), base: null, o: q.o == null ? 1 : q.o, down: false }); if (LOOSE.length > 10) { const L = LOOSE.shift(); gone(L.g); }
+    if (!g || !g.parent) return; const q = g.userData.last || {}; LOOSE.push({ g: g, t: 0, vx: v && v.x || 0, vy: v && v.y || 0, vz: v && v.z || 0, held: !!(v && v.held), base: null, o: q.o == null ? 1 : q.o, down: false }); if (LOOSE.length > 10) C.unseenThin(LOOSE, 9, function (L) { return L.g.parent && L.g; }, function (L) { gone(L.g); }, 16);
   }
   function gone(g) { if (g.parent) g.parent.remove(g); g.traverse(function (m) { if (m.geometry) m.geometry.dispose(); if (m.isLineSegments) m.material.dispose(); }); }
   const floor = function (x, z) { let y = 0; try { y = C.floorAt ? +C.floorAt(x, z, 400) || 0 : 0; } catch (e) {} return y; };
   function loose(dt) {
     for (let i = LOOSE.length - 1; i >= 0; i--) {
-      const L = LOOSE[i], g = L.g; L.t += dt; if (L.t > 45 || !g.parent) { gone(g); LOOSE.splice(i, 1); continue; } if (L.lying) continue;
+      const L = LOOSE[i], g = L.g; L.t += dt; if (!g.parent || L.t > 45 && C.unseenAge(L, g)) { gone(g); LOOSE.splice(i, 1); continue; } if (L.lying) continue;
       const p = g._d.fab.geometry.attributes.position, a = p.array;
       if (!L.base) { L.base = new Float32Array(a); L.in = g._d.ribs[0]; L.out = g._d.ends[0]; L.v = new Float32Array(a.length / 3); g.updateMatrixWorld(true); L.ox = g.position.x; L.oy = g.position.y; L.oz = g.position.z; L.sy = sin(g.rotation.y); L.cy = cos(g.rotation.y); g._d.webs.visible = !L.held ? true : false; g._d.lineMesh.visible = true; }
       const air = L.held ? 0 : max(0, 1 - L.t / 1.1), k = exp1(1.4, dt); L.vx += (1.2 - L.vx) * k; L.vz += (0.6 - L.vz) * k; L.vy += ((L.held ? -2.6 : -3.4) - L.vy) * exp1(2.2, dt); g.position.x += L.vx * dt; g.position.z += L.vz * dt; g.position.y += L.vy * dt;

@@ -169,7 +169,10 @@
       !actor.staffPost &&                                   // (somebody on a post stays on it: a passing car took the clerk for its driver)
       !actor._crowd && !actor._parked && !actor._npcAttached && !actor._scene && !actor.inCar &&
       !(actor.ko > 0) && !actor.rage && !actor.surrender && !actor.reportState && !actor.approach &&
-      !actor.isFamily && !actor.protectGang && !actor.hostage && !actor.kidnapped);
+      !actor.isFamily && !actor.protectGang && !actor.hostage && !actor.kidnapped &&
+      // NOBODY IS TAKEN OFF THE PAVEMENT IN FRONT OF HIM (core/sight.js): past ninety metres everybody was fair game
+      !(CBZ.unseen && actor.pos && (CBZ.sightCanSee(actor.pos.x, (actor.pos.y || 0) + 1, actor.pos.z, 1) ||      // (in the picture: no wall is asked, there are others)
+        !CBZ.unseen({ x: actor.pos.x, y: actor.pos.y || 0, z: actor.pos.z, r: 0.6, h: 1.8 }))));
   }
 
   function claimCity(id, placement, predicate, overrides) {
@@ -376,6 +379,8 @@
       removeAttached(actor);
       return false;
     }
+    // (on his feet and in view: he walks off first. In a seat he goes with what he sits in)
+    if (!actor._npcAttached && !(opts && opts.force) && CBZ.leave && CBZ.leave.later && CBZ.leave.later(actor, function (a) { destroyCity(a); })) return true;
     removeAttached(actor);
     actor._npcAttached = null;
     if (actor._unit && CBZ.cityHomeRelease) {

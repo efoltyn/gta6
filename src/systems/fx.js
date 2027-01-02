@@ -390,7 +390,8 @@
         }
       } else if (!b.keep) {
         b.lingerT -= dt;
-        if (b.lingerT <= 0) { scene.remove(b.mesh); b.geo.dispose(); if (b.mat.dispose) b.mat.dispose(); debris.splice(i, 1); }
+        // (its time is over: it goes once nobody looks; past sixty of them the oldest does not wait)
+        if (b.lingerT <= 0 && (!CBZ.unseenAge || CBZ.unseenAge(b, b.mesh) || i < debris.length - 60)) { scene.remove(b.mesh); b.geo.dispose(); if (b.mat.dispose && !b.mat._shared) b.mat.dispose(); debris.splice(i, 1); }
       }
     }
   });

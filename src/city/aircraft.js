@@ -3206,7 +3206,7 @@
     // kill: the aircraft goes into the same ballistic fall arc a dead engine
     // does. This is the whole reason the crew is real bodies in real seats
     // rather than mesh silhouettes.
-    if (heli && !heli.downed && heli.phase !== "spool" && crewLost(heli, "Pilot")) {
+    if (heli && !heli.downed && heli.phase !== "spool" && heli.phase !== "stood" && crewLost(heli, "Pilot")) {
       if (CBZ.cityFlavor) CBZ.cityFlavor("The gunship's pilot is down, it's going in!", "#ff8b6b");
       downHeli();
       fallHeli(dt);
@@ -3217,6 +3217,14 @@
       if (heliBoardCD > 0) { heliBoardCD -= dt; return; }
       if (stars < HELI_STAR || g.state !== "playing") return;
       heli = makeHeli(); if (!heli) return;
+    }
+    // DOWN ON ITS PAD its rotors run out and its crew stay in their seats until nobody looks: they stood beside it in
+    // one step. Called again meanwhile, they spool up again.
+    if (heli.phase === "stood") {
+      heli.standT = (heli.standT || 0) + dt; heliRotors(heli, dt, Math.max(0, 1 - heli.standT / 12));
+      if (stars >= HELI_STAR && g.state === "playing") { heli.phase = "spool"; heli.launchT = 4.5; heli.standT = 0; }
+      else if (!CBZ.unseen || CBZ.unseenAge(heli, heli.group)) despawnHeli(false);
+      return;
     }
     if ((stars < HELI_STAR || g.state !== "playing") && heli.phase !== "return") {
       // A GUNSHIP NOBODY HAS BOARDED YET IS NOT AIRBORNE. Flipping it to
@@ -3245,7 +3253,6 @@
     // Real spool at the authored helipad: the rotors gather speed for several
     // seconds before the skids ever leave the concrete.
     if (heli.phase === "spool") {
-      if (stars < HELI_STAR || g.state !== "playing") { despawnHeli(false); return; }
       heli.launchT -= dt;
       const k = 1 - Math.max(0, heli.launchT) / 4.5;
       heliRotors(heli, dt, 0.05 + k * 0.95);
@@ -3280,7 +3287,7 @@
       heli.group.rotation.y = turnToward(heli.group.rotation.y, Math.atan2(dx, dz), dt * 1.8);
       heli.group.rotation.z += (0 - heli.group.rotation.z) * Math.min(1, dt * 2.5);
       heliRotors(heli, dt, 1);
-      if (d < 0.8 && Math.abs(heli.pos.y - heli.home.y) < 0.3) despawnHeli(false);
+      if (d < 0.8 && Math.abs(heli.pos.y - heli.home.y) < 0.3) { heli.phase = "stood"; heli.standT = 0; }
       return;
     }
     heli.leaveT = 0;
@@ -3841,8 +3848,15 @@
         if (fallJet(j, dt) || (j.fallen ? j.fallen.t > 45 : j.life > 45)) { despawnJet(j, true); jets.splice(i, 1); }
         continue;
       }
+      // (back on its stand, or called off before it moved: its pilot stays in it until nobody looks)
+      if (j.phase === "stood") {
+        plume(j, Math.max(0, 0.25 - j.phaseT * 0.05)); j.phaseT += dt;
+        if (!CBZ.unseen || CBZ.unseenAge(j, j.group)) { despawnJet(j, false); jets.splice(i, 1); }
+        continue;
+      }
       if ((stars < JET_STAR || g.state !== "playing") && j.phase !== "return" && j.phase !== "landing" && j.phase !== "taxiHome") {
-        if (j.phase === "spool" || j.phase === "board") { despawnJet(j, false); jets.splice(i, 1); continue; }
+        if (j.phase === "spool") { j.phase = "stood"; j.phaseT = 0; continue; }
+        if (j.phase === "board") { despawnJet(j, false); jets.splice(i, 1); continue; }
         j.phase = "return"; j.phaseT = 0;
       }
 
@@ -3973,7 +3987,7 @@
         seekPoint(j, j.home.x, j.home.z, 0.7);
         j.speed += (Math.min(7, d * 0.8) - j.speed) * Math.min(1, dt * 2); fly(j, Math.max(0, j.speed));
         j.pos.y = 0; j.group.rotation.x *= Math.pow(0.03, dt); j.group.rotation.z = 0; plume(j, 0.25);
-        if (d < 0.8) { despawnJet(j, false); jets.splice(i, 1); continue; }
+        if (d < 0.8) { j.phase = "stood"; j.phaseT = 0; continue; }
       }
 
       // Twin wingtip contrails in high-speed flight (makes chasing jets readable from >1 km!)
@@ -4019,14 +4033,16 @@
     // boarded is not recalled; it is GIVEN BACK.
     if (heli && !heli.downed) {
       if (heli.phase === "board") { despawnHeli(false); heliBoardCD = 3; }
-      else {
+      else if (heli.phase !== "stood") {
         heli.phase = "return";
         if (heli.searchlight) heli.searchlight.setVisible(false);
         else { heli.pool.visible = false; heli.cone.visible = false; }
       }
     }
     for (let i = 0; i < jets.length; i++) if (jets[i] && !jets[i].downed) {
-      if (jets[i].phase === "spool" || jets[i].phase === "board") {
+      if (jets[i].phase === "stood") continue;
+      if (jets[i].phase === "spool") { jets[i].phase = "stood"; jets[i].phaseT = 0; }
+      else if (jets[i].phase === "board") {
         // Still on its parking spot: shut it down immediately; nothing moved.
         despawnJet(jets[i], false); jets.splice(i--, 1);
       } else { jets[i].phase = "return"; jets[i].phaseT = 0; }
@@ -4048,7 +4064,7 @@
     for (let i = 0; i < jets.length; i++) {
       const j = jets[i];
       if (!j || j.downed || !j.pos) continue;
-      if (j.phase === "board" || j.phase === "spool" || j.phase === "taxi" || j.phase === "lineup" || j.phase === "taxiHome") continue;
+      if (j.phase === "board" || j.phase === "spool" || j.phase === "taxi" || j.phase === "lineup" || j.phase === "taxiHome" || j.phase === "stood") continue;
       const dx = j.pos.x - px, dy = j.pos.y - py, dz = j.pos.z - pz;
       out.jets.push({
         id: i, x: j.pos.x, y: j.pos.y, z: j.pos.z,
@@ -4060,7 +4076,7 @@
         label: j.sourceRec?.model?.name || "F-35",
       });
     }
-    if (heli && !heli.downed && heli.pos && heli.phase !== "board" && heli.phase !== "spool") {
+    if (heli && !heli.downed && heli.pos && heli.phase !== "board" && heli.phase !== "spool" && heli.phase !== "stood") {
       const dx = heli.pos.x - px, dy = heli.pos.y - py, dz = heli.pos.z - pz;
       out.helis.push({
         kind: "gunship", x: heli.pos.x, y: heli.pos.y, z: heli.pos.z,

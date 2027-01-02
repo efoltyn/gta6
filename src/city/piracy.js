@@ -1769,11 +1769,7 @@
     const P = player();
     if (P && !P.dead && b.pos && dist(b.pos.x, b.pos.z, P.pos.x, P.pos.z) < (minDist || 320)) return false;
     if (b.stolen || b.owned) return false;             // it is somebody's now
-    const L = cars();
-    const i = L.indexOf(b); if (i >= 0) L.splice(i, 1);
-    if (b.group && b.group.parent) b.group.parent.remove(b.group);
-    b.dead = true;
-    return true;
+    return !!(CBZ.cityScrapCar && CBZ.cityScrapCar(b));
   }
 
   // A CAPTAIN CAN CALL IT OFF — and only a Captain, which is the whole point of

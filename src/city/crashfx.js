@@ -466,6 +466,7 @@
     const t = new THREE.Texture(c); t.needsUpdate = true; return freeAfterUpload(t);
   }
   const scorchGeo = new THREE.PlaneGeometry(1, 1); scorchGeo._shared = true;
+  function dropMark(o) { scene.remove(o.mesh); o.mat.dispose(); }
   function addScuff(x, z, radius, hold) {
     const gy = decalGroundY(x, z, undefined);
     // Never stamp a burn decal on open water — it floated on the sea as a flat
@@ -474,7 +475,7 @@
     const r = clampGroundRadius(x, z, gy, radius);
     if (r < 0.16) return;
     if (!scorchTex) scorchTex = makeScorchTexture();
-    while (scorches.length > 12) { const o = scorches.shift(); scene.remove(o.mesh); o.mesh.material.dispose(); }
+    CBZ.unseenThin(scorches, 12, (o) => o.mesh, dropMark, 30);
     const mat = new THREE.MeshBasicMaterial({ map: scorchTex, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const mesh = new THREE.Mesh(scorchGeo, mat);
     alignFlatDecal(mesh, x, z, r, rng() * 6.28);
@@ -1766,7 +1767,7 @@
     if (!srcGroup) return null;
     // it breaks up and lies there in its own pieces (city/airbreak.js); what stands below is for a page without that file
     if (CBZ.airBreak) { const S = CBZ.airBreak.site(srcGroup) || CBZ.airBreak.take(srcGroup, x, surfY, z); if (S) return { group: srcGroup, site: S, inPlace: !!opts.inPlace }; }
-    while (heliWrecks.length >= HELI_WRECK_CAP) disposeHeliWreck(heliWrecks.shift());
+    CBZ.unseenThin(heliWrecks, HELI_WRECK_CAP - 1, (w) => w.group, disposeHeliWreck);
     const inPlace = !!opts.inPlace;
     // Strip any leftover crew container or searchlight beams before charring
     const cn = srcGroup.userData && srcGroup.userData._crewNode;
@@ -2551,7 +2552,7 @@
   function addWallScar(x, y, z, nx, ny, nz, size) {
     if (!wallWoundsOn()) return;   // purged: no painted mark on a vertical face
     if (!scorchTex) scorchTex = makeScorchTexture();
-    while (scars.length >= SCAR_CAP) { const o = scars.shift(); scene.remove(o.mesh); o.mat.dispose(); }
+    CBZ.unseenThin(scars, SCAR_CAP - 1, (o) => o.mesh, dropMark);
     const mat = new THREE.MeshBasicMaterial({
       map: scorchTex, transparent: true, opacity: 0, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
@@ -3165,17 +3166,13 @@
 
   CBZ.onAlways(9.5, function (dt) {
     if (puffs.length) updatePuffs(dt);
-    // wall-blast scars: snap in, hold ~80–120s, fade out. Empty unless
+    // wall-blast scars: snap in, hold ~80–120s and until nobody looks. Empty unless
     // FX_WALL_WOUNDS is flipped back on — the pool and this loop are kept so the
     // revert is one line and behaves exactly as it used to.
     for (let i = scars.length - 1; i >= 0; i--) {
       const s = scars[i]; s.t += dt;
       if (s.t < 0.2) s.mat.opacity = (s.t / 0.2) * 0.95;
-      else if (s.t < s.hold) s.mat.opacity = 0.95;
-      else {
-        s.mat.opacity = Math.max(0, 0.95 * (1 - (s.t - s.hold) / 8));
-        if (s.t - s.hold >= 8) { scene.remove(s.mesh); s.mat.dispose(); scars.splice(i, 1); }
-      }
+      else { s.mat.opacity = 0.95; if (s.t > s.hold && CBZ.unseenAge(s, s.mesh)) { dropMark(s); scars.splice(i, 1); } }
     }
     // wounded facades keep smoking: ~2 puffs/s drifting up + out of the hole,
     // thinning as the wound cools; the first beats still cook with flame licks.
@@ -3206,8 +3203,7 @@
     for (let i = scorches.length - 1; i >= 0; i--) {
       const s = scorches[i]; s.t += dt;
       if (s.t < 0.25) s.mat.opacity = (s.t / 0.25) * 0.9;          // snap in with the blast
-      else if (s.t < s.hold) s.mat.opacity = 0.9;                  // linger as a black mark
-      else { s.mat.opacity = Math.max(0, 0.9 * (1 - (s.t - s.hold) / 3)); if (s.t - s.hold >= 3) { scene.remove(s.mesh); s.mat.dispose(); scorches.splice(i, 1); } }
+      else { s.mat.opacity = 0.9; if (s.t > s.hold && CBZ.unseenAge(s, s.mesh)) { dropMark(s); scorches.splice(i, 1); } }      // a black mark, until nobody looks
     }
   });
 

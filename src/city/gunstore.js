@@ -268,9 +268,9 @@
           let h = hash(X, Y, Z, D, (R << 16) | (G << 8) | B) & (size - 1), id = -1;
           for (let v; (v = tab[h]) !== 0; h = (h + 1) & (size - 1)) { const u = (v - 1) * 3; if (N[u] === a && N[u + 1] === b && N[u + 2] === d && mm(P[u]) === X && mm(P[u + 1]) === Y && mm(P[u + 2]) === Z && (!paint || C[u] === R && C[u + 1] === G && C[u + 2] === B)) { id = v - 1; break; } }
           if (id < 0) {
-            if (m === cap) { cap = Math.ceil(cap * 1.5); const p1 = P, n1 = N, c1 = C; P = new Float32Array(cap * 3); P.set(p1); N = new Int8Array(cap * 3); N.set(n1); if (paint) { C = new Uint8Array(cap * 3); C.set(c1); } }
+            if (m === cap) { cap = Math.ceil(cap * 1.5); const p1 = P, n1 = N, c1 = C; P = new Float32Array(cap * 3); P.set(p1); N = new Int8Array(cap * 3); N.set(n1); if (paint) { C = new Uint8Array(cap * 3); C.set(c1); } CBZ.giveBack(p1, n1, c1); }
             id = m++; tab[h] = m; const u = id * 3; P[u] = x; P[u + 1] = y; P[u + 2] = z; N[u] = a; N[u + 1] = b; N[u + 2] = d; if (paint) { C[u] = R; C[u + 1] = G; C[u + 2] = B; }
-            if (m * 2 > size) { size *= 2; tab = new Int32Array(size); for (let v = 0, u = 0; v < m; v++, u += 3) { let e = hash(mm(P[u]), mm(P[u + 1]), mm(P[u + 2]), ((N[u] + 128) << 16) | ((N[u + 1] + 128) << 8) | (N[u + 2] + 128), paint ? (C[u] << 16) | (C[u + 1] << 8) | C[u + 2] : 0) & (size - 1); while (tab[e]) e = (e + 1) & (size - 1); tab[e] = v + 1; } }
+            if (m * 2 > size) { size *= 2; CBZ.giveBack(tab); tab = new Int32Array(size); for (let v = 0, u = 0; v < m; v++, u += 3) { let e = hash(mm(P[u]), mm(P[u + 1]), mm(P[u + 2]), ((N[u] + 128) << 16) | ((N[u + 1] + 128) << 8) | (N[u + 2] + 128), paint ? (C[u] << 16) | (C[u + 1] << 8) | C[u + 2] : 0) & (size - 1); while (tab[e]) e = (e + 1) & (size - 1); tab[e] = v + 1; } }
           }
           at[o] = id;
         }
@@ -279,7 +279,7 @@
       const gg = new THREE.BufferGeometry(); gg.setAttribute("position", new THREE.BufferAttribute(P.slice(0, m * 3), 3)); gg.setAttribute("normal", new THREE.BufferAttribute(N.slice(0, m * 3), 3, true));
       if (paint) gg.setAttribute("color", new THREE.BufferAttribute(C.slice(0, m * 3), 3, true));
       gg.setIndex(new THREE.BufferAttribute(m <= 65535 ? new Uint16Array(at) : at, 1)); gg._cbzKitPacked = true;
-      return gg;
+      CBZ.giveBack(P, N, C, tab, m <= 65535 ? at : null); return gg;
     }
     // another kit's parts, to be built with one's own (each frame is baked into its parts already)
     Kit.prototype.take = function (k) { for (const kind in k.parts) { const L = this.parts[kind] || (this.parts[kind] = []); for (const g of k.parts[kind]) L.push(g); } k.parts = {}; return this; };
@@ -890,25 +890,40 @@
     for (const s of this.slots) { let x = 0, y = 0, z = 0, m = 0; for (const r of s.rng) { const I = this.idx[r[0]], P = this.mesh[r[0]].geometry.attributes.position.array; for (let i = r[1]; i < r[1] + r[2]; i += 7) { const v = I[i] * 3; x += P[v]; y += P[v + 1]; z += P[v + 2]; m++; } } s.mid = m ? [x / m, y / m, z / m] : null; s.lv = 0; }
     if (CBZ.inPieces && CBZ.deviceClass !== "desktop") this.job = CBZ.inPieces(this.coarse(src, group), { name: "guns from afar" });
   };
+  /* Cells, triangles and corners are told apart by a number each, in tables of plain numbers that all the guns share. (A map and
+     a little list of its own for each of them was 70 MB of garbage for one wall.) find: what was first kept under k, and if
+     nothing was, then w, from now on. */
+  function table(n) { let z = 64; while (z < n * 2) z *= 2; return { k: new Float64Array(z), v: new Int32Array(z), m: 0 }; }
+  function clear(T, n) { let z = 64; while (z < n * 2) z *= 2; T.m = z - 1; T.v.fill(-1, 0, z); }
+  function find(T, k, w) {
+    const K = T.k, V = T.v, m = T.m; let h = Math.imul(k | 0, 0x9E3779B1) ^ Math.imul((k / 4294967296) | 0, 0x85EBCA6B); h = (h ^ h >>> 15) & m;
+    while (V[h] >= 0) { if (K[h] === k) return V[h]; h = h + 1 & m; }
+    K[h] = k; return V[h] = w;
+  }
   Bank.prototype.coarse = function* (src, group) {
-    const far = {};
+    const far = {}, count = (s, kind) => { let n = 0; for (const r of s.rng) if (r[0] === kind) n += r[2]; return n; };
+    let most = 0; for (const s of this.slots) for (const kind in src) most = Math.max(most, count(s, kind));
+    const own = new Int32Array(most), of = new Int32Array(most), sum = new Float64Array(most * 4), cells = table(most), corner = table(most);      // a gun's corners and the cell of each; what a cell adds up to
     for (const kind in src) {
       const S = src[kind], I = this.idx[kind]; let P = new Float32Array(30000), N = new Int8Array(30000), C = new Uint8Array(30000), X = new Uint32Array(60000), nv = 0, nx = 0; const runs = new Map();
       for (let lv = 0; lv < COARSE.length; lv++) for (const s of this.slots) {
-        const cell = COARSE[lv], own = [], cells = new Map(), corner = new Map(), seen = new Set(), at = nx;
-        const mean = (v) => {                                        // the place all corners of a cell come to
-          const k = Math.round(S.p[v] / cell) * 4194304 * 64 + Math.round(S.p[v + 1] / cell) * 65536 * 16 + Math.round(S.p[v + 2] / cell); let c = cells.get(k); if (!c) cells.set(k, c = [0, 0, 0, 0, cells.size]); return c; };
-        for (const r of s.rng) if (r[0] === kind) for (let i = r[1]; i < r[1] + r[2]; i++) { const v = I[i] * 3, c = mean(v); c[0] += S.p[v]; c[1] += S.p[v + 1]; c[2] += S.p[v + 2]; c[3]++; own.push(v, c); }
-        for (let q = 0; q < own.length; q += 6) {
-          const a = own[q + 1][4], b = own[q + 3][4], d = own[q + 5][4]; if (a === b || b === d || a === d) continue;
-          const lo = Math.min(a, b, d), hi = Math.max(a, b, d), key = (lo * 8192 + (a + b + d - lo - hi)) * 8192 + hi; if (seen.has(key)) continue; seen.add(key);
-          if (nx + 3 > X.length) { const o = X; X = new Uint32Array(o.length * 2); X.set(o); }
-          for (let e = 0; e < 6; e += 2) {
-            const v = own[q + e], c = own[q + e + 1], u = Math.round(S.n[v] * S.nk), w = Math.round(S.n[v + 1] * S.nk), t = Math.round(S.n[v + 2] * S.nk), R = S.c[v] * S.ck, G = S.c[v + 1] * S.ck, B = S.c[v + 2] * S.ck;
-            const ck = (c[4] * 4096 + (((u + 128) >> 4) << 8 | ((w + 128) >> 4) << 4 | (t + 128) >> 4)) * 4096 + ((R >> 4) << 8 | (G >> 4) << 4 | B >> 4); let id = corner.get(ck);
-            if (id === undefined) {
-              if ((nv + 1) * 3 > P.length) { const p = P, n = N, k = C; P = new Float32Array(p.length * 2); P.set(p); N = new Int8Array(P.length); N.set(n); C = new Uint8Array(P.length); C.set(k); }
-              const o = nv * 3; P[o] = c[0] / c[3]; P[o + 1] = c[1] / c[3]; P[o + 2] = c[2] / c[3]; N[o] = u; N[o + 1] = w; N[o + 2] = t; C[o] = R; C[o + 1] = G; C[o + 2] = B; corner.set(ck, id = nv++);
+        const cell = COARSE[lv], at = nx, n = count(s, kind); let m = 0, nc = 0;
+        clear(cells, n); clear(corner, n); sum.fill(0, 0, n * 4);
+        for (const r of s.rng) if (r[0] === kind) for (let i = r[1]; i < r[1] + r[2]; i++) {      // the place all corners of a cell come to
+          const v = I[i] * 3, c = find(cells, Math.round(S.p[v] / cell) * 4194304 * 64 + Math.round(S.p[v + 1] / cell) * 65536 * 16 + Math.round(S.p[v + 2] / cell), nc), o = c * 4; if (c === nc) nc++;
+          sum[o] += S.p[v]; sum[o + 1] += S.p[v + 1]; sum[o + 2] += S.p[v + 2]; sum[o + 3]++; own[m] = v; of[m++] = c;
+        }
+        clear(cells, n);                                              // (now the triangles there are)
+        for (let q = 0; q < n; q += 3) {
+          const a = of[q], b = of[q + 1], d = of[q + 2]; if (a === b || b === d || a === d) continue;
+          const lo = Math.min(a, b, d), hi = Math.max(a, b, d); if (find(cells, (lo * 8192 + (a + b + d - lo - hi)) * 8192 + hi, q) !== q) continue;
+          if (nx + 3 > X.length) { const o = X; X = new Uint32Array(o.length * 2); X.set(o); CBZ.giveBack(o); }
+          for (let e = q; e < q + 3; e++) {
+            const v = own[e], c = of[e], u = Math.round(S.n[v] * S.nk), w = Math.round(S.n[v + 1] * S.nk), t = Math.round(S.n[v + 2] * S.nk), R = S.c[v] * S.ck, G = S.c[v + 1] * S.ck, B = S.c[v + 2] * S.ck;
+            const id = find(corner, (c * 4096 + (((u + 128) >> 4) << 8 | ((w + 128) >> 4) << 4 | (t + 128) >> 4)) * 4096 + ((R >> 4) << 8 | (G >> 4) << 4 | B >> 4), nv);
+            if (id === nv) {
+              if ((nv + 1) * 3 > P.length) { const p = P, n = N, k = C; P = new Float32Array(p.length * 2); P.set(p); N = new Int8Array(P.length); N.set(n); C = new Uint8Array(P.length); C.set(k); CBZ.giveBack(p, n, k); }
+              const o = nv * 3, k = c * 4; P[o] = sum[k] / sum[k + 3]; P[o + 1] = sum[k + 1] / sum[k + 3]; P[o + 2] = sum[k + 2] / sum[k + 3]; N[o] = u; N[o + 1] = w; N[o + 2] = t; C[o] = R; C[o + 1] = G; C[o + 2] = B; nv++;
             }
             X[nx++] = id;
           }
@@ -920,9 +935,11 @@
       const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P.slice(0, nv * 3), 3)); g.setAttribute("normal", new THREE.BufferAttribute(N.slice(0, nv * 3), 3, true)); g.setAttribute("color", new THREE.BufferAttribute(C.slice(0, nv * 3), 3, true));
       let most = 0; runs.forEach((R) => { most += Math.max.apply(null, R.map((q) => q[1])); }); g.setIndex(new THREE.BufferAttribute(new (nv > 65535 ? Uint32Array : Uint16Array)(most), 1)); g.index.setUsage(THREE.DynamicDrawUsage); g.setDrawRange(0, 0);
       const near = this.mesh[kind], m = new THREE.Mesh(g, near.material); near.geometry.computeBoundingSphere(); g.boundingSphere = near.geometry.boundingSphere.clone(); g.boundingBox = near.geometry.boundingBox ? near.geometry.boundingBox.clone() : null;
-      m.name = "guns from afar"; m.receiveShadow = near.receiveShadow; m.matrixAutoUpdate = false; m.updateMatrix(); m.visible = false; group.add(m); far[kind] = { m: m, X: X.slice(0, nx), runs: runs };
+      m.name = "guns from afar"; m.receiveShadow = near.receiveShadow; m.matrixAutoUpdate = false; m.updateMatrix(); m.visible = false; group.add(m); far[kind] = { m: m, X: g.index.array.constructor.from(X.subarray(0, nx)), runs: runs };
+      CBZ.giveBack(P, N, C, X);
       yield;
     }
+    CBZ.giveBack(own, of, sum, cells.k, cells.v, corner.k, corner.v);
     this.far = far; this.stale = true;
     return true;
   };
@@ -2894,7 +2911,7 @@
     for (const s of S.slots) {
       if (!s.sold) continue;
       s.restockT -= dt;
-      if (s.restockT <= 0) setSold(s, false);
+      if (s.restockT <= 0 && (!CBZ.unseenAge || CBZ.unseenAge(s, { x: s.x, y: s.y, z: s.z, r: 0.4, h: 0.4 }))) setSold(s, false);      // (nothing comes back onto the wall while he looks at it)
     }
     const dx = P.pos.x - S.cx, dz = P.pos.z - S.cz, d2 = dx * dx + dz * dz;
     const far = SF().range(S);

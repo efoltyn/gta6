@@ -631,7 +631,7 @@
     const c = CBZ.camera && CBZ.camera.position; if (!c) return;
     for (let i = 0; i < camps.length; i++) {
       const k = camps[i], d = Math.hypot(c.x - k.x, c.z - k.z);
-      if (k.mesh) { const near = d < 700; if (k.mesh.visible !== near) { k.mesh.visible = near; if (k.canvas) k.canvas.visible = near; if (k.soil) k.soil.visible = near; if (k.mast.mesh) k.mast.mesh.visible = near; } }
+      if (k.mesh) { const near = d < Math.max(700, CBZ.sight ? CBZ.sight().reach : 0); if (k.mesh.visible !== near) { k.mesh.visible = near; if (k.canvas) k.canvas.visible = near; if (k.soil) k.soil.visible = near; if (k.mast.mesh) k.mast.mesh.visible = near; } }
       burn(k, d, CBZ.nightAmount || 0);
       const night = CBZ.nightAmount || 0, show = k.fire.lit && d < 1500 && night < 0.75, P = show || k.smoke ? smokeOf(k) : null;
       if (!P) continue;

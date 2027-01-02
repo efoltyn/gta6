@@ -1149,7 +1149,7 @@
       bucketed = items.length;
       fineTok = {};                 // (what was cut for this city before is not its any more)
     }
-    const EMPTY = [];
+    const EMPTY = [], cut = [];
     function fineCell(fx, fz) {
       const k = (fx * 65536 + fz) | 0, h = ((fx & 127) << 6) | (fz & 63);
       if (fineKey[h] === k && fineOf[h] === fineTok) return fineList[h];
@@ -1158,14 +1158,14 @@
       l = EMPTY;
       if (C) {
         const x0 = fx * CELL, z0 = fz * CELL, x1 = x0 + CELL, z1 = z0 + CELL;
-        let out = null;
+        let n = 0;
         for (let i = 0; i < C.length; i++) {
           const it = C[i];
           // (the fine-cell test of the old index: floor(min/CELL) <= f <= floor(max/CELL))
           if (it.maxX < x0 || it.minX >= x1 || it.maxZ < z0 || it.minZ >= z1) continue;
-          (out || (out = [])).push(it);
+          let j = n++; while (j > 0 && cut[j - 1].pri > it.pri) { cut[j] = cut[j - 1]; j--; } cut[j] = it;      // (by priority, those of one as they came)
         }
-        if (out) { if (out.length > 1) out.sort(function (a, b) { return a.pri - b.pri; }); l = out; }
+        if (n) l = cut.slice(0, n);
       }
       fineKey[h] = k; fineOf[h] = fineTok; fineList[h] = l;
       return l;

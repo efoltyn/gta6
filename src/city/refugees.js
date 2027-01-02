@@ -86,7 +86,7 @@
   function buys() {
     const c = CAMP.car, p = CAMP.seller, n = price(); if (!c || gone(p) || c.dead || c.player) return; const say = function (s) { if (CBZ.citySay) safe(function () { CBZ.citySay(p, s, null, { force: true, secs: 3.2 }); }); };
     if (!CBZ.city || !CBZ.city.spend || !CBZ.city.spend(n)) { say(money(n) + ". I can't go lower, she has to eat."); return; }
-    p.cash = (p.cash | 0) + n; c.owned = true; c.stolen = false; c._persist = true; c._border = false; if (CAMP.mat && CAMP.mat.parent) CAMP.mat.parent.remove(CAMP.mat); CAMP.mat = null; CAMP.car = null;
+    p.cash = (p.cash | 0) + n; c.owned = true; c.stolen = false; c._persist = true; c._border = false; const mat = CAMP.mat; CAMP.mat = null; if (mat) CBZ.unseen(mat, function () { if (mat.parent) mat.parent.remove(mat); }); CAMP.car = null;
     const W = CBZ.cityWorldEnsure ? safe(CBZ.cityWorldEnsure, null) : null; if (W) W.borderCar = CAMP.w.id; if (CBZ.sfx) safe(function () { CBZ.sfx("coin"); }); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); say("The key's in it. There's not much in the tank.");
   }
   function wire(p) {
@@ -96,7 +96,7 @@
   function leave() {
     CAMP.people.forEach(function (p) { if (p && !p.dead && CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(p); }); }); CAMP.people = []; CAMP.seller = null;
     if (CAMP.G) { if (CAMP.G.parent) CAMP.G.parent.remove(CAMP.G); CAMP.G.traverse(function (o) { if (o.geometry && !o.geometry._shared) o.geometry.dispose(); }); CAMP.G = null; }
-    const c = CAMP.car; if (c && !c.player && !c.owned && !c.stolen) { const i = CBZ.cityCars ? CBZ.cityCars.indexOf(c) : -1; if (i >= 0) CBZ.cityCars.splice(i, 1); if (c.group && c.group.parent) c.group.parent.remove(c.group); } CAMP.car = CAMP.mat = CAMP.at = null;
+    const c = CAMP.car; if (c && !c.player && !c.owned && !c.stolen && CBZ.cityScrapCar) CBZ.cityScrapCar(c); CAMP.car = CAMP.mat = CAMP.at = null;
   }
   // one of them says something when you come by, not twice the same
   function speak(P) {
@@ -105,7 +105,7 @@
   }
   function step(dt) {
     T += dt; acc += dt; if (acc < 0.5) return; acc = 0; if (!CBZ.game || CBZ.game.mode !== "city") { if (CAMP.at) leave(); return; } const P = you(); if (!P) return; const w = war();
-    if (CAMP.at) { const d = Math.hypot(CAMP.at.x - P.x, CAMP.at.z - P.z); if (d > FAR || (!w || !CAMP.M.group || !CAMP.M.group.parent) && unseen(CAMP.at.x, CAMP.at.z, 30)) { leave(); return; } if (d < 14) speak(P); return; }
+    if (CAMP.at) { const d = Math.hypot(CAMP.at.x - P.x, CAMP.at.z - P.z); if (d > FAR && (!CAMP.G || CBZ.unseen(CAMP.G)) || (!w || !CAMP.M.group || !CAMP.M.group.parent) && unseen(CAMP.at.x, CAMP.at.z, 30)) { leave(); return; } if (d < 14) speak(P); return; }
     if (!w || !CBZ.cityMotels) return; const L = CBZ.cityMotels(); for (let i = 0; i < L.length; i++) { const M = L[i].M; if (M && M.office && M.group && M.group.parent && Math.hypot(M.x - P.x, M.z - P.z) < NEAR) { come(M, w); return; } }
   }
   if (CBZ.onUpdate) CBZ.onUpdate(46.5, step);
