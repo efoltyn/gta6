@@ -1088,7 +1088,7 @@
     this._protRole = this._protUnit = this._res = this._stagDt = this._steerX = this._steerZ = this.chaseCar = this._baseSpeed0 = this._goldPost =
     this._armor = this._armorKit = this._armorKitMap = this._armorMax = this._armorMeshes = this._iopts = this._stT = this._rankShown =
     this.gangFamily = this._floorY = this._mcCar = this._mcSlot = this._motorcade = this._seatDown = this._stands = this._townBase = this.copRank =
-    this._mobShield = this._cbzDriving = this._govSite = this._seatJolt = this._flakGun = this._force = this._houseHp = this._sign = undefined;
+    this._mobShield = this._legWait = this._cbzDriving = this._govSite = this._seatJolt = this._flakGun = this._force = this._houseHp = this._sign = undefined;
     if (!SAFARI) {
       this._bnHitF = this._bnNx = this._bnNz = this._fleeTill = this._heldT = this._leanNext = this._memT = this._noGrabT = this._notedT =
       this._screamT = this._sfCD = this._snapAt = this._rigReady = this._stage = this._brolly = this._busk = this._playedT = this._dry =
@@ -8918,7 +8918,8 @@
   function mayStride(p) {
     const q = p._on, v = q && q.in ? q.v : p._mv ? p._mv.gs : 0;
     if (!(v > 0.25) || p._outN > 8 || !p.group || p.group.visible === false || !CBZ.gait || !CBZ.gait.lendable || CBZ.gait.lendable(p.char, v)) return true;
-    return ++_ownWalks > OWN_WALKS;
+    // (and who was left out goes before the others the next time: it was the same one every picture, sliding on two still legs)
+    return p._legWait = ++_ownWalks > OWN_WALKS && !p._legWait;
   }
   function legsOn(p, dt) {
     const q = p._on; if (!q || !q.in || !(q.v > 0.25) || p._outN > 8 || p.group.visible === false || !CBZ.gait || !CBZ.gait.borrow(p.char, q.v, dt, true)) return false;

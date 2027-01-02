@@ -24,7 +24,7 @@ async function watch(tag, secs, each) {
   for (let k = 0, t0 = performance.now(), was = t0; was - t0 < secs * 1000; k++) {
     if (each) each(k); look(); const t = real(); await step(1); ms += real() - t; n++; const now = performance.now(), dt = (now - was) / 1000; was = now; const cam = C.camera.position, F = new THREE.Vector3(); C.camera.getWorldDirection(F);
     for (const p of new Set([...C.cityPeds, ...C.cityCops])) {
-      if (!p || p.dead || p.ko > 0 || p.inCar || !p.char || !p.char.parts || !p.char.parts.ra || !p.group.visible || p._ragActive) { R.delete(p); continue; }
+      if (!p || p.dead || p.ko > 0 || p.inCar || !p.char || !p.char.parts || !p.char.parts.ra || !p.group.visible || p._ragActive || p._outN > 0) { R.delete(p); continue; }
       v.copy(p.group.position).sub(cam); const d = v.length(); if (d > 45 || v.dot(F) < 0.9 * d) { R.delete(p); continue; }
       const q = J(p), r = R.get(p), x = p.group.position.x, z = p.group.position.z; if (!r) { R.set(p, { q, x, z, still: 0, most: 0, t: 0, go: 0, held: 0, up: 0, upMost: 0, d, way: 0 }); continue; }
       let m = 0, legs = 0; for (let i = 0; i < q.length; i++) { const e = Math.abs(q[i] - r.q[i]); m += e; if (i >= 18) legs += e; } const went = Math.hypot(x - r.x, z - r.z); r.t += dt; r.d = d; r.way += went;
