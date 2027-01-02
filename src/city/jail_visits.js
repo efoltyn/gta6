@@ -237,7 +237,7 @@
   C.onUpdate?.(40.63,dt=>{
     if(g.mode!=="city"||g.state!=="playing")return;
     if(escaping)run();
-    if(going.length||desk()?.gate.want)goOut(dt);
+    if(going.length||desk()?.gate?.want)goOut(dt);
     if((time+=dt||0)<.5)return;
     const step=time;time=0;
     if(world!==g.cityWorld||!world?.jailCases&&!C.net?.guest?.())openBook();
