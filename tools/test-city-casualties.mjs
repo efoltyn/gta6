@@ -30,53 +30,67 @@ function story(tag){
   assert.equal(found.length,1,JSON.stringify(N.stories().map(s=>[s.tag,s.h])));
   return found[0];
 }
-// More victims than the 12 entries the HUD can retain, before the first poll.
-for(let i=0;i<19;i++)C.cityKillPed(ped(i),{byPlayer:true},"shot");
-assert.equal(C.cityRecentDeaths.length,12);
 N._poll();
-assert.match(story("pres:shots").h,/President shoots and kills 19 protesters outside White House/);
+// A whole massacre between two polls: nobody is lost.
+for(let i=0;i<19;i++)C.cityKillPed(ped(i),{byPlayer:true},"shot");
+assert.equal(C.cityRecentDeaths.length,19);
+N._poll();
+assert.match(story("pres:kill").h,/President shoots and kills 19 protesters outside White House/);
 C.cityKillPed(ped(20,true),{car:{player:true}},"run over");
 C.cityKillPed(ped(22),{attacker:{kind:"cop",name:"Lee"},byPlayer:false},"shot");
 const mark=ped(23,true);
 C.cityKillPed(mark,{attacker:{_order:{kind:"attack",target:mark},name:"Rob"},byPlayer:false},"shot");
 pass(4);
+// One killing is one story, however he does it. What his men do on his word, and what others do, is told apart.
 assert.match(story("pres:order").h,/Guards kill one person outside White House on president's orders/);
-assert.match(story("pres:run").h,/pedestrian outside White House/);
-assert.match(story("pres:shots").h,/19 protesters/);
+assert.match(story("pres:kill").h,/President kills 20 people outside White House/);
 assert(N.stories().some(s=>/^inc:/.test(s.tag)&&/shot dead/.test(s.h)));
 // Unpromoted rows are additive, then report cumulative changes once.
 // A rig recorded individually must not join the nearby open crowd event again.
 for(let i=0;i<5;i++) B.kill(row(i),"gunfire",{byPlayer:true});
 B.noteDead(row(14),null,{logged:true});
 pass(7);
-assert.match(story("pres:shots").h,/24 protesters/);
+assert.match(story("pres:kill").h,/kills 25 people/);
 B.kill(row(8),"gunfire",{byPlayer:true});
 pass(8);
-assert.match(story("pres:shots").h,/25 protesters/);
+assert.match(story("pres:kill").h,/26 people/);
 B.kill(row(6),"car crash",{byPlayer:true});
 B.kill(row(9),"gunfire",{ordered:true,by:"police"});
 B.kill(row(10),"gunfire",{by:"police"});
 // Lose office between impact and the delayed report. The original attribution stands.
 seated=false;pass(9);
-assert.match(story("pres:run").h,/President drives into crowd outside White House, killing two/);
-assert.match(story("pres:order").h,/Police kill a protester outside White House on president's orders/);
+assert.match(story("pres:kill").h,/27 people outside White House/);
+assert.match(story("pres:kill").sub,/people are dead there in all/);
+const law=()=>N.stories().filter(s=>/^pres:order/.test(s.tag)).map(s=>s.h).join("|");
+assert.match(law(),/Police kill a protester outside White House on president's orders/);
 const promoted=ped(27);
 B.roundOnPed(promoted,{by:"police",ordered:true,attacker:{kind:"cop",name:"Lee"},cause:"gunfire",head:true});
 assert(promoted.dead && promoted._mobLogged && !promoted._lineOrder);
 pass(4);
-assert.match(story("pres:order").h,/Police kill two protesters outside White House on president's orders/);
+assert.match(law(),/Police kill two protesters outside White House on president's orders/);
 assert(N.stories().some(s=>/^mass:/.test(s.tag)&&/Police shoot and kill a protester/.test(s.h)));
 // When the same player attacks after losing office, start a distinct event.
 B.kill(row(11),"car crash",{byPlayer:true});
 pass(9);
-assert.match(story("pres:run").h,/President drives into crowd outside White House, killing two/);
-assert(N.stories().some(s=>/^mass:/.test(s.tag)&&/Driver strikes and kills a pedestrian/.test(s.h)));
+assert.match(story("pres:kill").h,/27 people/);
+assert(N.stories().some(s=>/^inc:/.test(s.tag)&&/One person struck and killed/.test(s.h)),JSON.stringify(N.stories().map(s=>[s.tag,s.h])));
 const q=ped(17);
 C.vitals={wound(p,opts){assert.equal(opts.by,player);C.cityKillPed(p,{byPlayer:true},"shot");}};
 B.roundOnPed(q,{byPlayer:true,cause:"gunfire",head:true});
 assert(q.dead);
 pass(3);
-assert.match(story("pres:shots").h,/25 protesters/);
+assert.match(story("pres:kill").h,/27 people/);
+// He follows them for a mile as they run: still one story, told from where it began, and the phone has the number.
+const phone=[];C.phoneNotify=(o)=>phone.push(o.text);
+// Somebody is trampled before the first shot hits, and a blast that kills nobody goes off in the middle of it.
+pass(95);B.kill(row(12),"stampede",{});pass(4);assert(N.stories().some(s=>/Stampede/.test(s.h)));
+for(let i=0;i<60;i++){const p=ped(i,true);p.pos.z=8+i*25;C.cityKillPed(p,{byPlayer:true},"shot");pass(.5);}
+N.event("explosion",{x:30,z:1400});pass(20);
+const run=N.stories().filter(s=>s.casualties&&s.dead>=60);
+assert(!N.stories().some(s=>/Stampede|^Explosion/.test(s.h)),JSON.stringify(N.stories().map(s=>s.h)));
+assert.equal(run.length,1,JSON.stringify(N.stories().map(s=>[s.tag,s.h])));
+const told=+phone.at(-1).match(/\d+/)[0];assert(Math.abs(told-run[0].dead)<=run[0].dead*.1,JSON.stringify(phone));assert(phone.length<=6,JSON.stringify(phone));
+console.log("phone",phone,N.stories().map(s=>[s.tag,s.h,s.dead]));
 assert(!N.massHeadline({family:"shooting",dead:2,byPlayer:true,place:"West End"}).includes("President"));
 assert(!N.massHeadline({family:"car",dead:2,place:"West End"}).includes("White House"));
 console.log(N.stories().map(s=>s.h));
@@ -102,7 +116,7 @@ for(const kind of ["driver","cop","shooter"]){
  if(kind==="shooter"){
    W.game.cityPolitics.scandal=0;
    W.presidency.onPresidentialCrime({type:"shots-fired",stars:2,x:2,z:10});
-   assert.equal(W.news.stories().filter(s=>s.tag==="pres:shots").length,1);
+   assert.equal(W.news.stories().filter(s=>s.tag==="pres:kill").length,1);
    W.game.cityPolitics.scandal=83;
    W.now+=5500;
  }
@@ -115,7 +129,7 @@ for(const kind of ["driver","cop","shooter"]){
  const stories=W.news.stories();
  const reports=stories.filter(s=>s.casualties);
  assert.equal(reports.length,1,JSON.stringify(stories.map(s=>[s.tag,s.h])));
- assert.equal(reports[0].tag,kind==="shooter"?"pres:shots":"pres:run");
+ assert.equal(reports[0].tag,"pres:kill");
  assert.equal(stories.filter(s=>s.tag===reports[0].tag).length,1);
  if(kind!=="shooter") assert(!stories.some(s=>/shot|shoot|opening fire/i.test(s.h)));
  assert(!stories.some(s=>/removes president|warrant/i.test(s.h)));
@@ -134,7 +148,7 @@ assert.match(fire(null,null),/at White House$/);
 assert.equal(N.massHeadline({family:"shooting",dead:3,x:0,z:3}),"Shooting outside White House kills three");
 assert.equal(N.massHeadline({family:"car",dead:0,hurt:6,president:true,x:2,z:6}),"President drives into crowd outside White House, injuring six");
 for (const [name,mask,known] of [["Ari Pike",false,true],["Ari Pike",true,false],["",false,false]]) {
- if(!name)pass(46); // the wire suppresses identical copy for 45 seconds
+ pass(95); // (sooner than that it would be the same killing)
  C.holler={suspect:()=>({y:name,mask})};
  const x=known?240:mask?400:600;
  for(let j=0;j<3;j++)C.cityKillPed(ped(x+j,true),{byPlayer:true},"shot");
