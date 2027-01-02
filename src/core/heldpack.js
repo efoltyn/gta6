@@ -850,18 +850,18 @@
   }
   /* WHAT WAS PACKED IN A HURRY IS PACKED AGAIN WITH TIME. An array is packed in the moment it is done with, by the first way of
      writing it down, for it stands open till then. The other thread can look for the best way instead: a seventh smaller, at a
-     fifth of the speed. So what has lain packed for ten seconds goes there once more, a quarter of a megabyte at a time and
-     only while there is nothing else to do, and the smaller pieces take the place of the old. */
-  let againAt = 0, againN = 0;
+     fifth of the speed. So what has lain packed for ten seconds goes there once more, a quarter of a megabyte at a time (ten
+     milliseconds of that thread's) and never two at once, and the smaller pieces take the place of the old. */
+  let againAt = 0, againN = 0, againId = 0;
   function again() {
-    if (!hand || out.size || asked.size || ++againN & 1) return;
+    if (!hand || out.has(againId) || toOpen.length || ++againN & 1) return;
     const L = [], src = [], say = []; let at = 0, raw = 0; L.again = true;
     for (let k = Math.min(zTop, 1000); k > 0 && raw < 262144; k--) {
       if (++againAt >= zTop) againAt = 1; const s = againAt;
       if (zHasty[s] && zState[s] === PACKED && tick() - zAt[s] > 600) { at = tell(s, src, say, at); L.push(s, zGen[s], typeof zP[s] === "number" ? 1 : zP[s].length); raw += bytesIn(s); }
     }
     if (!L.length) return;
-    out.set(++ship, L); inPages(src, at, postPage); hand.postMessage({ id: ship, again: say });
+    out.set(againId = ++ship, L); inPages(src, at, postPage); hand.postMessage({ id: againId, again: say });
   }
   const letBe = (J) => { if (J.f) settled(J.h); else J.h._cbzAsk = false; };
   function nextJob() {
