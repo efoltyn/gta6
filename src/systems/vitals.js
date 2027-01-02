@@ -1034,7 +1034,7 @@
     if (b.gw || !CBZ.goreWound) return b.gw || null;
     try {
       b.gw = CBZ.goreWound(R.a, { vb: b, node: b.obj || null, local: b.lp || null, dir: b.ln || null,
-        zone: b.zone, kind: b.kind, site: b.site || b.zone });
+        zone: b.zone, kind: b.kind, site: b.site || b.zone, artery: !!b.artery });
     } catch (e) { b.gw = null; }
     return b.gw;
   }

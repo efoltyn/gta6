@@ -2344,7 +2344,7 @@
   // bloody fist or blade, a drip from a wound, a torn
   // open wound (goreImpact), a severed piece in flight. Set by the emitter
   // round its own drops (airCause), counted in airDrop.
-  const DROP_CAUSE = { spray: 0, blast: 0, flung: 0, castOff: 0, drip: 0, torn: 0, piece: 0 };
+  const DROP_CAUSE = { spray: 0, blast: 0, flung: 0, castOff: 0, drip: 0, pulse: 0, torn: 0, piece: 0 };
   let airCause = "spray";
 
   let airMesh = null, airGeo = null, aiPos = null, aiVel = null, aiMisc = null;
@@ -3335,9 +3335,8 @@
          So a walking bleeder's drops land (speed / drip rate) apart and
          stretched the way he walks, and a man standing still drips onto one
          spot, which becomes a pool (BLOOD COLLECTS WHERE IT LANDS).
-       • NOTHING SQUIRTS. An opened artery is a bigger flow, and takes the same
-         ways out. (It threw jets along the wound's normal: a man on his back
-         with one knee up played a fountain over himself.)
+       • AN OPENED ARTERY (neck, limb, stump) pulses while there is a heart to
+         push it: see pulse(). Everything between the surges runs off him.
        • LYING (the wound within LIE_H of the floor): it runs over the body to
          where the body meets the floor, comes out from under his outline at
          the edge nearest the wound (bodyEdge) and spreads out from there
@@ -3365,7 +3364,7 @@
     const bud = Math.round(CBZ.qScale ? CBZ.qScale(32, 84) : 52);
     return CBZ.deviceClass === "phone" ? Math.min(16, bud) : bud;
   }
-  const WOUND_AUDIT = { opened: 0, ended: 0, outMl: 0, internalMl: 0, dripMl: 0, pouredMl: 0,
+  const WOUND_AUDIT = { opened: 0, ended: 0, outMl: 0, internalMl: 0, dripMl: 0, pulseMl: 0, pouredMl: 0,
     unseenMl: 0, wetMl: 0, smears: 0, flungMl: 0, castOffMl: 0, takenMl: 0 };
   const _bw = new THREE.Vector3(), _bn = new THREE.Vector3(), _bd = new THREE.Vector3();
   let woundSeq = 0, dropsLeft = 0, soaksLeft = 0;
@@ -3443,6 +3442,7 @@
       x: 0, y: 0, z: 0, have: false, nx: 0, nz: 1,
       dpx: 0, dpy: 0, dpz: 0, dvx: 0, dvy: 0, dvz: 0, dpHave: false,
       floorY: 0, floorT: 0, lying: false,
+      artery: !!o.artery, jet: 0, beat: Math.random(), surge: 1, sway: 0, pulsed: 0,
       pend: 0, pour: 0, pourT: 0,
       wick: 0, wickCap, soakT: 0, soakShown: 0, side: Math.random() < 0.5 ? -1 : 1,
       entry: null, sx: null, sz: 0, wet: false, probeT: 0, chum: null,
@@ -3545,6 +3545,41 @@
       w.pend -= dv; w.drips++; WOUND_AUDIT.dripMl += dv;
     }
     airCause = "spray";
+  }
+  /* AN ARTERY. Each beat is a surge: up in a twentieth of a second, away over a
+     quarter, nothing until the next. So it is a stream that reaches out, sinks
+     back to the skin and reaches out again, never a volley, and it is an arc:
+     out to the side of him and down, however the hole points. A bare neck or a
+     stump carries an arm's length; through a trouser leg it only wells and hops.
+     As he empties the heart goes faster and the reach shorter; when it stops,
+     what pressure is left is gone in three seconds and the rest just runs. */
+  const PULSE_DEAD = 3;
+  function pressure(w, a, dead) {
+    if (!w.artery || w.openDead || w.zone === "chest" || w.zone === "abdomen" || (w.vb && w.vb.band > 0.5)) return 0;
+    const p = a ? Math.max(0, Math.min(1, (bloodLeft(a) - 0.45) / 0.45)) : 0;
+    return dead ? p * 0.7 * Math.max(0, 1 - (w.t - w.deadT) / PULSE_DEAD) : p;
+  }
+  function pulse(w, p, dt) {
+    w.beat += dt * (1.3 + 1.1 * (1 - p));
+    if (w.beat >= 1) { w.beat %= 1; w.surge = 0.75 + Math.random() * 0.25; w.sway = (Math.random() - 0.5) * 0.3; }
+    const s = w.beat / (1.3 + 1.1 * (1 - p)), wave = s < 0.05 ? s / 0.05 : Math.max(0, 1 - (s - 0.05) / 0.25);
+    const sp = (w.exposed ? 3.1 : 1.5) * Math.sqrt(p * wave) * w.surge;
+    if (sp < 0.45 || !(w.jet > 0.02) || dropsLeft <= 0) return;
+    if (dist2Cam(w.x, w.z) > 55 * 55) { WOUND_AUDIT.unseenMl += w.jet; w.jet = 0; return; }
+    const ml = w.jet * Math.min(1, dt * 11), n = Math.min(dropsLeft, Math.max(1, Math.min(Math.ceil(dt * 420), Math.ceil(ml / 0.02))));
+    w.jet -= ml;
+    let x = w.nx, y = 0.2, z = w.nz;
+    if (w.dirL && w.node) { _bn.copy(w.dirL).transformDirection(w.node.matrixWorld); y = Math.max(-0.5, Math.min(0.6, _bn.y)); }
+    const c = Math.cos(w.sway), q = Math.sin(w.sway), l = Math.sqrt(1 - y * y), hx = (x * c - z * q) * l, hz = (x * q + z * c) * l;
+    airCause = "pulse";
+    for (let i = 0; i < n; i++) {
+      // (left one after another through the frame, each drawn long enough to reach the next: a rope of it near the
+      // hole, beads further out. One in seven tears off the side of it.)
+      const off = Math.random() < 0.14, v = cone(hx, y, hz, off ? 0.16 : 0.018), u = sp * (off ? 0.6 + Math.random() * 0.35 : 0.98 + Math.random() * 0.04), ago = dt * (i + 0.5) / n;
+      airDrop(w.x + v.x * u * ago, w.y + v.y * u * ago - AIR_G * ago * ago / 2, w.z + v.z * u * ago, v.x * u, v.y * u - AIR_G * ago, v.z * u,
+        off ? 0.0011 : 0.0021 + 0.0006 * wave, off ? 0 : Math.min(0.05, 1.6 * dt / n + 0.008), 0.2 + Math.random() * 0.08, 0, ml / n);
+    }
+    airCause = "spray"; dropsLeft -= n; w.pulsed += ml; WOUND_AUDIT.pulseMl += ml;
   }
   // the floor under the wound (re-read on a stagger, at once when it moved far)
   function woundFloor(w, dt) {
@@ -3661,13 +3696,13 @@
       w.extNow = ext; w.flow = outF;
       w.out += ml; WOUND_AUDIT.outMl += ml;
       const done = (w.vb ? w.vb.closed : w.lps < 0.00001) &&
-        w.pend < DRIP_ML && w.pour < 0.05;
+        w.pend < DRIP_ML && w.pour < 0.05 && w.jet < 0.05;
       if (done) { endWound(w); WOUNDS.splice(i, 1); continue; }
       // IN THE SEA: the cloud's trail, riding this wound
       w.probeT -= dt;
       if (w.probeT <= 0) { w.probeT = 0.3; w.wet = seaWound(w.x, w.y, w.z); }
       if (w.wet) {
-        WOUND_AUDIT.wetMl += ml + w.pend + w.pour; w.pend = w.pour = 0;
+        WOUND_AUDIT.wetMl += ml + w.pend + w.pour + w.jet; w.pend = w.pour = w.jet = 0;
         if (!w.chum && CBZ.goreChum) {
           try { w.chum = CBZ.goreChum(function () { return w.x; }, function () { return w.y; }, function () { return w.z; }, 0.3, 3); } catch (e) { w.chum = null; }
         }
@@ -3677,7 +3712,10 @@
       }
       if (w.chum) { if (CBZ.goreChumStop) { try { CBZ.goreChumStop(w.chum); } catch (e) {} } w.chum = null; }
       // it wets what is over the wound first, and what that cannot hold comes through
+      const press = pressure(w, a, dead);
       let thru = ml;
+      if (press > 0.03 && outF > 0.3) { const k = ml * (w.exposed ? 0.6 : 0.35); w.jet += k; thru -= k; pulse(w, press, dt); }
+      else if (w.jet > 0) { thru += w.jet; w.jet = 0; }
       const room = w.resCap - w.res;
       if (room > 0) { const k = Math.min(room, thru); w.res += k; thru -= k; }
       // a soaked garment keeps wicking a share of what comes through,
@@ -3756,7 +3794,7 @@
     const v = opts.vessel;
     return openWound(actor, {
       node: opts.node || null, local: opts.local || null, dir: opts.dir || null, at: opts.at || null,
-      lps: opts.lps, tau: opts.tau, mouth: !!opts.mouth,
+      lps: opts.lps, tau: opts.tau, mouth: !!opts.mouth, artery: !!v,
       zone: opts.zone || (v === "neck" ? "neck" : v === "thigh" ? "legL" : v === "arm" ? "armL" : ""),
       site: opts.site || (opts.mouth ? "mouth" : (v || "")), exposed: opts.mouth ? true : undefined,
     });
@@ -7547,7 +7585,7 @@
       // kill him); a neck, and the modes it does not run in, bleed by themselves
       if (!head && VT && VT.amputated && (cityMode() || (CBZ.game && CBZ.game.mode === "escape")))
         VT.amputated(who(actor), { zone: zName, node: stump, lps: lps, by: opts.by || null, critical: !!opts.critical, again: !!opts.reapply, leg: zName.charAt(0) === "l", fromX: opts.fromX, fromZ: opts.fromZ });
-      else if (!opts.reapply) openWound(actor, { node: stump, dir: _UPY, site: "stump", zone: zName, lps: lps, tau: 25, exposed: true });
+      else if (!opts.reapply) openWound(actor, { node: stump, dir: _UPY, site: "stump", artery: true, zone: zName, lps: lps, tau: 25, exposed: true });
     }
     if (zoneArm(key)) {
       ch.armGone = key.charAt(0) === "l" ? -1 : 1; ch._stumpAt = stump; ch._stumpLow = !!J.low;
@@ -7882,7 +7920,7 @@
     lostNow(actor, ch, "head"); actor._decapped = !slot;
     if (o.reapply) return true;
     // the heart does not know yet: it comes in beats, each weaker, while he drops
-    openWound(actor, { node: cap, dir: _UPY, site: "stump", zone: "neck", lps: hole ? 0.010 : 0.034, tau: hole ? 34 : 12, exposed: true });
+    openWound(actor, { node: cap, dir: _UPY, site: "stump", artery: true, zone: "neck", lps: hole ? 0.010 : 0.034, tau: hole ? 34 : 12, exposed: true });
     if (near) {
       _hD.set(o.dir ? o.dir.x || 0 : 0, o.dir ? o.dir.y || 0 : 0, o.dir ? o.dir.z || 0 : -1).normalize();
       shatter(got, part.matrixWorld, G, n, _hD, hole ? 0.55 : 0.55 + 0.6 * (c.power || 0.8), hole ? 3 : CBZ.deviceClass === "phone" ? 4 : 8, c.s);
@@ -9240,8 +9278,8 @@
      pools: every spot on the floor being fed as a pool: centre, ml, area,
        radius, age, seconds since it was last fed.
      drops: drops that left a body, by cause (dropCause: spray, blast, flung,
-       castOff, drip, torn, piece).
-     totals (WOUND_AUDIT): ml out, inside, dripped, poured onto the
+       castOff, drip, pulse, torn, piece).
+     totals (WOUND_AUDIT): ml out, inside, dripped, pulsed, poured onto the
        floor, flung, cast off, taken from bodies' volumes, not drawn (too far).
      ground (GROUND_AUDIT): what landed, what joined wet blood, marks, pools.
      lastLands: the last 48 drops that reached the floor (x, z, ml, t on
@@ -9260,7 +9298,7 @@
         flowMlps: +total.toFixed(3), outMlps: +(total * w.extNow).toFixed(3), outShare: +w.extNow.toFixed(2),
         cavityMl: +w.cav.toFixed(0), clothMl: +(w.res + w.wick).toFixed(1), peakMlps: +w.peak.toFixed(2),
         outMl: +w.out.toFixed(1), internalMl: +w.internal.toFixed(1), heldMl: +w.res.toFixed(2),
-        drips: w.drips, ageS: +w.t.toFixed(1),
+        drips: w.drips, pulsedMl: +w.pulsed.toFixed(1), ageS: +w.t.toFixed(1),
         // lying: the outline it came out round (how many parts, from what),
         // whether the wound was inside it, and how far out the blood came
         footprintParts: w.fpN != null ? w.fpN : null, footprintFrom: w.fpSrc || null,
