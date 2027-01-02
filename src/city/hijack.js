@@ -159,7 +159,7 @@
       E.x += E.vx * dt; E.y += E.vy * dt; E.z += E.vz * dt; E.vy *= hold; E.p *= hold; E.b *= hold;
       for (const e of E.jets) { e.k += (1 - e.k) * (1 - Math.exp(-dt * 1.4)); e.v = Math.min(260, e.v + 40 * dt); e.out += e.v * e.k * dt; e.up += e.v * 0.45 * e.k * dt; e.back -= e.v * 0.6 * e.k * dt; far = Math.max(far, e.out); }
       fly(E, dt);
-      if (far > 3200) { clear(E); AWAY.splice(i, 1); }
+      if (far > 3200 && (far > 15000 || !CBZ.unseen || E.jets.every(function (e) { return CBZ.unseen(e.g); }))) { clear(E); AWAY.splice(i, 1); }
     }
   }
   function clear(E) { for (const e of E.jets) if (e.g.parent) e.g.parent.remove(e.g); E.jets.length = 0; }

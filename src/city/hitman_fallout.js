@@ -623,10 +623,11 @@
   function tickDrop() {
     const D = dropState();
     // a taken drop leaves its (empty) bin until you are well away from it
-    if (!D || (D.taken && distP(D.x, D.z) > 30)) { if (RT.drop) { killGroup(RT.drop.grp); RT.drop = null; } return; }
+    if (!D || (D.taken && distP(D.x, D.z) > 30)) { if (RT.drop && (!CBZ.unseenAge || CBZ.unseenAge(RT.drop, RT.drop.grp))) { killGroup(RT.drop.grp); RT.drop = null; } return; }
     if (D.taken) return;
     if (!RT.drop || RT.drop.id !== D.id || !RT.drop.grp.parent) {
-      if (RT.drop) killGroup(RT.drop.grp);
+      if (CBZ.unseen && !CBZ.unseen({ x: D.x, y: floorY(D.x, D.z), z: D.z, r: 0.7, h: 1 })) return;      // (the bin is not put there while he looks)
+      if (RT.drop) { const old = RT.drop.grp; if (CBZ.unseen && old.parent) CBZ.unseen(old, function () { killGroup(old); }); else killGroup(old); }
       RT.drop = { id: D.id, grp: buildBag(D) };
     }
   }

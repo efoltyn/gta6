@@ -841,7 +841,7 @@
     if (op.carJob) op.carJob.off();
     for (let i = 0; i < op.props.length; i++) strike(op.props[i]);
     op.props.length = 0;
-    if (op.book) { killGroup(op.book); op.book = null; }
+    if (op.book) { strike(op.book); op.book = null; }
     if (op.ped) {
       if (CBZ.powerDissolve) { try { CBZ.powerDissolve(op.ped); } catch (e) {} }
       if (!op.ped.dead) despawn(op.ped);
