@@ -795,29 +795,22 @@
         // across the beam for the hull's width there. An earlier draft had these
         // two swapped, which drew a 21 m sole athwart a 22 m hull.
         K.addBox(b, hbAt * 1.7, 0.14, GA.len * 0.9, 0, GA.y, GA.z, grey);          // garage sole
-        // THE TENDER ON ITS CRADLE. A garage with nothing in it is the same
-        // stat fiction as a helideck with no pad: the owner asked for "small
-        // boats attached", and the thing you see stowed here IS the thing
-        // launchTender() puts in the water (it hides this node and mints the
-        // real 4.5 m RIB from the same registry). One named group, noMerge, so
-        // hiding it costs nothing.
-        const stow = new THREE.Group();
+        // THE TENDER ON ITS CRADLE, fore and aft under the beam that carries it out over the side. It is the fleet's own 4.5 m RIB,
+        // hung here when the ship is fitted out (fitGarage), and it is the one that goes into the water (launchTender). Groups of
+        // their own, noMerge: they move. The beam runs out in two stages; a fall hangs from it, a bridle of four legs on the hook.
+        const doorY = GA.y + GA.h * 0.5;
+        const skinX = (st && K.hullSectionX) ? K.hullSectionX(st, GA.z, doorY) : hbAt;
+        const tl = 4.5, reach = skinX + GA.h + 1.35 - bayCenterX, boom = reach * 0.5 + 1.4, tz = GA.z + side * 0.2;   // (clear of the open door)
+        const stow = new THREE.Group(), davit = new THREE.Group(), legs = Math.min(2, GA.h - 1.32);
         stow.name = "yacht_tender_" + (side > 0 ? "p" : "s");
-        stow.userData.noMerge = true;
-        stow.position.set(side * bayCenterX, GA.y + 0.45, GA.z);
-        stow.rotation.y = Math.PI / 2;
-        const tl = Math.min(GA.len * 0.42, 6.4);
-        const tub = K.roleMat("yc-tender", "plastic", 0x2b3138);
-        stow.add(new THREE.Mesh(K.boxGeo(1.55, 0.42, tl), K.roleMat("yc-tenderh", "paint", 0xdfe4e8)));
-        [1, -1].forEach(function (sd) {
-          const t = new THREE.Mesh(K.cylGeo(0.24, 0.24, tl * 0.92, 8), tub);
-          t.position.set(sd * 0.72, 0.26, 0); t.rotation.x = Math.PI / 2; stow.add(t);
-        });
-        const con = new THREE.Mesh(K.boxGeo(0.5, 0.55, 0.5), dark);
-        con.position.set(0, 0.5, tl * 0.10); stow.add(con);
-        const cr = new THREE.Mesh(K.boxGeo(1.9, 0.5, 0.3), grey);
-        cr.position.set(0, -0.42, 0); stow.add(cr);
-        b.add(stow);
+        davit.name = "yacht_davit_" + (side > 0 ? "p" : "s");
+        stow.userData.noMerge = davit.userData.noMerge = true;
+        stow.position.set(side * bayCenterX, GA.y + 0.60, tz);
+        davit.position.set(side * bayCenterX, GA.y + GA.h - 0.13, tz);
+        davit.userData.launch = { side: side, x: bayCenterX, y: GA.y + 0.60, reach: reach, boom: boom, legs: legs };
+        davit.add(new THREE.Mesh(K.boxGeo(boom, 0.20, 0.20), grey), new THREE.Mesh(K.boxGeo(boom, 0.13, 0.12), chrome),
+          new THREE.Mesh(K.cylGeo(0.014, 0.014, 1, 6), dark), new THREE.Mesh(bridleGeo(legs), dark));
+        b.add(stow, davit);
         stowed.push(stow.name);
 
         // Cradle rails, service locker and a landed overhead light make this a
@@ -836,8 +829,6 @@
         // rectangular hole: a dark reveal cut back into the topsides, and the
         // cream door leaf sitting in it. It still swings (driveDoors reads
         // userData.yachtDoor), and it still opens onto the real bay.
-        const doorY = GA.y + GA.h * 0.5;
-        const skinX = (st && K.hullSectionX) ? K.hullSectionX(st, GA.z, doorY) : hbAt;
         if (K.hullPanel && st) {
           K.hullPanel(b, st, side, GA.z, doorY, GA.len + 0.34, GA.h + 0.30, dark,
             { thick: 0.08, outset: -0.02 });
@@ -2539,6 +2530,19 @@
      real hulls from this same registry — a launched tender is not a copy of a
      boat, it IS the boat the game already builds.
      ========================================================================== */
+  // four legs from a hook down to the boat's corners
+  const BRIDLES = new Map();
+  function bridleGeo(h) {
+    const key = h.toFixed(2); let G = BRIDLES.get(key); if (G) return G;
+    const T = window.THREE, parts = [], up = new T.Vector3(0, 1, 0), d = new T.Vector3(), q = new T.Quaternion();
+    for (const x of [-0.66, 0.66]) for (const z of [-1.3, 1.1]) {
+      d.set(x, -h, z); const len = d.length(), c = new T.CylinderGeometry(0.011, 0.011, len, 5, 1, true);
+      c.applyQuaternion(q.setFromUnitVectors(up, d.clone().normalize())); c.translate(x / 2, -h / 2, z / 2); parts.push(c);
+    }
+    parts.push(new T.SphereGeometry(0.055, 8, 6));
+    G = T.BufferGeometryUtils.mergeBufferGeometries(parts.map(function (g) { return g.index ? g.toNonIndexed() : g; }), false);
+    BRIDLES.set(key, G); return G;
+  }
   const GARAGES = [];        // {car, doors:[Mesh], open:0..1, want:0|1, tenders:[], cars:[]}
 
   function garageOf(car) {
@@ -2555,11 +2559,12 @@
     let info = null;
     car.group.traverse(function (o) { if (!info && o.userData && o.userData.yacht) info = o.userData.yacht; });
     if (!info) return null;
-    const doors = [], stow = [];
+    const doors = [], stow = [];       // stow: {node, davit, hull, at:"home"|"lift"|"out"|"down"|"back"|"gone", out, hook}
     car.group.traverse(function (o) {
       if (o.userData && o.userData.yachtDoor) doors.push(o);
-      else if (o.name && o.name.indexOf("yacht_tender_") === 0) stow.push(o);
+      else if (o.name && o.name.indexOf("yacht_tender_") === 0) stow.push({ node: o, davit: null, hull: null, at: "home", out: 0, hook: 0 });
     });
+    for (const q of stow) { q.davit = car.group.getObjectByName(q.node.name.replace("tender", "davit")); rig(q); }
     const g = {
       car: car, doors: doors, open: 0, want: 0, tenders: [], cars: [],
       stow: stow, aboard: stow.length,
@@ -2567,7 +2572,19 @@
     };
     GARAGES.push(g);
     stockGarage(g);
+    if (CBZ.farStand && CBZ.farStand.later && !CBZ.cardUp) CBZ.farStand.later(hangTenders(g)); else for (const it of hangTenders(g)) void it;
     return g;
+  }
+
+  // the tenders, on their cradles behind a shut door (an open one waits until nobody looks in)
+  function* hangTenders(g) {
+    if (!CBZ.marineHulls || !hullRec("dinghy")) return;
+    for (const q of g.stow) {
+      let hull = null;
+      try { hull = yield* CBZ.stepped(CBZ.marineHulls.build, CBZ.marineHulls, ["dinghy"]); } catch (e) { hull = null; }
+      if (hull) { hull.userData.dynamic = true; q.ready = hull; }
+      yield;
+    }
   }
 
   // WHAT IS IN THE GARAGE. Deterministic (position hash — never the shared rng
@@ -2641,7 +2658,8 @@
         if(near<20 && Math.abs(p.y-(g.car.pos.y||0))<3.8){g.want=1;g.approached=true;}
         else if(g.approached && near>81){g.want=0;g.approached=false;}
       }
-      const showHold = g.open > 0.01 || d2 < 50 * 50;
+      const busy = tendTenders(g, dt), showHold = g.open > 0.01 || busy || d2 < 50 * 50;
+      for (const q of g.stow) { q.node.visible = showHold; if (q.davit) q.davit.visible = showHold; }
       if (g.node && g.node.visible !== showHold) g.node.visible = showHold;
       if (g.cars && g.cars.length && (showHold || Math.abs(g.car.v || 0) > 0.05)) {
         const hd = (g.car.heading || 0) + Math.PI / 2;
@@ -2654,7 +2672,7 @@
           }
         }
       }
-      const want = g.want ? 1 : 0;
+      const want = g.want || busy ? 1 : 0;
       if (Math.abs(g.open - want) < 0.001) { g.open = want; continue; }
       // 3.2 s full travel — a 5-tonne shell door is not a car door.
       g.open += clamp(want - g.open, -dt / 3.2, dt / 3.2);
@@ -2670,37 +2688,71 @@
     }
   }
 
-  // Launch a tender out of the garage. It is a REAL hull — the same 4.5 m RIB
-  // water_hulls.js registers — placed in the water beside the ship.
-  function launchTender(g) {
-    if (!g || !CBZ.cityMakeCar || !CBZ.cityEcon || !CBZ.cityEcon.carByName) return null;
-    const rec = hullRec("dinghy");
-    if (!rec || !rec.model) return null;
-    const model = CBZ.cityEcon.carByName(rec.model);
-    if (!model || model.name !== rec.model) return null;
-    const S = g.solve, car = g.car;
-    const hd = car.heading || 0;
-    // starboard beam, one beam-width off, abreast of the garage
-    const sx = Math.cos(hd), sz = -Math.sin(hd);
-    const fx = Math.sin(hd), fz = Math.cos(hd);
-    const x = car.pos.x - sx * (S.halfBeam + 4.5) + fx * S.garage.z;
-    const z = car.pos.z - sz * (S.halfBeam + 4.5) + fz * S.garage.z;
-    if (CBZ.cityWaterAt && !CBZ.cityWaterAt(x, z)) return null;
-    let t = null;
-    try { t = CBZ.cityMakeCar(x, z, hd, false, model, 0); } catch (e) { t = null; }
-    if (!t) return null;
-    t.ai = false; t.v = 0; t.baseV = 0; t.road = null; t._yachtTender = g.car;
-    // THE BOAT YOU SAW IS THE BOAT YOU GET: strike the stowed one off its
-    // cradle as the real hull enters the water. Leaving both would be a lie.
-    const cradle = g.stow && g.stow.length ? g.stow[g.tenders.length % g.stow.length] : null;
-    if (cradle) { cradle.visible = false; g.aboard = Math.max(0, (g.aboard | 0) - 1); }
+  /* LAUNCH A TENDER: lifted off its cradle, run out on the beam past the open door and let down on its fall to the water, where it
+     becomes a boat like any other (the same hull, where it floats). done(boat) then. */
+  const _tw = new window.THREE.Vector3(), _tq = new window.THREE.Quaternion(), _te = new window.THREE.Euler(0, 0, 0, "YXZ");
+  function rig(q) {
+    const D = q.davit, l = D && D.userData.launch; if (!l) return;
+    const k = D.children, top = D.position.y, hook = q.at === "back" || q.at === "gone" ? q.hook : q.node.position.y + 0.5 + l.legs;
+    q.hook = hook;
+    k[0].position.x = l.side * (q.out * 0.5 + 0.2 - l.boom / 2); k[1].position.x = l.side * (q.out + 0.2 - l.boom / 2);
+    k[2].position.set(l.side * q.out, (hook - top) / 2, 0); k[2].scale.y = Math.max(0.02, top - hook);
+    k[3].position.set(l.side * q.out, hook - top, 0);
+  }
+  function seaUnder(q) {           // the water's height at the boat, in the ship's own measure
+    q.node.getWorldPosition(_tw);
+    return q.node.position.y + (CBZ.citySeaHeightAt ? CBZ.citySeaHeightAt(_tw.x, _tw.z) : 0) + 0.04 - _tw.y;
+  }
+  function tendTenders(g, dt) {
+    let busy = false;
+    for (const q of g.stow) {
+      const l = q.davit && q.davit.userData.launch, n = q.node;
+      if (q.ready && (g.open < 0.01 || !CBZ.unseen || CBZ.unseen(n))) { n.add(q.ready); q.hull = q.ready; q.ready = null; }
+      if (q.at === "home" || q.at === "gone" || !l) continue;
+      busy = true;
+      if (q.at === "lift") { if (g.open > 0.98) n.position.y += 0.22 * dt; if (n.position.y >= l.y + 0.12) { q.at = "out"; q.v = 0; } }
+      else if (q.at === "out") {
+        q.v = Math.min(2.4, q.v + 1.7 * dt, 0.15 + Math.sqrt(2 * 1.5 * Math.max(0, l.reach - q.out)));
+        q.out = Math.min(l.reach, q.out + q.v * dt); n.position.x = l.side * (l.x + q.out);
+        if (q.out > l.reach - 0.01) { q.at = "down"; q.v = 0; }
+      } else if (q.at === "down") {
+        const sea = seaUnder(q), left = n.position.y - sea;
+        q.v = Math.min(1.5, q.v + 1.3 * dt, 0.18 + Math.max(0, left)); n.position.y = Math.max(sea, n.position.y - q.v * dt);
+        if (left < 0.02) { q.at = "back"; afloat(g, q); }
+      } else {                         // the hook goes up, the beam comes in
+        const top = q.davit.position.y - 0.06;
+        if (q.hook < top) q.hook = Math.min(top, q.hook + 2.2 * dt); else { q.out = Math.max(0, q.out - 1.7 * dt); if (!q.out) q.at = "gone"; }
+      }
+      rig(q);
+    }
+    return busy;
+  }
+  function afloat(g, q) {
+    const hull = q.hull, car = g.car, rec = hullRec("dinghy"), done = q.done; q.hull = q.done = null;
+    hull.getWorldPosition(_tw); _te.setFromQuaternion(hull.getWorldQuaternion(_tq), "YXZ");
+    car.group.parent.add(hull); hull.position.copy(_tw); hull.rotation.set(0, _te.y, 0);
+    const t = CBZ.cityRegisterVehicle(hull, { model: CBZ.cityEcon.carByName(rec.model), body: "boat", style: "dinghy", heading: _te.y, dims: hull.userData.vehicleDims });
+    t.detailStyle = "dinghy"; if (rec.feel) t._playerCarFeel = rec.feel; if (CBZ.marineHulls.specFor) CBZ.marineHulls.specFor(t);
+    t.ai = false; t.v = car.v || 0; t.baseV = 0; t.road = null; t._yachtTender = car;
     g.tenders.push(t);
-    return t;
+    if (done) done(t);
+  }
+  function launchTender(g, done) {
+    const P = CBZ.player && CBZ.player.pos, rec = hullRec("dinghy");
+    if (!g || !rec || !CBZ.cityRegisterVehicle || !CBZ.cityEcon || !CBZ.cityEcon.carByName || !CBZ.cityEcon.carByName(rec.model)) return false;
+    const car = g.car, hd = car.heading || 0, sx = Math.cos(hd), sz = -Math.sin(hd);
+    const here = P && (P.x - car.pos.x) * sx + (P.z - car.pos.z) * sz < 0 ? -1 : 1;       // his side of the ship first
+    const q = g.stow.filter(function (o) { return o.hull && o.at === "home" && o.davit; }).sort(function (a, b) { return here * (b.davit.userData.launch.side - a.davit.userData.launch.side); })[0];
+    if (!q) return false;
+    const l = q.davit.userData.launch, r = l.side * (l.x + l.reach), zz = q.node.position.z;
+    if (CBZ.cityWaterAt && !CBZ.cityWaterAt(car.pos.x + sx * r + Math.sin(hd) * zz, car.pos.z + sz * r + Math.cos(hd) * zz)) return false;
+    q.at = "lift"; q.done = done || null; g.aboard = Math.max(0, (g.aboard | 0) - 1);
+    return true;
   }
   CBZ.yachtGarage = {
     of: garageOf,
     open: function (car, on) { const g = garageOf(car); if (g) g.want = on ? 1 : 0; return !!g; },
-    launch: function (car) { const g = garageOf(car); return g ? launchTender(g) : null; },
+    launch: function (car, done) { const g = garageOf(car); return g ? launchTender(g, done) : false; },
     list: function () { return GARAGES.slice(); },
   };
 
@@ -2840,12 +2892,13 @@
       options: [
         {
           id: "yacht-tender", slot: "i",
-          canShow: function (t) { return !!(t && t.g && t.g.open > 0.6 && (t.g.aboard | 0) > 0); },
+          canShow: function (t) { return !!(t && t.g && t.g.open > 0.6 && t.g.stow.some(function (q) { return q.hull && q.at === "home"; })); },
           label: function () { return "Launch"; },
           onSelect: function (t) {
             if (!t || !t.g) return;
-            const tender = launchTender(t.g);
-            if (!tender) return;
+            launchTender(t.g, function (tender) {
+            // (he may have gone off meanwhile: it floats there for him)
+            const P = CBZ.player; if (!P || P.dead || P.driving || P._aircraft || Math.hypot(P.pos.x - tender.pos.x, P.pos.z - tender.pos.z) > 11) return;
             // Hand over through the SHARED boarding-door arc: walk -> open ->
             // step -> handover, the same beats an aircraft door runs. A
             // launched tender you cannot get into is a prop, and CBZ.
@@ -2858,6 +2911,7 @@
               try { if (CBZ.aircraftDoorArc.boardProp(tender, board)) return; } catch (e) {}
             }
             try { board(); } catch (e) {}
+            });
           },
         },
       ],
