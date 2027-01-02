@@ -4429,11 +4429,11 @@
         : type === "kidnapping" ? "President faces kidnapping allegations" : null;
       emitEvent("act", { verb:isKill ? "kill" : "scandal", by:"self", agent:"the President",
         count:1, news:!!lead, breaking:isCopHit, headline:lead, reactions:[] });
-      if (firing && !CBZ.news?.stories?.().some(s => s.tag === "pres:shots" && s.casualties && CBZ.news.age(s) < 90)) {
+      if (firing && !CBZ.news?.stories?.().some(s => s.tag === "pres:kill" && s.casualties && CBZ.news.age(s) < 90)) {
         const r = mansionSite()?.rect;
         const at = r && info.x > r.minX - 35 && info.x < r.maxX + 35 && info.z > r.minZ - 35 && info.z < r.maxZ + 35;
         CBZ.news?.push?.("Witnesses report president opening fire" + (at ? " near the White House" : ""),
-          { tag:"pres:shots", kind:"breaking", cat:"NATION", rank:2, look:"police", at:{x:info.x,z:info.z} });
+          { tag:"pres:kill", kind:"breaking", cat:"NATION", rank:2, look:"police", at:{x:info.x,z:info.z} });
       }
     }
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();

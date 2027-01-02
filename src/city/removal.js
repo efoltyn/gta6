@@ -25,7 +25,7 @@
    A scandal without a body (presidency.js day tick) is the same case, begun at the hearing.
 
      CBZ.removal { body(ped, o) somebody he killed -> false: they were armed and after him, that is no crime
-                   deed(info)   it was reported -> how many dead that makes known (0: they knew)
+                   deed(info)   it was reported -> how many dead that makes known (0: they knew); crowd: those without a name (newsroom.js)
                    open(why)  close(headline)  on()  state()  voteDay() }
    Kept in presidency.js's own record (S.trial). LOAD: after presidency.js; everything else is read when it is there.
    Check: node tools/removal-check.mjs
@@ -99,7 +99,7 @@
   const weight = function (T) { return (T.dead | 0) + (T.cops | 0) * 2.5 + (T.force || 0); };
 
   function reported(info) {
-    info = info || {}; const kill = !!info.kill, f = kill ? found(info) : { dead: 0, cops: 0 }, n = f.dead + f.cops; let T = book();
+    info = info || {}; const kill = !!info.kill, f = kill ? found(info) : { dead: 0, cops: 0 }; f.dead += info.crowd | 0; const n = f.dead + f.cops; let T = book();
     if (strong() || !sits()) return n;
     if (T && T.step === "gone") return n;
     const force = !kill && !n && !info.sameEvent && (info.stars | 0) >= 2 ? 0.5 : 0; if (!n && !force) return 0;

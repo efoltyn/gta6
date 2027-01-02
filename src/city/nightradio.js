@@ -69,7 +69,7 @@
     while (wait.length && T - wait[0].at >= LATE) {
       const q = wait.shift(); p.n += q.k; if (q.ev) { const L2 = p.ev || (p.ev = []); if (L2.length < 5 && !L2.some(function (x) { return x.k === q.ev.k; })) L2.push(q.ev); continue; }
       if (q.who && p.who.length < NAMES) p.who.push(q.who);
-      if (q.m && (q.m.dead | 0) >= 4) { const id = String(q.m.id), b = p.big.filter(function (x) { return x.id === id; })[0]; if (b) b.n = q.m.dead | 0; else if (p.big.length < 6) p.big.push({ id: id, n: q.m.dead | 0, f: q.m.family === "nuke" ? "nuke" : q.m.family === "blast" ? (/air|missile|rocket/.test(q.m.cause || "") ? "air" : "bomb") : "guns", at: q.m.place || q.m.city || "", w: /^(\d|$)/.test(q.m.names || "") ? "" : q.m.names }); }
+      if (q.m && (q.m.dead | 0) >= 4) { const I = q.m.story, n = I ? I.dead : q.m.dead | 0, id = I ? "i" + I.key : String(q.m.id), b = p.big.filter(function (x) { return x.id === id; })[0]; if (b) b.n = n; else if (p.big.length < 6) p.big.push({ id: id, n: n, f: q.m.family === "nuke" ? "nuke" : q.m.family === "blast" ? (/air|missile|rocket/.test(q.m.cause || "") ? "air" : "bomb") : "guns", at: q.m.place || q.m.city || "", w: /^(\d|$)/.test(q.m.names || "") ? "" : q.m.names }); }
     }
   }
 
