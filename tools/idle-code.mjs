@@ -28,6 +28,9 @@ import { parseAst } from "rollup/parseAst";
      or if it is called so seldom (SELDOM times a turn) that it does better without machine code. Safari compiles a function
        at its 34th call, however long that took, and then the code stays; made again before that (YOUNG) it is run from its
        text for ever. Not one with a loop in it: that one is compiled for the loop, and would be each time.
+   To make a text again takes time, and a fight that goes on after a pause would ask for hundreds in one frame. So what
+   comes back in play has to rest twice as long as the time before until it goes again (up to AGAIN times): what was needed
+   once is gone in seconds, and what is needed now and then is soon left alone.
 
    Machine code does not move, and a page of 16 KB stays for the one small piece in it that lives. What the game compiles
    as it starts to play lies wherever there was room: with the builders still there that was in between them and behind
@@ -37,7 +40,7 @@ import { parseAst } from "rollup/parseAst";
    (CBZ.loopHold goes), before play compiles its own, and once when the start is over. What asks is a frame that goes:
    Safari brings its next full collection forward then (WindowProxy.cpp, GCController::garbageCollectSoon), a tenth of the
    heap a time. */
-const TURN = 4, BUILDING = 3, AFTER = 15, EACH = 5, SELDOM = 24, YOUNG = 30, GROUP = 16, MOST = 1 << 18;
+const TURN = 4, BUILDING = 3, AFTER = 15, EACH = 5, SELDOM = 24, YOUNG = 30, GROUP = 16, AGAIN = 5, MOST = 1 << 18;
 const LOOP = /\b(?:for|while)\b|\.(?:forEach|map|filter|some|every|find|findIndex|reduce|sort|traverse|from)\(/;
 const LIGHT = 200;                              // weight; what is lighter stays as it is
 const MIN = 400;                                // letters; a helper shorter than this is copied to the ones put away that call it
@@ -56,16 +59,16 @@ const EVAL = "__cbzEval";                       // (the minifier must not see an
    c says which: the arguments, those from the first with a default on (they do not count in .length), and this. */
 const STANDS = `function(c){for(var k=c>>1&31,d=k-(c>>6),a=[],p=[],i=0;i<k;i++)a.push("a"+i),p.push("a"+i+(i<d?"":"=void 0"));return"return function(i){return function("+p+"){n[i]++;return(now[i]||make(i))"+(c&1?".call("+["this"].concat(a):"("+a)+")}}"}`;
 const LIST = `function(s){for(var a=s.split(" "),o=[],i=0;i<a.length;i+=2)o.push(w.__cbzStand(+a[i],+a[i+1]));return o}`;
-const page = (TURN, BUILDING, AFTER, EACH, SELDOM, YOUNG) => `const __cbzGet=(function(w){var now=[],by=[],n=new Uint32Array(${MOST}),was=new Uint32Array(${MOST}),L=w.__cbzIdle=[],k=0,due=0,end=0,held=0,start=0,last=0;
+const page = (TURN, BUILDING, AFTER, EACH, SELDOM, YOUNG) => `const __cbzGet=(function(w){var now=[],by=[],n=new Uint32Array(${MOST}),was=new Uint32Array(${MOST}),rest=new Uint8Array(${MOST}),came=new Uint8Array(${MOST}),play=0,L=w.__cbzIdle=[],k=0,due=0,end=0,held=0,start=0,last=0;
 function sweep(n){for(due+=n;due>=1;due--){if(++k>=L.length)k=0;L[k]&&L[k]()}}
 function collect(){last=performance.now();for(var b=document.body,i=b?0:12;i<12;i++){var f=document.createElement("iframe");f.style.display="none";b.appendChild(f);f.contentWindow&&f.contentWindow.name;f.remove()}}
-setInterval(function(){var t=performance.now(),C=w.CBZ||{},l=C.loadScreen,up=!!(l&&l.up&&l.up()),h=C.loopHold;if(!end||up)end=t+${AFTER}e3;
+setInterval(function(){var t=performance.now(),C=w.CBZ||{},l=C.loadScreen,up=!!(l&&l.up&&l.up()),h=C.loopHold;if(!end||up)end=t+${AFTER}e3;play=C.game&&C.game.state==="playing"&&!up;
 if(held&&!h&&C.city&&C.city.built){sweep(2*L.length);collect();start=1}else if(up&&t-last>${EACH}e3)collect();held=h;
 if(start&&!up&&t>end){start=0;sweep(L.length);collect()}
 sweep(L.length/(t<end?${BUILDING * 2}:${TURN * 2}))},500);
 w.__cbzTexts=function(a,m,loops,text,run){var i=now.length,q=[text,run];for(;i<a+m;i++){now.push(null);by.push(null)}for(i=a;i<a+m;i++)by[i]=q;
-L.push(function(){for(var i=a,c;i<a+m;i++)if(now[i]){c=n[i]-was[i];if(!c||c<${SELDOM}&&n[i]+c>${YOUNG}&&loops[i-a]!=="1")now[i]=null;was[i]=n[i]}})};
-function make(i){var q=by[i];n[i]=1;was[i]=0;return now[i]=q[1]("(0?0\`\`:"+q[0](i)+")()")}
+L.push(function(){for(var i=a,c;i<a+m;i++)if(now[i]){c=n[i]-was[i];if(c)rest[i]=0;if(c?came[i]<3&&c<${SELDOM}&&n[i]+c>${YOUNG}&&loops[i-a]!=="1":++rest[i]>>came[i])now[i]=null;was[i]=n[i]}})};
+function make(i){var q=by[i];if(play&&n[i]>1&&came[i]<${AGAIN})came[i]++;n[i]=1;was[i]=rest[i]=0;return now[i]=q[1]("(0?0\`\`:"+q[0](i)+")()")}
 var S=[];w.__cbzStand=function(i,c){return(S[c]||(S[c]=Function("n","now","make",(${STANDS})(c))(n,now,make)))(i)};
 w.__cbzStands=${LIST};
 return function(i){n[i]++;return now[i]||make(i)}})(window)`.replace(/\n/g,"");
