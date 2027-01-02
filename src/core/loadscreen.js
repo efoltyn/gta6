@@ -534,6 +534,7 @@
     if (!GAMES[game]) game = "city";
     const G = GAMES[game];
     build();
+    holdBack();
     if (leaving) hide();
     if (up && !failed && id === game) {
       // it is up for this game already (the page itself, or a press that came early): the line goes on from where it is
@@ -666,7 +667,7 @@
     make("p", "", el.say).textContent = o.text || nameOf(GAMES[id]) + " did not load.";
     const button = function (text, act) { const b = make("button", "", el.say); b.type = "button"; b.textContent = text; b.onclick = act; return b; };
     const again = button("Try again", o.retry || function () { CBZ.playLog?.log("retry"); location.reload(); });
-    button("Main menu", o.back || function () { CBZ.playLog?.log("exit"); location.href = ROOT + "index.html"; });
+    button("Main menu", o.back || function () { CBZ.playLog?.log("exit"); location.replace(ROOT + "index.html"); });
     try { again.focus({ preventScroll: true }); } catch (e) {}
   }
 
@@ -702,12 +703,36 @@
     });
   }
 
+  /* FROM ONE PAGE TO ANOTHER. Safari keeps the page one leaves by a link whole, for the Back button (its back-forward cache): a
+     game and everything in it, 600 MB and more, beside the next game in the same process, which the phone ends at 2,048 MB (the
+     second game of an evening began at 1,819 MB and came to 1,963; measured 2 Jan 2027). A page that is replaced is let go. So that
+     Back still leads where one came from, the new address is an entry of its own first; stepping back out of it comes here as
+     `popstate`, and the address one is at then is loaded. (To the menu: location.replace, it hears no popstate.) */
+  const cameAs = location.pathname + location.search;
+  let held = false;
+  CBZ.goPage = function (url) {
+    try { history[held ? "replaceState" : "pushState"](null, "", url); } catch (e) { location.replace(url); return; }
+    if (location.hash) location.reload(); else location.replace(url);      // (the same address with a # would only scroll)
+  };
+  // (and Back by the browser's own button or a swipe would keep the game just the same: from the first load on there is one entry
+  // more at this address, so that Back is heard here first, and leads to the menu the same way)
+  const mine = performance.timeOrigin;
+  function holdBack() {
+    if (held) return;
+    try { const again = history.state && history.state.game; history[again ? "replaceState" : "pushState"]({ game: mine }, "", location.href); held = true; } catch (e) {}      // (loaded anew: the entry is there already)
+  }
+  addEventListener("popstate", function (e) {
+    if (held && e.state && e.state.game === mine) return;
+    if (!held && location.pathname + location.search !== cameAs) { location.reload(); return; }
+    CBZ.playLog?.log("exit"); location.replace(ROOT + "index.html");
+  });
+
   const LS = CBZ.loadScreen = {
     GAMES: GAMES, load: load, step: step, progress: progress, shown: shown, painted: painted, ready: ready, done: done, fail: fail, hide: hide,
     // (no line: said after twenty seconds, and "Main menu" is the page that is still here)
     go: function (game, url) {
       load(game, { steps: [["open", 6e5]] }); step("open");
-      const open = function () { location.href = url; };
+      const open = function () { CBZ.goPage(url); };
       setTimeout(function () { if (up && id === game && !failed) fail({ retry: open, back: hide }); }, 20000);
       open();
     },
