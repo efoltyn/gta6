@@ -14,7 +14,7 @@
   "use strict";
   const F=C&&C.frontier;if(!F)return;
   const NEAR=320,forts=()=>{const L=[],a=F.adar,b=C.fortPlanBase;
-    if(b&&b.plan&&F.reserved)L.push({id:"brandt",X:-3160,Z:-2350,P:b.plan,dirt:0x6b5d44,grass:0x4f6545,light:true,at:b.center});
+    if(b&&b.plan&&F.reserved)L.push({id:"brandt",X:-3160,Z:-2350,P:b.plan,light:true,at:b.center});
     if(a&&a.plan)L.push({id:"adar",X:a.center.x,Z:a.center.z,P:a.plan,dirt:0xb39768,berm:7});
     for(const f of L)if(f.at){f.X=f.at.x;f.Z=f.at.z;}return L.concat(F.farPlans||[]);};
   // the paint of the real ones, as the lights get it (basekit.js SURF, and what its walls and roofs come to over their whole face)
@@ -39,14 +39,15 @@
     const vault=(w,h,foot,n)=>{const L=[];if(foot)L.push([-w/2,0]);for(let i=0;i<=n;i++){const a=Math.PI*(1-i/n);L.push([Math.cos(a)*w/2,(foot||0)+Math.sin(a)*h]);}if(foot)L.push([w/2,0]);return L;};
     const mound=(w,top,h)=>[[-w/2,0],[-top/2,h],[top/2,h],[w/2,0]];
 
-    /* THE GROUND IS ONE LAYER: cut along every edge there is, each field the colour of what was painted last. */
-    const rects=[{x0:-P.hx+6,z0:P.taxiway.z+9,x1:P.hx-6,z1:P.hz-6,kind:"grass"},{x0:-P.hx+52,z0:-P.hz+6,x1:P.hx-6,z1:-7,kind:"grass"}];
+    /* THE GROUND IS ONE LAYER: cut along every edge there is, each field the colour of what was painted last. An airport
+       (no `dirt`) lies on the land as it is: only its paving is drawn. */
+    const rects=f.dirt==null?[]:[{x0:-P.hx+6,z0:P.taxiway.z+9,x1:P.hx-6,z1:P.hz-6,kind:"grass"},{x0:-P.hx+52,z0:-P.hz+6,x1:P.hx-6,z1:-7,kind:"grass"}];
     for(const k of ORDER)for(const p of P.pave)if(p.kind===k)rects.push(p);
     const clip=(v,m)=>Math.max(-m,Math.min(m,v)),cut=(m,a,b)=>[...new Set([-m,m,...rects.flatMap(r=>[clip(r[a],m),clip(r[b],m)])])].sort((p,q)=>p-q),xs=cut(P.hx,"x0","x1"),zs=cut(P.hz,"z0","z1");
     let runs=[];
     for(let j=0;j+1<zs.length;j++){
       const z=(zs[j]+zs[j+1])/2,row=[];
-      for(let i=0;i+1<xs.length;i++){const x=(xs[i]+xs[i+1])/2;let k=f.dirt;if(P.within&&!P.within.some(r=>x>r.x0&&x<r.x1&&z>r.z0&&z<r.z1))continue;for(const r of rects)if(x>r.x0&&x<r.x1&&z>r.z0&&z<r.z1)k=f.grass&&r.kind==="grass"?f.grass:r.tone?parseInt(r.tone.slice(1),16):G[r.kind]==null?G.concrete:G[r.kind];const e=row[row.length-1];if(e&&e.k===k&&e.x1===xs[i])e.x1=xs[i+1];else row.push({x0:xs[i],x1:xs[i+1],z0:zs[j],z1:zs[j+1],k});}
+      for(let i=0;i+1<xs.length;i++){const x=(xs[i]+xs[i+1])/2;let k=f.dirt;for(const r of rects)if(x>r.x0&&x<r.x1&&z>r.z0&&z<r.z1)k=f.dirt==null&&r.kind==="grass"?null:r.tone?parseInt(r.tone.slice(1),16):G[r.kind]==null?G.concrete:G[r.kind];if(k==null)continue;const e=row[row.length-1];if(e&&e.k===k&&e.x1===xs[i])e.x1=xs[i+1];else row.push({x0:xs[i],x1:xs[i+1],z0:zs[j],z1:zs[j+1],k});}
       // (a field that goes on below in the same width is one)
       for(const r of row){const e=runs.find(q=>q.z1===r.z0&&q.k===r.k&&q.x0===r.x0&&q.x1===r.x1);if(e)e.z1=r.z1;else runs.push(r);}
     }
@@ -83,7 +84,7 @@
   let MAT=null,L=[];
   F.farBases=A=>{
     if(!window.THREE)return[];
-    if(!MAT){MAT=new THREE.MeshLambertMaterial({vertexColors:true,polygonOffset:true,polygonOffsetFactor:.5,polygonOffsetUnits:4});MAT.name="far-bases";if(F.valleyHaze)F.valleyHaze(MAT);}      // (the land is pushed back by 1 and 8: land.js landSkin)
+    if(!MAT){MAT=new THREE.MeshLambertMaterial({vertexColors:true,polygonOffset:true,polygonOffsetFactor:.5,polygonOffsetUnits:4});MAT.name="far-bases";if(C.terrainFogScale)C.terrainFogScale(MAT,.10);if(F.valleyHaze)F.valleyHaze(MAT);}      // (the land is pushed back by 1 and 8: land.js landSkin)
     L=forts().map(f=>{const m=new THREE.Mesh(shape(f),MAT);m.name="far base, "+f.id;m.position.set(f.X,0,f.Z);m.rotation.y=f.yaw||0;m.receiveShadow=false;m.castShadow=false;m.userData.terrain=true;m.raycast=CBZ.noRay;m.matrixAutoUpdate=false;m.updateMatrix();A.root.add(m);return{m,f,A};});
     return L;
   };

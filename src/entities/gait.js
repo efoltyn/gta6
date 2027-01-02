@@ -2189,13 +2189,18 @@
     let T = WALKS.get(key + sp); if (!T) WALKS.set(key + sp, T = { key, sp, fc: 0, at: new Array(PH), full: false, no: false, asked: 0 });
     return T;
   }
+  // (a run that somebody has practised within half a metre a second of his: his own clock takes up the difference, no foot slides)
+  function nearRun(key, sp) {
+    for (let d = 1; d < 3; d++) for (let s = -d; s <= d; s += 2 * d) { const T = WALKS.get(key + (sp + s)); if (T && T.full) return T; }
+    return null;
+  }
   function lendable(ch, speed) {
     const W = walkOf(ch); if (!W || !W.ok) return false;
     const T = paceOf(W, speed), P = W.P; if (!T || !unchanged(ch, W)) return false;
     if (T.full) { W.L = T; return true; }
     if (P && !P.full) ask(ch, P, ch.gait.plain);
     ask(ch, T, ch.gait);
-    W.L = P && P.full ? P : null; return !!W.L;
+    W.L = P && P.full ? P : W.sp >= RUN0 - 2 ? nearRun(W.plain || W.key, W.sp) : null; return !!W.L;
   }
   // (between: a picture between two of his steps, in which nobody has asked for the telephone at his ear)
   function borrow(ch, speed, dt, between) {
@@ -2284,8 +2289,7 @@
      walks not one was ever lent, and everybody far off was worked out whole or
      his legs were held still to save it. Now whoever wants a walk nobody has
      walked asks for it, and a spare body goes and walks it: a hundredth of a
-     second's work each, in pieces after the steps like all such work
-     (core/loop.js inPieces), the most wanted first. One spare body a build (man,
+     second's work each, a little in every step, the most wanted first. One spare body a build (man,
      woman, boy or girl, child) walks all the ways of walking there are for it.
        expect(ch)   somebody is about. The third of one build, and the paces of a
                     street are walked for it, the plain way: on the spot behind the
@@ -2297,19 +2301,28 @@
                     his own time (gait: the record of the man he practises for). */
   const asks = [], SP0 = 2, SP1 = 22;                                  // (practise: 0.6 to 6.6 m/s)
   const practised = new Set(), bodies = new Map(), STEPS = 16, ROUND = PH * 3;
-  const expected = new Map(), STREET = 10;                             // (a street: up to 3 m/s; who runs asks when he runs)
-  let learner = null, walked = null, turn = null, job = null;
+  const expected = new Map(), STREET = 10, RUN0 = 12, RUN1 = 27;       // (a street: up to 3 m/s; who runs asks when he runs)
+  let learner = null, walked = null, turn = null;
   function ask(ch, T, gait, body) {
     if (!body && !ch.look || T.full || T.no || T.asked++) return;
     asks.push({ T, form: ch.headForm || "m", look: ch.look, gait, load: ch._wornLoad, armOutZ: ch.armOutZ, armWear: ch.armWear, body: body || null, n: 0, dt: 1 / 60, keep: 0 });
-    if (CBZ.inPieces && (!job || job.done)) job = CBZ.inPieces((function* () { while (practiseStep(3)) yield; })(), { name: "a walk" });
   }
+  /* A SHARE OF ITS OWN IN EVERY STEP. It stood in the line of the pieces (core/loop.js) with whatever is only better made beforehand, behind
+     every body, gun and shelf of a town coming in: after twenty seconds on the spot not one walk was there, and when the crowd
+     ran, a hundred were worked out whole in every picture to save the millisecond that would have spared them. */
+  CBZ.onUpdate && CBZ.onUpdate(0.065, function () {
+    if (!turn && !asks.length) return;
+    const t = performance.now(), ms = CBZ.cardUp ? 12 : 1.6; while (practiseStep(3) && performance.now() - t < ms);
+  });
   function expect(ch) {
     if (!ch.look || !ch.parts) return;
     // (the plain walk of his build: which way he goes himself is dealt when he is dressed and takes his first step)
     const gait = ch.child ? ch.gait || PLAIN : walkLike((ch.profile && ch.profile.gait) || ch._ws0 || ch.gait || WALK0, "easy", 1), key = keyOf(ch, gait);
-    const n = (expected.get(key) || 0) + 1; expected.set(key, n); if (n !== 3) return;
-    for (let sp = 1; sp <= STREET; sp++) ask(ch, walkAt(key, sp), gait);
+    const n = (expected.get(key) || 0) + 1; expected.set(key, n); if (n !== 3 && n !== 12) return;
+    // (a dozen of one build is a crowd, and a crowd may have to run, all of it in the same moment: a run for every metre a second.
+    //  Nobody had practised one when the first shot fell, so each of a hundred was worked out whole)
+    if (n === 12) for (let sp = RUN0; sp <= RUN1; sp += 3) ask(ch, walkAt(key, sp), gait);
+    else for (let sp = 1; sp <= STREET; sp++) ask(ch, walkAt(key, sp), gait);
     if (CBZ.cardUp) while (practiseStep(160));
   }
   function shareKey(ch) { const W = walkOf(ch); return W && !practised.has(W.key) ? W.key : null; }

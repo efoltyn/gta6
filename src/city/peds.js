@@ -9092,7 +9092,7 @@
     if (surrendering) ped.poseHandsUp = true;
     else if (ped.poseHandsUp && !ped._covered) ped.poseHandsUp = false;
     let spd = st === "walk" || st === "wander" ? strollOf(ped) : ped.baseSpeed;
-    if (st === "flee") spd = ped.baseSpeed * 2.2;
+    if (st === "flee") spd = Math.min(6.6, ped.baseSpeed * 2.6);      // (four to six and a half metres a second: for his life)
     else if (ped.reportState === "run") spd = ped.baseSpeed * 2.0;   // sprint to the cop to snitch
     else if (st === "fight" || st === "confront") spd = ped.baseSpeed * 1.7;
     else if (st === "chat" || st === "idle" || st === "film" || st === "surrender" || st === "sit") spd = 0;
@@ -9628,11 +9628,18 @@
     } else if (ped._stuck) ped._stuck = 0;
     if (animate) {
       // (one who is drawn between his steps has had his legs in the pictures since the last: this picture's share is left)
-      const q = ped._on, legs = !!(q && q.in && q.leg); if (legs) q.leg = false;
-      if (CBZ.gait && CBZ.gait.share) CBZ.gait.share(ped.char, legs && q.v > 0.25 ? q.v : m.gs, legs ? _dtPic : dt, (d2 > 484 || legs) && !ped.controlled && ped.state !== "fight");
+      const q = ped._on, legs = !!(q && q.in && q.leg); if (legs) q.leg = false; else if (m.gs > 0.25 && d2 < _ownR * _ownR) _ownIn++;
+      if (CBZ.gait && CBZ.gait.share) CBZ.gait.share(ped.char, legs && q.v > 0.25 ? q.v : m.gs, legs ? _dtPic : dt, (legs || m.gs > 0.25 && d2 > _ownR * _ownR) && !ped.controlled && ped.state !== "fight");
       else animChar(ped.char, m.gs, dt);
     }
   }
+
+  /* WHO WALKS HIS OWN WALK. Everybody within 22 m did, worked out joint by joint: a crowd of a hundred that ran had sixty of
+     those a picture, and the pictures came half as often. The ring draws in round you until it holds as many as the
+     device can do (never nearer than 8 m) and goes out again as the street empties; past it the stride is borrowed
+     (entities/gait.js), and that is a whole stride, in every picture. */
+  const OWN_RING = CBZ.isMobileDevice ? 12 : 48; let _ownIn = 0, _ownR = 22;
+  function ownRing() { _ownR = Math.max(8, Math.min(22, _ownR * (_ownIn > OWN_RING ? 0.94 : _ownIn < OWN_RING * 0.75 ? 1.02 : 1))); _ownIn = 0; }
 
   // ---- per-frame update ----
   // PED_BRAIN_STAGGER (2026-08-03 slow-frame wave): this tick measured
@@ -10083,7 +10090,7 @@
     // desktop so no ped near the player can ever sleep through an off-screen reveal.
     const leanOn = !!CBZ.CONFIG.PED_BRAIN_STAGGER && CBZ.CONFIG.PHONE_PED_LEAN !== false;
     const leanClk0 = _leanClock;
-    _leanClock += dtFrame; _dtPic = dtFrame; _ownWalks = 0; if (dtFrame > 0) _picS += (Math.min(0.1, dtFrame) - _picS) * 0.04;
+    _leanClock += dtFrame; _dtPic = dtFrame; _ownWalks = 0; ownRing(); if (dtFrame > 0) _picS += (Math.min(0.1, dtFrame) - _picS) * 0.04;
     if (leanOn) {
       if (_leanTill.length < peds.length) { const t = new Int32Array(peds.length + 128); t.set(_leanTill); _leanTill = t; }
       while (_leanWho.length < peds.length) _leanWho.push(null);
@@ -10382,14 +10389,13 @@
       // (the street's own, on a phone: past twenty-six metres every tenth of a second or so, out of sight every quarter)
       const strFar = MOBILE_STAGGER && (d2 > 26 * 26 || p._outN > 8 && d2 > 12 * 12) && (quiet || farHot) && (p._street || !p.armed && !p.companion && !p.recruited && !p._phys && !p.npcTarget && !p._traversal && p.state !== "fight" && p.state !== "flee");
       // (one of a crowd round you: whoever is not at somebody's throat takes his turn from four metres off, every
-      // second picture, every third past eight, every fourth behind your back. There are a hundred of them.)
+      // second picture, every tenth of a second past thirty, seldom behind your back. Those who only stood there had a
+      // step in eight, and on a phone that was a statue that twitched: a shifted foot, a turned head, all of it is in it)
       const mobIn = MOBILE_STAGGER && p._mob && !p._stormer && p.kind !== "cop" && !p.rage && !p.controlled && !p.reportState && !(p.ko > 0) && !p._ragActive && p.state !== "flee" && d2 > 4 * 4;
-      // (and who only stands there, no arm up: nothing about him changes from one picture to the next but his breath)
-      const mobStill = mobIn && !p._mobPose && (p.speed || 0) < 0.15 && !p._traversal;
       const back = (strFar || mobIn) && (p.pos.x - camx) * _cfx + (p.pos.z - camz) * _cfz < 0;
       if (CBZ.CONFIG.PED_BRAIN_STAGGER && !inGlass && ((strFar || mobIn || d2 > stagMinD2 && (quiet || farHot)) || phoneAlarmStag || muted) && mayStride(p)) {
         const farD2 = (CBZ.deviceClass === "phone" && _plS && _plS.driving) ? 80 * 80 : FAR_STAGGER_D2;
-        let every = muted ? 3 : mobIn && d2 < 55 * 55 ? (mobStill ? (back || d2 > 20 * 20 ? turns(0.2, 8) : d2 > 8 * 8 ? turns(0.13, 5) : 2) : back || d2 > 20 * 20 ? turns(0.16, 5) : d2 > 8 * 8 ? turns(0.1, 4) : 2) : phoneAlarmStag ? (d2 > 55 * 55 ? 6 : 3) : (farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? (p.group.visible !== false ? 5 : 8) : strFar && p._outN > 8 ? turns(0.25, 5) : back ? turns(0.2, 4) : strFar && d2 < 55 * 55 ? turns(0.08, 2) : turns(0.13, 3))); if (seen) every = Math.min(every, seen);
+        let every = muted ? 3 : mobIn && d2 < 55 * 55 ? (back || p._outN > 8 ? turns(0.2, 6) : d2 > 30 * 30 ? turns(0.1, 3) : 2) : phoneAlarmStag ? (d2 > 55 * 55 ? 6 : 3) : (farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? (p.group.visible !== false ? 5 : 8) : strFar && p._outN > 8 ? turns(0.25, 5) : back ? turns(0.2, 4) : strFar && d2 < 55 * 55 ? turns(0.08, 2) : turns(0.13, 3))); if (seen) every = Math.min(every, seen);
         if (p._mob && !back && d2 < 24 * 24 && p._pubProp && p.char?._pubPropKind === "flag") every = 1;
         // (whoever is drawn is drawn between his steps: he was set down where he stood for three to six
         // frames and then put a stride further, and at a distance everybody walked in jerks)
