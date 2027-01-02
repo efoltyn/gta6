@@ -31,7 +31,7 @@
   if (CBZ.CONFIG.CITY_KILLFEED_HUD == null) CBZ.CONFIG.CITY_KILLFEED_HUD = true;
 
   CBZ.cityRecentDeaths = CBZ.cityRecentDeaths || []; // [{name, cause, t, you?, gang?, by?, n?, mass?}]
-  const CAP = 12;                                    // keep only the freshest dozen
+  const CAP = 600;                                   // (pruned by age below; twelve lost the rest of a massacre before anybody had read them)
   // Area weapons kill crowds, not people one at a time: their dead are one
   // ROLL (below), never a corner line or a phone buzz per body.
   const AREA_CAUSE = /nuclear|airstrike|explosion|terrorist|bomb|blast|plane crash|collapse|crushed|buried|radiation|\bfire\b/;
@@ -119,9 +119,6 @@
     if (opts.roll) e.roll = opts.roll;
     const a = CBZ.cityRecentDeaths;
     a.push(e);
-    if (e.president || e.ordered || e.mass?.president || e.mass?.ordered) {
-      try { CBZ.news?.recordDeath?.(e); } catch (err) { /* retried by the ordinary newsroom poll */ }
-    }
     if (a.length > CAP) a.splice(0, a.length - CAP);
     // Deaths stay available as diegetic city news. The population counter still
     // pulses immediately, while the old red/white kill prose never paints over
@@ -189,23 +186,23 @@
     const c = counted(r), fresh = c.dead - r.said, who = listing(r.names, c.dead); if (!c.dead && !c.hurt) return;
     r.said = c.dead; r.hurtSaid = c.hurt; r.words++;
     const by = r.byPlayer ? "You" : r.by || null;
-    if (c.dead === 1 && !c.top && r.names.length) { log(who, r.cause, { by: by }); r.one = true; return; }
+    if (c.dead === 1 && !c.top && r.names.length) { log(who, r.cause, { by: by, roll: r.id, x: r.x, z: r.z }); r.one = true; return; }
     const N = CBZ.news, M = Object.assign({ family: r.f === "nuke" ? "nuke" : r.f, cause: r.cause, crowd: null, by: null }, c.top || {}, { id: r.id, dead: c.dead, hurt: c.hurt, byPlayer: r.byPlayer, names: r.names.length ? who : "" });
     if (!M.place) M.place = r.place || (N && N.where && r.x != null ? N.where(r.x, r.z) : null); if (M.x == null) { M.x = r.x; M.z = r.z; }
     const a = CBZ.cityRecentDeaths; for (let i = a.length - 1; i >= 0; i--) if (a[i].roll === r.id) a.splice(i, 1);
     log(who, r.cause, { by: by, n: Math.max(0, fresh), mass: M, roll: r.id });
     // the phone: the first word, and the last if there were more of them in the end
-    if (c.dead && !(M.president && /^(shooting|car)$/.test(M.family)) && !M.ordered && (r.words === 1 || last) && typeof CBZ.cityPhoneNotify === "function") CBZ.cityPhoneNotify({ app: "news", from: "City Desk", tv: false, text: (N && N.massHeadline ? N.massHeadline(M) + ". " : "Killed: ") + who + "." });
+    if (c.dead && !(N && N.folds && N.folds(M)) && (r.words === 1 || last) && typeof CBZ.cityPhoneNotify === "function") CBZ.cityPhoneNotify({ app: "news", from: "City Desk", tv: false, text: (N && N.massHeadline ? N.massHeadline(M) + ". " : "Killed: ") + who + "." });
   }
   CBZ.onAlways(46.9, function () {
     if (!ROLLS.length) return; if (!g || g.mode !== "city") { ROLLS.length = 0; return; }
     const t = secs();
     for (let i = ROLLS.length - 1; i >= 0; i--) {
       const r = ROLLS[i], idle = t - r.t1, c = counted(r);
-      const incident = c.top && (c.top.ordered || c.top.president && /^(shooting|car)$/.test(c.top.family));
+      const incident = CBZ.news && CBZ.news.folds && CBZ.news.folds(c.top);
       const more = !r.words || c.dead >= r.said * 1.25 + 1 || c.hurt >= (r.hurtSaid | 0) * 1.5 + 5 ||
         incident && (c.dead !== r.said || c.hurt !== r.hurtSaid);
-      if (more && (idle > 1.5 || t - Math.max(r.t0, r.at || 0) > 6)) { r.at = t; speak(r, false); }
+      if (more && (idle > 1.5 || t - Math.max(r.t0, r.at || 0) > (incident ? 2 : 6))) { r.at = t; speak(r, false); }
       if (idle > 12 && !r.end) { r.end = true; if (r.words && c.dead !== r.said) speak(r, true); }
       if (idle > 45) ROLLS.splice(i, 1); else if (idle <= 12) r.end = false;
     }

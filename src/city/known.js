@@ -153,7 +153,8 @@
     const h = headline(r, known), hard = r.how === "killed" ? 1 : r.how === "detained" ? 0.45 : r.how === "threatened" ? 0.2 : r.verb === "kill" ? 0.8 : 0.3, w = hard * (0.35 + r.notable) * (known === "missing" ? 0.5 : 1);
     // what was paid when it happened was paid by who saw it; the rest is paid now
     if (known !== "seen" && Pol() && Pol().event) safe(function () { Pol().event("order-known", { all: -2.2 * w, scandal: 6 * w }); });
-    emit("act", { verb: r.how === "killed" ? "kill" : r.how === "detained" ? "detain" : r.how === "threatened" ? "threaten" : "exposed", by: r.by, target: { kind: "person", name: r.name, title: r.title || "", notable: r.notable }, headline: h[0], sub: h[1], news: true, breaking: r.notable >= 0.8 && known !== "missing", reactions: [] });
+    emit("act", { verb: r.how === "killed" ? "kill" : r.how === "detained" ? "detain" : r.how === "threatened" ? "threaten" : "exposed", by: r.by, target: { kind: "person", name: r.name, title: r.title || "", notable: r.notable }, headline: h[0], sub: h[1], news: !(r.inst === "self" && r.how === "killed" && r.notable < 0.55),      // (whom he shot in the street the death desk has told already, all of them in one story: city/newsroom.js)
+      breaking: r.notable >= 0.8 && known !== "missing", reactions: [] });
     emit("order-known", { id: r.id, name: r.name, title: r.title || "", kind: r.kind || null, notable: r.notable, verb: r.verb, how: r.how, known: known, seen: r.seen | 0, weight: +w.toFixed(2) });
   }
   function tick() {

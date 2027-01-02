@@ -240,7 +240,7 @@
     }
     if (opts.key) N.keys[opts.key] = CLOCK;
     const s = {
-      h: h, full, detail: clean(opts.sub), casualties:!!opts.casualties, sub: short(opts.sub || "", 80), cat: clean(opts.cat || "").toUpperCase().slice(0, 12),
+      h: h, full, detail: clean(opts.sub), casualties:!!opts.casualties, dead: opts.dead | 0, inc: opts.inc || null, sub: short(opts.sub || "", 80), cat: clean(opts.cat || "").toUpperCase().slice(0, 12),
       kind: opts.kind === "breaking" ? "breaking" : "story", look: opts.look || null, t: CLOCK, day: day(), tag: opts.tag || null,
       place: opts.place ? short(opts.place, 56) : null, hour: hour(), say: opts.say ? clean(opts.say) : null, here: opts.here ? clean(opts.here) : null, rank: opts.rank != null ? opts.rank | 0 : (opts.kind === "breaking" ? 1 : 0),
       at: whereOf(opts, h), who: opts.who || null, photo: opts.photo || null, flag: opts.flag || null,
@@ -253,7 +253,8 @@
     if (!held && s.kind === "breaking" && !s.photo && s.at && !s.at.about && /^(nuke|strike|fire|collapse|tsunami)$/.test(s.look)) recordScene(s);
     // A chain of secondary incidents must not evict the active bulletin
     // before its on-scene picture is taken.
-    if (N.stories.length > 16) N.stories.splice(N.stories[0] === N.cur && CLOCK < N.breakingUntil ? 1 : 0, 1);
+    // (the oldest small one goes first: a hundred dead are not pushed out of the paper by sixteen stolen cars)
+    if (N.stories.length > 16) { const out = function (q) { return q !== s && !(q === N.cur && CLOCK < N.breakingUntil); }, i = N.stories.findIndex(function (q) { return out(q) && (q.rank < 1 || CLOCK - q.t > 1200); }); N.stories.splice(i >= 0 ? i : N.stories.findIndex(out), 1); }
     N.pushed++;
     for (const f of HEAR) { try { f(s); } catch (e) {} }
     if (s.kind === "breaking") {
@@ -729,14 +730,14 @@
     if (!SEEN.deathInit) {                     // history before we looked is not news
       SEEN.deathInit = true;
       SEEN.deathT = CBZ.now || 0;
-      if (D) for (const e of D) if (e) { LIVE_DEATHS.add(e); SEEN.deathT = Math.max(e.t, SEEN.deathT); }
+      if (D) for (const e of D) if (e) { e._nd = 1; SEEN.deathT = Math.max(e.t, SEEN.deathT); }
     } else if (D && D.length) {
       const by = Object.create(null);
       let newest = SEEN.deathT;
       for (let i = 0; i < D.length; i++) {
         const e = D[i];
-        if (!e || e.you || LIVE_DEATHS.has(e) || e.t < SEEN.deathT) continue;
-        LIVE_DEATHS.add(e);
+        if (!e || e.you || e._nd || e.t < SEEN.deathT) continue;
+        e._nd = 1;
         if (e.t > newest) newest = e.t;
         if (e.mass) { if (!intoIncident(e.mass)) massStory(e.mass); continue; }
         const c = e.cause || "unknown";
@@ -803,7 +804,7 @@
         (dead ? ", killing " + numw(dead) + (hurt ? " and injuring " + numw(hurt) : "") : ", injuring " + numw(hurt));
     }
     if (kind === "shots") return "President " + (dead ? "shoots and kills " + people : "opens fire") + at + injured;
-    return "President kills " + people + at;
+    return "President " + (dead ? "kills " + people + at + injured : "injures " + numw(hurt) + (hurt === 1 ? " person" : " people") + at);
   }
   function massHeadline(M) {
     const dead = M.dead | 0, hurt = M.hurt | 0;
@@ -845,26 +846,28 @@
     if (M.trampled > 0 && M.family !== "stampede") return num(M.trampled) + " hurt in the crush to get away";
     return "";
   }
-  // the bomb he set off is a story already (3b): it learns who died, and there is no second one beside it
+  // what he did to a crowd, by whatever means, is the same killing as the men he shot one by one (3b); so is what a bomb that
+  // is a story already brought down. Only an air raid, a nuclear bomb and what others did to a crowd are stories of their own
+  const folds = function (M) { return !!M && M.x != null && (M.byPlayer || M.president || M.ordered) && /^(shooting|car|blast)$/.test(M.family) && !/air|missile|nuclear/.test(M.cause || ""); };
   function intoIncident(M) {
-    if ((M.president || M.ordered) && /^(shooting|car)$/.test(M.family) && M.x != null) {
-      const kind = M.family === "car" ? "run" : "shots";
-      const I = openInc(kind, M.x, M.z, { you: M.byPlayer, president: true, ordered: M.ordered && (M.by || "police") });
-      I.place = casualtyPlace(M.x, M.z, M.place);
-      // Crowd reports are snapshots. Fold only the change since this roll's
-      // previous bulletin into the individual deaths counted by cityKillPed.
-      const parts = I.parts || (I.parts = Object.create(null)), last = parts[M.id];
-      const delta = M.dead - (last ? last.dead : 0);
-      I.dead += delta;
-      I.hurt = (I.hurt || 0) + (M.hurt || 0) - (last ? last.hurt : 0);
-      if (M.crowd === "protest") I.protesters = (I.protesters || 0) + delta;
-      parts[M.id] = { dead: M.dead, hurt: M.hurt || 0 };
-      I.dirty = true;
-      return true;
-    }
-    if (!/^(blast|down)$/.test(M.family) || M.crowd || M.x == null) return false;
-    for (const I of INC) if (/^(blast|bomb|fire)$/.test(I.kind) && CLOCK - I.t < 90 && Math.hypot(I.x - M.x, I.z - M.z) < 200) { I.dead = Math.max(I.dead, M.dead); I.names = M.names; I.dirty = true; I.t = CLOCK; return true; }
-    return false;
+    const kind = M.family === "car" ? "run" : M.family === "shooting" ? "shots" : "blast";
+    let I = null;
+    if (folds(M)) I = openInc(kind, M.x, M.z, { you: M.byPlayer, president: M.president, ordered: M.ordered && (M.by || "police"), dead: M.dead });
+    else if (M.family === "stampede") I = near(M.x, M.z);
+    else if (/^(blast|down)$/.test(M.family) && !M.crowd && M.x != null) I = INC.find(function (q) { return /^(blast|bomb|fire)$/.test(q.kind) && CLOCK - q.t < 90 && Math.hypot(q.x - M.x, q.z - M.z) < 200; });
+    if (!I) { if (M.family === "stampede") { const i = CRUSH.findIndex(function (q) { return q.M.id === M.id; }); if (i >= 0) CRUSH.splice(i, 1); CRUSH.push({ M: M, t: CLOCK }); } return false; }
+    // (the crowd reports its running total: only what is new since its last word is added)
+    const last = I.parts[M.id] || { dead: 0, hurt: 0 }, fresh = M.dead - last.dead;
+    I.parts[M.id] = { dead: M.dead, hurt: M.hurt || 0 }; M.story = I;
+    I.hurt = Math.max(0, I.hurt + (M.hurt || 0) - last.hurt);
+    if (M.crowd === "protest") I.protesters += fresh;
+    if (M.names && M.family !== "shooting" && M.family !== "car") I.names = M.names;
+    fell(I, M.family === "stampede" ? "dead" : kind, fresh, M.x, M.z, M.place);
+    if (kind === "blast") MASS_AT["terrorist attack"] = CLOCK;
+    for (let i = N.stories.length - 1; i >= 0; i--) if (N.stories[i].tag === "mass:" + M.id) N.stories.splice(i, 1);
+    // what the country knows of him, Congress knows (city/removal.js has the men he shot; the crowd it has from here)
+    if (I.president && fresh > 0 && CBZ.removal) CBZ.removal.deed({ kill: true, crowd: fresh, x: M.x, z: M.z });
+    return true;
   }
   function massStory(M) {
     if (!M || !((M.dead | 0) + (M.hurt | 0) > 0)) return false;
@@ -953,23 +956,46 @@
     if (!S.mask && S.y && S.y.charAt(0) !== "@") return S.y;
     return (S.fem ? "a woman" : "a man") + (S.w ? " " + S.w : "") + (S.c ? ", driving " + aOrAn(S.c) + S.c + " car" : "");
   }
-  const INC = []; let incSeq = 0;
-  const WORSE = { shots: 6, blast: 7, bomb: 5, rob: 3, car: 2, run: 4, crash: 4, fire: 5, beaten: 4, dead: 1 };
+  const INC = [];
+  const WORSE = { shots: 6, blast: 7, bomb: 8, rob: 3, car: 2, run: 4, crash: 4, fire: 5, beaten: 4, dead: 1 };
+  // who ran from his shots and was trampled is dead of them, also when that was known before the first man he hit
+  const CRUSH = [];
+  const near = function (x, z) { return x == null ? null : INC.find(function (q) { return (q.you || q.president) && q.dead > 0 && CLOCK - q.t < 90 && Math.min(Math.hypot(q.x0 - x, q.z0 - z), Math.hypot(q.lx - x, q.lz - z)) < SPREE; }) || null; };
+  const THING = /^(rob|car|bomb)$/;                    // (the story is the thing itself; the dead are part of it)
+  const SPREE = 300;                                   // he goes after them as they run: it is still the same killing
   function openInc(kind, x, z, o) {
     o = o || {};
-    let I = null;
+    const ordered = o.ordered || null, president = !!(o.president || ordered), his = president || !!o.you; let I = null;
+    // (a shot or a blast that kills nobody, in the middle of a massacre, is no news beside it)
+    if (o.dead == null && o.you !== false && /^(blast|shots)$/.test(kind) && (I = near(x, z))) return I;
     for (let i = INC.length - 1; i >= 0; i--) {
       const a = INC[i];
-      if (CLOCK - a.t0 > 600) continue;
-      if (!!a.president !== !!o.president || (o.president && (a.kind !== kind || a.ordered !== (o.ordered || null)))) continue;
-      if (a.kind !== kind && (a.kind === "run" || kind === "run")) continue;
-      if (CLOCK - a.t < 90 && Math.hypot(a.x - x, a.z - z) < 90 && (o.you == null || !!o.you === a.you)) { I = a; break; }
+      if (CLOCK - a.t >= 90 || a.president !== president || a.ordered !== ordered) continue;
+      if (!president && o.you != null && !!o.you !== a.you) continue;
+      if ((a.kind === "run") !== (kind === "run") && (!his || THING.test(a.kind) || THING.test(kind))) continue;
+      const R = his && o.dead && a.dead ? SPREE : 90;
+      if (Math.min(Math.hypot(a.x0 - x, a.z0 - z), Math.hypot(a.lx - x, a.lz - z)) < R) { I = a; break; }
     }
     if (I) { if ((WORSE[kind] || 0) > (WORSE[I.kind] || 0)) { I.kind = kind; I.dirty = true; } if (o.you && !I.you) { I.you = true; I.dirty = true; } if (o.venue && !I.venue) I.venue = o.venue; I.t = CLOCK; return I; }
-    I = { id: ++incSeq, kind: kind, x: x, z: z, t0: CLOCK, t: CLOCK, dead: 0, cops: 0, fem: 0, male: 0, kids: 0, you: !!o.you, venue: o.venue || (kind === "rob" || kind === "bomb" ? venueAt(x, z) : null), place: districtAt(x, z), said: -1e9, dirty: true, first: true };
-    I.president = !!o.president; I.ordered = o.ordered || null;
-    INC.push(I); if (INC.length > 6) INC.shift();
+    const key = Date.now().toString(36) + INC.length;
+    I = { key: key, kind: kind, x: x, z: z, x0: x, z0: z, lx: x, lz: z, t0: CLOCK, t: CLOCK, dead: 0, hurt: 0, protesters: 0, cops: 0, fem: 0, male: 0, kids: 0, you: !!o.you, president: president, ordered: ordered,
+      how: Object.create(null), spots: Object.create(null), parts: Object.create(null), rung: 0, rungAt: -1e9,
+      venue: o.venue || (kind === "rob" || kind === "bomb" ? venueAt(x, z) : null), place: casualtyPlace(x, z), said: -1e9, dirty: true, first: true, tag: president ? ordered ? "pres:order" : "pres:kill" : "inc:" + key };
+    INC.push(I);
     return I;
+  }
+  // n more are dead, this way, there. The story is told from where most of them fell
+  function fell(I, kind, n, x, z, place) {
+    I.dirty = true; I.t = CLOCK; I.lx = x; I.lz = z; if (!(n > 0)) return;
+    I.dead += n; I.how[kind] = (I.how[kind] || 0) + n;
+    const p = casualtyPlace(x, z, place), k = casualtyAt(p, x, z), q = I.spots[k] || (I.spots[k] = { n: 0, x: x, z: z, place: p });
+    q.n += n; if (!I.spot || q.n > I.spot.n) { I.spot = q; I.x = q.x; I.z = q.z; I.place = q.place; }
+  }
+  // how they died: shot, run over, blown up; more than one of these is a killing
+  function howOf(I) {
+    if (THING.test(I.kind)) return I.kind;
+    const L = Object.keys(I.how).filter(function (k) { return k !== "dead"; });
+    return L.length > 1 ? "kill" : L[0] || (I.how.dead ? "dead" : I.kind);
   }
   /* WHAT THE PEOPLE ON TELEVISION SAY: sentences with verb and article, made of the same facts as the
      headline. say = the anchor; here = the reporter on the spot ({when} is filled in by the channel). */
@@ -980,7 +1006,8 @@
     const who = I.cops ? "A police officer" : I.kids ? "A child" : I.fem && !I.male ? "A woman" : "One person", many = cap1(numw(n)) + " people";
     const tail = I.you && S ? " " + lookFor(S) : "";
     let say, here;
-    switch (I.kind) {
+    switch (howOf(I)) {
+      case "kill": say = many + " have been killed" + at + "." + (I.cops ? " One of them was a police officer." : ""); here = many + " are dead." + (I.cops ? " One of them was a police officer." : ""); break;
       case "shots":
         if (n === 0) { say = "Shots were fired" + at + "."; here = "Shots were fired here {when}."; }
         else if (n === 1) { say = who + " was shot dead" + at + "."; here = who + " was shot dead here {when}."; }
@@ -1004,17 +1031,13 @@
     const where = casualtyAt(I.place,I.x,I.z), n = I.dead, v = I.venue;
     let h, sub = "", brk = false, rank = 0;
     const one = I.cops ? "Police officer" : I.kids ? "Child" : I.fem && !I.male ? "Woman" : "One person";
-    switch (I.kind) {
+    const how = howOf(I), seen = n > 1 && I.you && suspectNow({ x: I.x, z: I.z }), name = seen && seen.y && !seen.mask && !/^@|^you$/i.test(seen.y) ? seen.y : null;
+    switch (how) {
       case "shots":
-        if (n === 0) h = "Shots fired" + where;
-        else if (n === 1) h = one + " shot dead" + where;
-        else {
-          const witness = I.you && suspectNow({ x:I.x, z:I.z });
-          h = witness?.y && !witness.mask && !/^@|^you$/i.test(witness.y)
-            ? witness.y + " shoots and kills " + numw(n) + " people" + where
-            : "Shooting" + where + " kills " + numw(n);
-        }
+        h = n === 0 ? (I.hurt ? "Shooting" + where + " injures " + numw(I.hurt) : "Shots fired" + where) : n === 1 ? one + " shot dead" + where
+          : name ? name + " shoots and kills " + numw(n) + " people" + where : "Shooting" + where + " kills " + numw(n);
         break;
+      case "kill": h = name ? name + " kills " + numw(n) + " people" + where : numw(n) + " people killed" + where; break;
       case "blast": h = n === 0 ? "Explosion" + where : n === 1 ? "One dead after explosion" + where : "Explosion" + where + ", " + numw(n) + " dead"; brk = true; break;
       case "bomb": h = "Bomb" + (v ? " at " + v : where) + (n ? ", " + numw(n) + " dead" : ""); brk = true; sub = ""; break;
       case "rob": h = (I.you ? "Armed robbery" : "Robbery") + (v ? " at " + v : where) + (n ? ", " + numw(n) + " dead" : ""); sub = ""; break;
@@ -1032,37 +1055,43 @@
     else if (I.cops) sub = "";
     if (I.you && !sub) { const S = suspectNow({ x: I.x, z: I.z }); sub = S ? "Police are looking for " + manWord(S) : ""; }
     if (!sub && v && I.place) sub = I.place;
+    if (n && I.hurt) sub = cap1(numw(I.hurt)) + " injured" + (sub ? ". " + sub : "");
     h = h.charAt(0).toUpperCase() + h.slice(1);
     const W = incWords(I);
     return { h: h, sub: sub, brk: brk, rank: rank, say: W.say, here: W.here };
   }
-  // every poll: say what changed, at most once in six seconds each (the first word at once)
+  // others dead at the same place in the same minutes, by another hand (he shot some, his police shot the rest)
+  function allDead(I) { let n = 0; for (const q of INC) if (q === I || CLOCK - q.t < 300 && Math.hypot(q.x - I.x, q.z - I.z) < SPREE) n += q.dead; return n > I.dead ? cap1(num(n)) + " people are dead there in all" : ""; }
+  // every poll: say what changed, at most once in three seconds each (the first word at once)
   function incidents() {
-    for (let i = 0; i < INC.length; i++) {
-      const I = INC[i];
-      if (!I.dirty || CLOCK - I.said < (I.first ? 0 : 3)) continue;
-      if (CLOCK - I.t0 > 600) continue;
-      I.dirty = false; I.first = false; I.said = CLOCK;
-      if (I.president) {
-        const h = presidentialHead(I.kind, I.ordered, I.dead, I.hurt || 0, I.protesters, I.place, I.cops, I.x, I.z);
-        push(h, { kind: "breaking", cat: "NATION", rank: 2, look: "police", at: {x:I.x,z:I.z}, place: I.place,
-          tag: "pres:" + (I.ordered ? "order" : I.kind), casualties: true, phone: true, say: h + "." });
-        continue;
-      }
-      const w = incHead(I);
-      push(w.h, { kind: w.brk ? "breaking" : "story", rank: w.rank, cat: I.kind === "rob" || I.kind === "car" ? "CRIME" : I.kind === "blast" || I.kind === "bomb" ? "SECURITY" : I.kind === "run" ? "TRAFFIC" : "CRIME", look: I.kind === "blast" || I.kind === "bomb" || I.kind === "fire" ? "fire" : "police", sub: w.sub, say: w.say, here: w.here, at: { x: I.x, z: I.z }, place: I.venue || I.place || null, tag: "inc:" + I.id, phone: I.dead >= 3 });
+    for (let i = INC.length - 1; i >= 0; i--) {
+      const I = INC[i], idle = CLOCK - I.t;
+      // it is over: the next one is another story, and this one stays in the paper with its number
+      if (idle >= 90 && !I.over) { I.over = true; const t = I.tag + ":" + I.key; for (const s of N.stories) if (s.casualties && s.tag === I.tag) s.tag = t; I.tag = t; }
+      if (idle > 600) { INC.splice(i, 1); continue; }
+      if (I.dead && idle < 90 && (I.you || I.president)) for (let j = CRUSH.length - 1; j >= 0; j--) { if (CLOCK - CRUSH[j].t > 90) CRUSH.splice(j, 1); else if (near(CRUSH[j].M.x, CRUSH[j].M.z) === I) intoIncident(CRUSH.splice(j, 1)[0].M); }
+      if (I.dirty && CLOCK - I.said >= (I.first ? 0 : 3)) bulletin(I);
+      ring(I);
     }
   }
-  // The HUD retains twelve entries. A burst can exceed that before the next
-  // two-second poll. Count these at the ledger, then publish once per poll.
-  const LIVE_DEATHS = new WeakSet();
-  function recordDeath(e) {
-    if (!e || e.you || LIVE_DEATHS.has(e)) return;
-    if (e.mass) {
-      if (!intoIncident(e.mass)) return;
-    } else if ((e.president || e.ordered) && e.x != null) dying(e);
-    else return;
-    LIVE_DEATHS.add(e);
+  function bulletin(I) {
+    I.dirty = false; I.first = false; I.said = CLOCK;
+    const at = { x: I.x, z: I.z }, all = { at: at, tag: I.tag, inc: I.key, casualties: I.dead + I.hurt > 0, dead: I.dead };
+    if (I.president) {
+      const h = presidentialHead(howOf(I), I.ordered, I.dead, I.hurt, I.protesters, I.place, I.cops, I.x, I.z); I.h = h;
+      push(h, Object.assign(all, { kind: "breaking", cat: "NATION", rank: 2, look: "police", place: I.place, sub: allDead(I), say: h + "." }));
+      return;
+    }
+    const w = incHead(I); I.h = w.h;
+    push(w.h, Object.assign(all, { kind: w.brk ? "breaking" : "story", rank: w.rank, cat: I.kind === "blast" || I.kind === "bomb" ? "SECURITY" : I.kind === "run" ? "TRAFFIC" : "CRIME", look: I.kind === "blast" || I.kind === "bomb" || I.kind === "fire" ? "fire" : "police", sub: w.sub, say: w.say, here: w.here, place: I.venue || I.place || null }));
+  }
+  /* THE PHONE RINGS WHEN THE NUMBER MEANS SOMETHING: a few seconds after the last shot, or a quarter of a minute into it; again when
+     twice as many are dead, and with the last count. (It rang at the first body and said "three" of a hundred and forty.) */
+  function ring(I) {
+    const n = I.dead, idle = CLOCK - I.t; if (I.dirty || !I.h || n <= I.rung || n < (I.president ? 1 : 3) || !CBZ.phoneNotify) return;
+    if (!(I.rung ? n >= 2 * I.rung && CLOCK - I.rungAt > 20 || idle > 12 && n > 1.1 * I.rung : idle > 4 || CLOCK - I.t0 > 15)) return;
+    I.rung = n; I.rungAt = N.lastPhone = CLOCK;
+    try { CBZ.phoneNotify({ app: "news", from: "News One", text: I.h, priority: 1, tv: false }); } catch (e) {}
   }
   // somebody died (the ledger): it joins the incident at its place, or opens one
   function dying(e) {
@@ -1072,13 +1101,10 @@
     if (!at) return;
     if (!e.ordered && e.by !== "You" && P && P.pos && Math.hypot(at.x - P.pos.x, at.z - P.pos.z) > 900 && !INC.some(function (q) { return CLOCK - q.t < 90 && Math.hypot(q.x - at.x, q.z - at.z) < 90; })) return;   // (a fight across the map is not this desk's evening)
     const kind = e.ran ? "run" : /gun|shot|murder|police/.test(c) ? "shots" : /explos|blast/.test(c) ? "blast" : /car crash/.test(c) ? "crash" : /run|vehicle/.test(c) ? "run" : /fire|burn/.test(c) ? "fire" : /beat|punch|stab|knife/.test(c) ? "beaten" : "dead";
-    const president = !!(e.president || e.ordered);
-    const I = openInc(kind, at.x, at.z, { you: e.by === "You" ? true : e.by ? false : undefined, president, ordered: e.ordered });
-    I.place = casualtyPlace(at.x, at.z, e.place);
-    if (president) {
-      if (e.crowd === "protest") I.protesters = (I.protesters || 0) + 1;
-    }
-    I.dead++; I.dirty = true; I.t = CLOCK;
+    const I = openInc(kind, at.x, at.z, { you: e.by === "You" ? true : e.by ? false : undefined, president: e.president, ordered: e.ordered, dead: 1 });
+    if (e.roll) I.parts[e.roll] = { dead: 1, hurt: 0 };                // (the first of a roll that may grow: killfeed.js)
+    if (e.crowd === "protest") I.protesters++;
+    fell(I, kind, 1, at.x, at.z, e.place);
     if (e.cop || isCop(p)) I.cops++; else if (p && (p.child || (p.band != null && p.band !== "adult"))) I.kids++; else if (p && p.gender === "f") I.fem++; else I.male++;
     if (e.by === "You") I.you = true;
   }
@@ -1178,7 +1204,9 @@
     push: push, on: function (f) { if (typeof f === "function") HEAR.push(f); },
     event: event, connect: hook,
     where: districtAt, whereWords: function (x, z) { return casualtyAt(casualtyPlace(x, z), x, z, true); },      // (" in West End", " outside the White House")
-    recordDeath,
+    folds: folds,                   // he did it: the incident tells of it, and rings (killfeed.js)
+    // how many he has killed round here so far, by the count the papers have
+    toll: function (at) { let n = 0; for (const I of INC) if (I.you && CLOCK - I.t < 90 && Math.hypot(I.lx - at.x, I.lz - at.z) < SPREE) n = Math.max(n, I.dead); return n; },
     massHeadline: massHeadline,     // the words for a crowdstore.js casualty event
     wire: wire, statusLine: statusLine, evaded: evaded,
     turn: function () { rotate(); return N.cur || fallback(); },          // the bulletin goes on when its time is over
