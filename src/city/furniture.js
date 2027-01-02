@@ -179,7 +179,7 @@
     // THE GREENS + CLAY. The only new buckets in this file, and they replace
     // three different hand-rolled plant palettes (fitout_plans, fitout_work,
     // the exec floor) that each minted their own.
-    leaf:    0x3f7a45, leaf2: 0x2f6338, leaf3: 0x5a8f4a, trunk: 0x5a4632,
+    leaf:    0x37703f, leaf2: 0x2f6338, leaf3: 0x3e7039, trunk: 0x5a4632,
     pot:     0x3a3a3c, soil: 0x3b2c20, clay: 0x9a5a3c,
   };
   // tone variants — each value is itself an existing bucket, never a new hex.

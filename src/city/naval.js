@@ -369,10 +369,10 @@
     q.solid=[];
     if(!C.kerbBake || !C.orientedCollider) return true;
     const B=C.kerbBake(), clean={clean:true};
+    const cols=[];
     const solid=(u,v,hw,hd,h)=>{
       const p=here(q.r,u,v),y=floor(p.x,p.z),c=C.orientedCollider(p.x,p.z,hw,hd,q.r.h,y,y+h);
-      if(C.colliderAdd)C.colliderAdd(c);else C.colliders.push(c);
-      q.solid.push(c);
+      cols.push(c);
       return y;
     };
     for(const [u,v] of STEEL){                            // three beams through one another, standing on their ends
@@ -387,10 +387,21 @@
     worksMat||=new T.MeshStandardMaterial({vertexColors:true,roughness:.92,metalness:.05});
     const m=q.works=new T.Mesh(B.geo(),worksMat);
     m.name="landing-works";m.position.set(q.r.x,0,q.r.z);m.rotation.y=q.r.h;m.castShadow=m.receiveShadow=true;
-    q.root.add(m);
+    // bags and beams go up, solid and seen together, once nobody looks at that beach
+    const put=()=>{
+      if(q.root!==C.city?.arena?.root)return;          // that world is gone
+      for(const c of cols){if(C.colliderAdd)C.colliderAdd(c);else C.colliders.push(c);q.solid.push(c);}
+      q.root.add(m);
+    };
+    if(C.unseen){
+      const u=BAGS.reduce((s,b)=>s+b[0],0)/BAGS.length,v=BAGS.reduce((s,b)=>s+b[1],0)/BAGS.length;
+      const r=2+Math.max(...BAGS.concat(STEEL).map(b=>hyp(b[0]-u,b[1]-v))),p=here(q.r,u,v);
+      q.worksJob=C.unseen({x:p.x,y:floor(p.x,p.z),z:p.z,r,h:2},put);
+    }else put();
     return true;
   }
   function clearWorks(q) {
+    q.worksJob?.off();
     for(const c of q.solid||[])C.colliderRemove?.(c);
     if(q.works){q.works.removeFromParent();q.works.geometry.dispose();}
     q.solid=[];q.works=null;
@@ -457,10 +468,11 @@
       const score=far+n*2+roll(m.n,sv)*2.5;
       if(score<best){best=score;spot.u=su;spot.v=sv;spot.k=k;spot.h=h;}
     };
-    for(const [su,sv] of STEEL)for(const e of [-.42,.42])consider(su+e,sv-1.05,"behind",STEEL_H,1);
+    const up=!!q.works?.parent;                            // (looked at all the while, bags and steel have not come: nobody hides behind nothing)
+    if(up)for(const [su,sv] of STEEL)for(const e of [-.42,.42])consider(su+e,sv-1.05,"behind",STEEL_H,1);
     const t=q.tank;
     if(living(t)&&!t._heldBy){where(q.r,t.pos);const tu=at.u,tv=at.v;for(const e of [-1.2,0,1.2])consider(tu+e,tv-5.1,"tank",3,1);}
-    if(!q.beach.some(able))for(const [su,sv] of BAGS)for(const e of [-.7,.7])consider(su+e,sv-.85,"behind",BAG_H,1);
+    if(up&&!q.beach.some(able))for(const [su,sv] of BAGS)for(const e of [-.7,.7])consider(su+e,sv-.85,"behind",BAG_H,1);
     if(best<1e9)return;
     const on=Math.min(19,v+5.5+roll(m.n,v)*2.5);
     spot.u=u*.85+(roll(m.n,on)-.5)*3;spot.v=on;spot.k="flat";spot.h=0;
@@ -587,7 +599,7 @@
   // the living and the tank are the war's own from here on
   function warEnds(q,winner){
     last={winner,war:true,hits:q.hits,landed:!!q.landed,elapsed:q.seaTime,phase:q.phase,hold:q.hold};
-    op=null;q.phase="done";q.t=0;
+    op=null;q.phase="done";q.t=0;q.worksJob?.off();          // (it is over: what has not come by now does not come)
     for(const b of q.boats)b.v=b.vx=b.vz=0;
     const L=[];
     for(const a of q.team.concat(q.beach)){

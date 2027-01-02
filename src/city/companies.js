@@ -132,14 +132,16 @@
     return { x: hq.cx, z: hq.cz };
   }
 
-  // mint (or reuse) the cityIdentities record for the CURRENT owner of a
+  // who owns it already (a saved life): the same one comes in to work, and nobody is hired in his place
+  const ownerOf = function (co) { const R = CBZ.cityIdentities; return R && R.byKind ? R.byKind("companyOwner").filter(function (r) { return r.companyId === co.id && r.status === "alive"; }).pop() || null : null; };
+  // mint the cityIdentities record for the CURRENT owner of a
   // company and stamp it onto the ped — same stamp-on-the-individual pattern
   // racing.js/vips.js/millionaires.js use so peds.js's central death chain
   // (a separate task this wave) can reach it via p._identityId too.
   function registerOwnerIdentity(co, owner) {
     const R = CBZ.cityIdentities;
     if (!R || !R.register || !owner) return;
-    const rec = R.register("companyOwner", owner.name || (co.name + " Owner"), { companyId: co.id, companyName: co.name, sector: co.sector });
+    const rec = R.register("companyOwner", owner.name || (co.name + " Owner"), { companyId: co.id, companyName: co.name, sector: co.sector, gender: owner.gender });
     owner._identityId = rec.id;
   }
 
@@ -158,8 +160,9 @@
   function spawnOwner(co, A) {
     if (!CBZ.cityMakePed || !CBZ.cityPeds || !A || !A.root) return null;
     const sp = ownerSpawnPoint(co.hq);
-    const title = OWNER_TITLE[co.sector] || "executive";
+    const title = OWNER_TITLE[co.sector] || "executive", was = ownerOf(co);
     const owner = post(sp.x, sp.z, {
+      gender: was && was.gender || undefined,
       src: "companies:owner", rng: rng, parent: A.root,
       kind: "civilian", archetype: "exec", job: title,
       wealth: Math.min(0.97, 0.55 + rint(40) / 100), aggr: 0.16,    // money doesn't brawl
@@ -168,7 +171,7 @@
     if (!owner) return null;
     owner.isCompanyOwner = true;
     owner.company = co.id;
-    registerOwnerIdentity(co, owner);
+    if (was) { owner.name = was.name; owner._identityId = was.id; } else registerOwnerIdentity(co, owner);
     return owner;
   }
 

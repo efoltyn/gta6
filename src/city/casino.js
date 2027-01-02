@@ -1299,9 +1299,15 @@
       const slabY = L.F ? L.F.slab : 0;
       const dy = Math.abs(py - slabY);
       const d2 = away2(lot, P);
-      if (!L.group && !L.failed && d2 < BUILD_R * BUILD_R && (!mob || dy < VERT_BUILD_R)) {
+      // (the hall is furnished, and emptied, while nobody sees it through its doors: from some way off already. He comes
+      //  to the door first all the same: then it is furnished there and then. Asked now and then: it casts rays)
+      const b = lot.building, ask = (L.group ? d2 > FREE_R * FREE_R : !L.failed && d2 < FREE_R * FREE_R * 0.7) && (L.ask = (L.ask | 0) + 1) % 20 === 0;
+      const hid = ask && CBZ.unseen({ x: b.ox != null ? b.ox : lot.cx, z: b.oz != null ? b.oz : lot.cz, y: slabY, r: Math.max(b.w || 20, b.d || 20) / 2, h: 4 });
+      if (!L.group && !L.failed && (d2 < BUILD_R * BUILD_R || hid) && (!mob || dy < VERT_BUILD_R)) {
         try { build(lot); } catch (e) { L.failed = true; }
-      } else if (L.group && (d2 > FREE_R * FREE_R || (mob && dy > VERT_FREE_R))) {
+      } else if (L.group && mob && dy > VERT_FREE_R) {
+        free(lot);
+      } else if (L.group && d2 > FREE_R * FREE_R && hid) {
         free(lot);
       }
     }

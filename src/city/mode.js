@@ -1092,6 +1092,8 @@
       if (CBZ.cityFamilyReset) CBZ.cityFamilyReset();   // households re-cast after peds spawn
       if (CBZ.cityFamilyTreeReset) CBZ.cityFamilyTreeReset(); // W6: fresh run starts with no kinship edges
       if (CBZ.dayRestart) CBZ.dayRestart();   // a run opens in the morning, never at the last life's hour
+      CBZ.cityClockIn?.();                    // ... and a saved life at the hour it was left
+      CBZ.cityPeopleIn?.();                   // whoever it knows by name, before anybody new is given one
       if (CBZ.polityReset) CBZ.polityReset(); // P1: fresh run rebuilds the jurisdiction roster, then puts this character's seats back
       if (CBZ.relationsReset) CBZ.relationsReset(); // X6: fresh run reseeds the affinity matrix
       // THE SEVEN SIBLINGS relationsReset WAS ALONE AMONG (found 2026-07-29 by

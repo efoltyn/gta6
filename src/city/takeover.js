@@ -112,7 +112,7 @@
   /* ================================================================== HE HAS IT */
   function claim(c, who, o) {
     o = o || {}; const i = index(c); if (i < 0) return { ok: false, why: "That country doesn't exist." }; const no = o.force ? "" : can(i); if (no) return { ok: false, why: no };
-    const GN = CBZ.generals, loy = GN ? safe(function () { return GN.loyal(i); }, 55) : null, sid0 = ((i > 0 ? rec(i) : rec(0)) || { office: null }).office, was0 = sid0 && sid0.holder || null, b = book(i), old = b.open || { why: o.why || (o.force && !(ruler(i) || {}).dead ? "fled" : "dead"), old: rulerName(i).slice() }, was = b.was == null ? liked(i) : b.was, f = F(), q = Q(); who = who || "player"; const mine = who === "player";
+    const GN = CBZ.generals, loy = GN ? safe(function () { return GN.loyal(i); }, 55) : null, sid0 = ((i > 0 ? rec(i) : rec(0)) || { office: null }).office, was0 = sid0 && sid0.holder || null, b = book(i), old = b.open || { why: o.why || (o.force && !(ruler(i) || {}).dead ? "fled" : "dead"), old: o.old ? [o.old, "m"] : rulerName(i).slice() }, was = b.was == null ? liked(i) : b.was, f = F(), q = Q(); who = who || "player"; const mine = who === "player";
     const him0 = ruler(i), f0 = i > 0 ? f && f.state && f.state.form(i) : (rec(0) || {}).govType; if (i > 0) {
       const w = over(i); if (w != null) { q.free(i, "rose"); } const r = q.row(i); if (r.slain) r.slain.next = null; const sheet = /^net:/.test(who) ? who.slice(4) : "";
       // (he is nobody's clerk from now on: he does not offer to keep your books)

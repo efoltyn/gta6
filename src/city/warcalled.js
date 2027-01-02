@@ -88,7 +88,15 @@
     if (dead) { put(q.n, 142, "bold 32px Georgia, serif"); put("fell at the front.", 186, "30px Georgia, serif"); } else { put("Called up.", 130, "32px Georgia, serif"); put("Back when it is over.", 170, "30px Georgia, serif"); put(q.n, 226, "italic 28px Georgia, serif"); }
     const tex = new THREE.CanvasTexture(cv); if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.312), new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.name = "war-card";
-    m.position.set(ox + nx * (t - 0.02), y0 + 1.5, oz + nz * (t - 0.02)); m.rotation.set(0, Math.atan2(-nx, -nz), 0); A.root.add(m); q.card = { m: m, tex: tex, s: q.s };
+    m.position.set(ox + nx * (t - 0.02), y0 + 1.5, oz + nz * (t - 0.02)); m.rotation.set(0, Math.atan2(-nx, -nz), 0); q.card = { m: m, tex: tex, s: q.s, coming: null };
+    // (the card is pinned up while nobody is looking at the door)
+    // (on a shutter it hangs on the shutter, and goes up with it)
+    const pin = function () {
+      if (roll && roll.to && roll.root === A.root) { const h = roll.G.rotation.y, dx = m.position.x - roll.x0, dz = m.position.z - roll.z0; m.position.set(dx * Math.cos(h) - dz * Math.sin(h), m.position.y - roll.y, dx * Math.sin(h) + dz * Math.cos(h)); m.rotation.set(0, 0, 0); roll.G.add(m); }
+      else A.root.add(m);
+    };
+    q.card.at = { x: m.position.x, y: m.position.y, z: m.position.z };
+    if (CBZ.unseen) q.card.coming = CBZ.unseen(m, pin); else pin();
   }
   /* THE SHOP IS SHUT AND LOOKS IT. Its door is locked, to the street and to you (buildings.js _ownerLock, _playerLock:
      the way a house that is not yours is), a hall's shutter is down. What is in it is still in it: the door can be
@@ -101,24 +109,52 @@
   // a hall's roller, down in its bay (also every night: city/shopnight.js); null: it has none
   function roller(lot) {
     const b = lot.building, RB = b.rollBay, FO = CBZ.facadeOpenings, A = CBZ.city && CBZ.city.arena; if (!RB || !FO || !FO.faces || b.w == null || !A || !A.root || !THREE) return null;
+    const had = SHUTTERS.get(b); if (had && had.root === A.root) { had.n++; if (!had.to) work(had, 1); return had; }      // (one bay, one shutter: for the night and for the war)
     const f = FO.faces(b.w, b.d)[RB.s], ox = b.ox == null ? lot.cx : b.ox, oz = b.oz == null ? lot.cz : b.oz, p = f && FO.at(f, (RB.t0 + RB.t1) / 2, 0, 0, 1, 1, 1); if (!p) return null;
     const w = RB.t1 - RB.t0, h = RB.y1, nx = f.horiz ? 0 : -f.out, nz = f.horiz ? -f.out : 0, x = ox + p[0] + nx * 0.2, z = oz + p[2] + nz * 0.2, y = b.y0 || b.baseY || 0, G = new THREE.Group(), m = ink(0x7d868f), dark = ink(0x5d6268); G.name = "war-shutter";
     const put = function (yy, hh, dd, zz, mm) { const o = new THREE.Mesh(new THREE.BoxGeometry(w - 0.06, hh, dd), mm); o.position.set(0, yy, zz); o.castShadow = yy > 1; o.receiveShadow = true; G.add(o); };
     put(h / 2 + 0.06, h - 0.12, 0.05, 0, m); for (let i = 1, n = Math.round(h / 0.24); i < n; i++) put(0.06 + i * 0.24, 0.02, 0.03, 0.03, dark);
-    G.position.set(x, y, z); G.rotation.y = Math.atan2(-nx, -nz); A.root.add(G);
-    const hx = f.horiz ? w / 2 : 0.12, hz = f.horiz ? 0.12 : w / 2, col = { minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, y0: y, y1: y + h, ref: null, tag: "war:shutter" }; if (CBZ.colliders) { CBZ.colliders.push(col); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
-    return { G: G, col: col, x: x - nx * 0.05, z: z - nz * 0.05, nx: nx, nz: nz };
+    G.position.set(x, y, z); G.rotation.y = Math.atan2(-nx, -nz);
+    const hx = f.horiz ? w / 2 : 0.12, hz = f.horiz ? 0.12 : w / 2, col = { minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, y0: y, y1: y + h, ref: null, tag: "war:shutter" };
+    const r = { G: G, col: col, x: x - nx * 0.05, z: z - nz * 0.05, nx: nx, nz: nz, x0: x, z0: z, y: y, h: h, k: 0, to: 1, n: 1, b: b, root: A.root };
+    SHUTTERS.set(b, r); work(r, 1);
+    return r;
   }
   function held(dr) { return !!(dr._calledUp && !dr._kicked); }
   function openFront(q) {
     const b = q.shutB, r = q.roll; q.shutB = q.roll = null; if (b) (b.doors || []).forEach(function (dr) { if (!dr || dr._calledUp !== q) return; dr._calledUp = null; dr._ownerLock = false; dr._playerLock = null; dr._kicked = false; });
     if (r) rollUp(r);
   }
-  function rollUp(r) {
-    { if (r.G.parent) r.G.parent.remove(r.G); r.G.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); const i = CBZ.colliders ? CBZ.colliders.indexOf(r.col) : -1; if (i >= 0) { CBZ.colliders.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
+  function rollUp(r) { if (--r.n <= 0 && r.to) work(r, 0); }
+  /* IT IS A ROLLER: unseen it is simply down or gone; where he can see it, it runs down from its box or up into it, so a shop
+     that opens never stays barred because somebody is looking. Its collider stands while it is fully down. Farther off than
+     AWAY it waits for him to look elsewhere or to come nearer: it is his distance that called for it, not the hour. */
+  const running = [], SHUTTERS = new WeakMap(), AWAY = 60;          // building -> its shutter, while there is one
+  function work(r, to) { r.to = to; r.ask = 0; if (running.indexOf(r) < 0) { r.moving = false; running.push(r); } turn(r, 0); }
+  // one look at a shutter that has to go up or down; true: it is where it should be
+  function turn(r, dt) {
+    if (!CBZ.city || !CBZ.city.arena || CBZ.city.arena.root !== r.root) { r.to = 0; return end(r); }      // (that world is gone)
+    if (!r.moving) {
+      if (r.k === r.to) return end(r); if ((r.ask -= dt) > 0) return false; r.ask = 0.3;
+      if (!CBZ.unseen || CBZ.unseen(r.G)) { r.k = r.to; return end(r); }
+      const P = you(); if (P && Math.hypot(P.x - r.x, P.z - r.z) > AWAY) return false;
+      r.moving = true; if (!r.to) solid(r, false); if (r.G.parent !== r.root) r.root.add(r.G);
+    }
+    r.k = r.to ? Math.min(1, r.k + dt / 2.5) : Math.max(0, r.k - dt / 2.5); pose(r, r.k); return r.k === r.to && end(r);
   }
+  function end(r) { r.moving = false; const i = running.indexOf(r); if (i >= 0) running.splice(i, 1); done(r); return true; }
+  function pose(r, k) { r.G.scale.y = Math.max(0.02, k); r.G.position.y = r.y + r.h * (1 - r.G.scale.y); }       // (hung from its top)
+  function solid(r, on) { if (!CBZ.colliders) return; const i = CBZ.colliders.indexOf(r.col); if (on === i >= 0) return; if (on) CBZ.colliders.push(r.col); else CBZ.colliders.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+  function done(r) {
+    if (r.to) { if (r.G.parent !== r.root) r.root.add(r.G); pose(r, 1); solid(r, true); return; }
+    solid(r, false); if (SHUTTERS.get(r.b) === r) SHUTTERS.delete(r.b); if (r.G.parent) r.G.parent.remove(r.G); r.G.traverse(function (o) { if (o.geometry) o.geometry.dispose(); });
+  }
+  if (CBZ.onUpdate) CBZ.onUpdate(39.33, function (dt) {
+    for (let i = running.length - 1; i >= 0; i--) turn(running[i], dt);
+  });
   function fronts() { return C ? C.list.filter(function (q) { return q.shutB; }).map(function (q) { return q.lot; }) : []; }
-  function dropCard(q, all) { if (all !== false) openFront(q); const c = q.card; q.card = null; if (!c) return; if (c.m.parent) c.m.parent.remove(c.m); c.tex.dispose(); c.m.geometry.dispose(); c.m.material.dispose(); }
+  function dropCard(q, all) { if (all !== false) openFront(q); const c = q.card; q.card = null; if (!c) return; if (c.coming) c.coming.off();
+    const go = function () { if (c.m.parent) c.m.parent.remove(c.m); c.tex.dispose(); c.m.geometry.dispose(); c.m.material.dispose(); }; if (CBZ.unseen && c.m.parent) CBZ.unseen(c.m, go); else go(); }
   function cards(P) { for (let i = 0; i < C.list.length; i++) { const q = where(C.list[i]), d = Math.hypot(q.x - P.x, q.z - P.z), on = away(q); if (q.card && (!on || d > 110 || q.card.s !== q.s)) dropCard(q, !on);       // (you walk off: the card goes, the lock stays)
       if (!on && q.shutB) openFront(q); if (!q.card && on && d < 80) putCard(q); } }
   // the nearest shut one within a street of a clerk
@@ -216,5 +252,5 @@
   function listen() { const P = CBZ.presidency; if (heard || !P || !P.on) return; heard = true; P.on("battle-ended", function (e) { if (e && C && e.warId === C.war && e.dead) lost(Math.round(e.dead[home()] || 0)); }); }
   function step(dt) { T += dt; acc += dt; if (acc < 0.5) return; acc = 0; if (!CBZ.game || CBZ.game.mode !== "city") return; const w = CBZ.cityWorldEnsure ? safe(CBZ.cityWorldEnsure, null) : null; if (w !== W) { W = w; load(); } listen(); neighbours(); look(); }      // (another life: another list)
   if (CBZ.onUpdate) CBZ.onUpdate(46.48, step);
-  CBZ.warCalled = { shut: shut, fronts: fronts, hall: hall, sheet: sheet, roller: roller, rollUp: rollUp, step: step, state: function () { return C ? { war: C.war, total: C.total, over: C.over, called: C.list.map(function (q) { return { shop: q.shop, name: q.n, state: q.s, gone: T >= q.at, told: q.told, card: q.card ? { x: q.card.m.position.x, y: q.card.m.position.y, z: q.card.m.position.z } : null }; }), names: C.fell.slice(), board: board ? { x: board.x, z: board.z, h: board.h } : null, mother: her ? { asking: !!her.asking, name: her.p.name, of: her.q.n, x: her.p.pos.x, z: her.p.pos.z } : null } : null; } };
+  CBZ.warCalled = { shut: shut, fronts: fronts, hall: hall, sheet: sheet, roller: roller, rollUp: rollUp, step: step, state: function () { return C ? { war: C.war, total: C.total, over: C.over, called: C.list.map(function (q) { return { shop: q.shop, name: q.n, state: q.s, gone: T >= q.at, told: q.told, card: q.card ? q.card.at : null }; }), names: C.fell.slice(), board: board ? { x: board.x, z: board.z, h: board.h } : null, mother: her ? { asking: !!her.asking, name: her.p.name, of: her.q.n, x: her.p.pos.x, z: her.p.pos.z } : null } : null; } };
 })();

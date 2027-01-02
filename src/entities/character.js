@@ -8334,8 +8334,11 @@
       let q = o;
       for (; q && q !== body; q = q.parent) { q.updateMatrix(); M.premultiply(q.matrix); }
       if (q !== body) continue;
-      let key = g.id + ":" + g.uuid.slice(0, 8);
       const e = M.elements;
+      /* NOT ON HIM, THOUGH IT HANGS ON HIM: taken up off the ground, and still where it lay, by the numbers of the map. A rioter who took
+         an officer's shield was measured with it at 770 m: two grids of fifty MB each, and both were kept. */
+      if (!(Math.abs(e[12]) < 5 && Math.abs(e[13]) < 5 && Math.abs(e[14]) < 5)) { L.away = true; continue; }
+      let key = g.id + ":" + g.uuid.slice(0, 8);
       for (let i = 0; i < 16; i++) key += "," + Math.round(e[i] * 2000);
       L.push({ geo: g, M: M, kit: !own.has(o), key: key });
     }
@@ -8358,7 +8361,7 @@
       BODY_VOLS.set(key, V);
       if (BODY_VOLS.size > 48) BODY_VOLS.delete(BODY_VOLS.keys().next().value);
     }
-    ch._bodyVol = { sig: sig, D: V.D, x0: V.x0, y0: V.y0, nx: V.nx, ny: V.ny, zf: V.zf, zb: V.zb, id: V.id, kit: V.kit };
+    ch._bodyVol = { sig: L.away ? -1 : sig, D: V.D, x0: V.x0, y0: V.y0, nx: V.nx, ny: V.ny, zf: V.zf, zb: V.zb, id: V.id, kit: V.kit };
     return ch._bodyVol;
   }
   // the same a piece at a time, beforehand (systems/actorweapons.js gunSoon)
@@ -9034,7 +9037,8 @@
      half a torso DEPTH, and that difference is ~3cm of visible float. */
   const LIE_ROLL_SIDE = 0.10;    // a hair onto the front, the way people actually lie
   const LIE_ROLL_BACK = 1.15;    // ~66°: the recovery position, not a plank
-  CBZ.charLieRoll = { side: LIE_ROLL_SIDE, back: LIE_ROLL_BACK };
+  const LIE_ROLL_FLAT = Math.PI / 2;   // a patient: square on his back, on a stretcher or a hospital bed
+  CBZ.charLieRoll = { side: LIE_ROLL_SIDE, back: LIE_ROLL_BACK, flat: LIE_ROLL_FLAT };
   const BREATH_W = Math.PI * 0.5;   // 2π × 0.25 Hz — ~4 s per breath, sleeping rate
 
   /* The V2 chair sit owns model.position.y (the sink onto the cushion) and
@@ -10442,7 +10446,7 @@
       if (ch.postureSink != null && ch.model) { ch.model.position.y = ch.postureSink; ch._seatSunk = 1; }
       if (ch.typing) ch.typing = false;
 
-      const roll = back ? LIE_ROLL_BACK : LIE_ROLL_SIDE;
+      const flat = back && !!L.flat, roll = flat ? LIE_ROLL_FLAT : back ? LIE_ROLL_BACK : LIE_ROLL_SIDE;
       // `tight`: curled up small on his side (a body put in a car's trunk,
       // city/cartrunk.js): knees to the chest, chin down, arms round the shins
       const tight = !!L.tight && !back;
@@ -10460,12 +10464,13 @@
       const kneeFor = (a) => Math.max(0.10, Math.min(1.95,
         a + Math.asin(Math.max(-1, Math.min(1, (THIGH / SHIN) * Math.sin(a))))));
       const hipA = tight ? 1.18 : (back ? 0.22 : 0.44) + dv * 0.10;
-      const aTop = hipA * (tight ? 1.12 : 1.25), aBot = hipA * (tight ? 0.98 : 0.78);
+      // (a patient's legs lie straight, the heels down on the sheet: bent for sleep the shins went into the mattress)
+      const aTop = flat ? -0.07 : hipA * (tight ? 1.12 : 1.25), aBot = flat ? -0.07 : hipA * (tight ? 0.98 : 0.78);
       const twist = back ? 0.22 : 0.05;            // a back sleeper's toes fall outward
       if (ch.parts.rl) {
         ch.parts.rl.rotation.x = damp(ch.parts.rl.rotation.x, -aTop, sr, dt);
         ch.parts.rl.rotation.y = damp(ch.parts.rl.rotation.y, twist, sr, dt);
-        ch.parts.rl.rotation.z = damp(ch.parts.rl.rotation.z, -0.14, sr, dt);
+        ch.parts.rl.rotation.z = damp(ch.parts.rl.rotation.z, flat ? -0.05 : -0.14, sr, dt);
         ch.parts.rl.position.z = damp(ch.parts.rl.position.z, 0, sr, dt);
         ch.parts.rl.scale.y = damp(ch.parts.rl.scale.y, 1, sr, dt);
       }
@@ -10476,8 +10481,8 @@
         ch.parts.ll.position.z = damp(ch.parts.ll.position.z, 0, sr, dt);
         ch.parts.ll.scale.y = damp(ch.parts.ll.scale.y, 1, sr, dt);
       }
-      setKnee(J.rl, kneeFor(aTop), sr);
-      setKnee(J.ll, kneeFor(aBot), sr);
+      setKnee(J.rl, flat ? 0.03 : kneeFor(aTop), sr);
+      setKnee(J.ll, flat ? 0.03 : kneeFor(aBot), sr);
 
       // ARMS. The lower-side ra is rooted on local -X; positive Z carries it
       // out of the mattress and across the chest. The upper-side la is +X and
@@ -10486,14 +10491,14 @@
       if (ch.parts.ra) {
         ch.parts.ra.rotation.x = damp(ch.parts.ra.rotation.x, (L.flat ? 0.02 : tight ? -1.05 : fold ? -0.46 : -0.14) + br * 0.020, sr, dt);
         ch.parts.ra.rotation.y = damp(ch.parts.ra.rotation.y, 0, sr, dt);
-        ch.parts.ra.rotation.z = damp(ch.parts.ra.rotation.z, (fold ? 0.68 : 0.18) + dv * 0.06, sr, dt);
+        ch.parts.ra.rotation.z = damp(ch.parts.ra.rotation.z, (flat ? -0.1 : fold ? 0.68 : 0.18) + dv * 0.06, sr, dt);
         ch.parts.ra.position.z = damp(ch.parts.ra.position.z, fold ? 0.05 : 0.02, sr, dt);
       }
       setElbow(J.ra, L.flat ? -0.06 : tight ? -1.55 : fold ? -1.10 : -0.40, sr);
       if (ch.parts.la) {
         ch.parts.la.rotation.x = damp(ch.parts.la.rotation.x, (L.flat ? 0.02 : tight ? -0.95 : -0.30) + br * 0.016, sr, dt);
         ch.parts.la.rotation.y = damp(ch.parts.la.rotation.y, 0, sr, dt);
-        ch.parts.la.rotation.z = damp(ch.parts.la.rotation.z, -0.18 - dv * 0.05, sr, dt);
+        ch.parts.la.rotation.z = damp(ch.parts.la.rotation.z, (flat ? 0.1 : -0.18) - dv * 0.05, sr, dt);
         ch.parts.la.position.z = damp(ch.parts.la.position.z, 0.04, sr, dt);
       }
       setElbow(J.la, L.flat ? -0.06 : tight ? -1.45 : -0.58, sr);        // (flat: on his back in a hospital bed, the arms beside him)
@@ -10692,7 +10697,8 @@
         // as one body stamped five times. Zero unless a posture claimed the
         // seat, so the default pose stays bit-for-bit what it was.
         const sv = (post && ref.vary != null) ? (ref.vary - 0.5) : 0;
-        let leanX = 0.1, sitY = -0.06, slideZ = 0, yawY = 0;
+        const sitY = SL.sitY;                  // how far he settles into it (the leg solve counts on it)
+        let leanX = 0.1, slideZ = 0, yawY = 0;
         let armX = -0.34, armZ = 0.12, elb = -0.72, neckX = 0.04;
         if (post === "lounge") {
           // You do not SIT on a couch, you fall back into one: the shoulders
@@ -10701,7 +10707,6 @@
           // slouches a child's distance), and the forearms go out to where an
           // armrest is — wider and straighter than hands-on-thighs.
           leanX = -0.24 + sv * 0.06;
-          sitY = -0.09;
           slideZ = (pf ? pf.pelvisD : 0.48) * 0.25 * SL.hs;
           armX = -0.20; armZ = 0.30 + sv * 0.05; elb = -0.95;
           neckX = -0.06;                       // head back against the rest
@@ -10749,7 +10754,6 @@
              than the clipping did. Geometry owns the rest of the gap, which is
              why the rack in cellblock.js moved up as well. */
           leanX = 0.34 + sv * 0.05;
-          sitY = -0.07;
           armX = -0.58; armZ = 0.13; elb = -1.18;
           neckX = 0.16;                        // looking at the floor, not the wall
           if (ref.ceiling > 0) {
@@ -10785,7 +10789,6 @@
              rack, so the duck solve below still runs, only mirrored: the
              crown drops by crown x cos(lean) whichever way the spine goes. */
           const backward = true;
-          sitY = post === "bunkback" ? -0.10 : -0.06;
           if (post === "bunkback") {
             leanX = -0.30 + sv * 0.05;
             // arms loose at the sides, forearms fallen into the lap — a
@@ -10819,7 +10822,6 @@
           // deliberately unspent on the torso: a driver with per-seat yaw
           // variance reads as distracted, not as variety.
           leanX = 0.08;
-          sitY = -0.05;
           armX = -0.66; armZ = 0.20; elb = -0.80;
           neckX = -0.03;
         }

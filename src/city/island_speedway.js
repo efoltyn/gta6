@@ -1396,7 +1396,7 @@
     return HOUSE.guards.length;
   }
   /* a guard comes out of the stands' stairs 14-26 m along the bowl from the
-     trouble, on the same tier, where you are not looking if we can help it */
+     trouble, on the same tier, where you are not looking; if you see them all, nobody comes */
   function sendGuards(x, z, n) {
     const nn = bowlAt(x, z); if (!nn || !STAND) return 0;
     const s0 = nn.s, u = Math.max(STAND.U0 + 0.5, Math.min(nn.u, STAND.uTop - 0.5));
@@ -1407,7 +1407,7 @@
       const s = s0 + (k % 2 ? 1 : -1) * (14 + (k >> 1) * 6);
       const f = RC.frame(s), uu = tier ? uPost : Math.min(u, STAND.uC0 - 0.5);
       const p = toCity(f.x + f.nx * uu, f.z + f.nz * uu);
-      if (CBZ.npcTransitionSafe && k < 4 && !CBZ.npcTransitionSafe(p.x, p.z, { minDistance: 10, maxDistance: 80 })) continue;
+      if (CBZ.leave && !CBZ.leave.unseen({ x: p.x, y: bowlSurfaceY(p.x, p.z), z: p.z }, { minDistance: 10 })) continue;
       let ped = null;
       try {
         ped = CBZ.cityPostNpc(p.x, p.z, { job: "security guard", kind: "security", archetype: "worker", armed: false, aggr: 0.75,
@@ -1475,7 +1475,8 @@
       const p = HOUSE.guards[k];
       if (!p || p.dead || !p.group || !p.group.parent) { HOUSE.guards.splice(k, 1); continue; }
       const d = P && P.pos ? Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z) : 1e9;
-      if (d > 160 || (P && P.dead)) { if (CBZ.cityUnpostNpc) { try { CBZ.cityUnpostNpc(p); } catch (e) {} } HOUSE.guards.splice(k, 1); }
+      // (gone only where nobody can see him go: 160 m off a man still shows, and a dead man's eye is still on the place)
+      if ((d > 160 || (P && P.dead)) && (p._goT = (p._goT || 0) - dt) <= 0 && (p._goT = 0.3) && (!CBZ.leave || CBZ.leave.unseen(p.pos))) { if (CBZ.cityUnpostNpc) { try { CBZ.cityUnpostNpc(p); } catch (e) {} } HOUSE.guards.splice(k, 1); }
     }
   }
 

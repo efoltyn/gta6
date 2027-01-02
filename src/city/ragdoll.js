@@ -2815,6 +2815,7 @@
   CBZ.playerBody = ME;
   CBZ.playerThrow = function (vel) {
     if (!CBZ.player || !CBZ.playerChar) return false;
+    if (!CBZ.player.dead && CBZ.cityJump && CBZ.cityJump.shoved(vel)) return true;      // (falling already, under a parachute or not: it pushes him)
     ME._deathSeed = null;
     return flung(ME, start(ME, null, null, 1, false, !CBZ.player.dead, true, vel));
   };

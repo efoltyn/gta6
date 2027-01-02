@@ -472,6 +472,34 @@
     if (p.target && p.target.set) p.target.set(p.path[0].x, 0, p.path[0].z);
     p.state = run ? "flee" : "walk"; p.pause = 0;
   }
+  /* HE STANDS THERE ALREADY, OR HE WALKS UP: nobody is put down where somebody sees it (config.js npcMintSafe).
+     -> the man, or null: every way he could come is in sight just now, ask again */
+  function arrive(name, x, z, opts) {
+    const ok = function (a, b) { return !CBZ.npcMintSafe || CBZ.npcMintSafe(a, b); };
+    if (ok(x, z)) return spawn(name, x, z, opts);
+    const N = CBZ.cityNav;
+    for (let i = 0; i < 16; i++) {
+      const a = i * Math.PI / 4 + 0.3, r = i < 8 ? 26 : 42, sx = x + Math.sin(a) * r, sz = z + Math.cos(a) * r;
+      if (!ok(sx, sz) || (N && N.indoorLotAt && N.indoorLotAt(sx, sz)) || Math.abs(floorY(sx, sz) - floorY(x, z)) > 2.5) continue;
+      const p = spawn(name, sx, sz, Object.assign({}, opts, { post: false }));
+      if (p) { walkTo(p, x, z); p._agencyTo = { x: x, z: z, face: opts.face || 0, t: 0 }; }
+      return p;
+    }
+    return null;
+  }
+  // how far off he has to be posted to stand there before he can be made out (city/peds.js pedDrawBand)
+  function postFrom(least) { const B = CBZ.pedDrawBand ? CBZ.pedDrawBand() : null; return Math.max(least, B ? B.post + 30 : 0); }
+  // a search that found nobody is not made again on every frame
+  function askNow(o, k) { const t = performance.now(); if (t < (o[k] || 0)) return false; o[k] = t + 400; return true; }
+  // he is at his place, or has been long enough on his way to it
+  function arrived(p, dt) {
+    const q = p && p._agencyTo; if (!q || p.dead) return true;
+    q.t += dt;
+    if (p.rage || p.state === "fight" || p.state === "flee") { p._agencyTo = null; return true; }
+    if (d2(p.pos.x, p.pos.z, q.x, q.z) > 1.3 && q.t < 40) { if (p.state !== "walk") walkTo(p, q.x, q.z); return false; }
+    p._agencyTo = null; holdAt(p, q.face); p.controlled = false; p.staffPost = { x: p.pos.x, z: p.pos.z, face: q.face };
+    return true;
+  }
   function holdAt(p, face) {
     if (!p || p.dead) return;
     p.path = null; p.finalGoal = null; p.state = "idle"; p.pause = 2; p.speed = 0;
@@ -514,6 +542,25 @@
     });
   }
   function mesh(grp, g0, m, x, y, z) { const o = new THREE.Mesh(g0, m); o.position.set(x, y, z); grp.add(o); return o; }
+  // set up (and struck) only while nobody can see the spot: nothing here waits for it
+  function later(grp) {
+    if (grp.parent) grp.parent.remove(grp);
+    const R = A() && A().root; if (R) grp.userData.job = CBZ.unseen(grp, function () { R.add(grp); });
+    return grp;
+  }
+  function strike(grp) {
+    if (!grp) return;
+    if (grp.userData.job) grp.userData.job.off();
+    if (HARD || !grp.parent) killGroup(grp);
+    else CBZ.unseen(grp, function () { killGroup(grp); });
+  }
+  function parkUnseen(x, z, heading, color, got) {
+    if (!CBZ.cityAddParkedCar) return null;
+    return CBZ.unseen({ x: x, z: z, r: 3, h: 1.6 }, function () {
+      let c = null; try { c = CBZ.cityAddParkedCar(x, z, heading, { color: color }); } catch (e) {}
+      if (c) got(c);
+    });
+  }
   function buildCafe(x, z, face) {
     const grp = propGroup(x, z, face);
     mesh(grp, geo("pole", function () { return new THREE.CylinderGeometry(0.04, 0.05, 1.05, 8); }), mat(0x2a2c2f), 0, 0.53, 0);
@@ -735,9 +782,9 @@
     const def = op.def;
     for (let i = 0; i < op.legs.length; i++) {
       const L = op.legs[i];
-      if (L.def.prop === "cafe") { const cx = L.x + Math.sin(L.face) * 0.6, cz = L.z + Math.cos(L.face) * 0.6; op.cafe = buildCafe(cx, cz, L.face); op.cafePt = { x: cx, z: cz }; op.props.push(op.cafe); }
+      if (L.def.prop === "cafe") { const cx = L.x + Math.sin(L.face) * 0.6, cz = L.z + Math.cos(L.face) * 0.6; op.cafe = later(buildCafe(cx, cz, L.face)); op.cafePt = { x: cx, z: cz }; op.props.push(op.cafe); }
       if (L.def.prop === "checkpoint" && op.checkPt) {
-        op.props.push(buildCheckpoint(op.checkPt.x, op.checkPt.z, op.checkPt.face));
+        op.props.push(later(buildCheckpoint(op.checkPt.x, op.checkPt.z, op.checkPt.face)));
         for (let s = -1; s <= 1; s += 2) {
           const sx = op.checkPt.x + Math.cos(op.checkPt.face) * s * 5.4, sz = op.checkPt.z - Math.sin(op.checkPt.face) * s * 5.4;
           const q = spawn("Sentry", sx, sz, { job: "soldier", armed: true, weapon: "Rifle", aggr: 0.9, post: true, face: L.face, gender: "m" });
@@ -745,10 +792,8 @@
         }
       }
     }
-    if (op.carPt && CBZ.cityAddParkedCar) {
-      try { op.car = CBZ.cityAddParkedCar(op.carPt.x, op.carPt.z, op.carPt.face + Math.PI / 2, { color: 0x0e1013 }); } catch (e) { op.car = null; }
-      if (op.car) op.car._agencyOp = op.id;
-    }
+    // his car is there once nobody is looking at its bay (every use of op.car asks for it first)
+    if (op.carPt) op.carJob = parkUnseen(op.carPt.x, op.carPt.z, op.carPt.face + Math.PI / 2, 0x0e1013, function (c) { op.car = c; c._agencyOp = op.id; });
     // he starts where the clock says he is
     op.leg = legNow(op);
     const first = op.legs[op.leg] || op.legs[0];
@@ -776,7 +821,8 @@
 
   function teardownOp(op) {
     if (!op) return;
-    for (let i = 0; i < op.props.length; i++) killGroup(op.props[i]);
+    if (op.carJob) op.carJob.off();
+    for (let i = 0; i < op.props.length; i++) strike(op.props[i]);
     op.props.length = 0;
     if (op.book) { killGroup(op.book); op.book = null; }
     if (op.ped) {
@@ -1734,20 +1780,21 @@
     const S = meetSpot(); if (!S) return null;
     const mt = { kind: kind, S: S, voss: null, men: [], car: null, lamp: null, started: false, done: false, waitT: 0, handOut: false };
     const fx = Math.sin(S.face), fz = Math.cos(S.face);
-    if (CBZ.cityAddParkedCar) { try { mt.car = CBZ.cityAddParkedCar(S.x - fx * 4.2 + fz * 1.2, S.z - fz * 4.2 - fx * 1.2, S.face + Math.PI / 2, { color: 0x0b0c0e }); } catch (e) { mt.car = null; } }
-    mt.lamp = buildLamp(S.x - fz * 2.2 - fx * 0.5, S.z + fx * 2.2 - fz * 0.5);
+    mt.carJob = parkUnseen(S.x - fx * 4.2 + fz * 1.2, S.z - fz * 4.2 - fx * 1.2, S.face + Math.PI / 2, 0x0b0c0e, function (c) { mt.car = c; });
+    mt.lamp = later(buildLamp(S.x - fz * 2.2 - fx * 0.5, S.z + fx * 2.2 - fz * 0.5));
     RT.meet = mt;
     return mt;
   }
   function vossAppear(mt) {
     if (mt.voss) return;
     const S = mt.S;
-    mt.voss = spawn("Voss", S.x, S.z, { job: "lawyer", gender: "m", archetype: "professional", wealth: 0.8, post: true, face: S.face, named: true, armed: true, weapon: "Pistol", aggr: 0.1 });
-    if (mt.voss) { mt.voss._agencyHandler = true; photograph("voss", mt.voss); }
+    mt.voss = arrive("Voss", S.x, S.z, { job: "lawyer", gender: "m", archetype: "professional", wealth: 0.8, post: true, face: S.face, named: true, armed: true, weapon: "Pistol", aggr: 0.1 });
+    if (!mt.voss) return;
+    mt.voss._agencyHandler = true; photograph("voss", mt.voss);
     if (mt.kind === "meet2") {
       for (let i = 0; i < 2; i++) {
         const fx = Math.sin(S.face), fz = Math.cos(S.face);
-        const q = spawn("Agent", S.x - fx * 5 + (i ? 1 : -1) * fz * 3.4, S.z - fz * 5 - (i ? 1 : -1) * fx * 3.4, { job: "close protection", armed: true, weapon: "SMG", aggr: 0.4, post: true, face: S.face, gender: "m" });
+        const q = arrive("Agent", S.x - fx * 5 + (i ? 1 : -1) * fz * 3.4, S.z - fz * 5 - (i ? 1 : -1) * fx * 3.4, { job: "close protection", armed: true, weapon: "SMG", aggr: 0.4, post: true, face: S.face, gender: "m" });
         if (q) mt.men.push(q);
       }
     }
@@ -1756,8 +1803,13 @@
     const mt = RT.meet; if (!mt) return;
     if (mt.voss && !mt.voss.dead) despawn(mt.voss);
     for (let i = 0; i < mt.men.length; i++) if (mt.men[i] && !mt.men[i].dead) despawn(mt.men[i]);
-    if (mt.lamp) killGroup(mt.lamp);
-    if (!keepCar && mt.car && !mt.car.player && CBZ.cityScrapCar) { try { CBZ.cityScrapCar(mt.car); } catch (e) {} }
+    if (mt.lamp) strike(mt.lamp);
+    if (mt.carJob) mt.carJob.off();
+    const car = mt.car;
+    if (!keepCar && car && CBZ.cityScrapCar) {
+      const scrap = function () { if (!car.player && !car.stolen) { try { CBZ.cityScrapCar(car); } catch (e) {} } };
+      if (HARD || !car.group) scrap(); else CBZ.unseen(car.group, scrap);
+    }
     RT.meet = null;
   }
   function tickMeet(kind, dt) {
@@ -1766,11 +1818,12 @@
     if (!mt.done) pin(mt.S.x, mt.S.z, "parking lot", "meet");
     const d = distP(mt.S.x, mt.S.z);
     const dark = (CBZ.nightAmount != null ? CBZ.nightAmount > 0.35 : true);
-    if (!mt.voss && d < 120) {
+    if (!mt.voss && d < postFrom(120)) {
       if (d < 22) mt.waitT += dt;
-      if (dark || mt.waitT > 14 || kind === "meet2") vossAppear(mt);
+      if ((dark || mt.waitT > 14 || kind === "meet2") && askNow(mt, "askT")) vossAppear(mt);
     }
-    if (mt.voss && !mt.started && d < 7.5 && !(CBZ.cineBusy && CBZ.cineBusy()) && !pl.driving) {
+    for (let i = 0; i < mt.men.length; i++) arrived(mt.men[i], dt);
+    if (mt.voss && !mt.started && arrived(mt.voss, dt) && d < 7.5 && !(CBZ.cineBusy && CBZ.cineBusy()) && !pl.driving) {
       mt.started = true;
       unpin("meet");
       runMeetScene(mt);
@@ -2156,28 +2209,34 @@
       else if (pl && pl.pos && q.group) q.group.rotation.y = Math.atan2(pl.pos.x - S.x, pl.pos.z - S.z);
     }
   }
-  function postAgents(F) {
-    if (F.agents.length) return;
+  function postAgents(F, dt) {
+    for (let i = 0; i < F.agents.length; i++) arrived(F.agents[i], dt);
+    const have = F.agentAt || (F.agentAt = []);
+    if (have.length >= 4 || !askNow(F, "askA")) return;
     const px = F.podium.x, pz = F.podium.z;
     const spots = [[-2.6, 1.2], [2.6, 1.2], [-5.5, 4.5], [5.5, 4.5]];
-    for (let i = 0; i < spots.length; i++) {
-      const q = spawn("Agent", px + spots[i][0], pz + spots[i][1], { job: "close protection", armed: true, weapon: i < 2 ? "Pistol" : "SMG", aggr: 0.6, post: true, face: 0, gender: "m", archetype: "professional" });
-      if (q) { q._agencyGuard = true; F.agents.push(q); F.posts.push({ x: q.pos.x, z: q.pos.z, y: q.pos.y, kind: "podium", ped: q }); }
+    for (let i = have.length; i < spots.length; i++) {
+      const q = arrive("Agent", px + spots[i][0], pz + spots[i][1], { job: "close protection", armed: true, weapon: i < 2 ? "Pistol" : "SMG", aggr: 0.6, post: true, face: 0, gender: "m", archetype: "professional" });
+      if (!q) break;
+      have.push(1); q._agencyGuard = true; F.agents.push(q); F.posts.push({ x: px + spots[i][0], z: pz + spots[i][1], y: floorY(px + spots[i][0], pz + spots[i][1]), kind: "podium", ped: q });
     }
   }
   function dropAgents(F) {
     for (let i = 0; i < F.agents.length; i++) if (F.agents[i] && !F.agents[i].dead) despawn(F.agents[i]);
     F.posts = F.posts.filter(function (p) { return p.kind !== "podium"; });
-    F.agents.length = 0;
+    F.agents.length = 0; F.agentAt = null;
   }
-  function spawnCrowd(F) {
-    if (F.crowd.length) return;
+  function spawnCrowd(F, dt) {
+    for (let i = 0; i < F.crowd.length; i++) arrived(F.crowd[i], dt);
+    const have = F.crowdAt || (F.crowdAt = []);
+    if (have.length >= 9 || !askNow(F, "askC")) return;
     const cx = F.site.cx, cz = F.site.cz;
-    for (let i = 0; i < 9; i++) {
+    for (let i = have.length; i < 9; i++) {
       const x = cx + (i % 3 - 1) * 5 + (h01(i, 3, 91) - 0.5) * 2.4;
       const z = cz + 3 + ((i / 3) | 0) * 3.4 + (h01(i, 7, 92) - 0.5) * 1.4;
-      const q = spawn("Onlooker", x, z, { archetype: "resident", post: true, face: Math.PI, wealth: 0.4 });
-      if (q) { q._agencyCrowd = true; F.crowd.push(q); }
+      const q = arrive("Onlooker", x, z, { archetype: "resident", post: true, face: Math.PI, wealth: 0.4 });
+      if (!q) break;
+      have.push(1); q._agencyCrowd = true; F.crowd.push(q);
     }
   }
   function releaseCrowd(F) {
@@ -2189,7 +2248,7 @@
   }
   function dropCrowd(F) {
     for (let i = 0; i < F.crowd.length; i++) if (F.crowd[i] && !F.crowd[i].dead) despawn(F.crowd[i]);
-    F.crowd.length = 0;
+    F.crowd.length = 0; F.crowdAt = null;
   }
   function goHot(F) {
     if (F.alarm <= 0) {
@@ -2211,9 +2270,9 @@
     if (F.seam) { tickSeamFinale(F, dt); finIntel(F, dt); return; }
     const h = hour();
     const inAddr = inWin(h, FINALE.win.address[0], FINALE.win.address[1]);
-    if (dPl < 320 && F.phase === "address" && !F.crowd.length && F.alarm <= 0) spawnCrowd(F);
+    if (dPl < 320 && F.phase === "address" && F.alarm <= 0) spawnCrowd(F, dt);
     if (dPl > 380 && F.crowd.length) dropCrowd(F);
-    if ((F.phase === "address" || F.phase === "toaddress") && dPl < 420) postAgents(F);
+    if ((F.phase === "address" || F.phase === "toaddress") && dPl < 420) postAgents(F, dt);
     else if (F.agents.length && F.alarm <= 0 && F.phase !== "address" && F.phase !== "toaddress") dropAgents(F);
     // alarm
     let hot = (g.wanted | 0) >= 2 && dPl < 120;
@@ -2394,31 +2453,47 @@
   }
 
   /* ---- the burn: the extraction is the ambush ---- */
-  function tickExfil() {
+  function tickExfil(dt) {
     const a = arc(); if (!a) return;
     if (a.ending) return;
     const e = a.exfil; if (!e) { endingDeniable(); return; }
     pin(e.x, e.z, "car", "exfil");
     const mt = RT.meet;
     if (!mt || mt.kind !== "burn") {
-      if (distP(e.x, e.z) < 45) startBurn(e);
+      // the black car and the four by it are there before he arrives, not made in front of him
+      let X = RT.exfilCar;
+      if (!X) {
+        X = RT.exfilCar = { car: null, voss: null, men: [] };
+        const Y = X; X.job = parkUnseen(e.x + 3, e.z + 2, 0, 0x0b0c0e, function (c) { Y.car = c; if (RT.meet && RT.meet.kind === "burn") RT.meet.car = c; });
+      }
+      const d = distP(e.x, e.z), v = X.voss;
+      if (v && !v.dead && (CBZ.cityPeds || []).indexOf(v) < 0) X.voss = null;       // (the world swept him away: again)
+      if ((!X.voss || X.men.length < 3) && d < postFrom(170) && askNow(X, "askT")) { teardownMeet(false); burnMen(e, X); }                 // (he is not in the other lot any more)
+      if (!X.voss) return;
+      arrived(X.voss, dt); for (let i = 0; i < X.men.length; i++) arrived(X.men[i], dt);
+      if (d < 45 || X.voss.dead) startBurn(X, e);
       return;
     }
     if (mt.voss && mt.voss.dead && !mt.done) { mt.done = true; unpin("exfil"); crossOut("voss", "Voss"); endingDeniable(); }
   }
-  function startBurn(e) {
-    teardownMeet(false);
-    const mt = { kind: "burn", S: { x: e.x, z: e.z, face: 0 }, voss: null, men: [], car: null, lamp: null, started: true, done: false };
-    if (CBZ.cityAddParkedCar) { try { mt.car = CBZ.cityAddParkedCar(e.x + 3, e.z + 2, 0, { color: 0x0b0c0e }); } catch (err) {} }
-    mt.voss = spawn("Voss", e.x, e.z + 1.5, { job: "lawyer", gender: "m", armed: true, weapon: "Pistol", aggr: 0.2, post: true, named: true });
-    if (mt.voss) photograph("voss", mt.voss);
-    for (let i = 0; i < 3; i++) {
+  function burnMen(e, X) {
+    if (!X.voss) X.voss = arrive("Voss", e.x, e.z + 1.5, { job: "lawyer", gender: "m", armed: true, weapon: "Pistol", aggr: 0.2, post: true, named: true });
+    if (!X.voss) return;
+    photograph("voss", X.voss);
+    for (let i = X.men.length; i < 3; i++) {
       const ang = i * 2.1 + 0.4;
-      const q = spawn("Agent", e.x + Math.cos(ang) * 9, e.z + Math.sin(ang) * 9, { job: "close protection", armed: true, weapon: i === 0 ? "Rifle" : "SMG", aggr: 0.4, post: true, gender: "m" });
-      if (q) mt.men.push(q);
+      const q = arrive("Agent", e.x + Math.cos(ang) * 9, e.z + Math.sin(ang) * 9, { job: "close protection", armed: true, weapon: i === 0 ? "Rifle" : "SMG", aggr: 0.4, post: true, gender: "m" });
+      if (!q) break;
+      X.men.push(q);
     }
+  }
+  function startBurn(X, e) {
+    teardownMeet(false);
+    // (the car is still to come if he drove in looking at the spot: the meeting has its job now)
+    const mt = { kind: "burn", S: { x: e.x, z: e.z, face: 0 }, voss: X.voss, men: X.men, car: X.car, carJob: X.job, lamp: null, started: true, done: false };
+    RT.exfilCar = null;
     RT.meet = mt;
-    say(mt.voss, "It's nothing personal. You know too much.");
+    if (!mt.voss.dead) say(mt.voss, "It's nothing personal. You know too much.");
     setTimeout(function () {
       if (mt.voss) hostile(mt.voss);
       for (let i = 0; i < mt.men.length; i++) hostile(mt.men[i]);
@@ -2504,7 +2579,7 @@
     if (S && ped === S.ped) return "target";
     if (op && guardsOf(op).indexOf(ped) >= 0) return "guard";
     if (F && finGuards().indexOf(ped) >= 0) return "guard";
-    if (ped && (ped._agencyHandler || (RT.meet && RT.meet.men.indexOf(ped) >= 0))) return "bureau";
+    if (ped && (ped._agencyHandler || (RT.meet && RT.meet.men.indexOf(ped) >= 0) || (RT.exfilCar && (ped === RT.exfilCar.voss || RT.exfilCar.men.indexOf(ped) >= 0)))) return "bureau";
     if (ped && (ped.kind === "cop" || ped.swat)) return "guard";
     return "civ";
   }
@@ -2598,7 +2673,7 @@
     if (s === "street" || s === "done") return;
     if (s === "opening") { tickOpening(dt); return; }
     if (s === "meet1" || s === "meet2") { tickMeet(s, dt); return; }
-    if (s === "exfil") { tickExfil(); return; }
+    if (s === "exfil") { tickExfil(dt); return; }
     if (s === "turned") { tickTurned(); return; }
     if (OPS[s]) { tickOp(s, dt); return; }
     if (s === "finale") {
@@ -2681,6 +2756,8 @@
       if (RT.op) { teardownOp(RT.op); RT.op = null; }
       if (RT.fin) { teardownFinale(RT.fin); RT.fin = null; }
       teardownMeet(false);
+      const X = RT.exfilCar; RT.exfilCar = null;
+      if (X) { despawn(X.voss); X.men.forEach(despawn); if (X.job) X.job.off(); if (X.car && !X.car.player && CBZ.cityScrapCar) { try { CBZ.cityScrapCar(X.car); } catch (e) {} } }
     } finally { HARD = false; }
     RT.street = null; RT.ringing = false; RT.inCall = false; RT.envFor = null; RT.openT = 0; RT.turnT = null;
     unpin();

@@ -183,15 +183,18 @@
   function clear() { for (const b of live) off(b); for (const b of bits) if (b.mesh.parent) b.mesh.parent.remove(b.mesh); live.length = bits.length = spurts.length = 0; }
   CBZ.cityClearGrenades = clear;
 
+  // what lies spent is cleared only while nobody sees it (asked once a second)
+  function clearable(b) { if (b.t < (b.ask || 0)) return false; b.ask = b.t + 1; return !CBZ.unseen || CBZ.unseen({ x: b.x, y: b.y, z: b.z, r: 0.1, h: 0.15 }); }
+
   let was = 0;
   CBZ.onAlways(53.5, function (dt) {
     if (cd > 0) cd = Math.max(0, cd - dt); const el = g.elapsed || 0; if (el + 0.001 < was) { clear(); hud(); } was = el;
     if (g.mode !== "city") { if (live.length) clear(); return; } goods(); if (!(dt > 0)) return; dt = Math.min(dt, 0.05);
-    for (let i = bits.length - 1; i >= 0; i--) { const b = bits[i]; b.t += dt; if (b.t < 4) move(b, dt); else if (b.t > 25) { if (b.mesh.parent) b.mesh.parent.remove(b.mesh); bits.splice(i, 1); } }
+    for (let i = bits.length - 1; i >= 0; i--) { const b = bits[i]; b.t += dt; if (b.t < 4) move(b, dt); else if (b.t > 25 && clearable(b)) { if (b.mesh.parent) b.mesh.parent.remove(b.mesh); bits.splice(i, 1); } }
     for (let i = live.length - 1; i >= 0; i--) {
       const b = live[i]; b.t += dt; if (!b.down || Math.abs(b.vx) + Math.abs(b.vz) > 0.02) move(b, dt); if (b.t < b.fuse) continue;
       if (b.kind === "frag") { live.splice(i, 1); off(b); if (b.net) strikes(b.x, b.y, b.z); else bang(b); continue; }      // (another player's: he says when and where it went off)
-      smoulder(b, dt); if (b.t > 200) { live.splice(i, 1); off(b); }
+      smoulder(b, dt); if (b.t > 200 && clearable(b)) { live.splice(i, 1); off(b); }
     }
     for (let n = spurts.length ? (PHONE ? 6 : 14) : 0; n > 0 && spurts.length; n--) spurt(spurts.pop());
   });

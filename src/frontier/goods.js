@@ -203,11 +203,14 @@
     const q=F.places[0],A=C.city.arena,W=(C.colliders||[]).filter(c=>Math.abs((c.minX+c.maxX)/2-q[1])<90&&Math.abs((c.minZ+c.maxZ)/2-q[2])<90&&!(c.y0>2)&&!(c.y1<.3)),lots=(A.lots||[]).filter(l=>l&&l.w&&Math.abs(l.cx-q[1])<120&&Math.abs(l.cz-q[2])<120),near=(A.roads||[]).filter(r=>r&&Math.abs(r.x-q[1])<(r.vertical?60:400)&&Math.abs(r.z-q[2])<(r.vertical?400:60));
     const road=(x,z,m)=>near.some(r=>{const w=(r.w||12)/2+m,l=(r.len||0)/2;return r.vertical?Math.abs(x-r.x)<w&&Math.abs(z-r.z)<l:Math.abs(z-r.z)<w&&Math.abs(x-r.x)<l;}),free=(x,z,a,b)=>!lots.some(l=>Math.abs(x-l.cx)<l.w/2+.1&&Math.abs(z-l.cz)<l.d/2+.1)&&!W.some(c=>x>c.minX-a&&x<c.maxX+a&&z>c.minZ-b&&z<c.maxZ+b);
     const N=near.find(r=>r.vertical&&Math.abs(r.x-q[1])<4),edge=Math.max(11,((N&&N.w)||26)/2);
-    for(const [k,cz,ax,bz] of [[.12,5,.5,1.5],[.05,3.5,.35,1.2],[0,1.4,.25,1.05],[-9,0,.15,.6]])for(let n=0;n<30;n++)for(const [a,b] of [[1,-1],[1,1],[-1,1],[-1,-1]])for(const o of [edge+.45,edge+.7,edge+1,edge+1.5,edge+2.4]){const u=16+n*1.6,x=q[1]+a*o,z=q[2]+b*u;if(k>-9&&(road(x,z,k)||cz&&(road(x+a*.6,z-cz,0)||road(x+a*.6,z+cz,0)))||!free(x,z,ax,bz))continue;const G0=new THREE.Group(),bx=(c,w,h,d,X,Y,Z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:c}));m.position.set(X,Y,Z);G0.add(m);};for(const s of [-1,1])bx(0x463a2e,.1,2.1,.1,s*.9,1.05,0);bx(0x564b3c,1.8,1,.05,0,1.45,0);bx(0x463a2e,2.1,.06,.36,0,2.12,.05);
+    for(const [k,cz,ax,bz] of [[.12,5,.5,1.5],[.05,3.5,.35,1.2],[0,1.4,.25,1.05],[-9,0,.15,.6]])for(let n=0;n<30;n++)for(const [a,b] of [[1,-1],[1,1],[-1,1],[-1,-1]])for(const o of [edge+.45,edge+.7,edge+1,edge+1.5,edge+2.4]){const u=16+n*1.6,x=q[1]+a*o,z=q[2]+b*u;if(k>-9&&(road(x,z,k)||cz&&(road(x+a*.6,z-cz,0)||road(x+a*.6,z+cz,0)))||!free(x,z,ax,bz))continue;
+      // (put up only while nobody sees the corner: the next half second asks again)
+      if(C.unseen&&!C.unseen({x,z,y:Math.max(0,F.height(x,z)),r:1.2,h:2.2,waited:boardWait})){boardWait+=.5;return;}
+      const G0=new THREE.Group(),bx=(c,w,h,d,X,Y,Z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:c}));m.position.set(X,Y,Z);G0.add(m);};for(const s of [-1,1])bx(0x463a2e,.1,2.1,.1,s*.9,1.05,0);bx(0x564b3c,1.8,1,.05,0,1.45,0);bx(0x463a2e,2.1,.06,.36,0,2.12,.05);
       const ry=a>0?-Math.PI/2:Math.PI/2;G0.name="notice board";G0.position.set(x,Math.max(0,F.height(x,z)),z);G0.rotation.y=ry;A.root.add(G0);BOARDS[0]={i:0,x:x+Math.sin(ry)*.05,z:z+Math.cos(ry)*.05,ry,A,main:true};if(C.colliderAdd)C.colliderAdd({minX:x-.12,maxX:x+.12,minZ:z-.95,maxZ:z+.95,y0:0,y1:2,ref:G0});return;}
     BOARDS[0]=null;delete BOARDS[0];tried=true;
   }
-  let tried=false,turned=-1;
+  let tried=false,turned=-1,boardWait=0;
   // ---------------------------------------------------------------- the words, on the things
   const label=gd=>gd.name||(gd.id?G[gd.id].one:gd.q>1?gd.q+" x "+gd.w:gd.w||"a crate"),cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
   function list(ctx,px,pz){
@@ -308,7 +311,7 @@
   // a new day in the same life: what you had stands where you are (a car is not kept with its load)
   function back(){const d=F.data&&F.data.trade,M=d&&d.mine,p=me();if(!M||!M.length||!p)return;const x=p.x+1.6,z=p.z+1.2,y=Math.max(0,F.height(x,z));M.slice(0,40).forEach((id,k)=>{if(G[id])L.put(x+((k/3|0)%4)*.66,y+(k%3)*L.H,z+((k/12)|0)*.5,{id,mine:true,t0:sky()},{});});}
   C.onUpdate(41.86,dt=>{
-    const A=C.city&&C.city.arena,p=me();if(g.mode!=="city"||!A||!p||g.state&&g.state!=="playing")return;if(world!==A){world=A;lastCar=null;tried=false;delete BOARDS[0];back();}if(C.player.driving&&C.player._vehicle)lastCar=C.player._vehicle;
+    const A=C.city&&C.city.arena,p=me();if(g.mode!=="city"||!A||!p||g.state&&g.state!=="playing")return;if(world!==A){world=A;lastCar=null;tried=false;boardWait=0;delete BOARDS[0];back();}if(C.player.driving&&C.player._vehicle)lastCar=C.player._vehicle;
     for(let i=SOON.length-1;i>=0;i--)if((SOON[i].t-=dt)<=0){const q=SOON[i];SOON.splice(i,1);harm(q.b,q.w,true);}
     arcs(dt);solid(p);fuses(dt);for(const i in STANDS){const S=STANDS[i],l=S.lift;if(!l)continue;const m=hand(S);if(m&&m.group)m.group.rotation.y=Math.atan2(l.c.pos.x-m.pos.x,l.c.pos.z-m.pos.z);if((l.t-=dt)<=0||!m)up(S);}
     if((acc+=dt)>=.5){const t=acc;acc=0;second(t);}

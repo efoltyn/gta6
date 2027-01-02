@@ -109,8 +109,8 @@
     D: { id: "D", name: "Democrats", short: "Democratic", color: "blue" },
   };
   // how each ideology dresses on the street (city/mob.js)
-  const IDEO_COLOR = { com: 0xb01e1e, soc: 0xd2506a, dem: 0x1f4fa8, rep: 0xb3262c, ana: 0x1a1a1a, nazi: 0x2b2b2b, nat: 0x23365e, fas: 0x151515, mon: 0x4a2466 };
-  const IDEO_PARTY = { rep: "R", nat: "R", fas: "R", nazi: "R", mon: "R", dem: "D", soc: "D", com: "D", ana: "D" };
+  const IDEO_COLOR = { com: 0xb01e1e, soc: 0xd2506a, dem: 0x1f4fa8, lib: 0xd9a51e, rep: 0xb3262c, ana: 0x1a1a1a, nazi: 0x2b2b2b, nat: 0x23365e, fas: 0x151515, mon: 0x4a2466 };
+  const IDEO_PARTY = { rep: "R", lib: "R", nat: "R", fas: "R", nazi: "R", mon: "R", dem: "D", soc: "D", com: "D", ana: "D" };
   function S() { return g.addressState || (g.addressState = { myParty: null, said: [], orders: [], acts: [], last: null, count: 0 }); }
   function congress() { const P = Pol(); try { return P && P.congress ? P.congress() : null; } catch (e) { return null; } }
   function parties() {
@@ -134,7 +134,7 @@
   // the people of the country, by what they believe: politics.js's eight
   // ideologies (share, loyalty to the President). Without the model, the
   // same nine with the President's approval as everyone's loyalty.
-  const IDEO_FALLBACK = [["com", "Communists", 0.04], ["soc", "Socialists", 0.14], ["dem", "Democrats", 0.29], ["rep", "Republicans", 0.29], ["ana", "Anarchists", 0.03], ["nazi", "Neo-Nazis", 0.02], ["nat", "Nationalists", 0.11], ["fas", "Fascists", 0.05], ["mon", "Monarchists", 0.03]];
+  const IDEO_FALLBACK = [["com", "Communists", 0.04], ["soc", "Socialists", 0.14], ["dem", "Democrats", 0.29], ["lib", "Libertarians", 0.06], ["rep", "Republicans", 0.23], ["ana", "Anarchists", 0.03], ["nazi", "Neo-Nazis", 0.02], ["nat", "Nationalists", 0.11], ["fas", "Fascists", 0.05], ["mon", "Monarchists", 0.03]];
   function groups() {
     const P = Pol();
     let L = [];
@@ -557,7 +557,7 @@
   // ============================================================
   let CLOCK = 0;
   const A = { live: false, set: null, said: [], opts: null, beat: 0, waitT: 0, phase: null, staff: null, token: 0, startedAt: 0, reactT: 0 };
-  const CREW = { group: null, peds: [], tallies: [], flashes: [], flashT: 0 };
+  const CREW = { group: null, job: null, want: [], askT: 0, peds: [], tallies: [], flashes: [], flashT: 0 };
   function arenaRoot() { const ar = CBZ.city && CBZ.city.arena; return (ar && ar.root) || null; }
   function cmat(hex, o) {
     if (CBZ.cmat) { try { return CBZ.cmat(hex, o); } catch (e) {} }
@@ -622,6 +622,16 @@
     CREW.flashes.push(diffMat);
     return g0;
   }
+  // the men at the rigs: each at his place once the rigs stand and nobody sees him come
+  function wantCrewPed(x, y, z, face, job) { CREW.want.push({ x: x, y: y, z: z, face: face, job: job }); }
+  function postWanted() {
+    if (CREW.job && !CREW.job.done) return;
+    for (let i = CREW.want.length - 1; i >= 0; i--) {
+      const w = CREW.want[i];
+      if (CBZ.leave && !CBZ.leave.unseen(w)) continue;
+      CREW.want.splice(i, 1); postCrewPed(w.x, w.y, w.z, w.face, w.job);
+    }
+  }
   function postCrewPed(x, y, z, face, job) {
     if (!CBZ.cityPostNpc) return null;
     let ped = null;
@@ -637,24 +647,36 @@
     }
     return ped;
   }
-  function dropCrew() {
+  // the rigs go when nobody looks at them and the crew walks off (`now`: the world is going, at once)
+  function dropCrew(now) {
+    if (CREW.job) { CREW.job.off(); CREW.job = null; }
+    CREW.want.length = 0;
     if (CREW.group) {
-      CREW.group.traverse(function (o) {
-        if (!o.isMesh) return;
-        if (o.geometry && !o.geometry._shared) { try { o.geometry.dispose(); } catch (e) {} }
-        if (o.material && !o.material._shared) { try { o.material.dispose(); } catch (e) {} }
-      });
-      if (CREW.group.parent) CREW.group.parent.remove(CREW.group);
+      const grp = CREW.group;
+      const away = function () {
+        grp.traverse(function (o) {
+          if (!o.isMesh) return;
+          if (o.geometry && !o.geometry._shared) { try { o.geometry.dispose(); } catch (e) {} }
+          if (o.material && !o.material._shared) { try { o.material.dispose(); } catch (e) {} }
+        });
+        if (grp.parent) grp.parent.remove(grp);
+      };
+      if (now || !grp.parent || !CBZ.unseen) away(); else CBZ.unseen(grp, away);
       CREW.group = null;
     }
     CREW.tallies.length = 0; CREW.flashes.length = 0; CREW.flashT = 0;
     for (let i = 0; i < CREW.peds.length; i++) {
       const p = CREW.peds[i];
       if (!p || p.dead) continue;
-      if (CBZ.cityUnpostNpc) { try { CBZ.cityUnpostNpc(p); continue; } catch (e) {} }
-      try { if (p.group && p.group.parent) p.group.parent.remove(p.group); const L = CBZ.cityPeds; if (L) { const k = L.indexOf(p); if (k >= 0) L.splice(k, 1); } } catch (e) {}
+      const O = CBZ.presidentOffice;               // (out of the Oval Office by its door)
+      if (!now && (O && O.walkOut ? O.walkOut(p, "address:crew") : CBZ.leave && CBZ.leave.go(p, { tag: "address:crew", remove: unpostCrew }))) continue;
+      unpostCrew(p);
     }
     CREW.peds.length = 0;
+  }
+  function unpostCrew(p) {
+    if (CBZ.cityUnpostNpc) { try { CBZ.cityUnpostNpc(p); return; } catch (e) {} }
+    try { if (p.group && p.group.parent) p.group.parent.remove(p.group); const L = CBZ.cityPeds; if (L) { const k = L.indexOf(p); if (k >= 0) L.splice(k, 1); } } catch (e) {}
   }
   function buildCrew(set) {
     dropCrew();
@@ -662,8 +684,14 @@
     if (!root || !window.THREE) return;
     const grp = new THREE.Group();
     grp.name = "address-broadcast-crew";
-    root.add(grp);
     CREW.group = grp;
+    fillCrew(set, grp);
+    // the rigs are stood up when nobody looks at the spot; the broadcast does not wait for them
+    const stand = function () { root.add(grp); };
+    if (!CBZ.unseen) stand(); else CREW.job = CBZ.unseen(grp, stand);
+    CREW.askT = 0.5; postWanted();
+  }
+  function fillCrew(set, grp) {
     const R = rooms();
     if (set === "desk") {
       let rec = null;
@@ -682,8 +710,8 @@
           const lx = d.x - nx * 1.95 + tx * s, lz = d.z - nz * 1.95 + tz * s;
           grp.add(makeLightStand(lx, y, lz, Math.atan2(d.x - lx, d.z - lz)));
         }
-        postCrewPed(d.x - nx * 2.85 + tx * 0.92, y, d.z - nz * 2.85 + tz * 0.92, yaw, "camera operator");
-        postCrewPed(d.x - nx * 2.75 - tx * 0.92, y, d.z - nz * 2.75 - tz * 0.92, yaw, "broadcast producer");
+        wantCrewPed(d.x - nx * 2.85 + tx * 0.92, y, d.z - nz * 2.85 + tz * 0.92, yaw, "camera operator");
+        wantCrewPed(d.x - nx * 2.75 - tx * 0.92, y, d.z - nz * 2.75 - tz * 0.92, yaw, "broadcast producer");
         return;
       }
     }
@@ -708,7 +736,7 @@
           grp.add(makeLightStand(lx, y, lz, Math.atan2(pod.x - lx, pod.z - lz)));
         }
         const ox = pod.x + fx * 3.7 + tx * 1.25, oz = pod.z + fz * 3.7 + tz * 1.25;
-        postCrewPed(ox, y, oz, Math.atan2(pod.x - ox, pod.z - oz), "camera operator");
+        wantCrewPed(ox, y, oz, Math.atan2(pod.x - ox, pod.z - oz), "camera operator");
         return;
       }
     }
@@ -722,7 +750,7 @@
         grp.add(makeCameraRig(cx, y, cz, Math.atan2(P.pos.x - cx, P.pos.z - cz)));
       }
       const ox = P.pos.x + fx * 3.2 + tx * 0.9, oz = P.pos.z + fz * 3.2 + tz * 0.9;
-      postCrewPed(ox, y, oz, Math.atan2(P.pos.x - ox, P.pos.z - oz), "camera operator");
+      wantCrewPed(ox, y, oz, Math.atan2(P.pos.x - ox, P.pos.z - oz), "camera operator");
     }
   }
   function pulseCrew() {
@@ -731,6 +759,7 @@
   }
   function tickCrew(dt) {
     if (!CREW.group) return;
+    if (CREW.want.length && (CREW.askT -= dt) <= 0) { CREW.askT = 0.5; postWanted(); }
     const blink = (Math.floor(CLOCK * 2.2) % 2) === 0;
     for (let i = 0; i < CREW.tallies.length; i++) CREW.tallies[i].color.setHex(blink ? 0xff1e1e : 0x6b0b0b);
     if (CREW.flashT > 0) {
@@ -1135,7 +1164,7 @@
     wireBus(); wireZones();
     for (let i = LATER.length - 1; i >= 0; i--) if (CLOCK >= LATER[i].t) { const f = LATER[i].fn; LATER.splice(i, 1); try { f(); } catch (e) {} }
     if (POSED.length) tickPoses();
-    if (CREW.group && g.mode !== "city") dropCrew();
+    if (CREW.group && g.mode !== "city") dropCrew(true);
     if (!A.live) return;
     tickCrew(dt);
     // the seat went (resigned, removed): the feed cuts

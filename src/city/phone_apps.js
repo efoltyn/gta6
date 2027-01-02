@@ -1201,9 +1201,22 @@
   }
 
   let slow = 0, threatAcc = 0;
+  // who rang, who he missed and what was written to him belong to the life, not to the page
+  const kept = CBZ.cityKeep ? CBZ.cityKeep("calls", function () {
+    const old = function (e) { return Object.assign({}, e, { t: Math.round(e.t - CLOCK) }); };
+    return { v: 1, log: LOG.map(old), notes: notices.slice(-20).map(old), unread: Object.assign({}, UNREAD) };
+  }) : function () {};
+  function callsIn() {
+    const v = kept(); if (v === undefined) return;
+    const on = v && v.v === 1, now = function (e) { e.t += CLOCK; return e; };
+    LOG.length = notices.length = 0; if (on) { LOG.push.apply(LOG, v.log.map(now)); notices.push.apply(notices, v.notes.map(now)); }
+    for (const e of LOG) LOG_SEQ = Math.max(LOG_SEQ, e.n);
+    UNREAD.news = on ? v.unread.news | 0 : 0; UNREAD.calls = on ? v.unread.calls | 0 : 0; newsSeen = newsCount();
+  }
   function tick(dt) {
     dt = Math.min(0.25, Math.max(0, dt || 0));
     CLOCK += dt;
+    if (g.mode === "city") callsIn();
     if (CONV?.id === POLICE && CONV.state === "talk") checkPolice();
     if (CONV && CONV.open && CONV.dialing) {
       if (CONV.pick > 0 && CLOCK >= CONV.pick) { const F = CBZ.folks, T = CBZ.talk, r = T && T.answer(CONV.id, "hello", { via: "call", me: "you", mem: {} }); if (F && !F.awake(CONV.id)) cut(CONV.id, "No answer."); else connect(CONV.id, r && r.x || "Yes?"); }

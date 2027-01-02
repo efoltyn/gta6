@@ -870,10 +870,10 @@
     const back = spansOf(X.fl.back, -Ti, cR);
     for (const R of back) {
       if (R.kind !== "security" || !CBZ.interiorProgram) continue;
-      const p = local(R.a0 + T, ln.c1 + T), q = local(R.a1 - T, Bi - 0.05), d = local(R.a0 + 1.3, ln.c1);
+      const p = local(R.a0 + T, ln.c1 + T), q = local(R.a1 - T, Bi - 0.05), d = local(R.a0 + 1.3, ln.c1), e = local(R.a0 + T / 2, ln.c1 + T / 2), g = local(R.a1 - T / 2, Bi);
       try {
         CBZ.interiorProgram("securityroom", { x0: min(p.x, q.x), x1: max(p.x, q.x), z0: min(p.z, q.z), z1: max(p.z, q.z), y: y },
-          { b: b, opts: { door: { x: d.x, z: d.z, nx: F.inx, nz: F.inz } } });
+          { b: b, opts: { door: { x: d.x, z: d.z, nx: F.inx, nz: F.inz }, walls: { x0: min(e.x, g.x), x1: max(e.x, g.x), z0: min(e.z, g.z), z1: max(e.z, g.z) } } });
       } catch (e) { if (window.console) console.warn("[civic upper] security room", e); }
     }
     // City Hall is held by the government (city/occupy.js): its agents stand

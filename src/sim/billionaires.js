@@ -568,4 +568,5 @@
       hydrateFromLedger();
     });
   }
+  (CBZ.cityLedgerKeepers = CBZ.cityLedgerKeepers || []).push(function () { return [].concat.apply([], ((g.billionaires && g.billionaires.founders) || []).map(function (r) { return [r.sid, r.spouseSid].concat(r.kidSids || []); })); });
 })();

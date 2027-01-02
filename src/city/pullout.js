@@ -135,26 +135,10 @@
     const st = S && S.playerSeat ? S.playerSeat(car) : null;
     return st ? st.id : "driver";
   }
-  // "player" | a ped | "ambient" (a seat record with nobody promoted yet) | null
+  // "player" | a body (he may be dead) | "ambient" (painted: nobody made of him yet) | null: the seats' own answer (city/carseats.js)
   PO.occupantOf = function (car, seatId) {
-    if (!car || car.dead) return null;
-    seatId = seatId || "driver";
-    if (playerSeatId(car) === seatId) return "player";
-    const S = CBZ.carSeats;
-    const o = S && S.occupant ? S.occupant(car, seatId) : null;
-    if (o) {
-      if (o.kind === "player") return "player";
-      if (o.ref && !o.ref.dead && o.ref !== P()) return o.ref;
-      if (o.ambient) return o.ambient.ped || (car.armoredTruck ? null : "ambient");
-    }
-    if (seatId === "driver" && car.npcDriver && !car.npcDriver.dead) return car.npcDriver;
-    if (car.occ && car.occ.seats) {
-      for (let i = 0; i < car.occ.seats.length; i++) {
-        const st = car.occ.seats[i];
-        if (st.slot === seatId && !st.gone && (car.ai || car.npcDriver) && !car.player) return st.ped || (car.armoredTruck ? null : "ambient");
-      }
-    }
-    return null;
+    if (!car) return null;
+    return playerSeatId(car) === (seatId || "driver") ? "player" : CBZ.carSeats ? CBZ.carSeats.sitter(car, seatId || "driver") : null;
   };
   // the car a person is sitting in (not a crew seat you gave him: that is boarding's)
   PO.carOf = function (ped) {
@@ -309,8 +293,8 @@
     if (!occ) { job.phase = "after"; job.t = 0; return; }   // he got out on his own
     // Give a distant traffic driver's full rig the reach and grab beats to
     // finish dressing, before the seated stand-in has to disappear.
-    if (occ === "ambient" && c.ai && !c.player && !c.npcDriver && CBZ.carOccupantsReal) {
-      try { CBZ.carOccupantsReal(c, job.seat); } catch (e) {}   // occJack can still promote it on contact
+    if (occ === "ambient" && !c.player && CBZ.carSeatTake) {
+      try { CBZ.carSeatTake(c, CBZ.carSeats.record(c, job.seat)); } catch (e) {}   // occJack can still promote it on contact
     }
     if (job.locked && !job.car._pullSmashed) { job.phase = "smash"; job.t = 0; job.smashed = false; return; }
     job.phase = "grab"; job.t = 0;
@@ -519,7 +503,8 @@
           const T = d && CBZ.cityTraits ? CBZ.cityTraits(d) : null;
           // A stopped armored crew holds the truck while the driver
           // contests the door. His nerve is not a civilian escape roll.
-          job.answer = c.armoredTruck && d?.armoredGuard ? "hold" : PO.driverAnswer({
+          // The dead and the unconscious decide nothing.
+          job.answer = c.armoredTruck && d?.armoredGuard || d && (d.dead || d.ko > 0) ? "hold" : PO.driverAnswer({
             fleeing: c.pullover === 4 || ((c.npcWanted | 0) >= 1 && !!c.npcDriver) || !!(d && (d.npcWanted | 0) >= 1),
             cop: job.cop, armed: !!(a.armed || (job.byPlayer && CBZ.cityHasGun && CBZ.cityHasGun())),
             nerve: T ? T.nerve : (d && d.aggr != null ? d.aggr : 0.4),

@@ -481,6 +481,9 @@
       L.box(mr, 0.27, 1.38, 0.34, 0.28, 0.07, 0x2a2d31);
       L.box(mr, 0.308, 1.4, 0.3, 0.22, 0.004, 0x0c1620);
       if (CBZ.screens) L.box(mr, 0.311, 1.41, 0.29, 0.2, 0.002, 0x0c1620, { screen: "vitals" });
+      // where it hangs, for whoever lies under it (city/rescue.js runs it on his heart)
+      const P = L.P, x = P.B.ox + P.X(L.a(mr, 0.316), L.v(mr, 0.316)), z = P.B.oz + P.Z(L.a(mr, 0.316), L.v(mr, 0.316)), y = P.fy + 1.51;
+      (CBZ.bedMonitors = CBZ.bedMonitors || new Map()).set(x.toFixed(1) + "," + y.toFixed(1) + "," + z.toFixed(1), { x: x, y: y, z: z, yaw: P.yaw(L.fa, L.fv), w: 0.29, h: 0.2 });
     }
   }
   /* A CUBICLE CURTAIN: the track on the ceiling and the cloth hanging from

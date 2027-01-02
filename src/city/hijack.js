@@ -30,7 +30,7 @@
   const town = function (a) { return a.city || a.name; };
 
   function start(L) {
-    const A = CBZ.airline, P = CBZ.player; J = { L: L, rec: L.rec, t: 0, goal: null, police: false, cops: [], cars: [], esc: null, dead: 0, had: pilots(L.rec).length > 0, out: false };
+    const A = CBZ.airline, P = CBZ.player; J = { L: L, rec: L.rec, t: 0, goal: null, police: false, cops: [], cars: [], wait: [], esc: null, dead: 0, had: pilots(L.rec).length > 0, out: false };
     if (CBZ.airlineTicket && CBZ.airlineTicket.line === L) A.cancel();
     A.hold(L);
     CBZ.airMarshalAlert?.(P.pos);
@@ -144,11 +144,14 @@
   /* ---- WHERE IT COMES DOWN ---- */
   function police() {
     const L = J.L, f = L.own && !L.own.hold ? L.own.film : L.legs[L.pose.leg].film, ap = f.to, a = f.a, n = (f.n - 1) * 8, hx = L.own ? a[n] : f.gt.x, hz = L.own ? a[n + 2] : f.gt.z; J.police = true; if (ap.group && !ap.group.parent) return;
-    for (let i = 0; i < 3; i++) { const b = i * 2.1 + 0.6, x = hx + Math.cos(b) * 40, z = hz + Math.sin(b) * 40, C2 = CBZ.frontier && CBZ.frontier.lawCar; let c = C2 ? safe(function () { return C2({ x: x, z: z, face: Math.atan2(hx - x, hz - z) + 1.2 }); }) : null; if (!c && CBZ.cityAddParkedCar) c = safe(function () { const q = CBZ.cityAddParkedCar(x, z, b, { model: CBZ.cityCruiserModel ? CBZ.cityCruiserModel() : null }); if (q && CBZ.cityMarkCruiser) CBZ.cityMarkCruiser(q); return q; }); if (c) J.cars.push(c); }
-    for (let i = 0; i < 6; i++) { const b = i * 1.05, c = safe(function () { return CBZ.citySpawnCop(hx + Math.cos(b) * 34, hz + Math.sin(b) * 34, i % 2 === 0); }); if (c) J.cops.push(c); }
+    // (nobody comes into being in sight: each car and man stands there once his own spot is unseen; J.cars/J.cops only count them)
+    const H = J; unwait(); const later = function (at, make) { if (CBZ.unseen) H.wait.push(CBZ.unseen(at, make)); else make(); };
+    for (let i = 0; i < 3; i++) { const b = i * 2.1 + 0.6, x = hx + Math.cos(b) * 40, z = hz + Math.sin(b) * 40; later({ x: x, z: z, r: 2.6, h: 1.8 }, function () { const C2 = CBZ.frontier && CBZ.frontier.lawCar; let c = C2 ? safe(function () { return C2({ x: x, z: z, face: Math.atan2(hx - x, hz - z) + 1.2 }); }) : null; if (!c && CBZ.cityAddParkedCar) c = safe(function () { const q = CBZ.cityAddParkedCar(x, z, b, { model: CBZ.cityCruiserModel ? CBZ.cityCruiserModel() : null }); if (q && CBZ.cityMarkCruiser) CBZ.cityMarkCruiser(q); return q; }); if (c) H.cars.push(c); }); }
+    for (let i = 0; i < 6; i++) { const b = i * 1.05, x = hx + Math.cos(b) * 34, z = hz + Math.sin(b) * 34; later({ x: x, z: z, r: 3, h: 1.8 }, function () { const c = safe(function () { return CBZ.citySpawnCop(x, z, i % 2 === 0); }); if (c) H.cops.push(c); }); }
   }
+  function unwait() { if (J) { for (const w of J.wait) w.off(); J.wait.length = 0; } }
 
-  function end() { if (!J) return; for (const p of people(J.rec)) if (p.char) p.char.handsUp = false; const E = J.esc; if (E) for (const e of E) if (e.g.parent) e.g.parent.remove(e.g); J = null; raise = 0; }
+  function end() { if (!J) return; unwait(); for (const p of people(J.rec)) if (p.char) p.char.handsUp = false; const E = J.esc; if (E) for (const e of E) if (e.g.parent) e.g.parent.remove(e.g); J = null; raise = 0; }
 
   CBZ.onUpdate(43, function (dt) {                         // (after systems/airline.js has put it where it is)
     if (!g || g.mode !== "city" || !CBZ.airline) { if (J) end(); return; } wire();

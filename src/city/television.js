@@ -266,6 +266,7 @@
   // ---- the picture ----------------------------------------------------------------
   const E = { t: 0, dt: 0, hour: 12, watch: false, kit: kit, near: 99 };
   const STAT = { painted: 0, filmed: 0, ms: 0, last: null, others: 0, slice: 0, worst: 0, film: 0 };
+  const FI = { key: null, at: -9, ok: false };
   let OV = null, UN = null, FILM = null, otherAt = 0, otherI = 0;
   const now = function () { return typeof performance !== "undefined" && performance.now ? performance.now() : Date.now(); };
   // pictures a second: as many as the channel has for whoever watches; fewer for whoever only passes
@@ -303,11 +304,14 @@
     const NS = CBZ.newsStudio; if (!NS || !d.stage || !onAir(d) || !NS.ok()) return 0;
     const P = CBZ.player; if (CLOCK < 4.5 || E.near > 18 || P && P.driving) { NS.idle(); FILM = null; return 0; }
     if (!OV) OV = canvas(W, H, false);
-    if (!NS.prepare(E.watch)) return 0;                                 // (it is built and linked a piece at a time)
+    E.bare = !NS.prepare(E.watch);                                      // (it is built and linked a piece at a time)
+    if (E.bare && !(d.bare && d.bare(E) && NS.kit())) return 0;         // (without it: only what the field camera has)
     if (d.waits ? JOB || SEND : CLOCK - d.at < 1 / rate(d) && CLOCK >= d.at) return FILM === d ? 2 : 0;
     E.dt = Math.min(0.4, d.at < 0 ? 0.1 : Math.max(0, CLOCK - d.at));
     const S = d.stage(E); if (!S || !S.shot) { NS.idle(); FILM = null; return 0; }
     d.at = CLOCK; FILM = d;
+    // the field camera: a new angle at once, else when it has rested (the dearer its picture, the longer); that is this frame's work
+    if (S.film && (FI.key !== S.film.key || CLOCK - FI.at > Math.max(phone() ? 0.4 : 0.14, NS.filmMs() * 0.03) || CLOCK < FI.at)) { const had = FI.key === S.film.key; FI.key = S.film.key; FI.at = CLOCK; FI.ok = NS.film(S.film); if (had) return 2; }
     const kO = d.id + "|" + S.key, kU = d.id + "|" + S.underKey;
     if (S.under && !UN) UN = canvas(W, H, false);
     if (!JOB && !SEND) {
@@ -315,7 +319,7 @@
       if (!(S.over && OV.key !== kO && put(OV, kO, 0, wipe(S.over)))) if (!(S.under && put(UN, kU, S.underGap || 0.25, S.under)) && S.over) put(OV, kO, S.overGap || 0.25, wipe(S.over));
     }
     if ((d.waits = !!(S.over && OV.key !== kO || S.under && UN.key !== kU))) return 2;           // (the picture from before stands until these are there)
-    const t0 = now(), tex = NS.render(S.shot, OV.tex, Math.min(0.4, CLOCK - (d.shotAt == null ? CLOCK - 0.1 : d.shotAt)), { under: S.under ? UN.tex : null, stand: S.stand, strip: S.strip, go: E.watch });
+    const t0 = now(), tex = NS.render(S.shot, OV.tex, Math.min(0.4, CLOCK - (d.shotAt == null ? CLOCK - 0.1 : d.shotAt)), { under: S.film && !S.inset ? (FI.ok ? "film" : null) : S.under ? UN.tex : null, inset: FI.ok && S.inset, stand: S.stand, strip: S.strip, go: E.watch });
     d.shotAt = CLOCK; if (!tex) { FILM = null; return 0; }
     const ms = now() - t0; STAT.film = STAT.film * 0.9 + ms * 0.1; if (ms > STAT.worst) { STAT.worst = ms; STAT.worstOf = d.id + "*"; }
     show(d, tex); STAT.filmed++; STAT.last = d.id + "*"; return 1;

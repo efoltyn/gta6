@@ -562,6 +562,11 @@
     const P = buildStation(id), s = stationOf(id);
     const ar = CBZ.city && CBZ.city.arena, root = (ar && ar.root) || CBZ.scene;
     if (!P.built || !root) return null;
+    for (let k = GOING.length - 1; k >= 0; k--) {
+      const r = GOING[k][0], J = GOING[k][1];
+      if (J.done || r.owner !== id || r.airType !== type || r.slot !== slot || r.lost || r.taken || !r.group.parent) continue;
+      J.off(); GOING.splice(k, 1); return r;
+    }
     const made = makeAirframe(type, id);
     if (!made) return null;
     const bomberRow = type !== "jet";
@@ -594,6 +599,14 @@
     const L = CBZ.cityMilitaryVehicles, j = L ? L.indexOf(rec) : -1;
     if (j >= 0) L.splice(j, 1);
   }
+  // an aeroplane leaves the apron when nobody can see it go (unless somebody has climbed into it meanwhile)
+  const GOING = [];      // [record, job]: still standing, off the books. A stand that is wanted again has it back (parkAirframe)
+  function retire(r) {
+    if (!CBZ.unseen || !r.group) return dropAirframe(r);
+    for (let k = GOING.length - 1; k >= 0; k--) if (GOING[k][1].done) GOING.splice(k, 1);
+    const J = CBZ.unseen(r.group, function () { if (!r.taken) dropAirframe(r); });
+    if (!J.done) GOING.push([r, J]);
+  }
   /* A STATION'S AEROPLANES STAND ONLY WHILE SOMEBODY CAN SEE THEM. A parked
      airframe is a whole unit model (a B-52H is ~11 MB of geometry) and the
      stations are kilometres out (8.5 km east for the second nation): the 5 s
@@ -620,7 +633,7 @@
       const d = stationDist(id);
       if (d > STATION_FAR && PARK[id]) {
         const P0 = PARK[id];
-        for (const t of ["heavy", "b2", "jet"]) P0[t] = P0[t].filter(function (r) { if (idleAirframe(r)) { dropAirframe(r); return false; } return true; });
+        for (const t of ["heavy", "b2", "jet"]) P0[t] = P0[t].filter(function (r) { if (idleAirframe(r) && (!CBZ.unseen || CBZ.unseen(r.group))) { dropAirframe(r); return false; } return true; });      // (seen from the air: it stands till the next sync)
       }
       if (d > STATION_NEAR) return;
     }
@@ -630,26 +643,35 @@
     const nb = nativeBombers(id, "b2").length;
     const wantHeavy = Math.max(0, (m.heavy | 0) - nh), wantB2 = Math.max(0, (m.b2 | 0) - nb);
     if (!wantJets && !wantHeavy && !wantB2 && !PARK[id]) return;   // nothing to park: build nothing
+    // the passive sync raises nothing in front of him: the next one asks again. A raid (force) needs its carrier now.
+    const st = stationOf(id);
+    const hidden = function (x, z, r, h) { return force || !CBZ.unseen || CBZ.unseen({ x: x, z: z, r: r, h: h }); };
+    if (st && !(PARK[id] && PARK[id].built) && !hidden(st.x, st.z, Math.max(st.w, st.d) / 2, 3)) return;
     const P = buildStation(id);
     if (!P.built) return;
     // the lost go first (a downed bomber's record stays `lost`)
-    for (const t of ["heavy", "b2"]) P[t] = P[t].filter(function (r) { if (r.lost) { dropAirframe(r); return false; } return true; });
+    for (const t of ["heavy", "b2"]) P[t] = P[t].filter(function (r) { if (r.lost) { retire(r); return false; } return true; });
     const used = {};
     for (const t of ["heavy", "b2"]) for (const r of P[t]) used[r.slot] = true;
     for (const [t, want] of [["heavy", wantHeavy], ["b2", wantB2]]) {
-      while (P[t].length > want) dropAirframe(P[t].pop());
+      while (P[t].length > want) retire(P[t].pop());
       while (P[t].length < want) {
         let slot = -1;
         for (let k = 0; k < BOMBER_SLOTS.length; k++) if (!used[k]) { slot = k; break; }
         if (slot < 0) break;                                       // the apron is full
+        if (st && !hidden(st.x + BOMBER_SLOTS[slot], st.z + 14, 30, 12)) break;
         const r = parkAirframe(id, t, slot);
         if (!r) break;
         used[slot] = true;
         P[t].push(r);
       }
     }
-    while (P.jet.length > wantJets) dropAirframe(P.jet.pop());
-    while (P.jet.length < wantJets) { const r = parkAirframe(id, "jet", P.jet.length); if (!r) break; P.jet.push(r); }
+    while (P.jet.length > wantJets) retire(P.jet.pop());
+    while (P.jet.length < wantJets) {
+      const k = JET_SLOTS.findIndex(function (_, i) { return !P.jet.some(function (r) { return r.slot === i; }); });      // (they may have gone one by one: the first stand that is free)
+      if (k < 0 || st && !hidden(st.x + JET_SLOTS[k], st.z - 26, 10, 5)) break;
+      const r = parkAirframe(id, "jet", k); if (!r) break; P.jet.push(r);
+    }
   }
   function bombersOf(id, type, load) {
     const P = PARK[id];
@@ -1185,6 +1207,8 @@
     let rec = liveBunker(spec.id);
     if (rec) return rec;
     if (!CBZ.strategicBuildBunker || !THREE) return null;
+    // not in front of him: it waits as its spec; whoever needs it (liveBunker, bunkerOf) still gets it at once
+    if (!now && CBZ.unseen && !CBZ.unseen({ x: spec.cx, z: spec.cz, r: Math.max(spec.w, spec.d) / 2 + 6, h: 6 })) { PENDING[spec.id] = spec; return null; }
     const ar = CBZ.city && CBZ.city.arena, root = (ar && ar.root) || CBZ.scene;
     let top = 0;
     if (spec.pier && root && !BUILT[spec.id]) { BUILT[spec.id] = []; top = groundFor(root, { x: spec.cx, z: spec.cz, pier: true }, spec.w + 6, spec.d + 10, BUILT[spec.id]); }
