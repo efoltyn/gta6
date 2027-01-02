@@ -4,7 +4,8 @@
    jsc tools/jsc-page.js -- PACKAGE PAGE FRAMES SCENE OUT
    plays SCENE (gate, walk, drive, fight) for so many frames and writes to OUT how often each function and branch of a
    counting package ran: {frames, wins: windows of 40 frames, o: {key: [runs before play, runs in play, most frames of one
-   window it ran in, most calls in one window, windows it would have been put away in]}}.
+   window it ran in, most calls in one window, windows it would have been put away in, all its calls (runs: with the
+   turns of its loops)]}}.
 
    Time and chance only count here: a look at the clock is 0.02 ms, a frame 33. So a run says the same on any Mac, busy
    or not. */
@@ -129,5 +130,5 @@ else if(SCENE==="fight"){at(800,-706);settle(150);try{C.cityEquip&&C.cityEquip("
 else if(SCENE==="walk"){settle(40);key("KeyW",1);run(T/3);key("ShiftLeft",1);run(T/3);key("Space",1);run(10);key("Space",0);run(T/3);key("KeyW",0)}
 else if(SCENE==="drive"){const x=P.pos.x,z=P.pos.z,c=C.citySpawnOwnedCar(x+5,z,"Bison Stampede");C.cityEnterVehicle(c,{instant:true});settle(60);key("KeyW",1);run(T/2);key("KeyA",1);run(T/2);key("KeyA",0);key("KeyW",0)}
 close();say(SCENE,"at",P.pos.x|0,P.pos.y|0,P.pos.z|0,"peds",C.cityPeds.length,"hp",P.hp|0,C.game.state,"driving",!!P.driving);showErrs(8);
-const o={};let n=0;for(let i=0;i<N;i+=2){const v=__cbzRuns[i]+__cbzRuns[i+1],b=built[i]+built[i+1];if(v){o[i/2]=[b,v-b,Math.max(most[i],most[i+1]),high[i],away[i/2]];n++}}
+const o={};let n=0;for(let i=0;i<N;i+=2){const v=__cbzRuns[i]+__cbzRuns[i+1],b=built[i]+built[i+1];if(v){o[i/2]=[b,v-b,Math.max(most[i],most[i+1]),high[i],away[i/2],__cbzRuns[i]];n++}}
 writeFile(arguments[4],JSON.stringify({frames:T,wins,o}));say("ran",n,((preciseTime()-T0)).toFixed(0)+"s");quit();

@@ -8,7 +8,7 @@
    What does go is code whose functions are gone. So a function the game stops using (tools/idle-code.json, made by
    idle-code-list.mjs from runs of the game) is not run where it stands. In its place stands a short one of the same
    name; the first call makes the real one from its own text, in the same closure, and it is kept for as long as it is
-   called. Every TURN seconds the page sweeps: what was not called for a whole turn is let go, text, code, records and
+   called. What stands is itself one function for all that take as many arguments (STAND-INS, below). Every TURN seconds the page sweeps: what was not called for a whole turn is let go, text, code, records and
    all, and is made again if it is ever asked for. Nothing that lives in the closure moves: the same names, the same
    values.
 
@@ -37,8 +37,9 @@ import { parseAst } from "rollup/parseAst";
    (CBZ.loopHold goes), before play compiles its own, and once when the start is over. What asks is a frame that goes:
    Safari brings its next full collection forward then (WindowProxy.cpp, GCController::garbageCollectSoon), a tenth of the
    heap a time. */
-const TURN = 4, BUILDING = 3, AFTER = 15, EACH = 5, SELDOM = 24, YOUNG = 30, GROUP = 16;
+const TURN = 4, BUILDING = 3, AFTER = 15, EACH = 5, SELDOM = 24, YOUNG = 30, GROUP = 16, MOST = 1 << 18;
 const LOOP = /\b(?:for|while)\b|\.(?:forEach|map|filter|some|every|find|findIndex|reduce|sort|traverse|from)\(/;
+const LIGHT = 200;                              // weight; what is lighter stays as it is
 const MIN = 400;                                // letters; a helper shorter than this is copied to the ones put away that call it
 export const FN = /^(?:FunctionDeclaration|FunctionExpression|ArrowFunctionExpression)$/;
 // what a function is handed to that is done with it on return
@@ -47,21 +48,31 @@ const EVAL = "__cbzEval";                       // (the minifier must not see an
 /* The page's side. __cbzGet(i): the function text i makes, made if it is not there. One for all files: it runs for every
    call of anything put away, and one of its own in each of a thousand files was a megabyte of machine code. Each file
    says which texts are its own and how one of them is made. */
-const page = (TURN, BUILDING, AFTER, EACH, SELDOM, YOUNG) => `const __cbzGet=(function(w){var now=[],by=[],n=new Uint32Array(131072),was=new Uint32Array(131072),L=w.__cbzIdle=[],k=0,due=0,end=0,held=0,start=0,last=0;
+/* STAND-INS. Each used to be a function of its own, and Safari keeps of every function that ran once a kilobyte of records,
+   and three if it is called often: with ten thousand of them that was more than some of the code they stood for. What
+   differs between two is only the number of the text. So all that take as many arguments are one function, made again
+   with another number: 64 bytes each, one machine code, and called from many places it is four times as fast. Those with a
+   name in the module come to it as its last parameters, there from the first line on like the function itself was.
+   c says which: the arguments, those from the first with a default on (they do not count in .length), and this. */
+const STANDS = `function(c){for(var k=c>>1&31,d=k-(c>>6),a=[],p=[],i=0;i<k;i++)a.push("a"+i),p.push("a"+i+(i<d?"":"=void 0"));return"return function(i){return function("+p+"){n[i]++;return(now[i]||make(i))"+(c&1?".call("+["this"].concat(a):"("+a)+")}}"}`;
+const LIST = `function(s){for(var a=s.split(" "),o=[],i=0;i<a.length;i+=2)o.push(w.__cbzStand(+a[i],+a[i+1]));return o}`;
+const page = (TURN, BUILDING, AFTER, EACH, SELDOM, YOUNG) => `const __cbzGet=(function(w){var now=[],by=[],n=new Uint32Array(${MOST}),was=new Uint32Array(${MOST}),L=w.__cbzIdle=[],k=0,due=0,end=0,held=0,start=0,last=0;
 function sweep(n){for(due+=n;due>=1;due--){if(++k>=L.length)k=0;L[k]&&L[k]()}}
 function collect(){last=performance.now();for(var b=document.body,i=b?0:12;i<12;i++){var f=document.createElement("iframe");f.style.display="none";b.appendChild(f);f.contentWindow&&f.contentWindow.name;f.remove()}}
 setInterval(function(){var t=performance.now(),C=w.CBZ||{},l=C.loadScreen,up=!!(l&&l.up&&l.up()),h=C.loopHold;if(!end||up)end=t+${AFTER}e3;
 if(held&&!h&&C.city&&C.city.built){sweep(2*L.length);collect();start=1}else if(up&&t-last>${EACH}e3)collect();held=h;
 if(start&&!up&&t>end){start=0;sweep(L.length);collect()}
 sweep(L.length/(t<end?${BUILDING * 2}:${TURN * 2}))},500);
-w.__cbzTexts=function(a,m,loops,text,run){var i=now.length,q=[text,run];if(a+m>n.length){var o=n;n=new Uint32Array(2*(a+m));n.set(o);o=was;was=new Uint32Array(n.length);was.set(o)}for(;i<a+m;i++){now.push(null);by.push(null)}for(i=a;i<a+m;i++)by[i]=q;
+w.__cbzTexts=function(a,m,loops,text,run){var i=now.length,q=[text,run];for(;i<a+m;i++){now.push(null);by.push(null)}for(i=a;i<a+m;i++)by[i]=q;
 L.push(function(){for(var i=a,c;i<a+m;i++)if(now[i]){c=n[i]-was[i];if(!c||c<${SELDOM}&&n[i]+c>${YOUNG}&&loops[i-a]!=="1")now[i]=null;was[i]=n[i]}})};
 function make(i){var q=by[i];n[i]=1;was[i]=0;return now[i]=q[1]("(0?0\`\`:"+q[0](i)+")()")}
+var S=[];w.__cbzStand=function(i,c){return(S[c]||(S[c]=Function("n","now","make",(${STANDS})(c))(n,now,make)))(i)};
+w.__cbzStands=${LIST};
 return function(i){n[i]++;return now[i]||make(i)}})(window)`.replace(/\n/g,"");
 export const PAGE = `<script>${page(TURN, BUILDING, AFTER, EACH, SELDOM, YOUNG)}</script>`;
 /* For a file that is fetched by itself (src/units): it also runs on a page without the above, and makes what it needs there
    once. */
-export const ALONE = `typeof __cbzGet>"u"&&function(w){var now=[],by=[];w.__cbzTexts=function(a,m,loops,text,run){for(var i=a;i<a+m;i++)by[i]=[text,run]};w.__cbzGet=function(i){return now[i]||(now[i]=by[i][1]("(0?0\`\`:"+by[i][0](i)+")()"))}}(window);`;
+export const ALONE = `typeof __cbzGet>"u"&&function(w){var now=[],by=[];w.__cbzTexts=function(a,m,loops,text,run){for(var i=a;i<a+m;i++)by[i]=[text,run]};w.__cbzGet=function(i){return now[i]||(now[i]=by[i][1]("(0?0\`\`:"+by[i][0](i)+")()"))};w.__cbzStand=function(i,c){return Object.defineProperty(function(...a){return w.__cbzGet(i).apply(this,a)},"length",{value:(c>>1&31)-(c>>6)})};w.__cbzStands=${LIST}}(window);`;
 
 export const kids = (n, f) => { for (const k in n) { const v = n[k]; if (Array.isArray(v)) { for (const x of v) if (x && typeof x.type === "string") f(x, k); } else if (v && typeof v.type === "string") f(v, k); } };
 export const ids = (p, out = []) => {                   // the names a pattern makes
@@ -173,13 +184,13 @@ export function places(ast) {
    it is put in, and a number if the name comes twice. null: not a closed module. */
 export function standing(code) {
   const ast = parseAst(code), out = [], seen = new Map();
-  const mods = [];
+  const mods = [], runs = [];
   // (a file of two modules comes here as one statement, the calls joined by a comma)
   for (const n of ast.body) for (let c of n.type !== "ExpressionStatement" ? [] : n.expression.type === "SequenceExpression" ? n.expression.expressions : [n.expression]) {
     while (c && (c.type === "UnaryExpression" || c.type === "ParenthesizedExpression")) c = c.argument || c.expression;
     if (c?.type !== "CallExpression") continue;
     const f = c.callee.type === "MemberExpression" ? c.callee.object : c.callee;
-    if (FN.test(f.type) && f.body.type === "BlockStatement" && !f.async && !f.generator) mods.push(f);
+    if (FN.test(f.type) && f.body.type === "BlockStatement" && !f.async && !f.generator) { mods.push(f); runs.push(c); }
   }
   mods.forEach((mod, m) => {
     const strict = mod.body.body.some((q) => q.directive === "use strict");
@@ -212,7 +223,7 @@ export function standing(code) {
     for (const q of mod.params) walk(q, "", ["\0params"], "");
     for (const q of mod.body.body) walk(q, "", [], "");
   });
-  return { ast, out, mods };
+  return { ast, out, mods, runs };
 }
 
 /* Functions whose text somebody reads. three.js knows a changed shader by the text of its onBeforeCompile: two of
@@ -429,8 +440,8 @@ function parts(code, out, all, made, told, least = 2 * STAND) {
 /* code of closed modules -> the same with the named functions put away. names: a Set of keys. base: the number of its
    first text (putAway.next: that of the next file's).
 
-   A short helper is not worth a stand-in, and it is compiled for good like the rest. If it is on the list too, every
-   function put away that calls it gets a copy of its own, in the text it is made from, and the one in the module is
+   A short helper that is called a great many times while the world is built is better off without a stand-in ("~" on the
+   list): every function put away that calls it gets a copy of its own, in the text it is made from, and the one in the module is
    never run by them. It keeps nothing itself (what it changes is the module's), so which copy runs is all the same;
    that holds where it is only called, and only there is it copied. (Not what idle-lift.mjs moved out: that is out so
    that the one put away leaves nothing behind. And not one that makes functions: what it made would keep the whole text it
@@ -439,10 +450,10 @@ const leaving = (n) => { let r = false; kids(n, function look(q, k) { if (r) ret
 export function putAway(code, names, base = 0, news, least) {
   putAway.next = base;
   if (!names?.size || /\bidle\$/.test(code)) return code;
-  const { ast, out, mods } = standing(code), made = new Set([...newsOf(ast), ...news || []]), told = toldOf(ast);
+  const { ast, out, mods, runs } = standing(code), made = new Set([...newsOf(ast), ...news || []]), told = toldOf(ast);
   const long = (n) => n.end - n.start >= MIN, away = [], short = new Map();
-  for (const f of out) if (names.has(f.key) && !told.has(f.node) && !unfit(f, made)) { if (weight(f.node, true) >= (least ?? 3 * STAND)) away.push(f); if (!long(f.node) && f.node.type === "FunctionDeclaration" && !/^made\$/.test(f.key) && !leaving(f.node)) short.set(f.node, f); }
-  const all = places(ast), gone = new Map(away.map((f) => [f.node, []])), cut = [];
+  for (const f of out) if ((names.has(f.key) || names.has("~" + f.key)) && !told.has(f.node) && !unfit(f, made)) { if (names.has(f.key) && weight(f.node, true) >= (least ?? LIGHT)) away.push(f); if (names.has("~" + f.key) && !long(f.node) && f.node.type === "FunctionDeclaration" && !/^made\$/.test(f.key) && !leaving(f.node)) short.set(f.node, f); }
+  const all = places(ast), gone = new Map(away.map((f) => [f.node, []])), cut = [], values = new Set();
   let till = -1;
   for (const q of parts(code, out, all, made, told, least)) {
     // (one that is put away goes whole; but what a big one makes may outlive it, and would keep all its code)
@@ -458,10 +469,20 @@ export function putAway(code, names, base = 0, news, least) {
   for (const u of all) {
     const h = u.b?.kind === "once" && short.has(u.b.decl) ? u.b.decl : null; if (!h) continue;
     if (u.write) { sets.add(h); continue; }
-    const o = ownerOf(u.id.start); if (!o) continue;
+    const o = ownerOf(u.id.start); if (!o || !u.call) values.add(h); if (!o) continue;
     let m = calls.get(o); if (!m) calls.set(o, (m = new Map()));
     m.set(h, (m.get(h) ?? true) && !!u.call);
   }
+  // (a short one that only those put away call is never run where it stands: they have their own)
+  const from = new Map(), known = new Map();
+  for (const [o, m] of calls) for (const h of m.keys()) (from.get(h) || from.set(h, []).get(h)).push(o);
+  const runsHere = (h) => {
+    if (known.has(h)) return known.get(h);
+    known.set(h, false);
+    const r = values.has(h) || sets.has(h) || (from.get(h) || []).some((o) => o !== h && !gone.has(o) && (!short.has(o) || runsHere(o)));
+    known.set(h, r); return r;
+  };
+  for (let i = away.length - 1; i >= 0; i--) if (short.has(away[i].node) && !runsHere(away[i].node)) { gone.delete(away[i].node); away.splice(i, 1); }
   const helpers = (n) => {
     const got = new Set(), todo = [n];
     while (todo.length) for (const [h, only] of calls.get(todo.pop()) || []) if (only && !sets.has(h) && !got.has(h)) { got.add(h); todo.push(h); }
@@ -474,8 +495,15 @@ export function putAway(code, names, base = 0, news, least) {
   const texts = [], of = mods.map(() => []);
   const keep = (m, text) => { of[m].push(texts.length); return `__cbzGet(${base + texts.push(text) - 1})`; };
   const splice = (from, to, edits) => { let o = "", p = from; for (const [a, b, t] of edits.sort((a, b) => a[0] - b[0])) { o += code.slice(p, a) + t; p = b; } return o + code.slice(p, to); };
-  // the function that stands: as many arguments, by plain names, and the same .length
-  const stand = (n, way, get, self, first = []) => {
+  // the function that stands: as many arguments, and the same .length. One of its own only where it has more to hand over, or the place asks for it
+  const named = mods.map(() => []);
+  const stand = (n, way, get, self, first = [], f) => {
+    const k = n.params.length, d = n.params.findIndex((q) => q.type === "AssignmentPattern");
+    if (!way && !first.length && k < 32 && !n.params.some((q) => q.type === "RestElement") && !(self && n.type === "ArrowFunctionExpression") && (f || n.type !== "FunctionDeclaration")) {
+      const i = get.slice(9, -1), c = ((d < 0 ? 0 : k - d) * 32 + k) * 2 + (self ? 1 : 0);
+      if (n.type !== "FunctionDeclaration") return [n.start, n.end, `__cbzStand(${i},${c})`];
+      named[f.m].push([n.id.name, i, c]); return [n.start, n.end, ""];
+    }
     const a = n.params.map((q, k) => (q.type === "RestElement" ? "..." : "") + "idle$" + k), takes = n.params.map((q, k) => a[k] + (q.type === "AssignmentPattern" ? "=void 0" : "")).join();
     const call = `${way === "steps" ? "yield* " : ""}${get}${self ? ".call(this" + (first.length + a.length ? "," : "") : "("}${[...first, ...a].join()})`;
     return [n.start, n.end, n.type === "FunctionDeclaration" ? `function ${n.id.name}(${takes}){return ${call}}` : way ? `(${takes}){return ${call}}` : n.type === "ArrowFunctionExpression" ? `((${takes})=>${call})` : `function(${takes}){return ${call}}`];
@@ -506,7 +534,7 @@ export function putAway(code, names, base = 0, news, least) {
   const whole = (f) => {
     const n = f.node, t = splice(n.start, n.end, gone.get(n).map(edit));
     const text = f.way ? (f.way === "steps" ? "function*" : "function") + t : t.replace(/^(async\s+)?function(\s*\*)?\s*[\w$]*/, "$1function$2"), own = helpers(n).map((h) => code.slice(h.start, h.end));
-    return stand(n, f.way, keep(f.m, own.length ? `(()=>{${own.join("\n")};return ${text}})()` : text), f.self);
+    return stand(n, f.way, keep(f.m, own.length ? `(()=>{${own.join("\n")};return ${text}})()` : text), f.self, [], f);
   };
   const edits = [];
   mods.forEach((mod, m) => {
@@ -515,6 +543,10 @@ export function putAway(code, names, base = 0, news, least) {
   });
   mods.forEach((mod, m) => {
     if (!of[m].length) return;
+    if (named[m].length) {
+      const i = code.lastIndexOf(")", mod.body.start), c = runs[m], j = c.end - 1;
+      edits.push([i, i, (mod.params.length ? "," : "") + named[m].map((q) => q[0]).join()], [j, j, (c.arguments.length ? "," : "") + `...__cbzStands("${named[m].map((q) => q[1] + " " + q[2]).join(" ")}")`]);
+    }
     let at = mod.body.start + 1, pre = "";
     for (const q of mod.body.body) { if (q.directive === undefined) break; at = q.end; pre = ";"; }
     /* (the texts of one module stand together: numbered as they are written, one module after the other)
@@ -549,6 +581,24 @@ export function loopsAside(code) {
   for (const m of mods) for (const n of m.body.body) if (/^(?:For|While|DoWhile)/.test(n.type) && !n.await && fits(n, false)) edits.push([n.start, ";(()=>{"], [n.end, "})();"]);
   let o = "", p = 0;
   for (const [a, t] of edits) { o += code.slice(p, a) + t; p = a; }
+  return o + code.slice(p);
+}
+
+/* A MODULE'S OWN const AND let BECOME var. Each time a text is made into a function, Safari first gathers every const and
+   let of the scopes around it, whether the text names them or not (it has to know what may not be read yet): with 300 of
+   them that is 98 millionths of a second, with var 17. And every function written beside them keeps a record of them, run
+   or not. At the top of a module, where no loop goes round, the two words mean the same, but for a name that is read before
+   its line, which is an error in the one and undefined in the other. (A function in a block would reach out to a var of its
+   name, in sloppy code: there the word stays.) */
+export function plainVars(code) {
+  const { mods } = standing(code), edits = [];
+  for (const m of mods) {
+    const blocks = new Set(), look = (n) => { if (FN.test(n.type)) return; if (n.type === "FunctionDeclaration") return; kids(n, (q) => { if (q.type === "FunctionDeclaration") blocks.add(q.id.name); else look(q); }); };
+    for (const q of m.body.body) if (q.type !== "FunctionDeclaration") look(q);
+    for (const q of m.body.body) if (q.type === "VariableDeclaration" && /^(?:const|let)$/.test(q.kind) && !q.declarations.some((d) => ids(d.id).some((i) => blocks.has(i.name)))) edits.push([q.start, q.start + q.kind.length]);
+  }
+  let o = "", p = 0;
+  for (const [a, b] of edits.sort((a, b) => a[0] - b[0])) { o += code.slice(p, a) + "var"; p = b; }
   return o + code.slice(p);
 }
 

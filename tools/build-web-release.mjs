@@ -28,7 +28,7 @@ import {transform, transformSync} from 'esbuild';
 import {GAMES,renderPortal,pictureOf} from './portal-view.mjs';
 import {CITY_FAR_TABLES,pruneHtmlForMode} from './mode-slices.mjs';
 import {bundlePage,cutsOf,joinable,CONSTANTS,STAYS} from './web-bundle.mjs';
-import {putAway,loopsAside,settle,counted,newNames,PAGE,ALONE,COUNTER} from './idle-code.mjs';
+import {putAway,loopsAside,plainVars,settle,counted,newNames,PAGE,ALONE,COUNTER} from './idle-code.mjs';
 import {lift} from './idle-lift.mjs';
 
 const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -149,9 +149,9 @@ let texts=0;
 function away(js,p){
   if(has('--count-runs'))return counted(lift(js),p);
   if(has('--all-code'))return js;
-  if(!idle[p])return loopsAside(js);
+  if(!idle[p])return plainVars(loopsAside(js));
   const o=putAway(lift(js),new Set(idle[p]),texts,news); texts=putAway.next;
-  return loopsAside(o);
+  return plainVars(loopsAside(o));
 }
 function compact(p, read) {
   if (compacted.has(p)) return compacted.get(p);
