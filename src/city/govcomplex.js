@@ -7063,7 +7063,7 @@
         });
         return sub.rect;
       };
-      CBZ.interiorProgram("greatroom", rect, ctx);
+      yield* CBZ.interiorProgramSteps("greatroom", rect, ctx);
       ctx.opts.room = null;
       return [];
     }

@@ -411,7 +411,8 @@
   const PLATES = {};
   { const door = ["office", "meeting:MEETING ROOM", "jury:JURY ROOM", "consult:CONSULTATION", "wc:RESTROOMS", "staff:STAFF ONLY", "clerks:CLERKS", "records:RECORDS", "lawlib:LAW LIBRARY", "court:COURTROOM 2", "bunks:BUNK ROOM", "agency:FIELD OFFICE", "bullpen:INVESTIGATIONS", "testhall:TEST ROOM", "sorting:MAIL SORTING", "parcels:PARCELS", "evidence:EVIDENCE", "comms:RADIO ROOM", "planning:PLANNING", "mayor:OFFICE OF THE MAYOR", "secretary:SECRETARY", "lab:LABORATORY", "exam:EXAM ROOM", "ward:WARD", "chambers:CHAMBERS", "holding:HOLDING", "private:PRIVATE", "courtroom:COURTROOM 1", "clerk:CLERK OF COURT", "security:!SECURITY"];
     for (const d of door) { const q = d.split(":"), t = q[1] || q[0].toUpperCase(); PLATES[q[0]] = t[0] === "!" ? [t.slice(1), "#6b1f24", "#f4ecdc"] : [t, "#2a2f37", "#ece6d4"]; }
-    Object.assign(PLATES, { emergency: ["EMERGENCY", "#c02a24", "#ffffff"], shop: ["TRAVEL SHOP", "#f4f6f8", "#157a82"], tickets: ["TICKETS", "#157a82", "#ffffff"], directory: ["DIRECTORY", "#b8923c", "#1f1a12"], enquiries: ["ENQUIRIES", "#1f3f7a", "#ffffff"], returns: ["RETURNS", "#5d4330", "#f0e4c8"], letters: ["LETTERS", "#1f3f7a", "#ffffff"], parcelbox: ["PARCELS", "#8a2620", "#ffffff"], keepclear: ["KEEP CLEAR", "#e8c23a", "#1c1a16"] }); }
+    Object.assign(PLATES, { emergency: ["EMERGENCY", "#c02a24", "#ffffff"], shop: ["TRAVEL SHOP", "#f4f6f8", "#157a82"], tickets: ["TICKETS", "#157a82", "#ffffff"], directory: ["DIRECTORY", "#b8923c", "#1f1a12"], enquiries: ["ENQUIRIES", "#1f3f7a", "#ffffff"], returns: ["RETURNS", "#5d4330", "#f0e4c8"], letters: ["LETTERS", "#1f3f7a", "#ffffff"], parcelbox: ["PARCELS", "#8a2620", "#ffffff"], keepclear: ["KEEP CLEAR", "#e8c23a", "#1c1a16"] });
+    for (const d of ["library:LIBRARY", "server:SERVER ROOM", "training:TRAINING ROOM", "stores:STORES", "plant:PLANT ROOM", "lockers:LOCKER ROOM", "interview:INTERVIEW ROOM", "breakroom:BREAK ROOM"]) { const q = d.split(":"); PLATES[q[0]] = [q[1], "#2a2f37", "#ece6d4"]; } }
   const signUV = function (name) {
     const K = Object.keys(PLATES), i = K.indexOf(name); if (i < 0) return null;
     if (!CBZ.fitoutDecalTex("signpage")) {
@@ -813,11 +814,12 @@
     for (const s of o.sides || [-1, 1]) for (let v = ctx.wt + (o.from || 0.95), last = -9; v < ctx.Bi - 0.7; v += 0.25) { if (v - last < (o.pitch || 1.9)) continue; const P = Piece(B, F, s * ctx.Ti, v, -s, 0); if ((ctx.winSide && ctx.winSide(s, v - 0.6, v + 0.6, y + 1.2, y + 2.3)) || (ctx.shelf && ctx.shelf(s, v - 0.55, v + 0.55)) || (ctx.inRoom && ctx.inRoom(P.rect(-0.5, 0.5, 0, 0.2)))) continue; list[k++ % list.length](P, B.h(v, s, 0x5a5)); last = v; }
   }
   // the bits every public room must have: the lit exit over the door, a permit and the hours by it, an extinguisher and its sign
+  function fireBottle(P, u) { P.box(u, 0.85, 0.09, 0.15, 0.42, 0.15, 0xb8221c, { shape: "cyl", seg: 12 }); P.box(u, 1.27, 0.09, 0.04, 0.07, 0.04, BLK); P.box(u, 1.31, 0.13, 0.03, 0.03, 0.13, BLK); P.bar(u + 0.02, 1.3, 0.1, u + 0.085, 0.95, 0.12, 0.018, BLK); P.box(u, 1.0, 0.1665, 0.09, 0.14, 0.002, 0xf4f0e4); }
   function notices(B, F, ctx, doorU, kind) {
     if (!page()) return; const y = B.fy, H = B.ceil - y, P = Piece(B, F, doorU, ctx.wt, 0, 1), ey = Math.min(H - 0.18, 2.62);
     if (ey > 2.36) { P.box(0, ey - 0.1, 0.045, 0.42, 0.2, 0.05, 0x1c2622); P.sheet(0, ey, 0.0705, 0.39, 0.175, "shoppage", UVR.exit); B.lamp(F.x(doorU, ctx.wt + 0.4), F.z(doorU, ctx.wt + 0.4), y + ey - 0.1, { r: 1.3, i: 0.18, color: 0x9affc0 }); }
     const wall = function (u, a, b) { return !(ctx.winFront && ctx.winFront(u - 0.24, u + 0.24, y + a, y + b)); };
-    for (const s of [1, -1]) { const u = s * 0.92; if (!wall(doorU + u, 1.2, 1.9) || Math.abs(doorU + u) > ctx.Ti - 0.2) continue; P.box(u, 1.5, 0.008, 0.25, 0.33, 0.012, 0x2a2c30); P.sheet(u, 1.665, 0.015, 0.22, 0.3, "shoppage", UVR.permit); if (kind !== "drugs") { P.box(u, 0.85, 0.09, 0.15, 0.42, 0.15, 0xb8221c, { shape: "cyl", seg: 12 }); P.box(u, 1.27, 0.09, 0.04, 0.07, 0.04, BLK); P.box(u, 1.31, 0.13, 0.03, 0.03, 0.13, BLK); P.bar(u + 0.02, 1.3, 0.1, u + 0.085, 0.95, 0.12, 0.018, BLK); P.box(u, 1.0, 0.1665, 0.09, 0.14, 0.002, 0xf4f0e4); } break; }
+    for (const s of [1, -1]) { const u = s * 0.92; if (!wall(doorU + u, 1.2, 1.9) || Math.abs(doorU + u) > ctx.Ti - 0.2) continue; P.box(u, 1.5, 0.008, 0.25, 0.33, 0.012, 0x2a2c30); P.sheet(u, 1.665, 0.015, 0.22, 0.3, "shoppage", UVR.permit); if (kind !== "drugs") { fireBottle(P, u); } break; }
   }
 
   // ---- places to eat
@@ -1396,6 +1398,7 @@
        rounds  columns { x, z, y, h, r }, rings { x, z, r0, r1 } in the floor (with y0, y1: a beam), stars { x, z, half }
        cases   bookcases { x, z, nx, nz, w, h } by the middle of their backs       furn  pieces { n, x, z, yaw, o } of city/furniture.js
        pics    paintings { x, y, z, nx, nz, w, h, f, home } by the middle of their backs, w by h over the frame (f: a plain one of dark wood)
+       marks   what is put up in a corridor { k, x, z, nx, nz, n }, k a name in MARKS or ART (n: the words by a door)
        sets    built pieces { k, x, z, nx, nz, … } of a country house, k a name in SETS
        ground  the floor between all of them */
   const BOARD = 0x7c4e30, BOARDD = 0x4e3220, HALLWALL = { tint: 0xe4dbc6, dado: { h: 1.1, mat: "marble", tint: 0xd2c8b6, cap: 0xb09a72 }, skirt: 0x4e463c, skirtH: 0.16, casing: 0x62432c, crown: 0xf2ecdd, crownH: 0.17 };
@@ -1483,6 +1486,21 @@
   }
   /* THE BUILT PIECES OF A COUNTRY HOUSE: the penthouse's bar, billiards, piano and bookcases (city/penthouse.js), the homes' own hearth
      (city/fitout_parts.js). (s.x, s.z) the middle of its back or of itself, yaw the way it faces, s.h the house's timber. */
+  // the grid of the building itself as a room's frame (u = x, v = z), for a piece whose place is known
+  const GRID = { ax: 1, az: 0, nx: 0, nz: 1, x: function (u) { return u; }, z: function (u, v) { return v; }, rect: function (x0, z0, x1, z1) { return { x0: x0, z0: z0, x1: x1, z1: z1 }; }, box: function (Q, u, v, yb, du, h, dv, col, o) { return Q.box(u, yb + h / 2, v, du, h, dv, col, o); } };
+  /* WHAT IS PUT UP IN A PUBLIC CORRIDOR beside what hangs in the other rooms (ART): the name by a door, a fire point, a seal. */
+  const MARKS = {
+    sign: function (P, m) { const U = signUV(m.n); if (!U) return; P.box(0, 1.56, 0.007, 0.36, 0.125, 0.014, 0x9a9ea2, { faces: P.sides(31) }); P.sheet(0, 1.6225, 0.0155, 0.34, 0.105, "signpage", U); },
+    fire: function (P) { P.box(0, 1.1, 0.008, 0.34, 0.66, 0.014, 0xe9e6de, { faces: P.sides(31) }); fireBottle(P, 0); if (page()) P.sheet(0, 1.55, 0.0165, 0.24, 0.24, "shoppage", UVR.pull); },
+    wanted: function (P) { if (page()) for (const e of [-1, 1]) { P.box(e * 0.26, 1.4, 0.01, 0.42, 0.56, 0.02, 0x2a2622, { faces: P.sides(31) }); P.sheet(e * 0.26, 1.68, 0.0215, 0.37, 0.5, "shoppage", e < 0 ? UVR.wanted : UVR.wanted2); } },
+    // a bronze seal on a stone wall: two rings, a field, a star standing on it
+    seal: function (P, m, B, yaw) {
+      const FP = CBZ.fitoutProps, FK = CBZ.forms, R = m.r, f = FP.pen(B, m.x, m.z, yaw, { free: true }), y = m.y, n = phone() ? 28 : 44, BZ = 0x8a6a35, disc = function (z, dia, d, c) { f.put({ form: FK.pose(FK.shape({ cyl: 1, seg: n }, dia, d, dia), Math.PI / 2, 0, 0) }, 0, y, z, 1, 1, 1, c, { mat: "paint" }); };
+      disc(0.02, 2 * R, 0.04, BZ); disc(0.032, 1.84 * R, 0.04, 0x1f2c48); disc(0.038, 1.36 * R, 0.04, BZ); disc(0.046, 1.28 * R, 0.04, 0x2a3a5c);
+      f.form(FK.sheet("star5", 10, 1, function (u, v) { const i = Math.round(u * 10), a = Math.PI / 2 + i * Math.PI / 5, q = (i % 2 ? 0.2 : 0.52) * v; return [Math.cos(a) * q, Math.sin(a) * q, 0.05 * (1 - v)]; }), 0, y, 0.068, 0xd0a24a, { mat: "paint" });
+      for (let i = 0; i < 12; i++) { const a = (i + 0.5) * Math.PI / 6; f.put({ form: FK.pose(FK.shape({ cyl: 1, seg: 5 }, 0.07 * R, 0.014, 0.07 * R), Math.PI / 2, 0, 0) }, Math.cos(a) * 0.8 * R, y + Math.sin(a) * 0.8 * R, 0.056, 1, 1, 1, 0xd0a24a, { mat: "paint" }); }
+    },
+  };
   const ATCORE = { free: true }, SETS = {      // (the stair's own wall is a wall to stand against)
     fire: function (B, s, yaw) {
       const FP = CBZ.fitoutProps, T = FP.things, f = FP.pen(B, s.x, s.z, yaw).at(0, 0.012), V = FP.fireplace(f, 0, "rich", Object.assign({ w: 1.6, seed: 3, wall: 0xe4d9bf }, s.o)), m = f.at(0, V.deep + 0.06, 0, V.shelf);
@@ -1563,12 +1581,13 @@
     for (const g of I.rings || []) ringOf(B, g);
     yield;
     // the books, and what nobody has a post at
-    (I.cases || []).forEach(function (c, i) { const F = { ax: 1, az: 0, nx: 0, nz: 1, x: function (u) { return u; }, z: function (u, v) { return v; }, rect: function (x0, z0, x1, z1) { return { x0: x0, z0: z0, x1: x1, z1: z1 }; }, box: function (Q, u, v, yb, du, h, dv, col, o) { return Q.box(u, yb + h / 2, v, du, h, dv, col, o); } }; B.whole(function () { bookcase(B, Piece(B, F, c.x, c.z, Math.round(c.nx), Math.round(c.nz)), c.w, c.h - 0.06, 3 + i * 7, I.cases.length > 10); }); });
+    (I.cases || []).forEach(function (c, i) { B.whole(function () { bookcase(B, Piece(B, GRID, c.x, c.z, Math.round(c.nx), Math.round(c.nz)), c.w, c.h - 0.06, 3 + i * 7, I.cases.length > 10); }); });
     if (I.pics && CBZ.cityPictures && CBZ.fitoutProps) { yield* CBZ.cityPictures.ready(); const n = [(B.floor.k | 0) * 2, (B.floor.k | 0) * 2]; 
       // (nothing hangs behind a bookcase)
       const behind = function (p) { return (I.cases || []).some(function (c) { return c.nx * p.nx + c.nz * p.nz > 0.9 && Math.abs((p.x - c.x) * c.nx + (p.z - c.z) * c.nz) < 0.3 && Math.abs((p.x - c.x) * c.nz - (p.z - c.z) * c.nx) < (c.w + p.w) / 2 && p.y - p.h / 2 < c.h; }); };
       for (const p of I.pics) if (!behind(p)) { const k = n[p.h > p.w * 0.95 ? 0 : 1]++; painting(B, p, p.home ? 3 * (k >> 1) + 1 + (k & 1) : k); }      // (the state house hangs in no home)
     }
+    if (I.marks) { page(); hallPage(); yield; for (const m of I.marks) { const P = Piece(B, GRID, m.x, m.z, Math.round(m.nx), Math.round(m.nz)), q = MARKS[m.k] || ART[m.k]; if (q) q(P, MARKS[m.k] ? m : 0.5, B, Math.atan2(m.nx, m.nz)); } }
     for (const f of I.furn || []) { yield; B.furn(f.n, f.x, f.z, f.yaw, f.o || undefined); }
     for (const s of I.sets || []) { yield; SETS[s.k](B, s, Math.atan2(s.nx, s.nz)); }
     if (FP.wheel) for (const s of stars) FP.wheel(B, s.x, s.z, s.half, B.fy, s.cols || { light: 0xe9e0cc, dark: 0x7d6a4c, ground: 0xcfc4ae, ring: 0x5f6e62, line: 0xb89a5c, corner: 0xded5c3 });

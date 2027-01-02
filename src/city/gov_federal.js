@@ -479,7 +479,7 @@
       if (OK && OK.vending) {
         const p = C.A.at(1.0, -C.sd * (C.half - 0.5));
         if (C.h.clear(p.x, p.z, 0.4) && !doorKept(C.h, C.y, p.x, p.z, 0.5)) {
-          try { OK.vending(K.boxOf(C.h), p.x, C.y, p.z, C.sd * C.A.tx, C.sd * C.A.tz, { solid: true }); } catch (e) {}
+          try { OK.vending(C.K.boxOf(C.h), p.x, C.y, p.z, C.sd * C.A.tx, C.sd * C.A.tz, { solid: true }); } catch (e) {}
         }
       }
       const tb = C.put("table", C.dep * 0.5, -C.sd * Math.min(1.2, C.half - 1.6), C.yS, { len: 1.5, deep: 0.85, seats: 4 });
@@ -945,6 +945,54 @@
     return regs;
   }
 
+  /* ---- WHAT IS PUT UP IN THE CORRIDORS -----------------------------------------
+     The name by every door, and along the walls between the doors what a ministry has there: framed pictures, a board of notices, a fire point,
+     a bench now and then. All of it goes in the floor's book and is drawn with the rooms' finishes (city/fitout_rooms.js MARKS, painting). */
+  const NAMES = { team: "bullpen", office: "office", exec: "private", conf: "meeting", files: "records", library: "library", lab: "lab", server: "server", wc: "wc", training: "training", break: "breakroom", store: "stores", plant: "plant", evidence: "evidence", lockers: "lockers", interview: "interview", mail: "sorting", guard: "security", visitor: "enquiries" };
+  const HUNG = { agency: ["pic", "fire", "", "notice", "bench", "", "pic", "wanted", "", "pic"], army: ["pic", "fire", "bench", "notice", "pic", ""], chief: ["face", "bench", "", "face", "fire", "", "pic"], lobby: ["face", "face", "bench"] };
+  function marks(PF, regs, name) {
+    const K = PF.K, book = K.book && K.book(); if (!book || !book.pics) return;
+    const army = PF.V < 30 && name !== "fedlobby" && name !== "fedoffices", M = book.marks || (book.marks = []), SIDE = { d0: ["d1", 1], d1: ["d0", -1], t0: ["t1", 1], t1: ["t0", -1] }; const left = { fire: 4, notice: 3, wanted: 2, bench: 8 }; let n = Math.floor(h01(PF.h.ox, PF.h.oz, 0xC0 + PF.k) * 6);
+    for (const C of regs) {
+      const lobby = C.kind === "block" && C.sub === "securitylobby"; if (C.kind !== "corr" && C.kind !== "pass" && !lobby) continue;
+      for (const e of ["d0", "d1", "t0", "t1"]) {
+        const c = C[e], lat = e[0] === "d", s = SIDE[e][1], opp = SIDE[e][0], a0 = lat ? C.t0 : C.d0, a1 = lat ? C.t1 : C.d1, wide = lat ? C.d1 - C.d0 : C.t1 - C.t0;
+        if (lat ? c < E || c > PF.V - E : Math.abs(c) > PF.U - E) continue;
+        const at = function (u, off) { return lat ? PF.at(c + s * off, u) : PF.at(u, c + s * off); }, N = lat ? PF.n : PF.td, nx = N.x * s, nz = N.z * s, face = T / 2 + 0.018, shut = [], kept = [];
+        const put = function (k, u, o) { const p = at(u, face); M.push(Object.assign({ k: k, x: p.x, z: p.z, nx: nx, nz: nz }, o)); };
+        // the stretches of it that are a wall, and the doors in them
+        for (const R of regs) {
+          if (R === C || Math.abs(R[opp] - c) > E) continue; const q0 = Math.max(a0, lat ? R.t0 : R.d0), q1 = Math.min(a1, lat ? R.t1 : R.d1); if (q1 - q0 < 0.1) continue;
+          if (needWall(R, opp, C, e) && R.glass !== opp && C.glass !== e && !R.line) shut.push([q0, q1]);
+          for (const D of R.doors) if (D.e === opp) {
+            kept.push([D.c - D.w / 2 - 0.62, D.c + D.w / 2 + 0.62]); let w = NAMES[R.kind]; if (w === "bullpen" && army) w = "planning"; if (!w || R.glass === opp || D.c < a0 || D.c > a1) continue;
+            const g = D.c + D.w / 2 + 0.38 < q1 - 0.2 ? 1 : -1, u = D.c + g * (D.w / 2 + 0.38); if (u > q0 + 0.2 && u < q1 - 0.2) put("sign", u, { n: w });
+          }
+        }
+        for (const D of C.doors) if (D.e === e) kept.push([D.c - D.w / 2 - 0.62, D.c + D.w / 2 + 0.62]);
+        if (lobby) { const DB = Math.min(C.d1 - C.d0 - 7.2, 11.5); if (!lat) kept.push([DB - 0.5, DB + 0.7], [0, 0.8]); }
+        // (the men posted along a long corridor stand with their backs to this side of it)
+        if (C.kind === "corr" && a1 - a0 >= 22 && s < 0) for (const q of [0.28, 0.72]) { const u = a0 + (a1 - a0) * q; kept.push([u - 0.55, u + 0.55]); }
+        shut.sort(function (p, q) { return p[0] - q[0]; }); const runs = []; for (const q of shut) { const L = runs[runs.length - 1]; if (L && q[0] - L[1] < 0.05) L[1] = Math.max(L[1], q[1]); else runs.push(q.slice()); }
+        kept.sort(function (p, q) { return p[0] - q[0]; });
+        for (const q of runs) {
+          let u = q[0] + 0.25; const free = []; for (const k of kept.concat([[q[1] - 0.25, 1e9]])) { if (k[0] > u) free.push([u, Math.min(k[0], q[1] - 0.25)]); u = Math.max(u, k[1]); }
+          for (const g of free) for (const v of PF.F.clearRuns(g[0], g[1], function (z) { return at(z, 0.5); })) {
+            const len = v[1] - v[0]; if (len < (lobby ? 1.1 : 1.6)) continue; const many = Math.max(1, Math.round(len / (lobby ? 3.2 : 4.8)));
+            for (let i = 0; i < many; i++) {
+              const L = lobby ? HUNG.lobby : name === "directorsuite" ? HUNG.chief : army ? HUNG.army : HUNG.agency, x = v[0] + (i + 0.5) * len / many, room = Math.min(len / many, 2 * Math.min(x - v[0], v[1] - x)); let k = L[n++ % L.length];
+              if (!k) continue;
+              if (k === "bench" && (room < 1.7 || wide < 2.2)) k = "pic"; if (left[k] != null && left[k]-- <= 0) k = "pic";
+              if (k === "notice" || k === "wanted" || k === "fire") { put(k, x); continue; }
+              if (k === "bench") { const p = at(x, T / 2 + 0.3); book.furn.push({ n: "bench", x: p.x, z: p.z, yaw: Math.atan2(nx, nz), o: { len: 1.5, back: false, tone: { wood: 0x6e4830 } } }); }
+              const tall = k === "face", p = at(x, T / 2 + 0.02); book.pics.push({ x: p.x, z: p.z, y: PF.y + (k === "bench" ? 1.78 : 1.66), nx: nx, nz: nz, w: tall ? 0.78 : Math.min(1.25, room - 0.2), h: tall ? 1.02 : Math.min(0.92, (room - 0.2) * 0.74), f: name === "directorsuite" ? 0 : 1 });
+            }
+          }
+        }
+      }
+    }
+  }
+
   /* ---- THE ENTRY -------------------------------------------------------------- */
   function plan(name, r, h, opts, K) {
     if (CBZ.CONFIG && CBZ.CONFIG.GOV_FEDERAL_PLAN === false) return null;
@@ -983,6 +1031,7 @@
         else if (DRESS[R.kind]) { DRESS[R.kind](R.kind === "lobby" ? roomCtx(PF, R, anchors, "d0", PF.doorT) : roomCtx(PF, R, anchors)); AUD.rooms++; }
       } catch (e) { if (window.console) console.error("[gov federal] " + R.kind, e); }
     }
+    marks(PF, regs, name);
     flushLights(PF);
     AUD.floors++; AUD.anchors += anchors.length;
     return { anchors: anchors };
