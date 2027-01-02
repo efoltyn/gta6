@@ -112,6 +112,26 @@ function reply(id, payload) {
   postMessage(Object.assign({ id: id }, payload));
 }
 
+/* THE PAGE HE CAME FROM MAY STILL HOLD THE FILES (one page at a time can): its own worker ends a moment after it. The library,
+   asked then, fails for good: it keeps the files it did get, and removes the whole store on its way out, his save with it. And
+   the page opened the other store (kvvfs), with an older save in it or a life he had ended. So each file is tried here first,
+   four times a second for three seconds, and the library is asked only when all of them are free. */
+const POOL = "cbz-sqlitedb-sahpool";
+async function filesFree() {
+  try {
+    const top = await (await navigator.storage.getDirectory()).getDirectoryHandle("." + POOL), dir = await top.getDirectoryHandle(".opaque");
+    for await (const h of dir.values()) if (h.kind === "file") await (await h.createSyncAccessHandle()).close();
+  } catch (e) { return !(e && (e.name === "NoModificationAllowedError" || e.name === "InvalidStateError")); }      // (no such folder: the first visit. Anything else is the library's to say)
+  return true;
+}
+async function pool(sqlite3) {
+  for (let i = 0; !(await filesFree()); i++) {
+    if (i === 12) throw new Error("the save's files are held by another page");
+    await new Promise(function (r) { setTimeout(r, 250); });
+  }
+  return sqlite3.installOpfsSAHPoolVfs({ name: POOL });
+}
+
 function handleInit(m) {
   // NOTE: VENDOR_DIR is intentionally hardcoded relative to THIS worker
   // script's own location (src/workers/), not to sqlitedb.js's page-root-
@@ -125,7 +145,7 @@ function handleInit(m) {
   return self.sqlite3InitModule({
     locateFile: function (path) { return VENDOR_DIR + path; },
   }).then(function (sqlite3) {
-    return sqlite3.installOpfsSAHPoolVfs({ name: "cbz-sqlitedb-sahpool" });
+    return pool(sqlite3);
   }).then(function (poolUtil) {
     db = new poolUtil.OpfsSAHPoolDb("/" + (m.dbName || "cbz-cityworld") + ".sqlite3");
     db.transaction(function () {

@@ -490,7 +490,7 @@
   if (!CBZ) return;
 
   const VENDOR_DIR = "src/vendor/sqlite-wasm/jswasm/";
-  const WORKER_URL = "src/workers/sqlitedb-worker.js?v=real1227c";
+  const WORKER_URL = "src/workers/sqlitedb-worker.js?v=held0102";
   const DB_NAME = "cbz-cityworld";
   const WORLD_BLOB_KIND = "world", WORLD_BLOB_ID = "cityworld";
   const LEGACY_STORE_KEY = "CBZ_CITY_WORLD_V2"; // city/worldstate.js's own STORE_KEY
@@ -512,6 +512,16 @@
   const pending = Object.create(null);
   let inFlight = false, queuedWrite = null; // simple one-writer-at-a-time coalescing
   let writesBlocked = false;                // a confirmed NEW LIFE blocks resurrection until reload
+  /* THE DATABASE IS PUT AWAY ONCE IT HAS BEEN READ. Its worker (the wasm and its 400 KB of code) stood at some
+     30 MB for as long as the page did, to hold a save that localStorage holds too. It is read at the start, both
+     copies are brought level, and the worker ends. It comes back if localStorage ever refuses a write (a save past
+     the quota, what this file is for) and then stays. */
+  let parked = false, waking = null, stayUp = false;
+  // WHEN THE WORLD, AND ALL CHARACTERS, WERE LAST WIPED. There are two stores (the worker's files, and kvvfs when those cannot be
+  // had) and a wipe reaches the one that is open: what the other still holds from before is not read back.
+  const WIPED_KEY = "CBZ_CITY_WIPED_AT", ALL_WIPED_KEY = "CBZ_CITY_ALL_WIPED_AT";
+  const before = (stamp, key) => { try { const at = +localStorage.getItem(key) || 0; return at > 0 && (+stamp || 0) <= at; } catch (e) { return false; } };
+  const wiped = (key) => { try { localStorage.setItem(key, String(Date.now())); } catch (e) {} };
 
   function logBackendOnce() {
     if (warnedBackend) return;
@@ -549,6 +559,7 @@
     }
     return {
       init: function () { return send({ op: "init", dbName: DB_NAME, vendorDir: VENDOR_DIR }); },
+      stop: function () { worker.terminate(); worker = null; },
       run: function (statements) { return send({ op: "batch", statements: statements }); },
       query: function (sql, params) { return send({ op: "query", sql: sql, params: params || [] }); },
     };
@@ -637,7 +648,9 @@
       }).then(function (haveBackend) {
         logBackendOnce();
         if (!haveBackend) return null;
-        return loadWorldAndMaybeMigrate().then(function (k) { return loadVault().then(function () { return k; }); });
+        return loadWorldAndMaybeMigrate().then(function (k) {
+          return loadVault().then(function () { setTimeout(park, 0); return k; });
+        });
       });
     });
     return runInit;
@@ -719,6 +732,7 @@
     return blobGet(WORLD_BLOB_KIND, WORLD_BLOB_ID).then(function (json) {
       if (json != null) {
         try { cache = JSON.parse(json); } catch (e) { cache = null; }
+        if (cache && before(cache.lastSaved, WIPED_KEY)) cache = null;
         return backendKind;
       }
       // fresh backend: is there a legacy save to import, one time only?
@@ -750,7 +764,7 @@
 
   function loadVault() {
     return blobGet(VAULT_BLOB_KIND, VAULT_BLOB_ID).then(function (json) {
-      if (json) { vaultCache = json; return; }
+      if (json && !before(stampOf(json), ALL_WIPED_KEY)) { vaultCache = json; return; }
       let legacy = null;
       try { legacy = window.localStorage ? localStorage.getItem(LEGACY_VAULT_KEY) : null; } catch (e) { legacy = null; }
       if (!legacy) return;
@@ -758,10 +772,63 @@
       return backend.run(blobPutStatements(VAULT_BLOB_KIND, VAULT_BLOB_ID, legacy)).then(function () {}, function () {});
     }).catch(function (e) { console.warn("[sqlitedb] vault load failed (" + (e && e.message) + ")"); });
   }
+  // true when localStorage has this copy, or a newer one
+  function mirrorHolds(key, json, stamp) {
+    try {
+      let have = null;
+      try { have = JSON.parse(localStorage.getItem(key)); } catch (e) {}
+      if (!have || (+have[stamp] || 0) < (+JSON.parse(json)[stamp] || 0)) localStorage.setItem(key, json);
+      return true;
+    } catch (e) { return false; }
+  }
+  function stampOf(json) { try { return +JSON.parse(json).savedAt || 0; } catch (e) { return 0; } }
+  let leveled = false;
+  function park() {
+    if (stayUp || parked || writesBlocked || !backend || !backend.stop) return;   // (kvvfs has no worker to end)
+    if (inFlight || queuedWrite) { setTimeout(park, 2000); return; }
+    // (a session that was parked wrote the mirror only: the newer copy goes into the database first, so that it is never
+    //  more than one visit behind)
+    let m = null, v = null, raw = null;
+    try { m = JSON.parse(localStorage.getItem(LEGACY_STORE_KEY)); raw = localStorage.getItem(LEGACY_VAULT_KEY); v = JSON.parse(raw); } catch (e) {}
+    if (v && v.chars && (+v.savedAt || 0) > stampOf(vaultCache)) saveVaultJson(raw);
+    if (m && m.version === 2 && (+m.lastSaved || 0) > (+(cache && cache.lastSaved) || 0)) {
+      if (!leveled) { leveled = true; flushWrite(m, JSON.stringify(m)); setTimeout(park, 500); return; }
+    }
+    vaultChain.then(function () {
+      if (stayUp || parked || writesBlocked || !backend || inFlight || queuedWrite) return;
+      if (cache && cache.version === 2 && !mirrorHolds(LEGACY_STORE_KEY, JSON.stringify(cache), "lastSaved")) return;
+      if (vaultCache && !mirrorHolds(LEGACY_VAULT_KEY, vaultCache, "savedAt")) return;
+      backend.stop(); backend = null; parked = true;
+    });
+  }
+  // the browser may keep the page he leaves, whole, and its worker with the files: the next page could not have them
+  if (window.addEventListener) window.addEventListener("pagehide", function () {
+    if (!backend || !backend.stop || parked || waking || inFlight || queuedWrite) return;
+    backend.stop(); backend = null; parked = true;
+  });
+  function wake() {
+    stayUp = true;
+    if (waking) return waking;
+    if (!parked) return Promise.resolve();
+    parked = false; inFlight = true;          // what is saved meanwhile waits in queuedWrite
+    const b = backend = makeWorkerBackend();
+    waking = b.init().catch(function (e) {
+      console.warn("[sqlitedb] could not start again (" + (e && e.message) + ")");
+      b.stop(); backend = null;
+    }).then(function () {
+      inFlight = false; waking = null;
+      if (queuedWrite && backend) { const q = queuedWrite; queuedWrite = null; flushWrite(q.w, q.jsonStr); }
+    });
+    return waking;
+  }
   function saveVaultJson(json) {
-    if (writesBlocked || !backendKind || !backend || typeof json !== "string") return false;
+    if (writesBlocked || !backendKind || typeof json !== "string") return false;
     vaultCache = json;
-    vaultChain = vaultChain.then(function () {
+    if (parked) {
+      try { localStorage.setItem(LEGACY_VAULT_KEY, json); return true; } catch (e) { wake(); }
+    }
+    if (!backend) return false;
+    vaultChain = vaultChain.then(function () { return waking; }).then(function () {
       return backend.run(blobPutStatements(VAULT_BLOB_KIND, VAULT_BLOB_ID, json));
     }).catch(function (e) { console.error("[sqlitedb] vault save failed (" + (e && e.message) + ")"); });
     return true;
@@ -802,7 +869,9 @@
     writesBlocked = true;
     queuedWrite = null;
     cache = null;
-    return ready().then(function (kind) {
+    wiped(WIPED_KEY); wiped(ALL_WIPED_KEY);
+    return ready().then(function (kind) { return wake().then(function () { return kind; }); }).then(function (kind) {
+      if (kind && !backend) throw new Error("the save database did not start again");   // not cleared: say so
       if (!kind || !backend) return false;   // localStorage-only browser: already cleared by the caller
       return backend.run([
         { sql: "DELETE FROM containers", params: [] },
@@ -832,8 +901,20 @@
     // no-op (returns false) until the backend is ready — the caller must
     // NOT depend on this for durability until then; localStorage is still
     // the source of truth in that window, exactly as before this file existed.
+    wake: wake,                         // city/worldstate.js: localStorage refused a write
     saveWorld: function (w, jsonStr) {
-      if (writesBlocked || !backendKind || !backend) return false;
+      if (writesBlocked || !backendKind) return false;
+      if (!w) {                          // the run is over (city/death.js)
+        cache = null;
+        wiped(WIPED_KEY);
+        if (parked || waking) { queuedWrite = { w: w, jsonStr: jsonStr }; wake(); return false; }
+      }
+      if (parked || waking) {            // false: the mirror has to take this one
+        cache = w;
+        if (waking) { queuedWrite = { w: w, jsonStr: jsonStr != null ? jsonStr : JSON.stringify(w) }; return true; }
+        return false;
+      }
+      if (!backend) return false;
       try { flushWrite(w, jsonStr != null ? jsonStr : JSON.stringify(w)); return true; } catch (e) { return false; }
     },
     clearWorld: clearWorld,
@@ -851,7 +932,7 @@
     // (x,z)" outside the already-loaded scene) — exposed for a future wave,
     // exactly like CBZ.sqlitedb.peopleByChunk has no producer yet either.
     structByChunk: function (cx, cz, r) {
-      if (!backendKind) return Promise.resolve([]);
+      if (!backendKind || !backend) return Promise.resolve([]);
       cx |= 0; cz |= 0; r = Math.max(0, r | 0);
       return backend.query(
         "SELECT * FROM structures WHERE cx BETWEEN ? AND ? AND cz BETWEEN ? AND ? ORDER BY pieceId ASC",
@@ -859,7 +940,7 @@
       ).then(function (res) { return (res.rows || []).map(function (row) { return Object.assign({}, row, { data: JSON.parse(row.data) }); }); });
     },
     baseByChunk: function (cx, cz, r) {
-      if (!backendKind) return Promise.resolve([]);
+      if (!backendKind || !backend) return Promise.resolve([]);
       cx |= 0; cz |= 0; r = Math.max(0, r | 0);
       return backend.query(
         "SELECT * FROM bases WHERE cx BETWEEN ? AND ? AND cz BETWEEN ? AND ? ORDER BY baseId ASC",
@@ -867,7 +948,7 @@
       ).then(function (res) { return (res.rows || []).map(function (row) { return Object.assign({}, row, { data: JSON.parse(row.data), authorized: JSON.parse(row.auth || "[]") }); }); });
     },
     peopleByChunk: function (cx, cz, r) {
-      if (!backendKind) return Promise.resolve([]);
+      if (!backendKind || !backend) return Promise.resolve([]);
       cx |= 0; cz |= 0; r = Math.max(0, r | 0);
       return backend.query(
         "SELECT * FROM people WHERE alive = 1 AND cx BETWEEN ? AND ? AND cz BETWEEN ? AND ? ORDER BY sid ASC",

@@ -226,6 +226,7 @@
       if (window.localStorage) { localStorage.setItem(STORE_KEY, json); saved = true; }
     } catch (e) {
       if (usingSqlite && sqlite.warnMirrorSkipOnce) sqlite.warnMirrorSkipOnce(e);
+      else if (sqlite?.wake) { sqlite.wake(); saved = !!sqlite.saveWorld(w, json); }      // (put away after it was read: it starts again and takes this one)
     }
     if (!saved) return false;
     saveDirty = false;
