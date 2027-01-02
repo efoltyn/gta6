@@ -1567,7 +1567,7 @@
         const wc = worldCenterXZ(m);
         const tg0 = topGroupIndex(m);
         const isBld = !!(tg0.top && tg0.top.userData && tg0.top.userData.bld);
-        key = "T" + Math.floor(wc.x / TILE) + "," + Math.floor(wc.z / TILE) + (isBld ? "|B|" : "|S|") + key;
+        key = "T" + Math.floor(wc.x / TILE) + "," + Math.floor(wc.z / TILE) + (isBld || (CBZ.wallSkin && CBZ.wallSkin.kindOf(m.material)) ? "|B|" : "|S|") + key;      // (cut stone in the grounds goes with the buildings': a tile's street furniture has no kind to keep)
       }
       // inert deco: removed outright (unchanged) — but remember whose it was,
       // so batchHideGroup can later zero this building's slice of the shared mesh.

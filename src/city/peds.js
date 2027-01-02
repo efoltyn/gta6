@@ -1104,7 +1104,7 @@
     this._burnRun = this._agRec = this._cbRec = undefined;
     if (!SAFARI) {
       this._rkMet = this._errandTo = this._clubLine = this._kidHeld = this._dejectedT = this.regular = this.reUpT = this.loyalty = this._approachT =
-      this._deathPush = this._firedAt = this._firedT = this._in = this._inCorpseList = this._iqCov = this._iqCovT = this._iqCovering =
+      this._deathPush = this._shotBackT = this._firedAt = this._firedT = this._in = this._inCorpseList = this._iqCov = this._iqCovT = this._iqCovering =
       this._iqFiredT = this._iqHpLast = this._iqLaneT = this._iqM = this._iqPosDry = this._iqSupp = this._pedLand = this._refugeT = this._stormer =
       this._swap = this._vt = this._squareUpT = this.bodies = this._bcTight = this._bumpCount = this._fallSeen = this._mcond = this._pk = this.chin =
       this._iOnly = this._deskAnchor = this._cbzBag = this._keepFree = this._protRole = this._cbzWait = this._sicOn = this._cbzJob =
@@ -5234,7 +5234,7 @@
      fights back. Everyone else is left to the shared brain's threatened
      branch next think (alarmed > 0: flee / cower / report / intervene).
      A man on the floor is out of the fight. */
-  function struck(att, tgt, down) {
+  function struck(att, tgt, down, gun) {
     if (!tgt || tgt.dead || !att) return;
     // A STRAY ROUND OF HIS OWN SIDE IS AN ACCIDENT, not an attack (city/ownhouse.js)
     if (CBZ.ownStray && CBZ.ownStray(att, tgt)) { CBZ.ownSorry(att, tgt); if (down) tgt.rage = null; else tgt.fear = Math.min(10, (tgt.fear || 0) + 1); return; }
@@ -5243,7 +5243,7 @@
     if (att.isPlayer || att === CBZ.player || (CBZ.city && att === CBZ.city.playerActor)) {
       tgt._pHitT = CBZ.now;
       // ONE OF YOUR OWN: he does not take you for his enemy (city/ownblow.js has him)
-      if (CBZ.ownBlow && CBZ.ownBlow(tgt, { down: down })) return;
+      if (CBZ.ownBlow && CBZ.ownBlow(tgt, { down: down, gun: gun })) return;
     }
     if (tgt.armoredGuard && tgt.inCar?.armoredTruck) CBZ.cityArmored.attacked(tgt.inCar, att);
     if (tgt._propLie || tgt._propBed) {
@@ -5381,9 +5381,10 @@
     }
     ped.hp -= dmg;
     if (CBZ.body && CBZ.body.hit && (fx !== ped.pos.x || fz !== ped.pos.z)) CBZ.body.hit(ped, { fromX: fx, fromZ: fz, dir: imp.dir, force: imp.force || 3 });
-    if (att) struck(att, ped, false);
+    const shot = !!(imp.shot || imp.cause === "shot");
+    if (att) struck(att, ped, false, shot);
     else { ped.alarmed = Math.max(ped.alarmed || 0, 4); ped.fear = Math.min(10, (ped.fear || 0) + 2); }
-    if (imp.shot || imp.cause === "shot") survivedShot(ped, fx, fz);
+    if (shot && !(att && !(CBZ.ownHouse && CBZ.ownHouse(ped, att) === "house") && shotBack(ped, att))) survivedShot(ped, fx, fz);
     if (byP && CBZ.cityCrime) CBZ.cityCrime(50, { x: ped.pos.x, z: ped.pos.z, type: "assault" });
   };
   /* A STREET ROUND INTO A LIVING MAN (NPC or cop fire): CBZ.verbs.shot, the
@@ -7482,7 +7483,7 @@
         // fallback branch) and keeps fighting; only one with nowhere to go runs.
         // The old line sent every wounded body sprinting into the open street,
         // which is most of "they dont make a good effort at staying alive".
-        const _hurtBail = !ped._stormer && ped.hp < ped.maxHp * 0.3 && ped.aggr < (B.violent || 0.88);
+        const _hurtBail = !ped._stormer && !hitLately(ped) && ped.hp < ped.maxHp * 0.3 && ped.aggr < (B.violent || 0.88);
         if (_hurtBail && !(_iqOn && ped.armed && CBZ.combatIQ.cover && CBZ.combatIQ.cover(ped, ped.rage.pos.x, ped.rage.pos.z))) {
           ped.rage = null; ped.state = "flee"; fleeFrom(ped, ped.pos.x + ddx, ped.pos.z + ddz);
         }
@@ -8287,6 +8288,28 @@
     return true;
   }
   CBZ.citySurvivedShot = survivedShot;
+  /* SHOT, ON HIS FEET, AND HE HAS A GUN: it comes out and he shoots back at whoever did it. Nothing he was in the middle of
+     comes first: a word to you, his hands up, a seat, a run for it. For a quarter of a minute he does not weigh it up either
+     (hitLately: sizeup's read, the bolt at low health, the quarrel kept to fists). False: he has none, or cannot. */
+  function shotBack(ped, by) {
+    if (!ped || !by || ped.dead || ped.ko > 0 || ped.child || ped.restraint || ped._custody || ped._order || CBZ.vitals?.cuffable?.(ped)) return false;
+    const H = ped._holster, gun = (ped.armed && ped.weapon) || (H && H.weapon) || (!ped._noGun && ped._beltGun), W = gun && CBZ.weaponById && CBZ.weaponById(gun);
+    if (!gun || W && W.melee) return false;
+    if (ped._ladder && CBZ.cityLadder) CBZ.cityLadder.cancel(ped);
+    if (ped.controlled && CBZ.cityErrand) CBZ.cityErrand.free(ped);
+    if (H) { ped._holster = null; ped.ammo = H.ammo; }
+    ped.armed = true; ped.weapon = gun; if (!(ped.ammo > 0)) ped.ammo = 12;
+    if (ped._holstered && CBZ.actorHolster) CBZ.actorHolster(ped, false);
+    if (!ped.inCar) { if (ped._propSeat || ped._propBed) CBZ.propStand?.(ped); else if (ped.char && ped.char.sitting) leaveSit(ped); }
+    ped.surrender = false; ped.surrenderT = 0; ped.poseHandsUp = false; ped.poseCower = 0; if (ped.char) { ped.char.handsUp = false; ped.char.surrender = false; }
+    ped._cbResp = null; ped._cbUntil = 0; ped._cbAfter = null; ped._routT = 0; ped._mugFleeT = 0; ped._squareUp = null; ped._fleeTill = 0; ped.pause = 0;
+    ped.rage = ped.mem = by; ped.state = "fight"; ped.alarmed = Math.max(ped.alarmed || 0, 8); ped.attackCD = Math.min(ped.attackCD || 0, 0.25);
+    ped._shotBackT = (CBZ.now || 0) + 15000;
+    if (CBZ.gunDiscipline && CBZ.gunDiscipline.trigger) CBZ.gunDiscipline.trigger(ped, "ward", 3);
+    return true;
+  }
+  const hitLately = (ped) => ped._shotBackT > (CBZ.now || 0);
+  CBZ.cityShotBack = shotBack; CBZ.cityHitLately = hitLately;
 
   function markGunpoint(ped, hold, source) {
     if (!ped || ped.dead || ped.ko > 0 || ped.controlled || ped.restraint || escaping(ped)) return false;

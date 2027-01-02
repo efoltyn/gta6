@@ -4457,6 +4457,8 @@
       CBZ.cityKOPed && CBZ.cityKOPed(a, fx, fz); down = true;       // taser → KO
     } else {
       if (lethalHead) a.hp = 0; else a.hp -= dmg;
+      // one of your own people: he and whoever saw it (city/ownblow.js), and they see a dead man too
+      const own = !!(CBZ.ownBoss && CBZ.ownBoss(a)) && CBZ.ownBlow(a, { gun: true, down: a.hp <= 0 });
       // THE BODY DECIDES (systems/vitals.js): the head, the heart, a riddled
       // chest kill here; a man whose hp ran out otherwise goes DOWN, awake,
       // bleeding hard, and dies of it only if nobody wraps it in time
@@ -4490,10 +4492,9 @@
         // Route wounded civilians away from the shooter immediately. Armed
         // defenders and guards keep their existing self-defence response.
         const B = (CBZ.CITY && CBZ.CITY.aggro) || {};
-        // (one of your own does not: city/ownblow.js)
-        if (CBZ.ownBlow && CBZ.ownBlow(a, { gun: true })) { /* his */ }
-        else if (!CBZ.citySurvivedShot?.(a, fx, fz) && !a.rage) {
-          if (a.armed || a._holster || a.aggr >= (B.bold || 0.5)) { a.rage = CBZ.city.playerActor; a.state = "fight"; a.alarmed = Math.max(a.alarmed || 0, 6); }
+        if (own) { /* his */ }
+        else if (!CBZ.cityShotBack(a, CBZ.city.playerActor) && !CBZ.citySurvivedShot?.(a, fx, fz) && !a.rage) {
+          if (a.armed || a.aggr >= (B.bold || 0.5)) { a.rage = CBZ.city.playerActor; a.state = "fight"; a.alarmed = Math.max(a.alarmed || 0, 6); }
           else { a.state = "flee"; a.alarmed = Math.max(a.alarmed || 0, 6); }
         }
       }

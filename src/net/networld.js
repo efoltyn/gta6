@@ -647,7 +647,7 @@
       } else {
         CBZ.body && CBZ.body.hit && CBZ.body.hit(a, { fromX: fx, fromZ: fz, force: m.melee ? 5 : (m.head ? 6.5 : 4.5), knockdown: m.melee && Math.random() < 0.3 ? 1 : 0 });
         const B = (CBZ.CITY && CBZ.CITY.aggro) || {};
-        if ((m.melee || !CBZ.citySurvivedShot?.(a, fx, fz)) && !a.rage && R) {
+        if ((m.melee || !CBZ.cityShotBack(a, R) && !CBZ.citySurvivedShot?.(a, fx, fz)) && !a.rage && R) {
           if (a.armed || a._holster || a.aggr >= (B.bold || 0.5)) { a.rage = R; a.state = "fight"; a.alarmed = Math.max(a.alarmed || 0, 6); }
           else { a.state = "flee"; a.alarmed = Math.max(a.alarmed || 0, 6); }
         }

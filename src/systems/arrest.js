@@ -492,11 +492,8 @@
       const dx = p.x - P.pos.x, dz = p.z - P.pos.z;
       if (dx * dx + dz * dz <= R * R) n++;
     }
-    for (let k = 0; k < HELP.length; k++) { const M = HELP[k]() || []; for (let i = 0; i < M.length; i++) { const o = M[i], p = posOf(o); if (o !== except && usable(o) && p && (p.x - P.pos.x) * (p.x - P.pos.x) + (p.z - P.pos.z) * (p.z - P.pos.z) <= R * R) n++; } }
     return n;
   };
-  // whoever else has hold of you and is no policeman (a function that names them)
-  const HELP = []; A.addHelpers = function (fn) { if (typeof fn === "function") HELP.push(fn); };
   // is `o` behind the player (the player's back to him)?
   A.behind = function (o) {
     const P = CBZ.player, pc = CBZ.playerChar, p = posOf(o);

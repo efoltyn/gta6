@@ -2,8 +2,8 @@
 // President ("president") or as somebody else ("street", the President is an NPC).
 // Used by tools/football-check.mjs and tools/handsoff-check.mjs.
 import { loadGame, startRun } from "./city-node.mjs";
-export async function presWorld(origin, device = "desktop") {
-  const W = loadGame({ frontier: true, search: "seed=90210", device }), C = W.CBZ; let played = 0, bad = 0, n = 0;
+export async function presWorld(origin, device = "desktop", frontier = true) {
+  const W = loadGame({ frontier, search: "seed=90210", device }), C = W.CBZ; let played = 0, bad = 0, n = 0;
   C.onUpdate(0.001, (dt) => { played += dt; });
   const sim = async (sec, each) => { const from = played; while (played - from < sec) { await W.play(1); if (each && each(played - from) === false) break; } return played - from; };
   const until = async (sec, f) => { let hit = false; await sim(sec, () => !(hit = !!f())); return hit; };

@@ -9563,6 +9563,17 @@
           if (skc !== kc) skc.push(entry);
         }
       };
+      // (finished with the hall's other walls when it is fitted out: the two beside the doorway are one wall with a doorway in it, and
+      //  a wall that stops short of the stair core is finished up to it)
+      if (CBZ.stoodWall) {
+        const put = function (a0, a1, gaps) {
+          const short = function (v, e) { return cuts.some(function (c) { return Math.abs(v - c[e > 0 ? 0 : 1]) < 0.01; }) ? v + e * (pad - 0.09) : v; }, c = inx * (-halfIn + backDepth) + inz * (-halfIn + backDepth), q = tx + tz;
+          const e0 = short(a0, -1) * q, e1 = short(a1, 1) * q;
+          CBZ.stoodWall(b, { axis: along ? "z" : "x", at: c, t: PWT, lo: Math.min(e0, e1), hi: Math.max(e0, e1), top: WALLH, gaps: gaps.map(function (g) { return { c: g * q, w: gapW, h: WALLH - 0.36 - groundTop(b) }; }) });
+        };
+        const wide = spans.filter(function (q) { return q[1] - q[0] >= 0.2; }), l = gapClear && wide.find(function (q) { return Math.abs(q[1] - (gapLat - gapW / 2)) < 0.01; }), r = gapClear && wide.find(function (q) { return Math.abs(q[0] - (gapLat + gapW / 2)) < 0.01; });
+        for (const q of wide) if (q === l && r) put(l[0], r[1], [gapLat]); else if (!(q === r && l)) put(q[0], q[1], []);
+      }
       for (let s = 0; s < spans.length; s++) {
         const a0 = spans[s][0], a1 = spans[s][1]; if (a1 - a0 < 0.2) continue;
         const latC = (a0 + a1) / 2, len = a1 - a0;

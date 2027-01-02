@@ -43,13 +43,6 @@
       cell(11, function () { wash("#c99a3a", "#8f6420", 0, 256); dab(420, 0, 256, 0, 256, 5, 5, ["#f2cf6a", "#a8782a", "#ffe9a8", "#7a5216"], 0.55); const g = c.createRadialGradient(128, 104, 8, 128, 104, 70); g.addColorStop(0, "#0a1430"); g.addColorStop(0.7, "#1a2c5a"); g.addColorStop(1, "#5a2a1c"); c.fillStyle = g; c.beginPath(); c.arc(128, 104, 66, 0, 7); c.fill(); for (let i = 0; i < 24; i++) { const a = i * PI / 12; c.strokeStyle = i % 2 ? "#7a1f1a" : "#f6e2a0"; c.lineWidth = 3; c.beginPath(); c.moveTo(128 + Math.cos(a) * 72, 104 + Math.sin(a) * 72); c.lineTo(128 + Math.cos(a) * (92 + (i % 3) * 10), 104 + Math.sin(a) * (92 + (i % 3) * 10)); c.stroke(); } c.fillStyle = "#14203e"; c.beginPath(); c.moveTo(70, 256); c.lineTo(112, 176); c.lineTo(144, 176); c.lineTo(186, 256); c.fill(); dab(60, 80, 176, 190, 256, 6, 6, ["#c5301f", "#f2cf6a", "#2a5f8a"], 0.8); });
     });
   }
-  /* THE CITY'S PICTURES, for whoever hangs one (the state rooms, city/interior_programs.js statePainting): the sheet as a
-     decal, and of picture i the part that fits a frame w by h without squeezing anybody's face */
-  CBZ.cityPictures = {
-    faces: [1, 2, 6], views: [0, 4, 5],
-    id: function () { const p = pictures(); return p && CBZ.fitoutDecalTex && CBZ.fitoutDecalTex("pictures", p.tex) ? "pictures" : null; },
-    uv: function (i, w, h) { const a = w / h, x = (i % 4) / 4, y = 1 - ((i / 4) | 0) / 4, u = 0.25 * min(1, a), v = 0.25 * min(1, 1 / a), top = i === 1 || i === 2 || i === 6 ? 0.1 : 0.5; return [x + (0.25 - u) / 2, y - v - (0.25 - v) * top, x + (0.25 + u) / 2, y - (0.25 - v) * top]; },
-  };
   function words2() {
     return V.sheet("museum-words", 512, 512, function (c) {
       c.fillStyle = "#cfc6b2"; c.fillRect(0, 0, 512, 64); V.words(c, "STRAIT MUSEUM OF ART", 10, 4, 492, 56, "#3a3428", "Georgia, serif");
