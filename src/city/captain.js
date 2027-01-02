@@ -1147,18 +1147,17 @@
   }
   function unloadCrates(kind, dock) {
     nCratesDelivered += kind.crates.length;
-    const q = dock.walk ? (dock.quay || dock) : null;
-    let n = 0;
-    for (const cr of kind.crates) {
-      if (hold) { try { hold.release(cr); } catch (e) {} }
-      if (cr.group && cr.group.parent) {
-        if (q) cr.group.position.set(q.x + (n % 3) * 1.1 - 1.1, 0.4, q.z + Math.floor(n / 3) * 1.1 + 1.5);
-        else cr.group.parent.remove(cr.group);          // a lighter takes them alongside
-      }
-      n++;
-    }
-    // the quay's stack stands until nobody looks at it (nine seconds after the last one it was gone under your nose)
-    if (q) for (const cr of kind.crates) CBZ.unseen(cr.group, function () { if (cr.group.parent) cr.group.parent.remove(cr.group); });
+    const q = dock.walk ? (dock.quay || dock) : null, H = hold;
+    // the dock crew has each one off while nobody looks at it: it stands on the quay then (if nobody looks there either) for a minute
+    // and until nobody does
+    kind.crates.forEach(function (cr, n) {
+      if (cr.group) CBZ.unseen(cr.group, function () {
+        if (H) { try { H.release(cr); } catch (e) {} }
+        const at = q && { x: q.x + (n % 3) * 1.1 - 1.1, y: 0.4, z: q.z + Math.floor(n / 3) * 1.1 + 1.5, r: 0.8, h: 1 };
+        if (!cr.group.parent) return;
+        if (at && CBZ.carry && CBZ.unseen(at)) { cr.group.position.set(at.x, at.y, at.z); CBZ.carry.leave(cr.group, 60); } else cr.group.parent.remove(cr.group);
+      });
+    });
     kind.crates.length = 0;
   }
 

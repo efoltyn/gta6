@@ -689,7 +689,7 @@
     return n;
   };
   carry.clear = function (ch) {
-    if (!ch) return; if (ch._phone) pocket(ch, ch._phone); if (ch._brolly) pocket(ch, ch._brolly);
+    if (!ch) return; if (ch._phone) pocket(ch, ch._phone); if (ch._brolly) pocket(ch, ch._brolly, 1);
     while (ch._carry && ch._carry.length) { const o = ch._carry[ch._carry.length - 1].obj; off(ch._carry[ch._carry.length - 1]); if (o.parent) o.parent.remove(o); }
     ch._carryHome = null;
   };
@@ -1052,16 +1052,49 @@
     } else if (P.H.dir < 0) { P.H.dir = 1; if (P.H.k >= 1) P.H.k = 0.999; }
     return P.obj;
   };
-  /* AN UMBRELLA, asked for in the same way for as long as it rains on him: up and open in a free hand (the left first);
-     nobody asks, and it is shut and gone. hex: its cloth. */
+  /* THE SAME UMBRELLA SHUT, and on its way open: the ribs turned down along the shaft with the cloth drawn in between them, the
+     shaft pushed together. Five pictures of it, made once for each cloth out of the open one's own points. */
+  const FOLDS = new WeakMap(), SHUT = 5;
+  function foldsOf(geo, h) {
+    let L = FOLDS.get(geo); if (L) return L; L = []; FOLDS.set(geo, L); const p = geo.attributes.position, n = geo.attributes.normal, T = h && h.top; if (!p || !n || !T || !p.count || !(p.array && p.array.length)) return L;
+    for (let s = 0; s < SHUT; s++) {
+      const P = new Float32Array(p.count * 3), N = new Float32Array(p.count * 3), u = [0, 0, 0.25, 0.55, 0.82][s], in1 = Math.min(1, 0.4 + 0.3 * s);
+      for (let i = 0; i < p.count; i++) {
+        let x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = n.getX(i), b = n.getY(i), c = n.getZ(i); const r = Math.hypot(x, z);
+        if (y > 0.178) {
+          if (r > 0.016) {
+            const cx = x / r, cz = z / r, l = Math.hypot(r, T - y), was = Math.atan2(r, T - y), to = lerp(0.05, was, u), d = to - was, q = l * Math.sin(to) * (1 - (1 - u) * 0.5 * (1 - Math.abs(Math.cos(4 * Math.atan2(z, x)))));
+            const o = a * cx + c * cz, o2 = o * Math.cos(d) - b * Math.sin(d); b = o * Math.sin(d) + b * Math.cos(d); a += (o2 - o) * cx; c += (o2 - o) * cz; x = q * cx; z = q * cz; y = T - l * Math.cos(to);
+          }
+          y = 0.178 + (y - 0.178) * in1;
+        }
+        P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z; N[i * 3] = a; N[i * 3 + 1] = b; N[i * 3 + 2] = c;
+      }
+      const g = new THREE.BufferGeometry(); for (const k in geo.attributes) if (k !== "position" && k !== "normal") g.setAttribute(k, geo.attributes[k]);
+      g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g._shared = true; L.push(g);
+    }
+    return L;
+  }
+  function folds(ch, P, dt) {
+    const H = P.H, shut = P.miss > 3; if (!P.folds.length) { P.f = shut ? 0 : SHUT; return; }
+    if (shut ? P.f > 0 : H.k > 0.6 && H.dir > 0 && P.f < SHUT) P.f = cl(P.f + (shut ? -9 : 9) * dt, 0, SHUT);
+    const g = P.folds[Math.floor(P.f + 1e-6)] || P.open; if (P.obj.geometry !== g) { P.obj.geometry = g; if (ch.group) ch.group._cbzInstancedAll = false; }
+  }
+  /* AN UMBRELLA, asked for in the same way for as long as it rains on him: it comes up shut in a free hand (the left first) and
+     opens over him; nobody asks, and it is shut, and goes down and away. hex: its cloth. */
   carry.umbrella = function (ch, hex) {
     if (!ch || !ch.body || !ch.parts || wanted(ch)) return null; let P = ch._brolly; if (P && !(ch._carry && ch._carry.indexOf(P.H) >= 0)) P = ch._brolly = null;
     if (P) { P.miss = 0; if (P.H.dir < 0) { P.H.dir = 1; P.H.T = 0.8; if (P.H.k >= 1) P.H.k = 0.999; } return P.obj; }
     const side = ["l", "r"].find((s) => !taken(ch, s) && !armLost(ch, s)), obj = side && carry.model("umbrella", { hex }); if (!obj) return null;
-    const H = carry(ch, obj, { side, T: 0.8 }); if (!H) return null; H.ask = ch._brolly = { at: "_brolly", obj, own: false, miss: 0, side, H }; return obj;
+    const H = carry(ch, obj, { side, T: 0.8 }); if (!H) return null; H.ask = ch._brolly = { at: "_brolly", obj, own: false, miss: 0, side, H, open: obj.geometry, folds: foldsOf(obj.geometry, H.h), f: 0 }; folds(ch, ch._brolly, 0); return obj;
   };
-  function pocket(ch, P) { const o = P.obj; ch[P.at] = null; if (ch._carry && ch._carry.indexOf(P.H) >= 0) off(P.H, ch); if (o.parent) o.parent.remove(o); if (P.own && IDLE.length < 24) IDLE.push(o); }
-  function rings(ch, P) { if (!ch._carry || ch._carry.indexOf(P.H) < 0) { ch[P.at] = null; return; } if (++P.miss > 3 && P.H.dir > 0) { P.H.dir = -1; P.H.T = 0.34; } }
+  function pocket(ch, P, all) {
+    const o = P.obj; ch[P.at] = null;
+    // (an open umbrella goes into no pocket: he needs the hand, and lets go of it)
+    if (!all && P.f > 1 && o.visible && ch._carry && ch._carry.indexOf(P.H) >= 0 && CBZ.unseen && !CBZ.unseen(ch.group)) { off(P.H, ch); loose(free(P.H), P.H.h, null, ch); return; }
+    if (ch._carry && ch._carry.indexOf(P.H) >= 0) off(P.H, ch); if (o.parent) o.parent.remove(o); if (P.own && IDLE.length < 24) IDLE.push(o);
+  }
+  function rings(ch, P) { if (!ch._carry || ch._carry.indexOf(P.H) < 0) { ch[P.at] = null; return; } if (++P.miss > 3 && P.H.dir > 0 && !(P.f > 0)) { P.H.dir = -1; P.H.T = 0.34; } }
   // he turns his head: it stays against it
   function toHead(ch, H) {
     const N = ch.neck, A = H.on[keyOf(H.side)], W = H.head, u = N.userData; if (!A || (Math.abs(W.q.dot(N.quaternion)) > 0.999995 && Math.abs((u.tiltX || 0) - W.look) + Math.abs((u.tiltZ || 0) - W.tilt) < 0.004)) return;
@@ -1082,7 +1115,7 @@
   // (between: only a picture more between two of his steps, entities/gait.js borrow: nobody asks in it for what he has out)
   carry.frame = function (ch, dt, between) {
     if (ch._wield) wielded(ch, ch._wield);
-    if (!between) { if (ch._phone) rings(ch, ch._phone); if (ch._brolly) rings(ch, ch._brolly); }
+    if (!between) { if (ch._phone) rings(ch, ch._phone); if (ch._brolly) { rings(ch, ch._brolly); if (ch._brolly) folds(ch, ch._brolly, dt || 0); } }
     const L = ch._carry || NONE;
     for (let i = 0; i < L.length; i++) {
       const H = L[i]; if (H.obj.parent !== H.par) { off(H, ch); i--; if (!ch._carry) return; continue; }        // (somebody took it off him)
