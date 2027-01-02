@@ -855,14 +855,34 @@
     o.pos.y += clamp(dy, -spd * 0.55 * dt, spd * 0.55 * dt);
     o.pitch = lerp(o.pitch || 0, clamp(dy * 0.22, -0.55, 0.55), Math.min(1, dt * 3));
   }
+  /* NOTHING OF THIS SEA EVER COMES ASHORE. The herds were strewn in rings about the middle of the field and swam wherever they were
+     headed, and the coast runs through the field: a great white lay on the lawn behind the beach. Each needs so many metres of water:
+     it is put where there are as many, on the way to the deep, and along the shore it slides, as at a wall. */
+  const NEED = { shark: 2.2, meg: 9, orca: 3.4, dolphin: 1.8, seal: 1, school: 3.4 };
+  function atSea(x, z, need) {
+    const D = V.deep;
+    for (let k = 0; k < 1; k += 0.04) { const px = lerp(x, D.x, k), pz = lerp(z, D.z, k); if (depthAt(px, pz) >= need) return { x: px, z: pz }; }
+    return { x: D.x, z: D.z };
+  }
+  function toSea(o, need) { const q = atSea(o.wx, o.wz, need); o.wx = q.x; o.wz = q.z; }
+  // (at: its place, which is changed; from: where it last had water under it)
+  function keepWet(at, from, need, yawed) {
+    if (depthAt(at.x, at.z) >= need) { from.x = at.x; from.z = at.z; return; }
+    if (from.x == null) { const q = atSea(at.x, at.z, need); from.x = at.x = q.x; from.z = at.z = q.z; return; }
+    if (depthAt(at.x, from.z) >= need) { from.x = at.x; at.z = from.z; return; }
+    if (depthAt(from.x, at.z) >= need) { from.z = at.z; at.x = from.x; return; }
+    at.x = from.x; at.z = from.z;
+    if (yawed) { const t = 2.4 * frameDt; yawed.yaw += clamp(wrapA(Math.atan2(V.deep.x - at.x, V.deep.z - at.z) - yawed.yaw), -t, t); }
+  }
   function clampSwim(o) {
+    const b = V.bounds;
+    o.pos.x = clamp(o.pos.x, b.minX - 60, b.maxX + 60);
+    o.pos.z = clamp(o.pos.z, b.minZ - 60, b.maxZ + 60);
+    keepWet(o.pos, o.wet || (o.wet = { x: null, z: null }), NEED[o.kind] || 2, o);
     const surf = surfaceY(o.pos.x, o.pos.z);
     if (o.pos.y > surf - 0.35) o.pos.y = surf - 0.35;
     const fl = floorY(o.pos.x, o.pos.z);
     if (o.pos.y < fl + 1.0) o.pos.y = fl + 1.0;
-    const b = V.bounds;
-    o.pos.x = clamp(o.pos.x, b.minX - 60, b.maxX + 60);
-    o.pos.z = clamp(o.pos.z, b.minZ - 60, b.maxZ + 60);
   }
   function syncFish(o) {
     o.mesh.position.set(o.pos.x, o.pos.y, o.pos.z);
@@ -885,7 +905,8 @@
     mesh.frustumCulled = false; V.creatureRoot.add(mesh);
     const fish = [];
     for (let i = 0; i < n; i++) fish.push({ ph: Math.random() * 6.28, r: 1.4 + Math.random() * 3, yo: (Math.random() - 0.5) * 2, sp: 0.7 + Math.random() * 0.9 });
-    const s = { x, z, y: SEA_Y() - 2.2, wx: x, wz: z, scatter: 0, fish, mesh };
+    { const q = atSea(x, z, NEED.school); x = q.x; z = q.z; }
+    const s = { x, z, y: SEA_Y() - 2.2, wx: x, wz: z, scatter: 0, fish, mesh, wet: { x, z } };
     chain.schools.push(s);
     return s;
   }
@@ -893,11 +914,12 @@
     if (d2(s.x, s.z, s.wx, s.wz) < 8 || Math.random() < dt * 0.02) {
       const a = Math.random() * Math.PI * 2, dd = 60 + Math.random() * 120;
       s.wx = clamp(s.x + Math.sin(a) * dd, V.bounds.minX, V.bounds.maxX);
-      s.wz = clamp(s.z + Math.cos(a) * dd, V.bounds.minZ, V.bounds.maxZ);
+      s.wz = clamp(s.z + Math.cos(a) * dd, V.bounds.minZ, V.bounds.maxZ); toSea(s, NEED.school);
     }
     const spd = 1.1 + s.scatter * 2;
     const a = Math.atan2(s.wx - s.x, s.wz - s.z);
     s.x += Math.sin(a) * spd * dt; s.z += Math.cos(a) * spd * dt;
+    { const x = s.x, z = s.z; keepWet(s, s.wet, NEED.school, null); if (s.x !== x || s.z !== z) { s.wx = s.x; s.wz = s.z; } }      // (the shore: somewhere else next)
     s.scatter = Math.max(0, s.scatter - dt * 0.25);
     if (predatorsNear(s.x, s.z, 14).length) s.scatter = 1;
     for (let i = 0; i < s.fish.length; i++) {
@@ -959,6 +981,7 @@
 
   function spawnShark(x, z) {
     if (chain.sharks.length >= CAP.sharks) return null;
+    { const q = atSea(x, z, 5); x = q.x; z = q.z; }
     const mesh = acquire("shark");
     // group === mesh IS THE ALIAS THE SHARED DRIVER NEEDS, and it is the one
     // real impedance mismatch in this migration. predatorHunt/predatorSeize read
@@ -1214,7 +1237,7 @@
       else if (d2(s.pos.x, s.pos.z, s.wx, s.wz) < 15) {
         const a = Math.random() * 6.28, dd = 70 + Math.random() * 150;
         s.wx = clamp(s.pos.x + Math.sin(a) * dd, V.bounds.minX, V.bounds.maxX);
-        s.wz = clamp(s.pos.z + Math.cos(a) * dd, V.bounds.minZ, V.bounds.maxZ);
+        s.wz = clamp(s.pos.z + Math.cos(a) * dd, V.bounds.minZ, V.bounds.maxZ); toSea(s, 5);
       }
     }
     steer(s, tx, SEA_Y() - 2.5 + Math.sin(simT * 0.3 + s.tailT) * 1.4, tz, 4, 1.4, dt);
@@ -1224,6 +1247,7 @@
   /* ---- DOLPHIN pods ---- */
   function spawnDolphins(x, z) {
     if (chain.pods.length >= CAP.pods) return null;
+    { const q = atSea(x, z, 5); x = q.x; z = q.z; }
     const pod = { members: [], wx: x, wz: z, leaveT: 0, escorting: false };
     // coastal pods run 2-15 in the wild; 3..7 is the game-scaled band, and
     // drawing it per pod is what keeps two pods from ever being twins
@@ -1249,7 +1273,7 @@
         let sc = null, sd = 320;
         for (const c of chain.schools) { const dd = d2(pod.members[0].pos.x, pod.members[0].pos.z, c.x, c.z); if (dd < sd) { sd = dd; sc = c; } }
         if (sc && Math.random() < 0.6) { pod.wx = sc.x; pod.wz = sc.z; }
-        else { const a = Math.random() * 6.28, dd = 120 + Math.random() * 200; pod.wx = clamp(pod.members[0].pos.x + Math.sin(a) * dd, V.bounds.minX, V.bounds.maxX); pod.wz = clamp(pod.members[0].pos.z + Math.cos(a) * dd, V.bounds.minZ, V.bounds.maxZ); }
+        else { const a = Math.random() * 6.28, dd = 120 + Math.random() * 200; pod.wx = clamp(pod.members[0].pos.x + Math.sin(a) * dd, V.bounds.minX, V.bounds.maxX); pod.wz = clamp(pod.members[0].pos.z + Math.cos(a) * dd, V.bounds.minZ, V.bounds.maxZ); toSea(pod, 5); }
       }
       cx = pod.wx; cz = pod.wz;
     }
@@ -1282,6 +1306,7 @@
       if (m.jumping) {
         m.jy -= 10.5 * dt; m.pos.y += m.jy * dt;
         m.pos.x += Math.sin(m.yaw) * 7.5 * dt; m.pos.z += Math.cos(m.yaw) * 7.5 * dt;
+        keepWet(m.pos, m.wet || (m.wet = { x: null, z: null }), NEED.dolphin, m);
         m.pitch = clamp(Math.atan2(m.jy, 7.5), -1.1, 1.1);
         if (m.jy < 0 && m.pos.y < surf - 0.4) { m.jumping = false; m.jumpCd = 5 + Math.random() * 9; chain.events.dolphinJumps++; }
         m.tailT += dt * 10;
@@ -1300,7 +1325,7 @@
 
   /* ---- ORCAS (the apex event) ---- */
   function spawnOrcas(x, z) {
-    const arr = [];
+    const arr = []; { const q = atSea(x, z, 8); x = q.x; z = q.z; }
     // a transient hunting pod is 2-7 animals; 2..4 here (CAP allows 4)
     const podN = 2 + ((Math.random() * 3) | 0);          // 2..4
     for (let i = 0; i < podN && chain.orcas.length < CAP.orcas; i++) {
@@ -1490,12 +1515,12 @@
   function spawnSeal() {
     if (chain.seals.length >= CAP.seals) return null;
     const a = Math.random() * 6.28, dd = 90 + Math.random() * 130;
-    const x = V.origin.x + V.ux * 40 + Math.sin(a) * dd, z = V.origin.z + V.uz * 40 + Math.cos(a) * dd;
+    const q = atSea(V.origin.x + V.ux * 40 + Math.sin(a) * dd, V.origin.z + V.uz * 40 + Math.cos(a) * dd, 2.5), x = q.x, z = q.z;
     const s = { kind: "seal", mesh: acquire("seal"), pos: { x, y: SEA_Y() - 1.0, z }, yaw: Math.random() * 6.28, pitch: 0, tailT: 0, wx: x, wz: z, alive: true };
     chain.seals.push(s); return s;
   }
   function updateSeal(s, dt) {
-    if (d2(s.pos.x, s.pos.z, s.wx, s.wz) < 6) { const a = Math.random() * 6.28, dd = 30 + Math.random() * 60; s.wx = clamp(s.pos.x + Math.sin(a) * dd, V.bounds.minX, V.bounds.maxX); s.wz = clamp(s.pos.z + Math.cos(a) * dd, V.bounds.minZ, V.bounds.maxZ); }
+    if (d2(s.pos.x, s.pos.z, s.wx, s.wz) < 6) { const a = Math.random() * 6.28, dd = 30 + Math.random() * 60; s.wx = clamp(s.pos.x + Math.sin(a) * dd, V.bounds.minX, V.bounds.maxX); s.wz = clamp(s.pos.z + Math.cos(a) * dd, V.bounds.minZ, V.bounds.maxZ); toSea(s, 2); }
     const surf = surfaceY(s.pos.x, s.pos.z);
     steer(s, s.wx, surf - 0.8 - Math.abs(Math.sin(simT + s.tailT)) * 0.8, s.wz, 4.5, 2, dt); clampSwim(s);
     s.tailT += dt * 6; syncFish(s);
