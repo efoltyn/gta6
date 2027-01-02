@@ -1191,7 +1191,7 @@
     geo.computeBoundingSphere();
     const m = new THREE.Mesh(geo, _crackMat);
     m.matrixAutoUpdate = false;
-    m.raycast = function () {};
+    m.raycast = CBZ.noRay;
     m.castShadow = m.receiveShadow = false;
     m.renderOrder = (host.renderOrder | 0) + 1;
     m.name = "screen-crack";

@@ -126,7 +126,7 @@
         if (!b.p.length) continue;
         const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(b.p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(b.n, 3));
         if (b.c) g.setAttribute("color", new THREE.Float32BufferAttribute(b.c, 3)); if (b.u) g.setAttribute("uv", new THREE.Float32BufferAttribute(b.u, 2));
-        g._shared = true; const o = new THREE.Mesh(g, b.m); o.castShadow = false; if (b.key && /^word/.test(b.key)) { o.raycast = function () {}; Object.assign(o.userData, { decal: true, noHit: true, goreDecal: true }); }
+        g._shared = true; const o = new THREE.Mesh(g, b.m); o.castShadow = false; if (b.key && /^word/.test(b.key)) { o.raycast = CBZ.noRay; Object.assign(o.userData, { decal: true, noHit: true, goreDecal: true }); }
         root.add(o);
       }
     }

@@ -995,7 +995,7 @@ CBZ.addLandmass(function(city){
       var lm=CBZ.mat||mat;
       function add(geos,m){ if(!geos.length)return; var mesh=new THREE.Mesh(BGU.mergeBufferGeometries(geos),m);
         mesh.matrixAutoUpdate=false; mesh.updateMatrix(); mesh.name="ironjaw-perimeter"; root.add(mesh);
-        for(var g=0;g<geos.length;g++)geos[g].dispose(); }
+        for(var g=0;g<geos.length;g++)geos[g].dispose(); geos.length=0; }
       yield; add(post,lm(0x9aa0a6)); add(rail,lm(0x9aa0a6));
       yield; add(skin,new THREE.MeshLambertMaterial({color:0x8a9096,transparent:true,opacity:0.28,side:THREE.DoubleSide,depthWrite:false}));
       siteInfo.fencePanels=panels; siteInfo.gates=4;
@@ -1178,7 +1178,7 @@ CBZ.addLandmass(function(city){
         mesh.castShadow=!!cast; mesh.receiveShadow=true;
         mesh.matrixAutoUpdate=false; mesh.updateMatrix(); mesh.name="ironjaw-car-parks";
         root.add(mesh);
-        for(var i=0;i<geos.length;i++)geos[i].dispose();
+        for(var i=0;i<geos.length;i++)geos[i].dispose(); geos.length=0;
       }
       function decalMat(hex,factor,units){
         var m=lm(hex).clone();

@@ -37,7 +37,7 @@
     g.setAttribute("position", a); g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(N * 9), 3));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
     mat = new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, shininess: 90, specular: 0x8fa3a8 }); mat._shared = true;
-    mesh = new THREE.Mesh(g, mat); mesh.name = "crash_bits"; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.castShadow = false; mesh.receiveShadow = true; mesh.raycast = function () {};
+    mesh = new THREE.Mesh(g, mat); mesh.name = "crash_bits"; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.castShadow = false; mesh.receiveShadow = true; mesh.raycast = CBZ.noRay;
     mesh.userData.noHit = true; mesh.visible = false; g.setDrawRange(0, 0); CBZ.scene.add(mesh);
     return true;
   }

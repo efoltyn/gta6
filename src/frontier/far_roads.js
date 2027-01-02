@@ -90,7 +90,7 @@
     for(const c of L)for(let n=max(1,round((c.b-c.a)/20)),k=0;k<=n;k++){const t=c.a+(c.b-c.a)*k/n,o=P.length/3;for(const [s,y] of ACROSS){const x=c.up?c.at+s:t,z=c.up?t:c.at+s;P.push(x,y,z);K.push(stone.r,stone.g,stone.b);T.push(x/12,z/12);}
       if(k<n)for(let q=0;q<ACROSS.length-1;q++){const a=o+q,b=a+1,d=a+ACROSS.length,e=d+1;c.up?I.push(a,d,b,b,d,e):I.push(a,b,d,b,e,d);}}
     const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(P,3));g.setAttribute("color",new THREE.Float32BufferAttribute(K,3));g.setAttribute("uv",new THREE.Float32BufferAttribute(T,2));g.setIndex(I);g.computeVertexNormals();g.computeBoundingSphere();
-    const m=new THREE.Mesh(g,skin.material);m.receiveShadow=true;m.name="Frontier causeway";m.userData.terrain=true;m.raycast=()=>{};A.root.add(m);
+    const m=new THREE.Mesh(g,skin.material);m.receiveShadow=true;m.name="Frontier causeway";m.userData.terrain=true;m.raycast=CBZ.noRay;A.root.add(m);
     // (the land is pushed back in depth for the bases' sake, world.js; this strip lies a hand over the sea and went under it, road and all)
     let off=false;m.onBeforeRender=(r,s,c,q,w)=>{off=w.polygonOffset;w.polygonOffset=false;};m.onAfterRender=(r,s,c,q,w)=>{w.polygonOffset=off;};
   }

@@ -1429,7 +1429,7 @@ poolMat = new THREE.MeshPhongMaterial({ map: t, transparent: true, depthWrite: f
       } catch (e) { poolDead = true; return null; }
     }
     const m = new THREE.Mesh(poolGeo, poolMat);
-    m.renderOrder = 2; m.raycast = function () {}; m.name = "coolant_pool";
+    m.renderOrder = 2; m.raycast = CBZ.noRay; m.name = "coolant_pool";
     m.userData.decal = true; m.userData.noHit = true; m.userData.goreDecal = true;
     return m;
   }

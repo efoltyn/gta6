@@ -632,7 +632,7 @@
   function wallEntry(boxes, owner) {
     if (!_wallGeo) _wallGeo = new THREE.BoxGeometry(0.15, 1, 0.15);       // (los.js reads a wall's thickness off it)
     const m = new THREE.Mesh(_wallGeo, _wallMat || (_wallMat = new THREE.MeshBasicMaterial({ color: 0xd8d2c4 })));     // (never drawn: the dust a round knocks out of it)
-    m.name = "walls-of-a-house"; m.visible = false; m.raycast = function () {}; m.matrixAutoUpdate = false; m._losBoxes = boxes; m._losHome = homeOf(owner);
+    m.name = "walls-of-a-house"; m.visible = false; m.raycast = CBZ.noRay; m.matrixAutoUpdate = false; m._losBoxes = boxes; m._losHome = homeOf(owner);
     return m;
   }
   CBZ.losWalls = function (owner, cols) {

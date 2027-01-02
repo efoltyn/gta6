@@ -148,7 +148,7 @@
     const T = window.THREE, root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root; if (!T || !T.Sprite || !root) return;
     if (!f.spr) {
       let s = null; for (let i = 0; i < SPR.length; i++) if (!SPR[i].visible) { s = SPR[i]; break; }
-      if (!s) { if (SPR.length > 24) return; s = new T.Sprite(new T.SpriteMaterial({ map: dot(T), color: 0xfff0cf, transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false })); s.userData.fx = true; s.userData.noHit = true; s.raycast = function () {}; root.add(s); SPR.push(s); }
+      if (!s) { if (SPR.length > 24) return; s = new T.Sprite(new T.SpriteMaterial({ map: dot(T), color: 0xfff0cf, transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false })); s.userData.fx = true; s.userData.noHit = true; s.raycast = CBZ.noRay; root.add(s); SPR.push(s); }
       s.visible = true; f.spr = s;
       if (CBZ.smokeTrail && CBZ.smokeTrail.shared) try { f.P = CBZ.smokeTrail.shared(); f.tube = f.P.open({ w0: 0.3, w1: 2.6, life: 2.4, a0: 0.6, col: GREY || (GREY = new T.Color(0.85, 0.85, 0.85)), rise: 0.3, wind: 0.4, drag: 1.2 }); } catch (e) { f.tube = null; }
       f.lx = f.x; f.ly = f.y; f.lz = f.z;

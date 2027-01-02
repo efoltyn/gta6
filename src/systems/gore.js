@@ -690,7 +690,7 @@
       ldMesh = new THREE.InstancedMesh(ldGeo, ldMat, LD_CAP);
       ldMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       ldMesh.frustumCulled = false;        // instances span the map; the unit quad's bounds say nothing
-      ldMesh.raycast = function () {};     // a stain is never a surface: bullets, lenses, feet go through
+      ldMesh.raycast = CBZ.noRay;     // a stain is never a surface: bullets, lenses, feet go through
       ldMesh.castShadow = ldMesh.receiveShadow = false;
       // under every other transparent layer (mist, glass, the sea), so what is
       // drawn over a stain is drawn over the stained floor
@@ -2456,7 +2456,7 @@
       mat._shared = true;
       airMesh = new THREE.Mesh(airGeo, mat);
       airMesh.frustumCulled = false;     // instances span the map; the unit quad's bounds are meaningless
-      airMesh.raycast = function () {};  // blood in the air is never a surface
+      airMesh.raycast = CBZ.noRay;  // blood in the air is never a surface
       airMesh.renderOrder = 4;           // over the stains (-4), under the sea plume (5)
       airMesh.name = "gore.air";
     }
@@ -6125,7 +6125,7 @@
       const geo = new THREE.BufferGeometry(), mat = vdMaterial(glass);
       const mesh = new THREE.Mesh(geo, mat);
       mesh.matrixAutoUpdate = false;  // the geometry is in the host's own space: identity
-      mesh.raycast = function () {};  // a stain is never a surface
+      mesh.raycast = CBZ.noRay;  // a stain is never a surface
       mesh.castShadow = mesh.receiveShadow = false;
       mesh.userData.goreDecal = true; // crashdeform / carinstances / the blood's own ray skip it
       mesh.name = glass ? "gore-car-glass" : "gore-car-paint";

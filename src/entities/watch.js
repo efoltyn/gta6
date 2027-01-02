@@ -1440,7 +1440,8 @@
     if (!far) buildCrystal(k, S, 6);
     let lo = 1e9; for (let i = 0; i < k.n * 3; i += 3) { const x = k.p[i], y = k.p[i + 1], z = k.p[i + 2]; k.p[i] = -y; k.p[i + 1] = x * c + z * n; k.p[i + 2] = -x * n + z * c; lo = Math.min(lo, k.p[i + 1]); }
     for (let i = 1; i < k.n * 3; i += 3) k.p[i] -= lo;
-    return (_shelf[key] = { geo: finish(k, S.m, 6), mat: [M.w, M.clear, M.crystal], style: style });
+    const geo = finish(k, S.m, 6); if (CBZ.putAway) CBZ.putAway(geo);
+    return (_shelf[key] = { geo: geo, mat: [M.w, M.clear, M.crystal], style: style });
   }
   // the little pillow it is fastened round
   function cushion(k, slot, a, b, seg, n) {

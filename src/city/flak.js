@@ -160,7 +160,7 @@
   }
   let TR = null; const TL = [];
   function streaks() {
-    const root = CBZ.scene; if (!root || !T()) return null; if (!TR) { TR = new (T().InstancedMesh)(new (T().BoxGeometry)(0.16, 0.16, 1), new (T().MeshBasicMaterial)({ color: 0xffb56a, transparent: true, opacity: 0.9, blending: T().AdditiveBlending, depthWrite: false, fog: false }), TRACERS); TR.name = "flak-tracers"; TR.frustumCulled = false; TR.userData.dynamic = true; TR.count = 0; TR.visible = false; TR.raycast = function () {}; }
+    const root = CBZ.scene; if (!root || !T()) return null; if (!TR) { TR = new (T().InstancedMesh)(new (T().BoxGeometry)(0.16, 0.16, 1), new (T().MeshBasicMaterial)({ color: 0xffb56a, transparent: true, opacity: 0.9, blending: T().AdditiveBlending, depthWrite: false, fog: false }), TRACERS); TR.name = "flak-tracers"; TR.frustumCulled = false; TR.userData.dynamic = true; TR.count = 0; TR.visible = false; TR.raycast = CBZ.noRay; }
     if (TR.parent !== root) root.add(TR); return TR;
   }
   const _a = {}, V = function (n) { return _a[n] || (_a[n] = new (T().Vector3)()); };

@@ -276,7 +276,7 @@
           }
           return;
         }
-        gb.copy(g.boundingBox).applyMatrix4(c.matrixWorld);
+        gb.copy(g.boundingBox).applyMatrix4(CBZ.worldOf ? CBZ.worldOf(c, m4) : c.matrixWorld);
         box.union(gb);
       };
       walk(o, all);

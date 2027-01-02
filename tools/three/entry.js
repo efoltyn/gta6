@@ -131,10 +131,10 @@ THREE.Addons = {
 };
 
 // BufferGeometry's uuid is made on first use (its constructor no longer
-// makes one; tools/three/build.mjs, "BufferGeometry: lazy uuid")
+// makes one; tools/three/build.mjs, "BufferGeometry: lazy uuid"), and kept in a plain field
 Object.defineProperty( WEBGL.BufferGeometry.prototype, 'uuid', { configurable: true,
-	get: function () { const v = WEBGL.MathUtils.generateUUID(); Object.defineProperty( this, 'uuid', { value: v, writable: true, enumerable: true, configurable: true } ); return v; },
-	set: function ( v ) { Object.defineProperty( this, 'uuid', { value: v, writable: true, enumerable: true, configurable: true } ); } } );
+	get: function () { const v = this.uuS; return v !== undefined ? v : ( this.uuS = WEBGL.MathUtils.generateUUID() ); },
+	set: function ( v ) { this.uuS = v; } } );
 
 // ---- 1. colour management: r128 semantics ---------------------------------
 WEBGL.ColorManagement.enabled = false;
