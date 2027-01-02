@@ -218,8 +218,8 @@
     if (drivingFast) return;
     if (building) { stepBuild(hot ? SLICE_MS : 0.6); return; }
     if (gridQueue) { stepGrids(hot ? SLICE_MS : 0.6); return; }
-    // (two minutes without a shot: the list lets go of what it names)
-    if (cur && t - lastShotT > 120 && !building) { cur = null; gridQueue = null; return; }
+    // (two minutes without a shot, half a minute when memory is short: the list lets go of what it names, and the grids go with it)
+    if (cur && t - lastShotT > (CBZ.memory && CBZ.memory.tight ? 30 : 120) && !building) { cur = null; gridQueue = null; triGrids = new WeakMap(); STAMPS = new Uint32Array(0); return; }
     if (!cur) { if (hot && CBZ.scene && CBZ.game && CBZ.game.state === "playing") startBuild(); return; }
     if (hot && (t - cur.t > REFRESH || (P && P.pos && Math.max(Math.abs(P.pos.x - cur.x), Math.abs(P.pos.z - cur.z)) > REACH * 0.5))) startBuild();
   };
@@ -231,6 +231,8 @@
   // ---- narrowphase ------------------------------------------------------
   // per-geometry triangle grid in LOCAL space over the two widest axes
   let triGrids = new WeakMap();
+  // which triangles this query has tried (one that lies in several cells is met several times): one row for all the grids
+  let STAMPS = new Uint32Array(0), stampN = 0;
   /* A triangle grid is built as a RESUMABLE job (count pass, then fill pass,
      a slice of triangles at a time), so the background tick can make the
      grids of the big meshes ahead of the first shot (a 338k-triangle range
@@ -252,7 +254,7 @@
       g: g, ver: pos.version, ready: false, phase: 0, cur: 0, nt: nt, side: side, a0: a0, a1: a1,
       m0: mins[a0], m1: mins[a1], c0: Math.max(1e-3, ext[a0] / side), c1: Math.max(1e-3, ext[a1] / side),
       counts: new Uint32Array(side * side + 1), ranges: new Int32Array(nt * 4), fill: null,
-      start: null, list: null, stamps: null, stamp: 0,
+      start: null, list: null,
     };
   }
   // advance a job by up to `n` triangles; true when the grid is usable
@@ -277,7 +279,7 @@
       if (J.cur >= J.nt) {
         for (let i = 1; i < counts.length; i++) counts[i] += counts[i - 1];
         J.fill = counts.slice(0, side * side);
-        J.list = new Uint32Array(counts[side * side]);
+        J.list = new (J.nt > 65536 ? Uint32Array : Uint16Array)(counts[side * side]);
         J.phase = 1; J.cur = 0;
       }
       return false;
@@ -288,7 +290,7 @@
     }
     J.cur = end;
     if (J.cur < J.nt) return false;
-    J.start = counts; J.stamps = new Uint32Array(J.nt); J.ranges = null; J.fill = null; J.ready = true;
+    J.start = list.length > 65535 ? counts : new Uint16Array(counts); J.ranges = J.counts = J.fill = null; J.ready = true;
     return true;
   }
   function jobOf(g) {
@@ -460,8 +462,9 @@
     }
     if (soft && !jobOf(g).ready) { wantGrid(g); CBZ.surfaceHit.passed = true; return; }          // (passed: there was something here nobody can speak for yet)
     const tg = triGridOf(g);
-    tg.stamp = (tg.stamp + 1) >>> 0;
-    if (tg.stamp === 0) { tg.stamps.fill(0); tg.stamp = 1; }
+    if (STAMPS.length < tg.nt) STAMPS = new Uint32Array(tg.nt);
+    stampN = (stampN + 1) >>> 0;
+    if (stampN === 0) { STAMPS.fill(0); stampN = 1; }
     // 2D DDA in the grid's (a0, a1) plane over the local segment [0, farL]
     const ou = tg.a0 === 0 ? LOX : tg.a0 === 1 ? LOY : LOZ;
     const ow = tg.a1 === 0 ? LOX : tg.a1 === 1 ? LOY : LOZ;
@@ -484,7 +487,7 @@
     const tdJ = adw > 1e-12 ? tg.c1 / adw : Infinity;
     let tmI = adu > 1e-12 ? ((u0 + (ci + (du > 0 ? 1 : 0)) * tg.c0) - ou) / du : Infinity;
     let tmJ = adw > 1e-12 ? ((w0 + (cj + (dw > 0 ? 1 : 0)) * tg.c1) - ow) / dw : Infinity;
-    const tgStart = tg.start, tgList = tg.list, tgStamps = tg.stamps, tgStamp = tg.stamp;
+    const tgStart = tg.start, tgList = tg.list, tgStamps = STAMPS, tgStamp = stampN;
     let guard = 0;
     for (;;) {
       const c = ci * side2 + cj;

@@ -1297,7 +1297,7 @@
   if (CBZ.onUpdate) CBZ.onUpdate(24.4, function (dt) {
     for (let i = MIND.length - 1; i >= 0; i--) {
       const m = MIND[i], f = m.ch.fall, g = m.ch.group, M = MP();
-      if (!f || f !== m.f || !f.on || !g || !M || a_dead(m.a) || (m.a._bf && m.a._bf.on) || m.a._ragSlot != null || (m.a === CBZ.player && m.a._ragOn)) {
+      if (!f || f !== m.f || !f.on || !g || !g.parent || !M || a_dead(m.a) || (m.a._bf && m.a._bf.on) || m.a._ragSlot != null || (m.a === CBZ.player && m.a._ragOn)) {
         if (m.tilt && g && !(m.a._bf && m.a._bf.on) && m.a._ragSlot == null && !(m.a === CBZ.player && m.a._ragOn)) { g.rotation.x = 0; g.rotation.z = 0; }
         MIND.splice(i, 1); continue;
       }
