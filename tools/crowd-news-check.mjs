@@ -27,7 +27,9 @@ for (let i = 0; i < 4; i++) { const r = near(1)[0]; if (r == null) break; await 
 for (let i = 0; i < 12; i++) { const r = near(1)[0]; if (r == null) break; await go(rows.wx[r] + 3, rows.wz[r], 1); S.runOver(rows.wx[r], rows.wz[r], 1.8, 16, { byPlayer: true }); await G.play(3); heal(); } said("and a car");
 await G.play(480); const L = said("a while later"), n = dead(), words = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const num = (h) => { const a = (h.match(/kill\w* (?:a |an )?([\d,]+|\w+)|([\d,]+|\w+) people killed|([\d,]+|\w+) (?:people )?(?:are )?dead/i) || []).slice(1).find(Boolean); return !a ? 0 : /\d/.test(a) ? +a.replace(/,/g, "") : Math.max(0, words.indexOf(a.toLowerCase())); };
-const top = Math.max(0, ...L.map(num)); ok("the news has the number", Math.abs(top - n) <= Math.max(1, n * 0.02), [top, "of", n]);
+const top = Math.max(0, ...L.map(num)); // (whom somebody else shot or ran over in those minutes has a story of his own)
+const others = C.news.stories().filter((q) => q.casualties && q.dead < top).reduce((a, q) => a + q.dead, 0);
+ok("the news has the number", Math.abs(top + others - n) <= Math.max(1, n * 0.02) && others <= 3, [top, "and by others", others, "of", n]);
 const posts = C.holler._.B().posts.filter((p) => p.a === "news" && /kill|dead|shoot/i.test(p.x)).map((p) => p.x), T = C.removal.state(); G.print("Holler, News One:\n  " + posts.join("\n  ")); G.print("the case against him", JSON.stringify(T && { step: T.step, dead: T.dead, cops: T.cops }));
 ok("News One has posted no smaller number", posts.length > 0 && posts.every((x) => num(x) >= n * 0.95), posts.map(num)); ok("the phone ended on it", num(phone.at(-1) || "") >= n * 0.9, phone);
 if (!citizen) ok("one by one they are no stories", !C.news.stories().some((q) => /^The President kills/.test(q.h)));
