@@ -58,7 +58,7 @@
     this._cbAfterX = this._cbAfterZ = this._cbConfrontT = this._leavePath = this._leaveRouted = this._cbW = this._cbWT = this._cbWDone =
     this._cbWAt = this._cbRing = this._cbGo = this._cbStill = this._cbRad = this._cbFilm = this._cbStay = this._cbLook = this._cbGoT =
     this._cbDuck = this._cbFroze = this._cbHelp = this._cbKnee =
-    this._cbWary = this._cbShun = this._cbShunT = this._cbSaw = this._cbMine = this._cbTurn = undefined;
+    this._cbWary = this._cbShun = this._cbShunT = this._cbSaw = this._cbMine = this._cbTurn = this._cbNews = undefined;
   }
   const nerveOf = function (p) { return p._cbRec || (p._cbRec = new Nerve()); };
   const W = typeof window !== "undefined" ? window : globalThis.window;
@@ -565,7 +565,6 @@
   //  NPC crime MUST pass its NPC (the old tagger blamed the player for every
   //  rampage and NPC robbery in earshot).
   // ============================================================
-  const _crimeOpts = { heat: 0, type: null, game: GAME, loud: 0 };
   const _crimeInfo = { x: 0, z: 0, perp: null };
   function loudOf(kind) {
     const k = String(kind || "");
@@ -573,57 +572,89 @@
   }
   function crime(kind, x, z, perp, heat) {
     const b = BR();
-    if (!b || !b.social || !b.social.crime) return -1;
+    if (!b || !b.social || !b.social.crimeOf) return -1;
     perp = perp || PA() || null;
-    const peds = CBZ.cityPeds || [];
+    const am = heat || 40, t = now(), loud = loudOf(kind);
+    // bare fists: whoever would have run from it, or cringed, stands and watches
+    // (who he is still decides whether he calls it in)
+    const fists = kind === "assault" && perp && (isPlayerActor(perp) ? playerWeapon() === "none" : !armedOf(perp));
+    const lies = RINGS.some(function (F) { return F.down && !F.over && t - F.t0 < 1 && Math.hypot(F.x - x, F.z - z) < 6; }), bang = loud >= 48 && !lies;      // (a man fallen, or run down, is no shooting: gather, above)
+    if (fists) blow(perp, null, x, z);
+    else if (bang) for (const F of RINGS) F.over = true;       // (a gun: nobody stands round that)
+    const ev = b.social.crimeOf(kind || "crime", x, z, perp, clamp01(am / 160), { heat: am, type: kind || "crime", game: GAME, loud: loud });
+    return tell({ ev: ev, by: perp, size: am, witness: true, am: am, fists: !!fists, lies: lies, bang: bang, list: null, i: 0 });
+  }
+  // what a new witness does about it (w: his record), by what the city knows of him and of the place
+  function toldOf(q, p, w) {
+    const b = BR(), x = q.ev.x, z = q.ev.z, kind = q.ev.kind, am = q.am;
+    _crimeInfo.x = x; _crimeInfo.z = z; _crimeInfo.perp = q.ev.perp;
+    if (callLive(w) && hash01(p, 0x0E17A + ((q.ev.t * 7) | 0)) >= keepCall(p, _crimeInfo)) {
+      try { b.social.silence(p, "omerta"); } catch (e) {}
+      // HE KEEPS HIS MOUTH SHUT; HE STILL SAW IT. The silence cancelled the whole
+      // record, and with it what he does: on a gang's block, where nobody calls,
+      // people strolled on past a gun going off two metres from them
+      w.cancelled = false; w.reportAt = null;
+    }
+    const wd = Math.hypot(p.pos.x - x, p.pos.z - z);
+    if (q.lies) { if (w.response !== "intervene" && w.response !== "ignore") w.response = "watch"; if (w.perp) p.mem = w.perp; p.witnessType = kind; p.witnessSev = Math.max(p.witnessSev || 0, am); return; }
+    if (q.fists && w.response !== "intervene" && w.response !== "ignore" && wd > 0.5) w.response = "watch";      // (callers phone from the ring)
+    // a gun going off twenty metres away is nothing to film, or to walk on past
+    else if (q.bang && wd < 22 && (w.response === "film" || w.response === "ignore" || w.response === "cheer" || w.response === "report") && archOf(p) === "pedestrian") w.response = "flee";
+    // mirror onto the fields the rest of the city reads (candidacy "they
+    // watched you do it", speech's ear, vips/scene gates)
+    if (w.perp) p.mem = w.perp;
+    if (am >= (p.witnessSev || 0)) p.witnessType = kind;
+    p.witnessSev = Math.max(p.witnessSev || 0, am);
+    if (q.fists && wd > 0.5) return;      // (something to see, or to walk on past: nothing to be afraid of. The one who is hit is told by peds.js struck)
+    p.alarmed = Math.max(p.alarmed || 0, 5);
+    p.fear = Math.min(10, (p.fear || 0) + 1.5);
+  }
+
+  /* NEWS GOES OUT FROM WHERE IT HAPPENED. Every shot asked two hundred people three times over, in the step of the shot itself,
+     what they had heard and what they had seen, and for most of them that is a ray through the town. Now a crime and a bang are
+     written down, and from the next step on the people round it are asked, the near ones first, ASK a step for each piece of
+     news: the last of them knows within a fifth of a second, which is before he would have turned his head (reactDelay).
+     The same news again that is not on its way yet is no second piece of news: a rifle held on is ten shots a second. */
+  const NEWS = [], ASK = 48, OUT = [14, 28, 48, Infinity];
+  let newsNo = 0;
+  function tell(q) {
+    for (const o of NEWS) if (!o.list && o.witness === q.witness && o.ev.kind === q.ev.kind && o.by === q.by && o.lies === q.lies && Math.hypot(o.ev.x - q.ev.x, o.ev.z - q.ev.z) < 3) {
+      if (q.size >= o.size) { o.ev = q.ev; o.size = q.size; o.am = q.am; o.fists = q.fists; o.bang = q.bang; } else o.ev.t = q.ev.t;
+      return 0;
+    }
+    NEWS.push(q); return 0;
+  }
+  function gatherEars(q) {
+    const b = BR(), ev = q.ev, peds = CBZ.cityPeds || [], r2 = Math.pow(q.witness ? 75 : ev.R, 2), no = q.no = ++newsNo;
     // adopt every body that could plausibly be a witness first: the brain only
     // iterates REGISTERED actors, and a far body that hasn't thought since it
     // spawned is still a pair of eyes.
     for (let i = 0; i < peds.length; i++) {
-      const p = peds[i];
-      if (!p || p.dead || p.vendor) continue;
-      const dx = p.pos.x - x, dz = p.pos.z - z;
-      if (dx * dx + dz * dz < 75 * 75) adopt(p);
+      const p = peds[i]; if (!p) continue;
+      nerveOf(p)._cbNews = no; if (p.dead || p.vendor) continue;
+      const dx = p.pos.x - ev.x, dz = p.pos.z - ev.z;
+      if (dx * dx + dz * dz < r2) adopt(p);
     }
-    const am = heat || 40;
-    _crimeOpts.heat = am; _crimeOpts.type = kind || "crime"; _crimeOpts.loud = loudOf(kind);
-    let n = 0;
-    try { n = b.social.crime(kind || "crime", x, z, perp, clamp01(am / 160), _crimeOpts) | 0; } catch (e) { return -1; }
-    const t = now();
-    // bare fists: whoever would have run from it, or cringed, stands and watches
-    // (who he is still decides whether he calls it in)
-    const fists = kind === "assault" && perp && (isPlayerActor(perp) ? playerWeapon() === "none" : !armedOf(perp));
-    const lies = RINGS.some(function (F) { return F.down && !F.over && t - F.t0 < 1 && Math.hypot(F.x - x, F.z - z) < 6; }), bang = _crimeOpts.loud >= 48 && !lies;      // (a man fallen, or run down, is no shooting: gather, above)
-    if (fists) blow(perp, null, x, z);
-    else if (bang) for (const F of RINGS) F.over = true;       // (a gun: nobody stands round that)
-    _crimeInfo.x = x; _crimeInfo.z = z; _crimeInfo.perp = perp;
-    for (let i = 0; i < peds.length; i++) {
-      const p = peds[i];
-      const w = p && p._brain && p._brain.witness;
-      if (!w || w.t !== t || w.x !== x || w.z !== z) continue;
-      if (callLive(w) && hash01(p, 0x0E17A + ((t * 7) | 0)) >= keepCall(p, _crimeInfo)) {
-        try { b.social.silence(p, "omerta"); } catch (e) {}
-        // HE KEEPS HIS MOUTH SHUT; HE STILL SAW IT. The silence cancelled the whole
-        // record, and with it what he does: on a gang's block, where nobody calls,
-        // people strolled on past a gun going off two metres from them
-        w.cancelled = false; w.reportAt = null;
-      }
-      const wd = Math.hypot(p.pos.x - x, p.pos.z - z);
-      if (lies) { if (w.response !== "intervene" && w.response !== "ignore") w.response = "watch"; if (w.perp) p.mem = w.perp; p.witnessType = kind; p.witnessSev = Math.max(p.witnessSev || 0, am); continue; }
-      if (fists && w.response !== "intervene" && w.response !== "ignore" && wd > 0.5) w.response = "watch";      // (callers phone from the ring)
-      // a gun going off twenty metres away is nothing to film, or to walk on past
-      else if (bang && wd < 22 && (w.response === "film" || w.response === "ignore" || w.response === "cheer" || w.response === "report") && archOf(p) === "pedestrian") w.response = "flee";
-      // mirror onto the fields the rest of the city reads (candidacy "they
-      // watched you do it", speech's ear, vips/scene gates)
-      if (w.perp) p.mem = w.perp;
-      if (am >= (p.witnessSev || 0)) p.witnessType = kind;
-      p.witnessSev = Math.max(p.witnessSev || 0, am);
-      if (fists && wd > 0.5) continue;      // (something to see, or to walk on past: nothing to be afraid of. The one who is hit is told by peds.js struck)
-      p.alarmed = Math.max(p.alarmed || 0, 5);
-      p.fear = Math.min(10, (p.fear || 0) + 1.5);
-    }
-    return n;
+    const all = b.near(ev.x, ev.z, ev.R, []), L = q.list = []; let from = -1;
+    for (const to of OUT) { for (const o of all) { const a = o.actor.pos, d = a ? Math.hypot(a.x - ev.x, a.z - ev.z) : 0; if (d > from && d <= to) L.push(o); } from = to; }
   }
+  function spread() {
+    if (!NEWS.length) return;
+    const b = BR(); if (!b) { NEWS.length = 0; return; }
+    let left = ASK * NEWS.length;
+    while (left > 0 && NEWS.length) {
+      const q = NEWS[0]; if (!q.list) gatherEars(q);
+      for (; left > 0 && q.i < q.list.length; left--) {
+        const o = q.list[q.i++], p = o.actor; if (!o.registered) continue;
+        try {
+          if (!q.witness) b.perception.hears(q.ev, o);
+          else if (b.social.witness(q.ev, o) && nerveOf(p)._cbNews === q.no) toldOf(q, p, o.witness);
+        } catch (e) {}
+      }
+      if (q.i >= q.list.length) NEWS.shift();
+    }
+  }
+  if (CBZ.onUpdate) CBZ.onUpdate(33.94, spread);      // (behind the brain's clock, before anybody thinks)
 
   // A WITNESS OF ONE: a single body decides to report the perp on its own (a
   // grudge-holder's revenge). HARNESS TRAP: the contract has no "accuse" — this
@@ -656,16 +687,8 @@
   // ============================================================
   function hearBang(x, z, radius, kind, src) {
     const b = BR();
-    if (!b || !b.perception || !b.perception.noise) return -1;
-    const peds = CBZ.cityPeds || [];
-    const r2 = radius * radius * 2.25;
-    for (let i = 0; i < peds.length; i++) {
-      const p = peds[i];
-      if (!p || p.dead || p.vendor) continue;
-      const dx = p.pos.x - x, dz = p.pos.z - z;
-      if (dx * dx + dz * dz < r2) adopt(p);
-    }
-    try { return b.perception.noise(x, z, radius, kind, src || null); } catch (e) { return -1; }
+    if (!b || !b.perception || !b.perception.noiseOf) return -1;
+    return tell({ ev: b.perception.noiseOf(x, z, radius, kind, src || null), by: src || null, size: radius, witness: false, lies: false, list: null, i: 0 });
   }
 
   // ============================================================
@@ -1697,7 +1720,7 @@
   function reset() {
     const peds = CBZ.cityPeds || [];
     for (let i = 0; i < peds.length; i++) if (peds[i]) release(peds[i]);
-    _facT = 0;
+    _facT = 0; NEWS.length = 0;
   }
 
   CBZ.cityBrain = {
