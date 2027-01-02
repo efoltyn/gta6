@@ -190,7 +190,7 @@
     }
     if (opts.clear !== false && CBZ.collide) {
       const bx = p.x, bz = p.z;
-      CBZ.collide(p, opts.clearRadius || r, feet, head);
+      (CBZ.collideWalk && p !== (CBZ.player && CBZ.player.pos) ? CBZ.collideWalk : CBZ.collide)(p, opts.clearRadius || r, feet, head);
       const px = p.x - bx, pz = p.z - bz, pd = Math.sqrt(px * px + pz * pz);
       if (pd > 1e-3) { res.pushed = true; if (!res.hit) { res.nx = px / pd; res.nz = pz / pd; } }
     }
@@ -309,7 +309,7 @@
       p.x = _from.x; p.z = _from.z;
       _nres.hit = false;
       slide(p, dx, dz, NET_CORE, feet, head, false, _nres);
-      if (CBZ.collide) CBZ.collide(p, down ? DOWN_R : STAND_R, feet, head);
+      if (CBZ.collide) (CBZ.collideWalk && a !== CBZ.player ? CBZ.collideWalk : CBZ.collide)(p, down ? DOWN_R : STAND_R, feet, head);
       a._bnHitF = f; a._bnNx = _ns.nx; a._bnNz = _ns.nz;
       // whatever velocity drove it there is spent against the face
       const ph = phys(a);

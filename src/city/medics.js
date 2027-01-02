@@ -227,7 +227,7 @@
     if (CBZ.collide) {
       for (let pass = 0; pass < 3; pass++) {
         const bx = m.pos.x, bz = m.pos.z;
-        CBZ.collide(m.pos, MEDIC_R, m.pos.y + (CBZ.moves.FEET_CLEAR || 0.42), m.pos.y + 1.7);
+        (CBZ.collideWalk || CBZ.collide)(m.pos, MEDIC_R, m.pos.y + (CBZ.moves.FEET_CLEAR || 0.42), m.pos.y + 1.7);
         { const A = street(); if (A && A.clampToCity) A.clampToCity(m.pos, MEDIC_R); }
         if (Math.abs(m.pos.x - bx) < 0.002 && Math.abs(m.pos.z - bz) < 0.002) break;   // converged
       }

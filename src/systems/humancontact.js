@@ -935,10 +935,10 @@
   /* WHAT THE PASS REMEMBERS OF A BODY from one pass to the next, in one block of plain
      numbers: a decimal written into an actor's own field is a new little object every time
      (the records start every field undefined), eight a body a pass. */
-  const ST_X = 0, ST_Z = 1, ST_T = 2, ST_X0 = 3, ST_Z0 = 4, ST_CON = 5, ST_ID = 6;   // stamped x, z, when; where this pass found him; when last pressed on _bcCon; his number
+  const ST_X = 0, ST_Z = 1, ST_T = 2, ST_X0 = 3, ST_Z0 = 4, ST_CON = 5, ST_ID = 6, ST_OUT = 7;   // stamped x, z, when; where this pass found him; when last pressed on _bcCon; his number; still on his way out of something
   let bodies = 0;
   function stateBlock(a) {
-    const S = a._bcS = new Float64Array(7);
+    const S = a._bcS = new Float64Array(8);
     S[ST_T] = S[ST_CON] = -1e9; S[ST_X0] = S[ST_Z0] = NaN; S[ST_ID] = ++bodies;
     return S;
   }
@@ -2995,8 +2995,9 @@
        legal. Only a push can put someone into a wall; re-running the collider
        broadphase + region clamp for the whole standing crowd on every pass
        bought nothing. */
-    const S = a._bcS; if (S && p.x === S[ST_X0] && p.z === S[ST_Z0]) return;
-    if (CBZ.collide) CBZ.collide(p, radiusOf(a), p.y, (p.y || 0) + 1.7);
+    const S = a._bcS; if (S && p.x === S[ST_X0] && p.z === S[ST_Z0] && !S[ST_OUT]) return;
+    if (CBZ.collideWalk && !isPlayer(a)) { const more = CBZ.collideWalk(p, radiusOf(a), p.y, (p.y || 0) + 1.7); if (S) S[ST_OUT] = more ? 1 : 0; }
+    else if (CBZ.collide) CBZ.collide(p, radiusOf(a), p.y, (p.y || 0) + 1.7);
     if (p === CBZ.player.pos && CBZ.cityWaterAt && CBZ.cityWaterAt(p.x, p.z)) return;
     if (CBZ.city && CBZ.city.arena) CBZ.city.arena.clampToCity(p, radiusOf(a));
     if (a._mob && CBZ.mob && CBZ.mob.holdAtBoundary) CBZ.mob.holdAtBoundary(a);

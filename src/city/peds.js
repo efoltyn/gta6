@@ -2269,7 +2269,7 @@
     p.group.rotation.y = m.yaw;
     if (m.speed > 0.01) {
       if (CBZ.bodyNet) CBZ.bodyNet.settle(p);          // a crossing taken back before the push-out
-      if (CBZ.collide) CBZ.collide(p.pos, PED_R, p.pos.y + PED_FOOT, p.pos.y + 1.7);
+      if (CBZ.collideWalk) CBZ.collideWalk(p.pos, PED_R, p.pos.y + PED_FOOT, p.pos.y + 1.7);
       const A = pedArena();
       if (A && A.clampToCity) A.clampToCity(p.pos, PED_R);
       settleFeet(p, dt);
@@ -8859,7 +8859,7 @@
       _mvStop.face = held;
       Mv.step(m, ped.pos, ped.group.rotation.y, ped.pos.x + m.vx, ped.pos.z + m.vz, _mvStop, dt);
       ped.group.rotation.y = m.yaw;
-      if (CBZ.collide) CBZ.collide(ped.pos, PED_R, ped.pos.y + PED_FOOT, ped.pos.y + 1.7);
+      if (CBZ.collideWalk) CBZ.collideWalk(ped.pos, PED_R, ped.pos.y + PED_FOOT, ped.pos.y + 1.7);
       return;
     }
     if (m.vx || m.vz || m.gs) Mv.reset(m, ped.pos);
@@ -9001,7 +9001,7 @@
         standStill(ped, dt, !ped.vendor);
         ped.speed = 0; ped.pause = Math.max(ped.pause, 0.3);
         if (animate) animChar(ped.char, ped._mv ? ped._mv.gs : 0, dt);
-        if (!ped.vendor) { if (CBZ.collide) CBZ.collide(ped.pos, bodyR(ped), ped.pos.y + PED_FOOT, ped.pos.y + 1.7); settleFeet(ped, dt); }
+        if (!ped.vendor) { if (CBZ.collideWalk) CBZ.collideWalk(ped.pos, bodyR(ped), ped.pos.y + PED_FOOT, ped.pos.y + 1.7); settleFeet(ped, dt); }
         return;
       }
     }
@@ -9607,11 +9607,11 @@
     // solve, up to four passes — the old 3x loop here predates that), then
     // the city bounds; a bounds clamp that moved him is cleared once more.
     if (CBZ.bodyNet) CBZ.bodyNet.settle(ped);
-    if (CBZ.collide) CBZ.collide(ped.pos, bodyR(ped), ped.pos.y + PED_FOOT, ped.pos.y + 1.7);
+    if (CBZ.collideWalk) CBZ.collideWalk(ped.pos, bodyR(ped), ped.pos.y + PED_FOOT, ped.pos.y + 1.7);
     if (pedArena()) {
       const bx = ped.pos.x, bz = ped.pos.z;
       pedArena().clampToCity(ped.pos, PED_R);
-      if (CBZ.collide && (Math.abs(ped.pos.x - bx) > 0.002 || Math.abs(ped.pos.z - bz) > 0.002)) CBZ.collide(ped.pos, bodyR(ped), ped.pos.y + PED_FOOT, ped.pos.y + 1.7);
+      if (CBZ.collideWalk && (Math.abs(ped.pos.x - bx) > 0.002 || Math.abs(ped.pos.z - bz) > 0.002)) CBZ.collideWalk(ped.pos, bodyR(ped), ped.pos.y + PED_FOOT, ped.pos.y + 1.7);
     }
     if (wall) CBZ.mob.holdAtBoundary(ped);
     settleFeet(ped, dt);

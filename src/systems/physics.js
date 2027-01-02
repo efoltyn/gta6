@@ -1350,6 +1350,17 @@
     return moved;
   }
   CBZ.collide = collide;
+  /* THE SAME, FOR SOMEBODY WHO WALKS: out of it a step's length at a time. collide() answers where the body is clear of
+     everything, and for a man caught between a barrier and the truck that came through it that is two metres along the
+     barrier: he lay there in one picture and here in the next. So the body goes that way, MOST metres a call, and the rest
+     at the next one. -> true while he still has some way to go. Behind the loading card he is simply put there. */
+  const MOST = 0.22;
+  CBZ.collideWalk = function (pos, radius, feetY, headY, opts) {
+    const x = pos.x, z = pos.z; if (!collide(pos, radius, feetY, headY, opts)) return false;
+    const dx = pos.x - x, dz = pos.z - z, d = dx * dx + dz * dz;
+    if (!(d > MOST * MOST && d < 16) || CBZ.cardUp) return false;
+    const k = MOST / Math.sqrt(d); pos.x = x + dx * k; pos.z = z + dz * k; return true;
+  };
   // ---- THE ONE PLACE A ROTATED WALL BECOMES A COLLIDER ----------------
   // Builds the record `collide()` reads above: the oriented body PLUS the
   // conservative AABB the broadphase needs. Every ring-walking builder in

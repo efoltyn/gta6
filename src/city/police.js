@@ -5429,7 +5429,7 @@
     // feet clearance is the player's and every ped's (CBZ.moves.FEET_CLEAR):
     // a kerb, a stylobate or a lobby slab is stepped onto, not a wall
     const clr = (CBZ.moves && CBZ.moves.FEET_CLEAR) || 0.42;
-    if (CBZ.collide) CBZ.collide(c.pos, COP_R, c.pos.y + clr, c.pos.y + 1.7);
+    if (CBZ.collideWalk) CBZ.collideWalk(c.pos, COP_R, c.pos.y + clr, c.pos.y + 1.7);
     { const AW = arenaW(); if (AW) AW.clampToCity(c.pos, COP_R); }
     /* AN OFFICER STANDS ON THE FLOOR UNDER HIM, in every mode (CBZ.moves'
        feet, the player's own rule). Gang City used to pin every officer to

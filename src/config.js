@@ -1462,23 +1462,30 @@
   };
 
   /* CBZ.npcOccluded(x, footY, z, camera) -> is a standing body at (x, z)
-     hidden from the camera by something solid? Two sight lines, head
-     (1.65 m) and hips (0.95 m), from the camera's world position; each must
-     be cut by a collider (a wall, a shut door, a car) that is not glass.
-     Analytic (CBZ.rayColliders over the 8 m grid), no mesh raycast. */
-  const _occHit = {};
+     hidden from the camera by something solid? Four sight lines from the
+     camera's world position, to his head, his hips and both his shoulders;
+     each must be cut by a collider no eye goes through: a wall, a shut door.
+     Analytic (CBZ.rayColliders over the 8 m grid), no mesh raycast.
+     (It was two lines down his middle, and anything cut them. The box round a
+     tree's trunk is a metre wide: a man running from a shot passed behind one
+     seven metres from the lens, in view on either side of it, and was taken
+     out of the world. What the camera passes, a post, a fence, a car, hides
+     nobody, and nor does a pillar he comes out from behind a step later.) */
+  const _occHit = {}, _occMan = [0, 1.65, 0, 0.95, 0.34, 1.3, -0.34, 1.3];
   function _occFilter(c) {
-    const m = c.ref && c.ref.material;
-    return !(m && (m.transparent || m.opacity < 1));
+    if (c._car || c.isFence || c.fencePanel || c.fence || c.gate || c.isGlass || c.pane || c.noLook) return false;
+    const r = c.ref, m = r && r.material;
+    if (r && r.isGlassRef || m && (m.transparent || m.opacity < 1)) return false;
+    const a = c.yaw != null && c.hw != null ? 2 * c.hw : c.maxX - c.minX, b = c.yaw != null && c.hd != null ? 2 * c.hd : c.maxZ - c.minZ;
+    return Math.max(a, b) >= (Math.min(a, b) > 0.24 ? 1.5 : 0.75);      // (a door's leaf is thin and as wide as a man; a pillar is neither)
   }
-  const _occOpts = { any: true, filter: _occFilter, minT: 0.05 };
+  const _occOpts = { any: true, noCam: true, filter: _occFilter, minT: 0.05 };
   CBZ.npcOccluded = function (x, footY, z, camera) {
     camera = camera || CBZ.camera;
     if (!camera || !camera.matrixWorld || !CBZ.rayColliders) return false;
-    const e = camera.matrixWorld.elements, cx = e[12], cy = e[13], cz = e[14];
-    for (let i = 0; i < 2; i++) {
-      const ty = footY + (i ? 0.95 : 1.65);
-      const dx = x - cx, dy = ty - cy, dz = z - cz, L = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const e = camera.matrixWorld.elements, cx = e[12], cy = e[13], cz = e[14], ax = x - cx, az = z - cz, A = Math.sqrt(ax * ax + az * az) || 1;
+    for (let i = 0; i < 8; i += 2) {
+      const o = _occMan[i] / A, dx = ax - az * o, dy = footY + _occMan[i + 1] - cy, dz = az + ax * o, L = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (L < 0.3) return false;
       // stop 0.35 m short of the body: the wall he leans on does not hide him
       if (!CBZ.rayColliders(cx, cy, cz, dx / L, dy / L, dz / L, L - 0.35, _occHit, _occOpts)) return false;
