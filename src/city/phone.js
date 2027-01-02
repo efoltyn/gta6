@@ -891,7 +891,9 @@
      sent is still there when one comes back to it. */
   let TYPE = null; const DRAFT = {};
   function startType(o) {
-    if (TYPE && TYPE.o.key === o.key) { TYPE.focus(); return; } stopType();
+    // (fill: words put there for him, to change or to send)
+    if (o.fill != null) { DRAFT[o.key] = o.fill; if (TYPE && TYPE.o.key === o.key) TYPE.value = o.fill; }
+    if (TYPE && TYPE.o.key === o.key) { TYPE.focus(); ST.dirty = true; return; } stopType();
     const i = document.createElement("input"); i.type = "text"; i.maxLength = o.max || 200; i.autocomplete = "off"; i.id = "phoneType"; i.placeholder = o.ph || ""; i.setAttribute("enterkeyhint", o.live ? "search" : "send"); i.value = o.value != null ? o.value : DRAFT[o.key] || ""; i.o = o;
     i.style.cssText = "position:fixed;z-index:9999;left:50%;top:max(8px,env(safe-area-inset-top));transform:translateX(-50%);width:min(560px,72vw);font:16px sans-serif;padding:10px 16px;border-radius:22px;border:0;background:#1d2533;color:#eef2f7;outline:0" + (CBZ.touchMode ? "" : ";opacity:0;pointer-events:none");
     for (const k of ["keyup", "keypress"]) i.addEventListener(k, function (e) { e.stopPropagation(); });

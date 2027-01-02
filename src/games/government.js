@@ -22,9 +22,8 @@
                    thing he asked for, show him the file.
      THE REPORTER  tells you ONE rumour at a time; you confirm it or ask
                    about somebody else.
-     THE CLERK     behind his barred window tells you ONE office at a time
-                   (city/candidacy.js owns every rule); you file, and the
-                   stamped declaration is a sheet in your hands.
+     THE CLERK     behind his barred window has your papers once you are
+                   running (city/running.js), and can take you off them.
      THE BOARD     the council roll on the wall behind the bench: stances,
                    then each vote as it is called, then the result.
      THE CLOCK     a dial beside the board; its hand reaches the top at the
@@ -257,8 +256,7 @@
      still works alone:
        city/statecraft.js (CBZ.gov)    — if YOU hold this jurisdiction's seat,
                                          you are the chair, not a lobbyist.
-       city/candidacy.js (CBZ.cityRun) — the clerk's window in the lobby is
-                                         where a run for office is filed, and
+       city/candidacy.js (CBZ.cityRun) — the run you are on, and
                                          a bill passed mid-campaign is real
                                          momentum in the real tally.
        city/library research           — dirt dug in the archives arrives here
@@ -679,13 +677,12 @@
   ];
 
   /* ================= THE CLERK'S WINDOW ===================================
-     The door INTO elected politics. Which office, what it costs and why you
-     cannot yet all belong to city/candidacy.js: the clerk only reads its rows
-     out, one office at a time, and takes the filing. A stamped declaration
-     is a sheet in your hands. If you already HOLD a seat, a proclamation of
+     Nobody signs up here: you run by posting that you are
+     (city/running.js). The clerk has the papers of a run that is on, and
+     takes a name off them. If you already HOLD a seat, a proclamation of
      doctrine (city/regimes.js) is filed at this window too.
      ---------------------------------------------------------------------- */
-  const CP = { i: -1, list: [], at: 0 };
+  const CP = { list: [], at: 0 };
   function runApi() { return (CBZ.cityRun && CBZ.cityRun.offices) ? CBZ.cityRun : null; }
   function filed() { const st = runState(); return !!(st && st.filed); }
   function officeRows() {
@@ -694,27 +691,10 @@
     if (now - CP.at > 800) { CP.at = now; try { CP.list = R.offices() || []; } catch (e) { CP.list = []; } }
     return CP.list;
   }
-  function pitched() { const l = officeRows(); return CP.i >= 0 && l.length ? l[CP.i % l.length] : null; }
   function officeName(o) { return (o.title || "Office") + " of " + (o.name || o.id); }
-  function clerkPitch() {
-    const o = pitched();
-    if (!o) { say(V.clerk, "No seat is open."); return; }
-    const ok = o.canFile !== false;
-    sayLines(V.clerk, [officeName(o) + ".", ok
-      ? (o.fee ? fmt(o.fee) + ", and your" : "Your") + " name goes on the board outside. They count today."
-      : (o.why || "You can't file for that one.")]);
-  }
   function clerkGreets() {
     if (!runApi()) return say(V.clerk, "The window is closed.");
-    say(V.clerk, filed() ? "Your papers are on file." : "Filing for office?");
-  }
-  function clerkFile() {
-    const R = runApi(), o = pitched(); if (!R || !o) return;
-    let r = null; try { r = CBZ.running ? CBZ.running.signs(o.id) : R.file(o.id); } catch (e) { r = null; }
-    if (!r || r.ok === false) { if (!r || r.why) say(V.clerk, (r && r.why) || "I can't take that filing."); return; }
-    CP.i = -1; CP.at = 0;
-    say(V.clerk, "Filed. It's on the board outside by now.");
-    handed(V.clerk, function () { filingPaper(o); }, "card");
+    say(V.clerk, filed() ? "Your papers are on file." : "Thinking about running for office?");
   }
   // the declaration: what the clerk stamped, and where the run stands
   function filingPaper(o) {
@@ -739,7 +719,7 @@
   function clerkWithdraw() {
     const R = runApi(); if (!R) return;
     let r = null; try { r = R.withdraw(); } catch (e) { r = null; }
-    say(V.clerk, r && r.ok ? "Withdrawn. The fee stays here." : ((r && r.why) || "I can't pull those papers."));
+    say(V.clerk, r && r.ok ? "Okay, you're off the ballot." : ((r && r.why) || "I can't pull those papers."));
     CP.at = 0;
   }
   function heldSeat() { const h = (CBZ.regimeHeldByPlayer && CBZ.regimeHeldByPlayer()) || []; return h.length ? h[0] : null; }
@@ -759,14 +739,8 @@
   }
   function clerkAsks() {
     const asks = [
-      { id: "file", harm: true, label: function () { const o = pitched(); return "File " + fmt((o && o.fee) || 0); },
-        show: function () { const o = pitched(); return !!runApi() && !filed() && !!o && o.canFile !== false; }, run: clerkFile },
       { id: "ask", label: function () { return "Ask about running"; },
-        show: function () { return !!runApi() && !filed() && !pitched(); },
-        run: function () { CP.at = 0; CP.i = officeRows().length ? 0 : -1; if (CP.i < 0) say(V.clerk, "No seat is open."); else clerkPitch(); } },
-      { id: "next", label: function () { return "Next office"; },
-        show: function () { return !!runApi() && !filed() && !!pitched() && officeRows().length > 1; },
-        run: function () { CP.i = (CP.i + 1) % officeRows().length; clerkPitch(); } },
+        show: function () { return !!runApi() && !filed(); }, run: function () { say(V.clerk, "You don't need me for that. Post that you're running, and you're on the ballot. It doesn't cost anything."); } },
       { id: "mine", label: function () { return "Read filing"; },
         show: function () { return !!runApi() && filed(); }, run: function () { say(V.clerk, "Here is where it stands."); filingPaper(null); } },
       { id: "withdraw", bad: true, label: function () { return "Withdraw"; },
