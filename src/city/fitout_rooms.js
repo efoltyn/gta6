@@ -1338,11 +1338,11 @@
     const L = CIVIC[kind]; if (!L) return false; const W = R.x1 - R.x0, D = R.z1 - R.z0, small = W * D < 16, lamp = o && (o.color != null || o.i != null) && !small ? Object.assign({}, L.lamp, { color: o.color == null ? L.lamp.color : o.color, i: o.i == null ? L.lamp.i : o.i }) : L.lamp;
     ceiling(B, R, { ceil: small && L.ceil[0] === "open" ? ["plaster", 0xf0eee6] : L.ceil, lamp: small ? { kind: L.ceil[0] === "tbar" ? "panel" : "dome", module: 3.2, r: 4.0, i: 0.55, color: lamp.color } : lamp }, []); return true;
   }
-  // the partitions of this storey that stood before it was fitted out (interior_programs.js CBZ.stoodWall), and the council's (games/government.js), are among its walls
-  function stood(B) {
-    const own = B.k === 0 && B.lot && CBZ.councilWall ? CBZ.councilWall(B.lot) : null;
-    for (const r of (CBZ.stoodWalls ? CBZ.stoodWalls(B.b) : []).concat(own || [])) if (r.top > B.fy + 1.8 && r.top < B.ceil + 0.3 && B.runs.indexOf(r) < 0) { r.cased = true; B.runs.push(r); }
-  }
+  // walls of this storey that stood before it was fitted out are among its walls: those of its tenant's own rooms (games/government.js the council's)...
+  function joinRuns(B, list) { for (const r of list) if (r && r.top > B.fy + 1.8 && r.top < B.ceil + 0.3 && B.runs.indexOf(r) < 0) { r.cased = true; B.runs.push(r); } }
+  function tenantWalls(B) { if (B.k === 0 && B.lot && CBZ.councilWall) joinRuns(B, [CBZ.councilWall(B.lot)]); }
+  // ...and every partition written down with the house (interior_programs.js CBZ.stoodWall)
+  function stood(B) { if (CBZ.stoodWalls) joinRuns(B, CBZ.stoodWalls(B.b)); tenantWalls(B); }
   // ...and its walls: the shell's from inside, and both faces of every partition that goes up to the ceiling
   function civicWalls(B, kind) {
     const L = CIVIC[kind]; if (!L || !B.lining) return; stood(B); B.lining(L.wall);
@@ -1640,6 +1640,6 @@
   for (const k of ["bistro", "chowder", "tavern", "noodle", "taqueria", "grill"]) GOODS[k] = { walls: [1], wallStart: 7.0, lanes: 0, cooler: 2, coffee: false, maxBays: 2, fromBack: true, warmer: false };
   const RETAIL = { lumber: 1, corner: 1, grocer: 1, liquor: 1, news: 1, dutyfree: 1, produce: 1, butcher: 1, fishmonger: 1, bakery: 1, deli: 1, books: 1, outfitter: 1, blasting: 1 };       // no kitchen pass, a stockroom beside the counter
 
-  CBZ.fitoutRooms = { formOf: formOf, look: look, ceiling: ceiling, counter: counter, LOOKS: LOOKS, room: function (f) { return ROOMS[f] || null; }, nameOf: nameOf,
+  CBZ.fitoutRooms = { formOf: formOf, tenantWalls: tenantWalls, look: look, ceiling: ceiling, counter: counter, LOOKS: LOOKS, room: function (f) { return ROOMS[f] || null; }, nameOf: nameOf,
     goodsProfile: function (lot, kind) { let T = null; try { T = lot && CBZ.shopTrade && CBZ.shopTrade(lot, kind); } catch (e) { /* a lot with no sign */ } return (T && T.id === "outdoors" && GOODS.outdoors) || GOODS[formOf(lot, kind)] || null; }, retail: function (f) { return !!RETAIL[f]; }, civic: function (k) { return CIVIC[k] || null; }, civicCeiling: civicCeiling, civicWalls: civicWalls, rug: carpetOf, hallOf: hallOf, stood: stood, hexesOf: hexesOf, roomWalls: roomWalls, storey: storey, notices: notices, parts: function (f) { return PARTS[f] || null; }, chairOf: function (f) { return CHAIR[f] || null; }, walls: walls, arts: arts, ART: ART, page: page, UVR: UVR, hallPage: hallPage, signUV: signUV, HUV: HUV, books: books, printedBooks: printedBooks };
 })();
