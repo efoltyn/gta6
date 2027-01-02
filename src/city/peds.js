@@ -6665,7 +6665,7 @@
          strictly stronger than a yaw cone. A refused warp simply retries. */
       if (d > 60 && !P.driving && !P._aircraft) {
         const wx = P.pos.x + 3, wz = P.pos.z;
-        const safe = CBZ.npcTransitionSafe ? CBZ.npcTransitionSafe(wx, wz) : true;
+        const safe = (CBZ.npcTransitionSafe ? CBZ.npcTransitionSafe(wx, wz) : true) && (!CBZ.unseen || CBZ.unseen(ped.pos));
         if (safe) { ped.pos.set(wx, 0, wz); if (CBZ.bodyTeleported) CBZ.bodyTeleported(ped); }
       }
       if (d > 4.5) { const fp = companionFollowPoint(ped, P); ped.target.set(fp.x, 0, fp.z); }

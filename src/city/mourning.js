@@ -67,6 +67,7 @@
     S.tri([-0.011, y + 0.004, Z + 0.015], [0.011, y + 0.004, Z + 0.015], [0, y + 0.04, Z + 0.015], skin, 0.78); S.quad([-0.032, y - 0.04, Z + 0.015], [0.032, y - 0.04, Z + 0.015], [0.026, y - 0.03, Z + 0.015], [-0.026, y - 0.03, Z + 0.015], 0x8a4038);
     S.quad([0.14, y - 0.41, Z + 0.02], [0.2, y - 0.41, Z + 0.02], [0.32, y - 0.25, Z + 0.02], [0.32, y - 0.17, Z + 0.02], 0x0d0d0f);
   }
+  const hid = function (q) { return !CBZ.unseen || CBZ.unseen({ x: q.x, y: K.floor(q.x, q.z), z: q.z, r: 4, h: 1.7 }); };
   let PAINT = null, FIRE = null;
   // out of the scene, and off the card
   function sweep() { if (!N || !N.mesh) return; for (const m of [N.mesh, N.fire]) if (m) { if (m.parent) m.parent.remove(m); m.geometry.dispose(); } N.mesh = N.fire = null; }
@@ -123,7 +124,7 @@
     // (what is known of it changes: who was seen, who paid)
     if ((look -= d) <= 0) { look = 5; const n = all().filter(function (p) { return p.key === N.q.key; })[0]; if (n) N.q = n; }
     const q = N.q, D = far(q), h = K.hour(), open = h >= OPEN[0] && h < OPEN[1]; N.L = N.L.filter(function (p) { return !K.gone(p); });
-    if (!mourns(q) || D > NEAR + 60) { gone(D <= NEAR + 60); lay(false); N = null; return; } burn(); if (!open) { gone(true); return; }
+    if (!mourns(q) || D > NEAR + 60) { gone(D <= NEAR + 60); if (!hid(q)) { burn(); return; } lay(false); N = null; return; } burn(); if (!open) { gone(true); return; }
     if (!N.L.length) { if (N.day !== K.day()) fill(); return; } if (N.talk && (N.talk.t -= d) <= 0) N.talk = null; for (const p of N.L) mourn(p, !!N.talk && N.talk.p === p); const A = N.L.filter(function (p) { return !K.upset(p); }), t = function (p) { return K.hyp(p.pos, me()); }; if (!A.length) return;
     if ((N.t -= d) > 0) return; A.sort(function (a, b) { return t(a) - t(b); }); if (t(A[0]) > 13 || CBZ.player.driving && t(A[0]) > 9) return;
     // (they have seen his picture)
@@ -135,7 +136,7 @@
     if (g.mode !== "city" || !CBZ.player || !CBZ.player.pos) return; const w = g.cityWorld || null; if (w !== WAS) { WAS = w; if (N) { gone(false); lay(false); N = null; } } if (g.state !== "playing" || !w || !CBZ.cityErrand || (acc += dt || 0) < 0.25) return; const d = acc; acc = 0;
     if (N) { step(d); return; } if ((look -= d) > 0) return; look = 1;
     // (never before his eyes)
-    for (const q of all()) if (mourns(q) && far(q) < NEAR && (far(q) > 90 || K.unseen({ x: q.x, y: K.floor(q.x, q.z), z: q.z }))) { N = { q: q, L: [], mesh: null, t: 4, k: 0, day: -1, knew: false }; lay(true); const h = K.hour(); if (h >= OPEN[0] && h < OPEN[1]) fill(); return; }
+    for (const q of all()) if (mourns(q) && far(q) < NEAR && hid(q)) { N = { q: q, L: [], mesh: null, t: 4, k: 0, day: -1, knew: false }; lay(true); const h = K.hour(); if (h >= OPEN[0] && h < OPEN[1]) fill(); return; }
   });
   const face = function (p) { const o = p && p.char && p.char.look; return o && typeof o.skin === "number" ? [o.skin, typeof o.hair === "number" ? o.hair : 0x3a2a1e, /bald|shaved/i.test(o.hairStyle || "") ? 1 : 0] : null; };
   CBZ.mourning = { DAYS: DAYS, face: face, add: function (f) { SRC.push(f); }, state: function () { return { key: N ? N.q.key : "", flowers: N && N.mesh ? N.n : 0, people: N ? N.L.length : 0 }; } };
