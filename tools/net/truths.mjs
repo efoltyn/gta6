@@ -225,6 +225,20 @@ export const truths = [
       const a = await Promise.all([A, B].map((P) => W.until(P, "C.net.players.size - (C.net.players.has(C.net.id) ? 1 : 0) === 2", 8000))); must(a[0] && a[1], "seen by: " + a); return "three, each sees the other two";
     } finally { clearInterval(fight); await C3.b.close().catch(() => {}); W.third = null; await W.until(A, "C.net.players.size - (C.net.players.has(C.net.id) ? 1 : 0) < 2", 20000); }
   } },
+  { name: "armory", both: false, max: 100, run: async (W, A, B) => {
+    await meet(W, A, B, 6);
+    for (const P of [A, B]) await W.ask(P, `const r = C.presidency.site().rect; put((r.minX + r.maxX) / 2 + ${P === A ? 0 : 5}, 0.3, r.maxZ - 14); C.whArmoury.want(120); return 1`);
+    for (const P of [A, B]) must(await W.until(P, "C.whArmoury.state().built", 40000), P.name + " has no armory");
+    // one of the crowd, with nothing, before both of them; then a rifle and a vest off the wall on the host's machine
+    const nid = await W.until(A, `if (!window.__arm) { const p = window.__arm = C.cityMakePed(P.pos.x + 3, P.pos.z + 2, Math.random, { allowVisibleSpawn: true, armed: false }); C.cityPeds.includes(p) || C.cityPeds.push(p); p.controlled = true; } return window.__arm.nid`, 8000); must(nid, "he never got a number");
+    const his = `const p = C.netPuppetByNid(V); return p && { gun: p.weapon, hand: p.armed && p._weaponProp && p._weaponProp.visible ? p._weaponProp.userData.weaponId || "something" : null, kit: p.kit || [], worn: (p.kitForm && p.kitForm._armorMeshes || []).length }`;
+    must(await W.until(B, his, 10000, nid), "the guest never saw him"); await W.wait(1500);
+    const took = await W.ask(A, `const p = window.__arm, M = C.whArmoury, a = M.state().slots.find((s) => s.kit && !s.gone).id, g = M.claim(p, false); if (!g || !M.loot(g, p)) return "no gun"; await wait(1500); const k = M.claim(p, true); if (!k || !M.loot(k, p)) return "no vest"; return [g.id, k.id, p.weapon, k.kit]`);
+    must(Array.isArray(took), took); const ok = await W.until(B, his.replace("return p &&", "const q = p &&") + `; return q && q.gun && q.hand && q.worn ? q : null`, 8000, nid); must(ok, "seen: " + JSON.stringify(await W.ask(B, his, nid)) + ", took " + took);
+    must(ok.gun === took[2] && ok.kit.includes(took[3]), "he took " + took + ", seen " + JSON.stringify(ok));
+    must(await W.until(B, "C.whArmoury.state().slots.filter((s) => V.includes(s.id)).every((s) => s.gone)", 4000, took), "they still hang on the guest's wall");
+    return "a " + ok.gun + " and a " + took[3] + ", off both walls, on him for both";
+  } },
 ];
 
 export async function run(W, want) {

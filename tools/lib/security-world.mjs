@@ -305,6 +305,7 @@ export function makeWorld(o) {
     CBZ.PACE_DAY_SECONDS = 150; CBZ.dayCycleSeconds = () => 2880; const day0 = 3; CBZ.dayTime = () => day0 + 0.2 + T / 2880; CBZ.worldDay = () => day0 + Math.floor(T / 150); CBZ.citySunHour = () => 11;
     CBZ.presidentOffice.news = (h) => { crowdBits.news.push({ t: +T.toFixed(1), h }); };
     CBZ.citySpawnCop = (x, z) => { const p = CBZ.cityPostNpc(x, z, { job: "police officer", kind: "cop", armed: true, weapon: "Pistol", allowVisibleSpawn: true }); if (p) { p.kind = "cop"; CBZ.cityCops.push(p); } return p; };
+    CBZ.unseen = CBZ.unseen || ((what, fn) => { if (!fn) return true; fn(); return { done: true, off() {} }; });      // (nobody looks here: core/sight.js)
     CBZ.cityStreetShot = () => true; CBZ.bodyWound = () => {};
     CBZ.crowdVoiceAt = (x, z, op) => { crowdBits.voice = Object.assign({ t: T }, op); return true; };
     const loadNew = (rel) => { const n = upd.length; load(rel); for (let i = upd.length - 1; i >= n; i--) if (!KEEP.includes(upd[i].o)) upd.splice(i, 1); };

@@ -36,6 +36,8 @@
   }
   // nobody else has him just now
   function his(p) {
+    // (they have come for him: he is up, and stays where that finds him)
+    if (CBZ.presStorm && CBZ.presStorm.active && CBZ.presStorm.active()) { if (p._propSeat || p._propBed) up(p, false); return false; }
     if (p.dead || p.ko > 0 || p.restraint || p.cuffed || p.inCar || p._npcAttached || p.carried || p._cbzSeat || p.rage || p.surrender || p.poseHandsUp || p.rag || p.ragdoll) return false;
     try { const n = CBZ.presidentPublic && CBZ.presidentPublic.now && CBZ.presidentPublic.now(); if (n) return false; } catch (e) {}
     const M = CBZ.motorcade; try { const L = M && M.active && M.active(); if (L && L.principal === p) return false; } catch (e) {}

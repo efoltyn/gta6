@@ -75,7 +75,9 @@
     return true;
   }
   function pedMeta(p, isCop) {
+    p._netGun = p.weapon || null; p._netKit = p._armorKit || null;
     return {
+      ak: p._armorKit && p._armorKit.length ? p._armorKit : undefined,      // (the vest and the helmet he has on)
       l: lookOf(p) || undefined, g: p.weapon || undefined, mb: p._mob && CBZ.mobNet ? CBZ.mobNet.tag(p) : undefined,      // (one of a crowd: which, and which one of it)
       ride: p._netRide, gg: p.gang || undefined,
       rs: CBZ.riotShield && CBZ.riotShield.of(p) ? CBZ.riotShield.of(p).S.kind : undefined,
@@ -137,7 +139,7 @@
     if (p.dead) fl |= 1;
     if (p.char && p.char.handsUp) fl |= 2;
     if (p.ko > 0) fl |= 4;
-    if (p.armed && !p._holstered && !p.dead) fl |= 8;
+    if (p.armed && !p._holstered && !p.dead) { fl |= 8; if (CBZ.gunDiscipline && CBZ.gunDiscipline.drawn(p)) fl |= 16; }      // (16: and it is in his hand)
     if (!row) { row = [p.nid, 0, 0, 0, 0, 0, 0]; _rowPool.set(p.nid, row); }
     placeOf(p); row[1] = cm(_px); row[2] = cm(_pz); row[3] = cm(p.group.rotation.y || 0); row[4] = Math.round((p.speed || 0) * 10) / 10; row[5] = fl; row[6] = Math.round(p.hp || 0);
     return rowUp(row, 7, (p._netRide ? p.pos.y : p.group.position.y) || 0);
@@ -158,7 +160,10 @@
       const movedSeat = updateRide(p);
       rows.set(p.nid, rowPed(p));
       _ents.set(p.nid, p);
-      if (movedSeat || (p.char && p._netDress !== undefined && p.char._dressN !== p._netDress)) {
+      // (another gun in his hand, or a vest put on since they were told of him: they saw the one he had before, or none)
+      const other = p._netGun !== undefined && ((p.weapon || null) !== p._netGun || (p._armorKit || null) !== p._netKit);
+      if (other) { p._netGun = p.weapon || null; p._netKit = p._armorKit || null; }
+      if (movedSeat || other || (p.char && p._netDress !== undefined && p.char._dressN !== p._netDress)) {
         p._netDress = p.char?._dressN; changed.push(p);
       }
     }
@@ -851,7 +856,7 @@
   }
   function toSpare(P) {
     const l = P.look && P.look.k && P.look.l; if (!l || !P.ch || P.dead || P.netRag || P.lies || P.rises || P.ko || P.armed || P._wounds || SPARE.length >= 60) return;
-    P.group.visible = false; P.ch.handsUp = false; if (CBZ.woundsForget) CBZ.woundsForget(P); if (CBZ.setCharPose) CBZ.setCharPose(P.ch, "stand");
+    kitOn(P, null); P.group.visible = false; P.ch.handsUp = false; if (CBZ.woundsForget) CBZ.woundsForget(P); if (CBZ.setCharPose) CBZ.setCharPose(P.ch, "stand");
     SPARE.push({ ch: P.ch, kind: kindOf(l), tall: l.stature || 1 });
   }
   /* HIS BODY, IN PIECES. The first of a face, of a cut of hair or of a coat is made from nothing. Each was made whole in the
@@ -863,6 +868,7 @@
     const plain = { legs, torso, collar: torso, arms: torso, skin: info.s, hair: 0x222222, shoes: 0x2b2b2b };
     const own = look && look.l && CBZ.cityRigSteps, ch = spareFor(look) || (own ? yield* CBZ.cityRigSteps(look.l, look.s) : CBZ.makeCharacter(plain));
     yield; yield* dressSteps(ch, look);
+    if (info.ak && CBZ.cityArmorSteps) yield* CBZ.cityArmorSteps(ch, info.ak);
     if (CBZ.gait && CBZ.gait.expect) CBZ.gait.expect(ch);
     return ch;
   }
@@ -879,8 +885,13 @@
     if (root) root.add(ch.group);
     if (info.mb && CBZ.mobNet) { P.mb = info.mb; P.mbOn = CBZ.mobNet.body(P.mb, P); }
     if (info.rs && CBZ.riotShield && CBZ.riotShield.take(P, info.rs, { up: true, seed: 5 + nid * 7919 })) CBZ.riotShield.guard(P, true);
-    pup.peds.set(nid, P);
+    pup.peds.set(nid, P); kitOn(P, info.ak);
     return P;
+  }
+  // the vest and the helmet of somebody the host moves: to look at, and no more
+  function kitOn(P, ids) {
+    if (same(P.kit || [], ids || []) || !CBZ.cityArmorDressPed) return;
+    P.kit = ids || []; CBZ.cityArmorDressPed(P.kitForm = P.kitForm || { char: P.ch }, P.kit);
   }
 
   /* THE HOST'S CARS ARE KEPT AS THE HOST KEEPS THEM. Each had its whole body the moment it was told of, three hundred
@@ -1028,6 +1039,7 @@
       if (!p) { if (P.group.parent) P.group.parent.remove(P.group); continue; }
       if (p.hp < 100) p.maxHp = 100;
       p._made = { look: L.l, seed: L.s }; p._weaponProp = P._weaponProp; p._weaponPropId = P._weaponPropId;
+      if (P.kit && P.kit.length) { const kit = P.kit; kitOn(P, null); CBZ.cityArmorDressPed(p, kit); }
       p.pos.copy(at); p.group.rotation.y = h; p.speed = P.pace || 0; p.target.set(at.x + Math.sin(h) * 14, 0, at.z + Math.cos(h) * 14);
       if (root && p.group.parent !== root) root.add(p.group);
       CBZ.cityPeds.push(p);
@@ -1060,7 +1072,7 @@
       if (P && (P.ride?.[0] !== p.ride?.[0] || P.ride?.[1] !== p.ride?.[1])) {
         leaveCab(P); P.ride = p.ride;
       }
-      if (P) { if (!P.dead && !(was && same(was.l, p.l))) dress(P.ch, p.l); P.look = p.l; P.weapon = p.g || null; }        // (he has changed his clothes)
+      if (P) { if (!P.dead && !(was && same(was.l, p.l))) dress(P.ch, p.l); P.look = p.l; if (!P.dead) kitOn(P, p.ak); const gun = p.g || null; if (gun !== P.weapon) { P.weapon = gun; if (P.armed && CBZ.syncActorWeapon) try { CBZ.syncActorWeapon(P); } catch (e) {} } }        // (he has changed his clothes)
     }
     for (const c of m.cars || []) {
       carInfo.set(c.i, c); if (net.carWorse) net.carWorse(c.i, c.w);
@@ -1276,7 +1288,8 @@
     P.hp = r[6];
     P.ko = (fl & 4) ? 1 : 0;
     P.koAt = P.ko ? P.koAt || performance.now() : 0;
-    if (P.armed !== !!(fl & 8)) { P.armed = !!(fl & 8); if (CBZ.syncActorWeapon) try { CBZ.syncActorWeapon(P); } catch (e) {} }      // (the gun in his hand)
+    if (P.armed !== !!(fl & 8)) { P.armed = !!(fl & 8); if (CBZ.syncActorWeapon) try { CBZ.syncActorWeapon(P); } catch (e) {} }      // (he has a gun)
+    if (!!P._netOut !== !!(fl & 16)) { P._netOut = !!(fl & 16); if (!P._netOut && CBZ.gunDiscipline) CBZ.gunDiscipline.rec(P).holdUntil = 0; }      // (he has drawn it; he puts it away)
     if (P.ch) P.ch.handsUp = !!(fl & 2);
     // (how he fell comes in its own word, net/netseen.js "down" and "rag"; who was dead before I came lies there)
     if (fl & 1) { P.dead = true; if (!P.deadAt) P.deadAt = performance.now() - (P.way.length() > 1 ? 0 : 1e4); }
@@ -1527,7 +1540,7 @@
             }
           }
         }
-        if (firing && CBZ.actorReadyPose) CBZ.actorReadyPose(P, dt);      // (he is shooting)
+        if (P.armed && CBZ.poseGun) { if (firing) CBZ.gunDiscipline.trigger(P, "fired"); CBZ.poseGun(P, dt); }      // (in his hand when he has drawn it, up when he shoots: the same hands as on the host's page)
       }
     }
     const ci = CBZ.carInstances, FF = CBZ.farForms, due2 = CBZ.carDueD2 ? CBZ.carDueD2() : CAR_SHOW_D2;

@@ -2874,6 +2874,9 @@
       // squared up in a stand-off (a gun levelled at him, a brain's "aim"
       // posture, the ladder's draw): the gun he levels back is in his hand
       if (a.poseAimBack) trigger(a, "aimed-at");
+      // one of those who take the President's house (city/president_storm.js): it is in his hand from the moment he has it
+      if (a._netOut) trigger(a, "order", 2);      // (on the host's page it is in his hand: net/networld.js)
+      if (a._stormer) trigger(a, "order", 2);
       const g = CBZ.game || {};
       const stars = g.wanted | 0;
       if (a.kind === "cop" || a.swat) {
@@ -3292,6 +3295,9 @@
     aimEnd(a, prop);
     mixArms(ch, prop, w * w * (3 - 2 * w));
   }
+  // one body that is on none of these lists (somebody the host of a room moves), after his legs
+  const _one = [null];
+  CBZ.poseGun = function (a, dt) { _one[0] = a; poseList(_one, dt); _one[0] = null; };
   if (CBZ.onUpdate) CBZ.onUpdate(36, function (dt) {
     if (!CBZ.game || CBZ.game.mode !== "city") return;
     _awFrame++;

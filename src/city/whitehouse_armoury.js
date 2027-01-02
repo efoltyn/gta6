@@ -13,6 +13,9 @@
    What is gone is replaced by the next day. The shapes are those people carry and wear (city/gunstore.js gunWall,
    world/armorykit.js); it stands while somebody is near enough to see it.
 
+   AND WHEN A CROWD HAS THE HOUSE (city/president_storm.js armUp) it is the first room it asks for: whoever came with empty
+   hands takes a gun off the wall, then a vest, and what he took is gone from it.
+
      CBZ.whArmoury { room(F, o)   the house says where the room is (city/interior_programs.js progStateHall)
                      state()      { at, guns: [...], armour: [...], built } }
    LOAD: after gunstore.js, armorykit.js, armor.js; before the house is built */
@@ -24,7 +27,8 @@
   // down the wall from the door end: [what, how many]
   const LONG = [["Rifle", 10], ["SMG", 6], ["Shotgun", 6], ["Sniper", 3], ["LMG", 3], ["Rifle", 6]];
   const SIDE = ["Pistol", "Pistol", "Pistol", "Pistol", "Pistol", "Pistol", "Kestrel", "Kestrel", "Tempest", "Tempest", "Revolver", "Revolver", "Desert Eagle", "Desert Eagle", "Uzi", "Uzi"];
-  let R = null, built = null, making = null;
+  let R = null, built = null, making = null, wanted = 0;      // (wanted: a crowd is on its way to it: it stands, however far off you are)
+  const clock = function () { return (CBZ.now || 0) / 1000; };
   const taken = {};                                            // slot -> the day it went
   const day = function () { return CBZ.paceDay ? CBZ.paceDay() : CBZ.dayCount ? CBZ.dayCount() : 0; };
 
@@ -73,13 +77,13 @@
       const s = { id: "l" + i, name: q[0], gun: true }, lx = -run / 2 + (i + 0.5) * run / n, v = mid + lx * along, raw = yield* GW.model(q[0]); if (!raw) continue;
       for (const e of [-1, 1]) W.box(lx + e * 0.034, 0.98, 0.155, 0.012, 0.03, 0.05, PAD);      // its rest
       const H = KIT.seat(raw, function (t, m) { m.rotation.set(PI / 2, -PI / 2, 0, "YXZ"); }, "min"), p = at(0.19, v), P = new THREE.Group();
-      H.rotation.x = -0.05; H.position.y = 0.212; P.add(H); P.position.set(p.x, 0, p.z); P.rotation.y = out; put(S, s, P, at(0.24, v), 0.95); yield;
+      H.rotation.x = -0.05; H.position.y = 0.212; P.add(H); P.position.set(p.x, 0, p.z); P.rotation.y = out; put(S, s, P, at(0.24, v), 0.95, at(0.98, v)); yield;
     }
     for (let j = 0; j < SIDE.length; j++) {
       const s = { id: "p" + j, name: SIDE[j], gun: true }, lx = -run / 2 + (j + 0.5) * run / SIDE.length, v = mid + lx * along, raw = yield* GW.model(SIDE[j]); if (!raw) continue;
       const H = KIT.seat(raw, function (t) { t.rotation.y = PI / 2; }, "min"), p = at(0.075, v), P = new THREE.Group(), z = H.userData.size || { x: 0.2 };
       H.position.y = 1.619; P.add(H); P.position.set(p.x, 0, p.z); P.rotation.y = out; for (const e of [-1, 1]) W.box(lx + e * (z.x / 2 + 0.05), 1.65, 0.07, 0.008, 0.07, 0.11, DARK);
-      put(S, s, P, at(0.10, v), 1.78); yield;
+      put(S, s, P, at(0.10, v), 1.70, at(0.94, v)); yield;
     }
 
     // ---- across from it, on the wall of the stairs: what one wears
@@ -88,10 +92,10 @@
       const a = K.v0 + 0.75, b = Math.min(K.v1, R.back) - 1.3, N = Math.max(3, Math.min(7, Math.floor((b - a) / 0.78))), Q = pen(K.u, (a + b) / 2, inn), L = b - a + 0.5;
       Q.box(0, 1.80, 0.010, L, 0.14, 0.020, WOOD); Q.box(0, 2.02, 0.15, L, 0.025, 0.30, STEEL); for (let k = 0; k <= 4; k++) Q.box(-L / 2 + 0.04 + k * (L - 0.08) / 4, 1.95, 0.13, 0.012, 0.14, 0.26, STEEL);
       for (let k = 0; k < N; k++) {
-        const v = a + (b - a) * (N > 1 ? k / (N - 1) : 0.5), swat = k % 3 === 1, p = at(K.u - 0.02, v), h = at(K.u - 0.16, v);
+        const v = a + (b - a) * (N > 1 ? k / (N - 1) : 0.5), swat = k % 3 === 1, p = at(K.u - 0.02, v), h = at(K.u - 0.16, v), by = at(K.u - 0.62, v);
         const vest = { id: "v" + k, kit: swat ? "swatVest" : "plateCarrier", name: swat ? "SWAT plate" : "plate carrier" }, lid = { id: "h" + k, kit: "helmet", name: "ballistic helmet" };
-        own(S, vest, p, 1.45, function (B) { AK.hungCarrier(B, p.x, 1.80, p.z, inn, { loadout: swat ? "swat" : "rifleman" }); }); yield;
-        own(S, lid, h, 2.15, function (B) { AK.helmet(B, h.x, 2.035, h.z, inn, { kind: "ballistic", variant: "swat", color: 0x1b1e24 }); }); yield;
+        own(S, vest, p, 1.45, function (B) { AK.hungCarrier(B, p.x, 1.80, p.z, inn, { loadout: swat ? "swat" : "rifleman" }); }, by); yield;
+        own(S, lid, h, 2.15, function (B) { AK.helmet(B, h.x, 2.035, h.z, inn, { kind: "ballistic", variant: "swat", color: 0x1b1e24 }); }, by); yield;
       }
     }
 
@@ -117,9 +121,9 @@
     for (const s of S.slots) if (taken[s.id] != null) show(S, s, false);
     built = S;
   }
-  function put(S, s, P, p, y) { s.x = p.x; s.z = p.z; s.y = R.y + y; S.slots.push(s); S.bank.add(s, P); }
+  function put(S, s, P, p, y, by) { s.by = by || null; s.x = p.x; s.z = p.z; s.y = R.y + y; S.slots.push(s); S.bank.add(s, P); }
   // a thing that is a mesh of its own: it goes when it is taken
-  function own(S, s, p, y, f) { const B = CBZ.armoryKit.bin(), H = new THREE.Group(); f(B); B.flush(H); S.group.add(H); s.mesh = H; s.x = p.x; s.z = p.z; s.y = R.y + y; S.slots.push(s); }
+  function own(S, s, p, y, f, by) { s.by = by || null; const B = CBZ.armoryKit.bin(), H = new THREE.Group(); f(B); B.flush(H); S.group.add(H); s.mesh = H; s.x = p.x; s.z = p.z; s.y = R.y + y; S.slots.push(s); }
   function show(S, s, on) { if (s.mesh) s.mesh.visible = on; else if (s.gun) S.bank.show(s, on); }
 
   // whose it is to take: the President's, and theirs who work for the house
@@ -130,11 +134,37 @@
     if (s.ammo) { if (s.t && (CBZ.now || 0) - s.t < 1500) return false; s.t = CBZ.now || 0; if (CBZ.cityAddAmmo) CBZ.cityAddAmmo(90); }
     else if (s.gun) { if (!CBZ.cityGiveWeapon) return false; CBZ.cityGiveWeapon(s.name); }
     else if (!CBZ.cityEquipArmor || !CBZ.cityEquipArmor(s.kit)) return false;
-    if (!s.ammo) { taken[s.id] = day(); show(built, s, false); }
+    if (!s.ammo) { taken[s.id] = day(); show(built, s, false); told([s.id]); }
     if (CBZ.sfx) CBZ.sfx(s.kit ? "equip" : "pickup");
     if (!allowed() && CBZ.cityCrime) CBZ.cityCrime(s.ammo ? 30 : 70, { x: s.x, z: s.z, type: "theft", instant: true });
     if (CBZ.cityHudDirty) CBZ.cityHudDirty(); return true;
   }
+  // what one of the room's players, or the crowd on its host's machine, has taken is off everybody's wall
+  function told(ids) { const n = CBZ.net; if (n && n.active && n.sendEv && ids.length) n.sendEv({ e: "wharm", ids: ids }); }
+  function heard(m) { for (const id of Array.isArray(m.ids) ? m.ids.slice(0, 120) : []) if (/^[lpvhb]\d+$/.test(id) && taken[id] == null) { taken[id] = day(); const s = built && built.slots.find(function (q) { return q.id === id; }); if (s) show(built, s, false); } }
+  let wired = false;
+  function wire() { const n = CBZ.net; if (wired || !n || !n.onEv) return; wired = true; n.onEv("wharm", heard); n.on("join", function () { if (!(n.noSim && n.noSim())) told(Object.keys(taken)); }); }
+  // ---- for somebody who is not you: what hangs nearest him that nobody else reaches for (kit: a vest or a helmet), and his hand on it
+  const free = function (s) { return !!s.by && taken[s.id] == null && !(s.who && s.whoT > clock()); };
+  function left(kit) { let n = 0; if (built) for (const s of built.slots) if (!!s.kit === !!kit && s.by && taken[s.id] == null) n++; return n; }
+  function claim(p, kit) {
+    if (!built) return null; let best = null, bd = 1e9;
+    for (const s of built.slots) {
+      if (!s.ammo && !!s.kit === !!kit && free(s)) {
+        if (built.slots.some(function (q) { return q.who && q.who !== p && q.whoT > clock() && Math.hypot(q.by.x - s.by.x, q.by.z - s.by.z) < 0.7; })) continue;      // (shoulder to shoulder, not in one another)
+        const d = Math.hypot(s.by.x - p.pos.x, s.by.z - p.pos.z) + (s.id[0] === "p" ? 1.5 : 0); if (d < bd) { bd = d; best = s; }
+      }
+    }
+    if (best) { best.who = p; best.whoT = clock() + 10; } return best;
+  }
+  function loot(s, p) {
+    if (!built || !s || taken[s.id] != null || !p || p.dead) return false;
+    taken[s.id] = day(); s.who = null; show(built, s, false); told([s.id]);
+    if (s.gun) { p.armed = true; p.weapon = s.name; p.ammo = 120; p._holstered = false; if (CBZ.gunDiscipline) CBZ.gunDiscipline.trigger(p, "order"); if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(p); }
+    else if (CBZ.cityArmorDressPed) CBZ.cityArmorDressPed(p, (p._armorKit || []).concat([s.kit]));
+    if (CBZ.sfxAt) CBZ.sfxAt(s.kit ? "equip" : "pickup", s.x, s.z, { vol: 0.5 }); return true;
+  }
+  const inHouse = function () { return !!(CBZ.presStorm && CBZ.presStorm.crowdOn && CBZ.presStorm.crowdOn()); };
   if (CBZ.interactions && CBZ.interactions.registerFixtures) CBZ.interactions.registerFixtures({
     id: "wh-armory", kind: "wh-armory", prio: 11, thumb: true,
     list: function (ctx, px, pz) {
@@ -150,17 +180,21 @@
   CBZ.onUpdate(47.66, function (dt) {
     if ((t -= dt) > 0) return; t = 0.2;
     const P = CBZ.player && CBZ.player.pos;
-    if (!R) return;
+    wire(); if (!R) return;
     const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
     if (g.mode !== "city" || !P || !root || built && built.group.parent !== root) { if (built || making) clear(); return; }
     const d = Math.hypot(P.x - R.x, P.z - R.z);
     if (built) {
-      if (d > FAR) { clear(); return; }
+      if (d > FAR && wanted < clock()) { clear(); return; }
       const c = CBZ.camera; built.bank.look(c ? { x: c.position.x, y: c.position.y - R.y, z: c.position.z } : null, 1);
-      if (d > 14) { const now = day(); for (const s of built.slots) if (taken[s.id] != null && now - taken[s.id] >= 1) { delete taken[s.id]; show(built, s, true); } }
-    } else if (d < NEAR && !making) { making = CBZ.inPieces(build(), { name: "the White House armory", near: true, ms: function () { const P = CBZ.player && CBZ.player.pos; return !P ? 2 : Math.hypot(P.x - R.x, P.z - R.z) < 16 ? 8 : 3; } }); }
-    if (making && !making.done && d < 18 && making.first) making.first(6, -1);      // he is at the door: before the clothes and the far cars
+      if (d > 14 && !inHouse()) { const now = day(); for (const s of built.slots) if (taken[s.id] != null && now - taken[s.id] >= 1) { delete taken[s.id]; show(built, s, true); } }
+    } else if ((d < NEAR || wanted > clock()) && !making) { making = CBZ.inPieces(build(), { name: "the White House armory", near: true, ms: function () { const P = CBZ.player && CBZ.player.pos; return !P ? 2 : Math.hypot(P.x - R.x, P.z - R.z) < 16 ? 8 : 3; } }); }
+    if (making && !making.done && (d < 18 || wanted > clock()) && making.first) making.first(6, -1);      // he is at the door: before the clothes and the far cars
     if (making && making.done) { making = null; if (!built) t = 4; }              // (something it needs is not there yet: asked again)
   });
-  CBZ.whArmoury = { room: room, take: take, hurry: function () { if (making) making.finish(); }, state: function () { return { at: R && { x: R.x, z: R.z, y: R.y, back: R.back, wide: R.wide }, built: !!built, slots: built ? built.slots.map(function (s) { return { id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, gone: taken[s.id] != null, kit: s.kit, ammo: !!s.ammo }; }) : [] }; } };
+  CBZ.whArmoury = { room: room, take: take, want: function (secs) { wanted = Math.max(wanted, clock() + secs); }, claim: claim, loot: loot, left: left,
+    inside: function (q) { if (!R) return false; const o = at(0, 0), a = at(1, 0), c = at(0, 1), dx = q.x - o.x, dz = q.z - o.z, u = dx * (a.x - o.x) + dz * (a.z - o.z), v = dx * (c.x - o.x) + dz * (c.z - o.z); return u > 0 && u < R.wide && v > 0.25 && v < R.back && Math.abs((q.y || 0) - R.y) < 1.4; },
+    // where somebody stands who has just come in, clear of the racks
+    place: function () { if (!R) return null; const p = at(1.9, Math.min(3.4, R.back / 2)); return { x: p.x, y: R.y, z: p.z }; },
+    hurry: function () { if (making) making.finish(); }, state: function () { return { at: R && { x: R.x, z: R.z, y: R.y, back: R.back, wide: R.wide }, built: !!built, slots: built ? built.slots.map(function (s) { return { id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, gone: taken[s.id] != null, kit: s.kit, ammo: !!s.ammo }; }) : [] }; } };
 })();

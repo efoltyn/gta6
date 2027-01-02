@@ -392,6 +392,10 @@
                    they do not; when one of theirs is shot they go where the shot
                    came from. Everybody inside the house is shot at by whoever
                    guards it, as long as he has rounds.
+       THE ARMORY  those who came with empty hands ask for that room first
+                   (city/whitehouse_armoury.js): a gun off the wall for each, a
+                   vest while there are any, and then they look for him. One band
+                   at a time, until the wall is bare.
        THEIR NERVE goes with every one of theirs who falls, and comes back with
                    every door and every guard. It breaks, and they run.
        HE IS FOUND people who came over blood have come to kill. People who came
@@ -440,6 +444,8 @@
       const r = R[i], f = F.filter(function (q) { return r.x > q.minX && r.x < q.maxX && r.z > q.minZ && r.z < q.maxZ; })[0];
       if (f && sec.doors[f.name]) HOUSE.rooms.push({ key: r.key, house: f.name, x: r.x, z: r.z, y: r.floorY || 0, spot: null, way: undefined, done: false, by: null, corners: null });
     }
+    const A = CBZ.whArmoury && CBZ.whArmoury.place && CBZ.whArmoury.place(), f = A && F.filter(function (q) { return A.x > q.minX && A.x < q.maxX && A.z > q.minZ && A.z < q.maxZ; })[0];
+    if (f && sec.doors[f.name]) HOUSE.rooms.unshift({ key: "armory", house: f.name, x: A.x, z: A.z, y: A.y, spot: null, way: undefined, done: false, by: null, corners: null });      // (first: its way is known before the door gives)
     return HOUSE.rooms;
   }
   function doorIn(d, m) { return { x: d.x + d.nx * m, y: 0.14, z: d.z + d.nz * m }; }
@@ -525,6 +531,7 @@
     lawn: ["Find him!", "To the house!", "He's in there!", "Don't stop! Go!"], door: ["Put your shoulder into it!", "Again! Again!", "It's giving!"],
     inn: ["Spread out!", "Every room!", "Where is he?"], up: ["Up the stairs!", "He'll be up there!"], empty: ["Not in here.", "Empty.", "Nobody.", "Next one."],
     look: ["Come out!", "We know you're here!", "Check behind that."], found: ["He's here! He's in here!", "There he is!", "I've got him! In here!"], lost: ["Where did he go?", "He was right here!"],
+    guns: ["Guns! There are guns in here!", "Take one! Everybody take one!", "Get the vests!"], ready: ["Now find him!", "Who's got ammo? Let's go!", "Now let them try!"],
     take: ["Get hold of him.", "You're coming with us.", "Bring him out. Let them see him."], loose: ["Hold him!", "Don't let him go!"], kill: ["You killed them!", "This is for them!"],
     gone: ["He's not here. He ran.", "He's gone. He left us an empty house."], rout: ["They're killing us! Get out!", "Back! Get back! Out!"], armed: ["He's got a gun!"] };
   /* AND WHEN IT IS THE ARMY (city/presjunta.js): the same machine with soldiers in it. They come out of lorries instead
@@ -651,18 +658,18 @@
   }
 
   // ---- in single file behind the first
-  function trail(b, L) {
+  function trail(b, L, only) {
     const C = b.crumbs, l = C[C.length - 1], q = L.pos;
-    if (!l || hy(l, q) > 0.45 || Math.abs((l.y || 0) - (q.y || 0)) > 0.4) { C.push({ x: q.x, y: q.y || 0, z: q.z }); if (C.length > 48) C.shift(); }
+    if (!l || hy(l, q) > 0.45 || Math.abs((l.y || 0) - (q.y || 0)) > 0.4) { C.push({ x: q.x, y: q.y || 0, z: q.z }); if (C.length > 170) C.shift(); }      // (75 m of it, and through room after room: with twenty, whoever was held up in the hall stood there until it was over)
     let k = 0;
     for (let i = 0; i < b.men.length; i++) {
-      const p = b.men[i]; if (p === L || !able(p) || hasHim(p) || p.state === "fight" || p.state === "loot" || p._pickingUp) continue;
+      const p = b.men[i]; if (p === L || (only && !only(p)) || !able(p) || hasHim(p) || p.state === "fight" || p.state === "loot" || p._pickingUp) continue;
       k++;
       const w = C[Math.max(0, C.length - 1 - Math.round(k * 1.05 / 0.45))]; if (!w) { still(p, null); continue; }
       const d = hy(w, p.pos), dy = Math.abs((w.y || 0) - (p.pos.y || 0));
       if (d > 5 || dy > 1.6) {
         // he has lost them (a fight on the way): along the trail from the bit of it nearest him
-        let bi = -1, bd = 6; for (let j = 0; j < C.length; j++) { const e = hy(C[j], p.pos); if (Math.abs((C[j].y || 0) - (p.pos.y || 0)) < 1 && e < bd) { bd = e; bi = j; } }
+        let bi = -1, bd = 6; for (let j = 0; j < C.length; j++) { const e = hy(C[j], p.pos); if (Math.abs((C[j].y || 0) - (p.pos.y || 0)) < 1 && e < bd + 0.4) { bd = Math.min(bd, e); bi = j; } }      // (the last time he came by there)
         if (bi >= 0) { const n = C[Math.min(C.length - 1, bi + 2)]; order(p, n.x, n.z, 3.8); continue; }
       }
       order(p, w.x, w.z, d > 2.2 ? 3.8 : d > 0.5 ? 2.7 : 0);
@@ -673,13 +680,41 @@
     const e = pts[pts.length - 1]; b.pts = pts; b.walk = true; b.lead = L; b.t = 0;
     return O.walkHouse(L, { x: e.x, y: e.y || 0, z: e.z, pts: pts.map(function (q) { return { x: q.x, y: q.y, z: q.z, door: q.door, stair: q.stair }; }) }, { tag: "storm", speed: speed || 2.7, done: function (ok) { if (b.lead === L) { b.walk = false; b.ok = ok; } } });
   }
+  // WITH EMPTY HANDS, and there are guns in this house
+  function unarmed(b) { let n = 0; for (let i = 0; i < b.men.length; i++) if (able(b.men[i]) && !b.men[i].armed) n++; return n; }
+  function wantsArms(b) { return !H.army && !b.fitted && !!CBZ.whArmoury && unarmed(b) > 0 && CBZ.whArmoury.left(false) > 0; }
+  function armUp(b, L) {
+    const A = CBZ.whArmoury, V = CBZ.verbs, late = function (p) { return p !== L && p._st && !p._st.inn && !(p._st.inn = A.inside(p.pos)); }; let busy = 0;
+    trail(b, L, late);                                           // (who is still in the corridor comes round by the door like the first)
+    if (!b.fit) {
+      b.fit = { n: 0 }; H.sayT = 0; shout(L, "guns", 2.6);
+      if (!H.told.armory) { H.told.armory = 1; note("they are in the armory"); radio("armory", "They're in the armory, sir. They've got our guns."); tell("Protesters have broken into the White House armory and are arming themselves."); }
+    }
+    for (let i = 0; i < b.men.length; i++) {
+      const p = b.men[i], q = p._st; if (!able(p) || !q || p.state === "fight" || p.state === "loot") continue;
+      if (late(p)) { if (b.t < 16) busy++; continue; }
+      if (q.hand) { if (b.t < q.hand) { busy++; continue; } q.hand = 0; q.slot = null; }      // (his hand is on it)
+      if (!q.slot && !q.fitted) { const s = A.claim(p, !!p.armed); if (s) { q.slot = s; q.by = b.t + 9; } else if (A.left(!!p.armed) <= 0 || b.t > 24) q.fitted = true; else busy++; }
+      const s = q.slot; if (!s) { still(p, null); continue; }
+      busy++; if (b.t > q.by) { q.slot.whoT = 0; q.slot = null; q.miss = (q.miss | 0) + 1; q.fitted = q.miss > 1; continue; }
+      const d = Math.hypot(s.by.x - p.pos.x, s.by.z - p.pos.z), face = Math.atan2(s.x - s.by.x, s.z - s.by.z);
+      if (d > 0.32 && !(d < 0.85 && b.t > q.by - 6)) { order(p, s.by.x, s.by.z, d > 1.6 ? 3.2 : 1.9, d < 0.8 ? face : null); continue; }
+      still(p, face); q.hand = b.t + 2.4;
+      const got = function () { if (!p._st || !able(p) || !A.loot(s, p)) return; b.fit.n++; H.fresh = H.t; H.will = Math.min(1.2, H.will + 0.02); q.hand = b.t + 0.35; if (s.kit) q.fitted = true; };
+      if (!V || !V.pickup || !V.pickup(p, { x: s.x, y: s.y, z: s.z, kind: s.kit ? "box" : "gun" }, { key: s, pose: "grip", onTaken: got })) got();
+    }
+    if (busy && b.t < 36) return;
+    const r = b.room; r.done = true; r.by = null; H.searched++; H.fresh = H.t; b.fitted = true; b.room = null; b.st = "in"; note("armed in the armory: " + b.fit.n + " things taken"); H.sayT = 0; shout(L, "ready", 2.6);
+  }
   function claim(b) {
+    const arms = wantsArms(b);
     const L = rooms(); let best = null, bs = 1e9, legs = null; const from = b.at || joinAt((lead(b) || {}).pos || { x: 0, z: 0 });
     for (let i = 0; i < L.length; i++) {
-      const r = L[i]; if (r.house !== b.house || r.done || r.by || !r.way) continue;
+      const r = L[i]; if (r.house !== b.house || r.by || !r.way || (r.done && !(arms && r.key === "armory"))) continue;
       const g0 = legOf(from, r.way); if (!g0) continue;
       let s = len(g0);
       if (H.heard && H.heard.house === r.house) s -= Math.abs(H.heard.y - r.y) < 1.5 ? Math.max(0, 60 - hy(H.heard, r) * 2) : 0;
+      if (arms && r.key === "armory") s -= 1000;
       if (r.key === "ovaloffice" || r.key === "privatesuite") s -= 9;            // where a President is, if you ask anybody
       if (s < bs) { bs = s; best = r; legs = g0; }
     }
@@ -800,15 +835,16 @@
       trail(b, L);
       if (b.walk && b.t < 75) return;
       const r = b.room; b.at = r.way; b.t = 0;
-      if (hy(L.pos, r.spot) > 3 || Math.abs((L.pos.y || 0) - r.y) > 1.2) { offWalk(L); r.by = null; r.tries = (r.tries | 0) + 1; if (r.tries > 1) r.done = true; b.at = joinAt(L.pos); b.room = null; b.st = "in"; return; }
+      if (hy(L.pos, r.spot) > 3 || Math.abs((L.pos.y || 0) - r.y) > 1.2) { offWalk(L); r.by = null; r.tries = (r.tries | 0) + 1; if (r.key === "armory") b.fitted = true; if (r.tries > 1) r.done = true; b.at = joinAt(L.pos); b.room = null; b.st = "in"; return; }
       b.st = "look"; shout(L, "look"); if (b.radio === r) { radio("room:" + r.key, "They're " + NAME[r.key] + ", sir."); }
       return;
     }
+    if (b.st === "look" && b.room.key === "armory" && (b.fit || wantsArms(b))) { if (!b.fitted) { armUp(b, L); return; } }
     if (b.st === "look") {
       const r = b.room, C = r.corners || []; let k = 0;
       for (let i = 0; i < b.men.length; i++) { const p = b.men[i]; if (!able(p) || p.state === "fight" || p.state === "loot" || p._pickingUp) continue; const c = p === L ? r.spot : C[k++ % Math.max(1, C.length)] || r.spot, e = hy(c, p.pos); order(p, c.x, c.z, e > 0.6 ? 2.6 : 0, e > 0.6 ? null : Math.atan2(c.x - r.spot.x, c.z - r.spot.z) + (p === L ? b.t * 1.4 : 0)); }
       if (b.t < LOOK_T) return;
-      r.done = true; r.by = null; H.searched++; H.fresh = H.t; b.room = null; b.crumbs.length = 0; b.st = "in"; if (b.id % 2) shout(L, "empty");
+      r.done = true; r.by = null; H.searched++; H.fresh = H.t; b.room = null; b.st = "in"; if (b.id % 2) shout(L, "empty");
       return;
     }
     if (b.st === "cross") {
@@ -1218,7 +1254,7 @@
   function tickCrowdStorm(dt) {
     H.t += dt; H.scan -= dt; H.waveT -= dt;
     if (g.mode !== "city") { stopCrowd(); return; }
-    ready(); tickShot(dt);
+    ready(); tickShot(dt); if (!H.army && CBZ.whArmoury && CBZ.whArmoury.want && !tooFar()) CBZ.whArmoury.want(20);
     if (H.phase === "over") {
       H.overT += dt;
       for (let k = H.bands.length - 1; k >= 0; k--) tickBand(H.bands[k], dt);
