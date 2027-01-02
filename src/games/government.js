@@ -1912,7 +1912,7 @@
   CBZ.games.register({
     id: "government",
     title: "CITY HALL AFTER DARK",
-    venue: { lotKind: "cityhall" },
+    venue: { lotKind: "cityhall", walls: true },
     build: build,
     steps: steps,
     update: function (ctx, dt) {

@@ -703,8 +703,8 @@
         scan(A.shopLots); scan(A.lots);
         if (!best) continue;
         best._gamePkg = def.id;
-        // (moved in while somebody is in the house: its hall is finished again, with what this tenant's rooms have for walls)
-        if (!city && CBZ.fitoutRebuild) { try { CBZ.fitoutRebuild(best.building, 0); } catch (e) { console.error("[gamepkg:" + def.id + "] hall", e); } }
+        // (moved in while somebody is in the house: a tenant with walls of its own, venue.walls, has its hall finished again with them)
+        if (!city && def.venue.walls && CBZ.fitoutRebuild) { try { CBZ.fitoutRebuild(best.building, 0); } catch (e) { console.error("[gamepkg:" + def.id + "] hall", e); } }
         const group = new THREE.Group();
         group.position.set(best.cx, 0, best.cz);
         root.add(group);
