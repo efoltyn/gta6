@@ -70,6 +70,7 @@
       for (const r of R) { if (!r || r.bendLink) continue;                                   // (a bend's two legs are for the map of ways: no road lies there)
         const w = (r.w != null ? r.w : def) / 2 + 2, l = r.len / 2 + 2, hx = r.chord ? Math.abs(r.bx - r.ax) / 2 + w : r.vertical ? w : l, hz = r.chord ? Math.abs(r.bz - r.az) / 2 + w : r.vertical ? l : w;
         for (let i = Math.floor((r.x - hx) / CELL); i <= Math.floor((r.x + hx) / CELL); i++) for (let j = Math.floor((r.z - hz) / CELL); j <= Math.floor((r.z + hz) / CELL); j++) { const k = i * 4096 + j, a = book.get(k); if (a) a.push(r); else book.set(k, [r]); } }
+      if (C()?.packMap) book = C().packMap(book);
     }
     return book.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL)) || NONE;
   }

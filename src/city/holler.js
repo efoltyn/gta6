@@ -74,6 +74,18 @@
     B(); if (on) { if (!OWN) { OWN = BOOK; BOOK = { id: OWN.id, fo: OWN.fo, bl: OWN.bl, notes: OWN.notes, fans: new Map([["you", fansOf("you")]]), posts: [], at: new Map() }; PUSH.length = VIS.length = 0; } else { BOOK.posts.length = 0; BOOK.at.clear(); } }
     else if (OWN) { const L0 = BOOK.posts.filter(function (p) { return p.a === "you"; }); BOOK = OWN; OWN = null; for (const p of L0) { p.id = "h" + (++SEQ); p.re = null; put(p); } keep(); } CHANGED++;
   }
+  /* WHO HAS SEEN IT: only ever asked and added to. A Set stood at 12 to 50 KB a post for a few hundred numbers (a
+     number here is a person's, under 2^24): the same in a table of four bytes a place, doubled when three quarters full */
+  function Seen() { this.T = new Int32Array(16); this.n = 0; }
+  Seen.prototype = {
+    slot: function (k) { const T = this.T, m = T.length - 1; let i = (Math.imul(k, 0x9E3779B1) >>> 12) & m; while (T[i] && T[i] !== k + 1) i = (i + 1) & m; return i; },
+    has: function (k) { return this.T[this.slot(k)] !== 0; },
+    add: function (k) {
+      let i = this.slot(k); if (this.T[i]) return;
+      this.T[i] = k + 1; if (++this.n * 4 < this.T.length * 3) return;
+      const old = this.T; this.T = new Int32Array(old.length * 2); for (const v of old) if (v) this.T[this.slot(v - 1)] = v;
+    },
+  };
   function row(a, x, o) { return { id: o.id || "h" + (++SEQ), a: a, x: x, re: o.re || null, t: CLOCK, d: o.d != null ? o.d : day(), h: o.h != null ? o.h : Math.round(hour() * 100) / 100, lk: new Crowd(), rp: new Crowd(), vw: 0, nr: 0, sn: null, n: F.h32(a + "|" + x) & 0xffff, pic: o.pic || null, at: o.at || null, key: o.key || null, kind: o.kind || null }; }
   function put(p) { const b = BOOK; b.posts.push(p); b.at.set(p.id, p); if (b.posts.length > 260) drop(); }
   // the oldest nobody of the players has to do with goes first
@@ -124,7 +136,7 @@
     if (T.k === "ruler") return T.cid ? F.lean(x.s, T.cid) * st : 0; if (T.k === "war") return c ? F.lean(x.s, c) * st : 0; if (T.k === "tax") { const r = CBZ.polity && c ? CBZ.polity.get(c) : null, n = r && r.taxRate != null ? r.taxRate * 100 : 8; return st < 0 ? Math.max(-0.2, Math.min(0.9, (n - 5) / 12)) : -0.2; } if (T.k === "gang" || T.k === "crime") return st < 0 ? 0.35 : -0.35; if (T.k === "police") return (F.mix(x.s, 31) - 0.5) * st; if (T.k === "border") return c ? F.lean(x.s, c) * (-st) * 0.7 : 0; if (T.k === "town") return T.name === x.t ? 0.6 * st : a * st; return st * 0.1;
   }
   function read(x, p, fan) {
-    const S = p.sn || (p.sn = new Set()); if (S.has(x.n)) return; S.add(x.n); p.vw++; if (x.k === p.a) return;
+    const S = p.sn || (p.sn = new Seen()); if (S.has(x.n)) return; S.add(x.n); p.vw++; if (x.k === p.a) return;
     const A = by(p.a), me = isMan(p.a), u = F.mix(x.s, p.n * 7 + 1), u2 = F.mix(x.s, p.n * 7 + 2), u3 = F.mix(x.s, p.n * 7 + 3), ag = agree(x, p), near = p.at && hyp(x.h.x - p.at.x, x.h.z - p.at.z) < 130, home = !!p.town && p.town === x.t, kin = !!A.h && A.h === x.h;
     const v = 0.03 + p.q * 0.07 + (fan ? 0.09 : 0) + (home ? 0.04 : 0) + (near ? 0.16 : 0) + (kin ? 0.6 : 0) + ag * (ag > 0 ? 0.42 : 0.3) - (p.rude && ag <= 0 ? 0.06 : 0), like = u < v;
     if (like) { p.lk.add(x.k); if (me) note(p.a, x.k, "likes it", p.id); if (u2 < 0.05 + 0.08 * Math.abs(ag) + (A.kind === "press" ? 0.03 : 0)) repostBy(p, x.k); }
@@ -202,7 +214,7 @@
   const bodyOf = function (who) { if (who === "you") return P(); const N = CBZ.netNation, n = N && N.idOf(who.slice(2)); return n != null && CBZ.netRemoteActor ? CBZ.netRemoteActor(n) : null; };
   function comes(p, who) {
     const m = p.m || {}, me = who === "you", up = p.re && post(p.re); if (up && !isMan(up.a)) back(up, p, who);
-    for (const id of named(p)) { const a = by(id); if (up && up.a === id) continue; if (a.kind === "person") later(5 + 10 * Math.random(), function () { const q = post(p.id); if (!q || !F.alive(id)) return; if (!F.awake(id)) return; const x = F.byNum(F.num(id) || -1); if (x) { (q.sn || (q.sn = new Set())).add(x.n); q.vw++; } const r = safe(function () { return TK().answer(id, q.x.replace(/@\S+/g, " "), { via: "post", me: who, mem: {} }); }, null); if (r && r.act) TK().act(id, r.act, { via: "post", me: who }); if (r && r.x) add(id, r.x, { re: q.id }); }, p.id); }
+    for (const id of named(p)) { const a = by(id); if (up && up.a === id) continue; if (a.kind === "person") later(5 + 10 * Math.random(), function () { const q = post(p.id); if (!q || !F.alive(id)) return; if (!F.awake(id)) return; const x = F.byNum(F.num(id) || -1); if (x) { (q.sn || (q.sn = new Seen())).add(x.n); q.vw++; } const r = safe(function () { return TK().answer(id, q.x.replace(/@\S+/g, " "), { via: "post", me: who, mem: {} }); }, null); if (r && r.act) TK().act(id, r.act, { via: "post", me: who }); if (r && r.x) add(id, r.x, { re: q.id }); }, p.id); }
     if (m.gang) { const id = "g:" + m.gang; if (CBZ.cityGangProvoke) CBZ.cityGangProvoke(m.gang, m.threat ? 0.6 : 0.25); if (me && CBZ.cityGangAddStanding) CBZ.cityGangAddStanding(m.gang, m.threat ? -10 : -5); if (me && CBZ.city && CBZ.city.addRespect && m.threat) CBZ.city.addRespect(count("you") > 1000 ? 3 : 1); later(5 + 5 * Math.random(), function () { add(id, line(["Come find out.", "Say that again when we're standing in front of you.", "You talk pretty big for somebody with no backup.", "Noted."], id), { re: p.id }); }, p.id); if (p.at) later(35, function () { if (CBZ.cityGangProvoke) CBZ.cityGangProvoke(m.gang, 0.5); add(id, "We know where that is.", { re: p.id }); }, p.id); }
     if (p.at && m.invite) { const n = Math.min(CBZ.deviceClass === "phone" ? 6 : 12, 2 + Math.floor(Math.log2(1 + count(p.a)) / 1.4)); call(p, who, p.at, n, "guest", 6); later(60, function () { const f = FR(), i = f && f.townHere ? f.townHere(p.at.x, p.at.z) : -1, c = VIS.filter(function (v) { return v.k === "guest" && v.pid === p.id && v.ph === "here"; }).length; if (me && i >= 0 && f.favor && c >= 2) f.favor(i, 5, "He asked everybody to come out, and he actually showed up.", "holler-party"); }, p.id); }
     if (p.at && m.sell) { const d = me ? goodsIn(TK().norm(p.x)) : null; if (d) { call(p, who, p.at, 1 + Math.min(4, Math.floor(Math.log10(10 + count(p.a)))), "buyer", 10); if (h01("snitch" + p.id) < 0.22 + 0.05 * (g.wanted | 0)) later(48, function () { if (CBZ.cityCrime) CBZ.cityCrime(24, { x: p.at.x, z: p.at.z, type: "dealing", instant: true }); add("police:" + (p.town || "Juniper"), "You know we can see this, right?", { re: p.id }); }, p.id); } else if (me) later(24 + 20 * Math.random(), function () { const W = CBZ.wants; if (W && W.force && !(W.state && W.state()) && safe(function () { return W.force(); }, null)) { const s = W.state && W.state(), a = s && s.who ? F.id(s.who) : null; if (a) dm(a, "I saw that. Stay right there, I'm coming to you."); } }, p.id); }

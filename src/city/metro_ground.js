@@ -572,12 +572,13 @@
             l.push({ c: true, x: b.x, z: b.z, r: rr });
           }
       }
+      if (CBZ && CBZ.packMap) pad.segGrid = CBZ.packMap(sg);          // (whole now: only asked)
       segGridBuilt.push(pad);
       if (segGridBuilt.length > SEG_GRID_MAX) {
         const old = segGridBuilt.shift();
         if (old && old !== pad) old.segGrid = null;
       }
-      return sg;
+      return pad.segGrid;
     }
     function insertAtEdge(r, e, pad, dist) {
       // a station where the centreline is exactly `dist` inside the pad edge,
@@ -1487,7 +1488,7 @@
     buckets = new Map(); fine = new Map(); bucketed = 0;
     for (let i = 0; i < segGridBuilt.length; i++) segGridBuilt[i].segGrid = null;
     segGridBuilt.length = 0;
-    S.byId.clear(); S.nodeMap.clear(); S.padByCell.clear();
+    S.byId.clear(); S.nodeMap.clear(); S.padByCell.clear(); cornerIdx.clear();
     if (CACHE) CACHE.set(P, S);
     return S;
 
