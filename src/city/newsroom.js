@@ -1154,9 +1154,21 @@
         nobody watches does not turn.
      ======================================================================== */
   let pollAcc = 0;
+  /* YESTERDAY'S PAPER IS STILL YESTERDAY'S PAPER: what has been on is kept with the life, with the age it had (a still from the
+     scene is not: it would be most of the save) */
+  let kept = null;                     // (the save is read in after this file)
+  const slice = function () { return kept = CBZ.cityKeep("news", function () {
+    return { v: 1, cur: N.stories.indexOf(N.cur), pushed: N.pushed, list: N.stories.map(function (s) { return Object.assign({}, s, { photo: typeof s.photo === "string" && s.photo.length < 200 ? s.photo : null, t: Math.round(s.t - CLOCK), who: typeof s.who === "string" ? s.who : null }); }) };
+  }); };
+  function paper() {
+    const v = (kept || slice())(); if (v === undefined) return;
+    N.stories = v && v.v === 1 ? v.list.map(function (s) { s.t += CLOCK; return s; }) : [];
+    N.cur = v && N.stories[v.cur] || null; N.curAt = CLOCK; N.breakingUntil = 0; N.keys = Object.create(null); if (v) N.pushed = Math.max(N.pushed, v.pushed | 0);
+  }
   function tick(dt) {
     dt = Math.min(0.25, Math.max(0, dt || 0));
     CLOCK += dt;
+    if (g.mode === "city" && CBZ.cityKeep) paper();
     pollAcc += dt;
     if (pollAcc >= POLL) { pollAcc = 0; try { poll(); } catch (e) {} }
   }

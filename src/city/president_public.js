@@ -2394,7 +2394,7 @@
   };
   const SORRY = { sorry: true, ask: "Admit it. Admit you did it.", label: "Apologize", say: "Yes, I did it. It was wrong, and I'm sorry. There's going to be an investigation, and I'm going to cooperate with it.", keep: "I did what I had to do." };
   // the movement a reason belongs to ("cause:com", "owed:mon"), and the answer to it: the first thing they are still waiting for (causes.js)
-  function causeOf(R) { const m = R && /^(?:cause|owed):(\w+)$/.exec(R.key || ""); return m && CBZ.causes ? m[1] : null; }
+  function causeOf(R) { const m = R && /^(?:cause|owed|coup):(\w+)$/.exec(R.key || ""); return m && CBZ.causes ? m[1] : null; }
   function undoOf(R) {
     if (!R) return SORRY;
     const id = causeOf(R), W = id ? CBZ.causes.wantsOf(id)[0] : null;
@@ -3419,7 +3419,7 @@
   function keepPeace(ms, rs, dt, a, b) {
     if (PROT.breached || !rs || ms.stage === "disperse" || rs.stage === "disperse") return;
     const w = wallNow(), them = a ? The_(a) + " and the " + b.low : "They";
-    if (!w && PROT.wallOn) { PROT.wallOn = false; if (!PROT.split) { PROT.wallLost = PROT.split = true; shock(-1.5); gateSays("wallgone", "They went right through us, sir! There's nobody between them anymore!"); } }
+    if (!w && PROT.wallOn && ms.foe) { PROT.wallOn = false; if (!PROT.split) { PROT.wallLost = PROT.split = true; shock(-1.5); gateSays("wallgone", "They went right through us, sir! There's nobody between them anymore!"); } }
     if (!w && !PROT.split && ms.foe && !ms.fighting && (PROT.faceT = (PROT.faceT || 0) + dt) > 6) {
       PROT.faceT = 0;
       if (gateOrder("between").ok) { PROT.split = true; gateSays("split", (a ? The_(a) + " and the " + b.low : "The two crowds") + " are getting too close to each other, sir. I'm putting officers in between them."); }
@@ -3604,7 +3604,7 @@
     PROT.active = true; streetShut(true, !!o.here);
     PROT.anger = a;
     PROT.why = R;
-    PROT.told = {}; PROT.moreN = PROT.copsDown = PROT.faceT = PROT.uglyT = PROT.fewT = PROT.angryT = 0; PROT.wallOn = PROT.split = PROT.wallLost = false; PROT.copsOf = null; PROT.rifles = 0; PROT.rifleT = 0;
+    PROT.told = {}; PROT.moreN = PROT.copsDown = PROT.faceT = PROT.uglyT = PROT.fewT = PROT.angryT = 0; PROT.wallOn = PROT.split = PROT.wallLost = false; PROT.copsOf = null; PROT.rifles = 0; PROT.rifleT = 0; PROT.coup = o.coup || null; PROT.arms = o.arms | 0;      // (coup: whose, when it is you who sends them: city/movement.js)
     PROT.breached = false;
     PROT.storm = false; PROT.stormHow = null; PROT.fleeAfter = false;
     PROT.rival = null; PROT.rivalT = 0; PROT.called = false; PROT.loudT = 0; PROT.rivalWho = null; PROT.duel = o.duel || null;
@@ -3750,6 +3750,7 @@
   function endProtest(phase) {
     if (!PROT.active) return;
     PROT.active = false;
+    if (!PROT.storm) yours("lost");
     dropGateCommand(false);
     const flee = phase === "dispersed";
     PROT.storm = false; PROT.fleeAfter = false; PROT.endedAt = now();
@@ -3810,7 +3811,7 @@
       mob: PROT.mob, gate: { x: gp.x, z: gp.z, ox: o.x, oz: o.z }, what: R ? R.what : "you", blood: blood, arms: PROT.rifles | 0, taken: ms ? ms.arms | 0 : 0, anger: ms ? ms.anger : 0.9, line: overHim(), heard: PROT.heard, ended: stormEnds });
     // (his own people did not come to stand between a mob and a house)
     if (PROT.rival && CBZ.mob.get(PROT.rival)) { CBZ.mob.disperse(PROT.rival, true, { x: gp.x + o.x * 20, z: gp.z + o.z * 20 }); PROT.told.rivalEnd = true; }
-    PROT.storm = !!on;
+    PROT.storm = !!on; if (!on && PROT.coup) setTimeout(function () { if (PROT.coup) stormEnds("empty", { killed: 0 }); }, 12000);      // (nobody in there to look for: the house is theirs)
     PROT.until = Math.max(PROT.until, now() + pace(0.8));
     if (Pr && Pr.alarm) { try { Pr.alarm(gp.x, gp.z, "breach: the crowd is through the gate"); } catch (e) {} }
     shock(-2); scandalUp(3);
@@ -3825,7 +3826,10 @@
     else if (how === "hidden") shock(-2.5);
     // those who broke in and were shot at run; the others have had what they came for, or not, and walk home
     PROT.until = now() + sec(how === "driven" ? 1 : how === "killed" || how === "ousted" ? 45 : 14); PROT.fleeAfter = how === "driven";
+    yours(how);
   }
+  // it was yours: the one who sent them hears what came of it, once
+  function yours(how) { const id = PROT.coup; if (!id) return; PROT.coup = null; if (CBZ.movement) pz(function () { CBZ.movement.over(how); }); }
   const CHANTS = {
     "NO CURFEW": "No curfew! No curfew!", "SOLDIERS OUT": "Soldiers out! Soldiers out!", "RESIGN": "Resign! Resign!",
     "WHERE IS THE MONEY": "Where's the money?", "NO DICTATOR": "No dictator! No dictator!", "BRING THEM HOME": "Bring them home!",
@@ -4056,7 +4060,7 @@
     PROT.tempT -= dt;
     if (PROT.tempT <= 0 && ms.stage !== "disperse") {
       PROT.tempT = 1;
-      if (!PROT.duel) M.temper(id, { top: boils(), rise: boilsAt() });
+      if (!PROT.duel) M.temper(id, PROT.coup ? { top: 1, rise: 0.012 } : { top: boils(), rise: boilsAt() });
       const R = whyNow();
       if (R && !PROT.duel && !causeOf(PROT.why) && PROT.why && R.key !== PROT.why.key && R.key !== "crisis") {
         // something new has happened while they stood here: it is on the boards within the minute
@@ -4116,17 +4120,56 @@
     /* THEY HAVE RIFLES. What was carried out of the army's own magazine, or sold to them off a lorry (src/frontier/rising.js),
        comes up under the coats: a minute at the racks like any other crowd, and then the front of it shoots. A line of police
        with shields does not stand against that. They go through the gate armed, and room by room (president_storm.js). */
-    const RI = CBZ.frontier && CBZ.frontier.rising, guns = RI && !PROT.breached ? RI.armed(0) : 0;
-    if (guns >= 24 && !PROT.rifles && ms.stage !== "disperse" && (PROT.rifleT += dt) > (ms.stage === "confront" ? 14 : 34)) {
+    const RI = CBZ.frontier && CBZ.frontier.rising, guns = PROT.breached ? 0 : Math.max(PROT.arms | 0, RI ? RI.armed(0) : 0);
+    if (guns >= 24 && !PROT.rifles && ms.stage !== "disperse" && !(PROT.arms && ms.size < ms.total * 0.7) && (PROT.rifleT += dt) > (ms.stage === "confront" ? 14 : 34)) {
       PROT.rifles = Math.min(40, guns); const gp = gatePoint(), line = M.lineOf ? M.lineOf(id) : null;
       news("Shots fired outside the White House. Some protesters have military rifles."); gateSays("rifles", "They've got rifles! Get him downstairs!"); shock(-3);
       if (gp && CBZ.cityPanicRaise) { try { CBZ.cityPanicRaise(gp.x, gp.z, 1.6); } catch (e) {} }
       const front = M.promoteStormers ? M.promoteStormers(id, 6, gp ? { x: gp.x, z: gp.z, r: 40 } : null) : [], cop = PROT.captain && !PROT.captain.dead ? PROT.captain : null;
       front.forEach(function (p, k) { p.armed = true; p.weapon = k % 2 ? "AK-47" : "Rifle"; p.ammo = 240; if (CBZ.syncActorWeapon) { try { CBZ.syncActorWeapon(p); } catch (e) {} } if (cop) { p.controlled = false; p.rage = cop; p.state = "fight"; } });
-      if (line && line.id != null && M.breakLine) M.breakLine(line.id); RI.spent(0, 0.6);
+      if (line && line.id != null && M.breakLine) M.breakLine(line.id); if (!PROT.arms) RI.spent(0, 0.6);
     }
     if (!PROT.breached && (ms.stage === "breach" || ms.stage === "inside")) breachGate();
   }
+  /* IT IS STILL THERE WHEN HE COMES BACK. All of this lived in this page's memory: after every Continue the same President was a
+     new one to his own gate, whoever stood there was gone, and two others, drawn by lot, stood in their place. What is at the
+     gate is kept with the life: who they are (city/mob.js save: the same people on the same spots), what they have been told,
+     which of them he chose, how long it is till they go home, and everything the street holds against him. */
+  const PLAIN = { told: 1, why: 1, slogans: 1, lead: 1, at: 1, duel: 1 };
+  function gateSave() {
+    if (PEND) return PEND;
+    const p = {}, M = CBZ.mob;
+    for (const k in PROT) { const v = PROT[k], t = typeof v; if (v === null || t === "number" && isFinite(v) || t === "string" || t === "boolean" || PLAIN[k] && v) p[k] = v; }
+    p.rivalWho = PROT.rivalWho ? PROT.rivalWho.id : null;
+    const on = PROT.active && !!M && !!PROT.mob, a = on ? M.save(PROT.mob) : null, b = on && PROT.rival ? M.save(PROT.rival) : null, K = PROT.captain;
+    return JSON.parse(JSON.stringify({ v: 1, p: p, a: a, b: b, captain: K && !K.dead ? K.name : null, why: WHY, crisis: CRIS, orders: ORD, next: CBZ.standoff ? CBZ.standoff.keepNext() : null,
+      diary: Object.keys(APP.state).slice(-40).map(function (id) { const s = APP.state[id]; return [id, s.phase === "live" ? "done" : s.phase, s.reminded ? 1 : 0]; }), extra: APP.extra.filter(function (q) { return q.t1 > now(); }) }));
+  }
+  let PEND = null, pendN = 0, seenByCard = false;
+  function gateLoad(v) {
+    resetAll(); if (CBZ.mob) CBZ.mob.dropAll();
+    Object.assign(PROT, { mob: null, mobLine: null, rival: null, duel: null, why: null, told: {}, tookT: null, cooldownUntil: -1, lastEval: 0, crisisFor: null });
+    for (const k in ORD) delete ORD[k];
+    PEND = v && v.v === 1 ? v : null; pendN = 0;
+  }
+  // (false: whose house it is, is not read yet)
+  function gatePut(who) {
+    const v = PEND; if (who !== v.p.pres && ++pendN < 12) return false;
+    PEND = null; if (who !== v.p.pres) return true;
+    Object.assign(ORD, v.orders); CRIS.id = v.crisis.id; CRIS.how = v.crisis.how; WHY.length = 0; v.why.forEach(function (q) { WHY.push(q); });
+    if (CBZ.standoff) CBZ.standoff.keepNext(v.next, who);
+    v.diary.forEach(function (q) { APP.state[q[0]] = { phase: q[1] === "prep" ? "pending" : q[1], reminded: !!q[2] }; }); APP.extra = v.extra || [];
+    const p = v.p, on = p.active && v.a; Object.assign(PROT, p, { active: false, mob: null, mobLine: null, rival: null, breached: false, storm: false, lineAdv: false, lineFiring: false, rivalWho: p.rivalWho && CBZ.causes ? CBZ.causes.get(p.rivalWho) : null, lastEval: 0 });
+    const pen = on && CBZ.mob && gatePoint() ? penUse("protest", true) || penPlan() : null; if (!pen) { if (p.active) PROT.endedAt = now(); return true; }
+    PROT.pen = pen; PROT.slots = null; PROT.mob = CBZ.mob.restore(v.a, { bar: gateBar() }); PROT.rival = v.b ? CBZ.mob.restore(v.b) : null;
+    if (!PROT.mob) { penUse("protest", false); PROT.duel = null; PROT.endedAt = now(); return true; }
+    PROT.active = true; PROT.copsOf = PROT.mob; PROT.mobLine = CBZ.mob.lineOf(PROT.mob) ? p.mobLine : null;
+    streetShut(true, true); buildGateCommand(pen); if (PROT.captain && v.captain) PROT.captain.name = v.captain;
+    return true;
+  }
+  const kept = CBZ.cityKeep ? CBZ.cityKeep("gate", gateSave) : function () {};
+  // (the card stays up till it is known whether anybody stands out there, and they stand there)
+  (CBZ.cardWaits = CBZ.cardWaits || []).push(function () { return inCity() && !seenByCard && !!site() && !(CBZ.net && CBZ.net.noSim && CBZ.net.noSim()); });
   function tickProtest(dt) {
     const T = now(), C = current();
     streetClear(dt);
@@ -4134,6 +4177,8 @@
     if (CBZ.mob && CBZ.mob.broken && CBZ.mob.broken()) { if (PROT.breached || PROT.storm || !PROT.mendT) PROT.mendT = T + pace(0.5); else if (T > PROT.mendT) { CBZ.mob.mendDoors(); PROT.mendT = 0; } }
     // a new President starts with nobody dead at his gate and one open controversy
     const who = C.kind === "vacant" ? null : C.kind + ":" + (C.sid || C.name || "");
+    if (PEND && !gatePut(who)) return;
+    seenByCard = true;
     if (who !== PROT.pres) {
       const was = PROT.pres; PROT.pres = who; PROT.tookT = T;
       if (was) WHY.length = 0;
@@ -4164,12 +4209,12 @@
       return;
     }
     // does one form?
-    if (T - PROT.lastEval < sec(2)) return;
+    if (!CBZ.cardUp && T - PROT.lastEval < sec(2)) return;
     PROT.lastEval = T;
     if (C.kind === "vacant") return;
     const a = anger(), h = clockHour(T);
     // two crowds who want the opposite of each other, whether or not anybody is angry at him (city/standoff.js)
-    if (playerPres() && CBZ.standoff && CBZ.standoff.due(T, h)) return;
+    if (CBZ.standoff && (playerPres() || nearGate(520)) && CBZ.standoff.due(T, h)) return;
     if (T < PROT.cooldownUntil) return;
     const R = whyNow(), first = PROT.endedAt == null, owed = R && /^owed:/.test(R.key) ? WHY.filter(function (q) { return q.key === R.key; })[0] : null;
     if ((a < 0.3 && !owed) || h <= 7 || h >= 22) return;      // (people he made a promise to come however well the rest of the country likes him)
@@ -4184,6 +4229,7 @@
     if (R.key === "crisis") PROT.crisisFor = PROT.tookT;
     startProtest(null, false, { why: R, here: first && T - PROT.tookT < sec(12) });
   }
+  const nearGate = function (r) { const p = playerPos(), q = gatePoint(); return !!(p && q) && distXZ(p, q.x, q.z) < r; };
   /* WHAT HIS CHIEF OF STAFF TELLS HIM ON THE FIRST MORNING: the news, whoever is really outside his gate, and the press. */
   function firstBrief() {
     const B = (crisis() || {}).chiefBrief, SO = CBZ.standoff; if (!B) return "";
@@ -4585,6 +4631,8 @@
   }
   if (CBZ.onUpdate) CBZ.onUpdate(38.788, function (dt) {
     if (!inCity()) return;
+    { const v = kept(); if (v !== undefined) { gateLoad(v); seenByCard = false; T4 = 0; } }
+    if (CBZ.cardUp === 1) { seenByCard = false; T4 = 0; }
     // a rebuilt world: everything we held pointed into the old one
     if (builtArena !== CBZ.govComplexes) {
       if (builtArena) { resetAll(); teardownBalcony(); }
@@ -4653,7 +4701,7 @@
       gateTurn: function () { const p = PROT.pen || penPlan(); return { at: { x: p.at.x, z: p.at.z }, face: p.face, aspect: 1.35, bow: penBow(p), bar: gateBar() }; }, heavy: heavy, answered: function () { answered(0); }, order: gateOrder, says: gateSays, asks: gateAsks, say: say,
       act: function (kind) { return polAct(kind, null); }, scandal: scandalUp, shock: shock, why: why, gassed: function () { ORD.gategas = now(); why("gas", "the tear gas at the gate", 0.35); } },
     _show: { prot: PROT, move: movePlayer, onBalcony: onBalcony, heavy: heavy, threeWays: threeWays, ways: threeOf, step: function () { const O = CBZ.presidentOffice; return O && O.frontStep ? O.frontStep("mansion") : null; } },
-    protests: protestsRead,
+    protests: protestsRead, places: buildPlaces,
     evacuate: evacuate,
     crisis: crisis, firstBrief: firstBrief,
     onCrisisAct: onCrisisAct,

@@ -1136,7 +1136,7 @@
       this._protestSlot = this._fireSpawned = this._lawReportT = this._lawReportX = this._lawReportZ = this._npcJob = this._npcJobPhase =
       this._npcJobAt = this._regionLife = this._regionBiome = this._strollT = this._outfitPinned = this._rankShown = this._roughAsked =
       this._milliThreat = this._milliThreatT = this._milliShaken = this._dbRole = this._mobGunDropped = this._clash = this._mobLod = this._mob =
-      this._mobAgent = this._mobShield = this._mobCover = this._pubProp = this._mobDress = this._wasMob = this._stormIn = this._kidInside =
+      this._cause = this._leads = this._mobAgent = this._mobShield = this._mobCover = this._pubProp = this._mobDress = this._wasMob = this._stormIn = this._kidInside =
       this._clubInside = this._tellGreetCD = this._shooUntil = this._airPilot = this._airPilotPrev = this._airCrewPrevJob = this._copSecured =
       this._nightWas = this._nightJob = this._scene = this._nightGoal = this._nightMade = this._nightFar = this._nightHp = this._begDay =
       this._nightOwes = this._pgOwnFit = this._pgPaidT = this._take = this._pgNoT = this._pgAsk = this._pgFavT = this._rvHandDay = this._rvHandOnce =

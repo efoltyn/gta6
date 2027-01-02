@@ -423,8 +423,39 @@
       return commitWorld(ok => { saved = ok; });
     } finally { CBZ.playLog.endSave(saved); }
   }
+  /* WHAT A SYSTEM REMEMBERS, in one line instead of two wraps and a hydrate of its own.
+       const mine = CBZ.cityKeep("gate", save);      save() -> plain data
+       each tick: const v = mine(); if (v !== undefined) load(v);      once for every world that is opened (null: it knows nothing)
+     Nothing is written for a world its owner has not read yet: the first autosave of a Continue wiped what was about to be restored. */
+  const KEEP = new Map();
+  CBZ.cityKeep = function (key, out) {
+    const k = { out: out, seen: null }; KEEP.set(key, k);
+    return function () { const w = g.cityWorld; if (!w || w === k.seen) return undefined; k.seen = w; return w[key] == null ? null : copy(w[key]); };
+  };
+  /* THE CLOCK. Every promise, election, rent and cooldown in this save is a time on it, and a page that had been reloaded began again
+     at twenty past ten on day nought: all of them were years away, or long gone. A room has the host's (src/net). */
+  CBZ.cityClockIn = function () {
+    const c = ensure().clock; if (!c || CBZ.net?.noSim?.()) return;
+    CBZ.dayCount?.(c.day); CBZ.dayPhase?.(c.phase); CBZ.paceTime?.(c.pace);
+  };
+  /* WHAT THINGS WERE WORTH YESTERDAY: the dealers' prices after you flooded a corner, the house market, the car of the week, and the
+     lines on every chart. Plain numbers that lived on `game` and nowhere else. */
+  const BOOKS = ["cityPropMkt", "cityDrugMkt", "cityDrugDist", "cityDrugNoise", "cityDrugTip", "cityCarBiz", "cityKeyLabels", "cityLook", "cityOutfitRespected"], LINES = ["cityEconState", "cityMarket", "approvalWorld"];
+  const books = CBZ.cityKeep("books", function () {
+    const o = { v: 1, hist: {} }; for (const k of BOOKS) if (g[k] != null) o[k] = g[k];
+    for (const k of LINES) if (due && due[k]) o.hist[k] = due[k]; else if (g[k] && g[k].hist) o.hist[k] = g[k].hist;
+    return JSON.parse(JSON.stringify(o, function (k, v) { return typeof v === "number" ? +v.toFixed(4) : v; }));
+  });
+  let due = null;                                       // (each of them is drawn up by its own file, some a while after the first frame)
+  if (CBZ.onUpdate) CBZ.onUpdate(0.4, function () {
+    if (g.mode !== "city" || g.state !== "playing") return; const v = books();
+    if (v !== undefined) { due = null; if (v && v.v === 1) { due = v.hist; for (const k of BOOKS) if (v[k] != null) g[k] = v[k]; } }
+    if (due) for (const k in due) if (g[k] && g[k].hist) { const H = g[k].hist; for (const i in due[k]) H[i] = due[k][i]; delete due[k]; }
+  });
   function commitWorld(record) {
     const w = ensure();
+    if (CBZ.paceTime && CBZ.dayPhase && g.mode === "city") w.clock = { day: CBZ.dayCount(), phase: +CBZ.dayPhase().toFixed(5), pace: +CBZ.paceTime().toFixed(5) };
+    KEEP.forEach(function (k, key) { if (k.seen === w) try { w[key] = k.out(); } catch (e) { console.error("[save] " + key, e); } });
     // Autosave and multiplayer collection call this inner function directly.
     // A wrapper on the public commit alone missed both paths.
     CBZ.cityContinueCapture?.(w);

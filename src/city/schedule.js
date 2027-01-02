@@ -215,15 +215,22 @@
     const m = /^p(\d+)$/.exec(sid);
     if (m) seq = Math.max(seq, (+m[1]) + 1);
   }
+  const KEEPERS = CBZ.cityLedgerKeepers = CBZ.cityLedgerKeepers || [];      // [() -> sids]
+  function wanted() {
+    const o = new Set(CBZ.polity?.officeSids?.() || []);
+    for (const f of KEEPERS) try { for (const sid of f() || []) if (sid) o.add(sid); } catch (e) { console.error("[ledger]", e); }
+    return o;
+  }
   function trim() {
     if (list.length <= CAP) return;
-    // Keep the small set of active officeholders within the same cap.
-    const seated = CBZ.polity?.officeSids?.();
+    /* WHOEVER SOMETHING ELSE KNOWS BY NAME is not dropped for a stranger with more in his wallet: the councillors, the founders and
+       their families were, and somebody else had their names and chairs after the next Continue (CBZ.cityLedgerKeepers) */
+    const seated = wanted();
     while (list.length > CAP) {
       let oi = -1, ot = Infinity;
       for (let i = 0; i < list.length; i++) {
         const e = list[i];
-        if (e.seen < ot && !liveBy[e.sid] && !seated?.has(e.sid)) {
+        if (e.seen < ot && !liveBy[e.sid] && !seated.has(e.sid)) {
           ot = e.seen; oi = i;
         }
       }
@@ -564,4 +571,13 @@
       }
     },
   };
+
+  /* AND IN A LIFE OF ONE'S OWN. Only a room's world was given this book (src/net/netpersist.js): alone, every senator, minister, founder
+     and councillor was somebody new after a Continue. Whoever something knows by name, and everybody who knows you. */
+  const mine = CBZ.cityKeep ? CBZ.cityKeep("people", function () {
+    const all = CBZ.cityNpcLedger.serialize().ids, K = wanted(), known = [], rest = [];
+    for (const e of all) (K.has(e.sid) ? known : e.rel || e.known ? rest : []).push(e);
+    return { v: 1, ids: known.concat(rest.sort(function (a, b) { return b.seen - a.seen; }).slice(0, 160)) };
+  }) : null;
+  CBZ.cityPeopleIn = function () { const v = mine && !CBZ.net?.noSim?.() ? mine() : null; if (v && !CBZ.net?.active) CBZ.cityNpcLedger.apply(v); };
 })();
