@@ -214,7 +214,10 @@
     const P = CBZ.player && CBZ.player.pos, W = J.W, g = J.site.gate, n = g.z > J.site.cz ? 1 : -1, N = CBZ.navGrid, ok = function (x, z) { return (!CBZ.npcMintSafe || CBZ.npcMintSafe(x, z)) && !(N && N.inWindow(x, z) && !N.standable(x, z)); };
     for (let s = W.gate - 30; s > 0; s -= 12) { const q = CBZ.roadGraph.pathAt(W.P, s); if (ok(q.x, q.z)) return { x: q.x, z: q.z }; }
     for (let i = 0; i < 24; i++) { const a = -1.4 + 2.8 * (i % 8) / 7, r = 50 + 35 * (i >> 3), x = g.x + Math.sin(a) * r, z = g.z + n * Math.cos(a) * r; if (ok(x, z)) return { x: x, z: z }; }
-    if (J.footT < 12 || !P) return null; const q = CBZ.roadGraph.pathAt(W.P, 0); return { x: q.x, z: q.z };                 // (he looks at all of it: from the far end of the road)
+    // (he looks at all of it: from farther down the road, and at last from so far down that a man is a point there)
+    if (J.footT < 8 || !P) return null; const F = J.ways[FROM * 2.5] || (J.ways[FROM * 2.5] = way(J.site, FROM * 2.5)); if (!F || !F.P) return null;
+    for (let s = Math.max(0, F.len - W.len); s >= 0; s -= 24) { const q = CBZ.roadGraph.pathAt(F.P, s); if (ok(q.x, q.z)) return { x: q.x, z: q.z }; }
+    if (J.footT < 40) return null; const q = CBZ.roadGraph.pathAt(F.P, 0); return { x: q.x, z: q.z };
   }
   function walkIn(dt) {
     const q = J.cars[0], g = J.site.gate, n = g.z > J.site.cz ? 1 : -1, C = CBZ.roadGraph.pathAt(J.W.P, J.W.len); J.footT += dt;

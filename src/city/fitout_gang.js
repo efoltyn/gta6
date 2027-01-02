@@ -3965,20 +3965,19 @@
       else if (!c._inUnitSeat && !c._exitingCar) { q.out = true; q.outT = 0; sendOfficer(c, q.x, q.z); }
     }
   }
-  // on foot, from where nobody sees him; after half a minute of being looked at from every side, from the farthest place there is
+  // on foot, from where nobody sees him, farther off the longer it takes; if he is looked at from every side till the raid is called off, he does not come
   function onFoot(R, u, q, dt) {
     u.wait = (u.wait || 0) + dt;
     if ((u.ask -= dt) > 0) return;
     u.ask = 0.4;
-    const safe = function (x, z) { return !CBZ.npcMintSafe || CBZ.npcMintSafe(x, z); }, N = CBZ.cityNav, L = R.lot, y = groundY(q.x, q.z), P = CBZ.player && CBZ.player.pos;
-    let at = farOff(R) && safe(q.x, q.z) ? q : null, last = null;
+    const safe = function (x, z) { return !CBZ.npcMintSafe || CBZ.npcMintSafe(x, z); }, N = CBZ.cityNav, L = R.lot, y = groundY(q.x, q.z);
+    let at = farOff(R) && safe(q.x, q.z) ? q : null;
     const a0 = Math.atan2(q.x - L.cx, q.z - L.cz);
-    for (const r of u.wait > 6 ? [26, 38, 52, 70, 90] : [26, 38, 52]) for (let i = 0; i < 12 && !at; i++) {
+    for (const r of u.wait > 20 ? [26, 38, 52, 70, 90, 115, 145] : u.wait > 6 ? [26, 38, 52, 70, 90] : [26, 38, 52]) for (let i = 0; i < 12 && !at; i++) {
       const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.52, x = q.x + Math.sin(a) * r, z = q.z + Math.cos(a) * r;
       if (N && N.indoorLotAt && N.indoorLotAt(x, z) || CBZ.cityWaterAt && CBZ.cityWaterAt(x, z) || CBZ.cityVehicleBlockedAt && CBZ.cityVehicleBlockedAt(x, z, 0.5) || Math.abs(groundY(x, z) - y) > 3) continue;
-      if (safe(x, z)) at = { x: x, z: z }; else if (P) { const d = Math.hypot(x - P.x, z - P.z); if (!last || d > last.d) last = { x: x, z: z, d: d }; }
+      if (safe(x, z)) at = { x: x, z: z };
     }
-    if (!at && u.wait > 30) at = last || q;
     const c = at && officer(R, q, at.x, at.z);
     if (c) { q.out = true; q.outT = 0; sendOfficer(c, q.x, q.z); }
   }
@@ -4085,15 +4084,19 @@
     R.end = how;
     if (how === "won") {
       // the count is evidence now, the house is the department's for a while
-      if (st && !st.looted) { st.looted = true; st.seized = true; }
       // (the house's own watch must not read the empty table as a robbery by
-      // whoever is standing near: the police took it, and the table is cleared)
-      const rec = recOf(lot);
-      if (rec && st) { rec.looted = true; if (CBZ.fitoutRebuild) CBZ.fitoutRebuild(b, 0); }
+      // whoever is standing near: the police took it, and the table is cleared,
+      // while nobody looks at it. Till then it lies there, for whoever takes it)
+      const rec = recOf(lot), seize = function () {
+        if (!st || st.looted || R.A !== (CBZ.city && CBZ.city.arena) || b.sealedT == null) return;
+        st.looted = st.seized = true;
+        if (rec) { rec.looted = true; if (CBZ.fitoutRebuild) CBZ.fitoutRebuild(b, 0); }
+      };
+      if (st && CBZ.unseen) CBZ.unseen({ x: st.x, y: groundY(st.x, st.z), z: st.z, r: 1.6, h: 1.8 }, seize); else seize();
       b.sealedT = RAIDS.clock + RAID_SEAL;
       if (RAIDS.sealed.indexOf(b) < 0) RAIDS.sealed.push(b);
       try { tapeDoors(b, true); } catch (e) {}
-      raidNote(lot, "The police took the house: the count is seized, the doors are taped.", 3.0);
+      raidNote(lot, "The police took the house.", 3.0);
     } else if (!R.on) {}
     else if (how === "lost") raidNote(lot, "The raid was beaten back.", 2.6);
     else raidNote(lot, "The police pulled back from the house.", 2.4);
@@ -4162,34 +4165,42 @@
     RAIDS.tex = t;
     return t;
   }
+  // (a door is taped, and the tape comes down, while nobody looks at that door: each on its own)
   function tapeDoors(b, on) {
     const THREE = window.THREE;
     if (!THREE || !b || !b.group) return;
-    const ud = b.group.userData;
-    if (ud.hideTape) { if (ud.hideTape.parent) ud.hideTape.parent.remove(ud.hideTape); ud.hideTape.geometry.dispose(); ud.hideTape = null; }
-    if (!on) return;
+    const ud = b.group.userData, A = CBZ.city && CBZ.city.arena, y = (b.group.position && b.group.position.y) || 0;
+    const quiet = function (T, fn) {
+      if (T.job) T.job.off();
+      const go = function () { if (A === (CBZ.city && CBZ.city.arena)) fn(); };
+      T.job = CBZ.unseen ? CBZ.unseen({ x: b.ox + T.d.x, y: y, z: b.oz + T.d.z, r: 1.1, h: 2 }, go) : (go(), null);
+    };
+    if (!on) {
+      for (const T of ud.hideTape || []) quiet(T, function () { if (T.m) { if (T.m.parent) T.m.parent.remove(T.m); T.m.geometry.dispose(); T.m = null; } });
+      return;
+    }
     const tex = tapeTex();
     if (!tex) return;
     if (!RAIDS.mat) { RAIDS.mat = new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide }); RAIDS.mat.name = "hideout:tape"; RAIDS.mat._shared = true; }
-    const pos = [], nor = [], uv = [], idx = [];
-    const doors = [doorOf(b)];
-    if (b.backDoor) doors.push(b.backDoor);
-    for (let i = 0; i < doors.length; i++) {
-      const d = doors[i], ox = -d.nx, oz = -d.nz, tx = -d.nz, tz = d.nx;    // out of the wall, along it
-      const cx = d.x + ox * 0.16, cz = d.z + oz * 0.16;
-      const bands = [[-0.95, 0.55, 0.95, 1.75], [-0.95, 1.8, 0.95, 0.62], [-1.0, 1.15, 1.0, 1.22]];
-      for (let k = 0; k < bands.length; k++) {
-        const q = bands[k], dl = q[2] - q[0], dy = q[3] - q[1], L = Math.hypot(dl, dy), W = 0.075;
-        const px = -dy / L * W / 2, py = dl / L * W / 2;                    // across the band, in the wall's plane
-        const base = pos.length / 3, sag = k * 0.004;
-        const P = [[q[0] - px, q[1] - py], [q[2] - px, q[3] - py], [q[2] + px, q[3] + py], [q[0] + px, q[1] + py]];
-        for (let c = 0; c < 4; c++) {
-          pos.push(cx + tx * P[c][0] + ox * sag, 0.14 + P[c][1], cz + tz * P[c][0] + oz * sag);
-          nor.push(ox, 0, oz);
-          uv.push((c === 1 || c === 2) ? L / 0.75 : 0, (c >= 2) ? 1 : 0);
-        }
-        idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    if (!ud.hideTape) ud.hideTape = [doorOf(b), b.backDoor].filter(Boolean).map(function (d) { return { d: d, m: null, job: null }; });
+    for (const T of ud.hideTape) quiet(T, function () { if (!T.m) b.group.add(T.m = tapeOn(T.d)); });
+  }
+  function tapeOn(d) {
+    const THREE = window.THREE, pos = [], nor = [], uv = [], idx = [];
+    const ox = -d.nx, oz = -d.nz, tx = -d.nz, tz = d.nx;    // out of the wall, along it
+    const cx = d.x + ox * 0.16, cz = d.z + oz * 0.16;
+    const bands = [[-0.95, 0.55, 0.95, 1.75], [-0.95, 1.8, 0.95, 0.62], [-1.0, 1.15, 1.0, 1.22]];
+    for (let k = 0; k < bands.length; k++) {
+      const q = bands[k], dl = q[2] - q[0], dy = q[3] - q[1], L = Math.hypot(dl, dy), W = 0.075;
+      const px = -dy / L * W / 2, py = dl / L * W / 2;                    // across the band, in the wall's plane
+      const base = pos.length / 3, sag = k * 0.004;
+      const P = [[q[0] - px, q[1] - py], [q[2] - px, q[3] - py], [q[2] + px, q[3] + py], [q[0] + px, q[1] + py]];
+      for (let c = 0; c < 4; c++) {
+        pos.push(cx + tx * P[c][0] + ox * sag, 0.14 + P[c][1], cz + tz * P[c][0] + oz * sag);
+        nor.push(ox, 0, oz);
+        uv.push((c === 1 || c === 2) ? L / 0.75 : 0, (c >= 2) ? 1 : 0);
       }
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3));
@@ -4200,8 +4211,7 @@
     const m = new THREE.Mesh(geo, RAIDS.mat);
     m.name = "hideout:tape"; m.castShadow = false; m.receiveShadow = false;
     m.matrixAutoUpdate = false; m.updateMatrix();
-    b.group.add(m);
-    ud.hideTape = m;
+    return m;
   }
   CBZ.cityPoliceRaid = function (lot, why) { return startRaid(lot, why || "order"); };
   // for tools: step the raids' clock by hand, tape or untape a house

@@ -145,8 +145,8 @@
     if (k.watch) phase("come");
     return true;
   }
-  /* to the yard before the door (r2): each put down where nobody sees him, near if there is such a place, at the edge of
-     the dark if there is none, and then the way anybody walks (city/errand.js) */
+  /* to the yard before the door (r2): each put down where nobody sees him, near if there is such a place, farther off
+     if there is none, and then the way anybody walks (city/errand.js) */
   function come() {
     const ask = K.kind === "askers", r2 = ask ? neighbour() : K.r, n = ask ? 2 : 1; if (!r2) { done("no room"); return; }
     if (K.men.length < n) { const q = comesFrom(r2), p = q && hire({ rec: K.r }, K.men.length, HIRED[K.kind](K.h), q); if (p) K.men.push(p); }
@@ -158,14 +158,13 @@
     if (K.men.length && here === K.men.length && (here === n || K.t > 40) || K.t > 120) { if (K.men.length) phase(ask ? "next" : "wait"); else done("no room"); }
   }
   function comesFrom(r) {
-    const A = CBZ.city && CBZ.city.arena, V = CBZ.cityNav, gy = r.gy || 0, late = K.t > 6; let last = null;
+    const A = CBZ.city && CBZ.city.arena, V = CBZ.cityNav, gy = r.gy || 0, late = K.t > 6;
     for (const d of late ? [16, 26, 38, 52, 68, 84] : [16, 26, 38, 52]) for (let i = 0; i < 9; i++) {
       const a = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.33, q = N().at(r, [Math.sin(a) * d, 4 + Math.cos(a) * d]); q.y = A && A.groundHeightAt ? +A.groundHeightAt(q.x, q.z) || 0 : gy;
       if (Math.abs(q.y - gy) > 3 || V && V.indoorLotAt && V.indoorLotAt(q.x, q.z)) continue;
       if (!CBZ.npcMintSafe || CBZ.npcMintSafe(q.x, q.z)) return q;
-      last = q;
     }
-    return K.t > 30 ? last : null;
+    return null;      // (he sees all of it: nobody comes, and asks again)
   }
 
   // ---- small things
