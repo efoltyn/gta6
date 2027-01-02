@@ -1048,7 +1048,7 @@
     picture: picture, print: print, mirror: mirror, rug: rug, DECOR: DN, front: front, pull: pull, cutTop: cutTop, bowlForm: bowlForm, tap: tap, things: T,
     fitting: fitting, chandelier: chandelier, rose: rose, sconce: sconce, kitchen: kitchen, wc: wc, paper: paper, basin: basin, mirrorCab: mirrorCab, barLight: barLight, tub: tub, riser: riser, shower: shower, towelRail: towelRail,
     radiator: radiator, vent: vent, fireplace: fireplace, toilet: toilet, vanity: vanity, nightstand: nightstand, tableLamp: tableLamp, drawTV: drawTV, drawLaptop: drawLaptop, frameArt: frameArt, coat: coat, garment: garment, shoes: shoes, hookRail: hookRail, peg: peg,
-    islandUnit: islandUnit, ottoman: ottoman, washer: washer, rack: rack, bin: bin, wallClock: wallClock, longClock: longClock, coatStand: coatStand, hallTable: hallTable, laid: laid, dresser: dresser, luggageRack: luggageRack, bear: bear, toys: toys, toyBox: toyBox,
+    islandUnit: islandUnit, ottoman: ottoman, washer: washer, rack: rack, bin: bin, wallClock: wallClock, longClock: longClock, coatStand: coatStand, hallTable: hallTable, laid: laid, inPlane: inPlane, wheel: wheel, dresser: dresser, luggageRack: luggageRack, bear: bear, toys: toys, toyBox: toyBox,
     shell: shell, panes: panes, lining: lining, leaf: leaf, face: face, mat: mat, hallWall: hallWall, open: open, HALLS: HALLS, shadeHex: shade, mixHex: mix, POSY: POSY, GLAZE: GLAZE,
   });
 })();
