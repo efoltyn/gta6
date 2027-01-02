@@ -59,6 +59,7 @@
   const EMPTY_COLS = [];
   const colBuckets = new Map();
   const _bucketPool = [];
+  const POOL_KEEP = 512;      // spare lists kept between edits: each still has the room it grew to
   let colCount = -1, colDirty = true;
   // the collider object at index colCount - 1 when the grid last matched the
   // array: a plain push leaves it where it was (see gridFresh)
@@ -117,6 +118,7 @@
     for (let i = 0; i < filed.length; i++) if (filed[i] && filed[i]._ord === i) filed[i]._ord = null;
     ordSeq = filed.length = refLate.length = 0;
     for (let i = 0; i < cols.length; i++) gridInsert(cols[i]);
+    if (_bucketPool.length > POOL_KEEP) _bucketPool.length = POOL_KEEP;    // (what this rebuild did not take back)
     refStale = false;
     colCount = cols.length;
     colDirty = false;
@@ -197,7 +199,7 @@
     const bucket = colBuckets.get(key), i = bucket ? bucket.indexOf(c) : -1;
     if (i < 0) return false;
     bucket.splice(i, 1); bucket.bn = -1;
-    if (!bucket.length) { bucket.bb = null; colBuckets.delete(key); if (_bucketPool.length < 32768) _bucketPool.push(bucket); }
+    if (!bucket.length) { bucket.bb = null; colBuckets.delete(key); if (_bucketPool.length < POOL_KEEP) _bucketPool.push(bucket); }
     return true;
   }
   // (what was only pushed since is taken up first: a builder that puts up ten walls and takes one out had the whole grid made anew)

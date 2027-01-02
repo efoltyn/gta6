@@ -569,15 +569,15 @@
   //  THE FLOOR: every triangle of road and pavement that is drawn
   // ============================================================
   const CELL = 16;
-  let cells = new Map(), TRI = new Float64Array(10240), floors = 0;      // (TRI: ten numbers a triangle, its three corners and d; floors: how many)
+  let cells = new Map(), TRI = new Float32Array(9216), floors = 0;      // (TRI: nine numbers a triangle, its three corners, to half a millimetre; floors: how many)
   const cellKey = function (i, j) { return (i + 4096) * 8192 + j + 4096; };
   function floorTri(a, b, c) {
-    const d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
+    // (asked of the corners as they are kept: a sliver that rounding flattens would divide by nought in floorAt)
+    const f = Math.fround, d = (f(b[2]) - f(c[2])) * (f(a[0]) - f(c[0])) + (f(c[0]) - f(b[0])) * (f(a[2]) - f(c[2]));
     if (Math.abs(d) < 1e-7) return;
-    const id = floors++, o = id * 10;
-    if (o + 10 > TRI.length) { const n = new Float64Array(Math.max(10240, TRI.length * 2)); n.set(TRI); TRI = n; }
+    const id = floors++, o = id * 9;
+    if (o + 9 > TRI.length) { const n = new Float32Array(Math.max(9216, TRI.length * 2)); n.set(TRI); TRI = n; }
     for (let k = 0; k < 3; k++) { TRI[o + k] = a[k]; TRI[o + 3 + k] = b[k]; TRI[o + 6 + k] = c[k]; }
-    TRI[o + 9] = d;
     const x0 = Math.floor(Math.min(a[0], b[0], c[0]) / CELL), x1 = Math.floor(Math.max(a[0], b[0], c[0]) / CELL);
     const z0 = Math.floor(Math.min(a[2], b[2], c[2]) / CELL), z1 = Math.floor(Math.max(a[2], b[2], c[2]) / CELL);
     for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) { const k = cellKey(i, j), q = cells.get(k); if (q) q.push(id); else cells.set(k, [id]); }
@@ -592,7 +592,7 @@
     const q = cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL)));
     let best = null;
     if (q) for (let i = 0; i < q.length; i++) {
-      const o = q[i] * 10, cx = TRI[o + 6], cz = TRI[o + 8], d = TRI[o + 9];
+      const o = q[i] * 9, cx = TRI[o + 6], cz = TRI[o + 8], d = (TRI[o + 5] - cz) * (TRI[o] - cx) + (cx - TRI[o + 3]) * (TRI[o + 2] - cz);
       const u = ((TRI[o + 5] - cz) * (x - cx) + (cx - TRI[o + 3]) * (z - cz)) / d, v = ((cz - TRI[o + 2]) * (x - cx) + (TRI[o] - cx) * (z - cz)) / d, w = 1 - u - v;
       if (u < -1e-4 || v < -1e-4 || w < -1e-4) continue;
       const y = TRI[o + 1] * u + TRI[o + 4] * v + TRI[o + 7] * w;
@@ -1130,11 +1130,16 @@
     list = list.filter(function (j) { if (recsOf(j).indexOf(rec) < 0 || (!j.own && j.mesh && !freed(j.mesh))) return true; drop(j); return false; });
     _laps = -1;
   }
-  function reset(city) { list = []; mouths = []; _heads = null; _laps = -1; cells = new Map(); TRI = new Float64Array(10240); floors = 0; done = false; world = city || null; }
+  function reset(city) { list = []; mouths = []; _heads = null; _laps = -1; cells = new Map(); TRI = new Float32Array(9216); floors = 0; done = false; world = city || null; }
   function run(city) {
     world = city || world; done = true;
     if (CBZ.cityHighways) { find(false, world); lay(world); }
-    TRI = TRI.slice(0, floors * 10);                 // (no room kept for more: a street that comes later makes its own)
+    trim();
+  }
+  // no room kept for more, in the table or in the cells' lists: a street that comes later makes its own, and is trimmed after
+  function trim() {
+    if (TRI.length > floors * 9) TRI = TRI.slice(0, floors * 9);
+    cells.forEach(function (q, k) { cells.set(k, q.slice()); });
   }
 
   // a street has been laid since (city/towngen.js), or another deck
@@ -1142,7 +1147,7 @@
     if (!done) return;
     // a join that went with a freed district, while its roads stand, is laid again
     for (const j of list) if (j.laid && j.mesh && freed(j.mesh) && !recsOf(j).some(function (r) { return freed(r.group); })) { drop(j); j.laid = false; j.mesh = null; }
-    find(true, world); lay(world);
+    find(true, world); lay(world); trim();
   }
 
   // Gang City: before the decks are drawn (97.5), and after

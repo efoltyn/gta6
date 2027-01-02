@@ -2535,13 +2535,14 @@
       if (!m.isMesh || !m.visible || !m.geometry) continue;
       const geo = m.geometry;
       if (m.isInstancedMesh) {
-        let hit = 0;
+        let hit = 0, a = null;      // (read without opening it, core/heldpack.js peek; asked again after every rest)
         for (let k = 0; k < m.count; k++) {
-          if (++w > 1500) { w = 0; yield; if (k >= m.count) break; }
-          m.getMatrixAt(k, _im);
+          if (++w > 1500) { w = 0; a = null; yield; if (k >= m.count) break; }
+          if (a === null) a = CBZ.held && CBZ.held.peek(m.instanceMatrix) || m.instanceMatrix.array;
+          _im.fromArray(a, k * 16);
           _im.premultiply(m.matrixWorld);
           _iv.setFromMatrixPosition(_im);
-          if (inF(_iv.x, _iv.z) && _iv.y < 6) { m.setMatrixAt(k, _zero); hit++; }
+          if (inF(_iv.x, _iv.z) && _iv.y < 6) { m.setMatrixAt(k, _zero); a = null; hit++; }
         }
         if (hit) { m.instanceMatrix.needsUpdate = true; n += hit; }
         continue;

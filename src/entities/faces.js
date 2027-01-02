@@ -457,6 +457,16 @@
     return out;
   }
   let changed = new Uint16Array(0), halves = changed, cornerPair;
+  /* ONE COPY OF WHAT IS THE SAME. Which corners an expression moves is the same on nearly every head, and much of how far
+     (the pack's change is added to each face; as half floats it often comes out to the bit). Only read after this. */
+  const same = new Map(), nought = [];
+  function one(a) {
+    let h = a.length; for (let i = 0; i < a.length; i++) h = Math.imul(h ^ a[i], 16777619);
+    const ref = same.get(h), was = ref && ref.deref();
+    if (was && was.length === a.length) { let i = 0; while (i < a.length && was[i] === a[i]) i++; if (i === a.length) return was; }
+    if (same.size > 2048) for (const [k, r] of same) if (!r.deref()) same.delete(k);
+    same.set(h, new WeakRef(a)); return a;
+  }
   function headDelta(a) {
     const n = a.length / 3;
     if (n > 65535) return attr(a.slice(), 3);
@@ -465,6 +475,7 @@
     let size = 0;
     for (let i = 0, j = 0; i < n; i++, j += 3)
       if ((halves[j] | halves[j+1] | halves[j+2]) & 0x7fff) changed[size++] = i;
+    if (!size && nought[n]) return nought[n];                  // (an expression that moves nothing: one for all)
     const idx = changed.slice(0, size), half = new Uint16Array(size * 3);
     for (let i = 0, j = 0; i < size; i++, j += 3) {
       const o = idx[i] * 3;
@@ -472,8 +483,9 @@
     }
     const b = attr(undefined, 3);
     b.count = n;
-    b._cbzDelta = { idx, half };
+    b._cbzDelta = { idx: one(idx), half: one(half) };
     b._cbzMake = dense;
+    if (!size) nought[n] = b;
     return b;
   }
   // One temporary pair for all expressions. Consume each pair before
@@ -491,8 +503,17 @@
   function moving(g, rest, ways, neck, turn) {
     const n = rest[0].length;
     const zero = delta(room(0, n)), mp = neck || [zero, zero, zero], mn = [zero, zero, zero];
-    const sub = (a, b) => { for (let i = 0; i < n; i++) a[i] -= b[i]; return delta(a); };
-    for (const w of ways) { mp.push(sub(w[0], rest[0])); mn.push(sub(w[1], rest[1])); }
+    /* The brows and the lashes have no box of their own, and whoever first measured the man (Box3.expandByObject) had three
+       make one: it reads every expression in full, and they stayed in full. Said here, the way three says it, while they are
+       in hand. (The skin gets its box from `boxed`.) */
+    const box = PACKED && !neck && !turn && !g.boundingBox ? new THREE.Box3().setFromArray(rest[0]) : null, by = box && new THREE.Box3(), at = box && new THREE.Vector3();
+    const sub = (a, b, into) => {
+      for (let i = 0; i < n; i++) a[i] -= b[i];
+      if (into) { by.setFromArray(a); into.expandByPoint(at.addVectors(into.min, by.min)); into.expandByPoint(at.addVectors(into.max, by.max)); }
+      return delta(a);
+    };
+    for (const w of ways) { mp.push(sub(w[0], rest[0], box)); mn.push(sub(w[1], rest[1])); }
+    if (box) g.boundingBox = box;
     if (turn) for (const t of turn) { mp.push(delta(t[0])); mn.push(delta(t[1])); }
     if (!g.boundingSphere) g.boundingSphere = SKULL.clone();      // (three measures what has none, and reads every expression in full for it: brows and lashes come and go with the head)
     g.morphTargetsRelative = true; g.morphAttributes.position = mp; g.morphAttributes.normal = mn; return g;
@@ -699,15 +720,17 @@
       const x0 = Math.min(X[0], X[1], X[2]), x1 = Math.max(X[0], X[1], X[2]), pole = x1 - x0 > n / 2, y0 = pole && c[0][1] < 0 ? 0 : Math.max(0, Math.min(Y[0], Y[1], Y[2]) - 1), y1 = pole && c[0][1] > 0 ? n - 1 : Math.min(n - 1, Math.max(Y[0], Y[1], Y[2]) + 1);
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) G[y * n + x].push(t);
     }
+    // (the cells' lists end to end: kept as they were filled they were 2,304 lists a head, for as long as the game runs)
+    const from = new Uint32Array(n * n + 1); for (let i = 0; i < n * n; i++) from[i + 1] = from[i] + G[i].length;
+    const list = new Uint16Array(from[n * n]); for (let i = 0; i < n * n; i++) list.set(G[i], from[i]);
     const seen = new Uint32Array(T.length / 3); let ask = 0;          // (a triangle lies in many cells: tried once a question)
     const at = (x, y, z) => {
       ask++;
       const X = row(x, z), Y = col(x, y, z), l = Math.hypot(x, y, z) || 1, o = [0, 1, 0, 0, l]; let best = 1e9;
       for (let r = 0; r < 16 && best > 1e3; r++) for (let j = Math.max(0, Y - r); j <= Math.min(n - 1, Y + r); j++) for (let i = X - r, side = r && Math.abs(j - Y) !== r ? 2 * r : 1; i <= X + r; i += side) {      // (the rim of a square: whole rows above and below, two cells between)
         if (i < 0 || i >= n) continue;
-        const cell = G[j * n + i];
-        for (let u = 0; u < cell.length; u++) {
-          const t = cell[u]; if (seen[t / 3] === ask) continue; seen[t / 3] = ask;
+        for (let u = from[j * n + i], end = from[j * n + i + 1]; u < end; u++) {
+          const t = list[u]; if (seen[t / 3] === ask) continue; seen[t / 3] = ask;
           const q = t * 3, a = x * M[q] + y * M[q + 1] + z * M[q + 2], b = x * M[q + 3] + y * M[q + 4] + z * M[q + 5], c = x * M[q + 6] + y * M[q + 7] + z * M[q + 8], w = a + b + c; if (!(w > 1e-6)) continue;
           const past = -Math.min(a, b, c) / w, d = past > 1e-4 ? 1e3 + past * 1e3 : Math.abs(l / w - l); if (d >= best) continue;
           const A = Math.max(0, a), D = Math.max(0, b), C = Math.max(0, c), e = A + D + C; best = d; o[0] = t; o[1] = A / e; o[2] = D / e; o[3] = C / e; o[4] = past > 1e-4 ? 0 : l / w;

@@ -208,7 +208,7 @@
         if (!c.isInstancedMesh) {
           if (bb && !bb.isEmpty()) box.union(_gb.copy(bb).applyMatrix4(c.matrixWorld));
         } else {
-          const im = c.instanceMatrix, a = im && im.array, n = c.count | 0;
+          const im = c.instanceMatrix, n = c.count | 0, a = im && (CBZ.held && CBZ.held.peek(im) || im.array);
           if (!a) { fixed = false; }
           else if (n) {
             const e = c.matrixWorld.elements;
@@ -295,7 +295,7 @@
         // prototype's own extent (boundingBox, which never touches the
         // hand-set boundingSphere) times the largest instance scale — so it
         // is correct for a hand-set sphere and a real prototype alike.
-        const a = o.instanceMatrix && o.instanceMatrix.array;
+        const a = o.instanceMatrix && (CBZ.held && CBZ.held.peek(o.instanceMatrix) || o.instanceMatrix.array);
         const n = o.count | 0;
         if (!a || !n) { b.dynamic = true; cacheable = false; }
         else {
