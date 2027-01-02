@@ -727,6 +727,13 @@
     CBZ.playLog?.log("exit"); location.replace(ROOT + "index.html");
   });
 
+  // (and a plain link to another page of ours, the title's way home for one)
+  addEventListener("click", function (e) {
+    const a = e.target && e.target.closest && e.target.closest("a[href]");
+    if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || a.target || a.hasAttribute("download") || a.origin !== location.origin || a.pathname === location.pathname && a.search === location.search) return;
+    e.preventDefault(); location.replace(a.href);
+  });
+
   const LS = CBZ.loadScreen = {
     GAMES: GAMES, load: load, step: step, progress: progress, shown: shown, painted: painted, ready: ready, done: done, fail: fail, hide: hide,
     // (no line: said after twenty seconds, and "Main menu" is the page that is still here)
