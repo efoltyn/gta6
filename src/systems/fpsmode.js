@@ -7228,6 +7228,8 @@
           if (cameraHit && cameraHit.point) reticlePoint.copy(cameraHit.point);
           else reticlePoint.copy(CBZ.camera.position).addScaledVector(reticleDir, w.range);
           const checkProps = !w.explosive && !w.nonlethal && !w.melee;
+          // (what he looks at over the sight is made ready for the round: surfacehit.js)
+          if (checkProps && CBZ.surfaceAhead && (_retFrame & 7) < 2) CBZ.surfaceAhead(CBZ.camera.position, reticleDir, cameraHit ? cameraHit.dist + 1 : w.range);
           launchOrigin(w, reticleOrigin, false, checkProps && reticleDamageable(cameraHit));
           const intendedDistance = reticleOrigin.distanceTo(reticlePoint);
           _barrelDir.copy(reticleDir);
