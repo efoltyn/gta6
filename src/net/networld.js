@@ -212,16 +212,18 @@
     for (const Q of _seers) { const at = Q.pos; if (!at) continue; const E = eyes.get(Q.id), dx = x - at.x, dz = z - at.z, d = Math.hypot(dx, dz); if (d < r || d < (far || (E ? E.v : 155) + 40) && (!E || dx * E.x + dz * E.z > d * 0.2)) return true; }
     return false;
   };
-  CBZ.netSees = function (x, z, near, y) {
+  // (a thing that is no person, core/sight.js unseen: `far` how far off it is drawn, hides(x, y, z) is it behind a wall for an eye there)
+  CBZ.netSees = function (x, z, near, y, far, hides) {
     if (!net.isHost() || !net.players.size || !CBZ.netRemoteList) return false;
     _seers.length = 0; CBZ.netRemoteList(_seers);
     for (const Q of _seers) {
       const at = Q.pos; if (!at || Q.loading) continue;
       const E = eyes.get(Q.id), dx = x - at.x, dz = z - at.z, d = Math.hypot(dx, dz);
       if (d < Math.max(6, near || 0)) return true;
-      if (d > (E ? E.v : 155) + 25 || E && dx * E.x + dz * E.z < d * 0.3 && d > 9) continue;
-      if (CBZ.npcOccluded) {
-        const e = _eyeAt.matrixWorld.elements; e[12] = at.x - (E ? E.x * 3 : 0); e[13] = (at.y || 0) + 2.3; e[14] = at.z - (E ? E.z * 3 : 0);
+      if (d > (far || (E ? E.v : 155) + 25) || E && dx * E.x + dz * E.z < d * 0.3 && d > 9) continue;
+      const e = _eyeAt.matrixWorld.elements; e[12] = at.x - (E ? E.x * 3 : 0); e[13] = (at.y || 0) + 2.3; e[14] = at.z - (E ? E.z * 3 : 0);
+      if (hides) { if (hides(e[12], e[13], e[14])) continue; }
+      else if (CBZ.npcOccluded) {
         if (CBZ.npcOccluded(x, y != null ? y : CBZ.floorAt ? CBZ.floorAt(x, z) || 0 : at.y || 0, z, _eyeAt)) continue;
       }
       return true;
@@ -653,7 +655,7 @@
       } else {
         CBZ.body && CBZ.body.hit && CBZ.body.hit(a, { fromX: fx, fromZ: fz, force: m.melee ? 5 : (m.head ? 6.5 : 4.5), knockdown: m.melee && Math.random() < 0.3 ? 1 : 0 });
         const B = (CBZ.CITY && CBZ.CITY.aggro) || {};
-        if ((m.melee || !CBZ.citySurvivedShot?.(a, fx, fz)) && !a.rage && R) {
+        if ((m.melee || !CBZ.cityShotBack(a, R) && !CBZ.citySurvivedShot?.(a, fx, fz)) && !a.rage && R) {
           if (a.armed || a._holster || a.aggr >= (B.bold || 0.5)) { a.rage = R; a.state = "fight"; a.alarmed = Math.max(a.alarmed || 0, 6); }
           else { a.state = "flee"; a.alarmed = Math.max(a.alarmed || 0, 6); }
         }

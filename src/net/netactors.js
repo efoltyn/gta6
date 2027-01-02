@@ -86,7 +86,7 @@
     const title = CBZ.givenTitle ? CBZ.givenTitle.of(R.id) : ""; if (R.tag && R.tagT !== title) dropTag(R);
     if (!R.tag) {
       R.tagT = title;
-      const mk = function (m, order) { const s = new THREE.Sprite(m); s.renderOrder = order; s.name = "player name"; s.raycast = function () {}; return s; };
+      const mk = function (m, order) { const s = new THREE.Sprite(m); s.renderOrder = order; s.name = "player name"; s.raycast = CBZ.noRay; return s; };
       R.tag = mk(nameSheet(net.cleanName(R.name), "#ffffff", title), 5); R.tag.center.set(0.5, 0);
       R.sign = mk(loudSheet(0), 5); R.tagH = null;
     }

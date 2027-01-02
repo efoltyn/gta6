@@ -24,7 +24,7 @@
       for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), r = Math.hypot(x, y), a = Math.atan2(y, x), k = 1 + 0.035 * Math.sin(a * 11) * ss(0.7, 1, r); P.setXY(i, x * k, y * k); }
       g.computeVertexNormals(); bagMat = new THREE.MeshLambertMaterial({ color: 0xd8d4c8, side: THREE.DoubleSide }); bagMat._shared = true; bagMat.name = "airbag";
     }
-    const m = new THREE.Mesh(bagGeo, bagMat); m.castShadow = false; m.receiveShadow = false; m.raycast = function () {}; m.userData.engineBay = true; m.name = "airbag"; return m;
+    const m = new THREE.Mesh(bagGeo, bagMat); m.castShadow = false; m.receiveShadow = false; m.raycast = CBZ.noRay; m.userData.engineBay = true; m.name = "airbag"; return m;
   }
   const visOf = (car) => { const u = car.group && car.group.userData; return (u && u.carVisual) || car._playerCarVisual || car.group; };
   const seatOf = (car, id) => (CBZ.carSeats ? CBZ.carSeats.seat(car, id) : null);
@@ -37,7 +37,7 @@
   function beltMesh() {
     if (!beltMat) { beltMat = new THREE.MeshLambertMaterial({ color: 0x1b1c1f, side: THREE.DoubleSide }); beltMat._shared = true; beltMat.name = "belt"; }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(14 * 6 * 3), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(14 * 6 * 3).fill(0.577), 3)); g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(14 * 6 * 2), 2)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.4, 0), 1.2);
-    const m = new THREE.Mesh(g, beltMat); m.castShadow = m.receiveShadow = false; m.raycast = function () {}; m.name = "belt"; m.userData.engineBay = true; return m;
+    const m = new THREE.Mesh(g, beltMat); m.castShadow = m.receiveShadow = false; m.raycast = CBZ.noRay; m.name = "belt"; m.userData.engineBay = true; return m;
   }
   function beltPose(m, sd, a) {
     const P = m.geometry.attributes.position.array, s = Math.sin(a), c = Math.cos(a), W = 0.024; let o = 0;

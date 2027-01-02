@@ -35,7 +35,7 @@
        safe tears his shirt and does it himself, slower and worse.
 
    Every bleed is a wound in gore.js (CBZ.goreWound), which moves its blood
-   out of the body (drops, an artery's beats, the pool under it): this file
+   out of the body (drops, the pool under it): this file
    keeps the volume and the flow, gore.js keeps where it goes.
 
    Corpses keep taking it: every round or stab into a dead man is another

@@ -64,7 +64,7 @@
   let P=null;const T=window.THREE,N=8;
   function eyes(){
     const L=S.mode?alive():[],B=L.length?beam():null;if(!B&&!P)return;
-    if(!P){if(!T||!C.scene)return;const o=new T.BufferGeometry();o.setAttribute("position",new T.BufferAttribute(new Float32Array(N*3),3));o.setAttribute("color",new T.BufferAttribute(new Float32Array(N*3),3));P=new T.Points(o,new T.PointsMaterial({size:.085,sizeAttenuation:true,vertexColors:true,transparent:true,blending:T.AdditiveBlending,depthWrite:false,fog:false}));P.frustumCulled=false;P.renderOrder=4;P.name="eyes in the dark";P.raycast=()=>{};C.scene.add(P);}
+    if(!P){if(!T||!C.scene)return;const o=new T.BufferGeometry();o.setAttribute("position",new T.BufferAttribute(new Float32Array(N*3),3));o.setAttribute("color",new T.BufferAttribute(new Float32Array(N*3),3));P=new T.Points(o,new T.PointsMaterial({size:.085,sizeAttenuation:true,vertexColors:true,transparent:true,blending:T.AdditiveBlending,depthWrite:false,fog:false}));P.frustumCulled=false;P.renderOrder=4;P.name="eyes in the dark";P.raycast=CBZ.noRay;C.scene.add(P);}
     let n=0;const q=P.geometry.attributes.position,c=P.geometry.attributes.color;
     if(B)for(const d of L){if(n+2>N||!inBeam(B,d.pos,58))continue;const h=d.faceH||0,fx=Math.cos(h),fz=Math.sin(h),hd=d.dims&&d.dims.headP||{x:.4,y:.6},x=d.pos.x+fx*(hd.x+.09),y=d.pos.y+hd.y+.04,z=d.pos.z+fz*(hd.x+.09),bx=B.ox-x,bz=B.oz-z,l=hyp(bx,bz)||1;if((fx*bx+fz*bz)/l<.4)continue;const k=1.5*(1-l/62);for(const s of [-1,1]){q.setXYZ(n,x-fz*s*.045,y,z+fx*s*.045);c.setXYZ(n,.55*k,.95*k,.6*k);n++;}}
     P.visible=n>0;if(!n)return;P.geometry.setDrawRange(0,n);q.needsUpdate=c.needsUpdate=true;

@@ -19,8 +19,8 @@
       Mansion's front facade, over the front door, between the two columns
       that flank the doorway: stone deck at the upper floor, a balustrade, two
       corbels under it, a lectern with the seal, two flags, and a BULLETPROOF
-      glass screen that goes up in front of the lectern for a speech (a
-      losBlocker while it is up, with the balustrade under it). You reach it from the
+      glass screen in front of the lectern (a losBlocker, with the
+      balustrade under it). You reach it from the
       state residence upstairs ("Step out"); "Go
       inside" takes you in again.
 
@@ -159,7 +159,7 @@
   //  4.29 up. The deck sits at the upper floor, 3.5 m out, 9.8 m wide.
   // ============================================================
   const B = {
-    builtFor: null, group: null, glass: null, shield: null, glassCol: null, cols: [], plats: [],
+    builtFor: null, group: null, shield: null, cols: [], plats: [],
     deckY: 3.35, floorY: 3.2, facadeZ: 0, cx: 0, stand: null, lect: null, inside: null, door: null,
     zonesWired: false,
   };
@@ -591,14 +591,13 @@
   function teardownBalcony() {
     if (B.group && B.group.parent) B.group.parent.remove(B.group);
     for (let i = 0; i < B.cols.length; i++) uncol(B.cols[i]);
-    if (B.glassCol) uncol(B.glassCol);
     paneBlocks(false);
     for (let i = 0; i < B.plats.length; i++) {
       const k = CBZ.platforms ? CBZ.platforms.indexOf(B.plats[i]) : -1;
       if (k >= 0) CBZ.platforms.splice(k, 1);
     }
     dirtyCols(); dirtyPlats();
-    B.group = null; B.glass = null; B.shield = null; B.glassCol = null; B.cols = []; B.plats = []; B.builtFor = null;
+    B.group = null; B.shield = null; B.cols = []; B.plats = []; B.builtFor = null;
   }
 
   function buildBalcony() {
@@ -696,8 +695,8 @@
       if (CBZ.flags) CBZ.flags.staff(grp, { x: px, y: D, z: pz, flyX: -sx, flyZ: 0, height: 2.5, outdoor: true, id: nation() });
     }
 
-    // the glass: up for a speech, gone the rest of the time. It is
-    // BULLETPROOF: while it is up the pane is a losBlocker, the one list both
+    // the glass. It is
+    // BULLETPROOF: the pane is a losBlocker, the one list both
     // the player's rounds (fpsmode wallDistance) and every NPC's line of fire
     // (city/los.js clearLineOfFire) are traced against, and `bulletproof`
     // stops fpsmode's thin-wall penetration. `mover` hangs any pock on the
@@ -710,7 +709,8 @@
     gl.add(pane);
     // the stone balustrade under it stops a round too (a steep shot from the
     // lawn crosses the rail, not the glass): an unseen block over the rail
-    // in front of the lectern, a blocker only while the glass is up
+    // in front of the lectern. (It stands there for good: it used to come up
+    // out of nothing in front of him when he was to speak)
     const rail = new THREE.Mesh(boxG(2.3, RAIL_H, 0.34), glassMat());
     rail.position.set(cx, D + RAIL_H / 2, z1 - 0.14);
     rail.visible = false;
@@ -719,10 +719,8 @@
     B.shield = [pane, rail];
     for (const sx of [-1, 1]) box(gl, cx + sx * 1.16, D + RAIL_H + 0.62, z1 - 0.44, 0.05, 1.24, 0.06, 0x2a2e33);
     box(gl, cx, D + RAIL_H + 0.02, z1 - 0.44, 2.36, 0.06, 0.1, 0x2a2e33);
-    gl.visible = false;
-    grp.add(gl);
-    B.glass = gl;
-    B.glassColSpec = [cx - 1.18, cx + 1.18, z1 - 0.5, z1 - 0.38, D + RAIL_H, D + RAIL_H + 1.25];
+    grp.add(gl); paneBlocks(true);
+    col(B.cols, cx - 1.18, cx + 1.18, z1 - 0.5, z1 - 0.38, D + RAIL_H, D + RAIL_H + 1.25);
 
     // solids: three rails, the lectern. The deck is a PLATFORM (physics'
     // one standable-top contract); people below walk under it untouched.
@@ -748,16 +746,6 @@
       else if (!on && i >= 0) { L.splice(i, 1); changed = true; }
     }
     if (changed && CBZ.losGridDirty) CBZ.losGridDirty();
-  }
-  function glassUp(on) {
-    if (!B.glass) return;
-    B.glass.visible = !!on;
-    paneBlocks(!!on);
-    if (on && !B.glassCol && B.glassColSpec) {
-      const s = B.glassColSpec;
-      B.glassCol = { minX: s[0], maxX: s[1], minZ: s[2], maxZ: s[3], y0: s[4], y1: s[5], _city: true };
-      CBZ.colliders.push(B.glassCol); dirtyCols();
-    } else if (!on && B.glassCol) { uncol(B.glassCol); B.glassCol = null; dirtyCols(); }
   }
   function onBalcony(p) {
     if (!p || !B.group) return false;
@@ -991,12 +979,12 @@
   //  §4  CROWD BODIES — posted peds with props and poses
   // ============================================================
   const BUDGET = 50;
-  const CROWD = { members: [], slots: [], stage: null, want: 0, tries: 0, drifting: [], supporters: 0, protesters: 0, propsGroup: null };
-  const PROT = { active: false, at: null, size: 0, anger: 0, until: 0, members: [], police: [], slogans: [], chantT: 0, cooldownUntil: -1, drifting: [], startT: 0, lastEval: 0, captain: null, micGroup: null, micAt: null, cruisers: [], lineAdv: false, lineFiring: false, speech: null, overrun: false, overrunT: 0, stormers: [], mobLine: null, stormRefillT: 0,
+  const CROWD = { members: [], slots: [], stage: null, want: 0, tries: 0, drifting: [], supporters: 0, protesters: 0, press: null };
+  const PROT = { active: false, at: null, size: 0, anger: 0, until: 0, members: [], police: [], slogans: [], chantT: 0, cooldownUntil: -1, drifting: [], startT: 0, lastEval: 0, captain: null, micAt: null, cruisers: [], cars: [], lineAdv: false, lineFiring: false, speech: null, overrun: false, overrunT: 0, stormers: [], mobLine: null, stormRefillT: 0,
     why: null, told: {}, tempT: 0, dead: 0, furyT: 0, endedAt: null, racks: 0, gate: null, gateT: -1 };
   const CONS = { items: [], t: 0 };
   function owned() {
-    let n = CROWD.members.length + CROWD.drifting.length + PROT.members.length + PROT.police.length + PROT.drifting.length;
+    let n = CROWD.members.length + CROWD.drifting.length + PROT.members.length + PROT.police.length + PROT.drifting.length + GEAR.crew.length;
     for (let i = 0; i < CONS.items.length; i++) n += CONS.items[i].bodies.length;
     return n;
   }
@@ -1847,10 +1835,8 @@
     dropBalconyPress();
     const root = arenaRoot();
     if (!root || !stage || !stage.invited) return;
-    const grp = new THREE.Group();
+    const grp = new THREE.Group(), deep = CBZ.propDeep;
     grp.name = "balcony-press-pool";
-    root.add(grp);
-    CROWD.propsGroup = grp;
     const f = stage.face, dx = Math.sin(f), dz = Math.cos(f), px = Math.cos(f), pz = -Math.sin(f);
     const dRope = stage.d0 - 1.35;
     const gy = CBZ.floorAt ? CBZ.floorAt(stage.x + dx * dRope, stage.z + dz * dRope) : 0.1;
@@ -1861,7 +1847,7 @@
       box(grp, x, gy + 0.03, z, 0.28, 0.06, 0.28, 0xc8a44e);
       if (k < 4) {
         const nx = stage.x + dx * dRope + px * ((k + 0.5) * 2.2), nz = stage.z + dz * dRope + pz * ((k + 0.5) * 2.2);
-        const rope = box(grp, nx, gy + 0.72, nz, 2.2, 0.045, 0.045, 0x8a1c1c);
+        const rope = box(grp, nx, gy + 0.72, nz, 2.2, 0.045, 0.045, deep(0x8a1c1c));
         rope.rotation.y = f;
       }
     }
@@ -1871,20 +1857,21 @@
       const rig = new THREE.Group();
       rig.position.set(cx, gy, cz);
       rig.rotation.y = faceTo(cx, cz, stage.x, stage.z);
-      box(rig, 0, 0.68, 0, 0.07, 1.36, 0.07, 0x2e333a);
-      box(rig, 0, 0.04, 0, 0.55, 0.06, 0.55, 0x2e333a);
-      const cam = box(rig, 0, 1.48, 0, 0.24, 0.22, 0.44, 0x1a1d22);
+      box(rig, 0, 0.68, 0, 0.07, 1.36, 0.07, deep(0x2e333a));
+      box(rig, 0, 0.04, 0, 0.55, 0.06, 0.55, deep(0x2e333a));
+      const cam = box(rig, 0, 1.48, 0, 0.24, 0.22, 0.44, deep(0x1a1d22));
       cam.rotation.x = -0.26;
-      const lens = box(rig, 0, 1.54, 0.28, 0.14, 0.14, 0.26, 0x3b414a);
+      const lens = box(rig, 0, 1.54, 0.28, 0.14, 0.14, 0.26, deep(0x3b414a));
       lens.rotation.x = -0.26;
       const led = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.045, 0.045), new THREE.MeshBasicMaterial({ color: 0xff2222 }));
       led.position.set(0, 1.64, 0.18); rig.add(led);
       grp.add(rig);
     }
+    CROWD.press = { group: grp, job: CBZ.unseen(grp, function () { root.add(grp); }) };
   }
   function dropBalconyPress() {
-    if (CROWD.propsGroup && CROWD.propsGroup.parent) CROWD.propsGroup.parent.remove(CROWD.propsGroup);
-    CROWD.propsGroup = null;
+    const K = CROWD.press; if (!K) return; CROWD.press = null; K.job.off();
+    CBZ.unseen(K.group, function () { if (K.group.parent) K.group.parent.remove(K.group); });
   }
   function stageOf(place) {
     if (!place) return null;
@@ -2149,20 +2136,22 @@
     if (CBZ.cityPanicRaise) { try { CBZ.cityPanicRaise(x, z, 1.2); } catch (e) {} }
   }
 
-  // ---- the rally stage: a riser, a lectern, two flags; only while in use --
-  const RALLY = { group: null, plat: null, cols: [] };
+  /* ---- the rally stage: a riser, a lectern, two flags; only while in use ----
+     It is set up some minutes before he speaks and taken down after it, both while nobody can see the place (core/sight.js unseen). Somebody
+     who stands there and looks the whole time is no reason for him not to speak: what is not up when he begins does not come up any more,
+     and he speaks from the ground (stage.y). */
+  let RALLY = null;
   function buildRally(stage) {
-    dropRally();
+    if (RALLY && RALLY.stage === stage) return; dropRally();
     const root = arenaRoot(); if (!root) return;
-    const grp = new THREE.Group();
-    root.add(grp); RALLY.group = grp;
+    const grp = new THREE.Group(), R = RALLY = { stage: stage, group: grp, plat: null, cols: [], job: null };
     const f = stage.face, dx = Math.sin(f), dz = Math.cos(f);
-    const gy = CBZ.floorAt ? CBZ.floorAt(stage.x, stage.z) : 0;
+    const gy = floorY(stage.x, stage.z);
     const top = gy + 0.42;
-    stage.y = top;
-    const riser = box(grp, stage.x + dx * 0.4, gy + 0.21, stage.z + dz * 0.4, 4.2, 0.42, 4.2, 0x3b3f47);
+    stage.y = gy;
+    const riser = box(grp, stage.x + dx * 0.4, gy + 0.21, stage.z + dz * 0.4, 4.2, 0.42, 4.2, CBZ.propDeep(0x3b3f47));
     riser.rotation.y = f;
-    const skirt = box(grp, stage.x + dx * 2.5, gy + 0.2, stage.z + dz * 2.5, 4.3, 0.36, 0.04, 0x1d3160);
+    const skirt = box(grp, stage.x + dx * 2.5, gy + 0.2, stage.z + dz * 2.5, 4.3, 0.36, 0.04, CBZ.propDeep(0x1d3160));
     skirt.rotation.y = f;
     const lx = stage.x + dx * 0.75, lz = stage.z + dz * 0.75;
     placeLectern(grp, lx, top, lz, f);
@@ -2170,36 +2159,38 @@
       const px = stage.x - dx * 0.8 + Math.cos(f) * s * 1.6, pz = stage.z - dz * 0.8 - Math.sin(f) * s * 1.6;
       if (CBZ.flags) CBZ.flags.staff(grp, { x: px, y: top, z: pz, flyX: -Math.cos(f) * s, flyZ: Math.sin(f) * s, height: 2.5, outdoor: true, id: nation() });
     }
-    if (CBZ.platforms) {
-      const h = 2.1;
-      RALLY.plat = { minX: stage.x + dx * 0.4 - h, maxX: stage.x + dx * 0.4 + h, minZ: stage.z + dz * 0.4 - h, maxZ: stage.z + dz * 0.4 + h, top: top };
-      CBZ.platforms.push(RALLY.plat); dirtyPlats();
-    }
-    lecternCol(RALLY.cols, lx, top, lz, f); dirtyCols();
-    stage.lect = { x: lx, z: lz };
+    R.job = CBZ.unseen({ x: stage.x + dx * 0.4, y: gy, z: stage.z + dz * 0.4, r: 3, h: 3.2 }, function () {
+      root.add(grp); stage.y = top;
+      if (CBZ.platforms) {
+        const h = 2.1;
+        R.plat = { minX: stage.x + dx * 0.4 - h, maxX: stage.x + dx * 0.4 + h, minZ: stage.z + dz * 0.4 - h, maxZ: stage.z + dz * 0.4 + h, top: top };
+        CBZ.platforms.push(R.plat); dirtyPlats();
+      }
+      lecternCol(R.cols, lx, top, lz, f); dirtyCols();
+    });
   }
-  function dropRally() {
-    if (RALLY.group && RALLY.group.parent) RALLY.group.parent.remove(RALLY.group);
-    RALLY.group = null;
-    if (RALLY.plat && CBZ.platforms) { const k = CBZ.platforms.indexOf(RALLY.plat); if (k >= 0) CBZ.platforms.splice(k, 1); dirtyPlats(); }
-    RALLY.plat = null;
-    for (let i = 0; i < RALLY.cols.length; i++) uncol(RALLY.cols[i]);
-    if (RALLY.cols.length) dirtyCols();
-    RALLY.cols = [];
+  function dropRally(now) {
+    const R = RALLY; if (!R) return; RALLY = null; R.job.off(); if (!R.job.done) return;
+    const down = function () {
+      if (R.group.parent) R.group.parent.remove(R.group);
+      const k = CBZ.platforms ? CBZ.platforms.indexOf(R.plat) : -1; if (k >= 0) { CBZ.platforms.splice(k, 1); dirtyPlats(); }
+      for (const c of R.cols) uncol(c); dirtyCols();
+    };
+    if (now) down(); else CBZ.unseen({ x: R.stage.x, y: R.stage.y - 0.42, z: R.stage.z, r: 3, h: 3.2 }, down);
   }
 
   // ---- THE PEN: bike-rack barricades on the sidewalk in front of the gate --
   // Where any crowd at the Mansion stands (a protest, the balcony speech's
   // public). city/perimeter.js owns the plan (where the racks go, the crowd's
   // front row, the officers' spots, the apron the crowd may not enter);
-  // protection.js mans the officers; this sets the racks out while the pen is
-  // open. A RACK IS A LOOSE 15 kg STEEL BARRIER, NOT A WALL (owner: "you can't
+  // protection.js mans the officers; the racks stand here while the pen is
+  // open, and along the railing while it is not. A RACK IS A LOOSE 15 kg STEEL BARRIER, NOT A WALL (owner: "you can't
   // drive a car through the crowd, it's like there's a wall in front of
   // them"): each one is a systems/pushables.js piece — one instanced mesh for
   // all of them, a collider tagged pushProp that vehicles.js never walls a
   // car on. A body leans on it and shoves it; a car knocks it flying and over.
   // The crowd's own line is the perimeter's apron clamp, not these boxes.
-  const PEN = { users: {}, group: null, recs: [], plan: null };
+  const PEN = { users: {}, recs: [], plan: null };      // recs: the racks that stand on the line now
   const RACK_HEX = 0xa4a9ad;
   // a 2.4 m galvanised crowd barrier in the piece's frame: end tubes, top and
   // bottom rails, eleven pickets, two splayed flat feet; local x along the run
@@ -2226,54 +2217,154 @@
     if (CBZ.mobNet) { CBZ.mobNet.pens = PEN.users; if (CBZ.mobNet.say) CBZ.mobNet.say(["pen", who, !!on]); }
     const any = Object.keys(PEN.users).length > 0;
     if (on) P.openPen("execmansion", who); else P.closePen("execmansion", who);
-    if (any && !PEN.group) buildPen();
-    else if (!any && PEN.group) dropPen();
+    PEN.plan = any ? PEN.plan || P.pen("execmansion") : null;      // (tickGear sets them out, and takes them in again)
     return PEN.plan || P.pen("execmansion");
   }
-  function buildPen() {
-    const P = CBZ.perimeter, root = arenaRoot();
-    const plan = P && P.pen("execmansion");
-    const PU = CBZ.pushables;
-    if (!plan || !root || !PU || !PU.piece) return;
-    PEN.plan = plan;
-    const grp = new THREE.Group(); grp.name = "mansion-protest-pen";
-    root.add(grp); PEN.group = grp;
-    // the pieces live in the pen group (world-aligned under the arena root)
-    root.updateMatrixWorld(true);
-    PEN.recs = racksAt(plan.barricades, grp, "mansion-pen");
-    if (P.bindRacks) P.bindRacks(plan.id, PEN.recs);
+  /* ---- THE GATE'S GEAR: the racks, a microphone on its stand, a loudspeaker on its tripod ------------------------
+     NOTHING OF IT COMES OUT OF NOWHERE. All of it used to be put in front of the gate in the moment a protest began, and
+     taken away when it ended, whoever was looking. Now it is part of the place. The microphone and the loudspeaker
+     stand beside the drive, always. The racks stand in a row along the railing, past both ends of the pen, and when
+     the pen opens they go to their line: at once where nobody can see it (core/sight.js unseen), and while he looks on officers come and
+     carry them over, one a man. The same way back. */
+  const GEAR = { grp: null, racks: [], pa: [], crew: [], built: 0, wait: 0, call: 0 };
+  const PA = [      // what, how far along the fence and out from it, which way it turns, kg, where it touches the world (from its middle)
+    { name: "micstand", u: -7.6, v: 3, turn: Math.PI, kg: 12, pts: [[0.13, -0.76, 0], [-0.13, -0.76, 0], [0, -0.76, 0.13], [0, -0.76, -0.13], [0, 0, 0], [0, 0.76, 0.06]] },
+    { name: "paspeaker", u: -8.7, v: 3.4, turn: 0, kg: 16, pts: [[0, -0.95, -0.5], [0.44, -0.95, 0.25], [-0.44, -0.95, 0.25], [0, -0.1, 0], [0.19, 0.3, 0.17], [-0.19, 0.3, 0.17], [0.12, 0.3, -0.17], [-0.12, 0.3, -0.17], [0.19, 0.95, 0.17], [-0.19, 0.95, 0.17], [0.12, 0.95, -0.17], [-0.12, 0.95, -0.17]] },
+  ];
+  // a place at the gate, u along the fence and v out from it: (hu, hv) from there is where one stands to lift what is on it
+  function gearAt(pen, u, v, yaw, hu, hv) {
+    const g = pen.gate, o = pen.out, t = pen.along, W = function (a, b) { return { x: g.x + t.x * a + o.x * b, z: g.z + t.z * a + o.z * b }; }, p = W(u, v), h = W(u + (hu || 0), v + (hv || 0));
+    return { x: p.x, z: p.z, yaw: yaw, hx: h.x, hz: h.z };
   }
-  /* Barriers on the road, [{x, z, yaw}] (a rack runs along (sin yaw, cos yaw)), each hooked to the next. Whoever wants some asks
-     here: CBZ.crowdBarriers(list, group, owner); CBZ.pushables.removeOwner(owner) takes them away. */
-  function racksAt(R, grp, owner) {
-    const PU = CBZ.pushables, T = [], LB = CBZ.looseBody; if (!PU || !PU.piece) return T;
-    for (let i = 0; i < R.length; i++) {
-      const b = R[i], y = CBZ.floorAt ? CBZ.floorAt(b.x, b.z) : 0;
-      let rec = null;
-      try {
-        rec = PU.piece({ key: "pen-rack", build: rackBuild, parent: grp, ox: 0, oz: 0, oy: 0,
-          lx: b.x, lz: b.z, y: isFinite(y) ? y : 0, yaw: b.yaw - Math.PI / 2,
-          mass: 15, tip: true, body: RACK_BODY, owner: owner, leash: 30, mode: "city", kind: "barrier" });
-      } catch (e) { rec = null; }
-      if (rec) T.push(rec);
+  function floorY(x, z) { const y = CBZ.floorAt ? CBZ.floorAt(x, z) : 0; return isFinite(y) ? y : 0; }
+  function rackAt(p, owner) {             // (a rack runs along (sin yaw, cos yaw))
+    return CBZ.pushables.piece({ key: "pen-rack", build: rackBuild, parent: GEAR.grp, lx: p.x, lz: p.z, y: floorY(p.x, p.z), yaw: p.yaw - Math.PI / 2,
+      mass: 15, tip: true, body: RACK_BODY, owner: owner, leash: 30, mode: "city", kind: "barrier" });
+  }
+  function paAt(q) {
+    return CBZ.pushables.piece({ key: "gate-" + q.what.name, build: function (b) { b.mesh(new THREE.Mesh(CBZ.propModel(q.what.name), CBZ.propMaterial())); }, parent: GEAR.grp, lx: q.at.x, lz: q.at.z, y: floorY(q.at.x, q.at.z), yaw: q.at.yaw,
+      mass: q.what.kg, tip: true, body: { points: q.what.pts, steel: true }, owner: "mansion-pa", leash: 0.2, mode: "city", kind: "stand" });
+  }
+  // two of the line, end to end: hooked to one another, high and low
+  function hook(a, b) {
+    if (!CBZ.looseBody || !a.b || !b.b || Math.hypot(a.ux - b.ux, a.uz - b.uz) > 2.9) return;
+    let best = null; for (const s of [-1, 1]) for (const e of [-1, 1]) { const d = Math.hypot(b.ux + Math.cos(b.yaw) * e * 1.17 - a.ux - Math.cos(a.yaw) * s * 1.17, b.uz - Math.sin(b.yaw) * e * 1.17 - a.uz + Math.sin(a.yaw) * s * 1.17); if (!best || d < best.d) best = { d: d, s: s, e: e }; }
+    if (best.d < 0.45) for (const y of [0.35, -0.3]) CBZ.looseBody.link(a.b, b.b, [best.s * 1.17, y, 0], [best.e * 1.17, y, 0]);
+  }
+  function rackOff(q) {
+    if (!q.rec) return; const i = PEN.recs.indexOf(q.rec); if (i >= 0) PEN.recs.splice(i, 1);
+    CBZ.pushables.remove(q.rec); q.rec = null; CBZ.perimeter.bindRacks("execmansion", PEN.recs);
+  }
+  function rackTo(q, to) {
+    rackOff(q); q.at = to; q.rec = rackAt(to, to === q.line ? "mansion-pen" : "mansion-racks"); if (!q.rec || to !== q.line) return;
+    for (const r of PEN.recs) hook(q.rec, r);
+    PEN.recs.push(q.rec); CBZ.perimeter.bindRacks("execmansion", PEN.recs);
+  }
+  // knocked over, or shoved from its place
+  function astray(q) { const r = q.rec; return !r || !!(r._over || r.tipS || r.b && r.b.used) || Math.hypot(r.ux - q.at.x, r.uz - q.at.z) > 0.3; }
+  function buildGear() {
+    const pen = CBZ.perimeter && CBZ.perimeter.pen("execmansion"), root = arenaRoot(), PU = CBZ.pushables;
+    if (!pen || !root || !PU || !PU.piece || !CBZ.unseen({ x: pen.gate.x, z: pen.gate.z, r: 38, h: 2, waited: GEAR.built })) return;
+    const grp = GEAR.grp = new THREE.Group(); grp.name = "mansion-gate-gear"; root.add(grp); root.updateMatrixWorld(true);
+    // the racks from the middle of the line outwards, its two ends last: who carries one in never has one in his way
+    const lat = function (b) { return (b.x - pen.gate.x) * pen.along.x + (b.z - pen.gate.z) * pen.along.z; }, run = Math.atan2(pen.along.x, pen.along.z), n = { "-1": 0, "1": 0 };
+    GEAR.racks = pen.barricades.slice().sort(function (a, b) { return Math.abs(lat(a)) - Math.abs(lat(b)); }).map(function (b) {
+      const u = lat(b), v = (b.x - pen.gate.x) * pen.out.x + (b.z - pen.gate.z) * pen.out.z, side = u < 0 ? -1 : 1, end = Math.abs(b.yaw - run) > 0.1;
+      const q = { side: side, line: gearAt(pen, u, v, b.yaw, end ? side * 0.62 : 0, end ? 0 : -0.62), home: gearAt(pen, side * (pen.half + 2 + 2.42 * n[side]++), 0.86, run, 0, 0.62), at: null, rec: null, by: null };
+      rackTo(q, q.home); return q;
+    });
+    GEAR.pa = PA.map(function (w) { const q = { what: w, at: gearAt(pen, w.u, w.v, Math.atan2(pen.out.x, pen.out.z) + w.turn) }; q.rec = paAt(q); return q; });
+  }
+  function dropGear() {
+    for (const m of GEAR.crew) { if (m.mesh && CBZ.carry) CBZ.carry.drop(m.cop.char, m.mesh, { leave: true }); dropBody(m.cop, true); }
+    if (CBZ.pushables) for (const o of ["mansion-pen", "mansion-racks", "mansion-pa"]) CBZ.pushables.removeOwner(o);
+    PEN.recs.length = 0; if (CBZ.perimeter) CBZ.perimeter.bindRacks("execmansion", null);
+    if (GEAR.grp && GEAR.grp.parent) GEAR.grp.parent.remove(GEAR.grp);
+    GEAR.grp = null; GEAR.racks = []; GEAR.pa = []; GEAR.crew = []; GEAR.built = GEAR.wait = GEAR.call = 0;
+  }
+  function tickGear(dt) {
+    if (!GEAR.grp) { GEAR.built += dt; buildGear(); return; }
+    const out = !!PEN.plan, goal = function (q) { return out ? q.line : q.home; };
+    const hid = function (q, to, h) { const r = q.rec, w = GEAR.wait; return CBZ.unseen({ x: to.x, z: to.z, r: 1.25, h: h, waited: w }) && (!r || CBZ.unseen({ x: r.x, z: r.z, r: 1.25, h: h, waited: w })); };
+    for (const q of GEAR.pa) if (astray(q) && hid(q, q.at, 1.9)) { if (q.rec) CBZ.pushables.remove(q.rec); q.rec = paAt(q); }
+    // (one knocked down on the line lies there as long as they are out)
+    let L = GEAR.racks.filter(function (q) { return !q.by && (q.at !== goal(q) || astray(q) && !(out && q.at === q.line)); });
+    if (!L.length && !GEAR.crew.length) { GEAR.wait = 0; return; }
+    GEAR.wait += dt; if (!out) L.reverse();
+    let n = CBZ.cardUp ? 16 : 4; L = L.filter(function (q) { if (!n || !hid(q, goal(q), 1.1)) return true; rackTo(q, goal(q)); n--; return false; });
+    // he looks on: they are fetched
+    const todo = L.filter(function (q) { return !astray(q); }), hot = PROT.storm || PROT.breached;
+    GEAR.crew = GEAR.crew.filter(function (m) { return haul(m, todo, goal, hot, dt); });
+    if (GEAR.wait > 3 && (GEAR.call -= dt) <= 0 && todo.length > GEAR.crew.length && GEAR.crew.length < 4 && !hot && !(CBZ.net && CBZ.net.noSim && CBZ.net.noSim())) {
+      const side = GEAR.crew.length % 2 ? 1 : -1, h = GEAR.racks.find(function (q) { return q.side === side; }).home, o = gateOutN(), c = postCop(h.hx, h.hz, -o.x, -o.z, "prespublic:racks", function () { return flankFor(side) || flankFor(); });
+      if (c) GEAR.crew.push({ cop: c, side: side, q: null, mesh: null, t: 0, do: "" }); else if (c === null) GEAR.call = 1.5;
     }
-    // hooked to one another, end to end, high and low
-    if (LB) for (let i = 0; i < T.length; i++) for (let k = i + 1; k < T.length; k++) { if (!T[i].b || !T[k].b || Math.hypot(T[i].ux - T[k].ux, T[i].uz - T[k].uz) > 2.9) continue;
-      let best = null; for (const s of [-1, 1]) for (const e of [-1, 1]) { const ax = T[i].ux + Math.cos(T[i].yaw) * s * 1.17, az = T[i].uz - Math.sin(T[i].yaw) * s * 1.17, d = Math.hypot(T[k].ux + Math.cos(T[k].yaw) * e * 1.17 - ax, T[k].uz - Math.sin(T[k].yaw) * e * 1.17 - az); if (!best || d < best.d) best = { d: d, s: s, e: e }; }
-      if (best.d < 0.45) for (const y of [0.35, -0.3]) LB.link(T[i].b, T[k].b, [best.s * 1.17, y, 0], [best.e * 1.17, y, 0]); }
-    return T;
   }
-  CBZ.crowdBarriers = racksAt;
-  function dropPen() {
-    if (PEN.recs.length && CBZ.pushables && CBZ.pushables.removeOwner) { try { CBZ.pushables.removeOwner("mansion-pen"); } catch (e) {} }
-    if (CBZ.perimeter && CBZ.perimeter.bindRacks) CBZ.perimeter.bindRacks("execmansion", null);
-    PEN.recs = [];
-    if (PEN.group && PEN.group.parent) PEN.group.parent.remove(PEN.group);
-    PEN.group = null; PEN.plan = null;
+  /* HIS WAY: along the railing on a lane LANE m out, clear of what stands on the strip, and off it straight to where he lifts or sets down. No leg
+     is as long as 7 m: a longer one the streets' own steering takes (city/citynav.js), which keeps off every wall, and here are walls on both sides. */
+  const LANE = 2.1, _wayHit = {}, _wayIn = { any: true, inside: true };
+  function clearWay(pen, u0, v0, u1, v1) {             // (a body's width of it, and not past the racks themselves)
+    const g = pen.gate, o = pen.out, t = pen.along, du = u1 - u0, dv = v1 - v0, l = Math.hypot(du, dv) || 1, y = floorY(g.x, g.z) + 0.9, dx = (t.x * du + o.x * dv) / l, dz = (t.z * du + o.z * dv) / l;
+    for (const s of Math.abs(dv) > Math.abs(du) ? [-0.45, 0, 0.45] : [0, -0.45]) {
+      const u = u0 + (Math.abs(dv) > Math.abs(du) ? s : 0), v = v0 + (Math.abs(dv) > Math.abs(du) ? 0 : s);
+      if (CBZ.rayColliders && CBZ.rayColliders(g.x + t.x * u + o.x * v, y, g.z + t.z * u + o.z * v, dx, 0, dz, l, _wayHit, _wayIn)) return false;
+    }
+    return true;
+  }
+  function wayTo(m, to) {
+    const pen = PEN.plan || CBZ.perimeter.pen("execmansion"), P = m.cop._post, c = m.cop.pos, g = pen.gate, o = pen.out, t = pen.along;
+    const U = function (x, z) { return (x - g.x) * t.x + (z - g.z) * t.z; }, V = function (x, z) { return (x - g.x) * o.x + (z - g.z) * o.z; };
+    const go = function (u, v) { P.x = g.x + t.x * u + o.x * v; P.z = g.z + t.z * u + o.z * v; }, u = U(c.x, c.z), v = V(c.x, c.z), tu = U(to.hx, to.hz), tv = V(to.hx, to.hz), line = tv > LANE + 1;
+    if (to.up == null) {                                 // where he leaves the lane for it: straight out, or a little beside it if something stands in between
+      to.up = tu; if (line) for (const d of [0, 2.7, -2.7]) { const q = tu + d * Math.sign(tu); if (clearWay(pen, q, LANE, q, tv) && (!d || clearWay(pen, q, tv, tu, tv))) { to.up = q; break; } }
+    }
+    if (v < LANE + 0.4) m.via = null;                    // (via: the place on the line whose way he is on)
+    const f = m.via;
+    if (f && f !== to) { if (Math.abs(u - f.up) > 0.4) go(f.up, V(f.hx, f.hz)); else go(f.up, LANE); }
+    else if (line && Math.abs(v - tv) < 0.4) { m.via = to; go(tu, tv); }
+    else if (Math.abs(u - to.up) < (f ? 0.8 : 0.4)) { if (line) m.via = to; go(to.up, tv); }
+    else go(u + clamp(to.up - u, -6, 6), LANE);
+  }
+  /* ONE MAN OF THEM: to a rack, it in his hand, over to its place, down. He hangs it from his fist by a picket, its foot just off the ground. */
+  const RACK_HOLD = { kg: 15, how: "hang", box: [2.36, 1.1, 0.1], mid: [0, 0.55, 0], grip: [0, 0.62, 0], r: 0.018, up: [0, 1, 0], long: [1, 0, 0], plain: true };
+  let rackGeo = null;
+  function haul(m, todo, goal, hot, dt) {
+    const c = m.cop, V = CBZ.verbs; m.t += dt;
+    if (c.dead || c.ko > 0 || c.armed || !c._post || hot || m.t > 45) { letGo(m); dropBody(c); GEAR.call = 12; return false; }
+    if (!m.q) {
+      const i = Math.max(0, todo.findIndex(function (q) { return q.side === m.side; })), q = todo[i];
+      if (!q) { dropBody(c); return false; }             // that was the last: he goes
+      todo.splice(i, 1); q.by = m; m.q = q; m.do = "go"; m.t = -Math.hypot(c.pos.x - q.at.hx, c.pos.z - q.at.hz);
+    }
+    const q = m.q, busy = m.do === "take" || m.do === "put", to = m.do === "go" ? q.at : goal(q), P = c._post;
+    if (m.do === "go" && (q.at === goal(q) || astray(q))) { q.by = m.q = null; return true; }      // (not wanted there any more, or somebody ran into it)
+    P.tol = 0.3; P.v = m.mesh ? 1.6 : Math.hypot(c.pos.x - to.hx, c.pos.z - to.hz) > 12 ? null : 2.4; P.fx = to.x - to.hx; P.fz = to.z - to.hz;
+    if (busy) { P.x = c.pos.x; P.z = c.pos.z; return true; }
+    wayTo(m, to);
+    if (Math.hypot(c.pos.x - to.hx, c.pos.z - to.hz) > 0.5) return true;
+    m.t = -Math.hypot(q.line.x - q.home.x, q.line.z - q.home.z);
+    if (m.do === "go") {
+      const r = q.rec;
+      if (!rackGeo) { const G = r.pool.mesh.geometry; rackGeo = new THREE.BufferGeometry(); for (const k of ["position", "normal", "color"]) rackGeo.setAttribute(k, G.attributes[k]); rackGeo.setIndex(G.index); rackGeo._shared = true; }
+      const o = m.mesh = new THREE.Mesh(rackGeo, r.pool.mesh.material); o.castShadow = true; o.userData.hold = RACK_HOLD;
+      o.position.set(r.ux, r.fy, r.uz); o.rotation.y = r.yaw; GEAR.grp.add(o); rackOff(q); m.do = "take";
+      V.pickup(c, o, { carry: { side: "r", keep: true }, onTaken: function () { if (m.mesh === o) m.do = "haul"; } });
+    } else {
+      const o = m.mesh; m.do = "put";
+      V.putDown(c, o, { x: to.x, y: floorY(to.x, to.z), z: to.z, yaw: to.yaw - Math.PI / 2, root: GEAR.grp }, { carry: true, onPlaced: function () { if (m.mesh !== o) return; m.mesh = null; if (o.parent) o.parent.remove(o); rackTo(q, to); q.by = m.q = null; } });
+    }
+    return true;
+  }
+  // he is hit, or has to run: what he carries falls where he is, and lies there until somebody can put it right unseen
+  function letGo(m) {
+    const q = m.q, o = m.mesh; m.q = m.mesh = null; if (!q) return; q.by = null; if (!o) return;
+    o.updateWorldMatrix(true, false); const e = o.matrixWorld.elements, yaw = Math.atan2(-e[2], e[0]), at = { x: e[12], z: e[14], yaw: yaw + Math.PI / 2 };
+    if (CBZ.carry) CBZ.carry.drop(m.cop.char, o, { leave: true }); if (o.parent) o.parent.remove(o);
+    rackTo(q, at); if (q.rec) CBZ.pushables.tip(q.rec, Math.sin(yaw), Math.cos(yaw));
   }
   function penReset() {
     for (const k in PEN.users) if (CBZ.perimeter) CBZ.perimeter.closePen("execmansion", k);
-    PEN.users = {}; dropPen();
+    PEN.users = {}; PEN.plan = null; dropGear();
   }
   // a point a crowd may stand on (never on secured ground or the gate apron)
   function publicPoint(x, z) {
@@ -2394,7 +2485,7 @@
   };
   const SORRY = { sorry: true, ask: "Admit it. Admit you did it.", label: "Apologize", say: "Yes, I did it. It was wrong, and I'm sorry. There's going to be an investigation, and I'm going to cooperate with it.", keep: "I did what I had to do." };
   // the movement a reason belongs to ("cause:com", "owed:mon"), and the answer to it: the first thing they are still waiting for (causes.js)
-  function causeOf(R) { const m = R && /^(?:cause|owed):(\w+)$/.exec(R.key || ""); return m && CBZ.causes ? m[1] : null; }
+  function causeOf(R) { const m = R && /^(?:cause|owed|coup):(\w+)$/.exec(R.key || ""); return m && CBZ.causes ? m[1] : null; }
   function undoOf(R) {
     if (!R) return SORRY;
     const id = causeOf(R), W = id ? CBZ.causes.wantsOf(id)[0] : null;
@@ -2552,8 +2643,9 @@
     clearAppearancePin(s);
     const wasLive = s.phase === "live";
     s.phase = "cancelled";
+    if (RALLY && RALLY.stage === s.stage) dropRally();
     if (wasLive && APP.live && APP.live.item.id === it.id) endLive("cancel");
-    else if (CROWD.stage && CROWD.stage.itemId === it.id) { if (CROWD.stage.kind === "rally") dropRally(); crowdRelease(true); }
+    else if (CROWD.stage && CROWD.stage.itemId === it.id) { crowdRelease(true); }
     emit("appearance", { kind: it.kind, phase: "cancel", place: it.place, reason: why || "cancelled" });
     if (why === "cancelled" && playerPres()) {
       shock(-0.6);
@@ -2592,9 +2684,8 @@
       L.stage = pre || stageOf(it.place);
       if (L.stage) {
         L.stage.itemId = it.id;
-        if (L.stage.kind === "rally" && !pre) buildRally(L.stage);
+        if (L.stage.kind === "rally") { s.stage = L.stage; buildRally(L.stage); if (RALLY) RALLY.job.off(); }
         crowdGather(L.stage, force);
-        if (L.stage.kind === "balcony") glassUp(true);
       }
       L.sp = { beats: null, i: 0, phase: c.kind === "npc" ? "npc" : "wait", t: 0, delta: 0, started: false, emitted: false, react: 0 };
       if (c.kind === "npc") npcToStage(L, true);
@@ -2685,8 +2776,7 @@
       if (L.sp && !L.sp.emitted && (L.sp.started || L.who === "npc")) emitSpeech(L);
       if (phase === "panic") { /* the crowd is already running */ }
       else crowdRelease(true);
-      glassUp(false);
-      if (L.stage && L.stage.kind === "rally") setTimeout(dropRally, 4000);
+      if (RALLY && RALLY.stage === L.stage) dropRally();
       if (L.who === "npc" && L.npcPlaced) npcHome();
     } else if (L.who === "npc" && !L.returning && phase !== "panic") {
       goHome(L);
@@ -2866,18 +2956,20 @@
       if (s.phase === "live") continue;
       if (T >= it.t1) {
         clearAppearancePin(s);
-        s.phase = "missed";
-        if (CROWD.stage && CROWD.stage.itemId === it.id) { if (CROWD.stage.kind === "rally") dropRally(); crowdRelease(true); }
+        s.phase = "missed"; if (RALLY && RALLY.stage === s.stage) dropRally();
+        if (CROWD.stage && CROWD.stage.itemId === it.id) { crowdRelease(true); }
         continue;
       }
       // the Chief of Staff comes to find you
       if (c.kind === "player" && !s.reminded && T >= it.t0 - sec(22)) { s.reminded = true; remind(it); }
+      // his stage in the street stands some minutes before that
+      if (s.phase === "pending" && it.kind === "speech" && !s.stage && !RALLY && T >= it.t0 - sec(240)) { s.stage = stageOf(it.place); if (s.stage && s.stage.kind === "rally") buildRally(s.stage); }
       // the crowd starts arriving ~25 s early for a speech near the player
       if (s.phase === "pending" && T >= it.t0 - sec(25) && !APP.live) {
         s.phase = "prep";
         if (it.kind === "speech") {
-          const st = stageOf(it.place);
-          if (st) { st.itemId = it.id; if (st.kind === "rally") buildRally(st); crowdGather(st, false); }
+          const st = s.stage && s.stage.kind === "rally" ? s.stage : stageOf(it.place);
+          if (st) { s.stage = st; st.itemId = it.id; if (st.kind === "rally") buildRally(st); crowdGather(st, false); }
         }
       }
       // an NPC President steps out before the crowd is fully in
@@ -3020,58 +3112,22 @@
   // ============================================================
   //  §7b  FRONT-GATE CONFRONTATION: PA MIC + RIOT CAPTAIN + ROADBLOCK
   // ============================================================
+  // the microphone stands there already (GEAR); two marked cars close the avenue to both sides, well clear of the crowd
   function buildGateCommand(pen) {
     dropGateCommand();
-    const gp = gatePoint(), root = arenaRoot();
-    if (!gp || !pen || !root) return;
-    const o = pen.out, t = pen.along;
-    const dApron = Math.max(2.0, (pen.barricadeD || 6.5) - 2.0);
-    // 1. Physical PA microphone stand + speaker horn on the paved center apron facing the mob
-    const mx = gp.x + o.x * (dApron - 0.5) - t.x * 1.8, mz = gp.z + o.z * (dApron - 0.5) - t.z * 1.8;
-    const my = CBZ.floorAt ? CBZ.floorAt(mx, mz) : 0;
-    const grp = new THREE.Group();
-    grp.name = "mansion-gate-pa";
-    grp.position.set(mx, isFinite(my) ? my : 0, mz);
-    grp.rotation.y = Math.atan2(o.x, o.z);
-    // chrome mic stand + boom + windscreen
-    box(grp, 0, 0.025, 0, 0.34, 0.05, 0.34, 0x1d2026);
-    box(grp, 0, 0.72, 0, 0.032, 1.44, 0.032, 0xbfc6cf);
-    const micHead = box(grp, 0, 1.46, 0.08, 0.07, 0.07, 0.12, 0x181b20);
-    micHead.rotation.x = 0.25;
-    // tripod PA speaker beside the mic pointed straight at the mob
-    box(grp, 0.72, 0.56, 0.15, 0.05, 1.12, 0.05, 0x262a30);
-    box(grp, 0.72, 0.03, 0.15, 0.44, 0.05, 0.44, 0x262a30);
-    box(grp, 0.72, 1.24, 0.15, 0.36, 0.48, 0.28, 0x1a1e24);
-    box(grp, 0.72, 1.24, 0.30, 0.30, 0.40, 0.03, 0x343a44);
-    root.add(grp);
-    PROT.micGroup = grp;
-    PROT.micAt = { x: mx, y: isFinite(my) ? my : 0, z: mz, face: Math.atan2(o.x, o.z) };
-    // 2. Riot Captain posted squarely on the paved gate apron right beside the PA mic
-    const cx = gp.x + o.x * (dApron - 0.5) + t.x * 1.8, cz = gp.z + o.z * (dApron - 0.5) + t.z * 1.8;
-    const cap = postCop(cx, cz, o.x, o.z, "prespublic:riotcaptain");
-    if (cap) {
-      cap._rankWord = "Captain"; cap.name = CBZ.cityBadgeName ? CBZ.cityBadgeName(cap) : "Riot Captain";
-      cap.nameKnown = true;
-      cap._protRole = "captain";
-      PROT.captain = cap;
-      wireCaptain(cap);
-    }
-    // 3. Two marked police roadblock cruisers flanking BOTH ends of the protest avenue
-    //    well clear of the crowd & counter-mob so traffic stops cleanly before the pen
-    //    (only spawn when unseen so patrol cars never pop in front of the player)
-    const c1x = pen.at.x + t.x * 42 + o.x * 6, c1z = pen.at.z + t.z * 42 + o.z * 6;
-    const c2x = pen.at.x - t.x * 42 + o.x * 6, c2z = pen.at.z - t.z * 42 + o.z * 6;
-    const c1 = spawnSafe(c1x, c1z, false) ? makeCruiser(c1x, c1z, Math.atan2(o.x, o.z) + 0.55) : null;
-    const c2 = spawnSafe(c2x, c2z, false) ? makeCruiser(c2x, c2z, Math.atan2(o.x, o.z) - 0.55) : null;
-    if (c1) PROT.cruisers.push(c1);
-    if (c2) PROT.cruisers.push(c2);
+    const o = pen.out, t = pen.along, face = Math.atan2(o.x, o.z), m = gearAt(pen, PA[0].u, PA[0].v, face), T = now();
+    PROT.micAt = { x: m.x, y: floorY(m.x, m.z), z: m.z, face: face };
+    PROT.cars = [-1, 1].map(function (s) {
+      const x = pen.at.x + t.x * 42 * s + o.x * 6, z = pen.at.z + t.z * 42 * s + o.z * 6;
+      return CBZ.unseen({ x: x, z: z, r: 3, h: 1.6 }, function () { const c = now() - T < sec(90) && makeCruiser(x, z, face + 0.55 * s); if (c) PROT.cruisers.push(c); });      // (later the crowd stands there)
+    });
   }
   function dropGateCommand(nowFlag) {
-    if (PROT.micGroup && PROT.micGroup.parent) PROT.micGroup.parent.remove(PROT.micGroup);
-    PROT.micGroup = null; PROT.micAt = null;
+    PROT.micAt = null;
     if (PROT.captain) { dropBody(PROT.captain, nowFlag); PROT.captain = null; }
-    for (let i = 0; i < PROT.cruisers.length; i++) dropCar(PROT.cruisers[i], nowFlag);
-    PROT.cruisers.length = 0;
+    for (const J of PROT.cars) J.off();
+    for (const c of PROT.cruisers) dropCar(c, nowFlag);
+    PROT.cars.length = PROT.cruisers.length = 0;
     PROT.lineAdv = false; PROT.lineFiring = false; PROT.speech = null;
   }
   function hasLiveLine() {
@@ -3083,10 +3139,10 @@
      clear, from as far off as you cannot see. They used to be sent in by the
      road the crowd stands on and had to wade through it: half of them never
      reached their place in the line. */
-  function flankFor() {
+  function flankFor(side) {             // (side: 1 or -1, the end he belongs to)
     const gp = gatePoint(), pen = PROT.pen || penPlan(); if (!gp || !pen) return null;
     const o = pen.out, t = pen.along;
-    for (let r = 70; r <= 190; r += 12) for (const sg of [1, -1]) {
+    for (let r = 70; r <= 190; r += 12) for (const sg of side ? [side] : [1, -1]) {
       const x = gp.x + t.x * r * sg + o.x * 3.4, z = gp.z + t.z * r * sg + o.z * 3.4;
       if (CBZ.cityVehicleBlockedAt && CBZ.cityVehicleBlockedAt(x, z, 0.8)) continue;
       if (spawnSafe(x, z, false)) return { x: x, z: z };
@@ -3419,7 +3475,7 @@
   function keepPeace(ms, rs, dt, a, b) {
     if (PROT.breached || !rs || ms.stage === "disperse" || rs.stage === "disperse") return;
     const w = wallNow(), them = a ? The_(a) + " and the " + b.low : "They";
-    if (!w && PROT.wallOn) { PROT.wallOn = false; if (!PROT.split) { PROT.wallLost = PROT.split = true; shock(-1.5); gateSays("wallgone", "They went right through us, sir! There's nobody between them anymore!"); } }
+    if (!w && PROT.wallOn && ms.foe) { PROT.wallOn = false; if (!PROT.split) { PROT.wallLost = PROT.split = true; shock(-1.5); gateSays("wallgone", "They went right through us, sir! There's nobody between them anymore!"); } }
     if (!w && !PROT.split && ms.foe && !ms.fighting && (PROT.faceT = (PROT.faceT || 0) + dt) > 6) {
       PROT.faceT = 0;
       if (gateOrder("between").ok) { PROT.split = true; gateSays("split", (a ? The_(a) + " and the " + b.low : "The two crowds") + " are getting too close to each other, sir. I'm putting officers in between them."); }
@@ -3604,7 +3660,7 @@
     PROT.active = true; streetShut(true, !!o.here);
     PROT.anger = a;
     PROT.why = R;
-    PROT.told = {}; PROT.moreN = PROT.copsDown = PROT.faceT = PROT.uglyT = PROT.fewT = PROT.angryT = 0; PROT.wallOn = PROT.split = PROT.wallLost = false; PROT.copsOf = null; PROT.rifles = 0; PROT.rifleT = 0;
+    PROT.told = {}; PROT.moreN = PROT.copsDown = PROT.faceT = PROT.uglyT = PROT.fewT = PROT.angryT = 0; PROT.wallOn = PROT.split = PROT.wallLost = false; PROT.copsOf = null; PROT.rifles = 0; PROT.rifleT = 0; PROT.coup = o.coup || null; PROT.arms = o.arms | 0;      // (coup: whose, when it is you who sends them: city/movement.js)
     PROT.breached = false;
     PROT.storm = false; PROT.stormHow = null; PROT.fleeAfter = false;
     PROT.rival = null; PROT.rivalT = 0; PROT.called = false; PROT.loudT = 0; PROT.rivalWho = null; PROT.duel = o.duel || null;
@@ -3683,7 +3739,7 @@
     if (!PROT.captain && PROT.pen) {
       const o = PROT.pen.out, t = PROT.pen.along, dApron = Math.max(2.0, (PROT.pen.barricadeD || 6.5) - 2.0);
       const cx = gp.x + o.x * (dApron - 0.5) + t.x * 1.8, cz = gp.z + o.z * (dApron - 0.5) + t.z * 1.8;
-      const cap = postCop(cx, cz, o.x, o.z, "prespublic:riotcaptain");
+      const cap = postCop(cx, cz, o.x, o.z, "prespublic:riotcaptain", function () { return flankFor(); });
       if (cap) { cap._rankWord = "Captain"; cap.name = CBZ.cityBadgeName ? CBZ.cityBadgeName(cap) : "Riot Captain"; cap.nameKnown = true; cap._protRole = "captain"; PROT.captain = cap; wireCaptain(cap); }
     }
     if (PROT.mob) {
@@ -3750,6 +3806,7 @@
   function endProtest(phase) {
     if (!PROT.active) return;
     PROT.active = false;
+    if (!PROT.storm) yours("lost");
     dropGateCommand(false);
     const flee = phase === "dispersed";
     PROT.storm = false; PROT.fleeAfter = false; PROT.endedAt = now();
@@ -3810,7 +3867,7 @@
       mob: PROT.mob, gate: { x: gp.x, z: gp.z, ox: o.x, oz: o.z }, what: R ? R.what : "you", blood: blood, arms: PROT.rifles | 0, taken: ms ? ms.arms | 0 : 0, anger: ms ? ms.anger : 0.9, line: overHim(), heard: PROT.heard, ended: stormEnds });
     // (his own people did not come to stand between a mob and a house)
     if (PROT.rival && CBZ.mob.get(PROT.rival)) { CBZ.mob.disperse(PROT.rival, true, { x: gp.x + o.x * 20, z: gp.z + o.z * 20 }); PROT.told.rivalEnd = true; }
-    PROT.storm = !!on;
+    PROT.storm = !!on; if (!on && PROT.coup) setTimeout(function () { if (PROT.coup) stormEnds("empty", { killed: 0 }); }, 12000);      // (nobody in there to look for: the house is theirs)
     PROT.until = Math.max(PROT.until, now() + pace(0.8));
     if (Pr && Pr.alarm) { try { Pr.alarm(gp.x, gp.z, "breach: the crowd is through the gate"); } catch (e) {} }
     shock(-2); scandalUp(3);
@@ -3825,7 +3882,10 @@
     else if (how === "hidden") shock(-2.5);
     // those who broke in and were shot at run; the others have had what they came for, or not, and walk home
     PROT.until = now() + sec(how === "driven" ? 1 : how === "killed" || how === "ousted" ? 45 : 14); PROT.fleeAfter = how === "driven";
+    yours(how);
   }
+  // it was yours: the one who sent them hears what came of it, once
+  function yours(how) { const id = PROT.coup; if (!id) return; PROT.coup = null; if (CBZ.movement) pz(function () { CBZ.movement.over(how); }); }
   const CHANTS = {
     "NO CURFEW": "No curfew! No curfew!", "SOLDIERS OUT": "Soldiers out! Soldiers out!", "RESIGN": "Resign! Resign!",
     "WHERE IS THE MONEY": "Where's the money?", "NO DICTATOR": "No dictator! No dictator!", "BRING THEM HOME": "Bring them home!",
@@ -4056,7 +4116,7 @@
     PROT.tempT -= dt;
     if (PROT.tempT <= 0 && ms.stage !== "disperse") {
       PROT.tempT = 1;
-      if (!PROT.duel) M.temper(id, { top: boils(), rise: boilsAt() });
+      if (!PROT.duel) M.temper(id, PROT.coup ? { top: 1, rise: 0.012 } : { top: boils(), rise: boilsAt() });
       const R = whyNow();
       if (R && !PROT.duel && !causeOf(PROT.why) && PROT.why && R.key !== PROT.why.key && R.key !== "crisis") {
         // something new has happened while they stood here: it is on the boards within the minute
@@ -4116,17 +4176,56 @@
     /* THEY HAVE RIFLES. What was carried out of the army's own magazine, or sold to them off a lorry (src/frontier/rising.js),
        comes up under the coats: a minute at the racks like any other crowd, and then the front of it shoots. A line of police
        with shields does not stand against that. They go through the gate armed, and room by room (president_storm.js). */
-    const RI = CBZ.frontier && CBZ.frontier.rising, guns = RI && !PROT.breached ? RI.armed(0) : 0;
-    if (guns >= 24 && !PROT.rifles && ms.stage !== "disperse" && (PROT.rifleT += dt) > (ms.stage === "confront" ? 14 : 34)) {
+    const RI = CBZ.frontier && CBZ.frontier.rising, guns = PROT.breached ? 0 : Math.max(PROT.arms | 0, RI ? RI.armed(0) : 0);
+    if (guns >= 24 && !PROT.rifles && ms.stage !== "disperse" && !(PROT.arms && ms.size < ms.total * 0.7) && (PROT.rifleT += dt) > (ms.stage === "confront" ? 14 : 34)) {
       PROT.rifles = Math.min(40, guns); const gp = gatePoint(), line = M.lineOf ? M.lineOf(id) : null;
       news("Shots fired outside the White House. Some protesters have military rifles."); gateSays("rifles", "They've got rifles! Get him downstairs!"); shock(-3);
       if (gp && CBZ.cityPanicRaise) { try { CBZ.cityPanicRaise(gp.x, gp.z, 1.6); } catch (e) {} }
       const front = M.promoteStormers ? M.promoteStormers(id, 6, gp ? { x: gp.x, z: gp.z, r: 40 } : null) : [], cop = PROT.captain && !PROT.captain.dead ? PROT.captain : null;
       front.forEach(function (p, k) { p.armed = true; p.weapon = k % 2 ? "AK-47" : "Rifle"; p.ammo = 240; if (CBZ.syncActorWeapon) { try { CBZ.syncActorWeapon(p); } catch (e) {} } if (cop) { p.controlled = false; p.rage = cop; p.state = "fight"; } });
-      if (line && line.id != null && M.breakLine) M.breakLine(line.id); RI.spent(0, 0.6);
+      if (line && line.id != null && M.breakLine) M.breakLine(line.id); if (!PROT.arms) RI.spent(0, 0.6);
     }
     if (!PROT.breached && (ms.stage === "breach" || ms.stage === "inside")) breachGate();
   }
+  /* IT IS STILL THERE WHEN HE COMES BACK. All of this lived in this page's memory: after every Continue the same President was a
+     new one to his own gate, whoever stood there was gone, and two others, drawn by lot, stood in their place. What is at the
+     gate is kept with the life: who they are (city/mob.js save: the same people on the same spots), what they have been told,
+     which of them he chose, how long it is till they go home, and everything the street holds against him. */
+  const PLAIN = { told: 1, why: 1, slogans: 1, lead: 1, at: 1, duel: 1 };
+  function gateSave() {
+    if (PEND) return PEND;
+    const p = {}, M = CBZ.mob;
+    for (const k in PROT) { const v = PROT[k], t = typeof v; if (v === null || t === "number" && isFinite(v) || t === "string" || t === "boolean" || PLAIN[k] && v) p[k] = v; }
+    p.rivalWho = PROT.rivalWho ? PROT.rivalWho.id : null;
+    const on = PROT.active && !!M && !!PROT.mob, a = on ? M.save(PROT.mob) : null, b = on && PROT.rival ? M.save(PROT.rival) : null, K = PROT.captain;
+    return JSON.parse(JSON.stringify({ v: 1, p: p, a: a, b: b, captain: K && !K.dead ? K.name : null, why: WHY, crisis: CRIS, orders: ORD, next: CBZ.standoff ? CBZ.standoff.keepNext() : null,
+      diary: Object.keys(APP.state).slice(-40).map(function (id) { const s = APP.state[id]; return [id, s.phase === "live" ? "done" : s.phase, s.reminded ? 1 : 0]; }), extra: APP.extra.filter(function (q) { return q.t1 > now(); }) }));
+  }
+  let PEND = null, pendN = 0, seenByCard = false;
+  function gateLoad(v) {
+    resetAll(); if (CBZ.mob) CBZ.mob.dropAll();
+    Object.assign(PROT, { mob: null, mobLine: null, rival: null, duel: null, why: null, told: {}, tookT: null, cooldownUntil: -1, lastEval: 0, crisisFor: null });
+    for (const k in ORD) delete ORD[k];
+    PEND = v && v.v === 1 ? v : null; pendN = 0;
+  }
+  // (false: whose house it is, is not read yet)
+  function gatePut(who) {
+    const v = PEND; if (who !== v.p.pres && ++pendN < 12) return false;
+    PEND = null; if (who !== v.p.pres) return true;
+    Object.assign(ORD, v.orders); CRIS.id = v.crisis.id; CRIS.how = v.crisis.how; WHY.length = 0; v.why.forEach(function (q) { WHY.push(q); });
+    if (CBZ.standoff) CBZ.standoff.keepNext(v.next, who);
+    v.diary.forEach(function (q) { APP.state[q[0]] = { phase: q[1] === "prep" ? "pending" : q[1], reminded: !!q[2] }; }); APP.extra = v.extra || [];
+    const p = v.p, on = p.active && v.a; Object.assign(PROT, p, { active: false, mob: null, mobLine: null, rival: null, breached: false, storm: false, lineAdv: false, lineFiring: false, rivalWho: p.rivalWho && CBZ.causes ? CBZ.causes.get(p.rivalWho) : null, lastEval: 0 });
+    const pen = on && CBZ.mob && gatePoint() ? penUse("protest", true) || penPlan() : null; if (!pen) { if (p.active) PROT.endedAt = now(); return true; }
+    PROT.pen = pen; PROT.slots = null; PROT.mob = CBZ.mob.restore(v.a, { bar: gateBar() }); PROT.rival = v.b ? CBZ.mob.restore(v.b) : null;
+    if (!PROT.mob) { penUse("protest", false); PROT.duel = null; PROT.endedAt = now(); return true; }
+    PROT.active = true; PROT.copsOf = PROT.mob; PROT.mobLine = CBZ.mob.lineOf(PROT.mob) ? p.mobLine : null;
+    streetShut(true, true); buildGateCommand(pen); if (PROT.captain && v.captain) PROT.captain.name = v.captain;
+    return true;
+  }
+  const kept = CBZ.cityKeep ? CBZ.cityKeep("gate", gateSave) : function () {};
+  // (the card stays up till it is known whether anybody stands out there, and they stand there)
+  (CBZ.cardWaits = CBZ.cardWaits || []).push(function () { return inCity() && !seenByCard && !!site() && !(CBZ.net && CBZ.net.noSim && CBZ.net.noSim()); });
   function tickProtest(dt) {
     const T = now(), C = current();
     streetClear(dt);
@@ -4134,6 +4233,8 @@
     if (CBZ.mob && CBZ.mob.broken && CBZ.mob.broken()) { if (PROT.breached || PROT.storm || !PROT.mendT) PROT.mendT = T + pace(0.5); else if (T > PROT.mendT) { CBZ.mob.mendDoors(); PROT.mendT = 0; } }
     // a new President starts with nobody dead at his gate and one open controversy
     const who = C.kind === "vacant" ? null : C.kind + ":" + (C.sid || C.name || "");
+    if (PEND && !gatePut(who)) return;
+    seenByCard = true;
     if (who !== PROT.pres) {
       const was = PROT.pres; PROT.pres = who; PROT.tookT = T;
       if (was) WHY.length = 0;
@@ -4164,12 +4265,12 @@
       return;
     }
     // does one form?
-    if (T - PROT.lastEval < sec(2)) return;
+    if (!CBZ.cardUp && T - PROT.lastEval < sec(2)) return;
     PROT.lastEval = T;
     if (C.kind === "vacant") return;
     const a = anger(), h = clockHour(T);
     // two crowds who want the opposite of each other, whether or not anybody is angry at him (city/standoff.js)
-    if (playerPres() && CBZ.standoff && CBZ.standoff.due(T, h)) return;
+    if (CBZ.standoff && (playerPres() || nearGate(520)) && CBZ.standoff.due(T, h)) return;
     if (T < PROT.cooldownUntil) return;
     const R = whyNow(), first = PROT.endedAt == null, owed = R && /^owed:/.test(R.key) ? WHY.filter(function (q) { return q.key === R.key; })[0] : null;
     if ((a < 0.3 && !owed) || h <= 7 || h >= 22) return;      // (people he made a promise to come however well the rest of the country likes him)
@@ -4184,6 +4285,7 @@
     if (R.key === "crisis") PROT.crisisFor = PROT.tookT;
     startProtest(null, false, { why: R, here: first && T - PROT.tookT < sec(12) });
   }
+  const nearGate = function (r) { const p = playerPos(), q = gatePoint(); return !!(p && q) && distXZ(p, q.x, q.z) < r; };
   /* WHAT HIS CHIEF OF STAFF TELLS HIM ON THE FIRST MORNING: the news, whoever is really outside his gate, and the press. */
   function firstBrief() {
     const B = (crisis() || {}).chiefBrief, SO = CBZ.standoff; if (!B) return "";
@@ -4195,11 +4297,11 @@
   // ============================================================
   //  §8  THE STATE ON THE STREET — checkpoints, corner pairs, roadblocks
   // ============================================================
-  function postCop(x, z, fx, fz, tag) {
+  function postCop(x, z, fx, fz, tag, from) {      // (from: where he comes out of sight from, if whoever asks knows a better place than the street behind)
     if (!CBZ.citySpawnCop || owned() >= BUDGET) return null;
     let sx = x, sz = z;
     if (!spawnSafe(x, z, false)) {
-      const stg = entryFor(x, z, false);
+      const stg = from && from() || entryFor(x, z, false);
       if (!stg) return null;              // never pop a cop visibly in camera view
       sx = stg.x; sz = stg.z;
     }
@@ -4269,13 +4371,12 @@
     c.ai = false; c.v = 0; c.baseV = 0; c.road = null; c.parked = true; c._presPublic = true;
     return c;
   }
-  // a patrol car that is done here stands where it is until you could not see it go
-  const LEFT = [];
+  // a patrol car that is done here stands where it is until nobody can see it go
   function dropCar(c, now) {
     if (!c) return;
     const P = CBZ.player;
     if (c.stolen || c.wrecked || c.dead || (P && P._vehicle === c)) return;       // it is somebody's now
-    if (!now && c.pos && !spawnSafe(c.pos.x, c.pos.z, false)) { if (LEFT.indexOf(c) < 0) LEFT.push(c); return; }
+    if (!now) { CBZ.unseen(c.group, function () { dropCar(c, true); }); return; }
     const L = CBZ.cityCars; if (L) { const i = L.indexOf(c); if (i >= 0) L.splice(i, 1); }
     if (c.group && c.group.parent) c.group.parent.remove(c.group);
   }
@@ -4339,11 +4440,13 @@
     return it;
   }
   function dropItem(it, now) {
-    if (it.group && it.group.parent) it.group.parent.remove(it.group);
+    const cols = it.cols || [], gone = function () {
+      if (it.group && it.group.parent) it.group.parent.remove(it.group);
+      for (const c of cols) uncol(c); if (cols.length) dirtyCols();
+    };
+    if (now || !it.group) gone(); else CBZ.unseen(it.group, gone);
     for (let i = 0; i < it.bodies.length; i++) dropBody(it.bodies[i], now);
     for (let i = 0; i < (it.cars || []).length; i++) dropCar(it.cars[i], now);
-    for (let i = 0; i < (it.cols || []).length; i++) uncol(it.cols[i]);
-    if (it.cols && it.cols.length) dirtyCols();
     it.bodies = []; it.cars = []; it.cols = [];
   }
   function roadPoints(P, minD, maxD, max, sep, salt) {
@@ -4442,7 +4545,6 @@
     CONS.t -= dt;
     if (CONS.t > 0) return;
     CONS.t = 3;
-    for (let i = LEFT.length - 1; i >= 0; i--) dropCar(LEFT.splice(i, 1)[0]);
     const P = playerPos();
     const Pl = CBZ.player;
     const want = {};
@@ -4578,13 +4680,15 @@
     penReset();
     for (let i = 0; i < CONS.items.length; i++) dropItem(CONS.items[i], true);
     CONS.items.length = 0;
-    dropRally();
+    dropRally(true);
     for (const s of Object.values(APP.state)) if (s.pin) clearAppearancePin(s);
     APP.state = {}; APP.extra = []; APP.live = null;
     NPCP.away = false; NPCP.ped = null;
   }
   if (CBZ.onUpdate) CBZ.onUpdate(38.788, function (dt) {
     if (!inCity()) return;
+    { const v = kept(); if (v !== undefined) { gateLoad(v); seenByCard = false; T4 = 0; } }
+    if (CBZ.cardUp === 1) { seenByCard = false; T4 = 0; }
     // a rebuilt world: everything we held pointed into the old one
     if (builtArena !== CBZ.govComplexes) {
       if (builtArena) { resetAll(); teardownBalcony(); }
@@ -4605,6 +4709,7 @@
     wireZones();
     wireBus();
     wireGate();
+    tickGear(step);
     tickCallOut();
     tickDiary(step);
     if (CROWD.stage) crowdFill(false);
@@ -4649,11 +4754,11 @@
     balcony: balconyRead,
     // what the Chief needs who brings him out to look at them (city/president_show.js)
     // what city/standoff.js works with: this file's gate, its ledger, its clock and the voices round it
-    _gate: { prot: PROT, now: now, sec: sec, home: playerPres, peace: keepPeace, curfew: curfewLive, crisis: crisis, nation: nation, chantOf: chantOf, pen: penPlan, start: function (o) { return startProtest(null, false, o); }, end: endProtest, across: acrossFrom, came: function (id, n, A, what) { theirsAndHis(id, n, false, A, what); },
+    _gate: { prot: PROT, gear: GEAR, now: now, sec: sec, home: playerPres, peace: keepPeace, curfew: curfewLive, crisis: crisis, nation: nation, chantOf: chantOf, pen: penPlan, start: function (o) { return startProtest(null, false, o); }, end: endProtest, across: acrossFrom, came: function (id, n, A, what) { theirsAndHis(id, n, false, A, what); },
       gateTurn: function () { const p = PROT.pen || penPlan(); return { at: { x: p.at.x, z: p.at.z }, face: p.face, aspect: 1.35, bow: penBow(p), bar: gateBar() }; }, heavy: heavy, answered: function () { answered(0); }, order: gateOrder, says: gateSays, asks: gateAsks, say: say,
       act: function (kind) { return polAct(kind, null); }, scandal: scandalUp, shock: shock, why: why, gassed: function () { ORD.gategas = now(); why("gas", "the tear gas at the gate", 0.35); } },
     _show: { prot: PROT, move: movePlayer, onBalcony: onBalcony, heavy: heavy, threeWays: threeWays, ways: threeOf, step: function () { const O = CBZ.presidentOffice; return O && O.frontStep ? O.frontStep("mansion") : null; } },
-    protests: protestsRead,
+    protests: protestsRead, places: buildPlaces,
     evacuate: evacuate,
     crisis: crisis, firstBrief: firstBrief,
     onCrisisAct: onCrisisAct,

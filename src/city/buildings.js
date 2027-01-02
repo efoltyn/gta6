@@ -6610,6 +6610,7 @@
     const numWant = [];
     const fit = function (kind, lx, ly, lz, nx, nz, o) { if (CBZ.wallFix) CBZ.wallFix.fit(bgroup, kind, ox + lx, ly, oz + lz, nx, nz, o, fixRecs, ox, oz); };
     const fix = function (kind, lx, ly, lz, nx, nz, o) { if (o && o.flat) numWant.push([lx, ly, lz, { x: nx, z: nz }, kind, 0.2, o]); else fit(kind, lx, ly, lz, nx, nz, o); };
+    const _hk = new THREE.Vector3(), _hp = new THREE.Vector3();
     function hangNumbers() {
       const LISTS = [structBoxes, veneerRecs, roundRecs, trimLocal, decoFixed];
       for (const q of numWant) {
@@ -6629,8 +6630,9 @@
         // (a lantern, a bell pull, anything small and round hung by the door is a mesh of its own and in none of the lists)
         for (const m of bgroup.children) {
           const g = m.isMesh && !m.isInstancedMesh && m.geometry; if (!g || !g.attributes.position || g.attributes.position.count > 400) continue;
-          if (!g.boundingBox) g.computeBoundingBox(); const B = g.boundingBox, k = m.scale, w = (B.max.x - B.min.x) * k.x, h = (B.max.y - B.min.y) * k.y, d = (B.max.z - B.min.z) * k.z; if (!(Math.max(w, h, d) < 1.2)) continue;
-          take([m.position.x + B.min.x * k.x, m.position.x + B.max.x * k.x, m.position.y + B.min.y * k.y, m.position.y + B.max.y * k.y, m.position.z + B.min.z * k.z, m.position.z + B.max.z * k.z], no);
+          if (!g.boundingBox) g.computeBoundingBox(); const B = g.boundingBox, k = CBZ.sizeOf ? CBZ.sizeOf(m, _hk) : m.scale, w = (B.max.x - B.min.x) * k.x, h = (B.max.y - B.min.y) * k.y, d = (B.max.z - B.min.z) * k.z; if (!(Math.max(w, h, d) < 1.2)) continue;
+          const at = CBZ.placeOf ? CBZ.placeOf(m, _hp) : m.position;
+          take([at.x + B.min.x * k.x, at.x + B.max.x * k.x, at.y + B.min.y * k.y, at.y + B.max.y * k.y, at.z + B.min.z * k.z, at.z + B.max.z * k.z], no);
         }
         // the outermost face at a spot, through everything that hangs together from the wall out; what stands off it (a post, an awning) is in front
         const face = function (t, yy) {
@@ -8299,6 +8301,7 @@
       // ran across it goes as well (reach)
       if (backDoor) holes.push({ s: backDoor.s, t0: backDoor.t - DOORW / 2, t1: backDoor.t + DOORW / 2, y0: -1, y1: DOORH, reach: 1.2 });
       for (const f of kitLate) f(holes);
+      kitLate.length = 0;                          // (each holds the whole of the grammar's drawing board)
       if (kitRecs.length) yield* paced(FO.cutRecsSteps(kitRecs, holes, { w: w, d: d, wt: WT, isGlass: kitIsGlass }, late), pace);
       /* A HOUSE'S PAINTED PANES. What stands proud of the wall (a bay, a turret, a
          dormer, a gable's attic window) is a box in the glass colour with nothing
@@ -9563,6 +9566,17 @@
           if (skc !== kc) skc.push(entry);
         }
       };
+      // (finished with the hall's other walls when it is fitted out: the two beside the doorway are one wall with a doorway in it, and
+      //  a wall that stops short of the stair core is finished up to it)
+      if (CBZ.stoodWall) {
+        const put = function (a0, a1, gaps) {
+          const short = function (v, e) { return cuts.some(function (c) { return Math.abs(v - c[e > 0 ? 0 : 1]) < 0.01; }) ? v + e * (pad - 0.09) : v; }, c = inx * (-halfIn + backDepth) + inz * (-halfIn + backDepth), q = tx + tz;
+          const e0 = short(a0, -1) * q, e1 = short(a1, 1) * q;
+          CBZ.stoodWall(b, { axis: along ? "z" : "x", at: c, t: PWT, lo: Math.min(e0, e1), hi: Math.max(e0, e1), top: WALLH, gaps: gaps.map(function (g) { return { c: g * q, w: gapW, h: WALLH - 0.36 - groundTop(b) }; }) });
+        };
+        const wide = spans.filter(function (q) { return q[1] - q[0] >= 0.2; }), l = gapClear && wide.find(function (q) { return Math.abs(q[1] - (gapLat - gapW / 2)) < 0.01; }), r = gapClear && wide.find(function (q) { return Math.abs(q[0] - (gapLat + gapW / 2)) < 0.01; });
+        for (const q of wide) if (q === l && r) put(l[0], r[1], [gapLat]); else if (!(q === r && l)) put(q[0], q[1], []);
+      }
       for (let s = 0; s < spans.length; s++) {
         const a0 = spans[s][0], a1 = spans[s][1]; if (a1 - a0 < 0.2) continue;
         const latC = (a0 + a1) / 2, len = a1 - a0;

@@ -381,7 +381,8 @@
   }
   /* THE SECOND PAGE: what a public hall and an office have written up. The departures are to the towns this map has. */
   const HCELL = { bail: [0, 384, 512, 192], terms: [512, 384, 192, 256], danger: [704, 384, 320, 192], eyes: [704, 576, 128, 192], lineup: [832, 576, 192, 128], docket: [0, 576, 256, 192], reception: [256, 576, 256, 64], triage: [256, 640, 256, 64], waiting: [256, 704, 256, 64],
-    keep: [512, 640, 192, 128], size: [832, 704, 192, 64], ward: [0, 768, 384, 256], refl: [384, 768, 256, 256], recall: [640, 768, 192, 256], hand: [832, 768, 192, 256] };
+    keep: [512, 640, 192, 128], size: [832, 704, 192, 64], ward: [0, 768, 384, 256], refl: [384, 768, 256, 256], recall: [640, 768, 192, 256], hand: [832, 768, 192, 256],
+    assembly: [0, 0, 192, 256], badge: [192, 0, 192, 256], memo: [384, 0, 192, 256], rota: [576, 0, 256, 192], spill: [832, 0, 192, 256], canteen: [576, 192, 256, 192] };
   const HUV = {}; for (const k in HCELL) { const c = HCELL[k]; HUV[k] = [(c[0] + 1.5) / 1024, 1 - (c[1] + c[3] - 1.5) / 1024, (c[0] + c[2] - 1.5) / 1024, 1 - (c[1] + 1.5) / 1024]; }
   function hallPage() {
     if (CBZ.fitoutDecalTex("hallpage")) return true;
@@ -404,6 +405,13 @@
     cell("refl", "#f2ecdc", function (W) { T("CLASSES", W / 2, 34, "bold 34px sans-serif", "#a83a2a"); ["MON  Boxing  6", "TUE  Lift  7", "WED  Spin  6", "THU  Boxing  6", "FRI  Lift  7", "SAT  Open  9"].forEach(function (t, i) { T(t, 22, 78 + i * 28, "21px monospace", "#2a2622", "left", W - 40); }); });
     cell("recall", "#eef4f2", function (W) { T("KEEP YOUR", W / 2, 34, "bold 24px sans-serif", "#1f6a5a"); T("SHOTS UP", W / 2, 62, "bold 28px sans-serif", "#1f6a5a"); x.fillStyle = "#1f6a5a"; x.save(); x.translate(W / 2, 140); x.rotate(-0.6); x.fillRect(-44, -9, 70, 18); x.fillRect(26, -2, 34, 4); x.fillRect(-60, -3, 16, 6); x.fillRect(-64, -13, 5, 26); x.restore(); rows(24, 200, W - 48, 3, 13, "#7a948c"); });
     cell("hand", "#e4f0f6", function (W) { T("WASH", W / 2, 38, "bold 40px sans-serif", "#1f4f7a"); T("YOUR HANDS", W / 2, 72, "bold 24px sans-serif", "#1f4f7a"); x.fillStyle = "#f0c8a4"; x.beginPath(); x.ellipse(W / 2 - 16, 146, 40, 18, 0.3, 0, 7); x.fill(); x.fillStyle = "#e0b088"; x.beginPath(); x.ellipse(W / 2 + 16, 152, 40, 18, -0.3, 0, 7); x.fill(); x.fillStyle = "#5aa4d8"; for (let i = 0; i < 5; i++) { x.beginPath(); x.arc(56 + i * 20, 112 - (i % 2) * 10, 5, 0, 7); x.fill(); } rows(24, 204, W - 48, 3, 13, "#7a94a8"); });
+    // an office's own board: where to gather, the badge, a memorandum, who is on leave, a wet floor, the canteen
+    cell("assembly", "#1f6a3a", function (W) { T("FIRE", W / 2, 32, "bold 40px sans-serif", "#fff"); T("ASSEMBLY POINT", W / 2, 66, "bold 20px sans-serif", "#fff"); x.fillStyle = "#fff"; for (const q of [[78, 142], [114, 142], [96, 136]]) { x.beginPath(); x.arc(q[0], q[1] - 20, 8, 0, 7); x.fill(); x.fillRect(q[0] - 8, q[1] - 10, 16, 34); } for (const e of [-1, 1]) for (const f of [-1, 1]) { const X = 96 + e * 72, Y = 142 + f * 42; x.beginPath(); x.moveTo(X - e * 32, Y - f * 20); x.lineTo(X - e * 30, Y - f * 2); x.lineTo(X - e * 12, Y - f * 20); x.fill(); } T("FRONT LAWN", W / 2, 222, "bold 24px sans-serif", "#fff"); });
+    cell("badge", "#f6f4ee", function (W) { x.fillStyle = "#1f3a6a"; x.fillRect(0, 0, W, 62); T("WEAR YOUR", W / 2, 22, "bold 22px sans-serif", "#fff"); T("BADGE", W / 2, 46, "bold 24px sans-serif", "#fff"); x.fillStyle = "#c9d2dc"; x.fillRect(56, 92, 80, 104); x.fillStyle = "#1f3a6a"; x.fillRect(56, 92, 80, 18); x.fillStyle = "#5a6a7a"; x.beginPath(); x.arc(96, 136, 13, 0, 7); x.fill(); x.fillRect(76, 151, 40, 18); x.fillRect(66, 178, 60, 5); x.fillRect(92, 76, 8, 16); rows(24, 214, W - 48, 3, 12, "#5a6470"); });
+    cell("memo", "#fdfcf6", function (W) { T("MEMORANDUM", W / 2, 26, "bold 21px serif", "#222"); x.fillStyle = "#222"; x.fillRect(16, 42, W - 32, 2); T("TO:  ALL STAFF", 18, 60, "14px serif", "#222", "left"); T("RE:  PARKING", 18, 80, "14px serif", "#222", "left"); rows(18, 104, W - 36, 10, 12, "#6a6a6a"); T("The Director", W - 18, 238, "italic 15px serif", "#1f3a6a", "right"); });
+    cell("rota", "#ffffff", function (W) { x.fillStyle = "#2a5a6a"; x.fillRect(0, 0, W, 34); T("ANNUAL LEAVE", W / 2, 18, "bold 22px sans-serif", "#fff"); for (let r = 0; r < 7; r++) { const y = 42 + r * 21; rows(8, y + 5, 52, 1, 10, "#4a4a4a"); x.strokeStyle = "#c2cace"; x.lineWidth = 1; for (let c = 0; c < 12; c++) x.strokeRect(68 + c * 15, y, 15, 18); x.fillStyle = ["#d88a3a", "#5a9a5a", "#4a7ab0"][r % 3]; x.fillRect(69 + ((r * 5) % 9) * 15, y + 2, 15 * (2 + r % 2) - 2, 14); } });
+    cell("spill", "#f2c832", function (W) { T("CAUTION", W / 2, 34, "bold 34px sans-serif", "#1c1a16"); x.fillStyle = "#1c1a16"; x.beginPath(); x.moveTo(96, 62); x.lineTo(160, 168); x.lineTo(32, 168); x.fill(); x.fillStyle = "#f2c832"; x.fillRect(90, 98, 12, 36); x.fillRect(90, 142, 12, 12); T("REPORT SPILLS", W / 2, 194, "bold 19px sans-serif", "#1c1a16"); T("AT ONCE", W / 2, 222, "bold 24px sans-serif", "#1c1a16"); });
+    cell("canteen", "#f4ecd8", function (W) { T("CANTEEN", W / 2, 24, "bold 25px serif", "#7a2a22"); ["MON  Meat loaf", "TUE  Chicken pie", "WED  Chili", "THU  Pot roast", "FRI  Fish"].forEach(function (t, i) { T(t, 24, 60 + i * 25, "18px serif", "#2a2622", "left", W - 40); }); });
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t); CBZ.fitoutDecalTex("hallpage", t); return true;
   }
   /* THE LETTERED SIGNS of a public building: a cell to each, [the words, the ground, the letters]. A sign with nothing on it is
@@ -411,7 +419,8 @@
   const PLATES = {};
   { const door = ["office", "meeting:MEETING ROOM", "jury:JURY ROOM", "consult:CONSULTATION", "wc:RESTROOMS", "staff:STAFF ONLY", "clerks:CLERKS", "records:RECORDS", "lawlib:LAW LIBRARY", "court:COURTROOM 2", "bunks:BUNK ROOM", "agency:FIELD OFFICE", "bullpen:INVESTIGATIONS", "testhall:TEST ROOM", "sorting:MAIL SORTING", "parcels:PARCELS", "evidence:EVIDENCE", "comms:RADIO ROOM", "planning:PLANNING", "mayor:OFFICE OF THE MAYOR", "secretary:SECRETARY", "lab:LABORATORY", "exam:EXAM ROOM", "ward:WARD", "chambers:CHAMBERS", "holding:HOLDING", "private:PRIVATE", "courtroom:COURTROOM 1", "clerk:CLERK OF COURT", "security:!SECURITY"];
     for (const d of door) { const q = d.split(":"), t = q[1] || q[0].toUpperCase(); PLATES[q[0]] = t[0] === "!" ? [t.slice(1), "#6b1f24", "#f4ecdc"] : [t, "#2a2f37", "#ece6d4"]; }
-    Object.assign(PLATES, { emergency: ["EMERGENCY", "#c02a24", "#ffffff"], shop: ["TRAVEL SHOP", "#f4f6f8", "#157a82"], tickets: ["TICKETS", "#157a82", "#ffffff"], directory: ["DIRECTORY", "#b8923c", "#1f1a12"], enquiries: ["ENQUIRIES", "#1f3f7a", "#ffffff"], returns: ["RETURNS", "#5d4330", "#f0e4c8"], letters: ["LETTERS", "#1f3f7a", "#ffffff"], parcelbox: ["PARCELS", "#8a2620", "#ffffff"], keepclear: ["KEEP CLEAR", "#e8c23a", "#1c1a16"] }); }
+    Object.assign(PLATES, { emergency: ["EMERGENCY", "#c02a24", "#ffffff"], shop: ["TRAVEL SHOP", "#f4f6f8", "#157a82"], tickets: ["TICKETS", "#157a82", "#ffffff"], directory: ["DIRECTORY", "#b8923c", "#1f1a12"], enquiries: ["ENQUIRIES", "#1f3f7a", "#ffffff"], returns: ["RETURNS", "#5d4330", "#f0e4c8"], letters: ["LETTERS", "#1f3f7a", "#ffffff"], parcelbox: ["PARCELS", "#8a2620", "#ffffff"], keepclear: ["KEEP CLEAR", "#e8c23a", "#1c1a16"] });
+    for (const d of ["library:LIBRARY", "server:SERVER ROOM", "training:TRAINING ROOM", "stores:STORES", "plant:PLANT ROOM", "lockers:LOCKER ROOM", "interview:INTERVIEW ROOM", "breakroom:BREAK ROOM"]) { const q = d.split(":"); PLATES[q[0]] = [q[1], "#2a2f37", "#ece6d4"]; } }
   const signUV = function (name) {
     const K = Object.keys(PLATES), i = K.indexOf(name); if (i < 0) return null;
     if (!CBZ.fitoutDecalTex("signpage")) {
@@ -423,6 +432,8 @@
     const X = (i % 4) * 256, Y = (i >> 2) * 85; return [(X + 2) / 1024, 1 - (Y + 83) / 1024, (X + 254) / 1024, 1 - (Y + 2) / 1024];
   };
   // a sheet of it in a thin frame, its middle at height y
+  // a cork board in its frame, for whatever is pinned to it
+  const cork = function (P) { P.box(0, 1.15, 0.015, 1.3, 0.92, 0.02, 0xb08850); for (const e of [-1, 1]) { P.box(e * 0.66, 1.13, 0.02, 0.035, 0.96, 0.03, 0x6a4a30); P.box(0, e > 0 ? 2.07 : 1.13, 0.02, 1.35, 0.035, 0.03, 0x6a4a30); } };
   const hung = function (cellName, y, w, h, frame) { return function (P) { if (!hallPage()) return; if (frame != null) P.box(0, y - h / 2 - 0.02, 0.009, w + 0.05, h + 0.04, 0.016, frame); P.sheet(0, y, frame != null ? 0.017 : 0.003, w, h, "hallpage", HUV[cellName]); }; };
   const MENU = {
     cafe: ["COFFEE", [["Espresso", "2.50"], ["Flat white", "3.75"], ["Cappuccino", "3.75"], ["Filter", "2.00"], ["Mocha", "4.25"], ["Tea", "2.00"]], "FROM THE CASE", [["Croissant", "3.00"], ["Cinnamon bun", "3.50"], ["Banana bread", "3.00"], ["Toastie", "6.50"], ["Soup, bread", "6.00"]]],
@@ -516,12 +527,12 @@
   }
   // put(x, y, w, h, uv): a sheet of the caller's, x along the board from its middle
   function printedBooks(L, y, clear, salt, put) {
-    if (!spines()) return false; const n = Math.max(1, Math.ceil(L / 1.0)), w = L / n, h = Math.min(clear, 0.35);
+    if (!spines()) return false; const n = Math.max(1, Math.ceil(L / 1.15)), w = L / n, h = Math.min(clear, 0.35);
     for (let i = 0; i < n; i++) { const q = Math.abs(Math.floor(salt * 3 + i * 5)) % 8, u = Math.max(0, 1 - w) * (((salt * 0.37 + i * 0.61) % 1 + 1) % 1); put(-L / 2 + (i + 0.5) * w, y + h / 2, w, h, [u, 1 - (q + 1) / 8 + 0.001, u + Math.min(1, w), 1 - (q + 1) / 8 + 0.125 * h / 0.35 - 0.001]); }
     return true;
   }
-  function books(P, B, L, y, z, clear, salt) {
-    if ((phone() || y > 1.72 || y < 0.3) && printedBooks(L - 0.02, y, clear, salt, function (x, ym, w, h, uv) { P.sheet(x, ym, z + 0.085, w, h, "spines", uv); })) return;
+  function books(P, B, L, y, z, clear, salt, flat) {
+    if ((flat || phone() || y > 1.72 || y < 0.3) && printedBooks(L - 0.02, y, clear, salt, function (x, ym, w, h, uv) { P.sheet(x, ym, z + 0.085, w, h, "spines", uv); })) return;
     const C = [0x7a2a24, 0x24405a, 0x2f5a3a, 0xc8a860, 0xe6dcc4, 0x4a2a4a, 0x1f2226, 0xb8602a, 0x5a7a8a, 0x8a8070, 0xd8d0b8, 0x6a4a2a];
     let x = -L / 2 + 0.01, i = 0;
     while (x < L / 2 - 0.05) { const h0 = B.h(i * 1.3, salt, 0x52b), t = phone() ? 0.05 + h0 * 0.04 : 0.02 + h0 * 0.032, h = Math.min(clear - 0.03, 0.19 + 0.1 * B.h(i, salt * 3, 0x52c)), d = 0.14 + 0.05 * h0, c = C[Math.floor(B.h(i * 2.7, salt, 0x52d) * C.length) % C.length];
@@ -532,12 +543,14 @@
   }
   // a shelf case against a wall: origin at the wall's face, z out of it. fill(i, y, clear) dresses each board
   function shelving(P, L, H, D, n, o, fill) {
-    const y0 = o.base || 0.1, C = o.col, M = o.mat ? { mat: o.mat } : null, st = (H - y0 - 0.04) / n;
-    if (!o.open) P.box(0, 0, 0.012, L, H, 0.02, o.back == null ? C : o.back, M);
-    for (const e of [-1, 1]) P.box(e * (L / 2 - 0.015), 0, D / 2, 0.03, H, D, C, M);
-    const bays = Math.max(1, Math.round(L / 1.1)); for (let i = 1; i < bays; i++) P.box(-L / 2 + i * L / bays, 0, D / 2, 0.022, H, D - 0.02, C, M);
-    P.box(0, H - 0.035, D / 2, L + 0.04, 0.05, D + 0.03, C, M); P.box(0, 0, D / 2 - 0.02, L - 0.02, 0.08, D - 0.04, 0x241f1b);
-    for (let i = 0; i < n; i++) { const y = y0 + i * st, d = o.step ? D - i * o.step : D; P.box(0, y - 0.022, d / 2 + 0.005, L - 0.05, 0.022, d - 0.02, o.shelf == null ? C : o.shelf, M);
+    // (each board by the sides that show: the back by its front, a post by its edge and its two faces, a board by its edge, and its top or its
+    //  underside as it lies lower or higher than the eye)
+    const y0 = o.base || 0.1, C = o.col, st = (H - y0 - 0.04) / n, see = function (m, mat) { const q = P.sides ? { faces: P.sides(m), one: true } : {}; if (mat !== false && o.mat) q.mat = o.mat; return q; };
+    if (!o.open) P.box(0, 0, 0.012, L, H, 0.02, o.back == null ? C : o.back, see(16));
+    for (const e of [-1, 1]) P.box(e * (L / 2 - 0.015), 0, D / 2, 0.03, H, D, C, see(o.open ? 51 : 19));
+    const bays = Math.max(1, Math.round(L / 1.1)); for (let i = 1; i < bays; i++) P.box(-L / 2 + i * L / bays, 0, D / 2, 0.022, H, D - 0.02, C, see(o.open ? 51 : 19));
+    P.box(0, H - 0.035, D / 2, L + 0.04, 0.05, D + 0.03, C, see((H < 1.9 ? 31 : 27) | (o.open ? 32 : 0))); P.box(0, 0, D / 2 - 0.02, L - 0.02, 0.08, D - 0.04, 0x241f1b, see(o.open ? 48 : 16, false));
+    for (let i = 0; i < n; i++) { const y = y0 + i * st, d = o.step ? D - i * o.step : D; P.box(0, y - 0.022, d / 2 + 0.005, L - 0.05, 0.022, d - 0.02, o.shelf == null ? C : o.shelf, see((o.open ? 48 : 16) | (y < 1.75 ? 4 : 0) | (y > 0.85 ? 8 : 0)));
       for (let b = 0; b < bays; b++) { const Q = shift(P, -L / 2 + (b + 0.5) * L / bays); fill(Q, L / bays - 0.05, i, y, st - 0.022, d, b); } }
     P.solid(-L / 2, L / 2, 0, D, H);
   }
@@ -545,7 +558,7 @@
     dz = dz || 0; return { box: function (x, y, z, w, h, d, c, o) { return P.box(x + dx, y, z + dz, w, h, d, c, o); }, cyl: function (x, y, z, r, h, c, o) { return P.cyl(x + dx, y, z + dz, r, h, c, o); }, rod: function (x, y, z, l, r, a, c, s) { return P.rod(x + dx, y, z + dz, l, r, a, c, s); },
       bar: function (x0, y0, z0, x1, y1, z1, t, c, o) { return P.bar(x0 + dx, y0, z0 + dz, x1 + dx, y1, z1 + dz, t, c, o); }, sheet: function (x, y, z, w, h, i, u, o) { return P.sheet(x + dx, y, z + dz, w, h, i, u, o); }, ball: function (x, y, z, r, c, o) { return P.ball(x + dx, y, z + dz, r, c, o); },
       body: function (L, c, o) { return P.body(L.map(function (r) { return o && o.up ? [r[0], r[1] + dx, r[2] + dz, r[3], r[4]] : [r[0] + dx, r[1], r[2] + dz, r[3], r[4]]; }), c, o); }, drape: function (p, a, b, c, o) { return P.drape(p.map(function (q) { return [q[0] + dx, q[1] + dz]; }), a, b, c, o); },
-      solid: function (x0, x1, z0, z1, h) { return P.solid(x0 + dx, x1 + dx, z0 + dz, z1 + dz, h); }, u: function (x, z) { return P.u(x + dx, z + dz); }, v: function (x, z) { return P.v(x + dx, z + dz); } };
+      sides: P.sides, solid: function (x0, x1, z0, z1, h) { return P.solid(x0 + dx, x1 + dx, z0 + dz, z1 + dz, h); }, u: function (x, z) { return P.u(x + dx, z + dz); }, v: function (x, z) { return P.v(x + dx, z + dz); } };
   }
 
   /* ---------------------------------------------------------- THE GLASS CASES
@@ -677,7 +690,7 @@
     ropes: { w: 2.4, d: 0.3, draw: function (B, F, P, w) { hang(B, P, w, 0.95, 1.25, 0x8a6440, ["coil", "block", "coil", "hook", "lamp"]); } },
     sacks: { w: 2.4, d: 0.6, draw: function (B, F, P, w) { for (let i = 0; i < 4; i++) for (let r = 0; r < 5 - (i % 2); r++) { const x = -w / 2 + 0.3 + i * 0.6; P.box(x + (r % 2 ? 0.02 : -0.02), r * 0.14, 0.3, 0.52, 0.13, 0.4, [0xd8c49a, 0xe8e0cc, 0xb89a68, 0xd0b888][(i + r) % 4]); P.box(x, r * 0.14 + 0.03, 0.502, 0.3, 0.07, 0.004, [0x2f5a34, 0xa03024, 0x24405a][i % 3]); } P.solid(-w / 2, w / 2, 0, 0.55, 0.7); } },
   };
-  function bookcase(B, P, w, H, salt) { shelving(P, w, H, 0.32, Math.max(5, Math.round(H / 0.36)), { base: 0.12, col: 0x7a4e30, mat: "wood", back: 0x4a2e1c }, function (Q, L, i, y, clear, d, b) { books(Q, B, L, y, 0.18, clear, salt + i * 11 + b * 5); }); }
+  function bookcase(B, P, w, H, salt, flat) { shelving(P, w, H, 0.32, Math.max(5, Math.round(H / 0.36)), { base: 0.12, col: 0x7a4e30, mat: "wood", back: 0x4a2e1c }, function (Q, L, i, y, clear, d, b) { books(Q, B, L, y, 0.18, clear, salt + i * 11 + b * 5, flat); }); }
   // a board hung with the trade's own things
   function hang(B, P, w, yb, h, col, kinds) {
     P.box(0, yb, 0.02, w, h, 0.02, col); P.box(0, yb - 0.02, 0.03, w + 0.04, 0.03, 0.04, 0x4a3626); P.box(0, yb + h, 0.03, w + 0.04, 0.03, 0.04, 0x4a3626);
@@ -718,7 +731,7 @@
     gilt: function (P) { P.box(0, 1.22, 0.02, 1.3, 1.0, 0.03, 0xa8843c); P.box(0, 1.26, 0.036, 1.22, 0.92, 0.012, 0xc8a452); P.box(0, 1.3, 0.044, 1.12, 0.84, 0.006, 0x9fb0b4); P.box(0, 2.2, 0.03, 0.34, 0.12, 0.04, 0xb8944a, { shape: "oct" }); },
     sconce: function (P) { P.box(0, 1.62, 0.02, 0.07, 0.24, 0.03, BRASS); P.bar(0, 1.68, 0.03, 0, 1.72, 0.13, 0.016, BRASS); P.cyl(0, 1.72, 0.14, 0.05, 0.14, 0xffe2ac, { glow: true, seg: 10, taper: 1.5 }); },
     slats: function (P, h) { P.box(0, 1.24, 0.02, 1.2, 0.98, 0.03, 0x2a1c14); const C = [0xd8b48c, 0xc89a62]; for (let i = 0; i < 6; i++) { P.box(-0.48 + i * 0.192, 1.3, 0.045, 0.16, 0.86, 0.016, C[i % 2], { mat: "wood" }); for (let k = 0; k < 4; k++) P.box(-0.48 + i * 0.192, 1.42 + k * 0.17, 0.0545, 0.05 + 0.04 * ((i * 3 + k) % 3) / 2, 0.02 + 0.06 * ((i + k) % 2), 0.002, k === 3 ? 0xa02a20 : 0x1c1612); } void h; },
-    notice: function (P) { P.box(0, 1.15, 0.015, 1.3, 0.92, 0.02, 0xb08850); for (const e of [-1, 1]) { P.box(e * 0.66, 1.13, 0.02, 0.035, 0.96, 0.03, 0x6a4a30); P.box(0, e > 0 ? 2.07 : 1.13, 0.02, 1.35, 0.035, 0.03, 0x6a4a30); } if (!page()) return; const N = ["note1", "note2", "lost", "note3", "poster3", "note2", "note1"]; for (let i = 0; i < 7; i++) { const x = -0.5 + (i % 4) * 0.33 + (i > 3 ? 0.12 : 0), y = i < 4 ? 1.83 : 1.42, w = 0.23 + (i % 3) * 0.02; P.sheet(x, y + (i % 2) * 0.03, 0.0262 + i * 0.0004, w, w * 1.3, "shoppage", UVR[N[i]]); P.box(x, y + (i % 2) * 0.03 + w * 0.58, 0.03, 0.016, 0.016, 0.01, i % 2 ? 0xc03028 : 0x2f6ab0); } },
+    notice: function (P) { cork(P); if (!page()) return; const N = ["note1", "note2", "lost", "note3", "poster3", "note2", "note1"]; for (let i = 0; i < 7; i++) { const x = -0.5 + (i % 4) * 0.33 + (i > 3 ? 0.12 : 0), y = i < 4 ? 1.83 : 1.42, w = 0.23 + (i % 3) * 0.02; P.sheet(x, y + (i % 2) * 0.03, 0.0262 + i * 0.0004, w, w * 1.3, "shoppage", UVR[N[i]]); P.box(x, y + (i % 2) * 0.03 + w * 0.58, 0.03, 0.016, 0.016, 0.01, i % 2 ? 0xc03028 : 0x2f6ab0); } },
     shelfpots: function (P) { P.box(0, 1.55, 0.11, 1.1, 0.03, 0.2, OAK, { mat: "wood" }); for (const e of [-1, 1]) P.box(e * 0.4, 1.43, 0.08, 0.02, 0.12, 0.15, IRON); for (let i = 0; i < 5; i++) { const x = -0.44 + i * 0.22; if (i % 2) { P.cyl(x, 1.58, 0.11, 0.055, 0.1, [0xc87a50, 0xe8e2d4][i % 4 === 1 ? 0 : 1], { seg: 9, taper: 0.75 }); for (let k = 0; k < 7; k++) { const a = k * 0.9; P.bar(x, 1.67, 0.11, x + Math.cos(a) * 0.1, 1.76 + 0.03 * (k % 3), 0.11 + Math.sin(a) * 0.07, 0.03, k % 2 ? 0x3a6a34 : 0x4f8040, { w: 0.012 }); } } else for (let k = 0; k < 3; k++) P.box(x + k * 0.03 - 0.03, 1.58, 0.11, 0.026, 0.18 + 0.02 * k, 0.14, [0x7a2a24, 0x35506a, 0xd8c89a][k]); } },
     trophies: function (P) { P.box(0, 1.6, 0.12, 1.0, 0.03, 0.22, WALNUT, { mat: "wood" }); for (const e of [-1, 1]) P.box(e * 0.38, 1.48, 0.08, 0.02, 0.12, 0.15, 0x3a2618); for (let i = 0; i < 4; i++) { const x = -0.36 + i * 0.24, k = 0.8 + (i % 3) * 0.16; P.box(x, 1.63, 0.12, 0.1, 0.05, 0.1, 0x2a1e18); P.cyl(x, 1.68, 0.12, 0.012, 0.08 * k, 0xd0a83c); P.cyl(x, 1.68 + 0.08 * k, 0.12, 0.05, 0.12 * k, 0xd0a83c, { seg: 10, taper: 0.45 }); for (const e of [-1, 1]) P.box(x + e * 0.055, 1.71 + 0.08 * k, 0.12, 0.012, 0.07, 0.012, 0xd0a83c); } },
   };
@@ -811,11 +824,12 @@
     for (const s of o.sides || [-1, 1]) for (let v = ctx.wt + (o.from || 0.95), last = -9; v < ctx.Bi - 0.7; v += 0.25) { if (v - last < (o.pitch || 1.9)) continue; const P = Piece(B, F, s * ctx.Ti, v, -s, 0); if ((ctx.winSide && ctx.winSide(s, v - 0.6, v + 0.6, y + 1.2, y + 2.3)) || (ctx.shelf && ctx.shelf(s, v - 0.55, v + 0.55)) || (ctx.inRoom && ctx.inRoom(P.rect(-0.5, 0.5, 0, 0.2)))) continue; list[k++ % list.length](P, B.h(v, s, 0x5a5)); last = v; }
   }
   // the bits every public room must have: the lit exit over the door, a permit and the hours by it, an extinguisher and its sign
+  function fireBottle(P, u) { P.box(u, 0.85, 0.09, 0.15, 0.42, 0.15, 0xb8221c, { shape: "cyl", seg: 12 }); P.box(u, 1.27, 0.09, 0.04, 0.07, 0.04, BLK); P.box(u, 1.31, 0.13, 0.03, 0.03, 0.13, BLK); P.bar(u + 0.02, 1.3, 0.1, u + 0.085, 0.95, 0.12, 0.018, BLK); P.box(u, 1.0, 0.1665, 0.09, 0.14, 0.002, 0xf4f0e4); }
   function notices(B, F, ctx, doorU, kind) {
     if (!page()) return; const y = B.fy, H = B.ceil - y, P = Piece(B, F, doorU, ctx.wt, 0, 1), ey = Math.min(H - 0.18, 2.62);
     if (ey > 2.36) { P.box(0, ey - 0.1, 0.045, 0.42, 0.2, 0.05, 0x1c2622); P.sheet(0, ey, 0.0705, 0.39, 0.175, "shoppage", UVR.exit); B.lamp(F.x(doorU, ctx.wt + 0.4), F.z(doorU, ctx.wt + 0.4), y + ey - 0.1, { r: 1.3, i: 0.18, color: 0x9affc0 }); }
     const wall = function (u, a, b) { return !(ctx.winFront && ctx.winFront(u - 0.24, u + 0.24, y + a, y + b)); };
-    for (const s of [1, -1]) { const u = s * 0.92; if (!wall(doorU + u, 1.2, 1.9) || Math.abs(doorU + u) > ctx.Ti - 0.2) continue; P.box(u, 1.5, 0.008, 0.25, 0.33, 0.012, 0x2a2c30); P.sheet(u, 1.665, 0.015, 0.22, 0.3, "shoppage", UVR.permit); if (kind !== "drugs") { P.box(u, 0.85, 0.09, 0.15, 0.42, 0.15, 0xb8221c, { shape: "cyl", seg: 12 }); P.box(u, 1.27, 0.09, 0.04, 0.07, 0.04, BLK); P.box(u, 1.31, 0.13, 0.03, 0.03, 0.13, BLK); P.bar(u + 0.02, 1.3, 0.1, u + 0.085, 0.95, 0.12, 0.018, BLK); P.box(u, 1.0, 0.1665, 0.09, 0.14, 0.002, 0xf4f0e4); } break; }
+    for (const s of [1, -1]) { const u = s * 0.92; if (!wall(doorU + u, 1.2, 1.9) || Math.abs(doorU + u) > ctx.Ti - 0.2) continue; P.box(u, 1.5, 0.008, 0.25, 0.33, 0.012, 0x2a2c30); P.sheet(u, 1.665, 0.015, 0.22, 0.3, "shoppage", UVR.permit); if (kind !== "drugs") { fireBottle(P, u); } break; }
   }
 
   // ---- places to eat
@@ -1324,10 +1338,293 @@
     const L = CIVIC[kind]; if (!L) return false; const W = R.x1 - R.x0, D = R.z1 - R.z0, small = W * D < 16, lamp = o && (o.color != null || o.i != null) && !small ? Object.assign({}, L.lamp, { color: o.color == null ? L.lamp.color : o.color, i: o.i == null ? L.lamp.i : o.i }) : L.lamp;
     ceiling(B, R, { ceil: small && L.ceil[0] === "open" ? ["plaster", 0xf0eee6] : L.ceil, lamp: small ? { kind: L.ceil[0] === "tbar" ? "panel" : "dome", module: 3.2, r: 4.0, i: 0.55, color: lamp.color } : lamp }, []); return true;
   }
+  // walls of this storey that stood before it was fitted out are among its walls: those of its tenant's own rooms (games/government.js the council's)...
+  function joinRuns(B, list) { for (const r of list) if (r && r.top > B.fy + 1.8 && r.top < B.ceil + 0.3 && B.runs.indexOf(r) < 0) { r.cased = true; B.runs.push(r); } }
+  function tenantWalls(B) { if (B.k === 0 && B.lot && CBZ.councilWall) joinRuns(B, [CBZ.councilWall(B.lot)]); }
+  // ...and every partition written down with the house (interior_programs.js CBZ.stoodWall)
+  function stood(B) { if (CBZ.stoodWalls) joinRuns(B, CBZ.stoodWalls(B.b)); tenantWalls(B); }
   // ...and its walls: the shell's from inside, and both faces of every partition that goes up to the ceiling
   function civicWalls(B, kind) {
-    const L = CIVIC[kind]; if (!L || !B.lining) return; B.lining(L.wall);
+    const L = CIVIC[kind]; if (!L || !B.lining) return; stood(B); B.lining(L.wall);
     for (const r of B.runs.slice()) if (r.t > 0.09 && r.top > B.ceil - 0.4) for (const s of [1, -1]) B.lining.run(r, s, r.lo, r.hi, L.wall);
+  }
+
+  /* THE HALL OF A PUBLIC BUILDING UNDER ANOTHER PLAN. Somebody holds the building and stands a lobby in it (city/occupy.js: City Hall, in a
+     world with bodies to spare for it): the hall's walls stay the building's own. This is the kind it was declared as first, or null. */
+  function hallOf(B) { for (const q of B.floor.extra || []) if (q.info && CIVIC[q.info.kind] && (q.prog === "shop" || q.prog === "civicroom")) return q.info.kind; return null; }
+  // a finish in the hexes this plan's colours are given in (fitout.js TRUE_COLOUR: a plan not named there gives light, not paint)
+  function hexesOf(B, W) {
+    if (!W || (CBZ.fitoutTrueColour || {})[B.floor.prog]) return W;
+    const c = function (h) { let n = 0; for (const s of [16, 8, 0]) { const v = ((h >> s) & 255) / 255; n |= Math.round(255 * (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4))) << s; } return n; }, o = Object.assign({}, W);
+    for (const k of ["tint", "skirt", "casing", "crown"]) if (o[k] != null) o[k] = c(o[k]);
+    if (o.dado) { o.dado = Object.assign({}, o.dado); for (const k of ["tint", "cap"]) if (o.dado[k] != null) o.dado[k] = c(o.dado[k]); }
+    return o;
+  }
+
+  /* THE WALLS OF A FLOOR OF ROOMS: the shell's from inside, and both faces of every partition, each in the finish of the room it
+     faces, W wherever it faces none of them. S the shell's inner faces; a room { x0, x1, z0, z1, wall: its finish (null: whoever stood
+     the room has done its walls), part: the finish of its partitions where that is another, near: how far past its edge it still is }.
+     T how thick the partitions are; short: a stretch no longer than that which faces no room lies inside a crossing partition. */
+  function roomWalls(B, S, W, rooms, T, short) {
+    if (!B.lining) return; T = T || 0.12;
+    const at = function (x, z) { for (const r of rooms) { const m = r.near || 0; if (x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m) return r; } return null; };
+    const part = function (r) { return !r ? W : r.part === undefined ? r.wall : r.part; };
+    B.lining(Object.assign({ skip: rooms.map(function (r) { return { x0: r.x0 - 0.02, x1: r.x1 + 0.02, z0: r.z0 - 0.02, z1: r.z1 + 0.02 }; }) }, W));
+    const bare = rooms.filter(function (r) { return r.wall === null; });
+    for (const r of rooms) {
+      const fin = r.wall; if (!fin) continue;
+      for (const f of [["0", S.z0, "z0", "x"], ["1", S.z1, "z1", "x"], ["2", S.x0, "x0", "z"], ["3", S.x1, "x1", "z"]]) {
+        if (Math.abs(r[f[2]] - f[1]) > 0.15) continue;
+        const skip = f[3] === "x" ? [{ x0: -999, x1: r.x0 - 0.001, z0: -999, z1: 999 }, { x0: r.x1 + 0.001, x1: 999, z0: -999, z1: 999 }] : [{ z0: -999, z1: r.z0 - 0.001, x0: -999, x1: 999 }, { z0: r.z1 + 0.001, z1: 999, x0: -999, x1: 999 }];
+        B.lining(Object.assign({ sides: f[0], skip: skip.concat(bare) }, fin));
+      }
+      B.lining.core(Object.assign({ only: r }, fin));
+    }
+    // a partition's face belongs to the room a point just off it stands in
+    for (const q of B.runs) for (const side of [1, -1]) {
+      const c = q.at + side * (q.t / 2 + 0.2), pts = [q.lo, q.hi];
+      if (q.axis === "x" ? (c < S.z0 || c > S.z1) : (c < S.x0 || c > S.x1)) continue;
+      for (const r of rooms) for (const e of q.axis === "x" ? [r.x0, r.x1] : [r.z0, r.z1]) for (const k of [e, e - T, e + T]) if (k > q.lo + 0.02 && k < q.hi - 0.02) pts.push(k);
+      pts.sort(function (a, d) { return a - d; });
+      const of = function (i) { const m = (pts[i] + pts[i + 1]) / 2, r = q.axis === "x" ? at(m, c) : at(c, m); return short && !r && pts[i + 1] - pts[i] < short ? undefined : part(r); };      // (undefined: the head of a cross wall, or a corner: as the wall beside it)
+      let from = null, cur = null;
+      for (let i = 0; i + 1 < pts.length; i++) {
+        let fin = of(i); if (fin === undefined) { fin = cur; for (let j = i + 1; !fin && j + 1 < pts.length; j++) fin = of(j) || null; }
+        if (fin !== cur) { if (cur) B.lining.run(q, side, from, pts[i], cur); from = pts[i]; cur = fin; }
+      }
+      if (cur) B.lining.run(q, side, from, q.hi, cur);
+    }
+  }
+
+  /* A STOREY OF A SEAT OF GOVERNMENT, FINISHED FROM ITS PLAN'S OWN BOOK (city/interior_programs.js: the legislature, City Hall, the
+     Governor's house, the agencies; city/gov_rooms.js, gov_federal.js). What stands there from the start is the walls, the doors and the
+     furniture; the book says what each room's floor is, where its rug lies, which finish its walls wear and what of its joinery is
+     timber or stone, and all of it is laid here when the storey is fitted out:
+
+       rooms   ceilings { x0, z0, x1, z1, tint, m, y }  (top: where hung ceilings stop the walls)      lights  { x, z, r, i }
+       floors  { x0, z0, x1, z1, k }   k a name in LAID, or a colour: that stone. A later one lies in an earlier one's place
+       rugs    { x0, z0, x1, z1, field, border, bw }
+       looks   { x0, z0, x1, z1, k }   k a name in WALLS (null: no finish there); wall the name for everywhere else
+       runs    the partitions, as B.runs       wears   boxes { m, t, x, y, z, w, h, d, yaw, f } a finish over what stands
+       rounds  columns { x, z, y, h, r }, rings { x, z, r0, r1 } in the floor (with y0, y1: a beam), stars { x, z, half }
+       cases   bookcases { x, z, nx, nz, w, h } by the middle of their backs       furn  pieces { n, x, z, yaw, o } of city/furniture.js
+       pics    paintings { x, y, z, nx, nz, w, h, f, home } by the middle of their backs, w by h over the frame (f: a plain one of dark wood)
+       marks   what is put up in a corridor { k, x, z, nx, nz, n }, k a name in MARKS or ART (n: the words by a door)
+       sets    built pieces { k, x, z, nx, nz, … } of a country house, k a name in SETS
+       ground  the floor between all of them */
+  const BOARD = 0x7c4e30, BOARDD = 0x4e3220, HALLWALL = { tint: 0xe4dbc6, dado: { h: 1.1, mat: "marble", tint: 0xd2c8b6, cap: 0xb09a72 }, skirt: 0x4e463c, skirtH: 0.16, casing: 0x62432c, crown: 0xf2ecdd, crownH: 0.17 };
+  const joinery = function (tint, h) { return { tint: tint, dado: { h: h || 1.0, mat: "veneer", tint: BOARD, cap: BOARDD }, skirt: 0x3c2618, skirtH: 0.15, casing: 0x5a3a24, crown: 0xf0e9d8, crownH: 0.15 }; };
+  const painted = function (tint) { return { tint: tint, dado: { h: 0.9, mat: "plaster", tint: 0xeee9dc, cap: 0xf3efe5 }, skirt: 0xf1ede3, skirtH: 0.16, casing: 0xf3efe5, crown: 0xf6f3ea, crownH: 0.14 }; };
+  const WALLS = {
+    hall: HALLWALL, office: joinery(0xd9d2be), clerks: joinery(0xddd8c8, 0.9), library: joinery(0xb7bd9f), hearing: joinery(0xd6c9a8, 1.1), leader: joinery(0xbcc4b2, 1.1),
+    senate: joinery(0xd8c6a2, 1.1), assembly: joinery(0xc9cdb2, 1.1), drawing: painted(0xc9d2c4), dining: painted(0xc98f7c), study: joinery(0x9fae9a), bedroom: painted(0xd3d9dc), sitting: painted(0xe0d3b4), house: painted(0xe6dec8),
+    bath: { tint: 0xe4e8e4, dado: { h: 1.5, mat: "subway", tint: 0xf2f4f2, cap: 0xdfe3e0 }, casing: 0xf3efe5 }, service: { tint: 0xe2dfd4, skirt: 0x6a665e, casing: 0x8a7a64 },
+    agency: { tint: 0xdedcd4, dado: { h: 1.02, mat: "marble", tint: 0xc4c6ca, cap: 0x2a3a58 }, skirt: 0x2a3038, skirtH: 0.13, casing: 0x4a4e56, crown: 0xf2f1ec, crownH: 0.1 },
+    desk: { tint: 0xdcdcd6, dado: { h: 0.92, mat: "plaster", tint: 0xa9b3bb, cap: 0x5a636c }, skirt: 0x2e343b, casing: 0x4a4e56 },
+    director: { tint: 0xd2cfc2, dado: { h: 1.05, mat: "veneer", tint: 0x6e4830, cap: 0x3c271a }, skirt: 0x2e1f16, skirtH: 0.14, casing: 0x4a3020, crown: 0xf0ede4, crownH: 0.12 },
+    plant: { tint: 0xd0d0ca, skirt: 0x54585c, casing: 0x54585c },
+    // the country houses: oak to the shoulder; limewash over a band of fired tile; plain plaster and pale oak
+    manor: { tint: 0xd6c7a4, dado: { h: 1.25, mat: "veneer", tint: 0x74482c, cap: 0x3e281a }, skirt: 0x2e1f16, skirtH: 0.16, casing: 0x4a3020, crown: 0x5a3c26, crownH: 0.13 },
+    hacienda: { tint: 0xefe6d4, dado: { h: 0.92, mat: "plaster", tint: 0xbf7350, cap: 0x7d4630 }, skirt: 0x6e3c28, skirtH: 0.12, casing: 0x4f3220 },
+    villa: { tint: 0xe9e4d9, skirt: 0xa98258, skirtH: 0.1, casing: 0xb08a5e },
+  };
+  // a wide doorway of a public building has a wide architrave, deep enough for the rail and the skirting to die into it
+  for (const k in WALLS) { const W = WALLS[k]; W.cased = true; W.casingW = k === "desk" || k === "plant" || k === "service" ? 0.08 : 0.12; W.casingD = 0.05; }
+  const LAID = {
+    marble: { m: "marble", t: 0xe7e0d0, band: [0.34, 0x8d8270] }, ground: { m: "marble", t: 0xdad2c1 }, cabochon: { m: "cabochon", t: 0xf0e8d8, band: [0.3, 0x6f6a5c] }, lozenge: { m: "lozenge", t: 0xf2ece0, band: [0.3, 0x6f6a5c] },
+    parquet: { m: "parquet", t: 0xf2e6d6, band: [0.2, 0xa88664] }, tile: { m: "tile", t: 0xf6f6f2 }, terrazzo: { m: "terrazzo", t: 0xe6e5e0 }, corridor: { m: "terrazzo", t: 0xe6e5e0, band: [0.26, 0x7c8690] }, vinyl: { m: "vinyl", t: 0xdcdad0 }, boards: { m: "wood", t: 0xd0bba0 }, cotto: { m: "quarry", t: 0xffeedd }, concrete: { m: "concrete", t: 0xc6c6c2 }, rubber: { m: "rubber", t: 0xffffff },
+    // wall to wall, a small figure woven through it
+    blue: { m: "carpet", t: 0x4d6596, fig: 0xa8976a }, red: { m: "carpet", t: 0x94403e, fig: 0xb39a62 }, green: { m: "carpet", t: 0x4a7558, fig: 0xaa9c68 }, sand: { m: "carpet", t: 0xb0a080, fig: 0x8a7350 }, grey: { m: "carpet", t: 0x7c8a9c, fig: 0x9aa4b0 }, navy: { m: "carpet", t: 0x46587c, fig: 0x8c97a8 },
+  };
+  function hexMix(a, b, t) { const q = function (s) { return Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t); }; return q(16) << 16 | q(8) << 8 | q(0); }
+  const meets = function (a, b) { return a.x0 < b.x1 - 0.001 && a.x1 > b.x0 + 0.001 && a.z0 < b.z1 - 0.001 && a.z1 > b.z0 + 0.001; };
+  // the figure of a carpet: a lozenge at every step of the weave and a dot between them, only where the piece has room for it
+  function figure(B, key, pieces, y, col, step, grow) {
+    const k = grow || 1, P = [], x0 = Math.min.apply(null, pieces.map(function (p) { return p.x0; })), z0 = Math.min.apply(null, pieces.map(function (p) { return p.z0; })), x1 = Math.max.apply(null, pieces.map(function (p) { return p.x1; })), z1 = Math.max.apply(null, pieces.map(function (p) { return p.z1; }));
+    const nx = Math.max(1, Math.round((x1 - x0) / step)), nz = Math.max(1, Math.round((z1 - z0) / step)), dx = (x1 - x0) / nx, dz = (z1 - z0) / nz;
+    const put = function (x, z, r) { if (pieces.some(function (p) { return x - r > p.x0 && x + r < p.x1 && z - r > p.z0 && z + r < p.z1; })) P.push(x, z, r); };
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { put(x0 + (i + 0.5) * dx, z0 + (j + 0.5) * dz, 0.085 * k); if (i && j) put(x0 + i * dx, z0 + j * dz, 0.045 * k); }
+    if (!P.length) return;
+    const bk = B.bucket(key), c = B.paint(col), sc = (CBZ.FITOUT_TEX_SCALE || {})[key] || 2;
+    const fn = function () {
+      for (let i = 0; i < P.length; i += 3) {
+        const x = P[i], z = P[i + 1], r = P[i + 2], n = bk.pos.length / 3;
+        for (const q of [[x, z - r], [x - r, z], [x, z + r], [x + r, z]]) { bk.pos.push(q[0], y, q[1]); bk.nor.push(0, 1, 0); bk.col.push(c[0], c[1], c[2]); bk.uv.push((q[0] + B.ox) / sc, -(q[1] + B.oz) / sc); }
+        bk.idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
+      }
+    }; fn.w = P.length / 3 * 2; fn.s = 9; B.later.push(fn);
+  }
+  // a rug: a bound edge, the border, a pale guard line, the field with its figure. It lies on the floor, a finger thick
+  function carpetOf(B, R, H) {
+    const y = B.fy + 0.012, deep = function (c) { return hexMix(c, 0x1a1410, 0.18); }, field = deep(R.field), edge = deep(R.border), line = hexMix(R.border, 0xf0e6cc, 0.55), dark = hexMix(field, 0x120c0a, 0.45), cell = phone() ? 1.7 : 1.2, open = { holes: H, cell: cell }, fine = { holes: H, cell: phone() ? 3.4 : 1.2 }, grow = Math.max(1, Math.min(1.7, Math.sqrt((R.x1 - R.x0) * (R.z1 - R.z0) / 32)));
+    let q = { x0: R.x0, x1: R.x1, z0: R.z0, z1: R.z1 };
+    const ring = function (w, c) {
+      const i = { x0: q.x0 + w, x1: q.x1 - w, z0: q.z0 + w, z1: q.z1 - w }; if (i.x1 - i.x0 < 0.2 || i.z1 - i.z0 < 0.2) return;
+      const long = w < 0.1 ? fine : open;
+      B.plane(q.x0, q.z0, q.x1, i.z0, y, "rug", c, long); B.plane(q.x0, i.z1, q.x1, q.z1, y, "rug", c, long); B.plane(q.x0, i.z0, i.x0, i.z1, y, "rug", c, long); B.plane(i.x1, i.z0, q.x1, i.z1, y, "rug", c, long); q = i;
+    };
+    const w = Math.max(0.08, R.bw == null ? 0.3 : R.bw); ring(0.035, dark); ring(w * 0.72, edge); ring(0.03, line); ring(w * 0.2, dark); ring(0.02, line);
+    const pcs = B.cut(q.x0, q.z0, q.x1, q.z1, H); for (const p of pcs) B.plane(p.x0, p.z0, p.x1, p.z1, y, "rug", field, { holes: [], cell: cell });
+    if (q.x1 - q.x0 > 1 && q.z1 - q.z0 > 1) figure(B, "rug", pcs, y + 0.002, hexMix(field, R.border, 0.62), (phone() ? 1.1 : 0.72) * grow, grow);
+    if (!H.some(function (h) { return meets(h, R); })) B.box((R.x0 + R.x1) / 2, y - 0.006, (R.z0 + R.z1) / 2, R.x1 - R.x0, 0.012, R.z1 - R.z0, dark, { mat: "rug", faces: 51, free: true });
+  }
+  /* the partitions as whole walls. A plan files a wall room by room, and each piece stops in the middle of the one it meets: pieces in
+     one line become one (the hand's breadth between them, where a cross wall stands behind, showed bare down a whole corridor), and an
+     end that turns a corner goes on to the other wall's far face, so the corner is closed from outside. */
+  function joined(list, S) {
+    const near = function (a, b, d) { return Math.abs(a - b) < d; }, out = [];
+    const L = list.map(function (r) { return { axis: r.axis, at: r.at, t: r.t, lo: r.lo, hi: r.hi, gaps: (r.gaps || []).slice(), top: r.top }; }).sort(function (a, b) { return a.lo - b.lo; });
+    for (const r of L) {
+      const q = out.find(function (o) { return o.axis === r.axis && near(o.at, r.at, 0.02) && near(o.t, r.t, 0.01) && near(o.top, r.top, 0.05) && r.lo - o.hi < r.t * 1.8; });
+      if (q) { q.hi = Math.max(q.hi, r.hi); q.gaps = q.gaps.concat(r.gaps); } else out.push(r);
+    }
+    for (const r of out) r.end = [r.lo, r.hi];
+    for (const r of out) for (const s of [0, 1]) {
+      const e = r.end[s], X = r.axis === "x"; if (near(e, X ? (s ? S.x1 : S.x0) : (s ? S.z1 : S.z0), 0.2)) continue;
+      const w = out.find(function (q) { return q.axis !== r.axis && near(q.at, e, q.t * 0.8) && r.at > q.end[0] - q.t && r.at < q.end[1] + q.t; });
+      if (w) { const to = w.at + (s ? 1 : -1) * (w.t / 2); if (s) r.hi = Math.max(r.hi, to); else r.lo = Math.min(r.lo, to); }
+    }
+    return out;
+  }
+  // the k-th painting of a storey: a gilt frame with a darker slip inside it, the picture, a brass lamp over it
+  function painting(B, p, k) {
+    const FP = CBZ.fitoutProps, FK = CBZ.forms, CP = CBZ.cityPictures, f = FP.pen(B, p.x, p.z, Math.atan2(p.nx, p.nz), { y: 0, free: true }), R = p.f ? 0.045 : Math.min(0.11, p.w * 0.085), w = p.w - 2 * R - 0.03, h = p.h - 2 * R - 0.03, L = Math.min(0.8, p.w * 0.5), top = p.y + p.h / 2;
+    f.form(FK.panel(p.w, p.h, 0.07, { rail: R, deep: 0.04, bev: R * 0.55, open: true }), 0, p.y, 0.016, p.f ? 0x4a3324 : 0xc39a4c, p.f ? { mat: "grain" } : undefined);
+    for (const e of [-1, 1]) { f(e * (w / 2 + 0.008), p.y, 0.036, 0.022, h + 0.034, 0.012, 0x7d5c2a, { faces: 16 | (e < 0 ? 1 : 2) }); f(0, p.y + e * (h / 2 + 0.008), 0.036, w, 0.022, 0.012, 0x7d5c2a, { faces: 16 }); }
+    if (!B.decalWall(CP.id, p.x + p.nx * 0.028, p.y, p.z + p.nz * 0.028, w, h, p.nx, p.nz, phone() ? 1.2 : 0.6, CP.hang(k, w, h))) f(0, p.y, 0.026, w, h, 0.008, 0x3a3026, { faces: 16 });
+    if (p.f) return;
+    f(0, top + 0.055, 0.08, 0.02, 0.02, 0.15, 0xb8914a, { faces: 55 }); f(0, top + 0.07, 0.165, L, 0.035, 0.06, 0xb8914a); f(0, top + 0.05, 0.165, L - 0.04, 0.006, 0.042, 0xfff0cc, { glow: true, faces: 8 });
+  }
+  /* THE BUILT PIECES OF A COUNTRY HOUSE: the penthouse's bar, billiards, piano and bookcases (city/penthouse.js), the homes' own hearth
+     (city/fitout_parts.js). (s.x, s.z) the middle of its back or of itself, yaw the way it faces, s.h the house's timber. */
+  // the grid of the building itself as a room's frame (u = x, v = z), for a piece whose place is known
+  const GRID = { ax: 1, az: 0, nx: 0, nz: 1, x: function (u) { return u; }, z: function (u, v) { return v; }, rect: function (x0, z0, x1, z1) { return { x0: x0, z0: z0, x1: x1, z1: z1 }; }, box: function (Q, u, v, yb, du, h, dv, col, o) { return Q.box(u, yb + h / 2, v, du, h, dv, col, o); } };
+  /* WHAT IS PUT UP IN A PUBLIC CORRIDOR beside what hangs in the other rooms (ART): the name by a door, a fire point, a seal. */
+  const MARKS = {
+    sign: function (P, m) { const U = signUV(m.n); if (!U) return; P.box(0, 1.56, 0.007, 0.36, 0.125, 0.014, 0x9a9ea2, { faces: P.sides(31) }); P.sheet(0, 1.6225, 0.0155, 0.34, 0.105, "signpage", U); },
+    fire: function (P) { P.box(0, 1.1, 0.008, 0.34, 0.66, 0.014, 0xe9e6de, { faces: P.sides(31) }); fireBottle(P, 0); if (page()) P.sheet(0, 1.55, 0.0165, 0.24, 0.24, "shoppage", UVR.pull); },
+    wanted: function (P) { if (page()) for (const e of [-1, 1]) { P.box(e * 0.26, 1.4, 0.01, 0.42, 0.56, 0.02, 0x2a2622, { faces: P.sides(31) }); P.sheet(e * 0.26, 1.68, 0.0215, 0.37, 0.5, "shoppage", e < 0 ? UVR.wanted : UVR.wanted2); } },
+    // an office's board: its own notices, not the corner shop's (ART.notice)
+    notice: function (P) {
+      cork(P); if (!hallPage()) return;
+      [["memo", -0.49, 1.8, 0.24], ["rota", -0.13, 1.84, 0.4], ["assembly", 0.27, 1.78, 0.25], ["badge", 0.52, 1.72, 0.2], ["canteen", -0.44, 1.38, 0.34], ["memo", -0.08, 1.44, 0.21], ["spill", 0.2, 1.39, 0.23]].forEach(function (q, i) {
+        const c = HCELL[q[0]], h = q[3] * c[3] / c[2]; P.sheet(q[1], q[2], 0.0262 + i * 0.0004, q[3], h, "hallpage", HUV[q[0]]); P.box(q[1], q[2] + h / 2 - 0.02, 0.03, 0.016, 0.016, 0.01, i % 2 ? 0xc03028 : 0x2f6ab0);
+      });
+    },
+    // a bronze seal on a stone wall: two rings, a field, a star standing on it
+    seal: function (P, m, B, yaw) {
+      const FP = CBZ.fitoutProps, FK = CBZ.forms, R = m.r, f = FP.pen(B, m.x, m.z, yaw, { free: true }), y = m.y, n = phone() ? 28 : 44, BZ = 0x8a6a35, disc = function (z, dia, d, c) { f.put({ form: FK.pose(FK.shape({ cyl: 1, seg: n }, dia, d, dia), Math.PI / 2, 0, 0) }, 0, y, z, 1, 1, 1, c, { mat: "paint" }); };
+      disc(0.02, 2 * R, 0.04, BZ); disc(0.032, 1.84 * R, 0.04, 0x1f2c48); disc(0.038, 1.36 * R, 0.04, BZ); disc(0.046, 1.28 * R, 0.04, 0x2a3a5c);
+      f.form(FK.sheet("star5", 10, 1, function (u, v) { const i = Math.round(u * 10), a = Math.PI / 2 - i * Math.PI / 5, q = (i % 2 ? 0.2 : 0.52) * v; return [Math.cos(a) * q, Math.sin(a) * q, 0.05 * (1 - v)]; }), 0, y, 0.068, 0xd0a24a, { mat: "paint" });
+      for (let i = 0; i < 12; i++) { const a = (i + 0.5) * Math.PI / 6; f.put({ form: FK.pose(FK.shape({ cyl: 1, seg: 5 }, 0.07 * R, 0.014, 0.07 * R), Math.PI / 2, 0, 0) }, Math.cos(a) * 0.8 * R, y + Math.sin(a) * 0.8 * R, 0.056, 1, 1, 1, 0xd0a24a, { mat: "paint" }); }
+    },
+  };
+  const ATCORE = { free: true }, SETS = {      // (the stair's own wall is a wall to stand against)
+    fire: function (B, s, yaw) {
+      const FP = CBZ.fitoutProps, T = FP.things, f = FP.pen(B, s.x, s.z, yaw).at(0, 0.012), V = FP.fireplace(f, 0, "rich", Object.assign({ w: 1.6, seed: 3, wall: 0xe4d9bf }, s.o)), m = f.at(0, V.deep + 0.06, 0, V.shelf);
+      painting(B, { x: s.x + s.nx * (V.deep + 0.02), z: s.z + s.nz * (V.deep + 0.02), y: B.fy + V.shelf + 0.85, nx: s.nx, nz: s.nz, w: 1.25, h: 0.95, f: s.o.style === "brick" }, 2);
+      for (const e of [-1, 1]) T.candle(m, e * 0.62, 0, 0.02, 0.3); T.clock(m, 0, 0, 0.01, s.h); T.vase(m, -0.36, 0, 0.02, 5, { h: 0.2 });
+    },
+    screen: function (B, s, yaw) { CBZ.cityPenthouse.props.mediaWall(B, s.x, s.z, yaw, s.len, ATCORE); if (B.tv) B.tv(s.x + s.nx * 0.172, s.z + s.nz * 0.172, yaw, { w: 2.1, mount: "wall", atWall: true, y: B.fy + 1.75 }); },
+    bar: function (B, s, yaw) { CBZ.cityPenthouse.props.homeBar(B, s.x, s.z, yaw, s.len, ATCORE); },
+    books: function (B, s, yaw) { CBZ.cityPenthouse.props.bookWall(B, s.x, s.z, yaw, s.len, 2.7, s.h, ATCORE); },
+    pool: function (B, s, yaw) { const P = CBZ.cityPenthouse.props; P.poolTable(B, s.x, s.z, yaw, s.cloth); P.barLight(B, s.x, s.z, yaw, 1.7); },
+    piano: function (B, s, yaw) { const P = CBZ.cityPenthouse.props; P.roundRug(B, s.x, s.z, 3.1, s.col); P.grandPiano(B, s.x, s.z, yaw); },
+    clock: function (B, s, yaw) { const FP = CBZ.fitoutProps; FP.longClock(FP.pen(B, s.x, s.z, yaw, ATCORE).at(0, 0.03), 0, s.h); },
+    middle: function (B, s, yaw) { const FP = CBZ.fitoutProps, T = FP.things, f = FP.pen(B, s.x, s.z, yaw); FP.hallTable(f, 1.2, s.h, 4); const g = FP.pen(B, s.x, s.z, yaw, { y: B.fy + 0.74 }); T.vase(g, 0, 0, 0, 11, { h: 0.42, n: 9 }); T.books(g, 0.36, 0, 0.1, 3, { n: 2 }); T.bowl(g, -0.34, 0, 0.16, 5); },
+    round: function (B, s) { CBZ.cityPenthouse.props.roundRug(B, s.x, s.z, s.dia, s.col); },
+    // a long table laid: a runner, two candlesticks either side of the flowers, a bowl, and a plate at every place
+    laid: function (B, s, yaw) {
+      const FP = CBZ.fitoutProps, T = FP.things, f = FP.pen(B, s.x, s.z, yaw, { y: B.fy + 0.74 }), n = (s.n - 2) / 2;
+      f.put({ round: 0.002 }, 0, 0.004, 0, s.len * 0.72, 0.008, 0.34, 0xd9cfb8, { mat: "uph" }); T.vase(f, 0, 0.008, 0, 9, { h: 0.24 });
+      for (const e of [-1, 1]) { T.candle(f, e * 0.5, 0.008, 0, 0.32); T.bowl(f, e * s.len * 0.27, 0.008, 0, 3 + e, { d: 0.26, empty: e > 0 }); for (let i = 0; i < n; i++) T.place(f.at(0, 0, e > 0 ? 0 : Math.PI), -s.len / 2 + s.len * (i + 0.5) / n, 0, -(s.deep / 2 - 0.2), true); }
+    },
+    // what stands on a sideboard
+    onit: function (B, s, yaw) {
+      const FP = CBZ.fitoutProps, T = FP.things, f = FP.pen(B, s.x, s.z, yaw, { y: B.fy + s.top }), p = f.P(-0.5, 0), k = Math.abs(Math.round(s.x * 7 + s.z * 3));
+      FP.tableLamp(B, p.x, p.z, B.fy + s.top, { shade: s.shade, h: 0.5 }); if (k % 3) T.vase(f, 0.45, 0, 0, k, { h: 0.24 }); else { T.bottle(f, 0.42, 0, -0.04, 0x26303a, 0.3); T.bottle(f, 0.53, 0, 0.02, 0x7a3a1a, 0.27); } T.photo(f, 0.1, 0, 0.02, k);
+    },
+  };
+  function* storey(B, I) {
+    const b = B.b, wt = b.wt != null ? b.wt : 0.4, S = { x0: -b.w / 2 + wt, x1: b.w / 2 - wt, z0: -b.d / 2 + wt, z1: b.d / 2 - wt }, low = phone();
+    B.most = low ? 72000 : 130000;          // (a whole storey of a public building: thirty rooms, not one)
+    // (a floor runs under its skirting: 2 cm into a partition, to the face of the shell)
+    const under0 = function (f) { const q = { x0: f.x0 - 0.02, x1: f.x1 + 0.02, z0: f.z0 - 0.02, z1: f.z1 + 0.02, k: f.k }; for (const e of ["x0", "x1", "z0", "z1"]) if (Math.abs(q[e] - S[e]) < 0.16) q[e] = S[e]; return q; };
+    const floors = [Object.assign({ k: I.ground || "ground" }, S)].concat((I.floors || []).map(under0)), rugs = I.rugs || [], holes = B.holes();
+    // what is laid: every piece cut round what lies in its place
+    const named = function (k) { return typeof k === "string" ? LAID[k] || LAID.ground : { m: "marble", t: k }; };
+    const stars = I.stars || [], squares = stars.map(function (q) { return { x0: q.x - q.half, x1: q.x + q.half, z0: q.z - q.half, z1: q.z + q.half }; }), under = rugs.map(function (r) { return { x0: r.x0 + 0.02, x1: r.x1 - 0.02, z0: r.z0 + 0.02, z1: r.z1 - 0.02 }; }).concat(squares);
+    floors.forEach(function (f, i) {
+      const K = named(f.k), over = holes.concat(floors.slice(i + 1).filter(function (q) { return meets(q, f); }), under.filter(function (q) { return meets(q, f); }));
+      const lay = function (x0, z0, x1, z1, tint) { const out = B.cut(x0, z0, x1, z1, over); for (const p of out) { const w = Math.min(p.x1 - p.x0, p.z1 - p.z0); if (w > 0.01) B.plane(p.x0, p.z0, p.x1, p.z1, B.fy, K.m, tint, { holes: [], cell: w < 0.5 ? 4 : low ? 1.6 : 1.5 }); } return out; };
+      let q = f; const g = K.band;
+      if (g && f.x1 - f.x0 > 2.2 && f.z1 - f.z0 > 2.2) {
+        const n = { x0: f.x0 + g[0], x1: f.x1 - g[0], z0: f.z0 + g[0], z1: f.z1 - g[0] };
+        lay(f.x0, f.z0, f.x1, n.z0, g[1]); lay(f.x0, n.z1, f.x1, f.z1, g[1]); lay(f.x0, n.z0, n.x0, n.z1, g[1]); lay(n.x1, n.z0, f.x1, n.z1, g[1]); q = n;
+      }
+      const out = lay(q.x0, q.z0, q.x1, q.z1, K.t);
+      if (K.fig != null && out.length) figure(B, K.m, out, B.fy + 0.002, hexMix(K.t, K.fig, 0.7), low ? 1.6 : 0.9, low ? 1.15 : 1);
+    });
+    for (const r of rugs) carpetOf(B, r, holes.concat(squares));
+    yield;
+    // the walls
+    const looks = (I.looks || []).map(function (r) {
+      // (a room's edge is the face of its partition; where it is the shell, the shell's)
+      const q = { x0: r.x0 - 0.02, x1: r.x1 + 0.02, z0: r.z0 - 0.02, z1: r.z1 + 0.02, wall: r.k ? WALLS[r.k] || HALLWALL : null };
+      for (const e of ["x0", "x1", "z0", "z1"]) if (Math.abs(q[e] - S[e]) < 0.16) q[e] = S[e];
+      return q;
+    });
+    for (const r of joined(I.runs || [], S)) B.runs.push(r);
+    const thick = (I.runs || []).length ? I.runs[0].t : 0.2;
+    // the rooms with a wall on every side of them: what stands against it shows nobody its back (B.walled: city/fitout.js seenOnly)
+    const shut = function (q, e) {
+      const X = e === "z0" || e === "z1"; if (Math.abs(q[e] - S[e]) < 0.03) return true;
+      const a = X ? q.x0 : q.z0, d = X ? q.x1 : q.z1; let n = 0;
+      for (const r of B.runs) if (r.axis === (X ? "x" : "z") && Math.abs(r.at - q[e]) < r.t / 2 + 0.06) n += Math.max(0, Math.min(d, r.hi) - Math.max(a, r.lo));
+      return n > (d - a) * 0.95;
+    };
+    for (const q of looks) if (["x0", "x1", "z0", "z1"].every(function (e) { return shut(q, e); })) B.walled.push(q);
+    // (under a hung ceiling the walls are finished to it)
+    const up = function (w) { return w && I.top ? Object.assign({}, w, { top: I.top }) : w; }; for (const q of looks) q.wall = up(q.wall);
+    roomWalls(B, S, up(WALLS[I.wall] || HALLWALL), looks, thick, thick + 0.03);
+    yield;
+    // the joinery and the stone
+    for (const w of I.wears || []) B.box(w.x, w.y, w.z, w.w, w.h, w.d, w.t, { mat: w.m, yaw: w.yaw || 0, faces: w.f, free: true, uv: w.uv });
+    const FP = CBZ.fitoutProps || {}, cyl = low ? 14 : 22;
+    for (const c of I.columns || []) {
+      const r = c.r, T = c.t == null ? 0xe9e3d6 : c.t, D = c.d == null ? 0xb5aa98 : c.d, q = { mat: "stone", free: true }, turn = function (y, h, dia, tp, f) { B.box(c.x, c.y + y + h / 2, c.z, dia, h, dia, T, { mat: "stone", free: true, shape: "cyl", seg: cyl, taper: tp || 1, faces: f == null ? 3 : f }); }, H = c.h, cap = r * 0.95;
+      B.box(c.x, c.y + r * 0.25, c.z, r * 2.7, r * 0.5, r * 2.7, D, Object.assign({ faces: 55 }, q)); if (low) { turn(r * 0.5, r * 0.22, r * 2.26, 1.11); turn(r * 0.72, r * 0.16, r * 2.02, 1.12); } else { turn(r * 0.5, r * 0.22, r * 2.5, 1, 7); turn(r * 0.72, r * 0.16, r * 2.2, 1.06, 7); }
+      turn(r * 0.88, H - r * 0.88 - cap, r * 1.72, 1.163); turn(H - cap, r * 0.12, r * 1.95, 1, 8); turn(H - cap + r * 0.12, r * 0.38, r * 2.55, 0.7); B.box(c.x, c.y + H - r * 0.225, c.z, r * 2.8, r * 0.45, r * 2.8, T, q);
+    }
+    for (const g of I.rings || []) ringOf(B, g);
+    yield;
+    // the books, and what nobody has a post at
+    (I.cases || []).forEach(function (c, i) { B.whole(function () { bookcase(B, Piece(B, GRID, c.x, c.z, Math.round(c.nx), Math.round(c.nz)), c.w, c.h - 0.06, 3 + i * 7, I.cases.length > 10); }); });
+    if (I.pics && CBZ.cityPictures && CBZ.fitoutProps) { yield* CBZ.cityPictures.ready(); const n = [(B.floor.k | 0) * 2, (B.floor.k | 0) * 2]; 
+      // (nothing hangs behind a bookcase)
+      const behind = function (p) { return (I.cases || []).some(function (c) { return c.nx * p.nx + c.nz * p.nz > 0.9 && Math.abs((p.x - c.x) * c.nx + (p.z - c.z) * c.nz) < 0.3 && Math.abs((p.x - c.x) * c.nz - (p.z - c.z) * c.nx) < (c.w + p.w) / 2 && p.y - p.h / 2 < c.h; }); };
+      for (const p of I.pics) if (!behind(p)) { const k = n[p.h > p.w * 0.95 ? 0 : 1]++; painting(B, p, p.home ? 3 * (k >> 1) + 1 + (k & 1) : k); }      // (the state house hangs in no home)
+    }
+    if (I.marks) { page(); hallPage(); yield; for (const m of I.marks) { const P = Piece(B, GRID, m.x, m.z, Math.round(m.nx), Math.round(m.nz)), q = MARKS[m.k] || ART[m.k]; if (q) q(P, MARKS[m.k] ? m : 0.5, B, Math.atan2(m.nx, m.nz)); } }
+    for (const f of I.furn || []) { yield; B.furn(f.n, f.x, f.z, f.yaw, f.o || undefined); }
+    for (const s of I.sets || []) { yield; SETS[s.k](B, s, Math.atan2(s.nx, s.nz)); }
+    if (FP.wheel) for (const s of stars) FP.wheel(B, s.x, s.z, s.half, B.fy, s.cols || { light: 0xe9e0cc, dark: 0x7d6a4c, ground: 0xcfc4ae, ring: 0x5f6e62, line: 0xb89a5c, corner: 0xded5c3 });
+    // the ceiling, and the light on all of it: each lamp in its own room
+    for (const r of I.rooms || []) B.plane(r.x0, r.z0, r.x1, r.z1, r.y == null ? B.ceil - 0.012 : r.y, r.m || "plaster", r.tint, { down: true, cell: low ? 1.7 : 1.5 });
+    const roomAt = function (x, z) { for (const r of looks) if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) return r; for (let i = floors.length - 1; i > 0; i--) { const f = floors[i]; if (x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1) return f; } return null; };
+    for (const l of I.lights || []) { const r = roomAt(l.x, l.z); if (l.lit === false) B.fixture(l.x, l.z, l); else B.light(l.x, l.z, { kind: l.kind || "none", r: l.r, i: l.i, wide: l.wide, metal: l.metal, rect: r ? { x0: r.x0 - 0.3, x1: r.x1 + 0.3, z0: r.z0 - 0.3, z1: r.z1 + 0.3 } : undefined }); }
+  }
+  // a ring round a point: flat in the floor (y0 alone), or a beam round a rotunda with its two faces and its soffit
+  function ringOf(B, g) {
+    const n = phone() ? 40 : 64, yf = B.fy + 0.003, key = g.m || "stone", bk = B.bucket(key), c = B.paint(g.t), sc = (CBZ.FITOUT_TEX_SCALE || {})[key] || 2, flat = g.y1 == null;
+    const fn = function () {
+      const strip = function (at, nrm) { const o = bk.pos.length / 3; for (let i = 0; i <= n; i++) { const a = i / n * 2 * Math.PI, C = Math.cos(a), Z = Math.sin(a), q = at(C, Z, a), m = nrm(C, Z); for (const p of q) { bk.pos.push(p[0], p[1], p[2]); bk.nor.push(m[0], m[1], m[2]); bk.col.push(c[0], c[1], c[2]); bk.uv.push(p[3] / sc, p[4] / sc); } } for (let i = 0; i < n; i++) { const a = o + i * 2; bk.idx.push(a, a + 1, a + 3, a, a + 3, a + 2); } };
+      const P = function (r, C, Z, y, u, v) { return [g.x + C * r, y, g.z + Z * r, u, v]; };
+      if (flat) return strip(function (C, Z) { const a = P(g.r0, C, Z, yf), d = P(g.r1, C, Z, yf); return [a, d].reverse().map(function (p) { p[3] = p[0] + B.ox; p[4] = -(p[2] + B.oz); return p; }); }, function () { return [0, 1, 0]; });
+      strip(function (C, Z, a) { return [P(g.r1, C, Z, g.y1, a * g.r1, g.y1), P(g.r1, C, Z, g.y0, a * g.r1, g.y0)]; }, function (C, Z) { return [C, 0, Z]; });
+      strip(function (C, Z, a) { return [P(g.r0, C, Z, g.y0, a * g.r0, g.y0), P(g.r0, C, Z, g.y1, a * g.r0, g.y1)]; }, function (C, Z) { return [-C, 0, -Z]; });
+      strip(function (C, Z) { return [P(g.r0, C, Z, g.y0), P(g.r1, C, Z, g.y0)].reverse().map(function (p) { p[3] = p[0] + B.ox; p[4] = p[2] + B.oz; return p; }).reverse(); }, function () { return [0, -1, 0]; });
+    }; fn.w = n * (flat ? 2 : 6); fn.s = 9; B.later.push(fn);
   }
 
   /* HOW ITS SHELVES ARE LAID (city/storegoods.js PROFILE's own fields), by form. */
@@ -1343,6 +1640,6 @@
   for (const k of ["bistro", "chowder", "tavern", "noodle", "taqueria", "grill"]) GOODS[k] = { walls: [1], wallStart: 7.0, lanes: 0, cooler: 2, coffee: false, maxBays: 2, fromBack: true, warmer: false };
   const RETAIL = { lumber: 1, corner: 1, grocer: 1, liquor: 1, news: 1, dutyfree: 1, produce: 1, butcher: 1, fishmonger: 1, bakery: 1, deli: 1, books: 1, outfitter: 1, blasting: 1 };       // no kitchen pass, a stockroom beside the counter
 
-  CBZ.fitoutRooms = { formOf: formOf, look: look, ceiling: ceiling, counter: counter, LOOKS: LOOKS, room: function (f) { return ROOMS[f] || null; }, nameOf: nameOf,
-    goodsProfile: function (lot, kind) { let T = null; try { T = lot && CBZ.shopTrade && CBZ.shopTrade(lot, kind); } catch (e) { /* a lot with no sign */ } return (T && T.id === "outdoors" && GOODS.outdoors) || GOODS[formOf(lot, kind)] || null; }, retail: function (f) { return !!RETAIL[f]; }, civic: function (k) { return CIVIC[k] || null; }, civicCeiling: civicCeiling, civicWalls: civicWalls, notices: notices, parts: function (f) { return PARTS[f] || null; }, chairOf: function (f) { return CHAIR[f] || null; }, walls: walls, arts: arts, ART: ART, page: page, UVR: UVR, hallPage: hallPage, signUV: signUV, HUV: HUV, books: books, printedBooks: printedBooks };
+  CBZ.fitoutRooms = { formOf: formOf, tenantWalls: tenantWalls, look: look, ceiling: ceiling, counter: counter, LOOKS: LOOKS, room: function (f) { return ROOMS[f] || null; }, nameOf: nameOf,
+    goodsProfile: function (lot, kind) { let T = null; try { T = lot && CBZ.shopTrade && CBZ.shopTrade(lot, kind); } catch (e) { /* a lot with no sign */ } return (T && T.id === "outdoors" && GOODS.outdoors) || GOODS[formOf(lot, kind)] || null; }, retail: function (f) { return !!RETAIL[f]; }, civic: function (k) { return CIVIC[k] || null; }, civicCeiling: civicCeiling, civicWalls: civicWalls, rug: carpetOf, hallOf: hallOf, stood: stood, hexesOf: hexesOf, roomWalls: roomWalls, storey: storey, notices: notices, parts: function (f) { return PARTS[f] || null; }, chairOf: function (f) { return CHAIR[f] || null; }, walls: walls, arts: arts, ART: ART, page: page, UVR: UVR, hallPage: hallPage, signUV: signUV, HUV: HUV, books: books, printedBooks: printedBooks };
 })();

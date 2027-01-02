@@ -1226,7 +1226,9 @@
     let cutT = 0;
     function send(M) { const P = M.P; M.mesh.visible = P.n > 0; if (P.n) for (const a in P.A) { const at = P.A[a]; at.needsUpdate = true; at.clearUpdateRanges(); at.addUpdateRange(0, P.n * at.itemSize); } }
     // cam: optional THREE camera or {x,y,z, fx,fz} in WORLD space; defaults to CBZ.camera
-    function commit(cam) {
+    // px: the height of the picture, when this is a second camera's (a television's, a monitor's): a cut of its own, that
+    // leaves no trace in what the player's next cut knows of everybody (his forms, his fades)
+    function commit(cam, px) {
       shown.fill(0, 0, n);
       if (dead) return 0;
       if (!LOOKS.length) look({});
@@ -1276,8 +1278,8 @@
       // (FOV < 50 deg), stretch d1/d2 by angular magnification so distant
       // crowd targets keep the better body.
       const zoomK = (C && C.fov > 0 && C.fov < 50) ? Math.min(3.5, 60 / C.fov) : 1.0;
-      const d0Lim = TIER.d0 * zoomK, d1Lim = TIER.d1 * zoomK, tall = 0.866 * (CBZ.renderer && CBZ.renderer.domElement && CBZ.renderer.domElement.height || 1000) / Math.tan((C && C.fov > 0 ? C.fov : 60) * Math.PI / 360), d2Lim = Math.min(TIER.d2 * zoomK, tall / PX_MID), d3Lim = Math.min(TIER.d3 * zoomK, tall / PX_TINY);      // (tall / d: how many points of the screen he is)
-      let n1 = 0, n2 = 0, n3 = 0; own1.fill(0); own2.fill(0); cutN++;
+      const d0Lim = TIER.d0 * zoomK, d1Lim = TIER.d1 * zoomK, tall = 0.866 * (px || CBZ.renderer && CBZ.renderer.domElement && CBZ.renderer.domElement.height || 1000) / Math.tan((C && C.fov > 0 ? C.fov : 60) * Math.PI / 360), d2Lim = Math.min(TIER.d2 * zoomK, tall / PX_MID), d3Lim = Math.min(TIER.d3 * zoomK, tall / PX_TINY);      // (tall / d: how many points of the screen he is)
+      let n1 = 0, n2 = 0, n3 = 0; own1.fill(0); own2.fill(0); if (!px) cutN++;
       // form f of him: 1 near, 2 light, 3 thin (up: its upper half), 4 mid, 5 tiny
       const formMesh = function (f, up, body) { return f === 3 && up && busts ? busts[body] : meshes[body * NL + f - 1]; };
       const forms = L.forms; forms.fill(0);
@@ -1291,7 +1293,7 @@
         const lk = LOOKS[slook[i]] || LOOKS[0], body = lk.body;
         const Cl = CLIPS[sclip[i]];
         const dx = sx[i] - cx, dz = sz[i] - cz, d = Math.sqrt(dx * dx + dz * dz);
-        const key = skey[i], known = key >= 0 && kC[key] === cutN - 1, was = known ? kL[key] : 0;
+        const key = px ? -1 : skey[i], known = key >= 0 && kC[key] === cutN - 1, was = known ? kL[key] : 0;
         if (key >= 0) {
           if (known && pClip[key] !== Cl.index) { qClip[key] = pClip[key]; qPh[key] = pPh[key]; qRt[key] = pRt[key]; qT[key] = cutT; } else if (!known) qT[key] = -1e4;
           pClip[key] = Cl.index; pPh[key] = sph[i]; pRt[key] = srate[i];

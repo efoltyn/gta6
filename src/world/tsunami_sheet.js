@@ -240,7 +240,7 @@
     });
     MARKS.forEach((k, o) => { let up = false; for (let p = o; p; p = p.parent) if (p === R) { up = true; break; } if (!up) unmark(o); });
     L.sort((a, b) => a[0] - b[0]);
-    for (const [, o] of L) { if (MARKS.size >= MOST) break; const k = new THREE.Mesh(o.geometry, markMat); k._floodMark = true; k.name = "flood mark"; k.raycast = () => {}; k.matrixAutoUpdate = false; k.renderOrder = -0.97; k.castShadow = false; k.receiveShadow = true; k.frustumCulled = o.frustumCulled; k.userData = { transient: true, noCoat: true, packAll: true, dynamic: true }; o.add(k); k.matrixWorld.copy(o.matrixWorld); k.updateMatrixWorld(true); MARKS.set(o, k); }
+    for (const [, o] of L) { if (MARKS.size >= MOST) break; const k = new THREE.Mesh(o.geometry, markMat); k._floodMark = true; k.name = "flood mark"; k.raycast = CBZ.noRay; k.matrixAutoUpdate = false; k.renderOrder = -0.97; k.castShadow = false; k.receiveShadow = true; k.frustumCulled = o.frustumCulled; k.userData = { transient: true, noCoat: true, packAll: true, dynamic: true }; o.add(k); k.matrixWorld.copy(o.matrixWorld); k.updateMatrixWorld(true); MARKS.set(o, k); }
   }
   function unmark(o) { const k = MARKS.get(o); if (k && k.parent) k.parent.remove(k); MARKS.delete(o); }
   function unmarkAll() { MARKS.forEach((k, o) => unmark(o)); }

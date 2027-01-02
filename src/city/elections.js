@@ -988,7 +988,7 @@
   // ============================================================
   //  THE PLAYER SOCKET — the three reads and the one write that turn the
   //  finished-but-unreachable player path above into a reachable one.
-  //  city/candidacy.js is the PRODUCER (it owns g.cityRun, the filing fee,
+  //  city/candidacy.js is the PRODUCER (it owns g.cityRun, the platform,
   //  the petition and the campaign jobs); this file stays the RETURNING
   //  OFFICER and owns nothing about how a run is earned.
   // ============================================================

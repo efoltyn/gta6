@@ -319,7 +319,7 @@
     const L = [[HM ? HM.L[0].geometry : heapGeo(true), m, HEAP_FINE], [HM ? HM.L[1].geometry : heapGeo(false), m, HEAP_MAX], [flat, gm, HEAP_MAX]].map(function (q, i) {
       const im = new THREE.InstancedMesh(q[0], q[1], q[2]);
       im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(q[2] * 3), 3);
-      im.name = ["ruins", "ruins far", "ruin dust"][i]; im.count = 0; im.frustumCulled = false; im.matrixAutoUpdate = false; im.castShadow = false; im.receiveShadow = true; im.raycast = function () {};
+      im.name = ["ruins", "ruins far", "ruin dust"][i]; im.count = 0; im.frustumCulled = false; im.matrixAutoUpdate = false; im.castShadow = false; im.receiveShadow = true; im.raycast = CBZ.noRay;
       im.userData.dynamic = im.userData.cullLocked = true; if (i === 2) im.renderOrder = 1;
       root.add(im); return im;
     });

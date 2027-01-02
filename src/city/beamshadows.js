@@ -90,7 +90,7 @@
     g.setAttribute("position", pos); g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); g.setIndex(idx);
     const floor = new THREE.Mesh(g, black(texWedge)), wall = new THREE.Mesh(cardGeo, black(texMan));
     floor.matrixAutoUpdate = false; floor.renderOrder = 2.5; wall.renderOrder = 2.5;       // over the pools of light (2), under the lit air (3)
-    for (const m of [floor, wall]) { m.visible = false; m.frustumCulled = false; m.userData.mover = true; m.userData.roadPaint = true; m.raycast = function () {}; CBZ.scene.add(m); }
+    for (const m of [floor, wall]) { m.visible = false; m.frustumCulled = false; m.userData.mover = true; m.userData.roadPaint = true; m.raycast = CBZ.noRay; CBZ.scene.add(m); }
     return { who: null, key: null, beam: 0, floor: floor, wall: wall, k: 0, seen: false, cast: 0, t: LONG, hit: { hit: false, wall: false, t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 1, nz: 0 }, rows: new Float32Array(ROWS), tick: 0 };
   }
 
@@ -125,7 +125,7 @@
     });
     m.name = "eyeshine";
     eyes.pts = new THREE.Points(g, m);
-    eyes.pts.frustumCulled = false; eyes.pts.matrixAutoUpdate = false; eyes.pts.renderOrder = 4; eyes.pts.raycast = function () {};
+    eyes.pts.frustumCulled = false; eyes.pts.matrixAutoUpdate = false; eyes.pts.renderOrder = 4; eyes.pts.raycast = CBZ.noRay;
     eyes.pts.userData.mover = true;
     CBZ.scene.add(eyes.pts);
     return eyes.pts;

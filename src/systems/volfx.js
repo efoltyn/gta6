@@ -875,7 +875,7 @@
         m.visible = false;
         m.castShadow = false; m.receiveShadow = false;
         m.userData.noHit = true; m.userData.transient = true;
-        m.raycast = function () {};
+        m.raycast = CBZ.noRay;
         scene.add(m);
         slots.push({ mesh: m, U: m.material.uniforms, kind: kind, live: false, t: 0, born: 0 });
       }
@@ -1445,7 +1445,7 @@
       sparkMesh.frustumCulled = false;
       sparkMesh.renderOrder = 10;
       sparkMesh.userData.noHit = true; sparkMesh.userData.transient = true;
-      sparkMesh.raycast = function () {};
+      sparkMesh.raycast = CBZ.noRay;
       sparkMesh.visible = false;
       scene.add(sparkMesh);
     } catch (e) { sparkMesh = null; }
@@ -1639,7 +1639,7 @@
       clodMesh.frustumCulled = false;
       clodMesh.renderOrder = 8;
       clodMesh.userData.noHit = true; clodMesh.userData.transient = true;
-      clodMesh.raycast = function () {};
+      clodMesh.raycast = CBZ.noRay;
       clodMesh.visible = false;
       scene.add(clodMesh);
     } catch (e) { clodMesh = null; }
@@ -1822,7 +1822,7 @@
     if (!g && glares.length < GLARE_CAP) {
       const sp = new THREE.Sprite(glareMat());
       sp.name = "volfxGlare"; sp.renderOrder = 70; sp.frustumCulled = false;
-      sp.userData.noHit = true; sp.userData.transient = true; sp.raycast = function () {};
+      sp.userData.noHit = true; sp.userData.transient = true; sp.raycast = CBZ.noRay;
       scene.add(sp);
       g = { sp: sp, live: false };
       glares.push(g);

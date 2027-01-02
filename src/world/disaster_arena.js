@@ -4517,7 +4517,7 @@
         const first = src.find(Boolean), one = new THREE.Mesh(g, first.material);
         one.name = glass ? "island-doors-shut-glass" : "island-doors-shut";
         one.castShadow = false; one.receiveShadow = first.receiveShadow; one.renderOrder = first.renderOrder;
-        one.matrixAutoUpdate = false; one.raycast = function () {};      // (a ray finds the door itself)
+        one.matrixAutoUpdate = false; one.raycast = CBZ.noRay;      // (a ray finds the door itself)
         root.add(one);
         return one;
       };

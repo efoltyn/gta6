@@ -4241,64 +4241,75 @@
   }
   CBZ.cityParkedModelAt = parkedModelAt;
   /* ONE SHAPE FOR EVERY CAR'S RECORD, as for people (entities/character.js Rig says why):
-     what cars get sooner or later stands here from the start, empty. */
+     what cars get sooner or later stands here from the start, empty. In Safari the first lot only (city/peds.js Ped says
+     why: with 516 fields, as it was, every car had a shape and a map of 28 KB to itself): what one in fifty has. */
+  const SAFARI = typeof navigator !== "undefined" && /Apple/.test(navigator.vendor || "");
   function Car() {
     this.group = this.pos = this.heading = this.vertical = this.model = this.v = this.vx = this.vz = this.color = this.stolen = this.player =
     this.ai = this.lane = this.road = this.dirSign = this.dead = this.driver = this.pullover = this.ranRedCD = this.turnCD = this.npcWanted =
     this.npcDriver = this.dwell = this.stopT = this.roadRageTarget = this.roadRageT = this.playerHitCD = this._bk = this.dims = this.mass =
-    this.repair = this._deferred = this.mods = this._builtN = this._persist = this.engineHp = this.baseV = this.abandoned = this.wreckT =
-    this.reckless = this.spin = this.parked = this.turning = this.crumple = this.laneIdx = this.seatOcc = this.destX = this.destZ = this.style =
-    this.occ = this._crewAt = this._routeDrive = this._smoking = this._terrY = this._rrDrive = this._parkX = this._terrPitch = this._terrRoll = this._parkZ =
-    this._parkH = this._occOwnsDriver = this._drivebyInRange = this._driveby = this._smkT = this._mustTurn = this._occRigged = this._parts =
-    this._crewIn = this._roll = this._trafficStep = this._tankHp = this._hullSpec = this._backT = this._playerCarFeel = this._offGround = this._berthId = this._thread =
-    this._runaway = this._fluid = this._playerLeft = this._fuel = this._isFuelTanker = this._afterBuild = this._intActive = this._tankLeaks =
-    this._deckTried = this._tankExploded = this._cruiser = this._sweepX = this._crash = this._sweepZ = this._terrVy = this._waveHeave =
-    this._deckRig = this._terrGZ = this._stopJ = this._proxyRetry = this._susp = this._seatModel = this._sweepF = this._fencePushAt =
-    this._propParked = this._stopT = this._patrolCar = this._terrGX = this._wheelRolled = this._prevLane = this._dress = this._rageT = this._waitT =
-    this._outT = this._lampsOn = this._jamT = this._v0 = this._round = this._cside = this._trunkSpec = this._yacht = this._roadBody = this._passed =
-    this._panicT = this._faceT = this._deliveryStation = this._engAt = this._tankMaxHp = this._fuelCap = this._seatX = this._brakeOn = this._yield =
-    this._seatZ = this._rollNow = this._suspV = this._askew = this._seaCrewed = this._garageTried = this._swatPhase = this._surfProf = this._shotDmg =
-    this._occUnmade = this._left = this._pitchNow = this._wallHit = this._waveY = this._solids = this._stuckT = this._csTable = this._occFrame = this._proxySwF =
-    this._lodTrack = this._proxy = this._occDriver = this._occPass = this._wayHit = this._matSwapN = this._prevLaneIdx = this._sleep =
-    this._panicBailed = this._tailMeshes = this._through = this._barred = this._skirtT = this._tailVisual = this._arenaRoot = this._swatRetarget =
-    this._shed = this._wiOx = this._wiOz = this._wiOver = this._farD = this._farBody = this._farPass = this._farK = this._farRow = this._home = this._proxyRec = this._wasShed =
+    this.repair = this._deferred = this._builtN = this._persist = this.engineHp = this.baseV = this.abandoned = this.wreckT = this.reckless =
+    this.spin = this.parked = this.turning = this.crumple = this.laneIdx = this.seatOcc = this.destX = this.destZ = this.occ = this._crewAt =
+    this._routeDrive = this._terrY = this._parkX = this._terrPitch = this._terrRoll = this._parkZ = this._parkH = this._occOwnsDriver =
+    this._mustTurn = this._parts = this._trafficStep = this._hullSpec = this._backT = this._offGround = this._berthId = this._thread =
+    this._runaway = this._playerLeft = this._afterBuild = this._intActive = this._cruiser = this._sweepX = this._crash = this._sweepZ =
+    this._terrVy = this._deckRig = this._terrGZ = this._proxyRetry = this._susp = this._seatModel = this._sweepF = this._fencePushAt =
+    this._propParked = this._terrGX = this._wheelRolled = this._prevLane = this._dress = this._rageT = this._waitT = this._lampsOn = this._v0 =
+    this._round = this._cside = this._yacht = this._roadBody = this._faceT = this._seatX = this._brakeOn = this._seatZ = this._suspV = this._askew =
+    this._seaCrewed = this._garageTried = this._surfProf = this._occUnmade = this._left = this._wallHit = this._stuckT = this._csTable =
+    this._occFrame = this._proxySwF = this._lodTrack = this._proxy = this._occDriver = this._occPass = this._wayHit = this._sleep =
+    this._tailMeshes = this._through = this._barred = this._skirtT = this._tailVisual = this._arenaRoot = this._shed = this._wiOx = this._wiOz =
+    this._wiOver = this._farD = this._farBody = this._farPass = this._farK = this._farRow = this._home = this._proxyRec = this._wasShed =
     this._kerbParked = this._lotParked = this._wayAt = this._ground = this._way = this.trafArch = this.honkCD = this.blockedT = this._cruiseTuned =
-    this._wetX = this._wetZ = this._wetT = this._wet = this._vsl = this._acc = this._mul = this._late = this._greenAt = this._aidT = this._blobSlot = this._plan = this._hero = this._rbBar =
-    this._luck = this._wheelList = this._wheelVis = this._wsHead = this._wsSteer = this._suspH = this._suspP = this._aiSteer = this._wakeStamp =
-    this._wakePrevV = this._wakeThr = this.npcViolation = this.hold = this._marinaResident = this._wakeOx = this._wakeOz = this._motelParked =
-    this.swayPhase = this._panicWait = this._panicX = this._panicZ = this._occTryT = this._parked = this._milliCar = this._engLeak = this._indoorCar =
-    this._indoorKind = this._indoorFloorY = this._showroomRec = this._noParkReclaim = this._govParked = this._stab = this._stabLift = this._flowVx =
-    this._flowVz = this._skAir = this._grounded = this._stabDrop = this._emergency = this.kind = this.state = this._emgClaimed = this._swatVan =
-    this._swatAge = this._swatOrigin = this._swatTeam = this._parkedUnit = this._firehouse = this._firehouseBay = this._off = this._shooT =
-    this._heldT = this._fixture = this._asks = this._from = this._matSwapF = this._segT = this._seg = this._asideT = this._world = this.owned =
-    this.tgt = this.loadKg = this.steel = this._mk = this._mkOf = this.speed = this.flung = this.armoredAggroed = this.armoredHull = this.detailStyle = this.lightsOff =
-    this.lastCrashScore = this._pullHoldT = this._arrestRide = this._flats = this._onFire = this._pursuit = this._lift = this._yawRate = this._fuse =
-    this._blast = this._burnByPlayer = this._perfBaseFeel = this._cbzDrive = this._airY = this._airVy = this._captive = this._unitResp = this._flooded =
-    this._liftUp = this._mark = this._trunk = this._anchor = this._scrapeAmt = this._pitch = this._airPitch = this._gunSeenT = this._gigFare =
-    this._odo = this._warm = this._warmAt = this._handbrake = this._dashD = this._boatRec = this._gigLate = this._jackDone = this._airRoll = this._airborne = this._gunLowered = this._yoursErrand = this._fireT =
-    this._gunMount = this._rimT = this._steerInput = this._burnTickCD = this._modLaunchCD = this._huskT = this._gig = this._gigBest = this._standing =
-    this._burnsOut = this._fuseOnly = this._everDriven = this._anchorLight = this._agroundNoted = this._post = this._deadNoted = this._boatKey =
-    this._suspGy = this._gigProp = this._scrapeT = this._beltT = this._waterT = this._engineCutNoted = this._islandCar = this._campaignBaseV0 =
-    this._mpBites = this._lockupRec = this._suspGv = this._tireT = this._duty = this._pullFleeT = this._callWay = this._calmT = this._backH =
-    this._lawMv = this._lostYou = this._kept = this._heldBy = this._goes = this._twCol = this._standByT = this._steerAngle = this._rocketSide =
-    this._black = this._losCD = this._lockupWasPersist = this._captSalvaged = this._cineLocked = this._repo = this._yachtHoldCar = this._unitShotT =
-    this._gigKind = this._dyn = this._swatDeployT = this._bentT = this._csBrakeT = this._captives = this._pirArena = this._modFx = this._lorry =
-    this._throttleCmd = this._roadblock = this._shotT = this._rbLeave = this._unitRamT = this._twLift = this._drift = this._noseT = this._skid =
-    this._slipAngle = this._sentMen = this._unitFiredT = this._scrapped = this._trim = this._reap = this._exploded = this._dynP = this._modPodPick =
-    this._custodyRide = this._crewCar = this._drvHeading = this._kites = this._fenceBreakAt = this._dynLast = this._military = this._captCrewed =
-    this._unitRamTier = this._rocket = this._rocketKg = this._custodyUnit = this._gear = this._gigGoal = this._stopRefused = this._steerZ =
-    this._bagCargo = this._csShapeKey = this._planing = this._callStuck = this._cage = this._islandSpot = this._husk = this._pauseT = this._rev =
-    this._steerX = this._gigTarget = this._crashFire = this._cbzCrew = this._perf = this._lastThrottle = this._gunFree = this._weaponPropId =
-    this._cbzCrushed = this._presGateCar = this._twRolled = this._pane = this._csShape = this._onApproach = this._islandBoat = this._prisonStaffCar =
-    this._drvOut = this._uturn = this._turnTry = this._flatVis = this._perfGearTorque = this._papers = this._pirateBoat = this._gigCompany = this._beatT =
-    this._mate = this._returned = this._beltGun = this._cornerT = this._chopHis = this._gunHidden = this._rbForce = this._pairT =
-    this._swatDeployIdx = this._callBest = this._radioT = this._iqSlot = this._holdFireT = this._stagDt = this._seizing = this._exitPt = this._swO =
-    this._lead = this._rageBoost = this._sweepGoal = this._rush =
-    this._carBlastId = this._cargo = this._cargoFor = this._emBank = this._emgBar = this._legX = this._legZ = this._noCargo = this._pullSlowAt =
-    this._revT = this._shooH = this._swatDeployed = this._under = this._overAt = this._overrun = this._press = this._crunch = this._crunchT = this._crunchN = this._tillBal = this._tillSpec =
-    this.armoredCracked = this.armoredGuards = this.armoredGuardsOut = this.armoredHaul = this.armoredTruck = this.beaconT = this.cx = this.cz =
-    this.fleeT = this.fullRoute = this.grp = this.police = this.roadDir = this.route = this.routeI = this.siren = this.stuckT = this.t =
-    this.target = this.tx = this.tz = this._proxyTry = this.give = this._morgueScene = this._rearOpenT = this._rearPosed = this._emgRear = this._slipCD = undefined;
+    this._wetX = this._wetZ = this._wetT = this._wet = this._vsl = this._acc = this._mul = this._late = this._greenAt = this._aidT = this._blobSlot =
+    this._plan = this._hero = this._rbBar = this._wheelList = this._wheelVis = this._wsHead = this._wsSteer = this._suspH = this._suspP =
+    this._aiSteer = this.npcViolation = this._marinaResident = this._motelParked = this.swayPhase = this._govParked = this._emergency = this.kind =
+    this.state = this._off = this._shooT = this._heldT = this._from = this._segT = this._seg = this.steel = this._mk = this._mkOf = this._uturn =
+    this._turnTry = this._emBank = this._emgBar = this._shooH = this.beaconT = this.cx = this.cz = this.fleeT = this.grp = this.police =
+    this.roadDir = this.route = this.routeI = this.siren = this.stuckT = this.t = this.target = this.tx = this.tz = this._proxyTry = this.give =
+    this._morgueScene = this._fow = this._fowX = this._fowZ = this._isMarineHull = this._wiWet = this._wiY = this._midWait = this._seatHeld =
+    this._builds = this._nextJ = this._nextJDir = this._nextJR = this._offJ = this._offJR = this._threadBuf = this._route = this._parkFarHold =
+    this._thinks = this._axle = this._foe = this._cabD = this._cabWas = this._fleetId = this._lawOrigin = this._mcHp = this._motorcade =
+    this._shutIn = undefined;
+    if (!SAFARI) {
+      this.mods = this.style = this._smoking = this._rrDrive = this._drivebyInRange = this._driveby = this._smkT = this._occRigged = this._crewIn =
+      this._roll = this._tankHp = this._playerCarFeel = this._fluid = this._fuel = this._isFuelTanker = this._tankLeaks = this._tankExploded =
+      this._waveHeave = this._stopJ = this._stopT = this._patrolCar = this._outT = this._jamT = this._trunkSpec = this._passed = this._panicT =
+      this._deliveryStation = this._engAt = this._tankMaxHp = this._fuelCap = this._yield = this._rollNow = this._swatPhase = this._shotDmg =
+      this._pitchNow = this._waveY = this._solids = this._matSwapN = this._prevLaneIdx = this._panicBailed = this._swatRetarget = this._luck =
+      this._wakeStamp = this._wakePrevV = this._wakeThr = this.hold = this._wakeOx = this._wakeOz = this._panicWait = this._panicX = this._panicZ =
+      this._occTryT = this._parked = this._milliCar = this._engLeak = this._indoorCar = this._indoorKind = this._indoorFloorY = this._showroomRec =
+      this._noParkReclaim = this._stab = this._stabLift = this._flowVx = this._flowVz = this._skAir = this._grounded = this._stabDrop =
+      this._emgClaimed = this._swatVan = this._swatAge = this._swatOrigin = this._swatTeam = this._parkedUnit = this._firehouse =
+      this._firehouseBay = this._fixture = this._asks = this._matSwapF = this._asideT = this._world = this.owned = this.tgt = this.loadKg =
+      this.speed = this.flung = this.armoredAggroed = this.armoredHull = this.detailStyle = this.lightsOff = this.lastCrashScore = this._pullHoldT =
+      this._arrestRide = this._flats = this._onFire = this._pursuit = this._lift = this._yawRate = this._fuse = this._blast = this._burnByPlayer =
+      this._perfBaseFeel = this._cbzDrive = this._airY = this._airVy = this._captive = this._unitResp = this._flooded = this._liftUp = this._mark =
+      this._trunk = this._anchor = this._scrapeAmt = this._pitch = this._airPitch = this._gunSeenT = this._gigFare = this._odo = this._warm =
+      this._warmAt = this._handbrake = this._dashD = this._boatRec = this._gigLate = this._jackDone = this._airRoll = this._airborne =
+      this._gunLowered = this._yoursErrand = this._fireT = this._gunMount = this._rimT = this._steerInput = this._burnTickCD = this._modLaunchCD =
+      this._huskT = this._gig = this._gigBest = this._standing = this._burnsOut = this._fuseOnly = this._everDriven = this._anchorLight =
+      this._agroundNoted = this._post = this._deadNoted = this._boatKey = this._suspGy = this._gigProp = this._scrapeT = this._beltT = this._waterT =
+      this._engineCutNoted = this._islandCar = this._campaignBaseV0 = this._mpBites = this._lockupRec = this._suspGv = this._tireT = this._duty =
+      this._pullFleeT = this._callWay = this._calmT = this._backH = this._lawMv = this._lostYou = this._kept = this._heldBy = this._goes =
+      this._twCol = this._standByT = this._steerAngle = this._rocketSide = this._black = this._losCD = this._lockupWasPersist = this._captSalvaged =
+      this._cineLocked = this._repo = this._yachtHoldCar = this._unitShotT = this._gigKind = this._dyn = this._swatDeployT = this._bentT =
+      this._csBrakeT = this._captives = this._pirArena = this._modFx = this._lorry = this._throttleCmd = this._roadblock = this._shotT =
+      this._rbLeave = this._unitRamT = this._twLift = this._drift = this._noseT = this._skid = this._slipAngle = this._sentMen = this._unitFiredT =
+      this._scrapped = this._trim = this._reap = this._exploded = this._dynP = this._modPodPick = this._custodyRide = this._crewCar =
+      this._drvHeading = this._kites = this._fenceBreakAt = this._dynLast = this._military = this._captCrewed = this._unitRamTier = this._rocket =
+      this._rocketKg = this._custodyUnit = this._gear = this._gigGoal = this._stopRefused = this._steerZ = this._bagCargo = this._csShapeKey =
+      this._planing = this._callStuck = this._cage = this._islandSpot = this._husk = this._pauseT = this._rev = this._steerX = this._gigTarget =
+      this._crashFire = this._cbzCrew = this._perf = this._lastThrottle = this._gunFree = this._weaponPropId = this._cbzCrushed = this._presGateCar =
+      this._twRolled = this._pane = this._csShape = this._onApproach = this._islandBoat = this._prisonStaffCar = this._drvOut = this._flatVis =
+      this._perfGearTorque = this._papers = this._pirateBoat = this._gigCompany = this._beatT = this._mate = this._returned = this._beltGun =
+      this._cornerT = this._chopHis = this._gunHidden = this._rbForce = this._pairT = this._swatDeployIdx = this._callBest = this._radioT =
+      this._iqSlot = this._holdFireT = this._stagDt = this._seizing = this._exitPt = this._swO = this._lead = this._rageBoost = this._sweepGoal =
+      this._rush = this._carBlastId = this._cargo = this._cargoFor = this._legX = this._legZ = this._noCargo = this._pullSlowAt = this._revT =
+      this._swatDeployed = this._under = this._overAt = this._overrun = this._press = this._crunch = this._crunchT = this._crunchN = this._tillBal =
+      this._tillSpec = this.armoredCracked = this.armoredGuards = this.armoredGuardsOut = this.armoredHaul = this.armoredTruck = this.fullRoute =
+      this._rearOpenT = this._rearPosed = this._emgRear = this._slipCD = undefined;
+    }
   }
   Car.prototype = Object.prototype;
   function carRecord(o) { const c = new Car(); for (const k in o) c[k] = o[k]; return c; }

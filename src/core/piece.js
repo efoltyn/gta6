@@ -9,13 +9,14 @@
 
    CBZ.Piece is that box. To everybody it is a THREE.Mesh: instanceof, isMesh, its methods, its fields. But its place, size,
    turn, matrices and layer are made when somebody asks for one of them, and given back when it is hidden and nobody has asked
-   for ten seconds; between times there are its numbers. It is born as its numbers. What it was before is what it is again, to
+   for five seconds; between times there are its numbers. It is born as its numbers. What it was before is what it is again, to
    the bit: it is only given back if the matrices it has are those its numbers and its parent make, and nothing of its own
    hangs on it.
      new CBZ.Piece(geometry, material, x, y, z, sx, sy, sz)
      CBZ.worldOf(o, M)    where it stands, for whoever only wants to know that: o.matrixWorld of anything, and of a piece that
                           is numbers the same matrix, worked out into M. WHOEVER WALKS MANY WALLS ASKS THIS WAY (core/losgrid.js
                           read .matrixWorld of all of them at every rebuild, and all of them were full again)
+     CBZ.sizeOf(o, V), CBZ.placeOf(o, V)   its scale and its position in the same way: V holds them if it is only numbers
      CBZ.dataOf(o)        its userData if it has any (null: none), without making one
      CBZ.thinPiece(p, now)  core/heldpack.js, as it walks the scene: true if it is only numbers now
      CBZ.pieceStats       { made, thin, again }: how many were made, are numbers now, were asked for again
@@ -25,10 +26,11 @@
   "use strict";
   const CBZ = window.CBZ, THREE = window.THREE;
   if (!CBZ || !THREE || !THREE.Mesh || CBZ.Piece) return;
-  const REST = 600, OFTEN = 12;                    // frames unasked; times made again, and then it stays
+  const REST = 300, OFTEN = 12;                    // sixtieths of a second unasked; times made again, and then it stays
   const S = CBZ.pieceStats = { made: 0, thin: 0, again: 0 };
-  let tick = 0; if (CBZ.onAlways) CBZ.onAlways(0.02, function () { tick++; });
-  const EMPTY = Object.freeze([]), sample = new THREE.Object3D(), turnQ = sample.rotation._onChangeCallback, turnE = sample.quaternion._onChangeCallback, shared = sample.rotation._q === sample.quaternion;
+  // (time, not frames: at fifteen of them a second six hundred were forty seconds, and a town's walls stood whole all that while)
+  let tick = 0; if (CBZ.onAlways) CBZ.onAlways(0.02, function () { tick = performance.now() * 0.06; });
+  const EMPTY = Object.freeze([]), sample = new THREE.Object3D(), shared = sample.rotation._q === sample.quaternion;
   let ids = 1e9;                                   // (three counts its own from nought)
 
   function Piece(geometry, material, x, y, z, sx, sy, sz) {
@@ -43,7 +45,7 @@
     this.t = tick;
     this.position = new THREE.Vector3(p._x, p._y, p._z); this.scale = new THREE.Vector3(p._sx, p._sy, p._sz);
     const q = this.quaternion = new THREE.Quaternion(), e = this.rotation = new THREE.Euler();
-    if (shared) { e._q = q; q._e = e; e._onChangeCallback = turnQ; q._onChangeCallback = turnE; }
+    if (shared) { e._q = q; q._e = e; }
     else { e._onChange(function () { q.setFromEuler(e, false); }); q._onChange(function () { e.setFromQuaternion(q, undefined, false); }); }
     if (p._q) q.set(p._q[0], p._q[1], p._q[2], p._q[3]);
     this.matrix = new THREE.Matrix4(); this.matrixWorld = new THREE.Matrix4(); this.layers = new THREE.Layers();
@@ -58,6 +60,16 @@
     return o.parent ? M.multiplyMatrices(o.parent.matrixWorld, M) : M;
   }
   CBZ.worldOf = worldOf;
+  CBZ.sizeOf = function (o, V) { return o.isPiece !== true || o._f !== null ? o.scale : V.set(o._sx, o._sy, o._sz); };
+  CBZ.placeOf = function (o, V) { return o.isPiece !== true || o._f !== null ? o.position : V.set(o._x, o._y, o._z); };
+  // (and the box round a house asks every wall of it: three's own, with the wall's numbers)
+  const _b = new THREE.Box3(), _bm = new THREE.Matrix4(), wholeBox = THREE.Box3.prototype.expandByObject;
+  THREE.Box3.prototype.expandByObject = function (o, precise) {
+    const g = o.geometry;
+    if (o.isPiece !== true || o._f !== null || precise === true || !g || o._ch && o._ch.length) return wholeBox.call(this, o, precise);
+    if (g.boundingBox === null) g.computeBoundingBox();
+    return this.union(_b.copy(g.boundingBox).applyMatrix4(worldOf(o, _bm)));
+  };
   CBZ.dataOf = function (o) { return o.isPiece === true ? o._ud : o.userData; };
   function full(p) {
     S.thin--; S.again++;

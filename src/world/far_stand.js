@@ -40,7 +40,7 @@
         return CBZ.sightFade ? CBZ.sightFade(mat, which, { anchor: "object", swap: { value: FAR_AWAY }, ready: which === "near" ? S.near : S.gone }) : mat;
       },
       // (dynamic: what of it is seen is said here, not by the culler of near things, core/farcull.js; and it is no part to merge)
-      add: function (m) { m.userData.farLod = "stand"; m.userData.dynamic = true; m.raycast = function () {}; m.castShadow = false; m.visible = false; S.far.push(m); return m; },
+      add: function (m) { m.userData.farLod = "stand"; m.userData.dynamic = true; m.raycast = CBZ.noRay; m.castShadow = false; m.visible = false; S.far.push(m); return m; },
       real: function (o) { S.obj = o; if (!S.far.length) { S.k = 1; S.near.value = 1; } },
     };
     if (early.has(key)) S.obj = early.get(key);

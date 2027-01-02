@@ -672,9 +672,8 @@
     }
     if (pose) setHand(ch, P.hand, pose);
     // the back and the knees take him there; the shoulder leads by 8 cm at most
-    const jt = P.hand === "l" ? ch.parts.la : ch.parts.ra, ju = jt.userData, jm = ju.pushMax;
-    P.jz = P.jz == null ? jt.position.z : Math.min(P.jz, jt.position.z);      // (the pose under it lets an old lead go over some frames: not every frame another one on top)
-    ju.pushMax = PUSH / (P.B.scale || 0.7); ju.pushFrom = P.jz;
+    const ju = (P.hand === "l" ? ch.parts.la : ch.parts.ra).userData, jm = ju.pushMax;
+    ju.pushMax = PUSH / (P.B.scale || 0.7);
     if (k > 0.001) {
       // aim so the GRIP point (the pinch, the palm) lands on the thing: the
       // solver places its own hand point, so carry the difference over
@@ -697,7 +696,7 @@
         }
       }
     }
-    ju.pushMax = jm; ju.pushFrom = null;
+    ju.pushMax = jm;
   }
   // where the hand ends: a hip pocket, or the chest when the thing is kept
   function pocketPoint(P, out) {

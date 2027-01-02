@@ -237,7 +237,7 @@
      measured spill pads every job's next run on every device. */
   const SPILL_UNKNOWN = CBZ.isMobileDevice ? 0 : 60;
   function spillOf(j) { return j.spill != null ? j.spill : SPILL_UNKNOWN; }
-  const _sb = window.THREE ? new window.THREE.Box3() : null, _gb = window.THREE ? new window.THREE.Box3() : null;
+  const _sb = window.THREE ? new window.THREE.Box3() : null, _gb = window.THREE ? new window.THREE.Box3() : null, _gm = window.THREE ? new window.THREE.Matrix4() : null;
   function measureSpill(job) {
     if (!_sb || !job.rect || !job.objs || !job.objs.length) return;
     _sb.makeEmpty();
@@ -249,7 +249,7 @@
         const g = c.geometry; if (!g) return;
         if (!g.boundingBox) { const p = g.attributes && g.attributes.position; if (!p || !p.array) return; try { g.computeBoundingBox(); } catch (e) { return; } }
         if (!g.boundingBox || g.boundingBox.isEmpty()) return;
-        _gb.copy(g.boundingBox).applyMatrix4(c.matrixWorld); _sb.union(_gb);
+        _gb.copy(g.boundingBox).applyMatrix4(CBZ.worldOf ? CBZ.worldOf(c, _gm) : c.matrixWorld); _sb.union(_gb);
       });
     }
     if (_sb.isEmpty()) { job.spill = 0; return; }
@@ -1791,7 +1791,7 @@
       const subDyn = skipSub || !!u.dynamic;
       const mv = inMover || !!u.mover;
       if (o.isMesh && !o.isSkinnedMesh && o.geometry) {
-        const g = o.geometry;
+        const g = o.geometry; if (!subDyn && CBZ.putAway) CBZ.putAway(g);
         if (!o.isInstancedMesh) {
           if (geoRefs) geoRefs.set(g, (geoRefs.get(g) || 0) + 1);
           const merged = allMerged
@@ -1806,8 +1806,8 @@
               if (gpuOnly) {
                 if (!g.boundingSphere) g.computeBoundingSphere();
                 if (!g.boundingBox) g.computeBoundingBox();
-                g.computeBoundingSphere = g.computeBoundingBox = function () {};
-                o.raycast = function () {};
+                g.computeBoundingSphere = g.computeBoundingBox = CBZ.noRay;
+                o.raycast = CBZ.noRay;
                 const ix = g.index;
                 if (ix && !ix._cbzGO && hasArray(ix)) { if (ix._cbzUploaded && onCard(ix)) dropArray.call(ix); else ix.onUpload(dropArray); }
               }
@@ -1850,7 +1850,6 @@
     if (root.isMesh || !root.children) visit(root, false, false);
     else { const u = root.userData || {}; for (const c of root.children.slice()) { visit(c, !!u.dynamic, !!u.mover); if (tired()) { yield; tired(true); } } }
     const DECOR_RE = /^(downtown-quayside|street-footway|street-kerb|beach-structures|casino-fixtures|base-fixtures|interchange|highway|lift-penthouse|lift-still|exec-office|cityMotel|cityMotelRooms|stair-core|fitout:|jewelry-store|vault-fit|yacht_hold|fire-escape|airfield-dressing|jet-bridge)/;
-    const _noopRaycast = function () {};
     let losSet = null, colRefSet = null; const isRef = CBZ.colliderRefHas;      // (physics.js: whose box is it)
     if (cands && cands.length) {
       // Until attachment the job's own raycast blockers are off the live list.
@@ -1869,7 +1868,7 @@
           if (a.name && DECOR_RE.test(a.name)) { isDecor = true; break; }
         }
         if (!u.terrain && !u.bld && !pu.bld && !(losSet && losSet.has(o)) && isDecor && !(isRef ? isRef(o) : colRefSet && colRefSet.has(o))) {
-          o.raycast = _noopRaycast;
+          o.raycast = CBZ.noRay;
           n += CBZ.gpuOnlyAttrs(g, ["position", "normal", "color", "uv", "uv2", "index"]);
         } else {
           n += CBZ.gpuOnlyAttrs(g, ["normal", "color", "uv", "uv2"]);

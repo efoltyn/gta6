@@ -438,6 +438,7 @@
       oz: b.oz != null ? b.oz : 0,
       fh: fh,
       floorK: fk,
+      walls: (ctx.opts && ctx.opts.walls) || null,      // the faces of the walls round the room, where it is one of several on its storey
       clear: function (x, z, pad, level) {
         const lv = level !== undefined ? level : h.floorK;
         return !b.clearFloorPoint || b.clearFloorPoint(x, z, pad == null ? 0.7 : pad, lv);
@@ -497,8 +498,9 @@
     // r.y is a slab top (interiorProgram lifts a ground room onto the poured
     // slab); a slabless host at grade keeps its covering over the lot's
     // 0.10 yard pad (there is no slab to be flush with)
+    // (fin 0: none. The fit-out lays this storey's floor on the slab itself, and where it stops, the stair's landing, the slab's concrete is the floor)
     const top = r.y < 0.1 ? r.y + 0.15 : r.y + (fin || FINISH);
-    h.b.lbox(cx(r), top - 0.02, cz(r), w, 0.04, d, P.floor, { cast: false, mat: shellFloorMat(P.floor) });
+    if (fin !== 0 || r.y < 0.1) h.b.lbox(cx(r), top - 0.02, cz(r), w, 0.04, d, P.floor, { cast: false, mat: shellFloorMat(P.floor) });
     if (dark) return;
     // FLUSH with the slab's underside (fh - 0.20), 4 mm deep (a program's own
     // strips are 1 cm deep, and one may cross it): from the street
@@ -525,7 +527,7 @@
     const F = CBZ.furnish;
     const yaw = Math.atan2(fx, fz);
     if (F && F.taskChair) {
-      try { return F.taskChair(x, y, z, yaw, { box: h.b.lbox, ox: h.ox, oz: h.oz, oy: 0, tone: TASK_TONE, loose: looseOf(h) }); }
+      try { return F.taskChair(x, y, z, yaw, { box: boxOf(h), ox: h.ox, oz: h.oz, oy: 0, tone: TASK_TONE, loose: looseOf(h) }); }
       catch (e) {}
     }
     // no kit: a static, SOLID pad and back
@@ -544,6 +546,13 @@
     const b = h && h.b;
     if (!b || !b.group || !b.group.isObject3D || !Array.isArray(b.colliders)) return null;
     return { parent: b.group, ledger: b.colliders, mode: "city" };
+  }
+  /* WHAT FURNITURE IS DRAWN THROUGH. The building's own box takes a colour for light, not for paint (city/fitout.js TRUE_COLOUR): a
+     leaf's green came out of it as mint and brown leather as pink. Where a floor is finished from its book, its walls, floors and
+     rugs give their colours as they are seen, and what stands on them does the same (CBZ.furnishSeen, city/furniture.js). */
+  function boxOf(h) {
+    const b = h.b; if (!CBZ.furnishSeen || CV_FIT.h !== h) return b.lbox;
+    return h._seenBox || (h._seenBox = CBZ.furnishSeen(function () { return b.lbox.apply(b, arguments); }));
   }
   // rect containment — programs that place relative to a DOOR (lobby) can
   // aim outside a small plate; hosts without clearFloorPoint get no bounds
@@ -580,10 +589,28 @@
   const WALLSEE = { cast: false, solid: true, los: true, inner: true };
   const WALL_TALLY = { solid: 0, doors: 0 };
 
+  /* A partition is written down with the house, whoever draws it: the storey it stands in may be finished by another plan than the one
+     that stood it (the guards' room in City Hall's upper floor: its book was put aside with it, and its wall stayed bare). A floor
+     that is finished from its own book (plainFloor, below) has it in there too. It runs to the walls of its room: h.walls, the faces
+     somebody told us, or the shell's own; the rect a room is planned in stops short of them, and the wall did too. */
+  function booked(h, y, axis, at, lo, hi, gap, gapW, wallH) {
+    const own = CV_FIT.plain && CV_FIT.h && CV_FIT.h.b === h.b, S = h.walls || (own ? CV_FIT.rooms[0] : null);
+    if (S) { const a = S[axis + "0"], b = S[axis + "1"]; if (Math.abs(lo - a) < 0.6) lo = a; if (Math.abs(b - hi) < 0.6) hi = b; }
+    const r = { axis: axis, at: at, t: PWT, lo: lo, hi: hi, top: y + wallH, gaps: gap > lo && gap < hi ? [{ c: gap, w: gapW, h: wallH - 0.36 }] : [] };
+    CBZ.stoodWall(h.b, r); if (own) CV_FIT.runs.push(r);
+    return [lo, hi];
+  }
+
+  /* A PARTITION THAT STANDS FROM THE START, IN A STOREY WHOSE ROOMS ARE FITTED OUT LATER (the guards' room upstairs in City Hall,
+     the wall before its back office, city/buildings.js), is written down with the house: whoever finishes the walls of that storey
+     finishes this one with them (city/fitout_rooms.js). A wall { axis, at, t, lo, hi, gaps, top }, as the fit-out's own. */
+  CBZ.stoodWall = function (b, r) { const u = (b && b.group && b.group.userData) || b; if (u) (u.stoodWalls || (u.stoodWalls = [])).push(r); };
+  CBZ.stoodWalls = function (b) { const u = (b && b.group && b.group.userData) || b; return (u && u.stoodWalls) || []; };
+
   // a SOLID partition along X at fixed z with ONE doorway + lintel over it.
   function wallX(h, y, z, x0, x1, gapX, gapW, wallH) {
     gapW = gapW || 1.8;
-    const lo = Math.min(x0, x1), hi = Math.max(x0, x1);
+    const E = booked(h, y, "x", z, Math.min(x0, x1), Math.max(x0, x1), gapX, gapW, wallH), lo = E[0], hi = E[1];
     const segs = (gapX > lo && gapX < hi) ? [[lo, gapX - gapW / 2], [gapX + gapW / 2, hi]] : [[lo, hi]];
     for (let i = 0; i < segs.length; i++) {
       const s0 = segs[i][0], s1 = segs[i][1];
@@ -599,7 +626,7 @@
   // the same partition running along Z at fixed x (the ±x-door twin).
   function wallZ(h, y, x, z0, z1, gapZ, gapW, wallH) {
     gapW = gapW || 1.8;
-    const lo = Math.min(z0, z1), hi = Math.max(z0, z1);
+    const E = booked(h, y, "z", x, Math.min(z0, z1), Math.max(z0, z1), gapZ, gapW, wallH), lo = E[0], hi = E[1];
     const segs = (gapZ > lo && gapZ < hi) ? [[lo, gapZ - gapW / 2], [gapZ + gapW / 2, hi]] : [[lo, hi]];
     for (let i = 0; i < segs.length; i++) {
       const s0 = segs[i][0], s1 = segs[i][1];
@@ -1866,7 +1893,7 @@
       if (!CBZ.furnish || !CBZ.furnish.chair) return false;
       if (!inRect(r, x, z, 0.6) || !h.clear(x, z, 0.6)) return false;
       if (CBZ.hash01 && CBZ.hash01(h.ox + k, h.oz, 0x0E13) >= 0.34) return false;
-      try { CBZ.furnish.chair(x, y, z, yaw, { box: h.b.lbox, ox: h.ox, oz: h.oz, loose: looseOf(h) }); } catch (e) { return false; }
+      try { CBZ.furnish.chair(x, y, z, yaw, { box: boxOf(h), ox: h.ox, oz: h.oz, loose: looseOf(h) }); } catch (e) { return false; }
       return true;
     }
     // a deterministic offset inside the room, so two floors of the same shell
@@ -1990,7 +2017,7 @@
       KIT.glassPartition(h.b.lbox, "z", fx, cz0, fz, y, H, null, { building: h.b });
       const F = CBZ.furnish;
       if (F && F.desk) {
-        const fo = { box: h.b.lbox, ox: h.ox, oz: h.oz, tone: "exec" };
+        const fo = { box: boxOf(h), ox: h.ox, oz: h.oz, tone: "exec" };
         // his desk in the middle of the room, facing the door (the glass)
         const dx = cx0 + sx * MW * 0.5, dz = cz0 + sz * MD * 0.42;
         try { F.desk(dx, y, dz, Math.atan2(0, sz), Object.assign({ len: 1.8, deep: 0.85 }, fo)); } catch (e) {}
@@ -1998,7 +2025,7 @@
           try { F.chair(dx + s * 0.55, y, dz + sz * 1.25, Math.atan2(0, -sz), fo); } catch (e) {}
         }
         if (F.credenza) { try { F.credenza(dx, y, cz0 + sz * 0.3, Math.atan2(0, sz), Object.assign({ len: 1.8, h: 0.72, deep: 0.45 }, fo)); } catch (e) {} }
-        if (F.planter) { try { F.planter(cx0 + sx * 0.45, y, fz - sz * 0.5, 0, { box: h.b.lbox, ox: h.ox, oz: h.oz, kind: "tree", s: 1.0 }); } catch (e) {} }
+        if (F.planter) { try { F.planter(cx0 + sx * 0.45, y, fz - sz * 0.5, 0, { box: boxOf(h), ox: h.ox, oz: h.oz, kind: "tree", s: 1.0 }); } catch (e) {} }
       }
       return R;
     }
@@ -2192,7 +2219,7 @@
     // round a low table, off the line to the boardroom door
     let lounge = null;
     if (board && CBZ.furnish && CBZ.furnish.sofa) {
-      const FK = CBZ.furnish, fo = { box: h.b.lbox, ox: h.ox, oz: h.oz, tone: "cool" };
+      const FK = CBZ.furnish, fo = { box: boxOf(h), ox: h.ox, oz: h.oz, tone: "cool" };
       const fwd = alongX ? din.nx : din.nz;
       const frontF = alongX ? (fwd > 0 ? board.x0 : board.x1) : (fwd > 0 ? board.z0 : board.z1);
       const latC = alongX ? (board.z0 + board.z1) / 2 : (board.x0 + board.x1) / 2;
@@ -2240,8 +2267,8 @@
         // open steel shelving stocked with files and cartons (city/office_kit.js)
         if (CBZ.officeKit) {
           const o = { w: RACK_SEG, d: 0.6, v: (Math.imul(i + 3, 7) + Math.round(z * 3)) & 3 };
-          yield* CBZ.officeKit.rackbay.steps(!!h.b.lbox.seen, o);                    // (the first of each kind is made a part at a time)
-          CBZ.officeKit.rackbay(h.b.lbox, x, y, zc2, 1, 0, o);
+          yield* CBZ.officeKit.rackbay.steps(!!boxOf(h).seen, o);                    // (the first of each kind is made a part at a time)
+          CBZ.officeKit.rackbay(boxOf(h), x, y, zc2, 1, 0, o);
         }
         // INTERIOR_LOOT_V1: an archive bay you can actually go through. Thinned
         // hard — a rack floor is 80 bays and every one of them paying is a chore.
@@ -2470,7 +2497,7 @@
   function progLobby(r, h, opts) {
     const floorK = floorIndexOf(r, h);
     if (h.floorK == null) h.floorK = floorK;
-    shell(h, r);
+    shell(h, r, false, 0);
     const anchors = [];
     const din = (opts && opts.door && opts.door.nx != null) ? opts.door : (h.b && h.b.localDoor) || null;
     if (opts && opts.flavor === "residential") {
@@ -2593,7 +2620,7 @@
       const pp = at(2.0, s * 2.6);
       if (!inRect(r, pp.x, pp.z, 0.5) || !h.clear(pp.x, pp.z, 0.7)) continue;
       if (CBZ.furnish && CBZ.furnish.planter) {
-        try { CBZ.furnish.planter(pp.x, y, pp.z, 0, { box: h.b.lbox, ox: h.ox, oz: h.oz, kind: "tree", s: 1.0 }); } catch (e) {}
+        try { CBZ.furnish.planter(pp.x, y, pp.z, 0, { box: boxOf(h), ox: h.ox, oz: h.oz, kind: "tree", s: 1.0 }); } catch (e) {}
       }
     }
     return { anchors: anchors, fit: { featureWall: featureWall } };
@@ -2692,7 +2719,7 @@
   //  the locker, one deep in the corner with the long angle.
   // ========================================================================
   function progCheckpoint(r, h, opts) {
-    shell(h, r);
+    shell(h, r, false, 0);
     const A = approach(r, h, opts);
     const anchors = [];
     const dep = A.depth, span = A.span;
@@ -2759,7 +2786,7 @@
   // ========================================================================
   const BUNK_PITCH = 2.2;
   function progQuarters(r, h, opts) {
-    shell(h, r);
+    shell(h, r, false, 0);
     const A = approach(r, h, opts);
     const anchors = [];
     const dep = A.depth, span = A.span;
@@ -2811,7 +2838,7 @@
   //  desk and standing on the divider doorway.
   // ========================================================================
   function progBossSuite(r, h, opts) {
-    shell(h, r);
+    shell(h, r, false, 0);
     const A = approach(r, h, opts);
     const anchors = [];
     const dep = A.depth, span = A.span, y = r.y, wallH = wallHeight(h, y);
@@ -2824,6 +2851,7 @@
     // you can see straight through the home into the office
     const dgap = twoRoom ? A.lat(A.gapLat, 1.4) : 0;
     if (twoRoom) A.divider(dv, dgap, 1.9, wallH);
+    if (twoRoom) { bookRoom(A, -50, dv - PWT / 2, "parquet", "sitting"); bookRoom(A, dv + PWT / 2, 50, "navy", "director"); }
 
     /* ---------------- THE HOME (near half) ------------------------------- */
     const homeEnd = twoRoom ? dv : dep;
@@ -2835,7 +2863,7 @@
       // aprons, seats that register themselves). It was a slab on a block with
       // four two-box chairs round it.
       const FK = CBZ.furnish || null;
-      const fo = { box: h.b.lbox, ox: h.ox, oz: h.oz, tone: "warm" };
+      const fo = { box: boxOf(h), ox: h.ox, oz: h.oz, tone: "warm" };
       const tableOk = inRect(r, tp.x, tp.z, 0.6) && h.clear(tp.x, tp.z, 0.55);
       if (tableOk && FK && FK.table) {
         // its long side runs with the way in, so the chairs face across it
@@ -2861,10 +2889,10 @@
       }
       // the living end: rug, sofa facing the divider, low table, wall screen
       const sd = Math.max(td + 2.4, homeEnd - 3.2);
-      A.obox(A.at(sd + 0.6, -half + 1.9), 0.011, Math.min(4.0, span * 0.5), 0.016, Math.min(3.2, homeEnd * 0.34), P.rug, { pad: 0.7 });
+      bookRug(A, sd + 0.6, -half + 1.9, Math.min(3.2, homeEnd * 0.34), Math.min(4.0, span * 0.5), 0x7a5a44, 0x3c2c22);
       const sp = A.at(sd, -half + 1.9);
       const FK2 = CBZ.furnish || null;
-      const fo2 = { box: h.b.lbox, ox: h.ox, oz: h.oz, tone: "warm" };
+      const fo2 = { box: boxOf(h), ox: h.ox, oz: h.oz, tone: "warm" };
       if (FK2 && FK2.sofa && inRect(r, sp.x, sp.z, 0.6) && h.clear(sp.x, sp.z, 0.6)) {
         // the kit's sofa (feet, three cushions, arms, its own seats) and coffee table
         FK2.sofa(sp.x, y, sp.z, A.faceOut, Object.assign({ len: 2.4 }, fo2));
@@ -2959,7 +2987,7 @@
     // chair, three boxes of "aquarium", a grey cube of "safe" and three gold
     // planks hung half a metre off the wall.
     const FK3 = CBZ.furnish || null, OK3 = CBZ.officeKit || null;
-    const fo3 = { box: h.b.lbox, ox: h.ox, oz: h.oz, tone: "exec" };
+    const fo3 = { box: boxOf(h), ox: h.ox, oz: h.oz, tone: "exec" };
     // the far wall's real face (the furnishing rect stops 0.4 m short of it)
     const SH3 = CBZ.interiorShellRect ? CBZ.interiorShellRect(h.b) : null;
     let farD = dep + 0.4;
@@ -2987,7 +3015,7 @@
     // THE AQUARIUM — the one prop you remember the room by, on its cabinet
     // against the far wall, glowing across the desk at night.
     { const ad = Math.min(dep - 0.3, farD - 0.3), ap = A.at(ad, half - 1.4);
-      if (OK3 && inRect(r, ap.x, ap.z, -0.3) && h.clear(ap.x, ap.z, 0.5)) OK3.aquarium(h.b.lbox, ap.x, y, ap.z, -A.nx, -A.nz, { len: 2.0, solid: true });
+      if (OK3 && inRect(r, ap.x, ap.z, -0.3) && h.clear(ap.x, ap.z, 0.5)) OK3.aquarium(boxOf(h), ap.x, y, ap.z, -A.nx, -A.nz, { len: 2.0, solid: true });
       else if (!OK3 && A.obox(ap, 0.4, 2.1, 0.8, 0.55, P.wood, { pad: 0.5 })) {
         A.obox(ap, 1.32, 2.0, 1.0, 0.5, P.water, { emissive: P.water, ei: 0.6, pad: 0.5 });
         A.obox(ap, 1.86, 2.1, 0.08, 0.55, P.steel, { pad: 0.5 });
@@ -3016,7 +3044,7 @@
     // three pictures ON the far wall, over the desk
     for (let i = -1; i <= 1; i++) {
       const pp = A.at(farD - 0.005, i * 1.5);
-      if (OK3) OK3.picture(h.b.lbox, pp.x, y, pp.z, -A.nx, -A.nz, { w: 0.7, h: 0.5, yb: 1.85, art: ["art0", "art3", "art2"][i + 1] });
+      if (OK3) OK3.picture(boxOf(h), pp.x, y, pp.z, -A.nx, -A.nz, { w: 0.7, h: 0.5, yb: 1.85, art: ["art0", "art3", "art2"][i + 1] });
       else A.obox(A.at(dep - 0.34, i * 1.5), 2.0, 0.62, 0.46, 0.05, P.gold, { pad: 0.35 });
     }
     // one warm lamp over the desk, one over the aquarium
@@ -3179,7 +3207,7 @@
         let rb = null;
         try {
           rb = CBZ.furnish.bed(fp.bed.x, y, fp.bed.z, fp.bed.yaw,
-            { box: h.b.lbox, ox: h.ox, oz: h.oz, two: pairIn(h, U, fp), len: fp.bed.len, wide: fp.bed.wide, tone: fp.bed.tone || null });
+            { box: boxOf(h), ox: h.ox, oz: h.oz, two: pairIn(h, U, fp), len: fp.bed.len, wide: fp.bed.wide, tone: fp.bed.tone || null });
         } catch (e) { rb = null; }
         if (rb && rb.beds) for (let q = 0; q < rb.beds.length; q++) beds.push(rb.beds[q]);
         if (rb && rb.beds && rb.beds[0]) { U.bedRec = rb.beds[0]; U.bedRecs = rb.beds.slice(); }
@@ -3476,7 +3504,7 @@
             let rb2 = null;
             try {
               rb2 = CBZ.furnish.bed(plan.bed.x, y, plan.bed.z, plan.bed.yaw,
-                { box: h.b.lbox, ox: h.ox, oz: h.oz, two: pairIn(h, U, plan), len: plan.bed.len, wide: plan.bed.wide, tone: plan.bed.tone || null });
+                { box: boxOf(h), ox: h.ox, oz: h.oz, two: pairIn(h, U, plan), len: plan.bed.len, wide: plan.bed.wide, tone: plan.bed.tone || null });
             } catch (e) { rb2 = null; }
             if (rb2 && rb2.beds) for (let q = 0; q < rb2.beds.length; q++) beds.push(rb2.beds[q]);
             if (rb2 && rb2.beds && rb2.beds[0]) { U.bedRec = rb2.beds[0]; U.bedRecs = rb2.beds.slice(); }
@@ -3592,7 +3620,7 @@
       let p = null;
       try {
         p = CBZ.roomFurnish({ x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y: y }, "breakroom", {
-          box: h.b.lbox, ox: h.ox, oz: h.oz, clear: h.b.clearFloorPoint || null,
+          box: boxOf(h), ox: h.ox, oz: h.oz, clear: h.b.clearFloorPoint || null,
           door: { x: dp.x, z: dp.z }, inset: 0.1,
           seed: (Math.round(h.ox) * 401) ^ (Math.round(h.oz) * 733),
           tone: (opts && opts.tone) || "cool",
@@ -3614,7 +3642,7 @@
     const vendingLat = A.lat(A.span / 2 - 1.2, 1.0);
     const v = A.at(vendingD, vendingLat);
     if (inRect(r, v.x, v.z, 0.12) && h.clear(v.x, v.z, 0.5)) {
-      if (CBZ.officeKit) CBZ.officeKit.vending(h.b.lbox, v.x, y, v.z, -A.nx, -A.nz, { solid: true });
+      if (CBZ.officeKit) CBZ.officeKit.vending(boxOf(h), v.x, y, v.z, -A.nx, -A.nz, { solid: true });
       else A.obox(v, 0.9, 0.9, 1.8, 0.7, P.steel, { pad: 0.5 });
     }
     return { anchors: [] };
@@ -3645,7 +3673,7 @@
   function kitAt(r, h, A, name, d, l, to, o) {
     const K = CBZ.officeKit, p = A.at(d, l), s = to === "out" || to === "-" ? -1 : 1, lat = to === "+" || to === "-";
     if (!K || !K[name] || !inRect(r, p.x, p.z, o && o.edge != null ? o.edge : 0.3) || (o && o.free && !h.clear(p.x, p.z, o.free))) return false;
-    try { return !!K[name](h.b.lbox, p.x, r.y + ((o && o.up) || 0), p.z, s * (lat ? A.tx : A.nx), s * (lat ? A.tz : A.nz), Object.assign({ solid: true }, o || {})); } catch (e) { return false; }
+    try { return !!K[name](boxOf(h), p.x, r.y + ((o && o.up) || 0), p.z, s * (lat ? A.tx : A.nx), s * (lat ? A.tz : A.nz), Object.assign({ solid: true }, o || {})); } catch (e) { return false; }
   }
   // the two screens of a watch console standing at (d, l), facing the wall ahead: live camera channels
   function consoleFeeds(h, A, y, d, l, chans) {
@@ -3660,7 +3688,7 @@
     const A0 = approach(r, h, opts);
     const dep0 = A0.depth, span0 = A0.span;
     if (!(dep0 >= SEC_ROOM_D + 5.5 && span0 >= 8.0)) return securityControl(r, h, opts, false);
-    shell(h, r);
+    shell(h, r, false, 0);
     const y = r.y, wallH = wallHeight(h, y);
     const SH = CBZ.interiorShellRect ? CBZ.interiorShellRect(h.b) : null;
     // the walled band: depth [D0, far wall], lateral [-RW/2, RW/2] about the centreline
@@ -3719,19 +3747,19 @@
       for (let i = 0; i < 4; i++) {
         const lp = A0.at(D0 - 1.2 - i * 1.35, latL);
         if (inRect(r, lp.x, lp.z, -0.2) && h.clear(lp.x, lp.z, 0.35))
-          FK.locker(lp.x, y, lp.z, faceL, { box: h.b.lbox, ox: h.ox, oz: h.oz, n: 3 });
+          FK.locker(lp.x, y, lp.z, faceL, { box: boxOf(h), ox: h.ox, oz: h.oz, n: 3 });
       }
     }
     if (FK && FK.table) {
       const tp = A0.at(Math.min(4.0, D0 * 0.35), -span0 / 2 + 2.6);
       if (inRect(r, tp.x, tp.z, 1.0) && h.clear(tp.x, tp.z, 1.2))
-        FK.table(tp.x, y, tp.z, Math.atan2(A0.tx, A0.tz), { box: h.b.lbox, ox: h.ox, oz: h.oz, len: 2.4, deep: 1.0, seats: 6, tone: "cool" });
+        FK.table(tp.x, y, tp.z, Math.atan2(A0.tx, A0.tz), { box: boxOf(h), ox: h.ox, oz: h.oz, len: 2.4, deep: 1.0, seats: 6, tone: "cool" });
     }
     const anchors = (outC.anchors || []).concat((outD && outD.anchors) || []);
     return { anchors: anchors };
   }
   function securityControl(r, h, opts, noShell) {
-    if (!noShell) shell(h, r, true);
+    if (!noShell) shell(h, r, true, 0);
     const A = approach(r, h, opts);
     const anchors = [];
     const y = r.y;
@@ -3833,7 +3861,7 @@
     if (span >= bankW + 1.9 && KIT) {
       for (const side of [-1, 1]) {
         const rp = A.at(wallD - 0.42, side * (bankW / 2 + 0.68));
-        KIT.serverRack(h.b.lbox, rp.x, y, rp.z, -A.nx, -A.nz, { d: 0.8, solid: true, seed: 0.21 + side * 0.13 });
+        KIT.serverRack(boxOf(h), rp.x, y, rp.z, -A.nx, -A.nz, { d: 0.8, solid: true, seed: 0.21 + side * 0.13 });
       }
     } else if (span >= bankW + 1.9) {
       for (const side of [-1, 1]) {
@@ -3855,7 +3883,7 @@
         if (KIT) {
           // its back to the side wall, its open front to the aisle
           if (inRect(r, rp.x, rp.z, 0.12) && h.clear(rp.x, rp.z, 0.35))
-            KIT.serverRack(h.b.lbox, rp.x, y, rp.z, -A.tx, -A.tz, { d: 0.82, solid: true, seed: 0.55 + i * 0.17 });
+            KIT.serverRack(boxOf(h), rp.x, y, rp.z, -A.tx, -A.tz, { d: 0.82, solid: true, seed: 0.55 + i * 0.17 });
         } else if (A.obox(rp, 1.08, 0.76, 2.16, 0.84, P.bezel, { solid: true, pad: 0.35 })) {
           // Glowing drive-bay LED strips on the inward-facing front of each rack
           const lp = A.at(rd, rackLat - 0.40);
@@ -5810,12 +5838,12 @@
     put("flat", 0.006, 0.07, c - w / 2, c - w / 2 + f, y0 + f, y1 - f, GILT);
     put("flat", 0.006, 0.07, c + w / 2 - f, c + w / 2, y0 + f, y1 - f, GILT);
     put("flat", 0.07, 0.082, c - w / 2 + 0.02, c + w / 2 - 0.02, y1 - 0.04, y1 - 0.02, 0xe0c27a);   // the lip catches light
-    // the canvas: a picture somebody painted (city/venue_museum.js), a face in a standing frame, a view in a lying one
-    const CP = CBZ.cityPictures, id = CP && CP.id(), iw = w - 2 * f, ih = y1 - y0 - 2 * f;
-    put(id ? "flat" : "oil", 0.006, 0.05, c - w / 2 + f, c + w / 2 - f, y0 + f, y1 - f, id ? 0x2a211a : finLift(canvas != null ? canvas : 0x4a3f36, 0.55));
-    if (id) {
-      const q = axis === "d" ? F.P(face + s * 0.05, c) : F.P(c, face + s * 0.05), L = ih > iw * 0.95 ? CP.faces : CP.views, k = (F.k | 0) * 2 + (F.hung = (F.hung || 0) + 1);
-      F.decals.push({ id: id, wall: true, x: q.x, y: F.Y + (y0 + y1) / 2, z: q.z, w: iw, h: ih, nx: s * (axis === "d" ? F.nx : F.tx), nz: s * (axis === "d" ? F.nz : F.tz), uv: CP.uv(L[k % L.length], iw, ih) });
+    // the canvas: a picture somebody painted (CBZ.cityPictures, city/gov_rooms.js), a face in a standing frame, a view in a lying one
+    const CP = CBZ.cityPictures, iw = w - 2 * f, ih = y1 - y0 - 2 * f;
+    put(CP ? "flat" : "oil", 0.006, 0.05, c - w / 2 + f, c + w / 2 - f, y0 + f, y1 - f, CP ? 0x2a211a : finLift(canvas != null ? canvas : 0x4a3f36, 0.55));
+    if (CP) {
+      const q = axis === "d" ? F.P(face + s * 0.05, c) : F.P(c, face + s * 0.05), k = (F.k | 0) * 2 + (F.hung = (F.hung || 0) + 1);
+      F.decals.push({ id: CP.id, wall: true, x: q.x, y: F.Y + (y0 + y1) / 2, z: q.z, w: iw, h: ih, nx: s * (axis === "d" ? F.nx : F.tx), nz: s * (axis === "d" ? F.nz : F.tz), uv: CP.hang(k, iw, ih) });
     }
     if (!noLight) {
       put("flat", 0.006, 0.12, c - 0.03, c + 0.03, y1 + 0.06, y1 + 0.09, 0xb99347);     // the arm, into the hood
@@ -6241,7 +6269,7 @@
     const OPT = FIN_KINDS.map(function (k) {
       return k === "glow" ? { glow: true, free: true } : k === "glass" ? { glass: true, free: true } : k === "flat" ? { free: true } : { mat: k, free: true };
     });
-    const plan = function (B, f) {
+    const plan = function* (B, f) {
       const info = (f && f.info) || B.info || {};
       const rooms = info.rooms || [], lights = info.lights || [];
       for (let i = 0; i < rooms.length; i++) {
@@ -6304,6 +6332,7 @@
       };
       if (info.fin) lay(info.fin, null, null, true);
       const dec = info.decals || [];
+      if (dec.some(function (q) { return q.wall; }) && CBZ.cityPictures) yield* CBZ.cityPictures.ready();      // (painted now, if no room before this one had a picture in it)
       for (let i = 0; i < dec.length; i++) { const q = dec[i]; if (q.wall) { if (B.decalWall) B.decalWall(q.id, q.x, q.y, q.z, q.w, q.h, q.nx, q.nz, 0.6, q.uv); } else if (B.decal) B.decal(q.id, q.x, q.z, q.w, q.d, q.y, q.yaw); }
       // what other files built into this storey (the grand stair, the Situation Room)
       const sets = finSetsOf(B.b);
@@ -7728,12 +7757,11 @@
   const FED = {
     ceilTile: 0xc9ccd2,        // P.worktop's bucket: pale acoustic tile
     ceilDark: 0x2a2f37,        // P.chair's bucket: the watch floor's black ceiling
-    carpet: 0x3d4650,          // P.sofa's bucket: carpet tile
-    mat: 0x14181e,             // P.bezel's bucket: entrance matting
+    mat: 0x2b2f35, matEdge: 0x565c64,      // entrance matting
     frost: 0xb9bcc4,           // P.wall's bucket: frosted glass balustrade panels
     steel: 0x8a939c,           // P.shelf's bucket: brushed steel
     navy: 0x2c3e6b,            // standards' cloth (govcomplex's flag blue)
-  };
+  }, FED_DOOR = 2.25;          // clear height of a doorway
   // one approach frame + the storey's real ceiling + a bottom-based box, so a
   // program authors "stands on the floor" as yb = 0 and never types a centre.
   function fedFrame(r, h, opts) {
@@ -7754,8 +7782,23 @@
       if (m) ceilingStrip(m);
       return m ? 1 : 0;
     }
-    // a rug/mat: THE FLOOR LAW's one allowed finish (bottom +5 mm, top +20 mm)
-    function rug(d, l, across, deep, c) { return B(A.at(d, l), 0.005, across, 0.015, deep, c, { edge: 0.1 }); }
+    /* WHAT THE FIT-OUT LAYS HERE goes in the floor's book, as the legislature's does (CV_FIT; city/fitout_rooms.js storey): a room's
+       floor and its walls' look by name, a rug, the partitions with their doorways, the tiled ceiling and its lights. */
+    function rectAt(d0, d1, l0, l1) { const a = A.at(d0, l0), b = A.at(d1, l1); return { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), z0: Math.min(a.z, b.z), z1: Math.max(a.z, b.z) }; }
+    function lay(d0, d1, l0, l1, k, look) { const q = rectAt(d0, d1, l0, l1); if (k) CV_FIT.floors.push(Object.assign({ k: k }, q)); if (look) CV_FIT.looks.push(Object.assign({ k: look }, q)); }
+    function rug(d, l, across, deep, field, border, bw) { CV_FIT.rugs.push(Object.assign(rectAt(d - deep / 2, d + deep / 2, l - across / 2, l + across / 2), { field: field, border: border, bw: bw })); }
+    // a linear light's share of the room's light, a lamp to every 4 m of it
+    function shine(p, len, dark) { const n = Math.max(1, Math.round(len / 4)); for (let i = 0; i < n; i++) { const u = ((i + 0.5) / n - 0.5) * len; CV_FIT.lights.push({ x: p.x + A.nx * u, z: p.z + A.nz * u, r: 5, i: dark ? 0.3 : 0.5 }); } }
+    function tiles(q, dark) { CV_FIT.rooms.push({ x0: q.x0, x1: q.x1, z0: q.z0, z1: q.z1, y: r.y + ceil - 0.094, m: "ceiling", tint: dark ? 0x3c434c : 0xf0f1f2 }); }
+    // one partition: where it stands (`segs`, stretches of it) and its openings ({ c, w }), by at(u) along it. Broken only where it stops for the way up
+    function partition(at, segs, ops, t) {
+      const L = [], all = segs.map(function (q) { return { a: q[0], b: q[1] }; }).concat((ops || []).map(function (o) { return { a: o.c - o.w / 2, b: o.c + o.w / 2, o: o }; })).sort(function (p, q) { return p.a - q.a; });
+      for (const q of all) { let c = L[L.length - 1]; if (c && q.a - c.b < 0.1) c.b = Math.max(c.b, q.b); else L.push(c = { a: q.a, b: q.b, G: [] }); if (q.o) c.G.push(q.o); }
+      for (const c of L) {
+        const p = at(c.a), q = at(c.b), X = Math.abs(q.x - p.x) > Math.abs(q.z - p.z), u = X ? "x" : "z", n = X ? "z" : "x";
+        CV_FIT.runs.push({ axis: u, at: p[n], t: t || PWT, lo: Math.min(p[u], q[u]), hi: Math.max(p[u], q[u]), top: r.y + ceil - 0.09, gaps: c.G.map(function (g) { return { c: at(g.c)[u], w: g.w, h: FED_DOOR }; }) });
+      }
+    }
     function reserved(x, z, pad) {
       const L = (h.b.shaftRects || []).concat(h.b.keepRects || []);
       for (let i = 0; i < L.length; i++) {
@@ -7800,33 +7843,25 @@
       }
       return out;
     }
-    // what a bare partition is really made of and hung with: board joints both
-    // sides, a post where it stops short of the stair, and on the corridor side
-    // of a long one a notice board and the floor's extinguisher
+    // what a partition is hung with: a post where it stops short of the stair,
+    // and on the corridor side of a long one a notice board and the floor's
+    // extinguisher
     function dressRun(lat, c, q, into, lo, hi, D0) {
       const at = function (v, u) { return lat ? A.at(c + v, u) : A.at(u, c + v); }, len = q[1] - q[0], t = PWT / 2;
       for (const e of [0, 1]) if (Math.abs(q[e] - (e ? hi : lo)) > 0.3 && !D0.some(function (g) { return Math.abs(q[e] - g) < 0.3; })) {
-        B(at(0, q[e]), 0, 0.26, ceil, 0.26, P.wall, { solid: true, los: true, inner: true, edge: -0.3 }); B(at(0, q[e]), 0, 0.29, 0.1, 0.29, P.bezel, { edge: -0.3 });
+        const p = at(0, q[e]); B(p, 0, 0.26, ceil, 0.26, P.wall, { solid: true, los: true, inner: true, edge: -0.3 }); B(p, 0, 0.29, 0.1, 0.29, P.bezel, { edge: -0.3 }); cvWear(["plaster", 0xdedcd4], p.x, r.y + ceil / 2, p.z, 0.26, ceil, 0.26, 0, 51);
       }
-      const n = Math.round(len / 1.2);
-      for (let i = 1; i < n; i++) for (const s of [-1, 1]) { const u = q[0] + len * i / n; B(at(s * (t + 0.001), u), 0.1, lat ? 0.012 : 0.004, ceil - 0.1, lat ? 0.004 : 0.012, 0x70777e, { edge: -0.3 }); }
       if (len < 3.4) return;
       const to = lat ? (into > 0 ? "out" : "in") : (into > 0 ? "-" : "+"), put = function (name, u, o) { const v = c - into * (t + 0.004); kit(name, lat ? v : u, lat ? u : v, to, Object.assign({ edge: -0.2 }, o)); };
       put("board", (q[0] + q[1]) / 2, { up: 1.55, w: Math.min(2.0, len - 1.6), h: 1.0 });
       put("extinguisher", Math.abs(q[0] - lo) < 0.3 ? q[1] - 0.5 : q[0] + 0.5, { up: 0.35 });
     }
-    // a doorway in a partition: jambs, head, and a real door shut in it.
-    // `alongLat` = the wall runs laterally.
+    // a doorway in a partition: a REAL door in the opening (it used to be a
+    // leaf painted standing open against the wall: a door you could not shut),
+    // hinged on the low jamb, swinging `into` the room, closed at first. Its
+    // casing is the fit-out's. `alongLat` = the wall runs laterally.
     function doorway(D, l, gw, alongLat, into) {
-      const hd = 2.25;
-      for (const s of [-1, 1]) {      // (each jamb stands 1 cm into the opening, before the wall's own end)
-        if (alongLat) B(A.at(D, l + s * (gw / 2 + 0.035)), 0, 0.09, hd, PWT + 0.05, FED.steel);
-        else B(A.at(D + s * (gw / 2 + 0.035), l), 0, PWT + 0.05, hd, 0.09, FED.steel);
-      }
-      // the head, then a REAL door in the opening (it used to be a leaf
-      // painted standing open against the wall: a door you could not shut),
-      // hinged on the low jamb, swinging `into` the room, closed at first
-      B(A.at(D, l), hd, alongLat ? gw + 0.16 : PWT + 0.05, 0.08, alongLat ? PWT + 0.05 : gw + 0.16, FED.steel);
+      const hd = FED_DOOR;
       const c = A.at(D, l);
       if (!inRect(r, c.x, c.z, 0.05)) return;
       const runX = alongLat ? Math.abs(A.tx) > 0.5 : Math.abs(A.nx) > 0.5;
@@ -7840,52 +7875,50 @@
       gw = gw || 1.2;
       const lo = Math.min(l0, l1), hi = Math.max(l0, l1);
       const cuts = (gaps || []).filter(function (g) { return g > lo + gw / 2 && g < hi - gw / 2; }).sort(function (a, b) { return a - b; });
-      let a = lo;
+      let a = lo; const stands = [];
       for (const g of cuts.concat([hi + gw])) {
         const b = Math.min(hi, g - gw / 2);
         if (b - a > 0.12) for (const q of clearRuns(a, b, function (t) { return A.at(D, t); })) {
           B(A.at(D, (q[0] + q[1]) / 2), 0, q[1] - q[0], ceil, PWT, P.wall, { solid: true, los: true, inner: true, edge: -0.3 });
-          B(A.at(D - (into || 1) * 0.1, (q[0] + q[1]) / 2), 0, q[1] - q[0], 0.10, 0.03, P.bezel, { edge: -0.3 });   // skirting
-          dressRun(true, D, q, into || 1, lo, hi, cuts.reduce(function (L, g) { L.push(g - gw / 2, g + gw / 2); return L; }, []));
+          stands.push(q); dressRun(true, D, q, into || 1, lo, hi, cuts.reduce(function (L, g) { L.push(g - gw / 2, g + gw / 2); return L; }, []));
         }
         if (g <= hi) {
-          B(A.at(D, g), 2.33, gw + 0.02, ceil - 2.33, PWT, P.wall, { solid: true, los: true, inner: true, edge: -0.3 });  // over the door
+          B(A.at(D, g), FED_DOOR, gw + 0.02, ceil - FED_DOOR, PWT, P.wall, { solid: true, los: true, inner: true, edge: -0.3 });  // over the door
           doorway(D, g, gw, true, into || 1);
         }
         a = g + gw / 2;
       }
+      partition(function (t) { return A.at(D, t); }, stands, cuts.map(function (g) { return { c: g, w: gw }; }));
     }
     // wallDep: runs along the depth at lateral l from depth d0..d1; gaps are depth centres.
     function wallDep(l, d0, d1, gaps, gw, into) {
       gw = gw || 1.2;
       const lo = Math.min(d0, d1), hi = Math.max(d0, d1);
       const cuts = (gaps || []).filter(function (g) { return g > lo + gw / 2 && g < hi - gw / 2; }).sort(function (a, b) { return a - b; });
-      let a = lo;
+      let a = lo; const stands = [];
       for (const g of cuts.concat([hi + gw])) {
         const b = Math.min(hi, g - gw / 2);
         if (b - a > 0.12) for (const q of clearRuns(a, b, function (t) { return A.at(t, l); })) {
           B(A.at((q[0] + q[1]) / 2, l), 0, PWT, ceil, q[1] - q[0], P.wall, { solid: true, los: true, inner: true, edge: -0.3 });
-          B(A.at((q[0] + q[1]) / 2, l - (into || 1) * 0.1), 0, 0.03, 0.10, q[1] - q[0], P.bezel, { edge: -0.3 });
-          dressRun(false, l, q, into || 1, lo, hi, cuts.reduce(function (L, g) { L.push(g - gw / 2, g + gw / 2); return L; }, []));
+          stands.push(q); dressRun(false, l, q, into || 1, lo, hi, cuts.reduce(function (L, g) { L.push(g - gw / 2, g + gw / 2); return L; }, []));
         }
         if (g <= hi) {
-          B(A.at(g, l), 2.33, PWT, ceil - 2.33, gw + 0.02, P.wall, { solid: true, los: true, inner: true, edge: -0.3 });
+          B(A.at(g, l), FED_DOOR, PWT, ceil - FED_DOOR, gw + 0.02, P.wall, { solid: true, los: true, inner: true, edge: -0.3 });
           doorway(g, l, gw, false, into || 1);
         }
         a = g + gw / 2;
       }
+      partition(function (t) { return A.at(t, l); }, stands, cuts.map(function (g) { return { c: g, w: gw }; }));
     }
-    // A CEILING over a room: an acoustic tile field in its T-bar grid hung 6 cm
-    // under the slab, cut back round the stair and the lift with a trim on every
-    // cut edge, and linear lights in housings along the depth. `n` lights,
+    // A CEILING over a room: an acoustic tile field hung 6 cm under the slab
+    // (its tiles and their grid are the fit-out's), cut back round the stair and
+    // the lift with a trim on every cut edge, and linear lights in housings along the depth. `n` lights,
     // `dark` for the watch floor.
     function ceiling(d0, d1, l0, l1, n, dark, ei) {
-      const cy = ceil - 0.085, R = reservedRects(0.3), hx = dark ? FED.ceilDark : FED.ceilTile, bar = dark ? P.bezel : FED.steel, G = CBZ.isMobileDevice ? 2.4 : 1.2;
+      const cy = ceil - 0.085, R = reservedRects(0.3), hx = dark ? FED.ceilDark : FED.ceilTile;
       for (const f of cutField(d0, d1, l0, l1, R)) {
         const md = (f[0] + f[1]) / 2, ml = (f[2] + f[3]) / 2, dd = f[1] - f[0], ll = f[3] - f[2];
-        B(A.at(md, ml), cy, ll, 0.025, dd, hx, { edge: -0.5 });
-        for (let u = Math.ceil((f[2] + 0.1 - l0) / G) * G + l0; u < f[3] - 0.1; u += G) B(A.at(md, u), cy - 0.006, 0.024, 0.007, dd, bar, { edge: -0.5 });
-        for (let u = Math.ceil((f[0] + 0.1 - d0) / G) * G + d0; u < f[1] - 0.1; u += G) B(A.at(u, ml), cy - 0.005, ll, 0.006, 0.024, bar, { edge: -0.5 });
+        B(A.at(md, ml), cy, ll, 0.025, dd, hx, { edge: -0.5 }); tiles(rectAt(f[0], f[1], f[2], f[3]), dark);
       }
       for (const q of R) {                                    // the trim round a hole in it
         const a = Math.max(d0, q.d0), b = Math.min(d1, q.d1), u = Math.max(l0, q.l0), v = Math.min(l1, q.l1);
@@ -7905,7 +7938,7 @@
           if (f[3] - f[2] < 0.23 || f[1] - f[0] < 1) continue;
           const md = (f[0] + f[1]) / 2, len = f[1] - f[0];
           B(A.at(md, l), cy - 0.052, 0.22, 0.05, len, dark ? 0x14181e : 0xe6e8ea, { edge: -0.5 });
-          lights += lit(A.at(md, l), cy - 0.058, 0.15, 0.008, len - 0.08, P.light, ei == null ? 0.55 : ei);
+          lights += lit(A.at(md, l), cy - 0.058, 0.15, 0.008, len - 0.08, P.light, ei == null ? 0.55 : ei); shine(A.at(md, l), len, dark);
         }
       }
       return lights;
@@ -7934,14 +7967,14 @@
       if (typeof fn !== "function") return null;
       const p = A.at(d, l);
       if (!inRect(r, p.x, p.z, 0.6) || !h.clear(p.x, p.z, 0.5) || doorBlocked(h, r.y, p.x, p.z, 0.9)) return null;
-      const oo = Object.assign({ tone: "exec", solid: true }, o || {}, { box: h.b.lbox, ox: h.ox, oz: h.oz, oy: 0, lot: null });
+      const oo = Object.assign({ tone: "exec", solid: true }, o || {}, { box: boxOf(h), ox: h.ox, oz: h.oz, oy: 0, lot: null });
       try { return name === "lamp" ? fn(p.x, r.y, p.z, oo) : fn(p.x, r.y, p.z, yaw || 0, oo); } catch (e) { return null; }
     }
     const kit = function (name, d, l, to, o) { return kitAt(r, h, A, name, d, l, to, o); };
     function planter(d, l, s) {
       const p = A.at(d, l);
       if (!CBZ.furnish || !CBZ.furnish.planter || !inRect(r, p.x, p.z, 0.6) || !h.clear(p.x, p.z, 0.6) || doorBlocked(h, r.y, p.x, p.z, 0.4)) return;
-      try { CBZ.furnish.planter(p.x, r.y, p.z, 0, { box: h.b.lbox, ox: h.ox, oz: h.oz, kind: "tree", s: s || 1.0 }); } catch (e) {}
+      try { CBZ.furnish.planter(p.x, r.y, p.z, 0, { box: boxOf(h), ox: h.ox, oz: h.oz, kind: "tree", s: s || 1.0 }); } catch (e) {}
     }
     // an anchor straight off a furnish seat record (world coords in, lx/lz out)
     function seatAnchor(list, s, kind) {
@@ -7952,23 +7985,24 @@
       list.push(a);
       return a;
     }
-    return { A: A, h: h, r: r, ceil: ceil, B: B, lit: lit, rug: rug, wallLat: wallLat, wallDep: wallDep,
+    return { A: A, h: h, r: r, ceil: ceil, B: B, lit: lit, lay: lay, rug: rug, tiles: tiles, partition: partition, wallLat: wallLat, wallDep: wallDep,
       ceiling: ceiling, hall: hall, standard: standard, piece: piece, kit: kit, planter: planter, seatAnchor: seatAnchor, clearRuns: clearRuns };
   }
 
   // ---- (1) THE SECURITY LOBBY -------------------------------------------------
   function progSecurityLobby(r, h, opts) {
     { const pf = fedPlanned("securitylobby", r, h, opts); if (pf) return pf; }
-    if (!(opts && opts.noShell)) shell(h, r);
+    if (!(opts && opts.noShell)) shell(h, r, false, 0);
     const F = fedFrame(r, h, opts), A = F.A, B = F.B;
     const anchors = [];
     const dep = A.depth, span = A.span, half = span / 2;
-    if (dep < 14 || span < 12) { const o = progLobby(r, h, opts); return o; }
+    if (dep < 14 || span < 12) return plainly("lobby", progLobby(r, h, opts));
+    F.lay(0, dep, -half, half, "marble", "agency");
     // the whole security zone is centred on the way you come in
     const gl = A.lat(A.gapLat, 7.0);
     const L = function (v) { return A.lat(gl + v, 0.9); };
     // ---- ARRIVAL: matting inside the door, a visitor bench group off the axis
-    F.rug(1.9, gl, 4.4, 3.0, FED.mat);
+    F.rug(1.9, gl, 4.4, 3.0, FED.mat, FED.matEdge, 0.12);
     // ---- SCREENING at depth 6: x-ray belt (bags go through it), two arches
     const DS = 6.2;
     { const xl = L(-3.6);
@@ -7988,7 +8022,7 @@
     }
     // ---- THE SECURITY DESK, square to the door, on the other flank --------------
     { const dl = L(7.2), dd = DS - 0.8;
-      B(A.at(dd, dl), 0, 3.4, 1.10, 0.36, P.table, { solid: true });                // the front panel
+      { const p = A.at(dd, dl); B(p, 0, 3.4, 1.10, 0.36, P.table, { solid: true }); cvWear(["veneer", 0x6e4830], p.x, r.y + 0.55, p.z, A.along ? 0.36 : 3.4, 1.10, A.along ? 3.4 : 0.36, 0, 51); }                // the front panel
       B(A.at(dd, dl), 1.10, 3.6, 0.05, 0.50, P.marble);                            // transaction ledge
       B(A.at(dd + 0.55, dl), 0, 3.4, 0.74, 0.70, P.desk, { solid: true });           // the work surface
       B(A.at(dd + 0.55, dl), 0.74, 3.5, 0.03, 0.74, P.worktop);
@@ -8034,21 +8068,31 @@
     const DW = Math.min(dep - 2.4, DB + 8.5);
     if (DW - DB > 4.5) {
       B(A.at(DW, gl), 0, 9.0, 0.30, 0.60, P.bezel, { solid: true });               // plinth
-      B(A.at(DW, gl), 0.30, 8.6, Math.min(3.2, F.ceil - 0.6), 0.40, P.marble, { solid: true });
+      { const hh = Math.min(3.2, F.ceil - 0.6), p = A.at(DW, gl); B(p, 0.30, 8.6, hh, 0.40, P.marble, { solid: true }); cvWear(["marble", 0xd6d4ce], p.x, r.y + 0.30 + hh / 2, p.z, A.along ? 0.40 : 8.6, hh, A.along ? 8.6 : 0.40, 0, 55); }
       B(A.at(DW - 0.24, gl), 1.02, 8.4, 0.05, 0.10, P.gold);                       // brass ledge
       for (const s of [-1, 1]) F.lit(A.at(DW - 0.55, gl + s * 3.0), 0, 0.30, 0.06, 0.30, P.lamp, 0.8);   // uplights
       F.standard(DW - 0.9, L(-5.2), -1);
       F.standard(DW - 0.9, L(5.2), 1);
+      { const p = A.at(DW - 0.212, gl); (CV_FIT.marks || (CV_FIT.marks = [])).push({ k: "seal", x: p.x, z: p.z, nx: -A.nx, nz: -A.nz, y: 0.30 + Math.min(3.2, F.ceil - 0.6) * 0.56, r: 0.74 }); }
       const bn = F.piece("bench", DW - 3.4, gl, A.faceOut);
       if (bn && bn.seats) for (const s of bn.seats) F.seatAnchor(anchors, s);
     }
     // ---- a waiting group for visitors, before screening, off the queue ----------
     { const wd = Math.min(4.2, DS - 2.0), wl = L(-8.2);
-      F.rug(wd, wl, 3.4, 2.6, P.rug);
+      F.rug(wd, wl, 3.4, 2.6, 0x3a4f78, 0x8c97a8, 0.2);
       const s1 = F.piece("sofa", wd - 0.95, wl, A.faceOut, { tone: "cool" });
       const s2 = F.piece("sofa", wd + 0.95, wl, A.faceIn, { tone: "cool" });
       F.piece("coffee", wd, wl, 0);
       for (const s of [s1, s2]) if (s && s.seats) for (const q of s.seats) F.seatAnchor(anchors, q);
+    }
+    // and one by the desk, for whoever waits to be fetched: a sofa to the wall, two chairs, a low table
+    { const wd = 2.5, wl = L(half > 9.4 ? 8.4 : 7.6), put = function (n, d, l, fd, fl, o) { const p = A.at(d, l); if (inRect(r, p.x, p.z, 0.4)) CV_FIT.furn.push({ n: n, x: p.x, z: p.z, yaw: Math.atan2(A.nx * fd + A.tx * fl, A.nz * fd + A.tz * fl), o: o }); };
+      if (half > 9) {
+        F.rug(wd, wl, 3.4, 2.7, 0x3a4f78, 0x8c97a8, 0.2); put("sofa", wd, wl + 1.25, 0, -1, { len: 2.1, tone: { cloth: 0x39465c, wood: 0x4a3324 } });
+        for (const e of [-1, 1]) put("armchair", wd + e * 0.8, wl - 1.1, -e * 0.15, 1, { tone: { cloth: 0x6b2c2c, wood: 0x4a3324 } });
+        put("coffee", wd, wl, 0, 1, { len: 1.1, deep: 0.62, tone: { wood: 0x5a3a26 } });
+      }
+      for (const s of [-1, 1]) if (half > 10 && dep > 13) F.planter(dep - 0.75, s * (half - 0.75), 1.15);
     }
     F.planter(2.0, L(-3.4), 1.0);
     F.planter(2.0, L(3.4), 1.0);
@@ -8068,21 +8112,20 @@
   // ---- (2) THE OPERATIONS CENTRE (the watch floor) --------------------------
   function progOpsCenter(r, h, opts) {
     { const pf = fedPlanned("opscenter", r, h, opts); if (pf) return pf; }
-    if (!(opts && opts.noShell)) shell(h, r);
+    if (!(opts && opts.noShell)) shell(h, r, false, 0);
     const F = fedFrame(r, h, opts), A = F.A, B = F.B;
     const anchors = [];
     const dep = A.depth, span = A.span, half = span / 2;
-    if (dep < 11 || span < 9) return progDeskFarm(r, h);
+    if (dep < 11 || span < 9) return plainly("deskfarm", progDeskFarm(r, h));
     const W = Math.min(span - 0.6, 30), wh = W / 2;           // the room's width
     const D0 = Math.max(2.4, Math.min(5.0, dep - 17));         // its front wall
     const D1 = dep;                                            // the far facade
-    const walled = W < span - 1.4;
+    const walled = W < span - 1.4, ew = walled ? wh - PWT / 2 : half;       // (not walled: the bay's own walls are its sides)
     // ---- THE ROOM: a front wall with double doors on your line, side walls ----
     const dl = Math.max(-wh + 1.6, Math.min(wh - 1.6, A.gapLat));
     F.wallLat(D0, -wh, wh, [dl], 1.8, 1);
     if (walled) { F.wallDep(-wh, D0, D1, null, 1.2, 1); F.wallDep(wh, D0, D1, null, 1.2, -1); }
-    // carpet tile over the whole room (the FLOOR LAW finish)
-    F.rug((D0 + D1) / 2, 0, W - 0.3, D1 - D0 - 0.3, FED.carpet);
+    F.lay(D0 + PWT / 2, D1, -ew, ew, "navy", "desk");
     // ---- THE VIDEO WALL on the far wall, facing the room -----------------------
     const vwH = Math.min(3.0, F.ceil - 0.95), vwY = 0.85, vwD = D1 - 0.32, vwW = Math.min(W - 2.4, 18);
     B(A.at(vwD + 0.1, 0), 0, vwW + 1.8, vwY, 0.34, P.bezel, { solid: true });       // the plinth under it
@@ -8137,7 +8180,7 @@
       F.kit("redphone", wd + 0.3, wl + 1.5, "out", { up: 1.32 });
     }
     // ---- THE CEILING: dark, with rows of linear light --------------------------
-    F.ceiling(D0, D1 - 0.1, -wh + 0.1, wh - 0.1, 4, true, 0.45);
+    F.ceiling(D0, D1 - 0.1, -ew, ew, 4, true, 0.45);
     F.hall(D0, D1, wh, walled);
     // a guard inside the doors
     anchorAt(A, anchors, D0 + 1.2, A.lat(dl + 1.8, 1.0), A.faceOut, "guard", "foldarms");
@@ -8147,18 +8190,18 @@
   // ---- (3) THE BRIEFING ROOM ----------------------------------------------------
   function progBriefingRoom(r, h, opts) {
     { const pf = fedPlanned("briefingroom", r, h, opts); if (pf) return pf; }
-    if (!(opts && opts.noShell)) shell(h, r);
+    if (!(opts && opts.noShell)) shell(h, r, false, 0);
     const F = fedFrame(r, h, opts), A = F.A, B = F.B;
     const anchors = [];
     const dep = A.depth, span = A.span, half = span / 2;
-    if (dep < 10 || span < 8) return progMeeting(r, h, opts);
+    if (dep < 10 || span < 8) return plainly("meeting", progMeeting(r, h, opts));
     const W = Math.min(span - 0.6, 15), wh = W / 2;
     const D1 = dep, D0 = Math.max(4.5, D1 - 13.5);
-    const walled = W < span - 1.4;
+    const walled = W < span - 1.4, ew = walled ? wh - PWT / 2 : half;       // (not walled: the bay's own walls are its sides)
     const dl = Math.max(-wh + 1.4, Math.min(wh - 1.4, A.gapLat));
     F.wallLat(D0, -wh, wh, [dl], 1.2, 1);
     if (walled) { F.wallDep(-wh, D0, D1, null, 1.2, 1); F.wallDep(wh, D0, D1, null, 1.2, -1); }
-    F.rug((D0 + D1) / 2, 0, W - 0.3, D1 - D0 - 0.3, FED.carpet);
+    F.lay(D0 + PWT / 2, D1, -ew, ew, "navy", "director");
     // ---- THE HEAD: a screen on the far wall, a lectern to one side, standards --
     const sd = D1 - 0.28, sw = Math.min(W - 4.5, 4.6), sy = 0.95, sh = Math.min(2.2, F.ceil - 1.3);
     F.kit("mediaunit", sd + 0.26, 0, "out", { len: sw + 0.6, edge: -0.4 });
@@ -8193,7 +8236,7 @@
         if (ch && ch.seats) F.seatAnchor(anchors, ch.seats[0]);
       }
     }
-    F.ceiling(D0, D1 - 0.1, -wh + 0.1, wh - 0.1, 3, false, 0.5);
+    F.ceiling(D0, D1 - 0.1, -ew, ew, 3, false, 0.5);
     F.hall(D0, D1, wh, walled);
     // ---- outside the door: a pre-function group --------------------------------
     if (D0 > 5.5) {
@@ -8211,21 +8254,21 @@
   // ---- (4) THE DIRECTOR'S SUITE -----------------------------------------------
   function progDirectorSuite(r, h, opts) {
     { const pf = fedPlanned("directorsuite", r, h, opts); if (pf) return pf; }
-    if (!(opts && opts.noShell)) shell(h, r);
+    if (!(opts && opts.noShell)) shell(h, r, false, 0);
     const F = fedFrame(r, h, opts), A = F.A, B = F.B;
     const anchors = [];
     const dep = A.depth, span = A.span, half = span / 2;
-    if (dep < 14 || span < 9) return progBossSuite(r, h, opts);
+    if (dep < 14 || span < 9) return plainly("bosssuite", progBossSuite(r, h, opts));
     const W = Math.min(span - 0.6, 16), wh = W / 2;
     const D2 = dep, D1 = Math.max(7.0, D2 - 9.0), D0 = Math.max(2.6, D1 - 7.5);
-    const walled = W < span - 1.4;
+    const walled = W < span - 1.4, ew = walled ? wh - PWT / 2 : half;       // (not walled: the bay's own walls are its sides)
     const dl = Math.max(-wh + 1.4, Math.min(wh - 1.4, A.gapLat));
     const ol = wh > 5 ? Math.min(wh - 1.6, 3.0) : 0;              // his door, off the axis
     // ---- THE SUITE: a front wall (the assistant's door), a wall to his office ---
     F.wallLat(D0, -wh, wh, [dl], 1.2, 1);
     F.wallLat(D1, -wh, wh, [ol], 1.2, 1);
     if (walled) { F.wallDep(-wh, D0, D2, null, 1.2, 1); F.wallDep(wh, D0, D2, null, 1.2, -1); }
-    F.rug((D0 + D1) / 2, 0, W - 0.3, D1 - D0 - 0.3, FED.carpet);
+    F.lay(D0 + PWT / 2, D1 - PWT / 2, -ew, ew, "navy", "director");
     // ---- THE OUTER OFFICE: his assistant faces the door you came through --------
     { const ad = D0 + 2.2, al = A.lat(dl + (dl > 0 ? -3.2 : 3.2), 1.6);
       const dk = F.piece("desk", ad, al, A.faceIn, { len: 1.8, deep: 0.8 });
@@ -8236,11 +8279,12 @@
       if (s1 && s1.seats) for (const q of s1.seats) F.seatAnchor(anchors, q);
       F.planter(D0 + 0.8, A.lat(dl + (dl > 0 ? 1.4 : -1.4), 0.8), 0.9);
     }
-    F.ceiling(D0, D1 - 0.1, -wh + 0.1, wh - 0.1, 2, false, 0.5);
+    F.ceiling(D0, D1 - 0.1, -ew, ew, 2, false, 0.5);
     F.hall(D0, D1, wh, walled);
     // ---- HIS OFFICE ------------------------------------------------------------
     const od = D2 - 2.4;
-    F.rug((D1 + D2) / 2, 0, W - 0.6, D2 - D1 - 0.6, P.rug);
+    F.lay(D1 + PWT / 2, D2, -ew, ew, "parquet", "director");
+    F.rug((D1 + D2) / 2, 0, W - 2.2, D2 - D1 - 2.0, 0x2f4168, 0xb39a62, 0.34);
     // his desk's line: off the axis, and off any column the shell keeps clear
     // (the front door's walk-in runs up through every floor over it)
     let xl = A.lat(-ol * 0.4, 1.8);
@@ -8288,7 +8332,7 @@
       }
     }
     F.planter(D2 - 0.8, A.lat(wh - 0.8, 0.8), 1.0);
-    F.ceiling(D1 + 0.1, D2 - 0.1, -wh + 0.1, wh - 0.1, 2, false, 0.5);
+    F.ceiling(D1 + 0.1, D2 - 0.1, -ew, ew, 2, false, 0.5);
     // a lamp on the desk side, warm (one of his two lights that is not a strip)
     F.lit(A.at(D2 - 0.45, A.lat(xl - 1.4, 0.8)), 0.86, 0.26, 0.20, 0.26, P.lamp, 0.8);
     // ---- the detail at his doors -----------------------------------------------
@@ -8308,7 +8352,7 @@
   let _fedKit = null;
   function fedKit() {
     return _fedKit || (_fedKit = {
-      shell: shell, approach: approach, fedFrame: fedFrame, anchorAt: anchorAt, taskChair: taskChair,
+      book: function () { return CV_FIT; }, shell: shell, approach: approach, fedFrame: fedFrame, boxOf: boxOf, lamp: function (x, z, r, i) { CV_FIT.lights.push({ x: x, z: z, r: r, i: i }); }, anchorAt: anchorAt, taskChair: taskChair,
       inRect: inRect, floorIndexOf: floorIndexOf, ceilingStrip: ceilingStrip, freeDoor: freeDoor, freeDoorway: freeDoorway,
       P: P, FED: FED, PWT: PWT, cx: cx, cz: cz,
       rooms: {
@@ -8326,12 +8370,24 @@
   }
   // a floor of offices, and the arrival floor of a wing: planned
   // (gov_federal.js), else the generic desk farm / lobby they were
-  function progFedOffices(r, h, opts) { return fedPlanned("fedoffices", r, h, opts) || progDeskFarm(r, h, opts); }
-  function progFedLobby(r, h, opts) { return fedPlanned("fedlobby", r, h, opts) || progLobby(r, h, opts); }
+  function progFedOffices(r, h, opts) { return fedPlanned("fedoffices", r, h, opts) || plainly("deskfarm", progDeskFarm(r, h, opts)); }
+  function progFedLobby(r, h, opts) { return fedPlanned("fedlobby", r, h, opts) || plainly("lobby", progLobby(r, h, opts)); }
+  // (too small a plate for the room: another program's whole floor, and its own finishes)
+  function plainly(kind, out) { if (out && !out.fitKind) out.fitKind = kind; return out; }
+  // a floor of its own opens the floor's book and goes out with it; a room of a planned floor writes in that floor's
+  function fedFloor(room) {
+    return function (r, h, opts) {
+      if (opts && opts.sub) return room(r, h, opts);
+      const S = CBZ.interiorShellRect ? CBZ.interiorShellRect(h.b) : r;
+      cvFitStart(r, h, { rooms: [], wall: "agency", ground: "terrazzo", top: r.y + Math.max(2.6, (floorIndexOf(S || r, h) + 1) * h.fh - 0.20 - r.y) - 0.09 });
+      const out = room(r, h, opts); if (out && !out.fitKind) out.fit = cvBook();
+      return out;
+    };
+  }
   const FEDERAL_PROGRAMS = {
-    securitylobby: progSecurityLobby, opscenter: progOpsCenter,
-    briefingroom: progBriefingRoom, directorsuite: progDirectorSuite,
-    fedoffices: progFedOffices, fedlobby: progFedLobby,
+    securitylobby: fedFloor(progSecurityLobby), opscenter: fedFloor(progOpsCenter),
+    briefingroom: fedFloor(progBriefingRoom), directorsuite: fedFloor(progDirectorSuite),
+    fedoffices: fedFloor(progFedOffices), fedlobby: fedFloor(progFedLobby),
   };
 
   /* ========================================================================
@@ -8368,16 +8424,14 @@
        govprivate       his upper floor: landing hall, the principal bedroom,
                         a guest room, the family sitting room.
 
-     THE FLOOR LAW, kept by construction: every finish these programs lay has
-     its top at r.y + 0.012 (a field: marble, oak, carpet), + 0.016 (an inlay),
-     + 0.018 (a rug's border, which may lie over an inlay: in one plane the two
-     fought for depth) or + 0.020 (a rug's field), never more than 2 cm over
-     the slab the body stands on. Anything higher that you can walk on (a
+     THE FLOOR LAW: no program here lays a finish. Floors and rugs are written
+     in the floor's book (CV_FIT) and the fit-out lays them, a finger over the
+     slab the body stands on. Anything higher that you can walk on (a
      committee dais, the rostrum, the chamber's tiers) is a REGISTERED walk
      surface whose top is the drawn top.
 
-     WALLS are solid (colliders) with real doorways: casings on both faces, a
-     lintel, a skirting, the leaf standing open against the reveal. Rooms are
+     WALLS are solid (colliders) with real doorways: a lintel, a
+     leaf in the opening; plaster, panelling and casings are the fit-out's. Rooms are
      planned round the stair core (b.stairPlan + its landing mouth): a room
      that would enclose the core becomes the open stair hall instead.
      ======================================================================== */
@@ -8389,8 +8443,9 @@
     lamp: 0xffe2b0, day: 0xfff1d8, felt: 0x2f4a3a, leather: 0x4a2620,
   };
   function cvMat(hex) { return CBZ.cmat ? CBZ.cmat(hex) : new window.THREE.MeshLambertMaterial({ color: hex }); }
-  // (CV_UNDER: the shell's covering under a civic plan. It lay in the fields' own plane, and grey showed through the marble)
-  const CV_UNDER = 0.004, CV_FIELD = 0.012, CV_INLAY = 0.016, CV_RIM = 0.018, CV_TOP = 0.020;
+  // what a floor named by its colour in these plans is laid with, and the timber and stone its joinery wears (city/fitout_rooms.js storey)
+  const CV_LAID = new Map([[CV.marble, "marble"], [CV.oak, "parquet"], [CV.blue, "blue"], [CV.red, "red"], [CV.green, "green"], [CV.sand, "sand"]]);
+  const W_PANEL = ["veneer", 0x7c4e30], W_DARK = ["veneer", 0x5a3822], W_LIGHT = ["veneer", 0x946440], W_MARBLE = ["marble", 0xe7e0d0], W_STONE = ["marble", 0xb3a995];
   const CV_DOOR = 2.4, CV_WT = 0.2;
   const CIVIC = { rooms: 0, doors: 0, walls: 0, tiers: 0, seats: 0, galleries: 0, carved: 0 };
   /* THE FURNITURE AND TWO OF THE PLANS ARE city/gov_rooms.js. What these
@@ -8403,11 +8458,12 @@
   let _civKit = null;
   function civKit() {
     return _civKit || (_civKit = {
-      CV: CV, CV_LEATHER: CV_LEATHER, CV_HOUSE: CV_HOUSE, CIVIC: CIVIC, CV_FIELD: CV_FIELD, CV_INLAY: CV_INLAY, CV_TOP: CV_TOP,
+      CV: CV, CV_LEATHER: CV_LEATHER, CV_HOUSE: CV_HOUSE, CIVIC: CIVIC,
       cvFrame: cvFrame, cvRoom: cvRoom, cvGlow: cvGlow, cvFree: cvFree, cvDoorClear: cvDoorClear, cvCore: cvCore,
       cvWalk: cvWalk, cvSolid: cvSolid, cvPiece: cvPiece, cvGlazed: cvGlazed, rectHits: rectHits, cvMat: cvMat,
-      shell: shell, liveStaff: liveStaff, mergeCivic: mergeCivic, orient: orient,
+      shell: shell, liveStaff: liveStaff, mergeCivic: mergeCivic, orient: orient, boxOf: boxOf,
       fitLight: function (x, z, r, i) { CV_FIT.lights.push({ x: x, z: z, r: r, i: i }); },
+      book: function () { return CV_FIT; }, wear: cvWear,
       rooms: {
         reception: roomReception, office: roomOffice, hearing: roomHearing, library: roomLibrary, leader: roomLeader,
         drawing: roomDrawing, dining: roomDining, study: roomStudy, bedroom: roomBedroom, sitting: roomSitting,
@@ -8415,20 +8471,26 @@
     });
   }
   function gov() { const G = CBZ.govRooms; return (G && G.ready) ? G : null; }
-  /* THE CEILING AND THE LIGHT ON IT. What these programs hang (a chandelier,
-     a flush panel) is emissive; the fit-out pass (city/fitout.js) builds the
-     finished plaster ceiling of the storey when you walk in and bakes a pool
-     of light round every fixture into it — the state rooms' own contract
-     (stateOut / armStateFit), declared here for the civic programs. The
-     ceiling skips every reserved hole, so a well or a chamber's void stays
-     open. */
+  /* THE FLOOR'S BOOK. What stands from the start is a storey's structure: its
+     walls, doors, steps, furniture and lamps. What they are finished with
+     (marble, parquet and carpet, the rugs, the walls' panelling, plaster and
+     casings, the timber of a dais, the ceiling, and the light all of it lies
+     in) is written here as the plan is drawn and laid by the fit-out when you
+     come near, by the one plan for every storey of a seat of government:
+     city/fitout_rooms.js storey(), which says what each list holds. (It was
+     coloured boxes: a room 11 m square in one flat blue with a white line round
+     it, bare white walls.) */
   let CV_FIT = { rooms: [], lights: [] };
-  function cvFitStart(r, h) {
+  function cvFitStart(r, h, o) {
     const R = CBZ.interiorShellRect ? CBZ.interiorShellRect(h.b) : null;
     const q = R || { x0: r.x0 - 0.4, x1: r.x1 + 0.4, z0: r.z0 - 0.4, z1: r.z1 + 0.4 };
-    CV_FIT = { rooms: [{ x0: q.x0, z0: q.z0, x1: q.x1, z1: q.z1, tint: 0xf3efe6 }], lights: [], h: h, glow: new Map(), doors: [] };
+    CV_FIT = Object.assign({ rooms: [{ x0: q.x0, z0: q.z0, x1: q.x1, z1: q.z1, tint: 0xf3efe6 }], lights: [], floors: [], rugs: [], looks: [], runs: [], wears: [], rings: [], stars: [], columns: [], cases: [], pics: [], furn: [],
+      h: h, glow: new Map(), doors: [] }, o || {});
+    if (CBZ.govRooms && CBZ.govRooms.finished && h.b) CBZ.govRooms.finished(h.b);
     armCivicFit();
   }
+  // a finish over something that stands there: [texture, tint], its box (building-local centre) and the faces of it that show
+  function cvWear(m, x, y, z, w, hh, d, yaw, f) { if (CV_FIT.wears) CV_FIT.wears.push({ m: m[0], t: m[1], x: x, y: y, z: z, w: w + 0.01, h: hh + 0.01, d: d + 0.01, yaw: yaw || 0, f: f == null ? 63 : f }); }
   /* EVERY LAMP ON A FLOOR IS ONE DRAW CALL PER COLOUR. An emissive box drawn
      through lbox mints its own material (core/batch.js will not merge an
      emissive), so a floor of chandeliers, sconces and reading lamps was two
@@ -8465,22 +8527,16 @@
       });
       CV_FIT.glow = null;
     }
-    return { anchors: anchors, fit: { rooms: CV_FIT.rooms, lights: CV_FIT.lights } };
+    return { anchors: anchors, fit: cvBook() };
   }
+  // the book as the fit-out takes it: without the building and the lists only the planning needs
+  function cvBook() { const o = {}; for (const k in CV_FIT) if (k !== "h" && k !== "glow" && k !== "doors" && k !== "plain" && !(Array.isArray(CV_FIT[k]) && !CV_FIT[k].length)) o[k] = CV_FIT[k]; return o; }
   let CIVIC_FIT = false;
   function armCivicFit() {
     if (CIVIC_FIT || !CBZ.fitoutPlan) return;
     CIVIC_FIT = true;
-    const plan = function (B, f) {
-      const info = (f && f.info) || B.info || {};
-      const rooms = info.rooms || [], lights = info.lights || [];
-      for (let i = 0; i < rooms.length; i++) {
-        const rm = rooms[i];
-        B.plane(rm.x0, rm.z0, rm.x1, rm.z1, B.ceil - 0.012, "plaster", rm.tint, { down: true, cell: 1.2 });
-      }
-      for (let i = 0; i < lights.length; i++) B.light(lights[i].x, lights[i].z, { kind: "none", r: lights[i].r, i: lights[i].i });
-    };
-    for (const name of CIVIC_NAMES) CBZ.fitoutPlan(name, plan);
+    const plan = function (B) { return CBZ.fitoutRooms.storey(B, B.info); };
+    for (const name of CIVIC_NAMES.concat(Object.keys(FEDERAL_PROGRAMS), Object.keys(PLAIN_PROGRAMS))) { CBZ.fitoutPlan(name, plan); if (CBZ.fitoutTrueColour) CBZ.fitoutTrueColour[name] = 1; }
   }
 
   // a reserved rect (stair core, its landing, a lift) or the front door's aisle
@@ -8546,7 +8602,7 @@
   function cvPiece(name, h, y, x, z, yaw, opts) {
     const F = CBZ.furnish, fn = F && F[name];
     if (typeof fn !== "function") return null;
-    const o = Object.assign({ loose: looseOf(h) }, opts || {}, { box: h.b.lbox, ox: h.ox, oz: h.oz, oy: 0, lot: null });
+    const o = Object.assign({ loose: looseOf(h) }, opts || {}, { box: boxOf(h), ox: h.ox, oz: h.oz, oy: 0, lot: null });
     try { return name === "lamp" ? fn(x, y, z, o) : fn(x, y, z, yaw || 0, o); } catch (e) { return null; }
   }
   const CV_LEATHER = { cloth: CV.leather, wood: CV.walnut, frame: 0x2a2f37, linen: CV.cream };
@@ -8590,10 +8646,17 @@
         return { x0: Math.min(a.x, c.x), x1: Math.max(a.x, c.x), z0: Math.min(a.z, c.z), z1: Math.max(a.z, c.z), y: y };
       },
       // a box centred at (d,l): `across` is its lateral size, `deep` its depth
+      // (o.wear: what it is finished with, one of the W_ pairs)
       box: function (d, l, y0, hh, across, deep, hex, o) {
         const p = A.at(d, l);
+        if (o && o.wear) F.wear(d, l, y0, hh, across, deep, o.wear);
         return L.call(h.b, p.x, y + y0 + hh / 2, p.z, A.along ? deep : across, hh, A.along ? across : deep, hex,
           Object.assign({ cast: false }, o || {}));
+      },
+      // a finish alone: `f` the faces that show ("front" looks back at the door, "top"), else all but one that stands on the floor
+      wear: function (d, l, y0, hh, across, deep, m, f) {
+        const p = A.at(d, l), q = { front: A.nx > 0.5 ? 2 : A.nx < -0.5 ? 1 : A.nz > 0.5 ? 32 : 16, top: 4 };
+        cvWear(m, p.x, y + y0 + hh / 2, p.z, A.along ? deep : across, hh, A.along ? across : deep, 0, f ? f.split(" ").reduce(function (n, k) { return n | q[k]; }, 0) : y0 < 0.02 ? 55 : 63);
       },
       // a door record for a room whose doorway is at (d,l) and opens INTO
       // the room toward +d (s = 1) or -d (s = -1); `lat` rooms: toward ±l
@@ -8603,16 +8666,9 @@
       },
     };
     const WH = ceil;
-    // a flush finish over a band: top at y + lift (the floor law)
-    F.floor = function (d0, d1, l0, l1, hex, lift) {
-      const t = lift || CV_FIELD;
-      return F.box((d0 + d1) / 2, (l0 + l1) / 2, t - 0.004, 0.004, Math.abs(l1 - l0), Math.abs(d1 - d0), hex);
-    };
-    F.rug = function (d0, d1, l0, l1, field, border, bw) {
-      bw = bw == null ? 0.3 : bw;
-      F.box((d0 + d1) / 2, (l0 + l1) / 2, 0.006, CV_RIM - 0.006, Math.abs(l1 - l0), Math.abs(d1 - d0), border);
-      F.box((d0 + d1) / 2, (l0 + l1) / 2, 0.010, CV_TOP - 0.010, Math.abs(l1 - l0) - 2 * bw, Math.abs(d1 - d0) - 2 * bw, field);
-    };
+    // what a stretch of floor is laid with (a colour of CV's, or one of storey()'s own names), and a rug on it
+    F.floor = function (d0, d1, l0, l1, k) { CV_FIT.floors.push(Object.assign(F.rect(d0, d1, l0, l1), { k: CV_LAID.get(k) || k })); };
+    F.rug = function (d0, d1, l0, l1, field, border, bw) { if (Math.abs(d1 - d0) > 0.3 && Math.abs(l1 - l0) > 0.3) CV_FIT.rugs.push(Object.assign(F.rect(d0, d1, l0, l1), { field: field, border: border, bw: bw })); };
     // an emissive fixture on the day ramp
     F.light = function (d, l, y0, hh, across, deep, hex, ei) {
       const p = A.at(d, l);
@@ -8631,14 +8687,12 @@
     // a painting on a wall at depth `d` (face -1: on its front face) or, with
     // `lat`, on a wall at lateral `l` (face: which side it faces)
     F.art = function (d, l, face, w, hgt, ly, hex, lat) {
-      const k = hex || CV.panel;
       const c0 = A.at(d, l);
       if (cvGlazed(h, c0.x, c0.z, w / 2, y + ly - hgt / 2, y + ly + hgt / 2)) return false;
       if (!cvDoorClear(c0.x, c0.z, w / 2 + 0.3)) return false;
-      // a moulded frame, a canvas with a portrait or a landscape on it, a
-      // picture light (city/gov_rooms.js; it was a flat coloured rectangle)
-      const G = gov();
-      if (G) G.painting(civKit(), F, d, l, face, w, hgt, ly, k, !!lat);
+      // a gilt frame, a portrait or a view in it (CBZ.cityPictures), a picture light: the storey's book hangs it with the walls' finish
+      // (each was drawn in boxes from the start: shoulders and an empty oval)
+      if (CV_FIT.pics) CV_FIT.pics.push({ x: c0.x, y: y + ly, z: c0.z, nx: face * (lat ? A.tx : A.nx), nz: face * (lat ? A.tz : A.nz), w: w, h: hgt });
     };
     // a floor standard: city/flags.js's staff flag
     F.flag = function (d, l, hex) {
@@ -8649,41 +8703,28 @@
       liveStaff(h, A.at(d, l), y, A.tx, A.tz, (hex == null || hex === CV.blue) ? "nation" : "city");
     };
     // a wood bookcase standing against a wall, running laterally (or in depth
-    // with `lat`), `face` the side its books face
+    // with `lat`), `face` the side its books face: its body stands from the
+    // start, the case and its books are the fit-out's. (It was a solid block
+    // of walnut with the books drawn inside it, where nobody could see them.)
     F.bookcase = function (d, l, len, face, lat) {
-      const deep = 0.38, H = Math.min(2.4, WH - 0.3);
-      const c0 = A.at(d, l);
+      const H = Math.min(2.4, WH - 0.3), c0 = A.at(d, l), nx = face * (lat ? A.tx : A.nx), nz = face * (lat ? A.tz : A.nz);
       if (cvGlazed(h, c0.x, c0.z, len / 2, y + 0.3, y + H)) return false;
       if (!cvDoorClear(c0.x, c0.z, len / 2 + 0.5)) return false;
-      const bx = function (dd, ll, y0, hh, a, dp, hex) {
-        return lat ? F.box(dd, ll, y0, hh, dp, a, hex, { solid: y0 < 0.1 }) : F.box(dd, ll, y0, hh, a, dp, hex, { solid: y0 < 0.1 });
-      };
-      // along the run: lateral (default) or depth
-      const at = function (t, n) { return lat ? { d: d + t, l: l + n } : { d: d + n, l: l + t }; };
-      const c = at(0, 0);
-      bx(c.d, c.l, 0, H, len, deep, CV.walnut);
-      const books = [0x6b2a24, 0x2c3c63, 0x3f5a3a, 0x8a6a3a, 0x4a3a5a];
-      for (let s = 0; s < 4; s++) {
-        const yy = 0.18 + s * (H - 0.3) / 4;
-        const sh = at(0, face * 0.02);
-        bx(sh.d, sh.l, yy - 0.03, 0.03, len - 0.06, deep - 0.02, CV.panelL);
-        const segs = Math.max(2, Math.round(len / 0.7));
-        for (let q = 0; q < segs; q++) {
-          const t = -len / 2 + 0.05 + (q + 0.5) * (len - 0.1) / segs;
-          const bp = at(t, face * 0.05);
-          const hb = 0.26 + ((q * 7 + s * 3) % 4) * 0.02;
-          bx(bp.d, bp.l, yy, hb, (len - 0.1) / segs - 0.03, deep - 0.12, books[(q + s * 2) % books.length]);
-        }
-      }
-      const cp = at(0, 0);
-      bx(cp.d, cp.l, H, 0.08, len + 0.06, deep + 0.04, CV.panel);
+      if (lat) F.solidRect(d - len / 2, d + len / 2, l - 0.19, l + 0.19, 0, H); else F.solidRect(d - 0.19, d + 0.19, l - len / 2, l + len / 2, 0, H);
+      CV_FIT.cases.push({ x: c0.x - nx * 0.17, z: c0.z - nz * 0.17, nx: nx, nz: nz, w: len, h: H });
+    };
+    // a piece nobody has a post at: it comes and goes with the room's finishes
+    F.furnish = function (name, d, l, yaw, o, pad) {
+      const p = A.at(d, l), q = pad == null ? 1.2 : pad;
+      if (!inRect(r, p.x, p.z, 0.3) || !cvFree(h, r, p.x, p.z, 0.3) || !cvDoorClear(p.x, p.z, q)) return false;
+      CV_FIT.furn.push({ n: name, x: p.x, z: p.z, yaw: yaw || 0, o: o || null }); return true;
     };
     // THE WALL. A solid partition at depth `d` running laterally l0..l1 (or,
     // `lat`, at lateral `l` running in depth d0..d1), with any number of
     // doorways {c, w, leaf: +1/-1 (the side the leaf stands open on), hinge}.
     function wall(lat, at, a0, a1, gaps, o) {
       o = o || {};
-      const H = o.h != null ? o.h : WH, hex = o.hex || CV.plaster, trim = o.trim || CV.cream, skirt = o.skirt || CV.walnut;
+      const H = o.h != null ? o.h : WH, hex = o.hex || CV.plaster;
       const lo = Math.min(a0, a1), hi = Math.max(a0, a1);
       const G = (gaps || []).filter(function (g) { return g && g.c - g.w / 2 > lo + 0.05 && g.c + g.w / 2 < hi - 0.05; })
         .sort(function (p, q) { return p.c - q.c; });
@@ -8699,18 +8740,16 @@
         const len = s[1] - s[0];
         if (len < 0.05) continue;
         wb((s[0] + s[1]) / 2, 0, 0, H, len, CV_WT, hex, { solid: true });
-        const b0 = s[0] + (s[0] > lo ? 0.11 : 0), b1 = s[1] - (s[1] < hi ? 0.11 : 0);      // (from casing to casing: 1 cm into each)
-        if (b1 - b0 > 0.02) for (const sd of [-1, 1]) wb((b0 + b1) / 2, sd * (CV_WT / 2 + 0.01), 0, 0.14, b1 - b0, 0.02, skirt);
         CIVIC.walls++;
+      }
+      // (its plaster, panelling, skirting and casings: the fit-out's, on both faces)
+      {
+        const P2 = function (t) { return lat ? A.at(t, at) : A.at(at, t); }, pa = P2(lo), pb = P2(hi), X = Math.abs(pb.x - pa.x) > Math.abs(pb.z - pa.z), u = X ? "x" : "z", n = X ? "z" : "x";
+        if (CV_FIT.runs) CV_FIT.runs.push({ axis: u, at: pa[n], t: CV_WT, lo: Math.min(pa[u], pb[u]), hi: Math.max(pa[u], pb[u]), top: y + H, gaps: G.map(function (g) { return { c: P2(g.c)[u], w: g.w, h: CV_DOOR }; }) });
       }
       for (const g of G) {
         { const dp = lat ? A.at(g.c, at) : A.at(at, g.c); if (CV_FIT.doors) CV_FIT.doors.push({ x: dp.x, z: dp.z, w: g.w }); }
         wb(g.c, 0, CV_DOOR, H - CV_DOOR, g.w, CV_WT, hex, { solid: true });
-        for (const sd of [-1, 1]) {
-          const n = sd * (CV_WT / 2 + 0.02);
-          for (const e of [-1, 1]) wb(g.c + e * (g.w / 2 + 0.06), n, 0, CV_DOOR + 0.12, 0.12, 0.04, trim);
-          wb(g.c, n, CV_DOOR, 0.12, g.w + 0.24, 0.04, trim);
-        }
         // THE DOOR. A real one in the opening, shut, E to open (it used to be
         // a solid leaf painted standing open against the reveal, sticking a
         // metre into the room, a door nobody could close). `leaf` names the
@@ -8767,16 +8806,19 @@
 
   /* ---- THE ROOMS. Each is dressed in its OWN frame (from its door), so the
      same five lines furnish a suite off a corridor and one off a hall. ------ */
-  function cvRoom(h, rect, door) {
+  function cvRoom(h, rect, door, look) {
     const rr = { x0: rect.x0, x1: rect.x1, z0: rect.z0, z1: rect.z1, y: rect.y };
     if (!(rr.x1 - rr.x0 > 2.4) || !(rr.z1 - rr.z0 > 2.4)) return null;
     CIVIC.rooms++;
+    if (look) CV_FIT.looks.push({ x0: rr.x0, x1: rr.x1, z0: rr.z0, z1: rr.z1, k: look });      // (city/fitout_rooms.js WALLS)
     return cvFrame(rr, h, door, 0.03);
   }
   // an outer office: the receptionist facing the door, the visitors' chairs,
-  // a flag by the inner door, a painting, a plant, the light
+  // a flag by the inner door, a painting, a plant, the light. A big one is
+  // where the staff work too: their desks, the files and the books stand on
+  // the side away from the way through to the inner door
   function roomReception(h, rect, door, anchors, o) {
-    const R = cvRoom(h, rect, door);
+    const R = cvRoom(h, rect, door, "clerks");
     if (!R) return;
     o = o || {};
     R.floor(0, R.dep, -R.half, R.half, CV.oak);
@@ -8792,11 +8834,21 @@
     R.art(R.wd, 0, -1, 1.6, 1.1, 1.9, 0x3a4a5a);
     R.art(R.dep * 0.55, -R.wl, 1, 1.4, 1.0, 1.8, 0x5a4a3a, true);
     R.light(R.dep / 2, 0, R.ceil - 0.06, 0.06, 1.2, 1.2, CV.day, 0.6);
+    if (R.half < 3.6 || R.dep < 6.5) return;
+    // the doors of this room other than the one you came by, in its own frame
+    const ways = (CV_FIT.doors || []).map(function (q) { return R.inv(q.x, q.z); }).filter(function (q) { return q.d > 1 && q.d < R.dep + 0.6 && Math.abs(q.l) < R.half + 0.6; });
+    const sd = ways.length && ways[0].l < -0.4 ? 1 : -1, clear = function (d, l) { return ways.every(function (q) { return q.d > R.dep - 0.6 ? Math.abs(l - q.l) > 1.9 : Math.abs(d - q.d) > 1.9 || Math.abs(l) < R.half - 3; }); };
+    for (let d = dd + 2.7, n = 0; d < R.dep - 2.2 && n < 2; d += 2.6, n++) for (const l of [Math.min(2.5, R.half - 1.9)])
+      if (clear(d, sd * l)) R.furnish("desk", d, sd * l, R.faceIn, { len: 1.6, deep: 0.8, tone: CV_LEATHER, solid: true });
+    for (let d = dd + 1.9, n = 0; d < R.dep - 1.1 && n < 2; d += 2.05, n++) if (clear(d, sd * R.half)) R.bookcase(d, sd * (R.wl - 0.2), 1.9, -sd, true);
+    if (clear(R.dep, sd * 2.4)) R.furnish("credenza", R.dep - 0.34, sd * 2.4, R.faceIn, { len: 2.0, tone: CV_LEATHER, solid: true });
+    if (clear(1.9, -wl)) { R.furnish("sofa", 2.0, -(R.half - 0.55), R.faceL(1), { len: 2.0, tone: CV_LEATHER, solid: true }); R.furnish("coffee", 2.0, -(R.half - 1.75), R.faceL(1), { len: 1.0, deep: 0.5, tone: CV_LEATHER }); }
+    CV_FIT.lights.push(Object.assign({ r: 3.6, i: 0.35 }, R.p(R.dep * 0.24, 0)));
   }
   // a member's office: the desk at the far end facing the door with the two
   // flags behind it, bookcases on the side walls, a sitting group by the door
   function roomOffice(h, rect, door, anchors, o) {
-    const R = cvRoom(h, rect, door);
+    const R = cvRoom(h, rect, door, "office");
     if (!R) return;
     o = o || {};
     R.floor(0, R.dep, -R.half, R.half, o.carpet || CV.blue);
@@ -8818,6 +8870,9 @@
     }
     R.piece("planter", 0.7, R.half - 0.6, 0, { kind: "tree", s: 0.8 });
     R.chandelier(R.dep / 2, 0, 1.0);
+    // his visitors' chairs before the desk, the cases behind and beside it
+    if (R.dep > 7) for (const s of [-1, 1]) R.furnish("armchair", dD - 1.75, s * 0.85, R.faceOut, { tone: CV_LEATHER, solid: true });
+    if (R.dep > 10) for (const s of [-1, 1]) R.bookcase(R.dep - 3.9, s * (R.wl - 0.2), 2.2, -s, true);
     if (o.guard) R.anchor(anchors, 1.0, Math.min(1.6, R.half - 0.8), R.faceOut, "guard", "foldarms");
   }
   // THE SEAL SCREEN: a panelled reredos standing 0.45 m off the far wall (so
@@ -8825,9 +8880,9 @@
   function sealScreen(h, R, y0, w, hgt, hex) {
     const d = R.wd - 0.5;
     { const p = R.p(d, 0); if (!cvDoorClear(p.x, p.z, w / 2 + 0.4)) return; }
-    R.box(d, 0, y0, hgt, w, 0.12, CV.panel, { solid: true });
+    R.box(d, 0, y0, hgt, w, 0.12, CV.panel, { solid: true, wear: W_PANEL });
     R.box(d, 0, y0 + hgt, 0.14, w + 0.2, 0.2, CV.gold);
-    for (const s of [-1, 1]) R.box(d - 0.06, s * (w / 2 - 0.2), y0, hgt, 0.3, 0.06, CV.panelL);
+    for (const s of [-1, 1]) R.box(d - 0.06, s * (w / 2 - 0.2), y0, hgt, 0.3, 0.06, CV.panelL, { wear: W_LIGHT });
     // the cast medallion on it (gov_rooms.js: rim, stars, shield, wreath)
     { const G = gov(); if (G) G.seal(civKit(), R, d - 0.06, 0, y0 + hgt * 0.6, Math.min(0.95, w * 0.2), hex || CV.blue, R.faceIn); }
   }
@@ -8835,23 +8890,25 @@
      side (both steps registered walk surfaces, 0.15 each), the seal screen and
      the flags behind it, the witness table facing it, the public in benches. */
   function roomHearing(h, rect, door, anchors, o) {
-    const R = cvRoom(h, rect, door);
+    const R = cvRoom(h, rect, door, "hearing");
     if (!R) return;
     o = o || {};
     R.floor(0, R.dep, -R.half, R.half, o.carpet || CV.red);
     const hw = R.half - 0.2;
     const DD = Math.max(2.5, Math.min(3.8, R.dep * 0.42));
     const dB = R.dep - DD;                   // the dais' front edge
-    R.box(dB + 0.2, 0, 0, 0.15, 2 * hw, 0.4, CV.walnut);
+    R.box(dB + 0.2, 0, 0, 0.15, 2 * hw, 0.4, CV.walnut, { wear: W_DARK });
     R.walkRect(dB, dB + 0.4, -hw, hw, 0.15);
-    R.box((dB + 0.4 + R.wd) / 2, 0, 0, 0.30, 2 * hw, R.wd - dB - 0.4, CV.walnut);
+    R.box((dB + 0.4 + R.wd) / 2, 0, 0, 0.30, 2 * hw, R.wd - dB - 0.4, CV.walnut, { wear: W_DARK });
     R.walkRect(dB + 0.4, R.wd, -hw, hw, 0.30);
-    R.box((dB + 0.4 + R.dep) / 2, 0, 0.30 - 0.004, 0.008, 2 * hw - 0.4, R.dep - dB - 0.5, o.dais || CV.blue);
+    R.wear((dB + 0.4 + R.dep) / 2, 0, 0.30, 0.012, 2 * hw - 0.4, R.dep - dB - 0.5, cvCarpet(o.dais || CV.blue));
     // the bench: a panelled front a metre over the dais, a desktop, and a
     // leather chair per member behind it; clear ends so the dais is reachable
     const bl = Math.max(2, 2 * hw - 2.2), bd = dB + 0.75;
-    R.box(bd, 0, 0.30, 0.98, bl, 0.12, CV.panel, { solid: true });
-    R.box(bd + 0.28, 0, 1.2, 0.05, bl + 0.1, 0.62, CV.panelL);
+    R.box(bd, 0, 0.30, 0.98, bl, 0.12, CV.panel, { solid: true, wear: W_PANEL });
+    R.box(bd + 0.28, 0, 1.2, 0.05, bl + 0.1, 0.62, CV.panelL, { wear: W_LIGHT });
+    // (its face: a plinth, a rail and a raised field to every member)
+    { const nP = Math.max(3, Math.round(bl / 1.25)), pw = bl / nP; R.wear(bd - 0.075, 0, 0.30, 0.1, bl, 0.03, W_DARK); R.wear(bd - 0.075, 0, 1.1, 0.06, bl, 0.03, W_DARK); for (let i = 0; i < nP; i++) R.wear(bd - 0.07, -bl / 2 + (i + 0.5) * pw, 0.5, 0.5, pw - 0.24, 0.02, W_LIGHT); }
     const nM = Math.max(3, Math.min(13, Math.floor(bl / 1.25)));
     for (let i = 0; i < nM; i++) {
       const l = -bl / 2 + (i + 0.5) * bl / nM;
@@ -8884,7 +8941,7 @@
   }
   // a library: cases on the side walls, reading tables with green lamps, a rug
   function roomLibrary(h, rect, door, anchors) {
-    const R = cvRoom(h, rect, door);
+    const R = cvRoom(h, rect, door, "library");
     if (!R) return;
     R.floor(0, R.dep, -R.half, R.half, CV.oak);
     R.rug(1.5, R.dep - 1.5, -R.half + 1.6, R.half - 1.6, CV.green, CV.gold, 0.3);
@@ -8912,7 +8969,7 @@
      a conference table for eight, bookcases. The one "boss" anchor in the
      building, and the two men at his door. */
   function roomLeader(h, rect, door, anchors, o) {
-    const R = cvRoom(h, rect, door);
+    const R = cvRoom(h, rect, door, "leader");
     if (!R) return;
     o = o || {};
     R.floor(0, R.dep, -R.half, R.half, CV.oak);
@@ -8926,8 +8983,8 @@
     const fd = R.dep * 0.35, fl = -R.wl;
     const fp = R.p(fd, fl + 0.2);
     if (!cvGlazed(h, fp.x, fp.z, 1.2, R.y, R.y + 2.5) && cvDoorClear(fp.x, fp.z, 1.6)) {
-      R.box(fd, fl + 0.15, 0, 1.3, 0.3, 2.2, CV.marble, { solid: true });
-      R.box(fd, fl + 0.22, 1.3, 0.1, 0.45, 2.5, CV.marble);
+      R.box(fd, fl + 0.15, 0, 1.3, 0.3, 2.2, CV.marble, { solid: true, wear: W_MARBLE });
+      R.box(fd, fl + 0.22, 1.3, 0.1, 0.45, 2.5, CV.marble, { wear: W_MARBLE });
       R.box(fd, fl + 0.32, 0.05, 0.75, 0.04, 1.1, CV.ink);
       R.light(fd, fl + 0.35, 0.06, 0.12, 0.03, 0.9, 0xff8a3a, 0.9);
       R.art(fd, fl, 1, 1.4, 1.1, 2.4, 0x5a3a2a, true);
@@ -8952,11 +9009,7 @@
   function roomStatuary(h, rect, door, anchors) {
     const R = cvRoom(h, rect, door);
     if (!R) return;
-    R.floor(0, R.dep, -R.half, R.half, CV.marble);
-    const sq = 1.2;
-    for (let d = 0.6; d < R.dep - 0.6 - sq; d += sq) for (let l = -R.half + 0.6; l < R.half - 0.6 - sq; l += sq) {
-      if ((Math.round(d / sq) + Math.round(l / sq)) % 2) R.box(d + sq / 2, l + sq / 2, CV_INLAY - 0.004, 0.004, sq, sq, CV.marbleV);
-    }
+    R.floor(0, R.dep, -R.half, R.half, "cabochon");
     for (const s of [-1, 1]) for (let d = 2.2; d < R.dep - 1.4; d += 3.0) {
       const l = s * (R.half - 0.45);
       // a bronze bust on a moulded marble pedestal, looking into the hall
@@ -9051,6 +9104,8 @@
       const l0 = P.lC + side * P.CX, l1 = P.lC + side * (P.F.half + 0.4);
       F.floor(P.dC - P.CW + 0.1, P.dC + P.CW - 0.1, Math.min(l0, l1), Math.max(l0, l1), CV.marble);
       F.rug(P.dC - 0.9, P.dC + 0.9, Math.min(l0, l1) + 0.6, Math.max(l0, l1) - 1.0, CV.red, CV.gold, 0.12);
+      // portraits between the suites' doors, where the wall behind them is a partition
+      for (const q of [-1, 1]) for (let ci = 1; ci < 3; ci++) { const l = P.lC + side * (P.CX + ci * (P.F.half + 0.4 - P.CX) / 3); if (!P.rooms.some(function (w) { return w.open && (q < 0 ? w.d1 < P.dC : w.d0 > P.dC) && l > w.l0 - 0.1 && l < w.l1 + 0.1; })) F.art(P.dC + q * (P.CW - 0.1), l, -q, 1.5, 1.9, 2.3, ci === 1 ? 0x3a4450 : 0x4a3a30); }
       for (let t = 4; t < Math.abs(l1 - l0) - 2; t += 7) F.light(P.dC, P.lC + side * (P.CX + t), F.ceil - 0.05, 0.05, 1.0, 1.0, CV.day, 0.65);
     }
   }
@@ -9060,12 +9115,14 @@
     const run = function (lat, at, a0, a1) {
       const len = Math.abs(a1 - a0), mid = (a0 + a1) / 2;
       if (lat) {
-        F.box(mid, at, 0, 0.16, 0.34, len, CV.marbleD);
-        F.box(mid, at, 0.86, 0.14, 0.42, len + 0.1, CV.marble);
+        F.box(mid, at, 0, 0.16, 0.34, len, CV.marbleD, { wear: W_STONE });
+        F.box(mid, at, 0.86, 0.14, 0.42, len + 0.1, CV.marble, { wear: W_MARBLE });
+        F.wear(mid, at > lC ? lC + W : lC - W, -0.24, 0.25, 0.03, len, W_MARBLE);                        // (the slab's own edge, seen from below)
         F.solidRect(Math.min(a0, a1), Math.max(a0, a1), at - 0.2, at + 0.2, 0, 1.0);
       } else {
-        F.box(at, mid, 0, 0.16, len, 0.34, CV.marbleD);
-        F.box(at, mid, 0.86, 0.14, len + 0.1, 0.42, CV.marble);
+        F.box(at, mid, 0, 0.16, len, 0.34, CV.marbleD, { wear: W_STONE });
+        F.box(at, mid, 0.86, 0.14, len + 0.1, 0.42, CV.marble, { wear: W_MARBLE });
+        F.wear(at > dC ? dC + W : dC - W, mid, -0.24, 0.25, len, 0.03, W_MARBLE);
         F.solidRect(at - 0.2, at + 0.2, Math.min(a0, a1), Math.max(a0, a1), 0, 1.0);
       }
       const n = Math.max(1, Math.floor(len / 0.3));
@@ -9142,6 +9199,7 @@
       for (let i = 1; i <= n; i++) {
         const top = base + i * rise - F.y, dc = dStart + (i - 0.5) * go, dFront = dStart + (i - 1) * go;
         F.box(dc, lc, 0, top, W, go + 0.004, MARBLE, { stair: true, cast: i === n });
+        F.wear(dc, lc, top - rise, rise, W - 0.01, go + 0.004, W_MARBLE, "top front");
         F.box(dFront + 0.025, lc, top - 0.026, 0.03, W + 0.04, 0.07, NOSE, { stair: true });      // (8 mm before the riser, 4 mm over the tread)
         F.box(dc, lc, top, 0.012, 1.9, go - 0.02, CV.red, { stair: true });
         F.box(dFront + 0.07, lc, top + 0.012, 0.012, 1.98, 0.012, CV.gold, { stair: true });
@@ -9152,13 +9210,14 @@
     };
     mass(dBot, y0, n1);
     F.box((dL0 + dL1) / 2, lc, 0, yL - F.y, W, LAND + 0.004, MARBLE, { stair: true });
+    F.wear((dL0 + dL1) / 2, lc, yL - F.y - 0.02, 0.02, W - 0.01, LAND, W_MARBLE, "top");
     F.box((dL0 + dL1) / 2, lc, yL - F.y, 0.012, 1.9, LAND - 0.1, CV.red, { stair: true });
     F.solidRect(dL0, dL1, lo, hi, -0.05, yL - F.y);
     mass(dL1, yL, n2);
     // the open side's closed string, stepped with the flights
     const sO = lb + sg * 0.03;
-    F.box((dBot + dL1) / 2, sO, 0, yL - F.y, 0.06, dL1 - dBot, 0xd8d2c4, { stair: true });
-    F.box((dL1 + dTop) / 2, sO, 0, y1 - F.y, 0.06, dTop - dL1, 0xd8d2c4, { stair: true });
+    F.box((dBot + dL1) / 2, sO, 0, yL - F.y, 0.06, dL1 - dBot, 0xd8d2c4, { stair: true, wear: W_MARBLE });
+    F.box((dL1 + dTop) / 2, sO, 0, y1 - F.y, 0.06, dTop - dL1, 0xd8d2c4, { stair: true, wear: W_MARBLE });
     // 4. THE BALUSTRADE on the open side: two balusters a tread, a sloped
     //    brass rail per flight, a level one over the landing, four newels; solid
     const railL = lb - sg * 0.08;
@@ -9195,7 +9254,7 @@
     F.box((dL0 + dL1) / 2, railL, yL - F.y + RH, 0.07, 0.09, LAND, CV.gold, { stair: true });
     F.solidRect(dL0, dL1, railL - 0.07, railL + 0.07, yL - F.y + 0.1, yL - F.y + RH + 0.05);
     for (const e of [[dBot - 0.18, y0], [dL0, yL], [dL1, yL], [dTop + 0.2, y1]]) {
-      F.box(e[0], railL, e[1] - F.y, 1.2, 0.3, 0.3, MARBLE, { stair: true });
+      F.box(e[0], railL, e[1] - F.y, 1.2, 0.3, 0.3, MARBLE, { stair: true, wear: W_STONE });
       F.box(e[0], railL, e[1] - F.y + 1.2, 0.1, 0.36, 0.36, NOSE, { stair: true });
       F.box(e[0], railL, e[1] - F.y + 1.3, 0.12, 0.16, 0.16, CV.gold, { stair: true });
     }
@@ -9220,12 +9279,12 @@
     const run = function (lat, at, a0, a1) {
       const len = Math.abs(a1 - a0), mid = (a0 + a1) / 2;
       if (lat) {
-        F.box(mid, at, 0, 0.95, 0.2, len, CV.marbleD);
-        F.box(mid, at, 0.95, 0.08, 0.3, len + 0.06, CV.marble);
+        F.box(mid, at, 0, 0.95, 0.2, len, CV.marbleD, { wear: W_STONE });
+        F.box(mid, at, 0.95, 0.08, 0.3, len + 0.06, CV.marble, { wear: W_MARBLE });
         F.solidRect(Math.min(a0, a1), Math.max(a0, a1), at - 0.12, at + 0.12, 0, 1.03);
       } else {
-        F.box(at, mid, 0, 0.95, len, 0.2, CV.marbleD);
-        F.box(at, mid, 0.95, 0.08, len + 0.06, 0.3, CV.marble);
+        F.box(at, mid, 0, 0.95, len, 0.2, CV.marbleD, { wear: W_STONE });
+        F.box(at, mid, 0.95, 0.08, len + 0.06, 0.3, CV.marble, { wear: W_MARBLE });
         F.solidRect(at - 0.12, at + 0.12, Math.min(a0, a1), Math.max(a0, a1), 0, 1.03);
       }
     };
@@ -9250,61 +9309,24 @@
       CIVIC.carved++;
     }
     yield;
-    shell(h, r, false, CV_UNDER);
+    shell(h, r, false, 0);
     const anchors = [];
     const P = capitolPlan(r, h, 0);
     const F = P.F, dC = P.dC, lC = P.lC, RR = RO.r;
     yield;
-    // 2. THE ROTUNDA: a compass floor, sixteen columns in a ring, the ring
-    //    beam under the gallery floor, benches between the columns
-    const T = window.THREE, cc = F.p(dC, lC);
-    const disc = function (rad, lift, hex, ring0) {
-      const g = ring0 ? new T.RingGeometry(ring0, rad, 64, 1) : new T.CircleGeometry(rad, 64);
-      g.rotateX(-Math.PI / 2);
-      const m = new T.Mesh(g, cvMat(hex));
-      m.position.set(cc.x, r.y + lift, cc.z);
-      m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
-      b.group.add(m);
-      return m;
-    };
+    // 2. THE ROTUNDA: a compass floor in coloured marbles, sixteen columns in a
+    //    ring, the ring beam they carry flush under the gallery slab
+    const cc = F.p(dC, lC), ceil = F.ceil;
     F.floor(dC - P.CX + 0.1, dC + P.CX - 0.1, lC - P.CX + 0.1, lC + P.CX - 0.1, CV.marble);
-    disc(RR - 0.6, CV_INLAY, CV.marbleV, RR - 1.2);
-    disc(6.2, CV_INLAY, CV.marbleD, 5.8);
-    disc(3.1, CV_INLAY, CV.marbleV, 2.8);
-    const star = new T.Shape();
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2, rr = i % 2 ? 1.1 : (i % 4 ? 2.1 : 2.7);
-      if (i === 0) star.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); else star.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
-    }
-    const sg = new T.ShapeGeometry(star); sg.rotateX(-Math.PI / 2);
-    const sm = new T.Mesh(sg, cvMat(CV.gold)); sm.position.set(cc.x, r.y + CV_TOP, cc.z); sm.matrixAutoUpdate = false; sm.updateMatrix(); b.group.add(sm);
-    const K = CBZ.civicMonument;
-    const ceil = F.ceil;
-    const colPts = [];
+    const ring = function (r0, r1, t, y0, y1, m) { CV_FIT.rings.push({ x: cc.x, z: cc.z, r0: r0, r1: r1, y0: y0, y1: y1, m: m || "marble", t: t }); };
+    ring(RR - 1.2, RR - 0.6, 0x5f6e62); ring(5.8, 6.2, 0x8d8270); ring(3.75, 4.0, 0x7d3f38);
+    CV_FIT.stars.push({ x: cc.x, z: cc.z, half: 2.4 });
+    ring(RR - 0.6, RR + 0.6, 0xe6dfd0, r.y + ceil - 0.62, r.y + ceil, "stone");
     for (let i = 0; i < 16; i++) {
       const a = ((i + 0.5) / 16) * Math.PI * 2;
       const x = cc.x + Math.cos(a) * RR, z = cc.z + Math.sin(a) * RR;
-      colPts.push({ x: x, z: z, a: a });
+      CV_FIT.columns.push({ x: x, z: z, y: r.y, h: ceil - 0.62, r: 0.36 });
       cvSolid(h, x - 0.72, x + 0.72, z - 0.72, z + 0.72, r.y, r.y + 3.0);   // the plinth, turned: its corners too
-    }
-    if (K && K.columnGeo) {
-      const g = K.columnGeo(0.36, ceil - 0.62);
-      const im = new T.InstancedMesh(g, cvMat(CV.marble), colPts.length);
-      const o = new T.Object3D();
-      colPts.forEach(function (p, i) { o.position.set(p.x, r.y, p.z); o.rotation.set(0, -p.a, 0); o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
-      im.instanceMatrix.needsUpdate = true; im.castShadow = true; im.receiveShadow = true;
-      im.name = "civic-rotunda-columns";
-      b.group.add(im);
-      // the ring beam the columns carry, flush under the gallery slab
-      const beam = new T.CylinderGeometry(RR + 0.6, RR + 0.6, 0.62, 64, 1, true);
-      const beamI = new T.CylinderGeometry(RR - 0.6, RR - 0.6, 0.62, 64, 1, true);
-      const soff = new T.RingGeometry(RR - 0.6, RR + 0.6, 64, 1); soff.rotateX(Math.PI / 2);
-      for (const pair of [[beam, CV.marble, false], [beamI, CV.marble, true], [soff, CV.marbleD, false]]) {
-        const m = new T.Mesh(pair[0], pair[2] ? new T.MeshLambertMaterial({ color: pair[1], side: T.BackSide }) : cvMat(pair[1]));
-        m.position.set(cc.x, r.y + ceil - 0.31 + (pair[0] === soff ? -0.31 : 0), cc.z);
-        m.matrixAutoUpdate = false; m.updateMatrix();
-        b.group.add(m);
-      }
     }
     yield;
     // four bronze torcheres on the diagonals; a rope on four posts round the star
@@ -9355,11 +9377,12 @@
   function* progCapitolFloor(r, h, opts) {
     cvFitStart(r, h);
     const b = h.b, plan = b._civicPlan || {};
-    shell(h, r, false, CV_UNDER);
+    shell(h, r, false, 0);
     const anchors = [];
     const nF = Array.isArray(b.floorTops) ? b.floorTops.length - 1 : (b.storeys | 0);
     const k = Math.max(1, Math.round((r.y - (b.floorTops ? b.floorTops[0] : 0.14)) / Math.max(1, h.fh)));
     const top = k >= nF - 1;
+    if (k > 1) CV_FIT.sees = [k - 2];            // (down the well)
     const P = capitolPlan(r, h, top ? 2 : 1);
     const F = P.F, dC = P.dC, lC = P.lC, RO = P.RO, RR = RO.r, W = RO.well;
     if (k === 1 && plan.stair) capitolStairGuard(F, plan.stair);
@@ -9424,7 +9447,7 @@
       b._civicVoid = q;
       CIVIC.carved++;
     }
-    shell(h, r, false, CV_UNDER);
+    shell(h, r, false, 0);
     const anchors = [];
     const HT = CV_HOUSE[house] || CV_HOUSE.senate;
     const carpet = house === "senate" ? CV.red : CV.green;
@@ -9477,33 +9500,33 @@
     yield;
     // 4. THE HOUSE FLOOR: carpet, the tiers and their desks, the rostrum (gov_rooms.js)
     F.floor(P.dCh1 + 0.1, P.dK, -P.lW + 0.1, P.lW - 0.1, carpet);
+    CV_FIT.looks.push(Object.assign(F.rect(P.dCh1 + 0.12, P.dK - 0.05, -P.lW + 0.12, P.lW - 0.12), { k: house === "senate" ? "senate" : "assembly" }));
     if (G) G.chamberFloor(civKit(), h, F, P, house, HT, anchors);
     yield;
-    // 5. the room's height: the side walls panelled to the dado, pilasters up
-    //    to the ceiling of the void, a coffered ceiling, the laylight
+    // 5. the room's height: the wall behind the rostrum in one piece with its
+    //    pilasters up to the ceiling of the void, a coffered ceiling, the laylight
     const H2 = (b.floorTops && b.floorTops[2] != null ? b.floorTops[2] : 2 * h.fh) - r.y - 0.2;
-    for (const s of [-1, 1]) {
-      // (up to each door's casing: it ran across the opening, a metre up)
-      let d0 = P.dCh1 + 0.15; const put = function (d1) {
-        if (d1 - d0 > 0.1) { F.box((d0 + d1) / 2, s * (P.lW - 0.12), 0, 1.1, 0.04, d1 - d0, CV.panel); F.box((d0 + d1) / 2, s * (P.lW - 0.14), 1.1, 0.06, 0.06, d1 - d0, CV.gold); }
-      };
-      for (const c of [P.dCh0 + 3.2, P.dRc - 8.0].sort(function (p, q) { return p - q; })) if (c + 1.02 > d0) { put(c - 1.02); d0 = c + 1.02; }
-      put(P.dK - 0.15);
-    }
     F.box(P.dK - 0.03, 0, 0, H2, 2 * P.vl, 0.06, CV.cream);
-    for (let l = -P.vl + 1.5; l <= P.vl - 1.4; l += (2 * P.vl - 3) / 6) if (Math.abs(l) > 4.4) F.box(P.dK - 0.13, l, 0, H2, 0.7, 0.14, CV.marble);
-    F.box(P.dK - 0.16, 0, H2 - 0.7, 0.5, 2 * P.vl, 0.2, CV.marble);
+    F.wear(P.dK - 0.03, 0, 1.1, H2 - 1.1, 2 * P.vl - 0.01, 0.06, ["plaster", house === "senate" ? 0xd8c6a2 : 0xc9cdb2], "front"); F.wear(P.dK - 0.03, 0, 0, 1.1, 2 * P.vl - 0.01, 0.06, W_PANEL, "front"); F.wear(P.dK - 0.08, 0, 1.08, 0.07, 2 * P.vl - 0.01, 0.05, W_DARK);
+    cvBare(F, P);
+    for (let l = -P.vl + 1.5; l <= P.vl - 1.4; l += (2 * P.vl - 3) / 6) if (Math.abs(l) > 4.4) F.box(P.dK - 0.13, l, 0, H2, 0.7, 0.14, CV.marble, { wear: W_MARBLE });
+    F.box(P.dK - 0.16, 0, H2 - 0.7, 0.5, 2 * P.vl, 0.2, CV.marble, { wear: W_MARBLE });
     const cz0 = P.vd0 + 0.3, cz1 = P.dK - 0.3;
-    for (let d = cz0; d <= cz1; d += (cz1 - cz0) / 5) F.box(d, 0, H2 - 0.3, 0.3, 2 * P.vl - 0.4, 0.3, CV.cream);
-    for (let l = -P.vl + 0.2; l <= P.vl - 0.2; l += (2 * P.vl - 0.4) / 6) F.box((cz0 + cz1) / 2, l, H2 - 0.3, 0.3, 0.3, cz1 - cz0, CV.cream);
+    for (let d = cz0; d <= cz1; d += (cz1 - cz0) / 5) F.box(d, 0, H2 - 0.3, 0.3, 2 * P.vl - 0.4, 0.3, CV.cream, { wear: ["plaster", 0xefe8d8] });
+    for (let l = -P.vl + 0.2; l <= P.vl - 0.2; l += (2 * P.vl - 0.4) / 6) F.box((cz0 + cz1) / 2, l, H2 - 0.3, 0.3, 0.3, cz1 - cz0, CV.cream, { wear: ["plaster", 0xefe8d8] });
     F.light((cz0 + cz1) / 2, 0, H2 - 0.06, 0.05, P.vl * 1.0, (cz1 - cz0) * 0.5, CV.day, 0.75);
     for (const s of [-1, 1]) for (const d of [P.vd0 + 3, P.dK - 4]) F.chandelier(d, s * P.vl * 0.55, 1.6, H2);
     // the fascia on the galleries' edge, seen from the floor
     const ft = F.ceil;
-    for (const s of [-1, 1]) F.box((P.vd0 + P.dK) / 2, s * (P.vl + 0.15), ft - 0.55, 0.55, 0.3, P.dK - P.vd0, CV.panel);
-    F.box(P.vd0 - 0.15, 0, ft - 0.55, 0.55, 2 * P.vl + 0.6, 0.3, CV.panel);
+    for (const s of [-1, 1]) F.box((P.vd0 + P.dK) / 2, s * (P.vl + 0.15), ft - 0.55, 0.55, 0.3, P.dK - P.vd0, CV.panel, { wear: W_PANEL });
+    F.box(P.vd0 - 0.15, 0, ft - 0.55, 0.55, 2 * P.vl + 0.6, 0.3, CV.panel, { wear: W_PANEL });
     return cvOut(anchors);
   }
+  // the shell's wall behind the rostrum is finished once, over both storeys: neither storey lines it again behind that
+  function cvBare(F, P) { CV_FIT.looks.push(Object.assign(F.rect(P.dK - 0.5, P.dK - 0.05, -P.vl, P.vl), { k: null })); }
+  // a carpet of one of CV's colours, as joinery wears it
+  const CV_PILE = new Map([[CV.red, 0x94403e], [CV.blue, 0x4d6596], [CV.green, 0x4a7558]]);
+  function cvCarpet(hex) { return ["carpet", CV_PILE.get(hex) || hex]; }
   // a box geometry turned so its local +x runs along (tx,tz), placed at (x,y,z)
   function orient(g, x, y, z, tx, tz) {
     const yaw = Math.atan2(-tz, tx);
@@ -9537,7 +9560,7 @@
     const b = h.b, plan = b._civicPlan || {};
     const house = plan.house || "senate";
     const HT = CV_HOUSE[house] || CV_HOUSE.senate;
-    shell(h, r, false, CV_UNDER);
+    shell(h, r, false, 0);
     const anchors = [];
     const P = chamberPlan(r, h);
     const F = P.F;
@@ -9566,16 +9589,20 @@
     yield;
     // THE GALLERIES: carpet, the balustrade on the void's edge, benches
     F.floor(P.dCh0 + 0.1, P.vd0, -P.lW + 0.1, P.lW - 0.1, CV.blue);
+    CV_FIT.looks.push(Object.assign(F.rect(P.dCh0 + 0.12, P.dK - 0.05, -P.lW + 0.12, P.lW - 0.12), { k: house === "senate" ? "senate" : "assembly" }));
+    cvBare(F, P);
     for (const s of [-1, 1]) F.floor(P.vd0, P.dK, Math.min(s * P.vl, s * P.lW) + 0.05, Math.max(s * P.vl, s * P.lW) - 0.1, CV.blue);
     const rail = function (lat, at, a0, a1) {
       const len = Math.abs(a1 - a0), mid = (a0 + a1) / 2;
       if (lat) {
-        F.box(mid, at, 0, 0.95, 0.24, len, CV.panel);
+        F.box(mid, at, 0, 0.95, 0.24, len, CV.panel, { wear: W_PANEL });
         F.box(mid, at, 0.95, 0.07, 0.34, len + 0.05, CV.gold);
+        F.wear(mid, at - Math.sign(at) * 0.13, -0.24, 0.25, 0.06, len, W_DARK);                          // (the slab's own edge over the house floor)
         F.solidRect(Math.min(a0, a1), Math.max(a0, a1), at - 0.15, at + 0.15, 0, 1.02);
       } else {
-        F.box(at, mid, 0, 0.95, len, 0.24, CV.panel);
+        F.box(at, mid, 0, 0.95, len, 0.24, CV.panel, { wear: W_PANEL });
         F.box(at, mid, 0.95, 0.07, len + 0.05, 0.34, CV.gold);
+        F.wear(at + 0.13, mid, -0.24, 0.25, len, 0.06, W_DARK);
         F.solidRect(at - 0.15, at + 0.15, Math.min(a0, a1), Math.max(a0, a1), 0, 1.02);
       }
     };
@@ -9635,7 +9662,7 @@
      rows, the city's seal and flags behind the council. */
   function* progCouncilChamber(r, h, opts) {
     cvFitStart(r, h);
-    shell(h, r, false, CV_UNDER);
+    shell(h, r, false, 0);
     const anchors = [];
     const P = hallPlan(r, h), F = P.F;
     const lC0 = -P.lMax * 0.64, lC1 = P.lMax * 0.64;          // the chamber's lateral extent
@@ -9647,26 +9674,26 @@
     yield;
     // the chamber, in its own frame from its door
     const ch = F.rect(P.dF + 0.05, P.dCor0 - 0.12, lC0 + 0.12, lC1 - 0.12);
-    const R = cvRoom(h, ch, F.door(P.dCor0, lC1 - 3.0, -1));
+    const R = cvRoom(h, ch, F.door(P.dCor0, lC1 - 3.0, -1), "hearing");
     if (R) {
       R.floor(0, R.dep, -R.half, R.half, CV.blue);
       // the dais runs across the chamber's far side, opposite the public
       const dD = R.dep - 5.0;
-      R.box(dD + 0.2, 0, 0, 0.15, 2 * R.half - 0.4, 0.4, CV.walnut);
+      R.box(dD + 0.2, 0, 0, 0.15, 2 * R.half - 0.4, 0.4, CV.walnut, { wear: W_DARK });
       R.walkRect(dD, dD + 0.4, -R.half + 0.2, R.half - 0.2, 0.15);
-      R.box((dD + 0.4 + R.wd) / 2, 0, 0, 0.30, 2 * R.half - 0.4, R.wd - dD - 0.4, CV.walnut);
+      R.box((dD + 0.4 + R.wd) / 2, 0, 0, 0.30, 2 * R.half - 0.4, R.wd - dD - 0.4, CV.walnut, { wear: W_DARK });
       R.walkRect(dD + 0.4, R.wd, -R.half + 0.2, R.half - 0.2, 0.30);
-      R.box((dD + 0.4 + R.dep) / 2, 0, 0.296, 0.008, 2 * R.half - 0.8, R.dep - dD - 0.6, CV.red);
+      R.wear((dD + 0.4 + R.dep) / 2, 0, 0.30, 0.012, 2 * R.half - 0.8, R.dep - dD - 0.6, cvCarpet(CV.red));
       yield;
       // the horseshoe: the head table and two returns, members' chairs inside
       const hd = R.dep - 1.6, hl = Math.min(5.5, R.half - 2.0);
-      R.box(hd, 0, 0.30, 0.74, 2 * hl, 0.8, CV.walnut, { solid: true });
-      for (const s of [-1, 1]) R.box((hd + dD + 1.2) / 2, s * hl, 0.30, 0.74, 0.8, hd - dD - 1.2, CV.walnut, { solid: true });
-      R.box(hd, 0, 1.04, 0.04, 2 * hl + 0.1, 0.9, CV.panelL);
+      R.box(hd, 0, 0.30, 0.74, 2 * hl, 0.8, CV.walnut, { solid: true, wear: W_PANEL });
+      for (const s of [-1, 1]) R.box((hd + dD + 1.2) / 2, s * hl, 0.30, 0.74, 0.8, hd - dD - 1.2, CV.walnut, { solid: true, wear: W_PANEL });
+      R.box(hd, 0, 1.04, 0.04, 2 * hl + 0.1, 0.9, CV.panelL, { wear: W_LIGHT });
       // the bench's front: a plinth, a raised panel to each member, a rail under the top
       const nP = Math.max(3, Math.round(2 * hl / 1.3)), pw = 2 * hl / nP;
-      R.box(hd - 0.415, 0, 0.30, 0.1, 2 * hl, 0.03, CV.panelL); R.box(hd - 0.415, 0, 0.97, 0.06, 2 * hl, 0.03, CV.panelL);
-      for (let i = 0; i < nP; i++) R.box(hd - 0.411, -hl + (i + 0.5) * pw, 0.46, 0.44, pw - 0.24, 0.022, CV.panelL);
+      R.wear(hd - 0.415, 0, 0.30, 0.1, 2 * hl, 0.03, W_DARK); R.wear(hd - 0.415, 0, 0.97, 0.06, 2 * hl, 0.03, W_DARK);
+      for (let i = 0; i < nP; i++) R.wear(hd - 0.411, -hl + (i + 0.5) * pw, 0.46, 0.44, pw - 0.24, 0.022, W_LIGHT);
       const members = [];
       for (let i = 0; i < 5; i++) members.push({ d: hd + 0.8, l: -hl + 0.9 + i * (2 * hl - 1.8) / 4, face: R.faceIn });
       // the returns: members on the OUTSIDE of the horseshoe, facing in
@@ -9730,7 +9757,7 @@
   // (a room a piece: the floor was 29 ms in one frame. interiorProgramSteps below)
   function* progCityHallGround(r, h, opts) {
     cvFitStart(r, h);
-    shell(h, r, false, CV_UNDER);
+    shell(h, r, false, 0);
     const anchors = [];
     const P = hallPlan(r, h), F = P.F;
     const V = opts && opts.vault ? opts.vault : null;
@@ -9808,7 +9835,7 @@
      too), the conference room, the deputy mayor, the press office. */
   function* progMayorsOffice(r, h, opts) {
     cvFitStart(r, h);
-    shell(h, r, false, CV_UNDER);
+    shell(h, r, false, 0);
     const anchors = [];
     const P = hallPlan(r, h), F = P.F, W = P.lMax, D0 = P.dF, D1 = P.dCor0;
     const dM = Math.round((D0 + (D1 - D0) * 0.56) * 10) / 10;         // window rooms | corridor rooms
@@ -9839,7 +9866,7 @@
     yield;
     roomReception(h, rc(dM, D1, lm, la), F.door(D1, mid(lm, la), -1), anchors, { rug: CV.red });
     yield;
-    roomSitting(h, rc(dM, D1, la, lb), F.door(D1, 0, -1), anchors);
+    roomSitting(h, rc(dM, D1, la, lb), F.door(D1, 0, -1), anchors, "clerks");
     yield;
     roomReception(h, rc(dM, D1, lb, ln), F.door(D1, mid(lb, ln), -1), anchors, { rug: CV.green });
     yield;
@@ -9850,7 +9877,7 @@
     yield;
     roomLeader(h, rc(D0, dM, lm, la), F.door(dM, cM, -1), anchors, { rug: CV.red });
     yield;
-    roomDining(h, rc(D0, dM, la, lb), F.door(dM, 0, -1), anchors);
+    roomDining(h, rc(D0, dM, la, lb), F.door(dM, 0, -1), anchors, "leader");
     yield;
     roomOffice(h, rc(D0, dM, lb, ln), F.door(dM, cD, -1), anchors, { carpet: CV.green, guard: true });
     yield;
@@ -9871,15 +9898,15 @@
      old plan, four 250 m2 rooms off a corridor with no kitchen and no
      bathroom, is deleted.) */
   function roomDrawing(h, rect, door, anchors) {
-    const R = cvRoom(h, rect, door);
+    const R = cvRoom(h, rect, door, "drawing");
     if (!R) return;
     R.floor(0, R.dep, -R.half, R.half, CV.oak);
     R.rug(1.2, R.dep - 1.2, -R.half + 1.0, R.half - 1.0, 0x6b4a3a, CV.sand, 0.3);
     // the fireplace on the far wall, the sofas facing across it
     const fp = R.p(R.wd - 0.2, 0);
     if (!cvGlazed(h, fp.x, fp.z, 1.2, R.y, R.y + 2.5) && cvDoorClear(fp.x, fp.z, 1.6)) {
-      R.box(R.wd - 0.15, 0, 0, 1.3, 2.2, 0.3, CV.marble, { solid: true });
-      R.box(R.wd - 0.22, 0, 1.3, 0.1, 2.5, 0.45, CV.marble);
+      R.box(R.wd - 0.15, 0, 0, 1.3, 2.2, 0.3, CV.marble, { solid: true, wear: W_MARBLE });
+      R.box(R.wd - 0.22, 0, 1.3, 0.1, 2.5, 0.45, CV.marble, { wear: W_MARBLE });
       R.box(R.wd - 0.32, 0, 0.05, 0.75, 1.1, 0.04, CV.ink);
       R.light(R.wd - 0.35, 0, 0.06, 0.12, 0.9, 0.03, 0xff8a3a, 0.9);
       R.art(R.wd, 0, -1, 1.3, 1.0, 2.4, 0x4a5a44);
@@ -9893,8 +9920,8 @@
     R.chandelier(R.dep / 2, 0, 1.2);
     R.anchor(anchors, cd - 1.5, 1.4, R.faceIn, "family", "stand");
   }
-  function roomDining(h, rect, door, anchors) {
-    const R = cvRoom(h, rect, door);
+  function roomDining(h, rect, door, anchors, look) {
+    const R = cvRoom(h, rect, door, look || "dining");
     if (!R) return;
     R.floor(0, R.dep, -R.half, R.half, CV.oak);
     R.rug(1.4, R.dep - 1.4, -Math.min(3.2, R.half - 0.8), Math.min(3.2, R.half - 0.8), CV.red, CV.gold, 0.3);
@@ -9912,7 +9939,7 @@
     R.chandelier(R.dep / 2, 0, 1.3);
   }
   function roomStudy(h, rect, door, anchors, boss) {
-    const R = cvRoom(h, rect, door);
+    const R = cvRoom(h, rect, door, "study");
     if (!R) return;
     R.floor(0, R.dep, -R.half, R.half, CV.oak);
     R.rug(R.dep - 4.0, R.dep - 0.8, -Math.min(2.2, R.half - 0.7), Math.min(2.2, R.half - 0.7), CV.green, CV.gold, 0.2);
@@ -9927,7 +9954,7 @@
     R.chandelier(R.dep / 2, 0, 1.0);
   }
   function roomBedroom(h, rect, door, anchors, big) {
-    const R = cvRoom(h, rect, door);
+    const R = cvRoom(h, rect, door, "bedroom");
     if (!R) return;
     R.floor(0, R.dep, -R.half, R.half, CV.oak);
     R.rug(R.dep - 4.2, R.dep - 0.6, -Math.min(2.4, R.half - 0.6), Math.min(2.4, R.half - 0.6), big ? 0x3a4a6a : 0x6a5a4a, CV.sand, 0.25);
@@ -9943,8 +9970,8 @@
     R.art(R.wd, 0, -1, 1.4, 0.9, 1.9, 0x5a6a7a);
     R.light(R.dep / 2, 0, R.ceil - 0.06, 0.06, 1.0, 1.0, CV.day, 0.5);
   }
-  function roomSitting(h, rect, door, anchors) {
-    const R = cvRoom(h, rect, door);
+  function roomSitting(h, rect, door, anchors, look) {
+    const R = cvRoom(h, rect, door, look || "sitting");
     if (!R) return;
     R.floor(0, R.dep, -R.half, R.half, CV.oak);
     R.rug(1.0, R.dep - 1.0, -R.half + 0.9, R.half - 0.9, 0x4a5a6a, CV.sand, 0.25);
@@ -9959,7 +9986,7 @@
   }
   function* progGovResidence(r, h, opts) {
     cvFitStart(r, h);
-    shell(h, r, false, CV_UNDER);
+    shell(h, r, false, 0);
     const G = gov(), a = G ? yield* G.residence(civKit(), r, h, opts, false) : null;
     // HARNESS TRAP: a shell too small for the house plan (none today: the one
     // user is the Governor's 42 x 28 m house) gets its floor and nothing else
@@ -9967,7 +9994,7 @@
   }
   function* progGovPrivate(r, h, opts) {
     cvFitStart(r, h);
-    shell(h, r, false, CV_UNDER);
+    shell(h, r, false, 0);
     const G = gov(), a = G ? yield* G.residence(civKit(), r, h, opts, true) : null;
     return cvOut(a || []);
   }
@@ -9981,14 +10008,175 @@
   };
   const CIVIC_NAMES = Object.keys(CIVIC_PROGRAMS);
 
+  /* A FLOOR OF THE KIT THAT IS SOMEWHERE (a guard post, a barrack room, the suite on the top of a ministry or a tower): the
+     furniture is its program's own; the floor, the walls, the ceiling and the lamps are the fit-out's, by the same book. */
+  function bookRoom(A, d0, d1, k, wall) {
+    if (!CV_FIT || CV_FIT.h !== A.h) return;
+    const p = A.at(d0, -50), q = A.at(d1, 50), S = CV_FIT.rooms[0] || A.r, x0 = Math.max(S.x0, Math.min(p.x, q.x)), x1 = Math.min(S.x1, Math.max(p.x, q.x)), z0 = Math.max(S.z0, Math.min(p.z, q.z)), z1 = Math.min(S.z1, Math.max(p.z, q.z));
+    CV_FIT.floors.push({ x0: x0, x1: x1, z0: z0, z1: z1, k: k }); CV_FIT.looks.push({ x0: x0, x1: x1, z0: z0, z1: z1, k: wall });
+  }
+  function bookRug(A, d, l, deep, across, field, border) {
+    const c = A.at(d, l), w = (A.along ? deep : across) / 2, e = (A.along ? across : deep) / 2;
+    if (CV_FIT && CV_FIT.h === A.h && inRect(A.r, c.x, c.z, 0.12)) CV_FIT.rugs.push({ x0: Math.max(c.x - w, A.r.x0), x1: Math.min(c.x + w, A.r.x1), z0: Math.max(c.z - e, A.r.z0), z1: Math.min(c.z + e, A.r.z1), field: field, border: border, bw: 0.2 });
+  }
+  function plainFloor(room, ground, wall, lamp) {
+    return function* (r, h, opts) {
+      cvFitStart(r, h, { ground: ground, wall: wall, plain: 1 }); if (lamp === "panel") CV_FIT.rooms[0].m = "ceiling";
+      let out = room(r, h, opts); if (out && typeof out.next === "function") out = yield* out;
+      const S = CV_FIT.rooms[0];
+      const over = CV_FIT.looks.length === 1 ? CV_FIT.looks[0] : null;      // (one room in a hall: the hall's own lamps stop at it)
+      for (const c of CV_FIT.looks.length > 1 ? CV_FIT.looks : over ? [S, over] : [S]) {
+        const step = Math.max(lamp === "panel" ? 3.6 : 3.2, Math.sqrt((c.x1 - c.x0) * (c.z1 - c.z0) / (lamp === "panel" ? 56 : 32)));      // (a hall has larger bays, not a hundred lamps)
+        const nx = Math.max(1, Math.round((c.x1 - c.x0) / step)), nz = Math.max(1, Math.round((c.z1 - c.z0) / step));
+        // (beams across the hall between the rows of lamps, as far as the stairs or the room in its corner)
+        const bm = c === S && CV_FIT.beam; if (bm) for (let i = 1; i < nx; i++) {
+          const x = c.x0 + i * (c.x1 - c.x0) / nx, top = r.y + (h.fh || 3.6) - 0.36; let z0 = c.z0, z1 = c.z1;
+          for (const q of (h.b.shaftRects || []).concat(over ? [over] : [])) if (x > q.x0 - 0.15 && x < q.x1 + 0.15) { if (q.z0 - z0 < z1 - q.z1) z0 = Math.max(z0, q.z1); else z1 = Math.min(z1, q.z0); }
+          CV_FIT.wears.push({ m: "grain", t: bm[2], x: x, y: top - bm[1] / 2, z: (z0 + z1) / 2, w: bm[0], h: bm[1], d: z1 - z0, yaw: 0, f: 11 });
+        }
+        for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+          const x = c.x0 + (i + 0.5) * (c.x1 - c.x0) / nx, z = c.z0 + (j + 0.5) * (c.z1 - c.z0) / nz;
+          if (c === S && over && x > over.x0 - 0.4 && x < over.x1 + 0.4 && z > over.z0 - 0.4 && z < over.z1 + 0.4) continue;
+          if (CV_FIT.lights.some(function (l) { return Math.abs(l.x - x) < 1.3 && Math.abs(l.z - z) < 1.3; })) continue;      // (a lamp the plan hung there itself)
+          if (cvFree(h, r, x, z, 0.3)) CV_FIT.lights.push({ x: x, z: z, r: step * 1.55, i: 0.55, kind: lamp, lit: (i + j) % 2 === 0 || nx * nz < 3 });
+        }
+      }
+      CV_FIT.plain = 0;
+      if (out) out.fit = cvBook();
+      return out;
+    };
+  }
+  /* THE GREAT HALL OF A COUNTRY HOUSE, its whole ground floor: the fire opposite the front door with the sofas round it, a long table, a
+     bar, a library corner, billiards and a piano, one walk from the door to the stairs and one to the room in the corner. What stands in it is
+     the household's own (HALLS, by the house's style) and every piece finds its place by the house's own walls, windows and doors: each group
+     asks for a part of the hall ("at": toward the stairs' side -1..1, and how deep in 0..1) and takes the nearest place to it that is free. */
+  const HALLS = {
+    // a brick pile bought with cash and kept like a bishop's: oak, oxblood leather, Turkey rugs, a fire in marble
+    manor: { ground: "boards", wall: "manor", beam: [0.2, 0.17, 0x6a4a32], wood: 0x5a3822, sofa: 0x5e2428, chair: 0x2f4a3c, seat: 0x6b2c2c, shade: 0xe9d9b4, lamp: { kind: "chandelier", metal: 0xa9843e }, frame: 0,
+      rugs: [[0x7c302c, 0x2b1d1c], [0x35493f, 0x8d7748], [0x6d2a30, 0x33261f], [0x40485c, 0x9a8250]], fire: { style: "marble", col: 0xe9e1d2 }, table: { len: 5.4, deep: 1.25, seats: 14, style: "pedestal", chair: "ladder" }, cloth: 0x1f5a3e,
+      lay: [["fire", 0.05, 1], ["bar", -0.4, 0.8], ["books", 0.7, 0.8], ["middle", 0, 0.7], ["table", 0.52, 0.32], ["pool", -0.52, 0.45], ["piano", 0.85, 0.12], ["lounge", -0.55, 0.12], ["cards", -0.9, 0.1], ["cards", 0.25, 0.1], ["pair", -1, 0.45], ["pair", 1, 0.5], ["pair", -0.15, 1], ["pair", 0.4, 1], ["pair", 0.55, 0], ["clock", 0.35, 0.95]] },
+    // a hacienda: clay tile, white walls, dark timber, saddle leather and a great many plants
+    spanish: { ground: "cotto", wall: "hacienda", beam: [0.19, 0.18, 0x5a3c26], wood: 0x4f3220, sofa: 0x9a6138, chair: 0x8a4a2c, seat: 0x7a4a2c, shade: 0xf0dcb0, lamp: { kind: "hoops", wide: 1.15, metal: 0x2e2824 }, frame: 1,
+      rugs: [[0xa8492e, 0x3a2a22], [0xb98a4a, 0x6a2f24], [0x8c3b2c, 0xc9a15a], [0x4c6a66, 0xc08a4a]], fire: { style: "marble", col: 0xdcc79e, wall: 0xefe6d4 }, table: { len: 6.2, deep: 1.25, seats: 16, style: "farm", chair: "ladder" }, cloth: 0x7a2a2a, green: 2,
+      lay: [["fire", 0, 1], ["bar", -0.55, 0.8], ["books", 0.7, 0.8], ["middle", 0, 0.7], ["table", 0.55, 0.28], ["pool", -0.6, 0.28], ["lounge", -0.25, 0.22], ["lounge", 0.4, 0.9], ["piano", 0.92, 0.1], ["cards", -0.3, 0.95], ["lounge", -0.92, 0.3], ["pair", 1, 0.5], ["pair", 0.3, 0], ["pair", -0.35, 1]] },
+    // a founder's house of stone and glass: pale oak, grey wool, a screen over a long fire
+    prairie: { ground: "parquet", wall: "villa", wood: 0xb08a5e, sofa: 0x83878a, chair: 0xb7754a, seat: 0x6d7276, shade: 0xf4efe4, lamp: { kind: "paper", wide: 0.72 }, frame: 1,
+      rugs: [[0xb9b2a4, 0x8f887a], [0x6f7d80, 0x4c5659], [0xc7bda8, 0xa08c6c], [0x8d9a94, 0x5d6a66]], table: { len: 4.8, deep: 1.15, seats: 12, style: "pedestal", chair: "spindle" }, cloth: 0x44576a, green: 1,
+      lay: [["screen", 0.8, 0.8], ["bar", -0.6, 0.95, 2.6], ["books", -0.6, 0.7, 3], ["lounge", 0, 0.9], ["table", 0.5, 0.35], ["pool", -0.55, 0.35], ["piano", 0.88, 0.12], ["lounge", -0.9, 0.15], ["cards", 0.2, 0.2], ["lounge", -0.3, 0.9], ["pair", -1, 0.45], ["pair", 1, 0.45], ["pair", -0.25, 0], ["pair", 0.5, 0], ["pair", 0.25, 1]] },
+  };
+  HALLS.terracevilla = HALLS.prairie;
+  // the groups: a half width, d depth; wall: it stands against one (blank: the half width of wall it wants without a window).
+  // put(g): g.f a piece of furniture at (along, out) facing (along, out), g.set a built piece, g.rug, g.light
+  const HALL_GROUPS = {
+    fire: { a: 2.7, d: 5.4, wall: 1, blank: 0.84, put: function (g, H, n) {
+      g.set("fire", 0, 0, { o: H.fire, top: 1 }); g.rug(-2.5, 2.5, 1.35, 5.2, n); for (const e of [-1, 1]) g.f("sofa", e * 1.85, 2.75, -e, 0, { len: 2.4, tone: { cloth: H.sofa, wood: H.wood } });
+      g.f("coffee", 0, 2.8, 0, 1, { len: 1.25, deep: 0.8, tone: { wood: H.wood } }); for (const e of [-1, 1]) g.f("armchair", e * 0.72, 4.75, 0, -1, { style: "wing", tone: { cloth: H.chair, wood: H.wood } });
+      g.f("lamp", -2.25, 1.05, 0, 1, { tone: { shade: H.shade } }); g.f("planter", 2.2, 0.75, 0, 1); g.light(0, 2.8); } },
+    screen: { a: 2.7, d: 5.6, wall: 1, blank: 2.2, put: function (g, H, n) {
+      g.set("screen", 0, 0, { len: 3.2 }); g.rug(-2.6, 2.6, 1.6, 5.4, n); g.f("sofa", 0, 4.9, 0, -1, { len: 3.2, tone: { cloth: H.sofa, wood: H.wood } }); for (const e of [-1, 1]) g.f("sofa", e * 2.1, 2.95, -e, 0, { len: 2, tone: { cloth: H.sofa, wood: H.wood } });
+      g.f("coffee", 0, 3.1, 0, 1, { len: 1.4, deep: 0.9, tone: { wood: H.wood } }); g.light(0, 3.2); } },
+    bar: { a: 1.9, d: 2.85, wall: 1, blank: 1.6, tall: 1, put: function (g, H, n, len) { len = len || 3.2; const m = Math.floor(len / 0.76); g.set("bar", 0, 0, { len: len }); for (let i = 0; i < m; i++) g.f("stool", (i - (m - 1) / 2) * 0.74, 2.42, 0, -1, { h: 0.74, tone: { cloth: H.seat, wood: H.wood } }); g.light(0, 2.9, { kind: "dome", i: 0.4, r: 4 }); } },
+    books: { a: 2, d: 3, wall: 1, blank: 1.9, tall: 1, put: function (g, H, n, len) {
+      g.set("books", 0, 0, { len: len || 3.7 }); g.rug(-1.6, 1.6, 0.75, 2.95, n); for (const e of [-1, 1]) g.f("armchair", e * 1.05, 2.1, -e * 0.9, -0.45, { style: "wing", tone: { cloth: H.chair, wood: H.wood } });
+      g.f("coffee", 0, 1.75, 0, 1, { len: 0.62, deep: 0.62, tone: { wood: H.wood } }); g.f("lamp", 1.75, 1.1, 0, 1, { tone: { shade: H.shade } }); g.light(0, 2, { kind: "none", i: 0.45, r: 4 }); } },
+    table: { a: 3.6, d: 3.1, put: function (g, H, n) { const T = H.table; g.rug(-T.len / 2 - 1, T.len / 2 + 1, -1.85, 1.85, n); g.f("table", 0, 0, 0, 1, { len: T.len, deep: T.deep, seats: T.seats, heads: 1, style: T.style, chair: T.chair, frameCol: H.wood, tone: { wood: H.wood, cloth: H.seat } });
+      g.set("laid", 0, 0, { len: T.len, deep: T.deep, n: T.seats }); for (const e of [-1, 1]) g.light(e * T.len * 0.24, 0, { r: 5 }); } },
+    pool: { a: 2.3, d: 3.3, put: function (g, H, n) { g.rug(-2.1, 2.1, -1.5, 1.5, n); g.set("pool", 0, 0, { cloth: H.cloth }); g.taken(0, 0); } },
+    piano: { a: 1.35, d: 3.5, put: function (g, H, n) { g.set("piano", 0, -0.35, { col: H.rugs[n % 4][0] }); g.light(0, 0, { kind: "dome", i: 0.45, r: 4.5 }); } },
+    lounge: { a: 2.3, d: 4.1, put: function (g, H, n) {
+      g.rug(-2.2, 2.2, -1.75, 1.75, n); g.f("sofa", 0, -1.45, 0, 1, { len: 2.6, tone: { cloth: n & 1 ? H.sofa : H.seat, wood: H.wood } }); for (const e of [-1, 1]) g.f("armchair", e * 0.95, 1.5, -e * 0.25, -1, { tone: { cloth: H.chair, wood: H.wood } });
+      g.f("coffee", 0, 0, 0, 1, { len: 1.3, deep: 0.75, tone: { wood: H.wood } }); g.f("lamp", -1.75, -1.5, 0, 1, { tone: { shade: H.shade } }); g.light(0, 0, H.beam ? { kind: "dome", i: 0.5 } : null); } },
+    cards: { a: 1.25, d: 2.5, put: function (g, H, n) { g.set("round", 0, 0, { dia: 2.9, col: H.rugs[n % 4][0] }); g.f("table", 0, 0, 0, 1, { len: 1.15, deep: 1.15, seats: 4, style: "pedestal", chair: H.table.chair, frameCol: H.wood, tone: { wood: H.wood, cloth: H.seat } }); g.light(0, 0, { kind: "pendant", i: 0.5, r: 4 }); } },
+    // two chairs and a small table with their backs to a window; a tall clock
+    pair: { a: 1.35, d: 1.45, wall: 1, put: function (g, H, n) { for (const e of [-1, 1]) g.f("armchair", e * 0.88, 0.72, -e * 0.3, 1, { tone: { cloth: n & 1 ? H.chair : H.sofa, wood: H.wood } }); g.f("coffee", 0, 0.6, 0, 1, { len: 0.55, deep: 0.55, tone: { wood: H.wood } }); } },
+    clock: { a: 0.35, d: 0.5, wall: 1, blank: 0.4, tall: 1, put: function (g) { g.set("clock", 0, 0, {}); } },
+    // a round table with flowers, where the walk from the door meets the hall
+    middle: { a: 0.7, d: 1.4, put: function (g, H, n) { g.set("middle", 0, 0, {}); g.light(0, 0); } },
+  };
+  function* greatHall(r, h, opts, room) {
+    const b = h.b, dn = (opts && opts.door) || b.localDoor, H = HALLS[b.dress && b.dress.style] || HALLS.manor, S = CV_FIT.rooms[0], E = { x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1 };
+    CV_FIT.ground = H.ground; CV_FIT.wall = H.wall; CV_FIT.beam = H.beam;
+    const meet = function (p, q, m) { return p.x0 < q.x1 + m && p.x1 > q.x0 - m && p.z0 < q.z1 + m && p.z1 > q.z0 - m; }, box = function (x0, x1, z0, z1) { return { x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1) }; };
+    // a frame: its origin on a wall or the floor, n the way out of the wall, t along it (as the fit-out's pen has it)
+    const frame = function (x, z, nx, nz) { return { x: x, z: z, nx: nx, nz: nz, P: function (a, d) { return { x: x + nz * a + nx * d, z: z - nx * a + nz * d }; }, yaw: function (a, d) { return Math.atan2(nz * a + nx * d, -nx * a + nz * d); }, rect: function (a0, a1, d0, d1) { const p = this.P(a0, d0), q = this.P(a1, d1); return box(p.x, q.x, p.z, q.z); } }; };
+    // what stays clear: the stairs and their mouth, the room in the corner and the walk up to its doorway, the front door, the two walks between them
+    const shafts = b.shaftRects || [], keeps = b.keepRects || [], hard = shafts.concat(keeps.map(function (q) { return box(q.x0 - 0.3, q.x1 + 0.3, q.z0 - 0.3, q.z1 + 0.3); })), D = frame(dn.x, dn.z, dn.nx, dn.nz), deep = Math.abs(dn.nx) > 0.5 ? S.x1 - S.x0 : S.z1 - S.z0;
+    hard.push(D.rect(-1.7, 1.7, 0, 4.2)); let way = deep * 0.62; const goal = [], depthOf = function (p) { return (p.x - dn.x) * dn.nx + (p.z - dn.z) * dn.nz; }, along = function (p) { return (p.x - dn.x) * dn.nz - (p.z - dn.z) * dn.nx; };
+    for (const q of keeps) goal.push({ x: cx(q), z: cz(q) });
+    if (room) { hard.push(box(room.x0 - 0.09, room.x1 + 0.09, room.z0 - 0.09, room.z1 + 0.09)); const A = Math.abs(dn.nx) > 0.5, e = A ? { x: dn.nx > 0 ? room.x0 : room.x1, z: cz(room) } : { x: cx(room), z: dn.nz > 0 ? room.z0 : room.z1 }; goal.push({ x: e.x - dn.nx * 0.9, z: e.z - dn.nz * 0.9 }); }
+    if (goal.length) way = Math.min.apply(null, goal.map(depthOf));
+    hard.push(D.rect(-0.9, 0.9, 0, way + 0.8)); for (const g of goal) { const a = along(g); hard.push(D.rect(Math.min(a, 0) - 0.8, Math.max(a, 0) + 0.8, way - 0.85, way + 0.85)); hard.push(D.rect(a - 0.8, a + 0.8, way, depthOf(g) + 0.4)); }
+    for (const o of b.holes || []) if (o.y0 < 0.3) hard.push(o.s < 2 ? box(o.a0 - 0.3, o.a1 + 0.3, o.s ? S.z1 - 1.6 : S.z0, o.s ? S.z1 : S.z0 + 1.6) : box(o.s === 3 ? S.x1 - 1.6 : S.x0, o.s === 3 ? S.x1 : S.x0 + 1.6, o.a0 - 0.3, o.a1 + 0.3));
+    const SD = [[1, 0, S.x0, S.z0, S.z1], [-1, 0, S.x1, S.z0, S.z1], [0, 1, S.z0, S.x0, S.x1], [0, -1, S.z1, S.x0, S.x1]];      // the walls: normal, where, from, to
+    for (const q of (room ? [room] : []).concat(shafts)) for (const e of [[1, 0, q.x1, q.z0, q.z1], [-1, 0, q.x0, q.z0, q.z1], [0, 1, q.z1, q.x0, q.x1], [0, -1, q.z0, q.x0, q.x1]]) { const inS = e[0] ? e[2] > S.x0 + 0.6 && e[2] < S.x1 - 0.6 : e[2] > S.z0 + 0.6 && e[2] < S.z1 - 0.6; if (inS) SD.push([e[0], e[1], e[2] + (e[0] || e[1]) * (q === room ? 0.1 : 0), Math.max(e[3], e[0] ? S.z0 : S.x0), Math.min(e[4], e[0] ? S.z1 : S.x1), 1]); }
+    const wallF = function (w, a) { return w[0] ? frame(w[2], a, w[0], 0) : frame(a, w[2], 0, w[1]); }, busy = [], high = [], inside = function (q) { return q.x0 > S.x0 - 0.02 && q.x1 < S.x1 + 0.02 && q.z0 > S.z0 - 0.02 && q.z1 < S.z1 + 0.02; };
+    const free = function (q, pad) { if (!inside(q)) return false; for (const k of hard) if (meet(q, k, -0.02)) return false; for (const k of busy) if (meet(q, k, pad)) return false; return true; };
+    const glass = (b.windows || []).filter(function (w) { return w && w.y != null && w.y - (w.hh || 0.8) < r.y + 2.8; }).map(function (w) { return [w.x - h.ox, w.z - h.oz, Math.max(w.hw || 0, 0.05) + 0.06, Math.max(w.hd || 0, 0.05) + 0.06, w.y - (w.hh || 0.8) - r.y, w.y + (w.hh || 0.8) - r.y]; });
+    const blank = function (f, half, y0, y1) { for (const w of glass) if (w[5] > y0 && w[4] < y1 && Math.abs(w[0] - f.x) < w[2] + (f.nx ? 0.5 : half) && Math.abs(w[1] - f.z) < w[3] + (f.nx ? half : 0.5)) return false; return true; };
+    const side = goal.length && along(goal[0]) < 0 ? -1 : 1, half = (Math.abs(dn.nx) > 0.5 ? S.z1 - S.z0 : S.x1 - S.x0) / 2;
+    const put = function (f, n) { const fu = CV_FIT.furn, L = { x0: E.x0 + 0.05, x1: E.x1 - 0.05, z0: E.z0 + 0.05, z1: E.z1 - 0.05 };
+      return { f: function (k, a, d, fa, fd, o) { const p = f.P(a, d); fu.push({ n: k, x: p.x, z: p.z, yaw: f.yaw(fa, fd), o: o }); }, set: function (k, a, d, o) { const p = f.P(a, d); CV_FIT.sets.push(Object.assign({ k: k, x: p.x, z: p.z, nx: f.nx, nz: f.nz, h: H.wood }, o)); },
+        rug: function (a0, a1, d0, d1) { const q = f.rect(a0, a1, d0, d1), c = H.rugs[n % H.rugs.length]; CV_FIT.rugs.push({ x0: Math.max(q.x0, L.x0), x1: Math.min(q.x1, L.x1), z0: Math.max(q.z0, L.z0), z1: Math.min(q.z1, L.z1), field: c[0], border: c[1], bw: 0.26 }); },
+        taken: function (a, d) { const p = f.P(a, d); CV_FIT.lights.push({ x: p.x, z: p.z, kind: "none", r: 0.1, i: 0 }); },
+        light: function (a, d, o) { const p = f.P(a, d); CV_FIT.lights.push(Object.assign({ x: p.x, z: p.z, r: 6, i: 0.62 }, H.lamp, o)); } }; };
+    CV_FIT.sets = [];
+    // the two walks are carpeted: in from the door, and across from the stairs to the room
+    { const c = H.rugs[0], lay = function (q) { CV_FIT.rugs.push(Object.assign(q, { field: c[0], border: c[1], bw: 0.2 })); }, as = goal.map(along), lo = Math.min.apply(null, as.concat(0)) - 0.75, hi = Math.max.apply(null, as.concat(0)) + 0.75; if (goal.length) lay(D.rect(Math.max(lo, -half + 0.9), Math.min(hi, half - 0.9), way - 0.72, way + 0.72)); lay(D.rect(-0.95, 0.95, 1.3, way - (goal.length ? 0.78 : 0))); }
+    for (let n = 0; n < H.lay.length; n++) {
+      if (n % 3 === 2) yield;
+      const L = H.lay[n], K = HALL_GROUPS[L[0]], t = D.P(side * L[1] * half, L[2] * deep), ka = L[3] ? L[3] / 2 + 0.25 : K.a, kb = K.blank && (L[3] ? L[3] / 2 : K.blank); let best = null, at = 1e9;
+      // (the distance first: it is the cheapest thing to ask)
+      if (K.wall) for (const w of SD) for (let a = w[3] + ka + 0.05; a <= w[4] - ka; a += 0.125) {
+        const mx = (w[0] ? w[2] + w[0] * K.d / 2 : a) - t.x, mz = (w[0] ? a : w[2] + w[1] * K.d / 2) - t.z, s = mx * mx + mz * mz; if (s >= at) continue;
+        const f = wallF(w, a), q = f.rect(-ka, ka, 0, K.d); if (free(q, 0.8) && (!kb || blank(f, kb, 0.2, K.tall ? 2.7 : 2.2))) { at = s; best = [f, q]; }
+      } else for (const o of [[dn.nx, dn.nz, 0], [dn.nz, -dn.nx, 0.9]]) {
+        const X = Math.abs(o[0]) > 0.5, hx = (X ? K.d / 2 : K.a), hz = (X ? K.a : K.d / 2), q = { x0: 0, x1: 0, z0: 0, z1: 0 };
+        for (let x = S.x0 + 0.5 + Math.ceil(hx * 2) / 2; x < S.x1 - hx - 0.35; x += 0.5) for (let z = S.z0 + 0.5 + Math.ceil(hz * 2) / 2; z < S.z1 - hz - 0.35; z += 0.5) {
+          const s = (x - t.x) * (x - t.x) + (z - t.z) * (z - t.z) + o[2]; if (s >= at) continue; q.x0 = x - hx; q.x1 = x + hx; q.z0 = z - hz; q.z1 = z + hz;
+          if (free(q, 0.8)) { at = s; best = [frame(x, z, o[0], o[1]), Object.assign({}, q)]; }
+        }
+      }
+      if (!best) continue;
+      busy.push(best[1]); if (K.wall) { high.push(best[0].rect(-ka, ka, 0, 0.6)); } K.put(put(best[0], n), H, n, L[3]);
+    }
+    yield;
+    // along the walls that are left: a sideboard with a lamp under a picture, a picture alone, and something green at the ends
+    let m = 0; const hung = [];
+    for (const w of SD) for (let a = w[3] + 1; a <= w[4] - 1; a += 0.25) {
+      const f = wallF(w, a); if (hung.some(function (k) { return (k.x - f.x) * (k.x - f.x) + (k.z - f.z) * (k.z - f.z) < (w[5] ? 4.8 : 9); }) || !blank(f, 0.75, 0.9, 2.3)) continue;
+      const q = f.rect(-0.85, 0.85, 0, 0.5), p = f.rect(-0.7, 0.7, 0, 0.1); if (!inside(q) || high.some(function (k) { return meet(p, k, 0.25); }) || shafts.some(function (k) { return meet(p, k, w[5] ? -0.05 : 0.1); }) || (room && meet(p, room, -0.02))) continue;
+      const aisle = keeps.some(function (k) { return meet(p, k, 0.2); }), doorway = room && goal.length && (function (g) { return Math.abs(g.x - f.x) < 1.9 && Math.abs(g.z - f.z) < 1.9; })(goal[goal.length - 1]); if (aisle || doorway || meet(p, D.rect(-1.6, 1.6, -0.5, 1), 0)) continue;
+      hung.push(f); const g = put(f, m), low = m % 2 === 0 && free(q, 0.35);
+      if (low) { busy.push(q); g.f("credenza", 0, 0.26, 0, 1, { len: 1.5, h: 0.84, deep: 0.42, n: 3, style: "both", tone: { wood: H.wood } }); g.set("onit", 0, 0.25, { top: 0.84, shade: H.shade }); }
+      CV_FIT.pics.push({ x: f.x + f.nx * 0.02, z: f.z + f.nz * 0.02, y: r.y + (low ? 1.86 : 1.72), nx: f.nx, nz: f.nz, w: 1.3, h: 0.95, f: H.frame, home: 1 }); m++;
+    }
+    const green = []; for (const w of SD) for (let a = w[3] + 0.45; a <= w[4] - 0.4 && green.length < (H.green ? 10 : 7); a += 0.25) { const f = wallF(w, a), q = f.rect(-0.32, 0.32, 0.08, 0.72), m = H.green ? 25 : 42; if (!free(q, 0.12) || green.some(function (k) { return (k.x - f.x) * (k.x - f.x) + (k.z - f.z) * (k.z - f.z) < m; })) continue; const end = Math.min(a - w[3], w[4] - a) < 0.5; if (!end && blank(f, 0.3, 0.9, 2.3)) continue; green.push(f); busy.push(q); put(f, 0).f("planter", 0, 0.4, 0, 1); }
+  }
+  // a hall with one room walled off in it, which the caller lays out himself (city/govcomplex.js "room:"). opts.room() draws them and hands back the room's rect
+  function* progGreatRoom(r, h, opts) {
+    shell(h, r, false, 0);
+    const q = opts && opts.room ? opts.room() : null, S = CV_FIT.rooms[0];
+    if (q && (q.x1 - q.x0 < (S.x1 - S.x0) * 0.9 || q.z1 - q.z0 < (S.z1 - S.z0) * 0.9)) {
+      const c = { k: "parquet" }; for (const e of ["x0", "x1", "z0", "z1"]) c[e] = Math.abs(q[e] - S[e]) < 0.6 ? S[e] : q[e];
+      CV_FIT.floors.push(c); CV_FIT.looks.push(Object.assign({}, c, { k: "drawing" }));
+      CV_FIT.rugs.push({ x0: cx(c) - 1.5, x1: cx(c) + 1.5, z0: cz(c) - 1.1, z1: cz(c) + 1.1, field: 0x7a5a44, border: 0x3c2c22, bw: 0.2 });
+      yield* greatHall(r, h, opts, c);
+    }
+    return { anchors: [] };
+  }
+  const PLAIN_PROGRAMS = {
+    checkpoint: plainFloor(progCheckpoint, "vinyl", "service", "panel"), quarters: plainFloor(progQuarters, "vinyl", "desk", "panel"), bosssuite: plainFloor(progBossSuite, "parquet", "director", "dome"), greatroom: plainFloor(progGreatRoom, "marble", "house", "dome"),
+    securityroom: plainFloor(progSecurityRoom, "grey", "desk", "panel"),
+  };
+
   // ---- dispatch -----------------------------------------------------------
   const PROGRAMS = {
     empty: progEmpty, deskfarm: progDeskFarm, meeting: progMeeting, storage: progStorage.steps, lobby: progLobby,
-    checkpoint: progCheckpoint, quarters: progQuarters, bosssuite: progBossSuite,
-    residential: progResidential, breakroom: progBreakroom, securityroom: progSecurityRoom,
+    residential: progResidential, breakroom: progBreakroom,
     statehall: progStateHall, stateresidence: progStateResidence, stateprivate: progStatePrivate,
     cabinetroom: progCabinetRoom, ovaloffice: progOvalOffice,
   };
+  Object.assign(PROGRAMS, PLAIN_PROGRAMS);
   Object.assign(PROGRAMS, FEDERAL_PROGRAMS);   // the federal rooms (section above)
   Object.assign(PROGRAMS, CIVIC_PROGRAMS);     // the legislature, City Hall, the Governor's house
   const PROG_TALLY = Object.create(null);

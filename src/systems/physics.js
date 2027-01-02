@@ -4299,6 +4299,7 @@
     // ---- physical reactions: thrown / knocked down by a disaster, throw,
     //      push or blast. Reads the shared body state (grapple.js / body). ----
     const ph = player._phys;
+    if (ph && !player.dead && (ph.air || ph.down > 0) && CBZ.cityJump) CBZ.cityJump.shoved(ph.air ? ph : null);
     if (ph && !player.dead) {
       if (ph.fl > 0) ph.fl = Math.max(0, ph.fl - dt);
       if (ph.air) {

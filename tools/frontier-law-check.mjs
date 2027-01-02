@@ -27,7 +27,7 @@ const behind = (x, z) => houses.some((l) => { if (Math.abs(l.cx - P.x) > 320 || 
 let eye = null; const raised = [], out = [], lines = (F.routes || []).map(([a, b, u, v]) => ({ x: (a + u) / 2, z: (b + v) / 2, vertical: a === u, len: Math.hypot(u - a, v - b), w: 22 }));
 Object.assign(C, { city: { arena: { roads: lines, groundHeightAt: () => 0 }, note() {} }, cityCops: [], cityCars: [], cityLaw: { unitSees: () => true }, cityCruiserModel: () => ({ name: "Interceptor" }), cityMarkCruiser(c) { return c; },
   // in sight: within fifty degrees of where you look, nearer than 260 m, and no house in between (config.js npcMintSafe)
-  sightMayStand(x,z) { return C.npcMintSafe(x,z,30); },
+  unseen(q) { return C.npcMintSafe(q.x,q.z,30); },
   npcMintSafe(x, z, d) { const q = Math.hypot(x - P.x, z - P.z); if (q < (d || 24)) return false; if (!eye || q > 260) return true; const a = Math.atan2(x - P.x, z - P.z) - Math.atan2(eye.x - P.x, eye.z - P.z); return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) > 0.95 || behind(x, z); },
   citySpawnCop(x, z) { const c = { pos: v3(x, z), group: { rotation: {} }, dead: false, born: { x, z, seen: !C.npcMintSafe(x, z, 8) } }; C.cityCops.push(c); return c; }, cityDismissCop(c) { const k = C.cityCops.indexOf(c); if (k >= 0) C.cityCops.splice(k, 1); c.culled = true; }, cityPostStand: (c, o) => o,
   cityAddParkedCar(x, z, h, o) { const c = { pos: v3(x, z), heading: h, v: 0, ai:false, model: o.model, _propParked: true, born: { x, z, seen: !C.npcMintSafe(x, z, 20) } }; C.cityCars.push(c); return c; }, cityScrapCar(c) { const k = C.cityCars.indexOf(c); if (k >= 0) C.cityCars.splice(k, 1); },

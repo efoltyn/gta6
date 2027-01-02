@@ -127,6 +127,46 @@
      1. NEWS ONE
      ======================================================================== */
   const RED = "#cf1420", NAVY = "#0a1631", INK = "#0c1730";
+  /* WHERE THE FIELD CAMERA STANDS. Of a crowd that is standing there now, near enough to be there at all: two of them who look
+     at each other are taken from the side, one on the left and one on the right, and then the faces of each from the ground
+     between them; one alone from before it. An angle with a wall in the way is not used. -> [angle], or null: nothing to film */
+  const SEEN = 260, CUT = 5.5, _ray = typeof THREE !== "undefined" ? new THREE.Raycaster() : null, LV = { s: null, at: -99, L: null };
+  const floor = function (x, z) { return +safe(function () { return CBZ.floorAt(x, z); }, 0) || 0; };
+  function clear(a, b) {
+    if (!_ray || !CBZ.losRaycast || !CBZ.losBlockers) return true;
+    _ray.ray.origin.set(a.x, a.y, a.z); _ray.ray.direction.set(b.x - a.x, b.y - a.y, b.z - a.z); const d = _ray.ray.direction.length(); _ray.ray.direction.divideScalar(d || 1); _ray.near = 0; _ray.far = d - 0.5;
+    const h = safe(function () { return CBZ.losRaycast(_ray, CBZ.losBlockers); }, null); return !h || !h.length;
+  }
+  function crowdsOf(s) {
+    const P = CBZ.player && CBZ.player.pos, M = CBZ.mob; if (!P || !M || !M.list || !s || s.photo) return [];
+    const t = (s.h + " " + (s.sub || "")).toLowerCase();
+    return M.list().filter(function (m) {
+      if (m.far || m.agents < 8 || hyp(m.centroid.x - P.x, m.centroid.z - P.z) > SEEN) return false;
+      return !!(m.low && t.indexOf(m.low) >= 0 || m.place && t.indexOf(m.place.toLowerCase().replace(/^the /, "")) >= 0 || s.at && !s.at.about && hyp(s.at.x - m.centroid.x, s.at.z - m.centroid.z) < 110);
+    });
+  }
+  function angles(s) {
+    const L = crowdsOf(s).sort(function (a, b) { return b.agents - a.agents; }); if (!L.length) return null;
+    const A = L[0], B = L.find(function (m) { return m !== A && hyp(m.centroid.x - A.centroid.x, m.centroid.z - A.centroid.z) < 70; }), out = [], P = CBZ.player.pos;
+    const put = function (x, z, h, tx, tz, th, fov) { const a = { x: x, y: floor(x, z) + h, z: z }, b = { x: tx, y: floor(tx, tz) + th, z: tz }; if (!clear(a, b)) return false; out.push({ a: a, b: b, fov: fov }); return true; };
+    const front = function (m) {       // his own side of it, a little off the middle, at the height of a shoulder on a step
+      const fx = Math.sin(m.face), fz = Math.cos(m.face), R = m.rad || 6, d = R * 0.7 + 7; for (const k of [0.35, -0.35, 0]) if (put(m.centroid.x + fx * d + fz * d * k, m.centroid.z + fz * d - fx * d * k, 2.5, m.centroid.x + fx * R * 0.3, m.centroid.z + fz * R * 0.3, 1.1, 42)) return;
+    };
+    if (B) {
+      const a = A.centroid, b = B.centroid, x = (a.x + b.x) / 2, z = (a.z + b.z) / 2, l = hyp(a.x - b.x, a.z - b.z) || 1, D = l / 2 + Math.max(A.rad || 6, B.rad || 6) * 0.5 + 2; let px = -(a.z - b.z) / l, pz = (a.x - b.x) / l;
+      if ((P.x - x) * px + (P.z - z) * pz > 0) { px = -px; pz = -pz; }            // (from across the street: the house stands behind them)
+      for (const k of [1, 0.75, -1, -0.75]) if (put(x + px * D * k, z + pz * D * k, 4.2, x, z, 0.3, 54)) break;
+      front(A); front(B);
+    } else { const m = A, R = m.rad || 6, fx = Math.sin(m.face), fz = Math.cos(m.face), D = R * 1.3 + 12; for (const q of [0.5, -0.5, 1.2, -1.2]) { const c = Math.cos(q), n = Math.sin(q); if (put(m.centroid.x + (fx * c + fz * n) * D, m.centroid.z + (fz * c - fx * n) * D, 5, m.centroid.x, m.centroid.z, 1, 50)) break; } front(m); }
+    return out.length ? out : null;
+  }
+  function live(s, e) { if (LV.s !== s || e.t - LV.at > 2 || e.t < LV.at) { const was = LV.s === s && LV.L; LV.s = s; LV.at = e.t; LV.L = angles(s); if (!was) LV.t0 = e.t; } return LV.L; }
+  // the angle that is on now: it creeps in while it lasts, as a hand on a zoom does
+  function shotNow(s, e, one) {
+    const L = live(s, e); if (!L) return null; const t = Math.max(0, e.t - LV.t0), n = one ? 0 : Math.floor(t / CUT), q = L[n % L.length], u = one ? 0 : (t % CUT) / CUT, dx = q.b.x - q.a.x, dy = q.b.y - q.a.y, dz = q.b.z - q.a.z;
+    return { key: ND.n + ":" + n % L.length, pos: q.a, aimYaw: Math.atan2(dx, dz), aimPitch: Math.atan2(dy, hyp(dx, dz)), fov: q.fov * (1 - 0.07 * u), far: 260, plain: true };
+  }
+
   const ND = { s: null, at: -9, shot: "anchor", shotAt: 0, plan: "anchor", fieldAt: -99, n: 0, crawl: new K.Crawl(17, RED), strip: null, sat: 0 };
   function fieldOK() { return g.mode === "city" && !!CBZ.scene && !!CBZ.player; }
   function direct(e) {
@@ -135,14 +175,16 @@
       ND.s = s; ND.at = e.t; ND.n++; ND.shot = "anchor"; ND.shotAt = e.t; ND.plan = "anchor";
       const P = CBZ.player && CBZ.player.pos, near = s.at && P && hyp(s.at.x - P.x, s.at.z - P.z) < 170;
       if (near && s.kind !== "breaking" && !s.photo && s.look === "politics" && !s.tag && !s.ambient && fieldOK() && e.t - ND.fieldAt > 24) ND.plan = "field"; else if (s.at && !s.ambient) ND.plan = "air";
+      if (!s.photo && live(s, e)) ND.plan = "live";
       if (S && S.say) S.say(sayOf(s)); if (S && S.framing) S.framing(News().breaking() ? "close" : ND.n % 3 ? "desk" : "close");
     }
     const T = e.t - ND.at;
     if (ND.shot === "anchor" && ND.plan !== "anchor" && T > 4.2) {
+      if (ND.plan === "live") { if (live(s, e)) { LV.t0 = e.t; cut("live", e); } else ND.plan = s.at ? "air" : "anchor"; }
       if (ND.plan === "field") { if (S && S.stand && S.stand("reporter")) { ND.fieldAt = e.t; cut("field", e); S.say(fromThere(s)); } else ND.plan = "air"; }
       if (ND.plan === "air" && ND.shot === "anchor") cut("air", e);
       ND.plan = "anchor";
-    } else if (ND.shot !== "anchor" && e.t - ND.shotAt > 7.6) cut("anchor", e);
+    } else if (ND.shot === "live" ? !live(s, e) || e.t - ND.shotAt > 3 * CUT : ND.shot !== "anchor" && e.t - ND.shotAt > 7.6) cut("anchor", e);
     return s;
   }
   function cut(k, e) { ND.shot = k; ND.shotAt = e.t; }
@@ -193,11 +235,11 @@
     c.restore();
   }
   function sourceLabel(c, s, field) {
-    const n = s.place && (s.sub?.startsWith(s.place) || s.h?.endsWith(s.place)) ? "" : placeName(s);
-    const tag = field ? REPORTER : s.photo ? (s.photoHour != null ? "RECORDED  " + K.clock(s.photoHour) : "FILE") : "MAP";
+    const n = field === "live" ? liveName(s) : s.place && (s.sub?.startsWith(s.place) || s.h?.endsWith(s.place)) ? "" : placeName(s);
+    const tag = field === "live" ? "LIVE" : field ? REPORTER : s.photo ? (s.photoHour != null ? "RECORDED  " + K.clock(s.photoHour) : "FILE") : "MAP";
     K.font(c,800,16);
     const w1 = c.measureText(tag).width + 22, x = 22, y = 20;
-    c.fillStyle = "#164481"; c.fillRect(x,y,w1,25);
+    c.fillStyle = field === "live" ? RED : "#164481"; c.fillRect(x,y,w1,25);
     K.words(c,tag,x+11,y+13,"#fff");
     if (n) {
       c.fillStyle = "rgba(8,18,42,.86)"; c.fillRect(x+w1,y,c.measureText(n).width+22,25);
@@ -212,10 +254,12 @@
   // the picture beside the anchor
   function* beside(c, s, e, x, y, w, h) {
     for (let i = 6; i > 0; i--) { c.fillStyle = "rgba(0,0,0,.09)"; c.fillRect(x - i * 2, y - i * 2 + 5, w + i * 4, h + i * 4); } c.fillStyle = "#0b1a38"; c.fillRect(x, y, w, h);
-    c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); const lab = yield* about(c, s, e, x, y, w, h); c.restore(); yield;
+    const on = !e.flat && LV.s === s && LV.L; if (on) c.clearRect(x, y, w, h);      // (the field camera's picture is under it)
+    c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); const lab = on ? liveName(s) : yield* about(c, s, e, x, y, w, h); c.restore(); yield;
     c.strokeStyle = "rgba(255,255,255,.92)"; c.lineWidth = 2.5; c.strokeRect(x, y, w, h);
     if (lab) { const q = K.fit(c, lab, w - 24, 700, 17, 13), t = c.measureText(q.s).width + 20; c.fillStyle = "rgba(8,18,42,.9)"; c.fillRect(x, y + h - 27, t, 27); K.words(c, q.s, x + 10, y + h - 13); }
   }
+  function liveName(s) { const m = crowdsOf(s)[0], p = m && m.place || placeName(s); return p ? (/^the White House$/i.test(p) ? "Outside the White House" : p.replace(/^the /, "The ")) : "Live"; }
   function* about(c, s, e, x, y, w, h) {
     const blue = function () { const q = c.createLinearGradient(x, y, x + w, y + h); q.addColorStop(0, "#1d4d9c"); q.addColorStop(1, "#0a1d44"); c.fillStyle = q; c.fillRect(x, y, w, h); };
     if (s.photo && (s.photo.width || s.photo.naturalWidth)) { if (safe(function () { return K.cover(c, s.photo, x, y, w, h, 0.25); }, false)) return s.sub ? null : placeName(s); }
@@ -228,11 +272,13 @@
     if (s.at && (yield* overPlace(c, x, y, w, h, s, e))) return placeName(s);
     blue(); const id = s.flag || null; K.flag(c, id, x + w * 0.16, y + h * 0.12, w * 0.68, h * 0.62); return s.place || null;
   }
-  function* overAnchor(c, e) { const s = ND.s; if (!e.flat) { inkStrip(e); yield; } yield* beside(c, s, e, 338, 30, 276, 178); third(c, s, e); yield; bottom(c, e, e.flat); if (e.watch) caption(c, sayOf(s), e.t - ND.at, 232, 168, 290); }
+  const BOX = { x: 338, y: 30, w: 276, h: 178 };
+  function* overAnchor(c, e) { const s = ND.s; if (!e.flat) { inkStrip(e); yield; } yield* beside(c, s, e, BOX.x, BOX.y, BOX.w, BOX.h); third(c, s, e); yield; bottom(c, e, e.flat); if (e.watch) caption(c, sayOf(s), e.t - ND.at, 232, 168, 290); }
   function* overField(c, e) { const s = ND.s; if (!e.flat) { inkStrip(e); yield; } sourceLabel(c, s, true); third(c, s, e, { live: true, sub: REPORTER + (placeName(s) ? ", " + placeName(s) : "") }); yield; bottom(c, e, e.flat); if (e.watch) caption(c, fromThere(s), e.t - ND.shotAt, 232, 236, 400); }
   // what lies behind him: the street he stands in, from a little over the heads
   function* there(c, s, e) { try { const R = Air().road(yield* Air().read(s.at.x, s.at.z, 46), s.at.x, s.at.z), at = R || s.at; yield* Air().strokes(c, 0, 0, W, H, { x: at.x, z: at.z, r: 34, az: R ? R.az + (ND.n & 1 ? Math.PI : 0) + 0.06 : 0.5 + ND.n * 1.3, h: 9, dist: 48, t: e.t }); } catch (q) { c.fillStyle = "#26303c"; c.fillRect(0, 0, W, H); } }
   function* overAir(c, e) { if (!e.flat) { inkStrip(e); yield; } sourceLabel(c, ND.s); third(c, ND.s, e, { live: true }); yield; bottom(c, e, e.flat); }
+  function* overLive(c, e) { if (!e.flat) { inkStrip(e); yield; } sourceLabel(c, ND.s, "live"); third(c, ND.s, e, { live: true }); yield; bottom(c, e, e.flat); }
   // the anchor is not there (the studio is being built, or this machine has none): the news in pictures
   function* flatNews(c, e) {
     const s = direct(e); e.flat = true; yield;
@@ -272,13 +318,16 @@
   // (the place or the face of what is told now, before anybody looks)
   function* readAhead(s) { if (!s) return; const p = whoOf(s); if (p) K.face(p.id, p.spec); if (s.at && Air()) yield* Air().read(s.at.x, s.at.z, near_(s)); }
   TV.channel({ id: "news", no: 1, name: "News One", hue: RED, fps: 8, fpsPhone: 5, paint: flatNews, warm: function () { return readAhead(ND.s || News().turn()); },
+    bare: function (e) { return !!live(direct(e), e); },
     stage: function (e) {
       const S = NS(); if (!S) return null; const s = direct(e), moving = e.t - ND.at < 0.8 || s.kind === "breaking" && e.t - ND.at < 6, strip = crawlStrip(e);
+      if (ND.shot === "live" || e.bare) return { shot: "under", key: "live" + ND.n, film: shotNow(s, e), over: overLive, strip: strip, overGap: 0.7 };
       if (ND.shot === "field") return { shot: "under", key: "field" + ND.n, under: function (c, e) { return there(c, s, e); }, underKey: "field" + ND.n, underGap: K.phone() ? 0.5 : 0.3, over: overField, strip: strip, stand: "reporter", overGap: 0.5 };
       if (ND.shot === "air") return { shot: "under", key: "air" + ND.n, under: function (c, e) { return overPlace(c, 0, 0, W, H, s, e); }, underKey: "air" + ND.n, underGap: K.phone() ? 0.35 : 0.2, over: overAir, strip: strip, overGap: 0.7 };
-      return { shot: "anchor", key: "anchor" + ND.n, over: overAnchor, strip: strip, overGap: moving ? 0.1 : K.phone() ? 0.8 : 0.5 };
+      const f = shotNow(s, e, true);
+      return { shot: "anchor", key: "anchor" + ND.n + (f ? "f" : ""), film: f, inset: f && BOX, over: overAnchor, strip: strip, overGap: moving ? 0.1 : K.phone() ? 0.8 : 0.5 };
     },
-    sound: function (e) { return ND.shot === "field" ? "talk:m" : ND.shot === "air" ? "rotor" : e.hour >= 5 && e.hour < 17 ? "talk:f" : "talk:m"; } });
+    sound: function (e) { return ND.shot === "live" ? "crowd" : ND.shot === "field" ? "talk:m" : ND.shot === "air" ? "rotor" : e.hour >= 5 && e.hour < 17 ? "talk:f" : "talk:m"; } });
 
   /* ========================================================================
      2. BAROMETER, the weather

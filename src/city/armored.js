@@ -288,7 +288,7 @@
       nm.geometry._shared = true;
       nm.castShadow = false;
       nm.receiveShadow = false;
-      nm.raycast = function () {};
+      nm.raycast = CBZ.noRay;
       nm.userData.decal = true;
       nm.userData.noHit = true;
       nm.userData.goreDecal = true;

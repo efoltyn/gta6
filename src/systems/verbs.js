@@ -440,9 +440,32 @@
     else if (CBZ.charSetHandPose) CBZ.charSetHandPose(ch, arm, pose);
   }
   function handPoseOf(ch, arm) { const m = handMesh(ch, arm); return m ? m.userData.handPose : null; }
-  /* PUT THIS HAND THERE. CBZ.charArmTo first, measured from the POSE's own
-     shoulder (so protraction never accumulates against whatever an earlier
-     layer latched as rest) and aimed so the HAND POINT lands, not the socket.
+  /* THE SHOULDER STAYS IN ITS SOCKET.
+     OWNER: "When grabbing someone, my arms fully detach from my body."
+     A shoulder can lead a reach by about 8 cm. It was given 17, and measured
+     from wherever the last solve had left it, so each picture put some more
+     on top: 27 cm in front of his own coat and still going. Now it is LEAD,
+     all told, from the joint the arm is built on. What is out of reach after
+     that the two BODIES close (closeUp, below); if they cannot, the hand
+     stops short. Body units: the 8 cm are an average man's. */
+  const LEAD = 0.115;
+  // (cuffed behind the back the joints themselves sit further back: verbposes cuffArms)
+  const socketZ = (ch, ud) => ch.cuffed && ud._armRestZ < 0 ? ud._armRestZ : 0;
+  const leadOf = (ud) => ud.pushMax > 0 ? Math.min(LEAD, ud.pushMax) : LEAD;
+  // how far past this arm's easy reach a point lies, its shoulder in its socket (body units; < 0: within it); _gP.z: how far ahead of him, of 1
+  const _gH = new THREE.Vector3(), _gP = new THREE.Vector3();
+  function armGap(ch, arm, point) {
+    const part = arm === "l" ? ch.parts.la : ch.parts.ra, low = part && part.userData.low;
+    if (!low || !ch.body || !handPoint(ch, arm, _gH)) return 0;
+    low.updateWorldMatrix(true, false); low.worldToLocal(_gH);
+    ch.body.worldToLocal(_gP.copy(point));
+    _gP.sub(part.position); _gP.z += part.position.z - socketZ(ch, part.userData);
+    const d = _gP.length() || 1; _gP.multiplyScalar(1 / d);
+    return d - (_gH.length() - low.position.y) * 0.97;
+  }
+
+  /* PUT THIS HAND THERE. CBZ.charArmTo first, aimed so the HAND POINT lands,
+     not the socket.
      Its closed form has two limits a two-person verb runs into: no roll on the
      upper arm (the elbow always hangs in the vertical plane through the
      shoulder, so an arm cannot go AROUND a neck) and a shoulder roll capped
@@ -457,8 +480,8 @@
     if (!part) return null;
     if (!steady && !pole && CBZ.charArmTo) {
       const sock = ch.sockets && (arm === "l" ? ch.sockets.leftHand : ch.sockets.rightHand);
-      const ud = part.userData, old = ud._armRestZ;
-      ud._armRestZ = ud.pushMax && ud.pushFrom != null ? ud.pushFrom : part.position.z;      // (from where the shoulder sat, not from where the last solve left it)
+      const ud = part.userData, old = ud._armRestZ, max = ud.pushMax;
+      ud._armRestZ = socketZ(ch, ud); ud.pushMax = leadOf(ud);
       _ht.copy(point);
       let r = null;
       const iters = k >= 0.999 ? 3 : 1;
@@ -471,7 +494,7 @@
         r = CBZ.charArmTo(ch, _ht, arm, k);
         if (r == null) break;
       }
-      ud._armRestZ = old;
+      ud._armRestZ = old; ud.pushMax = max;
       if (r != null && handPoint(ch, arm, _hp)) {
         const res = _hp.distanceTo(point);
         if (res < 0.012 || k < 0.999) return res;
@@ -501,19 +524,19 @@
     // the target, in the shoulder's parent (body) frame, from the shoulder
     ch.body.updateWorldMatrix(true, false);
     _sT.copy(point); ch.body.worldToLocal(_sT);
-    _sW.copy(_sT).sub(part.position);
+    const z0 = socketZ(ch, part.userData);
+    _sW.set(_sT.x - part.position.x, _sT.y - part.position.y, _sT.z - z0);
     let d = _sW.length();
     if (d < 1e-4) return;
     const L1 = -low.position.y;
     const fy = _sF.y, fz = _sF.z, R = Math.hypot(fy, fz);
     const Fn2 = _sF.lengthSq();
-    // out of reach: lead with the shoulder (protraction, capped as charArmTo does)
+    // out of reach: lead with the shoulder, from its socket, LEAD at the most
     const dMax = Math.sqrt(L1 * L1 + Fn2 + 2 * L1 * R) * 0.998;
-    if (d > dMax && _sW.z > 0) {
-      const u = part.userData, push = Math.max(0, Math.min(u.pushMax ? u.pushMax - (u.pushFrom != null ? part.position.z - u.pushFrom : 0) : 0.24, d - dMax));
-      part.position.z += push * kk;
-      _sW.copy(_sT).sub(part.position); d = _sW.length();
-    }
+    const push = _sW.z > 0 ? Math.max(0, Math.min(leadOf(part.userData), d - dMax)) : 0;
+    part.position.z += (z0 + push - part.position.z) * kk;
+    _sW.copy(_sT).sub(part.position); d = _sW.length();
+    if (d < 1e-4) return;
     const dMin = Math.sqrt(Math.max(1e-6, L1 * L1 + Fn2 - 2 * L1 * R)) * 1.02;
     const dd = Math.max(dMin, Math.min(dMax, d));
     // |e0 + Rx(t) f|^2 = dd^2  ->  fy cos t - fz sin t = c
@@ -1434,7 +1457,9 @@
         : S.phase === "outcome" ? (S.result && S.result.outcome === "open" ? smooth((S.pt - 0.18) / 0.20) : 0)      // (they let go of his legs, he lands, they take his collar)
           : S.phase === "release" ? 1 - smooth(S.k / 0.4) : 0;
       S.kA[0] = S.kA[1] = k;
-      S.onA[0] = S.onA[1] = (S.phase === "drive" && S.k > 0.01) || (S.phase === "outcome" && S.result && S.result.outcome === "open" && S.pt > 0.40);
+      // (they have his legs when his own shoulder is down there with them: it was said from the first picture of the dive, and
+      // his shoulders came 40 cm out of his coat to make it so)
+      S.onA[0] = S.onA[1] = (S.phase === "drive" && S.k > 0.45) || (S.phase === "outcome" && S.result && S.result.outcome === "open" && S.pt > 0.40);
     },
     place(S, o) {
       /* HIT AS HE STANDS. He was turned to face whoever hit him, half round in five frames, and always went down on his
@@ -1523,7 +1548,7 @@
   function lifting(S) { return S.verb === "cuff" && S.ground && !!S.opts.lift && !!(S.T.ch && S.T.ch.cuffed); }
   DEF.cuff = {
     face: "same", hold: false, speed: 2.4, close: 1.0, allowDown: true, onExplicit: 3,
-    work: (S) => S.A.depth + S.T.depth + 0.27 * S.A.arm,
+    work: (S) => S.A.front + S.T.back + 0.27 * S.A.arm,            // (behind him: his belly is on the other side)
     dur(S, ph) {
       if (S.verb === "uncuff") return ph === "align" ? 0.45 : ph === "contact" ? 0.32 : ph === "drive" ? 0.6 : ph === "outcome" ? 0.12 : ph === "release" ? 0.35 : 0;
       // (2026-11: ~25% longer than it was; a pair of cuffs is not a snap of the fingers)
@@ -2914,7 +2939,10 @@
         _PLN.set(A.pos.x - T.pos.x, 0, A.pos.z - T.pos.z);
         if (_PLN.lengthSq() < 1e-6) _PLN.set(0, 0, 1);
         _PLN.normalize();
+        const ud = (h === 0 ? A.ch.parts.la : A.ch.parts.ra).userData, max = ud.pushMax;
+        ud.pushMax = leadOf(ud);
         const r = CBZ.charArmTo.plant(A.ch, S.pA[h], h === 0 ? "l" : "r", _PLN, _UPV, S.kA[h], "plant");
+        ud.pushMax = max;
         S.resA[h] = r == null ? -1 : r;
         continue;
       }
@@ -2955,15 +2983,49 @@
         S.resT[h] = handTo(T.ch, h === 0 ? "l" : "r", S.pT[h], S.kT[h], null, S.verb === "grab");
       }
     }
+    if (vp) closeUp(S, A, T, dt, vp);
     if (CBZ.lockCharacterHips) { CBZ.lockCharacterHips(A.ch); if (!S.tFree) CBZ.lockCharacterHips(T.ch); }
     // The contact pose twists the waist after locomotion has placed the
     // thighs. Reattach both sides to the final pelvis before rendering.
-    if (CBZ.charLegRoots && S.verb === "grab") {
+    if (CBZ.charLegRoots && (S.verb === "grab" || A.ch._vp && (A.ch._vp.turn || A.ch._vp.tilt))) {
       CBZ.charLegRoots(A.ch);
       if (!S.tFree) CBZ.charLegRoots(T.ch);
     }
     if (A.ch.verbHold) { A.ch.verbHold.k = Math.max(S.kA[0], S.kA[1]); }
     if (T.ch.verbHold) { T.ch.verbHold.k = Math.max(S.kA[0], S.kA[1]); }
+  }
+
+  /* THE BACK DOES THE REST OF THE REACH. Two men pulling away from each other,
+     both leaning back, and the collar was 15 cm past the end of the arms that
+     held it. An arm at its end takes the trunk with it: the man holding comes
+     in over his hips, turned and tilted to whichever arm is short, and the man
+     held by the front of his coat leans back no further than the arms on it
+     let him. (Read off this picture, carried by the pose layer in the next
+     one: entities/verbposes.js reach.) */
+  const EASE = 0.03, LEAN_MAX = 0.42, ACROSS = 0.78;
+  function closeUp(S, A, T, dt, vp) {
+    if (S.tFree || S.pl.ground || S.pl.drag || S.pl.anchor) return;      // (nobody reaches: it goes out by itself)
+    const k = 1 - Math.exp(-12 * dt), dive = S.def.feetRel;
+    let on = false, rx = 0, ry = 0, rz = 0, most = 0;
+    for (let h = 0; h < 2; h++) {
+      if (S.resA[h] < 0 || S.wA[h] > 0.001 || !(S.kA[h] > 0.05) || h === 1 && S.gripHit) continue;
+      on = true;
+      const sd = h === 0 ? 1 : -1, short = armGap(A.ch, h === 0 ? "l" : "r", S.pA[h]) - EASE;
+      // (an arm goes 45 degrees across the chest and stops: for what is further round he turns to it)
+      const over = dive ? 0 : Math.min(0.5, Math.atan2(-sd * _gP.x, Math.max(0.05, _gP.z)) - ACROSS);
+      if (over > 0) { ry -= sd * over * k; most = Math.max(most, 1e-4); }
+      if (short <= 0) continue;
+      // what a little of each turn about the hips (bend, turn, tilt) brings THIS shoulder nearer, and each in that proportion
+      const at = (h === 0 ? A.ch.parts.la : A.ch.parts.ra).position, up = at.y - (A.ch.hipY || 1.2);
+      const jx = up * _gP.z, jy = dive ? 0 : -at.x * _gP.z, jz = dive ? 0 : at.x * _gP.y - up * _gP.x, q = short * k / (jx * jx + jy * jy + jz * jz + 0.03);
+      rx += jx * q; ry += jy * q; rz += jz * q; most = Math.max(most, short);
+    }
+    if (!on) return;
+    // (face to face there are two chests in it: he comes in to 17 degrees past upright and no further, the other man to upright.
+    // Behind a man, down beside him or diving at his legs he bends as far as he must; and who is held from behind leans back INTO the arms)
+    const facing = !S.ground && !dive && Math.cos(angDiff(A.yaw(), T.yaw())) < -0.5, ease = most ? 1 : Math.exp(-4 * dt);
+    vp.reach(A.ch, rx, ry, rz, ease, LEAN_MAX, facing ? 0.3 : S.ground ? 1.45 : 9);
+    if (facing && S.handsA[0] && S.handsA[1]) vp.reach(T.ch, most * 1.5 * k, 0, 0, ease, LEAN_MAX, 0);
   }
 
   // how far the middle of this body's torso sits along (fx,fz) from its feet
@@ -2974,6 +3036,9 @@
     const mx = (_tl0.x + _tl1.x) * 0.5 - B.pos.x, mz = (_tl0.z + _tl1.z) * 0.5 - B.pos.z;
     return mx * fx + mz * fz;
   }
+
+  // (and how much of that is only his reaching for the man: it must not push him away again)
+  function reachLean(B) { const s = B.ch._vp; return s && s.active && s.lean ? Math.max(0, (_tl0.y + _tl1.y) * 0.5 - B.pos.y - B.hipY) * Math.sin(s.lean * s.w[0]) : 0; }
 
   // an arm-barred (uncuffed) escort's right wrist goes where a cuff would put it
   const _cw = new THREE.Vector3();
@@ -3156,7 +3221,7 @@
     // held off the grabber's CHEST, not his feet (see stepSession), and off
     // his own lean toward the grabber
     if (!S.def.feetRel && !o.ground && !o.drag) {
-      const lean = torsoLean(A, fx, fz) + (S._tLean || 0);
+      const lean = torsoLean(A, fx, fz) - reachLean(A) + (S._tLean || 0);
       const r = Math.hypot(o.lx, o.lz) || 1;
       o.lx += lean * o.lx / r; o.lz += lean * o.lz / r;
     }

@@ -3287,6 +3287,12 @@
         const tt = Math.max(0, f.t - FR.delay);
         if (f.style === "tased") shocked(ch, f, mdt, side, OUT);
         else w = seqSample(ch, seq, tt, side, f.cur0, OUT, f.ko);
+        /* ONTO HIS CHEEK ALL THE WAY DOWN. The turn of his head was in the last key alone, so he fell looking ahead and it
+           went round through eighty degrees in the last few frames. */
+        if (variant === "face" && f.style !== "tased") {
+          mirrorInto(keysOf(ch)[lieName(f, FR)], side, KA);
+          OUT[6] = lerp(f.cur0[6], KA[6], sstep(0, seq[seq.length - 1][1], tt));
+        }
         if (tt >= seq[seq.length - 1][1]) { f.phase = "down"; f.t = 0; }
       } else if (f.phase === "down") {
         f.t += mdt;

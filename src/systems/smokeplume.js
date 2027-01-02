@@ -366,7 +366,7 @@
     const mesh = new THREE.Mesh(_box || (_box = new THREE.BoxGeometry(1, 1, 1)), mat);
     mesh.name = "smokePlumes"; mesh.frustumCulled = false; mesh.renderOrder = 9; mesh.visible = false;
     mesh.userData.noHit = true; mesh.userData.transient = true;
-    mesh.raycast = function () {};
+    mesh.raycast = CBZ.noRay;
     if (parent) parent.add(mesh);
 
     // persistent slots: each eases toward the cluster it was matched to

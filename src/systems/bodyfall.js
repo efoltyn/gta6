@@ -275,7 +275,10 @@
     const x = hp.x + (sh.x - hp.x) * 0.8, y = hp.y + (sh.y - hp.y) * 0.8, z = hp.z + (sh.z - hp.z) * 0.8;
     const gap = y - Math.abs(zy) * (dn > 0 ? D.fz : D.rz)[2] - floorAt(x, z, y0), span = Math.hypot(x - hp.x, z - hp.z);
     if (gap > 0.004 && gap < 0.25 && span > 0.1) { b.rotation.x += dn * Math.min(0.16, gap / span) * k; if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch); }
+    /* HIS HEAD GOES TO THE FLOOR WITH HIS SHOULDERS, not ahead of them: pressed down the moment his back passed sixty
+       degrees, with his shoulders still a foot up, the neck went through fifty in one frame. */
     const n = ch.neck, h = ch.head || P.head, K = D.skull;
+    nk *= 1 - Math.max(0, Math.min(1, (gap - 0.06) / 0.2));
     if (!(nk > 0.01) || !n || !h || !K) return;
     const x0 = n.rotation.x; let to = x0;
     for (let i = 0; i < 3; i++) {
