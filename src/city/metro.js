@@ -871,7 +871,9 @@
        (records, no geometry) as soon as they could be seen and their far tiles written, a few milliseconds a frame; its trees
        are planted before the air lets them be seen; only its streets wait for him (the job). All the far tiles of all seven
        cities are 15.1 MB on the card, Kingsport 4.8, Karvel 5.6; what is out of sight again is let go (the sweep below). */
-    // (each one run, whoever takes it further: the frames, or the job that needs it whole now)
+    // (each one run, whoever takes it further: the frames, or the job that needs it whole now; an empty one stands for it
+    // when it is over: a generator keeps all the code it ran for as long as somebody has it)
+    const over = function* () {};
     let skinIt = null, plantIt = null;
     M.skin = function () { return skinIt || (skinIt = skin()); };
     M.plant = function () { return plantIt || (plantIt = plant()); };
@@ -879,11 +881,13 @@
       if (!CBZ.metroFabric || !CBZ.metroFabric.prepareSteps) return;
       try { const f = yield* CBZ.metroFabric.prepareSteps(P, { root: g, tile: TILE, name: id }); M.fabric = f; M.tiles = mergeTiles(M); }
       catch (e) { console.error("[metro fabric prepare] " + id, e); }
+      skinIt = over();
     };
     const plant = function* () {
       // trees hang from the ARENA root (core/farcull.js deals root-level
       // scenery pools into cells)
       try { M.trees = yield* trees(city.root, P, M.solve && M.solve.heightAt); } catch (e) { console.error("[metro trees] " + id, e); M.trees = []; }
+      plantIt = over();
     };
     const heavy = function () {
       if (M.ground) return;                         // once per world
