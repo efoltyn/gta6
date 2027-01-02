@@ -321,7 +321,7 @@
       // (on over the roofs the way its nose points, and gone where it is a dot, not over his head)
       const h = c.group.rotation.y, P = CBZ.player && CBZ.player.pos; c.pos.y = Math.min(CRUISE_Y + 18, c.pos.y + HELI_CLIMB * dt);
       c.pos.x += Math.sin(h) * HELI_SPEED * dt; c.pos.z += Math.cos(h) * HELI_SPEED * dt;
-      if (!P || Math.hypot(c.pos.x - P.x, c.pos.z - P.z) > 700) { despawnChopper(); chopperCD = CHOPPER_CD; }
+      if (!P || Math.hypot(c.pos.x - P.x, c.pos.z - P.z) > 300 && (!CBZ.unseenAge || CBZ.unseenAge(c, { x: c.pos.x, y: c.pos.y, z: c.pos.z, r: 6, h: 4 }))) { despawnChopper(); chopperCD = CHOPPER_CD; }
       return;
     }
   }

@@ -1344,7 +1344,7 @@
   function isleSweep() {
     if (!onIsles() || !CBZ.islandTownForeign) return;
     const A = arenaW();
-    const seenAt = function (p) { return !!(p && CBZ.sightCanSee && CBZ.sightCanSee(p.x, (p.y || 0) + 1, p.z, 3)); };
+    const seenAt = function (p) { return !!(p && CBZ.unseen && !CBZ.unseen({ x: p.x, y: p.y || 0, z: p.z, r: 3 })); };
     const cops = CBZ.cityCops;
     for (let i = cops.length - 1; i >= 0; i--) {
       const c = cops[i];
@@ -2056,7 +2056,7 @@
     crashKillPilot(ix, wallHit ? ground : surf, iz);
     // Preserve the charred broken helicopter fuselage on the ground/roof instead of vanishing!
     const wreckGrp = c.group;
-    if (!wallHit && wreckGrp && CBZ.spawnHeliWreck) {
+    if (wreckGrp && (wallHit ? CBZ.airBreak : CBZ.spawnHeliWreck)) {
       const cn = wreckGrp.userData && wreckGrp.userData._crewNode;
       if (cn) {
         for (let i = cn.children.length - 1; i >= 0; i--) {
@@ -2068,7 +2068,11 @@
       }
       const AW = arenaW();
       c.group = null; // hand ownership to crashfx wreck pool before despawnChopper()
-      try { CBZ.spawnHeliWreck(wreckGrp, ix, surf, iz, { heading: wreckGrp.rotation.y, parent: AW && AW.root }); } catch (e) {}
+      try {
+        // (on a wall it breaks up and comes down in pieces: it was gone in its fireball)
+        if (wallHit) { if (!CBZ.airBreak.crash(wreckGrp, { x: ix, y: iy, z: iz, vx: (c.vx || 0) * 0.2, vy: c.vy || 0, vz: (c.vz || 0) * 0.2 })) c.group = wreckGrp; }
+        else CBZ.spawnHeliWreck(wreckGrp, ix, surf, iz, { heading: wreckGrp.rotation.y, parent: AW && AW.root });
+      } catch (e) {}
     }
     chopperRebuildT = 45 + Math.random() * 30;   // the force takes a while to field a replacement airframe
     despawnChopper();                            // pilot already detached/dead → release no-ops
@@ -4293,10 +4297,8 @@
       { const AW = arenaW(); if (AW) AW.clampToCity(c.pos, 1.2); }
       c.group.position.set(c.pos.x, 0, c.pos.z);
       c.group.rotation.y = c.heading;
-      // keep rolling until clear of the PLAYER's eyes — never despawn on camera
-      // (after 8 s a car out of sight may go; one still in view rolls on)
-      if (RB.leaveT > 0 || (Math.hypot(c.pos.x - CBZ.player.pos.x, c.pos.z - CBZ.player.pos.z) < 80 &&
-          (RB.leaveT > -8 || (CBZ.leave && !CBZ.leave.unseen(c.pos))))) rolling = true;
+      // keep rolling until nobody sees it (past 80 m it used to go in plain view)
+      if (RB.leaveT > 0 || (CBZ.unseen && !CBZ.unseen({ x: c.pos.x, y: c.pos.y || 0, z: c.pos.z, r: 2.6, h: 1.8, waited: Math.min(20, -RB.leaveT) }))) rolling = true;
     }
     if (!rolling) rbPark();
   }

@@ -640,7 +640,7 @@
       const r = ANSWER[k]; if (!r || r.crew.length || r._climb && r._climb.length || r._lost.some(function (b) { return b && !b.dead; })) { if (r) r.T.empty = 0; continue; }
       if ((r.T.empty = (r.T.empty || 0) + dt) > 18) { ANSWER[k] = null; W[k + "Back"] = BD.t; r.drive = r.crewPose = null; onLost(r); (W.adrift = W.adrift || []).push(r); }
     }
-    if (W.adrift) for (let i = W.adrift.length - 1; i >= 0; i--) { const r = W.adrift[i], c = CBZ.camera.position; if (r.dead || !r.group.parent) W.adrift.splice(i, 1); else if (Math.hypot(c.x - r.pos.x, c.z - r.pos.z) > 150) { W.adrift.splice(i, 1); CBZ.seaCraft.despawn(r); } }
+    if (W.adrift) for (let i = W.adrift.length - 1; i >= 0; i--) { const r = W.adrift[i], c = CBZ.camera.position; if (r.dead || !r.group.parent) W.adrift.splice(i, 1); else if (Math.hypot(c.x - r.pos.x, c.z - r.pos.z) > 60 && CBZ.unseenAge(r, { x: r.pos.x, y: r.pos.y, z: r.pos.z, r: 5, h: 3 })) { W.adrift.splice(i, 1); CBZ.seaCraft.despawn(r); } }
     for (const k in ANSWER) { const r = ANSWER[k]; if (r && (r.dead || r._sinking || r._capsized || !r.group.parent)) { ANSWER[k] = null; W[k + "Back"] = BD.t; } }
   }
   // sea_craft.js: a boat is gone. If it was you, and somebody was aboard to say so, the harbor hears of it

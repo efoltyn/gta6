@@ -853,6 +853,8 @@
         if (CBZ.cityCrashSmoke) { try { CBZ.cityCrashSmoke(h.x, h.y, h.z); } catch (e) {} }
         if (CBZ.shake) CBZ.shake(0.5);
         crashes++;
+        // (its pieces come down the wall: it was gone in the fireball)
+        if (CBZ.airBreak && t.grp && !CBZ.airBreak.owns(t.grp)) { try { CBZ.airBreak.crash(t.grp, { x: h.x, y: h.y, z: h.z, vx: t.crashDir.x * t.crashSpd * 0.2, vy: t.vy, vz: t.crashDir.z * t.crashSpd * 0.2 }); } catch (e) {} }
         return true;
       }
     }

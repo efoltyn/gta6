@@ -879,7 +879,7 @@
     const root = arenaRoot(); if (!root) return null;
     if (!f35Ready()) { wantF35(); return null; }   // the F-35's file is on its way
     // if a hot/parked jet object already exists and isn't being flown, recycle it
-    if (jet && _aircraftFlying() !== jet) { disposeGroup(jet.group); jet = null; }
+    if (jet && _aircraftFlying() !== jet) { dropUnseen(jet.group); jet = null; }
     const craft = makeCraft("jet"); if (!craft) return null;
     jet = craft;
     const gy = floorY(x, z);
@@ -999,7 +999,7 @@
     if (rec._ferry) return null;                               // somebody is flying it in to you
     // recycle a prior stolen bird if it's lying around un-flown
     if (stolenAir && _aircraftFlying() !== stolenAir) {
-      if (!parkExternalCraft(stolenAir)) disposeGroup(stolenAir.group);
+      if (!parkExternalCraft(stolenAir)) dropUnseen(stolenAir.group);
       stolenAir = null;
     }
     const craft = craftFromProp(rec);
@@ -1282,7 +1282,7 @@
     if (twin.rec.destroyed) { twin = null; return; }
     for (const r of CBZ.cityMilitaryVehicles || []) {
       if (r === twin.rec || !_free(r) || r._storedAirEntry || !sameModel(r, twin.s)) continue;
-      const q = r._stand0 || r.pos; if (Math.hypot(q.x - twin.s.home.x, q.z - twin.s.home.z) < 8) { takeAway(r); twin = null; return; }
+      const q = r._stand0 || r.pos; if (Math.hypot(q.x - twin.s.home.x, q.z - twin.s.home.z) < 8) { if (!CBZ.unseen || CBZ.unseen(r.group)) { takeAway(r); twin = null; } return; }
     }
   }
   /* WHAT IT STOOD ON IS STILL UNDER IT (a ship's deck may have sailed). In the air: nothing to ask. */
@@ -2016,9 +2016,9 @@
     }
     // null whichever module slot held it so we never dispose a kept craft. A
     // prop-sourced bird lives in `stolenAir`; the base Raptor lives in `jet`.
-    if (stolenAir === craft) { disposeGroup(stolenAir.group); stolenAir = null; }
-    else if (jet === craft) { disposeGroup(jet.group); jet = null; }
-    else disposeGroup(craft.group);
+    // (it stands where you left it until you have gone from it: it was gone as you climbed out)
+    if (stolenAir === craft) stolenAir = null; else if (jet === craft) jet = null;
+    dropUnseen(craft.group);
     // a commandeered base machine is impounded; only the Raptor talks hangars.
     aircraftNote(craft.fromProp
       ? "The commandeered aircraft was impounded, military hardware doesn't stay yours."
@@ -3039,10 +3039,7 @@
     grp.rotation.order = "YXZ";
     grp.rotation.set(Math.max(-0.32, Math.min(0.32, (pitch || 0) - 0.14)), heading || 0, (roll || 0) + 0.42);
     grp.visible = true;
-    while (crashWrecks.length >= 4) {
-      const old = crashWrecks.shift();
-      if (old && old.grp) disposeGroup(old.grp);
-    }
+    if (CBZ.unseenThin) CBZ.unseenThin(crashWrecks, 3, function (w) { return w.grp; }, function (w) { disposeGroup(w.grp); }, 5);
     crashWrecks.push({ grp: grp, x: x, y: gy + 0.55, z: z, age: 0, smokeT: 0, wet: !!water, smoke: water !== "ditch" });
   }
   function charAircraftWreck(grp) {
@@ -4369,7 +4366,7 @@
     for (let i = crashWrecks.length - 1; i >= 0; i--) {
       const w = crashWrecks[i];
       w.age += dt;
-      if (w.age > 45 || !w.grp || !w.grp.parent) {
+      if (!w.grp || !w.grp.parent || w.age > 45 && (!CBZ.unseenAge || CBZ.unseenAge(w, w.grp))) {
         if (w.grp) disposeGroup(w.grp);
         crashWrecks.splice(i, 1);
         continue;
