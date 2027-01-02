@@ -1305,24 +1305,33 @@
      sill and lintel), wind: [sill, lintel] of the windscreen, edge: [[z, y]...] the front from the foot to the roof,
      win: [[z0, z1]...] the side windows, floor, seat (the cushion's top, y), seats: [x...], seatZ, wheel: x,
      heel: [z, y] the back of the floor cut up over a wheel behind it, from the foot at z to the back wall at y,
+     door: [z0, z1] left out in both sides, from the foot to the lintel (cabDoor builds the leaf of it: who opens it
+     hangs it himself),
      hatch: [x, z, r] left open in nothing but paint, bare: no wheel and no dials (the truck
      hangs live ones: city/cardash.js fit) } */
+  const SHEET = 0.05;
+  const slab = function (G, s, o, a, b, y0, y1) { G.prof(s * (o.hw - SHEET), s * o.hw, [[a, y0], [b, y0], [b, y1], [a, y1]]); };
+  // a side window and the rubber round it
+  const pane = function (G, s, o, w) {
+    G.m("glassT").c(1).box(s * (o.hw - SHEET / 2), (o.belt + o.head) / 2, (w[0] + w[1]) / 2, 0.02, o.head - o.belt, w[1] - w[0]);
+    G.m("black").c(1);
+    [o.belt, o.head].forEach(function (y) { G.box(s * (o.hw + 0.002), y, (w[0] + w[1]) / 2, 0.012, 0.022, w[1] - w[0] + 0.02); }); [w[0], w[1]].forEach(function (q) { G.box(s * (o.hw + 0.002), (o.belt + o.head) / 2, q, 0.012, o.head - o.belt, 0.022); });
+  };
+  // the leaf of a cabShell with `door`, on the side s, in its place
+  function cabDoor(G, o, s) { G.m("paint").c(1); slab(G, s, o, o.door[0], o.door[1], o.y0, o.belt); o.win.forEach(function (w) { pane(G, s, o, w); }); }
   function cabShell(G, o) {
-    const E = o.edge, t = 0.05, hw = o.hw;
+    const E = o.edge, t = SHEET, hw = o.hw;
     const at = function (y) { for (let i = 1; i < E.length; i++) if (y <= E[i][1] + 1e-6) { const a = E[i - 1], b = E[i]; return a[0] + (b[0] - a[0]) * clamp((y - a[1]) / ((b[1] - a[1]) || 1), 0, 1); } return E[E.length - 1][0]; };
     const cuts = function (a, b) { const L = [[at(a), a]]; E.forEach(function (p) { if (p[1] > a + 1e-3 && p[1] < b - 1e-3) L.push(p); }); L.push([at(b), b]); return L; };
     const front = function (a, b) { const L = cuts(a, b); for (let i = 1; i < L.length; i++) G.prof(-hw + t, hw - t, [[L[i - 1][0] - t, L[i - 1][1]], L[i - 1], L[i], [L[i][0] - t, L[i][1]]]); };
     G.m("paint").c(1);
     [-1, 1].forEach(function (s) {
       const X0 = s * (hw - t), X1 = s * hw, strip = function (a, b, z) { G.prof(X0, X1, (a === o.y0 && o.heel ? [[z, o.heel[1]], [o.heel[0], a]] : [[z, a]]).concat(cuts(a, b), [[z, b]])); }, post = function (a, b) { G.prof(X0, X1, [[a, o.belt], [b, o.belt], [b, o.head], [a, o.head]]); };
-      strip(o.y0, o.belt, o.zr); strip(o.head, o.y1, o.zr);
+      if (o.door) { slab(G, s, o, o.zr, o.door[0], o.y0, o.belt); strip(o.y0, o.belt, o.door[1]); } else strip(o.y0, o.belt, o.zr);
+      strip(o.head, o.y1, o.zr);
       const W = o.win.slice().sort(function (a, b) { return a[0] - b[0]; }); let z = o.zr; W.forEach(function (w) { if (w[0] > z + 0.01) post(z, w[0]); z = w[1]; });
       strip(o.belt, o.head, z);
-      W.forEach(function (w) {
-        G.m("glassT").c(1).box(s * (hw - t / 2), (o.belt + o.head) / 2, (w[0] + w[1]) / 2, 0.02, o.head - o.belt, w[1] - w[0]);
-        G.m("black").c(1);                                   // the rubber round it
-        [o.belt, o.head].forEach(function (y) { G.box(s * (hw + 0.002), y, (w[0] + w[1]) / 2, 0.012, 0.022, w[1] - w[0] + 0.02); }); [w[0], w[1]].forEach(function (q) { G.box(s * (hw + 0.002), (o.belt + o.head) / 2, q, 0.012, o.head - o.belt, 0.022); }); G.m("paint").c(1);
-      });
+      if (!o.door) W.forEach(function (w) { pane(G, s, o, w); }); G.m("paint").c(1);
     });
     front(o.y0, o.wind[0]); front(o.wind[1], o.y1);
     // the corner posts between the screen and the sides
@@ -1444,7 +1453,7 @@
     geo: function () { return new Geo(); },
     lin: lin, rng: rngOf, scheme: scheme, mats: mats, flagMat: flagMat, flagRatio: flagRatio,
     decalGeo: decalGeo, meshes: meshes, tyre: tyre, m2: m2, ogpk: ogpk, figure: figure, WheeledRig: WheeledRig, Fx: Fx,
-    SCHEMES: SCHEMES, cabShell: cabShell, grime: grime, stencils: stencils, stencilMat: stencilMat, glassT: glassT, glide: glide, aff: aff, clamp: clamp, wrap: wrap,
+    SCHEMES: SCHEMES, cabShell: cabShell, cabDoor: cabDoor, grime: grime, stencils: stencils, stencilMat: stencilMat, glassT: glassT, glide: glide, aff: aff, clamp: clamp, wrap: wrap,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = CBZ.hullKit;
 })();

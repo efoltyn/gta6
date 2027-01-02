@@ -11,8 +11,10 @@
    when nobody has been near it for a while.
 
    TWO MEN COME WITH IT, when it is somebody's own truck and nobody is after you: they
-   climb down on the free side, one stands where he sees the load and gives the crane its
-   signs (up: the arm raised, the hand going round; down: the same hand low; over: the arm
+   sit in its cab beside the driver's seat from when a launcher near it is empty and nobody
+   looks (ride), open the door on the free side and climb down. Is there nobody in the cab,
+   two come on foot from where nobody sees them, or the crane works alone. One stands
+   where he sees the load and gives the crane its signs (up: the arm raised, the hand going round; down: the same hand low; over: the arm
    out to that side; stop: both arms out), the other takes the load by hand. Then they get
    back in. The crane waits for them, not for ever. Hit one and they are men like any other.
 
@@ -52,12 +54,12 @@
   /* WHAT HAS NO PICTURE ON IT IS ONE MESH: steel, rubber, black and lids, each in its own
      material, were a draw apiece. Their colour goes into the corners (M.crew: white). */
   const _c = new THREE.Color(), _w = new THREE.Vector3(), _n3 = new THREE.Matrix3(), KEPT = {};
-  function bake(parts) {                                      // [{ g, c: Color, m: [Matrix4] }]
-    let n = 0; parts = parts.map(function (q) { const g = q.g.index ? q.g.toNonIndexed() : q.g; n += g.attributes.position.count * q.m.length; return { g: g, own: g !== q.g, c: q.c, m: q.m }; });
+  function bake(parts) {                                      // [{ g, c: Color, m: [Matrix4], a, b: only these corners of it }]
+    let n = 0; parts = parts.map(function (q) { const g = q.g.index ? q.g.toNonIndexed() : q.g, a = q.a || 0, b = q.b || g.attributes.position.count; n += (b - a) * q.m.length; return { g: g, own: g !== q.g, c: q.c, m: q.m, a: a, b: b }; });
     const P = new Float32Array(n * 3), N = new Float32Array(n * 3), K = new Float32Array(n * 3); let o = 0;
     parts.forEach(function (q) {
       const p = q.g.attributes.position, r = q.g.attributes.normal, k = q.g.attributes.color;
-      q.m.forEach(function (m) { _n3.getNormalMatrix(m); for (let i = 0; i < p.count; i++, o += 3) { _w.fromBufferAttribute(p, i).applyMatrix4(m); P[o] = _w.x; P[o + 1] = _w.y; P[o + 2] = _w.z; _w.fromBufferAttribute(r, i).applyMatrix3(_n3).normalize(); N[o] = _w.x; N[o + 1] = _w.y; N[o + 2] = _w.z; K[o] = q.c.r * (k ? k.getX(i) : 1); K[o + 1] = q.c.g * (k ? k.getY(i) : 1); K[o + 2] = q.c.b * (k ? k.getZ(i) : 1); } });
+      q.m.forEach(function (m) { _n3.getNormalMatrix(m); for (let i = q.a; i < q.b; i++, o += 3) { _w.fromBufferAttribute(p, i).applyMatrix4(m); P[o] = _w.x; P[o + 1] = _w.y; P[o + 2] = _w.z; _w.fromBufferAttribute(r, i).applyMatrix3(_n3).normalize(); N[o] = _w.x; N[o + 1] = _w.y; N[o + 2] = _w.z; K[o] = q.c.r * (k ? k.getX(i) : 1); K[o + 1] = q.c.g * (k ? k.getY(i) : 1); K[o + 2] = q.c.b * (k ? k.getZ(i) : 1); } });
       if (q.own) q.g.dispose();
     });
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("color", new THREE.BufferAttribute(K, 3)); g.computeBoundingSphere(); g.computeBoundingBox(); return g;
@@ -78,7 +80,7 @@
     const post = mesh(S.post, body); post.position.set(COL.x, COL.y, COL.z);
     const head = new THREE.Group(); head.position.set(COL.x, REST, COL.z); body.add(head);
     const c = { head: head, mast: mesh(S.mast, head), arm: mesh(S.arm, head), mid: mesh(S.mid, head), tip: mesh(S.tip, head), cable: mesh(S.cable, head), post: post, hook: mesh(S.hook, head), sling: mesh(S.sling, head), load: { m270_mlrs: [], patriot_launcher: [] }, body: body, seenT: 0 };
-    c.sling.visible = false; group.userData.crane = c;
+    c.sling.visible = false; group.userData.crane = c; hangDoors(c, group, rig, M);
     // (all loads of a kind are one set of instances: the bed costs a few draws, however full)
     const put = function (id, n, x, y, step) {
       const D = U.get(id); if (!D || !D.spare) return; const s = D.spare(M), sets = [], L = c.load[id];
@@ -91,6 +93,39 @@
     };
     put("m270_mlrs", 2, 0.60, 1.60, 0.99); put("patriot_launcher", 3, -0.59, 1.60, 0.62);
     rest(c);
+  }
+  /* THE TWO DOORS OF THE CAB (units/vehicles/fmtv.js cabDoors: the right one is the first half of every shape, the left
+     one the second). Shut they are three meshes for both; a leaf hangs by itself only while it is open, its flag with it. */
+  const HINGE = { x: 1.17, z: 3.04 };
+  const some = function (g, a, n) { const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.boundingSphere = g.boundingSphere; q.boundingBox = g.boundingBox; q.setDrawRange(a, n); return q; };
+  function hangDoors(c, group, rig, M) {
+    const S = group.userData.cabDoors; if (!S) return;
+    const id = "ammo-doors:" + (M.sc && (M.sc.id || M.sc.base)), bare = ["black", "dark"].filter(function (k) { return S[k]; }), I = [new THREE.Matrix4()];
+    const half = function (k, h) { const n = S[k].attributes.position.count / 2; return { g: S[k], c: M[k].color.clone(), m: I, a: h * n, b: (h + 1) * n }; };
+    const crew = KEPT[id] || (KEPT[id] = bake(bare.map(function (k) { return half(k, 0); }).concat(bare.map(function (k) { return half(k, 1); }))));
+    const L = [["paint", S.paint], ["crew", crew], ["glassT", S.glassT]].filter(function (q) { return q[1] && M[q[0]]; });
+    const hang = function (g, k, p, at) { const m = new THREE.Mesh(g, M[k]); m.name = "door"; m.userData.hkKey = k; m.castShadow = k !== "glassT"; m.receiveShadow = true; if (at) m.position.set(-at.x, 0, -at.z); p.add(m); return m; };
+    c.shut = L.map(function (q) { return hang(q[1], q[0], c.body, null); });
+    c.leaf = [-1, 1].map(function (s, h) {
+      const g = new THREE.Group(), at = { x: s * HINGE.x, z: HINGE.z }; g.position.set(at.x, 0, at.z); g.visible = false; c.body.add(g);
+      L.forEach(function (q) { const n = q[1].attributes.position.count / 2; hang(some(q[1], h * n, n), q[0], g, at); });
+      return { g: g, s: s, k: 0, want: false, flag: null };
+    });
+    c.rig = rig;
+  }
+  const doorOf = function (c, s) { return c.leaf ? c.leaf[s < 0 ? 0 : 1] : null; };
+  const SWING = [];
+  function open(c, s, want) { const d = doorOf(c, s); if (!d || d.want === want) return; d.want = want; if (want && SWING.indexOf(c) < 0) { SWING.push(c); loose(c, true); } }
+  function loose(c, on) {
+    c.shut.forEach(function (m) { m.visible = !on; }); const D = c.rig && c.rig.decal, F = D && D.mesh;
+    if (on && F) { c.flags = F.geometry; F.geometry = some(c.flags, 12, 12); c.leaf.forEach(function (d) { d.flag = new THREE.Mesh(some(c.flags, d.s < 0 ? 6 : 0, 6), F.material); d.flag.position.set(-d.g.position.x, 0, -d.g.position.z); d.g.add(d.flag); }); }
+    if (!on && c.flags) { if (F) F.geometry = c.flags; c.flags = null; c.leaf.forEach(function (d) { if (d.flag) d.g.remove(d.flag); d.flag = null; }); }
+    c.leaf.forEach(function (d) { d.g.visible = on; });
+  }
+  function swing(c, dt) {
+    let any = false;
+    c.leaf.forEach(function (d) { d.k = Math.max(0, Math.min(1, d.k + (d.want ? dt / 0.55 : -dt / 0.7))); d.g.rotation.y = -d.s * 1.25 * d.k * d.k * (3 - 2 * d.k); if (d.k > 0 || d.want) any = true; });
+    if (!any) loose(c, false); return any;
   }
   const _z = new THREE.Matrix4().makeScale(0, 0, 0), _q = new THREE.Matrix4();
   function draw(L) { if (!L.sets) return; L.g.updateMatrix(); L.sets.forEach(function (S) { const n = S.at.length; for (let k = 0; k < n; k++) S.im.setMatrixAt(L.i * n + k, L.g.visible ? _q.multiplyMatrices(L.g.matrix, S.at[k]) : _z); S.im.instanceMatrix.needsUpdate = true; }); }
@@ -173,7 +208,7 @@
   }
   function hang(j, p, yaw) { const H = j.held; if (!H) return; const s = Math.sin(yaw), k = Math.cos(yaw); H.g.rotation.set(0, yaw, 0); H.g.position.set(p.x + s * H.len / 2, p.y - SLING - H.h, p.z + k * H.len / 2); draw(H); }
   // ---- the two men --------------------------------------------------------------------
-  const HOME = [], DOOR = { x: 1.95, z: 2.5 }, SILL = { x: 0.8, y: 1.0 };      // (hull space: beside the step, and in the door)
+  const HOME = [], DOOR = { x: 1.95, z: 2.35 }, LEDGE = { x: 1.20, y: 0.87 }, SEAT = { y: 1.82, z: 2.25, h: 0.35, x: [-0.55, 0] };      // (hull space: beside the cab; where he hangs in the doorway; the two seats that are not the driver's)
   const damp = function (a, b, k, dt) { return a + (b - a) * (1 - Math.exp(-k * dt)); };
   // both arms: swing (forward and up are minus), out to the side, the elbows
   function arms(ch, dt, lx, lz, rx, rz, el, er) { const P = ch.parts || {}, J = ch.low || {}; if (P.la) { P.la.rotation.x = damp(P.la.rotation.x, lx, 9, dt); P.la.rotation.z = damp(P.la.rotation.z, lz, 9, dt); } if (P.ra) { P.ra.rotation.x = damp(P.ra.rotation.x, rx, 9, dt); P.ra.rotation.z = damp(P.ra.rotation.z, rz, 9, dt); } if (J.la) J.la.rotation.x = damp(J.la.rotation.x, el, 9, dt); if (J.ra) J.ra.rotation.x = damp(J.ra.rotation.x, er, 9, dt); }
@@ -188,43 +223,102 @@
   };
   function sign(m, k) { const ch = m.p.char; if (m.sign === k || !ch) return; m.sign = k; const S = CBZ.charPoses; if (S && !S.craneUp) Object.assign(S, SIGNS); if (CBZ.setCharPose) CBZ.setCharPose(ch, k || "stand"); }
   const out = function (t, x, y, z) { t.group.updateMatrixWorld(true); return new THREE.Vector3(x, y, z).applyMatrix4(t.group.matrixWorld); };
+  const LOADER = { archetype: "military", kind: "security", job: "Loader", armed: false, hp: 100, controlled: true, src: "ammo-truck" };
+  const ours = function (t) { const g = CBZ.game; return !t.hot && !(g && g.wanted > 0); };
+  const man = function (p, i) { return { p: p, i: i, s: 1, x: 0, q: 0, wait: 0, at: "in", hp: p.hp, way: [], k: 0, t: 0, max: 9, there: false, sign: null }; };
+  const crewed = function (t, L) { L.t = t; L.j = null; L.root = t.group.parent; return L; };
+  const inside = function (m) { return m.at === "in" || m.at === "out"; };
+  const empty1 = function (l) { const R = l.group.userData.rig; return !!R && !R.dead && (REC("m270_mlrs", l) ? R.left <= 0 : REC("patriot_launcher", l) && R.emptyPair() >= 0); };
+  function wanted(t, c) {
+    const all = CBZ.cityMilitaryVehicles || [];
+    return all.some(function (l) { const id = l && l.group && l.unitId; return !!c.load[id] && Math.hypot(l.pos.x - t.pos.x, l.pos.z - t.pos.z) < 150 && whole(l) && empty1(l) && !!full(c, id); });
+  }
+  const at0 = function (t, x) { const w = out(t, x, SEAT.y, SEAT.z); return { x: w.x, y: w.y, z: w.z, r: 0.5, h: 1.0 }; };
+  // who sits in the cab: put there, and taken out of it, one at a time and only while nobody can look in
+  function ride(t, c, d) {
+    let L = c.men; if (L && L.gone) L = c.men = null; const L0 = CBZ.npcLife; if (!CBZ.cityPostNpc || !L0 || !L0.attach) return;
+    if (L && !t._loading && L.some(hurt)) { bail(L); HOME.push(L); return; }
+    if (t._loading) return;
+    if (d < 200 && whole(t) && ours(t) && wanted(t, c)) {
+      const x = SEAT.x[L && L.some(function (m) { return m.x === SEAT.x[0]; }) ? 1 : 0]; if (L && L.length > 1 || !CBZ.unseen(at0(t, x))) return;
+      const w = at0(t, x); let p = null;
+      try { p = CBZ.cityPostNpc(w.x, w.z, Object.assign({ allowVisibleSpawn: true, attach: { parent: t.group, x: x, y: SEAT.y, z: SEAT.z, yaw: 0, pose: "sit", state: "sit", cushionH: SEAT.h, floorBelow: 0 } }, LOADER)); } catch (e) { p = null; }
+      if (!p) return; p.controlled = true; if (!L) L = c.men = crewed(t, []); const m = man(p, L.length); m.x = x; L.push(m);
+    } else if (L) {
+      if (whole(t) && t.hot && still(t)) { bail(L); HOME.push(L); return; }      // (somebody takes their truck)
+      for (let i = L.length - 1; i >= 0; i--) if (CBZ.unseen(at0(t, L[i].x))) { CBZ.cityUnpostNpc(L[i].p); L.splice(i, 1); break; }
+      if (!L.length) c.men = null;
+    }
+  }
   function crew(j) {
     // (the next pair for the same launcher: they are still standing there)
-    for (let i = 0; i < HOME.length; i++) { const q = HOME[i]; if (q.t === j.t && !q.home && !q.gone) { HOME.splice(i, 1); q.j = j; q.linger = 0; return q; } }
-    const g = CBZ.game, L = CBZ.npcLife, root = j.t.group.parent; if (!CBZ.cityPostNpc || !L || !L.attach || j.t.hot || (g && g.wanted > 0) || HOME.some(function (q) { return q.t === j.t; })) return null;
-    const to = slotOf(j, j.id === "m270_mlrs" ? 0 : 6.1), s = to.x > 0 ? -1 : 1, tail = Math.min(-5.2, to.z - 3.4), men = [];
+    for (let i = 0; i < HOME.length; i++) { const q = HOME[i]; if (q.t === j.t && !q.home && !q.gone && !q.bail) { HOME.splice(i, 1); q.j = j; q.linger = 0; return q; } }
+    if (!CBZ.cityPostNpc || !CBZ.npcLife || !CBZ.npcLife.attach || !ours(j.t) || HOME.some(function (q) { return q.t === j.t; })) return null;
+    const to = slotOf(j, j.id === "m270_mlrs" ? 0 : 6.1), s = to.x > 0 ? -1 : 1, tail = Math.min(-5.2, to.z - 3.4);
     const spots = [[to.x * 0.45, tail], j.id === "m270_mlrs" ? [s * 4.9, -1.6] : [to.x - s * 1.9, to.z]];
-    for (let i = 0; i < 2; i++) {
-      const w = out(j.t, s * SILL.x, 0, DOOR.z); let p = null;
-      try { p = CBZ.cityPostNpc(w.x, w.z, { archetype: "military", kind: "security", job: "Loader", armed: false, hp: 100, controlled: true, allowVisibleSpawn: true, src: "ammo-truck", attach: { parent: j.t.group, x: s * SILL.x, y: SILL.y, z: DOOR.z, yaw: s * Math.PI / 2, pose: "stand", state: "idle" } }); } catch (e) { p = null; }
-      if (!p) break; p.controlled = true; if (p.group && i) p.group.visible = false;
-      men.push({ p: p, i: i, s: s, q: 0, wait: i * 1.3, at: "door", hp: p.hp, way: [[s * DOOR.x, -4.7], spots[i]].slice(i && j.id === "m270_mlrs" ? 1 : 0), k: 0, t: 0, there: false, sign: null });
-    }
-    if (!men.length) return null; men.t = j.t; men.j = j; men.root = root; return men;
+    // down on the free side; past the wheel only if nobody sits there
+    const B = CBZ.carSeats, wheel = CBZ.cityArmorRec && CBZ.cityArmorRec() === j.t || !!j.t.npcDriver || B && B.occupant && B.occupant(j.t, "driver"), e = wheel ? -1 : s;
+    let men = j.c.men && !j.c.men.gone ? j.c.men : null; if (!men) return afoot(j, spots);
+    men.sort(function (a, b) { return (b.x - a.x) * e; });
+    men.forEach(function (m, i) { Object.assign(m, { i: i, s: e, q: 0, wait: i * 0.6, at: "out", k: 0, t: 0, there: false, hp: m.p.hp, way: (i && j.id === "m270_mlrs" && e === s ? [] : [[e * DOOR.x, -4.7]]).concat(e === s || !i ? [] : [[s * DOOR.x, -4.7]], [spots[i]]) }); });
+    men.home = men.bail = false; men.linger = 0; men.j = j; men.root = j.t.group.parent; return men;
   }
-  // one of them is hurt, dead, afraid: he is his own man again, and the other too
-  function free(men) { men.gone = true; men.t._loading = !!busy(men.t); men.forEach(function (m) { const p = m.p; if (m.at === "in") return; sign(m, null); if (p._npcAttached) CBZ.npcLife.detach(p, { parent: men.root, state: "walk" }); if (p.pos) p.pos.y = CBZ.floorAt ? +CBZ.floorAt(p.pos.x, p.pos.z) || 0 : 0; p.controlled = false; }); }
+  // nobody rode with it: two who come round a corner, if there is one
+  function afoot(j, spots) {
+    const men = crewed(j.t, []), N = CBZ.cityNav; men.foot = true; men.j = j; if (!CBZ.npcMintSafe) return null;
+    for (let n = 0; n < 24 && men.length < 2; n++) {
+      const a = n * 2.4, r = 20 + n * 1.3, x = j.t.pos.x + Math.sin(a) * r, z = j.t.pos.z + Math.cos(a) * r;
+      if (!CBZ.npcMintSafe(x, z) || N && N.indoorLotAt && N.indoorLotAt(x, z)) continue;
+      let p = null; try { p = CBZ.cityPostNpc(x, z, Object.assign({}, LOADER)); } catch (e) { p = null; } if (!p) break;
+      const m = man(p, men.length); m.at = "go"; m.k = -1; m.way = [spots[m.i]]; p.controlled = true; men.push(m);
+    }
+    return men.length ? men : null;
+  }
+  const hurt = function (m) { const p = m.p; return !p || p.dead || p.ko > 0 || p.hp < m.hp || p.state === "flee" || p.state === "surrender"; };
+  const loosen = function (men, m) { const p = m.p; sign(m, null); if (p._npcAttached && !p.dead) CBZ.npcLife.detach(p, { parent: men.root, state: "walk" }); if (p.pos && !p.dead) p.pos.y = CBZ.floorAt ? +CBZ.floorAt(p.pos.x, p.pos.z) || 0 : 0; p.controlled = false; m.at = "own"; };
+  // one of them is hurt, dead, afraid: he is his own man again, and the other too; who still sits in the cab gets out of it first
+  function bail(men) {
+    men.bail = true; men.home = false; men.forEach(function (m, i) { if (m.p.dead) { m.at = "own"; return; } if (!inside(m)) { loosen(men, m); return; } if (m.at === "in") { m.at = "out"; m.q = 0; m.wait = i * 0.3; m.s = -1; } });
+  }
+  function free(men) {
+    men.gone = true; men.t._loading = !!busy(men.t); const c = men.t.group && men.t.group.userData.crane; if (c && c.men === men) c.men = null;
+    men.forEach(function (m) { if (m.at === "own") return; const was = inside(m) || m.at === "up"; if (!m.p.dead && was && m.p._npcAttached) { m.p.group.position.set(m.s * DOOR.x, 0, DOOR.z); } loosen(men, m); if (was && !m.p.dead && !whole(men.t) && CBZ.cityKillPed) { try { CBZ.cityKillPed(m.p, { byPlayer: false, noCrime: true }, "explosion"); } catch (e) {} } });
+  }
   function send(p, w) { p.controlled = true; p.path = [{ x: w.x, z: w.z }]; p.finalGoal = p.path[0]; if (p.target && p.target.set) p.target.set(w.x, 0, w.z); p.state = "walk"; p.pause = 0; }
   function stand(p, x, z) { p.path = null; p.finalGoal = null; p.state = "idle"; p.speed = 0; p.pause = 2; if (p.target && p.target.set) p.target.set(p.pos.x, 0, p.pos.z); if (p.group) { let d = wrap(Math.atan2(x - p.pos.x, z - p.pos.z) - p.group.rotation.y); p.group.rotation.y += d * 0.12; } }
+  // in the seat or on the way between it and the ground beside the cab. a: 0 he sits, 0.55 he sits in the open door, 1 he stands below
+  function hangAt(m, a) {
+    const n = m.p._npcAttached && m.p._npcAttached.anchor; if (!n) return; const u = Math.min(1, a / 0.55), k = u * u * (3 - 2 * u), v = Math.max(0, (a - 0.55) / 0.45), up = m.at === "up";
+    n.z = SEAT.z + (DOOR.z - SEAT.z) * k;
+    if (v > 0) { n.pose = "stand"; n.state = "idle"; n.cushionH = null; n.x = m.s * (LEDGE.x + (DOOR.x - LEDGE.x) * v); n.y = LEDGE.y * (1 - v * v); n.yaw = (up ? -1 : 1) * m.s * Math.PI / 2; }
+    else { n.pose = "sit"; n.state = "sit"; n.cushionH = SEAT.h; n.x = m.x + (m.s * LEDGE.x - m.x) * k; n.y = SEAT.y; n.yaw = m.s * Math.PI / 2 * Math.min(1, k * 1.6); const ch = m.p.char; if (ch && !ch.seatRef) ch.seatRef = { cushion: SEAT.h, floorBelow: 0, kind: null, carSeat: false }; }
+    // (he starts from where he stood when he took hold, and turns to it)
+    const o = up && m.from, w = o ? Math.max(0, 1 - m.q / 0.25) : 0; if (w > 0) { n.x += o.x * w; n.z += o.z * w; n.yaw += o.yaw * w; }
+  }
   function step1(men, m, dt) {
-    const p = m.p, t = men.t;
-    if (m.at === "in") return;
-    if (m.at === "door" || m.at === "up") {                   // down the step backwards, or up it: 0.9 s
-      if ((m.wait -= dt) > 0) return; if (p.group && m.at === "door" && m.q === 0) p.group.visible = true;
-      m.q = Math.min(1, m.q + dt / 0.9); const a = m.at === "door" ? m.q : 1 - m.q, k = a * a * (3 - 2 * a), n = p._npcAttached && p._npcAttached.anchor; if (n) { n.x = m.s * (SILL.x + (DOOR.x - SILL.x) * k); n.y = SILL.y * (1 - Math.pow(k, 1.6)); n.yaw = -m.s * Math.PI / 2; }
-      sign(m, "craneHold"); if (CBZ.animChar && p.char && p.group.visible) CBZ.animChar(p.char, 0, dt);      // (a man in a seat is nobody else's to move)
-      if (m.q < 1) return; m.q = 0; if (m.at === "up") { m.at = "in"; CBZ.cityUnpostNpc(p); return; }
-      CBZ.npcLife.detach(p, { parent: men.root, state: "walk" }); p.pos.y = CBZ.floorAt ? +CBZ.floorAt(p.pos.x, p.pos.z) || 0 : 0; sign(m, null); m.at = "go"; m.t = 0; m.k = -1;
+    const p = m.p, t = men.t, c = t.group.userData.crane;
+    if (m.at === "in" || m.at === "own") return;
+    if (m.at === "out" || m.at === "up") {                   // out of the seat, round on it and down; or up and in: 1.5 s, one at a time through the door
+      if (m.q === 0) { if ((m.wait -= dt) > 0 || men.some(function (o) { return o !== m && o.q > 0; })) return; const d = doorOf(c, m.s); if (d && d.k < 0.9) return; }
+      m.q = Math.min(1, m.q + dt / 1.5); hangAt(m, m.at === "up" ? 1 - m.q : m.q); sign(m, m.at === "up" && m.q < 0.45 ? "craneHold" : null);
+      if (m.q < 1) return; m.q = 0; if (m.at === "up") { m.at = "in"; return; }
+      CBZ.npcLife.detach(p, { parent: men.root, state: "walk" }); p.pos.y = CBZ.floorAt ? +CBZ.floorAt(p.pos.x, p.pos.z) || 0 : 0;
+      if (men.bail) { p.controlled = false; m.at = "own"; return; } p.controlled = true; m.at = "go"; m.t = 0; m.k = -1;
     }
+    if (men.foot && men.home) { loosen(men, m); if (CBZ.leave) CBZ.leave.go(p, { tag: "ammo-truck" }); return; }
     if (men.home && m.at === "stand") { m.at = "back"; sign(m, null); m.way = m.way.slice(0, -1).reverse().concat([[m.s * DOOR.x, DOOR.z]]); m.k = -1; m.t = 0; }
     if (men.home && m.at === "go") { m.at = "back"; m.way = [[m.s * DOOR.x, DOOR.z]]; m.k = -1; m.t = 0; }
     if (m.at === "go" || m.at === "back") {
       const w = m.k >= 0 ? out(t, m.way[m.k][0], 0, m.way[m.k][1]) : null, d = w ? Math.hypot(w.x - p.pos.x, w.z - p.pos.z) : 0; m.t += dt;
-      if (!w || d < 0.55 || m.t > 9) {
-        if (m.k + 1 < m.way.length) { m.k++; m.t = 0; send(p, out(t, m.way[m.k][0], 0, m.way[m.k][1])); return; }
+      if (!w || d < 0.55 || m.t > m.max) {
+        if (m.k + 1 < m.way.length) { m.k++; m.t = 0; { const q = out(t, m.way[m.k][0], 0, m.way[m.k][1]); m.max = Math.max(9, Math.hypot(q.x - p.pos.x, q.z - p.pos.z)); } send(p, out(t, m.way[m.k][0], 0, m.way[m.k][1])); return; }
         if (m.at === "go") { m.at = "stand"; m.there = true; }
-        else if (d < 1.6) { m.at = "up"; m.wait = 0; CBZ.npcLife.attach(p, t.group, { x: m.s * DOOR.x, y: 0, z: DOOR.z, yaw: -m.s * Math.PI / 2, pose: "stand", state: "idle" }); }
-        else { m.at = "in"; p.controlled = false; }            // (he cannot get there: he stays a man on the street)
+        else if (d < 1.6 && !men.some(function (o) { return o.at === "up"; })) {      // (the first one in takes the seat farther from the door)
+          const far = m.s < 0 ? 1 : 0; m.at = "up"; m.q = 0; m.wait = 0; m.x = SEAT.x[men.some(function (o) { return o !== m && o.at === "in" && o.x === SEAT.x[far]; }) ? 1 - far : far];
+          t.group.updateMatrixWorld(true); const q = t.group.worldToLocal(new THREE.Vector3(p.pos.x, p.pos.y, p.pos.z)); m.from = { x: q.x - m.s * DOOR.x, z: q.z - DOOR.z, yaw: wrap((p.group ? p.group.rotation.y : 0) - t.group.rotation.y + m.s * Math.PI / 2) };
+          CBZ.npcLife.attach(p, t.group, { x: q.x, y: 0, z: q.z, yaw: m.from.yaw - m.s * Math.PI / 2, pose: "stand", state: "idle" });
+        } else if (d >= 1.6 || m.t > 30) loosen(men, m);        // (he cannot get there: he stays a man on the street)
+        else if (p.path && p.path.length) { p.path = null; p.state = "idle"; }
       } else if (!p.path || !p.path.length) send(p, w);
       return;
     }
@@ -240,11 +334,18 @@
     if (Math.abs(side) > 0.3 || !m.sign) sign(m, side > 0 ? "craneLeft" : "craneRight");
   }
   function crewStep(men, dt) {
-    if (men.gone) return true; if (!whole(men.t) || men.some(function (m) { const p = m.p; return m.at !== "in" && (!p || p.dead || p.ko > 0 || p.hp < m.hp || p.state === "flee" || p.state === "surrender"); })) { free(men); return true; }
+    const c = men.t.group && men.t.group.userData.crane;
+    if (men.gone) return true; if (!whole(men.t)) { free(men); return true; }
+    if (!men.bail && men.some(function (m) { return m.at !== "own" && hurt(m); })) bail(men);
     if (men.linger > 0 && (men.linger -= dt) <= 0) men.home = true;
     men.forEach(function (m) { step1(men, m, dt); });
-    if (!men.home || men.some(function (m) { return m.at !== "in"; })) return false; men.t._loading = !!busy(men.t); return true;
+    [-1, 1].forEach(function (s) { open(c, s, men.some(function (m) { return m.s === s && (m.at === "out" || m.at === "up" || m.at === "back" && m.k === m.way.length - 1 && near0(men.t, m) < 2.6); })); });
+    if (men.bail ? men.some(inside) : !men.home || men.some(function (m) { return m.at !== "in" && m.at !== "own"; })) return false;
+    // (who sits again rides on: ride has them)
+    for (let i = men.length - 1; i >= 0; i--) if (men[i].at === "own") men.splice(i, 1); if (men.bail || !men.length) { men.gone = true; if (c.men === men) c.men = null; }
+    men.home = false; men.j = null; men.t._loading = !!busy(men.t); return true;
   }
+  const near0 = function (t, m) { const w = out(t, m.s * DOOR.x, 0, DOOR.z); return Math.hypot(w.x - m.p.pos.x, w.z - m.p.pos.z); };
   const wrap = function (a) { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
   const _p = { x: 0, y: 0, z: 0 };
   function step(j, dt) {
@@ -270,6 +371,7 @@
   if (CBZ.onUpdate) CBZ.onUpdate(11.62, function (dt) {
     for (let i = JOBS.length - 1; i >= 0; i--) { const j = JOBS[i]; let done = true; try { if (j.men) crewStep(j.men, dt); done = step(j, dt); } catch (e) { console.warn("[ammo truck]", e); } if (done) { end(j); JOBS.splice(i, 1); } }
     for (let i = HOME.length - 1; i >= 0; i--) { const m = HOME[i]; let done = true; try { done = crewStep(m, dt); } catch (e) { console.warn("[ammo truck]", e); free(m); } if (done) HOME.splice(i, 1); }
+    for (let i = SWING.length - 1; i >= 0; i--) if (!swing(SWING[i], dt)) SWING.splice(i, 1);
     tick(dt);
   });
   // full again when nobody has been near it for two minutes; the spent pods on the ground go with it
@@ -277,7 +379,7 @@
   function tick(dt) {
     if ((T += dt) < 2) return; T = 0; const all = CBZ.cityMilitaryVehicles || [], P = CBZ.player; if (!P || !P.pos) return;
     for (let i = 0; i < all.length; i++) {
-      const t = all[i], c = t.group && t.group.userData.crane; if (!c || t._loading) continue; const far = Math.hypot(P.pos.x - t.pos.x, P.pos.z - t.pos.z) > 400;
+      const t = all[i], c = t.group && t.group.userData.crane; if (!c) continue; const d = Math.hypot(P.pos.x - t.pos.x, P.pos.z - t.pos.z), far = d > 400; ride(t, c, d); if (t._loading) continue;
       c.seenT = far ? c.seenT + 2 : 0; if (c.seenT < 120) continue; c.seenT = 0;
       Object.keys(c.load).forEach(function (id) { c.load[id].forEach(function (L) { L.on = true; L.g.visible = true; L.g.position.copy(L.at); L.g.rotation.set(0, 0, 0); draw(L); }); });
       c.spent = (c.spent || []).filter(function (g) { if (Math.hypot(g.position.x - P.pos.x, g.position.z - P.pos.z) < 400) return true; if (g.parent) g.parent.remove(g); return false; });

@@ -105,7 +105,7 @@
       dashFaceZ: 3.07, dashTopY: 1.99, eye: { x: 0.55, y: 2.50, z: 2.31 }, doorX: CAB.w, windowTopY: 2.68, seatLayout: { kind: L ? L.kind : "cab2", rows: 1, seats: seats, doors: L ? L.doors : [] } };
   }
   /* ---- THE BODY: built once into shared geometry (one per material) -------- */
-  // `flat`: the ammunition truck's (city/ammotruck.js): no benches, no bows, no canvas
+  // `flat`: the ammunition truck's (city/ammotruck.js): no benches, no bows, no canvas, and its two cab doors by themselves
   function* bodySteps(flat) {
     const HK = CBZ.hullKit, G = HK.geo();
     // ---------------------------------------------------------- frame + running gear
@@ -180,9 +180,10 @@
     /* A ROOM (units/kit/hull.js cabShell). It was one solid block with glass stuck on it: from the driver's seat one
        looked at the back of the windscreen's frame, with the sky all round it. The wheel and the board are live (fit, below). */
     const zr = CAB.zf - (CAB.y1 - 0.12 - CAB.wsy) * CAB.rake;            // the top of the raked windscreen
-    HK.cabShell(G, { hw: CAB.w, zr: CAB.zb, y0: CAB.y0, y1: CAB.y1, belt: 2.32, head: 2.68, wind: [2.13, 2.73],
+    const shell = { hw: CAB.w, zr: CAB.zb, y0: CAB.y0, y1: CAB.y1, belt: 2.32, head: 2.68, wind: [2.13, 2.73],
       edge: [[CAB.zf, CAB.y0], [CAB.zf + 0.01, CAB.wsy], [zr, CAB.y1 - 0.12], [zr - 0.12, CAB.y1]], win: [[1.94, 2.90]],
-      floor: 1.47, seat: 1.82, seats: [0.55, -0.55], seatZ: 2.25, wheel: 0.55, bare: true });
+      floor: 1.47, seat: 1.82, seats: [0.55, -0.55], seatZ: 2.25, wheel: 0.55, bare: true, door: flat ? [1.90, 2.94] : null };
+    HK.cabShell(G, shell);
     G.m("paint").c(1);
     // the drip rail round the roof, the roof's stiffening ribs
     G.c(0.9);
@@ -217,24 +218,26 @@
     // DOORS: the B-kit armour panel with its bolt rows, the armoured window,
     // seams, the hinges on the front edge, the handle
     yield;
+    const DG = flat ? HK.geo() : G;                                       // (the right door first, then the left: each half of every shape)
     [-1, 1].forEach(function (s) {
       const x = s * CAB.w;
       G.m("black").c(1);
       G.box(x + s * 0.004, 1.98, 3.10, 0.012, 1.10, 0.015); G.box(x + s * 0.004, 1.98, 1.74, 0.012, 1.10, 0.015);
-      G.m("paint").c(0.94);
-      G.box(x + s * 0.025, 1.84, 2.42, 0.04, 0.70, 1.20);                                        // armour panel
-      G.box(x + s * 0.025, 2.47, 2.42, 0.04, 0.10, 1.20);
-      G.m("dark").c(1);
+      if (flat) HK.cabDoor(DG, shell, s);
+      DG.m("paint").c(0.94);
+      DG.box(x + s * 0.025, 1.84, 2.42, 0.04, 0.70, 1.20);                                       // armour panel
+      DG.box(x + s * 0.025, 2.47, 2.42, 0.04, 0.10, 1.20);
+      DG.m("dark").c(1);
       for (let i = 0; i < 6; i++) {
-        G.cyl(x + s * 0.05, 2.15, 1.92 + i * 0.20, 0.016, 0.016, 0.012, "x", 6);
-        G.cyl(x + s * 0.05, 1.53, 1.92 + i * 0.20, 0.016, 0.016, 0.012, "x", 6);
+        DG.cyl(x + s * 0.05, 2.15, 1.92 + i * 0.20, 0.016, 0.016, 0.012, "x", 6);
+        DG.cyl(x + s * 0.05, 1.53, 1.92 + i * 0.20, 0.016, 0.016, 0.012, "x", 6);
       }
-      [1.68, 2.24].forEach(function (y) { G.box(x + s * 0.05, y, 3.02, 0.04, 0.12, 0.06); });   // hinges
-      G.box(x + s * 0.06, 2.05, 1.92, 0.04, 0.05, 0.16);                                         // handle
+      [1.68, 2.24].forEach(function (y) { DG.box(x + s * 0.05, y, 3.02, 0.04, 0.12, 0.06); });  // hinges
+      DG.box(x + s * 0.06, 2.05, 1.92, 0.04, 0.05, 0.16);                                        // handle
       // the armoured window: a deep frame, then the thick glass set into it
-      G.m("paint").c(0.85);
-      G.box(x + s * 0.05, 2.70, 2.42, 0.06, 0.06, 0.92); G.box(x + s * 0.05, 2.30, 2.42, 0.06, 0.06, 0.92);
-      G.box(x + s * 0.05, 2.50, 2.93, 0.06, 0.46, 0.06); G.box(x + s * 0.05, 2.50, 1.91, 0.06, 0.46, 0.06);
+      DG.m("paint").c(0.85);
+      DG.box(x + s * 0.05, 2.70, 2.42, 0.06, 0.06, 0.92); DG.box(x + s * 0.05, 2.30, 2.42, 0.06, 0.06, 0.92);
+      DG.box(x + s * 0.05, 2.50, 2.93, 0.06, 0.46, 0.06); DG.box(x + s * 0.05, 2.50, 1.91, 0.06, 0.46, 0.06);
       // the two-step ladder behind the front wheel
       G.m("paint").c(0.8);
       G.box(x - s * 0.05, 0.78, 1.66, 0.30, 0.03, 0.34); G.box(x - s * 0.05, 1.12, 1.66, 0.30, 0.03, 0.34);
@@ -358,7 +361,7 @@
     }
     if (!flat) G.tube([0, 3.25, BED.z0 - 0.06], [0, 3.25, BED.z1 + 0.04], 0.018, 0.018, 5);                // the ridge pole
     yield;
-    const geos = yield* G.buildSteps({ uv: 2.6, mud: 1.15 });
+    const geos = yield* G.buildSteps({ uv: 2.6, mud: 1.15 }), dGeos = flat ? yield* DG.buildSteps({ uv: 2.6, mud: 1.15 }) : null;
 
     // ---------------------------------------------------------- the canvas cover
     const C = HK.geo(); C.m("canvas").c(1);
@@ -442,7 +445,7 @@
     yield;
     const rimGeos = Dg.build({ uv: 1, mud: 0 });
 
-    return { geos: geos, cGeos: cGeos, tgGeos: tgGeos, rGeos: rGeos, gGeos: gGeos, tyreGeo: tyreGeo, rimGeos: rimGeos, decals: {} };
+    return { geos: geos, dGeos: dGeos, cGeos: cGeos, tgGeos: tgGeos, rGeos: rGeos, gGeos: gGeos, tyreGeo: tyreGeo, rimGeos: rimGeos, decals: {} };
   }
 
   /* ---- STRIKES: a round the cab stopped leaves its mark where it hit ------- */
@@ -472,7 +475,7 @@
     const M = HK.mats(sc);
     const root = new THREE.Group(); root.name = "fmtv";
     const bodyG = new THREE.Group(); bodyG.name = "body"; root.add(bodyG);
-    HK.meshes(bodyG, B.geos, M, "hull");
+    HK.meshes(bodyG, B.geos, M, "hull"); if (B.dGeos) root.userData.cabDoors = B.dGeos;
     const cover = new THREE.Group(); cover.name = "cover"; bodyG.add(cover);
     if (!ctx.load) HK.meshes(cover, B.cGeos, M, "cover");
     // the tailgate on its hinge at the floor
